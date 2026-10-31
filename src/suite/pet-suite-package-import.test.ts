@@ -529,7 +529,7 @@ describe("pet-suite-package-import", () => {
 					aiPersona: {
 						schemaVersion: 1,
 						identity: { name: "小火花" },
-						soul: { coreTraits: ["温柔"] },
+						soul: { personality: "温柔" },
 						speechStyle: { tone: "元气" },
 						memorySummary: "主人喜欢在深夜被提醒喝水。",
 					},
@@ -569,7 +569,7 @@ describe("pet-suite-package-import", () => {
 
 		expect(trustedSuite?.aiPersona).toMatchObject({
 			identity: { name: "小火花" },
-			soul: { coreTraits: ["温柔"] },
+			soul: { personality: "温柔" },
 			speechStyle: { tone: "元气" },
 		});
 		expect(trustedSuite?.aiPersona).not.toHaveProperty("memorySummary");

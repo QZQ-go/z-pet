@@ -14,7 +14,7 @@ describe('suite-owned optional projection helpers', () => {
       petScale: 1,
       schedulerConfig: { freeActivityDelayMs: 1000 },
       avatar: { schemaVersion: 1 as const, assetRef: { type: 'system' as const, assetId: 'a' } },
-      aiPersona: { schemaVersion: 1 as const, identity: { name: 'x' }, soul: { coreTraits: [] }, speechStyle: { tone: '' } },
+      aiPersona: { schemaVersion: 1 as const, identity: { name: 'x' }, soul: { personality: "" }, speechStyle: { tone: '' } },
       actionGroupsV2: { version: 2 as const, groups: [] },
       actionRoutes: { version: 1 as const, routes: [] },
       galleryItems: [],
@@ -32,7 +32,7 @@ describe('suite-owned optional projection helpers', () => {
 
   it('derives only the projections the target suite actually carries', () => {
     const suite = {
-      aiPersona: { schemaVersion: 1, identity: { name: 'y' }, soul: { coreTraits: [] }, speechStyle: { tone: '' } },
+      aiPersona: { schemaVersion: 1, identity: { name: 'y' }, soul: { personality: "" }, speechStyle: { tone: '' } },
     } as unknown as PetSuite;
 
     expect(deriveSuiteOwnedOptionalProjections(suite)).toEqual({ aiPersona: suite.aiPersona });

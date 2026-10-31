@@ -20,7 +20,7 @@ function createPersona(overrides: Partial<PetAiPersona> = {}): PetAiPersona {
 			shortDescription: "总是在夜里守着桌面的机灵小狐狸。",
 		},
 		soul: {
-			coreTraits: ["机灵", "轻微毒舌"],
+			personality: "机灵\n轻微毒舌",
 			relationshipToUser: "把用户当作一起巡逻的搭档。",
 		},
 		speechStyle: {

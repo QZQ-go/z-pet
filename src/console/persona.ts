@@ -8,7 +8,7 @@ import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 export type PetTraitsDraftField =
 	| "shortDescription"
-	| "coreTraits"
+	| "personality"
 	| "relationshipToUser"
 	| "tone"
 	| "exampleLines"
@@ -18,8 +18,8 @@ export interface PetTraitsDraft {
 	name: string;
 	avatarSrc: string;
 	shortDescription: string;
-	/** 一行一条；保存时按 `parsePersonaList` 的切分规则还原为 `soul.coreTraits`。 */
-	coreTraits: string;
+	/** 整段自由正文；保存时原样写入 `soul.personality`，不按行或分号拆成条目。 */
+	personality: string;
 	relationshipToUser: string;
 	tone: string;
 	/** 一行一句；编辑面逐条渲染为行输入，保存时按 `parseExampleLines` 的换行规则还原为 `speechStyle.exampleLines`。 */
@@ -36,14 +36,7 @@ export function joinPersonaList(values: string[] | undefined): string {
 	return values?.join("\n") ?? "";
 }
 
-export function parsePersonaList(value: string): string[] {
-	return value
-		.split(/\n|；|;/u)
-		.map((entry) => entry.trim())
-		.filter((entry) => entry.length > 0);
-}
-
-// 示例台词是整句样本，只在换行处切分：人设列表的 `；` 规则会把句内分号切开。
+// 示例台词是整句样本，只在换行处切分：性格正文的 `；` 不再参与任何条目解析。
 export function parseExampleLines(value: string): string[] {
 	return value
 		.split(/\r?\n/u)
@@ -58,7 +51,7 @@ export function createPetTraitsDraftFromPersona(
 		name: aiPersona.identity.name,
 		avatarSrc: aiPersona.identity.avatarSrc ?? "",
 		shortDescription: aiPersona.identity.shortDescription ?? "",
-		coreTraits: joinPersonaList(aiPersona.soul.coreTraits),
+		personality: aiPersona.soul.personality,
 		relationshipToUser: aiPersona.soul.relationshipToUser ?? "",
 		tone: aiPersona.speechStyle.tone,
 		exampleLines: joinPersonaList(aiPersona.speechStyle.exampleLines),
@@ -82,7 +75,7 @@ export function createPetAiPersonaFromTraitsDraft(
 		},
 		soul: {
 			...previousPersona.soul,
-			coreTraits: parsePersonaList(traitsDraft.coreTraits),
+			personality: traitsDraft.personality,
 			relationshipToUser: traitsDraft.relationshipToUser,
 		},
 		speechStyle: {
@@ -116,24 +109,15 @@ export function validatePetTraitsDraft(
 		}
 	};
 
-	const pushListErrors = (
-		field: PetTraitsDraftField,
-		label: string,
-		value: string,
-	): void => {
-		const items = parsePersonaList(value);
-		if (items.length > PET_AI_PERSONA_LIMITS.listItems) {
+	// 性格按 UTF-16 code unit 计量，与 `sanitizePetAiPersona` 的截断口径一致：
+	// 两处用了不同计量时，合法草稿会在保存后被静默切短。其他字段沿用字符（code point）计量。
+	const pushPersonalityError = (value: string): void => {
+		const limit = PET_AI_PERSONA_LIMITS.personality;
+		const length = value.trim().length;
+		if (length > limit) {
 			errors.push({
-				field,
-				message: `${label}最多 ${PET_AI_PERSONA_LIMITS.listItems} 条，当前 ${items.length} 条。`,
-			});
-		}
-
-		const longest = items.reduce((max, item) => Math.max(max, Array.from(item).length), 0);
-		if (longest > PET_AI_PERSONA_LIMITS.listItem) {
-			errors.push({
-				field,
-				message: `${label}每条最多 ${PET_AI_PERSONA_LIMITS.listItem} 字，当前最长 ${longest} 字。`,
+				field: "personality",
+				message: `性格最多 ${limit} 字，当前 ${length} 字。`,
 			});
 		}
 	};
@@ -144,7 +128,7 @@ export function validatePetTraitsDraft(
 		traitsDraft.shortDescription,
 		PET_AI_PERSONA_LIMITS.shortDescription,
 	);
-	pushListErrors("coreTraits", "性格", traitsDraft.coreTraits);
+	pushPersonalityError(traitsDraft.personality);
 	pushTextError(
 		"relationshipToUser",
 		"与用户的关系",
@@ -211,10 +195,10 @@ const PET_TRAITS_FIELD_PRESENTATION: Record<
 		emptyLabel: "添加身份简介",
 		inputId: "console-pet-traits-identity",
 	},
-	coreTraits: {
+	personality: {
 		label: "性格",
 		emptyLabel: "添加性格",
-		inputId: "console-pet-traits-soul",
+		inputId: "console-pet-traits-personality",
 	},
 	relationshipToUser: {
 		label: "与用户的关系",
@@ -384,22 +368,23 @@ export function renderPetTraitsPanel({
 			field: "shortDescription",
 			value: traitsDraft.shortDescription,
 			rowClass: "pet-console-traits-read__row--block pet-console-traits-read__row--identity pet-console-field--textarea pet-console-traits-field--identity",
-			editor: `<textarea id="console-pet-traits-identity" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="shortDescription" rows="2" placeholder="一句话说明它是谁。" disabled>${escapeHtml(traitsDraft.shortDescription)}</textarea>${renderTraitsFieldError("shortDescription")}`,
+			editor: `<textarea id="console-pet-traits-identity" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="shortDescription" rows="2" placeholder="它是谁？例如：住在桌角的小旅行家，对陌生事物很好奇。" disabled>${escapeHtml(traitsDraft.shortDescription)}</textarea>${renderTraitsFieldError("shortDescription")}`,
 		})}
 	`;
 	const personaFields = `
 		${renderTraitsFieldRow({
-			field: "coreTraits",
-			value: traitsDraft.coreTraits,
+			field: "personality",
+			value: traitsDraft.personality,
 			rowClass: "pet-console-traits-read__row--block pet-console-traits-read__row--soul pet-console-field--textarea pet-console-traits-field--soul",
-			hint: `一行一条，最多 ${PET_AI_PERSONA_LIMITS.listItems} 条、每条 ${PET_AI_PERSONA_LIMITS.listItem} 字。`,
-			editor: `<textarea id="console-pet-traits-soul" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--large" data-traits-setting="coreTraits" rows="4" placeholder="每行写一条稳定、看得见的性格或默认行为。" disabled>${escapeHtml(traitsDraft.coreTraits)}</textarea>${renderTraitsFieldError("coreTraits")}`,
+			hint: `可以写一段，也可以分几段；换行和分号都算正文，最多 ${PET_AI_PERSONA_LIMITS.personality} 字。`,
+			editor: `<textarea id="console-pet-traits-personality" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--large" data-traits-setting="personality" rows="4" placeholder="它是什么性格、通常怎么反应？例如：有点嘴硬，被夸会高兴，但装作不在意。你忙时会安静陪着。" disabled>${escapeHtml(traitsDraft.personality)}</textarea>${renderTraitsFieldError("personality")}`,
 		})}
 		${renderTraitsFieldRow({
 			field: "relationshipToUser",
 			value: traitsDraft.relationshipToUser,
 			rowClass: "pet-console-traits-read__row--block pet-console-field--textarea",
-			editor: `<textarea id="console-pet-traits-relationship" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="relationshipToUser" rows="2" placeholder="它把这台电脑的主人当成谁。" disabled>${escapeHtml(traitsDraft.relationshipToUser)}</textarea>${renderTraitsFieldError("relationshipToUser")}`,
+			hint: "描述角色关系，不用编造真实共同经历。",
+			editor: `<textarea id="console-pet-traits-relationship" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="relationshipToUser" rows="2" placeholder="它和你怎样相处？例如：把你当旅伴，熟悉但不过度亲昵。" disabled>${escapeHtml(traitsDraft.relationshipToUser)}</textarea>${renderTraitsFieldError("relationshipToUser")}`,
 		})}
 	`;
 	const speechFields = `
@@ -408,7 +393,7 @@ export function renderPetTraitsPanel({
 			value: traitsDraft.tone,
 			rowClass: "pet-console-traits-read__row--block pet-console-field--textarea pet-console-traits-field--tone",
 			hint: "口头禅也可以写在这里，例如「交给我吧」。",
-			editor: `<textarea id="console-pet-traits-tone" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="tone" rows="2" placeholder="例如：轻快、简短、偶尔吐槽。" disabled>${escapeHtml(traitsDraft.tone)}</textarea>${renderTraitsFieldError("tone")}`,
+			editor: `<textarea id="console-pet-traits-tone" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="tone" rows="2" placeholder="它怎么说话？例如：说话直爽，偶尔打趣；认真时会讲清楚。" disabled>${escapeHtml(traitsDraft.tone)}</textarea>${renderTraitsFieldError("tone")}`,
 		})}
 		${renderTraitsExampleLinesDisclosure(traitsDraft)}
 	`;
@@ -416,6 +401,7 @@ export function renderPetTraitsPanel({
 		field: "memorySummary",
 		value: traitsDraft.memorySummary,
 		rowClass: "pet-console-traits-read__row--block pet-console-traits-read__row--memory pet-console-field--textarea pet-console-traits-field--memory",
+		hint: "只保存在这台电脑上，不随套组分享导出。",
 		editor: `<textarea id="console-pet-traits-memory" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="memorySummary" rows="3" placeholder="记录称呼、长期约定或偏好的互动方式。" disabled>${escapeHtml(traitsDraft.memorySummary)}</textarea>${renderTraitsFieldError("memorySummary")}`,
 	});
 
@@ -470,7 +456,7 @@ function renderTraitsExampleLinesEditor(traitsDraft: PetTraitsDraft): string {
 			<span class="pet-console-traits-examples__count" data-traits-example-count>${rows.length} / ${PET_AI_PERSONA_LIMITS.listItems}</span>
 		</div>
 		${renderTraitsFieldError("exampleLines")}
-		<p class="pet-console-traits-examples__hint">整句示范它平时的说法，不是每轮都要念的口头禅。最多 ${PET_AI_PERSONA_LIMITS.listItems} 条，每条 ${PET_AI_PERSONA_LIMITS.exampleLine} 字。</p>
+		<p class="pet-console-traits-examples__hint">整句示范它平时的说法，不是每轮都要念的口头禅。最多 ${PET_AI_PERSONA_LIMITS.listItems} 条，每条 ${PET_AI_PERSONA_LIMITS.exampleLine} 字，可以都不填。</p>
 	`.trim();
 }
 

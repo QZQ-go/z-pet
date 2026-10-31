@@ -1992,7 +1992,7 @@ describe("suite-panel", () => {
 						aiPersona: {
 							schemaVersion: 1,
 							identity: { name: "棉花兔" },
-							soul: { coreTraits: ["温柔 70", "毒舌 10", "幽默 40", "话痨 55"] },
+							soul: { personality: "温柔 70\n毒舌 10\n幽默 40\n话痨 55" },
 							speechStyle: { tone: "温柔 70 · 话痨 55" },
 							memorySummary: "喜欢胡萝卜。",
 						},
@@ -2025,7 +2025,7 @@ describe("suite-panel", () => {
 						aiPersona: {
 							schemaVersion: 1,
 							identity: { name: "夜巡狐" },
-							soul: { coreTraits: ["温柔 25", "毒舌 65", "幽默 82", "话痨 40"] },
+							soul: { personality: "温柔 25\n毒舌 65\n幽默 82\n话痨 40" },
 							speechStyle: { tone: "幽默 82 · 毒舌 65" },
 							memorySummary: "喜欢夜间巡逻。",
 						},
@@ -2166,7 +2166,7 @@ describe("suite-panel", () => {
 
 		root.querySelector<HTMLElement>('[data-console-nav="traits"]')?.click();
 		expect(root.querySelector<HTMLInputElement>('[data-traits-setting="name"]')?.value).toBe("夜巡狐");
-		expect(root.querySelector<HTMLTextAreaElement>('[data-traits-setting="coreTraits"]')?.value).toContain("幽默 82");
+		expect(root.querySelector<HTMLTextAreaElement>('[data-traits-setting="personality"]')?.value).toContain("幽默 82");
 		expect(root.querySelector<HTMLTextAreaElement>('[data-traits-setting="memorySummary"]')?.value).toBe("喜欢夜间巡逻。");
 	});
 

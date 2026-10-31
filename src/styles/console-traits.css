@@ -242,6 +242,11 @@
   white-space: normal;
 }
 
+/* 性格是整段正文：读态保留段落换行与空行，仍按行数截断以维持列表几何。 */
+.pet-console-traits-read__row--soul .pet-console-traits-read__value {
+  white-space: pre-wrap;
+}
+
 .pet-console-field--inline {
   display: grid;
   grid-template-columns: minmax(96px, 0.24fr) minmax(0, 1fr);

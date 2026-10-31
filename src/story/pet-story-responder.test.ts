@@ -29,7 +29,7 @@ describe('story request isolation', () => {
     const respond = await createPetStoryResponder({
       purpose,
       suiteId: 'my-pet',
-      aiPersona: { schemaVersion: 1, identity: { name: 'PRIVATE_PERSONA_SENTINEL' }, soul: { coreTraits: ['元气'] }, speechStyle: { tone: '轻快' } },
+      aiPersona: { schemaVersion: 1, identity: { name: 'PRIVATE_PERSONA_SENTINEL' }, soul: { personality: "元气" }, speechStyle: { tone: '轻快' } },
       aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'gpt-4o-mini' }),
       credentialStore: createMemoryAiCredentialStore({ openai: 'test-key' }),
       async *runTextStream(request) { requests.push(request); yield '完成'; },
@@ -45,7 +45,7 @@ describe('story request isolation', () => {
     const requests: AiTextStreamRequest[] = [];
     const respond = await createPetStoryResponder({
       suiteId: 'my-pet',
-      aiPersona: { schemaVersion: 1, identity: { name: '小Z' }, soul: { coreTraits: ['元气'] }, speechStyle: { tone: '轻快' } },
+      aiPersona: { schemaVersion: 1, identity: { name: '小Z' }, soul: { personality: "元气" }, speechStyle: { tone: '轻快' } },
       aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'gpt-4o-mini' }),
       credentialStore: createMemoryAiCredentialStore({ openai: 'test-key' }),
       async *runTextStream(request) { requests.push(request); yield '我们一起看看这张故事提醒。'; },

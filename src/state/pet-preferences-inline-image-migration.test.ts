@@ -236,7 +236,7 @@ describe('migrateInlineImagesToAssetStore', () => {
 			schemaVersion: 1,
 			identity: { name: '小Z', avatarSrc: PNG_DATA_URL },
 			speechStyle: { tone: '' },
-			soul: { coreTraits: [] },
+			soul: { personality: "" },
 			memories: [],
 			preferences: [],
 		} as PetPreferences['suiteLibrary']['suites'][number]['aiPersona'];
@@ -262,7 +262,7 @@ describe('migrateInlineImagesToAssetStore', () => {
 			schemaVersion: 1,
 			identity: { name: '自定义', avatarSrc: '/assets/unknown-avatar.webp' },
 			speechStyle: { tone: '' },
-			soul: { coreTraits: [] },
+			soul: { personality: "" },
 			memories: [],
 			preferences: [],
 		} as PetPreferences['suiteLibrary']['suites'][number]['aiPersona'];
@@ -305,7 +305,7 @@ describe('migrateInlineImagesToAssetStore', () => {
 			schemaVersion: 1,
 			identity: { name: '自定义', avatarSrc: petXiaozAvatarUrl },
 			speechStyle: { tone: '' },
-			soul: { coreTraits: [] },
+			soul: { personality: "" },
 			memories: [],
 			preferences: [],
 		} as PetPreferences['suiteLibrary']['suites'][number]['aiPersona'];

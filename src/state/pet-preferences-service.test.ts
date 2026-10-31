@@ -1487,7 +1487,7 @@ describe('createPetPreferencesService', () => {
     service.setActiveSuitePersona({
       schemaVersion: 1,
       identity: { name: '小火花' },
-      soul: { coreTraits: ['温柔'] },
+      soul: { personality: "温柔" },
       speechStyle: { tone: '元气' },
     });
     const duplicated = service.duplicateActiveSuite('Persona Copy');
@@ -1497,7 +1497,7 @@ describe('createPetPreferencesService', () => {
 
     expect(service.getSnapshot().aiPersona).toMatchObject({
       identity: { name: '小火花' },
-      soul: { coreTraits: ['温柔'] },
+      soul: { personality: "温柔" },
       speechStyle: { tone: '元气' },
     });
     expect(duplicatedSuite?.aiPersona).toEqual(service.getSnapshot().aiPersona);
@@ -1542,20 +1542,20 @@ describe('createPetPreferencesService', () => {
     service.setActiveSuitePersona({
       schemaVersion: 1,
       identity: { name: '小火花' },
-      soul: { coreTraits: ['温柔'] },
+      soul: { personality: "温柔" },
       speechStyle: { tone: '元气' },
     });
     const snapshot = service.getSnapshot();
 
     if (snapshot.aiPersona) {
       snapshot.aiPersona.identity.name = '被外部修改';
-      snapshot.aiPersona.soul.coreTraits.push('外部 trait');
+      snapshot.aiPersona.soul.personality = '被外部修改的性格';
       snapshot.aiPersona.speechStyle.tone = '外部 tone';
     }
 
     expect(service.getSnapshot().aiPersona).toMatchObject({
       identity: { name: '小火花' },
-      soul: { coreTraits: ['温柔'] },
+      soul: { personality: "温柔" },
       speechStyle: { tone: '元气' },
     });
   });

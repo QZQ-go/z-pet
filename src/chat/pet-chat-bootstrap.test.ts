@@ -212,7 +212,7 @@ describe('pet chat bootstrap', () => {
                 avatarSrc,
               },
               soul: {
-                coreTraits: ['安静陪伴'],
+                personality: "安静陪伴",
               },
               speechStyle: {
                 tone: '',

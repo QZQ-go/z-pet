@@ -90,8 +90,8 @@ export function mountTraitsPanelInteractions({
 	const shortDescriptionInput = root.querySelector<HTMLTextAreaElement>(
 		'[data-traits-setting="shortDescription"]',
 	);
-	const coreTraitsInput = root.querySelector<HTMLTextAreaElement>(
-		'[data-traits-setting="coreTraits"]',
+	const personalityInput = root.querySelector<HTMLTextAreaElement>(
+		'[data-traits-setting="personality"]',
 	);
 	const relationshipInput = root.querySelector<HTMLTextAreaElement>(
 		'[data-traits-setting="relationshipToUser"]',
@@ -123,7 +123,7 @@ export function mountTraitsPanelInteractions({
 		!avatarStatus ||
 		!avatarControls ||
 		!shortDescriptionInput ||
-		!coreTraitsInput ||
+		!personalityInput ||
 		!relationshipInput ||
 		!toneInput ||
 		!exampleRows ||
@@ -157,7 +157,7 @@ export function mountTraitsPanelInteractions({
 	>([
 		["name", nameInput],
 		["shortDescription", shortDescriptionInput],
-		["coreTraits", coreTraitsInput],
+		["personality", personalityInput],
 		["relationshipToUser", relationshipInput],
 		["tone", toneInput],
 		["memorySummary", memorySummaryInput],
@@ -319,7 +319,7 @@ export function mountTraitsPanelInteractions({
 		const readValues: { field: PetTraitsEditableField; value: string }[] = [
 			{ field: "name", value: traitsDraft.name },
 			{ field: "shortDescription", value: traitsDraft.shortDescription },
-			{ field: "coreTraits", value: traitsDraft.coreTraits },
+			{ field: "personality", value: traitsDraft.personality },
 			{ field: "relationshipToUser", value: traitsDraft.relationshipToUser },
 			{ field: "tone", value: traitsDraft.tone },
 			{ field: "memorySummary", value: traitsDraft.memorySummary },
@@ -347,7 +347,7 @@ export function mountTraitsPanelInteractions({
 		input: HTMLInputElement | HTMLTextAreaElement;
 	}[] = [
 		{ field: "shortDescription", input: shortDescriptionInput },
-		{ field: "coreTraits", input: coreTraitsInput },
+		{ field: "personality", input: personalityInput },
 		{ field: "relationshipToUser", input: relationshipInput },
 		{ field: "tone", input: toneInput },
 		{ field: "memorySummary", input: memorySummaryInput },
@@ -380,7 +380,7 @@ export function mountTraitsPanelInteractions({
 		name: nameInput.value,
 		avatarSrc: traitsDraft.avatarSrc,
 		shortDescription: shortDescriptionInput.value,
-		coreTraits: coreTraitsInput.value,
+		personality: personalityInput.value,
 		relationshipToUser: relationshipInput.value,
 		tone: toneInput.value,
 		exampleLines: exampleLineInputs()

@@ -762,7 +762,7 @@ describe('createPetPreferencesOperations', () => {
     await operations.setActiveSuitePersona({
       schemaVersion: 1,
       identity: { name: '流萤' },
-      soul: { coreTraits: ['温柔'] },
+      soul: { personality: "温柔" },
       speechStyle: { tone: '柔软' },
     });
 
@@ -797,7 +797,7 @@ describe('createPetPreferencesOperations', () => {
     await operations.setActiveSuitePersona({
       schemaVersion: 1,
       identity: { name: '流萤' },
-      soul: { coreTraits: ['温柔'] },
+      soul: { personality: "温柔" },
       speechStyle: { tone: '柔软' },
     });
 
@@ -863,7 +863,7 @@ describe('createPetPreferencesOperations', () => {
         aiPersona: {
           schemaVersion: 1 as const,
           identity: { name: '源人设' },
-          soul: { coreTraits: ['源特质'] },
+          soul: { personality: "源特质" },
           speechStyle: { tone: '源语气' },
         },
         actionGroupsV2,
@@ -1180,7 +1180,7 @@ describe('suite mutation target binding across CAS retry (ZP-2026-0151 R1)', () 
 		const persona = {
 			schemaVersion: 1 as const,
 			identity: { name: '流萤' },
-			soul: { coreTraits: ['温柔'] },
+			soul: { personality: "温柔" },
 			speechStyle: { tone: '柔软' },
 		};
 		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(

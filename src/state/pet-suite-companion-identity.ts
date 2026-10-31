@@ -90,7 +90,7 @@ function resolveExplicitSuitePersona(suite: PetSuite): PetAiPersona | undefined 
     && sanitizedPersona.identity.avatarSrc === defaultPersona.identity.avatarSrc
     && sanitizedPersona.identity.shortDescription === defaultPersona.identity.shortDescription;
   const hasDefaultPrompt =
-    sanitizedPersona.soul.coreTraits.join('\n') === defaultPersona.soul.coreTraits.join('\n')
+    sanitizedPersona.soul.personality === defaultPersona.soul.personality
     && sanitizedPersona.speechStyle.tone === defaultPersona.speechStyle.tone
     && !sanitizedPersona.memorySummary;
 

@@ -75,7 +75,7 @@ describe('pet chat AI responder', () => {
       aiPersona: {
         schemaVersion: 1,
         identity: { name: '小火花' },
-        soul: { coreTraits: ['温柔'] },
+        soul: { personality: "温柔" },
         speechStyle: { tone: '轻快' },
       },
       createId: (() => {
@@ -132,7 +132,7 @@ describe('pet chat AI responder', () => {
       credentialStore: createMemoryAiCredentialStore({ 'openai-compatible': 'test-key' }),
       suiteId: 'suite-1',
       model: { id: 'gpt-4o-mini', enabled: true, source: 'manual', supportsVision: true },
-      aiPersona: { schemaVersion: 1, identity: { name: '小火花' }, soul: { coreTraits: ['温柔'] }, speechStyle: { tone: '轻快' } },
+      aiPersona: { schemaVersion: 1, identity: { name: '小火花' }, soul: { personality: "温柔" }, speechStyle: { tone: '轻快' } },
       runTextStream(request) { runnerRequests.push(request); return textDeltas('看到了'); },
     });
     const events = await collectEvents(responder({
@@ -305,7 +305,7 @@ describe('pet chat AI responder', () => {
       aiPersona: {
         schemaVersion: 1,
         identity: { name: '小火花', shortDescription: '猫' },
-        soul: { coreTraits: ['温柔', '黏人'] },
+        soul: { personality: "温柔\n黏人" },
         speechStyle: { tone: '元气但不吵' },
       },
       createId: (() => {
@@ -321,7 +321,8 @@ describe('pet chat AI responder', () => {
     const personaPrompt = requests[0]?.messages[0]?.content ?? '';
     expect(requests[0]?.messages[0]).toMatchObject({ role: 'system' });
     expect(personaPrompt).toContain('Name: 小火花');
-    expect(personaPrompt).toContain('Core traits: 温柔, 黏人');
+    expect(personaPrompt).toContain('Personality:\n温柔\n黏人');
+    expect(personaPrompt).not.toContain('Core traits:');
     expect(personaPrompt).toContain("respond to the user's current intent and emotional tone first");
     expect(personaPrompt.indexOf("respond to the user's current intent and emotional tone first"))
       .toBeLessThan(personaPrompt.indexOf('--- BEGIN DESCRIPTIVE PET PERSONA DATA ---'));
@@ -348,7 +349,7 @@ describe('pet chat AI responder', () => {
       aiPersona: {
         schemaVersion: 1,
         identity: { name: '小火花' },
-        soul: { coreTraits: ['温柔'] },
+        soul: { personality: "温柔" },
         speechStyle: { tone: '轻快' },
       },
       knowledgeSkill: {
@@ -480,7 +481,7 @@ describe('pet chat AI responder', () => {
       aiPersona: {
         schemaVersion: 1,
         identity: { name: '' },
-        soul: { coreTraits: [] },
+        soul: { personality: "" },
         speechStyle: { tone: '' },
       },
       createId: (() => {
@@ -518,7 +519,7 @@ describe('pet chat AI responder', () => {
       aiPersona: {
         schemaVersion: 1,
         identity: { name: 'Example pet' },
-        soul: { coreTraits: ['Example trait'] },
+        soul: { personality: "Example trait" },
         speechStyle: { tone: 'Example tone' },
       },
       suppressPersona: true,
@@ -583,7 +584,7 @@ describe('pet chat AI responder', () => {
       aiPersona: {
         schemaVersion: 1,
         identity: { name: '小火花' },
-        soul: { coreTraits: ['温柔'] },
+        soul: { personality: "温柔" },
         speechStyle: { tone: '元气' },
       },
       suiteLibrary: {
@@ -601,7 +602,7 @@ describe('pet chat AI responder', () => {
             aiPersona: {
               schemaVersion: 1,
               identity: { name: '小火花' },
-              soul: { coreTraits: ['温柔'] },
+              soul: { personality: "温柔" },
               speechStyle: { tone: '元气' },
             },
           },
@@ -900,7 +901,7 @@ describe('pet chat AI responder', () => {
     const persona = {
       schemaVersion: 1 as const,
       identity: { name: '小火花', shortDescription: '短说明' },
-      soul: { coreTraits: ['温柔'], relationshipToUser: '朋友' },
+      soul: { personality: "温柔", relationshipToUser: '朋友' },
       speechStyle: { tone: '轻快', exampleLines: ['你好。'] },
       memorySummary: '记忆摘要',
     };
@@ -974,7 +975,7 @@ describe('pet chat AI responder', () => {
     const persona = {
       schemaVersion: 1 as const,
       identity: { name: '小火花' },
-      soul: { coreTraits: ['温柔'] },
+      soul: { personality: "温柔" },
       speechStyle: { tone: '轻快' },
     };
     const skills = [
@@ -1095,7 +1096,7 @@ describe('pet chat AI responder', () => {
       aiPersona: {
         schemaVersion: 1,
         identity: { name: '小火花' },
-        soul: { coreTraits: ['温柔'] },
+        soul: { personality: "温柔" },
         speechStyle: { tone: '轻快' },
       },
       skillsSnapshot: {
@@ -1108,7 +1109,7 @@ describe('pet chat AI responder', () => {
       createId: () => 'fixed-id',
     });
     const personaChars = createPetAiPersonaSystemPrompt({
-      schemaVersion: 1, identity: { name: '小火花' }, soul: { coreTraits: ['温柔'] }, speechStyle: { tone: '轻快' },
+      schemaVersion: 1, identity: { name: '小火花' }, soul: { personality: "温柔" }, speechStyle: { tone: '轻快' },
     }).length;
 
     const events = await collectEvents(responder({

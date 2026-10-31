@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
+import { createDefaultPetAiPersona, PET_AI_PERSONA_LIMITS } from "../ai/pet-ai-persona";
 import { mountPetConsoleApp } from "./app";
 import * as avatarCropDialog from "./avatar-crop-dialog";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
@@ -44,7 +44,7 @@ function openTraitsPanel(root: HTMLElement): void {
 const TRAITS_FIELDS = [
 	"name",
 	"shortDescription",
-	"coreTraits",
+	"personality",
 	"relationshipToUser",
 	"tone",
 	"exampleLines",
@@ -203,7 +203,7 @@ describe("traits-panel", () => {
 		expectTraitsFieldStates(root, null);
 
 		const identityInput = getTraitsInput(root, "shortDescription");
-		const soulInput = getTraitsInput(root, "coreTraits");
+		const soulInput = getTraitsInput(root, "personality");
 		const preferenceInput = getTraitsInput(root, "memorySummary");
 		if (
 			!(identityInput instanceof HTMLTextAreaElement) ||
@@ -227,7 +227,7 @@ describe("traits-panel", () => {
 			{ field: "name", value: "阿桃" },
 			{ field: "shortDescription", value: "一只桃子味的桌面陪伴者。" },
 			{
-				field: "coreTraits",
+				field: "personality",
 				value: "温柔但会接梗\n喜欢深夜聊天\n边界：不假装读取本机文件",
 			},
 			{ field: "relationshipToUser", value: "把用户当作一起熬夜的朋友。" },
@@ -255,7 +255,7 @@ describe("traits-panel", () => {
 			root.querySelector('[data-traits-read-value="shortDescription"]')?.textContent,
 		).toContain("一只桃子味的桌面陪伴者。");
 		expect(
-			root.querySelector('[data-traits-read-value="coreTraits"]')?.textContent,
+			root.querySelector('[data-traits-read-value="personality"]')?.textContent,
 		).toContain("温柔但会接梗");
 
 		const savedPreferences = readSandboxPreferences(storage);
@@ -265,11 +265,7 @@ describe("traits-panel", () => {
 				shortDescription: "一只桃子味的桌面陪伴者。",
 			},
 			soul: {
-				coreTraits: [
-					"温柔但会接梗",
-					"喜欢深夜聊天",
-					"边界：不假装读取本机文件",
-				],
+				personality: "温柔但会接梗\n喜欢深夜聊天\n边界：不假装读取本机文件",
 				relationshipToUser: "把用户当作一起熬夜的朋友。",
 			},
 			speechStyle: {
@@ -325,11 +321,11 @@ describe("traits-panel", () => {
 		openTraitsPanel(root);
 
 		const soulValue = root.querySelector<HTMLElement>(
-			'[data-traits-read-value="coreTraits"]',
+			'[data-traits-read-value="personality"]',
 		);
 		expect(soulValue?.textContent).not.toMatch(/\.\.\.$/u);
 		// 绑定默认人格本身，而不是某句固定文案：内容重做时不应顺手改坏只读视图的断言。
-		const defaultTraits = createDefaultPetAiPersona().soul.coreTraits;
+		const defaultTraits = createDefaultPetAiPersona().soul.personality.split("\n");
 		expect(soulValue?.textContent).toContain(defaultTraits[defaultTraits.length - 1]);
 		expect(soulValue?.classList.contains(
 			"pet-console-traits-read__value--clamped",
@@ -351,7 +347,7 @@ describe("traits-panel", () => {
 		).toBe("4");
 		expect(getBoundingClientRectSpy).toHaveBeenCalled();
 
-		const soulInput = openTraitsFieldEditor(root, "coreTraits");
+		const soulInput = openTraitsFieldEditor(root, "personality");
 		setTraitsInputValue(soulInput, "短人设");
 
 		await flushMicrotasks(12);
@@ -507,7 +503,7 @@ describe("traits-panel", () => {
 						shortDescription: "总是在夜里守着桌面的机灵小狐狸。",
 					},
 					soul: {
-						coreTraits: ["机灵", "轻微毒舌"],
+						personality: "机灵\n轻微毒舌",
 						relationshipToUser: "把用户当作一起巡逻的搭档。",
 					},
 					speechStyle: {
@@ -534,7 +530,7 @@ describe("traits-panel", () => {
 
 		// 每个输入只承载一个字段，不再折叠成带前缀的一段文本。
 		expect(fieldValue("shortDescription")).toBe("总是在夜里守着桌面的机灵小狐狸。");
-		expect(fieldValue("coreTraits")).toBe("机灵\n轻微毒舌");
+		expect(fieldValue("personality")).toBe("机灵\n轻微毒舌");
 		expect(fieldValue("relationshipToUser")).toBe("把用户当作一起巡逻的搭档。");
 		expect(fieldValue("tone")).toBe("轻快、警觉、偶尔吐槽");
 		expect(fieldValue("memorySummary")).toBe("用户喜欢被叫队长。");
@@ -569,7 +565,7 @@ describe("traits-panel", () => {
 				shortDescription: "总是在夜里守着桌面的机灵小狐狸。",
 			},
 			soul: {
-				coreTraits: ["机灵", "轻微毒舌"],
+				personality: "机灵\n轻微毒舌",
 				relationshipToUser: "把用户当作一起巡逻的搭档。",
 			},
 			speechStyle: {
@@ -598,7 +594,7 @@ describe("traits-panel", () => {
 			aiPersona: {
 				schemaVersion: 1,
 				identity: { name: "夜巡狐" },
-				soul: { coreTraits: ["机灵"] },
+				soul: { personality: "机灵" },
 				speechStyle: {
 					tone: "轻快",
 					exampleLines: ["旧的一句。"],
@@ -706,7 +702,7 @@ describe("traits-panel", () => {
 			aiPersona: {
 				schemaVersion: 1,
 				identity: { name: "夜巡狐" },
-				soul: { coreTraits: ["机灵"] },
+				soul: { personality: "机灵" },
 				speechStyle: {
 					tone: "轻快",
 					exampleLines: ["旧的一句。"],
@@ -754,7 +750,7 @@ describe("traits-panel", () => {
 			aiPersona: {
 				schemaVersion: 1,
 				identity: { name: "夜巡狐" },
-				soul: { coreTraits: ["机灵"] },
+				soul: { personality: "机灵" },
 				speechStyle: {
 					tone: "轻快",
 					exampleLines: ["旧的一句。"],
@@ -836,7 +832,7 @@ describe("traits-panel", () => {
 			aiPersona: {
 				schemaVersion: 1,
 				identity: { name: "夜巡狐" },
-				soul: { coreTraits: ["机灵"] },
+				soul: { personality: "机灵" },
 				speechStyle: { tone: "" },
 			},
 		});
@@ -848,28 +844,36 @@ describe("traits-panel", () => {
 		document.body.append(root);
 		openTraitsPanel(root);
 
-		const soulInput = openTraitsFieldEditor(root, "coreTraits");
+		const soulInput = openTraitsFieldEditor(root, "personality");
 		const soulError = root.querySelector<HTMLElement>(
-			'[data-traits-field-error="coreTraits"]',
+			'[data-traits-field-error="personality"]',
 		);
-		setTraitsInputValue(soulInput, "一\n二\n三\n四\n五\n六\n七");
+		// 七行短文是合法草稿：性格只受总长度限制，条数与每行长短都不再拦截。
+		const sevenLines = "一\n二\n三\n四\n五\n六\n七";
+		setTraitsInputValue(soulInput, sevenLines);
+		await flushMicrotasks(12);
+		expect(soulError?.hidden).toBe(true);
+		expect(readSandboxPreferences(storage).aiPersona?.soul.personality).toBe(sevenLines);
+
+		// 超过总长度才拒绝保存：输入保留、就地报错、不写盘。
+		const overLong = "喵".repeat(PET_AI_PERSONA_LIMITS.personality + 1);
+		setTraitsInputValue(soulInput, overLong);
 		await flushMicrotasks(12);
 
-		// 超限拒绝保存：输入保留、就地报错、不写盘。
-		expect(soulInput.value).toContain("七");
+		expect(soulInput.value).toBe(overLong);
 		expect(soulError?.hidden).toBe(false);
-		expect(soulError?.textContent).toContain("最多 6 条");
-		expect(readSandboxPreferences(storage).aiPersona?.soul.coreTraits).toEqual(["机灵"]);
+		expect(soulError?.textContent).toContain(`最多 ${PET_AI_PERSONA_LIMITS.personality} 字`);
+		expect(readSandboxPreferences(storage).aiPersona?.soul.personality).toBe(sevenLines);
 
 		getTraitsEditButton(root, "name").click();
-		expectTraitsFieldStates(root, "coreTraits");
-		expect(soulInput.value).toContain("七");
+		expectTraitsFieldStates(root, "personality");
+		expect(soulInput.value).toBe(overLong);
 		expect(soulError?.hidden).toBe(false);
 		root.querySelector<HTMLButtonElement>('[data-console-nav="ai"]')?.click();
 		expect(root.querySelector('[data-console-panel="traits"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="ai"]')).toBeNull();
-		expect(soulInput.value).toContain("七");
-		expect(readSandboxPreferences(storage).aiPersona?.soul.coreTraits).toEqual(["机灵"]);
+		expect(soulInput.value).toBe(overLong);
+		expect(readSandboxPreferences(storage).aiPersona?.soul.personality).toBe(sevenLines);
 		expect(toastControllerShowMock).toHaveBeenCalledWith(
 			expect.objectContaining({ title: "修改尚未保存" }),
 		);
@@ -878,10 +882,10 @@ describe("traits-panel", () => {
 			new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
 		);
 		await flushMicrotasks(12);
-		expect(soulInput.value).toBe("机灵");
+		expect(soulInput.value).toBe(sevenLines);
 		expect(soulError?.hidden).toBe(true);
 		expectTraitsFieldStates(root, null);
-		expect(document.activeElement).toBe(getTraitsEditButton(root, "coreTraits"));
+		expect(document.activeElement).toBe(getTraitsEditButton(root, "personality"));
 
 		cleanup();
 		root.remove();
@@ -897,7 +901,7 @@ describe("traits-panel", () => {
 			aiPersona: {
 				schemaVersion: 1,
 				identity: { name: "夜巡狐", shortDescription: "第一行" },
-				soul: { coreTraits: ["机灵"] },
+				soul: { personality: "机灵" },
 				speechStyle: { tone: "轻快" },
 			},
 		});
@@ -971,7 +975,7 @@ describe("traits-panel", () => {
 			aiPersona: {
 				schemaVersion: 1,
 				identity: { name: "夜巡狐" },
-				soul: { coreTraits: ["机灵"] },
+				soul: { personality: "机灵" },
 				speechStyle: { tone: "轻快" },
 			},
 		});
