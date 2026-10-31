@@ -286,7 +286,7 @@ Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch 
 
 ## 与 App 内入口的关系
 
-当前产品路径是聊天助理显式调用 bundled `hatch-pet` Skill，通过 typed app tools 启动 native + CLI authoring pipeline，再经 Inbox 把成品提交给 app-owned 在线安装 job；合法包校验通过后自动加入套组库，不经过安装确认。控制台桌宠套组面板也复用同一服务安装 `.zpet` / `.zip` / 合法包目录。App 内 Lab 是冻结的历史 fallback，不是当前生成产品入口；其完成包同样提交统一 job。
+当前产品路径是聊天助理显式调用 bundled `hatch-pet` Skill，通过 typed app tools 启动 native + CLI authoring pipeline，再经 Inbox 把成品提交给 app-owned 在线安装 job；合法包校验通过后自动加入套组库，不经过安装确认。控制台桌宠套组面板只提供 `.zpet` / `.zip` 桌宠包导入，Agent / CLI 仍可通过 Inbox 或底层安装服务交付合法包目录。App 内 Lab 是冻结的历史 fallback，不是当前生成产品入口；其完成包同样提交统一 job。
 
 控制台安装入口通过既有 `PetSuitePackageImporter` / `.zpet` 导入链路消费 `zpet-hatch package` 产物。助理生成入口通过 native task facade 执行生成；两者的 renderer 都不读取 hatch run folder，也不直接调用 z-pet-tool 工具链。
 

@@ -154,7 +154,7 @@ interface PetSuitePolicy {
     preview.webp
 ```
 
-这里的目录结构是格式事实；`.zip` 是标准 zip 分发形态，`.zpet` 是 Z-Pet branded zip extension。关键不是扩展名本身，而是固定入口 manifest、包内相对资源路径和可校验资产描述。主应用导出默认仍生成 `.zpet`，但导入时应让 directory、`.zip` 与 `.zpet` 进入同一套 package validation 和 import service。
+这里的目录结构是格式事实；`.zip` 是标准 zip 分发形态，`.zpet` 是 Z-Pet branded zip extension。关键不是扩展名本身，而是固定入口 manifest、包内相对资源路径和可校验资产描述。主应用导出默认仍生成 `.zpet`，普通控制台导入入口只选择 `.zpet` / `.zip`；Agent、CLI 和底层安装服务仍可把目录作为 authoring / 交付载体送入同一套 package validation 和 install service。
 
 ### Open Package Authoring Shape
 
@@ -423,7 +423,7 @@ Hatch `interactionProfile` 是受 `contracts/hatch-interaction-profile.v1.json` 
 
 ### 免 UI 离线导入（ops 工具，ZP-2026-0148）
 
-`ops/import-zpet.mjs`（`npm run ops:import-zpet`）把同一套导入与提交语义搬到 Node，用于对**已停止实例**做离线安装：套组恢复、跨机搬运、给隔离 dev 实例或 E2E 准备数据。它不是产品通道，控制台「导入文件/目录」与应用内助理 inbox 仍是用户侧唯一入口。
+`ops/import-zpet.mjs`（`npm run ops:import-zpet`）把同一套导入与提交语义搬到 Node，用于对**已停止实例**做离线安装：套组恢复、跨机搬运、给隔离 dev 实例或 E2E 准备数据。它不是产品通道；控制台只提供「导入桌宠包」，应用内助理 inbox 仍可接收 Agent / CLI 交付的包。
 
 - 行为边界：只接受停止的实例（检测到 z-pet 进程即拒绝，`--force` 才越过）；默认 dry-run，`--apply` 才写；写入前把 `state/` 与 `pet-images/installed-assets.json` 备份到 `local/backups/<日期>-<slug>/` 并写 SHA256SUMS；不切换 active suite，不碰 `ai-settings.json`、凭据与聊天数据。
 - 复用而非重写：校验与引用重写走 `src/suite/pet-suite-package-archive.ts` / `pet-suite-package-bundle.ts` / `pet-suite-package-import.ts`；套组提交走 `createPetPreferencesSaveCandidate` → `sanitizePetPreferences` → `createStoredPetPreferencesValue` → `PreferencesRepositoryEngine.commit`（kind `suite-import`），因此导入包不会绕过 package validation 直接写 suite library / preferences。
@@ -571,7 +571,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - `src/asset-store/pet-image-manager.ts`：运行时图片解析边界。
 - `src/console/app.ts`：控制台中的套组面板、图库、动作编辑素材选择入口。
 - `src/gallery/pet-gallery-preview-app.ts`：图库详情和命名写回。
-- 历史路径 `src/gallery/pet-gallery-import.ts` 与 `src-tauri/src/commands/gallery_import.rs`：临时本机图库 reimport 通道（硬编码单机目录），已于 ZP-2026-0111 退役删除；本机素材安装一律走 portable suite package 的「导入文件 / 导入目录」正式通道。
+- 历史路径 `src/gallery/pet-gallery-import.ts` 与 `src-tauri/src/commands/gallery_import.rs`：临时本机图库 reimport 通道（硬编码单机目录），已于 ZP-2026-0111 退役删除；本机素材安装一律走 portable suite package 的「导入桌宠包」正式通道，目录载体只保留给 Agent / CLI 和底层交付。
 
 当前仍需关注的长期代码边界包括：
 

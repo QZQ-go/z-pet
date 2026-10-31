@@ -13,14 +13,9 @@ import type {
 	ImportPetSuitePackageBundleOptions,
 } from "../suite/pet-suite-package-import";
 import { openPetSuitePackageArchiveWithResult } from "../suite/pet-suite-package-open";
-import { openPetSuitePackageDirectoryWithResult } from "../suite/pet-suite-package-open-directory";
 import { parsePetSuitePackageArchive } from "../suite/pet-suite-package-archive";
 import type { PetSuitePackageBundle } from "../suite/pet-suite-package-bundle";
 import type { PetSuitePackageAssetMime } from "../suite/pet-suite-package-manifest";
-import {
-	createPetSuitePackageBundleFromEntries,
-	type PetSuitePackageSourceEntries,
-} from "../suite/pet-suite-package-source";
 import { savePetSuitePackageArchive } from "../suite/pet-suite-package-save";
 import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
 import {
@@ -82,7 +77,6 @@ export type PetSuitePackageImportResult =
 export interface OpenedPetSuitePackageReview {
 	packageId: string;
 	bytes?: Uint8Array;
-	entries?: PetSuitePackageSourceEntries;
 	summary: ImportedPetSuitePackageSummary & {
 		packageName?: string;
 		packageId?: string;
@@ -121,11 +115,6 @@ export interface OpenedPetSuitePackageArchive {
 	sourceKind?: "zpet" | "zip";
 }
 
-export interface OpenedPetSuitePackageDirectory {
-	packageId: string;
-	entries: PetSuitePackageSourceEntries;
-}
-
 export interface PetSuitePackageImportContext {
 	refreshPreferences?: () => Promise<PetPreferences>;
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
@@ -133,10 +122,6 @@ export interface PetSuitePackageImportContext {
 
 export interface PetSuitePackageImporter {
 	importSuitePackage(
-		preferences: PetPreferences,
-		context?: PetSuitePackageImportContext,
-	): Promise<PetSuitePackageImportResult>;
-	importSuitePackageDirectory?(
 		preferences: PetPreferences,
 		context?: PetSuitePackageImportContext,
 	): Promise<PetSuitePackageImportResult>;
@@ -330,17 +315,6 @@ export function createDefaultSuitePackageImporter(
 
 			return submitPackage({ path: openedPackage.path }, preferences, context, "console");
 		},
-
-		async importSuitePackageDirectory(preferences, context) {
-			const openedPackage = await openPetSuitePackageDirectoryEntriesForImport();
-
-			if (openedPackage.status !== "opened") {
-				return openedPackage;
-			}
-
-			return submitPackage({ path: openedPackage.path }, preferences, context, "console");
-		},
-
 		async installHatchTask(preferences, taskId, context) {
 			return submitPackage({ hatchTaskId: taskId }, preferences, context, "hatch");
 		},
@@ -394,51 +368,6 @@ export function createDefaultSuitePackageImporter(
 		};
 	}
 
-	async function openPetSuitePackageDirectoryEntriesForImport(): Promise<
-		| {
-				status: "opened";
-				packageId: string;
-				path: string;
-				entries: PetSuitePackageSourceEntries;
-		  }
-		| { status: "cancelled" }
-		| {
-				status: "failed";
-				reason?: PetSuitePackageImportFailureReason;
-		  }
-	> {
-		const openedPackage = await openPetSuitePackageDirectoryWithResult();
-		if (openedPackage.status === "cancelled") {
-			recordRendererDiagnostic({
-				surface: "console",
-				category: "suite-package-import-cancelled",
-				severity: "info",
-				message: "pet suite package directory import open was cancelled",
-			});
-			return { status: "cancelled" };
-		}
-
-		if (openedPackage.status === "failed") {
-			recordRendererDiagnostic({
-				surface: "console",
-				category: "suite-package-import-open-failed",
-				severity: "warn",
-				message: "failed to open pet suite package directory",
-				payload: {
-					packageId: openedPackage.packageId,
-					reason: openedPackage.reason,
-				},
-			});
-			return { status: "failed", reason: "open-failed" };
-		}
-
-		return {
-			status: "opened",
-			packageId: openedPackage.packageId,
-			path: openedPackage.path,
-			entries: openedPackage.entries,
-		};
-	}
 }
 
 export async function createOpenedPetSuitePackageReviewFromArchive(
@@ -482,47 +411,6 @@ export async function createOpenedPetSuitePackageReviewFromArchive(
 	});
 }
 
-export function createOpenedPetSuitePackageReviewFromEntries(
-	openedPackage: OpenedPetSuitePackageDirectory,
-	context?: Pick<PetSuitePackageImportContext, "requiredAppearanceSlots">,
-): PetSuitePackageOpenForReviewResult {
-	const bundle = createPetSuitePackageBundleFromEntries(openedPackage.entries);
-	if (!bundle) {
-		recordRendererDiagnostic({
-			surface: "console",
-			category: "suite-package-import-failed",
-			severity: "warn",
-			message: "failed to inspect pet suite package directory",
-			payload: {
-				packageId: openedPackage.packageId,
-				reason: "archive-invalid",
-			},
-		});
-		return { status: "failed", reason: "archive-invalid" };
-	}
-
-	if (!hasRequiredPackageAppearanceSlots(bundle, context?.requiredAppearanceSlots)) {
-		recordRendererDiagnostic({
-			surface: "console",
-			category: "suite-package-import-failed",
-			severity: "warn",
-			message: "failed to inspect pet suite package directory",
-			payload: {
-				packageId: openedPackage.packageId,
-				reason: "required-appearance-missing",
-			},
-		});
-		return { status: "failed", reason: "required-appearance-missing" };
-	}
-
-	return createOpenedPetSuitePackageReviewFromBundle({
-		bundle,
-		openedPackage,
-		payload: { entries: openedPackage.entries },
-		sourceKind: "directory",
-	});
-}
-
 function createOpenedPetSuitePackageReviewFromBundle({
 	bundle,
 	openedPackage,
@@ -531,7 +419,7 @@ function createOpenedPetSuitePackageReviewFromBundle({
 }: {
 	bundle: PetSuitePackageBundle;
 	openedPackage: { packageId: string };
-	payload: { bytes: Uint8Array } | { entries: PetSuitePackageSourceEntries };
+	payload: { bytes: Uint8Array };
 	sourceKind?: ImportPetSuitePackageBundleOptions["sourceKind"];
 }): PetSuitePackageOpenForReviewResult {
 	const preview = resolveSuitePackageReviewPreview(bundle);

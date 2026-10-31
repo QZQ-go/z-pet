@@ -13,9 +13,7 @@ import {
 const {
 	exportActivePetSuitePackageArchiveMock,
 	openPetSuitePackageArchiveMock,
-	openPetSuitePackageDirectoryMock,
 	parsePetSuitePackageArchiveMock,
-	createPetSuitePackageBundleFromEntriesMock,
 	savePetSuitePackageArchiveMock,
 	recordRendererDiagnosticMock,
 	createPackageInstallServiceMock,
@@ -23,9 +21,7 @@ const {
 } = vi.hoisted(() => ({
 	exportActivePetSuitePackageArchiveMock: vi.fn(),
 	openPetSuitePackageArchiveMock: vi.fn(),
-	openPetSuitePackageDirectoryMock: vi.fn(),
 	parsePetSuitePackageArchiveMock: vi.fn(),
-	createPetSuitePackageBundleFromEntriesMock: vi.fn(),
 	savePetSuitePackageArchiveMock: vi.fn(),
 	recordRendererDiagnosticMock: vi.fn(),
 	createPackageInstallServiceMock: vi.fn(),
@@ -141,16 +137,8 @@ vi.mock("../suite/pet-suite-package-open", () => ({
 	openPetSuitePackageArchiveWithResult: openPetSuitePackageArchiveMock,
 }));
 
-vi.mock("../suite/pet-suite-package-open-directory", () => ({
-	openPetSuitePackageDirectoryWithResult: openPetSuitePackageDirectoryMock,
-}));
-
 vi.mock("../suite/pet-suite-package-archive", () => ({
 	parsePetSuitePackageArchive: parsePetSuitePackageArchiveMock,
-}));
-
-vi.mock("../suite/pet-suite-package-source", () => ({
-	createPetSuitePackageBundleFromEntries: createPetSuitePackageBundleFromEntriesMock,
 }));
 
 vi.mock("../suite/pet-suite-package-save", () => ({
@@ -177,7 +165,6 @@ import {
 	createDefaultSuitePackageExporter,
 	createDefaultSuitePackageImporter,
 	createOpenedPetSuitePackageReviewFromArchive,
-	createOpenedPetSuitePackageReviewFromEntries,
 	downloadSuitePackageArchive,
 } from "./suite-package-actions";
 
@@ -441,64 +428,6 @@ describe("suite-package-actions", () => {
 		expect(fallback).toEqual({ status: "failed", reason: "archive-invalid" });
 	});
 
-	it("submits package directories through the same install job", async () => {
-		openPetSuitePackageDirectoryMock.mockResolvedValue({
-			status: "opened",
-			path: "/Users/example/Desktop/source-pet",
-			entries: { "manifest.json": new Uint8Array([1, 2, 3]) },
-			packageId: "imported-123-source-pet",
-		});
-		const service = createInstallService({
-			status: "committed",
-			job: createJobSummary({ status: "committed", sourceKind: "directory", packageInstanceId: "install-op-dir" }),
-			suiteId: "suite-3",
-			suiteName: "Hatch 小Z",
-			assetCount: 2,
-			committedRevision: 8,
-		});
-
-		const result = await createDefaultSuitePackageImporter({ installService: service as never })
-			.importSuitePackageDirectory?.(createDefaultPetPreferences(), {
-				requiredAppearanceSlots: ["idle"],
-			});
-
-		expect(service.submit).toHaveBeenCalledWith(
-			{ path: "/Users/example/Desktop/source-pet" },
-			{ origin: "console", waitMs: 0, requiredAppearanceSlots: ["idle"] },
-		);
-		expect(result).toMatchObject({ status: "imported", importedSuiteId: "suite-3" });
-		expect(createPetSuitePackageBundleFromEntriesMock).not.toHaveBeenCalled();
-		expect(parsePetSuitePackageArchiveMock).not.toHaveBeenCalled();
-	});
-
-	it("reports failed package directory opens without leaking paths", async () => {
-		openPetSuitePackageDirectoryMock.mockResolvedValue({
-			status: "failed",
-			reason: "read-failed",
-			packageId: "imported-123-source-pet",
-		});
-		const service = createInstallService({ status: "failed", reason: "invalid-manifest" });
-
-		const result = await createDefaultSuitePackageImporter({ installService: service as never })
-			.importSuitePackageDirectory?.(createDefaultPetPreferences());
-
-		expect(result).toEqual({ status: "failed", reason: "open-failed" });
-		expect(service.submit).not.toHaveBeenCalled();
-		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
-			surface: "console",
-			category: "suite-package-import-open-failed",
-			severity: "warn",
-			message: "failed to open pet suite package directory",
-			payload: {
-				packageId: "imported-123-source-pet",
-				reason: "read-failed",
-			},
-		});
-		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/example",
-		);
-	});
-
 	it("installs a hatch task through the same job with the hatch origin", async () => {
 		const service = createInstallService({
 			status: "committed",
@@ -626,51 +555,4 @@ describe("suite package review helpers", () => {
 		expect(result).toEqual({ status: "failed", reason: "archive-invalid" });
 	});
 
-	it("opens package directories for review with source metadata", () => {
-		const entries = {
-			"manifest.json": new Uint8Array([1, 2, 3]),
-			"assets/idle.webp": new Uint8Array([4, 5, 6]),
-		};
-		createPetSuitePackageBundleFromEntriesMock.mockReturnValue(createParsedReviewBundle());
-
-		const result = createOpenedPetSuitePackageReviewFromEntries({
-			packageId: "imported-123-source-pet",
-			entries,
-		});
-
-		expect(createPetSuitePackageBundleFromEntriesMock).toHaveBeenCalledWith(entries);
-		expect(result).toEqual(
-			expect.objectContaining({
-				status: "opened",
-				package: expect.objectContaining({
-					entries,
-					summary: expect.objectContaining({
-						sourceKind: "directory",
-						packageName: "Hatch 小Z",
-					}),
-				}),
-			}),
-		);
-	});
-
-	it("rejects invalid package directory entries", () => {
-		createPetSuitePackageBundleFromEntriesMock.mockReturnValue(null);
-
-		const result = createOpenedPetSuitePackageReviewFromEntries({
-			packageId: "imported-123-source-pet",
-			entries: { "manifest.json": new Uint8Array([1]) },
-		});
-
-		expect(result).toEqual({ status: "failed", reason: "archive-invalid" });
-		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
-			surface: "console",
-			category: "suite-package-import-failed",
-			severity: "warn",
-			message: "failed to inspect pet suite package directory",
-			payload: {
-				packageId: "imported-123-source-pet",
-				reason: "archive-invalid",
-			},
-		});
-	});
 });

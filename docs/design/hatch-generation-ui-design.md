@@ -2,7 +2,7 @@
 
 ## 文档目的
 
-这份文档保留 Hatch / Lab authoring UI 的历史设计边界，并继续约束 `.zpet` / Hatch 结果的展示面。App 内控制台 Lab section 产品入口已冻结，不再作为当前长期界面继续开发。
+这份文档保留 Hatch / Lab authoring UI 的历史设计边界。App 内控制台 Lab section 产品入口已冻结，不再作为当前长期界面继续开发；控制台只保留普通 `.zpet` / `.zip` 桌宠包导入和安装状态展示。
 
 > 2026-10-27 起不再有安装前审阅门禁：Hatch 结果与普通包一样自动入库（[ADR 0010](../KB/decisions/0010-live-zpet-install-without-confirmation.md)、[ZP-2026-0153](../tasks/done/ZP-2026-0153-live-zpet-install-service.md)）。下文「安装前审阅」章节按历史设计保留，其展示项（名称、素材数量、required slot 覆盖、contact sheet preview、安装进度与结果）现在作为提交后的状态展示，不再是批准前置。
 
@@ -10,7 +10,7 @@
 
 ## 界面定位
 
-历史 Hatch 生成入口曾定位为桌面端 authoring 工作面，而不是营销页、provider 调试台或素材批处理器。当前 App 内生成入口冻结；后续生成默认走外部 Agent skill / toolchain，App 只保留 `.zpet` 导入和安装结果展示。
+历史 Hatch 生成入口曾定位为桌面端 authoring 工作面，而不是营销页、provider 调试台或素材批处理器。当前 App 内生成入口冻结；生成默认走外部 Agent skill / toolchain，Agent 产出的 `.zpet` 自动进入统一安装服务，App 只保留普通桌宠包导入和安装结果展示。
 
 如果未来重启 App 内 Lab，界面应按生成阶段组织成工作区，而不是把所有能力堆在同一页。冻结的 Lab 至少曾区分：
 
@@ -114,7 +114,7 @@ Hatch 表面本身不应扩展成完整动作编辑器。生成结果的后续�
 
 ## 视觉与布局
 
-App 内 Lab / Hatch authoring surface 当前已冻结，不再作为控制台内的产品功能区继续开发。控制台侧边栏不显示 `实验室 / 生成桌宠`，右键菜单和聊天态菜单也不显示“桌宠实验室”。当前仍有效的产品 UI 是控制台套组面板中的 `.zpet` / Hatch 结果导入与安装结果展示。
+App 内 Lab / Hatch authoring surface 当前已冻结，不再作为控制台内的产品功能区继续开发。控制台侧边栏不显示 `实验室 / 生成桌宠`，右键菜单和聊天态菜单也不显示“桌宠实验室”。当前仍有效的产品 UI 是控制台套组面板中的普通 `.zpet` / `.zip` 桌宠包导入与安装结果展示；Hatch 结果由 Agent 自动提交，不再单独导入。
 
 它应遵守 `ui-north-star.md` 与 `control-console-ui-design.md` 的低噪音 authoring surface 方向：
 

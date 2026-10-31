@@ -172,6 +172,13 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-workspace="suite"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-nav="suite"]')?.getAttribute("aria-current")).toBe("page");
 		expect(root.querySelector("[data-console-workspace-body] [data-console-panel='suite']")).not.toBeNull();
+		const suiteImportTrigger = root.querySelector<HTMLButtonElement>(
+			"[data-console-workspace-header] [data-suite-import]",
+		);
+		expect(suiteImportTrigger).not.toBeNull();
+		expect(suiteImportTrigger?.textContent?.trim()).toBe("导入桌宠包");
+		expect(suiteImportTrigger?.classList.contains("pet-ui-button--header-pill")).toBe(true);
+		expect(root.querySelector("[data-suite-toolbar-menu] [data-suite-import]")).toBeNull();
 		expect(
 			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-suite-toolbar-menu-trigger]"),
 		).not.toBeNull();

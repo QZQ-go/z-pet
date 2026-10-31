@@ -13,7 +13,7 @@ import {
 import { createStorageStub, createTestAppearance, openSuitePanel } from './test-helpers';
 
 describe('suite import concurrency', () => {
-  it.each(['file', 'directory', 'hatch'] as const)('preserves saved edits and new suites while a %s import is pending', async (kind) => {
+  it('preserves saved edits and new suites while a package import is pending', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
     vi.stubGlobal('localStorage', storage);
@@ -55,13 +55,11 @@ describe('suite import concurrency', () => {
     });
     const cleanup = await mountPetConsoleApp(root, {
       appearance: createTestAppearance(), storage,
-      suitePackageImporter: { importSuitePackage, importSuitePackageDirectory: importSuitePackage },
+      suitePackageImporter: { importSuitePackage },
     });
     try {
       openSuitePanel(root);
-      const selector = kind === 'directory' ? '[data-suite-import-directory]'
-        : kind === 'hatch' ? '[data-suite-hatch-import]' : '[data-suite-import]';
-      root.querySelector<HTMLButtonElement>(selector)!.click();
+      root.querySelector<HTMLButtonElement>('[data-suite-import]')!.click();
       expect(importSuitePackage).toHaveBeenCalledOnce();
       expect(beforeImport!.suiteLibrary.suites).toHaveLength(1);
       // 模拟另一窗口的并发编辑：rename、缩放与新建套组都推进 canonical。

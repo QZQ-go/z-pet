@@ -1,7 +1,6 @@
 import type { PetConsoleToastController } from "./pet-console-toast";
 import { isTauri } from "@tauri-apps/api/core";
 import { createTauriAssistantClient } from "../assistant/assistant-client";
-import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import {
 	type AppDataAssetStoreDriver,
@@ -14,7 +13,6 @@ import type { PetPreferencesOperations } from "../state/pet-preferences-service-
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
 import { projectPetSuitePolicy } from "../state/pet-preferences";
-import { HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS } from "../hatch/hatch-generation-task";
 import {
 	isInstallJobTerminal,
 	type InstallJobSummary,
@@ -32,10 +30,7 @@ interface SuitePackageImportCopy {
 	failedArchiveMessage: string;
 	failedRequiredAppearanceMessage: string;
 	failedLegacyPackageVersionMessage?: string;
-	pendingAction: "import" | "directory" | "hatch";
 	pendingActionLabel: string;
-	importKind?: "file" | "directory";
-	requiredAppearanceSlots?: readonly PetVisualSlot[];
 	duplicateTitle: string;
 	duplicateMessage: string;
 	duplicateMessageWithSummary: (
@@ -54,8 +49,6 @@ export interface MountSuitePanelInteractionsOptions {
 	signal: AbortSignal;
 	addDefaultAction: HTMLButtonElement;
 	importAction: HTMLButtonElement;
-	importDirectoryAction: HTMLButtonElement;
-	hatchImportAction: HTMLButtonElement;
 	toolbarMenuTrigger: HTMLButtonElement;
 	toolbarMenu: HTMLElement;
 	switchActions: HTMLButtonElement[];
@@ -98,8 +91,6 @@ export function mountSuitePanelInteractions({
 	signal,
 	addDefaultAction,
 	importAction,
-	importDirectoryAction,
-	hatchImportAction,
 	toolbarMenuTrigger,
 	toolbarMenu,
 	switchActions,
@@ -630,9 +621,6 @@ export function mountSuitePanelInteractions({
 		setSuitePackageImportBusyState({
 			root,
 			importAction,
-			importDirectoryAction,
-			hatchImportAction,
-			pendingAction: copy.pendingAction,
 			pendingActionLabel: copy.pendingActionLabel,
 		});
 
@@ -640,17 +628,11 @@ export function mountSuitePanelInteractions({
 			const preferencesBeforeImport = getPreferences();
 			const importContext = {
 				refreshPreferences,
-				requiredAppearanceSlots: copy.requiredAppearanceSlots,
 			};
-			const importResult = copy.importKind === "directory" && suitePackageImporter.importSuitePackageDirectory
-				? await suitePackageImporter.importSuitePackageDirectory(
-						preferencesBeforeImport,
-						importContext,
-					)
-				: await suitePackageImporter.importSuitePackage(
-						preferencesBeforeImport,
-						importContext,
-					);
+			const importResult = await suitePackageImporter.importSuitePackage(
+				preferencesBeforeImport,
+				importContext,
+			);
 
 			if (importResult.status === "cancelled") {
 				return;
@@ -727,11 +709,6 @@ export function mountSuitePanelInteractions({
 			if (root.contains(importAction)) {
 				importAction.disabled = false;
 			}
-			[importDirectoryAction, hatchImportAction].forEach((action) => {
-				if (root.contains(action)) {
-					action.disabled = false;
-				}
-			});
 			clearSuitePackageImportBusyState(root);
 		}
 	};
@@ -744,7 +721,6 @@ export function mountSuitePanelInteractions({
 			failedArchiveMessage: "桌宠包内容无效，请确认文件完整后重试。",
 			failedRequiredAppearanceMessage:
 				"桌宠包缺少必需素材槽位，请确认文件完整后重试。",
-			pendingAction: "import",
 			pendingActionLabel: "导入中…",
 			duplicateTitle: "套组已存在",
 			duplicateMessage: "没有重复导入，也没有修改当前桌宠。",
@@ -759,70 +735,6 @@ export function mountSuitePanelInteractions({
 			successMessageWithSuiteName: (suiteName, summary) =>
 				formatImportedSuiteSuccessMessage({
 					actionLabel: "已导入",
-					suiteName,
-					summary,
-				}),
-		};
-
-		void runSuitePackageImport(copy);
-	});
-
-	importDirectoryAction.addEventListener("click", () => {
-		const copy: SuitePackageImportCopy = {
-			failedTitle: "导入失败",
-			failedMessage: "导入桌宠包目录失败，请确认目录完整后重试。",
-			failedOpenMessage: "无法读取桌宠包目录，请确认目录未损坏后重试。",
-			failedArchiveMessage: "桌宠包目录内容无效，请确认目录完整后重试。",
-			failedRequiredAppearanceMessage:
-				"桌宠包目录缺少必需素材槽位，请确认目录完整后重试。",
-			pendingAction: "directory",
-			pendingActionLabel: "导入中…",
-			importKind: "directory",
-			duplicateTitle: "套组已存在",
-			duplicateMessage: "没有重复导入，也没有修改当前桌宠。",
-			duplicateMessageWithSummary: (summary) =>
-				formatDuplicateSuitePackageMessage({
-					actionLabel: "套组已存在",
-					fallbackMessage: "没有重复导入，也没有修改当前桌宠。",
-					summary,
-				}),
-			successTitle: "套组已导入",
-			successMessage: "已导入套组，当前桌宠未切换。",
-			successMessageWithSuiteName: (suiteName, summary) =>
-				formatImportedSuiteSuccessMessage({
-					actionLabel: "已导入",
-					suiteName,
-					summary,
-				}),
-		};
-
-		void runSuitePackageImport(copy);
-	});
-
-	hatchImportAction.addEventListener("click", () => {
-		const copy: SuitePackageImportCopy = {
-			failedTitle: "安装失败",
-			failedMessage: "生成结果无法安装，请确认 .zpet 文件完整后重试。",
-			failedOpenMessage: "无法读取 Hatch .zpet，请重新打包生成结果后重试。",
-			failedArchiveMessage: "Hatch .zpet 内容无效，请重新运行 QA 和 package 后重试。",
-			failedRequiredAppearanceMessage:
-				"Hatch .zpet 缺少必需动作素材，请重新运行 QA 和 package 后重试。",
-			pendingAction: "hatch",
-			pendingActionLabel: "安装中…",
-			requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
-			duplicateTitle: "Hatch 桌宠已存在",
-			duplicateMessage: "没有重复安装，也没有修改当前桌宠。",
-			duplicateMessageWithSummary: (summary) =>
-				formatDuplicateSuitePackageMessage({
-					actionLabel: "Hatch 桌宠已存在",
-					fallbackMessage: "没有重复安装，也没有修改当前桌宠。",
-					summary,
-				}),
-			successTitle: "Hatch 桌宠已安装",
-			successMessage: "已安装生成结果，当前桌宠未切换。",
-			successMessageWithSuiteName: (suiteName, summary) =>
-				formatImportedSuiteSuccessMessage({
-					actionLabel: "已安装",
 					suiteName,
 					summary,
 				}),
@@ -1183,16 +1095,10 @@ function focusActionEditorNavigation(root: HTMLElement): void {
 function setSuitePackageImportBusyState({
 	root,
 	importAction,
-	importDirectoryAction,
-	hatchImportAction,
-	pendingAction,
 	pendingActionLabel,
 }: {
 	root: HTMLElement;
 	importAction: HTMLButtonElement;
-	importDirectoryAction: HTMLButtonElement;
-	hatchImportAction: HTMLButtonElement;
-	pendingAction: "import" | "directory" | "hatch";
 	pendingActionLabel: string;
 }): void {
 	const suitePanel = root.querySelector<HTMLElement>(
@@ -1201,17 +1107,8 @@ function setSuitePackageImportBusyState({
 
 	suitePanel?.setAttribute("aria-busy", "true");
 	importAction.disabled = true;
-	importDirectoryAction.disabled = true;
-	hatchImportAction.disabled = true;
-
-	const pendingButton =
-		pendingAction === "hatch"
-			? hatchImportAction
-			: pendingAction === "directory"
-				? importDirectoryAction
-				: importAction;
-	pendingButton.dataset.suitePackageIdleLabel = pendingButton.textContent ?? "";
-	pendingButton.textContent = pendingActionLabel;
+	importAction.dataset.suitePackageIdleLabel = importAction.textContent ?? "";
+	importAction.textContent = pendingActionLabel;
 }
 
 function clearSuitePackageImportBusyState(root: HTMLElement): void {

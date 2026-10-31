@@ -696,7 +696,15 @@ function renderConsoleWorkspaceHeaderActions({
 	}
 
 	return `
-		<div data-suite-library>
+		<div class="pet-console-workspace-actions" data-suite-library data-console-workspace-actions>
+			${renderConsoleWorkspaceHeaderAction({
+				label: "导入桌宠包",
+				title: "导入桌宠包",
+				icon: null,
+				attributes: {
+					"data-suite-import": null,
+				},
+			})}
 			${renderConsoleWorkspaceHeaderMenuAction({
 				label: "管理套组",
 				icon: null,
@@ -707,9 +715,6 @@ function renderConsoleWorkspaceHeaderActions({
 				},
 				menuItemsMarkup: `
 				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-suite-add-default>添加默认套组</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-suite-import>导入文件</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-suite-import-directory>导入目录</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-suite-hatch-import>安装 Hatch 结果</button>
 				`.trim(),
 			})}
 		</div>
