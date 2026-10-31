@@ -413,47 +413,12 @@
 }
 
 /* ZP-2026-0146：示例台词是逐条数据，读态与编辑态都以行列表承接，一条台词一行。
-   ZP-2026-0145 的整块 textarea 编辑面已由本形态替代。 */
-.pet-console-traits-examples {
-  margin: 0;
-}
-
-.pet-console-traits-block > .pet-console-traits-examples {
-  --pet-ui-disclosure-summary-padding: 10px 14px;
-  --pet-ui-disclosure-body-padding: 0 14px 12px;
-  border: 0;
-  border-top: 1px solid var(--pet-ui-border);
-  border-radius: 0;
-  background: transparent;
-}
-
-.pet-console-traits-examples__title {
-  margin-right: auto;
-  color: var(--pet-ui-text);
-  font-family: var(--pet-ui-font-display);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.pet-console-traits-examples__meta {
-  color: var(--pet-ui-text-muted);
-  font-family: var(--pet-ui-font-body);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-.pet-console-traits-examples__body,
+   ZP-2026-0157：折叠退场，字段常驻展开，读态列表直接作为该字段的读值；
+   条数与上限只在编辑态的计数器里出现，不再需要折叠摘要。 */
 .pet-console-traits-examples__read,
 .pet-console-traits-examples__editor {
   display: grid;
   gap: 8px;
-}
-
-.pet-console-traits-examples__read,
-.pet-console-traits-examples__editor {
   min-width: 0;
 }
 
@@ -461,11 +426,12 @@
   justify-self: start;
 }
 
-/* 读态：一行一条，整行就是这条台词的编辑入口。 */
+/* 读态：一行一条，整行就是这条台词的编辑入口。不画行首标记，
+   文字用与其它读值相同的 muted 色，让它和上面的字段读起来是一个整体。 */
 .pet-console-traits-examples__list {
   display: grid;
   gap: 2px;
-  margin: 0;
+  margin: -4px -6px;
   padding: 0;
   list-style: none;
 }
@@ -476,17 +442,14 @@
 }
 
 .pet-console-traits-examples__line {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 8px;
+  display: block;
   width: 100%;
   margin: 0;
-  padding: 4px 8px;
+  padding: 4px 6px;
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
-  color: var(--pet-ui-text);
+  color: var(--pet-ui-text-muted);
   font-family: var(--pet-ui-font-body);
   font-size: 13px;
   line-height: 1.5;
@@ -508,15 +471,7 @@
   outline-offset: 1px;
 }
 
-.pet-console-traits-examples__marker {
-  width: 12px;
-  height: 1px;
-  margin-top: 9px;
-  background: color-mix(in srgb, var(--pet-ui-text) 26%, transparent);
-}
-
 .pet-console-traits-examples__text {
-  min-width: 0;
   overflow-wrap: anywhere;
 }
 

@@ -3,6 +3,7 @@ import {
 	styles,
 	uiPrimitiveAdaptersStyles,
 	consoleSuiteStyles,
+	consoleTraitsStyles,
 	consoleAiSettingsStyles,
 	consoleResponsiveStyles,
 	consoleAssistantSkillsStyles,
@@ -637,15 +638,12 @@ describe('console styles contract', () => {
 		// textarea 尺寸规则随之删除。
 		expect(consoleSuiteStyles).not.toMatch(/pet-console-suite-panel/);
 		expect(styles).not.toMatch(/\.pet-console-traits-form\s+\.pet-console-field--textarea:nth-of-type\([123]\)\s*\{/);
-		expectRuleContains('.pet-console-traits-block > .pet-console-traits-examples', [
-			/border:\s*0;/,
-			/border-top:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
-			/background:\s*transparent;/,
-		]);
-		expectRuleContains('.pet-console-traits-examples__body,\n.pet-console-traits-examples__read,\n.pet-console-traits-examples__editor', [
-			/display:\s*grid;/,
-		]);
-		expect(styles).toMatch(/\.pet-console-traits-examples__read,\s*\.pet-console-traits-examples__editor\s*\{[^}]*min-width:\s*0;/);
+		// ZP-2026-0157：示例台词不再折叠，traits 域不得再引用 disclosure 几何。
+		expect(consoleTraitsStyles).not.toMatch(/pet-ui-disclosure/);
+		expectRuleContains(
+			'.pet-console-traits-examples__read,\n.pet-console-traits-examples__editor',
+			[/display:\s*grid;/, /gap:\s*8px;/, /min-width:\s*0;/],
+		);
 		expectRuleContains('.pet-console-traits-examples__add-empty', [
 			/justify-self:\s*start;/,
 		]);

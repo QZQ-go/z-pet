@@ -584,7 +584,7 @@ describe("traits-panel", () => {
 		);
 	});
 
-	it("edits example lines row by row, auto-opens the disclosure, and drops cleared rows", async () => {
+	it("edits example lines row by row from the always-visible list, and drops cleared rows", async () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 		await seedSandboxPreferences(storage, {
@@ -609,20 +609,23 @@ describe("traits-panel", () => {
 		document.body.append(root);
 		openTraitsPanel(root);
 
-		const disclosure = root.querySelector<HTMLDetailsElement>(
-			"[data-traits-examples-disclosure]",
+		const exampleRow = root.querySelector<HTMLElement>(
+			'[data-traits-field-row="exampleLines"]',
 		);
-		const readLine = disclosure?.querySelector<HTMLButtonElement>(
+		const readLine = exampleRow?.querySelector<HTMLButtonElement>(
 			'[data-traits-example-lines] [data-traits-edit-field="exampleLines"]',
 		);
-		if (!disclosure || !readLine) {
-			throw new Error("Expected example lines disclosure and read line to mount");
+		if (!exampleRow || !readLine) {
+			throw new Error("Expected example lines row and read line to mount");
 		}
-		expect(disclosure.open).toBe(false);
+		// ZP-2026-0157：示例台词常驻展开，读态列表直接可见，没有折叠入口。
+		expect(root.querySelector("[data-traits-examples-disclosure]")).toBeNull();
+		expect(
+			root.querySelector('[data-traits-field-read="exampleLines"]')?.hasAttribute("hidden"),
+		).toBe(false);
 		expectTraitsFieldStates(root, null);
 
 		readLine.click();
-		expect(disclosure.open).toBe(true);
 		expectTraitsFieldStates(root, "exampleLines");
 		// 进入编辑的焦点落在被点击的那一行；focusField 走下一帧。
 		await new Promise((resolve) => setTimeout(resolve, 20));
@@ -660,7 +663,7 @@ describe("traits-panel", () => {
 			"要不要一起发会儿呆？",
 		]);
 		expect(
-			disclosure.querySelector("[data-traits-example-lines]")?.textContent,
+			exampleRow.querySelector("[data-traits-example-lines]")?.textContent,
 		).toContain("要不要一起发会儿呆？");
 
 		// 行尾删除按钮：删掉一条后数据随之减少，编辑态与焦点保持在行列表内。
@@ -685,7 +688,7 @@ describe("traits-panel", () => {
 			"exampleLines",
 		);
 		expect(
-			disclosure.querySelector("[data-traits-example-lines]")?.textContent,
+			exampleRow.querySelector("[data-traits-example-lines]")?.textContent,
 		).toContain("还没有示例台词");
 
 		cleanup();

@@ -395,7 +395,7 @@ export function renderPetTraitsPanel({
 			hint: "口头禅也可以写在这里，例如「交给我吧」。",
 			editor: `<textarea id="console-pet-traits-tone" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="tone" rows="2" placeholder="它怎么说话？例如：说话直爽，偶尔打趣；认真时会讲清楚。" disabled>${escapeHtml(traitsDraft.tone)}</textarea>${renderTraitsFieldError("tone")}`,
 		})}
-		${renderTraitsExampleLinesDisclosure(traitsDraft)}
+		${renderTraitsExampleLinesRow(traitsDraft)}
 	`;
 	const memoryFields = renderTraitsFieldRow({
 		field: "memorySummary",
@@ -420,26 +420,23 @@ export function renderPetTraitsPanel({
 }
 
 export const PET_TRAITS_EXAMPLE_ROWS_ID = "console-pet-traits-examples";
+export const PET_TRAITS_EXAMPLE_TITLE_ID = "console-pet-traits-examples-title";
 
-function renderTraitsExampleLinesDisclosure(traitsDraft: PetTraitsDraft): string {
-	const exampleLineCount = parseExampleLines(traitsDraft.exampleLines).length;
-	const readMeta = `${exampleLineCount > 0 ? `${exampleLineCount} 条` : "无"} · 可编辑`;
-
+// ZP-2026-0157：示例台词不再折叠。读态的每条台词本身就是编辑入口，
+// 折叠只会让它变成需要额外一次展开的次级内容，并且遮挡条数与写法示范。
+function renderTraitsExampleLinesRow(traitsDraft: PetTraitsDraft): string {
 	return `
-		<details class="pet-ui-disclosure pet-console-traits-examples" data-traits-field-row="exampleLines" data-traits-examples-disclosure>
-			<summary class="pet-ui-disclosure__summary">
-				<span class="pet-console-traits-examples__title">示例台词</span>
-				<span class="pet-console-traits-examples__meta" data-traits-example-lines-meta>${readMeta}</span>
-			</summary>
-			<div class="pet-ui-disclosure__body pet-console-traits-examples__body">
-				<div class="pet-console-traits-examples__read" data-traits-field-read="exampleLines" data-traits-example-lines>
-					${renderTraitsExampleLinesBody(traitsDraft)}
-				</div>
-				<div class="pet-console-traits-field__editor pet-console-traits-examples__editor" data-traits-field-editor="exampleLines" hidden>
-					${renderTraitsExampleLinesEditor(traitsDraft)}
-				</div>
+		<div class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-traits-read__row" data-traits-field-row="exampleLines" role="group" aria-labelledby="${PET_TRAITS_EXAMPLE_TITLE_ID}">
+			<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+				<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}" id="${PET_TRAITS_EXAMPLE_TITLE_ID}">示例台词</span>
 			</div>
-		</details>
+			<div class="pet-console-traits-examples__read" data-traits-field-read="exampleLines" data-traits-example-lines>
+				${renderTraitsExampleLinesBody(traitsDraft)}
+			</div>
+			<div class="pet-console-traits-field__editor pet-console-traits-examples__editor" data-traits-field-editor="exampleLines" hidden>
+				${renderTraitsExampleLinesEditor(traitsDraft)}
+			</div>
+		</div>
 	`.trim();
 }
 
@@ -495,7 +492,6 @@ export function renderTraitsExampleLinesBody(traitsDraft: PetTraitsDraft): strin
 					(line, index) => `
 						<li class="pet-console-traits-examples__item">
 							<button class="pet-console-traits-examples__line" type="button" data-traits-edit-field="exampleLines" data-traits-example-line-index="${index}" aria-controls="${PET_TRAITS_EXAMPLE_ROWS_ID}" aria-expanded="false" title="编辑这条示例台词">
-								<span class="pet-console-traits-examples__marker" aria-hidden="true"></span>
 								<span class="pet-console-traits-examples__text">${escapeHtml(line)}</span>
 							</button>
 						</li>

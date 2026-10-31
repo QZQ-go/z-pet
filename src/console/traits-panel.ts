@@ -104,8 +104,8 @@ export function mountTraitsPanelInteractions({
 		"[data-traits-example-add]",
 	);
 	const exampleCount = root.querySelector<HTMLElement>("[data-traits-example-count]");
-	const exampleDisclosure = root.querySelector<HTMLDetailsElement>(
-		"[data-traits-examples-disclosure]",
+	const exampleRow = root.querySelector<HTMLElement>(
+		'[data-traits-field-row="exampleLines"]',
 	);
 	const memorySummaryInput = root.querySelector<HTMLTextAreaElement>(
 		'[data-traits-setting="memorySummary"]',
@@ -129,7 +129,7 @@ export function mountTraitsPanelInteractions({
 		!exampleRows ||
 		!exampleAddButton ||
 		!exampleCount ||
-		!exampleDisclosure ||
+		!exampleRow ||
 		!memorySummaryInput ||
 		!traitsInspector ||
 		!traitsFields ||
@@ -217,7 +217,7 @@ export function mountTraitsPanelInteractions({
 		const editing = activeField === "exampleLines";
 		const inputs = exampleLineInputs();
 
-		exampleDisclosure.dataset.traitsEditing = editing ? "true" : "false";
+		exampleRow.dataset.traitsEditing = editing ? "true" : "false";
 		root.querySelectorAll<HTMLElement>('[data-traits-field-read="exampleLines"]').forEach((read) => {
 			read.hidden = editing;
 		});
@@ -278,15 +278,10 @@ export function mountTraitsPanelInteractions({
 		}
 	};
 
-	// 读态折叠区展示逐条列表；编辑态的行输入只由显式操作（进入编辑、添加、删除、放弃）重渲染。
+	// 读态逐条列表常驻展开；编辑态的行输入只由显式操作（进入编辑、添加、删除、放弃）重渲染。
 	const syncTraitsExampleLines = (): void => {
-		const exampleLineCount = parseExampleLines(traitsDraft.exampleLines).length;
-
 		root.querySelectorAll<HTMLElement>("[data-traits-example-lines]").forEach((body) => {
 			body.innerHTML = renderTraitsExampleLinesBody(traitsDraft);
-		});
-		root.querySelectorAll<HTMLElement>("[data-traits-example-lines-meta]").forEach((meta) => {
-			meta.textContent = `${exampleLineCount > 0 ? `${exampleLineCount} 条` : "无"} · 可编辑`;
 		});
 		syncExampleLinesEditorState();
 	};
@@ -417,10 +412,6 @@ export function mountTraitsPanelInteractions({
 			root
 				.querySelectorAll<HTMLButtonElement>(`[data-traits-edit-field="${field}"]`)
 				.forEach((trigger) => trigger.setAttribute("aria-expanded", String(editing)));
-		}
-
-		if (activeField === "exampleLines") {
-			exampleDisclosure.open = true;
 		}
 
 		syncExampleLinesEditorState();
@@ -829,7 +820,7 @@ export function mountTraitsPanelInteractions({
 		(event) => {
 			if (activeField !== "exampleLines") return;
 			const nextTarget = (event as FocusEvent).relatedTarget;
-			if (nextTarget instanceof Node && exampleDisclosure.contains(nextTarget)) return;
+			if (nextTarget instanceof Node && exampleRow.contains(nextTarget)) return;
 			if (canLeaveActiveField()) finishActiveField(false);
 		},
 		{ signal: lifetime.signal },
@@ -911,14 +902,6 @@ export function mountTraitsPanelInteractions({
 
 	root.addEventListener("click", (event) => {
 		if (!(event.target instanceof Element)) return;
-		if (
-			activeField === "exampleLines" &&
-			event.target.closest("[data-traits-examples-disclosure] > summary")
-		) {
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			return;
-		}
 		const navigation = event.target.closest(
 			"[data-console-nav], [data-console-current-suite]",
 		);
