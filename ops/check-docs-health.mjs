@@ -557,6 +557,91 @@ async function checkMarkdownRelativeLinks(markdownFiles) {
   }
 }
 
+async function listTrackedRepoFiles() {
+  const { stdout } = await execFileAsync('git', ['ls-files', '--cached', '-z'], {
+    cwd: repoRoot,
+    maxBuffer: 128 * 1024 * 1024,
+  });
+  return new Set(stdout.split('\0').filter(Boolean));
+}
+
+// A relative link that resolves to a file present on this machine still breaks a fresh clone when
+// the target is untracked. checkMarkdownRelativeLinks only asks pathExists(), so a locally present
+// but never committed reference, bundled asset or skill passed every gate while being absent from
+// the repository. Here a target counts as real only when git tracks it (staged or committed);
+// untracked-but-not-ignored files are rejected too, because they would not survive a clone.
+export async function findUntrackedMarkdownLinkTargets(root, markdownFiles, trackedFiles) {
+  const trackedDirectories = new Set();
+  for (const trackedFile of trackedFiles) {
+    let directory = path.posix.dirname(trackedFile);
+    while (directory !== '.' && directory !== '' && !trackedDirectories.has(directory)) {
+      trackedDirectories.add(directory);
+      directory = path.posix.dirname(directory);
+    }
+  }
+
+  const found = [];
+  for (const filePath of markdownFiles) {
+    const docRelativePath = toPosixPath(path.relative(root, filePath));
+    const content = await readFile(filePath, 'utf8');
+
+    for (const match of content.matchAll(markdownLinkPattern)) {
+      const rawTarget = match[1];
+      if (/^(https?:|mailto:|#|\/)/.test(rawTarget)) {
+        continue;
+      }
+
+      const withoutFragment = rawTarget.split('#')[0];
+      if (withoutFragment === '') {
+        continue;
+      }
+
+      let decodedTarget;
+      try {
+        decodedTarget = decodeURIComponent(withoutFragment);
+      } catch {
+        decodedTarget = withoutFragment;
+      }
+
+      const absoluteTarget = path.resolve(path.dirname(filePath), decodedTarget);
+      if (absoluteTarget !== root && !absoluteTarget.startsWith(root + path.sep)) {
+        continue;
+      }
+
+      let targetStat;
+      try {
+        targetStat = await stat(absoluteTarget);
+      } catch {
+        // Absent targets are already reported by checkMarkdownRelativeLinks.
+        continue;
+      }
+
+      const targetRelativePath = toPosixPath(path.relative(root, absoluteTarget));
+      if (targetRelativePath === '') {
+        continue;
+      }
+
+      const tracked = targetStat.isDirectory()
+        ? trackedDirectories.has(targetRelativePath)
+        : trackedFiles.has(targetRelativePath);
+      if (!tracked) {
+        found.push(`${docRelativePath} references a markdown link target that git does not track: ${targetRelativePath} (it would be missing in a fresh clone)`);
+      }
+    }
+  }
+  return found;
+}
+
+export async function checkMarkdownLinkTargetsTracked(markdownFiles) {
+  let trackedFiles;
+  try {
+    trackedFiles = await listTrackedRepoFiles();
+  } catch (error) {
+    return [`failed to list tracked files via git: ${error.message}`];
+  }
+  return findUntrackedMarkdownLinkTargets(repoRoot, markdownFiles, trackedFiles);
+}
+
 async function main() {
   const files = [];
   for (const root of activeDocRoots) {
@@ -568,6 +653,7 @@ async function main() {
   await checkNoDsStore();
   await checkMarkdownPathReferences(uniqueMarkdownFiles);
   await checkMarkdownRelativeLinks(uniqueMarkdownFiles);
+  failures.push(...await checkMarkdownLinkTargetsTracked(uniqueMarkdownFiles));
   await checkRecordsTracked();
   await checkPlannedLinks(uniqueMarkdownFiles);
   await checkDoneDocsHaveNoDriftSection(uniqueMarkdownFiles);

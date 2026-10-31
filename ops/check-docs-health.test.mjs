@@ -7,6 +7,7 @@ import {
   checkDoneTaskHandoffs,
   checkOpenTaskReviews,
   findDoneTaskHandoffConflicts,
+  findUntrackedMarkdownLinkTargets,
 } from './check-docs-health.mjs';
 
 const roots = [];
@@ -191,6 +192,52 @@ describe('done task handoff warnings', () => {
     expect(await checkDoneTaskHandoffs(root, [done, doing])).toEqual([
       expect.stringContaining('docs/tasks/done/ZP-2026-0001-done.md:2'),
     ]);
+  });
+});
+
+describe('tracked markdown link targets', () => {
+  it('accepts a tracked file target and rejects a target that exists only on this machine', async () => {
+    const root = fixture();
+    const doc = file(root, 'docs/records/2026/2026-10/2026-10-31.md', [
+      '- evidence: [已跟踪](../../../../docs/README.md)',
+      '- evidence: [本地未提交](../../../../src-tauri/resources/skills/hatch-pet/references/art-style-routes.md)',
+    ].join('\n'));
+    file(root, 'docs/README.md', '# docs\n');
+    file(root, 'src-tauri/resources/skills/hatch-pet/references/art-style-routes.md', '# snapshot\n');
+
+    expect(await findUntrackedMarkdownLinkTargets(root, [doc], new Set(['docs/README.md'])))
+      .toEqual([expect.stringContaining('src-tauri/resources/skills/hatch-pet/references/art-style-routes.md')]);
+  });
+
+  it('resolves fragments, percent escapes and directory targets through tracked content', async () => {
+    const root = fixture();
+    const doc = file(root, 'docs/records/2026/2026-10/2026-10-31.md', [
+      '- anchor: [快照](../../../../docs/architecture/INDEX.md#当前事实)',
+      '- directory: [目录](../../../../docs/architecture)',
+      '- escape: [空格目录](../../../../docs/architecture/my%20doc.md)',
+    ].join('\n'));
+    file(root, 'docs/architecture/INDEX.md', '# index\n');
+    file(root, 'docs/architecture/my doc.md', '# spaced\n');
+
+    expect(await findUntrackedMarkdownLinkTargets(root, [doc], new Set(['docs/architecture/INDEX.md', 'docs/architecture/my doc.md'])))
+      .toEqual([]);
+    expect(await findUntrackedMarkdownLinkTargets(root, [doc], new Set(['docs/README.md'])))
+      .toEqual([
+        expect.stringContaining('docs/architecture/INDEX.md'),
+        expect.stringContaining('docs/architecture (it would be missing in a fresh clone)'),
+        expect.stringContaining('docs/architecture/my doc.md'),
+      ]);
+  });
+
+  it('ignores targets outside the repository and targets that do not exist yet', async () => {
+    const root = fixture();
+    const doc = file(root, 'docs/records/2026/2026-10/2026-10-31.md', [
+      '- outside: [外部](../../../../outside/keep.md)',
+      '- missing: [缺失](../../../../docs/not-written-yet.md)',
+      '- remote: [远程](https://example.com/a.md)',
+    ].join('\n'));
+
+    expect(await findUntrackedMarkdownLinkTargets(root, [doc], new Set())).toEqual([]);
   });
 });
 

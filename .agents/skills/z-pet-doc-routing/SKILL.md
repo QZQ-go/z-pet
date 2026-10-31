@@ -1,6 +1,6 @@
 ---
 name: z-pet-doc-routing
-description: Route z-pet code, documentation, architecture, product, design, runtime, asset, AI, Tauri, or development tasks to the right repository documents before implementation. Use when working in /Users/qzq/Project/z-pet and deciding which docs or code areas to inspect before making changes.
+description: Route z-pet code, documentation, architecture, product, design, runtime, asset, AI, Tauri, or development tasks to the right repository documents before implementation. Use when working in this z-pet repository and deciding which docs or code areas to inspect before making changes.
 ---
 
 # Z-Pet Doc Routing
