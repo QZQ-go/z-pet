@@ -1,9 +1,11 @@
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
 	type PetGalleryItem,
 	type PetPreferences,
 } from '../state/pet-preferences';
 import { PET_CONSOLE_UI_CLASSES } from '../console/ui-classes';
 import { mountPetTheme } from '../pet-theme';
+import { isTauriRuntime } from '../pet-app/runtime-environment';
 import { bootstrapPetPreferences } from '../state/pet-preferences-bootstrap';
 import { PET_GALLERY_PREVIEW_STORAGE_KEY } from '../shell/pet-gallery-preview-window';
 
@@ -685,7 +687,13 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 			return;
 		}
 
-		window.close();
+		if (isTauriRuntime()) {
+			void getCurrentWindow().close().catch((error: unknown) => {
+				console.warn('Failed to close gallery preview window', error);
+			});
+		} else {
+			window.close();
+		}
 	};
 
 	const refreshTitleFromSnapshot = (): void => {

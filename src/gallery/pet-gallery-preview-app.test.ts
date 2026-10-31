@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import * as runtimeEnvironment from '../pet-app/runtime-environment';
 import {
 	mountPetGalleryPreviewApp,
 	PET_GALLERY_PREVIEW_STORAGE_KEY,
@@ -10,6 +12,11 @@ import { decodePreferencesEnvelope, encodePreferencesEnvelope } from '../state/p
 import { PREFERENCES_SANDBOX_STORAGE_KEY } from '../state/pet-preferences-sandbox-keys';
 import type { PetPreferences } from '../state/pet-preferences-types';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+
+vi.mock('@tauri-apps/api/window', async (importOriginal) => ({
+	...await importOriginal<typeof import('@tauri-apps/api/window')>(),
+	getCurrentWindow: vi.fn(),
+}));
 
 function createStorageStub(): Storage {
 	const map = new Map<string, string>();
@@ -390,9 +397,12 @@ describe('pet-gallery-preview-app', () => {
 		cleanup();
 	});
 
-	it('cancels edit mode on Escape before closing the window', async () => {
+	it.each(['browser', 'desktop'] as const)('cancels edit mode on Escape before closing the %s window', async (runtime) => {
 		const { root, cleanup } = await mountDetailWindow();
 		const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => undefined);
+		const nativeClose = vi.fn(async () => {});
+		vi.mocked(getCurrentWindow).mockReturnValue({ close: nativeClose } as unknown as ReturnType<typeof getCurrentWindow>);
+		vi.spyOn(runtimeEnvironment, 'isTauriRuntime').mockReturnValue(runtime === 'desktop');
 
 		root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="edit"]')?.click();
 		const input = getNameInput(root);
@@ -402,6 +412,7 @@ describe('pet-gallery-preview-app', () => {
 		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
 		expect(closeSpy).not.toHaveBeenCalled();
+		expect(nativeClose).not.toHaveBeenCalled();
 		expect(root.querySelector('[data-gallery-detail-action="edit"]')?.textContent).toContain('编辑');
 		expect(root.querySelector('[data-gallery-detail-action="save"]')).toBeNull();
 		expect(root.querySelector('[data-gallery-detail-action="cancel"]')).toBeNull();
@@ -413,9 +424,20 @@ describe('pet-gallery-preview-app', () => {
 
 		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
-		expect(closeSpy).toHaveBeenCalledOnce();
+		if (runtime === 'desktop') {
+			expect(nativeClose).toHaveBeenCalledOnce();
+			expect(closeSpy).not.toHaveBeenCalled();
+		} else {
+			expect(closeSpy).toHaveBeenCalledOnce();
+			expect(nativeClose).not.toHaveBeenCalled();
+		}
 
 		cleanup();
+		closeSpy.mockClear();
+		nativeClose.mockClear();
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		expect(closeSpy).not.toHaveBeenCalled();
+		expect(nativeClose).not.toHaveBeenCalled();
 	});
 
 	it('refreshes the displayed name when another window commits a rename for the same gallery item', async () => {
