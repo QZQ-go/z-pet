@@ -1,0 +1,32 @@
+{
+  "format": "zpet-production-skill-sync",
+  "version": 1,
+  "productionVersion": 1,
+  "target": "core",
+  "files": [
+    {
+      "path": "references/project-structure.md",
+      "sha256": "271556697df9d3ecab8e6ae0b9a5c58b390d97e959dfc696179ef198f8c2c7c3",
+      "source": {
+        "path": "docs/product/桌宠创作工程规范.md",
+        "sha256": "56c14af42aceb4354cf88f3db430eb7eba3c627e3e220e5d29b052c9532a6ddd"
+      }
+    },
+    {
+      "path": "references/styles/q-chibi-cel/route.md",
+      "sha256": "8980a85903feaa6bae96d0870111bc6c9425491ff111ca47494a78e1bbc9ac99",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/styles/q-chibi-cel/route.json",
+        "sha256": "5413b01c37d8190ecd92f04341b918d4448bf91ab39eb73446957b57937fac7c"
+      }
+    },
+    {
+      "path": "references/styles/sticker-emote/route.md",
+      "sha256": "9d39cf01238c7caa89b6c0c53ee543511eedf5d71658f273eb62a139cc0bf717",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/styles/sticker-emote/route.json",
+        "sha256": "3794ea122634d2e7c826d0122c255f125adb80fdca9c855ed15669359dfc52fa"
+      }
+    }
+  ]
+}

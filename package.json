@@ -24,6 +24,8 @@
     "smoke:chat-transport:dev": "node ops/check-chat-transport-smoke.mjs --mode dev",
     "smoke:chat-transport:prod": "node ops/check-chat-transport-smoke.mjs --mode prod",
     "docs:check": "node ops/check-docs-health.mjs",
+    "skills:sync": "node ops/sync-pet-production-skill.mjs --write",
+    "skills:check": "node ops/sync-pet-production-skill.mjs --check",
     "docs:index": "node ops/docs-task-index.mjs --write",
     "ops:measure-visible-pet-performance": "node ops/measure-visible-pet-performance.mjs",
     "ops:preferences-e2e": "node ops/run-preferences-e2e.mjs",

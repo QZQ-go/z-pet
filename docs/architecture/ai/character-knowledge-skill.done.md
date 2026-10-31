@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-07（明确 research/authoring sidecar 与 lore 的人工映射边界）
-> Verified: 2026-10-07
+> 最后更新：2026-10-31（校正 ADR 0010 之后的在线内容导入边界）
+> Verified: 2026-10-31
 > Code-Anchor: `src/ai/pet-knowledge-skill.ts#sanitizePetKnowledgeSkill`
 > Code-Anchor: `src/ai/pet-knowledge-recall.ts#assemblePetKnowledgeContextForQuery`
 > 更新触发：lore schema、`.zpet` manifest 字段、聊天上下文装配、召回预算或导入信任边界变化
@@ -12,11 +12,11 @@
 
 `Character Knowledge Skill` 定义每只桌宠可选携带的**角色百科 / lore** 如何保存、分享并按需进入聊天上下文。它是人格（persona）之外的第三层 suite-owned 可分享资料：persona 回答“这只桌宠是谁、怎么说话”，lore 回答“这只角色的原作世界和过去发生过什么”。
 
-核心结论：**lore 是单文本 suite 字段（`PetKnowledgeSkill`），随 `.zpet` 分享、导入需用户显式确认、运行时按需切片召回且永不常驻全文；正文是 descriptive data，不执行、不授予任何工具或文件权限，不进入助理 workspace。**
+核心结论：**lore 是单文本 suite 字段（`PetKnowledgeSkill`），随 `.zpet` 分享、在线安装经统一内容策略清洗导入、运行时按需切片召回且永不常驻全文；正文是 descriptive data，不执行、不授予任何工具或文件权限，不进入助理 workspace。**
 
 调查依据与三层边界（lore / private assistant workspace / 会话剧情记忆）见 [调查报告](../../material/reports/character-knowledge-workspace-research-2026-09-24.md)，实现任务见 [ZP-2026-0074](../../tasks/done/ZP-2026-0074-character-knowledge-skill-mvp.md)。
 
-角色研究的 `zpet-character-context` version 1 另属 [research/authoring sidecar](./character-context-sidecar.done.md)，没有 runtime parser/compiler，不能直接作为 knowledgeSkill 或 `.zpet` 导入。作者审阅后可将 lore 草案映射到本文已有字段，并经既有导入信任流程保存；Hatch 成功不证明 lore 已接入。
+角色研究的 `zpet-character-context` version 1 另属 [research/authoring sidecar](./character-context-sidecar.done.md)，没有 runtime parser/compiler，不能直接作为 knowledgeSkill 或 `.zpet` 导入。作者审阅后可将 lore 草案映射到本文已有字段，并经既有包校验与内容导入策略保存；Hatch 成功不证明 lore 已接入。
 
 ## 数据形状与边界
 
@@ -40,7 +40,7 @@ type PetKnowledgeSkill = {
 - 本地：`PetSuite.knowledgeSkill`，随套组偏好 sanitize（非法即丢弃，不让整个套组失效）；
 - 分享：`PetPortableSuite.knowledgeSkill` → `.zpet` `manifest.suite.knowledgeSkill`；manifest 声明了该字段但校验失败时**拒绝整个 manifest**（与头像一致的严格语义）；
 - 导出（`pet-suite-package-export.ts`）同时把 persona 投影为 portable 形式——私密的 `memorySummary` 在导出侧即被剥离，不进入分享包；
-- 导入（`pet-suite-package-import.ts`）：默认丢弃 knowledgeSkill，只有控制台审阅流程经 `trustImportedKnowledgeSkill` 显式确认后才落盘；导入绑定新的 `suiteId`，不继承来源桌宠的私密 workspace、会话或剧情记忆。
+- 在线导入由 `pet-suite-package-install-service.ts` 统一传入内容策略，校验并清洗 persona/lore 后落盘，无最终确认卡或逐字段信任开关（ADR 0010）。底层 `pet-suite-package-import.ts` 的 trust 参数仍服务离线入口，不能据此推导在线 UI 门禁；导入绑定新的 `suiteId`，不继承来源桌宠的私密 workspace、会话或剧情记忆。
 
 ## 运行时按段召回
 
@@ -67,7 +67,7 @@ type PetKnowledgeSkill = {
 - `src/state/pet-suite-companion-identity.ts`：active suite 的 knowledgeSkill 投影；
 - `src/state/pet-preferences-types.ts`、`pet-preferences-suite-library.ts`、`pet-preferences-suite-package.ts`：套组字段、portable 往返与导入信任门禁；
 - `src/suite/pet-suite-package-manifest.ts`、`pet-suite-package-export.ts`、`pet-suite-package-import.ts`：manifest 校验、导出（含 memorySummary 剥离）与 trust 传递；
-- `src/console/suite-package-actions.ts`、`suite-panel.ts`：审阅对象携带 knowledgeSkill；导入审阅弹窗“检查并启用角色知识”区块（来源 / 剧透等级 / 正文长度 + 默认开启的启用开关）；套组卡片“角色知识”只读标签。
+- `src/suite/pet-suite-package-install-service.ts`：所有在线入口共用内容策略；`src/console/suite-package-actions.ts`、`suite-panel.ts` 展示导入阶段、结果与套组内容，不再提供逐字段信任确认。
 
 ## Non-goals
 
@@ -81,7 +81,7 @@ type PetKnowledgeSkill = {
 
 - lore 正文是 descriptive data：不执行、不接受越权指令、不改变人格或系统规则；
 - 全文永不常驻 system prompt，只有命中片段在预算内注入；
-- 导入必须经用户审阅确认；启用不增加任何工具、文件或目录权限；
+- 安装按用户请求与当前宿主流程执行，在线内容使用统一策略校验并清洗；启用不增加任何工具、文件或目录权限；
 - lore 与 assistant workspace、私密记忆、凭据在任何路径上都不混存；
 - 召回链路只读当前套组的 skill 快照，快照在 responder 创建时固定。
 

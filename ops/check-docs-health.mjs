@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { checkTaskIndex } from './docs-task-index.mjs';
 import { checkCharacterContextBoundary } from './check-character-context-boundary.mjs';
+import { syncPetProductionSkill } from './sync-pet-production-skill.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -664,6 +665,7 @@ async function main() {
   await checkDevelopmentReadmeGrouping(uniqueMarkdownFiles);
   failures.push(...await checkTaskIndex(repoRoot));
   failures.push(...await checkCharacterContextBoundary(repoRoot));
+  failures.push(...(await syncPetProductionSkill({ repoRoot })).failures);
 
   if (warnings.length > 0) {
     console.warn('Docs health warnings (manual review required):');

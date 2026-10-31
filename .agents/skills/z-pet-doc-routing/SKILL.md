@@ -13,6 +13,8 @@ Read `docs/README.md` before code work, as required by `AGENTS.md`. If the task 
 
 ## Routing
 
+- Pet production or its shared authoring workflow: read [zpet-character-production](../zpet-character-production/SKILL.md). Maintain the shared core there; bundled and personal copies are generated. Project layout comes from [the authoring project specification](../../../docs/product/桌宠创作工程规范.md). Style/context maintenance uses the corresponding thin repository skills.
+
 - Architecture or code boundaries: read the matching `docs/architecture/**` document; use `docs/architecture/INDEX.md` when locating it or checking status naming rules.
 - Product behavior or user capability: read the matching product document; use `docs/product/INDEX.md` when locating it.
 - Visual design, layout, interaction, or UI governance: use `$z-pet-ui-workflow`.

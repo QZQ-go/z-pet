@@ -13,6 +13,7 @@
 | 建立项目整体心智模型 | [architecture/overview.md](./architecture/overview.md) | [src/main.ts](../src/main.ts)、[src/bootstrap/](../src/bootstrap/) |
 | 找源码目录和组合根 | [architecture/codebase-organization.done.md](./architecture/codebase-organization.done.md) | [src/](../src/)、[src-tauri/src/](../src-tauri/src/) |
 | 判断文档目录归属 | [README.md](./README.md) | `docs/architecture/`、`docs/product/`、`docs/design/`、`docs/development/` |
+| 制作桌宠、继续创作工程或维护制作方法 | [公共制作 skill](../.agents/skills/zpet-character-production/SKILL.md)、[创作工程规范](./product/桌宠创作工程规范.md) | 公共方法在 `.agents/skills/`；应用与个人副本由同步脚本产生 |
 | 修改素材生产工具链 z-pet-tool | [architecture/assets/zpet-hatch-authoring-pipeline.done.md](./architecture/assets/zpet-hatch-authoring-pipeline.done.md) | 独立仓库 `QZQ/z-pet-tool`（2026-10 起不在本仓库内，无子模块） |
 | 查当前任务（开发 / bug / 调研 / 治理） | [tasks/INDEX.md](./tasks/INDEX.md)、[tasks/README.md](./tasks/README.md) | 按任务文档指定；任务用 `ZP-YYYY-NNNN` ID 检索 |
 | 查事件留痕与审计 | [records/README.md](./records/README.md) | `rg "ZP-2026-NNNN" docs/records/` |

@@ -305,11 +305,24 @@ select or deliver package
 
 即使保留 fallback，Lab 也不直接理解 prompt 细节、背景移除算法、QA 规则、provider 私有协议或 run folder 结构；它只调用稳定 task runner interface，并只展示低敏 task snapshot / package summary。后续默认路线不再扩展 App 内 Lab，而是通过外部 Agent skill 调用独立仓库 z-pet-tool 的 `zpet-hatch` 生成 `.zpet`，再由控制台套组导入链路安装。路线取舍见 `docs/development/deferred/2026-06-10-hatch-skill-and-mcp-route.md`。
 
+## 制作知识与分发
+
+2026-10-31 起，通用制作方法和画风母版唯一编写源是 `.agents/skills/zpet-character-production/`，入口按六块按需路由。`z-pet-tool` 继续拥有可执行工具和参数契约，作为可替换实现，不再拥有公共画风母版。工程约定的唯一正文是 `docs/product/桌宠创作工程规范.md`，同步时投影为 `references/project-structure.md`；repository-only 导航不进入分发。
+
+- `npm run skills:sync`：生成工程 reference 与 route JSON 的可读 Markdown，并同步应用 `src-tauri/resources/skills/hatch-pet/`。应用名称、builtin ID 和研究 sidecar 声明保留，附应用宿主读取说明。
+- `npm run skills:check`：只读检查同源内容、引用、大小与来源回执；`docs:check` 同样执行。
+- 显式追加 `--personal-dir <skill目录>` 或 `--tool-dir <工具仓库>` 可同步/检查外部分发；个人 `references/personal-environment.md`、UI 元数据和未管理文件保留，私人位置不写入公共来源。
+- `production-sync.json` 保存版本、源相对路径和内容 hash。派生文件不手改；改源后重新同步。JSON route 是元数据主源，`route.md` 是供应用有界 reader 使用的生成视图。首次接入已有目录前先审阅并保存原文件，再明确采用公共版本；有回执后，新增管理路径若与未管理同名文件内容冲突会拒绝整批写入，未知文件不会被静默接管。
+
+本地 Agent 读本地工具适配；应用 Agent 用 typed tools 和 `skills_read_reference`。单参考、多参考、可选模型、v1/v2 构包校验与 persona/lore 输入能力分别说明，不能以共用正文推导宿主能力相同。`--style` 记录不等于 prompt 母版已执行，现有 App Hatch 也不承诺执行每条归档画风。
+
+`.zpet` 仍不承载可执行 Skill 或研究 sidecar；桌宠通过现有 skill registry 使用制作能力。已有图像生产、旧素材迁移与工具能力扩展各自按请求和任务推进。
+
 ## 执行形态决策
 
 当前 App 内 Lab 产品入口已冻结。短期选择继续把 `zpet-hatch` CLI executor 作为外部 Agent skill / toolchain 的事实来源，而不是继续扩展 App 内任务 UI、长期驻留 sidecar 服务或 MCP 平台。
 
-2026-09-27 起（ZP-2026-0081 Phase 4），"外部 Agent skill"事实来源落为应用内置的 `hatch-pet` Skill：随应用发布在 `src-tauri/resources/skills/hatch-pet/SKILL.md`，描述「角色气质与互动边界澄清 → 需求澄清 → 生成 → 抠图 → QA → 打包 → 预览 → 安装」工作流，默认 explicit 调用且不受外部全局 Skill 源开关影响。Skill 在生成前要求审阅角色化的点击、空闲与 AI 情绪含义，避免把性别、身体区域或“可爱”直接推导为摸头 / 害羞。对于已有 IP、角色或背景故事的桌宠，`hatch-pet` 按需读取 `references/character-context.md`，把来源事实、适配决策、persona、lore 和 interaction profile 分开，产出可审阅的 context packet；当前 `pet_hatch_start` 只结构化接收 interaction profile，不能把任意 persona / lore 文本伪装成已写入包。项目操作与历史问题由另一个 bundled `zpet-guide` 入口按需读取其 `references/` 文档。桌宠助理经 typed app tools 消费现有 Tauri task facade，不让 Skill 直接读取应用私有状态：
+2026-09-27 起（ZP-2026-0081 Phase 4），"外部 Agent skill"事实来源落为应用内置的 `hatch-pet` Skill：随应用发布在 `src-tauri/resources/skills/hatch-pet/SKILL.md`，该标识在 2026-10-31 同源治理后保留，正文由公共制作核心生成，应用适配描述生成、QA、打包与安装工具工作流，默认 explicit 调用且不受外部全局 Skill 源开关影响。Skill 在生成前要求审阅角色化的点击、空闲与 AI 情绪含义，避免把性别、身体区域或“可爱”直接推导为摸头 / 害羞。对于已有 IP、角色或背景故事的桌宠，`hatch-pet` 按需读取 `references/character-context.md`，把来源事实、适配决策、persona、lore 和 interaction profile 分开，产出可审阅的 context packet；当前 `pet_hatch_start` 只结构化接收 interaction profile，不能把任意 persona / lore 文本伪装成已写入包。项目操作与历史问题由另一个 bundled `zpet-guide` 入口按需读取其 `references/` 文档。桌宠助理经 typed app tools 消费现有 Tauri task facade，不让 Skill 直接读取应用私有状态：
 
 - `pet_hatch_start`：宿主确认卡（名称 / 描述 / 风格 / 参考图绝对路径 / 可选互动设定摘要与额度提示）→ pet-chat 前端执行器调用既有 `hatch_task_create` + `hatch_task_start_pipeline`，只向模型回 opaque `taskId` 与初始状态；2026-09-28 起（ZP-2026-0083）接受有界 `interactionProfile`（关系摘要、上下半身点击路由、空闲行为池、禁用 AI 状态），三层同词表校验后由 create adapter 持久化进 run manifest；
 - `pet_hatch_status` / `pet_hatch_cancel`：Rust 本地执行，经 root-explicit 桥接助手（`hatch_tasks.rs` 的 `app_tool_*`，任务目录解析含逃逸防护）返回低敏 snapshot 投影（taskId / status / phase / petName / interaction / progress / failure / artifact），不带 run dir、prompt 或 provider payload；

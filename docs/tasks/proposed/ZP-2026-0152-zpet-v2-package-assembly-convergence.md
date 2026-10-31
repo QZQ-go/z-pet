@@ -4,7 +4,7 @@ Priority: P2
 Title: zpet v2 包组装与导入流程收敛
 Owner: qzq
 Created: 2026-10-26
-Updated: 2026-10-27
+Updated: 2026-10-31
 Scope: assets, authoring, packaging, tooling
 Source: 手工组装 v2 包时的实测记录（香奈美基础套组）
 Related: docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md, docs/architecture/assets/pet-suite-package-and-asset-store.done.md
@@ -16,6 +16,8 @@ Related: docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md, docs/ar
 2026-10-26 制作香奈美基础套组（7 槽位）时，本地 aigc-platform 未运行，`zpet-hatch generate` 不可用，因此绕开hatch 手工组装 v2 包并成功导入。过程暴露下列工具链缺口；本次产物可用，但该路径不应成为常规做法。待排期收敛。
 
 2026-10-27 只读复核补充：应用已有运行中导入链路，停机要求属于 0148 离线运维脚本；外部 Agent 缺少独立于聊天回合的公共安装服务。消费侧已获维护者确认并提升为 [ZP-2026-0153](../done/ZP-2026-0153-live-zpet-install-service.md)：运行中自动校验/入库，取消最终确认，不自动切宠。本任务继续聚焦制作侧，维持 proposed；两者通过包契约衔接，在线安装可先用合法包独立验收。独立工具链本地 checkout `eabfbf6` 与原记录有部分出入：Hatch builder 已为 v2，通用 zpet CLI 仍为 v1；默认 18 槽为 17 required + 1 optional，但不支持自定义 profile。以下历史制作步骤保留，缺口按该复核区分。未运行生成或端到端兼容验收。
+
+2026-10-31 制作 skill 治理补充：当前 Hatch builder 的包内 `metadata.version` 仍为空、package CLI 无版本参数；新工程规范要求版本文件名与包内版本一致，通用构包能力应补齐这一缺口。ZP-2026-0156 已在工具适配中明确候选包与版本交付区别，本任务继续承接工具实现。
 
 ## 现状
 

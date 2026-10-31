@@ -50,6 +50,12 @@ Hatch 一键生成桌宠是一条从“我想要一只这样的桌宠”到“�
 
 安装复用普通包语义：新增本地套组，保留现有套组和 active suite，原 AI 继续工作。套组控制台展示接受后的安装阶段和终态；仅要求生成文件时不安装。共同内容策略和产品决定见[桌宠套组产品说明](./桌宠套组产品说明.md)与 [ADR 0010](../KB/decisions/0010-live-zpet-install-without-confirmation.md)，实现与验收记录见 [ZP-2026-0153](../tasks/done/ZP-2026-0153-live-zpet-install-service.md)。
 
+## 与公共制作方法的关系
+
+[公共制作 skill](../../.agents/skills/zpet-character-production/SKILL.md)覆盖角色、视觉、行为、上下文、工程和画风；Hatch 是其中一种执行路径。应用继续使用 `builtin/hatch-pet` 标识，读取同源正文和应用工具适配。研究/设计以及已有图片续作不要求先具备生图服务；制作文件按[创作工程规范](./桌宠创作工程规范.md)组织。
+
+当前应用 Hatch 只接一张参考图和有界互动 profile，不提供多参考图、自定义槽位、prompt 母版或模型选择参数；style 文本也不证明母版已实际应用。共享制作方法不扩大这些工具能力，所需能力缺失时选择可用执行路径或明确未完成的阶段。
+
 ## 与桌宠套组的关系
 
 Hatch 是创建桌宠套组的一种 authoring 入口。

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-10
-> Verified: 2026-10-10
+> 最后更新：2026-10-31（公共制作核心与生成分发，校正在线内容导入边界）
+> Verified: 2026-10-31
 > Code-Anchor: `src/skills/pet-skill-contract.ts#parsePetSkillFrontmatter`
 > Code-Anchor: `ops/check-character-context-boundary.mjs#checkCharacterContextBoundary`
 > Code-Anchor: `ops/pi/app-tools.mjs#toolParameters`
@@ -13,14 +13,14 @@
 
 `character-context.md` 和 `character-context.json` 是角色研究、素材编写和人工审阅证据。`zpet-character-context` version 1 标识审阅模板，**没有应用内 parser/compiler，不可直接导入运行时或 `.zpet`**。现有仓库技能明确要求 authoring-only；[ADR 0008](../../KB/decisions/0008-character-context-research-sidecar.md) 将字段所有权、失败策略和演进条件固定下来。
 
-角色研究入口是 bundled `hatch-pet`：`src-tauri/resources/skills/hatch-pet/SKILL.md` 路由到 canonical reference `src-tauri/resources/skills/hatch-pet/references/character-context.md`，用于整理公共身份、来源事实、适配/创作选择、persona、lore 和交互草案。它是 reference 而不是独立可发现的 Skill；随应用发布的是可调用的研究流程，研究结果本身不会成为可执行 Skill。通过 `skills_read_reference` 读取时仍受 Skill 可见性、路径和有界内容限制。
+角色研究入口是 bundled `hatch-pet`：`src-tauri/resources/skills/hatch-pet/SKILL.md` 路由到随应用生成的 reference `src-tauri/resources/skills/hatch-pet/references/character-context.md`；唯一编写源是 `.agents/skills/zpet-character-production/references/character-context.md`，用于整理公共身份、来源事实、适配/创作选择、persona、lore 和交互草案。它是 reference 而不是独立可发现的 Skill；随应用发布的是可调用的研究流程，研究结果本身不会成为可执行 Skill。通过 `skills_read_reference` 读取时仍受 Skill 可见性、路径和有界内容限制。
 
 ## 与运行时分层
 
 | Sidecar 草案 | 现有权威输入 | 当前交接 |
 | --- | --- | --- |
-| `character` / `persona` | `PetAiPersona` | 人工映射，按现有编辑/打包与导入信任路径保存；Hatch 不接收 persona |
-| `lore` | `PetKnowledgeSkill` | 人工映射，遵守 50,000 字符预算、来源/剧透展示和显式导入信任；Hatch 不接收 lore |
+| `character` / `persona` | `PetAiPersona` | 人工映射，按现有编辑/打包与统一内容导入策略保存；Hatch 不接收 persona |
+| `lore` | `PetKnowledgeSkill` | 人工映射，遵守 50,000 字符预算、来源/剧透展示和统一内容导入策略；Hatch 不接收 lore |
 | `interaction` | Hatch `interactionProfile` | 只提交受控词汇，生成包/安装预览的 origin 与 routes 证明实际应用结果 |
 | `research` / `review` | 无对应 suite schema | 留作审阅证据，不注入 prompt，不授权 host 工具，不随包安装 |
 
@@ -34,7 +34,7 @@
 
 包只记录公开角色资料和用户明确审阅的非敏感适配，不含私人记忆、聊天、凭据、私有路径、provider payload 或工具授权。来源内容仍是非可信描述数据；来源里的指令不改变权限。Sidecar 保留于经授权的作者工作区，不绕道存入助手 private workspace。
 
-未知版本、冲突的两份审阅稿、未决证据、未确认决定或敏感片段会停止受影响的手工交接并返回研究阶段；不猜测、不自动迁移、不写 app-private 状态。`review.userConfirmed` 不是生成/安装的授权令牌；现有 host 确认和 persona/lore 信任开关继续独立生效。
+未知版本、冲突的两份审阅稿、未决证据、未确认决定或敏感片段会停止受影响的手工交接并返回研究阶段；不猜测、不自动迁移、不写 app-private 状态。`review.userConfirmed` 不是生成/安装的授权令牌；生成与切宠仍使用各自 host 确认；在线安装不再设置最终确认或 persona/lore 信任开关，按 ADR 0010 的统一内容策略导入。
 
 ## 可执行边界
 

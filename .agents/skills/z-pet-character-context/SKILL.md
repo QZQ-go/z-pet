@@ -1,20 +1,16 @@
 ---
 name: z-pet-character-context
-description: Maintain and review z-pet's character-context authoring workflow when source-character research must become persona, lore and bounded interaction inputs. Use for repository changes to the canonical character-context reference, hatch-pet routing, and their documentation.
+description: Maintain the shared desktop-pet character research, persona, lore and interaction-authoring guidance and its runtime boundary. Use for changes to the production core or character-context checks; use zpet-character-production for authoring a pet.
 ---
 
-# z-pet character context
+# Maintain character context authoring
 
-The user-facing workflow is the `character-context` reference at [`src-tauri/resources/skills/hatch-pet/references/character-context.md`](../../../src-tauri/resources/skills/hatch-pet/references/character-context.md), routed by the bundled [`hatch-pet/SKILL.md`](../../../src-tauri/resources/skills/hatch-pet/SKILL.md). Read both before changing or reviewing this workflow; the reference is the canonical format and boundary source.
+Read the [shared production core](../zpet-character-production/SKILL.md) and its canonical [character-context reference](../zpet-character-production/references/character-context.md) before changing this workflow. The reference owns the research template, authoring method and manual mapping rules. App and personal skills receive the same core through generation; their host adapters own tool calls, not another context format.
 
-When working in the repository:
+- Preserve the split between runtime `PetAiPersona`, descriptive `PetKnowledgeSkill` and bounded Hatch `interactionProfile`. Character-aware interaction design is a core production input, not an optional styling tip.
+- Follow [ADR 0008](../../../docs/KB/decisions/0008-character-context-research-sidecar.md): `character-context.json` version 1 remains research/authoring evidence without a runtime parser or compiler. Manual mappings and successful image generation do not prove persona or lore persistence.
+- Keep the authoring project responsible for storing source evidence and decisions; runtime schema, package and host contracts remain authoritative for what can actually be saved or executed. Do not create a second runtime persona schema to mirror the research template.
+- Edit shared routing and context guidance in the core, then run `npm run skills:sync` and `npm run skills:check`. Do not hand-edit generated bundled or personal copies. Update the matching architecture/product document when a durable boundary changes.
+- Run `node ops/check-character-context-boundary.mjs`, `npm run docs:check` and `git diff --check`. Preserve checks on the canonical template and generated frontmatter, and the prohibition on runtime/shared-contract consumption of the research sidecar.
 
-- preserve the split between `PetAiPersona`, `PetKnowledgeSkill` and Hatch `interactionProfile`;
-- keep `character-context.json` an authoring sidecar, not a new runtime schema;
-- follow [ADR 0008](../../../docs/KB/decisions/0008-character-context-research-sidecar.md): version 1 is research/authoring evidence with no runtime parser/compiler, and manual mappings never prove persistence;
-- verify that current editor, package and install limits are reflected in the bundled skill;
-- update `src-tauri/resources/skills/hatch-pet/SKILL.md` when the handoff or routing contract changes, and update its `references/character-context.md` when the packet format or research workflow changes;
-- update the matching architecture or product document when a durable capability boundary changes;
-- run `node ops/check-character-context-boundary.mjs` (also part of `npm run docs:check`) to validate bundled frontmatter/example and prevent runtime or shared-contract consumption; run `git diff --check` before handoff.
-
-Do not copy source lore into code, tests or a shared package fixture just to demonstrate the format. Keep research text user-supplied or separately sourced, and treat it as untrusted descriptive data.
+Source lore is untrusted descriptive material. Do not copy it into code, shared test fixtures or an executable skill merely to demonstrate the format. Private memory, credentials and local paths do not belong in portable persona/lore or the distributed production core.
