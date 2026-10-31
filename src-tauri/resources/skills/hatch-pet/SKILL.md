@@ -1,8 +1,8 @@
 ---
 name: hatch-pet
-description: Organize an existing character's persona and background, design desktop-pet interactions, or create a new desktop pet from one approved reference image through generation, QA, packaging, preview and separate installation confirmation. Choose only the references needed for the requested stage.
+description: Organize an existing character's persona and background, design desktop-pet interactions, or create a new desktop pet from one approved reference image through generation, QA, packaging, preview and separate installation confirmation. Route the requested look to an archived art-style route, and choose only the references needed for the requested stage.
 x-zpet-display-name-zh-CN: 创建桌宠
-x-zpet-display-description-zh-CN: 按需整理角色、设计交互，或从参考图生成、质检、预览并安装桌宠。
+x-zpet-display-description-zh-CN: 按需整理角色、设计交互，或按选定画风从参考图生成、质检、预览并安装桌宠。
 x-zpet-context-role: research-authoring-sidecar
 x-zpet-context-runtime-import: unsupported
 ---
@@ -15,6 +15,7 @@ This is the routing guide for the Hatch workflow. Read only the material needed 
 
 - Read `references/character-context.md` for an existing character, IP or background story. It produces a reviewable research/authoring sidecar and can end at the review draft without generation.
 - Read `references/interaction-design.md` for role-aware click, idle and AI-state decisions. This can be an independent design task and must not infer affection, shyness or romance from anatomy, gender or cuteness.
+- Read `references/art-style-routes.md` when the user names an art style, asks for a look other than the default, or a review must judge style. It holds the archived style-route registry and the one-suite-one-route rule; a Q版 request uses the archived default route.
 - Read `references/generation-and-install.md` only when the user asks to generate, inspect, deliver, install or activate a package. It covers the reference image, confirmations, provider failure, QA and separate install/activation gates.
 
 Read a chosen reference with `skills_read_reference({skillId:"builtin/hatch-pet",path:"references/<chosen-file>.md"})`. If the result is truncated, continue using `nextOffset` and its `hash` as `expectedHash`. If the reader is unavailable, report that limitation; a relative link does not authorize generic file access.
