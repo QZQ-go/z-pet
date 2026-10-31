@@ -129,7 +129,7 @@ describe("application backup", () => {
     const source = fixture();
     const prefs = createPetPreferencesService({ storage: source.storage });
     prefs.duplicateActiveSuite("朋友的小Z");
-    prefs.setActiveSuitePersona({ schemaVersion: 1, identity: { name: "小星" }, soul: { coreTraits: ["好奇"] }, speechStyle: { tone: "轻快" } });
+    prefs.setActiveSuitePersona({ schemaVersion: 1, identity: { name: "小星" }, soul: { personality: "好奇" }, speechStyle: { tone: "轻快" } });
     prefs.setConfiguredPetScale(1.5);
     prefs.setPetWindowPosition({ x: 9876, y: 8765 });
     const connection = addConnection(source);
@@ -223,7 +223,7 @@ describe("application backup", () => {
     const source = fixture();
     const prefs = createPetPreferencesService({ storage: source.storage });
     if (field === "name") prefs.renameActiveSuite("我的小Z");
-    if (field === "persona") prefs.setActiveSuitePersona({ schemaVersion: 1, identity: { name: "小星" }, soul: { coreTraits: ["好奇"] }, speechStyle: { tone: "轻快" } });
+    if (field === "persona") prefs.setActiveSuitePersona({ schemaVersion: 1, identity: { name: "小星" }, soul: { personality: "好奇" }, speechStyle: { tone: "轻快" } });
     if (field === "actions") prefs.setSchedulerConfig({ freeActivityDelayMs: 8765, freeActivityDelayJitterMs: 0 });
     expect((await source.service().getSummary()).suiteCount).toBe(1);
     await source.service().exportBackup({ includeCredentials: false });

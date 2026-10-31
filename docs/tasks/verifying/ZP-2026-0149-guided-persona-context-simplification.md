@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠人格分框引导与上下文精简
 Owner: qzq
 Created: 2026-10-24
-Updated: 2026-10-24
+Updated: 2026-10-31
 Scope: persona, console-traits, character-authoring, conversation-evaluation
 Source: 用户要求按照“保留分框、简化填写规则”的推荐形成修改计划；2026-10-24 评审后提升为 ready，装配层拆出为 ZP-2026-0149.1
 Parent: -
@@ -23,6 +23,8 @@ Related: ZP-2026-0130, ZP-2026-0135, ZP-2026-0138, ZP-2026-0141, ZP-2026-0142, Z
 2026-10-24 兼容政策定案：快速开发期不做旧版本兼容，不写兼容镜像、不做双写，避免把临时兼容变成长期债（已固化为 [ADR 0009](../../KB/decisions/0009-no-legacy-data-compatibility.md)）。改为「迁移前备份 → 一次性升级在用套组结构」：备份落 NAS 项目专用备份目录，升级范围是当前在用的三只桌宠及其打包源。旧版本打开并保存含新字段的套组会删除性格正文，这是已知并被接受的后果，交付说明与 PR 必须写明，不作为缺陷处理。详见「迁移安全与旧版兼容政策」。
 
 2026-10-24 迁移前备份已执行并验证（本机 + NAS 两份，校验一致），回执见「迁移安全与旧版兼容政策」下的备份回执。数据迁移本身仍未开始，运行时代码未改动。
+
+2026-10-31 运行时代码已实施（分支 `feat/zp-2026-0149-personality-free-text`），改动与验证见「实施记录」。剩余未完成项只在验收侧：未参与实现者的作者走查、多轮聊天最小对照、在用三只桌宠的结构升级与读回。任务因此进入 verifying，不宣称本任务已完成。
 
 2026-10-24 评审调整（本轮）：① 装配层（按块预算、可见降级、宿主说明去重）从本任务拆出为子任务 [ZP-2026-0149.1](../done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)，本任务只负责分框引导、性格字段契约与作者/质量验收；② 补充旧客户端写入兼容分析（当时建议镜像双写，经维护者裁决否决，改为不做旧版兼容 + 备份先行，见下）；③ 多轮聊天对照改为分级执行，先跑最小样本；④ 登记与 ZP-2026-0138、ZP-2026-0142 的并行冲突与共享文件串行要求。
 
@@ -128,6 +130,43 @@ Related: ZP-2026-0130, ZP-2026-0135, ZP-2026-0138, ZP-2026-0141, ZP-2026-0142, Z
 
 装配层（按块预算、可见降级、宿主说明去重）已拆出为 [ZP-2026-0149.1](../done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)，不在本任务交付范围。并行与串行约束：ZP-2026-0149.1 的切片 A 改 `pet-chat-ai-responder.ts` / `pet-chat-ai-message-projection.ts`，可与本任务并行；切片 B 与本任务第 1 步都要改 `src/ai/pet-ai-persona.ts`（字段结构 vs 宿主文案），必须串行整合；`src/console/persona.ts` 与 traits 保存路径沿用 ZP-2026-0138 已批准的串行纪律，不并行拆任务。
 
+### 实施记录（2026-10-31）
+
+分支 `feat/zp-2026-0149-personality-free-text`；0138、0142、0149.1 均已 done，串行约束解除。ZP-2026-0147 仍在 verifying，本任务未触碰其示例台词行编辑器与串行提交状态机。
+
+字段契约：
+
+- [`pet-ai-persona.ts`](../../../src/ai/pet-ai-persona.ts) 的 `PetAiPersona.soul` 改为 `{ personality: string; relationshipToUser?: string }`；`PET_AI_PERSONA_LIMITS.personality = 2000`（旧合法下限 6×120+5=725，未套用 600 的长字段上限），移除只服务旧数组的 `listItem`。
+- 读取优先 `personality`（只要它是字符串即为准，含用户主动清空的空字符串）；缺失时才读旧 `coreTraits`，按原顺序用换行连接每个完整元素，丢弃空元素与命中 secret 的元素，再走同一总长度保护。转换后只写出 `personality`，不写兼容镜像、不回写数组、不做双写。
+- 字符清洗单独走 `sanitizePersonaPersonality`：只统一 CRLF/LF 并去首尾空白，不折叠句内空白与空行；总长度按 UTF-16 code unit 计量，截断时不切出孤立代理项。其他字段继续用原有 `sanitizePersonaText`。
+- `stripEmptyPersonaOptionals` 保留空的 `personality` 字段（与 `tone` 一致），`soul` 不再出现 `coreTraits`。
+- prompt 组装改为 `Personality:` 独立标签行后接正文；空性格不产生该标签。
+- 默认人格的 `personality` 是旧五条默认倾向的换行连接，逐字等价，因此 `isDefaultPetAiPersona` 与 `resolveExplicitSuitePersona` 对已安装模板套组的判定不变，不构成模板内容代次变化，不推进模板版本、不需要迁移默认套组。
+
+编辑面：
+
+- [`console/persona.ts`](../../../src/console/persona.ts)：`PetTraitsDraftField` / `PetTraitsDraft` 的 `coreTraits` 改为 `personality`，删除 `parsePersonaList`（分号拆条目规则随之消失）；性格校验改为单一总长度、按 UTF-16 计量，与 sanitize 同口径；`tone` 等字段沿用原计量。
+- 引导文案按字段表的问句与虚构示例落地在 placeholder 上，上限与用途说明落在字段 hint；示例台词 hint 补充“可选、可以都不填”；记忆 / 偏好 hint 说明不随分享导出。
+- [`traits-panel.ts`](../../../src/console/traits-panel.ts) 只把字段名与选择器从 `coreTraits` 换成 `personality`，未改状态机。
+- [`console-traits.css`](../../../src/styles/console-traits.css) 给性格读态加 `white-space: pre-wrap`，保留段落与空行，仍沿用既有行数截断。
+
+外围与文档：
+
+- `pet-suite-companion-identity.ts` 的默认人格判等改为比较 `personality`；运维脚本 `ops/import-zpet.mjs` 的报告字段由 `coreTraitCount` 改为 `personalityLength`（同时兼容旧包数组形态），`ops/build-lore-zpet.mjs` 的空人格字面量同步。
+- bundled `hatch-pet` 的 `references/character-context.md` 把 6×120 的写作限制改为一段自由正文，并把分框归属说明改成 `soul.personality`；`ops/check-character-context-boundary.mjs` 通过。
+- 已回填 `docs/architecture/ai/ai-pet-persona.done.md`、`docs/architecture/ai/character-context-sidecar.done.md`、`docs/product/AI桌宠个性产品说明.md`、`docs/design/control-console-ui-design.md`。
+
+工程验证（全部通过）：`npx tsc --noEmit`、`npm test`（379 文件 / 5298 通过 / 1 skipped）、`npm run build`、`npm run docs:check`、`git diff --check`。
+
+UI 与往返证据（本机 dev，`http://localhost:1420/?view=console&section=traits`，DPR 2，2026-10-31）：
+
+- `1100×760` / `820×620` / `560×420` 三档：性格读态 `white-space` 均为 `pre-wrap`、文本含换行、面板与文档均无水平溢出（如 1100 档 panel 800/800、doc 1100/1100）。截图仅本地临时保留，不入 Git。
+- 编辑态：placeholder 为引导问句加示例，hint 为「可以写一段，也可以分几段；换行和分号都算正文，最多 2000 字。」，`rows=4`，值保留五行换行。
+- 往返：写入含分号与空行的合成文本（`有点嘴硬…\n你忙的时候我会安静陪着；不催你。\n\n喜欢窗边的光；下雨天会有点犯困。`），失焦提交后读态文本、编辑器值与存盘 `soul.personality` 三者逐字相同；存盘 `soul` 只有 `personality` 与 `relationshipToUser`，无 `coreTraits`。
+- 空态：清空后读态显示「添加性格」并带空值样式，存盘为 `personality: ""`，未从旧数组复活。测试使用的 sandbox localStorage 已按备份原样恢复。
+
+未完成（因此停在 verifying）：未参与实现者的“参照示例改出自己的角色 / 只调整语气”走查、多轮聊天最小对照、在用三只桌宠的结构升级与重启读回、打包源同步。交付说明与 PR 仍需写明「旧版本保存会删除新字段」。
+
 ## 多轮聊天验收
 
 本方法同时服务本任务（性格自由文本改变 persona 组装）与 ZP-2026-0149.1（预算与宿主说明变化），两组改动各自记录结果，不合并成一次结论。
@@ -174,13 +213,13 @@ Related: ZP-2026-0130, ZP-2026-0135, ZP-2026-0138, ZP-2026-0141, ZP-2026-0142, Z
 
 - [x] 迁移前备份已落到 NAS 项目专用备份目录并验证可读回（2026-10-24，见备份回执）。
 - [ ] 交付说明与 PR 写明「旧版本保存会删除新字段」的已知后果。
-- [ ] 性格自由文本直通、旧数组兼容、段落保留、清空不复活及字段保存回归通过。
+- [x] 性格自由文本直通、旧数组兼容、段落保留、清空不复活及字段保存回归通过（2026-10-31，见实施记录与定向测试）。
 - [ ] 在用三只桌宠完成结构升级与读回核对，打包源同步更新，从包重新导入不会退回旧结构。
 - [ ] persona/包版本兼容、重启与导入导出、迁移失败和恢复均有证据，不静默丢性格。
-- [ ] 分框引导、空态、性格段落阅读和既有示例编辑通过 UI 与作者走查。
-- [ ] 工程检查、多轮最小对照与适用的工具能力验收有结果；未完成项不被完成标记掩盖。
-- [ ] 回填 `docs/architecture/ai/ai-pet-persona.done.md`、受影响的知识/上下文架构、`docs/product/AI桌宠个性产品说明.md`、`docs/design/control-console-ui-design.md` 与 bundled authoring reference 的实际变化；不把本计划当成已实现事实。ZP-2026-0149.1 的架构回填由该任务自行完成。
-- [ ] 脱敏验收报告记下提交、prompt/配置版本、样本与失败；更新任务摘要与日期，验收完成再移动状态并运行 `npm run docs:index`。
+- [ ] 分框引导、空态、性格段落阅读和既有示例编辑通过 UI 与作者走查：UI 与三档视口已验收，未参与实现者的作者走查仍未进行。
+- [ ] 工程检查已通过；多轮最小对照与适用的工具能力验收尚未执行，未完成项不被完成标记掩盖。
+- [x] 回填 `docs/architecture/ai/ai-pet-persona.done.md`、受影响的知识/上下文架构、`docs/product/AI桌宠个性产品说明.md`、`docs/design/control-console-ui-design.md` 与 bundled authoring reference 的实际变化（2026-10-31）；ZP-2026-0149.1 的架构回填由该任务自行完成。
+- [ ] 脱敏验收报告记下提交、prompt/配置版本、样本与失败；验收完成再移动状态并运行 `npm run docs:index`。
 
 ### 计划文档交付记录
 
@@ -191,3 +230,5 @@ Related: ZP-2026-0130, ZP-2026-0135, ZP-2026-0138, ZP-2026-0141, ZP-2026-0142, Z
 2026-10-24 评审轮：按代码复核结论提升为 ready，拆出 ZP-2026-0149.1，补旧端写入兼容分析、分级对照与并行冲突。随后维护者裁决：快速开发期不做旧版本兼容，否决镜像双写，改为「备份到 NAS 项目专用目录 + 一次性升级在用三只桌宠（含打包源）及显式风险声明」，计划已同步。本轮同样未改运行时代码与已安装数据，未执行模型对照。
 
 2026-10-24 备份轮：按上述政策执行迁移前备份（本机 + NAS 双份、SHA256 一致、逐文件与归档可读回验证通过），回执登记在「迁移安全与旧版兼容政策」；只做复制与校验，未改动在用数据与运行时代码。
+
+2026-10-31 实施轮：完成第 1 步字段契约与第 2 步分框引导的代码、测试、文档回填；工程检查、三档视口与合成数据往返验收通过。未执行作者走查、多轮聊天对照与在用数据迁移，任务移入 verifying。本轮未改私人 canonical、未读真实聊天。

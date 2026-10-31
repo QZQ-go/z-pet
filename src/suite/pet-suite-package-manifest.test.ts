@@ -159,7 +159,7 @@ describe('pet-suite-package-manifest', () => {
             name: '  小火花  ',
             avatarSrc: 'data:image/png;base64,AVATAR',
           },
-          soul: { coreTraits: [' 温柔 ', ''] },
+          soul: { personality: " 温柔 \n" },
           speechStyle: { tone: ' 元气 ' },
           memorySummary: 'authorization: Bearer secret-token',
         },
@@ -171,7 +171,7 @@ describe('pet-suite-package-manifest', () => {
         name: '小火花',
         avatarSrc: 'data:image/png;base64,AVATAR',
       },
-      soul: { coreTraits: ['温柔'] },
+      soul: { personality: "温柔" },
       speechStyle: { tone: '元气' },
     });
     expect(manifest?.suite.aiPersona).not.toHaveProperty('memorySummary');

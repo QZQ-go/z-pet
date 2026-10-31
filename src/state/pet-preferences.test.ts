@@ -730,7 +730,7 @@ describe("pet-preferences", () => {
 						createdActionGroups: [],
 						aiPersona: {
 							identity: { name: "  小火花  ", shortDescription: "  猫  " },
-							soul: { coreTraits: [" 温柔 ", ""] },
+							soul: { personality: " 温柔 \n" },
 							speechStyle: { tone: " 元气 ", catchphrases: ["喵"] },
 							memorySummary: "用户喜欢被叫小 Q",
 						},
@@ -741,7 +741,7 @@ describe("pet-preferences", () => {
 
 		expect(preferences.aiPersona).toMatchObject({
 			identity: { name: "小火花", shortDescription: "猫" },
-			soul: { coreTraits: ["温柔"] },
+			soul: { personality: "温柔" },
 			speechStyle: { tone: "元气" },
 			memorySummary: "用户喜欢被叫小 Q",
 		});
@@ -988,14 +988,14 @@ describe("pet-preferences", () => {
 			dividerPercent: 50,
 			aiPersona: {
 				identity: { name: "旧人格" },
-				soul: { coreTraits: ["温柔"] },
+				soul: { personality: "温柔" },
 				speechStyle: { tone: "轻声" },
 			},
 		});
 
 		expect(preferences.aiPersona).toMatchObject({
 			identity: { name: "旧人格" },
-			soul: { coreTraits: ["温柔"] },
+			soul: { personality: "温柔" },
 			speechStyle: { tone: "轻声" },
 		});
 		expect(preferences.suiteLibrary.suites[0]?.aiPersona).toEqual(preferences.aiPersona);
@@ -1016,7 +1016,7 @@ describe("pet-preferences", () => {
 				dividerPercent: 50,
 				aiPersona: {
 					identity: { name: "持久化旧人格" },
-					soul: { coreTraits: ["冷静"] },
+					soul: { personality: "冷静" },
 					speechStyle: { tone: "简短" },
 				},
 			}),
@@ -1026,7 +1026,7 @@ describe("pet-preferences", () => {
 
 		expect(preferences.aiPersona).toMatchObject({
 			identity: { name: "持久化旧人格" },
-			soul: { coreTraits: ["冷静"] },
+			soul: { personality: "冷静" },
 			speechStyle: { tone: "简短" },
 		});
 		expect(preferences.suiteLibrary.suites[0]?.aiPersona).toEqual(preferences.aiPersona);
@@ -3115,7 +3115,7 @@ describe("pet-preferences", () => {
 						createdActionGroups: [],
 						aiPersona: {
 							identity: { name: "小火花" },
-							soul: { coreTraits: ["温柔"] },
+							soul: { personality: "温柔" },
 							speechStyle: { tone: "元气" },
 						},
 					},
@@ -3128,7 +3128,7 @@ describe("pet-preferences", () => {
 
 		expect(suitePackage.suite.aiPersona).toMatchObject({
 			identity: { name: "小火花" },
-			soul: { coreTraits: ["温柔"] },
+			soul: { personality: "温柔" },
 			speechStyle: { tone: "元气" },
 		});
 		expect(imported?.suiteLibrary.suites[1]).not.toHaveProperty("aiPersona");
@@ -3147,7 +3147,7 @@ describe("pet-preferences", () => {
 				createdActionGroups: [],
 				aiPersona: {
 					identity: { name: "小火花" },
-					soul: { coreTraits: ["温柔"] },
+					soul: { personality: "温柔" },
 					speechStyle: { tone: "元气" },
 				},
 			},
@@ -3155,7 +3155,7 @@ describe("pet-preferences", () => {
 
 		expect(imported?.suiteLibrary.suites[1]?.aiPersona).toMatchObject({
 			identity: { name: "小火花" },
-			soul: { coreTraits: ["温柔"] },
+			soul: { personality: "温柔" },
 			speechStyle: { tone: "元气" },
 		});
 	});
@@ -3173,7 +3173,7 @@ describe("pet-preferences", () => {
 				createdActionGroups: [],
 				aiPersona: {
 					identity: { name: "小火花" },
-					soul: { coreTraits: ["温柔"] },
+					soul: { personality: "温柔" },
 					speechStyle: { tone: "元气" },
 					memorySummary: "主人喜欢在深夜被提醒喝水。",
 				},
@@ -3182,7 +3182,7 @@ describe("pet-preferences", () => {
 
 		expect(imported?.suiteLibrary.suites[1]?.aiPersona).toMatchObject({
 			identity: { name: "小火花" },
-			soul: { coreTraits: ["温柔"] },
+			soul: { personality: "温柔" },
 			speechStyle: { tone: "元气" },
 		});
 		expect(imported?.suiteLibrary.suites[1]?.aiPersona).not.toHaveProperty("memorySummary");

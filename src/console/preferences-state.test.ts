@@ -67,7 +67,7 @@ describe("console preferences state", () => {
 					name: "Synced name",
 				},
 				soul: {
-					coreTraits: ["温柔 80"],
+					personality: "温柔 80",
 				},
 				speechStyle: {
 					tone: "bright",
@@ -76,7 +76,7 @@ describe("console preferences state", () => {
 		});
 
 		expect(controller.getTraitsDraft().name).toBe("Synced name");
-		expect(controller.getTraitsDraft().coreTraits).toContain("温柔 80");
+		expect(controller.getTraitsDraft().personality).toContain("温柔 80");
 		expect(controller.getTraitsDraft().tone).toBe("bright");
 	});
 });

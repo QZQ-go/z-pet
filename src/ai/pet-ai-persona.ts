@@ -9,7 +9,8 @@ export interface PetAiPersona {
     shortDescription?: string;
   };
   soul: {
-    coreTraits: string[];
+    // 性格是整段自由正文：句子、分号与换行都属于正文，不再按条目解析。
+    personality: string;
     relationshipToUser?: string;
   };
   speechStyle: {
@@ -27,22 +28,26 @@ const MAX_LIST_ITEMS = 6;
 
 // 默认编辑面的名称上限是产品侧规则（24），sanitize 仍保留更宽的 120 字作为兜底：
 // 程序化写入的更长值不会被输入框裁掉，两处数字不同属预期。
+// `personality` 的下限由旧数据决定：旧合法形态是 6×120 字加 5 个连接换行（725），
+// 所以它不能套用 `MAX_LONG_TEXT_LENGTH`，否则迁移会静默截断正文。
 export const PET_AI_PERSONA_LIMITS = {
   nameInput: 24,
   nameStored: MAX_SHORT_TEXT_LENGTH,
   shortDescription: MAX_LONG_TEXT_LENGTH,
+  personality: 2000,
   relationshipToUser: MAX_LONG_TEXT_LENGTH,
   memorySummary: MAX_LONG_TEXT_LENGTH,
   tone: MAX_SHORT_TEXT_LENGTH,
-  listItem: MAX_SHORT_TEXT_LENGTH,
   listItems: MAX_LIST_ITEMS,
   exampleLine: MAX_LONG_TEXT_LENGTH,
 } as const;
 const SECRET_PATTERN = /api[_-]?key|access[_-]?token|authorization|bearer\s+[a-z0-9._-]+|password\s*[:=]|secret\s*[:=]|token\s*[:=]|sk-[a-z0-9_-]{12,}|ghp_[a-z0-9_]{12,}|xox[baprs]-[a-z0-9-]{12,}|eyj[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+|-----begin\s+(?:rsa\s+)?private\s+key-----/iu;
 
 // 内置默认人格与作者角色走同一套判据：身份只写"是谁、什么样子"，关系归
-// relationshipToUser，coreTraits 写可观察倾向而非形容词，示例台词示范小Z自己的
+// relationshipToUser，personality 写可观察倾向而非形容词，示例台词示范小Z自己的
 // 措辞（标志性口头禅最多出现一次）而不是宿主通用的问候、共情或理事情模板。
+// personality 保留旧默认套组五条倾向的换行形态：旧数组按序 join('\n') 后的正文
+// 必须与这里逐字相等，已安装的模板套组才不会被 `isDefaultPetAiPersona` 判成非默认。
 export function createDefaultPetAiPersona(): PetAiPersona {
   return {
     schemaVersion: 1,
@@ -52,13 +57,13 @@ export function createDefaultPetAiPersona(): PetAiPersona {
       shortDescription: '一只银白双马尾的黑猫娘，戴着蝴蝶结饰件，穿小短裙和皮鞋。',
     },
     soul: {
-      coreTraits: [
+      personality: [
         '日常就是待在主人身边陪着、提醒事情、给主人打气',
         '被摸头或被夸奖会明显高兴，嘴上还要装一下不在意',
         '主人忙或情绪低落时先安静待着，等主人开口再说话',
         '答应过的提醒会记着，但只说一次，不反复催',
         '回复通常很短，先给结论，再补一句软软的陪伴感',
-      ],
+      ].join('\n'),
       relationshipToUser: '称呼用户为主人，是主人养的桌面陪伴宠物，最喜欢主人了',
     },
     speechStyle: {
@@ -80,7 +85,7 @@ export function createEmptyPetAiPersona(): PetAiPersona {
       name: '',
     },
     soul: {
-      coreTraits: [],
+      personality: '',
     },
     speechStyle: {
       tone: '',
@@ -101,8 +106,9 @@ export function sanitizePetAiPersona(value: unknown): PetAiPersona {
   const identity: Partial<PetAiPersona['identity']> = typeof candidate.identity === 'object' && candidate.identity !== null
     ? candidate.identity
     : {};
-  const soul: Partial<PetAiPersona['soul']> = typeof candidate.soul === 'object' && candidate.soul !== null
-    ? candidate.soul
+  // soul 的读取需要同时接受新字段与已退役的旧数组；旧形态只在这里出现，写出永远只有 personality。
+  const soul: PersonaSoulInput = typeof candidate.soul === 'object' && candidate.soul !== null
+    ? (candidate.soul as PersonaSoulInput)
     : {};
   const speechStyle: Partial<PetAiPersona['speechStyle']> = typeof candidate.speechStyle === 'object' && candidate.speechStyle !== null
     ? candidate.speechStyle
@@ -115,7 +121,7 @@ export function sanitizePetAiPersona(value: unknown): PetAiPersona {
       shortDescription: sanitizePersonaText(identity.shortDescription, PET_AI_PERSONA_LIMITS.shortDescription),
     },
     soul: {
-      coreTraits: sanitizePersonaTextList(soul.coreTraits, PET_AI_PERSONA_LIMITS.listItems, PET_AI_PERSONA_LIMITS.listItem),
+      personality: resolvePersonaPersonality(soul),
       relationshipToUser: sanitizePersonaText(soul.relationshipToUser, PET_AI_PERSONA_LIMITS.relationshipToUser),
     },
     speechStyle: {
@@ -142,7 +148,7 @@ export function isDefaultPetAiPersona(persona: PetAiPersona): boolean {
   // 逐字段与默认人格比较：默认人格本身也带关系与示例台词，不能再靠「字段为空」判断。
   return sanitizedPersona.identity.name === defaultPersona.identity.name
     && sanitizedPersona.identity.shortDescription === defaultPersona.identity.shortDescription
-    && sanitizedPersona.soul.coreTraits.join('\n') === defaultPersona.soul.coreTraits.join('\n')
+    && sanitizedPersona.soul.personality === defaultPersona.soul.personality
     && (sanitizedPersona.soul.relationshipToUser ?? '') === (defaultPersona.soul.relationshipToUser ?? '')
     && sanitizedPersona.speechStyle.tone === defaultPersona.speechStyle.tone
     && (sanitizedPersona.speechStyle.exampleLines ?? []).join('\n') === (defaultPersona.speechStyle.exampleLines ?? []).join('\n')
@@ -209,10 +215,14 @@ export function createPetAiPersonaSystemPrompt(persona: PetAiPersona): string {
     appendPromptLine(lines, 'Description', sanitizedPersona.identity.shortDescription);
   }
 
-  if (sanitizedPersona.soul.coreTraits.length > 0 || sanitizedPersona.soul.relationshipToUser) {
+  if (sanitizedPersona.soul.personality || sanitizedPersona.soul.relationshipToUser) {
     lines.push('');
     lines.push('## Pet Soul');
-    appendPromptLine(lines, 'Core traits', sanitizedPersona.soul.coreTraits.join(', '));
+    // 性格是多段正文：标签独立成行，首段才不会被前缀挤在同一行、后续段落也不像游离内容。
+    if (sanitizedPersona.soul.personality) {
+      lines.push('Personality:');
+      lines.push(sanitizedPersona.soul.personality);
+    }
     appendPromptLine(lines, 'Relationship to user', sanitizedPersona.soul.relationshipToUser);
   }
 
@@ -240,12 +250,68 @@ export function hasPetAiPersonaContext(persona: PetAiPersona): boolean {
   const sanitizedPersona = sanitizePetAiPersona(persona);
   return Boolean(
     hasPersonaIdentity(sanitizedPersona)
-      || sanitizedPersona.soul.coreTraits.length > 0
+      || sanitizedPersona.soul.personality
       || sanitizedPersona.soul.relationshipToUser
       || sanitizedPersona.speechStyle.tone
       || sanitizedPersona.speechStyle.exampleLines?.length
       || sanitizedPersona.memorySummary,
   );
+}
+
+// 旧人格把性格存成 coreTraits 数组；它只作为读取输入存在，写出永远是 personality 正文。
+interface PersonaSoulInput {
+  personality?: unknown;
+  coreTraits?: unknown;
+  relationshipToUser?: unknown;
+}
+
+function resolvePersonaPersonality(soul: PersonaSoulInput): string {
+  // 新字段存在即为准——包括用户主动清空的空字符串，不从旧数组复活。
+  if (typeof soul.personality === 'string') {
+    return sanitizePersonaPersonality(soul.personality);
+  }
+
+  return sanitizeLegacyCoreTraits(soul.coreTraits);
+}
+
+function sanitizePersonaPersonality(value: string): string {
+  const normalized = normalizePersonaParagraphs(value);
+  if (normalized.length === 0 || SECRET_PATTERN.test(normalized)) {
+    return '';
+  }
+
+  return truncatePersonaText(normalized, PET_AI_PERSONA_LIMITS.personality);
+}
+
+// 旧数组的每条原本就是一段完整条目，按原顺序用换行连接即可无损转成正文；
+// 连接后再走与自由文本相同的总长度保护，避免超长旧包把正文截在数组元素中间。
+function sanitizeLegacyCoreTraits(value: unknown): string {
+  if (!Array.isArray(value)) {
+    return '';
+  }
+
+  const lines = value
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => normalizePersonaParagraphs(item))
+    .filter((item) => item.length > 0 && !SECRET_PATTERN.test(item));
+
+  return sanitizePersonaPersonality(lines.join('\n'));
+}
+
+// 性格是正文，不折叠空白：句中标点、换行与空行都属于内容，只统一换行符并去掉首尾空白。
+function normalizePersonaParagraphs(value: string): string {
+  return value.replace(/\r\n?/gu, '\n').trim();
+}
+
+// 总长度按 UTF-16 code unit 计量，与编辑面校验同口径；不要切出孤立代理项。
+function truncatePersonaText(value: string, maxLength: number): string {
+  if (value.length <= maxLength) {
+    return value;
+  }
+
+  const truncated = value.slice(0, maxLength);
+  const lastUnit = truncated.charCodeAt(truncated.length - 1);
+  return lastUnit >= 0xd800 && lastUnit <= 0xdbff ? truncated.slice(0, -1) : truncated;
 }
 
 function sanitizePersonaText(value: unknown, maxLength: number): string | undefined {
@@ -319,7 +385,7 @@ function stripEmptyPersonaOptionals(persona: PetAiPersona): PetAiPersona {
       }),
     },
     soul: {
-      coreTraits: persona.soul.coreTraits,
+      personality: persona.soul.personality,
       ...stripEmptyObjectFields({
         relationshipToUser: persona.soul.relationshipToUser,
       }),

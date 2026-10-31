@@ -30,7 +30,7 @@ describe("preferences-projection", () => {
 					shortDescription: "paper spirit",
 				},
 				soul: {
-					coreTraits: ["温柔 80", "幽默 65"],
+					personality: "温柔 80\n幽默 65",
 					relationshipToUser: "写代码搭子",
 				},
 				speechStyle: {
@@ -48,7 +48,7 @@ describe("preferences-projection", () => {
 			name: "小纸",
 			avatarSrc: "",
 			shortDescription: "paper spirit",
-			coreTraits: "温柔 80\n幽默 65",
+			personality: "温柔 80\n幽默 65",
 			relationshipToUser: "写代码搭子",
 			tone: "轻快",
 			memorySummary: "",
@@ -82,7 +82,7 @@ describe("preferences-projection", () => {
 			name: "",
 			avatarSrc: "",
 			shortDescription: "",
-			coreTraits: "",
+			personality: "",
 			relationshipToUser: "",
 			tone: "",
 			memorySummary: "",

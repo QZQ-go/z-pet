@@ -354,7 +354,7 @@ describe('pet-suite-package-export', () => {
             aiPersona: {
               schemaVersion: 1,
               identity: { name: '小火花' },
-              soul: { coreTraits: ['温柔'] },
+              soul: { personality: "温柔" },
               speechStyle: { tone: '元气' },
               memorySummary: '主人喜欢在深夜被提醒喝水。',
             },

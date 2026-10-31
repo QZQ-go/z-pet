@@ -236,6 +236,17 @@ function createFileEnvelopeSlot(stateDirectory) {
   };
 }
 
+function resolvePersonalityLength(soul) {
+  if (typeof soul?.personality === "string") {
+    return soul.personality.length;
+  }
+
+  // 旧包把性格存成 coreTraits 数组：按读取兼容的规则用换行连接后计长。
+  return Array.isArray(soul?.coreTraits)
+    ? soul.coreTraits.filter((item) => typeof item === "string").join("\n").length
+    : 0;
+}
+
 function summarizePersona(persona) {
   if (!persona) {
     return null;
@@ -244,7 +255,9 @@ function summarizePersona(persona) {
   return {
     name: persona.identity?.name ?? null,
     shortDescriptionLength: persona.identity?.shortDescription?.length ?? 0,
-    coreTraitCount: Array.isArray(persona.soul?.coreTraits) ? persona.soul.coreTraits.length : 0,
+    // 包内人格可能是新格式（personality 正文）或仍带已退役的 coreTraits 数组；
+    // 这里只报告正文规模，不解释条目数，避免把旧数组形态当成当前契约。
+    personalityLength: resolvePersonalityLength(persona.soul),
     exampleLineCount: Array.isArray(persona.speechStyle?.exampleLines)
       ? persona.speechStyle.exampleLines.length
       : 0,

@@ -45,7 +45,7 @@ function preferencesChanged(preferences: PetPreferences) {
 }
 function anotherPet(preferences: PetPreferences): PetSuite {
   return { ...preferences.suiteLibrary.suites[0], id: 'other', name: '另一只桌宠', provenance: { type: 'imported' },
-    aiPersona: { schemaVersion: 1, identity: { name: '另一只桌宠' }, soul: { coreTraits: ['沉稳'] }, speechStyle: { tone: '严肃' } } };
+    aiPersona: { schemaVersion: 1, identity: { name: '另一只桌宠' }, soul: { personality: "沉稳" }, speechStyle: { tone: '严肃' } } };
 }
 function reply(input: AdventureTurnInput): AdventureTurnResult {
   return { world: input.world, action: { kind: 'chat' }, messages: [

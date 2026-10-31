@@ -58,7 +58,7 @@ export function buildLoreZpetArchive(options) {
             aiPersona: {
               schemaVersion: 1,
               identity: { name: personaName },
-              soul: { coreTraits: [] },
+              soul: { personality: '' },
               speechStyle: { tone: '' },
             },
           }
