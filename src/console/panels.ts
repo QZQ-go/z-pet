@@ -81,7 +81,7 @@ export const PET_GALLERY_SOURCE_FILTER_OPTIONS: readonly {
 	{ value: "all", label: "全部图片" },
 ];
 
-interface PetGalleryRenderableItem {
+export interface PetGalleryRenderableItem {
 	item: PetGalleryItem | PetSystemGalleryItem;
 	origin: PetGalleryOrigin;
 	usage: GalleryAssetUsageState | null;
@@ -1308,6 +1308,45 @@ function filterGalleryRenderableItems(
 	});
 }
 
+/**
+ * 图片库当前结果集的唯一事实源：卡片渲染、空态判断和详情窗口的浏览序列
+ * 都从这里取同序列表，避免“看到的顺序”和“上一张 / 下一张的顺序”分叉。
+ */
+export function resolveGalleryPanelItems({
+	systemItems,
+	galleryItems,
+	usage,
+	...filterOptions
+}: {
+	systemItems: readonly PetSystemGalleryItem[];
+	galleryItems: readonly PetGalleryItem[];
+	usage: GalleryAssetUsageMap;
+} & GalleryItemFilterOptions): {
+	sourceItems: PetGalleryRenderableItem[];
+	filteredItems: PetGalleryRenderableItem[];
+} {
+	const combinedItems: PetGalleryRenderableItem[] = [
+		...galleryItems.map((item) => ({
+			item,
+			origin: "user" as const,
+			usage: resolveGalleryItemUsage(item, usage),
+		})),
+		...systemItems.map((item) => ({
+			item,
+			origin: "system" as const,
+			usage: null,
+		})),
+	];
+
+	return {
+		sourceItems: filterGalleryRenderableItems(combinedItems, {
+			sourceFilter: filterOptions.sourceFilter,
+			preferencesSnapshot: filterOptions.preferencesSnapshot,
+		}),
+		filteredItems: filterGalleryRenderableItems(combinedItems, filterOptions),
+	};
+}
+
 export function getGallerySourceFilterLabel(
 	filter: PetGallerySourceFilter,
 ): string {
@@ -1571,29 +1610,18 @@ export function renderGalleryPanel({
 	isDeletingGalleryItems?: boolean;
 	activeSuiteName?: string;
 }): string {
-	const combinedItems = [
-		...galleryItems.map((item) => ({
-			item,
-			origin: "user" as const,
-			usage: resolveGalleryItemUsage(item, usage),
-		})),
-		...systemItems.map((item) => ({
-			item,
-			origin: "system" as const,
-			usage: null,
-		})),
-	];
 	const filterOptions: GalleryItemFilterOptions = {
 		usageFilter,
 		sourceFilter,
 		searchQuery,
 		preferencesSnapshot,
 	};
-	const sourceItems = filterGalleryRenderableItems(combinedItems, {
-		sourceFilter,
-		preferencesSnapshot,
+	const { sourceItems, filteredItems } = resolveGalleryPanelItems({
+		systemItems,
+		galleryItems,
+		usage,
+		...filterOptions,
 	});
-	const filteredItems = filterGalleryRenderableItems(combinedItems, filterOptions);
 	const pagination = paginateListItems({
 		items: filteredItems,
 		page: activePage,

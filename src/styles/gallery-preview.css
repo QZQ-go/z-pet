@@ -25,10 +25,59 @@
 }
 
 .pet-gallery-preview-window__viewport {
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
   overflow: hidden;
+}
+
+/* 上一张 / 下一张浮在舞台两侧：复用共享 ghost button 的外观与状态，
+   页面只负责圆形几何、贴边位置和层级。 */
+.pet-gallery-preview-window__nav {
+  --pet-ui-button-min-height: 36px;
+  --pet-ui-button-padding: 0;
+  --pet-ui-button-radius: var(--pet-ui-radius-pill);
+  position: absolute;
+  top: 50%;
+  width: 36px;
+  height: 36px;
+  transform: translateY(-50%);
+  box-shadow: var(--pet-ui-shadow-floating);
+  z-index: 1;
+}
+
+.pet-gallery-preview-window__nav--previous {
+  left: 12px;
+}
+
+.pet-gallery-preview-window__nav--next {
+  right: 12px;
+}
+
+/* 共享 .pet-ui-button 的 display 会盖过 UA 的 [hidden]，这里显式收起无序列时的切换入口。 */
+.pet-gallery-preview-window__nav[hidden],
+.pet-gallery-preview-window__position[hidden] {
+  display: none;
+}
+
+.pet-gallery-preview-window__position {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: var(--pet-ui-radius-pill);
+  background: color-mix(in srgb, var(--pet-ui-surface-raised) 82%, transparent);
+  box-shadow: inset 0 0 0 1px var(--pet-ui-border);
+  color: var(--pet-ui-content-low);
+  font-family: var(--pet-ui-font-body);
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  z-index: 1;
 }
 
 .pet-gallery-preview-window__inspector-pane {

@@ -23,6 +23,16 @@ import {
 import { commitSandboxPreferencesFromAnotherWindow } from "../pet-app/test-helpers";
 import { renderGalleryPanel } from "./panels";
 
+interface PreviewWindowCallOptions {
+	itemId: string | null;
+	src: string;
+	title: string;
+	fallbackTitle: string;
+	originalImageName: string;
+	editable: boolean;
+	sequence: { itemId: string | null; src: string; title: string }[];
+}
+
 const {
 	openPetGalleryPreviewWindowMock,
 	createPetConsoleToastControllerMock,
@@ -31,7 +41,9 @@ const {
 	const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
 
 	return {
-		openPetGalleryPreviewWindowMock: vi.fn(async () => undefined),
+		openPetGalleryPreviewWindowMock: vi.fn(
+			async (_options: PreviewWindowCallOptions) => undefined,
+		),
 		createPetConsoleToastControllerMock: vi.fn(() => ({
 			show: toastControllerShowMock,
 			dismiss: vi.fn(),
@@ -64,6 +76,28 @@ function openSystemGalleryPreview(
 
 	trigger.click();
 	return trigger;
+}
+
+function readPreviewWindowCall(index: number): PreviewWindowCallOptions {
+	const call = openPetGalleryPreviewWindowMock.mock.calls[index]?.[0];
+
+	if (!call) {
+		throw new Error(`Expected gallery preview window call ${index + 1}`);
+	}
+
+	return call;
+}
+
+/** 详情窗口的浏览序列应与当前渲染出来的卡片顺序完全一致。 */
+function expectPreviewSequenceToMatchRenderedCards(
+	root: HTMLElement,
+	call: PreviewWindowCallOptions,
+): void {
+	const renderedItemIds = Array.from(
+		root.querySelectorAll<HTMLElement>("[data-gallery-preview-open]"),
+	).map((element) => element.dataset.galleryPreviewOpen ?? null);
+
+	expect(call.sequence.map((entry) => entry.itemId)).toEqual(renderedItemIds);
 }
 
 /** 走来源筛选下拉的原生 change 代理路径（与 select menu 选中触发的路径一致）。 */
@@ -429,7 +463,8 @@ describe("gallery-panel", () => {
 		userPreview.click();
 
 		expect(readSandboxPreferences(storage)).toEqual(preferencesBeforePreview);
-		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
+		const userPreviewCall = readPreviewWindowCall(0);
+		expect(userPreviewCall).toMatchObject({
 			itemId: "gallery-1",
 			src: "data:image/png;base64,gallery-idle",
 			title: "安静待机",
@@ -437,6 +472,8 @@ describe("gallery-panel", () => {
 			originalImageName: "quiet-idle.png",
 			editable: true,
 		});
+		// 浏览序列跟随当前渲染顺序，跨张切换与卡片列表一致。
+		expectPreviewSequenceToMatchRenderedCards(root, userPreviewCall);
 		expect(root.querySelector("[data-gallery-preview-overlay]")).toBeNull();
 
 		userMenuTrigger.click();
@@ -453,7 +490,8 @@ describe("gallery-panel", () => {
 
 		detailsAction?.click();
 
-		expect(openPetGalleryPreviewWindowMock).toHaveBeenNthCalledWith(2, {
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledTimes(2);
+		expect(readPreviewWindowCall(1)).toMatchObject({
 			itemId: "gallery-1",
 			src: "data:image/png;base64,gallery-idle",
 			title: "安静待机",
@@ -578,7 +616,7 @@ describe("gallery-panel", () => {
 			)
 			?.click();
 
-		expect(openPetGalleryPreviewWindowMock).toHaveBeenNthCalledWith(1, {
+		expect(readPreviewWindowCall(0)).toMatchObject({
 			itemId: "gallery-user-name",
 			src: "data:image/png;base64,user-name",
 			title: "用户命名",
@@ -586,7 +624,7 @@ describe("gallery-panel", () => {
 			originalImageName: "original-name.webp",
 			editable: true,
 		});
-		expect(openPetGalleryPreviewWindowMock).toHaveBeenNthCalledWith(2, {
+		expect(readPreviewWindowCall(1)).toMatchObject({
 			itemId: "gallery-original-name",
 			src: "data:image/png;base64,original-name",
 			title: "Legacy fallback",
@@ -594,7 +632,7 @@ describe("gallery-panel", () => {
 			originalImageName: "camera-roll.webp",
 			editable: true,
 		});
-		expect(openPetGalleryPreviewWindowMock).toHaveBeenNthCalledWith(3, {
+		expect(readPreviewWindowCall(2)).toMatchObject({
 			itemId: "gallery-legacy-name",
 			src: "data:image/png;base64,legacy-name",
 			title: "Only legacy",
@@ -602,6 +640,14 @@ describe("gallery-panel", () => {
 			originalImageName: "Only legacy",
 			editable: true,
 		});
+		// 三次打开都基于同一份筛选结果：用户素材在前，系统素材随后，顺序与卡片一致。
+		expect(
+			readPreviewWindowCall(0).sequence.slice(0, 3).map((entry) => entry.itemId),
+		).toEqual(["gallery-user-name", "gallery-original-name", "gallery-legacy-name"]);
+		expectPreviewSequenceToMatchRenderedCards(root, readPreviewWindowCall(0));
+		expect(readPreviewWindowCall(2).sequence.map((entry) => entry.itemId)).toEqual(
+			readPreviewWindowCall(0).sequence.map((entry) => entry.itemId),
+		);
 	});
 
 	it("renders bundled gallery-only system images without binding them to runtime slots", async () => {
@@ -1158,7 +1204,7 @@ describe("gallery-panel", () => {
 
 		detailsAction?.click();
 
-		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
+		expect(readPreviewWindowCall(0)).toMatchObject({
 			itemId: uploadedItemId,
 			src: "data:image/png;base64,gallery-upload",
 			title: "quiet-room",
@@ -1311,7 +1357,8 @@ describe("gallery-panel", () => {
 
 		openSystemGalleryPreview(root);
 
-		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
+		const systemPreviewCall = readPreviewWindowCall(0);
+		expect(systemPreviewCall).toMatchObject({
 			itemId: "idle",
 			src: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
 			title: "待机默认",
@@ -1319,6 +1366,8 @@ describe("gallery-panel", () => {
 			originalImageName: "pet-xiaoz-idle.webp",
 			editable: true,
 		});
+		// 系统素材页签同样按当前渲染顺序给出浏览序列。
+		expectPreviewSequenceToMatchRenderedCards(root, systemPreviewCall);
 		await flushMicrotasks(12);
 		expect(readSandboxPreferences(storage)).toEqual(preferencesBeforePreview);
 		expect(root.querySelector("[data-gallery-preview-overlay]")).toBeNull();
@@ -2095,6 +2144,16 @@ describe("gallery-panel", () => {
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(6);
 		expect(root.querySelector('[data-gallery-item-id="gallery-27"]')).not.toBeNull();
 
+		// 跨分页浏览：详情窗口的序列覆盖整个筛选结果，而不只是当前页的 6 张。
+		root
+			.querySelector<HTMLButtonElement>('[data-gallery-preview-open="gallery-27"]')
+			?.click();
+		const crossPagePreviewCall = readPreviewWindowCall(0);
+		expect(crossPagePreviewCall.itemId).toBe("gallery-27");
+		expect(crossPagePreviewCall.sequence).toHaveLength(30);
+		expect(crossPagePreviewCall.sequence[0]?.itemId).toBe("gallery-1");
+		expect(crossPagePreviewCall.sequence[26]?.itemId).toBe("gallery-27");
+
 		const updatedFilterSelect = root.querySelector<HTMLSelectElement>(
 			"[data-gallery-usage-filter]",
 		);
@@ -2124,6 +2183,14 @@ describe("gallery-panel", () => {
 		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("用户资产 · 1-1 / 1 项");
 		expect(root.querySelectorAll("[data-gallery-pagination-page]")).toHaveLength(1);
 		expect(root.querySelector('[data-gallery-pagination-page][aria-current="page"]')?.textContent).toBe("1");
+
+		// 筛选同样收窄浏览序列：只剩命中项时序列里也只有它。
+		root
+			.querySelector<HTMLButtonElement>('[data-gallery-preview-open="gallery-27"]')
+			?.click();
+		expect(readPreviewWindowCall(1).sequence.map((entry) => entry.itemId)).toEqual([
+			"gallery-27",
+		]);
 	});
 
 	it("filters gallery items by search query across names and original file names", async () => {

@@ -15,6 +15,9 @@ import {
 	createSuiteScopedGalleryItems,
 	formatGalleryItemName,
 	getGallerySelectableItemIds,
+	isDefaultPetSuite,
+	resolveActivePetSuite,
+	resolveGalleryPanelItems,
 	type PetGallerySourceFilter,
 	type PetGalleryUsageFilter,
 	type PetSystemGalleryItem,
@@ -289,11 +292,43 @@ export function mountGalleryPanelInteractions({
 			?.focus();
 	};
 
+	// 详情窗口的浏览序列沿用图库当前筛选与排序，跨分页也能连续翻看，
+	// 与卡片渲染共用 resolveGalleryPanelItems 的同一列表。
+	const createGalleryPreviewSequence = (
+		catalog: { allItems: readonly GalleryCatalogItem[] },
+	): ReturnType<typeof createGalleryDetailWindowOptions>[] => {
+		const preferences = getPreferences();
+		const activeSuite = resolveActivePetSuite(preferences.suiteLibrary);
+		const preferencesSnapshot = {
+			gallerySystemItemNames: preferences.gallerySystemItemNames,
+		};
+		const { filteredItems } = resolveGalleryPanelItems({
+			systemItems: isDefaultPetSuite(activeSuite)
+				? catalog.allItems.filter(
+						(item): item is PetSystemGalleryItem => "title" in item,
+					)
+				: [],
+			galleryItems: catalog.allItems.filter(
+				(item): item is PetGalleryItem => !("title" in item),
+			),
+			usage: collectGalleryAssetUsage(preferences.suiteLibrary),
+			sourceFilter: getGallerySourceFilter(),
+			usageFilter: getGalleryUsageFilter(),
+			searchQuery: getGallerySearchQuery(),
+			preferencesSnapshot,
+		});
+
+		return filteredItems.map(({ item }) =>
+			createGalleryDetailWindowOptions(item, preferencesSnapshot),
+		);
+	};
+
 	const openGalleryDetailWindow = async (
 		itemId: string | null,
 	): Promise<void> => {
+		const catalog = createGalleryCatalog();
 		const galleryItem = findActionEditorPickerItemById(
-			createGalleryCatalog().allItems,
+			catalog.allItems,
 			itemId,
 		);
 
@@ -303,11 +338,17 @@ export function mountGalleryPanelInteractions({
 
 		setOpenGalleryMenuId(null);
 		syncGalleryMenuState();
-		await openPetGalleryPreviewWindow(
-			createGalleryDetailWindowOptions(galleryItem, {
-				gallerySystemItemNames: getPreferences().gallerySystemItemNames,
-			}),
-		);
+		const options = createGalleryDetailWindowOptions(galleryItem, {
+			gallerySystemItemNames: getPreferences().gallerySystemItemNames,
+		});
+		const sequence = createGalleryPreviewSequence(catalog);
+		await openPetGalleryPreviewWindow({
+			...options,
+			// 目标已不在当前筛选结果里时只带自己：窗口不提供可能误导的相邻跳转。
+			sequence: sequence.some((entry) => entry.itemId === options.itemId)
+				? sequence
+				: [options],
+		});
 	};
 
 	const closeAllMenus = (): void => {
