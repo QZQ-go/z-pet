@@ -89,7 +89,7 @@ Related: ZP-2026-0135, ZP-2026-0130, ZP-2026-0141, ZP-2026-0142, ZP-2026-0143, Z
 | `docs/product/AI桌宠个性产品说明.md` | 字段直通的编辑面归属；后续字段级交互由 0146 承接 |
 | `docs/architecture/ai/ai-pet-persona.done.md` | 四字段删除、迁移归属、一输入一字段、当前示例台词与字段级编辑契约 |
 | `docs/architecture/ai/character-context-sidecar.done.md` | 作者标签折入 coreTraits 或保留为证据；不扩展已删除的 boundaries 字段 |
-| `src-tauri/resources/skills/hatch-pet/references/character-context.md` | species / role 不再是运行时目标；边界与安全约束的归属、作者标签到现有字段的映射 |
+| `src-tauri/resources/skills/zpet-character-production/references/character-context.md` | species / role 不再是运行时目标；边界与安全约束的归属、作者标签到现有字段的映射 |
 
 外部打包源同步已有 0141 的 Node / Python 配置逐字段核对与 1.1.3 版本回执；包重建与导入验证仍归该任务，本轮不声称完成。
 

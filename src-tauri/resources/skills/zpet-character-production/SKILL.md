@@ -1,10 +1,10 @@
 ---
-name: hatch-pet
+name: zpet-character-production
 description: 设计、制作、续作和审阅 Z-Pet 桌宠，连接角色设定、图片、动作路由、公开上下文与创作工程。用于完整桌宠或某个制作阶段；普通应用开发和单张无关图片编辑不适用。
 x-zpet-context-role: research-authoring-sidecar
 x-zpet-context-runtime-import: unsupported
 x-zpet-production-version: 1
-x-zpet-display-name-zh-CN: 创建桌宠
+x-zpet-display-name-zh-CN: 制作桌宠
 x-zpet-display-description-zh-CN: 按需整理角色、设计交互，或按选定画风生成、质检并安装桌宠。
 ---
 
@@ -43,4 +43,4 @@ x-zpet-display-description-zh-CN: 按需整理角色、设计交互，或按选�
 
 ## 应用宿主接入（生成段）
 
-本入口的稳定 ID 是 `builtin/hatch-pet`。使用 `skills_read_reference({skillId:"builtin/hatch-pet",path:"references/<chosen-file>.md"})` 按需读取路由命中的文件；结果截断时使用 nextOffset 与返回的 hash 作为 expectedHash 续读。reader 不可用时如实报告，引用本身不授予文件访问能力。执行前读取 [应用工具适配](references/tools-app.md)，并以宿主实际提供的工具与确认机制为准。
+本入口的稳定 ID 是 `builtin/zpet-character-production`。使用 `skills_read_reference({skillId:"builtin/zpet-character-production",path:"references/<chosen-file>.md"})` 按需读取路由命中的文件；结果截断时使用 nextOffset 与返回的 hash 作为 expectedHash 续读。reader 不可用时如实报告，引用本身不授予文件访问能力。执行前读取 [应用工具适配](references/tools-app.md)，并以宿主实际提供的工具与确认机制为准。

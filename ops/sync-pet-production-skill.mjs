@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import MarkdownIt from 'markdown-it';
 
 export const CORE_PATH = '.agents/skills/zpet-character-production';
-export const APP_PATH = 'src-tauri/resources/skills/hatch-pet';
+export const APP_PATH = 'src-tauri/resources/skills/zpet-character-production';
 export const PROJECT_SOURCE = 'docs/product/桌宠创作工程规范.md';
 export const RECEIPT_NAME = 'production-sync.json';
 export const SYNC_FORMAT = 'zpet-production-skill-sync';
@@ -95,15 +95,15 @@ function entryFor(source, target, version) {
     replaced.add('x-zpet-display-description-zh-CN');
   }
   const header = parsed.header.split(/\r?\n/).filter((line) => !replaced.has(line.split(':', 1)[0]));
-  header.unshift('name: ' + (target === 'app' ? 'hatch-pet' : 'zpet-character-production'));
+  header.unshift('name: zpet-character-production');
   header.push('x-zpet-production-version: ' + version);
   if (target === 'app') {
-    header.push('x-zpet-display-name-zh-CN: 创建桌宠');
+    header.push('x-zpet-display-name-zh-CN: 制作桌宠');
     header.push('x-zpet-display-description-zh-CN: 按需整理角色、设计交互，或按选定画风生成、质检并安装桌宠。');
   }
   const tick = String.fromCharCode(96);
   const adapter = target === 'app'
-    ? '## 应用宿主接入（生成段）\n\n本入口的稳定 ID 是 ' + tick + 'builtin/hatch-pet' + tick + '。使用 ' + tick + 'skills_read_reference({skillId:"builtin/hatch-pet",path:"references/<chosen-file>.md"})' + tick + ' 按需读取路由命中的文件；结果截断时使用 nextOffset 与返回的 hash 作为 expectedHash 续读。reader 不可用时如实报告，引用本身不授予文件访问能力。执行前读取 [应用工具适配](references/tools-app.md)，并以宿主实际提供的工具与确认机制为准。'
+    ? '## 应用宿主接入（生成段）\n\n本入口的稳定 ID 是 ' + tick + 'builtin/zpet-character-production' + tick + '。使用 ' + tick + 'skills_read_reference({skillId:"builtin/zpet-character-production",path:"references/<chosen-file>.md"})' + tick + ' 按需读取路由命中的文件；结果截断时使用 nextOffset 与返回的 hash 作为 expectedHash 续读。reader 不可用时如实报告，引用本身不授予文件访问能力。执行前读取 [应用工具适配](references/tools-app.md)，并以宿主实际提供的工具与确认机制为准。'
     : '## 个人环境接入（生成段）\n\n本地执行按 [本地工具适配](references/tools-local.md)；机器路径、provider 选择和私人约定读取 [个人环境](references/personal-environment.md)。该个人文件由使用者维护，同步器不覆盖。已有用户授权与当前任务范围优先，通用正文不携带私人配置。';
   return '---\n' + header.join('\n') + '\n---\n\n<!-- Generated from ' + CORE_PATH + '/SKILL.md; edit the shared source. -->\n\n' + parsed.body + '\n\n' + adapter + '\n';
 }

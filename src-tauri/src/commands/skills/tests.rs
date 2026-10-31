@@ -262,6 +262,85 @@ fn cross_source_conflicts_prefer_builtin_then_import() {
 }
 
 #[test]
+fn production_skill_prefers_builtin_over_same_named_personal_skill() {
+    let base = temp_dir("production-skill-sources");
+    let builtin_root = base.join("builtin");
+    let global_root = base.join("home/.agents/skills");
+    let name = "zpet-character-production";
+    for (source, body) in [
+        (&builtin_root, "App production guide"),
+        (&global_root, "Personal production guide"),
+    ] {
+        let directory = source.join(name);
+        write_skill(
+            &directory,
+            &format!(
+                "---\nname: {name}\ndescription: Make and maintain desktop pets.\n---\n{body}"
+            ),
+        );
+        std::fs::create_dir_all(directory.join("references")).expect("references");
+        std::fs::write(directory.join("references/tools.md"), body).expect("tools reference");
+    }
+    let (root, env) = env_with(Some(builtin_root), vec![("agents".to_owned(), global_root)]);
+    let mut state = SkillsState::default();
+    state.policy.external_discovery = true;
+    refresh_locked(&env, &mut state);
+    state.save(&root).expect("persist enabled discovery");
+
+    let snapshot = assemble_snapshot(&env, &state, None);
+    let skills = snapshot["skills"].as_array().expect("skill rows");
+    assert_eq!(skills.len(), 2);
+    assert_eq!(
+        skills[0]["descriptor"]["skillId"],
+        "builtin/zpet-character-production"
+    );
+    assert_eq!(skills[0]["diagnostic"], "ready");
+    assert_eq!(
+        skills[1]["descriptor"]["skillId"],
+        "global:agents/zpet-character-production"
+    );
+    assert_eq!(skills[1]["diagnostic"], "name-conflict");
+
+    let chat = build_chat_snapshot(&env, &state, Some("suite-1"));
+    let available = chat["skills"].as_array().expect("chat skills");
+    assert_eq!(available.len(), 1);
+    assert_eq!(available[0]["skillId"], "builtin/zpet-character-production");
+    assert_eq!(available[0]["body"], "App production guide");
+    assert_eq!(
+        project_skill_load(&env, None, "builtin/zpet-character-production")["body"],
+        "App production guide"
+    );
+    assert_eq!(
+        project_skill_load(&env, None, "global:agents/zpet-character-production")["code"],
+        "skill-not-ready"
+    );
+    assert_eq!(
+        project_skill_read_reference(
+            &env,
+            None,
+            "builtin/zpet-character-production",
+            "references/tools.md",
+            1,
+            10,
+            None
+        )["content"],
+        "App production guide"
+    );
+    assert_eq!(
+        project_skill_read_reference(
+            &env,
+            None,
+            "global:agents/zpet-character-production",
+            "references/tools.md",
+            1,
+            10,
+            None
+        )["code"],
+        "skill-not-ready"
+    );
+}
+
+#[test]
 fn state_defaults_and_roundtrip() {
     let root = temp_dir("state-default");
     let state = SkillsState::load(&root);
@@ -555,8 +634,8 @@ fn builtin_skills_scan_live_and_are_visible() {
     let base = temp_dir("builtin");
     let builtin_root = base.join("builtin-skills");
     write_skill(
-        &builtin_root.join("hatch-pet"),
-        "---\nname: hatch-pet\ndescription: Hatch a pet.\n---\nSteps",
+        &builtin_root.join("zpet-character-production"),
+        "---\nname: zpet-character-production\ndescription: Hatch a pet.\n---\nSteps",
     );
     let (_root, env) = env_with(Some(builtin_root), vec![]);
 
@@ -566,7 +645,7 @@ fn builtin_skills_scan_live_and_are_visible() {
     assert_eq!(skills.len(), 1);
     assert_eq!(
         skills[0]["descriptor"]["skillId"],
-        json!("builtin/hatch-pet")
+        json!("builtin/zpet-character-production")
     );
 }
 
@@ -999,7 +1078,30 @@ fn bundled_project_guide_is_visible_without_external_discovery() {
     let (_root, env) = env_with(Some(builtin_root), vec![]);
     let state = SkillsState::default();
     assert!(!state.policy.external_discovery);
+    let registry = assemble_snapshot(&env, &state, Some("suite-1"));
+    let mut bundled_ids: Vec<&str> = registry["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|skill| skill["descriptor"]["skillId"].as_str().unwrap())
+        .collect();
+    bundled_ids.sort_unstable();
+    assert_eq!(
+        bundled_ids,
+        vec!["builtin/zpet-character-production", "builtin/zpet-guide"]
+    );
     let chat = build_chat_snapshot(&env, &state, Some("suite-1"));
+    let production = chat["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|skill| skill["skillId"] == "builtin/zpet-character-production")
+        .expect("unified production guide is ready and visible");
+    assert_eq!(production["bodyTruncated"], false);
+    assert!(production["body"]
+        .as_str()
+        .unwrap()
+        .contains("references/tools-app.md"));
     let guide = chat["skills"]
         .as_array()
         .unwrap()
@@ -1067,8 +1169,8 @@ fn chat_snapshot_loads_ready_bodies() {
     let base = temp_dir("chat");
     let builtin_root = base.join("builtin-skills");
     write_skill(
-        &builtin_root.join("hatch-pet"),
-        "---\nname: hatch-pet\ndescription: Hatch.\n---\n## Workflow steps",
+        &builtin_root.join("zpet-character-production"),
+        "---\nname: zpet-character-production\ndescription: Hatch.\n---\n## Workflow steps",
     );
     let global_root = base.join("home/.agents/skills");
     write_skill(
@@ -1094,7 +1196,7 @@ fn chat_snapshot_loads_ready_bodies() {
     assert_eq!(banana["bodyTruncated"], json!(false));
     let hatch = skills
         .iter()
-        .find(|skill| skill["skillId"] == json!("builtin/hatch-pet"))
+        .find(|skill| skill["skillId"] == json!("builtin/zpet-character-production"))
         .expect("hatch");
     assert_eq!(hatch["body"], json!("## Workflow steps"));
 }
@@ -1162,8 +1264,8 @@ fn chat_snapshot_without_suite_still_exposes_visible_skills() {
     let base = temp_dir("chat-nosuite");
     let builtin_root = base.join("builtin-skills");
     write_skill(
-        &builtin_root.join("hatch-pet"),
-        "---\nname: hatch-pet\ndescription: H.\n---\nB",
+        &builtin_root.join("zpet-character-production"),
+        "---\nname: zpet-character-production\ndescription: H.\n---\nB",
     );
     let (_root, env) = env_with(Some(builtin_root), vec![]);
 

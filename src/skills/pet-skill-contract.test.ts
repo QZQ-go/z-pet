@@ -184,7 +184,7 @@ describe('sanitizePetChatSkillsSnapshot', () => {
 		const snapshot = sanitizePetChatSkillsSnapshot({
 			format: 'z-pet-skills-chat-snapshot',
 			version: 1,
-			skills: [chatSkill(), chatSkill({ skillId: 'builtin/hatch-pet', name: 'hatch-pet' })],
+			skills: [chatSkill(), chatSkill({ skillId: 'builtin/zpet-character-production', name: 'zpet-character-production' })],
 		});
 		expect(snapshot?.skills).toHaveLength(2);
 		const clone = clonePetChatSkillsSnapshot(snapshot!);

@@ -67,7 +67,7 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
       { ...base, id: 'skill-list', tool: 'skills_list', summary: { itemCount: 2, externalDiscovery: false } },
       { ...base, id: 'skill-failed', tool: 'skills_load', skillId: 'builtin/missing-guide', ok: false, code: 'skill-not-found' },
       { ...base, id: 'skill-load', tool: 'skills_load', skillId: 'builtin/zpet-guide', bytes: 1500, summary: { target: '桌宠使用指南', sourceKind: 'builtin', truncated: false } },
-      { ...base, id: 'skill-ref', tool: 'skills_read_reference', skillId: 'builtin/zpet-guide', path: 'references/generation-and-install.md', referencePath: 'references/generation-and-install.md', bytes: 500, summary: { target: 'builtin/zpet-guide', truncated: true } },
+      { ...base, id: 'skill-ref', tool: 'skills_read_reference', skillId: 'builtin/zpet-guide', path: 'references/app-operations.md', referencePath: 'references/app-operations.md', bytes: 500, summary: { target: 'builtin/zpet-guide', truncated: true } },
       { ...base, id: 'capabilities', tool: 'app_list_capabilities', summary: { itemCount: 18 } },
       { ...base, id: 'command', tool: 'bash', path: state.workspacePath, command: 'echo 验证完成', exitCode: 0, outputPath: '/开发预览/小 Z 的空间/命令输出.txt' },
       { ...base, id: 'read', tool: 'read', path: '/开发预览/小 Z 的空间/中文资料与较长文件名称示例.md', bytes: 256 },

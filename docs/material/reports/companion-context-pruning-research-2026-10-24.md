@@ -119,7 +119,7 @@
 
 ### 6.1 作者流程也要剪枝
 
-当前 [character-context reference](../../../src-tauri/resources/skills/hatch-pet/references/character-context.md) 的来源、事实标签、适配、人格、背景、交互和 Markdown/JSON 双份研究包有价值，但属于复杂 IP 考据的 authoring 流程，不是每只宠物的必经表单。它不是运行时 parser，本身不会整包常驻注入。
+当前 [character-context reference](../../../src-tauri/resources/skills/zpet-character-production/references/character-context.md) 的来源、事实标签、适配、人格、背景、交互和 Markdown/JSON 双份研究包有价值，但属于复杂 IP 考据的 authoring 流程，不是每只宠物的必经表单。它不是运行时 parser，本身不会整包常驻注入。
 
 建议将普通原创角色/用户给定资料的路径缩为：简短人格草稿、可选背景、待确认事实；最终草稿落到同一套编辑字段。只有有原作考据、剧透或跨资料冲突时才展开来源与适配记录；用户没有要求交互设计时，不生成点击/情绪路线工作。建议评估不再为简单任务强制交付两份同义研究文件，既有复杂 sidecar 保持研究证据身份，不建设编译器。
 

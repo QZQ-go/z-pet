@@ -43,7 +43,7 @@ Related: ZP-2026-0135, ZP-2026-0138, ZP-2026-0141
 | `speechStyle.exampleLines` | 1 条通用代办句 | 4 条小Z自己的措辞：桌角守候、嘴硬式提醒、把安慰落到「摸摸我」、日常闲聊 |
 | `DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION` | 2 | 3（模板携带的默认 persona 内容变更的代次声明） |
 
-判据沿用 [ZP-2026-0141](../done/ZP-2026-0141-persona-example-lines-content-rework.md)：示例只示范角色特有措辞、不复述宿主通用对话规则、标志性偏好最多出现一次、不引入原作事实；并遵守 [character-context.md](../../../src-tauri/resources/skills/hatch-pet/references/character-context.md) 的身份 / 关系 / 性格归属与去重规则。
+判据沿用 [ZP-2026-0141](../done/ZP-2026-0141-persona-example-lines-content-rework.md)：示例只示范角色特有措辞、不复述宿主通用对话规则、标志性偏好最多出现一次、不引入原作事实；并遵守 [character-context.md](../../../src-tauri/resources/skills/zpet-character-production/references/character-context.md) 的身份 / 关系 / 性格归属与去重规则。
 
 ## 迁移做法
 

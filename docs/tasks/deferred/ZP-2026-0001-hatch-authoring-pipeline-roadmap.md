@@ -18,7 +18,7 @@ Related: docs/tasks/done/ZP-2026-0098-z-pet-tool-submodule-removal.md
 
 ## 当前交接摘要（2026-10-25）
 
-本任务从 doing 转为 deferred，承接的是已冻结的 App 内 Lab 产品化旧路线。CLI 生成、QA、打包与 `.zpet` 消费边界已有实现；2026-06-10 的 [skill-first 路线决定](../../development/deferred/2026-06-10-hatch-skill-and-mcp-route.md) 已冻结 Lab，2026-10-02 工具链又迁为独立仓库。当前入口与边界以 [authoring pipeline 架构](../../architecture/assets/zpet-hatch-authoring-pipeline.done.md) 为准：bundled `hatch-pet` Skill / typed app tools、Inbox 预览确认和套组导入，不继续扩展 Lab UI。
+本任务从 doing 转为 deferred，承接的是已冻结的 App 内 Lab 产品化旧路线。CLI 生成、QA、打包与 `.zpet` 消费边界已有实现；2026-06-10 的 [skill-first 路线决定](../../development/deferred/2026-06-10-hatch-skill-and-mcp-route.md) 已冻结 Lab，2026-10-02 工具链又迁为独立仓库。当前入口与边界以 [authoring pipeline 架构](../../architecture/assets/zpet-hatch-authoring-pipeline.done.md) 为准：bundled `zpet-character-production` Skill / typed app tools、Inbox 在线安装和套组导入，不继续扩展 Lab UI。
 
 重启条件：维护者明确重新投入 App 内 Lab 产品化，并先确认其与现有 Skill / Inbox 的职责及独立验收范围；没有该决定时不恢复旧 Phase 5/6。外部工具链维护在 `z-pet-tool` 独立仓库推进，不把本任务挂在主应用 doing 作为代理。
 

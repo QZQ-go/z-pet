@@ -18,11 +18,11 @@ function write(root, relative, text) {
 function fixture() {
   const root = mkdtempSync(path.join(tmpdir(), 'zpet-context-boundary-'));
   roots.push(root);
-  for (const name of ['zpet-guide', 'hatch-pet']) {
+  for (const name of ['zpet-guide', 'zpet-character-production']) {
     const relative = `src-tauri/resources/skills/${name}/SKILL.md`;
     write(root, relative, readFileSync(path.join(repoRoot, relative), 'utf8'));
   }
-  const characterReference = 'src-tauri/resources/skills/hatch-pet/references/character-context.md';
+  const characterReference = 'src-tauri/resources/skills/zpet-character-production/references/character-context.md';
   write(root, characterReference, readFileSync(path.join(repoRoot, characterReference), 'utf8'));
   return root;
 }
@@ -57,7 +57,7 @@ describe('character context research/authoring boundary', () => {
 
   it('rejects removed or changed boundary declarations', async () => {
     const root = fixture();
-    const relative = 'src-tauri/resources/skills/hatch-pet/SKILL.md';
+    const relative = 'src-tauri/resources/skills/zpet-character-production/SKILL.md';
     const original = readFileSync(path.join(root, relative), 'utf8');
     write(root, relative, original.replace('x-zpet-context-runtime-import: unsupported', 'x-zpet-context-runtime-import: enabled'));
     expect(await checkCharacterContextBoundary(root)).toEqual([
@@ -67,7 +67,7 @@ describe('character context research/authoring boundary', () => {
 
   it('keeps format/version declarations on the character reference', async () => {
     const root = fixture();
-    const relative = 'src-tauri/resources/skills/hatch-pet/references/character-context.md';
+    const relative = 'src-tauri/resources/skills/zpet-character-production/references/character-context.md';
     const original = readFileSync(path.join(root, relative), 'utf8');
     write(root, relative, original.replace('x-zpet-context-version: 1', 'x-zpet-context-version: 2'));
     expect(await checkCharacterContextBoundary(root)).toEqual([
@@ -90,7 +90,7 @@ describe('character context research/authoring boundary', () => {
     ['"version": 1,', '"version": invalid,', 'invalid JSON authoring example'],
   ])('rejects an inconsistent authoring example (%s)', async (before, after, message) => {
     const root = fixture();
-    const relative = 'src-tauri/resources/skills/hatch-pet/references/character-context.md';
+    const relative = 'src-tauri/resources/skills/zpet-character-production/references/character-context.md';
     const original = readFileSync(path.join(root, relative), 'utf8');
     write(root, relative, original.replace(before, after));
     expect(await checkCharacterContextBoundary(root)).toEqual([expect.stringContaining(message)]);
@@ -98,7 +98,7 @@ describe('character context research/authoring boundary', () => {
 
   it('reports a missing bundled Skill as a boundary failure', async () => {
     const root = fixture();
-    rmSync(path.join(root, 'src-tauri/resources/skills/hatch-pet/SKILL.md'));
+    rmSync(path.join(root, 'src-tauri/resources/skills/zpet-character-production/SKILL.md'));
     expect(await checkCharacterContextBoundary(root)).toEqual([expect.stringContaining('cannot read bundled Skill')]);
   });
 });

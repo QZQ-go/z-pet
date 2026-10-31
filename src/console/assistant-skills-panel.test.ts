@@ -21,19 +21,19 @@ function snapshot(overrides: Partial<PetSkillRegistrySnapshot> = {}): PetSkillRe
 		skills: [
 			{
 				descriptor: {
-					skillId: 'builtin/hatch-pet',
-					name: 'hatch-pet',
-					description: 'Hatch a new pet.',
+					skillId: 'builtin/zpet-character-production',
+					name: 'zpet-character-production',
+					description: 'Design, make and maintain a desktop pet.',
 					sourceKind: 'builtin',
 					sourceLabel: 'builtin',
-					directoryPath: '/app/skills/hatch-pet',
+					directoryPath: '/app/skills/zpet-character-production',
 					fingerprint: 'a'.repeat(64),
 					entryBytes: 100,
 					updatedAt: 1,
 					hasScripts: false,
 					unknownFrontmatter: {
-						'x-zpet-display-name-zh-CN': '创建桌宠',
-						'x-zpet-display-description-zh-CN': '从一张参考图生成桌宠，包含交互澄清、生成、抠图、质检、打包、预览和安装确认。',
+						'x-zpet-display-name-zh-CN': '制作桌宠',
+						'x-zpet-display-description-zh-CN': '按需整理角色、设计交互，或按选定画风生成、质检并安装桌宠。',
 					},
 				},
 				diagnostic: 'ready',
@@ -131,10 +131,10 @@ describe('assistant skills console panel', () => {
 		const { root, cleanup } = await mountPanel(createMockClient(snapshot()));
 		expect(root.querySelectorAll('[data-skill-invocation]')).toHaveLength(0);
 		expect(root.querySelectorAll('[data-skill-invocation-menu]')).toHaveLength(0);
-		expect(root.textContent).toContain('创建桌宠');
+		expect(root.textContent).toContain('制作桌宠');
 		expect(root.textContent).toContain('z-pet 使用指南');
-		expect(root.textContent).toContain('$hatch-pet');
-		expect(root.textContent).not.toContain('Hatch a new pet.');
+		expect(root.textContent).toContain('$zpet-character-production');
+		expect(root.textContent).not.toContain('Design, make and maintain a desktop pet.');
 		expect(root.textContent).toContain('banana-image-gen');
 		expect(root.textContent).toContain('复制快照');
 		expect(root.textContent).toContain('全局目录当前关闭');
@@ -198,10 +198,10 @@ describe('assistant skills console panel', () => {
 		search!.dispatchEvent(new Event('input'));
 		const list = root.querySelector('[data-skills-list]');
 		expect(list?.textContent).toContain('banana-image-gen');
-		expect(list?.textContent).not.toContain('hatch-pet');
-		search!.value = '创建桌宠';
+		expect(list?.textContent).not.toContain('zpet-character-production');
+		search!.value = '制作桌宠';
 		search!.dispatchEvent(new Event('input'));
-		expect(list?.textContent).toContain('创建桌宠');
+		expect(list?.textContent).toContain('制作桌宠');
 		expect(list?.textContent).not.toContain('banana-image-gen');
 		cleanup();
 	});
@@ -227,14 +227,14 @@ describe('assistant skills console panel', () => {
 		root.querySelector<HTMLButtonElement>('[data-skills-source-filter-menu] [data-select-menu-value="builtin"]')?.click();
 		let list = root.querySelector('[data-skills-list]');
 		expect(select?.value).toBe('builtin');
-		expect(list?.textContent).toContain('创建桌宠');
+		expect(list?.textContent).toContain('制作桌宠');
 		expect(list?.textContent).toContain('z-pet 使用指南');
 		expect(list?.textContent).not.toContain('banana-image-gen');
 
 		root.querySelector<HTMLButtonElement>('[data-skills-source-filter-menu] [data-select-menu-value="global"]')?.click();
 		list = root.querySelector('[data-skills-list]');
 		expect(list?.textContent).toContain('global-image-gen');
-		expect(list?.textContent).not.toContain('创建桌宠');
+		expect(list?.textContent).not.toContain('制作桌宠');
 
 		root.querySelector<HTMLButtonElement>('[data-skills-source-filter-menu] [data-select-menu-value="builtin"]')?.click();
 
@@ -243,7 +243,7 @@ describe('assistant skills console panel', () => {
 		search!.dispatchEvent(new Event('input'));
 		list = root.querySelector('[data-skills-list]');
 		expect(list?.textContent).toContain('z-pet 使用指南');
-		expect(list?.textContent).not.toContain('创建桌宠');
+		expect(list?.textContent).not.toContain('制作桌宠');
 
 		root.querySelector<HTMLButtonElement>('[data-skills-source-filter-menu] [data-select-menu-value="import"]')?.click();
 		list = root.querySelector('[data-skills-list]');

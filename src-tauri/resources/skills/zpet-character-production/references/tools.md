@@ -3,7 +3,9 @@
 制作方法决定成品，工具承担执行。`z-pet-tool` 是一种可选作者工具箱，不是桌宠定义、唯一生图入口或运行时依赖。先依据本次任务和 [画风路线](art-style-routes.md) 选择执行能力，再读对应适配：
 
 - [应用内桌宠助理](tools-app.md)：typed app tools、任务状态、包投递、在线安装与激活。
-- [本地作者 Agent](tools-local.md)：已有图像工具、独立工具箱、作者目录、仓库 parser 与安装 CLI。
+- [本地作者 Agent](tools-local.md)：按任务查具体命令/函数、输入输出与限制，覆盖生图、独立图片处理、包展开、仓库 parser 与安装 CLI。
+
+工具入索引不代表源码随 skill 分发，也不代表每个宿主都能调用。本地 CLI/Python、应用 typed tools 和个人环境适配各有执行边界；优先复用实际已安装工具，不在正文维护另一套实现。
 
 ## 当前能力地图
 
@@ -12,9 +14,12 @@
 | 图像生成/编辑工具 | 按各自契约执行 prompt、参考图和模型选择 | 仅因能生图就支持本路线的多参考、指定模型或相同构图控制 |
 | `zpet-hatch` | 可恢复的 prepare / generate / bgremove / qa / package / status；输出当前 v2 包；接受有界 interaction profile | 任意槽位 profile、任意动作集合、自动把角色研究编译成 persona/lore、自动填好交付版本（当前 metadata.version 为空） |
 | Hatch 默认 `single-image-suite` | 18 个固定图像槽位，其中 17 个 required active、1 个 optional gallery；profile 调整路由 | profile 禁用状态后对应素材不生成，或 style 字符串自动选择/编译画风母版 |
-| `z-pet-tool` 图片处理命令 | 背景移除、缩放、PNG/WebP 导出等独立步骤 | 一次技术 QA 能证明角色、画风和动作语义正确 |
+| `zpet-generate` | 独立批量原图生成、计划预览与恢复；当前 API/prompt 契约下的模型参数 | 任意 provider、多参考图或自动编译 `--style-route` |
+| `bgremove` / `bgremove-pet-export` | 单图/目录 rembg、缩放、PNG/WebP 导出；后者是固定规格简写 | 普通 `bgremove` 支持色键模式，或技术处理成功证明画风/动作正确 |
+| `bgremove.chroma` / `core.render_image` | 色键与纯缩放/编码的 Python 函数，详见本地适配 | 已经有对应独立 CLI 或应用内 typed tool |
 | 旧 `zpet` creator CLI | 当前仍是 v1 的 package / validate / preview 等路径 | 它能构建或校验当前 v2；不能把它当作 Hatch v2 的末端验收器 |
 | 主应用 v2 parser / 导入服务 | 按当前 schema 校验图片、refs、groups、routes，并按安装请求写入新套组 | 能从任意研究 JSON 自动编译角色，或从任意外部图片自动推断完整配置 |
+| `ops/zpet-to-directory.mjs` | 把已有包展开为作者目录，legacy 输入先转换 | 完整 v2 校验、自动创建全套创作工程，或自动补齐上下文 |
 
 ## 执行选择
 

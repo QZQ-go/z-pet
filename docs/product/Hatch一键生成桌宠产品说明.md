@@ -52,7 +52,7 @@ Hatch 一键生成桌宠是一条从“我想要一只这样的桌宠”到“�
 
 ## 与公共制作方法的关系
 
-[公共制作 skill](../../.agents/skills/zpet-character-production/SKILL.md)覆盖角色、视觉、行为、上下文、工程和画风；Hatch 是其中一种执行路径。应用继续使用 `builtin/hatch-pet` 标识，读取同源正文和应用工具适配。研究/设计以及已有图片续作不要求先具备生图服务；制作文件按[创作工程规范](./桌宠创作工程规范.md)组织。
+[公共制作 skill](../../.agents/skills/zpet-character-production/SKILL.md)覆盖角色、视觉、行为、上下文、工程和画风；Hatch 是其中一种执行路径。应用统一使用 `builtin/zpet-character-production` 标识（界面显示「制作桌宠」），读取同源正文和应用工具适配；Hatch 保留为执行工具链名称，不再另设制作 Skill。研究/设计以及已有图片续作不要求先具备生图服务；制作文件按[创作工程规范](./桌宠创作工程规范.md)组织。
 
 当前应用 Hatch 只接一张参考图和有界互动 profile，不提供多参考图、自定义槽位、prompt 母版或模型选择参数；style 文本也不证明母版已实际应用。共享制作方法不扩大这些工具能力，所需能力缺失时选择可用执行路径或明确未完成的阶段。
 

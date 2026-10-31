@@ -65,7 +65,7 @@ UI 改动按 [z-pet-ui-workflow](../.agents/skills/z-pet-ui-workflow/SKILL.md) �
 
 ## 桌宠制作方法与工具边界
 
-公共制作方法统一在 [zpet-character-production](../.agents/skills/zpet-character-production/SKILL.md)，按必要能力、完整桌宠、创作工程、画风、工具、经验六块路由。工程约定唯一正文是[桌宠创作工程规范](./product/桌宠创作工程规范.md)。应用内置 `hatch-pet` 与外部个人接入由同源同步产生；维护和分发命令见 [authoring pipeline](./architecture/assets/zpet-hatch-authoring-pipeline.done.md#制作知识与分发)。个人位置、provider 和素材库不进入公共正文。
+公共制作方法统一在 [zpet-character-production](../.agents/skills/zpet-character-production/SKILL.md)，按必要能力、完整桌宠、创作工程、画风、工具、经验六块路由。工程约定唯一正文是[桌宠创作工程规范](./product/桌宠创作工程规范.md)。应用与个人环境统一使用 `zpet-character-production` 身份，安装副本由同源同步产生，不是两套制作逻辑；维护和分发命令见 [authoring pipeline](./architecture/assets/zpet-hatch-authoring-pipeline.done.md#制作知识与分发)。个人位置、provider 和素材库不进入公共正文。
 
 
 `z-pet-tool` 自 2026-10 起是独立外部仓库，不再以子模块挂载；它承接生图、抠图、打包 / 校验和 `zpet-hatch` 产线，不是 Tauri 运行时依赖。`src/runtime/` 与素材解析代码不能直接依赖它，主应用只通过 `.zpet` 导入消费产物；详见 [authoring pipeline 边界](./architecture/assets/zpet-hatch-authoring-pipeline.done.md)。

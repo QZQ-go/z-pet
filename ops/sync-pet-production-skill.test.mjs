@@ -54,7 +54,7 @@ describe('pet production skill distribution', () => {
     expect((await syncPetProductionSkill(options)).failures).toContainEqual(expect.stringContaining('app: generated drift: references/tools-local.md'));
   });
 
-  it('keeps app identity and context metadata while preserving private overrides and unknown files', async () => {
+  it('uses one production skill identity across hosts while preserving context metadata and private overrides', async () => {
     const options = fixture();
     const local = read(options.personalDir, 'references/personal-environment.md');
     const ui = read(options.personalDir, 'agents/openai.yaml');
@@ -62,9 +62,9 @@ describe('pet production skill distribution', () => {
     const result = await syncPetProductionSkill({ ...options, write: true });
     expect(result.failures).toEqual([]);
     const app = read(options.repoRoot, APP_PATH + '/SKILL.md');
-    expect(app).toMatch(/^---\nname: hatch-pet\n/);
+    expect(app).toMatch(/^---\nname: zpet-character-production\n/);
     expect(app).toContain('x-zpet-context-runtime-import: unsupported');
-    expect(app).toContain('skillId:"builtin/hatch-pet"');
+    expect(app).toContain('skillId:"builtin/zpet-character-production"');
     expect(read(options.personalDir, 'references/personal-environment.md')).toBe(local);
     expect(read(options.personalDir, 'agents/openai.yaml')).toBe(ui);
     expect(read(options.personalDir, 'references/my-notes.md')).toBe('private notes');

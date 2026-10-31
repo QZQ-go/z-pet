@@ -14,4 +14,4 @@ Backups use `.zpetbackup` and exclude chat history, diagnostics and assistant wo
 
 ## Hatch handoff
 
-For creating a pet, load `hatch-pet` and choose its `interaction-design`, `character-context` or `generation-and-install` reference. Generation consumes provider quota; installation and activation remain separate steps, and only installation runs without a confirmation.
+For creating a pet, load `zpet-character-production` and choose its `interaction-design`, `character-context` or `tools` reference; `tools` routes to this app's host adaptation (`tools-app`) before any generation, packaging or install step. Generation consumes provider quota; installation and activation remain separate steps, and only installation runs without a confirmation.

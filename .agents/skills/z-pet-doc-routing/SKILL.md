@@ -13,7 +13,7 @@ Read `docs/README.md` before code work, as required by `AGENTS.md`. If the task 
 
 ## Routing
 
-- Pet production or its shared authoring workflow: read [zpet-character-production](../zpet-character-production/SKILL.md). Maintain the shared core there; bundled and personal copies are generated. Project layout comes from [the authoring project specification](../../../docs/product/桌宠创作工程规范.md). Style/context maintenance uses the corresponding thin repository skills.
+- Pet production or its shared authoring workflow: read [zpet-character-production](../zpet-character-production/SKILL.md). Maintain the shared core there; the app and personal environments use the same `zpet-character-production` identity and generated copies. The application copy is `src-tauri/resources/skills/zpet-character-production/`; host adaptation does not create a second skill. Project layout comes from [the authoring project specification](../../../docs/product/桌宠创作工程规范.md). For changes to style or character-context guidance, follow [production method maintenance](../../../docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md#制作方法维护) and edit the same core directly.
 
 - Architecture or code boundaries: read the matching `docs/architecture/**` document; use `docs/architecture/INDEX.md` when locating it or checking status naming rules.
 - Product behavior or user capability: read the matching product document; use `docs/product/INDEX.md` when locating it.

@@ -163,14 +163,24 @@ describe('explicit invocation', () => {
 	it('falls back legacy explicit tokens to the matching bundled guide', () => {
 		const snap = snapshot([
 			skill({ skillId: 'builtin/zpet-guide', name: 'zpet-guide' }),
-			skill({ skillId: 'builtin/hatch-pet', name: 'hatch-pet' }),
+			skill({ skillId: 'builtin/zpet-character-production', name: 'zpet-character-production' }),
 		]);
 		expect(resolvePetSkillInvocation('$chat-history', snap)).toMatchObject({
 			token: 'chat-history', skill: { skillId: 'builtin/zpet-guide' },
 		});
 		expect(resolvePetSkillInvocation('$character-context', snap)).toMatchObject({
-			token: 'character-context', skill: { skillId: 'builtin/hatch-pet' },
+			token: 'character-context', skill: { skillId: 'builtin/zpet-character-production' },
 		});
+	});
+
+	it('resolves the unified production skill by its canonical name', () => {
+		const snap = snapshot([
+			skill({ skillId: 'builtin/zpet-character-production', name: 'zpet-character-production' }),
+		]);
+		expect(resolvePetSkillInvocation('使用 $zpet-character-production 整理现有素材', snap)).toMatchObject({
+			token: 'zpet-character-production', skill: { skillId: 'builtin/zpet-character-production' },
+		});
+		expect(resolvePetSkillInvocation('$hatch-pet', snap)).toBeUndefined();
 	});
 
 	it('lets a visible ready Skill with a legacy name win over the compatibility alias', () => {
@@ -183,7 +193,7 @@ describe('explicit invocation', () => {
 
 	it('does not fabricate a legacy match when its bundled target is unavailable', () => {
 		expect(resolvePetSkillInvocation('$chat-history', snapshot([]))).toBeUndefined();
-		expect(resolvePetSkillInvocation('$character-context', snapshot([skill({ skillId: 'import/hatch-pet', name: 'hatch-pet' })]))).toBeUndefined();
+		expect(resolvePetSkillInvocation('$character-context', snapshot([skill({ skillId: 'import/zpet-character-production', name: 'zpet-character-production' })]))).toBeUndefined();
 	});
 
 	it('loads the body inside declared boundaries with a truncation marker', () => {

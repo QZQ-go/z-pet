@@ -226,7 +226,7 @@ fn validates_success_and_failure_result_contracts() {
     ));
     assert!(valid_result(
         "skills_list",
-        &json!({"ok": true, "code": "ok", "externalDiscovery": false, "skills": [{"skillId": "builtin/hatch-pet", "name": "hatch-pet", "description": "Hatch.", "sourceKind": "builtin", "diagnostic": "ready", "hasScripts": false}], "sources": [{"sourceId": "builtin", "label": "builtin", "kind": "builtin", "path": "", "enabled": true, "state": "ready"}]})
+        &json!({"ok": true, "code": "ok", "externalDiscovery": false, "skills": [{"skillId": "builtin/zpet-character-production", "name": "zpet-character-production", "description": "Hatch.", "sourceKind": "builtin", "diagnostic": "ready", "hasScripts": false}], "sources": [{"sourceId": "builtin", "label": "builtin", "kind": "builtin", "path": "", "enabled": true, "state": "ready"}]})
     ));
     assert!(!valid_result(
         "skills_list",
@@ -349,10 +349,10 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     let temp = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
     let root = temp.path().join("skills");
     let builtin_root = temp.path().join("builtin");
-    std::fs::create_dir_all(builtin_root.join("hatch-pet")).expect("builtin dir");
+    std::fs::create_dir_all(builtin_root.join("zpet-character-production")).expect("builtin dir");
     std::fs::write(
-        builtin_root.join("hatch-pet/SKILL.md"),
-        "---\nname: hatch-pet\ndescription: Hatch a pet.\n---\nSteps",
+        builtin_root.join("zpet-character-production/SKILL.md"),
+        "---\nname: zpet-character-production\ndescription: Hatch a pet.\n---\nSteps",
     )
     .expect("skill md");
     let env = crate::commands::skills::SkillsEnv {
@@ -377,12 +377,12 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert_eq!(result["externalDiscovery"], json!(false));
     let skills = result["skills"].as_array().expect("skills");
     assert_eq!(skills.len(), 1);
-    assert_eq!(skills[0]["skillId"], json!("builtin/hatch-pet"));
+    assert_eq!(skills[0]["skillId"], json!("builtin/zpet-character-production"));
     let parsed =
-        ParsedAppTool::new("skills_load", &json!({"skillId": "builtin/hatch-pet"})).unwrap();
-    assert_eq!(parsed.skill_id.as_deref(), Some("builtin/hatch-pet"));
+        ParsedAppTool::new("skills_load", &json!({"skillId": "builtin/zpet-character-production"})).unwrap();
+    assert_eq!(parsed.skill_id.as_deref(), Some("builtin/zpet-character-production"));
     let loaded = execute_local(
-        &LocalExecution::SkillLoad("builtin/hatch-pet".to_owned()),
+        &LocalExecution::SkillLoad("builtin/zpet-character-production".to_owned()),
         &context,
     );
     assert_eq!(loaded["body"], json!("Steps"));
@@ -413,7 +413,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert_eq!(failed["ok"], json!(false));
     assert_eq!(failed["code"], json!("skills-unavailable"));
     let failed = execute_local(
-        &LocalExecution::SkillLoad("builtin/hatch-pet".to_owned()),
+        &LocalExecution::SkillLoad("builtin/zpet-character-production".to_owned()),
         &unavailable,
     );
     assert_eq!(failed, json!({"ok": false, "code": "skills-unavailable"}));

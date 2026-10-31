@@ -110,7 +110,7 @@ Related: ZP-2026-0018, ZP-2026-0115, ZP-2026-0129, docs/KB/decisions/0008-charac
 
 验收：旧字段语义迁移完整；新正文编辑/保存/重启/导出/导入保留内容与段落；公共正文分别确认信任；旧包可导入，新格式不被静默降级。实际动作、触发绑定、权限与资产引用不受正文影响。
 
-`character-context.json` 仍为研究/authoring sidecar，不升为运行时第四份真源。遵循 [ADR 0008](../../KB/decisions/0008-character-context-research-sidecar.md) 与 [角色上下文参考](../../../src-tauri/resources/skills/hatch-pet/references/character-context.md)，保留 persona / lore / interactionProfile 的职责分离。
+`character-context.json` 仍为研究/authoring sidecar，不升为运行时第四份真源。遵循 [ADR 0008](../../KB/decisions/0008-character-context-research-sidecar.md) 与 [角色上下文参考](../../../src-tauri/resources/skills/zpet-character-production/references/character-context.md)，保留 persona / lore / interactionProfile 的职责分离。
 
 ## 实施入口与旧逻辑收敛
 
@@ -132,7 +132,7 @@ Related: ZP-2026-0018, ZP-2026-0115, ZP-2026-0129, docs/KB/decisions/0008-charac
 
 ## 文档回填与本轮回执
 
-实现后按已交付能力更新 [产品说明](../../product/AI桌宠个性产品说明.md)、[persona 架构](../../architecture/ai/ai-pet-persona.done.md)、[历史持久化边界](../../architecture/ai/chat-persistence-boundary.done.md)、[助理工作空间](../../architecture/ai/companion-assistant-workspace.done.md) 与备份契约；人格切片完成后再更新 [lore 架构](../../architecture/ai/character-knowledge-skill.done.md) 及 bundled hatch-pet 参考。不要提前把计划写成已实现的架构事实。
+实现后按已交付能力更新 [产品说明](../../product/AI桌宠个性产品说明.md)、[persona 架构](../../architecture/ai/ai-pet-persona.done.md)、[历史持久化边界](../../architecture/ai/chat-persistence-boundary.done.md)、[助理工作空间](../../architecture/ai/companion-assistant-workspace.done.md) 与备份契约；人格切片完成后再更新 [lore 架构](../../architecture/ai/character-knowledge-skill.done.md) 及 bundled zpet-character-production 参考。不要提前把计划写成已实现的架构事实。
 
 本轮仅写开发计划、关联调查并在产品文档注明后续讨论，不修改运行时、UI、权限、包格式或用户记忆；未启动应用或做模型效果实验。已通过独立只读复核，修正切宠取消、历史遗忘及跨平台根路径的描述。`npm run docs:index` 已生成任务导航，方案阶段 `npm run docs:check` 与 `git diff --check` 通过。
 

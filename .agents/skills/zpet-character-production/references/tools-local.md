@@ -6,7 +6,39 @@
 
 根据 [画风方法](art-style-routes.md) 选择实际支持所需模型、参考图数量/顺序和 prompt 的图像工具。按 [工程结构](project-structure.md) 保留本轮原图、候选和处理结果，选定图片放到当前成品入口，导出包保留版本。已有图片续作可以直接从检查、处理和配置开始。
 
-`z-pet-tool` 提供独立的生图、背景移除、缩放和导出能力；其命令可被单独使用，不要求全部流程通过 Hatch。调用前核对本机 README/帮助与当前版本。公共正文不指定某个人的服务、账户或机器。
+`z-pet-tool` 的独立命令不要求全部流程通过 Hatch。下表是执行索引，工具源码和依赖仍由工具箱提供，不打包进 skill。调用前核对已定位环境的 README/帮助与版本；公共正文不指定某个人的服务、账户或机器。
+
+| 当前任务 | 已有入口与输入/输出 | 关键边界 |
+| --- | --- | --- |
+| 批量生成原图 | `zpet-generate`：prompt 文件、角色参考图目录 → raw PNG 与生成记录；支持 `--dry-run`、`--resume`、模型/比例/尺寸参数 | 使用该 CLI 现有 HTTP API 与 prompt 契约；角色目录当前只识别 `.jpg`，不是任意 provider 或有序多参考图接口；没有 `--style-route` 编译入口 |
+| 单图或目录移除背景 | `bgremove INPUT --output DIR`；目录可加 `--recursive`；支持 PNG/WebP、`--target-max`、`--quality`、`--lossless` | 始终走 rembg，没有 `--background-mode`；输出目标是目录 |
+| 固定规格批量导出 | `bgremove-pet-export INPUT_DIR` → 同级 `INPUT_DIR-素材导出` | 仅接受一个目录；固定递归 rembg、WebP、最长边 2048、quality 90、空文件名后缀；需要不同规格时用上面的独立命令 |
+| 普通图片色键抠图 | Python `bgremove.chroma.process_image_chroma(Path)` → PIL RGBA 图片 | 无独立 chroma CLI；先核对纯色背景与角色颜色，不能给普通 `bgremove` 发明色键参数 |
+| 已透明图片只缩放/编码 | Python `bgremove.core.render_image(image, output_format=..., target_max=..., quality=..., lossless=...)` → bytes | 不再次执行 rembg；保存返回字节才产生文件；保持 alpha，按需选择无损导出 |
+| 整条固定产线 | `zpet-hatch` 的分阶段命令，见下一节 | 已有 Hatch run 的背景处理另支持 `--background-mode auto\|chroma\|rembg`；不等于普通图片命令也支持 |
+| 旧包作者工具 | `zpet package/validate/preview/convert-legacy` | 当前仍是 v1，不能用于 v2 构包或末端校验 |
+
+在工具箱环境中，按本轮需要选择命令；以下路径均为待替换示例，不是一套必须依次执行的流水线：
+
+```bash
+uv run zpet-generate --characters-dir "/path/to/references" --prompt-file "/path/to/prompts.md" --output-root "/path/to/raw" --dry-run
+uv run bgremove "/path/to/source" --output "/path/to/processed" --recursive --format webp --target-max 2048 --lossless
+uv run bgremove-pet-export "/path/to/source"
+```
+
+普通文件的色键与透明导出可在工具箱 Python 环境中组合现有函数，无需创建 Hatch run。先确认输入适合色键，并选择独立输出路径：
+
+```python
+from pathlib import Path
+from bgremove.chroma import process_image_chroma
+from bgremove.core import render_image
+
+image = process_image_chroma(Path("/path/to/source.png"))
+payload = render_image(image, output_format="webp", target_max=2048, quality=90, lossless=True)
+Path("/path/to/processed.webp").write_bytes(payload)
+```
+
+如果输入已经透明，用 Pillow 打开已有图片后直接调用 `render_image`，不要再色键或 rembg。技术处理之后仍按所选画风检查透明边缘、颜色和缩小后的观感。
 
 ## 使用固定 Hatch 产线
 
@@ -33,6 +65,7 @@ profile 只改变 routes，不改变 17 个 required active 与 1 个 optional g
 
 已有专用路径有各自边界：
 
+- `ops/zpet-to-directory.mjs` 把已有包展开成可继续编辑的作者目录；v1 输入会先转换。`npm run ops:zpet-to-directory -- "/path/to/Pet.zpet" --output "/path/to/authoring" --dry-run` 只预览，去掉 `--dry-run` 才写入；`--force` 才覆盖已有目录。它只做展开与基本结构检查，不能替代真实 v2 parser，也不会自动补齐整个创作工程。
 - `ops/build-lore-zpet.mjs` 通过 canonical factory 创建带 lore 的 **system 素材**包；它不是任意外部图片与完整 persona 的通用构包器。
 - `ops/convert-legacy-zpet.mjs` 用于确认为 legacy v1 的输入，输出 v2 和迁移报告；转换不能证明角色语义正确。保留原包、查看 warnings，再对新包验证。
 - 当前还没有可承诺通吃任意外部图、自由动作和研究上下文的完整 v2 一键装配器。已有作者工程或 v2 模板可以沿当前契约修改并用 parser 验证；执行器缺失的能力必须明确，不能用临时未校验 JSON 冒充成品。
@@ -51,4 +84,4 @@ npm run ops:install-zpet -- status <operation-id> --instance <instance-id> --jso
 
 按返回 identifier/instance id 选定用户目标，不只看进程名；多个目标无法判断时才询问。`committed` 才是完成，`pending` 保留 operation id 查询，重试沿用同一 operation id。安装新套组不会切宠，也不需要为了导入停掉日常应用。CLI 只投递包，canonical state、asset index 和成功回执由应用写入。
 
-离线 importer 是应用无法运行、停机恢复或隔离测试的专用运维路径，不是正常制作安装的替代品；遇到这种明确任务再读取本机对应运维文档。不得由制作 skill 直接改 app 私有状态或凭据。切宠若被请求，走现有宿主支持的激活流程。
+`ops/import-zpet.mjs` 离线 importer 是应用无法运行、停机恢复或隔离测试的专用运维路径，不是正常制作安装的替代品；遇到这种明确任务再读取本机对应运维文档。不得由制作 skill 直接改 app 私有状态或凭据。切宠若被请求，走现有宿主支持的激活流程。

@@ -6,20 +6,20 @@ Owner: qzq
 Created: 2026-10-31
 Updated: 2026-10-31
 Scope: authoring, skills, docs
-Source: 维护者确认六块制作方法归一，并在本会话完成公共核心与个人接入
+Source: 维护者确认六块制作方法归一，并要求将 hatch-pet 合并为统一的 zpet-character-production 身份
 Related: docs/tasks/proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.md
 
 # 桌宠制作工作流与 Skill 同源治理
 
 ## 当前交接摘要
 
-公共六块制作核心、工程规范、画风母版与宿主适配已完成，应用和个人入口以及工具库画风兼容副本已同步验证。应用保留 `builtin/hatch-pet` 标识，个人环境独立保存；工具缺口继续由 ZP-2026-0152 承接。本任务只改变制作方法、文档与分发检查，未生成或安装真实桌宠，也未迁移历史素材。
+公共六块制作核心、工程规范、画风母版与宿主适配已完成。按维护者进一步要求，`hatch-pet` 合并为统一的 `zpet-character-production` 身份：应用使用 `builtin/zpet-character-production` 和同名资源目录，个人环境使用同名 Skill；应用安装副本继续同源分发，不是第二套制作逻辑，不保留旧 Skill 入口。应用内置优先以避免双加载，个人本机私有配置独立保存、不进入应用分发；工具缺口继续由 ZP-2026-0152 承接。本轮身份合并：全量前端测试 5,309 项通过、1 skipped，构建通过；Pi 工具 106 项通过，Rust skills 47 项通过、1 既有 ignored，两个原生 app-tool 定向用例通过。新名称直接调用、旧 token 不回退、同名个人副本不双加载及真实内置目录检查均通过。未生成或安装真实桌宠，也未迁移历史素材。
 
 ## 范围
 
 - 入口按必要能力、完整桌宠、创作工程、画风方法、执行工具、经验六块按需路由；角色性格与互动设计属于核心流程。
 - 提升已有创作工程草案为公共规范，保持自由创作文件与简短工作记录。
-- 将公共制作正文及画风母版集中管理，生成应用与个人副本并校验来源、内容及引用。保留角色研究 sidecar 与运行时 persona/lore 的边界。
+- 将公共制作正文及画风母版集中管理，以同一 `zpet-character-production` 身份生成应用与个人副本并校验来源、内容及引用，退役旧 `hatch-pet` Skill。保留角色研究 sidecar 与运行时 persona/lore 的边界。
 - 修正旧 Hatch/v1、通用校验器、画风禁令和安装确认说明；区分宿主实际能力。
 - 私人位置、provider、素材库和原有历史脚本保留在私人配置；项目只记录个人接入的验证结果。
 
@@ -49,7 +49,7 @@ Related: docs/tasks/proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.m
 
 ## 长期结论与维护入口
 
-- [公共制作入口](../../../.agents/skills/zpet-character-production/SKILL.md) 与 [工程规范](../../product/桌宠创作工程规范.md)承载方法，画风与角色上下文维护 skill 保留为薄入口。
+- [公共制作入口](../../../.agents/skills/zpet-character-production/SKILL.md) 与 [工程规范](../../product/桌宠创作工程规范.md)承载方法；同日收尾移除了画风与角色上下文的独立维护包装，维护约定并入下述同源分发文档。
 - [同源分发约定](../../architecture/assets/zpet-hatch-authoring-pipeline.done.md#制作知识与分发)说明唯一来源、生成命令、回执、首次迁移与碰撞保护。
 - `.zpet` 携带可执行 Skill、真实角色工程迁移和生产验收属于后续独立范围，不由本任务改变运行时协议。
 

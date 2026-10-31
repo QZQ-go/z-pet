@@ -4,12 +4,12 @@ import type { PetSkillDescriptor } from './pet-skill-contract';
 
 function descriptor(overrides: Partial<PetSkillDescriptor> = {}): PetSkillDescriptor {
 	return {
-		skillId: 'builtin/hatch-pet',
-		name: 'hatch-pet',
-		description: 'Hatch a new desktop pet.',
+		skillId: 'builtin/zpet-character-production',
+		name: 'zpet-character-production',
+		description: 'Design, make and maintain a desktop pet.',
 		sourceKind: 'builtin',
 		sourceLabel: 'builtin',
-		directoryPath: '/app/skills/hatch-pet',
+		directoryPath: '/app/skills/zpet-character-production',
 		fingerprint: 'a'.repeat(64),
 		entryBytes: 100,
 		updatedAt: 1,
@@ -23,13 +23,13 @@ describe('resolvePetSkillDisplay', () => {
 	it('uses localized name and description independently', () => {
 		const display = resolvePetSkillDisplay(descriptor({
 			unknownFrontmatter: {
-				'x-zpet-display-name-zh-CN': '创建桌宠',
+				'x-zpet-display-name-zh-CN': '制作桌宠',
 				'x-zpet-display-description-zh-CN': '从参考图生成桌宠。',
 			},
 		}));
 
 		expect(display).toEqual({
-			name: '创建桌宠',
+			name: '制作桌宠',
 			description: '从参考图生成桌宠。',
 			isLocalized: true,
 		});
@@ -43,8 +43,8 @@ describe('resolvePetSkillDisplay', () => {
 		}));
 
 		expect(display).toEqual({
-			name: 'hatch-pet',
-			description: 'Hatch a new desktop pet.',
+			name: 'zpet-character-production',
+			description: 'Design, make and maintain a desktop pet.',
 			isLocalized: false,
 		});
 	});

@@ -28,7 +28,7 @@
 
 当前 persona 字段被明确标为描述性数据，不是能够覆盖宿主规则的指令。后续应由宿主提供可信的通用对话策略；作者的人物风格、偏好和样例仍是有边界的角色资料。不能靠把强指令塞进角色知识正文来获得控制权。
 
-作者工作流也有需要补足的指导：[character-context reference](../../../src-tauri/resources/skills/hatch-pet/references/character-context.md) 已要求使用可观察行为，并考虑编辑器保存限制，让必要行为落到 identity brief 与 coreTraits 等可持久字段；但未明确同一事实避免重复、具体偏好与核心性格的区别，以及口头禅/示例不必每轮复用。这并不证明参考文件必然造成当前案例，但说明只修一份套组不能防止类似作者数据再次出现。改进时应保留其编辑器兼容约束，并增加归属、去重和自然提及说明。
+作者工作流也有需要补足的指导：[character-context reference](../../../src-tauri/resources/skills/zpet-character-production/references/character-context.md) 已要求使用可观察行为，并考虑编辑器保存限制，让必要行为落到 identity brief 与 coreTraits 等可持久字段；但未明确同一事实避免重复、具体偏好与核心性格的区别，以及口头禅/示例不必每轮复用。这并不证明参考文件必然造成当前案例，但说明只修一份套组不能防止类似作者数据再次出现。改进时应保留其编辑器兼容约束，并增加归属、去重和自然提及说明。
 
 现有 [ZP-2026-0130](../../tasks/proposed/ZP-2026-0130-companion-memory-markdown-context.md) 仍在 proposed：独立长期记忆及人格 Markdown 化是方案，不是已实现事实。本调查中的自然提及规则不依赖该迁移。
 

@@ -130,7 +130,7 @@ describe("app tool results", () => {
     })).toMatchObject({ assetCount: 17 });
     expect(validateAppToolResult("skills_list", {
       ok: true, code: "ok", externalDiscovery: false,
-      skills: [{ skillId: "builtin/hatch-pet", name: "hatch-pet", description: "Hatch.", sourceKind: "builtin", diagnostic: "ready", hasScripts: false }],
+      skills: [{ skillId: "builtin/zpet-character-production", name: "zpet-character-production", description: "Hatch.", sourceKind: "builtin", diagnostic: "ready", hasScripts: false }],
       sources: [{ sourceId: "builtin", label: "builtin", kind: "builtin", path: "", enabled: true, state: "ready" }],
     })).toMatchObject({ externalDiscovery: false });
     expect(validateAppToolResult("skills_load", skillLoadResult())).toMatchObject({ skillId: "builtin/zpet-guide", bodyTruncated: false });

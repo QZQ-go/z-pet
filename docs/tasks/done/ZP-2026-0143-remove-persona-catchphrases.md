@@ -61,7 +61,7 @@ Related: ZP-2026-0138, ZP-2026-0141, ZP-2026-0142, ZP-2026-0130
 | `src/console/traits-panel.ts` | 8 | 元素查询、挂载空值检查、逐键映射、同步与非法草稿回滚 |
 | `src/console/suite-panel.ts` | 4 | `.zpet` 导入审阅的人格展示与 `personaVoiceLength` 计算 |
 | 测试 | 4 文件 14 处 | `pet-ai-persona.test.ts`、`traits-panel.test.ts`、`preferences-projection.test.ts`、`pet-preferences.test.ts` |
-| 文档 | 4 处正文 | [ai-pet-persona.done.md](../../architecture/ai/ai-pet-persona.done.md)（数据归属、默认编辑面、默认人格判据、schema 形状、上下文预算、代码落点）、[default-suite-template-and-working-copy.done.md](../../architecture/state/default-suite-template-and-working-copy.done.md)（v3 差异描述）、[AI桌宠个性产品说明.md](../../product/AI桌宠个性产品说明.md)、hatch 的 [character-context.md](../../../src-tauri/resources/skills/hatch-pet/references/character-context.md)（作者判据、映射规则与 sidecar 示例） |
+| 文档 | 4 处正文 | [ai-pet-persona.done.md](../../architecture/ai/ai-pet-persona.done.md)（数据归属、默认编辑面、默认人格判据、schema 形状、上下文预算、代码落点）、[default-suite-template-and-working-copy.done.md](../../architecture/state/default-suite-template-and-working-copy.done.md)（v3 差异描述）、[AI桌宠个性产品说明.md](../../product/AI桌宠个性产品说明.md)、hatch 的 [character-context.md](../../../src-tauri/resources/skills/zpet-character-production/references/character-context.md)（作者判据、映射规则与 sidecar 示例） |
 
 不需要：数据迁移（三套本来就空，旧包 / 旧备份中的该字段会在 sanitize 时被静默丢弃，与 ZP-2026-0138 删 `species` / `role` 同机制）、CSS 改动（无 `--catchphrases` 专用样式）、Rust 改动、打包源改动（1.1.3 已清空）。
 
@@ -134,7 +134,7 @@ Related: ZP-2026-0138, ZP-2026-0141, ZP-2026-0142, ZP-2026-0130
 - [ai-pet-persona.done.md](../../architecture/ai/ai-pet-persona.done.md)：数据归属、默认编辑面字段范围、schema 形状与代码落点。
 - [default-suite-template-and-working-copy.done.md](../../architecture/state/default-suite-template-and-working-copy.done.md)：模板内容代次描述。
 - [AI桌宠个性产品说明.md](../../product/AI桌宠个性产品说明.md)：说话方式一节的字段清单。
-- [character-context.md](../../../src-tauri/resources/skills/hatch-pet/references/character-context.md)：作者判据、映射规则与 sidecar 示例中的字段名。
+- [character-context.md](../../../src-tauri/resources/skills/zpet-character-production/references/character-context.md)：作者判据、映射规则与 sidecar 示例中的字段名。
 - KB/decisions：本次是 persona 子域内的字段取舍，结论已回填上述 architecture / product 正文；按 [KB/decisions 口径](../../KB/decisions/README.md)「只有跨越单个子域、需要全局可检索的决策进入本目录」，不新增全局 ADR。
 
 ## 收尾记录（2026-10-24）

@@ -19,6 +19,8 @@ Related: docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md, docs/ar
 
 2026-10-31 制作 skill 治理补充：当前 Hatch builder 的包内 `metadata.version` 仍为空、package CLI 无版本参数；新工程规范要求版本文件名与包内版本一致，通用构包能力应补齐这一缺口。ZP-2026-0156 已在工具适配中明确候选包与版本交付区别，本任务继续承接工具实现。
 
+同日工具覆盖复核：独立图片处理、批量生图和包展开已有实现，现已在公共 skill 的 [本地工具索引](../../../.agents/skills/zpet-character-production/references/tools-local.md) 中具名路由；不要作为“缺少工具”重复开发。普通色键和纯缩放/编码当前提供 Python 函数，尚无对应独立 CLI。现有角色构包器能按配置打 v2，但固定动作 specs 不构成通用自由动作装配器。Hatch 已接受有界 **interaction profile** 来改路由，仍不接受自定义 **slot profile**；`zpet-generate` 尚无画风路线编译入口，应用 Hatch 也不收多参考图、任意母版或模型选择。执行器对已归档画风输入契约的支持仍需实际落地，不能以 skill 已收录路线代替。
+
 ## 现状
 
 手工路径实际执行的步骤：

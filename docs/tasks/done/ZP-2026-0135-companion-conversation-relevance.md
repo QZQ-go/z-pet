@@ -72,7 +72,7 @@ Related: ZP-2026-0130, docs/material/reports/companion-context-relevance-researc
 
 - [Persona 架构](../../architecture/ai/ai-pet-persona.done.md)：宿主规则、字段职责、词法 lore 召回与隔离边界。
 - [AI 桌宠个性产品说明](../../product/AI桌宠个性产品说明.md)：用回应方式体现角色熟悉感。
-- [Character context reference](../../../src-tauri/resources/skills/hatch-pet/references/character-context.md)：偏好单一归属、多场景样例与作者验收。
+- [Character context reference](../../../src-tauri/resources/skills/zpet-character-production/references/character-context.md)：偏好单一归属、多场景样例与作者验收。
 
 ### 收尾记录
 

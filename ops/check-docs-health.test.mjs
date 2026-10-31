@@ -200,13 +200,13 @@ describe('tracked markdown link targets', () => {
     const root = fixture();
     const doc = file(root, 'docs/records/2026/2026-10/2026-10-31.md', [
       '- evidence: [已跟踪](../../../../docs/README.md)',
-      '- evidence: [本地未提交](../../../../src-tauri/resources/skills/hatch-pet/references/art-style-routes.md)',
+      '- evidence: [本地未提交](../../../../src-tauri/resources/skills/zpet-character-production/references/art-style-routes.md)',
     ].join('\n'));
     file(root, 'docs/README.md', '# docs\n');
-    file(root, 'src-tauri/resources/skills/hatch-pet/references/art-style-routes.md', '# snapshot\n');
+    file(root, 'src-tauri/resources/skills/zpet-character-production/references/art-style-routes.md', '# snapshot\n');
 
     expect(await findUntrackedMarkdownLinkTargets(root, [doc], new Set(['docs/README.md'])))
-      .toEqual([expect.stringContaining('src-tauri/resources/skills/hatch-pet/references/art-style-routes.md')]);
+      .toEqual([expect.stringContaining('src-tauri/resources/skills/zpet-character-production/references/art-style-routes.md')]);
   });
 
   it('resolves fragments, percent escapes and directory targets through tracked content', async () => {

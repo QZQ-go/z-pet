@@ -70,7 +70,7 @@ Related: docs/tasks/done/ZP-2026-0143-remove-persona-catchphrases.md, docs/tasks
 - [ai-pet-persona.done.md](../../architecture/ai/ai-pet-persona.done.md)：数据归属（第 44、49 行「作者产出的 exampleLines」）、默认编辑面（第 84-92 行，7 → 8 个输入、去掉「不进入默认编辑面」的表述）、上下文规则（第 145、159 行）、代码落点（第 227 行）、Invariants。
 - [AI桌宠个性产品说明.md](../../product/AI桌宠个性产品说明.md)：第 60 行字段清单加入示例台词、第 65 行导入审阅描述、第 126 行改写「作者产出的示例台词保留为只读折叠区展示」。
 - [character-context-sidecar.done.md:27](../../architecture/ai/character-context-sidecar.done.md#L27)：「示例台词是只读的作者字段」改为「示例台词是作者产出、套组所有者可编辑的措辞样本，不承担行为约束」。
-- [character-context.md](../../../src-tauri/resources/skills/hatch-pet/references/character-context.md)：作者判据处补一句「示例台词在应用内可由用户改写，作者仍按判据产出起点」。
+- [character-context.md](../../../src-tauri/resources/skills/zpet-character-production/references/character-context.md)：作者判据处补一句「示例台词在应用内可由用户改写，作者仍按判据产出起点」。
 - [ZP-2026-0141](../done/ZP-2026-0141-persona-example-lines-content-rework.md) 的「打包源与 canonical 逐字段一致」加注：只对用户未编辑过示例台词的套组成立；用户编辑后出现的差异属预期，不当作打包源漂移。
 
 ## 非目标
@@ -138,7 +138,7 @@ Related: docs/tasks/done/ZP-2026-0143-remove-persona-catchphrases.md, docs/tasks
 - [ai-pet-persona.done.md](../../architecture/ai/ai-pet-persona.done.md)：最后更新与触发、数据归属、默认编辑面（7 → 8 个输入）、示例台词的编辑权与单一归属、上下文预算规则、代码落点（`persona.ts` / `traits-panel.ts` / `suite-panel.ts`）。
 - [AI桌宠个性产品说明.md](../../product/AI桌宠个性产品说明.md)：用户能力清单新增示例台词、导入审阅展示范围、默认编辑面段落改写。
 - [character-context-sidecar.done.md](../../architecture/ai/character-context-sidecar.done.md)：示例台词改为「作者产出、套组所有者可改写」。
-- [character-context.md](../../../src-tauri/resources/skills/hatch-pet/references/character-context.md)：作者判据处补充示例台词现在是起点而非只读常量。
+- [character-context.md](../../../src-tauri/resources/skills/zpet-character-production/references/character-context.md)：作者判据处补充示例台词现在是起点而非只读常量。
 - [ZP-2026-0141](../done/ZP-2026-0141-persona-example-lines-content-rework.md)：追加「源与 canonical 逐字段一致」只对未编辑套组成立的说明。
 - KB/decisions 不新增：本次是 persona 子域内的字段编辑权取舍，结论已回填上述 architecture / product 正文。
 +++

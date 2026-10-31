@@ -98,7 +98,7 @@ Related: ZP-2026-0130, ZP-2026-0135, ZP-2026-0138, ZP-2026-0141, ZP-2026-0142, Z
 | 六条合法性格含分号，编辑后变十二条，阻断整份草稿保存 | `src/console/persona.ts` 的 join / parse / validate；`src/console/traits-panel.ts` 的提交；`src/ai/pet-ai-persona.ts` 的 sanitize | 改为自由文本直通，取消条目解析；旧数组仅无损转成正文，不改写语义 |
 | 旧端保存会静默丢弃新性格字段 | `sanitizePetAiPersona`、`stripEmptyPersonaOptionals` 的白名单重建 | 不做旧版兼容；迁移前备份 + 一次性结构升级，并把后果写进交付说明 |
 | 分框说明需要作者理解抽象分类；性格读态与编辑结构不一致 | `src/console/persona.ts`、`src/styles/console-traits.css` | 保留分组和现有编辑行为，改善文案、空态、段落显示 |
-| 研究侧指导偏重，角色样例与多轮质量需区别验收 | bundled `hatch-pet` 的 `references/character-context.md`；0135/0141/0142 | 精简普通创作提示，保留研究/公共背景/私人记忆边界，不重建 sidecar |
+| 研究侧指导偏重，角色样例与多轮质量需区别验收 | bundled `zpet-character-production` 的 `references/character-context.md`；0135/0141/0142 | 精简普通创作提示，保留研究/公共背景/私人记忆边界，不重建 sidecar |
 | 合法大 Skill 组合可使 system 的 END 被裁掉；宿主和能力文案多处重复 | 见子任务 ZP-2026-0149.1 的事实表 | 不在本任务处理，装配层改动全部归属子任务 |
 
 在用套组的具体条数本轮没有重读确认（当前在用三只，含小Z）；回归使用合成数据，不能将私人 canonical 人格复制到公共测试。lore 的词法误召回与指代漏召回已登记，但不借本任务扩展语义检索；先通过提示和质量验收定位是否阻塞本次交付。
