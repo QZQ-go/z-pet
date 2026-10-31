@@ -51,6 +51,25 @@ npm run ops:build-lore-zpet -- lore.txt --persona-name 小火花 --out /tmp/lore
 
 The lore file is plain text: use `# 标题` or blank lines to separate topics so the runtime recall can slice it into excerpts. The script validates the body against the same minimal rules as the app (50,000 char budget, control-character stripping) and refuses overlong input instead of truncating. `ops/build-lore-zpet.test.mjs` cross-checks the produced archive against the real app parser and bundle importer.
 
+## Online Zpet Install (ZP-2026-0153)
+
+Install `.zpet`, `.zip`, or a package directory into a **running** instance. This is the default channel whenever the app is up: the app validates, installs and commits the suite through its own install job, and the console refreshes without a restart.
+
+```bash
+# discover the running instance (verified by identifier / instance id, never by process name)
+npm run ops:install-zpet -- instances --json
+
+# publish the package to that instance and wait for a terminal status
+npm run ops:install-zpet -- install "<package>" --instance <instance-id> --wait --json
+
+# read one accepted job (still answers after the caller disconnects)
+npm run ops:install-zpet -- status <operation-id> --instance <instance-id> --json
+```
+
+Do not stop or kill the app just to import a suite. This client only publishes an immutable payload plus a ready marker into the target instance's drop directory and may ask it to wake; jobs, canonical state, asset indexes and success receipts stay app-written. `pending` is not a failure, and a retry must reuse its `--operation-id`. Installation never switches the active suite.
+
+Use the offline importer below only when no instance can run: restoring onto a stopped machine before first launch, seeding an isolated dev or E2E profile, or repairing a profile whose app cannot start.
+
 ## Headless Zpet Import (ZP-2026-0148)
 
 Install `.zpet` suites into a **stopped** instance's AppLocalData without the native file dialog: suite restore, cross-machine moves, and seeding an isolated dev or E2E instance.

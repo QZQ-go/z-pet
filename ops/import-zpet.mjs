@@ -815,7 +815,11 @@ export async function runImportZpet(argv, runtime = {}) {
     const running = (runtime.findRunningProcesses ?? (() => findRunningPetProcesses(runtime)))();
     if (running.length > 0) {
       throw new Error(
-        'a z-pet process appears to be running; stop it first or pass --force\n'
+        'a z-pet process appears to be running; this offline importer only targets a stopped instance.\n'
+        + 'Install into the running app instead (no restart, no kill):\n'
+        + '  npm run ops:install-zpet -- instances --json\n'
+        + '  npm run ops:install-zpet -- install <package> --instance <instance-id> --wait --json\n'
+        + 'Otherwise stop the app and retry, or pass --force to write anyway (the running app may overwrite it).\n'
         + running.map((line) => `  ${line}`).join('\n'),
       );
     }
