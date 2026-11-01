@@ -1184,6 +1184,91 @@ async fn skill_run_serves_imported_copies_and_multiple_pet_suites() {
     assert_ne!(first["runDirectory"], second["runDirectory"]);
 }
 
+/// ZP-2026-0158 D end-to-end handoff (no provider needed): a chat attachment
+/// becomes an authoring artifact through the real tool dispatcher, and that
+/// artifact feeds the real managed-Node skill runner through `inputs`. This is
+/// the M2 chain the E slice will assert against with real images.
+#[tokio::test]
+async fn attached_chat_image_feeds_the_managed_skill_run() {
+    let Some(node) = checkout_node() else {
+        return;
+    };
+    let entry = "import { readFileSync, writeFileSync } from \"node:fs\";\n\
+        const text = readFileSync(\"inputs/attachment-1.png\", \"utf8\");\n\
+        console.log(`收到：${text}`);\n\
+        writeFileSync(\"产物 结果.json\", JSON.stringify({ echoed: text }));\n";
+    let (_temp, env, revision) = skill_run_fixture(Some(entry));
+    let base = tempfile::tempdir_in(std::env::temp_dir()).expect("base");
+    let local_root = base.path().join("local");
+    let attachment_dir = local_root.join("chat/attachments/session-1");
+    std::fs::create_dir_all(&attachment_dir).expect("attachment dir");
+    std::fs::write(attachment_dir.join("attachment-1.png"), b"png-bytes").expect("attachment");
+    let workspace = base.path().join("workspace");
+    std::fs::create_dir_all(&workspace).expect("workspace");
+    let context = LocalContext {
+        workspace: workspace.clone(),
+        preferences_root: Some(local_root),
+        skills_env: Some(env.clone()),
+        suite_id: Some("pet-1".to_owned()),
+        hatch_root: None,
+        install_root: None,
+        platform: "darwin",
+        app_version: "0.1.0",
+        authoring: authoring_probes(),
+    };
+    let parsed = ParsedAppTool::new(
+        "authoring_attach_image",
+        &json!({
+            "attachmentId": "attachment-1",
+            "storageRef": "chat/attachments/session-1/attachment-1.png",
+        }),
+    )
+    .expect("attach arguments");
+    let fixture = TaskFixture::new("attach-chain", "把图片交给制作");
+    let shared = fixture.state();
+    let plan = {
+        let mut locked = shared.lock().expect("task state");
+        plan(&mut locked, "attach-chain", 1, &parsed, Some(base.path()))
+            .expect("attach plan")
+    };
+    let AppToolPlan::Local(execution) = plan else {
+        panic!("attachment handoff must stay a local tool");
+    };
+    let attached = execute_local(&execution, &context);
+    assert_eq!(attached["ok"], json!(true), "{attached}");
+    let artifact_path = attached["artifactPath"].as_str().expect("artifact path");
+    assert_eq!(
+        skill_run::valid_input_path(artifact_path),
+        true,
+        "attach output must satisfy the inputs contract"
+    );
+
+    let request = skill_run::SkillRunRequest {
+        inputs: vec![artifact_path.to_owned()],
+        ..skill_run_request(&revision, "scripts/build.mjs", &[])
+    };
+    let result = skill_run::run_with_executable(
+        "node",
+        &node,
+        &env,
+        None,
+        &workspace,
+        &request,
+        || true,
+    )
+    .await;
+    assert_eq!(result["ok"], json!(true), "{result}");
+    assert!(result["content"]
+        .as_str()
+        .is_some_and(|content| content.contains("收到：png-bytes")));
+    let run_path = workspace.join(result["runDirectory"].as_str().expect("run directory"));
+    let produced: Value = serde_json::from_slice(
+        &std::fs::read(run_path.join("产物 结果.json")).expect("script artifact"),
+    )
+    .expect("artifact json");
+    assert_eq!(produced["echoed"], json!("png-bytes"));
+}
+
 /// ZP-2026-0158 D: scripts consume attachment artifacts through the bounded
 /// workspace handoff instead of base64 or arbitrary paths.
 #[tokio::test]

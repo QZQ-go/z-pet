@@ -5,7 +5,7 @@
 //! an atomic copy under `authoring/inputs/` so scripts can consume it without
 //! the model ever seeing base64 payloads or private asset paths.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::{json, Value};
 
