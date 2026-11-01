@@ -101,6 +101,26 @@ vi.mock("../shell/pet-chat-window", () => ({
 const consoleMounts = createTrackedMountRegistry();
 
 /**
+ * ZP-2026-0160：UI 异步落定等待。本套件多数断言条件在几次 macrotask 轮转内
+ * 成立（点击 → 异步持久化 → 重渲染），先按任务轮转推进并在每轮后检查条件，
+ * 避免固定 50ms 轮询间隔的纯睡眠（profile：63 次 waitFor 共 2.6s，53 次各睡
+ * 一个整周期）；超过轮转上限的慢路径回退 vi.waitFor，断言语义不变。
+ */
+async function waitForUi<T>(callback: () => T | Promise<T>): Promise<Awaited<T>> {
+	for (let turn = 0; turn < 20; turn += 1) {
+		if (turn > 0) {
+			await new Promise<void>((resolve) => setTimeout(resolve, 0));
+		}
+		try {
+			return await callback();
+		} catch {
+			// 条件未满足，继续下一轮任务轮转。
+		}
+	}
+	return vi.waitFor(callback);
+}
+
+/**
  * 登记式 mount 包装（ZP-2026-0160）：登记每次 mount 的 cleanup，afterEach 兜底
  * 逆序释放；返回的清理函数保持 `() => void` 接口，手动调用后不重复执行。
  */
@@ -774,7 +794,7 @@ describe("ai-settings-panel", () => {
 		root.querySelector<HTMLInputElement>("[data-ai-credential-input]")!.value = "new-anthropic-key";
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")!.click();
 
-		await vi.waitFor(() =>
+		await waitForUi(() =>
 			expect(aiCredentialStore.getCredential(aiSettingsStore.getConfigurations().find((configuration) => configuration.providerId === "anthropic")!.credentialRef, "anthropic")).toBe(
 				"new-anthropic-key",
 			),
@@ -787,7 +807,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.anthropic.com/v1",
 		});
 		expect(aiSettingsStore.getSnapshot().providerId).toBe("openai-compatible");
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(2);
 		});
 		const configurationCards = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"));
@@ -924,12 +944,12 @@ describe("ai-settings-panel", () => {
 		// 重测通过 → 已验证（走面板真实测试动作，验证 DOM 状态刷新）。
 		nextResultOk = true;
 		findCard(withKey.id)?.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")?.click();
-		await vi.waitFor(() => expect(cardLabel(withKey.id)).toContain("已验证"));
+		await waitForUi(() => expect(cardLabel(withKey.id)).toContain("已验证"));
 
 		// 编辑并保存连接后旧测试记录立即失效，回到未验证。
 		findCard(withKey.id)?.querySelector<HTMLButtonElement>("[data-ai-configuration-edit]")?.click();
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 			expect(cardLabel(withKey.id)).toContain("未验证");
 		});
@@ -980,7 +1000,7 @@ describe("ai-settings-panel", () => {
 		const action = card.querySelector<HTMLButtonElement>("[data-ai-configuration-auth-status]")!;
 		expect(card.querySelector("[data-ai-auth-status]")?.textContent).toContain("未检查认证");
 		action.click();
-		await vi.waitFor(() => expect(card.querySelector("[data-ai-auth-status]")?.textContent).toContain("认证已配置"));
+		await waitForUi(() => expect(card.querySelector("[data-ai-auth-status]")?.textContent).toContain("认证已配置"));
 		expect(calls).toEqual([expect.objectContaining({
 			providerId: "openai",
 			modelId: "model-a",
@@ -1000,7 +1020,7 @@ describe("ai-settings-panel", () => {
 		const unavailableCard = Array.from(unavailableRoot.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"))
 			.find((candidate) => candidate.dataset.aiConfigurationCard === configuration.id)!;
 		unavailableCard.querySelector<HTMLButtonElement>("[data-ai-configuration-auth-status]")!.click();
-		await vi.waitFor(() => expect(unavailableCard.querySelector("[data-ai-auth-status]")?.textContent).toContain("认证状态不可用"));
+		await waitForUi(() => expect(unavailableCard.querySelector("[data-ai-auth-status]")?.textContent).toContain("认证状态不可用"));
 	});
 
 	it.each([
@@ -1076,7 +1096,7 @@ describe("ai-settings-panel", () => {
 				statusCode,
 				errorKind,
 			});
-			await vi.waitFor(() => {
+			await waitForUi(() => {
 				expect(findCard().querySelector("[data-ai-connection-test-status]")?.textContent).toContain("最近测试失败");
 				expect(testButton().disabled).toBe(false);
 			});
@@ -1094,7 +1114,7 @@ describe("ai-settings-panel", () => {
 				credentialSource: "stored",
 				statusCode: 200,
 			});
-			await vi.waitFor(() => {
+			await waitForUi(() => {
 				expect(findCard().querySelector("[data-ai-connection-test-status]")?.textContent).toContain("已验证");
 				expect(testButton().disabled).toBe(false);
 			});
@@ -1152,7 +1172,7 @@ describe("ai-settings-panel", () => {
 			expect(openPetChatWindowMock).toHaveBeenLastCalledWith({ configurationId: missingKey.id });
 			openPetChatWindowMock.mockRejectedValueOnce(new Error("delivery timeout"));
 			findAction("data-ai-configuration-chat", ready.id)?.click();
-			await vi.waitFor(() => {
+			await waitForUi(() => {
 				expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ title: "聊天入口未能送达" }));
 			});
 			repairAction?.click();
@@ -1317,7 +1337,7 @@ describe("ai-settings-panel", () => {
 		moreSettings!.open = true;
 		moreSettings!.dispatchEvent(new Event("toggle"));
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(notice()).not.toContain("正在读取");
 			expect(notice().length).toBeGreaterThan(0);
 		});
@@ -1601,7 +1621,7 @@ describe("ai-settings-panel", () => {
 		}
 		rerenderedSaveConfigAction.click();
 
-		await vi.waitFor(() =>
+		await waitForUi(() =>
 			expect(aiSettingsStore.getConfigurations()[0]).toMatchObject({
 				providerId: "openai-compatible",
 				servicePresetId: "custom-openai-compatible",
@@ -1621,7 +1641,7 @@ describe("ai-settings-panel", () => {
 				],
 			},
 		]);
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
 		});
 		expect(root.textContent).toContain("2 个模型");
@@ -1678,7 +1698,7 @@ describe("ai-settings-panel", () => {
 		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
 		saveConfigAction.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(aiSettingsStore.getConfigurations()).toHaveLength(1);
 		});
 
@@ -1940,7 +1960,7 @@ describe("ai-settings-panel", () => {
 
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(getAiModelOptionValues(root)).toContain("remote-alpha");
 		});
 
@@ -1952,7 +1972,7 @@ describe("ai-settings-panel", () => {
 		root.querySelector<HTMLButtonElement>('[data-ai-model-list-remove="gpt-4o-mini"]')?.click();
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
 
-		await vi.waitFor(() =>
+		await waitForUi(() =>
 			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "openai-compatible",
 				servicePresetId: "custom-openai-compatible",
@@ -2009,7 +2029,7 @@ describe("ai-settings-panel", () => {
 		apiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(getAiModelOptionValues(root)).toContain("draft-key-model");
 		});
 
@@ -2048,8 +2068,8 @@ describe("ai-settings-panel", () => {
 		openAiSettingsFormForPreset(root, "custom-openai-compatible");
 
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
-		await vi.waitFor(() => expect(calls).toHaveLength(1));
-		await vi.waitFor(() => {
+		await waitForUi(() => expect(calls).toHaveLength(1));
+		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-settings-dialog] [data-ai-model-list]")?.textContent).toContain(
 				"gpt-4o-mini",
 			);
@@ -2069,7 +2089,7 @@ describe("ai-settings-panel", () => {
 		apiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
-		await vi.waitFor(() => expect(calls).toHaveLength(2));
+		await waitForUi(() => expect(calls).toHaveLength(2));
 		expect(calls[1]).toEqual(expect.objectContaining({
 			apiKey: "retry-discovery-key",
 		}));
@@ -2157,7 +2177,7 @@ describe("ai-settings-panel", () => {
 		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
 		saveConfigAction.click();
 
-		await vi.waitFor(() =>
+		await waitForUi(() =>
 			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "anthropic",
 				servicePresetId: "anthropic",
@@ -2381,7 +2401,7 @@ describe("ai-settings-panel", () => {
 		apiKeyInput.value = "openai-test-key";
 		saveConfigAction.click();
 
-		await vi.waitFor(() =>
+		await waitForUi(() =>
 			expect(aiCredentialStore.getCredential(aiSettingsStore.getSnapshot().credentialRef ?? "openai", "openai")).toBe(
 				"openai-test-key",
 			),
@@ -2392,7 +2412,7 @@ describe("ai-settings-panel", () => {
 			apiFormat: "openai-responses",
 			modelId: "gpt-4.1-mini",
 		});
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		});
 		expect(
@@ -2463,7 +2483,7 @@ describe("ai-settings-panel", () => {
 		nextApiKeyInput.value = "replacement-key";
 		nextApiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
 		nextSaveAction.click();
-		await vi.waitFor(() => expect(setCredential).toHaveBeenCalledTimes(1));
+		await waitForUi(() => expect(setCredential).toHaveBeenCalledTimes(1));
 		expect(setCredential).toHaveBeenCalledWith(configuration.credentialRef, "replacement-key");
 		expect(deleteCredential).not.toHaveBeenCalled();
 		expect(aiCredentialStore.getCredential(configuration.credentialRef)).toBe("replacement-key");
@@ -2612,7 +2632,7 @@ describe("ai-settings-panel", () => {
 		expect(testSaveAction.disabled).toBe(false);
 		testSaveAction.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		});
 
@@ -2707,7 +2727,7 @@ describe("ai-settings-panel", () => {
 		// 无 Key 自定义服务同样可以按无鉴权策略发现模型。
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(getAiModelOptionValues(root)).toContain("gateway-model");
 		});
 		expect(discoveryCalls).toEqual([
@@ -2726,7 +2746,7 @@ describe("ai-settings-panel", () => {
 		expect(testSaveAction?.disabled).toBe(false);
 		testSaveAction?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		});
 
@@ -2796,7 +2816,7 @@ describe("ai-settings-panel", () => {
 		}
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(aiSettingsStore.getConfigurations()).toHaveLength(1);
 		});
 		expect(aiSettingsStore.getConfigurations()[0]).toMatchObject({
@@ -2895,7 +2915,7 @@ describe("ai-settings-panel", () => {
 		// 仅保存同样被拦截，且连接不落盘。
 		typeInvalidAddress("ftp://api.example.com/v1");
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(toastControllerShowMock).toHaveBeenCalledWith(
 				expect.objectContaining({ title: "配置无法保存" }),
 			);
@@ -2985,7 +3005,7 @@ describe("ai-settings-panel", () => {
 		finalApiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-test-save]")?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		});
 		const configurations = aiSettingsStore.getConfigurations();
@@ -3055,7 +3075,7 @@ describe("ai-settings-panel", () => {
 		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
 		testSaveAction.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		});
 
@@ -3115,7 +3135,7 @@ describe("ai-settings-panel", () => {
 		replacementKeyInput.value = "replacement-other-key";
 		replacementKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-test-save]")!.click();
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(aiSettingsStore.getConfigurations().find((configuration) => configuration.id === otherConnection.id)?.connectionTest?.ok).toBe(false);
 			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		});
@@ -3178,7 +3198,7 @@ describe("ai-settings-panel", () => {
 		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
 		testSaveAction.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 			expect(aiSettingsStore.getConfigurations()[0]?.modelTests).toEqual([
 				expect.objectContaining({ modelId: "gpt-4o-mini", ok: false, errorKind: "invalid-credential" }),
@@ -3187,7 +3207,7 @@ describe("ai-settings-panel", () => {
 		root.querySelector<HTMLButtonElement>("[data-ai-services-close]")?.click();
 		expect(root.querySelector('[data-ai-model-status="failure"]')?.textContent).toBe("测试失败");
 		root.querySelector<HTMLButtonElement>('[data-ai-model-action="test"]')?.click();
-		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({
+		await waitForUi(() => expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({
 			title: "API Key 无效",
 			message: expect.stringContaining("请检查 API Key"),
 		})));
@@ -3246,13 +3266,13 @@ describe("ai-settings-panel", () => {
 		apiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
 		testSaveAction.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 			expect(aiSettingsStore.getConfigurations()[0]?.modelTests?.[0]).toMatchObject({ ok: false, errorKind: "invalid-credential" });
 		});
 		root.querySelector<HTMLButtonElement>("[data-ai-services-close]")?.click();
 		root.querySelector<HTMLButtonElement>('[data-ai-model-action="test"]')?.click();
-		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({
+		await waitForUi(() => expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({
 			title: "API Key 无效",
 			message: expect.stringContaining("编程套餐专用 Key"),
 		})));
@@ -3302,7 +3322,7 @@ describe("ai-settings-panel", () => {
 		}
 		testAction.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(
 				aiSettingsStore.getConfigurations().find((configuration) => configuration.id === codingConnection.id)
 					?.connectionTest?.ok,
@@ -3340,7 +3360,7 @@ describe("ai-settings-panel", () => {
 		baseUrlInput.value = "https://open.bigmodel.cn/api/paas/v4/chat/completions";
 		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector('[data-ai-field-feedback="baseURL"]')?.textContent).toContain(
 				"Coding 套餐必须使用",
 			);
@@ -3407,7 +3427,7 @@ describe("ai-settings-panel", () => {
 		rerenderedBaseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
 		rerenderedSaveConfigAction.click();
 
-		await vi.waitFor(() =>
+		await waitForUi(() =>
 			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "openai-compatible",
 				servicePresetId: "custom-openai-compatible",
@@ -3459,7 +3479,7 @@ describe("ai-settings-panel", () => {
 		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
 		saveConfigAction.click();
 
-		await vi.waitFor(() =>
+		await waitForUi(() =>
 			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "openai-compatible",
 				servicePresetId: "opencode-go",
@@ -3513,7 +3533,7 @@ describe("ai-settings-panel", () => {
 		apiKeyInput.value = "openai-failing-key";
 		saveConfigAction.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(toastControllerShowMock).toHaveBeenCalledWith({
 				title: "AI 配置保存失败",
 				message: "配置或本机 Key 暂时无法保存，草稿已保留，请检查后重试。",
@@ -3590,7 +3610,7 @@ describe("ai-settings-panel", () => {
 		apiKeyInput.value = "replacement-key";
 		saveConfigAction.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(toastControllerShowMock).toHaveBeenCalledWith({
 				title: "AI 配置保存失败",
 				message: "配置或本机 Key 暂时无法保存，草稿已保留，请检查后重试。",
@@ -3642,7 +3662,7 @@ describe("ai-settings-panel", () => {
 		apiKeyInput.value = "openai-session-key";
 		saveConfigAction.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(toastControllerShowMock).toHaveBeenCalledWith({
 				title: "AI 配置未能写入本机磁盘",
 				message: "当前会话中的修改可能在重启后丢失；草稿已保留，请检查本机存储后重试。",
@@ -3801,7 +3821,7 @@ describe("ai-settings-panel", () => {
 		modelInput.value = maliciousModelId;
 		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
 		saveConfigAction.click();
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(aiSettingsStore.getConfigurations().some((configuration) => configuration.modelId === maliciousModelId)).toBe(true);
 		});
 
@@ -3943,11 +3963,11 @@ describe("ai-settings-panel", () => {
 		expect(testAction?.closest('[role="menu"]')).toBeNull();
 		testAction?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(calls).toHaveLength(1);
 		});
 		expect(aiSettingsStore.getLastUsedModel()).toEqual(previousSelection);
-		await vi.waitFor(() => expect(findConfigurationCard()?.textContent).toContain("已验证"));
+		await waitForUi(() => expect(findConfigurationCard()?.textContent).toContain("已验证"));
 		expect(aiSettingsStore.getConfigurations().find((configuration) => configuration.id === anthropicConfig.id)?.connectionTest).toMatchObject({ ok: true, modelId: "claude-sonnet-4-5", testedAt: expect.any(String) });
 		expect(findConfigurationCard()?.textContent).not.toContain("secret");
 		expect(root.querySelector("[data-ai-connection-diagnostic]")).toBeNull();
@@ -4002,7 +4022,7 @@ describe("ai-settings-panel", () => {
 
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-delete-confirm]")?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.textContent).not.toContain("claude-sonnet-4-5");
 			expect(aiSettingsStore.getConfigurations()).toHaveLength(1);
 		});
@@ -4060,7 +4080,7 @@ describe("ai-settings-panel", () => {
 
 		expect(aiSettingsStore.getConfigurations().map((configuration) => configuration.id)).not.toContain(removedConnection.id);
 		expect(aiCredentialStore.getCredential(removedConnection.credentialRef)).toBe("removed-key");
-		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith(
+		await waitForUi(() => expect(toastControllerShowMock).toHaveBeenCalledWith(
 			expect.objectContaining({ title: "AI 连接已删除", message: expect.stringContaining("保留了本机 API Key") }),
 		));
 
@@ -4069,7 +4089,7 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector<HTMLInputElement>("[data-ai-configuration-delete-credential]")?.checked).toBe(true);
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-delete-confirm]")?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(aiCredentialStore.getCredential(keptConnection.credentialRef)).toBeUndefined();
 			expect(aiCredentialStore.getCredential("openai-compatible")).toBeUndefined();
 		});
@@ -4218,7 +4238,7 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")?.disabled).toBe(false);
 		});
 		expect(root.querySelector("[data-ai-connection-diagnostic]")).toBeNull();
@@ -4251,7 +4271,7 @@ describe("ai-settings-panel", () => {
 			throw new Error("Expected failed connection toast to provide a copy action");
 		}
 		resultToast.action.onClick();
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(writeText).toHaveBeenCalledWith(expect.stringContaining("结果: API Key 无效"));
 		});
 		const copiedSummary = String(writeText.mock.calls[0]?.[0] ?? "");
@@ -4321,7 +4341,7 @@ describe("ai-settings-panel", () => {
 
 		refreshAction.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
 				"Remote Alpha",
 			);
@@ -4356,7 +4376,7 @@ describe("ai-settings-panel", () => {
 			remoteAlphaInput.checked = true;
 		}
 		remoteAlphaInput?.dispatchEvent(new Event("change", { bubbles: true }));
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(
 				Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
 					item.getAttribute("data-ai-model-list-item"),
@@ -4366,7 +4386,7 @@ describe("ai-settings-panel", () => {
 
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
 
-		await vi.waitFor(() =>
+		await waitForUi(() =>
 			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "openai-compatible",
 				servicePresetId: "custom-openai-compatible",
@@ -4439,7 +4459,7 @@ describe("ai-settings-panel", () => {
 		openSavedModelAdder(root);
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(
 				root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-enable-all]"),
 			).not.toBeNull();
@@ -4523,7 +4543,7 @@ describe("ai-settings-panel", () => {
 		apiFormatSelect.dispatchEvent(new Event("change", { bubbles: true }));
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
 
-		await vi.waitFor(() =>
+		await waitForUi(() =>
 			expect(withoutCredentialRefs(aiSettingsStore.getConfigurations()[0])).toMatchObject({
 				models: expect.arrayContaining([
 					expect.objectContaining({
@@ -4571,7 +4591,7 @@ describe("ai-settings-panel", () => {
 		openSavedModelAdder(root);
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
 				"Endpoint：GET /models",
 			);
@@ -4667,7 +4687,7 @@ describe("ai-settings-panel", () => {
 		openSavedModelAdder(root);
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
 				"Remote Alpha",
 			);
@@ -4752,7 +4772,7 @@ describe("ai-settings-panel", () => {
 		openSavedModelAdder(root);
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
 				"Key 被服务商拒绝（可能过期或无权访问模型列表），更换 Key 后重试。已保存模型保持不变。",
 			);
@@ -4864,7 +4884,7 @@ describe("ai-settings-panel", () => {
 		openSavedModelAdder(root);
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
 				"远端返回了空列表：服务端当前没有可见模型，可手动添加模型 ID。",
 			);
@@ -4907,7 +4927,7 @@ describe("ai-settings-panel", () => {
 		openSavedModelAdder(root);
 		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
 				"服务商正在限流（HTTP 429），稍后重试即可。已保存模型保持不变。",
 			);
@@ -4915,7 +4935,7 @@ describe("ai-settings-panel", () => {
 
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
 
-		await vi.waitFor(() => {
+		await waitForUi(() => {
 			expect(withoutCredentialRefs(aiSettingsStore.getConfigurations()[0]).discovery).toMatchObject({
 				errorKind: "rate-limited",
 				statusCode: 429,

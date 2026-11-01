@@ -36,13 +36,17 @@ import {
 	renderBlueprintActionRepairHint,
 	renderBlueprintActionTemplateBadge,
 } from './blueprint-action-inspector';
+import {
+	ACTION_WORKFLOW_BEHAVIOR_EVENT,
+	ACTION_WORKFLOW_DELETE_EVENT,
+	ACTION_WORKFLOW_NAVIGATE_EVENT,
+	ACTION_WORKFLOW_TRIGGER_EVENT,
+} from './pet-action-workflow-events';
 
 const ACTION_WORKFLOW_DATA = createActionWorkflowPreviewData();
 export type ActionWorkflowWorkspaceData = ReturnType<typeof createActionWorkflowPreviewData>;
-export const ACTION_WORKFLOW_NAVIGATE_EVENT = 'pet-action-workflow:navigate-editor';
-export const ACTION_WORKFLOW_BEHAVIOR_EVENT = 'pet-action-workflow:update-behavior';
-export const ACTION_WORKFLOW_TRIGGER_EVENT = 'pet-action-workflow:update-trigger';
-export const ACTION_WORKFLOW_DELETE_EVENT = 'pet-action-workflow:delete-action';
+// 事件名 contract 移至轻量模块（ZP-2026-0160）；这里再导出保持既有导入路径。
+export { ACTION_WORKFLOW_NAVIGATE_EVENT, ACTION_WORKFLOW_BEHAVIOR_EVENT, ACTION_WORKFLOW_TRIGGER_EVENT, ACTION_WORKFLOW_DELETE_EVENT };
 
 export interface ActionWorkflowBehaviorUpdateDetail {
 	actionGroupId: string;

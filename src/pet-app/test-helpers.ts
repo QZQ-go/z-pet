@@ -7,7 +7,7 @@ import type {
 	PetWindowResizeAnchor,
 	PhysicalPoint,
 } from "../shell/pet-window";
-import { resolvePetLayoutContract } from "../pet-app";
+import { resolvePetLayoutContract } from "../pet-app/layout";
 import { decodePreferencesEnvelope, encodePreferencesEnvelope } from "../state/pet-preferences-envelope";
 import { sanitizePetPreferences } from "../state/pet-preferences-migration";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";

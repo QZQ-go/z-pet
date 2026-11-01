@@ -570,7 +570,16 @@ function getTokenDeclaration(scope: TokensScope, key: string): string {
 	return value ?? '';
 }
 
+// ZP-2026-0160：单次测试执行内复用 src 下 CSS 清单与内容。文件隔离模式下
+// 每次运行（含 watch rerun）都重新评估本模块，缓存不会跨运行携带过期内容；
+// 调用方均为只读遍历，这里返回浅拷贝防止意外改动缓存本体。
+let otherStylesheetsCache: { name: string; content: string }[] | undefined;
+
 function readOtherStylesheets(): { name: string; content: string }[] {
+	if (otherStylesheetsCache) {
+		return [...otherStylesheetsCache];
+	}
+
 	function readDirectory(directory: URL, relativeDirectory: string): { name: string; content: string }[] {
 		return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
 			const relativePath = `${relativeDirectory}${entry.name}`;
@@ -587,7 +596,8 @@ function readOtherStylesheets(): { name: string; content: string }[] {
 		});
 	}
 
-	return readDirectory(new URL('./', import.meta.url), '');
+	otherStylesheetsCache = readDirectory(new URL('./', import.meta.url), '');
+	return [...otherStylesheetsCache];
 }
 
 const EXPECTED_STYLE_IMPORTS = [

@@ -6,7 +6,7 @@ import {
   type PetActionEditorActionGroupSummary,
 } from "../suite/pet-action-editor-model";
 import { DEFAULT_PET_TRIGGER_BINDINGS } from "../state/pet-preferences";
-import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../playground/pet-playground-action-orchestration-workflow-demo";
+import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../playground/pet-action-workflow-events";
 import { mountPetConsoleApp } from "./app";
 import { renderActionEditorMaterialPoolPage } from "./action-editor-material-pool";
 import { fitActionEditorSelectMenu } from "./action-editor-select-field";
