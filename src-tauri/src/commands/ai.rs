@@ -41,6 +41,13 @@ pub(crate) async fn authoring_node_executable() -> Result<std::path::PathBuf, St
         .map_err(|error| error.kind.to_owned())
 }
 
+/// Resource directory the shell registered for the private runtimes. The
+/// managed Python resolver (ZP-2026-0158 B) reads its own component from here
+/// instead of keeping a second registration path.
+pub(crate) fn pi_resource_directory() -> Option<std::path::PathBuf> {
+    pi_runtime::resource_directory()
+}
+
 /// Reports actual executor prerequisites without sending credentials or making provider requests.
 #[tauri::command]
 pub(crate) async fn ai_assistant_capability(

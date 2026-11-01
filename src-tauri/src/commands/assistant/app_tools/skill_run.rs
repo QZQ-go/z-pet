@@ -474,6 +474,7 @@ async fn supervise(
 /// app-managed absolute path; nothing is resolved through PATH, and provider
 /// credentials or loader hooks are never inherited.
 pub(super) fn spawn_runtime(
+    runtime: &str,
     executable: &Path,
     snapshot: &PreparedSnapshot,
     request: &SkillRunRequest,
@@ -481,6 +482,13 @@ pub(super) fn spawn_runtime(
     use std::process::Stdio;
     use tokio::process::Command;
     let mut command = Command::new(executable);
+    if runtime == "python" {
+        // Isolated, deterministic interpreter: ignore PYTHON* variables, skip
+        // the user site, never write bytecode into the pinned snapshot, and
+        // force UTF-8 so Windows pipes carry Chinese output and paths. `-I` is
+        // deliberately absent: the script's own directory stays importable.
+        command.args(["-E", "-s", "-B", "-X", "utf8"]);
+    }
     command.arg(snapshot.run_directory.join(&snapshot.entrypoint_relative));
     for argument in &request.args {
         command.arg(argument);
@@ -515,15 +523,15 @@ pub(super) fn spawn_runtime(
     command.spawn().map_err(|_| "runtime-spawn-failed")
 }
 
-/// Resolves the executable for an effective runtime. Python is only ever the
-/// app-managed runtime; until it ships, the call fails with the readiness
-/// code instead of touching a system interpreter.
+/// Resolves the executable for an effective runtime. Both runtimes are only
+/// ever app-managed components: Node through the Pi runtime validation, Python
+/// through the managed build manifest. Neither touches a system interpreter.
 pub(super) async fn runtime_executable(runtime: &str) -> Result<PathBuf, &'static str> {
     match runtime {
         "node" => crate::commands::ai::authoring_node_executable()
             .await
             .map_err(|_| "node-runtime-unavailable"),
-        "python" => Err("managed-python-missing"),
+        "python" => crate::commands::python_runtime::executable(),
         _ => Err("invalid-arguments"),
     }
 }
@@ -568,7 +576,7 @@ pub(super) async fn run_with_executable(
         Ok(snapshot) => snapshot,
         Err(code) => return failure(code),
     };
-    let child = match spawn_runtime(executable, &snapshot, request) {
+    let child = match spawn_runtime(runtime, executable, &snapshot, request) {
         Ok(child) => child,
         Err(code) => return failure(code),
     };

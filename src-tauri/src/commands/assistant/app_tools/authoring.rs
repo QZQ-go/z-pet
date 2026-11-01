@@ -8,10 +8,10 @@ use serde_json::{json, Value};
 
 use super::LocalContext;
 
-pub(crate) const AUTHORING_READINESS_VERSION: u64 = 2;
+pub(crate) const AUTHORING_READINESS_VERSION: u64 = 3;
 pub(crate) const AUTHORING_SKILL_ID: &str = "builtin/zpet-character-production";
 
-/// Frozen phase order shared with `contracts/authoring-readiness.v1.json`.
+/// Frozen phase order shared with `contracts/authoring-readiness.v3.json`.
 pub(super) const AUTHORING_PHASES: [&str; 6] = [
     "skill",
     "runtime-managed-python",
@@ -26,6 +26,8 @@ pub(super) const AUTHORING_PHASES: [&str; 6] = [
 /// real installation.
 #[derive(Clone)]
 pub(crate) struct AuthoringProbes {
+    pub python_status: &'static str,
+    pub python_version: Option<String>,
     pub node_status: &'static str,
     pub node_version: Option<String>,
     pub node_source: Option<&'static str>,
@@ -35,13 +37,17 @@ pub(crate) struct AuthoringProbes {
 }
 
 impl AuthoringProbes {
-    /// Real read-only probes: private Node runtime manifest, hatch executor
-    /// location and hatch provider credential presence.
+    /// Real read-only probes: managed Python manifest, private Node runtime
+    /// manifest, hatch executor location and hatch provider credential
+    /// presence.
     pub(crate) fn probe() -> Self {
+        let (python_status, python_version) = crate::commands::python_runtime::fact();
         let (node_status, node_version, node_source) =
             crate::commands::ai::authoring_node_fact();
         let (provider_status, provider_credential_present) = provider_probe();
         Self {
+            python_status,
+            python_version,
             node_status,
             node_version,
             node_source,
@@ -56,6 +62,8 @@ impl AuthoringProbes {
     /// of pretending readiness.
     pub(crate) fn undetermined() -> Self {
         Self {
+            python_status: "unknown",
+            python_version: None,
             node_status: "unknown",
             node_version: None,
             node_source: None,
@@ -104,13 +112,9 @@ pub(super) fn provider_probe_from_file(
     }
 }
 
-/// Assembles the versioned readiness result. One phase stays an honest
-/// constant until its slice lands and this contract moves to the next version:
-/// - `runtime-managed-python` stays `missing` because this build ships no
-///   managed Python (slice B delivers it; a system interpreter never counts);
-/// - `image-input` became route-aware in v2 (ZP-2026-0158 D): every v6 wire
-///   format accepts bounded image parts together with application tools, so
-///   the status follows the Pi transport switch.
+/// Assembles the versioned readiness result. v3 (ZP-2026-0158 B) makes
+/// `runtime-managed-python` a producible `ready` backed by the delivered
+/// runtime manifest; v2 made `image-input` route-aware (slice D).
 pub(super) fn check(context: &LocalContext) -> Value {
     let probes = &context.authoring;
     let skill = match &context.skills_env {
@@ -130,7 +134,11 @@ pub(super) fn check(context: &LocalContext) -> Value {
         "readinessVersion": AUTHORING_READINESS_VERSION,
         "phases": [
             skill,
-            { "phase": "runtime-managed-python", "status": "missing", "version": Value::Null },
+            {
+                "phase": "runtime-managed-python",
+                "status": probes.python_status,
+                "version": probes.python_version.clone(),
+            },
             {
                 "phase": "runtime-node",
                 "status": probes.node_status,
@@ -195,12 +203,16 @@ pub(super) fn valid_phase(expected: &str, phase: &Value) -> bool {
                     phase["fingerprint"].is_null()
                 }
         }
-        // v1 ships no managed runtime: `ready` is not producible and must be
-        // rejected so a future wiring bug cannot overclaim readiness.
+        // v3 ships the managed runtime, so `ready` is producible — but only
+        // with a version fact. A claimed ready without one stays invalid.
         "runtime-managed-python" => {
             object.len() == 3
-                && matches!(status(), Some("missing" | "unknown" | "version-mismatch"))
+                && matches!(
+                    status(),
+                    Some("ready" | "missing" | "unknown" | "version-mismatch")
+                )
                 && bounded_version()
+                && (status() != Some("ready") || phase["version"].is_string())
         }
         "runtime-node" => {
             object.len() == 4

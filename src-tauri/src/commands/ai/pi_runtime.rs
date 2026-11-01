@@ -64,6 +64,12 @@ pub(crate) fn initialize(app: &tauri::App) {
     }
 }
 
+/// Read-only access to the registered resource directory. Sibling components
+/// (managed Python) resolve through this instead of a second registration.
+pub(crate) fn resource_directory() -> Option<PathBuf> {
+    RESOURCE_DIRECTORY.get().cloned()
+}
+
 pub(crate) fn check_installed_runtime() -> bool {
     let result = if supported_platform() {
         if let Ok(executable) = std::env::current_exe() {

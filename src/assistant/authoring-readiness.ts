@@ -1,14 +1,14 @@
 /**
- * Staged authoring readiness projection (ZP-2026-0158 A, v2 with slice D).
+ * Staged authoring readiness projection (ZP-2026-0158 A/B, v3).
  *
- * Mirrors `contracts/authoring-readiness.v2.json`, which the native broker and
+ * Mirrors `contracts/authoring-readiness.v3.json`, which the native broker and
  * the Pi worker validate against. The renderer does not fabricate readiness:
  * it only consumes native `authoring_check` results, so this module exists to
  * keep the phase vocabulary and identity spellings identical across the three
  * layers. The shared fixture test pins this file to the contract.
  */
 
-export const AUTHORING_READINESS_VERSION = 2;
+export const AUTHORING_READINESS_VERSION = 3;
 
 export const AUTHORING_SKILL_ID = 'builtin/zpet-character-production';
 
@@ -33,8 +33,11 @@ export interface AuthoringSkillPhase {
 
 export interface AuthoringManagedPythonPhase {
 	phase: 'runtime-managed-python';
-	/** `ready` joins with the managed runtime delivery slice and contract v2. */
-	status: 'missing' | 'unknown' | 'version-mismatch';
+	/**
+	 * v3 (ZP-2026-0158 B): `ready` is backed by the delivered runtime manifest
+	 * and its version fact; a system interpreter never satisfies the phase.
+	 */
+	status: 'ready' | 'missing' | 'unknown' | 'version-mismatch';
 	version: string | null;
 }
 

@@ -18,6 +18,7 @@
 - [0008 — Character Context 保持研究与编写阶段 Sidecar](./0008-character-context-research-sidecar.md)（accepted，2026-10-07）
 - [0009 — 快速开发期不做旧版数据兼容](./0009-no-legacy-data-compatibility.md)（accepted，2026-10-24）
 - [0010 — 桌宠包在线安装：MVP 自动入库，不增加最终确认](./0010-live-zpet-install-without-confirmation.md)（accepted，2026-10-27）
+- [0011 — 受管 Python：首版随应用分发，保持组件化](./0011-managed-python-distribution.md)（accepted，2026-11-01）
 
 ```text
 NNNN-slug.md

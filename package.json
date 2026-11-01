@@ -16,6 +16,7 @@
     "dev:pet:agent:dcomp:flip": "node ops/launch-dev-pet.mjs dcomp-flip --isolated",
     "build": "npm run build:pi && tsc && vite build",
     "build:pi": "node ops/pi/build-runtime.mjs",
+    "build:python": "node ops/authoring/prepare-python-runtime.mjs",
     "preview": "vite preview",
     "tauri": "node ops/run-tauri.mjs",
     "tauri:build": "tauri build",

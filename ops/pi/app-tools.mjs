@@ -1,5 +1,5 @@
 import HATCH_INTERACTION_CONTRACT from "../../contracts/hatch-interaction-profile.v1.json" with { type: "json" };
-import AUTHORING_READINESS_CONTRACT from "../../contracts/authoring-readiness.v2.json" with { type: "json" };
+import AUTHORING_READINESS_CONTRACT from "../../contracts/authoring-readiness.v3.json" with { type: "json" };
 
 // Application tools expose host-owned app operations. The native broker validates,
 // authorizes and executes them; the worker only declares the contract.
@@ -250,7 +250,8 @@ function validAuthoringPhase(contractPhase, phase) {
       return phase.skillId === AUTHORING_SKILL_ID
         && (phase.status === "ready" ? HEX64_PATTERN.test(phase.fingerprint) : phase.fingerprint === null);
     case "runtime-managed-python":
-      return boundedVersion;
+      // v3: ready is backed by a version fact from the delivered manifest.
+      return boundedVersion && (phase.status !== "ready" || phase.version !== null && phase.version !== undefined);
     case "runtime-node":
       return boundedVersion
         && (phase.status === "ready" ? ["bundled", "explicit"].includes(phase.source) : phase.source === null);

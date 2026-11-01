@@ -39,3 +39,7 @@ docs/development/ui-governance-screenshots/*.png
 
 # Standalone authoring component bundles (ZP-2026-0152); built via npm run build:authoring
 dist-authoring
+
+# Managed Python authoring runtime (ZP-2026-0158 B); built via npm run build:python
+/src-tauri/resources/authoring/python/
+/src-tauri/resources/authoring/python.building-*/

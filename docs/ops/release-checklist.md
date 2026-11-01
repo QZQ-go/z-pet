@@ -46,6 +46,8 @@ npm run release:verify-feed -- \
 
 ### 本机签名构建
 
+发行构建前必须先准备受管 Python 资源（ZP-2026-0158 B）：`npm run build:python` 会按 `ops/authoring/python-runtime.lock.json` 校验并安装到 `src-tauri/resources/authoring/python/`，再由 `bundle.resources` 映射为 `authoring/`。`beforeBuildCommand` 只跑 `npm run build`，不会自动准备或校验该目录：缺失时构建仍成功，但应用内 `authoring_check` 会如实报 `runtime-managed-python: missing`，不计为完整发行。发行前确认 `python-runtime.json` 的版本与目标平台匹配，并按 [ADR 0011](../KB/decisions/0011-managed-python-distribution.md) 在真实安装包上复验组件版本、许可证收集与包体增量（归 ZP-2026-0158 E）。
+
 macOS 使用 `bundle.macOS.signingIdentity: "-"`（ad-hoc）。`@tauri-apps/cli` 2.10.1 的 build 流程只认 `TAURI_SIGNING_PRIVATE_KEY` 的 base64 内容，不读 `TAURI_SIGNING_PRIVATE_KEY_PATH`：
 
 ```bash

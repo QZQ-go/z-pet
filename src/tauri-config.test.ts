@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import tauriConfig from '../src-tauri/tauri.conf.json';
 import packageMetadata from '../package.json';
 import { resolvePetWindowLayout } from './pet-app/layout';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 interface TauriWindowConfig {
@@ -90,18 +90,23 @@ describe('tauri updater config', () => {
 });
 
 describe('Pi runtime resource config', () => {
-  it('builds and maps the complete worker and license directory into app resources', () => {
+  it('builds and maps the complete worker, skills and authoring directory into app resources', () => {
     expect(packageMetadata.scripts['build:pi']).toBe('node ops/pi/build-runtime.mjs');
     expect(packageMetadata.scripts.build).toContain('npm run build:pi');
+    // The managed Python runtime is prepared by an explicit build step and is
+    // never committed; the tracked README keeps the resource mapping valid.
+    expect(packageMetadata.scripts['build:python']).toBe('node ops/authoring/prepare-python-runtime.mjs');
     expect(tauriConfig.build.beforeDevCommand).toBe('npm run build:pi && npm run dev');
     expect(tauriConfig.build.beforeBuildCommand).toBe('npm run build');
     expect(tauriConfig.bundle.resources).toEqual({
       'resources/pi/': 'pi/',
       'resources/skills/': 'skills/',
+      'resources/authoring/': 'authoring/',
       '../NOTICE.md': 'licenses/NOTICE.txt',
       '../LICENSE': 'licenses/z-pet-MIT.txt',
       '../src/assets/LICENSE.md': 'licenses/character-assets-CC-BY-NC-SA-4.0.txt',
     });
+    expect(existsSync(resolve('src-tauri/resources/authoring/README.md'))).toBe(true);
   });
 
   it('ships the project and character asset license sources referenced by the bundle', () => {

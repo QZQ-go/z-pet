@@ -515,11 +515,13 @@ fn hatch_local_tools_without_root_fail_closed() {
 
 const AUTHORING_READINESS_FIXTURE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../contracts/authoring-readiness.v2.json"
+    "/../contracts/authoring-readiness.v3.json"
 ));
 
 fn authoring_probes() -> authoring::AuthoringProbes {
     authoring::AuthoringProbes {
+        python_status: "ready",
+        python_version: Some("3.12.16".to_owned()),
         node_status: "ready",
         node_version: Some("v24.21.0".to_owned()),
         node_source: Some("bundled"),
@@ -569,7 +571,7 @@ fn authoring_check_reports_staged_readiness() {
     assert!(!is_semantic_side_effect("authoring_check"));
     let result = execute_local(&LocalExecution::AuthoringCheck, &context);
     assert_eq!(result["ok"], json!(true));
-    assert_eq!(result["readinessVersion"], json!(2));
+    assert_eq!(result["readinessVersion"], json!(3));
     let phases = result["phases"].as_array().expect("phases");
     assert_eq!(phases.len(), 6);
     assert_eq!(phases[0]["phase"], json!("skill"));
@@ -582,7 +584,8 @@ fn authoring_check_reports_staged_readiness() {
     assert_eq!(fingerprint.len(), 64);
     assert!(fingerprint.chars().all(|c| c.is_ascii_hexdigit()));
     assert_eq!(phases[1]["phase"], json!("runtime-managed-python"));
-    assert_eq!(phases[1]["status"], json!("missing"));
+    assert_eq!(phases[1]["status"], json!("ready"));
+    assert_eq!(phases[1]["version"], json!("3.12.16"));
     assert_eq!(phases[2]["status"], json!("ready"));
     assert_eq!(phases[2]["version"], json!("v24.21.0"));
     assert_eq!(phases[2]["source"], json!("bundled"));
@@ -1334,16 +1337,115 @@ async fn skill_run_consumes_workspace_handoff_inputs() {
     }
 }
 
+fn checkout_python() -> Option<std::path::PathBuf> {
+    if !cfg!(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "windows", target_arch = "x86_64")
+    )) {
+        return None;
+    }
+    let name = if cfg!(target_os = "windows") {
+        "python.exe"
+    } else {
+        "bin/python3.12"
+    };
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("resources/authoring/python")
+        .join(name);
+    path.is_file().then_some(path)
+}
+
+/// Minimal authoring step: read a UTF-8 JSON resource, import a sibling
+/// module, produce a PNG through the preinstalled Pillow, and report it.
+const PYTHON_SKILL_RUN_ENTRY: &str = r#"import json
+import os
+
+import PIL
+from PIL import Image
+
+from helper import label
+
+with open("assets/资料 数据.json", encoding="utf-8") as handle:
+    data = json.load(handle)
+Image.new("RGB", (6, 4), (9, 8, 7)).save("中间 图.png")
+with Image.open("中间 图.png") as opened:
+    result = {"built": True, "name": data["name"], "size": list(opened.size),
+              "pillow": PIL.__version__, "label": label(data["name"])}
+with open("产物 结果.json", "w", encoding="utf-8") as handle:
+    json.dump(result, handle, ensure_ascii=False)
+print(f"生成完成：{result['label']}")
+"#;
+
+const PYTHON_SKILL_RUN_HELPER: &str = "def label(name):\n    return f\"制作 {name}\"\n";
+
+fn python_skill_run_fixture() -> (tempfile::TempDir, crate::commands::skills::SkillsEnv, String) {
+    let (temp, env, revision) = skill_run_fixture(None);
+    let skill_dir = temp.path().join("builtin/zpet-character-production");
+    std::fs::remove_file(skill_dir.join("scripts/build.mjs")).expect("node entrypoint");
+    std::fs::write(skill_dir.join("scripts/build.py"), PYTHON_SKILL_RUN_ENTRY).expect("entrypoint");
+    std::fs::write(skill_dir.join("scripts/helper.py"), PYTHON_SKILL_RUN_HELPER).expect("helper");
+    (temp, env, revision)
+}
+
 #[tokio::test]
-async fn skill_run_reports_missing_managed_python_and_timeouts() {
+async fn skill_run_executes_a_synthetic_skill_with_the_managed_python() {
+    let Some(python) = checkout_python() else {
+        return;
+    };
+    let (_temp, env, revision) = python_skill_run_fixture();
+    let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
+    let request = skill_run_request(&revision, "scripts/build.py", &["assets", "scripts/helper.py"]);
+    let result = skill_run::run_with_executable(
+        "python",
+        &python,
+        &env,
+        None,
+        workspace.path(),
+        &request,
+        || true,
+    )
+    .await;
+    assert_eq!(result["ok"], json!(true), "{result}");
+    assert_eq!(result["exitCode"], json!(0));
+    assert_eq!(result["runtime"], json!("python"));
+    assert_eq!(result["resourceCount"], json!(3));
+    assert!(result["content"]
+        .as_str()
+        .is_some_and(|content| content.contains("生成完成：制作 小 宠")));
+    let run_path = workspace
+        .path()
+        .join(result["runDirectory"].as_str().expect("run directory"));
+    let produced: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(run_path.join("产物 结果.json")).expect("product"),
+    )
+    .expect("product json");
+    assert_eq!(produced["name"], json!("小 宠"));
+    assert_eq!(produced["size"], json!([6, 4]));
+    assert_eq!(produced["label"], json!("制作 小 宠"));
+    // The preinstalled base dependency really loaded inside the managed tree.
+    assert!(produced["pillow"]
+        .as_str()
+        .is_some_and(|version| !version.is_empty()));
+    assert!(run_path.join("中间 图.png").is_file());
+    assert!(valid_result("skill_run", &result));
+}
+
+#[tokio::test]
+async fn skill_run_reports_unusable_managed_python_and_timeouts() {
     let (_temp, env, revision) = skill_run_fixture(None);
     let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
-    // Python is only ever the managed runtime; without delivery it fails
-    // with the readiness code instead of touching a system interpreter.
     let mut request = skill_run_request(&revision, "scripts/build.mjs", &[]);
     request.runtime = Some("python".to_owned());
     let result = skill_run::run(&env, None, workspace.path(), &request, || true).await;
-    assert_eq!(result, json!({"ok": false, "code": "managed-python-missing"}));
+    if checkout_python().is_some() {
+        // Delivered: the real interpreter runs the JavaScript entrypoint and
+        // reports its own failure as exit data, not as a broker error.
+        assert_eq!(result["ok"], json!(true), "{result}");
+        assert_ne!(result["exitCode"], json!(0));
+    } else {
+        // Not delivered: an honest missing code, never a system interpreter.
+        assert_eq!(result, json!({"ok": false, "code": "managed-python-missing"}));
+    }
 
     let Some(node) = checkout_node() else {
         return;
@@ -1604,9 +1706,9 @@ fn successful_audit_result(tool: &str) -> Value {
             json!({"task": {"taskId": "hatch-abc123", "status": if tool == "pet_hatch_cancel" { "cancelled" } else { "running" }, "phase": "generate", "petName": "小宠", "progress": {"prompt": "private-progress-marker"}, "failure": {"message": "private-failure-marker"}, "artifact": {"path": "/private/artifact-marker"}}})
         }
         "authoring_check" => {
-            json!({"readinessVersion": 2, "phases": [
+            json!({"readinessVersion": 3, "phases": [
                 {"phase": "skill", "status": "ready", "skillId": "builtin/zpet-character-production", "fingerprint": "a".repeat(64)},
-                {"phase": "runtime-managed-python", "status": "missing", "version": null},
+                {"phase": "runtime-managed-python", "status": "ready", "version": "3.12.16"},
                 {"phase": "runtime-node", "status": "ready", "version": "v24.21.0", "source": "bundled"},
                 {"phase": "authoring-component", "status": "missing", "component": "hatch-cli", "version": null},
                 {"phase": "image-input", "status": "ready"},
