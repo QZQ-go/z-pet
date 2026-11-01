@@ -44,6 +44,7 @@ pub(crate) const APP_TOOL_NAMES: &[&str] = &[
     "pet_hatch_prepare_install",
     "authoring_check",
     "skill_run",
+    "suite_package_status",
 ];
 
 /// Low-sensitive projection of one pending host-executed app tool call.
@@ -131,6 +132,7 @@ pub(crate) enum LocalExecution {
     HatchCancel(String),
     HatchPrepareInstall(String),
     AuthoringCheck,
+    SuitePackageStatus(String),
 }
 
 pub(crate) struct ParsedAppTool {
@@ -215,6 +217,7 @@ impl ParsedAppTool {
             | "inbox_status"
             | "skills_list"
             | "authoring_check" => &[],
+            "suite_package_status" => &["operationId"],
             "app_explain_workflow" => &["workflow"],
             "suite_package_select" => &["path"],
             "suite_package_inspect" | "suite_package_preview_install" => &["requestId"],
@@ -294,6 +297,14 @@ impl ParsedAppTool {
                 }
             };
         let request_id = valid_id_arg(args.get("requestId"))?;
+        // suite_package_status carries the install job identity as
+        // `operationId`; it flows through the shared request-id field.
+        let request_id = match name {
+            "suite_package_status" => {
+                valid_id_arg(args.get("operationId"))?.or(request_id)
+            }
+            _ => request_id,
+        };
         let suite_id = valid_id_arg(args.get("suiteId"))?;
         let skill_id = valid_skill_id_arg(args.get("skillId"))?;
         let reference_offset = match args.get("offset") {
@@ -498,6 +509,11 @@ impl ParsedAppTool {
             }
             "skill_run" => {
                 if skill_id.is_none() || skill_revision.is_none() || entrypoint.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "suite_package_status" => {
+                if request_id.is_none() {
                     return Err("invalid-arguments");
                 }
             }
@@ -797,6 +813,14 @@ pub(super) fn plan(
                 .ok_or_else(|| fail("invalid-arguments"))?,
         ))),
         "authoring_check" => Ok(AppToolPlan::Local(LocalExecution::AuthoringCheck)),
+        "suite_package_status" => Ok(AppToolPlan::Local(
+            LocalExecution::SuitePackageStatus(
+                parsed
+                    .request_id
+                    .clone()
+                    .ok_or_else(|| fail("invalid-arguments"))?,
+            ),
+        )),
         _ => Err(fail("unsupported-tool")),
     }
 }
@@ -808,6 +832,7 @@ pub(crate) struct LocalContext {
     pub skills_env: Option<crate::commands::skills::SkillsEnv>,
     pub suite_id: Option<String>,
     pub hatch_root: Option<PathBuf>,
+    pub install_root: Option<PathBuf>,
     pub platform: &'static str,
     pub app_version: &'static str,
     pub authoring: authoring::AuthoringProbes,
@@ -956,6 +981,27 @@ pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) 
         | LocalExecution::HatchCancel(_)
         | LocalExecution::HatchPrepareInstall(_) => execute_hatch_local(execution, context),
         LocalExecution::AuthoringCheck => authoring::check(context),
+        LocalExecution::SuitePackageStatus(operation_id) => {
+            let Some(install_root) = context.install_root.as_deref() else {
+                return fail("install-jobs-unavailable");
+            };
+            match crate::commands::install_jobs::status(install_root, operation_id) {
+                Ok(job) => {
+                    let result = job.result.as_ref();
+                    json!({
+                        "ok": true, "code": "ok",
+                        "operationId": job.operation_id,
+                        "status": job.status,
+                        "suiteId": result.map(|result| result.suite_id.clone()),
+                        "suiteName": result.map(|result| result.suite_name.clone()),
+                        "assetCount": result.map(|result| result.asset_count),
+                        "errorCode": job.error_code.clone(),
+                        "updatedAt": job.updated_at,
+                    })
+                }
+                Err(_) => fail("install-job-not-found"),
+            }
+        }
     }
 }
 
@@ -1038,6 +1084,7 @@ fn capability_manifest() -> Vec<Value> {
             true,
         ),
         capability_entry("authoring_check", "none", "none", false, true),
+        capability_entry("suite_package_status", "none", "none", false, true),
         capability_entry(
             "skill_run",
             "approval",
@@ -1197,6 +1244,17 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "payloadSha256",
         ],
         "authoring_check" => &["ok", "code", "readinessVersion", "phases"],
+        "suite_package_status" => &[
+            "ok",
+            "code",
+            "operationId",
+            "status",
+            "suiteId",
+            "suiteName",
+            "assetCount",
+            "errorCode",
+            "updatedAt",
+        ],
         "skill_run" => &[
             "ok",
             "code",
@@ -1471,6 +1529,44 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                             .all(|(phase, expected)| authoring::valid_phase(expected, phase))
                 })
         }
+        "suite_package_status" => {
+            let status = value["status"].as_str();
+            value["operationId"].as_str().is_some_and(valid_id)
+                && matches!(
+                    status,
+                    Some(
+                        "received"
+                            | "validating"
+                            | "queued"
+                            | "installing"
+                            | "committed"
+                            | "failed"
+                    )
+                )
+                && match status {
+                    Some("committed") => {
+                        value["suiteId"].as_str().is_some_and(valid_id)
+                            && bounded("suiteName", 200)
+                            && count("assetCount")
+                    }
+                    _ => {
+                        value["suiteId"].is_null()
+                            && value["suiteName"].is_null()
+                            && value["assetCount"].is_null()
+                    }
+                }
+                && (value["errorCode"].is_null()
+                    || value["errorCode"].as_str().is_some_and(|code| {
+                        !code.is_empty()
+                            && code.len() <= 64
+                            && code.chars().enumerate().all(|(index, c)| {
+                                c.is_ascii_lowercase()
+                                    || c.is_ascii_digit()
+                                    || (index > 0 && c == '-')
+                            })
+                    }))
+                && value["updatedAt"].as_u64().is_some()
+        }
         "skill_run" => {
             let hex64 = |field: &str| {
                 value[field].as_str().is_some_and(|hash| {
@@ -1634,6 +1730,10 @@ fn app_operation_summary(
             summary.status = hatch_status(&result["task"]["status"]);
         }
         "authoring_check" => summary.item_count = count("phases"),
+        "suite_package_status" => {
+            summary.target = summary.target.or_else(|| identifier("operationId"));
+            summary.status = result["status"].as_str().map(str::to_owned);
+        }
         "skill_run" => {
             summary.item_count = result["resourceCount"].as_u64();
             summary.truncated = result["truncated"].as_bool();
@@ -1711,6 +1811,7 @@ impl PreparedAppOperation {
                     skills_env: None,
                     suite_id: None,
                     hatch_root: None,
+                    install_root: None,
                     platform: "unknown",
                     app_version: env!("CARGO_PKG_VERSION"),
                     authoring: authoring::AuthoringProbes::undetermined(),

@@ -51,6 +51,7 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("pet_hatch_status", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
     expect(validateAppToolArguments("pet_hatch_prepare_install", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
     expect(validateAppToolArguments("authoring_check", {})).toEqual({});
+    expect(validateAppToolArguments("suite_package_status", { operationId: "op-1" })).toEqual({ operationId: "op-1" });
     expect(validateAppToolArguments("skill_run", {
       skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs",
     })).toEqual({ skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs" });
@@ -116,6 +117,8 @@ describe("app tool arguments", () => {
     ["skill run with unknown runtime", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", runtime: "deno" }],
     ["skill run with oversized timeout", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", timeout: 601 }],
     ["skill run with non-string args", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", args: [1] }],
+    ["install status without operation", "suite_package_status", {}],
+    ["install status with bad operation", "suite_package_status", { operationId: "op 1" }],
   ])("rejects %s", (_label, name, value) => {
     expect(() => validateAppToolArguments(name, value)).toThrow("invalid-arguments");
   });
@@ -184,6 +187,33 @@ describe("app tool results", () => {
     it("keeps the phase order frozen with the contract", () => {
       expect(authoringFixture.resultExample.phases.map((phase) => phase.phase))
         .toEqual(authoringFixture.phases.map((phase) => phase.phase));
+    });
+  });
+
+  describe("install job status results", () => {
+    const statusResult = (overrides = {}) => ({
+      ok: true, code: "ok", operationId: "op-1", status: "pending-family",
+      suiteId: null, suiteName: null, assetCount: null, errorCode: null, updatedAt: 1_760_000_000_000,
+      ...overrides,
+    });
+
+    it("accepts committed, pending-family and failed jobs", () => {
+      expect(validateAppToolResult("suite_package_status", statusResult({ status: "queued" }))).toMatchObject({ status: "queued" });
+      expect(validateAppToolResult("suite_package_status", statusResult({
+        status: "committed", suiteId: "suite-1", suiteName: "小宠", assetCount: 3,
+      }))).toMatchObject({ suiteId: "suite-1" });
+      expect(validateAppToolResult("suite_package_status", statusResult({ status: "failed", errorCode: "invalid-manifest" })))
+        .toMatchObject({ errorCode: "invalid-manifest" });
+    });
+
+    it.each([
+      ["unknown status", statusResult({ status: "installed" })],
+      ["committed without suite facts", statusResult({ status: "committed" })],
+      ["pending with suite facts", statusResult({ status: "queued", suiteId: "suite-1", suiteName: "x", assetCount: 1 })],
+      ["payload path field", statusResult({ status: "queued", payloadPath: "/tmp/payload.zpet" })],
+      ["bad error code charset", statusResult({ status: "failed", errorCode: "Invalid_Manifest" })],
+    ])("rejects %s", (_label, value) => {
+      expect(() => validateAppToolResult("suite_package_status", value)).toThrow("invalid-tool-result");
     });
   });
 

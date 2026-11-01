@@ -146,6 +146,7 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   'pet_hatch_start': '开始生成桌宠', 'pet_hatch_status': '查看生成任务',
   'pet_hatch_cancel': '取消生成任务', 'pet_hatch_prepare_install': '投递生成包',
   'authoring_check': '检查制作就绪', 'skill_run': '执行 Skill 脚本',
+  'suite_package_status': '查询安装任务',
 };
 
 /** Keep provider failures readable without exposing their raw responses. */

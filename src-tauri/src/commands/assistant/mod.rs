@@ -1036,6 +1036,10 @@ impl TaskGuard {
                     .preferences_root
                     .as_deref()
                     .map(crate::commands::hatch_tasks::hatch_task_root_for_app_data),
+                install_root: self
+                    .preferences_root
+                    .as_deref()
+                    .map(crate::commands::install_jobs::job_root),
                 platform: if cfg!(windows) {
                     "win32"
                 } else if cfg!(target_os = "macos") {

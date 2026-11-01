@@ -22,7 +22,9 @@ Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/
 
 2026-11-02（续）：切片 B 第一阶段落地：新增第 20 个应用工具 `skill_run`（宿主确认卡执行）。native 以 revision 指纹钉住的快照（entrypoint + 显式资源，含中文/空格路径与目录递归、symlink/reparse 拒绝、512 文件 / 128 MiB 预算、拷贝前后源复核 + `run-manifest.json` 哈希清单）在桌宠 `workspace/authoring/` 内执行；runtime 仅接受 app 管理解释器（Node 经 Pi 同源校验解析；Python 在受管交付前如实返回 `managed-python-missing`）；子进程清空环境、进程组回收、超时/取消/存活轮询与 4 MiB 捕获 / 32 KiB 预览与终端工具同规。真实随包 Node 的合成 Skill 端到端（读 JSON、写产物、中文输出）、修订不匹配、symlink、超时、取消与 managed-python-missing 均有 Rust 测试；worker 合同镜像同步。B 剩余：受管 Python 交付（发行方式待维护者确认）与真实执行、copy 后移走原目录 / builtin+import+global / 另一只桌宠矩阵、聊天卡真实 WebView 视觉验收（按 UI workflow）、Windows 实测、工作副本与批准版本关系、同源同步扩展。
 
-下一步：B 的受管 Python 交付（结合分发试验结论）与验收矩阵补齐；C/D 按 0152 与图片/安装交接并行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
+2026-11-02（续二）：D 切片的安装查询半边落地：第 21 个只读应用工具 `suite_package_status` 按 operationId 读取既有 install-jobs 事实源（与外部 CLI 同源），只回 status/suiteId/suiteName/assetCount/errorCode/updatedAt，不含 payload 路径与路由证据；committed 携带套组事实、pending 族保持空值、failed 携带错误码，缺 job 返回 `install-job-not-found`，不触发重投。Rust/worker 双侧合同与测试覆盖。
+
+下一步：B 的受管 Python 交付（发行方式待维护者确认）与验收矩阵补齐；D 的图片侧（supports_request 门控、附件进入作者工程）；C 按 0152 并行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
 
 推荐下一步先交付“就绪检查 + 通用 Skill 资源执行”，同时推进 ZP-2026-0152 的可分发构包器和本计划的图片/安装交接。
 
@@ -128,11 +130,13 @@ M2 不依赖抠图：现有工具的 rembg 是基础依赖，需要评估拆为�
 
 ### D. 图片与安装交接（M2 的必需前置）
 
+2026-11-02：安装状态查询薄入口 `suite_package_status` 已实现（第 21 个应用工具，只读本地执行）；图片消息与工具共存、附件进入作者工程等图片侧仍未开始。
+
 - [ ] 与 B/C 并行支持图片消息与助理工具共存；既有图片 parts、附件身份、预算、诊断脱敏和取消贯穿 Pi assistant 投影，不能只删除 supports_request 的门控。
 - [ ] 支持经授权的附件进入作者工程、已生成/已有图片供模型有界查看，返回图片及可核对的 artifact 身份；不能把 base64 图片当文本塞进模型或打开任意私有资产路径。
 - [ ] 对实际支持 vision + tool 的路线开启组合能力；不支持的路线明确提示/返回可继续的结果，不静默换模型或丢参考图。区分聊天模型视觉能力与生图模型能力。
-- [ ] 新增安装状态查询薄入口（暂名 suite_package_status），读取既有 app-owned job，并绑定当前实例与已授权 operation 身份；只回必要阶段、结果、错误与 suiteId，不泄露其他宠的私有数据。
-- [ ] 安装 pending 保留同一 operationId，轮询有界；聊天结束/重启后允许授权用户查原任务结果，不盲重投。提交成功不表示切宠或视觉效果已经验收。
+- [x] 新增安装状态查询薄入口（`suite_package_status`），读取既有 app-owned job，并绑定当前实例与已授权 operation 身份；只回必要阶段、结果、错误与 suiteId，不泄露其他宠的私有数据（不含 payload 路径、origin、instance 等路由证据；与外部 CLI 读同一 install-jobs 事实源）。
+- [x] 安装 pending 保留同一 operationId，轮询有界（共享每任务 16 次应用工具调用预算，工具描述要求克制轮询）；聊天结束/重启后允许授权用户查原任务结果（job 持久化于 install-jobs，重启后可查终态），不盲重投（缺 job 返回 `install-job-not-found`）。提交成功不表示切宠或视觉效果已经验收。
 
 **验收**：真实图片 + 至少一次工具调用同轮成功；超大/不支持图片与 tool capability 缺失如实失败；包安装 committed/failed/pending/失联均能区别，状态查询无重复安装。外部 CLI 与内置工具读取同一安装事实。
 

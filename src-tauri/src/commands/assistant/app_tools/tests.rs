@@ -21,6 +21,9 @@ fn arguments(name: &str) -> Value {
         "skill_run" => {
             json!({"skillId": "builtin/zpet-character-production", "revision": "a".repeat(64), "entrypoint": "scripts/build.mjs"})
         }
+        "suite_package_status" => {
+            json!({"operationId": "op-1"})
+        }
         _ => json!({}),
     }
 }
@@ -369,6 +372,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
         skills_env: Some(env),
         suite_id: Some("pet-1".to_owned()),
         hatch_root: None,
+        install_root: None,
         platform: "darwin",
         app_version: "0.1.0",
         authoring: authoring::AuthoringProbes::undetermined(),
@@ -410,6 +414,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
         skills_env: None,
         suite_id: None,
         hatch_root: None,
+        install_root: None,
         platform: "darwin",
         app_version: "0.1.0",
         authoring: authoring::AuthoringProbes::undetermined(),
@@ -440,6 +445,7 @@ fn hatch_local_tools_report_status_and_deliver_packages() {
         skills_env: None,
         suite_id: Some("pet-1".to_owned()),
         hatch_root: Some(hatch_root),
+        install_root: None,
         platform: "darwin",
         app_version: "0.1.0",
         authoring: authoring::AuthoringProbes::undetermined(),
@@ -488,6 +494,7 @@ fn hatch_local_tools_without_root_fail_closed() {
         skills_env: None,
         suite_id: None,
         hatch_root: None,
+        install_root: None,
         platform: "darwin",
         app_version: "0.1.0",
         authoring: authoring::AuthoringProbes::undetermined(),
@@ -547,6 +554,7 @@ fn authoring_check_reports_staged_readiness() {
         skills_env: Some(authoring_skills_env(&temp, Some(READY_SKILL_BODY))),
         suite_id: Some("pet-1".to_owned()),
         hatch_root: None,
+        install_root: None,
         platform: "darwin",
         app_version: "0.1.0",
         authoring: authoring_probes(),
@@ -599,6 +607,7 @@ fn authoring_check_distinguishes_skill_phase_states() {
         skills_env: None,
         suite_id: None,
         hatch_root: None,
+        install_root: None,
         platform: "darwin",
         app_version: "0.1.0",
         authoring: authoring_probes(),
@@ -729,6 +738,7 @@ fn authoring_provider_probe_reports_presence_without_values() {
         skills_env: None,
         suite_id: None,
         hatch_root: None,
+        install_root: None,
         platform: "darwin",
         app_version: "0.1.0",
         authoring: authoring::AuthoringProbes {
@@ -744,6 +754,137 @@ fn authoring_provider_probe_reports_presence_without_values() {
 
 use super::super::inbox;
 use serde_json::json;
+
+// ---- Install job status query (ZP-2026-0158 D) ----
+
+fn install_job_fixture(
+    root: &std::path::Path,
+    operation_id: &str,
+    status: &str,
+    result: Option<crate::commands::install_jobs::InstallJobResult>,
+    error_code: Option<String>,
+) {
+    let jobs = root.join("install-jobs").join("jobs");
+    std::fs::create_dir_all(&jobs).expect("jobs dir");
+    let job = crate::commands::install_jobs::InstallJob {
+        schema_version: crate::commands::install_jobs::INSTALL_JOB_SCHEMA_VERSION,
+        operation_id: operation_id.to_owned(),
+        request_id: "req-1".to_owned(),
+        instance_id: "instance-1".to_owned(),
+        origin: "assistant".to_owned(),
+        source_kind: "zpet".to_owned(),
+        payload_sha256: "a".repeat(64),
+        payload_bytes: 42,
+        payload: "payload.zpet".to_owned(),
+        content_policy_version: 1,
+        planned_suite_id: "suite-1".to_owned(),
+        package_instance_id: "pkg-1".to_owned(),
+        status: status.to_owned(),
+        attempt: 1,
+        executor_id: None,
+        execution_epoch: None,
+        result,
+        error_code,
+        created_at: 1_760_000_000_000,
+        updated_at: 1_760_000_000_000,
+    };
+    std::fs::write(
+        jobs.join(format!("{operation_id}.json")),
+        serde_json::to_vec(&job).expect("job json"),
+    )
+    .expect("job file");
+}
+
+#[test]
+fn suite_package_status_reads_the_app_owned_install_job() {
+    let temp = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
+    install_job_fixture(
+        temp.path(),
+        "op-committed",
+        "committed",
+        Some(crate::commands::install_jobs::InstallJobResult {
+            suite_id: "suite-1".to_owned(),
+            suite_name: "小宠".to_owned(),
+            asset_count: 12,
+            committed_revision: 3,
+            content_summary: None,
+        }),
+        None,
+    );
+    install_job_fixture(temp.path(), "op-pending", "queued", None, None);
+    install_job_fixture(
+        temp.path(),
+        "op-failed",
+        "failed",
+        None,
+        Some("invalid-manifest".to_owned()),
+    );
+
+    let context = LocalContext {
+        workspace: PathBuf::new(),
+        preferences_root: None,
+        skills_env: None,
+        suite_id: Some("pet-1".to_owned()),
+        hatch_root: None,
+        install_root: Some(temp.path().join("install-jobs")),
+        platform: "darwin",
+        app_version: "0.1.0",
+        authoring: authoring::AuthoringProbes::undetermined(),
+    };
+    assert!(ParsedAppTool::new("suite_package_status", &json!({"operationId": "op-committed"})).is_ok());
+    assert!(ParsedAppTool::new("suite_package_status", &json!({})).is_err());
+    assert!(ParsedAppTool::new("suite_package_status", &json!({"operationId": "op-1", "extra": 1})).is_err());
+
+    let committed = execute_local(
+        &LocalExecution::SuitePackageStatus("op-committed".to_owned()),
+        &context,
+    );
+    assert_eq!(committed["ok"], json!(true));
+    assert_eq!(committed["status"], json!("committed"));
+    assert_eq!(committed["suiteId"], json!("suite-1"));
+    assert_eq!(committed["suiteName"], json!("小宠"));
+    assert_eq!(committed["assetCount"], json!(12));
+    assert!(valid_result("suite_package_status", &committed));
+    // Routing evidence and payload facts never enter the model result.
+    let serialized = committed.to_string();
+    assert!(!serialized.contains("instance-1"));
+    assert!(!serialized.contains("payload"));
+
+    let pending = execute_local(
+        &LocalExecution::SuitePackageStatus("op-pending".to_owned()),
+        &context,
+    );
+    assert_eq!(pending["status"], json!("queued"));
+    assert_eq!(pending["suiteId"], json!(null));
+    assert_eq!(pending["suiteName"], json!(null));
+    assert_eq!(pending["assetCount"], json!(null));
+    assert!(valid_result("suite_package_status", &pending));
+
+    let failed = execute_local(
+        &LocalExecution::SuitePackageStatus("op-failed".to_owned()),
+        &context,
+    );
+    assert_eq!(failed["status"], json!("failed"));
+    assert_eq!(failed["errorCode"], json!("invalid-manifest"));
+    assert_eq!(failed["suiteId"], json!(null));
+    assert!(valid_result("suite_package_status", &failed));
+
+    let missing = execute_local(
+        &LocalExecution::SuitePackageStatus("op-unknown".to_owned()),
+        &context,
+    );
+    assert_eq!(missing, json!({"ok": false, "code": "install-job-not-found"}));
+
+    let unavailable = LocalContext {
+        install_root: None,
+        ..context
+    };
+    let no_root = execute_local(
+        &LocalExecution::SuitePackageStatus("op-committed".to_owned()),
+        &unavailable,
+    );
+    assert_eq!(no_root, json!({"ok": false, "code": "install-jobs-unavailable"}));
+}
 
 // ---- Managed skill script execution (ZP-2026-0158 B) ----
 
@@ -814,7 +955,7 @@ async fn skill_run_executes_a_synthetic_skill_with_the_managed_node() {
     let Some(node) = checkout_node() else {
         return;
     };
-    let (temp, env, revision) = skill_run_fixture(None);
+    let (_temp, env, revision) = skill_run_fixture(None);
     let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
     let request = skill_run_request(&revision, "scripts/build.mjs", &["assets"]);
     let result = skill_run::run_with_executable(
@@ -899,7 +1040,7 @@ async fn skill_run_reports_missing_managed_python_and_timeouts() {
     let sleeper = r#"import { setTimeout } from "node:timers";
 setTimeout(() => console.log("late"), 30_000);
 "#;
-    let (temp, env, revision) = skill_run_fixture(Some(sleeper));
+    let (_temp, env, revision) = skill_run_fixture(Some(sleeper));
     let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
     let mut request = skill_run_request(&revision, "scripts/build.mjs", &[]);
     request.timeout_secs = 1;
@@ -1164,6 +1305,9 @@ fn successful_audit_result(tool: &str) -> Value {
         "skill_run" => {
             json!({"skillId": "builtin/zpet-character-production", "revision": "a".repeat(64), "runtime": "node", "entrypoint": "scripts/build.mjs", "runDirectory": "authoring/zpet-character-production-aaaaaaaa", "exitCode": 0, "durationMs": 1200, "content": "生成完成", "truncated": false, "resourceCount": 2})
         }
+        "suite_package_status" => {
+            json!({"operationId": "op-1", "status": "committed", "suiteId": "suite-1", "suiteName": "小宠", "assetCount": 2, "errorCode": null, "updatedAt": 1_760_000_000_000u64})
+        }
         _ => panic!("missing audit result for {tool}"),
     };
     let mut result = json!({"ok": true, "code": "ok"});
@@ -1199,6 +1343,7 @@ fn every_app_tool_persists_only_whitelisted_bounded_summary_facts() {
         json!({"target": "hatch-abc123", "sourceKind": "zpet"}),
         json!({"itemCount": 6}),
         json!({"target": "builtin/zpet-character-production", "itemCount": 2, "truncated": false, "status": "0"}),
+        json!({"target": "op-1", "status": "committed"}),
     ];
     assert_eq!(expected.len(), APP_TOOL_NAMES.len());
     for (index, tool) in APP_TOOL_NAMES.iter().enumerate() {
