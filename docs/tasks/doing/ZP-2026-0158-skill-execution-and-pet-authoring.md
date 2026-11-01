@@ -38,6 +38,8 @@ Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/
 
 2026-11-02（续九）：Windows x64 实测完成——在 QZQ-BRO（cargo 1.95、VS2022 Build Tools）上解压当前分支、放入官方 Node 24.21.0 Windows 二进制后，`cargo test --lib skill_run` 8/8 真实通过（中文/空格路径、超时/取消、workspace inputs、attach→run 端到端、global/import/多宠）；补 `npm install` + `build:pi` 后 Windows 全量 `cargo test --lib` **561/561 通过**、`npm test` **380/380 文件通过**（首次全量的单个同步用例失败经单文件复跑 18/18 判定为并行偶发）。macOS 对照：cargo 553（差异为 unix 专属用例）、vitest 5371。报告见 `docs/material/reports/skill-run-windows-verification-2026-11-02.md`；未覆盖桌面 GUI 与打包发行形态（归 E）。
 
+2026-11-02（续十）：E 的独立预期断言工具落地——`ops/check-zpet-package.mjs`（+ 4 个单测）用 canonical parser 解析真实 `.zpet` 并对照期望 JSON 做严格子集匹配，输出低敏摘要（身份/版本/素材数/appearanceRef/动作组/路由/gallery/persona/knowledge/字节数）与可读失败路径；本机真实包（7 素材/7 组/8 路由/0.2.3）冒烟通过。该工具是开发/CI 验收入口，不是 0152 拥有的发行构包组件。
+
 下一步（2026-11-02 盘点）：可独立推进的代码工作已全部交付（A、D 完成；B 除受管 Python/批准复用/资产外完成）。剩余全部依赖外部输入，需维护者决定其一即可继续：①B 受管 Python 发行方式（随包 / 首启下载 / 暂缓并把该项标外部阻塞）；②C 构包器归属任务 ZP-2026-0152 仍为 proposed——如同意启动，本会话可按 0152 实现纯 Node 构包器 + 窄 canonical 校验适配，再回填 0158 的 C 与 E；③F 图像服务路线（可继续暂缓，M2 不依赖联网生图）。E 的真实 provider 同轮实测与双平台隔离验收需要在有实际额度与发行包的环境执行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
 
 推荐下一步先交付“就绪检查 + 通用 Skill 资源执行”，同时推进 ZP-2026-0152 的可分发构包器和本计划的图片/安装交接。
@@ -164,7 +166,7 @@ M2 不依赖抠图：现有工具的 rembg 是基础依赖，需要评估拆为�
 
 - [ ] 将内置制作 Skill 的应用适配接到 B/C/D，只在 A 的阶段就绪时使用对应能力；创建符合工程规范的当前成品、历史素材与 exports，记录实际输入/输出及版本。
 - [ ] 用已授权透明图和合成角色资料运行完整路径：看图/设定 → 工程 → 动作与 persona/lore → v2 包 → parser → 安装 → committed。分别从图片附件和授权外部文件开始。
-- [ ] 使用独立的预期断言检查图片对应、行为路由、persona/lore 清洗后字段和版本，再通过用户已请求的激活验证可见表现；不只依赖模型口头“成功”。
+- [ ] 使用独立的预期断言检查图片对应、行为路由、persona/lore 清洗后字段和版本，再通过用户已请求的激活验证可见表现；不只依赖模型口头“成功”。（2026-11-02：验收工具 `ops/check-zpet-package.mjs` 已就绪——用 canonical parser 解析真实 `.zpet` 并对照显式期望文件做严格子集断言（身份/版本/素材数/appearanceRef/动作组/路由/gallery/persona/knowledge 存在性与字节数），失败给可读路径；真实包冒烟通过。激活后的可见表现验证仍需实机。）
 - [ ] 默认宠与新建宠分别验证，并证明安装新宠不会中断原创作者；重开聊天能够定位工程和既有安装结果。
 - [ ] macOS Apple Silicon 与 Windows x64 的发行形态验收：无 checkout、系统 Node/Python 或私人服务；无相关依赖的隔离环境不能用已配置开发机 PATH 冒充。
 
