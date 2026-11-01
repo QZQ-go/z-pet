@@ -98,6 +98,55 @@ describe("Tauri AI text chat runner", () => {
     expect(JSON.stringify(calls)).not.toContain("secret-wecode-key")
   })
 
+  test("forwards the frozen image-understanding route snapshot to native chat args", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async invoke(command, args) {
+        calls.push([command, args])
+        return "analysis ok"
+      },
+    })
+
+    await expect(collectText(runner({
+      providerId: "openai-compatible",
+      modelId: "text-model",
+      messages: [{ role: "user", content: "看看这张图" }],
+      imageAnalysisRoute: {
+        providerId: "openai",
+        modelId: "gpt-vision",
+        apiFormat: "openai-responses",
+        credentialRef: "ai-connection:vision",
+        credentialPolicy: "required",
+        servicePresetId: "openai",
+      },
+    }))).resolves.toEqual(["analysis ok"])
+
+    expect(calls).toHaveLength(1)
+    const args = (calls[0] as [string, Record<string, unknown>])[1]
+    expect(args.imageAnalysis).toEqual({
+      providerId: "openai",
+      modelId: "gpt-vision",
+      apiFormat: "openai-responses",
+      credentialRef: "ai-connection:vision",
+      credentialPolicy: "required",
+      servicePresetId: "openai",
+    })
+  })
+
+  test("omits the image-analysis snapshot entirely when the purpose is unconfigured", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async invoke(command, args) {
+        calls.push([command, args])
+        return "没有分析工具"
+      },
+    })
+
+    await expect(collectText(runner(baseRequest))).resolves.toEqual(["没有分析工具"])
+    expect(calls).toHaveLength(1)
+    expect("imageAnalysis" in (calls[0] as [string, Record<string, unknown>])[1]).toBe(false)
+  })
+
   test("passes optional credential policy to native local chat without leaking API keys", async () => {
     const calls: unknown[] = []
     const runner = createTauriAiTextStreamRunner({

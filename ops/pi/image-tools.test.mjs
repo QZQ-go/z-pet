@@ -131,3 +131,48 @@ describe("view_image wire projection", () => {
     }
   });
 });
+
+// ZP-2026-0159 C: delegated analysis runs on text-only chat routes. The worker
+// declares analyze_image when the host confirms the frozen analysis route
+// (imageAnalysis); the result is bounded metadata plus one analysis text
+// field, with no image channel on the frame.
+describe("analyze_image delegation", () => {
+  const ANALYZE_ARGS = { path: "截图.png", prompt: "图里写了什么" };
+  const ANALYZED_RESULT = {
+    ok: true, code: "analyzed", path: "/tmp/截图.png", mimeType: "image/png",
+    hash: "b".repeat(64), bytes: 2048, width: 64, height: 48, analysis: "图中写着「你好，世界」。",
+  };
+  const executeAnalyze = async (name) => {
+    expect(name).toBe("analyze_image");
+    return { result: { ...ANALYZED_RESULT } };
+  };
+  const analyzeToolCall = () => `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: "call-analysis", type: "function", function: { name: "analyze_image", arguments: JSON.stringify(ANALYZE_ARGS) } }] }, finish_reason: null }] })}\n\n`
+    + `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "tool_calls" }] })}\n\ndata: [DONE]\n\n`;
+
+  it("declares analyze_image on a text-only route and returns text analysis to the model", async () => {
+    const { fetchImpl, bodies } = capturingFetch([analyzeToolCall(), completionsText("图里写着你好，世界")]);
+    const events = [];
+    expect(await runTurn(
+      input({ imageTools: false, imageAnalysis: true }),
+      (event) => events.push(event),
+      { fetchImpl, executeTool: executeAnalyze },
+    )).toEqual({ type: "completed" });
+    expect(bodies).toHaveLength(2);
+    const declared = bodies[0].tools.map((tool) => tool.function?.name);
+    expect(declared).toContain("analyze_image");
+    expect(declared).not.toContain("view_image");
+    // The tool result rides as JSON text; no image part ever joins the wire.
+    const toolMessage = bodies[1].messages.find((message) => message.role === "tool");
+    expect(toolMessage.content).toBe(JSON.stringify(ANALYZED_RESULT));
+    expect(JSON.stringify(bodies[1])).not.toContain("image_url");
+    expect(events.at(-1)).toEqual({ type: "text-delta", delta: "图里写着你好，世界" });
+  });
+
+  it("never declares analyze_image without the host's analysis confirmation", async () => {
+    const { fetchImpl, bodies } = capturingFetch([completionsText("没有分析工具")]);
+    await runTurn(input({ imageTools: true, imageAnalysis: false }), () => {}, { fetchImpl, executeTool: executeAnalyze });
+    const declared = bodies[0].tools.map((tool) => tool.function?.name);
+    expect(declared).toContain("view_image");
+    expect(declared).not.toContain("analyze_image");
+  });
+});

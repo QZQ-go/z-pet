@@ -1,6 +1,6 @@
 import { type AiCredentialRef, type AiCredentialStore } from '../ai/ai-credential-store';
 import type { AiChatEvent } from '../ai/ai-chat-events';
-import type { AiChatMessage, AiChatStreamMessage, AiTextStreamRunner } from '../ai/ai-gateway';
+import type { AiChatMessage, AiChatStreamMessage, AiImageAnalysisRouteSnapshot, AiTextStreamRunner } from '../ai/ai-gateway';
 import { type AiGatewayService, createAiGatewayService } from '../ai/ai-gateway-service';
 import { createCompanionAgentBridge } from '../ai/companion-agent-bridge';
 import { createCompanionGatewayAdapter } from '../ai/companion-gateway-adapter';
@@ -60,6 +60,8 @@ export interface CreatePetChatAiResponderInput {
   credentialRef?: AiCredentialRef;
   credentialPolicy?: AiCredentialPolicy;
   baseURL?: string;
+  /** ZP-2026-0159 C：图像理解用途路线快照；发送边界捕获，未配置为 undefined。 */
+  imageAnalysisRoute?: AiImageAnalysisRouteSnapshot;
   suiteId: string;
   aiPersona?: PetAiPersona;
   /** Suite-owned read-only lore skill; matched excerpts join the system prompt per turn. */
@@ -84,6 +86,8 @@ export interface CreateDefaultPetChatAiResponderInput {
   apiFormat?: AiApiFormat;
   model?: AiConnectionModel | null;
   baseURL?: string;
+  /** ZP-2026-0159 C：显式快照路径自带图像理解路线；省略时从设置存储解析。 */
+  imageAnalysisRoute?: AiImageAnalysisRouteSnapshot;
   suiteId?: string;
   aiPersona?: PetAiPersona;
   knowledgeSkill?: PetKnowledgeSkill;
@@ -118,6 +122,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
     credentialRef: input.credentialRef,
     credentialPolicy: input.credentialPolicy,
     baseURL: input.baseURL,
+    ...(input.imageAnalysisRoute ? { imageAnalysisRoute: input.imageAnalysisRoute } : {}),
   }));
 
   return (responderInput) => {
@@ -437,6 +442,9 @@ export async function createDefaultPetChatAiResponder(
     credentialRef: aiSettings.credentialRef,
     credentialPolicy: getAiCredentialPolicyForSettings(aiSettings),
     baseURL: input.baseURL ?? aiSettings.baseURL,
+    // ZP-2026-0159 C：图像理解用途在发送边界解析为一次性路线快照；
+    // 未配置或所选连接/模型已失效时保持未配置，模型不会看到 analyze_image。
+    imageAnalysisRoute: input.imageAnalysisRoute ?? resolveImageUnderstandingRoute(aiSettingsStore),
     suiteId: input.suiteId ?? companionIdentity?.suiteId ?? petPreferences?.suiteLibrary.activeSuiteId ?? DEFAULT_SUITE_ID,
     aiPersona: input.aiPersona ?? companionIdentity?.aiPersona,
     knowledgeSkill: input.knowledgeSkill ?? companionIdentity?.knowledgeSkill,
@@ -451,4 +459,27 @@ function findAiSettingsModelMetadata(
   modelId: string,
 ): AiConnectionModel | null {
   return aiSettings.models?.find((model) => model.id === modelId) ?? null;
+}
+
+/**
+ * ZP-2026-0159 C：把图像理解用途选择解析为委托分析路线快照。沿用主选择
+ * 的解析规则（连接与模型必须启用有效），不做模型名称猜测；sanitize 层
+ * 已保证只可能选中显式 supportsVision 的模型。
+ */
+function resolveImageUnderstandingRoute(
+  store: AiSettingsStore | undefined,
+): AiImageAnalysisRouteSnapshot | undefined {
+  const selection = store?.getImageUnderstandingModel();
+  if (!selection) return undefined;
+  const configuration = resolveAiModelSelection(store, selection);
+  if (!configuration) return undefined;
+  return {
+    providerId: configuration.providerId,
+    modelId: selection.modelId,
+    ...(configuration.apiFormat ? { apiFormat: configuration.apiFormat } : {}),
+    ...(configuration.baseURL ? { baseURL: configuration.baseURL } : {}),
+    ...(configuration.credentialRef ? { credentialRef: configuration.credentialRef } : {}),
+    credentialPolicy: getAiCredentialPolicyForSettings(configuration),
+    ...(configuration.servicePresetId ? { servicePresetId: configuration.servicePresetId } : {}),
+  };
 }

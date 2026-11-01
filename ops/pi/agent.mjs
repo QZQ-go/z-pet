@@ -11,9 +11,10 @@ import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-cat
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
 import { piBaseUrlForRoute, providerIdForPreset, resolveModelRoute } from "./model-resolver.mjs";
 
-// v7: adds the optional request flag imageTools and the tool-result frame's
-// dedicated image channel for view_image (ZP-2026-0159 A). Both ends pin the
-// version; a mismatch fails the request instead of downgrading silently.
+// v7: adds the optional request flags imageTools / imageAnalysis and the
+// tool-result frame's dedicated image channel (ZP-2026-0159 A/C). Both ends
+// pin the version; a mismatch fails the request instead of downgrading
+// silently.
 export const PROTOCOL_VERSION = 7;
 export const MAX_REQUEST_BYTES = 512 * 1024;
 // Image parts are bounded separately from the text frame so the 512 KiB text
@@ -31,7 +32,7 @@ export const FILE_TOOL_NAME = "create_text_file";
 export const PET_ACTION_TOOL_NAME = "suggest_pet_action";
 export const TOOL_NAME = FILE_TOOL_NAME;
 const REQUEST_KEYS = new Set([
-  "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools", "imageTools",
+  "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools", "imageTools", "imageAnalysis",
   "model", "apiKey", "baseUrl", "messages", "providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens",
 ]);
 
@@ -148,12 +149,13 @@ export function validateRequest(value) {
     || typeof value.assistantContext !== "string" || value.assistantContext.length > 8192
     || typeof value.fileTools !== "boolean"
     || (value.imageTools !== undefined && typeof value.imageTools !== "boolean")
+    || (value.imageAnalysis !== undefined && typeof value.imageAnalysis !== "boolean")
     || typeof value.webSearch !== "boolean"
     || typeof value.petFeedback !== "boolean"
     || typeof value.appTools !== "boolean"
     || !value || typeof value !== "object" || Array.isArray(value)
     || Object.keys(value).some((key) => !REQUEST_KEYS.has(key))
-    || (Object.keys(value).length < 10 || Object.keys(value).length > 16)
+    || (Object.keys(value).length < 10 || Object.keys(value).length > 17)
     || ["providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens"].some((key) => Object.hasOwn(value, key) && value[key] === undefined)
     || (value.providerId !== undefined && !["openai", "openai-compatible", "openrouter", "anthropic", "gemini"].includes(value.providerId))
     || (value.apiFormat !== undefined && !["openai-responses", "openai-chat-completions", "anthropic-messages", "gemini-generate-content"].includes(value.apiFormat))
@@ -401,7 +403,8 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       model, messages: messages.slice(0, -1), tools: [
         ...(request.fileTools ? fileTools(async (name, args, toolSignal) => {
           if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS
-            || (IMAGE_TOOL_NAMES.includes(name) && (imageToolCalls >= MAX_IMAGE_TOOL_CALLS || request.imageTools !== true))) throw new Error("tool-cancelled");
+            || (name === "view_image" && (imageToolCalls >= MAX_IMAGE_TOOL_CALLS || request.imageTools !== true))
+            || (name === "analyze_image" && (imageToolCalls >= MAX_IMAGE_TOOL_CALLS || request.imageAnalysis !== true))) throw new Error("tool-cancelled");
           workToolCalls++;
           if (IMAGE_TOOL_NAMES.includes(name)) imageToolCalls++;
           let outcome;
@@ -419,7 +422,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           const content = [{ type: "text", text: JSON.stringify(result) }];
           if (image) content.push({ type: "image", mimeType: image.mimeType, data: image.data });
           return { content, details: result };
-        }, { imageTools: request.imageTools === true }) : []),
+        }, { imageTools: request.imageTools === true, imageAnalysis: request.imageAnalysis === true }) : []),
       ...(request.webSearch ? [webSearchTool(async (name, args, toolSignal) => {
         if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS || searchToolCalls >= MAX_SEARCH_CALLS) throw new Error("tool-cancelled");
         workToolCalls++;
@@ -530,7 +533,8 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     toolExecution: "sequential",
     beforeToolCall: ({ toolCall }) => failed || signal?.aborted
       || (FILE_TOOL_NAMES.includes(toolCall.name) && (!request.fileTools || workToolCalls >= MAX_TOOL_CALLS))
-      || (IMAGE_TOOL_NAMES.includes(toolCall.name) && (request.imageTools !== true || imageToolCalls >= MAX_IMAGE_TOOL_CALLS))
+      || (toolCall.name === "view_image" && (request.imageTools !== true || imageToolCalls >= MAX_IMAGE_TOOL_CALLS))
+      || (toolCall.name === "analyze_image" && (request.imageAnalysis !== true || imageToolCalls >= MAX_IMAGE_TOOL_CALLS))
       || (toolCall.name === WEB_SEARCH_TOOL_NAME && (!request.webSearch || workToolCalls >= MAX_TOOL_CALLS || searchToolCalls >= MAX_SEARCH_CALLS))
       || (toolCall.name === PET_ACTION_TOOL_NAME && (!request.petFeedback || petActionToolCalls >= 1))
       || (APP_TOOL_NAMES.includes(toolCall.name) && (!request.appTools || appToolCalls >= MAX_APP_TOOL_CALLS))

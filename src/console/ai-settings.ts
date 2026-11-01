@@ -100,12 +100,15 @@ function renderAiTitleTaskModelSetting({
 	aiConfigurations,
 	titleTaskModel,
 	defaultChatModel,
+	imageUnderstandingModel,
 	part,
 }: {
 	aiConfigurations: readonly AiSettingsConfiguration[];
 	titleTaskModel: AiTitleTaskModelConfig | null;
 	defaultChatModel: AiModelSelection | null;
-	part: "default" | "title";
+	/** ZP-2026-0159 C：图像理解用途；候选仅显式 supportsVision 的启用模型。 */
+	imageUnderstandingModel: AiModelSelection | null;
+	part: "default" | "title" | "image-understanding";
 }): string {
 	let optionIndex = 0;
 	const names = aiConfigurations.map((configuration) => getAiServiceName(configuration.providerId, configuration.servicePresetId, configuration.serviceName));
@@ -117,6 +120,7 @@ function renderAiTitleTaskModelSetting({
 	};
 	const titleOptions: AiModelSettingOption[] = [];
 	const defaultOptions: AiModelSettingOption[] = [];
+	const imageOptions: AiModelSettingOption[] = [];
 	aiConfigurations.forEach((configuration) => {
 		const group = serviceLabel(configuration);
 		getEnabledAiConfigurationModels(configuration).forEach((model) => {
@@ -139,21 +143,62 @@ function renderAiTitleTaskModelSetting({
 				modelId: model.id,
 				selected: defaultChatModel?.configurationId === configuration.id && defaultChatModel.modelId === model.id,
 			});
+			// 视觉能力只认显式元数据，不做名称猜测；无候选时保持未配置。
+			if (model.supportsVision) {
+				imageOptions.push({
+					value: JSON.stringify({ configurationId: configuration.id, modelId: model.id }),
+					label,
+					group,
+					configurationId: configuration.id,
+					modelId: model.id,
+					selected: imageUnderstandingModel?.configurationId === configuration.id
+						&& imageUnderstandingModel.modelId === model.id,
+				});
+			}
 		});
 	});
-	const hasOptions = titleOptions.length > 0;
-	const partOptions = part === "default" ? defaultOptions : titleOptions;
+	const isImagePart = part === "image-understanding";
+	const partOptions = part === "default" ? defaultOptions : isImagePart ? imageOptions : titleOptions;
+	const hasOptions = partOptions.length > 0;
 	const currentValue = partOptions.find((option) => option.selected)?.value ?? "";
 	const nativeOptions = part === "default"
 		? renderAiModelSettingOptGroups(defaultOptions, (option) => `<option value="${escapeHtml(option.value)}" ${option.selected ? "selected" : ""}>${escapeHtml(option.label)}</option>`)
-		: renderAiModelSettingOptGroups(titleOptions, (option) => `<option value="${escapeHtml(option.value)}" data-ai-title-task-configuration-id="${escapeHtml(option.configurationId)}" data-ai-title-task-model-id="${escapeHtml(option.modelId)}" ${option.selected ? "selected" : ""}>${escapeHtml(option.label)}</option>`);
-	const selectId = part === "default" ? "console-ai-default-chat-model" : "console-ai-title-task-model";
-	const emptyLabel = part === "default" ? "最近使用的模型" : "关闭 · 使用首条消息";
-	const ariaLabel = part === "default" ? "新会话默认模型" : "自动命名";
+		: isImagePart
+			? renderAiModelSettingOptGroups(imageOptions, (option) => `<option value="${escapeHtml(option.value)}" data-ai-image-understanding-configuration-id="${escapeHtml(option.configurationId)}" data-ai-image-understanding-model-id="${escapeHtml(option.modelId)}" ${option.selected ? "selected" : ""}>${escapeHtml(option.label)}</option>`)
+			: renderAiModelSettingOptGroups(titleOptions, (option) => `<option value="${escapeHtml(option.value)}" data-ai-title-task-configuration-id="${escapeHtml(option.configurationId)}" data-ai-title-task-model-id="${escapeHtml(option.modelId)}" ${option.selected ? "selected" : ""}>${escapeHtml(option.label)}</option>`);
+	const selectId = part === "default" ? "console-ai-default-chat-model" : isImagePart ? "console-ai-image-understanding-model" : "console-ai-title-task-model";
+	const emptyLabel = part === "default" ? "最近使用的模型" : isImagePart ? "未配置" : "关闭 · 使用首条消息";
+	const ariaLabel = part === "default" ? "新会话默认模型" : isImagePart ? "图像理解模型" : "自动命名";
 	const menuOptions: SelectMenuOption[] = [
 		{ value: "", label: emptyLabel },
 		...partOptions.map(({ value, label, group }) => ({ value, label, group })),
 	];
+
+	if (isImagePart) {
+		return `
+			<div class="pet-ui-settings-row pet-ai-advanced-setting-row" data-ai-image-understanding-model-setting>
+				<div class="pet-ai-advanced-setting-row__copy">
+					<label for="console-ai-image-understanding-model-trigger">图像理解</label>
+					<p id="ai-image-understanding-help">${hasOptions ? "主聊天模型无法看图时，用它回答图片细节问题。" : "先添加带视觉能力的模型，再选择用于图像理解的模型。"}</p>
+				</div>
+				<div class="pet-ai-config-form-select-field">
+					<select id="${selectId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-ai-image-understanding-model-select aria-hidden="true" tabindex="-1" ${hasOptions ? "" : "disabled"}>
+						<option value="" ${currentValue ? "" : "selected"}>${emptyLabel}</option>
+						${nativeOptions}
+					</select>
+					${renderSelectMenu({
+						id: `${selectId}-trigger`,
+						options: menuOptions,
+						currentValue,
+						ariaLabel,
+						ariaDescribedby: "ai-image-understanding-help",
+						disabled: !hasOptions,
+						menuAttribute: 'data-ai-defaults-select-menu="imageUnderstandingModel"',
+						className: "pet-ai-config-form-select-menu",
+					})}
+				</div>
+			</div>`;
+	}
 
 	return part === "default" ? `
 		<div class="pet-ui-settings-row pet-ai-advanced-setting-row" data-ai-default-model-setting>
@@ -255,6 +300,7 @@ export function renderAiSettingsPanel({
 	aiConfigurations,
 	defaultChatModel,
 	titleTaskModel,
+	imageUnderstandingModel,
 	aiCredentialStore,
 	aiAuthStatuses = {},
 	aiConnectionDiagnostic,
@@ -282,6 +328,8 @@ export function renderAiSettingsPanel({
 	aiConfigurations: AiSettingsConfiguration[];
 	defaultChatModel: AiModelSelection | null;
 	titleTaskModel: AiTitleTaskModelConfig | null;
+	/** ZP-2026-0159 C：图像理解用途选择；未配置为 null。 */
+	imageUnderstandingModel: AiModelSelection | null;
 	aiCredentialStore: AiCredentialStore;
 	aiAuthStatuses?: Readonly<Record<string, AiAuthStatusValue>>;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
@@ -352,8 +400,9 @@ export function renderAiSettingsPanel({
 			<section class="pet-ai-group" data-ai-defaults-group>
 				<div class="pet-ai-group__header"><h2>默认模型</h2></div>
 				<div class="pet-ai-group__card pet-ai-defaults-card">
-					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel, part: "default" })}
-					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel, part: "title" })}
+					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel, imageUnderstandingModel, part: "default" })}
+					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel, imageUnderstandingModel, part: "title" })}
+					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel, imageUnderstandingModel, part: "image-understanding" })}
 				</div>
 			</section>
 			${moreSettings}${services}

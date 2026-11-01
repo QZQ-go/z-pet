@@ -25,6 +25,7 @@ import {
 } from "./ai-connection-diagnostic"
 import { resolveAiModelRoute } from "./ai-model-routing"
 import { isAiPetActionToolCallRuntimeEnabled } from "./ai-pet-action-tool-call-policy"
+import type { AiImageAnalysisRouteSnapshot } from "./ai-gateway"
 
 export const AI_TAURI_TEXT_CHAT_COMMAND = "ai_complete_text_chat"
 export const AI_TAURI_STREAM_TEXT_CHAT_COMMAND = "ai_stream_text_chat"
@@ -50,6 +51,17 @@ type TauriTextChatCommandArgs = {
   // ZP-2026-0159 B: only explicit vision metadata (never model-name guesses)
   // lets the host declare the image tools to the assistant worker.
   modelSupportsImages: boolean
+  // ZP-2026-0159 C: frozen snapshot of the image-understanding purpose for
+  // delegated analyze_image sub-requests; omitted when unconfigured.
+  imageAnalysis?: {
+    providerId: AiImageAnalysisRouteSnapshot["providerId"]
+    modelId: string
+    apiFormat?: AiImageAnalysisRouteSnapshot["apiFormat"]
+    baseUrl?: string
+    credentialRef?: AiImageAnalysisRouteSnapshot["credentialRef"]
+    credentialPolicy?: AiImageAnalysisRouteSnapshot["credentialPolicy"]
+    servicePresetId?: AiImageAnalysisRouteSnapshot["servicePresetId"]
+  }
   messages: AiTextStreamRequest["messages"]
 }
 
@@ -235,6 +247,17 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     baseUrl: request.baseURL,
     enablePetActionTools: !request.disablePetActionTools && isAiPetActionToolCallRuntimeEnabled(route),
     modelSupportsImages: route.vision,
+    ...(request.imageAnalysisRoute ? {
+      imageAnalysis: {
+        providerId: request.imageAnalysisRoute.providerId,
+        modelId: request.imageAnalysisRoute.modelId,
+        ...(request.imageAnalysisRoute.apiFormat ? { apiFormat: request.imageAnalysisRoute.apiFormat } : {}),
+        ...(request.imageAnalysisRoute.baseURL ? { baseUrl: request.imageAnalysisRoute.baseURL } : {}),
+        ...(request.imageAnalysisRoute.credentialRef ? { credentialRef: request.imageAnalysisRoute.credentialRef } : {}),
+        ...(request.imageAnalysisRoute.credentialPolicy ? { credentialPolicy: request.imageAnalysisRoute.credentialPolicy } : {}),
+        ...(request.imageAnalysisRoute.servicePresetId ? { servicePresetId: request.imageAnalysisRoute.servicePresetId } : {}),
+      },
+    } : {}),
     messages: request.messages,
   }
 }

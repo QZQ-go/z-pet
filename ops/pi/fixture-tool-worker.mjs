@@ -62,6 +62,34 @@ if (mode === "view-image") {
   process.stdin.destroy();
   process.exit(0);
 }
+if (mode === "analyze-image") {
+  // ZP-2026-0159 C: the delegated analysis answers with metadata plus one
+  // bounded text field; the frame never carries an image channel.
+  emit({ type: "tool-call", id: "tool-1", name: "analyze_image", arguments: { path: args?.path ?? "fixture.png", prompt: args?.prompt ?? "描述这张图" } });
+  const result = JSON.parse((await lines.next()).value);
+  if (result.version !== PROTOCOL_VERSION || result.type !== "tool-result" || result.id !== "tool-1") process.exit(1);
+  if (result.image !== undefined) process.exit(1);
+  if (!result.result?.ok || result.result.code !== "analyzed" || typeof result.result.analysis !== "string" || !result.result.analysis) process.exit(1);
+  emit({ type: "text-delta", delta: result.result.analysis });
+  emit({ type: "completed" });
+  process.stdin.destroy();
+  process.exit(0);
+}
+if (mode === "analyze-image-unconfigured") {
+  // No frozen route: the tool call must end in one clear terminal code.
+  emit({ type: "tool-call", id: "tool-1", name: "analyze_image", arguments: { path: args?.path ?? "fixture.png", prompt: args?.prompt ?? "描述这张图" } });
+  const result = JSON.parse((await lines.next()).value);
+  if (result.version !== PROTOCOL_VERSION || result.type !== "tool-result" || result.id !== "tool-1") process.exit(1);
+  if (result.image !== undefined) process.exit(1);
+  if (result.result?.ok !== false || result.result.code !== "image-analysis-unconfigured") {
+    process.stderr.write(`unexpected analyze result: ${JSON.stringify(result)}\n`);
+    process.exit(1);
+  }
+  emit({ type: "text-delta", delta: JSON.stringify(result.result) });
+  emit({ type: "completed" });
+  process.stdin.destroy();
+  process.exit(0);
+}
 if (mode === "cancel-before-tool") {
   emit({ type: "text-delta", delta: "Preparing a file." });
   // Allow the receiver to request cancellation before the tool frame exists.

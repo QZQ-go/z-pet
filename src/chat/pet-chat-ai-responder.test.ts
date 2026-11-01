@@ -147,6 +147,46 @@ describe('pet chat AI responder', () => {
     expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({ step: 'runner-dispatch', result: 'ok' }));
   });
 
+  it('resolves the image-understanding purpose into a frozen analysis route snapshot (ZP-2026-0159 C)', async () => {
+    const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
+    const settings = createMemoryAiSettingsStore({ providerId: 'openai-compatible', modelId: 'text-model', apiFormat: 'openai-chat-completions' });
+    const chatConfiguration = settings.getConfigurations()[0];
+    const vision = settings.saveConfiguration({
+      providerId: 'openai',
+      serviceName: 'Vision',
+      modelId: 'gpt-vision',
+      models: [
+        { id: 'gpt-vision', enabled: true, source: 'manual' as const, supportsVision: true },
+      ],
+    });
+    settings.setImageUnderstandingModel({ configurationId: vision.id, modelId: 'gpt-vision' });
+    const responder = await createDefaultPetChatAiResponder({
+      aiSettingsStore: settings,
+      credentialStore: createMemoryAiCredentialStore({ [chatConfiguration.credentialRef]: 'chat-key', [vision.credentialRef]: 'vision-key' }),
+      runTextStream(request) { runnerRequests.push(request); return textDeltas('分析完成'); },
+    });
+    await collectEvents(responder({ messages: [{ role: 'user', content: '这张图里是什么' }] }));
+    expect(runnerRequests).toHaveLength(1);
+    expect(runnerRequests[0].imageAnalysisRoute).toEqual({
+      providerId: 'openai',
+      modelId: 'gpt-vision',
+      credentialRef: vision.credentialRef,
+      credentialPolicy: 'required',
+    });
+  });
+
+  it('leaves the analysis route unconfigured when no image-understanding purpose is saved', async () => {
+    const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
+    const responder = await createDefaultPetChatAiResponder({
+      aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai-compatible', modelId: 'gpt-4o-mini' }),
+      credentialStore: createMemoryAiCredentialStore({ 'openai-compatible': 'test-key' }),
+      runTextStream(request) { runnerRequests.push(request); return textDeltas('好的'); },
+    });
+    await collectEvents(responder({ messages: [{ role: 'user', content: '你好' }] }));
+    expect(runnerRequests).toHaveLength(1);
+    expect(runnerRequests[0].imageAnalysisRoute).toBeUndefined();
+  });
+
   it('preserves native failure diagnostics through the default responder', async () => {
     const diagnostic = { providerId: 'openai', modelId: 'gpt-4o-mini', errorKind: 'rate-limited' as const, failureStage: 'chat-request' as const, statusCode: 429 };
     const responder = await createDefaultPetChatAiResponder({

@@ -38,6 +38,7 @@ export function createStoredAiSettingsState(store: AiSettingsStore) {
 		defaultChatModel: store.getDefaultChatModel(),
 		modelSelectionInitialized: store.hasExplicitModelSelection(),
 		titleTaskModel: store.getTitleTaskModel(),
+		imageUnderstandingModel: store.getImageUnderstandingModel(),
 		configurations: store.getConfigurations(),
 	};
 }
@@ -334,6 +335,11 @@ export async function createTauriAppScopedAiSettingsStore({
 		getTitleTaskModel: () => memoryStore.getTitleTaskModel(),
 		setTitleTaskModel(config: unknown): void {
 			memoryStore.setTitleTaskModel(config);
+			persistBestEffort();
+		},
+		getImageUnderstandingModel: () => memoryStore.getImageUnderstandingModel(),
+		setImageUnderstandingModel(selection): void {
+			memoryStore.setImageUnderstandingModel(selection);
 			persistBestEffort();
 		},
 		saveConfiguration(snapshot: unknown, options?: { invalidateTests?: boolean }): AiSettingsConfiguration {

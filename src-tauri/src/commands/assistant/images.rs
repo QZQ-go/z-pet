@@ -153,6 +153,27 @@ pub(super) fn result_value(path: &Path, code: &str, read: &ReadImage) -> Value {
     result
 }
 
+/// ZP-2026-0159 C: successful delegated-analysis result. The analysis text is
+/// clamped to the tool-content budget; the journal keeps this projection only.
+pub(super) fn analysis_value(path: &Path, read: &ReadImage, analysis: &str) -> Value {
+    let mut result = result_value(path, "analyzed", read);
+    result["analysis"] = json!(clamp_analysis_text(analysis));
+    result
+}
+
+const MAX_ANALYSIS_TEXT_BYTES: usize = 48 * 1024;
+
+fn clamp_analysis_text(text: &str) -> String {
+    if text.len() <= MAX_ANALYSIS_TEXT_BYTES {
+        return text.to_string();
+    }
+    let mut end = MAX_ANALYSIS_TEXT_BYTES;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].to_string()
+}
+
 pub(super) fn payload(read: &ReadImage) -> ImagePayload {
     ImagePayload {
         mime_type: read.mime_type.to_string(),

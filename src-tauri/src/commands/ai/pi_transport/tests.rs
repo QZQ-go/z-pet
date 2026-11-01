@@ -473,6 +473,7 @@ fn anthropic_request_with_messages(
         false,
         false,
         false,
+        false,
         Some("https://api.anthropic.com/v1"),
         "",
         Some("anthropic"),
@@ -667,6 +668,7 @@ fn request_rejects_invalid_image_shapes_before_the_worker() {
         "kimi-k3",
         "test-key".into(),
         vec![image_user_message(vec![image_part("data:image/png;base64,YWJj")])],
+        false,
         false,
         false,
         false,
@@ -1002,6 +1004,7 @@ fn anthropic_and_gemini_text_routes_reach_pi_with_profile_default_roots() {
             false,
             false,
             false,
+            false,
             Some("https://api.anthropic.com/v1"),
             "",
             Some("anthropic"),
@@ -1022,6 +1025,7 @@ fn anthropic_and_gemini_text_routes_reach_pi_with_profile_default_roots() {
             "gemini-2.5-flash",
             "test-key".into(),
             vec![message("hello")],
+            false,
             false,
             false,
             false,
@@ -1311,6 +1315,7 @@ async fn live_pi_opencode_go_chat() {
             model,
             key.clone(),
             vec![message("Reply with exactly OK.")],
+            false,
             false,
             false,
             false,
@@ -1653,6 +1658,7 @@ fn route_request_preserves_explicit_responses_and_no_tool_title_boundary() {
                 false,
                 false,
                 false,
+                false,
                 Some("https://example.test/v1/responses"),
                 "",
                 Some(preset),
@@ -1892,6 +1898,69 @@ fn responses_stream(text: &str, terminal: bool) -> String {
 }
 
 #[tokio::test]
+async fn analyze_image_sub_request_sends_bounded_pixels_and_returns_text() {
+    if !super::super::pi_runtime::supported_platform() {
+        return;
+    }
+    use super::super::loopback_tests::{delta, end, serve, sse_headers};
+    use std::io::Write;
+    super::super::pi_runtime::use_test_resources(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"),
+    );
+    let server = serve(|socket| {
+        sse_headers(socket);
+        socket
+            .write_all(format!("{}{}", delta("图中是一只猫。"), end()).as_bytes())
+            .unwrap();
+    });
+    // A tiny real PNG so the payload mirrors the broker-delivered bytes.
+    let png = image::RgbImage::from_fn(4, 4, |x, _| {
+        image::Rgb([(x * 60) as u8, 128, 200])
+    });
+    let mut png_bytes = Vec::new();
+    image::DynamicImage::ImageRgb8(png)
+        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .unwrap();
+    let payload = crate::commands::assistant::ImagePayload {
+        mime_type: "image/png".into(),
+        base64: {
+            use base64::Engine as _;
+            base64::engine::general_purpose::STANDARD.encode(&png_bytes)
+        },
+    };
+    let route = ImageAnalysisRoute {
+        provider_id: "openai-compatible".into(),
+        model_id: "vision-fixture".into(),
+        api_format: "openai-chat-completions".into(),
+        base_url: Some(server.url.clone()),
+        service_preset_id: None,
+        credential_policy: Some("none".into()),
+        credential_ref: None,
+    };
+    let (_sender, mut cancel) = tokio::sync::watch::channel(false);
+    let analysis = analyze_image_with_route(
+        &route,
+        "analysis-request",
+        "图里是什么",
+        &payload,
+        png_bytes.len() as u64,
+        &mut cancel,
+    )
+    .await
+    .unwrap();
+    assert_eq!(analysis, "图中是一只猫。");
+    let (headers, body) = server.request.recv().unwrap();
+    assert!(headers.starts_with("post /v1/chat/completions "), "{headers}");
+    assert!(!headers.contains("authorization:"));
+    assert_eq!(body["model"], "vision-fixture");
+    assert!(
+        body.to_string().contains("data:image/png;base64,"),
+        "the sub-request must carry the bounded image"
+    );
+    server.finish().await;
+}
+
+#[tokio::test]
 async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
     if !super::super::pi_runtime::supported_platform() {
         return;
@@ -1912,6 +1981,7 @@ async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
         "model/exact-id",
         "private-responses-key".into(),
         vec![message("你好")],
+        false,
         false,
         false,
         false,
@@ -2040,6 +2110,7 @@ async fn bundled_single_model_ag_overrides_share_the_compatible_connection_route
         false,
         false,
         false,
+        false,
         // The loopback URL mirrors z-pet's saved /v1-style profile root.
         Some(&anthropic.url),
         "",
@@ -2101,6 +2172,7 @@ async fn bundled_single_model_ag_overrides_share_the_compatible_connection_route
         "gemini-fixture",
         "private-ag-key".into(),
         vec![message("hello")],
+        false,
         false,
         false,
         false,

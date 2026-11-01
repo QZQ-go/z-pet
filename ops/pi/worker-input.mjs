@@ -122,7 +122,10 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
     executeTool: async (name, args, signal) => {
       const isWork = FILE_TOOL_NAMES.includes(name) || name === WEB_SEARCH_TOOL_NAME;
       const isImage = IMAGE_TOOL_NAMES.includes(name);
-      const enabled = isImage ? request?.fileTools && request?.imageTools
+      // view_image needs a vision-capable chat route; analyze_image only needs
+      // the host's frozen analysis route (ZP-2026-0159 C).
+      const enabled = name === "view_image" ? request?.fileTools && request?.imageTools
+        : name === "analyze_image" ? request?.fileTools && request?.imageAnalysis
         : FILE_TOOL_NAMES.includes(name) ? request?.fileTools : name === WEB_SEARCH_TOOL_NAME ? request?.webSearch : name === PET_ACTION_TOOL_NAME ? request?.petFeedback : APP_TOOL_NAMES.includes(name) ? request?.appTools : false;
       if (!enabled || failure || ended || pending || signal?.aborted
         || (isWork && workSequence >= MAX_TOOL_CALLS)

@@ -378,6 +378,7 @@ async fn bundled_worker_seven_tools_rename_and_command_failure() {
             false,
             false,
             false,
+            false,
             Some(&provider.base),
             None,
             None,
@@ -511,6 +512,7 @@ async fn scenario(root: &Path, outcome: &str) {
             }],
             false,
             Some(&mut guard),
+            false,
             false,
             false,
             false,
@@ -694,6 +696,7 @@ async fn bundled_worker_search_approval_sources_and_work_lifecycle() {
             false,
             false,
             false,
+            false,
             Some(&provider.base),
             None,
             None,
@@ -826,6 +829,183 @@ async fn view_image_reads_workspace_png_and_returns_the_bounded_image_frame() {
     let answer: Value = serde_json::from_str(text.trim()).unwrap();
     assert_eq!(answer["width"], 64);
     assert_eq!(answer["height"], 48);
+    drop(guard);
+    fs::remove_dir_all(app).unwrap();
+}
+
+/// ZP-2026-0159 C: without a frozen analysis route the tool call ends in one
+/// clear terminal code; the file itself is never read and nothing delegated.
+#[tokio::test]
+async fn analyze_image_without_a_route_fails_with_one_terminal_code() {
+    let root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+    let app = root.path().canonicalize().unwrap();
+    let mut guard = assistant::begin_task_at(
+        &app,
+        "image-pet",
+        "analysis-question",
+        "pet-chat",
+        "分析这张图",
+    )
+    .unwrap();
+    // The workspace file exists, so authorization passes and the terminal
+    // code can only come from the missing analysis route.
+    let png = image::RgbImage::from_fn(16, 12, |x, y| {
+        image::Rgb([(x % 256) as u8, (y % 256) as u8, 64])
+    });
+    let workspace_png = guard.workspace_path().join("图片 (1).png");
+    fs::create_dir_all(workspace_png.parent().unwrap()).unwrap();
+    let mut png_bytes = Vec::new();
+    image::DynamicImage::ImageRgb8(png)
+        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .unwrap();
+    fs::write(&workspace_png, &png_bytes).unwrap();
+    let stream = pi_transport::tests::tool_fixture(
+        "analyze-image-unconfigured",
+        serde_json::json!({"path": "图片 (1).png", "prompt": "图里写了什么"}),
+        true,
+    )
+    .await;
+    let (_sender, mut cancel) = watch::channel(false);
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let channel = Channel::new(move |body| {
+        let InvokeResponseBody::Json(body) = body else {
+            panic!("expected JSON");
+        };
+        sender.send(serde_json::from_str(&body).unwrap()).unwrap();
+        Ok(())
+    });
+    tokio::time::timeout(
+        Duration::from_secs(15),
+        forward_stream(
+            &mut cancel,
+            &channel,
+            "analysis-question",
+            stream,
+            Some(&mut guard),
+        ),
+    )
+    .await
+    .expect("analyze_image unconfigured tool-loop timeout")
+    .unwrap();
+    guard.finish("completed");
+    let mut text = String::new();
+    while let Ok(event) = events.try_recv() {
+        if let Some(delta) = event["delta"].as_str() {
+            text.push_str(delta);
+        }
+    }
+    let answer: Value = serde_json::from_str(text.trim()).unwrap();
+    assert_eq!(answer["ok"], false);
+    assert_eq!(answer["code"], "image-analysis-unconfigured");
+    let snapshot = serde_json::to_value(assistant::test_snapshot(&app, "image-pet")).unwrap();
+    let operations = snapshot["tasks"][0]["operations"].as_array().unwrap();
+    assert_eq!(operations[0]["tool"], "analyze_image");
+    assert_eq!(operations[0]["ok"], false);
+    drop(guard);
+    fs::remove_dir_all(app).unwrap();
+}
+
+/// ZP-2026-0159 C: the delegated analysis rides the frozen route through a
+/// real bundled Pi worker; the loopback provider receives the bounded image
+/// and the tool result is metadata plus the analysis text.
+#[tokio::test]
+#[ignore = "acceptance: bundled Pi runtime; the analysis sub-request stays on loopback"]
+async fn analyze_image_delegates_to_the_frozen_vision_route() {
+    pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"));
+    let root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+    let app = root.path().canonicalize().unwrap();
+    let mut guard = assistant::begin_task_at(
+        &app,
+        "image-pet",
+        "analysis-question",
+        "pet-chat",
+        "分析这张图",
+    )
+    .unwrap();
+    let png = image::RgbImage::from_fn(32, 24, |x, y| {
+        image::Rgb([(x % 256) as u8, (y % 256) as u8, 128])
+    });
+    let workspace_png = guard.workspace_path().join("截图.png");
+    fs::create_dir_all(workspace_png.parent().unwrap()).unwrap();
+    let mut png_bytes = Vec::new();
+    image::DynamicImage::ImageRgb8(png)
+        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .unwrap();
+    fs::write(&workspace_png, &png_bytes).unwrap();
+    let provider = crate::commands::ai::loopback_tests::serve(|socket| {
+        crate::commands::ai::loopback_tests::sse_headers(socket);
+        socket
+            .write_all(
+                format!(
+                    "{}{}",
+                    crate::commands::ai::loopback_tests::delta("图中写着「你好」两个字。"),
+                    crate::commands::ai::loopback_tests::end()
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+    });
+    guard.set_image_analysis(Some(crate::commands::ai::ImageAnalysisRoute {
+        provider_id: "openai-compatible".into(),
+        model_id: "vision-fixture".into(),
+        api_format: "openai-chat-completions".into(),
+        base_url: Some(provider.url.clone()),
+        service_preset_id: None,
+        credential_policy: Some("none".into()),
+        credential_ref: None,
+    }));
+    let stream = pi_transport::tests::tool_fixture(
+        "analyze-image",
+        serde_json::json!({"path": "截图.png", "prompt": "图里写了什么"}),
+        true,
+    )
+    .await;
+    let (_sender, mut cancel) = watch::channel(false);
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let channel = Channel::new(move |body| {
+        let InvokeResponseBody::Json(body) = body else {
+            panic!("expected JSON");
+        };
+        sender.send(serde_json::from_str(&body).unwrap()).unwrap();
+        Ok(())
+    });
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        forward_stream(
+            &mut cancel,
+            &channel,
+            "analysis-question",
+            stream,
+            Some(&mut guard),
+        ),
+    )
+    .await
+    .expect("analyze_image delegation tool-loop timeout")
+    .unwrap();
+    guard.finish("completed");
+    // The loopback provider saw the delegated sub-request: analysis model,
+    // bounded pixel data as a data URL, and no credential header (none policy).
+    let (headers, body) = provider.request.recv().unwrap();
+    assert!(headers.starts_with("post /v1/chat/completions "), "{headers}");
+    assert!(!headers.contains("authorization:"));
+    assert_eq!(body["model"], "vision-fixture");
+    let wire = body.to_string();
+    assert!(wire.contains("data:image/png;base64,"), "missing image data URL");
+    // The analysis text returns to the model and the audit journal stays
+    // metadata-only (no pixel data anywhere in the snapshot).
+    let mut text = String::new();
+    while let Ok(event) = events.try_recv() {
+        if let Some(delta) = event["delta"].as_str() {
+            text.push_str(delta);
+        }
+    }
+    assert_eq!(text.trim(), "图中写着「你好」两个字。");
+    let snapshot = serde_json::to_value(assistant::test_snapshot(&app, "image-pet")).unwrap();
+    let operations = snapshot["tasks"][0]["operations"].as_array().unwrap();
+    assert_eq!(operations.len(), 1);
+    assert_eq!(operations[0]["tool"], "analyze_image");
+    assert_eq!(operations[0]["ok"], true);
+    assert!(!snapshot.to_string().contains("base64"));
     drop(guard);
     fs::remove_dir_all(app).unwrap();
 }

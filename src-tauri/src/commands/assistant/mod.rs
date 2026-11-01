@@ -545,6 +545,8 @@ pub(crate) struct TaskGuard {
     history_database: Option<PathBuf>,
     history_context: crate::commands::chat_database::history_view::Context,
     initial_permission: String,
+    /// ZP-2026-0159 C：委托分析的模型路线快照；由聊天入口在任务开始时固定。
+    image_analysis: Option<crate::commands::ai::ImageAnalysisRoute>,
     #[cfg(test)]
     search_endpoint: Option<String>,
     finished: bool,
@@ -688,6 +690,7 @@ fn begin_task_at_with_chat_origin(
         history_database: None,
         history_context: crate::commands::chat_database::history_view::Context::capture(),
         initial_permission,
+        image_analysis: None,
         #[cfg(test)]
         search_endpoint: None,
         finished: false,
@@ -710,6 +713,13 @@ impl TaskGuard {
     ) {
         self.history_database = Some(database);
         self.history_context = context;
+    }
+    /// ZP-2026-0159 C：固定本任务的委托分析路线；聊天入口在开始流式请求前设置。
+    pub(crate) fn set_image_analysis(
+        &mut self,
+        route: Option<crate::commands::ai::ImageAnalysisRoute>,
+    ) {
+        self.image_analysis = route;
     }
     pub(crate) fn permission_mode(&self) -> &'static str {
         if self.initial_permission == "full" {
@@ -948,6 +958,7 @@ impl TaskGuard {
             target_identity,
             suite_id: self.suite_id.clone(),
             preferences_root: self.preferences_root.clone(),
+            image_analysis: self.image_analysis.clone(),
         }))
     }
 
@@ -1271,6 +1282,7 @@ pub(crate) struct PreparedFileOperation {
     target_identity: Option<Identity>,
     suite_id: String,
     preferences_root: Option<PathBuf>,
+    image_analysis: Option<crate::commands::ai::ImageAnalysisRoute>,
 }
 struct ExecutionContext {
     operation_id: String,
@@ -1467,6 +1479,9 @@ impl PreparedFileOperation {
         }
     }
     pub(crate) async fn execute_async(self, cancel: &mut watch::Receiver<bool>) -> ToolOutcome {
+        if self.parsed.tool == "analyze_image" {
+            return self.execute_analysis(cancel).await;
+        }
         if self.parsed.tool != "bash" {
             return self.execute(|| *cancel.borrow());
         }
@@ -1489,6 +1504,58 @@ impl PreparedFileOperation {
         ToolOutcome {
             result: self.record(&context, result),
             image: None,
+        }
+    }
+
+    /// ZP-2026-0159 C：委托分析。读取与 view_image 共用同一授权边界和有界
+    /// 解码，然后由原生侧用任务开始时固定的分析路线发起一次无工具子请求。
+    /// 子调用共享父任务的取消信号与等待预算，取消或超时后不产生迟到成功；
+    /// 只有元数据与分析文本进入操作记录，图片字节不落账。
+    async fn execute_analysis(self, cancel: &mut watch::Receiver<bool>) -> ToolOutcome {
+        if let Err(code) = self.ensure_suite_current() {
+            return ToolOutcome::plain(fail(code));
+        }
+        let context = match self.prepare(&|| *cancel.borrow()) {
+            Ok(c) => c,
+            Err(e) => return ToolOutcome::plain(fail(e)),
+        };
+        let record = |result: Value| -> ToolOutcome {
+            ToolOutcome::plain(self.record(&context, result))
+        };
+        // 路线在任务开始时已固定；没有配置时模型侧根本看不到该工具，
+        // 这里兜住越权/迟到调用，给出唯一的可修复终态。
+        let Some(route) = self.image_analysis.clone() else {
+            return record(fail("image-analysis-unconfigured"));
+        };
+        let prompt = self.parsed.args["prompt"].as_str().unwrap_or_default().to_owned();
+        let read = match images::read_image(&self.parsed.path, self.target_identity.as_ref()) {
+            Ok(read) => read,
+            Err(code) => return record(fail(code)),
+        };
+        if *cancel.borrow() {
+            return record(fail("cancelled"));
+        }
+        let payload = images::payload(&read);
+        let delivered_bytes = (payload.base64.len() as u64) * 3 / 4;
+        let analysis = crate::commands::ai::run_image_analysis(
+            &route,
+            &self.task_id,
+            &prompt,
+            &payload,
+            delivered_bytes,
+            cancel,
+        )
+        .await;
+        match analysis {
+            Ok(text) if !text.trim().is_empty() => ToolOutcome {
+                result: self.record(
+                    &context,
+                    images::analysis_value(&self.parsed.path, &read, &text),
+                ),
+                image: None,
+            },
+            Ok(_) => record(fail("image-analysis-empty")),
+            Err(code) => record(fail(code)),
         }
     }
 }

@@ -15,7 +15,62 @@ mod types;
 
 pub(crate) use pi_runtime::check_installed_runtime as check_pi_runtime;
 pub(crate) use pi_runtime::initialize as initialize_pi_runtime;
+pub(crate) use pi_transport::ImageAnalysisRoute;
 pub(crate) use streaming::{cancel_all_streams, cancel_streams_for_window, has_active_streams};
+
+/// ZP-2026-0159 C：assistant broker 内的委托分析子请求入口。父任务的取消
+/// 信号贯穿子 worker；凭据只在原生边界解析，不进入 worker 或工具结果。
+/// 返回分析文本，或一个可修复的单次终态错误码（映射在本模块内完成）。
+/// 子请求计入聊天诊断的低敏摘要；图片字节永不入账。
+pub(crate) async fn run_image_analysis(
+    route: &ImageAnalysisRoute,
+    request_id: &str,
+    prompt: &str,
+    image: &crate::commands::assistant::ImagePayload,
+    delivered_bytes: u64,
+    cancel: &mut tokio::sync::watch::Receiver<bool>,
+) -> Result<String, &'static str> {
+    let started = std::time::Instant::now();
+    chat_diagnostics::record(
+        "image-analysis-start",
+        serde_json::json!({
+            "taskId": request_id,
+            "providerId": route.provider_id,
+            "modelId": route.model_id,
+            "apiFormat": route.api_format,
+            "promptChars": prompt.chars().count(),
+            "deliveredBytes": delivered_bytes,
+        }),
+    );
+    let outcome = pi_transport::analyze_image_with_route(
+        route,
+        request_id,
+        prompt,
+        image,
+        delivered_bytes,
+        cancel,
+    )
+    .await;
+    let elapsed_ms = started.elapsed().as_millis() as u64;
+    match &outcome {
+        Ok(text) => chat_diagnostics::record(
+            "image-analysis-ended",
+            serde_json::json!({"taskId":request_id,"outcome":"ok","elapsedMs":elapsed_ms,"analysisChars":text.chars().count()}),
+        ),
+        Err(error) => chat_diagnostics::record(
+            "image-analysis-ended",
+            serde_json::json!({"taskId":request_id,"outcome":"failed","kind":error.kind,"elapsedMs":elapsed_ms}),
+        ),
+    }
+    outcome
+        .map_err(|error| match error.kind.as_str() {
+            "missing-credential" => "image-analysis-missing-credential",
+            "invalid-credential" => "image-analysis-invalid-credential",
+            "model-unavailable" => "image-analysis-model-unavailable",
+            "image-analysis-cancelled" => "cancelled",
+            _ => "image-analysis-unavailable",
+        })
+}
 
 /// Read-only readiness facts of the private Node runtime for the assistant
 /// authoring check (ZP-2026-0158 A): (status, version, source). No process
@@ -92,6 +147,7 @@ pub(crate) async fn ai_stream_text_chat(
     on_event: tauri::ipc::Channel<streaming::AiStreamEvent>,
     service_preset_id: Option<String>,
     model_supports_images: Option<bool>,
+    image_analysis: Option<streaming::ImageAnalysisRouteArgs>,
 ) -> Result<(), AiChatCommandError> {
     let diagnostic_context = diagnostic_context.unwrap_or_default();
     let conversation_id = diagnostic_context.conversation_id.clone();
@@ -123,6 +179,7 @@ pub(crate) async fn ai_stream_text_chat(
             on_event,
             service_preset_id,
             model_supports_images,
+            image_analysis,
         ))
         .await;
     if let Err(error) = &mut result {
