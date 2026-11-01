@@ -1,0 +1,88 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import type { PetManagementCommand } from './pet-management-contract';
+
+/**
+ * 外部管理通道的 main 执行器 IPC 客户端（ZP-2026-0155）。
+ *
+ * 原生窄管理通道只允许 `main` 窗口扫描、认领与回写；查询结果写 responses、
+ * 写操作终态写 receipts，均由原生侧落盘。与安装 job 客户端同构：invoke 与
+ * 事件监听可注入，便于测试与不同运行时装配。
+ */
+
+export const MANAGEMENT_PENDING_EVENT = 'management-pending';
+
+export interface PetManagementInfo {
+	schemaVersion: number;
+	protocolVersion: number;
+	instanceId: string;
+	runEpoch: number;
+	commands: PetManagementCommand[];
+}
+
+export interface PetManagementClaimedRequest {
+	requestId: string;
+	kind: 'query' | 'write';
+	command: PetManagementCommand;
+	operationId?: string;
+	suiteId?: string;
+	expectedRevision?: number;
+	executionEpoch: number;
+}
+
+export interface PetManagementExecutorRegistration {
+	executorId: string;
+	epoch: number;
+}
+
+export interface PetManagementClient {
+	info(): Promise<PetManagementInfo>;
+	scan(): Promise<{ accepted: number }>;
+	registerExecutor(executorId: string): Promise<PetManagementExecutorRegistration>;
+	claim(executorId: string): Promise<PetManagementClaimedRequest | null>;
+	writeResponse(requestId: string, executorId: string, response: unknown): Promise<void>;
+	complete(operationId: string, executorId: string, receipt: unknown): Promise<void>;
+	onPending(listener: () => void): Promise<UnlistenFn>;
+}
+
+type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
+type Listen = <T>(
+	event: string,
+	handler: (event: { payload: T }) => void,
+) => Promise<UnlistenFn>;
+
+export function createTauriPetManagementClient(
+	call: Invoke = invoke,
+	listenEvent: Listen = listen,
+): PetManagementClient {
+	return {
+		async info() {
+			return await call('management_info') as PetManagementInfo;
+		},
+		async scan() {
+			return await call('management_scan') as { accepted: number };
+		},
+		async registerExecutor(executorId) {
+			return await call('management_register_executor', { executorId }) as PetManagementExecutorRegistration;
+		},
+		async claim(executorId) {
+			try {
+				return await call('management_claim', { executorId }) as PetManagementClaimedRequest | null;
+			} catch (error) {
+				if (String(error).includes('no-pending-request')) {
+					return null;
+				}
+				throw error;
+			}
+		},
+		async writeResponse(requestId, executorId, response) {
+			await call('management_write_response', { requestId, executorId, response });
+		},
+		async complete(operationId, executorId, receipt) {
+			await call('management_complete', { operationId, executorId, receipt });
+		},
+		async onPending(listener) {
+			return await listenEvent<unknown>(MANAGEMENT_PENDING_EVENT, () => listener());
+		},
+	};
+}

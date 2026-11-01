@@ -8,6 +8,8 @@ import { mountPetTheme } from "./pet-theme";
 import { createMountedPetControlSurface } from "./pet-app/control-surface";
 import { createPetAppInitialMountState, PetAppPreferencesBootstrapError, type PetAppInitialMountState } from "./pet-app/initial-mount-state";
 import { startMainInstallExecutor } from "./pet-app/install-executor";
+import { startDefaultPetManagementExecutor } from "./pet-app/management-executor";
+import { createPetSuiteManagementFacade } from "./state/pet-suite-management";
 import { renderInitialPetAppStage } from "./pet-app/initial-rendering";
 import { collectMountedPetAppElements } from "./pet-app/mounted-elements";
 import { createPetAppPreferencesSnapshotController } from "./pet-app/preferences-snapshot";
@@ -750,6 +752,16 @@ export async function mountPetApp(
 		preferencesOperations,
 		installedAssetRegistry,
 	});
+
+	// ZP-2026-0155：main WebView 同时是外部管理通道执行器。查询经套组管理
+	// façade 读取完整快照；写操作复用同一 canonical 提交边界。启动失败只记
+	// 诊断，不影响桌宠主流程。
+	startDefaultPetManagementExecutor(
+		createPetSuiteManagementFacade({
+			service: preferencesService,
+			operations: preferencesOperations,
+		}),
+	);
 
 	attachPetChatActionRuntimeBridge({
 		getAvailableActionTokens: () =>

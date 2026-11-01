@@ -16,6 +16,8 @@ Related: docs/tasks/ready/ZP-2026-0154-assistant-space-management-v1.md, docs/ar
 
 2026-11-01：开工。任务移入 `doing/`，在独立工作树 `.worktrees/zp-2026-0155-pet-management-cli`（分支 `zp-2026-0155-pet-management-cli`）实施。分四个阶段提交：A 契约与套组管理 façade（含提交结果携带 committedRevision 的小幅扩展）；B 原生窄管理通道、main 管理执行器与 `ops:pet-control` 查询/安装兼容；C 切换与删除闭环（含 0154-A 删除依赖切片：canonical 提交边界的助理空间身份保全、任务启动防护与双根探测）；D 集成验收与文档收尾。0154 自身仍位于 `ready/`，其 UI 阶段不受本任务影响。
 
+阶段 A、B 已交付：契约冻结（TS/CLI/Rust 三方同步测试）、façade（含 pinned 幂等探测修复）、原生管理通道（inbox/pending/responses/receipts + 运行代次 + 执行器注册/认领/回写）、main 执行器与 CLI 查询、安装委托与状态查询。写命令（suite-activate / suite-delete）在双侧如实报 unsupported，等待阶段 C 接通。
+
 2026-10-31：用户确认按“轻量管理 CLI，先把查、装、切、删做完整”的方向形成开发文档。本任务位于 `ready/`，当前仅完成调查和实施计划，尚未新增命令或修改运行时代码。用户确认的是首版方向和范围，下文模块拆分、命令拼写与协议字段是实施方案，不是已存在的接口。
 
 目标是让外部 Agent 在应用运行时完成“找到目标实例 → 查看已有桌宠 → 安装新包 → 切换验证 → 删除不再需要的套组 → 查询真实结果”，替代停应用、运行临时脚本、重启的日常操作。
@@ -143,10 +145,10 @@ UI、内置聊天助手和 main 各自持有 repository service，但复用同�
 
 ### B. 查询、安装兼容与传输
 
-- [ ] 实现 `ops:pet-control`、实例管理能力发现和独立窄管理通道；main 执行器接入生命周期。
-- [ ] 实现列表 / 详情与完整分页、revision 变化、空 / 未就绪 / 错误分型。
-- [ ] 安装及安装 status 委托原有实现，验证旧 `ops:install-zpet` 命令、operationId、结果及不自动激活的行为不变。
-- [ ] 验证错误实例、关闭窗口、应用退出、重复扫描和超时，不冷启动、不写入另一实例或回退离线编辑。
+- [x] 实现 `ops:pet-control`、实例管理能力发现和独立窄管理通道；main 执行器接入生命周期。（2026-11-01：`src-tauri/src/commands/pet_management.rs` + `src/pet-app/management-executor.ts` + `ops/pet-control.mjs`；实例描述经可选 `management` 字段发布协议、运行代次、命令白名单与三个交换目录；写命令在阶段 C 接通前由原生与 CLI 双侧如实报 unsupported。）
+- [x] 实现列表 / 详情与完整分页、revision 变化、空 / 未就绪 / 错误分型。（main 执行器持有完整快照，coverage 恒为 full，不引入 128 截断；未就绪 / 套组缺失 / 响应超时 / 实例不可用 / 旧代次 / 跨实例均有独立 code。）
+- [x] 安装及安装 status 委托原有实现，验证旧 `ops:install-zpet` 命令、operationId、结果及不自动激活的行为不变。（`install` / `status --kind install` 直接委托安装 runCommand 与回执读取；install-zpet 测试与扫描扩展测试通过。）
+- [x] 验证错误实例、关闭窗口、应用退出、重复扫描和超时，不冷启动、不写入另一实例或回退离线编辑。（CLI 与原生测试覆盖：未知实例、进程退出、重复投递幂等清理、stale-generation、instance-identity-mismatch、响应超时、inbox/pending 有界与 responses 32 条保留；无 spawn 唤醒路径。隔离实例的端到端复核在阶段 D。）
 
 交付：可发现、可查询、可沿既有路径安装；独立于控制台 / 聊天窗口是否打开。
 

@@ -10,6 +10,7 @@ pub mod diagnostics_database;
 pub mod e2e;
 pub mod hatch_tasks;
 pub(crate) mod install_jobs;
+pub(crate) mod pet_management;
 pub mod native_pet_surface;
 pub mod policy;
 pub mod preferences;

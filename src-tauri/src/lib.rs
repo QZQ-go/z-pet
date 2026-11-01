@@ -3,8 +3,8 @@ mod platform;
 
 use commands::{
     ai, app_data_assets, app_update, assistant, backup, chat_database, diagnostics,
-    diagnostics_database, e2e, hatch_tasks, install_jobs, native_pet_surface, preferences,
-    presence, skills, suite_package, window,
+    diagnostics_database, e2e, hatch_tasks, install_jobs, native_pet_surface, pet_management,
+    preferences, presence, skills, suite_package, window,
 };
 use std::sync::Arc;
 use tauri::{Manager, Url};
@@ -258,6 +258,16 @@ pub fn run() {
                 eprintln!("Failed to initialize application data directory: {code}");
             }
             platform::windowing::init_visibility_state(app);
+            // ZP-2026-0155：先递增管理运行代次并把管理能力并入实例描述，
+            // 再由安装启动扫描统一发布描述；失败时降级为无管理能力的安装 v1。
+            if let Err(error) = commands::pet_management::startup_prepare(app.handle()) {
+                diagnostics::append_native_diagnostic_event(
+                    "startup-pet-management-prepare",
+                    "warn",
+                    &error,
+                );
+                eprintln!("Failed to prepare management channel: {error}");
+            }
             // ZP-2026-0153：启动即对账安装 job（中断的执行回到队列、提交证据
             // 补成终态），并发布本实例的外部投递描述。
             if let Err(error) = commands::install_jobs::startup_scan(app.handle()) {
@@ -267,6 +277,16 @@ pub fn run() {
                     &error,
                 );
                 eprintln!("Failed to reconcile install jobs: {error}");
+            }
+            // ZP-2026-0155：管理通道启动对账：复位遗留 running 受理记录，
+            // 有待处理请求时唤醒 main 管理执行器。
+            if let Err(error) = commands::pet_management::startup_scan(app.handle()) {
+                diagnostics::append_native_diagnostic_event(
+                    "startup-pet-management",
+                    "warn",
+                    &error,
+                );
+                eprintln!("Failed to reconcile management channel: {error}");
             }
             // 诊断库初始化之后启动 dev server 看门狗：孤儿 dev 实例会在
             // devUrl 持续不可达达阈值后记录事件并自动退出（生产构建内
@@ -434,6 +454,12 @@ pub fn run() {
                 install_jobs::install_job_claim,
                 install_jobs::install_job_mark_installing,
                 install_jobs::install_job_complete,
+                pet_management::management_scan,
+                pet_management::management_info,
+                pet_management::management_register_executor,
+                pet_management::management_claim,
+                pet_management::management_write_response,
+                pet_management::management_complete,
                 suite_package::suite_package_source_kind,
                 suite_package::write_suite_package_file,
                 suite_package::read_suite_package_file,
