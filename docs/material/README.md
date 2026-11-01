@@ -48,6 +48,8 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
+- [Agent 主动看图与 OpenBitFun 对标调查](./reports/agent-image-reading-openbitfun-research-2026-11-01.md)：从真实请求确认本地 PNG 被文本 `read` 拒绝，区分已有图片附件与缺失的图片工具结果链路；固定 OpenBitFun v1.0.8 / 当日 main，比较直接看图和独立视觉模型分析两条路线，记录实施建议，尚未实现。
+
 - [交互蓝图工作区验收历史（2026-09-04 – 2026-10-25）](./reports/blueprint-workspace-acceptance-history-2026-09-to-2026-10.md)：ZP-2026-0010 在 demo 验证与工作区建设阶段的 36 次逐项验收存档，含入口 URL、视口、DPR、度量与结论；长期规则已转出到工作区决策日志，本报告只作证据追溯。
 
 - [代码结构与架构健康审查（2026-10-24）](./reports/architecture-health-audit-2026-10-24.md)：对比0109治理基线，四路审查与隔离故障复现；记录20项主要问题、依赖图、门禁与验证限制，并区分新增回归、存量漏项和0112验收阻断。仅审查，未实施修复。
