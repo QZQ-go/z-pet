@@ -2826,31 +2826,35 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		});
 	}
 
+	// 具名回调：dispose/pagehide 时由 handlePageHide 解除 document 捕获监听，
+	// 否则闭包（root/render/session 搜索状态）会随 document 长期保留。
+	function handleDocumentSessionSearchEscape(event: KeyboardEvent): void {
+		if (!root.isConnected) {
+			return;
+		}
+
+		if (event.key !== 'Escape' || (!sessionSearch.isOpen && !sessionSearch.query)) {
+			return;
+		}
+
+		if (!root.querySelector('[data-chat-session-search-dialog]')) {
+			return;
+		}
+
+		// The row menu and session dialogs sit above the search dialog in
+		// the interaction stack; their own handlers consume Escape first.
+		if (root.querySelector('[data-chat-session-menu], [data-chat-rename-dialog], [data-chat-delete-dialog]')) {
+			return;
+		}
+
+		event.preventDefault();
+		event.stopPropagation();
+		closeSessionSearchDialog({ clearQuery: true });
+		render();
+	}
+
 	function bindDocumentSessionSearchEscape(): void {
-		root.ownerDocument.addEventListener('keydown', (event) => {
-			if (!root.isConnected) {
-				return;
-			}
-
-			if (event.key !== 'Escape' || (!sessionSearch.isOpen && !sessionSearch.query)) {
-				return;
-			}
-
-			if (!root.querySelector('[data-chat-session-search-dialog]')) {
-				return;
-			}
-
-			// The row menu and session dialogs sit above the search dialog in
-			// the interaction stack; their own handlers consume Escape first.
-			if (root.querySelector('[data-chat-session-menu], [data-chat-rename-dialog], [data-chat-delete-dialog]')) {
-				return;
-			}
-
-			event.preventDefault();
-			event.stopPropagation();
-			closeSessionSearchDialog({ clearQuery: true });
-			render();
-		}, { capture: true });
+		root.ownerDocument.addEventListener('keydown', handleDocumentSessionSearchEscape, { capture: true });
 	}
 
   function toggleRoutingMenu(menu: PetChatRoutingMenuKind): void {
@@ -3616,6 +3620,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     chatWindow?.removeEventListener('resize', handleViewportChange);
     root.removeEventListener('pointerdown', dismissCompactNavigation);
     root.removeEventListener('keydown', dismissCompactNavigation);
+    root.ownerDocument.removeEventListener('keydown', handleDocumentSessionSearchEscape, { capture: true });
     messageCopyFeedback.dispose();
     replyController.dispose();
     assistant.dispose();

@@ -14,6 +14,7 @@ import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import { defaultAiChatTraceStore } from "../chat/pet-chat-observability";
 import { mountPetConsoleApp } from "./app";
 import type { PetConsoleToastOptions } from "./pet-console-toast";
+import { createTrackedMountRegistry } from "../test-mount-registry";
 import {
 	createStorageStub,
 	createTestAppearance,
@@ -97,8 +98,25 @@ vi.mock("../shell/pet-chat-window", () => ({
 	openPetChatWindow: openPetChatWindowMock,
 }));
 
+const consoleMounts = createTrackedMountRegistry();
+
+/**
+ * 登记式 mount 包装（ZP-2026-0160）：登记每次 mount 的 cleanup，afterEach 兜底
+ * 逆序释放；返回的清理函数保持 `() => void` 接口，手动调用后不重复执行。
+ */
+async function mountApp(
+	root: HTMLElement,
+	options?: Parameters<typeof mountPetConsoleApp>[1],
+) {
+	const cleanup = await mountPetConsoleApp(root, options);
+	return consoleMounts.track(cleanup);
+}
+
 describe("ai-settings-panel", () => {
 	afterEach(() => {
+		// ZP-2026-0160：先逆序释放本用例登记的全部 mount 实例，再恢复 mocks/globals，
+		// 避免全局 listener、订阅与主题句柄跨用例保留旧 root。
+		consoleMounts.releaseAll();
 		defaultAiChatTraceStore.clear();
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
@@ -113,7 +131,7 @@ describe("ai-settings-panel", () => {
 		const storage = createStorageStub();
 		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai&aiSetup=first-run");
 
-		const cleanup = await mountPetConsoleApp(root, {
+		const cleanup = await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -127,7 +145,7 @@ describe("ai-settings-panel", () => {
 		cleanup();
 		root.replaceChildren();
 		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai");
-		const secondCleanup = await mountPetConsoleApp(root, {
+		const secondCleanup = await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -144,13 +162,13 @@ describe("ai-settings-panel", () => {
 		storage.setItem(AI_FIRST_RUN_SETUP_BROWSER_STORAGE_KEY, JSON.stringify({ status: "deferred" }));
 		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai&aiSetup=first-run");
 		const root = document.createElement("div");
-		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage, aiSettingsStore });
+		const cleanup = await mountApp(root, { appearance: createTestAppearance(), storage, aiSettingsStore });
 		expect(root.querySelector("[data-ai-service-preset-chooser]")).not.toBeNull();
 		expect(Array.from(root.querySelectorAll<HTMLElement>("[data-ai-saved-service-choose]")).map((button) => button.dataset.aiSavedServiceChoose)).toContain(emptyService.id);
 		expect(JSON.parse(storage.getItem(AI_FIRST_RUN_SETUP_BROWSER_STORAGE_KEY) ?? "{}").status).toBe("deferred");
 		cleanup();
 		aiSettingsStore.saveConfiguration({ ...emptyService, models: [{ id: "disabled", added: true, enabled: false, source: "manual" }] });
-		const configuredCleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage, aiSettingsStore });
+		const configuredCleanup = await mountApp(root, { appearance: createTestAppearance(), storage, aiSettingsStore });
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		expect(root.querySelector("[data-ai-model-overview]")?.textContent).toContain("disabled");
 		configuredCleanup();
@@ -162,7 +180,7 @@ describe("ai-settings-panel", () => {
 		aiSettingsStore.saveConfiguration({ ...configuration, models: [] });
 		const root = document.createElement("div");
 		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai");
-		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore });
+		const cleanup = await mountApp(root, { appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore });
 		expect(root.querySelector("[data-ai-first-run-setup]")).toBeNull();
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		expect(root.querySelector("[data-ai-model-overview]")?.textContent).not.toContain("deleted");
@@ -176,7 +194,7 @@ describe("ai-settings-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -285,7 +303,7 @@ describe("ai-settings-panel", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -320,7 +338,7 @@ describe("ai-settings-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -366,7 +384,7 @@ describe("ai-settings-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -601,7 +619,7 @@ describe("ai-settings-panel", () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -634,7 +652,7 @@ describe("ai-settings-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -667,7 +685,7 @@ describe("ai-settings-panel", () => {
 			"openai-compatible": "stored-compatible-key",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -800,7 +818,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://rehdasu.cn/v1",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -873,7 +891,7 @@ describe("ai-settings-panel", () => {
 		aiSettingsStore.recordConnectionTest(withKey.id, { modelId: "model-a", testedAt: "2026-09-27T08:00:00.000Z", ok: false, errorKind: "invalid-credential" }, failedRevision);
 
 		let nextResultOk = false;
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -931,7 +949,7 @@ describe("ai-settings-panel", () => {
 		});
 		await aiCredentialStore.setCredential(configuration.credentialRef, "private-secret");
 		const calls: unknown[] = [];
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -971,7 +989,7 @@ describe("ai-settings-panel", () => {
 		expect(JSON.stringify(calls)).not.toContain("private-secret");
 
 		const unavailableRoot = document.createElement("div");
-		await mountPetConsoleApp(unavailableRoot, {
+		await mountApp(unavailableRoot, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1007,7 +1025,7 @@ describe("ai-settings-panel", () => {
 			await aiCredentialStore.setCredential(configuration.credentialRef, "responses-test-key");
 
 			const pendingResults: Array<(diagnostic: AiConnectionDiagnostic) => void> = [];
-			await mountPetConsoleApp(root, {
+			await mountApp(root, {
 				appearance: createTestAppearance(),
 				storage,
 				aiSettingsStore,
@@ -1096,7 +1114,7 @@ describe("ai-settings-panel", () => {
 		const missingKey = aiSettingsStore.saveConfiguration({ providerId: "anthropic", serviceName: "No Key", modelId: "model-b" });
 		await aiCredentialStore.setCredential(ready.credentialRef, "stored-key");
 
-		const cleanup = await mountPetConsoleApp(root, {
+		const cleanup = await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1166,7 +1184,7 @@ describe("ai-settings-panel", () => {
 		});
 		await aiCredentialStore.setCredential(codingOnGeneral.credentialRef, "stored-key");
 
-		const cleanup = await mountPetConsoleApp(root, {
+		const cleanup = await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1215,7 +1233,7 @@ describe("ai-settings-panel", () => {
 			revision,
 		);
 
-		const cleanup = await mountPetConsoleApp(root, {
+		const cleanup = await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1253,7 +1271,7 @@ describe("ai-settings-panel", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		aiSettingsStore.saveConfiguration({ providerId: "openai", modelId: "gpt-4o-mini" });
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1283,7 +1301,7 @@ describe("ai-settings-panel", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		aiSettingsStore.saveConfiguration({ providerId: "openai", modelId: "gpt-4o-mini" });
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1325,7 +1343,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://rehdasu.cn/v1",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1434,7 +1452,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://rehdasu.cn/v1",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1502,7 +1520,7 @@ describe("ai-settings-panel", () => {
 		vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore();
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1531,7 +1549,7 @@ describe("ai-settings-panel", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiCredentialStore = createMemoryAiCredentialStore();
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1633,7 +1651,7 @@ describe("ai-settings-panel", () => {
 			throw new Error("Expected seeded AI configuration");
 		}
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1682,7 +1700,7 @@ describe("ai-settings-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1743,7 +1761,7 @@ describe("ai-settings-panel", () => {
 			modelId: "gpt-4o-mini",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1799,7 +1817,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://opencode.ai/inference/go/openai/v1",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1840,7 +1858,7 @@ describe("ai-settings-panel", () => {
 			modelId: "gemini-2.5-flash",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1897,7 +1915,7 @@ describe("ai-settings-panel", () => {
 		const calls: unknown[] = [];
 		const aiSettingsStore = createMemoryAiSettingsStore();
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1960,7 +1978,7 @@ describe("ai-settings-panel", () => {
 		const calls: unknown[] = [];
 		const aiCredentialStore = createMemoryAiCredentialStore();
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiCredentialStore,
@@ -2011,7 +2029,7 @@ describe("ai-settings-panel", () => {
 	  vi.stubGlobal("localStorage", storage);
 		const calls: unknown[] = [];
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiModelDiscoverer(input) {
@@ -2063,7 +2081,7 @@ describe("ai-settings-panel", () => {
 	  vi.stubGlobal("localStorage", storage);
 		const calls: unknown[] = [];
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiModelDiscoverer(input) {
@@ -2110,7 +2128,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://anthropic-compatible.example/v1",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2159,7 +2177,7 @@ describe("ai-settings-panel", () => {
 			modelId: "gemini-2.5-flash",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2186,7 +2204,7 @@ describe("ai-settings-panel", () => {
 			modelId: "gpt-4.1-mini",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2217,7 +2235,7 @@ describe("ai-settings-panel", () => {
 			apiFormat: "openai-responses",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2244,7 +2262,7 @@ describe("ai-settings-panel", () => {
 			apiFormat: "openai-responses",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2288,7 +2306,7 @@ describe("ai-settings-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -2334,7 +2352,7 @@ describe("ai-settings-panel", () => {
 		const aiCredentialStore = createMemoryAiCredentialStore();
 		const aiConnectionTester = vi.fn();
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2415,7 +2433,7 @@ describe("ai-settings-panel", () => {
 			deleteCredential,
 		};
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2456,7 +2474,7 @@ describe("ai-settings-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -2531,7 +2549,7 @@ describe("ai-settings-panel", () => {
 		});
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2562,7 +2580,7 @@ describe("ai-settings-panel", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiCredentialStore = createMemoryAiCredentialStore();
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2627,7 +2645,7 @@ describe("ai-settings-panel", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiCredentialStore = createMemoryAiCredentialStore();
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2737,7 +2755,7 @@ describe("ai-settings-panel", () => {
 		vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore();
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2793,7 +2811,7 @@ describe("ai-settings-panel", () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -2825,7 +2843,7 @@ describe("ai-settings-panel", () => {
 		vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore();
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2911,7 +2929,7 @@ describe("ai-settings-panel", () => {
 		});
 		await aiCredentialStore.setCredential(savedDeepseek.credentialRef, "deepseek-key");
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2997,7 +3015,7 @@ describe("ai-settings-panel", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiCredentialStore = createMemoryAiCredentialStore();
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -3084,7 +3102,7 @@ describe("ai-settings-panel", () => {
 		const calls: unknown[] = [];
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(), storage, aiSettingsStore, aiCredentialStore,
 			aiConnectionTester: async (input) => {
 				calls.push(input);
@@ -3119,7 +3137,7 @@ describe("ai-settings-panel", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiCredentialStore = createMemoryAiCredentialStore();
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -3193,7 +3211,7 @@ describe("ai-settings-panel", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiCredentialStore = createMemoryAiCredentialStore();
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -3257,7 +3275,7 @@ describe("ai-settings-panel", () => {
 		const aiCredentialStore = createMemoryAiCredentialStore();
 		await aiCredentialStore.setCredential(codingConnection.credentialRef, "zhipu-coding-key");
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -3303,7 +3321,7 @@ describe("ai-settings-panel", () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore: createMemoryAiSettingsStore(),
@@ -3338,7 +3356,7 @@ describe("ai-settings-panel", () => {
 	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore();
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -3410,7 +3428,7 @@ describe("ai-settings-panel", () => {
 	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore();
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -3468,7 +3486,7 @@ describe("ai-settings-panel", () => {
 		});
 		aiCredentialStore.setCredential = setCredential;
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -3545,7 +3563,7 @@ describe("ai-settings-panel", () => {
 			throw new Error("keychain unavailable");
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -3597,7 +3615,7 @@ describe("ai-settings-panel", () => {
 		});
 		aiSettingsStore.flush = flush;
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -3645,7 +3663,7 @@ describe("ai-settings-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -3668,7 +3686,7 @@ describe("ai-settings-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -3732,7 +3750,7 @@ describe("ai-settings-panel", () => {
 		const initialSnapshot = aiSettingsStore.getSnapshot();
 		const initialConfigurations = aiSettingsStore.getConfigurations();
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -3762,7 +3780,7 @@ describe("ai-settings-panel", () => {
 			modelId: "gpt-4o-mini",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -3805,7 +3823,7 @@ describe("ai-settings-panel", () => {
 		const activeConfigurationId = aiSettingsStore.getActiveConfigurationId();
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		const cleanup = await mountPetConsoleApp(root, {
+		const cleanup = await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -3886,7 +3904,7 @@ describe("ai-settings-panel", () => {
 			aiSettingsStore.getConfigurations()[0]?.id ?? "",
 		);
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -4011,7 +4029,7 @@ describe("ai-settings-panel", () => {
 		// 旧 provider id fallback key：删除连接勾选清理时应一并移除。
 		aiCredentialStore.setCredential("openai-compatible", "legacy-provider-key");
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -4075,7 +4093,7 @@ describe("ai-settings-panel", () => {
 			},
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -4096,7 +4114,7 @@ describe("ai-settings-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiFailureDiagnosticsProvider: async () => [
@@ -4132,7 +4150,7 @@ describe("ai-settings-panel", () => {
 		const emptyRoot = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await mountPetConsoleApp(emptyRoot, {
+		await mountApp(emptyRoot, {
 			appearance: createTestAppearance(),
 			storage,
 			aiFailureDiagnosticsProvider: async () => [],
@@ -4146,7 +4164,7 @@ describe("ai-settings-panel", () => {
 		const partialRoot = document.createElement("div");
 		const partialStorage = createStorageStub();
 		vi.stubGlobal("localStorage", partialStorage);
-		await mountPetConsoleApp(partialRoot, {
+		await mountApp(partialRoot, {
 			appearance: createTestAppearance(),
 			storage: partialStorage,
 			aiFailureDiagnosticsProvider: async () => [
@@ -4178,7 +4196,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.example.com/v1",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -4269,7 +4287,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.example.com/v1",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -4397,7 +4415,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.example.com/v1",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -4466,7 +4484,7 @@ describe("ai-settings-panel", () => {
 			],
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -4530,7 +4548,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://opencode.ai/inference/go/openai/v1",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -4584,7 +4602,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.anthropic.com/v1",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -4626,7 +4644,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.example.com/v1",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -4712,7 +4730,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.example.com/v1",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -4778,7 +4796,7 @@ describe("ai-settings-panel", () => {
 			},
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -4825,7 +4843,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.example.com/v1",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -4867,7 +4885,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.example.com/v1",
 		});
 
-		await mountPetConsoleApp(root, {
+		await mountApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
