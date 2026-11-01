@@ -1,7 +1,7 @@
 {
   "format": "zpet-production-skill-sync",
   "version": 1,
-  "productionVersion": 1,
+  "productionVersion": 2,
   "target": "app",
   "files": [
     {
@@ -118,10 +118,10 @@
     },
     {
       "path": "references/tools-app.md",
-      "sha256": "6ce423b1194968e6aa8fd91dc79854aa5fcf70f2a6bcfae620f28d4a33463587",
+      "sha256": "f1a009d68d074ea45809698c40c0693a5c8bfcc13b8842a3f5220ac83ee81528",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools-app.md",
-        "sha256": "6ce423b1194968e6aa8fd91dc79854aa5fcf70f2a6bcfae620f28d4a33463587"
+        "sha256": "f1a009d68d074ea45809698c40c0693a5c8bfcc13b8842a3f5220ac83ee81528"
       }
     },
     {
@@ -142,10 +142,10 @@
     },
     {
       "path": "SKILL.md",
-      "sha256": "a652bb42bd379bfeeb4a7cdf4b2e8735f9d7f0dbb2ff1815b7bc2069238e328c",
+      "sha256": "2de64c66000c897393a6b9178f245253e67fe9b81fa7f272075c1f369d047bbb",
       "source": {
         "path": ".agents/skills/zpet-character-production/SKILL.md",
-        "sha256": "7dd2ad907ced92eb17654c960f99b32429bd6356759714ae75c4d63497ed42e0"
+        "sha256": "517531662bd26352c87a7805d05aae86e01aa6fcc36df8021f6ec21b7ae36604"
       }
     }
   ]

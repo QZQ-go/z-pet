@@ -30,7 +30,9 @@ Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/
 
 2026-11-02（续五）：D 附件交接落地——第 22 个应用工具 `authoring_attach_image`（凭 storageRef 身份校验、≤8 MiB、原子写 authoring/inputs/、sha256/bytes/mediaType artifact 身份、幂等与冲突拒绝）；Rust 551、worker 150、全量门禁通过。D 节 bullet 1/2/3 全部勾选，剩余：`skill_run` 工作区 inputs、真实 provider 同轮实测（E）。
 
-下一步：E 的 M2 集成与干净发行验收（真实 provider 下图片+工具同轮、attach→skill_run inputs→v2 包全链）；B 的受管 Python 交付（发行方式待维护者确认）与真实受管 Python 执行链；C 按 0152 并行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
+2026-11-02（续六）：内置制作 Skill 应用适配更新——`tools-app.md` 的安装状态查询、就绪检查、附件交接、受管脚本与作者 workspace 边界全部改为当前真实能力（v2 构包/导出如实标注缺失），Skill 版本升 2 并经 `skills:sync`/`skills:check` 同步到 core+app；E 第一条 bullet 的应用适配半边完成。Rust 552、vitest 5370、build 通过。
+
+下一步：E 的 M2 集成与干净发行验收（真实 provider 下图片+工具同轮、attach→skill_run inputs→v2 包全链）；B 的受管 Python 交付（发行方式待维护者确认）与同源同步脚本扩展；C 按 0152 并行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
 
 推荐下一步先交付“就绪检查 + 通用 Skill 资源执行”，同时推进 ZP-2026-0152 的可分发构包器和本计划的图片/安装交接。
 
@@ -112,7 +114,7 @@ M2 不依赖抠图：现有工具的 rembg 是基础依赖，需要评估拆为�
 
 ### B. Skill 资源与脚本执行（M1）
 
-2026-11-02 第一阶段已实现 `skill_run` 执行链（快照 + 受管 Node + 监管）；受管 Python 交付与完整验收矩阵见摘要“剩余”。
+2026-11-02 第一阶段已实现 `skill_run` 执行链（快照 + 受管 Node + 监管）；受管 Python 交付与完整验收矩阵见摘要“剩余”。2026-11-02（续）：内置制作 Skill 的应用适配已按 B/D 现状更新——`tools-app.md` 不再教“不要发明 `suite_package_status`”，改为 pending 后用 `suite_package_status(operationId)` 查终态（有界查询、重启后仍可查、不重复提交）；新增就绪检查 `authoring_check`、附件交接 `authoring_attach_image`、受管脚本 `skill_run`（含 `inputs` 只接受 `authoring/inputs/`）的适配说明，并如实标注 v2 构包/导出仍无入口。Skill 版本升 `x-zpet-production-version: 2`，`skills:sync`/`skills:check` 通过（core+app 两侧已同步）。
 
 - [x] 支持按已注册 skillId、revision 和相对路径读取/准备必要资源，包含 scripts、references、JSON、模板与 assets；文本有分页/大小预算，图片经 D 的有界查看入口。
 - [x] 由 native 准备保持相对目录结构的资源快照，copy 导入使用导入副本，link/global 源固定本次版本；输出进入当前桌宠作者 workspace，不覆盖 registry 来源。
