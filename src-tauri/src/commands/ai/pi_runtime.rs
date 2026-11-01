@@ -412,6 +412,70 @@ pub(super) async fn resolve_operation_worker(
     Ok((node, operation))
 }
 
+/// Read-only authoring readiness probe of the private Node runtime
+/// (ZP-2026-0158 A). The runtime manifest pins the version, so no process is
+/// spawned. Returns (status, version, source):
+/// - `ready` (version, `bundled`|`explicit`) when a manifest-pinned or
+///   explicitly configured runtime file exists;
+/// - `version-mismatch` when the manifest declares an unsupported Node line;
+/// - `missing` when declared but the binary is absent;
+/// - `unknown` when the manifest or executable context cannot be read.
+pub(super) fn authoring_node_fact() -> (&'static str, Option<String>, Option<&'static str>) {
+    match explicit_node_path(read_config().unwrap_or_default()) {
+        // An explicit override is verified read-only; its real version would
+        // require a spawn, so it stays unknown rather than guessed.
+        Ok(Some(_path)) => ("ready", None, Some("explicit")),
+        Ok(None) => match (worker_path(), std::env::current_exe()) {
+            (Ok(worker), Ok(executable)) => {
+                authoring_bundled_node_fact(&worker, &executable, cfg!(debug_assertions))
+            }
+            _ => ("unknown", None, None),
+        },
+        Err(_) => ("missing", None, None),
+    }
+}
+
+fn authoring_bundled_node_fact(
+    worker: &Path,
+    executable: &Path,
+    allow_checkout: bool,
+) -> (&'static str, Option<String>, Option<&'static str>) {
+    let Some(directory) = worker.parent() else {
+        return ("unknown", None, None);
+    };
+    let Ok(manifest) = read_manifest(directory) else {
+        return ("unknown", None, None);
+    };
+    let Some(version) = manifest.node.version.clone() else {
+        return ("unknown", None, None);
+    };
+    let version = format!("v{version}");
+    if !supported_version(&version) {
+        return ("version-mismatch", Some(version), None);
+    }
+    let Some((target, binary_name)) = bundled_target() else {
+        return ("unknown", None, None);
+    };
+    // Mirrors bundled_node_at's read-only location rules: the app sibling
+    // first, then the checkout mirror for development executables only.
+    let sibling = executable
+        .parent()
+        .map(|parent| parent.join(binary_name));
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("binaries")
+        .join(format!(
+            "zpet-node-{target}{}",
+            if cfg!(windows) { ".exe" } else { "" }
+        ));
+    let located = sibling.is_some_and(|path| path.is_file())
+        || (allow_checkout && checkout_executable(executable) && checkout.is_file());
+    if located {
+        ("ready", Some(version), Some("bundled"))
+    } else {
+        ("missing", Some(version), None)
+    }
+}
+
 #[cfg(test)]
 pub(super) fn use_test_resources(directory: PathBuf) {
     let configured = RESOURCE_DIRECTORY.get_or_init(|| directory.clone());
@@ -675,8 +739,67 @@ mod tests {
     }
 
     #[test]
-    fn installed_resources_and_development_fallback_follow_the_host_layout() {
-        if cfg!(windows) {
+    fn authoring_node_fact_separates_ready_missing_and_version_mismatch() {
+        let Some((target, binary_name)) = bundled_target() else {
+            return;
+        };
+        let root = std::env::temp_dir().join(format!(
+            "zpet-authoring-node-{}-{:x}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let (resources, executable) = if cfg!(windows) {
+            (root.join("installed/pi"), root.join("installed/z-pet.exe"))
+        } else {
+            (
+                root.join("z-pet.app/Contents/Resources/pi"),
+                root.join("z-pet.app/Contents/MacOS/z-pet"),
+            )
+        };
+        let node = executable.with_file_name(binary_name);
+        std::fs::create_dir_all(&resources).unwrap();
+        std::fs::create_dir_all(node.parent().unwrap()).unwrap();
+        let manifest = serde_json::json!({
+            "schemaVersion": 1, "protocolVersion": 6, "sdkVersion": SDK_VERSION,
+            "entrypoint": "worker.mjs", "files": {},
+            "node": { "bundled": true, "version": "24.21.0", "target": target, "executable": binary_name }
+        });
+        let manifest_path = resources.join("runtime-manifest.json");
+        std::fs::write(&manifest_path, manifest.to_string()).unwrap();
+        let worker = resources.join("worker.mjs");
+
+        // Declared but absent binary: missing with the pinned version.
+        assert_eq!(
+            authoring_bundled_node_fact(&worker, &executable, false),
+            ("missing", Some("v24.21.0".to_owned()), None)
+        );
+        std::fs::write(&node, b"fixture; not executed").unwrap();
+        assert_eq!(
+            authoring_bundled_node_fact(&worker, &executable, false),
+            ("ready", Some("v24.21.0".to_owned()), Some("bundled"))
+        );
+        // A manifest Node line outside the supported range is a mismatch.
+        let mut changed = manifest.clone();
+        changed["node"]["version"] = serde_json::json!("25.0.0");
+        std::fs::write(&manifest_path, changed.to_string()).unwrap();
+        assert_eq!(
+            authoring_bundled_node_fact(&worker, &executable, false),
+            ("version-mismatch", Some("v25.0.0".to_owned()), None)
+        );
+        // An unreadable manifest is unknown, never a guess.
+        std::fs::remove_file(&manifest_path).unwrap();
+        assert_eq!(
+            authoring_bundled_node_fact(&worker, &executable, false),
+            ("unknown", None, None)
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn installed_resources_and_development_fallback_follow_the_host_layout() {        if cfg!(windows) {
             let executable = Path::new(r"C:\Program Files\z-pet\z-pet.exe");
             assert_eq!(
                 installed_resource_directory(executable),

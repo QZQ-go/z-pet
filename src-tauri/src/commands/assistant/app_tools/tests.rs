@@ -368,6 +368,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
         hatch_root: None,
         platform: "darwin",
         app_version: "0.1.0",
+        authoring: authoring::AuthoringProbes::undetermined(),
     };
     let parsed = ParsedAppTool::new("skills_list", &json!({})).unwrap();
     assert_eq!(parsed.name, "skills_list");
@@ -389,7 +390,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert!(loaded.get("directoryPath").is_none());
     assert!(valid_result("skills_load", &loaded));
     let capabilities = execute_local(&LocalExecution::Capabilities, &context);
-    assert_eq!(capabilities["toolVersion"], json!(6));
+    assert_eq!(capabilities["toolVersion"], json!(7));
     assert!(capabilities["capabilities"]
         .as_array()
         .unwrap()
@@ -408,6 +409,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
         hatch_root: None,
         platform: "darwin",
         app_version: "0.1.0",
+        authoring: authoring::AuthoringProbes::undetermined(),
     };
     let failed = execute_local(&LocalExecution::SkillList, &unavailable);
     assert_eq!(failed["ok"], json!(false));
@@ -437,6 +439,7 @@ fn hatch_local_tools_report_status_and_deliver_packages() {
         hatch_root: Some(hatch_root),
         platform: "darwin",
         app_version: "0.1.0",
+        authoring: authoring::AuthoringProbes::undetermined(),
     };
 
     // prepare_install delivers the finished package into this pet's inbox.
@@ -484,6 +487,7 @@ fn hatch_local_tools_without_root_fail_closed() {
         hatch_root: None,
         platform: "darwin",
         app_version: "0.1.0",
+        authoring: authoring::AuthoringProbes::undetermined(),
     };
     let result = execute_local(
         &LocalExecution::HatchStatus("hatch-abc123".to_owned()),
@@ -491,6 +495,248 @@ fn hatch_local_tools_without_root_fail_closed() {
     );
     assert_eq!(result["ok"], json!(false));
     assert_eq!(result["code"], json!("hatch-unavailable"));
+}
+
+// ---- Authoring readiness (ZP-2026-0158 A) ----
+
+const AUTHORING_READINESS_FIXTURE: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../contracts/authoring-readiness.v1.json"
+));
+
+fn authoring_probes() -> authoring::AuthoringProbes {
+    authoring::AuthoringProbes {
+        node_status: "ready",
+        node_version: Some("v24.21.0".to_owned()),
+        node_source: Some("bundled"),
+        hatch_status: "missing",
+        provider_status: "not-configured",
+        provider_credential_present: false,
+    }
+}
+
+fn authoring_skills_env(
+    temp: &tempfile::TempDir,
+    skill_body: Option<&str>,
+) -> crate::commands::skills::SkillsEnv {
+    let builtin_root = temp.path().join("builtin");
+    if let Some(body) = skill_body {
+        let skill_dir = builtin_root.join("zpet-character-production");
+        std::fs::create_dir_all(&skill_dir).expect("builtin skill dir");
+        std::fs::write(skill_dir.join("SKILL.md"), body).expect("skill md");
+    }
+    crate::commands::skills::SkillsEnv {
+        root: temp.path().join("skills"),
+        builtin_root: Some(builtin_root),
+        global_roots: Vec::new(),
+    }
+}
+
+const READY_SKILL_BODY: &str =
+    "---\nname: zpet-character-production\ndescription: Hatch a pet.\n---\nSteps";
+
+#[test]
+fn authoring_check_reports_staged_readiness() {
+    let temp = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
+    let context = LocalContext {
+        workspace: PathBuf::new(),
+        preferences_root: None,
+        skills_env: Some(authoring_skills_env(&temp, Some(READY_SKILL_BODY))),
+        suite_id: Some("pet-1".to_owned()),
+        hatch_root: None,
+        platform: "darwin",
+        app_version: "0.1.0",
+        authoring: authoring_probes(),
+    };
+    let parsed = ParsedAppTool::new("authoring_check", &json!({})).unwrap();
+    assert_eq!(parsed.name, "authoring_check");
+    assert!(!is_host_tool("authoring_check"));
+    assert!(!is_semantic_side_effect("authoring_check"));
+    let result = execute_local(&LocalExecution::AuthoringCheck, &context);
+    assert_eq!(result["ok"], json!(true));
+    assert_eq!(result["readinessVersion"], json!(1));
+    let phases = result["phases"].as_array().expect("phases");
+    assert_eq!(phases.len(), 6);
+    assert_eq!(phases[0]["phase"], json!("skill"));
+    assert_eq!(phases[0]["status"], json!("ready"));
+    assert_eq!(
+        phases[0]["skillId"],
+        json!("builtin/zpet-character-production")
+    );
+    let fingerprint = phases[0]["fingerprint"].as_str().expect("fingerprint");
+    assert_eq!(fingerprint.len(), 64);
+    assert!(fingerprint.chars().all(|c| c.is_ascii_hexdigit()));
+    assert_eq!(phases[1]["phase"], json!("runtime-managed-python"));
+    assert_eq!(phases[1]["status"], json!("missing"));
+    assert_eq!(phases[2]["status"], json!("ready"));
+    assert_eq!(phases[2]["version"], json!("v24.21.0"));
+    assert_eq!(phases[2]["source"], json!("bundled"));
+    assert_eq!(phases[3]["status"], json!("missing"));
+    assert_eq!(phases[3]["component"], json!("hatch-cli"));
+    assert_eq!(phases[4]["phase"], json!("image-input"));
+    assert_eq!(phases[4]["status"], json!("unsupported"));
+    assert_eq!(phases[5]["status"], json!("not-configured"));
+    assert_eq!(phases[5]["credentialPresent"], json!(false));
+    assert!(valid_result("authoring_check", &result));
+    // Read-only projection: no filesystem paths ever enter the result.
+    let serialized = result.to_string();
+    assert!(!serialized.contains(
+        temp.path()
+            .to_str()
+            .expect("temp path utf8")
+    ));
+}
+
+#[test]
+fn authoring_check_distinguishes_skill_phase_states() {
+    // A missing registry environment reports unknown instead of guessing.
+    let unknown = LocalContext {
+        workspace: PathBuf::new(),
+        preferences_root: None,
+        skills_env: None,
+        suite_id: None,
+        hatch_root: None,
+        platform: "darwin",
+        app_version: "0.1.0",
+        authoring: authoring_probes(),
+    };
+    let result = execute_local(&LocalExecution::AuthoringCheck, &unknown);
+    assert_eq!(result["phases"][0]["status"], json!("unknown"));
+    assert_eq!(result["phases"][0]["fingerprint"], json!(null));
+    assert!(valid_result("authoring_check", &result));
+
+    // Present builtin root without the authoring skill is missing.
+    let temp = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
+    let missing = LocalContext {
+        skills_env: Some(authoring_skills_env(&temp, None)),
+        ..unknown.clone()
+    };
+    let result = execute_local(&LocalExecution::AuthoringCheck, &missing);
+    assert_eq!(result["phases"][0]["status"], json!("missing"));
+    assert_eq!(result["phases"][0]["fingerprint"], json!(null));
+    assert!(valid_result("authoring_check", &result));
+
+    // A discovered skill with invalid frontmatter is not-ready, and the
+    // revision stays unpinned.
+    let temp = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
+    let not_ready = LocalContext {
+        skills_env: Some(authoring_skills_env(
+            &temp,
+            Some("No frontmatter body only"),
+        )),
+        ..unknown
+    };
+    let result = execute_local(&LocalExecution::AuthoringCheck, &not_ready);
+    assert_eq!(result["phases"][0]["status"], json!("not-ready"));
+    assert_eq!(result["phases"][0]["fingerprint"], json!(null));
+    assert!(valid_result("authoring_check", &result));
+}
+
+#[test]
+fn authoring_check_follows_the_shared_readiness_fixture() {
+    let fixture: Value =
+        serde_json::from_str(AUTHORING_READINESS_FIXTURE).expect("fixture json");
+    let example = &fixture["resultExample"];
+    assert!(valid_result("authoring_check", example));
+    for case in fixture["invalidResults"]
+        .as_array()
+        .expect("invalid results")
+    {
+        assert!(
+            !valid_result("authoring_check", &case["result"]),
+            "fixture case {} must be rejected",
+            case["id"]
+        );
+    }
+    // The frozen phase order in the contract matches the validator.
+    let phases: Vec<&str> = fixture["phases"]
+        .as_array()
+        .expect("contract phases")
+        .iter()
+        .map(|phase| phase["phase"].as_str().expect("phase name"))
+        .collect();
+    assert_eq!(phases, authoring::AUTHORING_PHASES.to_vec());
+}
+
+#[test]
+fn authoring_provider_probe_reports_presence_without_values() {
+    let temp = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
+    let credentials = temp.path().join("credentials.json");
+    std::fs::write(
+        &credentials,
+        serde_json::json!({
+            "version": 1,
+            "providers": {
+                "hatch-provider:email": {"type": "apiKey", "value": "super-secret-email"},
+                "hatch-provider:password": {"type": "apiKey", "value": "super-secret-password"}
+            }
+        })
+        .to_string(),
+    )
+    .expect("credentials");
+    let (status, present) = authoring::provider_probe_from_file(&credentials);
+    assert_eq!((status, present), ("configured", true));
+
+    let temp = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
+    let credentials = temp.path().join("credentials.json");
+    std::fs::write(
+        &credentials,
+        serde_json::json!({
+            "version": 1,
+            "providers": {
+                "hatch-provider:email": {"type": "apiKey", "value": "super-secret-email"}
+            }
+        })
+        .to_string(),
+    )
+    .expect("credentials");
+    assert_eq!(
+        authoring::provider_probe_from_file(&credentials),
+        ("not-configured", false)
+    );
+
+    let temp = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
+    let credentials = temp.path().join("credentials.json");
+    std::fs::write(&credentials, "{ not json").expect("credentials");
+    assert_eq!(
+        authoring::provider_probe_from_file(&credentials),
+        ("unknown", false)
+    );
+
+    // A configured provider never leaks its values into the model result.
+    let temp = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
+    let credentials = temp.path().join("credentials.json");
+    std::fs::write(
+        &credentials,
+        serde_json::json!({
+            "version": 1,
+            "providers": {
+                "hatch-provider:email": {"type": "apiKey", "value": "super-secret-email"},
+                "hatch-provider:password": {"type": "apiKey", "value": "super-secret-password"}
+            }
+        })
+        .to_string(),
+    )
+    .expect("credentials");
+    let (provider_status, provider_credential_present) =
+        authoring::provider_probe_from_file(&credentials);
+    let context = LocalContext {
+        workspace: PathBuf::new(),
+        preferences_root: None,
+        skills_env: None,
+        suite_id: None,
+        hatch_root: None,
+        platform: "darwin",
+        app_version: "0.1.0",
+        authoring: authoring::AuthoringProbes {
+            provider_status,
+            provider_credential_present,
+            ..authoring_probes()
+        },
+    };
+    let result = execute_local(&LocalExecution::AuthoringCheck, &context);
+    let serialized = result.to_string();
+    assert!(!serialized.contains("super-secret"));
 }
 
 use super::super::inbox;
@@ -669,7 +915,7 @@ async fn local_inbox_status_tool_executes_and_records_an_operation() {
 fn successful_audit_result(tool: &str) -> Value {
     let payload = match tool {
         "app_list_capabilities" => {
-            json!({"toolVersion": 5, "appVersion": "test", "platform": "darwin", "capabilities": []})
+            json!({"toolVersion": 7, "appVersion": "test", "platform": "darwin", "capabilities": []})
         }
         "app_explain_workflow" => {
             json!({"workflow": "import-pet-package", "steps": ["raw-step-marker"]})
@@ -708,6 +954,16 @@ fn successful_audit_result(tool: &str) -> Value {
         "pet_hatch_status" | "pet_hatch_cancel" => {
             json!({"task": {"taskId": "hatch-abc123", "status": if tool == "pet_hatch_cancel" { "cancelled" } else { "running" }, "phase": "generate", "petName": "小宠", "progress": {"prompt": "private-progress-marker"}, "failure": {"message": "private-failure-marker"}, "artifact": {"path": "/private/artifact-marker"}}})
         }
+        "authoring_check" => {
+            json!({"readinessVersion": 1, "phases": [
+                {"phase": "skill", "status": "ready", "skillId": "builtin/zpet-character-production", "fingerprint": "a".repeat(64)},
+                {"phase": "runtime-managed-python", "status": "missing", "version": null},
+                {"phase": "runtime-node", "status": "ready", "version": "v24.21.0", "source": "bundled"},
+                {"phase": "authoring-component", "status": "missing", "component": "hatch-cli", "version": null},
+                {"phase": "image-input", "status": "unsupported"},
+                {"phase": "image-provider", "status": "not-configured", "credentialPresent": false},
+            ]})
+        }
         _ => panic!("missing audit result for {tool}"),
     };
     let mut result = json!({"ok": true, "code": "ok"});
@@ -741,6 +997,7 @@ fn every_app_tool_persists_only_whitelisted_bounded_summary_facts() {
         json!({"target": "小宠", "status": "running"}),
         json!({"target": "小宠", "status": "cancelled"}),
         json!({"target": "hatch-abc123", "sourceKind": "zpet"}),
+        json!({"itemCount": 6}),
     ];
     assert_eq!(expected.len(), APP_TOOL_NAMES.len());
     for (index, tool) in APP_TOOL_NAMES.iter().enumerate() {

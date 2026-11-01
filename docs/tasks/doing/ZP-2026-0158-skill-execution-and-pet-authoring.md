@@ -4,7 +4,7 @@ Priority: P1
 Title: Skill 脚本执行与桌宠自助创作闭环
 Owner: qzq
 Created: 2026-10-31
-Updated: 2026-11-01
+Updated: 2026-11-02
 Scope: skills, assistant-runtime, authoring, artifacts, packaging
 Source: 用户要求基于 Skill 执行与制作链调查形成下一步开发计划
 Depends-On: ZP-2026-0152 的 v2 作者组件切片（首个产品闭环）；ZP-2026-0153 已完成的在线安装服务
@@ -14,13 +14,23 @@ Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/
 
 ## 当前交接摘要
 
-2026-10-31：用户要求形成开发计划。本任务位于 proposed，已完成源码调查、阶段拆分和依赖评审，尚未实现新工具、修改权限或更新安装版。下面的接口名称与字段是拟实现方案，不能作为现有调用契约。
+2026-10-31：用户要求形成开发计划。任务最初位于 proposed，完成源码调查、阶段拆分和依赖评审。
 
-2026-11-01：用户质疑首版限定 JS 的理由。原建议利用应用已有 Node 降低首次分发成本，但不能据此要求现有 Python 制作工具改写。当前推荐修订为“通用执行不绑定语言，作者脚本优先复用 Python，Node 保留 Pi 与 canonical 包校验”；先做受管 Python 的双平台最小分发验证，再固定组件方案。此项仍是待验证建议，不表示用户已批准某个 Python 分发器、依赖下载或代码迁移。
+2026-11-01：用户质疑首版限定 JS 的理由。运行环境建议修订为“通用执行不绑定语言，作者脚本优先复用 Python，Node 保留 Pi 与 canonical 包校验”；先做受管 Python 的双平台最小分发验证，再固定组件方案。
 
-推荐下一步先交付“就绪检查 + 通用 Skill 资源执行”，同时推进 ZP-2026-0152 的可分发构包器和本计划的图片/安装交接。首个产品里程碑必须是在干净发行环境里，由默认宠将已有透明图片制作成带角色设定的 v2 包并完成安装；不能把跑通一个脚本作为整个任务完成。
+2026-11-02：任务转入 doing。切片 A（就绪合同与第一 PR）已实现并通过测试：新增只读应用工具 `authoring_check`（契约 v7），六阶段 readiness（skill / runtime-managed-python / runtime-node / authoring-component / image-input / image-provider）由 `contracts/authoring-readiness.v1.json` 冻结，worker、native、renderer 三层共享同一 fixture；B/C/D 的最小交接拼写已定稿（见“冻结交接”节）。受管 Python 最小分发试验的 macOS arm64 部分已记录（[试验报告](../../material/reports/managed-python-minimal-distribution-trial-2026-11-02.md)），Windows x64 补测待做，不阻塞切片 B 开工。
+
+下一步：推进 B（Skill 资源快照与受管脚本执行），同时按需在 QZQ-BRO 补 Windows 分发试验。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功；跑通预检不是任务终点。
+
+推荐下一步先交付“就绪检查 + 通用 Skill 资源执行”，同时推进 ZP-2026-0152 的可分发构包器和本计划的图片/安装交接。
 
 后续再接真实图像服务、完整母版、多参考及局部续作。官方组件独立更新保留为后续决策，不阻塞首个闭环，也不自动启用远程代码下载。详尽现状与证据保留在[调查草案](../../draft/skill-execution-and-pet-authoring-continuity.md)，不把旧调查重复抄成已实现架构。
+
+## 冻结交接（切片 A 定稿）
+
+- 工具拼写：就绪检查 `authoring_check`（已实现）；B 的受管执行入口定名 `skill_run`（entrypoint + argv + cwd + runtime，语言无关）；D 的安装状态查询定名 `suite_package_status`（读既有 app-owned job，pending 保留同一 operationId）。C 不新增模型工具（构包经 `skill_run` 执行组件，安装走既有 `suite_package_install`）。
+- 身份拼写：runtime 版本 = `phases[].version`；Skill revision = skill 阶段 `fingerprint`（64 hex）；工作区/产物身份 = 既有 `requestId` + `payloadSha256`（inbox 投递）；包版本 = `suite_package_inspect.version`（manifest `metadata.version`）；安装身份 = `suite_package_install.operationId`。
+- readiness 合同版本：`authoring-readiness.v1.json`；`runtime-managed-python` 的 `ready` 与 `image-input` 的路由感知状态留给下一合同版本，随 B/D 交付一起升版，不在 v1 校验里放行。
 
 ## 产品目标与优先级
 
@@ -47,7 +57,7 @@ M1 是基础能力，M2 是首个产品交付目标；M3 完成后本任务才�
 | 工作 | 归属 / 当前入口 | 依赖处理 |
 | --- | --- | --- |
 | Skill 资源、版本、运行时和执行桥接 | 本任务；src-tauri/src/commands/skills.rs、commands/skills/、commands/assistant/shell.rs、ops/pi/app-tools.mjs | 复用 registry 与当前进程监管，不另建模型循环 |
-| v2 作者组件、外部素材组装、版本与校验 | [ZP-2026-0152](./ZP-2026-0152-zpet-v2-package-assembly-convergence.md) | 唯一构包实现任务；本任务固定消费合同并接入分发，不再建第二套 builder/schema |
+| v2 作者组件、外部素材组装、版本与校验 | [ZP-2026-0152](../proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) | 唯一构包实现任务；本任务固定消费合同并接入分发，不再建第二套 builder/schema |
 | 图片输入/结果读取与工具共存 | 本任务；src-tauri/src/commands/ai/pi_transport.rs、streaming/、ops/pi/ 和聊天附件链 | M2 必需，可与 runner/构包并行开发 |
 | 安装查询与结果归属 | 本任务；commands/install_jobs.rs、commands/assistant/app_tools.rs、src/assistant/assistant-app-tools.ts | 复用[0153](../done/ZP-2026-0153-live-zpet-install-service.md)；不等待或复制[0155](../ready/ZP-2026-0155-pet-management-cli-v1.md)的切换/删除能力 |
 | 制作方法与应用适配 | 公共 .agents/skills/zpet-character-production/，由同步器生成安装副本 | 实现通过后再更新能力承诺；继续用统一身份 |
@@ -77,16 +87,18 @@ M2 不依赖抠图：现有工具的 rembg 是基础依赖，需要评估拆为�
 
 ### A. 就绪合同与第一 PR
 
-这是推荐首先开发、可以独立合并的小切片；实现前附一份受管 Python 最小分发试验结果，避免提前锁死运行环境。
+这是推荐首先开发、可以独立合并的小切片；实现前附一份受管 Python 最小分发试验结果，避免提前锁死运行环境。macOS arm64 试验已完成（2026-11-02），Windows x64 补测不阻塞 B。
 
-- [ ] 定义阶段化 readiness：Skill 已发现/可读、runtime 可用、作者组件兼容、图片模型输入能力、provider 配置状态；保持现有 available 的注册语义，另加版本化结果，不静默改变旧调用。
-- [ ] 在 native 端提供只读检查，模型可按当前阶段查询（暂名 authoring_check 或同等 capability 子入口）；unknown、缺组件、版本不兼容、未配置、阶段不支持明确区分。
-- [ ] 分别检查受管 Python、随包 Node 和作者组件的实际路径/版本；尚未交付 Python 时如实报告缺失，不在预检中安装。Hatch CLI 只能返回已核实定位信息。不得执行任意 Skill 的自报 healthcheck，不能把 PATH 上任意程序的 --version 视为无副作用只读。
-- [ ] credentialPresent 只证明配置存在，不代表认证成功、服务可达或生成能力。预检不发送生成请求、不消耗图片额度；认证探测如需要，作为独立显式动作。
-- [ ] worker、native、renderer 使用同一结果合同与 fixture；未实现的阶段真实返回 unsupported/missing，不伪报 ready。
-- [ ] 冻结 B/C/D 的最小交接：runtime 版本、Skill revision、工作区/产物身份、包版本、安装 operationId；具体工具拼写在此切片定稿，不提前承诺大量新 API。
+- [x] 定义阶段化 readiness：Skill 已发现/可读、runtime 可用、作者组件兼容、图片模型输入能力、provider 配置状态；保持现有 available 的注册语义，另加版本化结果，不静默改变旧调用。
+- [x] 在 native 端提供只读检查，模型可按当前阶段查询（暂名 authoring_check 或同等 capability 子入口）；unknown、缺组件、版本不兼容、未配置、阶段不支持明确区分。
+- [x] 分别检查受管 Python、随包 Node 和作者组件的实际路径/版本；尚未交付 Python 时如实报告缺失，不在预检中安装。Hatch CLI 只能返回已核实定位信息。不得执行任意 Skill 的自报 healthcheck，不能把 PATH 上任意程序的 --version 视为无副作用只读。
+- [x] credentialPresent 只证明配置存在，不代表认证成功、服务可达或生成能力。预检不发送生成请求、不消耗图片额度；认证探测如需要，作为独立显式动作。
+- [x] worker、native、renderer 使用同一结果合同与 fixture；未实现的阶段真实返回 unsupported/missing，不伪报 ready。
+- [x] 冻结 B/C/D 的最小交接：runtime 版本、Skill revision、工作区/产物身份、包版本、安装 operationId；具体工具拼写在此切片定稿，不提前承诺大量新 API。
 
-**验收**：无系统 Python/Node、受管解释器缺失、作者组件缺失、版本错配和无生成配置均能准确区分；缺生图服务不阻止已具备其他依赖的图片构包。预检无生成、无秘密正文、无依赖安装；分发试验单独记录，不能伪装成预检。完成后立即推进 B，不能将预检当作项目终点。
+实现事实：`authoring_check` 为第 19 个应用工具（契约 v7），由 Rust `assistant/app_tools/authoring.rs` 本地执行；随包 Node 版本来自 runtime manifest 只读解析（不 spawn），hatch 组件按 `ZPET_HATCH_COMMAND`/PATH 的核实存在性报告，provider 存在性走 `ai_credential_ref_present`（新增只读路径，不创建凭据目录）。共享契约与 fixture 在 `contracts/authoring-readiness.v1.json`，三层测试：Rust（app_tools/pi_runtime/hatch_tasks/credentials 定向测试）、worker（`ops/pi/app-tools.test.mjs` fixture 矩阵）、renderer（`src/assistant/authoring-readiness.test.ts`）。分发试验单独记录，未混入预检。
+
+**验收**：无系统 Python/Node、受管解释器缺失、作者组件缺失、版本错配和无生成配置均能准确区分；缺生图服务不阻止已具备其他依赖的图片构包。预检无生成、无秘密正文、无依赖安装；分发试验单独记录，不能伪装成预检。完成后立即推进 B，不能将预检当作项目终点。（切片 A 范围内已按上述实现与测试覆盖；“干净发行环境”整体复验归 E。）
 
 ### B. Skill 资源与脚本执行（M1）
 

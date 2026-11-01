@@ -17,6 +17,13 @@ pub(crate) use pi_runtime::check_installed_runtime as check_pi_runtime;
 pub(crate) use pi_runtime::initialize as initialize_pi_runtime;
 pub(crate) use streaming::{cancel_all_streams, cancel_streams_for_window, has_active_streams};
 
+/// Read-only readiness facts of the private Node runtime for the assistant
+/// authoring check (ZP-2026-0158 A): (status, version, source). No process
+/// spawn and no provider request.
+pub(crate) fn authoring_node_fact() -> (&'static str, Option<String>, Option<&'static str>) {
+    pi_runtime::authoring_node_fact()
+}
+
 /// Reports actual executor prerequisites without sending credentials or making provider requests.
 #[tauri::command]
 pub(crate) async fn ai_assistant_capability(

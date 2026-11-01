@@ -664,6 +664,50 @@ pub(crate) fn project_skill_read_reference(
     })
 }
 
+/// Read-only readiness row for the assistant `authoring_check` app tool
+/// (ZP-2026-0158 A): the authoring skill must be discovered in the current
+/// visible snapshot; the fingerprint doubles as the frozen revision handoff.
+/// No directory path or body text enters the result.
+pub(crate) fn project_authoring_skill_readiness(
+    env: &SkillsEnv,
+    suite_id: Option<&str>,
+    skill_id: &str,
+) -> Value {
+    let state = load_state(env);
+    let snapshot = assemble_snapshot(env, &state, suite_id);
+    let skill = snapshot["skills"].as_array().and_then(|skills| {
+        skills
+            .iter()
+            .find(|skill| skill["descriptor"]["skillId"].as_str() == Some(skill_id))
+    });
+    let fingerprint = skill
+        .map(|skill| skill["descriptor"]["fingerprint"].clone())
+        .filter(|fingerprint| fingerprint.is_string())
+        .unwrap_or(Value::Null);
+    let status = match skill {
+        None => "missing",
+        Some(skill)
+            if skill["diagnostic"] == "ready" && !fingerprint.is_null() =>
+        {
+            "ready"
+        }
+        Some(_) => "not-ready",
+    };
+    // The revision is only pinned for a ready skill; other states never
+    // advertise a fingerprint.
+    let fingerprint = if status == "ready" {
+        fingerprint
+    } else {
+        Value::Null
+    };
+    json!({
+        "phase": "skill",
+        "status": status,
+        "skillId": skill_id,
+        "fingerprint": fingerprint,
+    })
+}
+
 /// Read-only projection for the assistant `skills_list` app tool: the
 /// registry snapshot minus bulky fields (paths stay out of model results;
 /// the console UI remains the place that shows them).

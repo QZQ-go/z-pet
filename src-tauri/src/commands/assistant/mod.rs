@@ -1044,6 +1044,7 @@ impl TaskGuard {
                     "linux"
                 },
                 app_version: env!("CARGO_PKG_VERSION"),
+                authoring: app_tools::authoring::AuthoringProbes::probe(),
             }),
         })
     }

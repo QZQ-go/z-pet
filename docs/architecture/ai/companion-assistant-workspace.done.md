@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-10-27（统一在线安装服务实施：安装脱离聊天回合与最终确认）
+> 最后更新：2026-11-02（新增 authoring_check 就绪检查，应用工具契约 v7）
 
 ## 所有权与入口
 
@@ -68,7 +68,9 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 > 2026-10-27 已实施：按 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)移除安装最终确认，安装由 app-owned job 承载并由 `main` 唯一执行（[ZP-2026-0153](../../tasks/done/ZP-2026-0153-live-zpet-install-service.md)）。本节以下文字已按实现更新；preview 指纹、信任勾选与聊天生命周期依赖不再是契约。
 
-协议 v6 在 `fileTools` / `webSearch` / `assistantContext` / `petFeedback` 之外新增独立 `appTools` 能力位，仅 `pet-chat` 聊天窗口且存在活动任务时由 Rust 侧开启；quick-input 等其他窗口不注册应用工具。`ops/pi/app-tools.mjs` 拥有十八个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`skills_load`、`skills_read_reference`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install` 为只读或宿主内执行；`suite_package_install`、`suite_package_select`、`pet_hatch_start`、`skills_set_external_discovery` 由宿主自动执行并产生副作用；`suite_package_inspect`、`suite_package_preview_install` 是只读摘要；`suite_activate` 仍需用户确认。契约版本随安装语义升到 v6（应用工具 `toolVersion` 6），worker 传输协议仍为 v6。工具名只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。
+协议 v6 在 `fileTools` / `webSearch` / `assistantContext` / `petFeedback` 之外新增独立 `appTools` 能力位，仅 `pet-chat` 聊天窗口且存在活动任务时由 Rust 侧开启；quick-input 等其他窗口不注册应用工具。`ops/pi/app-tools.mjs` 拥有十九个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`skills_load`、`skills_read_reference`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install`、`authoring_check` 为只读或宿主内执行；`suite_package_install`、`suite_package_select`、`pet_hatch_start`、`skills_set_external_discovery` 由宿主自动执行并产生副作用；`suite_package_inspect`、`suite_package_preview_install` 是只读摘要；`suite_activate` 仍需用户确认。契约版本随 authoring 就绪检查升到 v7（应用工具 `toolVersion` 7；worker 能力文本同步补齐此前滞留的 v6 语义），worker 传输协议仍为 v6。工具名只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。
+
+`authoring_check`（ZP-2026-0158 A）是只读的就绪检查：六阶段（skill / runtime-managed-python / runtime-node / authoring-component / image-input / image-provider）由 `contracts/authoring-readiness.v1.json` 冻结，worker 与 Rust 结果校验、renderer 类型投影共享同一 fixture。全部事实只读获得——随包 Node 版本来自 runtime manifest 解析（不 spawn），hatch 组件按 `ZPET_HATCH_COMMAND`/PATH 的核实存在性报告，provider 只报配置存在性（`ai_credential_ref_present` 只读路径，不创建凭据目录，不返回明文）；受管 Python 在交付前如实报 `missing`，系统解释器永不满足该阶段；未实现阶段（v1 的 managed Python `ready`、image-input 路由感知）在校验层 fail-closed。B/C/D 的工具与身份拼写（`skill_run`、`suite_package_status`、fingerprint/requestId/payloadSha256/operationId 交接）在任务文档“冻结交接”一节定稿。
 
 只读工具（含脱敏后的 `ai_connection_list`，仅连接名、协议、模型与能力状态，不含凭据；`skills_list` 的 Skill 条目只回 id、名称、描述、来源与诊断，来源摘要另含已知源路径；`pet_hatch_status` / `cancel` 回低敏任务快照投影）由 Rust `assistant/app_tools.rs` 本地执行。副作用工具不直接执行：Rust 侧生成 HostRequest 把任务置为 `waiting-host`，暂停 worker 时钟；pet-chat 前端执行器（`src/assistant/assistant-app-tools.ts`）轮询快照发现请求后渲染确认卡，用户在卡片上确认或拒绝，经 `assistant_resolve_app_tool` command 回传，Rust 按 per-tool 严格 schema 校验宿主结果后才发给模型。`full` 权限也不能绕过确认卡——确认只存在于前端 UI，模型无法伪造。auto 类请求（select 之后 Agent 主动触发的 inspect / preview）不需要确认卡，由执行器自动执行一次（按 request id 去重）。
 
@@ -127,7 +129,7 @@ Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-front
 
 ## 代码与验收
 
-操作记录的可选 `summary` 是白名单的本机审计投影，不是原始工具结果。18 个应用工具按类型保留有界对象名称或已校验标识、实际返回数量、来源、外部 Skill 源开关、截断标记、生成状态和素材/路由数量；`skills_load` 与 reference 的成功、失败、取消及授权拒绝保留已验证调用对象，读取字节数沿用顶层 `bytes`。不保存 Skill 正文、原始响应、任意嵌套对象、连接配置或生成 prompt；旧 state 缺少 summary 时直接兼容。摘要与任务一起持久化，重开不读取当前 Skill 文件来补造历史。
+操作记录的可选 `summary` 是白名单的本机审计投影，不是原始工具结果。19 个应用工具按类型保留有界对象名称或已校验标识、实际返回数量、来源、外部 Skill 源开关、截断标记、生成状态和素材/路由数量（`authoring_check` 仅保留阶段数量）；`skills_load` 与 reference 的成功、失败、取消及授权拒绝保留已验证调用对象，读取字节数沿用顶层 `bytes`。不保存 Skill 正文、原始响应、任意嵌套对象、连接配置或生成 prompt；旧 state 缺少 summary 时直接兼容。摘要与任务一起持久化，重开不读取当前 Skill 文件来补造历史。
 
 `src/assistant/assistant-operation-presentation.ts` 为聊天与空间提供统一的目标、状态、失败短说明和可选详情。`started` 在终态任务中显示已停止，`cancelled` 和 `user-declined` 不计为失败；生成 `needs-review` 显示待审阅。展示层按真实详情决定 disclosure，文件成果与命令输出继续沿既有验证过的打开入口。验证与用户界面契约见 [ZP-2026-0132](../../tasks/done/ZP-2026-0132-operation-record-disclosure.md) 和[聊天设计](../../design/chat-window-ui-design.md#工作过程时间线)。
 

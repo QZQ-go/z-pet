@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { APP_TOOL_NAMES, APP_TOOL_CONTRACT_VERSION, APP_CAPABILITY, MAX_APP_TOOL_CALLS, MAX_SKILL_BODY_BYTES, appTools, validateAppToolArguments, validateAppToolResult, validateHatchInteractionProfile } from "./app-tools.mjs";
 import interactionFixture from "../../contracts/hatch-interaction-parity.v1.json" with { type: "json" };
+import authoringFixture from "../../contracts/authoring-readiness.v1.json" with { type: "json" };
 
 const HEX64 = "a".repeat(64);
 const skillLoadResult = (overrides = {}) => ({
@@ -49,6 +50,7 @@ describe("app tool arguments", () => {
     })).toMatchObject({ interactionProfile: { upperBodyClick: "observe" } });
     expect(validateAppToolArguments("pet_hatch_status", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
     expect(validateAppToolArguments("pet_hatch_prepare_install", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
+    expect(validateAppToolArguments("authoring_check", {})).toEqual({});
   });
 
   it.each([
@@ -98,6 +100,7 @@ describe("app tool arguments", () => {
     ["hatch status with non-hatch id", "pet_hatch_status", { taskId: "task-1" }],
     ["hatch status without id", "pet_hatch_status", {}],
     ["hatch prepare with bad id", "pet_hatch_prepare_install", { taskId: "hatch-XYZ" }],
+    ["authoring check with phase argument", "authoring_check", { phase: "skill" }],
   ])("rejects %s", (_label, name, value) => {
     expect(() => validateAppToolArguments(name, value)).toThrow("invalid-arguments");
   });
@@ -152,6 +155,23 @@ describe("app tool results", () => {
     })).toMatchObject({ requestId: "req-1" });
   });
 
+  describe("authoring readiness shared fixture v1", () => {
+    it("accepts the contract example result", () => {
+      expect(validateAppToolResult("authoring_check", authoringFixture.resultExample))
+        .toMatchObject({ readinessVersion: authoringFixture.version });
+    });
+
+    it.each(authoringFixture.invalidResults.map((entry) => [entry.id, entry.result]))
+      ("rejects %s", (_id, result) => {
+        expect(() => validateAppToolResult("authoring_check", result)).toThrow("invalid-tool-result");
+      });
+
+    it("keeps the phase order frozen with the contract", () => {
+      expect(authoringFixture.resultExample.phases.map((phase) => phase.phase))
+        .toEqual(authoringFixture.phases.map((phase) => phase.phase));
+    });
+  });
+
   it.each([
     ["extra success field", "suite_list", { ok: true, code: "ok", suites: [], extra: 1 }],
     ["missing success field", "suite_list", { ok: true, code: "ok" }],
@@ -201,9 +221,10 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(5);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(7);
     expect(APP_CAPABILITY).toContain("proactively call skills_list and skills_load");
     expect(APP_CAPABILITY).toContain("skills_read_reference");
     expect(APP_CAPABILITY).toContain("a $name token is optional");
+    expect(APP_CAPABILITY).toContain("authoring_check");
   });
 });

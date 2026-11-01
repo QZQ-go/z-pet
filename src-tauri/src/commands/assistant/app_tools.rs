@@ -11,7 +11,12 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use tokio::sync::oneshot;
 
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 6;
+pub(crate) mod authoring;
+
+// v6 moved install semantics to the app-owned job (ZP-2026-0153); v7 adds the
+// read-only `authoring_check` readiness tool (ZP-2026-0158 A) and realigns the
+// worker capability text, which had stayed at 5 through the v6 bump.
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 7;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_ARRAY_ITEMS: usize = 128;
@@ -36,6 +41,7 @@ pub(crate) const APP_TOOL_NAMES: &[&str] = &[
     "pet_hatch_status",
     "pet_hatch_cancel",
     "pet_hatch_prepare_install",
+    "authoring_check",
 ];
 
 /// Low-sensitive projection of one pending host-executed app tool call.
@@ -110,6 +116,7 @@ pub(crate) enum LocalExecution {
     HatchStatus(String),
     HatchCancel(String),
     HatchPrepareInstall(String),
+    AuthoringCheck,
 }
 
 pub(crate) struct ParsedAppTool {
@@ -172,7 +179,8 @@ impl ParsedAppTool {
             | "suite_list"
             | "ai_connection_list"
             | "inbox_status"
-            | "skills_list" => &[],
+            | "skills_list"
+            | "authoring_check" => &[],
             "app_explain_workflow" => &["workflow"],
             "suite_package_select" => &["path"],
             "suite_package_inspect" | "suite_package_preview_install" => &["requestId"],
@@ -646,6 +654,7 @@ pub(super) fn plan(
                 .clone()
                 .ok_or_else(|| fail("invalid-arguments"))?,
         ))),
+        "authoring_check" => Ok(AppToolPlan::Local(LocalExecution::AuthoringCheck)),
         _ => Err(fail("unsupported-tool")),
     }
 }
@@ -659,6 +668,7 @@ pub(crate) struct LocalContext {
     pub hatch_root: Option<PathBuf>,
     pub platform: &'static str,
     pub app_version: &'static str,
+    pub authoring: authoring::AuthoringProbes,
 }
 
 /// Bounded projection of a hatch task snapshot for model-facing tool
@@ -803,6 +813,7 @@ pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) 
         LocalExecution::HatchStatus(_)
         | LocalExecution::HatchCancel(_)
         | LocalExecution::HatchPrepareInstall(_) => execute_hatch_local(execution, context),
+        LocalExecution::AuthoringCheck => authoring::check(context),
     }
 }
 
@@ -884,6 +895,7 @@ fn capability_manifest() -> Vec<Value> {
             false,
             true,
         ),
+        capability_entry("authoring_check", "none", "none", false, true),
     ]
 }
 
@@ -1035,6 +1047,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "payloadBytes",
             "payloadSha256",
         ],
+        "authoring_check" => &["ok", "code", "readinessVersion", "phases"],
         _ => return false,
     };
     if keys.len() != allowed.len() || keys.iter().any(|key| !allowed.contains(key)) {
@@ -1284,6 +1297,17 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                     hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
                 })
         }
+        "authoring_check" => {
+            value["readinessVersion"].as_u64()
+                == Some(authoring::AUTHORING_READINESS_VERSION)
+                && value["phases"].as_array().is_some_and(|phases| {
+                    phases.len() == authoring::AUTHORING_PHASES.len()
+                        && phases
+                            .iter()
+                            .zip(authoring::AUTHORING_PHASES)
+                            .all(|(phase, expected)| authoring::valid_phase(expected, phase))
+                })
+        }
         _ => false,
     }
 }
@@ -1405,6 +1429,7 @@ fn app_operation_summary(
                 .or(summary.target);
             summary.status = hatch_status(&result["task"]["status"]);
         }
+        "authoring_check" => summary.item_count = count("phases"),
         _ => return None,
     }
     nonempty_summary(summary)
@@ -1477,6 +1502,7 @@ impl PreparedAppOperation {
                     hatch_root: None,
                     platform: "unknown",
                     app_version: env!("CARGO_PKG_VERSION"),
+                    authoring: authoring::AuthoringProbes::undetermined(),
                 });
                 let stopped = || {
                     *cancel.borrow() || state.lock().map_or(true, |locked| !locked.live(&task_id))

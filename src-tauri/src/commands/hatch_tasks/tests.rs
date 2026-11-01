@@ -19,6 +19,41 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 static TEST_ROOT_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[test]
+fn authoring_hatch_component_fact_resolves_verified_locations() {
+    let temp = tempfile::tempdir().unwrap();
+    let with_cli = temp.path().join("with-cli");
+    let without_cli = temp.path().join("without-cli");
+    fs::create_dir_all(&with_cli).unwrap();
+    fs::create_dir_all(&without_cli).unwrap();
+    fs::write(with_cli.join(DEFAULT_HATCH_EXECUTOR_COMMAND), b"fixture").unwrap();
+    let found = std::env::join_paths([with_cli.clone()]).unwrap();
+    let missing = std::env::join_paths([without_cli.clone()]).unwrap();
+
+    // Default command name resolved by verified file existence on PATH.
+    assert_eq!(hatch_component_fact_from(None, Some(found.as_os_str())), "ready");
+    assert_eq!(
+        hatch_component_fact_from(None, Some(missing.as_os_str())),
+        "missing"
+    );
+    // An absolute ZPET_HATCH_COMMAND is checked directly.
+    let custom = temp.path().join("custom-hatch");
+    fs::write(&custom, b"fixture").unwrap();
+    assert_eq!(
+        hatch_component_fact_from(Some(custom.as_os_str()), Some(missing.as_os_str())),
+        "ready"
+    );
+    // A declared but absent command is missing, and no PATH means unknown.
+    assert_eq!(
+        hatch_component_fact_from(
+            Some(temp.path().join("absent").as_os_str()),
+            Some(missing.as_os_str())
+        ),
+        "missing"
+    );
+    assert_eq!(hatch_component_fact_from(None, None), "unknown");
+}
+
+#[test]
 fn ipc_hatch_paths_are_bound_to_one_managed_task() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("hatch-tasks");
