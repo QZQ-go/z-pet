@@ -4,7 +4,7 @@ Priority: P2
 Title: 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放）
 Owner: qzq
 Created: 2026-09-21
-Updated: 2026-10-12
+Updated: 2026-11-01
 Scope: assets / suite-packaging
 Parent: -
 Children: -
@@ -12,6 +12,8 @@ Depends-On: -
 Related: ZP-2026-0008（动画双会话总计划，动画路线已归档）；ZP-2026-0005（zpet v1 格式）
 
 # 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放）
+
+> 当前判断：目标取消（前提已证伪），未生产任何差分帧即归档（2026-11-01）。原计划面向 2026-08-29 的 18 帧旧鲸鱼娘套组；维护者其后重做了鲸鱼娘桌宠（套组 1.5.0），该套组本身已换用 `actionGroupsV2` 内联素材池，本任务的重打包与分批补帧路线不再适用。原因与重启条件见文末「归档记录（2026-11-01）」。
 
 ## 当前交接摘要
 
@@ -128,3 +130,14 @@ Related: ZP-2026-0008（动画双会话总计划，动画路线已归档）；ZP
 - `npm run build`（类型检查及生产构建）、`npm run docs:check`、`npm run check:submodules` 通过。未提交或推送。代码完成后按用户要求重启 WebView；只读截图已确认鲸鱼娘可见，GUI 输入仍受此前 emergency stop 限制，未绕过该限制，实机加入素材操作留待用户复验。原生闪退原因仍未独立定位，不纳入已修复声明。
 
 **2026-10-12 补记（本机素材事实，非本任务执行）**：2026-10-05 晚，维护者确认本机鲸鱼娘 17 个素材池中仅 `feedback-thinking` 为空后，agent 用 `gpt-image-2.5`（ICU 中转）补齐了专属思考素材并装入本机套组（第一版风格偏差撤回，第二版 chroma-key 生成 + isnet-anime 抠图过 QA；canonical 回执 `op-manual-whale-feedback-thinking-2026-10-05-v2`，revision 62→63）。该素材只存在于本机 AppLocalData，未进入任何 `.zpet` 包：NAS `鲸鱼娘.zpet`（2026-10-01 重打包）不含它且思考槽未绑定。后续执行本任务时：重打包 spec 需纳入 `feedback-thinking`（批 2 该槽位视为已有 1 帧），2026-09-21 回执里「思考反馈复用 working-research、不生成新图」不再代表本机现状。事件明细见 [records 2026-10-05](../../records/2026/2026-10/2026-10-05.md)。
+
+## 归档记录（2026-11-01）
+
+按「前提证伪」取消并移入 invalid，未生产任何差分帧。维护者决定：新鲸鱼娘桌宠已重做完成，本任务描述的对象（2026-08-29 的 18 帧旧套组 + legacy `actionGroupMaterialPools` + 打包器补丁）不再是交付目标。
+
+- 本机现状（只读核对）：导入套组「鲸鱼娘」已是 1.5.0 包，导出物 `local/whale-ctx/鲸鱼娘-1.5.0.zpet`（2026-10-31，24 文件 / 2.27MB，WebP），比旧包多出 `working-b` / `working-c` / `working-d` 三帧。
+- 数据模型已换代：该包 manifest 走 `suite.actionGroups.version: 2`，多帧写在每组 `visual.materialPool.materials` 内联结构里，不再依赖 legacy `actionGroupMaterialPools`；生成链路是 `local/whale-ctx/export-zpet.mts` 调仓库真实导出 `exportActivePetSuitePackageArchive`，所以本任务步骤 1「扩展打包器输出 material_pools」也不再是前置条件。
+- 本机 1.5.0 套组的多帧覆盖度：legacy 17 个素材池中只有 `working` 是 4 帧，其余 16 组各 1 帧；`feedback-thinking` 专属素材仍只存在于本机 AppLocalData。
+- 未交付内容：批 1/2/3 差分帧一帧未生成，旧套组 v2 重打包与 WebView 实机验收未执行。
+- 仍然有效、不随本任务取消的部分：2026-09-21 的套组素材身份与解析链路修复已随 PR #21 合入 `main`；「素材池洗牌换帧 + 单帧效果预设运动」两条运行时机制的结论已进 architecture 文档，与本任务的补帧计划解耦。
+- 重启条件：仅当要回到 18 帧旧套组补差分帧时才重开本任务。给 1.5.0 新套组的其余状态补多帧素材属于新工作，应新建任务并在 `Related` 关联本任务。

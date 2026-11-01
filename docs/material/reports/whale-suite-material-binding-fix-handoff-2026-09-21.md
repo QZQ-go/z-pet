@@ -1,7 +1,7 @@
 # 鲸鱼娘套组素材隔离与预设绑定修复：技术说明与提交交接
 
 - 日期：2026-09-21
-- 关联任务：ZP-2026-0066（原 ZP-2026-0059，整合时更正撞号），见[任务书](../../tasks/ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md)
+- 关联任务：ZP-2026-0066（原 ZP-2026-0059，整合时更正撞号），见[任务书](../../tasks/invalid/ZP-2026-0066-whale-chan-diff-frames-zpet.md)
 - 交接分支：`feature/whale-chan-diff-frames`（整理时只读核实）
 - 用途：集中记录本轮问题原因、全部修改、为什么立即改善、验证结果、6 项 ops 失败及 Git 提交范围。
 - 状态：代码修复与自动化验证完成；**用户已于 2026-09-21 完成实机"加入素材"验收，结果通过**。原生闪退原因未定位（与本次修复分离的独立问题）。
@@ -280,7 +280,7 @@ src/suite/pet-suite-package-import.test.ts
 ### 12.3 文档
 
 ```text
-docs/tasks/ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md
+docs/tasks/invalid/ZP-2026-0066-whale-chan-diff-frames-zpet.md
 docs/material/reports/whale-suite-material-binding-fix-handoff-2026-09-21.md
 ```
 

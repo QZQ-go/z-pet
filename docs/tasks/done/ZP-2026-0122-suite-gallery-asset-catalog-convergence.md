@@ -39,7 +39,7 @@ Related: ZP-2026-0066, ZP-2026-0109.5, ZP-2026-0119, docs/architecture/state/pet
 - package import 目前只有在 manifest 完全没有 gallery items 时才从已安装 payload 合成图库；manifest 已有部分条目、但另有 appearance / V2 action / avatar 引用的资产仍会留在图库之外。新导入必须对 manifest membership 与所有重写后的非 system refs 做 union。
 - gallery 删除锁定由 [`src/gallery/pet-gallery-usage.ts`](../../../src/gallery/pet-gallery-usage.ts) 计算，asset-store GC 由 [`src/asset-store/pet-app-data-asset-store.ts`](../../../src/asset-store/pet-app-data-asset-store.ts) 计算，两者当前覆盖范围不一致：gallery usage 未纳入 avatar / avatar source 和 legacy `coverAssetRef`；GC 虽统计 avatar，却没有完整扫描 V2 material refs、legacy group `assetRef` 和 V2 / legacy cover。V2-only user asset 在迁移完成前存在被 GC 误判为孤儿的风险。
 - 长期边界文档已经把 suite gallery 定义为套组 membership，但仍把“被引用但没有图库条目”的补收写成迁移期要求：[`docs/architecture/state/pet-suite-gallery-space.done.md`](../../architecture/state/pet-suite-gallery-space.done.md)、[`docs/architecture/assets/pet-suite-package-and-asset-store.done.md`](../../architecture/assets/pet-suite-package-and-asset-store.done.md)。
-- 鲸鱼娘案例记录在 [`docs/records/2026/2026-10/2026-10-05.md`](../../records/2026/2026-10/2026-10-05.md) 和 [`ZP-2026-0066`](../ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md)：`feedback-thinking` 已安装并被动作 / 外观引用，但当前 suite galleryItems 没有对应条目。
+- 鲸鱼娘案例记录在 [`docs/records/2026/2026-10/2026-10-05.md`](../../records/2026/2026-10/2026-10-05.md) 和 [`ZP-2026-0066`](../invalid/ZP-2026-0066-whale-chan-diff-frames-zpet.md)：`feedback-thinking` 已安装并被动作 / 外观引用，但当前 suite galleryItems 没有对应条目。
 
 ## 目标数据契约
 
