@@ -24,6 +24,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 const APP_UPDATE_SNAPSHOT_EVENT: &str = "app-update-snapshot";
 const SETTINGS_FILE: &str = "app-update-settings.json";
 const INSTALLED_FILE: &str = "app-update-installed.json";
+const PENDING_INSTALL_FILE: &str = "app-update-pending.json";
 const SETTINGS_VERSION: u8 = 1;
 const CHECK_DELAY: Duration = Duration::from_secs(30);
 const CHECK_INTERVAL: Duration = Duration::from_secs(12 * 60 * 60);
@@ -186,6 +187,13 @@ struct UpdateSettings {
 struct InstalledUpdate {
     version: String,
     installed_at: i64,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PendingInstall {
+    previous_version: String,
+    version: String,
 }
 
 /// The manifest identity the download path needs: what was announced, the
@@ -353,9 +361,8 @@ fn persist_auto_check(app: &AppHandle, enabled: bool) -> Result<(), UpdateFailur
     })
 }
 
-fn persist_installed_version(app: &AppHandle, version: &str) -> Result<(), UpdateFailure> {
-    let path = app
-        .path()
+fn install_state_directory(app: &AppHandle) -> Result<PathBuf, UpdateFailure> {
+    app.path()
         .app_local_data_dir()
         .map_err(|error| {
             UpdateFailure::new(
@@ -364,17 +371,15 @@ fn persist_installed_version(app: &AppHandle, version: &str) -> Result<(), Updat
                 true,
                 format!("Unable to resolve app local data directory: {error}"),
             )
-        })?
-        .join(INSTALLED_FILE);
-    let parent = path.parent().ok_or_else(|| {
-        UpdateFailure::new(
-            "installed-state",
-            "install",
-            false,
-            "App local data path has no parent directory",
-        )
-    })?;
-    fs::create_dir_all(parent).map_err(|error| {
+        })
+}
+
+fn write_install_state(
+    directory: &Path,
+    file: &str,
+    value: &impl Serialize,
+) -> Result<(), UpdateFailure> {
+    fs::create_dir_all(directory).map_err(|error| {
         UpdateFailure::new(
             "installed-state",
             "install",
@@ -382,18 +387,17 @@ fn persist_installed_version(app: &AppHandle, version: &str) -> Result<(), Updat
             format!("Unable to create app local data directory: {error}"),
         )
     })?;
-    let temporary = parent.join(format!(".{INSTALLED_FILE}.{}.tmp", std::process::id()));
-    let contents = serde_json::to_vec(&InstalledUpdate {
-        version: version.to_string(),
-        installed_at: now_unix_seconds(),
-    })
-    .map_err(|error| UpdateFailure::new("installed-state", "install", false, error.to_string()))?;
+    let path = directory.join(file);
+    let temporary = directory.join(format!(".{file}.{}.tmp", std::process::id()));
+    let contents = serde_json::to_vec(value).map_err(|error| {
+        UpdateFailure::new("installed-state", "install", false, error.to_string())
+    })?;
     fs::write(&temporary, contents).map_err(|error| {
         UpdateFailure::new(
             "installed-state",
             "install",
             true,
-            format!("Unable to write installed update state: {error}"),
+            format!("Unable to write update install state: {error}"),
         )
     })?;
     replace_local_file(&temporary, &path).map_err(|error| {
@@ -401,9 +405,100 @@ fn persist_installed_version(app: &AppHandle, version: &str) -> Result<(), Updat
             "installed-state",
             "install",
             true,
-            format!("Unable to commit installed update state: {error}"),
+            format!("Unable to commit update install state: {error}"),
         )
     })
+}
+
+fn clear_install_intent(directory: &Path) -> Result<(), UpdateFailure> {
+    match fs::remove_file(directory.join(PENDING_INSTALL_FILE)) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(UpdateFailure::new(
+            "installed-state",
+            "install",
+            true,
+            format!("Unable to clear pending update install: {error}"),
+        )),
+    }
+}
+
+/// Windows' updater launches NSIS and calls process::exit inside install().
+/// Persist only an intent beforehand: neither process exit nor a successful
+/// installer launch proves that a replacement application actually started.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn invoke_installer_with_intent(
+    directory: &Path,
+    previous_version: &str,
+    version: &str,
+    install: impl FnOnce() -> Result<(), UpdateFailure>,
+) -> Result<(), UpdateFailure> {
+    write_install_state(
+        directory,
+        PENDING_INSTALL_FILE,
+        &PendingInstall {
+            previous_version: previous_version.to_string(),
+            version: version.to_string(),
+        },
+    )?;
+    if let Err(mut error) = install() {
+        if let Err(cleanup_error) = clear_install_intent(directory) {
+            error
+                .message
+                .push_str(&format!("; {}", cleanup_error.message));
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// Confirm the pending target only from that version's startup. A cancelled
+/// Windows installer, failed replacement, or unrelated manual installation
+/// must never advance app-update-installed.json. Keep the intent if committing
+/// the confirmation fails so the next startup can retry.
+fn confirm_installed_version(
+    directory: &Path,
+    current_version: &str,
+    started_at: i64,
+) -> Result<bool, UpdateFailure> {
+    let contents = match fs::read(directory.join(PENDING_INSTALL_FILE)) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => {
+            return Err(UpdateFailure::new(
+                "installed-state",
+                "install",
+                true,
+                format!("Unable to read pending update install: {error}"),
+            ));
+        }
+    };
+    let pending = match serde_json::from_slice::<PendingInstall>(&contents) {
+        Ok(pending) => pending,
+        Err(error) => {
+            clear_install_intent(directory)?;
+            return Err(UpdateFailure::new(
+                "installed-state",
+                "install",
+                false,
+                format!("Invalid pending update install: {error}"),
+            ));
+        }
+    };
+    if pending.version != current_version || pending.previous_version == pending.version {
+        clear_install_intent(directory)?;
+        return Ok(false);
+    }
+    write_install_state(
+        directory,
+        INSTALLED_FILE,
+        &InstalledUpdate {
+            version: current_version.to_string(),
+            installed_at: started_at,
+        },
+    )?;
+    clear_install_intent(directory)?;
+    Ok(true)
 }
 
 fn replace_local_file(temporary: &Path, path: &Path) -> std::io::Result<()> {
@@ -415,6 +510,20 @@ fn replace_local_file(temporary: &Path, path: &Path) -> std::io::Result<()> {
 }
 
 pub(crate) async fn initialize(app: &AppHandle) {
+    // Debug and unsupported instances must not consume an installed release's
+    // intent when they happen to share the same application identifier.
+    if is_supported_platform() {
+        let result = install_state_directory(app).and_then(|directory| {
+            confirm_installed_version(
+                &directory,
+                &app.package_info().version.to_string(),
+                now_unix_seconds(),
+            )
+        });
+        if let Err(error) = result {
+            eprintln!("Unable to confirm installed update: {}", error.message);
+        }
+    }
     let auto_check = load_auto_check(app);
     let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
     let snapshot = {
@@ -1188,14 +1297,20 @@ async fn install_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> 
             .await
         }
     };
-    if let Err(error) = update.install(&bytes) {
-        return fail_install(
-            app,
-            UpdateFailure::new("install-failed", "install", true, error.to_string()),
-        )
-        .await;
-    }
-    if let Err(error) = persist_installed_version(app, &update.version) {
+    let directory = match install_state_directory(app) {
+        Ok(directory) => directory,
+        Err(error) => return fail_install(app, error).await,
+    };
+    if let Err(error) = invoke_installer_with_intent(
+        &directory,
+        &app.package_info().version.to_string(),
+        &update.version,
+        || {
+            update.install(&bytes).map_err(|error| {
+                UpdateFailure::new("install-failed", "install", true, error.to_string())
+            })
+        },
+    ) {
         return fail_install(app, error).await;
     }
     let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
@@ -1205,6 +1320,9 @@ async fn install_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> 
     state.snapshot.progress = None;
     let snapshot = state_snapshot(&state);
     emit_snapshot(app, &snapshot);
+    // macOS replaces the bundle and returns; Windows exits inside install()
+    // and NSIS owns the relaunch. The next package startup confirms success.
+    #[cfg(target_os = "macos")]
     app.request_restart();
     Ok(snapshot)
 }
@@ -1284,6 +1402,135 @@ pub(crate) async fn app_update_set_auto_check(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn installer_intent_precedes_platform_handoff_and_only_target_startup_confirms_it() {
+        let temporary = tempfile::tempdir().unwrap();
+        let directory = temporary.path().join("app-data");
+        invoke_installer_with_intent(&directory, "0.2.1", "0.2.2-test.2", || {
+            let pending: PendingInstall =
+                serde_json::from_slice(&fs::read(directory.join(PENDING_INSTALL_FILE)).unwrap())
+                    .unwrap();
+            assert_eq!(pending.previous_version, "0.2.1");
+            assert_eq!(pending.version, "0.2.2-test.2");
+            assert!(
+                !directory.join(INSTALLED_FILE).exists(),
+                "Windows exits during this call, before returning to the manager"
+            );
+            Ok(())
+        })
+        .unwrap();
+        assert!(!directory.join(INSTALLED_FILE).exists());
+        assert!(confirm_installed_version(&directory, "0.2.2-test.2", 1234).unwrap());
+        let installed: serde_json::Value =
+            serde_json::from_slice(&fs::read(directory.join(INSTALLED_FILE)).unwrap()).unwrap();
+        assert_eq!(installed["version"], "0.2.2-test.2");
+        assert_eq!(installed["installedAt"], 1234);
+        assert!(!directory.join(PENDING_INSTALL_FILE).exists());
+        assert!(!confirm_installed_version(&directory, "0.2.2-test.2", 9999).unwrap());
+        let unchanged: serde_json::Value =
+            serde_json::from_slice(&fs::read(directory.join(INSTALLED_FILE)).unwrap()).unwrap();
+        assert_eq!(
+            unchanged, installed,
+            "later startups must preserve the receipt"
+        );
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn synchronous_installer_failure_removes_intent_and_preserves_prior_receipt() {
+        let temporary = tempfile::tempdir().unwrap();
+        let directory = temporary.path();
+        fs::write(directory.join(INSTALLED_FILE), b"prior receipt").unwrap();
+        let error = invoke_installer_with_intent(directory, "0.2.1", "0.2.2", || {
+            Err(UpdateFailure::new(
+                "install-failed",
+                "install",
+                true,
+                "installer launch rejected",
+            ))
+        })
+        .unwrap_err();
+        assert_eq!(error.code, "install-failed");
+        assert!(!directory.join(PENDING_INSTALL_FILE).exists());
+        assert_eq!(
+            fs::read(directory.join(INSTALLED_FILE)).unwrap(),
+            b"prior receipt"
+        );
+        assert!(!confirm_installed_version(directory, "0.2.2", 1234).unwrap());
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn cancelled_or_unrelated_install_startup_cannot_confirm_a_pending_target() {
+        for running_version in ["0.2.1", "0.2.3"] {
+            let temporary = tempfile::tempdir().unwrap();
+            let directory = temporary.path();
+            fs::write(directory.join(INSTALLED_FILE), b"prior receipt").unwrap();
+            invoke_installer_with_intent(directory, "0.2.1", "0.2.2", || Ok(())).unwrap();
+            assert!(!confirm_installed_version(directory, running_version, 1234).unwrap());
+            assert!(!directory.join(PENDING_INSTALL_FILE).exists());
+            assert_eq!(
+                fs::read(directory.join(INSTALLED_FILE)).unwrap(),
+                b"prior receipt"
+            );
+            assert!(!confirm_installed_version(directory, "0.2.2", 9999).unwrap());
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn install_intent_write_failure_blocks_the_platform_installer() {
+        let temporary = tempfile::tempdir().unwrap();
+        let directory = temporary.path().join("not-a-directory");
+        fs::write(&directory, b"keep existing file").unwrap();
+        let mut installer_called = false;
+        let error = invoke_installer_with_intent(&directory, "0.2.1", "0.2.2", || {
+            installer_called = true;
+            Ok(())
+        })
+        .unwrap_err();
+        assert_eq!(error.code, "installed-state");
+        assert!(!installer_called);
+        assert_eq!(fs::read(directory).unwrap(), b"keep existing file");
+    }
+
+    #[test]
+    fn invalid_pending_state_does_not_create_an_install_receipt() {
+        let temporary = tempfile::tempdir().unwrap();
+        let directory = temporary.path();
+        fs::write(directory.join(PENDING_INSTALL_FILE), b"truncated{").unwrap();
+        let error = confirm_installed_version(directory, "0.2.2", 1234).unwrap_err();
+        assert_eq!(error.code, "installed-state");
+        assert!(!directory.join(PENDING_INSTALL_FILE).exists());
+        assert!(!directory.join(INSTALLED_FILE).exists());
+        write_install_state(
+            directory,
+            PENDING_INSTALL_FILE,
+            &PendingInstall {
+                previous_version: "0.2.2".to_owned(),
+                version: "0.2.2".to_owned(),
+            },
+        )
+        .unwrap();
+        assert!(!confirm_installed_version(directory, "0.2.2", 1234).unwrap());
+        assert!(!directory.join(INSTALLED_FILE).exists());
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[test]
+    fn confirmation_write_failure_retains_the_intent_for_a_later_startup() {
+        let temporary = tempfile::tempdir().unwrap();
+        let directory = temporary.path();
+        invoke_installer_with_intent(directory, "0.2.1", "0.2.2", || Ok(())).unwrap();
+        fs::create_dir(directory.join(INSTALLED_FILE)).unwrap();
+        assert!(confirm_installed_version(directory, "0.2.2", 1234).is_err());
+        assert!(directory.join(PENDING_INSTALL_FILE).exists());
+        fs::remove_dir(directory.join(INSTALLED_FILE)).unwrap();
+        assert!(confirm_installed_version(directory, "0.2.2", 9999).unwrap());
+        assert!(!directory.join(PENDING_INSTALL_FILE).exists());
+    }
 
     #[test]
     fn initial_state_matches_platform_support() {

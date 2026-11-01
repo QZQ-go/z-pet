@@ -73,7 +73,7 @@ npm run release:publish-channel -- \
   --feed-base-url https://qzq.zone/z-pet-updates/test/<channel-secret> \
   --staging-dir local/release/staging/test
 
-# 确认输出后上传（rsync + 远端 sha256sum -c + 清单版本回读）
+# 确认输出后上传（SCP 到远端临时目录、校验哈希、最后原子发布清单）
 npm run release:publish-channel -- \
   --channel test \
   --version 0.2.2-test.1 \
@@ -89,6 +89,10 @@ npm run release:publish-channel -- \
 脚本行为与门禁：
 
 - 默认 dry run；只有显式 `--apply --ssh <host> --remote-dir <dir>` 才写服务器。
+- 上传使用 OpenSSH `scp`，可从 Windows、macOS 或 Linux 执行，不依赖本机 `rsync`。apply 会把资产、签名和清单先传到 feed 目录内权限为 `0700` 的随机临时目录。
+- 远端先用 `sha256sum -c` 校验全部资产并校验清单，再检查同名版本资产；若已有资产哈希不同则拒绝发布，同名且哈希一致时复用。
+- 校验通过后，资产以同文件系统硬链接写入 live 目录，避免覆盖已有内容；随后通过临时文件 + `mv` 原子替换 `latest.json`。清单始终最后发布，客户端不会看到指向尚未完整上传资产的新版本。临时目录在成功或失败后清理。
+- `--remote-dir` 必须是无 shell 元字符的绝对 POSIX 路径，`--ssh` 必须是主机别名或 `user@host`；输出会隐藏测试通道随机段。HTTPS 回读仍可通过 `--verify-url` 确认清单版本。
 - 每个平台必须恰好一个产物；同平台出现两个包时报错，不猜版本。
 - 拒绝 MSI、空签名、以及签名里的 `version:` 与公告版本不一致。
 - `--current-version` 给出时，公告版本必须严格更高，否则阻断——避免发布一个"更新了但什么也没发生"的通道。

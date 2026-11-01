@@ -4,9 +4,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   assertUpgradeDirection,
+  buildRemotePublishScript,
+  redactChannelUrl,
   normaliseFeedBaseUrl,
   selectArtifacts,
   stageChannel,
+  upload,
+  validateRemoteDirectory,
+  validateSshDestination,
 } from './publish-update-channel.mjs';
 
 const roots = [];
@@ -86,6 +91,65 @@ describe('normaliseFeedBaseUrl', () => {
   it('rejects plain http and query-carrying feed bases', () => {
     expect(() => normaliseFeedBaseUrl('http://qzq.zone/z-pet-updates/stable')).toThrow(/must use https/);
     expect(() => normaliseFeedBaseUrl('https://qzq.zone/z-pet-updates/stable?token=1')).toThrow(/query or fragment/);
+  });
+});
+
+describe('remote publication safety', () => {
+  it('validates destinations and redacts a test channel secret', () => {
+    expect(validateSshDestination('jdcloud')).toBeUndefined();
+    expect(validateSshDestination('qzq@jdcloud')).toBeUndefined();
+    expect(() => validateSshDestination('jdcloud; touch /tmp/pwned')).toThrow(/ssh destination/);
+    expect(validateRemoteDirectory('/var/www/z-pet-updates/test/abc')).toBe('/var/www/z-pet-updates/test/abc');
+    expect(() => validateRemoteDirectory('/var/www/z-pet-updates/../secrets')).toThrow(/normalized/);
+    expect(() => validateRemoteDirectory('/var/www/feed;touch')).toThrow(/normalized/);
+    expect(redactChannelUrl('https://qzq.zone/z-pet-updates/test/0123456789abcdef/latest.json'))
+      .toBe('https://qzq.zone/z-pet-updates/test/[redacted]/latest.json');
+  });
+
+  it('verifies assets before atomically replacing latest.json', () => {
+    const script = buildRemotePublishScript({
+      remoteDir: '/var/www/z-pet-updates/test/abc',
+      remoteStage: '/var/www/z-pet-updates/test/abc/.z-pet-publish-0123456789abcdef0123456789abcdef',
+      token: '0123456789abcdef0123456789abcdef',
+      version: VERSION,
+      assets: [{ name: 'z-pet_target.exe', hash: 'a'.repeat(64) }],
+      manifestHash: 'b'.repeat(64),
+    });
+    expect(script.indexOf('sha256sum --check SHA256SUMS')).toBeLessThan(script.indexOf('mv -f'));
+    expect(script.indexOf('immutable asset collision')).toBeLessThan(script.indexOf('mv -f'));
+    expect(script).toContain('mv -f -- "$manifest_temp" "$live/latest.json"');
+    expect(script).toContain('flock -x 9');
+    expect(() => buildRemotePublishScript({
+      remoteDir: '/var/www/feed',
+      remoteStage: '/var/www/feed/.z-pet-publish-0123456789abcdef0123456789abcdef',
+      token: '0123456789abcdef0123456789abcdef',
+      version: VERSION,
+      assets: [{ name: 'bad/name', hash: 'a'.repeat(64) }],
+      manifestHash: 'b'.repeat(64),
+    })).toThrow(/asset name/);
+  });
+
+  it('uses scp and sends the commit script only after creating a private remote stage', () => {
+    const source = artifactDir();
+    const stage = path.join(tempDir(), 'stage');
+    const result = stageChannel({
+      version: VERSION,
+      artifacts: selectArtifacts(source),
+      feedBaseUrl: 'https://qzq.zone/z-pet-updates/test/secret',
+      stagingDir: stage,
+      publishedAt: '2026-10-30T00:00:00.000Z',
+    });
+    const calls = [];
+    const run = (command, args, options) => {
+      calls.push({ command, args, options });
+      return '';
+    };
+    upload(stage, 'jdcloud', '/var/www/z-pet-updates/test/abc', result, VERSION, run);
+    expect(calls.map((call) => call.command)).toEqual(['ssh', 'scp', 'ssh']);
+    expect(calls[0].options.input).toContain('mkdir -m 700');
+    expect(calls[1].args.at(-1)).toMatch(/jdcloud:\/var\/www\/z-pet-updates\/test\/abc\/.z-pet-publish-[a-f0-9]{32}\//);
+    expect(calls[2].options.input).toContain('sha256sum --check SHA256SUMS');
+    expect(calls[2].options.input).toContain('mv -f -- "$manifest_temp" "$live/latest.json"');
   });
 });
 
