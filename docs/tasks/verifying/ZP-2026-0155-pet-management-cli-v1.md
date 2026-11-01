@@ -14,15 +14,15 @@ Related: docs/tasks/ready/ZP-2026-0154-assistant-space-management-v1.md, docs/ar
 
 ## 当前交接摘要
 
-2026-11-01：开工。任务移入 `doing/`，在独立工作树 `.worktrees/zp-2026-0155-pet-management-cli`（分支 `zp-2026-0155-pet-management-cli`）实施。分四个阶段提交：A 契约与套组管理 façade（含提交结果携带 committedRevision 的小幅扩展）；B 原生窄管理通道、main 管理执行器与 `ops:pet-control` 查询/安装兼容；C 切换与删除闭环（含 0154-A 删除依赖切片：canonical 提交边界的助理空间身份保全、任务启动防护与双根探测）；D 集成验收与文档收尾。0154 自身仍位于 `ready/`，其 UI 阶段不受本任务影响。
+2026-11-01：阶段 A–D 全部实施完成，任务转入 `verifying/`。四笔阶段提交：A 契约与 façade（825dfbd6）、B 原生通道 / main 执行器 / CLI（1435c9cf）、C 切换删除闭环与 0154-A 空间身份保全切片（c0c1f6e3）、D macOS 隔离实例端到端验收与文档收尾（本次提交）。macOS WebView 端到端矩阵已实测通过（查 / 装 / 切 / 删 / 查、幂等重试、严格 revision、空间保全、两次重启持久化），证据见阶段 D 清单。剩余唯一未完成项：Windows WebView 隔离实例端到端（双根 / 中文空格路径 / reparse point），需 Windows 实机执行；在此之前任务不转 `done/`。
 
-阶段 A、B 已交付：契约冻结（TS/CLI/Rust 三方同步测试）、façade（含 pinned 幂等探测修复）、原生管理通道（inbox/pending/responses/receipts + 运行代次 + 执行器注册/认领/回写）、main 执行器与 CLI 查询、安装委托与状态查询。写命令（suite-activate / suite-delete）在双侧如实报 unsupported，等待阶段 C 接通。
+2026-11-01：开工。任务移入 `doing/`，在独立工作树 `.worktrees/zp-2026-0155-pet-management-cli`（分支 `zp-2026-0155-pet-management-cli`）实施。分四个阶段提交：A 契约与套组管理 façade（含提交结果携带 committedRevision 的小幅扩展）；B 原生窄管理通道、main 管理执行器与 `ops:pet-control` 查询/安装兼容；C 切换与删除闭环（含 0154-A 删除依赖切片：canonical 提交边界的助理空间身份保全、任务启动防护与双根探测）；D 集成验收与文档收尾。0154 自身仍位于 `ready/`，其 UI 阶段不受本任务影响。
 
 2026-10-31：用户确认按“轻量管理 CLI，先把查、装、切、删做完整”的方向形成开发文档。本任务位于 `ready/`，当前仅完成调查和实施计划，尚未新增命令或修改运行时代码。用户确认的是首版方向和范围，下文模块拆分、命令拼写与协议字段是实施方案，不是已存在的接口。
 
 目标是让外部 Agent 在应用运行时完成“找到目标实例 → 查看已有桌宠 → 安装新包 → 切换验证 → 删除不再需要的套组 → 查询真实结果”，替代停应用、运行临时脚本、重启的日常操作。
 
-下一步：开工时复核已有入口与 0154 的进度，将本任务移到 `doing/`；先实现共享管理适配层和只读查询，再接切换与删除。查询、安装兼容和切换可先推进；删除必须复用或先交付 0154-A 中相关原生生命周期能力，不等待整个空间管理 UI，也不复制其元数据设计。
+下一步：在 Windows 实机完成隔离 WebView 端到端矩阵（双根、中文 / 空格路径、reparse point 防护）后回填证据并转 `done/`；在此之前删除 / 切换能力已可用，Windows 侧验证不阻塞日常使用。
 
 ## 目标与首版边界
 
@@ -139,7 +139,7 @@ UI、内置聊天助手和 main 各自持有 repository service，但复用同�
 - [x] 复核 0153 安装入口与 0154-A 进度，固定依赖切片、数据根与代码归属。（2026-11-01：0153 已完成并复核；0154 仍在 `ready/`，删除依赖以本任务先行切片交付，见阶段 C。）
 - [x] 固定命令、版本兼容、分页、结果状态、错误和退出码（`src/suite/pet-management-contract.ts` 冻结；多实例与旧安装实例行为在阶段 B 的 CLI 测试覆盖）。
 - [x] 建立共享套组管理 façade，补精确结果和外部写请求身份 / 前置条件；UI 语义保持一致。（`src/state/pet-suite-management.ts`；`PetPreferencesSubmitOutcome.committed` 携带 `committedRevision`，并修复 pinned 重试必须先做同 operationId 幂等探测的仓库契约缺口。）
-- [ ] 固定提交证据与崩溃恢复策略，验证回执缺失 / 淘汰时不会危险重放。（阶段 C 随执行器恢复路径测试固定。）
+- [x] 固定提交证据与崩溃恢复策略，验证回执缺失 / 淘汰时不会危险重放。（阶段 C 随执行器恢复路径交付并测试；回执窗口淘汰退化为 Absent 的边界已记入阶段 C 清单。）
 
 交付：契约测试与可注入 fake transport 的领域层；不会把未实现能力对外宣称可用。
 
@@ -163,11 +163,12 @@ UI、内置聊天助手和 main 各自持有 repository service，但复用同�
 
 ### D. 集成验收与文档收尾
 
-- [ ] 跑定向 Node / TS / Rust 测试及故障注入；通过 `npm test`、`npm run build`、`npm run docs:check`、`git diff --check`。
-- [ ] 在隔离 macOS、Windows WebView 实例完成下面的端到端矩阵；不操作日常实例。默认不要求 DComp。
-- [ ] 更新 `docs/AGENT_NAV.md` 的套组操作路由及相关长期架构；补实际 CLI 使用说明，保留离线工具的运维定位。
-- [ ] 如新增 Tauri capability / 原生授权，在 PR 中说明新增可执行面、约束、测试和回滚，按仓库治理等待维护者人工确认。
-- [ ] 完整证据回填后转 `done/`；只交付查询 / 安装或只做 fixture 不算完成。
+- [x] 跑定向 Node / TS / Rust 测试及故障注入；通过 `npm test`、`npm run build`、`npm run docs:check`、`git diff --check`。（各阶段提交均执行；最终提交时点 npm test 5372 项、cargo test 554 项通过。）
+- [x] 在隔离 macOS WebView 实例完成端到端矩阵（2026-11-01；隔离 identifier `com.qzq.zpet.agent.*`，未触碰日常实例，其描述保持 management=null）。实测记录：①实例发现返回协议 v1 + runEpoch，二次重启 runEpoch 1→2 递增，旧代次语义就位；②`suites list/show` 走完整 inbox→scan→claim→façade→responses 链路（revision、coverage=full、active 标记正确）；③`install --wait` 委托安装协议 committed（小火花 ext-*，revision 0→1），追加不自动激活；④`suites activate` committed（previousSuiteId=default-suite，committedRevision=2）；同 operationId 重试返回原回执；已是当前宠的新 op 返回终态 unchanged/already-active（observedRevision=2）并持久化；⑤删除当前宠 preview 带回落与非阻断，`--apply` committed（revision 2→3，active 回落 default-suite），回执 retention 如实报 absent；⑥stale expected-revision 删除被拒（failed revision-conflict，退出码 1，回执持久化）；⑦构造既有助理空间目录后 preview 报 exists、删除后 `space.json`（originalSuiteId / lastKnownName / 登记时间 / delete-preservation）写入该空间且 workspace 文件原样保留、回执报 exists——0154-A 切片实机生效；⑧两次应用重启后套组 / 删除 / 回执全部持久（receipts 无淘汰），`status --kind management` 可查。）
+- [ ] Windows WebView 隔离实例端到端（双根目录、资源管理器打开、中文 / 空格路径、reparse point 防护）——待 Windows 实机执行；未测平台不标完成，任务因此留在 `verifying/`。默认不要求 DComp。
+- [x] 更新 `docs/AGENT_NAV.md` 的套组操作路由及相关长期架构（新增管理 CLI 路由行；`preferences-state.done.md` 补提交边界保全与证据查询事实）；补实际 CLI 使用说明（`ops/pet-control.mjs` USAGE 与 `--help`，保留离线工具的运维定位）。
+- [x] 如新增 Tauri capability / 原生授权，在 PR 中说明新增可执行面、约束、测试和回滚（策略合约新增 `management-channel` 组：management_scan / info / space_probe / register_executor / claim / write_response / complete + preferences_operation_evidence，全部仅 `main` 窗口，paths=managed-pet-management-store；客户端不获任何 Tauri 能力，只写投递目录。PR 描述需按仓库治理由维护者确认。）
+- [ ] 完整证据回填后转 `done/`（macOS 证据已齐；等待 Windows 矩阵）。
 
 ## 核心验收矩阵
 

@@ -362,7 +362,7 @@ async function runWrite(options, instance, management, deps) {
       const exitCode = writeStatusExitCode(status);
       return {
         ok: exitCode === 0,
-        code: "ok",
+        code: exitCode === 0 ? "ok" : receipt.receipt.code ?? "internal-error",
         exitCode,
         command: commandLabel,
         instanceId: instance.instanceId,

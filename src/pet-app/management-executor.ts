@@ -404,6 +404,7 @@ export async function startMainPetManagementExecutor(
 /** main 窗口装配入口：非 Tauri 运行时返回 undefined。 */
 export function startDefaultPetManagementExecutor(
 	facade: PetSuiteManagementFacade,
+	client: PetManagementClient = createTauriPetManagementClient(),
 ): PetManagementExecutorHandle | undefined {
 	if (!isTauriRuntime()) {
 		return undefined;
@@ -411,7 +412,7 @@ export function startDefaultPetManagementExecutor(
 
 	let handle: PetManagementExecutorHandle | undefined;
 	void startMainPetManagementExecutor({
-		client: createTauriPetManagementClient(),
+		client,
 		facade,
 		onDiagnostic: (message, detail) => {
 			recordRendererDiagnostic({

@@ -10,6 +10,7 @@ import { createPetAppInitialMountState, PetAppPreferencesBootstrapError, type Pe
 import { startMainInstallExecutor } from "./pet-app/install-executor";
 import { startDefaultPetManagementExecutor } from "./pet-app/management-executor";
 import { createPetSuiteManagementFacade } from "./state/pet-suite-management";
+import { createTauriPetManagementClient } from "./suite/pet-management-client";
 import { renderInitialPetAppStage } from "./pet-app/initial-rendering";
 import { collectMountedPetAppElements } from "./pet-app/mounted-elements";
 import { createPetAppPreferencesSnapshotController } from "./pet-app/preferences-snapshot";
@@ -755,12 +756,25 @@ export async function mountPetApp(
 
 	// ZP-2026-0155：main WebView 同时是外部管理通道执行器。查询经套组管理
 	// façade 读取完整快照；写操作复用同一 canonical 提交边界。启动失败只记
-	// 诊断，不影响桌宠主流程。
+	// 诊断，不影响桌宠主流程。空间探测走原生只读 probe（AppData 根，不建目录）。
+	const managementClient = createTauriPetManagementClient();
 	startDefaultPetManagementExecutor(
 		createPetSuiteManagementFacade({
 			service: preferencesService,
 			operations: preferencesOperations,
+			probeAssistantSpace: async (suiteId: string) => {
+				try {
+					const probe = await managementClient.spaceProbe(suiteId);
+					if (probe.status === 'exists' || probe.status === 'absent') {
+						return { status: probe.status };
+					}
+				} catch {
+					// 探测失败按 unknown 报告，不猜测。
+				}
+				return { status: 'unknown' as const };
+			},
 		}),
+		managementClient,
 	);
 
 	attachPetChatActionRuntimeBridge({
