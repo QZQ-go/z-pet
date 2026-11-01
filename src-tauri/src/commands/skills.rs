@@ -664,6 +664,40 @@ pub(crate) fn project_skill_read_reference(
     })
 }
 
+/// Native-only lookup for the managed skill execution tool (ZP-2026-0158 B):
+/// resolves a visible, ready skill to its canonical directory and registry
+/// fingerprint. The directory stays inside native execution; it never enters
+/// a model-facing result.
+pub(crate) fn authoring_skill_directory(
+    env: &SkillsEnv,
+    suite_id: Option<&str>,
+    skill_id: &str,
+) -> Result<(PathBuf, String), &'static str> {
+    let state = load_state(env);
+    let snapshot = assemble_snapshot(env, &state, suite_id);
+    let row = snapshot["skills"].as_array().and_then(|skills| {
+        skills
+            .iter()
+            .find(|skill| skill["descriptor"]["skillId"].as_str() == Some(skill_id))
+    });
+    let Some(row) = row else {
+        return Err("skill-not-found");
+    };
+    if row["diagnostic"].as_str() != Some("ready") {
+        return Err("skill-not-ready");
+    }
+    let descriptor = &row["descriptor"];
+    let Some(fingerprint) = descriptor["fingerprint"].as_str() else {
+        return Err("skill-not-ready");
+    };
+    let directory = descriptor["directoryPath"].as_str().unwrap_or_default();
+    let root = std::fs::canonicalize(directory).map_err(|_| "skill-unavailable")?;
+    if !root.is_dir() {
+        return Err("skill-unavailable");
+    }
+    Ok((root, fingerprint.to_owned()))
+}
+
 /// Read-only readiness row for the assistant `authoring_check` app tool
 /// (ZP-2026-0158 A): the authoring skill must be discovered in the current
 /// visible snapshot; the fingerprint doubles as the frozen revision handoff.

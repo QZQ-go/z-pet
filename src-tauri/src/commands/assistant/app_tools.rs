@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use tokio::sync::oneshot;
 
 pub(crate) mod authoring;
+pub(crate) mod skill_run;
 
 // v6 moved install semantics to the app-owned job (ZP-2026-0153); v7 adds the
 // read-only `authoring_check` readiness tool (ZP-2026-0158 A) and realigns the
@@ -42,6 +43,7 @@ pub(crate) const APP_TOOL_NAMES: &[&str] = &[
     "pet_hatch_cancel",
     "pet_hatch_prepare_install",
     "authoring_check",
+    "skill_run",
 ];
 
 /// Low-sensitive projection of one pending host-executed app tool call.
@@ -75,6 +77,18 @@ pub(crate) struct HostRequest {
     pub interaction_profile: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hatch_task_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_revision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entrypoint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_args: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resources: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_runtime: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_secs: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inbox: Option<InboxFacts>,
     pub created_at: u64,
@@ -136,6 +150,12 @@ pub(crate) struct ParsedAppTool {
     pub reference_expected_hash: Option<String>,
     pub interaction_profile: Option<Value>,
     pub hatch_task_id: Option<String>,
+    pub skill_revision: Option<String>,
+    pub entrypoint: Option<String>,
+    pub script_args: Vec<String>,
+    pub resources: Vec<String>,
+    pub skill_runtime: Option<String>,
+    pub timeout_secs: Option<u64>,
 }
 
 #[derive(Clone, Default)]
@@ -149,8 +169,21 @@ impl ParsedAppTool {
     /// Capture only validated semantic identity before execution, so rejection
     /// and cancellation retain the target without copying arbitrary arguments.
     pub(super) fn audit_context(&self) -> AppAuditContext {
-        let skill_id = matches!(self.name.as_str(), "skills_load" | "skills_read_reference")
-            .then(|| self.skill_id.clone())
+        let skill_id = matches!(
+            self.name.as_str(),
+            "skills_load" | "skills_read_reference" | "skill_run"
+        )
+        .then(|| self.skill_id.clone())
+        .flatten();
+        // The audit target shows the entrypoint's file name only; full
+        // relative paths stay out of summary labels.
+        let entrypoint_label = (self.name == "skill_run")
+            .then(|| {
+                self.entrypoint
+                    .as_deref()
+                    .and_then(|entrypoint| entrypoint.rsplit('/').next())
+                    .and_then(audit_label)
+            })
             .flatten();
         AppAuditContext {
             skill_id: skill_id.clone(),
@@ -163,7 +196,8 @@ impl ParsedAppTool {
                     .or_else(|| self.suite_id.clone())
                     .or_else(|| self.request_id.clone())
                     .or_else(|| self.pet_name.as_deref().and_then(audit_label))
-                    .or_else(|| self.hatch_task_id.clone()),
+                    .or_else(|| self.hatch_task_id.clone())
+                    .or(entrypoint_label),
                 ..Default::default()
             },
         }
@@ -197,6 +231,15 @@ impl ParsedAppTool {
                 "interactionProfile",
             ],
             "pet_hatch_status" | "pet_hatch_cancel" | "pet_hatch_prepare_install" => &["taskId"],
+            "skill_run" => &[
+                "skillId",
+                "revision",
+                "entrypoint",
+                "args",
+                "resources",
+                "runtime",
+                "timeout",
+            ],
             _ => return Err("unsupported-tool"),
         };
         if object.keys().any(|key| !fields.contains(&key.as_str())) {
@@ -292,6 +335,75 @@ impl ParsedAppTool {
         let hatch_description = bounded_hatch_text(args.get("description"), 500)?;
         let style = bounded_hatch_text(args.get("style"), 240)?;
         let hatch_task_id = valid_hatch_task_id_arg(args.get("taskId"))?;
+        let skill_revision = match args.get("revision") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value))
+                if value.len() == 64
+                    && value
+                        .chars()
+                        .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f')) =>
+            {
+                Some(value.to_ascii_lowercase())
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let entrypoint = match args.get("entrypoint") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value)) if skill_run::valid_entrypoint(value) => {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let script_args = match args.get("args") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(items)) if items.len() <= skill_run::MAX_SCRIPT_ARGS => {
+                let mut parsed = Vec::with_capacity(items.len());
+                for item in items {
+                    let Some(value) = item.as_str() else {
+                        return Err("invalid-arguments");
+                    };
+                    if value.len() > 4096 || value.contains('\0') {
+                        return Err("invalid-arguments");
+                    }
+                    parsed.push(value.to_owned());
+                }
+                parsed
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let resources = match args.get("resources") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(items)) if items.len() <= skill_run::MAX_RESOURCE_ARGS => {
+                let mut parsed = Vec::with_capacity(items.len());
+                for item in items {
+                    let Some(value) = item.as_str() else {
+                        return Err("invalid-arguments");
+                    };
+                    if !skill_run::valid_relative_path(value) {
+                        return Err("invalid-arguments");
+                    }
+                    parsed.push(value.to_owned());
+                }
+                parsed
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let skill_runtime = match args.get("runtime") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value)) if matches!(value.as_str(), "node" | "python") => {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let timeout_secs = match args.get("timeout") {
+            None | Some(Value::Null) => None,
+            Some(Value::Number(value)) => value
+                .as_u64()
+                .filter(|value| (1..=skill_run::MAX_TIMEOUT_SECS).contains(value))
+                .map(Some)
+                .ok_or("invalid-arguments")?,
+            _ => return Err("invalid-arguments"),
+        };
         let payload_path = match args.get("path") {
             None | Some(Value::Null) => None,
             Some(Value::String(value))
@@ -384,6 +496,11 @@ impl ParsedAppTool {
                     return Err("invalid-arguments");
                 }
             }
+            "skill_run" => {
+                if skill_id.is_none() || skill_revision.is_none() || entrypoint.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
             _ => {}
         }
         Ok(Self {
@@ -403,6 +520,12 @@ impl ParsedAppTool {
             reference_expected_hash,
             interaction_profile,
             hatch_task_id,
+            skill_revision,
+            entrypoint,
+            script_args,
+            resources,
+            skill_runtime,
+            timeout_secs,
         })
     }
 }
@@ -450,6 +573,7 @@ pub(crate) fn is_semantic_side_effect(name: &str) -> bool {
             | "suite_activate"
             | "skills_set_external_discovery"
             | "pet_hatch_start"
+            | "skill_run"
     )
 }
 
@@ -465,6 +589,7 @@ pub(crate) fn is_host_tool(name: &str) -> bool {
             | "suite_activate"
             | "skills_set_external_discovery"
             | "pet_hatch_start"
+            | "skill_run"
     )
 }
 
@@ -475,7 +600,8 @@ pub(crate) fn host_kind(name: &str) -> &'static str {
         "suite_package_select"
         | "suite_activate"
         | "skills_set_external_discovery"
-        | "pet_hatch_start" => "confirm",
+        | "pet_hatch_start"
+        | "skill_run" => "confirm",
         _ => "auto",
     }
 }
@@ -529,6 +655,12 @@ fn host_request(
         reference_path: parsed.reference_path.clone(),
         interaction_profile: parsed.interaction_profile.clone(),
         hatch_task_id: parsed.hatch_task_id.clone(),
+        skill_revision: parsed.skill_revision.clone(),
+        entrypoint: parsed.entrypoint.clone(),
+        skill_args: (!parsed.script_args.is_empty()).then(|| parsed.script_args.clone()),
+        resources: (!parsed.resources.is_empty()).then(|| parsed.resources.clone()),
+        skill_runtime: parsed.skill_runtime.clone(),
+        timeout_secs: parsed.timeout_secs,
         inbox,
         created_at: now_ms(),
     };
@@ -631,6 +763,16 @@ pub(super) fn plan(
         }
         "pet_hatch_start" => {
             if parsed.pet_name.is_none() || parsed.reference_path.is_none() {
+                return Err(fail("invalid-arguments"));
+            }
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            Ok(AppToolPlan::Host { request, receiver })
+        }
+        "skill_run" => {
+            if parsed.skill_id.is_none()
+                || parsed.skill_revision.is_none()
+                || parsed.entrypoint.is_none()
+            {
                 return Err(fail("invalid-arguments"));
             }
             let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
@@ -896,6 +1038,13 @@ fn capability_manifest() -> Vec<Value> {
             true,
         ),
         capability_entry("authoring_check", "none", "none", false, true),
+        capability_entry(
+            "skill_run",
+            "approval",
+            "run-skill-script",
+            true,
+            false,
+        ),
     ]
 }
 
@@ -1048,6 +1197,20 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "payloadSha256",
         ],
         "authoring_check" => &["ok", "code", "readinessVersion", "phases"],
+        "skill_run" => &[
+            "ok",
+            "code",
+            "skillId",
+            "revision",
+            "runtime",
+            "entrypoint",
+            "runDirectory",
+            "exitCode",
+            "durationMs",
+            "content",
+            "truncated",
+            "resourceCount",
+        ],
         _ => return false,
     };
     if keys.len() != allowed.len() || keys.iter().any(|key| !allowed.contains(key)) {
@@ -1308,6 +1471,47 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                             .all(|(phase, expected)| authoring::valid_phase(expected, phase))
                 })
         }
+        "skill_run" => {
+            let hex64 = |field: &str| {
+                value[field].as_str().is_some_and(|hash| {
+                    hash.len() == 64
+                        && hash
+                            .chars()
+                            .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
+                })
+            };
+            value["skillId"]
+                .as_str()
+                .is_some_and(crate::commands::skills::valid_skill_id)
+                && hex64("revision")
+                && matches!(value["runtime"].as_str(), Some("node" | "python"))
+                && value["entrypoint"]
+                    .as_str()
+                    .is_some_and(skill_run::valid_entrypoint)
+                && value["runDirectory"]
+                    .as_str()
+                    .is_some_and(|directory| {
+                        directory.starts_with("authoring/")
+                            && directory.len() <= 512
+                            && !directory.contains('\\')
+                            && !directory.chars().any(char::is_control)
+                    })
+                && (value["exitCode"].is_null()
+                    || value["exitCode"].as_i64().is_some_and(|code| (0..=255).contains(&code)))
+                && value["durationMs"]
+                    .as_u64()
+                    .is_some_and(|ms| ms <= skill_run::MAX_TIMEOUT_SECS * 1000)
+                && value["content"].as_str().is_some_and(|content| {
+                    content.len() <= 32 * 1024 + 16 * 1024
+                        && !content.chars().any(|c| {
+                            c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\r')
+                        })
+                })
+                && value["truncated"].is_boolean()
+                && value["resourceCount"]
+                    .as_u64()
+                    .is_some_and(|count| count <= 1024)
+        }
         _ => false,
     }
 }
@@ -1430,6 +1634,13 @@ fn app_operation_summary(
             summary.status = hatch_status(&result["task"]["status"]);
         }
         "authoring_check" => summary.item_count = count("phases"),
+        "skill_run" => {
+            summary.item_count = result["resourceCount"].as_u64();
+            summary.truncated = result["truncated"].as_bool();
+            summary.status = result["exitCode"]
+                .as_i64()
+                .map(|code| code.to_string());
+        }
         _ => return None,
     }
     nonempty_summary(summary)
@@ -1582,6 +1793,7 @@ fn record_app_result(
                 "skills_read_reference" => result["content"]
                     .as_str()
                     .map(|content| content.len() as u64),
+                "skill_run" => result["content"].as_str().map(|content| content.len() as u64),
                 "suite_package_select" | "pet_hatch_prepare_install" => {
                     result["payloadBytes"].as_u64()
                 }

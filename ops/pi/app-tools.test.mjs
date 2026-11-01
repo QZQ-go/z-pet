@@ -51,6 +51,13 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("pet_hatch_status", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
     expect(validateAppToolArguments("pet_hatch_prepare_install", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
     expect(validateAppToolArguments("authoring_check", {})).toEqual({});
+    expect(validateAppToolArguments("skill_run", {
+      skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs",
+    })).toEqual({ skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs" });
+    expect(validateAppToolArguments("skill_run", {
+      skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.py",
+      args: ["--input", "资料 图.json"], resources: ["assets"], runtime: "python", timeout: 300,
+    })).toMatchObject({ runtime: "python", timeout: 300 });
   });
 
   it.each([
@@ -101,6 +108,14 @@ describe("app tool arguments", () => {
     ["hatch status without id", "pet_hatch_status", {}],
     ["hatch prepare with bad id", "pet_hatch_prepare_install", { taskId: "hatch-XYZ" }],
     ["authoring check with phase argument", "authoring_check", { phase: "skill" }],
+    ["skill run without revision", "skill_run", { skillId: "builtin/zpet-character-production", entrypoint: "scripts/build.mjs" }],
+    ["skill run with non-script entrypoint", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.exe" }],
+    ["skill run with absolute entrypoint", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "/tmp/build.mjs" }],
+    ["skill run with uppercase revision", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64.toUpperCase(), entrypoint: "scripts/build.mjs" }],
+    ["skill run with escaping resource", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", resources: ["../SKILL.md"] }],
+    ["skill run with unknown runtime", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", runtime: "deno" }],
+    ["skill run with oversized timeout", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", timeout: 601 }],
+    ["skill run with non-string args", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", args: [1] }],
   ])("rejects %s", (_label, name, value) => {
     expect(() => validateAppToolArguments(name, value)).toThrow("invalid-arguments");
   });
@@ -169,6 +184,34 @@ describe("app tool results", () => {
     it("keeps the phase order frozen with the contract", () => {
       expect(authoringFixture.resultExample.phases.map((phase) => phase.phase))
         .toEqual(authoringFixture.phases.map((phase) => phase.phase));
+    });
+  });
+
+  describe("skill run results", () => {
+    const skillRunResult = (overrides = {}) => ({
+      ok: true, code: "ok", skillId: "builtin/zpet-character-production", revision: HEX64,
+      runtime: "node", entrypoint: "scripts/build.mjs", runDirectory: "authoring/zpet-character-production-aaaaaaaa/1",
+      exitCode: 0, durationMs: 1200, content: "built 产物.png\n", truncated: false, resourceCount: 2,
+      ...overrides,
+    });
+
+    it("accepts completed runs and keeps failures two-key", () => {
+      expect(validateAppToolResult("skill_run", skillRunResult())).toMatchObject({ exitCode: 0 });
+      expect(validateAppToolResult("skill_run", skillRunResult({ exitCode: null }))).toMatchObject({ exitCode: null });
+      expect(validateAppToolResult("skill_run", { ok: false, code: "managed-python-missing" }))
+        .toEqual({ ok: false, code: "managed-python-missing" });
+    });
+
+    it.each([
+      ["extra field", skillRunResult({ outputPath: "/tmp/x" })],
+      ["system run directory", skillRunResult({ runDirectory: "/tmp/run" })],
+      ["bad runtime", skillRunResult({ runtime: "deno" })],
+      ["bad revision", skillRunResult({ revision: "zz" })],
+      ["out of range exit code", skillRunResult({ exitCode: 300 })],
+      ["non-integer duration", skillRunResult({ durationMs: "1200" })],
+      ["control characters in content", skillRunResult({ content: "out\u0007" })],
+    ])("rejects %s", (_label, value) => {
+      expect(() => validateAppToolResult("skill_run", value)).toThrow("invalid-tool-result");
     });
   });
 

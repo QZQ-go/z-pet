@@ -77,6 +77,12 @@ export interface AssistantHostRequest {
   referencePath?: string;
   interactionProfile?: AssistantHatchInteractionProfile;
   hatchTaskId?: string;
+  revision?: string;
+  entrypoint?: string;
+  skillArgs?: string[];
+  resources?: string[];
+  skillRuntime?: string;
+  timeoutSecs?: number;
   inbox?: AssistantInboxFacts;
   createdAt: number;
 }
@@ -139,6 +145,7 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   'skills_set_external_discovery': '调整外部 Skill 源',
   'pet_hatch_start': '开始生成桌宠', 'pet_hatch_status': '查看生成任务',
   'pet_hatch_cancel': '取消生成任务', 'pet_hatch_prepare_install': '投递生成包',
+  'authoring_check': '检查制作就绪', 'skill_run': '执行 Skill 脚本',
 };
 
 /** Keep provider failures readable without exposing their raw responses. */

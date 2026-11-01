@@ -488,6 +488,31 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 			}
 			await resolveTool(request, { ok: false, code: 'user-declined' });
 		},
+		/**
+		 * Executes a confirmed skill_run request (ZP-2026-0158 B). Native owns the
+		 * snapshot, runtime supervision and the pending-host resolution; this call
+		 * only triggers execution and returns the bounded card receipt.
+		 */
+		async runSkillRun(request: AssistantHostRequest): Promise<void> {
+			if (handled.has(request.id)) return;
+			running.add(request.id);
+			const suiteId = options.getSuiteId();
+			if (!suiteId) {
+				await failTool(request, 'host-unavailable');
+				return;
+			}
+			try {
+				await invoke('assistant_skill_run_execute', {
+					suiteId,
+					taskId: request.taskId,
+					requestId: request.id,
+				});
+				handled.add(request.id);
+			} catch (error) {
+				const code = typeof error === 'string' ? error : 'skill-run-failed';
+				await failTool(request, code);
+			}
+		},
 		suiteNameOf(suiteId: string | undefined): string | undefined {
 			if (!suiteId) return undefined;
 			return preferences()?.suiteLibrary.suites.find((suite) => suite.id === suiteId)?.name;

@@ -18,6 +18,9 @@ fn arguments(name: &str) -> Value {
         "pet_hatch_status" | "pet_hatch_cancel" | "pet_hatch_prepare_install" => {
             json!({"taskId": "hatch-abc123"})
         }
+        "skill_run" => {
+            json!({"skillId": "builtin/zpet-character-production", "revision": "a".repeat(64), "entrypoint": "scripts/build.mjs"})
+        }
         _ => json!({}),
     }
 }
@@ -742,6 +745,200 @@ fn authoring_provider_probe_reports_presence_without_values() {
 use super::super::inbox;
 use serde_json::json;
 
+// ---- Managed skill script execution (ZP-2026-0158 B) ----
+
+const SKILL_RUN_ENTRY: &str = r#"import { readFileSync, writeFileSync } from "node:fs";
+const data = JSON.parse(readFileSync("assets/资料 数据.json", "utf8"));
+writeFileSync("产物 结果.json", JSON.stringify({ built: true, name: data.name }));
+console.log(`生成完成：${data.name}`);
+"#;
+
+fn skill_run_fixture(extra_entry: Option<&str>) -> (tempfile::TempDir, crate::commands::skills::SkillsEnv, String) {
+    let temp = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
+    let builtin_root = temp.path().join("builtin");
+    let skill_dir = builtin_root.join("zpet-character-production");
+    std::fs::create_dir_all(skill_dir.join("scripts")).expect("scripts dir");
+    std::fs::create_dir_all(skill_dir.join("assets")).expect("assets dir");
+    let skill_md = b"---\nname: zpet-character-production\ndescription: Hatch a pet.\n---\nSteps";
+    std::fs::write(skill_dir.join("SKILL.md"), skill_md).expect("skill md");
+    std::fs::write(
+        skill_dir.join("scripts/build.mjs"),
+        extra_entry.unwrap_or(SKILL_RUN_ENTRY),
+    )
+    .expect("entrypoint");
+    std::fs::write(
+        skill_dir.join("assets/资料 数据.json"),
+        "{\"name\":\"小 宠\"}".as_bytes(),
+    )
+    .expect("resource");
+    let revision = {
+        use sha2::Digest;
+        format!("{:x}", sha2::Sha256::digest(skill_md))
+    };
+    let env = crate::commands::skills::SkillsEnv {
+        root: temp.path().join("skills"),
+        builtin_root: Some(builtin_root),
+        global_roots: Vec::new(),
+    };
+    (temp, env, revision)
+}
+
+fn checkout_node() -> Option<std::path::PathBuf> {
+    let name = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        "zpet-node-aarch64-apple-darwin"
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        "zpet-node-x86_64-pc-windows-msvc.exe"
+    } else {
+        return None;
+    };
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("binaries")
+        .join(name);
+    path.is_file().then_some(path)
+}
+
+fn skill_run_request(revision: &str, entrypoint: &str, resources: &[&str]) -> skill_run::SkillRunRequest {
+    skill_run::SkillRunRequest {
+        skill_id: "builtin/zpet-character-production".to_owned(),
+        revision: revision.to_owned(),
+        entrypoint: entrypoint.to_owned(),
+        args: Vec::new(),
+        resources: resources.iter().map(|resource| resource.to_string()).collect(),
+        runtime: None,
+        timeout_secs: 60,
+    }
+}
+
+#[tokio::test]
+async fn skill_run_executes_a_synthetic_skill_with_the_managed_node() {
+    let Some(node) = checkout_node() else {
+        return;
+    };
+    let (temp, env, revision) = skill_run_fixture(None);
+    let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
+    let request = skill_run_request(&revision, "scripts/build.mjs", &["assets"]);
+    let result = skill_run::run_with_executable(
+        "node",
+        &node,
+        &env,
+        None,
+        workspace.path(),
+        &request,
+        || true,
+    )
+    .await;
+    assert_eq!(result["ok"], json!(true), "{result}");
+    assert_eq!(result["code"], json!("ok"));
+    assert_eq!(result["exitCode"], json!(0));
+    assert_eq!(result["runtime"], json!("node"));
+    assert_eq!(result["resourceCount"], json!(2));
+    assert!(result["content"]
+        .as_str()
+        .is_some_and(|content| content.contains("生成完成：小 宠")));
+    let run_directory = result["runDirectory"].as_str().expect("run directory");
+    assert!(run_directory.starts_with("authoring/"));
+    let run_path = workspace.path().join(run_directory);
+    assert!(run_path.join("assets/资料 数据.json").is_file());
+    assert!(run_path.join("产物 结果.json").is_file());
+    assert!(run_path.join("run-manifest.json").is_file());
+    assert!(valid_result("skill_run", &result));
+}
+
+#[tokio::test]
+async fn skill_run_rejects_stale_revisions_and_missing_resources() {
+    let (_temp, env, revision) = skill_run_fixture(None);
+    let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
+    let stale = skill_run::SkillRunRequest {
+        revision: "b".repeat(64),
+        ..skill_run_request(&revision, "scripts/build.mjs", &[])
+    };
+    let result =
+        skill_run::prepare_snapshot(&env, None, workspace.path(), &stale).unwrap_err();
+    assert_eq!(result, "skill-revision-mismatch");
+
+    let request = skill_run_request(&revision, "scripts/absent.mjs", &[]);
+    assert_eq!(
+        skill_run::prepare_snapshot(&env, None, workspace.path(), &request).unwrap_err(),
+        "resource-not-found"
+    );
+
+    let request = skill_run_request(&revision, "scripts/build.mjs", &["../SKILL.md"]);
+    assert!(skill_run::prepare_snapshot(&env, None, workspace.path(), &request).is_err());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn skill_run_rejects_symlinked_resources() {
+    use std::os::unix::fs::symlink;
+    let (temp, env, revision) = skill_run_fixture(None);
+    let skill_dir = temp.path().join("builtin/zpet-character-production");
+    symlink(temp.path().join("outside-target.json"), skill_dir.join("assets/linked.json"))
+        .expect("symlink");
+    let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
+    let request = skill_run_request(&revision, "scripts/build.mjs", &["assets"]);
+    assert_eq!(
+        skill_run::prepare_snapshot(&env, None, workspace.path(), &request).unwrap_err(),
+        "resource-out-of-scope"
+    );
+}
+
+#[tokio::test]
+async fn skill_run_reports_missing_managed_python_and_timeouts() {
+    let (_temp, env, revision) = skill_run_fixture(None);
+    let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
+    // Python is only ever the managed runtime; without delivery it fails
+    // with the readiness code instead of touching a system interpreter.
+    let mut request = skill_run_request(&revision, "scripts/build.mjs", &[]);
+    request.runtime = Some("python".to_owned());
+    let result = skill_run::run(&env, None, workspace.path(), &request, || true).await;
+    assert_eq!(result, json!({"ok": false, "code": "managed-python-missing"}));
+
+    let Some(node) = checkout_node() else {
+        return;
+    };
+    let sleeper = r#"import { setTimeout } from "node:timers";
+setTimeout(() => console.log("late"), 30_000);
+"#;
+    let (temp, env, revision) = skill_run_fixture(Some(sleeper));
+    let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
+    let mut request = skill_run_request(&revision, "scripts/build.mjs", &[]);
+    request.timeout_secs = 1;
+    let result =
+        skill_run::run_with_executable("node", &node, &env, None, workspace.path(), &request, || true)
+            .await;
+    assert_eq!(result, json!({"ok": false, "code": "command-timeout"}));
+}
+
+#[tokio::test]
+async fn skill_run_stops_when_the_task_stops_living() {
+    let Some(node) = checkout_node() else {
+        return;
+    };
+    let sleeper = r#"import { setTimeout } from "node:timers";
+setTimeout(() => console.log("late"), 30_000);
+"#;
+    let (_temp, env, revision) = skill_run_fixture(Some(sleeper));
+    let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
+    let request = skill_run_request(&revision, "scripts/build.mjs", &[]);
+    let live = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let flag = live.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        flag.store(false, std::sync::atomic::Ordering::SeqCst);
+    });
+    let result = skill_run::run_with_executable(
+        "node",
+        &node,
+        &env,
+        None,
+        workspace.path(),
+        &request,
+        || live.load(std::sync::atomic::Ordering::SeqCst),
+    )
+    .await;
+    assert_eq!(result, json!({"ok": false, "code": "cancelled"}));
+}
+
 struct InboxFixture(PathBuf);
 
 impl InboxFixture {
@@ -964,6 +1161,9 @@ fn successful_audit_result(tool: &str) -> Value {
                 {"phase": "image-provider", "status": "not-configured", "credentialPresent": false},
             ]})
         }
+        "skill_run" => {
+            json!({"skillId": "builtin/zpet-character-production", "revision": "a".repeat(64), "runtime": "node", "entrypoint": "scripts/build.mjs", "runDirectory": "authoring/zpet-character-production-aaaaaaaa", "exitCode": 0, "durationMs": 1200, "content": "生成完成", "truncated": false, "resourceCount": 2})
+        }
         _ => panic!("missing audit result for {tool}"),
     };
     let mut result = json!({"ok": true, "code": "ok"});
@@ -998,6 +1198,7 @@ fn every_app_tool_persists_only_whitelisted_bounded_summary_facts() {
         json!({"target": "小宠", "status": "cancelled"}),
         json!({"target": "hatch-abc123", "sourceKind": "zpet"}),
         json!({"itemCount": 6}),
+        json!({"target": "builtin/zpet-character-production", "itemCount": 2, "truncated": false, "status": "0"}),
     ];
     assert_eq!(expected.len(), APP_TOOL_NAMES.len());
     for (index, tool) in APP_TOOL_NAMES.iter().enumerate() {

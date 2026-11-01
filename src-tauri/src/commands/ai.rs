@@ -24,6 +24,16 @@ pub(crate) fn authoring_node_fact() -> (&'static str, Option<String>, Option<&'s
     pi_runtime::authoring_node_fact()
 }
 
+/// Verified executable of the private Node runtime for managed skill script
+/// execution (ZP-2026-0158 B). Uses the same validated resolution as Pi; the
+/// caller executes an app-owned binary, never a PATH lookup.
+pub(crate) async fn authoring_node_executable() -> Result<std::path::PathBuf, String> {
+    pi_runtime::resolve()
+        .await
+        .map(|(node, _)| node)
+        .map_err(|error| error.kind.to_owned())
+}
+
 /// Reports actual executor prerequisites without sending credentials or making provider requests.
 #[tauri::command]
 pub(crate) async fn ai_assistant_capability(

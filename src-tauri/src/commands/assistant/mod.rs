@@ -1751,6 +1751,105 @@ pub(crate) fn resolve_app_tool_for_test(
     resolve_app_tool(state, task_id, request_id, result, owner)
 }
 
+/// Host-executed `skill_run` (ZP-2026-0158 B): after the user confirms the
+/// chat card, the chat window triggers this command. Native re-validates the
+/// pending request and task liveness, prepares the revision-pinned snapshot
+/// and supervises the managed runtime; the result flows back through the
+/// pending host channel so the normal recording path applies. The command
+/// returns only a bounded receipt for the card, never the full tool result.
+#[tauri::command]
+pub(crate) async fn assistant_skill_run_execute(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    suite_id: String,
+    task_id: String,
+    request_id: String,
+) -> Result<Value, String> {
+    owner(&window)?;
+    if window.label() != "pet-chat" {
+        return Err("window-not-allowed".to_owned());
+    }
+    let state = suite(&app_root(&app)?, &suite_id)?;
+    let env = crate::commands::skills::SkillsEnv::from_app(&app).map_err(|error| error)?;
+    // Pull the pending request facts under the lock, then execute without
+    // holding it: the supervision loop polls liveness like the terminal tool.
+    let (workspace, request) = {
+        let locked = state
+            .lock()
+            .map_err(|_| "state-unavailable".to_owned())?;
+        if !locked.live(&task_id) {
+            return Err("task-not-active".to_owned());
+        }
+        let host_request = locked
+            .tasks
+            .iter()
+            .find(|task| task.id == task_id)
+            .and_then(|task| task.host_request.clone())
+            .filter(|request| {
+                request.tool == "skill_run" && request.id == request_id
+            })
+            .ok_or("host-request-not-pending".to_owned())?;
+        let Some(skill_id) = host_request.skill_id.clone() else {
+            return Err("host-request-not-pending".to_owned());
+        };
+        let request = app_tools::skill_run::SkillRunRequest {
+            skill_id,
+            revision: host_request
+                .skill_revision
+                .clone()
+                .ok_or("host-request-not-pending".to_owned())?,
+            entrypoint: host_request
+                .entrypoint
+                .clone()
+                .ok_or("host-request-not-pending".to_owned())?,
+            args: host_request.skill_args.clone().unwrap_or_default(),
+            resources: host_request.resources.clone().unwrap_or_default(),
+            runtime: host_request.skill_runtime.clone(),
+            timeout_secs: host_request
+                .timeout_secs
+                .unwrap_or(app_tools::skill_run::DEFAULT_TIMEOUT_SECS),
+        };
+        (locked.workspace.clone(), request)
+    };
+    let live_state = state.clone();
+    let live_task_id = task_id.clone();
+    let live = move || {
+        live_state
+            .lock()
+            .map(|locked| locked.live(&live_task_id))
+            .unwrap_or(false)
+    };
+    let result = app_tools::skill_run::run(&env, Some(&suite_id), &workspace, &request, live).await;
+    // Deliver through the pending host channel; the waiting operation then
+    // records the result under the shared validator.
+    let receipt = json!({
+        "ok": result["ok"],
+        "code": result["code"],
+        "exitCode": result.get("exitCode").cloned().unwrap_or(Value::Null),
+        "runDirectory": result.get("runDirectory").cloned().unwrap_or(Value::Null),
+    });
+    let sender = {
+        let mut locked = state
+            .lock()
+            .map_err(|_| "state-unavailable".to_owned())?;
+        locked
+            .active
+            .get_mut(&task_id)
+            .and_then(|active| active.pending_host.take())
+            .filter(|(pending, _)| pending.as_str() == request_id)
+            .map(|(_, sender)| sender)
+    };
+    match sender {
+        Some(sender) => {
+            let _ = sender.send(result);
+        }
+        None => {
+            return Err("host-request-not-pending".to_owned());
+        }
+    }
+    Ok(receipt)
+}
+
 /// Copies a user-approved package file or directory into the pet inbox and
 /// writes the ready request marker. Called by the chat window's select card.
 #[tauri::command]

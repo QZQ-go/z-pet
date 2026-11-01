@@ -20,7 +20,9 @@ Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/
 
 2026-11-02：任务转入 doing。切片 A（就绪合同与第一 PR）已实现并通过测试：新增只读应用工具 `authoring_check`（契约 v7），六阶段 readiness（skill / runtime-managed-python / runtime-node / authoring-component / image-input / image-provider）由 `contracts/authoring-readiness.v1.json` 冻结，worker、native、renderer 三层共享同一 fixture；B/C/D 的最小交接拼写已定稿（见“冻结交接”节）。受管 Python 最小分发试验的 macOS arm64 部分已记录（[试验报告](../../material/reports/managed-python-minimal-distribution-trial-2026-11-02.md)），Windows x64 补测待做，不阻塞切片 B 开工。
 
-下一步：推进 B（Skill 资源快照与受管脚本执行），同时按需在 QZQ-BRO 补 Windows 分发试验。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功；跑通预检不是任务终点。
+2026-11-02（续）：切片 B 第一阶段落地：新增第 20 个应用工具 `skill_run`（宿主确认卡执行）。native 以 revision 指纹钉住的快照（entrypoint + 显式资源，含中文/空格路径与目录递归、symlink/reparse 拒绝、512 文件 / 128 MiB 预算、拷贝前后源复核 + `run-manifest.json` 哈希清单）在桌宠 `workspace/authoring/` 内执行；runtime 仅接受 app 管理解释器（Node 经 Pi 同源校验解析；Python 在受管交付前如实返回 `managed-python-missing`）；子进程清空环境、进程组回收、超时/取消/存活轮询与 4 MiB 捕获 / 32 KiB 预览与终端工具同规。真实随包 Node 的合成 Skill 端到端（读 JSON、写产物、中文输出）、修订不匹配、symlink、超时、取消与 managed-python-missing 均有 Rust 测试；worker 合同镜像同步。B 剩余：受管 Python 交付与真实执行、copy 后移走原目录 / builtin+import+global / 另一只桌宠矩阵、聊天卡真实 WebView 视觉验收（按 UI workflow）、Windows 实测、工作副本与批准版本关系、同源同步扩展。
+
+下一步：B 的受管 Python 交付（结合分发试验结论）与验收矩阵补齐；C/D 按 0152 与图片/安装交接并行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
 
 推荐下一步先交付“就绪检查 + 通用 Skill 资源执行”，同时推进 ZP-2026-0152 的可分发构包器和本计划的图片/安装交接。
 
@@ -102,12 +104,14 @@ M2 不依赖抠图：现有工具的 rembg 是基础依赖，需要评估拆为�
 
 ### B. Skill 资源与脚本执行（M1）
 
-- [ ] 支持按已注册 skillId、revision 和相对路径读取/准备必要资源，包含 scripts、references、JSON、模板与 assets；文本有分页/大小预算，图片经 D 的有界查看入口。
-- [ ] 由 native 准备保持相对目录结构的资源快照，copy 导入使用导入副本，link/global 源固定本次版本；输出进入当前桌宠作者 workspace，不覆盖 registry 来源。
-- [ ] entrypoint + argv + cwd + runtime 形成语言无关的显式调用（工具名待 A 定稿）。native 选择校验过的受管 Python 或已有 Node；不依赖裸命令名/PATH，不继承 Pi worker 的凭据环境。各 runtime 共用授权、取消与进程监管。
-- [ ] 复用任务范围 execute 授权、拒绝、动态降权、超时、输出上限、取消与平台进程监管；读取资源不自动授权执行，full 也不解除现有私有目录边界。
-- [ ] 版本包含实际脚本及资源 hash；执行前复核身份，处理源文件变化、移除、路径逃逸、内部链接、Windows reparse point 和超大目录。合法顶层 link import 的语义必须保留。
-- [ ] 明确可编辑工作副本与批准版本的关系，不宣称同用户 chmod 是隔离。支持运行时/脚本兼容诊断、有限审计、版本变化后不混用旧批准。
+2026-11-02 第一阶段已实现 `skill_run` 执行链（快照 + 受管 Node + 监管）；受管 Python 交付与完整验收矩阵见摘要“剩余”。
+
+- [x] 支持按已注册 skillId、revision 和相对路径读取/准备必要资源，包含 scripts、references、JSON、模板与 assets；文本有分页/大小预算，图片经 D 的有界查看入口。
+- [x] 由 native 准备保持相对目录结构的资源快照，copy 导入使用导入副本，link/global 源固定本次版本；输出进入当前桌宠作者 workspace，不覆盖 registry 来源。
+- [x] entrypoint + argv + cwd + runtime 形成语言无关的显式调用（工具名 `skill_run`，A 已定稿）。native 选择校验过的受管 Python 或已有 Node（Python 待受管交付，当前返回 `managed-python-missing`）；不依赖裸命令名/PATH，不继承 Pi worker 的凭据环境。各 runtime 共用授权、取消与进程监管。
+- [x] 复用任务范围 execute 授权、拒绝、动态降权、超时、输出上限、取消与平台进程监管；读取资源不自动授权执行（每次执行均经确认卡），full 也不解除现有私有目录边界，read-only 任务直接拒绝。
+- [x] 版本包含实际脚本及资源 hash；执行前复核身份，处理源文件变化、移除、路径逃逸、内部链接、Windows reparse point 和超大目录。合法顶层 link import 的语义保留（canonicalize 后的顶层目录身份）。
+- [ ] 明确可编辑工作副本与批准版本的关系，不宣称同用户 chmod 是隔离。支持运行时/脚本兼容诊断、有限审计、版本变化后不混用旧批准。（快照隔离与审计已实现；跨执行批准复用未做。）
 - [ ] 扩展同源同步与检查以支持官方选定脚本/资产，不复制私人适配或凭据；未知同名文件冲突仍拒绝静默接管。
 
 **验收**：受管 Python 执行合成作者 Skill，读取邻接 JSON/图片并生成实际产物；已有 JS 适配做同合同回归。copy 后移走原目录仍成功；builtin/import/global 与另一只桌宠都验证；取消、拒绝、资源变化、缺依赖和中文/空格路径覆盖。Windows 仍如实说明现有命令权限，不声称增加了 OS 文件沙箱。

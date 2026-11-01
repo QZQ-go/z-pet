@@ -357,6 +357,20 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         </div>
       </section>`;
     }
+    if (request.tool === 'skill_run') {
+      const resources = request.resources?.length ? request.resources.join('、') : '';
+      return `<section class="pet-chat-assistant__approval" data-assistant-host="${id}" aria-label="等待确认执行 Skill 脚本">
+        <p class="pet-chat-assistant__target">执行 Skill 脚本「${escapeHtml(request.entrypoint ?? '')}」</p>
+        <p class="pet-chat-assistant__path">Skill：${escapeHtml(request.skillId ?? '')}</p>
+        ${request.skillArgs?.length ? `<p class="pet-chat-assistant__path">参数：${escapeHtml(request.skillArgs.join(' '))}</p>` : ''}
+        ${resources ? `<p class="pet-chat-assistant__path">随行资源：${escapeHtml(resources)}</p>` : ''}
+        <p class="pet-chat-assistant__notice">脚本会在当前桌宠的制作工作区里以固定版本快照运行（运行时：${escapeHtml(request.skillRuntime ?? '按入口自动选择')}，最长 ${request.timeoutSecs ?? 120} 秒）；不会改动 Skill 原目录，输出保留在工作区。</p>
+        <div class="pet-chat-assistant__actions">
+          <button class="pet-ui-button pet-ui-button--primary" data-assistant-host-confirm-skill-run="${id}" data-assistant-focus="host-confirm-${id}" type="button"${pendingAction ? ' disabled' : ''}>确认执行</button>
+          <button class="pet-ui-button pet-ui-button--ghost" data-assistant-host-decline="${id}" data-assistant-focus="host-decline-${id}" type="button"${pendingAction ? ' disabled' : ''}>取消</button>
+        </div>
+      </section>`;
+    }
     return `<section class="pet-chat-assistant__approval" data-assistant-host="${id}" aria-label="等待应用操作">
       <p class="pet-chat-assistant__target">${escapeHtml(TOOL_LABELS[request.tool] ?? '应用操作')}执行中</p>
     </section>`;
@@ -806,6 +820,11 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-confirm-hatch-start]').forEach((button) => {
       listen(button, 'click', () => {
         void handleHostAction(button.dataset.assistantHostConfirmHatchStart!, (request) => appTools!.runHatchStart(request), () => '生成任务未能启动，请重试或检查参考图与生成服务。');
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-confirm-skill-run]').forEach((button) => {
+      listen(button, 'click', () => {
+        void handleHostAction(button.dataset.assistantHostConfirmSkillRun!, (request) => appTools!.runSkillRun(request), () => '脚本未能执行，请重试或检查运行环境。');
       });
     });
     root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-decline]').forEach((button) => {
