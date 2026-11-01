@@ -52,6 +52,10 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("pet_hatch_prepare_install", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
     expect(validateAppToolArguments("authoring_check", {})).toEqual({});
     expect(validateAppToolArguments("suite_package_status", { operationId: "op-1" })).toEqual({ operationId: "op-1" });
+    expect(validateAppToolArguments("skill_run", {
+      skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs",
+      inputs: ["authoring/inputs/attachment-1.png"],
+    })).toMatchObject({ inputs: ["authoring/inputs/attachment-1.png"] });
     expect(validateAppToolArguments("authoring_attach_image", {
       attachmentId: "attachment-1", storageRef: "chat/attachments/s1/attachment-1.png",
     })).toEqual({ attachmentId: "attachment-1", storageRef: "chat/attachments/s1/attachment-1.png" });
@@ -124,6 +128,8 @@ describe("app tool arguments", () => {
     ["install status with bad operation", "suite_package_status", { operationId: "op 1" }],
     ["attach without storage ref", "authoring_attach_image", { attachmentId: "attachment-1" }],
     ["attach with control chars", "authoring_attach_image", { attachmentId: "attachment-1", storageRef: "chat/attachments/s1/a\u0000.png" }],
+    ["skill run with escaping input", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", inputs: ["authoring/inputs/../x.png"] }],
+    ["skill run with foreign input", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", inputs: ["assets/x.png"] }],
   ])("rejects %s", (_label, name, value) => {
     expect(() => validateAppToolArguments(name, value)).toThrow("invalid-arguments");
   });

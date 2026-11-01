@@ -89,6 +89,8 @@ pub(crate) struct HostRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resources: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_inputs: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill_runtime: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_secs: Option<u64>,
@@ -161,6 +163,7 @@ pub(crate) struct ParsedAppTool {
     pub resources: Vec<String>,
     pub skill_runtime: Option<String>,
     pub timeout_secs: Option<u64>,
+    pub inputs: Vec<String>,
     pub attachment_id: Option<String>,
     pub attachment_storage_ref: Option<String>,
 }
@@ -248,6 +251,7 @@ impl ParsedAppTool {
                 "resources",
                 "runtime",
                 "timeout",
+                "inputs",
             ],
             _ => return Err("unsupported-tool"),
         };
@@ -418,6 +422,25 @@ impl ParsedAppTool {
             }
             _ => return Err("invalid-arguments"),
         };
+        // Workspace inputs handed to the script: only artifacts under the
+        // pet's own authoring/inputs handoff directory (ZP-2026-0158 D).
+        let inputs = match args.get("inputs") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(items)) if items.len() <= skill_run::MAX_INPUT_ARGS => {
+                let mut parsed = Vec::with_capacity(items.len());
+                for item in items {
+                    let Some(value) = item.as_str() else {
+                        return Err("invalid-arguments");
+                    };
+                    if !skill_run::valid_input_path(value) {
+                        return Err("invalid-arguments");
+                    }
+                    parsed.push(value.to_owned());
+                }
+                parsed
+            }
+            _ => return Err("invalid-arguments"),
+        };
         let skill_runtime = match args.get("runtime") {
             None | Some(Value::Null) => None,
             Some(Value::String(value)) if matches!(value.as_str(), "node" | "python") => {
@@ -566,6 +589,7 @@ impl ParsedAppTool {
             resources,
             skill_runtime,
             timeout_secs,
+            inputs,
             attachment_id,
             attachment_storage_ref,
         })
@@ -702,6 +726,7 @@ fn host_request(
         entrypoint: parsed.entrypoint.clone(),
         skill_args: (!parsed.script_args.is_empty()).then(|| parsed.script_args.clone()),
         resources: (!parsed.resources.is_empty()).then(|| parsed.resources.clone()),
+        skill_inputs: (!parsed.inputs.is_empty()).then(|| parsed.inputs.clone()),
         skill_runtime: parsed.skill_runtime.clone(),
         timeout_secs: parsed.timeout_secs,
         inbox,

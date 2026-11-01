@@ -30,8 +30,22 @@ pub(crate) struct SkillRunRequest {
     pub entrypoint: String,
     pub args: Vec<String>,
     pub resources: Vec<String>,
+    pub inputs: Vec<String>,
     pub runtime: Option<String>,
     pub timeout_secs: u64,
+}
+
+/// Workspace handoff inputs come only from the pet's own attachment directory
+/// (ZP-2026-0158 D), keeping arbitrary workspace files out of script runs.
+pub(crate) const MAX_INPUT_ARGS: usize = 16;
+const INPUT_PREFIX: &str = "authoring/inputs/";
+
+pub(crate) fn valid_input_path(path: &str) -> bool {
+    valid_relative_path(path)
+        && path.len() <= 512
+        && path
+            .strip_prefix(INPUT_PREFIX)
+            .is_some_and(|rest| !rest.is_empty() && !rest.contains('/'))
 }
 
 pub(crate) fn valid_relative_path(path: &str) -> bool {
@@ -193,6 +207,32 @@ fn copy_resource(
     Ok(())
 }
 
+/// Copies one workspace handoff input to `<run>/inputs/<name>`; used by
+/// `prepare_snapshot` outside `copy_resource`'s skill-root scope.
+fn copy_handoff_input(
+    source: &Path,
+    name: &str,
+    destination_root: &Path,
+    budget_bytes: &mut u64,
+) -> Result<SnapshotFile, &'static str> {
+    let bytes = read_regular_file(source, MAX_SINGLE_RESOURCE_BYTES)?;
+    if *budget_bytes < bytes.len() as u64 {
+        return Err("snapshot-too-large");
+    }
+    let relative = format!("inputs/{name}");
+    let destination = destination_root.join(&relative);
+    if let Some(parent) = destination.parent() {
+        std::fs::create_dir_all(parent).map_err(|_| "snapshot-unavailable")?;
+    }
+    std::fs::write(&destination, &bytes).map_err(|_| "snapshot-unavailable")?;
+    *budget_bytes -= bytes.len() as u64;
+    Ok(SnapshotFile {
+        relative,
+        sha256: format!("{:x}", Sha256::digest(&bytes)),
+        bytes: bytes.len() as u64,
+    })
+}
+
 /// Prepares the revision-pinned snapshot inside the pet's authoring
 /// workspace. The registry source is never written to; the SKILL.md revision
 /// is verified before and after the copy so a changed source cannot mix
@@ -268,6 +308,29 @@ pub(super) fn prepare_snapshot(
                 &mut budget_files,
                 &mut budget_bytes,
             )?;
+        }
+        for input in &request.inputs {
+            let name = input.strip_prefix(INPUT_PREFIX).ok_or("invalid-arguments")?;
+            if name.is_empty() || name.contains('/') {
+                return Err("invalid-arguments");
+            }
+            let source = workspace.join(input);
+            let metadata = std::fs::symlink_metadata(&source).map_err(|_| "input-not-found")?;
+            if metadata.file_type().is_symlink() || !metadata.is_file() {
+                return Err("input-out-of-scope");
+            }
+            // The artifact must resolve inside this pet's workspace; a link
+            // swapped in after the attach handoff must not escape it.
+            let resolved = std::fs::canonicalize(&source).map_err(|_| "input-not-found")?;
+            let workspace_root = std::fs::canonicalize(workspace).map_err(|_| "workspace-unavailable")?;
+            if !resolved.starts_with(&workspace_root) {
+                return Err("input-out-of-scope");
+            }
+            if budget_files == 0 {
+                return Err("snapshot-too-large");
+            }
+            budget_files -= 1;
+            files.push(copy_handoff_input(&source, name, &run_directory, &mut budget_bytes)?);
         }
         Ok(())
     });

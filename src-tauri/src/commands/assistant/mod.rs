@@ -1808,6 +1808,7 @@ pub(crate) async fn assistant_skill_run_execute(
                 .ok_or("host-request-not-pending".to_owned())?,
             args: host_request.skill_args.clone().unwrap_or_default(),
             resources: host_request.resources.clone().unwrap_or_default(),
+            inputs: host_request.skill_inputs.clone().unwrap_or_default(),
             runtime: host_request.skill_runtime.clone(),
             timeout_secs: host_request
                 .timeout_secs

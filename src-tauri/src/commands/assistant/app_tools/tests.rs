@@ -951,6 +951,7 @@ fn skill_run_request(revision: &str, entrypoint: &str, resources: &[&str]) -> sk
         entrypoint: entrypoint.to_owned(),
         args: Vec::new(),
         resources: resources.iter().map(|resource| resource.to_string()).collect(),
+        inputs: Vec::new(),
         runtime: None,
         timeout_secs: 60,
     }
@@ -1181,6 +1182,70 @@ async fn skill_run_serves_imported_copies_and_multiple_pet_suites() {
     assert_eq!(second["ok"], json!(true), "{second}");
     assert_eq!(second["exitCode"], json!(0));
     assert_ne!(first["runDirectory"], second["runDirectory"]);
+}
+
+/// ZP-2026-0158 D: scripts consume attachment artifacts through the bounded
+/// workspace handoff instead of base64 or arbitrary paths.
+#[tokio::test]
+async fn skill_run_consumes_workspace_handoff_inputs() {
+    let Some(node) = checkout_node() else {
+        return;
+    };
+    let entry = "import { readFileSync } from \"node:fs\";\n\
+        const bytes = readFileSync(\"inputs/资料.png\", \"utf8\");\n\
+        console.log(`读到：${bytes}`);\n";
+    let (_temp, env, revision) = skill_run_fixture(Some(entry));
+    let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
+    std::fs::create_dir_all(workspace.path().join("authoring/inputs")).expect("inputs dir");
+    std::fs::write(workspace.path().join("authoring/inputs/资料.png"), "png-bytes").expect("input");
+    let request = skill_run::SkillRunRequest {
+        inputs: vec!["authoring/inputs/资料.png".to_owned()],
+        ..skill_run_request(&revision, "scripts/build.mjs", &[])
+    };
+    let result = skill_run::run_with_executable(
+        "node",
+        &node,
+        &env,
+        None,
+        workspace.path(),
+        &request,
+        || true,
+    )
+    .await;
+    assert_eq!(result["ok"], json!(true), "{result}");
+    assert!(result["content"]
+        .as_str()
+        .is_some_and(|content| content.contains("读到：png-bytes")));
+    let run_path = workspace
+        .path()
+        .join(result["runDirectory"].as_str().expect("run directory"));
+    assert!(run_path.join("inputs/资料.png").is_file());
+    let manifest: Value = serde_json::from_slice(
+        &std::fs::read(run_path.join("run-manifest.json")).expect("manifest"),
+    )
+    .expect("manifest json");
+    assert!(manifest["files"]
+        .as_array()
+        .expect("files")
+        .iter()
+        .any(|file| file["path"] == json!("inputs/资料.png")));
+
+    let missing = skill_run::SkillRunRequest {
+        inputs: vec!["authoring/inputs/absent.png".to_owned()],
+        ..skill_run_request(&revision, "scripts/build.mjs", &[])
+    };
+    assert_eq!(
+        skill_run::prepare_snapshot(&env, None, workspace.path(), &missing).unwrap_err(),
+        "input-not-found"
+    );
+    // Only the attachment handoff directory may feed a run; other workspace
+    // files and parent segments are rejected before any copy happens.
+    for bad in ["authoring/notes.txt", "assets/资料 数据.json", "authoring/inputs/../x.png"] {
+        assert!(
+            !skill_run::valid_input_path(bad),
+            "{bad} must be rejected"
+        );
+    }
 }
 
 #[tokio::test]
