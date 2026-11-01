@@ -21,6 +21,6 @@
 
 ## 与制作工具链的关系
 
-[ZP-2026-0152](../tasks/proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) 继续承接外部素材输入、最小槽位、provider 和 v2 工具入口；它不阻塞在线安装服务使用合法包独立实现和验收。
+[ZP-2026-0152](../tasks/doing/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) 继续承接外部素材输入、最小槽位、provider 和 v2 工具入口；它不阻塞在线安装服务使用合法包独立实现和验收。
 
 本地独立工具链 checkout eabfbf6 的 Hatch builder 已为 v2，通用 zpet CLI 仍是 v1；默认 18 槽为 17 required + 1 optional，但不支持自定义 profile。另发现本机默认 editable CLI 仍指向已移除的旧目录。相关事实已回填 0152，未执行生成或端到端兼容验收，也未核验运行实例的命令覆盖。

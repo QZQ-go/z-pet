@@ -13,7 +13,15 @@ Related: docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md, docs/ar
 
 ## 当前交接摘要
 
-2026-11-01 运行环境建议修订：0158 不再把构包器限定为 Node。作者工作优先复用现有 Python 工具，运行环境由应用托管；canonical v2 校验继续复用主应用 TS parser，经独立打包的 Node 适配交接，不在 Python 复制成功判定规则。先验证双平台解释器和必要依赖分发；rembg/模型应与已有透明图构包解耦。此项是用户提出语言选择疑问后的计划建议，具体分发方式仍待验证，未修改工具实现。
+2026-11-01 实施落地（转入 doing）：目标路径“已有透明图 → 可安装 v2 包，不依赖本地服务、不手写 manifest”已具备受支持实现，双仓交付。
+
+- 主仓库（z-pet `7ab62987`）：canonical 校验 Node 适配 `ops/zpet-canonical-validate.mjs`（dev 入口）+ `npm run build:authoring` 产出自包含 `dist-authoring/zpet-canonical-validate.mjs` 与 sha256 组件清单；结果契约冻结 `contracts/zpet-canonical-validation.v1.json`（`ok` = canonical `parsePetSuitePackageArchive` / `createPetSuitePackageBundleFromEntries` 判定，`issue` = diagnose 被拒分类，附低敏投影）。10 个适配测试（含目录 / wrapper、CLI 退出码、契约 example 一致性）。
+- 工具仓库（z-pet-tool `df739ff` + `bccdefc`）：`bgremove/zpet_v2.py` 承接 v2 构建块共享核心（interaction 合同、绑定 / 路由推导、portable group、确定性 archive writer；hatch 改为同源导入，73 个既有测试不变形通过）与 `zpet assemble` 装配器——`zpet-authoring-config` v1（槽位→透明图、必填 metadata.version、文件名 `-v<版本>` 一致性、可选 interaction/persona/lore/avatar），原子写包、默认拒绝覆盖、`zpet-assemble-report` v1 报告；包合法性不在 Python 复制，写包后交 canonical 适配判定，不通过即删产物留报告。`zpet validate`/`package` 对 v2 自动走 canonical 门（v1 行为不变），新增 `zpet doctor` 就绪检查；hatch `prepare --package-version` 关闭包内版本为空的缺口；rembg 降为可选 extra（assemble/validate/doctor 不需要模型栈）。
+- 跨仓验收（macOS，2026-11-01）：7 槽中文工程（鲸鱼娘 fixture，含 interaction/persona/lore）→ assemble → 真实 canonical 适配 passed → `ops/check-zpet-package.mjs` 独立投影断言通过（7 素材 / 7 组 / 8 路由 / persona+lore 检出 / 版本一致）；篡改悬空路由后 `zpet package` v2 目录被 canonical 拒绝、产物删除、退出 1。工具仓库 86 测试通过（含 2 个真适配器集成用例，经 `ZPET_CANONICAL_VALIDATOR_TEST` 启用）。已知取舍：assemble 带 profile 时 `interactionProfile.origin` 沿用 hatch 词表写 `hatch-profile`，无 profile 不写摘要块（词表属 hatch 合同，路由以 `actionRoutes` 为准）。
+
+剩余（不阻塞 0158 的 C 消费）：干净发行环境的端到端验收与双平台解释器 / 依赖分发接线归 [ZP-2026-0158](./ZP-2026-0158-skill-execution-and-pet-authoring.md) B/C/E（本任务只交付组件与契约）；`zpet preview` 对 v2 只读 manifest 头，不做合法性展示。以下历史记录保留原始缺口语境。
+
+2026-11-01 运行环境建议修订：0158 不再把构包器限定为 Node。作者工作优先复用现有 Python 工具，运行环境由应用托管；canonical v2 校验继续复用主应用 TS parser，经独立打包的 Node 适配交接，不在 Python 复制成功判定规则。先验证双平台解释器和必要依赖分发；rembg/模型应与已有透明图构包解耦。此项是用户提出语言选择疑问后的计划建议，具体分发方式仍待验证，未修改工具实现。（2026-11-01 注：rembg 已 extra 化，其余按此落地。）
 
 2026-10-31 开发计划关联：[ZP-2026-0158](../doing/ZP-2026-0158-skill-execution-and-pet-authoring.md) 将本任务的“已有图片 → 带 persona/lore 与版本的 v2 包 → canonical parser 校验”作为首个桌宠自助创作闭环依赖。本任务继续唯一承接构包器与共享契约实现，0158 负责宿主执行、分发接线、图片和安装交接，不另建平行 builder；具体消费合同见其阶段 A/C。当前仍为 proposed，关联计划不表示实现已启动或独立工具仓库已交付。
 
@@ -50,13 +58,16 @@ Related: docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md, docs/ar
 
 让"从一个参考图到可安装 v2 包"存在一条不依赖本地服务、且不需要手写 manifest 的受支持路径。
 
-## 候选方向（未裁决）
+## 候选方向裁决（2026-11-01）
 
-- 为 `zpet` 增加 v2 的 `package` / `validate` 子命令，复用应用内的 sanitize + bundle 校验。
-- 让 hatch 接受外部 provider 产出的图片目录（跳过 generate 阶段，从 bgremove 或 package 接入）。
-- 让 hatch 支持自定义 slot profile 与 `required` 覆盖，使最小套组不必凑满 18 槽。
-- 评估补齐 alpha 归一化：2026-10-27 核对 `bgremove/core.py` 已将低 alpha（≤8）归零，主体 250–254 → 255 仍需单独评估，避免重复实现已有处理。
-- 提供执行入口、版本与依赖就绪检查，并与 [ZP-2026-0153 在线安装服务](../done/ZP-2026-0153-live-zpet-install-service.md)按产物协议衔接。
+- [x] `zpet` v2 判定入口：未按“Python 复用 sanitize + bundle 校验”实施，改为 canonical Node 适配（`zpet-canonical-validation` v1）；`zpet validate`/`package` 对 v2 路由到该适配，v1 保持本地。
+- [x] 外部图片入口：`zpet assemble` 从 authoring config + 透明图直接构包，不经过 hatch generate（也不依赖本地 aigc-platform）。
+- [x] 自定义槽位集：assemble 只要求 `idle` + 合法 visual slot 集合，不受 hatch 18 槽限制（hatch profile 自身不变，见下）。
+- [x] alpha 归一化：维持 2026-10-27 结论——`bgremove/core.py` 低 alpha 归零已覆盖，主体 250–254 → 255 不另做；assemble 不重复处理，输入按原字节入包。
+- [x] 就绪检查：`zpet doctor`（python/Pillow/node/适配/rembg-optional）；应用侧 `authoring_check`（0158 A）已另有合同。
+- 与 [ZP-2026-0153 在线安装服务](../done/ZP-2026-0153-live-zpet-install-service.md)的衔接维持包协议：assemble 产物即合法 `.zpet`，可经 inbox / `ops:install-zpet` 交付。
+
+hatch 自身的 18 槽 profile 未改动（属生成产线语义，装配需求由 assemble 承接），这是裁决而非缺口。
 
 ## 非目标
 

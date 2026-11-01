@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-27（在线安装 job、每 operation 资产命名空间与提交证据边界）
+> 最后更新：2026-11-01（ZP-2026-0152：外部工具的 canonical 判定适配）
 > 更新触发：开放桌宠包格式、资产引用与回收、套组头像或外部创作工具读写边界变化；动作模板 package migration 与显式选择兼容边界变化
 
 ## 职责
@@ -433,6 +433,10 @@ Hatch `interactionProfile` 是受 `contracts/hatch-interaction-profile.v1.json` 
 - 内容风险闸：默认拒绝含 `do-not-import` 的路径，避免把格式合法但内容已回退的归档包（见 ZP-2026-0138 / ZP-2026-0141）重新导入；越过得用 `--allow-archived-content`。
 - 已知差异：Node 侧透明边界预计算为 no-op（几何计算依赖 `window`/`document`），`transparentBounds` 由运行期几何提供者在需要时补齐。
 
+### 外部工具的 canonical 判定（ZP-2026-0152）
+
+外部构包器（Python 工具链、CI、应用分发的作者组件）不自行复制成功判定规则。主仓库提供窄的 Node 校验适配：`ops/zpet-canonical-validate.mjs`（开发入口）与 `npm run build:authoring` 产出的自包含 `dist-authoring/zpet-canonical-validate.mjs` 调用与应用导入相同的 `parsePetSuitePackageArchive` / `createPetSuitePackageBundleFromEntries`，输出 `contracts/zpet-canonical-validation.v1.json` 冻结的版本化结果——`ok` 是唯一合法性判定，`issue` 是 `diagnosePetSuitePackageManifest` 的被拒原因分类，附低敏投影。适配不暴露 offline importer 的私有状态写入 API，也不安装素材；Python 侧 `zpet assemble` 写包后必须经它判定，判定失败即删除产物并保留结构化报告。
+
 ## Suite Provenance 与 Capability Policy
 
 由系统模板 seed 出来的默认工作副本、用户新建套组和用户导入套组在架构上应是平级的 `PetSuite`。它们不应发展成三套互相平行的 suite schema、三套路由或三套 runtime 消费模型。
@@ -614,6 +618,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - 是否已经引入 app data asset store；若有，安装路径和权限边界是否仍限制在应用私有目录。
 - open package 导入是否仍先 staging、校验、再安装。
 - 是否仍避免让 Lab、Hatch、Agent skill 或脚本输出绕过 package validation 直接写 suite library / preferences / runtime。免 UI 导入脚本（`ops/import-zpet.mjs`）当前经共享 TS 提交管线写入，属于白名单内的运维通道；若它开始自己解析包、自己改 JSON 或对运行中实例写入，本条即被破坏。
+- 外部构包 / 校验是否仍以 canonical parser 结果为唯一判定（`zpet-canonical-validation` v1 适配），没有出现第二种语言的成功规则；适配是否仍只暴露 parse + diagnose + 低敏投影，不携带 importer 私有状态。
 - suite export 是否仍打包当前 suite gallery space 中的 user/imported assets；历史孤立引用是否只在兼容窗口补收并留下诊断。
 - System Suite Template 与用户 working suite 是否仍保持 seed / reset 关系，而不是把模板本体作为用户日常编辑套组暴露。
 - template-seeded/user/imported suite 是否仍保持同一个 `PetSuite` 模型，而不是分裂成多套消费路径。

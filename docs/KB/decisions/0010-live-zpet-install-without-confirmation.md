@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-27
 - Deciders: qzq（维护者明确：最终确认取消，MVP 不做导入操作控制，完善方案并提升 ready）
-- Sources: [ZP-2026-0153](../../tasks/done/ZP-2026-0153-live-zpet-install-service.md)、[调查草案](../../draft/live-zpet-install-service.md)、[ZP-2026-0152](../../tasks/proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.md)
+- Sources: [ZP-2026-0153](../../tasks/done/ZP-2026-0153-live-zpet-install-service.md)、[调查草案](../../draft/live-zpet-install-service.md)、[ZP-2026-0152](../../tasks/doing/ZP-2026-0152-zpet-v2-package-assembly-convergence.md)
 
 ## Context
 

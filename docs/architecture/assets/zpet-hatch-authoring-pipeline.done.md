@@ -2,15 +2,16 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-29（控制台提供持久安装阶段状态；执行 / 验收见 ZP-2026-0153）
+> 最后更新：2026-11-01（ZP-2026-0152：通用 v2 构包器与 canonical 校验适配；执行 / 验收见任务文档）
 > 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值
-> Verified: 2026-10-29
+> Verified: 2026-11-01
 > Code-Anchor: `src/hatch/hatch-generation-task.ts#parseHatchGenerationTaskSnapshot`
 > Code-Anchor: `src-tauri/src/commands/hatch_tasks.rs#hatch_task_get_status`
 > Code-Anchor: `src/assistant/assistant-app-tools.ts#createAssistantAppToolExecutor`
 > Code-Anchor: `src/suite/pet-suite-package-manifest.ts#parsePetSuitePackageManifestJson`
 > Code-Anchor: `src/suite/pet-suite-package-install-service.ts#createPackageInstallService`
 > Code-Anchor: `src-tauri/src/commands/install_jobs.rs#submit`
+> Code-Anchor: `ops/zpet-canonical-validate-core.mjs#createCanonicalValidator`
 
 ## 职责
 
@@ -37,10 +38,17 @@ prepare run
 
 当前实现位于独立外部仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`；2026-10 起移出主仓库，不再以子模块挂载）：
 
-- `bgremove/hatch.py`：`zpet-hatch` run folder、QA、package builder、task snapshot 的核心数据和文件编排。
+- `bgremove/zpet_v2.py`：v2 构包共享核心——有界 interaction profile、trigger 绑定 / 路由推导、portable action group、确定性 archive writer（hatch 与通用装配器共用同一实现），以及 `zpet assemble` 的 authoring-config 装配器（ZP-2026-0152）。
+- `bgremove/hatch.py`：`zpet-hatch` run folder、QA、package builder、task snapshot 的核心数据和文件编排；v2 构建块从 `zpet_v2.py` 导入，并支持 `prepare --package-version` 写入包内 `metadata.version`。
 - `bgremove/hatch_cli.py`：`zpet-hatch prepare` / `generate` / `bgremove` / `qa` / `package` / `status` CLI 入口。
-- `tests/test_hatch.py`：run manifest、敏感信息隔离、provider generate、background removal / final export、QA report、contact sheet、`.zpet` package builder、低敏 task snapshot 的测试。
+- `bgremove/zpet_cli.py`：`zpet` CLI——v1 `package/validate/preview/convert-legacy` 保持本地校验；新增 `assemble`（config 驱动 v2 构包）、v2 感知的 `validate` / `package`（canonical 判定门）与 `doctor` 就绪检查（ZP-2026-0152）。
+- `tests/test_hatch.py`、`tests/test_zpet_v2.py`：run manifest、敏感信息隔离、provider generate、background removal / final export、QA report、contact sheet、`.zpet` package builder、低敏 task snapshot、authoring config 装配与 canonical 校验交接的测试。
 - `README.md`：当前工具链使用说明。
+
+主仓库还提供 canonical 校验适配（ZP-2026-0152，Python 工具判定合法性的唯一入口）：
+
+- `ops/zpet-canonical-validate-core.mjs` + `ops/zpet-canonical-validate.mjs`：把 canonical parser（`parsePetSuitePackageArchive` / `createPetSuitePackageBundleFromEntries`）与 `diagnosePetSuitePackageManifest` 包装为版本化 JSON 结果（`contracts/zpet-canonical-validation.v1.json`：`ok` 为唯一判定，`issue` 为被拒原因分类，附低敏投影）。
+- `npm run build:authoring`：esbuild 产出自包含 `dist-authoring/zpet-canonical-validate.mjs` 与 sha256 组件清单；外部工具与应用分发只用该产物，运行时不需 checkout、esbuild 或 npm install。
 
 主仓库中的对应消费边界仍然是：
 
@@ -211,8 +219,18 @@ thumbnails/preview.webp
 
 历史 v1 包中的 `triggerBindings` 字典与悬空的 `ai.presence.thinking -> feedback-thinking`（无对应生成槽）不再写入；旧 v1 包仍走 `ops/convert-legacy-zpet.mjs` 转换路径。包内 asset path 必须是 `assets/...png` 或 `assets/...webp` 相对路径。`thumbnails/preview.webp` 是由 QA contact sheet 派生的可选审阅缩略图，不进入 manifest `assets`，也不会作为 runtime 素材安装。package builder 不写作者本机绝对路径、`imageSrc`、gallery `src`、suite id、本机 asset store id、`file://`、blob URL、Vite hash URL 或凭据。
 
-## Task Snapshot
+## 通用 v2 构包（zpet assemble，ZP-2026-0152）
 
+`zpet assemble` 是“已有透明图 → 可安装 v2 包”的受支持路径，不依赖本地生成服务，也不需要手写 manifest：
+
+- 输入是 `zpet-authoring-config` v1 JSON：`images`（槽位 → 透明 PNG/WebP 路径，必须含 `idle`，槽位集不受 hatch 18 槽限制）、必填 `metadata.version`（输出文件名带 `-v<版本>` 时必须一致）、可选有界 interaction profile（与 hatch 同一 `hatch-interaction-profile.v1.json` 合同）、persona / lore（`knowledgeSkill`）/ avatar 透传字段。
+- v2 suite / 路由 / 组由 `zpet_v2.build_v2_suite` 构造——与 hatch package builder 同一实现，不允许出现第二种 v2 方言。带显式 profile 的包沿用 hatch 来源词表写 `interactionProfile.origin: "hatch-profile"`；无 profile 的作者包不写该摘要块（词表属于 hatch 合同，路由本体以 `actionRoutes` 为准）。
+- Python 只做作者输入检查（槽位、文件头、config 结构、版本一致性）；包合法性不在 Python 复制。写包（原子：临时文件 + rename，默认拒绝覆盖）后把产物交给 canonical 校验适配，适配判定不通过即删除产物并保留 `zpet-assemble-report` v1 报告（ok、sha256、槽位映射、组/路由计数、canonical 结果）。适配缺失时明确报 `canonical-validator-missing`，`--no-canonical-validation` 才显式产出标记为 `skipped` 的候选包。
+- `zpet validate` 对 v2 包走同一适配；`zpet package` 遇到 v2 作者目录同样写包后经 canonical 判定。`zpet doctor` 报告 Python / Pillow / node / canonical 适配 / rembg（可选 extra，assemble 不需要模型栈）的就绪状态。
+
+主仓库侧适配与构建入口见“当前代码位置”。跨仓验收（Python 装配 → 真实 canonical 适配通过 → `ops/check-zpet-package.mjs` 独立投影断言 → 篡改悬空路由被拒且产物删除）记录在 [ZP-2026-0152](../../tasks/doing/ZP-2026-0152-zpet-v2-package-assembly-convergence.md)。
+
+## Task Snapshot
 `zpet-hatch status --run-dir /path/to/run --package-output /path/to/MyPet.zpet --json` 输出 App 可消费的低敏任务快照：
 
 ```text

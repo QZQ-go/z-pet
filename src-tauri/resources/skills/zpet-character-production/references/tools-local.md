@@ -16,7 +16,8 @@
 | 普通图片色键抠图 | Python `bgremove.chroma.process_image_chroma(Path)` → PIL RGBA 图片 | 无独立 chroma CLI；先核对纯色背景与角色颜色，不能给普通 `bgremove` 发明色键参数 |
 | 已透明图片只缩放/编码 | Python `bgremove.core.render_image(image, output_format=..., target_max=..., quality=..., lossless=...)` → bytes | 不再次执行 rembg；保存返回字节才产生文件；保持 alpha，按需选择无损导出 |
 | 整条固定产线 | `zpet-hatch` 的分阶段命令，见下一节 | 已有 Hatch run 的背景处理另支持 `--background-mode auto\|chroma\|rembg`；不等于普通图片命令也支持 |
-| 旧包作者工具 | `zpet package/validate/preview/convert-legacy` | 当前仍是 v1，不能用于 v2 构包或末端校验 |
+| 旧包与 v2 包作者工具 | `zpet package/validate/preview/convert-legacy`；v2 构包用 `zpet assemble`，见下节 | v1 命令保持本地校验；v2 包的合法性一律交给 canonical 校验适配，不在 Python 重复判定 |
+| 工具就绪检查 | `zpet doctor [--canonical-validator PATH] [--json]` | 报告 Python/Pillow/node/适配与 rembg（可选 extra）；只读探测，不安装依赖 |
 
 在工具箱环境中，按本轮需要选择命令；以下路径均为待替换示例，不是一套必须依次执行的流水线：
 
@@ -59,16 +60,24 @@ profile 只改变 routes，不改变 17 个 required active 与 1 个 optional g
 
 ## v2 构包与校验
 
-当前 Hatch package 已输出 v2，但当前 builder 的 `metadata.version` 仍为空，CLI 没有版本参数；上述示例因此输出候选包，不冒充版本交付。进入工程 `exports` 前通过实际作者构包/编辑路径写入所选版本，重新校验并使用一致文件名；仅重命名文件不会补齐包内版本，缺少该能力时如实保留候选状态。独立 `zpet` CLI 的 `package/validate/preview` 仍是 v1，不能用作 v2 成品校验器，也无需将 Hatch 当前输出再进行 legacy 转换。
+“已有透明图 → 可安装 v2 包”的受支持入口是 `zpet assemble`（ZP-2026-0152）：作者提供 `zpet-authoring-config` v1 JSON（槽位 → 透明 PNG/WebP、必填 `metadata.version`、可选 interaction / persona / lore / avatar），不需要手写 manifest，也不依赖本地生成服务；`images` 必须含 `idle`，槽位集不受 hatch 18 槽限制。输出文件名带 `-v<版本>` 时必须与包内版本一致；默认拒绝覆盖，写包原子，旁边产出 `zpet-assemble-report` v1（sha256、槽位映射、组/路由计数、canonical 判定）。
 
-有 Z-Pet 开发仓库和所需依赖时，可复用现有公开 parser：`ops/load-zpet-import-api.mjs` 导出 `parsePetSuitePackageArchive` 和 `diagnosePetSuitePackageManifest`；前者只读取并校验包，返回 bundle 或 null，不安装。运行作者脚本时加载该模块而不是复制一份 schema。只有 parser 拒绝后才用诊断函数定位原因；诊断函数不是成功判定器，即使没有专门失败分支也可能返回 `invalid-manifest`。最终结果仍以真实 parser 为准。
+```bash
+uv run zpet assemble --config "/path/to/工程/pet.json" --output "/path/to/工程/exports/角色名-v0.1.0.zpet" --canonical-validator "/path/to/z-pet/dist-authoring/zpet-canonical-validate.mjs"
+```
+
+canonical 校验适配在 Z-Pet 主仓库构建：`npm run build:authoring` 产出自包含的 `dist-authoring/zpet-canonical-validate.mjs`（只需 node 运行时，结果契约 `contracts/zpet-canonical-validation.v1.json`）；开发环境也可直接 `node ops/zpet-canonical-validate.mjs <包路径>`。适配的 `ok` 是唯一合法性判定（与应用导入同一 parser），`issue` 只是被拒原因分类。适配路径可用 `ZPET_CANONICAL_VALIDATOR` 固定，node 解释器用 `ZPET_NODE` 覆盖。`zpet validate` 对 v2 包自动走该适配；`zpet package` 遇到 v2 作者目录同样写包后经 canonical 判定，失败即删除产物。hatch 侧 `zpet-hatch prepare --package-version 0.1.0` 把版本写入 run manifest 并落到包内 `metadata.version`。
+
+有 Z-Pet 开发仓库和所需依赖时，`ops/load-zpet-import-api.mjs` 仍导出公开 parser（`parsePetSuitePackageArchive` 等）供作者脚本复用；运行脚本时加载该模块而不是复制 schema。诊断函数只在 parser 拒绝后定位原因，不是成功判定器。
 
 已有专用路径有各自边界：
 
 - `ops/zpet-to-directory.mjs` 把已有包展开成可继续编辑的作者目录；v1 输入会先转换。`npm run ops:zpet-to-directory -- "/path/to/Pet.zpet" --output "/path/to/authoring" --dry-run` 只预览，去掉 `--dry-run` 才写入；`--force` 才覆盖已有目录。它只做展开与基本结构检查，不能替代真实 v2 parser，也不会自动补齐整个创作工程。
 - `ops/build-lore-zpet.mjs` 通过 canonical factory 创建带 lore 的 **system 素材**包；它不是任意外部图片与完整 persona 的通用构包器。
 - `ops/convert-legacy-zpet.mjs` 用于确认为 legacy v1 的输入，输出 v2 和迁移报告；转换不能证明角色语义正确。保留原包、查看 warnings，再对新包验证。
-- 当前还没有可承诺通吃任意外部图、自由动作和研究上下文的完整 v2 一键装配器。已有作者工程或 v2 模板可以沿当前契约修改并用 parser 验证；执行器缺失的能力必须明确，不能用临时未校验 JSON 冒充成品。
+- `ops/check-zpet-package.mjs` 是对真实包做独立期望断言的验收工具（canonical 解析 + 期望 JSON 子集匹配），适合在交付前核对身份/版本/计数/persona 存在性；它不是构包器。
+
+assemble 覆盖“配置驱动的受支持装配”。超出当前 config 契约的需求（自由多素材池、任意动作模板、研究 sidecar 直接入包）仍超出能力范围，必须如实说明，不能用临时未校验 JSON 冒充成品。
 
 只有安装入口而没有本地 parser 时，不为了“验证”擅自安装；可交付待验证包并说明缺项，或使用宿主已有只读 inspect/preview。包审阅仍包括 [图片、行为与上下文](pet-structure.md) 三部分。
 

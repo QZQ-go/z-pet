@@ -77,7 +77,7 @@ M1 是基础能力，M2 是首个产品交付目标；M3 完成后本任务才�
 | 工作 | 归属 / 当前入口 | 依赖处理 |
 | --- | --- | --- |
 | Skill 资源、版本、运行时和执行桥接 | 本任务；src-tauri/src/commands/skills.rs、commands/skills/、commands/assistant/shell.rs、ops/pi/app-tools.mjs | 复用 registry 与当前进程监管，不另建模型循环 |
-| v2 作者组件、外部素材组装、版本与校验 | [ZP-2026-0152](../proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) | 唯一构包实现任务；本任务固定消费合同并接入分发，不再建第二套 builder/schema |
+| v2 作者组件、外部素材组装、版本与校验 | [ZP-2026-0152](../doing/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) | 唯一构包实现任务；本任务固定消费合同并接入分发，不再建第二套 builder/schema |
 | 图片输入/结果读取与工具共存 | 本任务；src-tauri/src/commands/ai/pi_transport.rs、streaming/、ops/pi/ 和聊天附件链 | M2 必需，可与 runner/构包并行开发 |
 | 安装查询与结果归属 | 本任务；commands/install_jobs.rs、commands/assistant/app_tools.rs、src/assistant/assistant-app-tools.ts | 复用[0153](../done/ZP-2026-0153-live-zpet-install-service.md)；不等待或复制[0155](../ready/ZP-2026-0155-pet-management-cli-v1.md)的切换/删除能力 |
 | 制作方法与应用适配 | 公共 .agents/skills/zpet-character-production/，由同步器生成安装副本 | 实现通过后再更新能力承诺；继续用统一身份 |

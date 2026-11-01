@@ -8,7 +8,7 @@ Updated: 2026-10-29
 Scope: suite-import, assistant-app-tools, native-install-jobs, external-client
 Source: 维护者确认运行中安装方案，并明确 MVP 不做最终确认或导入操作控制
 Depends-On: -
-Related: docs/tasks/proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.md, docs/tasks/done/ZP-2026-0148-headless-zpet-importer.md, docs/KB/decisions/0010-live-zpet-install-without-confirmation.md
+Related: docs/tasks/doing/ZP-2026-0152-zpet-v2-package-assembly-convergence.md, docs/tasks/done/ZP-2026-0148-headless-zpet-importer.md, docs/KB/decisions/0010-live-zpet-install-without-confirmation.md
 
 # 桌宠包在线自动安装与统一安装服务
 
