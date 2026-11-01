@@ -1,14 +1,14 @@
 /**
- * Staged authoring readiness projection (ZP-2026-0158 A).
+ * Staged authoring readiness projection (ZP-2026-0158 A, v2 with slice D).
  *
- * Mirrors `contracts/authoring-readiness.v1.json`, which the native broker and
+ * Mirrors `contracts/authoring-readiness.v2.json`, which the native broker and
  * the Pi worker validate against. The renderer does not fabricate readiness:
  * it only consumes native `authoring_check` results, so this module exists to
  * keep the phase vocabulary and identity spellings identical across the three
  * layers. The shared fixture test pins this file to the contract.
  */
 
-export const AUTHORING_READINESS_VERSION = 1;
+export const AUTHORING_READINESS_VERSION = 2;
 
 export const AUTHORING_SKILL_ID = 'builtin/zpet-character-production';
 
@@ -54,8 +54,12 @@ export interface AuthoringComponentPhase {
 
 export interface AuthoringImageInputPhase {
 	phase: 'image-input';
-	/** Route-aware support lands with the image-input slice; v1 is gated off. */
-	status: 'unsupported';
+	/**
+	 * v2 route-aware status (ZP-2026-0158 D): every v6 wire format carries
+	 * bounded image parts together with application tools, so `ready` follows
+	 * the Pi transport switch; `unsupported` means the transport is off.
+	 */
+	status: 'ready' | 'unsupported';
 }
 
 export interface AuthoringImageProviderPhase {

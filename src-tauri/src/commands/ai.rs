@@ -24,6 +24,13 @@ pub(crate) fn authoring_node_fact() -> (&'static str, Option<String>, Option<&'s
     pi_runtime::authoring_node_fact()
 }
 
+/// Whether the Pi assistant transport is enabled on this build. The authoring
+/// readiness check reports the v2 image-input phase from this fact alone
+/// (ZP-2026-0158 D); no route, credential or provider is touched.
+pub(crate) fn authoring_pi_enabled() -> bool {
+    pi_runtime::enabled()
+}
+
 /// Verified executable of the private Node runtime for managed skill script
 /// execution (ZP-2026-0158 B). Uses the same validated resolution as Pi; the
 /// caller executes an app-owned binary, never a PATH lookup.

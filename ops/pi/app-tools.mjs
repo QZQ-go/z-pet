@@ -1,5 +1,5 @@
 import HATCH_INTERACTION_CONTRACT from "../../contracts/hatch-interaction-profile.v1.json" with { type: "json" };
-import AUTHORING_READINESS_CONTRACT from "../../contracts/authoring-readiness.v1.json" with { type: "json" };
+import AUTHORING_READINESS_CONTRACT from "../../contracts/authoring-readiness.v2.json" with { type: "json" };
 
 // Application tools expose host-owned app operations. The native broker validates,
 // authorizes and executes them; the worker only declares the contract.

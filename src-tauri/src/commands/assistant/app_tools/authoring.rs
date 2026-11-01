@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 use super::LocalContext;
 
-pub(crate) const AUTHORING_READINESS_VERSION: u64 = 1;
+pub(crate) const AUTHORING_READINESS_VERSION: u64 = 2;
 pub(crate) const AUTHORING_SKILL_ID: &str = "builtin/zpet-character-production";
 
 /// Frozen phase order shared with `contracts/authoring-readiness.v1.json`.
@@ -104,13 +104,13 @@ pub(super) fn provider_probe_from_file(
     }
 }
 
-/// Assembles the versioned readiness result. Two phases are honest constants
-/// until their slices land and this contract moves to the next version:
+/// Assembles the versioned readiness result. One phase stays an honest
+/// constant until its slice lands and this contract moves to the next version:
 /// - `runtime-managed-python` stays `missing` because this build ships no
 ///   managed Python (slice B delivers it; a system interpreter never counts);
-/// - `image-input` stays `unsupported` because assistant routes gate image
-///   parts out of tool turns (`ai/pi_transport.rs` supports_request); slice D
-///   makes it route-aware.
+/// - `image-input` became route-aware in v2 (ZP-2026-0158 D): every v6 wire
+///   format accepts bounded image parts together with application tools, so
+///   the status follows the Pi transport switch.
 pub(super) fn check(context: &LocalContext) -> Value {
     let probes = &context.authoring;
     let skill = match &context.skills_env {
@@ -143,7 +143,14 @@ pub(super) fn check(context: &LocalContext) -> Value {
                 "component": "hatch-cli",
                 "version": Value::Null,
             },
-            { "phase": "image-input", "status": "unsupported" },
+            {
+                "phase": "image-input",
+                "status": if crate::commands::ai::authoring_pi_enabled() {
+                    "ready"
+                } else {
+                    "unsupported"
+                },
+            },
             {
                 "phase": "image-provider",
                 "status": probes.provider_status,
@@ -214,9 +221,10 @@ pub(super) fn valid_phase(expected: &str, phase: &Value) -> bool {
                 && matches!(status(), Some("ready" | "missing" | "unknown"))
                 && phase["version"].is_null()
         }
-        // v1 routes gate images out of tool turns; `unsupported` is the only
-        // honest status until slice D makes this phase route-aware.
-        "image-input" => object.len() == 2 && status() == Some("unsupported"),
+        // v2 makes the phase route-aware (ZP-2026-0158 D): the Pi transport
+        // carries bounded image parts together with application tools on
+        // every v6 wire format, so `ready` follows the transport switch.
+        "image-input" => object.len() == 2 && matches!(status(), Some("ready" | "unsupported")),
         "image-provider" => {
             object.len() == 3
                 && matches!(status(), Some("configured" | "not-configured" | "unknown"))

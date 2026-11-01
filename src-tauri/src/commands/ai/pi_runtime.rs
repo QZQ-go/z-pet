@@ -120,7 +120,9 @@ fn read_config_at(path: &Path) -> Result<Config, AiNativeChatError> {
 /// Pi is the default and only AI execution layer on supported platforms.
 /// Unsupported builds (non-bundled targets) report no Pi runtime and fail
 /// with their normal capability errors instead of a silent legacy fallback.
-pub(super) fn enabled() -> bool {
+/// Also read by the assistant authoring readiness check (ZP-2026-0158 v2)
+/// to report the image-input phase without spawning anything.
+pub(crate) fn enabled() -> bool {
     supported_platform()
 }
 

@@ -26,9 +26,9 @@ Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/
 
 2026-11-02（续三）：B 验收矩阵的 Rust 侧补齐：新增 `skill_run_serves_imported_copies_and_multiple_pet_suites`——copy 导入的 Skill 在 origin 目录被删除后仍从注册表快照成功执行（copy 脱离 origin 的核心语义），且同一注册表以不同 suite 身份各拿到独立的钉住快照（runDirectory 不复用）；再补 `skill_run_executes_global_sources_only_after_discovery_is_enabled`——externalDiscovery 关闭时 global 源对执行工具不可见（skill-not-found），开启后经同一钉住快照路径真实执行成功，builtin/import/global 三来源的 Rust 矩阵至此完整。受管 Python 执行链与 Windows 实测仍未开始。顺带修复 chat_diagnostics 测试 Temp 根目录纳秒碰撞导致的并行 flaky（原子计数器保证唯一）。
 
-2026-11-02（续四）：D 图片侧第一阶段落地（门控放行 + 既有投影复用，见 D 节注记）；B 的 global 源与多宠矩阵完成（见续三）。
+2026-11-02（续四）：D 图片侧第一阶段落地（门控放行 + 既有投影复用 + image-input readiness 升 v2 合同，见 D 节注记）；B 的 global 源与多宠矩阵完成（见续三）。
 
-下一步：D 的 `image-input` readiness 路由感知升 v2 合同与附件进入作者工程；B 的受管 Python 交付（发行方式待维护者确认）与真实受管 Python 执行链；C 按 0152 并行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
+下一步：D 的附件进入作者工程与 vision+tool 路线核对；B 的受管 Python 交付（发行方式待维护者确认）与真实受管 Python 执行链；C 按 0152 并行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
 
 推荐下一步先交付“就绪检查 + 通用 Skill 资源执行”，同时推进 ZP-2026-0152 的可分发构包器和本计划的图片/安装交接。
 
@@ -38,7 +38,7 @@ Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/
 
 - 工具拼写：就绪检查 `authoring_check`（已实现）；B 的受管执行入口定名 `skill_run`（entrypoint + argv + cwd + runtime，语言无关）；D 的安装状态查询定名 `suite_package_status`（读既有 app-owned job，pending 保留同一 operationId）。C 不新增模型工具（构包经 `skill_run` 执行组件，安装走既有 `suite_package_install`）。
 - 身份拼写：runtime 版本 = `phases[].version`；Skill revision = skill 阶段 `fingerprint`（64 hex）；工作区/产物身份 = 既有 `requestId` + `payloadSha256`（inbox 投递）；包版本 = `suite_package_inspect.version`（manifest `metadata.version`）；安装身份 = `suite_package_install.operationId`。
-- readiness 合同版本：`authoring-readiness.v1.json`；`runtime-managed-python` 的 `ready` 与 `image-input` 的路由感知状态留给下一合同版本，随 B/D 交付一起升版，不在 v1 校验里放行。
+- readiness 合同版本：v1 为 `authoring-readiness.v1.json`；`image-input` 的路由感知状态已随 D 升入 `authoring-readiness.v2.json`（2026-11-02），`runtime-managed-python` 的 `ready` 仍留给受管 Python 交付切片的下一合同版本，不在当前校验里放行。
 
 ## 产品目标与优先级
 
@@ -136,7 +136,7 @@ M2 不依赖抠图：现有工具的 rembg 是基础依赖，需要评估拆为�
 
 2026-11-02：安装状态查询薄入口 `suite_package_status` 已实现（第 21 个应用工具，只读本地执行）；图片消息与工具共存、附件进入作者工程等图片侧仍未开始。
 
-2026-11-02（图片侧第一阶段已实施）：门控放行落地——`pi_transport.rs::supports_request` 从"`!tools && 无图`"改为按 `supports_image_route` 的路由能力判断（签名加 provider/format，`streaming/mod.rs` 传入归一化路由），图片轮次现在直接创建 assistant 任务并保留应用工具，不再回落普通聊天路由。投影侧复用既有 v6 图片投影（附件元数据校验、data URL 解码、parts 顺序、512 KiB 文本帧 + 图片字节独立预算）与 worker 诊断 elide；取消经任务注册表贯穿；detailed 诊断捕获有 capture-limit 上限不会全量落盘 base64；纯图轮次的任务标题为空串（`begin_task` 接受）。Rust 549 全过（含更新后的门控断言）。尚未做：真实 provider 下图片 + 应用工具同轮的端到端实测（E 验收）、`image-input` readiness 的路由感知状态升 v2 合同、附件进入作者工程（bullet 2）、vision+tool 组合能力的路线核对（bullet 3）。
+2026-11-02（图片侧第一阶段已实施）：门控放行落地——`pi_transport.rs::supports_request` 从"`!tools && 无图`"改为按 `supports_image_route` 的路由能力判断（签名加 provider/format，`streaming/mod.rs` 传入归一化路由），图片轮次现在直接创建 assistant 任务并保留应用工具，不再回落普通聊天路由。投影侧复用既有 v6 图片投影（附件元数据校验、data URL 解码、parts 顺序、512 KiB 文本帧 + 图片字节独立预算）与 worker 诊断 elide；取消经任务注册表贯穿；detailed 诊断捕获有 capture-limit 上限不会全量落盘 base64；纯图轮次的任务标题为空串（`begin_task` 接受）。Rust 549 全过（含更新后的门控断言）。`image-input` readiness 已升 v2 合同（`authoring-readiness.v2.json`，三层 fixture 同步切换，v1 保留为历史）：状态跟随 Pi transport 开关（ready/unsupported），`runtime-managed-python` 仍保持 v1 语义。尚未做：真实 provider 下图片 + 应用工具同轮的端到端实测（E 验收）、附件进入作者工程（bullet 2）、vision+tool 组合能力的路线核对（bullet 3）。
 
 - [ ] 与 B/C 并行支持图片消息与助理工具共存；既有图片 parts、附件身份、预算、诊断脱敏和取消贯穿 Pi assistant 投影，不能只删除 supports_request 的门控。
 - [ ] 支持经授权的附件进入作者工程、已生成/已有图片供模型有界查看，返回图片及可核对的 artifact 身份；不能把 base64 图片当文本塞进模型或打开任意私有资产路径。

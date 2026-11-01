@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { APP_TOOL_NAMES, APP_TOOL_CONTRACT_VERSION, APP_CAPABILITY, MAX_APP_TOOL_CALLS, MAX_SKILL_BODY_BYTES, appTools, validateAppToolArguments, validateAppToolResult, validateHatchInteractionProfile } from "./app-tools.mjs";
 import interactionFixture from "../../contracts/hatch-interaction-parity.v1.json" with { type: "json" };
-import authoringFixture from "../../contracts/authoring-readiness.v1.json" with { type: "json" };
+import authoringFixture from "../../contracts/authoring-readiness.v2.json" with { type: "json" };
 
 const HEX64 = "a".repeat(64);
 const skillLoadResult = (overrides = {}) => ({

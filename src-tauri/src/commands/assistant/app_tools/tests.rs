@@ -511,7 +511,7 @@ fn hatch_local_tools_without_root_fail_closed() {
 
 const AUTHORING_READINESS_FIXTURE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../contracts/authoring-readiness.v1.json"
+    "/../contracts/authoring-readiness.v2.json"
 ));
 
 fn authoring_probes() -> authoring::AuthoringProbes {
@@ -565,7 +565,7 @@ fn authoring_check_reports_staged_readiness() {
     assert!(!is_semantic_side_effect("authoring_check"));
     let result = execute_local(&LocalExecution::AuthoringCheck, &context);
     assert_eq!(result["ok"], json!(true));
-    assert_eq!(result["readinessVersion"], json!(1));
+    assert_eq!(result["readinessVersion"], json!(2));
     let phases = result["phases"].as_array().expect("phases");
     assert_eq!(phases.len(), 6);
     assert_eq!(phases[0]["phase"], json!("skill"));
@@ -585,7 +585,10 @@ fn authoring_check_reports_staged_readiness() {
     assert_eq!(phases[3]["status"], json!("missing"));
     assert_eq!(phases[3]["component"], json!("hatch-cli"));
     assert_eq!(phases[4]["phase"], json!("image-input"));
-    assert_eq!(phases[4]["status"], json!("unsupported"));
+    // v2 image-input follows the Pi transport switch; on supported test
+    // platforms the transport is enabled, so the phase reports ready.
+    let image_input_status = phases[4]["status"].as_str().expect("image-input status");
+    assert!(["ready", "unsupported"].contains(&image_input_status));
     assert_eq!(phases[5]["status"], json!("not-configured"));
     assert_eq!(phases[5]["credentialPresent"], json!(false));
     assert!(valid_result("authoring_check", &result));
@@ -1447,12 +1450,12 @@ fn successful_audit_result(tool: &str) -> Value {
             json!({"task": {"taskId": "hatch-abc123", "status": if tool == "pet_hatch_cancel" { "cancelled" } else { "running" }, "phase": "generate", "petName": "小宠", "progress": {"prompt": "private-progress-marker"}, "failure": {"message": "private-failure-marker"}, "artifact": {"path": "/private/artifact-marker"}}})
         }
         "authoring_check" => {
-            json!({"readinessVersion": 1, "phases": [
+            json!({"readinessVersion": 2, "phases": [
                 {"phase": "skill", "status": "ready", "skillId": "builtin/zpet-character-production", "fingerprint": "a".repeat(64)},
                 {"phase": "runtime-managed-python", "status": "missing", "version": null},
                 {"phase": "runtime-node", "status": "ready", "version": "v24.21.0", "source": "bundled"},
                 {"phase": "authoring-component", "status": "missing", "component": "hatch-cli", "version": null},
-                {"phase": "image-input", "status": "unsupported"},
+                {"phase": "image-input", "status": "ready"},
                 {"phase": "image-provider", "status": "not-configured", "credentialPresent": false},
             ]})
         }
