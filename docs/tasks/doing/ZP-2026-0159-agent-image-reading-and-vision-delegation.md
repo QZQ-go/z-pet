@@ -14,11 +14,13 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 
 ## 当前交接摘要
 
-2026-11-01：用户认可“内置看图工具 + 独立视觉模型用途 + 自然调用”的方向，要求先形成开发计划。本任务已明确范围、依赖与验收，置于 ready；本轮只编写计划，未开始运行时代码实现，也未配置或调用用户的视觉服务。
+2026-11-01（第二轮）：A 阶段已在分支 `zp-2026-0159`（worktree `.worktrees/zp-2026-0159`）完成实现并全量验证：协议 v6→v7 原子升级（请求 `imageTools` 标志 + tool-result 帧独立 image 通道，两端版本钉死）、原生共享图片读取器（魔数/EXIF 方向/有界解码/缩放/保真直传）、`view_image`/`analyze_image` 工具 schema 冻结、`ToolOutcome` 把图片 bytes 与审计 JSON 分离。预算冻结：源 16 MiB、解码 32M 像素、交付 5 MiB（对齐附件单张基线）、base64 帧 8 MiB、image 工具 8 次/请求。`npm test` 5482 通过、`cargo test --lib` 595 通过、`npm run build` 与 `npm run docs:check` 通过。附件受控引用的运行时字段按合同约定落在 D 实现（沿用现有附件存储的 suite/session 所有权）。`imageTools` 目前固定 false，模型尚未看到 `view_image`——按 A 验收要求未发布“已能主动看图”的产品声明。
+
+2026-11-01：用户认可“内置看图工具 + 独立视觉模型用途 + 自然调用”的方向，要求先形成开发计划。本任务已明确范围、依赖与验收；随后 A 阶段实施，任务转入 doing。
 
 已核实：用户提供 PNG 路径的真实请求调用了文本 `read`，结果为 `not-utf8-text`；现有附件可进入 Pi image part，文件 / 应用工具结果仍统一为文本 JSON。OpenBitFun v1.0.8 同时提供 `view_image` 与 `analyze_image`，证据固定在[调查报告](../../material/reports/agent-image-reading-openbitfun-research-2026-11-01.md)。
 
-下一步从 A 的公共图片读取与协议合同开始；A 后 B、C 可按模块并行，D 汇合，E 验收。0158 继续拥有创作与安装，本任务拥有通用图片读取及视觉委托，不重复建设作者工具链。
+下一步：B 把 `imageTools` 接到路线视觉能力门控并完成四种 API format 的 wire 投影验证；C 并行实现图像理解用途与 `analyze_image` 子调用；D 汇合附件衔接；E 回归。0158 继续拥有创作与安装，本任务拥有通用图片读取及视觉委托，不重复建设作者工具链。
 
 ## 用户目标与交付终点
 
@@ -65,11 +67,11 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 
 ### A. 公共图片读取与合同（第一批提交）
 
-- [ ] 冻结两工具参数、附件身份、成功 / 失败结果、尺寸 / MIME / 哈希元数据与能力矩阵；以同一 fixture 覆盖 Rust、worker 及必要 renderer 投影。明确已有 transport version 是否兼容，必须升级时原子更新两端并检测版本错配。
-- [ ] 在原生 assistant 边界实现共享图片读取器：只读、授权、身份复核、格式魔数校验、有界解码及压缩；首版只支持 PNG / JPEG / WebP。压缩后的图片返回原图和实际传输尺寸，避免误报尺度。
-- [ ] 为源文件字节、解码像素 / 内存、单图传输、每轮累计图片、结果文本和独立分析次数制定可测上限；分别计 decoded bytes 与 base64 字节，重复看图也消耗预算。复用当前附件的 4 张 / 单张 5 MiB / 长边 2048 基线及 Pi 图片独立预算，差异写明依据；不直接把文本帧上限放大来装 base64。
-- [ ] 明确持久化合同：图片 bytes 不进普通工具 JSON、操作记录、分析摘要或无界诊断；需要保留的图片沿既有附件存储和清理机制，引用绑定当前 suite / session / task；重启后引用失效要能识别。
-- [ ] 完成格式、路径、权限、文件变化、解码限额、跨会话 / 跨宠引用及协议边界测试。
+- [x] 冻结两工具参数、附件身份、成功 / 失败结果、尺寸 / MIME / 哈希元数据与能力矩阵；以同一 fixture 覆盖 Rust、worker 及必要 renderer 投影。明确已有 transport version 是否兼容，必须升级时原子更新两端并检测版本错配。（协议 v6→v7 原子升级：请求 `imageTools` + tool-result 帧 image 通道；两端版本钉死沿用 frame/version 校验，错配即拒绝。附件受控引用按合同冻结为“沿用现有附件存储 suite/session 所有权”，运行时字段随 D 落地。）
+- [x] 在原生 assistant 边界实现共享图片读取器：只读、授权、身份复核、格式魔数校验、有界解码及压缩；首版只支持 PNG / JPEG / WebP。压缩后的图片返回原图和实际传输尺寸，避免误报尺度。（`assistant/images.rs`：`read_expected_bytes` 复用 descriptor-pinned 身份复核；魔数嗅探；EXIF 方向；缩放后通过 `sourceWidth`/`sourceHeight` 上报原图尺寸。）
+- [x] 为源文件字节、解码像素 / 内存、单图传输、每轮累计图片、结果文本和独立分析次数制定可测上限；分别计 decoded bytes 与 base64 字节，重复看图也消耗预算。复用当前附件的 4 张 / 单张 5 MiB / 长边 2048 基线及 Pi 图片独立预算，差异写明依据；不直接把文本帧上限放大来装 base64。（源 16 MiB：路径读图未经 UI 预缩放，高于附件 5 MiB 有据；解码 32M 像素 ≈128 MiB RGBA 内存上限；交付 5 MiB 对齐附件单张基线；base64 帧独立 8 MiB 预算，不占用 64 KiB 文本 JSON 与 512 KiB 请求行预算；image 工具计入 work 预算外另有 8 次/请求独立上限。）
+- [x] 明确持久化合同：图片 bytes 不进普通工具 JSON、操作记录、分析摘要或无界诊断；需要保留的图片沿既有附件存储和清理机制，引用绑定当前 suite / session / task；重启后引用失效要能识别。（`ToolOutcome` 将 result JSON 与 image payload 分离；`record()` 只落元数据；worker/原生诊断沿用既有 image 内容脱敏。）
+- [x] 完成格式、路径、权限、文件变化、解码限额、跨会话 / 跨宠引用及协议边界测试。（Rust `images.rs` 魔数 / 假扩展名 / 损坏文件 / 缩放 / 直传 / 预算测试；`pi_transport` 帧、`valid_tool_result` 白名单、v7 版本与 fixture 全链路；路径 / 权限 / 身份复核复用既有 broker 测试矩阵并回归通过。跨会话 / 跨宠附件引用测试随 D 附件引用实现补齐。）
 
 **交付 / 验收**：真实 PNG 可以经共享原生边界读成受限图像；文本 `read` 及历史读取行为不变。尚未接通模型时不发布“已能主动看图”的产品声明。
 
@@ -150,3 +152,4 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 ## 规划记录
 
 - 2026-11-01：依据已完成调查和用户方向确认建立本任务，完成依赖划分与阶段验收定义。本轮交付为开发计划，实施清单保持未勾选。
+- 2026-11-01：A 阶段实现完成——协议 v7、共享图片读取器、工具 schema 冻结、`ToolOutcome` 持久化合同与预算；`npm test` / `cargo test --lib` / `npm run build` / `npm run docs:check` 全部通过；任务转入 doing。附件引用运行时字段与跨宠引用测试按合同约定随 D 落地。

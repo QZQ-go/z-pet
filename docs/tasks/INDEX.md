@@ -23,6 +23,7 @@
 | --- | --- | --- |
 | [ZP-2026-0154](./doing/ZP-2026-0154-assistant-space-management-v1.md) | 桌宠空间管理首版与删除后资料找回 | 2026-11-01 |
 | [ZP-2026-0158](./doing/ZP-2026-0158-skill-execution-and-pet-authoring.md) | Skill 脚本执行与桌宠自助创作闭环 | 2026-11-01 |
+| [ZP-2026-0159](./doing/ZP-2026-0159-agent-image-reading-and-vision-delegation.md) | 桌宠主动看图与独立视觉模型分析 | 2026-11-01 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-25 |
 | [ZP-2026-0036](./doing/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-10-25 |
 
@@ -30,7 +31,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0159](./ready/ZP-2026-0159-agent-image-reading-and-vision-delegation.md) | 桌宠主动看图与独立视觉模型分析 | 2026-11-01 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
 
 ## proposed
