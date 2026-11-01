@@ -18,14 +18,15 @@ Pi AI / Agent Core 1.3.0 承担一次请求内的模型 HTTP / SSE 调用和 Age
 | OpenAI / xAI / 自定义兼容连接的 Responses 路线 | Pi `openAIResponsesApi`；OpenAI 官方默认即为 Responses，OpenRouter 官方默认仍为 Chat |
 | Anthropic / Gemini 预设的纯文本聊天（2026-10-21） | `anthropic-messages` / `gemini-generate-content` 走 Pi 公开 Messages / GenerateContent SDK；官方 profile 支持隐式默认根，anthropic `/v1` 端点形态精确转换；openai-compatible 单模型 A/G 覆盖（2026-10-22 起同样经 Pi 执行，仍要求显式根地址） |
 | 上述路由的非流式标题 | 收集同一 Pi 流；文件、搜索、应用和桌宠动作工具全部关闭 |
-| 图片聊天（全部受支持格式，2026-10-22） | 同一 v6 worker 契约以 user 消息 `parts` 携带有界图片（≤4 张、base64 ≤8 MiB/张，文本帧仍 512 KiB）；Pi 适配器转为 openai `input_image` / anthropic base64 source / gemini inlineData；模型 input 显式带 `image`，禁止 SDK 静默降级为占位文本 |
+| 图片聊天（全部受支持格式，2026-10-22） | 同一 worker 契约以 user 消息 `parts` 携带有界图片（≤4 张、base64 ≤8 MiB/张，文本帧仍 512 KiB）；Pi 适配器转为 openai `input_image` / anthropic base64 source / gemini inlineData；模型 input 显式带 `image`，禁止 SDK 静默降级为占位文本 |
+| 图片工具 `view_image` / `analyze_image`（ZP-2026-0159，2026-11-01） | v7 请求行 `imageTools`/`imageAnalysis` 独立门控：视觉主模型路线声明 `view_image`（tool-result 帧独立 image 通道回传 ≤5 MiB 交付像素，操作记录仅元数据）；配置图像理解用途后文本路线声明 `analyze_image`，由原生 broker 以任务开始时冻结的路线快照发起 60s 有界无工具子请求（父取消贯穿、凭据只在原生边界解析）。受控附件引用 `zpet-attachment:<sessionId>/<attachmentId>` 以 chat 数据库归属校验解析，仅 image 工具可用 |
 | 结构化桌宠动作工具 | 受支持平台 debug、`pet-chat` 与 `ZPET_PI_PET_FEEDBACK=1` 时注册 `suggest_pet_action`；只产生受控建议，不直接执行 Runtime |
 | assistant emoji 表情反馈 | 继续由 z-pet Gateway 归一化并交给受控动作入口 |
 | Pi 随包公共模型目录 | 由构建期 Pi provider 快照和独立 protocol 7 catalog worker 提供；无凭据、无 provider 网络请求，只返回有界分页目录，不改变用户成员或默认模型 |
 | 连接测试与认证状态 | 全部路线共用 resolver、临时凭据 store 和 protocol 7 probe/auth-status；连接成功不等于 Node 环境可用 |
 | 连接级模型发现 | 保留当前 `/models` 实现（Rust 侧最小请求），不因 Pi 静态目录而删除 |
 | 其他供应商、模型、API 格式 | 按 Pi 已注册 factory 与 resolver 规则解析，不因 Pi SDK 的支持列表扩大承诺 |
-| 文件与系统命令工具 | macOS Apple Silicon / Windows x64、`pet-chat`、有效 suiteId 与受支持纯文本路线使用正式原生 broker |
+| 文件与系统命令工具 | macOS Apple Silicon / Windows x64、`pet-chat`、有效 suiteId 与受支持纯文本路线使用正式原生 broker；图片工具在同一 broker 边界内按显式视觉元数据门控（ZP-2026-0159 起路由图片能力与工具图片结果不再互相排斥） |
 
 这些是请求发出前的能力分工，不是收到部分回复后的重放策略。`supports_chat_request` 在流式和非流式两个入口一致使用，图片对全部受支持格式放行；ZP-2026-0158 D 起 assistant 任务门控 `supports_request` 同样按路由图片能力判断——图片轮次在有界附件校验、512 KiB 文本帧 + 图片字节独立预算与 worker 诊断 elide 的投影下直接创建 assistant 任务并保留应用工具，不再回落普通聊天路由。通用 provider-native 动作工具仍默认关闭，只有 native Pi transport 标记的 `pi-pet-feedback` 建议能越过该默认门控。旧 genai / native wire 与 WebView AI SDK 执行器已删除，不存在第二套同能力默认分支。
 

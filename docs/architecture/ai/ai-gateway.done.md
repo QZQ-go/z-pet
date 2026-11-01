@@ -28,6 +28,7 @@
 - `src/ai/pet-action-dispatcher.ts`：provider-neutral `PetActionIntent` 进入运行时前的最小 allowlist / fallback / reject 裁决层；当前不直接执行 Runtime 动作
 - `src/chat/pet-chat-ai-responder.ts`：Chat UI 的 responder，组装 persona / 消息并进入自有轮次边界
 - `src/ai/companion-agent-bridge.ts`、`src/ai/companion-gateway-adapter.ts`：请求内的事件归属与终态过滤，再调用现有 Gateway service；完整框架建设状态见 [companion-chat-framework.done.md](./companion-chat-framework.done.md)
+- ZP-2026-0159（2026-11-01）：`StreamAiTextChatInput.imageAnalysisRoute` 携带发送边界解析的图像理解用途路线快照（`AiImageAnalysisRouteSnapshot`），经 runner 的 `imageAnalysis` 参数冻结到原生 assistant 任务供 `analyze_image` 委托子请求使用；聊天附件投影（`pet-chat-ai-message-projection` + reply-controller）按同一快照在 pixels 与受控 `zpet-attachment:` 引用间选择，图片字节不再进入文本主模型的请求
 
 这篇文档的作用是继续约束 AI 逻辑不要散落到：
 
