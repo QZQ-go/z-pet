@@ -47,6 +47,9 @@ type TauriTextChatCommandArgs = {
   credentialPolicy?: AiTextStreamRequest["credentialPolicy"]
   baseUrl?: string
   enablePetActionTools: boolean
+  // ZP-2026-0159 B: only explicit vision metadata (never model-name guesses)
+  // lets the host declare the image tools to the assistant worker.
+  modelSupportsImages: boolean
   messages: AiTextStreamRequest["messages"]
 }
 
@@ -231,6 +234,7 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     credentialPolicy: request.credentialPolicy,
     baseUrl: request.baseURL,
     enablePetActionTools: !request.disablePetActionTools && isAiPetActionToolCallRuntimeEnabled(route),
+    modelSupportsImages: route.vision,
     messages: request.messages,
   }
 }

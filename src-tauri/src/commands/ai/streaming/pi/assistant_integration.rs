@@ -377,6 +377,7 @@ async fn bundled_worker_seven_tools_rename_and_command_failure() {
             Some(&mut guard),
             false,
             false,
+            false,
             Some(&provider.base),
             None,
             None,
@@ -510,6 +511,7 @@ async fn scenario(root: &Path, outcome: &str) {
             }],
             false,
             Some(&mut guard),
+            false,
             false,
             false,
             Some(&provider.base),
@@ -691,6 +693,7 @@ async fn bundled_worker_search_approval_sources_and_work_lifecycle() {
             Some(&mut guard),
             false,
             false,
+            false,
             Some(&provider.base),
             None,
             None,
@@ -751,6 +754,78 @@ async fn bundled_worker_search_approval_sources_and_work_lifecycle() {
     }
     assert_eq!((started, ended), (2, 2));
     assert!(text.contains("[Tauri](https://v2.tauri.app/start/)"));
+    drop(guard);
+    fs::remove_dir_all(app).unwrap();
+}
+
+/// ZP-2026-0159 B: a view_image call rides the real broker read path and the
+/// bounded image returns through the protocol's dedicated frame channel.
+#[tokio::test]
+async fn view_image_reads_workspace_png_and_returns_the_bounded_image_frame() {
+    let root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+    let app = root.path().canonicalize().unwrap();
+    let question = "看看这张图";
+    let mut guard =
+        assistant::begin_task_at(&app, "image-pet", "image-question", "pet-chat", question)
+            .unwrap();
+    // A real PNG inside the task workspace exercises magic validation, the
+    // pinned read and byte-identical passthrough below the delivery bound.
+    let png = image::RgbImage::from_fn(64, 48, |x, y| {
+        image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8])
+    });
+    let workspace_png = guard.workspace_path().join("图片 (1).png");
+    fs::create_dir_all(workspace_png.parent().unwrap()).unwrap();
+    let mut png_bytes = Vec::new();
+    image::DynamicImage::ImageRgb8(png)
+        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .unwrap();
+    fs::write(&workspace_png, &png_bytes).unwrap();
+    let stream = pi_transport::tests::tool_fixture(
+        "view-image",
+        serde_json::json!({"path": "图片 (1).png"}),
+        true,
+    )
+    .await;
+    let (_sender, mut cancel) = watch::channel(false);
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let channel = Channel::new(move |body| {
+        let InvokeResponseBody::Json(body) = body else {
+            panic!("expected JSON");
+        };
+        sender.send(serde_json::from_str(&body).unwrap()).unwrap();
+        Ok(())
+    });
+    tokio::time::timeout(
+        Duration::from_secs(15),
+        forward_stream(
+            &mut cancel,
+            &channel,
+            "image-question",
+            stream,
+            Some(&mut guard),
+        ),
+    )
+    .await
+    .expect("view_image tool-loop timeout")
+    .unwrap();
+    guard.finish("completed");
+    let snapshot = serde_json::to_value(assistant::test_snapshot(&app, "image-pet")).unwrap();
+    let operations = snapshot["tasks"][0]["operations"].as_array().unwrap();
+    assert_eq!(operations.len(), 1);
+    assert_eq!(operations[0]["tool"], "view_image");
+    assert_eq!(operations[0]["ok"], true);
+    assert_eq!(operations[0]["bytes"], json!(png_bytes.len() as u64));
+    // The audit journal keeps metadata only: no pixel data in the snapshot.
+    assert!(!snapshot.to_string().contains("base64"));
+    let mut text = String::new();
+    while let Ok(event) = events.try_recv() {
+        if let Some(delta) = event["delta"].as_str() {
+            text.push_str(delta);
+        }
+    }
+    let answer: Value = serde_json::from_str(text.trim()).unwrap();
+    assert_eq!(answer["width"], 64);
+    assert_eq!(answer["height"], 48);
     drop(guard);
     fs::remove_dir_all(app).unwrap();
 }

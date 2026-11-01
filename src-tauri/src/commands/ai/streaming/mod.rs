@@ -83,6 +83,7 @@ pub(crate) async fn stream_chat(
     request_id: String,
     on_event: Channel<AiStreamEvent>,
     service_preset_id: Option<String>,
+    model_supports_images: Option<bool>,
 ) -> Result<(), AiChatCommandError> {
     let owner = window.label().to_string();
     // Native owns workspace, grants and execution identity. Chat origin IDs only locate the UI turn.
@@ -204,6 +205,7 @@ pub(crate) async fn stream_chat(
         pet_feedback,
         app_tools && has_task,
         service_preset_id,
+        model_supports_images,
     );
     // Pi applies an active-time deadline around worker IO. Approval waits must not expire a user task.
     let result = if has_task {
@@ -309,6 +311,7 @@ async fn stream_impl(
     pet_feedback: bool,
     app_tools: bool,
     service_preset_id: Option<String>,
+    model_supports_images: Option<bool>,
 ) -> Result<(), StreamError> {
     let (provider_id, fmt, base_url, legacy) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
@@ -324,6 +327,10 @@ async fn stream_impl(
         return Err(StreamError::Native(missing_openai_base_url_error()));
     }
     let required = is_ai_credential_required(credential_policy.as_deref());
+    // ZP-2026-0159 B: image tools exist only for owned assistant tasks whose
+    // route carries explicit vision metadata; the frontend resolves that
+    // capability from model settings, never from the model name.
+    let image_tools = task.is_some() && model_supports_images == Some(true);
     let creds = if credential_policy.as_deref() == Some("none") {
         vec![String::new()]
     } else {
@@ -358,6 +365,7 @@ async fn stream_impl(
             app_tools,
             service_preset_id.as_deref(),
             credential_policy.as_deref(),
+            image_tools,
         )
         .await;
     }
@@ -385,6 +393,7 @@ async fn stream_impl(
             app_tools,
             service_preset_id.as_deref(),
             credential_policy.as_deref(),
+            image_tools,
         )
         .await
         {
@@ -419,6 +428,7 @@ async fn stream_request_with_policy(
     app_tools: bool,
     service_preset_id: Option<&str>,
     credential_policy: Option<&str>,
+    image_tools: bool,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
         return Err(StreamError::Cancelled);
@@ -453,6 +463,7 @@ async fn stream_request_with_policy(
             task.as_deref_mut(),
             pet_feedback,
             app_tools,
+            image_tools,
             base,
             service_preset_id,
             credential_policy,

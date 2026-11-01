@@ -91,6 +91,7 @@ pub(crate) async fn ai_stream_text_chat(
     diagnostic_context: Option<chat_diagnostics::DiagnosticContext>,
     on_event: tauri::ipc::Channel<streaming::AiStreamEvent>,
     service_preset_id: Option<String>,
+    model_supports_images: Option<bool>,
 ) -> Result<(), AiChatCommandError> {
     let diagnostic_context = diagnostic_context.unwrap_or_default();
     let conversation_id = diagnostic_context.conversation_id.clone();
@@ -121,6 +122,7 @@ pub(crate) async fn ai_stream_text_chat(
             request_id,
             on_event,
             service_preset_id,
+            model_supports_images,
         ))
         .await;
     if let Err(error) = &mut result {

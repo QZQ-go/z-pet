@@ -42,6 +42,7 @@ pub(super) async fn stream_request_with_preset(
     task: Option<&mut TaskGuard>,
     pet_feedback: bool,
     app_tools: bool,
+    image_tools: bool,
     base: Option<&str>,
     service_preset_id: Option<&str>,
     credential_policy: Option<&str>,
@@ -58,9 +59,9 @@ pub(super) async fn stream_request_with_preset(
     let stream = tokio::select! {
         biased;
         _ = cancel.changed() => return Err(StreamError::Cancelled),
-        // ZP-2026-0159 B wires image_tools to the route's vision capability;
-        // until then image tools stay undeclared to the model.
-        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream_with_route(model, key, messages, tools, task.is_some(), pet_feedback, app_tools, false, base, &context, service_preset_id, credential_policy, provider_id, api_format)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
+        // ZP-2026-0159 B: the host gates image tools on explicit route vision
+        // metadata before the worker ever declares them to the model.
+        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream_with_route(model, key, messages, tools, task.is_some(), pet_feedback, app_tools, image_tools, base, &context, service_preset_id, credential_policy, provider_id, api_format)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
     };
     forward_stream(cancel, channel, request_id, stream, task).await
 }

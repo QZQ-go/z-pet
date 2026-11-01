@@ -49,6 +49,19 @@ if (mode === "read-then-skills-list") {
   process.stdin.destroy();
   process.exit(0);
 }
+if (mode === "view-image") {
+  // ZP-2026-0159 B: the host must execute the broker-side read and answer
+  // with the metadata JSON plus the frame's dedicated image channel.
+  emit({ type: "tool-call", id: "tool-1", name: "view_image", arguments: { path: args?.path ?? "fixture.png" } });
+  const result = JSON.parse((await lines.next()).value);
+  if (result.version !== PROTOCOL_VERSION || result.type !== "tool-result" || result.id !== "tool-1") process.exit(1);
+  if (!result.result?.ok || result.result.code !== "viewed" || !result.result.mimeType || !result.result.width) process.exit(1);
+  if (result.image?.mimeType !== result.result.mimeType || typeof result.image?.data !== "string" || !result.image.data) process.exit(1);
+  emit({ type: "text-delta", delta: JSON.stringify({ width: result.result.width, height: result.result.height }) });
+  emit({ type: "completed" });
+  process.stdin.destroy();
+  process.exit(0);
+}
 if (mode === "cancel-before-tool") {
   emit({ type: "text-delta", delta: "Preparing a file." });
   // Allow the receiver to request cancellation before the tool frame exists.
