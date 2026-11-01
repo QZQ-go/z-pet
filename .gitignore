@@ -36,3 +36,6 @@ docs/development/ui-governance-screenshots/*.png
 .bitfun/
 /.bitfun/search/flashgrep-index/
 .openbitfun/
+
+# Standalone authoring component bundles (ZP-2026-0152); built via npm run build:authoring
+dist-authoring

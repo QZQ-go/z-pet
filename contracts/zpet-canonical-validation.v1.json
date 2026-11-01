@@ -1,0 +1,75 @@
+{
+  "format": "zpet-canonical-validation",
+  "version": 1,
+  "description": "Structured result of the canonical .zpet v2 validation adapter (ZP-2026-0152). The adapter is the Node-side handoff of the app's canonical parser: ok=true iff the same parsePetSuitePackageArchive (archives) / createPetSuitePackageBundleFromEntries (directory or delivered entries) the app importer uses accepts the package. Consumers (Python authoring tools, CI, app distribution) must treat ok=false as 'not installable' and must not re-derive package legality in another language. result.issue is a best-effort refusal classification (diagnosePetSuitePackageManifest); null only means no classification is available, never valid.",
+  "component": "zpet-canonical-validate",
+  "sources": ["zpet", "zip", "directory"],
+  "exitCodes": {
+    "valid": 0,
+    "invalid": 1,
+    "toolError": 2
+  },
+  "fields": {
+    "ok": "boolean mirror of result.ok",
+    "source.kind": "zpet | zip | directory",
+    "result.ok": "canonical parse outcome; the only legality judgment",
+    "result.issue": "PetSuitePackageManifestIssue classification object or null",
+    "result.summary": "low-sensitivity projection when result.ok, otherwise null"
+  },
+  "issueCodes": [
+    "unsupported-format",
+    "unsupported-version",
+    "invalid-json",
+    "invalid-manifest",
+    "missing-action-routes",
+    "route-unknown-token",
+    "route-invalid",
+    "route-dangling-group",
+    "material-missing-ref",
+    "invalid-interaction-profile",
+    "invalid-action-templates"
+  ],
+  "examples": {
+    "valid": {
+      "format": "zpet-canonical-validation",
+      "version": 1,
+      "ok": true,
+      "source": { "kind": "zpet" },
+      "result": {
+        "ok": true,
+        "issue": null,
+        "summary": {
+          "format": "zpet",
+          "manifestVersion": 2,
+          "id": "adapter-fixture",
+          "name": "Adapter Fixture",
+          "author": "",
+          "version": "0.1.0",
+          "descriptionPresent": false,
+          "assetCount": 2,
+          "appearanceRefCount": 2,
+          "actionGroupCount": 2,
+          "routeCount": 2,
+          "galleryCount": 1,
+          "personaPresent": false,
+          "knowledgeSkillPresent": false
+        }
+      }
+    },
+    "invalid": {
+      "format": "zpet-canonical-validation",
+      "version": 1,
+      "ok": false,
+      "source": { "kind": "zpet" },
+      "result": {
+        "ok": false,
+        "issue": {
+          "code": "route-dangling-group",
+          "routeId": "route:pet-click.body",
+          "actionGroupId": "missing-group"
+        },
+        "summary": null
+      }
+    }
+  }
+}

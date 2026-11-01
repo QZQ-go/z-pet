@@ -9,9 +9,11 @@ import { fileURLToPath } from 'node:url';
 // and import the output as a data URL, so every consumer shares a single
 // instance of the src modules instead of one copy per build.
 const entrySource = `
-export { parsePetSuitePackageArchive, readPetSuitePackageArchiveManifestJson } from '../src/suite/pet-suite-package-archive';
+export { parsePetSuitePackageArchive, readPetSuitePackageArchiveManifestJson, serializePetSuitePackageArchive } from '../src/suite/pet-suite-package-archive';
+export { createPetSuitePackageBundleFromEntries } from '../src/suite/pet-suite-package-source';
 export { importPetSuitePackageBundleWithResult, mapManifestIssueToFailureReason } from '../src/suite/pet-suite-package-import';
 export { diagnosePetSuitePackageManifest } from '../src/suite/pet-suite-package-manifest';
+export { createPetSuitePackageManifestFixture, createSingleMaterial, createFixtureActionGroup, createFixtureActionRoute, createSanitizedFixtureActionRoutes } from '../src/suite/pet-suite-package-manifest-fixture';
 export { sanitizePetPreferences } from '../src/state/pet-preferences-migration';
 export { createPetPreferencesSaveCandidate, createStoredPetPreferencesValue } from '../src/state/pet-preferences-storage';
 export { createNextImportedSuiteId } from '../src/state/pet-preferences-suite-library';
@@ -40,9 +42,16 @@ const build = buildSync({
 export const {
   parsePetSuitePackageArchive,
   readPetSuitePackageArchiveManifestJson,
+  serializePetSuitePackageArchive,
+  createPetSuitePackageBundleFromEntries,
   importPetSuitePackageBundleWithResult,
   mapManifestIssueToFailureReason,
   diagnosePetSuitePackageManifest,
+  createPetSuitePackageManifestFixture,
+  createSingleMaterial,
+  createFixtureActionGroup,
+  createFixtureActionRoute,
+  createSanitizedFixtureActionRoutes,
   sanitizePetPreferences,
   createPetPreferencesSaveCandidate,
   createStoredPetPreferencesValue,

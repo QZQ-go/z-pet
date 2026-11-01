@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parsePetSuitePackageArchive } from './load-zpet-import-api.mjs';
+import { projectPackageSummary } from './zpet-package-summary.mjs';
 
 // Independent expectation checker for `.zpet` packages (ZP-2026-0158 E).
 //
@@ -11,42 +12,8 @@ import { parsePetSuitePackageArchive } from './load-zpet-import-api.mjs';
 // development/CI tool (the headless importer entry), not the shipped authoring
 // component that ZP-2026-0152 owns.
 
-function count(value) {
-  if (Array.isArray(value)) return value.length;
-  if (value && typeof value === 'object') return Object.keys(value).length;
-  if (value === undefined || value === null) return 0;
-  return 1;
-}
+export { projectPackageSummary };
 
-/**
- * Low-sensitivity projection of one parsed package. Only facts an expectation
- * may reasonably assert: identity, version, structural counts and presence.
- */
-export function projectPackageSummary(bundle) {
-  const manifest = bundle.manifest;
-  const suite = manifest.suite ?? {};
-  const metadata = manifest.metadata ?? {};
-  return {
-    format: manifest.format,
-    manifestVersion: manifest.version,
-    id: metadata.id ?? null,
-    name: metadata.name ?? null,
-    author: metadata.author ?? null,
-    version: metadata.version ?? null,
-    descriptionPresent: Boolean(metadata.description),
-    assetCount: count(manifest.assets),
-    appearanceRefCount: count(suite.appearanceRefs),
-    actionGroupCount: count(suite.actionGroups?.groups),
-    routeCount: count(suite.actionRoutes?.routes),
-    galleryCount: count(suite.galleryItems),
-    personaPresent: Boolean(manifest.persona ?? suite.persona),
-    knowledgeSkillPresent: Boolean(manifest.knowledgeSkill),
-    assetBytes: Object.values(manifest.assets ?? {}).reduce(
-      (total, asset) => total + (Number.isFinite(asset?.size) ? asset.size : 0),
-      0,
-    ),
-  };
-}
 
 function describe(value) {
   return JSON.stringify(value);
