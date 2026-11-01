@@ -319,13 +319,32 @@ describe('chat styles contract', () => {
     expectNoRule('.pet-chat-suggestion');
     expectNoRule('.pet-chat-suggestion:hover');
     expectRuleContains('.pet-chat-message--user .pet-chat-message__bubble', [
-      /background:\s*color-mix\(in srgb, var\(--pet-ui-accent\) 10%, var\(--pet-ui-surface\)\);/,
+      /justify-self:\s*end;/,
+      /background:\s*color-mix\(in srgb, var\(--pet-ui-accent\) 14%, var\(--pet-ui-surface\)\);/,
       /color:\s*var\(--pet-ui-text\);/,
+      /border-bottom-right-radius:\s*4px;/,
+    ]);
+    expectRuleContains('.pet-chat-message--pet .pet-chat-message__bubble', [
+      /justify-self:\s*start;/,
+    ]);
+    expectRuleContains('.pet-chat-message--pet:not(.pet-chat-message--error) .pet-chat-message__bubble', [
+      /border-color:\s*var\(--pet-ui-border\);/,
+      /background:\s*var\(--pet-ui-surface\);/,
+      /border-bottom-left-radius:\s*4px;/,
+    ]);
+    expectRuleContains('.pet-chat-message--pet .pet-chat-message__bubble::after', [
+      /clip-path:\s*polygon\(100% 0, 100% 100%, 0 100%\);/,
+    ]);
+    expectRuleContains('.pet-chat-message--user .pet-chat-message__bubble::after', [
+      /clip-path:\s*polygon\(0 0, 0 100%, 100% 100%\);/,
     ]);
     expectRuleContains('.pet-chat-message__stack', [
       /display:\s*grid;/,
       /gap:\s*5px;/,
       /min-width:\s*0;/,
+    ]);
+    expectRuleContains('.pet-chat-message--editing .pet-chat-message__bubble', [
+      /justify-self:\s*stretch;/,
     ]);
     expectRuleContains('.pet-chat-message--error .pet-chat-message__bubble', [
       /border-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-danger\)\s*18%,\s*transparent\);/,
