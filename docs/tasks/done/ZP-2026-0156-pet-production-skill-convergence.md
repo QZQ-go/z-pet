@@ -7,7 +7,7 @@ Created: 2026-10-31
 Updated: 2026-10-31
 Scope: authoring, skills, docs
 Source: 维护者确认六块制作方法归一，并要求将 hatch-pet 合并为统一的 zpet-character-production 身份
-Related: docs/tasks/doing/ZP-2026-0152-zpet-v2-package-assembly-convergence.md
+Related: docs/tasks/done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md
 
 # 桌宠制作工作流与 Skill 同源治理
 

@@ -45,7 +45,7 @@
 
 - **参考图轮次没有助理工具。** [pi_transport.rs](../../src-tauri/src/commands/ai/pi_transport.rs) 的 supports_request 在消息列表存在 Image 时返回 false；[streaming/mod.rs](../../src-tauri/src/commands/ai/streaming/mod.rs) 因而不创建 assistant task。用户“发一张图并让桌宠制作”会命中门控。当前 Pi 已覆盖多种 wire format，不能归因于旧的单一 Chat Completions 支持范围。
 - **Hatch 无法表达新版制作方法。** [应用适配](../../.agents/skills/zpet-character-production/references/tools-app.md) 已明确：单参考、固定 18 槽、无完整 prompt/模型选择，无通用已有图加工入口，不收 persona/lore，也无作者工程创建/接手/导出专用接口。
-- **构包器仍需收敛。** [ZP-2026-0152](../tasks/doing/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) 已记录通用 CLI v1、Hatch v2、自由素材组装、包内版本和真实 parser 校验缺口；本次不另起重复构包器。
+- **构包器仍需收敛。** [ZP-2026-0152](../tasks/done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) 已记录通用 CLI v1、Hatch v2、自由素材组装、包内版本和真实 parser 校验缺口；本次不另起重复构包器。
 - **模型缺安装终态查询。** 在线安装已有 app-owned job，但 typed tools 未公开按 operationId 查状态；返回 pending 后不能可靠宣告 committed。
 - **更新仍依赖宿主。** [同步器](../../ops/sync-pet-production-skill.mjs) 管理入口和 references，不是通用 scripts 分发器；bundled 内容跟随应用构建。registry 对同名来源采用 builtin 优先，更新个人同名 Skill 不会覆盖应用旧副本。治理记录明确未更新用户日常安装版。
 
@@ -101,4 +101,4 @@ Skill ready、echo 成功、生成已接受、ZIP 写出或安装 pending 都不
 - `cargo test --lib commands::assistant::tests::shell_`：6 项通过，覆盖真实文件操作、任务授权复用、私有目录保护、只读限制、取消与超时。
 - `npm run docs:check` 与 `git diff --check`：通过；草案不在 docs:check 的正文扫描范围，另行检查本稿相对链接和文本格式。
 - 本次未对日常安装版进行端到端测试，未付费生成、安装新宠或读取凭据；未修改运行时代码、权限、发行配置及已有任务状态。
-- 关联：[制作 Skill 治理](../tasks/done/ZP-2026-0156-pet-production-skill-convergence.md)、[构包收敛](../tasks/doing/ZP-2026-0152-zpet-v2-package-assembly-convergence.md)、[在线安装服务](../tasks/done/ZP-2026-0153-live-zpet-install-service.md)。后续实施需独立验收任务，本稿只提供范围与依据。
+- 关联：[制作 Skill 治理](../tasks/done/ZP-2026-0156-pet-production-skill-convergence.md)、[构包收敛](../tasks/done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md)、[在线安装服务](../tasks/done/ZP-2026-0153-live-zpet-install-service.md)。后续实施需独立验收任务，本稿只提供范围与依据。

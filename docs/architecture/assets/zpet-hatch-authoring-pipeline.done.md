@@ -228,7 +228,7 @@ thumbnails/preview.webp
 - Python 只做作者输入检查（槽位、文件头、config 结构、版本一致性）；包合法性不在 Python 复制。写包（原子：临时文件 + rename，默认拒绝覆盖）后把产物交给 canonical 校验适配，适配判定不通过即删除产物并保留 `zpet-assemble-report` v1 报告（ok、sha256、槽位映射、组/路由计数、canonical 结果）。适配缺失时明确报 `canonical-validator-missing`，`--no-canonical-validation` 才显式产出标记为 `skipped` 的候选包。
 - `zpet validate` 对 v2 包走同一适配；`zpet package` 遇到 v2 作者目录同样写包后经 canonical 判定。`zpet doctor` 报告 Python / Pillow / node / canonical 适配 / rembg（可选 extra，assemble 不需要模型栈）的就绪状态。
 
-主仓库侧适配与构建入口见“当前代码位置”。跨仓验收（Python 装配 → 真实 canonical 适配通过 → `ops/check-zpet-package.mjs` 独立投影断言 → 篡改悬空路由被拒且产物删除）记录在 [ZP-2026-0152](../../tasks/doing/ZP-2026-0152-zpet-v2-package-assembly-convergence.md)。
+主仓库侧适配与构建入口见“当前代码位置”。跨仓验收（Python 装配 → 真实 canonical 适配通过 → `ops/check-zpet-package.mjs` 独立投影断言 → 篡改悬空路由被拒且产物删除）记录在 [ZP-2026-0152](../../tasks/done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md)。
 
 ## Task Snapshot
 `zpet-hatch status --run-dir /path/to/run --package-output /path/to/MyPet.zpet --json` 输出 App 可消费的低敏任务快照：

@@ -14,7 +14,7 @@ Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/
 
 ## 当前交接摘要
 
-2026-11-01：[ZP-2026-0152](./ZP-2026-0152-zpet-v2-package-assembly-convergence.md) 构包器与共享契约已落地并转入 doing（主仓库 `7ab62987` canonical 校验适配 + `npm run build:authoring`；工具仓库 `df739ff`/`bccdefc` 的 `zpet assemble` / v2 validate / doctor / 可选 rembg），跨仓冒烟通过（含真实 canonical 判定与独立投影断言）。C 的组件与契约半边由此可用；C 剩余为主仓库分发接线（受管 Python 发行决策、组件随包/首启下载、`skill_run` 官方脚本与资产本体）与干净发行环境验收（E），维持上文"下一步"盘点中的 ①② 决策项不变。
+2026-11-01：[ZP-2026-0152](../done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) 构包器与共享契约已落地并转入 doing（主仓库 `7ab62987` canonical 校验适配 + `npm run build:authoring`；工具仓库 `df739ff`/`bccdefc` 的 `zpet assemble` / v2 validate / doctor / 可选 rembg），跨仓冒烟通过（含真实 canonical 判定与独立投影断言）。C 的组件与契约半边由此可用；C 剩余为主仓库分发接线（受管 Python 发行决策、组件随包/首启下载、`skill_run` 官方脚本与资产本体）与干净发行环境验收（E），维持上文"下一步"盘点中的 ①② 决策项不变。
 
 2026-10-31：用户要求形成开发计划。任务最初位于 proposed，完成源码调查、阶段拆分和依赖评审。
 
@@ -79,7 +79,7 @@ M1 是基础能力，M2 是首个产品交付目标；M3 完成后本任务才�
 | 工作 | 归属 / 当前入口 | 依赖处理 |
 | --- | --- | --- |
 | Skill 资源、版本、运行时和执行桥接 | 本任务；src-tauri/src/commands/skills.rs、commands/skills/、commands/assistant/shell.rs、ops/pi/app-tools.mjs | 复用 registry 与当前进程监管，不另建模型循环 |
-| v2 作者组件、外部素材组装、版本与校验 | [ZP-2026-0152](../doing/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) | 唯一构包实现任务；本任务固定消费合同并接入分发，不再建第二套 builder/schema |
+| v2 作者组件、外部素材组装、版本与校验 | [ZP-2026-0152](../done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) | 唯一构包实现任务；本任务固定消费合同并接入分发，不再建第二套 builder/schema |
 | 图片输入/结果读取与工具共存 | 本任务；src-tauri/src/commands/ai/pi_transport.rs、streaming/、ops/pi/ 和聊天附件链 | M2 必需，可与 runner/构包并行开发 |
 | 安装查询与结果归属 | 本任务；commands/install_jobs.rs、commands/assistant/app_tools.rs、src/assistant/assistant-app-tools.ts | 复用[0153](../done/ZP-2026-0153-live-zpet-install-service.md)；不等待或复制[0155](../ready/ZP-2026-0155-pet-management-cli-v1.md)的切换/删除能力 |
 | 制作方法与应用适配 | 公共 .agents/skills/zpet-character-production/，由同步器生成安装副本 | 实现通过后再更新能力承诺；继续用统一身份 |
