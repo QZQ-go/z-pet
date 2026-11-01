@@ -106,18 +106,19 @@ const consoleMounts = createTrackedMountRegistry();
  * 避免固定 50ms 轮询间隔的纯睡眠（profile：63 次 waitFor 共 2.6s，53 次各睡
  * 一个整周期）；超过轮转上限的慢路径回退 vi.waitFor，断言语义不变。
  */
-async function waitForUi<T>(callback: () => T | Promise<T>): Promise<Awaited<T>> {
+async function waitForUi(callback: () => void): Promise<void> {
 	for (let turn = 0; turn < 20; turn += 1) {
 		if (turn > 0) {
 			await new Promise<void>((resolve) => setTimeout(resolve, 0));
 		}
 		try {
-			return await callback();
+			await callback();
+			return;
 		} catch {
 			// 条件未满足，继续下一轮任务轮转。
 		}
 	}
-	return vi.waitFor(callback);
+	await vi.waitFor(callback);
 }
 
 /**
@@ -126,7 +127,7 @@ async function waitForUi<T>(callback: () => T | Promise<T>): Promise<Awaited<T>>
  */
 async function mountApp(
 	root: HTMLElement,
-	options?: Parameters<typeof mountPetConsoleApp>[1],
+	options: Parameters<typeof mountPetConsoleApp>[1],
 ) {
 	const cleanup = await mountPetConsoleApp(root, options);
 	return consoleMounts.track(cleanup);
