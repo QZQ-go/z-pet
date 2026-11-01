@@ -326,6 +326,7 @@ fn classifies_side_effects_and_host_execution() {
     assert!(is_semantic_side_effect("suite_activate"));
     assert!(is_semantic_side_effect("skills_set_external_discovery"));
     assert!(is_semantic_side_effect("pet_hatch_start"));
+    assert!(is_semantic_side_effect("authoring_attach_image"));
     assert!(!is_semantic_side_effect("suite_package_select"));
     assert!(!is_semantic_side_effect("suite_package_inspect"));
     assert!(!is_semantic_side_effect("app_list_capabilities"));

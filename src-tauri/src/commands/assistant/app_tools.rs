@@ -1153,13 +1153,10 @@ fn capability_manifest() -> Vec<Value> {
             true,
         ),
         capability_entry("authoring_check", "none", "none", false, true),
-        capability_entry(
-            "authoring_attach_image",
-            "approval",
-            "workspace-write",
-            true,
-            true,
-        ),
+        // Local tool: the write lands inside this pet's own authoring
+        // workspace without a host card, so the manifest must not claim
+        // approval or a user choice that never happens.
+        capability_entry("authoring_attach_image", "none", "workspace-write", false, true),
         capability_entry("suite_package_status", "none", "none", false, true),
         capability_entry(
             "skill_run",
