@@ -67,6 +67,19 @@ async function collectReferences(root, relative = 'references') {
   return result;
 }
 
+/// Official skill scripts are part of the shipped bundle (ZP-2026-0158 B):
+/// they travel with the app and run through skill_run. Only source scripts
+/// are accepted; binaries and unknown extensions fail the check. The
+/// directory is optional so skills without scripts keep synchronizing.
+async function collectScripts(root) {
+  try {
+    return await collectReferences(root, 'scripts');
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
 function frontmatter(content) {
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content);
   if (!match) throw new Error('SKILL.md requires YAML frontmatter');
@@ -131,6 +144,7 @@ export function validateBundle(files, { privateFiles = new Set() } = {}) {
     const text = bytes.toString('utf8');
     const limit = name === 'SKILL.md' ? ENTRY_LIMIT : REFERENCE_LIMIT;
     if (bytes.length > limit) failures.push(name + ': exceeds ' + limit + ' byte limit');
+    if (name.startsWith('scripts/') && !/\.(?:mjs|js|py)$/.test(name)) failures.push(name + ': unsupported script extension');
     if (privatePath.test(text)) failures.push(name + ': contains an absolute personal path');
     if (name.endsWith('/route.json')) {
       try {
@@ -184,7 +198,7 @@ function managedPath(name, target) {
   relativePath(name);
   if (target === 'core') return name === 'references/project-structure.md' || /^references\/styles\/[^/]+\/route\.md$/.test(name);
   if (target === 'tool') return name !== RECEIPT_NAME && name !== 'AGENTS.md' && name !== 'SKILL.md';
-  return (name === 'SKILL.md' || name.startsWith('references/')) && name !== 'references/personal-environment.md';
+  return (name === 'SKILL.md' || name.startsWith('references/') || name.startsWith('scripts/')) && name !== 'references/personal-environment.md';
 }
 
 async function planTarget(root, target, version, records) {
@@ -254,6 +268,10 @@ export async function syncPetProductionSkill({ repoRoot, write = false, personal
       }
     }
     refs.push(...generated);
+    for (const relative of await collectScripts(coreRoot)) {
+      const content = await readFile(await safePath(coreRoot, relative));
+      refs.push(record(relative, content, sourceRecord(CORE_PATH + '/' + relative, content)));
+    }
     refs.sort((a, b) => a.relative.localeCompare(b.relative, 'en'));
     const coreFiles = new Map([['SKILL.md', entry], ...refs.map((item) => [item.relative, item.content])]);
     result.failures.push(...validateBundle(coreFiles).map((failure) => 'core: ' + failure));

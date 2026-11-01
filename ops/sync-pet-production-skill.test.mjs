@@ -28,6 +28,7 @@ function fixture() {
   file(repoRoot, CORE_PATH + '/references/styles/README.md', '# Styles\n[Route](sample/route.md)\n');
   file(repoRoot, CORE_PATH + '/references/styles/sample/route.json', JSON.stringify({ format: 'zpet-style-route', version: 1, id: 'sample', master: 'prompt-master.md' }, null, 2) + '\n');
   file(repoRoot, CORE_PATH + '/references/styles/sample/prompt-master.md', '# Prompt\n[Metadata](route.md)\n');
+  file(repoRoot, CORE_PATH + '/scripts/build.mjs', 'console.log("build");\n');
   file(repoRoot, PROJECT_SOURCE, '# Project\n\nShared engineering contract.\n\n<!-- repository-only:start -->\n[Repository navigation](../README.md)\n<!-- repository-only:end -->\n');
   file(personalDir, 'SKILL.md', '---\nname: zpet-character-production\n---\nOld personal entry\n');
   file(personalDir, 'references/personal-environment.md', '# Local\n[Machine](/Users/example/private/file.md)\n');
@@ -52,6 +53,23 @@ describe('pet production skill distribution', () => {
     expect((await syncPetProductionSkill(options)).failures).toEqual([]);
     file(options.repoRoot, APP_PATH + '/references/tools-local.md', '# Drift\n');
     expect((await syncPetProductionSkill(options)).failures).toContainEqual(expect.stringContaining('app: generated drift: references/tools-local.md'));
+  });
+
+  it('ships official skill scripts and rejects unsupported script extensions', async () => {
+    const options = fixture();
+    const first = await syncPetProductionSkill({ ...options, write: true });
+    expect(first.failures).toEqual([]);
+    expect(read(options.repoRoot, APP_PATH + '/scripts/build.mjs')).toBe('console.log("build");\n');
+    const receipt = JSON.parse(read(options.repoRoot, APP_PATH + '/' + RECEIPT_NAME));
+    expect(receipt.files.map((item) => item.path)).toContain('scripts/build.mjs');
+    // Managed script drift is reported like any other generated file.
+    file(options.repoRoot, APP_PATH + '/scripts/build.mjs', 'console.log("edited");\n');
+    expect((await syncPetProductionSkill(options)).failures)
+      .toContainEqual(expect.stringContaining('app: generated drift: scripts/build.mjs'));
+    // Binaries and unknown extensions never travel with the skill bundle.
+    file(options.repoRoot, CORE_PATH + '/scripts/tool.bin', 'binary');
+    expect((await syncPetProductionSkill(options)).failures)
+      .toContainEqual(expect.stringContaining('scripts/tool.bin: unsupported script extension'));
   });
 
   it('uses one production skill identity across hosts while preserving context metadata and private overrides', async () => {
