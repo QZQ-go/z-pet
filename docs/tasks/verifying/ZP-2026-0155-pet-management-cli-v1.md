@@ -14,7 +14,7 @@ Related: docs/tasks/ready/ZP-2026-0154-assistant-space-management-v1.md, docs/ar
 
 ## 当前交接摘要
 
-2026-11-01：阶段 A–D 全部实施完成，任务转入 `verifying/`。四笔阶段提交：A 契约与 façade（825dfbd6）、B 原生通道 / main 执行器 / CLI（1435c9cf）、C 切换删除闭环与 0154-A 空间身份保全切片（c0c1f6e3）、D macOS 隔离实例端到端验收与文档收尾（本次提交）。macOS WebView 端到端矩阵已实测通过（查 / 装 / 切 / 删 / 查、幂等重试、严格 revision、空间保全、两次重启持久化），证据见阶段 D 清单。剩余唯一未完成项：Windows WebView 隔离实例端到端（双根 / 中文空格路径 / reparse point），需 Windows 实机执行；在此之前任务不转 `done/`。
+2026-11-01：阶段 A–D 全部实施完成，任务转入 `verifying/`。四笔阶段提交：A 契约与 façade（825dfbd6）、B 原生通道 / main 执行器 / CLI（1435c9cf）、C 切换删除闭环与 0154-A 空间身份保全切片（c0c1f6e3）、D macOS 隔离实例端到端验收与文档收尾（c0456523）。macOS WebView 端到端矩阵已实测通过（查 / 装 / 切 / 删 / 查、幂等重试、严格 revision、空间保全、两次重启持久化），证据见阶段 D 清单。剩余唯一未完成项：Windows WebView 隔离实例端到端（双根 / 中文空格路径 / reparse point），需 Windows 实机执行；在此之前任务不转 `done/`。同日晚间首次尝试 Windows 验证时，QZQ-BRO 在构建启动后约 1 分钟失联（SSH banner 超时，mesh 网关代答所有端口，持续约一小时未恢复），Windows 侧环境与恢复路径已记录在阶段 D 清单对应条目。
 
 2026-11-01：开工。任务移入 `doing/`，在独立工作树 `.worktrees/zp-2026-0155-pet-management-cli`（分支 `zp-2026-0155-pet-management-cli`）实施。分四个阶段提交：A 契约与套组管理 façade（含提交结果携带 committedRevision 的小幅扩展）；B 原生窄管理通道、main 管理执行器与 `ops:pet-control` 查询/安装兼容；C 切换与删除闭环（含 0154-A 删除依赖切片：canonical 提交边界的助理空间身份保全、任务启动防护与双根探测）；D 集成验收与文档收尾。0154 自身仍位于 `ready/`，其 UI 阶段不受本任务影响。
 
@@ -165,7 +165,7 @@ UI、内置聊天助手和 main 各自持有 repository service，但复用同�
 
 - [x] 跑定向 Node / TS / Rust 测试及故障注入；通过 `npm test`、`npm run build`、`npm run docs:check`、`git diff --check`。（各阶段提交均执行；最终提交时点 npm test 5372 项、cargo test 554 项通过。）
 - [x] 在隔离 macOS WebView 实例完成端到端矩阵（2026-11-01；隔离 identifier `com.qzq.zpet.agent.*`，未触碰日常实例，其描述保持 management=null）。实测记录：①实例发现返回协议 v1 + runEpoch，二次重启 runEpoch 1→2 递增，旧代次语义就位；②`suites list/show` 走完整 inbox→scan→claim→façade→responses 链路（revision、coverage=full、active 标记正确）；③`install --wait` 委托安装协议 committed（小火花 ext-*，revision 0→1），追加不自动激活；④`suites activate` committed（previousSuiteId=default-suite，committedRevision=2）；同 operationId 重试返回原回执；已是当前宠的新 op 返回终态 unchanged/already-active（observedRevision=2）并持久化；⑤删除当前宠 preview 带回落与非阻断，`--apply` committed（revision 2→3，active 回落 default-suite），回执 retention 如实报 absent；⑥stale expected-revision 删除被拒（failed revision-conflict，退出码 1，回执持久化）；⑦构造既有助理空间目录后 preview 报 exists、删除后 `space.json`（originalSuiteId / lastKnownName / 登记时间 / delete-preservation）写入该空间且 workspace 文件原样保留、回执报 exists——0154-A 切片实机生效；⑧两次应用重启后套组 / 删除 / 回执全部持久（receipts 无淘汰），`status --kind management` 可查。）
-- [ ] Windows WebView 隔离实例端到端（双根目录、资源管理器打开、中文 / 空格路径、reparse point 防护）——待 Windows 实机执行；未测平台不标完成，任务因此留在 `verifying/`。默认不要求 DComp。
+- [ ] Windows WebView 隔离实例端到端（双根目录、资源管理器打开、中文 / 空格路径、reparse point 防护）——待 Windows 实机执行；未测平台不标完成，任务因此留在 `verifying/`。默认不要求 DComp。（2026-11-01 Windows 侧准备就绪但主机暂不可达：QZQ-BRO 已检出 win-verify-0155 工作树（c0456523，依赖已装，共享主检出 target 缓存）、启动脚本 `%USERPROFILE%\0155-run.cmd` 与计划任务 `zpet0155`；构建启动后约 1 分钟该机 SSH 失联（mesh 网关代答所有 TCP 端口，banner 超时，ping 不可判），持续 40 分钟以上，疑似休眠或高负载假死，需现场恢复。恢复后 `schtasks /run /tn zpet0155` 启动隔离实例，在 `0155-win` 工作树执行 `node ops/pet-control.mjs` 各命令按本清单矩阵验收。）
 - [x] 更新 `docs/AGENT_NAV.md` 的套组操作路由及相关长期架构（新增管理 CLI 路由行；`preferences-state.done.md` 补提交边界保全与证据查询事实）；补实际 CLI 使用说明（`ops/pet-control.mjs` USAGE 与 `--help`，保留离线工具的运维定位）。
 - [x] 如新增 Tauri capability / 原生授权，在 PR 中说明新增可执行面、约束、测试和回滚（策略合约新增 `management-channel` 组：management_scan / info / space_probe / register_executor / claim / write_response / complete + preferences_operation_evidence，全部仅 `main` 窗口，paths=managed-pet-management-store；客户端不获任何 Tauri 能力，只写投递目录。PR 描述需按仓库治理由维护者确认。）
 - [ ] 完整证据回填后转 `done/`（macOS 证据已齐；等待 Windows 矩阵）。
