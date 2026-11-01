@@ -41,15 +41,15 @@ function listSharedPrimitiveSelectors(): string[] {
 
 describe('shared UI styles contract', () => {
 	it('defines the Wave 1 shared UI token baseline', () => {
-		expect(styles).toMatch(/--pet-ui-bg:\s*#f6f6f3;/);
-		expect(styles).toMatch(/--pet-ui-sidebar-bg:\s*#fbfbf8;/);
+		expect(styles).toMatch(/--pet-ui-bg:\s*#f5f6f7;/);
+		expect(styles).toMatch(/--pet-ui-sidebar-bg:\s*#fafbfb;/);
 		expect(styles).toMatch(/--pet-ui-surface:\s*#ffffff;/);
-		expect(styles).toMatch(/--pet-ui-surface-strong:\s*#eeeee9;/);
-		expect(styles).toMatch(/--pet-ui-surface-soft:\s*#f0f0ec;/);
-		expect(styles).toMatch(/--pet-ui-border:\s*rgba\(36,\s*36,\s*33,\s*0\.09\);/);
-		expect(styles).toMatch(/--pet-ui-text:\s*#242421;/);
-		expect(styles).toMatch(/--pet-ui-text-muted:\s*rgba\(36,\s*36,\s*33,\s*0\.66\);/);
-		expect(styles).toMatch(/--pet-ui-text-subtle:\s*rgba\(36,\s*36,\s*33,\s*0\.46\);/);
+		expect(styles).toMatch(/--pet-ui-surface-strong:\s*#eceef0;/);
+		expect(styles).toMatch(/--pet-ui-surface-soft:\s*#f1f2f3;/);
+		expect(styles).toMatch(/--pet-ui-border:\s*rgba\(35,\s*38,\s*42,\s*0\.09\);/);
+		expect(styles).toMatch(/--pet-ui-text:\s*#24262a;/);
+		expect(styles).toMatch(/--pet-ui-text-muted:\s*rgba\(36,\s*38,\s*42,\s*0\.66\);/);
+		expect(styles).toMatch(/--pet-ui-text-subtle:\s*rgba\(36,\s*38,\s*42,\s*0\.46\);/);
 		expect(styles).toMatch(/--pet-ui-accent:\s*#177d73;/);
 		expect(styles).toMatch(/--pet-ui-accent-hover:\s*#126f66;/);
 		expect(styles).toMatch(/--pet-ui-danger:\s*#9f4b43;/);

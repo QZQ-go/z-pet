@@ -57,14 +57,14 @@ window-chrome.css
 
 | 语义 | Token | 当前值 | 用途 |
 | --- | --- | --- | --- |
-| 主背景 | `--pet-ui-bg` | `#f6f6f3` | 控制台、聊天 shell 和长期工具表面的浅灰底盘 |
-| 侧栏背景 | `--pet-ui-sidebar-bg` | `#fbfbf8` | 设置类 shell 侧栏和低噪音导航区 |
+| 主背景 | `--pet-ui-bg` | `#f5f6f7` | 控制台、聊天 shell 和长期工具表面的浅灰底盘 |
+| 侧栏背景 | `--pet-ui-sidebar-bg` | `#fafbfb` | 设置类 shell 侧栏和低噪音导航区 |
 | Surface | `--pet-ui-surface` | `#ffffff` | 内容面、卡片和表单基础底色 |
-| Strong / soft surface | `--pet-ui-surface-strong` / `--pet-ui-surface-soft` | `#eeeee9` / `#f0f0ec` | hover、inset、选中弱背景和状态 chip |
+| Strong / soft surface | `--pet-ui-surface-strong` / `--pet-ui-surface-soft` | `#eceef0` / `#f1f2f3` | hover、inset、选中弱背景和状态 chip |
 | 素材舞台底 | `--pet-ui-surface-media-stage` | 默认 `var(--pet-ui-surface)`（浅色纯白，深色 `#2c302d` 比周围提亮半级） | 角色图片预览、缩略图、画布节点和聊天态桌宠舞台的统一底色；页面不再各自决定素材底 |
-| 主文本 | `--pet-ui-text` | `#242421` | 标题、正文和主要控件文本 |
-| 弱文本 | `--pet-ui-text-muted` / `--pet-ui-text-subtle` | `rgba(36, 36, 33, 0.66)` / `rgba(36, 36, 33, 0.46)` | 摘要、说明和低频辅助信息 |
-| 边界 | `--pet-ui-border` / `--pet-ui-border-strong` | `rgba(36, 36, 33, 0.09)` / `rgba(36, 36, 33, 0.16)` | hairline、控件边界和 selected 边界 |
+| 主文本 | `--pet-ui-text` | `#24262a` | 标题、正文和主要控件文本 |
+| 弱文本 | `--pet-ui-text-muted` / `--pet-ui-text-subtle` | `rgba(36, 38, 42, 0.66)` / `rgba(36, 38, 42, 0.46)` | 摘要、说明和低频辅助信息 |
+| 边界 | `--pet-ui-border` / `--pet-ui-border-strong` | `rgba(35, 38, 42, 0.09)` / `rgba(35, 38, 42, 0.16)` | hairline、控件边界和 selected 边界 |
 | 主强调 | `--pet-ui-accent` / `--pet-ui-accent-hover` | `#177d73` / `#126f66` | 主路径、选中态、focus 和少量当前对象高亮 |
 | 危险 | `--pet-ui-danger` / `--pet-ui-danger-hover` | `#9f4b43` / `#873d37` | 删除、清除等危险语义；默认低权重，确认态可加重 |
 

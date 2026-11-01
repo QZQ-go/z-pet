@@ -41,17 +41,17 @@
 
 :root,
 :root[data-pet-theme="light"] {
-  /* 基础色卡（light 默认，保持既有灰白青绿） */
-  --pet-ui-bg: #f6f6f3;
-  --pet-ui-sidebar-bg: #fbfbf8;
+  /* 基础色卡（light 默认，冷调灰白 + 青绿） */
+  --pet-ui-bg: #f5f6f7;
+  --pet-ui-sidebar-bg: #fafbfb;
   --pet-ui-surface: #ffffff;
-  --pet-ui-surface-strong: #eeeee9;
-  --pet-ui-surface-soft: #f0f0ec;
-  --pet-ui-border: rgba(36, 36, 33, 0.09);
-  --pet-ui-border-strong: rgba(36, 36, 33, 0.16);
-  --pet-ui-text: #242421;
-  --pet-ui-text-muted: rgba(36, 36, 33, 0.66);
-  --pet-ui-text-subtle: rgba(36, 36, 33, 0.46);
+  --pet-ui-surface-strong: #eceef0;
+  --pet-ui-surface-soft: #f1f2f3;
+  --pet-ui-border: rgba(35, 38, 42, 0.09);
+  --pet-ui-border-strong: rgba(35, 38, 42, 0.16);
+  --pet-ui-text: #24262a;
+  --pet-ui-text-muted: rgba(36, 38, 42, 0.66);
+  --pet-ui-text-subtle: rgba(36, 38, 42, 0.46);
   /* Keep white primary-action text at WCAG AA contrast in the light theme. */
   --pet-ui-accent: #177d73;
   --pet-ui-accent-hover: #126f66;
