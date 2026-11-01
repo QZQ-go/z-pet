@@ -61,6 +61,7 @@ import {
 	type PetGalleryUsageFilter,
 } from "./panels";
 import { mountSuitePanelInteractions } from "./suite-panel";
+import { mountSuitePreviewMotion } from "./suite-preview-lifecycle";
 import type {
 	PetSuitePackageExporter,
 	PetSuitePackageImporter,
@@ -739,6 +740,11 @@ export function mountActiveConsoleSectionInteractions({
 			shouldOfferAiSetup: () => !hasAddedAiChatModel(aiSettingsStore),
 			installedAssetRegistry,
 			appDataAssetStoreDriver,
+		});
+		mountSuitePreviewMotion({
+			root,
+			signal: mounted.suiteRootEventsController.signal,
+			performancePowerMode: getPreferences().performancePowerMode,
 		});
 	}
 

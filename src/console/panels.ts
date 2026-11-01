@@ -33,10 +33,16 @@ import {
 	BUILT_IN_ASSET_REGISTRY,
 } from "../asset-store/pet-asset-registry";
 import { getPetActionEditorActionGroupDefinition } from "../suite/pet-action-editor-model";
+import { getAppliedPetActionForMode } from "../runtime/pet-applied-actions";
 import { filterPetActionEffectPresets, PET_ACTION_EFFECT_PRESET_SEMANTICS, type PetActionEffectPreset } from "../runtime/pet-motion-contract";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import { escapeHtml } from "./rendering";
 import { renderPetUiSearchFieldIcon } from "./search-field";
+import {
+	SUITE_PREVIEW_MOTION_PLAYBACK_ATTRIBUTE,
+	SUITE_PREVIEW_MOTION_PRESETS_ATTRIBUTE,
+	SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE,
+} from "./suite-preview-lifecycle";
 import {
 	formatSuiteSizeLabel,
 	projectPetSuiteCardSummary,
@@ -360,11 +366,19 @@ export function formatSuiteCardMeta(suite: PetSuite): string {
 	return `${overrideCount} 个图片覆盖 · ${createdActionGroupCount} 个新增动作组`;
 }
 
+/**
+ * 套组卡片的静息展示沿用内置 idle 动作的解析结果：节奏与效果仍由动作契约和
+ * 共享关键帧决定，首版不为每张卡片还原套组自定义 idle 动作组。
+ */
+const SUITE_CARD_IDLE_PREVIEW_ACTION = getAppliedPetActionForMode("idle");
+
 function renderSuitePreview(
 	summary: PetSuiteCardSummary,
 	menuMarkup: string,
 ): string {
 	if (summary.primaryPreviewSrc) {
+		const idlePreviewPresets = SUITE_CARD_IDLE_PREVIEW_ACTION?.effectPresets.join(" ") ?? "";
+
 		return `
 			<div class="pet-console-image-preview pet-console-suite-card__preview" data-suite-preview>
 				${menuMarkup}
@@ -375,12 +389,19 @@ function renderSuitePreview(
 					stageClassName: "pet-console-suite-card__preview-stage",
 					stageAttributes: {
 						"data-suite-preview-stage": summary.suiteId,
+						// 默认静止：只有 controller 判定可见后才启用播放属性。
+						[SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE]: "paused",
+						[SUITE_PREVIEW_MOTION_PRESETS_ATTRIBUTE]:
+							idlePreviewPresets.length > 0 ? idlePreviewPresets : null,
+						[SUITE_PREVIEW_MOTION_PLAYBACK_ATTRIBUTE]:
+							SUITE_CARD_IDLE_PREVIEW_ACTION?.playbackMode ?? null,
 					},
 					imageClassName: "pet-console-suite-card__preview-image",
 					imageAttributes: {
 						"data-suite-preview-frame": true,
 						"data-suite-preview-frame-index": "0",
 					},
+					appliedActionId: SUITE_CARD_IDLE_PREVIEW_ACTION?.reviewActionId ?? null,
 				})}
 			</div>
 		`.trim();

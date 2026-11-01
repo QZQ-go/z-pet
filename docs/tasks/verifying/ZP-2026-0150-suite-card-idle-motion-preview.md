@@ -1,0 +1,180 @@
+ID: ZP-2026-0150
+Kind: feature
+Priority: P2
+Title: 桌宠套组卡片静息动画预览
+Owner: qzq
+Created: 2026-10-24
+Updated: 2026-11-01
+Scope: console-suite, preview-lifecycle, webview-performance
+Source: 用户确认让套组选择页的静态桌宠播放静息动作，并要求形成开发计划并提交
+Depends-On: -
+Related: docs/design/control-console-ui-design.md, docs/architecture/runtime/pet-orchestrator-design.done.md
+
+# 桌宠套组卡片静息动画预览
+
+## 当前交接摘要
+
+2026-11-01：实现完成，处于验收阶段。可见卡片自动播放内置静息（`soft-breath`），按套组身份错开相位；离开可见域、切页、文档隐藏、省电模式或系统减少动态效果时回到静态。定向测试、套组回归、`npm test` / `npm run build` / `npm run docs:check` / `git diff --check` 与三档视口浏览器验收已完成，详见文末[实现与验证记录](#实现与验证记录2026-11-01)。
+
+下一步只剩两项原生验收，都需要本机真实窗口：一是在 Tauri WebView 里确认最小化 / 隐藏窗口会让 `document.visibilityState` 变为 `hidden`（浏览器验收不能代替），二是按文末方法用同一实现做静态 / 动态完整测量，并补 Windows WebView 三卡冒烟。两项通过后回填结论并移入 `done/`；若最小化不触发文档可见性变化，就先补最小的宿主可见性适配再重测，任务退回 `doing/`。
+
+现状事实入口：渲染在 `src/console/panels.ts` 的 `renderSuitePreview`，播放判定在 `src/console/suite-preview-lifecycle.ts`，挂载点在 `src/console/app-section-interactions.ts` 的 suite 分支，样式收敛在 `src/styles/console-suite.css`。
+
+## 目标与范围
+
+- 套组页首屏中有可用预览图的所有可见卡片自动播放静息，不要求悬停、不只播放当前套组。
+- 保留卡片布局、图片选择与回退、当前套组标识、详情、切换及更多菜单；动效保持轻微，不影响名称和按钮扫读。
+- 复用内置 `soft-breath` 的上下起伏和轻微歪头；不同套组使用稳定的相位偏移，避免整排同步摆动。
+- 屏幕外卡片、离开的页面、隐藏或最小化窗口停止播放；可见时恢复。系统要求减少动态效果或应用省电模式开启时，套组预览回退为静态，恢复后重新按可见性判断。
+- 无预览图时沿用空态；图片加载失败不持续播放，也不阻塞切换或其他管理操作。
+
+这是套组的展示动效，首版不承诺逐卡还原用户自定义 idle 动作组、素材池轮换或完整行为编排。无 idle 专用图时沿用现有封面回退，不改写套组内容。
+
+非目标：新增 GIF / 视频 / 帧序列、重新生产素材、聊天或随机行为、点击反馈动作、DComp 模式验收、新增用户设置、套组 schema / 数据迁移、全列表虚拟化或重做全局素材缓存。若性能证据显示必须扩大范围，先在本任务登记原因与具体范围。
+
+## 当前事实与实现入口
+
+| 入口 | 已核实事实 | 实施责任 |
+| --- | --- | --- |
+| `src/console/panels.ts` 的 `renderSuitePreview` | **2026-11-01 更新**：仍只输出一张 `primaryPreviewSrc` 图片，但会写入 `data-suite-preview-stage`、`data-suite-preview-motion="paused"` 及声明的 preset / playback；不直接写 runtime 播放属性 | 已接入统一静息展示描述，DOM 与操作区未变 |
+| `src/console/suite-preview-lifecycle.ts` | **新增**：按 `IntersectionObserver`、图片可用性、文档可见性、省电与减少动态效果判定播放，只切换 `data-pet-effect-presets` / `data-pet-playback-mode`；相位由套组身份派生 | 已实现，绑定 suite 分支既有 abort signal |
+| `src/console/suite-card-summary.ts` | 封面从核心槽位、兼容来源及图库顺序选择，并非每只都保证有 idle 专用素材 | 保留封面语义，未改动 |
+| `src/console/pet-preview-stage.ts` | 已支持 `appliedActionId`、`playbackMode`、`effectPresets`，渲染图片及 motion layers | 直接复用，未改 renderer |
+| `src/runtime/pet-action-template-builtin.ts`、`src/runtime/pet-applied-actions.ts` | `soft-breath` 为静息，组合 `translate-y-bob` 与 `micro-tilt`，循环播放，采用 preset timing | 通过 `getAppliedPetActionForMode('idle')` 取参数，未复制动作定义 |
+| `src/styles/pet-stage.css`、`src/styles/motion-keyframes.css` | 起伏 / 歪头通过 transform 实现；通用多层容器广泛声明 `will-change` | 未改共享关键帧；`console-suite.css` 只收敛套组作用域内其余图层的 `will-change` |
+| `src/console/app-section-interactions.ts` 的 suite 分支、`src/console/suite-panel.ts`、`src/console/app.ts` | suite 分支已有 `AbortController`；`syncMarkup()` 先清理旧交互再重建 DOM，应用卸载也走清理链 | 在 suite 分支挂载 controller，未另建全局 controller |
+| `src/runtime/pet-idle-animation-driver.ts` | baseline idle 的 rAF 驱动已有 hidden / detach / rendering inactive 停止逻辑；它只在无 applied action 时工作 | 未接入套组页，避免与命名动作同时驱动同一预览 |
+| `docs/design/control-console-ui-design.md` 的 Suite Library Surface | **2026-11-01 更新**：已记录可见卡片静息为现状，并区分尚未完成的原生窗口验收 | 方向与实现事实已同步 |
+
+注意：`soft-breath` 定义中的 `motionCycleMs: 2400` 不代表两种 preset 动画共同的实际周期。当前 CSS 起伏与歪头分别有自己的周期；沿用动作解析契约，不把静息误改为统一 2400ms。
+
+## 分步交付
+
+### 1. 接入轻量静息展示与统一播放状态
+
+- [x] 复核当前渲染和 section 生命周期，确定 suite 预览 controller 的唯一挂载与清理位置。
+- [x] 用现有动作解析结果配置 `renderConsolePetPreviewStage`，只复用静息所需的视觉参数；不创建 runtime scheduler、预览会话心跳、聊天或原生桌宠窗口。
+- [x] 采用 CSS 既有关键帧；套组作用域默认静止，由 controller 明确启用，防止未判定可见性时屏幕外卡片抢先播放。
+- [x] 以稳定 suite identity 派生起始相位，重复渲染结果可预测；多个效果按各自周期偏移，不随机修改素材或保存偏好。
+- [x] 保持舞台尺寸与命中区域稳定；图片内边距能容纳运动幅度，无新增裁切或按钮遮挡。
+- [x] 收敛套组预览内部不参与动画的 `will-change`，暂停时不继续强制保留动画优化提示；不全局修改主桌宠、动作模板或蓝图的效果。
+
+交付：一个仅负责展示与播放开关的预览实现，可用测试状态切换动 / 静；正式启用与下一步可见性控制一起交付。
+
+### 2. 可见性、降级与清理
+
+- [x] 一个套组页 controller 管理多卡，使用 `IntersectionObserver` 观察预览舞台，正确选择控制台的滚动容器；只给实际进入可见区域且已成功加载图片的卡片启用动效。
+- [x] 综合 section 存活、预览相交、图片可用、document / 宿主窗口可见、非最小化、省电与减少动态效果信号判断播放；不把单纯失焦当作不可见。
+- [ ] 接入 `visibilitychange` 和必要的现有宿主窗口信号；在实际 Tauri WebView 中验证隐藏 / 最小化能否可靠触发。若单靠 document 信号不足，补最小的宿主可见性适配，不用轮询常驻探测。 `z-pet://presence/visibility-changed` 描述主桌宠 presence，不能当作控制台窗口可见性；目前控制台暂无统一的隐藏 / 最小化桥。（`visibilitychange` 已接入并有定向测试；**原生 WebView 隐藏 / 最小化实测待做**，浏览器验收不能代替）
+- [x] 读取并响应既有 `getPreferences().performancePowerMode`（偏好订阅会重建页面）及 `matchMedia('(prefers-reduced-motion: reduce)')`；本页统一降为静态。CSS 放慢周期不等于限帧，不以此声称省电或 15 / 30 FPS。
+- [x] 切页、关闭、重绘、删除卡片时注销观察器、媒体查询、图片和窗口事件；异步返回的取消监听句柄也必须处理，避免卸载后补注册。
+- [x] 重绘或重复进入页面不会叠加 controller，过期回调不能重新激活已移除节点；恢复可见后只恢复当前可见且满足条件的卡片。
+- [x] 基础观察能力缺失或初始化失败时保留静态预览，其他套组操作照常可用。
+
+交付：默认可见即动，屏幕外和后台停止；无需新增单独的播放按钮或设置项。
+
+### 3. 回归、视觉和性能验收
+
+- [x] 增加定向测试：首屏可见、屏幕外、滚动进入 / 离开、hidden / visible、宿主隐藏 / 最小化、省电切换、减少动态效果、图片失败、卸载与重新挂载、过期异步回调。
+- [x] 保留并运行套组摘要、suite-panel 与相关样式回归；覆盖当前套组、内置 / 导入素材、封面回退、空态，以及详情 / 菜单 / 切换 / 删除 / 导入后重绘。
+- [x] 按 UI 工作流在 `1100×760`、`820×620`、`560×420` 检查真实页面；记录 URL、viewport、DPR、溢出数据与观察，验证动画可见、错相自然、无破图 / 越界 / 布局抖动，键盘与焦点行为正常。
+- [ ] 执行下节静态 / 动态对照；浏览器检查不能代替原生 WebView 的窗口隐藏与性能结论。默认验收 WebView，DComp 不在门禁内。（已在 Chromium 浏览器做初步对照，见记录；**原生 WebView 完整测量待做**）
+- [x] 完整门禁：`npm test`、`npm run build`、`npm run docs:check`、`git diff --check`。
+- [ ] 回填本任务的结果与环境，确认设计文档的目标 / 现状描述；只有验收完成才进入 `done/`。（设计文档已同步现状；等原生两项验收通过后进入 `done/`）
+
+## 性能验证方法与通过条件
+
+统一设备、构建模式、窗口尺寸、DPR、缩放、省电状态与素材集合，比较同一实现强制静止和启用动效两种状态。预热后每个状态至少采样 30 秒，重复三次，记录采样工具、指标口径、区间或中位数。素材首次加载和预热后的持续动画分开观察；重复图与不同高分辨率图分开注明。
+
+| 场景 | 验证目的 |
+| --- | --- |
+| 3 张可见卡片，静态 / 动态 | 对应当前页面规模，测量 CPU、可得的 GPU / 合成指标、内存及帧表现增量 |
+| 12 / 30 个套组、保持相同可见卡片数 | 确认动画活动数跟可见数量走；屏幕外不能继续播放。总图片内存不要求不变，须与同等静态列表比较 |
+| 连续滚动、打开详情 / 菜单、切换套组 | 检查动画启停、交互响应和裁切，避免为动效引入重排 |
+| 切页、隐藏、最小化后恢复 | 已暂停的预览没有仍在运行的动画或帧回调；恢复仅激活可见卡片 |
+| 连续进入 / 离开页面 10 次 | 无残留 controller、观察器、监听器或脱离 DOM 的动画；排查持续增长的资源趋势 |
+| 省电与减少动态效果切换 | 静态降级立即生效，取消降级后按可见性恢复，不重新导入图片 |
+
+通过条件：上述行为断言全部通过；常见三卡场景无可复现的滚动 / 操作卡顿；同等可见数量下，增加屏幕外套组不增加运行中的动画数；暂停后预览自身的持续工作归零，进程采样向对应静态基线回落。内存与合成指标按静态对照解释，不把共享 WebView 进程的全部活动算在预览上，不预先承诺固定 CPU 百分比、GPU 占用或“零额外内存”。发现可复现的显著退化时定位图层、图片尺寸和生命周期，修复或收缩实现后重测，不直接以“纯 CSS”判定通过。
+
+首轮在开发机 macOS WebView 完整测量，并在 Windows WebView 至少完成同一页面的三卡、隐藏 / 最小化及恢复冒烟；记录两端覆盖范围。未执行的平台不标已验证；需要补测时任务留在 `verifying/`。普通截图留本地，文档保留可复现步骤与结论，不提交截图或私人素材。
+
+## 风险、回滚与长期回填
+
+- 共用 motion stack 的样式变更可能影响其他预览，所有播放与 `will-change` 调整限定在 suite 卡片作用域，并复核真实消费者。
+- Tauri 平台间窗口可见性事件可能不同；document hidden 不是未经验证的全平台保证，重点检查最小化、隐藏和重新打开。
+- 高分辨率透明图已有解码成本，动画还可能增加图层缓存；先测量增量，再决定是否另立预览缩略图优化，不顺手扩展素材管线。
+- 回滚为移除套组预览 controller 及其动画启用配置，恢复现有静态舞台；不涉及持久化数据、套组包和主桌宠行为。
+- 长期方向已写入 [控制台设计](../../design/control-console-ui-design.md#suite-library-surface)；实现后同步实际生命周期与降级事实。若需要新增宿主信号，再更新对应架构文档。
+
+## 计划提交验证
+
+2026-10-24：本轮只修改本任务、控制台设计约定与自动生成的任务索引。工作区存在其他并行聊天开发的未提交改动，初次全量测试 / 构建受其影响；最终在 `22d79595` 基线加本次三份文档的隔离 checkout 中验证，不将其他任务改动纳入提交。
+
+- `npm test`：369 个测试文件通过，4942 项通过、1 项跳过。
+- `npm run build`：通过；保留现有产物超过 500 kB 的 Vite 提示。
+- `npm run docs:check`：通过；`npm run docs:index` 已生成新任务条目。
+- `git diff --check`：通过；独立只读计划复核未发现需要修改的事实或范围问题。
+
+隔离验证使用与主工作区相同的本机依赖和已缓存的 Node 构建包；旧任务引用的本机目录只建立只读用途的路径映射，没有复制或修改私人数据。动画实现、视觉验收、原生窗口验收和性能实测均未执行，不能把上述代码基线检查视为功能验收。
+
+## 实现与验证记录（2026-11-01）
+
+### 实现
+
+- `src/console/suite-preview-lifecycle.ts`（新增）：把静息预览拆成“渲染期声明 + 运行期开关”。
+  - 渲染期标记：`data-suite-preview-stage`（套组身份）、`data-suite-preview-motion="paused"`、`data-suite-preview-motion-presets`、`data-suite-preview-motion-playback`；不直接写 runtime 播放属性。
+  - 播放判定：`IntersectionObserver`（root 取 `[data-console-main-scroll]`）+ 图片可用 + `document.visibilityState` + `prefers-reduced-motion` + `performancePowerMode`。
+  - 启用时把声明参数复制成 `data-pet-effect-presets` / `data-pet-playback-mode`，动画仍由 `pet-stage.css` 既有规则与共享关键帧承担；暂停时整体移除，共享 `will-change` 也随之中止。
+  - 相位：`resolveSuitePreviewPhase(suiteId)` 用 FNV-1a 映射到 `[0,1)`，再按 `PET_MOTION_PRESET_LOOP_DURATIONS_MS` 给每个效果写各自周期的负 `animation-delay`；不复制节奏数值，也不随机改素材。
+  - 清理：绑定 suite 分支既有 `AbortController`；卸载时断开观察器、移除 `visibilitychange` 与媒体查询监听、清掉已写入的播放属性与延迟。
+- `src/console/panels.ts`：`renderSuitePreview` 用 `getAppliedPetActionForMode('idle')`（内置 `soft-breath`）写入声明参数与 `data-pet-applied-action-id`；卡片 DOM 结构与操作区未变。
+- `src/console/app-section-interactions.ts`：suite 分支挂载 `mountSuitePreviewMotion`，跟随同一 controller 生命周期，不新增全局状态。
+- `src/styles/console-suite.css`：套组预览内除上下起伏 / 歪头外的图层改回 `will-change: auto`；主桌宠、动作模板与蓝图不受影响。
+
+### 定向测试
+
+新增 `src/console/suite-preview-lifecycle.test.ts`（13 项）：相位稳定性、默认静止→可见启用、滚动容器选择、同一卡片多效果各自相位、滚出 / 滚回、document hidden / visible、省电模式、减少动态效果切换、图片失败、图片延迟加载、卸载清理、旧 controller 过期回调、观察能力缺失回退静态。`src/console/suite-panel.test.ts` 补充套组卡片声明的静息参数与默认静止断言。
+
+### 浏览器验收（Chromium / ego 浏览器）
+
+入口 `http://127.0.0.1:1420/?view=console-smoke&scenario=suite-list`，日期 2026-11-01，`suite-list` 场景 6 个套组（含 1 个无预览）。
+
+- `1100×760` DPR 1：5 张可见卡片 `active`，第 6 张（top 1007）保持 `paused` 且无 `animation-delay`；`document.scrollingElement` 与 `[data-console-main-scroll]` 横向溢出均为 0。
+- `820×620` DPR 1：3 张可见卡片激活，两列布局，横向溢出 0；`560×420` DPR 1：1 张激活，单列，横向溢出 0。
+- 相位与动效：同一卡片 0.7 s 内起伏 `translateY` 由 −3.49 px 变到 −9.84 px、歪头 ±1.4°，确认真实在动；6 张卡片的延迟各不相同（如 −2749.4 ms / −1275 ms / −407.2 ms），同一卡片内起伏与歪头按各自周期取不同偏移。
+- 裁切与布局：起伏峰值 −9.77 px 时截图，猫耳仍在预览区内；采样前后卡片与舞台尺寸完全一致，无重排或抖动。
+- 滚动：滚到底部后第一排 3 张转 `paused`、第三排 3 张转 `active`；回到顶部还原，活动数只跟可见数量走。
+- 降级：模拟 `prefers-reduced-motion: reduce` 后活动数 0，恢复后回到 5；在高级页打开省电模式再回套组页，6 张全部 `paused` 且 `data-pet-effect-presets` 为 null。
+- 交互回归：切换套组后重绘仍只有可见卡片在播，`animation-delay` 随套组身份保持；套组详情可正常打开并用关闭按钮或 Escape 关闭。
+
+### 性能初步对照（Chromium，非原生 WebView）
+
+同一页面、`1100×760`、DPR 1、5 张可见卡片；用样式覆盖 `animation: none` 表示静态态，与正常动态态各采样 30 s、重复三次，取 CDP `Performance.getMetrics` 增量。
+
+| 指标（每 30 s） | 静态（3 次区间） | 动态（3 次区间） |
+| --- | --- | --- |
+| TaskDuration | 7.1–21.7 ms | 16.6–18.5 ms |
+| ScriptDuration | 3.5–3.9 ms | 3.6–3.8 ms |
+| RecalcStyleDuration | 0 ms | 0.14–0.25 ms |
+| LayoutDuration | 0 ms | 0 ms |
+| JSHeapUsedSize 增量 | 噪声（−93 KB 至 +22 KB） | 噪声（+22–25 KB） |
+
+结论：动效不引发布局与脚本开销，主线程任务时长增量在约 15 ms / 30 s 以内，符合合成层动画预期；浏览器进程的 GPU / 合成与内存无法由这组指标拆分，不能据此给出 WebView 的 CPU、GPU 或耗电结论。
+
+### 门禁
+
+2026-11-01，本机 macOS（`dev` 工作区）：
+
+- `npm test`：389 个测试文件通过，5478 项通过、1 项跳过。
+- `npm run build`：通过；保留现有产物超过 500 kB 的 Vite 提示。
+- `npm run docs:check`：通过；`npm run docs:index` 已把本任务移到 `verifying/`。
+- `git diff --check`：通过。
+
+### 尚未完成（验收门槛）
+
+1. 真实 Tauri WebView：最小化 / 隐藏控制台窗口能否可靠触发 `document.visibilityState = hidden`；若不足，补最小宿主可见性适配后重测。
+2. 原生 WebView 的静态 / 动态完整测量（30 s × 3，本机 macOS），以及 Windows WebView 的三卡、隐藏 / 最小化、恢复冒烟。
+3. 12 / 30 套组、同可见数量对照下"动画活动数不随套组总数增长"的显式记录（浏览器侧仅在 6 套组场景观察过）。
+
+以上三项未完成前任务留在 `verifying/`，不并入 `done/`。

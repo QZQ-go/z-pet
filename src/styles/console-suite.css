@@ -346,6 +346,21 @@
   object-position: center;
 }
 
+/* 共享 motion stack 在启用 preset 时给全部图层加 will-change；套组卡片只有
+   上下起伏和歪头真正在动，其余图层不参与动画，也不占用合成提示。暂停时
+   runtime 播放属性整体移除，这里不会留下常驻优化。 */
+.pet-console-suite-card__preview-stage[data-pet-effect-presets] :is(
+  .pet-card__face,
+  .pet-motion-frame,
+  .pet-motion-frame-overshoot,
+  .pet-motion-frame-freeze,
+  .pet-motion-frame-alert,
+  .pet-motion-scale,
+  .pet-motion-mask
+) {
+  will-change: auto;
+}
+
 .pet-console-suite-card__preview--empty span {
   color: var(--pet-ui-text-muted);
   font-family: var(--pet-ui-font-body);
