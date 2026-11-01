@@ -89,16 +89,26 @@ pub(super) fn selected(provider: &str, model: &str, format: &str, base: Option<&
     super::pi_runtime::enabled() && supports_route(provider, model, format, base)
 }
 
-pub(super) fn supports_request(tools: bool, messages: &[AiTextOnlyChatMessage]) -> bool {
-    // The assistant workspace prompt projection stays text-only; image turns
-    // keep using the plain chat route instead of an assistant task.
-    !tools
-        && !messages.iter().any(|message| {
-            message
-                .parts
-                .iter()
-                .any(|part| matches!(part, AiChatMessagePart::Image { .. }))
-        })
+pub(super) fn supports_request(
+    provider: &str,
+    format: &str,
+    tools: bool,
+    messages: &[AiTextOnlyChatMessage],
+) -> bool {
+    // ZP-2026-0158 D: image turns join assistant tasks on image-capable
+    // routes. The projection keeps attachment identity, budgets and
+    // diagnostics elision (see request_with_route), so this gate only
+    // mirrors the route capability instead of rejecting images outright.
+    if tools {
+        return false;
+    }
+    let has_images = messages.iter().any(|message| {
+        message
+            .parts
+            .iter()
+            .any(|part| matches!(part, AiChatMessagePart::Image { .. }))
+    });
+    !has_images || supports_image_route(provider, format)
 }
 
 /// ZP-2026-0129 default switch: every supported wire format may carry image

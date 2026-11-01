@@ -26,7 +26,9 @@ Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/
 
 2026-11-02（续三）：B 验收矩阵的 Rust 侧补齐：新增 `skill_run_serves_imported_copies_and_multiple_pet_suites`——copy 导入的 Skill 在 origin 目录被删除后仍从注册表快照成功执行（copy 脱离 origin 的核心语义），且同一注册表以不同 suite 身份各拿到独立的钉住快照（runDirectory 不复用）；再补 `skill_run_executes_global_sources_only_after_discovery_is_enabled`——externalDiscovery 关闭时 global 源对执行工具不可见（skill-not-found），开启后经同一钉住快照路径真实执行成功，builtin/import/global 三来源的 Rust 矩阵至此完整。受管 Python 执行链与 Windows 实测仍未开始。顺带修复 chat_diagnostics 测试 Temp 根目录纳秒碰撞导致的并行 flaky（原子计数器保证唯一）。
 
-下一步：B 的受管 Python 交付（发行方式待维护者确认）与真实受管 Python 执行链；D 的图片侧（supports_request 门控、附件进入作者工程）；C 按 0152 并行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
+2026-11-02（续四）：D 图片侧第一阶段落地（门控放行 + 既有投影复用，见 D 节注记）；B 的 global 源与多宠矩阵完成（见续三）。
+
+下一步：D 的 `image-input` readiness 路由感知升 v2 合同与附件进入作者工程；B 的受管 Python 交付（发行方式待维护者确认）与真实受管 Python 执行链；C 按 0152 并行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
 
 推荐下一步先交付“就绪检查 + 通用 Skill 资源执行”，同时推进 ZP-2026-0152 的可分发构包器和本计划的图片/安装交接。
 
@@ -134,7 +136,7 @@ M2 不依赖抠图：现有工具的 rembg 是基础依赖，需要评估拆为�
 
 2026-11-02：安装状态查询薄入口 `suite_package_status` 已实现（第 21 个应用工具，只读本地执行）；图片消息与工具共存、附件进入作者工程等图片侧仍未开始。
 
-2026-11-02（图片侧调查锚点，供实施直接开工）：worker 半边与普通聊天投影已就绪——`ops/pi/agent.mjs` v6 合同已接受有界图片 parts（≤4 张、每张 8 MiB、文本帧 512 KiB 图片数据 elide、`input` modality 声明防 Pi 静默换占位文本），`pi_transport.rs` 的 v6 请求投影（~L815-929）已做附件元数据校验、data URL 解码、parts 顺序投影与图片字节独立预算，`supports_chat_request`/`supports_image_route` 对全部 wire format 放行。剩余缺口集中在 assistant 任务门控与任务注入：`pi_transport.rs::supports_request`（~L92，`!tools && 无图`）仍把图片轮次整个挡在 assistant task 之外，`streaming/mod.rs`（~L100-111）据此让图片轮次走普通聊天路由（无任务、无应用工具、无 workspace 注入）。实施时应改为按路由能力判断（复用 `supports_chat_request` 语义），并核实 assistant 版 request_v6 构造（见 `pi_transport/tests.rs::request_v6_advertises_tool_families_for_owned_assistant_tasks`）里 system/workspace 注入消息与 user 图片 parts 共存的投影、诊断脱敏（worker 已 elide，native 侧确认）、取消与 512 KiB+图片字节预算贯穿；renderer 侧确认 pet-chat 图片轮次的 UI 不因 assistant task 创建而降级。冻结交接节的 `image-input` 路由感知状态随本切片升 v2 合同。
+2026-11-02（图片侧第一阶段已实施）：门控放行落地——`pi_transport.rs::supports_request` 从"`!tools && 无图`"改为按 `supports_image_route` 的路由能力判断（签名加 provider/format，`streaming/mod.rs` 传入归一化路由），图片轮次现在直接创建 assistant 任务并保留应用工具，不再回落普通聊天路由。投影侧复用既有 v6 图片投影（附件元数据校验、data URL 解码、parts 顺序、512 KiB 文本帧 + 图片字节独立预算）与 worker 诊断 elide；取消经任务注册表贯穿；detailed 诊断捕获有 capture-limit 上限不会全量落盘 base64；纯图轮次的任务标题为空串（`begin_task` 接受）。Rust 549 全过（含更新后的门控断言）。尚未做：真实 provider 下图片 + 应用工具同轮的端到端实测（E 验收）、`image-input` readiness 的路由感知状态升 v2 合同、附件进入作者工程（bullet 2）、vision+tool 组合能力的路线核对（bullet 3）。
 
 - [ ] 与 B/C 并行支持图片消息与助理工具共存；既有图片 parts、附件身份、预算、诊断脱敏和取消贯穿 Pi assistant 投影，不能只删除 supports_request 的门控。
 - [ ] 支持经授权的附件进入作者工程、已生成/已有图片供模型有界查看，返回图片及可核对的 artifact 身份；不能把 base64 图片当文本塞进模型或打开任意私有资产路径。

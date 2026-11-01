@@ -287,8 +287,18 @@ async fn pet_action_protocol_sanitizes_allowlisted_arguments_and_result_shape() 
 
 #[test]
 fn route_supports_configured_completions_and_request_preserves_text_priority() {
-    assert!(supports_request(false, &[message("hello")]));
-    assert!(!supports_request(true, &[message("hello")]));
+    assert!(supports_request(
+        "openai-compatible",
+        "openai-chat-completions",
+        false,
+        &[message("hello")]
+    ));
+    assert!(!supports_request(
+        "openai-compatible",
+        "openai-chat-completions",
+        true,
+        &[message("hello")]
+    ));
     let mut image = message("image");
     image.parts.push(AiChatMessagePart::Image {
         attachment_id: "image-1".into(),
@@ -299,7 +309,14 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
         height: Some(1),
         data_url: None,
     });
-    assert!(!supports_request(false, &[image]));
+    // ZP-2026-0158 D: image turns join assistant tasks on image-capable
+    // routes instead of falling back to the plain chat route.
+    assert!(supports_request(
+        "openai-compatible",
+        "openai-chat-completions",
+        false,
+        &[image]
+    ));
     // Without an explicit root there is no implicit default endpoint to send to.
     assert!(!supports_route(
         "openai-compatible",
@@ -499,8 +516,14 @@ fn chat_image_requests_route_only_on_migrated_ag_presets() {
         true,
         &[image.clone()]
     ));
-    // The assistant workspace gate keeps rejecting image turns.
-    assert!(!supports_request(false, &[image]));
+    // ZP-2026-0158 D: the assistant workspace gate now follows the same
+    // route image support instead of rejecting image turns outright.
+    assert!(supports_request(
+        "openai-compatible",
+        "anthropic-messages",
+        false,
+        &[image]
+    ));
 }
 
 #[test]
