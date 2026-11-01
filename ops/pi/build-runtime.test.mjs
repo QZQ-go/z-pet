@@ -119,6 +119,7 @@ describe("Pi resource distribution", () => {
   afterAll(async () => { await rm(directory, { recursive: true, force: true }); });
 
   it("rebuilds identical resources from locked inputs and ships every recorded license", async () => {
+    // ZP-2026-0160：确定性验证必须是两次真正独立的完整构建，不得复用 bundle 工件。
     const second = await buildRuntime({ outputDirectory: path.join(directory, "second") });
     expect(second.manifest).toEqual(built.manifest);
     expect(built.manifest).toMatchObject({ schemaVersion: 1, sdkVersion: "1.3.0", protocolVersion: 6,
@@ -225,7 +226,10 @@ describe("Pi resource distribution", () => {
       bundled: true, version: "24.21.0", target, executable,
       archiveSha256: "a".repeat(64), licenseFile: "licenses/node@24.21.0/LICENSE", licenseBytes,
     };
-    const bundled = await buildRuntime({ outputDirectory: path.join(directory, `bundled-${target}`), preparedNode });
+    // ZP-2026-0160：bundle 工件只由锁定输入决定，与 preparedNode 无关；平台
+    // 变体复用 beforeAll 构建的同一份工件，省去重复 esbuild。bundle 与完整
+    // 独立构建的字节级一致性由上方确定性用例（两次真正独立构建）覆盖。
+    const bundled = await buildRuntime({ outputDirectory: path.join(directory, `bundled-${target}`), preparedNode, bundles: built.bundles });
     expect(bundled.manifest.platform).toBe(platform);
     expect(bundled.manifest.node).toEqual({ minVersion: "22.19.0", supportedMajors: [22, 24],
       bundled: true, version: preparedNode.version, target: preparedNode.target,

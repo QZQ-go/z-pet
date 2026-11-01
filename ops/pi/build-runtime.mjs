@@ -46,18 +46,9 @@ async function licenseFiles(directory, prefix = "") {
   return matches.sort();
 }
 
-// Programmatic calls remain offline; the CLI explicitly prepares the sidecar.
-export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedNode = null } = {}) {
-  const destination = path.resolve(outputDirectory);
-  if (destination === ROOT || destination === path.dirname(destination) || existsSync(path.join(destination, ".git"))) {
-    throw new Error("Refusing to replace a repository or filesystem root");
-  }
-  if (existsSync(destination) && (await readdir(destination)).length) {
-    const previous = path.join(destination, "runtime-manifest.json");
-    if (!existsSync(previous) || (await json(previous)).entrypoint !== "worker.mjs") {
-      throw new Error("Refusing to replace a directory without a Pi runtime manifest");
-    }
-  }
+// Lock ↔ esbuild ↔ SDK 一致性校验：每次分发构建（含复用 bundle 工件的变体）
+// 都重新读取并校验，保证 manifest 记录的 packageLockSha256 对应当前锁定输入。
+async function validateRuntimeInputs() {
   const lockBytes = await readFile(path.join(ROOT, "package-lock.json"));
   const lock = JSON.parse(lockBytes);
   const inventory = await json(path.join(SOURCE, "runtime-dependencies.json"));
@@ -66,7 +57,14 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
   for (const name of ["@earendil-works/pi-ai", "@earendil-works/pi-agent-core"]) {
     if (lock.packages[`node_modules/${name}`]?.version !== SDK_VERSION) throw new Error(`Unexpected SDK version: ${name}`);
   }
+  return { lockBytes, lock, inventory, reviewed };
+}
 
+// Bundle 阶段：4 个 esbuild 入口 + 依赖清点 + 许可证装配。产物只由锁定输入
+// 决定，与目标平台 / preparedNode 无关；同一输入的两次构建字节级一致（由
+// build-runtime.test.mjs 的双构建确定性用例证明），因此测试可在平台变体间
+// 复用同一份工件，省去重复打包。
+async function buildRuntimeBundles({ lock, reviewed, inventory }) {
   const result = await build({
     absWorkingDir: ROOT, entryPoints: ["ops/pi/worker.mjs"], outfile: "worker.mjs",
     bundle: true, platform: "node", format: "esm", target: "node22.19", write: false,
@@ -172,6 +170,28 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
     if (!content.has(component.licenseFile)) throw new Error(`Missing vendored license: ${component.name}`);
   }
 
+  return { content, sourceHashes, packages, vendoredComponents: inventory.vendoredComponents };
+}
+
+// Programmatic calls remain offline; the CLI explicitly prepares the sidecar.
+// `bundles` 允许复用 buildRuntimeBundles 的工件（例如测试在同一输入下装配多个
+// preparedNode 平台变体）；不传时执行完整的独立构建。确定性验收不得复用工件。
+export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedNode = null, bundles = null } = {}) {
+  const destination = path.resolve(outputDirectory);
+  if (destination === ROOT || destination === path.dirname(destination) || existsSync(path.join(destination, ".git"))) {
+    throw new Error("Refusing to replace a repository or filesystem root");
+  }
+  if (existsSync(destination) && (await readdir(destination)).length) {
+    const previous = path.join(destination, "runtime-manifest.json");
+    if (!existsSync(previous) || (await json(previous)).entrypoint !== "worker.mjs") {
+      throw new Error("Refusing to replace a directory without a Pi runtime manifest");
+    }
+  }
+  const inputs = await validateRuntimeInputs();
+  const artifact = bundles ?? await buildRuntimeBundles(inputs);
+  // 每个输出目录单独装配：平台 license / notices / manifest 不回写共享工件。
+  const content = new Map(artifact.content);
+
   const node = { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false };
   if (preparedNode) {
     const { version, target, executable, archiveSha256, licenseFile, licenseBytes } = preparedNode;
@@ -192,17 +212,17 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
       ? `Node.js ${node.version} (${node.target}) is redistributed as the zpet-node application sidecar. Its complete upstream license, including bundled third-party components, is in ${node.licenseFile}. Source: https://nodejs.org/dist/v${node.version}/`
       : "Node.js is not redistributed for this build target.",
     "This inventory covers the Pi resource directory and its bundled Node sidecar, not z-pet's own code, other application dependencies, artwork, fonts, or audio. It does not assign a license to z-pet or authorize public release.", "",
-    ...packages.map((entry) => `${entry.name}@${entry.version}: ${entry.license}\n  ${entry.licenseFiles.join("\n  ")}`),
+    ...artifact.packages.map((entry) => `${entry.name}@${entry.version}: ${entry.license}\n  ${entry.licenseFiles.join("\n  ")}`),
     "", "Vendored components:",
-    ...inventory.vendoredComponents.map((entry) => `${entry.name} (${entry.within}; ${entry.version}): ${entry.license}\n  ${entry.licenseFile}\n  ${entry.source}`), "",
+    ...artifact.vendoredComponents.map((entry) => `${entry.name} (${entry.within}; ${entry.version}): ${entry.license}\n  ${entry.licenseFile}\n  ${entry.source}`), "",
     "OpenAI also ships an ISC license for zod-to-json-schema. That license is retained conservatively even though its modules do not contribute to this worker.", "",
   ].join("\n");
   content.set("THIRD-PARTY-NOTICES.txt", Buffer.from(notice));
   const manifest = {
     schemaVersion: 1, protocolVersion: 6, catalogProtocolVersion: 7, operationProtocolVersion: 7, sdkVersion: SDK_VERSION, entrypoint: "worker.mjs",
     platform: preparedNode ? NODE_TARGETS[preparedNode.target].platform : process.platform, node,
-    build: { tool: "esbuild", version: esbuildVersion, packageLockSha256: sha256(lockBytes), sourceSha256: sourceHashes },
-    packages, vendoredComponents: inventory.vendoredComponents,
+    build: { tool: "esbuild", version: esbuildVersion, packageLockSha256: sha256(inputs.lockBytes), sourceSha256: artifact.sourceHashes },
+    packages: artifact.packages, vendoredComponents: artifact.vendoredComponents,
     files: Object.fromEntries([...content].sort(([a], [b]) => a.localeCompare(b)).map(([filename, bytes]) => [filename, { sha256: sha256(bytes), bytes: bytes.length }])),
   };
   content.set("runtime-manifest.json", Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
@@ -222,7 +242,7 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
   } finally {
     await rm(staging, { recursive: true, force: true });
   }
-  return { directory: destination, manifest, bytes: [...content.values()].reduce((total, bytes) => total + bytes.length, 0) };
+  return { directory: destination, manifest, bytes: [...content.values()].reduce((total, bytes) => total + bytes.length, 0), bundles: artifact };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
