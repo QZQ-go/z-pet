@@ -77,10 +77,10 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 
 ### B. 视觉主模型直接看图
 
-- [ ] 注册 `view_image`，仅在当前路线同时支持图片输入、工具调用与图片工具结果时暴露；使用 A 的读取器。
-- [ ] 将图片作为真正的 Pi image content 交给工具之后的模型请求，保留工具调用身份与顺序；覆盖批量 / 并行工具结果，不用路径、占位符或 base64 文本冒充图片。
-- [ ] 对 OpenAI Chat Completions / Responses、Anthropic Messages、Gemini GenerateContent 验证实际 wire 投影。优先复用 Pi SDK；未支持的组合准确标为 unsupported，不新增手写 provider 分支兜底。
-- [ ] 操作记录显示“查看图片”和有限文件 / 尺寸信息；失败、取消、截断可区别，禁止未读成功就报告内容。
+- [x] 注册 `view_image`，仅在当前路线同时支持图片输入、工具调用与图片工具结果时暴露；使用 A 的读取器。（前端以显式 `supportsVision` 元数据解析 `route.vision`，经 `modelSupportsImages` 传入 `stream_chat`；assistant 任务 + 视觉路线同时满足才向 worker 声明，模型名称不作依据。）
+- [x] 将图片作为真正的 Pi image content 交给工具之后的模型请求，保留工具调用身份与顺序；覆盖批量 / 并行工具结果，不用路径、占位符或 base64 文本冒充图片。（Pi SDK `ToolResultMessage.content` 原生支持 image part；`ops/pi/image-tools.test.mjs` 以捕获的第二轮 provider 请求体断言真实像素。）
+- [x] 对 OpenAI Chat Completions / Responses、Anthropic Messages、Gemini GenerateContent 验证实际 wire 投影。优先复用 Pi SDK；未支持的组合准确标为 unsupported，不新增手写 provider 分支兜底。（全部经 Pi SDK 投影：Completions 后续 user `image_url`、Responses `function_call_output` 的 `input_image`、Anthropic `tool_result` image block、Gemini `functionResponse.parts.inlineData`；loopback 固定证据，真实 provider 验收归 E。）
+- [x] 操作记录显示“查看图片”和有限文件 / 尺寸信息；失败、取消、截断可区别，禁止未读成功就报告内容。（`view_image`/`analyze_image` 标签 + 图片格式 / 尺寸 / 体积失败语义；操作记录只落元数据，读取失败按实际 code 报告。）
 
 **交付 / 验收**：向视觉模型只提供本地路径和具体图像问题，模型主动调用工具并基于图内信息回答；截取后续 provider 请求证明存在真实像素输入。B 可独立合并。
 
@@ -153,3 +153,4 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 
 - 2026-11-01：依据已完成调查和用户方向确认建立本任务，完成依赖划分与阶段验收定义。本轮交付为开发计划，实施清单保持未勾选。
 - 2026-11-01：A 阶段实现完成——协议 v7、共享图片读取器、工具 schema 冻结、`ToolOutcome` 持久化合同与预算；`npm test` / `cargo test --lib` / `npm run build` / `npm run docs:check` 全部通过；任务转入 doing。附件引用运行时字段与跨宠引用测试按合同约定随 D 落地。
+- 2026-11-01：B 阶段实现完成——`modelSupportsImages` 能力门控贯通、四种 API format 的 wire 投影 loopback 证据（`ops/pi/image-tools.test.mjs`）、原生 broker 端到端（fixture `view-image` 模式 + assistant_integration 中文路径 PNG 测试）、操作记录标签与失败语义。真实 provider 的直接看图验收按计划归 E。
