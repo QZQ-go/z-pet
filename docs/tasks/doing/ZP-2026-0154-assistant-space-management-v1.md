@@ -14,9 +14,9 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 
 ## 当前交接摘要
 
-2026-11-01（本轮验收未通过，退回修复）：现有前端定向 110 项和原生空间投影 10 项测试通过，但独立 Rust harness 直接调用生产保全模块后复现三项失败：同一 suiteId 恢复并改名后再次删除仍保留旧名称；`assistant` 祖先目录为符号链接时向管理根外创建 sidecar；固定 `space.tmp-preserve` 为符号链接时覆写根外文件并把链接改名为 `space.json`。任务已从 `verifying/` 退回 `doing/`，首版尚未通过验收。本轮仅核验与回填文档，没有修复运行时代码，也未运行双平台 WebView / 系统文件管理器验收。复现步骤、范围和基线见下方“本轮验收失败证据”。
+2026-11-01（代码修复完成，持续验收中）：修复了重复删除时 sidecar 名称不刷新、`assistant` 祖先目录 symlink / junction 越界，以及固定临时文件名被链接抢占的问题；全量 Rust 测试另发现并补上空间管理六个 IPC 命令缺失的 central policy 登记。新增名称更新、祖先 symlink、sidecar symlink / Windows junction、临时 symlink / hard link 和调用窗口范围回归。结果文件打开 / 定位范围已与 handler 对齐，仅空间窗可调用；Windows sidecar junction 用例已添加，待 Windows 执行。本机保全模块 10 项、preferences namespace 48 项、全量 Rust 596 项（589 通过、7 忽略）通过；`magic` 临时 Windows harness 验证名称刷新及祖先 junction 拒绝。原三项失败已修复，命令权限也进入显式 policy；`restore_backup()` 对账、审批等待 / 迟到回包完整矩阵，以及 macOS / Windows WebView、Finder / 资源管理器、重启恢复仍待验收。任务保持 `doing/`，不把当前代码测试通过等同完整首版验收。
 
-下一步：修复保全器名称更新和写入路径边界，补回归测试；再补 `restore_backup()` → 空间列表联合测试与审批等待 / 迟到结果的删除竞态证据，最后完成隔离 macOS / Windows WebView 验收。全部通过后才进入 `done/`。
+下一步：完成 `restore_backup()` → 空间列表联合测试及审批等待 / 迟到结果删除竞态测试；随后在隔离 macOS / Windows WebView 验证系统文件夹打开、复制位置、删除后重启找回、双根路径与 reparse point 拒绝。全部通过后再移到 `verifying/` 作最终验收，证据齐备后才进入 `done/`。
 
 ### 历史交接（2026-11-01，首版实现完成）
 
@@ -28,7 +28,7 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 
 首版交付“可发现、可查看、删除后可找回、失败能恢复”的完整闭环。清理、迁移和转交留在后续，不能把只修按钮算作完成本任务。
 
-当时下一步：在隔离 macOS WebView 验证 Finder 打开、复制位置、删除重启找回与任务竞态；在 Windows 验证 AppData / AppLocalData 双根目录、资源管理器、中文 / 空格路径和 reparse point 防护。该计划已由本轮失败后的修复顺序取代。
+当时下一步：在隔离 macOS WebView 验证 Finder 打开、复制位置、删除重启找回与任务竞态；在 Windows 验证 AppData / AppLocalData 双根目录、资源管理器、中文 / 空格路径和 reparse point 防护。代码修复后的当前顺序见上方交接摘要。
 
 ## 用户目标与首版范围
 
@@ -128,7 +128,7 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 - [ ] 在统一 canonical 提交与恢复路径保全身份；处理 CAS、写失败、重复提交、重启和重命名。提交侧由 ZP-2026-0155 在同串行写锁内交付并复用；`restore_backup()` 未回填 sidecar，恢复后无 sidecar 的目录按只读派生显示“未命名空间”，不补造名称 / 时间，实机重启找回仍待 D 阶段。
 - [x] 协调目标 suite 删除与任务开始 / 等待 / 回包；明确锁顺序，保留已有取消边界。
 - [x] 增加原生只读管理接口和路径验证；目录打开不依赖任务 JSON 完整，未初始化对象不因查看而建目录。
-- [ ] 用临时目录和故障注入完整覆盖下面的原生验收矩阵；既有 10 项通过，但本轮补充复现发现名称与链接写入缺口，修复并纳入回归后再勾选；不接触日常 AppLocalData。
+- [ ] 用临时目录和故障注入完整覆盖下面的原生验收矩阵；保全器 10 项与 preferences namespace 48 项通过，原三项故障已覆盖，`restore_backup()` 对账及活动任务交错仍待补齐；不接触日常 AppLocalData。
 
 交付：可复现地列出关联、保留、未知空间，并在删除 / 重启后继续定位。接口冻结后，阶段 B 可由前端并行对接 fixture；不能把 fixture 当原生验收。
 
@@ -148,7 +148,7 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 - [x] 将删除确认接入已有空间探测，区分有空间、确认无空间、未知。
 - [x] 删除前查看与删除提交串行；只有已提交结果可显示“已删除”，只有真实已有空间可显示“资料已保留”。
 - [x] 就地展示 native 失败并允许重试 / 复制有效位置，替换泛化的“请在桌面应用中打开”提示。
-- [ ] 验证删除后管理行更新、反馈关闭后重新发现、重启后恢复和无空间删除不产生空项。既有前端 fixture 已通过；同 ID 恢复改名后重删名称错误已复现，真实重启链路仍待验证。
+- [ ] 验证删除后管理行更新、反馈关闭后重新发现、重启后恢复和无空间删除不产生空项。前端 fixture 与 sidecar 改名回归已通过；真实重启链路仍待验证。
 
 交付：截图所示路径得到完整替代；改文案与底层持久入口一起交付。
 
@@ -186,9 +186,21 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 - 若实施涉及 capability / 窗口授权或旧数据登记，在 PR 中说明范围、风险、证据和回滚，由维护者按仓库规则确认；不顺手开放任意路径、跨宠工具或正式发布配置。
 - 本次提交包含原生只读投影、控制台入口与管理面、删除确认三分支、空间窗身份扩展、测试与文档回填；不修改 Tauri capability 之外的安全策略，也不触碰正式发布配置。功能回滚可撤下页头入口与卡片“查看空间”并停止调用新命令，已产生的 `space.json`、工作文件与任务记录保留，旧版本忽略管理投影。
 
-## 本轮验收失败证据（2026-11-01）
+## 首轮验收失败与修复证据（2026-11-01）
 
-结论：验收不通过，任务退回 `doing/`。本轮未改运行时代码、未提交或推送，双平台桌面验收未执行。
+本节上半记录首轮验收失败（修复前），下半记录当前修复与回归结果。任务保持 `doing/`，因为完整生命周期和双平台桌面验收仍未完成。
+
+### 修复后验证
+
+- `cargo test --lib preferences::space_preservation -- --nocapture`：10 项通过，包含最新名称保留、祖先 symlink 拒绝、sidecar symlink 拒绝、固定临时 symlink / hard link 不影响根外目标，以及原提交失败保持 canonical 不变。
+- `cargo test --lib preferences:: -- --nocapture`：48 项通过。
+- `cargo test --lib commands::policy::tests -- --nocapture`：6 项通过。修复前全量 suite 指出空间管理新增的六个 invoke handler 缺少 policy；列表 / 探测、空间快照、打开空间目录、打开 / 定位结果分别登记最小窗口范围，并新增允许 / 拒绝断言。结果文件命令仅限 `pet-assistant-space`，与 handler 一致。
+- `cargo test --lib`：589 项通过、7 项忽略。首次与 `npm run build` 并行时 Pi 资源完整性测试读写竞争且 policy inventory 失败；待构建结束后顺序重跑通过。当前构建和这次 suite 均通过。
+- `npm test`：388 个测试文件通过，5463 项通过、1 项跳过；`npm run build` 通过，保留现有 chunk 体积提示。
+- `git diff --check` 与目标 Rust 文件 `rustfmt --check` 通过。首次 `npm run docs:check` 通过；末次复跑被 `docs/` 下 6 个本地 `.DS_Store` 文件挡住，未删除这些本地文件。
+- `magic` Windows 临时 harness 编译并运行生产 `space_preservation.rs`：名称旧值→新值替换通过；`mklink /J` 创建的 `assistant` junction 返回拒绝，根外没有 sidecar。harness 运行于 `C:\Users\QZQ\AppData\Local\Temp\zpet-0154-win-check`，不在工作区；没有修改 magic 仓库。
+- Windows-only `refuses_sidecar_junction_without_touching_target` 已加入源码，macOS 本机全量 Rust 测试不会编译或执行该项；现有 Windows harness 尚未覆盖此新增用例。
+- 上述门禁验证当前代码，不代替 0154 的完整生命周期及 macOS / Windows 产品 WebView、系统文件管理器验收。
 
 ### 基线与方法
 
@@ -205,12 +217,12 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 | P1 | 在自有临时根创建 `app-data/assistant` 符号链接，指向同一 fixture 中的根外 `outside`；创建对应哈希目录并执行删除保全 | 返回 `Ok(())`，`outside/<hash>/space.json` 被创建。保全器只检查最终哈希目录，缺少祖先目录验证；须拒绝不安全祖先并阻止 canonical 删除提交。 |
 | P1 | 在正常哈希目录预置 `space.tmp-preserve` 符号链接，指向 fixture 外部哨兵文件 `outside/victim.txt`，初始内容 `DO NOT MODIFY`；执行删除保全 | 返回 `Ok(())`，哨兵文件被覆盖，最终 `space.json` 本身仍为符号链接。固定临时名与普通 `write/rename` 跟随链接；须安全创建临时文件、验证路径身份且不改写根外目标。 |
 
-最后两项是 macOS 原生文件系统上实测的保全写入失败；Windows junction / reparse point 尚未执行，不能用本轮结果代替 Windows 验收。修复应覆盖祖先、目标 sidecar 与临时文件身份变化，并保留损坏原证据。
+最后两项是 macOS 原生文件系统上实测的保全写入失败；修复后在 macOS 原生单测和 Windows harness 上分别验证了 symlink 与 junction 拒绝，但该 harness 不能代替 Windows 空间管理 WebView / 资源管理器验收。修复保留损坏 sidecar 并使用独占随机临时文件。
 
 ### 通过项与覆盖局限
 
 - 前端定向：`npx vitest run src/assistant/assistant-space-app.test.ts src/shell/pet-assistant-space-window.test.ts src/console/space-management.test.ts src/console/suite-panel.test.ts src/console/surface-state.test.ts src/bootstrap/console-smoke-view.test.ts`，6 文件、110 项通过。
-- 原生定向：`cargo test --lib assistant::spaces -- --nocapture`，10 项通过；现有测试未覆盖上述三个保全失败。
+- 原生空间投影定向：`cargo test --lib assistant::spaces -- --nocapture`，10 项通过。
 - `restore_backup()` 仍不经过保全器；缺少恢复→空间列表联合测试。审批等待时删除及迟到结果收敛仍缺运行证据，只列待测，不宣称已复现失败。
 - 两个平台验收宿主均可连接；macOS 宿主未锁屏、无验收 / runner 任务占用，Windows 宿主可见桌面会话且 Node / Cargo 可用。后续运行仍须复核对应提交、隔离配置与窗口环境；本轮未启动产品窗口、未触碰日常 AppLocalData。缺少 0154 专用 E2E 编排，既有 preferences / IPC 套件不能替代其验收。
 - 本轮未重新运行全量 `npm test` / `npm run build`，既有全量通过记录只代表上一轮基线。本轮文档变更由 `npm run docs:index`、`npm run docs:check` 与 `git diff --check` 验证。

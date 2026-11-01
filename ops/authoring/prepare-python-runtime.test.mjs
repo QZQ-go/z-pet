@@ -6,7 +6,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { zipSync } from "fflate";
-import { preparePythonRuntime, resolvePythonTarget, validateArchiveEntries } from "./prepare-python-runtime.mjs";
+import { parseProbeOutput, preparePythonRuntime, resolvePythonTarget, validateArchiveEntries } from "./prepare-python-runtime.mjs";
 
 const execFileAsync = promisify(execFile);
 const directories = [];
@@ -113,6 +113,14 @@ describe("managed Python build preparation", () => {
     expect(resolvePythonTarget({ targetTriple: "", platform: "linux", arch: "x64" })).toBeNull();
     expect(() => resolvePythonTarget({ targetTriple: "", platform: "darwin", arch: "x64" })).toThrow("Unsupported managed Python macOS architecture");
     expect(() => resolvePythonTarget({ targetTriple: "x86_64-apple-darwin" })).toThrow("Unsupported managed Python target");
+  });
+
+  it("reads probe output on both LF and Windows CRLF hosts", () => {
+    expect(parseProbeOutput("13.0.0\n3.12.16\n")).toEqual({ pillow: "13.0.0", python: "3.12.16" });
+    expect(parseProbeOutput("13.0.0\r\n3.12.16\r\n")).toEqual({ pillow: "13.0.0", python: "3.12.16" });
+    expect(parseProbeOutput("13.0.0\n3.12.16")).toEqual({ pillow: "13.0.0", python: "3.12.16" });
+    expect(() => parseProbeOutput("13.0.0\n")).toThrow("unreadable");
+    expect(() => parseProbeOutput("")).toThrow("unreadable");
   });
 
   it("rejects unsafe archive members before extraction", () => {

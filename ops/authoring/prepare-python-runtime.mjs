@@ -236,6 +236,14 @@ async function installWheel({ wheelPath, sitePackagesRoot, dependency, target })
   return { wheel: wheel.filename, sha256: wheel.sha256, licenseFiles: licenses.sort() };
 }
 
+// Windows interpreters report CRLF; a stray \r would otherwise turn a healthy
+// runtime into a version mismatch on the only platform that can probe itself.
+export function parseProbeOutput(stdout) {
+  const lines = String(stdout).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (lines.length < 2) throw new Error("Managed Python probe produced unreadable output");
+  return { pillow: lines[0], python: lines[1] };
+}
+
 // The host can only execute a runtime built for its own platform and
 // architecture; cross-builds skip the probe and rely on the pinned digest.
 async function verifyDependencyImport(executablePath, dependency) {
@@ -244,7 +252,7 @@ async function verifyDependencyImport(executablePath, dependency) {
     "import PIL, sys; print(PIL.__version__); print(sys.version.split()[0])"], {
     timeout: 120_000, maxBuffer: 1024 * 1024, windowsHide: true, env,
   });
-  const [pillow, python] = stdout.trim().split("\n");
+  const { pillow, python } = parseProbeOutput(stdout);
   if (pillow !== dependency.version) throw new Error(`Preinstalled ${dependency.name} reports ${pillow}, expected ${dependency.version}`);
   return python;
 }

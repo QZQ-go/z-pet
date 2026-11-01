@@ -249,6 +249,53 @@ mod tests {
     }
 
     #[test]
+    fn assistant_space_management_commands_have_narrow_window_access() {
+        for command in ["assistant_spaces_list", "assistant_suite_space_probe"] {
+            assert!(authorize_command(command, "pet-console").is_ok());
+            for label in ["main", "pet-chat", "pet-assistant-space", "untrusted"] {
+                assert_eq!(
+                    authorize_command(command, label).unwrap_err().code,
+                    "caller-window-not-allowed"
+                );
+            }
+        }
+
+        assert!(authorize_command("assistant_space_snapshot", "pet-assistant-space").is_ok());
+        for label in ["main", "pet-console", "pet-chat", "untrusted"] {
+            assert_eq!(
+                authorize_command("assistant_space_snapshot", label)
+                    .unwrap_err()
+                    .code,
+                "caller-window-not-allowed"
+            );
+        }
+
+        assert!(authorize_command("assistant_space_open_folder", "pet-console").is_ok());
+        assert!(authorize_command("assistant_space_open_folder", "pet-assistant-space").is_ok());
+        for label in ["main", "pet-chat", "untrusted"] {
+            assert_eq!(
+                authorize_command("assistant_space_open_folder", label)
+                    .unwrap_err()
+                    .code,
+                "caller-window-not-allowed"
+            );
+        }
+
+        for command in [
+            "assistant_space_open_result",
+            "assistant_space_reveal_result",
+        ] {
+            assert!(authorize_command(command, "pet-assistant-space").is_ok());
+            for label in ["main", "pet-console", "pet-chat", "untrusted"] {
+                assert_eq!(
+                    authorize_command(command, label).unwrap_err().code,
+                    "caller-window-not-allowed"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn origin_policy_accepts_only_bundled_or_exact_debug_origin() {
         let dev = tauri::Url::parse("http://127.0.0.1:1421/").unwrap();
         for url in [
