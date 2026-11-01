@@ -1023,6 +1023,85 @@ async fn skill_run_rejects_symlinked_resources() {
     );
 }
 
+/// ZP-2026-0158 B acceptance matrix: a copy-imported skill keeps running from
+/// the registry snapshot after its origin directory disappears, and the same
+/// registry serves more than one pet suite with distinct pinned snapshots.
+#[tokio::test]
+async fn skill_run_serves_imported_copies_and_multiple_pet_suites() {
+    let Some(node) = checkout_node() else {
+        return;
+    };
+    let (temp, env, _builtin_revision) = skill_run_fixture(None);
+    let origin = temp.path().join("origin/banana-image-gen");
+    std::fs::create_dir_all(origin.join("scripts")).expect("origin scripts");
+    std::fs::create_dir_all(origin.join("assets")).expect("origin assets");
+    std::fs::write(
+        origin.join("SKILL.md"),
+        b"---\nname: banana-image-gen\ndescription: Draw pets.\n---\nImported steps",
+    )
+    .expect("origin skill md");
+    std::fs::write(origin.join("scripts/build.mjs"), SKILL_RUN_ENTRY).expect("origin entrypoint");
+    std::fs::write(
+        origin.join("assets/资料 数据.json"),
+        "{\"name\":\"小 宠\"}".as_bytes(),
+    )
+    .expect("origin resource");
+
+    let mut state = crate::commands::skills::state::SkillsState::default();
+    let record = crate::commands::skills::import::import_skill_directory(
+        &mut state,
+        &env.root,
+        &origin,
+        "copy",
+    )
+    .expect("import copy");
+    state.save(&env.root).expect("persist registry state");
+    let (imported_directory, revision) = crate::commands::skills::authoring_skill_directory(
+        &env,
+        None,
+        &record.skill_id,
+    )
+    .expect("resolve imported skill");
+    let registry_root = std::fs::canonicalize(&env.root).expect("canonicalize registry root");
+    assert!(
+        imported_directory.starts_with(registry_root.join("imported")),
+        "{imported_directory:?}"
+    );
+
+    let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
+    let request = skill_run::SkillRunRequest {
+        skill_id: record.skill_id.clone(),
+        revision,
+        ..skill_run_request("placeholder", "scripts/build.mjs", &["assets"])
+    };
+    let first = skill_run::run_with_executable(
+        "node",
+        &node,
+        &env,
+        Some("suite-alpha"),
+        workspace.path(),
+        &request,
+        || true,
+    )
+    .await;
+    assert_eq!(first["ok"], json!(true), "{first}");
+
+    std::fs::remove_dir_all(&origin).expect("remove origin");
+    let second = skill_run::run_with_executable(
+        "node",
+        &node,
+        &env,
+        Some("suite-beta"),
+        workspace.path(),
+        &request,
+        || true,
+    )
+    .await;
+    assert_eq!(second["ok"], json!(true), "{second}");
+    assert_eq!(second["exitCode"], json!(0));
+    assert_ne!(first["runDirectory"], second["runDirectory"]);
+}
+
 #[tokio::test]
 async fn skill_run_reports_missing_managed_python_and_timeouts() {
     let (_temp, env, revision) = skill_run_fixture(None);
@@ -1695,7 +1774,7 @@ async fn reference_rejection_audit_accepts_only_validated_identity() {
 async fn host_tool_parks_task_until_the_chat_window_resolves_it() {
     let mut fixture = TaskFixture::new("host-activate", "切换桌宠");
     let state = fixture.state();
-    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    let (_send, cancel) = tokio::sync::watch::channel(false);
     let mut guard = fixture.guard.take().unwrap();
     let job = {
         let mut cancel = cancel.clone();
@@ -1856,7 +1935,7 @@ async fn install_verifies_payload_bytes_against_the_ready_request() {
     let task_workspace = fixture.guard().workspace_path().to_path_buf();
     let delivered = inbox::deliver(&task_workspace, &package).unwrap();
 
-    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    let (_send, cancel) = tokio::sync::watch::channel(false);
     let arguments = json!({"requestId": delivered.request_id});
     let mut guard = fixture.guard.take().unwrap();
     let job = {

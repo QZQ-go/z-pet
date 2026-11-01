@@ -24,7 +24,9 @@ Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/
 
 2026-11-02（续二）：D 切片的安装查询半边落地：第 21 个只读应用工具 `suite_package_status` 按 operationId 读取既有 install-jobs 事实源（与外部 CLI 同源），只回 status/suiteId/suiteName/assetCount/errorCode/updatedAt，不含 payload 路径与路由证据；committed 携带套组事实、pending 族保持空值、failed 携带错误码，缺 job 返回 `install-job-not-found`，不触发重投。Rust/worker 双侧合同与测试覆盖。
 
-下一步：B 的受管 Python 交付（发行方式待维护者确认）与验收矩阵补齐；D 的图片侧（supports_request 门控、附件进入作者工程）；C 按 0152 并行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
+2026-11-02（续三）：B 验收矩阵的 Rust 侧补齐：新增 `skill_run_serves_imported_copies_and_multiple_pet_suites`——copy 导入的 Skill 在 origin 目录被删除后仍从注册表快照成功执行（copy 脱离 origin 的核心语义），且同一注册表以不同 suite 身份各拿到独立的钉住快照（runDirectory 不复用）。Rust 548 通过。受管 Python 执行链、global 源与 Windows 实测仍未开始。
+
+下一步：B 的受管 Python 交付（发行方式待维护者确认）与真实受管 Python 执行链；D 的图片侧（supports_request 门控、附件进入作者工程）；C 按 0152 并行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
 
 推荐下一步先交付“就绪检查 + 通用 Skill 资源执行”，同时推进 ZP-2026-0152 的可分发构包器和本计划的图片/安装交接。
 

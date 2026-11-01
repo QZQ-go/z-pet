@@ -8,8 +8,8 @@
 mod constants;
 mod discovery;
 mod frontmatter;
-mod import;
-mod state;
+pub(crate) mod import;
+pub(crate) mod state;
 
 use std::path::{Component, Path, PathBuf};
 
