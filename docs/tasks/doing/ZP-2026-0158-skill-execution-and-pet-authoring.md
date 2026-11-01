@@ -14,6 +14,8 @@ Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/
 
 ## 当前交接摘要
 
+2026-11-01：[ZP-2026-0152](./ZP-2026-0152-zpet-v2-package-assembly-convergence.md) 构包器与共享契约已落地并转入 doing（主仓库 `7ab62987` canonical 校验适配 + `npm run build:authoring`；工具仓库 `df739ff`/`bccdefc` 的 `zpet assemble` / v2 validate / doctor / 可选 rembg），跨仓冒烟通过（含真实 canonical 判定与独立投影断言）。C 的组件与契约半边由此可用；C 剩余为主仓库分发接线（受管 Python 发行决策、组件随包/首启下载、`skill_run` 官方脚本与资产本体）与干净发行环境验收（E），维持上文"下一步"盘点中的 ①② 决策项不变。
+
 2026-10-31：用户要求形成开发计划。任务最初位于 proposed，完成源码调查、阶段拆分和依赖评审。
 
 2026-11-01：用户质疑首版限定 JS 的理由。运行环境建议修订为“通用执行不绑定语言，作者脚本优先复用 Python，Node 保留 Pi 与 canonical 包校验”；先做受管 Python 的双平台最小分发验证，再固定组件方案。
