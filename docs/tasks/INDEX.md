@@ -39,7 +39,8 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0152](./proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) | zpet v2 包组装与导入流程收敛 | 2026-10-31 |
+| [ZP-2026-0152](./proposed/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) | zpet v2 包组装与导入流程收敛 | 2026-11-01 |
+| [ZP-2026-0158](./proposed/ZP-2026-0158-skill-execution-and-pet-authoring.md) | Skill 脚本执行与桌宠自助创作闭环 | 2026-11-01 |
 | [ZP-2026-0130](./proposed/ZP-2026-0130-companion-memory-markdown-context.md) | 桌宠长期记忆与 Markdown 上下文开发计划 | 2026-10-18 |
 | [ZP-2026-0012](./proposed/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策 | 2026-09-12 |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画 Roadmap（RA 系列） | 2026-09-04 |

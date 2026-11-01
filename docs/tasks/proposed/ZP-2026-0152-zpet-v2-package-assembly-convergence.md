@@ -4,7 +4,7 @@ Priority: P2
 Title: zpet v2 包组装与导入流程收敛
 Owner: qzq
 Created: 2026-10-26
-Updated: 2026-10-31
+Updated: 2026-11-01
 Scope: assets, authoring, packaging, tooling
 Source: 手工组装 v2 包时的实测记录（香奈美基础套组）
 Related: docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md, docs/architecture/assets/pet-suite-package-and-asset-store.done.md
@@ -12,6 +12,10 @@ Related: docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md, docs/ar
 # zpet v2 包组装与导入流程收敛
 
 ## 当前交接摘要
+
+2026-11-01 运行环境建议修订：0158 不再把构包器限定为 Node。作者工作优先复用现有 Python 工具，运行环境由应用托管；canonical v2 校验继续复用主应用 TS parser，经独立打包的 Node 适配交接，不在 Python 复制成功判定规则。先验证双平台解释器和必要依赖分发；rembg/模型应与已有透明图构包解耦。此项是用户提出语言选择疑问后的计划建议，具体分发方式仍待验证，未修改工具实现。
+
+2026-10-31 开发计划关联：[ZP-2026-0158](./ZP-2026-0158-skill-execution-and-pet-authoring.md) 将本任务的“已有图片 → 带 persona/lore 与版本的 v2 包 → canonical parser 校验”作为首个桌宠自助创作闭环依赖。本任务继续唯一承接构包器与共享契约实现，0158 负责宿主执行、分发接线、图片和安装交接，不另建平行 builder；具体消费合同见其阶段 A/C。当前仍为 proposed，关联计划不表示实现已启动或独立工具仓库已交付。
 
 2026-10-26 制作香奈美基础套组（7 槽位）时，本地 aigc-platform 未运行，`zpet-hatch generate` 不可用，因此绕开hatch 手工组装 v2 包并成功导入。过程暴露下列工具链缺口；本次产物可用，但该路径不应成为常规做法。待排期收敛。
 
