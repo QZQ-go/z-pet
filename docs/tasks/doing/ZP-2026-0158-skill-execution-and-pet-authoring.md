@@ -36,6 +36,8 @@ Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/
 
 2026-11-02（续八）：D 的 attach→skill_run 端到端集成测试落地——经真实工具分发器（plan + execute_local）把聊天附件交接为 artifact，再用 `skill_run.inputs` 交给真实受管 Node 脚本读取并产出文件，同时断言 `artifactPath` 满足 `inputs` 合同（此前后两者只有各自单测）。这是 E"分离断言"的无 provider 雏形。Rust 553 通过、无编译警告。
 
+2026-11-02（续九）：Windows x64 实测完成——在 QZQ-BRO（cargo 1.95、VS2022 Build Tools）上解压当前分支、放入官方 Node 24.21.0 Windows 二进制后，`cargo test --lib skill_run` 8/8 真实通过（中文/空格路径、超时/取消、workspace inputs、attach→run 端到端、global/import/多宠）；全量 550 通过，11 个失败均为 Pi worker 资源未构建（`resources/pi` 占位），非代码问题。报告见 `docs/material/reports/skill-run-windows-verification-2026-11-02.md`。
+
 下一步（2026-11-02 盘点）：可独立推进的代码工作已全部交付（A、D 完成；B 除受管 Python/批准复用/资产外完成）。剩余全部依赖外部输入，需维护者决定其一即可继续：①B 受管 Python 发行方式（随包 / 首启下载 / 暂缓并把该项标外部阻塞）；②C 构包器归属任务 ZP-2026-0152 仍为 proposed——如同意启动，本会话可按 0152 实现纯 Node 构包器 + 窄 canonical 校验适配，再回填 0158 的 C 与 E；③F 图像服务路线（可继续暂缓，M2 不依赖联网生图）。E 的真实 provider 同轮实测与双平台隔离验收需要在有实际额度与发行包的环境执行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
 
 推荐下一步先交付“就绪检查 + 通用 Skill 资源执行”，同时推进 ZP-2026-0152 的可分发构包器和本计划的图片/安装交接。
@@ -128,7 +130,7 @@ M2 不依赖抠图：现有工具的 rembg 是基础依赖，需要评估拆为�
 - [ ] 明确可编辑工作副本与批准版本的关系，不宣称同用户 chmod 是隔离。支持运行时/脚本兼容诊断、有限审计、版本变化后不混用旧批准。（快照隔离与审计已实现；跨执行批准复用未做。）
 - [ ] 扩展同源同步与检查以支持官方选定脚本/资产，不复制私人适配或凭据；未知同名文件冲突仍拒绝静默接管。（2026-11-02：同步器已支持内置 Skill 的 `scripts/`（仅 .mjs/.js/.py，私有路径与大小校验、链接拒绝、drift 与未管理冲突沿用既有规则，core/app/personal 三目标同步）；资产目录与官方脚本内容本体待 C（构包器）交付后填充。）
 
-**验收**：受管 Python 执行合成作者 Skill，读取邻接 JSON/图片并生成实际产物；已有 JS 适配做同合同回归。copy 后移走原目录仍成功；builtin/import/global 与另一只桌宠都验证；取消、拒绝、资源变化、缺依赖和中文/空格路径覆盖。Windows 仍如实说明现有命令权限，不声称增加了 OS 文件沙箱。
+**验收**：受管 Python 执行合成作者 Skill，读取邻接 JSON/图片并生成实际产物；已有 JS 适配做同合同回归。copy 后移走原目录仍成功；builtin/import/global 与另一只桌宠都验证；取消、拒绝、资源变化、缺依赖和中文/空格路径覆盖。Windows 仍如实说明现有命令权限，不声称增加了 OS 文件沙箱。（2026-11-02：Windows x64 真实实测已完成——QZQ-BRO 上 `cargo test --lib skill_run` 8/8 通过，含中文/空格路径、超时/取消、inputs 与 attach 端到端；证据见 [报告](../../material/reports/skill-run-windows-verification-2026-11-02.md)。受管 Python 执行仍待发行决策。）
 
 ### C. 可分发作者组件（复用 0152）
 
