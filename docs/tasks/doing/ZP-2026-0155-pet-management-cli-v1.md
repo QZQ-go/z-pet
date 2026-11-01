@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠管理 CLI 首版：查询、安装、切换与删除
 Owner: qzq
 Created: 2026-10-31
-Updated: 2026-10-31
+Updated: 2026-11-01
 Scope: external-client, suite-management, main-executor, preferences-lifecycle
 Source: 用户接受轻量桌宠管理 CLI 方向，并要求形成开发文档
 Depends-On: ZP-2026-0153（已完成）；ZP-2026-0154 阶段 A 的删除生命周期基础（仅删除交付依赖）
@@ -13,6 +13,8 @@ Related: docs/tasks/ready/ZP-2026-0154-assistant-space-management-v1.md, docs/ar
 # 桌宠管理 CLI 首版：查询、安装、切换与删除
 
 ## 当前交接摘要
+
+2026-11-01：开工。任务移入 `doing/`，在独立工作树 `.worktrees/zp-2026-0155-pet-management-cli`（分支 `zp-2026-0155-pet-management-cli`）实施。分四个阶段提交：A 契约与套组管理 façade（含提交结果携带 committedRevision 的小幅扩展）；B 原生窄管理通道、main 管理执行器与 `ops:pet-control` 查询/安装兼容；C 切换与删除闭环（含 0154-A 删除依赖切片：canonical 提交边界的助理空间身份保全、任务启动防护与双根探测）；D 集成验收与文档收尾。0154 自身仍位于 `ready/`，其 UI 阶段不受本任务影响。
 
 2026-10-31：用户确认按“轻量管理 CLI，先把查、装、切、删做完整”的方向形成开发文档。本任务位于 `ready/`，当前仅完成调查和实施计划，尚未新增命令或修改运行时代码。用户确认的是首版方向和范围，下文模块拆分、命令拼写与协议字段是实施方案，不是已存在的接口。
 
@@ -119,7 +121,7 @@ UI、内置聊天助手和 main 各自持有 repository service，但复用同�
 
 ### 4. 删除复用 0154 的共同基础
 
-依赖范围见 [ZP-2026-0154：删除前保全与崩溃恢复](./ZP-2026-0154-assistant-space-management-v1.md#删除前保全与崩溃恢复) 与该任务的“活动任务”小节：
+依赖范围见 [ZP-2026-0154：删除前保全与崩溃恢复](../ready/ZP-2026-0154-assistant-space-management-v1.md#删除前保全与崩溃恢复) 与该任务的“活动任务”小节：
 
 - 在 native canonical 提交边界保全已有空间的身份和最后已知名称，覆盖 CAS、登记失败、提交失败、备份恢复、重复提交和重启对账；不能只把保全挂在 CLI 或 UI 删除按钮前。
 - 删除与目标 suite 的新请求、审批等待、正在执行的任务和迟到回包协调；使用共同的 native 生命周期边界，保留已发生操作与成果，不声称取消能回滚外部副作用。
@@ -132,10 +134,10 @@ UI、内置聊天助手和 main 各自持有 repository service，但复用同�
 
 ### A. 契约和领域适配层
 
-- [ ] 复核 0153 安装入口与 0154-A 进度，固定依赖切片、数据根与代码归属。
-- [ ] 固定命令、版本兼容、分页、结果状态、错误和退出码；测试多实例与只支持安装的旧实例。
-- [ ] 建立共享套组管理 façade，补精确结果和外部写请求身份 / 前置条件；UI 语义保持一致。
-- [ ] 固定提交证据与崩溃恢复策略，验证回执缺失 / 淘汰时不会危险重放。
+- [x] 复核 0153 安装入口与 0154-A 进度，固定依赖切片、数据根与代码归属。（2026-11-01：0153 已完成并复核；0154 仍在 `ready/`，删除依赖以本任务先行切片交付，见阶段 C。）
+- [x] 固定命令、版本兼容、分页、结果状态、错误和退出码（`src/suite/pet-management-contract.ts` 冻结；多实例与旧安装实例行为在阶段 B 的 CLI 测试覆盖）。
+- [x] 建立共享套组管理 façade，补精确结果和外部写请求身份 / 前置条件；UI 语义保持一致。（`src/state/pet-suite-management.ts`；`PetPreferencesSubmitOutcome.committed` 携带 `committedRevision`，并修复 pinned 重试必须先做同 operationId 幂等探测的仓库契约缺口。）
+- [ ] 固定提交证据与崩溃恢复策略，验证回执缺失 / 淘汰时不会危险重放。（阶段 C 随执行器恢复路径测试固定。）
 
 交付：契约测试与可注入 fake transport 的领域层；不会把未实现能力对外宣称可用。
 

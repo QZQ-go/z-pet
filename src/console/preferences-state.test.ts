@@ -34,6 +34,7 @@ describe("console preferences state", () => {
 			const outcome = {
 				status: "committed" as const,
 				snapshot: nextPreferences,
+				committedRevision: 0,
 			};
 			// 提交窗口内（含 repository publish 时刻）本地写入标记为 true，结束后恢复 false。
 			expect(wasApplyingLocalWrite).toBe(true);

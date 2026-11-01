@@ -21,6 +21,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0158](./doing/ZP-2026-0158-skill-execution-and-pet-authoring.md) | Skill 脚本执行与桌宠自助创作闭环 | 2026-11-02 |
+| [ZP-2026-0155](./doing/ZP-2026-0155-pet-management-cli-v1.md) | 桌宠管理 CLI 首版：查询、安装、切换与删除 | 2026-11-01 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-25 |
 | [ZP-2026-0036](./doing/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-10-25 |
 
@@ -29,7 +30,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0154](./ready/ZP-2026-0154-assistant-space-management-v1.md) | 桌宠空间管理首版与删除后资料找回 | 2026-10-31 |
-| [ZP-2026-0155](./ready/ZP-2026-0155-pet-management-cli-v1.md) | 桌宠管理 CLI 首版：查询、安装、切换与删除 | 2026-10-31 |
 | [ZP-2026-0126](./ready/ZP-2026-0126-gallery-hide-avatar-derived-assets.md) | 图库隐藏头像衍生资产并默认展示全部来源 | 2026-10-24 |
 | [ZP-2026-0150](./ready/ZP-2026-0150-suite-card-idle-motion-preview.md) | 桌宠套组卡片静息动画预览 | 2026-10-24 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-10-12 |

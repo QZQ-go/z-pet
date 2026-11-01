@@ -18,6 +18,9 @@ function outcomeOf(status: PetPreferencesSubmitOutcome['status'], reason?: strin
   if (status === 'conflict') {
     return { status, snapshot: {} as never, reason: reason ?? 'revision-conflict' };
   }
+  if (status === 'committed') {
+    return { status, snapshot: {} as never, committedRevision: 0 };
+  }
   return { status, snapshot: {} as never };
 }
 

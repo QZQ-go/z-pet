@@ -54,7 +54,7 @@ export interface PetPreferencesMutationPlan {
 }
 
 export type PetPreferencesSubmitOutcome =
-  | { status: 'committed'; snapshot: PetPreferences }
+  | { status: 'committed'; snapshot: PetPreferences; committedRevision: number }
   | { status: 'unchanged'; snapshot: PetPreferences }
   | { status: 'conflict'; snapshot: PetPreferences; reason: string }
   | { status: 'storage-failure'; snapshot: PetPreferences }
@@ -243,6 +243,45 @@ export function createPetPreferencesRepositoryService(
         snapshot: clonePetPreferences(current.preferences),
         reason: 'revision-conflict',
       });
+      /**
+       * ZP-2026-0155：pinned 候选遇到 revision 不匹配时，先以同 operationId 做一次
+       * 幂等探测。已成功提交的 operationId 即使 expectedRevision 已过期也必须按
+       * already-committed 恢复，不能误报冲突（如 commit-outcome-unknown 后的追平）。
+       * 探测携带最新 snapshot 作为 payload：未提交过时 CAS 必然失败（envelope ≥
+       * snapshot > pinned），不会产生副作用；提交过时引擎直接返回原回执。
+       */
+      const probePinnedIdempotency = async (
+        current: PreferencesSnapshot,
+      ): Promise<PetPreferencesSubmitOutcome | null> => {
+        if (pinnedRevision === undefined || current.revision === pinnedRevision) {
+          return null;
+        }
+
+        const probe = await repository.commit({
+          expectedRevision: pinnedRevision,
+          operationId,
+          mutation: {
+            kind: plan.kind,
+            ...(plan.targetSuiteId !== undefined ? { targetSuiteId: plan.targetSuiteId } : {}),
+            fingerprint: computePreferencesMutationFingerprint(plan.fingerprintSource),
+          },
+          nextPreferences: clonePetPreferences(current.preferences),
+        });
+
+        if (probe.status !== 'already-committed') {
+          return conflict(current);
+        }
+
+        await reloadInternal();
+        const latest = snapshot;
+        return latest
+          ? {
+            status: 'committed',
+            snapshot: clonePetPreferences(latest.preferences),
+            committedRevision: probe.receipt.committedRevision,
+          }
+          : { status: 'storage-failure', snapshot: clonePetPreferences(current.preferences) };
+      };
       let attemptsRemaining = maxConflictRetries + 2;
 
       while (attemptsRemaining > 0) {
@@ -254,9 +293,13 @@ export function createPetPreferencesRepositoryService(
         }
 
         // ZP-2026-0151 R4：候选只对发起时的 revision 有效。已发布 revision 推进后
-        // 不能再拿旧候选去匹配新 revision，否则会覆盖其他窗口已提交的设置。
+        // 不能再拿旧候选去匹配新 revision，否则会覆盖其他窗口已提交的设置；
+        // 但同 operationId 已成功提交的例外（幂等恢复，见 probePinnedIdempotency）。
         if (pinnedRevision !== undefined && current.revision !== pinnedRevision) {
-          return conflict(current);
+          const recovered = await probePinnedIdempotency(current);
+          if (recovered) {
+            return recovered;
+          }
         }
 
         let next: PetPreferences;
@@ -297,15 +340,25 @@ export function createPetPreferencesRepositoryService(
               revision: result.receipt.committedRevision,
               preferences: next,
             });
-            return { status: 'committed', snapshot: clonePetPreferences(next) };
+            return {
+              status: 'committed',
+              snapshot: clonePetPreferences(next),
+              // ZP-2026-0155：实际成功提交的 canonical revision；外部管理回执
+              // 必须绑定这一次状态变换，不能用事后 getRevision() 推测。
+              committedRevision: result.receipt.committedRevision,
+            };
           }
           case 'already-committed': {
             // 本 submit 的先前提交已落盘（如 commit-outcome-unknown 后重试）：
-            // reload 追平后按成功返回。
+            // reload 追平后按成功返回；revision 用原回执，不是当前最新值。
             await reloadInternal();
             const latest = snapshot;
             return latest
-              ? { status: 'committed', snapshot: clonePetPreferences(latest.preferences) }
+              ? {
+                status: 'committed',
+                snapshot: clonePetPreferences(latest.preferences),
+                committedRevision: result.receipt.committedRevision,
+              }
               : { status: 'storage-failure', snapshot: clonePetPreferences(current.preferences) };
           }
           case 'revision-conflict': {
