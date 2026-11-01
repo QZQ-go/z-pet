@@ -134,6 +134,8 @@ M2 不依赖抠图：现有工具的 rembg 是基础依赖，需要评估拆为�
 
 2026-11-02：安装状态查询薄入口 `suite_package_status` 已实现（第 21 个应用工具，只读本地执行）；图片消息与工具共存、附件进入作者工程等图片侧仍未开始。
 
+2026-11-02（图片侧调查锚点，供实施直接开工）：worker 半边与普通聊天投影已就绪——`ops/pi/agent.mjs` v6 合同已接受有界图片 parts（≤4 张、每张 8 MiB、文本帧 512 KiB 图片数据 elide、`input` modality 声明防 Pi 静默换占位文本），`pi_transport.rs` 的 v6 请求投影（~L815-929）已做附件元数据校验、data URL 解码、parts 顺序投影与图片字节独立预算，`supports_chat_request`/`supports_image_route` 对全部 wire format 放行。剩余缺口集中在 assistant 任务门控与任务注入：`pi_transport.rs::supports_request`（~L92，`!tools && 无图`）仍把图片轮次整个挡在 assistant task 之外，`streaming/mod.rs`（~L100-111）据此让图片轮次走普通聊天路由（无任务、无应用工具、无 workspace 注入）。实施时应改为按路由能力判断（复用 `supports_chat_request` 语义），并核实 assistant 版 request_v6 构造（见 `pi_transport/tests.rs::request_v6_advertises_tool_families_for_owned_assistant_tasks`）里 system/workspace 注入消息与 user 图片 parts 共存的投影、诊断脱敏（worker 已 elide，native 侧确认）、取消与 512 KiB+图片字节预算贯穿；renderer 侧确认 pet-chat 图片轮次的 UI 不因 assistant task 创建而降级。冻结交接节的 `image-input` 路由感知状态随本切片升 v2 合同。
+
 - [ ] 与 B/C 并行支持图片消息与助理工具共存；既有图片 parts、附件身份、预算、诊断脱敏和取消贯穿 Pi assistant 投影，不能只删除 supports_request 的门控。
 - [ ] 支持经授权的附件进入作者工程、已生成/已有图片供模型有界查看，返回图片及可核对的 artifact 身份；不能把 base64 图片当文本塞进模型或打开任意私有资产路径。
 - [ ] 对实际支持 vision + tool 的路线开启组合能力；不支持的路线明确提示/返回可继续的结果，不静默换模型或丢参考图。区分聊天模型视觉能力与生图模型能力。
