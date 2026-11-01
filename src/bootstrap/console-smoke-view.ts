@@ -24,6 +24,9 @@ export async function mountConsoleSmokeView(root: HTMLElement): Promise<() => vo
 		}
 		if (scenario?.id === "ai-edit") Array.from(root.querySelectorAll<HTMLButtonElement>('[data-ai-model-action="edit"]')).find((button) => button.dataset.configurationId === selectedId)?.click();
 	}
+	if (scenario?.id === "space-management") {
+		root.querySelector<HTMLButtonElement>("[data-space-management-open]")?.click();
+	}
 	const sidebar = url.searchParams.get("sidebar");
 	const toggle = root.querySelector<HTMLButtonElement>("[data-console-sidebar-toggle]");
 	if (!root.querySelector('[role="dialog"]') && (sidebar === "expanded" || sidebar === "collapsed") && toggle

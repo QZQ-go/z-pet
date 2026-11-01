@@ -8,7 +8,7 @@ Updated: 2026-11-01
 Scope: external-client, suite-management, main-executor, preferences-lifecycle
 Source: 用户接受轻量桌宠管理 CLI 方向，并要求形成开发文档
 Depends-On: ZP-2026-0153（已完成）；ZP-2026-0154 阶段 A 的删除生命周期基础（仅删除交付依赖）
-Related: docs/tasks/ready/ZP-2026-0154-assistant-space-management-v1.md, docs/architecture/assets/pet-suite-package-and-asset-store.done.md, docs/architecture/state/preferences-state.done.md
+Related: docs/tasks/verifying/ZP-2026-0154-assistant-space-management-v1.md, docs/architecture/assets/pet-suite-package-and-asset-store.done.md, docs/architecture/state/preferences-state.done.md
 
 # 桌宠管理 CLI 首版：查询、安装、切换与删除
 
@@ -125,7 +125,7 @@ UI、内置聊天助手和 main 各自持有 repository service，但复用同�
 
 ### 4. 删除复用 0154 的共同基础
 
-依赖范围见 [ZP-2026-0154：删除前保全与崩溃恢复](../ready/ZP-2026-0154-assistant-space-management-v1.md#删除前保全与崩溃恢复) 与该任务的“活动任务”小节：
+依赖范围见 [ZP-2026-0154：删除前保全与崩溃恢复](../verifying/ZP-2026-0154-assistant-space-management-v1.md#删除前保全与崩溃恢复) 与该任务的“活动任务”小节：
 
 - 在 native canonical 提交边界保全已有空间的身份和最后已知名称，覆盖 CAS、登记失败、提交失败、备份恢复、重复提交和重启对账；不能只把保全挂在 CLI 或 UI 删除按钮前。
 - 删除与目标 suite 的新请求、审批等待、正在执行的任务和迟到回包协调；使用共同的 native 生命周期边界，保留已发生操作与成果，不声称取消能回滚外部副作用。

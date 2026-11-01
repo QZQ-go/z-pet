@@ -11,6 +11,7 @@ import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferen
 import { type PetGalleryItem, type PetSuite } from "../state/pet-preferences";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import type { PetSuiteActionGroupV2 } from "../suite/pet-action-group-v2";
+import type { AssistantSpaceAdminClient } from "../assistant/assistant-space-client";
 import type { ConsoleSmokeScenarioId } from "./console-smoke-scenarios";
 
 /** 图库 smoke：被默认套组外观引用，用于展示「使用中」锁定态的用户资产。 */
@@ -191,6 +192,16 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 		} : {}),
 	}));
 	if (scenario === "suite-list") preferences.suiteLibrary.suites.push(...suites);
+	if (scenario === "space-management") {
+		for (const [id, name] of [["smoke-suite-space", "夜间陪伴"], ["smoke-suite-absent", "周末散步"]] as const) {
+			preferences.suiteLibrary.suites.push({
+				...structuredClone(template),
+				id,
+				name,
+				provenance: { type: "user" },
+			});
+		}
+	}
 	// 图库 smoke：默认套组始终带用户资产，?view=console-smoke&section=gallery
 	// 与 scenario=gallery-assets 都能看到普通网格、可选 / 锁定 / 系统卡片。
 	seedSmokeGalleryAssets(template);
@@ -230,11 +241,44 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 	}
 }
 
+/** 空间管理 smoke：只服务布局与状态检查，不连接任何真实本机空间。 */
+function createSmokeSpaceAdminClient(): AssistantSpaceAdminClient {
+	const spaceId = (seed: string): string => seed.repeat(64).slice(0, 64);
+	const attached = spaceId("a");
+	const preserved = spaceId("b");
+	const unconfirmed = spaceId("c");
+	const unsafe = spaceId("d");
+	const at = Date.UTC(2026, 9, 31, 12, 30);
+	const location = (id: string): string =>
+		`/Users/qzq/Library/Application Support/z-pet/assistant/${id}/workspace`;
+	return {
+		listSpaces: async () => ({
+			canonical: "ready",
+			revision: 7,
+			truncated: false,
+			unreadableCount: 1,
+			spaces: [
+				{ spaceId: attached, shortId: attached.slice(0, 8), suiteId: "default-suite", name: "猫娘小Z", ownership: "attached", reason: null, workspacePath: location(attached), lastActivityAt: at, activityCoverage: "exact", registeredAt: null, viewable: true },
+				{ spaceId: preserved, shortId: preserved.slice(0, 8), suiteId: "suite-gone", name: "陪伴与创作专用套组——用于检查名称在窄窗口中的省略与菜单", ownership: "preserved", reason: null, workspacePath: location(preserved), lastActivityAt: at - 86_400_000, activityCoverage: "partial", registeredAt: at - 172_800_000, viewable: true },
+				{ spaceId: unconfirmed, shortId: unconfirmed.slice(0, 8), suiteId: null, name: null, ownership: "unconfirmed", reason: "metadata-corrupt", workspacePath: location(unconfirmed), lastActivityAt: null, activityCoverage: "unknown", registeredAt: null, viewable: true },
+				{ spaceId: unsafe, shortId: unsafe.slice(0, 8), suiteId: null, name: null, ownership: "unconfirmed", reason: "unsafe-space", workspacePath: null, lastActivityAt: null, activityCoverage: "unknown", registeredAt: null, viewable: false },
+			],
+		}),
+		probeSuiteSpace: async (suiteId) => suiteId === "smoke-suite-space"
+			? { status: "exists", spaceId: attached, location: location(attached) }
+			: { status: "absent", spaceId: spaceId("0"), location: null },
+		spaceSnapshot: async () => { throw new Error("fixture-read-only"); },
+		openSpaceFolder: async () => { throw new Error("desktop-required"); },
+		openSpaceResult: async () => { throw new Error("desktop-required"); },
+		revealSpaceResult: async () => { throw new Error("desktop-required"); },
+	};
+}
+
 export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenarioId, dark = false) {
 	const storage = createConsoleSmokeStorage();
 	// 套组、图库、动作模板和蓝图场景、dark 主题，以及无 scenario 的默认
 	// smoke 视图都走种子数据；?view=console-smoke&section=gallery 依赖这条路径拿到用户图库条目。
-	if (scenario === undefined || scenario === "suite-list" || scenario === "gallery-assets" || scenario === "gallery-pages" || scenario === "action-templates" || scenario === "blueprint-notices" || dark) {
+	if (scenario === undefined || scenario === "suite-list" || scenario === "space-management" || scenario === "gallery-assets" || scenario === "gallery-pages" || scenario === "action-templates" || scenario === "blueprint-notices" || dark) {
 		await seedPreferences(storage, scenario, dark);
 	}
 	const aiCredentialStore = createMemoryAiCredentialStore();
@@ -309,6 +353,9 @@ export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenario
 		models: ["discovered-companion", "discovered-vision"].map((id) => ({ id, source: "remote" })),
 	});
 	return {
+		...(scenario === "space-management"
+			? { spaceAdminClient: createSmokeSpaceAdminClient() }
+			: {}),
 		appearance: createDefaultPetAppearanceConfig({ ...DEFAULT_BUNDLED_PET_ASSET_SOURCES }),
 		storage, aiCredentialStore, aiSettingsStore, aiConnectionTester, aiModelDiscoverer,
 		aiFailureDiagnosticsProvider: async () => [],

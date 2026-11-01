@@ -1,6 +1,10 @@
 import type { PetConsoleToastController } from "./pet-console-toast";
-import { isTauri } from "@tauri-apps/api/core";
-import { createTauriAssistantClient } from "../assistant/assistant-client";
+import type {
+	AssistantSpaceAdminClient,
+	SuiteSpaceProbe,
+	SuiteSpaceProbeState,
+} from "../assistant/assistant-space-client";
+import { openPetAssistantSpaceWindow } from "../shell/pet-assistant-space-window";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import {
 	type AppDataAssetStoreDriver,
@@ -12,6 +16,7 @@ import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repos
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
+import { clearFloatingMenuPosition, positionFloatingMenu } from "./floating-menu";
 import { projectPetSuitePolicy } from "../state/pet-preferences";
 import {
 	isInstallJobTerminal,
@@ -67,6 +72,9 @@ export interface MountSuitePanelInteractionsOptions {
 	setOpenSuiteMenuId: (menuId: string | null) => void;
 	getPendingDeleteSuiteId: () => string | null;
 	setPendingDeleteSuiteId: (suiteId: string | null) => void;
+	getPendingDeleteSpaceProbe: () => SuiteSpaceProbeState | null;
+	setPendingDeleteSpaceProbe: (probe: SuiteSpaceProbeState | null) => void;
+	spaceAdminClient?: AssistantSpaceAdminClient;
 	getRecentlyImportedSuiteId: () => string | null;
 	setRecentlyImportedSuiteId: (suiteId: string | null) => void;
 	clearGalleryMenu: () => void;
@@ -107,6 +115,9 @@ export function mountSuitePanelInteractions({
 	setOpenSuiteMenuId,
 	getPendingDeleteSuiteId,
 	setPendingDeleteSuiteId,
+	getPendingDeleteSpaceProbe,
+	setPendingDeleteSpaceProbe,
+	spaceAdminClient,
 	getRecentlyImportedSuiteId,
 	setRecentlyImportedSuiteId,
 	clearGalleryMenu,
@@ -392,6 +403,74 @@ export function mountSuitePanelInteractions({
 		if (restoreFocus) {
 			focusSuiteMenuTrigger(pendingSuiteId);
 		}
+	};
+
+	// 删除确认的空间状态来自原生三态探测；未确认不等于没有资料。
+	const probeDeleteSpace = (suiteId: string): void => {
+		if (getPendingDeleteSuiteId() !== suiteId) return;
+		if (!spaceAdminClient) {
+			setPendingDeleteSpaceProbe({
+				suiteId,
+				status: "unknown",
+				spaceId: null,
+				location: null,
+				error: "浏览器预览无法确认本机空间状态。",
+			});
+			syncMarkup();
+			return;
+		}
+		setPendingDeleteSpaceProbe({
+			suiteId,
+			status: "loading",
+			spaceId: null,
+			location: null,
+			error: null,
+		});
+		syncMarkup();
+		void spaceAdminClient.probeSuiteSpace(suiteId).then(
+			(probe: SuiteSpaceProbe) => {
+				if (getPendingDeleteSuiteId() !== suiteId) return;
+				setPendingDeleteSpaceProbe({
+					suiteId,
+					status: probe.status,
+					spaceId: probe.spaceId,
+					location: probe.location,
+					error: null,
+				});
+				syncMarkup();
+			},
+			() => {
+				if (getPendingDeleteSuiteId() !== suiteId) return;
+				setPendingDeleteSpaceProbe({
+					suiteId,
+					status: "unknown",
+					spaceId: null,
+					location: null,
+					error: "空间状态确认失败，可在空间管理中查看。",
+				});
+				syncMarkup();
+			},
+		);
+	};
+
+	const viewDeleteSpace = (): void => {
+		const suiteId = getPendingDeleteSuiteId();
+		const probe = getPendingDeleteSpaceProbe();
+		if (!suiteId || !probe?.spaceId) return;
+		const suite = getPreferences().suiteLibrary.suites.find(
+			(candidate) => candidate.id === suiteId,
+		);
+		void openPetAssistantSpaceWindow({
+			spaceId: probe.spaceId,
+			companionName: suite?.name ?? "桌宠",
+			ownership: "attached",
+		}).catch(() => {
+			setPendingDeleteSpaceProbe({
+				...probe,
+				error: "空间窗口未能打开，请重试。",
+			});
+			syncMarkup();
+		});
 	};
 
 	root.addEventListener("scroll", updateSuiteMenuPosition, {
@@ -893,6 +972,54 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
+			if (actionType === "view-space") {
+				setOpenSuiteMenuId(null);
+				syncSuiteMenuState();
+				focusSuiteMenuTrigger(suiteId);
+				if (!spaceAdminClient) {
+					toastController.show({
+						title: "空间未打开",
+						message: "请在桌面应用中查看空间。",
+					});
+					return;
+				}
+				void spaceAdminClient.probeSuiteSpace(suiteId).then(
+					(probe) => {
+						if (probe.status === "exists" && probe.spaceId) {
+							void openPetAssistantSpaceWindow({
+								spaceId: probe.spaceId,
+								companionName: suite.name,
+								ownership: "attached",
+							}).catch(() => {
+								toastController.show({
+									title: "空间未打开",
+									message: "空间窗口未能打开，请重试。",
+								});
+							});
+							return;
+						}
+						toastController.show(
+							probe.status === "absent"
+								? {
+										title: "还没有空间资料",
+										message: "这只桌宠第一次实际工作后才会有空间。",
+									}
+								: {
+										title: "无法确认空间位置",
+										message: "可在空间管理中查看所有空间。",
+									},
+						);
+					},
+					() => {
+						toastController.show({
+							title: "无法确认空间位置",
+							message: "可在空间管理中查看所有空间。",
+						});
+					},
+				);
+				return;
+			}
+
 			if (
 				actionType !== "delete" ||
 				!canShowSuiteDeleteAction(suite, getPreferences().suiteLibrary)
@@ -903,6 +1030,7 @@ export function mountSuitePanelInteractions({
 			setOpenSuiteMenuId(null);
 			setPendingDeleteSuiteId(suiteId);
 			syncMarkup();
+			probeDeleteSpace(suiteId);
 		});
 	});
 
@@ -912,20 +1040,46 @@ export function mountSuitePanelInteractions({
 		});
 	});
 
-	root.querySelector<HTMLButtonElement>("[data-suite-open-workspace]")?.addEventListener("click", async (event) => {
-		const button = event.currentTarget as HTMLButtonElement;
-		const suiteId = button.dataset.suiteOpenWorkspace;
-		if (!suiteId) return;
-		button.disabled = true;
-		try {
-			if (!isTauri()) throw new Error("desktop-required");
-			await createTauriAssistantClient().openWorkspace(suiteId);
-		} catch {
-			toastController.show({ title: "空间未打开", message: "请在桌面应用中打开助理空间。", tone: "neutral" });
-		} finally {
-			button.disabled = false;
-		}
-	}, { signal });
+	root.querySelectorAll<HTMLElement>("[data-suite-space-action]").forEach((action) => {
+		action.addEventListener("click", () => {
+			const suiteId = getPendingDeleteSuiteId();
+			const probe = getPendingDeleteSpaceProbe();
+			if (!suiteId || !probe) return;
+			const kind = action.dataset.suiteSpaceAction;
+			if (kind === "retry") {
+				probeDeleteSpace(suiteId);
+				return;
+			}
+			if (kind === "view") {
+				viewDeleteSpace();
+				return;
+			}
+			if (kind !== "copy" || !probe.location) return;
+			const clipboard = navigator.clipboard;
+			if (!clipboard?.writeText) {
+				toastController.show({
+					title: "无法复制位置",
+					message: "当前环境不可用剪贴板写入。",
+				});
+				return;
+			}
+			void clipboard.writeText(probe.location).then(
+				() => {
+					toastController.show({
+						title: "位置已复制",
+						message: probe.location ?? "",
+						tone: "success",
+					});
+				},
+				() => {
+					toastController.show({
+						title: "无法复制位置",
+						message: "当前环境不可用剪贴板写入。",
+					});
+				},
+			);
+		}, { signal });
+	});
 
 	deleteConfirmAction?.addEventListener("click", () => {
 		const suiteId = deleteConfirmAction.dataset.suiteDeleteConfirm;
@@ -946,11 +1100,21 @@ export function mountSuitePanelInteractions({
 		}
 
 		void applyLocalPreferenceUpdate(() => preferencesService.deleteSuite(suiteId)).then(
-			(outcome) => {
+			async (outcome) => {
 				if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+					// 提交未成功：保留确认框和已探测到的位置，就地允许重试。
+					const probe = getPendingDeleteSpaceProbe();
+					if (probe?.suiteId === suiteId) {
+						setPendingDeleteSpaceProbe({
+							...probe,
+							error: "删除未提交，套组与空间均未改变，请重试。",
+						});
+						syncMarkup();
+					}
 					toastController.show({ title: "删除失败", message: "套组未删除，请重试。" });
 					return;
 				}
+				const retained = await resolveRetainedSpace(suiteId);
 				// 异步提交窗口内用户可能已把焦点移走：只在确认流程仍持有焦点
 				// （焦点位于删除对话框内）时恢复到稳定的工具条入口，被删卡片
 				// 的菜单入口已随 re-render 消失。
@@ -967,63 +1131,68 @@ export function mountSuitePanelInteractions({
 						.querySelector<HTMLButtonElement>("[data-suite-toolbar-menu-trigger]")
 						?.focus();
 				}
+				if (retained.status === "exists" && retained.spaceId) {
+					toastController.show({
+						title: "桌宠已删除，资料已保留",
+						message: suite.name,
+						tone: "success",
+						durationMs: 6000,
+						action: {
+							label: "查看保留空间",
+							onClick: () => {
+								void openPetAssistantSpaceWindow({
+									spaceId: retained.spaceId!,
+									companionName: suite.name,
+									ownership: "preserved",
+								}).catch(() => {
+									toastController.show({
+										title: "空间未打开",
+										message: "可在空间管理的已保留列表查看。",
+									});
+								});
+							},
+						},
+					});
+					return;
+				}
 				toastController.show({
-					title: "套组已删除",
-					message: suite.name,
+					title: "桌宠已删除",
+					message:
+						retained.status === "absent"
+							? suite.name
+							: "未能确认空间状态；可在空间管理中查看是否仍有资料。",
 					tone: "success",
 				});
 			},
 		);
 	});
 
+	/** 删除已提交后重新探测：只按目录事实报告保留结果，不套用删除前的结论。 */
+	async function resolveRetainedSpace(suiteId: string): Promise<SuiteSpaceProbe> {
+		if (spaceAdminClient) {
+			try {
+				return await spaceAdminClient.probeSuiteSpace(suiteId);
+			} catch {
+				// 回落到删除前已确认的结果，仍不猜测不存在的保留项。
+			}
+		}
+		const probe = getPendingDeleteSpaceProbe();
+		return {
+			status: probe?.suiteId === suiteId ? probe.status : "unknown",
+			spaceId: probe?.suiteId === suiteId ? probe.spaceId : null,
+			location: probe?.location ?? null,
+		} as SuiteSpaceProbe;
+	}
+
 	deleteDialog?.focus();
 }
 
-const SUITE_MENU_VIEWPORT_MARGIN = 8;
-const SUITE_MENU_TRIGGER_OFFSET = 6;
-
 function clearSuiteMenuPosition(menu: HTMLElement): void {
-	menu.style.removeProperty("left");
-	menu.style.removeProperty("top");
+	clearFloatingMenuPosition(menu);
 }
 
 function positionSuiteMenu(trigger: HTMLElement, menu: HTMLElement): void {
-	const triggerRect = trigger.getBoundingClientRect();
-	const menuRect = menu.getBoundingClientRect();
-	const viewportWidth =
-		window.innerWidth || document.documentElement.clientWidth || 0;
-	const viewportHeight =
-		window.innerHeight || document.documentElement.clientHeight || 0;
-	const menuWidth = menuRect.width || menu.offsetWidth;
-	const menuHeight = menuRect.height || menu.offsetHeight;
-
-	const maxLeft = Math.max(
-		SUITE_MENU_VIEWPORT_MARGIN,
-		viewportWidth - menuWidth - SUITE_MENU_VIEWPORT_MARGIN,
-	);
-	const left = clamp(
-		triggerRect.right - menuWidth,
-		SUITE_MENU_VIEWPORT_MARGIN,
-		maxLeft,
-	);
-
-	const preferredTop = triggerRect.bottom + SUITE_MENU_TRIGGER_OFFSET;
-	const topAbove = triggerRect.top - menuHeight - SUITE_MENU_TRIGGER_OFFSET;
-	const maxTop = Math.max(
-		SUITE_MENU_VIEWPORT_MARGIN,
-		viewportHeight - menuHeight - SUITE_MENU_VIEWPORT_MARGIN,
-	);
-	const top =
-		preferredTop > maxTop && topAbove >= SUITE_MENU_VIEWPORT_MARGIN
-			? topAbove
-			: clamp(preferredTop, SUITE_MENU_VIEWPORT_MARGIN, maxTop);
-
-	menu.style.left = `${Math.round(left)}px`;
-	menu.style.top = `${Math.round(top)}px`;
-}
-
-function clamp(value: number, min: number, max: number): number {
-	return Math.min(Math.max(value, min), max);
+	positionFloatingMenu(trigger, menu);
 }
 
 function installOriginLabel(origin: string): string {

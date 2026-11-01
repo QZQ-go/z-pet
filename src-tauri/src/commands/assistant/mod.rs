@@ -10,6 +10,7 @@ mod history_tests;
 pub(crate) mod inbox;
 mod native;
 mod shell;
+pub(crate) mod spaces;
 #[cfg(test)]
 mod tests;
 pub(crate) mod web_search;
@@ -580,6 +581,13 @@ fn begin_task_at_with_chat_origin(
     if !matches!(owner, "pet-chat" | "pet-quick-input") || !valid_id(id) {
         return Err("invalid-task-owner".into());
     }
+    // ZP-2026-0154：已移除身份的陈旧启动请求不得继续作为活动宠执行。
+    // canonical 不可读时无法确认移除，保持现有行为不阻断聊天。
+    if let Some(local_root) = preferences_root.as_deref() {
+        if spaces::suite_removed(local_root, suite_id) {
+            return Err("suite-removed".into());
+        }
+    }
     let state = suite(root, suite_id)?;
     let mut locked = state.lock().map_err(|_| "state-unavailable")?;
     if locked.tasks.iter().any(|t| t.id == id) || !locked.active.is_empty() {
@@ -918,6 +926,8 @@ impl TaskGuard {
             parsed,
             scope_identity: identity,
             target_identity,
+            suite_id: self.suite_id.clone(),
+            preferences_root: self.preferences_root.clone(),
         }))
     }
 
@@ -1231,6 +1241,8 @@ pub(crate) struct PreparedFileOperation {
     parsed: Parsed,
     scope_identity: Identity,
     target_identity: Option<Identity>,
+    suite_id: String,
+    preferences_root: Option<PathBuf>,
 }
 struct ExecutionContext {
     operation_id: String,
@@ -1244,6 +1256,20 @@ struct ExecutionContext {
     read_only: bool,
 }
 impl PreparedFileOperation {
+    /// 已提交的套组移除必须在下一个工具边界生效：保留已产生成果，但不让
+    /// 迟到结果继续作为活动宠写文件或启动命令。
+    fn ensure_suite_current(&self) -> Result<(), &'static str> {
+        let Some(root) = self.preferences_root.as_deref() else {
+            return Ok(());
+        };
+        if !spaces::suite_removed(root, &self.suite_id) {
+            return Ok(());
+        }
+        if let Ok(mut state) = self.state.lock() {
+            state.finish(&self.task_id, "cancelled");
+        }
+        Err("suite-removed")
+    }
     fn prepare(&self, cancelled: &impl Fn() -> bool) -> Result<ExecutionContext, &'static str> {
         let mut state = self.state.lock().map_err(|_| "state-unavailable")?;
         if cancelled() || !state.live(&self.task_id) {
@@ -1388,6 +1414,9 @@ impl PreparedFileOperation {
         result
     }
     pub(crate) fn execute(self, cancelled: impl Fn() -> bool) -> Value {
+        if let Err(code) = self.ensure_suite_current() {
+            return fail(code);
+        }
         let context = match self.prepare(&cancelled) {
             Ok(c) => c,
             Err(e) => return fail(e),
@@ -1404,6 +1433,9 @@ impl PreparedFileOperation {
     pub(crate) async fn execute_async(self, cancel: &mut watch::Receiver<bool>) -> Value {
         if self.parsed.tool != "bash" {
             return self.execute(|| *cancel.borrow());
+        }
+        if let Err(code) = self.ensure_suite_current() {
+            return fail(code);
         }
         let context = match self.prepare(&|| *cancel.borrow()) {
             Ok(c) => c,
@@ -1423,48 +1455,7 @@ impl PreparedFileOperation {
 }
 
 fn snapshot_of(state: &Suite) -> Snapshot {
-    let mut files = Vec::new();
-    let mut stack = vec![(state.workspace.clone(), 0)];
-    let mut visited = 0;
-    while let Some((path, depth)) = stack.pop() {
-        if depth > 20 || visited > files::MAX_SCAN {
-            break;
-        }
-        let Ok(dir) = Directory::open(&path) else {
-            continue;
-        };
-        let Ok(names) = dir.entries() else {
-            continue;
-        };
-        for name in names {
-            visited += 1;
-            let path = path.join(&name);
-            let Ok(info) = files::inspect(&path) else {
-                continue;
-            };
-            if info.directory {
-                stack.push((path, depth + 1));
-            } else {
-                let modified_at = fs::metadata(&path)
-                    .ok()
-                    .and_then(|m| m.modified().ok())
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map_or(0, |d| d.as_millis() as u64);
-                files.push(WorkspaceFile {
-                    path: path.to_string_lossy().into_owned(),
-                    name,
-                    bytes: info.len,
-                    modified_at,
-                });
-            }
-            if files.len() >= 100 {
-                break;
-            }
-        }
-        if files.len() >= 100 {
-            break;
-        }
-    }
+    let mut files = spaces::scan_files(&state.workspace, 100, files::MAX_SCAN, 20).files;
     files.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));
     Snapshot {
         suite_id: state.id.clone(),

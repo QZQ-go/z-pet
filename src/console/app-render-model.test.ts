@@ -17,6 +17,7 @@ import {
 } from "./action-editor-assets-state";
 import { createConsoleRenderModel } from "./app-render-model";
 import { createConsolePreferencesState } from "./preferences-state";
+import { createConsoleSpaceManagementState } from "./space-management";
 import { createConsoleSurfaceState } from "./surface-state";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
 
@@ -101,6 +102,8 @@ describe("console app render model", () => {
 			preferencesState,
 			aiSettingsState,
 			surfaceState,
+			spaceManagementState: createConsoleSpaceManagementState(),
+			spaceManagementAvailable: false,
 			actionEditorPanelState,
 			aiSettingsStore,
 			aiCredentialStore: createMemoryAiCredentialStore(),

@@ -4,6 +4,7 @@ import {
 	type PetGalleryUsageFilter,
 	isPetConsoleSection,
 } from "./panels";
+import type { SuiteSpaceProbeState } from "../assistant/assistant-space-client";
 
 export interface ConsoleSurfaceStateSnapshot {
 	activeSection: PetConsoleSection;
@@ -19,6 +20,7 @@ export interface ConsoleSurfaceStateSnapshot {
 	isDeletingGalleryItems: boolean;
 	openSuiteMenuId: string | null;
 	pendingDeleteSuiteId: string | null;
+	pendingDeleteSpaceProbe: SuiteSpaceProbeState | null;
 	recentlyImportedSuiteId: string | null;
 	isExportingSuitePackage: boolean;
 	isImportingSuitePackage: boolean;
@@ -47,6 +49,7 @@ export interface ConsoleSurfaceStateController {
 	setIsDeletingGalleryItems(isDeleting: boolean): void;
 	setOpenSuiteMenuId(menuId: string | null): void;
 	setPendingDeleteSuiteId(suiteId: string | null): void;
+	setPendingDeleteSpaceProbe(probe: SuiteSpaceProbeState | null): void;
 	setRecentlyImportedSuiteId(suiteId: string | null): void;
 	setIsExportingSuitePackage(isExportingSuitePackage: boolean): void;
 	setIsImportingSuitePackage(isImportingSuitePackage: boolean): void;
@@ -72,6 +75,7 @@ export function createConsoleSurfaceState({
 	let isDeletingGalleryItems = false;
 	let openSuiteMenuId: string | null = null;
 	let pendingDeleteSuiteId: string | null = null;
+	let pendingDeleteSpaceProbe: SuiteSpaceProbeState | null = null;
 	let recentlyImportedSuiteId: string | null = null;
 	let isExportingSuitePackage = false;
 	let isImportingSuitePackage = false;
@@ -94,6 +98,9 @@ export function createConsoleSurfaceState({
 				isDeletingGalleryItems,
 				openSuiteMenuId,
 				pendingDeleteSuiteId,
+				pendingDeleteSpaceProbe: pendingDeleteSpaceProbe
+					? { ...pendingDeleteSpaceProbe }
+					: null,
 				recentlyImportedSuiteId,
 				isExportingSuitePackage,
 				isImportingSuitePackage,
@@ -180,6 +187,12 @@ export function createConsoleSurfaceState({
 		},
 		setPendingDeleteSuiteId(suiteId) {
 			pendingDeleteSuiteId = suiteId;
+			// 目标变了（或关闭确认框）就丢弃旧探测结果，避免为另一只宠展示空间承诺。
+			pendingDeleteSpaceProbe = null;
+		},
+		setPendingDeleteSpaceProbe(probe) {
+			if (probe && pendingDeleteSuiteId !== probe.suiteId) return;
+			pendingDeleteSpaceProbe = probe ? { ...probe } : null;
 		},
 		setRecentlyImportedSuiteId(suiteId) {
 			recentlyImportedSuiteId = suiteId;

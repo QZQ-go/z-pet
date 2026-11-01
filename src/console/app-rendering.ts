@@ -55,6 +55,8 @@ import {
 } from "./action-editor";
 import type { PetActionEditorAssetsPage } from "./action-editor-panel";
 import type { ActionTemplatePanelState } from "./action-editor-assets-state";
+import { renderSpaceManagementWindow, type ConsoleSpaceManagementSnapshot } from "./space-management";
+import type { SuiteSpaceProbeState } from "../assistant/assistant-space-client";
 import { renderActionTemplatesPage } from "./action-templates-page";
 import { createActionTemplatesViewModel } from "./action-templates-view-model";
 import { createActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
@@ -133,6 +135,9 @@ export interface RenderConsoleMarkupOptions {
 	activeActionEditorPreviewMaterialId: string | null;
 	activeActionEditorTriggerToken: string | null;
 	pendingDeleteSuiteId: string | null;
+	spaceManagement: ConsoleSpaceManagementSnapshot;
+	spaceManagementAvailable: boolean;
+	pendingDeleteSpaceProbe: SuiteSpaceProbeState | null;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 	activeActionEditorPickerActionGroupId: string | null;
 	activeActionEditorMaterialManagerActionGroupId: string | null;
@@ -705,6 +710,7 @@ function renderConsoleWorkspaceHeaderActions({
 					"data-suite-import": null,
 				},
 			})}
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-space-management-open>空间管理</button>
 			${renderConsoleWorkspaceHeaderMenuAction({
 				label: "管理套组",
 				icon: null,
@@ -790,6 +796,9 @@ export function renderConsoleMarkup({
 	activeActionEditorPreviewMaterialId,
 	activeActionEditorTriggerToken,
 	pendingDeleteSuiteId,
+	spaceManagement,
+	spaceManagementAvailable,
+	pendingDeleteSpaceProbe,
 	activeActionEditorAssetsPage,
 	activeActionEditorPickerActionGroupId,
 	activeActionEditorMaterialManagerActionGroupId,
@@ -970,7 +979,12 @@ export function renderConsoleMarkup({
 	        })}
 	      </main>
 	      ${materialManagerModalMarkup}
-	      ${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId })}
+	      ${activeSection === "suite" ? renderSpaceManagementWindow({ snapshot: spaceManagement, available: spaceManagementAvailable, fileManagerName: resolveFileManagerName() }) : ""}
+	      ${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId, spaceProbe: pendingDeleteSpaceProbe })}
 	    </div>
 	  `.trim();
+}
+
+function resolveFileManagerName(): string {
+	return typeof navigator !== "undefined" && /mac/i.test(navigator.userAgent) ? "Finder" : "文件管理器";
 }

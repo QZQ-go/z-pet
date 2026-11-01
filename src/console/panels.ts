@@ -15,6 +15,7 @@ import {
 	resolveGalleryItemUsage,
 } from "../gallery/pet-gallery-usage";
 import type { OpenPetGalleryPreviewWindowOptions } from "../shell/pet-gallery-preview-window";
+import type { SuiteSpaceProbeState } from "../assistant/assistant-space-client";
 import {
 	isTemplateSeededSuite,
 	type PetGalleryItem,
@@ -446,9 +447,11 @@ export function canShowSuiteDeleteAction(
 export function renderSuiteDeleteConfirmation({
 	suiteLibrary,
 	pendingDeleteSuiteId,
+	spaceProbe,
 }: {
 	suiteLibrary: PetSuiteLibrary;
 	pendingDeleteSuiteId: string | null;
+	spaceProbe?: SuiteSpaceProbeState | null;
 }): string {
 	const pendingSuite = suiteLibrary.suites.find(
 		(suite) => suite.id === pendingDeleteSuiteId,
@@ -460,6 +463,31 @@ export function renderSuiteDeleteConfirmation({
 
 	const suiteName = escapeHtml(pendingSuite.name);
 	const isDeletingActiveSuite = pendingSuite.id === suiteLibrary.activeSuiteId;
+	const probe =
+		spaceProbe && spaceProbe.suiteId === pendingSuite.id ? spaceProbe : null;
+	const spaceMessage =
+		probe?.status === "exists"
+			? "助理空间文件会保留在本机，可在「空间管理 → 已保留」查看。"
+			: probe?.status === "absent"
+				? "这只桌宠还没有助理空间，不会产生保留项。"
+				: probe?.status === "unknown"
+					? "暂时无法确认助理空间状态；可在空间管理中查看是否仍有资料。"
+					: probe?.status === "loading" || !probe
+						? "正在确认助理空间状态…"
+						: "";
+	const secondaryActions = [
+		probe?.status === "exists"
+			? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-suite-open-workspace="${escapeHtml(pendingSuite.id)}" data-suite-space-action="view">查看空间</button>`
+			: "",
+		probe?.status === "unknown"
+			? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-suite-space-action="retry">重新确认</button>`
+			: "",
+		probe?.location
+			? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-suite-space-action="copy">复制位置</button>`
+			: "",
+	]
+		.filter(Boolean)
+		.join("");
 
 	return `
 		<div class="pet-ui-modal pet-console-suite-delete-modal" data-suite-delete-modal>
@@ -468,13 +496,14 @@ export function renderSuiteDeleteConfirmation({
 				<div class="pet-ui-dialog__copy">
 					<p class="pet-ui-dialog__eyebrow">Delete Suite</p>
 					<h3 id="suite-delete-title" class="pet-ui-dialog__title">删除「${suiteName}」？</h3>
-					<p class="pet-ui-dialog__body">此操作会从本机套组列表移除「${suiteName}」。助理空间和工作成果会保留在本机。删除前可打开空间保存位置；新桌宠不会继承这些资料或权限。</p>
+					<p class="pet-ui-dialog__body">桌宠将从套组列表移除。${spaceMessage}新桌宠不会继承这些资料或权限。</p>
 					${isDeletingActiveSuite ? '<p class="pet-ui-dialog__body">删除后会自动切换到其他套组。</p>' : ""}
+					${probe?.error ? `<p class="pet-ui-dialog__body pet-console-suite-delete__error" role="status">${escapeHtml(probe.error)}</p>` : ""}
+					${secondaryActions ? `<div class="pet-console-suite-delete__secondary">${secondaryActions}</div>` : ""}
 				</div>
 				<div class="pet-ui-dialog__actions pet-ui-dialog__actions--comfortable">
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-open-workspace="${escapeHtml(pendingSuite.id)}">打开保留空间</button>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-delete-cancel>取消</button>
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonDanger}" type="button" data-suite-delete-confirm="${escapeHtml(pendingSuite.id)}">确认删除</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonDanger}" type="button" data-suite-delete-confirm="${escapeHtml(pendingSuite.id)}">删除桌宠</button>
 				</div>
 			</div>
 		</div>
@@ -551,6 +580,15 @@ export function renderPetSuitePanel({
 											`.trim()
 											: ""
 									}
+									<button
+										class="${PET_CONSOLE_UI_CLASSES.menuItem}"
+										type="button"
+										data-suite-action="view-space"
+										data-suite-id="${suiteId}"
+										role="menuitem"
+									>
+										查看空间
+									</button>
 									<button
 										class="${PET_CONSOLE_UI_CLASSES.menuItem}"
 										type="button"

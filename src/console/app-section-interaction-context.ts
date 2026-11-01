@@ -20,6 +20,7 @@ import type {
 } from "./ai-settings-wiring";
 import type { MountActiveConsoleSectionInteractionsOptions } from "./app-section-interactions";
 import type { PetConsoleToastController } from "./pet-console-toast";
+import type { AssistantSpaceAdminClient } from "../assistant/assistant-space-client";
 import type { ConsolePreferencesStateController } from "./preferences-state";
 import type { ConsoleSurfaceStateController } from "./surface-state";
 import { resolvePlatformOs } from "../pet-app/runtime-environment";
@@ -59,6 +60,7 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 	syncMarkup: () => void;
 	actionEditorOncePreviewLifecycle: ActionEditorOncePreviewLifecycleController;
 	toastController: PetConsoleToastController;
+	spaceAdminClient?: AssistantSpaceAdminClient;
 }
 
 export function createConsoleSectionInteractionMountOptions({
@@ -86,6 +88,7 @@ export function createConsoleSectionInteractionMountOptions({
 	syncMarkup,
 	actionEditorOncePreviewLifecycle,
 	toastController,
+	spaceAdminClient,
 }: CreateConsoleSectionInteractionMountOptionsOptions): MountActiveConsoleSectionInteractionsOptions {
 	const aiState = aiSettingsState.getSnapshot();
 	const surfaceSnapshot = surfaceState.getSnapshot();
@@ -187,6 +190,10 @@ export function createConsoleSectionInteractionMountOptions({
 		getPendingDeleteSuiteId: () =>
 			surfaceState.getSnapshot().pendingDeleteSuiteId,
 		setPendingDeleteSuiteId: surfaceState.setPendingDeleteSuiteId,
+		getPendingDeleteSpaceProbe: () =>
+			surfaceState.getSnapshot().pendingDeleteSpaceProbe,
+		setPendingDeleteSpaceProbe: surfaceState.setPendingDeleteSpaceProbe,
+		spaceAdminClient,
 		setActiveSection: surfaceState.setActiveSection,
 		getRecentlyImportedSuiteId: () =>
 			surfaceState.getSnapshot().recentlyImportedSuiteId,

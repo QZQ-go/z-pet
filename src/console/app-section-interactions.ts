@@ -75,6 +75,10 @@ import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persis
 import { hasAddedAiChatModel } from "../ai/ai-first-run-setup";
 import type { PetConsoleAiAuthStatusRunner } from "./ai-settings-wiring";
 import type { GalleryDeleteRequest } from "./surface-state";
+import type {
+	AssistantSpaceAdminClient,
+	SuiteSpaceProbeState,
+} from "../assistant/assistant-space-client";
 
 type PetConsoleAiConnectionTester = (
 	input: AiSettingsSnapshot,
@@ -248,6 +252,9 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setOpenSuiteMenuId: (menuId: string | null) => void;
 	getPendingDeleteSuiteId: () => string | null;
 	setPendingDeleteSuiteId: (suiteId: string | null) => void;
+	getPendingDeleteSpaceProbe: () => SuiteSpaceProbeState | null;
+	setPendingDeleteSpaceProbe: (probe: SuiteSpaceProbeState | null) => void;
+	spaceAdminClient?: AssistantSpaceAdminClient;
 	setActiveSection: (section: PetConsoleSection) => void;
 	getRecentlyImportedSuiteId: () => string | null;
 	setRecentlyImportedSuiteId: (suiteId: string | null) => void;
@@ -345,6 +352,9 @@ export function mountActiveConsoleSectionInteractions({
 	setOpenSuiteMenuId,
 	getPendingDeleteSuiteId,
 	setPendingDeleteSuiteId,
+	getPendingDeleteSpaceProbe,
+	setPendingDeleteSpaceProbe,
+	spaceAdminClient,
 	setActiveSection,
 	getRecentlyImportedSuiteId,
 	setRecentlyImportedSuiteId,
@@ -701,6 +711,9 @@ export function mountActiveConsoleSectionInteractions({
 			setOpenSuiteMenuId,
 			getPendingDeleteSuiteId,
 			setPendingDeleteSuiteId,
+			getPendingDeleteSpaceProbe,
+			setPendingDeleteSpaceProbe,
+			spaceAdminClient,
 			getRecentlyImportedSuiteId,
 			setRecentlyImportedSuiteId,
 			clearGalleryMenu: () => {

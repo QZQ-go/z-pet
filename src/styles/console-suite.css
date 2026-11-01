@@ -450,3 +450,186 @@
 .pet-console-suite-card h3 {
   font-size: 18px;
 }
+
+/* 空间管理（ZP-2026-0154）：共享二级窗口内只有一条全宽行列表滚动域。 */
+.pet-console-space-window {
+  --pet-ui-secondary-window-width: min(760px, 100%);
+}
+
+.pet-console-space-window__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.pet-console-space-window__body {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-height: 0;
+  max-height: min(68vh, 620px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pet-console-space-group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pet-console-space-group__header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pet-console-space-group__title {
+  margin: 0;
+  color: var(--pet-ui-text-subtle);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.pet-console-space-group__count {
+  color: var(--pet-ui-text-subtle);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-console-space-group__empty {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--pet-ui-border);
+  border-radius: 10px;
+  color: var(--pet-ui-text-subtle);
+  font-size: 13px;
+}
+
+.pet-console-space-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pet-console-space-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 10px;
+  background: var(--pet-ui-bg);
+}
+
+.pet-console-space-row[data-space-ownership="unconfirmed"] {
+  border-style: dashed;
+}
+
+.pet-console-space-row__identity {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pet-console-space-row__name {
+  overflow: hidden;
+  color: var(--pet-ui-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-console-space-row__meta {
+  overflow: hidden;
+  color: var(--pet-ui-text-subtle);
+  font-size: 12px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-console-space-row__actions {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 行菜单挂在滚动容器外，位置由交互层按视口写入。 */
+.pet-console-space-row__menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  max-width: calc(100vw - 16px);
+}
+
+.pet-console-space-notes {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 8px;
+  background: var(--pet-ui-surface-inset);
+}
+
+.pet-console-space-notes p {
+  margin: 0;
+  color: var(--pet-ui-text-subtle);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.pet-console-space-empty,
+.pet-console-space-error {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 22px 4px;
+  color: var(--pet-ui-text-subtle);
+  font-size: 13px;
+}
+
+.pet-console-space-empty p,
+.pet-console-space-error p {
+  margin: 0;
+}
+
+.pet-console-space-empty span {
+  font-size: 12px;
+}
+
+.pet-console-space-error__code {
+  color: var(--pet-ui-text-subtle);
+  font-family: var(--pet-ui-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+
+@media (max-width: 700px) {
+  .pet-console-space-row {
+    gap: 8px;
+  }
+
+  .pet-console-space-row__identity {
+    flex: 1 1 auto;
+  }
+
+  .pet-console-space-row__actions {
+    flex: none;
+  }
+
+  .pet-console-space-window__body {
+    max-height: min(62vh, 520px);
+  }
+}

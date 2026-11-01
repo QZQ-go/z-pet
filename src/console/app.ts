@@ -27,6 +27,15 @@ import {
 	type InstalledAssetStoreIndex,
 } from "../asset-store/pet-installed-asset-store";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
+import {
+	createTauriSpaceAdminClient,
+	type AssistantSpaceAdminClient,
+} from "../assistant/assistant-space-client";
+import {
+	createConsoleSpaceManagementState,
+	mountSpaceManagementInteractions,
+} from "./space-management";
+import { openPetAssistantSpaceWindow } from "../shell/pet-assistant-space-window";
 import { createPetConsoleToastController } from "./pet-console-toast";
 import { mountPetTheme } from "../pet-theme";
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
@@ -122,6 +131,8 @@ interface MountPetConsoleAppOptions {
 	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
 	licenseNoticesRevealer?: () => Promise<void>;
 	appUpdateService?: AppUpdateService;
+	/** 空间管理客户端；桌面默认走原生，smoke / 测试可注入隔离实现。 */
+	spaceAdminClient?: AssistantSpaceAdminClient;
 }
 
 async function revealBundledLicenseNotices(): Promise<void> {
@@ -173,6 +184,7 @@ export async function mountPetConsoleApp(
 		appDataAssetStoreDriver,
 		licenseNoticesRevealer = revealBundledLicenseNotices,
 		appUpdateService: appUpdateServiceOption,
+		spaceAdminClient: spaceAdminClientOption,
 	}: MountPetConsoleAppOptions,
 ): Promise<() => void> {
 	const url = new URL(window.location.href);
@@ -344,6 +356,10 @@ export async function mountPetConsoleApp(
 	consoleToastHost.dataset.consoleToastHost = "true";
 	root.replaceChildren(consoleMarkupHost, consoleToastHost);
 	const toastController = createPetConsoleToastController(consoleToastHost);
+	const spaceAdminClient = spaceAdminClientOption
+		?? (hasTauriRuntime() ? createTauriSpaceAdminClient() : undefined);
+	const spaceManagementState = createConsoleSpaceManagementState();
+	let spaceManagementBinding: AbortController | undefined;
 	const cleanupPersistenceErrors = mountPreferencesPersistenceErrorHandlers(() => {
 		syncMarkup();
 		toastController.show({
@@ -447,17 +463,30 @@ export async function mountPetConsoleApp(
 		},
 	);
 
+	function spaceManagementSignal(): AbortSignal {
+		spaceManagementBinding?.abort();
+		spaceManagementBinding = new AbortController();
+		return spaceManagementBinding.signal;
+	}
+
 	function renderCurrentConsoleMarkup(): string {
 		if (hasAddedAiChatModel(aiSettingsStore)) {
 			aiSettingsState.setAiFirstRunSetupView(null);
 		}
-		windowShell.setSection(surfaceState.getSnapshot().activeSection);
+		// 管理面属于套组页；离开时关闭，避免其他 section 挂着一个失效的模态窗口。
+		const section = surfaceState.getSnapshot().activeSection;
+		if (section !== "suite" && spaceManagementState.getSnapshot().open) {
+			spaceManagementState.close();
+		}
+		windowShell.setSection(section);
 		return renderConsoleMarkup({
 			windowShell: windowShell.getSnapshot(),
 			...createConsoleRenderModel({
 				preferencesState,
 				aiSettingsState,
 				surfaceState,
+				spaceManagementState,
+				spaceManagementAvailable: Boolean(spaceAdminClient),
 				actionEditorPanelState,
 				aiSettingsStore,
 				aiCredentialStore,
@@ -476,6 +505,7 @@ export async function mountPetConsoleApp(
 		const navigationHadFocus = root.contains(document.activeElement) && document.activeElement?.closest("[data-console-nav], [data-console-current-suite]");
 		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
 		actionEditorOncePreviewLifecycle.clear();
+		spaceManagementBinding?.abort();
 
 		consoleMarkupHost.innerHTML = renderCurrentConsoleMarkup();
 		windowShell.syncAfterRender();
@@ -534,8 +564,24 @@ export async function mountPetConsoleApp(
 				syncMarkup,
 				actionEditorOncePreviewLifecycle,
 				toastController,
+				spaceAdminClient,
 			}),
 		);
+
+		mountSpaceManagementInteractions({
+			root,
+			signal: spaceManagementSignal(),
+			controller: spaceManagementState,
+			client: spaceAdminClient,
+			syncMarkup,
+			toastController,
+			openSpace: openPetAssistantSpaceWindow,
+			copyText: (text) => {
+				const clipboard = navigator.clipboard;
+				if (!clipboard?.writeText) return Promise.reject(new Error("clipboard-unavailable"));
+				return clipboard.writeText(text);
+			},
+		});
 
 		mountLocalDiagnosticCopyAction();
 		restoreAiOverviewUiPosition(root, aiOverviewPosition);
@@ -714,6 +760,7 @@ export async function mountPetConsoleApp(
 	return () => {
 		consoleDisposed = true;
 		unsubscribeAiSettings?.();
+		spaceManagementBinding?.abort();
 		windowShell.destroy();
 		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
 		actionEditorOncePreviewLifecycle.clear();

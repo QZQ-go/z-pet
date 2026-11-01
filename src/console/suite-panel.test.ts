@@ -15,6 +15,7 @@ vi.mock('../state/pet-suite-local-id', () => ({
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import type { InstallJobSummary } from "../suite/pet-install-job-client";
+import type { AssistantSpaceAdminClient } from "../assistant/assistant-space-client";
 import { sanitizeRestConfig } from "../state/pet-preferences-sanitizers";
 import { loadPetPreferences,
 	DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
@@ -46,6 +47,15 @@ const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
+
+const { openPetAssistantSpaceWindowMock } = vi.hoisted(() => ({
+	openPetAssistantSpaceWindowMock: vi.fn(async () => undefined),
+}));
+
+vi.mock("../shell/pet-assistant-space-window", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../shell/pet-assistant-space-window")>();
+	return { ...actual, openPetAssistantSpaceWindow: openPetAssistantSpaceWindowMock };
+});
 
 function createImportedSuiteFixture(id: string, name: string) {
 	return {
@@ -640,9 +650,10 @@ describe("suite-panel", () => {
 		).toEqual(["default-suite"]);
 		expect(root.querySelector('[data-suite-card="suite-bunny"]')).toBeNull();
 		expect(root.querySelector("[data-suite-delete-dialog]")).toBeNull();
+		// 未注入空间客户端：不承诺“资料已保留”，只报告删除完成与未确认状态。
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "套组已删除",
-			message: "棉花兔",
+			title: "桌宠已删除",
+			message: "未能确认空间状态；可在空间管理中查看是否仍有资料。",
 			tone: "success",
 		});
 	});
@@ -1607,6 +1618,264 @@ describe("suite-panel", () => {
 		expect(root.querySelector<HTMLInputElement>('[data-traits-setting="name"]')?.value).toBe("夜巡狐");
 		expect(root.querySelector<HTMLTextAreaElement>('[data-traits-setting="personality"]')?.value).toContain("幽默 82");
 		expect(root.querySelector<HTMLTextAreaElement>('[data-traits-setting="memorySummary"]')?.value).toBe("喜欢夜间巡逻。");
+	});
+
+
+	const SPACE_ID = "a".repeat(64);
+
+	function createSpaceAdminClient(
+		overrides: Partial<AssistantSpaceAdminClient> = {},
+	): AssistantSpaceAdminClient {
+		return {
+			listSpaces: vi.fn(async () => ({
+				canonical: "ready" as const,
+				revision: 1,
+				spaces: [],
+				truncated: false,
+				unreadableCount: 0,
+			})),
+			probeSuiteSpace: vi.fn(async () => ({
+				status: "absent" as const,
+				spaceId: SPACE_ID,
+				location: null,
+			})),
+			spaceSnapshot: vi.fn(),
+			openSpaceFolder: vi.fn(async () => undefined),
+			openSpaceResult: vi.fn(async () => undefined),
+			revealSpaceResult: vi.fn(async () => undefined),
+			...overrides,
+		} as unknown as AssistantSpaceAdminClient;
+	}
+
+	function openSuiteDeleteDialog(root: HTMLElement): void {
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')
+			?.click();
+		root
+			.querySelector<HTMLElement>('[data-suite-card="suite-bunny"]')
+			?.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')
+			?.click();
+	}
+
+	function toastCalls(): Array<{
+		title?: string;
+		message?: string;
+		tone?: string;
+		action?: { label: string; onClick(): void };
+	}> {
+		const calls = toastControllerShowMock.mock.calls as unknown as Array<
+			[Record<string, unknown>]
+		>;
+		return calls.map(
+			(call) => call[0] as { title?: string; message?: string; tone?: string; action?: { label: string; onClick(): void } },
+		);
+	}
+
+	it("only promises retained files when the native probe confirms a space", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage, "suite-bunny");
+		const spaceAdminClient = createSpaceAdminClient({
+			probeSuiteSpace: vi.fn(async () => ({
+				status: "exists" as const,
+				spaceId: SPACE_ID,
+				location: "/spaces/a/workspace",
+			})),
+		});
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			spaceAdminClient,
+		});
+		openSuitePanel(root);
+
+		openSuiteDeleteDialog(root);
+		await flushMicrotasks(6);
+		const dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
+		if (!dialog) throw new Error("Expected suite delete confirmation dialog to mount");
+		expect(dialog.textContent).toContain("助理空间文件会保留在本机");
+		expect(dialog.textContent).toContain("可在「空间管理 → 已保留」查看");
+		expect(dialog.textContent).not.toContain("还没有助理空间");
+		expect(dialog.textContent).not.toContain("确认助理空间状态");
+		expect(spaceAdminClient.probeSuiteSpace).toHaveBeenCalledWith("suite-bunny");
+		expect(dialog.querySelector("[data-suite-space-action='copy']")).not.toBeNull();
+
+		dialog.querySelector<HTMLButtonElement>("[data-suite-open-workspace]")?.click();
+		await flushMicrotasks(4);
+		expect(openPetAssistantSpaceWindowMock).toHaveBeenCalledWith({
+			spaceId: SPACE_ID,
+			companionName: "棉花兔",
+			ownership: "attached",
+		});
+
+		root.querySelector<HTMLButtonElement>("[data-suite-delete-confirm]")?.click();
+		await flushMicrotasks(18);
+		const retained = toastCalls().find(
+			(toast) => toast.title === "桌宠已删除，资料已保留",
+		);
+		expect(retained).toMatchObject({ message: "棉花兔", tone: "success" });
+		expect(typeof retained?.action?.onClick).toBe("function");
+		retained?.action?.onClick();
+		await flushMicrotasks(3);
+		expect(openPetAssistantSpaceWindowMock).toHaveBeenLastCalledWith({
+			spaceId: SPACE_ID,
+			companionName: "棉花兔",
+			ownership: "preserved",
+		});
+	});
+
+	it("does not invent a retained space when the probe confirms none", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage, "suite-bunny");
+		const spaceAdminClient = createSpaceAdminClient();
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			spaceAdminClient,
+		});
+		openSuitePanel(root);
+
+		openSuiteDeleteDialog(root);
+		await flushMicrotasks(6);
+		const dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
+		if (!dialog) throw new Error("Expected suite delete confirmation dialog to mount");
+		expect(dialog.textContent).toContain("还没有助理空间");
+		expect(dialog.textContent).not.toContain("资料会保留");
+		expect(dialog.querySelector("[data-suite-open-workspace]")).toBeNull();
+
+		root.querySelector<HTMLButtonElement>("[data-suite-delete-confirm]")?.click();
+		await flushMicrotasks(18);
+		expect(toastCalls()).toContainEqual({
+			title: "桌宠已删除",
+			message: "棉花兔",
+			tone: "success",
+		});
+		expect(openPetAssistantSpaceWindowMock).not.toHaveBeenCalled();
+	});
+
+	it("keeps an unconfirmed space state retryable instead of treating it as absent", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage, "suite-bunny");
+		const probeSuiteSpace = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("native unavailable"))
+			.mockResolvedValue({
+				status: "absent",
+				spaceId: SPACE_ID,
+				location: null,
+			});
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			spaceAdminClient: createSpaceAdminClient({ probeSuiteSpace }),
+		});
+		openSuitePanel(root);
+
+		openSuiteDeleteDialog(root);
+		await flushMicrotasks(6);
+		let dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
+		if (!dialog) throw new Error("Expected suite delete confirmation dialog to mount");
+		expect(dialog.textContent).toContain("暂时无法确认助理空间状态");
+		expect(dialog.textContent).toContain("空间状态确认失败");
+		expect(dialog.querySelector("[data-suite-open-workspace]")).toBeNull();
+		expect(dialog.querySelector("[data-suite-space-action='copy']")).toBeNull();
+		const retry = dialog.querySelector<HTMLButtonElement>(
+			"[data-suite-space-action='retry']",
+		);
+		expect(retry).not.toBeNull();
+
+		retry?.click();
+		await flushMicrotasks(8);
+		dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
+		expect(dialog?.textContent).toContain("还没有助理空间");
+		expect(dialog?.textContent).not.toContain("空间状态确认失败");
+	});
+
+	it("opens the selected suite space from its card menu without switching pets", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage);
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			spaceAdminClient: createSpaceAdminClient({
+				probeSuiteSpace: vi.fn(async () => ({
+					status: "exists" as const,
+					spaceId: SPACE_ID,
+					location: "/spaces/a/workspace",
+				})),
+			}),
+		});
+		openSuitePanel(root);
+		const activeBefore = readSandboxPreferences(storage).suiteLibrary.activeSuiteId;
+
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')
+			?.click();
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-suite-action="view-space"][data-suite-id="suite-bunny"]',
+			)
+			?.click();
+		await flushMicrotasks(10);
+
+		expect(openPetAssistantSpaceWindowMock).toHaveBeenCalledWith({
+			spaceId: SPACE_ID,
+			companionName: "棉花兔",
+			ownership: "attached",
+		});
+		expect(readSandboxPreferences(storage).suiteLibrary.activeSuiteId).toBe(
+			activeBefore,
+		);
+	});
+
+	it("opens space management from the suite header and keeps its entry at zero spaces", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage);
+		const listSpaces = vi.fn(async () => ({
+			canonical: "ready" as const,
+			revision: 2,
+			spaces: [],
+			truncated: false,
+			unreadableCount: 0,
+		}));
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			spaceAdminClient: createSpaceAdminClient({ listSpaces }),
+		});
+		openSuitePanel(root);
+
+		const entry = root.querySelector<HTMLButtonElement>(
+			"[data-space-management-open]",
+		);
+		expect(entry?.textContent).toBe("空间管理");
+		// 管理套组菜单不重复承载空间管理。
+		expect(
+			root.querySelector("[data-suite-toolbar-menu]")?.textContent,
+		).not.toContain("空间管理");
+
+		entry?.click();
+		await flushMicrotasks(12);
+		expect(listSpaces).toHaveBeenCalledOnce();
+		const modal = root.querySelector<HTMLElement>("[data-space-management-modal]");
+		expect(modal).not.toBeNull();
+		expect(modal?.textContent).toContain("还没有空间资料");
+
+		root.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(root.querySelector("[data-space-management-modal]")).toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector("[data-space-management-open]"),
+		);
 	});
 
 });

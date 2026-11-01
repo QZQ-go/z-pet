@@ -9,6 +9,7 @@ import { getConsoleAiModelOptions } from "./ai-settings-wiring";
 import type { RenderConsoleMarkupOptions } from "./app-rendering";
 import type { ConsolePreferencesStateController } from "./preferences-state";
 import type { ConsoleSurfaceStateController } from "./surface-state";
+import type { ConsoleSpaceManagementController } from "./space-management";
 import type { AppUpdateService } from "../update/app-update-service";
 import { normalizeAiModelOverviewFilters } from "./ai-settings-model-overview";
 
@@ -30,6 +31,8 @@ export interface CreateConsoleRenderModelOptions {
 	preferencesState: ConsolePreferencesStateController;
 	aiSettingsState: ConsoleAiSettingsStateController;
 	surfaceState: ConsoleSurfaceStateController;
+	spaceManagementState: ConsoleSpaceManagementController;
+	spaceManagementAvailable: boolean;
 	actionEditorPanelState: ActionEditorPanelState;
 	/** AI 持久化 ready 时必有；degraded 时缺省并传 aiPersistenceFailureReason。 */
 	aiSettingsStore?: AiSettingsStore;
@@ -45,6 +48,8 @@ export function createConsoleRenderModel({
 	preferencesState,
 	aiSettingsState,
 	surfaceState,
+	spaceManagementState,
+	spaceManagementAvailable,
 	actionEditorPanelState,
 	aiSettingsStore,
 	aiCredentialStore,
@@ -150,6 +155,9 @@ export function createConsoleRenderModel({
 		blueprintWorkspaceState: actionEditorPanelState.blueprintWorkspaceState,
 		actionTemplateState: actionEditorPanelState.actionTemplateState,
 		pendingDeleteSuiteId: surfaceSnapshot.pendingDeleteSuiteId,
+		spaceManagement: spaceManagementState.getSnapshot(),
+		spaceManagementAvailable,
+		pendingDeleteSpaceProbe: surfaceSnapshot.pendingDeleteSpaceProbe,
 		activeActionEditorAssetsPage: actionEditorPanelState.activeAssetsPage,
 		activeActionEditorPickerActionGroupId:
 			actionEditorPanelState.activePickerActionGroupId,

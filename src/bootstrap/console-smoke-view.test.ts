@@ -37,7 +37,22 @@ describe("console smoke scenarios", () => {
 	it.each(CONSOLE_SMOKE_SCENARIOS)("opens $id through its advertised URL", async (scenario) => {
 		const root = await mount(consoleSmokeScenarioHref(scenario.id));
 		expect(root.querySelector(`[data-console-workspace="${scenario.section}"]`)).not.toBeNull();
-		if (scenario.id === "suite-list") {
+		if (scenario.id === "space-management") {
+			await flushMicrotasks(6);
+			expect(root.querySelector("[data-space-management-modal]")).not.toBeNull();
+			expect(root.querySelectorAll("[data-space-management-row]")).toHaveLength(4);
+			expect(root.querySelector('[data-space-management-row][data-space-ownership="attached"]')?.textContent).toContain("猫娘小Z");
+			const menuTrigger = root.querySelector<HTMLButtonElement>("[data-space-management-menu-trigger]")!;
+			menuTrigger.click();
+			expect(root.querySelector("[data-space-management-menu]")?.hasAttribute("hidden")).toBe(false);
+			const modal = root.querySelector("[data-space-management-modal]")!;
+			const escape = () => modal.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+			escape();
+			expect(root.querySelector("[data-space-management-menu]")?.hasAttribute("hidden")).toBe(true);
+			escape();
+			expect(root.querySelector("[data-space-management-modal]")).toBeNull();
+			expect(document.activeElement).toBe(root.querySelector("[data-space-management-open]"));
+		} else if (scenario.id === "suite-list") {
 			expect(root.querySelectorAll("[data-suite-card]")).toHaveLength(7);
 			expect(root.querySelector('[data-suite-card="smoke-suite-3"]')?.textContent).toContain("无预览");
 		} else if (scenario.id === "gallery-assets") {

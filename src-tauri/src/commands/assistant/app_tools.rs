@@ -1909,6 +1909,27 @@ impl PreparedAppOperation {
             local,
             audit_context,
         } = self;
+        // ZP-2026-0154：已提交移除的套组不能在下一个应用工具边界继续执行。
+        // 只处理目标 suite，保留已发生操作；canonical 不可读时不做猜测。
+        if let Some(context) = local.as_ref() {
+            if let (Some(suite_id), Some(root)) =
+                (context.suite_id.as_deref(), context.preferences_root.as_deref())
+            {
+                if super::spaces::suite_removed(root, suite_id) {
+                    if let Ok(mut locked) = state.lock() {
+                        locked.finish(&task_id, "cancelled");
+                    }
+                    return record_app_result(
+                        &state,
+                        &task_id,
+                        &tool,
+                        &operation_id,
+                        &audit_context,
+                        fail("suite-removed"),
+                    );
+                }
+            }
+        }
         let result = match plan {
             AppToolPlan::Local(execution) => {
                 let context = local.unwrap_or(LocalContext {

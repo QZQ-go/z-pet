@@ -41,6 +41,7 @@ describe("console surface state", () => {
 			isDeletingGalleryItems: false,
 			openSuiteMenuId: "suite-1",
 			pendingDeleteSuiteId: "suite-2",
+			pendingDeleteSpaceProbe: null,
 			recentlyImportedSuiteId: null,
 			isExportingSuitePackage: true,
 			isImportingSuitePackage: true,

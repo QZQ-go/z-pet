@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-11-02（新增 authoring_check 就绪检查，应用工具契约 v7）
+> 最后更新：2026-11-01（新增控制台空间管理只读投影与删除后归属派生；应用工具契约仍为 v7）
 
 ## 所有权与入口
 
@@ -18,7 +18,19 @@
 - `backups/`：更新前原件，与操作记录关联。
 - `state.json`：版本 1，权限模式与最近 100 个任务；记录目标、工具、结果、字节数、时间及备份路径；命令另记 command / exitCode / outputPath，不存储读取正文。新增审计字段可选，旧状态仍可读。任务另保存可选 conversationId / messageId，来自请求上下文，随任务创建原子持久化，用于恢复聊天轮次归属；诊断关闭不影响这些字段。
 
-新建、默认模板副本、复制及导入分配 `suite-<UUID>`，现有本机 ID 不迁移。重命名保留 ID；删除不删除私人 assistant 目录，并在删除确认中提供“打开保留空间”。后续新宠不会复用旧 ID。工作空间、权限和任务均不进入 preferences suite 或 `.zpet`；结构化文件工具拒绝读取应用私有元数据、备份或其他桌宠空间。用户可通过明确的原生结果入口查看自己的备份。Windows 已授权终端具有当前用户的实际文件权限，不能用该结构化工具保护宣称任意 PowerShell 脚本也受文件隔离。
+新建、默认模板副本、复制及导入分配 `suite-<UUID>`，现有本机 ID 不迁移。重命名保留 ID；删除不删除私人 assistant 目录。删除确认按原生探测结果说明文件是否保留，保留项可在控制台空间管理的“已保留”中继续查看。后续新宠不会复用旧 ID。工作空间、权限和任务均不进入 preferences suite 或 `.zpet`；结构化文件工具拒绝读取应用私有元数据、备份或其他桌宠空间。用户可通过明确的原生结果入口查看自己的备份。Windows 已授权终端具有当前用户的实际文件权限，不能用该结构化工具保护宣称任意 PowerShell 脚本也受文件隔离。
+
+## 空间管理只读投影（ZP-2026-0154）
+
+控制台套组页的“空间管理”不复用聊天 owner 能力，而是通过 `src-tauri/src/commands/assistant/spaces.rs` 的独立只读投影读取空间摘要与文件视图：
+
+- `assistant_spaces_list`（仅 `pet-console`）列举摘要；`assistant_suite_space_probe` 返回 exists / absent / unknown 与可复制位置；`assistant_space_snapshot` 供空间窗按已验证的空间标识读取文件；`assistant_space_open_folder`、`assistant_space_open_result`、`assistant_space_reveal_result` 只接受通过路径身份校验的目标。
+- 归属由完整 canonical 快照、`assistant/<SHA-256(suiteId)>/` 目录键、`space.json` 与任务记录中的 suiteId 共同派生：canonical 中存在即 attached；canonical 可读且套组已移除才是 preserved；canonical 不可读、sidecar 损坏、目录身份不符或路径不安全一律 unconfirmed 并带原因，绝不把失败当作已删除。
+- sidecar 只保存曾登记名称与登记时间，不能推翻当前 canonical 名称；无 sidecar 的旧目录（包括 `restore_backup()` 直接替换 canonical 后留下的目录）显示为“未命名空间”，不补造删除时间或宠物名称。
+- 列表默认不初始化目录、不写任务状态：`space_snapshot` 只读 workspace 与 state，坏 state 仍返回文件。扫描有 `MAX_SPACES` 预算与 `truncated` / `unreadable_count`，不追随符号链接或 Windows reparse point，不接受越界路径。
+- 删除与任务收敛共用归属事实：`begin_task_at_with_chat_origin` 在 canonical 确认套组已移除时拒绝新任务（`suite-removed`），`PreparedFileOperation` 与 `PreparedAppOperation` 在下一个工具边界复查同一条件并取消，canonical 不可读不阻断任务。浏览器预览没有原生投影，空间窗只显示“请在桌面应用中查看这个空间的文件”，不伪装文件操作可用。
+
+前端投影位于 `src/assistant/assistant-space-client.ts`、`src/console/space-management.ts` 与 `src/console/suite-panel.ts`；共享二级窗口、行菜单定位和焦点恢复约定见[控制台设计](../../design/control-console-ui-design.md#suite-library-surface)。首版验收与平台待办见 [ZP-2026-0154](../../tasks/verifying/ZP-2026-0154-assistant-space-management-v1.md)。
 
 ## 权限与文件边界
 
@@ -70,15 +82,17 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 协议 v6 在 `fileTools` / `webSearch` / `assistantContext` / `petFeedback` 之外新增独立 `appTools` 能力位，仅 `pet-chat` 聊天窗口且存在活动任务时由 Rust 侧开启；quick-input 等其他窗口不注册应用工具。`ops/pi/app-tools.mjs` 拥有二十二个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`skills_load`、`skills_read_reference`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install`、`authoring_check`、`suite_package_status` 为只读或宿主内执行，`authoring_attach_image` 把授权聊天附件原子交接为作者 workspace artifact；`suite_package_install`、`suite_package_select`、`pet_hatch_start`、`skills_set_external_discovery`、`skill_run` 由宿主执行并产生副作用；`suite_package_inspect`、`suite_package_preview_install` 是只读摘要；`suite_activate` 仍需用户确认。契约版本随 authoring 就绪检查升到 v7（应用工具 `toolVersion` 7；worker 能力文本同步补齐此前滞留的 v6 语义），worker 传输协议仍为 v6。工具名只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。
 
-`authoring_check`（ZP-2026-0158 A）是只读的就绪检查：六阶段（skill / runtime-managed-python / runtime-node / authoring-component / image-input / image-provider）由 `contracts/authoring-readiness.v2.json` 冻结（v1 保留为历史），worker 与 Rust 结果校验、renderer 类型投影共享同一 fixture。全部事实只读获得——随包 Node 版本来自 runtime manifest 解析（不 spawn），hatch 组件按 `ZPET_HATCH_COMMAND`/PATH 的核实存在性报告，provider 只报配置存在性（`ai_credential_ref_present` 只读路径，不创建凭据目录，不返回明文）；受管 Python 在交付前如实报 `missing`，系统解释器永不满足该阶段；v2（0158 D）起 `image-input` 路由感知——全部 v6 wire format 接受有界图片 parts 与应用工具同轮，状态跟随 Pi transport 开关（ready/unsupported），未实现阶段（managed Python `ready`）在校验层 fail-closed。B/C/D 的工具与身份拼写（`skill_run`、`suite_package_status`、fingerprint/requestId/payloadSha256/operationId 交接）在任务文档“冻结交接”一节定稿。
+`authoring_check`（ZP-2026-0158 A/B）是只读的就绪检查：六阶段（skill / runtime-managed-python / runtime-node / authoring-component / image-input / image-provider）由 `contracts/authoring-readiness.v3.json` 冻结（v1/v2 保留为历史），worker 与 Rust 结果校验、renderer 类型投影共享同一 fixture。全部事实只读获得——受管 Python 版本来自 `resources/authoring/python/python-runtime.json` 解析（不 spawn），随包 Node 版本来自 runtime manifest 解析（不 spawn），hatch 组件按 `ZPET_HATCH_COMMAND`/PATH 的核实存在性报告，provider 只报配置存在性（`ai_credential_ref_present` 只读路径，不创建凭据目录，不返回明文）；v3（0158 B）起 `runtime-managed-python` 的 `ready` 由已交付运行时及其版本事实支持，`ready` 缺版本在校验层直接判非法，系统解释器永不满足该阶段；v2（0158 D）起 `image-input` 路由感知——全部 v6 wire format 接受有界图片 parts 与应用工具同轮，状态跟随 Pi transport 开关（ready/unsupported）。B/C/D 的工具与身份拼写（`skill_run`、`suite_package_status`、fingerprint/requestId/payloadSha256/operationId 交接）在任务文档“冻结交接”一节定稿。
 
-`skill_run`（ZP-2026-0158 B）是第 20 个应用工具：模型传 skillId + revision 指纹 + 相对 entrypoint（py/mjs/js）、可选 argv / 资源相对路径（文件或目录）、可选 runtime 与超时；每次执行经宿主确认卡（`assistant_skill_run_execute` 由 pet-chat 触发，native 复核 pending 请求与任务存活）。native 把 entrypoint 与声明资源做成 revision 钉住的快照（`workspace/authoring/<skill>-<rev8>/`，`run-manifest.json` 含逐文件 SHA-256；512 文件 / 128 MiB 预算；symlink/reparse point 与路径逃逸拒绝；拷贝前后复核 SKILL.md 修订与目录身份，合法顶层 link import 按既有语义解析），随后用 app 管理解释器执行：Node 经 Pi 同源校验解析绝对路径，Python 在受管交付前返回 `managed-python-missing`，绝不使用系统 PATH。子进程清空环境（无凭据、无 loader 注入），macOS 进程组回收，超时 / 任务停止 / 存活轮询与 4 MiB 捕获、32 KiB 预览沿终端工具规范；完成的运行以 `ok` + 真实 `exitCode` 报告（非零退出是脚本身败数据），取消 / 超时保持两键失败。注册表来源从不被写入。
+`skill_run`（ZP-2026-0158 B）是第 20 个应用工具：模型传 skillId + revision 指纹 + 相对 entrypoint（py/mjs/js）、可选 argv / 资源相对路径（文件或目录）、可选 runtime 与超时；每次执行经宿主确认卡（`assistant_skill_run_execute` 由 pet-chat 触发，native 复核 pending 请求与任务存活）。native 把 entrypoint 与声明资源做成 revision 钉住的快照（`workspace/authoring/<skill>-<rev8>/`，`run-manifest.json` 含逐文件 SHA-256；512 文件 / 128 MiB 预算；symlink/reparse point 与路径逃逸拒绝；拷贝前后复核 SKILL.md 修订与目录身份，合法顶层 link import 按既有语义解析），随后用 app 管理解释器执行：Node 经 Pi 同源校验解析绝对路径，Python 经 `resources/authoring/python/` 的构建清单解析绝对路径（缺失/损坏/版本不符分别返回 `managed-python-missing` / `managed-python-invalid` / `managed-python-version-mismatch`），两者都不使用系统 PATH。Python 子进程额外以 `-E -s -B -X utf8` 隔离并强制 UTF-8（`-I` 不启用：脚本自身目录仍需可导入）。子进程清空环境（无凭据、无 loader 注入），macOS 进程组回收，超时 / 任务停止 / 存活轮询与 4 MiB 捕获、32 KiB 预览沿终端工具规范；完成的运行以 `ok` + 真实 `exitCode` 报告（非零退出是脚本身败数据），取消 / 超时保持两键失败。注册表来源从不被写入。
 
 `suite_package_status`（ZP-2026-0158 D）是第 21 个应用工具：按 `suite_package_install` 返回的 operationId 只读查询既有 install-jobs 事实源（与外部 CLI 同源，含 evidence 对账），只回 status / suiteId / suiteName / assetCount / errorCode / updatedAt——committed 才携带套组事实，pending 族保持空值，failed 携带错误码；payload 路径、origin、instance 等路由证据不进入模型结果。pending 全程保留同一 operationId，轮询受共享应用工具调用预算约束；job 缺失返回 `install-job-not-found` 而不重投，重启后仍可查原任务终态。
 
 只读工具（含脱敏后的 `ai_connection_list`，仅连接名、协议、模型与能力状态，不含凭据；`skills_list` 的 Skill 条目只回 id、名称、描述、来源与诊断，来源摘要另含已知源路径；`pet_hatch_status` / `cancel` 回低敏任务快照投影）由 Rust `assistant/app_tools.rs` 本地执行。副作用工具不直接执行：Rust 侧生成 HostRequest 把任务置为 `waiting-host`，暂停 worker 时钟；pet-chat 前端执行器（`src/assistant/assistant-app-tools.ts`）轮询快照发现请求后渲染确认卡，用户在卡片上确认或拒绝，经 `assistant_resolve_app_tool` command 回传，Rust 按 per-tool 严格 schema 校验宿主结果后才发给模型。`full` 权限也不能绕过确认卡——确认只存在于前端 UI，模型无法伪造。auto 类请求（select 之后 Agent 主动触发的 inspect / preview）不需要确认卡，由执行器自动执行一次（按 request id 去重）。
 
 桌宠包投递有两个输入面：聊天内的 `workspace/inbox/<requestId>/payload.zpet|payload.zip|package/` 加 Agent 最后写入的 `request.json` ready marker 和应用写入的 `receipt.json` 持久回执（`assistant/inbox.rs`，上限 16 个并发 request，满则 `inbox-full`），以及外部客户端使用的持久投递区 `install-jobs/drop/<operationId>/`。两者都只是输入：`suite_package_install` 把合法 payload 交给 app-owned 安装 job（`commands/install_jobs.rs`，状态 received → validating → queued → installing → committed|failed），由 `main` 执行器唯一 claim、写入 canonical 并回写 `install-jobs/evidence/<operationId>.json` 提交证据。安装不再有 preview 指纹、`preview-expired` / `preview-mismatch` 契约或最终确认，也没有 `awaiting-approval` 分支；同 operationId 的输入必须匹配 payloadSha256、内容策略版本与计划套组身份，否则 `operation-identity-mismatch`。Inbox 与投递区都不是第二份应用状态：preferences、asset index、聊天库与凭据不经过它们，仍由各自唯一写入者拥有。
+
+受管 Python 的分发取舍见 [ADR 0011](../../KB/decisions/0011-managed-python-distribution.md)。构建期由 `npm run build:python`（`ops/authoring/prepare-python-runtime.mjs` + `ops/authoring/python-runtime.lock.json`）按平台准备固定版本 PBS 目录、预装 Pillow 并剔除 pip/ensurepip 与 debug symbols，产物落在 gitignore 的 `src-tauri/resources/authoring/python/` 并由 `tauri.conf.json` 映射为 `authoring/` 资源；构建期在本机可执行时还会真实导入依赖校验版本。发行形态验收（体积、macOS 嵌套签名布局、离线重跑、升级回滚）仍归 [ZP-2026-0158 E](../../tasks/doing/ZP-2026-0158-skill-execution-and-pet-authoring.md)。
 
 ## Agent Skill 注册表（ZP-2026-0081）
 

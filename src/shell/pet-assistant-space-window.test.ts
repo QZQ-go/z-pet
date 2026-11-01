@@ -111,6 +111,27 @@ describe('independent assistant space window', () => {
     expect(JSON.parse(localStorage.getItem(launcher.PET_ASSISTANT_SPACE_IDENTITY_STORAGE_KEY)!)).toEqual(identity);
   });
 
+  it('publishes a verified space identity for retained spaces without a suite route', async () => {
+    const spaceIdentity = {
+      spaceId: 'a'.repeat(64),
+      companionName: '旧桌宠',
+      ownership: 'preserved' as const,
+    };
+    await launcher.openPetAssistantSpaceWindow(spaceIdentity);
+    const [, options] = construct.mock.calls[0];
+    expect(options.title).toBe('旧桌宠');
+    const url = new URL(options.url);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      view: 'assistant-space',
+      spaceId: 'a'.repeat(64),
+      ownership: 'preserved',
+      companionName: '旧桌宠',
+    });
+    expect(JSON.parse(localStorage.getItem(launcher.PET_ASSISTANT_SPACE_IDENTITY_STORAGE_KEY)!)).toEqual(spaceIdentity);
+    expect(launcher.assistantSpaceWindowTitle({ suiteId: 'cat-z', companionName: '猫娘小Z' })).toBe('猫娘小Z的空间');
+    expect(launcher.assistantSpaceWindowTitle({ spaceId: 'a'.repeat(64), companionName: '未确认归属的空间', ownership: 'unconfirmed' })).toBe('未确认归属的空间');
+  });
+
   it('joins simultaneous opens while publishing the latest explicitly requested companion', async () => {
     const first = launcher.openPetAssistantSpaceWindow(identity);
     const secondIdentity = { suiteId: 'second', companionName: '小白' };
