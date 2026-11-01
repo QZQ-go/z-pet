@@ -71,6 +71,7 @@ export function isPetManagementTerminalStatus(status: PetManagementWriteStatus):
 /** 管理错误分型（查询与写操作共用；与任务书的故障分型一一对应）。 */
 export const PET_MANAGEMENT_ERROR_CODES = [
   'invalid-arguments',
+  'invalid-request',
   'unsupported-command',
   'unsupported-protocol',
   'instance-unavailable',

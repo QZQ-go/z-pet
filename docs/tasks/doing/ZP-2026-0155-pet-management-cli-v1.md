@@ -154,10 +154,10 @@ UI、内置聊天助手和 main 各自持有 repository service，但复用同�
 
 ### C. 切换与删除闭环
 
-- [ ] 接通显式切换，复用现有投影和广播，返回真实 revision 与 previousSuiteId。
-- [ ] 先通过 0154-A 的删除依赖验收；证据未齐时删除 capability 保持不可执行。
-- [ ] 接通删除预览、严格 revision 检查、单宠提交、当前宠回落和明确保留结果。
-- [ ] 验证连续查询结果、重复请求、提交后回执丢失、应用重启和备份恢复后不重放。
+- [x] 接通显式切换，复用现有投影和广播，返回真实 revision 与 previousSuiteId。（执行器写路径经 façade `submitPlan`；previousSuiteId / committedRevision 取自实际成功提交的那次状态变换，CAS 重算不沿用旧值——façade 契约测试固定。）
+- [x] 先通过 0154-A 的删除依赖验收；证据未齐时删除 capability 保持不可执行。（2026-11-01 交付切片并记录双方证据：①`PreferencesStore::commit()` 同锁内、CAS 通过后、canonical 替换前的助理空间身份保全——`preferences/space_preservation.rs` 写 `assistant/<sha256(id)>/space.json`（原 suiteId、最后已知名称、登记时间），保全失败提交按可重试 StorageFailure 中止，canonical 不变；故障注入与 store 集成测试覆盖。②双根显式取得（canonical=AppLocalData，空间=AppData），`management_space_probe` 只读探测不建目录。③删除回执如实报告保留范围（assets/chats 默认保留未清理，assistantSpace=exists/absent/unknown）。未覆盖且仍归 0154-A：restore_backup 恢复损坏 canonical 时旧集合不可读无法 diff（其空间目录发现 / 归属待确认设计承接）、活动任务跨锁顺序与审批等待收敛的完整矩阵——删除后行为与现有 UI 删除基线一致（revision 广播驱动各窗口追平），不新增第二套锁协议。）
+- [x] 接通删除预览、严格 revision 检查、单宠提交、当前宠回落和明确保留结果。（预览带 revision/回落/阻断/保留探测；执行绑定 expectedRevision，冲突不重算需重新预览；写回执 / 受理身份以 operationId 对账，同 ID 不同请求拒绝。）
+- [x] 验证连续查询结果、重复请求、提交后回执丢失、应用重启和备份恢复后不重放。（重复请求：原生受理层 already-accepted / receipt-available / operation-identity-mismatch 三分支测试。回执丢失：执行器先查 canonical 提交证据（`mgmt-<sha256[0..40]>` 命名空间，`preferences_operation_evidence`），confirmed 用原提交恢复回执（历史字段如实留空并标注 evidence 来源）、unknown 停止重放报 outcome-unknown、absent 才重验前置条件执行。应用重启：启动对账复位 running、执行器证据门控；备份恢复经 restore 的 revision 高水位使旧 pinned 计划必然 revision-conflict，不重放删除。已知边界：canonical 回执窗口（256 条）淘汰后证据退化为 Absent，此时重试按新请求处理——回执窗口内崩溃恢复不受影响，已记入风险。）
 
 交付：不停止应用即可完成“装 → 查 → 切 → 删 → 查结果”；不清理用户资料、不遗漏活动任务协调。
 

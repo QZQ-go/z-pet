@@ -275,6 +275,135 @@ argvWithBase(["suites", "activate", "suite-x", "--instance", INSTANCE_ID, "--ope
     ]), createDeps());
     expect(apply).toMatchObject({ ok: false, code: "unsupported-command", exitCode: 1 });
   });
+
+  it("delivers write requests and maps terminal receipts to exit codes", async () => {
+    const { managementRoot } = await createInstance({
+      managementCommands: ["suite-list", "suite-show", "suite-delete-preview", "suite-activate", "suite-delete"],
+    });
+
+    const responding = (async () => {
+      const inbox = path.join(managementRoot, "inbox");
+      for (let attempt = 0; attempt < 500; attempt += 1) {
+        let entries;
+        try {
+          entries = await fsp.readdir(inbox);
+        } catch {
+          entries = [];
+        }
+        if (entries.includes("op-act")) {
+          const requestBytes = await fsp.readFile(path.join(inbox, "op-act", "request.json"));
+          const request = JSON.parse(requestBytes.toString("utf8"));
+          const receipts = path.join(managementRoot, "receipts");
+          await fsp.writeFile(path.join(receipts, "op-act.json"), JSON.stringify({
+            schemaVersion: 1,
+            instanceId: INSTANCE_ID,
+            command: "suite-activate",
+            operationId: "op-act",
+            request: { suiteId: request.suiteId },
+            status: "committed",
+            result: {
+              committedRevision: 11,
+              previousSuiteId: "suite-old",
+              activeSuiteId: request.suiteId,
+            },
+            receivedAt: "2026-11-01T00:00:00Z",
+            updatedAt: "2026-11-01T00:00:01Z",
+            completedAt: "2026-11-01T00:00:01Z",
+          }));
+          return request;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      throw new Error("write request never arrived");
+    })();
+
+    const report = await runCommand(argvWithBase([
+      "suites", "activate", "suite-x", "--instance", INSTANCE_ID, "--operation-id", "op-act",
+    ]), createDeps());
+    const request = await responding;
+
+    expect(request).toMatchObject({
+      schemaVersion: 1,
+      command: "suite-activate",
+      instanceId: INSTANCE_ID,
+      runEpoch: 5,
+      operationId: "op-act",
+      suiteId: "suite-x",
+    });
+    expect(report).toMatchObject({
+      ok: true,
+      code: "ok",
+      exitCode: 0,
+      command: "suites activate",
+      operationId: "op-act",
+    });
+    expect(report.receipt.result).toMatchObject({
+      committedRevision: 11,
+      previousSuiteId: "suite-old",
+    });
+  });
+
+  it("returns pending exit code 3 on write timeout with the stable operation id", async () => {
+    await createInstance({
+      managementCommands: ["suite-list", "suite-activate", "suite-delete"],
+    });
+    const report = await runCommand(argvWithBase([
+      "suites", "delete", "suite-x", "--instance", INSTANCE_ID,
+      "--apply", "--expected-revision", "3", "--operation-id", "op-slow",
+      "--timeout", "0.05",
+    ]), createDeps());
+
+    expect(report).toMatchObject({
+      ok: false,
+      code: "response-timeout",
+      exitCode: 3,
+      operationId: "op-slow",
+    });
+  });
+
+  it("surfaces scan-level write rejections from the response file", async () => {
+    const { managementRoot } = await createInstance({
+      managementCommands: ["suite-list", "suite-activate", "suite-delete"],
+    });
+
+    const rejecting = (async () => {
+      const inbox = path.join(managementRoot, "inbox");
+      for (let attempt = 0; attempt < 500; attempt += 1) {
+        let entries;
+        try {
+          entries = await fsp.readdir(inbox);
+        } catch {
+          entries = [];
+        }
+        if (entries.length > 0) {
+          const requestId = entries[0];
+          const responses = path.join(managementRoot, "responses");
+          await fsp.writeFile(path.join(responses, `${requestId}.json`), JSON.stringify({
+            schemaVersion: 1,
+            instanceId: INSTANCE_ID,
+            command: "suite-activate",
+            status: "failed",
+            code: "operation-identity-mismatch",
+          }));
+          return requestId;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      throw new Error("write request never arrived");
+    })();
+
+    const report = await runCommand(argvWithBase([
+      "suites", "activate", "suite-x", "--instance", INSTANCE_ID, "--operation-id", "op-mismatch",
+    ]), createDeps());
+    await rejecting;
+
+    expect(report).toMatchObject({
+      ok: false,
+      code: "operation-identity-mismatch",
+      exitCode: 1,
+      operationId: "op-mismatch",
+    });
+  });
 });
 
 describe("runCommand status", () => {

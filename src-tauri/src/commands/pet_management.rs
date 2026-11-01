@@ -10,6 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
@@ -31,9 +32,15 @@ const MAX_PENDING_WRITES: usize = 16;
 const MAX_PENDING_QUERIES: usize = 16;
 const RESPONSES_RETAINED: usize = 32;
 
-/// 当前受理的命令白名单。阶段 B 只放行只读查询；写命令（suite-activate /
-/// suite-delete）在阶段 C 接通执行器与删除生命周期后加入 `SUPPORTED_COMMANDS`。
-const SUPPORTED_COMMANDS: [&str; 3] = ["suite-list", "suite-show", "suite-delete-preview"];
+/// 当前受理的命令白名单（阶段 C 起包含写命令；写命令必须携带 operationId，
+/// 删除还需 expectedRevision，详见 `validate_inbox_request`）。
+const SUPPORTED_COMMANDS: [&str; 5] = [
+    "suite-list",
+    "suite-show",
+    "suite-delete-preview",
+    "suite-activate",
+    "suite-delete",
+];
 const WRITE_COMMANDS: [&str; 2] = ["suite-activate", "suite-delete"];
 
 const MANAGEMENT_PENDING_EVENT: &str = "management-pending";
@@ -181,8 +188,6 @@ struct ManagementInboxRequest {
 #[derive(Clone, Debug, PartialEq)]
 enum ValidatedRequest {
     Query { command: String, suite_id: Option<String> },
-    /// 阶段 C 开放写命令时构造；阶段 B 在 `validate_inbox_request` 内提前拒绝。
-    #[allow(dead_code)]
     Write { command: String, operation_id: String, suite_id: String, expected_revision: Option<u64> },
 }
 
@@ -192,13 +197,10 @@ fn validate_inbox_request(request: &ManagementInboxRequest) -> Result<ValidatedR
         return Err("unsupported-protocol".to_owned());
     }
 
-    let is_query = SUPPORTED_COMMANDS.contains(&request.command.as_str());
+    let is_query = SUPPORTED_COMMANDS.contains(&request.command.as_str())
+        && !WRITE_COMMANDS.contains(&request.command.as_str());
     let is_write = WRITE_COMMANDS.contains(&request.command.as_str());
     if !is_query && !is_write {
-        return Err("unsupported-command".to_owned());
-    }
-    if is_write && !SUPPORTED_COMMANDS.contains(&request.command.as_str()) {
-        // 写命令尚未开放受理：如实拒绝，不假装排队（阶段 C 开放后移除此分支）。
         return Err("unsupported-command".to_owned());
     }
 
@@ -227,8 +229,38 @@ fn validate_inbox_request(request: &ManagementInboxRequest) -> Result<ValidatedR
             }
             Ok(ValidatedRequest::Query { command: request.command.clone(), suite_id: Some(suite_id) })
         }
-        // 写命令的参数形状在阶段 C 开放时收紧（suite-delete 需要 expectedRevision）；
-        // 阶段 B 已在上方统一拒绝，这里不可达。
+        "suite-activate" => {
+            let operation_id = request
+                .operation_id
+                .clone()
+                .ok_or_else(|| "invalid-arguments".to_owned())?;
+            let suite_id = request.suite_id.clone().ok_or_else(|| "invalid-arguments".to_owned())?;
+            if request.expected_revision.is_some() {
+                return Err("invalid-arguments".to_owned());
+            }
+            Ok(ValidatedRequest::Write {
+                command: request.command.clone(),
+                operation_id,
+                suite_id,
+                expected_revision: None,
+            })
+        }
+        "suite-delete" => {
+            let operation_id = request
+                .operation_id
+                .clone()
+                .ok_or_else(|| "invalid-arguments".to_owned())?;
+            let suite_id = request.suite_id.clone().ok_or_else(|| "invalid-arguments".to_owned())?;
+            let expected_revision = request
+                .expected_revision
+                .ok_or_else(|| "invalid-arguments".to_owned())?;
+            Ok(ValidatedRequest::Write {
+                command: request.command.clone(),
+                operation_id,
+                suite_id,
+                expected_revision: Some(expected_revision),
+            })
+        }
         _ => Err("unsupported-command".to_owned()),
     }
 }
@@ -389,9 +421,12 @@ fn accept_inbox_entry(
         Err(code) => return reject(&code),
     };
 
-    // 幂等：已应答或已受理的投递直接清掉，客户端重读响应 / 回执文件。
-    if responses_directory(root).join(format!("{request_id}.json")).is_file()
-        || pending_directory(root).join(format!("{request_id}.json")).is_file()
+    let is_write = matches!(validated, ValidatedRequest::Write { .. });
+
+    // 查询幂等：已应答或已受理的投递直接清掉，客户端重读响应 / 回执文件。
+    if !is_write
+        && (responses_directory(root).join(format!("{request_id}.json")).is_file()
+            || pending_directory(root).join(format!("{request_id}.json")).is_file())
     {
         let _ = fs::remove_dir_all(directory);
         return Ok(false);
@@ -408,7 +443,7 @@ fn accept_inbox_entry(
             MAX_PENDING_QUERIES,
             command.clone(),
         ),
-        ValidatedRequest::Write { command, operation_id: _, suite_id, expected_revision } => (
+        ValidatedRequest::Write { command, operation_id, suite_id, expected_revision } => (
             "write",
             RequestCore {
                 suite_id: Some(suite_id.clone()),
@@ -428,21 +463,22 @@ fn accept_inbox_entry(
         return reject("management-unavailable");
     }
 
-    // 写命令的既有回执 / 受理身份对账（阶段 B 写命令已被上方拒绝，逻辑为阶段 C 预置）。
-    if kind == "write" {
+    // 写命令身份对账：既有回执或既有受理记录必须与本次请求完全一致，
+    // 不一致按 operation-identity-mismatch 拒绝，不覆盖原始记录。
+    if is_write {
         let operation_id = request.operation_id.clone().unwrap_or_default();
+        let identity_matches = |core: &RequestCore| {
+            core.suite_id == request_core.suite_id
+                && core.expected_revision == request_core.expected_revision
+        };
+
         if let Some(receipt) = read_receipt(root, &operation_id) {
-            let identity_matches = receipt
-                .get("request")
-                .and_then(|request| request.get("suiteId"))
-                .and_then(Value::as_str)
+            let receipt_request = receipt.get("request").cloned().unwrap_or(Value::Null);
+            let matches = receipt_request.get("suiteId").and_then(Value::as_str)
                 == request_core.suite_id.as_deref()
-                && receipt
-                    .get("request")
-                    .and_then(|request| request.get("expectedRevision"))
-                    .and_then(Value::as_u64)
+                && receipt_request.get("expectedRevision").and_then(Value::as_u64)
                     == request_core.expected_revision;
-            if !identity_matches {
+            if !matches {
                 return reject("operation-identity-mismatch");
             }
             let response = json!({
@@ -456,6 +492,32 @@ fn accept_inbox_entry(
             write_response_file(root, &request_id, &response)?;
             let _ = fs::remove_dir_all(directory);
             return Ok(false);
+        }
+
+        if is_valid_id(&operation_id) {
+            if let Ok(bytes) =
+                fs::read(pending_directory(root).join(format!("{operation_id}.json")))
+            {
+                if let Ok(existing) = serde_json::from_slice::<ManagementPending>(&bytes) {
+                    if existing.kind == "write"
+                        && existing.command == command
+                        && identity_matches(&existing.request)
+                    {
+                        let response = json!({
+                            "schemaVersion": MANAGEMENT_SCHEMA_VERSION,
+                            "instanceId": instance_id,
+                            "command": command,
+                            "status": "ok",
+                            "code": "already-accepted",
+                            "operationId": operation_id,
+                        });
+                        write_response_file(root, &request_id, &response)?;
+                        let _ = fs::remove_dir_all(directory);
+                        return Ok(false);
+                    }
+                    return reject("operation-identity-mismatch");
+                }
+            }
         }
     }
 
@@ -604,6 +666,60 @@ pub(crate) fn management_info(app: AppHandle, window: WebviewWindow) -> Result<V
         "instanceId": instance_id,
         "runEpoch": read_run_epoch(&root),
         "commands": SUPPORTED_COMMANDS,
+    }))
+}
+
+/// 只读探测目标套组是否已有助理空间（ZP-2026-0155 删除保留范围与预览用）。
+/// 只检查 `app_data_dir()/assistant/<sha256(suiteId)>` 的目录事实与可选
+/// `space.json` 身份摘要；不创建目录、不读取 state.json 的权限 / 任务正文。
+#[tauri::command]
+pub(crate) fn management_space_probe(
+    app: AppHandle,
+    window: WebviewWindow,
+    suite_id: String,
+) -> Result<Value, String> {
+    policy::require_window_label(&window, &["main"], "management_space_probe")?;
+    if !valid_suite_id(&suite_id) {
+        return Err("invalid-arguments".to_owned());
+    }
+    let app_data_root = app
+        .path()
+        .app_data_dir()
+        .map_err(|_| "management-root-unavailable".to_owned())?;
+    let space_id = format!("{:x}", Sha256::digest(suite_id.as_bytes()));
+    let directory = app_data_root.join("assistant").join(&space_id);
+
+    let metadata = match fs::symlink_metadata(&directory) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(json!({ "status": "absent", "spaceId": space_id }));
+        }
+        Err(_) => {
+            return Ok(json!({ "status": "unknown", "spaceId": space_id }));
+        }
+    };
+    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        return Ok(json!({ "status": "unknown", "spaceId": space_id }));
+    }
+
+    let mut result = json!({ "status": "exists", "spaceId": space_id });
+    if let Some(archive) = read_space_archive_summary(&directory) {
+        result["archived"] = archive;
+    }
+    Ok(result)
+}
+
+/// 读取既有 `space.json` 的身份摘要；损坏时返回 None（探测仍为 exists，
+/// 归属细节交由 0154 的空间目录模块处置）。
+fn read_space_archive_summary(directory: &Path) -> Option<Value> {
+    let raw = fs::read_to_string(directory.join("space.json")).ok()?;
+    let value: Value = serde_json::from_str(&raw).ok()?;
+    let original_suite_id = value.get("originalSuiteId")?.as_str()?.to_owned();
+    Some(json!({
+        "schemaVersion": value.get("schemaVersion").and_then(Value::as_u64),
+        "originalSuiteId": original_suite_id,
+        "lastKnownName": value.get("lastKnownName").and_then(Value::as_str),
+        "registeredAt": value.get("registeredAt").and_then(Value::as_str),
     }))
 }
 
@@ -844,14 +960,72 @@ mod tests {
         };
         assert_eq!(validate_inbox_request(&unknown).unwrap_err(), "unsupported-command");
 
-        // 写命令在阶段 B 尚未开放：即使形状正确也如实拒绝。
+        // 写命令的严格参数形状（阶段 C 开放后）。
         let activate = ManagementInboxRequest {
             command: "suite-activate".to_owned(),
             operation_id: Some("op-1".to_owned()),
             suite_id: Some("suite-x".to_owned()),
+            ..base.clone()
+        };
+        assert_eq!(
+            validate_inbox_request(&activate).unwrap(),
+            ValidatedRequest::Write {
+                command: "suite-activate".to_owned(),
+                operation_id: "op-1".to_owned(),
+                suite_id: "suite-x".to_owned(),
+                expected_revision: None,
+            }
+        );
+
+        let activate_without_operation_id = ManagementInboxRequest {
+            command: "suite-activate".to_owned(),
+            suite_id: Some("suite-x".to_owned()),
+            ..base.clone()
+        };
+        assert_eq!(
+            validate_inbox_request(&activate_without_operation_id).unwrap_err(),
+            "invalid-arguments"
+        );
+
+        let activate_with_revision = ManagementInboxRequest {
+            command: "suite-activate".to_owned(),
+            operation_id: Some("op-1".to_owned()),
+            suite_id: Some("suite-x".to_owned()),
+            expected_revision: Some(3),
+            ..base.clone()
+        };
+        assert_eq!(
+            validate_inbox_request(&activate_with_revision).unwrap_err(),
+            "invalid-arguments"
+        );
+
+        let delete_without_revision = ManagementInboxRequest {
+            command: "suite-delete".to_owned(),
+            operation_id: Some("op-2".to_owned()),
+            suite_id: Some("suite-x".to_owned()),
+            ..base.clone()
+        };
+        assert_eq!(
+            validate_inbox_request(&delete_without_revision).unwrap_err(),
+            "invalid-arguments"
+        );
+
+        let delete = ManagementInboxRequest {
+            command: "suite-delete".to_owned(),
+            operation_id: Some("op-2".to_owned()),
+            suite_id: Some("suite-x".to_owned()),
+            expected_revision: Some(7),
             ..base
         };
-        assert_eq!(validate_inbox_request(&activate).unwrap_err(), "unsupported-command");
+        assert_eq!(
+            validate_inbox_request(&delete).unwrap(),
+            ValidatedRequest::Write {
+                command: "suite-delete".to_owned(),
+                operation_id: "op-2".to_owned(),
+                suite_id: "suite-x".to_owned(),
+                expected_revision: Some(7),
+            }
+        );
     }
 
     #[test]
@@ -930,10 +1104,12 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unsupported_write_commands_with_response() {
-        let temp = TempRoot::new("write-closed");
+    fn accepts_write_deliveries_and_enforces_identity() {
+        let temp = TempRoot::new("write-open");
         let root = temp.root();
-        let request = json!({
+
+        // suite-activate 受理为 write pending。
+        let activate = json!({
             "schemaVersion": 1,
             "command": "suite-activate",
             "instanceId": "instance-test",
@@ -941,12 +1117,60 @@ mod tests {
             "operationId": "op-1",
             "suiteId": "suite-x",
         });
-        write_inbox_request(root, "op-1", &request);
+        write_inbox_request(root, "op-1", &activate);
         let accepted = accept_inbox_entry(root, &inbox_directory(root).join("op-1"), "instance-test", 3).unwrap();
-        assert!(!accepted);
-        let response = read_response(root, "op-1");
-        assert_eq!(response["code"], "unsupported-command");
-        assert_eq!(response["command"], "suite-activate");
+        assert!(accepted);
+        let pending_bytes = fs::read(pending_directory(root).join("op-1.json")).unwrap();
+        let pending: Value = serde_json::from_slice(&pending_bytes).unwrap();
+        assert_eq!(pending["kind"], "write");
+        assert_eq!(pending["command"], "suite-activate");
+        assert_eq!(pending["request"]["suiteId"], "suite-x");
+
+        // 同 opId 同身份的重复投递：already-accepted，不重复受理。
+        write_inbox_request(root, "op-1", &activate);
+        let duplicate = accept_inbox_entry(root, &inbox_directory(root).join("op-1"), "instance-test", 3).unwrap();
+        assert!(!duplicate);
+        assert_eq!(read_response(root, "op-1")["code"], "already-accepted");
+
+        // 同 opId 不同身份：operation-identity-mismatch，不覆盖原受理。
+        let conflicting = json!({
+            "schemaVersion": 1,
+            "command": "suite-activate",
+            "instanceId": "instance-test",
+            "runEpoch": 3,
+            "operationId": "op-1",
+            "suiteId": "suite-y",
+        });
+        write_inbox_request(root, "op-1", &conflicting);
+        let mismatch = accept_inbox_entry(root, &inbox_directory(root).join("op-1"), "instance-test", 3).unwrap();
+        assert!(!mismatch);
+        assert_eq!(read_response(root, "op-1")["code"], "operation-identity-mismatch");
+
+        // 既有回执：身份一致 → receipt-available，客户端直接读回执。
+        write_receipt_file(
+            root,
+            "op-9",
+            &json!({
+                "schemaVersion": 1,
+                "operationId": "op-9",
+                "status": "committed",
+                "request": { "suiteId": "suite-z", "expectedRevision": 4 },
+            }),
+        )
+        .unwrap();
+        let matching = json!({
+            "schemaVersion": 1,
+            "command": "suite-delete",
+            "instanceId": "instance-test",
+            "runEpoch": 3,
+            "operationId": "op-9",
+            "suiteId": "suite-z",
+            "expectedRevision": 4,
+        });
+        write_inbox_request(root, "op-9", &matching);
+        let reuse = accept_inbox_entry(root, &inbox_directory(root).join("op-9"), "instance-test", 3).unwrap();
+        assert!(!reuse);
+        assert_eq!(read_response(root, "op-9")["code"], "receipt-available");
     }
 
     #[test]

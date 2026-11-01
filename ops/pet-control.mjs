@@ -294,6 +294,98 @@ async function runQuery(options, instance, management, deps) {
   }
 }
 
+/** 管理写传输：投递 inbox/<operationId> 并轮询回执 / 受理反馈。 */
+async function runWrite(options, instance, management, deps) {
+  const commandLabel = `suites ${options.subcommand}`;
+  const writeCommand = options.subcommand === "activate" ? "suite-activate" : "suite-delete";
+  if (!management.commands.includes(writeCommand)) {
+    return {
+      ok: false,
+      code: "unsupported-command",
+      exitCode: 1,
+      command: commandLabel,
+      instanceId: instance.instanceId,
+    };
+  }
+
+  const operationId = options.operationId;
+  const requestDirectory = path.join(management.inboxDirectory, operationId);
+  await fsp.mkdir(requestDirectory, { recursive: true });
+  const request = {
+    schemaVersion: MANAGEMENT_SCHEMA_VERSION,
+    command: writeCommand,
+    instanceId: instance.instanceId,
+    runEpoch: management.runEpoch,
+    operationId,
+    suiteId: options.target,
+    ...(options.subcommand === "delete" ? { expectedRevision: options.expectedRevision } : {}),
+    createdAt: Date.now(),
+  };
+  await writeJsonAtomic(path.join(requestDirectory, "request.json"), request);
+
+  const timeoutMs = (options.timeoutSeconds ?? DEFAULT_WRITE_TIMEOUT_SECONDS) * 1000;
+  const pollMs = deps.pollMs ?? DEFAULT_POLL_MS;
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (!deps.isRunning(instance.pid)) {
+      return {
+        ok: false,
+        code: "instance-unavailable",
+        exitCode: 3,
+        command: commandLabel,
+        instanceId: instance.instanceId,
+        operationId,
+      };
+    }
+
+    // 受理层反馈：明确失败直接返回；receipt-available / already-accepted 继续等回执。
+    let feedback = null;
+    try {
+      feedback = await readJsonFile(path.join(management.responsesDirectory, `${operationId}.json`));
+    } catch {
+      feedback = null;
+    }
+    if (feedback && feedback.status === "failed") {
+      return {
+        ok: false,
+        code: feedback.code ?? "internal-error",
+        exitCode: 1,
+        command: commandLabel,
+        instanceId: instance.instanceId,
+        operationId,
+      };
+    }
+
+    const receipt = await readManagementReceipt(instance, management, operationId);
+    if (receipt.receipt) {
+      const status = receipt.receipt.status;
+      const exitCode = writeStatusExitCode(status);
+      return {
+        ok: exitCode === 0,
+        code: "ok",
+        exitCode,
+        command: commandLabel,
+        instanceId: instance.instanceId,
+        operationId,
+        receipt: receipt.receipt,
+      };
+    }
+
+    if (Date.now() >= deadline) {
+      // 超时只表示仍未确认：携带稳定 operationId，客户端继续 status 查询。
+      return {
+        ok: false,
+        code: "response-timeout",
+        exitCode: 3,
+        command: commandLabel,
+        instanceId: instance.instanceId,
+        operationId,
+      };
+    }
+    await (deps.pause ?? sleep)(pollMs);
+  }
+}
+
 function writeStatusExitCode(status) {
   if (status === "committed" || status === "unchanged") return 0;
   if (status === "received" || status === "running" || status === "outcome-unknown") return 3;
@@ -499,34 +591,10 @@ export async function runCommand(argv, deps = {}) {
   if (capability.error) return capability.error;
   const { management } = capability;
 
-  const managementCommand = options.subcommand === "list" ? "suite-list"
-    : options.subcommand === "show" ? "suite-show"
-      : "suite-delete-preview";
-
   if (options.subcommand === "activate" || (options.subcommand === "delete" && options.apply)) {
-    // 写命令传输在阶段 C 接通；当前实例未发布写能力时如实报告。
-    const writeCommand = options.subcommand === "activate" ? "suite-activate" : "suite-delete";
-    if (!management.commands.includes(writeCommand)) {
-      return {
-        ok: false,
-        code: "unsupported-command",
-        exitCode: 1,
-        command: `suites ${options.subcommand}`,
-        instanceId: instance.instanceId,
-      };
-    }
-    // 阶段 C 的写投递 / 回执轮询随执行器写路径一起交付。
-    return {
-      ok: false,
-      code: "unsupported-command",
-      exitCode: 1,
-      command: `suites ${options.subcommand}`,
-      instanceId: instance.instanceId,
-      note: "write transport not wired in this build",
-    };
+    return await runWrite(options, instance, management, resolvedDeps);
   }
 
-  void managementCommand;
   return await runQuery(options, instance, management, resolvedDeps);
 }
 

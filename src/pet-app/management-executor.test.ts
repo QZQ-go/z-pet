@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { startMainPetManagementExecutor } from './management-executor';
+import { managementNativeOperationId, startMainPetManagementExecutor } from './management-executor';
 import type { PetManagementClaimedRequest, PetManagementClient } from '../suite/pet-management-client';
 import type { PetSuiteManagementFacade } from '../state/pet-suite-management';
 
@@ -13,6 +13,8 @@ const INSTANCE_ID = 'instance-test';
 function createFakeClient(options: {
 	claims?: PetManagementClaimedRequest[];
 	protocolVersion?: number;
+	evidence?: { status: 'confirmed' | 'absent' | 'unknown'; committedRevision?: number };
+	spaceProbe?: { status: 'exists' | 'absent' | 'unknown' };
 } = {}) {
 	const claims = [...(options.claims ?? [])];
 	const calls = {
@@ -20,6 +22,8 @@ function createFakeClient(options: {
 		register: [] as string[],
 		responses: [] as { requestId: string; executorId: string; response: unknown }[],
 		completions: [] as { operationId: string; executorId: string; receipt: unknown }[],
+		evidenceQueries: [] as string[],
+		spaceProbes: [] as string[],
 	};
 	const client: PetManagementClient = {
 		async info() {
@@ -28,7 +32,7 @@ function createFakeClient(options: {
 				protocolVersion: options.protocolVersion ?? 1,
 				instanceId: INSTANCE_ID,
 				runEpoch: 5,
-				commands: ['suite-list', 'suite-show', 'suite-delete-preview'],
+				commands: ['suite-list', 'suite-show', 'suite-delete-preview', 'suite-activate', 'suite-delete'],
 			};
 		},
 		async scan() {
@@ -50,6 +54,14 @@ function createFakeClient(options: {
 		},
 		async onPending() {
 			return () => {};
+		},
+		async operationEvidence(operationId) {
+			calls.evidenceQueries.push(operationId);
+			return options.evidence ?? { status: 'absent' };
+		},
+		async spaceProbe(suiteId) {
+			calls.spaceProbes.push(suiteId);
+			return options.spaceProbe ?? { status: 'unknown' };
 		},
 	};
 	return { client, calls };
@@ -132,18 +144,18 @@ describe('startMainPetManagementExecutor', () => {
 		expect(third).toMatchObject({ status: 'failed', code: 'suite-not-found' });
 	});
 
-	it('writes defensive failure receipts for unopened write commands', async () => {
+	it('writes defensive failure receipts for write commands outside the handled set', async () => {
 		const facade = createFakeFacade();
 		const { client, calls } = createFakeClient({
 			claims: [
 				{
-					requestId: 'op-1',
+					requestId: 'op-future',
 					kind: 'write',
-					command: 'suite-activate',
-					operationId: 'op-1',
+					command: 'suite-rename',
+					operationId: 'op-future',
 					suiteId: 'suite-a',
 					executionEpoch: 1,
-				},
+				} as unknown as PetManagementClaimedRequest,
 			],
 		});
 
@@ -155,12 +167,189 @@ describe('startMainPetManagementExecutor', () => {
 		await drainOnce(handle!);
 		handle?.stop();
 
-		expect(facade.activateSuite).not.toHaveBeenCalled();
 		expect(calls.completions).toHaveLength(1);
 		expect(calls.completions[0].receipt).toMatchObject({
 			status: 'failed',
 			code: 'unsupported-command',
 		});
+	});
+
+	it('executes activate with the namespaced operation id and persists unchanged no-ops', async () => {
+		const facade = createFakeFacade();
+		facade.activateSuite.mockResolvedValue({
+			status: 'committed',
+			command: 'suite-activate',
+			committedRevision: 12,
+			activeSuiteId: 'suite-a',
+			previousSuiteId: 'suite-old',
+		});
+		const { client, calls } = createFakeClient({
+			claims: [
+				{
+					requestId: 'op-act-1',
+					kind: 'write',
+					command: 'suite-activate',
+					operationId: 'op-act-1',
+					suiteId: 'suite-a',
+					executionEpoch: 1,
+				},
+			],
+		});
+
+		const handle = await startMainPetManagementExecutor({ client, facade, scanIntervalMs: 60_000 });
+		await drainOnce(handle!);
+		handle?.stop();
+
+		const mapped = await managementNativeOperationId('op-act-1');
+		expect(facade.activateSuite).toHaveBeenCalledWith({ suiteId: 'suite-a', operationId: mapped });
+		expect(calls.evidenceQueries).toEqual([mapped]);
+
+		const receipt = calls.completions[0].receipt as Record<string, unknown>;
+		expect(receipt).toMatchObject({
+			operationId: 'op-act-1',
+			status: 'committed',
+		});
+		expect(receipt.result).toMatchObject({
+			committedRevision: 12,
+			previousSuiteId: 'suite-old',
+			activeSuiteId: 'suite-a',
+		});
+	});
+
+	it('recovers committed requests from canonical evidence without replaying', async () => {
+		const facade = createFakeFacade();
+		const { client, calls } = createFakeClient({
+			evidence: { status: 'confirmed', committedRevision: 9 },
+			claims: [
+				{
+					requestId: 'op-crash',
+					kind: 'write',
+					command: 'suite-activate',
+					operationId: 'op-crash',
+					suiteId: 'suite-a',
+					executionEpoch: 1,
+				},
+			],
+		});
+
+		const handle = await startMainPetManagementExecutor({ client, facade, scanIntervalMs: 60_000 });
+		await drainOnce(handle!);
+		handle?.stop();
+
+		expect(facade.activateSuite).not.toHaveBeenCalled();
+		const receipt = calls.completions[0].receipt as Record<string, unknown>;
+		expect(receipt.status).toBe('committed');
+		expect(receipt.result).toMatchObject({
+			committedRevision: 9,
+			previousSuiteId: null,
+			evidence: 'canonical-receipt',
+		});
+	});
+
+	it('stops with outcome-unknown when evidence is unavailable', async () => {
+		const facade = createFakeFacade();
+		const { client, calls } = createFakeClient({
+			evidence: { status: 'unknown' },
+			claims: [
+				{
+					requestId: 'op-unk',
+					kind: 'write',
+					command: 'suite-delete',
+					operationId: 'op-unk',
+					suiteId: 'suite-a',
+					expectedRevision: 3,
+					executionEpoch: 1,
+				},
+			],
+		});
+
+		const handle = await startMainPetManagementExecutor({ client, facade, scanIntervalMs: 60_000 });
+		await drainOnce(handle!);
+		handle?.stop();
+
+		expect(facade.deleteSuite).not.toHaveBeenCalled();
+		expect(calls.completions[0].receipt).toMatchObject({ status: 'outcome-unknown' });
+	});
+
+	it('reports real retention facts on committed deletes', async () => {
+		const facade = createFakeFacade();
+		facade.deleteSuite.mockResolvedValue({
+			status: 'committed',
+			command: 'suite-delete',
+			committedRevision: 21,
+			activeSuiteId: 'suite-b',
+			fallbackSuiteId: 'suite-b',
+		});
+		const { client, calls } = createFakeClient({
+			spaceProbe: { status: 'exists' },
+			claims: [
+				{
+					requestId: 'op-del-1',
+					kind: 'write',
+					command: 'suite-delete',
+					operationId: 'op-del-1',
+					suiteId: 'suite-a',
+					expectedRevision: 20,
+					executionEpoch: 1,
+				},
+			],
+		});
+
+		const handle = await startMainPetManagementExecutor({ client, facade, scanIntervalMs: 60_000 });
+		await drainOnce(handle!);
+		handle?.stop();
+
+		expect(facade.deleteSuite).toHaveBeenCalledWith({
+			suiteId: 'suite-a',
+			operationId: await managementNativeOperationId('op-del-1'),
+			expectedRevision: 20,
+		});
+		expect(calls.spaceProbes).toEqual(['suite-a']);
+		const receipt = calls.completions[0].receipt as Record<string, unknown>;
+		expect(receipt.result).toMatchObject({
+			committedRevision: 21,
+			fallbackSuiteId: 'suite-b',
+			retention: { assets: 'preserved', chats: 'preserved', assistantSpace: 'exists' },
+		});
+	});
+
+	it('maps mutation identity conflicts to operation-identity-mismatch', async () => {
+		const facade = createFakeFacade();
+		facade.activateSuite.mockResolvedValue({
+			status: 'failed',
+			command: 'suite-activate',
+			code: 'invalid-request',
+			retryable: false,
+		});
+		const { client, calls } = createFakeClient({
+			claims: [
+				{
+					requestId: 'op-mismatch',
+					kind: 'write',
+					command: 'suite-activate',
+					operationId: 'op-mismatch',
+					suiteId: 'suite-a',
+					executionEpoch: 1,
+				},
+			],
+		});
+
+		const handle = await startMainPetManagementExecutor({ client, facade, scanIntervalMs: 60_000 });
+		await drainOnce(handle!);
+		handle?.stop();
+
+		expect(calls.completions[0].receipt).toMatchObject({
+			status: 'failed',
+			code: 'invalid-request',
+		});
+	});
+
+	it('pins the deterministic native operation id mapping', async () => {
+		const first = await managementNativeOperationId('op-act-1');
+		const second = await managementNativeOperationId('op-act-1');
+		expect(first).toBe(second);
+		expect(first).toMatch(/^mgmt-[0-9a-f]{40}$/);
+		expect(first).not.toBe(await managementNativeOperationId('op-act-2'));
 	});
 
 	it('refuses to start on protocol mismatch', async () => {

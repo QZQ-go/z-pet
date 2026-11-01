@@ -6,6 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use crate::commands::diagnostics;
+
 /// ZP-2026-0067：preferences canonical store 核心（Wave 1）。
 ///
 /// 语义与 TS 侧 `pet-preferences-repository-engine.ts` 保持同一基线：
@@ -207,9 +209,16 @@ pub(crate) enum CanonicalEvidence {
     Unknown,
 }
 
+/// 套组移除观察者（ZP-2026-0155 / 0154-A 切片）：在 canonical 替换之前对比
+/// 旧 / 新完整套组集合，为被移除且已有助理空间的套组保全身份。返回 Err 表示
+/// 保全失败，提交必须以可重试失败中止，不能丢掉已有空间身份。
+pub(crate) type SuiteRemovalPreserver =
+    std::sync::Arc<dyn Fn(&Value, &Value) -> Result<(), String> + Send + Sync>;
+
 pub(crate) struct PreferencesStore {
     state_dir: PathBuf,
     limits: PreferencesLimits,
+    suite_removal_preserver: Option<SuiteRemovalPreserver>,
 }
 
 fn now_rfc3339() -> String {
@@ -285,6 +294,7 @@ impl PreferencesStore {
         Self {
             state_dir: app_data_root.join(STATE_DIRECTORY),
             limits: PreferencesLimits::default(),
+            suite_removal_preserver: None,
         }
     }
 
@@ -292,6 +302,15 @@ impl PreferencesStore {
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn with_limits(mut self, limits: PreferencesLimits) -> Self {
         self.limits = limits;
+        self
+    }
+
+    /// ZP-2026-0155：注入套组移除身份保全协调器（删除依赖的 0154-A 切片）。
+    pub(crate) fn with_suite_removal_preserver(
+        mut self,
+        preserver: SuiteRemovalPreserver,
+    ) -> Self {
+        self.suite_removal_preserver = Some(preserver);
         self
     }
 
@@ -411,23 +430,32 @@ impl PreferencesStore {
     /// 的成功回执（metadata 是否已落盘的证据）。canonical 未建立、损坏或不支持
     /// 时无法确认：缺失但仍有恢复材料或读取失败返回 `Unknown`，不得解释为未提交。
     pub(crate) fn has_committed_operation(&self, operation_id: &str) -> CanonicalEvidence {
+        self.committed_operation_evidence(operation_id).0
+    }
+
+    /// 管理通道恢复用（ZP-2026-0155）：除三态证据外，Confirmed 时附带原提交
+    /// 的 canonical revision，供崩溃后从提交证据恢复回执。
+    pub(crate) fn committed_operation_evidence(
+        &self,
+        operation_id: &str,
+    ) -> (CanonicalEvidence, Option<u64>) {
         match self.read_canonical() {
             Ok(Some((envelope, _))) => {
-                if envelope
+                match envelope
                     .receipts
                     .iter()
-                    .any(|receipt| receipt.operation_id == operation_id)
+                    .rev()
+                    .find(|receipt| receipt.operation_id == operation_id)
                 {
-                    CanonicalEvidence::Confirmed
-                } else {
-                    CanonicalEvidence::Absent
+                    Some(receipt) => (CanonicalEvidence::Confirmed, Some(receipt.committed_revision)),
+                    None => (CanonicalEvidence::Absent, None),
                 }
             }
             // canonical 未建立：当前没有回执；但 last-good 仍在时，过去的有效
             // 状态可能已含回执并可经恢复通道取回，按未知处理。
-            Ok(None) if self.last_good_exists() => CanonicalEvidence::Unknown,
-            Ok(None) => CanonicalEvidence::Absent,
-            Err(_) => CanonicalEvidence::Unknown,
+            Ok(None) if self.last_good_exists() => (CanonicalEvidence::Unknown, None),
+            Ok(None) => (CanonicalEvidence::Absent, None),
+            Err(_) => (CanonicalEvidence::Unknown, None),
         }
     }
 
@@ -545,6 +573,20 @@ impl PreferencesStore {
             return CommitOutcome::RevisionConflict {
                 current_revision: envelope.revision,
             };
+        }
+
+        // ZP-2026-0155（0154-A 切片）：CAS 通过之后、canonical 替换之前保全
+        // 被移除套组的助理空间身份。保全失败按可重试存储失败中止提交，
+        // 不丢掉已有空间身份；无差异提交不做任何额外 I/O。
+        if let Some(preserver) = &self.suite_removal_preserver {
+            if let Err(error) = preserver(&envelope.preferences, request.next_preferences) {
+                diagnostics::append_native_diagnostic_event(
+                    "native-preferences-command",
+                    "warn",
+                    &format!("suite removal preservation failed: {error}"),
+                );
+                return CommitOutcome::StorageFailure;
+            }
         }
 
         let next_revision = envelope.revision + 1;

@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use super::diagnostics;
 
 pub(crate) mod imports;
+mod space_preservation;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -131,6 +132,20 @@ fn preferences_store_root(app_handle: &AppHandle) -> Result<PathBuf, String> {
         .path()
         .app_local_data_dir()
         .map_err(|_| "preferences-data-dir-unavailable".to_string())
+}
+
+/// ZP-2026-0155（0154-A 切片）：canonical 提交边界的套组移除身份保全。
+/// 助理空间位于 `app_data_dir()`，canonical 位于 `app_local_data_dir()`，
+/// Windows 下两者不同根；显式取得 app data 根，不从 local data 推算。
+fn preferences_store_for(app_handle: &AppHandle) -> Result<PreferencesStore, String> {
+    let root = preferences_store_root(app_handle)?;
+    let mut store = PreferencesStore::new(&root);
+    if let Ok(app_data_root) = app_handle.path().app_data_dir() {
+        store = store.with_suite_removal_preserver(
+            space_preservation::create_suite_removal_preserver(app_data_root),
+        );
+    }
+    Ok(store)
 }
 
 /// ZP-2026-0153：canonical 提交就是安装完成事实。套组导入提交成功后写一份
@@ -299,7 +314,7 @@ pub(crate) async fn preferences_commit(
         }
 
         let root = preferences_store_root(&app_handle)?;
-        let store = PreferencesStore::new(&root);
+        let store = preferences_store_for(&app_handle)?;
         let request = CommitRequest {
             expected_revision: input.expected_revision as u64,
             operation_id: &input.operation_id,
@@ -339,6 +354,54 @@ pub(crate) async fn preferences_commit(
 
     if let Err(error) = &result {
         record_preferences_failure("preferences_commit", started_at, error);
+    }
+
+    result
+}
+
+/// ZP-2026-0155：管理执行器的提交证据查询。canonical envelope 回执窗口内可
+/// 确认 operationId 是否已提交并取回原提交 revision；不可确认时返回 unknown，
+/// 调用方不得把 unknown 当作未提交而重放写操作。
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "kebab-case")]
+pub(crate) enum PreferencesOperationEvidenceOutcome {
+    Confirmed { committed_revision: u64 },
+    Absent,
+    Unknown,
+}
+
+#[tauri::command]
+pub(crate) async fn preferences_operation_evidence(
+    window: WebviewWindow,
+    app_handle: AppHandle,
+    operation_id: String,
+) -> Result<PreferencesOperationEvidenceOutcome, String> {
+    let started_at = Instant::now();
+    let label = window.label().to_string();
+    let result: Result<PreferencesOperationEvidenceOutcome, String> = (|| {
+        if label != "main" {
+            return Err("preferences-window-not-allowed".to_string());
+        }
+        if operation_id.is_empty() || operation_id.len() > 128 {
+            return Err("invalid-arguments".to_string());
+        }
+
+        let store = preferences_store_for(&app_handle)?;
+        Ok(match store.committed_operation_evidence(&operation_id) {
+            (store::CanonicalEvidence::Confirmed, Some(revision)) => {
+                PreferencesOperationEvidenceOutcome::Confirmed {
+                    committed_revision: revision,
+                }
+            }
+            (store::CanonicalEvidence::Absent, _) => {
+                PreferencesOperationEvidenceOutcome::Absent
+            }
+            _ => PreferencesOperationEvidenceOutcome::Unknown,
+        })
+    })();
+
+    if let Err(error) = &result {
+        record_preferences_failure("preferences_operation_evidence", started_at, error);
     }
 
     result

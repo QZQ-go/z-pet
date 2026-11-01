@@ -35,6 +35,24 @@ export interface PetManagementExecutorRegistration {
 	epoch: number;
 }
 
+/** canonical 提交证据三态；confirmed 附带原提交 revision。 */
+export interface PetManagementOperationEvidence {
+	status: 'confirmed' | 'absent' | 'unknown';
+	committedRevision?: number;
+}
+
+/** 助理空间只读探测；不创建目录、不读 state.json 正文。 */
+export interface PetManagementSpaceProbeResult {
+	status: 'exists' | 'absent' | 'unknown';
+	spaceId?: string;
+	archived?: {
+		schemaVersion?: number | null;
+		originalSuiteId?: string;
+		lastKnownName?: string | null;
+		registeredAt?: string | null;
+	} | null;
+}
+
 export interface PetManagementClient {
 	info(): Promise<PetManagementInfo>;
 	scan(): Promise<{ accepted: number }>;
@@ -43,6 +61,8 @@ export interface PetManagementClient {
 	writeResponse(requestId: string, executorId: string, response: unknown): Promise<void>;
 	complete(operationId: string, executorId: string, receipt: unknown): Promise<void>;
 	onPending(listener: () => void): Promise<UnlistenFn>;
+	operationEvidence(operationId: string): Promise<PetManagementOperationEvidence>;
+	spaceProbe(suiteId: string): Promise<PetManagementSpaceProbeResult>;
 }
 
 type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -83,6 +103,12 @@ export function createTauriPetManagementClient(
 		},
 		async onPending(listener) {
 			return await listenEvent<unknown>(MANAGEMENT_PENDING_EVENT, () => listener());
+		},
+		async operationEvidence(operationId) {
+			return await call('preferences_operation_evidence', { operationId }) as PetManagementOperationEvidence;
+		},
+		async spaceProbe(suiteId) {
+			return await call('management_space_probe', { suiteId }) as PetManagementSpaceProbeResult;
 		},
 	};
 }

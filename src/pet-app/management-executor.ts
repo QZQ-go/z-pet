@@ -44,6 +44,20 @@ export interface PetManagementExecutorHandle {
 
 const DEFAULT_SCAN_INTERVAL_MS = 2000;
 
+/**
+ * 管理 operationId 到 native canonical 的确定性命名空间映射（阶段 A 契约）：
+ * `mgmt-<sha256(raw)[0..40]>`，总长 45 ≤ native 128 上限；同一原始 ID 跨通道、
+ * 跨重试映射一致，不与安装（`op-*` / `install-*`）或 UI 自动生成 ID 冲突。
+ */
+export async function managementNativeOperationId(rawOperationId: string): Promise<string> {
+	const cryptoRef = (globalThis as { crypto?: Crypto }).crypto;
+	const digest = await cryptoRef!.subtle.digest('SHA-256', new TextEncoder().encode(rawOperationId));
+	const hex = Array.from(new Uint8Array(digest))
+		.map((byte) => byte.toString(16).padStart(2, '0'))
+		.join('');
+	return `mgmt-${hex.slice(0, 40)}`;
+}
+
 function createMainManagementExecutorId(): string {
 	const cryptoRef = (globalThis as { crypto?: Crypto }).crypto;
 	const random = cryptoRef?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -134,20 +148,7 @@ export async function startMainPetManagementExecutor(
 				await handleQuery(claimed);
 				return;
 			}
-			// 写命令尚未开放受理（原生侧已拒绝）；防御性回执，不执行任何变更。
-			await client.complete(claimed.requestId, executorId, {
-				schemaVersion: PET_MANAGEMENT_SCHEMA_VERSION,
-				instanceId: info.instanceId,
-				command: claimed.command,
-				operationId: claimed.requestId,
-				request: {
-					suiteId: claimed.suiteId ?? '',
-				},
-				status: 'failed',
-				code: 'unsupported-command',
-				receivedAt: new Date().toISOString(),
-				updatedAt: new Date().toISOString(),
-			});
+			await handleWrite(claimed);
 		} catch (error) {
 			notifyDiagnostic('management request handling failed', {
 				requestId: claimed.requestId,
@@ -155,6 +156,191 @@ export async function startMainPetManagementExecutor(
 				message: error instanceof Error ? error.message : String(error),
 			});
 		}
+	}
+
+	function failureCodeOf(code: string): PetManagementErrorCode {
+		if (code.includes('mutation-identity-mismatch')) {
+			return 'operation-identity-mismatch';
+		}
+		switch (code) {
+			case 'suite-not-found':
+			case 'last-suite':
+			case 'revision-conflict':
+			case 'preferences-unavailable':
+			case 'storage-failure':
+			case 'internal-error':
+				return code;
+			default:
+				return 'invalid-request';
+		}
+	}
+
+	async function handleWrite(claimed: PetManagementClaimedRequest): Promise<void> {
+		const rawOperationId = claimed.requestId;
+		const nativeOperationId = await managementNativeOperationId(rawOperationId);
+		const now = () => new Date().toISOString();
+		const baseReceipt = {
+			schemaVersion: PET_MANAGEMENT_SCHEMA_VERSION,
+			instanceId: info.instanceId,
+			command: claimed.command,
+			operationId: rawOperationId,
+			request: {
+				suiteId: claimed.suiteId ?? '',
+				...(claimed.expectedRevision !== undefined && claimed.expectedRevision !== null
+					? { expectedRevision: claimed.expectedRevision }
+					: {}),
+			},
+		};
+
+		// 恢复门控：已受理但无回执的请求先查 canonical 提交证据。confirmed 用
+		// 原提交恢复回执；unknown 停止重放（outcome-unknown），不得重算新切换。
+		const evidence = await client.operationEvidence(nativeOperationId);
+		if (evidence.status === 'confirmed') {
+			await client.complete(rawOperationId, executorId, {
+				...baseReceipt,
+				status: 'committed',
+				result: {
+					committedRevision: evidence.committedRevision ?? null,
+					// 从提交证据恢复的回执缺少当次状态变换的历史字段，如实留空并标注来源。
+					previousSuiteId: null,
+					fallbackSuiteId: null,
+					activeSuiteId: null,
+					evidence: 'canonical-receipt',
+				},
+				receivedAt: now(),
+				updatedAt: now(),
+				completedAt: now(),
+			});
+			return;
+		}
+		if (evidence.status === 'unknown') {
+			await client.complete(rawOperationId, executorId, {
+				...baseReceipt,
+				status: 'outcome-unknown',
+				code: 'storage-failure',
+				receivedAt: now(),
+				updatedAt: now(),
+				completedAt: now(),
+			});
+			return;
+		}
+
+		if (claimed.command === 'suite-activate') {
+			const outcome = await facade.activateSuite({
+				suiteId: claimed.suiteId ?? '',
+				operationId: nativeOperationId,
+			});
+
+			if (outcome.status === 'committed') {
+				await client.complete(rawOperationId, executorId, {
+					...baseReceipt,
+					status: 'committed',
+					result: {
+						committedRevision: outcome.committedRevision,
+						previousSuiteId: outcome.previousSuiteId ?? null,
+						activeSuiteId: outcome.activeSuiteId,
+					},
+					receivedAt: now(),
+					updatedAt: now(),
+					completedAt: now(),
+				});
+				return;
+			}
+
+			if (outcome.status === 'unchanged') {
+				// no-op 终态同样持久化：之后当前宠改变，旧请求重试只返回原回执。
+				await client.complete(rawOperationId, executorId, {
+					...baseReceipt,
+					status: 'unchanged',
+					result: {
+						reason: outcome.reason,
+						observedRevision: outcome.observedRevision,
+						activeSuiteId: outcome.activeSuiteId,
+					},
+					receivedAt: now(),
+					updatedAt: now(),
+					completedAt: now(),
+				});
+				return;
+			}
+
+			await client.complete(rawOperationId, executorId, {
+				...baseReceipt,
+				status: 'failed',
+				code: failureCodeOf(outcome.code),
+				result: { retryable: outcome.retryable },
+				receivedAt: now(),
+				updatedAt: now(),
+				completedAt: now(),
+			});
+			return;
+		}
+
+		if (claimed.command === 'suite-delete') {
+			const outcome = await facade.deleteSuite({
+				suiteId: claimed.suiteId ?? '',
+				operationId: nativeOperationId,
+				expectedRevision: claimed.expectedRevision ?? 0,
+			});
+
+			if (outcome.status === 'committed') {
+				// 提交后再探测空间事实，保留范围只报告真实结果；探测失败记 unknown。
+				const probe = await client.spaceProbe(claimed.suiteId ?? '');
+				await client.complete(rawOperationId, executorId, {
+					...baseReceipt,
+					status: 'committed',
+					result: {
+						committedRevision: outcome.committedRevision,
+						fallbackSuiteId: outcome.fallbackSuiteId ?? null,
+						activeSuiteId: outcome.activeSuiteId,
+						retention: {
+							assets: 'preserved',
+							chats: 'preserved',
+							assistantSpace: probe.status,
+						},
+					},
+					receivedAt: now(),
+					updatedAt: now(),
+					completedAt: now(),
+				});
+				return;
+			}
+
+			if (outcome.status === 'unchanged') {
+				// 删除没有合法的 unchanged：目标缺失 / 最后一只已在 façade 转成
+				// 类型化冲突；兜底 internal-error，不包装成删除成功。
+				await client.complete(rawOperationId, executorId, {
+					...baseReceipt,
+					status: 'failed',
+					code: 'internal-error',
+					result: { retryable: false },
+					receivedAt: now(),
+					updatedAt: now(),
+					completedAt: now(),
+				});
+				return;
+			}
+
+			await client.complete(rawOperationId, executorId, {
+				...baseReceipt,
+				status: 'failed',
+				code: failureCodeOf(outcome.code),
+				result: { retryable: outcome.retryable },
+				receivedAt: now(),
+				updatedAt: now(),
+				completedAt: now(),
+			});
+			return;
+		}
+
+		await client.complete(rawOperationId, executorId, {
+			...baseReceipt,
+			status: 'failed',
+			code: 'unsupported-command',
+			receivedAt: now(),
+			updatedAt: now(),
+			completedAt: now(),
+		});
 	}
 
 	async function handleQuery(claimed: PetManagementClaimedRequest): Promise<void> {
