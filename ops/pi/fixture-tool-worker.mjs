@@ -1,26 +1,27 @@
 // Native protocol tests only. The application never starts this worker.
 import { createInterface } from "node:readline";
 import { setTimeout as pause } from "node:timers/promises";
+import { PROTOCOL_VERSION } from "./agent.mjs";
 
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
-const emit = (event) => process.stdout.write(`${JSON.stringify({ version: 6, event })}\n`);
+const emit = (event) => process.stdout.write(`${JSON.stringify({ version: PROTOCOL_VERSION, event })}\n`);
 emit({ type: "ready", sdk: "1.3.0", node: "24.0.0" });
 const { mode, args, question } = JSON.parse((await lines.next()).value);
 if (mode === "skills-list-then-load") {
   if (typeof question !== "string" || question.includes("$")) process.exit(1);
   emit({ type: "tool-call", id: "tool-1", name: "skills_list", arguments: {} });
   const listed = JSON.parse((await lines.next()).value);
-  if (listed.version !== 6 || listed.type !== "tool-result" || listed.id !== "tool-1") process.exit(1);
+  if (listed.version !== PROTOCOL_VERSION || listed.type !== "tool-result" || listed.id !== "tool-1") process.exit(1);
   const guide = listed.result.skills?.find((skill) => skill.name === "zpet-guide");
   if (!listed.result.ok || listed.result.externalDiscovery !== false || !guide) process.exit(1);
   emit({ type: "tool-call", id: "tool-2", name: "skills_load", arguments: { skillId: guide.skillId } });
   const loaded = JSON.parse((await lines.next()).value);
-  if (loaded.version !== 6 || loaded.type !== "tool-result" || loaded.id !== "tool-2") process.exit(1);
+  if (loaded.version !== PROTOCOL_VERSION || loaded.type !== "tool-result" || loaded.id !== "tool-2") process.exit(1);
   if (!loaded.result.ok || loaded.result.skillId !== guide.skillId || typeof loaded.result.body !== "string") process.exit(1);
   if (!loaded.result.body.includes("references/skills-and-storage.md")) process.exit(1);
   emit({ type: "tool-call", id: "tool-3", name: "skills_read_reference", arguments: { skillId: guide.skillId, path: "references/skills-and-storage.md" } });
   const reference = JSON.parse((await lines.next()).value);
-  if (reference.version !== 6 || reference.type !== "tool-result" || reference.id !== "tool-3") process.exit(1);
+  if (reference.version !== PROTOCOL_VERSION || reference.type !== "tool-result" || reference.id !== "tool-3") process.exit(1);
   if (!reference.result.ok || reference.result.skillId !== guide.skillId || reference.result.path !== "references/skills-and-storage.md") process.exit(1);
   const answer = reference.result.content.split("\n").find((line) => line.includes("external global Skill policy is off by default") && line.includes("~/.agents/skills"));
   if (!answer) process.exit(1);
@@ -39,10 +40,10 @@ if (mode === "skills-list-then-load") {
 if (mode === "read-then-skills-list") {
   emit({ type: "tool-call", id: "tool-1", name: "read", arguments: args?.read ?? { path: "config" } });
   const first = JSON.parse((await lines.next()).value);
-  if (first.version !== 6 || first.type !== "tool-result" || first.id !== "tool-1") process.exit(1);
+  if (first.version !== PROTOCOL_VERSION || first.type !== "tool-result" || first.id !== "tool-1") process.exit(1);
   emit({ type: "tool-call", id: "tool-2", name: "skills_list", arguments: {} });
   const second = JSON.parse((await lines.next()).value);
-  if (second.version !== 6 || second.type !== "tool-result" || second.id !== "tool-2") process.exit(1);
+  if (second.version !== PROTOCOL_VERSION || second.type !== "tool-result" || second.id !== "tool-2") process.exit(1);
   emit({ type: "text-delta", delta: JSON.stringify(second.result) });
   emit({ type: "completed" });
   process.stdin.destroy();
@@ -57,7 +58,7 @@ const appToolName = mode.startsWith("app-tool:") ? mode.slice("app-tool:".length
 const name = mode === "wrong-tool" ? "shell" : mode.startsWith("pet-action") ? "suggest_pet_action" : mode.startsWith("app-tool") ? appToolName : "create_text_file";
 emit({ type: "tool-call", id: mode === "wrong-id" ? "tool-2" : "tool-1", name, arguments: args });
 const result = JSON.parse((await lines.next()).value);
-if (result.version !== 6 || result.type !== "tool-result" || result.id !== "tool-1") process.exit(1);
+if (result.version !== PROTOCOL_VERSION || result.type !== "tool-result" || result.id !== "tool-1") process.exit(1);
 if (mode === "replay") emit({ type: "tool-call", id: "tool-1", name: "create_text_file", arguments: args });
 emit({ type: "text-delta", delta: JSON.stringify(result.result) });
 emit({ type: "completed" });

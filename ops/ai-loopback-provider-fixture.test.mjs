@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { runProbe } from "./pi/probe-worker.mjs";
-import { runTurn } from "./pi/agent.mjs";
+import { PROTOCOL_VERSION, runTurn } from "./pi/agent.mjs";
 
 import {
 	AI_LOOPBACK_FIXTURE_STALE_TOKEN,
@@ -444,7 +444,7 @@ describe("loopback fixture: 流式首块后失败", () => {
 	test("真实 Pi 首块后中断分类明确，同一连接修复 endpoint 后可恢复", async () => {
 		fixture.clearObservations();
 		const request = {
-			version: 6, providerId: "openai-compatible", servicePresetId: "custom-openai-compatible",
+			version: PROTOCOL_VERSION, providerId: "openai-compatible", servicePresetId: "custom-openai-compatible",
 			apiFormat: "openai-chat-completions", credentialPolicy: "required",
 			model: "loopback-primary", apiKey: AI_LOOPBACK_FIXTURE_TOKEN, baseUrl: url("stream-flap"),
 			maxOutputTokens: 16, assistantContext: "", fileTools: false, webSearch: false, petFeedback: false, appTools: false,

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { runTurn, validateRequest } from "./agent.mjs";
+import { PROTOCOL_VERSION } from "./agent.mjs";
 import { runProbe } from "./probe-worker.mjs";
 import { resolveAuthStatusWithPi } from "./auth-status-worker.mjs";
 import { getBuiltinCatalogData } from "./model-catalog-dev.mjs";
@@ -8,7 +9,7 @@ import { createDiagnosticWriter } from "./diagnostics.mjs";
 import { responseEvent, responsesTextStream, responsesToolStream } from "./responses-fixture.mjs";
 
 const input = (patch = {}) => ({
-  version: 6, providerId: "openai", servicePresetId: "openai", apiFormat: "openai-responses",
+  version: PROTOCOL_VERSION, providerId: "openai", servicePresetId: "openai", apiFormat: "openai-responses",
   model: "fixture-exact-model", apiKey: "sk-fixture-key", baseUrl: "https://api.openai.com/v1",
   assistantContext: "", fileTools: false, webSearch: false, petFeedback: false, appTools: false,
   messages: [{ role: "system", content: "Pet persona" }, { role: "user", content: "Earlier" },

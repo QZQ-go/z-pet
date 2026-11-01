@@ -254,7 +254,7 @@ fn read_manifest(directory: &Path) -> Result<Manifest, AiNativeChatError> {
         serde_json::from_slice(&std::fs::read(manifest_path).map_err(|_| invalid())?)
             .map_err(|_| invalid())?;
     if manifest.schema_version != 1
-        || manifest.protocol_version != 6
+        || manifest.protocol_version != super::pi_transport::WORKER_PROTOCOL_VERSION
         || manifest.sdk_version != SDK_VERSION
         || manifest.entrypoint != "worker.mjs"
     {
@@ -625,7 +625,7 @@ mod tests {
         let hash = format!("{:x}", Sha256::digest(bytes));
         let manifest = serde_json::json!({
             "schemaVersion": 1,
-            "protocolVersion": 6,
+            "protocolVersion": super::super::pi_transport::WORKER_PROTOCOL_VERSION,
             "catalogProtocolVersion": 7,
             "operationProtocolVersion": OPERATION_PROTOCOL_VERSION,
             "sdkVersion": SDK_VERSION,
@@ -656,7 +656,7 @@ mod tests {
         std::fs::create_dir_all(&directory).unwrap();
         let path = directory.join("runtime-manifest.json");
         let mut manifest = serde_json::json!({
-            "schemaVersion": 1, "protocolVersion": 6, "sdkVersion": SDK_VERSION,
+            "schemaVersion": 1, "protocolVersion": super::super::pi_transport::WORKER_PROTOCOL_VERSION, "sdkVersion": SDK_VERSION,
             "entrypoint": "worker.mjs", "files": {}, "node": { "bundled": false }
         });
         std::fs::write(&path, manifest.to_string()).unwrap();
@@ -708,7 +708,7 @@ mod tests {
         std::fs::create_dir_all(&resources).unwrap();
         std::fs::create_dir_all(node.parent().unwrap()).unwrap();
         let manifest = serde_json::json!({
-            "schemaVersion": 1, "protocolVersion": 6, "sdkVersion": SDK_VERSION,
+            "schemaVersion": 1, "protocolVersion": super::super::pi_transport::WORKER_PROTOCOL_VERSION, "sdkVersion": SDK_VERSION,
             "entrypoint": "worker.mjs", "files": {},
             "node": { "bundled": true, "version": "24.21.0", "target": target, "executable": binary_name }
         });
@@ -771,7 +771,7 @@ mod tests {
         std::fs::create_dir_all(&resources).unwrap();
         std::fs::create_dir_all(node.parent().unwrap()).unwrap();
         let manifest = serde_json::json!({
-            "schemaVersion": 1, "protocolVersion": 6, "sdkVersion": SDK_VERSION,
+            "schemaVersion": 1, "protocolVersion": super::super::pi_transport::WORKER_PROTOCOL_VERSION, "sdkVersion": SDK_VERSION,
             "entrypoint": "worker.mjs", "files": {},
             "node": { "bundled": true, "version": "24.21.0", "target": target, "executable": binary_name }
         });

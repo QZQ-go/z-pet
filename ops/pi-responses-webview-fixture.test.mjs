@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { runTurn } from "./pi/agent.mjs";
+import { PROTOCOL_VERSION, runTurn } from "./pi/agent.mjs";
 import { runProbe } from "./pi/probe-worker.mjs";
 import { startPiResponsesWebviewFixture, PI_RESPONSES_FIXTURE_MODEL, PI_RESPONSES_FIXTURE_TOKEN, PI_RESPONSES_FIXTURE_MESSAGES, PI_RESPONSES_FIXTURE_REPLY, PI_RESPONSES_FIXTURE_TITLE, PI_RESPONSES_FIXTURE_PARTIAL } from "./pi-responses-webview-fixture.mjs";
 import { createPiResponsesObservationChecks } from "./run-pi-responses-webview-e2e.mjs";
@@ -8,7 +8,7 @@ const fixtures = [];
 afterEach(async () => { await Promise.all(fixtures.splice(0).map((fixture) => fixture.close())); });
 async function fixture() { const server = await startPiResponsesWebviewFixture(); fixtures.push(server); return server; }
 function input(server, text, patch = {}) {
-  return { version: 6, providerId: "openai-compatible", servicePresetId: "custom-openai-compatible", apiFormat: "openai-responses", credentialPolicy: "required",
+  return { version: PROTOCOL_VERSION, providerId: "openai-compatible", servicePresetId: "custom-openai-compatible", apiFormat: "openai-responses", credentialPolicy: "required",
     model: PI_RESPONSES_FIXTURE_MODEL, apiKey: PI_RESPONSES_FIXTURE_TOKEN, baseUrl: `${server.origin}/v1`, assistantContext: "",
     fileTools: false, webSearch: false, petFeedback: false, appTools: false, maxOutputTokens: 128, messages: [{ role: "user", content: text }], ...patch };
 }

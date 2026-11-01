@@ -1,4 +1,5 @@
 import { MAX_TOOL_CALLS, MAX_IMAGE_DATA_CHARS, MAX_REQUEST_BYTES, MAX_REQUEST_LINE_BYTES } from "./agent.mjs";
+import { PROTOCOL_VERSION } from "./agent.mjs";
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { createWorkerInput } from "./worker-input.mjs";
@@ -6,12 +7,12 @@ import { validatePetActionResult, validateToolResult } from "./agent.mjs";
 import { MAX_TOOL_READ_BYTES, MAX_TOOL_RESULT_FRAME_BYTES } from "./file-tools.mjs";
 
 const request = (fileTools = true) => ({
-  version: 6, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
+  version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
   messages: [{ role: "user", content: "Create a file." }],
 });
 const args = { path: "hello.txt", content: "hello" };
 const success = { ok: true, code: "created", bytes: 5 };
-const reply = (id = "tool-1", result = success) => ({ version: 6, type: "tool-result", id, result });
+const reply = (id = "tool-1", result = success) => ({ version: PROTOCOL_VERSION, type: "tool-result", id, result });
 const send = (input, value) => input.write(`${JSON.stringify(value)}\n`);
 const channel = () => {
   const input = new PassThrough();

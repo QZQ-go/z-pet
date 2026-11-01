@@ -87,10 +87,10 @@ async fn actual_pi_worker_uses_native_skill_and_history_brokers_without_database
         .unwrap()
         .unwrap();
     let ready: Value = serde_json::from_str(&ready_line).unwrap();
-    assert_eq!(ready["version"], 6);
+    assert_eq!(ready["version"], 7);
     assert_eq!(ready["event"]["type"], "ready");
     let request = json!({
-        "version": 6, "model": "history-loopback", "baseUrl": "http://127.0.0.1/v1", "apiKey": "synthetic-history-token",
+        "version": 7, "model": "history-loopback", "baseUrl": "http://127.0.0.1/v1", "apiKey": "synthetic-history-token",
         "assistantContext": "Full pet-chat; suite history-pet; local date 2026-10-10; timezone Asia/Shanghai.",
         "fileTools": true, "webSearch": false, "petFeedback": false, "appTools": true,
         "messages": [{"role":"system","content":"Discover applicable skills for the current user's intent."},{"role":"user","content":QUESTION}],
@@ -107,7 +107,7 @@ async fn actual_pi_worker_uses_native_skill_and_history_brokers_without_database
     tokio::time::timeout(std::time::Duration::from_secs(30), async {
         while let Some(line) = output.next_line().await.unwrap() {
             let frame: Value = serde_json::from_str(&line).unwrap();
-            assert_eq!(frame["version"], 6);
+            assert_eq!(frame["version"], 7);
             let event = &frame["event"];
             match event["type"].as_str().unwrap() {
                 "tool-call" => {
@@ -130,6 +130,7 @@ async fn actual_pi_worker_uses_native_skill_and_history_brokers_without_database
                             .await
                             .unwrap()
                             .execute(|| false)
+                            .result
                     };
                     assert_eq!(result["ok"], true, "{name}: {result}");
                     assert!(task
@@ -143,7 +144,7 @@ async fn actual_pi_worker_uses_native_skill_and_history_brokers_without_database
                         .is_none());
                     results.push(result.clone());
                     let response =
-                        json!({"version":6,"type":"tool-result","id":event["id"],"result":result});
+                        json!({"version":7,"type":"tool-result","id":event["id"],"result":result});
                     input
                         .write_all(format!("{response}\n").as_bytes())
                         .await

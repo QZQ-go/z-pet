@@ -456,3 +456,30 @@ fn scan(
         json!({"ok":true,"code":"listed","path":parsed.path,"entries":rows,"truncated":truncated})
     })
 }
+
+/// Host-side image tool execution (ZP-2026-0159). The shared reader owns
+/// authorization-inherited access, magic validation and bounded decode; the
+/// metadata JSON and the image payload leave through separate channels.
+pub(super) fn execute_image(
+    parsed: &Parsed,
+    identity: Option<&Identity>,
+    cancel: &impl Fn() -> bool,
+) -> files::Result<super::ToolOutcome> {
+    if cancel() {
+        return Err("cancelled");
+    }
+    let read = super::images::read_image(&parsed.path, identity)?;
+    if cancel() {
+        return Err("cancelled");
+    }
+    match parsed.tool.as_str() {
+        "view_image" => Ok(super::ToolOutcome {
+            result: super::images::result_value(&parsed.path, "viewed", &read),
+            image: Some(super::images::payload(&read)),
+        }),
+        // Phase C wires the delegated analysis model; until then the tool is
+        // never declared to the model, and a stray call fails with one clear
+        // terminal code instead of guessing or silently reading for nothing.
+        _ => Err("unsupported-tool"),
+    }
+}

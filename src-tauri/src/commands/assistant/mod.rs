@@ -7,6 +7,8 @@ mod history;
 mod history_integration_tests;
 #[cfg(test)]
 mod history_tests;
+mod images;
+pub(crate) use images::ImagePayload;
 pub(crate) mod inbox;
 mod native;
 mod shell;
@@ -30,6 +32,24 @@ use tauri_plugin_opener::OpenerExt;
 use tokio::sync::{oneshot, watch};
 
 const MAX_OPERATIONS: usize = 64;
+
+/// A finished tool execution: the JSON result plus, for image tools, the
+/// bounded image that rides the protocol's dedicated frame channel and never
+/// enters the audited JSON (ZP-2026-0159 A).
+pub(crate) struct ToolOutcome {
+    pub result: Value,
+    pub image: Option<ImagePayload>,
+}
+
+impl ToolOutcome {
+    fn plain(result: Value) -> Self {
+        Self {
+            result,
+            image: None,
+        }
+    }
+}
+
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1113,6 +1133,8 @@ impl Parsed {
                 "expectedHash",
                 "reason",
             ][..],
+            "view_image" => &["path", "scope", "reason"][..],
+            "analyze_image" => &["path", "prompt", "scope", "reason"][..],
             _ => return Err("unsupported-tool"),
         };
         if object.keys().any(|k| !fields.contains(&k.as_str())) {
@@ -1202,6 +1224,12 @@ impl Parsed {
             Some(Value::Bool(b)) => *b,
             _ => return Err("invalid-arguments"),
         };
+        if name == "analyze_image" {
+            let prompt = args["prompt"].as_str().ok_or("invalid-arguments")?;
+            if prompt.trim().is_empty() || prompt.len() > 2000 || prompt.contains('\0') {
+                return Err("invalid-arguments");
+            }
+        }
         native::validate(name, args)?;
         Ok(Self {
             tool: name.into(),
@@ -1222,16 +1250,16 @@ pub(crate) enum PreparedOperation {
 }
 impl PreparedOperation {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn execute(self, cancelled: impl Fn() -> bool) -> Value {
+    pub(crate) fn execute(self, cancelled: impl Fn() -> bool) -> ToolOutcome {
         match self {
             Self::File(operation) => operation.execute(cancelled),
-            Self::History(operation) => operation.execute(cancelled),
+            Self::History(operation) => ToolOutcome::plain(operation.execute(cancelled)),
         }
     }
-    pub(crate) async fn execute_async(self, cancel: &mut watch::Receiver<bool>) -> Value {
+    pub(crate) async fn execute_async(self, cancel: &mut watch::Receiver<bool>) -> ToolOutcome {
         match self {
             Self::File(operation) => operation.execute_async(cancel).await,
-            Self::History(operation) => operation.execute(|| *cancel.borrow()),
+            Self::History(operation) => ToolOutcome::plain(operation.execute(|| *cancel.borrow())),
         }
     }
 }
@@ -1413,33 +1441,41 @@ impl PreparedFileOperation {
         }
         result
     }
-    pub(crate) fn execute(self, cancelled: impl Fn() -> bool) -> Value {
+    pub(crate) fn execute(self, cancelled: impl Fn() -> bool) -> ToolOutcome {
         if let Err(code) = self.ensure_suite_current() {
-            return fail(code);
+            return ToolOutcome::plain(fail(code));
         }
         let context = match self.prepare(&cancelled) {
             Ok(c) => c,
-            Err(e) => return fail(e),
+            Err(e) => return ToolOutcome::plain(fail(e)),
         };
-        let result = native::execute(
-            &self.parsed,
-            self.target_identity.as_ref(),
-            &context,
-            &cancelled,
-        )
-        .unwrap_or_else(fail);
-        self.record(&context, result)
+        let outcome = if images::is_image_tool(&self.parsed.tool) {
+            native::execute_image(&self.parsed, self.target_identity.as_ref(), &cancelled)
+        } else {
+            native::execute(
+                &self.parsed,
+                self.target_identity.as_ref(),
+                &context,
+                &cancelled,
+            )
+            .map(ToolOutcome::plain)
+        }
+        .unwrap_or_else(|code| ToolOutcome::plain(fail(code)));
+        ToolOutcome {
+            result: self.record(&context, outcome.result),
+            image: outcome.image,
+        }
     }
-    pub(crate) async fn execute_async(self, cancel: &mut watch::Receiver<bool>) -> Value {
+    pub(crate) async fn execute_async(self, cancel: &mut watch::Receiver<bool>) -> ToolOutcome {
         if self.parsed.tool != "bash" {
             return self.execute(|| *cancel.borrow());
         }
         if let Err(code) = self.ensure_suite_current() {
-            return fail(code);
+            return ToolOutcome::plain(fail(code));
         }
         let context = match self.prepare(&|| *cancel.borrow()) {
             Ok(c) => c,
-            Err(e) => return fail(e),
+            Err(e) => return ToolOutcome::plain(fail(e)),
         };
         let result = shell::execute(
             &self.parsed,
@@ -1450,7 +1486,10 @@ impl PreparedFileOperation {
         )
         .await
         .unwrap_or_else(fail);
-        self.record(&context, result)
+        ToolOutcome {
+            result: self.record(&context, result),
+            image: None,
+        }
     }
 }
 

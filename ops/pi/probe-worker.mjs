@@ -1,4 +1,4 @@
-import { runTurn } from "./agent.mjs";
+import { PROTOCOL_VERSION, runTurn } from "./agent.mjs";
 import { resolveModelRoute } from "./model-resolver.mjs";
 import {
   OPERATION_PROTOCOL_VERSION,
@@ -60,7 +60,7 @@ export async function runProbe(request, { run = runTurn, fetchImpl, signal, cata
   const activeSignal = signal ?? new AbortController().signal;
   const events = [];
   const result = await run({
-    version: 6,
+    version: PROTOCOL_VERSION,
     model: request.model,
     baseUrl: request.baseURL,
     apiKey,

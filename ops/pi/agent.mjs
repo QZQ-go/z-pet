@@ -1,4 +1,4 @@
-import { FILE_TOOL_NAMES, MAX_TOOL_CALLS, FILE_CAPABILITY, fileTools, validateFileArguments, validateFileResult } from "./file-tools.mjs";
+import { FILE_TOOL_NAMES, IMAGE_TOOL_NAMES, MAX_IMAGE_TOOL_CALLS, MAX_TOOL_CALLS, FILE_CAPABILITY, fileTools, validateFileArguments, validateFileResult, validateImageResult } from "./file-tools.mjs";
 import { WEB_SEARCH_TOOL_NAME, MAX_SEARCH_CALLS, WEB_SEARCH_CAPABILITY, webSearchTool, validateSearchArguments, validateSearchResult } from "./web-tools.mjs";
 import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, APP_CAPABILITY, appTools, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
 import { Agent } from "@earendil-works/pi-agent-core";
@@ -11,7 +11,10 @@ import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-cat
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
 import { piBaseUrlForRoute, providerIdForPreset, resolveModelRoute } from "./model-resolver.mjs";
 
-export const PROTOCOL_VERSION = 6;
+// v7: adds the optional request flag imageTools and the tool-result frame's
+// dedicated image channel for view_image (ZP-2026-0159 A). Both ends pin the
+// version; a mismatch fails the request instead of downgrading silently.
+export const PROTOCOL_VERSION = 7;
 export const MAX_REQUEST_BYTES = 512 * 1024;
 // Image parts are bounded separately from the text frame so the 512 KiB text
 // budget keeps its exact meaning for text-only requests. The per-image cap
@@ -28,7 +31,7 @@ export const FILE_TOOL_NAME = "create_text_file";
 export const PET_ACTION_TOOL_NAME = "suggest_pet_action";
 export const TOOL_NAME = FILE_TOOL_NAME;
 const REQUEST_KEYS = new Set([
-  "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools",
+  "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools", "imageTools",
   "model", "apiKey", "baseUrl", "messages", "providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens",
 ]);
 
@@ -144,12 +147,13 @@ export function validateRequest(value) {
   if (value?.version !== PROTOCOL_VERSION || !supportedBase(value.baseUrl)
     || typeof value.assistantContext !== "string" || value.assistantContext.length > 8192
     || typeof value.fileTools !== "boolean"
+    || (value.imageTools !== undefined && typeof value.imageTools !== "boolean")
     || typeof value.webSearch !== "boolean"
     || typeof value.petFeedback !== "boolean"
     || typeof value.appTools !== "boolean"
     || !value || typeof value !== "object" || Array.isArray(value)
     || Object.keys(value).some((key) => !REQUEST_KEYS.has(key))
-    || (Object.keys(value).length < 10 || Object.keys(value).length > 15)
+    || (Object.keys(value).length < 10 || Object.keys(value).length > 16)
     || ["providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens"].some((key) => Object.hasOwn(value, key) && value[key] === undefined)
     || (value.providerId !== undefined && !["openai", "openai-compatible", "openrouter", "anthropic", "gemini"].includes(value.providerId))
     || (value.apiFormat !== undefined && !["openai-responses", "openai-chat-completions", "anthropic-messages", "gemini-generate-content"].includes(value.apiFormat))
@@ -252,6 +256,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   let searchToolCalls = 0;
   let petActionToolCalls = 0;
   let appToolCalls = 0;
+  let imageToolCalls = 0;
   let modelTurns = 0;
   let emittedText = false;
   let separateText = false;
@@ -293,14 +298,16 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   const catalogModel = request.servicePresetId
     ? resolveCatalogModelMetadata({ ...request, baseUrl: modelBaseUrl, model: route.wireModelId, api: route.api }, catalogData ?? await readBundledCatalogData())
     : undefined;
-  const hasRequestImages = request.messages.some((message) => Array.isArray(message.parts)
+  // The host gates image parts on explicit vision metadata. Declaring the input
+  // modality keeps Pi's downgradeUnsupportedImages from silently swapping user
+  // images or tool-result images for a placeholder text block. An image-capable
+  // route (imageTools) declares the modality up front because a view_image call
+  // may attach pixels to a later model turn.
+  const hasRequestImages = request.imageTools === true || request.messages.some((message) => Array.isArray(message.parts)
     && message.parts.some((part) => part?.type === "image"));
   const model = {
     id: route.wireModelId, name: route.wireModelId, provider: route.upstreamProviderId, api: route.api,
     baseUrl: modelBaseUrl, reasoning: false,
-    // The host already gated image parts on explicit vision metadata. Declaring
-    // the input modality here keeps Pi's downgradeUnsupportedImages from
-    // silently swapping user images for a placeholder text block.
     input: hasRequestImages ? ["text", "image"] : ["text"],
     // Local request limits, not advertised model capacities or subscription prices.
     contextWindow: 32768, maxTokens: 8192,
@@ -393,16 +400,26 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         ...(request.appTools ? [APP_CAPABILITY] : [])].join("\n\n"),
       model, messages: messages.slice(0, -1), tools: [
         ...(request.fileTools ? fileTools(async (name, args, toolSignal) => {
-          if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS) throw new Error("tool-cancelled");
+          if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS
+            || (IMAGE_TOOL_NAMES.includes(name) && (imageToolCalls >= MAX_IMAGE_TOOL_CALLS || request.imageTools !== true))) throw new Error("tool-cancelled");
           workToolCalls++;
-          let result;
-          try { result = validateToolResult(await executeTool(name, args, toolSignal)); }
+          if (IMAGE_TOOL_NAMES.includes(name)) imageToolCalls++;
+          let outcome;
+          try { outcome = await executeTool(name, args, toolSignal); }
           catch (error) { diagnose("tool.exception", { name, error }); throw new Error("tool-unavailable"); }
+          // Image tools return { result, image }; the frame's image channel
+          // carries bounded pixels that never enter the metadata JSON.
+          const result = IMAGE_TOOL_NAMES.includes(name)
+            ? validateImageResult(outcome?.result ?? outcome)
+            : validateToolResult(outcome);
+          const image = IMAGE_TOOL_NAMES.includes(name) ? outcome?.image : undefined;
           if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
           // Failed shell commands still carry stderr, exit status and partial output the model needs.
           if (!result.ok) throw new Error(Object.hasOwn(result, "exitCode") ? JSON.stringify(result) : result.code);
-          return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
-        }) : []),
+          const content = [{ type: "text", text: JSON.stringify(result) }];
+          if (image) content.push({ type: "image", mimeType: image.mimeType, data: image.data });
+          return { content, details: result };
+        }, { imageTools: request.imageTools === true }) : []),
       ...(request.webSearch ? [webSearchTool(async (name, args, toolSignal) => {
         if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS || searchToolCalls >= MAX_SEARCH_CALLS) throw new Error("tool-cancelled");
         workToolCalls++;
@@ -460,6 +477,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       const availableTools = declaredTools.filter((tool) =>
         modelTurns < MAX_MODEL_TURNS
         && !((FILE_TOOL_NAMES.includes(tool.name) || tool.name === WEB_SEARCH_TOOL_NAME) && workToolCalls >= MAX_TOOL_CALLS)
+        && !(IMAGE_TOOL_NAMES.includes(tool.name) && imageToolCalls >= MAX_IMAGE_TOOL_CALLS)
         && !(tool.name === WEB_SEARCH_TOOL_NAME && searchToolCalls >= MAX_SEARCH_CALLS)
         && !(tool.name === PET_ACTION_TOOL_NAME && petActionToolCalls >= 1)
         && !(APP_TOOL_NAMES.includes(tool.name) && appToolCalls >= MAX_APP_TOOL_CALLS));
@@ -512,6 +530,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     toolExecution: "sequential",
     beforeToolCall: ({ toolCall }) => failed || signal?.aborted
       || (FILE_TOOL_NAMES.includes(toolCall.name) && (!request.fileTools || workToolCalls >= MAX_TOOL_CALLS))
+      || (IMAGE_TOOL_NAMES.includes(toolCall.name) && (request.imageTools !== true || imageToolCalls >= MAX_IMAGE_TOOL_CALLS))
       || (toolCall.name === WEB_SEARCH_TOOL_NAME && (!request.webSearch || workToolCalls >= MAX_TOOL_CALLS || searchToolCalls >= MAX_SEARCH_CALLS))
       || (toolCall.name === PET_ACTION_TOOL_NAME && (!request.petFeedback || petActionToolCalls >= 1))
       || (APP_TOOL_NAMES.includes(toolCall.name) && (!request.appTools || appToolCalls >= MAX_APP_TOOL_CALLS))
@@ -569,8 +588,10 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         const searchCalls = calls.filter((part) => part.name === WEB_SEARCH_TOOL_NAME).length;
         const actionCalls = calls.filter((part) => part.name === PET_ACTION_TOOL_NAME).length;
         const appCalls = calls.filter((part) => APP_TOOL_NAMES.includes(part.name)).length;
+        const imageCalls = calls.filter((part) => IMAGE_TOOL_NAMES.includes(part.name)).length;
         failed ||= event.message.stopReason !== "toolUse"
           || workToolCalls + fileCalls + searchCalls > MAX_TOOL_CALLS
+          || imageToolCalls + imageCalls > MAX_IMAGE_TOOL_CALLS
           || searchToolCalls + searchCalls > MAX_SEARCH_CALLS
           || petActionToolCalls + actionCalls > 1
           || appToolCalls + appCalls > MAX_APP_TOOL_CALLS
@@ -614,7 +635,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       diagnose("agent.failed", { reason: signal?.aborted ? "cancelled" : failureReason ?? (agent.state.errorMessage ? "sdk-error" : "missing-final-text"), modelTurns, status, errorMessage: agent.state.errorMessage });
       return { type: "error", kind: responseFailureKind ?? errorKind(status), ...(status >= 400 ? { status } : {}) };
     }
-    diagnose("agent.completed", { modelTurns, workToolCalls, searchToolCalls, petActionToolCalls, appToolCalls });
+    diagnose("agent.completed", { modelTurns, workToolCalls, searchToolCalls, petActionToolCalls, appToolCalls, imageToolCalls });
     return { type: "completed" };
   } catch (error) {
     diagnose("agent.exception", { modelTurns, status, error });
