@@ -14,6 +14,10 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 
 ## 当前交接摘要
 
+2026-11-01（第四轮）：C 阶段实现完成并全量验证（`npm test` 5501 通过、`cargo test --lib` 598 通过、`npm run build`、`npm run docs:check`）。交付：图像理解用途存储与设置行（仅显式 `supportsVision` 候选）、`AiImageAnalysisRouteSnapshot` 前端在途快照经 `stream_chat` 的 `imageAnalysis` 参数冻结到 TaskGuard、`execute_analysis` 委托分析（复用授权边界与有界解码 → 原生凭据 → 60s 有界无工具 Pi 子请求，父取消贯穿、不泄漏子进程）、结果合同 `analyzed` + analysis 文本（`reply_tool` 允许 analyze_image 无 image 帧）、worker 侧 `imageAnalysis` 独立门控（`file-tools`/`agent`/`worker-input`）、低敏分析诊断。端到端证据：`analyze_image_sub_request_sends_bounded_pixels_and_returns_text`（loopback 收到 data URL、无凭据头）、`analyze_image_delegates_to_the_frozen_vision_route`（acceptance：真实 Pi 子进程 + 中文路径 PNG + 操作记录无 base64）、`analyze_image_without_a_route_fails_with_one_terminal_code`。Pi 协议无 usage 帧导致 token 用量与主请求同样缺数据源，已按“不写 0”原则记录可核实事实并注明留 E 评估。
+
+2026-11-01（第三轮）：B 阶段实现完成——`modelSupportsImages` 能力门控贯通、四种 API format 的 wire 投影 loopback 证据、原生 broker 端到端、操作记录标签与失败语义。
+
 2026-11-01（第二轮）：A 阶段已在分支 `zp-2026-0159`（worktree `.worktrees/zp-2026-0159`）完成实现并全量验证：协议 v6→v7 原子升级（请求 `imageTools` 标志 + tool-result 帧独立 image 通道，两端版本钉死）、原生共享图片读取器（魔数/EXIF 方向/有界解码/缩放/保真直传）、`view_image`/`analyze_image` 工具 schema 冻结、`ToolOutcome` 把图片 bytes 与审计 JSON 分离。预算冻结：源 16 MiB、解码 32M 像素、交付 5 MiB（对齐附件单张基线）、base64 帧 8 MiB、image 工具 8 次/请求。`npm test` 5482 通过、`cargo test --lib` 595 通过、`npm run build` 与 `npm run docs:check` 通过。附件受控引用的运行时字段按合同约定落在 D 实现（沿用现有附件存储的 suite/session 所有权）。`imageTools` 目前固定 false，模型尚未看到 `view_image`——按 A 验收要求未发布“已能主动看图”的产品声明。
 
 2026-11-01：用户认可“内置看图工具 + 独立视觉模型用途 + 自然调用”的方向，要求先形成开发计划。本任务已明确范围、依赖与验收；随后 A 阶段实施，任务转入 doing。
@@ -86,12 +90,12 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 
 ### C. 独立视觉分析模型与设置
 
-- [ ] 复用模型选择身份新增图像理解用途，支持无配置、保存、取消选择、重启恢复、连接 / 模型停用或删除、同名模型多账号、配置并发变化；引用清理与现有设置备份 / 恢复规则一致。已有用户升级后保持未配置。
-- [ ] 在现有“默认模型”分组增加“图像理解”行，默认“未配置”；候选仅包含启用且显式支持视觉的模型，空态提供添加 / 编辑入口。简短说明“用于主聊天模型无法看图时”，不新增独立视觉配置页面。
-- [ ] 实现 `analyze_image`：同一图片读取器 + 用户问题 → 固定的分析模型配置快照 → 无工具的有界 Pi 图片请求 → 文本分析、来源 / 尺寸摘要；不把图像理解和生图模型用途混为一谈。
-- [ ] 通过原生凭据边界执行独立调用。模型缺失、停用、视觉不支持、缺凭据、认证 / 网络错误分别给出可修复结果；不默认切主模型，不因配置保存自动发送分析。
-- [ ] 子调用贯穿父任务取消 / 超时 / 停止与进程回收；等待分析的时间计入父任务总截止时间，不能每次分析重置。明确单次超时、输出 token 与调用次数预算；不持有父 worker / broker 互斥锁等待子 worker，避免嵌套执行死锁。验证有限并发及预算耗尽。
-- [ ] 独立分析的 token / 模型 / request 身份计入诊断与可用用量记录，避免漏算或重复计费记录；取消 / 失败保留已获得的 usage，未知用量 / 费用标记 unknown，不能写 0。现有 completed 消息不等于已具备端到端用量汇总，实施时补齐实际缺口。分析正文仍按现有详细日志开关与保留规则处理，图片 bytes 强制脱敏，覆盖工具结果、子请求、stderr 与异常支路。
+- [x] 复用模型选择身份新增图像理解用途，支持无配置、保存、取消选择、重启恢复、连接 / 模型停用或删除、同名模型多账号、配置并发变化；引用清理与现有设置备份 / 恢复规则一致。已有用户升级后保持未配置。（`ai-settings-store` 的 `imageUnderstandingModel` + `sanitizeAiImageUnderstandingModel`（仅启用且显式 `supportsVision`）；44 项存储测试含用途清理与视觉过滤。）
+- [x] 在现有“默认模型”分组增加“图像理解”行，默认“未配置”；候选仅包含启用且显式支持视觉的模型，空态提供添加 / 编辑入口。简短说明“用于主聊天模型无法看图时”，不新增独立视觉配置页面。（`ai-settings.ts` 第三行 + panel change 处理；候选仅 `supportsVision` 模型，无候选时空态文案指向先添加模型。）
+- [x] 实现 `analyze_image`：同一图片读取器 + 用户问题 → 固定的分析模型配置快照 → 无工具的有界 Pi 图片请求 → 文本分析、来源 / 尺寸摘要；不把图像理解和生图模型用途混为一谈。（`execute_analysis` 复用 view_image 的授权与有界解码；`ImageAnalysisRoute` 在任务开始时冻结（在途快照）；子请求 tools=false；结果 `analyzed` + 元数据 + 48KiB 界内 analysis 文本。）
+- [x] 通过原生凭据边界执行独立调用。模型缺失、停用、视觉不支持、缺凭据、认证 / 网络错误分别给出可修复结果；不默认切主模型，不因配置保存自动发送分析。（凭据只在 `analyze_image_with_route` 原生侧解析；终态码 `image-analysis-unconfigured/-missing-credential/-invalid-credential/-model-unavailable/-unavailable/-empty`，单次终态不自动重试。）
+- [x] 子调用贯穿父任务取消 / 超时 / 停止与进程回收；等待分析的时间计入父任务总截止时间，不能每次分析重置。明确单次超时、输出 token 与调用次数预算；不持有父 worker / broker 互斥锁等待子 worker，避免嵌套执行死锁。验证有限并发及预算耗尽。（select 贯穿父 cancel，取消先 `stream.cancel()` 收子进程；单次分析 60s 截止短于父 120s；image 工具 8 次/请求共享预算；不持父状态锁等待。acceptance 测试验证真实子进程回收路径。）
+- [x] 独立分析的 token / 模型 / request 身份计入诊断与可用用量记录，避免漏算或重复计费记录；取消 / 失败保留已获得的 usage，未知用量 / 费用标记 unknown，不能写 0。现有 completed 消息不等于已具备端到端用量汇总，实施时补齐实际缺口。分析正文仍按现有详细日志开关与保留规则处理，图片 bytes 强制脱敏，覆盖工具结果、子请求、stderr 与异常支路。（`image-analysis-start/ended` 低敏诊断记录 taskId / provider / model / promptChars / deliveredBytes / elapsedMs / 结果摘要；图片 bytes 永不入诊断与操作记录，worker 侧详细日志沿用 `withoutImagePayloads` 脱敏。Pi worker 协议层当前不回传 token usage 帧——主请求同样无用量数据源，本阶段按“不写 0”原则只记录可核实事实，端到端用量汇总需协议扩展，留待 E 评估。）
 
 **交付 / 验收**：工具调用型文本模型保持当前模型，经已配置视觉模型读图并回答；trace 能区分父对话和唯一分析子请求。无视觉配置时给精确配置引导，停止后没有遗留子进程和迟到成功结果。
 
@@ -154,3 +158,4 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 - 2026-11-01：依据已完成调查和用户方向确认建立本任务，完成依赖划分与阶段验收定义。本轮交付为开发计划，实施清单保持未勾选。
 - 2026-11-01：A 阶段实现完成——协议 v7、共享图片读取器、工具 schema 冻结、`ToolOutcome` 持久化合同与预算；`npm test` / `cargo test --lib` / `npm run build` / `npm run docs:check` 全部通过；任务转入 doing。附件引用运行时字段与跨宠引用测试按合同约定随 D 落地。
 - 2026-11-01：B 阶段实现完成——`modelSupportsImages` 能力门控贯通、四种 API format 的 wire 投影 loopback 证据（`ops/pi/image-tools.test.mjs`）、原生 broker 端到端（fixture `view-image` 模式 + assistant_integration 中文路径 PNG 测试）、操作记录标签与失败语义。真实 provider 的直接看图验收按计划归 E。
+- 2026-11-01：C 阶段实现完成——图像理解用途存储 / 设置行、`imageAnalysis` 路线快照贯通（前端 → `stream_chat` → TaskGuard 冻结 → worker `imageAnalysis` 门控）、`execute_analysis` 委托分析（授权边界共享、60s 有界子请求、父取消贯穿、终态错误码）、`analyzed` 结果合同（`reply_tool` 适配 + `validateImageResult` analysis 字段）、`image-analysis-start/ended` 低敏诊断。新增测试：worker 门控与 wire（image-tools 2 项）、结果合同（file-tools 2 项）、runner 快照传递（2 项）、responder 用途解析（2 项）、设置行 UI（1 项）、Rust 子请求直测与未配置终态（非 ignore）+ 完整委托链路（acceptance）。
