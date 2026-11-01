@@ -246,6 +246,24 @@ describe("mountSuitePreviewMotion", () => {
 		expect(isPlaying(second)).toBe(false);
 	});
 
+	it.each([12, 30])(
+		"keeps the active animation count fixed at five with %i suites",
+		(suiteCount) => {
+			const suiteIds = Array.from({ length: suiteCount }, (_, index) => `suite-${index + 1}`);
+			const root = mountSuiteCards(suiteIds);
+			const stages = suiteIds.map((suiteId) => getStage(root, suiteId));
+			stages.forEach((stage) => markImageReady(stage));
+			mountDefault(root);
+
+			const observer = currentObserver();
+			expect(observer.observed.size).toBe(suiteCount);
+			stages.slice(0, 5).forEach((stage) => observer.emit(stage, true));
+
+			expect(stages.filter(isPlaying)).toHaveLength(5);
+			expect(stages.slice(5).every((stage) => !isPlaying(stage))).toBe(true);
+		},
+	);
+
 	it("starts each suite at a stable, distinct phase per effect cycle", () => {
 		const root = mountSuiteCards(["suite-a", "suite-b"]);
 		const first = getStage(root, "suite-a");
