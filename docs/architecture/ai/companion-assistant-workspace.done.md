@@ -30,7 +30,9 @@
 - 列表默认不初始化目录、不写任务状态：`space_snapshot` 只读 workspace 与 state，坏 state 仍返回文件。扫描有 `MAX_SPACES` 预算与 `truncated` / `unreadable_count`，不追随符号链接或 Windows reparse point，不接受越界路径。
 - 删除与任务收敛共用归属事实：`begin_task_at_with_chat_origin` 在 canonical 确认套组已移除时拒绝新任务（`suite-removed`），`PreparedFileOperation` 与 `PreparedAppOperation` 在下一个工具边界复查同一条件并取消，canonical 不可读不阻断任务。浏览器预览没有原生投影，空间窗只显示“请在桌面应用中查看这个空间的文件”，不伪装文件操作可用。
 
-前端投影位于 `src/assistant/assistant-space-client.ts`、`src/console/space-management.ts` 与 `src/console/suite-panel.ts`；共享二级窗口、行菜单定位和焦点恢复约定见[控制台设计](../../design/control-console-ui-design.md#suite-library-surface)。首版验收与平台待办见 [ZP-2026-0154](../../tasks/verifying/ZP-2026-0154-assistant-space-management-v1.md)。
+验收限制（2026-11-01）：以上只读投影的路径保护不等于删除保全写入也安全。`preferences/space_preservation.rs` 已复现同 ID 恢复改名后重删仍用旧名、祖先目录链接导致根外 sidecar 写入，以及固定临时文件链接导致根外文件覆写。0154 已退回修复；审批等待 / 迟到结果收敛与双平台 WebView 仍待完整验收。
+
+前端投影位于 `src/assistant/assistant-space-client.ts`、`src/console/space-management.ts` 与 `src/console/suite-panel.ts`；共享二级窗口、行菜单定位和焦点恢复约定见[控制台设计](../../design/control-console-ui-design.md#suite-library-surface)。首版验收与平台待办见 [ZP-2026-0154](../../tasks/doing/ZP-2026-0154-assistant-space-management-v1.md)。
 
 ## 权限与文件边界
 

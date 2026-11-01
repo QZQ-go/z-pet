@@ -14,6 +14,12 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 
 ## 当前交接摘要
 
+2026-11-01（本轮验收未通过，退回修复）：现有前端定向 110 项和原生空间投影 10 项测试通过，但独立 Rust harness 直接调用生产保全模块后复现三项失败：同一 suiteId 恢复并改名后再次删除仍保留旧名称；`assistant` 祖先目录为符号链接时向管理根外创建 sidecar；固定 `space.tmp-preserve` 为符号链接时覆写根外文件并把链接改名为 `space.json`。任务已从 `verifying/` 退回 `doing/`，首版尚未通过验收。本轮仅核验与回填文档，没有修复运行时代码，也未运行双平台 WebView / 系统文件管理器验收。复现步骤、范围和基线见下方“本轮验收失败证据”。
+
+下一步：修复保全器名称更新和写入路径边界，补回归测试；再补 `restore_backup()` → 空间列表联合测试与审批等待 / 迟到结果的删除竞态证据，最后完成隔离 macOS / Windows WebView 验收。全部通过后才进入 `done/`。
+
+### 历史交接（2026-11-01，首版实现完成）
+
 2026-11-01（首版实现完成，待实机平台验收）：代码已交付“可发现、可查看、删除后可找回”的完整链路。原生新增 `src-tauri/src/commands/assistant/spaces.rs` 只读投影（列举 / 套组探测 / 快照 / 打开文件夹 / 打开与定位结果）；归属由完整 canonical、`SHA-256(suiteId)` 目录键、`space.json` 和已验证任务记录共同派生，canonical 不可读一律“归属待确认”并给原因；扫描有预算、截断和不可读计数，拒绝符号链接 / reparse point / 越界路径。控制台套组页头新增同级“空间管理”，卡片菜单可“查看空间”；管理面复用共享二级窗口和行列表（关联 / 已保留 / 归属待确认），行菜单提供系统文件夹打开与复制位置；删除确认按探测结果分有空间 / 无空间 / 未知三支，只对已确认存在承诺保留；删除后 toast 报告真实结果并可打开保留空间。空间窗支持按空间标识只读快照、未知归属横幅、坏任务记录提示和旧回包丢弃；浏览器预览明确提示需在桌面应用查看文件，不再无限加载。canonical 确认移除后，新任务被 `suite-removed` 拒绝，进行中的任务在下一个工具边界取消。浏览器布局与交互已完成验收；macOS / Windows 真机 WebView、Finder / 资源管理器、重启找回和任务竞态仍未实机验证，任务移至 `verifying/`。
 
 2026-11-01（0155 交叉证据）：ZP-2026-0155 已按“0154-A 切片先行交付”交付删除依赖的第一部分——`PreferencesStore::commit()` 同串行写锁内、CAS 通过后、canonical 替换前的助理空间身份保全（`preferences/space_preservation.rs`：`assistant/<sha256(id)>/space.json`，含原 suiteId / 最后已知名称 / 登记时间；保全失败提交中止、canonical 不变；符号链接与损坏 sidecar 拒绝覆盖）。0154 实施时直接复用该提交边界与 sidecar 格式；仍由本任务拥有：restore_backup（旧集合不可读）场景的空间目录发现与归属待确认、活动任务 / 审批等待 / 迟到回包的完整收敛矩阵、空间管理 UI 与管理 API 的其余部分。
@@ -22,7 +28,7 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 
 首版交付“可发现、可查看、删除后可找回、失败能恢复”的完整闭环。清理、迁移和转交留在后续，不能把只修按钮算作完成本任务。
 
-下一步：在隔离 macOS WebView 验证 Finder 打开、复制位置、删除重启找回与任务竞态；在 Windows 验证 AppData / AppLocalData 双根目录、资源管理器、中文 / 空格路径和 reparse point 防护。两项完成并回填证据后，才把任务移到 `done/`。
+当时下一步：在隔离 macOS WebView 验证 Finder 打开、复制位置、删除重启找回与任务竞态；在 Windows 验证 AppData / AppLocalData 双根目录、资源管理器、中文 / 空格路径和 reparse point 防护。该计划已由本轮失败后的修复顺序取代。
 
 ## 用户目标与首版范围
 
@@ -122,7 +128,7 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 - [ ] 在统一 canonical 提交与恢复路径保全身份；处理 CAS、写失败、重复提交、重启和重命名。提交侧由 ZP-2026-0155 在同串行写锁内交付并复用；`restore_backup()` 未回填 sidecar，恢复后无 sidecar 的目录按只读派生显示“未命名空间”，不补造名称 / 时间，实机重启找回仍待 D 阶段。
 - [x] 协调目标 suite 删除与任务开始 / 等待 / 回包；明确锁顺序，保留已有取消边界。
 - [x] 增加原生只读管理接口和路径验证；目录打开不依赖任务 JSON 完整，未初始化对象不因查看而建目录。
-- [x] 用临时目录和故障注入覆盖下面的原生验收矩阵；不接触日常 AppLocalData。
+- [ ] 用临时目录和故障注入完整覆盖下面的原生验收矩阵；既有 10 项通过，但本轮补充复现发现名称与链接写入缺口，修复并纳入回归后再勾选；不接触日常 AppLocalData。
 
 交付：可复现地列出关联、保留、未知空间，并在删除 / 重启后继续定位。接口冻结后，阶段 B 可由前端并行对接 fixture；不能把 fixture 当原生验收。
 
@@ -142,7 +148,7 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 - [x] 将删除确认接入已有空间探测，区分有空间、确认无空间、未知。
 - [x] 删除前查看与删除提交串行；只有已提交结果可显示“已删除”，只有真实已有空间可显示“资料已保留”。
 - [x] 就地展示 native 失败并允许重试 / 复制有效位置，替换泛化的“请在桌面应用中打开”提示。
-- [x] 验证删除后管理行更新、反馈关闭后重新发现、重启后恢复和无空间删除不产生空项。
+- [ ] 验证删除后管理行更新、反馈关闭后重新发现、重启后恢复和无空间删除不产生空项。既有前端 fixture 已通过；同 ID 恢复改名后重删名称错误已复现，真实重启链路仍待验证。
 
 交付：截图所示路径得到完整替代；改文案与底层持久入口一起交付。
 
@@ -179,6 +185,35 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 - 元数据采用追加兼容方式，现有工作文件、任务状态与权限不搬迁、不批量重写。功能回滚可以撤下管理入口及新调用；保留新增元数据与用户文件，旧版本忽略管理元数据。
 - 若实施涉及 capability / 窗口授权或旧数据登记，在 PR 中说明范围、风险、证据和回滚，由维护者按仓库规则确认；不顺手开放任意路径、跨宠工具或正式发布配置。
 - 本次提交包含原生只读投影、控制台入口与管理面、删除确认三分支、空间窗身份扩展、测试与文档回填；不修改 Tauri capability 之外的安全策略，也不触碰正式发布配置。功能回滚可撤下页头入口与卡片“查看空间”并停止调用新命令，已产生的 `space.json`、工作文件与任务记录保留，旧版本忽略管理投影。
+
+## 本轮验收失败证据（2026-11-01）
+
+结论：验收不通过，任务退回 `doing/`。本轮未改运行时代码、未提交或推送，双平台桌面验收未执行。
+
+### 基线与方法
+
+- 待验提交：`2973f9ad`（0154 首版实现）。工作区 `dev` 有其他任务的未提交修改；本轮核对 `space_preservation.rs`、`assistant/spaces.rs`、`assistant/mod.rs`、`preferences/store.rs` 与该提交无差异。不能据此宣称整个脏工作区就是该提交。
+- 独立 Cargo harness 通过 `#[path]` 引用生产 `space_preservation.rs`，只为 `SuiteRemovalPreserver` 提供同签名类型别名；没有复制或重写被测逻辑。所有测试目录、外部目标和内容均为本轮创建的临时 fixture。
+- 被测模块 SHA-256：`9a9fb39c36a595eccee57e81ee7bfb20cdc304eb13976de3afa260dd2e28620e`；harness SHA-256：`18a2a645867f4d572c966044188e1b5fdc05ea60dc28eec7d9c44e75ffd270fa`。
+- harness 的 `Cargo.toml` 使用 `serde` 1（derive）、`serde_json` 1、`sha2` 0.10、`chrono` 0.4；分别执行 `cargo run --offline --manifest-path <harness>/Cargo.toml -- <全新临时目录> <name|ancestor-symlink|temporary-symlink>`。三项预期断言均失败，退出码 101。原始源码 / JSON 当时位于本机临时目录 `zpet-0154-preserve-repro-_hhyvg3h`，可能被系统清理；以下步骤与结果是持久证据，不将临时路径视作永久存储。
+
+### 已复现的阻断项
+
+| 级别 | 复现步骤 | 实际结果与修复目标 |
+| --- | --- | --- |
+| P1 | 创建 `assistant/SHA-256(同一ID)/workspace`；调用保全器提交旧名→空集合，再空集合→同 ID 新名，最后新名→空集合 | `lastKnownName` 仍为旧名，断言新名失败。`existing_archive_matches()` 只核对 ID，重复 sidecar 直接跳过；保留列表随后采用该旧名。需区分同一提交重放和恢复后新的删除，保全最新可证实名称。 |
+| P1 | 在自有临时根创建 `app-data/assistant` 符号链接，指向同一 fixture 中的根外 `outside`；创建对应哈希目录并执行删除保全 | 返回 `Ok(())`，`outside/<hash>/space.json` 被创建。保全器只检查最终哈希目录，缺少祖先目录验证；须拒绝不安全祖先并阻止 canonical 删除提交。 |
+| P1 | 在正常哈希目录预置 `space.tmp-preserve` 符号链接，指向 fixture 外部哨兵文件 `outside/victim.txt`，初始内容 `DO NOT MODIFY`；执行删除保全 | 返回 `Ok(())`，哨兵文件被覆盖，最终 `space.json` 本身仍为符号链接。固定临时名与普通 `write/rename` 跟随链接；须安全创建临时文件、验证路径身份且不改写根外目标。 |
+
+最后两项是 macOS 原生文件系统上实测的保全写入失败；Windows junction / reparse point 尚未执行，不能用本轮结果代替 Windows 验收。修复应覆盖祖先、目标 sidecar 与临时文件身份变化，并保留损坏原证据。
+
+### 通过项与覆盖局限
+
+- 前端定向：`npx vitest run src/assistant/assistant-space-app.test.ts src/shell/pet-assistant-space-window.test.ts src/console/space-management.test.ts src/console/suite-panel.test.ts src/console/surface-state.test.ts src/bootstrap/console-smoke-view.test.ts`，6 文件、110 项通过。
+- 原生定向：`cargo test --lib assistant::spaces -- --nocapture`，10 项通过；现有测试未覆盖上述三个保全失败。
+- `restore_backup()` 仍不经过保全器；缺少恢复→空间列表联合测试。审批等待时删除及迟到结果收敛仍缺运行证据，只列待测，不宣称已复现失败。
+- 两个平台验收宿主均可连接；macOS 宿主未锁屏、无验收 / runner 任务占用，Windows 宿主可见桌面会话且 Node / Cargo 可用。后续运行仍须复核对应提交、隔离配置与窗口环境；本轮未启动产品窗口、未触碰日常 AppLocalData。缺少 0154 专用 E2E 编排，既有 preferences / IPC 套件不能替代其验收。
+- 本轮未重新运行全量 `npm test` / `npm run build`，既有全量通过记录只代表上一轮基线。本轮文档变更由 `npm run docs:index`、`npm run docs:check` 与 `git diff --check` 验证。
 
 ## 计划阶段证据
 
