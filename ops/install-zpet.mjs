@@ -124,6 +124,34 @@ function boundedString(value, max = 4096) {
  * `instance-id` matches, its process is alive and every published path stays
  * inside that data root, so a stale or tampered file cannot redirect a write.
  */
+/**
+ * ZP-2026-0155：可选的管理能力扩展。字段不完整或目录越界时视为不支持管理，
+ * 不影响安装 v1 描述的有效性。
+ */
+function validateManagementCapability(value, root) {
+  if (!value || typeof value !== "object") return undefined;
+  if (value.protocolVersion !== 1 || !Number.isSafeInteger(value.runEpoch) || value.runEpoch < 0) return undefined;
+  if (!Array.isArray(value.commands) || value.commands.some((command) => typeof command !== "string")) return undefined;
+  const instanceId = boundedString(value.instanceId, 128);
+  const directories = ["inboxDirectory", "responsesDirectory", "receiptsDirectory"]
+    .map((key) => boundedString(value[key]))
+    .map((directory, index) => {
+      if (!directory) return undefined;
+      const resolved = path.resolve(directory);
+      return isInside(root, resolved) ? resolved : undefined;
+    });
+  if (!instanceId || directories.some((directory) => !directory)) return undefined;
+  return {
+    protocolVersion: value.protocolVersion,
+    runEpoch: value.runEpoch,
+    commands: value.commands.filter((command) => /^[a-z-]{1,64}$/.test(command)),
+    instanceId,
+    inboxDirectory: directories[0],
+    responsesDirectory: directories[1],
+    receiptsDirectory: directories[2],
+  };
+}
+
 export async function scanInstances(options = {}) {
   const platform = options.platform ?? process.platform;
   const home = options.home ?? os.homedir();
@@ -153,6 +181,7 @@ export async function scanInstances(options = {}) {
       execPath: descriptor.execPath,
       dropDirectory: descriptor.dropDirectory,
       jobsDirectory: descriptor.jobsDirectory,
+      management: validateManagementCapability(descriptor.management, root),
     });
   }
   instances.sort((left, right) => left.identifier.localeCompare(right.identifier) || left.instanceId.localeCompare(right.instanceId));

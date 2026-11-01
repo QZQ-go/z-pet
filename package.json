@@ -38,6 +38,7 @@
     "ops:perf-monitor": "node tools/z-pet-perf-monitor/src/cli.mjs",
     "ops:run-mac-idle-profile-matrix": "node ops/run-mac-idle-profile-matrix.mjs",
     "ops:install-zpet": "node ops/install-zpet.mjs",
+    "ops:pet-control": "node ops/pet-control.mjs",
     "ops:convert-legacy-zpet": "node ops/convert-legacy-zpet.mjs",
     "ops:build-lore-zpet": "node ops/build-lore-zpet.mjs",
     "ops:build-app-icon": "node ops/build-app-icon.mjs",

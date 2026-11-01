@@ -52,7 +52,7 @@ function createPreferencesServiceStub(): {
       preferences.petScale = petScale;
       preferences.localAppState.petScale = petScale;
       notify();
-      return { status: 'committed', snapshot: JSON.parse(JSON.stringify(preferences)) as typeof preferences };
+      return { status: 'committed', snapshot: JSON.parse(JSON.stringify(preferences)) as typeof preferences, committedRevision: 0 };
     },
   } as unknown as PetPreferencesOperations;
 

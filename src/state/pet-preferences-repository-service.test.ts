@@ -146,6 +146,39 @@ describe('createPetPreferencesRepositoryService', () => {
     }
   });
 
+  it('recovers an already-committed pinned operation even after the revision moved on', async () => {
+    // ZP-2026-0155：commit-outcome-unknown 已落盘并广播后，快照追平使 pinned
+    // 校验先于幂等查找触发；同 operationId 重试必须按原回执恢复，不误报冲突。
+    const repository = createFakePreferencesRepository();
+    const service = await mountService(repository);
+    const plan = {
+      ...createDividerPlan(service, 50),
+      operationId: 'pinned-retry-op',
+      expectedRevision: 0,
+    } as const;
+
+    const first = await service.submit(plan);
+    expect(first.status).toBe('committed');
+
+    // 同 operationId、旧 pinned revision 的重试：返回原提交，不重复推进 revision
+    // （保留的回执 = 初始化 1 条 + 本次提交 1 条）。
+    const retry = await service.submit(plan);
+    expect(retry.status).toBe('committed');
+    if (retry.status === 'committed') {
+      expect(retry.committedRevision).toBe(1);
+    }
+    expect(repository.readDecodedEnvelope()?.revision).toBe(1);
+    expect(repository.readDecodedEnvelope()?.receipts.length).toBe(2);
+
+    // 未提交过该 operationId 的 pinned 冲突仍然如实报 conflict。
+    const stale = await service.submit({
+      ...createDividerPlan(service, 90),
+      operationId: 'pinned-fresh-op',
+      expectedRevision: 0,
+    });
+    expect(stale.status).toBe('conflict');
+  });
+
   it('surfaces field-level conflicts from recompute and keeps the last snapshot', async () => {
     const repository = createFakePreferencesRepository();
     const service = await mountService(repository);

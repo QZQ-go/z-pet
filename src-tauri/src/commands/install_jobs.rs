@@ -6,7 +6,7 @@
 //! terminal write is epoch-checked so a reloaded executor can never overwrite a
 //! newer execution.
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
@@ -138,6 +138,27 @@ struct InstanceDescriptor {
     drop_directory: String,
     jobs_directory: String,
     updated_at: u64,
+    /// ZP-2026-0155：可选管理能力扩展（协议版本、运行代次、命令白名单与投递目录）。
+    /// 缺省时描述保持安装 v1 形状，旧客户端不受影响。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    management: Option<Value>,
+}
+
+/// 管理能力描述扩展：由 `pet_management` 在启动准备阶段注入，随实例描述一并发布。
+static DESCRIPTOR_MANAGEMENT_EXTENSION: std::sync::Mutex<Option<Value>> =
+    std::sync::Mutex::new(None);
+
+pub(crate) fn set_descriptor_management_extension(value: Option<Value>) {
+    if let Ok(mut guard) = DESCRIPTOR_MANAGEMENT_EXTENSION.lock() {
+        *guard = value;
+    }
+}
+
+fn descriptor_management_extension() -> Option<Value> {
+    DESCRIPTOR_MANAGEMENT_EXTENSION
+        .lock()
+        .ok()
+        .and_then(|guard| guard.clone())
 }
 
 fn now_ms() -> u64 {
@@ -402,6 +423,7 @@ pub(crate) fn publish_instance_descriptor(
         drop_directory: drop_directory(root).to_string_lossy().into_owned(),
         jobs_directory: jobs_directory(root).to_string_lossy().into_owned(),
         updated_at: now_ms(),
+        management: descriptor_management_extension(),
     };
     write_json_atomic(&root.join("instance.json"), &descriptor)
 }

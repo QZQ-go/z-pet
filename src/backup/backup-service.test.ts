@@ -47,7 +47,7 @@ function fixture() {
       }
       savePetPreferences(storage, next);
       syncRevision();
-      return { status: "committed", snapshot: loadPetPreferences(storage) };
+      return { status: "committed", snapshot: loadPetPreferences(storage), committedRevision: revision };
     },
   };
   const service = () => createBackupService({ preferencesPort, aiSettingsStore: aiStore,
@@ -383,7 +383,7 @@ describe("application backup", () => {
         readSnapshot: () => ({ preferences: loadPetPreferences(source.storage), revision: 0 }),
         getRevision: () => 0,
         reload: async () => undefined,
-        replacePreferences: async (next) => { savePetPreferences(source.storage, next); return { status: "committed" as const, snapshot: loadPetPreferences(source.storage) }; },
+        replacePreferences: async (next) => { savePetPreferences(source.storage, next); return { status: "committed" as const, snapshot: loadPetPreferences(source.storage), committedRevision: 0 }; },
       }, aiSettingsStore: source.aiStore,
       assetDriver: source.driver,
       open: async () => { throw new Error("/private/path sensitive-detail"); },

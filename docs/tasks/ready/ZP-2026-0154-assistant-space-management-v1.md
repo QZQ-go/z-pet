@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠空间管理首版与删除后资料找回
 Owner: qzq
 Created: 2026-10-31
-Updated: 2026-10-31
+Updated: 2026-11-01
 Scope: console-suite, assistant-space, native-storage, preferences-lifecycle
 Source: 用户确认空间管理放在套组页与管理套组同级，并要求形成第一版实施计划
 Depends-On: -
@@ -13,6 +13,8 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 # 桌宠空间管理首版与删除后资料找回
 
 ## 当前交接摘要
+
+2026-11-01（0155 交叉证据）：ZP-2026-0155 已按“0154-A 切片先行交付”交付删除依赖的第一部分——`PreferencesStore::commit()` 同串行写锁内、CAS 通过后、canonical 替换前的助理空间身份保全（`preferences/space_preservation.rs`：`assistant/<sha256(id)>/space.json`，含原 suiteId / 最后已知名称 / 登记时间；保全失败提交中止、canonical 不变；符号链接与损坏 sidecar 拒绝覆盖）。0154 实施时直接复用该提交边界与 sidecar 格式；仍由本任务拥有：restore_backup（旧集合不可读）场景的空间目录发现与归属待确认、活动任务 / 审批等待 / 迟到回包的完整收敛矩阵、空间管理 UI 与管理 API 的其余部分。
 
 2026-10-31：用户明确要求“空间管理”从“管理套组”菜单移出，在套组页页头同级、直接可见。本轮完成代码核对、首版范围拆分和实施计划，任务位于 `ready/`；运行时代码尚未修改。已确认的是入口位置与推进方向，以下具体服务拆分、数据设计和交付顺序为本计划的实施方案。
 

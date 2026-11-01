@@ -121,7 +121,7 @@ export interface PetPreferencesOperations {
 }
 
 export type PetGalleryBatchDeleteSubmitOutcome =
-  | { status: 'committed'; snapshot: PetPreferences; summary: PetGalleryBatchDeleteSummary }
+  | { status: 'committed'; snapshot: PetPreferences; committedRevision: number; summary: PetGalleryBatchDeleteSummary }
   | { status: 'unchanged'; snapshot: PetPreferences; summary: PetGalleryBatchDeleteSummary }
   | Exclude<PetPreferencesSubmitOutcome, { status: 'committed' | 'unchanged' }>;
 

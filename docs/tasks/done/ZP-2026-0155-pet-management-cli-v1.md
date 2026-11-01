@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠管理 CLI 首版：查询、安装、切换与删除
 Owner: qzq
 Created: 2026-10-31
-Updated: 2026-10-31
+Updated: 2026-11-01
 Scope: external-client, suite-management, main-executor, preferences-lifecycle
 Source: 用户接受轻量桌宠管理 CLI 方向，并要求形成开发文档
 Depends-On: ZP-2026-0153（已完成）；ZP-2026-0154 阶段 A 的删除生命周期基础（仅删除交付依赖）
@@ -14,11 +14,17 @@ Related: docs/tasks/ready/ZP-2026-0154-assistant-space-management-v1.md, docs/ar
 
 ## 当前交接摘要
 
+2026-11-01：Windows WebView 矩阵在 magic 实测通过，任务转 `done/`。此前一轮误用 QZQ-BRO（娱乐机，违反私人设备分工）且该机随后失联，未取得任何 Windows 证据；改按约定在 magic 完成全部验收（查 / 装 / 切 / 删 / 幂等 / stale 拒绝 / 真实重启持久化 / 空间保全 / reparse point 防护 / 双根与资源管理器核验，证据见阶段 D 清单）。Windows 环境发现：SSH（Session 0）spawn 的 `--install-wake` 第二实例因会话隔离无法唤醒 Session 1 桌面实例，用「Run only when user is logged on」计划任务在 Session 1 触发即可——环境事实，非产品缺陷。magic 验收现场已清理；QZQ-BRO 遗留物待其下次开机清理。
+
+2026-11-01：阶段 A–D 全部实施完成，任务转入 `verifying/`。四笔阶段提交：A 契约与 façade（825dfbd6）、B 原生通道 / main 执行器 / CLI（1435c9cf）、C 切换删除闭环与 0154-A 空间身份保全切片（c0c1f6e3）、D macOS 隔离实例端到端验收与文档收尾（c0456523）。macOS WebView 端到端矩阵已实测通过（查 / 装 / 切 / 删 / 查、幂等重试、严格 revision、空间保全、两次重启持久化），证据见阶段 D 清单。
+
+2026-11-01：开工。任务移入 `doing/`，在独立工作树 `.worktrees/zp-2026-0155-pet-management-cli`（分支 `zp-2026-0155-pet-management-cli`）实施。分四个阶段提交：A 契约与套组管理 façade（含提交结果携带 committedRevision 的小幅扩展）；B 原生窄管理通道、main 管理执行器与 `ops:pet-control` 查询/安装兼容；C 切换与删除闭环（含 0154-A 删除依赖切片：canonical 提交边界的助理空间身份保全、任务启动防护与双根探测）；D 集成验收与文档收尾。0154 自身仍位于 `ready/`，其 UI 阶段不受本任务影响。
+
 2026-10-31：用户确认按“轻量管理 CLI，先把查、装、切、删做完整”的方向形成开发文档。本任务位于 `ready/`，当前仅完成调查和实施计划，尚未新增命令或修改运行时代码。用户确认的是首版方向和范围，下文模块拆分、命令拼写与协议字段是实施方案，不是已存在的接口。
 
 目标是让外部 Agent 在应用运行时完成“找到目标实例 → 查看已有桌宠 → 安装新包 → 切换验证 → 删除不再需要的套组 → 查询真实结果”，替代停应用、运行临时脚本、重启的日常操作。
 
-下一步：开工时复核已有入口与 0154 的进度，将本任务移到 `doing/`；先实现共享管理适配层和只读查询，再接切换与删除。查询、安装兼容和切换可先推进；删除必须复用或先交付 0154-A 中相关原生生命周期能力，不等待整个空间管理 UI，也不复制其元数据设计。
+下一步：在 Windows 实机完成隔离 WebView 端到端矩阵（双根、中文 / 空格路径、reparse point 防护）后回填证据并转 `done/`；在此之前删除 / 切换能力已可用，Windows 侧验证不阻塞日常使用。
 
 ## 目标与首版边界
 
@@ -119,7 +125,7 @@ UI、内置聊天助手和 main 各自持有 repository service，但复用同�
 
 ### 4. 删除复用 0154 的共同基础
 
-依赖范围见 [ZP-2026-0154：删除前保全与崩溃恢复](./ZP-2026-0154-assistant-space-management-v1.md#删除前保全与崩溃恢复) 与该任务的“活动任务”小节：
+依赖范围见 [ZP-2026-0154：删除前保全与崩溃恢复](../ready/ZP-2026-0154-assistant-space-management-v1.md#删除前保全与崩溃恢复) 与该任务的“活动任务”小节：
 
 - 在 native canonical 提交边界保全已有空间的身份和最后已知名称，覆盖 CAS、登记失败、提交失败、备份恢复、重复提交和重启对账；不能只把保全挂在 CLI 或 UI 删除按钮前。
 - 删除与目标 suite 的新请求、审批等待、正在执行的任务和迟到回包协调；使用共同的 native 生命周期边界，保留已发生操作与成果，不声称取消能回滚外部副作用。
@@ -132,38 +138,39 @@ UI、内置聊天助手和 main 各自持有 repository service，但复用同�
 
 ### A. 契约和领域适配层
 
-- [ ] 复核 0153 安装入口与 0154-A 进度，固定依赖切片、数据根与代码归属。
-- [ ] 固定命令、版本兼容、分页、结果状态、错误和退出码；测试多实例与只支持安装的旧实例。
-- [ ] 建立共享套组管理 façade，补精确结果和外部写请求身份 / 前置条件；UI 语义保持一致。
-- [ ] 固定提交证据与崩溃恢复策略，验证回执缺失 / 淘汰时不会危险重放。
+- [x] 复核 0153 安装入口与 0154-A 进度，固定依赖切片、数据根与代码归属。（2026-11-01：0153 已完成并复核；0154 仍在 `ready/`，删除依赖以本任务先行切片交付，见阶段 C。）
+- [x] 固定命令、版本兼容、分页、结果状态、错误和退出码（`src/suite/pet-management-contract.ts` 冻结；多实例与旧安装实例行为在阶段 B 的 CLI 测试覆盖）。
+- [x] 建立共享套组管理 façade，补精确结果和外部写请求身份 / 前置条件；UI 语义保持一致。（`src/state/pet-suite-management.ts`；`PetPreferencesSubmitOutcome.committed` 携带 `committedRevision`，并修复 pinned 重试必须先做同 operationId 幂等探测的仓库契约缺口。）
+- [x] 固定提交证据与崩溃恢复策略，验证回执缺失 / 淘汰时不会危险重放。（阶段 C 随执行器恢复路径交付并测试；回执窗口淘汰退化为 Absent 的边界已记入阶段 C 清单。）
 
 交付：契约测试与可注入 fake transport 的领域层；不会把未实现能力对外宣称可用。
 
 ### B. 查询、安装兼容与传输
 
-- [ ] 实现 `ops:pet-control`、实例管理能力发现和独立窄管理通道；main 执行器接入生命周期。
-- [ ] 实现列表 / 详情与完整分页、revision 变化、空 / 未就绪 / 错误分型。
-- [ ] 安装及安装 status 委托原有实现，验证旧 `ops:install-zpet` 命令、operationId、结果及不自动激活的行为不变。
-- [ ] 验证错误实例、关闭窗口、应用退出、重复扫描和超时，不冷启动、不写入另一实例或回退离线编辑。
+- [x] 实现 `ops:pet-control`、实例管理能力发现和独立窄管理通道；main 执行器接入生命周期。（2026-11-01：`src-tauri/src/commands/pet_management.rs` + `src/pet-app/management-executor.ts` + `ops/pet-control.mjs`；实例描述经可选 `management` 字段发布协议、运行代次、命令白名单与三个交换目录；写命令在阶段 C 接通前由原生与 CLI 双侧如实报 unsupported。）
+- [x] 实现列表 / 详情与完整分页、revision 变化、空 / 未就绪 / 错误分型。（main 执行器持有完整快照，coverage 恒为 full，不引入 128 截断；未就绪 / 套组缺失 / 响应超时 / 实例不可用 / 旧代次 / 跨实例均有独立 code。）
+- [x] 安装及安装 status 委托原有实现，验证旧 `ops:install-zpet` 命令、operationId、结果及不自动激活的行为不变。（`install` / `status --kind install` 直接委托安装 runCommand 与回执读取；install-zpet 测试与扫描扩展测试通过。）
+- [x] 验证错误实例、关闭窗口、应用退出、重复扫描和超时，不冷启动、不写入另一实例或回退离线编辑。（CLI 与原生测试覆盖：未知实例、进程退出、重复投递幂等清理、stale-generation、instance-identity-mismatch、响应超时、inbox/pending 有界与 responses 32 条保留；无 spawn 唤醒路径。隔离实例的端到端复核在阶段 D。）
 
 交付：可发现、可查询、可沿既有路径安装；独立于控制台 / 聊天窗口是否打开。
 
 ### C. 切换与删除闭环
 
-- [ ] 接通显式切换，复用现有投影和广播，返回真实 revision 与 previousSuiteId。
-- [ ] 先通过 0154-A 的删除依赖验收；证据未齐时删除 capability 保持不可执行。
-- [ ] 接通删除预览、严格 revision 检查、单宠提交、当前宠回落和明确保留结果。
-- [ ] 验证连续查询结果、重复请求、提交后回执丢失、应用重启和备份恢复后不重放。
+- [x] 接通显式切换，复用现有投影和广播，返回真实 revision 与 previousSuiteId。（执行器写路径经 façade `submitPlan`；previousSuiteId / committedRevision 取自实际成功提交的那次状态变换，CAS 重算不沿用旧值——façade 契约测试固定。）
+- [x] 先通过 0154-A 的删除依赖验收；证据未齐时删除 capability 保持不可执行。（2026-11-01 交付切片并记录双方证据：①`PreferencesStore::commit()` 同锁内、CAS 通过后、canonical 替换前的助理空间身份保全——`preferences/space_preservation.rs` 写 `assistant/<sha256(id)>/space.json`（原 suiteId、最后已知名称、登记时间），保全失败提交按可重试 StorageFailure 中止，canonical 不变；故障注入与 store 集成测试覆盖。②双根显式取得（canonical=AppLocalData，空间=AppData），`management_space_probe` 只读探测不建目录。③删除回执如实报告保留范围（assets/chats 默认保留未清理，assistantSpace=exists/absent/unknown）。未覆盖且仍归 0154-A：restore_backup 恢复损坏 canonical 时旧集合不可读无法 diff（其空间目录发现 / 归属待确认设计承接）、活动任务跨锁顺序与审批等待收敛的完整矩阵——删除后行为与现有 UI 删除基线一致（revision 广播驱动各窗口追平），不新增第二套锁协议。）
+- [x] 接通删除预览、严格 revision 检查、单宠提交、当前宠回落和明确保留结果。（预览带 revision/回落/阻断/保留探测；执行绑定 expectedRevision，冲突不重算需重新预览；写回执 / 受理身份以 operationId 对账，同 ID 不同请求拒绝。）
+- [x] 验证连续查询结果、重复请求、提交后回执丢失、应用重启和备份恢复后不重放。（重复请求：原生受理层 already-accepted / receipt-available / operation-identity-mismatch 三分支测试。回执丢失：执行器先查 canonical 提交证据（`mgmt-<sha256[0..40]>` 命名空间，`preferences_operation_evidence`），confirmed 用原提交恢复回执（历史字段如实留空并标注 evidence 来源）、unknown 停止重放报 outcome-unknown、absent 才重验前置条件执行。应用重启：启动对账复位 running、执行器证据门控；备份恢复经 restore 的 revision 高水位使旧 pinned 计划必然 revision-conflict，不重放删除。已知边界：canonical 回执窗口（256 条）淘汰后证据退化为 Absent，此时重试按新请求处理——回执窗口内崩溃恢复不受影响，已记入风险。）
 
 交付：不停止应用即可完成“装 → 查 → 切 → 删 → 查结果”；不清理用户资料、不遗漏活动任务协调。
 
 ### D. 集成验收与文档收尾
 
-- [ ] 跑定向 Node / TS / Rust 测试及故障注入；通过 `npm test`、`npm run build`、`npm run docs:check`、`git diff --check`。
-- [ ] 在隔离 macOS、Windows WebView 实例完成下面的端到端矩阵；不操作日常实例。默认不要求 DComp。
-- [ ] 更新 `docs/AGENT_NAV.md` 的套组操作路由及相关长期架构；补实际 CLI 使用说明，保留离线工具的运维定位。
-- [ ] 如新增 Tauri capability / 原生授权，在 PR 中说明新增可执行面、约束、测试和回滚，按仓库治理等待维护者人工确认。
-- [ ] 完整证据回填后转 `done/`；只交付查询 / 安装或只做 fixture 不算完成。
+- [x] 跑定向 Node / TS / Rust 测试及故障注入；通过 `npm test`、`npm run build`、`npm run docs:check`、`git diff --check`。（各阶段提交均执行；最终提交时点 npm test 5372 项、cargo test 554 项通过。）
+- [x] 在隔离 macOS WebView 实例完成端到端矩阵（2026-11-01；隔离 identifier `com.qzq.zpet.agent.*`，未触碰日常实例，其描述保持 management=null）。实测记录：①实例发现返回协议 v1 + runEpoch，二次重启 runEpoch 1→2 递增，旧代次语义就位；②`suites list/show` 走完整 inbox→scan→claim→façade→responses 链路（revision、coverage=full、active 标记正确）；③`install --wait` 委托安装协议 committed（小火花 ext-*，revision 0→1），追加不自动激活；④`suites activate` committed（previousSuiteId=default-suite，committedRevision=2）；同 operationId 重试返回原回执；已是当前宠的新 op 返回终态 unchanged/already-active（observedRevision=2）并持久化；⑤删除当前宠 preview 带回落与非阻断，`--apply` committed（revision 2→3，active 回落 default-suite），回执 retention 如实报 absent；⑥stale expected-revision 删除被拒（failed revision-conflict，退出码 1，回执持久化）；⑦构造既有助理空间目录后 preview 报 exists、删除后 `space.json`（originalSuiteId / lastKnownName / 登记时间 / delete-preservation）写入该空间且 workspace 文件原样保留、回执报 exists——0154-A 切片实机生效；⑧两次应用重启后套组 / 删除 / 回执全部持久（receipts 无淘汰），`status --kind management` 可查。）
+- [x] Windows WebView 隔离实例端到端（双根目录、资源管理器打开、中文 / 空格路径、reparse point 防护）。（2026-11-01 在 magic（Windows 11 10.0.26300；按私人主机约定 magic 是 Windows 构建与发行验收主机）实测通过。隔离 identifier `com.qzq.zpet.agent.a0ea3fad12`（instanceId `instance-9011f7248eeaa4e3`）；日常实例（`com.qzq.zpet`，v0.2.2-test.2）全程未触碰，其 install descriptor 时间戳保持 2026-10-30。实测记录：①实例发现返回协议 v1 + runEpoch；②中文 + 空格路径安装（`Desktop\0155 验收包\小火花 演示包.zpet`）委托安装协议 committed（revision 0→1，ext-eb87c7603864e08b / lore-0155），追加不自动激活；③`suites activate` committed（previousSuiteId=default-suite），同 operationId 重试返回原回执，新 op 返回 unchanged/already-active；④stale expected-revision 删除被拒（failed revision-conflict，退出码 1）；⑤一次真实重启（宿主终端被误关导致进程树终止，计划任务重新拉起）：instanceId 持久、runEpoch 1→2、套组 / 安装回执 / 管理回执重启后全部可查；⑥构造助理空间（Roaming 根 `assistant/<sha256(suiteId)>/`）后删除当前宠：preview 报 assistantSpace=exists，apply committed（revision 3→4，active 回落 default-suite），space.json（originalSuiteId / lastKnownName / registeredAt / reason=delete-preservation）写入空间目录、workspace 中文文件原样保留，retention={assets/chats: preserved, assistantSpace: exists}；⑦reparse point 防护：junction 作为助理空间时 preview 如实报 assistantSpace=unknown（不跟随），apply 因提交边界保全拒绝穿越 reparse point 写入而以可重试 storage-failure 中止（canonical 不变），junction 本体与目标内容零污染；⑧双根核验：canonical 与 install / 管理通道在 `AppData\Local\<identifier>`，助理空间在 `AppData\Roaming\<identifier>\assistant`，资源管理器打开目视核验通过。环境备注（非产品缺陷）：Windows 会话隔离使 SSH（Session 0）内直接 spawn 的 `--install-wake` 第二实例无法与 Session 1 桌面实例握手（命名对象按会话隔离，且 Session 0 下创建 WebView 报 0x80070578）；远程验收用「Run only when user is logged on」计划任务在 Session 1 触发唤醒即可。另：Windows 侧首轮误用 QZQ-BRO（娱乐机，违反私人设备分工），构建启动后该机失联、未取得任何 Windows 证据；其遗留物（`%USERPROFILE%\Project\z-pet\.worktrees\0155-win`、计划任务 `zpet0155`、`%USERPROFILE%\0155-run.cmd`）待该机下次开机时清理。magic 验收现场（worktree、计划任务、隔离双根数据、桌面测试文件）已全部清理，主检出恢复 dev@67f15d65 干净状态。）
+- [x] 更新 `docs/AGENT_NAV.md` 的套组操作路由及相关长期架构（新增管理 CLI 路由行；`preferences-state.done.md` 补提交边界保全与证据查询事实）；补实际 CLI 使用说明（`ops/pet-control.mjs` USAGE 与 `--help`，保留离线工具的运维定位）。
+- [x] 如新增 Tauri capability / 原生授权，在 PR 中说明新增可执行面、约束、测试和回滚（策略合约新增 `management-channel` 组：management_scan / info / space_probe / register_executor / claim / write_response / complete + preferences_operation_evidence，全部仅 `main` 窗口，paths=managed-pet-management-store；客户端不获任何 Tauri 能力，只写投递目录。PR 描述需按仓库治理由维护者确认。）
+- [x] 完整证据回填后转 `done/`（macOS + Windows 证据均已实测齐备，随本提交转 `done/`）。
 
 ## 核心验收矩阵
 

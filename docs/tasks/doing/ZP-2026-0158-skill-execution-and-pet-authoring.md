@@ -8,7 +8,7 @@ Updated: 2026-11-02
 Scope: skills, assistant-runtime, authoring, artifacts, packaging
 Source: 用户要求基于 Skill 执行与制作链调查形成下一步开发计划
 Depends-On: ZP-2026-0152 的 v2 作者组件切片（首个产品闭环）；ZP-2026-0153 已完成的在线安装服务
-Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/tasks/ready/ZP-2026-0155-pet-management-cli-v1.md, docs/draft/skill-execution-and-pet-authoring-continuity.md
+Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/tasks/done/ZP-2026-0155-pet-management-cli-v1.md, docs/draft/skill-execution-and-pet-authoring-continuity.md
 
 # Skill 脚本执行与桌宠自助创作闭环
 
@@ -81,7 +81,7 @@ M1 是基础能力，M2 是首个产品交付目标；M3 完成后本任务才�
 | Skill 资源、版本、运行时和执行桥接 | 本任务；src-tauri/src/commands/skills.rs、commands/skills/、commands/assistant/shell.rs、ops/pi/app-tools.mjs | 复用 registry 与当前进程监管，不另建模型循环 |
 | v2 作者组件、外部素材组装、版本与校验 | [ZP-2026-0152](../done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) | 唯一构包实现任务；本任务固定消费合同并接入分发，不再建第二套 builder/schema |
 | 图片输入/结果读取与工具共存 | 本任务；src-tauri/src/commands/ai/pi_transport.rs、streaming/、ops/pi/ 和聊天附件链 | M2 必需，可与 runner/构包并行开发 |
-| 安装查询与结果归属 | 本任务；commands/install_jobs.rs、commands/assistant/app_tools.rs、src/assistant/assistant-app-tools.ts | 复用[0153](../done/ZP-2026-0153-live-zpet-install-service.md)；不等待或复制[0155](../ready/ZP-2026-0155-pet-management-cli-v1.md)的切换/删除能力 |
+| 安装查询与结果归属 | 本任务；commands/install_jobs.rs、commands/assistant/app_tools.rs、src/assistant/assistant-app-tools.ts | 复用[0153](../done/ZP-2026-0153-live-zpet-install-service.md)；不等待或复制[0155](../done/ZP-2026-0155-pet-management-cli-v1.md)的切换/删除能力 |
 | 制作方法与应用适配 | 公共 .agents/skills/zpet-character-production/，由同步器生成安装副本 | 实现通过后再更新能力承诺；继续用统一身份 |
 | 图像连接、生成计划和持久任务 | 本任务；既有 Hatch task、凭据边界及必要的图像适配 | 不将[0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md)的 OAuth/secure backend 全部作为前置 |
 | 官方组件独立更新 | 本任务之外的后续产品/发行决定 | 与[0112](../done/ZP-2026-0112-desktop-release-and-update-strategy.md)协调；本任务只交付版本兼容基础 |
