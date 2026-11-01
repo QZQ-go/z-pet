@@ -44,18 +44,14 @@ describe('vite tauri dev server config', () => {
 		expect(config.optimizeDeps.force).toBe(true);
 		expect(config.optimizeDeps.entries).toEqual(['index.html']);
 		expect(config.server).not.toHaveProperty('optimizeDeps');
-		// 12 个在 2026-09-25 白屏排查中确认的动态裸导入依赖必须预打包，
+		// 2026-09-25 白屏排查确认的动态裸导入依赖必须预打包，
 		// 防止后开子窗口触发运行中 re-optimize。
+		// WebView AI SDK 执行器已随 ZP-2026-0129 退役并从依赖中移除，
+		// ai / @ai-sdk/* / @openrouter/ai-sdk-provider 不再属于该清单。
 		expect(config.optimizeDeps.include).toEqual(
 			expect.arrayContaining([
 				'markdown-it',
-				'ai',
 				'fflate',
-				'@ai-sdk/anthropic',
-				'@ai-sdk/google',
-				'@ai-sdk/openai',
-				'@ai-sdk/openai-compatible',
-				'@openrouter/ai-sdk-provider',
 				'@tauri-apps/api/path',
 				'@tauri-apps/plugin-store',
 				'@tauri-apps/plugin-dialog',
