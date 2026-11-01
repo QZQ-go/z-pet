@@ -14,6 +14,8 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 
 ## 当前交接摘要
 
+2026-11-01（第五轮）：D 阶段实现完成并全量验证（`npm test` 5504、`cargo test --lib` 602、`npm run build`、`npm run docs:check` 全绿）。交付：原生受控附件引用 `zpet-attachment:<sessionId>/<attachmentId>`（chat DB 事实源 + suite 归属校验 + byte-identity 复核 + 逻辑引用审计；仅 image 工具可用，跨 suite/失效统一 attachment-not-found）、前端引用投影（`createAiAttachmentReferenceParts` + reply-controller 发送边界按 settings 快照选择 pixels/reference）、附件门控三处放宽（分析路线就绪即放行，readiness 渲染键纳入图像理解用途——顺带修复配置后 UI 不刷新的真实缺陷）、zpet-guide 两处“图片轮次无工具”陈述更正与协议版本事实更正。0158 侧的消费验收与 E 阶段真实 provider / 双平台验收待做。
+
 2026-11-01（第四轮）：C 阶段实现完成并全量验证（`npm test` 5501 通过、`cargo test --lib` 598 通过、`npm run build`、`npm run docs:check`）。交付：图像理解用途存储与设置行（仅显式 `supportsVision` 候选）、`AiImageAnalysisRouteSnapshot` 前端在途快照经 `stream_chat` 的 `imageAnalysis` 参数冻结到 TaskGuard、`execute_analysis` 委托分析（复用授权边界与有界解码 → 原生凭据 → 60s 有界无工具 Pi 子请求，父取消贯穿、不泄漏子进程）、结果合同 `analyzed` + analysis 文本（`reply_tool` 允许 analyze_image 无 image 帧）、worker 侧 `imageAnalysis` 独立门控（`file-tools`/`agent`/`worker-input`）、低敏分析诊断。端到端证据：`analyze_image_sub_request_sends_bounded_pixels_and_returns_text`（loopback 收到 data URL、无凭据头）、`analyze_image_delegates_to_the_frozen_vision_route`（acceptance：真实 Pi 子进程 + 中文路径 PNG + 操作记录无 base64）、`analyze_image_without_a_route_fails_with_one_terminal_code`。Pi 协议无 usage 帧导致 token 用量与主请求同样缺数据源，已按“不写 0”原则记录可核实事实并注明留 E 评估。
 
 2026-11-01（第三轮）：B 阶段实现完成——`modelSupportsImages` 能力门控贯通、四种 API format 的 wire 投影 loopback 证据、原生 broker 端到端、操作记录标签与失败语义。
@@ -101,12 +103,12 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 
 ### D. 聊天附件、创作产物与自然调用
 
-- [ ] 统一有效图片能力判断：直接视觉路线或已就绪的分析工具路线可发送附件；只改 UI 门控不算完成，必须同步 gateway / native / worker 投影及发送前快照。
-- [ ] 非视觉主模型收到附件名称、受控身份和调用分析的指引；图片 bytes 只交给分析模型。多张附件与问题的对应顺序保留，不把本轮输入扩大为所有历史附件。
-- [ ] 现有附件 + 视觉主模型保持直接像素输入。保存 / 编辑 / 重生成 / 分支 / 删除时复用附件所有权和清理规则；失效引用如实报错，任何重试由用户发起，不后台自动重发。
-- [ ] 对用户给出的路径与任务产出的 workspace 图片自然调用两工具；共享读取能力可供 0158 的制作复查，不必先把任意文件复制成聊天附件或授予脚本执行。缩放图保留原始 artifact 身份与视觉投影信息，能独立断言“模型看的图片”与“构包消费的原图”一致。
-- [ ] 实现后更新工具描述和 `zpet-guide`；需要影响桌宠制作方法时按公共 Skill 同源同步。区别“模型看到像素”与“模型拿到另一模型的分析”，不要求用户写 `$skill`。
-- [ ] 检查并更正产品 / 架构 / 内置指南中与现行图片工具共存不符的旧陈述；只扩大已实测范围，快捷输入、browser-only 等表面单独判断，不顺带宣称全表面支持。
+- [x] 统一有效图片能力判断：直接视觉路线或已就绪的分析工具路线可发送附件；只改 UI 门控不算完成，必须同步 gateway / native / worker 投影及发送前快照。（`canSubmitDraft` / 重试 / 编辑三处门控以 `imageAnalysisRouteReady` 放宽；引用投影在发送边界（reply-controller）按 settings 快照决定，消息进入 gateway 前已定型——引用模式无 image parts，gateway preflight 语义不变。）
+- [x] 非视觉主模型收到附件名称、受控身份和调用分析的指引；图片 bytes 只交给分析模型。多张附件与问题的对应顺序保留，不把本轮输入扩大为所有历史附件。（`createAiAttachmentReferenceParts` 逐附件生成 `zpet-attachment:<sessionId>/<attachmentId>` 引用 + 一条 analyze_image 指引；引用文本不含 dataUrl，像素只在分析子请求出现；仅当前轮投影，历史轮维持既有纯文本。）
+- [x] 现有附件 + 视觉主模型保持直接像素输入。保存 / 编辑 / 重生成 / 分支 / 删除时复用附件所有权和清理规则；失效引用如实报错，任何重试由用户发起，不后台自动重发。（pixels 投影默认路径未动；附件存储与清理沿用 chat_database 既有规则；失效引用统一 `attachment-not-found` 单次终态，无自动重发。）
+- [x] 对用户给出的路径与任务产出的 workspace 图片自然调用两工具；共享读取能力可供 0158 的制作复查，不必先把任意文件复制成聊天附件或授予脚本执行。缩放图保留原始 artifact 身份与视觉投影信息，能独立断言“模型看的图片”与“构包消费的原图”一致。（受控附件引用解析以 chat DB 为事实源：仅归属当前 suite 的会话附件可解析，byte-identity 复核防替换；`zpet-attachment:` 仅 image 工具可用，文本工具不进入该命名空间。0158 侧消费验收归其自身任务。）
+- [x] 实现后更新工具描述和 `zpet-guide`；需要影响桌宠制作方法时按公共 Skill 同源同步。区别“模型看到像素”与“模型拿到另一模型的分析”，不要求用户写 `$skill`。（view_image/analyze_image 的 path 描述与 FILE_CAPABILITY 提及附件引用；`zpet-guide` 的 app-operations 与 chat-history 更正“图片轮次无应用工具/历史视图”的过时排除。公共制作 Skill 无需变更——读取能力经工具而非 Skill 暴露。）
+- [x] 检查并更正产品 / 架构 / 内置指南中与现行图片工具共存不符的旧陈述；只扩大已实测范围，快捷输入、browser-only 等表面单独判断，不顺带宣称全表面支持。（`pi-execution-layer.done.md` 传输协议 v6→v7 陈述更正；快捷输入 / browser 预览的排除保留；产品说明与设计文档的设置行 / 修复入口记录归 E 长期回填。）
 
 **交付 / 验收**：完整聊天窗口内“给路径看图”和“直接附图”都能自动选择可用路线；错误保留草稿和下一步；0158 可以消费图片分析而无需第二套工具。
 
@@ -159,3 +161,4 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 - 2026-11-01：A 阶段实现完成——协议 v7、共享图片读取器、工具 schema 冻结、`ToolOutcome` 持久化合同与预算；`npm test` / `cargo test --lib` / `npm run build` / `npm run docs:check` 全部通过；任务转入 doing。附件引用运行时字段与跨宠引用测试按合同约定随 D 落地。
 - 2026-11-01：B 阶段实现完成——`modelSupportsImages` 能力门控贯通、四种 API format 的 wire 投影 loopback 证据（`ops/pi/image-tools.test.mjs`）、原生 broker 端到端（fixture `view-image` 模式 + assistant_integration 中文路径 PNG 测试）、操作记录标签与失败语义。真实 provider 的直接看图验收按计划归 E。
 - 2026-11-01：C 阶段实现完成——图像理解用途存储 / 设置行、`imageAnalysis` 路线快照贯通（前端 → `stream_chat` → TaskGuard 冻结 → worker `imageAnalysis` 门控）、`execute_analysis` 委托分析（授权边界共享、60s 有界子请求、父取消贯穿、终态错误码）、`analyzed` 结果合同（`reply_tool` 适配 + `validateImageResult` analysis 字段）、`image-analysis-start/ended` 低敏诊断。新增测试：worker 门控与 wire（image-tools 2 项）、结果合同（file-tools 2 项）、runner 快照传递（2 项）、responder 用途解析（2 项）、设置行 UI（1 项）、Rust 子请求直测与未配置终态（非 ignore）+ 完整委托链路（acceptance）。
+- 2026-11-01：D 阶段实现完成——原生受控附件引用（`attachment_tests.rs` 4 项：归属放行无审批、跨 suite/未知引用失效、篡改与删除终态、analyze 同边界）、前端引用投影与门控（projection 1 项 + pet-chat-app 用途放行 1 项）、guide 与架构文档陈述更正。顺带修复 readiness 渲染键不含图像理解用途导致配置后 UI 不刷新。
