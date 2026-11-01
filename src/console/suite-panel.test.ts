@@ -1523,17 +1523,15 @@ describe("suite-panel", () => {
 		expect(
 			bunnyCard.querySelector("[data-suite-preview-stage]"),
 		).not.toBeNull();
-		// 套组卡片默认静止：controller 未判定可见前不启用 runtime 播放属性。
+		// 套组卡片默认静止：controller 未判定可见前不启用基础 idle driver。
 		expect(
 			bunnyCard
 				.querySelector("[data-suite-preview-stage]")
 				?.getAttribute("data-suite-preview-motion"),
 		).toBe("paused");
 		expect(
-			bunnyCard
-				.querySelector("[data-suite-preview-stage]")
-				?.getAttribute("data-suite-preview-motion-presets"),
-		).toBe("translate-y-bob micro-tilt");
+			bunnyCard.querySelector("[data-suite-preview-stage]")?.hasAttribute("data-pet-applied-action-id"),
+		).toBe(false);
 		expect(
 			bunnyCard.querySelector("[data-suite-preview-stage]")?.hasAttribute("data-pet-effect-presets"),
 		).toBe(false);

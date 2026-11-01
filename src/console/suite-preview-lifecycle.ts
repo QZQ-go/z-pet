@@ -1,18 +1,14 @@
 import {
-	PET_ACTION_EFFECT_PRESET_SEMANTICS,
-	PET_MOTION_PRESET_LAYERS,
-	PET_MOTION_PRESET_LOOP_DURATIONS_MS,
-	type PetActionEffectPreset,
-} from "../runtime/pet-motion-contract";
-import type { PetPerformancePowerMode } from "../runtime/pet-performance-profile";
+	createPetIdleAnimationDriver,
+	type PetIdleAnimationDriver,
+} from "../runtime/pet-idle-animation-driver";
+import type {
+	PetIdleAnimationPolicy,
+	PetPerformancePowerMode,
+} from "../runtime/pet-performance-profile";
 
 /** 套组卡片预览舞台；值是该卡片的稳定套组身份。 */
 export const SUITE_PREVIEW_STAGE_ATTRIBUTE = "data-suite-preview-stage";
-/** 渲染期声明的静息展示参数，controller 激活时才复制成 runtime 播放属性。 */
-export const SUITE_PREVIEW_MOTION_PRESETS_ATTRIBUTE =
-	"data-suite-preview-motion-presets";
-export const SUITE_PREVIEW_MOTION_PLAYBACK_ATTRIBUTE =
-	"data-suite-preview-motion-playback";
 /** 舞台当前的播放判定结果：默认静止，由 controller 明确启用。 */
 export const SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE = "data-suite-preview-motion";
 
@@ -35,6 +31,7 @@ export interface SuitePreviewMotionOptions {
 	root: HTMLElement;
 	signal: AbortSignal;
 	performancePowerMode: PetPerformancePowerMode;
+	idleAnimationPolicy: PetIdleAnimationPolicy;
 	documentRef?: VisibilityDocument;
 }
 
@@ -44,22 +41,10 @@ export interface SuitePreviewMotionController {
 
 interface SuitePreviewStageState {
 	stage: HTMLElement;
-	suiteId: string;
-	presets: readonly PetActionEffectPreset[];
-	playbackMode: "loop" | "once";
+	driver: PetIdleAnimationDriver;
 	imageReady: boolean;
 	intersecting: boolean;
 	playing: boolean;
-	phaseElements: HTMLElement[];
-}
-
-function parsePreviewPresets(value: string | null | undefined): PetActionEffectPreset[] {
-	return (value ?? "")
-		.split(/\s+/u)
-		.filter(
-			(token): token is PetActionEffectPreset =>
-				token in PET_ACTION_EFFECT_PRESET_SEMANTICS,
-		);
 }
 
 /**
@@ -76,81 +61,15 @@ export function resolveSuitePreviewPhase(suiteId: string): number {
 	return (hash % PHASE_HASH_MODULUS) / PHASE_HASH_MODULUS;
 }
 
-/** 解析每个 preset 实际承载动画的图层；图层归属沿用动作契约，不复制节奏定义。 */
-function resolvePresetMotionElement(
-	stage: HTMLElement,
-	preset: PetActionEffectPreset,
-): HTMLElement | null {
-	const layer = PET_MOTION_PRESET_LAYERS[preset];
-
-	if (layer === "frame") {
-		return stage.querySelector<HTMLElement>(
-			`[data-pet-motion-sublayer="${preset}"]`,
-		);
-	}
-
-	if (layer === "image") {
-		return stage.querySelector<HTMLElement>(".pet-image");
-	}
-
-	return stage.querySelector<HTMLElement>(`[data-pet-motion-layer="${layer}"]`);
-}
-
-/**
- * 每个效果按自己的循环周期取负延迟；同一相位在不同周期上是不同绝对偏移，
- * 既错开整排卡片，也错开同一张卡片里的多个效果。
- */
-function applyPreviewPhase(state: SuitePreviewStageState): void {
-	if (state.playbackMode !== "loop") {
-		return;
-	}
-
-	const phase = resolveSuitePreviewPhase(state.suiteId);
-	if (phase <= 0) {
-		return;
-	}
-
-	for (const preset of state.presets) {
-		const element = resolvePresetMotionElement(state.stage, preset);
-		if (!element || state.phaseElements.includes(element)) {
-			continue;
-		}
-
-		const offsetMs = Number(
-			(phase * PET_MOTION_PRESET_LOOP_DURATIONS_MS[preset]).toFixed(1),
-		);
-		if (!(offsetMs > 0)) {
-			continue;
-		}
-
-		element.style.setProperty("animation-delay", `-${offsetMs}ms`);
-		state.phaseElements.push(element);
-	}
-}
-
-function clearPreviewPhase(state: SuitePreviewStageState): void {
-	state.phaseElements.forEach((element) => {
-		element.style.removeProperty("animation-delay");
-	});
-	state.phaseElements.length = 0;
-}
-
-/**
- * 只切 runtime 播放属性：CSS 既有关键帧和 preset 节奏仍是唯一动画来源，
- * 生成中的静态标记不参与动画，暂停时也不会残留合成层提示。
- */
 function activatePreview(state: SuitePreviewStageState): void {
-	state.stage.dataset.petEffectPresets = state.presets.join(" ");
-	state.stage.dataset.petPlaybackMode = state.playbackMode;
+	state.driver.setRenderingActive(true);
+	state.driver.attach();
 	state.stage.setAttribute(SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE, PLAYING_STATE);
-	applyPreviewPhase(state);
 }
 
 function deactivatePreview(state: SuitePreviewStageState): void {
-	delete state.stage.dataset.petEffectPresets;
-	delete state.stage.dataset.petPlaybackMode;
+	state.driver.setRenderingActive(false);
 	state.stage.setAttribute(SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE, PAUSED_STATE);
-	clearPreviewPhase(state);
 }
 
 function createPreviewObserver(
@@ -181,27 +100,25 @@ function createPreviewObserver(
 function createStageState(
 	stage: HTMLElement,
 	requestSync: () => void,
+	idleAnimationPolicy: PetIdleAnimationPolicy,
 ): SuitePreviewStageState | null {
 	const suiteId = stage.getAttribute(SUITE_PREVIEW_STAGE_ATTRIBUTE);
-	const presets = parsePreviewPresets(
-		stage.getAttribute(SUITE_PREVIEW_MOTION_PRESETS_ATTRIBUTE),
-	);
-	if (!suiteId || presets.length === 0) {
+	if (!suiteId) {
 		return null;
 	}
+	const driver = createPetIdleAnimationDriver({
+		stage,
+		policy: idleAnimationPolicy,
+		phaseOffset: resolveSuitePreviewPhase(suiteId),
+	});
+	driver.sync({ mode: "idle", appliedAction: null });
 
 	const state: SuitePreviewStageState = {
 		stage,
-		suiteId,
-		presets,
-		playbackMode:
-			stage.getAttribute(SUITE_PREVIEW_MOTION_PLAYBACK_ATTRIBUTE) === "once"
-				? "once"
-				: "loop",
+		driver,
 		imageReady: false,
 		intersecting: false,
 		playing: false,
-		phaseElements: [],
 	};
 
 	// 图片尚未可用时不播放：加载失败保持空态静止，也不阻塞其他套组操作。
@@ -231,12 +148,14 @@ function createStageState(
 
 /**
  * 套组卡片静息预览的生命周期：可见即动，离开可见域、切页、窗口隐藏、
- * 省电或系统减少动态效果时回到静态。只管理播放开关，不承载套组切换等交互。
+ * 省电或系统减少动态效果时回到静态。复用主桌宠基础 idle driver，不承载
+ * 套组切换等交互。
  */
 export function mountSuitePreviewMotion({
 	root,
 	signal,
 	performancePowerMode,
+	idleAnimationPolicy,
 	documentRef = typeof document === "undefined" ? undefined : document,
 }: SuitePreviewMotionOptions): SuitePreviewMotionController {
 	const states: SuitePreviewStageState[] = [];
@@ -296,6 +215,7 @@ export function mountSuitePreviewMotion({
 			if (state.stage.isConnected) {
 				deactivatePreview(state);
 			}
+			state.driver.detach();
 		});
 		states.length = 0;
 	};
@@ -307,7 +227,7 @@ export function mountSuitePreviewMotion({
 	Array.from(
 		root.querySelectorAll<HTMLElement>(`[${SUITE_PREVIEW_STAGE_ATTRIBUTE}]`),
 	).forEach((stage) => {
-		const state = createStageState(stage, sync);
+		const state = createStageState(stage, sync, idleAnimationPolicy);
 		if (state) {
 			states.push(state);
 		}

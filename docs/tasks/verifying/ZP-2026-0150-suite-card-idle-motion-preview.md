@@ -14,21 +14,23 @@ Related: docs/design/control-console-ui-design.md, docs/architecture/runtime/pet
 
 ## 当前交接摘要
 
-2026-11-01：实现完成，处于验收阶段。可见卡片自动播放内置静息（`soft-breath`），按套组身份错开相位；离开可见域、切页、文档隐藏、省电模式或系统减少动态效果时回到静态。定向测试、套组回归、`npm test` / `npm run build` / `npm run docs:check` / `git diff --check` 与三档视口浏览器验收已完成。macOS Tauri WebView 的最小化 / 恢复与应用级 Hide 行为均已通过轮询探针观察到暂停和恢复；原生 CPU / 内存静态、动态各 30 秒三轮已完成。Hide 的 DOM 事件回调证据、原生 GPU / 合成与定量帧率、Windows WebView 烟测仍有明确限制，见文末[实现与验证记录](#实现与验证记录2026-11-01)。
+2026-11-01：实现完成，处于验收阶段。可见套组卡片复用主桌宠基础 idle animation driver 与同源 `idleAnimationPolicy`，按稳定套组身份错开相位；离开可见域、切页、文档隐藏、省电模式或系统减少动态效果时回到静态，门控由 `suite-preview-lifecycle` 统一判定。修正后的定向测试、套组回归、`npm test` / `npm run build` / `npm run docs:check` / `git diff --check` 与三档视口浏览器验收已完成；布局与交互保持稳定。macOS Tauri WebView 的最小化 / 恢复与应用级 Hide 行为均已通过轮询探针观察到暂停和恢复；原生 CPU / 内存静态、动态各 30 秒三轮已完成。Hide 的 DOM 事件回调证据、原生 GPU / 合成与定量帧率、Windows WebView 烟测仍有明确限制，见文末[原生 WebView 与套组规模验收](#原生-webview-与套组规模验收2026-11-01)。
 
 macOS 应用菜单 Hide 的独立探针已观察到 `hidden → 0 active`，恢复后为 `visible → 3 active`；独立 `visibilitychange` 回调数组为空，事件派发本身未被证明。原生 CPU / MEM 对照已按 30 秒三轮完成，但本轮没有 root 权限下的 GPU / 能耗采样，也没有 WebKit FPS / compositor 帧时指标。Windows WebView 三卡隐藏 / 最小化 / 恢复仍待用户在 Windows 本机验收。上述未完成门槛解决前任务留在 `verifying/`，不移入 `done/`。
 
-现状事实入口：渲染在 `src/console/panels.ts` 的 `renderSuitePreview`，播放判定在 `src/console/suite-preview-lifecycle.ts`，挂载点在 `src/console/app-section-interactions.ts` 的 suite 分支，样式收敛在 `src/styles/console-suite.css`。
+文末第一版 CSS 实现记录只适用于已替换的实现，不能当作当前 driver 实现的验证或性能证据。
+
+现状事实入口：静态预览渲染在 `src/console/panels.ts` 的 `renderSuitePreview`，可见性生命周期在 `src/console/suite-preview-lifecycle.ts`，基础动作驱动在 `src/runtime/pet-idle-animation-driver.ts`，profile 来源在 `src/console/app-section-interaction-context.ts`，套组卡片专属合成提示在 `src/styles/console-suite.css`。
 
 ## 目标与范围
 
 - 套组页首屏中有可用预览图的所有可见卡片自动播放静息，不要求悬停、不只播放当前套组。
 - 保留卡片布局、图片选择与回退、当前套组标识、详情、切换及更多菜单；动效保持轻微，不影响名称和按钮扫读。
-- 复用内置 `soft-breath` 的上下起伏和轻微歪头；不同套组使用稳定的相位偏移，避免整排同步摆动。
+- 复用主桌宠无 applied action 时的基础 idle driver 和同源 `idleAnimationPolicy`（平台 / 省电 profile），不把 `soft-breath` 动作预设当作主舞台 idle；不同套组使用稳定的相位偏移，避免整排同步摆动。
 - 屏幕外卡片、离开的页面、隐藏或最小化窗口停止播放；可见时恢复。系统要求减少动态效果或应用省电模式开启时，套组预览回退为静态，恢复后重新按可见性判断。
 - 无预览图时沿用空态；图片加载失败不持续播放，也不阻塞切换或其他管理操作。
 
-这是套组的展示动效，首版不承诺逐卡还原用户自定义 idle 动作组、素材池轮换或完整行为编排。无 idle 专用图时沿用现有封面回退，不改写套组内容。
+这是套组的展示动效，首版不承诺逐卡还原套组自定义 idle applied action、素材池轮换或完整行为编排；基础 idle driver 的策略与主舞台一致。无 idle 专用图时沿用现有封面回退，不改写套组内容。
 
 非目标：新增 GIF / 视频 / 帧序列、重新生产素材、聊天或随机行为、点击反馈动作、DComp 模式验收、新增用户设置、套组 schema / 数据迁移、全列表虚拟化或重做全局素材缓存。若性能证据显示必须扩大范围，先在本任务登记原因与具体范围。
 
@@ -36,53 +38,81 @@ macOS 应用菜单 Hide 的独立探针已观察到 `hidden → 0 active`，恢�
 
 | 入口 | 已核实事实 | 实施责任 |
 | --- | --- | --- |
-| `src/console/panels.ts` 的 `renderSuitePreview` | **2026-11-01 更新**：仍只输出一张 `primaryPreviewSrc` 图片，但会写入 `data-suite-preview-stage`、`data-suite-preview-motion="paused"` 及声明的 preset / playback；不直接写 runtime 播放属性 | 已接入统一静息展示描述，DOM 与操作区未变 |
-| `src/console/suite-preview-lifecycle.ts` | **新增**：按 `IntersectionObserver`、图片可用性、文档可见性、省电与减少动态效果判定播放，只切换 `data-pet-effect-presets` / `data-pet-playback-mode`；相位由套组身份派生 | 已实现，绑定 suite 分支既有 abort signal |
+| `src/console/panels.ts` 的 `renderSuitePreview` | 只输出一张 `primaryPreviewSrc` 图片，写入 `data-suite-preview-stage` 和默认静止的 `data-suite-preview-motion="paused"`；不声明 action preset 或 applied action | 复用预览舞台 DOM，卡片结构与操作区未变 |
+| `src/console/suite-preview-lifecycle.ts` | 按 `IntersectionObserver`、图片可用性、文档可见性、省电与减少动态效果判定播放；为每个预览创建基础 idle driver，按套组身份传入 phase offset；暂停时调用 driver 的 rendering-inactive 状态 | 已接入同源 idle policy，并绑定 suite 分支既有 abort signal；定向与全量测试通过 |
 | `src/console/suite-card-summary.ts` | 封面从核心槽位、兼容来源及图库顺序选择，并非每只都保证有 idle 专用素材 | 保留封面语义，未改动 |
-| `src/console/pet-preview-stage.ts` | 已支持 `appliedActionId`、`playbackMode`、`effectPresets`，渲染图片及 motion layers | 直接复用，未改 renderer |
-| `src/runtime/pet-action-template-builtin.ts`、`src/runtime/pet-applied-actions.ts` | `soft-breath` 为静息，组合 `translate-y-bob` 与 `micro-tilt`，循环播放，采用 preset timing | 通过 `getAppliedPetActionForMode('idle')` 取参数，未复制动作定义 |
-| `src/styles/pet-stage.css`、`src/styles/motion-keyframes.css` | 起伏 / 歪头通过 transform 实现；通用多层容器广泛声明 `will-change` | 未改共享关键帧；`console-suite.css` 只收敛套组作用域内其余图层的 `will-change` |
-| `src/console/app-section-interactions.ts` 的 suite 分支、`src/console/suite-panel.ts`、`src/console/app.ts` | suite 分支已有 `AbortController`；`syncMarkup()` 先清理旧交互再重建 DOM，应用卸载也走清理链 | 在 suite 分支挂载 controller，未另建全局 controller |
-| `src/runtime/pet-idle-animation-driver.ts` | baseline idle 的 rAF 驱动已有 hidden / detach / rendering inactive 停止逻辑；它只在无 applied action 时工作 | 未接入套组页，避免与命名动作同时驱动同一预览 |
+| `src/console/app-section-interaction-context.ts`、`src/console/app-section-interactions.ts` 的 suite 分支 | 控制台已有 `getPerformanceProfile()`，以当前平台和性能偏好构造 profile；suite 挂载将其 `idleAnimation` policy 传给 lifecycle | 当前实现复用主舞台的 profile 规则；省电静止门控已有定向测试覆盖 |
+| `src/runtime/pet-idle-animation-driver.ts` | 主舞台 idle driver 仅在无 applied action 时运行；使用 profile 控制位移、角度、缩放、周期和目标 FPS。`phaseOffset` 可选，默认 `0`；套组卡片传入稳定相位 | 主舞台基础 motion 的唯一实现；套组卡片复用同一个 driver |
+| `src/styles/pet-stage.css`、`src/styles/motion-keyframes.css`、`src/styles/console-suite.css` | 基础 idle driver 写 `--pet-idle-transform`，共享舞台规则应用到外层 frame；suite 样式只在该 idle motion 激活时给 frame 设置 `will-change: transform` | 未改共享关键帧；Chromium 三档视口视觉检查通过，原生合成开销待测 |
+| `src/console/suite-panel.ts`、`src/console/app.ts` | suite section 生命周期通过现有 abort signal 清理；重绘前先清理交互并替换 DOM | controller 仍绑定既有生命周期，不新增全局状态 |
 | `docs/design/control-console-ui-design.md` 的 Suite Library Surface | **2026-11-01 更新**：已记录可见卡片静息为现状，并区分尚未完成的原生窗口验收 | 方向与实现事实已同步 |
 
-注意：`soft-breath` 定义中的 `motionCycleMs: 2400` 不代表两种 preset 动画共同的实际周期。当前 CSS 起伏与歪头分别有自己的周期；沿用动作解析契约，不把静息误改为统一 2400ms。
+普通主舞台进入 `idle` 时使用 `appliedAction = null`，因此运行 profile 驱动的基础 idle motion，而不是 builtin `soft-breath`。套组卡片现在复用该 profile policy；用户自定义 idle action / action group 仍不逐卡还原。
+
+## 修正记录（2026-11-01）
+
+用户反馈卡片动得过于明显，希望速度更慢并接近主桌宠。调查发现第一版把 `getAppliedPetActionForMode('idle')` 返回的 builtin `soft-breath` 当成主舞台静息，实际调用的是 10px / 2.8s 的起伏与 1.8s 的歪头 preset；主桌宠普通 `idle` 则刻意不使用 applied action，而由 profile 提供基础静息。修正后默认值与主舞台一致：上浮最多 4px，呼吸周期 4.8s、摇摆周期 5.6s，旋转幅度 ±1.6°，缩放至 1.018；卡片只额外错开起始相位。
+
+- `src/console/panels.ts`：套组预览不再写入 `soft-breath` 的 applied action、preset 或 playback 属性，只保留静态预览图、套组身份和默认暂停标记。
+- `src/console/suite-preview-lifecycle.ts`：按套组卡片实例化 `createPetIdleAnimationDriver`，传入控制台 `getPerformanceProfile().idleAnimation` 与稳定套组 phase；原有图片、相交、document hidden、省电和 reduced-motion 条件仍决定是否启动。
+- `src/runtime/pet-idle-animation-driver.ts`：新增可选 `phaseOffset`，默认 `0`，将 phase 应用于基础呼吸 / 摇摆两个周期，不改变主桌宠未传 offset 时的输出。
+- `src/styles/console-suite.css`：suite 卡片只在基础 idle motion active 时给 `.pet-motion-frame` 设置 `will-change: transform`。
+- 暂停通过 `setRenderingActive(false)` 清理 rAF、motion 属性和 transform 变量；controller disconnect 会对每个 stage 调用 `detach()`。本轮修正的测试和 Chromium 观察见下方记录，原生窗口与完整性能验收仍未完成。
 
 ## 分步交付
 
-### 1. 接入轻量静息展示与统一播放状态
+### 1. 复用主桌宠基础静息展示
 
 - [x] 复核当前渲染和 section 生命周期，确定 suite 预览 controller 的唯一挂载与清理位置。
-- [x] 用现有动作解析结果配置 `renderConsolePetPreviewStage`，只复用静息所需的视觉参数；不创建 runtime scheduler、预览会话心跳、聊天或原生桌宠窗口。
-- [x] 采用 CSS 既有关键帧；套组作用域默认静止，由 controller 明确启用，防止未判定可见性时屏幕外卡片抢先播放。
-- [x] 以稳定 suite identity 派生起始相位，重复渲染结果可预测；多个效果按各自周期偏移，不随机修改素材或保存偏好。
-- [x] 保持舞台尺寸与命中区域稳定；图片内边距能容纳运动幅度，无新增裁切或按钮遮挡。
-- [x] 收敛套组预览内部不参与动画的 `will-change`，暂停时不继续强制保留动画优化提示；不全局修改主桌宠、动作模板或蓝图的效果。
+- [x] 静态渲染仅声明套组身份和默认暂停；不为套组卡片伪造 applied action。
+- [x] 可见卡片复用 `createPetIdleAnimationDriver` 与当前平台 / 省电 profile 的 `idleAnimation` policy；不创建 runtime scheduler、预览会话心跳、聊天或原生桌宠窗口。
+- [x] `phaseOffset` 可选且默认为零；suite 按稳定 identity 派生相位，重复渲染结果可预测，不随机修改素材或保存偏好。
+- [x] 暂停 / 卸载时通过 driver 清理运行帧和行内 motion 变量；只在 suite 卡片的活跃外层 frame 上使用 `will-change`。
+- [x] 修正后的动效幅度、节奏、三档视口裁切与布局稳定性已在 Chromium 复验。
 
-交付：一个仅负责展示与播放开关的预览实现，可用测试状态切换动 / 静；正式启用与下一步可见性控制一起交付。
+交付：一个仅负责展示和播放生命周期的预览实现，不逐卡执行套组自定义 idle 编排；修正后测试和 Chromium 视觉检查通过。
 
 ### 2. 可见性、降级与清理
 
-- [x] 一个套组页 controller 管理多卡，使用 `IntersectionObserver` 观察预览舞台，正确选择控制台的滚动容器；只给实际进入可见区域且已成功加载图片的卡片启用动效。
-- [x] 综合 section 存活、预览相交、图片可用、document / 宿主窗口可见、非最小化、省电与减少动态效果信号判断播放；不把单纯失焦当作不可见。
-- [x] 接入 `visibilitychange` 和必要的现有宿主窗口信号；在实际 Tauri WebView 中验证隐藏 / 最小化能否可靠触发。若单靠 document 信号不足，补最小的宿主可见性适配，不用轮询常驻探测。`z-pet://presence/visibility-changed` 描述主桌宠 presence，不能当作控制台窗口可见性；目前控制台暂无统一的隐藏 / 最小化桥。（`visibilitychange` 已接入并有定向测试；2026-11-01 macOS 最小化 / 恢复以及应用菜单 Hide 的暂停 / 恢复结果均已实测。Hide 探针通过 5 秒轮询观察到 `document.visibilityState` 与活动数；独立 DOM 事件回调数组为空，未单独证明事件派发。）
+- [x] 一个套组页 controller 管理多卡，使用 `IntersectionObserver` 观察预览舞台，正确选择控制台的滚动容器；只给实际进入可见区域且已成功加载图片的卡片 attach driver。
+- [x] 综合 section 存活、预览相交、图片可用、document / 宿主窗口可见、非最小化、省电与减少动态效果信号判断播放；不把单纯失焦当作不可见。宿主机最小化 / 隐藏与上述门控同源，暂未单独引入宿主窗口桥。
+- [x] 接入 `visibilitychange` 和必要的现有宿主窗口信号；在实际 Tauri WebView 中验证隐藏 / 最小化能否可靠触发。若单靠 document 信号不足，补最小的宿主可见性适配，不用轮询常驻探测。`z-pet://presence/visibility-changed` 描述主桌宠 presence，不能当作控制台窗口可见性；目前控制台暂无统一的隐藏 / 最小化桥。（`visibilitychange` 已接入并有定向测试，修正后仍通过；2026-11-01 macOS 最小化 / 恢复以及应用菜单 Hide 的暂停 / 恢复结果均已实测。Hide 探针通过 5 秒轮询观察到 `document.visibilityState` 与活动数；独立 DOM 事件回调数组为空，未单独证明事件派发。）
 - [x] 读取并响应既有 `getPreferences().performancePowerMode`（偏好订阅会重建页面）及 `matchMedia('(prefers-reduced-motion: reduce)')`；本页统一降为静态。CSS 放慢周期不等于限帧，不以此声称省电或 15 / 30 FPS。
-- [x] 切页、关闭、重绘、删除卡片时注销观察器、媒体查询、图片和窗口事件；异步返回的取消监听句柄也必须处理，避免卸载后补注册。
-- [x] 重绘或重复进入页面不会叠加 controller，过期回调不能重新激活已移除节点；恢复可见后只恢复当前可见且满足条件的卡片。
+- [x] 切页、关闭、重绘、删除卡片时断开观察器并移除 controller 的媒体查询 / document 监听；driver detach 移除其 visibility listener、取消 rAF 并清除 motion state。图片 load/error listener 使用 once 处理，过期回调受 disposed 检查拦截，不会重启播放。
+- [x] 重绘或重复进入页面不会叠加 controller，过期图片 / observer 回调不能重新激活已移除节点；恢复可见后只恢复当前可见且满足条件的卡片。
 - [x] 基础观察能力缺失或初始化失败时保留静态预览，其他套组操作照常可用。
 
 交付：默认可见即动，屏幕外和后台停止；无需新增单独的播放按钮或设置项。
 
-### 3. 回归、视觉和性能验收
+### 3. 修正后回归、视觉和性能验收
 
-- [x] 增加定向测试：首屏可见、屏幕外、滚动进入 / 离开、hidden / visible、宿主隐藏 / 最小化、省电切换、减少动态效果、图片失败、卸载与重新挂载、过期异步回调。
-- [x] 保留并运行套组摘要、suite-panel 与相关样式回归；覆盖当前套组、内置 / 导入素材、封面回退、空态，以及详情 / 菜单 / 切换 / 删除 / 导入后重绘。
+- [x] 定向测试覆盖共享 driver 复用、profile policy 与 phase 不变量、首屏可见、屏幕外、滚动进入 / 离开、hidden / visible、宿主隐藏 / 最小化、省电、减少动态效果、图片失败、卸载与重新挂载、过期异步回调；3 个文件共 54 项通过。
+- [x] 保留并运行套组摘要、suite-panel 与相关样式回归；覆盖当前套组、内置 / 导入素材、封面回退、空态，以及详情 / 菜单 / 切换 / 删除 / 导入后重绘；包含于本轮全量测试，全部通过。
 - [x] 按 UI 工作流在 `1100×760`、`820×620`、`560×420` 检查真实页面；记录 URL、viewport、DPR、溢出数据与观察，验证动画可见、错相自然、无破图 / 越界 / 布局抖动，键盘与焦点行为正常。
 - [x] 对 12 与 30 套组分别保持 5 张可见卡片，验证活动动画数固定为 5；用例见 `src/console/suite-preview-lifecycle.test.ts`。
 - [x] 完成 macOS 原生 WebView 静态 / 动态 CPU 与 MEM 对照，各 30 秒三轮；浏览器检查不能代替原生 WebView 的窗口隐藏与性能结论。默认验收 WebView，DComp 不在门禁内。（原生测量与未覆盖指标见下文。）
+- [x] 浏览器 CDP 性能对照取得 3 轮静态、2 轮有效动态样本，动态第 3 轮计数器重置已剔除；Chromium 数值不能代替 Tauri WebView 结论，旧 CSS 实现的 Chromium 指标也不作为当前 driver 实现的性能证据。
 - [ ] 补齐可用的原生 GPU / 合成与定量帧表现证据；`powermetrics` 要求 superuser，本轮不提权；CSS 动画时间线采样不能代替 FPS / compositor frame timing。
 - [x] 完整门禁：`npm test`、`npm run build`、`npm run docs:check`、`git diff --check`。
 - [x] 回填本任务的结果与环境，确认设计文档的目标 / 现状描述；只有所有验收完成才进入 `done/`。（已记录 macOS 实测和未覆盖指标；Windows 与 macOS 图形 / 帧指标完成后再进入 `done/`。）
+
+### 修正实现测试与浏览器记录（2026-11-01）
+
+- 定向检查：`npx vitest run src/runtime/pet-idle-animation-driver.test.ts src/console/suite-preview-lifecycle.test.ts src/console/suite-panel.test.ts`，3 个文件 / 54 项通过。
+- 全量门禁：`npm test` 389 个文件通过、5480 项通过、1 项跳过；`npm run build`、`npm run docs:check` 与 `git diff --check` 通过。构建保留现有 500 kB 以上 chunk 提示。
+- 浏览器：ego Chromium，`http://127.0.0.1:1420/?view=console-smoke&scenario=suite-list`，2026-11-01，DPR 1。`1100×760` 三列布局、5 个可见图像预览 active，横向溢出 0；`820×620` 两列、3 个 active，溢出 0；`560×420` 单列、1 个 active，溢出 0。实测 motion 落在 translateY `[-4, 0] px`、rotate `[-1.6°, 1.6°]`、scale `[1, 1.018]`；默认 profile 呼吸周期 4800 ms、摇摆周期 5600 ms。减小动态效果后预览静止，恢复偏好后按可见性恢复；滚动离开可见区的卡片暂停。详情可通过 Escape 关闭且焦点返回详情按钮。
+- 布局：`1100×760` 下套组卡片布局尺寸为 `256×368 px`；动画前后卡片宽高与位置一致，整页横向溢出 0。另在三档视口检查卡片裁切和控件布局，无重叠或截断。
+- 当前实现的 Chromium CDP `Performance.getMetrics` 对照：同一页面、`1100×760`、DPR 1、5 个可见动画预览，预热后每个区间 30 s。静态 3 轮 / 动态 2 轮有效样本如下；动态第 3 轮出现累计计数器重置（TaskDuration、ScriptDuration、RecalcStyleDuration 为负增量），已剔除。
+
+| 指标（每 30 s） | 静态（3 轮） | 动态（2 轮有效样本） |
+| --- | --- | --- |
+| TaskDuration | 16.4 / 7.8 / 8.0 ms | 1280.4 / 1298.0 ms |
+| ScriptDuration | 4.2 / 3.7 / 4.2 ms | 70.4 / 74.4 ms |
+| RecalcStyleDuration | 0 / 0 / 0 ms | 402.2 / 410.3 ms |
+| LayoutDuration | 0 / 0 / 0 ms | 0 / 0 ms |
+| JSHeapUsedSize 增量 | +27 / +21 / +21 KB | −260 KB / −7 KB |
+
+这些浏览器数值仅用于记录当前 Chromium 页面在 5 张可见卡片下的主线程增量；堆增量受 GC 噪声影响，第三轮动态指标发生重置，且 Chromium 不代表 Tauri WebView，不能据此单独判定性能门槛通过。原生 macOS WebView 30 s × 3 静态 / 动态、Tauri 最小化 / 隐藏与恢复见下文原生验收记录；Windows WebView 三卡冒烟与原生 GPU / 帧指标仍待验收。
 
 ## 性能验证方法与通过条件
 
@@ -104,6 +134,7 @@ macOS 应用菜单 Hide 的独立探针已观察到 `hidden → 0 active`，恢�
 ## 风险、回滚与长期回填
 
 - 共用 motion stack 的样式变更可能影响其他预览，所有播放与 `will-change` 调整限定在 suite 卡片作用域，并复核真实消费者。
+- 从 CSS preset 改为每卡 driver 后，每个活跃卡片会调度 rAF 并写入 transform 变量；旧 CSS 的合成层测量不再适用，必须对修正实现重新测量可见卡片数增加时的持续开销。
 - Tauri 平台间窗口可见性事件可能不同；document hidden 不是未经验证的全平台保证，重点检查最小化、隐藏和重新打开。
 - 高分辨率透明图已有解码成本，动画还可能增加图层缓存；先测量增量，再决定是否另立预览缩略图优化，不顺手扩展素材管线。
 - 回滚为移除套组预览 controller 及其动画启用配置，恢复现有静态舞台；不涉及持久化数据、套组包和主桌宠行为。
@@ -120,7 +151,9 @@ macOS 应用菜单 Hide 的独立探针已观察到 `hidden → 0 active`，恢�
 
 代码门禁不代替行为验收；浏览器和原生窗口证据分别记录如下。原生采样缺失的项目不以浏览器指标或单次进程读数替代。
 
-## 实现与验证记录（2026-11-01）
+## 第一版 CSS 实现与验证记录（2026-11-01，已被修正实现替代）
+
+> 本节完整保留第一版 soft-breath preset/CSS 实现及其验证记录。它不描述当前代码；其中定向测试、浏览器截图与性能指标只验证了第一版，不可作为共享 idle driver 修正的验证或性能证据。
 
 ### 实现
 
@@ -133,6 +166,8 @@ macOS 应用菜单 Hide 的独立探针已观察到 `hidden → 0 active`，恢�
 - `src/console/panels.ts`：`renderSuitePreview` 用 `getAppliedPetActionForMode('idle')`（内置 `soft-breath`）写入声明参数与 `data-pet-applied-action-id`；卡片 DOM 结构与操作区未变。
 - `src/console/app-section-interactions.ts`：suite 分支挂载 `mountSuitePreviewMotion`，跟随同一 controller 生命周期，不新增全局状态。
 - `src/styles/console-suite.css`：套组预览内除上下起伏 / 歪头外的图层改回 `will-change: auto`；主桌宠、动作模板与蓝图不受影响。
+
+以上实现与下列原始验证记录均已被 2026-11-01 修正实现替代，仅作为第一版历史保留。
 
 ### 定向测试
 
@@ -150,7 +185,7 @@ macOS 应用菜单 Hide 的独立探针已观察到 `hidden → 0 active`，恢�
 - 降级：模拟 `prefers-reduced-motion: reduce` 后活动数 0，恢复后回到 5；在高级页打开省电模式再回套组页，6 张全部 `paused` 且 `data-pet-effect-presets` 为 null。
 - 交互回归：切换套组后重绘仍只有可见卡片在播，`animation-delay` 随套组身份保持；套组详情可正常打开并用关闭按钮或 Escape 关闭。
 
-### 性能初步对照（Chromium，非原生 WebView）
+### 第一版性能初步对照（Chromium，非原生 WebView；不适用于当前实现）
 
 同一页面、`1100×760`、DPR 1、5 张可见卡片；用样式覆盖 `animation: none` 表示静态态，与正常动态态各采样 30 s、重复三次，取 CDP `Performance.getMetrics` 增量。
 
@@ -162,9 +197,9 @@ macOS 应用菜单 Hide 的独立探针已观察到 `hidden → 0 active`，恢�
 | LayoutDuration | 0 ms | 0 ms |
 | JSHeapUsedSize 增量 | 噪声（−93 KB 至 +22 KB） | 噪声（+22–25 KB） |
 
-结论：动效不引发布局与脚本开销，主线程任务时长增量在约 15 ms / 30 s 以内，符合合成层动画预期；浏览器进程的 GPU / 合成与内存无法由这组指标拆分，不能据此给出 WebView 的 CPU、GPU 或耗电结论。
+第一版结论：当时的 CSS preset 动效未引发布局与明显脚本开销，主线程任务时长增量在约 15 ms / 30 s 以内。当前实现由 rAF 驱动行内 transform，每帧行为不同，这组数据不再适用；浏览器进程的 GPU / 合成与内存无法由原指标拆分，也不能给出 WebView 的 CPU、GPU 或耗电结论。
 
-### 原生 WebView 与套组规模验收（2026-11-01）
+## 原生 WebView 与套组规模验收（2026-11-01）
 
 - macOS Tauri WebView 使用隔离验收实例 `com.qzq.zpet.acceptance0150`，入口 `http://127.0.0.1:1421/?view=console-smoke&scenario=suite-list&section=suite`。Debug 构建；窗口设为 820×620，WebView viewport `820×592`、DPR 2；suite-list fixture 共 6 个套组（5 个有图，1 个无预览），稳定有 3 张活动、3 张暂停。性能采样期间不使用 WebKit Inspector，静 / 动状态保持相同窗口、viewport、页面、fixture 和探针。
 - 应用菜单 `Hide z-pet Acceptance 0150` 后，独立 5 秒轮询探针观测到 `document.visibilityState=hidden`、活动数 `0`、暂停数 `6`、无运行中的 CSS Animation；重新激活应用后先观测到 `visible / 0 active`，随后恢复为 `visible / 3 active`、其余暂停。Hide 和恢复行为通过。探针自身的 `visibilitychange` 回调数组为空，因此只记录轮询观察到的状态变化，不声称已独立捕获 DOM 事件派发。最小化 / 恢复此前已验证 `hidden → 0 active`、`visible → 3 active`。

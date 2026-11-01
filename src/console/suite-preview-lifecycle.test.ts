@@ -1,19 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	PET_MOTION_PRESET_LOOP_DURATIONS_MS,
-} from "../runtime/pet-motion-contract";
+import { DEFAULT_PET_IDLE_ANIMATION_POLICY } from "../runtime/pet-performance-profile";
 import { renderConsolePetPreviewStage } from "./pet-preview-stage";
 import {
 	mountSuitePreviewMotion,
 	resolveSuitePreviewPhase,
-	SUITE_PREVIEW_MOTION_PLAYBACK_ATTRIBUTE,
-	SUITE_PREVIEW_MOTION_PRESETS_ATTRIBUTE,
 	SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE,
 	SUITE_PREVIEW_STAGE_ATTRIBUTE,
 } from "./suite-preview-lifecycle";
 
-const PREVIEW_PRESETS = "translate-y-bob micro-tilt";
+const mountedControllers: Array<{ disconnect: () => void }> = [];
+let nextAnimationFrameId = 1;
 
 class FakeIntersectionObserver {
 	static instances: FakeIntersectionObserver[] = [];
@@ -93,8 +90,6 @@ function renderStageMarkup(suiteId: string): string {
 		stageAttributes: {
 			[SUITE_PREVIEW_STAGE_ATTRIBUTE]: suiteId,
 			[SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE]: "paused",
-			[SUITE_PREVIEW_MOTION_PRESETS_ATTRIBUTE]: PREVIEW_PRESETS,
-			[SUITE_PREVIEW_MOTION_PLAYBACK_ATTRIBUTE]: "loop",
 		},
 		imageClassName: "pet-console-suite-card__preview-image",
 	});
@@ -143,14 +138,7 @@ function markImageReady(stage: HTMLElement, naturalWidth = 320): HTMLImageElemen
 }
 
 function isPlaying(stage: HTMLElement): boolean {
-	return stage.hasAttribute("data-pet-effect-presets");
-}
-
-function resolveDelay(stage: HTMLElement, selector: string): string {
-	return (
-		stage.querySelector<HTMLElement>(selector)?.style.getPropertyValue("animation-delay") ??
-		""
-	);
+	return stage.getAttribute("data-pet-idle-motion") === "active";
 }
 
 let documentVisibility: DocumentVisibilityState = "visible";
@@ -169,7 +157,9 @@ function mountDefault(
 		root,
 		signal: controller.signal,
 		performancePowerMode: options.performancePowerMode ?? "default",
+		idleAnimationPolicy: DEFAULT_PET_IDLE_ANIMATION_POLICY,
 	});
+	mountedControllers.push(mounted);
 	return { abort: () => controller.abort(), ...mounted };
 }
 
@@ -201,15 +191,19 @@ describe("mountSuitePreviewMotion", () => {
 			get: () => documentVisibility,
 		});
 		FakeIntersectionObserver.instances = [];
+		nextAnimationFrameId = 1;
 		vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+		vi.stubGlobal("requestAnimationFrame", () => nextAnimationFrameId++);
+		vi.stubGlobal("cancelAnimationFrame", vi.fn());
 	});
 
 	afterEach(() => {
+		mountedControllers.splice(0).forEach((controller) => controller.disconnect());
 		document.body.replaceChildren();
 		vi.unstubAllGlobals();
 	});
 
-	it("stays static until the card is visible", () => {
+	it("uses the main pet idle driver only after the card is visible", () => {
 		const root = mountSuiteCards(["suite-a"]);
 		const stage = getStage(root, "suite-a");
 		markImageReady(stage);
@@ -224,8 +218,9 @@ describe("mountSuitePreviewMotion", () => {
 		currentObserver().emit(stage, true);
 
 		expect(isPlaying(stage)).toBe(true);
-		expect(stage.getAttribute("data-pet-playback-mode")).toBe("loop");
-		expect(stage.getAttribute("data-pet-effect-presets")).toBe(PREVIEW_PRESETS);
+		expect(stage.getAttribute("data-pet-idle-motion-mode")).toBe("idle");
+		expect(stage.hasAttribute("data-pet-effect-presets")).toBe(false);
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).toContain("translateY(");
 		expect(stage.getAttribute(SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE)).toBe("active");
 	});
 
@@ -264,7 +259,7 @@ describe("mountSuitePreviewMotion", () => {
 		},
 	);
 
-	it("starts each suite at a stable, distinct phase per effect cycle", () => {
+	it("starts each suite at a stable, distinct idle phase", () => {
 		const root = mountSuiteCards(["suite-a", "suite-b"]);
 		const first = getStage(root, "suite-a");
 		const second = getStage(root, "suite-b");
@@ -275,19 +270,11 @@ describe("mountSuitePreviewMotion", () => {
 		currentObserver().emit(first, true);
 		currentObserver().emit(second, true);
 
-		const bobDelay = resolveDelay(first, "[data-pet-motion-sublayer='translate-y-bob']");
-		const tiltDelay = resolveDelay(first, "[data-pet-motion-layer='tilt']");
-		expect(bobDelay).toMatch(/^-\d+(\.\d+)?ms$/u);
-		expect(tiltDelay).toMatch(/^-\d+(\.\d+)?ms$/u);
-		expect(bobDelay).not.toBe(tiltDelay);
-		expect(resolveDelay(second, "[data-pet-motion-sublayer='translate-y-bob']")).not.toBe(
-			bobDelay,
-		);
-
-		const expectedBobMs =
-			resolveSuitePreviewPhase("suite-a") *
-			PET_MOTION_PRESET_LOOP_DURATIONS_MS["translate-y-bob"];
-		expect(Number.parseFloat(bobDelay)).toBeCloseTo(-expectedBobMs, 1);
+		const firstPose = first.style.getPropertyValue("--pet-idle-transform");
+		expect(firstPose).not.toBe(second.style.getPropertyValue("--pet-idle-transform"));
+		currentObserver().emit(first, false);
+		currentObserver().emit(first, true);
+		expect(first.style.getPropertyValue("--pet-idle-transform")).toBe(firstPose);
 	});
 
 	it("pauses when the card scrolls out of view and resumes when it returns", () => {
@@ -301,9 +288,9 @@ describe("mountSuitePreviewMotion", () => {
 		currentObserver().emit(stage, false);
 
 		expect(isPlaying(stage)).toBe(false);
-		expect(stage.getAttribute("data-pet-playback-mode")).toBeNull();
+		expect(stage.getAttribute("data-pet-idle-motion")).toBeNull();
 		expect(stage.getAttribute(SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE)).toBe("paused");
-		expect(resolveDelay(stage, "[data-pet-motion-sublayer='translate-y-bob']")).toBe("");
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).toBe("");
 
 		currentObserver().emit(stage, true);
 		expect(isPlaying(stage)).toBe(true);
@@ -397,7 +384,7 @@ describe("mountSuitePreviewMotion", () => {
 		expect(currentObserver().disconnected).toBe(true);
 		expect(isPlaying(stage)).toBe(false);
 		expect(stage.getAttribute(SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE)).toBe("paused");
-		expect(resolveDelay(stage, "[data-pet-motion-sublayer='translate-y-bob']")).toBe("");
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).toBe("");
 	});
 
 	it("ignores stale callbacks from a previous controller", () => {

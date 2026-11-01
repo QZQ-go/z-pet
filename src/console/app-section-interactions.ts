@@ -748,6 +748,7 @@ export function mountActiveConsoleSectionInteractions({
 			root,
 			signal: mounted.suiteRootEventsController.signal,
 			performancePowerMode: getPreferences().performancePowerMode,
+			idleAnimationPolicy: getPerformanceProfile().idleAnimation,
 		});
 	}
 
