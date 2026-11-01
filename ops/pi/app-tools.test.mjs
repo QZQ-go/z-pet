@@ -52,6 +52,9 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("pet_hatch_prepare_install", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
     expect(validateAppToolArguments("authoring_check", {})).toEqual({});
     expect(validateAppToolArguments("suite_package_status", { operationId: "op-1" })).toEqual({ operationId: "op-1" });
+    expect(validateAppToolArguments("authoring_attach_image", {
+      attachmentId: "attachment-1", storageRef: "chat/attachments/s1/attachment-1.png",
+    })).toEqual({ attachmentId: "attachment-1", storageRef: "chat/attachments/s1/attachment-1.png" });
     expect(validateAppToolArguments("skill_run", {
       skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs",
     })).toEqual({ skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs" });
@@ -119,6 +122,8 @@ describe("app tool arguments", () => {
     ["skill run with non-string args", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", args: [1] }],
     ["install status without operation", "suite_package_status", {}],
     ["install status with bad operation", "suite_package_status", { operationId: "op 1" }],
+    ["attach without storage ref", "authoring_attach_image", { attachmentId: "attachment-1" }],
+    ["attach with control chars", "authoring_attach_image", { attachmentId: "attachment-1", storageRef: "chat/attachments/s1/a\u0000.png" }],
   ])("rejects %s", (_label, name, value) => {
     expect(() => validateAppToolArguments(name, value)).toThrow("invalid-arguments");
   });
@@ -187,6 +192,29 @@ describe("app tool results", () => {
     it("keeps the phase order frozen with the contract", () => {
       expect(authoringFixture.resultExample.phases.map((phase) => phase.phase))
         .toEqual(authoringFixture.phases.map((phase) => phase.phase));
+    });
+  });
+
+  describe("authoring attachment results", () => {
+    const attached = (overrides = {}) => ({
+      ok: true, code: "ok", attachmentId: "attachment-1",
+      artifactPath: "authoring/inputs/attachment-1.png", sha256: "a".repeat(64), bytes: 1024, mediaType: "image/png",
+      ...overrides,
+    });
+
+    it("accepts a bounded image artifact", () => {
+      expect(validateAppToolResult("authoring_attach_image", attached())).toMatchObject({ attachmentId: "attachment-1" });
+    });
+
+    it.each([
+      ["escaping artifact path", attached({ artifactPath: "authoring/inputs/../secret.png" })],
+      ["absolute artifact path", attached({ artifactPath: "/tmp/attachment-1.png" })],
+      ["unknown media type", attached({ mediaType: "image/gif" })],
+      ["empty bytes", attached({ bytes: 0 })],
+      ["short digest", attached({ sha256: "abc" })],
+      ["base64 payload field", attached({ data: "iVBORw0KGgo=" })],
+    ])("rejects %s", (_label, value) => {
+      expect(() => validateAppToolResult("authoring_attach_image", value)).toThrow("invalid-tool-result");
     });
   });
 

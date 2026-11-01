@@ -145,7 +145,8 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   'skills_set_external_discovery': '调整外部 Skill 源',
   'pet_hatch_start': '开始生成桌宠', 'pet_hatch_status': '查看生成任务',
   'pet_hatch_cancel': '取消生成任务', 'pet_hatch_prepare_install': '投递生成包',
-  'authoring_check': '检查制作就绪', 'skill_run': '执行 Skill 脚本',
+  'authoring_check': '检查制作就绪', 'authoring_attach_image': '交接图片附件',
+  'skill_run': '执行 Skill 脚本',
   'suite_package_status': '查询安装任务',
 };
 

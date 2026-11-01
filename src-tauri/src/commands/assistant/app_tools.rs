@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use tokio::sync::oneshot;
 
 pub(crate) mod authoring;
+pub(crate) mod authoring_attach;
 pub(crate) mod skill_run;
 
 // v6 moved install semantics to the app-owned job (ZP-2026-0153); v7 adds the
@@ -45,6 +46,7 @@ pub(crate) const APP_TOOL_NAMES: &[&str] = &[
     "authoring_check",
     "skill_run",
     "suite_package_status",
+    "authoring_attach_image",
 ];
 
 /// Low-sensitive projection of one pending host-executed app tool call.
@@ -132,6 +134,7 @@ pub(crate) enum LocalExecution {
     HatchCancel(String),
     HatchPrepareInstall(String),
     AuthoringCheck,
+    AuthoringAttachImage(authoring_attach::AttachRequest),
     SuitePackageStatus(String),
 }
 
@@ -158,6 +161,8 @@ pub(crate) struct ParsedAppTool {
     pub resources: Vec<String>,
     pub skill_runtime: Option<String>,
     pub timeout_secs: Option<u64>,
+    pub attachment_id: Option<String>,
+    pub attachment_storage_ref: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -218,6 +223,7 @@ impl ParsedAppTool {
             | "skills_list"
             | "authoring_check" => &[],
             "suite_package_status" => &["operationId"],
+            "authoring_attach_image" => &["attachmentId", "storageRef"],
             "app_explain_workflow" => &["workflow"],
             "suite_package_select" => &["path"],
             "suite_package_inspect" | "suite_package_preview_install" => &["requestId"],
@@ -306,6 +312,19 @@ impl ParsedAppTool {
             _ => request_id,
         };
         let suite_id = valid_id_arg(args.get("suiteId"))?;
+        let attachment_id = valid_id_arg(args.get("attachmentId"))?;
+        let attachment_storage_ref = match args.get("storageRef") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value))
+                if !value.is_empty()
+                    && value.len() <= 512
+                    && !value.contains('\0')
+                    && !value.chars().any(char::is_control) =>
+            {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
         let skill_id = valid_skill_id_arg(args.get("skillId"))?;
         let reference_offset = match args.get("offset") {
             None => None,
@@ -517,6 +536,11 @@ impl ParsedAppTool {
                     return Err("invalid-arguments");
                 }
             }
+            "authoring_attach_image" => {
+                if attachment_id.is_none() || attachment_storage_ref.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
             _ => {}
         }
         Ok(Self {
@@ -542,6 +566,8 @@ impl ParsedAppTool {
             resources,
             skill_runtime,
             timeout_secs,
+            attachment_id,
+            attachment_storage_ref,
         })
     }
 }
@@ -590,6 +616,7 @@ pub(crate) fn is_semantic_side_effect(name: &str) -> bool {
             | "skills_set_external_discovery"
             | "pet_hatch_start"
             | "skill_run"
+            | "authoring_attach_image"
     )
 }
 
@@ -813,6 +840,18 @@ pub(super) fn plan(
                 .ok_or_else(|| fail("invalid-arguments"))?,
         ))),
         "authoring_check" => Ok(AppToolPlan::Local(LocalExecution::AuthoringCheck)),
+        "authoring_attach_image" => Ok(AppToolPlan::Local(
+            LocalExecution::AuthoringAttachImage(authoring_attach::AttachRequest {
+                attachment_id: parsed
+                    .attachment_id
+                    .clone()
+                    .ok_or_else(|| fail("invalid-arguments"))?,
+                storage_ref: parsed
+                    .attachment_storage_ref
+                    .clone()
+                    .ok_or_else(|| fail("invalid-arguments"))?,
+            }),
+        )),
         "suite_package_status" => Ok(AppToolPlan::Local(
             LocalExecution::SuitePackageStatus(
                 parsed
@@ -981,6 +1020,11 @@ pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) 
         | LocalExecution::HatchCancel(_)
         | LocalExecution::HatchPrepareInstall(_) => execute_hatch_local(execution, context),
         LocalExecution::AuthoringCheck => authoring::check(context),
+        LocalExecution::AuthoringAttachImage(request) => authoring_attach::attach(
+            context.preferences_root.as_deref(),
+            &context.workspace,
+            request,
+        ),
         LocalExecution::SuitePackageStatus(operation_id) => {
             let Some(install_root) = context.install_root.as_deref() else {
                 return fail("install-jobs-unavailable");
@@ -1084,6 +1128,13 @@ fn capability_manifest() -> Vec<Value> {
             true,
         ),
         capability_entry("authoring_check", "none", "none", false, true),
+        capability_entry(
+            "authoring_attach_image",
+            "approval",
+            "workspace-write",
+            true,
+            true,
+        ),
         capability_entry("suite_package_status", "none", "none", false, true),
         capability_entry(
             "skill_run",
@@ -1244,6 +1295,15 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "payloadSha256",
         ],
         "authoring_check" => &["ok", "code", "readinessVersion", "phases"],
+        "authoring_attach_image" => &[
+            "ok",
+            "code",
+            "attachmentId",
+            "artifactPath",
+            "sha256",
+            "bytes",
+            "mediaType",
+        ],
         "suite_package_status" => &[
             "ok",
             "code",
@@ -1529,6 +1589,26 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                             .all(|(phase, expected)| authoring::valid_phase(expected, phase))
                 })
         }
+        "authoring_attach_image" => {
+            value["attachmentId"].as_str().is_some_and(valid_id)
+                && value["artifactPath"].as_str().is_some_and(|path| {
+                    path.starts_with("authoring/inputs/")
+                        && path.len() <= 512
+                        && !path.contains('\\')
+                        && !path.contains("..")
+                })
+                && value["sha256"].as_str().is_some_and(|hash| {
+                    hash.len() == 64
+                        && hash
+                            .chars()
+                            .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
+                })
+                && count("bytes")
+                && matches!(
+                    value["mediaType"].as_str(),
+                    Some("image/png" | "image/jpeg" | "image/webp")
+                )
+        }
         "suite_package_status" => {
             let status = value["status"].as_str();
             value["operationId"].as_str().is_some_and(valid_id)
@@ -1733,6 +1813,10 @@ fn app_operation_summary(
         "suite_package_status" => {
             summary.target = summary.target.or_else(|| identifier("operationId"));
             summary.status = result["status"].as_str().map(str::to_owned);
+        }
+        "authoring_attach_image" => {
+            summary.target = summary.target.or_else(|| identifier("attachmentId"));
+            summary.item_count = result["bytes"].as_u64();
         }
         "skill_run" => {
             summary.item_count = result["resourceCount"].as_u64();

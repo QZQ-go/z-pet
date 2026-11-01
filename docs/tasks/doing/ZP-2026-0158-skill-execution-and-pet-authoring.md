@@ -28,7 +28,9 @@ Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/
 
 2026-11-02（续四）：D 图片侧第一阶段落地（门控放行 + 既有投影复用 + image-input readiness 升 v2 合同，见 D 节注记）；B 的 global 源与多宠矩阵完成（见续三）。
 
-下一步：D 的附件进入作者工程与 vision+tool 路线核对；B 的受管 Python 交付（发行方式待维护者确认）与真实受管 Python 执行链；C 按 0152 并行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
+2026-11-02（续五）：D 附件交接落地——第 22 个应用工具 `authoring_attach_image`（凭 storageRef 身份校验、≤8 MiB、原子写 authoring/inputs/、sha256/bytes/mediaType artifact 身份、幂等与冲突拒绝）；Rust 551、worker 150、全量门禁通过。D 节 bullet 1/2/3 全部勾选，剩余：`skill_run` 工作区 inputs、真实 provider 同轮实测（E）。
+
+下一步：D 的 `skill_run` 工作区 inputs 交接；B 的受管 Python 交付（发行方式待维护者确认）与真实受管 Python 执行链；C 按 0152 并行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
 
 推荐下一步先交付“就绪检查 + 通用 Skill 资源执行”，同时推进 ZP-2026-0152 的可分发构包器和本计划的图片/安装交接。
 
@@ -139,7 +141,7 @@ M2 不依赖抠图：现有工具的 rembg 是基础依赖，需要评估拆为�
 2026-11-02（图片侧第一阶段已实施）：门控放行落地——`pi_transport.rs::supports_request` 从"`!tools && 无图`"改为按 `supports_image_route` 的路由能力判断（签名加 provider/format，`streaming/mod.rs` 传入归一化路由），图片轮次现在直接创建 assistant 任务并保留应用工具，不再回落普通聊天路由。投影侧复用既有 v6 图片投影（附件元数据校验、data URL 解码、parts 顺序、512 KiB 文本帧 + 图片字节独立预算）与 worker 诊断 elide；取消经任务注册表贯穿；detailed 诊断捕获有 capture-limit 上限不会全量落盘 base64；纯图轮次的任务标题为空串（`begin_task` 接受）。Rust 549 全过（含更新后的门控断言）。`image-input` readiness 已升 v2 合同（`authoring-readiness.v2.json`，三层 fixture 同步切换，v1 保留为历史）：状态跟随 Pi transport 开关（ready/unsupported），`runtime-managed-python` 仍保持 v1 语义。尚未做：真实 provider 下图片 + 应用工具同轮的端到端实测（E 验收）、附件进入作者工程（bullet 2）、vision+tool 组合能力的路线核对（bullet 3）。
 
 - [x] 与 B/C 并行支持图片消息与助理工具共存；既有图片 parts、附件身份、预算、诊断脱敏和取消贯穿 Pi assistant 投影，不能只删除 supports_request 的门控。（证据：门控按路由能力放行；投影复用 v6 图片路径的附件元数据校验/解码/预算，worker 诊断 elide，取消经任务注册表贯穿，detailed 捕获有上限。真实同轮实测归 E。）
-- [ ] 支持经授权的附件进入作者工程、已生成/已有图片供模型有界查看，返回图片及可核对的 artifact 身份；不能把 base64 图片当文本塞进模型或打开任意私有资产路径。
+- [x] 支持经授权的附件进入作者工程、已生成/已有图片供模型有界查看，返回图片及可核对的 artifact 身份；不能把 base64 图片当文本塞进模型或打开任意私有资产路径。（实现：第 22 个应用工具 `authoring_attach_image`——storageRef 必须锚定 attachmentId 与白名单图片扩展名，读源 ≤8 MiB，原子写 `<workspace>/authoring/inputs/<id>.<ext>`，返回 artifactPath/sha256/bytes/mediaType 身份，同 hash 幂等、不同内容 `artifact-conflict` 不覆盖；不回 base64、只回 workspace 相对路径。只读任务经 semantic side effect 规则拒绝。"有界查看"沿用 bullet 3 的视觉路线能力；`skill_run` 的工作区 inputs 交接仍待补。）
 - [x] 对实际支持 vision + tool 的路线开启组合能力；不支持的路线明确提示/返回可继续的结果，不静默换模型或丢参考图。区分聊天模型视觉能力与生图模型能力。（证据：native 侧 v6 投影对全部 wire format 接受有界图片 parts 且 `supports_request` 已按路由放行（2026-11-02 门控改动）；renderer `ai-gateway.ts` 的 gateway-preflight 以 `route.vision` 与独立 `model.supportsVision` 两套事实前置判定，图片轮次在无 vision 路线明确以 `route-vision-disabled` 失败并返回可继续结果，不静默换模型或丢图；生图能力仍由 `image-provider` 阶段单独报告，二者未混用。真实 provider 下的组合实测归 E。）
 - [x] 新增安装状态查询薄入口（`suite_package_status`），读取既有 app-owned job，并绑定当前实例与已授权 operation 身份；只回必要阶段、结果、错误与 suiteId，不泄露其他宠的私有数据（不含 payload 路径、origin、instance 等路由证据；与外部 CLI 读同一 install-jobs 事实源）。
 - [x] 安装 pending 保留同一 operationId，轮询有界（共享每任务 16 次应用工具调用预算，工具描述要求克制轮询）；聊天结束/重启后允许授权用户查原任务结果（job 持久化于 install-jobs，重启后可查终态），不盲重投（缺 job 返回 `install-job-not-found`）。提交成功不表示切宠或视觉效果已经验收。

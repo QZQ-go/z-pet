@@ -703,8 +703,18 @@ pub(crate) fn chat_delete_session_attachment_files(
     })
 }
 
-fn run_chat_database_command<T>(
-    command: &str,
+/// Read-only attachment path resolution for the assistant authoring handoff
+/// (ZP-2026-0158 D). `root` is the chat data root under AppLocalData; the
+/// strict storageRef rules stay in the chat database module.
+pub(crate) fn authoring_attachment_read_path(
+    app_local_data_root: &std::path::Path,
+    storage_ref: &str,
+) -> Result<std::path::PathBuf, String> {
+    let root = app_local_data_root.join(CHAT_DATABASE_DIRECTORY);
+    sanitize::resolve_chat_attachment_read_path(&root, storage_ref)
+}
+
+fn run_chat_database_command<T>(    command: &str,
     payload: Option<serde_json::Value>,
     operation: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {

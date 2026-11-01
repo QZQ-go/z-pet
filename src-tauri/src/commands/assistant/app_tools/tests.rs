@@ -24,6 +24,9 @@ fn arguments(name: &str) -> Value {
         "suite_package_status" => {
             json!({"operationId": "op-1"})
         }
+        "authoring_attach_image" => {
+            json!({"attachmentId": "attachment-1", "storageRef": "chat/attachments/s1/attachment-1.png"})
+        }
         _ => json!({}),
     }
 }
@@ -1465,6 +1468,9 @@ fn successful_audit_result(tool: &str) -> Value {
         "suite_package_status" => {
             json!({"operationId": "op-1", "status": "committed", "suiteId": "suite-1", "suiteName": "小宠", "assetCount": 2, "errorCode": null, "updatedAt": 1_760_000_000_000u64})
         }
+        "authoring_attach_image" => {
+            json!({"attachmentId": "attachment-1", "artifactPath": "authoring/inputs/attachment-1.png", "sha256": "a".repeat(64), "bytes": 9, "mediaType": "image/png"})
+        }
         _ => panic!("missing audit result for {tool}"),
     };
     let mut result = json!({"ok": true, "code": "ok"});
@@ -1501,6 +1507,7 @@ fn every_app_tool_persists_only_whitelisted_bounded_summary_facts() {
         json!({"itemCount": 6}),
         json!({"target": "builtin/zpet-character-production", "itemCount": 2, "truncated": false, "status": "0"}),
         json!({"target": "op-1", "status": "committed"}),
+        json!({"target": "attachment-1", "itemCount": 9}),
     ];
     assert_eq!(expected.len(), APP_TOOL_NAMES.len());
     for (index, tool) in APP_TOOL_NAMES.iter().enumerate() {
@@ -1616,8 +1623,12 @@ fn app_audit_rejects_unbounded_labels_unknown_enums_and_unsuccessful_result_fact
 
 #[test]
 fn every_app_tool_failure_and_cancellation_record_only_validated_call_facts() {
-    let fixture = TaskFixture::new("app-failure-audits", "检查失败操作");
-    for tool in APP_TOOL_NAMES {
+    // Each task keeps at most MAX_OPERATIONS entries, so the matrix runs in
+    // bounded batches instead of pushing every tool x code into one task.
+    for (batch, tools) in APP_TOOL_NAMES.chunks(8).enumerate() {
+        let task_id = format!("app-failure-audits-{batch}");
+        let fixture = TaskFixture::new(&task_id, "检查失败操作");
+        for tool in tools {
         let context = ParsedAppTool::new(tool, &arguments(tool))
             .unwrap()
             .audit_context();
@@ -1627,7 +1638,7 @@ fn every_app_tool_failure_and_cancellation_record_only_validated_call_facts() {
             let result = json!({"ok": false, "code": code, "body": "private-body-marker", "payloadBytes": 99, "sourceKind": "global", "status": "running", "assetCount": 99});
             record_app_result(
                 &fixture.state(),
-                "app-failure-audits",
+                &task_id,
                 tool,
                 &format!("{tool}-{code}"),
                 &context,
@@ -1646,14 +1657,15 @@ fn every_app_tool_failure_and_cancellation_record_only_validated_call_facts() {
             assert!(operation.hash.is_none());
             assert!(!serde_json::to_string(operation).unwrap().contains("marker"));
         }
+        }
+        assert_eq!(
+            fixture.snapshot_value()["tasks"][0]["operations"]
+                .as_array()
+                .unwrap()
+                .len(),
+            tools.len() * 3
+        );
     }
-    assert_eq!(
-        fixture.snapshot_value()["tasks"][0]["operations"]
-            .as_array()
-            .unwrap()
-            .len(),
-        APP_TOOL_NAMES.len() * 3
-    );
 }
 
 #[tokio::test]
