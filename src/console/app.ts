@@ -359,6 +359,7 @@ export async function mountPetConsoleApp(
 	const spaceAdminClient = spaceAdminClientOption
 		?? (hasTauriRuntime() ? createTauriSpaceAdminClient() : undefined);
 	const spaceManagementState = createConsoleSpaceManagementState();
+	let refreshSpaceManagement: (() => void) | undefined;
 	let spaceManagementBinding: AbortController | undefined;
 	const cleanupPersistenceErrors = mountPreferencesPersistenceErrorHandlers(() => {
 		syncMarkup();
@@ -460,6 +461,7 @@ export async function mountPetConsoleApp(
 			}
 
 			syncMarkup();
+			refreshSpaceManagement?.();
 		},
 	);
 
@@ -501,6 +503,7 @@ export async function mountPetConsoleApp(
 
 	function syncMarkup(): void {
 		if (consoleDisposed) return;
+		refreshSpaceManagement = undefined;
 		const aiOverviewPosition = captureAiOverviewUiPosition(root);
 		const navigationHadFocus = root.contains(document.activeElement) && document.activeElement?.closest("[data-console-nav], [data-console-current-suite]");
 		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
@@ -565,10 +568,11 @@ export async function mountPetConsoleApp(
 				actionEditorOncePreviewLifecycle,
 				toastController,
 				spaceAdminClient,
+				refreshSpaceManagement: () => refreshSpaceManagement?.(),
 			}),
 		);
 
-		mountSpaceManagementInteractions({
+		refreshSpaceManagement = mountSpaceManagementInteractions({
 			root,
 			signal: spaceManagementSignal(),
 			controller: spaceManagementState,
@@ -759,6 +763,7 @@ export async function mountPetConsoleApp(
 
 	return () => {
 		consoleDisposed = true;
+		refreshSpaceManagement = undefined;
 		unsubscribeAiSettings?.();
 		spaceManagementBinding?.abort();
 		windowShell.destroy();

@@ -75,6 +75,7 @@ export interface MountSuitePanelInteractionsOptions {
 	getPendingDeleteSpaceProbe: () => SuiteSpaceProbeState | null;
 	setPendingDeleteSpaceProbe: (probe: SuiteSpaceProbeState | null) => void;
 	spaceAdminClient?: AssistantSpaceAdminClient;
+	refreshSpaceManagement?: () => void;
 	getRecentlyImportedSuiteId: () => string | null;
 	setRecentlyImportedSuiteId: (suiteId: string | null) => void;
 	clearGalleryMenu: () => void;
@@ -118,6 +119,7 @@ export function mountSuitePanelInteractions({
 	getPendingDeleteSpaceProbe,
 	setPendingDeleteSpaceProbe,
 	spaceAdminClient,
+	refreshSpaceManagement,
 	getRecentlyImportedSuiteId,
 	setRecentlyImportedSuiteId,
 	clearGalleryMenu,
@@ -1125,6 +1127,7 @@ export function mountSuitePanelInteractions({
 				setPendingDeleteSuiteId(null);
 				resetActionEditorPickerState();
 				syncMarkup();
+				refreshSpaceManagement?.();
 				if (deleteFlowStillOwnsFocus) {
 					// syncMarkup 已重挂交互：从当前 DOM 取稳定入口，而不是已被替换的旧引用。
 					root

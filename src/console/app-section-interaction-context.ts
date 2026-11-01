@@ -61,6 +61,7 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 	actionEditorOncePreviewLifecycle: ActionEditorOncePreviewLifecycleController;
 	toastController: PetConsoleToastController;
 	spaceAdminClient?: AssistantSpaceAdminClient;
+	refreshSpaceManagement?: () => void;
 }
 
 export function createConsoleSectionInteractionMountOptions({
@@ -89,6 +90,7 @@ export function createConsoleSectionInteractionMountOptions({
 	actionEditorOncePreviewLifecycle,
 	toastController,
 	spaceAdminClient,
+	refreshSpaceManagement,
 }: CreateConsoleSectionInteractionMountOptionsOptions): MountActiveConsoleSectionInteractionsOptions {
 	const aiState = aiSettingsState.getSnapshot();
 	const surfaceSnapshot = surfaceState.getSnapshot();
@@ -194,6 +196,7 @@ export function createConsoleSectionInteractionMountOptions({
 			surfaceState.getSnapshot().pendingDeleteSpaceProbe,
 		setPendingDeleteSpaceProbe: surfaceState.setPendingDeleteSpaceProbe,
 		spaceAdminClient,
+		refreshSpaceManagement,
 		setActiveSection: surfaceState.setActiveSection,
 		getRecentlyImportedSuiteId: () =>
 			surfaceState.getSnapshot().recentlyImportedSuiteId,

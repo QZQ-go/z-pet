@@ -347,7 +347,7 @@ export function mountSpaceManagementInteractions({
 	toastController,
 	openSpace,
 	copyText,
-}: MountSpaceManagementOptions): void {
+}: MountSpaceManagementOptions): () => void {
 	const body = (): HTMLElement | null =>
 		root.querySelector<HTMLElement>("[data-space-management-body]");
 
@@ -648,4 +648,9 @@ export function mountSpaceManagementInteractions({
 		() => root.ownerDocument.removeEventListener("pointerdown", onOutsidePointer),
 		{ once: true },
 	);
+
+	return (): void => {
+		if (!controller.getSnapshot().open) return;
+		void load();
+	};
 }

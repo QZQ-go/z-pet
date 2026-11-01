@@ -15,7 +15,10 @@ vi.mock('../state/pet-suite-local-id', () => ({
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import type { InstallJobSummary } from "../suite/pet-install-job-client";
-import type { AssistantSpaceAdminClient } from "../assistant/assistant-space-client";
+import type {
+	AssistantSpaceAdminClient,
+	AssistantSpaceList,
+} from "../assistant/assistant-space-client";
 import { sanitizeRestConfig } from "../state/pet-preferences-sanitizers";
 import { loadPetPreferences,
 	DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
@@ -1768,6 +1771,62 @@ describe("suite-panel", () => {
 			tone: "success",
 		});
 		expect(openPetAssistantSpaceWindowMock).not.toHaveBeenCalled();
+	});
+
+	it("refreshes an open space management list after suite deletion", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage, "suite-bunny");
+		const spaceId = SPACE_ID;
+		const makeList = (ownership: "attached" | "preserved"): AssistantSpaceList => ({
+			canonical: "ready",
+			revision: ownership === "attached" ? 1 : 2,
+			spaces: [{
+				spaceId,
+				shortId: spaceId.slice(0, 8),
+				suiteId: ownership === "attached" ? "suite-bunny" : null,
+				name: "棉花兔",
+				ownership,
+				reason: null,
+				workspacePath: "/spaces/a/workspace",
+				lastActivityAt: Date.UTC(2026, 9, 31, 12, 30),
+				activityCoverage: "exact",
+				registeredAt: null,
+				viewable: true,
+			}],
+			truncated: false,
+			unreadableCount: 0,
+		});
+		let listCall = 0;
+		const listSpaces = vi.fn(async () => makeList(listCall++ === 0 ? "attached" : "preserved"));
+		const spaceAdminClient = createSpaceAdminClient({
+			listSpaces,
+			probeSuiteSpace: vi.fn(async () => ({
+				status: "exists" as const,
+				spaceId,
+				location: "/spaces/a/workspace",
+			})),
+		});
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			spaceAdminClient,
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-space-management-open]")?.click();
+		await flushMicrotasks(12);
+		expect(root.querySelector('[data-space-ownership="attached"]')).not.toBeNull();
+
+		openSuiteDeleteDialog(root);
+		await flushMicrotasks(6);
+		root.querySelector<HTMLButtonElement>("[data-suite-delete-confirm]")?.click();
+		await flushMicrotasks(24);
+
+		expect(listSpaces).toHaveBeenCalledTimes(2);
+		expect(root.querySelector('[data-space-ownership="attached"]')).toBeNull();
+		expect(root.querySelector('[data-space-ownership="preserved"]')).not.toBeNull();
 	});
 
 	it("keeps an unconfirmed space state retryable instead of treating it as absent", async () => {

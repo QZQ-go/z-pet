@@ -256,6 +256,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	getPendingDeleteSpaceProbe: () => SuiteSpaceProbeState | null;
 	setPendingDeleteSpaceProbe: (probe: SuiteSpaceProbeState | null) => void;
 	spaceAdminClient?: AssistantSpaceAdminClient;
+	refreshSpaceManagement?: () => void;
 	setActiveSection: (section: PetConsoleSection) => void;
 	getRecentlyImportedSuiteId: () => string | null;
 	setRecentlyImportedSuiteId: (suiteId: string | null) => void;
@@ -356,6 +357,7 @@ export function mountActiveConsoleSectionInteractions({
 	getPendingDeleteSpaceProbe,
 	setPendingDeleteSpaceProbe,
 	spaceAdminClient,
+	refreshSpaceManagement,
 	setActiveSection,
 	getRecentlyImportedSuiteId,
 	setRecentlyImportedSuiteId,
@@ -715,6 +717,7 @@ export function mountActiveConsoleSectionInteractions({
 			getPendingDeleteSpaceProbe,
 			setPendingDeleteSpaceProbe,
 			spaceAdminClient,
+			refreshSpaceManagement,
 			getRecentlyImportedSuiteId,
 			setRecentlyImportedSuiteId,
 			clearGalleryMenu: () => {

@@ -202,6 +202,15 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 - Windows-only `refuses_sidecar_junction_without_touching_target` 已加入源码，macOS 本机全量 Rust 测试不会编译或执行该项；现有 Windows harness 尚未覆盖此新增用例。
 - 上述门禁验证当前代码，不代替 0154 的完整生命周期及 macOS / Windows 产品 WebView、系统文件管理器验收。
 
+### 桌面验收续验（2026-11-01）
+
+- macOS 隔离 bundle `ZPet0154QA.app` 使用独立 identifier `com.qzq.zpet.agent.0154qa` 和独立 AppLocalData，未触碰日常安装版。真实 Tauri WebView 中确认页头同级“空间管理”、空态、关联空间、Finder 打开、文件打开、文件定位和复制位置反馈均可用；测试文件名覆盖中文与空格路径。
+- 删除前无空间分支显示“不会产生保留项”；有空间分支显示资料保留说明、次级“查看空间 / 复制位置”，删除成功 toast 显示“资料已保留”。关闭并重新启动隔离应用后，管理面仍显示“关联 1 / 已保留 1”；点击已保留行打开 `ownership=preserved` 空间窗，`delete-after-restart.txt` 可见，重启找回通过。
+- 首轮续验发现 P1 缺陷：删除成功后若空间管理窗口已打开，窗口内容仍短暂显示删除前的两行，只有手动点击“刷新”才更新。随后将空间列表刷新闭包接入删除成功回调，并补充 attached → preserved 回归测试；修复后的真实 macOS bundle 已复验为删除提交后自动更新管理行，无需手动刷新。
+- 修复后 `npx vitest run src/console/suite-panel.test.ts src/console/space-management.test.ts` 为 45 项通过，扩大到 `app.test.ts`、`app-section-interactions.test.ts` 共 102 项通过；`npm run build` 和单独 `npx vitest run ops/pet-control.test.mjs` 通过。一次全量 `npm test` 并行运行中 `ops/pet-control.test.mjs` 两个 query 用例超时，单独重跑 15 项全部通过，疑似测试临时目录并行抖动。
+- Windows `magic` 仅完成隔离实例编译、Vite `1421` 监听和进程存活确认；SSH 直接启动遇到 WebView2 `0x80070578`，远程环境没有可用 GUI/CUA，因此本轮不能宣称 Windows WebView、资源管理器、AppData / AppLocalData 双根或 reparse point 产品验收通过。
+- 因 Windows GUI 缺口以及 `restore_backup()`、审批等待 / 迟到回包等原生矩阵仍未完成，任务继续保持 `doing/`，不移动到 `verifying/` 或 `done/`。
+
 ### 基线与方法
 
 - 待验提交：`2973f9ad`（0154 首版实现）。工作区 `dev` 有其他任务的未提交修改；本轮核对 `space_preservation.rs`、`assistant/spaces.rs`、`assistant/mod.rs`、`preferences/store.rs` 与该提交无差异。不能据此宣称整个脏工作区就是该提交。
