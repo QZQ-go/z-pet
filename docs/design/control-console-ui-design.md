@@ -387,7 +387,7 @@ AI 设置在模型池上方提供「新会话默认模型」，更多设置中�
 
 ### 现有套组列表
 
-2026-10-24，维护者确认将套组卡片从静态展示调整为“可见时自动播放轻微静息动作”。实施与验收进度见 [ZP-2026-0150](../tasks/verifying/ZP-2026-0150-suite-card-idle-motion-preview.md)；2026-11-01 起代码已按下列动效约定实现：可见套组卡片复用主桌宠基础 idle driver 与同平台 profile，`suite-preview-lifecycle` 统一判定播放。macOS Tauri WebView 最小化 / 恢复与应用菜单 Hide 的暂停 / 恢复行为已通过原生探针观察；Hide 的独立 `visibilitychange` 回调记录为空。原生 WebView CPU / MEM 静态、动态各 30 秒 × 3 已完成，GPU / 合成与定量帧率未测；Windows WebView 冒烟仍待本机验收，细节以任务记录为准。
+2026-10-24，维护者确认将套组卡片从静态展示调整为“可见时自动播放轻微静息动作”。实施与验收进度见 [ZP-2026-0150](../tasks/verifying/ZP-2026-0150-suite-card-idle-motion-preview.md)；2026-11-01 起代码已按下列动效约定实现：可见套组卡片复用主桌宠基础 idle driver 与同平台 profile，`suite-preview-lifecycle` 统一判定播放。当前 driver 实现的原生 WebView 验收尚未完成：2026-11-01 记录的 macOS 最小化 / 恢复、应用菜单 Hide 暂停 / 恢复与原生 CPU / MEM 30 秒 × 3 测于已被替换的第一版 CSS 实现，不能作为当前实现证据；GPU / 合成与定量帧率、Windows WebView 冒烟同样待本机验收，细节以任务记录为准。
 
 `桌宠套组` section 是控制台里的本机资源库表面，而不是普通字段表单或营销式展示页。当前长期形态为舞台优先的套组画廊：页面右上角直接显示一级「导入桌宠包」按钮（`.zpet` / `.zip`），「管理套组」菜单承接添加默认套组等低频全局操作；单个套组卡片承接名称、资源摘要、套组详情、当前状态、就地切换和单卡低频菜单。Hatch 生成结果由 Agent 自动提交安装，不再作为控制台常驻入口；目录是创作者 / Agent / CLI 的 authoring 载体，不作为普通用户入口。
 

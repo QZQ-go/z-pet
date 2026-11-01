@@ -14,11 +14,9 @@ Related: docs/design/control-console-ui-design.md, docs/architecture/runtime/pet
 
 ## 当前交接摘要
 
-2026-11-01：实现完成，处于验收阶段。可见套组卡片复用主桌宠基础 idle animation driver 与同源 `idleAnimationPolicy`，按稳定套组身份错开相位；离开可见域、切页、文档隐藏、省电模式或系统减少动态效果时回到静态，门控由 `suite-preview-lifecycle` 统一判定。修正后的定向测试、套组回归、`npm test` / `npm run build` / `npm run docs:check` / `git diff --check` 与三档视口浏览器验收已完成；布局与交互保持稳定。macOS Tauri WebView 的最小化 / 恢复与应用级 Hide 行为均已通过轮询探针观察到暂停和恢复；原生 CPU / 内存静态、动态各 30 秒三轮已完成。Hide 的 DOM 事件回调证据、原生 GPU / 合成与定量帧率、Windows WebView 烟测仍有明确限制，见文末[原生 WebView 与套组规模验收](#原生-webview-与套组规模验收2026-11-01)。
+2026-11-01：实现完成，处于验收阶段。可见套组卡片复用主桌宠基础 idle animation driver 与同源 `idleAnimationPolicy`，按稳定套组身份错开相位；离开可见域、切页、文档隐藏、省电模式或系统减少动态效果时回到静态，门控由 `suite-preview-lifecycle` 统一判定。修正后的定向测试、套组回归、`npm test` / `npm run build` / `npm run docs:check` / `git diff --check` 与三档视口浏览器验收已完成；布局与交互保持稳定。
 
-macOS 应用菜单 Hide 的独立探针已观察到 `hidden → 0 active`，恢复后为 `visible → 3 active`；独立 `visibilitychange` 回调数组为空，事件派发本身未被证明。原生 CPU / MEM 对照已按 30 秒三轮完成，但本轮没有 root 权限下的 GPU / 能耗采样，也没有 WebKit FPS / compositor 帧时指标。Windows WebView 三卡隐藏 / 最小化 / 恢复仍待用户在 Windows 本机验收。上述未完成门槛解决前任务留在 `verifying/`，不移入 `done/`。
-
-文末第一版 CSS 实现记录只适用于已替换的实现，不能当作当前 driver 实现的验证或性能证据。
+当前 driver 实现尚未做原生 WebView 验收。2026-11-01 已记录的 macOS 最小化 / 恢复、应用菜单 Hide 探针与原生 CPU / 内存 30 秒三轮，测得对象是被本次修正替换的第一版 CSS `soft-breath` 实现：那次探针读到的是 CSS Animation 时间线，而当前实现由 rAF 驱动行内 transform、没有 CSS Animation，因此那批数据不能作为现在这份代码的窗口可见性与性能证据。需要在 driver 实现上重做原生窗口（最小化 / Hide / 恢复）与 CPU / MEM 采样；GPU / 合成与定量帧率、Windows WebView 烟测同样待做。上述门槛解决前任务留在 `verifying/`，不移入 `done/`，见文末[尚未完成](#尚未完成验收门槛)。
 
 现状事实入口：静态预览渲染在 `src/console/panels.ts` 的 `renderSuitePreview`，可见性生命周期在 `src/console/suite-preview-lifecycle.ts`，基础动作驱动在 `src/runtime/pet-idle-animation-driver.ts`，profile 来源在 `src/console/app-section-interaction-context.ts`，套组卡片专属合成提示在 `src/styles/console-suite.css`。
 
@@ -76,7 +74,7 @@ macOS 应用菜单 Hide 的独立探针已观察到 `hidden → 0 active`，恢�
 
 - [x] 一个套组页 controller 管理多卡，使用 `IntersectionObserver` 观察预览舞台，正确选择控制台的滚动容器；只给实际进入可见区域且已成功加载图片的卡片 attach driver。
 - [x] 综合 section 存活、预览相交、图片可用、document / 宿主窗口可见、非最小化、省电与减少动态效果信号判断播放；不把单纯失焦当作不可见。宿主机最小化 / 隐藏与上述门控同源，暂未单独引入宿主窗口桥。
-- [x] 接入 `visibilitychange` 和必要的现有宿主窗口信号；在实际 Tauri WebView 中验证隐藏 / 最小化能否可靠触发。若单靠 document 信号不足，补最小的宿主可见性适配，不用轮询常驻探测。`z-pet://presence/visibility-changed` 描述主桌宠 presence，不能当作控制台窗口可见性；目前控制台暂无统一的隐藏 / 最小化桥。（`visibilitychange` 已接入并有定向测试，修正后仍通过；2026-11-01 macOS 最小化 / 恢复以及应用菜单 Hide 的暂停 / 恢复结果均已实测。Hide 探针通过 5 秒轮询观察到 `document.visibilityState` 与活动数；独立 DOM 事件回调数组为空，未单独证明事件派发。）
+- [ ] 接入 `visibilitychange` 和必要的现有宿主窗口信号；在实际 Tauri WebView 中验证隐藏 / 最小化能否可靠触发。若单靠 document 信号不足，补最小的宿主可见性适配，不用轮询常驻探测。`z-pet://presence/visibility-changed` 描述主桌宠 presence，不能当作控制台窗口可见性；目前控制台暂无统一的隐藏 / 最小化桥。（`visibilitychange` 已接入并有定向测试，修正后仍通过；**原生 WebView 的隐藏 / 最小化实测需在当前 driver 实现上重做**。第一版 CSS 实现曾在 macOS 实测到 `hidden → 0 active`、恢复 `visible → 3 active`，但该观测属于已替换实现，不能直接算作当前实现证据。）
 - [x] 读取并响应既有 `getPreferences().performancePowerMode`（偏好订阅会重建页面）及 `matchMedia('(prefers-reduced-motion: reduce)')`；本页统一降为静态。CSS 放慢周期不等于限帧，不以此声称省电或 15 / 30 FPS。
 - [x] 切页、关闭、重绘、删除卡片时断开观察器并移除 controller 的媒体查询 / document 监听；driver detach 移除其 visibility listener、取消 rAF 并清除 motion state。图片 load/error listener 使用 once 处理，过期回调受 disposed 检查拦截，不会重启播放。
 - [x] 重绘或重复进入页面不会叠加 controller，过期图片 / observer 回调不能重新激活已移除节点；恢复可见后只恢复当前可见且满足条件的卡片。
@@ -90,11 +88,11 @@ macOS 应用菜单 Hide 的独立探针已观察到 `hidden → 0 active`，恢�
 - [x] 保留并运行套组摘要、suite-panel 与相关样式回归；覆盖当前套组、内置 / 导入素材、封面回退、空态，以及详情 / 菜单 / 切换 / 删除 / 导入后重绘；包含于本轮全量测试，全部通过。
 - [x] 按 UI 工作流在 `1100×760`、`820×620`、`560×420` 检查真实页面；记录 URL、viewport、DPR、溢出数据与观察，验证动画可见、错相自然、无破图 / 越界 / 布局抖动，键盘与焦点行为正常。
 - [x] 对 12 与 30 套组分别保持 5 张可见卡片，验证活动动画数固定为 5；用例见 `src/console/suite-preview-lifecycle.test.ts`。
-- [x] 完成 macOS 原生 WebView 静态 / 动态 CPU 与 MEM 对照，各 30 秒三轮；浏览器检查不能代替原生 WebView 的窗口隐藏与性能结论。默认验收 WebView，DComp 不在门禁内。（原生测量与未覆盖指标见下文。）
+- [ ] 完成 macOS 原生 WebView 静态 / 动态 CPU 与 MEM 对照，各 30 秒三轮；浏览器检查不能代替原生 WebView 的窗口隐藏与性能结论。默认验收 WebView，DComp 不在门禁内。（当前 driver 实现待做；第一版 CSS 实现的三轮数据见文末历史记录，不适用于当前实现。）
 - [x] 浏览器 CDP 性能对照取得 3 轮静态、2 轮有效动态样本，动态第 3 轮计数器重置已剔除；Chromium 数值不能代替 Tauri WebView 结论，旧 CSS 实现的 Chromium 指标也不作为当前 driver 实现的性能证据。
 - [ ] 补齐可用的原生 GPU / 合成与定量帧表现证据；`powermetrics` 要求 superuser，本轮不提权；CSS 动画时间线采样不能代替 FPS / compositor frame timing。
 - [x] 完整门禁：`npm test`、`npm run build`、`npm run docs:check`、`git diff --check`。
-- [x] 回填本任务的结果与环境，确认设计文档的目标 / 现状描述；只有所有验收完成才进入 `done/`。（已记录 macOS 实测和未覆盖指标；Windows 与 macOS 图形 / 帧指标完成后再进入 `done/`。）
+- [x] 回填本任务的结果与环境，确认设计文档的目标 / 现状描述；只有所有验收完成才进入 `done/`。（已记录当前实现的浏览器结果与第一版原生历史数据；原生窗口 / 性能复测、macOS 图形 / 帧指标与 Windows 冒烟完成后再进入 `done/`。）
 
 ### 修正实现测试与浏览器记录（2026-11-01）
 
@@ -116,7 +114,7 @@ macOS 应用菜单 Hide 的独立探针已观察到 `hidden → 0 active`，恢�
 
 ## 性能验证方法与通过条件
 
-统一设备、构建模式、窗口尺寸、DPR、缩放、省电状态与素材集合，比较同一实现强制静止和启用动效两种状态。预热后每个状态至少采样 30 秒，重复三次，记录采样工具、指标口径、区间或中位数。素材首次加载和预热后的持续动画分开观察；重复图与不同高分辨率图分开注明。2026-11-01 macOS 已完成主进程 / WebContent / WebKit GPU 服务的 CPU 与 `top MEM` 对照；GPU 服务 CPU 不等于 GPU 利用率，且该服务可能被多个 WebView 共享。
+统一设备、构建模式、窗口尺寸、DPR、缩放、省电状态与素材集合，比较同一实现强制静止和启用动效两种状态。预热后每个状态至少采样 30 秒，重复三次，记录采样工具、指标口径、区间或中位数。素材首次加载和预热后的持续动画分开观察；重复图与不同高分辨率图分开注明。2026-11-01 已按此口径对第一版 CSS 实现完成 macOS 主进程 / WebContent / WebKit GPU 服务的 CPU 与 `top MEM` 对照；GPU 服务 CPU 不等于 GPU 利用率，且该服务可能被多个 WebView 共享。当前 driver 实现尚未按同口径采样。
 
 | 场景 | 验证目的 |
 | --- | --- |
@@ -199,7 +197,9 @@ macOS 应用菜单 Hide 的独立探针已观察到 `hidden → 0 active`，恢�
 
 第一版结论：当时的 CSS preset 动效未引发布局与明显脚本开销，主线程任务时长增量在约 15 ms / 30 s 以内。当前实现由 rAF 驱动行内 transform，每帧行为不同，这组数据不再适用；浏览器进程的 GPU / 合成与内存无法由原指标拆分，也不能给出 WebView 的 CPU、GPU 或耗电结论。
 
-## 原生 WebView 与套组规模验收（2026-11-01）
+### 原生 WebView 与套组规模验收（第一版 CSS 实现，2026-11-01）
+
+> 本节的原生窗口与 CPU / MEM 数据测于第一版 CSS `soft-breath` 实现（探针读到 CSS Animation 时间线）。当前 driver 实现由 rAF 驱动行内 transform，需要按同样口径重做，见文末[尚未完成](#尚未完成验收门槛)。
 
 - macOS Tauri WebView 使用隔离验收实例 `com.qzq.zpet.acceptance0150`，入口 `http://127.0.0.1:1421/?view=console-smoke&scenario=suite-list&section=suite`。Debug 构建；窗口设为 820×620，WebView viewport `820×592`、DPR 2；suite-list fixture 共 6 个套组（5 个有图，1 个无预览），稳定有 3 张活动、3 张暂停。性能采样期间不使用 WebKit Inspector，静 / 动状态保持相同窗口、viewport、页面、fixture 和探针。
 - 应用菜单 `Hide z-pet Acceptance 0150` 后，独立 5 秒轮询探针观测到 `document.visibilityState=hidden`、活动数 `0`、暂停数 `6`、无运行中的 CSS Animation；重新激活应用后先观测到 `visible / 0 active`，随后恢复为 `visible / 3 active`、其余暂停。Hide 和恢复行为通过。探针自身的 `visibilitychange` 回调数组为空，因此只记录轮询观察到的状态变化，不声称已独立捕获 DOM 事件派发。最小化 / 恢复此前已验证 `hidden → 0 active`、`visible → 3 active`。
@@ -220,7 +220,7 @@ macOS 应用菜单 Hide 的独立探针已观察到 `hidden → 0 active`，恢�
 - 本次 Mac 会话没有 Windows GUI：当前 CUA 只附着 mymac，既有 Windows GUI 启动记录出现 WebView2 错误 `0x80070578`；SSH 检查不能替代交互验收。用户计划在 Windows 本机另开 Agent 会话补做烟测。
 - Windows 会话需记录 Windows / WebView2 版本，确认三张可见卡片活动；隐藏或最小化后 `document.visibilityState` 为 `hidden` 且活动数为 0；恢复后变为 `visible`，只恢复当前可见卡片。
 
-### 门禁
+## 门禁
 
 2026-11-01，本机 macOS（`dev` 工作区）：
 
@@ -229,10 +229,12 @@ macOS 应用菜单 Hide 的独立探针已观察到 `hidden → 0 active`，恢�
 - `npm run docs:check`：通过；`npm run docs:index` 已把本任务移到 `verifying/`。
 - `git diff --check`：通过。
 
-### 尚未完成（验收门槛）
+## 尚未完成（验收门槛）
 
-1. 若需要证明原生 DOM `visibilitychange` 回调派发，补充独立事件回调证据；目前 Hide 的 document 状态与活动数由轮询探针确认，行为结果已通过。
-2. 补充 macOS 原生 GPU / 合成和定量帧表现指标；本轮 CPU / MEM 各状态 30 秒 × 3 已完成，GPU / 能耗需 superuser，当前机器没有 `xctrace`，FPS / compositor frame timing 未采集。
-3. Windows WebView 三卡隐藏 / 最小化 / 恢复冒烟，由用户计划在 Windows 本机会话完成。
+1. 在当前 driver 实现上重做原生 WebView 窗口验收：最小化 / 恢复与应用菜单 Hide 时 `document.visibilityState` 变为 `hidden`、活动数归零，恢复后只重新激活当前可见卡片。第一版实现的 `hidden → 0 active`、`visible → 3 active` 观测记录在历史章节，不能直接沿用。
+2. 在当前 driver 实现上重做原生 CPU / MEM 静态 / 动态各 30 秒 × 3；第一版数据不可作为当前实现证据。
+3. 若需要证明原生 DOM `visibilitychange` 回调派发，补充独立事件回调证据；第一版的 Hide 探针只有轮询观察到的 document 状态与活动数，回调数组为空。
+4. 补充 macOS 原生 GPU / 合成和定量帧表现指标；GPU / 能耗需 superuser，当前机器没有 `xctrace`，FPS / compositor frame timing 未采集。
+5. Windows WebView 三卡隐藏 / 最小化 / 恢复冒烟，由用户计划在 Windows 本机会话完成。
 
 以上项目未完成前任务留在 `verifying/`，不并入 `done/`。
