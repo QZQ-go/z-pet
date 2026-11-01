@@ -1599,9 +1599,15 @@ fn inbox_rejects_symlinks_wrong_extensions_and_unknown_requests() {
 
 use super::super::{begin_task_at, TaskGuard};
 use std::path::PathBuf;
+use std::sync::mpsc;
+use crate::commands::preferences::{
+    CommitOutcome, CommitRequest, InitializeDefaultOutcome, InitializeDefaultRequest, LoadStatus,
+    PreferencesMutationIdentity, PreferencesStore,
+};
 
 struct TaskFixture {
     root: PathBuf,
+    preferences_root: PathBuf,
     guard: Option<TaskGuard>,
 }
 
@@ -1616,9 +1622,42 @@ impl TaskFixture {
                 .as_nanos()
         ));
         std::fs::create_dir_all(&root).unwrap();
+        let preferences_root = root.join("preferences");
+        let store = PreferencesStore::new(&preferences_root);
+        let initial = json!({
+            "dividerPercent": 50,
+            "suiteLibrary": {
+                "activeSuiteId": "pet-1",
+                "suites": [
+                    {"id": "pet-1", "name": "测试桌宠"},
+                    {"id": "firefly", "name": "萤火"},
+                    {"id": "pet-other", "name": "另一只"}
+                ]
+            }
+        });
+        assert!(matches!(
+            store.initialize_default(&InitializeDefaultRequest {
+                install_preferences: &initial,
+            }),
+            InitializeDefaultOutcome::Ready { .. }
+        ));
         Self {
-            guard: Some(begin_task_at(&root, "pet-1", id, "pet-chat", request).unwrap()),
+            guard: Some(
+                super::super::begin_task_at_with_chat_origin(
+                    &root,
+                    "pet-1",
+                    id,
+                    "pet-chat",
+                    request,
+                    None,
+                    None,
+                    Some(preferences_root.clone()),
+                    None,
+                )
+                .unwrap(),
+            ),
             root,
+            preferences_root,
         }
     }
     fn guard(&mut self) -> &mut TaskGuard {
@@ -1629,6 +1668,49 @@ impl TaskFixture {
     }
     fn snapshot_value(&self) -> Value {
         serde_json::to_value(super::super::test_snapshot(&self.root, "pet-1")).unwrap()
+    }
+    fn remove_suite(&self, suite_id: &str) {
+        let store = PreferencesStore::new(&self.preferences_root);
+        let (revision, mut preferences) = match store.load() {
+            LoadStatus::Ready {
+                revision,
+                preferences,
+            } => (revision, preferences),
+            other => panic!("expected initialized preferences, got {other:?}"),
+        };
+        preferences["suiteLibrary"]["suites"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|suite| suite["id"].as_str() != Some(suite_id));
+        let operation_id = format!("remove-{suite_id}");
+        let outcome = store.commit(&CommitRequest {
+            expected_revision: revision,
+            operation_id: &operation_id,
+            mutation: PreferencesMutationIdentity {
+                kind: "suite-field".into(),
+                target_suite_id: Some(suite_id.into()),
+                fingerprint: format!("remove-{suite_id}"),
+            },
+            next_preferences: &preferences,
+        });
+        assert!(
+            matches!(outcome, CommitOutcome::Committed { .. }),
+            "{outcome:?}"
+        );
+    }
+    fn other_suite_guard(&self, id: &str) -> TaskGuard {
+        super::super::begin_task_at_with_chat_origin(
+            &self.root,
+            "pet-other",
+            id,
+            "pet-chat",
+            "检查另一只桌宠",
+            None,
+            None,
+            Some(self.preferences_root.clone()),
+            None,
+        )
+        .unwrap()
     }
 }
 
@@ -1661,6 +1743,53 @@ async fn local_inbox_status_tool_executes_and_records_an_operation() {
     assert!(operations
         .iter()
         .any(|operation| operation["tool"] == "inbox_status" && operation["ok"] == true));
+}
+
+#[tokio::test]
+async fn deleted_suite_local_completion_is_audited_but_not_returned_or_resumed() {
+    let mut fixture = TaskFixture::new("local-late-delete", "执行本地工具");
+    let state = fixture.state();
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    let mut prepared = fixture
+        .guard()
+        .authorize_app_tool("inbox_status", &json!({}), &mut cancel)
+        .await
+        .unwrap();
+    prepared.plan = super::AppToolPlan::Local(super::LocalExecution::TestGate {
+        started: started_tx,
+        release: release_rx,
+    });
+    let job = std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (_send, mut cancel) = tokio::sync::watch::channel(false);
+        runtime.block_on(prepared.execute_async(&mut cancel))
+    });
+    started_rx
+        .recv_timeout(std::time::Duration::from_secs(2))
+        .unwrap();
+
+    fixture.remove_suite("pet-1");
+    release_tx
+        .send(json!({"ok": true, "code": "ok", "requests": []}))
+        .unwrap();
+    let result = job.join().unwrap();
+    assert_eq!(result["ok"], false);
+    assert_eq!(result["code"], "suite-removed");
+    let locked = state.lock().unwrap();
+    let task = locked
+        .tasks
+        .iter()
+        .find(|task| task.id == "local-late-delete")
+        .unwrap();
+    assert_eq!(task.status, "cancelled");
+    assert_eq!(task.operations.len(), 1);
+    assert_eq!(task.operations[0].code, "ok");
+    assert!(task.operations[0].ok);
 }
 
 fn successful_audit_result(tool: &str) -> Value {
@@ -2186,6 +2315,82 @@ async fn host_tool_parks_task_until_the_chat_window_resolves_it() {
         assert_eq!(locked.tasks.last().unwrap().status, "running");
         assert!(locked.tasks.last().unwrap().host_request.is_none());
     }
+    guard.finish("completed");
+}
+
+#[tokio::test]
+async fn deleted_suite_late_host_result_is_audited_but_not_returned_or_resumed() {
+    let mut fixture = TaskFixture::new("host-late-delete", "切换桌宠");
+    let state = fixture.state();
+    let (_send, cancel) = tokio::sync::watch::channel(false);
+    let mut guard = fixture.guard.take().unwrap();
+    let job = {
+        let mut cancel = cancel.clone();
+        tokio::spawn(async move {
+            let prepared = guard
+                .authorize_app_tool(
+                    "suite_activate",
+                    &json!({"suiteId": "pet-other"}),
+                    &mut cancel,
+                )
+                .await
+                .unwrap();
+            let result = prepared.execute_async(&mut cancel).await;
+            (guard, result)
+        })
+    };
+    let host_request = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            if let Some(request) = state
+                .lock()
+                .unwrap()
+                .tasks
+                .last()
+                .and_then(|task| task.host_request.clone())
+            {
+                break request;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    fixture.remove_suite("pet-1");
+    super::super::resolve_app_tool_for_test(
+        &state,
+        &host_request.task_id,
+        &host_request.id,
+        json!({"ok": true, "code": "ok", "suiteId": "pet-other", "previousSuiteId": "old"}),
+        "pet-chat",
+    )
+    .unwrap();
+
+    let (mut guard, result) = job.await.unwrap();
+    assert_eq!(result["ok"], false);
+    assert_eq!(result["code"], "suite-removed");
+    {
+        let locked = state.lock().unwrap();
+        let task = locked
+            .tasks
+            .iter()
+            .find(|task| task.id == host_request.task_id)
+            .unwrap();
+        assert_eq!(task.status, "cancelled");
+        assert!(task.host_request.is_none());
+        assert_eq!(task.operations.len(), 1);
+        assert_eq!(task.operations[0].tool, "suite_activate");
+        assert_eq!(task.operations[0].code, "ok");
+        assert!(task.operations[0].ok);
+    }
+
+    let mut other = fixture.other_suite_guard("other-pet-task");
+    let (_send, mut other_cancel) = tokio::sync::watch::channel(false);
+    let prepared = other
+        .authorize_app_tool("inbox_status", &json!({}), &mut other_cancel)
+        .await
+        .unwrap();
+    assert_eq!(prepared.execute_async(&mut other_cancel).await["ok"], true);
+    other.finish("completed");
     guard.finish("completed");
 }
 

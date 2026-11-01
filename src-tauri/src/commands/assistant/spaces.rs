@@ -808,6 +808,7 @@ fn checked_space_file(
     if Directory::open(&workspace).is_err() {
         return Err("workspace-unavailable".to_owned());
     }
+    let workspace = files::absolute(".", &workspace).map_err(str::to_owned)?;
     let target = files::absolute(path, &workspace).map_err(str::to_owned)?;
     if !target.starts_with(&workspace) {
         return Err("invalid-path".to_owned());
@@ -1056,6 +1057,108 @@ mod tests {
         assert!(space.viewable);
     }
 
+    #[test]
+    fn restore_backup_reconciles_legacy_spaces_without_inventing_metadata() {
+        use crate::commands::preferences::{
+            CommitOutcome, CommitRequest, PreferencesMutationIdentity,
+        };
+
+        let fixture = Fixture::new("restore-backup");
+        fixture.canonical(&[("suite-live", "当前桌宠")]);
+        let preferences = json!({
+            "dividerPercent": 50,
+            "suiteLibrary": {
+                "activeSuiteId": "suite-live",
+                "suites": [{ "id": "suite-live", "name": "当前桌宠" }],
+            },
+        });
+        let store = fixture.store();
+        assert!(matches!(
+            store.commit(&CommitRequest {
+                expected_revision: 0,
+                operation_id: "prepare-restore-backup-test",
+                mutation: PreferencesMutationIdentity {
+                    kind: "app-field".into(),
+                    fingerprint: "restore-backup-fixture".into(),
+                    target_suite_id: None,
+                },
+                next_preferences: &preferences,
+            }),
+            CommitOutcome::Committed { .. }
+        ));
+
+        let legacy_id = "suite-legacy-before-backup";
+        let legacy_hash = super::super::files::hash(legacy_id.as_bytes());
+        let legacy = fixture.raw_space(&legacy_hash);
+        let state = json!({
+            "version": 1,
+            "permission": "approval",
+            "tasks": [{
+                "id": "legacy-task",
+                "suiteId": legacy_id,
+                "title": "旧资料",
+                "status": "completed",
+                "startedAt": 1,
+                "finishedAt": 2,
+                "approval": null,
+                "operations": [],
+            }],
+        });
+        std::fs::write(
+            legacy.join("state.json"),
+            serde_json::to_vec(&state).unwrap(),
+        )
+        .unwrap();
+
+        let unknown_hash = super::super::files::hash(b"suite-without-evidence");
+        fixture.raw_space(&unknown_hash);
+
+        std::fs::write(fixture.local.join("state/preferences.json"), "{ broken").unwrap();
+        let unavailable = fixture.list();
+        assert_eq!(unavailable.canonical, "unavailable");
+        assert_eq!(
+            unavailable
+                .spaces
+                .iter()
+                .find(|space| space.space_id == legacy_hash)
+                .unwrap()
+                .ownership,
+            "unconfirmed"
+        );
+
+        assert!(matches!(
+            fixture.store().restore_backup(),
+            LoadStatus::Ready { revision: 2, .. }
+        ));
+
+        // A fresh store/list pass models startup after recovery. The task record
+        // proves the legacy suite ID, but no sidecar means no name or registration time.
+        let restored = fixture.list();
+        assert_eq!(restored.canonical, "ready");
+        assert_eq!(restored.revision, Some(2));
+        let legacy = restored
+            .spaces
+            .iter()
+            .find(|space| space.space_id == legacy_hash)
+            .unwrap();
+        assert_eq!(legacy.ownership, "preserved");
+        assert_eq!(legacy.suite_id.as_deref(), Some(legacy_id));
+        assert_eq!(legacy.name, None);
+        assert_eq!(legacy.registered_at, None);
+        assert!(!space_directory(&fixture.app_data, &legacy_hash)
+            .join(SPACE_METADATA_FILE)
+            .exists());
+
+        let unknown = restored
+            .spaces
+            .iter()
+            .find(|space| space.space_id == unknown_hash)
+            .unwrap();
+        assert_eq!(unknown.ownership, "unconfirmed");
+        assert_eq!(unknown.name, None);
+        assert_eq!(unknown.registered_at, None);
+    }
+
     #[cfg(unix)]
     #[test]
     fn rejects_symlinked_space_directories() {
@@ -1162,6 +1265,23 @@ mod tests {
             workspace.join("notes.md").to_string_lossy().as_ref()
         )
         .is_ok());
+        #[cfg(windows)]
+        {
+            let app_data = PathBuf::from(
+                fixture
+                    .app_data
+                    .to_string_lossy()
+                    .strip_prefix(r"\\?\")
+                    .expect("fixture root uses the extended Windows path prefix"),
+            );
+            let raw_workspace = app_data.join("assistant").join(&space_id).join("workspace");
+            assert!(checked_space_file(
+                &app_data,
+                &space_id,
+                raw_workspace.join("notes.md").to_string_lossy().as_ref()
+            )
+            .is_ok());
+        }
         for path in [
             workspace.join("../space.json").to_string_lossy().into_owned(),
             workspace.join("../../outside.txt").to_string_lossy().into_owned(),

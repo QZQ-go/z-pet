@@ -18,5 +18,6 @@ pub mod presence;
 pub(crate) mod python_runtime;
 pub mod skills;
 pub mod suite_package;
+pub(crate) mod suite_lifecycle;
 pub(crate) mod update_quiesce;
 pub mod window;

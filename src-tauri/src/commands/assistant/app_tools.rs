@@ -138,6 +138,11 @@ pub(crate) enum LocalExecution {
     AuthoringCheck,
     AuthoringAttachImage(authoring_attach::AttachRequest),
     SuitePackageStatus(String),
+    #[cfg(test)]
+    TestGate {
+        started: std::sync::mpsc::Sender<()>,
+        release: std::sync::mpsc::Receiver<Value>,
+    },
 }
 
 pub(crate) struct ParsedAppTool {
@@ -985,6 +990,11 @@ fn hatch_error_code(error: &str) -> String {
 
 pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) -> Value {
     match execution {
+        #[cfg(test)]
+        LocalExecution::TestGate { started, release } => {
+            let _ = started.send(());
+            release.recv().unwrap_or_else(|_| fail("test-gate-closed"))
+        }
         LocalExecution::Capabilities => json!({
             "ok": true, "code": "ok",
             "toolVersion": APP_TOOL_CONTRACT_VERSION,
@@ -1915,10 +1925,8 @@ impl PreparedAppOperation {
             if let (Some(suite_id), Some(root)) =
                 (context.suite_id.as_deref(), context.preferences_root.as_deref())
             {
-                if super::spaces::suite_removed(root, suite_id) {
-                    if let Ok(mut locked) = state.lock() {
-                        locked.finish(&task_id, "cancelled");
-                    }
+                let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+                if super::suite_removed_after_commit(root, suite_id, &state, &task_id) {
                     return record_app_result(
                         &state,
                         &task_id,
@@ -1930,7 +1938,7 @@ impl PreparedAppOperation {
                 }
             }
         }
-        let result = match plan {
+        match plan {
             AppToolPlan::Local(execution) => {
                 let context = local.unwrap_or(LocalContext {
                     workspace: std::path::PathBuf::new(),
@@ -1947,15 +1955,48 @@ impl PreparedAppOperation {
                     *cancel.borrow() || state.lock().map_or(true, |locked| !locked.live(&task_id))
                 };
                 if stopped() {
+                    return record_app_result(
+                        &state,
+                        &task_id,
+                        &tool,
+                        &operation_id,
+                        &audit_context,
+                        fail("cancelled"),
+                    );
+                }
+                let actual_result = execute_local(&execution, &context);
+                let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+                let removed = context
+                    .preferences_root
+                    .as_deref()
+                    .zip(context.suite_id.as_deref())
+                    .is_some_and(|(root, suite_id)| {
+                        super::suite_removed_after_commit(root, suite_id, &state, &task_id)
+                    });
+                if removed {
+                    let _ = record_app_result(
+                        &state,
+                        &task_id,
+                        &tool,
+                        &operation_id,
+                        &audit_context,
+                        actual_result,
+                    );
+                    return fail("suite-removed");
+                }
+                let result = if stopped() {
                     fail("cancelled")
                 } else {
-                    let result = execute_local(&execution, &context);
-                    if stopped() {
-                        fail("cancelled")
-                    } else {
-                        result
-                    }
-                }
+                    actual_result
+                };
+                return record_app_result(
+                    &state,
+                    &task_id,
+                    &tool,
+                    &operation_id,
+                    &audit_context,
+                    result,
+                );
             }
             AppToolPlan::Host { receiver, .. } => {
                 let result = tokio::select! {
@@ -1963,30 +2004,48 @@ impl PreparedAppOperation {
                     _ = cancel.changed() => fail("cancelled"),
                     value = receiver => value.unwrap_or_else(|_| fail("host-unavailable")),
                 };
+                let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
                 // Whatever the outcome, the task no longer waits on the host.
                 if let Ok(mut locked) = state.lock() {
                     if let Some(active) = locked.active.get_mut(&task_id) {
                         active.pending_host = None;
                     }
                     if let Ok(task) = locked.task_mut(&task_id) {
+                        task.host_request = None;
+                    }
+                    let _ = locked.persist();
+                }
+                let result = record_app_result(
+                    &state,
+                    &task_id,
+                    &tool,
+                    &operation_id,
+                    &audit_context,
+                    result,
+                );
+                let removed = local.as_ref().is_some_and(|context| {
+                    context
+                        .preferences_root
+                        .as_deref()
+                        .zip(context.suite_id.as_deref())
+                        .is_some_and(|(root, suite_id)| {
+                            super::suite_removed_after_commit(root, suite_id, &state, &task_id)
+                        })
+                });
+                if removed {
+                    return fail("suite-removed");
+                }
+                if let Ok(mut locked) = state.lock() {
+                    if let Ok(task) = locked.task_mut(&task_id) {
                         if task.status == "waiting-host" {
                             task.status = "running".into();
-                            task.host_request = None;
                         }
                     }
                     let _ = locked.persist();
                 }
                 result
             }
-        };
-        record_app_result(
-            &state,
-            &task_id,
-            &tool,
-            &operation_id,
-            &audit_context,
-            result,
-        )
+        }
     }
 }
 

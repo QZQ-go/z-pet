@@ -530,6 +530,7 @@ impl PreferencesStore {
             Ok(guard) => guard,
             Err(_) => return CommitOutcome::StorageFailure,
         };
+        let _lifecycle_guard = crate::commands::suite_lifecycle::write_guard();
 
         if let Err(reason) = self.validate_commit_request(request) {
             return CommitOutcome::InvalidRequest(reason);
@@ -825,6 +826,7 @@ impl PreferencesStore {
             Ok(guard) => guard,
             Err(_) => return InitializeDefaultOutcome::StorageFailure,
         };
+        let _lifecycle_guard = crate::commands::suite_lifecycle::write_guard();
 
         if !request.install_preferences.is_object() {
             return InitializeDefaultOutcome::StorageFailure;
@@ -954,6 +956,7 @@ impl PreferencesStore {
             Ok(guard) => guard,
             Err(_) => return LoadStatus::StorageFailure,
         };
+        let _lifecycle_guard = crate::commands::suite_lifecycle::write_guard();
 
         let canonical_path = self.canonical_path();
 

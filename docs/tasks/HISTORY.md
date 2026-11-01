@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | [ZP-2026-0126](./done/ZP-2026-0126-gallery-hide-avatar-derived-assets.md) | 图库隐藏头像衍生资产并默认展示全部来源 | 2026-11-01 |
 | [ZP-2026-0152](./done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) | zpet v2 包组装与导入流程收敛 | 2026-11-01 |
+| [ZP-2026-0154](./done/ZP-2026-0154-assistant-space-management-v1.md) | 桌宠空间管理首版与删除后资料找回 | 2026-11-01 |
 | [ZP-2026-0155](./done/ZP-2026-0155-pet-management-cli-v1.md) | 桌宠管理 CLI 首版：查询、安装、切换与删除 | 2026-11-01 |
 | [ZP-2026-0156](./done/ZP-2026-0156-pet-production-skill-convergence.md) | 桌宠制作工作流与 Skill 同源治理 | 2026-10-31 |
 | [ZP-2026-0157](./done/ZP-2026-0157-traits-example-lines-expanded.md) | 属性页示例台词去掉折叠、改为常驻字段行 | 2026-10-31 |

@@ -581,6 +581,7 @@ fn begin_task_at_with_chat_origin(
     if !matches!(owner, "pet-chat" | "pet-quick-input") || !valid_id(id) {
         return Err("invalid-task-owner".into());
     }
+    let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
     // ZP-2026-0154：已移除身份的陈旧启动请求不得继续作为活动宠执行。
     // canonical 不可读时无法确认移除，保持现有行为不阻断聊天。
     if let Some(local_root) = preferences_root.as_deref() {
@@ -719,10 +720,16 @@ impl TaskGuard {
         if self.finished {
             return;
         }
-        let outcome = match outcome {
+        let mut outcome = match outcome {
             "completed" | "failed" | "cancelled" => outcome,
             _ => "interrupted",
         };
+        let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+        if self.preferences_root.as_deref().is_some_and(|root| {
+            spaces::suite_removed(root, &self.suite_id)
+        }) {
+            outcome = "cancelled";
+        }
         if let Ok(mut state) = self.state.lock() {
             state.finish(&self.id, outcome);
         }
@@ -788,6 +795,12 @@ impl TaskGuard {
             return Err(fail("cancelled"));
         }
         let parsed = {
+            let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+            if self.preferences_root.as_deref().is_some_and(|root| {
+                suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+            }) {
+                return Err(fail("suite-removed"));
+            }
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             let active = state
                 .active
@@ -809,6 +822,12 @@ impl TaskGuard {
             Parsed::new(name, args, &state.workspace).map_err(fail)?
         };
         let (scope, identity, target_identity, wait) = {
+            let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+            if self.preferences_root.as_deref().is_some_and(|root| {
+                suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+            }) {
+                return Err(fail("suite-removed"));
+            }
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             state.permitted_path(&parsed.path).map_err(fail)?;
             state.permitted_path(&parsed.scope).map_err(fail)?;
@@ -885,6 +904,12 @@ impl TaskGuard {
         };
         if let Some(receiver) = wait {
             let allowed = tokio::select! {biased;_ = cancel.changed()=>{self.finish("cancelled");return Err(fail("cancelled"));},answer=receiver=>answer.unwrap_or(false)};
+            let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+            if self.preferences_root.as_deref().is_some_and(|root| {
+                suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+            }) {
+                return Err(fail("suite-removed"));
+            }
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             let active = state
                 .active
@@ -919,6 +944,12 @@ impl TaskGuard {
         if *cancel.borrow() {
             self.finish("cancelled");
             return Err(fail("cancelled"));
+        }
+        let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+        if self.preferences_root.as_deref().is_some_and(|root| {
+            suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+        }) {
+            return Err(fail("suite-removed"));
         }
         Ok(PreparedOperation::File(PreparedFileOperation {
             state: self.state.clone(),
@@ -988,6 +1019,12 @@ impl TaskGuard {
             return Err(fail("cancelled"));
         }
         let (plan, attempt, audit_context) = {
+            let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+            if self.preferences_root.as_deref().is_some_and(|root| {
+                suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+            }) {
+                return Err(fail("suite-removed"));
+            }
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             let active = state
                 .active
@@ -1262,13 +1299,11 @@ impl PreparedFileOperation {
         let Some(root) = self.preferences_root.as_deref() else {
             return Ok(());
         };
-        if !spaces::suite_removed(root, &self.suite_id) {
-            return Ok(());
+        if suite_removed_after_commit(root, &self.suite_id, &self.state, &self.task_id) {
+            Err("suite-removed")
+        } else {
+            Ok(())
         }
-        if let Ok(mut state) = self.state.lock() {
-            state.finish(&self.task_id, "cancelled");
-        }
-        Err("suite-removed")
     }
     fn prepare(&self, cancelled: &impl Fn() -> bool) -> Result<ExecutionContext, &'static str> {
         let mut state = self.state.lock().map_err(|_| "state-unavailable")?;
@@ -1366,6 +1401,10 @@ impl PreparedFileOperation {
         if serde_json::to_vec(&result).map_or(true, |v| v.len() > 64 * 1024) {
             result = fail("result-too-large");
         }
+        let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+        let removed = self.preferences_root.as_deref().is_some_and(|root| {
+            suite_removed_after_commit(root, &self.suite_id, &self.state, &self.task_id)
+        });
         let Ok(mut state) = self.state.lock() else {
             return fail("state-unavailable");
         };
@@ -1411,15 +1450,22 @@ impl PreparedFileOperation {
         if state.persist().is_err() {
             result["recordWarning"] = json!("state-write-failed");
         }
-        result
+        if removed {
+            fail("suite-removed")
+        } else {
+            result
+        }
     }
     pub(crate) fn execute(self, cancelled: impl Fn() -> bool) -> Value {
-        if let Err(code) = self.ensure_suite_current() {
-            return fail(code);
-        }
-        let context = match self.prepare(&cancelled) {
-            Ok(c) => c,
-            Err(e) => return fail(e),
+        let context = {
+            let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+            if let Err(code) = self.ensure_suite_current() {
+                return fail(code);
+            }
+            match self.prepare(&cancelled) {
+                Ok(context) => context,
+                Err(error) => return fail(error),
+            }
         };
         let result = native::execute(
             &self.parsed,
@@ -1434,12 +1480,15 @@ impl PreparedFileOperation {
         if self.parsed.tool != "bash" {
             return self.execute(|| *cancel.borrow());
         }
-        if let Err(code) = self.ensure_suite_current() {
-            return fail(code);
-        }
-        let context = match self.prepare(&|| *cancel.borrow()) {
-            Ok(c) => c,
-            Err(e) => return fail(e),
+        let context = {
+            let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+            if let Err(code) = self.ensure_suite_current() {
+                return fail(code);
+            }
+            match self.prepare(&|| *cancel.borrow()) {
+                Ok(context) => context,
+                Err(error) => return fail(error),
+            }
         };
         let result = shell::execute(
             &self.parsed,
@@ -1452,6 +1501,21 @@ impl PreparedFileOperation {
         .unwrap_or_else(fail);
         self.record(&context, result)
     }
+}
+
+fn suite_removed_after_commit(
+    root: &Path,
+    suite_id: &str,
+    state: &Shared,
+    task_id: &str,
+) -> bool {
+    if !spaces::suite_removed(root, suite_id) {
+        return false;
+    }
+    if let Ok(mut state) = state.lock() {
+        state.finish(task_id, "cancelled");
+    }
+    true
 }
 
 fn snapshot_of(state: &Suite) -> Snapshot {
