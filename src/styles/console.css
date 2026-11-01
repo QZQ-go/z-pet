@@ -49,10 +49,19 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    border-color var(--pet-ui-motion-fast),
+    background-color var(--pet-ui-motion-fast),
+    box-shadow var(--pet-ui-motion-fast),
+    color var(--pet-ui-motion-fast);
 }
 
+/* 当前套组入口以青绿描边和外发光提亮，而不是把卡片压成灰底。 */
 .pet-console-sidebar__suite:hover {
-  background: var(--pet-ui-surface-soft);
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 30%, var(--pet-ui-border));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--pet-ui-accent) 10%, transparent),
+    0 2px 8px color-mix(in srgb, var(--pet-ui-accent) 14%, transparent);
 }
 
 .pet-console-sidebar__preview {
@@ -98,6 +107,11 @@
   width: 12px;
   height: 12px;
   color: var(--pet-ui-text-subtle);
+  transition: color var(--pet-ui-motion-fast);
+}
+
+.pet-console-sidebar__suite:hover .pet-console-sidebar__chevron {
+  color: var(--pet-ui-accent);
 }
 
 .pet-console-section__eyebrow {

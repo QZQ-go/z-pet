@@ -73,7 +73,7 @@
 
 要求：
 
-- 所有 section 使用同一套左侧导航，分组、顺序、图标与当前项保持一致；不再将蓝图或窄窗口的全局导航切成横栏。侧栏顶部保留品牌与当前套组入口。
+- 所有 section 使用同一套左侧导航，分组、顺序、图标与当前项保持一致；不再将蓝图或窄窗口的全局导航切成横栏。侧栏顶部保留品牌与当前套组入口。当前套组入口在悬停 / 聚焦时只做轻量点亮：淡青绿描边、几乎不可察觉的外发光和青绿 chevron，不把卡片压成灰底，也不用大范围光晕抢走画布注意力。
 - 窗口级导航入口按平台落在合适的 chrome：macOS 放在系统红绿灯右侧、与其垂直中心对齐并退出拖拽区域；Windows 放在与页面同色的定制顶栏左侧，与右侧窗口按钮共用一行，不叠加原生标题栏。展开 / 折叠时入口保持可见、可聚焦，侧栏设置 `aria-hidden` / `inert`；导航内容单独滚动，工具行不随侧栏内容滚动。
 - 控制台侧栏默认展开并记住手动选择，普通设置、交互蓝图和内部创作子流程共用同一折叠偏好；切换页面或直接打开蓝图不自动折叠。动作创作分组中，`动作模板` 位于 `交互蓝图` 上方。
 - 蓝图使用全幅画布与按需 inspector 卡。窗口 chrome 行只服务系统层，蓝图不渲染窗口控件行内容：命令入口为浮动在画布右上角的齿轮菜单（新增动作、重置及预览折叠），inspector 顶部下移为其让位；状态组选择器以小圆角矩形放在齿轮左侧，同高并排组成右上角工具组；当前状态组的未绑定触发与动作警告聚合在右下角带数量的警告按钮中，点击后向上展开待处理详情，条目进入对应 inspector（当前形态见 [0023](./action-orchestration-workspace/decisions/0023-state-group-picker-canvas-toolbar.md) 与 [0024](./action-orchestration-workspace/decisions/0024-canvas-pending-notices.md)，历史边界见 [0011](./action-orchestration-workspace/decisions/0011-blueprint-title-menu.md)、[0021](./action-orchestration-workspace/decisions/0021-state-group-picker-canvas-context-bar.md) 与 [0022](./action-orchestration-workspace/decisions/0022-canvas-floating-gear-menu.md)）。侧栏展开时工具位于分隔线右侧，收起后让出红绿灯和开关的位置；保留可拖动空白，交互控件不作为窗口拖动热区。一级页面之间统一通过侧栏切换，不记录来源页面或提供历史返回按钮。
