@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-31（性格改为自由文本 `soul.personality`，旧 `coreTraits` 数组只作读取兼容且不回写，ZP-2026-0149；在线安装统一内容策略：包内 persona/lore 随新套组自动导入，取消安装前审阅与信任开关，ZP-2026-0153；属性页改为字段级就地编辑，ZP-2026-0146；示例台词开放为用户可编辑，ZP-2026-0145；删除独立口癖字段 `speechStyle.catchphrases`，ZP-2026-0143；内置默认人格与作者角色统一判据，模板推进到 v3）
-> Verified: 2026-10-31
+> 最后更新：2026-11-01（默认 persona 猫娘口癖密度提升：tone 明确「喵」常用口癖与「～」语气，示例台词 5 条全带「喵」，模板推进到 v4；性格改为自由文本 `soul.personality`，旧 `coreTraits` 数组只作读取兼容且不回写，ZP-2026-0149；在线安装统一内容策略：包内 persona/lore 随新套组自动导入，取消安装前审阅与信任开关，ZP-2026-0153；属性页改为字段级就地编辑，ZP-2026-0146；示例台词开放为用户可编辑，ZP-2026-0145；删除独立口癖字段 `speechStyle.catchphrases`，ZP-2026-0143；内置默认人格与作者角色统一判据，模板推进到 v3）
+> Verified: 2026-11-01
 > Code-Anchor: `src/ai/pet-ai-persona.ts#sanitizePetAiPersona`
 > Code-Anchor: `src/ai/pet-ai-persona.ts#createPortablePetAiPersona`
 > 更新触发：suite-scoped persona schema、头像展示身份、prompt assembly、AI 聊天上下文、长期记忆、OpenClaw persona 借鉴或套组导入导出边界变化
@@ -97,7 +97,7 @@ Persona assembly、suite export、runtime event、日志和控制台普通状态
 
 作者应把 identity brief 用于回答“这只桌宠是谁”，把 `soul.personality` 用于少量稳定、可观察的默认行为，而不是把它写成背景事实清单。性格框接受一段短文或几段正文，也接受“温柔、好奇”这类简短起步；可观察的反应示例能改善效果，但不构成保存门槛，也不做语义校验，因为**分框用于引导写作，不承担人格语义分类器的职责**。每个偏好应只有一个主要运行时归属：会影响日常选择、反应或关系的偏好可以保留在 persona；具体经历或世界设定放在 lore 中按话题召回。不要在 persona 与 lore 中重复铺陈同一偏好；证据账本可以继续保留来源事实。也不要把所有偏好都移出 persona，否则角色只剩语气、缺少能影响回应的独特倾向。示例台词同样只有一个归属，且不再是作者独有：默认编辑面允许套组所有者直接改写它（[ZP-2026-0145](../../tasks/done/ZP-2026-0145-persona-example-lines-editable.md)），因此作者产出的是用户看到的起点，不是不可修改的常量。
 
-同一套判据约束内置默认人格，它不是例外：[`createDefaultPetAiPersona()`](../../../src/ai/pet-ai-persona.ts) 的身份简介只写“是谁、什么样子”，关系与称呼归 `soul.relationshipToUser`，`personality` 写可观察倾向，示例台词示范默认桌宠自己的措辞（标志性口头禅最多出现一次）而不是宿主通用的问候、共情或理事情模板。默认人格内容变更属于 System Suite Template 的内容代次变化，需要推进 [模板版本](../../../src/state/pet-preferences-types.ts) 并在 [默认套组模板边界](../state/default-suite-template-and-working-copy.done.md) 记录差异；已安装的 working suite 不会被静默改写（见 [ZP-2026-0142](../../tasks/done/ZP-2026-0142-default-pet-persona-alignment.md)）。
+同一套判据约束内置默认人格，它不是例外：[`createDefaultPetAiPersona()`](../../../src/ai/pet-ai-persona.ts) 的身份简介只写“是谁、什么样子”，关系与称呼归 `soul.relationshipToUser`，`personality` 写可观察倾向，示例台词示范默认桌宠自己的措辞（猫娘口癖「喵」与「～」语气高频出现）而不是宿主通用的问候、共情或理事情模板。默认人格内容变更属于 System Suite Template 的内容代次变化，需要推进 [模板版本](../../../src/state/pet-preferences-types.ts) 并在 [默认套组模板边界](../state/default-suite-template-and-working-copy.done.md) 记录差异；已安装的 working suite 不会被静默改写（见 [ZP-2026-0142](../../tasks/done/ZP-2026-0142-default-pet-persona-alignment.md)）。
 
 架构概念如下：
 

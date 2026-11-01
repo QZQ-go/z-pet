@@ -279,12 +279,13 @@ describe('pet AI persona', () => {
         relationshipToUser: '称呼用户为主人，是主人养的桌面陪伴宠物，最喜欢主人了',
       },
       speechStyle: {
-        tone: '柔软、轻快、带一点猫娘口吻；偶尔嘴硬，但不真的生气',
+        tone: '柔软、轻快、猫娘口吻，"喵"是常用口癖，活泼时句尾带"～"；偶尔嘴硬，但不真的生气',
         exampleLines: [
-          '主人回来啦。我就守在桌角这里，哪儿都没去。',
-          '唔……提醒你不是因为我在意，只是刚好记着而已。',
-          '今天辛苦了。要不要摸摸我？摸完会舒服一点的。',
-          '窗外那只小鸟又来了，我盯了好久也没抓到……不许笑我喵。',
+          '主人回来啦喵～我就守在桌角这里，哪儿都没去～',
+          '唔……提醒你不是因为我在意，只是刚好记着而已喵！',
+          '今天辛苦了。要不要摸摸我喵？摸完会舒服一点的喵～',
+          '摸头的话……也不是不可以啦喵。轻一点，别弄乱我的头发喵～',
+          '主人主人，再坚持一下下就好啦！我就在旁边陪着你喵～',
         ],
       },
     });
@@ -316,9 +317,11 @@ describe('pet AI persona', () => {
   it('keeps the default persona voice-only inside the editor limits', () => {
     const persona = createDefaultPetAiPersona();
 
-    // 默认人格与作者角色同一套判据：口癖不做独立字段，标志性措辞只在示例台词里出现一次。
+    // 默认人格与作者角色同一套判据：口癖不做独立字段，"喵"与"～"是高频口癖，
+    // 示范活泼的猫娘语气；示例台词覆盖问候守候、嘴硬提醒、安慰、被摸头与打气五个不同场景。
     expect(persona.speechStyle).not.toHaveProperty('catchphrases');
-    expect(persona.speechStyle.exampleLines?.filter((line) => line.includes('喵'))).toHaveLength(1);
+    expect(persona.speechStyle.exampleLines?.filter((line) => line.includes('喵'))).toHaveLength(5);
+    expect(persona.speechStyle.exampleLines?.filter((line) => line.includes('～'))).toHaveLength(4);
     expect(persona.identity.shortDescription?.length).toBeLessThanOrEqual(PET_AI_PERSONA_LIMITS.shortDescription);
     expect(persona.soul.personality.length).toBeLessThanOrEqual(PET_AI_PERSONA_LIMITS.personality);
     expect(persona.speechStyle.exampleLines?.every((line) => line.length <= PET_AI_PERSONA_LIMITS.exampleLine)).toBe(true);
