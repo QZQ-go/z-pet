@@ -36,7 +36,7 @@ Related: docs/tasks/done/ZP-2026-0156-pet-production-skill-convergence.md, docs/
 
 2026-11-02（续八）：D 的 attach→skill_run 端到端集成测试落地——经真实工具分发器（plan + execute_local）把聊天附件交接为 artifact，再用 `skill_run.inputs` 交给真实受管 Node 脚本读取并产出文件，同时断言 `artifactPath` 满足 `inputs` 合同（此前后两者只有各自单测）。这是 E"分离断言"的无 provider 雏形。Rust 553 通过、无编译警告。
 
-2026-11-02（续九）：Windows x64 实测完成——在 QZQ-BRO（cargo 1.95、VS2022 Build Tools）上解压当前分支、放入官方 Node 24.21.0 Windows 二进制后，`cargo test --lib skill_run` 8/8 真实通过（中文/空格路径、超时/取消、workspace inputs、attach→run 端到端、global/import/多宠）；全量 550 通过，11 个失败均为 Pi worker 资源未构建（`resources/pi` 占位），非代码问题。报告见 `docs/material/reports/skill-run-windows-verification-2026-11-02.md`。
+2026-11-02（续九）：Windows x64 实测完成——在 QZQ-BRO（cargo 1.95、VS2022 Build Tools）上解压当前分支、放入官方 Node 24.21.0 Windows 二进制后，`cargo test --lib skill_run` 8/8 真实通过（中文/空格路径、超时/取消、workspace inputs、attach→run 端到端、global/import/多宠）；补 `npm install` + `build:pi` 后 Windows 全量 `cargo test --lib` **561/561 通过**、`npm test` **380/380 文件通过**（首次全量的单个同步用例失败经单文件复跑 18/18 判定为并行偶发）。macOS 对照：cargo 553（差异为 unix 专属用例）、vitest 5371。报告见 `docs/material/reports/skill-run-windows-verification-2026-11-02.md`；未覆盖桌面 GUI 与打包发行形态（归 E）。
 
 下一步（2026-11-02 盘点）：可独立推进的代码工作已全部交付（A、D 完成；B 除受管 Python/批准复用/资产外完成）。剩余全部依赖外部输入，需维护者决定其一即可继续：①B 受管 Python 发行方式（随包 / 首启下载 / 暂缓并把该项标外部阻塞）；②C 构包器归属任务 ZP-2026-0152 仍为 proposed——如同意启动，本会话可按 0152 实现纯 Node 构包器 + 窄 canonical 校验适配，再回填 0158 的 C 与 E；③F 图像服务路线（可继续暂缓，M2 不依赖联网生图）。E 的真实 provider 同轮实测与双平台隔离验收需要在有实际额度与发行包的环境执行。首个产品里程碑仍是干净发行环境里由默认宠用已有透明图制作 v2 包并安装成功。
 

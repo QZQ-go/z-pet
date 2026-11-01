@@ -28,9 +28,15 @@ test result: ok. 8 passed
 
 覆盖：中文与空格路径的合成 Skill 真实执行、workspace handoff inputs、`authoring_attach_image` → `skill_run` 端到端、global 源、导入副本与多宠 suite 快照、超时/取消/存活轮询、受管 Python 缺失的诚实降级。Windows 上的进程终止、进程树回收与路径处理在测试中真实运行。
 
-`cargo test --lib` 全量：**550 passed / 11 failed / 7 ignored**。11 个失败全部是 `pi_transport::tests::bundled_*`（8 个）与 `history_integration_tests::actual_pi_worker_*`，原因是 `resources/pi` 只有空占位目录（Pi worker 的 36 个 npm 包未构建），属于环境准备缺口而非 Windows 代码缺陷；在 macOS 上这些测试同样依赖 `npm run build:pi` 产物。
+补充执行 `npm install`（152 包）与 `npm run build:pi`（Pi 1.3.0，36 包）后，Windows 侧完整结果：
+
+- `cargo test --lib`：**561 passed / 0 failed / 7 ignored**（全量通过，含此前依赖 `resources/pi` 的 Pi worker 测试）。
+- `npm test`：**380/380 测试文件通过**（5371 个测试）。首次全量运行时 `ops/sync-pet-production-skill.test.mjs` 曾报 1 个失败，该文件单独重跑 18/18 通过，第二次全量 380/380 通过——判定为并行负载下的偶发，不作为 Windows 缺陷。
+
+与 macOS 本机对照：macOS `cargo test --lib` 553 通过（差异为 `#[cfg(unix)]` 平台专属用例），`npm test` 5371 通过。
 
 ## 边界
 
-- 本实测只证明 `skill_run` 与附件交接链在 Windows 真实可用；Pi worker 相关测试需要在 Windows 上执行 `npm install && npm run build:pi` 后重跑，留给 E 的双平台发行验收一次完成。
+- 本实测证明 `skill_run`、附件交接链与全量 Rust/前端测试在 Windows x64 真实可用；未覆盖桌面 GUI 与已打包安装程序的发行形态，那属于 E 的双平台发行验收。
 - 未声称增加 OS 级文件沙箱：Windows 仍使用现有命令权限与进程监管，与 macOS 行为一致，不新增隔离承诺。
+- Windows 测试目录保留在 `C:\zpet-test`（源码 + 官方 Node 24.21.0），可供 E 复用。
