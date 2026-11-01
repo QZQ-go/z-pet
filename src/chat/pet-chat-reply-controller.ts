@@ -351,6 +351,12 @@ export interface CreatePetChatReplyControllerOptions {
 	respond?: PetChatResponder;
 	createResponder?: PetChatResponderFactory;
 	getAiSettings: () => AiSettingsSnapshot | undefined;
+	/**
+	 * ZP-2026-0159 D: how this turn's image attachments project into the
+	 * request. 'reference' keeps text-only chat models usable by handing the
+	 * model controlled zpet-attachment references instead of pixels.
+	 */
+	resolveAttachmentProjection?: (aiSettings: AiSettingsSnapshot) => 'pixels' | 'reference';
 	getSessionById: (sessionId: string | undefined) => PetChatSession | undefined;
 	createMessageId: () => string;
 	getRuntimeStatus: () => PetChatRuntimeStatus;
@@ -382,6 +388,7 @@ export function createPetChatReplyController({
 	respond,
 	createResponder,
 	getAiSettings,
+	resolveAttachmentProjection,
 	getSessionById,
 	createMessageId,
 	getRuntimeStatus,
@@ -512,9 +519,17 @@ export function createPetChatReplyController({
 		const { controller: runController, messageId } = run;
 		const traceId = createAiChatRoundTraceId(session.id, messageId);
 		const userIndex = session.messages.findIndex((message) => message.id === messageId);
-		const projection = assembleAiContextFromSession({ ...session, messages: session.messages.slice(0, userIndex + 1), currentMessageId: messageId });
-		const aiMessages = projection.messages;
 		const aiSettings = getAiSettings();
+		// ZP-2026-0159 D: the send-boundary snapshot decides how attachments
+		// reach a text-only chat model before the responder is created.
+		const attachmentProjection = aiSettings && resolveAttachmentProjection?.(aiSettings) === 'reference'
+			? ('reference' as const)
+			: ('pixels' as const);
+		const projection = assembleAiContextFromSession(
+			{ ...session, messages: session.messages.slice(0, userIndex + 1), currentMessageId: messageId },
+			{ attachmentProjection },
+		);
+		const aiMessages = projection.messages;
 		let started = false;
 
 		try {

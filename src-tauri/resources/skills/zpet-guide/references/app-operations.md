@@ -4,7 +4,7 @@ Use current typed app-tool results as evidence for live state. Settings changes 
 
 ## Everyday use
 
-Right-click the desktop pet to open its shared menu. Use the chat entry for conversation and assistant work, or open the control console for settings and AI connections. The full pet chat window on a supported plain-text Pi route exposes app tools; quick input, image requests, browser previews and offline demos may not.
+Right-click the desktop pet to open its shared menu. Use the chat entry for conversation and assistant work, or open the control console for settings and AI connections. The full pet chat window on a supported Pi route exposes app tools, including turns that carry image attachments or use the view_image/analyze_image tools; quick input, browser previews and offline demos may not.
 
 ## Packages and suites
 

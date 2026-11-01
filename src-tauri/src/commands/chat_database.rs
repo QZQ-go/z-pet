@@ -34,6 +34,17 @@ const CHAT_DATABASE_FILE: &str = "chat.sqlite";
 pub(crate) fn history_database_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     connection::chat_database_path(app)
 }
+
+/// ZP-2026-0159 D：assistant broker 的受控附件引用解析入口。详见
+/// `attachments::resolve_chat_attachment_for_task`；错误码面向工具终态。
+pub(crate) fn resolve_chat_attachment_for_task(
+    database: &std::path::Path,
+    session_id: &str,
+    attachment_id: &str,
+    suite_id: &str,
+) -> Result<std::path::PathBuf, &'static str> {
+    attachments::resolve_chat_attachment_for_task(database, session_id, attachment_id, suite_id)
+}
 const CHAT_ATTACHMENT_DIRECTORY: &str = "attachments";
 const CHAT_ATTACHMENT_MAX_BYTES: usize = 5 * 1024 * 1024;
 

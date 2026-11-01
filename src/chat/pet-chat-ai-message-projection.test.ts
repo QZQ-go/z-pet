@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	createAiAttachmentReferenceParts,
 	createAiImageParts,
 	createAiMessage,
 	createAiMessagesFromSession,
@@ -8,6 +9,7 @@ import {
 	summarizeAiRequestAssembly,
 } from "./pet-chat-ai-message-projection";
 import type { ConversationMessageAttachment } from "./conversation-store";
+import type { AiChatMessage } from "../ai/ai-gateway";
 import type { PetChatSession } from "./pet-chat-session-state";
 
 function createImageAttachment(input: Partial<ConversationMessageAttachment> = {}): ConversationMessageAttachment {
@@ -171,6 +173,33 @@ describe("pet-chat-ai-message-projection", () => {
 			imageDimensions: ["12x24"],
 			imageHasDataUrl: [true],
 		});
+	});
+
+	it("projects attachments as controlled references for text-only chat routes (ZP-2026-0159 D)", () => {
+		const message = {
+			id: "message-2",
+			role: "user" as const,
+			text: "这张图里是什么",
+			includeInAiHistory: true,
+			createdAt: 2,
+			attachments: [
+				createImageAttachment({ id: "attach-a", displayName: "截图.png", width: 800, height: 600 }),
+				createImageAttachment({ id: "attach-b", displayName: "照片.jpg", messageId: "message-2" }),
+			],
+		};
+		const projected = createAiMessage(message, true, "reference") as AiChatMessage;
+		// No pixel part ever leaves the WebView on a text-only route.
+		expect(projected.parts?.some((part) => part.type === "image")).toBe(false);
+		const reference = projected.parts?.find((part): part is { type: "text"; text: string } => part.type === "text" && part.text.includes("zpet-attachment:session-1/attach-a"));
+		expect(reference).toBeTruthy();
+		expect(reference?.text).toContain("截图.png（800x600）");
+		expect(reference?.text).toContain("[图片附件 照片.jpg（unknown）: zpet-attachment:session-1/attach-b]");
+		expect(reference?.text).toContain("analyze_image");
+		// The pixel projection stays the default for vision-capable routes.
+		const pixelProjected = createAiMessage(message, true);
+		expect((pixelProjected as AiChatMessage).parts?.some((part) => part.type === "image")).toBe(true);
+		// Attachments without identity never produce references.
+		expect(createAiAttachmentReferenceParts([{ ...createImageAttachment(), sessionId: "" }])).toEqual([]);
 	});
 });
 
