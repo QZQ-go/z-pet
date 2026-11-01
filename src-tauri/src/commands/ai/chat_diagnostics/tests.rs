@@ -3,10 +3,16 @@ use super::*;
 struct Temp(PathBuf);
 impl Temp {
     fn new() -> Self {
+        // Timestamps alone can collide when parallel tests allocate a trace
+        // root within the same clock tick; the counter keeps every root
+        // unique so one test's cleanup cannot delete another's trace.
+        static TEMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = TEMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "zpet-chat-trace-{}-{}",
+            "zpet-chat-trace-{}-{}-{}",
             std::process::id(),
-            chrono::Utc::now().timestamp_nanos_opt().unwrap()
+            chrono::Utc::now().timestamp_nanos_opt().unwrap(),
+            seq
         ));
         fs::create_dir_all(&path).unwrap();
         Self(path)

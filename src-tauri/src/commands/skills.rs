@@ -227,7 +227,7 @@ fn cached_global_skill(row: &Value) -> Option<ScannedSkill> {
 /// Rescans builtin, imports and — when the policy is on — every known
 /// external global root, then persists the cache. Rescanning never touches
 /// global roots while the policy is off.
-fn refresh_locked(env: &SkillsEnv, state: &mut SkillsState) {
+pub(crate) fn refresh_locked(env: &SkillsEnv, state: &mut SkillsState) {
     state.discovery.scanned_at = discovery::scan_timestamp();
     if state.policy.external_discovery {
         let mut rows = Vec::new();

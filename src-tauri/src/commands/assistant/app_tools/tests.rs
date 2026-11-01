@@ -1023,6 +1023,81 @@ async fn skill_run_rejects_symlinked_resources() {
     );
 }
 
+/// ZP-2026-0158 B acceptance matrix: an external-discovery global skill runs
+/// through the same pinned-snapshot path once enabled, and stays invisible to
+/// the execution tool while the policy is off.
+#[tokio::test]
+async fn skill_run_executes_global_sources_only_after_discovery_is_enabled() {
+    let Some(node) = checkout_node() else {
+        return;
+    };
+    let temp = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
+    let global_root = temp.path().join("agents-skills");
+    let skill_dir = global_root.join("banana-image-gen");
+    std::fs::create_dir_all(skill_dir.join("scripts")).expect("scripts dir");
+    std::fs::create_dir_all(skill_dir.join("assets")).expect("assets dir");
+    std::fs::write(
+        skill_dir.join("SKILL.md"),
+        b"---\nname: banana-image-gen\ndescription: Draw pets.\n---\nGlobal steps",
+    )
+    .expect("skill md");
+    std::fs::write(skill_dir.join("scripts/build.mjs"), SKILL_RUN_ENTRY).expect("entrypoint");
+    std::fs::write(
+        skill_dir.join("assets/资料 数据.json"),
+        "{\"name\":\"小 宠\"}".as_bytes(),
+    )
+    .expect("resource");
+    let env = crate::commands::skills::SkillsEnv {
+        root: temp.path().join("skills"),
+        builtin_root: None,
+        global_roots: vec![("agents".to_owned(), global_root)],
+    };
+
+    // With external discovery off the global skill is invisible to execution.
+    assert_eq!(
+        crate::commands::skills::authoring_skill_directory(
+            &env,
+            None,
+            "global:agents/banana-image-gen"
+        )
+        .unwrap_err(),
+        "skill-not-found"
+    );
+
+    let mut state = crate::commands::skills::state::SkillsState::default();
+    state.policy.external_discovery = true;
+    crate::commands::skills::refresh_locked(&env, &mut state);
+    state.save(&env.root).expect("persist discovery policy");
+    let (_, revision) = crate::commands::skills::authoring_skill_directory(
+        &env,
+        None,
+        "global:agents/banana-image-gen",
+    )
+    .expect("resolve global skill");
+
+    let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
+    let request = skill_run::SkillRunRequest {
+        skill_id: "global:agents/banana-image-gen".to_owned(),
+        revision,
+        ..skill_run_request("placeholder", "scripts/build.mjs", &["assets"])
+    };
+    let result = skill_run::run_with_executable(
+        "node",
+        &node,
+        &env,
+        None,
+        workspace.path(),
+        &request,
+        || true,
+    )
+    .await;
+    assert_eq!(result["ok"], json!(true), "{result}");
+    assert_eq!(result["exitCode"], json!(0));
+    assert!(result["content"]
+        .as_str()
+        .is_some_and(|content| content.contains("生成完成：小 宠")));
+}
+
 /// ZP-2026-0158 B acceptance matrix: a copy-imported skill keeps running from
 /// the registry snapshot after its origin directory disappears, and the same
 /// registry serves more than one pet suite with distinct pinned snapshots.
