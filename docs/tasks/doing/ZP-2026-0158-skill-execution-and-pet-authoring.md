@@ -138,11 +138,13 @@ M2 不依赖抠图：现有工具的 rembg 是基础依赖，需要评估拆为�
 
 2026-11-02（图片侧第一阶段已实施）：门控放行落地——`pi_transport.rs::supports_request` 从"`!tools && 无图`"改为按 `supports_image_route` 的路由能力判断（签名加 provider/format，`streaming/mod.rs` 传入归一化路由），图片轮次现在直接创建 assistant 任务并保留应用工具，不再回落普通聊天路由。投影侧复用既有 v6 图片投影（附件元数据校验、data URL 解码、parts 顺序、512 KiB 文本帧 + 图片字节独立预算）与 worker 诊断 elide；取消经任务注册表贯穿；detailed 诊断捕获有 capture-limit 上限不会全量落盘 base64；纯图轮次的任务标题为空串（`begin_task` 接受）。Rust 549 全过（含更新后的门控断言）。`image-input` readiness 已升 v2 合同（`authoring-readiness.v2.json`，三层 fixture 同步切换，v1 保留为历史）：状态跟随 Pi transport 开关（ready/unsupported），`runtime-managed-python` 仍保持 v1 语义。尚未做：真实 provider 下图片 + 应用工具同轮的端到端实测（E 验收）、附件进入作者工程（bullet 2）、vision+tool 组合能力的路线核对（bullet 3）。
 
-- [ ] 与 B/C 并行支持图片消息与助理工具共存；既有图片 parts、附件身份、预算、诊断脱敏和取消贯穿 Pi assistant 投影，不能只删除 supports_request 的门控。
+- [x] 与 B/C 并行支持图片消息与助理工具共存；既有图片 parts、附件身份、预算、诊断脱敏和取消贯穿 Pi assistant 投影，不能只删除 supports_request 的门控。（证据：门控按路由能力放行；投影复用 v6 图片路径的附件元数据校验/解码/预算，worker 诊断 elide，取消经任务注册表贯穿，detailed 捕获有上限。真实同轮实测归 E。）
 - [ ] 支持经授权的附件进入作者工程、已生成/已有图片供模型有界查看，返回图片及可核对的 artifact 身份；不能把 base64 图片当文本塞进模型或打开任意私有资产路径。
-- [ ] 对实际支持 vision + tool 的路线开启组合能力；不支持的路线明确提示/返回可继续的结果，不静默换模型或丢参考图。区分聊天模型视觉能力与生图模型能力。
+- [x] 对实际支持 vision + tool 的路线开启组合能力；不支持的路线明确提示/返回可继续的结果，不静默换模型或丢参考图。区分聊天模型视觉能力与生图模型能力。（证据：native 侧 v6 投影对全部 wire format 接受有界图片 parts 且 `supports_request` 已按路由放行（2026-11-02 门控改动）；renderer `ai-gateway.ts` 的 gateway-preflight 以 `route.vision` 与独立 `model.supportsVision` 两套事实前置判定，图片轮次在无 vision 路线明确以 `route-vision-disabled` 失败并返回可继续结果，不静默换模型或丢图；生图能力仍由 `image-provider` 阶段单独报告，二者未混用。真实 provider 下的组合实测归 E。）
 - [x] 新增安装状态查询薄入口（`suite_package_status`），读取既有 app-owned job，并绑定当前实例与已授权 operation 身份；只回必要阶段、结果、错误与 suiteId，不泄露其他宠的私有数据（不含 payload 路径、origin、instance 等路由证据；与外部 CLI 读同一 install-jobs 事实源）。
 - [x] 安装 pending 保留同一 operationId，轮询有界（共享每任务 16 次应用工具调用预算，工具描述要求克制轮询）；聊天结束/重启后允许授权用户查原任务结果（job 持久化于 install-jobs，重启后可查终态），不盲重投（缺 job 返回 `install-job-not-found`）。提交成功不表示切宠或视觉效果已经验收。
+
+2026-11-02（附件交接设计定稿，供下一轮实施）：已有基础——聊天附件经 `chat_write_image_attachment_file` 落盘于 AppLocalData/chat/attachments/<session>/<attachmentId>.<ext>，读取侧 `resolve_chat_attachment_read_path` 已有 storageRef 前缀/逃逸校验；`LocalContext.preferences_root` = AppLocalData 根可直接组合该根。定稿：新增第 22 个应用工具 `authoring_attach_image`（native 本地执行，写作者 workspace，无确认卡——与 file tools 同级）——参数 `attachmentId` + `storageRef`（必须以 `chat/attachments/` 开头且文件名 `<attachmentId>.<ext>` 匹配，扩展名限 png/jpeg/webp）；读源 ≤8 MiB，算 SHA-256，原子写 `<workspace>/authoring/inputs/<attachmentId>.<ext>`（已存在同 hash 幂等复用，不同则 `artifact-conflict` 不覆盖）；返回 `{ok,code,attachmentId,artifactPath,sha256,bytes,mediaType}` 作为可核对 artifact 身份，不回 base64、不回绝对路径之外的私有资产。配套：`skill_run` 增加 `inputs`（workspace 相对路径列表，快照时校验在 workspace 内并拷入 run 目录），完成"附件 → 工程 → 脚本消费"的交接；worker 合同、审计 summary（target=attachmentId）、Rust 负例（逃逸/非白名单/超限/冲突）同批交付。"有界查看"限于模型已有视觉路线（bullet 3 证据）与后续轮次把工程图片作为附件注入，本轮不引入工具结果内嵌图片。
 
 **验收**：真实图片 + 至少一次工具调用同轮成功；超大/不支持图片与 tool capability 缺失如实失败；包安装 committed/failed/pending/失联均能区别，状态查询无重复安装。外部 CLI 与内置工具读取同一安装事实。
 
