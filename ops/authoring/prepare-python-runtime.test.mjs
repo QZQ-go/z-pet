@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { zipSync } from "fflate";
-import { parseProbeOutput, preparePythonRuntime, resolvePythonTarget, validateArchiveEntries } from "./prepare-python-runtime.mjs";
+import { downloadBounded, parseProbeOutput, preparePythonRuntime, resolvePythonTarget, validateArchiveEntries } from "./prepare-python-runtime.mjs";
 
 const execFileAsync = promisify(execFile);
 const directories = [];
@@ -115,6 +116,29 @@ describe("managed Python build preparation", () => {
     expect(() => resolvePythonTarget({ targetTriple: "x86_64-apple-darwin" })).toThrow("Unsupported managed Python target");
   });
 
+  it("follows the redirect release hosts answer with before hashing the bytes", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "zpet download "));
+    directories.push(directory);
+    const payload = Buffer.alloc(4096, 7);
+    const server = createServer((request, response) => {
+      if (request.url === "/asset") {
+        response.writeHead(200, { "content-length": String(payload.length) });
+        response.end(payload);
+        return;
+      }
+      response.writeHead(302, { location: "/asset" });
+      response.end();
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const destination = path.join(directory, "archive.tar.gz");
+      await downloadBounded(`http://127.0.0.1:${server.address().port}/release`, destination);
+      expect(await readFile(destination)).toEqual(payload);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
   it("reads probe output on both LF and Windows CRLF hosts", () => {
     expect(parseProbeOutput("13.0.0\n3.12.16\n")).toEqual({ pillow: "13.0.0", python: "3.12.16" });
     expect(parseProbeOutput("13.0.0\r\n3.12.16\r\n")).toEqual({ pillow: "13.0.0", python: "3.12.16" });
@@ -160,7 +184,8 @@ describe("managed Python build preparation", () => {
       debugSymbols: { files: 1, bytes: 13 },
     });
     const tree = prepared.directory;
-    expect(await readdir(path.join(tree, "lib/python3.12/site-packages"))).toEqual(["PIL", "README.txt", "pillow-13.0.0.dist-info"]);
+    // NTFS and APFS sort directory listings differently, so compare as sets.
+    expect((await readdir(path.join(tree, "lib/python3.12/site-packages"))).sort()).toEqual(["PIL", "README.txt", "pillow-13.0.0.dist-info"]);
     expect(await readdir(path.join(tree, "lib/python3.12"))).not.toContain("ensurepip");
     expect(await readFile(path.join(tree, "lib/python3.12/site-packages/PIL/_imaging.so"))).toEqual(Buffer.from("fixture native module"));
     expect(prepared.manifest.packages).toEqual([{
@@ -190,7 +215,7 @@ describe("managed Python build preparation", () => {
       "Lib/site-packages/pip-26.2.2.dist-info",
     ]);
     expect(await readdir(prepared.directory)).not.toContain("python312.pdb");
-    expect(await readdir(path.join(prepared.directory, "Lib/site-packages"))).toEqual(["PIL", "README.txt", "pillow-13.0.0.dist-info"]);
+    expect((await readdir(path.join(prepared.directory, "Lib/site-packages"))).sort()).toEqual(["PIL", "README.txt", "pillow-13.0.0.dist-info"]);
     expect(prepared.manifest.executable).toBe("python.exe");
   });
 

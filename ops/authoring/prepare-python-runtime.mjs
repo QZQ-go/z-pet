@@ -47,18 +47,39 @@ async function fileSha256(filename) {
   return hash.digest("hex");
 }
 
-async function downloadBounded(url, destination) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(300_000), redirect: "error" });
-  if (!response.ok || !response.body) throw new Error(`Download failed: HTTP ${response.status} for ${url}`);
-  if (Number(response.headers.get("content-length")) > MAX_ARCHIVE_BYTES) throw new Error("Download exceeds the size limit");
-  let bytes = 0;
-  const bounded = new Transform({
-    transform(chunk, _encoding, callback) {
-      bytes += chunk.length;
-      callback(bytes > MAX_ARCHIVE_BYTES ? new Error("Download exceeds the size limit") : null, chunk);
-    },
-  });
-  await pipeline(Readable.fromWeb(response.body), bounded, createWriteStream(destination, { flags: "wx", mode: 0o600 }));
+// GitHub release assets and PyPI wheel files always answer with a redirect, so
+// the download must follow it; the pinned SHA-256, not the URL, decides whether
+// the bytes are accepted. The 45 MB archive needs minutes on a slow link, so the
+// limit is a stall timeout plus an overall cap instead of a fixed total timeout.
+const DOWNLOAD_STALL_MS = 120_000;
+const DOWNLOAD_TOTAL_MS = 900_000;
+
+export async function downloadBounded(url, destination) {
+  const controller = new AbortController();
+  const total = setTimeout(() => controller.abort(new Error("Download exceeded the time limit")), DOWNLOAD_TOTAL_MS);
+  let stall;
+  const extend = () => {
+    clearTimeout(stall);
+    stall = setTimeout(() => controller.abort(new Error("Download stalled")), DOWNLOAD_STALL_MS);
+  };
+  extend();
+  try {
+    const response = await fetch(url, { signal: controller.signal, redirect: "follow" });
+    if (!response.ok || !response.body) throw new Error(`Download failed: HTTP ${response.status} for ${url}`);
+    if (Number(response.headers.get("content-length")) > MAX_ARCHIVE_BYTES) throw new Error("Download exceeds the size limit");
+    let bytes = 0;
+    const bounded = new Transform({
+      transform(chunk, _encoding, callback) {
+        bytes += chunk.length;
+        extend();
+        callback(bytes > MAX_ARCHIVE_BYTES ? new Error("Download exceeds the size limit") : null, chunk);
+      },
+    });
+    await pipeline(Readable.fromWeb(response.body), bounded, createWriteStream(destination, { flags: "wx", mode: 0o600 }));
+  } finally {
+    clearTimeout(total);
+    clearTimeout(stall);
+  }
 }
 
 // Wheel URLs carry a content-hashed path that cannot be derived from a
