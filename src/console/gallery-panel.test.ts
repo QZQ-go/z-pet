@@ -1108,7 +1108,7 @@ describe("gallery-panel", () => {
 		);
 		const galleryLibrary = root.querySelector<HTMLElement>("[data-gallery-library]");
 
-		// 默认「用户资产」视图没有用户图片：展示套组空态与上传主动作。
+		// 显式切到「用户资产」后没有用户图片：展示套组空态与上传主动作。
 		expect(galleryPanel).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(root.querySelector("[data-gallery-toolbar]")).not.toBeNull();
@@ -1171,7 +1171,7 @@ describe("gallery-panel", () => {
 				.querySelector('[data-console-nav="gallery"]')
 				?.getAttribute("aria-current"),
 		).toBe("page");
-		// 上传后的新图落在默认「用户资产」视图；切到全部图片可见系统素材共存。
+		// 当前「用户资产」视图保留上传后的新图；切到全部图片可见系统素材共存。
 		expect(
 			root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]'),
 		).toHaveLength(1);
@@ -2337,9 +2337,19 @@ describe("gallery-panel", () => {
 		});
 
 		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
-		openGalleryPanel(root);
+		openGalleryPanelDefault(root);
 
-		// 默认来源是「用户资产」。
+		// 首次进入默认展示当前套组的全部来源（ZP-2026-0126）。
+		expect(
+			root.querySelector<HTMLSelectElement>("[data-gallery-source-filter]")?.value,
+		).toBe("all");
+		expect(
+			root.querySelector("[data-gallery-list-summary]")?.textContent,
+		).toContain("全部图片");
+
+		switchGallerySource(root, "user");
+
+		// 显式切到「用户资产」后只保留用户图片。
 		expect(
 			root.querySelector<HTMLSelectElement>("[data-gallery-source-filter]")?.value,
 		).toBe("user");
