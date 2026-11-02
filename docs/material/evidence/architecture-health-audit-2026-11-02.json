@@ -1,0 +1,298 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-02",
+  "timezone": "Asia/Shanghai",
+  "branch": "dev",
+  "commit": "98f952814ed020bd4b97aee3ab997aca7a9d4a6f",
+  "priorAuditCommit": "22d7959542db72c341ff4b991cec6cc3f475980a",
+  "reviewOnly": true,
+  "productionCodeModified": false,
+  "findings": [
+    {
+      "id": "S1",
+      "priority": "P1",
+      "file": "src/state/pet-preferences-bootstrap.ts",
+      "lines": [
+        637,
+        638
+      ],
+      "method": "current bootstrap + real operations/service + fake repository engine + in-memory asset driver",
+      "schedule": [
+        "read rev1 with inline PNG",
+        "hold writeAssetFile",
+        "writer B commits dark at rev2 and reader catches up",
+        "release image write",
+        "old whole-library candidate commits at rev3"
+      ],
+      "observed": {
+        "bootstrapStatus": "ready",
+        "storedTheme": "light",
+        "revision": 3
+      },
+      "limitation": "only pending inline-image migration paths"
+    },
+    {
+      "id": "S2",
+      "priority": "P2",
+      "file": "src/backup/backup-service.ts",
+      "lines": [
+        259,
+        260
+      ],
+      "method": "real backup -> operations -> service -> fake engine; delayed original commit response",
+      "schedule": [
+        "backup commit receipt rev1 held",
+        "writer B commits dark rev2 and service catches up",
+        "release rev1 receipt",
+        "credential finalize fails",
+        "rollback uses shared service rev2"
+      ],
+      "observed": {
+        "delayedImportReceipt": 1,
+        "canonicalBeforeResponse": 2,
+        "finalRevision": 3,
+        "finalTheme": "light",
+        "message": "备份导入失败，更改已撤回。请检查存储空间后重试。"
+      },
+      "limitation": "requires concurrent write plus post-commit failure"
+    },
+    {
+      "id": "S3",
+      "priority": "P2",
+      "file": "src/state/pet-preferences-repository-service.ts",
+      "lines": [
+        156,
+        178
+      ],
+      "method": "real service with controlled asynchronous repository",
+      "observed": {
+        "canonicalRevision": 2,
+        "publishedRevision": 1,
+        "publishedValue": 10,
+        "loadCalls": 1
+      },
+      "priorFinding": "2026-10-24 R2",
+      "limitation": "next revision event or focus/visible reload can recover"
+    },
+    {
+      "id": "C1",
+      "priority": "P2",
+      "file": "src/chat/pet-chat-app.ts",
+      "lines": [
+        3416,
+        3432
+      ],
+      "method": "Vite SSR + JSDOM + actual app/store + deferred appendUserMessage",
+      "schedule": [
+        "submit A",
+        "hold user message persistence",
+        "switch to suite B",
+        "release persistence"
+      ],
+      "observed": {
+        "sendDisabled": true,
+        "stopPresent": false,
+        "responderCalls": 0,
+        "userMessagePersisted": true
+      }
+    },
+    {
+      "id": "C2",
+      "priority": "P2",
+      "file": "src/chat/pet-chat-app.ts",
+      "lines": [
+        1328,
+        1335
+      ],
+      "method": "Vite SSR + JSDOM + actual app/store + reordered listSessions",
+      "observed": {
+        "before": [
+          "new-C",
+          "C"
+        ],
+        "after": [
+          "new-C",
+          "new-B",
+          "C",
+          "B"
+        ]
+      },
+      "limitation": "no demonstrated old-suite history sent to new-suite model"
+    },
+    {
+      "id": "N1",
+      "priority": "P2",
+      "file": "src-tauri/src/commands/ai/pi_transport.rs",
+      "lines": [
+        1521,
+        1523
+      ],
+      "method": "extract unchanged valid_tool_result/reply_tool bodies; replace process stdin with memory duplex",
+      "observed": [
+        {
+          "code": "permission-denied",
+          "envelopeValid": true,
+          "viewImage": "Err(provider-unavailable)",
+          "analyzeImage": "Ok"
+        },
+        {
+          "code": "not-found",
+          "envelopeValid": true,
+          "viewImage": "Err(provider-unavailable)",
+          "analyzeImage": "Ok"
+        },
+        {
+          "code": "unsupported-image-format",
+          "envelopeValid": true,
+          "viewImage": "Err(provider-unavailable)",
+          "analyzeImage": "Ok"
+        }
+      ],
+      "limitation": "isolated native function probe, not real-provider E2E"
+    },
+    {
+      "id": "N2",
+      "priority": "P2",
+      "file": "src-tauri/src/commands/assistant/images.rs",
+      "lines": [
+        120,
+        126
+      ],
+      "method": "direct include of current images.rs; file-read adapter stub; actual image encoder",
+      "observed": {
+        "source": "RGB PNG 4096x32",
+        "declaredMime": "image/png",
+        "magic": [
+          "ff",
+          "d8",
+          "ff"
+        ],
+        "actualFormat": "Jpeg"
+      },
+      "limitation": "provider-specific handling not measured"
+    }
+  ],
+  "dependencyGraph": [
+    {
+      "revision": "22d7959542db72c341ff4b991cec6cc3f475980a",
+      "modules": 395,
+      "sourceLines": 111071,
+      "valueEdges": 1241,
+      "valueScc": [],
+      "typeInclusiveSccSizes": [
+        22,
+        8,
+        3,
+        3,
+        2,
+        2,
+        2,
+        2
+      ],
+      "reverseEdges": [
+        [
+          "src/runtime/action-preview-session.ts",
+          "src/pet-app/layout.ts"
+        ],
+        [
+          "src/state/pet-preferences-bootstrap.ts",
+          "src/pet-app/runtime-environment.ts"
+        ],
+        [
+          "src/state/pet-preferences-service-operations.ts",
+          "src/gallery/pet-gallery-usage.ts"
+        ],
+        [
+          "src/state/pet-preferences-service-operations.ts",
+          "src/gallery/pet-gallery-batch-deletion.ts"
+        ],
+        [
+          "src/state/pet-preferences-service.ts",
+          "src/gallery/pet-gallery-usage.ts"
+        ],
+        [
+          "src/state/pet-preferences-service.ts",
+          "src/gallery/pet-gallery-batch-deletion.ts"
+        ]
+      ]
+    },
+    {
+      "revision": "98f952814ed020bd4b97aee3ab997aca7a9d4a6f",
+      "modules": 414,
+      "sourceLines": 117302,
+      "valueEdges": 1286,
+      "valueScc": [],
+      "typeInclusiveSccSizes": [
+        22,
+        8,
+        3,
+        3,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "reverseEdges": [
+        [
+          "src/runtime/action-preview-session.ts",
+          "src/pet-app/layout.ts"
+        ],
+        [
+          "src/state/pet-preferences-bootstrap.ts",
+          "src/pet-app/runtime-environment.ts"
+        ],
+        [
+          "src/state/pet-preferences-service-operations.ts",
+          "src/gallery/pet-gallery-usage.ts"
+        ],
+        [
+          "src/state/pet-preferences-service-operations.ts",
+          "src/gallery/pet-gallery-batch-deletion.ts"
+        ],
+        [
+          "src/state/pet-preferences-service.ts",
+          "src/gallery/pet-gallery-usage.ts"
+        ],
+        [
+          "src/state/pet-preferences-service.ts",
+          "src/gallery/pet-gallery-batch-deletion.ts"
+        ]
+      ]
+    }
+  ],
+  "checks": {
+    "vitest": {
+      "filesPassed": 402,
+      "testsPassed": 5638,
+      "skipped": 1
+    },
+    "build": "passed; Pi + tsc + Vite; 570.24 kB console chunk warning",
+    "docsCheck": "passed before and after report/evidence/index addition",
+    "cargo": {
+      "unitPassed": 634,
+      "integrationPassed": 5,
+      "ignored": 11,
+      "failed": 0
+    },
+    "npmAudit": "inconclusive: bulk request failed; fallback quick endpoint HTTP 400"
+  },
+  "limitations": [
+    "No production source changes or real user data access",
+    "No Windows/DComp desktop E2E this turn",
+    "No actual updater installation or release",
+    "No paid provider requests",
+    "No completed dependency vulnerability audit",
+    "No sustained performance measurement",
+    "Not a complete closeout review of prior 20 findings"
+  ],
+  "ephemeralEvidence": {
+    "note": "Temporary paths are not permanent evidence; findings and methods retained in this JSON/report. JS probes ran in memory via stdin.",
+    "nativeHarnessDirectory": "/var/folders/fr/wgqzmv_d4ln5xrtzq4xxhx780000gn/T/zpet-native-review-20261102-deysc_r9/",
+    "gateLogs": [
+      "/tmp/zpet-review-vitest-20261102.log",
+      "/tmp/zpet-review-build-20261102.log",
+      "/tmp/zpet-review-cargo-20261102.log"
+    ]
+  }
+}
