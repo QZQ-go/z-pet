@@ -142,7 +142,26 @@ const SECRET_KEY_PATTERN =
 	/(api[-_ ]?key|authorization|token|secret|credential|password)/i;
 const SENSITIVE_VALUE_PATTERN =
 	/(Bearer\s+[A-Za-z0-9._~+/-]+=*|sk-[A-Za-z0-9_-]{8,})/i;
-const LOCAL_PATH_PATTERN = /(?:\/Users\/|\/home\/|[A-Za-z]:\\)[^\s]+/;
+// Windows drive letter must not be preceded by another letter, so "https://"
+// never matches while "C:/Users" does.
+const LOCAL_PATH_PATTERN =
+	/(?<![A-Za-z])(?:\\\\[^\\\s]+\\[^\\\s]*|\/Users\/|\/home\/|[A-Za-z]:[\\/])[^\s]*/;
+const URL_USERINFO_PATTERN = /:\/\/[^\s/?]*@[^\s/?]+/;
+// key:value / key=value with a secret-like key at a boundary: covers header
+// style ("api_key: v"), URL query ("?api_key=v"), and delimited forms.
+const SECRET_ASSIGNMENT_PATTERN =
+	/(?:^|[\s?&;,])(?:api[-_ ]?key|authorization|token|secret|credential|password|passcode)\s*[:=]\s*[^\s,;&]+/i;
+const DATA_URL_PATTERN = /data:[a-z0-9.+/-]+;base64,[a-z0-9+/=]+/i;
+
+function matchesSensitiveTextPattern(value: string): boolean {
+	return (
+		SENSITIVE_VALUE_PATTERN.test(value) ||
+		LOCAL_PATH_PATTERN.test(value) ||
+		URL_USERINFO_PATTERN.test(value) ||
+		SECRET_ASSIGNMENT_PATTERN.test(value) ||
+		DATA_URL_PATTERN.test(value)
+	);
+}
 
 function createDefaultDiagnosticId(): string {
 	const random = globalThis.crypto?.randomUUID?.();
@@ -187,7 +206,7 @@ function truncateUtf16(value: string, maxLength: number): string {
 }
 
 function sanitizeText(value: string, maxLength = 200): string {
-	if (SENSITIVE_VALUE_PATTERN.test(value) || LOCAL_PATH_PATTERN.test(value)) {
+	if (matchesSensitiveTextPattern(value)) {
 		return "redacted";
 	}
 
@@ -210,8 +229,7 @@ function sanitizePayloadValue(
 
 	if (
 		SECRET_KEY_PATTERN.test(key) ||
-		SENSITIVE_VALUE_PATTERN.test(value) ||
-		LOCAL_PATH_PATTERN.test(value)
+		matchesSensitiveTextPattern(value)
 	) {
 		return "[redacted]";
 	}
@@ -816,10 +834,14 @@ export async function createLocalDiagnosticCopy({
 	const rendererEvents = store.listRecent(100);
 	let nativeEvents: LocalDiagnosticEvent[] = [];
 	let nativeStatus: "ok" | "unavailable" = "ok";
+	let nativeCoverage: DiagnosticsListCoverage | undefined;
+	let sinkHealth: DiagnosticsSinkHealth | null = null;
 	let diagnosticsDatabase: DiagnosticsRetentionStatus | { status: "unavailable" };
 
 	try {
-		nativeEvents = await listNativeLocalDiagnosticEvents(100, invoke);
+		const outcome = await listNativeDiagnosticsOutcome(100, invoke);
+		nativeEvents = outcome.events;
+		nativeCoverage = outcome.coverage;
 	} catch {
 		nativeStatus = "unavailable";
 	}
@@ -827,6 +849,41 @@ export async function createLocalDiagnosticCopy({
 		diagnosticsDatabase = await readNativeDiagnosticsRetentionStatus(invoke);
 	} catch {
 		diagnosticsDatabase = { status: "unavailable" };
+	}
+	sinkHealth = await readNativeDiagnosticsSinkHealth(invoke);
+
+	const notes: string[] = [];
+	if (
+		nativeCoverage &&
+		!nativeCoverage.sqliteAvailable &&
+		nativeStatus === "ok"
+	) {
+		notes.push(
+			"native SQLite 查询失败：事件仅来自进程内 fallback，可能不完整。",
+		);
+	}
+	if (nativeCoverage?.truncated) {
+		notes.push(
+			`native 事件超出查询限额：本次返回 ${nativeCoverage.returnedCount} / 可见 ${nativeCoverage.availableCount} 条。`,
+		);
+	}
+	if (sinkHealth) {
+		if (sinkHealth.state === "degraded") {
+			notes.push(
+				`诊断存储降级（${sinkHealth.storageMode}）：缓冲 ${sinkHealth.bufferedCount} 条，待重放 ${sinkHealth.replayPendingCount} 条。`,
+			);
+		}
+		if (sinkHealth.droppedCount > 0) {
+			notes.push(
+				`fallback 溢出丢弃 ${sinkHealth.droppedCount} 条（${sinkHealth.firstDroppedAt ?? "?"} ~ ${sinkHealth.lastDroppedAt ?? "?"}）；droppedCount=0 仅代表当前可观测窗口无确认丢失。`,
+			);
+		}
+		if (sinkHealth.maintenanceState) {
+			notes.push(`诊断存储维护告警：${sinkHealth.maintenanceState}。`);
+		}
+	}
+	if (rendererEvents.length === 0 && nativeEvents.length === 0) {
+		notes.push("当前没有读到最近本机诊断事件。");
 	}
 
 	return JSON.stringify(
@@ -842,12 +899,11 @@ export async function createLocalDiagnosticCopy({
 				status: nativeStatus,
 				eventCount: nativeEvents.length,
 				events: nativeEvents,
+				coverage: nativeCoverage,
 			},
+			sinkHealth,
 			diagnosticsDatabase,
-			notes:
-				rendererEvents.length === 0 && nativeEvents.length === 0
-					? ["当前没有读到最近本机诊断事件。"]
-					: [],
+			notes,
 		},
 		null,
 		2,

@@ -369,12 +369,87 @@ fn contains_local_path(value: &str) -> bool {
         return true;
     }
 
+    // Windows drive path in either slash direction: X:\ or X:/. The drive
+    // letter must not be preceded by another letter so scheme separators in
+    // "https://" never match.
     let bytes = value.as_bytes();
-    bytes.windows(3).any(|window| {
-        window[0].is_ascii_alphabetic()
-            && window[1] == b':'
-            && (window[2] == b'\\' || window[2] == b'/')
-    })
+    for index in 0..bytes.len().saturating_sub(2) {
+        let boundary_ok = index == 0 || !bytes[index - 1].is_ascii_alphabetic();
+        if boundary_ok
+            && bytes[index].is_ascii_alphabetic()
+            && bytes[index + 1] == b':'
+            && (bytes[index + 2] == b'\\' || bytes[index + 2] == b'/')
+        {
+            return true;
+        }
+    }
+
+    // UNC path: \\server\share\... anywhere in the text.
+    value.contains("\\\\")
+}
+
+fn contains_url_userinfo(value: &str) -> bool {
+    // scheme://user:pass@host — any credentials in the authority component.
+    value.contains("://")
+        && value
+            .split("://")
+            .skip(1)
+            .any(|rest| rest.contains('@') && rest.split(['/', '?', '#']).next().is_some_and(|authority| authority.contains('@')))
+}
+
+const SECRET_ASSIGNMENT_KEYS: [&str; 9] = [
+    "apikey",
+    "api-key",
+    "api_key",
+    "authorization",
+    "token",
+    "secret",
+    "credential",
+    "password",
+    "passcode",
+];
+
+fn contains_secret_assignment(value: &str) -> bool {
+    // key:value / key=value with a secret-like key at a boundary: covers
+    // header style ("api_key: v"), URL query ("?api_key=v") and delimited
+    // forms; inner words like "notoken" never match.
+    let lowered = value.to_ascii_lowercase();
+    for key in SECRET_ASSIGNMENT_KEYS {
+        let mut search_from = 0;
+        while let Some(found) = lowered[search_from..].find(key) {
+            let absolute = search_from + found;
+            let boundary_ok =
+                absolute == 0 || !lowered.as_bytes()[absolute - 1].is_ascii_alphanumeric();
+            let after = &lowered[absolute + key.len()..];
+            let after_trimmed = after.trim_start_matches([' ', '\t']);
+            let separator_present =
+                after_trimmed.starts_with(':') || after_trimmed.starts_with('=');
+
+            if boundary_ok && separator_present {
+                let separator_len = after_trimmed.chars().next().map_or(1, char::len_utf8);
+                let value_part = after_trimmed[separator_len..]
+                    .trim_start_matches([' ', '\t']);
+                if value_part
+                    .chars()
+                    .next()
+                    .is_some_and(|character| !character.is_whitespace())
+                {
+                    return true;
+                }
+            }
+
+            search_from = absolute + key.len();
+        }
+    }
+
+    false
+}
+
+fn contains_data_url(value: &str) -> bool {
+    // Inline binary payloads: data:<mime>;base64,<payload>.
+    value
+        .split_whitespace()
+        .any(|token| token.starts_with("data:") && token.contains(";base64,"))
 }
 
 fn truncate_utf8(value: &str, max_bytes: usize) -> &str {
@@ -399,7 +474,12 @@ fn truncate_utf8_owned(value: String, max_bytes: usize) -> String {
 }
 
 fn sanitize_text(value: &str, max_bytes: usize) -> String {
-    if contains_local_path(value) || contains_bearer_token(value) || contains_openai_like_key(value)
+    if contains_local_path(value)
+        || contains_bearer_token(value)
+        || contains_openai_like_key(value)
+        || contains_url_userinfo(value)
+        || contains_secret_assignment(value)
+        || contains_data_url(value)
     {
         return "redacted".to_string();
     }
@@ -454,7 +534,12 @@ fn sanitize_payload_object(object: Map<String, Value>, depth: usize) -> Map<Stri
 }
 
 fn sanitize_payload_text(value: &str) -> String {
-    if contains_local_path(value) || contains_bearer_token(value) || contains_openai_like_key(value)
+    if contains_local_path(value)
+        || contains_bearer_token(value)
+        || contains_openai_like_key(value)
+        || contains_url_userinfo(value)
+        || contains_secret_assignment(value)
+        || contains_data_url(value)
     {
         "[redacted]".to_string()
     } else {
@@ -1320,5 +1405,124 @@ mod tests {
             .expect("native events should carry the process run id");
         assert!(run_id.starts_with("run-"), "unexpected run id {run_id}");
         assert_eq!(run_id, crate::commands::diagnostics_context::run_id());
+    }
+
+    #[derive(serde::Deserialize)]
+    struct RedactionFixtures {
+        #[serde(rename = "textCases")]
+        text_cases: Vec<RedactionTextCase>,
+        #[serde(rename = "scalarPayloadCases")]
+        scalar_payload_cases: Vec<RedactionPayloadCase>,
+        #[serde(rename = "nestedPayloadCases")]
+        nested_payload_cases: Vec<RedactionPayloadCase>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct RedactionTextCase {
+        id: String,
+        text: String,
+        #[serde(rename = "mustNotContain", default)]
+        must_not_contain: Vec<String>,
+        #[serde(rename = "mustContain", default)]
+        must_contain: Vec<String>,
+        #[serde(rename = "maxUtf8Bytes")]
+        max_utf8_bytes: Option<usize>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct RedactionPayloadCase {
+        id: String,
+        payload: serde_json::Value,
+        #[serde(rename = "mustNotContain", default)]
+        must_not_contain: Vec<String>,
+        #[serde(rename = "mustContain", default)]
+        must_contain: Vec<String>,
+    }
+
+    fn redaction_fixtures() -> RedactionFixtures {
+        serde_json::from_str(include_str!(
+            "../../../contracts/diagnostics-redaction-fixtures.v1.json"
+        ))
+        .expect("redaction fixtures should parse")
+    }
+
+    #[test]
+    fn shared_text_fixtures_are_redacted() {
+        for case in redaction_fixtures().text_cases {
+            let sanitized = sanitize_text(&case.text, MESSAGE_MAX_BYTES);
+
+            for forbidden in &case.must_not_contain {
+                assert!(
+                    !sanitized.contains(forbidden.as_str()),
+                    "case {} leaked {forbidden:?} in {sanitized:?}",
+                    case.id
+                );
+            }
+            for required in &case.must_contain {
+                assert!(
+                    sanitized.contains(required.as_str()),
+                    "case {} lost {required:?} in {sanitized:?}",
+                    case.id
+                );
+            }
+            if let Some(max_utf8_bytes) = case.max_utf8_bytes {
+                assert!(
+                    sanitized.len() <= max_utf8_bytes,
+                    "case {} exceeded byte budget: {}",
+                    case.id,
+                    sanitized.len()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn shared_scalar_payload_fixtures_are_redacted() {
+        for case in redaction_fixtures().scalar_payload_cases {
+            let sanitized = enforce_payload_budget(sanitize_payload_value(None, case.payload.clone(), 0));
+            let serialized = serde_json::to_string(&sanitized)
+                .expect("sanitized payload should serialize");
+
+            for forbidden in &case.must_not_contain {
+                assert!(
+                    !serialized.contains(forbidden.as_str()),
+                    "case {} leaked {forbidden:?} in {serialized}",
+                    case.id
+                );
+            }
+            for required in &case.must_contain {
+                assert!(
+                    serialized.contains(required.as_str()),
+                    "case {} lost {required:?} in {serialized}",
+                    case.id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn shared_nested_payload_fixtures_are_redacted() {
+        // Nested JSON payloads only cross the native boundary; the renderer
+        // store never accepts them.
+        for case in redaction_fixtures().nested_payload_cases {
+            let sanitized = enforce_payload_budget(sanitize_payload_value(None, case.payload.clone(), 0));
+            let serialized = serde_json::to_string(&sanitized)
+                .expect("sanitized payload should serialize");
+
+            for forbidden in &case.must_not_contain {
+                assert!(
+                    !serialized.contains(forbidden.as_str()),
+                    "case {} leaked {forbidden:?} in {serialized}",
+                    case.id
+                );
+            }
+            for required in &case.must_contain {
+                assert!(
+                    serialized.contains(required.as_str()),
+                    "case {} lost {required:?} in {serialized}",
+                    case.id
+                );
+            }
+        }
     }
 }

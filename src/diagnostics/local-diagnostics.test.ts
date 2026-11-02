@@ -754,6 +754,79 @@ describe("local diagnostics", () => {
 		expect(summary.notes).toContain("维护操作告警：vacuum-failed");
 	});
 
+	it("surfaces storage degradation and coverage limits in the copy report", async () => {
+		const store = createLocalDiagnosticStore({
+			createId: () => "renderer-event-degraded",
+			now: () => new Date("2026-11-03T00:00:00.000Z"),
+		});
+		store.append({
+			source: "renderer",
+			surface: "console",
+			category: "renderer-error",
+			severity: "error",
+			message: "boom",
+		});
+
+		const copy = await createLocalDiagnosticCopy({
+			surface: "console",
+			store,
+			generatedAt: "2026-11-03T00:00:01.000Z",
+			invoke: async <T>(command: string) => {
+				if (command === "diagnostics_retention_status") {
+					throw new Error("database unavailable");
+				}
+				if (command === "diagnostics_sink_health") {
+					return {
+						state: "degraded",
+						storageMode: "memory-fallback",
+						lastWriteFailureAt: "2026-11-03T00:00:00Z",
+						lastRecoveryAt: null,
+						bufferedCount: 3,
+						droppedCount: 2,
+						firstDroppedAt: "2026-11-02T00:00:00Z",
+						lastDroppedAt: "2026-11-02T01:00:00Z",
+						replayPendingCount: 3,
+						maintenanceState: null,
+						generation: 4,
+						counterScope: "process-generation",
+					} as T;
+				}
+
+				return {
+					events: [],
+					coverage: {
+						requestedLimit: 100,
+						returnedCount: 0,
+						availableCount: 150,
+						sqliteAvailable: false,
+						fallbackBuffered: 3,
+						truncated: true,
+					},
+				} as T;
+			},
+		});
+		const parsed = JSON.parse(copy);
+
+		expect(parsed.native.coverage).toMatchObject({
+			sqliteAvailable: false,
+			truncated: true,
+			availableCount: 150,
+		});
+		expect(parsed.sinkHealth).toMatchObject({
+			state: "degraded",
+			storageMode: "memory-fallback",
+			bufferedCount: 3,
+		});
+		expect(parsed.notes).toEqual(
+			expect.arrayContaining([
+				"native SQLite 查询失败：事件仅来自进程内 fallback，可能不完整。",
+				"native 事件超出查询限额：本次返回 0 / 可见 150 条。",
+				expect.stringContaining("诊断存储降级（memory-fallback）"),
+				expect.stringContaining("fallback 溢出丢弃 2 条"),
+			]),
+		);
+	});
+
 	it("maps view query values to diagnostic surfaces", () => {
 		expect(resolveDiagnosticSurfaceFromView(null)).toBe("main");
 		expect(resolveDiagnosticSurfaceFromView("console")).toBe("console");
