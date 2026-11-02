@@ -16,6 +16,7 @@
 | 制作桌宠、继续创作工程或维护制作方法 | [公共制作 skill](../.agents/skills/zpet-character-production/SKILL.md)、[创作工程规范](./product/桌宠创作工程规范.md) | 公共方法在 `.agents/skills/`；应用与个人副本由同步脚本产生 |
 | 修改素材生产工具链 z-pet-tool | [architecture/assets/zpet-hatch-authoring-pipeline.done.md](./architecture/assets/zpet-hatch-authoring-pipeline.done.md) | 独立仓库 `QZQ/z-pet-tool`（2026-10 起不在本仓库内，无子模块） |
 | 查当前任务（开发 / bug / 调研 / 治理） | [tasks/INDEX.md](./tasks/INDEX.md)、[tasks/README.md](./tasks/README.md) | 按任务文档指定；任务用 `ZP-YYYY-NNNN` ID 检索 |
+| 本机诊断、错误日志、崩溃与低敏报告 | [当前诊断架构](./architecture/local-diagnostics.done.md)、[ZP-2026-0162 开发方案](./tasks/ready/ZP-2026-0162-local-diagnostics-reliability-and-lifecycle.md) | `src/diagnostics/`、`src-tauri/src/commands/diagnostics.rs`、`diagnostics_database/`、`src-tauri/src/lib.rs`；实施范围与现状分开阅读 |
 | 查事件留痕与审计 | [records/README.md](./records/README.md) | `rg "ZP-2026-NNNN" docs/records/` |
 | 查全局决策（ADR） | [KB/decisions/README.md](./KB/decisions/README.md) | - |
 | 查外部调查与原始物料 | [material/README.md](./material/README.md)（存量调查见 [navigation/](./navigation/README.md)） | - |
@@ -48,6 +49,7 @@
 | Hatch / 桌宠生成路线、`.zpet` 生成后自动安装 | [architecture/assets/zpet-hatch-authoring-pipeline.done.md](./architecture/assets/zpet-hatch-authoring-pipeline.done.md)、[development/deferred/2026-06-10-hatch-skill-and-mcp-route.md](./development/deferred/2026-06-10-hatch-skill-and-mcp-route.md)、[design/hatch-generation-ui-design.md](./design/hatch-generation-ui-design.md) | 外部仓库 `QZQ/z-pet-tool`、[src/console/suite-panel.ts](../src/console/suite-panel.ts)、[src/suite/](../src/suite/)；`src/lab/` 仅保留为冻结的开发 fallback |
 | 右键菜单、缩放编辑入口 | [design/context-menu-ui-design.md](./design/context-menu-ui-design.md)、[design/resize-bottom-toolbar-design.md](./design/resize-bottom-toolbar-design.md)、[architecture/state/control-surface.done.md](./architecture/state/control-surface.done.md) | [src/pet-app/control-surface.ts](../src/pet-app/control-surface.ts)、[src/styles/pet-stage.css](../src/styles/pet-stage.css) |
 | Tauri 窗口、权限、原生命令、asset protocol | [architecture/host-shell-windowing.done.md](./architecture/host-shell-windowing.done.md) | [src/shell/](../src/shell/)、[src-tauri/tauri.conf.json](../src-tauri/tauri.conf.json)、[src-tauri/src/commands/](../src-tauri/src/commands/) |
+| 桌面发行、Gitea 首发、GitHub 后续接入、应用内更新 | [ZP-2026-0161 开发计划](./tasks/ready/ZP-2026-0161-gitea-first-release-distribution.md)、[发行门禁](./ops/release-checklist.md)、[受控更新通道](./ops/update-test-channel.md) | `ops/release/`、`src-tauri/tauri.conf.json`、`src-tauri/src/commands/app_update.rs`；计划目标与已实现配置分开阅读 |
 
 ## 避免误读
 

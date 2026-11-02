@@ -4,6 +4,8 @@
 > 建立：2026-10-30（ZP-2026-0112）
 > 适用范围：应用内更新的真实链路验收，不含正式发布决策
 
+> 2026-11-01 规划补充：[ZP-2026-0161](../tasks/ready/ZP-2026-0161-gitea-first-release-distribution.md) 规划公开 Gitea 发行页 / 版本资产与稳定静态 feed 分工，并后续接入 GitHub。本页“为什么不用 Gitea Release”解释的是 2026-10-30 选择静态更新清单的原因，不代表 Gitea 不能托管公开版本资产；当前线上状态须在实施时复核。
+
 ## 为什么不用 Gitea Release
 
 Gitea 1.27.3 没有实现 GitHub 的 `releases/latest/download/<asset>` 路由，且 `QZQ/z-pet` 是私有仓，匿名客户端拿不到资产。因此 z-pet 的更新清单不再走 Gitea Release：

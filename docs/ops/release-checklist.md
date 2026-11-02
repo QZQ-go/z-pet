@@ -5,6 +5,8 @@
 > 上次更新：2026-10-26（ZP-2026-0093 已验收：Pi 随包运行时 + 16 动作完整门禁，macOS arm64 / Windows x64 双平台通过；Linux 与安装器链路为不覆盖项）
 > 适用范围：任何面向公开渠道的 z-pet 发行（tag、安装包、Release 发布）
 
+> 2026-11-01 规划补充：Gitea 首发、GitHub 后接的开发范围见 [ZP-2026-0161](../tasks/ready/ZP-2026-0161-gitea-first-release-distribution.md)。本页下述源顺序与双源命令仍描述当前实现；新方案尚未落地，不可用这些命令推定 Gitea 单源发行已就绪。
+
 ## 桌面 updater 发行门禁（ZP-2026-0112）
 
 正式 Release 由维护者手工触发。提交、合并和 tag 不会上传正式资产或推进更新清单。完成 macOS Apple Silicon 与 Windows x64 受控构建后，把同一批已签名产物放入临时 artifact 目录，并运行：
