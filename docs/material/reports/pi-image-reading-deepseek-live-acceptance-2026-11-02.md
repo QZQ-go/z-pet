@@ -32,4 +32,4 @@ cargo test --lib real_vision_provider -- --ignored --test-threads=1
 
 ## 限制
 
-本轮真实 provider 验收仅覆盖 DeepSeek 的两种模型和 OpenAI Chat Completions 投影。token usage 与实际费用保持 unknown：Pi worker 协议没有 usage 帧，不能把缺失记为零。只测试了 macOS 主机上的 provider 调用；桌面聊天 UI 的隔离 WebView、Windows x64 和交互式系统文件选择器另由 ZP-2026-0159 的桌面验收覆盖，不能由这些 provider 测试代替。真实 provider 请求会产生少量服务用量。
+本轮真实 provider 验收仅覆盖 DeepSeek 的两种模型和 OpenAI Chat Completions 投影。token usage 与实际费用保持 unknown：Pi worker 协议没有 usage 帧，不能把缺失记为零。只测试了 macOS 主机上的 provider 调用；桌面聊天 UI 的两平台隔离 WebView 证据由 ZP-2026-0159 单独记录，Windows x64 见 [WebView 验收报告](./pi-image-reading-windows-webview-acceptance-2026-11-02.md)，不能由这些 provider 测试代替。交互式系统文件选择器不在本次 provider 或 WebView fixture 的覆盖范围。真实 provider 请求会产生少量服务用量。

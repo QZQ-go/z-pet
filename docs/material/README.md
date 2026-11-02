@@ -48,11 +48,13 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
+- [Z-Pet 图片读取 Windows x64 隔离 WebView 验收](./reports/pi-image-reading-windows-webview-acceptance-2026-11-02.md)：补齐 ZP-2026-0159 的 Windows 实机证据，覆盖直接看图、委托分析、外部文件授权 / 拒绝、附件引用、Stop 和重开持久化；记录 CLI 配置兼容与规范路径比较修复及隔离清理结果。
+
 - [Z-Pet 图片读取 DeepSeek 官方端点验收](./reports/pi-image-reading-deepseek-live-acceptance-2026-11-02.md)：以生产凭据解析与 `stream_impl` 通过三条合成图片路线，验证视觉主模型直接看图、文本主模型委托视觉分析及独立子调用；记录随机图内数字、图形事实、请求顺序与用量限制。
 
 - [OpenBitFun 诊断与错误日志调查](./reports/openbitfun-diagnostic-logging-research-2026-11-01.md)：固定 v1.0.8 / 当日 main，核对统一 logger、启动归档、崩溃恢复、FlowChat 有界队列与 ZIP 导出；对照 z-pet 的采集、关联和 fallback 缺口，明确上游导出并非统一脱敏；正式开发由 [ZP-2026-0162](../tasks/done/ZP-2026-0162-local-diagnostics-reliability-and-lifecycle.md) 承接，已实施完成并通过双平台验收。
 
-- [Agent 主动看图与 OpenBitFun 对标调查](./reports/agent-image-reading-openbitfun-research-2026-11-01.md)：从真实请求确认本地 PNG 被文本 `read` 拒绝，区分已有图片附件与缺失的图片工具结果链路；固定 OpenBitFun v1.0.8 / 当日 main，比较直接看图和独立视觉模型分析两条路线，记录实施建议，尚未实现。
+- [Agent 主动看图与 OpenBitFun 对标调查](./reports/agent-image-reading-openbitfun-research-2026-11-01.md)：从真实请求确认本地 PNG 被文本 `read` 拒绝，区分已有图片附件与当时缺失的图片工具结果链路；固定 OpenBitFun v1.0.8 / 当日 main，比较直接看图和独立视觉模型分析两条路线。后续实现与真实 provider / 双平台验收已由 ZP-2026-0159 完成交付。
 
 - [交互蓝图工作区验收历史（2026-09-04 – 2026-10-25）](./reports/blueprint-workspace-acceptance-history-2026-09-to-2026-10.md)：ZP-2026-0010 在 demo 验证与工作区建设阶段的 36 次逐项验收存档，含入口 URL、视口、DPR、度量与结论；长期规则已转出到工作区决策日志，本报告只作证据追溯。
 

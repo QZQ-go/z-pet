@@ -2,7 +2,7 @@
 
 核对日期：2026-11-01（Asia/Shanghai）。类型：client-derived，当前源码、用户提供的截图对应本机诊断、上游官方固定版本源码。本文记录事实与建议；没有实施新工具，也不把建议视为已确认的产品或架构决定。
 
-后续：2026-11-01 用户认可看图方向并要求开发计划，已建立 [ZP-2026-0159](../../tasks/verifying/ZP-2026-0159-agent-image-reading-and-vision-delegation.md)。本报告保留调查时的证据与建议；实现内容与验收进度以任务记录为准，目前在做双平台桌面 WebView 验收。
+后续：2026-11-01 用户认可看图方向并要求开发计划，建立的 [ZP-2026-0159](../../tasks/done/ZP-2026-0159-agent-image-reading-and-vision-delegation.md) 已于 2026-11-02 完成实现、真实 provider 与 macOS / Windows 隔离 WebView 验收。本报告保留调查时的证据与建议；当前实现与证据以任务记录为准。
 
 ## 结论
 

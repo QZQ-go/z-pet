@@ -4,7 +4,7 @@ Priority: P1
 Title: Skill 脚本执行与桌宠自助创作闭环
 Owner: qzq
 Created: 2026-10-31
-Updated: 2026-11-01
+Updated: 2026-11-02
 Scope: skills, assistant-runtime, authoring, artifacts, packaging
 Source: 用户要求基于 Skill 执行与制作链调查形成下一步开发计划
 Depends-On: ZP-2026-0152 已交付的 v2 作者组件与契约（首个产品闭环）；ZP-2026-0153 已完成的在线安装服务
@@ -14,7 +14,7 @@ Related: docs/KB/decisions/0011-managed-python-distribution.md, docs/tasks/done/
 
 ## 当前交接摘要
 
-2026-11-01（主动看图分工补充）：通用本地 / 生成图片的工具读取与独立视觉模型分析由新任务 [ZP-2026-0159](../verifying/ZP-2026-0159-agent-image-reading-and-vision-delegation.md) 承接。D 已交付的是图片 user parts 与工具共存、附件复制及 artifact / 脚本 inputs 交接，尚不包含任意路径图片的工具结果内嵌像素。E 中从授权外部图片开始并让模型检查像素、复核生成图的场景依赖 0159；现有附件 + 视觉主模型路线可独立继续验收。0159 不等待本任务 F 生图服务，当前作者组件分发与安装范围不变。
+2026-11-02（主动看图依赖已交付）：通用本地 / 生成图片的工具读取与独立视觉模型分析由 [ZP-2026-0159](../done/ZP-2026-0159-agent-image-reading-and-vision-delegation.md) 承接，已完成真实 provider 与 macOS / Windows 隔离 WebView 验收。D 已交付图片 user parts 与工具共存、附件复制及 artifact / 脚本 inputs 交接；E 中授权外部图片、检查像素与复核生成图现在可消费 0159 的通用工具，0158 自身的生产闭环验收仍归本任务。0159 不等待本任务 F 生图服务，当前作者组件分发与安装范围不变。
 
 2026-11-01（B 收口）：受管 Python 已按 [ADR 0011](../../KB/decisions/0011-managed-python-distribution.md) 随包交付并真实执行。构建期由 `ops/authoring/python-runtime.lock.json`（PBS 3.12.16 / 20261026，双平台归档哈希已与上游 release 元数据核对）与 `ops/authoring/prepare-python-runtime.mjs`（`npm run build:python`）准备 `src-tauri/resources/authoring/python/`：校验归档哈希、只接受单一归档根、拒绝越界成员与越界链接、预装 Pillow 13.0.0 wheel（哈希锁定）、剔除 pip／ensurepip 与 debug symbols、生成本机可执行时的真实导入探针，并写出 `python-runtime.json` 组件清单。native 侧新增 `commands/python_runtime.rs`，`skill_run` 以绝对路径执行并追加 `-E -s -B -X utf8`（`-I` 不启用，保留脚本目录可导入）；缺失／损坏／版本不符分别返回 `managed-python-missing` / `managed-python-invalid` / `managed-python-version-mismatch`，从不回退系统解释器。readiness 合同升到 v3，`runtime-managed-python` 的 `ready` 由运行时清单与版本事实支持（`ready` 缺版本在校验层直接非法），Rust/worker/renderer 三层与 `contracts/authoring-readiness.v3.json` 同步。
 
