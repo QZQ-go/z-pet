@@ -501,6 +501,43 @@ describe('pet chat bootstrap', () => {
     }));
   });
 
+  it('passes the bootstrap settings store to the default responder for image analysis routing', async () => {
+    const responderModule = await import('./pet-chat-ai-responder');
+    const createDefaultResponder = vi.spyOn(responderModule, 'createDefaultPetChatAiResponder')
+      .mockResolvedValue(() => streamEvents([]));
+    const aiSettingsStore = createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'gpt-4o-mini' });
+    const vision = aiSettingsStore.saveConfiguration({
+      providerId: 'openai',
+      serviceName: 'Vision',
+      modelId: 'gpt-4o-mini-vision',
+      models: [{ id: 'gpt-4o-mini-vision', enabled: true, source: 'manual', supportsVision: true }],
+    });
+    aiSettingsStore.setImageUnderstandingModel({ configurationId: vision.id, modelId: 'gpt-4o-mini-vision' });
+    const root = document.createElement('div');
+    let controller: { dispose: () => void } | undefined;
+
+    try {
+      const mounted = await mountDefaultPetChatApp(root, {
+        aiSettingsStore,
+        conversationStore: createMemoryConversationStore(),
+      });
+      controller = mounted.controller;
+      await vi.waitFor(() => expect(root.textContent).not.toContain('正在加载历史…'));
+      const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+      const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
+      if (!input || !send) throw new Error('Expected chat composer controls to mount');
+      input.value = '请读取图片';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      send.click();
+
+      await vi.waitFor(() => expect(createDefaultResponder).toHaveBeenCalled());
+      expect(createDefaultResponder).toHaveBeenCalledWith(expect.objectContaining({ aiSettingsStore }));
+    } finally {
+      controller?.dispose();
+      createDefaultResponder.mockRestore();
+    }
+  });
+
   it('keeps responder initialization failures in real chat without simulated replies', async () => {
     const root = document.createElement('div');
     const createResponder = vi.fn(async () => { throw new Error('Unavailable'); });
