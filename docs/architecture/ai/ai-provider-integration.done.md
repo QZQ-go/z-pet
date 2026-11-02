@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-22（ZP-2026-0129：默认执行收敛到 Pi，自有 native wire / genai 与 WebView AI SDK 执行器退役删除）
+> 最后更新：2026-11-02（ZP-2026-0159：图片工具与 worker v7 事实同步）
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议、emoji 情绪路由或工具调用能力变化
 
 ## 职责
@@ -66,13 +66,13 @@ OpenAI-compatible、Anthropic Messages 与 Gemini GenerateContent 等 native 聊
 
 ### Pi Execution Layer
 
-macOS Apple Silicon / Windows x64 的全部受支持聊天、标题、图片、连接 probe 与 auth-status 请求统一路由到 Pi 私有 Node worker 执行；自有 native wire adapter、rust-genai 适配层与 WebView AI SDK fallback 已随 ZP-2026-0129 删除，不再保留 `ZPET_AI_BACKEND` / `backend` 回滚开关，某路线出问题时通过回退整个已验收应用版本处理。安装包包含独立执行资源与固定版本私有 Node 24；用户无需准备运行时。文件助理在受支持的兼容 Chat Completions 纯文本路线自动启用，完整配置、能力矩阵、打包与生命周期见 [Pi 执行层](./pi-execution-layer.done.md)。
+macOS Apple Silicon / Windows x64 的全部受支持聊天、标题、图片、连接 probe 与 auth-status 请求统一路由到 Pi 私有 Node worker 执行；自有 native wire adapter、rust-genai 适配层与 WebView AI SDK fallback 已随 ZP-2026-0129 删除，不再保留 `ZPET_AI_BACKEND` / `backend` 回滚开关，某路线出问题时通过回退整个已验收应用版本处理。安装包包含独立执行资源与固定版本私有 Node 24；用户无需准备运行时。文件助理在完整聊天窗口的受支持 Pi 路线自动启用，图片 parts 与受控工具可在同轮共存，完整配置、能力矩阵、打包与生命周期见 [Pi 执行层](./pi-execution-layer.done.md)。
 
 OpenAI 官方默认 Responses、OpenRouter 默认 Chat、显式模型级 Chat 覆盖与 openai-compatible 单模型 A/G 协议覆盖均按各自 `apiFormat` 进入同一 Pi transport。聊天、标题、auth-status 与固定 16-token probe 共用连接 resolver 与临时凭据 store。模型 ID、协议和规整后的显式 endpoint 保真；Responses 执行元数据另要求精确 catalog endpoint 匹配，不能让同名代理模型继承官方 compat / reasoning 策略。`required` / `optional` / `none` 沿用连接策略，无密钥请求不发送 Authorization，也不读取环境凭据。
 
-Pi 使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 1.3.0，Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置、不保存额外会话。图片经 v6 worker 契约以 user 消息 `parts` 携带（全部受支持格式），由 Pi 适配器转为各家图片 payload。assistant emoji 仍进入 Gateway 的受控表情反馈；结构化 `suggest_pet_action` 保留 debug、当前桌宠窗口与 `ZPET_PI_PET_FEEDBACK=1` 门控、参数校验与一次调用预算。请求失败不会自动重放到其他后端。标题等非流式请求收集同一 Pi 流，标题与 probe 均关闭文件、搜索、应用和桌宠动作工具。
+Pi 使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 1.3.0，Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置、不保存额外会话。图片经 v7 worker 契约以 user 消息 `parts` 携带（全部受支持格式），由 Pi 适配器转为各家图片 payload。assistant emoji 仍进入 Gateway 的受控表情反馈；结构化 `suggest_pet_action` 保留 debug、当前桌宠窗口与 `ZPET_PI_PET_FEEDBACK=1` 门控、参数校验与一次调用预算。请求失败不会自动重放到其他后端。标题等非流式请求收集同一 Pi 流，标题与 probe 均关闭文件、搜索、应用和桌宠动作工具。
 
-当前正式文件 / 终端工具由 native assistant broker 负责作用域、审批、取消与记录，协议 v6 同时承载搜索、应用工具及独立桌宠建议预算；旧 `--pi-file-tools` 和固定测试目录实验已经被替代。现行权限与工具契约见 [助理工作空间架构](./companion-assistant-workspace.done.md) 与 [Pi 执行层](./pi-execution-layer.done.md)；[ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md) 仅保存早期实验历史。
+当前正式文件 / 终端工具由 native assistant broker 负责作用域、审批、取消与记录，协议 v7 同时承载搜索、应用工具、图片工具及独立桌宠建议预算；旧 `--pi-file-tools` 和固定测试目录实验已经被替代。现行权限与工具契约见 [助理工作空间架构](./companion-assistant-workspace.done.md) 与 [Pi 执行层](./pi-execution-layer.done.md)；[ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md) 仅保存早期实验历史。
 
 Pi npm 包是构建输入，打包后的 JavaScript 与完整第三方许可作为 Tauri 资源交付，不进入 WebView bundle。当前支持 macOS Apple Silicon 与 Windows x64，Linux 尚不选择 Pi。许可边界、安装包与验收记录见 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)，早期真实聊天证据见 [ZP-2026-0020](../../tasks/done/ZP-2026-0020-pi-chat-experiment.md)。
 
@@ -151,7 +151,7 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 
 `apiFormat` 是运行时协议选择依据；provider id 继续表达服务商或兼容入口，不能单独承担请求格式判断。
 
-当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts`、`src/ai/ai-model-routing.ts`、`src/ai/ai-pet-action-tool-call-policy.ts`、`src-tauri/src/commands/ai.rs` 和 `src-tauri/src/commands/ai/`。runner 根据 `resolveAiModelRoute` 返回的 `apiFormat` 构造 Tauri 请求；Rust 侧按 `apiFormat` 解析 Pi provider / API 与端点 profile（openai → openai-responses、openrouter → openai-chat-completions、A/G legacy fallback 归一为各家协议），openai 家族路线没有隐式默认 endpoint，未配置根地址的请求在路由前以 `missing-base-url` 显式失败。provider-neutral text / image parts 经 v6 worker 契约投影进 Pi；模型 HTTP / SSE、图片 payload 转换（openai `input_image` / anthropic base64 source / gemini inlineData）与 tool-call 解析由 Pi SDK 完成，`suggest_pet_action` tool 仅在 `enablePetActionTools` 显式为 true 且 product runtime policy 允许时注入，合法 tool-call 被规范化为内部动作建议 chunk。
+当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts`、`src/ai/ai-model-routing.ts`、`src/ai/ai-pet-action-tool-call-policy.ts`、`src-tauri/src/commands/ai.rs` 和 `src-tauri/src/commands/ai/`。runner 根据 `resolveAiModelRoute` 返回的 `apiFormat` 构造 Tauri 请求；Rust 侧按 `apiFormat` 解析 Pi provider / API 与端点 profile（openai → openai-responses、openrouter → openai-chat-completions、A/G legacy fallback 归一为各家协议），openai 家族路线没有隐式默认 endpoint，未配置根地址的请求在路由前以 `missing-base-url` 显式失败。provider-neutral text / image parts 经 v7 worker 契约投影进 Pi；模型 HTTP / SSE、图片 payload 转换（openai `input_image` / anthropic base64 source / gemini inlineData）与 tool-call 解析由 Pi SDK 完成，`suggest_pet_action` tool 仅在 `enablePetActionTools` 显式为 true 且 product runtime policy 允许时注入，合法 tool-call 被规范化为内部动作建议 chunk。
 
 ### Tool Schema Adapter and Action Capability
 
@@ -164,7 +164,7 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 | `anthropic-messages` | 显式启用时 `suggest_pet_action` -> `tools[].input_schema` | 能力保留；默认不消费 | 显式启用且 endpoint 拒绝 tools 时重试无工具文本请求 |
 | `gemini-generate-content` | 显式启用时 `suggest_pet_action` -> `tools[].functionDeclarations` | 能力保留；默认不消费 | 显式启用且 endpoint 拒绝 tools 时重试无工具文本请求 |
 
-全部路线共享同一套业务 schema，只在外层转换 provider 方言；当前 `actionToken.enum` 由 Rust 侧 `PET_ACTION_TOOL_ACTION_TOKENS` 统一生成，经 v6 worker 契约进入 Pi 工具声明。route capability 与 product runtime policy 共同决定是否注入；不应被 UI 或诊断表达成默认支持结构化动作建议。
+全部路线共享同一套业务 schema，只在外层转换 provider 方言；当前 `actionToken.enum` 由 Rust 侧 `PET_ACTION_TOOL_ACTION_TOKENS` 统一生成，经 v7 worker 契约进入 Pi 工具声明。route capability 与 product runtime policy 共同决定是否注入；不应被 UI 或诊断表达成默认支持结构化动作建议。
 
 结构化动作能力判断的事实来源是 route resolver 输出的 `AiModelRoute.toolCalls`，而运行时是否发送 / 消费 provider tool-call 的事实来源是 `AI_PET_ACTION_TOOL_CALLS_ENABLED`。设置页、连接诊断和 runner 都应消费同一条 route 结果并叠加 product runtime policy；用户可见诊断把 route endpoint kind 格式化为 `POST /responses`、`POST /chat/completions`、`POST /messages` 或 `POST /models/{model}:generateContent`。基础表情反馈来自文本聊天通用的本地生命周期与 assistant emoji 情绪路由，不由 `toolCalls` 决定；诊断和设置 UI 不应把 route 支持结构化动作但当前运行时暂未启用误导成普通聊天没有桌宠反馈。
 
@@ -190,7 +190,7 @@ Transform 只能输出 gateway 内部统一事件，不应把 provider 原始响
 2. AI Gateway 按当前连接的 credential policy 从本机 credential 边界读取 provider key 或连接信息；无需 key 的本地 OpenAI-compatible 路线可以跳过读取。
 3. Provider Registry 校验 provider，并把 provider / model / API 根路径交给 route resolver。
 4. Route resolver 返回包含 `apiFormat` 的 model route；Rust 侧按 `apiFormat` 解析 Pi provider / API 与端点 profile，把请求路由到共享 Pi worker，并把诊断路径脱敏收口为 `POST /...` 摘要。
-5. Provider-neutral text / image parts 经 v6 worker 契约投影进 Pi，由 Pi SDK 转成当前 `apiFormat` 的请求体；图片 data 只在 Gateway / Pi adapter 内部用于 provider 请求，不进入诊断、action event 或套组导出。
+5. Provider-neutral text / image parts 经 v7 worker 契约投影进 Pi，由 Pi SDK 转成当前 `apiFormat` 的请求体；图片 data 只在 Gateway / Pi adapter 内部用于 provider 请求，不进入诊断、action event 或套组导出。
 6. Provider Transform 把 Pi worker 响应转成 gateway 内部统一 stream；tool call 会先按当前 `apiFormat` 解析，再规范化为动作建议 chunk。
 7. AI Gateway 输出应用级 chat event，交给聊天 UI 消费。
 

@@ -34,6 +34,7 @@
     "ops:ai-persistence-e2e": "node ops/run-ai-persistence-e2e.mjs",
     "ops:ai-release-e2e": "node ops/run-ai-release-e2e.mjs",
     "ops:pi-responses-webview-e2e": "node ops/run-pi-responses-webview-e2e.mjs",
+    "ops:pi-images-webview-e2e": "node ops/run-pi-images-webview-e2e.mjs",
     "ops:pi-live-webview-e2e": "node ops/run-pi-live-webview-e2e.mjs",
     "ops:desktop-input-e2e": "node ops/run-desktop-input-e2e.mjs",
     "ops:perf-monitor": "node tools/z-pet-perf-monitor/src/cli.mjs",

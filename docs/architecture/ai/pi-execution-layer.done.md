@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；全部受支持 AI 路线的唯一默认执行层）
 > 维护人：qzq
-> 最后更新：2026-10-22（ZP-2026-0129：默认切换到 Pi 并退役 genai / native wire / WebView AI SDK 执行器；此前文本与图片切片见当月记录）
+> 最后更新：2026-11-02（ZP-2026-0159：图片工具、附件受控引用与 worker v7）
 
 ## 所有权与支持范围
 
@@ -26,7 +26,9 @@ Pi AI / Agent Core 1.3.0 承担一次请求内的模型 HTTP / SSE 调用和 Age
 | 连接测试与认证状态 | 全部路线共用 resolver、临时凭据 store 和 protocol 7 probe/auth-status；连接成功不等于 Node 环境可用 |
 | 连接级模型发现 | 保留当前 `/models` 实现（Rust 侧最小请求），不因 Pi 静态目录而删除 |
 | 其他供应商、模型、API 格式 | 按 Pi 已注册 factory 与 resolver 规则解析，不因 Pi SDK 的支持列表扩大承诺 |
-| 文件与系统命令工具 | macOS Apple Silicon / Windows x64、`pet-chat`、有效 suiteId 与受支持纯文本路线使用正式原生 broker；图片工具在同一 broker 边界内按显式视觉元数据门控（ZP-2026-0159 起路由图片能力与工具图片结果不再互相排斥） |
+| 文件与系统命令工具 | macOS Apple Silicon / Windows x64、`pet-chat`、有效 suiteId 与受支持 Pi 助理路线使用正式原生 broker；图片工具在同一 broker 边界内按显式视觉元数据门控（ZP-2026-0159 起路由图片能力与工具图片结果不再互相排斥） |
+
+图片工具的 worker 业务协议当前不回传 token usage 帧。主模型请求与 `analyze_image` 视觉子请求因此只能记录 request / model / prompt 字符数、交付字节、耗时、结果和终态等可核实字段；token 用量与费用保持 `unknown`，不能写入 0，也不能从模型回复完成事件推断实际用量。后续若扩展协议，应在独立版本变更中补齐父请求与分析子请求的关联和取消 / 失败用量语义。
 
 这些是请求发出前的能力分工，不是收到部分回复后的重放策略。`supports_chat_request` 在流式和非流式两个入口一致使用，图片对全部受支持格式放行；ZP-2026-0158 D 起 assistant 任务门控 `supports_request` 同样按路由图片能力判断——图片轮次在有界附件校验、512 KiB 文本帧 + 图片字节独立预算与 worker 诊断 elide 的投影下直接创建 assistant 任务并保留应用工具，不再回落普通聊天路由。通用 provider-native 动作工具仍默认关闭，只有 native Pi transport 标记的 `pi-pet-feedback` 建议能越过该默认门控。旧 genai / native wire 与 WebView AI SDK 执行器已删除，不存在第二套同能力默认分支。
 
@@ -60,7 +62,7 @@ macOS Apple Silicon 与 Windows x64 应用随包提供私有 **Node 24.21.0**，
 
 Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetch 的 HTTP 解析器依赖 WebAssembly）。`src-tauri/Entitlements.plist` 为 hardened runtime 声明 `com.apple.security.cs.allow-jit`。当前 Tauri 会将同一 entitlement 同时应用于宿主和辅助程序，正式发布前需维护者审核该安全变更。安装包验收会对临时副本的 Node 重新做 ad-hoc hardened 签名（使用该配置），验证真实 worker 握手与本地 HTTP fetch；这不等同 Developer ID 签名或公证完成。
 
-`pi_runtime.rs` 使用 Tauri resource directory；release、macOS debug `.app` 和移出 Cargo 开发输出目录的 Windows debug 应用均不允许源码回退。只有未打包的 debug checkout 可以读取构建生成的 resources 目录。执行前验证 manifest schema、worker protocol v6、SDK 版本、entrypoint、文件长度和 SHA-256；公共目录另外要求 `catalogProtocolVersion: 7` 与 `model-catalog-worker.mjs`，auth-status / probe operation worker 还要求 `operationProtocolVersion: 7` 和白名单文件名，JSONL ready 再确认对应协议与 SDK 版本。Windows 的 Node 探测与 worker 使用隐藏子进程，不弹出终端窗口。哈希用于检测错配和损坏，不能替代安装包签名或 OS 沙箱。
+`pi_runtime.rs` 使用 Tauri resource directory；release、macOS debug `.app` 和移出 Cargo 开发输出目录的 Windows debug 应用均不允许源码回退。只有未打包的 debug checkout 可以读取构建生成的 resources 目录。执行前验证 manifest schema、worker protocol v7、SDK 版本、entrypoint、文件长度和 SHA-256；公共目录另外要求 `catalogProtocolVersion: 7` 与 `model-catalog-worker.mjs`，auth-status / probe operation worker 还要求 `operationProtocolVersion: 7` 和白名单文件名，JSONL ready 再确认对应协议与 SDK 版本。Windows 的 Node 探测与 worker 使用隐藏子进程，不弹出终端窗口。哈希用于检测错配和损坏，不能替代安装包签名或 OS 沙箱。
 
 第三方清单声明 Pi 执行资源与随包 Node，包含 Node 官方完整 LICENSE 中的依赖声明；其他既有前端 / Rust 依赖与角色素材不因此获得许可确认。公开发行前的维护者审阅已于 2026-09-26 通过，见 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)。
 
@@ -70,13 +72,13 @@ Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetc
 
 每次请求启动一个可信 Node 子进程；cwd 为执行资源目录。通过 stdin 传入一次请求和工具结果，stdout 仅为严格 JSONL。debug 原生流式请求或 Pi operation 开启独立详细日志时，宿主显式设置 worker 的 `ZPET_CHAT_DIAGNOSTICS=detailed` 并接收受限 stderr；其他情况下 stderr 丢弃。清空继承环境，只保留必要 OS 路径和临时目录变量，不继承 `NODE_OPTIONS`、其他 provider 凭据或代理配置。
 
-模型活跃等待预算 120 秒，native 审批与工具 RPC 等待不消耗这项预算；Node 版本探测另有限时 3 秒且包含在请求时限内。请求 512 KiB / 128 消息；普通帧 64 KiB，工具调用帧 2 MiB（容纳写入参数的 JSON 转义）；累计输出 4 MiB / 32768 帧；每模型回复 8192 tokens。协议 v6 显式声明 webSearch 与 appTools；文件 / 终端 / 搜索 / 应用工具 RPC 共享工作预算，搜索另限 8 次，桌宠动作 RPC 独立计数，`suggest_pet_action` 最多一次且不能消耗或扩张文件预算。完成必须有可见文本、唯一完成事件、无额外协议输出和干净进程退出。
+模型活跃等待预算 120 秒，native 审批与工具 RPC 等待不消耗这项预算；Node 版本探测另有限时 3 秒且包含在请求时限内。请求 512 KiB / 128 消息；普通帧 64 KiB，工具调用帧 2 MiB（容纳写入参数的 JSON 转义）；累计输出 4 MiB / 32768 帧；每模型回复 8192 tokens。协议 v7 显式声明 webSearch、appTools、imageTools 与 imageAnalysis；文件 / 终端 / 搜索 / 应用工具 RPC 共享工作预算，搜索另限 8 次，桌宠动作 RPC 独立计数，`suggest_pet_action` 最多一次且不能消耗或扩张文件预算。完成必须有可见文本、唯一完成事件、无额外协议输出和干净进程退出。
 
 公共目录查询使用独立的 protocol v7 worker，不复用聊天协议或 provider 凭据。宿主发送 `catalog-list` 请求，最多携带 provider、service preset、api format、规整后的根地址、模型过滤和 cursor；worker 只读取构建期的 `model-catalog-data.json`，返回 SDK / catalog revision、binding 摘要和有界模型页。Tauri request registry 负责窗口关闭或取消时回收该 worker；坏 cursor、越界输入、协议 / manifest 不匹配和超出响应上限均失败关闭。目录候选是推荐事实，不能证明连接或账号权益，也不会自动加入模型池、修改默认值或覆盖用户 metadata。
 
 auth-status 与 probe 使用独立的 `operationProtocolVersion: 7` worker。Rust 宿主在 ready 阶段使用独立 5 秒上限，auth-status 执行上限 5 秒，probe 执行上限 30 秒，并要求恰好 ready + 一个 operation frame、requestId / operation 匹配、正常 EOF 和成功退出；合法 error frame 需要对应 exit 1。重复帧、额外 stdout、协议版本或结果形状错误失败关闭。未知执行错误归一为 `provider-unavailable`；错误帧只可附带有界 HTTP status，不带原始 message 或 secret。取消、超时和协议错误回收子进程并有界排空 stderr。
 
-auth-status 接收宿主压缩后的 `configured` / `missing` / `unavailable`，并通过一次性 stdin 临时 provider-scoped CredentialStore 调用 `checkAuth()`；`none` 不转发 key。probe 复用协议 6 `runTurn`，固定 prompt、16-token、无工具、排空至合法终态与非空 assistant 文本，且不继承环境 Key；自定义兼容路线传递 `credentialPolicy`，`none` 强制 keyless。`ai_test_connection` 接入该 probe。聊天、标题、auth-status 与 probe 共用 `model-resolver.mjs`；v6 可携带 `providerId` / `apiFormat`，不猜测模型别名、不更换 endpoint 或认证目的地，执行失败不跨后端重放。
+auth-status 接收宿主压缩后的 `configured` / `missing` / `unavailable`，并通过一次性 stdin 临时 provider-scoped CredentialStore 调用 `checkAuth()`；`none` 不转发 key。probe 复用协议 7 `runTurn`，固定 prompt、16-token、无工具、排空至合法终态与非空 assistant 文本，且不继承环境 Key；自定义兼容路线传递 `credentialPolicy`，`none` 强制 keyless。`ai_test_connection` 接入该 probe。聊天、标题、auth-status 与 probe 共用 `model-resolver.mjs`；v7 可携带 `providerId` / `apiFormat`，不猜测模型别名、不更换 endpoint 或认证目的地，执行失败不跨后端重放。
 
 Responses 由 Pi 公开 `openAIResponsesApi` 执行；公开 SDK hook 校验最终 payload 仍含有界 `max_output_tokens`，不自行拼接 wire。仅接受事件类型与 status 一致的 `completed`，或 `incomplete_details.reason == "max_output_tokens"` 的 `incomplete`；重复终态、终态后事件、缺失 / 非终态 status、provider error 均失败。probe 还要求 assistant `output_text`，拒绝 refusal-only、reasoning-only 和 user echo。显式模型 Chat 覆盖仍走 Chat；Responses 可执行目录元数据还要求快照 endpoint 精确匹配，不把官方 reasoning / compat 自动带到自定义代理。
 
@@ -96,7 +98,7 @@ Anthropic / Gemini 文本由 Pi 公开 `anthropicMessagesApi` / `googleGenerativ
 
 `bash` 保留统一工具名：macOS 执行受 Seatbelt 约束的 Bash，Windows 执行当前用户 Windows PowerShell 5.1，模型提示与 schema 明确语法差异。Windows 终端不提供 OS 文件系统隔离；应用仍默认需审批，只读任务直接拒绝终端并使用结构化读取工具。固定引导程序在 Job Object 绑定成功前不接收用户脚本；正常结束、超时、取消及 future 丢弃回收 Job 内后代。服务、WMI、计划任务等外部委托不在该后代监管范围，模型契约禁止启动。具体边界见上述助理架构。
 
-`web_search` 通过独立工具结果契约接入同一工作循环，native 从固定 Exa 匿名 MCP 入口获取公共检索结果。无需搜索 Key，模型凭据不发送给 Exa。只有具备当前桌宠 task 的助理请求启用，标题请求关闭；每次网络 25 秒、256 KiB HTTP 预算，摘录 24 KiB，输出 64 KiB。授权、来源、取消与记录契约见 [助理公共网页搜索](./companion-assistant-workspace.done.md#公共网页搜索)。协议 v6 的 native、worker 与 manifest 必须一起升级；应用工具的确认卡与 inbox 契约见 [应用工具与桌宠包导入](./companion-assistant-workspace.done.md#应用工具与桌宠包导入)。
+`web_search` 通过独立工具结果契约接入同一工作循环，native 从固定 Exa 匿名 MCP 入口获取公共检索结果。无需搜索 Key，模型凭据不发送给 Exa。只有具备当前桌宠 task 的助理请求启用，标题请求关闭；每次网络 25 秒、256 KiB HTTP 预算，摘录 24 KiB，输出 64 KiB。授权、来源、取消与记录契约见 [助理公共网页搜索](./companion-assistant-workspace.done.md#公共网页搜索)。协议 v7 的 native、worker 与 manifest 必须一起升级；应用工具的确认卡与 inbox 契约见 [应用工具与桌宠包导入](./companion-assistant-workspace.done.md#应用工具与桌宠包导入)。
 
 应用工具集当前共二十二个（应用工具契约为 v7，宿主↔worker 传输协议自 ZP-2026-0159 A 起同为 v7：请求行新增 `imageTools`/`imageAnalysis` 能力位，tool-result 帧新增有界 image 通道供 `view_image` 像素回传，两端版本钉死）：ZP-2026-0081 在原有十个之上加入 `skills_list` / `skills_set_external_discovery` 与 `pet_hatch_start` / `pet_hatch_status` / `pet_hatch_cancel` / `pet_hatch_prepare_install`，ZP-2026-0110 再加入只读 `skills_load`，随后增加只读 `skills_read_reference` 让 Agent 根据自然语言意图读取入口及其有界 reference，ZP-2026-0158 加入只读 `authoring_check` 就绪检查（六阶段 readiness 由 `contracts/authoring-readiness.v3.json` 冻结——v3 起 `runtime-managed-python` 的 `ready` 由已交付运行时与版本事实支持，v2 起 image-input 路由感知）、经确认卡的 `skill_run` 受管脚本执行（私有 Node 经 Pi 同源解析、受管 Python 经 `resources/authoring/python` 构建清单解析，均为绝对路径执行）与只读 `suite_package_status` 安装终态查询、`authoring_attach_image` 附件→作者 workspace 交接（storageRef 锚定 attachmentId、≤8 MiB、原子写 `authoring/inputs/`、sha256/bytes/mediaType 身份、幂等与冲突拒绝，`skill_run.inputs` 消费同一目录）；消息中的 `$name` 仍可作为一次性指定入口，旧 `$chat-history` / `$character-context` token 回退到当前两个 bundled 入口。它们复用同一 `appTools` 协议能力位、每任务共享调用预算与严格 per-tool 结果 schema；worker 侧契约仍在 `ops/pi/app-tools.mjs` 单点维护，与 native broker、宿主执行器三层镜像。Skill 来源开关与生成启动都必须经宿主确认卡，模型无法自行修改。`pet_hatch_start` 由前端执行器调用既有 hatch facade 命令并只回 opaque taskId；`pet_hatch_status` / `pet_hatch_cancel` / `pet_hatch_prepare_install` 为 Rust 本地执行的低敏投影。边界细节见 [助理工作空间架构](./companion-assistant-workspace.done.md#agent-skill-注册表-zp-2026-0081)。
 

@@ -10,6 +10,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0150](./verifying/ZP-2026-0150-suite-card-idle-motion-preview.md) | 桌宠套组卡片静息动画预览 | 2026-11-02 |
+| [ZP-2026-0159](./verifying/ZP-2026-0159-agent-image-reading-and-vision-delegation.md) | 桌宠主动看图与独立视觉模型分析 | 2026-11-02 |
 | [ZP-2026-0149](./verifying/ZP-2026-0149-guided-persona-context-simplification.md) | 桌宠人格分框引导与上下文精简 | 2026-10-31 |
 | [ZP-2026-0002](./verifying/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP Roadmap | 2026-10-25 |
 | [ZP-2026-0087](./verifying/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-10-25 |
@@ -22,7 +23,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0158](./doing/ZP-2026-0158-skill-execution-and-pet-authoring.md) | Skill 脚本执行与桌宠自助创作闭环 | 2026-11-01 |
-| [ZP-2026-0159](./doing/ZP-2026-0159-agent-image-reading-and-vision-delegation.md) | 桌宠主动看图与独立视觉模型分析 | 2026-11-01 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-25 |
 | [ZP-2026-0036](./doing/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-10-25 |
 

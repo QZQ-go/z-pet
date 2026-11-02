@@ -2338,6 +2338,17 @@ export async function mountE2eAiPersistenceView(root: HTMLElement): Promise<void
 	const params = readViewParams();
 	const action = params.get('action') ?? 'read';
 	const fixtureBase = params.get('fixture');
+	if (action.startsWith('pi-responses-images-')) {
+		if (!fixtureBase) throw new Error('Pi Images loopback fixture is missing');
+		const { runPiImagesWebviewE2e } = await import('./e2e-pi-images-view');
+		try {
+			await runPiImagesWebviewE2e(action, fixtureBase);
+		} catch (error) {
+			const safeError = error instanceof Error ? error.message.replace(/[^a-zA-Z0-9_.: -]/g, '').slice(0, 160) : 'Pi Images acceptance failed';
+			await invoke('e2e_report_result', { payload: JSON.stringify({ operation: action, ok: false, checks: [], error: safeError }) });
+		}
+		return;
+	}
 	if (action.startsWith('pi-responses-')) {
 		if (!fixtureBase) throw new Error('Pi Responses loopback fixture is missing');
 		const { runPiResponsesWebviewE2e } = await import('./e2e-pi-responses-view');
