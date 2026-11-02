@@ -9,6 +9,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0002](./done/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP Roadmap | 2026-11-02 |
+| [ZP-2026-0087](./done/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-11-02 |
 | [ZP-2026-0131](./done/ZP-2026-0131-ai-settings-grouped-redesign.md) | AI 设置页分组卡片化重构 | 2026-11-02 |
 | [ZP-2026-0147](./done/ZP-2026-0147-example-lines-row-editor.md) | 示例台词逐条行内编辑与提交串行化 | 2026-11-02 |
 | [ZP-2026-0160](./done/ZP-2026-0160-test-performance-optimization.md) | 测试性能优化与本地 10 worker 并发预算 | 2026-11-02 |
