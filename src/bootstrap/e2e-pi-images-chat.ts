@@ -146,6 +146,19 @@ export async function mountPiImagesChatE2eObserver(root: HTMLElement, controller
           break;
         }
         if (result.status !== 'busy') throw new Error(`new-session-model-switch-${result.status}`);
+        const draft = controller!.getDraftState();
+        const busyReason = result.message?.startsWith('当前对话正在生成')
+          ? 'conversation-busy'
+          : result.message?.startsWith('原对话有未发送')
+            ? 'draft-pending'
+            : 'unknown';
+        facts.newSessionBusyState = {
+          reason: busyReason,
+          composerTextLength: root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value.length ?? null,
+          draftTextLength: draft.text.length,
+          draftAttachmentCount: draft.attachments.length,
+          stopControlPresent: Boolean(root.querySelector('[data-chat-stop]')),
+        };
         await new Promise<void>((resolve) => setTimeout(resolve, 150));
       }
       if (!switched) throw new Error('new-session-model-switch-busy');
