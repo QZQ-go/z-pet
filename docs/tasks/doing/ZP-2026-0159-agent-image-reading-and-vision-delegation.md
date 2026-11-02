@@ -14,6 +14,8 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 
 ## 当前交接摘要
 
+2026-11-02（第七轮）：真实 provider 验收取得实质进展并完成 DeepSeek 路线 2。`analyze_image_against_a_real_vision_provider`（`#[ignore]`，需 `ZPET_0159_REAL_PROVIDER_KEY`）让委托分析真实打到 `deepseek-flash`：中文 + 空格的 workspace 路径 `验收 样本.png`、合成图内随机文字 `Q7K2` 与红圆/蓝方均被正确读出（1.8~2.7s），凭据经隔离 HOME 的凭据文件由原生解析器读取，操作记录无 base64。路线 1（视觉主模型直接看图）的上游兼容性已用真实 DeepSeek 两轮 wire 验证：模型主动调用 `view_image` 并基于 tool result 之后的真实像素正确回答，说明 Pi SDK 的 Completions 投影被上游接受；但 z-pet 内的完整真实主模型会话尚未跑通——直接构造 `start_stream_with_route(tools=true)` 会在 `request-build` 阶段被拒（`unsupported-capability`），需走生产 stream 入口另行构造，留待下一轮。上一轮工作树内未提交的 `analyze_image_sub_request_cancels_with_the_parent_task` 经复跑失败（loopback 子请求未建立连接，`RecvError`），已丢弃，不随本次合并进入主线。
+
 2026-11-02（第六轮）：E 阶段可独立部分完成——架构文档回填（`92b4ae04`）与设置行 UI workflow 三档窗口验收（见 E-5 注记）。剩余需用户配合：真实 provider 两条路线证据（直接看图 + 文本主模型委托分析，需可用测试连接与合成图片）、Windows x64 双平台验收（按个人运维规范走 magic 主机）、产品 / 设计文档最终回填依赖前述验收形态。
 
 2026-11-01（第五轮）：D 阶段实现完成并全量验证（`npm test` 5504、`cargo test --lib` 602、`npm run build`、`npm run docs:check` 全绿）。交付：原生受控附件引用 `zpet-attachment:<sessionId>/<attachmentId>`（chat DB 事实源 + suite 归属校验 + byte-identity 复核 + 逻辑引用审计；仅 image 工具可用，跨 suite/失效统一 attachment-not-found）、前端引用投影（`createAiAttachmentReferenceParts` + reply-controller 发送边界按 settings 快照选择 pixels/reference）、附件门控三处放宽（分析路线就绪即放行，readiness 渲染键纳入图像理解用途——顺带修复配置后 UI 不刷新的真实缺陷）、zpet-guide 两处“图片轮次无工具”陈述更正与协议版本事实更正。0158 侧的消费验收与 E 阶段真实 provider / 双平台验收待做。
@@ -118,7 +120,7 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 
 - [ ] 单元 / 合同：读取与授权、图片结果 schema / wire 投影、模型用途持久化、能力矩阵、预算、取消、诊断及历史引用。
 - [ ] 隔离 loopback 集成：分别覆盖四种 API format 的直接看图，并覆盖文本主模型调用独立视觉模型；断言实际请求图片内容、工具顺序、唯一子请求和终态，不只断言“工具被调用”。
-- [ ] 真实 provider：至少一条直接看图和一条文本主模型 + 独立视觉模型路线。使用明确可用的测试连接及合成图片，问题包含文件名 / prompt 中没有的随机文字、颜色 / 图形或位置事实；分别记录调用证据和识别表现，不能以偶然正确回答代替 wire 证据。
+- [ ] 真实 provider：至少一条直接看图和一条文本主模型 + 独立视觉模型路线。使用明确可用的测试连接及合成图片，问题包含文件名 / prompt 中没有的随机文字、颜色 / 图形或位置事实；分别记录调用证据和识别表现，不能以偶然正确回答代替 wire 证据。（2026-11-02 DeepSeek 官方：**路线 2 已完成**——`analyze_image_against_a_real_vision_provider` 真实子请求读出图内 `Q7K2` / 红色圆形 / 蓝色正方形，中文 + 空格路径 `验收 样本.png` 通过，凭据只经原生解析器。**路线 1 上游已验、z-pet 全链路未完成**——真实 DeepSeek 两轮 wire 证明模型会主动调 `view_image` 且基于后续真实像素回答；z-pet 内直接构造 `start_stream_with_route(tools=true)` 被 `request-build` 拒绝，需走生产 stream 入口重做。）
 - [ ] macOS Apple Silicon 与 Windows x64 的隔离 WebView：中文 / 空格路径、workspace 产物、外部文件授权 / 拒绝、两种聊天路线、停止与重开；按 agent 隔离入口运行，不占用日常安装版数据。桌面主机选择遵循个人运维规范，DComp 不作门禁。
 - [x] 设置行及聊天修复入口按 [UI workflow](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) 验证三档窗口 1100×760 / 820×620 / 560×420、浅深色、空态 / 错误 / 停用、键盘焦点与关闭恢复；记录 URL / DPR / 度量和观察，本机截图不入 Git。（2026-11-02 ego 浏览器 + `dev:pet:agent` 隔离实例验证 `http://127.0.0.1:1421/?view=console&section=ai` 默认模型分组"图像理解"行：三档窗口 DPR2 行均可见且无水平溢出（行高 73/111/129px 随宽换行），空态文案"未配置 + 先添加带视觉能力的模型…"且按钮 disabled，`data-pet-theme=dark` 下与"自动命名 / 新会话默认模型"行同步切色（标签 rgb(235,240,234)、说明 0.72 透明度变体），原生 select 代理 `aria-hidden` + `tabIndex=-1` 不抢 Tab 焦点（与 titleTaskModel 同模式）。配置态候选过滤与保存取消由 jsdom 面板测试覆盖；截图留在本机 `~/ego/zpet-0159-uiqa-20261101/` 不入 Git。）
 - [ ] Rust 相关测试、worker 图片 / 工具测试及 `npm test`、`npm run build`、`npm run docs:check`；如修改公共制作 Skill，再跑对应同步检查。运行包使用与协议匹配的随包 Pi 资源。
@@ -165,3 +167,4 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 - 2026-11-01：C 阶段实现完成——图像理解用途存储 / 设置行、`imageAnalysis` 路线快照贯通（前端 → `stream_chat` → TaskGuard 冻结 → worker `imageAnalysis` 门控）、`execute_analysis` 委托分析（授权边界共享、60s 有界子请求、父取消贯穿、终态错误码）、`analyzed` 结果合同（`reply_tool` 适配 + `validateImageResult` analysis 字段）、`image-analysis-start/ended` 低敏诊断。新增测试：worker 门控与 wire（image-tools 2 项）、结果合同（file-tools 2 项）、runner 快照传递（2 项）、responder 用途解析（2 项）、设置行 UI（1 项）、Rust 子请求直测与未配置终态（非 ignore）+ 完整委托链路（acceptance）。
 - 2026-11-01：D 阶段实现完成——原生受控附件引用（`attachment_tests.rs` 4 项：归属放行无审批、跨 suite/未知引用失效、篡改与删除终态、analyze 同边界）、前端引用投影与门控（projection 1 项 + pet-chat-app 用途放行 1 项）、guide 与架构文档陈述更正。顺带修复 readiness 渲染键不含图像理解用途导致配置后 UI 不刷新。
 - 2026-11-02：E 阶段推进——`pi-execution-layer` / `ai-gateway` 架构文档回填 0159 事实；ego 浏览器对隔离 dev 实例完成设置行三档窗口 / 浅深色 / 空态 / 焦点验收。真实 provider 与双平台验收待用户配合。
+- 2026-11-02：真实 provider 验收（DeepSeek 官方，`deepseek-flash`）——新增 `#[ignore]` acceptance `analyze_image_against_a_real_vision_provider`（隔离 HOME 凭据文件 + `ZPET_0159_REAL_PROVIDER_KEY`），路线 2 端到端通过并稳定复现；路线 1 的上游 wire 兼容性用真实两轮请求确认，z-pet 侧完整主模型会话因 `request-build` 门槛受阻，记录为下轮入口。合成样本为 400×300 PNG（图内文字 `Q7K2`、左上红圆、右下蓝方），放在中文 + 空格路径下，未入库。
