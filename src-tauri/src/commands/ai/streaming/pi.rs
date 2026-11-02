@@ -42,6 +42,8 @@ pub(super) async fn stream_request_with_preset(
     task: Option<&mut TaskGuard>,
     pet_feedback: bool,
     app_tools: bool,
+    image_tools: bool,
+    image_analysis_ready: bool,
     base: Option<&str>,
     service_preset_id: Option<&str>,
     credential_policy: Option<&str>,
@@ -58,7 +60,9 @@ pub(super) async fn stream_request_with_preset(
     let stream = tokio::select! {
         biased;
         _ = cancel.changed() => return Err(StreamError::Cancelled),
-        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream_with_route(model, key, messages, tools, task.is_some(), pet_feedback, app_tools, base, &context, service_preset_id, credential_policy, provider_id, api_format)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
+        // ZP-2026-0159 B: the host gates image tools on explicit route vision
+        // metadata before the worker ever declares them to the model.
+        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream_with_route(model, key, messages, tools, task.is_some(), pet_feedback, app_tools, image_tools, image_analysis_ready, base, &context, service_preset_id, credential_policy, provider_id, api_format)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
     };
     forward_stream(cancel, channel, request_id, stream, task).await
 }
@@ -117,7 +121,7 @@ async fn forward_items(
                         if result["code"] == "cancelled" {
                             return Err(StreamError::Cancelled);
                         }
-                        reply(cancel, stream, &id, result).await?;
+                        reply(cancel, stream, &id, result, None).await?;
                         continue;
                     }
                 };
@@ -138,8 +142,9 @@ async fn forward_items(
                 )
                 .map_err(|_| StreamError::Channel)?;
                 trace_execution(&execution_id, "started", None);
-                let result = prepared.execute_async(cancel).await;
-                let outcome = if result["ok"] == true {
+                let outcome = prepared.execute_async(cancel).await;
+                let result = outcome.result;
+                let outcome_label = if result["ok"] == true {
                     "succeeded"
                 } else if result["code"] == "cancelled" {
                     "cancelled"
@@ -155,16 +160,16 @@ async fn forward_items(
                         intent: None,
                         execution_id: Some(execution_id.clone()),
                         category: Some("work".into()),
-                        outcome: Some(outcome.into()),
+                        outcome: Some(outcome_label.into()),
                         source: None,
                     },
                 )
                 .map_err(|_| StreamError::Channel)?;
-                trace_execution(&execution_id, "ended", Some(outcome));
+                trace_execution(&execution_id, "ended", Some(outcome_label));
                 if result["code"] == "cancelled" {
                     return Err(StreamError::Cancelled);
                 }
-                reply(cancel, stream, &id, result).await?;
+                reply(cancel, stream, &id, result, outcome.image.as_ref()).await?;
                 continue;
             }
             Some(pi_transport::StreamItem::SearchToolCall { id, arguments }) => {
@@ -181,7 +186,7 @@ async fn forward_items(
                         if result["code"] == "cancelled" {
                             return Err(StreamError::Cancelled);
                         }
-                        reply(cancel, stream, &id, result).await?;
+                        reply(cancel, stream, &id, result, None).await?;
                         continue;
                     }
                 };
@@ -203,7 +208,7 @@ async fn forward_items(
                 .map_err(|_| StreamError::Channel)?;
                 trace_execution(&execution_id, "started", None);
                 let result = prepared.execute(cancel).await;
-                let outcome = if result["ok"] == true {
+                let outcome_label = if result["ok"] == true {
                     "succeeded"
                 } else if result["code"] == "cancelled" {
                     "cancelled"
@@ -219,16 +224,16 @@ async fn forward_items(
                         intent: None,
                         execution_id: Some(execution_id.clone()),
                         category: Some("work".into()),
-                        outcome: Some(outcome.into()),
+                        outcome: Some(outcome_label.into()),
                         source: None,
                     },
                 )
                 .map_err(|_| StreamError::Channel)?;
-                trace_execution(&execution_id, "ended", Some(outcome));
+                trace_execution(&execution_id, "ended", Some(outcome_label));
                 if result["code"] == "cancelled" {
                     return Err(StreamError::Cancelled);
                 }
-                reply(cancel, stream, &id, result).await?;
+                reply(cancel, stream, &id, result, None).await?;
                 continue;
             }
             Some(pi_transport::StreamItem::PetActionToolCall { id, suggestion }) => {
@@ -257,7 +262,7 @@ async fn forward_items(
                 if result["code"] == "cancelled" {
                     return Err(StreamError::Cancelled);
                 }
-                reply(cancel, stream, &id, result).await?;
+                reply(cancel, stream, &id, result, None).await?;
                 continue;
             }
             Some(pi_transport::StreamItem::AppToolCall {
@@ -280,7 +285,7 @@ async fn forward_items(
                         if result["code"] == "cancelled" {
                             return Err(StreamError::Cancelled);
                         }
-                        reply(cancel, stream, &id, result).await?;
+                        reply(cancel, stream, &id, result, None).await?;
                         continue;
                     }
                 };
@@ -302,7 +307,7 @@ async fn forward_items(
                 .map_err(|_| StreamError::Channel)?;
                 trace_execution(&execution_id, "started", None);
                 let result = prepared.execute_async(cancel).await;
-                let outcome = if result["ok"] == true {
+                let outcome_label = if result["ok"] == true {
                     "succeeded"
                 } else if result["code"] == "cancelled" {
                     "cancelled"
@@ -318,16 +323,16 @@ async fn forward_items(
                         intent: None,
                         execution_id: Some(execution_id.clone()),
                         category: Some("work".into()),
-                        outcome: Some(outcome.into()),
+                        outcome: Some(outcome_label.into()),
                         source: None,
                     },
                 )
                 .map_err(|_| StreamError::Channel)?;
-                trace_execution(&execution_id, "ended", Some(outcome));
+                trace_execution(&execution_id, "ended", Some(outcome_label));
                 if result["code"] == "cancelled" {
                     return Err(StreamError::Cancelled);
                 }
-                reply(cancel, stream, &id, result).await?;
+                reply(cancel, stream, &id, result, None).await?;
                 continue;
             }
             Some(pi_transport::StreamItem::Text(text)) => Some(text),
@@ -359,11 +364,12 @@ async fn reply(
     stream: &mut pi_transport::TextStream,
     id: &str,
     result: serde_json::Value,
+    image: Option<&crate::commands::assistant::ImagePayload>,
 ) -> Result<(), StreamError> {
     tokio::select! {
         biased;
         _ = cancel.changed() => Err(StreamError::Cancelled),
-        result = tokio::time::timeout(Duration::from_secs(10), stream.reply_tool(id, result)) =>
+        result = tokio::time::timeout(Duration::from_secs(10), stream.reply_tool(id, result, image)) =>
             result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native),
     }
 }

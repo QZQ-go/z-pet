@@ -1,3 +1,4 @@
+import { PROTOCOL_VERSION } from "./agent.mjs";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -55,12 +56,12 @@ function runWorker(directory, fileTools = false, requestPatch = {}, fixtureName 
         if (frame.event.type === "ready") {
           readyMs = performance.now() - started;
           child.stdin.write(`${JSON.stringify({
-            version: 6, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
+            version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
             messages: [{ role: "user", content: "Hello" }], ...requestPatch,
           })}\n`);
         }
         if (frame.event.type === "tool-call") child.stdin.write(`${JSON.stringify({
-          version: 6, type: "tool-result", id: frame.event.id, result: { ok: true, code: "created", bytes: 5 },
+          version: PROTOCOL_VERSION, type: "tool-result", id: frame.event.id, result: { ok: true, code: "created", bytes: 5 },
         })}\n`);
       }
     });
@@ -122,7 +123,7 @@ describe("Pi resource distribution", () => {
     // ZP-2026-0160：确定性验证必须是两次真正独立的完整构建，不得复用 bundle 工件。
     const second = await buildRuntime({ outputDirectory: path.join(directory, "second") });
     expect(second.manifest).toEqual(built.manifest);
-    expect(built.manifest).toMatchObject({ schemaVersion: 1, sdkVersion: "1.3.0", protocolVersion: 6,
+    expect(built.manifest).toMatchObject({ schemaVersion: 1, sdkVersion: "1.3.0", protocolVersion: PROTOCOL_VERSION,
       catalogProtocolVersion: 7, operationProtocolVersion: 7, entrypoint: "worker.mjs", platform: process.platform,
       node: { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false } });
     expect(built.manifest.files["model-catalog-worker.mjs"]).toBeDefined();
@@ -170,8 +171,8 @@ describe("Pi resource distribution", () => {
     const result = await runWorker(directory, fileTools);
     expect(result.code, JSON.stringify(result)).toBe(0);
     expect(result.buffer).toBe("");
-    expect(result.frames[0]).toEqual({ version: 6, event: { type: "ready", sdk: "1.3.0", node: process.versions.node } });
-    expect(result.frames.at(-1)).toEqual({ version: 6, event: { type: "completed" } });
+    expect(result.frames[0]).toEqual({ version: PROTOCOL_VERSION, event: { type: "ready", sdk: "1.3.0", node: process.versions.node } });
+    expect(result.frames.at(-1)).toEqual({ version: PROTOCOL_VERSION, event: { type: "completed" } });
     expect(result.frames.filter((frame) => frame.event.type === "text-delta").map((frame) => frame.event.delta).join("")).toBe("standalone response");
     expect(result.frames.filter((frame) => frame.event.type === "tool-call")).toHaveLength(fileTools ? 1 : 0);
     const usage = JSON.parse(result.stderr);

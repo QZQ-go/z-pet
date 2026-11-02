@@ -32,7 +32,7 @@ impl Fixture {
 async fn query(task: &mut TaskGuard, name: &str, args: Value) -> Value {
     let (_sender, mut cancel) = watch::channel(false);
     match task.authorize(name, &args, &mut cancel).await {
-        Ok(operation) => operation.execute(|| false),
+        Ok(operation) => operation.execute(|| false).result,
         Err(result) => result,
     }
 }
@@ -131,7 +131,7 @@ async fn history_prepared_before_task_cancellation_cannot_return_data() {
         .await
         .unwrap();
     task.finish("cancelled");
-    assert_eq!(operation.execute(|| false), fail("cancelled"));
+    assert_eq!(operation.execute(|| false).result, fail("cancelled"));
     let mut task = fixture.task("history-unavailable", "pet-chat");
     task.history_database = Some(fixture.root.path().join("missing/chat.sqlite"));
     let result = query(&mut task, "ls", json!({"path":"zpet-history:/"})).await;
@@ -215,8 +215,8 @@ async fn same_app_local_data_root_preserves_workspace_and_protects_raw_history()
             .await
             .unwrap();
         let result = operation.execute_async(&mut cancel).await;
-        assert_eq!(result["ok"], true, "{result}");
-        assert_eq!(result["content"], "workspace note");
+        assert_eq!(result.result["ok"], true, "{}", result.result);
+        assert_eq!(result.result["content"], "workspace note");
     }
 }
 

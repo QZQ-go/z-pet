@@ -231,7 +231,8 @@ export interface PetChatAppController {
   dispose(): void;
 }
 
-const IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE = '当前模型还不能看图，图片会保留在草稿里；换成支持视觉的模型后再发送。';
+const IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE = '当前模型还不能看图，图片会保留在草稿里；换成支持视觉的模型或配置图像理解模型后再发送。';
+const IMAGE_ATTACHMENT_DELEGATED_MESSAGE = '当前模型不直接看图；附件将交给已配置的图像理解模型分析。';
 const IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE = '图片保存失败，草稿还在；请稍后再试一次。';
 const connectionIntentStoreOwners = new WeakMap<ConversationStore, object>();
 
@@ -557,7 +558,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
   function readinessRenderKey(): string {
-    return JSON.stringify([settingsKey(), getReadiness(), aiSettingsStore?.getConfigurations().map((item) => [item.id, item.serviceName, item.models])]);
+    return JSON.stringify([settingsKey(), getReadiness(), aiSettingsStore?.getConfigurations().map((item) => [item.id, item.serviceName, item.models]), aiSettingsStore?.getImageUnderstandingModel() ?? null]);
   }
 
   function renderReadinessChange(): void {
@@ -666,6 +667,15 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     respond,
     createResponder,
     getAiSettings: () => getCurrentAiSettings(),
+    // ZP-2026-0159 D: a text-only chat route still accepts attachments when
+    // the image-understanding purpose is configured; they project as
+    // controlled references for analyze_image instead of pixel parts.
+    resolveAttachmentProjection: (aiSettings) => {
+      if (!aiSettingsStore) return 'pixels';
+      const model = aiSettings.models?.find((candidate) => candidate.id === aiSettings.modelId);
+      if (model?.supportsVision) return 'pixels';
+      return aiSettingsStore.getImageUnderstandingModel() ? 'reference' : 'pixels';
+    },
     getSessionById,
     createMessageId,
     getRuntimeStatus: () => runtimeStatus,
@@ -1750,8 +1760,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     return getRouteVisionCapabilityFromSettings(aiSettingsStore, getCurrentAiSettings());
   }
 
+  // ZP-2026-0159 D: a configured image-understanding purpose keeps text-only
+  // chat models usable with attachments; they send as controlled references.
+  function imageAnalysisRouteReady(): boolean {
+    return Boolean(aiSettingsStore?.getImageUnderstandingModel());
+  }
+
   function hasBlockingAttachmentCapabilityWarning(): boolean {
-		return currentDraft().attachments.length > 0 && !getActiveRouteVisionCapability();
+		return currentDraft().attachments.length > 0 && !getActiveRouteVisionCapability() && !imageAnalysisRouteReady();
   }
 
   function canSubmitDraft(inputText: string): boolean {
@@ -1897,7 +1913,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const supportsVision = getActiveRouteVisionCapability();
     const draft = currentDraft();
     const attachmentNotice = draft.attachments.length > 0 && !supportsVision
-      ? IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE
+      ? imageAnalysisRouteReady() ? IMAGE_ATTACHMENT_DELEGATED_MESSAGE : IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE
 		: draft.notice;
 		const renameSession = getSessionById(sessionDialogSnapshot.renameSessionId);
 		const deleteSession = getSessionById(sessionDialogSnapshot.deleteSessionId);
@@ -2968,8 +2984,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
     const submittedSettings = settingsKey();
     if (!await prepareChatSubmission() || activeSessionId !== session.id || getActiveSession() !== session || historyMutation || thinkingSessionId || submittedSettings !== settingsKey()) return;
-    if ((recovery?.userMessage ?? session.messages[index - 1])?.attachments?.length && !getActiveRouteVisionCapability()) {
-      historyNotice = '当前模型还不能看图，原对话已保留；请换成支持视觉的模型后重试。';
+    if ((recovery?.userMessage ?? session.messages[index - 1])?.attachments?.length && !getActiveRouteVisionCapability() && !imageAnalysisRouteReady()) {
+      historyNotice = '当前模型还不能看图，原对话已保留；请换成支持视觉的模型或配置图像理解模型后重试。';
       render({ preserveMessageScroll: true });
       return;
     }
@@ -3073,7 +3089,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     render();
     const ready = await prepareChatSubmission();
     if (messageEditing !== editing || activeSessionId !== session.id || readinessDisposed) return;
-    if (!ready || submittedSettings !== settingsKey() || (message.attachments?.length && !getActiveRouteVisionCapability())) {
+    if (!ready || submittedSettings !== settingsKey() || (message.attachments?.length && !getActiveRouteVisionCapability() && !imageAnalysisRouteReady())) {
       editing.submitting = false;
       editing.notice = !ready ? getReadiness().message || '暂时无法发送，请重试' : submittedSettings !== settingsKey()
         ? '模型配置已变化，请重新保存' : IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE;

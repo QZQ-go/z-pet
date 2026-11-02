@@ -12,6 +12,7 @@ import { createTauriAiConnectionTestRunner } from "./ai-tauri-connection-test-ru
 import {
   type AiChatTraceAppender,
   type AiChatStreamMessage,
+  type AiImageAnalysisRouteSnapshot,
   type AiTextStreamRunner,
   streamAiTextChat,
 } from "./ai-gateway"
@@ -44,6 +45,8 @@ export type AiGatewayServiceTextChatInput = {
   credentialRef?: AiCredentialRef
   credentialPolicy?: AiCredentialPolicy
   baseURL?: string
+  /** ZP-2026-0159 C：请求开始时解析的图像理解路线快照；未配置时省略。 */
+  imageAnalysisRoute?: AiImageAnalysisRouteSnapshot
   signal?: AbortSignal
   messages: readonly AiChatStreamMessage[]
   traceId?: string

@@ -1,3 +1,4 @@
+import { PROTOCOL_VERSION } from "./agent.mjs";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -123,11 +124,11 @@ describe("chat history real Pi worker loopback", () => {
         calls.push(call);
         const result = expected && call.name === expected[0] && JSON.stringify(call.arguments) === JSON.stringify(expected[1])
           ? expected[2] : { ok: false, code: "invalid-arguments" };
-        child.stdin.write(`${JSON.stringify({ version: 6, type: "tool-result", id: call.id, result })}\n`);
+        child.stdin.write(`${JSON.stringify({ version: PROTOCOL_VERSION, type: "tool-result", id: call.id, result })}\n`);
       });
       await vi.waitFor(() => expect(frames[0]?.event.type).toBe("ready"), { timeout: 10_000 });
       child.stdin.write(`${JSON.stringify({
-        version: 6, model: "history-loopback", baseUrl, apiKey: "synthetic-history-token",
+        version: PROTOCOL_VERSION, model: "history-loopback", baseUrl, apiKey: "synthetic-history-token",
         assistantContext: "Full pet-chat; suite synthetic-history; local date 2026-10-10; timezone Asia/Shanghai.",
         fileTools: true, webSearch: false, petFeedback: false, appTools: true,
         messages: [{ role: "system", content: "You are the synthetic pet. Follow the current request and discover applicable skills." }, { role: "user", content: question }],

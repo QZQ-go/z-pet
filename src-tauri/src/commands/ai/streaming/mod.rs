@@ -66,6 +66,41 @@ pub(crate) fn cancel_chat(window: Window, request_id: String) -> bool {
     registry::registry().cancel(window.label(), &request_id)
 }
 
+/// ZP-2026-0159 C: frontend-supplied snapshot of the configured
+/// image-understanding purpose. Normalized once on entry; the task freezes
+/// the resulting route for the whole request even if settings change mid-turn.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ImageAnalysisRouteArgs {
+    provider_id: String,
+    model_id: String,
+    api_format: Option<String>,
+    base_url: Option<String>,
+    service_preset_id: Option<String>,
+    credential_policy: Option<String>,
+    credential_ref: Option<String>,
+}
+
+impl ImageAnalysisRouteArgs {
+    fn into_route(self) -> super::ImageAnalysisRoute {
+        let (provider_id, api_format, base_url, _) = normalize_legacy_ai_provider_input(
+            self.provider_id,
+            self.api_format,
+            self.base_url,
+        );
+        let api_format = resolve_native_ai_api_format(&provider_id, api_format);
+        super::ImageAnalysisRoute {
+            provider_id,
+            model_id: self.model_id,
+            api_format,
+            base_url,
+            service_preset_id: self.service_preset_id,
+            credential_policy: self.credential_policy,
+            credential_ref: self.credential_ref,
+        }
+    }
+}
+
 #[tauri::command]
 pub(crate) async fn stream_chat(
     window: Window,
@@ -83,6 +118,8 @@ pub(crate) async fn stream_chat(
     request_id: String,
     on_event: Channel<AiStreamEvent>,
     service_preset_id: Option<String>,
+    model_supports_images: Option<bool>,
+    image_analysis: Option<ImageAnalysisRouteArgs>,
 ) -> Result<(), AiChatCommandError> {
     let owner = window.label().to_string();
     // Native owns workspace, grants and execution identity. Chat origin IDs only locate the UI turn.
@@ -187,7 +224,19 @@ pub(crate) async fn stream_chat(
     } else {
         None
     };
+    // ZP-2026-0159 C: freeze the delegated-analysis route on the task before
+    // the first provider byte. In-flight turns keep this snapshot even if the
+    // user reconfigures the purpose mid-request.
+    let image_analysis_route = if task.is_some() {
+        image_analysis.map(ImageAnalysisRouteArgs::into_route)
+    } else {
+        None
+    };
+    if let (Some(task), Some(route)) = (task.as_mut(), image_analysis_route.clone()) {
+        task.set_image_analysis(Some(route));
+    }
     let has_task = task.is_some();
+    let image_analysis_ready = image_analysis_route.is_some();
     let future = stream_impl(
         &mut cancel,
         &on_event,
@@ -204,6 +253,8 @@ pub(crate) async fn stream_chat(
         pet_feedback,
         app_tools && has_task,
         service_preset_id,
+        model_supports_images,
+        image_analysis_ready,
     );
     // Pi applies an active-time deadline around worker IO. Approval waits must not expire a user task.
     let result = if has_task {
@@ -309,6 +360,8 @@ async fn stream_impl(
     pet_feedback: bool,
     app_tools: bool,
     service_preset_id: Option<String>,
+    model_supports_images: Option<bool>,
+    image_analysis_ready: bool,
 ) -> Result<(), StreamError> {
     let (provider_id, fmt, base_url, legacy) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
@@ -324,6 +377,10 @@ async fn stream_impl(
         return Err(StreamError::Native(missing_openai_base_url_error()));
     }
     let required = is_ai_credential_required(credential_policy.as_deref());
+    // ZP-2026-0159 B: image tools exist only for owned assistant tasks whose
+    // route carries explicit vision metadata; the frontend resolves that
+    // capability from model settings, never from the model name.
+    let image_tools = task.is_some() && model_supports_images == Some(true);
     let creds = if credential_policy.as_deref() == Some("none") {
         vec![String::new()]
     } else {
@@ -358,6 +415,8 @@ async fn stream_impl(
             app_tools,
             service_preset_id.as_deref(),
             credential_policy.as_deref(),
+            image_tools,
+            image_analysis_ready,
         )
         .await;
     }
@@ -385,6 +444,8 @@ async fn stream_impl(
             app_tools,
             service_preset_id.as_deref(),
             credential_policy.as_deref(),
+            image_tools,
+            image_analysis_ready,
         )
         .await
         {
@@ -419,6 +480,8 @@ async fn stream_request_with_policy(
     app_tools: bool,
     service_preset_id: Option<&str>,
     credential_policy: Option<&str>,
+    image_tools: bool,
+    image_analysis_ready: bool,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
         return Err(StreamError::Cancelled);
@@ -453,6 +516,8 @@ async fn stream_request_with_policy(
             task.as_deref_mut(),
             pet_feedback,
             app_tools,
+            image_tools,
+            image_analysis_ready,
             base,
             service_preset_id,
             credential_policy,

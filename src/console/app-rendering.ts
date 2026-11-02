@@ -5,6 +5,7 @@ import packageMetadata from "../../package.json";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type {
+	AiModelSelection,
 	AiSettingsConfiguration,
 	AiTitleTaskModelConfig,
 } from "../ai/ai-settings-store";
@@ -173,6 +174,8 @@ export interface RenderConsoleMarkupOptions {
 	aiConfigurations: AiSettingsConfiguration[];
 	defaultChatModel: AiTitleTaskModelConfig | null;
 	titleTaskModel: AiTitleTaskModelConfig | null;
+	/** ZP-2026-0159 C：图像理解用途选择；仅显式 supportsVision 的启用模型。 */
+	imageUnderstandingModel: AiModelSelection | null;
 	aiCredentialStore: AiCredentialStore;
 	aiAuthStatuses?: Readonly<Record<string, AiAuthStatusValue>>;
 	/** AI 持久化 degraded（ZP-2026-0084）：AI 面板替换为只读失败表面。 */
@@ -767,6 +770,7 @@ export function renderConsoleMarkup({
 	aiConfigurations,
 	defaultChatModel,
 	titleTaskModel,
+	imageUnderstandingModel,
 	aiCredentialStore,
 	aiAuthStatuses = {},
 	aiPersistenceFailureReason,
@@ -874,6 +878,7 @@ export function renderConsoleMarkup({
 							aiConfigurations,
 							defaultChatModel,
 							titleTaskModel,
+							imageUnderstandingModel,
 							aiCredentialStore,
 							aiAuthStatuses,
 							aiConnectionDiagnostic,

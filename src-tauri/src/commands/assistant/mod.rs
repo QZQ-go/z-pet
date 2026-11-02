@@ -6,7 +6,11 @@ mod history;
 #[cfg(test)]
 mod history_integration_tests;
 #[cfg(test)]
+mod attachment_tests;
+#[cfg(test)]
 mod history_tests;
+mod images;
+pub(crate) use images::ImagePayload;
 pub(crate) mod inbox;
 mod native;
 mod shell;
@@ -30,6 +34,24 @@ use tauri_plugin_opener::OpenerExt;
 use tokio::sync::{oneshot, watch};
 
 const MAX_OPERATIONS: usize = 64;
+
+/// A finished tool execution: the JSON result plus, for image tools, the
+/// bounded image that rides the protocol's dedicated frame channel and never
+/// enters the audited JSON (ZP-2026-0159 A).
+pub(crate) struct ToolOutcome {
+    pub result: Value,
+    pub image: Option<ImagePayload>,
+}
+
+impl ToolOutcome {
+    fn plain(result: Value) -> Self {
+        Self {
+            result,
+            image: None,
+        }
+    }
+}
+
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -515,6 +537,35 @@ fn reader(window: &WebviewWindow) -> Result<(), String> {
     check_assistant_window(window.label(), true)
 }
 
+/// ZP-2026-0159 D: parse a controlled chat-attachment reference
+/// (`zpet-attachment:<sessionId>/<attachmentId>`) from an image tool call.
+/// The host resolves ownership; the reference never widens into arbitrary
+/// file access.
+fn attachment_target(name: &str, args: &Value) -> Option<(String, String)> {
+    if !images::is_image_tool(name) {
+        return None;
+    }
+    let path = args["path"].as_str()?;
+    let mut segments = path.splitn(2, ':');
+    let scheme = segments.next()?;
+    if !scheme.trim().eq_ignore_ascii_case("zpet-attachment") {
+        return None;
+    }
+    let mut parts = segments.next()?.splitn(2, '/');
+    let valid = |value: &str| {
+        (1..=128).contains(&value.len())
+            && value
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    };
+    let session = parts.next()?;
+    let attachment = parts.next()?;
+    if parts.next().is_some() || !valid(session) || !valid(attachment) {
+        return None;
+    }
+    Some((session.into(), attachment.into()))
+}
+
 pub(crate) struct TaskGuard {
     state: Shared,
     id: String,
@@ -525,6 +576,8 @@ pub(crate) struct TaskGuard {
     history_database: Option<PathBuf>,
     history_context: crate::commands::chat_database::history_view::Context,
     initial_permission: String,
+    /// ZP-2026-0159 C：委托分析的模型路线快照；由聊天入口在任务开始时固定。
+    image_analysis: Option<crate::commands::ai::ImageAnalysisRoute>,
     #[cfg(test)]
     search_endpoint: Option<String>,
     finished: bool,
@@ -669,6 +722,7 @@ fn begin_task_at_with_chat_origin(
         history_database: None,
         history_context: crate::commands::chat_database::history_view::Context::capture(),
         initial_permission,
+        image_analysis: None,
         #[cfg(test)]
         search_endpoint: None,
         finished: false,
@@ -691,6 +745,13 @@ impl TaskGuard {
     ) {
         self.history_database = Some(database);
         self.history_context = context;
+    }
+    /// ZP-2026-0159 C：固定本任务的委托分析路线；聊天入口在开始流式请求前设置。
+    pub(crate) fn set_image_analysis(
+        &mut self,
+        route: Option<crate::commands::ai::ImageAnalysisRoute>,
+    ) {
+        self.image_analysis = route;
     }
     pub(crate) fn permission_mode(&self) -> &'static str {
         if self.initial_permission == "full" {
@@ -794,6 +855,10 @@ impl TaskGuard {
             self.finish("cancelled");
             return Err(fail("cancelled"));
         }
+        enum ParsedOrAttachment {
+            Attachment((String, String)),
+            File(Parsed),
+        }
         let parsed = {
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
             if self.preferences_root.as_deref().is_some_and(|root| {
@@ -819,7 +884,30 @@ impl TaskGuard {
                 drop(state);
                 return history::authorize(self, name, args);
             }
-            Parsed::new(name, args, &state.workspace).map_err(fail)?
+            // ZP-2026-0159 D: the attachment branch resolves outside this
+            // block so the state guard never crosses its await.
+            match attachment_target(name, args) {
+                Some(attachment) => ParsedOrAttachment::Attachment(attachment),
+                None => ParsedOrAttachment::File(
+                    Parsed::new(name, args, &state.workspace).map_err(fail)?,
+                ),
+            }
+        };
+        let parsed = match parsed {
+            ParsedOrAttachment::Attachment((session_id, attachment_id)) => {
+                let reference = args["path"].as_str().unwrap_or_default().to_owned();
+                return self
+                    .authorize_attachment(
+                        name,
+                        args,
+                        cancel,
+                        &session_id,
+                        &attachment_id,
+                        &reference,
+                    )
+                    .await;
+            }
+            ParsedOrAttachment::File(parsed) => parsed,
         };
         let (scope, identity, target_identity, wait) = {
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
@@ -959,6 +1047,58 @@ impl TaskGuard {
             target_identity,
             suite_id: self.suite_id.clone(),
             preferences_root: self.preferences_root.clone(),
+            image_analysis: self.image_analysis.clone(),
+            controlled: false,
+        }))
+    }
+
+    /// ZP-2026-0159 D: authorize a controlled chat-attachment read. Ownership
+    /// (session belongs to this suite, attachment still bound in the chat
+    /// database) replaces the external-path approval flow; the resolved file
+    /// keeps byte-identity re-verification like every other read.
+    async fn authorize_attachment(
+        &mut self,
+        name: &str,
+        args: &Value,
+        cancel: &mut watch::Receiver<bool>,
+        session_id: &str,
+        attachment_id: &str,
+        reference: &str,
+    ) -> Result<PreparedOperation, Value> {
+        if *cancel.borrow() {
+            self.finish("cancelled");
+            return Err(fail("cancelled"));
+        }
+        let database = self
+            .history_database
+            .clone()
+            .ok_or_else(|| fail("attachment-unavailable"))?;
+        let resolved = crate::commands::chat_database::resolve_chat_attachment_for_task(
+            &database,
+            session_id,
+            attachment_id,
+            &self.suite_id,
+        )
+        .map_err(fail)?;
+        let identity = files::inspect(&resolved).map_err(|_| fail("attachment-not-found"))?;
+        if identity.directory {
+            return Err(fail("attachment-invalid"));
+        }
+        let parsed = Parsed::attachment(name, args, reference, resolved).map_err(fail)?;
+        if *cancel.borrow() {
+            self.finish("cancelled");
+            return Err(fail("cancelled"));
+        }
+        Ok(PreparedOperation::File(PreparedFileOperation {
+            state: self.state.clone(),
+            task_id: self.id.clone(),
+            parsed,
+            scope_identity: identity.clone(),
+            target_identity: Some(identity),
+            suite_id: self.suite_id.clone(),
+            preferences_root: self.preferences_root.clone(),
+            image_analysis: self.image_analysis.clone(),
+            controlled: true,
         }))
     }
 
@@ -1112,6 +1252,10 @@ struct Parsed {
     tool: String,
     operation: &'static str,
     path: PathBuf,
+    /// ZP-2026-0159 D: the path shown in approvals, results and the audit
+    /// journal. Controlled attachment references keep their logical
+    /// `zpet-attachment:` identity here while `path` carries the resolved file.
+    audit_path: String,
     scope: PathBuf,
     recursive: bool,
     query: String,
@@ -1150,6 +1294,8 @@ impl Parsed {
                 "expectedHash",
                 "reason",
             ][..],
+            "view_image" => &["path", "scope", "reason"][..],
+            "analyze_image" => &["path", "prompt", "scope", "reason"][..],
             _ => return Err("unsupported-tool"),
         };
         if object.keys().any(|k| !fields.contains(&k.as_str())) {
@@ -1239,16 +1385,51 @@ impl Parsed {
             Some(Value::Bool(b)) => *b,
             _ => return Err("invalid-arguments"),
         };
+        if name == "analyze_image" {
+            let prompt = args["prompt"].as_str().ok_or("invalid-arguments")?;
+            if prompt.trim().is_empty() || prompt.len() > 2000 || prompt.contains('\0') {
+                return Err("invalid-arguments");
+            }
+        }
         native::validate(name, args)?;
         Ok(Self {
             tool: name.into(),
             operation,
+            audit_path: path.to_string_lossy().into_owned(),
             path,
             scope,
             recursive,
             query,
             content,
             expected,
+            args: args.clone(),
+        })
+    }
+
+    /// ZP-2026-0159 D: a controlled chat-attachment reference. The path is the
+    /// host-resolved attachment file (already validated for suite ownership);
+    /// the audit identity keeps the logical reference the model used.
+    fn attachment(name: &str, args: &Value, reference: &str, path: PathBuf) -> Result<Self, &'static str> {
+        if !matches!(name, "view_image" | "analyze_image") {
+            return Err("invalid-arguments");
+        }
+        native::validate(name, args)?;
+        if name == "analyze_image" {
+            let prompt = args["prompt"].as_str().ok_or("invalid-arguments")?;
+            if prompt.trim().is_empty() || prompt.len() > 2000 || prompt.contains('\0') {
+                return Err("invalid-arguments");
+            }
+        }
+        Ok(Self {
+            tool: name.into(),
+            operation: "read",
+            audit_path: reference.chars().take(1024).collect(),
+            path,
+            scope: PathBuf::new(),
+            recursive: false,
+            query: String::new(),
+            content: String::new(),
+            expected: String::new(),
             args: args.clone(),
         })
     }
@@ -1259,16 +1440,16 @@ pub(crate) enum PreparedOperation {
 }
 impl PreparedOperation {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn execute(self, cancelled: impl Fn() -> bool) -> Value {
+    pub(crate) fn execute(self, cancelled: impl Fn() -> bool) -> ToolOutcome {
         match self {
             Self::File(operation) => operation.execute(cancelled),
-            Self::History(operation) => operation.execute(cancelled),
+            Self::History(operation) => ToolOutcome::plain(operation.execute(cancelled)),
         }
     }
-    pub(crate) async fn execute_async(self, cancel: &mut watch::Receiver<bool>) -> Value {
+    pub(crate) async fn execute_async(self, cancel: &mut watch::Receiver<bool>) -> ToolOutcome {
         match self {
             Self::File(operation) => operation.execute_async(cancel).await,
-            Self::History(operation) => operation.execute(|| *cancel.borrow()),
+            Self::History(operation) => ToolOutcome::plain(operation.execute(|| *cancel.borrow())),
         }
     }
 }
@@ -1280,6 +1461,11 @@ pub(crate) struct PreparedFileOperation {
     target_identity: Option<Identity>,
     suite_id: String,
     preferences_root: Option<PathBuf>,
+    image_analysis: Option<crate::commands::ai::ImageAnalysisRoute>,
+    /// ZP-2026-0159 D: a suite-owned chat attachment resolved by the host.
+    /// Authorization already happened at reference resolution; prepare only
+    /// re-verifies liveness and the pinned file identity.
+    controlled: bool,
 }
 struct ExecutionContext {
     operation_id: String,
@@ -1309,6 +1495,9 @@ impl PreparedFileOperation {
         let mut state = self.state.lock().map_err(|_| "state-unavailable")?;
         if cancelled() || !state.live(&self.task_id) {
             return Err("cancelled");
+        }
+        if self.controlled {
+            return self.prepare_controlled(&mut state);
         }
         state.permitted_path(&self.parsed.path)?;
         if !files::inspect(&self.parsed.scope)?.same_object(&self.scope_identity) {
@@ -1397,6 +1586,60 @@ impl PreparedFileOperation {
         state.persist().map_err(|_| "state-write-failed")?;
         Ok(context)
     }
+    /// Controlled attachments skip the external-path rules entirely: the
+    /// reference resolution already proved suite ownership. The pinned file
+    /// identity is re-verified here so a swapped file fails closed.
+    fn prepare_controlled(&self, state: &mut Suite) -> Result<ExecutionContext, &'static str> {
+        let expected = self
+            .target_identity
+            .as_ref()
+            .ok_or("attachment-invalid")?;
+        let actual = files::inspect(&self.parsed.path)?;
+        if actual.directory || !actual.same_object(expected) || &actual != expected {
+            return Err("resource-changed");
+        }
+        let operation_id = format!("operation-{}-{}", self.task_id, state
+            .active
+            .get(&self.task_id)
+            .map_or(0, |active| active.attempts));
+        let backup = state
+            .directory
+            .join("backups")
+            .join(format!("{}.txt", files::hash(operation_id.as_bytes())));
+        let context = ExecutionContext {
+            operation_id: operation_id.clone(),
+            backup: backup.clone(),
+            workspace: state.workspace.clone(),
+            app_root: state.app_root.clone(),
+            app_root_identity: state.app_root_identity.clone(),
+            workspace_identity: state.workspace_identity.clone(),
+            private_roots: state.private_roots.clone(),
+            denials: Vec::new(),
+            read_only: false,
+        };
+        state.task_mut(&self.task_id)?.operations.push(Operation {
+            id: operation_id,
+            tool: self.parsed.tool.clone(),
+            path: self.parsed.audit_path.clone(),
+            code: "started".into(),
+            ok: false,
+            at: now(),
+            bytes: None,
+            backup_path: None,
+            command: None,
+            query: None,
+            exit_code: None,
+            output_path: None,
+            skill_id: None,
+            reference_path: None,
+            fingerprint: None,
+            hash: None,
+            summary: None,
+        });
+        state.persist().map_err(|_| "state-write-failed")?;
+        Ok(context)
+    }
+
     fn record(&self, context: &ExecutionContext, mut result: Value) -> Value {
         if serde_json::to_vec(&result).map_or(true, |v| v.len() > 64 * 1024) {
             result = fail("result-too-large");
@@ -1421,7 +1664,7 @@ impl PreparedFileOperation {
         let operation = Operation {
             id: context.operation_id.clone(),
             tool: self.parsed.tool.clone(),
-            path: self.parsed.path.to_string_lossy().into_owned(),
+            path: self.parsed.audit_path.clone(),
             code: result["code"].as_str().unwrap_or("io-error").into(),
             ok: result["ok"] == true,
             at: now(),
@@ -1456,38 +1699,66 @@ impl PreparedFileOperation {
             result
         }
     }
-    pub(crate) fn execute(self, cancelled: impl Fn() -> bool) -> Value {
+    /// Controlled attachment reads report the logical reference, never the
+    /// AppLocalData file path. Plain file reads keep their real path.
+    fn rewrite_image_result_path(&self, outcome: ToolOutcome) -> ToolOutcome {
+        if !self.controlled {
+            return outcome;
+        }
+        let mut result = outcome.result;
+        if result["ok"] == true {
+            result["path"] = json!(self.parsed.audit_path);
+        }
+        ToolOutcome {
+            result,
+            image: outcome.image,
+        }
+    }
+
+    pub(crate) fn execute(self, cancelled: impl Fn() -> bool) -> ToolOutcome {
         let context = {
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
             if let Err(code) = self.ensure_suite_current() {
-                return fail(code);
+                return ToolOutcome::plain(fail(code));
             }
             match self.prepare(&cancelled) {
-                Ok(context) => context,
-                Err(error) => return fail(error),
+                Ok(c) => c,
+                Err(e) => return ToolOutcome::plain(fail(e)),
             }
         };
-        let result = native::execute(
-            &self.parsed,
-            self.target_identity.as_ref(),
-            &context,
-            &cancelled,
-        )
-        .unwrap_or_else(fail);
-        self.record(&context, result)
+        let outcome = if images::is_image_tool(&self.parsed.tool) {
+            native::execute_image(&self.parsed, self.target_identity.as_ref(), &cancelled)
+                .map(|outcome| self.rewrite_image_result_path(outcome))
+        } else {
+            native::execute(
+                &self.parsed,
+                self.target_identity.as_ref(),
+                &context,
+                &cancelled,
+            )
+            .map(ToolOutcome::plain)
+        }
+        .unwrap_or_else(|code| ToolOutcome::plain(fail(code)));
+        ToolOutcome {
+            result: self.record(&context, outcome.result),
+            image: outcome.image,
+        }
     }
-    pub(crate) async fn execute_async(self, cancel: &mut watch::Receiver<bool>) -> Value {
+    pub(crate) async fn execute_async(self, cancel: &mut watch::Receiver<bool>) -> ToolOutcome {
+        if self.parsed.tool == "analyze_image" {
+            return self.execute_analysis(cancel).await;
+        }
         if self.parsed.tool != "bash" {
             return self.execute(|| *cancel.borrow());
         }
         let context = {
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
             if let Err(code) = self.ensure_suite_current() {
-                return fail(code);
+                return ToolOutcome::plain(fail(code));
             }
             match self.prepare(&|| *cancel.borrow()) {
-                Ok(context) => context,
-                Err(error) => return fail(error),
+                Ok(c) => c,
+                Err(e) => return ToolOutcome::plain(fail(e)),
             }
         };
         let result = shell::execute(
@@ -1499,7 +1770,65 @@ impl PreparedFileOperation {
         )
         .await
         .unwrap_or_else(fail);
-        self.record(&context, result)
+        ToolOutcome {
+            result: self.record(&context, result),
+            image: None,
+        }
+    }
+
+    /// ZP-2026-0159 C：委托分析。读取与 view_image 共用同一授权边界和有界
+    /// 解码，然后由原生侧用任务开始时固定的分析路线发起一次无工具子请求。
+    /// 子调用共享父任务的取消信号与等待预算，取消或超时后不产生迟到成功；
+    /// 只有元数据与分析文本进入操作记录，图片字节不落账。
+    async fn execute_analysis(self, cancel: &mut watch::Receiver<bool>) -> ToolOutcome {
+        let context = {
+            let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+            if let Err(code) = self.ensure_suite_current() {
+                return ToolOutcome::plain(fail(code));
+            }
+            match self.prepare(&|| *cancel.borrow()) {
+                Ok(c) => c,
+                Err(e) => return ToolOutcome::plain(fail(e)),
+            }
+        };
+        let record = |result: Value| -> ToolOutcome {
+            ToolOutcome::plain(self.record(&context, result))
+        };
+        // 路线在任务开始时已固定；没有配置时模型侧根本看不到该工具，
+        // 这里兜住越权/迟到调用，给出唯一的可修复终态。
+        let Some(route) = self.image_analysis.clone() else {
+            return record(fail("image-analysis-unconfigured"));
+        };
+        let prompt = self.parsed.args["prompt"].as_str().unwrap_or_default().to_owned();
+        let read = match images::read_image(&self.parsed.path, self.target_identity.as_ref()) {
+            Ok(read) => read,
+            Err(code) => return record(fail(code)),
+        };
+        if *cancel.borrow() {
+            return record(fail("cancelled"));
+        }
+        let payload = images::payload(&read);
+        let delivered_bytes = (payload.base64.len() as u64) * 3 / 4;
+        let analysis = crate::commands::ai::run_image_analysis(
+            &route,
+            &self.task_id,
+            &prompt,
+            &payload,
+            delivered_bytes,
+            cancel,
+        )
+        .await;
+        match analysis {
+            Ok(text) if !text.trim().is_empty() => ToolOutcome {
+                result: self.record(
+                    &context,
+                    images::analysis_value(Path::new(&self.parsed.audit_path), &read, &text),
+                ),
+                image: None,
+            },
+            Ok(_) => record(fail("image-analysis-empty")),
+            Err(code) => record(fail(code)),
+        }
     }
 }
 

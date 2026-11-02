@@ -66,6 +66,8 @@ export type AiTextStreamRequest = {
   apiKey?: string
   baseURL?: string
   disablePetActionTools?: boolean
+  /** ZP-2026-0159 C：委托分析路线快照；见 StreamAiTextChatInput。 */
+  imageAnalysisRoute?: AiImageAnalysisRouteSnapshot
   /**
    * ZP-2026-0089：SDK fallback 路线的请求级输出上限（AI SDK `maxOutputTokens`）。
    * 连接测试用它兑现"输出上限 16 token"的费用披露；普通聊天不设置，
@@ -295,6 +297,26 @@ export type StreamAiTextChatInput = {
   signal?: AbortSignal
   traceId?: string
   appendTrace?: AiChatTraceAppender
+  /**
+   * ZP-2026-0159 C：请求开始时解析的图像理解用途路线快照。原生侧把它
+   * 冻结到 assistant 任务上，供 analyze_image 的无工具子请求使用；
+   * 未配置时省略，模型不会看到该工具。
+   */
+  imageAnalysisRoute?: AiImageAnalysisRouteSnapshot
+}
+
+/**
+ * ZP-2026-0159 C：委托分析模型的在途路线快照。字段与主聊天路线同源
+ * （settings 配置投影），不携带凭据明文；原生侧自行解析凭据。
+ */
+export type AiImageAnalysisRouteSnapshot = {
+  providerId: AiTextStreamProviderId
+  modelId: string
+  apiFormat?: AiApiFormat
+  baseURL?: string
+  credentialRef?: AiCredentialRef
+  credentialPolicy?: AiCredentialPolicy
+  servicePresetId?: AiServicePresetId
 }
 
 function isAiChatMessage(message: AiChatStreamMessage): message is AiChatMessage {
@@ -514,6 +536,7 @@ export async function* streamAiTextChat(
       credentialPolicy: input.credentialPolicy,
       baseURL: input.baseURL,
       messages: input.messages,
+      ...(input.imageAnalysisRoute ? { imageAnalysisRoute: input.imageAnalysisRoute } : {}),
       ...(input.signal ? { signal: input.signal } : {}),
       trace: {
         traceId,

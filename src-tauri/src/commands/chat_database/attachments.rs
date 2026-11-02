@@ -150,6 +150,50 @@ pub(super) fn resolve_chat_attachment_file_path(
     Ok(file_path.to_string_lossy().into_owned())
 }
 
+/// ZP-2026-0159 D: resolve a saved chat attachment for the assistant broker's
+/// controlled `zpet-attachment:<sessionId>/<attachmentId>` reference. The
+/// database is the source of truth: only an attachment that is still bound to
+/// a session owned by `suite_id` resolves, and only to its own file inside the
+/// attachment store. This never widens into arbitrary file access.
+pub(super) fn resolve_chat_attachment_for_task(
+    database: &std::path::Path,
+    session_id: &str,
+    attachment_id: &str,
+    suite_id: &str,
+) -> Result<std::path::PathBuf, &'static str> {
+    let root = database
+        .parent()
+        .ok_or("attachment-store-unavailable")?
+        .to_path_buf();
+    let connection = Connection::open(database).map_err(|_| "chat-unavailable")?;
+    let storage_ref: Option<String> = connection
+        .query_row(
+            "SELECT a.storage_ref
+             FROM chat_attachments a
+             JOIN chat_sessions s ON s.id = a.session_id
+             WHERE a.session_id = ?1 AND a.id = ?2 AND s.suite_id = ?3",
+            params![session_id, attachment_id, suite_id],
+            |row| row.get(0),
+        )
+        .map(Some)
+        .or_else(|error| match error {
+            rusqlite::Error::QueryReturnedNoRows => Ok(None),
+            other => Err(other),
+        })
+        .map_err(|_| "chat-unavailable")?;
+    let storage_ref = storage_ref.ok_or("attachment-not-found")?;
+    let path = resolve_chat_attachment_read_path(&root, &storage_ref)
+        .map_err(|_| "attachment-not-found")?;
+    if path
+        .symlink_metadata()
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err("attachment-invalid");
+    }
+    Ok(path)
+}
+
 pub(super) fn delete_session_attachment_files(
     app_handle: &tauri::AppHandle,
     session_id: &str,

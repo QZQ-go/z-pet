@@ -22,6 +22,13 @@ export interface AiContextBudgetOptions {
 	/** Message index that represents the current turn and must be retained. */
 	currentMessageIndex?: number;
 	/**
+	 * ZP-2026-0159 D: how the current turn's image attachments reach the model.
+	 * 'pixels' (default) keeps direct image parts for vision-capable routes;
+	 * 'reference' replaces them with controlled zpet-attachment references so
+	 * a text-only chat model can hand them to analyze_image instead.
+	 */
+	attachmentProjection?: 'pixels' | 'reference';
+	/**
 	 * Blocks such as the persona system prompt that must be retained whole.
 	 * They are never sliced; together with the current turn they either fit the
 	 * budget or the assembly reports `overLimit` so the caller can refuse to send.
@@ -63,7 +70,8 @@ export function assembleAiContextFromSession(
 	const currentMessageId = getCurrentMessageId(session);
 	const candidates = getVisibleMessages(session).filter((message) => message.includeInAiHistory
 		&& (!message.metadata?.status || message.metadata.status === 'completed'));
-	const projected = candidates.map((message) => createAiMessage(message, message.id === currentMessageId));
+	const attachmentProjection = options.attachmentProjection ?? 'pixels';
+	const projected = candidates.map((message) => createAiMessage(message, message.id === currentMessageId, attachmentProjection));
 	const currentIndex = candidates.findIndex((message) => message.id === currentMessageId);
 	return assembleAiContextMessages(projected, {
 		...options,
@@ -351,7 +359,11 @@ export function summarizeAiRequestAssembly(messages: readonly AiChatStreamMessag
 	};
 }
 
-export function createAiMessage(message: PetChatMessage, includeImageParts: boolean): AiChatStreamMessage {
+export function createAiMessage(
+	message: PetChatMessage,
+	includeImageParts: boolean,
+	attachmentProjection: 'pixels' | 'reference' = 'pixels',
+): AiChatStreamMessage {
 	const role = message.role === 'user' ? 'user' : 'assistant';
 	const imageParts = includeImageParts && role === 'user'
 		? createAiImageParts(message.attachments)
@@ -361,6 +373,21 @@ export function createAiMessage(message: PetChatMessage, includeImageParts: bool
 		return {
 			role,
 			content: message.text,
+		};
+	}
+
+	if (attachmentProjection === 'reference') {
+		// The current chat model cannot see pixels. Hand it the attachment
+		// identity plus one short instruction; analyze_image (or view_image
+		// when the analysis model is unavailable) resolves the reference.
+		const referenceParts = createAiAttachmentReferenceParts(message.attachments);
+		const parts: AiChatMessagePart[] = message.text.trim()
+			? [{ type: 'text', text: message.text }, ...referenceParts]
+			: referenceParts;
+		return {
+			role,
+			content: message.text,
+			parts,
 		};
 	}
 
@@ -374,6 +401,34 @@ export function createAiMessage(message: PetChatMessage, includeImageParts: bool
 	};
 
 	return aiMessage;
+}
+
+/**
+ * ZP-2026-0159 D: bounded text references for image attachments on
+ * text-only chat routes. Each attachment keeps its saved session identity;
+ * the host resolves ownership before any read.
+ */
+export function createAiAttachmentReferenceParts(
+	attachments: readonly ConversationMessageAttachment[] | undefined,
+): AiChatMessagePart[] {
+	if (!attachments || attachments.length === 0) {
+		return [];
+	}
+	const references = attachments
+		.filter((attachment) => attachment.kind === 'image' && attachment.sessionId && attachment.id)
+		.map((attachment) => {
+			const dimensions = attachment.width && attachment.height
+				? `${attachment.width}x${attachment.height}`
+				: 'unknown';
+			return `[图片附件 ${attachment.displayName}（${dimensions}）: zpet-attachment:${attachment.sessionId}/${attachment.id}]`;
+		});
+	if (references.length === 0) {
+		return [];
+	}
+	return [{
+		type: 'text',
+		text: `${references.join('\n')}\n当前聊天模型无法直接查看图片。需要图片内容时，用 analyze_image 工具读取对应 zpet-attachment 引用并回答。`,
+	}];
 }
 
 export function createAiImageParts(attachments: readonly ConversationMessageAttachment[] | undefined): AiChatMessagePart[] {

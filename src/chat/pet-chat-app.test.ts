@@ -496,6 +496,46 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector<HTMLButtonElement>("[data-chat-send]")?.disabled).toBe(true);
 	});
 
+	it("lets a text-only model send attachments once the image-understanding purpose is configured (ZP-2026-0159 D)", async () => {
+		const root = document.createElement("div");
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		mountPetChatApp(root, { aiSettingsStore, conversationStore: createMemoryConversationStore() });
+
+		await selectChatAttachment(root, [new File(["delegated"], "delegated.png", { type: "image/png" })]);
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "帮我看看这张图";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+
+		const configuration = aiSettingsStore.saveConfiguration({
+			providerId: "openai",
+			modelId: "text-only-model",
+			models: [
+				{ id: "text-only-model", enabled: true, source: "manual" as const },
+				{ id: "vision-model", enabled: true, source: "manual" as const, supportsVision: true },
+			],
+		});
+
+		aiSettingsStore.setDefaultChatModel({ configurationId: configuration.id, modelId: "text-only-model" });
+
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-readiness]")).toBeNull());
+		// Still blocked without the purpose: the draft and its reason stay.
+		expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("当前模型还不能看图");
+		expect(send.disabled).toBe(true);
+
+		aiSettingsStore.setImageUnderstandingModel({ configurationId: configuration.id, modelId: "vision-model" });
+
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("图像理解模型分析"));
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("delegated.png");
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("帮我看看这张图");
+		await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>("[data-chat-send]")?.disabled).toBe(false));
+	});
+
 	it("keeps the demo identity ahead of session and host model labels", () => {
 		const root = document.createElement("div");
 		const conversationStore = createMemoryConversationStore({

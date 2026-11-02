@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { boundedResponse, MAX_MODEL_TURNS, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, runTurn, validatePetActionArguments, validateRequest } from "./agent.mjs";
+import { boundedResponse, MAX_MODEL_TURNS, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, PROTOCOL_VERSION, runTurn, validatePetActionArguments, validateRequest } from "./agent.mjs";
 import { createDiagnosticWriter } from "./diagnostics.mjs";
 
 const input = () => ({
-  version: 6, assistantContext: "Workspace: /pet-space; permission: approval", fileTools: false, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
+  version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space; permission: approval", fileTools: false, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
   messages: [{ role: "system", content: "Persona" }, { role: "user", content: "Earlier" },
     { role: "assistant", content: "History" }, { role: "user", content: "Hello" }],
 });

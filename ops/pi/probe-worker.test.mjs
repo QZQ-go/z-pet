@@ -1,3 +1,4 @@
+import { PROTOCOL_VERSION } from "./agent.mjs";
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { createDiagnosticWriter } from "./diagnostics.mjs";
@@ -50,7 +51,7 @@ describe("Pi probe operation", () => {
     });
     expect(result).toEqual({ status: "completed", hasAssistantText: true });
     expect(seen).toMatchObject({
-      version: 6,
+      version: PROTOCOL_VERSION,
       maxOutputTokens: PROBE_MAX_OUTPUT_TOKENS,
       fileTools: false,
       webSearch: false,

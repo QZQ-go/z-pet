@@ -123,6 +123,7 @@ export function createConsoleRenderModel({
 		aiConfigurations,
 		defaultChatModel: aiSettingsStore?.getDefaultChatModel() ?? null,
 		titleTaskModel: aiSettingsStore?.getTitleTaskModel() ?? null,
+		imageUnderstandingModel: aiSettingsStore?.getImageUnderstandingModel() ?? null,
 		aiCredentialStore: aiCredentialStore ?? createNoopAiCredentialStore(),
 		aiPersistenceFailureReason,
 		aiConnectionDiagnostic: aiState.aiConnectionDiagnostic,

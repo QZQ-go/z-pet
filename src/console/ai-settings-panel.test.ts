@@ -1344,6 +1344,62 @@ describe("ai-settings-panel", () => {
 		});
 	});
 
+	it("configures the image-understanding purpose from vision-capable models only (ZP-2026-0159 C)", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const configuration = aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible",
+			serviceName: "ICU",
+			modelId: "gpt-5.5",
+			apiFormat: "openai-responses",
+			baseURL: "https://rehdasu.cn/v1",
+			models: [
+				{ id: "gpt-5.5", enabled: true, source: "manual" as const },
+				{ id: "vision-pro", enabled: true, source: "manual" as const, supportsVision: true },
+			],
+		});
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+
+		const imageSelect = root.querySelector<HTMLSelectElement>("[data-ai-image-understanding-model-select]");
+		if (!imageSelect) {
+			throw new Error("Expected image-understanding model selector to mount");
+		}
+		expect(imageSelect.value).toBe("");
+		expect(imageSelect.options[0]?.textContent).toBe("未配置");
+		expect(root.querySelector('label[for="console-ai-image-understanding-model-trigger"]')?.textContent).toBe("图像理解");
+		// 只有显式 supportsVision 的模型成为候选；gpt-5.5 不可选。
+		const optionIds = Array.from(imageSelect.options)
+			.map((option) => option.dataset.aiImageUnderstandingModelId)
+			.filter((value): value is string => Boolean(value));
+		expect(optionIds).toEqual(["vision-pro"]);
+
+		const visionOption = Array.from(imageSelect.options).find(
+			(option) => option.dataset.aiImageUnderstandingModelId === "vision-pro",
+		);
+		imageSelect.value = visionOption!.value;
+		imageSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		expect(aiSettingsStore.getImageUnderstandingModel()).toEqual({
+			configurationId: configuration.id,
+			modelId: "vision-pro",
+		});
+
+		const updated = root.querySelector<HTMLSelectElement>("[data-ai-image-understanding-model-select]")!;
+		expect(updated.value).toBe(visionOption!.value);
+		updated.value = "";
+		updated.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(aiSettingsStore.getImageUnderstandingModel()).toBeNull();
+	});
+
 	it("keeps new-session defaults, title models and recent chat selection independent", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

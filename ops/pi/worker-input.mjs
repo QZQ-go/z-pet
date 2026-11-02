@@ -1,8 +1,9 @@
 import { WEB_SEARCH_TOOL_NAME, MAX_SEARCH_CALLS, validateSearchArguments, validateSearchResult } from "./web-tools.mjs";
-import { FILE_TOOL_NAMES, MAX_TOOL_RESULT_FRAME_BYTES, validateFileArguments } from "./file-tools.mjs";
+import { FILE_TOOL_NAMES, IMAGE_TOOL_NAMES, MAX_IMAGE_TOOL_CALLS, MAX_TOOL_RESULT_FRAME_BYTES, validateFileArguments, validateImageResult } from "./file-tools.mjs";
 import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
 import {
   FILE_TOOL_NAME,
+  MAX_IMAGE_DATA_CHARS,
   MAX_REQUEST_LINE_BYTES,
   MAX_TOOL_CALLS,
   PET_ACTION_TOOL_NAME,
@@ -13,6 +14,18 @@ import {
 } from "./agent.mjs";
 
 const MAX_RESULT_BYTES = MAX_TOOL_RESULT_FRAME_BYTES;
+// One bounded image may ride a view_image tool-result frame beside the JSON.
+export const MAX_IMAGE_FRAME_BYTES = MAX_IMAGE_DATA_CHARS + 4096;
+const IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const BASE64_DATA = /^[A-Za-z0-9+/]+={0,2}$/;
+
+function validateToolImage(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 2
+    || typeof value.mimeType !== "string" || !IMAGE_MIME_TYPES.has(value.mimeType)
+    || typeof value.data !== "string" || value.data.length === 0 || value.data.length > MAX_IMAGE_DATA_CHARS
+    || !BASE64_DATA.test(value.data)) throw new Error("worker-input");
+  return value;
+}
 
 // The native parent owns authorization and filesystem access. This channel carries only one outstanding tool RPC.
 export function createWorkerInput(input, controller, emit, pendingChanged = () => {}) {
@@ -25,6 +38,7 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
   let searchSequence = 0;
   let actionSequence = 0;
   let appSequence = 0;
+  let imageSequence = 0;
   let ended = false;
   let failure;
   let resolveRequest;
@@ -49,27 +63,38 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
       return;
     }
     if (!pending || value?.version !== PROTOCOL_VERSION || value.type !== "tool-result"
-      || value.id !== pending.id || Object.keys(value).length !== 4) throw new Error("worker-input");
-    const result = FILE_TOOL_NAMES.includes(pending.name)
+      || value.id !== pending.id || ![4, 5].includes(Object.keys(value).length)
+      || (Object.keys(value).length === 5 && value.image === undefined)) throw new Error("worker-input");
+    const result = FILE_TOOL_NAMES.includes(pending.name) && !IMAGE_TOOL_NAMES.includes(pending.name)
       ? validateToolResult(value.result)
-      : pending.name === WEB_SEARCH_TOOL_NAME ? validateSearchResult(value.result)
+      : IMAGE_TOOL_NAMES.includes(pending.name)
+        ? validateImageResult(value.result)
+        : pending.name === WEB_SEARCH_TOOL_NAME ? validateSearchResult(value.result)
       : APP_TOOL_NAMES.includes(pending.name) ? validateAppToolResult(pending.name, value.result)
       : validatePetActionResult(value.result);
+    // Only image tools may carry the dedicated image channel; other frames reject it.
+    const image = value.image === undefined ? undefined
+      : IMAGE_TOOL_NAMES.includes(pending.name) ? validateToolImage(value.image) : undefined;
+    if (value.image !== undefined && image === undefined) throw new Error("worker-input");
     const completion = pending;
     pending = undefined;
     pendingChanged(false);
-    completion.resolve(result);
+    completion.resolve(image ? { result, image } : result);
   }
 
   const onData = (chunk) => {
     if (failure) return;
     try {
       bytes += chunk.length;
-      if (bytes > MAX_REQUEST_LINE_BYTES + (MAX_TOOL_CALLS + 1) * (MAX_RESULT_BYTES + 1) + 1) throw new Error("input-budget");
+      if (bytes > MAX_REQUEST_LINE_BYTES + (MAX_TOOL_CALLS + 1) * (MAX_RESULT_BYTES + 1)
+        + MAX_IMAGE_TOOL_CALLS * (MAX_IMAGE_FRAME_BYTES + 1) + 1) throw new Error("input-budget");
       buffer = Buffer.concat([buffer, chunk]);
       for (;;) {
         const newline = buffer.indexOf(10);
-        const limit = request ? MAX_RESULT_BYTES : MAX_REQUEST_LINE_BYTES;
+        // The pending image tool may receive one bounded image beside its JSON result.
+        const limit = !request ? MAX_REQUEST_LINE_BYTES
+          : pending && IMAGE_TOOL_NAMES.includes(pending.name) ? MAX_RESULT_BYTES + MAX_IMAGE_FRAME_BYTES
+          : MAX_RESULT_BYTES;
         if (newline === -1) {
           if (buffer.length > limit) throw new Error("input-budget");
           break;
@@ -96,15 +121,22 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
     readRequest: () => firstRequest,
     executeTool: async (name, args, signal) => {
       const isWork = FILE_TOOL_NAMES.includes(name) || name === WEB_SEARCH_TOOL_NAME;
-      const enabled = FILE_TOOL_NAMES.includes(name) ? request?.fileTools : name === WEB_SEARCH_TOOL_NAME ? request?.webSearch : name === PET_ACTION_TOOL_NAME ? request?.petFeedback : APP_TOOL_NAMES.includes(name) ? request?.appTools : false;
+      const isImage = IMAGE_TOOL_NAMES.includes(name);
+      // view_image needs a vision-capable chat route; analyze_image only needs
+      // the host's frozen analysis route (ZP-2026-0159 C).
+      const enabled = name === "view_image" ? request?.fileTools && request?.imageTools
+        : name === "analyze_image" ? request?.fileTools && request?.imageAnalysis
+        : FILE_TOOL_NAMES.includes(name) ? request?.fileTools : name === WEB_SEARCH_TOOL_NAME ? request?.webSearch : name === PET_ACTION_TOOL_NAME ? request?.petFeedback : APP_TOOL_NAMES.includes(name) ? request?.appTools : false;
       if (!enabled || failure || ended || pending || signal?.aborted
         || (isWork && workSequence >= MAX_TOOL_CALLS)
+        || (isImage && imageSequence >= MAX_IMAGE_TOOL_CALLS)
         || (name === WEB_SEARCH_TOOL_NAME && searchSequence >= MAX_SEARCH_CALLS)
         || (name === PET_ACTION_TOOL_NAME && actionSequence >= 1)
         || (APP_TOOL_NAMES.includes(name) && appSequence >= MAX_APP_TOOL_CALLS)) throw new Error("tool-unavailable");
       if (FILE_TOOL_NAMES.includes(name)) validateFileArguments(name, args);
       if (name === WEB_SEARCH_TOOL_NAME) { validateSearchArguments(args); searchSequence++; }
       if (APP_TOOL_NAMES.includes(name)) { validateAppToolArguments(name, args); appSequence++; }
+      if (isImage) imageSequence++;
       if (isWork) workSequence++;
       else actionSequence++;
       const id = `tool-${++sequence}`;

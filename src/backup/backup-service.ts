@@ -404,6 +404,8 @@ function createUnavailableAiSettingsStore(): AiSettingsStore {
     getActiveConfigurationId: unavailable,
     getTitleTaskModel: unavailable,
     setTitleTaskModel: unavailable,
+    getImageUnderstandingModel: unavailable,
+    setImageUnderstandingModel: unavailable,
     saveConfiguration: unavailable,
     activateConfiguration: unavailable,
     deactivateConfiguration: unavailable,

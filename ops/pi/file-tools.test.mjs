@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { validateFileArguments, validateFileResult, FILE_CAPABILITY, fileTools, MAX_TOOL_WRITE_BYTES, MAX_TOOL_READ_BYTES, MAX_TOOL_CONTENT_BYTES, PI_TOOL_NAMES } from "./file-tools.mjs";
+import { validateFileArguments, validateFileResult, validateImageResult, FILE_CAPABILITY, fileTools, MAX_TOOL_WRITE_BYTES, MAX_TOOL_READ_BYTES, MAX_TOOL_CONTENT_BYTES, PI_TOOL_NAMES } from "./file-tools.mjs";
 import { createActiveDeadline } from "./worker-runtime.mjs";
 
 describe("assistant file contract", () => {
@@ -102,6 +102,26 @@ describe("assistant file contract", () => {
     for (const name of ["write", "edit", "bash", "find", "read_text_file"]) {
       expect(tools.find((item) => item.name === name).description).not.toContain("zpet-history:/");
     }
+  });
+  it("declares each image tool behind its own host confirmation (ZP-2026-0159 C)", () => {
+    const names = (tools) => tools.map((tool) => tool.name);
+    expect(names(fileTools(vi.fn()))).not.toContain("view_image");
+    expect(names(fileTools(vi.fn()))).not.toContain("analyze_image");
+    expect(names(fileTools(vi.fn(), { imageTools: true }))).toContain("view_image");
+    expect(names(fileTools(vi.fn(), { imageTools: true }))).not.toContain("analyze_image");
+    expect(names(fileTools(vi.fn(), { imageAnalysis: true }))).toContain("analyze_image");
+    expect(names(fileTools(vi.fn(), { imageAnalysis: true }))).not.toContain("view_image");
+    expect(names(fileTools(vi.fn(), { imageTools: true, imageAnalysis: true }))).toEqual(expect.arrayContaining(["view_image", "analyze_image"]));
+  });
+  it("accepts delegated analysis results as bounded metadata plus one text field", () => {
+    const analyzed = { ok: true, code: "analyzed", path: "截图.png", mimeType: "image/png", hash: "a".repeat(64), bytes: 1024, width: 32, height: 32, analysis: "图中是蓝色方块。" };
+    expect(validateImageResult(analyzed)).toEqual(analyzed);
+    expect(() => validateImageResult({ ...analyzed, code: "viewed" })).toThrow();
+    expect(() => validateImageResult({ ok: true, code: "analyzed", path: "a.png", mimeType: "image/png", hash: "a".repeat(64), bytes: 1, width: 1, height: 1 })).toThrow();
+    expect(() => validateImageResult({ ...analyzed, analysis: "" })).toThrow();
+    expect(() => validateImageResult({ ...analyzed, analysis: "x".repeat(MAX_TOOL_CONTENT_BYTES + 1) })).toThrow();
+    const viewed = { ok: true, code: "viewed", path: "a.png", mimeType: "image/png", hash: "a".repeat(64), bytes: 1, width: 1, height: 1 };
+    expect(() => validateImageResult({ ...viewed, analysis: "文本" })).toThrow();
   });
   it("excludes approval waits from the active deadline without resetting consumed time", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { runTurn, validateRequest } from "./agent.mjs";
+import { PROTOCOL_VERSION } from "./agent.mjs";
 import { runProbe } from "./probe-worker.mjs";
 import { resolveAuthStatus, resolveAuthStatusWithPi } from "./auth-status-worker.mjs";
 import { getBuiltinCatalogData } from "./model-catalog-dev.mjs";
@@ -10,7 +11,7 @@ import { anthropicEmptyStopStream, anthropicTextStream, geminiEmptyStopStream, g
 const ANTHROPIC_BASE = "https://api.anthropic.com/v1";
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const anthropicInput = (patch = {}) => ({
-  version: 6, providerId: "anthropic", servicePresetId: "anthropic", apiFormat: "anthropic-messages",
+  version: PROTOCOL_VERSION, providerId: "anthropic", servicePresetId: "anthropic", apiFormat: "anthropic-messages",
   model: "claude-fixture", apiKey: "sk-ant-fixture-key", baseUrl: ANTHROPIC_BASE,
   assistantContext: "", fileTools: false, webSearch: false, petFeedback: false, appTools: false,
   messages: [{ role: "system", content: "Pet persona" }, { role: "user", content: "Earlier" },

@@ -126,6 +126,9 @@ export type AiSettingsStore = {
   getActiveConfigurationId: () => string | null
   getTitleTaskModel: () => AiTitleTaskModelConfig | null
   setTitleTaskModel: (config: unknown) => void
+  /** ZP-2026-0159 C：图像理解用途选择；未配置返回 null，不做名称猜测。 */
+  getImageUnderstandingModel: () => AiModelSelection | null
+  setImageUnderstandingModel: (selection: AiModelSelection | null) => void
   saveConfiguration: (snapshot: unknown, options?: { invalidateTests?: boolean }) => AiSettingsConfiguration
   activateConfiguration: (configurationId: string) => void
   deactivateConfiguration: (configurationId: string) => void
@@ -186,6 +189,8 @@ type AiSettingsState = {
   defaultChatModel: AiModelSelection | null
   modelSelectionInitialized: boolean
   titleTaskModel: AiTitleTaskModelConfig | null
+  /** ZP-2026-0159 C：图像理解用途；默认未配置，仅显式选择生效。 */
+  imageUnderstandingModel: AiModelSelection | null
 }
 
 function isAiProviderId(value: unknown): value is AiTextStreamProviderId {
@@ -924,6 +929,7 @@ function sanitizeAiSettingsState(value: unknown): AiSettingsState {
         ? candidate.modelSelectionInitialized
         : "lastUsedModel" in candidate || "activeConfigurationId" in candidate,
       titleTaskModel: migrateSelection(candidate.titleTaskModel),
+      imageUnderstandingModel: sanitizeAiImageUnderstandingModel(migrateSelection(candidate.imageUnderstandingModel), configurations),
     }
   }
 
@@ -935,6 +941,7 @@ function sanitizeAiSettingsState(value: unknown): AiSettingsState {
       defaultChatModel: null,
       modelSelectionInitialized: true,
       titleTaskModel: sanitizeAiTitleTaskModelConfig(candidate.titleTaskModel, [configuration]),
+      imageUnderstandingModel: sanitizeAiImageUnderstandingModel(candidate.imageUnderstandingModel, [configuration]),
     }
   }
 
@@ -944,6 +951,7 @@ function sanitizeAiSettingsState(value: unknown): AiSettingsState {
     defaultChatModel: null,
     modelSelectionInitialized: false,
     titleTaskModel: null,
+    imageUnderstandingModel: null,
   }
 }
 
@@ -1009,7 +1017,20 @@ function sanitizeAiSettingsStateReferences(state: AiSettingsState): AiSettingsSt
     titleTaskModel: sanitizeAiTitleTaskModelConfig(state.titleTaskModel, state.configurations),
     lastUsedModel: sanitizeAiTitleTaskModelConfig(state.lastUsedModel, state.configurations),
     defaultChatModel: sanitizeAiTitleTaskModelConfig(state.defaultChatModel, state.configurations),
+    imageUnderstandingModel: sanitizeAiImageUnderstandingModel(state.imageUnderstandingModel, state.configurations),
   }
+}
+
+/** ZP-2026-0159 C：图像理解用途只接受启用且显式支持视觉的模型。 */
+function sanitizeAiImageUnderstandingModel(
+  value: unknown,
+  configurations: readonly AiSettingsConfiguration[],
+): AiModelSelection | null {
+  const selection = sanitizeAiTitleTaskModelConfig(value, configurations)
+  if (!selection) return null
+  const configuration = configurations.find((item) => item.id === selection.configurationId)
+  const model = configuration?.models.find((item) => item.id === selection.modelId && item.enabled)
+  return model?.supportsVision === true ? selection : null
 }
 
 function createAiSettingsStoreApi(
@@ -1132,6 +1153,17 @@ function createAiSettingsStoreApi(
       commitState({
         ...state,
         titleTaskModel: sanitizeAiTitleTaskModelConfig(config, state.configurations),
+      })
+    },
+    getImageUnderstandingModel() {
+      return cloneTitleTaskModelConfig(readState().imageUnderstandingModel)
+    },
+    setImageUnderstandingModel(selection) {
+      const state = readState()
+
+      commitState({
+        ...state,
+        imageUnderstandingModel: sanitizeAiImageUnderstandingModel(selection, state.configurations),
       })
     },
     saveConfiguration,

@@ -195,6 +195,21 @@ pub(super) fn inspect(path: &Path) -> Result<Identity> {
 }
 
 pub(super) fn read_expected(path: &Path, expected: Option<&Identity>) -> Result<(String, String)> {
+    let (bytes, hash) = read_expected_bytes(path, expected, MAX_FILE)?;
+    let text = String::from_utf8(bytes).map_err(|_| "not-utf8-text")?;
+    if text.contains('\0') {
+        return Err("not-utf8-text");
+    }
+    Ok((text, hash))
+}
+
+/// Descriptor-pinned binary read with the same identity revalidation as the
+/// text path. Image reads use a separate, larger bound (ZP-2026-0159 A).
+pub(super) fn read_expected_bytes(
+    path: &Path,
+    expected: Option<&Identity>,
+    max_bytes: usize,
+) -> Result<(Vec<u8>, String)> {
     let parent = Directory::open(path.parent().ok_or("invalid-path")?)?;
     let file = parent.target(
         path.file_name()
@@ -209,15 +224,15 @@ pub(super) fn read_expected(path: &Path, expected: Option<&Identity>) -> Result<
     if before.directory {
         return Err("unsupported-file-type");
     }
-    if before.len > MAX_FILE as u64 {
+    if before.len > max_bytes as u64 {
         return Err("content-too-large");
     }
     let mut bytes = Vec::new();
     (&file)
-        .take((MAX_FILE + 1) as u64)
+        .take((max_bytes + 1) as u64)
         .read_to_end(&mut bytes)
         .map_err(|_| "io-error")?;
-    if bytes.len() > MAX_FILE {
+    if bytes.len() > max_bytes {
         return Err("content-too-large");
     }
     if file_identity(&file)? != before {
@@ -225,11 +240,7 @@ pub(super) fn read_expected(path: &Path, expected: Option<&Identity>) -> Result<
     }
     parent.validate()?;
     let hash = hash(&bytes);
-    let text = String::from_utf8(bytes).map_err(|_| "not-utf8-text")?;
-    if text.contains('\0') {
-        return Err("not-utf8-text");
-    }
-    Ok((text, hash))
+    Ok((bytes, hash))
 }
 
 /// Read-only scoped resources reuse descriptor-pinned file operations without

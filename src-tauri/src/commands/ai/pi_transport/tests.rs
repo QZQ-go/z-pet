@@ -128,11 +128,11 @@ async fn tool_protocol_requires_explicit_capability_ids_and_matching_results() {
         Some(StreamItem::WorkToolCall { .. })
     ));
     assert!(stream
-        .reply_tool("tool-2", json!({"ok":false,"code":"invalid-arguments"}))
+        .reply_tool("tool-2", json!({"ok":false,"code":"invalid-arguments"}), None)
         .await
         .is_err());
     stream
-        .reply_tool("tool-1", json!({"ok":false,"code":"invalid-arguments"}))
+        .reply_tool("tool-1", json!({"ok":false,"code":"invalid-arguments"}), None)
         .await
         .unwrap();
     assert!(stream.next_item().await.is_err());
@@ -166,7 +166,7 @@ async fn app_tool_protocol_covers_all_declared_tools_and_capability_gates() {
             Some(StreamItem::AppToolCall { name: actual, .. }) if actual == name
         ));
         stream
-            .reply_tool("tool-1", json!({"ok":true,"code":"ok"}))
+            .reply_tool("tool-1", json!({"ok":true,"code":"ok"}), None)
             .await
             .unwrap();
         assert!(stream.next_item().await.unwrap().is_some());
@@ -193,6 +193,7 @@ async fn mixed_read_then_skill_tool_call_stays_on_the_native_protocol() {
         .reply_tool(
             "tool-1",
             json!({"ok":true,"code":"read","path":"config","content":"Host mymac\n","hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bytes":11}),
+            None,
         )
         .await
         .unwrap();
@@ -201,7 +202,7 @@ async fn mixed_read_then_skill_tool_call_stays_on_the_native_protocol() {
         Some(StreamItem::AppToolCall { name, .. }) if name == "skills_list"
     ));
     stream
-        .reply_tool("tool-2", json!({"ok":true,"code":"ok"}))
+        .reply_tool("tool-2", json!({"ok":true,"code":"ok"}), None)
         .await
         .unwrap();
     assert!(stream.next_item().await.unwrap().is_some());
@@ -219,6 +220,7 @@ async fn tool_frames_can_carry_large_edits_without_widening_text_frames() {
         .reply_tool(
             "tool-1",
             json!({"ok":true,"code":"created","bytes":80 * 1024}),
+            None,
         )
         .await
         .unwrap();
@@ -231,18 +233,22 @@ async fn tool_frames_can_carry_large_edits_without_widening_text_frames() {
 fn command_failure_results_preserve_actionable_output() {
     assert!(valid_tool_result(
         &PendingToolKind::Work,
+        "bash",
         &json!({"ok":false,"code":"command-failed","content":"missing executable","exitCode":127,"timedOut":false,"truncated":false})
     ));
     assert!(valid_tool_result(
         &PendingToolKind::Work,
+        "bash",
         &json!({"ok":false,"code":"shell-sandbox-unavailable","content":"sandbox-exec: sandbox_apply: Operation not permitted","exitCode":71,"timedOut":false,"truncated":false})
     ));
     assert!(!valid_tool_result(
         &PendingToolKind::Work,
+        "bash",
         &json!({"ok":false,"code":"permission-denied","content":"unexpected body"})
     ));
     assert!(!valid_tool_result(
         &PendingToolKind::Work,
+        "bash",
         &json!({"ok":false,"code":"command-failed","content":"missing executable","exitCode":"127","timedOut":false,"truncated":false})
     ));
 }
@@ -265,7 +271,7 @@ async fn pet_action_protocol_sanitizes_allowlisted_arguments_and_result_shape() 
         }
     ));
     stream
-        .reply_tool("tool-1", json!({"ok":true,"code":"accepted"}))
+        .reply_tool("tool-1", json!({"ok":true,"code":"accepted"}), None)
         .await
         .unwrap();
     assert!(stream.next_item().await.unwrap().is_some());
@@ -280,7 +286,7 @@ async fn pet_action_protocol_sanitizes_allowlisted_arguments_and_result_shape() 
         })
     ));
     assert!(invalid
-        .reply_tool("tool-1", json!({"ok":true,"code":"created"}))
+        .reply_tool("tool-1", json!({"ok":true,"code":"created"}), None)
         .await
         .is_err());
 }
@@ -462,6 +468,8 @@ fn anthropic_request_with_messages(
         "claude-fixture",
         "test-key".into(),
         messages,
+        false,
+        false,
         false,
         false,
         false,
@@ -660,6 +668,8 @@ fn request_rejects_invalid_image_shapes_before_the_worker() {
         "kimi-k3",
         "test-key".into(),
         vec![image_user_message(vec![image_part("data:image/png;base64,YWJj")])],
+        false,
+        false,
         false,
         false,
         false,
@@ -993,6 +1003,8 @@ fn anthropic_and_gemini_text_routes_reach_pi_with_profile_default_roots() {
             false,
             false,
             false,
+            false,
+            false,
             Some("https://api.anthropic.com/v1"),
             "",
             Some("anthropic"),
@@ -1013,6 +1025,8 @@ fn anthropic_and_gemini_text_routes_reach_pi_with_profile_default_roots() {
             "gemini-2.5-flash",
             "test-key".into(),
             vec![message("hello")],
+            false,
+            false,
             false,
             false,
             false,
@@ -1208,7 +1222,10 @@ async fn rejects_an_old_sdk_ready_handshake_before_sending_a_request() {
     let script = directory.join("worker.mjs");
     std::fs::write(
         &script,
-        r#"process.stdout.write('{"version":6,"event":{"type":"ready","sdk":"0.85.1","node":"24.0.0"}}\n');"#,
+        format!(
+            r#"process.stdout.write('{{"version":{},"event":{{"type":"ready","sdk":"0.85.1","node":"24.0.0"}}}}\n');"#,
+            WORKER_PROTOCOL_VERSION
+        ),
     )
     .unwrap();
     let error = TextStream::spawn(Path::new("node"), &script, b"{}", false, false, false)
@@ -1247,7 +1264,7 @@ async fn cancellation_kills_and_reaps_a_silent_child() {
     assert!(!stream.child.try_wait().unwrap().unwrap().success());
     assert!(stream.next_item().await.unwrap().is_none());
     assert!(stream
-        .reply_tool("tool-1", json!({"ok":true,"code":"created","bytes":1}))
+        .reply_tool("tool-1", json!({"ok":true,"code":"created","bytes":1}), None)
         .await
         .is_err());
 }
@@ -1298,6 +1315,8 @@ async fn live_pi_opencode_go_chat() {
             model,
             key.clone(),
             vec![message("Reply with exactly OK.")],
+            false,
+            false,
             false,
             false,
             false,
@@ -1496,7 +1515,7 @@ async fn search_fixture(arguments: Value, enabled: bool) -> (TextStream, std::pa
         r#"
 import {createInterface} from 'node:readline';
 const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]();
-const emit=event=>process.stdout.write(JSON.stringify({version:6,event})+'\n');
+const emit=event=>process.stdout.write(JSON.stringify({version:__WPV__,event})+'\n');
 emit({type:'ready',sdk:'1.3.0',node:'24.0.0'});
 const args=JSON.parse((await lines.next()).value);
 for(let i=1;i<=9;i++){
@@ -1504,7 +1523,8 @@ for(let i=1;i<=9;i++){
   const result=await lines.next(); if(result.done) process.exit(0);
 }
 emit({type:'text-delta',delta:'done'});emit({type:'completed'});process.stdin.destroy();
-"#,
+"#
+        .replace("__WPV__", &WORKER_PROTOCOL_VERSION.to_string()),
     )
     .unwrap();
     let stream = TextStream::spawn(
@@ -1541,6 +1561,7 @@ async fn search_protocol_rejects_unsolicited_invalid_and_over_budget_calls() {
             .reply_tool(
                 &format!("tool-{index}"),
                 json!({"ok":false,"code":"search-unavailable"}),
+                None,
             )
             .await
             .unwrap();
@@ -1557,12 +1578,13 @@ async fn search_protocol_rejects_unsolicited_invalid_and_over_budget_calls() {
     assert!(stream
         .reply_tool(
             "tool-1",
-            json!({"ok":true,"code":"ok","content":"fake success"})
+            json!({"ok":true,"code":"ok","content":"fake success"}),
+            None,
         )
         .await
         .is_err());
     stream
-        .reply_tool("tool-1", json!({"ok":false,"code":"search-unavailable"}))
+        .reply_tool("tool-1", json!({"ok":false,"code":"search-unavailable"}), None)
         .await
         .unwrap();
     assert!(stream.next_item().await.is_err());
@@ -1570,7 +1592,7 @@ async fn search_protocol_rejects_unsolicited_invalid_and_over_budget_calls() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 #[test]
-fn request_v6_advertises_tool_families_for_owned_assistant_tasks() {
+fn request_advertises_tool_families_for_owned_assistant_tasks() {
     for enabled in [false, true] {
         let parsed: Value = serde_json::from_slice(
             &request(
@@ -1588,10 +1610,11 @@ fn request_v6_advertises_tool_families_for_owned_assistant_tasks() {
             .unwrap(),
         )
         .unwrap();
-        assert_eq!(parsed["version"], 6);
+        assert_eq!(parsed["version"], WORKER_PROTOCOL_VERSION);
         assert_eq!(parsed["webSearch"], enabled);
         assert_eq!(parsed["fileTools"], enabled);
         assert_eq!(parsed["appTools"], false);
+        assert_eq!(parsed["imageTools"], false);
         let app: Value = serde_json::from_slice(
             &request(
                 "model",
@@ -1630,6 +1653,8 @@ fn route_request_preserves_explicit_responses_and_no_tool_title_boundary() {
                 "exact-model-id",
                 "connection-key".into(),
                 vec![message("Generate a title")],
+                false,
+                false,
                 false,
                 false,
                 false,
@@ -1873,6 +1898,69 @@ fn responses_stream(text: &str, terminal: bool) -> String {
 }
 
 #[tokio::test]
+async fn analyze_image_sub_request_sends_bounded_pixels_and_returns_text() {
+    if !super::super::pi_runtime::supported_platform() {
+        return;
+    }
+    use super::super::loopback_tests::{delta, end, serve, sse_headers};
+    use std::io::Write;
+    super::super::pi_runtime::use_test_resources(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"),
+    );
+    let server = serve(|socket| {
+        sse_headers(socket);
+        socket
+            .write_all(format!("{}{}", delta("图中是一只猫。"), end()).as_bytes())
+            .unwrap();
+    });
+    // A tiny real PNG so the payload mirrors the broker-delivered bytes.
+    let png = image::RgbImage::from_fn(4, 4, |x, _| {
+        image::Rgb([(x * 60) as u8, 128, 200])
+    });
+    let mut png_bytes = Vec::new();
+    image::DynamicImage::ImageRgb8(png)
+        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .unwrap();
+    let payload = crate::commands::assistant::ImagePayload {
+        mime_type: "image/png".into(),
+        base64: {
+            use base64::Engine as _;
+            base64::engine::general_purpose::STANDARD.encode(&png_bytes)
+        },
+    };
+    let route = ImageAnalysisRoute {
+        provider_id: "openai-compatible".into(),
+        model_id: "vision-fixture".into(),
+        api_format: "openai-chat-completions".into(),
+        base_url: Some(server.url.clone()),
+        service_preset_id: None,
+        credential_policy: Some("none".into()),
+        credential_ref: None,
+    };
+    let (_sender, mut cancel) = tokio::sync::watch::channel(false);
+    let analysis = analyze_image_with_route(
+        &route,
+        "analysis-request",
+        "图里是什么",
+        &payload,
+        png_bytes.len() as u64,
+        &mut cancel,
+    )
+    .await
+    .unwrap();
+    assert_eq!(analysis, "图中是一只猫。");
+    let (headers, body) = server.request.recv().unwrap();
+    assert!(headers.starts_with("post /v1/chat/completions "), "{headers}");
+    assert!(!headers.contains("authorization:"));
+    assert_eq!(body["model"], "vision-fixture");
+    assert!(
+        body.to_string().contains("data:image/png;base64,"),
+        "the sub-request must carry the bounded image"
+    );
+    server.finish().await;
+}
+
+#[tokio::test]
 async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
     if !super::super::pi_runtime::supported_platform() {
         return;
@@ -1893,6 +1981,8 @@ async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
         "model/exact-id",
         "private-responses-key".into(),
         vec![message("你好")],
+        false,
+        false,
         false,
         false,
         false,
@@ -2019,6 +2109,8 @@ async fn bundled_single_model_ag_overrides_share_the_compatible_connection_route
         false,
         false,
         false,
+        false,
+        false,
         // The loopback URL mirrors z-pet's saved /v1-style profile root.
         Some(&anthropic.url),
         "",
@@ -2080,6 +2172,8 @@ async fn bundled_single_model_ag_overrides_share_the_compatible_connection_route
         "gemini-fixture",
         "private-ag-key".into(),
         vec![message("hello")],
+        false,
+        false,
         false,
         false,
         false,
