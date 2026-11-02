@@ -37,14 +37,18 @@ const NEAR_COMPLETION_BYTES: u64 = 1024 * 1024;
 /// of `tauri.conf.json` so the client and the release checklist share one
 /// source of truth. These constants keep the manager usable if a config is
 /// missing the list entirely.
-const DEFAULT_UPDATE_ENDPOINTS: [&str; 2] = [
-    "https://github.com/QZQ/z-pet/releases/latest/download/latest.json",
+///
+/// The first release is served by the controlled static manifest on qzq.zone,
+/// which points its packages at immutable Gitea release assets. A second
+/// endpoint is not shipped until a mirror actually exists.
+const DEFAULT_UPDATE_ENDPOINTS: [&str; 1] = [
     "https://qzq.zone/z-pet-updates/stable/latest.json",
 ];
 
-/// Ordered update sources: index 0 is the primary, index 1 the mirror used for
-/// the single low-speed/failure switch. Reads the same keys the updater plugin
-/// itself consumes, so a build override (`tauri build --config`) changes both.
+/// Ordered update sources read from the same keys the updater plugin itself
+/// consumes, so a build override (`tauri build --config`) changes both. The
+/// download path makes at most one switch to the next endpoint; with a single
+/// endpoint there is nothing to switch to.
 fn configured_endpoints(app: &AppHandle) -> Vec<String> {
     endpoints_from_updater_config(app.config().plugins.0.get("updater"))
 }

@@ -1,0 +1,29 @@
+{
+  "version": "0.3.0",
+  "channel": "stable",
+  "sourceCommit": "0000000000000000000000000000000000000000",
+  "identifier": "com.qzq.zpet",
+  "artifactDir": "local/release/artifacts/0.3.0",
+  "currentVersion": "0.2.1",
+  "notesFile": "local/release/notes/0.3.0.md",
+  "sources": [
+    {
+      "id": "gitea-primary",
+      "provider": "gitea",
+      "enabled": true,
+      "gitea": {
+        "server": "https://qzq.zone/gitea",
+        "owner": "QZQ",
+        "repo": "z-pet-releases",
+        "tag": "v0.3.0",
+        "targetCommitish": "release",
+        "tokenEnv": "ZPET_GITEA_TOKEN"
+      },
+      "feed": {
+        "url": "https://qzq.zone/z-pet-updates/stable/latest.json",
+        "ssh": "jdcloud",
+        "remoteDir": "/var/www/z-pet-updates/stable"
+      }
+    }
+  ]
+}

@@ -14,18 +14,28 @@ const SOURCES = ['github', 'gitea'];
 
 function usage() {
   return [
-    'Usage: node ops/release/verify-updater-feed.mjs --github-dir <dir> --gitea-dir <dir> [--current-version <semver>] [--json]',
+    'Usage: node ops/release/verify-updater-feed.mjs --feed <id>=<dir|https-url> [--feed ...]',
+    '       [--channel <stable|test>] [--current-version <semver>] [--json]',
+    '       node ops/release/verify-updater-feed.mjs --github-dir <dir> --gitea-dir <dir>   (legacy pair)',
     '',
-    'Each directory must contain the published latest.json for that source. The same signed',
-    'artifacts are expected on both sources, so signatures and artifact names must match.',
-    'The verifier checks the published feed contract (platforms, assets, mirror identity and',
-    'version decision). It does not verify the minisign signature cryptographically; that stays',
-    'in the Rust download path and in the release-time artifact checks.',
+    'Each feed points at a directory holding the published latest.json or at the public URL of a',
+    'published manifest. One source is a complete first-release check; two or more sources also',
+    'have to agree on version, signatures and artifact names. The verifier checks the published',
+    'feed contract only: digests and minisign signatures of the packages are checked by',
+    'publish-release.mjs and by the client download path.',
   ].join('\n');
 }
 
+function parseFeedSpec(spec) {
+  const at = spec.indexOf('=');
+  if (at <= 0 || at === spec.length - 1) throw new Error('--feed expects <id>=<dir|https-url>');
+  const id = spec.slice(0, at);
+  if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(id)) throw new Error(`feed id ${id} must be lowercase letters, digits and dashes`);
+  return { id, target: spec.slice(at + 1) };
+}
+
 function parseArgs(argv) {
-  const values = {};
+  const values = { feed: [], json: false };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     if (argument === '--help' || argument === '-h') {
@@ -33,18 +43,36 @@ function parseArgs(argv) {
       process.exit(0);
     }
     if (argument === '--json') {
-      values.json = 'true';
+      values.json = true;
       continue;
     }
     if (!argument.startsWith('--')) throw new Error(`unexpected argument: ${argument}`);
     const key = argument.slice(2);
     const value = argv[index + 1];
     if (!value || value.startsWith('--')) throw new Error(`missing value for --${key}`);
-    values[key] = value;
+    if (key === 'feed') {
+      values.feed.push(parseFeedSpec(value));
+    } else {
+      values[key] = value;
+    }
     index += 1;
   }
-  for (const key of ['github-dir', 'gitea-dir']) {
-    if (!values[key]) throw new Error(`missing required option --${key}`);
+  if (values['github-dir']) {
+    values.feed.push({ id: 'github', target: values['github-dir'] });
+    values['github-dir'] = undefined;
+  }
+  if (values['gitea-dir']) {
+    values.feed.push({ id: 'gitea', target: values['gitea-dir'] });
+    values['gitea-dir'] = undefined;
+  }
+  if (!values.feed.length) throw new Error('missing required option --feed <id>=<dir|https-url>');
+  const ids = new Set();
+  for (const feed of values.feed) {
+    if (ids.has(feed.id)) throw new Error(`duplicate feed id: ${feed.id}`);
+    ids.add(feed.id);
+  }
+  if (values.channel !== undefined && !['stable', 'test'].includes(values.channel)) {
+    throw new Error('channel must be stable or test');
   }
   return values;
 }
@@ -157,7 +185,20 @@ function artifactName(url) {
   }
 }
 
-function inspectSource(source, manifest) {
+/**
+ * Whether the URL basename identifies the package at all.
+ *
+ * Gitea serves release attachments from `/attachments/<uuid>`, so a valid feed
+ * can carry a URL whose last segment is an opaque id rather than a file name.
+ * The name-based checks below then have nothing to compare and are reported as a
+ * warning; the package's bytes are still bound by the digest and signature
+ * checks in the publish path and in the client.
+ */
+function hasArtifactFileName(name) {
+  return /\.[A-Za-z0-9]{2,8}$/.test(name) && !/^[0-9a-f-]{20,}$/i.test(name);
+}
+
+function inspectSource(source, manifest, { channel = null } = {}) {
   const findings = [];
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
     findings.push(finding('error', 'feed-invalid-manifest', 'latest.json must be a JSON object', source));
@@ -166,6 +207,14 @@ function inspectSource(source, manifest) {
   const version = manifest.version;
   if (!parseVersion(version)) {
     findings.push(finding('error', 'feed-invalid-version', `version ${JSON.stringify(version)} is not semantic`, source));
+  }
+  if (channel === 'stable' && parseVersion(version) && parseVersion(version).prerelease.length) {
+    findings.push(finding(
+      'error',
+      'feed-channel-prerelease',
+      `the stable channel cannot announce the prerelease ${version}`,
+      source,
+    ));
   }
   const platforms = manifest.platforms;
   if (!platforms || typeof platforms !== 'object' || Array.isArray(platforms)) {
@@ -195,7 +244,14 @@ function inspectSource(source, manifest) {
       findings.push(finding('error', 'feed-url-insecure', `${platform.key} url must use https`, source));
     }
     const name = artifactName(entry.url);
-    if (name.toLowerCase().endsWith('.msi')) {
+    if (!hasArtifactFileName(name)) {
+      findings.push(finding(
+        'warning',
+        'feed-artifact-name-unaligned',
+        `${platform.key} url ${name || '<empty>'} carries no artifact file name; the package is bound by digest and signature instead`,
+        source,
+      ));
+    } else if (name.toLowerCase().endsWith('.msi')) {
       findings.push(finding('error', 'feed-artifact-unsupported', `${platform.key} publishes an MSI asset; Windows ships NSIS only`, source));
     } else if (!name.endsWith(platform.artifactSuffix)) {
       findings.push(finding(
@@ -205,7 +261,7 @@ function inspectSource(source, manifest) {
         source,
       ));
     }
-    if (parseVersion(version) && !name.includes(version)) {
+    if (hasArtifactFileName(name) && parseVersion(version) && !name.includes(version)) {
       findings.push(finding(
         'error',
         'feed-artifact-version-mismatch',
@@ -228,41 +284,77 @@ function inspectSource(source, manifest) {
 }
 
 export function verifyFeedPair({ github, gitea, currentVersion = null }) {
-  const findings = [...inspectSource('github', github), ...inspectSource('gitea', gitea)];
-  if (parseVersion(github?.version) && parseVersion(gitea?.version) && github.version !== gitea.version) {
-    findings.push(finding(
-      'error',
-      'feed-mirror-version-mismatch',
-      `github publishes ${github.version} while gitea publishes ${gitea.version}`,
-    ));
-  }
-  const githubPlatforms = github?.platforms && typeof github.platforms === 'object' ? github.platforms : {};
-  const giteaPlatforms = gitea?.platforms && typeof gitea.platforms === 'object' ? gitea.platforms : {};
-  for (const platform of OFFICIAL_PLATFORMS) {
-    const left = githubPlatforms[platform.key];
-    const right = giteaPlatforms[platform.key];
-    if (!left || !right) continue;
-    if (left.signature !== right.signature) {
+  return verifySources({
+    sources: [
+      { id: 'github', manifest: github },
+      { id: 'gitea', manifest: gitea },
+    ],
+    currentVersion,
+  });
+}
+
+/**
+ * Verifies one or more published manifests. A first release only needs the Gitea
+ * announcement; a later release may add GitHub as a mirror, and then every enabled
+ * source has to describe the same version, signature and artifact name.
+ *
+ * `channel` adds the rules a source cannot express on its own: the stable channel
+ * never announces a prerelease.
+ */
+export function verifySources({ sources, currentVersion = null, channel = null }) {
+  const list = sources.filter(Boolean);
+  const findings = list.flatMap((source) => inspectSource(source.id, source.manifest, { channel }));
+  const [primary, ...mirrors] = list;
+  for (const mirror of mirrors) {
+    if (parseVersion(primary?.manifest?.version) && parseVersion(mirror.manifest?.version)
+      && primary.manifest.version !== mirror.manifest.version) {
       findings.push(finding(
         'error',
-        'feed-mirror-signature-mismatch',
-        `${platform.key} signatures differ between github and gitea`,
+        'feed-mirror-version-mismatch',
+        `${primary.id} publishes ${primary.manifest.version} while ${mirror.id} publishes ${mirror.manifest.version}`,
       ));
     }
-    if (artifactName(left.url) !== artifactName(right.url)) {
-      findings.push(finding(
-        'error',
-        'feed-mirror-artifact-mismatch',
-        `${platform.key} artifacts differ between github (${artifactName(left.url) || '<empty>'}) and gitea (${artifactName(right.url) || '<empty>'})`,
-      ));
+    const primaryPlatforms = primary?.manifest?.platforms && typeof primary.manifest.platforms === 'object'
+      ? primary.manifest.platforms
+      : {};
+    const mirrorPlatforms = mirror.manifest?.platforms && typeof mirror.manifest.platforms === 'object'
+      ? mirror.manifest.platforms
+      : {};
+    for (const platform of OFFICIAL_PLATFORMS) {
+      const left = primaryPlatforms[platform.key];
+      const right = mirrorPlatforms[platform.key];
+      if (!left || !right) continue;
+      if (left.signature !== right.signature) {
+        findings.push(finding(
+          'error',
+          'feed-mirror-signature-mismatch',
+          `${platform.key} signatures differ between ${primary.id} and ${mirror.id}`,
+        ));
+      }
+      const leftName = artifactName(left.url);
+      const rightName = artifactName(right.url);
+      if (hasArtifactFileName(leftName) && hasArtifactFileName(rightName) && leftName !== rightName) {
+        findings.push(finding(
+          'error',
+          'feed-mirror-artifact-mismatch',
+          `${platform.key} artifacts differ between ${primary.id} (${leftName}) and ${mirror.id} (${rightName})`,
+        ));
+      } else if (!hasArtifactFileName(leftName) || !hasArtifactFileName(rightName)) {
+        findings.push(finding(
+          'warning',
+          'feed-artifact-name-unaligned',
+          `${platform.key} artifact names cannot be compared across ${primary.id} and ${mirror.id}; the shared signature still binds them`,
+        ));
+      }
     }
   }
   let decision = null;
   if (currentVersion !== null) {
-    const evaluated = evaluateVersion(currentVersion, github?.version ?? gitea?.version);
+    const announced = list.find((source) => parseVersion(source.manifest?.version))?.manifest.version ?? null;
+    const evaluated = evaluateVersion(currentVersion, announced);
     decision = evaluated;
     if (evaluated.startsWith('invalid')) {
-      findings.push(finding('error', 'feed-version-matrix-invalid', `cannot decide ${currentVersion} -> ${github?.version}: ${evaluated}`));
+      findings.push(finding('error', 'feed-version-matrix-invalid', `cannot decide ${currentVersion} -> ${String(announced)}: ${evaluated}`));
     }
   }
   return {
@@ -287,6 +379,45 @@ export function readManifest(dir) {
   }
 }
 
+/**
+ * Reads a manifest from a local directory or from the public feed URL. The URL
+ * form is what the release gate uses after publishing: it has to work without a
+ * token, a cookie or the publisher's session.
+ */
+export async function readManifestSource(target, { fetchImpl = globalThis.fetch } = {}) {
+  if (typeof target === 'string' && /^https:/i.test(target)) {
+    let response;
+    try {
+      response = await fetchImpl(target, {
+        headers: { Accept: 'application/json' },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch (error) {
+      return {
+        manifest: null,
+        finding: finding('error', 'feed-unreachable', `GET ${target} failed: ${error instanceof Error ? error.message : String(error)}`),
+      };
+    }
+    if (!response.ok) {
+      return { manifest: null, finding: finding('error', 'feed-unreachable', `GET ${target} returned HTTP ${response.status}`) };
+    }
+    const contentType = response.headers.get('content-type') ?? '';
+    if (/text\/html/i.test(contentType)) {
+      return { manifest: null, finding: finding('error', 'feed-invalid-json', `GET ${target} served an HTML page`) };
+    }
+    try {
+      return { manifest: await response.json(), finding: null };
+    } catch (error) {
+      return {
+        manifest: null,
+        finding: finding('error', 'feed-invalid-json', `${target} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`),
+      };
+    }
+  }
+  return readManifest(target);
+}
+
 function report(result) {
   for (const item of result.findings) {
     console.log(`${item.level === 'error' ? 'blocking' : 'warning'} ${item.code} [${item.source}] ${item.message}`);
@@ -297,17 +428,21 @@ function report(result) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
     const options = parseArgs(process.argv.slice(2));
-    const github = readManifest(options['github-dir']);
-    const gitea = readManifest(options['gitea-dir']);
-    const result = verifyFeedPair({
-      github: github.manifest,
-      gitea: gitea.manifest,
+    const feeds = [];
+    for (const feed of options.feed) {
+      const resolved = await readManifestSource(feed.target);
+      feeds.push({ id: feed.id, manifest: resolved.manifest, finding: resolved.finding });
+    }
+    const result = verifySources({
+      sources: feeds.map((feed) => ({ id: feed.id, manifest: feed.manifest })),
       currentVersion: options['current-version'] ?? null,
+      channel: options.channel ?? null,
     });
-    if (github.finding) result.findings.unshift(github.finding);
-    if (gitea.finding) result.findings.unshift(gitea.finding);
+    for (const feed of feeds) {
+      if (feed.finding) result.findings.unshift({ ...feed.finding, source: feed.id });
+    }
     result.ok = result.findings.every((item) => item.level !== 'error');
-    if (options.json === 'true') {
+    if (options.json) {
       console.log(JSON.stringify(result, null, 2));
     } else {
       report(result);
@@ -316,7 +451,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       console.error('release gate must block: published update feed is inconsistent');
       process.exitCode = 1;
     } else {
-      console.log(`feed pair verified (${github.manifest.version}${result.decision ? `, ${result.decision}` : ''})`);
+      const versions = feeds.map((feed) => `${feed.id}=${feed.manifest.version}`).join(' ');
+      console.log(`feed verified (${versions}${result.decision ? `, ${result.decision}` : ''})`);
     }
   } catch (error) {
     console.error(`release gate must block: ${error instanceof Error ? error.message : String(error)}`);

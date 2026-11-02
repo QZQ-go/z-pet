@@ -6,7 +6,9 @@ import {
   compareVersions,
   evaluateVersion,
   readManifest,
+  readManifestSource,
   verifyFeedPair,
+  verifySources,
 } from './verify-updater-feed.mjs';
 
 const roots = [];
@@ -215,5 +217,69 @@ describe('updater feed verification', () => {
     expect(evaluateVersion('0.2.0-beta.1', '0.2.0')).toBe('update-available');
     expect(evaluateVersion('0.2.0', '0.2.0-beta.1')).toBe('up-to-date');
     expect(evaluateVersion('0.2.0', 'not-a-version')).toBe('invalid-announced-version');
+  });
+});
+
+describe('single-source first-release verification', () => {
+  it('accepts one Gitea source with its own asset host', () => {
+    const result = verifySources({
+      sources: [{
+        id: 'gitea',
+        manifest: manifest({ baseUrl: 'https://qzq.zone/gitea/QZQ/z-pet-release-test/releases/download/v0.2.0' }),
+      }],
+      currentVersion: '0.1.9',
+      channel: 'stable',
+    });
+    expect(result.ok).toBe(true);
+    expect(result.decision).toBe('update-available');
+    expect(result.findings.filter((item) => item.level === 'error')).toEqual([]);
+  });
+
+  it('blocks a prerelease announced on the stable channel', () => {
+    const prerelease = manifest({
+      version: '0.2.0-test.1',
+      baseUrl: 'https://qzq.zone/gitea/QZQ/z-pet-release-test/releases/download/v0.2.0-test.1',
+    });
+    const stable = verifySources({ sources: [{ id: 'gitea', manifest: prerelease }], channel: 'stable' });
+    expect(stable.ok).toBe(false);
+    expect(blocking(stable)).toContain('feed-channel-prerelease');
+    const test = verifySources({ sources: [{ id: 'gitea', manifest: prerelease }], channel: 'test' });
+    expect(blocking(test)).not.toContain('feed-channel-prerelease');
+  });
+
+  it('keeps comparing mirrors once a second source is enabled', () => {
+    const gitea = manifest({ baseUrl: 'https://qzq.zone/gitea/QZQ/z-pet-release-test/releases/download/v0.2.0' });
+    const github = manifest({ version: '0.2.1', baseUrl: 'https://github.com/QZQ/z-pet/releases/download/v0.2.1' });
+    const result = verifySources({
+      sources: [{ id: 'gitea', manifest: gitea }, { id: 'github', manifest: github }],
+    });
+    expect(blocking(result)).toContain('feed-mirror-version-mismatch');
+  });
+
+  it('reads a published manifest over HTTPS without credentials', async () => {
+    const payload = JSON.stringify(manifest());
+    const calls = [];
+    const fetchImpl = async (url, options) => {
+      calls.push({ url, options });
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'application/json' },
+        json: async () => JSON.parse(payload),
+      };
+    };
+    const result = await readManifestSource('https://qzq.zone/z-pet-updates/stable/latest.json', { fetchImpl });
+    expect(result.manifest.version).toBe('0.2.0');
+    expect(calls[0].options.headers.Authorization).toBeUndefined();
+
+    const html = await readManifestSource('https://qzq.zone/z-pet-updates/stable/latest.json', {
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        headers: { get: () => 'text/html; charset=utf-8' },
+        json: async () => ({}),
+      }),
+    });
+    expect(html.finding.code).toBe('feed-invalid-json');
   });
 });

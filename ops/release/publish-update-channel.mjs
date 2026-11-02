@@ -1,12 +1,19 @@
 #!/usr/bin/env node
 
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { evaluateVersion, inspectSignature, parseVersion } from './verify-updater-feed.mjs';
+import {
+  sha256File,
+  validateRemoteDirectory,
+  validateSshDestination,
+} from './release-plan.mjs';
+
+export { validateRemoteDirectory, validateSshDestination };
 
 /**
  * Publish one signed updater artifact set to a controlled feed channel.
@@ -39,7 +46,8 @@ function usage() {
     'Usage: node ops/release/publish-update-channel.mjs --channel <stable|test> --version <semver>',
     '       --artifact-dir <dir> --feed-base-url <https-url> [--current-version <semver>]',
     '       [--notes-file <file>] [--staging-dir <dir>] [--allow-partial-platforms]',
-    '       [--ssh <host> --remote-dir <dir> --apply] [--verify-url <url>]',
+    '       [--asset-base-url <https-url>] [--ssh <host> --remote-dir <dir> --apply]',
+    '       [--verify-url <url>]',
     '',
     'Dry run by default: the script stages, names and hashes the artifacts and prints the',
     'result, but only uploads when --apply is given together with --ssh and --remote-dir.',
@@ -73,6 +81,13 @@ function parseArgs(argv) {
     if (!values[key]) throw new Error(`missing required option --${key}`);
   }
   if (!CHANNELS.includes(values.channel)) throw new Error(`channel must be one of ${CHANNELS.join(', ')}`);
+  if (values.channel === 'stable' && values.version.includes('-')) {
+    throw new Error('the stable channel accepts finished versions only');
+  }
+  if (values.channel === 'stable' && values['allow-partial-platforms']) {
+    throw new Error('--allow-partial-platforms is only valid for the controlled test channel');
+  }
+  if (values['asset-base-url']) normaliseFeedBaseUrl(values['asset-base-url']);
   if (values.apply && (!values.ssh || !values['remote-dir'])) {
     throw new Error('--apply requires both --ssh and --remote-dir');
   }
@@ -102,22 +117,6 @@ function assertVersion(version) {
 
 export function redactChannelUrl(value) {
   return String(value).replace(/(\/test\/)[^/?#]+/i, '$1[redacted]');
-}
-
-export function validateSshDestination(value) {
-  if (!/^(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)) {
-    throw new Error('ssh destination must be a host alias or user@host value');
-  }
-}
-
-export function validateRemoteDirectory(value) {
-  if (typeof value !== 'string' || !value.startsWith('/') || value === '/'
-    || value.endsWith('/') || value.includes('//')
-    || value.split('/').some((part) => part === '.' || part === '..')
-    || !/^\/[A-Za-z0-9._/-]+$/.test(value)) {
-    throw new Error('remote-dir must be a normalized absolute POSIX path without shell characters');
-  }
-  return value;
 }
 
 function shellQuote(value) {
@@ -163,29 +162,47 @@ export function selectArtifacts(artifactDir, { allowPartialPlatforms = false } =
 }
 
 function sha256(file) {
-  return createHash('sha256').update(readFileSync(file)).digest('hex');
+  return sha256File(file);
 }
 
 /**
  * Stages the artifacts under their versioned names and builds the channel manifest.
  * `pub_date` is supplied by the caller so a re-run of the same inputs is reproducible in tests.
+ *
+ * `assetBaseUrl` exists because the first-release channel points its package URLs
+ * at immutable version assets on another host (a public Gitea release) while the
+ * manifest itself stays in the static channel directory. It defaults to the feed
+ * directory, which is what the controlled test channel has always used.
  */
 export function stageChannel({
   version,
   artifacts,
   feedBaseUrl,
+  assetBaseUrl = null,
   stagingDir,
   notes = '',
   publishedAt = new Date().toISOString(),
 }) {
   assertVersion(version);
   const baseUrl = normaliseFeedBaseUrl(feedBaseUrl);
+  const resolvedAssetBase = assetBaseUrl ? normaliseFeedBaseUrl(assetBaseUrl) : baseUrl;
   const resolvedStaging = path.resolve(stagingDir);
   mkdirSync(resolvedStaging, { recursive: true });
   const platforms = {};
   const checksums = {};
   const planned = [];
   for (const item of artifacts) {
+    if (item.url) {
+      let assetUrl;
+      try {
+        assetUrl = new URL(item.url);
+      } catch {
+        throw new Error(`${item.label} asset URL must be absolute`);
+      }
+      if (assetUrl.protocol !== 'https:') throw new Error(`${item.label} asset URL must use https`);
+      if (assetUrl.search || assetUrl.hash) throw new Error(`${item.label} asset URL must not carry a query or fragment`);
+      if (assetUrl.username || assetUrl.password) throw new Error(`${item.label} asset URL must not embed credentials`);
+    }
     const stagedName = item.canonical(version);
     const stagedPath = path.join(resolvedStaging, stagedName);
     const stagedSignaturePath = `${stagedPath}.sig`;
@@ -196,11 +213,13 @@ export function stageChannel({
     if (findings.length) {
       throw new Error(`${item.label} signature is not publishable: ${findings.map((item) => item.message).join('; ')}`);
     }
-    checksums[stagedName] = sha256(stagedPath);
-    checksums[`${stagedName}.sig`] = sha256(stagedSignaturePath);
+    checksums[stagedName] = sha256File(stagedPath);
+    checksums[`${stagedName}.sig`] = sha256File(stagedSignaturePath);
     platforms[item.key] = {
       signature,
-      url: `${baseUrl}/${encodeURIComponent(stagedName)}`,
+      // An explicit URL wins: the first release serves packages from immutable
+      // Gitea attachments, whose addresses the API returns per asset.
+      url: item.url ?? `${resolvedAssetBase}/${encodeURIComponent(stagedName)}`,
     };
     planned.push({
       platform: item.key,
@@ -233,12 +252,13 @@ export function assertUpgradeDirection(currentVersion, announcedVersion) {
   return decision;
 }
 
-export function buildRemotePublishScript({ remoteDir, remoteStage, token, version, assets, manifestHash }) {
+export function buildRemotePublishScript({ remoteDir, remoteStage, token, version, assets, manifestHash, previousVersion = null }) {
   validateRemoteDirectory(remoteDir);
   if (!/^[a-f0-9]{32}$/.test(token)) throw new Error('publish token must be 32 lowercase hex characters');
   if (remoteStage !== `${remoteDir}/.z-pet-publish-${token}`) throw new Error('remote staging directory does not match this transaction');
   if (!/^[a-f0-9]{64}$/.test(manifestHash)) throw new Error('manifest hash must be a SHA-256 digest');
   assertVersion(version);
+  if (previousVersion !== null) assertVersion(previousVersion);
   if (!assets.length) throw new Error('at least one asset is required');
   for (const asset of assets) {
     if (!/^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(asset.name)) throw new Error('asset name is not safe for remote publication');
@@ -276,6 +296,22 @@ if [ ! -e "$target" ]; then
     fi
   fi
 fi`).join('\n');
+  const versionGuard = previousVersion === null
+    ? ''
+    : `
+current_version=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$live/latest.json" | head -n 1)
+if [ -z "$current_version" ]; then
+  echo "cannot read the announced version of the live manifest" >&2
+  exit 1
+fi
+if [ "$current_version" = ${shellQuote(version)} ]; then
+  echo "already-announced $current_version"
+  exit 0
+fi
+if [ "$current_version" != ${shellQuote(previousVersion)} ]; then
+  echo "the live manifest announces $current_version, this plan was prepared against ${previousVersion}" >&2
+  exit 1
+fi`;
   return `set -eu
 umask 077
 stage=${shellQuote(remoteStage)}
@@ -300,6 +336,9 @@ if [ -L "$live" ] || [ -d "$live/latest.json" ]; then
 fi
 exec 9>"$live/.publish.lock"
 flock -x 9
+if [ -f "$live/latest.json" ]; then${versionGuard}
+fi
+
 ${preflight}
 
 chmod a+rx -- "$live"
@@ -321,7 +360,7 @@ function runRemote(ssh, script, run = execFileSync) {
   }
 }
 
-export function upload(stagingDir, ssh, remoteDir, result, version, run = execFileSync) {
+export function upload(stagingDir, ssh, remoteDir, result, version, run = execFileSync, { previousVersion = null } = {}) {
   validateSshDestination(ssh);
   validateRemoteDirectory(remoteDir);
   const token = randomBytes(16).toString('hex');
@@ -332,8 +371,18 @@ export function upload(stagingDir, ssh, remoteDir, result, version, run = execFi
   try {
     run('scp', [...uploadNames.map((name) => path.join(stagingDir, name)), `${ssh}:${remoteStage}/`], { stdio: 'ignore' });
     const assets = assetNames.map((name) => ({ name, hash: result.checksums[name] }));
-    const manifestHash = sha256(path.join(stagingDir, 'latest.json'));
-    runRemote(ssh, buildRemotePublishScript({ remoteDir, remoteStage, token, version, assets, manifestHash }), run);
+    const manifestHash = sha256File(path.join(stagingDir, 'latest.json'));
+    const output = runRemote(
+      ssh,
+      buildRemotePublishScript({ remoteDir, remoteStage, token, version, assets, manifestHash, previousVersion }),
+      run,
+    );
+    // Re-running a plan that already published this version is a success, not a
+    // conflict: the remote script reports it and leaves the live manifest alone.
+    if (typeof output === 'string' && output.includes(`already-announced ${version}`)) {
+      console.log(`remote feed already announces ${version}; nothing replaced`);
+      return { alreadyAnnounced: true };
+    }
   } catch (error) {
     try {
       runRemote(ssh, `rm -rf -- ${shellQuote(remoteStage)}\n`, run);
@@ -410,12 +459,15 @@ async function main() {
     version: options.version,
     artifacts,
     feedBaseUrl: options['feed-base-url'],
+    assetBaseUrl: options['asset-base-url'] ?? null,
     stagingDir,
     notes,
   });
   report(result, options);
   if (options.apply) {
-    upload(result.stagingDir, options.ssh, options['remote-dir'], result, options.version);
+    upload(result.stagingDir, options.ssh, options['remote-dir'], result, options.version, undefined, {
+      previousVersion: options['current-version'] ?? null,
+    });
   }
   if (options['verify-url']) {
     const published = await httpGetJson(options['verify-url']);

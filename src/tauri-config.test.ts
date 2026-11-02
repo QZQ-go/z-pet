@@ -70,7 +70,7 @@ describe('tauri window config', () => {
 });
 
 describe('tauri updater config', () => {
-  it('ships signed macOS/Windows updater artifacts and stable HTTPS feeds', () => {
+  it('ships signed macOS/Windows updater artifacts and one stable HTTPS feed', () => {
     const config = tauriConfig as {
       bundle: { createUpdaterArtifacts?: boolean; targets: string[]; macOS?: { signingIdentity?: string } };
       plugins?: { updater?: { pubkey?: string; endpoints?: string[]; windows?: { installMode?: string } } };
@@ -81,11 +81,18 @@ describe('tauri updater config', () => {
     expect(config.bundle.macOS?.signingIdentity).toBe('-');
     expect(config.plugins?.updater?.pubkey).toMatch(/^dW50cnVzdGVkIGNvbW1lbnQ6/);
     expect(config.plugins?.updater?.endpoints).toEqual([
-      'https://github.com/QZQ/z-pet/releases/latest/download/latest.json',
       'https://qzq.zone/z-pet-updates/stable/latest.json',
     ]);
     expect(config.plugins?.updater?.endpoints?.every((endpoint) => endpoint.startsWith('https://'))).toBe(true);
     expect(config.plugins?.updater?.windows?.installMode).toBe('passive');
+  });
+
+  it('keeps the shipped first release independent of GitHub', () => {
+    const config = tauriConfig as { plugins?: { updater?: { endpoints?: string[] } } };
+    const endpoints = config.plugins?.updater?.endpoints ?? [];
+    expect(endpoints.length).toBeGreaterThan(0);
+    expect(endpoints.some((endpoint) => /github\.com|githubusercontent\.com/.test(endpoint))).toBe(false);
+    expect(endpoints).toContain('https://qzq.zone/z-pet-updates/stable/latest.json');
   });
 });
 

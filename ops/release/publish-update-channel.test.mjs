@@ -129,6 +129,42 @@ describe('remote publication safety', () => {
     })).toThrow(/asset name/);
   });
 
+  it('guards the announced version inside the remote lock when a baseline is given', () => {
+    const script = buildRemotePublishScript({
+      remoteDir: '/var/www/z-pet-updates/stable',
+      remoteStage: '/var/www/z-pet-updates/stable/.z-pet-publish-0123456789abcdef0123456789abcdef',
+      token: '0123456789abcdef0123456789abcdef',
+      version: '0.2.2',
+      assets: [{ name: 'z-pet_0.2.2_x64-setup.exe', hash: 'a'.repeat(64) }],
+      manifestHash: 'b'.repeat(64),
+      previousVersion: '0.2.1',
+    });
+    expect(script).toContain('flock -x 9');
+    expect(script.indexOf('flock -x 9')).toBeLessThan(script.indexOf('current_version='));
+    expect(script).toContain("'0.2.1'");
+    expect(script).toContain('the live manifest announces');
+    expect(script.indexOf('current_version=')).toBeLessThan(script.indexOf('immutable asset collision'));
+    // A re-run of the same plan finds its own version announced and stops there.
+    expect(script).toContain('already-announced $current_version');
+    expect(() => buildRemotePublishScript({
+      remoteDir: '/var/www/feed',
+      remoteStage: '/var/www/feed/.z-pet-publish-0123456789abcdef0123456789abcdef',
+      token: '0123456789abcdef0123456789abcdef',
+      version: '0.2.2',
+      assets: [{ name: 'asset.exe', hash: 'a'.repeat(64) }],
+      manifestHash: 'b'.repeat(64),
+      previousVersion: 'not-a-version',
+    })).toThrow(/semver/);
+    expect(buildRemotePublishScript({
+      remoteDir: '/var/www/feed',
+      remoteStage: '/var/www/feed/.z-pet-publish-0123456789abcdef0123456789abcdef',
+      token: '0123456789abcdef0123456789abcdef',
+      version: '0.2.2',
+      assets: [{ name: 'asset.exe', hash: 'a'.repeat(64) }],
+      manifestHash: 'b'.repeat(64),
+    })).not.toContain('current_version=');
+  });
+
   it('uses scp and sends the commit script only after creating a private remote stage', () => {
     const source = artifactDir();
     const stage = path.join(tempDir(), 'stage');
@@ -150,6 +186,29 @@ describe('remote publication safety', () => {
     expect(calls[1].args.at(-1)).toMatch(/jdcloud:\/var\/www\/z-pet-updates\/test\/abc\/.z-pet-publish-[a-f0-9]{32}\//);
     expect(calls[2].options.input).toContain('sha256sum --check SHA256SUMS');
     expect(calls[2].options.input).toContain('mv -f -- "$manifest_temp" "$live/latest.json"');
+  });
+
+  it('treats the remote "already announced" marker as a successful re-run', () => {
+    const source = artifactDir();
+    const stage = path.join(tempDir(), 'stage');
+    const result = stageChannel({
+      version: VERSION,
+      artifacts: selectArtifacts(source),
+      feedBaseUrl: 'https://qzq.zone/z-pet-updates/test/secret',
+      stagingDir: stage,
+    });
+    const markers = ['', `already-announced ${VERSION}\n`];
+    const uploadWith = (marker) => upload(
+      stage,
+      'jdcloud',
+      '/var/www/z-pet-updates/test/abc',
+      result,
+      VERSION,
+      (command) => (command === 'ssh' ? marker : ''),
+      { previousVersion: '0.2.1' },
+    );
+    expect(uploadWith(markers[0])).toBeUndefined();
+    expect(uploadWith(markers[1])).toEqual({ alreadyAnnounced: true });
   });
 });
 
@@ -209,5 +268,30 @@ describe('stageChannel', () => {
       stagingDir,
     });
     expect(Object.keys(result.manifest.platforms)).toEqual(['darwin-aarch64', 'windows-x86_64']);
+  });
+
+  it('points package URLs at an external immutable asset host when one is given', () => {
+    const stagingDir = path.join(tempDir(), 'stage');
+    const result = stageChannel({
+      version: '0.2.2',
+      artifacts: selectArtifacts(artifactDir()),
+      feedBaseUrl: 'https://qzq.zone/z-pet-updates/stable',
+      assetBaseUrl: 'https://qzq.zone/gitea/QZQ/z-pet-release-test/releases/download/v0.2.2',
+      stagingDir,
+    });
+    expect(result.manifest.platforms['darwin-aarch64'].url)
+      .toBe(`https://qzq.zone/gitea/QZQ/z-pet-release-test/releases/download/v0.2.2/z-pet_0.2.2_aarch64.app.tar.gz`);
+    expect(result.planned[0].url).toContain('/releases/download/v0.2.2/');
+    expect(readFileSync(path.join(stagingDir, 'latest.json'), 'utf8')).toContain('releases/download/v0.2.2');
+  });
+
+  it('refuses a non-HTTPS asset host', () => {
+    expect(() => stageChannel({
+      version: VERSION,
+      artifacts: selectArtifacts(artifactDir()),
+      feedBaseUrl: 'https://qzq.zone/z-pet-updates/test/secret',
+      assetBaseUrl: 'http://qzq.zone/z-pet-updates/test/secret',
+      stagingDir: path.join(tempDir(), 'stage'),
+    })).toThrow(/must use https/);
   });
 });
