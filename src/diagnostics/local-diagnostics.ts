@@ -92,7 +92,17 @@ export type AppendLocalDiagnosticEventInput = Omit<
 export interface LocalDiagnosticStore {
 	append(input: AppendLocalDiagnosticEventInput): LocalDiagnosticEvent;
 	listRecent(limit?: number): LocalDiagnosticEvent[];
-	clear(): void;
+	/** Per-sink clear result: in-memory and persisted copies are reported
+	 *  separately so a failed localStorage remove can never be described as
+	 *  "cross-restart records cleared". */
+	clear(): LocalDiagnosticClearResult;
+}
+
+export interface LocalDiagnosticClearResult {
+	memoryCleared: boolean;
+	/** true = persisted copy removed; false = remove failed; null = no
+	 *  persistent storage in this session. */
+	storageCleared: boolean | null;
 }
 
 type LocalDiagnosticStorage = Pick<
@@ -428,11 +438,17 @@ export function createLocalDiagnosticStore(
 		},
 		clear() {
 			events.splice(0, events.length);
-			try {
-				storage?.removeItem(storageKey);
-			} catch {
-				// Local diagnostics must never interrupt product flows.
+			let storageCleared: boolean | null = null;
+			if (storage) {
+				try {
+					storage.removeItem(storageKey);
+					storageCleared = true;
+				} catch {
+					storageCleared = false;
+				}
 			}
+
+			return { memoryCleared: true, storageCleared };
 		},
 	};
 }
@@ -520,19 +536,128 @@ export function withHostRuntimeContext<T extends AppendLocalDiagnosticEventInput
 	return input;
 }
 
+/** Coverage of a merged native list read (ZP-2026-0162 §5.2). */
+export interface DiagnosticsListCoverage {
+	requestedLimit: number;
+	returnedCount: number;
+	availableCount: number;
+	sqliteAvailable: boolean;
+	fallbackBuffered: number;
+	truncated: boolean;
+}
+
+export interface NativeDiagnosticsListOutcome {
+	events: LocalDiagnosticEvent[];
+	coverage: DiagnosticsListCoverage;
+}
+
+/** Per-sink clear result; a fulfilled invoke is no longer "all cleared". */
+export interface NativeDiagnosticsClearReport {
+	overall: "complete" | "partial" | "failed" | "unavailable" | string;
+	sqlite: "cleared" | "failed" | "unavailable" | "not-applicable" | string;
+	fallbackBuffer: "cleared" | "failed" | "unavailable" | "not-applicable" | string;
+	maintenanceWarning?: string | null;
+}
+
+/** Low-sensitivity sink health snapshot (machine codes only). */
+export interface DiagnosticsSinkHealth {
+	state: "healthy" | "degraded" | "unavailable" | string;
+	storageMode: string;
+	lastWriteFailureAt?: string | null;
+	lastRecoveryAt?: string | null;
+	bufferedCount: number;
+	droppedCount: number;
+	firstDroppedAt?: string | null;
+	lastDroppedAt?: string | null;
+	replayPendingCount: number;
+	maintenanceState?: string | null;
+	generation: number;
+	counterScope: string;
+}
+
+function isDiagnosticsListOutcome(
+	value: unknown,
+): value is NativeDiagnosticsListOutcome {
+	const candidate = value as Partial<NativeDiagnosticsListOutcome>;
+
+	return (
+		typeof candidate === "object" &&
+		candidate !== null &&
+		Array.isArray(candidate.events) &&
+		typeof candidate.coverage === "object" &&
+		candidate.coverage !== null
+	);
+}
+
 export async function listNativeLocalDiagnosticEvents(
 	limit = 100,
 	invoke: NativeDiagnosticInvoke = tauriInvoke,
 ): Promise<LocalDiagnosticEvent[]> {
-	const events = await invoke<unknown[]>("diagnostics_list_events", { limit });
+	const outcome = await listNativeDiagnosticsOutcome(limit, invoke);
 
-	return events.filter(isLocalDiagnosticEvent).map(sanitizeEvent);
+	return outcome.events;
+}
+
+/** Merged read with explicit coverage: empty events + unavailable source can
+ *  no longer be read as "no errors occurred". */
+export async function listNativeDiagnosticsOutcome(
+	limit = 100,
+	invoke: NativeDiagnosticInvoke = tauriInvoke,
+): Promise<NativeDiagnosticsListOutcome> {
+	const outcome = await invoke<unknown>("diagnostics_list_events", { limit });
+
+	if (isDiagnosticsListOutcome(outcome)) {
+		return {
+			events: outcome.events.filter(isLocalDiagnosticEvent).map(sanitizeEvent),
+			coverage: outcome.coverage,
+		};
+	}
+
+	return {
+		events: [],
+		coverage: {
+			requestedLimit: limit,
+			returnedCount: 0,
+			availableCount: 0,
+			sqliteAvailable: false,
+			fallbackBuffered: 0,
+			truncated: false,
+		},
+	};
+}
+
+export async function readNativeDiagnosticsSinkHealth(
+	invoke: NativeDiagnosticInvoke = tauriInvoke,
+): Promise<DiagnosticsSinkHealth | null> {
+	try {
+		return await invoke<DiagnosticsSinkHealth>("diagnostics_sink_health");
+	} catch {
+		return null;
+	}
 }
 
 export async function clearNativeLocalDiagnosticEvents(
 	invoke: NativeDiagnosticInvoke = tauriInvoke,
 ): Promise<void> {
 	await invoke("diagnostics_clear_events");
+}
+
+/** Clear with per-sink detail; callers decide how to surface partial state. */
+export async function clearNativeLocalDiagnosticsDetailed(
+	invoke: NativeDiagnosticInvoke = tauriInvoke,
+): Promise<NativeDiagnosticsClearReport> {
+	try {
+		return await invoke<NativeDiagnosticsClearReport>(
+			"diagnostics_clear_events",
+		);
+	} catch {
+		return {
+			overall: "unavailable",
+			sqlite: "unavailable",
+			fallbackBuffer: "unavailable",
+			maintenanceWarning: "native-unavailable",
+		};
+	}
 }
 
 export async function readNativeDiagnosticsRetentionStatus(

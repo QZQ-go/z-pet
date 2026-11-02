@@ -478,7 +478,17 @@ describe("local diagnostics", () => {
 					} as T;
 				}
 
-				return [nativeEvent] as T;
+				return {
+					events: [nativeEvent],
+					coverage: {
+						requestedLimit: 100,
+						returnedCount: 1,
+						availableCount: 1,
+						sqliteAvailable: true,
+						fallbackBuffered: 0,
+						truncated: false,
+					},
+				} as T;
 			},
 		});
 		const parsed = JSON.parse(copy);
@@ -683,7 +693,7 @@ describe("local diagnostics", () => {
 		);
 	});
 
-	it("clears renderer diagnostics and AI chat trace even when native clear is unavailable", async () => {
+	it("reports per-sink clear results instead of a single fulfilled flag", async () => {
 		const localDiagnosticStore = createLocalDiagnosticStore();
 		const chatTraceStore = createAiChatTraceStore();
 		localDiagnosticStore.append({
@@ -699,17 +709,49 @@ describe("local diagnostics", () => {
 			result: "ok",
 		});
 
-		const status = await clearConsoleLocalDiagnostics({
+		const summary = await clearConsoleLocalDiagnostics({
 			localDiagnosticStore,
 			chatTraceStore,
-			clearNative: async () => {
-				throw new Error("native unavailable");
-			},
+			clearNativeDetailed: async () => ({
+				overall: "unavailable",
+				sqlite: "unavailable",
+				fallbackBuffer: "unavailable",
+				maintenanceWarning: "storage-unavailable",
+			}),
 		});
 
-		expect(status).toBe("native-unavailable");
+		expect(summary.overall).toBe("partial");
+		expect(summary.rendererMemory).toBe("cleared");
+		expect(summary.rendererStorage).toBe("not-applicable");
+		expect(summary.nativeSqlite).toBe("unavailable");
+		expect(summary.notes).toEqual(
+			expect.arrayContaining([
+				"native 诊断存储不可用：无法确认本地事件库已清空。",
+				"维护操作告警：storage-unavailable",
+			]),
+		);
 		expect(localDiagnosticStore.listRecent()).toEqual([]);
 		expect(chatTraceStore.listRecent()).toEqual([]);
+	});
+
+	it("marks overall failed when the sqlite deletion itself fails", async () => {
+		const localDiagnosticStore = createLocalDiagnosticStore();
+
+		const summary = await clearConsoleLocalDiagnostics({
+			localDiagnosticStore,
+			chatTraceStore: createAiChatTraceStore(),
+			clearNativeDetailed: async () => ({
+				overall: "partial",
+				sqlite: "cleared",
+				fallbackBuffer: "cleared",
+				maintenanceWarning: "vacuum-failed",
+			}),
+		});
+
+		expect(summary.overall).toBe("partial");
+		expect(summary.nativeSqlite).toBe("cleared");
+		expect(summary.maintenanceWarning).toBe("vacuum-failed");
+		expect(summary.notes).toContain("维护操作告警：vacuum-failed");
 	});
 
 	it("maps view query values to diagnostic surfaces", () => {

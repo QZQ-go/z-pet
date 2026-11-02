@@ -1,11 +1,12 @@
 import {
-	clearNativeLocalDiagnosticEvents,
+	clearNativeLocalDiagnosticsDetailed,
 	createLocalDiagnosticCopy,
 	defaultLocalDiagnosticStore,
 	type DiagnosticsRetentionStatus,
 	type LocalDiagnosticEvent,
 	type LocalDiagnosticSurface,
 	type LocalDiagnosticStore,
+	type NativeDiagnosticsClearReport,
 } from "./local-diagnostics";
 import {
 	defaultAiChatTraceStore,
@@ -337,24 +338,88 @@ export async function createConsoleLocalDiagnosticCopy(
 	return createConsoleDiagnosticReportCopy(surface, options);
 }
 
+/** Per-sink clear summary (ZP-2026-0162 §5.3): a fulfilled call is never
+ *  interpreted as "everything cleared" — each sink reports its own outcome. */
+export interface ConsoleDiagnosticsClearSummary {
+	overall: "complete" | "partial" | "failed";
+	rendererMemory: "cleared" | "failed";
+	/** null storage session → not-applicable (memory-only). */
+	rendererStorage: "cleared" | "failed" | "not-applicable";
+	aiTrace: "cleared" | "failed";
+	nativeSqlite: NativeDiagnosticsClearReport["sqlite"];
+	nativeFallbackBuffer: NativeDiagnosticsClearReport["fallbackBuffer"];
+	maintenanceWarning: string | null;
+	notes: string[];
+}
+
 export async function clearConsoleLocalDiagnostics({
 	localDiagnosticStore = defaultLocalDiagnosticStore,
 	chatTraceStore = defaultAiChatTraceStore,
-	clearNative = clearNativeLocalDiagnosticEvents,
+	clearNativeDetailed = clearNativeLocalDiagnosticsDetailed,
 }: {
 	localDiagnosticStore?: LocalDiagnosticStore;
 	chatTraceStore?: AiChatTraceStore;
-	clearNative?: () => Promise<void>;
-} = {}): Promise<"ok" | "native-unavailable"> {
-	localDiagnosticStore.clear();
+	clearNativeDetailed?: () => Promise<NativeDiagnosticsClearReport>;
+} = {}): Promise<ConsoleDiagnosticsClearSummary> {
+	const rendererClear = localDiagnosticStore.clear();
 	chatTraceStore.clear();
 
-	try {
-		await clearNative();
-		return "ok";
-	} catch {
-		return "native-unavailable";
+	const rendererMemory: "cleared" | "failed" = rendererClear.memoryCleared
+		? "cleared"
+		: "failed";
+	const rendererStorage: ConsoleDiagnosticsClearSummary["rendererStorage"] =
+		rendererClear.storageCleared === null
+			? "not-applicable"
+			: rendererClear.storageCleared
+				? "cleared"
+				: "failed";
+
+	const native = await clearNativeDetailed();
+	const notes: string[] = [];
+
+	if (rendererStorage === "failed") {
+		notes.push("localStorage 清理失败：跨重启保留的 renderer 记录可能仍在。");
 	}
+	if (native.sqlite === "failed") {
+		notes.push("诊断 SQLite 清理失败：部分记录可能仍保留。");
+	}
+	if (native.sqlite === "unavailable") {
+		notes.push("native 诊断存储不可用：无法确认本地事件库已清空。");
+	}
+	if (native.maintenanceWarning) {
+		notes.push(`维护操作告警：${native.maintenanceWarning}`);
+	}
+
+	const allCleared =
+		rendererMemory === "cleared" &&
+		(rendererStorage === "cleared" || rendererStorage === "not-applicable") &&
+		(native.sqlite === "cleared" || native.sqlite === "not-applicable") &&
+		(native.fallbackBuffer === "cleared" ||
+			native.fallbackBuffer === "not-applicable") &&
+		// A pending maintenance warning (e.g. failed VACUUM) keeps the
+		// overall status partial: deletion succeeded, maintenance did not.
+		!native.maintenanceWarning;
+	const anyFailed =
+		rendererMemory === "failed" ||
+		rendererStorage === "failed" ||
+		native.sqlite === "failed" ||
+		native.fallbackBuffer === "failed";
+	const overall: ConsoleDiagnosticsClearSummary["overall"] = allCleared
+		? "complete"
+		: anyFailed
+			? "failed"
+			: "partial";
+
+	return {
+		overall,
+		rendererMemory,
+		rendererStorage,
+		aiTrace: "cleared",
+		nativeSqlite: native.sqlite,
+		nativeFallbackBuffer: native.fallbackBuffer,
+		maintenanceWarning: native.maintenanceWarning ?? null,
+		notes,
+	};
 }
 
 export function createConsoleLocalDiagnosticSummary({
