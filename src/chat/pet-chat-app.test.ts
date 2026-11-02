@@ -2013,7 +2013,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountChatApp(root, { conversationStore, aiSettingsStore, attachmentStorage });
+		const controller = mountChatApp(root, { conversationStore, aiSettingsStore, attachmentStorage });
 		await selectChatAttachment(root, [
 			new File(["image"], "sketch.png", { type: "image/png" }),
 		]);
@@ -2054,6 +2054,10 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector(".pet-chat-message-attachment__image")?.getAttribute("src")).toBe(
 			"data:image/png;base64,c2tldGNoLnBuZw==",
 		);
+		await vi.waitFor(() => {
+			expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("");
+			expect(controller.getDraftState()).toMatchObject({ text: "", attachments: [] });
+		});
 	});
 
 	it("sends the current image attachment as provider-neutral AI message parts", async () => {
