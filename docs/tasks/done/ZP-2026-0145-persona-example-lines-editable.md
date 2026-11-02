@@ -16,7 +16,7 @@ Related: docs/tasks/done/ZP-2026-0143-remove-persona-catchphrases.md, docs/tasks
 
 2026-10-25 按既有证据收尾为 done：示例台词已从作者只读改为套组所有者可编辑，保存直接覆写 `speechStyle.exampleLines`；schema、sanitize、prompt 注入形态与导入信任门禁均未改动。代码、测试、构建、五处文档回填与三档视口核对已完成。按 2026-10-24 裁决，本次不做 UI 端到端与真实模型对话验收：链路证据由代码级测试覆盖（草稿 → persona → system prompt 行），不声称模型回复质量已验证。
 
-后续 [ZP-2026-0146](ZP-2026-0146-traits-inline-editing.md) 将属性页改为字段级就地编辑：本文所述全局「编辑 / 完成」和退出编辑回滚非法草稿是当时实现基线，由新交互替代；示例台词的编辑权、字段映射、解析与上限不变。再后续 [ZP-2026-0147](../verifying/ZP-2026-0147-example-lines-row-editor.md) 把示例台词的编辑面从「一个承载全部台词的 textarea」改为逐条行列表：本文实施记录中「编辑态 textarea」「编辑面 8 个输入」的描述只对当时基线成立，草稿形状（一行一句的 string）与保存路径未变。
+后续 [ZP-2026-0146](ZP-2026-0146-traits-inline-editing.md) 将属性页改为字段级就地编辑：本文所述全局「编辑 / 完成」和退出编辑回滚非法草稿是当时实现基线，由新交互替代；示例台词的编辑权、字段映射、解析与上限不变。再后续 [ZP-2026-0147](../done/ZP-2026-0147-example-lines-row-editor.md) 把示例台词的编辑面从「一个承载全部台词的 textarea」改为逐条行列表：本文实施记录中「编辑态 textarea」「编辑面 8 个输入」的描述只对当时基线成立，草稿形状（一行一句的 string）与保存路径未变。
 
 ## 目标
 

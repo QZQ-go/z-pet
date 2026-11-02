@@ -13,7 +13,6 @@
 | [ZP-2026-0149](./verifying/ZP-2026-0149-guided-persona-context-simplification.md) | 桌宠人格分框引导与上下文精简 | 2026-10-31 |
 | [ZP-2026-0087](./verifying/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-10-25 |
 | [ZP-2026-0119](./verifying/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-10-25 |
-| [ZP-2026-0147](./verifying/ZP-2026-0147-example-lines-row-editor.md) | 示例台词逐条行内编辑与提交串行化 | 2026-10-24 |
 
 ## doing
 

@@ -1,6 +1,6 @@
 # 示例台词逐条行内编辑方案（草案）
 
-状态：2026-10-24 维护者确认方向为「逐条行内编辑列表」（repeatable list）与本文全部开放问题建议，并要求先评审方案再动代码；同日评审通过，方案已实现并提交，长期归属见 [ZP-2026-0147](../tasks/verifying/ZP-2026-0147-example-lines-row-editor.md)。本文保留当时的方案与取舍脉络，实施结果以任务、代码与长期文档为准。本文「折叠区仍默认收起」一条已于 2026-10-31 由 [ZP-2026-0157](../tasks/done/ZP-2026-0157-traits-example-lines-expanded.md) 取消，示例台词现在是常驻展开的字段行。
+状态：2026-10-24 维护者确认方向为「逐条行内编辑列表」（repeatable list）与本文全部开放问题建议，并要求先评审方案再动代码；同日评审通过，方案已实现并提交，长期归属见 [ZP-2026-0147](../tasks/done/ZP-2026-0147-example-lines-row-editor.md)。本文保留当时的方案与取舍脉络，实施结果以任务、代码与长期文档为准。本文「折叠区仍默认收起」一条已于 2026-10-31 由 [ZP-2026-0157](../tasks/done/ZP-2026-0157-traits-example-lines-expanded.md) 取消，示例台词现在是常驻展开的字段行。
 
 ## 问题
 
@@ -161,4 +161,4 @@
 
 ## 提升去向
 
-2026-10-24 已提升：工程实现与验收记录落在 [ZP-2026-0147](../tasks/verifying/ZP-2026-0147-example-lines-row-editor.md)；视觉与交互规则进入 [control-console-ui-design.md](../design/control-console-ui-design.md) 的 `桌宠属性` 段落；默认编辑面的字段形态进入 [ai-pet-persona.done.md](../architecture/ai/ai-pet-persona.done.md)。
+2026-10-24 已提升：工程实现与验收记录落在 [ZP-2026-0147](../tasks/done/ZP-2026-0147-example-lines-row-editor.md)；视觉与交互规则进入 [control-console-ui-design.md](../design/control-console-ui-design.md) 的 `桌宠属性` 段落；默认编辑面的字段形态进入 [ai-pet-persona.done.md](../architecture/ai/ai-pet-persona.done.md)。

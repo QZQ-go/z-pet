@@ -4,7 +4,7 @@ Priority: P1
 Title: 示例台词逐条行内编辑与提交串行化
 Owner: qzq
 Created: 2026-10-24
-Updated: 2026-10-24
+Updated: 2026-11-02
 Scope: console-traits, persona, ui
 Source: 2026-10-24 维护者确认草案 [示例台词逐条行内编辑方案](../../draft/traits-example-lines-row-editor.md) 的方向与全部开放问题建议后要求实现并提交
 Depends-On: -
@@ -14,7 +14,9 @@ Related: docs/draft/traits-example-lines-row-editor.md, docs/tasks/done/ZP-2026-
 
 ## 当前交接摘要
 
-2026-10-24 实现完成，进入 verifying：示例台词从「一个承载全部台词的 textarea」改为逐条行列表——读态一行一条、点击进入该条，编辑态一条一个单行输入并带行尾删除、底部添加与 `N / 6` 计数。草稿形状（一行一句的 string）、解析上限、持久化与 prompt 注入未变。实现中同时修复了属性页逐键提交在并发下丢失最后一笔落盘的既有缺陷（改为上一笔完成后才发起下一笔）。测试、构建、文档回填与三档视口核对已完成；视觉观感与最终交互语气仍待维护者实机确认。
+2026-10-24 实现完成，进入 verifying：示例台词从「一个承载全部台词的 textarea」改为逐条行列表——读态一行一条、点击进入该条，编辑态一条一个单行输入并带行尾删除、底部添加与 `N / 6` 计数。草稿形状（一行一句的 string）、解析上限、持久化与 prompt 注入未变。实现中同时修复了属性页逐键提交在并发下丢失最后一笔落盘的既有缺陷（改为上一笔完成后才发起下一笔）。测试、构建、文档回填与三档视口核对已完成。
+
+2026-11-02 维护者实机确认视觉观感与交互语气通过：读态行扫读、`N / 6` 计数与添加入口、Enter / 空行 Backspace / ArrowUp / ArrowDown / Cmd+Enter 手感、带序号的超长报错措辞、粘贴多行拆分均无异议。确认时页面已是 [ZP-2026-0157](../done/ZP-2026-0157-traits-example-lines-expanded.md) 之后的常驻展开形态，故「折叠区自动展开」一条只对 2026-10-24 基线成立，不影响收尾。任务据此进入 `done/`。
 
 2026-10-31 更新：本文外层折叠区（`<details>` 自动展开、摘要「N 条 · 可编辑」）已由 [ZP-2026-0157](../done/ZP-2026-0157-traits-example-lines-expanded.md) 删除，示例台词改为常驻展开的字段行。行内编辑契约、上限、串行提交与焦点规则不变，本文「折叠区自动展开」一条只对当时基线成立。
 
@@ -51,6 +53,7 @@ Related: docs/draft/traits-example-lines-row-editor.md, docs/tasks/done/ZP-2026-
 - [x] 只改名称时示例台词逐条保留；草稿形状、校验上限、`.zpet` 导入导出与 prompt 注入形态未变。
 - [x] 定向测试、完整 `npm test`、`npm run build`、`npm run docs:check` 通过。
 - [x] 隔离真实页面在 1100×760 / 820×620 / 560×420 完成读态、编辑态、错误态与焦点核对，记录 URL、DPR 与指标。
+- [x] 维护者实机确认视觉观感与交互语气（2026-11-02，常驻展开形态）。
 
 ## 非目标与回滚
 

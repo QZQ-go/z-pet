@@ -8,7 +8,7 @@ Updated: 2026-10-31
 Scope: console-traits, persona, ui
 Source: 2026-10-31 维护者看属性页截图后提出「折叠可以去掉了，全面铺开比较好」
 Depends-On: -
-Related: docs/tasks/verifying/ZP-2026-0147-example-lines-row-editor.md, docs/tasks/done/ZP-2026-0145-persona-example-lines-editable.md, docs/tasks/verifying/ZP-2026-0149-guided-persona-context-simplification.md, docs/draft/traits-example-lines-row-editor.md
+Related: docs/tasks/done/ZP-2026-0147-example-lines-row-editor.md, docs/tasks/done/ZP-2026-0145-persona-example-lines-editable.md, docs/tasks/verifying/ZP-2026-0149-guided-persona-context-simplification.md, docs/draft/traits-example-lines-row-editor.md
 
 # 属性页示例台词去掉折叠、改为常驻字段行
 

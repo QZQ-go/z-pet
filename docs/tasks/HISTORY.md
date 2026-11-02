@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | [ZP-2026-0002](./done/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP Roadmap | 2026-11-02 |
 | [ZP-2026-0131](./done/ZP-2026-0131-ai-settings-grouped-redesign.md) | AI 设置页分组卡片化重构 | 2026-11-02 |
+| [ZP-2026-0147](./done/ZP-2026-0147-example-lines-row-editor.md) | 示例台词逐条行内编辑与提交串行化 | 2026-11-02 |
 | [ZP-2026-0160](./done/ZP-2026-0160-test-performance-optimization.md) | 测试性能优化与本地 10 worker 并发预算 | 2026-11-02 |
 | [ZP-2026-0126](./done/ZP-2026-0126-gallery-hide-avatar-derived-assets.md) | 图库隐藏头像衍生资产并默认展示全部来源 | 2026-11-01 |
 | [ZP-2026-0152](./done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) | zpet v2 包组装与导入流程收敛 | 2026-11-01 |
