@@ -83,6 +83,11 @@ import {
 	createConsoleDiagnosticReportCopy,
 } from "../diagnostics/local-diagnostics-copy";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
+import {
+	acknowledgePreviousRunNotice,
+	readPreviousRunNotice,
+} from "../diagnostics/diagnostic-report-export";
+import { createDiagnosticReportPanel } from "./diagnostic-report-panel";
 import { createSavedAiConfigurationDiagnostics } from "./ai-settings";
 import { createDefaultAiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import { hasAddedAiChatModel } from "../ai/ai-first-run-setup";
@@ -249,6 +254,7 @@ export async function mountPetConsoleApp(
 	let aiPersistenceFailureReason: string | undefined;
 	let aiWiring: ReturnType<typeof resolveConsoleAiSettingsWiring> | undefined;
 	let consoleDisposed = false;
+	const diagnosticPanelControllers: Array<ReturnType<typeof createDiagnosticReportPanel>> = [];
 	let aiSettingsMounted = false;
 	let aiSettingsRenderQueued = false;
 	let unsubscribeAiSettings: (() => void) | undefined;
@@ -647,59 +653,71 @@ export async function mountPetConsoleApp(
 		const copyAction = root.querySelector<HTMLButtonElement>(
 			"[data-local-diagnostic-copy]",
 		);
+		const saveAction = root.querySelector<HTMLButtonElement>(
+			"[data-local-diagnostic-save]",
+		);
 
-		copyAction?.addEventListener("click", () => {
-			const clipboard = navigator.clipboard;
-
-			if (!clipboard?.writeText) {
-				toastController.show({
-					title: "无法复制诊断报告",
-					message: "当前环境不可用剪贴板写入。",
-					tone: "neutral",
-				});
-				return;
-			}
-
+		const buildReport = async (): Promise<string> => {
 			const provider = aiFailureDiagnosticsProvider
 				?? (() => createDefaultAiFailureDiagnosticsProvider(preferencesStorage));
-			const aiFailureDiagnosticsPromise = provider().then((diagnostics) => [
-				...diagnostics,
-			]);
+			const aiFailureDiagnostics = await provider();
 
-			void aiFailureDiagnosticsPromise
-				.then((aiFailureDiagnostics) =>
-					createConsoleDiagnosticReportCopy("console", {
-						aiConnectionDiagnostic:
-							aiSettingsState.getSnapshot().aiConnectionDiagnostic,
-						aiFailureDiagnostics,
-						savedConfigurationDiagnostics: createSavedAiConfigurationDiagnostics({
-							aiConfigurations: aiSettingsStore?.getConfigurations() ?? [],
-							aiCredentialStore: aiCredentialStore ?? {
-								getCredential: () => undefined,
-								setCredential: () => undefined,
-								deleteCredential: () => undefined,
-								getCredentialStatus: () => ({ status: "missing" }),
-								getSnapshot: () => ({}),
-							},
-						}),
-					}),
-				)
-				.then((diagnostic) => clipboard.writeText(diagnostic))
-				.then(() => {
-					toastController.show({
-						title: "诊断报告已复制",
-						message: "已将脱敏报告复制到剪贴板。",
-						tone: "success",
-					});
-				})
-				.catch(() => {
-					toastController.show({
-						title: "诊断报告复制失败",
-						message: "诊断报告生成或剪贴板写入失败。",
-						tone: "neutral",
-					});
-				});
-		});
+			return createConsoleDiagnosticReportCopy("console", {
+				aiConnectionDiagnostic:
+					aiSettingsState.getSnapshot().aiConnectionDiagnostic,
+				aiFailureDiagnostics: [...aiFailureDiagnostics],
+				savedConfigurationDiagnostics: createSavedAiConfigurationDiagnostics({
+					aiConfigurations: aiSettingsStore?.getConfigurations() ?? [],
+					aiCredentialStore: aiCredentialStore ?? {
+						getCredential: () => undefined,
+						setCredential: () => undefined,
+						deleteCredential: () => undefined,
+						getCredentialStatus: () => ({ status: "missing" }),
+						getSnapshot: () => ({}),
+					},
+				}),
+			});
+		};
+
+		// 共享确认面板：复制与保存先展示同一份冻结快照（来源、coverage、
+		// 低敏说明），再由用户选择复制 / 保存 / 取消（ZP-2026-0162 §7.2）。
+		if (copyAction || saveAction) {
+			const panel = createDiagnosticReportPanel({
+				generateReport: buildReport,
+				copyToClipboard: (text) => {
+					const clipboard = navigator.clipboard;
+					if (!clipboard?.writeText) {
+						return Promise.reject(new Error("clipboard-unavailable"));
+					}
+					return clipboard.writeText(text);
+				},
+				toastController,
+			});
+			diagnosticPanelControllers.push(panel);
+			copyAction?.addEventListener("click", () => panel.open(copyAction));
+			saveAction?.addEventListener("click", () => panel.open(saveAction!));
+		}
+
+		// 上次异常运行的非阻断提示：按上次 runId 去重，不在每个窗口重复
+		// 弹出（ZP-2026-0162 §6.3）。
+		const noticeRoot = root.querySelector<HTMLElement>(
+			"[data-previous-run-notice]",
+		);
+		if (noticeRoot) {
+			void readPreviousRunNotice().then((notice) => {
+				if (!notice || consoleDisposed) return;
+				const text = noticeRoot.querySelector<HTMLElement>(
+					"[data-previous-run-notice-text]",
+				);
+				if (!text) return;
+				text.textContent =
+					notice.classification === "panic-evidence"
+						? "上次运行记录到 panic 并未正常退出。"
+						: "上次未正常关闭，原因未确定。";
+				noticeRoot.hidden = false;
+				acknowledgePreviousRunNotice(notice);
+			});
+		}
 	}
 
 	syncActionEditorPageForSection(surfaceState.getSnapshot().activeSection);
@@ -764,6 +782,10 @@ export async function mountPetConsoleApp(
 	return () => {
 		consoleDisposed = true;
 		refreshSpaceManagement = undefined;
+		for (const panel of diagnosticPanelControllers) {
+			panel.dispose();
+		}
+		diagnosticPanelControllers.length = 0;
 		unsubscribeAiSettings?.();
 		spaceManagementBinding?.abort();
 		windowShell.destroy();

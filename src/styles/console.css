@@ -708,6 +708,82 @@
   white-space: nowrap;
 }
 
+/* 上次异常运行的非阻断提示（ZP-2026-0162 §6.3）：诊断分组顶部一行轻提示，
+   不阻断任何操作；按上次 runId 去重后只出现一次。 */
+.pet-diagnostic-previous-run-note {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 8px;
+  background: var(--pet-ui-surface-soft);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pet-diagnostic-previous-run-hint {
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+}
+
+/* 诊断报告共享确认面板（ZP-2026-0162 §7.2）：同一冻结快照先确认再复制/保存。 */
+.pet-diagnostic-panel-body {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pet-diagnostic-panel-note {
+  margin: 0;
+  color: var(--pet-ui-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pet-diagnostic-panel-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.pet-diagnostic-panel-meta div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pet-diagnostic-panel-meta dt {
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+}
+
+.pet-diagnostic-panel-meta dd {
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.pet-diagnostic-panel-sources {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.pet-diagnostic-panel-sources th,
+.pet-diagnostic-panel-sources td {
+  padding: 4px 8px 4px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--pet-ui-border);
+  overflow-wrap: anywhere;
+}
+
+.pet-diagnostic-panel-sources th {
+  color: var(--pet-ui-text-muted);
+  font-weight: 500;
+}
+
 .pet-console-shortcut-key {
   display: inline-flex;
   align-items: center;

@@ -519,14 +519,21 @@ function renderAdvancedWorkspace(
 						<div class="pet-ui-settings-group__header pet-console-advanced-group__header" data-diagnostics-export>
 							<h2>诊断</h2>
 						</div>
+						<div class="pet-console-advanced-block" data-previous-run-notice hidden>
+							<p class="pet-console-advanced-row__copy pet-diagnostic-previous-run-note">
+								<span data-previous-run-notice-text></span>
+								<span class="pet-diagnostic-previous-run-hint">详情见下方诊断报告。</span>
+							</p>
+						</div>
 						<div class="pet-ui-settings-block pet-console-advanced-block">
 							<div class="pet-ui-settings-row pet-console-advanced-row">
 								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<strong>诊断报告</strong>
-									<span>已脱敏，用于排查问题</span>
+									<span>低敏摘要，用于排查问题；导出前会先确认内容范围</span>
 								</div>
 								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
 									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-local-diagnostic-copy>复制诊断报告</button>
+									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-local-diagnostic-save>保存诊断报告…</button>
 								</div>
 							</div>
 						</div>

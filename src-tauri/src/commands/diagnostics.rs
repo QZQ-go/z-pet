@@ -889,6 +889,113 @@ pub(crate) fn diagnostics_sink_health() -> DiagnosticsSinkHealth {
     diagnostics_sink_health_snapshot()
 }
 
+const DIAGNOSTIC_REPORT_MAX_SAVE_BYTES: usize = 2 * 1024 * 1024;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SaveReportOutcome {
+    pub saved: bool,
+    /// Machine-code reason on failure; never raw IO detail.
+    pub warning: Option<String>,
+}
+
+/// Second-pass projection over the already-redacted report JSON: every string
+/// value goes through the shared text redaction again, so rules updated
+/// since an older snapshot still hold at the export boundary (§7.1/§7.3).
+fn redact_report_value(value: Value) -> Value {
+    match value {
+        Value::Null | Value::Bool(_) | Value::Number(_) => value,
+        Value::String(text) => Value::String(sanitize_text(&text, MESSAGE_MAX_BYTES)),
+        Value::Array(items) => Value::Array(items.into_iter().map(redact_report_value).collect()),
+        Value::Object(object) => Value::Object(
+            object
+                .into_iter()
+                .map(|(key, item)| (key, redact_report_value(item)))
+                .collect(),
+        ),
+    }
+}
+
+/// Save a low-sensitivity diagnostic report to a user-chosen `.json` path.
+/// The command only accepts a validated report document — never arbitrary
+/// content — and writes it atomically (temp file + rename).
+#[tauri::command]
+pub(crate) fn diagnostics_save_report(
+    window: tauri::WebviewWindow,
+    path: String,
+    content: String,
+) -> SaveReportOutcome {
+    if let Err(error) =
+        super::policy::require_command_window(&window, "diagnostics_save_report")
+    {
+        return SaveReportOutcome {
+            saved: false,
+            warning: Some(error),
+        };
+    }
+
+    match save_diagnostic_report_file(&path, &content) {
+        Ok(()) => SaveReportOutcome {
+            saved: true,
+            warning: None,
+        },
+        Err(reason) => SaveReportOutcome {
+            saved: false,
+            // Machine-code prefix only: raw IO errors stay out of the
+            // low-sensitivity channel and the invoke payload.
+            warning: Some(reason.split(':').next().unwrap_or("save-failed").to_string()),
+        },
+    }
+}
+
+fn save_diagnostic_report_file(path: &str, content: &str) -> Result<(), String> {
+    if !path.ends_with(".json") {
+        return Err("save-path-not-json".to_string());
+    }
+    if content.len() > DIAGNOSTIC_REPORT_MAX_SAVE_BYTES {
+        return Err("save-content-over-budget".to_string());
+    }
+
+    // Validate the document shape before touching the filesystem.
+    let parsed: Value = serde_json::from_str(content)
+        .map_err(|_| "save-content-not-json".to_string())?;
+    let kind = parsed
+        .get("kind")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if kind != "z-pet-diagnostic-report" {
+        return Err("save-content-not-diagnostic-report".to_string());
+    }
+
+    let projected = redact_report_value(parsed);
+    let mut serialized =
+        serde_json::to_string_pretty(&projected).map_err(|_| "save-serialize-failed".to_string())?;
+    serialized.push('\n');
+    if serialized.len() > DIAGNOSTIC_REPORT_MAX_SAVE_BYTES {
+        return Err("save-content-over-budget".to_string());
+    }
+
+    let target = std::path::Path::new(path);
+    let parent = target
+        .parent()
+        .ok_or_else(|| "save-path-invalid".to_string())?;
+    std::fs::create_dir_all(parent)
+        .map_err(|_| "save-parent-create-failed".to_string())?;
+
+    let temp_path = parent.join(format!(
+        ".{}.tmp",
+        target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("diagnostic-report")
+    ));
+    std::fs::write(&temp_path, serialized.as_bytes())
+        .map_err(|_| "save-temp-write-failed".to_string())?;
+    std::fs::rename(&temp_path, target).map_err(|_| "save-rename-failed".to_string())?;
+
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) fn diagnostics_retention_status(
     app_handle: tauri::AppHandle,
@@ -1532,5 +1639,72 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn save_report_validates_shape_and_applies_second_pass_redaction() {
+        let temporary = std::env::temp_dir().join(format!(
+            "z-pet-save-report-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&temporary).expect("temp root");
+
+        let report = serde_json::json!({
+            "kind": "z-pet-diagnostic-report",
+            "schemaVersion": 2,
+            "app": { "runId": "run-1-2" },
+            "notes": ["note with /Users/qzq/secret path"]
+        });
+
+        let path = temporary.join("report.json");
+        save_diagnostic_report_file(
+            path.to_str().unwrap(),
+            &serde_json::to_string(&report).unwrap(),
+        )
+        .expect("valid report should save");
+
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert!(saved.contains("z-pet-diagnostic-report"));
+        // Second-pass projection redacts leaked paths even if the caller's
+        // snapshot was stale.
+        assert!(!saved.contains("/Users/qzq"), "path leaked: {saved}");
+        let _ = std::fs::remove_dir_all(temporary);
+    }
+
+    #[test]
+    fn save_report_rejects_invalid_paths_and_documents() {
+        let temporary = std::env::temp_dir().join(format!(
+            "z-pet-save-report-reject-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&temporary).expect("temp root");
+
+        // Not a .json path.
+        let error = save_diagnostic_report_file(
+            temporary.join("report.txt").to_str().unwrap(),
+            "{}",
+        )
+        .unwrap_err();
+        assert!(error.starts_with("save-path-not-json"));
+
+        // Not a diagnostic report document.
+        let error = save_diagnostic_report_file(
+            temporary.join("report.json").to_str().unwrap(),
+            &serde_json::to_string(&serde_json::json!({ "kind": "other" })).unwrap(),
+        )
+        .unwrap_err();
+        assert!(error.starts_with("save-content-not-diagnostic-report"));
+
+        // Malformed JSON.
+        let error = save_diagnostic_report_file(
+            temporary.join("report.json").to_str().unwrap(),
+            "{ broken",
+        )
+        .unwrap_err();
+        assert!(error.starts_with("save-content-not-json"));
+
+        let _ = std::fs::remove_dir_all(temporary);
     }
 }

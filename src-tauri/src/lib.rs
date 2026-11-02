@@ -578,6 +578,7 @@ pub fn run() {
                 diagnostics::diagnostics_clear_events,
                 diagnostics::diagnostics_retention_status,
                 diagnostics::diagnostics_sink_health,
+                diagnostics::diagnostics_save_report,
                 commands::diagnostics_context::diagnostics_get_runtime_context,
                 runtime_lifecycle::diagnostics_get_runtime_summary,
                 chat_database::chat_write_image_attachment_file,
