@@ -39,7 +39,7 @@ async fn execute(task: &mut TaskGuard, name: &str, args: Value) -> Value {
     .await
     .expect("unexpected permission prompt")
     {
-        Ok(operation) => operation.execute(|| false),
+        Ok(operation) => operation.execute(|| false).result,
         Err(result) => result,
     }
 }
