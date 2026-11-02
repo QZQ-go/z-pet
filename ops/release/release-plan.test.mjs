@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   assertChannelVersion,
   collectReleaseAssets,
@@ -37,7 +38,7 @@ function artifacts(options = {}) {
 describe('release plan validation', () => {
   it('keeps the committed example plan valid', () => {
     const file = new URL('./plans/gitea-first-release.example.json', import.meta.url);
-    const { plan } = loadReleasePlan(file.pathname);
+    const { plan } = loadReleasePlan(fileURLToPath(file));
     expect(plan.channel).toBe('stable');
     expect(plan.enabledSources.map((source) => source.id)).toEqual(['gitea-primary']);
     expect(plan.enabledSources[0].assetBaseUrl).toBeNull();
