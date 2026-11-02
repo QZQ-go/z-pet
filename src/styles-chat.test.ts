@@ -144,6 +144,8 @@ describe('chat styles contract', () => {
     expectRuleContains('.pet-chat-messages', [
       /overflow:\s*auto;/,
       /scrollbar-width:\s*none;/,
+      /user-select:\s*text;/,
+      /-webkit-user-select:\s*text;/,
     ]);
     expectRuleContains('.pet-chat-messages::-webkit-scrollbar', [
       /width:\s*0;/,
@@ -353,6 +355,8 @@ describe('chat styles contract', () => {
     expectRuleContains('.pet-chat-message__content', [
       /display:\s*grid;/,
       /gap:\s*6px;/,
+      /user-select:\s*text;/,
+      /-webkit-user-select:\s*text;/,
     ]);
     expectRuleContains('.pet-chat-message__content h1,\n.pet-chat-message__content h2,\n.pet-chat-message__content h3,\n.pet-chat-message__content h4,\n.pet-chat-message__content h5,\n.pet-chat-message__content h6', [
       /font-size:\s*1em;/,

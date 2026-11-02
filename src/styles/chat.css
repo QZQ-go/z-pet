@@ -721,6 +721,8 @@
   white-space: nowrap;
 }
 
+/* 桌面壳在 base.css 关闭了全局文本选择；消息区是阅读表面，单独放开，
+   让用户能局部选中正文、命令与路径后复制，窗口 chrome 仍保持不可选。 */
 .pet-chat-messages {
   display: flex;
   min-height: 0;
@@ -730,6 +732,8 @@
   padding: 2px 10px 8px;
   scroll-behavior: smooth;
   scrollbar-width: none;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .pet-chat-messages::-webkit-scrollbar {
@@ -868,6 +872,9 @@
 .pet-chat-message__content {
   display: grid;
   gap: 6px;
+  /* 旧版 WebKit 在祖先 user-select: none 下需要消息正文自身再声明一次。 */
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .pet-chat-message__status {
