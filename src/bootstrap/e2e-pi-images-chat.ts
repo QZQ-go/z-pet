@@ -118,10 +118,18 @@ export async function mountPiImagesChatE2eObserver(root: HTMLElement, controller
       await until('send-enabled', () => root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled === false, Boolean);
       button(root, '[data-chat-send]').click();
       const sessionId = controller!.getDraftState().sessionId;
-      const completed = await until(`turn:${text}`, () => sessionDriver.getSession({ sessionId }), (session) => Boolean(session && idle()
-        && session.messages.some((message) => message.role === 'assistant' && message.metadata?.status === terminal)));
-      if (!completed) throw new Error(`turn-not-completed:${text}`);
-      return completed;
+      const ended = await until('turn-terminal', () => sessionDriver.getSession({ sessionId }), (session) => {
+        if (!session || !idle()) return false;
+        const user = session.messages.find((message) => message.role === 'user' && message.content === text);
+        return Boolean(user && session.messages.some((message) => message.role === 'assistant'
+          && message.parentId === user.id
+          && ['completed', 'failed', 'cancelled', 'interrupted'].includes(message.metadata?.status ?? '')));
+      });
+      const user = ended?.messages.find((message) => message.role === 'user' && message.content === text);
+      const reply = user && ended?.messages.find((message) => message.role === 'assistant' && message.parentId === user.id);
+      const actualTerminal = reply?.metadata?.status;
+      if (actualTerminal !== terminal) throw new Error(`turn-ended:${actualTerminal ?? 'missing'}`);
+      return ended!;
     };
     const newSession = async (previousId: string, modelId: string): Promise<ConversationSession> => {
       await until('before-new-session-idle', idle, Boolean);

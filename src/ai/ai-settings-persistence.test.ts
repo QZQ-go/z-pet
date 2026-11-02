@@ -151,6 +151,37 @@ describe("strict canonical settings reads", () => {
 });
 
 describe("AI settings app-scoped persistence", () => {
+	test("keeps the image-understanding route when chat switches its last-used model", async () => {
+		const initialStore = createMemoryAiSettingsStore();
+		const text = initialStore.saveConfiguration({
+			providerId: "openai-compatible",
+			serviceName: "Text",
+			modelId: "text-model",
+			apiFormat: "openai-chat-completions",
+			models: [{ id: "text-model", enabled: true, source: "manual", supportsVision: false }],
+		});
+		const vision = initialStore.saveConfiguration({
+			providerId: "openai-compatible",
+			serviceName: "Vision",
+			modelId: "vision-model",
+			apiFormat: "openai-chat-completions",
+			models: [{ id: "vision-model", enabled: true, source: "manual", supportsVision: true }],
+		});
+		const imageRoute = { configurationId: vision.id, modelId: "vision-model" };
+		initialStore.setImageUnderstandingModel(imageRoute);
+		initialStore.setLastUsedModel(imageRoute);
+		const appStore = createAppStoreStub({ state: createStoredAiSettingsState(initialStore) });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+
+		store.setLastUsedModel({ configurationId: text.id, modelId: "text-model" });
+		await store.flush!();
+
+		expect(store.getImageUnderstandingModel()).toEqual(imageRoute);
+		expect(readStoredState(appStore.state.state).imageUnderstandingModel).toEqual(imageRoute);
+		const reopened = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+		expect(reopened.getImageUnderstandingModel()).toEqual(imageRoute);
+	});
+
 	test("rolls back a failed backup replacement without publishing imported settings", async () => {
 		const previous = createStoredAiSettingsState(createMemoryAiSettingsStore({
 			configurations: [{ id: "existing", providerId: "openai", modelId: "original-model" }],
