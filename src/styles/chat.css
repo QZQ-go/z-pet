@@ -418,6 +418,19 @@
   z-index: 48;
 }
 
+/* 消息区右键菜单：自己接管原生 WebView 菜单，只保留复制与全选。
+   位置由脚本按菜单实测尺寸收敛到视口内，这里只承接固定定位与层级。 */
+.pet-chat-text-menu {
+  position: fixed;
+  z-index: 48;
+  min-width: 132px;
+}
+
+/* 打开时只聚焦菜单容器以便键盘导航；容器的焦点不需要绘制焦点环。 */
+.pet-chat-text-menu:focus {
+  outline: none;
+}
+
 /* Always-visible entry to the shared chat-docked pet menu. The classic layout
    shares its top-right corner with the window presence toolbar, so it starts
    below the titlebar safe area; the rail layout owns that corner itself.

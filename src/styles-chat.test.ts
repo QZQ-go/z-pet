@@ -306,6 +306,11 @@ describe('chat styles contract', () => {
       /top:\s*min\(var\(--pet-chat-history-menu-y,\s*0px\),\s*calc\(100vh\s*-\s*202px\)\);/,
       /z-index:\s*48;/,
     ]);
+    // 消息区右键菜单替换 WebView 原生菜单；定位由脚本按实测尺寸收敛，样式只保证固定层。
+    expectRuleContains('.pet-chat-text-menu', [
+      /position:\s*fixed;/,
+      /z-index:\s*48;/,
+    ]);
     expectNoRule('.pet-chat-history__menu-trigger');
     expectNoRule('.pet-chat-history__row-side');
     expectNoRule('.pet-chat-history__row-preview');

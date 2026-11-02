@@ -55,6 +55,7 @@ import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import type { ConversationTitleGenerator } from './conversation-title-generator';
 import { escapeHtml } from './chat-html';
 import { createMessageCopyFeedback } from './pet-chat-message-actions';
+import { openPetChatTextMenu, type PetChatTextMenuHandle } from './pet-chat-text-menu';
 import { getChatRecoveryTarget, isRecoverableChatMessage } from './pet-chat-recovery';
 import { createTauriAssistantClient, isAssistantDesktopAvailable, type AssistantAppToolClient, type AssistantClient } from '../assistant/assistant-client';
 import { createAssistantAppToolExecutor } from '../assistant/assistant-app-tools';
@@ -1802,6 +1803,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
   let persistentLayoutBindings: AbortController | undefined;
+	/** 消息区右键菜单是命令式节点，跨 render 存活会指向旧消息，渲染前先关掉。 */
+	let openTextMenu: PetChatTextMenuHandle | undefined;
 	let pendingStreamingMessage: { session: PetChatSession; message: PetChatMessage } | undefined;
 	let streamingRenderTimer: unknown;
 
@@ -1877,6 +1880,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	function render(renderOptions: { preserveMessageScroll?: boolean } = {}): void {
     if (readinessDisposed) return;
+    openTextMenu?.close();
     const previousMessages = root.querySelector<HTMLElement>('[data-chat-messages]');
     if (previousMessages?.dataset.conversationId === activeSessionId) captureCurrentDraftText();
     const previousMessageScroll = previousMessages?.scrollTop ?? 0;
@@ -2060,6 +2064,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		sidebarResize.bind();
 		bindCompanionPresenceInteractions();
 		bindTransientMenuDismiss();
+		bindTextContextMenu();
 		companionStageLifecycle.ensurePresenceCommandListener(companionStageSnapshot);
 		void companionStageLifecycle.sync(companionStageSnapshot, companionStageMountKeyNext);
 		if (shouldShowSessionSearch && shouldRestoreSessionSearchFocus) {
@@ -2544,6 +2549,48 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 						: '[data-chat-companion-stage]')?.focus({ preventScroll: true });
 				}
 			}
+		}, { signal: persistentLayoutBindings?.signal });
+	}
+
+	/**
+	 * 消息区的 right click 由应用自己的紧凑菜单承接，避免 WebView 原生菜单带出
+	 * Look Up / Translate / Inspect Element 这类浏览器项。会话行、桌宠舞台等区域
+	 * 已在各自目标上 preventDefault 并渲染自己的菜单，这里用 defaultPrevented 让位；
+	 * 输入框继续保留原生菜单，右键粘贴仍是可靠路径。
+	 */
+	function bindTextContextMenu(): void {
+		const shell = root.querySelector<HTMLElement>('.pet-chat-shell');
+		if (!shell) return;
+
+		// WKWebView 的右键 mousedown 默认会清掉消息里已经选好的文字，高亮在菜单出现
+		// 前就消失。只在真的有选区时阻止默认，保住用户刚选中的段落；菜单仍由随后的
+		// contextmenu 事件打开。
+		shell.addEventListener('mousedown', (event) => {
+			if (event.button !== 2) return;
+			const target = event.target;
+			if (!(target instanceof Element) || !target.closest('[data-chat-messages]')) return;
+			if (!(root.ownerDocument.getSelection()?.toString().trim())) return;
+			event.preventDefault();
+		}, { signal: persistentLayoutBindings?.signal });
+
+		shell.addEventListener('contextmenu', (event) => {
+			if (event.defaultPrevented) return;
+			const target = event.target;
+			if (!(target instanceof Element) || !target.closest('[data-chat-messages]')) return;
+
+			openTextMenu?.close();
+			let handle: PetChatTextMenuHandle | undefined;
+			handle = openPetChatTextMenu({
+				ownerDocument: root.ownerDocument,
+				x: event.clientX,
+				y: event.clientY,
+				selectionText: root.ownerDocument.getSelection()?.toString() ?? '',
+				messageContent: target.closest<HTMLElement>('.pet-chat-message__content'),
+				onClose: () => { if (openTextMenu === handle) openTextMenu = undefined; },
+			});
+			openTextMenu = handle;
+			// 消息区里即使没有可复制内容，也不退回 WebView 原生浏览器菜单。
+			event.preventDefault();
 		}, { signal: persistentLayoutBindings?.signal });
 	}
 
@@ -3627,6 +3674,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   const handlePageHide = () => {
     companionStageLifecycle.dispose();
     persistentLayoutBindings?.abort();
+		openTextMenu?.close();
 		cancelScheduledStreamingRender();
     readinessDisposed = true;
     connectionIntentRevision += 1;

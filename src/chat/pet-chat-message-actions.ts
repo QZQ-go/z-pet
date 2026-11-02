@@ -18,7 +18,7 @@ export function renderMessageAction(label: string, icon: MessageActionIcon, attr
   return `<button class="pet-ui-pill-action pet-chat-message__action" type="button" aria-label="${escapeHtml(label)}" ${attributes}${disabled ? ' disabled' : ''}>${renderMessageActionIcon(icon)}<span class="pet-chat-message__action-tooltip" aria-hidden="true">${escapeHtml(label)}</span><span class="pet-chat-message__action-status" role="status"></span></button>`;
 }
 
-async function writeClipboardText(text: string, ownerDocument: Document): Promise<void> {
+export async function writeClipboardText(text: string, ownerDocument: Document): Promise<void> {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);

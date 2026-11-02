@@ -2246,6 +2246,49 @@ describe("pet-chat-app", () => {
 		}
 	});
 
+	it("replaces the WebView context menu inside the message area", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const chatHistoryStore = createSingleConversationHistoryStore();
+		mountChatApp(root, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages] .pet-chat-message__content")?.textContent).toContain("今天一起工作吗？");
+		});
+
+		const content = root.querySelector<HTMLElement>("[data-chat-messages] .pet-chat-message__content")!;
+		expect(content.isConnected).toBe(true);
+		const range = document.createRange();
+		range.selectNodeContents(content);
+		document.getSelection()!.removeAllRanges();
+		document.getSelection()!.addRange(range);
+
+		// WKWebView 的右键 mousedown 会清掉选区；消息区在有选区时阻止默认以保住高亮。
+		const rightPress = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 2 });
+		content.dispatchEvent(rightPress);
+		expect(rightPress.defaultPrevented).toBe(true);
+
+		const contextMenu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 320, clientY: 160 });
+		content.dispatchEvent(contextMenu);
+
+		// 消息区自己接管 right click，原生 Look Up / Inspect Element 菜单不再出现。
+		expect(contextMenu.defaultPrevented).toBe(true);
+		expect(document.querySelector("[data-chat-text-menu]")).not.toBeNull();
+
+		// 会话行已经拥有自己的菜单，消息区绑定让位而不是叠加第二层菜单。
+		findSessionRowByDataset(root, "session-1").dispatchEvent(
+			new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 244, clientY: 128 }),
+		);
+		expect(root.querySelector(".pet-chat-history__menu")).not.toBeNull();
+		expect(document.querySelector("[data-chat-text-menu]")).toBeNull();
+
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+		document.getSelection()?.removeAllRanges();
+		root.remove();
+	});
+
 	it("keeps menu actions clickable while outside interactions dismiss the row context menu", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createSingleConversationHistoryStore();
