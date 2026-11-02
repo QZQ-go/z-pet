@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { fileURLToPath } from 'node:url';
-import { createAcceptancePng, createPiImageHashChecks, createPiImagesWebviewOverlay } from './run-pi-images-webview-e2e.mjs';
+import { createAcceptancePng, createPiImageHashChecks, createPiImagesWebviewOverlay, resolveWindowsImageProfile } from './run-pi-images-webview-e2e.mjs';
 
 const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -17,15 +18,27 @@ function crc32(bytes) {
 }
 
 describe('Pi image WebView runner fixtures', () => {
-  it('overrides both Windows app data roots for an isolated profile', () => {
-    const data = 'C:\\e2e-temp\\app-data\\com.qzq.zpet.pi-responses-images-test';
-    const localData = 'C:\\e2e-temp\\app-local-data\\com.qzq.zpet.pi-responses-images-test';
+  it('restricts Windows profile roots to direct children of absolute Known Folders', () => {
+    const identifier = 'com.qzq.zpet.pi-responses-images-test';
+    const folders = { data: 'C:\\Users\\test\\AppData\\Roaming', localData: 'C:\\Users\\test\\AppData\\Local' };
+    expect(resolveWindowsImageProfile(identifier, folders)).toEqual({
+      data: `${folders.data}\\${identifier}`,
+      localData: `${folders.localData}\\${identifier}`,
+    });
+    for (const invalid of ['com.qzq.zpet', `${identifier}\\..`, '..', '']) {
+      expect(() => resolveWindowsImageProfile(invalid, folders)).toThrow('invalid-isolated-identifier');
+    }
+    expect(() => resolveWindowsImageProfile(identifier, { ...folders, data: 'relative' })).toThrow('invalid-known-folder');
+  });
+
+  it('uses only app properties supported by the locked Tauri CLI schema', () => {
     const overlay = createPiImagesWebviewOverlay(
       join(repoRoot, 'src-tauri', 'capabilities'),
       'com.qzq.zpet.pi-responses-images-test',
-      { data, localData },
     );
-    expect(overlay.app.appDirectoriesOverride).toEqual({ data, localData });
+    const schema = JSON.parse(readFileSync(join(repoRoot, 'node_modules', '@tauri-apps', 'cli', 'config.schema.json'), 'utf8'));
+    expect(Object.keys(overlay.app).every((key) => Object.hasOwn(schema.definitions.AppConfig.properties, key))).toBe(true);
+    expect(overlay.identifier).toBe('com.qzq.zpet.pi-responses-images-test');
   });
 
   it('creates a valid 64 x 48 RGB PNG with the known acceptance pattern', () => {

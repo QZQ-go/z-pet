@@ -27,6 +27,11 @@ const IMAGE_FILE = '验收 样本.png';
 const TEXT_MODEL = 'pi-image-main';
 const VISION_MODEL = 'pi-image-vision';
 
+/** Compare the same local fixture when Rust returns a Windows extended path. */
+function normalizePiImageFixturePath(path: string): string {
+  return path.replace(/^\\\\\?\\([A-Za-z]:\\)/, '$1').replace(/\\/g, '/');
+}
+
 type Check = { id: string; ok: boolean; expected?: unknown; actual?: unknown };
 type AssistantOperation = { tool: string; path: string; code: string; ok: boolean; bytes?: number; hash?: string };
 type AssistantTask = { id: string; status: string; conversationId?: string; messageId?: string; operations: AssistantOperation[]; approval?: unknown };
@@ -91,7 +96,8 @@ export async function mountPiImagesChatE2eObserver(root: HTMLElement, controller
     const externalPayload = await externalResponse.json() as { path?: unknown; workspacePath?: unknown };
     const externalPath = typeof externalPayload.path === 'string' ? externalPayload.path : '';
     if (!externalPath || externalPath.includes('\0') || externalPath.startsWith(initialSnapshot.workspacePath)) throw new Error('external-fixture-path-invalid');
-    if (typeof externalPayload.workspacePath !== 'string' || externalPayload.workspacePath !== initialSnapshot.workspacePath) throw new Error('seeded-workspace-mismatch');
+    if (typeof externalPayload.workspacePath !== 'string'
+      || normalizePiImageFixturePath(externalPayload.workspacePath) !== normalizePiImageFixturePath(initialSnapshot.workspacePath)) throw new Error('seeded-workspace-mismatch');
     const persistence = await bootstrapAiPersistence().whenSettled();
     if (persistence.status !== 'ready') throw new Error('ai-persistence-not-ready');
     const configuration = persistence.aiSettingsStore.getConfigurations().find((entry) => entry.serviceName === 'Pi Images WebView acceptance');
@@ -233,8 +239,10 @@ export async function mountPiImagesChatE2eObserver(root: HTMLElement, controller
       const allowedTask = taskFor(allowed, ALLOW), deniedTask = taskFor(denied, DENY), attachedTask = taskFor(attached, ATTACHMENT), cancelledTask = taskFor(cancelled, CANCEL);
       addCheck(checks, 'reopen:direct-native-view-image-operation', directTask?.status === 'completed' && directTask.operations.some((operation) => operation.tool === 'view_image' && operation.ok && operation.path.endsWith(IMAGE_FILE)));
       addCheck(checks, 'reopen:delegated-native-analysis-operation', delegatedTask?.status === 'completed' && delegatedTask.operations.some((operation) => operation.tool === 'analyze_image' && operation.ok));
-      addCheck(checks, 'reopen:external-read-was-authorized', allowedTask?.status === 'completed' && allowedTask.operations.some((operation) => operation.tool === 'analyze_image' && operation.ok && operation.path === externalPath));
-      addCheck(checks, 'reopen:external-read-denial-recorded', deniedTask?.status === 'completed' && deniedTask.operations.some((operation) => operation.tool === 'analyze_image' && !operation.ok && operation.code === 'permission-denied' && operation.path === externalPath));
+      addCheck(checks, 'reopen:external-read-was-authorized', allowedTask?.status === 'completed' && allowedTask.operations.some((operation) => operation.tool === 'analyze_image' && operation.ok
+        && normalizePiImageFixturePath(operation.path) === normalizePiImageFixturePath(externalPath)));
+      addCheck(checks, 'reopen:external-read-denial-recorded', deniedTask?.status === 'completed' && deniedTask.operations.some((operation) => operation.tool === 'analyze_image' && !operation.ok && operation.code === 'permission-denied'
+        && normalizePiImageFixturePath(operation.path) === normalizePiImageFixturePath(externalPath)));
       addCheck(checks, 'reopen:attachment-native-analysis-operation', attachedTask?.status === 'completed' && attachedTask.operations.some((operation) => operation.tool === 'analyze_image' && operation.ok && operation.path.startsWith('zpet-attachment:')));
       addCheck(checks, 'reopen:cancelled-native-task', cancelledTask?.status === 'cancelled');
       const generationTraces = defaultAiChatTraceStore.listRecent().filter((trace) => Date.parse(trace.createdAt) >= Math.floor(performance.timeOrigin)
@@ -273,14 +281,16 @@ export async function mountPiImagesChatE2eObserver(root: HTMLElement, controller
     session = await newSession(delegatedSession.id, TEXT_MODEL);
     const allowedSession = await sendWithOptionalApproval(session.id, ALLOW, 'allow');
     const allowedTask = await currentTask(allowedSession, ALLOW);
-    addCheck(checks, 'approval:outside-workspace-read-granted', allowedTask.status === 'completed' && allowedTask.operations.some((operation) => operation.tool === 'analyze_image' && operation.ok && operation.path === externalPath));
+    addCheck(checks, 'approval:outside-workspace-read-granted', allowedTask.status === 'completed' && allowedTask.operations.some((operation) => operation.tool === 'analyze_image' && operation.ok
+      && normalizePiImageFixturePath(operation.path) === normalizePiImageFixturePath(externalPath)));
     addCheck(checks, 'approval:granted-result-visible', allowedSession.messages.some((message) => message.role === 'assistant' && message.content === ALLOW_REPLY));
 
     phase = 'external-denial';
     session = await newSession(allowedSession.id, TEXT_MODEL);
     const deniedSession = await sendWithOptionalApproval(session.id, DENY, 'deny');
     const deniedTask = await currentTask(deniedSession, DENY);
-    addCheck(checks, 'approval:outside-workspace-read-denied', deniedTask.status === 'completed' && deniedTask.operations.some((operation) => operation.tool === 'analyze_image' && !operation.ok && operation.code === 'permission-denied' && operation.path === externalPath));
+    addCheck(checks, 'approval:outside-workspace-read-denied', deniedTask.status === 'completed' && deniedTask.operations.some((operation) => operation.tool === 'analyze_image' && !operation.ok && operation.code === 'permission-denied'
+      && normalizePiImageFixturePath(operation.path) === normalizePiImageFixturePath(externalPath)));
     addCheck(checks, 'approval:denial-result-visible', deniedSession.messages.some((message) => message.role === 'assistant' && message.content === DENY_REPLY));
 
     phase = 'attachment-reference';

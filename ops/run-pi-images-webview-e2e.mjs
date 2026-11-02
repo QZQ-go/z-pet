@@ -4,7 +4,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { arch, homedir, platform, release, tmpdir } from 'node:os';
-import { delimiter, dirname, join, relative, resolve } from 'node:path';
+import { delimiter, dirname, join, relative, resolve, win32 } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { deflateSync } from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -75,13 +75,12 @@ export function createAcceptancePng() {
   ]);
 }
 
-export function createPiImagesWebviewOverlay(capabilitiesDirectory, identifier, appDirectoriesOverride) {
+export function createPiImagesWebviewOverlay(capabilitiesDirectory, identifier) {
   const overlay = createE2eCapabilityOverlay({ capabilitiesDirectory, identifier, aiStoreMain: true });
   overlay.app.security.capabilities.push({
     identifier: 'pi-images-webview-e2e', local: true, windows: ['main', 'pet-chat'],
     permissions: ['core:path:allow-resolve-directory', 'core:window:allow-set-min-size', 'core:window:allow-set-max-size'],
   });
-  if (appDirectoriesOverride) overlay.app.appDirectoriesOverride = appDirectoriesOverride;
   return overlay;
 }
 
@@ -147,25 +146,67 @@ function prepareWorkspace(roamingData, externalPath) {
   return { workspace, workspaceImage, imageSha256: createHash('sha256').update(png).digest('hex') };
 }
 
+export function resolveWindowsImageProfile(identifier, folders) {
+  if (!/^com\.qzq\.zpet\.pi-responses-images-[A-Za-z0-9-]+$/.test(identifier)) throw new Error('invalid-isolated-identifier');
+  const profile = {};
+  for (const name of ['data', 'localData']) {
+    const base = folders[name];
+    if (typeof base !== 'string' || !win32.isAbsolute(base)) throw new Error('invalid-known-folder');
+    const target = win32.resolve(base, identifier);
+    if (win32.dirname(target) !== win32.resolve(base) || win32.basename(target) !== identifier) throw new Error('invalid-isolated-app-data-path');
+    profile[name] = target;
+  }
+  return profile;
+}
+
+function windowsKnownFolders(env) {
+  const script = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); @{data=[Environment]::GetFolderPath('ApplicationData'); localData=[Environment]::GetFolderPath('LocalApplicationData')} | ConvertTo-Json -Compress";
+  return JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env, encoding: 'utf8', windowsHide: true }));
+}
+
+function removeWindowsImageProfile(identifier, folders) {
+  // Revalidate exact owned targets immediately before recursive removal.
+  const profile = resolveWindowsImageProfile(identifier, folders);
+  let removed = true;
+  for (const directory of new Set(Object.values(profile))) {
+    try { rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); }
+    catch { removed = false; }
+  }
+  return removed && Object.values(profile).every((directory) => !existsSync(directory));
+}
+
 function prepareRunContext(root, stamp, identifier) {
   const home = join(root, 'home'); mkdirSync(home);
   const config = join(root, 'tauri.e2e.json');
   const reportDir = join(REPO_ROOT, 'local', 'e2e', 'pi-images-webview', stamp); mkdirSync(reportDir, { recursive: true });
+  // Resolve with the app's environment, so the seed and scanner follow the same
+  // Windows Known Folders without relying on newer CLI config properties.
+  const knownFolders = platform() === 'win32' ? windowsKnownFolders(buildEnvironment(home, '', '', '')) : undefined;
+  if (knownFolders && (win32.resolve(knownFolders.data) !== win32.resolve(home, 'AppData', 'Roaming')
+    || win32.resolve(knownFolders.localData) !== win32.resolve(home, 'AppData', 'Local'))) {
+    throw new Error('windows-known-folders-not-isolated');
+  }
+  const windowsProfile = knownFolders && resolveWindowsImageProfile(identifier, knownFolders);
   const appData = platform() === 'win32'
-    ? join(root, 'app-data', identifier)
+    ? windowsProfile.data
     : join(home, 'Library', 'Application Support', identifier);
   const appLocalData = platform() === 'win32'
-    ? join(root, 'app-local-data', identifier)
+    ? windowsProfile.localData
     : appData;
-  const appDirectoriesOverride = platform() === 'win32'
-    ? { data: appData, localData: appLocalData }
-    : undefined;
+  if (platform() === 'win32' && (existsSync(appData) || existsSync(appLocalData))) {
+    throw new Error('isolated-app-data-path-already-exists');
+  }
   const externalPath = join(root, 'external', '验收 外部.png');
-  const fixtureImage = prepareWorkspace(appData, externalPath);
   const originalConfigHash = sha256(join(REPO_ROOT, 'src-tauri', 'tauri.conf.json'));
   const targetDir = process.env.CARGO_TARGET_DIR ? resolve(REPO_ROOT, process.env.CARGO_TARGET_DIR) : join(REPO_ROOT, 'src-tauri', 'target');
   const binary = join(targetDir, 'debug', platform() === 'win32' ? 'z-pet.exe' : 'z-pet');
-  return { home, config, reportDir, appData, appLocalData, appDirectoriesOverride, externalPath, fixtureImage, originalConfigHash, binary };
+  let fixtureImage;
+  try { fixtureImage = prepareWorkspace(appData, externalPath); }
+  catch (error) {
+    if (knownFolders) removeWindowsImageProfile(identifier, knownFolders);
+    throw error;
+  }
+  return { home, config, reportDir, appData, appLocalData, knownFolders, externalPath, fixtureImage, originalConfigHash, binary };
 }
 
 export function createPiImageHashChecks(observations, imageSha256, attachmentSha256 = ATTACHMENT_IMAGE_SHA256) {
@@ -191,7 +232,7 @@ export async function main() {
     try { rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch {}
     throw error;
   }
-  const { home, config, reportDir, appData, appLocalData, appDirectoriesOverride, externalPath, fixtureImage, originalConfigHash, binary } = runContext;
+  const { home, config, reportDir, appData, appLocalData, knownFolders, externalPath, fixtureImage, originalConfigHash, binary } = runContext;
   const report = {
     schema: 'zpet-pi-images-webview-e2e/1',
     meta: { generatedAt: new Date().toISOString(), identifier, platform: platform(), arch: arch(), release: release(), node: process.version, renderer: 'WebView', backend: 'pi', fixture: 'loopback-only', imageSha256: fixtureImage.imageSha256, attachmentImageSha256: ATTACHMENT_IMAGE_SHA256 },
@@ -211,7 +252,7 @@ export async function main() {
   process.on('SIGINT', interrupt); process.on('SIGTERM', interrupt);
   try {
     if (platform() === 'win32') for (const directory of [appData, appLocalData, join(home, 'AppData', 'Local'), join(home, 'AppData', 'Roaming'), join(home, 'webview2')]) mkdirSync(directory, { recursive: true });
-    writeFileSync(config, JSON.stringify(createPiImagesWebviewOverlay(join(REPO_ROOT, 'src-tauri', 'capabilities'), identifier, appDirectoriesOverride)));
+    writeFileSync(config, JSON.stringify(createPiImagesWebviewOverlay(join(REPO_ROOT, 'src-tauri', 'capabilities'), identifier)));
     const cargoBin = join(homedir(), '.cargo', 'bin');
     const env = { ...process.env, PATH: [dirname(process.execPath), cargoBin, process.env.PATH].filter(Boolean).join(delimiter), VITE_ZPET_NATIVE_SURFACE_SPIKE: '', VITE_ZPET_DCOMP_PERSIST: '', VITE_ZPET_DCOMP_FLIP_SMOKE: '' };
     log(`report: ${reportDir}`); log('building isolated debug WebView binary');
@@ -275,6 +316,9 @@ export async function main() {
     const reportScan = scanPiResponsesSecrets(reportDir, undefined, [], [PI_IMAGE_TOKEN]);
     report.reportSecretScan = reportScan;
     report.checks.push(check('secret:report-and-logs-fully-scanned', reportScan.complete, true), check('secret:absent-from-report-and-logs', reportScan.leakedPaths.length === 0, 0, reportScan.leakedPaths.length));
+    if (platform() === 'win32' && process.env.ZPET_E2E_KEEP_ISOLATED !== '1') {
+      report.checks.push(check('storage:isolated-appdata-cleaned', removeWindowsImageProfile(identifier, knownFolders), true));
+    }
     if (report.checks.some((entry) => !entry.ok)) report.outcome = 'fail';
     writeFileSync(join(reportDir, 'report.json'), `${redact(JSON.stringify(report, null, 2))}\n`);
     if (process.env.ZPET_E2E_KEEP_ISOLATED !== '1') {
