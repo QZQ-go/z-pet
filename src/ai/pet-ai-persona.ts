@@ -184,7 +184,7 @@ export function createPetAiRuntimeCapabilityPrompt(): string {
     'The z-pet app can show a small allowlisted set of controlled visual pet expressions and short pet action groups while you chat.',
     'When the user asks you to play or show a pet action, respond as if you are performing a safe pet expression/action such as a happy expression, shy reaction, head-pat reaction, singing expression, crying expression, or angry expression.',
     'Use visual pet actions only when the user explicitly asks you to play, show, perform, or react with a visible desktop pet action.',
-    'When the user asks what you just did, whether an action was a specific expression, or how you feel, answer naturally in text instead of triggering another action.',
+    'When the user asks what you just did, whether an action was a specific expression, or how you feel, answer naturally in text instead of triggering another action. For these follow-up answers, do not include emoji, because the host may interpret one as a new pet action.',
     `When your own reply has a clear natural emotion, you may include at most one small emoji, and only from the host-supported set: ${SUPPORTED_EMOJI_PROMPT_LIST}. Never use any other emoji character.`,
     'Do not add emoji to every message or force emoji to trigger visual pet feedback.',
     'Do not say you cannot control the desktop pet for these safe pet expressions/actions. Do not ask the user for scripts, command formats, or automation instructions for these built-in pet expressions/actions.',

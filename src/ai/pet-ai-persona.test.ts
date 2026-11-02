@@ -224,6 +224,7 @@ describe('pet AI persona', () => {
 
     expect(prompt).toContain('Use visual pet actions only when the user explicitly asks you to play, show, perform, or react with a visible desktop pet action.');
     expect(prompt).toContain('When the user asks what you just did, whether an action was a specific expression, or how you feel, answer naturally in text instead of triggering another action.');
+    expect(prompt).toContain('For these follow-up answers, do not include emoji, because the host may interpret one as a new pet action.');
   });
 
   it('prioritizes the current conversation without flattening the pet persona', () => {
