@@ -241,9 +241,11 @@ A 阶段验证（macOS aarch64，debug 构建）：`npm test` 5536 通过、`car
 
 ### B：启动到退出生命周期
 
-- [ ] B1 建立主实例 ownership、早期 writer、原子 run-state 与受限容量；覆盖第二实例、Agent 隔离目录、状态损坏与 IO 失败。
-- [ ] B2 安装独立 panic hook，关联原有 runId；实现正常退出标记与上次运行分类，覆盖 worker panic 后继续运行。
-- [ ] B3 提供受控 runtime 摘要，完成正常退出 / 可取消退出 / panic / kill / 下次启动的隔离进程故障注入。
+- [x] B1 建立主实例 ownership、早期 writer、原子 run-state 与受限容量；覆盖第二实例、Agent 隔离目录、状态损坏与 IO 失败。（commit `3ac8ba07`：runtime_lifecycle 模块，run-state.json 原子替换 + startup.jsonl 阶段日志 + 归档预算 7 天/10 run/8MiB；损坏/超大/不支持 schema → unknown 分类不阻塞启动）
+- [x] B2 安装独立 panic hook，关联原有 runId；实现正常退出标记与上次运行分类，覆盖 worker panic 后继续运行。（同 commit：hook 衔接原 hook + 重入 guard + 报告 64KiB/4 份上限与逐行脱敏；clean 只在 RunEvent::Exit 写入；分类矩阵 first-run/normal/panic-evidence/unclean/unknown）
+- [x] B3 提供受控 runtime 摘要，完成正常退出 / 可取消退出 / panic / kill / 下次启动的隔离进程故障注入。（同 commit：diagnostics_get_runtime_summary 命令；zpet-lifecycle-probe 子进程 + tests/runtime_lifecycle.rs 5 场景：clean-exit→normal、panic-main→panic-evidence 且路径脱敏、worker-panic+clean→normal 带摘要且 secret 脱敏、hard-abort→unclean 无报告、链式 acquire）
+
+B 阶段验证（macOS aarch64，debug 构建）：`cargo test` 632 单测 + 5 集成测试通过；`npm test` 5536、`npm run build`、`npm run docs:check` 通过。`--check-pi-runtime` 一次性检查进程不经过 `run()`，不持有主应用 run-state。
 
 退出条件：分类矩阵有真实子进程证据，启动与主业务在日志不可写时仍可运行；文件预算和清理测试通过。不能只用 mock panic 事件代替生命周期验证。
 

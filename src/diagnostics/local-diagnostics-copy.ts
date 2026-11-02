@@ -1,13 +1,27 @@
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import {
 	clearNativeLocalDiagnosticsDetailed,
-	createLocalDiagnosticCopy,
 	defaultLocalDiagnosticStore,
+	listNativeDiagnosticsOutcome,
+	readNativeDiagnosticsSinkHealth,
+	readNativeDiagnosticsRetentionStatus,
+	warmNativeRuntimeContext,
+	type DiagnosticsListCoverage,
 	type DiagnosticsRetentionStatus,
+	type DiagnosticsSinkHealth,
 	type LocalDiagnosticEvent,
 	type LocalDiagnosticSurface,
 	type LocalDiagnosticStore,
+	type NativeDiagnosticInvoke,
 	type NativeDiagnosticsClearReport,
+	type NativeRuntimeContext,
 } from "./local-diagnostics";
+import {
+	assembleDiagnosticReport,
+	readNativeRuntimeSummary,
+	serializeDiagnosticReport,
+	type NativeRuntimeSummary,
+} from "./diagnostic-report";
 import {
 	defaultAiChatTraceStore,
 	type AiChatTraceEvent,
@@ -218,117 +232,95 @@ function normalizeSavedConfigurationDiagnostics(
 	};
 }
 
-function collectNotes({
-	baseNotes,
-	rendererEvents,
-	nativeStatus,
-	nativeEvents,
-	diagnosticsDatabase,
-	chatTraceEvents,
-	recentFailures,
-}: {
-	baseNotes: readonly string[];
-	rendererEvents: readonly LocalDiagnosticEvent[];
-	nativeStatus: "ok" | "unavailable";
-	nativeEvents: readonly LocalDiagnosticEvent[];
-	diagnosticsDatabase: DiagnosticsRetentionStatus | { status: "unavailable" };
-	chatTraceEvents: readonly AiChatTraceEvent[];
-	recentFailures: readonly unknown[];
-}): string[] {
-	const notes = [...baseNotes];
-
-	if (rendererEvents.length === 0 && nativeEvents.length === 0) {
-		notes.push("当前没有读到最近本机诊断事件。");
-	}
-	if (nativeStatus === "unavailable") {
-		notes.push("native diagnostics unavailable；导出仅包含 renderer 侧可用信息。");
-	}
-	if (diagnosticsDatabase.status === "unavailable") {
-		notes.push("diagnostics SQLite unavailable；native 可能正在使用进程内 fallback。");
-	}
-	if (chatTraceEvents.length === 0) {
-		notes.push("当前没有读到最近 AI chat trace。");
-	}
-	if (recentFailures.length === 0) {
-		notes.push("当前没有读到最近 AI 聊天失败摘要。");
-	}
-
-	return [...new Set(notes)];
-}
 
 export async function createConsoleDiagnosticReportCopy(
 	surface: LocalDiagnosticSurface = "console",
 	{
 		chatTraceStore = defaultAiChatTraceStore,
-		localDiagnosticCopy = () => createLocalDiagnosticCopy({ surface }),
+		localDiagnosticCopy,
 		generatedAt = new Date().toISOString(),
 		aiFailureDiagnostics = [],
 		aiConnectionDiagnostic = null,
 		savedConfigurationDiagnostics,
-	}: ConsoleDiagnosticReportCopyOptions = {},
+		invoke,
+		rendererStorageAvailable = null,
+	}: ConsoleDiagnosticReportCopyOptions & {
+		invoke?: NativeDiagnosticInvoke;
+		rendererStorageAvailable?: boolean | null;
+	} = {},
 ): Promise<string> {
-	const baseDiagnostic = parseBaseLocalDiagnostic(
-		await localDiagnosticCopy(),
-		surface,
-	);
-	const rendererEvents = normalizeDiagnosticEvents(baseDiagnostic.renderer?.events);
-	const nativeEvents = normalizeDiagnosticEvents(baseDiagnostic.native?.events);
-	const nativeStatus = baseDiagnostic.native?.status ?? "unavailable";
-	const diagnosticsDatabase =
-		baseDiagnostic.diagnosticsDatabase ?? { status: "unavailable" as const };
+	// One snapshot, one assembler: clipboard copy and the (later) file save
+	// share this exact pipeline (ZP-2026-0162 §7.1).
 	const chatTraceEvents = normalizeChatTraceEvents(chatTraceStore.listRecent(50));
 	const recentFailures = normalizeAiFailureDiagnostics(aiFailureDiagnostics);
 	const connectionDiagnostics =
 		normalizeAiConnectionDiagnostic(aiConnectionDiagnostic);
 	const savedAiConfigurationDiagnostics =
 		normalizeSavedConfigurationDiagnostics(savedConfigurationDiagnostics);
-	const notes = collectNotes({
-		baseNotes: baseDiagnostic.notes ?? [],
+
+	let rendererEvents: LocalDiagnosticEvent[] = [];
+	let nativeEvents: LocalDiagnosticEvent[] = [];
+	let nativeCoverage: DiagnosticsListCoverage | undefined;
+	let nativeListFailed = false;
+	let sinkHealth: DiagnosticsSinkHealth | null = null;
+	let retentionStatus: DiagnosticsRetentionStatus | { status: "unavailable" } | null = null;
+	let runtimeContext: NativeRuntimeContext | null = null;
+	let runtimeSummary: NativeRuntimeSummary | null = null;
+	let baseNotes: readonly string[] = [];
+
+	if (localDiagnosticCopy) {
+		// Legacy injection path (tests / explicit base-copy override).
+		const baseDiagnostic = parseBaseLocalDiagnostic(
+			await localDiagnosticCopy(),
+			surface,
+		);
+		rendererEvents = normalizeDiagnosticEvents(baseDiagnostic.renderer?.events);
+		nativeEvents = normalizeDiagnosticEvents(baseDiagnostic.native?.events);
+		nativeListFailed = (baseDiagnostic.native?.status ?? "unavailable") !== "ok";
+		retentionStatus = baseDiagnostic.diagnosticsDatabase ?? null;
+		baseNotes = baseDiagnostic.notes ?? [];
+	} else {
+		const effectiveInvoke = invoke ?? tauriInvoke;
+		rendererEvents = defaultLocalDiagnosticStore.listRecent(100);
+		try {
+			const outcome = await listNativeDiagnosticsOutcome(100, effectiveInvoke);
+			nativeEvents = outcome.events;
+			nativeCoverage = outcome.coverage;
+		} catch {
+			nativeListFailed = true;
+		}
+		try {
+			retentionStatus = await readNativeDiagnosticsRetentionStatus(
+				effectiveInvoke,
+			);
+		} catch {
+			retentionStatus = { status: "unavailable" };
+		}
+		sinkHealth = await readNativeDiagnosticsSinkHealth(effectiveInvoke);
+		runtimeContext = await warmNativeRuntimeContext(effectiveInvoke);
+		runtimeSummary = await readNativeRuntimeSummary(effectiveInvoke);
+	}
+
+	const snapshot = assembleDiagnosticReport({
+		generatedAt,
+		surface,
 		rendererEvents,
-		nativeStatus,
 		nativeEvents,
-		diagnosticsDatabase,
+		nativeCoverage,
+		nativeListFailed,
+		runtimeContext,
+		runtimeSummary,
+		sinkHealth,
+		retentionStatus,
+		rendererStorageAvailable,
 		chatTraceEvents,
-		recentFailures,
+		aiFailureDiagnostics: recentFailures,
+		aiConnectionDiagnostic: connectionDiagnostics,
+		savedConfigurationDiagnostics: savedAiConfigurationDiagnostics,
+		baseNotes,
 	});
 
-	return JSON.stringify(
-		{
-			kind: "z-pet-diagnostic-report",
-			schemaVersion: 1,
-			generatedAt,
-			surface,
-			summary: {
-				rendererEventCount: rendererEvents.length,
-				nativeEventCount: nativeEvents.length,
-				nativeStatus,
-				aiChatTraceEventCount: chatTraceEvents.length,
-				recentAiFailureCount: recentFailures.length,
-				diagnosticsDatabaseStatus: diagnosticsDatabase.status,
-			},
-			app: {
-				view: surface,
-			},
-			diagnosticsDatabase,
-			events: {
-				renderer: rendererEvents,
-				native: nativeEvents,
-			},
-			ai: {
-				chatTrace: {
-					status: "ok",
-					eventCount: chatTraceEvents.length,
-					events: chatTraceEvents,
-				},
-				recentFailures,
-				connectionDiagnostics,
-				savedConfigurationDiagnostics: savedAiConfigurationDiagnostics,
-			},
-			notes,
-		},
-		null,
-		2,
-	);
+	return serializeDiagnosticReport(snapshot);
 }
 
 export async function createConsoleLocalDiagnosticCopy(

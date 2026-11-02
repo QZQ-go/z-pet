@@ -616,7 +616,7 @@ describe("local diagnostics", () => {
 		const parsed = JSON.parse(copy);
 
 		expect(parsed.kind).toBe("z-pet-diagnostic-report");
-		expect(parsed.schemaVersion).toBe(1);
+		expect(parsed.schemaVersion).toBe(2);
 		expect(parsed.summary).toMatchObject({
 			rendererEventCount: 1,
 			nativeEventCount: 1,

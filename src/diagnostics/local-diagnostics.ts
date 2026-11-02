@@ -109,7 +109,7 @@ type LocalDiagnosticStorage = Pick<
 	Storage,
 	"getItem" | "setItem" | "removeItem"
 >;
-type NativeDiagnosticInvoke = <T>(
+export type NativeDiagnosticInvoke = <T>(
 	command: string,
 	args?: Record<string, unknown>,
 ) => Promise<T>;
