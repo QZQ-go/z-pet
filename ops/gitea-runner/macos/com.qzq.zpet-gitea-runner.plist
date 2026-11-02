@@ -28,6 +28,8 @@
     <string>/Users/qzq/zpet-gitea-runner/home/.gitconfig</string>
     <key>SSH_AUTH_SOCK</key>
     <string></string>
+    <key>ZPET_NODE_DOWNLOAD_PROXY</key>
+    <string></string>
     <key>PATH</key>
     <string>/opt/homebrew/bin:/usr/local/bin:/Users/qzq/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
