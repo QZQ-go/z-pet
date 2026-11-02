@@ -4,7 +4,7 @@ Priority: P1
 Title: AI 设置页分组卡片化重构
 Owner: qzq
 Created: 2026-10-19
-Updated: 2026-10-19
+Updated: 2026-11-02
 Scope: console-ai-settings
 Source: 维护者评审当前 AI 设置页「既没有用到公用组件，又缺乏层次感，整个看上去灰灰的」，要求参考 OpenBitFun 设置页彻底重构
 Parent: -
@@ -18,7 +18,7 @@ Related: docs/design/control-console-ui-design.md, docs/design/ui-reference-surf
 
 ## 当前交接摘要
 
-实现完成并通过验证。AI 设置主页改为四个分组卡片：「模型服务」（服务 chip + 管理服务商入口）、「模型池」（搜索 / 筛选 / 行列表 / 风险说明）、「默认模型」（新会话默认模型 + 自动命名，自动命名从更多设置中提升）、折叠「更多设置」（本机凭据存储，展开即填充，修复了此前手动展开永远停留在「正在读取…」的缺口）。全部既有 `data-*` 交互锚点保留，210 项 AI 相关既有测试零修改通过。等待维护者浏览器复核后可收尾。
+2026-11-02 维护者侧浏览器复核完成，验收项全部满足，转 `done/`。AI 设置主页维持四个分组卡片：「模型服务」（服务 chip + 管理服务商入口）、「模型池」（搜索 / 筛选 / 行列表 / 风险说明）、「默认模型」（新会话默认模型 + 自动命名 + 图像理解）、折叠「更多设置」（本机凭据存储，展开即填充）。实现已于 `7a0aa8ff` 合入 `dev`，worktree 已移除。复核中同时修正了 4 处仍把「自动命名」写在「更多设置」的过期长期描述。
 
 ## 验收证据（2026-10-19）
 
@@ -36,10 +36,33 @@ Related: docs/design/control-console-ui-design.md, docs/design/ui-reference-surf
 
 - `docs/design/control-console-ui-design.md`：Framework Contract 的 AI 设置段落、lane 表 `ai` 行、「AI 设置的当前流程」、「更多设置」描述已更新为分组卡片结构。
 - `docs/design/ui-reference-surfaces.md`：AI 设置参考行的观察点与 0127 段落已补充 ZP-2026-0131。
+- 2026-11-02 补充：修正仍把「自动命名」写在「更多设置」的过期描述 —— `docs/design/control-console-ui-design.md`（Framework Contract 与当前流程两处）、`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-provider-configuration.done.md`（入口段与标题优化模型两处）；「默认模型」分组描述同步为含图像理解行（该行由 ZP-2026-0159 增加）。
+
+## 维护者侧复核记录（2026-11-02）
+
+环境：本机 `dev` 工作副本的 dev server `http://127.0.0.1:1420`（实现合入 `7a0aa8ff` 后的代码），ego-browser + `Emulation.setDeviceMetricsOverride`，DPR 2，隔离 smoke fixture；截图仅留本机 `/tmp/zp131-qa/`，不入 Git。
+
+矩阵：`?view=console-smoke&scenario=ai-list | ai-empty | ai-disabled | ai-accounts | ai-zero-service` × `1100×760 / 820×620 / 560×420` × 浅色 + `&theme=dark`，共 30 组：
+
+- 全部 `docOverflowX = 0`、`mainOverflowX = 0`；卡片内扫描无可横向滚动而未裁剪的内容元素。
+- 五个场景下四个分组齐备（`ai-empty` 的「模型服务」为空态文案 + 「添加模型」入口）；组标题统一 13px/650。卡片浅色 `rgb(255,255,255)`、深色 `rgb(44,48,45)`，hairline 边界 `rgba(35,38,42,0.09)` / `rgba(235,240,234,0.12)`，圆角 12px。
+- `560×420` 下 chip 换行成两行、搜索框独占一行、来源筛选另起一行，无裁切与重叠；页头「添加模型」保持可见，`管理服务商 · N` 与组标题同行未被挤出。
+
+结构与锚点：13 个契约锚点各命中 1 次（`data-ai-model-row` 13、`data-ai-model-action` 65、`data-ai-model-more` 13）；`data-ai-model-empty` 与 `data-ai-model-clear-filters` 只在无结果态出现；`data-ai-settings-summary` 计数 0，未回归。
+
+交互：
+
+- 「更多设置」展开前文案已是真实凭据策略（smoke 下为「浏览器沙箱：本页凭据只保存在当前会话内存中，不会写入本机凭据文件。」），展开后 `open = true` 且文案保持，未出现「正在读取本机存储策略…」占位。代码事实一致：`fillCredentialStorageNotice` 在挂载时读取并缓存，重渲染复用缓存值，不再以 `aiSettingsPage === "advanced"` 为填充条件。
+- 搜索 `zzz-no-match` → 空态「没有匹配的模型…」+ 清除筛选 → 恢复 13 行、搜索框清空。
+- 服务 chip（`Local endpoint`）→ 编辑表单 `data-ai-settings-form-mode="edit"`、标题「编辑服务商」、焦点落 `serviceName`、字段值与 fixture 一致；Escape 关闭后焦点回到该 chip，列表恢复。
+- 「管理服务商」二级窗口 3 行、焦点圈定在窗口内、关闭后回到入口；`ai-accounts` 下「DeepSeek · 个人账号 / 工作账号」在 chip 与窗口行中均可区分。
+- 「默认模型」三条共享设置行（新会话默认模型 / 自动命名 / 图像理解）与对应 select 钩子齐备。
+
+覆盖边界：本轮为浏览器复核，未在桌面 Tauri WebView 内重复同页走查；实现期的单元 / 面板测试与构建证据继续有效。
 
 ## 收尾记录
 
-待维护者复核后 `git mv` 至 verifying / done。
+2026-11-02 维护者侧复核通过，`git mv` 至 `done/`。
 
 ## 目标
 
@@ -65,7 +88,7 @@ Related: docs/design/control-console-ui-design.md, docs/design/ui-reference-surf
 - 页头主操作在 `src/console/app-rendering.ts`（保持不变）。
 - 页面样式：`src/styles/console-ai-settings.css`（对话框与表单样式不动）。
 - 交互契约汇总：全部基于 `data-*` 委托 + 重渲染快照恢复，CSS 类基本纯视觉。
-- 工作树：`.worktrees/zp-2026-0131-ai-settings-ui`，分支 `zp-2026-0131-ai-settings-ui`。
+- 工作树：实现期在 `.worktrees/zp-2026-0131-ai-settings-ui`（分支 `zp-2026-0131-ai-settings-ui`），已由 `7a0aa8ff` 合入 `dev` 并移除该 worktree。
 
 ## 非目标、风险与回滚
 

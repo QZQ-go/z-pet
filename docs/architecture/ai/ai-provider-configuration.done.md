@@ -80,7 +80,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 ## 用户配置体验
 
-控制台 AI 设置页是统一的用户配置入口，采用 [OpenBitFun v1.0.6 的模型池与配置流程](../../material/reports/ai-settings-openbitfun-adoption-2026-10-18.md)（ZP-2026-0127）。默认主内容为跨账号模型池，页头常驻「添加模型」；「管理服务商」打开次级共享服务窗口，「新会话默认模型」位于池附近，自动命名与低频选项进入「更多设置」。搜索、供应商筛选、编辑目标、草稿和测试进度属于控制台窗口状态。
+控制台 AI 设置页是统一的用户配置入口，采用 [OpenBitFun v1.0.6 的模型池与配置流程](../../material/reports/ai-settings-openbitfun-adoption-2026-10-18.md)（ZP-2026-0127）。默认主内容为跨账号模型池，页头常驻「添加模型」；「管理服务商」打开次级共享服务窗口，主页按「模型服务 / 模型池 / 默认模型 / 更多设置」分组（ZP-2026-0131），「新会话默认模型」「自动命名」位于「默认模型」分组，低频的本机凭据存储说明进入折叠的「更多设置」。搜索、供应商筛选、编辑目标、草稿和测试进度属于控制台窗口状态。
 
 第一阶段至少包含：
 
@@ -128,7 +128,7 @@ UI 新建服务生成独立 id 与连接级 `credentialRef`；追加模型必须
 
 模型池附近提供「新会话默认模型」，空值表达为“最近使用的模型”；它只决定尚未选模的会话如何初始化，不改变当前会话。连接测试目标、会话当前模型与标题优化模型各有独立用途。
 
-标题优化模型在 AI 设置的「更多设置 / 自动命名」中呈现，是轻量 task-model 配置。它引用已保存连接下的某个模型，默认值为空，UI 表达为“关闭 · 使用首条消息”。为空时聊天只使用首条用户消息或图片上下文生成确定性兜底标题，不发起额外 LLM 调用；如果用户希望复用主聊天模型，也必须显式把该模型选为标题优化模型。title task 路由解析必须从被引用连接继承 `credentialRef`、规整后的 `baseURL`、连接级 `apiFormat` 和模型级 `apiFormat` / `upstreamModelId` 覆盖；`titleTaskModel` 自身不能另存 API key、provider raw payload、独立 base URL、完整请求 payload 或 title prompt。被引用连接或模型失效时，聊天静默保留兜底标题。
+标题优化模型在 AI 设置的「默认模型 / 自动命名」中呈现，是轻量 task-model 配置。它引用已保存连接下的某个模型，默认值为空，UI 表达为“关闭 · 使用首条消息”。为空时聊天只使用首条用户消息或图片上下文生成确定性兜底标题，不发起额外 LLM 调用；如果用户希望复用主聊天模型，也必须显式把该模型选为标题优化模型。title task 路由解析必须从被引用连接继承 `credentialRef`、规整后的 `baseURL`、连接级 `apiFormat` 和模型级 `apiFormat` / `upstreamModelId` 覆盖；`titleTaskModel` 自身不能另存 API key、provider raw payload、独立 base URL、完整请求 payload 或 title prompt。被引用连接或模型失效时，聊天静默保留兜底标题。
 
 ## 运行时配置就绪边界
 

@@ -15,7 +15,6 @@
 | [ZP-2026-0087](./verifying/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-10-25 |
 | [ZP-2026-0119](./verifying/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-10-25 |
 | [ZP-2026-0147](./verifying/ZP-2026-0147-example-lines-row-editor.md) | 示例台词逐条行内编辑与提交串行化 | 2026-10-24 |
-| [ZP-2026-0131](./verifying/ZP-2026-0131-ai-settings-grouped-redesign.md) | AI 设置页分组卡片化重构 | 2026-10-19 |
 
 ## doing
 
