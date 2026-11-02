@@ -377,10 +377,15 @@ export function createAiMessage(
 		if (referenceParts.length === 0) {
 			return { role, content: message.text };
 		}
+		const referenceText = referenceParts
+			.filter((part): part is Extract<AiChatMessagePart, { type: 'text' }> => part.type === 'text')
+			.map((part) => part.text)
+			.join('\n');
+		const content = message.text.trim() ? `${message.text}\n${referenceText}` : referenceText;
 		const parts: AiChatMessagePart[] = message.text.trim()
 			? [{ type: 'text', text: message.text }, ...referenceParts]
 			: referenceParts;
-		return { role, content: message.text, parts };
+		return { role, content, parts };
 	}
 
 	if (imageParts.length === 0) {
