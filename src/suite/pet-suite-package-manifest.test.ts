@@ -177,6 +177,25 @@ describe('pet-suite-package-manifest', () => {
     expect(manifest?.suite.aiPersona).not.toHaveProperty('memorySummary');
   });
 
+  it('converts a legacy coreTraits persona in a supported v2 manifest to free text', () => {
+    const v2 = createPetSuitePackageManifestFixture({ suiteName: 'Legacy Persona Pet' });
+    const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
+      ...v2,
+      suite: {
+        ...v2.suite,
+        aiPersona: {
+          identity: { name: '小火花' },
+          soul: { coreTraits: ['有点嘴硬；会装作不在意。', '你忙时会安静陪着。'] },
+          speechStyle: { tone: '轻快' },
+        },
+      },
+    }));
+
+    expect(manifest?.suite.aiPersona?.soul.personality)
+      .toBe('有点嘴硬；会装作不在意。\n你忙时会安静陪着。');
+    expect(manifest?.suite.aiPersona?.soul).not.toHaveProperty('coreTraits');
+  });
+
   it('keeps manifests without persona unchanged', () => {
     const manifest = parsePetSuitePackageManifestJson(
       serializePetSuitePackageManifest(

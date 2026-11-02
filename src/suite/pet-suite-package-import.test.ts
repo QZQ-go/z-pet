@@ -575,6 +575,91 @@ describe("pet-suite-package-import", () => {
 		expect(trustedSuite?.aiPersona).not.toHaveProperty("memorySummary");
 	});
 
+	it("preserves multiline personality through archive export and trusted import", async () => {
+		const basePreferences = sanitizePetPreferences({});
+		const personality = "有点嘴硬；被夸会开心。\n\n忙时安静陪着，喜欢雨天。 🐈";
+		const activeSuiteId = basePreferences.suiteLibrary.activeSuiteId;
+		const preferences = {
+			...basePreferences,
+			suiteLibrary: {
+				...basePreferences.suiteLibrary,
+				suites: basePreferences.suiteLibrary.suites.map((suite) => suite.id === activeSuiteId
+					? {
+							...suite,
+							aiPersona: {
+								schemaVersion: 1 as const,
+								identity: { name: "Synthetic Archive Pet" },
+								soul: { personality },
+								speechStyle: { tone: "轻快" },
+								memorySummary: "Synthetic private memory stays local.",
+							},
+						}
+						: suite),
+			},
+		};
+
+		const archiveBytes = await exportActivePetSuitePackageArchive(preferences, createExportDriver());
+		expect(archiveBytes).not.toBeNull();
+		if (archiveBytes === null) {
+			throw new Error("Expected synthetic personality archive bytes");
+		}
+
+		const exportedBundle = await parsePetSuitePackageArchive(archiveBytes);
+		expect(exportedBundle?.manifest.suite.aiPersona?.soul.personality).toBe(personality);
+		expect(exportedBundle?.manifest.suite.aiPersona?.soul).not.toHaveProperty("coreTraits");
+		expect(exportedBundle?.manifest.suite.aiPersona).not.toHaveProperty("memorySummary");
+
+		const result = await importPetSuitePackageArchiveWithResult(
+			sanitizePetPreferences({}),
+			archiveBytes,
+			createDriver(),
+			{ ...withPackageInstanceId("pkg-multiline-personality"), trustImportedPersona: true },
+		);
+		expect(result.status).toBe("imported");
+		if (result.status !== "imported") {
+			throw new Error("Expected synthetic personality import to succeed");
+		}
+		const importedSuite = result.preferences.suiteLibrary.suites.find(
+			(suite) => suite.id === result.importedSuiteId,
+		);
+		expect(importedSuite?.aiPersona?.soul.personality).toBe(personality);
+		expect(importedSuite?.aiPersona?.soul).not.toHaveProperty("coreTraits");
+		expect(importedSuite?.aiPersona).not.toHaveProperty("memorySummary");
+	});
+
+	it("converts a trusted legacy coreTraits persona during v2 package import", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const baseBundle = createBundle();
+		const legacyPersona = {
+			schemaVersion: 1,
+			identity: { name: "小火花" },
+			soul: { coreTraits: ["有点嘴硬；会装作不在意。", "你忙时会安静陪着。"] },
+			speechStyle: { tone: "轻快" },
+		} as unknown as NonNullable<PetSuitePackageBundle["manifest"]["suite"]["aiPersona"]>;
+		const legacyBundle: PetSuitePackageBundle = {
+			...baseBundle,
+			manifest: {
+				...baseBundle.manifest,
+				suite: { ...baseBundle.manifest.suite, aiPersona: legacyPersona },
+			},
+		};
+
+		const result = await importPetSuitePackageBundleWithResult(
+			preferences,
+			legacyBundle,
+			driver,
+			{ ...withPackageInstanceId("pkg-legacy-persona"), trustImportedPersona: true },
+		);
+		const importedSuite = result.status === "imported"
+			? result.preferences.suiteLibrary.suites.find((suite) => suite.id === result.importedSuiteId)
+			: undefined;
+
+		expect(importedSuite?.aiPersona?.soul.personality)
+			.toBe("有点嘴硬；会装作不在意。\n你忙时会安静陪着。");
+		expect(importedSuite?.aiPersona?.soul).not.toHaveProperty("coreTraits");
+	});
+
 	it("drops the package knowledge skill unless the reviewed import explicitly trusts it", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();
