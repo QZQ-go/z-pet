@@ -134,7 +134,7 @@ Tauri command 边界暴露：
 - panic hook：主线程 panic 记录脱敏摘要（64 KiB / 4 份预算），worker 线程 panic 记摘要但 run 仍可正常收尾；hook 自带重入 guard，诊断系统自身 panic 不会递归。
 - 下次启动把上次 run 分类为 `FirstRun` / `Normal` / `Unclean` / `Panic` / `StageStall` 五类，非 Normal 分类写入 `runtime-previous-run` warn 事件（带 classification / previousRunId / previousStage payload）。
 
-初始化顺序上，diagnostics SQLite 先于 lifecycle 块初始化、lifecycle 块先于业务初始化（updater、Pi runtime），保证启动期事件直接落盘且 run-state 不被业务失败污染。子进程级回归由 `src-tauri/src/bin/zpet-lifecycle-probe.rs` 与 `src-tauri/tests/runtime_lifecycle.rs` 的五个注入场景覆盖（clean 退出、hard abort、主线程 panic、worker panic 后 clean 退出、跨 run 分类传递）。
+初始化顺序上，diagnostics SQLite 先于 lifecycle 块初始化、lifecycle 块先于业务初始化（updater、Pi runtime），保证启动期事件直接落盘且 run-state 不被业务失败污染。子进程级回归由 `src-tauri/src/bin/zpet-lifecycle-probe.rs` 与 `src-tauri/tests/runtime_lifecycle.rs` 的五个注入场景覆盖（clean 退出、hard abort、主线程 panic、worker panic 后 clean 退出、跨 run 分类传递），macOS 与 Windows 均已实跑通过；Windows 真机验收需交互桌面会话（SSH 无桌面会话无法创建 WebView2，会以 0x80070578 panic 在 webview 创建）。
 
 ## 开发环境聊天日志
 

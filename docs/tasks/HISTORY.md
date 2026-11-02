@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0162](./done/ZP-2026-0162-local-diagnostics-reliability-and-lifecycle.md) | 本机诊断可靠性、运行生命周期与低敏取证 | 2026-11-03 |
 | [ZP-2026-0002](./done/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP Roadmap | 2026-11-02 |
 | [ZP-2026-0087](./done/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-11-02 |
 | [ZP-2026-0131](./done/ZP-2026-0131-ai-settings-grouped-redesign.md) | AI 设置页分组卡片化重构 | 2026-11-02 |

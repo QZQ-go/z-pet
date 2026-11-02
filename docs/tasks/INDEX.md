@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0162](./verifying/ZP-2026-0162-local-diagnostics-reliability-and-lifecycle.md) | 本机诊断可靠性、运行生命周期与低敏取证 | 2026-11-03 |
 | [ZP-2026-0150](./verifying/ZP-2026-0150-suite-card-idle-motion-preview.md) | 桌宠套组卡片静息动画预览 | 2026-11-02 |
 | [ZP-2026-0159](./verifying/ZP-2026-0159-agent-image-reading-and-vision-delegation.md) | 桌宠主动看图与独立视觉模型分析 | 2026-11-02 |
 | [ZP-2026-0161](./verifying/ZP-2026-0161-gitea-first-release-distribution.md) | Gitea 首发与后续 GitHub 发行源接入 | 2026-11-02 |
