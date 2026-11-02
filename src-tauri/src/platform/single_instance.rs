@@ -35,6 +35,15 @@ pub(crate) fn show_existing_pet<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         app,
         super::windowing::ShellPresenceAction::ShowPet,
     ) {
+        // Recoverable degradation: the main app keeps running when the pet
+        // cannot be re-shown, so this is a warn, not an error.
+        crate::commands::diagnostics::append_native_diagnostic_event_with_payload(
+            "second-instance-activation",
+            "warn",
+            "Failed to show pet on second instance launch",
+            Some(&error.to_string()),
+            None,
+        );
         eprintln!("Failed to show pet on second instance launch: {error}");
     }
 }
@@ -69,6 +78,13 @@ pub(crate) fn requests_install_wake(argv: &[String]) -> bool {
 /// same files from disk, so that loss is known and accepted, with no buffering.
 pub(crate) fn request_ai_settings_reload<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     if let Err(error) = app.emit(AI_SETTINGS_RELOAD_EVENT, ()) {
+        crate::commands::diagnostics::append_native_diagnostic_event_with_payload(
+            "ai-settings-reload-broadcast",
+            "warn",
+            "Failed to broadcast AI settings reload request",
+            Some(&error.to_string()),
+            None,
+        );
         eprintln!("Failed to broadcast AI settings reload request: {error}");
     }
 }

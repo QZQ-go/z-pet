@@ -341,6 +341,7 @@ mod tests {
         for source in [
             include_str!("chat_database.rs"),
             include_str!("diagnostics.rs"),
+            include_str!("diagnostics_context.rs"),
             include_str!("ai.rs"),
             include_str!("window.rs"),
             include_str!("skills.rs"),

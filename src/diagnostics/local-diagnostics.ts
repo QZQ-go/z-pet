@@ -67,6 +67,22 @@ export interface DiagnosticsRetentionStatus {
 	retentionPolicyVersion?: string | null;
 }
 
+/**
+ * Host-owned runtime context. The renderer only reads a snapshot through the
+ * guarded `diagnostics_get_runtime_context` command; it never fabricates
+ * these values, and native re-verifies them when accepting renderer events.
+ */
+export interface NativeRuntimeContext {
+	runId: string;
+	appVersion: string;
+	buildType: string;
+	platform: string;
+	arch: string;
+	pid: number;
+	startedAt: string;
+	processRole: string;
+}
+
 export type AppendLocalDiagnosticEventInput = Omit<
 	LocalDiagnosticEvent,
 	"id" | "createdAt"
@@ -432,6 +448,78 @@ export async function appendLocalDiagnosticEventToNative(
 	await invoke("diagnostics_append_event", { input: sanitizeEvent(event) });
 }
 
+let nativeRuntimeContextCache: NativeRuntimeContext | null = null;
+
+function isNativeRuntimeContext(value: unknown): value is NativeRuntimeContext {
+	const candidate = value as Partial<NativeRuntimeContext>;
+
+	return (
+		typeof candidate === "object" &&
+		candidate !== null &&
+		typeof candidate.runId === "string" &&
+		candidate.runId.length > 0 &&
+		typeof candidate.appVersion === "string" &&
+		typeof candidate.buildType === "string" &&
+		typeof candidate.platform === "string" &&
+		typeof candidate.arch === "string" &&
+		typeof candidate.pid === "number" &&
+		typeof candidate.startedAt === "string" &&
+		typeof candidate.processRole === "string"
+	);
+}
+
+export function setCachedNativeRuntimeContext(
+	context: NativeRuntimeContext | null,
+): void {
+	nativeRuntimeContextCache = context;
+}
+
+export function cachedNativeRuntimeContext(): NativeRuntimeContext | null {
+	return nativeRuntimeContextCache;
+}
+
+/**
+ * Fetch the host runtime context once it is available. Events recorded
+ * before this resolves legitimately miss the run id; browser-only sessions
+ * keep missing it instead of inventing one.
+ */
+export async function warmNativeRuntimeContext(
+	invoke: NativeDiagnosticInvoke = tauriInvoke,
+): Promise<NativeRuntimeContext | null> {
+	try {
+		const context = await invoke<unknown>(
+			"diagnostics_get_runtime_context",
+		);
+
+		if (isNativeRuntimeContext(context)) {
+			nativeRuntimeContextCache = context;
+		}
+	} catch {
+		// Native unavailable (browser-only): keep host context missing.
+	}
+
+	return nativeRuntimeContextCache;
+}
+
+/**
+ * Stamp the verified host run id onto renderer events once the context
+ * snapshot is cached. Native re-verifies and overwrites on accept; the
+ * renderer-side copy exists so local buffers correlate with native rows.
+ */
+export function withHostRuntimeContext<T extends AppendLocalDiagnosticEventInput>(
+	input: T,
+): T & Partial<Pick<LocalDiagnosticEvent, "runId" | "schemaVersion">> {
+	if (nativeRuntimeContextCache && input.runId === undefined) {
+		return {
+			...input,
+			runId: nativeRuntimeContextCache.runId,
+			schemaVersion: 2,
+		};
+	}
+
+	return input;
+}
+
 export async function listNativeLocalDiagnosticEvents(
 	limit = 100,
 	invoke: NativeDiagnosticInvoke = tauriInvoke,
@@ -493,7 +581,7 @@ export function installRendererDiagnostics({
 
 	function append(input: AppendLocalDiagnosticEventInput): void {
 		try {
-			const event = store.append(input);
+			const event = store.append(withHostRuntimeContext(input));
 			void appendNative(event).catch(() => {});
 		} catch {
 			// Diagnostics capture must never recursively fail the app.

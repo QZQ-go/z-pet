@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+	cachedNativeRuntimeContext,
 	createLocalDiagnosticCopy,
 	createLocalDiagnosticStore,
 	installRendererDiagnostics,
 	resolveDiagnosticSurfaceFromView,
+	setCachedNativeRuntimeContext,
+	warmNativeRuntimeContext,
+	withHostRuntimeContext,
 	type LocalDiagnosticEvent,
 } from "./local-diagnostics";
 import {
@@ -713,5 +717,80 @@ describe("local diagnostics", () => {
 		expect(resolveDiagnosticSurfaceFromView("console")).toBe("console");
 		expect(resolveDiagnosticSurfaceFromView("chat")).toBe("chat");
 		expect(resolveDiagnosticSurfaceFromView("unexpected")).toBe("unknown");
+	});
+
+	it("stamps host runtime context onto renderer events once warmed", async () => {
+		setCachedNativeRuntimeContext(null);
+
+		const before = withHostRuntimeContext({
+			source: "renderer",
+			surface: "console",
+			category: "runtime-context",
+			severity: "warn",
+			message: "before warm",
+		});
+		expect(before.runId).toBeUndefined();
+		expect(before.schemaVersion).toBeUndefined();
+
+		const invoke = vi.fn(async <T>(command: string) => {
+			expect(command).toBe("diagnostics_get_runtime_context");
+			return {
+				runId: "run-1770000000000-4321",
+				appVersion: "0.2.1",
+				buildType: "debug",
+				platform: "macos",
+				arch: "aarch64",
+				pid: 4321,
+				startedAt: "2026-11-03T00:00:00Z",
+				processRole: "main",
+			} as T;
+		});
+
+		const warmed = await warmNativeRuntimeContext(invoke as never);
+		expect(warmed?.runId).toBe("run-1770000000000-4321");
+		expect(cachedNativeRuntimeContext()?.appVersion).toBe("0.2.1");
+
+		const after = withHostRuntimeContext({
+			source: "renderer",
+			surface: "console",
+			category: "runtime-context",
+			severity: "warn",
+			message: "after warm",
+		});
+		expect(after.runId).toBe("run-1770000000000-4321");
+		expect(after.schemaVersion).toBe(2);
+
+		// Existing explicit run ids are not overwritten.
+		const explicit = withHostRuntimeContext({
+			source: "renderer",
+			surface: "console",
+			category: "runtime-context",
+			severity: "warn",
+			message: "explicit",
+			runId: "run-explicit",
+		});
+		expect(explicit.runId).toBe("run-explicit");
+
+		setCachedNativeRuntimeContext(null);
+	});
+
+	it("keeps runtime context missing when native is unavailable", async () => {
+		setCachedNativeRuntimeContext(null);
+
+		const context = await warmNativeRuntimeContext(async () => {
+			throw new Error("native unavailable");
+		});
+
+		expect(context).toBeNull();
+		expect(cachedNativeRuntimeContext()).toBeNull();
+
+		const event = withHostRuntimeContext({
+			source: "renderer",
+			surface: "console",
+			category: "runtime-context",
+			severity: "warn",
+			message: "browser-only",
+		});
+		expect(event.runId).toBeUndefined();
 	});
 });

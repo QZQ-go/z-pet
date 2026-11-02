@@ -296,6 +296,36 @@ fn enforce_payload_budget(payload: Value) -> Value {
     serde_json::json!({ "payloadBudgetExceeded": true })
 }
 
+const ALLOWED_SOURCES: [&str; 3] = ["renderer", "tauri", "unknown"];
+const ALLOWED_SURFACES: [&str; 8] = [
+    "main",
+    "console",
+    "chat",
+    "gallery-preview",
+    "lab",
+    "playground",
+    "quick-input",
+    "unknown",
+];
+const ALLOWED_SEVERITIES: [&str; 3] = ["info", "warn", "error"];
+const ALLOWED_RESULTS: [&str; 5] = ["started", "succeeded", "failed", "cancelled", "degraded"];
+
+/// Enum contract enforcement: unknown values become explicit `unknown`
+/// instead of truncated free text, so legacy or malformed callers stay
+/// compatible without polluting aggregation keys. Optional enums drop
+/// invalid values instead of fabricating an outcome.
+fn normalize_enum<'a>(value: &'a str, allowed: &[&str]) -> &'a str {
+    if allowed.contains(&value) {
+        value
+    } else {
+        "unknown"
+    }
+}
+
+fn normalize_optional_enum(value: Option<String>, allowed: &[&str]) -> Option<String> {
+    value.filter(|text| allowed.contains(&text.as_str()))
+}
+
 fn sanitize_optional_text(value: Option<String>, max_bytes: usize) -> Option<String> {
     value.map(|text| sanitize_text(&text, max_bytes))
 }
@@ -307,9 +337,9 @@ fn sanitize_duration_ms(value: Option<f64>) -> Option<f64> {
 fn sanitize_event(mut event: LocalDiagnosticEvent) -> LocalDiagnosticEvent {
     event.id = truncate_utf8_owned(event.id, EVENT_ID_MAX_BYTES);
     event.created_at = truncate_utf8_owned(event.created_at, EVENT_TIMESTAMP_MAX_BYTES);
-    event.source = truncate_utf8_owned(event.source, EVENT_ENUM_MAX_BYTES);
-    event.surface = truncate_utf8_owned(event.surface, EVENT_ENUM_MAX_BYTES);
-    event.severity = truncate_utf8_owned(event.severity, EVENT_ENUM_MAX_BYTES);
+    event.source = normalize_enum(&event.source, &ALLOWED_SOURCES).to_string();
+    event.surface = normalize_enum(&event.surface, &ALLOWED_SURFACES).to_string();
+    event.severity = normalize_enum(&event.severity, &ALLOWED_SEVERITIES).to_string();
     event.category = sanitize_text(&event.category, CATEGORY_MAX_BYTES);
     event.message = sanitize_text(&event.message, MESSAGE_MAX_BYTES);
     event.reason = event
@@ -329,7 +359,7 @@ fn sanitize_event(mut event: LocalDiagnosticEvent) -> LocalDiagnosticEvent {
     event.scope = sanitize_optional_text(event.scope, CODE_TEXT_MAX_BYTES);
     event.event_code = sanitize_optional_text(event.event_code, CODE_TEXT_MAX_BYTES);
     event.operation = sanitize_optional_text(event.operation, CODE_TEXT_MAX_BYTES);
-    event.result = sanitize_optional_text(event.result, EVENT_ENUM_MAX_BYTES);
+    event.result = normalize_optional_enum(event.result, &ALLOWED_RESULTS);
     event.error_kind = sanitize_optional_text(event.error_kind, EVENT_ENUM_MAX_BYTES);
     event.cause_code = sanitize_optional_text(event.cause_code, CODE_TEXT_MAX_BYTES);
     event.run_id = sanitize_optional_text(event.run_id, EVENT_ID_MAX_BYTES);
@@ -389,6 +419,10 @@ pub(crate) fn append_native_diagnostic_event_with_payload(
     let event = LocalDiagnosticEvent {
         reason: reason.map(str::to_string),
         payload,
+        // Host-owned context: native producers always carry the process
+        // run id and are tagged as schema v2 rows.
+        schema_version: Some(2),
+        run_id: Some(super::diagnostics_context::run_id().to_string()),
         ..LocalDiagnosticEvent::base(
             format!(
                 "native-{}",
@@ -442,7 +476,12 @@ pub(crate) fn append_native_command_failure_diagnostic(
 }
 
 #[tauri::command]
-pub(crate) fn diagnostics_append_event(app_handle: tauri::AppHandle, input: LocalDiagnosticEvent) {
+pub(crate) fn diagnostics_append_event(app_handle: tauri::AppHandle, mut input: LocalDiagnosticEvent) {
+    // Host-owned fields are not trusted from the renderer: once the process
+    // context exists, the verified run id overwrites whatever the caller
+    // claimed, and the row becomes a schema v2 event.
+    input.run_id = Some(super::diagnostics_context::run_id().to_string());
+    input.schema_version = Some(2);
     let event = sanitize_event(input);
 
     // Only un-persisted events enter the fallback ring; a committed row with
@@ -823,5 +862,64 @@ mod tests {
             sanitized_payload.get("note"),
             Some(&Value::String("诊断🎉备注".to_string()))
         );
+    }
+
+    #[test]
+    fn normalizes_unknown_enum_values_instead_of_truncating() {
+        let _guard = lock_diagnostic_tests();
+
+        let event = sanitize_event(LocalDiagnosticEvent {
+            result: Some("exploded".to_string()),
+            ..LocalDiagnosticEvent::base(
+                "enum-unknown".to_string(),
+                "2026-11-03T00:00:00Z".to_string(),
+                "webworker",
+                "secret-surface",
+                "test",
+                "fatal",
+                "enum check",
+            )
+        });
+
+        assert_eq!(event.source, "unknown");
+        assert_eq!(event.surface, "unknown");
+        assert_eq!(event.severity, "unknown");
+        // Invalid results are dropped, not fabricated as an outcome.
+        assert_eq!(event.result, None);
+
+        let valid = sanitize_event(LocalDiagnosticEvent {
+            result: Some("degraded".to_string()),
+            ..LocalDiagnosticEvent::base(
+                "enum-valid".to_string(),
+                "2026-11-03T00:00:00Z".to_string(),
+                "renderer",
+                "quick-input",
+                "test",
+                "warn",
+                "enum check",
+            )
+        });
+        assert_eq!(valid.source, "renderer");
+        assert_eq!(valid.surface, "quick-input");
+        assert_eq!(valid.severity, "warn");
+        assert_eq!(valid.result.as_deref(), Some("degraded"));
+    }
+
+    #[test]
+    fn native_events_carry_process_run_id_as_schema_v2() {
+        let _guard = lock_diagnostic_tests();
+        clear_diagnostics();
+
+        append_native_diagnostic_event("run-id-check", "warn", "message");
+
+        let event = diagnostics_list_recent_buffer_events(Some(1))
+            .pop()
+            .expect("event should be buffered");
+        assert_eq!(event.schema_version, Some(2));
+        let run_id = event
+            .run_id
+            .expect("native events should carry the process run id");
+        assert!(run_id.starts_with("run-"), "unexpected run id {run_id}");
+        assert_eq!(run_id, crate::commands::diagnostics_context::run_id());
     }
 }

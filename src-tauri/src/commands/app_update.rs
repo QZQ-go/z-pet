@@ -521,6 +521,13 @@ pub(crate) async fn initialize(app: &AppHandle) {
             )
         });
         if let Err(error) = result {
+            crate::commands::diagnostics::append_native_diagnostic_event_with_payload(
+                "app-update-installed-confirm",
+                "warn",
+                "Unable to confirm installed update",
+                Some(&error.message),
+                None,
+            );
             eprintln!("Unable to confirm installed update: {}", error.message);
         }
     }

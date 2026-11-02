@@ -19,7 +19,6 @@ const MAX_TOTAL_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_FILES: usize = 200;
 const RETENTION: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const GUIDE: &str = include_str!("chat_diagnostics_guide.md");
-static RUN_ID: OnceLock<String> = OnceLock::new();
 static FILE_LOCK: Mutex<()> = Mutex::new(());
 static ACTIVE_FILES: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
 tokio::task_local! { static CURRENT: ChatTrace; }
@@ -58,14 +57,10 @@ pub(super) fn capture_enabled(debug_build: bool, setting: Option<&str>) -> bool 
         })
 }
 
+/// Single authority for the process run id: chat JSONL directories and
+/// ordinary diagnostic events reference the same value (ZP-2026-0162).
 fn run_id() -> &'static str {
-    RUN_ID.get_or_init(|| {
-        format!(
-            "run-{}-{}",
-            chrono::Utc::now().timestamp_millis(),
-            std::process::id()
-        )
-    })
+    crate::commands::diagnostics_context::run_id()
 }
 
 fn code(value: &str) -> String {

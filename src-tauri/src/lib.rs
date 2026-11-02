@@ -177,6 +177,9 @@ mod e2e_url_tests {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Process run identity must exist before any diagnostics or chat JSONL
+    // write, including failures inside builder setup below.
+    commands::diagnostics_context::ensure_run_identity();
     let context = tauri::generate_context!();
     let startup_guard =
         platform::single_instance::StartupGuard::acquire(&context.config().identifier)
@@ -207,6 +210,11 @@ pub fn run() {
                     if let Err(error) = app.run_on_main_thread(move || {
                         platform::single_instance::show_existing_pet(&handle);
                     }) {
+                        diagnostics::append_native_diagnostic_event(
+                            "second-instance-activation-schedule",
+                            "warn",
+                            &error.to_string(),
+                        );
                         eprintln!("Failed to schedule second instance activation: {error}");
                     }
                 }
@@ -512,6 +520,7 @@ pub fn run() {
                 diagnostics::diagnostics_list_events,
                 diagnostics::diagnostics_clear_events,
                 diagnostics::diagnostics_retention_status,
+                commands::diagnostics_context::diagnostics_get_runtime_context,
                 chat_database::chat_write_image_attachment_file,
                 chat_database::chat_resolve_attachment_file_path,
                 chat_database::chat_delete_session_attachment_files,

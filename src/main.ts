@@ -2,6 +2,7 @@ import "./styles.css";
 import {
 	installRendererDiagnostics,
 	resolveDiagnosticSurfaceFromView,
+	warmNativeRuntimeContext,
 } from "./diagnostics/local-diagnostics";
 import { resolvePlatformOs } from "./pet-app/runtime-environment";
 import { mountWindowsWindowChrome } from "./shell/windows-window-chrome";
@@ -121,6 +122,9 @@ void (async () => {
 	installRendererDiagnostics({
 		surface: resolveDiagnosticSurfaceFromView(view),
 	});
+	// Warm the host runtime context in the background: events recorded before
+	// it resolves legitimately miss the run id (ZP-2026-0162 §4.2).
+	void warmNativeRuntimeContext();
 	const mountView = await loadViewBootstrap(view);
 
 	await mountView(app);
