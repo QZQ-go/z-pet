@@ -139,6 +139,8 @@ export async function startPiImageWebviewFixture({ externalPath = "/outside/éªŒæ
       authorizationValid: request.headers.authorization === `Bearer ${PI_IMAGE_TOKEN}`,
       roleCount: null,
       toolCount: null,
+      analyzeImageToolPresent: false,
+      viewImageToolPresent: false,
       imageCount: null,
       imageSha256: null,
       attachmentReferencePresent: false,
@@ -183,6 +185,9 @@ export async function startPiImageWebviewFixture({ externalPath = "/outside/éªŒæ
       observation.modelId = safeModel(body?.model);
       observation.roleCount = Array.isArray(body?.messages) ? body.messages.length : null;
       observation.toolCount = Array.isArray(body?.tools) ? body.tools.length : (body?.tools === undefined ? 0 : null);
+      const toolNames = Array.isArray(body?.tools) ? body.tools.map((tool) => tool?.function?.name) : [];
+      observation.analyzeImageToolPresent = toolNames.includes("analyze_image");
+      observation.viewImageToolPresent = toolNames.includes("view_image");
       observation.imageCount = image.count;
       observation.imageSha256 = image.digest;
       observation.attachmentReferencePresent = controlledAttachmentReference(text) !== null;
@@ -214,9 +219,8 @@ export async function startPiImageWebviewFixture({ externalPath = "/outside/éªŒæ
       const scenario = bodyScenario ?? (results.length ? "delegate" : null);
       observation.scenario = scenario ?? "unknown";
       if (!scenario) { error(400, "unknown-scenario"); return; }
-      const names = Array.isArray(body?.tools) ? body.tools.map((tool) => tool?.function?.name) : [];
-      if (scenario === "direct" ? observation.modelId !== PI_IMAGE_VISION || !names.includes("view_image")
-        : observation.modelId !== PI_IMAGE_MAIN || !names.includes("analyze_image") || names.includes("view_image") || image.count !== 0) {
+      if (scenario === "direct" ? observation.modelId !== PI_IMAGE_VISION || !observation.viewImageToolPresent
+        : observation.modelId !== PI_IMAGE_MAIN || !observation.analyzeImageToolPresent || observation.viewImageToolPresent || image.count !== 0) {
         error(400, "unexpected-route-contract"); return;
       }
       if (scenario === "direct" && results.length === 0) {
@@ -283,15 +287,16 @@ export function createPiImageObservationChecks(action, entries) {
     if (scenario === "direct") {
       checks.push(check("fixture:direct-second-request-carries-pixels", found.length === 2 && found[0].imageCount === 0
         && found[1].imageCount === 1 && /^[a-f0-9]{64}$/.test(found[1].imageSha256 ?? "") && found[1].toolResultCode === "viewed", true));
-      checks.push(check("fixture:direct-main-is-vision-route", vision.length === 2 && main.length === 0 && vision.every((entry) => entry.toolCount > 0), true));
+      checks.push(check("fixture:direct-main-is-vision-route", vision.length === 2 && main.length === 0 && vision.every((entry) => entry.toolCount > 0 && entry.viewImageToolPresent), true));
     } else if (scenario === "deny") {
-      checks.push(check("fixture:deny-no-vision-request", vision.length === 0 && main.length === 2, true));
+      checks.push(check("fixture:deny-no-vision-request", vision.length === 0 && main.length === 2 && main.every((entry) => entry.analyzeImageToolPresent), true));
       checks.push(check("fixture:deny-permission-error", found.some((entry) => entry.toolResultCode === "permission-denied" && entry.toolResultOk === false), true));
     } else if (scenario === "cancel") {
-      checks.push(check("fixture:cancel-client-aborted", main.length === 1 && vision.length === 1 && vision[0].aborted === true
+      checks.push(check("fixture:cancel-client-aborted", main.length === 1 && main[0].analyzeImageToolPresent && vision.length === 1 && vision[0].aborted === true
         && vision[0].termination === "client-aborted" && Number.isSafeInteger(vision[0].abortOrder), true));
     } else {
-      checks.push(check(`fixture:${scenario}-vision-route`, vision.length === 1 && main.length === 2 && vision[0].toolCount === 0, true));
+      checks.push(check(`fixture:${scenario}-vision-route`, vision.length === 1 && main.length === 2 && vision[0].toolCount === 0
+        && main.every((entry) => entry.analyzeImageToolPresent), true));
       checks.push(check(`fixture:${scenario}-vision-carries-pixels`, Boolean(vision[0]?.imageCount === 1 && /^[a-f0-9]{64}$/.test(vision[0].imageSha256 ?? "")), true));
       checks.push(check(`fixture:${scenario}-main-second-request-text-only`, main.length === 2 && main.every((entry) => entry.imageCount === 0)
         && main[1].toolResultOk === true && main[1].toolResultCode === "analyzed" && main[1].analysisMarker === true, true));

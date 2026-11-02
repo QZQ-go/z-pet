@@ -95,6 +95,7 @@ describe("Pi image WebView loopback fixture", () => {
       (entries) => { entries.find((entry) => entry.scenario === "direct" && entry.imageCount === 1).imageCount = 0; },
       (entries) => { entries.findLast((entry) => entry.scenario === "delegate" && entry.modelId === PI_IMAGE_MAIN).imageCount = 1; },
       (entries) => { entries.find((entry) => entry.scenario === "attachment" && entry.modelId === PI_IMAGE_MAIN).attachmentReferencePresent = false; },
+      (entries) => { entries.find((entry) => entry.scenario === "delegate" && entry.modelId === PI_IMAGE_MAIN).analyzeImageToolPresent = false; },
       (entries) => { entries.push({ ...entries.find((entry) => entry.scenario === "allow" && entry.modelId === PI_IMAGE_VISION), scenario: "deny" }); },
       (entries) => { entries.find((entry) => entry.scenario === "cancel" && entry.modelId === PI_IMAGE_VISION).aborted = false; },
     ]) {
