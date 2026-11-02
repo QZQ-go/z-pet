@@ -46,7 +46,7 @@ AI persona 相关数据按三层归属拆分。
 
 2026-10-23 起 `identity.species` / `identity.role` / `soul.boundaries` / `behaviorHints` 已从 schema 删除（[ZP-2026-0138](../../tasks/done/ZP-2026-0138-persona-editor-field-alignment.md)）：物种与角色并入身份简介；系统级约束由宿主 prompt 承担，角色特有约束写进 `soul.personality`；`behaviorHints` 从未进入 prompt 且无运行时消费者，情绪与动作偏好归动作编辑，回复长短归模型与宿主参数。
 
-2026-10-31 起性格不再按条目存储（[ZP-2026-0149](../../tasks/verifying/ZP-2026-0149-guided-persona-context-simplification.md)）：`soul.personality` 是一个整段自由文本字段，保存、读态和 prompt 都保留句中标点、换行与空行，只受一个总长度上限约束。旧的 `soul.coreTraits` 数组只作为读取输入存在——缺失新字段时按原顺序用换行连接每条完整元素，转换后即以 `personality` 写出，不做双写、不生成兼容镜像、不回写旧数组；新字段存在时优先，包括用户主动清空的空字符串。该政策与「不做旧版兼容」一致（[ADR 0009](../../KB/decisions/0009-no-legacy-data-compatibility.md)）：旧版本客户端打开含新字段的套组再保存会丢弃性格正文，备份是唯一兜底。默认人格的结构迁移保持内容逐字等价（旧的五条默认倾向就是当前 `personality` 的五段正文），因此不构成模板内容代次变化，也不需要提升模板版本。
+2026-10-31 起性格不再按条目存储（[ZP-2026-0149](../../tasks/done/ZP-2026-0149-guided-persona-context-simplification.md)）：`soul.personality` 是一个整段自由文本字段，保存、读态和 prompt 都保留句中标点、换行与空行，只受一个总长度上限约束。旧的 `soul.coreTraits` 数组只作为读取输入存在——缺失新字段时按原顺序用换行连接每条完整元素，转换后即以 `personality` 写出，不做双写、不生成兼容镜像、不回写旧数组；新字段存在时优先，包括用户主动清空的空字符串。该政策与「不做旧版兼容」一致（[ADR 0009](../../KB/decisions/0009-no-legacy-data-compatibility.md)）：旧版本客户端打开含新字段的套组再保存会丢弃性格正文，备份是唯一兜底。默认人格的结构迁移保持内容逐字等价（旧的五条默认倾向就是当前 `personality` 的五段正文），因此不构成模板内容代次变化，也不需要提升模板版本。
 
 2026-10-24 起 `speechStyle.catchphrases` 已从 schema 与默认编辑面删除（[ZP-2026-0143](../../tasks/done/ZP-2026-0143-remove-persona-catchphrases.md)）：三套桌宠该字段均为空，具体措辞样本由 `exampleLines` 承担，口头禅写进 `tone` 描述即可；删除不需要数据迁移，旧包与旧备份里残留的该字段由 sanitize 静默丢弃。属性页因此从 5 块 / 8 个输入收敛为 5 块 / 7 个输入。
 

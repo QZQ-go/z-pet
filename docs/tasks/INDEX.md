@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0149](./verifying/ZP-2026-0149-guided-persona-context-simplification.md) | 桌宠人格分框引导与上下文精简 | 2026-11-02 |
 | [ZP-2026-0150](./verifying/ZP-2026-0150-suite-card-idle-motion-preview.md) | 桌宠套组卡片静息动画预览 | 2026-11-02 |
 | [ZP-2026-0161](./verifying/ZP-2026-0161-gitea-first-release-distribution.md) | Gitea 首发与后续 GitHub 发行源接入 | 2026-11-02 |
 | [ZP-2026-0119](./verifying/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-10-25 |

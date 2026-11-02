@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-24
 - Deciders: qzq（维护者裁决：不做老版本兼容，改为「备份 + 一次性结构升级」）
-- Sources: [ZP-2026-0149](../../tasks/verifying/ZP-2026-0149-guided-persona-context-simplification.md)、[桌宠上下文剪枝调查](../../material/reports/companion-context-pruning-research-2026-10-24.md)
+- Sources: [ZP-2026-0149](../../tasks/done/ZP-2026-0149-guided-persona-context-simplification.md)、[桌宠上下文剪枝调查](../../material/reports/companion-context-pruning-research-2026-10-24.md)
 
 ## Context
 
