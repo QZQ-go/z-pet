@@ -318,6 +318,7 @@ export async function runRelease({
   env = process.env,
   clientFactory = null,
   feedPublisher = { stageChannel, upload },
+  stagingRoot = 'local/release/staging',
   log = console.log,
 }) {
   const apply = options.flags.has('apply');
@@ -484,7 +485,7 @@ export async function runRelease({
       version: plan.version,
       artifacts: feedArtifacts(inventory, assetUrls),
       feedBaseUrl: source.feed.url.replace(/\/latest\.json$/, ''),
-      stagingDir: path.resolve('local/release/staging', plan.channel, plan.version, source.id),
+      stagingDir: path.resolve(stagingRoot, plan.channel, plan.version, source.id),
       notes,
     });
     sourceReceipt.feed = {

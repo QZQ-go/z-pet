@@ -155,6 +155,8 @@ async function run(setup, { flags = [], ...rest } = {}) {
     options: options(flags, { receipt: setup.receiptFile, config: setup.config }),
     clientFactory: () => setup.client,
     feedPublisher: setup.publisher,
+    // Tests must not stage into the working tree.
+    stagingRoot: path.join(tempDir(), 'staging'),
     log: () => {},
     ...rest,
   });
