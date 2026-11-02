@@ -869,12 +869,14 @@ mod tests {
         let target = root.join("elsewhere.json");
         fs::write(&target, b"{}").unwrap();
         #[cfg(unix)]
-        std::os::unix::fs::symlink(&target, run_state_path(&root)).unwrap();
-
-        let error = read_run_state(&run_state_path(&root));
-        #[cfg(unix)]
         {
-            assert!(error.unwrap_err().starts_with("runtime-state-symlink-not-followed"));
+            std::os::unix::fs::symlink(&target, run_state_path(&root)).unwrap();
+            let error = read_run_state(&run_state_path(&root));
+            assert!(
+                error
+                    .unwrap_err()
+                    .starts_with("runtime-state-symlink-not-followed")
+            );
         }
     }
 
@@ -1037,7 +1039,6 @@ mod tests {
         assert!(current_directory.exists(), "current run scene must be protected");
     }
 
-    #[cfg(unix)]
     fn set_file_time(path: &Path, time: SystemTime) {
         let file = fs::OpenOptions::new()
             .write(true)
@@ -1053,6 +1054,46 @@ mod tests {
         let file = fs::File::open(path).unwrap();
         file.set_times(fs::FileTimes::new().set_modified(time))
             .unwrap();
+    }
+
+    #[cfg(windows)]
+    fn set_dir_time(path: &Path, time: SystemTime) {
+        // Windows 不允许以文件语义打开目录，std 也没有目录时间戳 API；
+        // 归档清理测试用 FILE_FLAG_BACKUP_SEMANTICS 句柄写入目录 mtime。
+        use std::os::windows::ffi::OsStrExt;
+        use std::time::UNIX_EPOCH;
+        use windows_sys::Win32::Foundation::FILETIME;
+        use windows_sys::Win32::Storage::FileSystem::{
+            CreateFileW, SetFileTime, FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE,
+            FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES, INVALID_HANDLE_VALUE,
+            OPEN_EXISTING,
+        };
+
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+        let handle = unsafe {
+            CreateFileW(
+                wide.as_ptr(),
+                FILE_WRITE_ATTRIBUTES,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS,
+                std::ptr::null_mut(),
+            )
+        };
+        assert_ne!(handle, INVALID_HANDLE_VALUE, "CreateFileW failed for {path:?}");
+        let intervals: i64 = time
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| {
+                duration.as_secs() as i64 * 10_000_000 + (duration.subsec_nanos() / 100) as i64
+            })
+            .unwrap_or(0);
+        let filetime = FILETIME {
+            dwLowDateTime: (intervals & 0xFFFF_FFFF) as u32,
+            dwHighDateTime: (intervals >> 32) as u32,
+        };
+        let ok = unsafe { SetFileTime(handle, &filetime, &filetime, &filetime) };
+        assert_ne!(ok, 0, "SetFileTime failed for {path:?}");
     }
 
     #[test]
