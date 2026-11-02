@@ -6,6 +6,7 @@ pub mod backup;
 pub mod chat_database;
 pub(crate) mod chat_event_relay;
 pub mod diagnostics;
+pub mod diagnostics_context;
 pub mod diagnostics_database;
 pub mod e2e;
 pub mod hatch_tasks;

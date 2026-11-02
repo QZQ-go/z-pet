@@ -1,10 +1,10 @@
 use rusqlite::{Connection, OptionalExtension};
 
-pub(super) const DIAGNOSTICS_DATABASE_SCHEMA_VERSION: i64 = 1;
+pub(super) const DIAGNOSTICS_DATABASE_SCHEMA_VERSION: i64 = 2;
 pub(super) const DIAGNOSTICS_DATABASE_SCHEMA_VERSION_KEY: &str = "schema_version";
 pub(super) const DIAGNOSTICS_RETENTION_POLICY_VERSION_KEY: &str = "retention_policy_version";
 
-pub(super) const DIAGNOSTICS_DATABASE_MIGRATIONS: [&str; 1] = [r#"
+pub(super) const DIAGNOSTICS_DATABASE_MIGRATIONS: [&str; 2] = [r#"
 CREATE TABLE IF NOT EXISTS diagnostic_meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -40,6 +40,25 @@ CREATE INDEX IF NOT EXISTS idx_diagnostic_events_category_created_at
 
 CREATE INDEX IF NOT EXISTS idx_diagnostic_events_trace_id
   ON diagnostic_events(trace_id);
+"#, r#"
+ALTER TABLE diagnostic_events ADD COLUMN schema_version INTEGER;
+ALTER TABLE diagnostic_events ADD COLUMN scope TEXT;
+ALTER TABLE diagnostic_events ADD COLUMN event_code TEXT;
+ALTER TABLE diagnostic_events ADD COLUMN operation TEXT;
+ALTER TABLE diagnostic_events ADD COLUMN result TEXT;
+ALTER TABLE diagnostic_events ADD COLUMN duration_ms REAL;
+ALTER TABLE diagnostic_events ADD COLUMN cause_code TEXT;
+ALTER TABLE diagnostic_events ADD COLUMN run_id TEXT;
+ALTER TABLE diagnostic_events ADD COLUMN request_id TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_diagnostic_events_run_id
+  ON diagnostic_events(run_id);
+
+CREATE INDEX IF NOT EXISTS idx_diagnostic_events_event_code
+  ON diagnostic_events(event_code);
+
+CREATE INDEX IF NOT EXISTS idx_diagnostic_events_request_id
+  ON diagnostic_events(request_id);
 "#];
 
 pub(super) fn get_diagnostic_meta(

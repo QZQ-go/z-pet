@@ -1261,6 +1261,20 @@ describe("console app", () => {
 			expect(aiFailureDiagnosticsRequestCount).toBe(0);
 
 			root.querySelector<HTMLButtonElement>("[data-local-diagnostic-copy]")?.click();
+			// 共享确认面板（ZP-2026-0162 §7.2）：先展示冻结快照，再由用户
+			// 在面板中选择复制。
+			await vi.waitFor(() => {
+				expect(document.querySelector("[data-diagnostic-panel-copy]")).not.toBeNull();
+			});
+			await vi.waitFor(() => {
+				expect(
+					(document.querySelector("[data-diagnostic-panel-copy]") as HTMLButtonElement)
+						.disabled,
+				).toBe(false);
+			});
+			expect(document.querySelector(".pet-diagnostic-panel-note")?.textContent)
+				.toContain("低敏摘要");
+			(document.querySelector("[data-diagnostic-panel-copy]") as HTMLButtonElement).click();
 		await vi.waitFor(() => {
 			expect(createConsoleDiagnosticReportCopyMock).toHaveBeenCalledTimes(1);
 		});
@@ -1299,6 +1313,10 @@ describe("console app", () => {
 			message: "已将脱敏报告复制到剪贴板。",
 			tone: "success",
 		});
+			// 复制后面板关闭。
+			await vi.waitFor(() => {
+				expect(document.querySelector("[data-diagnostic-panel-copy]")).toBeNull();
+			});
 	});
 
 	it("shows release licensing and reveals the bundled notice from the advanced section", async () => {

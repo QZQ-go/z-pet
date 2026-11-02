@@ -1,5 +1,6 @@
 mod commands;
 mod platform;
+pub mod runtime_lifecycle;
 
 use commands::{
     ai, app_data_assets, app_update, assistant, backup, chat_database, diagnostics,
@@ -177,6 +178,12 @@ mod e2e_url_tests {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Process run identity must exist before any diagnostics or chat JSONL
+    // write, including failures inside builder setup below.
+    commands::diagnostics_context::ensure_run_identity();
+    // Panic evidence hook goes in as early as possible; it chains to the
+    // default hook and only writes when the runtime root is bound later.
+    runtime_lifecycle::install_panic_hook();
     let context = tauri::generate_context!();
     let startup_guard =
         platform::single_instance::StartupGuard::acquire(&context.config().identifier)
@@ -207,6 +214,11 @@ pub fn run() {
                     if let Err(error) = app.run_on_main_thread(move || {
                         platform::single_instance::show_existing_pet(&handle);
                     }) {
+                        diagnostics::append_native_diagnostic_event(
+                            "second-instance-activation-schedule",
+                            "warn",
+                            &error.to_string(),
+                        );
                         eprintln!("Failed to schedule second instance activation: {error}");
                     }
                 }
@@ -239,8 +251,8 @@ pub fn run() {
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
-            tauri::async_runtime::block_on(app_update::initialize(app.handle()));
-            ai::initialize_pi_runtime(app);
+            // ZP-2026-0162：诊断 SQLite 先初始化，runtime-previous-run 等
+            // 启动期事件才能直接落盘，而不是滞留进程内 fallback。
             if let Err(error) = diagnostics::initialize_native_diagnostics(app.handle()) {
                 diagnostics::append_native_diagnostic_event(
                     "startup-diagnostics-database",
@@ -249,6 +261,59 @@ pub fn run() {
                 );
                 eprintln!("Failed to initialize diagnostics database: {error}");
             }
+            // ZP-2026-0162：run-state 与上次运行分类先于业务初始化落位；
+            // 任何 IO 失败只降级为 coverage，不阻塞启动。
+            if let Some(local_data) = app.path().app_local_data_dir().ok() {
+                let runtime_root = local_data.join("diagnostics").join("runtime");
+                match runtime_lifecycle::initialize_runtime_root(runtime_root.clone()) {
+                    Ok(()) => {
+                        let app_version = app.package_info().version.to_string();
+                        match runtime_lifecycle::record_instance_acquired(
+                            &runtime_root,
+                            &app_version,
+                        ) {
+                            Ok(summary) => {
+                                if summary.classification
+                                    != runtime_lifecycle::PreviousRunClassification::FirstRun
+                                    && summary.classification
+                                        != runtime_lifecycle::PreviousRunClassification::Normal
+                                {
+                                    diagnostics::append_native_diagnostic_event_with_payload(
+                                        "runtime-previous-run",
+                                        "warn",
+                                        "previous run did not end normally",
+                                        None,
+                                        Some(serde_json::json!({
+                                            "classification": format!("{:?}", summary.classification),
+                                            "previousRunId": summary.run_id,
+                                            "previousStage": summary.startup_stage,
+                                        })),
+                                    );
+                                }
+                            }
+                            Err(reason) => {
+                                diagnostics::append_native_diagnostic_event(
+                                    "runtime-state-write",
+                                    "warn",
+                                    &reason,
+                                );
+                                eprintln!("Failed to write runtime run-state: {reason}");
+                            }
+                        }
+                        let _ = runtime_lifecycle::cleanup_runtime_archive(&runtime_root);
+                    }
+                    Err(reason) => {
+                        diagnostics::append_native_diagnostic_event(
+                            "runtime-root-initialize",
+                            "warn",
+                            &reason,
+                        );
+                        eprintln!("Failed to initialize runtime evidence root: {reason}");
+                    }
+                }
+            }
+            tauri::async_runtime::block_on(app_update::initialize(app.handle()));
+            ai::initialize_pi_runtime(app);
             if let Err(code) = app_data_directory_result {
                 diagnostics::append_native_diagnostic_event(
                     "startup-app-data-directory",
@@ -368,6 +433,8 @@ pub fn run() {
                     platform::windowing::ShellPresenceAction::OpenChat,
                 )?;
             }
+            // ZP-2026-0162：setup 完成，业务初始化全部结束。
+            runtime_lifecycle::advance_startup_stage(runtime_lifecycle::STAGE_APP_SETUP);
             Ok(())
         })
         .invoke_handler(|invoke: tauri::ipc::Invoke<tauri::Wry>| {
@@ -512,6 +579,10 @@ pub fn run() {
                 diagnostics::diagnostics_list_events,
                 diagnostics::diagnostics_clear_events,
                 diagnostics::diagnostics_retention_status,
+                diagnostics::diagnostics_sink_health,
+                diagnostics::diagnostics_save_report,
+                commands::diagnostics_context::diagnostics_get_runtime_context,
+                runtime_lifecycle::diagnostics_get_runtime_summary,
                 chat_database::chat_write_image_attachment_file,
                 chat_database::chat_resolve_attachment_file_path,
                 chat_database::chat_delete_session_attachment_files,
@@ -536,14 +607,25 @@ pub fn run() {
     drop(startup_guard);
     app.expect("error while building tauri application")
         .run(move |app, event| {
-            if matches!(event, tauri::RunEvent::Ready) && activation.mark_ready() {
-                platform::single_instance::show_existing_pet(app);
+            if matches!(event, tauri::RunEvent::Ready) {
+                // ZP-2026-0162：Ready 之后窗口已建立，推进启动阶段。
+                runtime_lifecycle::advance_startup_stage(
+                    runtime_lifecycle::STAGE_WINDOW_READY,
+                );
+                if activation.mark_ready() {
+                    platform::single_instance::show_existing_pet(app);
+                }
             }
             if matches!(
                 event,
                 tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
             ) {
                 ai::cancel_all_streams();
+            }
+            if matches!(event, tauri::RunEvent::Exit) {
+                // ZP-2026-0162：clean 标记只写在真实终止点。ExitRequested
+                // 可以被取消，不在此处置 true；重复 Exit 幂等。
+                runtime_lifecycle::mark_exit_complete();
             }
         });
 }

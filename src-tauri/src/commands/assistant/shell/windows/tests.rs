@@ -49,7 +49,7 @@ async fn run(task: &mut TaskGuard, script: &str, timeout: u64) -> Value {
         )
         .await
     {
-        Ok(op) => op.execute_async(&mut cancel).await,
+        Ok(op) => op.execute_async(&mut cancel).await.result,
         Err(error) => error,
     }
 }
@@ -251,10 +251,13 @@ async fn windows_shell_cancellation_abort_and_policy_change_reclaim_descendants(
             .await
             .unwrap();
         if ending == "abort" {
-            assert!(result.unwrap_err().is_cancelled());
+            match result {
+                Ok(outcome) => panic!("expected cancellation, got {}", outcome.result),
+                Err(error) => assert!(error.is_cancelled()),
+            }
         } else {
             assert_eq!(
-                result.unwrap()["code"],
+                result.unwrap().result["code"],
                 if ending == "cancel" {
                     "cancelled"
                 } else {

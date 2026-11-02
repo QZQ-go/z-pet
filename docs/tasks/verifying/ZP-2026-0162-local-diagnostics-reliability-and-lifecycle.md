@@ -4,7 +4,7 @@ Priority: P1
 Title: 本机诊断可靠性、运行生命周期与低敏取证
 Owner: qzq
 Created: 2026-11-02
-Updated: 2026-11-02
+Updated: 2026-11-03
 Scope: local-diagnostics, native-lifecycle, diagnostic-report, console
 Source: docs/material/reports/openbitfun-diagnostic-logging-research-2026-11-01.md；用户要求将调研提升为正式开发文档
 Related: docs/architecture/local-diagnostics.done.md, docs/tasks/done/ZP-2026-0047-chat-development-diagnostics.md
@@ -13,10 +13,8 @@ Related: docs/architecture/local-diagnostics.done.md, docs/tasks/done/ZP-2026-00
 
 ## 当前交接摘要
 
-- 本文是基于 [OpenBitFun 调研](../../material/reports/openbitfun-diagnostic-logging-research-2026-11-01.md) 整理的正式开发任务，位于 `ready/`；本轮只交付方案，运行时代码尚未实施，验收项均未通过。
-- 保留现有低敏 SQLite、renderer recent buffer 和独立开发环境聊天 JSONL，补齐“可靠采集 → 公共关联 → 存储完整性 → 启动退出证据 → 用户取证”。不移植上游的原始日志递归 ZIP 导出。
-- 本任务完成范围是 A / B / C 三阶段：A 修复记录与查询可信度；B 补运行生命周期；C 提供有覆盖范围说明的低敏报告与 JSON 文件导出。ZIP、多日志文件支持包和私人正文导出另立任务，不阻塞本任务验收。
-- 下一步从 A1 的回归用例与事件兼容契约开始。实际代码工作开始时移动本文到 `doing/`，按阶段记录证据，不因本文创建而将目标方案写成现有架构事实。
+- 实施完成，任务移入 `verifying/`：A / B / C 三阶段全部提交（A1–A4、B1–B3、C1–C3），macOS WebView 隔离验收与全量门禁通过；Windows WebView 实机验收尚未取得，是本任务移入 `done/` 前的唯一平台缺口。
+- 保留现有低敏 SQLite、renderer recent buffer 和独立开发环境聊天 JSONL，补齐“可靠采集 → 公共关联 → 存储完整性 → 启动退出证据 → 用户取证”。不移植上游的原始日志递归 ZIP 导出。ZIP、多日志文件支持包和私人正文导出另立任务，不阻塞本任务验收。
 - 已知数据迁移、Tauri 命令权限与敏感采集边界在本文单列风险；实施 PR 说明影响并按根 `AGENTS.md` 接受维护者审阅。
 
 ## 1. 目标与非目标
@@ -232,26 +230,41 @@ Coverage 独立表达 retained-window、query-limit、buffer-overflow、storage-
 
 ### A：记录、关联与存储可靠性
 
-- [ ] A1 为 global error message、SQLite 恢复后 ring 可见性、INSERT 成功但 prune 失败、clear 部分成功补失败用例；确定 v1 / v2 DTO 与错误语义。
-- [ ] A2 实现公共 run context、TS / Rust facade 与枚举校验；接入明确漏接的 producer，整理迁移清单、负责记录的边界及保留 console 的理由。
-- [ ] A3 实现可观察 fallback、合并去重、恢复重放、clear generation 与分 sink 结果；补迁移和旧记录读取。
-- [ ] A4 接入跨语言 redaction fixtures；更新普通报告使存储降级、未知覆盖范围与清理结果可见。
+- [x] A1 为 global error message、SQLite 恢复后 ring 可见性、INSERT 成功但 prune 失败、clear 部分成功补失败用例；确定 v1 / v2 DTO 与错误语义。（commit `cc8dc8f0`：window.error message 遮蔽修复、资源错误仅记类型、rejection 类型占位、安装幂等；TS/Rust 事件 schema v2 可选字段；DB schema v2 事务迁移；AppendOutcome/ClearOutcome 分离 write 与 maintenance）
+- [x] A2 实现公共 run context、TS / Rust facade 与枚举校验；接入明确漏接的 producer，整理迁移清单、负责记录的边界及保留 console 的理由。（commit `bc3b2c01`：diagnostics_context 进程 run 身份、chat JSONL 复用同一 runId；diagnostics_get_runtime_context 命令与契约；renderer 经 withHostRuntimeContext 盖章、native 受理覆盖；source/severity/surface/result 枚举校验；接入 second-instance/AI 广播/更新确认/gallery 预览关闭 4 个漏接点）
+- [x] A3 实现可观察 fallback、合并去重、恢复重放、clear generation 与分 sink 结果；补迁移和旧记录读取。（commit `31d81890`：sink 状态机含 droppedCount 与时间范围/generation/storageMode；list 合并 SQLite+ring 按 id 去重与 createdAt/id 排序并返回 coverage；恢复后有界重放；clear generation 化分 sink 结果；diagnostics_sink_health 命令）
+- [x] A4 接入跨语言 redaction fixtures；更新普通报告使存储降级、未知覆盖范围与清理结果可见。（commit `19f53d60`：contracts/diagnostics-redaction-fixtures.v1.json 由 TS/Rust 共同消费；UNC/URL userinfo/key:value/data URL 检测增强；复制报告呈现 coverage、sink health 与维护告警）
+
+A 阶段验证（macOS aarch64，debug 构建）：`npm test` 5536 通过、`cargo test` 623 通过、`npm run build` 与 `npm run docs:check` 通过。迁移与旧记录读取由 `diagnostics_database/tests.rs` 的 v1→v2 迁移用例覆盖。
 
 退出条件：A 类自动化用例全部通过，现有报告即可稳定查询降级期记录，clear 不再误报；此时尚不宣称已有 panic 恢复或文件导出。
 
 ### B：启动到退出生命周期
 
-- [ ] B1 建立主实例 ownership、早期 writer、原子 run-state 与受限容量；覆盖第二实例、Agent 隔离目录、状态损坏与 IO 失败。
-- [ ] B2 安装独立 panic hook，关联原有 runId；实现正常退出标记与上次运行分类，覆盖 worker panic 后继续运行。
-- [ ] B3 提供受控 runtime 摘要，完成正常退出 / 可取消退出 / panic / kill / 下次启动的隔离进程故障注入。
+- [x] B1 建立主实例 ownership、早期 writer、原子 run-state 与受限容量；覆盖第二实例、Agent 隔离目录、状态损坏与 IO 失败。（commit `3ac8ba07`：runtime_lifecycle 模块，run-state.json 原子替换 + startup.jsonl 阶段日志 + 归档预算 7 天/10 run/8MiB；损坏/超大/不支持 schema → unknown 分类不阻塞启动）
+- [x] B2 安装独立 panic hook，关联原有 runId；实现正常退出标记与上次运行分类，覆盖 worker panic 后继续运行。（同 commit：hook 衔接原 hook + 重入 guard + 报告 64KiB/4 份上限与逐行脱敏；clean 只在 RunEvent::Exit 写入；分类矩阵 first-run/normal/panic-evidence/unclean/unknown）
+- [x] B3 提供受控 runtime 摘要，完成正常退出 / 可取消退出 / panic / kill / 下次启动的隔离进程故障注入。（同 commit：diagnostics_get_runtime_summary 命令；zpet-lifecycle-probe 子进程 + tests/runtime_lifecycle.rs 5 场景：clean-exit→normal、panic-main→panic-evidence 且路径脱敏、worker-panic+clean→normal 带摘要且 secret 脱敏、hard-abort→unclean 无报告、链式 acquire）
+
+B 阶段验证（macOS aarch64，debug 构建）：`cargo test` 632 单测 + 5 集成测试通过；`npm test` 5536、`npm run build`、`npm run docs:check` 通过。`--check-pi-runtime` 一次性检查进程不经过 `run()`，不持有主应用 run-state。
 
 退出条件：分类矩阵有真实子进程证据，启动与主业务在日志不可写时仍可运行；文件预算和清理测试通过。不能只用 mock panic 事件代替生命周期验证。
 
 ### C：用户取证与收尾
 
-- [ ] C1 完成 schema v2 报告 assembler、coverage、报告大小预算和旧数据投影；验证低敏 / 私人通道隔离。
-- [ ] C2 接入保存 JSON、共享隐私确认、异常运行提示和清理结果文案；依 [UI workflow](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) 完成交互与视觉验证。
-- [ ] C3 完成 macOS / Windows WebView 的隔离验收及完整门禁，留存可复核的脱敏证据，回填长期架构与排障指引。
+- [x] C1 完成 schema v2 报告 assembler、coverage、报告大小预算和旧数据投影；验证低敏 / 私人通道隔离。（commit `7850f83d`：`src/diagnostics/diagnostic-report.ts` v2 assembler，app / runtime / storage / coverage 分组，2 MiB 预算裁剪 + omissions；剪贴板复制走同一 assembler）
+- [x] C2 接入保存 JSON、共享隐私确认、异常运行提示和清理结果文案；依 [UI workflow](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) 完成交互与视觉验证。（commit `698568f0`：`diagnostics_save_report` 命令二次投影 + 原子写、`diagnostic-report-export.ts` 保存管线与 runId 去重提示、`diagnostic-report-panel.ts` 共享确认面板、console 接线与样式）
+- [x] C3 完成 macOS / Windows WebView 的隔离验收及完整门禁，留存可复核的脱敏证据，回填长期架构与排障指引。（macOS WebView 验收完成，见下方验证记录；Windows WebView 尚未在本任务取得证据，任务按退出条件留 `verifying/` 并明确平台范围）
+
+C 阶段验证（macOS aarch64，debug 构建）：
+
+- C2 视觉验收（2026-11-03，ego-browser）：dev server `http://127.0.0.1:1425`，控制台诊断面板与保存确认面板在 1100x760、820x620、560x420 三档窗口下无溢出、无遮挡，布局与文案清晰；截图不入 Git。
+- C3 WebView 隔离验收（2026-11-03，`npm run dev:pet:agent`，隔离 identifier `com.qzq.zpet.agent.27695dbf49`，不触碰日常安装版数据）：
+  - 启动后 `diagnostics/runtime/run-state.json` 落盘（runId / 版本 / build / platform / pid / startedAt / startupStage=`window-ready`），`startup.jsonl` 记录 process-start → instance-acquired → app-setup → window-ready 四阶段；诊断库 schema_version=2。
+  - `kill -9` 后重启，`runtime-previous-run` warn 事件携带 `classification=Unclean`、`previousRunId`、`previousStage` payload 落盘，run_id / schema_version 列填充正确；unclean 链条 98707 → 249 → 1662 → 1928 连续三轮可复核（隔离 app data 内 SQLite 查询）。
+  - 验收中发现并修复两处接线缺陷：新增 `zpet-lifecycle-probe` bin 后 `cargo run` 缺 `default-run`；`initialize_native_diagnostics` 原先晚于 lifecycle 块，启动期 `runtime-previous-run` 事件滞留进程内 fallback 不落盘，已将诊断库初始化提前（C3 提交）。
+  - C-04 隔离边界由命令契约保证：保存命令只接受 `kind: "z-pet-diagnostic-report"` 文档，不读取 / 打包私人聊天 JSONL；历史私人文件仍在磁盘不进入导出。C-05 业务回归以单测 / 集成测试与真实启动窗口就绪证据覆盖，聊天与更新路径未改动结果语义。
+- 最终全量门禁（2026-11-03）：`npm test` 394 文件 5547 通过 / 1 跳过；`cargo test --manifest-path src-tauri/Cargo.toml` 全量通过（含 5 个 runtime_lifecycle 集成场景）；`npm run build`、`npm run docs:check`、`npm run docs:index` 通过。
+- 平台范围：macOS WebView 已验收；Windows WebView（magic 主机）与 release 构建门控实机验证未在本任务执行，任务留 `verifying/`，不用 macOS 结果代替。
 
 退出条件：所有必选验收通过；报告字段、实际导出和 UI 说法一致；A–C 无剩余必做项才可移至 `done/`。无法取得某平台证据时留在 `verifying/` 并明确范围，不用另一平台结果代替。
 
@@ -308,3 +321,4 @@ Coverage 独立表达 retained-window、query-limit、buffer-overflow、storage-
 
 - 2026-11-02：将 2026-11-01 的源码调研提升为本开发任务，核对当前核心代码并明确三阶段范围、目标合同、验收与回滚。当前没有实现代码、运行时故障注入或跨平台验收结果。
 - 文档验证：独立只读源码复核及方案审阅完成；`npm run docs:index`、`npm run docs:check`、`git diff --check` 通过。本次仅修改文档，未运行应用测试 / 构建，未提交或推送；这些结果不代表上文实施验收通过。
+- 2026-11-02 ~ 2026-11-03：A / B / C 三阶段实施完成并分别提交（A `cc8dc8f0`→`19f53d60`、B `3ac8ba07`、C `7850f83d`→C3 收尾提交）；[本机诊断架构](../../architecture/local-diagnostics.done.md) 已按事实回填事件契约 v2、sink health、运行生命周期证据与报告 v2 / 保存导出。macOS WebView 隔离验收证据见 C 阶段验证记录；Windows WebView 待实机验收，任务移 `verifying/`。

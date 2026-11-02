@@ -3,6 +3,7 @@ import {
 	type PetGalleryItem,
 	type PetPreferences,
 } from '../state/pet-preferences';
+import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
 import { PET_CONSOLE_UI_CLASSES } from '../console/ui-classes';
 import { mountPetTheme } from '../pet-theme';
 import { isTauriRuntime } from '../pet-app/runtime-environment';
@@ -833,7 +834,13 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 
 		if (isTauriRuntime()) {
 			void getCurrentWindow().close().catch((error: unknown) => {
-				console.warn('Failed to close gallery preview window', error);
+				recordRendererDiagnostic({
+					surface: 'gallery-preview',
+					category: 'gallery-preview-close',
+					severity: 'warn',
+					message: 'Failed to close gallery preview window',
+					error,
+				});
 			});
 		} else {
 			window.close();
