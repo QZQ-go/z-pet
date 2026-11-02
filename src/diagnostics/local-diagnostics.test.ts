@@ -213,6 +213,225 @@ describe("local diagnostics", () => {
 		expect(listeners.size).toBe(0);
 	});
 
+	it("keeps event.message when window error carries no Error object", () => {
+		const listeners = new Map<string, EventListener>();
+		const store = createLocalDiagnosticStore({
+			createId: () => "event-no-error-object",
+			now: () => new Date("2026-06-02T00:00:00.000Z"),
+		});
+		installRendererDiagnostics({
+			surface: "main",
+			store,
+			appendNative: () => Promise.resolve(),
+			windowObject: {
+				addEventListener(type: string, listener: EventListener) {
+					listeners.set(type, listener);
+				},
+				removeEventListener(type: string) {
+					listeners.delete(type);
+				},
+			},
+		});
+
+		listeners.get("error")?.({
+			message: "Uncaught SyntaxError: unexpected token",
+			error: null,
+			filename: "https://cdn.example.com/app.js",
+			lineno: 1,
+			colno: 1,
+		} as unknown as ErrorEvent);
+
+		const [event] = store.listRecent();
+		expect(event.message).toBe(
+			"Uncaught SyntaxError: unexpected token",
+		);
+		expect(event.payload).toEqual({
+			filename: "https://cdn.example.com/app.js",
+			lineno: 1,
+			colno: 1,
+		});
+	});
+
+	it("records resource load failures without the full URL", () => {
+		const listeners = new Map<string, EventListener>();
+		const store = createLocalDiagnosticStore({
+			createId: () => "event-resource",
+			now: () => new Date("2026-06-02T00:00:00.000Z"),
+		});
+		installRendererDiagnostics({
+			surface: "main",
+			store,
+			appendNative: () => Promise.resolve(),
+			windowObject: {
+				addEventListener(type: string, listener: EventListener) {
+					listeners.set(type, listener);
+				},
+				removeEventListener(type: string) {
+					listeners.delete(type);
+				},
+			},
+		});
+
+		const image = { localName: "img", nodeName: "IMG" };
+		listeners.get("error")?.({
+			message: "",
+			error: null,
+			target: image,
+		} as unknown as ErrorEvent);
+
+		const [event] = store.listRecent();
+		expect(event.category).toBe("renderer-resource-error");
+		expect(event.severity).toBe("warn");
+		expect(event.payload).toEqual({
+			resourceType: "img",
+			phase: "load",
+		});
+		expect(JSON.stringify(event)).not.toContain("http");
+	});
+
+	it("summarizes non-Error rejection payloads by type placeholder only", () => {
+		const listeners = new Map<string, EventListener>();
+		const store = createLocalDiagnosticStore({
+			createId: () => `event-rejection-${Math.random()}`,
+			now: () => new Date("2026-06-02T00:00:00.000Z"),
+		});
+		installRendererDiagnostics({
+			surface: "main",
+			store,
+			appendNative: () => Promise.resolve(),
+			windowObject: {
+				addEventListener(type: string, listener: EventListener) {
+					listeners.set(type, listener);
+				},
+				removeEventListener(type: string) {
+					listeners.delete(type);
+				},
+			},
+		});
+
+		listeners.get("unhandledrejection")?.({
+			reason: { secret: "must-not-appear", nested: { apiKey: "sk-x" } },
+		} as unknown as PromiseRejectionEvent);
+		listeners.get("unhandledrejection")?.({
+			reason: null,
+		} as unknown as PromiseRejectionEvent);
+		listeners.get("unhandledrejection")?.({
+			reason: "plain rejection message",
+		} as unknown as PromiseRejectionEvent);
+
+		const events = store.listRecent();
+		expect(events[0].message).toBe("unhandled-rejection");
+		expect(events[0].payload).toEqual({ rejectionKind: "object" });
+		expect(JSON.stringify(events[0])).not.toContain("must-not-appear");
+		expect(events[0].payload).not.toHaveProperty("apiKey");
+		expect(events[1].message).toBe("unhandled-rejection");
+		expect(events[1].payload).toEqual({ rejectionKind: "null" });
+		expect(events[2].message).toBe("plain rejection message");
+		expect(events[2].payload).toBeUndefined();
+	});
+
+	it("installs renderer diagnostics idempotently per window", async () => {
+		const listeners = new Map<string, Set<EventListener>>();
+		const store = createLocalDiagnosticStore({
+			createId: () => "event-idempotent",
+			now: () => new Date("2026-06-02T00:00:00.000Z"),
+		});
+		const windowObject = {
+			addEventListener(type: string, listener: EventListener) {
+				listeners.set(type, (listeners.get(type) ?? new Set()).add(listener));
+			},
+			removeEventListener(type: string, listener: EventListener) {
+				listeners.get(type)?.delete(listener);
+			},
+		};
+
+		const firstUninstall = installRendererDiagnostics({
+			surface: "main",
+			store,
+			appendNative: () => Promise.resolve(),
+			windowObject,
+		});
+		const secondUninstall = installRendererDiagnostics({
+			surface: "main",
+			store,
+			appendNative: () => Promise.resolve(),
+			windowObject,
+		});
+
+		expect(secondUninstall).toBe(firstUninstall);
+		expect(listeners.get("error")?.size).toBe(1);
+		expect(listeners.get("unhandledrejection")?.size).toBe(1);
+
+		listeners.get("error")?.forEach((listener) =>
+			listener({
+				message: "boom",
+				error: new Error("boom"),
+			} as unknown as ErrorEvent),
+		);
+		await Promise.resolve();
+
+		expect(store.listRecent()).toHaveLength(1);
+
+		firstUninstall();
+		expect(listeners.get("error")?.size ?? 0).toBe(0);
+	});
+
+	it("sanitizes schema v2 event fields with bounded budgets", () => {
+		const store = createLocalDiagnosticStore({
+			createId: () => "event-v2-sanitize",
+			now: () => new Date("2026-06-02T00:00:00.000Z"),
+		});
+
+		const event = store.append({
+			source: "renderer",
+			surface: "console",
+			category: "v2",
+			severity: "warn",
+			message: "v2 field budget check",
+			schemaVersion: 2,
+			scope: `scope-${"x".repeat(200)}`,
+			eventCode: `diagnostics.storage.${"y".repeat(200)}`,
+			operation: "z".repeat(200),
+			result: "failed",
+			durationMs: Number.POSITIVE_INFINITY,
+			errorKind: "e".repeat(200),
+			causeCode: "c".repeat(200),
+			runId: `run-1-2 /Users/secret ${"r".repeat(200)}`,
+			requestId: "q".repeat(200),
+		});
+
+		expect(event.schemaVersion).toBe(2);
+		expect(event.scope?.length).toBeLessThanOrEqual(80);
+		expect(event.eventCode?.length).toBeLessThanOrEqual(80);
+		expect(event.operation?.length).toBeLessThanOrEqual(80);
+		expect(event.result).toBe("failed");
+		expect(event.durationMs).toBeUndefined();
+		expect(event.errorKind?.length).toBeLessThanOrEqual(32);
+		expect(event.causeCode?.length).toBeLessThanOrEqual(80);
+		expect(event.runId).toBe("redacted");
+		expect(event.requestId?.length).toBeLessThanOrEqual(120);
+
+		const bounded = store.append({
+			source: "renderer",
+			surface: "console",
+			category: "v2",
+			severity: "warn",
+			message: "bounded duration",
+			durationMs: 12.5,
+		});
+		expect(bounded.durationMs).toBe(12.5);
+
+		const negative = store.append({
+			source: "renderer",
+			surface: "console",
+			category: "v2",
+			severity: "warn",
+			message: "negative duration",
+			durationMs: -3,
+		});
+		expect(negative.durationMs).toBeUndefined();
+	});
+
 	it("creates a combined local diagnostic copy with native fallback", async () => {
 		const store = createLocalDiagnosticStore({
 			createId: () => "renderer-event-1",

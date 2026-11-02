@@ -23,6 +23,7 @@ const STACK_MAX_LINES: usize = 8;
 const STACK_LINE_MAX_BYTES: usize = 180;
 const PAYLOAD_TEXT_MAX_BYTES: usize = 160;
 const PAYLOAD_SERIALIZED_MAX_BYTES: usize = 8 * 1024;
+const CODE_TEXT_MAX_BYTES: usize = 80;
 const PAYLOAD_BUDGET_RETAINED_KEYS: [&str; 7] = [
     "command",
     "result",
@@ -46,6 +47,28 @@ pub(crate) struct LocalDiagnosticEvent {
     pub reason: Option<String>,
     pub stack: Option<String>,
     pub payload: Option<serde_json::Value>,
+    // Schema v2 fields: optional so v1 events remain valid, and unknown
+    // context stays `None` instead of being backfilled with current values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schema_version: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
 }
 
 type DiagnosticBuffer = Vec<LocalDiagnosticEvent>;
@@ -75,13 +98,15 @@ pub(crate) fn initialize_native_diagnostics(app_handle: &tauri::AppHandle) -> Re
 }
 
 fn append_sanitized_native_diagnostic_event(event: LocalDiagnosticEvent) {
-    if let Some(app_handle) = DIAGNOSTICS_APP_HANDLE.get() {
-        if diagnostics_database::append_event(app_handle, &event).is_ok() {
-            return;
-        }
-    }
+    let persisted = DIAGNOSTICS_APP_HANDLE.get().is_some_and(|app_handle| {
+        diagnostics_database::append_event(app_handle, &event)
+            .map(|outcome| outcome.persisted)
+            .unwrap_or(false)
+    });
 
-    push_diagnostic_event(event);
+    if !persisted {
+        push_diagnostic_event(event);
+    }
 }
 
 pub(crate) fn diagnostics_list_recent_buffer_events(
@@ -271,6 +296,14 @@ fn enforce_payload_budget(payload: Value) -> Value {
     serde_json::json!({ "payloadBudgetExceeded": true })
 }
 
+fn sanitize_optional_text(value: Option<String>, max_bytes: usize) -> Option<String> {
+    value.map(|text| sanitize_text(&text, max_bytes))
+}
+
+fn sanitize_duration_ms(value: Option<f64>) -> Option<f64> {
+    value.filter(|duration| duration.is_finite() && *duration >= 0.0)
+}
+
 fn sanitize_event(mut event: LocalDiagnosticEvent) -> LocalDiagnosticEvent {
     event.id = truncate_utf8_owned(event.id, EVENT_ID_MAX_BYTES);
     event.created_at = truncate_utf8_owned(event.created_at, EVENT_TIMESTAMP_MAX_BYTES);
@@ -293,7 +326,53 @@ fn sanitize_event(mut event: LocalDiagnosticEvent) -> LocalDiagnosticEvent {
     event.payload = event
         .payload
         .map(|payload| enforce_payload_budget(sanitize_payload_value(None, payload, 0)));
+    event.scope = sanitize_optional_text(event.scope, CODE_TEXT_MAX_BYTES);
+    event.event_code = sanitize_optional_text(event.event_code, CODE_TEXT_MAX_BYTES);
+    event.operation = sanitize_optional_text(event.operation, CODE_TEXT_MAX_BYTES);
+    event.result = sanitize_optional_text(event.result, EVENT_ENUM_MAX_BYTES);
+    event.error_kind = sanitize_optional_text(event.error_kind, EVENT_ENUM_MAX_BYTES);
+    event.cause_code = sanitize_optional_text(event.cause_code, CODE_TEXT_MAX_BYTES);
+    event.run_id = sanitize_optional_text(event.run_id, EVENT_ID_MAX_BYTES);
+    event.request_id = sanitize_optional_text(event.request_id, EVENT_ID_MAX_BYTES);
+    event.duration_ms = sanitize_duration_ms(event.duration_ms);
     event
+}
+
+impl LocalDiagnosticEvent {
+    /// Minimal v1-shaped event; schema v2 context fields stay `None` until
+    /// producers opt in, so legacy records never gain fabricated context.
+    pub(crate) fn base(
+        id: String,
+        created_at: String,
+        source: &str,
+        surface: &str,
+        category: &str,
+        severity: &str,
+        message: &str,
+    ) -> Self {
+        Self {
+            id,
+            created_at,
+            source: source.to_string(),
+            surface: surface.to_string(),
+            category: category.to_string(),
+            severity: severity.to_string(),
+            message: message.to_string(),
+            reason: None,
+            stack: None,
+            payload: None,
+            schema_version: None,
+            scope: None,
+            event_code: None,
+            operation: None,
+            result: None,
+            duration_ms: None,
+            error_kind: None,
+            cause_code: None,
+            run_id: None,
+            request_id: None,
+        }
+    }
 }
 
 pub(crate) fn append_native_diagnostic_event(category: &str, severity: &str, message: &str) {
@@ -308,19 +387,20 @@ pub(crate) fn append_native_diagnostic_event_with_payload(
     payload: Option<Value>,
 ) {
     let event = LocalDiagnosticEvent {
-        id: format!(
-            "native-{}",
-            Utc::now().timestamp_nanos_opt().unwrap_or_default()
-        ),
-        created_at: Utc::now().to_rfc3339(),
-        source: "tauri".to_string(),
-        surface: "unknown".to_string(),
-        category: category.to_string(),
-        severity: severity.to_string(),
-        message: message.to_string(),
         reason: reason.map(str::to_string),
-        stack: None,
         payload,
+        ..LocalDiagnosticEvent::base(
+            format!(
+                "native-{}",
+                Utc::now().timestamp_nanos_opt().unwrap_or_default()
+            ),
+            Utc::now().to_rfc3339(),
+            "tauri",
+            "unknown",
+            category,
+            severity,
+            message,
+        )
     };
     append_sanitized_native_diagnostic_event(sanitize_event(event));
 }
@@ -365,7 +445,13 @@ pub(crate) fn append_native_command_failure_diagnostic(
 pub(crate) fn diagnostics_append_event(app_handle: tauri::AppHandle, input: LocalDiagnosticEvent) {
     let event = sanitize_event(input);
 
-    if diagnostics_database::append_event(&app_handle, &event).is_err() {
+    // Only un-persisted events enter the fallback ring; a committed row with
+    // failed maintenance must not be double-buffered.
+    let persisted = diagnostics_database::append_event(&app_handle, &event)
+        .map(|outcome| outcome.persisted)
+        .unwrap_or(false);
+
+    if !persisted {
         push_diagnostic_event(event);
     }
 }
@@ -383,10 +469,22 @@ pub(crate) fn diagnostics_list_events(
 }
 
 #[tauri::command]
-pub(crate) fn diagnostics_clear_events(app_handle: tauri::AppHandle) {
-    let _ = diagnostics_database::clear_events(&app_handle);
+pub(crate) fn diagnostics_clear_events(
+    app_handle: tauri::AppHandle,
+) -> diagnostics_database::ClearOutcome {
+    // Storage unavailability becomes `cleared: false` with a machine-code
+    // warning instead of a swallowed unit result. The in-process ring is a
+    // separate sink and is cleared below regardless of the DB outcome.
+    let outcome = diagnostics_database::clear_events(&app_handle).unwrap_or(
+        diagnostics_database::ClearOutcome {
+            cleared: false,
+            maintenance_warning: Some("storage-unavailable".to_string()),
+        },
+    );
 
     diagnostics_clear_recent_buffer_events();
+
+    outcome
 }
 
 #[tauri::command]
@@ -420,18 +518,15 @@ mod tests {
         clear_diagnostics();
 
         for index in 0..(DIAGNOSTIC_CAPACITY + 2) {
-            push_diagnostic_event(LocalDiagnosticEvent {
-                id: format!("event-{index}"),
-                created_at: "2026-06-02T00:00:00Z".to_string(),
-                source: "tauri".to_string(),
-                surface: "unknown".to_string(),
-                category: "test".to_string(),
-                severity: "info".to_string(),
-                message: format!("event {index}"),
-                reason: None,
-                stack: None,
-                payload: None,
-            });
+            push_diagnostic_event(LocalDiagnosticEvent::base(
+                format!("event-{index}"),
+                "2026-06-02T00:00:00Z".to_string(),
+                "tauri",
+                "unknown",
+                "test",
+                "info",
+                &format!("event {index}"),
+            ));
         }
 
         let events = diagnostics_list_recent_buffer_events(Some(DIAGNOSTIC_CAPACITY));
@@ -448,16 +543,17 @@ mod tests {
         clear_diagnostics();
 
         push_diagnostic_event(sanitize_event(LocalDiagnosticEvent {
-            id: "secret-event".to_string(),
-            created_at: "2026-06-02T00:00:00Z".to_string(),
-            source: "tauri".to_string(),
-            surface: "unknown".to_string(),
-            category: "test".to_string(),
-            severity: "error".to_string(),
-            message: "failed at /Users/qzq/private".to_string(),
             reason: Some("Bearer token".to_string()),
             stack: Some("/Users/qzq/Project/z-pet/src-tauri/src/lib.rs".to_string()),
-            payload: None,
+            ..LocalDiagnosticEvent::base(
+                "secret-event".to_string(),
+                "2026-06-02T00:00:00Z".to_string(),
+                "tauri",
+                "unknown",
+                "test",
+                "error",
+                "failed at /Users/qzq/private",
+            )
         }));
 
         let event = diagnostics_list_recent_buffer_events(Some(1)).remove(0);
@@ -472,13 +568,6 @@ mod tests {
         clear_diagnostics();
 
         push_diagnostic_event(sanitize_event(LocalDiagnosticEvent {
-            id: "payload-secret-event".to_string(),
-            created_at: "2026-06-02T00:00:00Z".to_string(),
-            source: "tauri".to_string(),
-            surface: "unknown".to_string(),
-            category: "test".to_string(),
-            severity: "error".to_string(),
-            message: "payload failure".to_string(),
             reason: Some("sk-testsecret123456".to_string()),
             stack: Some("at read_file C:\\Users\\qzq\\secret.txt\nat next frame".to_string()),
             payload: Some(serde_json::json!({
@@ -494,6 +583,15 @@ mod tests {
                 "count": 2,
                 "ok": true
             })),
+            ..LocalDiagnosticEvent::base(
+                "payload-secret-event".to_string(),
+                "2026-06-02T00:00:00Z".to_string(),
+                "tauri",
+                "unknown",
+                "test",
+                "error",
+                "payload failure",
+            )
         }));
 
         let event = diagnostics_list_recent_buffer_events(Some(1)).remove(0);
@@ -559,16 +657,17 @@ mod tests {
             let original_message = message.clone();
             let original_category = "分类边界".repeat(60);
             let event = sanitize_event(LocalDiagnosticEvent {
-                id: "truncation-boundary".to_string(),
-                created_at: "2026-10-06T00:00:00Z".to_string(),
-                source: "renderer".to_string(),
-                surface: "unknown".to_string(),
-                category: original_category.clone(),
-                severity: "error".to_string(),
-                message,
                 reason: Some("原因🎉诊断".repeat(80)),
                 stack: Some(vec!["栈帧👉组合e\u{0301}"; 20].join("\n")),
-                payload: None,
+                ..LocalDiagnosticEvent::base(
+                    "truncation-boundary".to_string(),
+                    "2026-10-06T00:00:00Z".to_string(),
+                    "renderer",
+                    "unknown",
+                    &original_category,
+                    "error",
+                    &message,
+                )
             });
 
             assert!(
@@ -605,16 +704,16 @@ mod tests {
         let _guard = lock_diagnostic_tests();
 
         let event = sanitize_event(LocalDiagnosticEvent {
-            id: "i".repeat(400),
-            created_at: "t".repeat(400),
-            source: "s".repeat(400),
-            surface: "f".repeat(400),
-            category: "c".repeat(400),
-            severity: "v".repeat(400),
-            message: "m".repeat(400),
             reason: Some("r".repeat(400)),
-            stack: None,
-            payload: None,
+            ..LocalDiagnosticEvent::base(
+                "i".repeat(400),
+                "t".repeat(400),
+                &"s".repeat(400),
+                &"f".repeat(400),
+                &"c".repeat(400),
+                &"v".repeat(400),
+                &"m".repeat(400),
+            )
         });
 
         assert!(event.id.len() <= EVENT_ID_MAX_BYTES);
@@ -652,16 +751,16 @@ mod tests {
         });
 
         let event = sanitize_event(LocalDiagnosticEvent {
-            id: "payload-budget".to_string(),
-            created_at: "2026-10-06T00:00:00Z".to_string(),
-            source: "renderer".to_string(),
-            surface: "unknown".to_string(),
-            category: "test".to_string(),
-            severity: "error".to_string(),
-            message: "payload budget exceeded".to_string(),
-            reason: None,
-            stack: None,
             payload: Some(payload),
+            ..LocalDiagnosticEvent::base(
+                "payload-budget".to_string(),
+                "2026-10-06T00:00:00Z".to_string(),
+                "renderer",
+                "unknown",
+                "test",
+                "error",
+                "payload budget exceeded",
+            )
         });
 
         let sanitized_payload = event.payload.expect("payload should remain");
@@ -702,20 +801,20 @@ mod tests {
         let _guard = lock_diagnostic_tests();
 
         let event = sanitize_event(LocalDiagnosticEvent {
-            id: "payload-budget-ok".to_string(),
-            created_at: "2026-10-06T00:00:00Z".to_string(),
-            source: "renderer".to_string(),
-            surface: "unknown".to_string(),
-            category: "test".to_string(),
-            severity: "warn".to_string(),
-            message: "small payload".to_string(),
-            reason: None,
-            stack: None,
             payload: Some(serde_json::json!({
                 "command": "chat_append_message",
                 "durationMs": 5,
                 "note": "诊断🎉备注"
             })),
+            ..LocalDiagnosticEvent::base(
+                "payload-budget-ok".to_string(),
+                "2026-10-06T00:00:00Z".to_string(),
+                "renderer",
+                "unknown",
+                "test",
+                "warn",
+                "small payload",
+            )
         });
 
         let sanitized_payload = event.payload.expect("payload should remain");

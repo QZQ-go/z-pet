@@ -12,6 +12,17 @@ export type LocalDiagnosticSurface =
 	| "quick-input"
 	| "unknown";
 
+/**
+ * Schema v2 operation outcome. Kept open-ended as a string at the type level
+ * for forward compatibility; producers should stick to the documented set.
+ */
+export type LocalDiagnosticResult =
+	| "started"
+	| "succeeded"
+	| "failed"
+	| "cancelled"
+	| "degraded";
+
 export type LocalDiagnosticPayloadValue = string | number | boolean | null;
 export type LocalDiagnosticPayload = Record<
 	string,
@@ -29,6 +40,18 @@ export interface LocalDiagnosticEvent {
 	reason?: string;
 	stack?: string;
 	payload?: LocalDiagnosticPayload;
+	// Schema v2 fields. Optional so v1 events stay valid; readers must treat
+	// missing context as unknown instead of fabricating current values.
+	schemaVersion?: number;
+	scope?: string;
+	eventCode?: string;
+	operation?: string;
+	result?: string;
+	durationMs?: number;
+	errorKind?: string;
+	causeCode?: string;
+	runId?: string;
+	requestId?: string;
 }
 
 export interface DiagnosticsRetentionStatus {
@@ -182,6 +205,31 @@ function sanitizeStack(stack: string | undefined): string | undefined {
 		.join("\n");
 }
 
+const SCOPE_TEXT_MAX_LENGTH = 80;
+const CODE_TEXT_MAX_LENGTH = 80;
+const RESULT_TEXT_MAX_LENGTH = 32;
+const RUN_ID_TEXT_MAX_LENGTH = 120;
+const DURATION_MS_MAX = 2 ** 31 - 1;
+
+function sanitizeOptionalText(
+	value: string | undefined,
+	maxLength: number,
+): string | undefined {
+	if (value === undefined) {
+		return undefined;
+	}
+
+	return sanitizeText(value, maxLength);
+}
+
+function sanitizeDurationMs(value: number | undefined): number | undefined {
+	if (value === undefined || !Number.isFinite(value) || value < 0) {
+		return undefined;
+	}
+
+	return Math.min(value, DURATION_MS_MAX);
+}
+
 function sanitizePayload(
 	payload: LocalDiagnosticPayload | undefined,
 ): LocalDiagnosticPayload | undefined {
@@ -205,6 +253,15 @@ function sanitizeEvent(event: LocalDiagnosticEvent): LocalDiagnosticEvent {
 		reason: event.reason ? sanitizeText(event.reason, 200) : undefined,
 		stack: sanitizeStack(event.stack),
 		payload: sanitizePayload(event.payload),
+		scope: sanitizeOptionalText(event.scope, SCOPE_TEXT_MAX_LENGTH),
+		eventCode: sanitizeOptionalText(event.eventCode, CODE_TEXT_MAX_LENGTH),
+		operation: sanitizeOptionalText(event.operation, CODE_TEXT_MAX_LENGTH),
+		result: sanitizeOptionalText(event.result, RESULT_TEXT_MAX_LENGTH),
+		errorKind: sanitizeOptionalText(event.errorKind, RESULT_TEXT_MAX_LENGTH),
+		causeCode: sanitizeOptionalText(event.causeCode, CODE_TEXT_MAX_LENGTH),
+		runId: sanitizeOptionalText(event.runId, RUN_ID_TEXT_MAX_LENGTH),
+		requestId: sanitizeOptionalText(event.requestId, RUN_ID_TEXT_MAX_LENGTH),
+		durationMs: sanitizeDurationMs(event.durationMs),
 	};
 }
 
@@ -258,11 +315,20 @@ function writePersistedDiagnosticEvents(
 	}
 }
 
-function stringifyUnknownError(error: unknown): {
+interface UnknownErrorSummary {
+	/**
+	 * Empty when the payload carried no usable message; callers fall back to
+	 * their own context (event.message, fixed placeholder) instead of
+	 * fabricating a fake message here that would mask it.
+	 */
 	message: string;
 	stack?: string;
 	reason?: string;
-} {
+	/** Type placeholder for non-Error rejection payloads; never serialized bodies. */
+	kind?: string;
+}
+
+function stringifyUnknownError(error: unknown): UnknownErrorSummary {
 	if (error instanceof Error) {
 		return {
 			message: error.message || error.name || "Error",
@@ -275,7 +341,11 @@ function stringifyUnknownError(error: unknown): {
 		return { message: error };
 	}
 
-	return { message: "unknown-error" };
+	if (error === null || error === undefined) {
+		return { message: "", kind: String(error) };
+	}
+
+	return { message: "", kind: typeof error };
 }
 
 function mergeDiagnosticEvents(
@@ -383,12 +453,44 @@ export async function readNativeDiagnosticsRetentionStatus(
 	return invoke<DiagnosticsRetentionStatus>("diagnostics_retention_status");
 }
 
+const rendererDiagnosticsUninstallers = new WeakMap<
+	Pick<Window, "addEventListener" | "removeEventListener">,
+	() => void
+>();
+
+function resourceErrorTargetType(event: ErrorEvent): string | null {
+	const target = (
+		event as ErrorEvent & { target?: EventTarget | null }
+	).target;
+
+	if (!target || typeof target !== "object") {
+		return null;
+	}
+
+	const element = target as Element;
+	const name =
+		typeof element.localName === "string" && element.localName
+			? element.localName
+			: typeof element.nodeName === "string"
+				? element.nodeName
+				: "";
+
+	return name ? name.toLowerCase() : "element";
+}
+
 export function installRendererDiagnostics({
 	surface,
 	store = defaultLocalDiagnosticStore,
 	appendNative = appendLocalDiagnosticEventToNative,
 	windowObject = window,
 }: InstallRendererDiagnosticsOptions): () => void {
+	const installed = rendererDiagnosticsUninstallers.get(windowObject);
+	if (installed) {
+		// Idempotent install: a second call must not register duplicate
+		// listeners and duplicate capture for the same window.
+		return installed;
+	}
+
 	function append(input: AppendLocalDiagnosticEventInput): void {
 		try {
 			const event = store.append(input);
@@ -399,13 +501,32 @@ export function installRendererDiagnostics({
 	}
 
 	function handleWindowError(event: ErrorEvent): void {
+		const resourceType = resourceErrorTargetType(event);
+		if (resourceType) {
+			// Resource load failures: keep only the element kind and phase;
+			// the full resource URL must not enter the low-sensitivity event.
+			append({
+				source: "renderer",
+				surface,
+				category: "renderer-resource-error",
+				severity: "warn",
+				message: "resource load failed",
+				payload: {
+					resourceType,
+					phase: "load",
+				},
+			});
+			return;
+		}
+
 		const errorSummary = stringifyUnknownError(event.error);
 		append({
 			source: "renderer",
 			surface,
 			category: "renderer-error",
 			severity: "error",
-			message: errorSummary.message || event.message || "window-error",
+			message:
+				errorSummary.message || event.message || "window-error",
 			reason: errorSummary.reason,
 			stack: errorSummary.stack,
 			payload: {
@@ -423,9 +544,12 @@ export function installRendererDiagnostics({
 			surface,
 			category: "renderer-unhandled-rejection",
 			severity: "error",
-			message: errorSummary.message,
+			message: errorSummary.message || "unhandled-rejection",
 			reason: errorSummary.reason,
 			stack: errorSummary.stack,
+			payload: errorSummary.kind
+				? { rejectionKind: errorSummary.kind }
+				: undefined,
 		});
 	}
 
@@ -435,7 +559,7 @@ export function installRendererDiagnostics({
 		handleUnhandledRejection as EventListener,
 	);
 
-	return () => {
+	function uninstall(): void {
 		windowObject.removeEventListener(
 			"error",
 			handleWindowError as EventListener,
@@ -444,7 +568,12 @@ export function installRendererDiagnostics({
 			"unhandledrejection",
 			handleUnhandledRejection as EventListener,
 		);
-	};
+		rendererDiagnosticsUninstallers.delete(windowObject);
+	}
+
+	rendererDiagnosticsUninstallers.set(windowObject, uninstall);
+
+	return uninstall;
 }
 
 export function resolveDiagnosticSurfaceFromView(
