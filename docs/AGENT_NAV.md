@@ -16,7 +16,7 @@
 | 制作桌宠、继续创作工程或维护制作方法 | [公共制作 skill](../.agents/skills/zpet-character-production/SKILL.md)、[创作工程规范](./product/桌宠创作工程规范.md) | 公共方法在 `.agents/skills/`；应用与个人副本由同步脚本产生 |
 | 修改素材生产工具链 z-pet-tool | [architecture/assets/zpet-hatch-authoring-pipeline.done.md](./architecture/assets/zpet-hatch-authoring-pipeline.done.md) | 独立仓库 `QZQ/z-pet-tool`（2026-10 起不在本仓库内，无子模块） |
 | 查当前任务（开发 / bug / 调研 / 治理） | [tasks/INDEX.md](./tasks/INDEX.md)、[tasks/README.md](./tasks/README.md) | 按任务文档指定；任务用 `ZP-YYYY-NNNN` ID 检索 |
-| 本机诊断、错误日志、崩溃与低敏报告 | [当前诊断架构](./architecture/local-diagnostics.done.md)、[ZP-2026-0162 开发方案](./tasks/doing/ZP-2026-0162-local-diagnostics-reliability-and-lifecycle.md) | `src/diagnostics/`、`src-tauri/src/commands/diagnostics.rs`、`diagnostics_database/`、`src-tauri/src/lib.rs`；实施范围与现状分开阅读 |
+| 本机诊断、错误日志、崩溃与低敏报告 | [当前诊断架构](./architecture/local-diagnostics.done.md)、[ZP-2026-0162 验收收尾](./tasks/verifying/ZP-2026-0162-local-diagnostics-reliability-and-lifecycle.md) | `src/diagnostics/`、`src-tauri/src/commands/diagnostics.rs`、`diagnostics_database/`、`src-tauri/src/lib.rs`；实施范围与现状分开阅读 |
 | 查事件留痕与审计 | [records/README.md](./records/README.md) | `rg "ZP-2026-NNNN" docs/records/` |
 | 查全局决策（ADR） | [KB/decisions/README.md](./KB/decisions/README.md) | - |
 | 查外部调查与原始物料 | [material/README.md](./material/README.md)（存量调查见 [navigation/](./navigation/README.md)） | - |

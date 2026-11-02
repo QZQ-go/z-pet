@@ -251,6 +251,16 @@ pub fn run() {
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
+            // ZP-2026-0162：诊断 SQLite 先初始化，runtime-previous-run 等
+            // 启动期事件才能直接落盘，而不是滞留进程内 fallback。
+            if let Err(error) = diagnostics::initialize_native_diagnostics(app.handle()) {
+                diagnostics::append_native_diagnostic_event(
+                    "startup-diagnostics-database",
+                    "warn",
+                    &error,
+                );
+                eprintln!("Failed to initialize diagnostics database: {error}");
+            }
             // ZP-2026-0162：run-state 与上次运行分类先于业务初始化落位；
             // 任何 IO 失败只降级为 coverage，不阻塞启动。
             if let Some(local_data) = app.path().app_local_data_dir().ok() {
@@ -304,14 +314,6 @@ pub fn run() {
             }
             tauri::async_runtime::block_on(app_update::initialize(app.handle()));
             ai::initialize_pi_runtime(app);
-            if let Err(error) = diagnostics::initialize_native_diagnostics(app.handle()) {
-                diagnostics::append_native_diagnostic_event(
-                    "startup-diagnostics-database",
-                    "warn",
-                    &error,
-                );
-                eprintln!("Failed to initialize diagnostics database: {error}");
-            }
             if let Err(code) = app_data_directory_result {
                 diagnostics::append_native_diagnostic_event(
                     "startup-app-data-directory",
