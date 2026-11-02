@@ -230,10 +230,12 @@ Coverage 独立表达 retained-window、query-limit、buffer-overflow、storage-
 
 ### A：记录、关联与存储可靠性
 
-- [ ] A1 为 global error message、SQLite 恢复后 ring 可见性、INSERT 成功但 prune 失败、clear 部分成功补失败用例；确定 v1 / v2 DTO 与错误语义。
-- [ ] A2 实现公共 run context、TS / Rust facade 与枚举校验；接入明确漏接的 producer，整理迁移清单、负责记录的边界及保留 console 的理由。
-- [ ] A3 实现可观察 fallback、合并去重、恢复重放、clear generation 与分 sink 结果；补迁移和旧记录读取。
-- [ ] A4 接入跨语言 redaction fixtures；更新普通报告使存储降级、未知覆盖范围与清理结果可见。
+- [x] A1 为 global error message、SQLite 恢复后 ring 可见性、INSERT 成功但 prune 失败、clear 部分成功补失败用例；确定 v1 / v2 DTO 与错误语义。（commit `cc8dc8f0`：window.error message 遮蔽修复、资源错误仅记类型、rejection 类型占位、安装幂等；TS/Rust 事件 schema v2 可选字段；DB schema v2 事务迁移；AppendOutcome/ClearOutcome 分离 write 与 maintenance）
+- [x] A2 实现公共 run context、TS / Rust facade 与枚举校验；接入明确漏接的 producer，整理迁移清单、负责记录的边界及保留 console 的理由。（commit `bc3b2c01`：diagnostics_context 进程 run 身份、chat JSONL 复用同一 runId；diagnostics_get_runtime_context 命令与契约；renderer 经 withHostRuntimeContext 盖章、native 受理覆盖；source/severity/surface/result 枚举校验；接入 second-instance/AI 广播/更新确认/gallery 预览关闭 4 个漏接点）
+- [x] A3 实现可观察 fallback、合并去重、恢复重放、clear generation 与分 sink 结果；补迁移和旧记录读取。（commit `31d81890`：sink 状态机含 droppedCount 与时间范围/generation/storageMode；list 合并 SQLite+ring 按 id 去重与 createdAt/id 排序并返回 coverage；恢复后有界重放；clear generation 化分 sink 结果；diagnostics_sink_health 命令）
+- [x] A4 接入跨语言 redaction fixtures；更新普通报告使存储降级、未知覆盖范围与清理结果可见。（commit `19f53d60`：contracts/diagnostics-redaction-fixtures.v1.json 由 TS/Rust 共同消费；UNC/URL userinfo/key:value/data URL 检测增强；复制报告呈现 coverage、sink health 与维护告警）
+
+A 阶段验证（macOS aarch64，debug 构建）：`npm test` 5536 通过、`cargo test` 623 通过、`npm run build` 与 `npm run docs:check` 通过。迁移与旧记录读取由 `diagnostics_database/tests.rs` 的 v1→v2 迁移用例覆盖。
 
 退出条件：A 类自动化用例全部通过，现有报告即可稳定查询降级期记录，clear 不再误报；此时尚不宣称已有 panic 恢复或文件导出。
 

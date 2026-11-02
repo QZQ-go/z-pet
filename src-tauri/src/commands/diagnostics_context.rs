@@ -7,7 +7,6 @@
 
 use serde::Serialize;
 use std::sync::OnceLock;
-use tauri::Manager;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

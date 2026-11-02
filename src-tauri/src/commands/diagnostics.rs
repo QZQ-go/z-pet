@@ -473,6 +473,14 @@ fn truncate_utf8_owned(value: String, max_bytes: usize) -> String {
     truncate_utf8(&value, max_bytes).to_string()
 }
 
+/// Redact a free-text panic message/stack line for the runtime lifecycle
+/// evidence: same rules as ordinary diagnostics, plus newline stripping so a
+/// panic payload cannot forge extra log lines.
+pub(crate) fn redact_panic_text(value: &str, max_bytes: usize) -> String {
+    let collapsed = value.replace(['\n', '\r'], " ");
+    sanitize_text(&collapsed, max_bytes)
+}
+
 fn sanitize_text(value: &str, max_bytes: usize) -> String {
     if contains_local_path(value)
         || contains_bearer_token(value)
@@ -762,7 +770,7 @@ pub(crate) fn append_native_command_failure_diagnostic(
 }
 
 #[tauri::command]
-pub(crate) fn diagnostics_append_event(app_handle: tauri::AppHandle, mut input: LocalDiagnosticEvent) {
+pub(crate) fn diagnostics_append_event(_app_handle: tauri::AppHandle, mut input: LocalDiagnosticEvent) {
     // Host-owned fields are not trusted from the renderer: once the process
     // context exists, the verified run id overwrites whatever the caller
     // claimed, and the row becomes a schema v2 event.
