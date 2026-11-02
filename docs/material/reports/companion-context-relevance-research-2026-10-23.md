@@ -30,7 +30,7 @@
 
 作者工作流也有需要补足的指导：[character-context reference](../../../src-tauri/resources/skills/zpet-character-production/references/character-context.md) 已要求使用可观察行为，并考虑编辑器保存限制，让必要行为落到 identity brief 与 coreTraits 等可持久字段；但未明确同一事实避免重复、具体偏好与核心性格的区别，以及口头禅/示例不必每轮复用。这并不证明参考文件必然造成当前案例，但说明只修一份套组不能防止类似作者数据再次出现。改进时应保留其编辑器兼容约束，并增加归属、去重和自然提及说明。
 
-现有 [ZP-2026-0130](../../tasks/proposed/ZP-2026-0130-companion-memory-markdown-context.md) 仍在 proposed：独立长期记忆及人格 Markdown 化是方案，不是已实现事实。本调查中的自然提及规则不依赖该迁移。
+本调查当时（2026-10-23），[ZP-2026-0130](../../tasks/ready/ZP-2026-0130-companion-memory-markdown-context.md) 尚在 proposed。2026-11-02 已按用户要求进入 ready，当前范围收敛为独立长期记忆闭环，人格全文迁移不属于该任务交付；仍不代表已实现。本调查中的自然提及规则不依赖该迁移。
 
 ## 3. 外部项目如何组织上下文
 

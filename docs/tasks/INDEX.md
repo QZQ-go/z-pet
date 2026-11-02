@@ -27,13 +27,13 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0130](./ready/ZP-2026-0130-companion-memory-markdown-context.md) | 桌宠长期记忆与 Markdown 管理闭环 | 2026-11-02 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
 
 ## proposed
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0130](./proposed/ZP-2026-0130-companion-memory-markdown-context.md) | 桌宠长期记忆与 Markdown 上下文开发计划 | 2026-10-18 |
 | [ZP-2026-0012](./proposed/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策 | 2026-09-12 |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画 Roadmap（RA 系列） | 2026-09-04 |
 

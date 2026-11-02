@@ -217,7 +217,7 @@ PetAiPersona
 - 导入 persona 不应覆盖用户现有全局 provider settings；
 - 导入 persona 不应获得额外 runtime 或系统权限；
 - 来自外部包的 persona 是 untrusted text。导入管线本身默认丢弃 imported persona；在线安装（控制台、内置 AI/Hatch、外部 CLI）统一由共享安装服务以固定内容策略调用 `trustImportedPersona`，把剥离记忆后的包内人格写入新套组。安装不再有审阅弹窗或信任勾选，见 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)，也不再按入口区分默认值；
-- `memorySummary` 是随使用者定制的私人数据：`.zpet` 导出时即在导出侧剥离（persona 以 `createPortablePetAiPersona` 投影进包），信任导入附加时同样剥离，不随普通分享迁移；应用备份（`zpet-backup`）恢复直接读取备份 manifest 内的 persona，仍完整保留记忆；
+- `memorySummary` 是随使用者定制的私人数据：`.zpet` 导出时即在导出侧剥离（persona 以 `createPortablePetAiPersona` 投影进包），信任导入附加时同样剥离，不随普通分享迁移。2026-11-02 代码复核确认：`backup-service.ts` 仍复用该 exporter，恢复直接读取包内 persona 不能补回导出时已丢弃的摘要，因此现有应用备份不保证记忆恢复；独立私有 payload 与默认模板筛选/恢复缺口由 [ZP-2026-0130](../../tasks/ready/ZP-2026-0130-companion-memory-markdown-context.md) 跟进，尚未实现；
 - 套组的可选角色知识 Skill（`knowledgeSkill`）与 persona 同一策略：导入管线默认丢弃，在线安装按同一内容策略以 `trustImportedKnowledgeSkill` 随套组导入，不再有独立的审阅门禁；边界见 [Character Knowledge Skill](./character-knowledge-skill.done.md)。
 
 ## 当前代码落点
