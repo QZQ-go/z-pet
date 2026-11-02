@@ -1062,11 +1062,10 @@ mod tests {
         // 归档清理测试用 FILE_FLAG_BACKUP_SEMANTICS 句柄写入目录 mtime。
         use std::os::windows::ffi::OsStrExt;
         use std::time::UNIX_EPOCH;
-        use windows_sys::Win32::Foundation::FILETIME;
+        use windows_sys::Win32::Foundation::{FILETIME, INVALID_HANDLE_VALUE};
         use windows_sys::Win32::Storage::FileSystem::{
             CreateFileW, SetFileTime, FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE,
-            FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES, INVALID_HANDLE_VALUE,
-            OPEN_EXISTING,
+            FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES, OPEN_EXISTING,
         };
 
         let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
