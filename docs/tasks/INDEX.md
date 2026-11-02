@@ -21,6 +21,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0162](./doing/ZP-2026-0162-local-diagnostics-reliability-and-lifecycle.md) | 本机诊断可靠性、运行生命周期与低敏取证 | 2026-11-03 |
 | [ZP-2026-0158](./doing/ZP-2026-0158-skill-execution-and-pet-authoring.md) | Skill 脚本执行与桌宠自助创作闭环 | 2026-11-01 |
 | [ZP-2026-0159](./doing/ZP-2026-0159-agent-image-reading-and-vision-delegation.md) | 桌宠主动看图与独立视觉模型分析 | 2026-11-01 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-25 |
@@ -30,7 +31,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0162](./ready/ZP-2026-0162-local-diagnostics-reliability-and-lifecycle.md) | 本机诊断可靠性、运行生命周期与低敏取证 | 2026-11-02 |
 | [ZP-2026-0161](./ready/ZP-2026-0161-gitea-first-release-distribution.md) | Gitea 首发与后续 GitHub 发行源接入 | 2026-11-01 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
 

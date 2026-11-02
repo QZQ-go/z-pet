@@ -4,7 +4,7 @@ Priority: P1
 Title: 本机诊断可靠性、运行生命周期与低敏取证
 Owner: qzq
 Created: 2026-11-02
-Updated: 2026-11-02
+Updated: 2026-11-03
 Scope: local-diagnostics, native-lifecycle, diagnostic-report, console
 Source: docs/material/reports/openbitfun-diagnostic-logging-research-2026-11-01.md；用户要求将调研提升为正式开发文档
 Related: docs/architecture/local-diagnostics.done.md, docs/tasks/done/ZP-2026-0047-chat-development-diagnostics.md
@@ -13,10 +13,8 @@ Related: docs/architecture/local-diagnostics.done.md, docs/tasks/done/ZP-2026-00
 
 ## 当前交接摘要
 
-- 本文是基于 [OpenBitFun 调研](../../material/reports/openbitfun-diagnostic-logging-research-2026-11-01.md) 整理的正式开发任务，位于 `ready/`；本轮只交付方案，运行时代码尚未实施，验收项均未通过。
-- 保留现有低敏 SQLite、renderer recent buffer 和独立开发环境聊天 JSONL，补齐“可靠采集 → 公共关联 → 存储完整性 → 启动退出证据 → 用户取证”。不移植上游的原始日志递归 ZIP 导出。
-- 本任务完成范围是 A / B / C 三阶段：A 修复记录与查询可信度；B 补运行生命周期；C 提供有覆盖范围说明的低敏报告与 JSON 文件导出。ZIP、多日志文件支持包和私人正文导出另立任务，不阻塞本任务验收。
-- 下一步从 A1 的回归用例与事件兼容契约开始。实际代码工作开始时移动本文到 `doing/`，按阶段记录证据，不因本文创建而将目标方案写成现有架构事实。
+- 本文已随实施启动移入 `doing/`，实施工作树 `origin/dev` 基础上的分支 `zp-2026-0162`。A / B / C 三阶段按序推进：A 修复记录与查询可信度；B 补运行生命周期；C 提供有覆盖范围说明的低敏报告与 JSON 文件导出。
+- 保留现有低敏 SQLite、renderer recent buffer 和独立开发环境聊天 JSONL，补齐“可靠采集 → 公共关联 → 存储完整性 → 启动退出证据 → 用户取证”。不移植上游的原始日志递归 ZIP 导出。ZIP、多日志文件支持包和私人正文导出另立任务，不阻塞本任务验收。
 - 已知数据迁移、Tauri 命令权限与敏感采集边界在本文单列风险；实施 PR 说明影响并按根 `AGENTS.md` 接受维护者审阅。
 
 ## 1. 目标与非目标
