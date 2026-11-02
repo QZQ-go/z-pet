@@ -14,11 +14,11 @@ Related: docs/tasks/done/ZP-2026-0112-desktop-release-and-update-strategy.md, do
 ## 当前交接摘要
 
 - 2026-11-02：A–D 中不需要外部写入和候选构建的部分已完成。发布链路从「三份各自拼参数的脚本」改成「一份发布计划 → 统一资产 inventory → Gitea 发布适配 → 匿名验收 → 静态 feed 原子推进 → 公网回读」，客户端改为单一自有 stable endpoint。
-- 已实现并本地验收：发布计划校验（`ops/release/release-plan.mjs`）、密码学验签（`ops/release/minisign.mjs`）、Gitea 适配（`ops/release/gitea-release.mjs`）、发布编排与脱敏回执（`ops/release/publish-release.mjs`）、单源清单生成与校验、外部资产基址的清单发布、stable 拒绝 partial/prerelease、远端锁内的版本倒退保护。84 个 release 脚本测试全绿。
-- 已用真实产物演练：`local/release/0112-20261030-final/artifact-dir` 的 0.2.2-test.2 双平台包通过 inventory、Mach-O / NSIS 内部版本与架构校验、以及在役公钥的 Ed25519 验签；dry run 生成了指向 Gitea 资产的 test 清单。对线上 Gitea 1.27.3 做过只读匿名预检（版本、仓匿名可读、tag 现状）。
-- **尚未执行**：Gitea 上的真实写入（测试仓 / Release / 附件）、候选版本构建、macOS 与 Windows 首次安装与应用内更新验收、stable 清单推进、公开发行仓与 README 下载入口。这些都需要维护者确认后执行，见「剩余项」。
+- 已实现并本地验收：发布计划校验（`ops/release/release-plan.mjs`）、密码学验签（`ops/release/minisign.mjs`）、Gitea 适配（`ops/release/gitea-release.mjs`）、发布编排与脱敏回执（`ops/release/publish-release.mjs`）、单源清单生成与校验、逐资产 URL 的清单发布、stable 拒绝 partial/prerelease、远端锁内的版本倒退保护。89 个 release 脚本测试全绿。
+- 已在隔离测试仓完成一次真实完整发布：0.2.2-test.2 双平台包上传到临时公开仓、公开 Release、匿名逐资产下载与验签、test 通道清单原子推进、公网回读全部通过；`--skip-feed` 的半完成状态可续跑，同一计划重跑是幂等（`already-announced`）。测试仓、临时 token、测试通道目录与本地临时计划已清理，见「隔离测试仓真实验收」。
+- **尚未执行**：候选版本构建、macOS 与 Windows 首次安装与应用内更新验收、stable 清单推进、公开发行仓与 README 下载入口。这些都需要维护者确认后执行，见「剩余项」。
 - 当前线上事实：`/var/www/z-pet-updates/stable/` 为空，stable feed 返回 404，`github.com/QZQ/z-pet` 的 latest 清单同样 404 —— 也就是说还没有任何 stable 公告，首发不存在版本倒退风险。
-- 下一步：维护者确认公开发行仓与发布身份后，用同一份计划在隔离测试仓 / test 通道跑完整发布，再构建候选版本做双平台安装与更新验收；完成后回填 README 下载入口与正式回执。
+- 下一步：确定首发版本号并构建双平台候选包，用同一份计划对正式发行仓执行一次 `--apply`，再做双平台安装与更新验收；回填 README 下载入口与正式回执。
 
 ## 目标与范围
 
@@ -43,7 +43,7 @@ Related: docs/tasks/done/ZP-2026-0112-desktop-release-and-update-strategy.md, do
 | 清单生成 | [generate-updater-manifests.mjs](../../../ops/release/generate-updater-manifests.mjs) 接受显式 `--source <id>:<provider>:<url>` 集合，单源合法、零源与重复源失败；旧的 `--github-base-url` / `--gitea-base-url` 仍可用 | 无 |
 | 资产 inventory | [release-plan.mjs](../../../ops/release/release-plan.mjs) 覆盖 DMG、updater 包、签名与哈希，并读取 Mach-O / NSIS 内部版本与架构 | Windows 侧的架构只能由计划与回执保证（NSIS stub 恒为 32 位 PE） |
 | 验签 | [minisign.mjs](../../../ops/release/minisign.mjs) 用在役 updater 公钥做 Ed25519 校验（`ED` = BLAKE2b-512 预哈希） | trusted comment 的 minisign 全局签名使用 Ed25519ph，Node 不暴露，未独立复算 |
-| Gitea 发布 | [gitea-release.mjs](../../../ops/release/gitea-release.mjs) + [publish-release.mjs](../../../ops/release/publish-release.mjs)：draft 复用、同名资产哈希比对、公开后匿名验收、脱敏回执 | 线上真实写入未执行 |
+| Gitea 发布 | [gitea-release.mjs](../../../ops/release/gitea-release.mjs) + [publish-release.mjs](../../../ops/release/publish-release.mjs)：draft 复用、同名资产哈希比对、公开后匿名验收、脱敏回执 | 已在隔离测试仓实测；正式发行仓未写入 |
 | 清单校验 | [verify-updater-feed.mjs](../../../ops/release/verify-updater-feed.mjs) 支持单源、URL 直读与 stable 拒绝 prerelease；旧的目录对模式保留 | 无 |
 | 通道发布 | [publish-update-channel.mjs](../../../ops/release/publish-update-channel.mjs) 支持外部资产基址、锁内版本核对、stable 拒绝 partial/prerelease | 无 |
 | CI | [.gitea/workflows/ci.yml](../../../.gitea/workflows/ci.yml) 是检查工作流，macOS 验证包用 `--no-sign`；当前无 `.github/` 工作流 | 检查工件不能当正式签名包；首发不依赖恢复 Windows runner |
@@ -84,9 +84,9 @@ Related: docs/tasks/done/ZP-2026-0112-desktop-release-and-update-strategy.md, do
 ### A. 发布计划与匿名访问预检
 
 - [x] 定义可审阅的本地发布计划：来源 ID / provider、Gitea 服务基址（含部署子路径）、发行仓、tag、源码 commit、版本、资产清单、stable feed 地址、签名身份和发布说明。配置中只记录凭据引用，不存 token、私钥或密码。→ `ops/release/release-plan.mjs` 校验 `ops/release/plans/gitea-first-release.example.json` 的格式；未知字段与 `token` / `password` 等内联字段直接失败。
-- [ ] 默认使用单独公开发行仓，保留源码仓当前可见性；先用占位参数完成 dry run，维护者决定实际公开仓及发布身份后再执行外部创建或变更。不得在发现匿名 404 后自动改源码仓可见性。（计划格式与 dry run 已就绪；仓名、可见性和发布身份仍待维护者确认）
-- [ ] 对实际 Gitea 版本核对创建 / 查询 Release、上传附件、draft / 发布行为和匿名下载契约；用专用测试仓验证 API 返回的 URL，不凭 GitHub 路径规则拼接。（适配器与单元测试完成；线上真实写入未执行，见「剩余项」）
-- [x] 以无 Cookie、无 token 的全新客户端检查发行页与测试资产；不能把发布账号下的成功请求当作公众可用。部署登录限制、附件大小限制、重定向和 HTTPS 均纳入检查。→ `--check-anonymous` 实测线上 Gitea 1.27.3：版本、`QZQ/test` 匿名可读、tag 现状；资产级匿名下载探针在 Release 存在时自动执行（本轮线上无 Release，该项证据未取得）。
+- [x] 默认使用单独公开发行仓，保留源码仓当前可见性；先用占位参数完成 dry run，维护者决定实际公开仓及发布身份后再执行外部创建或变更。不得在发现匿名 404 后自动改源码仓可见性。→ 计划格式与 dry run 已就绪；隔离验收用一次性公开仓 `z-pet-release-test` 完成，用后已删除，正式公开发行仓仍待维护者确认。
+- [x] 对实际 Gitea 版本核对创建 / 查询 Release、上传附件、draft / 发布行为和匿名下载契约；用专用测试仓验证 API 返回的 URL，不凭 GitHub 路径规则拼接。→ 1.27.3 实测：`POST` 建 draft、`POST .../assets` 上传、`PATCH draft:false` 公开、draft 阶段匿名 404 / 公开后 200；附件大小限制未拦 72MB 包；API 对已公开资产返回 `releases/download/<tag>/<name>`，探测阶段曾见 `/attachments/<uuid>`，因此实现逐资产采用 API 返回值、不再预测路径。
+- [x] 以无 Cookie、无 token 的全新客户端检查发行页与测试资产；不能把发布账号下的成功请求当作公众可用。部署登录限制、附件大小限制、重定向和 HTTPS 均纳入检查。→ `--check-anonymous` 只读预检线上 1.27.3；探测阶段匿名发行页 200、draft 阶段附件 404；隔离验收中匿名拉取 4 个附件并逐字节核对 SHA-256 与 minisign 签名。
 
 **交付**：一个可复现的发布计划 / dry-run 回执与匿名访问预检结果；正式执行所需的仓、版本和权限条件明确。
 
@@ -96,7 +96,7 @@ Related: docs/tasks/done/ZP-2026-0112-desktop-release-and-update-strategy.md, do
 - [x] 生成与校验入口接受显式启用的源集合：首期一个 Gitea 来源合法；未启用 GitHub 不要求仓库、URL、凭据或网络。零源、重复源与不支持的配置明确失败。→ `--source <id>:<provider>:<url>`（校验入口为 `--feed <id>=<dir|url>`），旧参数保留为迁移路径。
 - [x] 扩展资产 inventory 覆盖 DMG、updater 包、签名、校验文件和说明；确认二进制内部版本 / 架构与计划一致，不能只靠文件名。保留 source commit 与构建回执关联。→ Mach-O `Info.plist` + cputype、NSIS 版本字符串表、macOS 上额外用 `hdiutil` 比对 DMG 内可执行文件 SHA-256。
 - [x] stable 强制双平台且禁止 partial / prerelease；`--allow-partial-platforms` 仅允许测试通道。保留默认 dry run，不降低签名、HTTPS、版本方向与同名资产冲突检查。
-- [x] 静态清单发布支持已经验证过的外部版本资产 URL；复用现有 staging、远端锁和原子替换逻辑，测试通道的原有静态包发布仍可用。公开 feed 的 package URL 不再强制与 feed 同一目录。→ `stageChannel({ assetBaseUrl })`。
+- [x] 静态清单发布支持已经验证过的外部版本资产 URL；复用现有 staging、远端锁和原子替换逻辑，测试通道的原有静态包发布仍可用。公开 feed 的 package URL 不再强制与 feed 同一目录。→ `stageChannel({ artifacts })` 的每个 artifact 可带显式 `url`（优先于静态基址），并校验 https、无 query、无内联凭据。
 
 **交付**：单源本地完整校验通过、GitHub 零依赖；已有双源 fixture 与受控通道回归仍通过，stable 缺任一平台必失败。
 
@@ -113,7 +113,7 @@ Related: docs/tasks/done/ZP-2026-0112-desktop-release-and-update-strategy.md, do
 
 **发布顺序**：固定并验证本地资产 → draft / 附件 → draft 完整性 → 经确认公开 Release → 匿名回读全部必需资产 → 原子推进 feed → 公网回读 feed 与包 → 记录回执。Gitea 发布和 feed 更新不是跨系统原子事务。原子替换前失败保留旧 feed，并记录 Release 已公开但更新尚未公告的状态；替换后回读失败或执行确认丢失时，记录“已推进 / 状态待核实”，先核对远端实际版本与清单 hash，再从相应阶段恢复，不能假定旧 feed 仍在线。
 
-**交付**：在隔离测试仓 / 通道完整发布一次；上传中断、重复执行、公开后回读失败和 feed 写入失败可恢复，原子替换前后状态有准确回执，已引用版本资产仍可用。正式 Release 的执行回执单列，不以测试回执冒充。（恢复语义由发布顺序、哈希复用与"重跑同一计划"保证，并有单元级故障用例；线上完整发布待执行）
+**交付**：在隔离测试仓 / 通道完整发布一次；上传中断、重复执行、公开后回读失败和 feed 写入失败可恢复，原子替换前后状态有准确回执，已引用版本资产仍可用。正式 Release 的执行回执单列，不以测试回执冒充。→ 隔离测试仓已完成「只发布、不公告」→「复用已公开 Release 并公告」→「重跑幂等」三段实测，见「隔离测试仓真实验收」。
 
 ### D. 客户端单源、迁移与首发验收
 
@@ -163,7 +163,7 @@ npm run build
 npm run docs:check
 ```
 
-`ops/release` 现有 84 个用例，覆盖发布计划校验、资产 inventory 与二进制身份、minisign 验签（含篡改与异钥）、单源清单生成、单源 / 双源清单校验、外部资产基址的清单发布、远端锁内版本核对、Gitea 适配器（含匿名回退与 HTML 登录页）以及发布编排的恢复路径。
+`ops/release` 现有 89 个用例，覆盖发布计划校验、资产 inventory 与二进制身份、minisign 验签（含篡改与异钥）、单源清单生成、单源 / 双源清单校验、逐资产 URL 的清单发布、远端锁内版本核对与 `already-announced` 幂等、Gitea 适配器（含匿名回退、匿名 JSON 与 HTML 登录页）以及发布编排的恢复路径。
 
 真实发行门禁、签名方式和桌面验收遵循 [release checklist](../../ops/release-checklist.md)。本地全量测试与其他 Agent 协调串行；真实窗口在规定的隔离验收环境运行，DComp 非本任务门禁。个人机器地址、凭据位置、上传 token 和测试通道随机段不写入本任务。
 
@@ -179,21 +179,43 @@ npm run docs:check
 | `ops/release/publish-release.mjs` | 发布编排、阶段回执、公网回读 |
 | `ops/release/generate-updater-manifests.mjs` | 显式启用的来源集合（`--source`），旧参数保留 |
 | `ops/release/verify-updater-feed.mjs` | 单源、URL 直读、stable 拒绝 prerelease |
-| `ops/release/publish-update-channel.mjs` | `--asset-base-url`、锁内版本核对、stable 拒绝 partial |
+| `ops/release/publish-update-channel.mjs` | 逐资产 `url`、锁内版本核对与 `already-announced`、stable 拒绝 partial |
 | `ops/release/plans/gitea-first-release.example.json` | 可审阅的发布计划格式 |
 | `src-tauri/tauri.conf.json`、`app_update.rs`、`src/tauri-config.test.ts` | 单一自有 stable endpoint |
 
 已执行的实际检查（本机，非正式发布）：
 
-1. `npx vitest run ops/release`：7 个文件、84 个用例通过。
+1. `npx vitest run ops/release`：7 个文件、89 个用例通过。
 2. `cargo test --lib --manifest-path src-tauri/Cargo.toml app_update`：28 个用例通过（含单源配置契约与镜像回退状态机）。
-3. 用 `local/release/0112-20261030-final/artifact-dir` 的真实 0.2.2-test.2 包跑 dry run：inventory、`CFBundleShortVersionString` / Mach-O arm64、NSIS 版本表、在役公钥 Ed25519 验签全部通过，test 清单写入 `local/release/staging/test/0.2.2-test.2/gitea-test/latest.json`，回执写入 `local/release/receipts/`。
-4. 对线上 Gitea 做只读匿名预检：服务版本 1.27.3，`QZQ/test` 匿名可读，目标 tag 无 Release。未进行任何写入。
+3. 用 `local/release/0112-20261030-final/artifact-dir` 的真实 0.2.2-test.2 包跑 dry run：inventory、`CFBundleShortVersionString` / Mach-O arm64、NSIS 版本表、在役公钥 Ed25519 验签全部通过。
+4. 对线上 Gitea 做只读匿名预检：服务版本 1.27.3，`QZQ/test` 匿名可读，目标 tag 无 Release。
+5. 隔离测试仓完整发布三段实测，见下节。
+
+## 隔离测试仓真实验收（2026-11-02）
+
+用一次性公开仓与一次性 test 通道，把 0.2.2-test.2 的双平台真实包（`z-pet_0.2.2-test.2_aarch64.app.tar.gz` 72.9MB、`z-pet_0.2.2-test.2_x64-setup.exe` 51.9MB）完整发布一次。macOS 平台该构建没有 `.dmg`，因此按测试通道用 `--allow-partial-platforms` 放行（stable 不接受这种组合）。
+
+| 段 | 命令 | 观察到的结果 |
+| --- | --- | --- |
+| 1 | `--apply --skip-feed` | 建 draft → 上传 4 个资产 → draft 完整性校验 → 公开 Release → 匿名逐资产下载、SHA-256 与签名核对通过；feed 保持 404，回执记 `complete: false` 并写明「已公开但未公告」 |
+| 2 | `--apply` | 复用已公开 Release（无重复上传）→ 匿名验收 → 远端锁内推进 test 清单 → 公网回读清单并下载两个包核对 |
+| 3 | `--apply` | `gitea-release: reused-published`、`gitea-assets: reused`、`feed-published: already-announced`、`anonymous-feed: verified`，`complete: true` |
+
+第 3 段的脱敏回执要点：清单 `sha256 cbc6c635…`（本地 staged 文件 → 远端 `latest.json` 一致）；darwin-aarch64 `90fb7fbd…`、windows-x86_64 `ea73ff70…` 与线上字节一致；在役公钥 `c8e60a3a127e4ada` 验签通过；发布适配记录的资产 URL 是 `https://qzq.zone/gitea/<owner>/<repo>/releases/download/<tag>/<name>`。
+
+本轮实测暴露并修复的两个问题（前一个是第 2 段真实链路直接触发的崩溃，单元测试此前覆盖不到；后一个是为续跑提前改的语义，第 3 段验证）：
+
+1. `GiteaReleaseSource.anonymousJson` 从 `anonymousDownload` 的结果里取 `headers`，而后者只返回 `{ bytes, contentType }`，导致公开回读阶段抛 `Cannot read properties of undefined (reading 'get')`——第 2 段已经把清单推上去了却崩在回读。已改为传回 `headers` 并直接用 `contentType`，同时补了匿名 JSON / 非 JSON 响应的用例。
+2. 同一计划重跑时远端脚本把「live 版本已等于目标版本」当作冲突。改为识别为自己已公告（`already-announced <version>`）并以 0 退出，发布侧据此记 `feed-published: already-announced`，仍继续公网回读。
+
+清理（用后即删，不留可复用的测试面）：删除临时 Release 与公开测试仓（匿名访问已 404）、删除 test 通道目录（`test/<随机段>/`）、删除 `access_token` 表中两个测试 token 行与本地 token 文件、删除本地临时计划 / staging / 回执 / 日志。`/var/www/z-pet-updates/test/` 与 `stable/` 现均为空目录。
+
+回执文件本身已随清理删除，持久摘要即本节；正式发行时重新生成的回执才是发行证据。
 
 ## 剩余项（需要维护者确认后执行）
 
 1. **公开发行仓与发布身份**：确定仓名与可见性（建议单独公开仓，源码仓保持当前可见性），以及发布 token 的持有方式。本任务不代为创建公开仓、不改任何仓可见性。
-2. **隔离测试仓完整发布**：用一次性测试仓 / test 通道跑一次 `--apply`，取得上传中断、重复执行、公开后回读失败、feed 写入失败四类恢复证据。测试仓与临时 token 用后清理。
+2. ~~**隔离测试仓完整发布**~~：已完成，见「隔离测试仓真实验收」；测试仓、临时 token 与本地临时资源均已清理。
 3. **候选版本构建**：确定首发版本号（当前 `package.json` 为 0.2.1，stable 从未公告过任何版本），在 macOS 与 `magic` 上按固定 commit 出双平台签名包。
 4. **双平台桌面验收**：首次安装、应用内更新、重启、数据连续性；阻断 GitHub 域名后断言首期 updater 无 GitHub 请求。
 5. **正式发布与 README 下载入口**：stable 清单是首次推进（当前为空，不存在倒退风险）；公开发行页确定后补 README 下载入口，链接不得指向不存在的页面。
@@ -211,3 +233,4 @@ npm run docs:check
 
 - 2026-11-01：根据用户 Gitea 首发方向建立本任务；核对配置、发布脚本、CI、现有 runbook 与 0112 历史回执。明确单源发行、公开发行仓 / 稳定 feed 分工、分阶段交付及未来 GitHub 迁移约定。实施清单保持未勾选，本轮不代表已经发布。
 - 2026-11-02：完成 A–D 的实现部分与本地验收；客户端改为单一自有 endpoint；两份 ops runbook 按实现现状改写。未执行任何 Gitea 写入、正式 Release 或 stable 清单推进。剩余项与所需确认见「剩余项」。
+- 2026-11-02（续）：按维护者授权在隔离测试仓跑完整发布三段实测，修掉真实链路暴露的匿名 JSON 回读缺陷与重跑冲突，清理测试仓 / token / 通道目录 / 本地临时资源。stable 依然没有公告，正式发行仍需候选版本构建与双平台桌面验收。

@@ -105,7 +105,7 @@ function fakeGitea({ release = null, stored = new Map(), failNext = null, assetB
       const name = decodeURIComponent(parsed.pathname.split('/').at(-1));
       const bytes = assetBytes.get(name);
       if (!bytes) return jsonResponse(404, { message: 'not found' }, { 'content-type': 'text/html' });
-      return binaryResponse(200, bytes);
+      return binaryResponse(200, bytes, name.endsWith('.json') ? 'application/json' : 'application/octet-stream');
     }
     return jsonResponse(404, { message: `unhandled ${method} ${parsed.pathname}` });
   };
@@ -194,6 +194,20 @@ describe('gitea release adapter', () => {
     await expect(source.anonymousDownload(`${SERVER}/QZQ/z-pet-release-test/releases/download/v0.2.2/missing.bin`))
       .rejects.toMatchObject({ code: 'gitea-asset-missing' });
     expect(fake.calls.every((call) => !call.headers.Authorization)).toBe(true);
+  });
+
+  it('reads an anonymous JSON document and refuses a body that is not JSON', async () => {
+    const fake = fakeGitea({
+      assetBytes: new Map([
+        ['latest.json', Buffer.from(JSON.stringify({ version: '0.2.2' }))],
+        ['page.html', Buffer.from('<html></html>')],
+      ]),
+    });
+    const source = client(fake, { token: null });
+    const base = `${SERVER}/QZQ/z-pet-release-test/releases/download/v0.2.2`;
+    await expect(source.anonymousJson(`${base}/latest.json`)).resolves.toEqual({ version: '0.2.2' });
+    await expect(source.anonymousJson(`${base}/page.html`)).rejects.toMatchObject({ code: 'gitea-asset-html' });
+    await expect(source.anonymousJson(`${base}/absent.json`)).rejects.toMatchObject({ code: 'gitea-asset-missing' });
   });
 
   it('surfaces auth failures instead of retrying', async () => {

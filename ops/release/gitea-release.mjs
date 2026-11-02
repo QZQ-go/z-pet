@@ -177,12 +177,11 @@ export class GiteaReleaseSource {
     if (/text\/html/i.test(contentType)) {
       throw new GiteaError('gitea-asset-html', `anonymous download of ${url} returned an HTML page, not the asset`);
     }
-    return { bytes, contentType };
+    return { bytes, contentType, headers };
   }
 
   async anonymousJson(url) {
-    const { bytes, headers } = await this.anonymousDownload(url);
-    const contentType = headers.get('content-type') ?? '';
+    const { bytes, contentType } = await this.anonymousDownload(url);
     if (!/json/i.test(contentType)) {
       throw new GiteaError('gitea-asset-html', `${url} served ${contentType || 'an unknown content type'} instead of JSON`);
     }

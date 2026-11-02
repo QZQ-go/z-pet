@@ -194,7 +194,8 @@ export async function ensureReleaseAssets({ client, release, assets, apply, rece
     uploaded.push(asset.name);
   }
   receipt.assets = { uploaded, reused };
-  phase(receipt, 'gitea-assets', apply ? 'uploaded' : 'planned', { uploaded, reused });
+  const status = !apply ? 'planned' : uploaded.length === 0 ? 'reused' : 'uploaded';
+  phase(receipt, 'gitea-assets', status, { uploaded, reused });
   return { uploaded, reused };
 }
 
