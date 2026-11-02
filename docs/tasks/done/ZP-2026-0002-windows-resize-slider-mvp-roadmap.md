@@ -4,7 +4,7 @@ Priority: P2
 Title: Windows Resize Slider MVP Roadmap
 Owner: qzq
 Created: 2026-06-05
-Updated: 2026-10-25
+Updated: 2026-11-02
 Scope: resize
 Source: docs/development/deferred/2026-06-05-windows-resize-editor-roadmap.md
 Parent: -
@@ -16,11 +16,11 @@ Related: docs/architecture/host-shell-windowing.done.md、docs/architecture/stat
 
 # Windows Resize Slider MVP Roadmap
 
-## 当前交接摘要（2026-10-25）
+## 收尾摘要（2026-11-02）
 
-Wave 1/2 与 slider 默认入口已经实现，本任务转入 verifying，仅保留 Windows WebView 缩放场景的验收收口，不再安排重复实现。代码核对：`src/resize-editor/app.ts` 默认 `slider`，`resizeMode=corner-handles` 是显式调试入口；`src/resize-editor/scale.ts` 与 `app.test.ts` 固定绝对 configured scale，50%–100% 对应 0.5–1，不能按下文早期方案把 100% 解释成 overlay 可达最大值。
+Wave 1/2 与 slider 默认入口已经实现。代码核对：`src/resize-editor/app.ts` 默认 `slider`，`resizeMode=corner-handles` 是显式调试入口；`src/resize-editor/scale.ts` 与 `app.test.ts` 固定绝对 configured scale，50%–100% 对应 0.5–1，不能按下文早期方案把 100% 解释成 overlay 可达最大值。
 
-剩余验收：在 Windows WebView 模式确认屏幕边缘 / 副屏 / 不同 DPI 下的控件可见、保存、取消、Esc 与预览锚定，记录环境和结果；本轮没有重跑真机测试。复查责任人 qzq，2026-11-01 检查是否已有可复用回执或安排一次验收；这只是文档复查日期。macOS 是否统一 slider 与编辑器策略继续归 [ZP-2026-0003](../deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md)，不作为 Windows MVP 未实现项。
+维护者已在实际使用中完成 Windows WebView 人工验收，确认 slider 缩放功能可用且体验良好；自动化回归继续覆盖边缘布局、保存 / 取消 / `Esc`、预览锚定和点击穿透。副屏与 DPI 细分属于可选扩展矩阵，不影响本 MVP 收尾。macOS 是否统一 slider 与编辑器策略继续归 [ZP-2026-0003](../deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md)，不作为 Windows MVP 范围。
 
 以下为原始方案及实施记录，其中相对最大值的百分比提案已被上述绝对 scale 契约替代。
 
@@ -349,6 +349,12 @@ macOS：
 - 百分比显示在 slider mode 下已随 `2026-06-08-pet-resize-scale-state-boundary-roadmap` 收敛为绝对 configured scale 语义：当前用户可调范围为 `50%` 到 `100%`，`100%` 表示 `scale = 1`，不再表示 overlay 可达最大 scale。
 - 四角 mode 保留后，测试需要区分 default slider mode 与 debug corner mode，避免互相拉扯。
 
-## 11. 当前下一步
+## 11. 收尾结论
 
-复用已实现的 slider / overlay / handoff / preview / apply 代码，只补本页当前交接摘要列出的 Windows WebView 真机证据。Wave 1 + Wave 2 不再作为下一轮开发计划；历史测试数量和截图不能自动替代当前未覆盖的边缘 / DPI 验收。
+实现、自动化回归和维护者实际使用确认均已完成。Windows MVP 的默认 slider 路径达到验收要求，任务转入 `done/`；后续跨平台策略和可选的更广显示器矩阵由独立任务承接。
+
+## 12. 收尾记录（2026-11-02）
+
+- 维护者已实际使用 Windows WebView 缩放编辑器，确认 slider 调整、预览、保存与取消体验良好，作为本任务最后人工验收结论。
+- 代码与测试复核确认默认入口为 slider，四角拖拽仅保留为显式 `resizeMode=corner-handles` 调试模式；边缘布局、百分比映射、`Esc` / close 和透明空白区点击穿透均有自动化覆盖。
+- 本次收尾不扩大到 macOS 策略统一；该范围继续由 [ZP-2026-0003](../deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md) 管理。

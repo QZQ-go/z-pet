@@ -403,7 +403,7 @@ macOS：
 
 ## 14. 当前建议
 
-2026-06-05 最新决策：Windows overlay editor 的四角拖拽实现保留，不删除；但 MVP 默认表面转向 slider，四角 handles 默认隐藏。具体实现路线以 `docs/tasks/verifying/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md` 为准。
+2026-06-05 最新决策：Windows overlay editor 的四角拖拽实现保留，不删除；但 MVP 默认表面转向 slider，四角 handles 默认隐藏。具体实现路线以 `docs/tasks/done/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md` 为准。
 
 本文保留为四角 overlay editor 的历史路线、平台边界和已实现能力记录；下一轮不再以继续打磨四角拖拽作为默认 MVP 主线。
 

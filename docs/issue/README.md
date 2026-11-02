@@ -43,7 +43,7 @@ Closed issue 是历史诊断与防复发记录。复查同类问题时可以先�
 ### [Windows Resize Dual-window Preview Route](./closed/2026-06-08-windows-resize-dual-window-preview-route.md)
 
 - 适用场景：复查 Windows resize editor 曾尝试拆成 preview 窗口与 controls 小窗后暴露的 controls 不跟随、取消后两个桌宠、click-through 与拖拽互相拉扯等问题。
-- 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/tasks/verifying/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md`。
+- 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/tasks/done/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md`。
 - 当前处理：该路线已判定为失败路线存档，后续默认不再沿用；新方案应优先保证桌面上只有一个桌宠实例。
 
 ### [AI Chat Thinking Feedback Observability Gap](./closed/2026-06-01-ai-chat-thinking-feedback-observability-gap.md)

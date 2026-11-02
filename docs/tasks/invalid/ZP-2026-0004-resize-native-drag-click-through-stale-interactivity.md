@@ -12,7 +12,7 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: -
-Related: docs/architecture/state/control-surface.done.md、docs/tasks/deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md、docs/tasks/verifying/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md、docs/tasks/done/ZP-2026-0077-pet-click-through-hit-test-hardening.md
+Related: docs/architecture/state/control-surface.done.md、docs/tasks/deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md、docs/tasks/done/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md、docs/tasks/done/ZP-2026-0077-pet-click-through-hit-test-hardening.md
 
 # Resize Native Drag Leaves Click-through Temporarily Stale
 
