@@ -190,11 +190,20 @@ describe("pet-chat-ai-message-projection", () => {
 		const projected = createAiMessage(message, true, "reference") as AiChatMessage;
 		// No pixel part ever leaves the WebView on a text-only route.
 		expect(projected.parts?.some((part) => part.type === "image")).toBe(false);
+		expect(projected.content).toContain("zpet-attachment:session-1/attach-a");
+		expect(projected.content).toContain("analyze_image");
 		const reference = projected.parts?.find((part): part is { type: "text"; text: string } => part.type === "text" && part.text.includes("zpet-attachment:session-1/attach-a"));
 		expect(reference).toBeTruthy();
 		expect(reference?.text).toContain("截图.png（800x600）");
 		expect(reference?.text).toContain("[图片附件 照片.jpg（unknown）: zpet-attachment:session-1/attach-b]");
 		expect(reference?.text).toContain("analyze_image");
+		const storedOnly = createAiMessage({
+			...message,
+			attachments: message.attachments.map((attachment) => ({ ...attachment, aiDataUrl: undefined })),
+		}, true, "reference") as AiChatMessage;
+		expect(storedOnly.content).toContain("zpet-attachment:session-1/attach-a");
+		expect(storedOnly.parts?.some((part) => part.type === "text" && part.text.includes("zpet-attachment:session-1/attach-a"))).toBe(true);
+		expect(storedOnly.parts?.some((part) => part.type === "image")).toBe(false);
 		// The pixel projection stays the default for vision-capable routes.
 		const pixelProjected = createAiMessage(message, true);
 		expect((pixelProjected as AiChatMessage).parts?.some((part) => part.type === "image")).toBe(true);

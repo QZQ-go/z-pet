@@ -369,25 +369,29 @@ export function createAiMessage(
 		? createAiImageParts(message.attachments)
 		: [];
 
+	if (attachmentProjection === 'reference') {
+		// A stored reference does not need decoded pixels in the WebView.
+		const referenceParts = includeImageParts && role === 'user'
+			? createAiAttachmentReferenceParts(message.attachments)
+			: [];
+		if (referenceParts.length === 0) {
+			return { role, content: message.text };
+		}
+		const referenceText = referenceParts
+			.filter((part): part is Extract<AiChatMessagePart, { type: 'text' }> => part.type === 'text')
+			.map((part) => part.text)
+			.join('\n');
+		const content = message.text.trim() ? `${message.text}\n${referenceText}` : referenceText;
+		const parts: AiChatMessagePart[] = message.text.trim()
+			? [{ type: 'text', text: message.text }, ...referenceParts]
+			: referenceParts;
+		return { role, content, parts };
+	}
+
 	if (imageParts.length === 0) {
 		return {
 			role,
 			content: message.text,
-		};
-	}
-
-	if (attachmentProjection === 'reference') {
-		// The current chat model cannot see pixels. Hand it the attachment
-		// identity plus one short instruction; analyze_image (or view_image
-		// when the analysis model is unavailable) resolves the reference.
-		const referenceParts = createAiAttachmentReferenceParts(message.attachments);
-		const parts: AiChatMessagePart[] = message.text.trim()
-			? [{ type: 'text', text: message.text }, ...referenceParts]
-			: referenceParts;
-		return {
-			role,
-			content: message.text,
-			parts,
 		};
 	}
 

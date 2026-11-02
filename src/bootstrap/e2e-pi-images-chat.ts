@@ -132,16 +132,38 @@ export async function mountPiImagesChatE2eObserver(root: HTMLElement, controller
       return ended!;
     };
     const newSession = async (previousId: string, modelId: string): Promise<ConversationSession> => {
-      await until('before-new-session-idle', idle, Boolean);
-      button(root, '[data-chat-new-session]').click();
-      const next = await until('new-session', readActive, (session) => Boolean(session && session.id !== previousId
-        && controller!.getDraftState().sessionId === session.id));
-      if (!next) throw new Error('new-session-missing');
-      if (next.modelSelection?.configurationId === configuration.id && next.modelSelection.modelId === modelId) return next;
-      const intentId = `pi-images-new-session-${Date.now()}`;
-      const switched = await controller!.applyConnectionIntent({ intentId, configurationId: configuration.id, modelId });
-      if (switched.status !== 'applied') throw new Error(`new-session-model-switch-${switched.status}`);
-      const routed = await until('new-session-model', readActive, (session) => Boolean(session && session.id === next.id
+      const deadline = Date.now() + 45_000;
+      let switched = false;
+      for (let attempt = 0; Date.now() < deadline; attempt += 1) {
+        await until('before-new-session-idle', idle, Boolean, Math.max(1, deadline - Date.now()));
+        const result = await controller!.applyConnectionIntent({
+          intentId: `pi-images-new-session-${Date.now()}-${attempt}`,
+          configurationId: configuration.id,
+          modelId,
+        });
+        if (result.status === 'applied') {
+          switched = true;
+          break;
+        }
+        if (result.status !== 'busy') throw new Error(`new-session-model-switch-${result.status}`);
+        const draft = controller!.getDraftState();
+        const busyReason = result.message?.startsWith('当前对话正在生成')
+          ? 'conversation-busy'
+          : result.message?.startsWith('原对话有未发送')
+            ? 'draft-pending'
+            : 'unknown';
+        facts.newSessionBusyState = {
+          reason: busyReason,
+          composerTextLength: root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value.length ?? null,
+          draftTextLength: draft.text.length,
+          draftAttachmentCount: draft.attachments.length,
+          stopControlPresent: Boolean(root.querySelector('[data-chat-stop]')),
+        };
+        await new Promise<void>((resolve) => setTimeout(resolve, 150));
+      }
+      if (!switched) throw new Error('new-session-model-switch-busy');
+      const routed = await until('new-session-model', readActive, (session) => Boolean(session && session.id !== previousId
+        && controller!.getDraftState().sessionId === session.id
         && session.modelSelection?.configurationId === configuration.id && session.modelSelection.modelId === modelId));
       if (!routed) throw new Error('new-session-model-missing');
       return routed;

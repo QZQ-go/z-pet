@@ -3379,7 +3379,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	});
 	clearSessionDraft(session.id);
     isSavingAttachments = false;
-    input.value = '';
+    const activeComposer = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+    if (activeComposer) activeComposer.value = '';
     root.querySelector<HTMLButtonElement>('[data-chat-send]')?.setAttribute('disabled', '');
     startReplyForSession(session);
   }
