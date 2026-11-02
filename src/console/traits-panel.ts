@@ -46,9 +46,6 @@ export interface MountTraitsPanelInteractionsOptions {
 	installedAssetRegistry?: InstalledAssetRegistry;
 }
 
-const PET_TRAITS_READ_VALUE_LINE_HEIGHT_PX = 13 * 1.5;
-const PET_TRAITS_READ_ROW_VERTICAL_PADDING_PX = 20;
-
 export function mountTraitsPanelInteractions({
 	root,
 	preferencesService,
@@ -181,37 +178,6 @@ export function mountTraitsPanelInteractions({
 		saveStatus.textContent = text;
 	};
 
-	const syncReadValueClamp = (): void => {
-		for (const row of root.querySelectorAll<HTMLElement>(
-			".pet-console-traits-read__row--block",
-		)) {
-			const availableHeight = Math.max(
-				0,
-				row.getBoundingClientRect().height - PET_TRAITS_READ_ROW_VERTICAL_PADDING_PX,
-			);
-			const visibleLines = Math.max(
-				1,
-				Math.floor(availableHeight / PET_TRAITS_READ_VALUE_LINE_HEIGHT_PX),
-			);
-
-			row.style.setProperty(
-				"--pet-console-traits-row-clamp",
-				String(visibleLines),
-			);
-		}
-	};
-	const resizeObserver =
-		typeof ResizeObserver === "undefined"
-			? null
-			: new ResizeObserver(syncReadValueClamp);
-
-	if (resizeObserver) {
-		resizeObserver.observe(traitsFields);
-	} else {
-		window.addEventListener("resize", syncReadValueClamp);
-	}
-
-
 	// 示例台词是一个字段、多个输入：行输入与删除 / 添加按钮一起跟随字段编辑态。
 	const syncExampleLinesEditorState = (): void => {
 		const editing = activeField === "exampleLines";
@@ -334,7 +300,6 @@ export function mountTraitsPanelInteractions({
 		}
 
 		syncTraitsExampleLines();
-		syncReadValueClamp();
 	};
 
 	const fieldInputs: {
@@ -1046,14 +1011,8 @@ export function mountTraitsPanelInteractions({
 	});
 	syncTraitsPanel();
 	syncActiveField();
-	syncReadValueClamp();
 
 	return () => {
 		lifetime.abort();
-		if (resizeObserver) {
-			resizeObserver.disconnect();
-		} else {
-			window.removeEventListener("resize", syncReadValueClamp);
-		}
 	};
 }

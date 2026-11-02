@@ -367,42 +367,42 @@ export function renderPetTraitsPanel({
 		${renderTraitsFieldRow({
 			field: "shortDescription",
 			value: traitsDraft.shortDescription,
-			rowClass: "pet-console-traits-read__row--block pet-console-traits-read__row--identity pet-console-field--textarea pet-console-traits-field--identity",
-			editor: `<textarea id="console-pet-traits-identity" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="shortDescription" rows="2" placeholder="它是谁？例如：住在桌角的小旅行家，对陌生事物很好奇。" disabled>${escapeHtml(traitsDraft.shortDescription)}</textarea>${renderTraitsFieldError("shortDescription")}`,
+			rowClass: "pet-console-traits-read__row--block pet-console-traits-read__row--identity pet-console-field--textarea",
+			editor: `<textarea id="console-pet-traits-identity" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet" data-traits-setting="shortDescription" rows="2" placeholder="它是谁？例如：住在桌角的小旅行家，对陌生事物很好奇。" disabled>${escapeHtml(traitsDraft.shortDescription)}</textarea>${renderTraitsFieldError("shortDescription")}`,
 		})}
 	`;
 	const personaFields = `
 		${renderTraitsFieldRow({
 			field: "personality",
 			value: traitsDraft.personality,
-			rowClass: "pet-console-traits-read__row--block pet-console-traits-read__row--soul pet-console-field--textarea pet-console-traits-field--soul",
+			rowClass: "pet-console-traits-read__row--block pet-console-traits-read__row--soul pet-console-field--textarea",
 			hint: `可以写一段，也可以分几段；换行和分号都算正文，最多 ${PET_AI_PERSONA_LIMITS.personality} 字。`,
-			editor: `<textarea id="console-pet-traits-personality" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--large" data-traits-setting="personality" rows="4" placeholder="它是什么性格、通常怎么反应？例如：有点嘴硬，被夸会高兴，但装作不在意。你忙时会安静陪着。" disabled>${escapeHtml(traitsDraft.personality)}</textarea>${renderTraitsFieldError("personality")}`,
+			editor: `<textarea id="console-pet-traits-personality" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet" data-traits-setting="personality" rows="4" placeholder="它是什么性格、通常怎么反应？例如：有点嘴硬，被夸会高兴，但装作不在意。你忙时会安静陪着。" disabled>${escapeHtml(traitsDraft.personality)}</textarea>${renderTraitsFieldError("personality")}`,
 		})}
 		${renderTraitsFieldRow({
 			field: "relationshipToUser",
 			value: traitsDraft.relationshipToUser,
 			rowClass: "pet-console-traits-read__row--block pet-console-field--textarea",
 			hint: "描述角色关系，不用编造真实共同经历。",
-			editor: `<textarea id="console-pet-traits-relationship" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="relationshipToUser" rows="2" placeholder="它和你怎样相处？例如：把你当旅伴，熟悉但不过度亲昵。" disabled>${escapeHtml(traitsDraft.relationshipToUser)}</textarea>${renderTraitsFieldError("relationshipToUser")}`,
+			editor: `<textarea id="console-pet-traits-relationship" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet" data-traits-setting="relationshipToUser" rows="2" placeholder="它和你怎样相处？例如：把你当旅伴，熟悉但不过度亲昵。" disabled>${escapeHtml(traitsDraft.relationshipToUser)}</textarea>${renderTraitsFieldError("relationshipToUser")}`,
 		})}
 	`;
 	const speechFields = `
 		${renderTraitsFieldRow({
 			field: "tone",
 			value: traitsDraft.tone,
-			rowClass: "pet-console-traits-read__row--block pet-console-field--textarea pet-console-traits-field--tone",
+			rowClass: "pet-console-traits-read__row--block pet-console-field--textarea",
 			hint: "口头禅也可以写在这里，例如「交给我吧」。",
-			editor: `<textarea id="console-pet-traits-tone" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="tone" rows="2" placeholder="它怎么说话？例如：说话直爽，偶尔打趣；认真时会讲清楚。" disabled>${escapeHtml(traitsDraft.tone)}</textarea>${renderTraitsFieldError("tone")}`,
+			editor: `<textarea id="console-pet-traits-tone" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet" data-traits-setting="tone" rows="2" placeholder="它怎么说话？例如：说话直爽，偶尔打趣；认真时会讲清楚。" disabled>${escapeHtml(traitsDraft.tone)}</textarea>${renderTraitsFieldError("tone")}`,
 		})}
 		${renderTraitsExampleLinesRow(traitsDraft)}
 	`;
 	const memoryFields = renderTraitsFieldRow({
 		field: "memorySummary",
 		value: traitsDraft.memorySummary,
-		rowClass: "pet-console-traits-read__row--block pet-console-traits-read__row--memory pet-console-field--textarea pet-console-traits-field--memory",
+		rowClass: "pet-console-traits-read__row--block pet-console-traits-read__row--memory pet-console-field--textarea",
 		hint: "只保存在这台电脑上，不随套组分享导出。",
-		editor: `<textarea id="console-pet-traits-memory" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet pet-console-traits-textarea--compact" data-traits-setting="memorySummary" rows="3" placeholder="记录称呼、长期约定或偏好的互动方式。" disabled>${escapeHtml(traitsDraft.memorySummary)}</textarea>${renderTraitsFieldError("memorySummary")}`,
+		editor: `<textarea id="console-pet-traits-memory" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet" data-traits-setting="memorySummary" rows="3" placeholder="记录称呼、长期约定或偏好的互动方式。" disabled>${escapeHtml(traitsDraft.memorySummary)}</textarea>${renderTraitsFieldError("memorySummary")}`,
 	});
 
 	return `

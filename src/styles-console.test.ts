@@ -481,24 +481,23 @@ describe('console styles contract', () => {
 			/color:\s*var\(--pet-ui-accent\);/,
 		]);
 		expectNoRule('.pet-console-traits-avatar-value');
+		// 读态行高跟随内容：各字段只保留宽松行数上限兜底，不再预设最小高度。
 		expectRuleContains('.pet-console-traits-read__row--identity', [
-			/--pet-console-traits-row-clamp:\s*2;/,
-			/--pet-console-traits-row-min-height:\s*calc\(10px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*2\);/,
+			/--pet-console-traits-row-clamp:\s*4;/,
 		]);
 		expectRuleContains('.pet-console-traits-read__row--soul', [
-			/--pet-console-traits-row-clamp:\s*4;/,
-			/--pet-console-traits-row-min-height:\s*calc\(10px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*4\);/,
+			/--pet-console-traits-row-clamp:\s*8;/,
 		]);
 		expectRuleContains('.pet-console-traits-read__row--memory', [
-			/--pet-console-traits-row-clamp:\s*3;/,
-			/--pet-console-traits-row-min-height:\s*calc\(10px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*3\);/,
+			/--pet-console-traits-row-clamp:\s*6;/,
 		]);
+		expect(styles).not.toMatch(/--pet-console-traits-row-min-height:\s*calc/);
 		expect(styles).not.toMatch(/\.pet-console-traits-read__row--(?:soul|memory)\s*\{[^}]*flex:/);
 		expectRuleContains('.pet-console-traits-read__row--block .pet-console-traits-read__value', [
 			/overflow:\s*hidden;/,
 			/display:\s*-webkit-box;/,
 			/-webkit-box-orient:\s*vertical;/,
-			/-webkit-line-clamp:\s*var\(--pet-console-traits-row-clamp,\s*3\);/,
+			/-webkit-line-clamp:\s*var\(--pet-console-traits-row-clamp,\s*4\);/,
 			/white-space:\s*normal;/,
 		]);
 		expectNoRule('.pet-console-traits-read__value--clamped::after');
@@ -595,7 +594,7 @@ describe('console styles contract', () => {
 		// ZP-2026-0097.5 批次 B：traits textarea 外壳 / hover / focus / placeholder 由共享
 		// pet-ui-textarea--quiet 提供，页面只保留领域几何（min/max height、padding、紧凑密度）与 resize。
 		expectRuleContains('.pet-console-traits-form .pet-console-textarea', [
-			/min-height:\s*var\(--pet-console-traits-editor-min-height,\s*66px\);/,
+			/min-height:\s*40px;/,
 			/max-height:\s*240px;/,
 			/padding:\s*8px\s*10px;/,
 			/--pet-ui-control-radius:\s*8px;/,
@@ -614,24 +613,16 @@ describe('console styles contract', () => {
 		expectNoRule('.pet-console-traits-form .pet-console-textarea:hover');
 		expectNoRule('.pet-console-traits-form .pet-console-textarea:focus-visible');
 		expectNoRule('.pet-console-traits-form .pet-console-textarea::placeholder');
-		expectRuleContains('.pet-console-traits-field--identity', [
-			/--pet-console-traits-row-min-height:\s*calc\(10px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*2\);/,
-		]);
-		expectRuleContains('.pet-console-traits-field--soul', [
-			/--pet-console-traits-row-min-height:\s*calc\(10px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*4\);/,
-		]);
-		expectRuleContains('.pet-console-traits-field--memory', [
-			/--pet-console-traits-row-min-height:\s*calc\(10px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*3\);/,
-		]);
+		expectNoRule('.pet-console-traits-field--identity');
+		expectNoRule('.pet-console-traits-field--soul');
+		expectNoRule('.pet-console-traits-field--memory');
+		expectNoRule('.pet-console-traits-field--tone');
 		expectNoRule('.pet-console-traits-form .pet-console-field--textarea:nth-of-type(2)');
-		expectRuleContains('.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--compact', [
-			/--pet-console-traits-editor-min-height:\s*66px;/,
-		]);
-		expectRuleContains('.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--large', [
-			/--pet-console-traits-editor-min-height:\s*98px;/,
-		]);
-		// ZP-2026-0097.5 批次 B：旧 pet-console-textarea--* 兼容 class 全仓退役，
-		// renderer 改用 traits 域尺寸 class + 共享 quiet 变体（traits-panel 测试锁定 DOM）。
+		expectNoRule('.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--compact');
+		expectNoRule('.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--large');
+		expect(styles).not.toMatch(/pet-console-traits-textarea--/);
+		// ZP-2026-0097.5 批次 B：旧 pet-console-textarea--* 兼容 class 全仓退役；
+		// 编辑器最小高度统一为一行，实际高度由内容驱动（traits-panel 测试锁定 DOM）。
 		expect(styles).not.toMatch(/pet-console-textarea--compact/);
 		expect(styles).not.toMatch(/pet-console-textarea--large/);
 		// ZP-2026-0097.5 第二批：pet-console-suite-panel 已无 renderer，配套

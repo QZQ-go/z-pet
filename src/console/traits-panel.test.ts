@@ -213,15 +213,14 @@ describe("traits-panel", () => {
 			throw new Error("Expected pet traits textareas to mount");
 		}
 		expect(soulInput.rows).toBe(4);
-		// ZP-2026-0097.5 批次 B：traits 编辑 textarea 直接消费共享 quiet 变体，
-		// 领域尺寸改用 traits 页面命名；旧 pet-console-textarea--* 兼容 class 退役。
+		// ZP-2026-0097.5 批次 B：traits 编辑 textarea 直接消费共享 quiet 变体；
+		// 编辑器最小高度统一为一行、实际高度由内容驱动，traits 域尺寸 class
+		// 与旧 pet-console-textarea--* 兼容 class 一并退役。
 		for (const textarea of [identityInput, soulInput, preferenceInput]) {
 			expect(textarea.classList.contains("pet-ui-textarea--quiet")).toBe(true);
 			expect(textarea.className).not.toMatch(/pet-console-textarea--/);
+			expect(textarea.className).not.toMatch(/pet-console-traits-textarea--/);
 		}
-		expect(identityInput.classList.contains("pet-console-traits-textarea--compact")).toBe(true);
-		expect(soulInput.classList.contains("pet-console-traits-textarea--large")).toBe(true);
-		expect(preferenceInput.classList.contains("pet-console-traits-textarea--compact")).toBe(true);
 
 		const updates: { field: TraitsField; value: string }[] = [
 			{ field: "name", value: "阿桃" },
@@ -293,25 +292,10 @@ describe("traits-panel", () => {
 		}
 	});
 
-	it("renders full read-only persona fields and clamps them to the available row height", async () => {
+	it("renders full read-only persona fields without JS-driven line clamps", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const getBoundingClientRectSpy = vi
-			.spyOn(HTMLElement.prototype, "getBoundingClientRect")
-			.mockImplementation(function getMockRect(this: HTMLElement) {
-				const classList = this.classList;
-				if (classList.contains("pet-console-traits-read__row--identity")) {
-					return { height: 63 } as DOMRect;
-				}
-				if (classList.contains("pet-console-traits-read__row--soul")) {
-					return { height: 258 } as DOMRect;
-				}
-				if (classList.contains("pet-console-traits-read__row--memory")) {
-					return { height: 102 } as DOMRect;
-				}
-				return { height: 0 } as DOMRect;
-			});
+		vi.stubGlobal("localStorage", storage);
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -330,22 +314,12 @@ describe("traits-panel", () => {
 		expect(soulValue?.classList.contains(
 			"pet-console-traits-read__value--clamped",
 		)).toBe(false);
-		expect(
-			root
-				.querySelector<HTMLElement>(".pet-console-traits-read__row--identity")
-				?.style.getPropertyValue("--pet-console-traits-row-clamp"),
-		).toBe("2");
-		expect(
-			root
-				.querySelector<HTMLElement>(".pet-console-traits-read__row--soul")
-				?.style.getPropertyValue("--pet-console-traits-row-clamp"),
-		).toBe("12");
-		expect(
-			root
-				.querySelector<HTMLElement>(".pet-console-traits-read__row--memory")
-				?.style.getPropertyValue("--pet-console-traits-row-clamp"),
-		).toBe("4");
-		expect(getBoundingClientRectSpy).toHaveBeenCalled();
+		// 长文截断由 CSS 静态行数上限兜底，JS 不再按行高回写 clamp 变量。
+		for (const row of root.querySelectorAll<HTMLElement>(
+			".pet-console-traits-read__row--block",
+		)) {
+			expect(row.style.getPropertyValue("--pet-console-traits-row-clamp")).toBe("");
+		}
 
 		const soulInput = openTraitsFieldEditor(root, "personality");
 		setTraitsInputValue(soulInput, "短人设");

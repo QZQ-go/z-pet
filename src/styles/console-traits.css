@@ -127,19 +127,18 @@
   border-top: 1px solid var(--pet-ui-border);
 }
 
+/* 读态行高跟随内容，不再按字段预设最小行数；各字段只保留宽松的行数上限
+   作为长文兜底，超出部分点击进入编辑即可查看全文。 */
 .pet-console-traits-read__row--identity {
-  --pet-console-traits-row-clamp: 2;
-  --pet-console-traits-row-min-height: calc(10px * 2 + 13px * 1.5 * 2);
+  --pet-console-traits-row-clamp: 4;
 }
 
 .pet-console-traits-read__row--soul {
-  --pet-console-traits-row-clamp: 4;
-  --pet-console-traits-row-min-height: calc(10px * 2 + 13px * 1.5 * 4);
+  --pet-console-traits-row-clamp: 8;
 }
 
 .pet-console-traits-read__row--memory {
-  --pet-console-traits-row-clamp: 3;
-  --pet-console-traits-row-min-height: calc(10px * 2 + 13px * 1.5 * 3);
+  --pet-console-traits-row-clamp: 6;
 }
 
 .pet-console-traits-read__row--block {
@@ -238,11 +237,11 @@
   font-family: var(--pet-ui-font-body);
   font-weight: 400;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--pet-console-traits-row-clamp, 3);
+  -webkit-line-clamp: var(--pet-console-traits-row-clamp, 4);
   white-space: normal;
 }
 
-/* 性格是整段正文：读态保留段落换行与空行，仍按行数截断以维持列表几何。 */
+/* 性格是整段正文：读态保留段落换行与空行，仅在超过宽松上限时按行数截断。 */
 .pet-console-traits-read__row--soul .pet-console-traits-read__value {
   white-space: pre-wrap;
 }
@@ -262,18 +261,6 @@
 
 .pet-console-field--inline + .pet-console-field--inline {
   border-top: 1px solid var(--pet-ui-border);
-}
-
-.pet-console-traits-field--identity {
-  --pet-console-traits-row-min-height: calc(10px * 2 + 13px * 1.5 * 2);
-}
-
-.pet-console-traits-field--soul {
-  --pet-console-traits-row-min-height: calc(10px * 2 + 13px * 1.5 * 4);
-}
-
-.pet-console-traits-field--memory {
-  --pet-console-traits-row-min-height: calc(10px * 2 + 13px * 1.5 * 3);
 }
 
 .pet-console-field--inline .pet-console-field__title {
@@ -362,23 +349,17 @@
 
 /* ZP-2026-0097.5 批次 B：外壳 / hover / focus / placeholder 由共享
    pet-ui-textarea--quiet 提供；本层只保留 traits 的领域几何
-   （min-height / padding / 紧凑密度）与 resize 行为，不再重绘视觉。 */
+   （min-height / padding / 紧凑密度）与 resize 行为，不再重绘视觉。
+   编辑器最小高度收敛为一行：traits-panel 的 syncEditorSize 会按内容
+   自动伸展到 240px 上限，读态与编辑态切换因此不再改变行高。 */
 .pet-console-traits-form .pet-console-textarea {
-  min-height: var(--pet-console-traits-editor-min-height, 66px);
+  min-height: 40px;
   max-height: 240px;
   padding: 8px 10px;
   --pet-ui-control-radius: 8px;
   --pet-ui-control-font-size: 13px;
   line-height: 1.5;
   resize: vertical;
-}
-
-.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--compact {
-  --pet-console-traits-editor-min-height: 66px;
-}
-
-.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--large {
-  --pet-console-traits-editor-min-height: 98px;
 }
 
 .pet-console-traits-name-input {
