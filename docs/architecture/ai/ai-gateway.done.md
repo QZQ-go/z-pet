@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-22（ZP-2026-0129：默认执行收敛到 Pi，自有 native wire 与 WebView AI SDK 执行器退役删除）
-> 更新触发：新增 AI 接入代码、引入外部 Agent/Provider、定义应用级 AI 事件或命令、桌宠套组中的 AI 个性配置或本机凭据边界变化
+> 最后更新：2026-11-02（ZP-2026-0159：图像理解路线快照、附件受控引用与 worker v7）
+> 更新触发：新增 AI 接入代码、引入外部 Agent/Provider、定义应用级 AI 事件或命令、图片输入与委托分析路线、桌宠套组中的 AI 个性配置或本机凭据边界变化
 
 ## 职责
 
@@ -28,7 +28,7 @@
 - `src/ai/pet-action-dispatcher.ts`：provider-neutral `PetActionIntent` 进入运行时前的最小 allowlist / fallback / reject 裁决层；当前不直接执行 Runtime 动作
 - `src/chat/pet-chat-ai-responder.ts`：Chat UI 的 responder，组装 persona / 消息并进入自有轮次边界
 - `src/ai/companion-agent-bridge.ts`、`src/ai/companion-gateway-adapter.ts`：请求内的事件归属与终态过滤，再调用现有 Gateway service；完整框架建设状态见 [companion-chat-framework.done.md](./companion-chat-framework.done.md)
-- ZP-2026-0159（2026-11-01）：`StreamAiTextChatInput.imageAnalysisRoute` 携带发送边界解析的图像理解用途路线快照（`AiImageAnalysisRouteSnapshot`），经 runner 的 `imageAnalysis` 参数冻结到原生 assistant 任务供 `analyze_image` 委托子请求使用；聊天附件投影（`pet-chat-ai-message-projection` + reply-controller）按同一快照在 pixels 与受控 `zpet-attachment:` 引用间选择，图片字节不再进入文本主模型的请求
+- ZP-2026-0159（2026-11-02）：`StreamAiTextChatInput.imageAnalysisRoute` 携带发送边界解析的可选图像理解用途路线快照（`AiImageAnalysisRouteSnapshot`），经 runner 的 `imageAnalysis` 参数冻结到原生 assistant 任务供 `analyze_image` 委托子请求使用；显式支持视觉的主聊天路线可声明 `view_image`，非视觉主聊天路线仅在图像理解用途就绪时声明 `analyze_image`。聊天附件投影（`pet-chat-ai-message-projection` + reply-controller）按同一快照在 pixels 与受控 `zpet-attachment:` 引用间选择，图片字节不进入文本主模型的请求。
 
 这篇文档的作用是继续约束 AI 逻辑不要散落到：
 
@@ -45,7 +45,7 @@
 
 当前默认连接面向主流 provider，新建 AI 配置默认使用 OpenAI 官方 provider 与 `gpt-4o-mini`。`openai-compatible` 仍作为高级用户手动填写兼容 endpoint 的通用入口；OpenCode Go 作为用户可见 service preset 提供固定的 API 根路径、模型推荐和 `x-opencode-session` 协议兼容头，但不新增 provider id，也不读取用户本机 OpenCode 配置文件或 auth store。Gateway 不引入新的 `wecode` provider id；z-pet 的 provider settings、credential store、连接测试和诊断都由 z-pet 自己拥有。
 
-已原生拥有的聊天请求由 Tauri-side `ai_stream_text_chat` 流式命令执行，`ai_complete_text_chat` 保留非流式调用。TypeScript AI Gateway 仍负责 provider 校验、credential 状态判断、vision capability gate 和应用级事件输出。Gateway 输入已经从纯文本扩展为 provider-neutral message parts：`text` part 用于普通聊天，`image` part 用于本轮用户图片附件。Rust 命令从本机 `~/.zpet/credentials.json` 读取 key，并按 `apiFormat` 把聊天、标题、图片、连接 probe 与 auth-status 路由到共享 Pi worker（OpenAI Responses、Chat Completions、Anthropic Messages、Gemini GenerateContent 均由 Pi SDK 转换 wire）；图片 part 经 v6 worker 契约的 `parts` 字段交给 Pi 适配器转换为各家 payload。命令只返回规范化文本、动作建议或脱敏错误对象；错误对象包含 provider-neutral diagnostic summary，例如 provider、model、apiFormat、endpoint kind、redacted baseURL origin、credential source、HTTP status、error kind、failure stage，以及可选 requestId 和 causeCode。Chat UI、Control Surface、Pet Runtime 和桌宠套组都不能读取明文凭据或 provider 原始响应。provider / model / baseURL / apiFormat 这类非敏感设置由 app-scoped AI settings store 保存。后续如迁移到其他隔离执行边界，对外仍应保持同一套应用级事件契约。
+已原生拥有的聊天请求由 Tauri-side `ai_stream_text_chat` 流式命令执行，`ai_complete_text_chat` 保留非流式调用。TypeScript AI Gateway 仍负责 provider 校验、credential 状态判断、vision capability gate 和应用级事件输出。Gateway 输入已经从纯文本扩展为 provider-neutral message parts：`text` part 用于普通聊天，`image` part 用于本轮用户图片附件。Rust 命令从本机 `~/.zpet/credentials.json` 读取 key，并按 `apiFormat` 把聊天、标题、图片、连接 probe 与 auth-status 路由到共享 Pi worker（OpenAI Responses、Chat Completions、Anthropic Messages、Gemini GenerateContent 均由 Pi SDK 转换 wire）；图片 parts 经 v7 worker 契约传入，`imageTools` / `imageAnalysis` 能力位及独立图片 tool-result 通道承载 `view_image` 和受控附件引用读取。`view_image` 交付图片像素供主模型继续看图；`analyze_image` 由原生 broker 通过凭据边界启动关闭工具的受限视觉子请求，返回有界分析文本。命令只返回规范化文本、动作建议或脱敏错误对象；错误对象包含 provider-neutral diagnostic summary，例如 provider、model、apiFormat、endpoint kind、redacted baseURL origin、credential source、HTTP status、error kind、failure stage，以及可选 requestId 和 causeCode。Chat UI、Control Surface、Pet Runtime 和桌宠套组都不能读取明文凭据或 provider 原始响应。provider / model / baseURL / apiFormat 这类非敏感设置由 app-scoped AI settings store 保存。后续如迁移到其他隔离执行边界，对外仍应保持同一套应用级事件契约。
 
 native runner 对未知内部错误码保留受限 causeCode 与合法阶段，UI 类别归为 `unknown`；未分类异常不再自动归为 provider 不可用。每次流式请求尝试的 requestId 同时进入 dispatch trace、native summary 和独立开发日志；重试分配新编号。debug 默认详细采集、release 禁止正文的边界，以及 `ops:chat-diagnostics` 查询入口见 [本机诊断架构](../local-diagnostics.done.md)。这些私有正文不进入 Gateway 对外事件或普通诊断导出。
 

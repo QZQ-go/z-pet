@@ -181,7 +181,7 @@ export function createPiResponsesDiagnosticChecks(diagnostics) {
   return checks;
 }
 
-export function scanPiResponsesSecrets(root, excludedFile, platformArtifactPrefixes = []) {
+export function scanPiResponsesSecrets(root, excludedFile, platformArtifactPrefixes = [], secretValues = [PI_RESPONSES_FIXTURE_TOKEN]) {
   let scannedFiles = 0;
   let scannedBytes = 0;
   const leakedPaths = [];
@@ -203,7 +203,7 @@ export function scanPiResponsesSecrets(root, excludedFile, platformArtifactPrefi
           const size = statSync(path).size;
           if (scannedFiles >= 10_000 || size > 32 * 1024 * 1024 || scannedBytes + size > 256 * 1024 * 1024) throw new Error("scan limit");
           const bytes = readFileSync(path); scannedFiles++; scannedBytes += bytes.length;
-          if (bytes.includes(PI_RESPONSES_FIXTURE_TOKEN)) leakedPaths.push(relative(root, path));
+          if (secretValues.some((secret) => bytes.includes(Buffer.from(secret)))) leakedPaths.push(relative(root, path));
         } catch { unreadablePaths.push(relative(root, path)); }
       } else if (entry.isSymbolicLink()) unreadablePaths.push(relative(root, path));
     }

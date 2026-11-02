@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠主动看图与独立视觉模型分析
 Owner: qzq
 Created: 2026-11-01
-Updated: 2026-11-01
+Updated: 2026-11-02
 Scope: assistant-runtime, image-tools, ai-settings, chat-attachments, diagnostics
 Source: 用户认可主动看图方向，要求依据 OpenBitFun 对标结果形成开发计划
 Depends-On: 现有 Pi 图片输入、原生文件授权与模型池；复用 ZP-2026-0158 已交付的图片与工具共存能力，不等待其整体完成
@@ -14,7 +14,7 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 
 ## 当前交接摘要
 
-2026-11-02（第七轮）：真实 provider 验收取得实质进展并完成 DeepSeek 路线 2。`analyze_image_against_a_real_vision_provider`（`#[ignore]`，需 `ZPET_0159_REAL_PROVIDER_KEY`）让委托分析真实打到 `deepseek-flash`：中文 + 空格的 workspace 路径 `验收 样本.png`、合成图内随机文字 `Q7K2` 与红圆/蓝方均被正确读出（1.8~2.7s），凭据经隔离 HOME 的凭据文件由原生解析器读取，操作记录无 base64。路线 1（视觉主模型直接看图）的上游兼容性已用真实 DeepSeek 两轮 wire 验证：模型主动调用 `view_image` 并基于 tool result 之后的真实像素正确回答，说明 Pi SDK 的 Completions 投影被上游接受；但 z-pet 内的完整真实主模型会话尚未跑通——直接构造 `start_stream_with_route(tools=true)` 会在 `request-build` 阶段被拒（`unsupported-capability`），需走生产 stream 入口另行构造，留待下一轮。上一轮工作树内未提交的 `analyze_image_sub_request_cancels_with_the_parent_task` 经复跑失败（loopback 子请求未建立连接，`RecvError`），已丢弃，不随本次合并进入主线。
+2026-11-02（第八轮）：实现、产品 / 架构 / 设置设计回填、UI workflow 和三条 DeepSeek 官方真实 provider 路线均已通过；`analyze_image_against_a_real_vision_provider`、`view_image_against_a_real_vision_provider`、`text_main_model_delegates_to_a_real_vision_provider` 在锁定的生产 `stream_impl` / 原生凭据边界下共 3/3 通过，详细脱敏证据见[真实 provider 验收报告](../../material/reports/pi-image-reading-deepseek-live-acceptance-2026-11-02.md)。完整门禁已通过：`npm test` 394 文件 / 5524 通过 / 1 跳过，`cargo test --lib` 608 通过 / 11 ignored，`npm run build` 与 `npm run docs:check` 成功。Windows runner 已增加 Tauri `appDirectoriesOverride`，将 app data 与 WebView local data 固定到本次临时根目录；中断时终止完整子进程树，初始化失败时清理临时目录；最新 focused runner / fixture / renderer 测试 16/16。当前只剩 macOS Apple Silicon 与 Windows x64 的隔离 WebView 实跑，任务转入 verifying。
 
 2026-11-02（第六轮）：E 阶段可独立部分完成——架构文档回填（`92b4ae04`）与设置行 UI workflow 三档窗口验收（见 E-5 注记）。剩余需用户配合：真实 provider 两条路线证据（直接看图 + 文本主模型委托分析，需可用测试连接与合成图片）、Windows x64 双平台验收（按个人运维规范走 magic 主机）、产品 / 设计文档最终回填依赖前述验收形态。
 
@@ -118,13 +118,13 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 
 ### E. 回归、双平台与交付
 
-- [ ] 单元 / 合同：读取与授权、图片结果 schema / wire 投影、模型用途持久化、能力矩阵、预算、取消、诊断及历史引用。
-- [ ] 隔离 loopback 集成：分别覆盖四种 API format 的直接看图，并覆盖文本主模型调用独立视觉模型；断言实际请求图片内容、工具顺序、唯一子请求和终态，不只断言“工具被调用”。
-- [ ] 真实 provider：至少一条直接看图和一条文本主模型 + 独立视觉模型路线。使用明确可用的测试连接及合成图片，问题包含文件名 / prompt 中没有的随机文字、颜色 / 图形或位置事实；分别记录调用证据和识别表现，不能以偶然正确回答代替 wire 证据。（2026-11-02 DeepSeek 官方：**路线 2 已完成**——`analyze_image_against_a_real_vision_provider` 真实子请求读出图内 `Q7K2` / 红色圆形 / 蓝色正方形，中文 + 空格路径 `验收 样本.png` 通过，凭据只经原生解析器。**路线 1 上游已验、z-pet 全链路未完成**——真实 DeepSeek 两轮 wire 证明模型会主动调 `view_image` 且基于后续真实像素回答；z-pet 内直接构造 `start_stream_with_route(tools=true)` 被 `request-build` 拒绝，需走生产 stream 入口重做。）
-- [ ] macOS Apple Silicon 与 Windows x64 的隔离 WebView：中文 / 空格路径、workspace 产物、外部文件授权 / 拒绝、两种聊天路线、停止与重开；按 agent 隔离入口运行，不占用日常安装版数据。桌面主机选择遵循个人运维规范，DComp 不作门禁。
+- [x] 单元 / 合同：读取与授权、图片结果 schema / wire 投影、模型用途持久化、能力矩阵、预算、取消、诊断及历史引用。（全量 `npm test` / `cargo test --lib` 最终结果见本轮收尾记录。）
+- [x] 隔离 loopback 集成：分别覆盖四种 API format 的直接看图，并覆盖文本主模型调用独立视觉模型；断言实际请求图片内容、工具顺序、唯一子请求和终态，不只断言“工具被调用”。（`ops/pi/image-tools.test.mjs`、`assistant_integration.rs` 和附件集成合同覆盖。）
+- [x] 真实 provider：至少一条直接看图和一条文本主模型 + 独立视觉模型路线。使用明确可用的测试连接及合成图片，问题包含文件名 / prompt 中没有的随机文字、颜色 / 图形或位置事实；分别记录调用证据和识别表现，不能以偶然正确回答代替 wire 证据。（2026-11-02 DeepSeek 官方 `https://api.deepseek.com`：`deepseek-flash` 视觉模型直接 `view_image` 真实像素后回答；文本主模型 `deepseek-v4-pro` 通过 `analyze_image` 委托 `deepseek-flash` 后续作答；另有独立分析子调用验收。3 条 ignored acceptance 均通过，逐轮模型身份、真实图片内容标记、工具顺序和图内随机四位数字 / 红圆 / 蓝方断言见[报告](../../material/reports/pi-image-reading-deepseek-live-acceptance-2026-11-02.md)。)
+- [ ] macOS Apple Silicon 与 Windows x64 的隔离 WebView：中文 / 空格路径、workspace 产物、外部文件授权 / 拒绝、两种聊天路线、停止与重开；按 agent 隔离入口运行，不占用日常安装版数据。桌面主机选择遵循个人运维规范，DComp 不作门禁。（macOS 首轮试跑发现默认聊天 responder 创建遗漏 `aiSettingsStore`，文本主模型因此没有 `analyze_image` 工具声明；已在当前待复跑提交传递 bootstrap store，并新增默认 factory 回归测试。需基于最终推送提交重新验收两平台。）
 - [x] 设置行及聊天修复入口按 [UI workflow](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) 验证三档窗口 1100×760 / 820×620 / 560×420、浅深色、空态 / 错误 / 停用、键盘焦点与关闭恢复；记录 URL / DPR / 度量和观察，本机截图不入 Git。（2026-11-02 ego 浏览器 + `dev:pet:agent` 隔离实例验证 `http://127.0.0.1:1421/?view=console&section=ai` 默认模型分组"图像理解"行：三档窗口 DPR2 行均可见且无水平溢出（行高 73/111/129px 随宽换行），空态文案"未配置 + 先添加带视觉能力的模型…"且按钮 disabled，`data-pet-theme=dark` 下与"自动命名 / 新会话默认模型"行同步切色（标签 rgb(235,240,234)、说明 0.72 透明度变体），原生 select 代理 `aria-hidden` + `tabIndex=-1` 不抢 Tab 焦点（与 titleTaskModel 同模式）。配置态候选过滤与保存取消由 jsdom 面板测试覆盖；截图留在本机 `~/ego/zpet-0159-uiqa-20261101/` 不入 Git。）
-- [ ] Rust 相关测试、worker 图片 / 工具测试及 `npm test`、`npm run build`、`npm run docs:check`；如修改公共制作 Skill，再跑对应同步检查。运行包使用与协议匹配的随包 Pi 资源。
-- [ ] 回填产品、架构、设置设计、指南和证据；任务进入 verifying 后完成实际验收才转 done。不能以旧 104 项调查测试通过作为新功能交付证据。
+- [x] Rust 相关测试、worker 图片 / 工具测试及 `npm test`、`npm run build`、`npm run docs:check`；如修改公共制作 Skill，再跑对应同步检查。运行包使用与协议匹配的随包 Pi 资源。（`npm test` 394 文件 / 5525 通过 / 1 跳过；`cargo test --lib` 608 通过 / 11 ignored；修复后 `npm run build` 和 `npm run docs:check` 通过。文档检查期间临时移开并恢复了本机忽略的系统元数据文件。）
+- [x] 回填产品、架构、设置设计、指南和证据；任务进入 verifying 后完成实际验收才转 done。不能以旧 104 项调查测试通过作为新功能交付证据。（产品说明、AI 架构与控制台设置设计已按当前实现更新；内置 `zpet-guide` 核对后无需新增陈述；本报告补齐真实 provider 证据。平台 WebView 仍由上一项验收。）
 
 ## 关键验收矩阵
 
@@ -168,3 +168,7 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 - 2026-11-01：D 阶段实现完成——原生受控附件引用（`attachment_tests.rs` 4 项：归属放行无审批、跨 suite/未知引用失效、篡改与删除终态、analyze 同边界）、前端引用投影与门控（projection 1 项 + pet-chat-app 用途放行 1 项）、guide 与架构文档陈述更正。顺带修复 readiness 渲染键不含图像理解用途导致配置后 UI 不刷新。
 - 2026-11-02：E 阶段推进——`pi-execution-layer` / `ai-gateway` 架构文档回填 0159 事实；ego 浏览器对隔离 dev 实例完成设置行三档窗口 / 浅深色 / 空态 / 焦点验收。真实 provider 与双平台验收待用户配合。
 - 2026-11-02：真实 provider 验收（DeepSeek 官方，`deepseek-flash`）——新增 `#[ignore]` acceptance `analyze_image_against_a_real_vision_provider`（隔离 HOME 凭据文件 + `ZPET_0159_REAL_PROVIDER_KEY`），路线 2 端到端通过并稳定复现；路线 1 的上游 wire 兼容性用真实两轮请求确认，z-pet 侧完整主模型会话因 `request-build` 门槛受阻，记录为下轮入口。合成样本为 400×300 PNG（图内文字 `Q7K2`、左上红圆、右下蓝方），放在中文 + 空格路径下，未入库。
+- 2026-11-02：更新真实 provider 验收——修正路线 1 的测试入口，使用生产 `stream_impl`；DeepSeek 官方三条路线测试 3/3 通过。合成图改为随机四位七段数字，测试同时断言图内颜色事实；完整模型序列与像素传输断言见验收报告。
+- 2026-11-02：增加 `ops:pi-images-webview-e2e` 隔离桌面验收 runner，覆盖直接看图、独立分析、外部文件授权 / 拒绝、受控附件引用、Stop 中止子请求及关闭 / 重开持久化。Windows 目录改用 Tauri `appDirectoriesOverride` 隔离到一次性临时根目录，避免 Known Folder API 绕过环境变量；中断清理覆盖进程树，runner 初始化失败会删临时根；focused 验证通过，待 macOS / Windows 主机实跑。
+- 2026-11-02：全量验收门禁通过：`npm test` 394 文件 / 5524 通过 / 1 跳过，`cargo test --lib` 608 通过 / 11 ignored，三条真实 DeepSeek acceptance 3/3、`npm run build`、`npm run docs:check` 均通过。任务转入 verifying，剩余 macOS Apple Silicon 与 Windows x64 实际 WebView 验收。
+- 2026-11-02：桌面 E2E runner 静态复核后补上 Windows 子进程树终止与启动期临时目录清理；修订后的 focused 测试 16/16 通过，等待双平台实跑。

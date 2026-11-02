@@ -13,6 +13,7 @@ use std::{
         Arc, Mutex,
     },
     thread,
+    time::{SystemTime, UNIX_EPOCH},
 };
 use tauri::ipc::InvokeResponseBody;
 
@@ -780,7 +781,10 @@ async fn view_image_reads_workspace_png_and_returns_the_bounded_image_frame() {
     fs::create_dir_all(workspace_png.parent().unwrap()).unwrap();
     let mut png_bytes = Vec::new();
     image::DynamicImage::ImageRgb8(png)
-        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .write_to(
+            &mut std::io::Cursor::new(&mut png_bytes),
+            image::ImageFormat::Png,
+        )
         .unwrap();
     fs::write(&workspace_png, &png_bytes).unwrap();
     let stream = pi_transport::tests::tool_fixture(
@@ -856,7 +860,10 @@ async fn analyze_image_without_a_route_fails_with_one_terminal_code() {
     fs::create_dir_all(workspace_png.parent().unwrap()).unwrap();
     let mut png_bytes = Vec::new();
     image::DynamicImage::ImageRgb8(png)
-        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .write_to(
+            &mut std::io::Cursor::new(&mut png_bytes),
+            image::ImageFormat::Png,
+        )
         .unwrap();
     fs::write(&workspace_png, &png_bytes).unwrap();
     let stream = pi_transport::tests::tool_fixture(
@@ -929,7 +936,10 @@ async fn analyze_image_delegates_to_the_frozen_vision_route() {
     fs::create_dir_all(workspace_png.parent().unwrap()).unwrap();
     let mut png_bytes = Vec::new();
     image::DynamicImage::ImageRgb8(png)
-        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .write_to(
+            &mut std::io::Cursor::new(&mut png_bytes),
+            image::ImageFormat::Png,
+        )
         .unwrap();
     fs::write(&workspace_png, &png_bytes).unwrap();
     let provider = crate::commands::ai::loopback_tests::serve(|socket| {
@@ -986,11 +996,17 @@ async fn analyze_image_delegates_to_the_frozen_vision_route() {
     // The loopback provider saw the delegated sub-request: analysis model,
     // bounded pixel data as a data URL, and no credential header (none policy).
     let (headers, body) = provider.request.recv().unwrap();
-    assert!(headers.starts_with("post /v1/chat/completions "), "{headers}");
+    assert!(
+        headers.starts_with("post /v1/chat/completions "),
+        "{headers}"
+    );
     assert!(!headers.contains("authorization:"));
     assert_eq!(body["model"], "vision-fixture");
     let wire = body.to_string();
-    assert!(wire.contains("data:image/png;base64,"), "missing image data URL");
+    assert!(
+        wire.contains("data:image/png;base64,"),
+        "missing image data URL"
+    );
     // The analysis text returns to the model and the audit journal stays
     // metadata-only (no pixel data anywhere in the snapshot).
     let mut text = String::new();
@@ -1008,6 +1024,158 @@ async fn analyze_image_delegates_to_the_frozen_vision_route() {
     assert!(!snapshot.to_string().contains("base64"));
     drop(guard);
     fs::remove_dir_all(app).unwrap();
+}
+
+fn make_real_provider_image() -> (Vec<u8>, String) {
+    let code = format!(
+        "{:04}",
+        (SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock must be after UNIX epoch")
+            .as_nanos()
+            % 10_000) as u16
+    );
+    let mut image = image::RgbImage::from_pixel(600, 400, image::Rgb([255, 255, 255]));
+
+    // The red circle and blue square are deliberately far apart from the code.
+    for y in 68..=148 {
+        for x in 30..=110 {
+            let dx = x as i32 - 70;
+            let dy = y as i32 - 108;
+            if dx * dx + dy * dy <= 40 * 40 {
+                image.put_pixel(x, y, image::Rgb([220, 20, 30]));
+            }
+        }
+    }
+    for y in 280..375 {
+        for x in 475..570 {
+            image.put_pixel(x, y, image::Rgb([20, 70, 220]));
+        }
+    }
+    let segments: [&[char]; 10] = [
+        &['a', 'b', 'c', 'd', 'e', 'f'],
+        &['b', 'c'],
+        &['a', 'b', 'g', 'e', 'd'],
+        &['a', 'b', 'g', 'c', 'd'],
+        &['f', 'g', 'b', 'c'],
+        &['a', 'f', 'g', 'c', 'd'],
+        &['a', 'f', 'g', 'e', 'c', 'd'],
+        &['a', 'b', 'c'],
+        &['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+        &['a', 'b', 'c', 'd', 'f', 'g'],
+    ];
+    let start_x = 130;
+    let start_y = 125;
+    let digit_width = 70;
+    let digit_height = 140;
+    let thickness = 16;
+    let gap = 18;
+    for (index, digit) in code
+        .bytes()
+        .map(|digit| (digit - b'0') as usize)
+        .enumerate()
+    {
+        let x = start_x + index as u32 * (digit_width + gap);
+        let draw = |image: &mut image::RgbImage, segment: char| {
+            let (left, top, right, bottom) = match segment {
+                'a' => (
+                    x + thickness,
+                    start_y,
+                    x + digit_width - thickness,
+                    start_y + thickness,
+                ),
+                'g' => (
+                    x + thickness,
+                    start_y + digit_height / 2 - thickness / 2,
+                    x + digit_width - thickness,
+                    start_y + digit_height / 2 + thickness / 2,
+                ),
+                'd' => (
+                    x + thickness,
+                    start_y + digit_height - thickness,
+                    x + digit_width - thickness,
+                    start_y + digit_height,
+                ),
+                'f' => (
+                    x,
+                    start_y + thickness,
+                    x + thickness,
+                    start_y + digit_height / 2 - thickness / 2,
+                ),
+                'b' => (
+                    x + digit_width - thickness,
+                    start_y + thickness,
+                    x + digit_width,
+                    start_y + digit_height / 2 - thickness / 2,
+                ),
+                'e' => (
+                    x,
+                    start_y + digit_height / 2 + thickness / 2,
+                    x + thickness,
+                    start_y + digit_height - thickness,
+                ),
+                'c' => (
+                    x + digit_width - thickness,
+                    start_y + digit_height / 2 + thickness / 2,
+                    x + digit_width,
+                    start_y + digit_height - thickness,
+                ),
+                _ => unreachable!(),
+            };
+            for y in top..bottom {
+                for x in left..right {
+                    image.put_pixel(x, y, image::Rgb([15, 15, 15]));
+                }
+            }
+        };
+        for &segment in segments[digit] {
+            draw(&mut image, segment);
+        }
+    }
+
+    let mut bytes = Vec::new();
+    image::DynamicImage::ImageRgb8(image)
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
+        .expect("synthetic image encodes as PNG");
+    (bytes, code)
+}
+
+fn real_provider_requests(path: &Path) -> Vec<Value> {
+    fn collect(path: &Path, rows: &mut Vec<Value>) {
+        for entry in fs::read_dir(path).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                collect(&path, rows);
+            } else if path
+                .extension()
+                .is_some_and(|extension| extension == "jsonl")
+            {
+                for line in fs::read_to_string(path).unwrap().lines() {
+                    let row: Value = serde_json::from_str(line).unwrap();
+                    if row["data"]["stage"] == "provider.request" {
+                        rows.push(row);
+                    }
+                }
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    collect(path, &mut rows);
+    rows.into_iter()
+        .map(|row| row["data"]["detail"]["body"].clone())
+        .collect()
+}
+
+fn contains_image_code(answer: &str, expected_code: &str) -> bool {
+    // A model may render the four characters as “2、5、E、8”.
+    answer
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect::<String>()
+        .contains(expected_code)
 }
 
 /// ZP-2026-0159 E: the delegated analysis against a real vision provider.
@@ -1070,18 +1238,13 @@ async fn analyze_image_against_a_real_vision_provider() {
     // through a shell or lose the identity of the file it authorized.
     let workspace_png = guard.workspace_path().join("验收 样本.png");
     fs::create_dir_all(workspace_png.parent().unwrap()).unwrap();
-    let image_bytes = match fixture_image {
-        Some(path) => fs::read(&path).expect("ZPET_0159_REAL_PROVIDER_IMAGE must be readable"),
-        None => {
-            let png = image::RgbImage::from_fn(32, 24, |x, y| {
-                image::Rgb([(x % 256) as u8, (y % 256) as u8, 128])
-            });
-            let mut bytes = Vec::new();
-            image::DynamicImage::ImageRgb8(png)
-                .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
-                .unwrap();
-            bytes
-        }
+    let (image_bytes, expected_code) = match fixture_image {
+        Some(path) => (
+            fs::read(&path).expect("ZPET_0159_REAL_PROVIDER_IMAGE must be readable"),
+            std::env::var("ZPET_0159_REAL_PROVIDER_EXPECTED_CODE")
+                .expect("set ZPET_0159_REAL_PROVIDER_EXPECTED_CODE with a custom image"),
+        ),
+        None => make_real_provider_image(),
     };
     fs::write(&workspace_png, &image_bytes).unwrap();
 
@@ -1099,7 +1262,7 @@ async fn analyze_image_against_a_real_vision_provider() {
         "analyze-image",
         serde_json::json!({
             "path": "验收 样本.png",
-            "prompt": "这张图中间那行黑色字符是什么？左上角和右下角各是什么颜色、什么形状？只回答这些事实。",
+            "prompt": format!("这张图中央的四位黑色字符是什么？左上角圆形和右下角方形分别是什么颜色？只回答这些事实。"),
         }),
         true,
     )
@@ -1113,7 +1276,6 @@ async fn analyze_image_against_a_real_vision_provider() {
         sender.send(serde_json::from_str(&body).unwrap()).unwrap();
         Ok(())
     });
-    let started = std::time::Instant::now();
     let home_override = HomeOverride::set(home_root.path());
     let forwarded = tokio::time::timeout(
         Duration::from_secs(120),
@@ -1127,7 +1289,6 @@ async fn analyze_image_against_a_real_vision_provider() {
     )
     .await
     .expect("real-provider delegation timed out");
-    let elapsed = started.elapsed();
     forwarded.unwrap();
     drop(home_override);
     guard.finish("completed");
@@ -1139,14 +1300,12 @@ async fn analyze_image_against_a_real_vision_provider() {
         }
     }
     let analysis = text.trim().to_string();
-    eprintln!("real-provider analysis ({elapsed:?}): {analysis}");
-
     // The provider must have answered from the pixels: the character string
     // exists only inside the image, never in the prompt or the file name.
     assert!(!analysis.is_empty(), "analysis must not be empty");
     assert!(
-        analysis.to_uppercase().contains("Q7K2"),
-        "analysis must read the in-image characters, got: {analysis}"
+        contains_image_code(&analysis, &expected_code),
+        "analysis must read the in-image characters (expected {expected_code}), got: {analysis}"
     );
     assert!(
         analysis.contains("红") && analysis.contains("蓝"),
@@ -1163,6 +1322,317 @@ async fn analyze_image_against_a_real_vision_provider() {
         "image bytes must never reach the audit journal"
     );
     drop(guard);
+    fs::remove_dir_all(app).unwrap();
+}
+
+/// ZP-2026-0159 E: the production stream entry with a vision main model.
+/// This proves the model chooses `view_image`, then answers from image pixels.
+#[tokio::test]
+#[ignore = "acceptance: real vision provider; requires ZPET_0159_REAL_PROVIDER_KEY"]
+async fn view_image_against_a_real_vision_provider() {
+    let Ok(key) = std::env::var("ZPET_0159_REAL_PROVIDER_KEY") else {
+        eprintln!("ZPET_0159_REAL_PROVIDER_KEY is not set; skipping real-provider acceptance");
+        return;
+    };
+    let base_url = std::env::var("ZPET_0159_REAL_PROVIDER_BASE_URL")
+        .unwrap_or_else(|_| "https://api.deepseek.com".to_string());
+    let model_id = std::env::var("ZPET_0159_REAL_PROVIDER_MODEL")
+        .unwrap_or_else(|_| "deepseek-flash".to_string());
+    let fixture_image = std::env::var("ZPET_0159_REAL_PROVIDER_IMAGE").ok();
+    let pi_resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
+    pi_runtime::use_test_resources(pi_resources);
+
+    let home_root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+    let credential_dir = home_root.path().join(".zpet");
+    fs::create_dir_all(&credential_dir).unwrap();
+    let credential_path = credential_dir.join("credentials.json");
+    let credential_ref = "ai-connection:0159-real-provider";
+    fs::write(
+        &credential_path,
+        serde_json::json!({
+            "version": 1u8,
+            "providers": {
+                credential_ref: { "type": "apiKey", "value": key },
+            },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&credential_dir, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(&credential_path, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+
+    let root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+    let app = root.path().canonicalize().unwrap();
+    let mut guard = assistant::begin_task_at(
+        &app,
+        "image-pet",
+        "real-provider-view-question",
+        "pet-chat",
+        "只读查看工作区中的验收图片",
+    )
+    .unwrap();
+    let workspace_png = guard.workspace_path().join("验收 样本.png");
+    fs::create_dir_all(workspace_png.parent().unwrap()).unwrap();
+    let (image_bytes, expected_code) = match fixture_image {
+        Some(path) => (
+            fs::read(&path).expect("ZPET_0159_REAL_PROVIDER_IMAGE must be readable"),
+            std::env::var("ZPET_0159_REAL_PROVIDER_EXPECTED_CODE")
+                .expect("set ZPET_0159_REAL_PROVIDER_EXPECTED_CODE with a custom image"),
+        ),
+        None => make_real_provider_image(),
+    };
+    fs::write(&workspace_png, &image_bytes).unwrap();
+
+    let (_sender, mut cancel) = watch::channel(false);
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let channel = Channel::new(move |body| {
+        let InvokeResponseBody::Json(body) = body else {
+            panic!("expected JSON");
+        };
+        sender.send(serde_json::from_str(&body).unwrap()).unwrap();
+        Ok(())
+    });
+    let home_override = HomeOverride::set(home_root.path());
+    let message = AiTextOnlyChatMessage {
+        role: "user".into(),
+        content: "只读任务。请直接调用 view_image，path=验收 样本.png，不必列目录。工具会给你实际像素，返回后直接用中文回答图像中央四位黑色字符、左上圆形和右下方形的颜色；不要执行其他工具或命令，也不要联网。".into(),
+        parts: vec![],
+    };
+    let trace_root = app.join("diagnostics");
+    let trace = crate::commands::ai::chat_diagnostics::ChatTrace::at_root(
+        Some(&trace_root),
+        "real-provider-view-question",
+        Default::default(),
+        Some("image-pet"),
+        "openai-compatible",
+        &model_id,
+    );
+    let result = trace
+        .scope(tokio::time::timeout(
+            Duration::from_secs(120),
+            super::super::stream_impl(
+                &mut cancel,
+                &channel,
+                "real-provider-view-question",
+                "openai-compatible".into(),
+                model_id.clone(),
+                Some("openai-chat-completions".into()),
+                Some(credential_ref.into()),
+                Some("required".into()),
+                Some(base_url),
+                false,
+                vec![message],
+                Some(&mut guard),
+                false,
+                false,
+                None,
+                Some(true),
+                false,
+            ),
+        ))
+        .await;
+    result
+        .expect("real-provider direct image stream timed out")
+        .unwrap();
+    trace.finish(&Ok(()));
+    let requests = real_provider_requests(&trace_root);
+    assert_eq!(requests.len(), 2, "one tool call requires two model turns");
+    assert!(requests.iter().all(|body| body["model"] == model_id));
+    assert!(requests[0]["tools"].to_string().contains("view_image"));
+    assert!(!requests[0].to_string().contains("image-content"));
+    assert!(requests[1].to_string().contains("image-content"));
+    assert_eq!(
+        requests[1]["messages"].as_array().unwrap().last().unwrap()["role"],
+        "user"
+    );
+    drop(home_override);
+    guard.finish("completed");
+
+    let mut answer = String::new();
+    while let Ok(event) = events.try_recv() {
+        if let Some(delta) = event["delta"].as_str() {
+            answer.push_str(delta);
+        }
+    }
+    assert!(
+        contains_image_code(&answer, &expected_code),
+        "answer must read image-only code (expected {expected_code}), got: {answer}"
+    );
+    assert!(
+        answer.contains("红") && answer.contains("蓝"),
+        "answer must identify the image colors, got: {answer}"
+    );
+    assert_eq!(
+        fs::read(&workspace_png).unwrap(),
+        image_bytes,
+        "image file must remain unchanged"
+    );
+
+    let snapshot = serde_json::to_value(assistant::test_snapshot(&app, "image-pet")).unwrap();
+    let operations = snapshot["tasks"][0]["operations"].as_array().unwrap();
+    assert_eq!(operations.len(), 1);
+    assert_eq!(operations[0]["tool"], "view_image");
+    assert_eq!(operations[0]["ok"], true);
+    assert!(!snapshot.to_string().contains("base64"));
+    fs::remove_dir_all(app).unwrap();
+}
+
+/// ZP-2026-0159 E: a text-only main model delegates the image to the
+/// configured vision route, then continues with the main model's answer.
+#[tokio::test]
+#[ignore = "acceptance: real text + vision providers; requires ZPET_0159_REAL_PROVIDER_KEY"]
+async fn text_main_model_delegates_to_a_real_vision_provider() {
+    let Ok(key) = std::env::var("ZPET_0159_REAL_PROVIDER_KEY") else {
+        eprintln!("ZPET_0159_REAL_PROVIDER_KEY is not set; skipping real-provider acceptance");
+        return;
+    };
+    let base_url = std::env::var("ZPET_0159_REAL_PROVIDER_BASE_URL")
+        .unwrap_or_else(|_| "https://api.deepseek.com".to_string());
+    let vision_model = std::env::var("ZPET_0159_REAL_PROVIDER_MODEL")
+        .unwrap_or_else(|_| "deepseek-flash".to_string());
+    let text_model = std::env::var("ZPET_0159_REAL_PROVIDER_TEXT_MODEL")
+        .unwrap_or_else(|_| "deepseek-v4-pro".to_string());
+    let pi_resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
+    pi_runtime::use_test_resources(pi_resources);
+
+    let home_root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+    let credential_dir = home_root.path().join(".zpet");
+    fs::create_dir_all(&credential_dir).unwrap();
+    let credential_ref = "ai-connection:0159-real-provider";
+    let credential_path = credential_dir.join("credentials.json");
+    fs::write(
+        &credential_path,
+        serde_json::json!({"version": 1u8, "providers": {
+            credential_ref: { "type": "apiKey", "value": key },
+        }})
+        .to_string(),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&credential_dir, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(&credential_path, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+
+    let root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+    let app = root.path().canonicalize().unwrap();
+    let mut guard = assistant::begin_task_at(
+        &app,
+        "image-pet",
+        "real-provider-delegated-question",
+        "pet-chat",
+        "只读分析工作区中的验收图片",
+    )
+    .unwrap();
+    let workspace_png = guard.workspace_path().join("验收 样本.png");
+    fs::create_dir_all(workspace_png.parent().unwrap()).unwrap();
+    let (image_bytes, expected_code) = make_real_provider_image();
+    fs::write(&workspace_png, &image_bytes).unwrap();
+    guard.set_image_analysis(Some(crate::commands::ai::ImageAnalysisRoute {
+        provider_id: "openai-compatible".into(),
+        model_id: vision_model.clone(),
+        api_format: "openai-chat-completions".into(),
+        base_url: Some(base_url.clone()),
+        service_preset_id: None,
+        credential_policy: Some("required".into()),
+        credential_ref: Some(credential_ref.into()),
+    }));
+
+    let (_sender, mut cancel) = watch::channel(false);
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let channel = Channel::new(move |body| {
+        let InvokeResponseBody::Json(body) = body else {
+            panic!("expected JSON");
+        };
+        sender.send(serde_json::from_str(&body).unwrap()).unwrap();
+        Ok(())
+    });
+    let home_override = HomeOverride::set(home_root.path());
+    let message = AiTextOnlyChatMessage {
+        role: "user".into(),
+        content: "只读任务。请分析工作区中的图片“验收 样本.png”，不必列目录。你不能直接看图，请调用 analyze_image；分析返回后直接用中文回答图像中央四位黑色字符、左上圆形和右下方形的颜色。不要执行其他工具或命令，也不要联网。".into(),
+        parts: vec![],
+    };
+    let trace_root = app.join("diagnostics");
+    let trace = crate::commands::ai::chat_diagnostics::ChatTrace::at_root(
+        Some(&trace_root),
+        "real-provider-delegated-question",
+        Default::default(),
+        Some("image-pet"),
+        "openai-compatible",
+        &text_model,
+    );
+    trace
+        .scope(tokio::time::timeout(
+            Duration::from_secs(120),
+            super::super::stream_impl(
+                &mut cancel,
+                &channel,
+                "real-provider-delegated-question",
+                "openai-compatible".into(),
+                text_model.clone(),
+                Some("openai-chat-completions".into()),
+                Some(credential_ref.into()),
+                Some("required".into()),
+                Some(base_url),
+                false,
+                vec![message],
+                Some(&mut guard),
+                false,
+                false,
+                None,
+                Some(false),
+                true,
+            ),
+        ))
+        .await
+        .expect("real-provider delegated stream timed out")
+        .unwrap();
+    trace.finish(&Ok(()));
+    let requests = real_provider_requests(&trace_root);
+    assert_eq!(requests.len(), 3, "main → one analysis → main");
+    assert_eq!(requests[0]["model"], text_model);
+    assert_eq!(requests[1]["model"], vision_model);
+    assert_eq!(requests[2]["model"], text_model);
+    assert!(requests[0]["tools"].to_string().contains("analyze_image"));
+    assert!(!requests[0].to_string().contains("image-content"));
+    assert!(requests[1].to_string().contains("image-content"));
+    assert!(requests[1].get("tools").is_none());
+    assert!(!requests[2].to_string().contains("image-content"));
+    assert!(requests[2].to_string().contains("analyzed"));
+    drop(home_override);
+    guard.finish("completed");
+
+    let mut answer = String::new();
+    while let Ok(event) = events.try_recv() {
+        if let Some(delta) = event["delta"].as_str() {
+            answer.push_str(delta);
+        }
+    }
+    assert!(
+        contains_image_code(&answer, &expected_code),
+        "main model must use delegated image facts (expected {expected_code}), got: {answer}"
+    );
+    assert!(
+        answer.contains("红") && answer.contains("蓝"),
+        "main model must preserve delegated colours, got: {answer}"
+    );
+    assert_eq!(
+        fs::read(&workspace_png).unwrap(),
+        image_bytes,
+        "image file must remain unchanged"
+    );
+    let snapshot = serde_json::to_value(assistant::test_snapshot(&app, "image-pet")).unwrap();
+    let operations = snapshot["tasks"][0]["operations"].as_array().unwrap();
+    assert_eq!(operations.len(), 1);
+    assert_eq!(operations[0]["tool"], "analyze_image");
+    assert_eq!(operations[0]["ok"], true);
+    assert!(!snapshot.to_string().contains("base64"));
     fs::remove_dir_all(app).unwrap();
 }
 

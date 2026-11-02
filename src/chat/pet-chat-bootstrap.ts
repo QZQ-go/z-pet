@@ -90,6 +90,7 @@ export interface MountDefaultPetChatAppResult {
 
 	async function createLazyDefaultPetChatAiResponder(
 		aiSettings: AiSettingsSnapshot,
+		aiSettingsStore: AiSettingsStore | undefined,
 		preferencesService?: PetPreferencesRepositoryService,
 		installedAssetRegistry?: InstalledAssetRegistry,
 		credentialStore?: AiCredentialStore,
@@ -102,6 +103,7 @@ export interface MountDefaultPetChatAppResult {
 
 		return createDefaultPetChatAiResponder({
 			aiSettings,
+			aiSettingsStore,
 			credentialStore,
 			petPreferencesSnapshot,
 			installedAssetRegistry,
@@ -308,6 +310,7 @@ export async function mountDefaultPetChatApp(
 			? options.createResponder(settings)
 			: createLazyDefaultPetChatAiResponder(
 					settings,
+					aiSettingsStore,
 					preferencesService,
 					options.installedAssetRegistry,
 					aiCredentialStore,

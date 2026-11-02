@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-23（AI 设置外部写入接纳与信号式重载 ZP-2026-0139）
-> 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
+> 最后更新：2026-11-02（ZP-2026-0159：图像理解用途与显式视觉路由）
+> 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、图像理解、诊断字段或配置归属变化
 
 ## 职责
 
@@ -38,7 +38,7 @@ Catalog 必须提供 provider preset 的 `defaultApiFormat` 和 `supportedApiFor
 
 当前结构化动作能力的事实来源是 `resolveAiModelRoute(...).toolCalls`，当前产品运行时是否真正发送 / 消费 provider tool-call 的事实来源是 `AI_PET_ACTION_TOOL_CALLS_ENABLED`。Provider catalog 的 `phaseOne.toolCalls` 只描述 provider 默认路线是否已经接入 tool-call 切片；同一个 provider 显式切到 `ai-sdk-adapter-fallback` 时不能自动继承 native 能力，必须按 route 结果展示。当前 OpenAI 官方 provider 与 OpenRouter 的默认 SDK fallback route 保留结构化 AI 动作能力，Anthropic / Gemini 显式 SDK fallback 仍显示为不支持结构化动作建议。MVP 前基础表情反馈优先通过 assistant emoji 情绪路由实现，因此 route-level `toolCalls: false` 不应被解释为“桌宠完全不会有表情”，而只是“当前连接不支持结构化 tool-call 动作建议”；route-level `toolCalls: true` 也应叠加显示“运行时暂未启用”。
 
-route-level 视觉能力（ZP-2026-0088）同样只承认显式事实：`resolveAiModelRoute(...).vision` 为 true 的唯一依据是连接模型 metadata 的 `supportsVision === true`（远端发现或等价的显式确认）。z-pet 不再从模型名（如 `gpt-4o` / `gpt-4.1` / `gpt-5` 前缀）推断视觉能力；能力未知一律保守解析为 false，图片附件保持阻断与可恢复提示。上游 `/models` 列表本身也不代表账号权限或真实可用，模型 ID、权限、上下文与工具能力的 unknown 状态必须在 UI 显式表达，不能为了让发送顺利而静默放行图片或工具请求。
+route-level 视觉能力（ZP-2026-0088）同样只承认显式事实：`resolveAiModelRoute(...).vision` 为 true 的唯一依据是连接模型 metadata 的 `supportsVision === true`（远端发现或等价的显式确认）。z-pet 不再从模型名（如 `gpt-4o` / `gpt-4.1` / `gpt-5` 前缀）推断视觉能力；能力未知一律保守解析为 false，主模型直接收图路线不放行。聊天附件仍可经独立的 `imageUnderstandingModel` 用途处理：该用途必须显式选择已启用且支持视觉的模型，且本轮主路线具备工具调用能力；未配置可用路线时，发送门控保留附件草稿并给出修复方向。上游 `/models` 列表本身不代表账号权限或真实可用，模型 ID、权限、上下文与工具能力的 unknown 状态必须在 UI 显式表达，不能为了让发送顺利而静默放行图片或工具请求。
 
 ### App-scoped Provider Settings
 
@@ -50,6 +50,7 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 - 每条 AI 连接 / 共享服务账号下的模型集合；UI 新建账号生成独立 id 与 `credentialRef`，只有用户显式选择已保存服务时才合并模型，不按品牌、名称、地址或模型 ID 猜测账号身份
 - 每条连接的测试模型 `modelId`；它用于连接表单和测试，不决定当前聊天模型。`modelIds` 保留兼容投影，`models: AiConnectionModel[]` 保存来源、`added` 成员资格、启用状态、展示名、远端发现能力、最近发现时间和可选模型级 `apiFormat`。已添加停用项为 `added: true, enabled: false`；未添加候选为 `added: false`。无标记旧配置只以原启用状态恢复成员，显式空模型数组是权威，不再从 legacy ID 补回。零模型服务和凭据可保留；备份读取遵守同一规则（ZP-2026-0127）。
 - 新会话默认模型 `defaultChatModel` 与最近使用模型 `lastUsedModel`，均使用 `{ configurationId, modelId }` 引用，不能只按 provider 或模型字符串识别；具体会话的 `modelSelection` 由聊天历史域持久化
+- 可选图像理解用途 `imageUnderstandingModel`，使用 `{ configurationId, modelId }` 引用，默认未配置；只接受已启用且模型 metadata 显式标记 `supportsVision === true` 的成员，不按名称猜测，也不修改当前聊天模型选择
 - OpenAI-compatible 自定义 API 根路径
 - 当前配置解析出的 `apiFormat` 或用于迁移旧配置的格式推断结果
 - 当前连接的 `credentialRef`；应用保存的 key 使用连接级 `ai-connection:<connectionId>`，旧 provider id key 仅作为兼容迁移 fallback

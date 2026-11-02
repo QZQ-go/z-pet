@@ -113,6 +113,11 @@ export function mergeAiSettingsStates(
 			diskState.modelSelectionInitialized,
 		),
 		titleTaskModel: preferred(pendingState.titleTaskModel, baselineState.titleTaskModel, diskState.titleTaskModel),
+		imageUnderstandingModel: preferred(
+			pendingState.imageUnderstandingModel,
+			baselineState.imageUnderstandingModel,
+			diskState.imageUnderstandingModel,
+		),
 	});
 }
 
