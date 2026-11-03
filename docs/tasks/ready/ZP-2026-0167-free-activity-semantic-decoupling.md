@@ -1,0 +1,176 @@
+ID: ZP-2026-0167
+Kind: maintenance
+Priority: P1
+Title: 自由活动动作组中性化与角色语义解耦
+Owner: qzq
+Created: 2026-11-03
+Updated: 2026-11-03
+Scope: action-editor, runtime, ai-action, suite-package, authoring-toolchain
+Source: 用户要求消除手机/冰棍等默认动作对后续角色的语义固化，并形成可实施任务
+Depends-On: ZP-2026-0152 已交付的 canonical 构包与校验能力；ZP-2026-0156 已交付的制作 skill 同源分发
+Related: docs/draft/free-activity-role-semantics-audit.md, docs/KB/decisions/0009-no-legacy-data-compatibility.md, ZP-2026-0158, ZP-2026-0010
+
+# 自由活动动作组中性化与角色语义解耦
+
+## 当前交接摘要
+
+2026-11-03：主应用、公共制作 skill 和独立 z-pet-tool 的调查已完成，用户要求据此建立可实施任务并提交。本轮只交付任务与调查证据，未实施代码、生成素材或升级用户数据；进入 `ready/`。开始实施时移动本文件到 `doing/`，保持同一 ID。
+
+下一步从 A 的编辑器回归和作者命名传递开始；B 的消费者契约与 C 的工具输入可协调并行设计，消费者通过后再切换生产者输出。A–E 全部满足验收才算任务完成，不能将“文案已改”视为整体完成。
+
+[调查报告](../../draft/free-activity-role-semantics-audit.md) 保存代码证据与 Vite SSR 复现。本任务是实施进度和验收的唯一主记录，调查报告保留调查时快照。
+
+## 目标与实施基线
+
+用户目标是：系统提供空闲时随机播放多组动作的能力，具体表演由角色决定；“吃冰棍、看手机”不能成为所有桌宠必须继承的语义。以下为本任务采用的实施方案，不代表已经实现。
+
+| 层次 | 本任务固定的目标 |
+| --- | --- |
+| 触发与选择 | 复用 `scheduler.free-activity`、pool route 和现有 shuffle bag，按稳定 group ID 选择 |
+| 执行态 | 四个自由活动 rest mode 收敛为一个 `free-activity`；使用独立 `actionGroupId`，不增加编号 mode |
+| 视觉标识 | 自由活动使用中性 `free-activity` slot；`PetVisualSlot` 与 `PetMode` 独立声明，图片从选中组素材池读取 |
+| 作者语义 | 套组拥有 `display.name/description`；无命名时显示“随机动作组 N”，N 不是协议身份 |
+| AI 最小能力 | `free-activity` 中性 token，经当前套组的 `scheduler.free-activity` 池解析；不开放任意 group ID 输入 |
+| 包版本 | A 仅改命名可沿用当前格式；B 改 slot 契约时公开 manifest 从 v2 升到 v3。实施前若 v3 已被别项占用，协调版本并更新本任务 |
+| 数据升级 | 遵守 ADR 0009：备份验证后一次性升级在用安装数据与打包源；不做长期 alias、双写、镜像或兼容导出 |
+
+系统模板只负责 seed/reset；内置、导入与新建组使用同一编辑/保存路径。只有 idle 兜底必须保留，自由活动池可以为空；组数量由作者决定。组名可以是“理毛、伸懒腰、甩尾”，默认角色真实的手机/冰棍素材仍可如实命名。
+
+旧字符串作为稳定的作者组 ID 或素材 ID 可以保留，只按不透明标识处理；需要退役的是它作为 mode、slot、AI capability 或默认创作要求的含义。不得为了清除字符串而破坏引用身份。
+
+## 范围与非目标
+
+包含编辑器命名与创建、自由活动运行投影/播放/预览、相关 AI capability/fallback、包及偏好契约、外部构包/Hatch、主应用 Hatch 输入、制作 skill、在用数据升级和整链路验收。
+
+不重写随机调度算法，不新增概率/权重产品能力，不重做所有表情与反馈，不批量改真实素材文件名/asset ID，不升级已退役数据，不重启 Lab，不新增生图 provider/权限体系或完整动态 AI 动作目录。`feedback-phone-call` 等相似问题列为后续；本任务回归其菜单存续生命周期，不能把它并入随机活动。
+
+现有动作组数量本已可变，问题是借用旧槽位；不得把“支持超过四个组”冒充本次新增能力。
+
+## 当前事实与代码入口
+
+| 领域 | 已核实缺口 | 首要入口 |
+| --- | --- | --- |
+| 命名投影 | 内置 ID 忽略作者 name；自定义组继承旧 description | `src/suite/pet-action-editor-model.ts` 的 `createBuiltInSuiteActionEditorActionGroup`、`createCreatedActionGroupDefinition`；`pet-action-group-v2.ts` |
+| 创建和蓝图 | 候选来自默认手机/踮脚/冰棍，默认名称为副本；已有组缺正式改名入口 | `src/console/action-editor-custom-group-form.ts`、`action-editor-create-group-panel.ts`；`src/playground/pet-action-orchestration-workflow-view-model.ts` 和 workflow demo |
+| 执行和预览 | 固定 rest mode 过滤；无 group ID 时取首个同 slot 组 | `src/runtime/pet-state.ts`、`pet-runtime-contract.ts`、`pet-runtime.ts`、`pet-scheduler.ts`、`pet-orchestrator.ts`、`action-preview-session.ts`；`src/pet-app/runtime-projection.ts` |
+| AI | 全局词表宣称具体表演；sleepy fallback 指向 rest-phone；TS/Rust/worker 各有枚举 | `src/state/pet-action-capability-registry.ts`、`src/chat/pet-chat-action-runtime-adapter.ts`、`src-tauri/src/commands/ai/types.rs`、`ops/pi/agent.mjs` |
+| 数据和构包 | group/display 已开放，slotRef 受限；默认模板和转换器回填旧名称 | `src/suite/pet-suite-package-manifest.ts`、`pet-action-group-v2.ts`；`src/state/pet-system-suite-template.ts`；`ops/convert-legacy-zpet.mjs` |
+| 制作 | Hatch 固定 17 required active + 1 optional gallery；profile 只改 routes；assemble 按 slot 生成组且 display 为空 | 主仓 `src-tauri/src/commands/hatch_tasks/`、`contracts/hatch-interaction-profile.v1.json`；工具仓 `bgremove/hatch.py`、`bgremove/zpet_v2.py`、`prompts/z-pet-default/` |
+
+工具仓是独立 z-pet-tool，不是本仓子模块；renderer/runtime 不直接依赖 Python 作者工具。已有 routes、素材池、时长、回落和两层随机优先复用。
+
+## 分步交付
+
+### A. 作者名称、描述与编辑入口
+
+依赖：无，可立即实施。
+
+- [ ] 将调查探针转为结果导向回归：内置 `rest-phone` 命名“猫咪理毛”；自定义“伸懒腰”及其描述不继承吃冰棍；覆盖 `rest-looking` 在编辑器被过滤的差异。
+- [ ] canonical `display.name/description` 贯穿输入、编辑模型、卡片、蓝图、触发目标、模板场景与保存；内置 ID 不覆盖作者字段。补齐 description 在旧投影中的传递。
+- [ ] 无名称按套组稳定顺序显示“随机动作组 N”；新建时分配并持久化默认名，改名/重排不改变 ID。空描述使用中性类别说明，不猜角色表演。
+- [ ] 在既有 inspector/settings 模式内提供名称/描述编辑、保存与取消；修改这些字段不改变素材池、封面、模板、时长、触发或回落。
+- [ ] 新建从行为类别进入，不要求选手机/冰棍基准。若 B 尚未并入，内部短期适配旧 slot，不对作者/模型暴露具象要求；B 完成时删除该临时适配。
+- [ ] 通用 definition/slot label 中性化；真实默认角色的演出名下沉到该套组 seed，图库素材标题如实保留。重开/重置不得重新注入通用手机/冰棍语义。
+
+交付判定：作者名称在编辑、保存、重载、导出读回后一致，组 ID 与无关字段不变；真实 UI 验收通过。此切片可独立交付，但不是整体收尾。
+
+### B. 自由活动执行与当前数据契约
+
+依赖：可与 A 并行设计，集成需保留 A 的作者字段。
+
+- [ ] 按实施基线冻结最小 DTO/fixture：`free-activity`、稳定 group ID、组自身素材/模板/时长/回落。完成本地持久化/包/AI 意图版本影响清单，再修改相应消费者。
+- [ ] 自由活动资格按已验证的行为类别和可播放素材判断，取消四个旧 rest slot 过滤。调度、手动播放和预览都按 group ID 解析；无 ID/无效 ID 不猜首个同 slot 组。
+- [ ] 同步 orchestrator、临时态结束、打断恢复、图片解析、命中测试/样式、运行快照与预览；一个中性态可以承载任意多个组，不能被全局单张 slot 图片覆盖。
+- [ ] 保留两层随机：先选组，再选该组素材；一组素材数量不影响其被选概率。沿用 delay/jitter、时长和完成回落规则。
+- [ ] 默认动效来自组配置或中性默认；转换前先解析旧隐式模板/时长成明确事实，避免收敛 slot 后动作全换成一种动效。自有模板 `baseSlot` 与 settings 投影一起处理。
+- [ ] 将自由活动视觉标识统一为 `free-activity`，拆开视觉与运行态类型；其他家族不顺带重构。组/素材引用仍是唯一内容归属，不新增编号槽。
+- [ ] 公开 manifest 按基线升版，parser/exporter/diagnostics/canonical validator/fixtures 同步。内嵌 actionGroupsV2 和模板播放版本独立评估，只有其契约变化才升版，不全局替换数字。
+- [ ] 正常运行/导入/新导出只认本次新契约；旧格式由 E 的离线一次性工具读取，普通入口明确拒绝并提示升级，不经 sanitizer 静默丢字段或创建半套组。
+
+交付判定：至少五个组共用中性执行态，素材和配置各自正确；空池静息；主运行时与预览一致；新包 canonical 校验与往返保留身份/内容。
+
+### C. 角色动作计划与跨仓制作链
+
+依赖：A 显示契约；新格式输出依赖 B 消费者可用。
+
+- [ ] z-pet-tool 的 assemble 接收显式动作组：独立 ID、display、行为类别、素材引用、模板/时长/回落及池成员；复用共享构包核心与主仓 canonical validator，不另建合法性判定。
+- [ ] Hatch 按角色动作计划建立 jobs/prompts；通用默认不再强制手机、冰棍、踮脚或固定 17 张 active 图。idle 必需，其他按计划生成；无计划时只提供中性最小方案，不静默回退人形套餐。
+- [ ] 主应用 Rust Hatch 与外部 CLI 同步读取动作名称和具体 prompt，实际 job required 集合与计划一致；固定旧 prompt 保留为作者显式选择的角色 preset。
+- [ ] `interactionProfile.freeActivity` 改为已声明组引用，版本化 profile/parity 合同；TS/Node/Rust/Python 对未知/重复 ID、缺素材、空池一致校验。空池有明确合法表达，不沿用旧非空四槽词表。
+- [ ] QA 提供计划→prompt→素材→组→route 映射供审阅，文件/透明度通过不冒充动作语义正确。禁用路由不能继续强制生成同一姿态。
+- [ ] 更新公共制作 skill 的互动设计、工具选择和宿主适配，运行 `skills:sync`、`skills:check`；生成副本不各自编辑。
+- [ ] 两仓分别记录提交、组件版本/hash 与合同版本；与 ZP-2026-0158 协调随包作者组件，复用其 runner/provider/安装服务，不复制另一套实现。
+
+交付判定：使用已授权的四足猫透明图和动作计划构包，名称/描述完整，实际 prompt/jobs 不含强制人形动作；在已有授权范围内验证生成内容，不把新增 provider 或计费能力作为前置。
+
+### D. AI 中性自由活动入口
+
+依赖：B 统一执行目标，可与 C 并行。
+
+- [ ] 新 `free-activity` capability 使用当前套组 `scheduler.free-activity` route；single route 按单成员候选处理，pool route 按成员处理。自动和 AI 请求共用 runtime 持有的组选择器及同一 shuffle bag，AI 不重置 bag；只有获准实际播放才消耗候选，拒绝请求不改变抽样状态。
+- [ ] 新 AI 自由活动请求复用宿主 idle、无拖拽/菜单/缩放的资格判断，不满足时拒绝；它可在符合资格时立即请求一次，结束后沿用普通自由活动回落/后续计时，不改自动触发的 delay/jitter。保留既有 emoji cooldown，不声称现有 dispatcher 已提供通用频率/打断系统，也不在本任务扩建该系统。
+- [ ] 移除四个具象 rest capability 和相关描述，同步 TS registry/dispatcher/chat adapter、Rust allowlist、Pi worker、tool schema 与结果显示；保留现有表情能力，sleepy 不再 fallback 到任意自由活动。
+- [ ] 能力目录按当前套组实际可用性构建；禁用/空池不宣传可用能力，收到过期请求时核对套组及组有效性，不播放另一只宠的动作。
+- [ ] 旧 rest token 不进入模型目录或 runtime alias；未知/旧 token 结构化拒绝或安全无响应。历史聊天正文原样保留，不重放执行。
+
+本任务不承诺 AI 能精准挑选“理毛/伸懒腰”；受控动态目录保留在[已有独立草案](../../draft/ai-callable-action-catalog-dynamic-tool-call.md)，不阻塞本次最小闭环。
+
+交付判定：实际 AI payload/tool 描述不含通用手机/冰棍要求；中性请求能到达当前池；空池、切宠、删除、旧 token 和无效引用不会错播或绕过路由。
+
+### E. 一次性升级与完整验收
+
+依赖：A–D 和两仓配套组件已具备。
+
+- [ ] dry-run 只读盘点在用安装套组、打包源/作者工程和引用关系，列出待改字段；不按名字猜测在用范围，不修改已退役数据。
+- [ ] 按 [ADR 0009](../../KB/decisions/0009-no-legacy-data-compatibility.md) 先备份并抽样读回/校验结构和素材；在隔离副本完成升级后再执行已明确范围的实际迁移。无可验证备份则不写在用数据。
+- [ ] 保留 group/material/asset ID、路由目标、组数、作者名/描述、显式配置及 persona/lore；将旧自由活动 slot/mode 引用转换为新目标，盘点自有模板 baseSlot、隐式默认动效、时长覆盖、gallery 和 provenance。
+- [ ] 仅凭可靠来源/版本识别系统默认名；作者恰好同名或来源不明时保留并提示手动改名，不按字符串全局覆盖。真实图片文件名不属于业务协议，不强制重命名。
+- [ ] 安装态与在用源包一起升级；源包重新构建并 canonical 校验，再重启/重开读回确认素材、内容、路由和模板。失败从验证过的成套备份恢复，不让旧客户端回写充当回滚。
+- [ ] 离线工具按明确输入版本执行，已升级数据明确 no-op 或拒绝重复变更；失败不覆盖原件。普通 importer 不暗藏兼容转换。文档和 PR 明示旧客户端后果，不维护双写/镜像/旧格式导出。
+- [ ] 完成下方矩阵，回填长期规范，记录两仓提交与验收证据；实现与自动回归后进入 `verifying/`，真实链路与回填完成后才进入 `done/`。
+
+## 验收矩阵与门禁
+
+| 场景 | 必须验证的结果 |
+| --- | --- |
+| 四足猫：idle + 理毛 + 伸懒腰 | 计划、prompt、包、UI、随机播放、AI 全链路不强制手机/冰棍/人形表演 |
+| 自由池 0 / 1 / 至少 5 组 | 空池安全；单组合法；多组轮内覆盖且避免紧邻重复；素材数量不改变组概率 |
+| 自动→AI→自动交错，single/pool route | 共用抽样状态，轮内覆盖与避免立即重复不被 AI 重置；资格失败不消耗候选、不绕过菜单/拖拽限制 |
+| 内置 ID 的作者名、同名不同组 | 名称/描述准确，执行只认 ID；改名/保存/重启/导出读回无字段损失 |
+| 同态不同素材/模板/时长 | 手动/随机/预览均使用正确配置，once/loop 结束和回落正确 |
+| 拖拽、菜单、点击打断/恢复 | 现有资格/优先级保留，菜单反馈等非目标家族无回归 |
+| 禁用、删除、空素材、切宠 | 无悬空播放或计时器，过期 AI 不串宠，idle 始终有效 |
+| 在用小 Z/自定义宠升级 | 素材字节、身份、作者内容、路由、模板/时长保真；源包同步，升级后真实回读 |
+| 跨仓版本不匹配、旧包/旧 token | 明确拒绝，无半套组、漏字段/漏组或虚假成功；组件版本可追踪 |
+
+优先扩展现有 `pet-action-editor-model`、`pet-action-group-v2`、`pet-action-group-updates`、`runtime-projection`、`pet-runtime`、`pet-scheduler`、`pet-orchestrator`、`action-preview-session`、`pet-action-capability-registry`、`pet-chat-action-runtime-adapter` 与 package import/export 测试；另补 Hatch 跨语言 parity、工具仓构包、升级 dry-run/失败恢复测试。断言用户结果与失败边界，不只复制实现常量。
+
+UI 按 [z-pet-ui-workflow](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) 在 `1100×760`、`820×620`、`560×420` 检查编辑/创建/蓝图/模板场景与焦点/溢出；记录 URL、viewport、DPR、观察，截图不入 Git。桌面使用 Agent 隔离 WebView，DComp 非必需；宿主按私有路由选择，机器映射不写公共任务。
+
+提交前运行 `npm test`、`npm run build`、`npm run docs:check`、`git diff --check`；skill 改动运行 `npm run skills:check`，作者组件改动重建并验证 canonical 分发产物，Rust/Python 改动运行相关测试。多 Agent 同机协调串行跑全量门禁。
+
+## 风险、交付顺序与回滚
+
+顺序：A 可独立交付；B 消费者/校验器 → C 生产者/组件对齐 → D AI 同步 → E 备份/升级/回读。B/D 不一致的中间组合不能发布或宣称完成；C/D 可以开发并行，最终以配套版本整体验收。
+
+实际数据迁移按仓库治理在 PR 说明结构、在用范围、备份、旧客户端后果和恢复步骤，等待维护者人工确认后执行/合并。文档编写和隔离副本验证不另设审批。任务不修改 Tauri 权限、成员权限、凭据、分支保护或正式发布设置。
+
+回滚同时覆盖应用/工具版本和数据恢复；仅 git revert 不能恢复已升级安装态/源包。恢复使用验证过的配套版本与备份，不让新旧客户端交替编辑同一数据。
+
+与 ZP-2026-0158、蓝图任务及并行 UI 工作协调文件归属；不覆盖他人未提交内容，不以其他任务的测试代替本任务证据。
+
+## 文档回填与收尾
+
+实施后同步 `docs/product/桌宠编辑模型.md`、`动作编辑产品说明.md`、`开放桌宠包格式.md`，以及 runtime/action-group/authoring-freedom、AI intents、package/asset-store、Hatch pipeline 的相关架构正文。只将经验证的实现写为当前事实。
+
+动态 AI 目录与其他反馈语义不阻塞本任务，但收尾应明确非目标归属。调查报告保留历史证据及任务链接；任务记录两仓提交/组件版本、验证范围、升级/恢复证据，移动状态后运行 `docs:index` 并检查引用。
+
+## 本轮建档验证
+
+2026-11-03：仅建立本任务、更新调查报告与提升引用，未实施 A–E 或写入用户数据。已运行 `npm run docs:index` 更新任务看板。
+
+- `npm test`：402 个测试文件通过，5638 项通过、1 项跳过。
+- `npm run build`：通过（含 build:pi、TypeScript 和 Vite）；Vite 提示部分 chunk 超过 500 kB，不阻断构建。
+- `npm run docs:check`、暂存文档 `git diff --cached --check`：通过；任务和调查报告的本地 Markdown 链接目标均存在。
+- 本轮提交范围仅任务、调查报告和两处导航；工作树中并行 UI 修改不属于本任务，也不作为 A–E 实施证据。
+- 任务独立复核已补齐 AI 空闲资格、single route 和自动/AI 共用抽样状态，避免假定现有 dispatcher 已具备通用优先级机制。
