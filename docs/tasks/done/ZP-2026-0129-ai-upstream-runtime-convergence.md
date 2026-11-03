@@ -4,7 +4,7 @@ Priority: P1
 Title: AI 外部执行层与目录同步收敛实施计划
 Owner: qzq
 Created: 2026-10-18
-Updated: 2026-10-21
+Updated: 2026-11-03
 Scope: ai, pi, provider-catalog, credentials, upstream-maintenance
 Source: 用户要求桌宠专注自身逻辑，AI 尽量采用外部现成方案并减少维护
 Children: ZP-2026-0036
@@ -13,6 +13,8 @@ Related: ZP-2026-0128, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-pro
 # AI 外部执行层与目录同步收敛实施计划
 
 ## 当前交接摘要
+
+2026-11-03 后续归属同步：维护者确认将子任务 [0036](../invalid/ZP-2026-0036-pi-provider-credential-productization.md) 的旧组合范围归档为 invalid；本任务已交付的 provider 收敛成果与验收不变。残留明文凭据 IPC 由 [0165](../ready/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)独立承接，OAuth 按具体 provider 需求、系统存储按独立安全需求重新立项。历史规划中“0036 继续承接”的表述仅描述当时分工；CI 自动 PR / 目录热更不转入凭据清理范围。
 
 截至 2026-10-22 晚，**默认切换与旧执行器退役已完成**：全部受支持 AI 路线（聊天、标题、图片、连接 probe、auth-status）在 macOS Apple Silicon / Windows x64 统一路由到 Pi worker；`ZPET_AI_BACKEND` 与 pi-runtime.json `backend` 回滚开关删除；`genai_transport/`、四种手写 native HTTP/SSE adapter、WebView AI SDK 执行器（`ai-sdk-text-stream-runner` 等）及其 npm / cargo 依赖全部删除；openai 家族图片与 openai-compatible 单模型 A/G 覆盖显式迁到 Pi（loopback fixture 确定性验收）。门禁全绿：npm test 359 文件 / 4,746 项通过、cargo test 486 项通过、build（含 build:pi）与 docs:check 通过。详见下文“默认切换与旧执行器退役”章节。
 
@@ -34,12 +36,12 @@ Related: ZP-2026-0128, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-pro
 - 每个迁移切片必须同时列出“接管什么”和“删除什么”；生产路径保留的 provider 私有补丁有来源、适用范围和退出条件。
 - 不新建一个通用 AI 平台、不为目录维护专门搭建常驻服务、不同时长期维护 Pi / OpenCode 两套完整产品后端。
 
-## 当前基线
+## 历史基线（2026-10-18—20）
 
 - 原目录方案和日期见 [维护调查](../../material/reports/ai-provider-catalog-maintenance-research-2026-10-18.md)。26 个服务预设是产品配置，不等于 26 套协议；当前重复面主要在静态推荐、连接测试 / 发现、native / genai / AI SDK / Pi 路由并存。
 - 当前工作区已锁定 Pi AI / Agent Core 1.3.0，相关升级在 [ZP-2026-0128](ZP-2026-0128-pi-sdk-upgrade.md) 验收阶段。该任务早期记录 24 项既有失败；2026-10-18 本方案提交前，共享工作区已重跑至 344 个文件、4,396 项通过 / 1 项跳过，构建与文档检查通过。旧失败不再作为本方案当前开工阻塞，但共享树结果不代替目标平台安装包或真实 provider 验收。
 - 开工时 Pi worker 固定 Chat Completions，逐请求手工构造模型并传入 Key；2026-10-20 已收敛到共享 resolver / 临时连接认证与 Chat + 显式 Responses 公开 SDK。其余协议、图片和旧调用者仍按路线迁移，不能据此宣称单执行层目标完成。
-- [ADR 0003](../../KB/decisions/0003-pi-provider-and-credential-ownership.md) 已确定把 provider catalog / wire / auth 实现交给 Pi；[ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md) 仍未完成，需要按 API key 先行、可验收即删除重复实现的方式切片，避免与新方案平行重复建设。
+- [ADR 0003](../../KB/decisions/0003-pi-provider-and-credential-ownership.md) 已确定把 provider catalog / wire / auth 实现交给 Pi；[ZP-2026-0036](../invalid/ZP-2026-0036-pi-provider-credential-productization.md) 仍未完成，需要按 API key 先行、可验收即删除重复实现的方式切片，避免与新方案平行重复建设。
 
 ## 推荐目标
 

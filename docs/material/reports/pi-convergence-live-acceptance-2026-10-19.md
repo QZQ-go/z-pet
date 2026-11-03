@@ -1,6 +1,6 @@
 # Pi 收敛切片真实调用与随包验收
 
-日期：2026-10-19（UTC+8）。归属：[ZP-2026-0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md) / [ZP-2026-0036](../../tasks/doing/ZP-2026-0036-pi-provider-credential-productization.md)。
+日期：2026-10-19（UTC+8）。归属：[ZP-2026-0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md) / [ZP-2026-0036](../../tasks/invalid/ZP-2026-0036-pi-provider-credential-productization.md)。
 
 本轮验证 operation/auth-status/probe 基础、兼容 Chat 的真实文本与一次受控工具往返，并修复验收发现的路由、认证策略和原生 EOF 问题。P2a 仍未闭环，默认连接测试尚未迁入 Pi。
 

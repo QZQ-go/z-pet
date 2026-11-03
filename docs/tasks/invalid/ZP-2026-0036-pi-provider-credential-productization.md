@@ -4,38 +4,64 @@ Priority: P1
 Title: Pi provider 与凭据产品化
 Owner: qzq
 Created: 2026-09-14
-Updated: 2026-10-25
+Updated: 2026-11-03
 Scope: ai, settings, credentials, tauri, pi
 Source: follow-up from ZP-2026-0024 and ADR 0003
 Parent: ZP-2026-0129
 Depends-On: ZP-2026-0022
-Related: ZP-2026-0024, ZP-2026-0128, ZP-2026-0129, docs/KB/decisions/0003-pi-provider-and-credential-ownership.md
+Related: ZP-2026-0024, ZP-2026-0085, ZP-2026-0128, ZP-2026-0129, ZP-2026-0165, docs/KB/decisions/0003-pi-provider-and-credential-ownership.md
 
 # Pi provider 与凭据产品化
 
-## 当前交接摘要（2026-10-25）
+## 当前交接摘要（2026-11-03 归档）
 
-- P1—P3 的目录、连接绑定、resolver、auth / probe、文本与图片执行迁移由 [ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 收尾；Pi 是 macOS Apple Silicon / Windows x64 全部受支持 AI 路线的唯一执行层，旧 genai / native wire / WebView SDK 和按请求回滚开关已删除。
-- Windows 已安装包内的 WebView / 真实 provider、macOS 退役后验收、openai 家族及单模型 A/G 图片、Google 官方端点已有 0129 所关联报告；官方 Anthropic 账号端点已由维护者明确豁免。此前“Windows 尚未聊天”“Google 尚未实测”“图片仍走 genai”等等待均已被替代，不再阻塞本任务。
-- 本任务保留 doing，剩余仅为：connection-scoped typed secret 持久格式、OS secure backend 与旧文件的显式迁移 / 恢复，以及实际需要的 OAuth 登录 / refresh / 重连 / 删除和宿主跨 worker 原子更新。现有临时 API-key adapter 不代表这些能力已上线。
-- 下一步先明确上述 secret / secure backend 的接口与迁移方案，再进入 OAuth 切片；凭据迁移和安全存储取舍遵守既有人工确认与 PR 风险说明要求。本轮没有执行迁移或修改安全决策。下文 P1—P3 设计与切片记录只保留追溯用途，当前执行事实以 [Pi 执行层](../../architecture/ai/pi-execution-layer.done.md) 为准。
+- 维护者接受[范围调查](../../material/reports/zp-0036-scope-reassessment-2026-11-03.md)的推荐处理：原组合目标取消，已交付部分由后续任务吸收，本任务进入 `invalid/`。这不否定既有成果，也不表示 OAuth 或系统安全存储已交付。
+- provider 目录、连接绑定、resolver、auth / probe、文本与图片执行迁移及受支持平台验收由 [0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md)收尾；API key 生命周期、默认文件后端与风险边界由 [0085](../done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md)验收。
+- 剩余明文解析 IPC 清理由独立任务 [0165](../ready/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)承接，当前为 ready；本次归档不修改运行时代码或权限。
+- OAuth 尚无明确首发 provider / 账号场景，typed record 与跨 worker refresh broker 随具体路线重新立项；系统安全存储仅在出现明确安全需求后单独评估。两者均不再作为本任务或 0158 的隐含前置，也不为无消费者的设想创建空任务。
+- 下文旧目标与未勾选验收保留为历史，不自动转为完成；当前实现以 [Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)及[凭据边界](../../architecture/ai/ai-credential-boundary.done.md)为准。
+
+## 收尾记录与剩余范围归属（2026-11-03）
+
+维护者在本轮调查后确认“按照你推荐的做”，据此归档旧组合目标并独立建立 0165。旧任务不以 `done` 表示全部验收通过，后续新能力也不原地重开本文件。
+
+| 原范围 | 处理结果与证据 |
+| --- | --- |
+| Pi provider / catalog / resolver / auth / probe / 文本与图片、旧执行器退役 | 已由 0129 完成交付，沿用其自动化、平台和真实 provider 回执，不重新开发或重跑整套验收 |
+| API key 连接隔离、保存 / 删除、refs-only 状态与当前文件后端 | 已由 0085 完成生命周期和安全裁决；现有宿主 Mutex 与文件原子替换继续有效 |
+| renderer 单项明文解析入口 | 未退役，0165 独立承接；不因本任务归档宣称 renderer 已完全无法取回 secret |
+| typed secret / OAuth 登录、刷新、重连、删除和 worker→host 更新 broker | 未交付，取消无具体 provider 的整包实施承诺；满足下方触发条件后新建完整路线任务 |
+| OS secure backend / 旧凭据迁移 | 未交付，0085 的默认文件后端决定继续有效；不作为当前必做范围，未来单独决策与显式迁移 |
+| 目录热更 / 上游升级检查 CI 自动 PR | 不属于凭据收尾；如有明确需要，归独立运行时维护任务，不因历史后续引用自动转给 0165 |
+
+### 条件性后续的重启条件
+
+- **OAuth**：先确定具体 provider、目标账号 / 订阅场景、API key 无法满足的用户需求和可用于验收的账号。新任务围绕一条完整路线交付登录、connection-scoped typed record、宿主 refresh broker、重连 / 删除及失败恢复；验证同 provider 双连接隔离、并发刷新与删除 / 重登竞态，不单独预建通用 vault。provider-specific 认证算法继续交由 Pi。
+- **系统安全存储**：先明确现行文件方案之外要解决的威胁或用户需求、受支持平台方案与降级行为，再单独立项。变更须包含用户显式触发、原凭据备份、迁移读回验证和恢复路径；不能把 0085 的接受结论解释为系统存储永久禁用，也不能自动迁移或删除现有凭据。
+- **权限与迁移审查**：未来实际代码涉及凭据、Tauri 权限或数据迁移时，在对应 PR 中列明具体风险，遵守仓库既有维护者确认要求；本次任务归档不等于批准尚未定义的安全实现。
+
+本轮执行范围为文档归档、后续任务定义、引用与索引同步。调查时 4 个定向测试文件 / 34 项通过，详情见报告；不将其当作 0165 的实施验收。本轮文档门禁记录见报告的“验证范围”小节。
+
+## 历史范围说明
+
+以下为归档前的目标、切片和验收基线。未满足的项目保留未勾选；原“不得自动 done”的约束未被绕过，本次按维护者确认取消组合目标进入 invalid，后续归属以上方收尾记录为准。
 
 ## 编号记录
 
 2026-09-16：修正任务编号冲突，本任务改用 ZP-2026-0036；右键菜单定位任务保留原编号。历史提交不改写，关联本任务时使用新 ID。
 
-## 目标
+## 历史目标
 
 落实 ADR 0003 已接受的职责边界：z-pet 继续拥有连接、凭据 UX、安全存储与审计边界，Pi 负责 provider / model catalog、wire protocol、API key resolution 和 provider-specific OAuth refresh。把当前受限的 Pi 路线升级为可维护的连接级产品能力，同时避免把 Pi CLI 的 `auth.json` 变成应用运行时依赖。
 
-## 当前事实
+## 归档前事实（历史）
 
 - 当前 Pi worker 使用 `createModels` / `createProvider`、共享 resolver 和临时 connection-scoped 认证；全部受支持的聊天、标题、图片、auth-status 与 probe 走 Pi，z-pet 拥有连接与凭据生命周期。
 - 设置页、聊天、认证状态和连接测试共用连接绑定；连接级 `/models` 发现保留 Rust 最小请求，与 Pi 随包公共目录分工，不是第二套聊天执行器。
 - z-pet 已有 connection-scoped `credentialRef`、0600 本机凭据文件和 provider fallback；该文件权限不是加密，也不能直接承担长期 OAuth refresh token 的强隔离承诺。
 - Pi `CredentialStore` 以 provider 为键，而 z-pet 允许同一 provider 多连接；适配器必须绑定当前 `connectionId`，不能把 Pi 的 provider scope 直接升级为应用全局数据模型。
 
-## 包含
+## 原包含范围（历史）
 
 - 以锁定 Pi 版本的 `Models` / provider factory 取代新增的 z-pet provider wire adapter，并建立受支持 provider / model 能力子集。
 - 设计 connection-scoped typed secret record，以及适配 Pi 1.3.0 `CredentialStore` 的 `read` / `list` / 原子 `modify` / `delete` contract；`modify` 是唯一写路径。
@@ -44,7 +70,7 @@ Related: ZP-2026-0024, ZP-2026-0128, ZP-2026-0129, docs/KB/decisions/0003-pi-pro
 - 保持聊天、连接测试、认证状态与模型发现的连接绑定一致；退役后的路线按 ZP-2026-0129 回退已验收应用版本。
 - 对 secret 日志脱敏、并发 refresh、连接切换、进程退出、迁移失败和回滚补齐自动化与少量真实 provider smoke。
 
-## 不包含
+## 原非目标（历史）
 
 - 修改 `PetActionIntent`、thinking / working / expression 生命周期或 Runtime 动作裁决。
 - 直接读取、同步或接管用户的 OpenCode CLI `auth.json`。
@@ -52,7 +78,7 @@ Related: ZP-2026-0024, ZP-2026-0128, ZP-2026-0129, docs/KB/decisions/0003-pi-pro
 - 重开已由 ZP-2026-0129 完成的执行器迁移或恢复 native provider fallback。
 - 修改成员权限、CI secret、正式发布设置或自动迁移未确认的第三方凭据。
 
-## 交付切片
+## 历史交付切片
 
 API key 目录、解析和执行先行；下面 typed secret、secure backend 与 OAuth 切片独立推进。Pi `checkAuth()` 只检查配置，静态 provider 的 `refresh()` 不执行在线发现，不能将二者等同于实际调用验收。连接测试须用同一模型 / endpoint / auth 发出有预算的无工具请求；保留连接级通用发现与手填入口。
 
@@ -62,14 +88,14 @@ API key 目录、解析和执行先行；下面 typed secret、secure backend �
 - [x] P2a / P2b：Chat 与 Responses 的聊天 / 标题 / auth / probe、operation 诊断和连接认证；集成及平台证据见 0129。
 - [x] P3：全部受支持文本 / 图片格式、单模型 A/G 覆盖与唯一 Pi 执行层；旧执行器退役、双平台安装包 / WebView / 真实 provider 回执及官方 Anthropic 豁免见 0129。此结论不外推为每一个 provider 账号均已实测。
 
-### 独立后续（不阻塞 P1—P3）
+### 原独立后续（历史，不阻塞 P1—P3）
 
 - [ ] 定义持久 connection-scoped typed secret 格式、OS secure backend 与旧 0600 文件的显式迁移 / 恢复，任何失败都不得丢失凭据。
 - [ ] 接入实际需要的 OAuth 登录 / 重连 / 删除、provider refresh 与宿主跨 worker 原子 `modify`；不向 renderer 回填 secret。
 
 上述后续未完成时本任务不自动标 done；父任务 0129 可以在完成其核心范围后引用本任务承接剩余认证产品化，不能把父任务完成等同于 OAuth 已上线。
 
-## 验收标准
+## 原验收标准（历史，未满足项未标完成）
 
 - [ ] 同一 provider 的两条连接可以持有彼此隔离的 typed secret；切换连接不会串用 key 或 OAuth record。
 - [ ] Pi refresh 通过宿主 broker 对同连接多个 worker 串行、原子的 `modify` 持久化，崩溃或并发请求不会覆盖较新的 token；单 worker mutex 不足以满足此要求。

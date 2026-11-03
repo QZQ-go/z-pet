@@ -1,6 +1,6 @@
 # Pi 收敛退役后 macOS 侧补验收
 
-日期：2026-10-21（Asia/Shanghai，本机时钟）。关联 [ZP-2026-0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md) / [ZP-2026-0036](../../tasks/doing/ZP-2026-0036-pi-provider-credential-productization.md)。
+日期：2026-10-21（Asia/Shanghai，本机时钟）。关联 [ZP-2026-0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md) / [ZP-2026-0036](../../tasks/invalid/ZP-2026-0036-pi-provider-credential-productization.md)。
 
 本报告承接任务卡中「macOS 的同一 e2e 自退役后未重跑」这一明确缺口。任务文档把同一批退役工作记作 2026-10-22，与本机时钟存在已登记的日期漂移；本报告一律使用本机时钟日期，不据此改写既有记录。
 

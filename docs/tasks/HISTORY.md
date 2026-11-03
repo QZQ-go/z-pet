@@ -8,6 +8,9 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0084](./done/ZP-2026-0084-ai-bootstrap-readiness-and-persistence.md) | AI 配置 bootstrap 状态与持久化一致性 | 2026-11-03 |
+| [ZP-2026-0085](./done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) | AI 凭据 IPC、存储与生命周期加固 | 2026-11-03 |
+| [ZP-2026-0129](./done/ZP-2026-0129-ai-upstream-runtime-convergence.md) | AI 外部执行层与目录同步收敛实施计划 | 2026-11-03 |
 | [ZP-2026-0162](./done/ZP-2026-0162-local-diagnostics-reliability-and-lifecycle.md) | 本机诊断可靠性、运行生命周期与低敏取证 | 2026-11-03 |
 | [ZP-2026-0002](./done/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP Roadmap | 2026-11-02 |
 | [ZP-2026-0087](./done/ZP-2026-0087-ai-service-preset-auth-and-endpoint-flexibility.md) | AI 服务预设认证模式与 API 地址灵活性 | 2026-11-02 |
@@ -26,8 +29,6 @@
 | [ZP-2026-0141](./done/ZP-2026-0141-persona-example-lines-content-rework.md) | 示例台词内容重做与打包源字段对齐 | 2026-10-30 |
 | [ZP-2026-0153](./done/ZP-2026-0153-live-zpet-install-service.md) | 桌宠包在线自动安装与统一安装服务 | 2026-10-29 |
 | [ZP-2026-0151](./done/ZP-2026-0151-audit-confirmed-code-defects.md) | 架构审查七项确定代码缺陷修复 | 2026-10-27 |
-| [ZP-2026-0084](./done/ZP-2026-0084-ai-bootstrap-readiness-and-persistence.md) | AI 配置 bootstrap 状态与持久化一致性 | 2026-10-26 |
-| [ZP-2026-0085](./done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) | AI 凭据 IPC、存储与生命周期加固 | 2026-10-26 |
 | [ZP-2026-0093](./done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) | AI 模型配置开源发行 E2E 门禁 | 2026-10-26 |
 | [ZP-2026-0139](./done/ZP-2026-0139-ai-settings-external-write-acceptance.md) | AI 设置外部写入接纳与信号式重载 | 2026-10-26 |
 | [ZP-2026-0009](./done/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-10-25 |
@@ -49,7 +50,6 @@
 | [ZP-2026-0137](./done/ZP-2026-0137-skill-index-quota-and-description-budget.md) | Skill 自动索引名额分配与描述预算调整 | 2026-10-23 |
 | [ZP-2026-0134](./done/ZP-2026-0134-chat-status-notice-routing.md) | 聊天状态提示按对象分流与输入区降噪 | 2026-10-22 |
 | [ZP-2026-0108](./done/ZP-2026-0108-native-select-menu-unification.md) | 原生 select 统一接入共享选择菜单基线 | 2026-10-21 |
-| [ZP-2026-0129](./done/ZP-2026-0129-ai-upstream-runtime-convergence.md) | AI 外部执行层与目录同步收敛实施计划 | 2026-10-21 |
 | [ZP-2026-0133](./done/ZP-2026-0133-form-control-background-unification.md) | 输入控件底色统一与白底收敛 | 2026-10-21 |
 | [ZP-2026-0132](./done/ZP-2026-0132-operation-record-disclosure.md) | 全工具操作记录按内容展开与可读结果摘要 | 2026-10-19 |
 | [ZP-2026-0127](./done/ZP-2026-0127-ai-settings-openbitfun-adoption.md) | AI 设置全面采用 OpenBitFun 模型池与配置流程 | 2026-10-18 |
@@ -179,6 +179,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0036](./invalid/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-11-03 |
 | [ZP-2026-0150](./invalid/ZP-2026-0150-suite-card-idle-motion-preview.md) | 桌宠套组卡片静息动画预览 | 2026-11-03 |
 | [ZP-2026-0066](./invalid/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-11-01 |
 | [ZP-2026-0004](./invalid/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md) | Resize Native Drag Leaves Click-through Temporarily Stale | 2026-09-26 |

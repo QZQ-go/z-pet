@@ -1,6 +1,6 @@
 # Pi Anthropic / Gemini 图片切片验收
 
-日期：2026-10-22（Asia/Shanghai）。关联 [ZP-2026-0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md) / [ZP-2026-0036](../../tasks/doing/ZP-2026-0036-pi-provider-credential-productization.md)。
+日期：2026-10-22（Asia/Shanghai）。关联 [ZP-2026-0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md) / [ZP-2026-0036](../../tasks/invalid/ZP-2026-0036-pi-provider-credential-productization.md)。
 
 ## 结论与范围
 

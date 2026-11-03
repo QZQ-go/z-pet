@@ -4,7 +4,7 @@ Priority: P0
 Title: AI 配置 bootstrap 状态与持久化一致性
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-10-26
+Updated: 2026-11-03
 Scope: ai, bootstrap, persistence, tauri
 Source: 2026-09-27 AI 模型配置开源发行审计
 Depends-On: -
@@ -88,5 +88,5 @@ Related: ZP-2026-0067, ZP-2026-0026, ZP-2026-0035
 
 - 验收证据：macOS arm64 与 Windows x64 各 16 动作 439 项 + 107 项编排检查全通过（故障组 76 项），Windows 回执为干净提交 `fa7adfab` 构建，secret 扫描 0 泄漏；摘要见[故障注入验收报告](../../material/reports/ai-persistence-fault-injection-2026-10-26.md)。
 - 维护者 qzq 于 2026-10-26 接受交付，并在同一轮签收共用的故障注入回执；本任务验收项全部满足。
-- 未纳入本任务的：加密存储 / 系统钥匙串（由 [ZP-2026-0085](./ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 裁决为不使用，后续归 [ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md)）、崩溃 / 掉电导致的部分写入（已知残余风险，未覆盖）。
+- 未纳入本任务的：加密存储 / 系统钥匙串（[0085](./ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md)接受默认文件后端；2026-11-03 [0036](../invalid/ZP-2026-0036-pi-provider-credential-productization.md)归档后，系统存储按明确安全需求单独立项）、崩溃 / 掉电导致的部分写入（本任务未覆盖的历史边界）。
 - 后续：正式发行按 [release-checklist](../../ops/release-checklist.md)；`fault-*` 五个动作继续作为发行硬门禁的一部分。

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-26（ZP-2026-0085 安全裁决与 Windows ACL 实测闭环：文件后端、Windows 风险文案、pet-lab 白名单获接受，Linux 认定为不支持平台）
+> 最后更新：2026-11-03（同步 ZP-2026-0085 已接受的安全裁决，消除正文中仍待批准的过期描述；运行时与权限未变更）
 > 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / local credentials file / keychain / auth store 方案变化
 
 ## 职责
@@ -13,7 +13,7 @@
 
 这篇文档固定长期数据归属和访问路径，避免把 key 混入可导出的 suite data。当前默认 Tauri 桌面端把 API key 写入用户目录下的本机凭据文件 `~/.zpet/credentials.json`，并把该文件视为 credential-scoped secret store：它不会触发 macOS Keychain 授权，但文件内包含敏感明文，依赖用户目录与文件权限保护。旧的系统 keychain command 与 `keyring` 依赖已移除；当前兼容的是文件内旧 provider id key，不是旧 keychain 后端。
 
-本文的 `done` 描述已经落地的凭据归属与调用边界。配套的 [ZP-2026-0085](../../tasks/done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 已于 2026-10-26 完成维护者安全裁决：默认文件后端、Windows 明文 + 用户目录 ACL 风险文案、`pet-lab` 只写不读白名单三项均获接受，Windows ACL 与存储策略已实机核对，Linux 由维护者认定为不支持平台、不设权限门禁。同一 Windows 用户下的进程仍可读取明文，该边界由风险文案表达，不声称加密隔离。[ZP-2026-0036](../../tasks/doing/ZP-2026-0036-pi-provider-credential-productization.md) 承接 typed secret、secure backend、显式迁移与 OAuth 后续。
+本文的 `done` 描述已经落地的凭据归属与调用边界。配套的 [ZP-2026-0085](../../tasks/done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 已于 2026-10-26 完成维护者安全裁决：默认文件后端、Windows 明文 + 用户目录 ACL 风险文案、`pet-lab` 只写不读白名单三项均获接受，Windows ACL 与存储策略已实机核对，Linux 由维护者认定为不支持平台、不设权限门禁。同一 Windows 用户下的进程仍可读取明文，该边界由风险文案表达，不声称加密隔离。[ZP-2026-0036](../../tasks/invalid/ZP-2026-0036-pi-provider-credential-productization.md) 的组合目标于 2026-11-03 经维护者确认归档；存量明文 resolve IPC 退役由 [ZP-2026-0165](../../tasks/ready/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)独立承接。OAuth / typed secret / refresh broker 在明确 provider 与账号需求后重新立项，系统安全存储按独立安全需求评估，均不是当前已上线能力或默认实施前置。
 
 ## 数据分类
 
@@ -85,11 +85,11 @@ Tauri 侧本机凭据能力只通过 intent 命令暴露，全部经参数校验
 
 已移除的命令（批量明文读取 `ai_read_local_credentials`、整表写入 `ai_write_local_credentials`、legacy keychain `ai_get_credential` / `ai_set_credential` / `ai_delete_credential`）不得回到 invoke handler；`src/ai/ai-provider-runtime-boundary.test.ts` 以静态检查守护，越权窗口调用返回 `ai-credential-window-not-allowed`。
 
-pet-lab 的当前限制是窗口白名单与通用 ref 格式校验，并非只允许 hatch ref 的独立写权限；它也可枚举 ref，但不在明文 resolve 白名单中。这一 mutation 授权范围仍属于 0085 待维护者确认的安全取舍。
+pet-lab 的当前限制是窗口白名单与通用 ref 格式校验，并非只允许 hatch ref 的独立写权限；它也可枚举 ref，但不在明文 resolve 白名单中。这一 mutation 授权范围已由 0085 于 2026-10-26 获得维护者确认，不应继续列为待批准项。
 
 前端桌面路径使用 `createIntentAiCredentialStore`（`src/ai/ai-credential-store.ts`）：只维护“已配置 ref 集合”与写入意图，`getSnapshot` 永不暴露明文；`getCredential` 同步接口恒为 `undefined`。ZP-2026-0129 退役 WebView SDK 后，`createAiGatewayService` 的聊天和连接测试只读取凭据存在性，所有受支持桌面路线跨越原生凭据边界，不再调用 `resolveCredential` 为页面内 SDK fetch 取 key。浏览器 demo 继续使用显式 memory store，不能代表桌面持久化实现。
 
-这不等于所有 secret-return IPC 均已删除：`ai_resolve_local_credential` 仍注册在 `src-tauri/src/lib.rs`，`src/ai/ai-tauri-credential-persistence.ts` 的 driver 也保留 `resolveCredential`，允许窗口仍有解析单个明文的能力。现有窗口边界与 ref 格式校验是代码事实，不能据此宣称 renderer 已无法通过任何 IPC 取得明文；本轮没有扩大或收紧该权限。
+这不等于所有 secret-return IPC 均已删除：`ai_resolve_local_credential` 仍注册在 `src-tauri/src/lib.rs`，`src/ai/ai-tauri-credential-persistence.ts` 的 driver 也保留 `resolveCredential`，允许窗口仍有解析单个明文的能力。现有窗口边界与 ref 格式校验是代码事实，不能据此宣称 renderer 已无法通过任何 IPC 取得明文；退役范围已由 0165 定义，尚未实施，本轮没有扩大或收紧该权限。
 
 ### 存储策略与系统钥匙串评估（ZP-2026-0085）
 
@@ -98,9 +98,9 @@ pet-lab 的当前限制是窗口白名单与通用 ref 格式校验，并非只�
 - macOS / Linux：目录 `0700`、文件 `0600`，每次读写路径强制收紧（含 symlink 拒绝与原子替换写入）；健康检查命令如实报告实测权限。
 - Windows：无 Unix 权限模型，依赖用户 profile 的 NTFS ACL；同一用户下的进程可读取明文，UI（AI 设置 → 更多设置 → 本机凭据存储）显示该风险。当前健康检查只报告策略与风险标识，`directory_private` / `file_private` 返回 `None`，没有读取或验证实际 ACL。
 
-系统钥匙串（macOS Keychain / Windows Credential Manager / Linux Secret Service）目前未接入，`keyring` 依赖已移除。这是当前实现选择，**不是已经取得维护者安全批准的结论**。0085 历史方案考虑过 Linux 无 Secret Service 的环境和无确认迁移的回滚风险；这些理由不能代替默认明文文件后端的安全裁决，也不能证明文件权限与系统安全存储提供等同保护。
+系统钥匙串（macOS Keychain / Windows Credential Manager / Linux Secret Service）目前未接入，`keyring` 依赖已移除。0085 已于 2026-10-26 记录维护者接受默认本机文件后端的裁决；其历史评估考虑过 Linux 无 Secret Service 的环境和无确认迁移的回滚风险，最终平台范围另明确 Linux 不受支持。接受现行方案不代表文件权限与系统安全存储提供等同保护，也不代表 OAuth 长期 token 存储已获实现验收。
 
-Windows 风险文案、pet-lab mutation 白名单及默认存储选择仍按 0085 的当前剩余验收处理；普通安装包 / WebView 聊天通过不替代 Windows ACL 与 Linux 权限失败验收。0036 已承接 secure backend 和旧文件迁移方案，若实施系统钥匙串或加密文件迁移，必须由用户显式触发并保留原文件备份与回滚路径，禁止无确认删除已有凭据。
+Windows 风险文案、pet-lab mutation 白名单及默认存储选择均已按 0085 收尾；Windows ACL 与存储策略有 2026-10-26 专项实测，Linux 权限负例按不支持平台关闭，不能写成已经实测通过。0036 的旧 secure backend / 迁移范围需按这项后续裁决解释，不能继续作为默认文件后端尚未获批的证据。未来若实施系统钥匙串或加密文件迁移，必须单独立项、由用户显式触发并保留原文件备份与回滚路径，禁止无确认删除已有凭据。
 
 ### Bootstrap 与降级语义（ZP-2026-0084）
 
@@ -118,7 +118,7 @@ Tauri 侧本机文件凭据能力封装在上一节的 intent 命令后面。前
 
 ### 外部账号服务与 OAuth 边界（ZP-2026-0092）
 
-对标资料不自动扩大 credential boundary。智谱 ZCode 的首启账号连接（OAuth 授权窗口、编程套餐绑定、团队席位）是 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md) 增补的对标事实，不是 z-pet 的当前能力或既定目标：z-pet 的智谱路线当前只有 API key（连接级 credential ref + 本机凭据文件），没有 access token、refresh token 或账号绑定流程。ZCode 源码把账号权益 overlay 与凭据分离（overlay 只保存模型权益约束，Token / API Key / Header 不写入配置）与本文档“返回状态枚举而不是明文”的方向一致，可作为参考；外部事实固定在 [ZCode 连接与 Provider 配置调查](../../material/reports/zcode-provider-connection-research-2026-09-28.md)。但其账号后端、授权窗口与套餐 / 席位管理不属于 z-pet credential boundary。ZCode 账号 OAuth 非目标已由已完成的 [ZP-2026-0090](../../tasks/done/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) 确认；0036 中通用 OAuth / typed secret 后续仍未实现，不能把对标资料或 SDK 能力写成已经上线的认证路线。
+对标资料不自动扩大 credential boundary。智谱 ZCode 的首启账号连接（OAuth 授权窗口、编程套餐绑定、团队席位）是 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md) 增补的对标事实，不是 z-pet 的当前能力或既定目标：z-pet 的智谱路线当前只有 API key（连接级 credential ref + 本机凭据文件），没有 access token、refresh token 或账号绑定流程。ZCode 源码把账号权益 overlay 与凭据分离（overlay 只保存模型权益约束，Token / API Key / Header 不写入配置）与本文档“返回状态枚举而不是明文”的方向一致，可作为参考；外部事实固定在 [ZCode 连接与 Provider 配置调查](../../material/reports/zcode-provider-connection-research-2026-09-28.md)。但其账号后端、授权窗口与套餐 / 席位管理不属于 z-pet credential boundary。ZCode 账号 OAuth 非目标已由已完成的 [ZP-2026-0090](../../tasks/done/ZP-2026-0090-zcode-zhipu-account-and-coding-plan-route.md) 确认；0036 中通用 OAuth / typed secret 目标未交付，已随旧组合范围归档，具体新路线按其收尾记录的触发条件重新立项；不能把对标资料或 SDK 能力写成已经上线的认证路线。
 
 ## Access Rules
 

@@ -4,7 +4,7 @@ Priority: P1
 Title: AI 凭据 IPC、存储与生命周期加固
 Owner: qzq
 Created: 2026-09-27
-Updated: 2026-10-26
+Updated: 2026-11-03
 Scope: ai, tauri, security, persistence
 Source: 2026-09-27 AI 模型配置开源发行审计
 Depends-On: ZP-2026-0084
@@ -12,12 +12,12 @@ Related: ZP-2026-0057, ZP-2026-0036
 
 # AI 凭据 IPC、存储与生命周期加固
 
-## 当前交接摘要（2026-10-26）
+## 当前交接摘要（2026-11-03 后续归属同步）
 
 - 已完成：凭据单项 intent IPC、窗口白名单、refs-only 前端状态、删除连接 / 换 Key 生命周期、存储健康提示及自动化防线；既有实现与 2026-09-28 回执见历史记录。
 - 安全裁决已闭环：维护者于 2026-10-26 接受三项边界——系统钥匙串不作为默认后端、Windows 明文文件 + ACL 风险文案、`pet-lab` 只写不读的 mutation 白名单。裁决理由与复查条件见下节。
 - 平台实测已补：Windows 侧完成 ACL 与存储策略实测（2026-10-26）；Linux 由维护者明确为**不支持平台**，不再要求权限负例，也不设 Linux 发行门禁。证据与边界见下节。
-- 剩余：无。后续 typed secret、系统存储后端与 OAuth 由 [ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md) 承接，不在本任务范围。
+- 本任务范围已完成。2026-11-03 维护者确认将 [0036](../invalid/ZP-2026-0036-pi-provider-credential-productization.md) 的旧组合目标归档；明文 resolve IPC 退役由 [0165](../ready/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)独立承接，OAuth / typed secret / refresh broker 按具体 provider 需求重新立项，系统安全存储单独评估。上述后续不在本任务范围，默认文件后端裁决继续有效。
 
 ## 维护者安全裁决与平台实测（2026-10-26）
 
@@ -106,4 +106,4 @@ Related: ZP-2026-0057, ZP-2026-0036
 - 安全裁决：维护者 qzq 于 2026-10-26 接受三项边界（文件后端、Windows 明文 + 用户目录 ACL 风险文案、`pet-lab` 只写不读白名单），并把 Linux 明确为不支持平台、关闭其权限负例。
 - 验收证据：Windows `icacls` ACL 实测（用户目录与凭据文件均只含 SYSTEM / Administrators / 当前用户，无 `Everyone` / `Users`）、应用侧 Windows 策略与风险提示取值、既有窗口边界与脱敏静态防线测试保留通过；详见「维护者安全裁决与平台实测（2026-10-26）」。
 - 未纳入：不在真实凭据文件上做 `icacls /deny` 注入（会破坏用户既有 ACL，应用不会重设 Windows ACL）；该边界已如实记录，不以推测替代实测。
-- 后续：[ZP-2026-0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md) 承接 typed secret、系统存储后端、显式迁移与 OAuth；正式发行范围按 [ZP-2026-0112](../done/ZP-2026-0112-desktop-release-and-update-strategy.md)。
+- 历史后续：当时将 typed secret、系统存储后端、显式迁移与 OAuth 交由 [0036](../invalid/ZP-2026-0036-pi-provider-credential-productization.md) 承接；2026-11-03 已按顶部摘要调整后续归属，不再作为整包持续实施承诺。正式发行范围按 [ZP-2026-0112](../done/ZP-2026-0112-desktop-release-and-update-strategy.md)。

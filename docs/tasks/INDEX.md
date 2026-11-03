@@ -16,15 +16,15 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0158](./doing/ZP-2026-0158-skill-execution-and-pet-authoring.md) | Skill 脚本执行与桌宠自助创作闭环 | 2026-11-02 |
+| [ZP-2026-0158](./doing/ZP-2026-0158-skill-execution-and-pet-authoring.md) | Skill 脚本执行与桌宠自助创作闭环 | 2026-11-03 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-25 |
-| [ZP-2026-0036](./doing/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-10-25 |
 
 ## ready
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0164](./ready/ZP-2026-0164-diagnostic-report-file-export.md) | 诊断报告生成修复与单入口文件导出 | 2026-11-03 |
+| [ZP-2026-0165](./ready/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md) | AI 明文凭据解析 IPC 退役 | 2026-11-03 |
 | [ZP-2026-0130](./ready/ZP-2026-0130-companion-memory-markdown-context.md) | 桌宠长期记忆与 Markdown 管理闭环 | 2026-11-02 |
 | [ZP-2026-0163](./ready/ZP-2026-0163-async-state-and-image-contract-hardening.md) | 架构审阅缺陷修复与异步契约收敛 | 2026-11-02 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |

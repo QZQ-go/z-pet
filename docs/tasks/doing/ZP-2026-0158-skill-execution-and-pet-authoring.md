@@ -4,7 +4,7 @@ Priority: P1
 Title: Skill 脚本执行与桌宠自助创作闭环
 Owner: qzq
 Created: 2026-10-31
-Updated: 2026-11-02
+Updated: 2026-11-03
 Scope: skills, assistant-runtime, authoring, artifacts, packaging
 Source: 用户要求基于 Skill 执行与制作链调查形成下一步开发计划
 Depends-On: ZP-2026-0152 已交付的 v2 作者组件与契约（首个产品闭环）；ZP-2026-0153 已完成的在线安装服务
@@ -99,7 +99,7 @@ M1 是基础能力，M2 是首个产品交付目标；M3 完成后本任务才�
 | 图片输入/结果读取与工具共存 | 本任务；src-tauri/src/commands/ai/pi_transport.rs、streaming/、ops/pi/ 和聊天附件链 | M2 必需，可与 runner/构包并行开发 |
 | 安装查询与结果归属 | 本任务；commands/install_jobs.rs、commands/assistant/app_tools.rs、src/assistant/assistant-app-tools.ts | 复用[0153](../done/ZP-2026-0153-live-zpet-install-service.md)；不等待或复制[0155](../done/ZP-2026-0155-pet-management-cli-v1.md)的切换/删除能力 |
 | 制作方法与应用适配 | 公共 .agents/skills/zpet-character-production/，由同步器生成安装副本 | 实现通过后再更新能力承诺；继续用统一身份 |
-| 图像连接、生成计划和持久任务 | 本任务；既有 Hatch task、凭据边界及必要的图像适配 | 不将[0036](../doing/ZP-2026-0036-pi-provider-credential-productization.md)的 OAuth/secure backend 全部作为前置 |
+| 图像连接、生成计划和持久任务 | 本任务；既有 Hatch task、凭据边界及必要的图像适配 | [0036](../invalid/ZP-2026-0036-pi-provider-credential-productization.md)已于 2026-11-03 归档旧组合范围；OAuth / secure backend 按其触发条件另行立项，不作为本任务前置 |
 | 官方组件独立更新 | 本任务之外的后续产品/发行决定 | 与[0112](../done/ZP-2026-0112-desktop-release-and-update-strategy.md)协调；本任务只交付版本兼容基础 |
 
 主仓库拥有宿主安全边界、canonical 包契约和应用分发。z-pet-tool 仍是独立作者工具仓库，renderer/runtime 不直接依赖它。跨仓变更需在各自仓库记录版本与验收；本任务文档不能替另一仓库宣称交付。

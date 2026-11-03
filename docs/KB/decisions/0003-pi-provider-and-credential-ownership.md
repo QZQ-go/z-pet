@@ -56,6 +56,10 @@ Pi 的 `CredentialStore` 以 provider 为键，而 z-pet 允许同一 provider �
 
 secret backend 是 z-pet 的长期基础设施。目标是在可用平台优先使用 OS secure credential storage；当前 `0600` 本机文件可在迁移期或显式 fallback 中继续存在，但必须承认同一 OS 用户进程可以读取，不能把文件权限描述成加密或强隔离。OAuth refresh token 不得进入普通 preferences、聊天数据库或套组数据。
 
+2026-10-26 后续裁决（2026-11-03 同步）：[ZP-2026-0085](../../tasks/done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md#维护者安全裁决与平台实测2026-10-26)已由维护者接受本机文件作为默认后端，不默认采用系统钥匙串，并接受 Windows 明文 + 用户目录 ACL 的风险文案；Linux 明确不受支持。上段“优先 OS secure storage”不再作为当前默认后端的实施要求。凭据归属、connection scope、脱敏与可恢复原则继续有效；系统存储或加密文件若要引入，应单独立项并采用用户显式触发、备份与可回滚迁移。这不表示 OAuth / typed record 已实现，也不替未来 OAuth 路线作安全验收。
+
+2026-11-03 范围收尾：维护者接受[0036 调查](../../material/reports/zp-0036-scope-reassessment-2026-11-03.md)，取消无具体 provider 的通用 OAuth / 安全存储整包实施承诺，将 [0036](../../tasks/invalid/ZP-2026-0036-pi-provider-credential-productization.md)归档为 invalid；已交付成果由 0129 / 0085 承接。未使用的明文解析 IPC 作为 [0165](../../tasks/ready/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)独立处理。OAuth 以真实 provider / 账号场景触发新任务，typed record 与宿主刷新 broker 随完整路线实现；系统存储按独立安全需求评估。职责归属与 secret 隔离原则不变，本节目标不能解释为这些能力已经上线。
+
 ### 桌宠动作反馈
 
 Pi 负责让模型产生文本与结构化 tool call，不负责决定桌宠最终如何表现。z-pet 向 Pi Agent Core 注册 provider-neutral 的 `suggest_pet_action` 工具，其参数只包含稳定动作语义；Pi tool event 转换为 `PetActionIntent` 后仍经过现有 allowlist、suite trigger binding、fallback、cooldown 和 runtime 裁决。
