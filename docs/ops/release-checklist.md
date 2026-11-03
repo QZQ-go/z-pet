@@ -6,7 +6,7 @@
 > 上次更新：2026-10-26（ZP-2026-0093 已验收：Pi 随包运行时 + 16 动作完整门禁，macOS arm64 / Windows x64 双平台通过；Linux 与安装器链路为不覆盖项）
 > 适用范围：任何面向公开渠道的 z-pet 发行（tag、安装包、Release 发布）
 
-> 2026-11-02 状态：Gitea 单源发布链路（发布计划 → 资产 inventory → Gitea Release → 匿名验收 → 静态 feed 原子推进 → 公网回读）已在 `ops/release/` 实现并有本地与隔离测试覆盖；**尚未执行过真实发行**。公开发行仓、正式 Release 与 stable 清单推进仍由维护者决定。GitHub 双源接入见 [ZP-2026-0161](../tasks/verifying/ZP-2026-0161-gitea-first-release-distribution.md) 的后续约定，本次不实施。
+> 2026-11-02 状态：Gitea 单源发布链路（发布计划 → 资产 inventory → Gitea Release → 匿名验收 → 静态 feed 原子推进 → 公网回读）已在 `ops/release/` 实现并有本地与隔离测试覆盖；**尚未执行过真实发行**。公开发行仓、正式 Release 与 stable 清单推进仍由维护者决定。2026-11-03 已将 GitHub 镜像与双源接入独立规划为 [ZP-2026-0166](../tasks/ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)，当前尚未实施。
 
 ## 桌面 updater 发行门禁（ZP-2026-0161）
 

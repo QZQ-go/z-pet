@@ -4,15 +4,16 @@ Priority: P1
 Title: Gitea 首发与后续 GitHub 发行源接入
 Owner: qzq
 Created: 2026-11-01
-Updated: 2026-11-02
+Updated: 2026-11-03
 Scope: release-distribution, updater, release-tooling
 Source: 用户准备正式发行，希望先使用自有 Gitea，后续再接 GitHub，避免首发依赖 GitHub 的国内可达性
-Related: docs/tasks/done/ZP-2026-0112-desktop-release-and-update-strategy.md, docs/ops/release-checklist.md, docs/ops/update-test-channel.md
+Related: ZP-2026-0166, docs/tasks/done/ZP-2026-0112-desktop-release-and-update-strategy.md, docs/ops/release-checklist.md, docs/ops/update-test-channel.md
 
 # Gitea 首发与后续 GitHub 发行源接入
 
 ## 当前交接摘要
 
+- 2026-11-03：后续 GitHub 镜像、发布自动化与双源更新已独立形成 [ZP-2026-0166](../ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 工作计划；本任务继续管理 Gitea 首发剩余验收，不代表 GitHub 已接入或正式发行已执行。
 - 2026-11-02：A–D 中不需要外部写入和候选构建的部分已完成。发布链路从「三份各自拼参数的脚本」改成「一份发布计划 → 统一资产 inventory → Gitea 发布适配 → 匿名验收 → 静态 feed 原子推进 → 公网回读」，客户端改为单一自有 stable endpoint。
 - 已实现并本地验收：发布计划校验（`ops/release/release-plan.mjs`）、密码学验签（`ops/release/minisign.mjs`）、Gitea 适配（`ops/release/gitea-release.mjs`）、发布编排与脱敏回执（`ops/release/publish-release.mjs`）、单源清单生成与校验、逐资产 URL 的清单发布、stable 拒绝 partial/prerelease、远端锁内的版本倒退保护。89 个 release 脚本测试全绿。
 - 已在隔离测试仓完成一次真实完整发布：0.2.2-test.2 双平台包上传到临时公开仓、公开 Release、匿名逐资产下载与验签、test 通道清单原子推进、公网回读全部通过；`--skip-feed` 的半完成状态可续跑，同一计划重跑是幂等（`already-announced`）。测试仓、临时 token、测试通道目录与本地临时计划已清理，见「隔离测试仓真实验收」。
@@ -128,12 +129,7 @@ Related: docs/tasks/done/ZP-2026-0112-desktop-release-and-update-strategy.md, do
 
 ## 后续 GitHub 接入约定（本次不实施）
 
-1. 接入时另建开发任务，复用来源集合与发布回执，增加 GitHub 发布适配。默认保持自有 Gitea 来源优先；是否调整地区策略或主源顺序需要另行决策。
-2. 首次接入复制同一版本、同一构建、同一 `.sig`；不在 GitHub 重新编译。已启用的两源必须对同一版本 / target / 签名 / 文件名 / SHA-256 达成一致。GitHub 未启用前其故障不影响 Gitea 首发；启用后不同步应阻止新版本公告，不能静默当作完成。
-3. 先准备并匿名验收两边所有版本资产，再推进两份清单。跨站清单无法原子提交，应记录短暂不一致窗口、推进顺序与恢复动作；客户端在窗口内必须拒绝镜像身份不匹配，不能降级。
-4. 单源首发包不会仅因服务器新增 GitHub 而自动知道第二源。必须经长期保留的自有 feed 发布一个带新 endpoint 列表的客户端，再验证它的双源切换；不能要求用户先从 GitHub 重装才能获得镜像能力。
-5. 保持当前最多一次下载切源的边界：清单错误才继续后源，主源成功报告无更新即停止；包下载失败 / 低速才尝试下一源，version / target / signature 必须匹配，坏签名不会触发网络回退。不要把它描述成“比较所有源并选择最高版本”。
-6. 旧自有 endpoint 在所有受支持旧版本迁移完成前持续服务；仅有单源的旧包不能在自有服务整站失联时自动转 GitHub。发行页可提供人工备用下载入口，并记录这段兼容边界。
+2026-11-03 已建立独立任务 [ZP-2026-0166：GitHub 发行镜像与双源更新接入](../ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)，详细准备项、分步交付、验收与回滚在该任务维护。原有约定全部延续：同一签名产物镜像、全部启用源资产验证后才公告、跨站公告中断可恢复、自有 feed 过渡旧客户端、最多一次切源及严格镜像身份校验、保留旧入口。默认自有源优先；改变分流策略需另行决定。
 
 ## 验收矩阵与验证入口
 
