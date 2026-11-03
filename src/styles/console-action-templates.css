@@ -334,7 +334,10 @@
   margin: 12px 0;
 }
 
-/* 查看器：标题行 + 舞台 + 状态/控制行 + 一行注解 */
+/* 查看器：标题行 + 舞台 + 状态/控制行 + 一行注解。
+   标题行锁定紧凑控件同高（30px）且不折行：usage 槽在静态文本与选择菜单间
+   切换、进入模板库留空锚点时行高都不变，舞台画幅随模板选择保持稳定；
+   900px 以下页面回到主滚动域、舞台固定高度，标题行恢复自然换行。 */
 
 .console-action-templates__viewer {
   display: flex;
@@ -348,18 +351,22 @@
   display: flex;
   align-items: center;
   flex: 0 0 auto;
+  flex-wrap: nowrap;
   gap: 10px;
   min-width: 0;
-  flex-wrap: wrap;
+  min-height: 30px;
 }
 
 .console-action-templates__viewer-head h2 {
+  flex: 0 1 auto;
   margin: 0;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
   font-family: var(--pet-ui-font-display);
   font-size: 18px;
   letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .console-action-templates__viewer-tags {
@@ -382,17 +389,6 @@
 
 .console-action-templates__tag--warning {
   color: var(--pet-ui-danger);
-}
-
-.console-action-templates__phase {
-  flex: 0 0 auto;
-  margin-left: auto;
-  padding: 4px 8px;
-  border-radius: var(--pet-ui-radius-pill);
-  background: var(--console-action-templates-soft);
-  color: var(--pet-ui-text-muted);
-  font-size: 11px;
-  font-weight: 600;
 }
 
 .console-action-templates__stage {
@@ -476,11 +472,14 @@
   min-width: 64px;
 }
 
+/* 注解区锁定「备注 1 行 + 元信息 2 行」的占位高度：动作组归属移入标题行后
+   元信息多数一行放下，预留第二行避免长回落 / 素材名换行时舞台高度抖动。 */
 .console-action-templates__note {
   display: grid;
   flex: 0 0 auto;
   gap: 2px;
   min-width: 0;
+  min-height: 53px;
   max-height: 116px;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -508,14 +507,17 @@
   color: var(--pet-ui-text-subtle);
 }
 
-/* 使用场景：查看器标题行内的当前动作组上下文，标签 + 共享紧凑选择菜单；
-   单 usage 不渲染，模板库视图保持为空锚点。 */
+/* 使用场景：查看器标题行内的当前动作组上下文，贴右端与对象身份（标题 +
+   播放语义）分区。多 usage 为标签 + 共享紧凑选择菜单，单 usage 为同位静态
+   文本，两者同高；模板库视图保持为空锚点。槽位不收缩（flex: 0 0 auto），
+   空间不足时由标题截断吸收，避免压缩选择菜单导致内容溢出标题行。 */
 .console-action-templates__usage {
   display: flex;
   position: relative;
   align-items: center;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   gap: 8px;
+  margin-left: auto;
   min-width: 0;
 }
 
@@ -531,13 +533,25 @@
   white-space: nowrap;
 }
 
+/* 单 usage 的静态当前动作组：与选择菜单同位同截断，但不伪装成可操作控件。 */
+.console-action-templates__usage-static {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 240px;
+  overflow: hidden;
+  color: var(--pet-ui-text-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 选择器宽度跟随当前动作组名，收敛在标题行可承受的区间内；
    relative 承载隐藏的原生 select 代理，避免代理坐标扩大 overflow。 */
 .console-action-templates__usage-select {
   position: relative;
   flex: 0 1 auto;
   min-width: 180px;
-  max-width: 380px;
+  max-width: 240px;
 }
 
 .console-action-templates__usage-menu {
@@ -579,6 +593,15 @@
     min-height: 0;
   }
 
+  /* 单列堆叠后页面回到主滚动域、舞台高度固定，标题行允许换行并左对齐。 */
+  .console-action-templates__viewer-head {
+    flex-wrap: wrap;
+  }
+
+  .console-action-templates__usage {
+    margin-left: 0;
+  }
+
   .console-action-templates__stage {
     flex: 0 0 auto;
     min-height: 300px;
@@ -586,14 +609,6 @@
 }
 
 @media (max-width: 560px) {
-  .console-action-templates__viewer-head {
-    flex-wrap: wrap;
-  }
-
-  .console-action-templates__phase {
-    margin-left: 0;
-  }
-
   .console-action-templates__bar {
     align-items: flex-start;
     flex-direction: column;

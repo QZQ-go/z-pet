@@ -207,7 +207,7 @@ describe("action-templates-page", () => {
 		expect(host.querySelector("[data-action-templates-material-browser]")).toBeNull();
 		expect(host.querySelectorAll("[data-action-templates-current-material]")).toHaveLength(0);
 		expect(host.querySelector("[data-action-templates-stage-title]")?.textContent).toContain("弹起回落");
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("摸头回应");
+		expect(host.querySelector("[data-action-templates-usage-menu] [data-select-menu-trigger]")?.textContent).toContain("摸头回应");
 
 		selectStateFilter(host, "free-activity");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
@@ -222,6 +222,8 @@ describe("action-templates-page", () => {
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
 		expect(host.querySelector("[data-action-templates-current-template]")?.textContent).toContain("1 / 3 处使用");
 		expect(host.querySelector("[data-action-templates-usage]")).toBeNull();
+		// 单 usage 不收起槽位：静态文本承接当前动作组上下文，标题行高度不变。
+		expect(host.querySelector("[data-action-templates-usage-static]")?.textContent).toContain("摸头回应");
 		expect(host.querySelector("[data-action-templates-current-material]")).toBeNull();
 		expectStageMaterial(host, "/feedback.webp");
 
@@ -229,6 +231,7 @@ describe("action-templates-page", () => {
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
 		expect(host.querySelector("[data-action-templates-current-template]")).toBeNull();
 		expect(host.querySelector("[data-action-templates-usage]")).toBeNull();
+		expect(host.querySelector("[data-action-templates-usage-static]")).toBeNull();
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(true);
 		expect(phase(host)).toBe("idle");
 	});
@@ -251,15 +254,16 @@ describe("action-templates-page", () => {
 		expect(stage(host).classList.contains("pet--feedback-head-pat")).toBe(true);
 		expect(stage(host).dataset.petAppliedActionId).toBe("expression-pop");
 		expectStageMaterial(host, "/feedback.webp");
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("摸头回应");
+		const usageTrigger = host.querySelector("[data-action-templates-usage-menu] [data-select-menu-trigger]");
+		expect(usageTrigger?.textContent).toContain("摸头回应");
 		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("3.5s");
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).not.toContain("第一手机组");
+		expect(usageTrigger?.textContent).not.toContain("第一手机组");
 
 		selectUsage(host, "phone-second");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
 		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
 		expectStageMaterial(host, "/second-phone.webp");
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("第二手机组");
+		expect(host.querySelector("[data-action-templates-usage-menu] [data-select-menu-trigger]")?.textContent).toContain("第二手机组");
 		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("9s");
 		clickReplay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
@@ -324,8 +328,8 @@ describe("action-templates-page", () => {
 		});
 		expect(host.querySelector<HTMLSelectElement>("[data-action-templates-usage]")?.value).toBe("phone-first");
 		expect(host.querySelector("[data-action-templates-stage-title]")?.textContent).toContain("弹起回落");
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("第一手机组");
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).not.toContain("摸头回应");
+		expect(host.querySelector("[data-action-templates-usage-browser]")?.textContent).toContain("第一手机组");
+		expect(host.querySelector("[data-action-templates-usage-browser]")?.textContent).not.toContain("摸头回应");
 		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expectStageMaterial(host, "/first-phone.webp");
@@ -688,7 +692,8 @@ describe("action-templates-page", () => {
 		click(host.querySelector('[data-action-templates-view="current-suite"]'));
 		const idleGroup = host.querySelector<HTMLButtonElement>('[data-action-templates-current-template="soft-breath"]');
 		click(idleGroup);
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("当前动作组");
+		expect(host.querySelector("[data-action-templates-usage-static]")?.textContent).toContain("默认动作组");
+		expect(host.querySelector("[data-action-templates-detail]")?.textContent).not.toContain("当前动作组");
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(true);
 	});
 
@@ -756,9 +761,12 @@ describe("action-templates-page", () => {
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
 		expect(host.querySelector("[data-action-templates-stage-title]")?.textContent).toContain("弹起回落");
 		expect(host.querySelector("[data-action-templates-viewer-tags]")?.textContent).toContain("单次播放");
+		// 预览阶段并入 HUD detail：标题行不再单独承接实时状态。
+		expect(host.querySelector("[data-action-templates-hud-detail]")?.textContent).toBe("动作执行 · 单次播放");
 		expect(host.querySelector("[data-action-templates-playback-difference]")).toBeNull();
 		vi.advanceTimersByTime(1500);
 		expect(phase(host)).toBe("hold");
+		expect(host.querySelector("[data-action-templates-hud-detail]")?.textContent).toBe("姿态保持 · 单次播放");
 		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBeNull();
 	});
 
@@ -788,7 +796,8 @@ describe("action-templates-page", () => {
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === material.src)).toBe(true);
 		const detail = host.querySelector("[data-action-templates-detail]")!;
-		expect(detail.textContent).toContain("当前动作组 · 手机动作组");
+		expect(host.querySelector("[data-action-templates-usage-static]")?.textContent).toContain("手机动作组");
+		expect(detail.textContent).not.toContain("当前动作组");
 		expect(detail.textContent).toContain("8s");
 		expect(detail.querySelector("[data-action-templates-playback-difference]")).toBeNull();
 		vi.advanceTimersByTime(5000);
@@ -928,7 +937,7 @@ describe("action-templates-page", () => {
 		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === "/first-phone.webp")).toBe(true);
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("当前动作组 · 第一手机组");
+		expect(host.querySelector("[data-action-templates-usage-browser]")?.textContent).toContain("第一手机组");
 		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("6s");
 	});
 

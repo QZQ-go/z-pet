@@ -264,15 +264,25 @@ function renderTemplateList(
 /**
  * 使用场景上下文并入查看器标题行：隐藏原生 select 承接值与 change 链路，
  * 可见交互复用共享紧凑选择菜单（与状态组筛选同一语言），避免原生弹层与
- * 全宽行把标题和舞台撑开。单 usage 不渲染，由注解行保留名称和上下文。
+ * 全宽行把标题和舞台撑开。单 usage 同位渲染静态当前动作组文本，标题行
+ * 高度与舞台画幅在模板切换间保持一致，注解行不再重复这段上下文。
  */
 function renderUsageBrowser(viewModel: ActionTemplatesViewModel, state: ActionTemplatesPageState): string {
 	if (state.viewMode !== "current-suite") return "";
 	const entry = resolveVisibleSuiteTemplates(viewModel, state).find((candidate) => candidate.templateId === state.selectedTemplateId);
-	if (!entry || entry.usages.length < 2) return "";
+	if (!entry || entry.usages.length === 0) return "";
+	const usageLabel = (usage: ActionTemplateCurrentSuiteGroupView): string =>
+		`${usage.name} · ${usage.stateGroup.tag} · ${usage.slotLabel ?? usage.slotId}`;
+	if (entry.usages.length === 1) {
+		const label = usageLabel(entry.usages[0]!);
+		return `
+			<span class="console-action-templates__usage-label">使用场景</span>
+			<span class="console-action-templates__usage-static" data-action-templates-usage-static title="${escapeHtml(label)}">${escapeHtml(label)}</span>
+		`.trim();
+	}
 	const options = entry.usages.map((usage) => ({
 		value: usage.actionGroupId,
-		label: `${usage.name} · ${usage.stateGroup.tag} · ${usage.slotLabel ?? usage.slotId}`,
+		label: usageLabel(usage),
 	}));
 	return `
 		<span class="console-action-templates__usage-label">使用场景 ${entry.usageCount}</span>
@@ -324,9 +334,10 @@ function renderViewerTags(
 }
 
 /**
- * 舞台下方的一行注解：一条备注加零散的浏览上下文（节奏、当前动作组、
- * 素材来源、不可用原因与修复方向）。技术事实（action id、motion token、
- * required duration）由蓝图 Inspector 的 disclosure 承接，不进入本页。
+ * 舞台下方的一行注解：一条备注加零散的浏览上下文（节奏、停留、回落、
+ * 素材来源、不可用原因与修复方向）。当前动作组归属由标题行使用场景槽位
+ * 承接，此处不重复；技术事实（action id、motion token、required duration）
+ * 由蓝图 Inspector 的 disclosure 承接，不进入本页。
  */
 function renderViewerNote(
 	viewModel: ActionTemplatesViewModel,
@@ -359,8 +370,6 @@ function renderViewerNote(
 		const overrideLabel = override?.label ? `「${escapeHtml(override.label)}」` : "";
 		meta.push(override ? `临时素材${overrideLabel} · 仅用于本次预览` : "默认桌宠素材 · 仅用于预览");
 	} else if (currentGroup && state.selectedActionGroupId) {
-		meta.push(`当前动作组 · ${escapeHtml(currentGroup.name)}`);
-		meta.push(`${escapeHtml(currentGroup.stateGroup.tag)} · ${escapeHtml(currentGroup.slotLabel ?? currentGroup.slotId)}`);
 		if (duration.actionGroupStayText) meta.push(`停留 ${escapeHtml(duration.actionGroupStayText)}`);
 		if (currentGroup.returnTargetLabel) meta.push(`回落 ${escapeHtml(currentGroup.returnTargetLabel)}`);
 		const material = currentGroup.materials.find((candidate) => candidate.id === state.selectedMaterialId);
@@ -408,10 +417,9 @@ function renderPageShell(
 			</aside>
 			<div class="console-action-templates__viewer">
 				<header class="console-action-templates__viewer-head">
-					<h2 data-action-templates-stage-title>${escapeHtml(template.displayLabel)}</h2>
+					<h2 data-action-templates-stage-title title="${escapeHtml(template.displayLabel)}">${escapeHtml(template.displayLabel)}</h2>
 					<span class="console-action-templates__viewer-tags" data-action-templates-viewer-tags>${renderViewerTags(viewModel, state)}</span>
 					<span class="console-action-templates__usage" data-action-templates-usage-browser>${renderUsageBrowser(viewModel, state)}</span>
-					<span class="console-action-templates__phase" data-action-templates-phase-label aria-live="polite" aria-atomic="true">${state.preview.phase === "idle" ? "待命" : "动作执行"}</span>
 				</header>
 				<div class="console-action-templates__stage" data-action-templates-preview-host aria-label="动作模板实时预览"></div>
 				<div class="console-action-templates__bar">
@@ -614,6 +622,8 @@ function updatePhaseUi(
 	group: ActionTemplateCurrentSuiteGroupView | null,
 	viewMode: ActionTemplatesViewMode,
 ): void {
+	// 预览阶段并入 HUD：圆点随 phase 变色，文字以前缀拼进 detail，
+	// 标题行只保留对象身份与浏览上下文，不再单独承接实时状态。
 	const phaseLabel: Record<ActionPreviewSessionState["phase"], string> = {
 		idle: "待命", trigger: "翻牌入场", action: "动作执行", hold: "姿态保持", fallback: "回到基础状态", error: "试演失败",
 	};
@@ -624,8 +634,6 @@ function updatePhaseUi(
 		? root
 		: root.querySelector<HTMLElement>("[data-action-templates-page]");
 	pageElement?.setAttribute("data-action-templates-phase", state.phase);
-	const label = root.querySelector<HTMLElement>("[data-action-templates-phase-label]");
-	if (label) label.textContent = phaseLabel[state.phase];
 	const previewFailure = state.phase === "error"
 		? resolvePreviewFailurePresentation(
 			template,
@@ -648,7 +656,7 @@ function updatePhaseUi(
 		? previewFailure?.detail ?? state.message ?? template.playback.label
 		: unavailable ? template.runtime.availability.message ?? "当前筛选下没有可预览的动作组"
 		: idleUnavailable ? "待机模板暂不支持试演"
-		: state.message ?? (state.phase === "idle" ? "选择模板后自动播放" : playback.label);
+		: state.message ?? (state.phase === "idle" ? "选择模板后自动播放" : `${phaseLabel[state.phase]} · ${playback.label}`);
 	root.querySelector<HTMLButtonElement>("[data-action-templates-play]")!.disabled = unavailable || idleUnavailable;
 	root.querySelector<HTMLButtonElement>("[data-action-templates-stop]")!.disabled = state.request === null;
 	root.querySelector<HTMLButtonElement>("[data-action-templates-replay]")!.disabled = state.lastRequest === null || unavailable || idleUnavailable;
@@ -831,7 +839,9 @@ export function mountActionTemplatesPage(
 			tab.setAttribute("aria-pressed", String(active));
 		});
 		const template = getTemplate();
-		page.querySelector<HTMLElement>("[data-action-templates-stage-title]")!.textContent = template.displayLabel;
+		const stageTitle = page.querySelector<HTMLElement>("[data-action-templates-stage-title]")!;
+		stageTitle.textContent = template.displayLabel;
+		stageTitle.title = template.displayLabel;
 		updateStageLabel(template);
 		updatePhaseUi(page, state.preview, template, getCurrentGroup(), state.viewMode);
 	};
