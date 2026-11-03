@@ -45,12 +45,12 @@ Related: docs/architecture/local-diagnostics.done.md, docs/tasks/done/ZP-2026-00
 | 事件与采集 | TS 有稳定 `id`、时间、source、surface、category、severity 与低敏 payload；renderer 已捕获 error / unhandledrejection，缺公共运行上下文 | [local-diagnostics.ts](../../../src/diagnostics/local-diagnostics.ts)、[producer](../../../src/diagnostics/local-diagnostic-producer.ts)、[main.ts](../../../src/main.ts) |
 | 普通 native 事件 | 已有 facade 与 command helper；command failure 默认 warn，surface 固定 unknown；source / severity 等字符串仅做截断，未形成严格枚举契约 | [diagnostics.rs](../../../src-tauri/src/commands/diagnostics.rs) |
 | 持久化 | SQLite schema v1，有迁移、分级保留、prune 和 ring fallback；查询成功时不合并 ring，恢复后可能隐藏降级期记录 | [diagnostics facade](../../../src-tauri/src/commands/diagnostics.rs)、[database](../../../src-tauri/src/commands/diagnostics_database/mod.rs)、[events](../../../src-tauri/src/commands/diagnostics_database/events.rs) |
-| 清理 | native facade 忽略 SQLite clear 错误；DB 的 DELETE、meta 与 VACUUM 并非统一成功点，不能只用 invoke fulfilled 判定全部清除 | [diagnostics.rs](../../../src-tauri/src/commands/diagnostics.rs)、[events.rs](../../../src-tauri/src/commands/diagnostics_database/events.rs)、[copy.ts](../../../src/diagnostics/local-diagnostics-copy.ts) |
+| 清理 | native facade 忽略 SQLite clear 错误；DB 的 DELETE、meta 与 VACUUM 并非统一成功点，不能只用 invoke fulfilled 判定全部清除 | [diagnostics.rs](../../../src-tauri/src/commands/diagnostics.rs)、[events.rs](../../../src-tauri/src/commands/diagnostics_database/events.rs)、[report adapter](../../../src/diagnostics/local-diagnostics-report.ts) |
 | 全局异常 | `event.error` 缺失时得到 `unknown-error`，会遮蔽有效的 `event.message` | `local-diagnostics.ts` 的 `stringifyUnknownError` / `handleWindowError` |
 | 漏接路径 | 预览关闭、第二实例激活、AI 设置广播、已安装更新确认等存在仅 console / stderr 输出的失败路径，需逐项迁移而非全仓替换 | [preview app](../../../src/gallery/pet-gallery-preview-app.ts)、[single instance](../../../src-tauri/src/platform/single_instance.rs)、[app update](../../../src-tauri/src/commands/app_update.rs) |
 | 生命周期 | 尚无统一 run-state / panic / 上次退出恢复链；当前 `ExitRequested / Exit` 回调会取消 AI streams，但没有持久化 clean 标记 | [lib.rs](../../../src-tauri/src/lib.rs)、[main.rs](../../../src-tauri/src/main.rs) |
 | 聊天关联 | 独立详细日志已有进程级 `run_id()`、requestId、sequence、终态及 CLI coverage；身份应复用而非另造平行 runId | [chat_diagnostics.rs](../../../src-tauri/src/commands/ai/chat_diagnostics.rs)、[CLI](../../../ops/read-chat-diagnostics.mjs) |
-| 报告 | 现有 `z-pet-diagnostic-report` schema v1 汇总低敏事件、AI 摘要及 DB 状态；app 只有 view，导出为剪贴板 JSON | [local-diagnostics-copy.ts](../../../src/diagnostics/local-diagnostics-copy.ts)、[console app](../../../src/console/app.ts) |
+| 报告 | 现有 `z-pet-diagnostic-report` schema v1 汇总低敏事件、AI 摘要及 DB 状态；app 只有 view，导出为剪贴板 JSON | [report adapter](../../../src/diagnostics/local-diagnostics-report.ts)、[console app](../../../src/console/app.ts) |
 
 当前保留预算与私人日志规则以 [本机诊断架构](../../architecture/local-diagnostics.done.md) 为准。本任务不复制成第二套参数表；本文新增预算均是目标默认值，须通过实施中的边界测试，不是已经测得的性能结论。
 

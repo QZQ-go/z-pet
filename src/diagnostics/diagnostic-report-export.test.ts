@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
 	acknowledgePreviousRunNotice,
-	buildSnapshotPreview,
 	readPreviousRunNotice,
 	saveDiagnosticReportFile,
 } from "./diagnostic-report-export";
@@ -84,29 +83,6 @@ describe("diagnostic report export", () => {
 		});
 
 		expect(result).toEqual({ status: "failed", reason: "save-dialog-unavailable" });
-	});
-
-	it("builds a frozen snapshot preview from the serialized report", () => {
-		const json = JSON.stringify({
-			kind: "z-pet-diagnostic-report",
-			schemaVersion: 2,
-			generatedAt: "2026-11-03T00:00:00Z",
-			coverage: {
-				sources: [{ source: "renderer-recent-buffer", available: true, returnedCount: 3 }],
-				omissions: [{ group: "events.native", droppedCount: 2, reason: "report-size-budget" }],
-			},
-			notes: ["n1"],
-		});
-
-		const preview = buildSnapshotPreview(json);
-
-		expect(preview.schemaVersion).toBe(2);
-		expect(preview.generatedAt).toBe("2026-11-03T00:00:00Z");
-		expect(preview.sourceSummary).toEqual([
-			{ source: "renderer-recent-buffer", available: true, returnedCount: 3, reason: undefined },
-		]);
-		expect(preview.omissionCount).toBe(1);
-		expect(preview.noteCount).toBe(1);
 	});
 
 	it("deduplicates previous-run notices per run id", async () => {

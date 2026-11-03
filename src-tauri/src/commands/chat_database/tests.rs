@@ -1067,6 +1067,70 @@ mod messages {
     }
 
     #[test]
+    fn report_failure_summary_read_does_not_create_a_missing_database() {
+        let root = create_test_root();
+        let database_path = root.join("missing-chat").join("chat.sqlite");
+
+        let result = get_ai_failure_report_summaries_at_path(&database_path);
+
+        assert!(result.is_err());
+        assert!(!database_path.exists());
+        assert!(!database_path.parent().unwrap().exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn report_failure_summary_read_returns_empty_for_an_existing_empty_database() {
+        let root = create_test_root();
+        let database_path = root.join("chat.sqlite");
+        initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
+
+        let summaries = get_ai_failure_report_summaries_at_path(&database_path)
+            .expect("existing empty database should be readable");
+
+        assert!(summaries.is_empty());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn report_failure_summary_read_is_limited_to_ten_groups() {
+        let root = create_test_root();
+        let database_path = root.join("chat.sqlite");
+        initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
+        let connection = Connection::open(&database_path).expect("database should open");
+        connection
+            .execute(
+                "INSERT INTO chat_sessions (id, title, title_source, created_at, updated_at)
+                 VALUES ('session-1', 'test', 'system', '2026-05-25T01:00:00.000Z', '2026-05-25T01:00:00.000Z')",
+                [],
+            )
+            .expect("session should be inserted");
+        for index in 0..12 {
+            connection
+                .execute(
+                    "INSERT INTO chat_messages (id, session_id, role, content, include_in_ai_history, created_at, error_code)
+                     VALUES (?1, 'session-1', 'assistant', 'private response', 0, ?2, ?3)",
+                    rusqlite::params![
+                        format!("message-{index}"),
+                        format!("2026-05-25T01:{index:02}:00.000Z"),
+                        format!("failure-{index}")
+                    ],
+                )
+                .expect("failure row should be inserted");
+        }
+        drop(connection);
+
+        let summaries = get_ai_failure_report_summaries_at_path(&database_path)
+            .expect("failure summaries should query");
+
+        assert_eq!(summaries.len(), AI_FAILURE_REPORT_SUMMARY_LIMIT as usize);
+        assert_eq!(summaries[0].error_code, "failure-11");
+        let serialized = serde_json::to_string(&summaries).expect("summaries should serialize");
+        assert!(!serialized.contains("private response"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn chat_search_and_cascade_delete_stay_inside_chat_domain() {
         let root = create_test_root();
         let database_path = root.join("chat.sqlite");

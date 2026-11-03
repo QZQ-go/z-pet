@@ -571,6 +571,7 @@ pub fn run() {
                 chat_database::chat_set_active_session,
                 chat_database::chat_search_messages,
                 chat_database::chat_get_ai_failure_diagnostics,
+                chat_database::diagnostics_get_ai_failure_summaries,
                 chat_database::chat_append_action_event,
                 chat_database::chat_list_action_events,
                 diagnostics_database::diagnostics_database_initialize,

@@ -112,14 +112,14 @@ Panic hook 不能捕获所有原生崩溃、断电或 SIGKILL；它提供系统 
 | 崩溃闭环 | 未发现统一 Rust logger/panic hook/run-state 恢复链 | 增加早期记录、panic 报告、正常退出标记和下次启动分类 |
 | 用户取证 | 低敏剪贴板 JSON，汇总事件、AI trace、最近失败和数据库状态 | 补 appVersion/build/platform/run 身份；再考虑有 manifest 和限额的文件支持包 |
 
-本地基础依据：[诊断架构](../../architecture/local-diagnostics.done.md)、[事件与全局捕获](../../../src/diagnostics/local-diagnostics.ts#L3)、[native facade](../../../src-tauri/src/commands/diagnostics.rs#L36)、[SQLite retention](../../../src-tauri/src/commands/diagnostics_database/retention.rs#L6)、[独立请求 JSONL](../../../src-tauri/src/commands/ai/chat_diagnostics.rs#L132)、[报告组装](../../../src/diagnostics/local-diagnostics-copy.ts#L258)、[CLI coverage](../../../ops/read-chat-diagnostics.mjs#L163)。
+本地基础依据：[诊断架构](../../architecture/local-diagnostics.done.md)、[事件与全局捕获](../../../src/diagnostics/local-diagnostics.ts#L3)、[native facade](../../../src-tauri/src/commands/diagnostics.rs#L36)、[SQLite retention](../../../src-tauri/src/commands/diagnostics_database/retention.rs#L6)、[独立请求 JSONL](../../../src-tauri/src/commands/ai/chat_diagnostics.rs#L132)、[报告组装](../../../src/diagnostics/local-diagnostics-report.ts)、[CLI coverage](../../../ops/read-chat-diagnostics.mjs#L163)。
 
 ### 已找到的具体缺口
 
 1. **普通输出漏接。** 预览关闭失败仅 console.warn；第二实例激活失败、AI 设置广播失败、已安装更新确认失败有只写 eprintln 的路径。并非全部 console/eprintln 都是问题，部分 lib.rs 调用已经同时写诊断事件，应逐处核对。证据：[预览关闭](../../../src/gallery/pet-gallery-preview-app.ts#L834)、[单实例路径](../../../src-tauri/src/platform/single_instance.rs#L33)、[更新确认](../../../src-tauri/src/commands/app_update.rs#L512)。
-2. **公共字段与错误语义不足。** 通用事件没有强制 runId/appVersion/pid；native helper 固定 surface=unknown、stack=None，command failure helper 一律 warn；原生 severity/source 等只截断，未校验枚举。普通报告 app 部分只有 view。证据：[native producer](../../../src-tauri/src/commands/diagnostics.rs#L303)、[command 等级](../../../src-tauri/src/commands/diagnostics.rs#L355)、[报告 app](../../../src/diagnostics/local-diagnostics-copy.ts#L308)。
+2. **公共字段与错误语义不足。** 通用事件没有强制 runId/appVersion/pid；native helper 固定 surface=unknown、stack=None，command failure helper 一律 warn；原生 severity/source 等只截断，未校验枚举。普通报告 app 部分只有 view。证据：[native producer](../../../src-tauri/src/commands/diagnostics.rs#L303)、[command 等级](../../../src-tauri/src/commands/diagnostics.rs#L355)、[报告 app](../../../src/diagnostics/diagnostic-report.ts)。
 3. **fallback 证据可能被正常查询隐藏。** SQLite 写入失败时进内存 ring；之后 SQLite 恢复，list 直接返回库中数据，不合并 ring，也没有重放。这个控制流说明“近期错误仍在内存，但报告查不到”是可能路径；未做故障注入。证据：[append/list](../../../src-tauri/src/commands/diagnostics.rs#L364)。
-4. **清理失败可能被报告为成功。** native clear 忽略 SQLite 返回值；UI 主要按 invoke 是否 reject 判断成功。数据库清理失败时可能仍得到 ok。属于源码控制流结论，尚未实机复现。证据：[native clear](../../../src-tauri/src/commands/diagnostics.rs#L385)、[UI clear](../../../src/diagnostics/local-diagnostics-copy.ts#L340)。
+4. **清理失败可能被报告为成功。** native clear 忽略 SQLite 返回值；UI 主要按 invoke 是否 reject 判断成功。数据库清理失败时可能仍得到 ok。属于源码控制流结论，尚未实机复现。证据：[native clear](../../../src-tauri/src/commands/diagnostics.rs#L385)、[UI clear](../../../src/diagnostics/local-diagnostics-report.ts)。
 5. **部分全局错误会丢掉原 message。** event.error 缺失时 stringifyUnknownError 返回非空 unknown-error，后面的 `errorSummary.message || event.message` 不会采用实际 event.message。证据：[unknown 转换](../../../src/diagnostics/local-diagnostics.ts#L261)、[全局 error](../../../src/diagnostics/local-diagnostics.ts#L401)。
 6. **脱敏规则多份维护。** Renderer/report、native、Pi 等分别实现，路径匹配不完全一致，例如 renderer 的 Windows 反斜杠模式与 native 同时支持正/反斜杠的模式。应共享契约和测试样本，仍保留低敏/私人正文的不同策略。证据：[renderer 规则](../../../src/diagnostics/local-diagnostics.ts#L93)、[native 路径处理](../../../src-tauri/src/commands/diagnostics.rs#L141)。
 

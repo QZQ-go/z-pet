@@ -727,63 +727,6 @@
   font-size: 12px;
 }
 
-/* 诊断报告共享确认面板（ZP-2026-0162 §7.2）：同一冻结快照先确认再复制/保存。 */
-.pet-diagnostic-panel-body {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-
-.pet-diagnostic-panel-note {
-  margin: 0;
-  color: var(--pet-ui-text-muted);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.pet-diagnostic-panel-meta {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 8px 16px;
-  margin: 0;
-}
-
-.pet-diagnostic-panel-meta div {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.pet-diagnostic-panel-meta dt {
-  color: var(--pet-ui-text-muted);
-  font-size: 12px;
-}
-
-.pet-diagnostic-panel-meta dd {
-  margin: 0;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.pet-diagnostic-panel-sources {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
-
-.pet-diagnostic-panel-sources th,
-.pet-diagnostic-panel-sources td {
-  padding: 4px 8px 4px 0;
-  text-align: left;
-  border-bottom: 1px solid var(--pet-ui-border);
-  overflow-wrap: anywhere;
-}
-
-.pet-diagnostic-panel-sources th {
-  color: var(--pet-ui-text-muted);
-  font-weight: 500;
-}
-
 .pet-console-shortcut-key {
   display: inline-flex;
   align-items: center;

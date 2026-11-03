@@ -33,13 +33,6 @@ import {
 } from "../ai/ai-connection-diagnostic";
 import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 
-export interface ConsoleLocalDiagnosticSummary {
-	copyText: string;
-	eventCount: number;
-	nativeStatus: "unknown";
-	databaseStatus: "unknown";
-}
-
 export interface ConsoleSavedAiConfigurationDiagnosticItem {
 	id: string;
 	serviceName: string;
@@ -58,11 +51,12 @@ export interface ConsoleSavedAiConfigurationDiagnostics {
 	notes?: string[];
 }
 
-export interface ConsoleDiagnosticReportCopyOptions {
+export interface ConsoleDiagnosticReportOptions {
 	chatTraceStore?: AiChatTraceStore;
-	localDiagnosticCopy?: () => Promise<string>;
+	baseDiagnosticReport?: () => Promise<string>;
 	generatedAt?: string;
 	aiFailureDiagnostics?: readonly AiFailureDiagnosticSummary[] | null;
+	aiFailureDiagnosticsStatus?: "ok" | "unavailable";
 	aiConnectionDiagnostic?: AiConnectionDiagnostic | null;
 	savedConfigurationDiagnostics?: ConsoleSavedAiConfigurationDiagnostics;
 }
@@ -233,25 +227,31 @@ function normalizeSavedConfigurationDiagnostics(
 }
 
 
-export async function createConsoleDiagnosticReportCopy(
+export async function createConsoleDiagnosticReport(
 	surface: LocalDiagnosticSurface = "console",
 	{
 		chatTraceStore = defaultAiChatTraceStore,
-		localDiagnosticCopy,
+		baseDiagnosticReport,
 		generatedAt = new Date().toISOString(),
 		aiFailureDiagnostics = [],
+		aiFailureDiagnosticsStatus = "ok",
 		aiConnectionDiagnostic = null,
 		savedConfigurationDiagnostics,
 		invoke,
 		rendererStorageAvailable = null,
-	}: ConsoleDiagnosticReportCopyOptions & {
+	}: ConsoleDiagnosticReportOptions & {
 		invoke?: NativeDiagnosticInvoke;
 		rendererStorageAvailable?: boolean | null;
 	} = {},
 ): Promise<string> {
-	// One snapshot, one assembler: clipboard copy and the (later) file save
-	// share this exact pipeline (ZP-2026-0162 §7.1).
-	const chatTraceEvents = normalizeChatTraceEvents(chatTraceStore.listRecent(50));
+	// Capture every available source once before assembling the export snapshot.
+	let chatTraceEvents: AiChatTraceEvent[] = [];
+	let chatTraceStatus: "ok" | "unavailable" = "ok";
+	try {
+		chatTraceEvents = normalizeChatTraceEvents(chatTraceStore.listRecent(50));
+	} catch {
+		chatTraceStatus = "unavailable";
+	}
 	const recentFailures = normalizeAiFailureDiagnostics(aiFailureDiagnostics);
 	const connectionDiagnostics =
 		normalizeAiConnectionDiagnostic(aiConnectionDiagnostic);
@@ -268,10 +268,10 @@ export async function createConsoleDiagnosticReportCopy(
 	let runtimeSummary: NativeRuntimeSummary | null = null;
 	let baseNotes: readonly string[] = [];
 
-	if (localDiagnosticCopy) {
-		// Legacy injection path (tests / explicit base-copy override).
+	if (baseDiagnosticReport) {
+		// Base report injection is used by tests and explicit overrides.
 		const baseDiagnostic = parseBaseLocalDiagnostic(
-			await localDiagnosticCopy(),
+			await baseDiagnosticReport(),
 			surface,
 		);
 		rendererEvents = normalizeDiagnosticEvents(baseDiagnostic.renderer?.events);
@@ -286,6 +286,8 @@ export async function createConsoleDiagnosticReportCopy(
 			const outcome = await listNativeDiagnosticsOutcome(100, effectiveInvoke);
 			nativeEvents = outcome.events;
 			nativeCoverage = outcome.coverage;
+			nativeListFailed =
+				!outcome.coverage.sqliteAvailable && outcome.events.length === 0;
 		} catch {
 			nativeListFailed = true;
 		}
@@ -314,7 +316,9 @@ export async function createConsoleDiagnosticReportCopy(
 		retentionStatus,
 		rendererStorageAvailable,
 		chatTraceEvents,
+		chatTraceStatus,
 		aiFailureDiagnostics: recentFailures,
+		aiFailureDiagnosticsStatus,
 		aiConnectionDiagnostic: connectionDiagnostics,
 		savedConfigurationDiagnostics: savedAiConfigurationDiagnostics,
 		baseNotes,
@@ -323,11 +327,11 @@ export async function createConsoleDiagnosticReportCopy(
 	return serializeDiagnosticReport(snapshot);
 }
 
-export async function createConsoleLocalDiagnosticCopy(
+export async function createConsoleLocalDiagnosticReport(
 	surface: LocalDiagnosticSurface = "console",
-	options: ConsoleDiagnosticReportCopyOptions = {},
+	options: ConsoleDiagnosticReportOptions = {},
 ): Promise<string> {
-	return createConsoleDiagnosticReportCopy(surface, options);
+	return createConsoleDiagnosticReport(surface, options);
 }
 
 /** Per-sink clear summary (ZP-2026-0162 §5.3): a fulfilled call is never
@@ -411,20 +415,5 @@ export async function clearConsoleLocalDiagnostics({
 		nativeFallbackBuffer: native.fallbackBuffer,
 		maintenanceWarning: native.maintenanceWarning ?? null,
 		notes,
-	};
-}
-
-export function createConsoleLocalDiagnosticSummary({
-	traceStore = defaultLocalDiagnosticStore,
-}: {
-	traceStore?: LocalDiagnosticStore;
-} = {}): ConsoleLocalDiagnosticSummary {
-	const eventCount = traceStore.listRecent(50).length;
-
-	return {
-		copyText: "",
-		eventCount,
-		nativeStatus: "unknown",
-		databaseStatus: "unknown",
 	};
 }

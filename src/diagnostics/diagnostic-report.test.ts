@@ -85,6 +85,62 @@ describe("diagnostic report schema v2 assembler", () => {
 		).toMatchObject({ available: false, reason: "runtime-summary-unavailable" });
 	});
 
+	it("distinguishes an empty AI failure query from an unavailable source", () => {
+		const empty = assembleDiagnosticReport(baseInput({
+			aiFailureDiagnostics: [],
+			aiFailureDiagnosticsStatus: "ok",
+		}));
+		expect(empty.coverage.sources.find((source) => source.source === "ai-failure-summaries"))
+			.toMatchObject({ available: true, returnedCount: 0 });
+
+		const unavailable = assembleDiagnosticReport(baseInput({
+			aiFailureDiagnostics: [],
+			aiFailureDiagnosticsStatus: "unavailable",
+		}));
+		expect(unavailable.coverage.sources.find((source) => source.source === "ai-failure-summaries"))
+			.toMatchObject({ available: false, reason: "ai-failure-summary-unavailable", returnedCount: 0 });
+		expect(unavailable.ai.recentFailures).toEqual([]);
+		expect(unavailable.notes).toContain("AI 失败摘要不可用；聊天正文未纳入诊断报告。");
+	});
+
+	it("preserves other report sources when an optional chat trace source fails", () => {
+		const snapshot = assembleDiagnosticReport(baseInput({
+			rendererEvents: [{
+				id: "renderer-event",
+				createdAt: "2026-11-03T00:00:00Z",
+				source: "renderer",
+				surface: "console",
+				category: "test",
+				severity: "warn",
+				message: "kept",
+			}],
+			chatTraceStatus: "unavailable",
+		}));
+		expect(snapshot.events.renderer).toHaveLength(1);
+		expect(snapshot.ai.chatTrace).toMatchObject({ status: "unavailable", eventCount: 0, events: [] });
+		expect(snapshot.coverage.sources.find((source) => source.source === "ai-chat-trace"))
+			.toMatchObject({ available: false, reason: "ai-chat-trace-unavailable" });
+	});
+
+	it("marks a failed saved-configuration source without discarding other content", () => {
+		const snapshot = assembleDiagnosticReport(baseInput({
+			rendererEvents: [{
+				id: "kept",
+				createdAt: "2026-11-03T00:00:00Z",
+				source: "renderer",
+				surface: "console",
+				category: "test",
+				severity: "warn",
+				message: "kept",
+			}],
+			savedConfigurationDiagnostics: { status: "unavailable", items: [] },
+		}));
+		expect(snapshot.events.renderer).toHaveLength(1);
+		expect(snapshot.coverage.sources.find((source) => source.source === "saved-ai-configurations"))
+			.toMatchObject({ available: false, reason: "saved-ai-configuration-unavailable" });
+		expect(snapshot.notes).toContain("已保存连接摘要不可用。");
+	});
+
 	it("marks unavailable sources and keeps legacy v1 events unbackfilled", () => {
 		const legacyEvent: LocalDiagnosticEvent = {
 			id: "legacy-1",
@@ -106,7 +162,7 @@ describe("diagnostic report schema v2 assembler", () => {
 			.toMatchObject({ available: false, reason: "native-list-unavailable" });
 		expect(snapshot.events.native[0].runId).toBeUndefined();
 		expect(snapshot.events.native[0].schemaVersion).toBeUndefined();
-		expect(snapshot.notes).toContain("native 事件读取失败：本报告仅含 renderer 侧信息。");
+		expect(snapshot.notes).toContain("native 事件读取失败；报告仅保留其他可用来源。");
 	});
 
 	it("enforces the 2 MiB budget by trimming oldest groups with omissions", () => {

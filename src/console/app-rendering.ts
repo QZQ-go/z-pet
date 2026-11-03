@@ -529,11 +529,10 @@ function renderAdvancedWorkspace(
 							<div class="pet-ui-settings-row pet-console-advanced-row">
 								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<strong>诊断报告</strong>
-									<span>低敏摘要，用于排查问题；导出前会先确认内容范围</span>
+									<span>导出本机诊断摘要，用于排查问题；不会自动上传。</span>
 								</div>
 								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
-									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-local-diagnostic-copy>复制诊断报告</button>
-									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-local-diagnostic-save>保存诊断报告…</button>
+									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-local-diagnostic-export>导出诊断报告</button>
 								</div>
 							</div>
 						</div>

@@ -15,7 +15,7 @@ import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 import type {
 	ConsoleSavedAiConfigurationDiagnosticItem,
 	ConsoleSavedAiConfigurationDiagnostics,
-} from "../diagnostics/local-diagnostics-copy";
+} from "../diagnostics/local-diagnostics-report";
 import type { ConsoleAiChatActionDiagnostic } from "./ai-chat-action-diagnostic";
 import {
 	formatAiApiFormatLabel,

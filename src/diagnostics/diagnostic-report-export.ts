@@ -19,7 +19,7 @@ export interface SaveDiagnosticReportOptions {
 /**
  * Save the already-assembled report JSON to a user-chosen `.json` file.
  * Cancelling the dialog is a normal cancel with no side effects; a failed
- * write keeps the report copyable and returns a machine-code reason
+ * write returns a machine-code reason
  * (ZP-2026-0162 §7.2).
  */
 export async function saveDiagnosticReportFile(
@@ -36,8 +36,7 @@ export async function saveDiagnosticReportFile(
 			filters: [{ name: "JSON", extensions: ["json"] }],
 		});
 	} catch {
-		// Browser-only or dialog unavailable: copying stays available, saving
-		// is explicitly unavailable — never a fake success.
+		// Browser-only or dialog unavailable: report export is unavailable.
 		return { status: "failed", reason: "save-dialog-unavailable" };
 	}
 
@@ -61,64 +60,6 @@ export async function saveDiagnosticReportFile(
 	} catch {
 		return { status: "failed", reason: "save-native-unavailable" };
 	}
-}
-
-/** Prepared snapshot for the shared confirmation panel: one frozen JSON
- *  document plus the low-sensitivity metadata the panel shows. Copy and
- *  save both consume this same snapshot; it is not silently refreshed. */
-export interface DiagnosticReportSnapshotPreview {
-	json: string;
-	byteLength: number;
-	generatedAt: string;
-	schemaVersion: number;
-	sourceSummary: Array<{
-		source: string;
-		available: boolean;
-		returnedCount: number | null;
-		reason?: string;
-	}>;
-	noteCount: number;
-	omissionCount: number;
-}
-
-export function buildSnapshotPreview(
-	json: string,
-): DiagnosticReportSnapshotPreview {
-	let parsed: {
-		schemaVersion?: number;
-		generatedAt?: string;
-		coverage?: {
-			sources?: Array<{
-				source: string;
-				available: boolean;
-				returnedCount?: number;
-				reason?: string;
-			}>;
-			omissions?: unknown[];
-		};
-		notes?: unknown[];
-	} | null = null;
-
-	try {
-		parsed = JSON.parse(json);
-	} catch {
-		parsed = null;
-	}
-
-	return {
-		json,
-		byteLength: new TextEncoder().encode(json).length,
-		generatedAt: parsed?.generatedAt ?? "",
-		schemaVersion: parsed?.schemaVersion ?? 0,
-		sourceSummary: (parsed?.coverage?.sources ?? []).map((source) => ({
-			source: source.source,
-			available: source.available,
-			returnedCount: source.returnedCount ?? null,
-			reason: source.reason,
-		})),
-		noteCount: parsed?.notes?.length ?? 0,
-		omissionCount: parsed?.coverage?.omissions?.length ?? 0,
-	};
 }
 
 export interface PreviousRunNotice {

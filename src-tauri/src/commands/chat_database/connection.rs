@@ -72,6 +72,11 @@ pub(super) fn open_chat_database_connection(
     Ok(connection)
 }
 
+pub(super) fn open_chat_database_read_only_at_path(path: &Path) -> Result<Connection, String> {
+    Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|_| "AI failure summary source is unavailable".to_string())
+}
+
 pub(super) fn create_unique_chat_id(
     connection: &Connection,
     prefix: &str,

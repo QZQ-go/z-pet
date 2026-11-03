@@ -106,11 +106,12 @@ Tauri command 边界暴露：
 - `diagnostics_get_runtime_context`（进程 run 身份，schema v2 盖章用）
 - `diagnostics_sink_health`（SQLite / ring 各自的可用性、写入计数与 droppedCount）
 - `diagnostics_get_runtime_summary`（运行生命周期证据，见下节）
+- `diagnostics_get_ai_failure_summaries`（固定最多 10 条低敏 AI 失败摘要，仅 `pet-console` 可调用；对聊天数据库只读打开，不建库、不迁移）
 - `diagnostics_save_report`（统一报告 v2 保存为文件）
 
-控制台诊断入口通过 `src/diagnostics/diagnostic-report.ts` 统一组装报告（ZP-2026-0162 起 schema v2），剪贴板复制与保存文件共用同一 assembler。报告外壳是 `kind: "z-pet-diagnostic-report"`、`schemaVersion: 2`，正文按 `app`（版本、平台、构建类型）、`runtime`（runId、startup 阶段、上次运行分类、sink health）、`storage`（诊断库 retention 状态、事件计数）、`coverage`（各数据源可用性与省略说明）分组；总预算 2 MiB，超出时按组裁剪事件并在 `omissions` 中说明。native 或数据库不可用时导出应标明 unavailable，而不是阻断导出。
+控制台诊断入口通过 `src/diagnostics/diagnostic-report.ts` 统一组装报告（ZP-2026-0162 起 schema v2）。报告外壳是 `kind: "z-pet-diagnostic-report"`、`schemaVersion: 2`，正文按 `app`（版本、平台、构建类型）、`runtime`（runId、startup 阶段、上次运行分类、sink health）、`storage`（诊断库 retention 状态、事件计数）、`coverage`（各数据源可用性与省略说明）分组；总预算 2 MiB，超出时按组裁剪事件并在 `omissions` 中说明。native、聊天动作摘要、AI 失败摘要或数据库来源不可用时，各自标记 unavailable 并继续导出其他可用来源；读取成功且零条与读取失败保持可区分。
 
-保存入口是 `diagnostics_save_report` 命令 + `src/diagnostics/diagnostic-report-export.ts` 管线：保存前二次投影脱敏、原子写入 app local data 下的诊断报告文件；同一 runId 重复保存会提示去重。控制台复制与保存共用 `src/console/diagnostic-report-panel.ts` 确认面板。
+保存入口是 `diagnostics_save_report` 命令 + `src/diagnostics/diagnostic-report-export.ts` 管线：renderer 先调用系统保存对话框取得用户选择的 `.json` 目标，再交由原生命令二次投影脱敏并原子写入该目标；取消不调用原生写入。命令不选择固定 app local data 目录，也不按 runId 去重；同一 run 可由用户另存多份文件。高级页没有应用内确认面板、剪贴板或复制出口。
 
 当前导出治理边界：
 
@@ -118,11 +119,11 @@ Tauri command 边界暴露：
 - native diagnostics 导出最近 100 条，优先来自 `diagnostics/diagnostics.sqlite`；SQLite 不可用时回退进程内 ring buffer。
 - diagnostics database status 导出事件数、上限、write prune interval、last pruned / vacuumed 和 retention policy version。
 - AI chat trace 导出最近 50 条，存储边界沿用 `src/chat/pet-chat-observability.ts` 的 trace store。
-- 最近 AI failure 导出低敏 summary 字段，例如 errorCode、provider / model、apiFormat、endpointKind、baseURLOrigin、credentialSource、HTTP status、failureStage、count 和 latestCreatedAt；不导出聊天正文或 provider payload。
+- 最近 AI failure 使用 `diagnostics_get_ai_failure_summaries` 获取低敏 summary 字段，例如 errorCode、provider / model、apiFormat、endpointKind、baseURLOrigin、credentialSource、HTTP status、failureStage、count 和 latestCreatedAt；命令只对 `chat/chat.sqlite` 执行 SQLite read-only 查询，不触发目录创建、数据库初始化、迁移或历史恢复。`pet-console` 不获得常规 `chat-database` 命令权限；本来源失败时报告标记不可用且保留其他来源。不导出聊天正文或 provider payload。
 - 最近连接测试诊断导出 ok / failed 状态、provider / model、脱敏 API 根地址、apiFormat、endpointKind、credentialSource、HTTP status 和 errorKind。
 - 已保存连接兼容摘要导出 serviceName、provider、model、apiFormat、endpointKind、脱敏 API 根地址、credentialStatus 和 active / inactive 状态；不导出 secret。
 - 控制台“清除诊断记录”入口会清空 renderer diagnostics、AI chat trace，并 best-effort 调用 `diagnostics_clear_events` 清空 native SQLite / fallback ring buffer。
-- 剪贴板与保存文件两种导出都走同一报告 v2 assembler 与 redaction；保存文件只接受 `kind: "z-pet-diagnostic-report"` 文档，不读取、不打包开发环境聊天 JSONL。
+- 导出只提供保存文件入口并走报告 v2 assembler 与 redaction；保存文件只接受 `kind: "z-pet-diagnostic-report"` 文档，不读取、不打包开发环境聊天 JSONL。
 
 ## 运行生命周期证据
 
@@ -217,13 +218,12 @@ AI chat observability 的 action / presence trace 仍是聊天动作链路的专
 
 - `src/diagnostics/local-diagnostics.ts`：renderer event store、redaction、global error capture、native append/list/clear/status adapter、合并导出
 - `src/diagnostics/local-diagnostic-producer.ts`：renderer producer helper
-- `src/diagnostics/local-diagnostics-copy.ts`：控制台复制入口适配，走统一报告 v2 assembler
+- `src/diagnostics/local-diagnostics-report.ts`：控制台诊断来源适配，走统一报告 v2 assembler
 - `src/diagnostics/diagnostic-report.ts`：统一报告 v2 assembler（app / runtime / storage / coverage 分组、2 MiB 预算裁剪）
-- `src/diagnostics/diagnostic-report-export.ts`：报告保存管线（preview、runId 去重提示）
-- `src/console/diagnostic-report-panel.ts`：复制 / 保存共用确认面板
+- `src/diagnostics/diagnostic-report-export.ts`：系统保存对话框与受控原生文件写入管线
 - `src/main.ts`：按 view 安装 renderer diagnostics
 - `src/pet-app/window-listeners.ts`：resize 纠偏失败 producer
-- `src/console/app.ts`、`src/console/app-render-model.ts`、`src/console/app-rendering.ts`：控制台统一诊断摘要、导出按钮与清除按钮
+- `src/console/app.ts`、`src/console/app-render-model.ts`、`src/console/app-rendering.ts`：控制台诊断报告导出按钮与清除按钮
 - `src/state/pet-preferences.ts`、`src/state/pet-preferences-storage.ts`、`src/state/pet-preferences-service.ts`：偏好 storage 失败 diagnostics hook
 - `src-tauri/src/commands/diagnostics.rs`：native diagnostics facade、redaction、producer helper、SQLite 优先写入与有状态 ring sink fallback
 - `src-tauri/src/commands/diagnostics_context.rs`：进程 run 身份分配与 runtime context 命令

@@ -296,6 +296,46 @@ mod tests {
     }
 
     #[test]
+    fn ai_failure_report_summary_has_narrow_read_only_window_access() {
+        assert!(authorize_command("diagnostics_get_ai_failure_summaries", "pet-console").is_ok());
+        for label in [
+            "main",
+            "pet-chat",
+            "pet-quick-input",
+            "pet-story",
+            "untrusted",
+        ] {
+            assert_eq!(
+                authorize_command("diagnostics_get_ai_failure_summaries", label)
+                    .unwrap_err()
+                    .code,
+                "caller-window-not-allowed"
+            );
+        }
+
+        for command in [
+            "initialize_chat_database",
+            "chat_get_ai_failure_diagnostics",
+            "chat_get_session",
+            "chat_search_messages",
+            "chat_append_message",
+        ] {
+            assert_eq!(
+                authorize_command(command, "pet-console").unwrap_err().code,
+                "caller-window-not-allowed",
+                "{command} must remain unavailable to pet-console"
+            );
+        }
+        for command in [
+            "initialize_chat_database",
+            "chat_get_session",
+            "chat_append_message",
+        ] {
+            assert!(authorize_command(command, "pet-chat").is_ok());
+        }
+    }
+
+    #[test]
     fn origin_policy_accepts_only_bundled_or_exact_debug_origin() {
         let dev = tauri::Url::parse("http://127.0.0.1:1421/").unwrap();
         for url in [
