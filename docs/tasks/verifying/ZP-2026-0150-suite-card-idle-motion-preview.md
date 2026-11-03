@@ -4,7 +4,7 @@ Priority: P2
 Title: 桌宠套组卡片静息动画预览
 Owner: qzq
 Created: 2026-10-24
-Updated: 2026-11-02
+Updated: 2026-11-03
 Scope: console-suite, preview-lifecycle, webview-performance
 Source: 用户确认让套组选择页的静态桌宠播放静息动作，并要求形成开发计划并提交
 Depends-On: -
@@ -17,6 +17,10 @@ Related: docs/design/control-console-ui-design.md, docs/architecture/runtime/pet
 2026-11-01：实现完成，处于验收阶段。可见套组卡片复用主桌宠基础 idle animation driver 与同源 `idleAnimationPolicy`，按稳定套组身份错开相位；离开可见域、切页、文档隐藏、省电模式或系统减少动态效果时回到静态，门控由 `suite-preview-lifecycle` 统一判定。修正后的定向测试、套组回归、`npm test` / `npm run build` / `npm run docs:check` / `git diff --check` 与三档视口浏览器验收已完成；布局与交互保持稳定。
 
 当前 driver 实现的 macOS 原生 WebView 窗口与 CPU / MEM 验收已在隔离 Debug 实例重做；Hide、最小化 / 恢复和三轮 30 秒采样结果已回填本记录。GPU 利用率、合成与定量呈现帧率仍受本机工具权限限制，Windows 按本次验收范围排除，任务继续留在 `verifying/`，见文末[尚未完成](#尚未完成验收门槛)。
+
+2026-11-03 工具预检阶段：工具侧的权限 / 安装障碍已解除（装好 Xcode 27.2，`xctrace` 与 `Metal System Trace` 可用且录制不需要提权），该阶段尚未采集 GPU / 合成 / 帧数据；记录见[验收工具就绪](#验收工具就绪2026-11-03未测量)。
+
+同日后续已取得 SCK 内容变化与部分宿主 Core Animation 提交数据，但多轮录制遗留约 300.8 GB ktrace 并导致磁盘耗尽，清理后空间已恢复。精确呈现帧率仍未测出，任务仍在 `verifying/`。事故复核建议取消默认系统级 trace 与 GPU / FPS 硬门槛，改用人工体验、生命周期断言和轻量资源对照；后续先核对[事故后复核](#事故后验收方案复核2026-11-03)及[调查报告](../../material/reports/zp-0150-acceptance-cost-investigation-2026-11-03.md)，不能将早期工具预检说明当作继续重型录制的指引。
 
 现状事实入口：静态预览渲染在 `src/console/panels.ts` 的 `renderSuitePreview`，可见性生命周期在 `src/console/suite-preview-lifecycle.ts`，基础动作驱动在 `src/runtime/pet-idle-animation-driver.ts`，profile 来源在 `src/console/app-section-interaction-context.ts`，套组卡片专属合成提示在 `src/styles/console-suite.css`。
 
@@ -237,6 +241,72 @@ Related: docs/design/control-console-ui-design.md, docs/architecture/runtime/pet
 - 原始 `top` 输出保存在本机会话临时目录 `local/verify/acceptance0150/`，不纳入 Git；上述汇总保留每轮的三进程平均值、范围与峰值。可见静止态 CPU 归零、动态态 WebContent CPU 约 10%，显示当前 rAF driver 在 visibility 门控关闭时停止；MEM 为进程驻留值，不能解释为 GPU 显存或预览专属增量。作为生命周期附加观察，应用真实 Hide 后三轮 WebContent CPU 为 `0.00–0.08%`、MEM 为 `173.0–175.0 MB`，Tauri app CPU 为 `0.00%`。
 - 当前机器 `powermetrics -i 1000 -n 1 -s gpu_power` 需要 superuser，`xcrun --find xctrace` 不可用；未提权、未安装 Xcode。Web Inspector 的 rAF / 时间线读数不能证明屏幕呈现 FPS 或 compositor frame interval，因此 GPU 利用率、能耗、合成帧和定量帧率仍未完成。
 
+## 验收工具就绪（2026-11-03，未测量）
+
+本轮只验证工具与方法的可用性，**没有采集任何 GPU / 合成 / 帧表现数据**。以下事实改变的是「能不能测」，不改变任何验收结论。
+
+### 已具备的工具
+
+- Xcode 27.2（App Store 安装，`/Applications/Xcode.app`），许可协议与首次组件安装已完成。
+- `xctrace` 27.2 (27B52) 可用；模板共 27 个，含 `Metal System Trace`、`Animation Hitches`、`System Trace`、`Time Profiler`。
+- 冒烟验证 `xctrace record --template 'Time Profiler' --time-limit 3s --launch -- /bin/sleep 5` 正常产出 trace 与 `--toc`：**不需要 sudo，也未触发 TCC 开发者工具拦截**。`powermetrics` 的提权限制因此不再是唯一路径，GPU 与逐帧证据改由 Instruments 采集。
+
+### 需要注意的环境事实
+
+- 系统 `xcode-select` 仍指向 `/Library/Developer/CommandLineTools`，调用 `xctrace` 必须显式带 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`。不切换系统 developer dir 是有意选择：仓库的 `npm run build` 与 `cargo` 工具链保持原样，不因新增 Xcode 静默更换 SDK。
+- 本机实际硬件是 Apple M6（12 核 GPU、Metal 4）、24 GB 内存、macOS 27.2 (26B123)、内置屏 3840×2160 / UI 1920×1080 @60 Hz。上文[当前 driver 的 macOS 原生 WebView 复测](#当前-driver-的-macos-原生-webview-复测2026-11-01)记录的 16 GB 是 2026-11-01 会话读数，后续复测以本次读数为准。
+
+### 隔离实例与页面入口（可复现步骤）
+
+- 用 `tauri dev --config <临时配置>` 起独立实例，配置覆盖 `identifier`（例如 `com.qzq.zpet.acceptance0150.gpu`）与 `build.devUrl`，把 `?view=console-smoke&scenario=suite-list&section=suite` 直接写进 `devUrl`，主 WebView 即加载套组 smoke 页面，不需要 Inspector 手动导航。
+- 非交互 shell 的 `PATH` 不含 `~/.cargo/bin`，启动前需 `export PATH="$HOME/.cargo/bin:$PATH"`，否则 `tauri dev` 报 `cargo metadata` 找不到。
+- 该实例是 accessory 应用（无 Dock 图标），System Events 读不到窗口、也拿不到 `AXWindowNumber`；窗口尺寸应写进 `tauri dev` 配置的 `app.windows`，不能靠 UI 自动化调整，视觉核对只能用 `screencapture` 截图。
+
+### 尚未解决的测量障碍
+
+- **静态基线开关**：套组预览的播放门控依赖 `performancePowerMode` 偏好，而它存放在 WebView `localStorage`，无法从外部预置；旧做法（Inspector 注入 `visibilityState`）需要额外打开 Web Inspector。可选路径是隔离实例内点省电模式、切系统「减弱动态效果」，或恢复 Inspector 注入；正式采集前必须定一种并留下可复现步骤。
+- **采集覆盖方式**：需先确认 `Metal System Trace` 对 WebKit WebContent / GPU 进程的覆盖（`--launch`、`--attach` 还是 `--all-processes`），以及 trace 体积与「预热后 30 秒 × 3 轮」协议是否冲突。
+- 上述两点解决前，[尚未完成](#尚未完成验收门槛)第 1 项仍按缺失记录，不得以工具已就绪替代实测证据。
+
+## 定量帧率与 Core Animation 复测（2026-11-03，实测）
+
+本轮在隔离实例（pid 24849，窗口 "z-pet Acceptance 0150"，1100×760）上用两条独立通道采集了静态与动态（套组卡片静息动画播放）的逐帧证据。采集协议：每轮 30 秒，静态 / 动态各 3 轮；动态轮所有卡片预览均播放静息动作，静态轮通过应用内「高级 → 性能 → 省电模式」开关建立静态基线（关闭即恢复动画，全程通过应用 UI 切换，无 Inspector 注入）。
+
+### 通道一：ScreenCaptureKit 窗口捕获逐帧像素比对（helper：/tmp/acceptance0150/sck-window-frame-stats.swift）
+
+helper 以 SCStream 桌面独立窗口模式捕获目标窗口（550×380 BGRA），对相邻完整帧做逐像素 diff（BGRA 打包内容 FNV-1a 64 位哈希用于去重计数），并记录每帧 WindowServer DisplayTime 时间戳。
+
+- 静态基线 3 轮：changedFrameCount=0，uniqueFrameHashCount=1（30 秒内画面内容零变化）；捕获回调 14.4–14.9 Hz（p50 间隔约 68.9 ms），说明捕获流在内容静止时被 WindowServer 降频，不能作为内容帧率读数。
+- 动态 3 轮：changedFrameCount 441/446/446（changedFrameRate 14.7–14.9 Hz），unchangedFrameCount 0/1/1，uniqueFrameHashCount 442/447/447，每帧变化像素占比 mean 约 6.94% / p95 约 7.35% / max 约 7.55%，changedDisplayTimeGap p50 约 68.2–69.0 ms、p95 约 79.5–80.8 ms、max 约 86.3–93.1 ms。
+- 解读约束：SCK 窗口捕获的更新节奏（约 15 Hz）只证明「窗口内容以约 15 Hz 节奏变化」，不是屏幕呈现帧率；捕获端节流无法从该通道排除，动态内容更新频率结论为内容逐帧在变（不低于 14.7 Hz），不能推断为 60 fps 呈现。
+
+### 通道二：Instruments Animation Hitches + Core Animation Activity（xctrace 27B52，--attach 24849）
+
+- dynamic-ca-1-new.trace（30 秒动态轮）读取成功：主上下文 0xafed1620 的 Summary by Context 显示 Context Updates 636、Layer Updates 18,444、Commit 318 次、Layout 318 次，总提交耗时 25.91 ms（avg 40.74 微秒 / max 133.5 微秒）——主线程侧 Core Animation 提交开销极低，无 hitch 记录。
+- dynamic-ca-2-new.trace 与 dynamic-ca-3-new.trace 作废：录制收尾阶段系统数据卷写满（/System/Volumes/Data 只剩 101 Mi，100% 已用），dynamic-ca-3 结束时报 NSSQLiteErrorDomain=14 unable to open database file，两份 trace 均无法加载（Document Missing Template Error）；根因是磁盘空间耗尽，不是录制方法问题。
+- 读取方法备注：该版本 xctrace 不支持 --toc；detail 名称需经报错提示枚举（Core Animation Activity 有 Summary by Layer / Summary by Context），首次 show 调用偶发同一 Missing Template 错误、重试即恢复。
+
+### 成本与环境教训
+
+- 本轮 22 次 xctrace 录制（Animation Hitches / System Trace 等全系统内核级模板）在 /var/folders/.../T/ 累计遗留约 300 GB 的 instruments*.ktrace 原始事件缓冲，是磁盘被打满的直接原因。正常收尾会自动清理，但磁盘接近写满时打包/清理流程中断，ktrace 成为孤儿文件。
+- 录制成本与问题体量严重不匹配：Animation Hitches / System Trace 是全系统级录制，单次 30 秒即产生 7–29 GB 原始数据，而最终能落进文档的有效证据只有两条（SCK 内容变化 + CA 提交耗时）。VSync / 呈现帧率这一最初目标读数在几百 GB 录制后仍是 No Data。
+
+### 结论与剩余缺口
+
+- 两条通道一致表明：动态状态下窗口内容持续变化（每帧约 7% 像素更新、内容更新约 15 Hz），Core Animation 提交侧无异常；静态基线下内容零变化，省电模式门控有效。
+- 屏幕呈现帧率（VSync / compositor 提交节奏）仍无有效读数：Instruments 的 Display / VSync 轨道在本机多次录制中均为 No Data，且后续录制受磁盘空间阻断。该项继续按缺失记录，[尚未完成](#尚未完成验收门槛)第 1 项不因本轮数据关闭；任务仍留 verifying/。
+- 后续同类验收建议轻量化：(a) 用页面内 rAF/CADisplayLink 时间戳打点直接量测该 WebView 的帧间隔分布，替代全系统内核录制；(b) SCK 采样缩短到 10 秒 × 1–2 轮；(c) Instruments 只在前两步发现异常时使用，单次 --time-limit 10s 且录后立即检查 /var/folders/*/*/T/instruments*.ktrace 无残留；(d) 录制前确认可用磁盘不少于 50 GB。
+- 采集脚本与本轮 trace 保存在 /tmp/acceptance0150/（不入 Git）；失效 trace 已在本轮清理。
+
+## 事故后验收方案复核（2026-11-03）
+
+维护者要求调查验收成本及轻量替代方法，复核见 [0150 验收成本与磁盘事故报告](../../material/reports/zp-0150-acceptance-cost-investigation-2026-11-03.md)。本轮未重新录制或验收，任务状态不变。
+
+- 上文“全部因磁盘写满导致收尾清理中断”尚未证实：早期成功录制也有残留，工具内部保留原因未知；可确认的是大量临时文件积累并最终耗尽空间。不能用“不是录制方法问题”排除采集方案和资源控制失当。
+- 5 秒采集也曾观察到约 7.4 GiB 数据；10 秒 / 单进程 attach / 50 GB 空闲均不足以单独保证安全。建议本任务默认取消系统级 trace，精确 GPU / VSync / compositor FPS 从结案硬门槛调整为异常时的专项诊断。
+- 人眼可验动作自然、滚动与交互流畅；后台停止、卸载和资源趋势由已有测试及轻量进程采样补充。rAF / CADisplayLink 回调间隔不能替代实际呈现帧率，SCK / 宿主 CA 的既有结果也不证明完整呈现链路无卡顿。
+- 本节为调查建议，不把未测项写成已通过。原门槛及下方未完成项保留供修订时核对；既有事故数据、用户授权清理和历史验收记录不删除。
+
 ## 门禁
 
 2026-11-01，本机 macOS（`dev` 工作区）：
@@ -248,7 +318,7 @@ Related: docs/design/control-console-ui-design.md, docs/architecture/runtime/pet
 
 ## 尚未完成（验收门槛）
 
-1. 补充 macOS 原生 GPU / 合成和定量帧表现指标；GPU / 能耗需 superuser，当前机器没有 `xctrace`，FPS / compositor frame timing 未采集。当前 macOS 会话无法在不改变权限或安装工具的情况下补齐这一项。
+1. 补充 macOS 原生 GPU / 合成和定量帧表现指标；FPS / compositor frame timing 仍未采集。工具限制已在 2026-11-03 解除（Xcode 27.2 + `xctrace` + `Metal System Trace`，录制无需提权，见[验收工具就绪](#验收工具就绪2026-11-03未测量)），剩下的是确定静态基线开关与采集覆盖方式，然后按既有协议实测。
 2. Windows WebView 三卡隐藏 / 最小化 / 恢复冒烟按本次请求排除，不在本轮验收范围内；若未来纳入，需在 Windows 本机记录 Windows / WebView2 版本与恢复活动数。
 
 GPU / 合成证据缺失前任务留在 `verifying/`，不并入 `done/`。

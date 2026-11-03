@@ -48,6 +48,8 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
+- [0150 验收成本与磁盘事故复核](./reports/zp-0150-acceptance-cost-investigation-2026-11-03.md)：追溯可得图形指标升级为硬门槛和约 300.8 GB ktrace 累积，区分已证实事故与未证实清理原因；建议以人工体验、生命周期断言与轻量资源对照收尾，维护者随后取消剩余重型验收并归档任务。
+
 - [代码结构与项目健康审阅（2026-11-02）](./reports/architecture-health-audit-2026-11-02.md)：固定 dev 提交，四路审阅与受控复现确认 7 项事务、聊天生命周期及图片协议缺陷；区分已知遗留，记录依赖图、工程门禁与限制。仅审阅，未实施修复。
 
 - [Z-Pet 图片读取 Windows x64 隔离 WebView 验收](./reports/pi-image-reading-windows-webview-acceptance-2026-11-02.md)：补齐 ZP-2026-0159 的 Windows 实机证据，覆盖直接看图、委托分析、外部文件授权 / 拒绝、附件引用、Stop 和重开持久化；记录 CLI 配置兼容与规范路径比较修复及隔离清理结果。
