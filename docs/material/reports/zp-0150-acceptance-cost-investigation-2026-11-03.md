@@ -4,7 +4,7 @@
 
 ## 结论
 
-[0150](../../tasks/verifying/ZP-2026-0150-suite-card-idle-motion-preview.md) 是套组卡片轻微静息展示，不是渲染器或 GPU 管线项目。用人眼验收动作自然、滚动和操作是否流畅是合适的；后台是否停播、重复挂载是否泄漏，需要补充生命周期断言与轻量资源观察。精确 GPU 利用率、VSync 或 compositor FPS 不宜作为这项功能的默认结案门槛。
+[0150](../../tasks/invalid/ZP-2026-0150-suite-card-idle-motion-preview.md) 是套组卡片轻微静息展示，不是渲染器或 GPU 管线项目。用人眼验收动作自然、滚动和操作是否流畅是合适的；后台是否停播、重复挂载是否泄漏，需要补充生命周期断言与轻量资源观察。精确 GPU 利用率、VSync 或 compositor FPS 不宜作为这项功能的默认结案门槛。维护者随后取消剩余重型验收，任务已归档为 invalid。
 
 磁盘事故与该任务的 Instruments 采集高度一致。系统临时目录曾有 22 个 `instruments*.ktrace`，合计 **300,834,702,880 bytes（300.835 GB / 280.174 GiB）**。其中 21 个修改时间在本轮验收会话开始之后，合计 300,821,609,264 bytes；另一个约 13 MB 文件来自当日更早的工具预检。原会话已按用户授权删除这 22 个文件。本轮复查对应临时目录剩余 0 个 ktrace，数据卷可用约 296 GiB，没有正在运行的 xctrace / Instruments 采集进程。
 
@@ -77,7 +77,7 @@ SCK 逐像素捕获不是默认必须项：人已能看出动画是否在动时�
 
 ## 复核入口
 
-- [任务目标、历史测量与事故回填](../../tasks/verifying/ZP-2026-0150-suite-card-idle-motion-preview.md)。
+- [任务目标、历史测量与事故回填](../../tasks/invalid/ZP-2026-0150-suite-card-idle-motion-preview.md)。
 - [预览生命周期](../../../src/console/suite-preview-lifecycle.ts)、[生命周期测试](../../../src/console/suite-preview-lifecycle.test.ts)。
 - [共享 idle driver](../../../src/runtime/pet-idle-animation-driver.ts)、[driver 测试](../../../src/runtime/pet-idle-animation-driver.test.ts)。
 - [HTML Standard：更新渲染流程](https://html.spec.whatwg.org/multipage/webappapis.html#update-the-rendering)，2026-11-03 只读核对；渲染机会受显示刷新、页面性能与可见性影响，不将回调计数视为最终屏幕呈现证明。

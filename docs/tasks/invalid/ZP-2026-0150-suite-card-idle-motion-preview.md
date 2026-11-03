@@ -16,11 +16,13 @@ Related: docs/design/control-console-ui-design.md, docs/architecture/runtime/pet
 
 2026-11-01：实现完成，处于验收阶段。可见套组卡片复用主桌宠基础 idle animation driver 与同源 `idleAnimationPolicy`，按稳定套组身份错开相位；离开可见域、切页、文档隐藏、省电模式或系统减少动态效果时回到静态，门控由 `suite-preview-lifecycle` 统一判定。修正后的定向测试、套组回归、`npm test` / `npm run build` / `npm run docs:check` / `git diff --check` 与三档视口浏览器验收已完成；布局与交互保持稳定。
 
-当前 driver 实现的 macOS 原生 WebView 窗口与 CPU / MEM 验收已在隔离 Debug 实例重做；Hide、最小化 / 恢复和三轮 30 秒采样结果已回填本记录。GPU 利用率、合成与定量呈现帧率仍受本机工具权限限制，Windows 按本次验收范围排除，任务继续留在 `verifying/`，见文末[尚未完成](#尚未完成验收门槛)。
+2026-11-03 当前处理：维护者确认不再继续本任务的原生 GPU / 合成 / 定量帧验收，也不再保留为此安装的 Xcode 工具链。套组卡片实现已保留在 `dev` 主线；因剩余验收目标取消，本任务移入 `invalid/` 归档。下方工具、事故和未完成门槛均为历史记录，不构成待办。
+
+当前 driver 实现的 macOS 原生 WebView 窗口与 CPU / MEM 验收已在隔离 Debug 实例重做；Hide、最小化 / 恢复和三轮 30 秒采样结果已回填本记录。GPU 利用率、合成与定量呈现帧率仍受本机工具权限限制，Windows 按本次验收范围排除；当时任务留在 `verifying/`，见文末[尚未完成](#尚未完成验收门槛)。
 
 2026-11-03 工具预检阶段：工具侧的权限 / 安装障碍已解除（装好 Xcode 27.2，`xctrace` 与 `Metal System Trace` 可用且录制不需要提权），该阶段尚未采集 GPU / 合成 / 帧数据；记录见[验收工具就绪](#验收工具就绪2026-11-03未测量)。
 
-同日后续已取得 SCK 内容变化与部分宿主 Core Animation 提交数据，但多轮录制遗留约 300.8 GB ktrace 并导致磁盘耗尽，清理后空间已恢复。精确呈现帧率仍未测出，任务仍在 `verifying/`。事故复核建议取消默认系统级 trace 与 GPU / FPS 硬门槛，改用人工体验、生命周期断言和轻量资源对照；后续先核对[事故后复核](#事故后验收方案复核2026-11-03)及[调查报告](../../material/reports/zp-0150-acceptance-cost-investigation-2026-11-03.md)，不能将早期工具预检说明当作继续重型录制的指引。
+同日后续已取得 SCK 内容变化与部分宿主 Core Animation 提交数据，但多轮录制遗留约 300.8 GB ktrace 并导致磁盘耗尽，清理后空间已恢复。精确呈现帧率仍未测出，当时任务仍在 `verifying/`。事故复核建议取消默认系统级 trace 与 GPU / FPS 硬门槛，改用人工体验、生命周期断言和轻量资源对照；本任务随后取消，不能将早期工具预检说明当作继续重型录制的指引。
 
 现状事实入口：静态预览渲染在 `src/console/panels.ts` 的 `renderSuitePreview`，可见性生命周期在 `src/console/suite-preview-lifecycle.ts`，基础动作驱动在 `src/runtime/pet-idle-animation-driver.ts`，profile 来源在 `src/console/app-section-interaction-context.ts`，套组卡片专属合成提示在 `src/styles/console-suite.css`。
 
@@ -300,7 +302,7 @@ helper 以 SCStream 桌面独立窗口模式捕获目标窗口（550×380 BGRA�
 
 ## 事故后验收方案复核（2026-11-03）
 
-维护者要求调查验收成本及轻量替代方法，复核见 [0150 验收成本与磁盘事故报告](../../material/reports/zp-0150-acceptance-cost-investigation-2026-11-03.md)。本轮未重新录制或验收，任务状态不变。
+维护者要求调查验收成本及轻量替代方法，复核见 [0150 验收成本与磁盘事故报告](../../material/reports/zp-0150-acceptance-cost-investigation-2026-11-03.md)。本轮未重新录制或验收；随后维护者取消剩余验收，任务移入 `invalid/`。
 
 - 上文“全部因磁盘写满导致收尾清理中断”尚未证实：早期成功录制也有残留，工具内部保留原因未知；可确认的是大量临时文件积累并最终耗尽空间。不能用“不是录制方法问题”排除采集方案和资源控制失当。
 - 5 秒采集也曾观察到约 7.4 GiB 数据；10 秒 / 单进程 attach / 50 GB 空闲均不足以单独保证安全。建议本任务默认取消系统级 trace，精确 GPU / VSync / compositor FPS 从结案硬门槛调整为异常时的专项诊断。
@@ -316,9 +318,15 @@ helper 以 SCStream 桌面独立窗口模式捕获目标窗口（550×380 BGRA�
 - `npm run docs:check`：通过；`npm run docs:index` 已把本任务移到 `verifying/`。
 - `git diff --check`：通过。
 
-## 尚未完成（验收门槛）
+## 尚未完成（历史验收门槛，归档时未继续）
 
-1. 补充 macOS 原生 GPU / 合成和定量帧表现指标；FPS / compositor frame timing 仍未采集。工具限制已在 2026-11-03 解除（Xcode 27.2 + `xctrace` + `Metal System Trace`，录制无需提权，见[验收工具就绪](#验收工具就绪2026-11-03未测量)），剩下的是确定静态基线开关与采集覆盖方式，然后按既有协议实测。
+1. 未补充 macOS 原生 GPU / 合成和定量帧表现指标；FPS / compositor frame timing 仍未采集。维护者随后取消该重型验收，不再按既有协议实测。
 2. Windows WebView 三卡隐藏 / 最小化 / 恢复冒烟按本次请求排除，不在本轮验收范围内；若未来纳入，需在 Windows 本机记录 Windows / WebView2 版本与恢复活动数。
 
-GPU / 合成证据缺失前任务留在 `verifying/`，不并入 `done/`。
+GPU / 合成证据缺失；本任务因剩余验收目标取消而归档到 `invalid/`，不并入 `done/`。
+
+## 归档记录（2026-11-03）
+
+- 维护者确认不再继续 0150 的 Xcode / Instruments / GPU / 合成 / 定量帧验收；任务目标取消，状态以本文件所在的 `invalid/` 目录为准。
+- 已合入主线的套组卡片静息动画实现保留，不回滚功能代码；本次清理只移除验收临时物和工具。
+- 任务正文与事故复核报告保留，作为历史证据；后续如重新需要原生性能验收，应创建新任务并重新评估工具、采样范围和磁盘保护措施。
