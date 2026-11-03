@@ -22,6 +22,7 @@
 
 .pet-action-editor-create-group-page__preview-header {
   width: var(--pet-console-stage-frame-width);
+  padding: 0 2px;
 }
 
 .pet-action-editor-create-group-page__stage {
@@ -68,13 +69,17 @@
   border-radius: 8px;
 }
 
+/* 2026-10-24 缺陷修复沿用：inspector 卡不能用 overflow 裁后代弹层，否则行内共享选择
+   菜单的绝对定位列表会被截到卡片剩余高度。卡本身无底色裁剪需求，圆角只由 border +
+   background 表达。 */
 .pet-action-editor-create-group-page__parameters {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 14px;
   min-width: 0;
-  background: transparent;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 8px;
+  background: var(--pet-ui-surface);
 }
 
 .pet-action-editor-create-group-page__inspector-header {
@@ -83,16 +88,7 @@
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
-  padding: 0 2px 2px;
-}
-
-.pet-action-editor-create-group-page__inspector-header p {
-  margin: 0 0 3px;
-  color: var(--pet-ui-accent);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  padding: 12px 14px 10px;
 }
 
 .pet-action-editor-create-group-page__inspector-header h3 {
@@ -110,54 +106,31 @@
 .pet-action-editor-create-group-page__field-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
   min-width: 0;
 }
 
 .pet-action-editor-create-group-page__group {
   display: grid;
-  gap: 8px;
+  gap: 2px;
   min-width: 0;
+  padding-bottom: 8px;
+  border-top: 1px solid var(--pet-ui-border);
 }
 
 .pet-action-editor-create-group-page__group-header {
   display: grid;
-  gap: 3px;
   min-width: 0;
-  padding: 0 2px;
-}
-
-.pet-action-editor-create-group-page__group-eyebrow {
-  margin: 0;
-  color: var(--pet-ui-accent);
-  font-family: var(--pet-ui-font-display);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  padding: 10px 14px 2px;
 }
 
 .pet-action-editor-create-group-page__group-header h2 {
   margin: 0;
-  color: var(--pet-ui-text);
+  color: var(--pet-ui-text-muted);
   font-family: var(--pet-ui-font-display);
-  font-size: 13px;
-  font-weight: 650;
-  line-height: 1.25;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
   letter-spacing: 0;
-}
-
-/* 2026-10-24 缺陷修复：卡片不能用 overflow 裁后代弹层。此前的 overflow: hidden 把行内共享选择
-   菜单的绝对定位列表截到卡片剩余高度（1100×760 实测 120px 列表只露出 73px，末项不可达，即
-   「下拉列表展不开」）。行本身无底色，圆角只由 border + background 表达，去掉裁剪不改变静态外观。 */
-.pet-action-editor-create-group-page__block {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  border: 1px solid var(--pet-ui-border);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-ui-surface) 86%, transparent);
 }
 
 .pet-action-editor-create-group-page__field-section {
@@ -221,7 +194,8 @@
   padding: 8px 14px;
 }
 
-.pet-action-editor-create-group-page__field--row + .pet-action-editor-create-group-page__field--row {
+.pet-action-editor-create-group-page__field--row + .pet-action-editor-create-group-page__field--row,
+.pet-action-editor-create-group-page__template-authoring + .pet-action-editor-create-group-page__field--row {
   border-top: 1px solid var(--pet-ui-border);
 }
 
@@ -280,47 +254,28 @@
 
 .pet-action-editor-create-group-page__template-authoring {
   display: grid;
-  gap: 10px;
-  margin: 10px 14px 0;
-  padding: 12px;
-  border: 1px solid var(--pet-ui-border);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-ui-surface-soft) 72%, transparent);
+  min-width: 0;
 }
 
-.pet-action-editor-create-group-page__template-authoring-header,
+.pet-action-editor-create-group-page__template-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 0 14px 10px;
+}
+
 .pet-action-editor-create-group-page__template-editor-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.pet-action-editor-create-group-page__template-authoring-header h3 {
-  margin: 0;
-  color: var(--pet-ui-text);
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.pet-action-editor-create-group-page__template-help {
-  margin: 4px 0 0;
-  color: var(--pet-ui-text-subtle);
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.pet-action-editor-create-group-page__template-authoring-actions {
-  display: flex;
-  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
 }
 
 .pet-action-editor-create-group-page__template-editor {
   display: grid;
   gap: 10px;
-  padding-top: 10px;
+  padding: 12px 14px;
   border-top: 1px solid var(--pet-ui-border);
 }
 
@@ -387,6 +342,10 @@
   font-size: 12px;
 }
 
+.pet-action-editor-create-group-page__template-preset input {
+  accent-color: var(--pet-ui-accent);
+}
+
 .pet-action-editor-create-group-page__template-error {
   margin: 0;
   color: var(--pet-ui-danger);
@@ -399,7 +358,7 @@
   justify-content: flex-end;
   gap: 8px;
   margin-top: 0;
-  padding-top: 12px;
+  padding: 10px 14px;
   border-top: 1px solid var(--pet-ui-border);
 }
 

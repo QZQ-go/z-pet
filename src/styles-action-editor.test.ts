@@ -123,31 +123,32 @@ describe('action editor styles contract', () => {
 			/z-index:\s*6;/,
 			/min-width:\s*156px;/,
 		]);
+		// 右栏是一张实心 inspector 白卡（2026-11-03）：块间不再有灰缝。
 		expectRuleContains('.pet-action-editor-create-group-page__parameters', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(0,\s*1fr\);/,
 			/align-content:\s*start;/,
-			/gap:\s*14px;/,
-			/background:\s*transparent;/,
+			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+			/border-radius:\s*8px;/,
+			/background:\s*var\(--pet-ui-surface\);/,
 		]);
+		// 2026-10-24 缺陷修复：卡片不得用 overflow 裁掉行内共享选择菜单的弹层。
+		expectRuleOmits('.pet-action-editor-create-group-page__parameters', [/\boverflow\s*:/]);
 		expectRuleContains('.pet-action-editor-create-group-page__inspector-header', [
 			/display:\s*flex;/,
 			/align-items:\s*end;/,
 			/justify-content:\s*space-between;/,
 			/gap:\s*12px;/,
 		]);
-		expectRuleContains('.pet-action-editor-create-group-page__group-eyebrow', [
-			/color:\s*var\(--pet-ui-accent\);/,
-			/font-size:\s*10px;/,
-			/letter-spacing:\s*0\.14em;/,
-			/text-transform:\s*uppercase;/,
+		// 分组标题只保留中文短标题，不再配英文 eyebrow（2026-11-03 页面对齐高级页标题模式）；
+		// 收进 inspector 卡后标题是静音小标签。
+		expectNoRule('.pet-action-editor-create-group-page__group-eyebrow');
+		expectRuleContains('.pet-action-editor-create-group-page__group-header h2', [
+			/color:\s*var\(--pet-ui-text-muted\);/,
+			/font-size:\s*12px;/,
+			/font-weight:\s*600;/,
 		]);
-		expectRuleContains('.pet-action-editor-create-group-page__block', [
-			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
-			/border-radius:\s*8px;/,
-		]);
-		// 2026-10-24 缺陷修复：卡片不得用 overflow 裁掉行内共享选择菜单的弹层。
-		expectRuleOmits('.pet-action-editor-create-group-page__block', [/\boverflow\s*:/]);
+		expectNoRule('.pet-action-editor-create-group-page__block');
 		expectRuleContains('.pet-action-editor-create-group-page__field', [
 			/padding:\s*0;/,
 			/border:\s*0;/,

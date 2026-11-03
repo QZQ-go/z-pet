@@ -93,17 +93,10 @@ function renderActionTemplateAuthoringBlock(baseSlot: PetVisualSlot): string {
 		triggerId: "action-template-authoring-timing-trigger",
 	});
 	return `
-				<section class="pet-action-editor-create-group-page__template-authoring" data-action-editor-create-template-section>
-					<div class="pet-action-editor-create-group-page__template-authoring-header">
-						<div>
-							<p class="pet-action-editor-create-group-page__group-eyebrow">Template</p>
-							<h3>创建 / 复制动作模板</h3>
-							<p class="pet-action-editor-create-group-page__template-help">组合现有动效预设，保存到当前套组后即可在本动作组中引用。</p>
-						</div>
-						<div class="pet-action-editor-create-group-page__template-authoring-actions">
-							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-template-authoring-open="create">新建模板</button>
-							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-template-authoring-open="copy">复制选中模板</button>
-						</div>
+				<div class="pet-action-editor-create-group-page__template-authoring" data-action-editor-create-template-section>
+					<div class="pet-action-editor-create-group-page__template-actions" role="group" aria-label="动作模板管理">
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-action-template-authoring-open="create">新建模板</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-action-template-authoring-open="copy">复制选中模板</button>
 					</div>
 					<div class="pet-action-editor-create-group-page__template-editor" data-action-template-authoring-editor hidden>
 						<div class="pet-action-editor-create-group-page__template-editor-grid">
@@ -150,7 +143,7 @@ function renderActionTemplateAuthoringBlock(baseSlot: PetVisualSlot): string {
 							<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-action-template-authoring-save>保存模板并引用</button>
 						</div>
 					</div>
-				</section>
+				</div>
 	`.trim();
 }
 
@@ -193,7 +186,6 @@ export function renderCustomActionGroupImagePickerPage({
 			<section class="pet-action-editor-picker" data-action-editor-picker data-action-editor-picker-applied-item="${escapeHtml(appliedItemId ?? "")}">
 				<div class="pet-action-editor-picker__header">
 					<div class="pet-console-section__heading">
-						<p class="pet-console-section__eyebrow">New Action Group</p>
 						<h3>${escapeHtml(draft.name)}</h3>
 					</div>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-action-editor-picker-page__back" type="button" data-action-editor-picker-back>返回新增动作</button>
@@ -391,7 +383,6 @@ export function renderCustomActionGroupForm({
 			<div class="pet-action-editor-create-group-page__body" data-action-editor-create-group-layout>
 				<div class="pet-action-editor-create-group-page__preview-column" data-action-editor-create-group-preview-column>
 					<div class="pet-action-editor-create-group-page__group-header pet-action-editor-create-group-page__preview-header">
-						<p class="pet-action-editor-create-group-page__group-eyebrow">Preview</p>
 						<h2>预览</h2>
 					</div>
 					${previewStageMarkup}
@@ -407,71 +398,59 @@ export function renderCustomActionGroupForm({
 				</div>
 					<div class="pet-action-editor-create-group-page__parameters" data-action-editor-create-group-parameters>
 						<div class="pet-action-editor-create-group-page__inspector-header">
-							<div>
-								<p>Action Setup</p>
-								<h3>${escapeHtml(initialName)}</h3>
-							</div>
+							<h3>${escapeHtml(initialName)}</h3>
 						</div>
 						<div class="pet-action-editor-create-group-page__field-grid">
 							<section class="pet-action-editor-create-group-page__group" data-action-editor-create-group-section="identity">
 								<div class="pet-action-editor-create-group-page__group-header">
-									<p class="pet-action-editor-create-group-page__group-eyebrow">Identity</p>
 									<h2>基本资料</h2>
 								</div>
-								<div class="pet-action-editor-create-group-page__block">
-									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row pet-action-editor-create-group-page__name-field" for="action-editor-create-group-name">
-										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作组名称</span>
-										</div>
-										<input id="action-editor-create-group-name" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-action-editor-create-group-name type="text" value="${escapeHtml(initialName)}" />
-									</label>
-								</div>
+								<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row pet-action-editor-create-group-page__name-field" for="action-editor-create-group-name">
+									<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作组名称</span>
+									</div>
+									<input id="action-editor-create-group-name" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-action-editor-create-group-name type="text" value="${escapeHtml(initialName)}" />
+								</label>
 							</section>
 							<section class="pet-action-editor-create-group-page__group" data-action-editor-create-group-section="behavior">
 								<div class="pet-action-editor-create-group-page__group-header">
-									<p class="pet-action-editor-create-group-page__group-eyebrow">Behavior</p>
 									<h2>行为身份</h2>
 								</div>
-								<div class="pet-action-editor-create-group-page__block">
-									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-state-group-trigger">
-										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">归属状态组</span>
-										</div>
-										${stateGroupField}
-									</label>
-									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-slot-trigger">
-										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">基准动作槽位</span>
-										</div>
-										${slotField}
-									</label>
-								</div>
+								<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-state-group-trigger">
+									<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">归属状态组</span>
+									</div>
+									${stateGroupField}
+								</label>
+								<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-slot-trigger">
+									<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">基准动作槽位</span>
+									</div>
+									${slotField}
+								</label>
 							</section>
 							<section class="pet-action-editor-create-group-page__group" data-action-editor-create-group-section="motion">
 								<div class="pet-action-editor-create-group-page__group-header">
-									<p class="pet-action-editor-create-group-page__group-eyebrow">Motion</p>
 									<h2>表演参数</h2>
 								</div>
-								<div class="pet-action-editor-create-group-page__block">
-									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-template-trigger">
-										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
+								<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-template-trigger">
+									<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
+									</div>
+									${templateField}
+								</label>
+								${renderActionTemplateAuthoringBlock(initialSlot)}
+								<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-duration">
+									<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作时长</span>
+									</div>
+									<div class="pet-action-editor-create-group-page__control-stack">
+										<div class="pet-action-editor-create-group-page__duration-control">
+											<input id="action-editor-create-group-duration" data-action-editor-create-group-duration type="range" min="2000" max="20000" step="500" value="${initialDurationMs}" />
+											<output data-action-editor-create-group-duration-output>${formatDuration(initialDurationMs)}</output>
 										</div>
-										${templateField}
-									</label>
-									${renderActionTemplateAuthoringBlock(initialSlot)}
-									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-duration">
-										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作时长</span>
-										</div>
-										<div class="pet-action-editor-create-group-page__control-stack">
-											<div class="pet-action-editor-create-group-page__duration-control">
-												<input id="action-editor-create-group-duration" data-action-editor-create-group-duration type="range" min="2000" max="20000" step="500" value="${initialDurationMs}" />
-												<output data-action-editor-create-group-duration-output>${formatDuration(initialDurationMs)}</output>
-											</div>
-										</div>
-									</label>
-								</div>
+									</div>
+								</label>
 							</section>
 						</div>
 						<div class="pet-console-toolbar pet-action-editor-create-group-page__footer">

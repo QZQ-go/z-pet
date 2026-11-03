@@ -174,9 +174,9 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - Body 在有真实视觉对象时使用 `preview + inspector + field rows`；没有真实预览需求时改成全宽属性行或 selected detail，不强行双栏。
 - Preview 只展示当前对象本身，例如套组静息舞台、资源预览或模型能力摘要；它不是宣传图、缩略图墙或装饰背景。
 - Inspector 优先提供读态摘要，再通过局部编辑态或 dialog 展开可修正字段。
-- Inspector 字段超过一组时使用分组标题 + 轻边界设置行；当前属性 / 新增动作页保留 accent eyebrow + 短标题的 group header，叠在 hairline block 上方，block 内是 hairline 分隔的属性行；不要把全部字段平铺成无分组的单列列表。`桌宠属性` 当前分为「基本资料」（头像 / 名称 / 身份简介）、「性格与相处」、「说话方式」和「记忆 / 偏好」四组。`新增动作` 创建表单已复用同一分组语言：preview 列带 `Preview / 预览` group header，inspector 分「基本资料」「行为身份」「表演参数」三组 hairline block，主操作集中在 inspector 底部 footer action row。
+- Inspector 字段超过一组时使用分组标题 + 轻边界设置行：分组标题叠在 hairline block 上方，block 内是 hairline 分隔的属性行；不要把全部字段平铺成无分组的单列列表。`桌宠属性` 保留 accent eyebrow + 短标题，当前分为「基本资料」（头像 / 名称 / 身份简介）、「性格与相处」、「说话方式」和「记忆 / 偏好」四组。`新增动作` 创建表单复用同一分组语言但只留中文短标题（preview 列「预览」），inspector 是一张实心白卡：卡顶为对象名，卡内以 hairline 分隔「基本资料」「行为身份」「表演参数」三组（分组标题为卡内静音小标签），不再有块间灰缝；新建 / 复制动作模板是低频入口，收成「动作模板」行下的紧凑 ghost 操作行，编辑器展开为卡内 hairline 分隔区域；主操作集中在卡底 footer action row。
 - 有整页主操作的 Inspector 把操作集中在顶部 action row；双栏形态下 action row 横跨 preview + inspector 两列顶部并右对齐，让两列主体从同一水平线开始，单列形态下同一组 action 由页头承载；不要把主操作藏进字段行末尾、伪装成字段 label 列，或只放在 inspector 列内导致左右列错位。`桌宠属性` 不设置整页编辑主操作，编辑入口贴近各字段，页头只显示自动保存状态（ZP-2026-0146）。
-- 有 preview 列时使用与 inspector 分组一致的 group header（如套组详情的 `Preview / 预览`），让 preview 框体与 inspector 第一个 block 顶边对齐；header 宽度跟随 stage 宽度，窄窗口断点下两者同步收缩。
+- 有 preview 列时使用与 inspector 分组一致的 group header（如套组详情的 `Preview / 预览`、`新增动作` 的 `预览`）：inspector 仍是分组 block 时让 preview 框体与第一个 block 顶边对齐，`新增动作` 收成整张 inspector 卡后改为 header 与卡顶对象名同排、stage 顶边与卡内首个分组分隔线对齐；header 宽度跟随 stage 宽度，窄窗口断点下两者同步收缩。
 
 视觉与交互：
 
