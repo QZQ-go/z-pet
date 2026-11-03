@@ -725,7 +725,18 @@ describe("local diagnostics", () => {
 	it("marks malformed native list responses unavailable", async () => {
 		const invoke = (async <T>(command: string) => {
 			if (command === "diagnostics_list_events") {
-				return { events: "invalid", coverage: {} } as T;
+				return {
+					events: [{
+						id: "native-1",
+						createdAt: "2026-11-03T00:00:00.000Z",
+						source: "tauri",
+						surface: "console",
+						category: "native-error",
+						severity: "error",
+						message: "native error",
+					}],
+					coverage: {},
+				} as T;
 			}
 			throw new Error("private native failure detail");
 		}) as NativeDiagnosticInvoke;

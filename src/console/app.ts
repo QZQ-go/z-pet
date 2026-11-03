@@ -703,7 +703,11 @@ export async function mountPetConsoleApp(
 						const reportJson = await buildReport();
 						const result = await diagnosticReportSaver(reportJson);
 						if (result.status === "cancelled") return;
-						if (result.status === "failed" && result.reason === "save-dialog-unavailable") {
+						if (
+							result.status === "failed" &&
+							result.reason === "save-dialog-unavailable" &&
+							!hasTauriRuntime()
+						) {
 							toastController.show({
 								title: "系统保存不可用",
 								message: "当前环境无法使用系统保存对话框。请在桌面应用中导出。",

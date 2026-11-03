@@ -1386,7 +1386,7 @@ describe("console app", () => {
 		});
 	});
 
-	it("explains when the current environment has no system save dialog", async () => {
+	it("explains when browser mode has no system save dialog", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
@@ -1403,6 +1403,30 @@ describe("console app", () => {
 			title: "系统保存不可用",
 			message: "当前环境无法使用系统保存对话框。请在桌面应用中导出。",
 			tone: "neutral",
+		}));
+	});
+
+	it("keeps desktop system dialog failures retryable without browser guidance", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			diagnosticReportSaver: async () => ({ status: "failed", reason: "save-dialog-unavailable" }),
+		});
+
+		vi.stubGlobal("__TAURI_INTERNALS__", {});
+		root.querySelector<HTMLButtonElement>("[data-local-diagnostic-export]")?.click();
+		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "诊断报告导出失败",
+			message: "无法生成或保存报告，请重试。",
+			tone: "neutral",
+		}));
+		expect(toastControllerShowMock).not.toHaveBeenCalledWith(expect.objectContaining({
+			title: "系统保存不可用",
 		}));
 	});
 
