@@ -14,7 +14,7 @@ Related: ZP-2026-0162, docs/architecture/local-diagnostics.done.md, docs/design/
 
 ## 当前交接摘要
 
-2026-11-03：高级页现已收敛为唯一「导出诊断报告」按钮，点击后生成一次报告并直接调用系统保存对话框；复制入口与确认面板已删除。默认桌面查询改为 `diagnostics_get_ai_failure_summaries`，该命令仅让 `pet-console` 查询最多 10 条低敏摘要，并通过 read-only SQLite 打开，不创建或迁移聊天库；其他聊天数据库命令仍拒绝控制台。可选来源失败会在 `coverage.sources` 中带固定原因码降级，失败反馈不暴露原始错误。聚焦 TypeScript 92 项通过；全量 Vitest 402 个文件、5,646 项通过、1 项跳过；构建、文档检查、Rust 摘要 3 项 / policy 1 项与 diff 检查通过。真实高级页三档 viewport 与键盘焦点检查通过。任务现处于 `verifying/`：mac1 预检通过（工作树干净、未锁屏、runner 空闲、根盘可用 102 GiB、无 ToDesk 远程会话）；隔离桌面 WebView 的系统保存 / 取消 / 失败重试与读回尚待提交后验收。
+2026-11-03：高级页现已收敛为唯一「导出诊断报告」按钮，点击后生成一次报告并直接调用系统保存对话框；复制入口与确认面板已删除。默认桌面查询改为 `diagnostics_get_ai_failure_summaries`，该命令仅让 `pet-console` 查询最多 10 条低敏摘要，并通过 read-only SQLite 打开，不创建或迁移聊天库；其他聊天数据库命令仍拒绝控制台。可选来源失败会在 `coverage.sources` 中带固定原因码降级，失败反馈不暴露原始错误。聚焦 TypeScript 92 项通过；全量 Vitest 402 个文件、5,646 项通过、1 项跳过；构建、文档检查、Rust 摘要 3 项 / policy 1 项与 diff 检查通过。真实高级页三档 viewport 与键盘焦点检查通过。mac1 隔离 `ops:ipc-policy-e2e` 通过（`ipc-policy-passed`、138 项检查、9 个窗口）；mac1 已恢复干净的 `dev` checkout。该套件不操作诊断保存对话框，任务继续处于 `verifying/`，等待隔离桌面 WebView 的系统保存 / 取消 / 失败重试与文件读回验收。
 
 故障来自控制台在 assembler 之前初始化聊天数据库，并调用受 `chat-database` 策略保护的摘要命令。当前已替换为专用只读摘要命令，并补默认控制台调用回归及权限正反矩阵；真实原生保存对话框仍待隔离桌面验收。
 
