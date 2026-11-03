@@ -378,6 +378,7 @@ export interface CreatePetChatReplyControllerOptions {
 }
 
 export interface PetChatReplyController {
+	hasActiveReply(sessionId: string, turnId: string): boolean;
 	queueAiReply(sessionId: string, turnId?: string, userMessageId?: string, turnContext?: PetChatResponderTurnContext): Promise<void>;
 	queueSimulatedReply(sessionId: string, turnId?: string, userMessageId?: string): void;
 	cancelReply(sessionId?: string, reason?: AiChatCancellationReason): void;
@@ -663,6 +664,10 @@ export function createPetChatReplyController({
 	}
 
 	return {
+		hasActiveReply: (sessionId, turnId) => {
+			const run = activeRuns.get(sessionId);
+			return Boolean(run && run.turnId === turnId && isCurrentRun(run));
+		},
 		queueAiReply,
 		queueSimulatedReply,
 		cancelReply,

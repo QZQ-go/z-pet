@@ -1,18 +1,84 @@
 import { invoke } from '@tauri-apps/api/core';
 import { appLocalDataDir } from '@tauri-apps/api/path';
-import { listen } from '@tauri-apps/api/event';
+import { emitTo, listen } from '@tauri-apps/api/event';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { bootstrapAiPersistence } from '../ai/ai-persistence-bootstrap';
 import type { AiSettingsStore } from '../ai/ai-settings-store';
 import { openPetChatWindow } from '../shell/pet-chat-window';
 import { parseTauriCommandError } from '../shell/tauri-command-policy';
+import { bootstrapPetPreferences } from '../state/pet-preferences-bootstrap';
+import type { PetPreferencesOperations } from '../state/pet-preferences-service-operations';
+import type { PetPreferencesRepositoryService } from '../state/pet-preferences-repository-service';
 
 const SERVICE = 'Pi Responses WebView acceptance';
 const MODEL = 'pi-responses-model';
 const TOKEN = 'zpet-pi-responses-e2e-token';
 const RESULT_EVENT = 'z-pet://e2e/pi-responses-result';
-type Check = { id: string; ok: boolean; expected?: string | number | boolean; actual?: string | number | boolean };
+const SUITE_SWITCH_READY_EVENT = 'z-pet://e2e/pi-responses-suite-switch-ready';
+const SUITE_SWITCH_REQUEST_EVENT = 'z-pet://e2e/pi-responses-suite-switch-request';
+const SUITE_SWITCH_RESULT_EVENT = 'z-pet://e2e/pi-responses-suite-switch-result';
+type Check = { id: string; ok: boolean; expected?: unknown; actual?: unknown };
 type Receipt = { ok: boolean; checks: Check[]; facts?: Record<string, unknown>; error?: string };
+type SuiteSwitchReady = { suiteId: string | null; companionName: string | null; sessionId: string; sessionSuiteId: string | null };
+type SuiteSwitchResult = {
+  requestId: string;
+  suiteId: string | null;
+  companionName: string | null;
+  sessionId: string;
+  activeSessionId: string | null;
+  sessionSuiteId: string | null;
+  conversationId: string | null;
+  ok: boolean;
+};
+
+export interface PiResponsesSuiteSwitchFixture {
+  sourceSuiteId: string;
+  targetSuiteId: string;
+  targetSuiteName: string;
+}
+
+export async function preparePiResponsesSuiteSwitchFixture(
+  service: PetPreferencesRepositoryService,
+  operations: PetPreferencesOperations,
+): Promise<PiResponsesSuiteSwitchFixture> {
+  const initial = service.getSnapshot();
+  const sourceSuiteId = initial?.suiteLibrary.activeSuiteId;
+  if (!initial || !sourceSuiteId || !initial.suiteLibrary.suites.some(suite => suite.id === sourceSuiteId)) {
+    throw new Error('Pi Responses suite fixture requires an active suite');
+  }
+
+  const prefix = 'Pi Responses E2E Companion';
+  let index = 1;
+  let targetSuiteName = `${prefix} ${index}`;
+  while (initial.suiteLibrary.suites.some(suite => suite.name === targetSuiteName)) {
+    index += 1;
+    targetSuiteName = `${prefix} ${index}`;
+  }
+
+  let targetSuiteId: string | undefined;
+  try {
+    const created = await operations.createSuite(targetSuiteName);
+    if (created.status !== 'committed') {
+      throw new Error('Pi Responses suite fixture creation failed');
+    }
+    targetSuiteId = created.snapshot.suiteLibrary.activeSuiteId;
+    if (!targetSuiteId || targetSuiteId === sourceSuiteId
+      || !created.snapshot.suiteLibrary.suites.some(suite => suite.id === targetSuiteId && suite.name === targetSuiteName)) {
+      throw new Error('Pi Responses suite fixture creation returned an invalid suite');
+    }
+  } finally {
+    if (service.getSnapshot()?.suiteLibrary.activeSuiteId !== sourceSuiteId) {
+      const restored = await operations.setActiveSuiteId(sourceSuiteId);
+      if (!['committed', 'unchanged'].includes(restored.status)
+        || service.getSnapshot()?.suiteLibrary.activeSuiteId !== sourceSuiteId) {
+        throw new Error('Pi Responses suite fixture could not restore the source suite');
+      }
+    }
+  }
+
+  if (!targetSuiteId) throw new Error('Pi Responses suite fixture target missing');
+  return { sourceSuiteId, targetSuiteId, targetSuiteName };
+}
 
 export function validatePiResponsesFixture(profile: string, fixture: string): string {
   const profileName = profile.split(String.fromCharCode(92)).join('/').split('/').filter(Boolean).pop() ?? '';
@@ -67,7 +133,13 @@ export async function runPiResponsesWebviewE2e(root: HTMLElement, action: string
   let unmount: (() => void) | undefined;
   let chat: WebviewWindow | undefined;
   let unlisten: (() => void) | undefined;
+  let unlistenSuiteSwitchReady: (() => void) | undefined;
+  let unlistenSuiteSwitchResult: (() => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let pendingSuiteSwitchRequestId: string | undefined;
+  let resolveSuiteSwitchResult: ((payload: SuiteSwitchResult) => void) | undefined;
+  let suiteSwitchResultTimer: ReturnType<typeof setTimeout> | undefined;
+  let suiteSwitchReady: SuiteSwitchReady | undefined;
   let receipt: Receipt = { ok: false, checks };
   try {
     const origin = validatePiResponsesFixture(await appLocalDataDir(), fixture);
@@ -81,6 +153,19 @@ export async function runPiResponsesWebviewE2e(root: HTMLElement, action: string
       import('../console/app'), import('./default-pet-context'),
     ]);
     const context = await createDefaultPetBootstrapContext();
+    let suiteSwitchFixture: PiResponsesSuiteSwitchFixture | undefined;
+    if (action === 'pi-responses-run') {
+      const preferences = await bootstrapPetPreferences({ installedAssetRegistry: context.installedAssetRegistry });
+      if (preferences.status !== 'ready') throw new Error('Pi Responses suite fixture preferences unavailable');
+      try {
+        const prepared = await preparePiResponsesSuiteSwitchFixture(preferences.service, preferences.operations);
+        suiteSwitchFixture = prepared;
+        checks.push({ id: 'suite-fixture:source-restored', ok: preferences.service.getSnapshot()?.suiteLibrary.activeSuiteId === prepared.sourceSuiteId,
+          expected: prepared.sourceSuiteId, actual: preferences.service.getSnapshot()?.suiteLibrary.activeSuiteId ?? null });
+      } finally {
+        preferences.service.unmount();
+      }
+    }
     unmount = await mountPetConsoleApp(root, {
       appearance: context.appearance, aiSettingsStore: store, aiCredentialStore: credentials,
       installedAssetRegistry: context.installedAssetRegistry, installedAssetStoreIndex: context.installedAssetStoreIndex,
@@ -141,14 +226,76 @@ export async function runPiResponsesWebviewE2e(root: HTMLElement, action: string
       });
       void result.catch(() => {});
       await until(() => Boolean(unlisten), Boolean, 'result listener');
+      if (action === 'pi-responses-run') {
+        const ready = listen<SuiteSwitchReady>(SUITE_SWITCH_READY_EVENT, event => { suiteSwitchReady = event.payload; });
+        const switched = listen<SuiteSwitchResult>(SUITE_SWITCH_RESULT_EVENT, event => {
+          if (event.payload?.requestId !== pendingSuiteSwitchRequestId) return;
+          clearTimeout(suiteSwitchResultTimer);
+          pendingSuiteSwitchRequestId = undefined;
+          resolveSuiteSwitchResult?.(event.payload);
+          resolveSuiteSwitchResult = undefined;
+        });
+        [unlistenSuiteSwitchReady, unlistenSuiteSwitchResult] = await Promise.all([ready, switched]);
+      }
       if (action === 'pi-responses-run') click(root, '[data-ai-model-action="chat"]');
       // Reopen the saved active session without a connection intent, which could
       // legitimately create a new session when the restored draft is non-empty.
       else await openPetChatWindow();
       chat = await until(() => WebviewWindow.getByLabel('pet-chat'), Boolean, 'native chat window') ?? undefined;
+      if (action === 'pi-responses-run') {
+        if (!suiteSwitchFixture) throw new Error('Pi Responses suite fixture missing');
+        const ready = await until(() => suiteSwitchReady, Boolean, 'chat suite switch readiness');
+        if (!ready) throw new Error('Pi Responses chat suite switch state missing');
+        const sourceObserved = ready.suiteId === suiteSwitchFixture.sourceSuiteId
+          && ready.sessionSuiteId === suiteSwitchFixture.sourceSuiteId && Boolean(ready.companionName) && Boolean(ready.sessionId);
+        checks.push({ id: 'suite-switch:source-session-observed', ok: sourceObserved,
+          expected: suiteSwitchFixture.sourceSuiteId, actual: ready.sessionSuiteId });
+        if (!sourceObserved) throw new Error('Pi Responses chat source suite state did not match the fixture');
+        let previous = ready;
+        const suitePanel = root.querySelector<HTMLButtonElement>('[data-console-target="suite"]');
+        if (!suitePanel || suitePanel.disabled) throw new Error('Production suite navigation control missing');
+        suitePanel.click();
+        await until(() => root.querySelector('[data-suite-card]'), Boolean, 'production suite panel');
+        for (const [step, suiteId, expectedName] of [
+          ['to-target', suiteSwitchFixture.targetSuiteId, suiteSwitchFixture.targetSuiteName],
+          ['back-to-source', suiteSwitchFixture.sourceSuiteId, ready.companionName!],
+        ] as const) {
+          const switchButton = [...root.querySelectorAll<HTMLButtonElement>('[data-suite-switch]')]
+            .find(button => button.dataset.suiteSwitch === suiteId);
+          if (!switchButton || switchButton.disabled) throw new Error('Production suite switch control missing');
+          switchButton.click();
+          const activeCard = await until(() => [...root.querySelectorAll<HTMLElement>('[data-suite-card]')]
+            .find(card => card.dataset.suiteCard === suiteId && card.dataset.suiteActive === 'true'), Boolean, `suite card ${step}`);
+          if (!activeCard) throw new Error(`Production suite card did not activate: ${step}`);
+          checks.push({ id: `suite-switch:${step}:console-active`, ok: activeCard.dataset.suiteCard === suiteId, expected: suiteId, actual: activeCard.dataset.suiteCard ?? null });
+          const requestId = `pi-responses-suite-${step}`;
+          const switchResult = new Promise<SuiteSwitchResult>((resolve, reject) => {
+            pendingSuiteSwitchRequestId = requestId;
+            resolveSuiteSwitchResult = resolve;
+            suiteSwitchResultTimer = setTimeout(() => {
+              pendingSuiteSwitchRequestId = undefined;
+              resolveSuiteSwitchResult = undefined;
+              reject(new Error(`Pi Responses suite switch receipt timed out: ${step}`));
+            }, 30_000);
+          });
+          await emitTo('pet-chat', SUITE_SWITCH_REQUEST_EVENT, {
+            requestId, suiteId, expectedName, previousSessionId: previous.sessionId,
+          });
+          const observed = await switchResult;
+          checks.push({ id: `suite-switch:${step}:chat-observed`, ok: observed.ok
+            && observed.suiteId === suiteId && observed.sessionSuiteId === suiteId
+            && observed.companionName === expectedName && observed.sessionId !== previous.sessionId
+            && observed.activeSessionId === observed.sessionId && observed.conversationId === observed.sessionId,
+          expected: suiteId, actual: observed.sessionSuiteId });
+          if (!observed.ok) throw new Error(`Pi Responses chat did not observe suite switch: ${step}`);
+          previous = { suiteId: observed.suiteId, companionName: observed.companionName,
+            sessionId: observed.sessionId, sessionSuiteId: observed.sessionSuiteId };
+        }
+        receipt.facts = { suiteSwitchFixture, suiteSwitchSourceName: ready.companionName };
+      }
       const chatReceipt = await result;
       checks.push(...chatReceipt.checks);
-      receipt.facts = chatReceipt.facts;
+      receipt.facts = { ...receipt.facts, ...chatReceipt.facts };
       if (!chatReceipt.ok) throw new Error(chatReceipt.error ?? 'Pi Responses chat checks failed');
     }
     receipt.ok = checks.every(check => check.ok);
@@ -160,7 +307,10 @@ export async function runPiResponsesWebviewE2e(root: HTMLElement, action: string
         ? error.message : 'Pi Responses acceptance failed';
   } finally {
     clearTimeout(timer);
+    clearTimeout(suiteSwitchResultTimer);
     unlisten?.();
+    unlistenSuiteSwitchReady?.();
+    unlistenSuiteSwitchResult?.();
     await chat?.close().catch(() => {});
     unmount?.();
   }

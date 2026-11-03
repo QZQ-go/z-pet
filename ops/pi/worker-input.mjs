@@ -18,12 +18,23 @@ const MAX_RESULT_BYTES = MAX_TOOL_RESULT_FRAME_BYTES;
 export const MAX_IMAGE_FRAME_BYTES = MAX_IMAGE_DATA_CHARS + 4096;
 const IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const BASE64_DATA = /^[A-Za-z0-9+/]+={0,2}$/;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-function validateToolImage(value) {
+function sniffImageMime(bytes) {
+  if (bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") return "image/webp";
+  return undefined;
+}
+
+function validateToolImage(value, result) {
   if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 2
     || typeof value.mimeType !== "string" || !IMAGE_MIME_TYPES.has(value.mimeType)
     || typeof value.data !== "string" || value.data.length === 0 || value.data.length > MAX_IMAGE_DATA_CHARS
     || !BASE64_DATA.test(value.data)) throw new Error("worker-input");
+  const bytes = Buffer.from(value.data, "base64");
+  if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES || bytes.toString("base64") !== value.data
+    || sniffImageMime(bytes) !== value.mimeType || result?.mimeType !== value.mimeType) throw new Error("worker-input");
   return value;
 }
 
@@ -65,17 +76,21 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
     if (!pending || value?.version !== PROTOCOL_VERSION || value.type !== "tool-result"
       || value.id !== pending.id || ![4, 5].includes(Object.keys(value).length)
       || (Object.keys(value).length === 5 && value.image === undefined)) throw new Error("worker-input");
+    // Only image tools may carry the dedicated image channel; other frames reject it.
+    const image = value.image === undefined ? undefined
+      : IMAGE_TOOL_NAMES.includes(pending.name) ? validateToolImage(value.image, value.result) : undefined;
+    if (value.image !== undefined && image === undefined) throw new Error("worker-input");
     const result = FILE_TOOL_NAMES.includes(pending.name) && !IMAGE_TOOL_NAMES.includes(pending.name)
       ? validateToolResult(value.result)
       : IMAGE_TOOL_NAMES.includes(pending.name)
-        ? validateImageResult(value.result)
+        ? validateImageResult(value.result, {
+          toolName: pending.name,
+          hasImage: image !== undefined,
+          imageMimeType: image?.mimeType,
+        })
         : pending.name === WEB_SEARCH_TOOL_NAME ? validateSearchResult(value.result)
       : APP_TOOL_NAMES.includes(pending.name) ? validateAppToolResult(pending.name, value.result)
       : validatePetActionResult(value.result);
-    // Only image tools may carry the dedicated image channel; other frames reject it.
-    const image = value.image === undefined ? undefined
-      : IMAGE_TOOL_NAMES.includes(pending.name) ? validateToolImage(value.image) : undefined;
-    if (value.image !== undefined && image === undefined) throw new Error("worker-input");
     const completion = pending;
     pending = undefined;
     pendingChanged(false);

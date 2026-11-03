@@ -1,5 +1,5 @@
 import { appLocalDataDir } from '@tauri-apps/api/path';
-import { emitTo } from '@tauri-apps/api/event';
+import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { bootstrapAiPersistence } from '../ai/ai-persistence-bootstrap';
 import type { PetChatAppController } from '../chat/pet-chat-app';
@@ -10,6 +10,9 @@ import { parseTauriCommandError } from '../shell/tauri-command-policy';
 
 const READY_EVENT = 'z-pet://e2e/pi-responses-ready';
 const RESULT_EVENT = 'z-pet://e2e/pi-responses-result';
+const SUITE_SWITCH_READY_EVENT = 'z-pet://e2e/pi-responses-suite-switch-ready';
+const SUITE_SWITCH_REQUEST_EVENT = 'z-pet://e2e/pi-responses-suite-switch-request';
+const SUITE_SWITCH_RESULT_EVENT = 'z-pet://e2e/pi-responses-suite-switch-result';
 const MODEL = 'pi-responses-model';
 const HELLO = 'Pi Responses WebView hello';
 const CANCEL = 'Pi Responses WebView cancel';
@@ -19,6 +22,29 @@ const TITLE = 'Responses 链路验收';
 const PARTIAL = '取消前的部分回复';
 type Check = { id: string; ok: boolean; expected?: unknown; actual?: unknown };
 type StageSample = { sessionId: string; mode: string; actionId: string | null };
+type SuiteSwitchRequest = { requestId: string; suiteId: string; expectedName: string; previousSessionId: string };
+
+export interface PiResponsesSuiteSwitchObservation {
+  suiteId: string | null;
+  companionName: string | null;
+  sessionId: string | null;
+  activeSessionId: string | null;
+  sessionSuiteId: string | null;
+  conversationId: string | null;
+}
+
+export function isPiResponsesSuiteSwitchObservationValid(
+  observation: PiResponsesSuiteSwitchObservation,
+  expected: Pick<SuiteSwitchRequest, 'suiteId' | 'expectedName' | 'previousSessionId'>,
+): boolean {
+  return observation.suiteId === expected.suiteId
+    && observation.sessionSuiteId === expected.suiteId
+    && observation.companionName === expected.expectedName
+    && Boolean(observation.sessionId)
+    && observation.sessionId !== expected.previousSessionId
+    && observation.activeSessionId === observation.sessionId
+    && observation.conversationId === observation.sessionId;
+}
 
 async function until<T>(id: string, read: () => T | Promise<T>, ready: (value: T) => boolean, timeoutMs = 25_000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
@@ -48,6 +74,10 @@ export async function mountPiResponsesChatE2eObserver(root: HTMLElement, control
   let phase = 'isolated-profile';
   let timer: ReturnType<typeof setInterval> | undefined;
   let mutations: MutationObserver | undefined;
+  let unlistenSuiteSwitchRequest: (() => void) | undefined;
+  let resolveSuiteSwitchRequest: ((request: SuiteSwitchRequest) => void) | undefined;
+  let suiteSwitchRequestTimer: ReturnType<typeof setTimeout> | undefined;
+  const queuedSuiteSwitchRequests: SuiteSwitchRequest[] = [];
   const check = (id: string, ok: boolean, expected?: unknown, actual?: unknown): void => {
     checks.push({ id, ok, ...(expected === undefined ? {} : { expected }), ...(actual === undefined ? {} : { actual }) });
   };
@@ -63,6 +93,19 @@ export async function mountPiResponsesChatE2eObserver(root: HTMLElement, control
     }
     if (!controller) throw new Error('production-chat-controller-missing');
     check('chat:isolated-profile-and-loopback-only', true);
+    if (action === 'pi-responses-run') {
+      unlistenSuiteSwitchRequest = await listen<SuiteSwitchRequest>(SUITE_SWITCH_REQUEST_EVENT, event => {
+        const request = event.payload;
+        if (!request || typeof request.requestId !== 'string' || typeof request.suiteId !== 'string'
+          || typeof request.expectedName !== 'string' || typeof request.previousSessionId !== 'string') return;
+        clearTimeout(suiteSwitchRequestTimer);
+        suiteSwitchRequestTimer = undefined;
+        const resolve = resolveSuiteSwitchRequest;
+        resolveSuiteSwitchRequest = undefined;
+        if (resolve) resolve(request);
+        else queuedSuiteSwitchRequests.push(request);
+      });
+    }
     phase = 'production-persistence';
     const driver = createConversationTauriSqliteDriver();
     await driver.initialize();
@@ -72,6 +115,29 @@ export async function mountPiResponsesChatE2eObserver(root: HTMLElement, control
     const readSession = async (): Promise<ConversationSession | undefined> => {
       const sessionId = await driver.getActiveSessionId();
       return sessionId ? driver.getSession({ sessionId }) : undefined;
+    };
+    const readSuiteSwitchObservation = async (): Promise<PiResponsesSuiteSwitchObservation> => {
+      const activeSessionId = await driver.getActiveSessionId();
+      const activeSession = activeSessionId ? await driver.getSession({ sessionId: activeSessionId }) : undefined;
+      return {
+        suiteId: activeSession?.suiteId ?? null,
+        companionName: root.querySelector<HTMLElement>('[data-chat-companion-name]')?.textContent?.trim() || null,
+        sessionId: controller.getDraftState().sessionId || null,
+        activeSessionId: activeSessionId ?? null,
+        sessionSuiteId: activeSession?.suiteId ?? null,
+        conversationId: root.querySelector<HTMLElement>('[data-chat-messages]')?.dataset.conversationId ?? null,
+      };
+    };
+    const waitForSuiteSwitchRequest = (): Promise<SuiteSwitchRequest> => {
+      const queued = queuedSuiteSwitchRequests.shift();
+      if (queued) return Promise.resolve(queued);
+      return new Promise((resolve, reject) => {
+        resolveSuiteSwitchRequest = resolve;
+        suiteSwitchRequestTimer = setTimeout(() => {
+          resolveSuiteSwitchRequest = undefined;
+          reject(new Error('timeout:suite-switch-request'));
+        }, 30_000);
+      });
     };
     const initial = await until('initial-model-selection', readSession, session => session?.modelSelection?.modelId === MODEL);
     if (!initial?.modelSelection) throw new Error('selected-session-missing');
@@ -100,6 +166,7 @@ export async function mountPiResponsesChatE2eObserver(root: HTMLElement, control
       phase = 'reopen-persistence';
       const sessions = (await Promise.all((await driver.listSessions()).map(summary => driver.getSession({ sessionId: summary.id }))))
         .filter((session): session is ConversationSession => Boolean(session));
+      const initialMessageCount = sessions.flatMap(session => session.messages).length;
       const find = (text: string): ConversationSession | undefined => sessions.find(session => session.messages.some(message => message.role === 'user' && message.content === text));
       const success = find(HELLO);
       const cancelled = find(CANCEL);
@@ -114,8 +181,10 @@ export async function mountPiResponsesChatE2eObserver(root: HTMLElement, control
       check('reopen:failure-preserved', failed?.messages.some(message => message.role === 'assistant' && message.metadata?.status === 'failed' && !message.includeInAiHistory) === true);
       check('reopen:failure-no-ai-title', Boolean(failed && failed.titleSource === 'first-user-message' && !failed.titleGeneratedAt));
       check('reopen:three-user-turns-only', sessions.flatMap(session => session.messages).filter(message => message.role === 'user').length === 3, 3, sessions.flatMap(session => session.messages).filter(message => message.role === 'user').length);
-      check('reopen:three-sessions-only', sessions.length === 3, 3, sessions.length);
+      check('reopen:five-sessions-including-suite-switches', sessions.length === 5, 5, sessions.length);
       check('reopen:six-messages-only', sessions.flatMap(session => session.messages).length === 6, 6, sessions.flatMap(session => session.messages).length);
+      check('reopen:two-empty-suite-switch-sessions', sessions.filter(session => session.messages.length === 0).length === 2, 2,
+        sessions.filter(session => session.messages.length === 0).length);
       if (!success || !cancelled || !failed) throw new Error('reopen-saved-session-missing');
       check('reopen:saved-active-failure-restored', initial.id === failed.id, failed.id, initial.id);
       check('reopen:all-saved-model-selections', sessions.every(session => session.modelSelection?.configurationId === configuration.id && session.modelSelection.modelId === MODEL));
@@ -148,7 +217,8 @@ export async function mountPiResponsesChatE2eObserver(root: HTMLElement, control
         && (trace.step === 'runner-dispatch' || (trace.step === 'chat-lifecycle' && trace.payloadSummary?.eventType === 'chat-started')));
       check('reopen:no-generation-started', generationTraces.length === 0, 0, generationTraces.length);
       const after = await Promise.all((await driver.listSessions()).map(summary => driver.getSession({ sessionId: summary.id })));
-      check('reopen:no-new-session-or-message', after.length === 3 && after.flatMap(session => session?.messages ?? []).length === 6);
+      check('reopen:no-new-session-or-message', after.length === sessions.length
+        && after.flatMap(session => session?.messages ?? []).length === initialMessageCount);
       facts.helloSessionId = success.id;
       facts.cancelSessionId = cancelled.id;
       facts.failureSessionId = failed.id;
@@ -255,6 +325,44 @@ export async function mountPiResponsesChatE2eObserver(root: HTMLElement, control
     check('failure:stage-restored-and-no-expression', (await driver.listActionEvents({ sessionId: failureSession.id })).length === 0
       && !eventsFor(failureSession.id).some(trace => trace.step === 'adapter-dispatch' && trace.payloadSummary?.eventType === 'pet-action-suggested'));
 
+    if (action === 'pi-responses-run') {
+      phase = 'suite-switch-ready';
+      const baseline = await until('suite-switch-source-state', readSuiteSwitchObservation, observation => Boolean(observation.sessionId
+        && observation.sessionId === observation.activeSessionId && observation.conversationId === observation.sessionId
+        && observation.sessionSuiteId === initial.suiteId && Boolean(observation.companionName)));
+      facts.suiteSwitchSource = baseline;
+      await emitTo('main', SUITE_SWITCH_READY_EVENT, baseline);
+      const suiteSwitches: Record<string, unknown>[] = [];
+      let previousSessionId = baseline.sessionId!;
+      for (let index = 0; index < 2; index += 1) {
+        phase = index === 0 ? 'suite-switch-to-target' : 'suite-switch-back-to-source';
+        const request = await waitForSuiteSwitchRequest();
+        if (request.previousSessionId !== previousSessionId) {
+          throw new Error('suite-switch-previous-session-mismatch');
+        }
+        const observation = await until(`suite-switch-observed-${index}`, readSuiteSwitchObservation,
+          state => isPiResponsesSuiteSwitchObservationValid(state, request));
+        const ok = isPiResponsesSuiteSwitchObservationValid(observation, request);
+        check(`suite-switch:${request.requestId}:chat-identity-session`, ok, request.suiteId, observation.sessionSuiteId);
+        suiteSwitches.push({ requestId: request.requestId, ...observation });
+        previousSessionId = observation.sessionId!;
+        await emitTo('main', SUITE_SWITCH_RESULT_EVENT, { requestId: request.requestId, ...observation, ok });
+      }
+      const failureAssistant = failed?.messages.find(message => message.role === 'assistant');
+      if (!failureAssistant) throw new Error('suite-switch-failure-session-missing');
+      await until('suite-switch-source-history-restored', () => [...root.querySelectorAll<HTMLElement>('[data-chat-session-id]')]
+        .some(row => row.dataset.chatSessionId === failureSession.id), Boolean);
+      await controller.locateMessage({ sessionId: failureSession.id, messageId: failureAssistant.id });
+      await until('suite-switch-restore-failure-active', async () => ({
+        activeSessionId: await driver.getActiveSessionId(),
+        controllerSessionId: controller.getDraftState().sessionId,
+        conversationId: root.querySelector<HTMLElement>('[data-chat-messages]')?.dataset.conversationId,
+      }), state => state.activeSessionId === failureSession.id && state.controllerSessionId === failureSession.id
+        && state.conversationId === failureSession.id && idle());
+      facts.suiteSwitches = suiteSwitches;
+      check('suite-switch:two-idle-switches-completed', suiteSwitches.length === 2, 2, suiteSwitches.length);
+    }
+
     phase = 'window-sizes-and-settled-state';
     const chatWindow = getCurrentWindow();
     await chatWindow.setMinSize(new LogicalSize(320, 240));
@@ -293,7 +401,8 @@ export async function mountPiResponsesChatE2eObserver(root: HTMLElement, control
     facts.failureStatus = failed?.messages[1].metadata?.status;
     facts.titleSource = hello?.titleSource;
     facts.titleGenerationModelId = hello?.titleGenerationModelId;
-    check('chat:three-persisted-acceptance-sessions', facts.sessionCount === 3, 3, facts.sessionCount);
+    const expectedSessionCount = action === 'pi-responses-run' ? 5 : 3;
+    check('chat:acceptance-sessions-including-suite-switches', facts.sessionCount === expectedSessionCount, expectedSessionCount, facts.sessionCount);
   } catch (error) {
     const native = parseTauriCommandError(error);
     const safeField = (value: string): string => value.replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 80);
@@ -301,6 +410,8 @@ export async function mountPiResponsesChatE2eObserver(root: HTMLElement, control
       : error instanceof Error && /^(?:timeout:|missing-control:|[a-z-]+$)/.test(error.message) ? error.message : 'observer-failed');
   } finally {
     if (timer !== undefined) clearInterval(timer);
+    clearTimeout(suiteSwitchRequestTimer);
+    unlistenSuiteSwitchRequest?.();
     mutations?.disconnect();
     await emitTo('main', RESULT_EVENT, { ok: checks.length > 0 && checks.every(entry => entry.ok), checks, facts });
   }

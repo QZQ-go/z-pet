@@ -57,7 +57,19 @@ if (mode === "view-image") {
   if (result.version !== PROTOCOL_VERSION || result.type !== "tool-result" || result.id !== "tool-1") process.exit(1);
   if (!result.result?.ok || result.result.code !== "viewed" || !result.result.mimeType || !result.result.width) process.exit(1);
   if (result.image?.mimeType !== result.result.mimeType || typeof result.image?.data !== "string" || !result.image.data) process.exit(1);
-  emit({ type: "text-delta", delta: JSON.stringify({ width: result.result.width, height: result.result.height }) });
+  const delivered = Buffer.from(result.image.data, "base64");
+  const validSignature = result.image.mimeType === "image/jpeg"
+    ? delivered.length >= 3 && delivered[0] === 0xff && delivered[1] === 0xd8 && delivered[2] === 0xff
+    : result.image.mimeType === "image/png"
+      ? delivered.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+      : false;
+  if (!validSignature) process.exit(1);
+  emit({ type: "text-delta", delta: JSON.stringify({
+    width: result.result.width,
+    height: result.result.height,
+    mimeType: result.image.mimeType,
+    imageBytes: delivered.length,
+  }) });
   emit({ type: "completed" });
   process.stdin.destroy();
   process.exit(0);

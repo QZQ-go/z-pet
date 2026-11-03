@@ -412,13 +412,17 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           catch (error) { diagnose("tool.exception", { name, error }); throw new Error("tool-unavailable"); }
           // Image tools return { result, image }; the frame's image channel
           // carries bounded pixels that never enter the metadata JSON.
-          const result = IMAGE_TOOL_NAMES.includes(name)
-            ? validateImageResult(outcome?.result ?? outcome)
-            : validateToolResult(outcome);
           const image = IMAGE_TOOL_NAMES.includes(name) ? outcome?.image : undefined;
+          const result = IMAGE_TOOL_NAMES.includes(name)
+            ? validateImageResult(outcome?.result ?? outcome, {
+              toolName: name,
+              hasImage: image !== undefined,
+              imageMimeType: image?.mimeType,
+            })
+            : validateToolResult(outcome);
           if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
           // Failed shell commands still carry stderr, exit status and partial output the model needs.
-          if (!result.ok) throw new Error(Object.hasOwn(result, "exitCode") ? JSON.stringify(result) : result.code);
+          if (!result.ok && !IMAGE_TOOL_NAMES.includes(name)) throw new Error(Object.hasOwn(result, "exitCode") ? JSON.stringify(result) : result.code);
           const content = [{ type: "text", text: JSON.stringify(result) }];
           if (image) content.push({ type: "image", mimeType: image.mimeType, data: image.data });
           return { content, details: result };

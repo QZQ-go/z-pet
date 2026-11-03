@@ -1,4 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: invokeMock,
+  convertFileSrc: (path: string) => `asset://${path}`,
+}));
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { createBackupService, type BackupServiceOptions, type BackupCredentials } from "./backup-service";
 import { backupContext, hashBackupBytes, readBackupArchive } from "./backup-format";
@@ -472,7 +477,7 @@ async function repositoryFixture() {
   });
 
   return {
-    repository, service, operations, otherOperations,
+    repository, service, operations, otherOperations, files,
     get aiStore() { return aiStore; },
     set aiStore(value: typeof aiStore) { aiStore = value; },
     get driver() { return driver; },
@@ -532,6 +537,12 @@ describe("application backup against repository CAS (ZP-2026-0151 R4)", () => {
   async function openImport(service: ReturnType<typeof createBackupService>) {
     const preview = (await service.openBackup())!;
     return service.importBackup(preview);
+  }
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((promiseResolve) => { resolve = promiseResolve; });
+    return { promise, resolve };
   }
 
   it("rejects the restore and keeps another window's committed change", async () => {
@@ -635,5 +646,147 @@ describe("application backup against repository CAS (ZP-2026-0151 R4)", () => {
     const stored = target.repository.readDecodedEnvelope()!.preferences;
     expect(stored.themePreference).toBe("dark");
     expect(stored.suiteLibrary.suites.length).toBeGreaterThan(1);
+  });
+
+  it("uses the import commit receipt when another writer advances the shared service before compensation", async () => {
+    const source = fixture(); addConnection(source); await addImage(source);
+    source.credentials = { seal: vi.fn(async () => "encrypted-fixture"), restore: vi.fn(), finish: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    const committed = deferred<void>();
+    const release = deferred<void>();
+    const replacePreferences = target.operations.replacePreferences.bind(target.operations);
+    target.operations.replacePreferences = async (...args) => {
+      const outcome = await replacePreferences(...args);
+      if (outcome.status === "committed") {
+        committed.resolve();
+        await release.promise;
+      }
+      return outcome;
+    };
+    target.credentials = {
+      seal: vi.fn(),
+      restore: vi.fn(async () => "transaction"),
+      finish: async (_id, rollback) => {
+        if (!rollback) throw new Error("finish failed");
+      },
+    };
+
+    const importing = openImport(target.createService());
+    await committed.promise;
+    const importRevision = target.service.getRevision();
+    expect(importRevision).not.toBeNull();
+    expect((await target.otherOperations.setThemePreference("dark")).status).toBe("committed");
+    await target.service.reload();
+    expect(target.service.getRevision()).toBeGreaterThan(importRevision!);
+    release.resolve();
+
+    await expect(importing).rejects.toThrow("未能清理");
+    const stored = target.repository.readDecodedEnvelope()!.preferences;
+    expect(stored.themePreference).toBe("dark");
+    expect(stored.suiteLibrary.suites.length).toBeGreaterThan(1);
+    expect(target.files.size).toBeGreaterThan(0);
+  });
+
+  it("recovers an unknown import receipt and compensates normally without a concurrent writer", async () => {
+    const source = fixture(); addConnection(source); await addImage(source);
+    source.credentials = { seal: vi.fn(async () => "encrypted-fixture"), restore: vi.fn(), finish: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    const initial = target.repository.readDecodedEnvelope()!;
+    const initialAi = createStoredAiSettingsState(target.aiStore);
+    const finish = vi.fn(async (_id: string, rollback: boolean) => {
+      if (!rollback) throw new Error("finish failed after import commit");
+    });
+    target.credentials = {
+      seal: vi.fn(),
+      restore: vi.fn(async () => "transaction"),
+      finish,
+    };
+
+    // The first CAS persists the import but hides its receipt. The real repository
+    // engine must recover that receipt by operationId before backup compensation.
+    target.repository.setNextCommitFault("commit-outcome-unknown");
+    await expect(openImport(target.createService())).rejects.toThrow("更改已撤回");
+
+    const restored = target.repository.readDecodedEnvelope()!;
+    expect(restored.revision).toBe(initial.revision + 2);
+    expect(restored.receipts).toHaveLength(initial.receipts.length + 2);
+    expect(restored.preferences.themePreference).toBe(initial.preferences.themePreference);
+    expect(restored.preferences.suiteLibrary.activeSuiteId).toBe(initial.preferences.suiteLibrary.activeSuiteId);
+    expect(restored.preferences.suiteLibrary.suites.map((suite) => suite.id)).toEqual(
+      initial.preferences.suiteLibrary.suites.map((suite) => suite.id),
+    );
+    expect(createStoredAiSettingsState(target.aiStore)).toEqual(initialAi);
+    expect(target.files.size).toBe(0);
+    expect(finish).toHaveBeenNthCalledWith(1, "transaction", false);
+    expect(finish).toHaveBeenNthCalledWith(2, "transaction", true);
+  });
+
+  it("preserves matching import data when the preferences receipt stays unknown", async () => {
+    invokeMock.mockClear();
+    const source = fixture(); addConnection(source); await addImage(source);
+    source.credentials = { seal: vi.fn(async () => "encrypted-fixture"), restore: vi.fn(), finish: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    const initialSuiteCount = target.repository.readDecodedEnvelope()!.preferences.suiteLibrary.suites.length;
+    const finish = vi.fn(async (_id: string, rollback: boolean) => { void rollback; });
+    target.credentials = {
+      seal: vi.fn(),
+      restore: vi.fn(async () => "transaction"),
+      finish,
+    };
+    const replacePreferences = target.operations.replacePreferences.bind(target.operations);
+    target.operations.replacePreferences = async (...args) => {
+      const outcome = await replacePreferences(...args);
+      return outcome.status === "committed"
+        ? { status: "commit-outcome-unknown", snapshot: outcome.snapshot }
+        : outcome;
+    };
+
+    await expect(openImport(target.createService())).rejects.toThrow("偏好设置提交结果未知，本次导入数据已保留");
+
+    const stored = target.repository.readDecodedEnvelope()!.preferences;
+    expect(stored.suiteLibrary.suites.length).toBeGreaterThan(initialSuiteCount);
+    expect(target.aiStore.getConfigurations()).toHaveLength(1);
+    expect(target.files.size).toBeGreaterThan(0);
+    expect(finish).toHaveBeenCalledWith("transaction", false);
+    expect(finish).not.toHaveBeenCalledWith("transaction", true);
+    expect(invokeMock).toHaveBeenCalledWith("preferences_imports_begin", {
+      input: expect.objectContaining({ kind: "backup-restore", operationId: expect.stringMatching(/^import:backup-/) }),
+    });
+    expect(invokeMock).toHaveBeenCalledWith("preferences_imports_mark_assets_installed", expect.objectContaining({
+      transactionId: expect.any(String), assetIds: expect.arrayContaining([expect.any(String)]),
+    }));
+    expect(invokeMock).not.toHaveBeenCalledWith("preferences_imports_finish", expect.anything());
+  });
+
+  it("does not treat an unchanged restore as this transaction's preferences write", async () => {
+    const source = fixture(); addConnection(source);
+    source.credentials = { seal: vi.fn(async () => "encrypted-fixture"), restore: vi.fn(), finish: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    target.credentials = {
+      seal: vi.fn(),
+      restore: vi.fn(async () => "transaction"),
+      finish: async (_id, rollback) => {
+        if (!rollback) throw new Error("finish failed");
+      },
+    };
+    target.operations.replacePreferences = async () => {
+      expect((await target.otherOperations.setThemePreference("dark")).status).toBe("committed");
+      return { status: "unchanged", snapshot: target.service.getSnapshot()! };
+    };
+
+    await expect(openImport(target.createService())).rejects.toThrow("更改已撤回");
+    expect(target.repository.readDecodedEnvelope()!.preferences.themePreference).toBe("dark");
   });
 });

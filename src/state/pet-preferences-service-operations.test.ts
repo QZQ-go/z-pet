@@ -295,8 +295,9 @@ describe('createPetPreferencesOperations', () => {
     const { repository, operations, service } = await createMountedOperations();
 
     // 编辑者基于当前 snapshot 构造完整恢复候选。
+    const base = service.readSnapshot()!;
     const replacement: PetPreferences = {
-      ...service.getSnapshot()!,
+      ...base.preferences,
       dividerPercent: 10,
     };
 
@@ -315,7 +316,7 @@ describe('createPetPreferencesOperations', () => {
       }),
     );
 
-    const outcome = await operations.replacePreferences(replacement);
+    const outcome = await operations.replacePreferences(replacement, { expectedRevision: base.revision });
 
     expect(outcome.status).toBe('conflict');
     if (outcome.status === 'conflict') {

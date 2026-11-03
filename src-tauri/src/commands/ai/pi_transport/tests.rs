@@ -253,6 +253,116 @@ fn command_failure_results_preserve_actionable_output() {
     ));
 }
 
+#[test]
+fn image_tool_results_bind_success_failure_and_analysis_to_their_payload_shape() {
+    let viewed = json!({
+        "ok":true,"code":"viewed","path":"a.png","mimeType":"image/jpeg",
+        "hash":"a".repeat(64),"bytes":1024,"width":32,"height":32,
+        "sourceWidth":4096,"sourceHeight":32
+    });
+    assert!(valid_tool_result(
+        &PendingToolKind::Work,
+        "view_image",
+        &viewed
+    ));
+    for invalid in [
+        json!({"ok":true,"code":"viewed","path":"a.png","mimeType":"image/jpeg","hash":"A".repeat(64),"bytes":1024,"width":32,"height":32}),
+        json!({"ok":true,"code":"viewed","path":"a.png","mimeType":"image/jpeg","hash":"a".repeat(64),"bytes":0,"width":32,"height":32}),
+        json!({"ok":true,"code":"viewed","path":"a.png","mimeType":"image/jpeg","hash":"a".repeat(64),"bytes":1024,"width":0,"height":32}),
+        json!({"ok":true,"code":"viewed","path":"a.png","mimeType":"image/jpeg","hash":"a".repeat(64),"bytes":1024,"width":32,"height":32,"sourceWidth":null,"sourceHeight":null}),
+        json!({"ok":true,"code":"viewed","path":"a.png","mimeType":"image/jpeg","hash":"a".repeat(64),"bytes":1024,"width":32,"height":32,"sourceWidth":4096}),
+        json!({"ok":true,"code":"viewed","path":"a.png","mimeType":"image/jpeg","hash":"a".repeat(64),"bytes":1024,"width":32,"height":32,"sourceWidth":0,"sourceHeight":32}),
+        json!({"ok":true,"code":"viewed","path":"a.png","mimeType":"image/jpeg","hash":"a".repeat(64),"bytes":1024,"width":32,"height":32,"recordWarning":null}),
+        json!({"ok":true,"code":"viewed","path":"a.png","mimeType":"image/jpeg","hash":"a".repeat(64),"bytes":1024,"width":32,"height":32,"recordWarning":false}),
+        json!({"ok":true,"code":"viewed","path":"a.png","mimeType":"image/jpeg","hash":"a".repeat(64),"bytes":1024,"width":32,"height":32,"recordWarning":"unexpected"}),
+        json!({"ok":true,"code":"viewed","path":"a.png","mimeType":"image/jpeg","hash":"a".repeat(64),"bytes":536870913,"width":32,"height":32}),
+    ] {
+        assert!(!valid_tool_result(
+            &PendingToolKind::Work,
+            "view_image",
+            &invalid
+        ));
+    }
+    assert!(!valid_tool_result(
+        &PendingToolKind::Work,
+        "analyze_image",
+        &viewed
+    ));
+    assert!(valid_tool_result(
+        &PendingToolKind::Work,
+        "view_image",
+        &json!({"ok":false,"code":"not-found"})
+    ));
+    assert!(valid_tool_result(
+        &PendingToolKind::Work,
+        "analyze_image",
+        &json!({"ok":false,"code":"unsupported-image-format"})
+    ));
+    assert!(!valid_tool_result(
+        &PendingToolKind::Work,
+        "view_image",
+        &json!({"ok":false,"code":"cancelled"})
+    ));
+    assert!(!valid_tool_result(
+        &PendingToolKind::Work,
+        "view_image",
+        &json!({"ok":true,"code":"analyzed","path":"a.png","mimeType":"image/png","hash":"a".repeat(64),"bytes":1,"width":1,"height":1,"analysis":"text"})
+    ));
+    assert!(valid_tool_result(
+        &PendingToolKind::Work,
+        "analyze_image",
+        &json!({"ok":true,"code":"analyzed","path":"a.png","mimeType":"image/png","hash":"a".repeat(64),"bytes":1,"width":1,"height":1,"analysis":"text"})
+    ));
+}
+
+#[test]
+fn image_tool_reply_has_three_disjoint_variants() {
+    let viewed = json!({
+        "ok":true,"code":"viewed","path":"a.png","mimeType":"image/png",
+        "hash":"a".repeat(64),"bytes":1,"width":1,"height":1
+    });
+    let image = ImagePayload {
+        mime_type: "image/png".into(),
+        base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+yNH8AAAAASUVORK5CYII=".into(),
+    };
+    assert!(matches!(
+        parse_image_tool_reply("view_image", &viewed, Some(&image)),
+        Some(ImageToolReply::ViewSuccess { .. })
+    ));
+    assert!(parse_image_tool_reply("view_image", &viewed, None).is_none());
+    assert!(parse_image_tool_reply(
+        "view_image",
+        &viewed,
+        Some(&ImagePayload {
+            mime_type: "image/jpeg".into(),
+            base64: image.base64.clone(),
+        })
+    )
+    .is_none());
+    assert!(matches!(
+        parse_image_tool_reply("view_image", &json!({"ok":false,"code":"not-found"}), None),
+        Some(ImageToolReply::Failure { .. })
+    ));
+    assert!(parse_image_tool_reply(
+        "view_image",
+        &json!({"ok":false,"code":"not-found"}),
+        Some(&image)
+    )
+    .is_none());
+    assert!(matches!(
+        parse_image_tool_reply(
+            "analyze_image",
+            &json!({
+                "ok":true,"code":"analyzed","path":"a.png","mimeType":"image/png",
+                "hash":"a".repeat(64),"bytes":1,"width":1,"height":1,"analysis":"caption"
+            }),
+            None
+        ),
+        Some(ImageToolReply::AnalysisSuccess { .. })
+    ));
+    assert!(parse_image_tool_reply("analyze_image", &viewed, Some(&image)).is_none());
+}
+
 #[tokio::test]
 async fn pet_action_protocol_sanitizes_allowlisted_arguments_and_result_shape() {
     let mut stream = pet_action_fixture(json!({

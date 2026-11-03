@@ -2,7 +2,7 @@ import { strToU8 } from "fflate";
 import { createStoredAiSettingsState } from "../ai/ai-settings-persistence";
 import { createMemoryAiSettingsStore, type AiSettingsStore, type AiModelSelection } from "../ai/ai-settings-store";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
-import { deleteAppDataAsset, loadAppDataAssetStoreIndex, type AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
+import { collectAppDataAssetReferenceCounts, deleteAppDataAsset, loadAppDataAssetStoreIndex, type AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import { buildInstalledUserAssetRegistry } from "../asset-store/pet-installed-asset-store";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
@@ -47,7 +47,7 @@ export interface BackupPreferencesPort {
   getRevision(): number | null;
   replacePreferences(
     next: PetPreferences,
-    options?: { operationId?: string; expectedRevision?: number },
+    options: { operationId?: string; expectedRevision: number },
   ): Promise<PetPreferencesSubmitOutcome>;
   reload(): Promise<void>;
 }
@@ -171,6 +171,7 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         let previousAi: ReturnType<typeof createStoredAiSettingsState> | undefined;
         let writtenAi: ReturnType<typeof createStoredAiSettingsState> | undefined;
         let preferencesWritten = false;
+        let preferencesOutcomeUnknown = false;
         let committedRevision: number | null = null;
         let previousPreferences: PetPreferences | undefined;
         const packageIds = new Set<string>();
@@ -251,14 +252,21 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
             operationId: journalOperationId,
             expectedRevision: base.revision,
           });
+          if (outcome.status === "commit-outcome-unknown") {
+            preferencesOutcomeUnknown = true;
+            opened.delete(preview);
+            throw new BackupError("偏好设置提交结果未知。");
+          }
           if (outcome.status !== "committed" && outcome.status !== "unchanged") {
             throw new BackupError(outcome.status === "conflict"
               ? "配置在导入期间发生变化，请重新导入。"
               : "偏好设置保存失败，请检查存储空间后重试。");
           }
-          preferencesWritten = true;
-          committedRevision = preferencesPortOption.getRevision();
-          await journal(() => markImportPreferencesCommitted(restoreId));
+          if (outcome.status === "committed") {
+            preferencesWritten = true;
+            committedRevision = outcome.committedRevision;
+            await journal(() => markImportPreferencesCommitted(restoreId));
+          }
           if (credentialTransaction) await credentials!.finish(credentialTransaction, false);
           credentialTransaction = undefined;
           if (options.installedAssetRegistry) Object.assign(options.installedAssetRegistry, registry);
@@ -267,6 +275,13 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         } catch (error) {
           let rollbackFailed = false;
           let canDeleteAssets = true;
+          if (preferencesOutcomeUnknown) {
+            // The preferences write may already be canonical. Preserve its matching
+            // AI state, credentials and assets, leaving the operation journal for
+            // startup receipt reconciliation.
+            rollbackFailed = true;
+            canDeleteAssets = false;
+          }
           if (preferencesWritten) {
             // 补偿回滚绑定导入提交产生的 revision：外部提交后不覆盖其更改，
             // 保留资产并报告部分恢复。
@@ -286,7 +301,7 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
               }
             } catch { rollbackFailed = true; canDeleteAssets = false; }
           }
-          if (previousAi && writtenAi) {
+          if (!preferencesOutcomeUnknown && previousAi && writtenAi) {
             try {
               await aiStore.refresh?.();
               if (JSON.stringify(createStoredAiSettingsState(aiStore)) === JSON.stringify(writtenAi)) {
@@ -295,12 +310,29 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
             } catch { rollbackFailed = true; }
           }
           if (credentialTransaction) {
-            try { await credentials!.finish(credentialTransaction, true); } catch { rollbackFailed = true; }
+            try {
+              if (preferencesOutcomeUnknown) {
+                await credentials!.finish(credentialTransaction, false);
+                credentialTransaction = undefined;
+              } else {
+                await credentials!.finish(credentialTransaction, true);
+              }
+            } catch { rollbackFailed = true; }
           }
           try {
             if (canDeleteAssets && packageIds.size) {
+              // Cleanup is authorized only by a fresh canonical snapshot proving
+              // that none of this restore's package assets is referenced.
+              await preferencesPortOption.reload();
+              const current = preferencesPortOption.readSnapshot();
+              if (!current) throw new Error("preferences snapshot unavailable");
               const index = await loadAppDataAssetStoreIndex(driver);
-              for (const asset of index.assets.filter((asset) => asset.packageId && packageIds.has(asset.packageId))) {
+              const references = collectAppDataAssetReferenceCounts(current.preferences.suiteLibrary, index);
+              const ownedAssets = index.assets.filter((asset) => asset.packageId && packageIds.has(asset.packageId));
+              if (ownedAssets.some((asset) => (references.byAssetId[asset.assetId] ?? 1) > 0)) {
+                throw new Error("restore assets are still referenced");
+              }
+              for (const asset of ownedAssets) {
                 await deleteAppDataAsset(driver, asset.assetId);
               }
             }
@@ -308,7 +340,11 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           // 补偿完全成功时闭环 journal；部分恢复保留事务，由启动
           // reconciliation 以 operationId 回执或引用检查收尾。
           if (!rollbackFailed) await journal(() => finishImportTransaction(restoreId));
-          if (rollbackFailed) throw new BackupError("导入失败，部分新增数据未能清理。请重新打开应用检查配置后再试。");
+          if (rollbackFailed) {
+            throw new BackupError(preferencesOutcomeUnknown
+              ? "偏好设置提交结果未知，本次导入数据已保留；请重新打开应用检查配置。"
+              : "导入失败，部分新增数据未能清理。请重新打开应用检查配置后再试。");
+          }
           if (error instanceof BackupError) throw error;
           if (backup.envelope && !credentialTransaction && !packageIds.size) throw new BackupError("无法解锁 AI 凭据，请检查备份密码，或确认文件没有损坏。");
           throw new BackupError("备份导入失败，更改已撤回。请检查存储空间后重试。");

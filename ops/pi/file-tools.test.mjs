@@ -115,13 +115,36 @@ describe("assistant file contract", () => {
   });
   it("accepts delegated analysis results as bounded metadata plus one text field", () => {
     const analyzed = { ok: true, code: "analyzed", path: "截图.png", mimeType: "image/png", hash: "a".repeat(64), bytes: 1024, width: 32, height: 32, analysis: "图中是蓝色方块。" };
-    expect(validateImageResult(analyzed)).toEqual(analyzed);
-    expect(() => validateImageResult({ ...analyzed, code: "viewed" })).toThrow();
-    expect(() => validateImageResult({ ok: true, code: "analyzed", path: "a.png", mimeType: "image/png", hash: "a".repeat(64), bytes: 1, width: 1, height: 1 })).toThrow();
-    expect(() => validateImageResult({ ...analyzed, analysis: "" })).toThrow();
-    expect(() => validateImageResult({ ...analyzed, analysis: "x".repeat(MAX_TOOL_CONTENT_BYTES + 1) })).toThrow();
+    expect(validateImageResult(analyzed, { toolName: "analyze_image" })).toEqual(analyzed);
+    expect(() => validateImageResult({ ...analyzed, code: "viewed" }, { toolName: "analyze_image" })).toThrow();
+    expect(() => validateImageResult({ ok: true, code: "analyzed", path: "a.png", mimeType: "image/png", hash: "a".repeat(64), bytes: 1, width: 1, height: 1 }, { toolName: "analyze_image" })).toThrow();
+    expect(() => validateImageResult({ ...analyzed, analysis: "" }, { toolName: "analyze_image" })).toThrow();
+    expect(() => validateImageResult({ ...analyzed, analysis: "x".repeat(MAX_TOOL_CONTENT_BYTES + 1) }, { toolName: "analyze_image" })).toThrow();
     const viewed = { ok: true, code: "viewed", path: "a.png", mimeType: "image/png", hash: "a".repeat(64), bytes: 1, width: 1, height: 1 };
-    expect(() => validateImageResult({ ...viewed, analysis: "文本" })).toThrow();
+    expect(validateImageResult({ ok: false, code: "not-found" }, { toolName: "view_image" })).toEqual({ ok: false, code: "not-found" });
+    expect(() => validateImageResult({ ...viewed, analysis: "文本" }, { toolName: "view_image", hasImage: true, imageMimeType: "image/png" })).toThrow();
+    expect(() => validateImageResult({ ok: false, code: "cancelled" }, { toolName: "view_image" })).toThrow();
+    expect(() => validateImageResult({ ok: false, code: "not-found" }, { toolName: "view_image", hasImage: true })).toThrow();
+    expect(() => validateImageResult(viewed, { toolName: "view_image" })).toThrow();
+    expect(validateImageResult(viewed, { toolName: "view_image", hasImage: true, imageMimeType: "image/png" })).toEqual(viewed);
+    expect(() => validateImageResult(viewed, { toolName: "view_image", hasImage: true, imageMimeType: "image/jpeg" })).toThrow();
+    for (const malformed of [
+      { ...viewed, hash: "A".repeat(64) },
+      { ...viewed, bytes: 0 },
+      { ...viewed, width: 0 },
+      { ...viewed, sourceWidth: null, sourceHeight: null },
+      { ...viewed, sourceWidth: 4096 },
+      { ...viewed, sourceWidth: 0, sourceHeight: 32 },
+      { ...viewed, recordWarning: null },
+      { ...viewed, recordWarning: false },
+      { ...viewed, recordWarning: "unexpected" },
+      { ...viewed, bytes: 512 * 1024 * 1024 + 1 },
+    ]) {
+      expect(() => validateImageResult(malformed, { toolName: "view_image", hasImage: true, imageMimeType: "image/png" })).toThrow();
+    }
+    expect(validateImageResult({ ...viewed, recordWarning: "state-write-failed" }, {
+      toolName: "view_image", hasImage: true, imageMimeType: "image/png",
+    }).recordWarning).toBe("state-write-failed");
   });
   it("excludes approval waits from the active deadline without resetting consumed time", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });

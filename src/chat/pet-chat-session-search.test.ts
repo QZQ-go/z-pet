@@ -45,4 +45,41 @@ describe('createPetChatSessionSearchController suite scoping', () => {
 
 		expect(controller.results.map(result => result.sessionId)).toEqual(['session-ganyu', 'session-liuying']);
 	});
+
+	it('ignores a delayed result after leaving and returning to the same suite generation', async () => {
+		const store = await seedCrossSuiteStore();
+		const originalSearch = store.searchMessages.bind(store);
+		let suiteId: string | undefined = 'suite-ganyu';
+		let generation = 0;
+		let firstResolve!: (results: Awaited<ReturnType<typeof store.searchMessages>>) => void;
+		const first = new Promise<Awaited<ReturnType<typeof store.searchMessages>>>(resolve => { firstResolve = resolve; });
+		let searches = 0;
+		vi.spyOn(store, 'searchMessages').mockImplementation(input => {
+			searches += 1;
+			return searches === 1 ? first : originalSearch(input);
+		});
+		const onResultsChanged = vi.fn();
+		const controller = createPetChatSessionSearchController({
+			conversationStore: store,
+			getSuiteId: () => suiteId,
+			getSuiteGeneration: () => generation,
+			onResultsChanged,
+		});
+
+		controller.commitQuery('暗号回忆');
+		suiteId = 'suite-liuying';
+		generation += 1;
+		controller.refreshForCurrentScope();
+		await vi.waitFor(() => expect(controller.status).toBe('ready'));
+		expect(controller.results.map(result => result.sessionId)).toEqual(['session-liuying']);
+
+		suiteId = 'suite-ganyu';
+		generation += 1;
+		controller.refreshForCurrentScope();
+		await vi.waitFor(() => expect(controller.results.map(result => result.sessionId)).toEqual(['session-ganyu']));
+		firstResolve(await originalSearch({ query: '暗号回忆', suiteId: 'suite-ganyu' }));
+		await Promise.resolve();
+		expect(controller.results.map(result => result.sessionId)).toEqual(['session-ganyu']);
+		expect(onResultsChanged).toHaveBeenCalledTimes(2);
+	});
 });

@@ -22,7 +22,7 @@ export type LegacyCandidateRestoreResult =
   | { status: 'restored' }
   | { status: 'candidate-unavailable' }
   | { status: 'invalid-candidate' }
-  | { status: 'conflict' | 'storage-failure' | 'not-ready' };
+  | { status: 'conflict' | 'commit-outcome-unknown' | 'storage-failure' | 'not-ready' };
 
 /** 列出已留档候选（来源类别、hash、解析状态、套组数、时间；无正文 / 路径）。 */
 export async function listLegacyPreferencesCandidates(): Promise<LegacyCandidateSummary[]> {

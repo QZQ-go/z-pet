@@ -2,7 +2,7 @@
 
 > 状态：done（自有轮次、上下文与表现边界已落地；受支持桌面路线统一由 Pi 执行）
 > 维护人：qzq
-> 最后更新：2026-11-02（ZP-2026-0159：worker v7 与图片工具事实同步）
+> 最后更新：2026-11-03（ZP-2026-0163：发送操作身份绑定）
 
 ## 方向与事实源
 
@@ -102,6 +102,7 @@ flowchart TD
 - **Budget feedback**：[ZP-2026-0118.5](../../tasks/done/ZP-2026-0118.5-context-budget-user-feedback.md) 保持上述预算、摘要和请求内容。`assembleAiContextFromSession` / `assembleAiContextMessages` 返回 `full | summarized | trimmed`，以实际保留内容与临时摘要的身份判断，不靠 prompt 文本推断。reply controller 合并历史投影和 responder 最终装配结果，通过本地 `onContextBudget` 回调记录在用户消息 metadata；quick input 同样记录，回调受轮次 token / AbortSignal 约束。该字段不进入 provider request、lifecycle / presence 或模型消息。聊天 UI 读取最新有效用户消息的已存结果，只在受限时显示一次可展开 / 忽略提示，不按 delta 插入，也不在重开时按新 persona 重新计算。
 - **当前 bridge**：只约束一次被消费的事件流；run controller 和 native registry 分别负责 WebView 取消与窗口请求资源。
 - **轮次控制与恢复**：reply controller、suite 感知 coordinator 与 native registry 分别维护取消、suite 切换失效、运行中状态和资源清理；中断状态及显式重试由 [ZP-2026-0118.4](../../tasks/done/ZP-2026-0118.4-interrupted-chat-recovery.md) 承接，不自动恢复后台任务。
+- **发送操作身份**：发送准备时固定 suiteId、sessionId 与 generation，并在每个异步边界验证仍有效。切宠、切会话或卸载后，旧 continuation 不启动回复、不改新会话草稿、错误或忙碌状态；已成功 append 的消息仍归原会话。忙碌清理由操作 token 约束，回复 controller 只接收当前活动 run 的事件。
 - **Gateway / Credential Boundary**：provider 协议和凭据访问；bridge 请求不新增明文 API key 字段。
 - **Assistant Tool Broker**：原生空间、任务内权限与操作记录，不归 Pet Runtime 管理；私人数据不进入可分享套组。
 - **跨会话历史检索**：`zpet-guide` 的 `references/chat-history.md` 指导按需加载与定位，先用 `skills_load` 读取入口，再用 `skills_read_reference` 读取历史 reference；`$chat-history` 仅作兼容回退 token，SQLite 仍是唯一事实源。每轮初始请求仍只投影当前会话；其他会话只有原生有界 `ls/read/grep` 结果进入本轮，不自动注入全部历史、不导出全文、不写 persona `memorySummary`。历史视图绑定当前 suite、任务本地日期与 revision，变更后旧定位过期；仅完整 `pet-chat` 的受支持纯文本 Pi 路线开放，quick-input、图片、普通路线、browser-only 与演示不宣称支持。逻辑路径、字符 / 次数预算、取消和只读存储细节见 [助理工作空间架构](./companion-assistant-workspace.done.md#跨会话只读历史视图-zp-2026-0115) 与 [持久化边界](./chat-persistence-boundary.done.md#只读历史查询)。

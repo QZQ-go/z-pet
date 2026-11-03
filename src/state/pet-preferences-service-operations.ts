@@ -80,7 +80,7 @@ export interface PetPreferencesOperations {
   submitPlan(plan: PetPreferencesMutationPlan): Promise<PetPreferencesSubmitOutcome>;
   replacePreferences(
     preferences: PetPreferences,
-    options?: { operationId?: string; expectedRevision?: number },
+    options: { expectedRevision: number; operationId?: string },
   ): Promise<PetPreferencesSubmitOutcome>;
   appendImportedSuite(suite: PetSuite, options?: { operationId?: string; suiteId?: string }): Promise<PetPreferencesSubmitOutcome>;
   setActiveSuiteId(suiteId: string): Promise<PetPreferencesSubmitOutcome>;
@@ -224,9 +224,7 @@ export function createPetPreferencesOperations(
       return submit({
         kind: 'library-restore',
         ...(options?.operationId ? { operationId: options.operationId } : {}),
-        ...(options?.expectedRevision !== undefined
-          ? { expectedRevision: options.expectedRevision }
-          : {}),
+        expectedRevision: options.expectedRevision,
         fingerprintSource: {
           operation: 'replace-preferences',
           activeSuiteId: preferences.suiteLibrary.activeSuiteId,

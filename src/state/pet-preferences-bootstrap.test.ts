@@ -9,6 +9,9 @@ vi.mock("@tauri-apps/api/core", () => ({
 import { bootstrapPetPreferences } from "./pet-preferences-bootstrap";
 import { countInlineImages } from "./pet-preferences-inline-image-migration";
 import { createDefaultPetPreferences } from "./pet-preferences-defaults";
+import { createFakePreferencesRepository } from "./pet-preferences-repository-fake";
+import { createPetPreferencesRepositoryService } from "./pet-preferences-repository-service";
+import { createPetPreferencesOperations } from "./pet-preferences-service-operations";
 import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import type { PetPreferences } from "./pet-preferences-types";
 import type {
@@ -140,6 +143,198 @@ describe("bootstrapPetPreferences reconciliation guard", () => {
 
 		expect(bootstrap.status).toBe("ready");
 		expect(finishCalls).toEqual(["txn-ok"]);
+	});
+});
+
+describe("bootstrap inline-image migration revision binding", () => {
+	const PNG_DATA_URL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+	const SECOND_PNG_DATA_URL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+	function deferred<T>() {
+		let resolve!: (value: T) => void;
+		const promise = new Promise<T>((promiseResolve) => { resolve = promiseResolve; });
+		return { promise, resolve };
+	}
+
+	for (const concurrentEdit of ["theme", "suite-name"] as const) {
+		for (const deliverRevisionEvent of [true, false]) {
+			it(`does not replace a concurrent ${concurrentEdit} edit when its install is released (event ${deliverRevisionEvent ? "delivered" : "missing"})`, async () => {
+			invokeMock.mockImplementation((command: string) => command === "preferences_imports_reconcile"
+				? Promise.resolve([])
+				: Promise.resolve(undefined));
+
+			const repository = createFakePreferencesRepository();
+			const seedService = createPetPreferencesRepositoryService({ repository });
+			expect((await seedService.mount()).status).toBe("ready");
+			const seedOperations = createPetPreferencesOperations(seedService);
+			const seed = seedService.readSnapshot()!;
+			const activeSuiteId = seed.preferences.suiteLibrary.activeSuiteId;
+			const withInlineImage = {
+				...seed.preferences,
+				suiteLibrary: {
+					...seed.preferences.suiteLibrary,
+					suites: seed.preferences.suiteLibrary.suites.map((suite) => suite.id === activeSuiteId
+						? {
+							...suite,
+							galleryItems: [...suite.galleryItems, {
+								id: "inline-race-image",
+								name: "inline.png",
+								originalImageName: "inline.png",
+								userImageName: "",
+								src: PNG_DATA_URL,
+								suiteId: suite.id,
+							}],
+						}
+						: suite),
+				},
+			};
+			expect((await seedOperations.replacePreferences(withInlineImage, { expectedRevision: seed.revision })).status).toBe("committed");
+			seedService.unmount();
+
+			const installStarted = deferred<void>();
+			const releaseInstall = deferred<void>();
+			const deletedPaths: string[] = [];
+			const installedFiles = new Map<string, Uint8Array>();
+			let indexJson: string | null = null;
+			const assetStoreDriver: AppDataAssetStoreDriver = {
+				async readIndexJson() { return indexJson; },
+				async writeIndexJson(json) { indexJson = json; },
+				async writeAssetFile(path, bytes) {
+					installStarted.resolve();
+					await releaseInstall.promise;
+					installedFiles.set(path, bytes);
+					return path;
+				},
+				async deleteAssetFile(path) { deletedPaths.push(path); installedFiles.delete(path); },
+				assetPathToSrc(path) { return `http://asset.localhost/${path}`; },
+			};
+
+			const bootstrapRepository: PetPreferencesRepository = deliverRevisionEvent ? repository : {
+				kind: repository.kind,
+				load: () => repository.load(),
+				initializeDefault: () => repository.initializeDefault(),
+				commit: (request) => repository.commit(request),
+				async loadAndSubscribe() {
+					const subscription = await repository.loadAndSubscribe(() => undefined);
+					return subscription;
+				},
+				dispose: () => repository.dispose?.(),
+			};
+			const bootstrapPromise = bootstrapPetPreferences({ repository: bootstrapRepository, assetStoreDriver });
+			await installStarted.promise;
+
+			const concurrentService = createPetPreferencesRepositoryService({ repository });
+			expect((await concurrentService.mount()).status).toBe("ready");
+			const concurrentOperations = createPetPreferencesOperations(concurrentService);
+			const concurrentSnapshot = concurrentService.readSnapshot()!;
+			if (concurrentEdit === "theme") {
+				expect((await concurrentOperations.setThemePreference("dark")).status).toBe("committed");
+			} else {
+				const concurrentPreferences = JSON.parse(JSON.stringify(concurrentSnapshot.preferences)) as PetPreferences;
+				const concurrentSuite = concurrentPreferences.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)!;
+				concurrentSuite.name = `${concurrentSuite.name} 已更新`;
+				expect((await concurrentOperations.replacePreferences(concurrentPreferences, {
+					expectedRevision: concurrentSnapshot.revision,
+				})).status).toBe("committed");
+			}
+			releaseInstall.resolve();
+
+			const bootstrap = await bootstrapPromise;
+			expect(bootstrap.status).toBe("ready");
+			const canonical = repository.readDecodedEnvelope()!.preferences;
+			const activeSuite = canonical.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)!;
+			expect(canonical.themePreference).toBe(concurrentEdit === "theme" ? "dark" : concurrentSnapshot.preferences.themePreference);
+			expect(activeSuite.name).toBe(concurrentEdit === "suite-name"
+				? `${concurrentSnapshot.preferences.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)!.name} 已更新`
+				: concurrentSnapshot.preferences.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)!.name);
+			expect(activeSuite.galleryItems.find((item) => item.id === "inline-race-image")?.src).toBe(PNG_DATA_URL);
+			expect(installedFiles.size).toBe(1);
+			expect(deletedPaths).toEqual([]);
+			concurrentService.unmount();
+			});
+		}
+	}
+
+	it("retries a failed install on the next bootstrap, reopens the committed assets, and skips an empty migration", async () => {
+		invokeMock.mockImplementation((command: string) => command === "preferences_imports_reconcile"
+			? Promise.resolve([])
+			: Promise.resolve(undefined));
+
+		const repository = createFakePreferencesRepository();
+		const seedService = createPetPreferencesRepositoryService({ repository });
+		expect((await seedService.mount()).status).toBe("ready");
+		const seed = seedService.readSnapshot()!;
+		const activeSuiteId = seed.preferences.suiteLibrary.activeSuiteId;
+		const seededPreferences = {
+			...seed.preferences,
+			suiteLibrary: {
+				...seed.preferences.suiteLibrary,
+				suites: seed.preferences.suiteLibrary.suites.map((suite) => suite.id === activeSuiteId
+					? {
+						...suite,
+						galleryItems: [
+							...suite.galleryItems,
+							{ id: "retry-image-a", name: "a.png", originalImageName: "a.png", userImageName: "", src: PNG_DATA_URL, suiteId: suite.id },
+							{ id: "retry-image-b", name: "b.png", originalImageName: "b.png", userImageName: "", src: SECOND_PNG_DATA_URL, suiteId: suite.id },
+						],
+					}
+					: suite),
+			},
+		};
+		const seedOperations = createPetPreferencesOperations(seedService);
+		expect((await seedOperations.replacePreferences(seededPreferences, { expectedRevision: seed.revision })).status).toBe("committed");
+		seedService.unmount();
+
+		const installedFiles = new Map<string, Uint8Array>();
+		const deletedPaths: string[] = [];
+		let indexJson: string | null = null;
+		let writeCount = 0;
+		let failSecondWrite = true;
+		const assetStoreDriver: AppDataAssetStoreDriver = {
+			async readIndexJson() { return indexJson; },
+			async writeIndexJson(json) { indexJson = json; },
+			async writeAssetFile(path, bytes) {
+				writeCount += 1;
+				if (failSecondWrite && writeCount === 2) throw new Error("injected asset install failure");
+				installedFiles.set(path, bytes);
+				return path;
+			},
+			async deleteAssetFile(path) { deletedPaths.push(path); installedFiles.delete(path); },
+			assetPathToSrc(path) { return `http://asset.localhost/${path}`; },
+		};
+
+		const first = await bootstrapPetPreferences({ repository, assetStoreDriver });
+		expect(first.status).toBe("ready");
+		if (first.status !== "ready") return;
+		first.service.unmount();
+		expect(installedFiles.size).toBe(0);
+		expect(JSON.parse(indexJson!).assets).toEqual([]);
+		expect(deletedPaths).toHaveLength(1);
+		expect(countInlineImages(repository.readDecodedEnvelope()!.preferences)).toBe(2);
+
+		failSecondWrite = false;
+		writeCount = 0;
+		const second = await bootstrapPetPreferences({ repository, assetStoreDriver });
+		expect(second.status).toBe("ready");
+		if (second.status !== "ready") return;
+		const committed = repository.readDecodedEnvelope()!.preferences;
+		const committedSuite = committed.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)!;
+		expect(committedSuite.galleryItems.filter((item) => item.id.startsWith("retry-image-")).every((item) => item.src.startsWith("http://asset.localhost/"))).toBe(true);
+		expect(installedFiles.size).toBe(2);
+		const committedRevision = repository.readDecodedEnvelope()!.revision;
+		second.service.unmount();
+
+		const writesBeforeReopen = writeCount;
+		const reopened = await bootstrapPetPreferences({ repository, assetStoreDriver });
+		expect(reopened.status).toBe("ready");
+		if (reopened.status !== "ready") return;
+		expect(reopened.service.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)!.galleryItems
+			.filter((item) => item.id.startsWith("retry-image-")).map((item) => item.src))
+			.toEqual(committedSuite.galleryItems.filter((item) => item.id.startsWith("retry-image-")).map((item) => item.src));
+		expect(countInlineImages(reopened.service.getSnapshot()!)).toBe(0);
+		expect(writeCount).toBe(writesBeforeReopen);
+		expect(repository.readDecodedEnvelope()!.revision).toBe(committedRevision);
+		reopened.service.unmount();
 	});
 });
 

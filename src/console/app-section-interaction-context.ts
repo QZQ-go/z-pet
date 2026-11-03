@@ -211,7 +211,12 @@ export function createConsoleSectionInteractionMountOptions({
 			surfaceState.getSnapshot().isExportingSuitePackage,
 		setIsExportingSuitePackage: surfaceState.setIsExportingSuitePackage,
 		refreshPreferences: async () => {
-			await preferencesRepositoryService.reload();
+			try {
+				await preferencesRepositoryService.reload();
+			} catch {
+				// The repository reports the failure and keeps its last-good snapshot.
+				// Console consumers continue from that snapshot until a later refresh.
+			}
 			return preferencesState.getPreferences();
 		},
 		actionEditorOncePreviewLifecycle,

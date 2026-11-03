@@ -424,6 +424,7 @@ export function mountActiveConsoleSectionInteractions({
 			root,
 			toastController,
 			operations: preferencesService,
+			readSnapshot: () => preferencesRepositoryService?.readSnapshot() ?? null,
 			onRestored: () => {
 				void refreshPreferences().then(() => {
 					syncMarkup();

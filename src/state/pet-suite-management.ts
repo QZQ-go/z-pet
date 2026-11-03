@@ -137,13 +137,13 @@ export function projectPetManagementSuiteSummary(
 
 function mapSubmitFailure(
   command: 'suite-activate' | 'suite-delete',
-  outcome: Extract<PetPreferencesSubmitOutcome, { status: 'conflict' | 'storage-failure' | 'not-ready' }>,
+  outcome: Extract<PetPreferencesSubmitOutcome, { status: 'conflict' | 'commit-outcome-unknown' | 'storage-failure' | 'not-ready' }>,
 ): PetSuiteManagementWriteOutcome {
   if (outcome.status === 'not-ready') {
     return { status: 'failed', command, code: 'preferences-unavailable', retryable: true };
   }
 
-  if (outcome.status === 'storage-failure') {
+  if (outcome.status === 'storage-failure' || outcome.status === 'commit-outcome-unknown') {
     return { status: 'failed', command, code: 'storage-failure', retryable: true };
   }
 
