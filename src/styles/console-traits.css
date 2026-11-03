@@ -283,12 +283,24 @@
 }
 
 .pet-console-traits-avatar-editor__preview-frame {
+  position: relative;
   display: grid;
   align-items: center;
   justify-content: center;
   min-width: 0;
   width: 48px;
   min-height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pet-console-traits-avatar-editor__preview-frame:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
 }
 
 .pet-console-traits-avatar-editor__preview,
@@ -296,32 +308,29 @@
   grid-area: 1 / 1;
 }
 
-.pet-console-traits-avatar-editor__controls {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-  max-width: min(360px, 100%);
-  transition:
-    opacity 150ms ease,
-    visibility 150ms ease;
+.pet-console-traits-avatar-editor__edit-hint {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  background: rgba(24, 29, 28, 0.55);
+  color: #fff;
+  font-family: var(--pet-ui-font-body);
+  font-size: 12px;
+  line-height: 1.2;
+  opacity: 0;
+  transition: opacity 150ms ease;
+  pointer-events: none;
 }
 
-.pet-console-traits-avatar-editor__controls .pet-console-button {
-  --pet-ui-button-min-height: 30px;
-  --pet-ui-button-padding: 4px 10px;
-  --pet-ui-button-radius: 8px;
-  --pet-ui-button-font-size: 13px;
-  --pet-ui-button-font-weight: 600;
-  box-sizing: border-box;
-  position: relative;
-  overflow: hidden;
+.pet-console-traits-avatar-editor__preview-frame:hover .pet-console-traits-avatar-editor__edit-hint,
+.pet-console-traits-avatar-editor__preview-frame:focus-visible .pet-console-traits-avatar-editor__edit-hint {
+  opacity: 1;
 }
 
 .pet-console-traits-avatar-editor__status {
-  flex: 1 0 100%;
   min-height: 18px;
   margin: 0;
   color: var(--pet-ui-text-muted);
@@ -651,6 +660,7 @@
 .pet-console-avatar-crop-range { display: grid; gap: 10px; }
 .pet-console-avatar-crop-range input { width: 100%; margin: 0; accent-color: var(--pet-ui-accent); }
 .pet-console-avatar-crop-error { margin: 0; color: var(--pet-ui-danger); font-size: 12px; line-height: 1.5; }
+.pet-console-avatar-crop-clear { margin-right: auto; color: var(--pet-ui-danger); }
 .pet-console-avatar-crop-dialog [hidden] { display: none; }
 
 @media (max-width: 620px) {

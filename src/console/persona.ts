@@ -324,13 +324,20 @@ export function renderPetTraitsPanel({
 	const escapedDisplayAvatarSrc = escapeHtml(displayAvatarSrc);
 	const displayName = escapeHtml(resolvePetTraitsDisplayName(traitsDraft));
 	const avatarAlt = `${displayName}头像`;
+	const avatarActionLabel = hasDisplayAvatarSrc ? "编辑头像" : "添加头像";
 	const identityFields = `
 		<div class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-traits-read__row pet-console-traits-read__row--avatar pet-console-traits-avatar-field">
 			<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
 				<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">头像</span>
 			</div>
 			<div class="pet-console-traits-avatar-editor">
-				<div class="pet-console-traits-avatar-editor__preview-frame">
+				<button
+					class="pet-console-traits-avatar-editor__preview-frame"
+					type="button"
+					data-traits-avatar-edit
+					aria-label="${avatarActionLabel}"
+					title="${avatarActionLabel}"
+				>
 					<img
 						class="pet-console-traits-avatar-editor__preview"
 						data-traits-avatar-preview
@@ -340,12 +347,9 @@ export function renderPetTraitsPanel({
 						${hasDisplayAvatarSrc ? "" : "hidden"}
 					/>
 					<span class="pet-console-traits-avatar-editor__blank" data-traits-avatar-preview-blank${hasDisplayAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
-				</div>
-				<div class="pet-console-traits-avatar-editor__controls" data-traits-avatar-controls>
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-reset>清除头像</button>
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-edit>编辑头像</button>
-					<p class="pet-console-traits-avatar-editor__status" data-traits-avatar-status aria-live="polite"></p>
-				</div>
+					<span class="pet-console-traits-avatar-editor__edit-hint" data-traits-avatar-edit-hint aria-hidden="true">${hasDisplayAvatarSrc ? "编辑" : "添加"}</span>
+				</button>
+				<p class="pet-console-traits-avatar-editor__status" data-traits-avatar-status aria-live="polite"></p>
 			</div>
 		</div>
 		${renderTraitsFieldRow({

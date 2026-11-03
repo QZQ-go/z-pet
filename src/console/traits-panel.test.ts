@@ -194,12 +194,14 @@ describe("traits-panel", () => {
 		expect(
 			root.querySelector<HTMLElement>("[data-traits-avatar-preview-blank]")?.hidden,
 		).toBe(true);
+		// 头像本身就是编辑入口：清除动作收进裁剪对话框，行内不再有独立按钮。
 		expect(
 			root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]")?.disabled,
 		).toBe(false);
 		expect(
-			root.querySelector<HTMLButtonElement>("[data-traits-avatar-reset]")?.disabled,
-		).toBe(false);
+			root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]")?.getAttribute("aria-label"),
+		).toBe("编辑头像");
+		expect(root.querySelector("[data-traits-avatar-reset]")).toBeNull();
 		expectTraitsFieldStates(root, null);
 
 		const identityInput = getTraitsInput(root, "shortDescription");
@@ -343,11 +345,18 @@ describe("traits-panel", () => {
 		expect(root.querySelector('[data-traits-setting="avatarSrc"]')).toBeNull();
 		expect(root.querySelector('[data-traits-avatar-use-idle]')).toBeNull();
 		expect(root.querySelector("[data-traits-avatar-edit]")).not.toBeNull();
+		expect(root.querySelector("[data-traits-avatar-reset]")).toBeNull();
 
-		root.querySelector<HTMLButtonElement>("[data-traits-avatar-reset]")?.click();
+		// 清除头像收进裁剪对话框：点击头像打开对话框后由对话框内的入口清除。
+		root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]")?.click();
+		const clearButton = document.body.querySelector<HTMLButtonElement>("[data-avatar-crop-clear]");
+		expect(clearButton).not.toBeNull();
+		clearButton?.click();
 
 		await flushMicrotasks(12);
 		expect(readSandboxPreferences(storage).aiPersona?.identity.avatarSrc).toBeUndefined();
+		// 清除完成后对话框自行关闭。
+		expect(document.body.querySelector(".pet-console-avatar-crop-dialog")).toBeNull();
 		expect(
 			root
 				.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")

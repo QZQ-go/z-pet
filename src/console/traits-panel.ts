@@ -74,15 +74,12 @@ export function mountTraitsPanelInteractions({
 	const nameInput = root.querySelector<HTMLInputElement>(
 		'[data-traits-setting="name"]',
 	);
-	const avatarReset = root.querySelector<HTMLButtonElement>(
-		"[data-traits-avatar-reset]",
-	);
 	const avatarEdit = root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]");
+	const avatarEditHint = root.querySelector<HTMLElement>(
+		"[data-traits-avatar-edit-hint]",
+	);
 	const avatarStatus = root.querySelector<HTMLElement>(
 		"[data-traits-avatar-status]",
-	);
-	const avatarControls = root.querySelector<HTMLElement>(
-		"[data-traits-avatar-controls]",
 	);
 	const shortDescriptionInput = root.querySelector<HTMLTextAreaElement>(
 		'[data-traits-setting="shortDescription"]',
@@ -115,10 +112,9 @@ export function mountTraitsPanelInteractions({
 
 	if (
 		!nameInput ||
-		!avatarReset ||
 		!avatarEdit ||
+		!avatarEditHint ||
 		!avatarStatus ||
-		!avatarControls ||
 		!shortDescriptionInput ||
 		!personalityInput ||
 		!relationshipInput ||
@@ -276,6 +272,11 @@ export function mountTraitsPanelInteractions({
 		if (avatarPreviewBlank) {
 			avatarPreviewBlank.hidden = hasAvatarSrc;
 		}
+
+		const avatarActionLabel = hasAvatarSrc ? "编辑头像" : "添加头像";
+		avatarEdit.setAttribute("aria-label", avatarActionLabel);
+		avatarEdit.title = avatarActionLabel;
+		avatarEditHint.textContent = hasAvatarSrc ? "编辑" : "添加";
 
 		const readValues: { field: PetTraitsEditableField; value: string }[] = [
 			{ field: "name", value: traitsDraft.name },
@@ -896,11 +897,33 @@ export function mountTraitsPanelInteractions({
 				throw new Error("套组或头像已发生变化，请关闭后重新编辑。");
 			}
 		};
+		const hasCustomAvatar = appDataAssetStoreDriver
+			? Boolean(suite?.avatar)
+			: traitsDraft.avatarSrc.trim().length > 0;
+		const clearAvatar = async (): Promise<void> => {
+			assertCurrent();
+			const outcome = await applyLocalPreferenceUpdate(() =>
+				appDataAssetStoreDriver
+					? preferencesService.setActiveSuiteAvatar(undefined)
+					: preferencesService.setActiveSuitePersona(createPetAiPersonaFromTraitsDraft(
+						{ ...traitsDraft, avatarSrc: "" },
+						getPreferences().aiPersona ?? createEmptyPetAiPersona(),
+					)),
+			);
+			if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+				throw new Error("头像清除失败，请重试。");
+			}
+			if (lifetime.signal.aborted) return;
+			traitsDraft = { ...traitsDraft, avatarSrc: "" };
+			setTraitsDraft(traitsDraft);
+			syncTraitsPanel();
+		};
 		try {
 			await openAvatarCropDialog({
 				src: source,
 				initialCrop: crop,
 				signal: lifetime.signal,
+				onClear: hasCustomAvatar ? clearAvatar : undefined,
 				onSave: async (result: AvatarCropResult) => {
 					assertCurrent();
 					let displaySrc = result.dataUrl;
@@ -994,20 +1017,6 @@ export function mountTraitsPanelInteractions({
 		const crop = sourceRef && savedSource?.assetRef.type === sourceRef.type
 			&& savedSource.assetRef.assetId === sourceRef.assetId ? savedSource.crop : undefined;
 		void editAvatar(source, sourceRef, crop);
-	});
-	avatarReset.addEventListener("click", () => {
-		avatarStatus.textContent = "";
-		if (appDataAssetStoreDriver) {
-			void applyLocalPreferenceUpdate(() => preferencesService.setActiveSuiteAvatar(undefined)).then((outcome) => {
-				if (outcome.status === "committed" || outcome.status === "unchanged") {
-					traitsDraft = { ...traitsDraft, avatarSrc: "" };
-					setTraitsDraft(traitsDraft);
-					syncTraitsPanel();
-				}
-			});
-		} else {
-			commitTraitsDraft({ ...traitsDraft, avatarSrc: "" });
-		}
 	});
 	syncTraitsPanel();
 	syncActiveField();

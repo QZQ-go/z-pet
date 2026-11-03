@@ -11,11 +11,14 @@ export interface AvatarCropResult {
 	crop: PetSuiteAvatarCrop;
 }
 
-export function openAvatarCropDialog({ src, initialCrop, signal, onSave }: {
+export function openAvatarCropDialog({ src, initialCrop, signal, onSave, onClear }: {
 	src: string;
 	initialCrop?: PetSuiteAvatarCrop;
 	signal: AbortSignal;
 	onSave: (result: AvatarCropResult) => Promise<void>;
+	// 传入即提供「清除头像」入口：清除当前自定义头像并关闭对话框；
+	// 不传（没有可清除的自定义头像）时按钮不渲染。
+	onClear?: () => Promise<void>;
 }): Promise<void> {
 	if (signal.aborted) return Promise.resolve();
 	return new Promise((resolve) => {
@@ -52,6 +55,7 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave }: {
 					<p class="pet-console-avatar-crop-error" role="alert" data-avatar-crop-error hidden></p>
 				</div>
 				<footer class="${ui.secondaryWindowFooter}">
+					${onClear ? `<button class="${ui.buttonGhost} pet-console-avatar-crop-clear" type="button" data-avatar-crop-clear>清除头像</button>` : ""}
 					<button class="${ui.buttonGhost}" type="button" data-avatar-crop-cancel>取消</button>
 					<button class="${ui.buttonPrimary}" type="button" data-avatar-crop-save disabled>保存头像</button>
 				</footer>
@@ -66,6 +70,7 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave }: {
 		const sizeInput = query<HTMLInputElement>("[data-avatar-crop-size]");
 		const save = query<HTMLButtonElement>("[data-avatar-crop-save]");
 		const reset = query<HTMLButtonElement>("[data-avatar-crop-reset]");
+		const clear = modal.querySelector<HTMLButtonElement>("[data-avatar-crop-clear]");
 		const loading = query<HTMLElement>("[data-avatar-crop-loading]");
 		const error = query<HTMLElement>("[data-avatar-crop-error]");
 		const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -74,6 +79,7 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave }: {
 		document.body.append(modal);
 		let closed = false;
 		let saving = false;
+		let clearing = false;
 		let generation = 0;
 		let image: HTMLImageElement | null = null;
 		let imageSize: AvatarImageSize = { width: 1, height: 1 };
@@ -82,11 +88,14 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave }: {
 		const events = new AbortController();
 		const setError = (message: string): void => { error.textContent = message; error.hidden = !message; };
 		const syncControls = (): void => {
-			sizeInput.disabled = reset.disabled = save.disabled = !image || saving;
-			selection.tabIndex = image && !saving ? 0 : -1;
-			modal.querySelectorAll<HTMLButtonElement>("[data-avatar-crop-cancel]").forEach((button) => { button.disabled = saving; });
+			const busy = saving || clearing;
+			sizeInput.disabled = reset.disabled = save.disabled = !image || busy;
+			if (clear) clear.disabled = busy;
+			selection.tabIndex = image && !busy ? 0 : -1;
+			modal.querySelectorAll<HTMLButtonElement>("[data-avatar-crop-cancel]").forEach((button) => { button.disabled = busy; });
 			save.textContent = saving ? "正在保存…" : "保存头像";
-			dialog.setAttribute("aria-busy", String(saving || !image && !loading.hidden));
+			if (clear) clear.textContent = clearing ? "正在清除…" : "清除头像";
+			dialog.setAttribute("aria-busy", String(busy || !image && !loading.hidden));
 		};
 		const layoutImage = (): void => {
 			if (!image || closed) return;
@@ -172,15 +181,34 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave }: {
 				dialog.focus();
 			}
 		};
-		modal.querySelectorAll("[data-avatar-crop-cancel]").forEach((button) => button.addEventListener("click", () => { if (!saving) close(); }));
+		modal.querySelectorAll("[data-avatar-crop-cancel]").forEach((button) => button.addEventListener("click", () => { if (!saving && !clearing) close(); }));
+		clear?.addEventListener("click", () => {
+			if (!onClear || saving || clearing) return;
+			clearing = true;
+			syncControls();
+			setError("");
+			void (async () => {
+				try {
+					await onClear();
+					if (closed) return;
+					close();
+				} catch (cause) {
+					if (closed) return;
+					setError(cause instanceof Error ? cause.message : "头像清除失败，请重试。");
+					clearing = false;
+					syncControls();
+					clear.focus();
+				}
+			})();
+		});
 		sizeInput.addEventListener("input", () => {
-			if (!image || saving) return;
+			if (!image || saving || clearing) return;
 			crop = scaleAvatarCrop(crop, imageSize, Number(sizeInput.value) / 100 * Math.min(imageSize.width, imageSize.height));
 			draw();
 		});
-		reset.addEventListener("click", () => { if (image && !saving) { crop = createAvatarCrop(imageSize); draw(); } });
+		reset.addEventListener("click", () => { if (image && !saving && !clearing) { crop = createAvatarCrop(imageSize); draw(); } });
 		selection.addEventListener("pointerdown", (event) => {
-			if (!image || saving || event.button !== 0) return;
+			if (!image || saving || clearing || event.button !== 0) return;
 			event.preventDefault();
 			selection.focus({ preventScroll: true });
 			selection.setPointerCapture(event.pointerId);
@@ -188,7 +216,7 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave }: {
 			drag = { x: event.clientX, y: event.clientY, crop: { ...crop }, corner, scale: imageFrame.getBoundingClientRect().width / imageSize.width, pointerId: event.pointerId };
 		});
 		selection.addEventListener("pointermove", (event) => {
-			if (!drag || !image || saving || event.pointerId !== drag.pointerId || !drag.scale) return;
+			if (!drag || !image || saving || clearing || event.pointerId !== drag.pointerId || !drag.scale) return;
 			const dx = (event.clientX - drag.x) / drag.scale;
 			const dy = (event.clientY - drag.y) / drag.scale;
 			crop = drag.corner ? resizeAvatarCrop(drag.crop, imageSize, drag.corner, dx, dy) : moveAvatarCrop(drag.crop, imageSize, dx, dy);
@@ -196,7 +224,7 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave }: {
 		});
 		for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) selection.addEventListener(name, () => { drag = null; });
 		selection.addEventListener("keydown", (event) => {
-			if (!image || saving) return;
+			if (!image || saving || clearing) return;
 			const direction = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, number[]>)[event.key];
 			if (!direction) return;
 			event.preventDefault();
@@ -205,7 +233,7 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave }: {
 			draw();
 		});
 		window.addEventListener("keydown", (event) => {
-			if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); if (!saving) close(); return; }
+			if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); if (!saving && !clearing) close(); return; }
 			if (event.key !== "Tab") return;
 			const controls = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]')].filter((control) => !control.closest("[hidden]"));
 			const first = controls[0];
@@ -215,7 +243,7 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave }: {
 			else if (!event.shiftKey && (document.activeElement === last || !controls.includes(document.activeElement as HTMLElement))) { event.preventDefault(); first.focus(); }
 		}, { capture: true, signal: events.signal });
 		save.addEventListener("click", () => {
-			if (!image || saving) return;
+			if (!image || saving || clearing) return;
 			saving = true;
 			syncControls();
 			setError("");

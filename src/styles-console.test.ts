@@ -540,11 +540,21 @@ describe('console styles contract', () => {
 			/align-items:\s*center;/,
 			/gap:\s*10px;/,
 		]);
-		expectRuleContains('.pet-console-traits-avatar-editor__controls', [
-			/display:\s*flex;/,
-			/align-items:\s*center;/,
-			/justify-content:\s*flex-start;/,
-			/flex-wrap:\s*wrap;/,
+		// 头像本身是可点击编辑入口：预览框就是按钮，hover / focus 时叠「编辑」遮罩。
+		expectRuleContains('.pet-console-traits-avatar-editor__preview-frame', [
+			/display:\s*grid;/,
+			/padding:\s*0;/,
+			/border:\s*0;/,
+			/background:\s*transparent;/,
+			/cursor:\s*pointer;/,
+		]);
+		expectRuleContains('.pet-console-traits-avatar-editor__edit-hint', [
+			/grid-area:\s*1\s*\/\s*1;/,
+			/opacity:\s*0;/,
+			/pointer-events:\s*none;/,
+		]);
+		expectRuleContains('.pet-console-traits-avatar-editor__preview-frame:hover .pet-console-traits-avatar-editor__edit-hint,\n.pet-console-traits-avatar-editor__preview-frame:focus-visible .pet-console-traits-avatar-editor__edit-hint', [
+			/opacity:\s*1;/,
 		]);
 		expectRuleContains('.pet-console-traits-save-status', [
 			/display:\s*flex;/,
@@ -575,12 +585,10 @@ describe('console styles contract', () => {
 		expectNoRule('.pet-console-traits-actions__controls');
 		expectNoRule('.pet-console-traits-actions .pet-console-button');
 		expectNoRule('.pet-console-traits-actions [data-traits-mode-action="done"]');
-		expectRuleContains('.pet-console-traits-avatar-editor__controls .pet-console-button', [
-			/--pet-ui-button-min-height:\s*30px;/,
-			/--pet-ui-button-padding:\s*4px\s+10px;/,
-			/--pet-ui-button-radius:\s*8px;/,
-			/--pet-ui-button-font-size:\s*13px;/,
-			/box-sizing:\s*border-box;/,
+		// 「清除头像」收进裁剪对话框 footer 左侧，以危险色弱按钮呈现。
+		expectRuleContains('.pet-console-avatar-crop-clear', [
+			/margin-right:\s*auto;/,
+			/color:\s*var\(--pet-ui-danger\);/,
 		]);
 		expectRuleContains('.pet-console-traits-avatar-editor__status:empty', [
 			/display:\s*none;/,
