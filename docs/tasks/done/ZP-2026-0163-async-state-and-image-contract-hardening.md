@@ -14,7 +14,7 @@ Related: ZP-2026-0151, ZP-2026-0155, ZP-2026-0159, ZP-2026-0130, ZP-2026-0158, Z
 
 ## 当前交接摘要
 
-2026-11-04：A/B/C 实现、修复前敏感性证明、三类 N1 loopback、N2 转码路由验证及 mac1 隔离 WebView chat/images smoke 已完成；chat smoke 真实执行 A→B→A、发送、Stop、失败和重开，六篇长期架构文档已回填。自动门禁通过，正在完成七项不变量最终复核、记录提交引用并归档至 `done/`。当前机器是 MacBook Pro；按桌面 E2E 主机规约，不在此机启动真实窗口。浏览器布局只在 1100×760、820×620、560×420 做过只读截图检查，mac1 WebView smoke 独立验证了实际窗口布局。
+2026-11-04：A/B/C 实现、修复前敏感性证明、N1 loopback、N2 转码路由验证及 mac1 隔离 WebView chat/images smoke 已完成；chat smoke 真实执行 A→B→A、发送、Stop、失败和重开，长期架构文档已回填。前端/Rust/文档门禁和七项不变量复核通过，实现提交 `e56e129d1b93561feb48950deddb945592423aab` 已落在 `codex/zp-2026-0163`；本次归档提交将任务移入 `done/`。当前机器是 MacBook Pro；按桌面 E2E 主机规约，不在此机启动真实窗口。浏览器布局只在 1100×760、820×620、560×420 做过只读截图检查，mac1 WebView smoke 独立验证了实际窗口布局。
 
 审阅固定提交为 `98f952814ed020bd4b97aee3ab997aca7a9d4a6f`；规划时 HEAD 为 `565a9459ff8bab45b659256e2393054a53018fb7`，其间仅新增审阅归档提交，七项关联产品文件没有变化。开工仍须核对实时分支、工作树和相关调用者，不直接依赖旧行号。
 
@@ -127,13 +127,13 @@ S3 是 10 月 24 日审阅 R2 的遗留问题，不是近期回归。已完成�
 
 - [x] 每项确认缺陷先形成仓库内可重复失败的回归；使用 deferred、barrier、独立 writer 或失败注入明确时序。S1 回归先叠加到隔离旧代码快照：事件已送达分支稳定失败（期望 `dark`，实际被覆盖为 `light`），事件未送达分支通过；修复后的两种事件状态及主题/套组字段路径均通过。
 - [x] 测试尽量贯穿实际业务 service/adapter/engine，只替换文件系统、进程、网络等外部边界；不能只新增返回预期值的 mock 或源码字符串检查。
-- [ ] 逐项记录测试名/路径、修复提交、观察输出、覆盖限制；不把上轮审阅的全量通过或临时探针当作修复证据。测试、观察输出和覆盖限制已整理；待代码提交后补入 hash。
+- [x] 逐项记录测试名/路径、修复提交、观察输出、覆盖限制；不把上轮审阅的全量通过或临时探针当作修复证据。实现提交 `e56e129d1b93561feb48950deddb945592423aab`；主要反例位于 `src/state/pet-preferences-bootstrap.test.ts`、`src/state/pet-preferences-repository-service.test.ts`、`src/backup/backup-service.test.ts`、`src/chat/pet-chat-persistence-boundary.test.ts`、`src/chat/pet-chat-session-search.test.ts` 和 Rust/worker image contract suites。最终输出见 2026-11-04 完成回执；Windows、DComp、真实 provider 未覆盖。
 
 ### 工程与实机
 
 - [x] 串行运行 `npm test`、`npm run build`、`npm run docs:check` 和 `git diff --check`；build 包含 Pi 资源、类型检查和 Vite。
 - [x] 运行 `cargo test --locked --manifest-path src-tauri/Cargo.toml`；对本任务新增/修改的 loopback ignored 集成测试显式运行并记录，不能把 ignored 算通过。不要无差别开启真实模型验收。
-- [x] 在指定隔离宿主完成 WebView 发送/停止/A→B→A 切宠/重开及图片工具烟测，按私有宿主路由选择机器，使用隔离验收入口。mac1 `pi-responses-webview` 报告 `local/e2e/pi-responses-webview/1793726934201/report.json` 与 `pi-images-webview` 报告 `local/e2e/pi-images-webview/1793726975740/report.json` 均为 pass。默认跳过 DComp。Windows 未验证，作为平台覆盖限制记录。
+- [x] 在指定隔离宿主完成 WebView 发送/停止/A→B→A 切宠/重开及图片工具烟测，按私有宿主路由选择机器，使用隔离验收入口。mac1 `pi-responses-webview` 报告 `local/e2e/pi-responses-webview/1793728069993/report.json` 与 `pi-images-webview` 报告 `local/e2e/pi-images-webview/1793728125007/report.json` 均为 pass。默认跳过 DComp。Windows 未验证，作为平台覆盖限制记录。
 - [x] 最终逐项复核七项不变量与相关旧回归；权限、日志脱敏、目标套组隔离、备份冲突及素材保全没有倒退。依据为各区确定性回归、最终全量 TypeScript/Rust 门禁和 mac1 隔离 WebView 回执。
 
 ## 非目标与风险边界
@@ -180,4 +180,4 @@ S3 是 10 月 24 日审阅 R2 的遗留问题，不是近期回归。已完成�
 - 前端门禁：最终 `npm test` 通过（403 个测试文件，5,678 passed、1 skipped）；`npm run build` 通过（Pi bundle、TypeScript、Vite）。
 - Rust 门禁：`cargo test --locked --manifest-path src-tauri/Cargo.toml` 通过（639 个 library tests 和 5 个 lifecycle integration tests passed、14 ignored）；显式运行 `view_image_ -- --ignored --nocapture` 通过 4 项，`analyze_image_delegates_to_the_frozen_vision_route -- --ignored --nocapture` 通过 1 项。`view_image_against_a_real_vision_provider` 因未设置 `ZPET_0159_REAL_PROVIDER_KEY` 按设计自跳过；没有发起真实或付费 provider 请求。
 - 覆盖限制：Windows、DComp、真实 provider 未验证；WebView 使用 loopback fixture 和合成图片。mac1 回执由当前任务源码同步至隔离 E2E worktree 后重新构建；报告内 secret scan 全部通过。
-- 待归档：完成最终七项不变量复核、文档索引/检查和 diff 检查，提交实现后补入 hash，移至 `docs/tasks/done/` 并再次验证文档索引。
+- 完成：实现提交 `e56e129d1b93561feb48950deddb945592423aab`；最终自动门禁与 mac1 smoke 通过。任务已通过后续归档提交移至 `docs/tasks/done/`。

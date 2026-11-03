@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0163](./verifying/ZP-2026-0163-async-state-and-image-contract-hardening.md) | 架构审阅缺陷修复与异步契约收敛 | 2026-11-04 |
 | [ZP-2026-0161](./verifying/ZP-2026-0161-gitea-first-release-distribution.md) | Gitea 首发与后续 GitHub 发行源接入 | 2026-11-02 |
 | [ZP-2026-0119](./verifying/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-10-25 |
 
