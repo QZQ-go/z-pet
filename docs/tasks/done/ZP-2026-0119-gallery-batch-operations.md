@@ -4,7 +4,7 @@ Priority: P1
 Title: 图片库资产管理重设计与批量操作
 Owner: qzq
 Created: 2026-10-11
-Updated: 2026-10-25
+Updated: 2026-11-04
 Scope: console-gallery
 Source: user-request
 Parent: -
@@ -18,13 +18,11 @@ Related: docs/architecture/state/pet-suite-gallery-space.done.md, docs/tasks/don
 
 ## 当前交接摘要
 
-2026-10-25 核对后进入 verifying：批量选择、跨页全选、确认移出、目标套组绑定、最新引用重检和 UI 重排均已实现。2026-10-13 方案定稿与三档浏览器 QA、10-14 搜索输入法及上传置顶的测试回执保留在文末；本轮仅整理文档，没有重新运行 UI / E2E。
+2026-11-04 按 Owner qzq 本轮委托完成验收。批量交互、桌面浏览器三档布局、套组切换隔离与焦点反馈均已实测；聚焦测试、全量测试、构建和文档门禁通过，证据见文末验收记录。
 
-2026-10-24 的头像成员归属缺陷已由 [ZP-2026-0144](../done/ZP-2026-0144-suite-gallery-avatar-membership-leak.md) 修复并核对本机残留。该任务证明写路径打标、归属自愈与旧通道收窄，不代替本任务整套批量交互验收；原“未复现套组图片泄漏”仅是 10-13 调查结果，不能继续作为当前结论。
+2026-10-24 的头像成员归属缺陷已由 [ZP-2026-0144](../done/ZP-2026-0144-suite-gallery-avatar-membership-leak.md) 修复并核对本机残留。本次套组隔离 smoke 验收基于修复后的当前实现。
 
-当前仅待 Owner qzq 对既有实现做桌面实机确认：跨页选择与预览 / 键盘交互、引用锁定与确认移出反馈，以及修复成员归属后的套组切换与请求归属。下列验收标准仍保留，不能因 0144 已完成就全部视为人工验收通过。确认通过后可收尾为 done；如发现具体缺陷，再据实回到 doing。
-
-已确认的产品边界仍是每套组独立图库、默认当前套组用户资产、选择态单击选择而双击 / Enter / Space 预览。页头“批量选择 / 上传图片”、独立浏览与选择工具条、“全选当前结果 / 清空 / 移出当前套组”、选中高亮、锁定卡可预览和空态上传 CTA 均已落地，不再等待布局批准。
+产品边界为每套组独立图库、默认当前套组用户资产、选择态单击选择而双击 / Enter / Space 预览。页头“批量选择 / 上传图片”、独立浏览与选择工具条、“全选当前结果 / 清空 / 移出当前套组”、选中高亮、锁定卡预览和空态上传 CTA 均已实现并验收。
 
 ## 目标
 
@@ -71,13 +69,13 @@ Related: docs/architecture/state/pet-suite-gallery-space.done.md, docs/tasks/don
 - 继续支持全选当前结果与跨页选择；10-13 方案另列 Shift 范围选择为可选增强，不是本轮已完成声明或收尾门禁；键盘预览与焦点规则按下文验收。
 - 单张低频动作仍可保留在卡片溢出菜单或预览详情窗口，但不能承载上传、进入批量模式等页面级主路径。
 
-## 剩余实机确认（Owner: qzq）
+## 验收确认（Owner: qzq）
 
-- [ ] 跨页选择、全选当前结果、预览与键盘焦点行为符合已定稿交互。
-- [ ] 引用锁定、确认移出、取消 / 失败反馈与成功后选择清理符合既有实现。
-- [ ] 在 0144 修复后的套组成员边界下，切换套组不串图、不遗留选择，确认请求仍绑定发起套组。
+- [x] 跨页选择、全选当前结果、预览与键盘焦点行为符合已定稿交互。
+- [x] 引用锁定、确认移出、取消 / 失败反馈与成功后选择清理符合既有实现。
+- [x] 在 0144 修复后的套组成员边界下，切换套组不串图、不遗留选择，确认请求仍绑定发起套组。
 
-以上只记录维护者尚未确认的项目；已有测试和浏览器 QA 回执继续复用。详细边界见下一节。
+请求绑定、最新引用重检和失败保留选择由 service / repository 测试覆盖；桌面浏览器实际操作见验收记录。
 
 ## 验收标准
 
@@ -169,3 +167,13 @@ Related: docs/architecture/state/pet-suite-gallery-space.done.md, docs/tasks/don
 ## 状态复核（2026-10-25）
 
 本轮只读核对了当前图库渲染、交互和既有 0144 回执：页头 / 工具条分层、移出文案与套组限定均已落地，未找到整项批量交互已获维护者实机确认的记录。因此从 doing 移入 verifying，保留人工验收；不新增功能、不复跑既有测试、不以文档整理声称 UI 通过。
+
+## 验收记录（2026-11-04）
+
+- 聚焦回归：`npx vitest run src/console/gallery-panel.test.ts src/console/surface-state.test.ts src/state/pet-preferences-service-operations.test.ts src/gallery/pet-gallery-usage.test.ts src/state/pet-preferences-bootstrap.test.ts`，5 个文件、103 项通过。
+- 桌面 Chromium 浏览器操作使用仓库生产控制台 renderer 与隔离内存偏好仓库；入口为 `http://127.0.0.1:1420/?view=console-smoke&scenario=gallery-pages&section=gallery` 和 `http://127.0.0.1:1420/?view=console-smoke&scenario=suite-list&section=gallery`。日期 2026-11-04，DPR 1。
+- 视口 `1100x760`、`820x620`、`560x420` 均检查了选择态：`documentElement.scrollWidth` 分别等于视口宽度 1100 / 820 / 560，主滚动容器宽度与其 `scrollWidth` 相等；三档工具条、分页和资产网格未横向溢出或互相覆盖。560 档筛选与选择工具条按预期折行，关键操作仍可见。
+- 实际交互：第 1、2 页各选 1 项后返回第 1 页，计数保持 2；“全选当前结果”选中 57 项可移除用户素材，引用锁定卡仍可预览且不可选择；卡片焦点下 Enter 打开预览，关闭后 57 项选择保留。确认弹窗初始焦点在取消按钮，Tab / Shift+Tab 留在弹窗内，Escape 取消后选择保留且焦点回到移出按钮；再次确认移出 1 项后，卡片消失、选择态清理并显示“图片库已更新，1 张已移除”。
+- 套组交互：在默认套组选择 smoke 用户素材后切换到“午后小Z”空套组，图库为空、默认素材不可见且旧选择态清除；切回默认套组后 smoke 素材仍在，外观引用素材保持“使用中”锁定。确认请求冻结的发起套组、CAS 重试期间最新引用重检、冲突 / 存储失败保留选择由 service / repository 测试覆盖。
+- 全量门禁：`npm test` 通过（404 个测试文件，5688 passed、1 skipped）；`npm run build` 通过；`npm run docs:check` 通过。构建输出 Vite 对大于 500 kB chunk 的既有提示，不影响产物生成。
+- smoke 使用临时浏览器内存仓库，不读取或修改用户安装版偏好与素材；截图保留在本机 `/tmp`，未入库。没有执行 DComp 实机测试，按仓库默认验收范围跳过。

@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0119](./done/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-11-04 |
 | [ZP-2026-0163](./done/ZP-2026-0163-async-state-and-image-contract-hardening.md) | 架构审阅缺陷修复与异步契约收敛 | 2026-11-04 |
 | [ZP-2026-0164](./done/ZP-2026-0164-diagnostic-report-file-export.md) | 诊断报告生成修复与单入口文件导出 | 2026-11-04 |
 | [ZP-2026-0084](./done/ZP-2026-0084-ai-bootstrap-readiness-and-persistence.md) | AI 配置 bootstrap 状态与持久化一致性 | 2026-11-03 |

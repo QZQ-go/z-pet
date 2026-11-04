@@ -11,7 +11,6 @@
 | --- | --- | --- |
 | [ZP-2026-0165](./verifying/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md) | AI 明文凭据解析 IPC 退役 | 2026-11-04 |
 | [ZP-2026-0161](./verifying/ZP-2026-0161-gitea-first-release-distribution.md) | Gitea 首发与后续 GitHub 发行源接入 | 2026-11-03 |
-| [ZP-2026-0119](./verifying/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-10-25 |
 
 ## doing
 

@@ -8,7 +8,7 @@ Updated: 2026-11-01
 Scope: console-gallery, suite-assets
 Source: user-request（图库默认只剩一张头像，产品心智混乱）
 Depends-On: -
-Related: docs/tasks/done/ZP-2026-0071-suite-avatar-crop-and-portability.md, docs/tasks/done/ZP-2026-0144-suite-gallery-avatar-membership-leak.md, docs/tasks/verifying/ZP-2026-0119-gallery-batch-operations.md
+Related: docs/tasks/done/ZP-2026-0071-suite-avatar-crop-and-portability.md, docs/tasks/done/ZP-2026-0144-suite-gallery-avatar-membership-leak.md, docs/tasks/done/ZP-2026-0119-gallery-batch-operations.md
 
 # 图库隐藏头像衍生资产并默认展示全部来源
 
