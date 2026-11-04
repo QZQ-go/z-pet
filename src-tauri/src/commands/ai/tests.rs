@@ -826,24 +826,6 @@ fn credential_commands_authorize_only_intended_windows() {
     ] {
         assert!(authorize_ai_credential_mutation(label).is_err(), "{label}");
     }
-
-    // 单项明文解析只属于发起 provider 请求的窗口。
-    for label in ["main", "pet-chat", "pet-quick-input", "pet-story"] {
-        assert!(authorize_ai_credential_resolution(label).is_ok(), "{label}");
-    }
-    for label in [
-        "pet-console",
-        "pet-gallery-preview",
-        "pet-lab",
-        "pet-resize-editor",
-        "pet-assistant-space",
-        "remote",
-    ] {
-        assert!(
-            authorize_ai_credential_resolution(label).is_err(),
-            "{label}"
-        );
-    }
 }
 
 #[test]

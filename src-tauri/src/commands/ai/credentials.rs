@@ -23,21 +23,8 @@ static LOCAL_CREDENTIALS_WRITE_LOCK: Mutex<()> = Mutex::new(());
 /// 其余 WebView（聊天、图库、resize、assistant space 等）不得批量读取或写入。
 const AI_CREDENTIAL_MUTATE_WINDOW_LABELS: &[&str] = &["pet-console", "main", "pet-lab"];
 
-/// ZP-2026-0085：允许解析单个明文凭据的窗口——只在发起 provider 请求前
-/// 使用；任意窗口都不能枚举全部明文。
-const AI_CREDENTIAL_RESOLVE_WINDOW_LABELS: &[&str] =
-    &["main", "pet-chat", "pet-quick-input", "pet-story"];
-
 pub(crate) fn authorize_ai_credential_mutation(label: &str) -> Result<(), String> {
     if AI_CREDENTIAL_MUTATE_WINDOW_LABELS.contains(&label) {
-        Ok(())
-    } else {
-        Err("ai-credential-window-not-allowed".to_string())
-    }
-}
-
-pub(crate) fn authorize_ai_credential_resolution(label: &str) -> Result<(), String> {
-    if AI_CREDENTIAL_RESOLVE_WINDOW_LABELS.contains(&label) {
         Ok(())
     } else {
         Err("ai-credential-window-not-allowed".to_string())

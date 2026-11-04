@@ -3,7 +3,6 @@ import { describe, expect, test } from "vitest"
 import {
 	AI_DELETE_LOCAL_CREDENTIAL_COMMAND,
 	AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND,
-	AI_RESOLVE_LOCAL_CREDENTIAL_COMMAND,
 	AI_SAVE_LOCAL_CREDENTIAL_COMMAND,
 	createTauriLocalFileAiCredentialIntentDriver,
 } from "./ai-tauri-credential-persistence"
@@ -56,7 +55,7 @@ describe("Tauri AI credential intent driver (ZP-2026-0085)", () => {
 			code: "caller-window-not-allowed",
 			stage: "authorize",
 			retryable: false,
-			message: "ai_resolve_local_credential is not available to window pet-chat",
+			message: `${AI_SAVE_LOCAL_CREDENTIAL_COMMAND} is not available to window pet-chat`,
 		}
 		const driver = createTauriLocalFileAiCredentialIntentDriver({
 			async invoke() {
@@ -67,40 +66,15 @@ describe("Tauri AI credential intent driver (ZP-2026-0085)", () => {
 		await expect(driver.listRefs()).rejects.toMatchObject(error)
 	})
 
-	test("resolves a single plaintext credential for provider requests", async () => {
-		const calls: unknown[] = []
+	// ZP-2026-0165：单项明文解析命令已退役，driver 不再有读回 secret 的入口。
+	test("exposes no plaintext credential resolution entry", () => {
 		const driver = createTauriLocalFileAiCredentialIntentDriver({
-			async invoke(command, args) {
-				calls.push([command, args])
-				return " stored-icu-key "
+			async invoke() {
+				return undefined
 			},
 		})
 
-		await expect(driver.resolveCredential({
-			providerId: "openai-compatible",
-			credentialRef: "ai-connection:icu",
-		})).resolves.toBe("stored-icu-key")
-		expect(calls).toEqual([
-			[AI_RESOLVE_LOCAL_CREDENTIAL_COMMAND, {
-				providerId: "openai-compatible",
-				credentialRef: "ai-connection:icu",
-			}],
-		])
-	})
-
-	test("omits the credential ref argument when it equals the provider id", async () => {
-		const calls: unknown[] = []
-		const driver = createTauriLocalFileAiCredentialIntentDriver({
-			async invoke(command, args) {
-				calls.push([command, args])
-				return null
-			},
-		})
-
-		await expect(driver.resolveCredential({ providerId: "openai" })).resolves.toBeUndefined()
-		expect(calls).toEqual([
-			[AI_RESOLVE_LOCAL_CREDENTIAL_COMMAND, { providerId: "openai" }],
-		])
+		expect("resolveCredential" in driver).toBe(false)
 	})
 
 	test("saves a single credential ref", async () => {

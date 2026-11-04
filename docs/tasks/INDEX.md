@@ -9,6 +9,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0165](./verifying/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md) | AI 明文凭据解析 IPC 退役 | 2026-11-04 |
 | [ZP-2026-0161](./verifying/ZP-2026-0161-gitea-first-release-distribution.md) | Gitea 首发与后续 GitHub 发行源接入 | 2026-11-03 |
 | [ZP-2026-0119](./verifying/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-10-25 |
 
@@ -23,7 +24,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0165](./ready/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md) | AI 明文凭据解析 IPC 退役 | 2026-11-03 |
 | [ZP-2026-0166](./ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) | GitHub 发行镜像与双源更新接入 | 2026-11-03 |
 | [ZP-2026-0167](./ready/ZP-2026-0167-free-activity-semantic-decoupling.md) | 自由活动动作组中性化与角色语义解耦 | 2026-11-03 |
 | [ZP-2026-0130](./ready/ZP-2026-0130-companion-memory-markdown-context.md) | 桌宠长期记忆与 Markdown 管理闭环 | 2026-11-02 |

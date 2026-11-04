@@ -625,44 +625,6 @@ pub(crate) fn ai_list_local_credential_refs(window: tauri::Window) -> Result<Vec
     result
 }
 
-/// ZP-2026-0085：为发起 provider 请求的窗口解析单个明文凭据（含连接级
-/// ref 与旧 provider id fallback）。这是仅存的 secret-return 入口：
-/// 单 ref、窗口受限、与 native 请求同一解析语义。
-#[tauri::command]
-pub(crate) fn ai_resolve_local_credential(
-    window: tauri::Window,
-    provider_id: String,
-    credential_ref: Option<String>,
-    legacy_provider_id: Option<String>,
-) -> Result<Option<String>, String> {
-    let started_at = Instant::now();
-    let payload = serde_json::json!({
-        "providerId": provider_id,
-        "hasCredentialRef": credential_ref.is_some(),
-        "hasLegacyProviderId": legacy_provider_id.is_some(),
-    });
-    let result = (|| {
-        credentials::authorize_ai_credential_resolution(window.label())?;
-        credentials::ai_get_local_credential_for_ref(
-            credential_ref,
-            provider_id,
-            legacy_provider_id,
-        )
-    })();
-
-    if let Err(error) = &result {
-        record_ai_string_command_diagnostic(
-            "ai_resolve_local_credential",
-            started_at,
-            error,
-            classify_ai_command_error(error),
-            Some(payload),
-        );
-    }
-
-    result
-}
-
 fn record_ai_string_command_diagnostic(
     command: &str,
     started_at: Instant,

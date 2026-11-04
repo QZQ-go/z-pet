@@ -97,10 +97,8 @@ describe('model pool release E2E renderer driver', () => {
 			authPolicy: 'required', baseURL: 'http://127.0.0.1:65530/guarded/v1',
 			modelId: 'loopback-secondary', models: [{ id: 'loopback-secondary', added: true, enabled: true, source: 'manual' }],
 		});
-		const resolveCredential = vi.fn(async () => { throw new Error('plaintext must stay native'); });
 		const credentials = await createIntentAiCredentialStore({
 			listRefs: async () => [saved.credentialRef], saveCredential: vi.fn(), deleteCredential: vi.fn(),
-			resolveCredential,
 		});
 		native.invoke.mockImplementation(async (command, args) => {
 			if (command !== 'ai_test_connection') return undefined;
@@ -117,6 +115,8 @@ describe('model pool release E2E renderer driver', () => {
 		expect(payload).toMatchObject({ status: 'model-pool-verify-chat-error', error: 'model pool verification failed: provider-unavailable' });
 		expect(store.getConfigurations()).toHaveLength(1);
 		expect(store.getConfigurations()[0].models.map((model) => model.id).sort()).toEqual(['loopback-primary', 'loopback-secondary']);
-		expect(resolveCredential).not.toHaveBeenCalled();
+		// ZP-2026-0165：前端凭据 store 没有任何明文解析入口；探针必须由原生
+		// 侧自行读取已保存的 key。
+		expect('resolveCredential' in credentials).toBe(false);
 	});
 });

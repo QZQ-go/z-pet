@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-03（同步 ZP-2026-0085 已接受的安全裁决，消除正文中仍待批准的过期描述；运行时与权限未变更）
+> 最后更新：2026-11-04（ZP-2026-0165：退役单项明文解析 IPC、命令策略分组与前端转发层）
 > 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / local credentials file / keychain / auth store 方案变化
 
 ## 职责
@@ -13,7 +13,7 @@
 
 这篇文档固定长期数据归属和访问路径，避免把 key 混入可导出的 suite data。当前默认 Tauri 桌面端把 API key 写入用户目录下的本机凭据文件 `~/.zpet/credentials.json`，并把该文件视为 credential-scoped secret store：它不会触发 macOS Keychain 授权，但文件内包含敏感明文，依赖用户目录与文件权限保护。旧的系统 keychain command 与 `keyring` 依赖已移除；当前兼容的是文件内旧 provider id key，不是旧 keychain 后端。
 
-本文的 `done` 描述已经落地的凭据归属与调用边界。配套的 [ZP-2026-0085](../../tasks/done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 已于 2026-10-26 完成维护者安全裁决：默认文件后端、Windows 明文 + 用户目录 ACL 风险文案、`pet-lab` 只写不读白名单三项均获接受，Windows ACL 与存储策略已实机核对，Linux 由维护者认定为不支持平台、不设权限门禁。同一 Windows 用户下的进程仍可读取明文，该边界由风险文案表达，不声称加密隔离。[ZP-2026-0036](../../tasks/invalid/ZP-2026-0036-pi-provider-credential-productization.md) 的组合目标于 2026-11-03 经维护者确认归档；存量明文 resolve IPC 退役由 [ZP-2026-0165](../../tasks/ready/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)独立承接。OAuth / typed secret / refresh broker 在明确 provider 与账号需求后重新立项，系统安全存储按独立安全需求评估，均不是当前已上线能力或默认实施前置。
+本文的 `done` 描述已经落地的凭据归属与调用边界。配套的 [ZP-2026-0085](../../tasks/done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 已于 2026-10-26 完成维护者安全裁决：默认文件后端、Windows 明文 + 用户目录 ACL 风险文案、`pet-lab` 只写不读白名单三项均获接受，Windows ACL 与存储策略已实机核对，Linux 由维护者认定为不支持平台、不设权限门禁。同一 Windows 用户下的进程仍可读取明文，该边界由风险文案表达，不声称加密隔离。[ZP-2026-0036](../../tasks/invalid/ZP-2026-0036-pi-provider-credential-productization.md) 的组合目标于 2026-11-03 经维护者确认归档；存量明文 resolve IPC 已由 [ZP-2026-0165](../../tasks/verifying/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md) 退役，renderer 不再有任何读回已保存 secret 的命令。OAuth / typed secret / refresh broker 在明确 provider 与账号需求后重新立项，系统安全存储按独立安全需求评估，均不是当前已上线能力或默认实施前置。
 
 ## 数据分类
 
@@ -79,17 +79,16 @@ Tauri 侧本机凭据能力只通过 intent 命令暴露，全部经参数校验
 | `ai_save_local_credential` | 单项保存（空白值等价删除该 ref） | pet-console、main（E2E 验收视图）、pet-lab（hatch provider 账号凭据维护；不可解析明文） |
 | `ai_delete_local_credential` | 删除连接级 ref，可同时清理旧 provider id fallback key | 同上 |
 | `ai_list_local_credential_refs` | 列出已配置 ref，永不返回明文值 | 同上 |
-| `ai_resolve_local_credential` | 仍注册的单项明文解析能力（连接级 ref 优先、provider id fallback）；当前 Gateway 聊天 / 连接测试不调用它 | main、pet-chat、pet-quick-input、pet-story |
 | `ai_has_chat_credential` | 存在性 boolean 预检 | 所有窗口 |
 | `ai_get_credential_storage_health` | 只读存储策略 / Unix 权限位检查 / 风险提示 key，无 secret；Windows 不检测 ACL | 所有窗口 |
 
-已移除的命令（批量明文读取 `ai_read_local_credentials`、整表写入 `ai_write_local_credentials`、legacy keychain `ai_get_credential` / `ai_set_credential` / `ai_delete_credential`）不得回到 invoke handler；`src/ai/ai-provider-runtime-boundary.test.ts` 以静态检查守护，越权窗口调用返回 `ai-credential-window-not-allowed`。
+已移除的命令（批量明文读取 `ai_read_local_credentials`、整表写入 `ai_write_local_credentials`、单项明文解析 `ai_resolve_local_credential`、legacy keychain `ai_get_credential` / `ai_set_credential` / `ai_delete_credential`）不得回到 invoke handler 或命令策略；`src/ai/ai-provider-runtime-boundary.test.ts` 与 `src-tauri/src/commands/policy.rs` 各以静态检查守护，越权窗口调用返回 `ai-credential-window-not-allowed`。
 
-pet-lab 的当前限制是窗口白名单与通用 ref 格式校验，并非只允许 hatch ref 的独立写权限；它也可枚举 ref，但不在明文 resolve 白名单中。这一 mutation 授权范围已由 0085 于 2026-10-26 获得维护者确认，不应继续列为待批准项。
+pet-lab 的当前限制是窗口白名单与通用 ref 格式校验，并非只允许 hatch ref 的独立写权限；它也可枚举 ref，但没有明文解析入口。这一 mutation 授权范围已由 0085 于 2026-10-26 获得维护者确认，不应继续列为待批准项。
 
-前端桌面路径使用 `createIntentAiCredentialStore`（`src/ai/ai-credential-store.ts`）：只维护“已配置 ref 集合”与写入意图，`getSnapshot` 永不暴露明文；`getCredential` 同步接口恒为 `undefined`。ZP-2026-0129 退役 WebView SDK 后，`createAiGatewayService` 的聊天和连接测试只读取凭据存在性，所有受支持桌面路线跨越原生凭据边界，不再调用 `resolveCredential` 为页面内 SDK fetch 取 key。浏览器 demo 继续使用显式 memory store，不能代表桌面持久化实现。
+前端桌面路径使用 `createIntentAiCredentialStore`（`src/ai/ai-credential-store.ts`）：只维护“已配置 ref 集合”与写入意图，`getSnapshot` 永不暴露明文；`getCredential` 同步接口恒为 `undefined`。ZP-2026-0129 退役 WebView SDK 后，`createAiGatewayService` 的聊天和连接测试只读取凭据存在性，所有受支持桌面路线跨越原生凭据边界。ZP-2026-0165 之后前端 store 与 Tauri driver 都没有明文解析入口，需要 key 的请求只由原生侧读取；浏览器 demo 继续使用显式 memory store，不能代表桌面持久化实现。
 
-这不等于所有 secret-return IPC 均已删除：`ai_resolve_local_credential` 仍注册在 `src-tauri/src/lib.rs`，`src/ai/ai-tauri-credential-persistence.ts` 的 driver 也保留 `resolveCredential`，允许窗口仍有解析单个明文的能力。现有窗口边界与 ref 格式校验是代码事实，不能据此宣称 renderer 已无法通过任何 IPC 取得明文；退役范围已由 0165 定义，尚未实施，本轮没有扩大或收紧该权限。
+至此 renderer 侧没有任何可从凭据文件读回已保存 secret 的 IPC：命令、命令策略分组、窗口白名单与前端转发层一并退役。这不改变用户手工输入 key 的既有事实——设置表单在保存时仍会短暂持有输入值并交给原生写入；也不表示本机凭据文件变成加密存储，同一用户下的进程仍可读取明文。边界收窄的是 IPC 读回路径，不是本地文件保护强度。
 
 ### 存储策略与系统钥匙串评估（ZP-2026-0085）
 

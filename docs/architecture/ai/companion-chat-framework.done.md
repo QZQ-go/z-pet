@@ -114,7 +114,7 @@ flowchart TD
 
 - 文件 / 笔记助理的任务、权限、审批和成果记录由 [助理工作空间架构](./companion-assistant-workspace.done.md) 及 [0030](../../tasks/done/ZP-2026-0030-companion-assistant-v1.md) 承接。持续托付、后台调度和定时任务需独立产品范围，不是本框架的隐含完成条件。
 - 动作目录、trigger binding 和 debug 动作建议由 [AI 动作意图](./ai-pet-action-intents.done.md) 与 0109.x 等专项维护；通用 provider-native 动作工具继续默认关闭。
-- [0036](../../tasks/invalid/ZP-2026-0036-pi-provider-credential-productization.md) 已于 2026-11-03 按维护者确认归档旧组合目标；存量明文凭据 IPC 退役由 [0165](../../tasks/ready/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)承接，OAuth / typed secret / refresh broker 待具体 provider 需求重新立项，系统安全存储单独评估。不把框架收尾或任务归档解释为这些能力已上线。
+- [0036](../../tasks/invalid/ZP-2026-0036-pi-provider-credential-productization.md) 已于 2026-11-03 按维护者确认归档旧组合目标；存量明文凭据 IPC 退役由 [0165](../../tasks/verifying/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)承接，OAuth / typed secret / refresh broker 待具体 provider 需求重新立项，系统安全存储单独评估。不把框架收尾或任务归档解释为这些能力已上线。
 
 ## 验证边界
 

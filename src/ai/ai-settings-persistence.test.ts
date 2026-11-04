@@ -512,26 +512,20 @@ describe("console-to-chat cross-window consistency (ZP-2026-0084)", () => {
     expect(chatConfiguration?.modelIds).toEqual(["gpt-4o-mini"]);
   });
 
-  it("lets a chat credential store refresh read the key the console window persisted", async () => {
-    // ZP-2026-0085：intent 语义——控制台单项保存后，聊天窗口 refresh 只同步
-    // ref 存在性；发起请求前经 resolveCredential 按需取单个明文。
+  it("lets a chat credential store refresh only ref presence, never the plaintext", async () => {
+    // ZP-2026-0165：intent 语义——控制台单项保存后，聊天窗口 refresh 只同步
+    // ref 存在性；需要凭据的请求由原生侧读取，renderer 没有解析明文的入口。
     const refs: import("./ai-credential-store").AiCredentialStoreRef[] = [];
-    const resolvedValues: Record<string, string | undefined> = {};
     const driver: AiCredentialIntentDriver = {
       async listRefs() {
         return [...refs];
       },
-      async resolveCredential(query) {
-        return query.credentialRef ? resolvedValues[query.credentialRef] : undefined;
-      },
-      async saveCredential(credentialRef, key) {
+      async saveCredential(credentialRef) {
         refs.push(credentialRef);
-        resolvedValues[credentialRef] = key;
       },
       async deleteCredential(credentialRef) {
         const index = refs.indexOf(credentialRef);
         if (index >= 0) refs.splice(index, 1);
-        delete resolvedValues[credentialRef];
       },
     };
     const consoleCredentialStore = await createIntentAiCredentialStore(driver);
@@ -540,7 +534,6 @@ describe("console-to-chat cross-window consistency (ZP-2026-0084)", () => {
     const chatCredentialStore = await createIntentAiCredentialStore({
       ...driver,
       listRefs: async () => [...chatRefs],
-      resolveCredential: async (query) => (query.credentialRef ? resolvedValues[query.credentialRef] : undefined),
     });
 
     await consoleCredentialStore.setCredential("ai-connection:work", "work-key");
@@ -548,10 +541,8 @@ describe("console-to-chat cross-window consistency (ZP-2026-0084)", () => {
     await chatCredentialStore.refresh?.();
 
     expect(chatCredentialStore.getCredentialStatus("ai-connection:work").status).toBe("configured");
-    await expect(chatCredentialStore.resolveCredential?.({
-      providerId: "openai",
-      credentialRef: "ai-connection:work",
-    })).resolves.toBe("work-key");
+    expect(chatCredentialStore.getCredential("ai-connection:work")).toBeUndefined();
+    expect("resolveCredential" in chatCredentialStore).toBe(false);
   });
 });
 

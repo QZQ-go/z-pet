@@ -110,16 +110,17 @@ describe("AI provider runtime boundary", () => {
 
     expect(tauriAiCommandSource).toContain("ai_test_connection")
     expect(tauriAiCommandSource).toContain("ai_get_auth_status")
-    // ZP-2026-0085：批量 secret-return / 整表写入命令不再出现在 AI 命令面；
-    // 凭据 IPC 只保留单项 intent 命令。
+    // ZP-2026-0085：批量 secret-return / 整表写入命令不再出现在 AI 命令面。
+    // ZP-2026-0165：单项明文解析命令也已退役，AI 命令面没有任何 secret 读回入口。
     expect(tauriAiCommandSource).not.toContain("ai_read_local_credentials")
     expect(tauriAiCommandSource).not.toContain("ai_write_local_credentials")
+    expect(tauriAiCommandSource).not.toContain("ai_resolve_local_credential")
+    expect(tauriAiCommandSource).not.toContain("authorize_ai_credential_resolution")
     expect(tauriAiCommandSource).not.toMatch(/fn ai_get_credential\b(?!_storage_health)/)
     expect(tauriAiCommandSource).toContain("ai_save_local_credential")
     expect(tauriAiCommandSource).toContain("ai_delete_local_credential")
     expect(tauriAiCommandSource).toContain("ai_list_local_credential_refs")
     expect(tauriAiCommandSource).toContain("authorize_ai_credential_mutation")
-    expect(tauriAiCommandSource).toContain("authorize_ai_credential_resolution")
     expect(tauriAiCommandSource).toContain("AI_LOCAL_CREDENTIALS_FILE")
     expect(tauriAiCommandSource).toContain("AiConnectionDiagnostic")
     expect(tauriAiCommandSource).toContain("AI_CONNECTION_TEST_TIMEOUT")
@@ -155,14 +156,15 @@ describe("AI provider runtime boundary", () => {
   test("registers only intent credential commands on the Tauri handler (ZP-2026-0085)", () => {
     const tauriLibSource = readProjectFile("../../src-tauri/src/lib.rs")
 
-    // 已移除的批量 secret-return / 整表写入命令不得回到 invoke handler
-    // （行尾逗号锚定，避免误伤 ai_get_credential_storage_health）。
+    // 已移除的批量 secret-return / 整表写入 / 单项明文解析命令不得回到
+    // invoke handler（行尾逗号锚定，避免误伤 ai_get_credential_storage_health）。
     for (const removedCommand of [
       "ai::ai_get_credential,",
       "ai::ai_set_credential,",
       "ai::ai_delete_credential,",
       "ai::ai_read_local_credentials,",
       "ai::ai_write_local_credentials,",
+      "ai::ai_resolve_local_credential,",
     ]) {
       expect(tauriLibSource).not.toContain(removedCommand)
     }
@@ -171,7 +173,6 @@ describe("AI provider runtime boundary", () => {
       "ai::ai_save_local_credential,",
       "ai::ai_delete_local_credential,",
       "ai::ai_list_local_credential_refs,",
-      "ai::ai_resolve_local_credential,",
       "ai::ai_has_chat_credential,",
     ]) {
       expect(tauriLibSource).toContain(intentCommand)
@@ -210,13 +211,14 @@ describe("AI provider runtime boundary", () => {
         violations.push(file)
       }
     }
-    // 已移除的命令字符串同样不得出现在任何源码（含测试）里。
+    // 已移除的命令字符串同样不得出现在任何生产源码里。
     const allFiles = [...walk(frontendRoot)]
     for (const file of allFiles) {
       const source = readFileSync(file, "utf8")
       if (
         source.includes("ai_read_local_credentials")
         || source.includes("ai_write_local_credentials")
+        || source.includes("ai_resolve_local_credential")
       ) {
         violations.push(file)
       }
@@ -224,7 +226,7 @@ describe("AI provider runtime boundary", () => {
 
     expect(
       violations,
-      "以下前端文件仍引用已移除的批量凭据命令；请改用 intent 命令（ai_save_local_credential / ai_delete_local_credential / ai_list_local_credential_refs / ai_resolve_local_credential）：" +
+      "以下前端文件仍引用已移除的凭据命令；请改用 intent 命令（ai_save_local_credential / ai_delete_local_credential / ai_list_local_credential_refs）：" +
         violations.join("、"),
     ).toEqual([])
   })
@@ -237,7 +239,8 @@ describe("AI provider runtime boundary", () => {
     expect(aiCommandSource).toContain('"credentialPresent"')
     expect(aiCommandSource).toContain('"hasCredentialRef"')
     expect(aiCommandSource).not.toMatch(/"credential"\s*:\s*[a-z_][a-z0-9_]*,?\s*(credential|[a-z_]*key)/i)
-    // 单项解析命令的返回值走 Result 通道，不进诊断 payload。
+    // 凭据值变量不得进入任何命令诊断 payload（ZP-2026-0165 后 renderer
+    // 也没有解析明文的 IPC，返回值只能来自原生内部请求路径）。
     expect(aiCommandSource).not.toContain('"credentialValue"')
   })
 })

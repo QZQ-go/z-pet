@@ -14,7 +14,7 @@ Related: ZP-2026-0128, ZP-2026-0093, ZP-2026-0080, docs/KB/decisions/0003-pi-pro
 
 ## 当前交接摘要
 
-2026-11-03 后续归属同步：维护者确认将子任务 [0036](../invalid/ZP-2026-0036-pi-provider-credential-productization.md) 的旧组合范围归档为 invalid；本任务已交付的 provider 收敛成果与验收不变。残留明文凭据 IPC 由 [0165](../ready/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)独立承接，OAuth 按具体 provider 需求、系统存储按独立安全需求重新立项。历史规划中“0036 继续承接”的表述仅描述当时分工；CI 自动 PR / 目录热更不转入凭据清理范围。
+2026-11-03 后续归属同步：维护者确认将子任务 [0036](../invalid/ZP-2026-0036-pi-provider-credential-productization.md) 的旧组合范围归档为 invalid；本任务已交付的 provider 收敛成果与验收不变。残留明文凭据 IPC 由 [0165](../verifying/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)独立承接，OAuth 按具体 provider 需求、系统存储按独立安全需求重新立项。历史规划中“0036 继续承接”的表述仅描述当时分工；CI 自动 PR / 目录热更不转入凭据清理范围。
 
 截至 2026-10-22 晚，**默认切换与旧执行器退役已完成**：全部受支持 AI 路线（聊天、标题、图片、连接 probe、auth-status）在 macOS Apple Silicon / Windows x64 统一路由到 Pi worker；`ZPET_AI_BACKEND` 与 pi-runtime.json `backend` 回滚开关删除；`genai_transport/`、四种手写 native HTTP/SSE adapter、WebView AI SDK 执行器（`ai-sdk-text-stream-runner` 等）及其 npm / cargo 依赖全部删除；openai 家族图片与 openai-compatible 单模型 A/G 覆盖显式迁到 Pi（loopback fixture 确定性验收）。门禁全绿：npm test 359 文件 / 4,746 项通过、cargo test 486 项通过、build（含 build:pi）与 docs:check 通过。详见下文“默认切换与旧执行器退役”章节。
 

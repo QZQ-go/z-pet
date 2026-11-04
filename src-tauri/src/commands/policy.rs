@@ -219,6 +219,45 @@ mod tests {
     }
 
     #[test]
+    fn retired_plaintext_credential_resolve_stays_unregistered() {
+        // ZP-2026-0165：renderer 不再有任何"从保存的凭据文件取回明文"的
+        // 单项 IPC。命令与策略分组都已删除；把任一侧加回来都会让上面的
+        // 一致性检查或本测试失败。
+        let source = include_str!("../lib.rs");
+        assert!(!source.contains("ai_resolve_local_credential"));
+        assert!(manifest()
+            .groups
+            .iter()
+            .all(|group| !group
+                .commands
+                .iter()
+                .any(|name| name == "ai_resolve_local_credential")));
+
+        // 原允许窗口与原拒绝窗口都必须落到默认拒绝，不能靠某一侧白名单兜底。
+        for label in [
+            "main",
+            "pet-chat",
+            "pet-quick-input",
+            "pet-story",
+            "pet-console",
+            "pet-gallery-preview",
+            "pet-lab",
+            "pet-resize-editor",
+            "pet-assistant-space",
+            "remote",
+            "untrusted",
+        ] {
+            assert_eq!(
+                authorize_command("ai_resolve_local_credential", label)
+                    .unwrap_err()
+                    .code,
+                "command-not-allowed",
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
     fn host_commands_deny_tools_and_unknown_callers() {
         for command in [
             "exit_app",
