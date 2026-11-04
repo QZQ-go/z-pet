@@ -13,7 +13,7 @@
 
 这篇文档固定长期数据归属和访问路径，避免把 key 混入可导出的 suite data。当前默认 Tauri 桌面端把 API key 写入用户目录下的本机凭据文件 `~/.zpet/credentials.json`，并把该文件视为 credential-scoped secret store：它不会触发 macOS Keychain 授权，但文件内包含敏感明文，依赖用户目录与文件权限保护。旧的系统 keychain command 与 `keyring` 依赖已移除；当前兼容的是文件内旧 provider id key，不是旧 keychain 后端。
 
-本文的 `done` 描述已经落地的凭据归属与调用边界。配套的 [ZP-2026-0085](../../tasks/done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 已于 2026-10-26 完成维护者安全裁决：默认文件后端、Windows 明文 + 用户目录 ACL 风险文案、`pet-lab` 只写不读白名单三项均获接受，Windows ACL 与存储策略已实机核对，Linux 由维护者认定为不支持平台、不设权限门禁。同一 Windows 用户下的进程仍可读取明文，该边界由风险文案表达，不声称加密隔离。[ZP-2026-0036](../../tasks/invalid/ZP-2026-0036-pi-provider-credential-productization.md) 的组合目标于 2026-11-03 经维护者确认归档；存量明文 resolve IPC 已由 [ZP-2026-0165](../../tasks/verifying/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md) 退役，renderer 不再有任何读回已保存 secret 的命令。OAuth / typed secret / refresh broker 在明确 provider 与账号需求后重新立项，系统安全存储按独立安全需求评估，均不是当前已上线能力或默认实施前置。
+本文的 `done` 描述已经落地的凭据归属与调用边界。配套的 [ZP-2026-0085](../../tasks/done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) 已于 2026-10-26 完成维护者安全裁决：默认文件后端、Windows 明文 + 用户目录 ACL 风险文案、`pet-lab` 只写不读白名单三项均获接受，Windows ACL 与存储策略已实机核对，Linux 由维护者认定为不支持平台、不设权限门禁。同一 Windows 用户下的进程仍可读取明文，该边界由风险文案表达，不声称加密隔离。[ZP-2026-0036](../../tasks/invalid/ZP-2026-0036-pi-provider-credential-productization.md) 的组合目标于 2026-11-03 经维护者确认归档；存量明文 resolve IPC 已由 [ZP-2026-0165](../../tasks/done/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md) 退役，renderer 不再有任何读回已保存 secret 的命令。OAuth / typed secret / refresh broker 在明确 provider 与账号需求后重新立项，系统安全存储按独立安全需求评估，均不是当前已上线能力或默认实施前置。
 
 ## 数据分类
 
@@ -82,7 +82,7 @@ Tauri 侧本机凭据能力只通过 intent 命令暴露，全部经参数校验
 | `ai_has_chat_credential` | 存在性 boolean 预检 | 所有窗口 |
 | `ai_get_credential_storage_health` | 只读存储策略 / Unix 权限位检查 / 风险提示 key，无 secret；Windows 不检测 ACL | 所有窗口 |
 
-已移除的命令（批量明文读取 `ai_read_local_credentials`、整表写入 `ai_write_local_credentials`、单项明文解析 `ai_resolve_local_credential`、legacy keychain `ai_get_credential` / `ai_set_credential` / `ai_delete_credential`）不得回到 invoke handler 或命令策略；`src/ai/ai-provider-runtime-boundary.test.ts` 与 `src-tauri/src/commands/policy.rs` 各以静态检查守护，越权窗口调用返回 `ai-credential-window-not-allowed`。
+已移除的命令（批量明文读取 `ai_read_local_credentials`、整表写入 `ai_write_local_credentials`、单项明文解析 `ai_resolve_local_credential`、legacy keychain `ai_get_credential` / `ai_set_credential` / `ai_delete_credential`）不得回到 invoke handler 或命令策略；`src/ai/ai-provider-runtime-boundary.test.ts` 与 `src-tauri/src/commands/policy.rs` 各以静态检查守护。旧命令在 `authorize_command` 中走默认 `command-not-allowed` 拒绝；现存 intent 命令越权窗口仍返回 `ai-credential-window-not-allowed`。
 
 pet-lab 的当前限制是窗口白名单与通用 ref 格式校验，并非只允许 hatch ref 的独立写权限；它也可枚举 ref，但没有明文解析入口。这一 mutation 授权范围已由 0085 于 2026-10-26 获得维护者确认，不应继续列为待批准项。
 
@@ -136,7 +136,7 @@ Tauri 侧本机文件凭据能力封装在上一节的 intent 命令后面。前
 
 如果某个模块需要知道“当前 AI 连接是否可用”，credential store 应返回状态枚举，而不是返回 key 本身。
 
-上表约束当前模块职责，不是完整的 IPC 能力证明；仍注册的单项明文解析命令及其窗口白名单见前文。
+上表约束当前模块职责，不是完整的 IPC 能力证明；单项明文解析命令已随 ZP-2026-0165 从 handler、命令策略和前端转发层一并退役。
 
 ## Environment Variables
 

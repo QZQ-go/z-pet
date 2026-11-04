@@ -89,7 +89,7 @@ typed secret 与宿主 broker 宜作为首个 OAuth 纵向切片的内部工作�
 维护者在收到调查结论后明确回复“好，按照你推荐的做吧”。据此：
 
 - 将 0036 原文件由 doing 移至 [invalid](../../tasks/invalid/ZP-2026-0036-pi-provider-credential-productization.md)，以“旧组合目标取消、已交付部分被后续任务吸收”归档；旧未勾选项保留，不冒充全部完成。
-- 建立 [ZP-2026-0165：AI 明文凭据解析 IPC 退役](../../tasks/verifying/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)，范围只覆盖注册 / 策略 / 前端转发清理及必要回归，当前 ready，运行时尚未实施。
+- 建立 [ZP-2026-0165：AI 明文凭据解析 IPC 退役](../../tasks/done/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)，范围只覆盖注册 / 策略 / 前端转发清理及必要回归；该历史记录时任务为 ready，运行时尚未实施。
 - OAuth 与系统安全存储不创建无消费者的空任务；0036 收尾明确具体 provider / 账号需求与独立安全需求的重新立项条件，typed record / 宿主刷新 broker 随首个 OAuth 完整路线实现。
 - 同步 ADR、长期凭据 / 聊天架构、0084 / 0085 / 0129 / 0158 的相关后续归属、历史证据链接与自动生成的任务索引；不改写既有实现与验收结果。
 

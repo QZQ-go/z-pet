@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0165](./verifying/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md) | AI 明文凭据解析 IPC 退役 | 2026-11-04 |
 | [ZP-2026-0161](./verifying/ZP-2026-0161-gitea-first-release-distribution.md) | Gitea 首发与后续 GitHub 发行源接入 | 2026-11-03 |
 
 ## doing

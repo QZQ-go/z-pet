@@ -11,6 +11,7 @@
 | [ZP-2026-0119](./done/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-11-04 |
 | [ZP-2026-0163](./done/ZP-2026-0163-async-state-and-image-contract-hardening.md) | 架构审阅缺陷修复与异步契约收敛 | 2026-11-04 |
 | [ZP-2026-0164](./done/ZP-2026-0164-diagnostic-report-file-export.md) | 诊断报告生成修复与单入口文件导出 | 2026-11-04 |
+| [ZP-2026-0165](./done/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md) | AI 明文凭据解析 IPC 退役 | 2026-11-04 |
 | [ZP-2026-0084](./done/ZP-2026-0084-ai-bootstrap-readiness-and-persistence.md) | AI 配置 bootstrap 状态与持久化一致性 | 2026-11-03 |
 | [ZP-2026-0085](./done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) | AI 凭据 IPC、存储与生命周期加固 | 2026-11-03 |
 | [ZP-2026-0129](./done/ZP-2026-0129-ai-upstream-runtime-convergence.md) | AI 外部执行层与目录同步收敛实施计划 | 2026-11-03 |

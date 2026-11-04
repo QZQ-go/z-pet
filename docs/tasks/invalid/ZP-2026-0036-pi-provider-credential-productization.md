@@ -17,7 +17,7 @@ Related: ZP-2026-0024, ZP-2026-0085, ZP-2026-0128, ZP-2026-0129, ZP-2026-0165, d
 
 - 维护者接受[范围调查](../../material/reports/zp-0036-scope-reassessment-2026-11-03.md)的推荐处理：原组合目标取消，已交付部分由后续任务吸收，本任务进入 `invalid/`。这不否定既有成果，也不表示 OAuth 或系统安全存储已交付。
 - provider 目录、连接绑定、resolver、auth / probe、文本与图片执行迁移及受支持平台验收由 [0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md)收尾；API key 生命周期、默认文件后端与风险边界由 [0085](../done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md)验收。
-- 剩余明文解析 IPC 清理由独立任务 [0165](../verifying/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)承接，当前为 ready；本次归档不修改运行时代码或权限。
+- 剩余明文解析 IPC 清理由独立任务 [0165](../done/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)承接；本次归档不修改运行时代码或权限。
 - OAuth 尚无明确首发 provider / 账号场景，typed record 与跨 worker refresh broker 随具体路线重新立项；系统安全存储仅在出现明确安全需求后单独评估。两者均不再作为本任务或 0158 的隐含前置，也不为无消费者的设想创建空任务。
 - 下文旧目标与未勾选验收保留为历史，不自动转为完成；当前实现以 [Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)及[凭据边界](../../architecture/ai/ai-credential-boundary.done.md)为准。
 

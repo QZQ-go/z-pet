@@ -17,7 +17,7 @@ Related: ZP-2026-0057, ZP-2026-0036
 - 已完成：凭据单项 intent IPC、窗口白名单、refs-only 前端状态、删除连接 / 换 Key 生命周期、存储健康提示及自动化防线；既有实现与 2026-09-28 回执见历史记录。
 - 安全裁决已闭环：维护者于 2026-10-26 接受三项边界——系统钥匙串不作为默认后端、Windows 明文文件 + ACL 风险文案、`pet-lab` 只写不读的 mutation 白名单。裁决理由与复查条件见下节。
 - 平台实测已补：Windows 侧完成 ACL 与存储策略实测（2026-10-26）；Linux 由维护者明确为**不支持平台**，不再要求权限负例，也不设 Linux 发行门禁。证据与边界见下节。
-- 本任务范围已完成。2026-11-03 维护者确认将 [0036](../invalid/ZP-2026-0036-pi-provider-credential-productization.md) 的旧组合目标归档；明文 resolve IPC 退役由 [0165](../verifying/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)独立承接，OAuth / typed secret / refresh broker 按具体 provider 需求重新立项，系统安全存储单独评估。上述后续不在本任务范围，默认文件后端裁决继续有效。
+- 本任务范围已完成。2026-11-03 维护者确认将 [0036](../invalid/ZP-2026-0036-pi-provider-credential-productization.md) 的旧组合目标归档；明文 resolve IPC 退役由 [0165](../done/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)独立承接，OAuth / typed secret / refresh broker 按具体 provider 需求重新立项，系统安全存储单独评估。上述后续不在本任务范围，默认文件后端裁决继续有效。
 
 ## 维护者安全裁决与平台实测（2026-10-26）
 

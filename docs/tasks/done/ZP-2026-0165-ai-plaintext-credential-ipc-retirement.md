@@ -14,7 +14,7 @@ Related: ZP-2026-0036, ZP-2026-0085, ZP-2026-0129, docs/architecture/ai/ai-crede
 
 ## 当前交接摘要（2026-11-04）
 
-实现与本机门禁已完成，进入 `verifying/` 等待维护者合并确认（涉及 Tauri 权限收窄，PR 须人工审阅）。
+验收已完成：实现、文档事实和本机门禁均通过。涉及 Tauri 权限收窄，PR 仍须维护者人工审阅后合并；该审阅不属于本次自动化验收。
 
 已删除 `ai_resolve_local_credential` command、`ai-credentials-read` 策略分组、`authorize_ai_credential_resolution` 与 resolve 窗口白名单；前端移除命令常量、driver `resolveCredential`、`AiCredentialResolveQuery`、store 可选方法与 `resolveAiCredentialKey` helper。`ai_get_local_credential_for_ref` 及聊天 / 标题 / probe / auth-status / 发现 / Hatch / 备份的原生读取保持原样。静态锁落在 `src-tauri/src/commands/policy.rs` 的 `retired_plaintext_credential_resolve_stays_unregistered` 与 `src/ai/ai-provider-runtime-boundary.test.ts`。
 
@@ -57,7 +57,7 @@ Pi 执行层统一后，桌面聊天 / 标题 / probe 已在原生侧解析凭�
 - 定向 Rust：`credential_commands_authorize_only_intended_windows`、`every_registered_application_command_has_one_policy`、`retired_plaintext_credential_resolve_stays_unregistered` 全部通过。
 - 定向 Vitest：`ai-credential-store`、`ai-tauri-credential-persistence`、`ai-provider-runtime-boundary`、`ai-settings-persistence`、`e2e-ai-model-pool-view` 共 78 passed。
 - `npm test`：404 files / 5688 passed / 1 skipped。
-- `npm run build`（`tsc && vite build`）、`npm run docs:check`、`git diff --check` 通过。
+- `npm run build`（Pi runtime / authoring 组件构建、`tsc`、`vite build`）、`npm run docs:check`、`git diff --check` 通过。
 
 命令策略差异：`ai-credentials-read` 分组删除后，`ai_resolve_local_credential` 在 `authorize_command` 中落到 `command-not-allowed` 默认拒绝分支；原允许窗口（main、pet-chat、pet-quick-input、pet-story）与其余窗口行为一致，不再有窗口能取得明文返回值。
 
@@ -71,4 +71,4 @@ Pi 执行层统一后，桌面聊天 / 标题 / probe 已在原生侧解析凭�
 
 ## 收尾
 
-实现时将本文件移至 doing；按验收结果推进 verifying / done，同步 [AI Credential Boundary](../../architecture/ai/ai-credential-boundary.done.md) 与必要命令边界文档。保留 0036 的 invalid 归档，不原地重开；OAuth 与可选系统存储的重新立项条件见其收尾记录。
+2026-11-04 完成验收并移入 `done/`。同步 [AI Credential Boundary](../../architecture/ai/ai-credential-boundary.done.md) 中旧 IPC 注册状态与默认拒绝语义；本机 `npm test`、`npm run build`、`cargo test --lib`、`npm run docs:check`、`git diff --check` 全部通过。保留 0036 的 invalid 归档，不原地重开；OAuth 与可选系统存储的重新立项条件见其收尾记录。凭据 / Tauri 权限变更仍按仓库治理要求由维护者人工审阅 PR 后合并。
