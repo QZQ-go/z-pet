@@ -77,9 +77,10 @@
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   min-width: 0;
-  border: 1px solid var(--pet-ui-border);
+  border: 1px solid var(--pet-ui-border-strong);
   border-radius: 8px;
   background: var(--pet-ui-surface);
+  box-shadow: var(--pet-ui-shadow-surface);
 }
 
 .pet-action-editor-create-group-page__inspector-header {

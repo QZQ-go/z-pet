@@ -123,14 +123,18 @@ describe('action editor styles contract', () => {
 			/z-index:\s*6;/,
 			/min-width:\s*156px;/,
 		]);
-		// 右栏是一张实心 inspector 白卡（2026-11-03）：块间不再有灰缝。
+		// 右栏是一张实心 inspector 白卡（2026-11-03）：块间不再有灰缝；
+		// 2026-11-04 起卡片用 border-strong 描边 + shadow-surface 抬升，与灰页分出层级。
+		// 卡内共享控件（下拉 / 输入框 / 按钮）的外壳只允许共享层定义，页面侧不得
+		// 覆盖 border / box-shadow / color（styles.test.ts page-control-restyle 门禁）。
 		expectRuleContains('.pet-action-editor-create-group-page__parameters', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(0,\s*1fr\);/,
 			/align-content:\s*start;/,
-			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+			/border:\s*1px\s+solid\s+var\(--pet-ui-border-strong\);/,
 			/border-radius:\s*8px;/,
 			/background:\s*var\(--pet-ui-surface\);/,
+			/box-shadow:\s*var\(--pet-ui-shadow-surface\);/,
 		]);
 		// 2026-10-24 缺陷修复：卡片不得用 overflow 裁掉行内共享选择菜单的弹层。
 		expectRuleOmits('.pet-action-editor-create-group-page__parameters', [/\boverflow\s*:/]);
