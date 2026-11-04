@@ -10,7 +10,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0161](./verifying/ZP-2026-0161-gitea-first-release-distribution.md) | Gitea 首发与后续 GitHub 发行源接入 | 2026-11-03 |
-| [ZP-2026-0164](./verifying/ZP-2026-0164-diagnostic-report-file-export.md) | 诊断报告生成修复与单入口文件导出 | 2026-11-03 |
 | [ZP-2026-0119](./verifying/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-10-25 |
 
 ## doing

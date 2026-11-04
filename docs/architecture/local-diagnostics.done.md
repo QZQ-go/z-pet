@@ -2,14 +2,14 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-02
-> 更新触发：ZP-2026-0162 事件契约 v2、进程 run 身份、有状态 ring sink 与 sink health、运行生命周期证据（run-state / startup 阶段 / 归档预算 / panic hook）、统一报告 v2 与保存导出
+> 最后更新：2026-11-04
+> 更新触发：ZP-2026-0162 事件契约 v2、进程 run 身份、有状态 ring sink 与 sink health、运行生命周期证据（run-state / startup 阶段 / 归档预算 / panic hook）、统一报告 v2 与保存导出、ZP-2026-0164 文件导出验收
 
 ## 边界定义
 
 本机诊断提供低敏事件与独立的开发环境请求详细日志。低敏通道把 renderer 全局异常、renderer producer 摘要和 native command 失败摘要整理成统一脱敏报告；详细日志保留原生流式请求及连接测试 / auth-status 的阶段和受限证据，供开发者 / 编码 Agent 直接查询。它们都保存在本机，不发送远程遥测。
 
-低敏诊断 SQLite、renderer buffer 与普通剪贴板报告可以记录：
+低敏诊断 SQLite、renderer buffer 与导出的诊断报告可以记录：
 
 - command name、result、durationMs、errorKind 等低敏执行摘要
 - surface、category、severity、message、reason、stack 前几行
