@@ -837,6 +837,11 @@ describe('shared UI styles contract', () => {
 			/min-width:\s*0;/,
 			/padding-top:\s*var\(--pet-ui-settings-group-header-offset,\s*16px\);/,
 		]);
+		// 非标题子节点固定内容列：一个组多个块（诊断组异常提示揭示）时不会被折回 96px 标题列。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-group > :not(.pet-ui-settings-group__header)', [
+			/grid-column:\s*2;/,
+			/min-width:\s*0;/,
+		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-group .pet-ui-settings-group__header h2', [
 			/margin:\s*0;/,
 			/color:\s*var\(--pet-ui-text\);/,
@@ -850,7 +855,7 @@ describe('shared UI styles contract', () => {
 			/font-size:\s*24px;/,
 		]);
 		expect(uiPrimitivesStyles).toMatch(
-			/@media\s*\(max-width:\s*960px\)\s*\{[\s\S]*?\.pet-ui-settings-group\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);[\s\S]*?gap:\s*var\(--pet-ui-settings-group-narrow-gap,\s*8px\);[\s\S]*?\.pet-ui-settings-group__header\s*\{[\s\S]*?padding-top:\s*0;/,
+			/@media\s*\(max-width:\s*960px\)\s*\{[\s\S]*?\.pet-ui-settings-group\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);[\s\S]*?gap:\s*var\(--pet-ui-settings-group-narrow-gap,\s*8px\);[\s\S]*?\.pet-ui-settings-group__header\s*\{[\s\S]*?padding-top:\s*0;[\s\S]*?\.pet-ui-settings-group > :not\(\.pet-ui-settings-group__header\)\s*\{[\s\S]*?grid-column:\s*1;/,
 		);
 		// 块：hairline 轻表面。
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-block', [

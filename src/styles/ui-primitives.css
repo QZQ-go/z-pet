@@ -1586,6 +1586,12 @@
   min-width: 0;
   padding-top: var(--pet-ui-settings-group-header-offset, 16px);
 }
+/* 组内非标题子节点固定落在内容列：仅靠自动放置时，一个组出现多个块
+   （如诊断组揭示“上次异常运行”提示后）会把后续块折回 96px 标题列压窄。 */
+.pet-ui-settings-group > :not(.pet-ui-settings-group__header) {
+  grid-column: 2;
+  min-width: 0;
+}
 /* 标题选择器带组级前缀：面板级 h2 页面规则（24px 页面标题）与本规则同特异性且位于
    共享层之后，必须以更高特异性稳定胜出，避免 13px 分组标题被顶掉。 */
 .pet-ui-settings-group .pet-ui-settings-group__header h2 {
@@ -1663,5 +1669,10 @@
 
   .pet-ui-settings-group__header {
     padding-top: 0;
+  }
+
+  /* 单列布局下取消内容列固定，避免隐式第二列。 */
+  .pet-ui-settings-group > :not(.pet-ui-settings-group__header) {
+    grid-column: 1;
   }
 }
