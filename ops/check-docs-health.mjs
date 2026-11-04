@@ -62,6 +62,7 @@ const generatedPathPrefixes = [
   'src-tauri/binaries',
   'src-tauri/resources/pi',
   'src-tauri/resources/authoring/python',
+  'src-tauri/resources/authoring/components',
 ];
 const legacyPathContextPattern = /旧路径|历史路径|历史资料|历史正文|路径已更新|改为当前|已从|避免旧|可能已经拆分|re-export|兼容/;
 const pathPattern = /\b(?:src|src-tauri|docs)\/[^\s`"'()[\]{}<>，。；：、]+/g;

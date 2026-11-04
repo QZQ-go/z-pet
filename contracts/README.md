@@ -12,15 +12,17 @@ They do not add runtime dependencies on the external toolchain.
 - `skill-frontmatter-parity.v1.json`: the flat top-level scalar Skill metadata
   subset shared by TypeScript and Rust. `repeatDescription` expands a scalar
   length boundary without storing a large repeated document.
-- `authoring-readiness.v3.json`: the staged authoring readiness contract
-  (ZP-2026-0158 A/B, v3 with the managed Python delivery) — phase order, status
+- `authoring-readiness.v4.json`: the staged authoring readiness contract
+  (ZP-2026-0158 A/B/C, v4 with the pinned v2 assembler) — phase order, status
   vocabulary, per-phase fields, a canonical result example and rejected results.
+  v4 reports the verified `zpet-v2-assembler` component and its version;
   v3 makes `runtime-managed-python` a producible `ready` backed by the delivered
   runtime manifest and its version fact; v2 made `image-input` route-aware
   (`ready` follows the Pi transport switch). The Node worker imports the
   vocabulary; Rust and TypeScript tests pin against the same fixture. This is an
   app-layer contract and is not copied into the z-pet-tool Python wheel.
-  `authoring-readiness.v1.json` and `.v2.json` stay as frozen history.
+  `authoring-readiness.v1.json`, `.v2.json`, and `.v3.json` stay as frozen
+  history.
 - `tauri-command-policy.v1.json`: exact application command inventory, caller
   windows, domain access/path boundaries, dispatch-guarded AppHandle exceptions,
   and the Rust/TypeScript structured error fields. Unknown commands fail closed.

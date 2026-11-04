@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-01（ZP-2026-0152：通用 v2 构包器与 canonical 校验适配；执行 / 验收见任务文档）
+> 最后更新：2026-11-04（ZP-2026-0158：固定来源的 v2 组装器随包与 Skill 交接）
 > 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值
 > Verified: 2026-11-01
 > Code-Anchor: `src/hatch/hatch-generation-task.ts#parseHatchGenerationTaskSnapshot`
@@ -36,7 +36,7 @@ prepare run
 
 ## 当前代码位置
 
-当前实现位于独立外部仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`；2026-10 起移出主仓库，不再以子模块挂载）：
+创作工具链的维护源位于独立仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`；2026-10 起移出主仓库，不再以子模块挂载）。主应用发行包仅内置标准库 v2 构包核心的四个白名单文件，固定在 commit `bccdefc849c0a939e1e384fc22efb9218cf10c81`，由 `ops/authoring/zpet-tool-v2.lock.json` 逐文件锁定字节数和 SHA-256；上游 repo 保持独立维护。
 
 - `bgremove/zpet_v2.py`：v2 构包共享核心——有界 interaction profile、trigger 绑定 / 路由推导、portable action group、确定性 archive writer（hatch 与通用装配器共用同一实现），以及 `zpet assemble` 的 authoring-config 装配器（ZP-2026-0152）。
 - `bgremove/hatch.py`：`zpet-hatch` run folder、QA、package builder、task snapshot 的核心数据和文件编排；v2 构建块从 `zpet_v2.py` 导入，并支持 `prepare --package-version` 写入包内 `metadata.version`。
@@ -48,7 +48,9 @@ prepare run
 主仓库还提供 canonical 校验适配（ZP-2026-0152，Python 工具判定合法性的唯一入口）：
 
 - `ops/zpet-canonical-validate-core.mjs` + `ops/zpet-canonical-validate.mjs`：把 canonical parser（`parsePetSuitePackageArchive` / `createPetSuitePackageBundleFromEntries`）与 `diagnosePetSuitePackageManifest` 包装为版本化 JSON 结果（`contracts/zpet-canonical-validation.v1.json`：`ok` 为唯一判定，`issue` 为被拒原因分类，附低敏投影）。
-- `npm run build:authoring`：esbuild 产出自包含 `dist-authoring/zpet-canonical-validate.mjs` 与 sha256 组件清单；外部工具与应用分发只用该产物，运行时不需 checkout、esbuild 或 npm install。
+- `npm run build:authoring`：esbuild 产出自包含 `dist-authoring/zpet-canonical-validate.mjs`，校验并镜像上述四个 Python 源文件，生成含 canonical adapter 与 `zpet-v2-assembler` 的 SHA-256 组件清单，再同步至 `src-tauri/resources/authoring/components/`。`npm run build` 会执行此步骤，Tauri 将资源根映射为 `authoring/`；运行时无需 checkout、esbuild 或 npm install。native readiness 会核对组件版本和每个锁定文件，`skill_run` 只在 Python、Node 与作者组件均就绪时注入这些绝对资源路径。
+
+内置制作 Skill 的 `scripts/assemble.py` 是受管 Python 适配层：只接受本次脚本快照 `inputs/` 中的 PNG/WebP，限制配置与图片预算，固定写入 `package.zpet`，强制调用随包 canonical Node validator 并只在其 `passed` 后报告成功。成功后由 Agent 通过 `suite_package_select` 把该包交回既有 inbox / install job；适配层输出和报告不包含宿主绝对路径。详见 [ZP-2026-0158](../../tasks/doing/ZP-2026-0158-skill-execution-and-pet-authoring.md)。
 
 主仓库中的对应消费边界仍然是：
 

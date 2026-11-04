@@ -1,7 +1,7 @@
 ---
 name: zpet-character-production
 description: 设计、制作、续作和审阅 Z-Pet 桌宠，连接角色设定、图片、动作路由、公开上下文与创作工程。用于完整桌宠或某个制作阶段；普通应用开发和单张无关图片编辑不适用。
-x-zpet-production-version: 2
+x-zpet-production-version: 3
 x-zpet-context-role: research-authoring-sidecar
 x-zpet-context-runtime-import: unsupported
 ---

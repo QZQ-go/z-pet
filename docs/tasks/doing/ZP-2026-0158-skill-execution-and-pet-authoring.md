@@ -4,7 +4,7 @@ Priority: P1
 Title: Skill 脚本执行与桌宠自助创作闭环
 Owner: qzq
 Created: 2026-10-31
-Updated: 2026-11-03
+Updated: 2026-11-04
 Scope: skills, assistant-runtime, authoring, artifacts, packaging
 Source: 用户要求基于 Skill 执行与制作链调查形成下一步开发计划
 Depends-On: ZP-2026-0152 已交付的 v2 作者组件与契约（首个产品闭环）；ZP-2026-0153 已完成的在线安装服务
@@ -20,7 +20,9 @@ Related: docs/KB/decisions/0011-managed-python-distribution.md, docs/tasks/done/
 
 已完成：A/D 与 B 的既有执行基础；[ZP-2026-0152](../done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) 的 Python 构包组件与 canonical Node 校验适配；B 的运行时锁定、构建准备、随包定位与真实执行。
 
-下一步：C 接入已交付作者组件、官方脚本及资产（含 `dist-authoring` 随包接线）；E 验证双平台干净发行包的完整 M2 路径，其中 macOS 嵌套运行文件的签名布局、包体增量与离线重跑是本轮新增的待验证风险。工作副本与批准版本关系等未勾选项继续保留。F 的图像服务选择可独立暂缓，不阻塞已有透明图制作新宠。
+2026-11-04：C 的作者组件闭环接入。用户确认将 `QZQ/z-pet-tool` 固定 commit `bccdefc849c0a939e1e384fc22efb9218cf10c81` 的四文件标准库 v2 assembler 按同一维护者自有代码继续接入；主仓以文件哈希锁定来源，`build:authoring` 同步到 Tauri 资源并清理过期镜像。新增原生 readiness 组件校验与 v4 合同、内置 `scripts/assemble.py`（只收快照 `inputs/` PNG/WebP、限制图片/配置体积、固定输出名、强制使用应用 canonical validator 与受管 Node），并将已 canonical 通过的 `package.zpet` 接入 `suite_package_select` 投递入口。新增 Rust 集成测试真实执行受管 Python `skill_run`：快照一张图片，运行内置 assembler，经过 canonical 校验产出 v2 包，并通过投递工具参数合同；聊天 controller 测试补齐 Skill 执行确认卡展示、确认才执行、取消及旧卡拒绝。当前 macOS app+DMG 已从本提交重建（ad-hoc 签名，明确关闭 updater artifacts 并跳过 notarization），嵌套签名校验通过，包内 Python 3.12.16 / Pillow 13.0.0 可在清洁 PATH 下加载；四个 assembler 文件哈希与 lock 一致，使用包内 Python/Node/组件在无系统运行时 PATH 下真实组装 v2 包并由 canonical validator 判定通过。app 为 279 MiB、DMG 为 112 MiB，缺少可比的同版本前态，体积增量尚未核实。E 仍需真实 UI 卡片视觉验收、确认卡→inbox 收据→真实安装 executor committed/status 的完整运行时闭环，以及 Windows NSIS 干净发行包验收；本次 Rust/TS 测试中的模拟 job 完成不等同真实安装验收。
+
+下一步：C 的构建、合同、运行时回归、受管组件组装冒烟、Skill 确认卡 controller 测试及 macOS app/DMG 包内离线组装验收已通过；由 E 完成真实 UI 卡片视觉、inbox/install executor 终态闭环、Windows NSIS 干净发行包与可比版本体积测量。工作副本与批准版本关系等 B 未勾选项继续保留。F 的图像服务选择可独立暂缓，不阻塞已有透明图制作新宠。
 
 ## 历史推进记录
 
@@ -68,7 +70,7 @@ Related: docs/KB/decisions/0011-managed-python-distribution.md, docs/tasks/done/
 
 - 工具拼写：就绪检查 `authoring_check`（已实现）；B 的受管执行入口定名 `skill_run`（entrypoint + argv + cwd + runtime，语言无关）；D 的安装状态查询定名 `suite_package_status`（读既有 app-owned job，pending 保留同一 operationId）。C 不新增模型工具（构包经 `skill_run` 执行组件，安装走既有 `suite_package_install`）。
 - 身份拼写：runtime 版本 = `phases[].version`；Skill revision = skill 阶段 `fingerprint`（64 hex）；工作区/产物身份 = 既有 `requestId` + `payloadSha256`（inbox 投递）；包版本 = `suite_package_inspect.version`（manifest `metadata.version`）；安装身份 = `suite_package_install.operationId`。
-- readiness 合同版本：v1 为 `authoring-readiness.v1.json`；`image-input` 的路由感知状态随 D 升入 `authoring-readiness.v2.json`（2026-11-02）；受管 Python 交付后升入 `authoring-readiness.v3.json`（2026-11-01），`runtime-managed-python` 的 `ready` 必须携带运行时清单版本，旧版本文件保留为历史。
+- readiness 合同版本：v1 为 `authoring-readiness.v1.json`；`image-input` 的路由感知状态随 D 升入 v2（2026-11-02）；受管 Python 交付后升入 v3（2026-11-01），`runtime-managed-python` 的 `ready` 必须携带运行时清单版本；作者组件分发接入后当前为 v4（2026-11-04），增加作者组件版本与状态。v1–v3 合同文件保留为历史。
 
 ## 产品目标与优先级
 
@@ -132,7 +134,7 @@ M1 是基础能力，M2 是首个产品交付目标；M3 完成后本任务才�
 - [x] worker、native、renderer 使用同一结果合同与 fixture；未实现的阶段真实返回 unsupported/missing，不伪报 ready。
 - [x] 冻结 B/C/D 的最小交接：runtime 版本、Skill revision、工作区/产物身份、包版本、安装 operationId；具体工具拼写在此切片定稿，不提前承诺大量新 API。
 
-实现事实：`authoring_check` 为第 19 个应用工具（契约 v7），由 Rust `assistant/app_tools/authoring.rs` 本地执行；随包 Node 版本来自 runtime manifest 只读解析（不 spawn），hatch 组件按 `ZPET_HATCH_COMMAND`/PATH 的核实存在性报告，provider 存在性走 `ai_credential_ref_present`（新增只读路径，不创建凭据目录）。共享契约与 fixture 在 `contracts/authoring-readiness.v1.json`，三层测试：Rust（app_tools/pi_runtime/hatch_tasks/credentials 定向测试）、worker（`ops/pi/app-tools.test.mjs` fixture 矩阵）、renderer（`src/assistant/authoring-readiness.test.ts`）。分发试验单独记录，未混入预检。
+历史实现事实（2026-11-02，切片 A/v1）：`authoring_check` 当时为第 19 个应用工具，由 Rust 本地执行；Node 版本来自 runtime manifest，Hatch CLI 按配置或 PATH 做只读定位，合同使用 `authoring-readiness.v1.json`。当前检查已演进到 v4：只读核验随包 Python、Node、固定 v2 assembler 与 canonical validator、图片输入路由及 provider 凭据存在性；历史 v1–v3 fixture 保留用于合同迁移，不代表当前运行状态。
 
 **验收**：无系统 Python/Node、受管解释器缺失、作者组件缺失、版本错配和无生成配置均能准确区分；缺生图服务不阻止已具备其他依赖的图片构包。预检无生成、无秘密正文、无依赖安装；分发试验单独记录，不能伪装成预检。完成后立即推进 B，不能将预检当作项目终点。（切片 A 范围内已按上述实现与测试覆盖；“干净发行环境”整体复验归 E。）
 
@@ -154,13 +156,14 @@ M1 是基础能力，M2 是首个产品交付目标；M3 完成后本任务才�
 
 ### C. 可分发作者组件（复用 0152）
 
-依赖状态：0152 的组件与契约已交付并进入 done；以下未勾选项表示 0158 的随包消费与集成验收尚未完成，不表示要重做构包器。
+依赖状态：0152 的组件与契约已交付并进入 done；以下条目记录 0158 的组件接入范围与已完成项，完整套件安装及正式发行验收仍归 E。
 
-- [ ] 消费 0152 已交付的已有透明图 → 当前 v2 包公开装配入口，接入 `skill_run` 官方脚本及资源，验证动作集合、routes、persona/lore 和明确 metadata.version，不强制旧 18 槽。
-- [ ] 输入为作者配置与文件，输出为候选/最终包、机器可读报告和产物身份；检查引用、图片字节、路径、动作与版本，采用原子输出，不覆盖既有版本。
-- [ ] 校验必须复用 canonical parser，并做与应用导入器的 parity；诊断函数或 ZIP 创建不能作为合法判定。提取窄 authoring 入口，不把 offline importer 的私有状态写入 API 带进组件。
-- [ ] 按 ADR 0011 随包交付 Python 作者组件及构建期锁定、预装的最小依赖，接入 `build:authoring` 产出的 canonical Node 校验适配，通过有界文件／结构化结果交接；提交依赖锁、组件清单与完整许可证收集规则。不要求用户在运行时准备 checkout、esbuild、Vite、npm install 或 pip 安装，基础环境不含 rembg／模型栈。
-- [ ] 定义组件/包契约/宿主版本兼容与错误；由主仓库接入分发，工具仓库如需消费则引用固定产物或同源生成结果，不另维护相异 schema。
+- [x] 消费 0152 已交付的已有透明图 → 当前 v2 包公开装配入口，接入 `skill_run` 官方脚本及资源，验证动作集合、routes、persona/lore 和明确 metadata.version，不强制旧 18 槽。（入口与脚本已接入；使用应用随包 Python 3.12 与 Node 完成真实组装，canonical parser 与 `ops/check-zpet-package.mjs` 均确认素材、动作组、routes、persona/lore 和版本字段；完整套件 `suite_package_select` / 安装终态及正式发行包验收归 E。）
+- [x] 输入为作者配置与文件，输出为候选/最终包、机器可读报告和产物身份；检查引用、图片字节、路径、动作与版本，采用原子输出，不覆盖既有版本。（`scripts/assemble.py` 固定本次 `package.zpet` / `package.report.json`，限制配置 64 KiB、单图 8 MiB / 总图 64 MiB、只接受 `inputs/<文件名>`，成功 receipt 提供包 SHA-256 与 bytes；上游原子写且拒绝覆盖。）
+- [x] 校验必须复用 canonical parser，并做与应用导入器的 parity；诊断函数或 ZIP 创建不能作为合法判定。提取窄 authoring 入口，不把 offline importer 的私有状态写入 API 带进组件。（适配器只接受固定 app-owned canonical validator 的 `passed`，不暴露跳过校验选项；native 先核验 canonical validator manifest hash。）
+- [x] 按 ADR 0011 随包交付 Python 作者组件及构建期锁定的最小依赖，接入 `build:authoring` 产出的 canonical Node 校验适配，通过有界文件／结构化结果交接；无需运行时 checkout、esbuild、Vite、npm install 或 pip 安装，组件不含 rembg／模型栈。（Python 标准库四文件由 `ops/authoring/zpet-tool-v2.lock.json` 锁定 commit / bytes / SHA-256；构建镜像与 manifest 经测试核对。）
+- [x] 固定 Python 作者组件的可分发来源、版本与许可证处置；当前来源无 tag / 许可证文件。（用户于 2026-11-04 明确确认按同一维护者自有代码继续接入；按白名单文件和固定 commit 记录在 lock 中。）
+- [x] 定义组件/包契约/宿主版本兼容与错误；由主仓库接入分发，工具仓库如需消费则引用固定产物或同源生成结果，不另维护相异 schema。（readiness v4 报告精确 assembler 版本与状态；Skill 只暴露 `zpet-authoring-config` v1 和低敏 receipt；失败由非零退出和稳定 code 表达。）
 
 **验收**：仅用应用托管的解释器/作者组件即可构建并解析 v2，无系统 Python/Node 或源码依赖；好包及悬空 route、错误素材、缺版本/版本冲突等 fixture 与应用行为一致。M2 先保留已合格透明图，缺 rembg 不影响安装基础依赖、模块加载与构包。
 
@@ -183,6 +186,8 @@ M1 是基础能力，M2 是首个产品交付目标；M3 完成后本任务才�
 **验收**：真实图片 + 至少一次工具调用同轮成功；超大/不支持图片与 tool capability 缺失如实失败；包安装 committed/failed/pending/失联均能区别，状态查询无重复安装。外部 CLI 与内置工具读取同一安装事实。
 
 ### E. M2 集成与干净发行验收
+
+2026-11-04：已通过 controller DOM 测试验证 `skill_run` 确认卡展示 Skill/入口/参数/资源/runtime、点击确认后才执行、取消不执行且脱离请求的旧按钮无效（`src/chat/pet-chat-assistant-controller.test.ts`）。本机按发布清单显式 `npm run build:python` 后构建 macOS `.app` 与 DMG，关闭 updater artifact 以避免把签名密钥检查混入布局验收；Tauri ad-hoc 签名 `codesign --verify --deep --strict` 通过、未做 notarization。包内受管 Python target 为 `aarch64-apple-darwin`，CPython/Pillow 许可存在、隔离 PATH 导入成功；组件清单与四个锁定源码 SHA-256 一致。再从包内 Python、Node、组件与 canonical validator 在隔离 PATH 运行 `scripts/assemble.py`，输出 900-byte `.zpet`，receipt 与 canonical 结果均为 passed。包体 `.app` 279 MiB / DMG 112 MiB；缺少同版本基线，未报告增量。此证据仅是 macOS 资源包级验收，不代表安装后真实 UI/inbox/install committed 或正式 updater/notarization 验收；Windows NSIS 仍需 Windows 构建和隔离安装环境。
 
 - [ ] 将内置制作 Skill 的应用适配接到 B/C/D，只在 A 的阶段就绪时使用对应能力；创建符合工程规范的当前成品、历史素材与 exports，记录实际输入/输出及版本。
 - [ ] 用已授权透明图和合成角色资料运行完整路径：看图/设定 → 工程 → 动作与 persona/lore → v2 包 → parser → 安装 → committed。分别从图片附件和授权外部文件开始。

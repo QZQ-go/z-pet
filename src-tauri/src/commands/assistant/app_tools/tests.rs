@@ -515,7 +515,7 @@ fn hatch_local_tools_without_root_fail_closed() {
 
 const AUTHORING_READINESS_FIXTURE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../contracts/authoring-readiness.v3.json"
+    "/../contracts/authoring-readiness.v4.json"
 ));
 
 fn authoring_probes() -> authoring::AuthoringProbes {
@@ -525,7 +525,8 @@ fn authoring_probes() -> authoring::AuthoringProbes {
         node_status: "ready",
         node_version: Some("v24.21.0".to_owned()),
         node_source: Some("bundled"),
-        hatch_status: "missing",
+        component_status: "missing",
+        component_version: None,
         provider_status: "not-configured",
         provider_credential_present: false,
     }
@@ -571,7 +572,7 @@ fn authoring_check_reports_staged_readiness() {
     assert!(!is_semantic_side_effect("authoring_check"));
     let result = execute_local(&LocalExecution::AuthoringCheck, &context);
     assert_eq!(result["ok"], json!(true));
-    assert_eq!(result["readinessVersion"], json!(3));
+    assert_eq!(result["readinessVersion"], json!(4));
     let phases = result["phases"].as_array().expect("phases");
     assert_eq!(phases.len(), 6);
     assert_eq!(phases[0]["phase"], json!("skill"));
@@ -590,7 +591,7 @@ fn authoring_check_reports_staged_readiness() {
     assert_eq!(phases[2]["version"], json!("v24.21.0"));
     assert_eq!(phases[2]["source"], json!("bundled"));
     assert_eq!(phases[3]["status"], json!("missing"));
-    assert_eq!(phases[3]["component"], json!("hatch-cli"));
+    assert_eq!(phases[3]["component"], json!("zpet-v2-assembler"));
     assert_eq!(phases[4]["phase"], json!("image-input"));
     // v2 image-input follows the Pi transport switch; on supported test
     // platforms the transport is enabled, so the phase reports ready.
@@ -1431,6 +1432,98 @@ async fn skill_run_executes_a_synthetic_skill_with_the_managed_python() {
 }
 
 #[tokio::test]
+async fn managed_authoring_skill_snapshots_image_and_builds_canonical_v2_package() {
+    use base64::Engine;
+
+    let Some(python) = checkout_python() else {
+        return;
+    };
+    let Some(node) = checkout_node() else {
+        return;
+    };
+    let components = crate::commands::authoring_component::root().expect("authoring components");
+    assert_eq!(
+        crate::commands::authoring_component::fact().status,
+        "ready"
+    );
+    let canonical_validator = crate::commands::authoring_component::canonical_validator()
+        .expect("canonical validator");
+    let assembler = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../.agents/skills/zpet-character-production/scripts/assemble.py"
+    ));
+    let (temp, env, revision) = skill_run_fixture(Some(assembler));
+    let skill_root = temp.path().join("builtin/zpet-character-production");
+    std::fs::remove_file(skill_root.join("scripts/build.mjs")).expect("old entrypoint");
+    std::fs::write(skill_root.join("scripts/assemble.py"), assembler).expect("assembler entrypoint");
+
+    let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
+    let input_directory = workspace.path().join("authoring/inputs");
+    std::fs::create_dir_all(&input_directory).expect("input directory");
+    let png = base64::engine::general_purpose::STANDARD
+        .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/v6cAAAAASUVORK5CYII=")
+        .expect("test PNG");
+    std::fs::write(input_directory.join("idle.png"), png).expect("attached image");
+
+    let config = json!({
+        "format": "zpet-authoring-config",
+        "version": 1,
+        "metadata": {"name": "集成测试宠物", "version": "1.0.0"},
+        "images": {"idle": "inputs/idle.png"}
+    })
+    .to_string();
+    let mut request = skill_run_request(&revision, "scripts/assemble.py", &[]);
+    request.runtime = Some("python".to_owned());
+    request.inputs = vec!["authoring/inputs/idle.png".to_owned()];
+    request.args = vec!["--config-chunk".to_owned(), config];
+    let authoring = skill_run::AuthoringRuntime {
+        root: components,
+        canonical_validator,
+        node,
+    };
+    let result = skill_run::run_with_executable_and_authoring(
+        "python",
+        &python,
+        &env,
+        None,
+        workspace.path(),
+        &request,
+        Some(&authoring),
+        || true,
+    )
+    .await;
+
+    assert_eq!(result["ok"], json!(true), "{result}");
+    assert_eq!(result["exitCode"], json!(0), "{result}");
+    assert_eq!(result["runtime"], json!("python"));
+    assert_eq!(result["resourceCount"], json!(2));
+    let run_path = workspace
+        .path()
+        .join(result["runDirectory"].as_str().expect("run directory"));
+    let receipt: Value = serde_json::from_str(
+        result["content"].as_str().expect("skill output").trim(),
+    )
+    .expect("authoring receipt JSON");
+    assert_eq!(receipt["format"], json!("zpet-authoring-output"));
+    assert_eq!(receipt["ok"], json!(true));
+    assert_eq!(receipt["canonicalValidation"], json!("passed"));
+    assert_eq!(receipt["metadata"]["name"], json!("集成测试宠物"));
+    assert_eq!(receipt["metadata"]["version"], json!("1.0.0"));
+    assert_eq!(receipt["assetCount"], json!(1));
+    assert!(receipt["routeCount"].is_number());
+    assert!(run_path.join("package.zpet").is_file());
+    assert!(run_path.join("package.report.json").is_file());
+    assert!(run_path.join("run-manifest.json").is_file());
+    assert!(!run_path.join(".zpet-authoring-config.json").exists());
+    assert!(ParsedAppTool::new(
+        "suite_package_select",
+        &json!({"path": run_path.join("package.zpet").to_string_lossy()})
+    )
+    .is_ok());
+    assert!(valid_result("skill_run", &result));
+}
+
+#[tokio::test]
 async fn skill_run_reports_unusable_managed_python_and_timeouts() {
     let (_temp, env, revision) = skill_run_fixture(None);
     let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
@@ -1835,11 +1928,11 @@ fn successful_audit_result(tool: &str) -> Value {
             json!({"task": {"taskId": "hatch-abc123", "status": if tool == "pet_hatch_cancel" { "cancelled" } else { "running" }, "phase": "generate", "petName": "小宠", "progress": {"prompt": "private-progress-marker"}, "failure": {"message": "private-failure-marker"}, "artifact": {"path": "/private/artifact-marker"}}})
         }
         "authoring_check" => {
-            json!({"readinessVersion": 3, "phases": [
+            json!({"readinessVersion": 4, "phases": [
                 {"phase": "skill", "status": "ready", "skillId": "builtin/zpet-character-production", "fingerprint": "a".repeat(64)},
                 {"phase": "runtime-managed-python", "status": "ready", "version": "3.12.16"},
                 {"phase": "runtime-node", "status": "ready", "version": "v24.21.0", "source": "bundled"},
-                {"phase": "authoring-component", "status": "missing", "component": "hatch-cli", "version": null},
+                {"phase": "authoring-component", "status": "missing", "component": "zpet-v2-assembler", "version": null},
                 {"phase": "image-input", "status": "ready"},
                 {"phase": "image-provider", "status": "not-configured", "credentialPresent": false},
             ]})

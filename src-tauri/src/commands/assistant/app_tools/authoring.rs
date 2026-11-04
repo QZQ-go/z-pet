@@ -1,4 +1,4 @@
-//! Staged readiness for the in-app pet authoring pipeline (ZP-2026-0158 A).
+//! Staged readiness for the in-app pet authoring pipeline (ZP-2026-0158 A/B/C/D).
 //!
 //! Read-only facts only: registry snapshot reads, manifest reads and file
 //! existence checks. No process spawn, no generation probe, no dependency
@@ -8,10 +8,10 @@ use serde_json::{json, Value};
 
 use super::LocalContext;
 
-pub(crate) const AUTHORING_READINESS_VERSION: u64 = 3;
+pub(crate) const AUTHORING_READINESS_VERSION: u64 = 4;
 pub(crate) const AUTHORING_SKILL_ID: &str = "builtin/zpet-character-production";
 
-/// Frozen phase order shared with `contracts/authoring-readiness.v3.json`.
+/// Frozen phase order shared with `contracts/authoring-readiness.v4.json`.
 pub(super) const AUTHORING_PHASES: [&str; 6] = [
     "skill",
     "runtime-managed-python",
@@ -31,19 +31,20 @@ pub(crate) struct AuthoringProbes {
     pub node_status: &'static str,
     pub node_version: Option<String>,
     pub node_source: Option<&'static str>,
-    pub hatch_status: &'static str,
+    pub component_status: &'static str,
+    pub component_version: Option<String>,
     pub provider_status: &'static str,
     pub provider_credential_present: bool,
 }
 
 impl AuthoringProbes {
     /// Real read-only probes: managed Python manifest, private Node runtime
-    /// manifest, hatch executor location and hatch provider credential
+    /// manifest, pinned assembler component manifest and provider credential
     /// presence.
     pub(crate) fn probe() -> Self {
         let (python_status, python_version) = crate::commands::python_runtime::fact();
-        let (node_status, node_version, node_source) =
-            crate::commands::ai::authoring_node_fact();
+        let (node_status, node_version, node_source) = crate::commands::ai::authoring_node_fact();
+        let component = crate::commands::authoring_component::fact();
         let (provider_status, provider_credential_present) = provider_probe();
         Self {
             python_status,
@@ -51,7 +52,8 @@ impl AuthoringProbes {
             node_status,
             node_version,
             node_source,
-            hatch_status: crate::commands::hatch_tasks::authoring_hatch_component_fact(),
+            component_status: component.status,
+            component_version: component.version,
             provider_status,
             provider_credential_present,
         }
@@ -67,7 +69,8 @@ impl AuthoringProbes {
             node_status: "unknown",
             node_version: None,
             node_source: None,
-            hatch_status: "unknown",
+            component_status: "unknown",
+            component_version: None,
             provider_status: "unknown",
             provider_credential_present: false,
         }
@@ -95,9 +98,7 @@ fn provider_probe() -> (&'static str, bool) {
 }
 
 #[cfg(test)]
-pub(super) fn provider_probe_from_file(
-    path: &std::path::Path,
-) -> (&'static str, bool) {
+pub(super) fn provider_probe_from_file(path: &std::path::Path) -> (&'static str, bool) {
     use crate::commands::ai::credentials::{
         ai_credential_ref_present_from_file, HATCH_PROVIDER_EMAIL_CREDENTIAL_REF,
         HATCH_PROVIDER_PASSWORD_CREDENTIAL_REF,
@@ -112,9 +113,9 @@ pub(super) fn provider_probe_from_file(
     }
 }
 
-/// Assembles the versioned readiness result. v3 (ZP-2026-0158 B) makes
-/// `runtime-managed-python` a producible `ready` backed by the delivered
-/// runtime manifest; v2 made `image-input` route-aware (slice D).
+/// Assembles readiness v4. It adds the pinned authoring component (slice C);
+/// v3 made `runtime-managed-python` ready from its delivered manifest, and v2
+/// made `image-input` route-aware (slice D).
 pub(super) fn check(context: &LocalContext) -> Value {
     let probes = &context.authoring;
     let skill = match &context.skills_env {
@@ -147,9 +148,9 @@ pub(super) fn check(context: &LocalContext) -> Value {
             },
             {
                 "phase": "authoring-component",
-                "status": probes.hatch_status,
-                "component": "hatch-cli",
-                "version": Value::Null,
+                "status": probes.component_status,
+                "component": "zpet-v2-assembler",
+                "version": probes.component_version.clone(),
             },
             {
                 "phase": "image-input",
@@ -169,7 +170,7 @@ pub(super) fn check(context: &LocalContext) -> Value {
 }
 
 /// Strict per-phase validation mirrored by the worker contract and pinned by
-/// `contracts/authoring-readiness.v1.json` in the shared fixture tests.
+/// `contracts/authoring-readiness.v4.json` in the shared fixture tests.
 pub(super) fn valid_phase(expected: &str, phase: &Value) -> bool {
     let Some(object) = phase.as_object() else {
         return false;
@@ -196,7 +197,10 @@ pub(super) fn valid_phase(expected: &str, phase: &Value) -> bool {
         "skill" => {
             object.len() == 4
                 && phase["skillId"].as_str() == Some(AUTHORING_SKILL_ID)
-                && matches!(status(), Some("ready" | "missing" | "not-ready" | "unknown"))
+                && matches!(
+                    status(),
+                    Some("ready" | "missing" | "not-ready" | "unknown")
+                )
                 && if status() == Some("ready") {
                     hex64(&phase["fingerprint"])
                 } else {
@@ -228,10 +232,19 @@ pub(super) fn valid_phase(expected: &str, phase: &Value) -> bool {
                 }
         }
         "authoring-component" => {
+            let valid_version = bounded_version();
             object.len() == 4
-                && phase["component"].as_str() == Some("hatch-cli")
-                && matches!(status(), Some("ready" | "missing" | "unknown"))
-                && phase["version"].is_null()
+                && phase["component"].as_str() == Some("zpet-v2-assembler")
+                && matches!(
+                    status(),
+                    Some("ready" | "missing" | "unknown" | "invalid" | "version-mismatch")
+                )
+                && valid_version
+                && if matches!(status(), Some("ready" | "version-mismatch")) {
+                    phase["version"].is_string()
+                } else {
+                    phase["version"].is_null()
+                }
         }
         // v2 makes the phase route-aware (ZP-2026-0158 D): the Pi transport
         // carries bounded image parts together with application tools on

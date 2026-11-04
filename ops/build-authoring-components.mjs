@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..');
 const outDir = path.resolve(repoRoot, 'dist-authoring');
+const resourceDir = path.resolve(repoRoot, 'src-tauri/resources/authoring/components');
+const vendorLockPath = path.join(repoRoot, 'ops/authoring/zpet-tool-v2.lock.json');
 
 const pkg = JSON.parse(await readFile(path.join(repoRoot, 'package.json'), 'utf8'));
 
@@ -44,6 +46,52 @@ const components = [
     description: 'Canonical .zpet v2 validation adapter over the app parser (parsePetSuitePackageArchive / createPetSuitePackageBundleFromEntries).',
   },
 ];
+
+const vendorLock = JSON.parse(await readFile(vendorLockPath, 'utf8'));
+if (vendorLock.format !== 'z-pet-vendored-authoring-component'
+  || vendorLock.version !== 1
+  || vendorLock.name !== 'zpet-v2-assembler'
+  || vendorLock.componentVersion !== '0.1.0'
+  || vendorLock.sourceRepository !== 'QZQ/z-pet-tool'
+  || vendorLock.sourceCommit !== 'bccdefc849c0a939e1e384fc22efb9218cf10c81'
+  || !Array.isArray(vendorLock.files)
+  || vendorLock.files.length !== 4) {
+	throw new Error('Invalid pinned z-pet-tool v2 source lock');
+}
+
+const expectedVendorFiles = new Map([
+	['ops/authoring/vendor/zpet-tool-v2/bgremove/__init__.py', 'python/bgremove/__init__.py'],
+	['ops/authoring/vendor/zpet-tool-v2/bgremove/zpet.py', 'python/bgremove/zpet.py'],
+	['ops/authoring/vendor/zpet-tool-v2/bgremove/zpet_v2.py', 'python/bgremove/zpet_v2.py'],
+	['ops/authoring/vendor/zpet-tool-v2/bgremove/contracts/hatch-interaction-profile.v1.json', 'python/bgremove/contracts/hatch-interaction-profile.v1.json'],
+]);
+for (const root of [outDir, resourceDir]) {
+	await rm(path.join(root, 'python/bgremove'), { recursive: true, force: true });
+}
+
+const vendorFiles = [];
+for (const file of vendorLock.files) {
+	if (typeof file.source !== 'string' || typeof file.path !== 'string'
+		|| expectedVendorFiles.get(file.source) !== file.path) {
+		throw new Error('Unsafe path in z-pet-tool v2 source lock');
+	}
+	const bytes = await readFile(path.resolve(repoRoot, file.source));
+	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	if (bytes.byteLength !== file.bytes || sha256 !== file.sha256) {
+		throw new Error(`Pinned z-pet-tool v2 source mismatch: ${file.source}`);
+	}
+	vendorFiles.push({ path: file.path, bytes: bytes.byteLength, sha256 });
+	for (const root of [outDir, resourceDir]) {
+		const destination = path.resolve(root, file.path);
+		if (!destination.startsWith(root + path.sep)) throw new Error('z-pet-tool v2 target escaped component directory');
+		await mkdir(path.dirname(destination), { recursive: true });
+		await writeFile(destination, bytes);
+	}
+}
+if (vendorFiles.length !== expectedVendorFiles.size
+	|| new Set(vendorFiles.map(({ path: relative }) => relative)).size !== expectedVendorFiles.size) {
+	throw new Error('Incomplete or duplicated z-pet-tool v2 source lock');
+}
 
 await mkdir(outDir, { recursive: true });
 
@@ -87,11 +135,33 @@ const manifest = {
   version: 1,
   appVersion: pkg.version,
   generatedAt: new Date().toISOString(),
-  components: manifestEntries,
+  components: [
+		...manifestEntries,
+		{
+			name: 'zpet-v2-assembler',
+			version: vendorLock.componentVersion,
+			contract: 'zpet-authoring-config',
+			contractVersion: 1,
+			sourceRepository: vendorLock.sourceRepository,
+			sourceCommit: vendorLock.sourceCommit,
+			files: vendorFiles,
+		},
+	],
 };
 
 await writeFile(path.join(outDir, 'authoring-components.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
+// Tauri already bundles `src-tauri/resources/authoring/` as `authoring/`.
+// Mirror the standalone artifacts into that app-resource tree so the build
+// hook's output is included in desktop packages without a checkout-time path
+// to dist-authoring or any build tool at runtime.
+await mkdir(resourceDir, { recursive: true });
 for (const component of manifestEntries) {
-  console.log(`[build:authoring] ${component.name} -> dist-authoring/${component.path} (${component.bytes} bytes, sha256 ${component.sha256.slice(0, 16)}…)`);
+  await copyFile(path.join(outDir, component.path), path.join(resourceDir, component.path));
+}
+console.log(`[build:authoring] zpet-v2-assembler ${vendorLock.componentVersion} from ${vendorLock.sourceCommit.slice(0, 12)} -> python/bgremove/ (${vendorFiles.length} locked files)`);
+await writeFile(path.join(resourceDir, 'authoring-components.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+
+for (const component of manifestEntries) {
+  console.log(`[build:authoring] ${component.name} -> dist-authoring/${component.path} + resources/authoring/components/${component.path} (${component.bytes} bytes, sha256 ${component.sha256.slice(0, 16)}…)`);
 }

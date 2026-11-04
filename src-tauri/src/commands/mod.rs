@@ -1,4 +1,5 @@
 pub mod ai;
+pub(crate) mod authoring_component;
 pub mod app_data_assets;
 pub mod app_update;
 pub mod assistant;

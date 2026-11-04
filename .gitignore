@@ -43,3 +43,6 @@ dist-authoring
 # Managed Python authoring runtime (ZP-2026-0158 B); built via npm run build:python
 /src-tauri/resources/authoring/python/
 /src-tauri/resources/authoring/python.building-*/
+
+# Standalone canonical authoring adapter mirrored from dist-authoring at build time
+/src-tauri/resources/authoring/components/

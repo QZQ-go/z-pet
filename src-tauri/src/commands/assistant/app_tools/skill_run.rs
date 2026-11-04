@@ -56,7 +56,8 @@ pub(crate) fn valid_relative_path(path: &str) -> bool {
         && !path.contains('\0')
         && !path.chars().any(|c| c.is_control())
         && !path.starts_with('/')
-        && !path.split('/')
+        && !path
+            .split('/')
             .any(|part| part.is_empty() || part == "." || part == "..")
 }
 
@@ -111,6 +112,12 @@ pub(super) struct PreparedSnapshot {
     run_directory: PathBuf,
     entrypoint_relative: String,
     files: Vec<SnapshotFile>,
+}
+
+pub(super) struct AuthoringRuntime {
+    pub root: PathBuf,
+    pub canonical_validator: PathBuf,
+    pub node: PathBuf,
 }
 
 fn entry_revision(root: &Path) -> Result<String, &'static str> {
@@ -263,7 +270,13 @@ pub(super) fn prepare_snapshot(
     let slug: String = request
         .skill_id
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '-'
+            }
+        })
         .collect();
     let base = format!("{}-{}", slug.trim_matches('-'), &request.revision[..8]);
     let authoring = workspace.join("authoring");
@@ -310,7 +323,9 @@ pub(super) fn prepare_snapshot(
             )?;
         }
         for input in &request.inputs {
-            let name = input.strip_prefix(INPUT_PREFIX).ok_or("invalid-arguments")?;
+            let name = input
+                .strip_prefix(INPUT_PREFIX)
+                .ok_or("invalid-arguments")?;
             if name.is_empty() || name.contains('/') {
                 return Err("invalid-arguments");
             }
@@ -322,7 +337,8 @@ pub(super) fn prepare_snapshot(
             // The artifact must resolve inside this pet's workspace; a link
             // swapped in after the attach handoff must not escape it.
             let resolved = std::fs::canonicalize(&source).map_err(|_| "input-not-found")?;
-            let workspace_root = std::fs::canonicalize(workspace).map_err(|_| "workspace-unavailable")?;
+            let workspace_root =
+                std::fs::canonicalize(workspace).map_err(|_| "workspace-unavailable")?;
             if !resolved.starts_with(&workspace_root) {
                 return Err("input-out-of-scope");
             }
@@ -330,7 +346,12 @@ pub(super) fn prepare_snapshot(
                 return Err("snapshot-too-large");
             }
             budget_files -= 1;
-            files.push(copy_handoff_input(&source, name, &run_directory, &mut budget_bytes)?);
+            files.push(copy_handoff_input(
+                &source,
+                name,
+                &run_directory,
+                &mut budget_bytes,
+            )?);
         }
         Ok(())
     });
@@ -463,9 +484,7 @@ async fn supervise(
         exit_code: status.and_then(|status| status.code()),
         timed_out,
         stopped,
-        truncated: stdout_truncated
-            || stderr_truncated
-            || content.len() != captured.len(),
+        truncated: stdout_truncated || stderr_truncated || content.len() != captured.len(),
         content,
     }
 }
@@ -478,16 +497,24 @@ pub(super) fn spawn_runtime(
     executable: &Path,
     snapshot: &PreparedSnapshot,
     request: &SkillRunRequest,
+    authoring: Option<&AuthoringRuntime>,
 ) -> Result<tokio::process::Child, &'static str> {
     use std::process::Stdio;
     use tokio::process::Command;
     let mut command = Command::new(executable);
+    command.env_clear();
     if runtime == "python" {
         // Isolated, deterministic interpreter: ignore PYTHON* variables, skip
         // the user site, never write bytecode into the pinned snapshot, and
         // force UTF-8 so Windows pipes carry Chinese output and paths. `-I` is
         // deliberately absent: the script's own directory stays importable.
         command.args(["-E", "-s", "-B", "-X", "utf8"]);
+        if let Some(authoring) = authoring {
+            command
+                .env("ZPET_AUTHORING_COMPONENT_ROOT", &authoring.root)
+                .env("ZPET_CANONICAL_VALIDATOR", &authoring.canonical_validator)
+                .env("ZPET_NODE", &authoring.node);
+        }
     }
     command.arg(snapshot.run_directory.join(&snapshot.entrypoint_relative));
     for argument in &request.args {
@@ -495,7 +522,6 @@ pub(super) fn spawn_runtime(
     }
     command
         .current_dir(&snapshot.run_directory)
-        .env_clear()
         .kill_on_drop(true)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -558,7 +584,38 @@ pub(crate) async fn run(
         Ok(executable) => executable,
         Err(code) => return failure(code),
     };
-    run_with_executable(runtime, &executable, env, suite_id, workspace, request, live).await
+    let authoring = if runtime == "python" {
+        resolve_authoring_runtime().await
+    } else {
+        None
+    };
+    run_with_executable_and_authoring(
+        runtime,
+        &executable,
+        env,
+        suite_id,
+        workspace,
+        request,
+        authoring.as_ref(),
+        live,
+    )
+    .await
+}
+
+async fn resolve_authoring_runtime() -> Option<AuthoringRuntime> {
+    if crate::commands::authoring_component::fact().status != "ready" {
+        return None;
+    }
+    let root = crate::commands::authoring_component::root()?;
+    let canonical_validator = crate::commands::authoring_component::canonical_validator()?;
+    let node = crate::commands::ai::authoring_node_executable()
+        .await
+        .ok()?;
+    Some(AuthoringRuntime {
+        root,
+        canonical_validator,
+        node,
+    })
 }
 
 /// Execution pipeline with an already-resolved runtime executable, so tests
@@ -572,11 +629,27 @@ pub(super) async fn run_with_executable(
     request: &SkillRunRequest,
     live: impl Fn() -> bool,
 ) -> Value {
+    run_with_executable_and_authoring(
+        runtime, executable, env, suite_id, workspace, request, None, live,
+    )
+    .await
+}
+
+pub(super) async fn run_with_executable_and_authoring(
+    runtime: &str,
+    executable: &Path,
+    env: &crate::commands::skills::SkillsEnv,
+    suite_id: Option<&str>,
+    workspace: &Path,
+    request: &SkillRunRequest,
+    authoring: Option<&AuthoringRuntime>,
+    live: impl Fn() -> bool,
+) -> Value {
     let snapshot = match prepare_snapshot(env, suite_id, workspace, request) {
         Ok(snapshot) => snapshot,
         Err(code) => return failure(code),
     };
-    let child = match spawn_runtime(runtime, executable, &snapshot, request) {
+    let child = match spawn_runtime(runtime, executable, &snapshot, request, authoring) {
         Ok(child) => child,
         Err(code) => return failure(code),
     };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import contract from '../../contracts/authoring-readiness.v3.json';
+import contract from '../../contracts/authoring-readiness.v4.json';
 import {
 	AUTHORING_PHASE_ORDER,
 	AUTHORING_READINESS_VERSION,

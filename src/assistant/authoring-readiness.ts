@@ -1,14 +1,14 @@
 /**
- * Staged authoring readiness projection (ZP-2026-0158 A/B, v3).
+ * Staged authoring readiness projection (ZP-2026-0158 A/B/C/D, v4).
  *
- * Mirrors `contracts/authoring-readiness.v3.json`, which the native broker and
+ * Mirrors `contracts/authoring-readiness.v4.json`, which the native broker and
  * the Pi worker validate against. The renderer does not fabricate readiness:
  * it only consumes native `authoring_check` results, so this module exists to
  * keep the phase vocabulary and identity spellings identical across the three
  * layers. The shared fixture test pins this file to the contract.
  */
 
-export const AUTHORING_READINESS_VERSION = 3;
+export const AUTHORING_READINESS_VERSION = 4;
 
 export const AUTHORING_SKILL_ID = 'builtin/zpet-character-production';
 
@@ -50,9 +50,9 @@ export interface AuthoringNodePhase {
 
 export interface AuthoringComponentPhase {
 	phase: 'authoring-component';
-	status: 'ready' | 'missing' | 'unknown';
-	component: 'hatch-cli';
-	version: null;
+	status: 'ready' | 'missing' | 'unknown' | 'invalid' | 'version-mismatch';
+	component: 'zpet-v2-assembler';
+	version: string | null;
 }
 
 export interface AuthoringImageInputPhase {

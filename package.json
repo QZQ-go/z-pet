@@ -14,7 +14,7 @@
     "dev:pet:agent:dcomp:solid": "node ops/launch-dev-pet.mjs dcomp-solid --isolated",
     "dev:pet:dcomp:flip": "node ops/launch-dev-pet.mjs dcomp-flip",
     "dev:pet:agent:dcomp:flip": "node ops/launch-dev-pet.mjs dcomp-flip --isolated",
-    "build": "npm run build:pi && tsc && vite build",
+    "build": "npm run build:pi && npm run build:authoring && tsc && vite build",
     "build:pi": "node ops/pi/build-runtime.mjs",
     "build:python": "node ops/authoring/prepare-python-runtime.mjs",
     "preview": "vite preview",

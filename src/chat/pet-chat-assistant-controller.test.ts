@@ -858,6 +858,55 @@ describe('assistant application tool host requests', () => {
     expect(root.querySelector('[data-assistant-host]')).toBeNull();
   });
 
+  it('shows the skill execution details and runs only after explicit confirmation', async () => {
+    const task = hostWaitingTask('skill_run', {
+      skillId: 'zpet-character-production',
+      entrypoint: 'scripts/assemble.py',
+      skillArgs: ['--config', 'config.json'],
+      resources: ['references/guide.md'],
+      skillRuntime: 'managed-python 3.12.16',
+      timeoutSecs: 120,
+    });
+    const request = task.hostRequest!;
+    const observe = vi.fn();
+    const runSkillRun = vi.fn(async (_request: unknown) => {});
+    const appTools = { observe, isHandled: vi.fn(() => false), decline: vi.fn(), runSkillRun };
+    const { root, controller } = mountWithTools(appTools, task);
+
+    await controller.refresh();
+
+    expect(root.textContent).toContain('执行 Skill 脚本「scripts/assemble.py」');
+    expect(root.textContent).toContain('Skill：zpet-character-production');
+    expect(root.textContent).toContain('参数：--config config.json');
+    expect(root.textContent).toContain('随行资源：references/guide.md');
+    expect(root.textContent).toContain('managed-python 3.12.16');
+    expect(root.querySelector('[data-assistant-host-confirm-skill-run]')?.textContent).toContain('确认执行');
+    expect(observe).toHaveBeenCalledTimes(1);
+    expect(runSkillRun).not.toHaveBeenCalled();
+
+    click(root, '[data-assistant-host-confirm-skill-run]');
+    await vi.waitFor(() => expect(runSkillRun).toHaveBeenCalledWith(request));
+  });
+
+  it('declines a skill execution request without running it and ignores its stale confirmation button', async () => {
+    const task = hostWaitingTask('skill_run', { skillId: 'zpet-character-production', entrypoint: 'scripts/assemble.py' });
+    const decline = vi.fn(async () => {});
+    const runSkillRun = vi.fn(async (_request: unknown) => {});
+    const appTools = { observe: vi.fn(), isHandled: vi.fn(() => false), decline, runSkillRun };
+    const { root, controller, set } = mountWithTools(appTools, task);
+
+    await controller.refresh();
+    const staleConfirm = root.querySelector<HTMLButtonElement>('[data-assistant-host-confirm-skill-run]')!;
+    click(root, '[data-assistant-host-decline]');
+    await vi.waitFor(() => expect(decline).toHaveBeenCalledWith(task.hostRequest));
+    expect(runSkillRun).not.toHaveBeenCalled();
+
+    set(fixture('pet-a', [{ ...task, status: 'running', hostRequest: null }]));
+    await controller.refresh();
+    staleConfirm.click();
+    expect(runSkillRun).not.toHaveBeenCalled();
+  });
+
   it('auto-executes an install host request without a confirmation card', async () => {
     const runInstall = vi.fn(async (_request: unknown, _options: unknown) => {});
     const observe = vi.fn();

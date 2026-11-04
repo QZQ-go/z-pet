@@ -4,7 +4,7 @@
   "version": "0.2.1",
   "identifier": "com.qzq.zpet",
   "build": {
-    "beforeDevCommand": "npm run build:pi && npm run dev",
+    "beforeDevCommand": "npm run build:pi && npm run build:authoring && npm run dev",
     "devUrl": "http://127.0.0.1:1420",
     "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"

@@ -1,7 +1,7 @@
 {
   "format": "zpet-production-skill-sync",
   "version": 1,
-  "productionVersion": 2,
+  "productionVersion": 3,
   "target": "app",
   "files": [
     {
@@ -118,10 +118,10 @@
     },
     {
       "path": "references/tools-app.md",
-      "sha256": "f1a009d68d074ea45809698c40c0693a5c8bfcc13b8842a3f5220ac83ee81528",
+      "sha256": "4fd8a305155348b719fd4918df40ca239d6882a944a840efa5e5d38ee08ed397",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools-app.md",
-        "sha256": "f1a009d68d074ea45809698c40c0693a5c8bfcc13b8842a3f5220ac83ee81528"
+        "sha256": "4fd8a305155348b719fd4918df40ca239d6882a944a840efa5e5d38ee08ed397"
       }
     },
     {
@@ -141,11 +141,19 @@
       }
     },
     {
+      "path": "scripts/assemble.py",
+      "sha256": "ba1ddf19b4bbb5c4993446f67fc6cd055beb24936121f2efd9ce02caced4a406",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/scripts/assemble.py",
+        "sha256": "ba1ddf19b4bbb5c4993446f67fc6cd055beb24936121f2efd9ce02caced4a406"
+      }
+    },
+    {
       "path": "SKILL.md",
-      "sha256": "2de64c66000c897393a6b9178f245253e67fe9b81fa7f272075c1f369d047bbb",
+      "sha256": "3f435c04a4ab314ed9a59db4ab3d4a01c60b97575ba0620b5910bd19e79f8361",
       "source": {
         "path": ".agents/skills/zpet-character-production/SKILL.md",
-        "sha256": "517531662bd26352c87a7805d05aae86e01aa6fcc36df8021f6ec21b7ae36604"
+        "sha256": "e7e5abc3f6d3c684d1379b91a8f5072778936eeed961f7eb2643c95bd115347e"
       }
     }
   ]

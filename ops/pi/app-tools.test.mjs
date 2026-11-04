@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { APP_TOOL_NAMES, APP_TOOL_CONTRACT_VERSION, APP_CAPABILITY, MAX_APP_TOOL_CALLS, MAX_SKILL_BODY_BYTES, appTools, validateAppToolArguments, validateAppToolResult, validateHatchInteractionProfile } from "./app-tools.mjs";
 import interactionFixture from "../../contracts/hatch-interaction-parity.v1.json" with { type: "json" };
-import authoringFixture from "../../contracts/authoring-readiness.v3.json" with { type: "json" };
+import authoringFixture from "../../contracts/authoring-readiness.v4.json" with { type: "json" };
 
 const HEX64 = "a".repeat(64);
 const skillLoadResult = (overrides = {}) => ({
@@ -333,5 +333,6 @@ describe("app tool declarations", () => {
     expect(APP_CAPABILITY).toContain("skills_read_reference");
     expect(APP_CAPABILITY).toContain("a $name token is optional");
     expect(APP_CAPABILITY).toContain("authoring_check");
+    expect(APP_CAPABILITY).toContain("pinned v2 assembler and canonical validator");
   });
 });

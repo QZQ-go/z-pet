@@ -103,7 +103,9 @@ describe('Pi runtime resource config', () => {
     // The managed Python runtime is prepared by an explicit build step and is
     // never committed; the tracked README keeps the resource mapping valid.
     expect(packageMetadata.scripts['build:python']).toBe('node ops/authoring/prepare-python-runtime.mjs');
-    expect(tauriConfig.build.beforeDevCommand).toBe('npm run build:pi && npm run dev');
+    expect(packageMetadata.scripts.build).toContain('npm run build:authoring');
+    expect(packageMetadata.scripts['build:authoring']).toBe('node ops/build-authoring-components.mjs');
+    expect(tauriConfig.build.beforeDevCommand).toBe('npm run build:pi && npm run build:authoring && npm run dev');
     expect(tauriConfig.build.beforeBuildCommand).toBe('npm run build');
     expect(tauriConfig.bundle.resources).toEqual({
       'resources/pi/': 'pi/',

@@ -1,7 +1,7 @@
 {
   "format": "zpet-production-skill-sync",
   "version": 1,
-  "productionVersion": 2,
+  "productionVersion": 3,
   "target": "core",
   "files": [
     {

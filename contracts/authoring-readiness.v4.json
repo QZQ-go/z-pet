@@ -1,0 +1,521 @@
+{
+  "format": "z-pet-authoring-readiness",
+  "version": 4,
+  "description": "Staged readiness contract for the in-app pet authoring pipeline (ZP-2026-0158 slices A/B/C/D). Shared by the Node worker, the native Rust broker and the renderer projection. Read-only facts only: no generation probe, no dependency install, no secret material, no filesystem paths. v4 ships the pinned v2 assembler; v3 delivers the app-managed Python runtime, so runtime-managed-python gains a real ready status backed by the build manifest; v2 made image-input route-aware, and v1 remains historical.",
+  "authoringSkillId": "builtin/zpet-character-production",
+  "statusVocabulary": [
+    "ready",
+    "missing",
+    "not-ready",
+    "invalid",
+    "unknown",
+    "version-mismatch",
+    "not-configured",
+    "configured",
+    "unsupported"
+  ],
+  "phases": [
+    {
+      "phase": "skill",
+      "description": "The builtin authoring skill is discovered in the registry snapshot, readable and pinned to a fingerprint revision.",
+      "allowedStatuses": [
+        "ready",
+        "missing",
+        "not-ready",
+        "unknown"
+      ],
+      "fields": {
+        "skillId": "constant builtin/zpet-character-production",
+        "fingerprint": "64-char hex revision when ready, otherwise null"
+      }
+    },
+    {
+      "phase": "runtime-managed-python",
+      "description": "App-managed Python runtime for authoring scripts, resolved from the delivered resource manifest (pinned CPython line) with its executable present. A system interpreter never satisfies this phase, and ready is never claimed without a version fact.",
+      "allowedStatuses": [
+        "ready",
+        "missing",
+        "unknown",
+        "version-mismatch"
+      ],
+      "fields": {
+        "version": "bounded version string; required when ready, otherwise null or the declared version"
+      }
+    },
+    {
+      "phase": "runtime-node",
+      "description": "The private Node runtime the app ships for Pi and canonical package checks, verified against the runtime manifest without spawning a process.",
+      "allowedStatuses": [
+        "ready",
+        "missing",
+        "unknown",
+        "version-mismatch"
+      ],
+      "fields": {
+        "version": "bounded version string when known, otherwise null",
+        "source": "bundled or explicit, null when not located"
+      }
+    },
+    {
+      "phase": "authoring-component",
+      "description": "Pinned v2 .zpet assembler and canonical validator verified from the bundled component manifest and file hashes; no external CLI or PATH lookup is used.",
+      "allowedStatuses": [
+        "ready",
+        "missing",
+        "unknown",
+        "invalid",
+        "version-mismatch"
+      ],
+      "fields": {
+        "component": "constant zpet-v2-assembler",
+        "version": "0.1.0 when ready; observed component version when version-mismatch; otherwise null"
+      }
+    },
+    {
+      "phase": "image-input",
+      "description": "Whether assistant turns can carry images together with tool calls on the current routes. Every v6 wire format accepts bounded image parts alongside application tools (ZP-2026-0158 D), so the status follows the Pi transport switch: ready when the assistant transport is enabled, unsupported when it is off.",
+      "allowedStatuses": [
+        "ready",
+        "unsupported"
+      ],
+      "fields": {}
+    },
+    {
+      "phase": "image-provider",
+      "description": "Generation provider configuration presence. credentialPresent only proves stored configuration exists; it is not an auth, reachability or quota check.",
+      "allowedStatuses": [
+        "configured",
+        "not-configured",
+        "unknown"
+      ],
+      "fields": {
+        "credentialPresent": "boolean"
+      }
+    }
+  ],
+  "resultExample": {
+    "ok": true,
+    "code": "ok",
+    "readinessVersion": 4,
+    "phases": [
+      {
+        "phase": "skill",
+        "status": "ready",
+        "skillId": "builtin/zpet-character-production",
+        "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "phase": "runtime-managed-python",
+        "status": "ready",
+        "version": "3.12.16"
+      },
+      {
+        "phase": "runtime-node",
+        "status": "ready",
+        "version": "v24.21.0",
+        "source": "bundled"
+      },
+      {
+        "phase": "authoring-component",
+        "status": "missing",
+        "component": "zpet-v2-assembler",
+        "version": null
+      },
+      {
+        "phase": "image-input",
+        "status": "ready"
+      },
+      {
+        "phase": "image-provider",
+        "status": "not-configured",
+        "credentialPresent": false
+      }
+    ]
+  },
+  "invalidResults": [
+    {
+      "id": "unknown-status-vocabulary",
+      "reason": "phase status must come from the frozen vocabulary",
+      "result": {
+        "ok": true,
+        "code": "ok",
+        "readinessVersion": 4,
+        "phases": [
+          {
+            "phase": "skill",
+            "status": "broken",
+            "skillId": "builtin/zpet-character-production",
+            "fingerprint": null
+          },
+          {
+            "phase": "runtime-managed-python",
+            "status": "ready",
+            "version": "3.12.16"
+          },
+          {
+            "phase": "runtime-node",
+            "status": "ready",
+            "version": "v24.21.0",
+            "source": "bundled"
+          },
+          {
+            "phase": "authoring-component",
+            "status": "missing",
+            "component": "zpet-v2-assembler",
+            "version": null
+          },
+          {
+            "phase": "image-input",
+            "status": "ready"
+          },
+          {
+            "phase": "image-provider",
+            "status": "not-configured",
+            "credentialPresent": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "missing-phase",
+      "reason": "all six phases are mandatory and ordered",
+      "result": {
+        "ok": true,
+        "code": "ok",
+        "readinessVersion": 4,
+        "phases": [
+          {
+            "phase": "skill",
+            "status": "ready",
+            "skillId": "builtin/zpet-character-production",
+            "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "phase": "runtime-managed-python",
+            "status": "ready",
+            "version": "3.12.16"
+          },
+          {
+            "phase": "runtime-node",
+            "status": "ready",
+            "version": "v24.21.0",
+            "source": "bundled"
+          },
+          {
+            "phase": "authoring-component",
+            "status": "missing",
+            "component": "zpet-v2-assembler",
+            "version": null
+          },
+          {
+            "phase": "image-provider",
+            "status": "not-configured",
+            "credentialPresent": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "extra-phase-field",
+      "reason": "phases carry only their frozen fields; paths never enter the result",
+      "result": {
+        "ok": true,
+        "code": "ok",
+        "readinessVersion": 4,
+        "phases": [
+          {
+            "phase": "skill",
+            "status": "ready",
+            "skillId": "builtin/zpet-character-production",
+            "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "path": "/Applications/z-pet.app/Resources/skills"
+          },
+          {
+            "phase": "runtime-managed-python",
+            "status": "ready",
+            "version": "3.12.16"
+          },
+          {
+            "phase": "runtime-node",
+            "status": "ready",
+            "version": "v24.21.0",
+            "source": "bundled"
+          },
+          {
+            "phase": "authoring-component",
+            "status": "missing",
+            "component": "zpet-v2-assembler",
+            "version": null
+          },
+          {
+            "phase": "image-input",
+            "status": "ready"
+          },
+          {
+            "phase": "image-provider",
+            "status": "not-configured",
+            "credentialPresent": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "fingerprint-without-ready",
+      "reason": "a non-ready skill phase must not pin a revision",
+      "result": {
+        "ok": true,
+        "code": "ok",
+        "readinessVersion": 4,
+        "phases": [
+          {
+            "phase": "skill",
+            "status": "missing",
+            "skillId": "builtin/zpet-character-production",
+            "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "phase": "runtime-managed-python",
+            "status": "ready",
+            "version": "3.12.16"
+          },
+          {
+            "phase": "runtime-node",
+            "status": "ready",
+            "version": "v24.21.0",
+            "source": "bundled"
+          },
+          {
+            "phase": "authoring-component",
+            "status": "missing",
+            "component": "zpet-v2-assembler",
+            "version": null
+          },
+          {
+            "phase": "image-input",
+            "status": "ready"
+          },
+          {
+            "phase": "image-provider",
+            "status": "not-configured",
+            "credentialPresent": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "wrong-skill-identity",
+      "reason": "the checked authoring skill identity is frozen",
+      "result": {
+        "ok": true,
+        "code": "ok",
+        "readinessVersion": 4,
+        "phases": [
+          {
+            "phase": "skill",
+            "status": "ready",
+            "skillId": "builtin/other-skill",
+            "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "phase": "runtime-managed-python",
+            "status": "ready",
+            "version": "3.12.16"
+          },
+          {
+            "phase": "runtime-node",
+            "status": "ready",
+            "version": "v24.21.0",
+            "source": "bundled"
+          },
+          {
+            "phase": "authoring-component",
+            "status": "missing",
+            "component": "zpet-v2-assembler",
+            "version": null
+          },
+          {
+            "phase": "image-input",
+            "status": "ready"
+          },
+          {
+            "phase": "image-provider",
+            "status": "not-configured",
+            "credentialPresent": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "system-node-source",
+      "reason": "runtime-node only reports the app-owned runtime, never a system interpreter",
+      "result": {
+        "ok": true,
+        "code": "ok",
+        "readinessVersion": 4,
+        "phases": [
+          {
+            "phase": "skill",
+            "status": "ready",
+            "skillId": "builtin/zpet-character-production",
+            "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "phase": "runtime-managed-python",
+            "status": "ready",
+            "version": "3.12.16"
+          },
+          {
+            "phase": "runtime-node",
+            "status": "ready",
+            "version": "v22.0.0",
+            "source": "system"
+          },
+          {
+            "phase": "authoring-component",
+            "status": "missing",
+            "component": "zpet-v2-assembler",
+            "version": null
+          },
+          {
+            "phase": "image-input",
+            "status": "ready"
+          },
+          {
+            "phase": "image-provider",
+            "status": "not-configured",
+            "credentialPresent": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "managed-python-ready-without-version",
+      "reason": "ready must be backed by the version fact read from the runtime manifest",
+      "result": {
+        "ok": true,
+        "code": "ok",
+        "readinessVersion": 4,
+        "phases": [
+          {
+            "phase": "skill",
+            "status": "ready",
+            "skillId": "builtin/zpet-character-production",
+            "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "phase": "runtime-managed-python",
+            "status": "ready",
+            "version": null
+          },
+          {
+            "phase": "runtime-node",
+            "status": "ready",
+            "version": "v24.21.0",
+            "source": "bundled"
+          },
+          {
+            "phase": "authoring-component",
+            "status": "missing",
+            "component": "zpet-v2-assembler",
+            "version": null
+          },
+          {
+            "phase": "image-input",
+            "status": "ready"
+          },
+          {
+            "phase": "image-provider",
+            "status": "not-configured",
+            "credentialPresent": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "image-input-off-vocabulary-status",
+      "reason": "v2 image-input only reports ready or unsupported; other statuses stay reserved",
+      "result": {
+        "ok": true,
+        "code": "ok",
+        "readinessVersion": 4,
+        "phases": [
+          {
+            "phase": "skill",
+            "status": "ready",
+            "skillId": "builtin/zpet-character-production",
+            "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "phase": "runtime-managed-python",
+            "status": "ready",
+            "version": "3.12.16"
+          },
+          {
+            "phase": "runtime-node",
+            "status": "ready",
+            "version": "v24.21.0",
+            "source": "bundled"
+          },
+          {
+            "phase": "authoring-component",
+            "status": "missing",
+            "component": "zpet-v2-assembler",
+            "version": null
+          },
+          {
+            "phase": "image-input",
+            "status": "not-configured"
+          },
+          {
+            "phase": "image-provider",
+            "status": "not-configured",
+            "credentialPresent": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "assembler-ready-without-version",
+      "reason": "a ready authoring component must carry the verified component version",
+      "result": {
+        "ok": true,
+        "code": "ok",
+        "readinessVersion": 4,
+        "phases": [
+          {
+            "phase": "skill",
+            "status": "missing",
+            "skillId": "builtin/zpet-character-production",
+            "fingerprint": null
+          },
+          {
+            "phase": "runtime-managed-python",
+            "status": "missing",
+            "version": null
+          },
+          {
+            "phase": "runtime-node",
+            "status": "missing",
+            "version": null,
+            "source": null
+          },
+          {
+            "phase": "authoring-component",
+            "status": "ready",
+            "component": "zpet-v2-assembler",
+            "version": null
+          },
+          {
+            "phase": "image-input",
+            "status": "unsupported"
+          },
+          {
+            "phase": "image-provider",
+            "status": "not-configured",
+            "credentialPresent": false
+          }
+        ]
+      }
+    }
+  ]
+}
