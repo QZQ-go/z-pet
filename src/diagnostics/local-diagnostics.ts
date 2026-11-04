@@ -596,14 +596,24 @@ export interface DiagnosticsSinkHealth {
 function isDiagnosticsListOutcome(
 	value: unknown,
 ): value is NativeDiagnosticsListOutcome {
-	const candidate = value as Partial<NativeDiagnosticsListOutcome>;
+	const candidate = value as {
+		events?: unknown;
+		coverage?: Partial<DiagnosticsListCoverage> | null;
+	};
+	const coverage = candidate?.coverage;
 
 	return (
 		typeof candidate === "object" &&
 		candidate !== null &&
 		Array.isArray(candidate.events) &&
-		typeof candidate.coverage === "object" &&
-		candidate.coverage !== null
+		typeof coverage === "object" &&
+		coverage !== null &&
+		typeof coverage.requestedLimit === "number" &&
+		typeof coverage.returnedCount === "number" &&
+		typeof coverage.availableCount === "number" &&
+		typeof coverage.sqliteAvailable === "boolean" &&
+		typeof coverage.fallbackBuffered === "number" &&
+		typeof coverage.truncated === "boolean"
 	);
 }
 

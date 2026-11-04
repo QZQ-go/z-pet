@@ -8,7 +8,7 @@ import type {
 	NativeRuntimeContext,
 } from "./local-diagnostics";
 import type { AiChatTraceEvent } from "../chat/pet-chat-observability";
-import type { ConsoleSavedAiConfigurationDiagnostics } from "./local-diagnostics-copy";
+import type { ConsoleSavedAiConfigurationDiagnostics } from "./local-diagnostics-report";
 
 function isNativeRuntimeSummary(value: unknown): value is NativeRuntimeSummary {
 	const candidate = value as Partial<NativeRuntimeSummary>;
@@ -137,7 +137,9 @@ export interface AssembleDiagnosticReportInput {
 	retentionStatus: DiagnosticsRetentionStatus | { status: "unavailable" } | null;
 	rendererStorageAvailable: boolean | null;
 	chatTraceEvents: readonly AiChatTraceEvent[];
+	chatTraceStatus?: "ok" | "unavailable";
 	aiFailureDiagnostics: readonly unknown[];
+	aiFailureDiagnosticsStatus?: "ok" | "unavailable";
 	aiConnectionDiagnostic: unknown;
 	savedConfigurationDiagnostics: ConsoleSavedAiConfigurationDiagnostics | null;
 	baseNotes?: readonly string[];
@@ -159,8 +161,18 @@ export function assembleDiagnosticReport(
 			},
 			{
 				source: "native-merged-list",
-				available: !input.nativeListFailed,
-				reason: input.nativeListFailed ? "native-list-unavailable" : undefined,
+				available:
+					!input.nativeListFailed &&
+					(input.nativeCoverage === undefined ||
+						input.nativeCoverage.sqliteAvailable ||
+						input.nativeEvents.length > 0),
+				reason:
+					input.nativeListFailed ||
+					(input.nativeCoverage !== undefined &&
+						!input.nativeCoverage.sqliteAvailable &&
+						input.nativeEvents.length === 0)
+						? "native-list-unavailable"
+						: undefined,
 				returnedCount: input.nativeEvents.length,
 			},
 			{
@@ -178,8 +190,46 @@ export function assembleDiagnosticReport(
 			},
 			{
 				source: "retention-status",
-				available: input.retentionStatus !== null,
-				reason: input.retentionStatus === null ? "retention-unavailable" : undefined,
+				available:
+					input.retentionStatus !== null &&
+					!("status" in input.retentionStatus && input.retentionStatus.status === "unavailable"),
+				reason:
+					input.retentionStatus === null ||
+					("status" in input.retentionStatus && input.retentionStatus.status === "unavailable")
+						? "retention-unavailable"
+						: undefined,
+			},
+			{
+				source: "ai-chat-trace",
+				available: (input.chatTraceStatus ?? "ok") === "ok",
+				reason:
+					input.chatTraceStatus === "unavailable"
+						? "ai-chat-trace-unavailable"
+						: undefined,
+				returnedCount: input.chatTraceEvents.length,
+			},
+			{
+				source: "ai-failure-summaries",
+				available: (input.aiFailureDiagnosticsStatus ?? "ok") === "ok",
+				reason:
+					input.aiFailureDiagnosticsStatus === "unavailable"
+						? "ai-failure-summary-unavailable"
+						: undefined,
+				returnedCount: input.aiFailureDiagnostics.length,
+			},
+			{
+				source: "ai-connection-diagnostic",
+				available: true,
+				returnedCount: input.aiConnectionDiagnostic === null ? 0 : 1,
+			},
+			{
+				source: "saved-ai-configurations",
+				available: input.savedConfigurationDiagnostics?.status !== "unavailable",
+				reason:
+					input.savedConfigurationDiagnostics?.status === "unavailable"
+						? "saved-ai-configuration-unavailable"
+						: undefined,
+				returnedCount: input.savedConfigurationDiagnostics?.items.length ?? 0,
 			},
 		],
 		nativeList: input.nativeCoverage,
@@ -188,7 +238,16 @@ export function assembleDiagnosticReport(
 
 	const notes = [...(input.baseNotes ?? [])];
 	if (input.nativeListFailed) {
-		notes.push("native 事件读取失败：本报告仅含 renderer 侧信息。");
+		notes.push("native 事件读取失败；报告仅保留其他可用来源。");
+	}
+	if (input.aiFailureDiagnosticsStatus === "unavailable") {
+		notes.push("AI 失败摘要不可用；聊天正文未纳入诊断报告。");
+	}
+	if (input.chatTraceStatus === "unavailable") {
+		notes.push("AI 动作摘要不可用；聊天正文未纳入诊断报告。");
+	}
+	if (input.savedConfigurationDiagnostics?.status === "unavailable") {
+		notes.push("已保存连接摘要不可用。");
 	}
 	if (
 		input.retentionStatus !== null &&
@@ -253,7 +312,7 @@ export function assembleDiagnosticReport(
 		},
 		ai: {
 			chatTrace: {
-				status: "ok",
+				status: input.chatTraceStatus ?? "ok",
 				eventCount: input.chatTraceEvents.length,
 				events: [...input.chatTraceEvents],
 			},

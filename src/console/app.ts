@@ -1,4 +1,5 @@
 import type { AiCredentialStore } from "../ai/ai-credential-store";
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import {
 	createBrowserLocalAiPersistenceOutcome,
 	type AiPersistenceBootstrapHandle,
@@ -11,10 +12,6 @@ import {
 import {
 	createConversationStoreFromPetChatHistoryStore,
 } from "../chat/conversation-history-store-adapter";
-import {
-	createConversationTauriSqliteDriver,
-	createConversationTauriSqliteStore,
-} from "../chat/conversation-tauri-sqlite-store";
 import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 import {
 	createStoragePetChatHistoryStore,
@@ -80,14 +77,17 @@ import {
 	type PetSuitePackageImporter,
 } from "./suite-package-actions";
 import {
-	createConsoleDiagnosticReportCopy,
-} from "../diagnostics/local-diagnostics-copy";
+	createConsoleDiagnosticReport,
+} from "../diagnostics/local-diagnostics-report";
+import {
+	saveDiagnosticReportFile,
+	type SaveDiagnosticReportResult,
+} from "../diagnostics/diagnostic-report-export";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import {
 	acknowledgePreviousRunNotice,
 	readPreviousRunNotice,
 } from "../diagnostics/diagnostic-report-export";
-import { createDiagnosticReportPanel } from "./diagnostic-report-panel";
 import { createSavedAiConfigurationDiagnostics } from "./ai-settings";
 import { createDefaultAiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import { hasAddedAiChatModel } from "../ai/ai-first-run-setup";
@@ -128,6 +128,7 @@ interface MountPetConsoleAppOptions {
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
 	aiAuthStatusRunner?: PetConsoleAiAuthStatusRunner;
 	aiFailureDiagnosticsProvider?: () => Promise<readonly AiFailureDiagnosticSummary[]>;
+	diagnosticReportSaver?: (reportJson: string) => Promise<SaveDiagnosticReportResult>;
 	bundledGalleryItems?: readonly BundledSystemGalleryItem[];
 	suitePackageExporter?: PetSuitePackageExporter;
 	suitePackageImporter?: PetSuitePackageImporter;
@@ -157,11 +158,9 @@ async function createDefaultAiFailureDiagnosticsProvider(
 	storage: Pick<Storage, "getItem" | "setItem" | "removeItem">,
 ): Promise<readonly AiFailureDiagnosticSummary[]> {
 	if (hasTauriRuntime()) {
-		const driver = createConversationTauriSqliteDriver();
-		await driver.initialize();
-		return createConversationTauriSqliteStore(driver).getAiFailureDiagnostics({
-			limit: 10,
-		});
+		return tauriInvoke<AiFailureDiagnosticSummary[]>(
+			"diagnostics_get_ai_failure_summaries",
+		);
 	}
 
 	return createConversationStoreFromPetChatHistoryStore(
@@ -181,6 +180,7 @@ export async function mountPetConsoleApp(
 		aiModelDiscoverer: aiModelDiscovererOption,
 		aiAuthStatusRunner: aiAuthStatusRunnerOption,
 		aiFailureDiagnosticsProvider,
+		diagnosticReportSaver = (json) => saveDiagnosticReportFile(json),
 		bundledGalleryItems = [],
 		suitePackageExporter = createDefaultSuitePackageExporter(),
 		suitePackageImporter = createDefaultSuitePackageImporter(),
@@ -254,7 +254,6 @@ export async function mountPetConsoleApp(
 	let aiPersistenceFailureReason: string | undefined;
 	let aiWiring: ReturnType<typeof resolveConsoleAiSettingsWiring> | undefined;
 	let consoleDisposed = false;
-	const diagnosticPanelControllers: Array<ReturnType<typeof createDiagnosticReportPanel>> = [];
 	let aiSettingsMounted = false;
 	let aiSettingsRenderQueued = false;
 	let unsubscribeAiSettings: (() => void) | undefined;
@@ -593,7 +592,7 @@ export async function mountPetConsoleApp(
 			},
 		});
 
-		mountLocalDiagnosticCopyAction();
+		mountLocalDiagnosticExportAction();
 		restoreAiOverviewUiPosition(root, aiOverviewPosition);
 		mountLicenseNoticesAction();
 		mountAppUpdateActions();
@@ -649,53 +648,94 @@ export async function mountPetConsoleApp(
 		});
 	}
 
-	function mountLocalDiagnosticCopyAction(): void {
-		const copyAction = root.querySelector<HTMLButtonElement>(
-			"[data-local-diagnostic-copy]",
+	function mountLocalDiagnosticExportAction(): void {
+		const exportAction = root.querySelector<HTMLButtonElement>(
+			"[data-local-diagnostic-export]",
 		);
-		const saveAction = root.querySelector<HTMLButtonElement>(
-			"[data-local-diagnostic-save]",
-		);
+		let exporting = false;
 
 		const buildReport = async (): Promise<string> => {
 			const provider = aiFailureDiagnosticsProvider
 				?? (() => createDefaultAiFailureDiagnosticsProvider(preferencesStorage));
-			const aiFailureDiagnostics = await provider();
+			let aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] = [];
+			let aiFailureDiagnosticsStatus: "ok" | "unavailable" = "ok";
+			try {
+				aiFailureDiagnostics = await provider();
+			} catch {
+				aiFailureDiagnosticsStatus = "unavailable";
+			}
 
-			return createConsoleDiagnosticReportCopy("console", {
+			return createConsoleDiagnosticReport("console", {
 				aiConnectionDiagnostic:
 					aiSettingsState.getSnapshot().aiConnectionDiagnostic,
 				aiFailureDiagnostics: [...aiFailureDiagnostics],
-				savedConfigurationDiagnostics: createSavedAiConfigurationDiagnostics({
-					aiConfigurations: aiSettingsStore?.getConfigurations() ?? [],
-					aiCredentialStore: aiCredentialStore ?? {
-						getCredential: () => undefined,
-						setCredential: () => undefined,
-						deleteCredential: () => undefined,
-						getCredentialStatus: () => ({ status: "missing" }),
-						getSnapshot: () => ({}),
-					},
-				}),
+				aiFailureDiagnosticsStatus,
+				savedConfigurationDiagnostics: (() => {
+					try {
+						return createSavedAiConfigurationDiagnostics({
+							aiConfigurations: aiSettingsStore?.getConfigurations() ?? [],
+							aiCredentialStore: aiCredentialStore ?? {
+								getCredential: () => undefined,
+								setCredential: () => undefined,
+								deleteCredential: () => undefined,
+								getCredentialStatus: () => ({ status: "missing" }),
+								getSnapshot: () => ({}),
+							},
+						});
+					} catch {
+						return {
+							status: "unavailable" as const,
+							items: [],
+							notes: ["已保存连接摘要不可用。"],
+						};
+					}
+				})(),
 			});
 		};
 
-		// 共享确认面板：复制与保存先展示同一份冻结快照（来源、coverage、
-		// 低敏说明），再由用户选择复制 / 保存 / 取消（ZP-2026-0162 §7.2）。
-		if (copyAction || saveAction) {
-			const panel = createDiagnosticReportPanel({
-				generateReport: buildReport,
-				copyToClipboard: (text) => {
-					const clipboard = navigator.clipboard;
-					if (!clipboard?.writeText) {
-						return Promise.reject(new Error("clipboard-unavailable"));
+		if (exportAction) {
+			exportAction.addEventListener("click", () => {
+				if (exporting) return;
+				exporting = true;
+				exportAction.disabled = true;
+				void (async () => {
+					try {
+						const reportJson = await buildReport();
+						const result = await diagnosticReportSaver(reportJson);
+						if (result.status === "cancelled") return;
+						if (
+							result.status === "failed" &&
+							result.reason === "save-dialog-unavailable" &&
+							!hasTauriRuntime()
+						) {
+							toastController.show({
+								title: "系统保存不可用",
+								message: "当前环境无法使用系统保存对话框。请在桌面应用中导出。",
+								tone: "neutral",
+							});
+							return;
+						}
+						if (result.status === "saved") {
+							toastController.show({
+								title: "诊断报告已导出",
+								message: "文件已保存到所选位置。",
+								tone: "success",
+							});
+							return;
+						}
+						throw new Error("diagnostic-report-save-failed");
+					} catch {
+						toastController.show({
+							title: "诊断报告导出失败",
+							message: "无法生成或保存报告，请重试。",
+							tone: "neutral",
+						});
+					} finally {
+						exporting = false;
+						exportAction.disabled = false;
 					}
-					return clipboard.writeText(text);
-				},
-				toastController,
+				})();
 			});
-			diagnosticPanelControllers.push(panel);
-			copyAction?.addEventListener("click", () => panel.open(copyAction));
-			saveAction?.addEventListener("click", () => panel.open(saveAction!));
 		}
 
 		// 上次异常运行的非阻断提示：按上次 runId 去重，不在每个窗口重复
@@ -782,10 +822,6 @@ export async function mountPetConsoleApp(
 	return () => {
 		consoleDisposed = true;
 		refreshSpaceManagement = undefined;
-		for (const panel of diagnosticPanelControllers) {
-			panel.dispose();
-		}
-		diagnosticPanelControllers.length = 0;
 		unsubscribeAiSettings?.();
 		spaceManagementBinding?.abort();
 		windowShell.destroy();

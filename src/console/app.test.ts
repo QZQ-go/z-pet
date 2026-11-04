@@ -21,19 +21,21 @@ import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
 import * as runtimeEnvironment from "../pet-app/runtime-environment";
 
 const {
-	createConsoleDiagnosticReportCopyMock,
+	createConsoleDiagnosticReportMock,
+	tauriInvokeMock,
 	toastControllerShowMock,
 	createPetConsoleToastControllerMock,
 	toastControllerDestroyMock,
 } = vi.hoisted(() => {
-	const createConsoleDiagnosticReportCopyMock = vi.fn(() =>
+	const createConsoleDiagnosticReportMock = vi.fn(() =>
 		Promise.resolve("{}"),
 	);
 	const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
 	const toastControllerDestroyMock = vi.fn();
 
 	return {
-		createConsoleDiagnosticReportCopyMock,
+		createConsoleDiagnosticReportMock,
+		tauriInvokeMock: vi.fn(),
 		toastControllerShowMock,
 		createPetConsoleToastControllerMock: vi.fn(() => ({
 			show: toastControllerShowMock,
@@ -45,25 +47,22 @@ const {
 	};
 });
 
+vi.mock("@tauri-apps/api/core", () => ({ invoke: tauriInvokeMock }));
+
 vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
 
-vi.mock("../diagnostics/local-diagnostics-copy", () => ({
-	createConsoleDiagnosticReportCopy: createConsoleDiagnosticReportCopyMock,
-	createConsoleLocalDiagnosticSummary: () => ({
-		copyText: "",
-		eventCount: 0,
-		nativeStatus: "unknown",
-		databaseStatus: "unknown",
-	}),
+vi.mock("../diagnostics/local-diagnostics-report", () => ({
+	createConsoleDiagnosticReport: createConsoleDiagnosticReportMock,
 }));
 
 describe("console app", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
-		createConsoleDiagnosticReportCopyMock.mockClear();
+		createConsoleDiagnosticReportMock.mockClear();
+		tauriInvokeMock.mockReset();
 		toastControllerShowMock.mockClear();
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerDestroyMock.mockClear();
@@ -1153,11 +1152,8 @@ describe("console app", () => {
 	it("exports one unified diagnostic report from the advanced section", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const writeText = vi.fn<(text: string) => Promise<void>>(() =>
-			Promise.resolve(),
-		);
-		vi.stubGlobal("navigator", { clipboard: { writeText } });
+		vi.stubGlobal("localStorage", storage);
+		const saveReport = vi.fn(async () => ({ status: "saved" as const, path: "/tmp/report.json" }));
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			serviceName: "Local endpoint",
@@ -1185,6 +1181,7 @@ describe("console app", () => {
 			storage,
 			aiSettingsStore,
 			aiCredentialStore,
+			diagnosticReportSaver: saveReport,
 			aiFailureDiagnosticsProvider: async () => {
 				aiFailureDiagnosticsRequestCount += 1;
 				return [
@@ -1260,26 +1257,24 @@ describe("console app", () => {
 
 			expect(aiFailureDiagnosticsRequestCount).toBe(0);
 
-			root.querySelector<HTMLButtonElement>("[data-local-diagnostic-copy]")?.click();
-			// 共享确认面板（ZP-2026-0162 §7.2）：先展示冻结快照，再由用户
-			// 在面板中选择复制。
-			await vi.waitFor(() => {
-				expect(document.querySelector("[data-diagnostic-panel-copy]")).not.toBeNull();
-			});
-			await vi.waitFor(() => {
-				expect(
-					(document.querySelector("[data-diagnostic-panel-copy]") as HTMLButtonElement)
-						.disabled,
-				).toBe(false);
-			});
-			expect(document.querySelector(".pet-diagnostic-panel-note")?.textContent)
-				.toContain("低敏摘要");
-			(document.querySelector("[data-diagnostic-panel-copy]") as HTMLButtonElement).click();
+		const diagnosticButtons = advancedWorkspace?.querySelectorAll<HTMLButtonElement>(
+			"[data-local-diagnostic-copy], [data-local-diagnostic-save], [data-local-diagnostic-export]",
+		);
+		expect(diagnosticButtons).toHaveLength(1);
+		const exportButton = diagnosticButtons?.[0];
+		expect(exportButton?.textContent?.trim()).toBe("导出诊断报告");
+		expect(advancedWorkspace?.textContent).toContain("导出本机诊断摘要，用于排查问题；不会自动上传。");
+		expect(advancedWorkspace?.querySelector("[role=dialog]")).toBeNull();
+		expect(advancedWorkspace?.textContent).not.toContain("复制诊断报告");
+		expect(advancedWorkspace?.textContent).not.toContain("保存诊断报告");
+		exportButton?.click();
+		expect(exportButton?.disabled).toBe(true);
 		await vi.waitFor(() => {
-			expect(createConsoleDiagnosticReportCopyMock).toHaveBeenCalledTimes(1);
+			expect(createConsoleDiagnosticReportMock).toHaveBeenCalledTimes(1);
 		});
+		await vi.waitFor(() => expect(saveReport).toHaveBeenCalledTimes(1));
 
-		expect(createConsoleDiagnosticReportCopyMock).toHaveBeenCalledWith(
+		expect(createConsoleDiagnosticReportMock).toHaveBeenCalledWith(
 			"console",
 			expect.objectContaining({
 				aiFailureDiagnostics: [
@@ -1304,19 +1299,135 @@ describe("console app", () => {
 						}),
 					],
 				}),
+				aiFailureDiagnosticsStatus: "ok",
 			}),
 		);
 		expect(aiFailureDiagnosticsRequestCount).toBe(1);
-		expect(writeText).toHaveBeenCalledWith("{}");
+		expect(saveReport).toHaveBeenCalledWith("{}");
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "诊断报告已复制",
-			message: "已将脱敏报告复制到剪贴板。",
+			title: "诊断报告已导出",
+			message: "文件已保存到所选位置。",
 			tone: "success",
 		});
-			// 复制后面板关闭。
-			await vi.waitFor(() => {
-				expect(document.querySelector("[data-diagnostic-panel-copy]")).toBeNull();
-			});
+		expect(exportButton?.disabled).toBe(false);
+	});
+
+	it("uses the read-only Tauri AI summary command without initializing chat storage", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		tauriInvokeMock.mockImplementation(async (command: string) => {
+			if (command === "diagnostics_get_ai_failure_summaries") {
+				return [{ errorCode: "model-unavailable", count: 1, latestCreatedAt: "2026-11-03T00:00:00Z" }];
+			}
+			if (command === "diagnostics_get_runtime_summary") return { previousRun: null };
+			return undefined;
+		});
+		const saveReport = vi.fn(async () => ({ status: "cancelled" as const }));
+
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			diagnosticReportSaver: saveReport,
+		});
+
+		vi.stubGlobal("__TAURI_INTERNALS__", {});
+		root.querySelector<HTMLButtonElement>("[data-local-diagnostic-export]")?.click();
+		await vi.waitFor(() => expect(saveReport).toHaveBeenCalledTimes(1));
+		expect(tauriInvokeMock).toHaveBeenCalledWith("diagnostics_get_ai_failure_summaries");
+		expect(tauriInvokeMock).not.toHaveBeenCalledWith("initialize_chat_database");
+		expect(tauriInvokeMock).not.toHaveBeenCalledWith("chat_get_ai_failure_diagnostics", expect.anything());
+		expect(createConsoleDiagnosticReportMock).toHaveBeenCalledWith(
+			"console",
+			expect.objectContaining({
+				aiFailureDiagnostics: [expect.objectContaining({ errorCode: "model-unavailable" })],
+				aiFailureDiagnosticsStatus: "ok",
+			}),
+		);
+		expect(toastControllerShowMock).not.toHaveBeenCalled();
+	});
+
+	it("keeps export retryable after cancellation and save failure", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const saveReport = vi.fn()
+			.mockResolvedValueOnce({ status: "cancelled" as const })
+			.mockResolvedValueOnce({ status: "failed" as const, reason: "save-rename-failed" });
+
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			diagnosticReportSaver: saveReport,
+			aiFailureDiagnosticsProvider: async () => {
+				throw new Error("private failure detail");
+			},
+		});
+
+		const exportButton = root.querySelector<HTMLButtonElement>("[data-local-diagnostic-export]")!;
+		exportButton.click();
+		await vi.waitFor(() => expect(saveReport).toHaveBeenCalledTimes(1));
+		expect(toastControllerShowMock).not.toHaveBeenCalled();
+		expect(exportButton.disabled).toBe(false);
+		expect(createConsoleDiagnosticReportMock).toHaveBeenCalledWith(
+			"console",
+			expect.objectContaining({ aiFailureDiagnostics: [], aiFailureDiagnosticsStatus: "unavailable" }),
+		);
+
+		exportButton.click();
+		await vi.waitFor(() => expect(saveReport).toHaveBeenCalledTimes(2));
+		expect(exportButton.disabled).toBe(false);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "诊断报告导出失败",
+			message: "无法生成或保存报告，请重试。",
+			tone: "neutral",
+		});
+	});
+
+	it("explains when browser mode has no system save dialog", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			diagnosticReportSaver: async () => ({ status: "failed", reason: "save-dialog-unavailable" }),
+		});
+
+		root.querySelector<HTMLButtonElement>("[data-local-diagnostic-export]")?.click();
+		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "系统保存不可用",
+			message: "当前环境无法使用系统保存对话框。请在桌面应用中导出。",
+			tone: "neutral",
+		}));
+	});
+
+	it("keeps desktop system dialog failures retryable without browser guidance", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			diagnosticReportSaver: async () => ({ status: "failed", reason: "save-dialog-unavailable" }),
+		});
+
+		vi.stubGlobal("__TAURI_INTERNALS__", {});
+		root.querySelector<HTMLButtonElement>("[data-local-diagnostic-export]")?.click();
+		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "诊断报告导出失败",
+			message: "无法生成或保存报告，请重试。",
+			tone: "neutral",
+		}));
+		expect(toastControllerShowMock).not.toHaveBeenCalledWith(expect.objectContaining({
+			title: "系统保存不可用",
+		}));
 	});
 
 	it("shows release licensing and reveals the bundled notice from the advanced section", async () => {

@@ -10,12 +10,13 @@ import {
 	warmNativeRuntimeContext,
 	withHostRuntimeContext,
 	type LocalDiagnosticEvent,
+	type NativeDiagnosticInvoke,
 } from "./local-diagnostics";
 import {
 	clearConsoleLocalDiagnostics,
-	createConsoleDiagnosticReportCopy,
-	createConsoleLocalDiagnosticCopy,
-} from "./local-diagnostics-copy";
+	createConsoleDiagnosticReport,
+	createConsoleLocalDiagnosticReport,
+} from "./local-diagnostics-report";
 import { createAiChatTraceStore } from "../chat/pet-chat-observability";
 
 class MemoryStorage implements Storage {
@@ -521,10 +522,10 @@ describe("local diagnostics", () => {
 			},
 		});
 
-		const copy = await createConsoleDiagnosticReportCopy("console", {
+		const report = await createConsoleDiagnosticReport("console", {
 			chatTraceStore,
 			generatedAt: "2026-06-02T00:00:04.000Z",
-			localDiagnosticCopy: async () =>
+			baseDiagnosticReport: async () =>
 				JSON.stringify({
 					kind: "z-pet-local-diagnostic",
 					generatedAt: "2026-06-02T00:00:02.000Z",
@@ -613,7 +614,7 @@ describe("local diagnostics", () => {
 				],
 			},
 		});
-		const parsed = JSON.parse(copy);
+		const parsed = JSON.parse(report);
 
 		expect(parsed.kind).toBe("z-pet-diagnostic-report");
 		expect(parsed.schemaVersion).toBe(2);
@@ -653,10 +654,10 @@ describe("local diagnostics", () => {
 	});
 
 	it("keeps report generation available when native diagnostics are unavailable", async () => {
-		const copy = await createConsoleLocalDiagnosticCopy("console", {
+		const report = await createConsoleLocalDiagnosticReport("console", {
 			generatedAt: "2026-06-02T00:00:04.000Z",
 			chatTraceStore: createAiChatTraceStore(),
-			localDiagnosticCopy: async () =>
+			baseDiagnosticReport: async () =>
 				JSON.stringify({
 					kind: "z-pet-local-diagnostic",
 					surface: "console",
@@ -673,7 +674,7 @@ describe("local diagnostics", () => {
 					notes: ["native diagnostics unavailable"],
 				}),
 		});
-		const parsed = JSON.parse(copy);
+		const parsed = JSON.parse(report);
 
 		expect(parsed.kind).toBe("z-pet-diagnostic-report");
 		expect(parsed.summary).toMatchObject({
@@ -691,6 +692,66 @@ describe("local diagnostics", () => {
 				"diagnostics SQLite unavailable；native 可能正在使用进程内 fallback。",
 			]),
 		);
+	});
+
+	it("keeps successful AI summaries when every optional native source fails", async () => {
+		const invoke = vi.fn(async () => {
+			throw new Error("private native failure detail");
+		}) as unknown as NativeDiagnosticInvoke;
+		const report = await createConsoleDiagnosticReport("console", {
+			generatedAt: "2026-11-03T00:00:04.000Z",
+			chatTraceStore: createAiChatTraceStore(),
+			invoke,
+			aiFailureDiagnostics: [{
+				errorCode: "model-unavailable",
+				count: 1,
+				latestCreatedAt: "2026-11-03T00:00:03.000Z",
+			}],
+		});
+		const parsed = JSON.parse(report);
+
+		expect(parsed.kind).toBe("z-pet-diagnostic-report");
+		expect(parsed.ai.recentFailures).toMatchObject([
+			{ errorCode: "model-unavailable", count: 1 },
+		]);
+		expect(parsed.coverage.sources.find((source: { source: string }) => source.source === "native-merged-list"))
+			.toMatchObject({ available: false, reason: "native-list-unavailable" });
+		expect(parsed.coverage.sources.find((source: { source: string }) => source.source === "retention-status"))
+			.toMatchObject({ available: false, reason: "retention-unavailable" });
+		expect(JSON.stringify(parsed)).not.toContain("private native failure detail");
+		expect(invoke).toHaveBeenCalled();
+	});
+
+	it("marks malformed native list responses unavailable", async () => {
+		const invoke = (async <T>(command: string) => {
+			if (command === "diagnostics_list_events") {
+				return {
+					events: [{
+						id: "native-1",
+						createdAt: "2026-11-03T00:00:00.000Z",
+						source: "tauri",
+						surface: "console",
+						category: "native-error",
+						severity: "error",
+						message: "native error",
+					}],
+					coverage: {},
+				} as T;
+			}
+			throw new Error("private native failure detail");
+		}) as NativeDiagnosticInvoke;
+		const report = await createConsoleDiagnosticReport("console", {
+			generatedAt: "2026-11-03T00:00:05.000Z",
+			invoke,
+			chatTraceStore: createAiChatTraceStore(),
+		});
+		const parsed = JSON.parse(report);
+
+		expect(parsed.coverage.sources.find((source: { source: string }) => source.source === "native-merged-list"))
+			.toMatchObject({ available: false, reason: "native-list-unavailable" });
+		expect(parsed.summary.nativeStatus).toBe("unavailable");
+		expect(parsed.notes).toContain("native 事件读取失败；报告仅保留其他可用来源。");
+		expect(JSON.stringify(parsed)).not.toContain("private native failure detail");
 	});
 
 	it("reports per-sink clear results instead of a single fulfilled flag", async () => {

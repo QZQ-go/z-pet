@@ -30,6 +30,7 @@ use sessions::*;
 
 const CHAT_DATABASE_DIRECTORY: &str = "chat";
 const CHAT_DATABASE_FILE: &str = "chat.sqlite";
+const AI_FAILURE_REPORT_SUMMARY_LIMIT: i64 = 10;
 
 pub(crate) fn history_database_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     connection::chat_database_path(app)
@@ -633,6 +634,32 @@ pub(crate) fn chat_get_ai_failure_diagnostics(
         let connection = open_chat_database_connection(&app_handle)?;
         get_chat_ai_failure_diagnostics(&connection, &input)
     })
+}
+
+#[tauri::command]
+pub(crate) fn diagnostics_get_ai_failure_summaries(
+    app_handle: tauri::AppHandle,
+) -> Result<Vec<ChatAiFailureDiagnosticSummary>, String> {
+    let database_path = chat_database_path(&app_handle)
+        .map_err(|_| "AI failure summary source is unavailable".to_string())?;
+    run_chat_database_command("diagnostics_get_ai_failure_summaries", None, || {
+        get_ai_failure_report_summaries_at_path(&database_path)
+    })
+}
+
+fn get_ai_failure_report_summaries_at_path(
+    database_path: &std::path::Path,
+) -> Result<Vec<ChatAiFailureDiagnosticSummary>, String> {
+    let connection = connection::open_chat_database_read_only_at_path(database_path)?;
+    get_chat_ai_failure_diagnostics(
+        &connection,
+        &ChatGetAiFailureDiagnosticsInput {
+            limit: Some(AI_FAILURE_REPORT_SUMMARY_LIMIT),
+            offset: Some(0),
+            include_archived: Some(false),
+        },
+    )
+    .map_err(|_| "AI failure summary source is unavailable".to_string())
 }
 
 #[tauri::command]
