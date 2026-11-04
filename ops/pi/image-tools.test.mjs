@@ -7,7 +7,7 @@ import { responsesTextStream, responsesToolStream } from "./responses-fixture.mj
 
 const ANTHROPIC_BASE = "https://api.anthropic.com/v1";
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
-const IMAGE_DATA = "aGVsbG8="; // base64 of "hello", a bounded synthetic pixel payload
+const IMAGE_DATA = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+yNH8AAAAASUVORK5CYII=";
 const VIEW_ARGS = { path: "图片 (1).png" };
 const VIEW_RESULT = {
   ok: true, code: "viewed", path: "/tmp/图片 (1).png", mimeType: "image/png",
@@ -60,6 +60,15 @@ function capturingFetch(streams) {
 }
 
 describe("view_image wire projection", () => {
+  it.each(["permission-denied", "not-found", "unsupported-image-format"])("returns %s to the model as a failed tool result without pixels", async (code) => {
+    const { fetchImpl, bodies } = capturingFetch([completionsToolCall(), completionsText("图片暂时不可用，我会说明原因。")]);
+    const failure = { ok: false, code };
+    expect(await runTurn(input(), () => {}, { fetchImpl, executeTool: async () => failure })).toEqual({ type: "completed" });
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1].messages.find((message) => message.role === "tool").content).toBe(JSON.stringify(failure));
+    expect(JSON.stringify(bodies[1])).not.toContain("image_url");
+  });
+
   it.each([
     ["openai-chat-completions", input(), [completionsToolCall(), completionsText()], (body) => {
       const toolMessage = body.messages.find((message) => message.role === "tool");

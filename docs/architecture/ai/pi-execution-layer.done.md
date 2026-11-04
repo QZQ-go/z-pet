@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；全部受支持 AI 路线的唯一默认执行层）
 > 维护人：qzq
-> 最后更新：2026-11-02（ZP-2026-0159：图片工具、附件受控引用与 worker v7）
+> 最后更新：2026-11-03（ZP-2026-0163：图片结果与交付编码边界）
 
 ## 所有权与支持范围
 
@@ -73,6 +73,8 @@ Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetc
 每次请求启动一个可信 Node 子进程；cwd 为执行资源目录。通过 stdin 传入一次请求和工具结果，stdout 仅为严格 JSONL。debug 原生流式请求或 Pi operation 开启独立详细日志时，宿主显式设置 worker 的 `ZPET_CHAT_DIAGNOSTICS=detailed` 并接收受限 stderr；其他情况下 stderr 丢弃。清空继承环境，只保留必要 OS 路径和临时目录变量，不继承 `NODE_OPTIONS`、其他 provider 凭据或代理配置。
 
 模型活跃等待预算 120 秒，native 审批与工具 RPC 等待不消耗这项预算；Node 版本探测另有限时 3 秒且包含在请求时限内。请求 512 KiB / 128 消息；普通帧 64 KiB，工具调用帧 2 MiB（容纳写入参数的 JSON 转义）；累计输出 4 MiB / 32768 帧；每模型回复 8192 tokens。协议 v7 显式声明 webSearch、appTools、imageTools 与 imageAnalysis；文件 / 终端 / 搜索 / 应用工具 RPC 共享工作预算，搜索另限 8 次，桌宠动作 RPC 独立计数，`suggest_pet_action` 最多一次且不能消耗或扩张文件预算。完成必须有可见文本、唯一完成事件、无额外协议输出和干净进程退出。
+
+图片工具结果有互斥形状：成功 `view_image` 携带有界像素、可恢复业务失败不带像素、`analyze_image` 只返回文本。原生与 worker 校验保持一致；用户取消与无效协议仍终止任务，业务失败则作为工具结果交给模型处理。图片交付 MIME、字节和尺寸来自同一次编码结果，源文件元数据仍描述原始文件；像素与解码分配预算在构造 payload 前检查。该内部收敛沿用 worker 协议 v7，不改变 wire schema。
 
 公共目录查询使用独立的 protocol v7 worker，不复用聊天协议或 provider 凭据。宿主发送 `catalog-list` 请求，最多携带 provider、service preset、api format、规整后的根地址、模型过滤和 cursor；worker 只读取构建期的 `model-catalog-data.json`，返回 SDK / catalog revision、binding 摘要和有界模型页。Tauri request registry 负责窗口关闭或取消时回收该 worker；坏 cursor、越界输入、协议 / manifest 不匹配和超出响应上限均失败关闭。目录候选是推荐事实，不能证明连接或账号权益，也不会自动加入模型池、修改默认值或覆盖用户 metadata。
 

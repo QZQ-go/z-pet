@@ -2,8 +2,11 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-27（在线安装提交追加安装证据，提交事实不再依赖滚动 mutation 回执）
+> 最后更新：2026-11-04（ZP-2026-0163：整库候选 revision 绑定与 reload 追平）
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化
+> Verified: 2026-11-04
+> Code-Anchor: src/state/pet-preferences-repository-service.ts#createPetPreferencesRepositoryService
+> Code-Anchor: src/state/pet-preferences-bootstrap.ts#convergeInlineImages
 
 ## 职责
 
@@ -21,7 +24,7 @@
 桌面端唯一持久化所有者是 **native preferences repository**：
 
 - canonical 文件位于 Tauri `AppLocalData/state/preferences.json`（版本化 envelope：schemaVersion、revision、revisionWatermark、receipts、migration markers）；同一应用标识的 Tauri debug 与 packaged release 读写同一文件，WebView origin 变化不再产生第二份桌面事实。
-- 写入走 revision / CAS + operationId 幂等回执 + 原子写 + 最近有效备份（`preferences.last-good.json`）；`preferences-revision-changed` 事件只携带新 revision，其他窗口 reload 追平。
+- 写入走 revision / CAS + operationId 幂等回执 + 原子写 + 最近有效备份（`preferences.last-good.json`）；`preferences-revision-changed` 事件只携带新 revision，其他窗口记录最高已观察 revision，并以有界 reload 追平。reload 失败保留最后成功快照，卸载后完成的读取不再发布。
 - 套组追加（`suite-import`）在 `committed` / `already-committed` 后额外落一份安装证据 `AppLocalData/install-jobs/evidence/<operationId>.json`（operationId → 实际 suiteId + committed revision）。滚动回执只有 256 条，安装结果的持久对账以这份证据为准；写证据失败只记诊断，不否定已成立的提交。
 - **套组移除身份保全（ZP-2026-0155 交付的 0154-A 切片）**：native commit 在同一串行写锁内、CAS 通过后、canonical 替换之前对比旧 / 新套组集合，为被移除且已有助理空间的套组在 `AppData/assistant/<sha256(suiteId)>/space.json` 写入版本化身份 sidecar（原 suiteId、最后已知名称、登记时间、来源 `delete-preservation`）。已有同身份 sidecar 幂等跳过；符号链接、非目录、损坏或身份不符的 sidecar 拒绝覆盖；保全失败时提交按可重试 storage-failure 中止、canonical 不变。无套组移除的提交不做任何额外 I/O。`restore_backup()`（旧 canonical 已损坏、旧集合不可读）不在该切片覆盖范围，空间目录发现与归属待确认由 ZP-2026-0154 承接。实现：`src-tauri/src/commands/preferences/space_preservation.rs`。
 - **提交证据查询（ZP-2026-0155）**：`preferences_operation_evidence`（仅 `main` 窗口）以三态（confirmed / absent / unknown）+ 原提交 revision 回答某 operationId 是否已提交，供外部管理通道的崩溃恢复门控；unknown 不得解释为未提交。
@@ -32,7 +35,7 @@
 - 静态边界检查（`src/state/preferences-legacy-boundary.test.ts`）保证桌面 runtime（非测试）不再 import Storage 版 `loadPetPreferences` / `savePetPreferences` / `PREFERENCES_KEY`（白名单仅 `src/state/` codec/adapter 与测试）。
 - **Node 侧离线写方（ZP-2026-0148）**：`ops/import-zpet.mjs` 对同一个 canonical 文件按同一语义做离线写入，供套组恢复与跨机搬运使用。它复用 `PreferencesRepositoryEngine`（TS 语义基线）加文件 slot，因此仍是 last-good 先写 → canonical 原子替换 → revision watermark → operationId 回执，不直接改 JSON；前提是**应用未运行**（避免与运行期 CAS 竞争后被静默覆盖），写入前必须备份 `state/` 与 `pet-images/installed-assets.json`。该写方只做套组追加（kind `suite-import`），不切 active suite、不动 AI 设置与凭据。
 
-内联图片迁移：canonical / legacy 候选中的 data URL 图片在 bootstrap 后经 `pet-preferences-inline-image-migration.ts` 安装到 asset store（内容定址 `user:imported/legacy-preferences/<sha256 前 40>`，幂等），重写为稳定 user asset ref 后 CAS 提交；不支持的格式、超限与失败保留原文并记录 violation。persona avatar 当前受 sanitize 契约约束保留 data URL 原文（模型缺口，见任务 ZP-2026-0067 记录）。
+内联图片迁移：canonical / legacy 候选中的 data URL 图片在 bootstrap 后经 `pet-preferences-inline-image-migration.ts` 安装到 asset store（内容定址 `user:imported/legacy-preferences/<sha256 前 40>`，幂等），重写为稳定 user asset ref 后 CAS 提交；迁移开始时原子取得快照与 revision，提交必须显式携带该 revision，安装期间若发生并发写入则冲突，不会以旧候选覆盖新设置。不支持的格式、超限与失败保留原文并记录 violation。persona avatar 当前受 sanitize 契约约束保留 data URL 原文（模型缺口，见任务 ZP-2026-0067 记录）。
 
 ## 当前包含什么
 
@@ -215,9 +218,9 @@
 
 ## 保存失败契约
 
-桌面写路径统一走 repository service：只有 native commit 成功（`committed` / `unchanged`）后才替换内存 snapshot、通知消费者并显示成功。`conflict`（revision 过期且不可 rebase 的 mutation）、`storage-failure`、`not-ready` 保留最后一次成功状态和用户草稿；`operationId` 幂等回执保证 IPC 回应丢失或重启重试不重复执行、不推进 revision。表面层负责捕获提交结果、显示失败反馈并保留可重试的编辑草稿，不能展示虚假成功。
+桌面写路径统一走 repository service：只有 native commit 成功（`committed` / `unchanged`）后才替换内存 snapshot、通知消费者并显示成功。`conflict`（revision 过期且不可 rebase 的 mutation）、`storage-failure`、`not-ready` 保留最后一次成功状态和用户草稿；有限幂等重试后仍无法取得提交回执时明确返回 `commit-outcome-unknown`，调用方不得将它解释为“未提交”并撤销可能依赖该写入的数据。`operationId` 幂等回执保证 IPC 回应丢失或重启重试不重复执行、不推进 revision。表面层负责捕获提交结果、显示失败反馈并保留可重试的编辑草稿，不能展示虚假成功。
 
-整库替换语义（备份导入、旧设置恢复、内联图片收敛提交）：提交绑定发起时的 revision，冲突不自动 rebase，由调用方重新预览或重试；备份导入的补偿回滚绑定导入提交产生的 revision，外部提交后保留其更改并报告部分恢复。
+整库替换语义（备份导入、旧设置恢复、内联图片收敛提交）：候选生成时捕获的 revision 必须显式传给提交；API 不在提交时以 service 当前 revision 为整库候选补默认版本。冲突不自动 rebase，由调用方重新预览或重试；备份导入的补偿回滚绑定本次 committed 回执中的 revision，外部提交后保留其更改并报告部分恢复。
 
 Storage 版 `savePetPreferences()` 仅保留给 legacy adapter 与测试：成功写入才正常返回，失败发送 `preferences-storage-write` 诊断并抛 `PetPreferencesPersistenceError`。
 

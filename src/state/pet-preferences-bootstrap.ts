@@ -577,10 +577,11 @@ async function convergeInlineImages({
   assetStoreDriver: AppDataAssetStoreDriver | null;
   onDiagnostic?: PetPreferencesRepositoryServiceOptions['onDiagnostic'];
 }): Promise<void> {
-  const preferences = service.getSnapshot();
-  if (!preferences || assetStoreDriver === null) {
+  const base = service.readSnapshot();
+  if (!base || assetStoreDriver === null) {
     return;
   }
+  const preferences = base.preferences;
 
   if (countInlineImages(preferences) === 0) {
     return;
@@ -634,7 +635,10 @@ async function convergeInlineImages({
     }
   }
 
-  const outcome = await operations.replacePreferences(migration.preferences, { operationId });
+  const outcome = await operations.replacePreferences(migration.preferences, {
+    operationId,
+    expectedRevision: base.revision,
+  });
   if (outcome.status !== 'committed' && outcome.status !== 'unchanged') {
     // 提交失败：内存快照仍是原文，下轮 bootstrap 重试；不回滚已安装资产
     // （重试按内容定址幂等覆盖，不产生重复）。

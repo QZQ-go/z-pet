@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-11-02（ZP-2026-0159：图片读取、委托分析、附件受控引用与 worker v7）
+> 最后更新：2026-11-03（ZP-2026-0163：图片结果形状与解码预算）
 
 ## 所有权与入口
 
@@ -56,7 +56,9 @@
 
 兼容 `list_directory / search_text / read_text_file / create_text_file / update_text_file`，旧接口仍限制 `.md / .markdown / .txt` 和 24 KiB，旧 update 仍需读取 hash。通用文本读取上限 4 MiB；write 内容、edit 参数和编辑后的完整文本上限 256 KiB；每任务共享 64 次工具调用。遍历至多 1500 项，扫描累计读取 4 MiB，正文预览至多 48 KiB，序列化结果至多 64 KiB。
 
-图片读取由 `commands/assistant/images.rs` 复用同一授权、文件身份和只读边界，不授予脚本执行或外部写权限。源图至多 16 MiB、解码至多 32M 像素、交付至多 5 MiB、base64 图片帧至多 8 MiB；缩放保留原始尺寸和实际交付尺寸。`view_image` 仅在主路线显式支持视觉时注册；`analyze_image` 仅在图像理解用途就绪时注册，子请求关闭工具，单次 60 秒并继承父任务取消，两者共享每任务 8 次图片工具预算。失败返回明确终态，不自动换模型或重试付费请求。
+图片读取由 `commands/assistant/images.rs` 复用同一授权、文件身份和只读边界，不授予脚本执行或外部写权限。源图至多 16 MiB、解码至多 32M 像素且解码分配至多 128 MiB、交付至多 5 MiB、base64 图片帧至多 8 MiB；缩放保留原始尺寸和实际交付尺寸。`view_image` 仅在主路线显式支持视觉时注册；`analyze_image` 仅在图像理解用途就绪时注册，子请求关闭工具，单次 60 秒并继承父任务取消，两者共享每任务 8 次图片工具预算。失败返回明确终态，不自动换模型或重试付费请求。
+
+结果形状互斥：成功 `view_image` 携带有效像素、业务失败不携带像素、`analyze_image` 只返回文本；取消仍终止父任务。源 `bytes` / `sha256` 描述原图，交付 MIME、字节和宽高描述转码后的 payload，均由同一次编码结果提供。图片字节不进入普通工具 JSON、操作记录或分析摘要。
 
 已保存聊天附件通过 `zpet-attachment:<sessionId>/<attachmentId>` 逻辑引用读取，chat 数据库校验当前 suite 归属和附件身份，读取前再次复核字节身份。引用只供两种图片工具解析，普通文件工具不能借此访问 AppLocalData；跨 suite、失效或被删除的引用统一 `attachment-not-found`。图片 bytes 不进入普通工具 JSON、操作记录或分析摘要；模型看的像素与 `analyze_image` 返回的文本分析在记录中保持可区别。
 

@@ -2,6 +2,8 @@ import {
   computePreferencesMutationFingerprint,
   type PetPreferencesRepository,
   type PreferencesMutationKind,
+  type PreferencesCommitRequest,
+  type PreferencesCommitResult,
   type PreferencesRevisionEvent,
   type PreferencesSnapshot,
 } from './pet-preferences-repository';
@@ -57,6 +59,7 @@ export type PetPreferencesSubmitOutcome =
   | { status: 'committed'; snapshot: PetPreferences; committedRevision: number }
   | { status: 'unchanged'; snapshot: PetPreferences }
   | { status: 'conflict'; snapshot: PetPreferences; reason: string }
+  | { status: 'commit-outcome-unknown'; snapshot: PetPreferences }
   | { status: 'storage-failure'; snapshot: PetPreferences }
   | { status: 'not-ready'; snapshot: null };
 
@@ -101,6 +104,7 @@ export interface PetPreferencesRepositoryServiceOptions {
 }
 
 const DEFAULT_MAX_CONFLICT_RETRIES = 3;
+const MAX_REVISION_CATCH_UP_LOADS = 3;
 
 function defaultCreateOperationId(): string {
   const cryptoRef = (globalThis as { crypto?: Crypto }).crypto;
@@ -123,6 +127,9 @@ export function createPetPreferencesRepositoryService(
   let snapshot: PreferencesSnapshot | null = null;
   let unsubscribeRevision: (() => void) | null = null;
   let reloadInFlight: Promise<void> | null = null;
+  let highestObservedRevision: number | null = null;
+  let lifecycleGeneration = 0;
+  let mounted = false;
 
   function notifyDiagnostic(message: string, detail?: Record<string, string | number | boolean | null>): void {
     try {
@@ -140,6 +147,7 @@ export function createPetPreferencesRepositoryService(
 
     const changed = !snapshot || next.revision !== snapshot.revision;
     snapshot = { revision: next.revision, preferences: clonePetPreferences(next.preferences) };
+    highestObservedRevision = Math.max(highestObservedRevision ?? next.revision, next.revision);
 
     if (changed) {
       const published = clonePetPreferences(snapshot.preferences);
@@ -154,28 +162,77 @@ export function createPetPreferencesRepositoryService(
   }
 
   async function reloadInternal(): Promise<void> {
+    if (!mounted) {
+      return;
+    }
+
     if (reloadInFlight) {
       return reloadInFlight;
     }
 
-    reloadInFlight = (async () => {
-      const result = await repository.load();
+    const generation = lifecycleGeneration;
+    let loads = 0;
+    const inFlight = (async () => {
+      while (loads < MAX_REVISION_CATCH_UP_LOADS) {
+        loads += 1;
+        const beforeRevision = snapshot?.revision ?? -1;
+        let result;
+        try {
+          result = await repository.load();
+        } catch (error) {
+          notifyDiagnostic('preferences reload failed');
+          throw error;
+        }
 
-      if (result.status === 'ready') {
+        if (!mounted || generation !== lifecycleGeneration) {
+          return;
+        }
+
+        if (result.status !== 'ready') {
+          notifyDiagnostic(`preferences reload returned ${result.status}`);
+          throw new Error(`preferences reload returned ${result.status}`);
+        }
+
         publish(result.snapshot);
-      } else {
-        notifyDiagnostic(`preferences reload returned ${result.status}`);
+        const currentRevision = snapshot?.revision ?? -1;
+        const targetRevision = highestObservedRevision;
+        if (targetRevision === null || currentRevision >= targetRevision) {
+          return;
+        }
+
+        if (currentRevision <= beforeRevision) {
+          notifyDiagnostic('preferences reload did not advance toward the observed revision', {
+            currentRevision,
+            targetRevision,
+          });
+          throw new Error('preferences reload did not advance toward the observed revision');
+        }
+      }
+
+      const currentRevision = snapshot?.revision ?? -1;
+      const targetRevision = highestObservedRevision;
+      if (targetRevision !== null && currentRevision < targetRevision) {
+        notifyDiagnostic('preferences reload exhausted its catch-up budget', {
+          currentRevision,
+          targetRevision,
+          loads,
+        });
+        throw new Error('preferences reload exhausted its catch-up budget');
       }
     })().finally(() => {
-      reloadInFlight = null;
+      if (reloadInFlight === inFlight) {
+        reloadInFlight = null;
+      }
     });
+    reloadInFlight = inFlight;
 
-    return reloadInFlight;
+    return inFlight;
   }
 
   function handleRevisionEvent(event: PreferencesRevisionEvent): void {
-    if (snapshot && event.revision > snapshot.revision) {
-      void reloadInternal();
+    highestObservedRevision = Math.max(highestObservedRevision ?? event.revision, event.revision);
+    if (mounted && snapshot && highestObservedRevision > snapshot.revision) {
+      void reloadInternal().catch(() => undefined);
     }
   }
 
@@ -184,11 +241,21 @@ export function createPetPreferencesRepositoryService(
       return { status: 'ready' };
     }
 
+    const generation = ++lifecycleGeneration;
     const subscription = await repository.loadAndSubscribe(handleRevisionEvent);
+    if (generation !== lifecycleGeneration) {
+      subscription.unsubscribe();
+      return { status: 'storage-failure' };
+    }
     unsubscribeRevision = subscription.unsubscribe;
+    mounted = true;
 
     if (subscription.status === 'ready') {
       publish(subscription.snapshot);
+      highestObservedRevision = Math.max(highestObservedRevision ?? subscription.snapshot.revision, subscription.snapshot.revision);
+      if (highestObservedRevision > subscription.snapshot.revision) {
+        void reloadInternal().catch(() => undefined);
+      }
       return { status: 'ready' };
     }
 
@@ -199,10 +266,17 @@ export function createPetPreferencesRepositoryService(
     // canonical 未建立：直接初始化默认值（revision 0）。legacy localStorage 不再
     // 自动采集（ZP-2026-0070）；存量数据经控制台「旧设置」手动导入与显式恢复。
     const initialization = await repository.initializeDefault();
+    if (!mounted || generation !== lifecycleGeneration) {
+      return { status: 'storage-failure' };
+    }
 
     switch (initialization.status) {
       case 'ready':
         publish(initialization.snapshot);
+        highestObservedRevision = Math.max(highestObservedRevision ?? initialization.snapshot.revision, initialization.snapshot.revision);
+        if (highestObservedRevision > initialization.snapshot.revision) {
+          void reloadInternal().catch(() => undefined);
+        }
         return { status: 'ready' };
       case 'storage-failure':
         return { status: 'storage-failure' };
@@ -230,6 +304,9 @@ export function createPetPreferencesRepositoryService(
     },
     mount,
     unmount() {
+      lifecycleGeneration += 1;
+      mounted = false;
+      reloadInFlight = null;
       unsubscribeRevision?.();
       unsubscribeRevision = null;
       repository.dispose?.();
@@ -268,6 +345,14 @@ export function createPetPreferencesRepositoryService(
           nextPreferences: clonePetPreferences(current.preferences),
         });
 
+        if (probe.status === 'commit-outcome-unknown') {
+          return { status: 'commit-outcome-unknown', snapshot: clonePetPreferences(current.preferences) };
+        }
+
+        if (probe.status === 'storage-failure') {
+          return { status: 'storage-failure', snapshot: clonePetPreferences(current.preferences) };
+        }
+
         if (probe.status !== 'already-committed') {
           return conflict(current);
         }
@@ -283,6 +368,7 @@ export function createPetPreferencesRepositoryService(
           : { status: 'storage-failure', snapshot: clonePetPreferences(current.preferences) };
       };
       let attemptsRemaining = maxConflictRetries + 2;
+      let pendingUnknownCommit: PreferencesCommitRequest | undefined;
 
       while (attemptsRemaining > 0) {
         attemptsRemaining -= 1;
@@ -292,47 +378,64 @@ export function createPetPreferencesRepositoryService(
           return { status: 'not-ready', snapshot: null };
         }
 
-        // ZP-2026-0151 R4：候选只对发起时的 revision 有效。已发布 revision 推进后
-        // 不能再拿旧候选去匹配新 revision，否则会覆盖其他窗口已提交的设置；
-        // 但同 operationId 已成功提交的例外（幂等恢复，见 probePinnedIdempotency）。
-        if (pinnedRevision !== undefined && current.revision !== pinnedRevision) {
-          const recovered = await probePinnedIdempotency(current);
-          if (recovered) {
-            return recovered;
-          }
-        }
-
         let next: PetPreferences;
-        try {
-          // 与旧 service 契约一致：传入内部 snapshot 对象，返回同一引用表示无变化；
-          // recompute 不得原地修改入参。
-          next = plan.recompute(current.preferences);
-        } catch (error) {
-          if (error instanceof PetPreferencesMutationConflictError) {
-            return {
-              status: 'conflict',
-              snapshot: clonePetPreferences(current.preferences),
-              reason: error.conflictReason,
-            };
+        let result: PreferencesCommitResult;
+        if (pendingUnknownCommit) {
+          // An unknown response keeps the exact candidate alive. Retry it with the
+          // same operation identity before recomputing, even if its revision event
+          // has not published yet; a fresh recompute may reject a one-shot candidate.
+          const retry = pendingUnknownCommit;
+          result = await repository.commit(retry);
+          if (result.status === 'commit-outcome-unknown') continue;
+          pendingUnknownCommit = undefined;
+          next = retry.nextPreferences;
+        } else {
+          // ZP-2026-0151 R4：候选只对发起时的 revision 有效。已发布 revision 推进后
+          // 不能再拿旧候选去匹配新 revision，否则会覆盖其他窗口已提交的设置；
+          // 但同 operationId 已成功提交的例外（幂等恢复，见 probePinnedIdempotency）。
+          if (pinnedRevision !== undefined && current.revision !== pinnedRevision) {
+            const recovered = await probePinnedIdempotency(current);
+            if (recovered) {
+              return recovered;
+            }
           }
 
-          throw error;
-        }
+          try {
+            // 与旧 service 契约一致：传入内部 snapshot 对象，返回同一引用表示无变化；
+            // recompute 不得原地修改入参。
+            next = plan.recompute(current.preferences);
+          } catch (error) {
+            if (error instanceof PetPreferencesMutationConflictError) {
+              return {
+                status: 'conflict',
+                snapshot: clonePetPreferences(current.preferences),
+                reason: error.conflictReason,
+              };
+            }
 
-        if (next === current.preferences) {
-          return { status: 'unchanged', snapshot: clonePetPreferences(next) };
-        }
+            throw error;
+          }
 
-        const result = await repository.commit({
-          expectedRevision: pinnedRevision ?? current.revision,
-          operationId,
-          mutation: {
-            kind: plan.kind,
-            ...(plan.targetSuiteId !== undefined ? { targetSuiteId: plan.targetSuiteId } : {}),
-            fingerprint: computePreferencesMutationFingerprint(plan.fingerprintSource),
-          },
-          nextPreferences: next,
-        });
+          if (next === current.preferences) {
+            return { status: 'unchanged', snapshot: clonePetPreferences(next) };
+          }
+
+          const request: PreferencesCommitRequest = {
+            expectedRevision: pinnedRevision ?? current.revision,
+            operationId,
+            mutation: {
+              kind: plan.kind,
+              ...(plan.targetSuiteId !== undefined ? { targetSuiteId: plan.targetSuiteId } : {}),
+              fingerprint: computePreferencesMutationFingerprint(plan.fingerprintSource),
+            },
+            nextPreferences: next,
+          };
+          result = await repository.commit(request);
+          if (result.status === 'commit-outcome-unknown') {
+            pendingUnknownCommit = request;
+            continue;
+          }
+        }
 
         switch (result.status) {
           case 'committed': {
@@ -369,10 +472,6 @@ export function createPetPreferencesRepositoryService(
             await reloadInternal();
             break;
           }
-          case 'commit-outcome-unknown': {
-            // 已落盘但响应未知：同 operationId 立即重试取得回执。
-            break;
-          }
           case 'invalid-request': {
             return {
               status: 'conflict',
@@ -403,6 +502,14 @@ export function createPetPreferencesRepositoryService(
       const latest = snapshot;
       if (!latest) {
         return { status: 'not-ready', snapshot: null };
+      }
+
+      if (pendingUnknownCommit) {
+        notifyDiagnostic('preferences commit outcome remains unknown after retry budget');
+        return {
+          status: 'commit-outcome-unknown',
+          snapshot: clonePetPreferences(latest.preferences),
+        };
       }
 
       return {

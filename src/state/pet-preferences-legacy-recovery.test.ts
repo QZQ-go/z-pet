@@ -196,6 +196,13 @@ describe('restoreArchivedLegacyPreferencesCandidate', () => {
         commit: vi.fn().mockResolvedValue({ status: 'storage-failure' }),
       }),
     ).resolves.toEqual({ status: 'storage-failure' });
+
+    invokeMock.mockResolvedValueOnce(validLegacyRaw());
+    await expect(
+      restoreArchivedLegacyPreferencesCandidate('v1-x', {
+        commit: vi.fn().mockResolvedValue({ status: 'commit-outcome-unknown' }),
+      }),
+    ).resolves.toEqual({ status: 'commit-outcome-unknown' });
   });
 });
 

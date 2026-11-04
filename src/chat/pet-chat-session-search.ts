@@ -14,6 +14,7 @@ export interface PetChatSessionSearchController {
 	open(): void;
 	close(options?: ClosePetChatSessionSearchOptions): void;
 	commitQuery(query: string, options?: CommitPetChatSessionSearchOptions): void;
+	refreshForCurrentScope(): void;
 	getOrderedSessions(input: GetSessionSearchOrderedSessionsInput): PetChatSession[];
 	getPreview(session: PetChatSession): string | undefined;
 	getSummary(): string | undefined;
@@ -23,6 +24,8 @@ export interface CreatePetChatSessionSearchControllerOptions {
 	conversationStore?: ConversationStore;
 	/** Resolves the current suite; when defined, message search stays scoped to that suite's sessions. */
 	getSuiteId?: () => string | undefined;
+	/** Changes on every suite transition, including returning to the same suite. */
+	getSuiteGeneration?: () => number;
 	onResultsChanged: () => void;
 }
 
@@ -42,6 +45,7 @@ export interface GetSessionSearchOrderedSessionsInput {
 export function createPetChatSessionSearchController({
 	conversationStore,
 	getSuiteId,
+	getSuiteGeneration,
 	onResultsChanged,
 }: CreatePetChatSessionSearchControllerOptions): PetChatSessionSearchController {
 	let query = '';
@@ -54,6 +58,8 @@ export function createPetChatSessionSearchController({
 		const normalizedQuery = normalizeSessionSearch(query);
 		requestId += 1;
 		const currentRequestId = requestId;
+		const suiteId = getSuiteId?.()?.trim() || undefined;
+		const suiteGeneration = getSuiteGeneration?.();
 		results = [];
 
 		if (!conversationStore || !normalizedQuery) {
@@ -62,9 +68,9 @@ export function createPetChatSessionSearchController({
 		}
 
 		status = 'loading';
-		const suiteId = getSuiteId?.()?.trim() || undefined;
 		void conversationStore.searchMessages({ query: normalizedQuery, limit: 40, ...(suiteId ? { suiteId } : {}) }).then((nextResults) => {
-			if (currentRequestId !== requestId) {
+			if (currentRequestId !== requestId || suiteId !== (getSuiteId?.()?.trim() || undefined)
+				|| (suiteGeneration !== undefined && suiteGeneration !== getSuiteGeneration?.())) {
 				return;
 			}
 
@@ -72,7 +78,8 @@ export function createPetChatSessionSearchController({
 			status = 'ready';
 			onResultsChanged();
 		}).catch(() => {
-			if (currentRequestId !== requestId) {
+			if (currentRequestId !== requestId || suiteId !== (getSuiteId?.()?.trim() || undefined)
+				|| (suiteGeneration !== undefined && suiteGeneration !== getSuiteGeneration?.())) {
 				return;
 			}
 
@@ -119,6 +126,10 @@ export function createPetChatSessionSearchController({
 			if (!options.suppressSearch) {
 				queueSearch();
 			}
+		},
+
+		refreshForCurrentScope() {
+			queueSearch();
 		},
 
 		getOrderedSessions({

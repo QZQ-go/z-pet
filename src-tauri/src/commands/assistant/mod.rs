@@ -1599,8 +1599,8 @@ impl PreparedFileOperation {
             return Err("resource-changed");
         }
         let operation_id = format!("operation-{}-{}", self.task_id, state
-            .active
-            .get(&self.task_id)
+                .active
+                .get(&self.task_id)
             .map_or(0, |active| active.attempts));
         let backup = state
             .directory
@@ -1808,7 +1808,7 @@ impl PreparedFileOperation {
             return record(fail("cancelled"));
         }
         let payload = images::payload(&read);
-        let delivered_bytes = (payload.base64.len() as u64) * 3 / 4;
+        let delivered_bytes = read.delivered.bytes.len() as u64;
         let analysis = crate::commands::ai::run_image_analysis(
             &route,
             &self.task_id,

@@ -978,7 +978,6 @@ async function runLabPackageInstallAction({
 			setMessage(null);
 			return;
 		}
-		await preferencesContext.operations.replacePreferences(result.preferences);
 		setMessage({
 			tone: "success",
 			text: `已安装 ${result.summary?.suiteName ?? openedPackage?.summary.suiteName ?? "新桌宠套组"}，可回到控制台继续编辑。`,

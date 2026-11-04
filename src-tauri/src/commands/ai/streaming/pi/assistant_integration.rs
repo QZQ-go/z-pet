@@ -773,8 +773,8 @@ async fn view_image_reads_workspace_png_and_returns_the_bounded_image_frame() {
         assistant::begin_task_at(&app, "image-pet", "image-question", "pet-chat", question)
             .unwrap();
     // A real PNG inside the task workspace exercises magic validation, the
-    // pinned read and byte-identical passthrough below the delivery bound.
-    let png = image::RgbImage::from_fn(64, 48, |x, y| {
+    // pinned read and transformed pixels on the dedicated image frame.
+    let png = image::RgbImage::from_fn(4096, 32, |x, y| {
         image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8])
     });
     let workspace_png = guard.workspace_path().join("图片 (1).png");
@@ -831,10 +831,417 @@ async fn view_image_reads_workspace_png_and_returns_the_bounded_image_frame() {
         }
     }
     let answer: Value = serde_json::from_str(text.trim()).unwrap();
-    assert_eq!(answer["width"], 64);
-    assert_eq!(answer["height"], 48);
+    assert_eq!(answer["width"], 2048);
+    assert_eq!(answer["height"], 16);
+    assert_eq!(answer["mimeType"], "image/jpeg");
+    assert!(answer["imageBytes"].as_u64().is_some_and(|bytes| bytes > 0));
     drop(guard);
     fs::remove_dir_all(app).unwrap();
+}
+
+/// Runs a successful transformed view_image result through the bundled worker
+/// and back into the next model request over loopback.
+#[cfg(any(target_os = "macos", windows))]
+#[tokio::test]
+#[ignore = "acceptance: bundled Pi runtime; local loopback only"]
+async fn view_image_transcode_reaches_the_model_with_source_metadata_preserved() {
+    use crate::commands::ai::loopback_tests::serve_requests;
+    use base64::Engine;
+    use image::GenericImageView;
+    use sha2::{Digest, Sha256};
+
+    pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"));
+    let source_image = image::RgbImage::from_fn(4096, 32, |x, y| {
+        image::Rgb([
+            ((x.wrapping_mul(37) + y.wrapping_mul(13)) % 256) as u8,
+            ((x.wrapping_mul(19) + y.wrapping_mul(29)) % 256) as u8,
+            ((x.wrapping_mul(11) + y.wrapping_mul(47)) % 256) as u8,
+        ])
+    });
+    let mut source_bytes = Vec::new();
+    image::DynamicImage::ImageRgb8(source_image)
+        .write_to(
+            &mut std::io::Cursor::new(&mut source_bytes),
+            image::ImageFormat::Png,
+        )
+        .unwrap();
+    let source_hash = format!("{:x}", Sha256::digest(&source_bytes));
+
+    let provider = serve_requests(2, |turn, socket| {
+        let body = if turn == 0 {
+            format!(
+                "data: {}\r\n\r\ndata: {}\r\n\r\ndata: [DONE]\r\n\r\n",
+                json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call-image","type":"function","function":{"name":"view_image","arguments":r#"{"path":"wide.png"}"#}}]},"finish_reason":null}]}),
+                json!({"choices":[{"delta":{},"finish_reason":"tool_calls"}]})
+            )
+        } else {
+            format!(
+                "data: {}\r\n\r\ndata: {}\r\n\r\ndata: [DONE]\r\n\r\n",
+                json!({"choices":[{"delta":{"content":"图片已查看并完成转码。"},"finish_reason":null}]}),
+                json!({"choices":[{"delta":{},"finish_reason":"stop"}]})
+            )
+        };
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        socket.write_all(response.as_bytes()).unwrap();
+    });
+    let root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+    let app = root.path().canonicalize().unwrap();
+    let mut guard = assistant::begin_task_at(
+        &app,
+        "image-pet",
+        "image-transcode-question",
+        "pet-chat",
+        "查看 wide.png",
+    )
+    .unwrap();
+    let workspace_image = guard.workspace_path().join("wide.png");
+    fs::write(&workspace_image, &source_bytes).unwrap();
+
+    let (_sender, mut cancel) = watch::channel(false);
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let channel = Channel::new(move |body| {
+        let InvokeResponseBody::Json(body) = body else {
+            panic!("expected JSON");
+        };
+        sender.send(serde_json::from_str(&body).unwrap()).unwrap();
+        Ok(())
+    });
+    tokio::time::timeout(
+        Duration::from_secs(90),
+        stream_request_with_preset(
+            &mut cancel,
+            &channel,
+            "image-transcode-question",
+            "fixture-model",
+            "fixture-key".into(),
+            vec![crate::commands::ai::loopback_tests::message(
+                "查看 wide.png 并简要确认已读到图片。",
+            )],
+            false,
+            Some(&mut guard),
+            false,
+            false,
+            true,
+            false,
+            Some(&provider.url),
+            None,
+            Some("required"),
+            "openai-compatible",
+            "openai-chat-completions",
+        ),
+    )
+    .await
+    .expect("view_image transcode worker loopback timeout")
+    .unwrap();
+    guard.finish("completed");
+
+    let first = provider.request.recv().unwrap().1;
+    let second = provider.request.recv().unwrap().1;
+    assert!(first["tools"].to_string().contains("view_image"));
+    let messages = second["messages"].as_array().unwrap();
+    let tool_message = messages
+        .iter()
+        .find(|message| message["role"] == "tool")
+        .expect("tool metadata message");
+    let tool_result: Value =
+        serde_json::from_str(tool_message["content"].as_str().unwrap()).unwrap();
+    assert_eq!(tool_result["ok"], true);
+    assert_eq!(tool_result["code"], "viewed");
+    assert_eq!(tool_result["mimeType"], "image/jpeg");
+    assert_eq!(tool_result["bytes"], json!(source_bytes.len()));
+    assert_eq!(tool_result["hash"], source_hash);
+    assert_eq!(tool_result["sourceWidth"], 4096);
+    assert_eq!(tool_result["sourceHeight"], 32);
+    assert_eq!(tool_result["width"], 2048);
+    assert_eq!(tool_result["height"], 16);
+
+    let attached_image = messages
+        .iter()
+        .filter(|message| message["role"] == "user")
+        .flat_map(|message| message["content"].as_array().into_iter().flatten())
+        .find(|part| part["type"] == "image_url")
+        .expect("transcoded image attached to follow-up request");
+    let data_url = attached_image["image_url"]["url"].as_str().unwrap();
+    let (mime, encoded) = data_url.split_once(",").expect("data URL");
+    assert_eq!(mime, "data:image/jpeg;base64");
+    let delivered_bytes = base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .unwrap();
+    assert_eq!(
+        image::guess_format(&delivered_bytes).unwrap(),
+        image::ImageFormat::Jpeg
+    );
+    let delivered_image = image::load_from_memory(&delivered_bytes).unwrap();
+    assert_eq!(delivered_image.dimensions(), (2048, 16));
+
+    provider.finish().await;
+    let snapshot = serde_json::to_value(assistant::test_snapshot(&app, "image-pet")).unwrap();
+    let operation = &snapshot["tasks"][0]["operations"][0];
+    assert_eq!(operation["tool"], "view_image");
+    assert_eq!(operation["ok"], true);
+    assert_eq!(operation["bytes"], json!(source_bytes.len()));
+    assert!(!snapshot.to_string().contains("base64"));
+    let output: String = std::iter::from_fn(|| events.try_recv().ok())
+        .filter_map(|event| event["delta"].as_str().map(str::to_owned))
+        .collect();
+    assert!(output.contains("图片已查看并完成转码"));
+
+    drop(guard);
+    fs::remove_dir_all(app).unwrap();
+}
+
+/// Runs the actual Pi worker and native tool RPC over loopback after a
+/// recoverable image-read failure.
+#[cfg(any(target_os = "macos", windows))]
+#[tokio::test]
+#[ignore = "acceptance: bundled Pi runtime; local loopback only"]
+async fn view_image_missing_file_returns_a_business_result_and_the_model_continues() {
+    use crate::commands::ai::loopback_tests::serve_requests;
+
+    pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"));
+    let provider = serve_requests(2, |turn, socket| {
+        let body = if turn == 0 {
+            format!(
+                "data: {}\r\n\r\ndata: {}\r\n\r\ndata: [DONE]\r\n\r\n",
+                json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call-image","type":"function","function":{"name":"view_image","arguments":r#"{"path":"missing.png"}"#}}]},"finish_reason":null}]}),
+                json!({"choices":[{"delta":{},"finish_reason":"tool_calls"}]})
+            )
+        } else {
+            format!(
+                "data: {}\r\n\r\ndata: {}\r\n\r\ndata: [DONE]\r\n\r\n",
+                json!({"choices":[{"delta":{"content":"图片文件不存在，我会如实说明。"},"finish_reason":null}]}),
+                json!({"choices":[{"delta":{},"finish_reason":"stop"}]})
+            )
+        };
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        socket.write_all(response.as_bytes()).unwrap();
+    });
+    let root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+    let app = root.path().canonicalize().unwrap();
+    let mut guard = assistant::begin_task_at(
+        &app,
+        "image-pet",
+        "image-failure-question",
+        "pet-chat",
+        "看看 missing.png",
+    )
+    .unwrap();
+    let (_sender, mut cancel) = watch::channel(false);
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let channel = Channel::new(move |body| {
+        let InvokeResponseBody::Json(body) = body else {
+            panic!("expected JSON");
+        };
+        sender.send(serde_json::from_str(&body).unwrap()).unwrap();
+        Ok(())
+    });
+    tokio::time::timeout(
+        Duration::from_secs(90),
+        stream_request_with_preset(
+            &mut cancel,
+            &channel,
+            "image-failure-question",
+            "fixture-model",
+            "fixture-key".into(),
+            vec![crate::commands::ai::loopback_tests::message(
+                "看看 missing.png",
+            )],
+            false,
+            Some(&mut guard),
+            false,
+            false,
+            true,
+            false,
+            Some(&provider.url),
+            None,
+            Some("required"),
+            "openai-compatible",
+            "openai-chat-completions",
+        ),
+    )
+    .await
+    .expect("image failure worker loopback timeout")
+    .unwrap();
+    guard.finish("completed");
+    let first = provider.request.recv().unwrap().1;
+    let second = provider.request.recv().unwrap().1;
+    assert!(first["tools"].to_string().contains("view_image"));
+    let tool_message = second["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|message| message["role"] == "tool")
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(tool_message["content"].as_str().unwrap()).unwrap(),
+        json!({"ok":false,"code":"not-found"})
+    );
+    provider.finish().await;
+    let snapshot = serde_json::to_value(assistant::test_snapshot(&app, "image-pet")).unwrap();
+    let operation = &snapshot["tasks"][0]["operations"][0];
+    assert_eq!(operation["tool"], "view_image");
+    assert_eq!(operation["ok"], false);
+    assert_eq!(operation["code"], "not-found");
+    let output: String = std::iter::from_fn(|| events.try_recv().ok())
+        .filter_map(|event| event["delta"].as_str().map(str::to_owned))
+        .collect();
+    assert!(output.contains("图片文件不存在"));
+    drop(guard);
+    fs::remove_dir_all(app).unwrap();
+}
+
+/// Runs the actual Pi worker and native tool RPC over loopback for the image
+/// failure codes that must be returned as recoverable tool results.
+#[cfg(any(target_os = "macos", windows))]
+#[tokio::test]
+#[ignore = "acceptance: bundled Pi runtime; local loopback only"]
+async fn view_image_recoverable_failures_continue_through_the_model_loop() {
+    use crate::commands::ai::loopback_tests::serve_requests;
+
+    pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"));
+    for code in ["permission-denied", "not-found", "unsupported-image-format"] {
+        let root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+        let app = root.path().join("app");
+        fs::create_dir_all(&app).unwrap();
+        let app = app.canonicalize().unwrap();
+        let mut guard = assistant::begin_task_at(
+            &app,
+            "image-pet",
+            &format!("image-failure-{code}"),
+            "pet-chat",
+            "查看图片并如实回答",
+        )
+        .unwrap();
+        let requested_path = match code {
+            "permission-denied" => {
+                let external = root.path().join("private.png");
+                fs::write(&external, b"private image bytes").unwrap();
+                external
+                    .canonicalize()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            }
+            "not-found" => "missing.png".to_owned(),
+            "unsupported-image-format" => {
+                fs::write(guard.workspace_path().join("notes.txt"), b"plain text").unwrap();
+                "notes.txt".to_owned()
+            }
+            _ => unreachable!(),
+        };
+        let request_text = format!("查看图片 {requested_path}");
+        let tool_args = json!({"path": requested_path}).to_string();
+        let provider = serve_requests(2, move |turn, socket| {
+            let body = if turn == 0 {
+                format!(
+                    "data: {}\r\n\r\ndata: {}\r\n\r\ndata: [DONE]\r\n\r\n",
+                    json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call-image","type":"function","function":{"name":"view_image","arguments":tool_args}}]},"finish_reason":null}]}),
+                    json!({"choices":[{"delta":{},"finish_reason":"tool_calls"}]})
+                )
+            } else {
+                format!(
+                    "data: {}\r\n\r\ndata: {}\r\n\r\ndata: [DONE]\r\n\r\n",
+                    json!({"choices":[{"delta":{"content":"我无法查看这张图片，但会继续回答。"},"finish_reason":null}]}),
+                    json!({"choices":[{"delta":{},"finish_reason":"stop"}]})
+                )
+            };
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(response.as_bytes()).unwrap();
+        });
+        let (_sender, mut cancel) = watch::channel(false);
+        let (event_sender, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
+        let channel = Channel::new(move |body| {
+            let InvokeResponseBody::Json(body) = body else {
+                panic!("expected JSON");
+            };
+            event_sender
+                .send(serde_json::from_str(&body).unwrap())
+                .unwrap();
+            Ok(())
+        });
+        let done = AtomicBool::new(false);
+        let run = async {
+            let result = stream_request_with_preset(
+                &mut cancel,
+                &channel,
+                &format!("image-failure-{code}"),
+                "fixture-model",
+                "fixture-key".into(),
+                vec![crate::commands::ai::loopback_tests::message(&request_text)],
+                false,
+                Some(&mut guard),
+                false,
+                false,
+                true,
+                false,
+                Some(&provider.url),
+                None,
+                Some("required"),
+                "openai-compatible",
+                "openai-chat-completions",
+            )
+            .await;
+            done.store(true, Ordering::SeqCst);
+            result
+        };
+        let approvals = async {
+            let mut denied = false;
+            while !done.load(Ordering::SeqCst) {
+                let snapshot =
+                    serde_json::to_value(assistant::test_snapshot(&app, "image-pet")).unwrap();
+                if snapshot["tasks"][0]["approval"].is_object() {
+                    assert_eq!(snapshot["tasks"][0]["status"], "waiting-approval");
+                    assert!(assistant::test_resolve_pending(&app, "image-pet", false));
+                    denied = true;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            denied
+        };
+        let (result, was_denied) = tokio::time::timeout(Duration::from_secs(45), async {
+            tokio::join!(run, approvals)
+        })
+        .await
+        .expect("image failure worker loopback timeout");
+        assert!(result.is_ok(), "{code}: {result:?}");
+        guard.finish("completed");
+        let snapshot = serde_json::to_value(assistant::test_snapshot(&app, "image-pet")).unwrap();
+        assert_eq!(was_denied, code == "permission-denied", "{snapshot}");
+        let first = provider.request.recv().unwrap().1;
+        let second = provider.request.recv().unwrap().1;
+        assert!(first["tools"].to_string().contains("view_image"));
+        let tool_message = second["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|message| message["role"] == "tool")
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(tool_message["content"].as_str().unwrap()).unwrap(),
+            json!({"ok":false,"code":code}),
+            "{code} must return to the provider as a tool result"
+        );
+        provider.finish().await;
+        assert_eq!(snapshot["tasks"][0]["status"], "completed");
+        let operation = &snapshot["tasks"][0]["operations"][0];
+        assert_eq!(operation["tool"], "view_image");
+        assert_eq!(operation["ok"], false);
+        assert_eq!(operation["code"], code);
+        let output: String = std::iter::from_fn(|| events.try_recv().ok())
+            .filter_map(|event| event["delta"].as_str().map(str::to_owned))
+            .collect();
+        assert!(output.contains("我无法查看这张图片"));
+        drop(guard);
+    }
 }
 
 /// ZP-2026-0159 C: without a frozen analysis route the tool call ends in one
@@ -929,7 +1336,7 @@ async fn analyze_image_delegates_to_the_frozen_vision_route() {
         "分析这张图",
     )
     .unwrap();
-    let png = image::RgbImage::from_fn(32, 24, |x, y| {
+    let png = image::RgbImage::from_fn(4096, 32, |x, y| {
         image::Rgb([(x % 256) as u8, (y % 256) as u8, 128])
     });
     let workspace_png = guard.workspace_path().join("截图.png");
@@ -1003,10 +1410,26 @@ async fn analyze_image_delegates_to_the_frozen_vision_route() {
     assert!(!headers.contains("authorization:"));
     assert_eq!(body["model"], "vision-fixture");
     let wire = body.to_string();
-    assert!(
-        wire.contains("data:image/png;base64,"),
-        "missing image data URL"
+    let prefix = "data:image/jpeg;base64,";
+    let image_start = wire
+        .find(prefix)
+        .expect("missing transformed JPEG data URL")
+        + prefix.len();
+    let image_end = wire[image_start..]
+        .find('"')
+        .map(|offset| image_start + offset)
+        .expect("unterminated image data URL");
+    use base64::Engine as _;
+    let delivered_bytes = base64::engine::general_purpose::STANDARD
+        .decode(&wire[image_start..image_end])
+        .expect("valid base64 image payload");
+    assert_eq!(
+        image::guess_format(&delivered_bytes).unwrap(),
+        image::ImageFormat::Jpeg
     );
+    let delivered = image::load_from_memory(&delivered_bytes).expect("decode delivered JPEG");
+    assert_eq!(delivered.width(), 2048);
+    assert_eq!(delivered.height(), 16);
     // The analysis text returns to the model and the audit journal stays
     // metadata-only (no pixel data anywhere in the snapshot).
     let mut text = String::new();
@@ -1021,6 +1444,7 @@ async fn analyze_image_delegates_to_the_frozen_vision_route() {
     assert_eq!(operations.len(), 1);
     assert_eq!(operations[0]["tool"], "analyze_image");
     assert_eq!(operations[0]["ok"], true);
+    assert_eq!(operations[0]["bytes"], json!(png_bytes.len() as u64));
     assert!(!snapshot.to_string().contains("base64"));
     drop(guard);
     fs::remove_dir_all(app).unwrap();

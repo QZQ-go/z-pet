@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0163](./done/ZP-2026-0163-async-state-and-image-contract-hardening.md) | 架构审阅缺陷修复与异步契约收敛 | 2026-11-04 |
 | [ZP-2026-0084](./done/ZP-2026-0084-ai-bootstrap-readiness-and-persistence.md) | AI 配置 bootstrap 状态与持久化一致性 | 2026-11-03 |
 | [ZP-2026-0085](./done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md) | AI 凭据 IPC、存储与生命周期加固 | 2026-11-03 |
 | [ZP-2026-0129](./done/ZP-2026-0129-ai-upstream-runtime-convergence.md) | AI 外部执行层与目录同步收敛实施计划 | 2026-11-03 |

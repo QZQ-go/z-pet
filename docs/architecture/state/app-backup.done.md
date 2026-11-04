@@ -2,8 +2,10 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-22
+> 最后更新：2026-11-04（ZP-2026-0163：补偿绑定本次提交回执）
 > 更新触发：ZP-2026-0067 Wave 4 备份迁移至 preferences repository port
+> Verified: 2026-11-04
+> Code-Anchor: src/backup/backup-service.ts#createBackupService
 
 ## 格式与职责
 
@@ -37,6 +39,10 @@
 先验证整个包与凭据，再安装带唯一 packageId 的素材；随后经 preferences repository reload 读取最新 canonical，通过 `AiSettingsStore.replaceState(next, expected)` 显式等待 AI 设置保存，再以 CAS 整库替换提交套组与偏好，最后完成凭据事务。空白安装才接管当前选择与应用偏好。
 
 偏好读写经 `BackupPreferencesPort`（`readSnapshot` / `getRevision` / `replacePreferences` / `reload`，ZP-2026-0067 Wave 4，ZP-2026-0151 R4 收紧）：导出与导入候选都用 `readSnapshot()` 原子取得「snapshot + 它对应的 revision」，提交时把该 revision 作为 `expectedRevision` 显式传给 repository CAS——revision 已推进即 conflict 失败并要求重新导入，不再按当前 revision 匹配旧候选。补偿回滚同样绑定导入提交产生的 revision，且 before-image 取候选所基于的那份快照（而不是更早的 staged 状态）；外部提交后保留其更改、保留资产并报告部分恢复。
+
+补偿的 revision 只取本次 `committed` outcome 的 `committedRevision`；`unchanged` 表示本事务没有偏好写入，不能据共享 service 当前 revision 推测提交归属。素材清理前重新读取 canonical 并证明被清理对象已无有效引用；补偿冲突或引用证据不足时保留素材与 journal，并报告部分恢复。
+
+若有限同 operationId 重试后仍未取得提交回执，service 返回 `commit-outcome-unknown`。备份导入保留可能已关联的 AI 设置、凭据和素材，保持 import journal 待启动 reconciliation 按 operationId 核对，并报告部分恢复；不能将未知状态当成普通存储失败执行回滚。
 
 失败时尝试撤回 AI/偏好、本次素材和凭据；回滚前比较 revision 与 AI 状态，避免覆盖其他窗口的新修改。AI 与凭据存储新增显式刷新/持久化能力，防止导入后下一次凭据编辑用旧内存快照抹掉新 Key。固定错误文案阻止原始路径、Key 或底层异常进入 UI。
 

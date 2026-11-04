@@ -12,6 +12,8 @@ const request = (fileTools = true) => ({
 });
 const args = { path: "hello.txt", content: "hello" };
 const success = { ok: true, code: "created", bytes: 5 };
+const PNG_DATA = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+yNH8AAAAASUVORK5CYII=";
+const imageResult = { ok: true, code: "viewed", path: "a.png", mimeType: "image/png", hash: "a".repeat(64), bytes: 77, width: 1, height: 1 };
 const reply = (id = "tool-1", result = success) => ({ version: PROTOCOL_VERSION, type: "tool-result", id, result });
 const send = (input, value) => input.write(`${JSON.stringify(value)}\n`);
 const channel = () => {
@@ -23,6 +25,54 @@ const channel = () => {
 };
 
 describe("Pi private tool RPC input", () => {
+  it("returns allowlisted image failures without pixels and accepts only matching successful pixel frames", async () => {
+    const { input, controller, reader } = channel();
+    send(input, { ...request(), imageTools: true });
+    await reader.readRequest();
+
+    const failed = { ok: false, code: "permission-denied" };
+    const denied = reader.executeTool("view_image", { path: "a.png" }, controller.signal);
+    send(input, reply("tool-1", failed));
+    await expect(denied).resolves.toEqual(failed);
+
+    const viewed = reader.executeTool("view_image", { path: "a.png" }, controller.signal);
+    send(input, { ...reply("tool-2", imageResult), image: { mimeType: "image/png", data: PNG_DATA } });
+    await expect(viewed).resolves.toEqual({ result: imageResult, image: { mimeType: "image/png", data: PNG_DATA } });
+    expect(controller.signal.aborted).toBe(false);
+    reader.dispose();
+  });
+
+  it.each([
+    ["success without pixels", reply("tool-1", imageResult)],
+    ["failed result with pixels", { ...reply("tool-1", { ok: false, code: "not-found" }), image: { mimeType: "image/png", data: PNG_DATA } }],
+    ["string ok with failure code", reply("tool-1", { ok: "false", code: "not-found" })],
+    ["null ok with failure code", reply("tool-1", { ok: null, code: "not-found" })],
+    ["numeric ok with failure code", reply("tool-1", { ok: 0, code: "not-found" })],
+    ["mime mismatch", { ...reply("tool-1", imageResult), image: { mimeType: "image/jpeg", data: PNG_DATA } }],
+    ["invalid base64", { ...reply("tool-1", imageResult), image: { mimeType: "image/png", data: "AA==!" } }],
+    ["cancelled as a recoverable result", reply("tool-1", { ok: false, code: "cancelled" })],
+  ])("terminates malformed image tool results (%s)", async (_name, frame) => {
+    const { input, controller, reader } = channel();
+    send(input, { ...request(), imageTools: true });
+    await reader.readRequest();
+    const pending = reader.executeTool("view_image", { path: "a.png" }, controller.signal);
+    send(input, frame);
+    await expect(pending).rejects.toThrow("tool-unavailable");
+    expect(controller.signal.aborted).toBe(true);
+    reader.dispose();
+  });
+
+  it("keeps analysis text-only and rejects pixels on an analyze_image result", async () => {
+    const { input, controller, reader } = channel();
+    send(input, { ...request(), imageAnalysis: true });
+    await reader.readRequest();
+    const pending = reader.executeTool("analyze_image", { path: "a.png", prompt: "describe" }, controller.signal);
+    send(input, { ...reply("tool-1", { ...imageResult, code: "analyzed", analysis: "A pixel." }), image: { mimeType: "image/png", data: PNG_DATA } });
+    await expect(pending).rejects.toThrow("tool-unavailable");
+    expect(controller.signal.aborted).toBe(true);
+    reader.dispose();
+  });
+
   it("reads the initial newline without waiting for EOF and handles the bounded sequential RPC budget", async () => {
     const { input, controller, events, reader } = channel();
     send(input, request());

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { createMemoryConversationStore } from './conversation-memory-store';
 import type { ConversationSession, ConversationStore } from './conversation-store';
 import { mountPetChatApp, type PetChatAppController, type PetChatResponder } from './pet-chat-app';
@@ -66,6 +67,16 @@ function responder() {
 		yield { type: 'chat-text-delta', conversationId: input.conversationId!, messageId: input.messageId!, delta: `Reply to ${text}` };
 		yield { type: 'chat-completed', conversationId: input.conversationId!, messageId: input.messageId! };
 	});
+}
+
+function deferred<T = void>() {
+	let resolve!: (value: T | PromiseLike<T>) => void;
+	let reject!: (reason?: unknown) => void;
+	const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+		resolve = resolvePromise;
+		reject = rejectPromise;
+	});
+	return { promise, resolve, reject };
 }
 
 async function sendAndPersist(root: HTMLElement, store: ConversationStore, text: string): Promise<string> {
@@ -174,6 +185,424 @@ describe('chat persistence boundary UI contracts with an injected canonical memo
 			expect(rowIds()).not.toContain('ganyu-1');
 		});
 		expect(rowIds()).toContain('legacy-1');
+		controller.dispose();
+	});
+
+	it('keeps a delayed A submission bound to A and does not release B busy state', async () => {
+		const root = rootElement();
+		const store = createMemoryConversationStore();
+		const backingAppend = store.appendMessage.bind(store);
+		const aAppendStarted = deferred<void>();
+		const releaseAAppend = deferred<void>();
+		const bAppendStarted = deferred<void>();
+		const releaseBAppend = deferred<void>();
+		const appendCalls: string[] = [];
+		vi.spyOn(store, 'appendMessage').mockImplementation(async input => {
+			appendCalls.push(input.content);
+			if (input.sessionId === suiteASessionId) {
+				aAppendStarted.resolve();
+				await releaseAAppend.promise;
+			}
+			if (input.sessionId === suiteBSessionId) {
+				bAppendStarted.resolve();
+				await releaseBAppend.promise;
+			}
+			return backingAppend(input);
+		});
+		let suiteASessionId = '';
+		let suiteBSessionId = '';
+		const respond = responder();
+		const controller = mount(root, {
+			conversationStore: store,
+			respond,
+			companionIdentity: { suiteId: 'suite-a' },
+		});
+		await ready(root);
+		suiteASessionId = activeSessionId(root);
+		submit(root, 'A pending message');
+		await aAppendStarted.promise;
+
+		controller.setCompanionIdentity({ suiteId: 'suite-b' });
+		suiteBSessionId = activeSessionId(root);
+		const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+		input.value = 'B draft';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		click(root, '[data-chat-send]');
+		releaseAAppend.resolve();
+		await releaseAAppend.promise;
+		await bAppendStarted.promise;
+
+		const savedA = await store.getSession({ sessionId: suiteASessionId });
+		expect(savedA?.messages.map(message => message.content)).toContain('A pending message');
+		expect(respond).not.toHaveBeenCalled();
+		expect(input.value).toBe('B draft');
+		expect(root.querySelector('[data-chat-stop]')).toBeNull();
+		root.querySelector<HTMLFormElement>('[data-chat-composer]')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+		expect(appendCalls.filter(content => content === 'B draft')).toHaveLength(1);
+
+		releaseBAppend.resolve();
+		await vi.waitFor(async () => {
+			const savedB = await store.getSession({ sessionId: suiteBSessionId });
+			expect(savedB?.messages.map(message => message.content)).toEqual(['B draft', 'Reply to B draft']);
+		});
+		expect(respond).toHaveBeenCalledTimes(1);
+		expect(respond.mock.calls[0]?.[0].conversationId).toBe(suiteBSessionId);
+		expect(root.querySelector('[data-chat-stop]')).toBeNull();
+	});
+
+	it('releases a stale suite submission-preparation lock without clearing B preparation', async () => {
+		const root = rootElement();
+		const store = createMemoryConversationStore();
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const configuration = aiSettingsStore.saveConfiguration({ providerId: 'openai', modelId: 'fixture-model' });
+		aiSettingsStore.setDefaultChatModel({ configurationId: configuration.id, modelId: 'fixture-model' });
+		const firstRefresh = deferred<void>();
+		let refreshCalls = 0;
+		let firstRefreshStarted = false;
+		aiSettingsStore.refresh = vi.fn(async () => {
+			refreshCalls += 1;
+			if (refreshCalls === 1) {
+				firstRefreshStarted = true;
+				await firstRefresh.promise;
+			}
+		});
+		const respond = responder();
+		const controller = mount(root, {
+			conversationStore: store,
+			aiSettingsStore,
+			respond,
+			companionIdentity: { suiteId: 'suite-a' },
+		});
+		await ready(root);
+		const suiteASessionId = activeSessionId(root);
+		const inputA = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+		inputA.value = 'A preparation';
+		inputA.dispatchEvent(new Event('input', { bubbles: true }));
+		click(root, '[data-chat-send]');
+		await vi.waitFor(() => expect(firstRefreshStarted).toBe(true));
+
+		controller.setCompanionIdentity({ suiteId: 'suite-b' });
+		const suiteBSessionId = activeSessionId(root);
+		const inputB = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+		inputB.value = 'B preparation';
+		inputB.dispatchEvent(new Event('input', { bubbles: true }));
+		click(root, '[data-chat-send]');
+		await vi.waitFor(() => expect(respond).toHaveBeenCalledOnce());
+		await vi.waitFor(async () => {
+			const savedB = await store.getSession({ sessionId: suiteBSessionId });
+			expect(savedB?.messages.map(message => message.content)).toEqual(['B preparation', 'Reply to B preparation']);
+		});
+		expect(refreshCalls).toBe(2);
+
+		firstRefresh.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(respond.mock.calls[0]?.[0].conversationId).toBe(suiteBSessionId);
+		expect((await store.getSession({ sessionId: suiteASessionId }))?.messages.map(message => message.content)).toEqual([]);
+		expect(activeSessionId(root)).toBe(suiteBSessionId);
+		controller.dispose();
+	});
+
+	it('does not show an old suite append failure in the new suite', async () => {
+		const root = rootElement();
+		const store = createMemoryConversationStore();
+		const appendStarted = deferred<void>();
+		const rejectAppend = deferred<void>();
+		vi.spyOn(store, 'appendMessage').mockImplementation(async input => {
+			if (input.sessionId === suiteASessionId) {
+				appendStarted.resolve();
+				await rejectAppend.promise;
+				throw new Error('old suite write failed');
+			}
+			return originalAppend(input);
+		});
+		const originalAppend = store.appendMessage.bind(store);
+		let suiteASessionId = '';
+		const controller = mount(root, { conversationStore: store, respond: responder(), companionIdentity: { suiteId: 'suite-a' } });
+		await ready(root);
+		suiteASessionId = activeSessionId(root);
+		submit(root, 'A failed message');
+		await appendStarted.promise;
+		controller.setCompanionIdentity({ suiteId: 'suite-b' });
+		const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+		input.value = 'B draft survives';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		rejectAppend.resolve();
+		await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(false));
+		expect(input.value).toBe('B draft survives');
+		expect(root.querySelector('[data-chat-history-reload]')).toBeNull();
+		expect(root.querySelector('[data-chat-messages]')?.textContent).not.toContain('消息尚未保存');
+	});
+
+	it('does not activate a late A fork or release a pending B submission after switching suites', async () => {
+		const root = rootElement();
+		const source = session('suite-a-session', 'suite-a', 'A prompt');
+		const answer: ConversationSession['messages'][number] = {
+			id: 'suite-a-answer', sessionId: source.id, sequence: 1, parentId: source.messages[0]!.id,
+			role: 'assistant', content: 'A answer', includeInAiHistory: true, createdAt: date,
+		};
+		const sourceSession: ConversationSession = {
+			...source, currentMessageId: answer.id, messages: [...source.messages, answer],
+		};
+		const store = createMemoryConversationStore({ activeSessionId: source.id, sessions: [sourceSession] });
+		const releaseFork = deferred<void>();
+		const releaseBAppend = deferred<void>();
+		let forkWasStarted = false;
+		let bAppendWasStarted = false;
+		let bAppendCalls = 0;
+		const originalFork = store.forkSession.bind(store);
+		const originalAppend = store.appendMessage.bind(store);
+		let suiteBSessionId = '';
+		vi.spyOn(store, 'forkSession').mockImplementation(async input => {
+			forkWasStarted = true;
+			await releaseFork.promise;
+			return originalFork(input);
+		});
+		vi.spyOn(store, 'appendMessage').mockImplementation(async input => {
+			if (input.sessionId === suiteBSessionId) {
+				bAppendCalls += 1;
+				bAppendWasStarted = true;
+				await releaseBAppend.promise;
+			}
+			return originalAppend(input);
+		});
+		const respond = responder();
+		const controller = mount(root, {
+			conversationStore: store,
+			respond,
+			companionIdentity: { suiteId: 'suite-a' },
+		});
+		await ready(root);
+		click(root, '[data-chat-fork-message][data-chat-message-id="suite-a-answer"]');
+		await vi.waitFor(() => expect(forkWasStarted).toBe(true));
+
+		controller.setCompanionIdentity({ suiteId: 'suite-b' });
+		suiteBSessionId = activeSessionId(root);
+		const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+		input.value = 'B pending';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		click(root, '[data-chat-send]');
+		await vi.waitFor(() => expect(bAppendWasStarted).toBe(true));
+		expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
+
+		try {
+			releaseFork.resolve();
+			await vi.waitFor(() => expect(activeSessionId(root)).toBe(suiteBSessionId));
+			expect(root.querySelector<HTMLElement>('[data-chat-messages]')?.dataset.conversationId).toBe(suiteBSessionId);
+			expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('B pending');
+			expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
+			root.querySelector<HTMLFormElement>('[data-chat-composer]')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+			expect(bAppendCalls).toBe(1);
+			expect(root.querySelector('[data-chat-session-row][data-chat-session-id="suite-a-session"]')).toBeNull();
+
+			releaseBAppend.resolve();
+			await vi.waitFor(async () => {
+				const savedB = await store.getSession({ sessionId: suiteBSessionId });
+				expect(savedB?.messages.map(message => message.content)).toEqual(['B pending', 'Reply to B pending']);
+			});
+			expect(respond).toHaveBeenCalledTimes(1);
+		} finally {
+			releaseFork.resolve();
+			releaseBAppend.resolve();
+		}
+	});
+
+	it('does not keep a stale A edit open or let its late save change suite B', async () => {
+		const root = rootElement();
+		const source = session('suite-a-session', 'suite-a', 'A prompt');
+		const store = createMemoryConversationStore({ activeSessionId: source.id, sessions: [source] });
+		const releaseReplace = deferred<void>();
+		let replaceWasStarted = false;
+		const originalReplace = store.replaceTail.bind(store);
+		vi.spyOn(store, 'replaceTail').mockImplementation(async input => {
+			replaceWasStarted = true;
+			await releaseReplace.promise;
+			return originalReplace(input);
+		});
+		const respond = responder();
+		const controller = mount(root, {
+			conversationStore: store,
+			respond,
+			companionIdentity: { suiteId: 'suite-a' },
+		});
+		await ready(root);
+		click(root, '[data-chat-edit-message][data-chat-message-id="suite-a-session-user"]');
+		const editInput = root.querySelector<HTMLTextAreaElement>('[data-chat-edit-input]')!;
+		editInput.value = 'A edited prompt';
+		editInput.dispatchEvent(new Event('input', { bubbles: true }));
+		click(root, '[data-chat-edit-save]');
+		await vi.waitFor(() => expect(replaceWasStarted).toBe(true));
+
+		controller.setCompanionIdentity({ suiteId: 'suite-b' });
+		const suiteBSessionId = activeSessionId(root);
+		expect(root.querySelector('[data-chat-message-editor]')).toBeNull();
+		const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+		input.value = 'B prompt';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		click(root, '[data-chat-send]');
+		await vi.waitFor(() => expect(respond).toHaveBeenCalledOnce());
+		await vi.waitFor(async () => {
+			const savedB = await store.getSession({ sessionId: suiteBSessionId });
+			expect(savedB?.messages.map(message => message.content)).toEqual(['B prompt', 'Reply to B prompt']);
+		});
+
+		releaseReplace.resolve();
+		await vi.waitFor(async () => {
+			const savedA = await store.getSession({ sessionId: source.id });
+			expect(savedA?.messages.map(message => message.content)).toEqual(['A edited prompt']);
+		});
+		expect(activeSessionId(root)).toBe(suiteBSessionId);
+		expect(root.querySelector<HTMLElement>('[data-chat-messages]')?.dataset.conversationId).toBe(suiteBSessionId);
+		expect(root.querySelector('[data-chat-message-editor]')).toBeNull();
+		controller.dispose();
+	});
+
+	it('does not merge a late suite query across A to B to A generations', async () => {
+		const root = rootElement();
+		const backingStore = createMemoryConversationStore({
+			sessions: [session('suite-a-current', 'suite-a', 'A current'), session('suite-b-current', 'suite-b', 'B current')],
+		});
+		const lateB = deferred<Awaited<ReturnType<ConversationStore['listSessions']>>>();
+		let suiteBQueries = 0;
+		vi.spyOn(backingStore, 'listSessions').mockImplementation(async input => {
+			if (input?.suiteId === 'suite-b' && ++suiteBQueries === 1) return lateB.promise;
+			return createMemoryConversationStore({ sessions: [
+				session('suite-a-current', 'suite-a', 'A current'),
+				session('suite-b-current', 'suite-b', 'B current'),
+			] }).listSessions(input);
+		});
+		const controller = mount(root, { conversationStore: backingStore, companionIdentity: { suiteId: 'suite-a' } });
+		await ready(root);
+		controller.setCompanionIdentity({ suiteId: 'suite-b' });
+		await vi.waitFor(() => expect(suiteBQueries).toBe(1));
+		controller.setCompanionIdentity({ suiteId: 'suite-a' });
+		controller.setCompanionIdentity({ suiteId: 'suite-b' });
+		await vi.waitFor(() => expect(suiteBQueries).toBe(2));
+		await vi.waitFor(() => expect(root.querySelector('[data-chat-session-id="suite-b-current"]')).not.toBeNull());
+		const stale = session('suite-b-stale-row', 'suite-b', 'B stale result');
+		lateB.resolve([{
+			id: stale.id,
+			suiteId: stale.suiteId,
+			title: stale.title,
+			titleSource: stale.titleSource,
+			createdAt: stale.createdAt,
+			updatedAt: stale.updatedAt,
+			currentMessageId: stale.currentMessageId,
+			messageCount: 1,
+			preview: 'B stale result',
+		}]);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(root.querySelector('[data-chat-session-id="suite-b-stale-row"]')).toBeNull();
+		controller.dispose();
+	});
+
+	it('does not merge a late B page after switching from A through B to C', async () => {
+		const root = rootElement();
+		const sessions = [
+			session('suite-a-current', 'suite-a', 'A current'),
+			session('suite-b-current', 'suite-b', 'B current'),
+			session('suite-c-current', 'suite-c', 'C current'),
+		];
+		const store = createMemoryConversationStore({ sessions });
+		const lateB = deferred<Awaited<ReturnType<ConversationStore['listSessions']>>>();
+		let suiteBQueries = 0;
+		let suiteCQueries = 0;
+		vi.spyOn(store, 'listSessions').mockImplementation(async input => {
+			if (input?.suiteId === 'suite-b' && ++suiteBQueries === 1) return lateB.promise;
+			if (input?.suiteId === 'suite-c') suiteCQueries += 1;
+			return createMemoryConversationStore({ sessions }).listSessions(input);
+		});
+		const controller = mount(root, { conversationStore: store, companionIdentity: { suiteId: 'suite-a' } });
+		await ready(root);
+		controller.setCompanionIdentity({ suiteId: 'suite-b' });
+		await vi.waitFor(() => expect(suiteBQueries).toBe(1));
+		controller.setCompanionIdentity({ suiteId: 'suite-c' });
+		await vi.waitFor(() => expect(suiteCQueries).toBeGreaterThan(0));
+		const stale = session('suite-b-stale-row', 'suite-b', 'B stale result');
+		lateB.resolve([{
+			id: stale.id,
+			suiteId: stale.suiteId,
+			title: stale.title,
+			titleSource: stale.titleSource,
+			createdAt: stale.createdAt,
+			updatedAt: stale.updatedAt,
+			currentMessageId: stale.currentMessageId,
+			messageCount: 1,
+			preview: 'B stale result',
+		}]);
+		await Promise.resolve();
+		await Promise.resolve();
+		controller.setCompanionIdentity({ suiteId: 'suite-b' });
+		await vi.waitFor(() => expect(suiteBQueries).toBe(2));
+		await vi.waitFor(() => expect(root.querySelector('[data-chat-session-id="suite-b-current"]')).not.toBeNull());
+		expect(root.querySelector('[data-chat-session-id="suite-b-stale-row"]')).toBeNull();
+		controller.dispose();
+	});
+
+	it('does not merge a delayed second B page after switching to C', async () => {
+		const root = rootElement();
+		const suiteBSessions = Array.from({ length: 101 }, (_, index) => session(`suite-b-${index}`, 'suite-b', `B ${index}`));
+		const sessions = [session('suite-a-current', 'suite-a', 'A current'), ...suiteBSessions, session('suite-c-current', 'suite-c', 'C current')];
+		const store = createMemoryConversationStore({ sessions });
+		const originalList = store.listSessions.bind(store);
+		const lateSecondPage = deferred<Awaited<ReturnType<ConversationStore['listSessions']>>>();
+		let bSecondPageCalls = 0;
+		let cListCalls = 0;
+		vi.spyOn(store, 'listSessions').mockImplementation(input => {
+			if (input?.suiteId === 'suite-b' && input.offset === 100 && bSecondPageCalls++ === 0) return lateSecondPage.promise;
+			if (input?.suiteId === 'suite-c') cListCalls += 1;
+			return originalList(input);
+		});
+		const controller = mount(root, { conversationStore: store, companionIdentity: { suiteId: 'suite-a' } });
+		await ready(root);
+		controller.setCompanionIdentity({ suiteId: 'suite-b' });
+		await vi.waitFor(() => expect(bSecondPageCalls).toBe(1));
+		controller.setCompanionIdentity({ suiteId: 'suite-c' });
+		await vi.waitFor(() => expect(cListCalls).toBeGreaterThan(0));
+		const stalePage = await createMemoryConversationStore({
+			sessions: [session('suite-b-stale-second-page', 'suite-b', 'Stale B second page')],
+		}).listSessions({ suiteId: 'suite-b' });
+		lateSecondPage.resolve(stalePage);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect((await store.getSession({ sessionId: activeSessionId(root) }))?.suiteId).toBe('suite-c');
+		expect(root.querySelector('[data-chat-session-id="suite-b-stale-second-page"]')).toBeNull();
+
+		controller.setCompanionIdentity({ suiteId: 'suite-b' });
+		await vi.waitFor(() => expect(root.querySelector('[data-chat-session-id="suite-b-100"]')).not.toBeNull());
+		expect(root.querySelector('[data-chat-session-id="suite-b-stale-second-page"]')).toBeNull();
+		controller.dispose();
+	});
+
+	it('ignores a failed old suite list response and allows a later suite load', async () => {
+		const root = rootElement();
+		const sessions = [session('suite-a-current', 'suite-a', 'A current'), session('suite-b-current', 'suite-b', 'B current'), session('suite-c-current', 'suite-c', 'C current')];
+		const store = createMemoryConversationStore({ sessions });
+		const originalList = store.listSessions.bind(store);
+		const failedSuiteBList = deferred<Awaited<ReturnType<ConversationStore['listSessions']>>>();
+		let bListCalls = 0;
+		let cListCalls = 0;
+		vi.spyOn(store, 'listSessions').mockImplementation(input => {
+			if (input?.suiteId === 'suite-b' && bListCalls++ === 0) return failedSuiteBList.promise;
+			if (input?.suiteId === 'suite-c') cListCalls += 1;
+			return originalList(input);
+		});
+		const controller = mount(root, { conversationStore: store, companionIdentity: { suiteId: 'suite-a' } });
+		await ready(root);
+		controller.setCompanionIdentity({ suiteId: 'suite-b' });
+		await vi.waitFor(() => expect(bListCalls).toBe(1));
+		controller.setCompanionIdentity({ suiteId: 'suite-c' });
+		await vi.waitFor(() => expect(cListCalls).toBeGreaterThan(0));
+		failedSuiteBList.reject(new Error('old suite list failed'));
+		await Promise.resolve();
+		await Promise.resolve();
+		expect((await store.getSession({ sessionId: activeSessionId(root) }))?.suiteId).toBe('suite-c');
+		expect(root.querySelector('.pet-chat-shell')?.getAttribute('data-chat-history-load-status')).toBe('ready');
+		expect(root.querySelector('[data-chat-session-id="suite-b-current"]')).toBeNull();
+
+		controller.setCompanionIdentity({ suiteId: 'suite-b' });
+		await vi.waitFor(() => expect(root.querySelector('[data-chat-session-id="suite-b-current"]')).not.toBeNull());
 		controller.dispose();
 	});
 

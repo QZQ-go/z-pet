@@ -90,21 +90,36 @@ const IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 // dedicated image channel and is validated by the worker input boundary.
 // A delegated analysis adds one bounded text field beside the metadata
 // (ZP-2026-0159 C); view_image results never carry it.
-export function validateImageResult(value) {
+const IMAGE_FAILURE_CODES = new Set([
+  "permission-denied", "not-found", "unsupported-image-format", "invalid-image", "image-too-large",
+  "image-encode-failed", "invalid-path", "invalid-scope", "unsupported-file-type", "is-directory",
+  "resource-changed", "unsafe-path", "symlink-or-invalid-directory", "hard-link-not-supported",
+  "workspace-unavailable", "suite-removed", "attachment-not-found", "image-analysis-unconfigured",
+  "image-analysis-empty", "invalid-arguments", "content-too-large", "io-error", "os-permission-denied",
+  "user-read-only",
+]);
+
+export function validateImageResult(value, { toolName, hasImage = false, imageMimeType } = {}) {
   const fields = new Set(["ok", "code", "path", "mimeType", "hash", "bytes", "width", "height", "sourceWidth", "sourceHeight", "recordWarning", "analysis"]);
   if (!value || typeof value !== "object" || Array.isArray(value)
+    || !["view_image", "analyze_image"].includes(toolName)
+    || typeof value.ok !== "boolean"
     || Object.keys(value).some((key) => !fields.has(key))
     || (value.ok !== true && Object.keys(value).filter((key) => key !== "recordWarning").length !== 2)
-    || (value.ok === true && value.code !== "viewed" && value.code !== "analyzed")
-    || (value.ok !== true && (typeof value.code !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(value.code)))
-    || (value.code === "analyzed" && (value.ok !== true || typeof value.analysis !== "string" || !value.analysis.trim() || Buffer.byteLength(value.analysis) > MAX_TOOL_CONTENT_BYTES))
-    || (value.code !== "analyzed" && value.analysis !== undefined)
+    || (value.recordWarning !== undefined && value.recordWarning !== "state-write-failed")
+    || (value.ok !== true && (!IMAGE_FAILURE_CODES.has(value.code) || value.code === "cancelled" || hasImage))
+    || (value.ok === true && toolName === "view_image" && (value.code !== "viewed" || !hasImage || imageMimeType !== value.mimeType))
+    || (value.ok === true && toolName === "analyze_image" && (value.code !== "analyzed" || hasImage))
+    || (toolName === "analyze_image" && value.ok === true && (typeof value.analysis !== "string" || !value.analysis.trim() || Buffer.byteLength(value.analysis) > MAX_TOOL_CONTENT_BYTES))
+    || ((toolName !== "analyze_image" || value.ok !== true) && value.analysis !== undefined)
     || Buffer.byteLength(JSON.stringify(value)) > MAX_TOOL_RESULT_BYTES
     || (value.mimeType !== undefined && !(typeof value.mimeType === "string" && IMAGE_MIME_TYPES.has(value.mimeType)))
     || (value.hash !== undefined && (typeof value.hash !== "string" || !/^[a-f0-9]{64}$/.test(value.hash)))
     || ["bytes", "width", "height", "sourceWidth", "sourceHeight"].some((key) => value[key] !== undefined
       && (!Number.isSafeInteger(value[key]) || value[key] < 1 || value[key] > 512 * 1024 * 1024))
-    || (value.ok === true && ["mimeType", "hash", "bytes", "width", "height"].some((key) => value[key] === undefined))
+    || (value.ok === true && ["path", "mimeType", "hash", "bytes", "width", "height"].some((key) => value[key] === undefined))
+    || (value.ok !== true && !IMAGE_FAILURE_CODES.has(value.code))
+    || (value.ok === true && value.code === "viewed" && value.sourceWidth === undefined && value.sourceHeight !== undefined)
     || (value.sourceWidth !== undefined && value.sourceHeight === undefined)
     || (value.sourceHeight !== undefined && value.sourceWidth === undefined)
     || (value.recordWarning !== undefined && value.recordWarning !== "state-write-failed")) throw new Error("invalid-tool-result");

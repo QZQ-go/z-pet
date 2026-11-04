@@ -5,6 +5,7 @@ use super::types::{
     AiChatMessagePart, AiNativeChatError, AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
 };
 use crate::commands::assistant::ImagePayload;
+use base64::Engine;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -23,6 +24,7 @@ const MAX_TOOL_FRAME_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_TOOL_RESULT_BYTES: usize = 64 * 1024;
 // One delivered image rides the tool-result frame beside the JSON envelope.
 const MAX_TOOL_IMAGE_FRAME_BYTES: usize = 8 * 1024 * 1024 + 4096;
+const MAX_IMAGE_RESULT_NUMBER: u64 = 512 * 1024 * 1024;
 const MAX_WORK_CALLS: usize = 64;
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_FRAMES: usize = 32768;
@@ -1027,6 +1029,170 @@ fn is_image_tool(name: &str) -> bool {
     matches!(name, "view_image" | "analyze_image")
 }
 
+const IMAGE_BUSINESS_FAILURE_CODES: &[&str] = &[
+    "permission-denied",
+    "not-found",
+    "unsupported-image-format",
+    "invalid-image",
+    "image-too-large",
+    "image-encode-failed",
+    "invalid-path",
+    "invalid-scope",
+    "unsupported-file-type",
+    "is-directory",
+    "resource-changed",
+    "unsafe-path",
+    "symlink-or-invalid-directory",
+    "hard-link-not-supported",
+    "workspace-unavailable",
+    "suite-removed",
+    "attachment-not-found",
+    "image-analysis-unconfigured",
+    "image-analysis-empty",
+    "invalid-arguments",
+    "content-too-large",
+    "io-error",
+    "os-permission-denied",
+    "user-read-only",
+];
+
+enum ImageToolReply<'a> {
+    ViewSuccess {
+        result: &'a Value,
+        image: &'a ImagePayload,
+    },
+    AnalysisSuccess {
+        result: &'a Value,
+    },
+    Failure {
+        result: &'a Value,
+    },
+}
+
+fn valid_image_tool_result(name: &str, value: &Value) -> bool {
+    let Some(object) = value.as_object() else {
+        return false;
+    };
+    let code = value["code"].as_str();
+    let allowed_fields = [
+        "ok",
+        "code",
+        "path",
+        "mimeType",
+        "hash",
+        "bytes",
+        "width",
+        "height",
+        "sourceWidth",
+        "sourceHeight",
+        "recordWarning",
+        "analysis",
+    ];
+    if !is_image_tool(name)
+        || !value["ok"].is_boolean()
+        || code.is_none_or(|code| code.is_empty() || code.len() > 64)
+        || object
+            .keys()
+            .any(|key| !allowed_fields.contains(&key.as_str()))
+        || object
+            .get("recordWarning")
+            .is_some_and(|warning| warning.as_str() != Some("state-write-failed"))
+    {
+        return false;
+    }
+    if value["ok"] != true {
+        return code.is_some_and(|code| IMAGE_BUSINESS_FAILURE_CODES.contains(&code))
+            && object
+                .keys()
+                .filter(|key| key.as_str() != "recordWarning")
+                .count()
+                == 2
+            && value.get("analysis").is_none();
+    }
+
+    let success_code = if name == "view_image" {
+        "viewed"
+    } else {
+        "analyzed"
+    };
+    code == Some(success_code)
+        && value["path"].is_string()
+        && matches!(
+            value["mimeType"].as_str(),
+            Some("image/png" | "image/jpeg" | "image/webp")
+        )
+        && value["hash"].as_str().is_some_and(|hash| {
+            hash.len() == 64
+                && hash
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        })
+        && ["bytes", "width", "height"].iter().all(|field| {
+            value[*field]
+                .as_u64()
+                .is_some_and(|number| (1..=MAX_IMAGE_RESULT_NUMBER).contains(&number))
+        })
+        && (object.contains_key("sourceWidth") == object.contains_key("sourceHeight"))
+        && ["sourceWidth", "sourceHeight"].iter().all(|field| {
+            object.get(*field).is_none_or(|value| {
+                value
+                    .as_u64()
+                    .is_some_and(|number| (1..=MAX_IMAGE_RESULT_NUMBER).contains(&number))
+            })
+        })
+        && (name != "analyze_image"
+            || value["analysis"]
+                .as_str()
+                .is_some_and(|text| !text.trim().is_empty() && text.len() <= 48 * 1024))
+        && (name == "analyze_image" || value.get("analysis").is_none())
+        && serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= MAX_TOOL_RESULT_BYTES)
+}
+
+fn valid_image_payload(payload: &ImagePayload) -> bool {
+    if !matches!(
+        payload.mime_type.as_str(),
+        "image/png" | "image/jpeg" | "image/webp"
+    ) || payload.base64.is_empty()
+        || payload.base64.len() > MAX_TOOL_IMAGE_FRAME_BYTES - 4096
+    {
+        return false;
+    }
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(&payload.base64) else {
+        return false;
+    };
+    if bytes.is_empty() || bytes.len() > 5 * 1024 * 1024 {
+        return false;
+    }
+    matches!(
+        (image::guess_format(&bytes), payload.mime_type.as_str()),
+        (Ok(image::ImageFormat::Png), "image/png")
+            | (Ok(image::ImageFormat::Jpeg), "image/jpeg")
+            | (Ok(image::ImageFormat::WebP), "image/webp")
+    )
+}
+
+fn parse_image_tool_reply<'a>(
+    name: &str,
+    result: &'a Value,
+    image: Option<&'a ImagePayload>,
+) -> Option<ImageToolReply<'a>> {
+    if !valid_image_tool_result(name, result) {
+        return None;
+    }
+    match (name, result["ok"].as_bool(), image) {
+        ("view_image", Some(true), Some(image))
+            if valid_image_payload(image) && image.mime_type == result["mimeType"].as_str()? =>
+        {
+            Some(ImageToolReply::ViewSuccess { result, image })
+        }
+        ("view_image", Some(false), None) | ("analyze_image", Some(false), None) => {
+            Some(ImageToolReply::Failure { result })
+        }
+        ("analyze_image", Some(true), None) => Some(ImageToolReply::AnalysisSuccess { result }),
+        _ => None,
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PiPetActionSuggestion {
@@ -1089,37 +1255,8 @@ fn valid_tool_result(kind: &PendingToolKind, name: &str, value: &Value) -> bool 
     };
     match kind {
         PendingToolKind::Work if is_image_tool(name) => {
-            // Image tool results are metadata only; pixels ride the frame's
-            // dedicated channel and must never appear in this JSON. Delegated
-            // analysis additionally carries one bounded text field (ZP-2026-0159 C).
-            let code = value["code"].as_str();
-            value["ok"].is_boolean()
-                && code.is_some_and(|code| !code.is_empty() && code.len() <= 64)
-                && (value["ok"] != true
-                    || (matches!(code, Some("viewed") | Some("analyzed"))
-                        && matches!(
-                            value["mimeType"].as_str(),
-                            Some("image/png" | "image/jpeg" | "image/webp")
-                        )
-                        && value["hash"].as_str().is_some_and(|hash| hash.len() == 64)
-                        && value["bytes"].is_u64()
-                        && value["width"].is_u64()
-                        && value["height"].is_u64()
-                        && (code != Some("analyzed")
-                            || value["analysis"]
-                                .as_str()
-                                .is_some_and(|text| !text.trim().is_empty()))
-                        && object.keys().all(|key| {
-                            matches!(
-                                key.as_str(),
-                                "ok" | "code" | "path" | "mimeType" | "hash" | "bytes" | "width"
-                                    | "height" | "sourceWidth" | "sourceHeight" | "recordWarning"
-                                    | "analysis"
-                            )
-                        })))
-                && (value["ok"] == true
-                    || object.keys().filter(|key| key.as_str() != "recordWarning").count() == 2)
-                && serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= MAX_TOOL_RESULT_BYTES)
+            // The image frame is validated alongside this result in reply_tool.
+            valid_image_tool_result(name, value)
         }
         PendingToolKind::Work => {
             value["ok"].is_boolean()
@@ -1491,48 +1628,36 @@ impl TextStream {
             .as_ref()
             .filter(|pending| pending.id == id)
             .ok_or_else(unavailable)?;
-        if !valid_tool_result(&pending.kind, &pending.name, &result) {
-            return Err(unavailable());
-        }
         // The image channel exists only for image tools and is budgeted
         // separately from the JSON envelope so result bytes stay bounded.
         // Delegated analysis (ZP-2026-0159 C) answers with text only: the
         // analyze_image frame never carries pixels, unlike view_image.
-        let image_json = match (image, is_image_tool(&pending.name)) {
-            (Some(payload), true) => {
-                if pending.name == "analyze_image" {
-                    return Err(unavailable());
+        let (validated_result, image_json) = if is_image_tool(&pending.name) {
+            match parse_image_tool_reply(&pending.name, &result, image).ok_or_else(unavailable)? {
+                ImageToolReply::ViewSuccess { result, image } => (
+                    result,
+                    Some(json!({"mimeType": image.mime_type, "data": image.base64})),
+                ),
+                ImageToolReply::AnalysisSuccess { result } | ImageToolReply::Failure { result } => {
+                    (result, None)
                 }
-                let base64_len = payload.base64.len();
-                if !matches!(
-                    payload.mime_type.as_str(),
-                    "image/png" | "image/jpeg" | "image/webp"
-                ) || base64_len == 0
-                    || base64_len > MAX_TOOL_IMAGE_FRAME_BYTES - 4096
-                    || payload
-                        .base64
-                        .bytes()
-                        .any(|b| !b.is_ascii_alphanumeric() && b != b'+' && b != b'/' && b != b'=')
-                {
-                    return Err(unavailable());
-                }
-                Some(json!({"mimeType": payload.mime_type, "data": payload.base64}))
             }
-            (None, true) if pending.name == "analyze_image" => None,
-            (Some(_), false) | (None, true) => return Err(unavailable()),
-            (None, false) => None,
+        } else {
+            if image.is_some() || !valid_tool_result(&pending.kind, &pending.name, &result) {
+                return Err(unavailable());
+            }
+            (&result, None)
         };
         let mut frame = json!({
             "version": WORKER_PROTOCOL_VERSION,
             "type": "tool-result",
             "id": id,
-            "result": result,
+            "result": validated_result,
         });
         if let Some(image_json) = image_json {
             frame["image"] = image_json;
         }
-        let mut bytes =
-            serde_json::to_vec(&frame).map_err(|_| unavailable())?;
+        let mut bytes = serde_json::to_vec(&frame).map_err(|_| unavailable())?;
         if bytes.len() > MAX_TOOL_RESULT_BYTES + MAX_TOOL_IMAGE_FRAME_BYTES + 1024 {
             return Err(unavailable());
         }

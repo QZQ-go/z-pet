@@ -600,11 +600,15 @@ describe("pet lab app", () => {
 		const openedPackage = createOpenedPackageReview();
 		const importer: PetSuitePackageImporter = {
 			importSuitePackage: vi.fn(),
-			installHatchTask: vi.fn(async () => ({
-				status: "imported" as const,
-				preferences: importedPreferences,
-				summary: openedPackage.summary,
-			})),
+			installHatchTask: vi.fn(async () => {
+				const base = preferencesContext.repositoryService.readSnapshot()!;
+				await preferencesContext.operations.replacePreferences(importedPreferences, { expectedRevision: base.revision });
+				return {
+					status: "imported" as const,
+					preferences: importedPreferences,
+					summary: openedPackage.summary,
+				};
+			}),
 		};
 
 		await mountPetLabApp(root, {
