@@ -4,7 +4,7 @@ Priority: P1
 Title: DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策
 Owner: qzq
 Created: 2026-09-08
-Updated: 2026-09-12
+Updated: 2026-11-04
 Scope: product, ai, host-integration
 Source: user-request（DeepSeek Harness 承载 z-pet 可行性调查）
 Parent: -
@@ -15,6 +15,14 @@ Depends-On: -
 Related: docs/product/AI桌宠聊天产品说明.md, docs/product/AI桌宠个性产品说明.md, docs/architecture/ai/ai-gateway.done.md, docs/architecture/ai/ai-chat-runtime-events.done.md, docs/architecture/ai/ai-pet-action-intents.done.md
 
 # DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策
+
+## 归档记录（2026-11-04）
+
+- 归档原因：本任务的前提是“是否采用 DeepSeek Harness 承载 z-pet 智能体”这一待裁决选项；该取舍已由 [ADR 0001](../../KB/decisions/0001-own-companion-chat-framework.md)（2026-09-12）裁决为自有聊天框架，并经 [ZP-2026-0018](../done/ZP-2026-0018-companion-chat-foundation.md) 落地。此后本文件一直停留在 `proposed` 作为“未来可选外部后端 PoC”的提议，不再有独立待裁决事项，维护者于 2026-11-04 确认归档，不保留开放任务。
+- 当前事实：z-pet 继续拥有会话、人格、上下文、凭据与 `PetActionIntent` 动作策略，执行层按 ADR 0001 后续确认复用底层 SDK / Pi 等实现；本文件中的 Harness 能力矩阵、迁移路径与 PoC 分期不作为当前实现依据。
+- 保留价值：下文是 2026-09-08 对 Harness 插件内核、事件模型、persona preset、工具权限、SDK 协议与分发成熟度的调查快照，可作为“外部 Agent 后端如何与桌宠桥接”的历史证据与对照材料。
+- 重启条件：出现明确的外部 Agent 后端协作需求时另建新任务（在 `Related` 关联本 ID），重新核对当时的 Harness 版本、安全声明与分发形态；本文件不原地重开，其结论也不代表当前 Harness 状态。
+- 待裁决事项处理：下方“待裁决事项”五条随本次归档关闭，不再等待人类裁决。本节为归档记录，其下正文保持 2026-09-08 / 2026-09-12 原貌。
 
 ## 2026-09-12 路线更新
 
@@ -41,7 +49,7 @@ Related: docs/product/AI桌宠聊天产品说明.md, docs/product/AI桌宠个性
 
 它不应被理解为把 z-pet 的透明窗口、渲染运行时和产品 UI 放进 Harness 的浏览器页面。
 
-本任务当前位于 `proposed`：调查已经完成，但是否启动适配器 PoC、是否调整现有 AI 路线，仍需人类裁决。本文不是 accepted ADR，不改变现有产品和架构事实。
+历史：本任务当时位于 `proposed`，调查已完成，但是否启动适配器 PoC、是否调整现有 AI 路线仍需人类裁决；该裁决后续由 ADR 0001 给出，本文件已归档。本文从未是 accepted ADR，也未改变现有产品和架构事实。
 
 ## 决策问题
 
@@ -484,6 +492,8 @@ PoC 不应先做 Harness UI 插件，也不应在验证前删除或重构现有 
 总体拓扑与本建议相同，但仍需 adapter 和原生 sidecar 边界。建议先把 bridge 做成 runtime-neutral，再比较不同 Agent Host，而不是在 z-pet 内散落某个产品的专用 API。
 
 ## 待裁决事项
+
+（2026-11-04 归档：以下五项已随归档关闭，处理说明见开头「归档记录」。）
 
 1. 是否接受“z-pet 独立产品 + 可替换 Agent Backend”的长期方向。
 2. 是否启动推荐的 Harness host adapter PoC。

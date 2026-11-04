@@ -68,7 +68,7 @@ Related: ZP-2026-0012, ZP-2026-0015, ZP-2026-0017, ZP-2026-0129
 
 | 资料与时间 | 可沿用的结论 | 本次取舍 |
 | --- | --- | --- |
-| [DeepSeek Harness 决策调查](../proposed/ZP-2026-0012-deepseek-harness-integration-decision.md)，2026-09-08，commit `c389f96bf3a9b6807cb71ed6bdad5849be0df6d8` | 调查区分 host 插件、SDK sidecar、网页 UI、原生壳层，指出双进程分发与身份映射成本 | 保留事件适配思想；原“优先 Harness host PoC”建议不作为当前默认建设顺序。今后有明确外部协作需求时重新评估 |
+| [DeepSeek Harness 决策调查](../invalid/ZP-2026-0012-deepseek-harness-integration-decision.md)，2026-09-08，commit `c389f96bf3a9b6807cb71ed6bdad5849be0df6d8` | 调查区分 host 插件、SDK sidecar、网页 UI、原生壳层，指出双进程分发与身份映射成本 | 保留事件适配思想；原“优先 Harness host PoC”建议不作为当前默认建设顺序。今后有明确外部协作需求时重新评估 |
 | [聊天与工作型 Agent 轻量架构调查](../../material/reports/ai-chat-agent-lightweight-architecture-research-2026-09.md)，2026-09-09 | Pi 要区分完整 coding-agent、agent-core、pi-ai；工具执行可复用，工具策略仍由产品拥有 | Pi 底层包属于候选组件；调查未固定本机验证的 Pi commit，正式引入前重新核对包名、版本、许可证和运行环境 |
 | 同一轻量调查里的 AI SDK / OpenRouter / Cloudflare / LiteLLM | 统一 provider transport 能减少协议代码，但不会自动实现会话策略和工具权限 | 现有 AI SDK 继续复用；云 relay、账号和计费体系不作为这轮建设前置 |
 | 同一轻量调查里的 MCP | 标准化工具发现与调用，并不代替宿主的信任和授权 | 后续通过自有 Tool Broker 接入；协议选择不能替代工作区约束和取消机制 |
