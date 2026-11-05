@@ -14,7 +14,7 @@ Related: docs/draft/free-activity-role-semantics-audit.md, docs/KB/decisions/000
 
 ## 当前交接摘要
 
-2026-11-05：已进入实现与回归收敛，任务继续留在 `doing/`。A/B/D 的主仓消费者、编辑模型、运行时、预览、AI 中性入口、包 v3 parser/export/import、legacy converter 与 v2 跨语言 profile parity 已落地；全量测试、构建、文档检查和三档 WebView 验收均已通过。C 的外部 `z-pet-tool` 工作树已完成独立 core 验证，但尚未形成不可变提交，主仓 vendor/Host 仍未切换；Rust Hatch Host 尚无 action-plan DTO/path。E 只完成只读审计和隔离验证，没有可核验的最新备份与维护者人工确认，因此不写在用数据。A–E 全部满足验收才算任务完成，不能将“文案已改”视为整体完成。
+2026-11-05：已进入实现与回归收敛，任务继续留在 `doing/`。A/B/D 的主仓消费者、编辑模型、运行时、预览、AI 中性入口、包 v3 parser/export/import、legacy converter 与 v2 跨语言 profile parity 已落地；全量测试、构建、文档检查和三档 WebView 验收均已通过。C 的外部 `z-pet-tool` 实现已提交并合入其 `master`（`b60dc4a` 动作计划、`9d424a8` v3 输出），主仓 vendor 已锁定组件 0.2.0；主应用 Rust Hatch 仍无 action-plan DTO/path，制作 skill 的 `--action-plan` 说明未写。E 只完成只读审计和隔离验证，没有可核验的最新备份与维护者人工确认，因此不写在用数据。A–E 全部满足验收才算任务完成，不能将“文案已改”视为整体完成。
 
 [调查报告](../../draft/free-activity-role-semantics-audit.md) 保存代码证据与 Vite SSR 复现。本任务是实施进度和验收的唯一主记录，调查报告保留调查时快照。
 
@@ -188,3 +188,11 @@ UI 按 [z-pet-ui-workflow](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) �
 - 其余门禁已复核：`npm run build`、`npm run docs:check`、`git diff --check`、`npx tsc --noEmit --pretty false`、Rust Hatch focused tests（37 passed）、runtime focused tests（441 passed）。
 - 合入 dev 前补跑 Rust 全量 `cargo test --locked`：648 passed、0 failed、14 ignored。`assistant::app_tools` 的 `parses_and_validates_hatch_interaction_profiles` 仍把 `freeActivity: []` 当非法输入，已按 v2 契约修正为断言显式空池保留为 `[]`；该校验函数与 `hatch_tasks` 共用，生产行为无需改动。
 - 当前仍不移动到 `done/`：C 的外部工具仓动作计划实现仍是未提交工作树，主仓 vendor/lock/build/Rust readiness 继续锁定旧不可变组件；Host action-plan seam 尚未形成可追溯 parity。E 只完成只读盘点设计与测试准备，尚未在维护者确认前写入任何在用数据。
+
+## 2026-11-05 工具仓合并与 vendor 0.2.0 同步
+
+- 工具仓 `z-pet-tool` 的动作计划实现提交为 `b60dc4a`（`z-pet-action-plan` v1、`neutral-minimal` 默认 profile、`xiaoz-human` 显式 preset、interaction profile v2 接受计划声明的 group ID 与空池），随后 `b760bb2` 发布组件版本 0.2.0 并忽略 skill 同步副本；`9d424a8` 把 `PACKAGE_VERSION` 升到 3，让 hatch/assemble 与主应用 v3 manifest 合同一致，并强制 canonical 校验。两机仓库一致，均无未提交残留。
+- 主仓 vendor 锁定 `9d424a8` / 0.2.0：`ops/authoring/zpet-tool-v2.lock.json` 四文件字节与 SHA-256、`build:authoring` 断言、Rust readiness 常量与 `include_bytes!` 全部同步；vendor 合同由 `hatch-interaction-profile.v1.json` 换成 v2。
+- 门禁通过：`npm test`（404 files / 5704 passed / 1 skipped）、`cargo test --locked`（648 passed / 0 failed / 14 ignored，另有 5 项集成测试通过）、`npm run build`、`npm run docs:check`、`git diff --check`。受管 Python 真实组装 → canonical 判定链路通过。
+- 本地 `local/kanami/redo-idle/Q版香奈美-2026-v0.2.3.zpet` 仍是 v2 包，按新契约被普通入口明确拒绝（机会性 smoke 测试改为断言该拒绝）。离线 dry-run 转换 v3 后 canonical 通过（7 assets、appearanceRefCount 6），但有一条警告：多个旧 rest slot 不能共享一个 neutral visual slot，`rest-phone` 的 appearance ref 被省略、组素材保留。实际升级仍待 E 的备份与维护者确认。
+- 剩余：主应用 Rust Hatch 的 action-plan DTO/path（固定 17 槽仍是宿主默认）、制作 skill 的 `--action-plan` 说明与 `skills:sync`/`skills:check`。

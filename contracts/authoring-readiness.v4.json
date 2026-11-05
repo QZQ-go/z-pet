@@ -68,7 +68,7 @@
       ],
       "fields": {
         "component": "constant zpet-v2-assembler",
-        "version": "0.1.0 when ready; observed component version when version-mismatch; otherwise null"
+        "version": "locked component version when ready; observed component version when version-mismatch; otherwise null"
       }
     },
     {

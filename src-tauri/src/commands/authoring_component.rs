@@ -13,25 +13,25 @@ const MANIFEST_FILE: &str = "authoring-components.json";
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
 const MAX_SOURCE_BYTES: u64 = 1024 * 1024;
 const COMPONENT_NAME: &str = "zpet-v2-assembler";
-const COMPONENT_VERSION: &str = "0.1.0";
+const COMPONENT_VERSION: &str = "0.2.0";
 const SOURCE_REPOSITORY: &str = "QZQ/z-pet-tool";
-const SOURCE_COMMIT: &str = "bccdefc849c0a939e1e384fc22efb9218cf10c81";
+const SOURCE_COMMIT: &str = "9d424a8a10129ab8398ccaaf8807585526a1faa4";
 const EXPECTED_FILES: [(&str, &str); 4] = [
     (
         "python/bgremove/__init__.py",
-        "e2dfdcaf386b2ee9befa8ca8c14331b63053cd4b56a7ba114c5db67b012f246e",
+        "4302c6643661544edd04a6cec022d1b77b513174ed83c7d86071c35e2dec6757",
     ),
     (
         "python/bgremove/zpet.py",
-        "165bb6b737ec71f8646c8daf6dcc08416f54f4a4f8a3da4389a0001ed588ce65",
+        "cac7161211e5bd4f53cd67fea9026d6dc7dc56087dc86cec55d99973b7280c8f",
     ),
     (
         "python/bgremove/zpet_v2.py",
-        "c7cab30fdd221b2a69103297f2ae3129d51744f5a203e8c80f2ebee1fe28e5c0",
+        "8c781722047f438a0932175cc4323b35c54d048fc4b9438ddbbf085c3fbac995",
     ),
     (
-        "python/bgremove/contracts/hatch-interaction-profile.v1.json",
-        "6da5cb8ce887a0cc3faed753fc85dc255e058ff308e2421189a2214ff13a6af7",
+        "python/bgremove/contracts/hatch-interaction-profile.v2.json",
+        "42f65dbb4989a4e6d7db0fb0756b9cd73e08c4e589858f950a59ad38838433b2",
     ),
 ];
 
@@ -258,8 +258,8 @@ mod tests {
                 include_bytes!("../../../ops/authoring/vendor/zpet-tool-v2/bgremove/zpet_v2.py"),
             ),
             (
-                "python/bgremove/contracts/hatch-interaction-profile.v1.json",
-                include_bytes!("../../../ops/authoring/vendor/zpet-tool-v2/bgremove/contracts/hatch-interaction-profile.v1.json"),
+                "python/bgremove/contracts/hatch-interaction-profile.v2.json",
+                include_bytes!("../../../ops/authoring/vendor/zpet-tool-v2/bgremove/contracts/hatch-interaction-profile.v2.json"),
             ),
         ];
         let mut files = Vec::new();

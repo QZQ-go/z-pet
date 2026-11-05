@@ -51,9 +51,9 @@ const vendorLock = JSON.parse(await readFile(vendorLockPath, 'utf8'));
 if (vendorLock.format !== 'z-pet-vendored-authoring-component'
   || vendorLock.version !== 1
   || vendorLock.name !== 'zpet-v2-assembler'
-  || vendorLock.componentVersion !== '0.1.0'
+  || vendorLock.componentVersion !== '0.2.0'
   || vendorLock.sourceRepository !== 'QZQ/z-pet-tool'
-  || vendorLock.sourceCommit !== 'bccdefc849c0a939e1e384fc22efb9218cf10c81'
+  || vendorLock.sourceCommit !== '9d424a8a10129ab8398ccaaf8807585526a1faa4'
   || !Array.isArray(vendorLock.files)
   || vendorLock.files.length !== 4) {
 	throw new Error('Invalid pinned z-pet-tool v2 source lock');
@@ -63,7 +63,7 @@ const expectedVendorFiles = new Map([
 	['ops/authoring/vendor/zpet-tool-v2/bgremove/__init__.py', 'python/bgremove/__init__.py'],
 	['ops/authoring/vendor/zpet-tool-v2/bgremove/zpet.py', 'python/bgremove/zpet.py'],
 	['ops/authoring/vendor/zpet-tool-v2/bgremove/zpet_v2.py', 'python/bgremove/zpet_v2.py'],
-	['ops/authoring/vendor/zpet-tool-v2/bgremove/contracts/hatch-interaction-profile.v1.json', 'python/bgremove/contracts/hatch-interaction-profile.v1.json'],
+	['ops/authoring/vendor/zpet-tool-v2/bgremove/contracts/hatch-interaction-profile.v2.json', 'python/bgremove/contracts/hatch-interaction-profile.v2.json'],
 ]);
 for (const root of [outDir, resourceDir]) {
 	await rm(path.join(root, 'python/bgremove'), { recursive: true, force: true });

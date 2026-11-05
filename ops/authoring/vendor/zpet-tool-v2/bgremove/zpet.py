@@ -30,6 +30,7 @@ METADATA_DESCRIPTION_MAX_LENGTH = 1000
 
 SUPPORTED_VISUAL_SLOTS = [
     "idle",
+    "free-activity",
     "working",
     "rest-phone",
     "rest-tiptoe",

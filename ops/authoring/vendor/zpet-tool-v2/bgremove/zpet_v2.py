@@ -1,7 +1,7 @@
-"""Generic ``.zpet`` v2 package assembly and canonical validation handoff.
+"""Generic ``.zpet`` package assembly (manifest v3) and canonical validation handoff.
 
 ZP-2026-0152: the supported path from already-transparent images to an
-installable v2 package without a local generation service and without a
+installable package without a local generation service and without a
 hand-written manifest.
 
 Two responsibilities live here:
@@ -35,11 +35,11 @@ from typing import Any
 from bgremove import __version__ as TOOL_VERSION
 from bgremove import zpet as zpet_v1
 
-_INTERACTION_CONTRACT_PATH = Path(__file__).resolve().parent / "contracts" / "hatch-interaction-profile.v1.json"
+_INTERACTION_CONTRACT_PATH = Path(__file__).resolve().parent / "contracts" / "hatch-interaction-profile.v2.json"
 _INTERACTION_CONTRACT = json.loads(_INTERACTION_CONTRACT_PATH.read_text(encoding="utf-8"))
 
 PACKAGE_FORMAT = "zpet"
-PACKAGE_VERSION = 2
+PACKAGE_VERSION = 3
 PACKAGE_SUPPORTED_ACTION_GROUP_SLOTS = {
     "idle": "idle",
     "working": "working",
@@ -101,7 +101,9 @@ DEFAULT_FREE_ACTIVITY_POOL = ("rest-phone", "rest-tiptoe", "rest-popsicle")
 # routes map to existing single-image-suite action groups so a profile can
 # only re-route, never invent slots.
 INTERACTION_PROFILE_KEYS = tuple(_INTERACTION_CONTRACT["keys"])
+INTERACTION_PROFILE_VERSION = int(_INTERACTION_CONTRACT["version"])
 INTERACTION_RELATIONSHIP_MAX_CHARS = int(_INTERACTION_CONTRACT["relationshipMaxChars"])
+INTERACTION_FREE_ACTIVITY_MAX_ITEMS = int(_INTERACTION_CONTRACT["freeActivityMaxItems"])
 INTERACTION_ROUTE_CHOICES = tuple(_INTERACTION_CONTRACT["routeChoices"])
 INTERACTION_ROUTE_TARGETS = {
     "greet": "idle",
@@ -114,7 +116,10 @@ INTERACTION_ROUTE_TARGETS = {
     "smug": "expression-smug",
     "none": None,
 }
-INTERACTION_FREE_ACTIVITY_CHOICES = tuple(_INTERACTION_CONTRACT["freeActivityChoices"])
+# The v2 profile deliberately accepts action-group ids declared by the plan;
+# there is no closed enum to mirror here.  Keep the exported constant for
+# callers of the legacy module, but do not use it as an allow-list.
+INTERACTION_FREE_ACTIVITY_CHOICES = tuple(_INTERACTION_CONTRACT.get("freeActivityChoices", ()))
 INTERACTION_FORBIDDEN_STATE_CHOICES = tuple(_INTERACTION_CONTRACT["forbiddenStateChoices"])
 INTERACTION_FORBIDDEN_STATE_TOKENS = {
     "shy": ("ai.expression.shy",),
@@ -210,14 +215,15 @@ def validate_interaction_profile(value: Any) -> dict[str, Any]:
 
     free_activity_raw = value.get("freeActivity")
     if "freeActivity" in value:
-        if not isinstance(free_activity_raw, list) or not free_activity_raw:
-            raise ValueError("Interaction profile freeActivity must be a non-empty array")
-        if len(free_activity_raw) > len(INTERACTION_FREE_ACTIVITY_CHOICES):
+        if not isinstance(free_activity_raw, list):
+            raise ValueError("Interaction profile freeActivity must be an array of action group ids")
+        if len(free_activity_raw) > INTERACTION_FREE_ACTIVITY_MAX_ITEMS:
             raise ValueError("Interaction profile freeActivity has too many entries")
         free_activity: list[str] = []
         for behavior in free_activity_raw:
-            if not isinstance(behavior, str) or behavior not in INTERACTION_FREE_ACTIVITY_CHOICES:
-                raise ValueError(f"Interaction profile free activity is not supported: {behavior}")
+            if not isinstance(behavior, str) or not behavior.strip() or not zpet_v1.is_safe_asset_id(behavior.strip()):
+                raise ValueError(f"Interaction profile free activity must be a safe action group id: {behavior}")
+            behavior = behavior.strip()
             if behavior in free_activity:
                 raise ValueError(f"Interaction profile free activity is duplicated: {behavior}")
             free_activity.append(behavior)
@@ -249,7 +255,7 @@ def effective_interaction_bindings(
         bindings[token] = INTERACTION_ROUTE_TARGETS[route]
 
     free_activity = profile.get("freeActivity")
-    if isinstance(free_activity, list) and free_activity:
+    if isinstance(free_activity, list):
         pool = tuple(free_activity)
 
     for state in profile.get("forbiddenStates") or []:
@@ -349,6 +355,34 @@ def portable_action_group(slot_id: str, state_group_id: str, asset_id: str) -> d
     }
 
 
+def portable_action_group_from_plan(
+    group: dict[str, Any],
+    materials: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Build one canonical v3-compatible portable group from a Hatch plan."""
+    behavior = group["behavior"]
+    visual = group["visual"]
+    return {
+        "id": group["id"],
+        "source": "imported",
+        "lifecycle": {"state": "active"},
+        "display": {key: value for key, value in group["display"].items() if value},
+        "behavior": {
+            "stateGroupId": behavior["stateGroupId"],
+            "trigger": {"triggerRef": None},
+            "motion": dict(behavior["motion"]),
+            "duration": dict(behavior["duration"]),
+            "returnTarget": dict(behavior["returnTarget"]),
+        },
+        "visual": {
+            "slotRef": visual["slotRef"],
+            "materialPool": {
+                "materials": materials,
+            },
+        },
+    }
+
+
 def build_v2_suite(
     *,
     suite_name: str,
@@ -356,6 +390,9 @@ def build_v2_suite(
     gallery_names: dict[str, str],
     original_names: dict[str, str],
     interaction_profile: dict[str, Any] | None,
+    planned_groups: list[dict[str, Any]] | None = None,
+    planned_routes: list[dict[str, Any]] | None = None,
+    package_version: int = PACKAGE_VERSION,
 ) -> dict[str, Any]:
     """Build the portable v2 suite block shared by hatch and the assembler.
 
@@ -367,6 +404,10 @@ def build_v2_suite(
     appearance_refs: dict[str, Any] = {}
     groups: list[dict[str, Any]] = []
 
+    if planned_groups is not None:
+        for group in planned_groups:
+            group_materials = group.get("_resolvedMaterials", [])
+            groups.append(portable_action_group_from_plan(group, group_materials))
     for slot_id, asset_id in slot_asset_ids.items():
         appearance_refs[slot_id] = {"type": "package", "assetId": asset_id}
         state_group_id = PACKAGE_SUPPORTED_ACTION_GROUP_SLOTS.get(slot_id)
@@ -374,12 +415,38 @@ def build_v2_suite(
             groups.append(portable_action_group(slot_id, state_group_id, asset_id))
 
     available_group_ids = set(slot_asset_ids)
-    bindings, pool = effective_interaction_bindings(interaction_profile)
-    routes = derive_action_routes(
-        bindings=bindings,
-        pool=pool,
-        available_group_ids=available_group_ids,
-    )
+    if planned_groups is not None:
+        planned_ids = {group["id"] for group in planned_groups}
+        profile_pool = interaction_profile.get("freeActivity") if interaction_profile else None
+        free_ids = [
+            group["id"] for group in planned_groups
+            if group["behavior"]["stateGroupId"] == "free-activity"
+        ]
+        pool = list(profile_pool) if profile_pool is not None else free_ids
+        unknown = [group_id for group_id in pool if group_id not in planned_ids]
+        if unknown:
+            raise ValueError(f"freeActivity references unknown action groups: {', '.join(unknown)}")
+        routes = list(planned_routes or [])
+        if pool:
+            routes.append({
+                "id": "route:scheduler.free-activity",
+                "trigger": {"token": "scheduler.free-activity"},
+                "selection": {
+                    "type": "pool",
+                    "actionGroupIds": pool,
+                    "policy": "shuffle-bag",
+                    "avoidImmediateRepeat": True,
+                },
+                "completion": {"type": "return", "target": "idle"},
+            })
+        available_group_ids = planned_ids
+    else:
+        bindings, pool = effective_interaction_bindings(interaction_profile)
+        routes = derive_action_routes(
+            bindings=bindings,
+            pool=pool,
+            available_group_ids=available_group_ids,
+        )
     derive_group_trigger_refs(routes=routes, groups=groups)
 
     gallery_items = [
@@ -412,6 +479,7 @@ def interaction_profile_summary(profile: dict[str, Any] | None, *, origin: str) 
     return {
         "origin": origin,
         **({"relationship": profile["relationship"]} if profile and profile.get("relationship") else {}),
+        **({"freeActivity": list(profile["freeActivity"])} if profile and "freeActivity" in profile else {}),
         **({"forbiddenStates": list(profile["forbiddenStates"])} if profile and profile.get("forbiddenStates") else {}),
     }
 

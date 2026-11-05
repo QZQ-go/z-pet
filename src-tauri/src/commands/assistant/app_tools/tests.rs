@@ -1450,7 +1450,7 @@ async fn skill_run_executes_a_synthetic_skill_with_the_managed_python() {
 }
 
 #[tokio::test]
-async fn managed_authoring_skill_snapshots_image_and_builds_canonical_v2_package() {
+async fn managed_authoring_skill_snapshots_image_and_builds_canonical_v3_package() {
     use base64::Engine;
 
     let Some(python) = checkout_python() else {

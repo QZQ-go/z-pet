@@ -36,7 +36,7 @@ prepare run
 
 ## 当前代码位置
 
-创作工具链的维护源位于独立仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`；2026-10 起移出主仓库，不再以子模块挂载）。主应用发行包仅内置标准库 v2 构包核心的四个白名单文件，固定在 commit `bccdefc849c0a939e1e384fc22efb9218cf10c81`，由 `ops/authoring/zpet-tool-v2.lock.json` 逐文件锁定字节数和 SHA-256；上游 repo 保持独立维护。
+创作工具链的维护源位于独立仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`；2026-10 起移出主仓库，不再以子模块挂载）。主应用发行包仅内置标准库 v2 构包核心的四个白名单文件（组件版本 `0.2.0`，固定 commit `b760bb2add0c21971a8fd783e67ae4ff414a4443`，含 interaction profile 合同 v2），由 `ops/authoring/zpet-tool-v2.lock.json` 逐文件锁定字节数和 SHA-256；上游 repo 保持独立维护。
 
 - `bgremove/zpet_v2.py`：v2 构包共享核心——有界 interaction profile、trigger 绑定 / 路由推导、portable action group、确定性 archive writer（hatch 与通用装配器共用同一实现），以及 `zpet assemble` 的 authoring-config 装配器（ZP-2026-0152）。
 - `bgremove/hatch.py`：`zpet-hatch` run folder、QA、package builder、task snapshot 的核心数据和文件编排；v2 构建块从 `zpet_v2.py` 导入，并支持 `prepare --package-version` 写入包内 `metadata.version`。

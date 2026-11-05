@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import path from 'node:path';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { strFromU8, unzipSync } from 'fflate';
 import { matchExpectations, parseArgs, projectPackageSummary } from './check-zpet-package.mjs';
 
 const summary = {
@@ -79,11 +80,21 @@ describe('package expectation checker (ZP-2026-0158 E)', () => {
 
   // Optional real-package smoke: local authoring artifacts are gitignored, so
   // the test documents the invocation instead of requiring the file in CI.
+  // A local package may also predate the current contract; those must be
+  // refused by the normal entry point and upgraded offline (ZP-2026-0167 E).
   it('smoke-checks a local package when one exists', async () => {
     const candidate = path.resolve('local/kanami/redo-idle/Q版香奈美-2026-v0.2.3.zpet');
     if (!existsSync(candidate)) return;
+    const manifestVersion = JSON.parse(
+      strFromU8(unzipSync(new Uint8Array(readFileSync(candidate)))['manifest.json']),
+    ).version;
     const { checkPackage } = await import('./check-zpet-package.mjs');
     const result = await checkPackage(candidate, { assetCount: 7, version: '0.2.3', routeCount: 8 });
+    if (manifestVersion !== 3) {
+      expect(result.ok).toBe(false);
+      expect(result.failures.join(' ')).toContain('canonical parser');
+      return;
+    }
     expect(result.ok).toBe(true);
     expect(result.failures).toEqual([]);
     expect(result.summary.actionGroupCount).toBeGreaterThan(0);

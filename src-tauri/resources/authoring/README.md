@@ -12,7 +12,8 @@ This directory is the app-resource root for the in-app pet authoring pipeline
   `dist-authoring/`. The canonical Node validation adapter and its component
   manifest are mirrored here together with the locked standard-library Python
   v2 assembler from `QZQ/z-pet-tool` commit
-  `bccdefc849c0a939e1e384fc22efb9218cf10c81`. The user confirmed on
+  `b760bb2add0c21971a8fd783e67ae4ff414a4443` (component version 0.2.0,
+  interaction profile contract v2). The user confirmed on
   2026-11-04 to continue integrating it as same-maintainer-owned code. The
   manifest and native resolver verify its exact source commit, version, file
   list, byte counts, and SHA-256 hashes. Readiness also verifies the canonical
