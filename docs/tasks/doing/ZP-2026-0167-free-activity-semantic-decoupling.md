@@ -186,4 +186,5 @@ UI 按 [z-pet-ui-workflow](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) �
 - 全量 `npm test -- --reporter=dot`：404 个文件通过，5706 项通过、1 项跳过。
 - 三档桌面 WebView 验收使用 `http://127.0.0.1:1421/`（Agent 隔离 dev:pet 实例），日期 2026-11-05：`1100×760`、`820×620`、`560×420`，均为 DPR 1；三档 `document/body scrollWidth` 均等于 viewport 宽度，`scrollHeight` 等于 viewport 高度，无横向溢出。窄视口截图确认桌宠主体、模式入口和控制按钮仍可见；模式切换后按钮状态仍可读。
 - 其余门禁已复核：`npm run build`、`npm run docs:check`、`git diff --check`、`npx tsc --noEmit --pretty false`、Rust Hatch focused tests（37 passed）、runtime focused tests（441 passed）。
+- 合入 dev 前补跑 Rust 全量 `cargo test --locked`：648 passed、0 failed、14 ignored。`assistant::app_tools` 的 `parses_and_validates_hatch_interaction_profiles` 仍把 `freeActivity: []` 当非法输入，已按 v2 契约修正为断言显式空池保留为 `[]`；该校验函数与 `hatch_tasks` 共用，生产行为无需改动。
 - 当前仍不移动到 `done/`：C 的外部工具仓动作计划实现仍是未提交工作树，主仓 vendor/lock/build/Rust readiness 继续锁定旧不可变组件；Host action-plan seam 尚未形成可追溯 parity。E 只完成只读盘点设计与测试准备，尚未在维护者确认前写入任何在用数据。
