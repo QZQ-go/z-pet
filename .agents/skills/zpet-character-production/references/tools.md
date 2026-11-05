@@ -12,20 +12,20 @@
 | 执行器或路径 | 已有能力 | 不应声称具备 |
 | --- | --- | --- |
 | 图像生成/编辑工具 | 按各自契约执行 prompt、参考图和模型选择 | 仅因能生图就支持本路线的多参考、指定模型或相同构图控制 |
-| `zpet-hatch` | 可恢复的 prepare / generate / bgremove / qa / package / status；输出当前 v2 包；接受有界 interaction profile | 任意槽位 profile、任意动作集合、自动把角色研究编译成 persona/lore、自动填好交付版本（当前 metadata.version 为空） |
-| Hatch 默认 `single-image-suite` | 18 个固定图像槽位，其中 17 个 required active、1 个 optional gallery；profile 调整路由 | profile 禁用状态后对应素材不生成，或 style 字符串自动选择/编译画风母版 |
+| `zpet-hatch` | 可恢复的 prepare / generate / bgremove / qa / package / status；按 [action plan v1](action-plan.md) 生成；输出当前 v3 包；接受 interaction profile v2 | 自动把角色研究编译成 persona/lore，或自动填写作者交付版本 |
+| Hatch 默认 `neutral-minimal` | 仅 idle；本地 `--profile xiaoz-human` 显式选择旧 18 槽 preset | 缺计划时强制整套人形动作，或 style 字符串自动选择/编译画风母版 |
 | `zpet-generate` | 独立批量原图生成、计划预览与恢复；当前 API/prompt 契约下的模型参数 | 任意 provider、多参考图或自动编译 `--style-route` |
 | `bgremove` / `bgremove-pet-export` | 单图/目录 rembg、缩放、PNG/WebP 导出；后者是固定规格简写 | 普通 `bgremove` 支持色键模式，或技术处理成功证明画风/动作正确 |
 | `bgremove.chroma` / `core.render_image` | 色键与纯缩放/编码的 Python 函数，详见本地适配 | 已经有对应独立 CLI 或应用内 typed tool |
-| 旧 `zpet` creator CLI | 当前仍是 v1 的 package / validate / preview 等路径 | 它能构建或校验当前 v2；不能把它当作 Hatch v2 的末端验收器 |
-| 主应用 v2 parser / 导入服务 | 按当前 schema 校验图片、refs、groups、routes，并按安装请求写入新套组 | 能从任意研究 JSON 自动编译角色，或从任意外部图片自动推断完整配置 |
-| `ops/zpet-to-directory.mjs` | 把已有包展开为作者目录，legacy 输入先转换 | 完整 v2 校验、自动创建全套创作工程，或自动补齐上下文 |
+| `zpet assemble` / `validate` | 已有透明图按图片键或显式 `assets` + `actionGroups` / `actionRoutes` 构包、canonical v3 判定；Hatch 使用共享核心的计划化组装 | authoring-config 接受 Hatch `actionPlan` 或负责生成 prompt / 图片，或旧 v1 命令可以替代 canonical 验收 |
+| 主应用 v3 parser / 导入服务 | 按当前 schema 校验图片、refs、groups、routes，并按安装请求写入新套组 | 能从任意研究 JSON 自动编译角色，或从任意外部图片自动推断完整配置 |
+| `ops/zpet-to-directory.mjs` | 把已有包展开为作者目录，legacy 输入先转换 | 完整 canonical 校验、自动创建全套创作工程，或自动补齐上下文 |
 
 ## 执行选择
 
-固定 Hatch 产线能完整表达当前方案时，可使用它；需要多参考、指定执行模型、画风母版或自定义素材集合时，选择确实支持这些输入的图像工具和构包路径。不能仅将路线名写入 `style` 就宣布画风已应用。
+Hatch 动作计划能完整表达当前方案时，可使用它；需要多参考、指定执行模型或画风母版时，选择确实支持这些输入的图像工具和构包路径。不能仅将路线名写入 `style` 就宣布画风已应用。
 
-现有包或现有图片续作不必重新走 Hatch。已有 v2 包优先在作者工程内按现有契约修改，保留正确动作与引用，再经真实 v2 parser 验证。缺少通用外部素材 v2 构包能力时，应明确当前只能交付到哪一步，不能绕过 parser 或把 ZIP 压缩成功称为完成交付。
+现有包或现有图片续作不必重新走 Hatch。当前包在作者工程内按 v3 契约修改，保留正确动作与引用，再经真实 canonical parser 验证。旧 v1/v2 输入先走明确的离线转换，保留原件与转换报告；普通导入不会代做升级。缺少所需构包能力时说明当前交付阶段，不能绕过 parser 或把 ZIP 压缩成功称为完成交付。
 
 ## 验证与恢复
 

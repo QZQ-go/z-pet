@@ -48,9 +48,15 @@ pub(super) fn execute_hatch_task_from_resolved_task_dir(
         return Err("Hatch task run directory escaped the task directory".to_string());
     }
     let request = super::read_required_run_json(&run_dir, "zpet_request.json")?;
+    super::action_plan::validate_run_action_plan(&request)
+        .map_err(|_| "Hatch task action plan is invalid".to_string())?;
     if let Some(profile) = request.get("pet").and_then(|pet| pet.get("interaction")) {
         super::interaction::validate_interaction_profile(profile)
             .map_err(|_| "Hatch task interaction profile is invalid".to_string())?;
+        if let Some(plan) = request.get("actionPlan") {
+            super::action_plan::validate_plan_interaction(profile, plan)
+                .map_err(|_| "Hatch task interaction profile is invalid".to_string())?;
+        }
     }
     if hatch_task_cancel_requested(&task_dir)? {
         return load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted);

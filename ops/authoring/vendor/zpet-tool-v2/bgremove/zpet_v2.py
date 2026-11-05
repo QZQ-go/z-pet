@@ -411,7 +411,7 @@ def build_v2_suite(
     for slot_id, asset_id in slot_asset_ids.items():
         appearance_refs[slot_id] = {"type": "package", "assetId": asset_id}
         state_group_id = PACKAGE_SUPPORTED_ACTION_GROUP_SLOTS.get(slot_id)
-        if state_group_id is not None:
+        if planned_groups is None and state_group_id is not None:
             groups.append(portable_action_group(slot_id, state_group_id, asset_id))
 
     available_group_ids = set(slot_asset_ids)
@@ -618,6 +618,195 @@ def _validate_scheduler_config(value: Any) -> dict[str, int]:
     if not isinstance(delay, int) or delay <= 0 or not isinstance(jitter, int) or jitter < 0:
         raise ZpetAssembleError("invalid-config", "suite.schedulerConfig values must be positive integers")
     return {"freeActivityDelayMs": delay, "freeActivityDelayJitterMs": jitter}
+
+
+_ACTION_GROUP_STATES = {"idle", "free-activity", "working", "user-feedback", "expression"}
+_ACTION_GROUP_SLOTS = {
+    "idle": {"idle"},
+    "free-activity": {"free-activity"},
+    "working": {"working"},
+    "user-feedback": {"feedback-head-pat", "feedback-shy", "feedback-phone-call"},
+    "expression": {
+        "expression", "expression-singing", "expression-crying", "expression-angry",
+        "expression-happy", "expression-sleepy", "expression-smug", "expression-confused",
+    },
+}
+
+
+def _normalize_authoring_action_groups(
+    value: Any,
+    asset_records: dict[str, dict[str, Any]],
+    *,
+    routes_value: Any,
+    interaction_profile: dict[str, Any] | None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, str]]:
+    """Resolve explicit authoring groups to the shared portable-suite input.
+
+    Canonical package legality remains the Node validator's responsibility;
+    this boundary only normalizes the authoring shape and resolves image refs.
+    """
+    if not isinstance(value, list) or not value or len(value) > 64:
+        raise ValueError("actionGroups must be a non-empty array of at most 64 groups")
+    group_ids: set[str] = set()
+    normalized_groups: list[dict[str, Any]] = []
+    appearance_assets: dict[str, str] = {}
+    referenced_assets: set[str] = set()
+    idle_count = 0
+    material_count = 0
+
+    for group in value:
+        if not isinstance(group, dict) or set(group) - {"id", "display", "behavior", "visual"}:
+            raise ValueError("Each actionGroups entry must contain only id, display, behavior, and visual")
+        group_id = group.get("id")
+        if not isinstance(group_id, str) or not zpet_v1.is_safe_asset_id(group_id) or group_id in group_ids:
+            raise ValueError(f"actionGroups contains an invalid or duplicate id: {group_id}")
+        group_ids.add(group_id)
+
+        display = group.get("display", {})
+        if not isinstance(display, dict) or set(display) - {"name", "description"}:
+            raise ValueError(f"action group {group_id} display must contain only name and description")
+        if any(key in display and not isinstance(display[key], str) for key in ("name", "description")):
+            raise ValueError(f"action group {group_id} display values must be strings")
+
+        behavior = group.get("behavior")
+        if not isinstance(behavior, dict) or set(behavior) - {"stateGroupId", "trigger", "motion", "duration", "returnTarget"}:
+            raise ValueError(f"action group {group_id} behavior is invalid")
+        state = behavior.get("stateGroupId")
+        if not isinstance(state, str) or state not in _ACTION_GROUP_STATES:
+            raise ValueError(f"action group {group_id} has an unsupported stateGroupId")
+        if state == "idle":
+            idle_count += 1
+
+        visual = group.get("visual")
+        if not isinstance(visual, dict) or set(visual) - {"slotRef", "materials"}:
+            raise ValueError(f"action group {group_id} visual is invalid")
+        slot_ref = visual.get("slotRef")
+        if not isinstance(slot_ref, str) or slot_ref not in _ACTION_GROUP_SLOTS[state]:
+            raise ValueError(f"action group {group_id} has a slotRef incompatible with {state}")
+        materials = visual.get("materials")
+        if not isinstance(materials, list) or not materials or len(materials) > 16:
+            raise ValueError(f"action group {group_id} must declare 1 to 16 materials")
+        material_count += len(materials)
+        if material_count > 128:
+            raise ValueError("actionGroups may declare at most 128 materials")
+
+        normalized_materials: list[dict[str, Any]] = []
+        material_ids: set[str] = set()
+        first_enabled_asset: str | None = None
+        for material in materials:
+            if not isinstance(material, dict) or set(material) - {"id", "assetId", "label", "enabled"}:
+                raise ValueError(f"action group {group_id} material is invalid")
+            material_id = material.get("id")
+            asset_id = material.get("assetId")
+            if not isinstance(material_id, str) or not zpet_v1.is_safe_asset_id(material_id) or material_id in material_ids:
+                raise ValueError(f"action group {group_id} contains an invalid or duplicate material id")
+            if not isinstance(asset_id, str) or asset_id not in asset_records:
+                raise ValueError(f"action group {group_id} material {material_id} references an unknown assetId: {asset_id}")
+            material_ids.add(material_id)
+            referenced_assets.add(asset_id)
+            enabled = material.get("enabled", True)
+            label = material.get("label", material_id)
+            if not isinstance(enabled, bool) or not isinstance(label, str):
+                raise ValueError(f"action group {group_id} material {material_id} label/enabled is invalid")
+            if enabled and first_enabled_asset is None:
+                first_enabled_asset = asset_id
+            normalized_materials.append({
+                "id": material_id,
+                "assetRef": {"type": "package", "assetId": asset_id},
+                "enabled": enabled,
+                "label": label,
+            })
+        if state == "idle" and first_enabled_asset is None:
+            raise ValueError("The idle action group must have at least one enabled material")
+        if first_enabled_asset is not None:
+            appearance_assets.setdefault(slot_ref, first_enabled_asset)
+
+        trigger = behavior.get("trigger", {})
+        motion = behavior.get("motion", {})
+        duration = behavior.get("duration", {})
+        return_target = behavior.get("returnTarget", {})
+        if not isinstance(trigger, dict) or set(trigger) - {"triggerRef"}:
+            raise ValueError(f"action group {group_id} trigger is invalid")
+        if not isinstance(motion, dict) or set(motion) - {"selectedAppliedActionId"}:
+            raise ValueError(f"action group {group_id} motion is invalid")
+        if not isinstance(duration, dict) or set(duration) - {"type", "durationMs"}:
+            raise ValueError(f"action group {group_id} duration is invalid")
+        if not isinstance(return_target, dict) or set(return_target) - {"type"}:
+            raise ValueError(f"action group {group_id} returnTarget is invalid")
+        trigger_ref = trigger.get("triggerRef")
+        if trigger_ref is not None and trigger_ref not in PACKAGE_TRIGGER_TOKEN_ORDER:
+            raise ValueError(f"action group {group_id} triggerRef is unsupported")
+        if trigger_ref is not None:
+            raise ValueError(f"action group {group_id} trigger binding must be declared in actionRoutes")
+        selected_action = motion.get("selectedAppliedActionId")
+        if selected_action is not None and (not isinstance(selected_action, str) or len(selected_action) > 128):
+            raise ValueError(f"action group {group_id} selectedAppliedActionId is invalid")
+        duration_type = duration.get("type", "fixed")
+        duration_ms = duration.get("durationMs", 5000)
+        if duration_type != "fixed" or not isinstance(duration_ms, int) or isinstance(duration_ms, bool) or not 0 <= duration_ms <= 300000:
+            raise ValueError(f"action group {group_id} duration is invalid")
+        return_type = return_target.get("type", "idle")
+        if not isinstance(return_type, str) or return_type not in {"idle", "previous"}:
+            raise ValueError(f"action group {group_id} return target is invalid")
+
+        normalized_groups.append({
+            "id": group_id,
+            "display": dict(display),
+            "behavior": {
+                "stateGroupId": state,
+                "trigger": {"triggerRef": trigger_ref},
+                "motion": {"selectedAppliedActionId": selected_action},
+                "duration": {"type": "fixed", "durationMs": duration_ms},
+                "returnTarget": {"type": return_type},
+            },
+            "visual": {"slotRef": slot_ref, "materials": normalized_materials},
+            "_resolvedMaterials": normalized_materials,
+        })
+
+    if idle_count != 1:
+        raise ValueError("actionGroups must declare exactly one idle group")
+
+    free_group_ids = {
+        group["id"] for group in normalized_groups
+        if group["behavior"]["stateGroupId"] == "free-activity"
+    }
+    if interaction_profile is not None:
+        unsupported = set(interaction_profile) - {"relationship", "freeActivity"}
+        if unsupported:
+            raise ValueError(
+                "Explicit actionGroups use actionRoutes for click/AI bindings; "
+                f"interaction fields are unsupported here: {', '.join(sorted(unsupported))}"
+            )
+        selected_pool = interaction_profile.get("freeActivity")
+        if selected_pool is not None:
+            invalid_pool = [group_id for group_id in selected_pool if group_id not in free_group_ids]
+            if invalid_pool:
+                raise ValueError(f"interaction.freeActivity references undeclared free-activity groups: {', '.join(invalid_pool)}")
+
+    routes = [] if routes_value is None else routes_value
+    if not isinstance(routes, list) or len(routes) > 32:
+        raise ValueError("actionRoutes must be an array with at most 32 routes")
+    for route in routes:
+        if not isinstance(route, dict) or not isinstance(route.get("trigger"), dict):
+            raise ValueError("Each actionRoutes entry must have a trigger object")
+        token = route["trigger"].get("token")
+        if token not in PACKAGE_TRIGGER_TOKEN_ORDER or token == "scheduler.free-activity":
+            raise ValueError("actionRoutes trigger token is unsupported; free-activity is derived from interaction.freeActivity")
+        selection = route.get("selection")
+        if not isinstance(selection, dict):
+            raise ValueError("actionRoutes selection must be an object")
+        targets = [selection.get("actionGroupId")] if selection.get("type") == "single" else selection.get("actionGroupIds")
+        if not isinstance(targets, list) and selection.get("type") == "pool":
+            raise ValueError("actionRoutes pool must declare actionGroupIds")
+        if isinstance(targets, list) and not all(isinstance(target, str) and target in group_ids for target in targets):
+            raise ValueError("actionRoutes references an undeclared action group")
+        if selection.get("type") == "single" and (not targets or targets[0] not in group_ids):
+            raise ValueError("actionRoutes references an undeclared action group")
+
+    unused = sorted(set(asset_records) - referenced_assets)
+    if unused:
+        raise ValueError(f"Assets are not referenced by actionGroups materials: {', '.join(unused)}")
+    return normalized_groups, routes, appearance_assets
 
 
 def _validate_persona(value: Any) -> dict[str, Any] | None:
@@ -929,14 +1118,27 @@ def assemble_run(options: AssembleOptions) -> AssembleResult:
     suite_section = suite_section or {}
     scheduler_config = _validate_scheduler_config(suite_section.get("schedulerConfig"))
 
-    images = config.get("images")
-    if not isinstance(images, dict) or not images:
+    explicit_groups = config.get("actionGroups")
+    explicit_mode = "actionGroups" in config
+    if not explicit_mode and "actionRoutes" in config:
+        raise fail("invalid-config", "actionRoutes requires explicit actionGroups")
+    images = config.get("images", {} if explicit_mode else None)
+    if not isinstance(images, dict) or (not images and not explicit_mode):
         raise fail("invalid-config", "images section is required and must map slots to image paths")
-    unknown_slots = sorted(str(slot) for slot in images if str(slot) not in zpet_v1.SUPPORTED_VISUAL_SLOTS)
-    if unknown_slots:
-        raise fail("unsupported-slot", f"unsupported visual slots: {', '.join(unknown_slots)}")
-    if "idle" not in images:
-        raise fail("missing-idle", "images must provide the 'idle' slot so the imported pet can render")
+    if not explicit_mode:
+        unknown_slots = sorted(str(slot) for slot in images if str(slot) not in zpet_v1.SUPPORTED_VISUAL_SLOTS)
+        if unknown_slots:
+            raise fail("unsupported-slot", f"unsupported visual slots: {', '.join(unknown_slots)}")
+        if "idle" not in images:
+            raise fail("missing-idle", "images must provide the 'idle' slot so the imported pet can render")
+    elif config.get("actionRoutes") is not None and not isinstance(config.get("actionRoutes"), list):
+        raise fail("invalid-config", "actionRoutes must be an array")
+
+    extra_assets = config.get("assets", {})
+    if not isinstance(extra_assets, dict):
+        raise fail("invalid-config", "assets must map stable asset ids to image paths")
+    if "assets" in config and not explicit_mode:
+        raise fail("invalid-config", "assets is only supported together with explicit actionGroups")
 
     interaction_raw = config.get("interaction")
     interaction_profile: dict[str, Any] | None = None
@@ -966,19 +1168,36 @@ def assemble_run(options: AssembleOptions) -> AssembleResult:
     asset_records: dict[str, dict[str, Any]] = {}
     gallery_names: dict[str, str] = {}
     original_names: dict[str, str] = {}
-    for slot_id, value in images.items():
-        slot_id = str(slot_id)
-        path, data, mime = _load_image_slot(config_dir, value, label=f"images.{slot_id}")
-        asset_id = zpet_v1.is_safe_asset_id(slot_id) and slot_id
-        if not asset_id:
-            raise fail("invalid-slot-id", f"slot id cannot be used as a package asset id: {slot_id}")
+    for asset_id, value in [*images.items(), *extra_assets.items()]:
+        asset_id = str(asset_id)
+        if not zpet_v1.is_safe_asset_id(asset_id):
+            raise fail("invalid-asset-id", f"image key cannot be used as a package asset id: {asset_id}")
+        path, data, mime = _load_image_slot(config_dir, value, label=f"images.{asset_id}")
         if asset_id in asset_records:
-            raise fail("duplicate-slot", f"slot '{slot_id}' is declared more than once")
+            raise fail("duplicate-asset", f"asset '{asset_id}' is declared more than once")
         archive_path = f"assets/{asset_id}{path.suffix.lower()}"
-        slot_asset_ids[slot_id] = asset_id
+        if not explicit_mode:
+            slot_asset_ids[asset_id] = asset_id
         asset_records[asset_id] = {"path": archive_path, "mime": mime, "size": len(data), "bytes": data}
-        gallery_names[slot_id] = path.stem or slot_id
-        original_names[slot_id] = path.name
+        gallery_names[asset_id] = path.stem or asset_id
+        original_names[asset_id] = path.name
+
+    planned_groups = None
+    planned_routes = None
+    if explicit_mode:
+        try:
+            planned_groups, planned_routes, appearance_assets = _normalize_authoring_action_groups(
+                explicit_groups,
+                asset_records,
+                routes_value=config.get("actionRoutes"),
+                interaction_profile=interaction_profile,
+            )
+        except ValueError as exc:
+            raise fail("invalid-action-groups", str(exc)) from exc
+        slot_asset_ids = appearance_assets
+        for slot_id, asset_id in slot_asset_ids.items():
+            gallery_names[slot_id] = gallery_names.get(asset_id, slot_id)
+            original_names[slot_id] = original_names.get(asset_id, slot_id)
 
     avatar_image = None
     avatar_source_image = None
@@ -1014,6 +1233,8 @@ def assemble_run(options: AssembleOptions) -> AssembleResult:
         gallery_names=gallery_names,
         original_names=original_names,
         interaction_profile=interaction_profile,
+        planned_groups=planned_groups,
+        planned_routes=planned_routes,
     )
     suite["schedulerConfig"] = scheduler_config
     if interaction_profile is not None:

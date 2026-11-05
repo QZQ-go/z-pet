@@ -9,10 +9,10 @@ use sha2::{Digest, Sha256};
 
 use super::{
     constants::{
-        DEFAULT_PROFILE_ID, HATCH_REFERENCE_DIRECTORY, HATCH_REFERENCE_MAX_BYTES,
-        HATCH_RUN_SUBDIRECTORIES, HATCH_SINGLE_IMAGE_SLOTS, TASK_SNAPSHOT_VERSION,
+        ACTION_PLAN_PROFILE_ID, DEFAULT_PROFILE_ID, HATCH_REFERENCE_DIRECTORY,
+        HATCH_REFERENCE_MAX_BYTES, HATCH_RUN_SUBDIRECTORIES, TASK_SNAPSHOT_VERSION,
     },
-    task_root::{reject_symlink_path, safe_hatch_task_segment},
+    task_root::reject_symlink_path,
     write_hatch_run_json,
 };
 
@@ -21,6 +21,8 @@ pub(super) struct HatchCreateRequest {
     pub(super) description: String,
     pub(super) style: String,
     pub(super) interaction: Option<Value>,
+    pub(super) action_plan: Value,
+    pub(super) profile_id: String,
     reference: Option<HatchCreateReference>,
 }
 
@@ -56,6 +58,19 @@ pub(super) fn read_hatch_create_request(value: &Value) -> Result<HatchCreateRequ
                 .map_err(|_| "Invalid hatch task interaction profile".to_string())?,
         ),
     };
+    let (action_plan, run_profile_id) = match value.get("actionPlan") {
+        None => (
+            super::action_plan::neutral_minimal_plan(),
+            DEFAULT_PROFILE_ID.to_string(),
+        ),
+        Some(plan) => (
+            super::action_plan::validate_action_plan(plan)?,
+            ACTION_PLAN_PROFILE_ID.to_string(),
+        ),
+    };
+    if let Some(interaction) = interaction.as_ref() {
+        super::action_plan::validate_plan_interaction(interaction, &action_plan)?;
+    }
     let reference = read_hatch_create_reference(value.get("reference"))?;
 
     Ok(HatchCreateRequest {
@@ -63,6 +78,8 @@ pub(super) fn read_hatch_create_request(value: &Value) -> Result<HatchCreateRequ
         description,
         style,
         interaction,
+        action_plan,
+        profile_id: run_profile_id,
         reference,
     })
 }
@@ -139,38 +156,54 @@ pub(super) fn write_prepared_hatch_run(
         Value::Object(pet)
     };
 
+    let mut profile_slots = Vec::new();
+    let mut prompt_records = Vec::new();
+    let mut jobs = Vec::new();
+    let groups = request.action_plan["groups"]
+        .as_array()
+        .expect("validated action plan groups");
+    for (group_index, group) in groups.iter().enumerate() {
+        let group_id = group["id"].as_str().expect("validated action group id");
+        let materials = group["visual"]["materials"]
+            .as_array()
+            .expect("validated action materials");
+        for (material_index, material) in materials.iter().enumerate() {
+            let material_id = material["id"].as_str().expect("validated material id");
+            let slot_id = format!("{group_id}:{material_id}");
+            let prompt_title = material["promptTitle"]
+                .as_str()
+                .expect("validated prompt title");
+            let required = material["required"]
+                .as_bool()
+                .expect("validated required flag");
+            let prompt_path =
+                format!("prompts/{group_index}-{group_id}--{material_index}-{material_id}.txt");
+            let stem = format!("{group_index}-{group_id}--{material_index}-{material_id}");
+            profile_slots.push(json!({"id": slot_id, "prompt_title": prompt_title, "required": required, "binding": "active", "group_id": group_id, "material_id": material_id}));
+            prompt_records.push(json!({"slot_id": slot_id, "group_id": group_id, "material_id": material_id, "prompt_title": prompt_title, "prompt_path": prompt_path, "required": required, "binding": "active"}));
+            jobs.push(json!({
+                "id": format!("{group_id}:{material_id}:1"), "slot_id": slot_id, "group_id": group_id,
+                "material_id": material_id, "prompt_title": prompt_title, "prompt_path": prompt_path,
+                "binding": "active", "required": required, "repeat_index": 1, "status": "pending", "attempts": 0,
+                "raw_output_path": format!("raw/{stem}.png"), "transparent_output_path": format!("transparent/{stem}.webp"),
+                "final_output_path": format!("final/{stem}.webp"),
+                "repair": {"suggested_action": "generate", "last_error": ""}
+            }));
+        }
+    }
+
     let request_manifest = json!({
         "format": "z-pet-hatch-run",
         "version": TASK_SNAPSHOT_VERSION,
         "pet": pet_manifest,
+        "actionPlan": request.action_plan,
         "profile": {
-            "id": DEFAULT_PROFILE_ID,
+            "id": request.profile_id,
             "asset_mode": "single-image",
-            "slots": HATCH_SINGLE_IMAGE_SLOTS
-                .iter()
-                .map(|&(slot_id, prompt_title, required, binding)| {
-                    json!({
-                        "id": slot_id,
-                        "prompt_title": prompt_title,
-                        "required": required,
-                        "binding": binding,
-                    })
-                })
-                .collect::<Vec<_>>(),
+            "slots": profile_slots,
         },
         "reference": reference_manifest,
-        "prompts": HATCH_SINGLE_IMAGE_SLOTS
-            .iter()
-            .map(|&(slot_id, prompt_title, required, binding)| {
-                json!({
-                    "slot_id": slot_id,
-                    "prompt_title": prompt_title,
-                    "prompt_path": format!("prompts/{slot_id}.txt"),
-                    "required": required,
-                    "binding": binding,
-                })
-            })
-            .collect::<Vec<_>>(),
+        "prompts": prompt_records,
         "provider": {
             "id": "app-native-cli",
         },
@@ -188,41 +221,33 @@ pub(super) fn write_prepared_hatch_run(
     let jobs_manifest = json!({
         "format": "z-pet-hatch-jobs",
         "version": TASK_SNAPSHOT_VERSION,
-        "profile_id": DEFAULT_PROFILE_ID,
-        "jobs": HATCH_SINGLE_IMAGE_SLOTS
-            .iter()
-            .map(|&(slot_id, prompt_title, required, binding)| {
-                let slot_path = safe_hatch_task_segment(slot_id);
-                json!({
-                    "id": format!("{slot_id}:1"),
-                    "slot_id": slot_id,
-                    "prompt_title": prompt_title,
-                    "prompt_path": format!("prompts/{slot_path}.txt"),
-                    "binding": binding,
-                    "required": required,
-                    "repeat_index": 1,
-                    "status": "pending",
-                    "attempts": 0,
-                    "raw_output_path": format!("raw/{slot_path}.png"),
-                    "transparent_output_path": format!("transparent/{slot_path}.webp"),
-                    "final_output_path": format!("final/{slot_path}.webp"),
-                    "repair": {
-                        "suggested_action": "generate",
-                        "last_error": "",
-                    },
-                })
-            })
-            .collect::<Vec<_>>(),
+        "profile_id": request.profile_id,
+        "jobs": jobs,
     });
 
     write_hatch_run_json(&run_dir.join("zpet_request.json"), &request_manifest)?;
     write_hatch_run_json(&run_dir.join("jobs.json"), &jobs_manifest)?;
-    for (slot_id, prompt_title, _, _) in HATCH_SINGLE_IMAGE_SLOTS {
-        let prompt_path = run_dir
-            .join("prompts")
-            .join(format!("{}.txt", safe_hatch_task_segment(slot_id)));
-        fs::write(prompt_path, format!("{prompt_title}\n"))
+    for (group_index, group) in groups.iter().enumerate() {
+        let group_id = group["id"].as_str().expect("validated action group id");
+        for (material_index, material) in group["visual"]["materials"]
+            .as_array()
+            .expect("validated action materials")
+            .iter()
+            .enumerate()
+        {
+            let material_id = material["id"].as_str().expect("validated material id");
+            let prompt_path = run_dir.join("prompts").join(format!(
+                "{group_index}-{group_id}--{material_index}-{material_id}.txt"
+            ));
+            fs::write(
+                prompt_path,
+                format!(
+                    "{}\n",
+                    material["prompt"].as_str().expect("validated prompt")
+                ),
+            )
             .map_err(|_| "Hatch task prompt file could not be written".to_string())?;
+        }
     }
 
     Ok(())

@@ -124,9 +124,16 @@ fn parses_and_validates_hatch_interaction_profiles() {
                 "relationship": "  高冷的男性守夜人  ",
                 "upperBodyClick": "observe",
                 "lowerBodyClick": "none",
-                "freeActivity": ["rest-tiptoe", "rest-looking"],
+                "freeActivity": ["grooming"],
                 "forbiddenStates": ["shy"],
             },
+            "actionPlan": {
+                "format": "z-pet-action-plan", "version": 1,
+                "groups": [
+                    {"id": "idle-cat", "behavior": {"stateGroupId": "idle"}, "visual": {"slotRef": "idle", "materials": [{"id": "rest", "prompt": "Rest"}]}},
+                    {"id": "grooming", "behavior": {"stateGroupId": "free-activity"}, "visual": {"slotRef": "free-activity", "materials": [{"id": "groom", "prompt": "Groom"}]}}
+                ]
+            }
         }),
     )
     .expect("valid interaction profile should parse");
@@ -137,6 +144,10 @@ fn parses_and_validates_hatch_interaction_profiles() {
     assert_eq!(profile["upperBodyClick"], "observe");
     assert_eq!(profile["lowerBodyClick"], "none");
     assert_eq!(profile["forbiddenStates"], json!(["shy"]));
+    assert_eq!(
+        parsed.action_plan.as_ref().unwrap()["groups"][1]["id"],
+        "grooming"
+    );
 
     // An explicitly empty free-activity pool is a legal declaration in the v2
     // profile contract and differs from omitting the field entirely.
@@ -178,6 +189,14 @@ fn parses_and_validates_hatch_interaction_profiles() {
             "expected profile to be rejected: {profile}"
         );
     }
+    assert!(ParsedAppTool::new(
+        "pet_hatch_start",
+        &json!({
+            "petName": "猫", "referencePath": "/tmp/cat.png",
+            "interactionProfile": {"freeActivity": ["not-declared"]}
+        })
+    )
+    .is_err());
     // The interaction profile key itself is rejected on tools that do not
     // accept it.
     assert!(ParsedAppTool::new(
@@ -419,7 +438,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert!(loaded.get("directoryPath").is_none());
     assert!(valid_result("skills_load", &loaded));
     let capabilities = execute_local(&LocalExecution::Capabilities, &context);
-    assert_eq!(capabilities["toolVersion"], json!(7));
+    assert_eq!(capabilities["toolVersion"], json!(8));
     assert!(capabilities["capabilities"]
         .as_array()
         .unwrap()

@@ -3,6 +3,7 @@ use std::{fs, path::Path, time::Instant};
 use serde_json::Value;
 use tauri::{Manager, WebviewWindow};
 
+pub(crate) mod action_plan;
 mod cleanup;
 mod constants;
 mod diagnostics;
@@ -337,9 +338,15 @@ fn load_task_snapshot_from_run(
     let package_available = package_output.is_some();
     let package_id = package_output.and_then(package_artifact_id);
     let request = read_required_run_json(&run_dir, "zpet_request.json")?;
+    action_plan::validate_run_action_plan(&request)
+        .map_err(|_| "Hatch task action plan is invalid".to_string())?;
     if let Some(profile) = request.get("pet").and_then(|pet| pet.get("interaction")) {
         interaction::validate_interaction_profile(profile)
             .map_err(|_| "Hatch task interaction profile is invalid".to_string())?;
+        if let Some(plan) = request.get("actionPlan") {
+            action_plan::validate_plan_interaction(profile, plan)
+                .map_err(|_| "Hatch task interaction profile is invalid".to_string())?;
+        }
     }
     let jobs_manifest = read_required_run_json(&run_dir, "jobs.json")?;
     let jobs = jobs_manifest
@@ -468,10 +475,7 @@ pub(crate) fn app_tool_hatch_package_path(
 pub(crate) fn authoring_hatch_component_fact() -> &'static str {
     let env_command = std::env::var_os("ZPET_HATCH_COMMAND")
         .filter(|value| !value.to_string_lossy().trim().is_empty());
-    hatch_component_fact_from(
-        env_command.as_deref(),
-        std::env::var_os("PATH").as_deref(),
-    )
+    hatch_component_fact_from(env_command.as_deref(), std::env::var_os("PATH").as_deref())
 }
 
 fn hatch_component_fact_from(

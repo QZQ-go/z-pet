@@ -20,19 +20,21 @@
 
 ## 当前 Hatch 能表达的范围
 
+用 [角色动作计划](action-plan.md) 声明实际要生成的组、素材和 prompt，再用 `interactionProfile` v2 选择路由。计划只要求一个 idle 组；自由活动可以是零组或多组，每组以稳定 ID 区分，显示名和描述由角色决定。不要为四足猫补手机、冰棍或人形站姿。
+
 以下词表只用于 Hatch `interactionProfile`，不是所有开放桌宠包的创作上限：
 
 | 字段 | 接受值 |
 | --- | --- |
 | `relationship` | 有界关系摘要，最多 200 个 Unicode scalar values |
 | `upperBodyClick`、`lowerBodyClick` | `greet`、`observe`、`head-pat`、`shy`、`phone-call`、`angry`、`confused`、`smug`、`none` |
-| `freeActivity` | `rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking` 的非空、无重复子集 |
+| `freeActivity` | 计划中 `behavior.stateGroupId: "free-activity"` 的组 ID 去重子集，最多 128 项；省略使用全部自由活动组，`[]` 显式关闭该池 |
 | `forbiddenStates` | `shy`、`star-eyes`、`singing`、`crying`、`angry`、`happy`、`sleepy`、`smug`、`confused` 的非空、无重复子集 |
 
-可选字段没有选择时省略，不能用空数组冒充合法子集。`none` 表示不绑定该点击。不能将点击指向同一 profile 禁止的状态。提交前按当前工具校验字段和词表；缺少 profile 的 Hatch 会应用历史点击默认，不能把这些默认视为已经接受的角色方案。
+其他可选字段没有选择时省略，`forbiddenStates` 仍不接受空数组。`none` 表示不绑定该点击。不能将点击指向同一 profile 禁止的状态。提交前核对引用的组及其素材实际存在；旧 `rest-*` 字符串只可作为作者已有组的身份，不能当作必备动作词表。默认路由只有在目标组存在时才能应用，不代表已经接受的角色方案。
 
-这个 profile 改变包内 routes，不改变固定的 18 个图像槽位、prompt 或 required policy。禁止某 AI 状态并不意味着工具停止生成对应图像。若方案要求删减或自定义槽位、不同数量的素材、词表外动作，按 [工具选择](tools.md) 找支持的执行路径；当前 Hatch 不能表达时保留设计，不谎称 profile 已实现它。
+`interactionProfile` 改变路由；实际 jobs、prompt 和 required 集合来自动作计划。仅禁止路由不会删除计划中的素材要求；若某姿态不应生成，应同时从计划中移除相应素材/组并修正引用。未提供计划时采用只含 idle 的 `neutral-minimal`；本地 CLI 的 `xiaoz-human` 才是显式选择的旧 18 槽 preset。
 
 ## 核对实际应用结果
 
-在本地 QA 的 `interaction-profile.json`，或应用任务/安装预览返回的 `interaction`、`interactionOrigin`、`interactionRoutes` 中核对实际映射；最终包再检查 `actionRoutes` 和目标组。文字决策、生成 prompt、历史 `review.userConfirmed` 均不代替这些事实。公开 v2 中未绑定的触发通常不产路由，不照搬 legacy `triggerBindings` 或任意 `null` 字段来表达禁用。
+按“计划组 → material prompt → job/final 素材 → 包内组 → route”核对；本地可读取 `zpet_request.json`、`jobs.json` 和 QA 的 `interaction-profile.json`，应用只消费宿主公开的低敏结果。最终包检查 `display`、`actionRoutes` 和目标组。文字决策、生成 prompt、历史 `review.userConfirmed` 均不代替这些事实。当前 v3 包中未绑定的触发通常不产路由，不照搬 legacy `triggerBindings` 或任意 `null` 字段来表达禁用。

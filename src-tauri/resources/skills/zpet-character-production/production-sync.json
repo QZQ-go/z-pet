@@ -5,6 +5,14 @@
   "target": "app",
   "files": [
     {
+      "path": "references/action-plan.md",
+      "sha256": "c8235bd359c78aa56c1a74990387e7a67f42b459ffcf89c61595c0ca2a6a6578",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/action-plan.md",
+        "sha256": "c8235bd359c78aa56c1a74990387e7a67f42b459ffcf89c61595c0ca2a6a6578"
+      }
+    },
+    {
       "path": "references/art-style-routes.md",
       "sha256": "4ccf7f96690c8fab18713437ef938c2b1fca1cbfaf8e85e1cc723a1bcd533f00",
       "source": {
@@ -22,10 +30,10 @@
     },
     {
       "path": "references/interaction-design.md",
-      "sha256": "5dce0ca5d3b026637a2fbb616bd518ae1bf2ab530777943797d06ffcc48ea662",
+      "sha256": "26dac5c3d4bd95b1600e61af7b67c188cc35c4ebd67c33f9379d333cc6e4b617",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/interaction-design.md",
-        "sha256": "5dce0ca5d3b026637a2fbb616bd518ae1bf2ab530777943797d06ffcc48ea662"
+        "sha256": "26dac5c3d4bd95b1600e61af7b67c188cc35c4ebd67c33f9379d333cc6e4b617"
       }
     },
     {
@@ -118,26 +126,26 @@
     },
     {
       "path": "references/tools-app.md",
-      "sha256": "4fd8a305155348b719fd4918df40ca239d6882a944a840efa5e5d38ee08ed397",
+      "sha256": "d26ff36b911f56635e75bae0f6ceabc3c9cfc8f45a35742335377d0ed869f5ca",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools-app.md",
-        "sha256": "4fd8a305155348b719fd4918df40ca239d6882a944a840efa5e5d38ee08ed397"
+        "sha256": "d26ff36b911f56635e75bae0f6ceabc3c9cfc8f45a35742335377d0ed869f5ca"
       }
     },
     {
       "path": "references/tools-local.md",
-      "sha256": "5f995b736cd0059b30c532c6acd067aed451da10dcf336403c613ea33c00207a",
+      "sha256": "33eae8f241c9779eedcdf6ebd72bfaa8da2915efbde56aa51f7f912a4db196e1",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools-local.md",
-        "sha256": "5f995b736cd0059b30c532c6acd067aed451da10dcf336403c613ea33c00207a"
+        "sha256": "33eae8f241c9779eedcdf6ebd72bfaa8da2915efbde56aa51f7f912a4db196e1"
       }
     },
     {
       "path": "references/tools.md",
-      "sha256": "587cfc6ae0184414d80f7b007a109efea9349d6e18d46955ba0c51d5c838e34f",
+      "sha256": "0f4c9e712899b85b84f61f791172708c6e841de45bd9b2708ed753ee8f4284ce",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools.md",
-        "sha256": "587cfc6ae0184414d80f7b007a109efea9349d6e18d46955ba0c51d5c838e34f"
+        "sha256": "0f4c9e712899b85b84f61f791172708c6e841de45bd9b2708ed753ee8f4284ce"
       }
     },
     {

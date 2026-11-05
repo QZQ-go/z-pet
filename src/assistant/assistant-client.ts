@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { HatchActionPlan } from '../hatch/hatch-action-plan';
 
 /** Local assistant state is separate from the shareable pet suite. */
 export type AssistantPermission = 'approval' | 'full';
@@ -75,6 +76,7 @@ export interface AssistantHostRequest {
   style?: string;
   referencePath?: string;
   interactionProfile?: AssistantHatchInteractionProfile;
+  actionPlan?: HatchActionPlan;
   hatchTaskId?: string;
   revision?: string;
   entrypoint?: string;

@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "defaults-are-neutral-and-normalized",
+      "input": {
+        "format": "z-pet-action-plan",
+        "version": 1,
+        "groups": [
+          {
+            "id": "idle-cat",
+            "behavior": { "stateGroupId": "idle" },
+            "visual": {
+              "slotRef": "idle",
+              "materials": [{ "id": "rest", "prompt": "Natural resting pose" }]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "format": "z-pet-action-plan",
+        "version": 1,
+        "groups": [
+          {
+            "id": "idle-cat",
+            "display": { "name": "", "description": "" },
+            "behavior": {
+              "stateGroupId": "idle",
+              "trigger": { "triggerRef": null },
+              "motion": { "selectedAppliedActionId": null },
+              "duration": { "type": "fixed", "durationMs": 5000 },
+              "returnTarget": { "type": "idle" }
+            },
+            "visual": {
+              "slotRef": "idle",
+              "materials": [{ "id": "rest", "promptTitle": "rest", "prompt": "Natural resting pose", "required": true }]
+            }
+          }
+        ],
+        "routes": []
+      }
+    },
+    {
+      "id": "route-pool-normalizes-to-shuffle-bag",
+      "input": {
+        "format": "z-pet-action-plan",
+        "version": 1,
+        "groups": [
+          { "id": "idle-cat", "behavior": { "stateGroupId": "idle" }, "visual": { "slotRef": "idle", "materials": [{ "id": "rest", "prompt": "Rest" }] } },
+          { "id": "grooming", "behavior": { "stateGroupId": "free-activity" }, "visual": { "slotRef": "free-activity", "materials": [{ "id": "groom", "prompt": "Groom" }] } },
+          { "id": "stretch", "behavior": { "stateGroupId": "free-activity" }, "visual": { "slotRef": "free-activity", "materials": [{ "id": "stretch-mat", "prompt": "Stretch" }] } }
+        ],
+        "routes": [
+          { "trigger": { "token": "ai.presence.working" }, "selection": { "type": "pool", "actionGroupIds": ["grooming", "stretch"] } }
+        ]
+      },
+      "expected": {
+        "format": "z-pet-action-plan",
+        "version": 1,
+        "groups": [
+          { "id": "idle-cat", "display": { "name": "", "description": "" }, "behavior": { "stateGroupId": "idle", "trigger": { "triggerRef": null }, "motion": { "selectedAppliedActionId": null }, "duration": { "type": "fixed", "durationMs": 5000 }, "returnTarget": { "type": "idle" } }, "visual": { "slotRef": "idle", "materials": [{ "id": "rest", "promptTitle": "rest", "prompt": "Rest", "required": true }] } },
+          { "id": "grooming", "display": { "name": "", "description": "" }, "behavior": { "stateGroupId": "free-activity", "trigger": { "triggerRef": null }, "motion": { "selectedAppliedActionId": null }, "duration": { "type": "fixed", "durationMs": 5000 }, "returnTarget": { "type": "idle" } }, "visual": { "slotRef": "free-activity", "materials": [{ "id": "groom", "promptTitle": "groom", "prompt": "Groom", "required": true }] } },
+          { "id": "stretch", "display": { "name": "", "description": "" }, "behavior": { "stateGroupId": "free-activity", "trigger": { "triggerRef": null }, "motion": { "selectedAppliedActionId": null }, "duration": { "type": "fixed", "durationMs": 5000 }, "returnTarget": { "type": "idle" } }, "visual": { "slotRef": "free-activity", "materials": [{ "id": "stretch-mat", "promptTitle": "stretch-mat", "prompt": "Stretch", "required": true }] } }
+        ],
+        "routes": [
+          { "id": "route:ai.presence.working", "trigger": { "token": "ai.presence.working" }, "selection": { "type": "pool", "actionGroupIds": ["grooming", "stretch"], "policy": "shuffle-bag", "avoidImmediateRepeat": true }, "completion": { "type": "return", "target": "idle" } }
+        ]
+      }
+    },
+    { "id": "reject-duplicate-group-id", "input": { "format": "z-pet-action-plan", "version": 1, "groups": [ { "id": "idle-cat", "behavior": { "stateGroupId": "idle" }, "visual": { "slotRef": "idle", "materials": [ { "id": "rest", "prompt": "Rest" } ] } }, { "id": "idle-cat", "behavior": { "stateGroupId": "free-activity" }, "visual": { "slotRef": "free-activity", "materials": [ { "id": "act", "prompt": "Act" } ] } } ] }, "expected": null },
+    { "id": "reject-mismatched-slot-family", "input": { "format": "z-pet-action-plan", "version": 1, "groups": [ { "id": "idle-cat", "behavior": { "stateGroupId": "idle" }, "visual": { "slotRef": "free-activity", "materials": [ { "id": "rest", "prompt": "Rest" } ] } } ] }, "expected": null },
+    { "id": "reject-ambiguous-default-prompt", "input": { "format": "z-pet-action-plan", "version": 1, "groups": [ { "id": "idle-cat", "behavior": { "stateGroupId": "idle" }, "visual": { "slotRef": "idle", "materials": [ { "id": "rest" } ] } } ] }, "expected": null },
+    { "id": "reject-unknown-field", "input": { "format": "z-pet-action-plan", "version": 1, "extra": true, "groups": [ { "id": "idle-cat", "behavior": { "stateGroupId": "idle" }, "visual": { "slotRef": "idle", "materials": [ { "id": "rest", "prompt": "Rest" } ] } } ] }, "expected": null },
+    { "id": "reject-free-activity-route", "input": { "format": "z-pet-action-plan", "version": 1, "groups": [ { "id": "idle-cat", "behavior": { "stateGroupId": "idle" }, "visual": { "slotRef": "idle", "materials": [ { "id": "rest", "prompt": "Rest" } ] } } ], "routes": [ { "trigger": { "token": "scheduler.free-activity" }, "selection": { "type": "single", "actionGroupId": "idle-cat" } } ] }, "expected": null }
+  ]
+}

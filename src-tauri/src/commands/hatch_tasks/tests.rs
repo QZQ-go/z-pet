@@ -30,7 +30,10 @@ fn authoring_hatch_component_fact_resolves_verified_locations() {
     let missing = std::env::join_paths([without_cli.clone()]).unwrap();
 
     // Default command name resolved by verified file existence on PATH.
-    assert_eq!(hatch_component_fact_from(None, Some(found.as_os_str())), "ready");
+    assert_eq!(
+        hatch_component_fact_from(None, Some(found.as_os_str())),
+        "ready"
+    );
     assert_eq!(
         hatch_component_fact_from(None, Some(missing.as_os_str())),
         "missing"
@@ -61,18 +64,38 @@ fn ipc_hatch_paths_are_bound_to_one_managed_task() {
     let run = task.join("run");
     fs::create_dir_all(&run).unwrap();
     let canonical_run = run.canonicalize().unwrap();
-    assert_eq!(resolve_managed_hatch_run_dir(&root, run.to_str().unwrap()).unwrap(), canonical_run);
+    assert_eq!(
+        resolve_managed_hatch_run_dir(&root, run.to_str().unwrap()).unwrap(),
+        canonical_run
+    );
     let outside = temp.path().join("outside");
     fs::create_dir(&outside).unwrap();
     assert!(resolve_managed_hatch_run_dir(&root, outside.to_str().unwrap()).is_err());
     assert!(resolve_managed_hatch_run_dir(&root, task.to_str().unwrap()).is_err());
-    assert!(validate_hatch_package_output_for_run(&canonical_run, Some(task.join("pet.zpet").to_str().unwrap())).is_ok());
-    assert!(validate_hatch_package_output_for_run(&canonical_run, Some(temp.path().join("other.zpet").to_str().unwrap())).is_err());
-    #[cfg(unix)] {
+    assert!(validate_hatch_package_output_for_run(
+        &canonical_run,
+        Some(task.join("pet.zpet").to_str().unwrap())
+    )
+    .is_ok());
+    assert!(validate_hatch_package_output_for_run(
+        &canonical_run,
+        Some(temp.path().join("other.zpet").to_str().unwrap())
+    )
+    .is_err());
+    #[cfg(unix)]
+    {
         std::os::unix::fs::symlink(&outside, task.join("pet.zpet")).unwrap();
-        assert!(validate_hatch_package_output_for_run(&canonical_run, Some(task.join("pet.zpet").to_str().unwrap())).is_err());
+        assert!(validate_hatch_package_output_for_run(
+            &canonical_run,
+            Some(task.join("pet.zpet").to_str().unwrap())
+        )
+        .is_err());
         std::os::unix::fs::symlink(&task, root.join("hatch-alias")).unwrap();
-        assert!(resolve_managed_hatch_run_dir(&root, root.join("hatch-alias/run").to_str().unwrap()).is_err());
+        assert!(resolve_managed_hatch_run_dir(
+            &root,
+            root.join("hatch-alias/run").to_str().unwrap()
+        )
+        .is_err());
     }
 }
 
@@ -130,6 +153,11 @@ impl HatchTaskExecutor for FakeHatchTaskExecutor {
                 .and_then(Value::as_str)
                 .unwrap_or("slot")
                 .to_string();
+            let raw_output_path = job
+                .get("raw_output_path")
+                .and_then(Value::as_str)
+                .unwrap_or("raw/slot.png")
+                .to_string();
             job.insert("status".to_string(), json!("completed"));
             job.insert("attempts".to_string(), json!(1));
             job.insert(
@@ -148,7 +176,7 @@ impl HatchTaskExecutor for FakeHatchTaskExecutor {
                     "last_error": "",
                 }),
             );
-            let raw_path = run_dir.join(format!("raw/{slot_id}.png"));
+            let raw_path = run_dir.join(raw_output_path);
             if let Some(parent) = raw_path.parent() {
                 fs::create_dir_all(parent).expect("raw parent should be created");
             }
@@ -339,13 +367,13 @@ mod reference_staging {
         let snapshot = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "守夜人",
                 "interactionProfile": {
                     "relationship": "  高冷的男性守夜人，公事公办  ",
                     "upperBodyClick": "observe",
                     "lowerBodyClick": "none",
-                    "freeActivity": ["rest-tiptoe", "rest-looking"],
+                    "freeActivity": [],
                     "forbiddenStates": ["shy"],
                 },
             }),
@@ -403,7 +431,7 @@ mod reference_staging {
             let result = create_hatch_task_in_root(
                 &root,
                 &json!({
-                    "profileId": "single-image-suite",
+                    "profileId": "neutral-minimal",
                     "petName": "小Z",
                     "interactionProfile": profile,
                 }),
@@ -426,9 +454,13 @@ mod reference_staging {
         let mut request = read_required_run_json(&run_dir, "zpet_request.json").unwrap();
         request["pet"]["interaction"] = json!({"upperBodyClick": "unknown-route"});
         write_hatch_run_json(&run_dir.join("zpet_request.json"), &request).unwrap();
-        assert!(load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted).is_err());
+        assert!(
+            load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted).is_err()
+        );
         let executor = FakeHatchTaskExecutor::default();
-        assert!(execute_hatch_task_from_resolved_task_dir(&task_dir, "generate", &executor).is_err());
+        assert!(
+            execute_hatch_task_from_resolved_task_dir(&task_dir, "generate", &executor).is_err()
+        );
         assert!(executor.calls.borrow().is_empty());
         let _ = fs::remove_dir_all(root);
     }
@@ -439,7 +471,7 @@ mod reference_staging {
         let snapshot = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "  Hatch 小Z  ",
                 "description": "  会提醒我休息\n也会吐槽 bug  ",
                 "style": "  Q版动漫  ",
@@ -451,14 +483,14 @@ mod reference_staging {
         assert_eq!(snapshot["format"], TASK_SNAPSHOT_FORMAT);
         assert_eq!(snapshot["status"], "queued");
         assert_eq!(snapshot["phase"], "prepare");
-        assert_eq!(snapshot["profileId"], DEFAULT_PROFILE_ID);
+        assert_eq!(snapshot["profileId"], "neutral-minimal");
         assert_eq!(snapshot["petName"], "Hatch 小Z");
         assert!(snapshot["taskId"]
             .as_str()
             .expect("task id should be present")
             .starts_with("hatch-"));
         assert_eq!(snapshot["progress"]["requiredCovered"], 0);
-        assert_eq!(snapshot["progress"]["requiredTotal"], 17);
+        assert_eq!(snapshot["progress"]["requiredTotal"], 1);
         assert_eq!(snapshot["artifact"]["available"], false);
         assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
 
@@ -472,7 +504,14 @@ mod reference_staging {
             .expect("run dir should resolve");
         assert!(run_dir.join("zpet_request.json").exists());
         assert!(run_dir.join("jobs.json").exists());
-        assert!(run_dir.join("prompts/idle.txt").exists());
+        assert!(run_dir.join("prompts/0-idle--0-idle-image.txt").exists());
+        let request = read_required_run_json(&run_dir, "zpet_request.json").unwrap();
+        assert_eq!(request["profile"]["id"], "neutral-minimal");
+        assert_eq!(request["actionPlan"]["groups"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            request["actionPlan"]["groups"][0]["behavior"]["stateGroupId"],
+            "idle"
+        );
 
         let loaded = load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
             .expect("created run should be loadable");
@@ -486,6 +525,65 @@ mod reference_staging {
     }
 
     #[test]
+    fn hatch_task_create_uses_only_declared_action_plan_jobs_and_prompts() {
+        let root = create_test_root();
+        let plan = json!({
+            "format": "z-pet-action-plan",
+            "version": 1,
+            "groups": [
+                {"id": "idle-cat", "display": {"name": "自然休息", "description": "四足猫自然静息"}, "behavior": {"stateGroupId": "idle"}, "visual": {"slotRef": "idle", "materials": [{"id": "idle-pose", "promptTitle": "自然休息", "prompt": "A four-legged cat rests naturally.", "required": true}]}},
+                {"id": "grooming", "display": {"name": "理毛", "description": "整理脸颊和耳朵"}, "behavior": {"stateGroupId": "free-activity", "duration": {"durationMs": 4200}, "returnTarget": {"type": "previous"}}, "visual": {"slotRef": "free-activity", "materials": [{"id": "groom-cheeks", "promptTitle": "理毛", "prompt": "A four-legged cat grooms its cheeks with a paw."}]}},
+                {"id": "stretch", "display": {"name": "伸懒腰", "description": "前肢伸展"}, "behavior": {"stateGroupId": "free-activity"}, "visual": {"slotRef": "free-activity", "materials": [{"id": "stretch-front", "promptTitle": "伸懒腰", "prompt": "A four-legged cat stretches its front legs."}]}}
+            ]
+        });
+        let created =
+            create_hatch_task_in_root(&root, &json!({"petName": "猫", "actionPlan": plan}))
+                .unwrap();
+        let task_id = created["taskId"].as_str().unwrap();
+        let run_dir = root.join(task_id).join("run").canonicalize().unwrap();
+        let request = read_required_run_json(&run_dir, "zpet_request.json").unwrap();
+        let jobs = read_required_run_json(&run_dir, "jobs.json").unwrap();
+        assert_eq!(created["profileId"], "role-action-plan");
+        assert_eq!(request["profile"]["id"], "role-action-plan");
+        assert_eq!(jobs["profile_id"], "role-action-plan");
+        assert_eq!(jobs["jobs"].as_array().unwrap().len(), 3);
+        assert_eq!(request["profile"]["slots"].as_array().unwrap().len(), 3);
+        assert_eq!(
+            fs::read_to_string(run_dir.join("prompts/1-grooming--0-groom-cheeks.txt")).unwrap(),
+            "A four-legged cat grooms its cheeks with a paw.\n"
+        );
+        assert_eq!(
+            request["actionPlan"]["groups"][1]["behavior"]["duration"]["durationMs"],
+            4200
+        );
+        assert_eq!(
+            request["actionPlan"]["groups"][1]["behavior"]["returnTarget"]["type"],
+            "previous"
+        );
+        let serialized = serde_json::to_string(&created).unwrap();
+        assert!(!serialized.contains("grooms its cheeks"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_create_rejects_plan_that_interaction_references_outside_free_groups() {
+        let root = create_test_root();
+        let result = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "petName": "猫",
+                "interactionProfile": {"freeActivity": ["rest-phone"]},
+                "actionPlan": {"format": "z-pet-action-plan", "version": 1, "groups": [
+                    {"id": "idle-cat", "behavior": {"stateGroupId": "idle"}, "visual": {"slotRef": "idle", "materials": [{"id": "rest", "prompt": "Rest"}]}}
+                ]}
+            }),
+        );
+        assert!(result.is_err());
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn hatch_task_create_stages_reference_without_source_path() {
         let root = create_test_root();
         let source = root.join("source-ref.png");
@@ -494,7 +592,7 @@ mod reference_staging {
         let snapshot = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
                 "reference": {
                     "kind": "image",
@@ -547,7 +645,7 @@ mod reference_staging {
         let result = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
                 "description": "source file:///Users/qzq/private/ref.png",
             }),
@@ -574,7 +672,7 @@ mod executor_pipeline {
         let created = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
             }),
         )
@@ -598,11 +696,14 @@ mod executor_pipeline {
         assert_eq!(snapshot["taskId"], task_id);
         assert_eq!(snapshot["status"], "running");
         assert_eq!(snapshot["phase"], "background-removal");
-        assert_eq!(snapshot["progress"]["assetOk"], 18);
-        assert!(task_dir.join("run/raw/idle.png").exists());
+        assert_eq!(snapshot["progress"]["assetOk"], 1);
+        assert!(task_dir.join("run/raw/0-idle--0-idle-image.png").exists());
         assert_eq!(jobs["jobs"][0]["status"], "completed");
-        assert_eq!(jobs["jobs"][0]["provider_job_id"], "job-idle");
-        assert_eq!(jobs["jobs"][0]["provider_asset_id"], "asset-idle");
+        assert_eq!(jobs["jobs"][0]["provider_job_id"], "job-idle:idle-image");
+        assert_eq!(
+            jobs["jobs"][0]["provider_asset_id"],
+            "asset-idle:idle-image"
+        );
         assert_eq!(jobs["jobs"][0]["repair"]["suggested_action"], "bgremove");
         assert!(executor.calls.borrow()[0].starts_with("generate:"));
         assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
@@ -645,7 +746,7 @@ mod executor_pipeline {
         let created = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
             }),
         )
@@ -676,7 +777,7 @@ mod executor_pipeline {
         let created = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
             }),
         )
@@ -709,7 +810,7 @@ mod executor_pipeline {
         let created = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
             }),
         )
@@ -735,8 +836,10 @@ mod executor_pipeline {
         assert_eq!(snapshot["taskId"], task_id);
         assert_eq!(snapshot["status"], "running");
         assert_eq!(snapshot["phase"], "qa");
-        assert_eq!(snapshot["progress"]["assetOk"], 18);
-        assert!(task_dir.join("run/final/idle.webp").exists());
+        assert_eq!(snapshot["progress"]["assetOk"], 1);
+        assert!(task_dir
+            .join("run/final/0-idle--0-idle-image.webp")
+            .exists());
         assert_eq!(jobs["jobs"][0]["status"], "completed");
         assert_eq!(jobs["jobs"][0]["final_exists"], true);
         assert_eq!(jobs["jobs"][0]["final_format"], "webp");
@@ -753,7 +856,7 @@ mod executor_pipeline {
         let created = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
             }),
         )
@@ -801,7 +904,7 @@ mod executor_pipeline {
         let created = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
             }),
         )
@@ -840,7 +943,7 @@ mod executor_pipeline {
         let created = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
             }),
         )
@@ -871,7 +974,7 @@ mod executor_pipeline {
         let created = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
             }),
         )
@@ -906,7 +1009,7 @@ mod executor_pipeline {
         let created = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
             }),
         )
@@ -933,7 +1036,7 @@ mod executor_pipeline {
         let created = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
             }),
         )
@@ -963,7 +1066,7 @@ mod executor_pipeline {
         let created = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
             }),
         )
@@ -994,7 +1097,7 @@ mod executor_pipeline {
         let created = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
             }),
         )
@@ -1046,7 +1149,7 @@ mod executor_pipeline {
         let created = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
             }),
         )
@@ -1079,7 +1182,7 @@ mod executor_pipeline {
         let created = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
             }),
         )
@@ -1109,7 +1212,7 @@ mod executor_pipeline {
         let created = create_hatch_task_in_root(
             &root,
             &json!({
-                "profileId": "single-image-suite",
+                "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
             }),
         )
@@ -1581,7 +1684,7 @@ mod app_tool_bridge {
         let root = create_test_root();
         let created = create_hatch_task_in_root(
             &root,
-            &json!({"profileId": "single-image-suite", "petName": "桥接小宠"}),
+            &json!({"profileId": "neutral-minimal", "petName": "桥接小宠"}),
         )
         .expect("task should be created");
         let task_id = created["taskId"].as_str().expect("task id").to_owned();
@@ -1604,7 +1707,7 @@ mod app_tool_bridge {
         let root = create_test_root();
         let created = create_hatch_task_in_root(
             &root,
-            &json!({"profileId": "single-image-suite", "petName": "取消小宠"}),
+            &json!({"profileId": "neutral-minimal", "petName": "取消小宠"}),
         )
         .expect("task should be created");
         let task_id = created["taskId"].as_str().expect("task id").to_owned();
@@ -1620,7 +1723,7 @@ mod app_tool_bridge {
         let root = create_test_root();
         let created = create_hatch_task_in_root(
             &root,
-            &json!({"profileId": "single-image-suite", "petName": "打包小宠"}),
+            &json!({"profileId": "neutral-minimal", "petName": "打包小宠"}),
         )
         .expect("task should be created");
         let task_id = created["taskId"].as_str().expect("task id").to_owned();

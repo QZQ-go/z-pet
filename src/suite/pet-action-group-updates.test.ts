@@ -132,6 +132,30 @@ describe('canonical action group updates', () => {
     expect(JSON.parse(store.getItem(PREFERENCES_KEY)!).actionGroupsV2).toEqual(canonical);
   });
 
+  it('persists action-group descriptions from legacy editor updates and clears them back to neutral defaults', () => {
+    const suite = projectPetActionGroupState(createDefaultTemplateSeededSuite());
+    const original = suite.actionGroupsV2!.groups.find((group) => group.id === 'rest-phone')!;
+    const editedActionGroups = suite.actionGroups!.map((group) => group.id === original.id
+      ? { ...group, name: '猫咪理毛', description: '用爪子整理脸侧的毛。' }
+      : group);
+
+    const updated = updatePetActionGroupState(suite, { actionGroups: editedActionGroups });
+    const renamed = updated.actionGroupsV2!.groups.find((group) => group.id === original.id)!;
+    expect(renamed.display).toEqual({ name: '猫咪理毛', description: '用爪子整理脸侧的毛。' });
+    expect(renamed.id).toBe(original.id);
+    expect(renamed.behavior).toEqual(original.behavior);
+    expect(renamed.visual).toEqual(original.visual);
+
+    const clearedActionGroups = updated.actionGroups!.map((group) => group.id === original.id
+      ? { ...group, description: '' }
+      : group);
+    const cleared = updatePetActionGroupState({ ...suite, ...updated }, { actionGroups: clearedActionGroups });
+    const clearedGroup = cleared.actionGroupsV2!.groups.find((group) => group.id === original.id)!;
+    expect(clearedGroup.display).toEqual({ name: '猫咪理毛' });
+    expect(clearedGroup.behavior).toEqual(original.behavior);
+    expect(clearedGroup.visual).toEqual(original.visual);
+  });
+
   it('adds a user group without rebuilding existing behavior and material metadata', () => {
     const suite = createDefaultTemplateSeededSuite();
     const phone = suite.actionGroupsV2!.groups.find((group) => group.id === 'rest-phone')!;

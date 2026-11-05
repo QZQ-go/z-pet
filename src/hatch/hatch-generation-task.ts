@@ -1,29 +1,16 @@
+import type { HatchActionPlan } from "./hatch-action-plan";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import { validateHatchInteractionProfile } from "./hatch-interaction-contract";
 
-export const HATCH_SINGLE_IMAGE_PROFILE_ID = "single-image-suite";
+export const HATCH_NEUTRAL_MINIMAL_PROFILE_ID = "neutral-minimal";
+export const HATCH_ACTION_PLAN_PROFILE_ID = "role-action-plan";
 export const HATCH_TASK_SNAPSHOT_FORMAT = "z-pet-hatch-task-snapshot";
 export const HATCH_TASK_SNAPSHOT_VERSION = 1;
 
-export const HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS = [
-	"idle",
-	"working",
-	"free-activity",
-	"feedback-head-pat",
-	"feedback-shy",
-	"feedback-phone-call",
-	"expression",
-	"expression-singing",
-	"expression-crying",
-	"expression-angry",
-	"expression-happy",
-	"expression-sleepy",
-	"expression-smug",
-	"expression-confused",
-] as const satisfies readonly PetVisualSlot[];
+export const HATCH_NEUTRAL_MINIMAL_REQUIRED_APPEARANCE_SLOTS = ["idle"] as const satisfies readonly PetVisualSlot[];
 
-export type HatchGenerationProfileId = typeof HATCH_SINGLE_IMAGE_PROFILE_ID;
+export type HatchGenerationProfileId = typeof HATCH_NEUTRAL_MINIMAL_PROFILE_ID | typeof HATCH_ACTION_PLAN_PROFILE_ID | "single-image-suite";
 
 export type HatchGenerationTaskStatus =
 	| "queued"
@@ -98,10 +85,12 @@ export interface HatchGenerationTaskRequest {
 	style?: string;
 	reference?: HatchGenerationReferenceSummary;
 	interaction?: HatchGenerationInteractionProfile;
+	actionPlan?: HatchActionPlan;
 }
 
 export interface HatchGenerationTaskCreateRequest
 	extends Omit<HatchGenerationTaskRequest, "reference"> {
+	actionPlan?: HatchActionPlan;
 	reference?: HatchGenerationReferenceInput;
 }
 
@@ -265,10 +254,12 @@ export function createDefaultHatchGenerationTaskRequest(
 		style?: string;
 		reference?: HatchGenerationReferenceSummary | HatchGenerationReferenceInput;
 		interaction?: HatchGenerationInteractionProfile;
+		actionPlan?: HatchActionPlan;
 	},
 ): HatchGenerationTaskCreateRequest {
 	return {
 		...createHatchGenerationTaskRequestSummary(input),
+		...(input.actionPlan ? { actionPlan: input.actionPlan } : {}),
 		reference: isReferenceInput(input.reference)
 			? {
 					...input.reference,
@@ -296,13 +287,14 @@ function createHatchGenerationTaskRequestSummary(input: {
 	style?: string;
 	reference?: HatchGenerationReferenceSummary;
 	interaction?: HatchGenerationInteractionProfile;
+	actionPlan?: HatchActionPlan;
 }): HatchGenerationTaskRequest {
 	const interaction = input.interaction === undefined ? undefined : validateHatchInteractionProfile(input.interaction);
 	if (input.interaction !== undefined && interaction === undefined) {
 		throw new Error("Invalid hatch interaction profile");
 	}
 	return {
-		profileId: HATCH_SINGLE_IMAGE_PROFILE_ID,
+		profileId: input.actionPlan ? HATCH_ACTION_PLAN_PROFILE_ID : HATCH_NEUTRAL_MINIMAL_PROFILE_ID,
 		petName: normalizeHatchTaskText(input.petName) || "未命名 Hatch 桌宠",
 		description: normalizeOptionalHatchTaskText(input.description),
 		style: normalizeOptionalHatchTaskText(input.style),
@@ -313,6 +305,7 @@ function createHatchGenerationTaskRequestSummary(input: {
 				}
 			: undefined,
 		interaction,
+		actionPlan: input.actionPlan,
 	};
 }
 
@@ -331,7 +324,7 @@ export function parseHatchGenerationTaskSnapshot(
 	if (!isHatchGenerationTaskStatus(value.status)) {
 		return { status: "invalid", reason: "status-unsupported" };
 	}
-	if (value.profileId !== HATCH_SINGLE_IMAGE_PROFILE_ID) {
+	if (![HATCH_NEUTRAL_MINIMAL_PROFILE_ID, HATCH_ACTION_PLAN_PROFILE_ID, "single-image-suite"].includes(value.profileId as string)) {
 		return { status: "invalid", reason: "profile-unsupported" };
 	}
 	const interactionForValidation = isRecord(value.interaction) && value.interaction.origin === "hatch-profile"
@@ -350,11 +343,11 @@ export function parseHatchGenerationTaskSnapshot(
 		snapshot: {
 			taskId: readString(value.taskId) || "hatch-task",
 			status: value.status,
-			request: createHatchGenerationTaskRequestSummary({
+			request: { ...createHatchGenerationTaskRequestSummary({
 				petName: readString(value.petName) || "Hatch 桌宠",
 				reference: parseToolReference(value.reference),
 				interaction: parseToolInteraction(value.interaction),
-			}),
+			}), profileId: value.profileId as HatchGenerationProfileId },
 			progress: parseToolTaskProgress(value.progress, value.phase),
 			failure: parseToolTaskFailure(value.failure),
 			retryActions: parseToolRetryActions(value.retryActions),

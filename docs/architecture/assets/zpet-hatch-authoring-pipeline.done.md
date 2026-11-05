@@ -2,11 +2,13 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-04（ZP-2026-0158：固定来源的 v2 组装器随包与 Skill 交接）
-> 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值
+> 最后更新：2026-11-05（ZP-2026-0167：v3 action plan Hatch 输入与中性默认）
+> 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值；Hatch 输入与包契约变化
 > Verified: 2026-11-01
 > Code-Anchor: `src/hatch/hatch-generation-task.ts#parseHatchGenerationTaskSnapshot`
 > Code-Anchor: `src-tauri/src/commands/hatch_tasks.rs#hatch_task_get_status`
+> Code-Anchor: `src-tauri/src/commands/hatch_tasks/reference.rs#read_hatch_create_request`
+> Code-Anchor: `src-tauri/src/commands/hatch_tasks/action_plan.rs#validate_action_plan`
 > Code-Anchor: `src/assistant/assistant-app-tools.ts#createAssistantAppToolExecutor`
 > Code-Anchor: `src/suite/pet-suite-package-manifest.ts#parsePetSuitePackageManifestJson`
 > Code-Anchor: `src/suite/pet-suite-package-install-service.ts#createPackageInstallService`
@@ -23,7 +25,7 @@
 
 ```text
 prepare run
-  -> 生成 slot profile / prompts / jobs
+  -> 归一化角色动作计划 / material prompts / jobs
   -> provider 生成 raw assets
   -> 背景移除 / normalize / final assets
   -> qa reports / contact sheet
@@ -36,7 +38,7 @@ prepare run
 
 ## 当前代码位置
 
-创作工具链的维护源位于独立仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`；2026-10 起移出主仓库，不再以子模块挂载）。主应用发行包仅内置标准库 v2 构包核心的四个白名单文件（组件版本 `0.2.0`，固定 commit `b760bb2add0c21971a8fd783e67ae4ff414a4443`，含 interaction profile 合同 v2），由 `ops/authoring/zpet-tool-v2.lock.json` 逐文件锁定字节数和 SHA-256；上游 repo 保持独立维护。
+创作工具链的维护源位于独立仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`；2026-10 起移出主仓库，不再以子模块挂载）。主应用发行包仅内置标准库 v2 构包核心的四个白名单文件（组件版本 `0.3.0`，固定 commit `a61c90105a6289315da131737739bce9c1d432e3`，输出 manifest v3 并含 interaction profile 合同 v2），由 `ops/authoring/zpet-tool-v2.lock.json` 逐文件锁定字节数和 SHA-256；上游 repo 保持独立维护。
 
 - `bgremove/zpet_v2.py`：v2 构包共享核心——有界 interaction profile、trigger 绑定 / 路由推导、portable action group、确定性 archive writer（hatch 与通用装配器共用同一实现），以及 `zpet assemble` 的 authoring-config 装配器（ZP-2026-0152）。
 - `bgremove/hatch.py`：`zpet-hatch` run folder、QA、package builder、task snapshot 的核心数据和文件编排；v2 构建块从 `zpet_v2.py` 导入，并支持 `prepare --package-version` 写入包内 `metadata.version`。
@@ -84,16 +86,16 @@ run/
 `zpet_request.json` 记录：
 
 - suite / pet name、description、style；
-- `single-image-suite` profile；
-- slot id 与 prompt title 映射；
+- 默认 `neutral-minimal` 或显式 `role-action-plan` profile；
+- action plan、稳定组/material id 与 prompt 映射；
 - 参考图的包内相对路径、文件名、大小和 SHA-256；
 - 非敏感 provider 配置，例如 provider id、API base URL、model、ratio、resolution、repeat count；App-created task 当前使用 `provider.id = "app-native-cli"` 表达执行形态由 Tauri native command 调起 CLI executor；
 - run folder 内部目录的相对路径。
 
-`jobs.json` 记录每个 slot candidate 的：
+`jobs.json` 记录每个计划 material candidate 的：
 
 - stable job id；
-- slot id；
+- 稳定 group/material id 及派生 slot id；
 - prompt path；
 - required / optional；
 - active binding / gallery candidate；
@@ -106,7 +108,7 @@ Run folder 不保存 API key、token、账号密码、作者本机绝对路径�
 
 ## Generate
 
-`zpet-hatch generate --run-dir /path/to/run --resume` 读取 run folder 内的 `zpet_request.json`、`jobs.json`、参考图和每个 slot prompt，通过工具链已有 provider client 生成 raw PNG，并把结果写入 `raw/*.png`。
+`zpet-hatch generate --run-dir /path/to/run --resume` 读取 run folder 内的 `zpet_request.json`、`jobs.json`、参考图和每个计划 material prompt，通过工具链已有 provider client 生成 raw PNG，并把结果写入 `raw/*.png`。
 
 Generate 阶段只把低敏状态写回 `jobs.json`：job status、attempts、provider job / asset opaque id、raw 输出相对路径和最小 repair 建议。它不把账号密码、API token、prompt 原文、provider raw payload、参考图本机原路径或 run folder 绝对路径写入 jobs manifest。CLI 凭据来自命令参数或 `ZPET_API_EMAIL` / `ZPET_API_PASSWORD` 环境变量；HTTP provider 需要显式 `--allow-insecure-http` opt-in。
 
@@ -118,43 +120,22 @@ Generate 阶段只把低敏状态写回 `jobs.json`：job status、attempts、pr
 
 Bgremove 阶段会写回低敏 job 状态：`bgremove_attempts`、`transparent_exists`、`final_exists`、final 图片尺寸 / 体积 / 格式、normalize 策略（实际使用的 `target_max` / `format` / `alpha_threshold`）和下一步 repair 建议。成功后 `repair.suggested_action` 会推进到 `qa`；缺 raw 或处理失败时只写 `missing-raw-asset`、`background-removal-failed` 等粗粒度错误。它不写 run 绝对路径、provider payload、prompt 原文或凭据。
 
-## Slot Profile
+## Generation Profile and Action Plan
 
-当前只落地 `single-image-suite` profile。
+Tauri Hatch accepts one reference image and an optional bounded `z-pet-action-plan` version 1 object. Without a plan, the native host writes the built-in `neutral-minimal` plan containing one idle group. An explicit `actionPlan` uses run profile id `role-action-plan`; the legacy 18-slot human preset remains available only through the external CLI's explicit `--profile xiaoz-human` selection.
 
-Profile 中的 required active slots 对应当前产品的单张语义素材：
+The shared host DTO is bounded to a 48 KiB JSON object, 1-64 groups, 0-32 explicit routes, and at most 128 materials total (1-16 per group). It requires exactly one idle group with at least one required material. Group and material IDs are stable opaque identifiers. Each material supplies its own prompt, optional prompt title, and required flag. The plan carries group display name/description, behavior family, compatible visual slot, motion template, duration and return target. Unknown fields, duplicate identifiers, invalid family/slot pairs, unresolved route targets, and interaction profile references outside the plan are rejected before a run folder is created. TS, Pi worker, Rust host and the external Python tool use the same versioned structure; host input limits apply before the wider CLI parser.
 
-```text
-idle
-working
-free-activity
-feedback-head-pat
-feedback-shy
-feedback-phone-call
-expression
-expression-singing
-expression-crying
-expression-angry
-expression-happy
-expression-sleepy
-expression-smug
-expression-confused
-```
+The native host derives jobs, prompt files and required coverage from `actionPlan.groups[].visual.materials`; it does not add a hidden preset. The normalized plan is persisted in the private run manifest so the external CLI can package the same IDs, display fields, behavior, material membership, and routes. Public task snapshots expose only low-sensitive summaries and do not include the prompts or full plan.
 
-当前另有一个 optional `gallery-candidate`：
-
-```text
-gallery-working-research
-```
-
-Required active slot 缺失会阻断 package；optional gallery candidate 缺失只进入 QA 报告，不阻断 required suite 打包。
+`interactionProfile.freeActivity` is optional: omission selects every planned `free-activity` group, an ID list selects the declared subset, and `[]` disables the scheduler route. This only changes route membership; planned materials still remain required unless the action plan itself changes them. The external tool validates the complete generated result against the main app's canonical v3 package validator.
 
 ## Interaction Profile
 
 `pet_hatch_start` 的可选 `interactionProfile` 参数与 `zpet-hatch prepare --interaction-profile <json>` 接收同一份有界角色化互动设定（ZP-2026-0083）。三层校验（Node worker `ops/pi/app-tools.mjs`、Rust broker `src-tauri/src/commands/hatch_tasks/interaction.rs`、工具链 `bgremove/hatch.py`）以及 WebView snapshot parser 使用版本化共享 fixture `contracts/hatch-interaction-profile.v2.json`（工具链仓库保留同路径副本）：
 
 - `relationship`：规范化后 ≤200 个 Unicode scalar values 的关系 / 边界摘要。显式 Unicode 空白词表折叠为 ASCII 空格；C0/C1 控制字符（含换行和 tab）在规范化前拒绝，规范化文本继续检查低敏禁用片段；
-- `upperBodyClick` / `lowerBodyClick`：`greet | observe | head-pat | shy | phone-call | angry | confused | smug | none`，只允许映射到既有 single-image-suite action group（`none` 表示该触发不绑定）；
+- `upperBodyClick` / `lowerBodyClick`：`greet | observe | head-pat | shy | phone-call | angry | confused | smug | none`，只允许映射到当前计划中可用的动作组（`none` 表示该触发不绑定）；
 - `freeActivity`：可选的稳定 action-group ID 去重子集；默认使用计划中的 `free-activity` 动作组，显式列表中的 `rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking` 只作为 legacy opaque group IDs，不是 visual slot 或 runtime mode；显式空列表表示禁用 scheduler 空闲池；
 - `forbiddenStates`：`shy | star-eyes | singing | crying | angry | happy | sleepy | smug | confused` 的非空去重子集，对应 AI 触发 token 会被解绑。
 
@@ -218,11 +199,11 @@ thumbnails/preview.webp
 
 历史 v1 包中的 `triggerBindings` 字典与悬空的 `ai.presence.thinking -> feedback-thinking`（无对应生成槽）不再写入；旧 v1 包仍走 `ops/convert-legacy-zpet.mjs` 转换路径。包内 asset path 必须是 `assets/...png` 或 `assets/...webp` 相对路径。`thumbnails/preview.webp` 是由 QA contact sheet 派生的可选审阅缩略图，不进入 manifest `assets`，也不会作为 runtime 素材安装。package builder 不写作者本机绝对路径、`imageSrc`、gallery `src`、suite id、本机 asset store id、`file://`、blob URL、Vite hash URL 或凭据。
 
-## 通用构包（zpet assemble，当前 vendor v2 路径；ZP-2026-0152）
+## 通用构包（zpet assemble，锁定组件 0.3.0；ZP-2026-0152）
 
-`zpet assemble` 是“已有透明图 → 可安装 legacy v2 包”的现有受支持路径，不依赖本地生成服务，也不需要手写 manifest；v3/action-plan parity 等待外部工具仓取得不可变提交后再同步：
+`zpet assemble` 支持“已有透明图 → 可安装 v3 包”，不依赖本地生成服务，也不需要手写 manifest：
 
-- 输入是 `zpet-authoring-config` v1 JSON：`images`（槽位 → 透明 PNG/WebP 路径，当前锁定的 vendor v2 authoring component 仍只硬要求 `idle`；计划化动作组路径另以 `free-activity` 组声明，旧 `rest-*` 名称仅作为 legacy opaque action-group / asset ID）、必填 `metadata.version`（输出文件名带 `-v<版本>` 时必须一致）、可选有界 interaction profile（与 hatch 同一 `hatch-interaction-profile.v2.json` 合同）、persona / lore（`knowledgeSkill`）/ avatar 透传字段。
+- 输入是 `zpet-authoring-config` v1 JSON：必填 `metadata.name/version`；传统 `images` 模式按图片键推导组并要求 `idle`；显式模式使用 `assets`（asset ID → PNG/WebP 路径）、`actionGroups`（稳定组 ID、display、behavior、visual.materials）和可选 `actionRoutes`，以支持显式组身份、多素材池与行为配置。显式组必须恰有一个 idle，所有 assets 必须被素材池引用；`interaction.freeActivity` 按稳定组 ID 选择 scheduler pool，空数组表示空池。可选有界 interaction profile、persona / lore（`knowledgeSkill`）/ avatar 透传字段。
 - v2 suite / 路由 / 组由 `zpet_v2.build_v2_suite` 构造——与 hatch package builder 同一实现，不允许出现第二种 v2 方言。带显式 profile 的包沿用 hatch 来源词表写 `interactionProfile.origin: "hatch-profile"`；无 profile 的作者包不写该摘要块（词表属于 hatch 合同，路由本体以 `actionRoutes` 为准）。
 - Python 只做作者输入检查（槽位、文件头、config 结构、版本一致性）；包合法性不在 Python 复制。写包（原子：临时文件 + rename，默认拒绝覆盖）后把产物交给 canonical 校验适配，适配判定不通过即删除产物并保留 `zpet-assemble-report` v1 报告（ok、sha256、槽位映射、组/路由计数、canonical 结果）。适配缺失时明确报 `canonical-validator-missing`，`--no-canonical-validation` 才显式产出标记为 `skipped` 的候选包。
 - `zpet validate` 对 v2 包走同一适配；`zpet package` 遇到 v2 作者目录同样写包后经 canonical 判定。`zpet doctor` 报告 Python / Pillow / node / canonical 适配 / rembg（可选 extra，assemble 不需要模型栈）的就绪状态。

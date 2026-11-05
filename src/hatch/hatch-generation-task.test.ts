@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-	HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
+	HATCH_NEUTRAL_MINIMAL_REQUIRED_APPEARANCE_SLOTS,
 	createDefaultHatchGenerationTaskRequest,
 	findHatchGenerationLowSensitivityViolations,
 	parseHatchGenerationTaskSnapshot,
@@ -30,11 +30,8 @@ function createTaskSnapshot(
 }
 
 describe("hatch generation task contract", () => {
-	it("exposes the single-image required slots shared by the app review gate", () => {
-		expect(HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS).toHaveLength(14);
-		expect(HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS).toContain("idle");
-		expect(HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS).toContain("free-activity");
-		expect(HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS).toContain("expression-confused");
+	it("uses one neutral idle image when no role action plan is supplied", () => {
+		expect(HATCH_NEUTRAL_MINIMAL_REQUIRED_APPEARANCE_SLOTS).toEqual(["idle"]);
 	});
 
 	it("normalizes app task requests without provider or run-folder details", () => {
@@ -51,7 +48,7 @@ describe("hatch generation task contract", () => {
 		});
 
 		expect(request).toEqual({
-			profileId: "single-image-suite",
+			profileId: "neutral-minimal",
 			petName: "小Z",
 			description: "会提醒我休息 也会吐槽 bug",
 			style: "软萌 Q 版",
@@ -63,6 +60,46 @@ describe("hatch generation task contract", () => {
 			},
 		});
 		expect(JSON.stringify(request)).not.toContain("api");
+	});
+
+	it("uses the action-plan profile only for an explicit plan", () => {
+		const request = createDefaultHatchGenerationTaskRequest({
+			petName: "四足猫",
+			actionPlan: {
+				format: "z-pet-action-plan",
+				version: 1,
+				groups: [{
+					id: "idle-cat",
+					behavior: { stateGroupId: "idle" },
+					visual: { slotRef: "idle", materials: [{ id: "idle-pose", prompt: "A cat rests naturally." }] },
+				}],
+			},
+		});
+
+		expect(request.profileId).toBe("role-action-plan");
+		expect(request.actionPlan?.groups[0].id).toBe("idle-cat");
+		expect(createDefaultHatchGenerationTaskRequest({ petName: "四足猫" }).profileId).toBe("neutral-minimal");
+	});
+
+	it("keeps action plans on the create request but out of low-sensitive snapshots", () => {
+		const actionPlan = {
+			format: "z-pet-action-plan" as const,
+			version: 1 as const,
+			groups: [{ id: "idle-cat", behavior: { stateGroupId: "idle" as const }, visual: { slotRef: "idle" as const, materials: [{ id: "idle-image", prompt: "Natural resting pose" }] } }],
+		};
+		const request = createDefaultHatchGenerationTaskRequest({ petName: "Cat", actionPlan });
+		expect(request).toMatchObject({ profileId: "role-action-plan", actionPlan });
+		const parsed = parseHatchGenerationTaskSnapshot({
+			format: "z-pet-hatch-task-snapshot", version: 1, taskId: "hatch-plan",
+			status: "queued", phase: "prepare", profileId: "role-action-plan", petName: "Cat",
+			progress: { requiredCovered: 0, requiredTotal: 1 }, retryActions: [], artifact: { kind: "zpet-package", available: false, hasPreview: false },
+			cleanup: { retention: "delete-transient-artifacts" },
+		});
+		expect(parsed.status).toBe("parsed");
+		if (parsed.status === "parsed") {
+			expect(parsed.snapshot.request.profileId).toBe("role-action-plan");
+			expect(JSON.stringify(parsed.snapshot)).not.toContain("Natural resting pose");
+		}
 	});
 
 	it("summarizes running progress through coarse app-owned task stages", () => {

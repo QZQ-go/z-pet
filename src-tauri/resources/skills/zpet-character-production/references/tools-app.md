@@ -6,13 +6,13 @@
 
 ## 当前 Hatch 的输入边界
 
-`pet_hatch_start` 接受 `petName`（最多 80 字符）、可选 description（最多 500）、style（最多 240）、一个用户提供或授权的绝对 `referencePath`，以及可选有界 `interactionProfile`。参考图只支持 PNG/JPG/WebP，最多 20 MiB。互动词表见 [互动设计](interaction-design.md)。
+`pet_hatch_start` 接受 `petName`（最多 80 字符）、可选 description（最多 500）、style（最多 240）、一个用户提供或授权的绝对 `referencePath`，以及可选有界 `actionPlan` 和 `interactionProfile`。参考图只支持 PNG/JPG/WebP，最多 20 MiB。动作计划见 [action plan v1](action-plan.md)，互动词表见 [互动设计](interaction-design.md)。
 
-该入口只收**一张参考图**，不接收参考图数组、任意 prompt 母版或模型选择。`style` 是说明文本，不是已编译的路线；宿主现有接口不能保证完整画风母版、指定模型或多图参考顺序被执行。例如要求两张按顺序参考图的 `sticker-emote`，不能直接由此入口保证复现。先说明具体缺口并选择已存在、已授权且满足要求的其他执行路径；不要悄悄改路线、减少参考图或发明参数。
+该入口只收**一张参考图**，不接收参考图数组或模型选择。`actionPlan` 中每个 material 的 `prompt` 为实际生成文本；`style` 是说明文本，不是已编译的路线。宿主现有接口不能保证完整画风母版、指定模型或多图参考顺序被执行。例如要求两张按顺序参考图的 `sticker-emote`，不能直接由此入口保证复现。先说明具体缺口并选择已存在、已授权且满足要求的其他执行路径；不要悄悄改路线、减少参考图或发明参数。
 
-提交生成前同时检查动作要求：当前固定 18 槽位（17 required active + 1 optional gallery），`interactionProfile` 只调整路由，禁用状态也不会减少相应图片生成；不能承诺任意槽位或自定义动作集合。
+提交生成前检查动作要求：计划必须有且仅有一个 idle 组，其他按角色需要声明，各 material 写具体 prompt；未传计划时只生成中性 idle。`interactionProfile` 只调整路由，关闭路由不会减少计划中的图片生成。计划 ID、素材引用和预算以宿主当前 schema 为准，不把旧人形 preset 作为所有角色的必选动作。
 
-Hatch 不接受研究 sidecar、persona 或 lore 正文，当前 typed app tools 也没有编辑已安装桌宠的图片、行为或角色上下文的入口。persona 可由用户在控制台的角色编辑面板保存；随包分享的 persona/lore 则通过授权作者路径写入现有 v2 包字段，再走正常导入。只有对话产物时交付待保存的设定及字段映射，不声称已更新当前桌宠。
+Hatch 不接受研究 sidecar、persona 或 lore 正文，当前 typed app tools 也没有编辑已安装桌宠的图片、行为或角色上下文的入口。persona 可由用户在控制台的角色编辑面板保存；随包分享的 persona/lore 则通过授权作者路径写入现有 v3 包字段，再走正常导入。只有对话产物时交付待保存的设定及字段映射，不声称已更新当前桌宠。
 
 只在需要时使用辅助入口：`suite_list` 核对已安装套组；`ai_connection_list` 查看连接配置摘要，但 `credentialPresent`/`available` 不证明凭据有效或生图 provider 已就绪；`suite_package_status` 按 `operationId` 查询安装 job 终态；`app_explain_workflow` 当前只支持 `import-pet-package` 与 `activate-suite`，不提供完整制作计划或工程工具。
 
@@ -38,7 +38,7 @@ Hatch 不接受研究 sidecar、persona 或 lore 正文，当前 typed app tools
 
 `skill_run(skillId, revision, entrypoint, args?, resources?, inputs?, runtime?, timeout?)` 在宿主确认卡后执行**该 Skill 自身的脚本**：`revision` 必须是 `authoring_check`/`skills_load` 给出的运行指纹，`entrypoint` 与 `resources` 是 Skill 目录内的相对路径，`inputs` 只能是 `authoring/inputs/<文件名>`（本 Skill 常用来消费上一步交接的图片）。脚本在版本钉住的快照中运行，不继承聊天凭据，也不能访问应用私有状态；真实 `exitCode` 与输出是执行结果，非零退出是脚本失败数据，不能报告成功。宿主未提供 `skill_run`（或缺少受管运行时）时如实说明，不尝试系统解释器。
 
-已有透明图可用内置 Skill 的 `scripts/assemble.py` 组装为 v2 包。作者配置使用 `zpet-authoring-config` v1 JSON：必填 `metadata.name`、`metadata.version` 与 `images`（至少含 `idle`），可选 `suite`、`interaction`、`persona`、`knowledge`、`avatar`；图片值只能是本次快照 `inputs/<文件名>` 下的 PNG/WebP。附件先经 `authoring_attach_image` 写入 workspace，再在 `skill_run.inputs` 中传入每个 `authoring/inputs/<文件名>`；脚本每张图最多 8 MiB，总计最多 64 MiB，最多 64 个图片引用。不得填写绝对路径、`..` 或符号链接目标。
+已有透明图可用内置 Skill 的 `scripts/assemble.py` 组装为 v3 包；当前适配按图片键推导组，尚不接收 Hatch `actionPlan` 或显式组/路由。作者配置使用 `zpet-authoring-config` v1 JSON：必填 `metadata.name`、`metadata.version` 与 `images`（至少含 `idle`），可选 `suite`、`interaction`、`persona`、`knowledge`、`avatar`；图片值只能是本次快照 `inputs/<文件名>` 下的 PNG/WebP。附件先经 `authoring_attach_image` 写入 workspace，再在 `skill_run.inputs` 中传入每个 `authoring/inputs/<文件名>`；脚本每张图最多 8 MiB，总计最多 64 MiB，最多 64 个图片引用。不得填写绝对路径、`..` 或符号链接目标。
 
 在宿主确认卡后调用 `skill_run`，entrypoint 为 `scripts/assemble.py`，runtime 为 `python`。把配置 JSON UTF-8 编码后切成 1–16 个不超过 4096 字节的连续 `--config-chunk` 参数（顺序保持不变）；配置总计最多 64 KiB。脚本固定写入本次 `runDirectory` 下的 `package.zpet` 和 `package.report.json`，不覆盖已有文件；只使用资源清单验证过的 Python assembler、canonical Node validator 与应用内 Node，canonical 状态必须是 `passed`。成功 stdout 的低敏 receipt 含包的字节数、SHA-256、版本、素材/动作组/路由计数；非零 `exitCode` 表示构包失败。
 

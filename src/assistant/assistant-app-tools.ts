@@ -587,11 +587,12 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 			const displayName = referencePath.split(/[\\/]/).pop() ?? 'reference';
 			try {
 				const createRequest = {
-					profileId: 'single-image-suite',
+					profileId: 'neutral-minimal',
 					petName,
 					...(request.description ? { description: request.description } : {}),
 					...(request.style ? { style: request.style } : {}),
 					...(request.interactionProfile ? { interactionProfile: request.interactionProfile } : {}),
+					...(request.actionPlan ? { actionPlan: request.actionPlan } : {}),
 					reference: {
 						kind: 'image' as const,
 						sourcePath: referencePath,

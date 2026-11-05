@@ -15,10 +15,8 @@ pub(crate) mod authoring;
 pub(crate) mod authoring_attach;
 pub(crate) mod skill_run;
 
-// v6 moved install semantics to the app-owned job (ZP-2026-0153); v7 adds the
-// read-only `authoring_check` readiness tool (ZP-2026-0158 A) and realigns the
-// worker capability text, which had stayed at 5 through the v6 bump.
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 7;
+// v8 adds role action plans to the confirmed pet_hatch_start request.
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 8;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_ARRAY_ITEMS: usize = 128;
@@ -78,6 +76,8 @@ pub(crate) struct HostRequest {
     pub reference_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interaction_profile: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_plan: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hatch_task_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -161,6 +161,7 @@ pub(crate) struct ParsedAppTool {
     pub reference_limit: Option<usize>,
     pub reference_expected_hash: Option<String>,
     pub interaction_profile: Option<Value>,
+    pub action_plan: Option<Value>,
     pub hatch_task_id: Option<String>,
     pub skill_revision: Option<String>,
     pub entrypoint: Option<String>,
@@ -246,6 +247,7 @@ impl ParsedAppTool {
                 "style",
                 "referencePath",
                 "interactionProfile",
+                "actionPlan",
             ],
             "pet_hatch_status" | "pet_hatch_cancel" | "pet_hatch_prepare_install" => &["taskId"],
             "skill_run" => &[
@@ -496,6 +498,31 @@ impl ParsedAppTool {
                     .map_err(|_| "invalid-arguments")?,
             ),
         };
+        let action_plan = match args.get("actionPlan") {
+            None | Some(Value::Null) => None,
+            Some(plan) => {
+                let normalized =
+                    crate::commands::hatch_tasks::action_plan::validate_action_plan(plan)
+                        .map_err(|_| "invalid-arguments")?;
+                if let Some(profile) = interaction_profile.as_ref() {
+                    crate::commands::hatch_tasks::action_plan::validate_plan_interaction(
+                        profile,
+                        &normalized,
+                    )
+                    .map_err(|_| "invalid-arguments")?;
+                }
+                Some(normalized)
+            }
+        };
+        if action_plan.is_none()
+            && interaction_profile
+                .as_ref()
+                .and_then(|profile| profile.get("freeActivity"))
+                .and_then(Value::as_array)
+                .is_some_and(|groups| !groups.is_empty())
+        {
+            return Err("invalid-arguments");
+        }
         let enabled = match args.get("enabled") {
             None | Some(Value::Null) => None,
             Some(Value::Bool(value)) => Some(*value),
@@ -587,6 +614,7 @@ impl ParsedAppTool {
             reference_limit,
             reference_expected_hash,
             interaction_profile,
+            action_plan,
             hatch_task_id,
             skill_revision,
             entrypoint,
@@ -726,6 +754,7 @@ fn host_request(
         style: parsed.style.clone(),
         reference_path: parsed.reference_path.clone(),
         interaction_profile: parsed.interaction_profile.clone(),
+        action_plan: parsed.action_plan.clone(),
         hatch_task_id: parsed.hatch_task_id.clone(),
         skill_revision: parsed.skill_revision.clone(),
         entrypoint: parsed.entrypoint.clone(),

@@ -19,13 +19,22 @@ fn interaction_contract() -> Value {
 
 #[test]
 fn frozen_interaction_parity_fixture_v2() {
-    let fixture: Value = serde_json::from_str(include_str!("../../../../contracts/hatch-interaction-parity.v2.json")).unwrap();
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../contracts/hatch-interaction-parity.v2.json"
+    ))
+    .unwrap();
     assert_eq!(fixture["version"], 2);
     for entry in fixture["cases"].as_array().unwrap() {
         let input = if let Some(repeated) = entry.get("repeatRelationship") {
             serde_json::json!({"relationship": repeated["text"].as_str().unwrap().repeat(repeated["count"].as_u64().unwrap() as usize)})
-        } else { entry["input"].clone() };
-        let expected = if entry["expectedRepeat"] == true { input.clone() } else { entry["expected"].clone() };
+        } else {
+            entry["input"].clone()
+        };
+        let expected = if entry["expectedRepeat"] == true {
+            input.clone()
+        } else {
+            entry["expected"].clone()
+        };
         let actual = validate_interaction_profile(&input).unwrap_or(Value::Null);
         assert_eq!(actual, expected, "fixture case {}", entry["id"]);
     }
@@ -93,11 +102,33 @@ pub(crate) fn validate_interaction_profile(value: &Value) -> Result<Value, Strin
 
     if let Some(relationship) = profile.get("relationship") {
         if let Some(text) = relationship.as_str() {
-            let trimmed = text.split(|character| matches!(character, ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')).filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
-            let sensitive = contract.get("sensitiveText").and_then(Value::as_array).ok_or_else(invalid)?;
+            let trimmed = text
+                .split(|character| {
+                    matches!(
+                        character,
+                        ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+                            ..='\u{200a}'
+                                | '\u{2028}'
+                                | '\u{2029}'
+                                | '\u{202f}'
+                                | '\u{205f}'
+                                | '\u{3000}'
+                                | '\u{feff}'
+                    )
+                })
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let sensitive = contract
+                .get("sensitiveText")
+                .and_then(Value::as_array)
+                .ok_or_else(invalid)?;
             if text.chars().any(|character| character.is_control())
                 || trimmed.chars().count() > max_chars
-                || sensitive.iter().filter_map(Value::as_str).any(|fragment| trimmed.to_ascii_lowercase().contains(fragment))
+                || sensitive
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .any(|fragment| trimmed.to_ascii_lowercase().contains(fragment))
             {
                 return Err(invalid());
             }
@@ -146,7 +177,10 @@ pub(crate) fn validate_interaction_profile(value: &Value) -> Result<Value, Strin
             let behavior = behavior.as_str().ok_or_else(invalid)?;
             if behavior.is_empty()
                 || behavior.len() > 128
-                || !behavior.as_bytes().first().is_some_and(|byte| byte.is_ascii_alphanumeric())
+                || !behavior
+                    .as_bytes()
+                    .first()
+                    .is_some_and(|byte| byte.is_ascii_alphanumeric())
                 || !behavior.as_bytes().iter().all(|byte| {
                     byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b':' | b'-')
                 })

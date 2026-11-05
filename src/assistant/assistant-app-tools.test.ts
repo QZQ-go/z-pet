@@ -475,7 +475,7 @@ describe('assistant app tool executor', () => {
 		const createCall = invokeMock.mock.calls.find(([command]) => command === 'hatch_task_create');
 		expect(createCall?.[1]).toMatchObject({
 			request: {
-				profileId: 'single-image-suite',
+				profileId: 'neutral-minimal',
 				petName: '小宠',
 				description: '温柔',
 				style: 'Q版',
@@ -512,20 +512,29 @@ describe('assistant app tool executor', () => {
 				relationship: '高冷的男性守夜人，公事公办',
 				upperBodyClick: 'observe',
 				lowerBodyClick: 'none',
-				freeActivity: ['rest-tiptoe', 'rest-looking'],
+				freeActivity: ['grooming'],
 				forbiddenStates: ['shy'],
+			},
+			actionPlan: {
+				format: 'z-pet-action-plan',
+				version: 1,
+				groups: [
+					{ id: 'idle-cat', display: { name: '静息', description: '自然静息' }, behavior: { stateGroupId: 'idle' }, visual: { slotRef: 'idle', materials: [{ id: 'idle-image', promptTitle: '静息', prompt: '四足猫自然坐卧', required: true }] } },
+					{ id: 'grooming', display: { name: '理毛', description: '整理耳朵和脸颊' }, behavior: { stateGroupId: 'free-activity', duration: { type: 'fixed', durationMs: 4200 }, returnTarget: { type: 'previous' } }, visual: { slotRef: 'free-activity', materials: [{ id: 'grooming-image', promptTitle: '理毛', prompt: '四足猫舔舐前爪并整理脸颊' }] } },
+			],
 			},
 		}));
 		const createCall = invokeMock.mock.calls.find(([command]) => command === 'hatch_task_create');
 		expect(createCall?.[1]).toMatchObject({
 			request: {
-				profileId: 'single-image-suite',
+				profileId: 'neutral-minimal',
 				petName: '守夜人',
+				actionPlan: expect.objectContaining({ format: 'z-pet-action-plan', version: 1, groups: expect.arrayContaining([expect.objectContaining({ id: 'grooming' })]) }),
 				interactionProfile: {
 					relationship: '高冷的男性守夜人，公事公办',
 					upperBodyClick: 'observe',
 					lowerBodyClick: 'none',
-					freeActivity: ['rest-tiptoe', 'rest-looking'],
+					freeActivity: ['grooming'],
 					forbiddenStates: ['shy'],
 				},
 			},

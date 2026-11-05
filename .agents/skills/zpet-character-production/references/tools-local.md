@@ -6,7 +6,7 @@
 
 根据 [画风方法](art-style-routes.md) 选择实际支持所需模型、参考图数量/顺序和 prompt 的图像工具。按 [工程结构](project-structure.md) 保留本轮原图、候选和处理结果，选定图片放到当前成品入口，导出包保留版本。已有图片续作可以直接从检查、处理和配置开始。
 
-`z-pet-tool` 的独立命令不要求全部流程通过 Hatch。下表是执行索引，工具源码和依赖仍由工具箱提供，不打包进 skill。调用前核对已定位环境的 README/帮助与版本；公共正文不指定某个人的服务、账户或机器。
+`z-pet-tool` 的独立命令不要求全部流程通过 Hatch。下表是执行索引，工具源码和依赖仍由工具箱提供，不打包进 skill。当前公共 app 组件锁定 assembler 0.3.0（上游 `a61c901`）；调用前核对已定位环境的 README/帮助与版本；公共正文不指定某个人的服务、账户或机器。
 
 | 当前任务 | 已有入口与输入/输出 | 关键边界 |
 | --- | --- | --- |
@@ -15,8 +15,8 @@
 | 固定规格批量导出 | `bgremove-pet-export INPUT_DIR` → 同级 `INPUT_DIR-素材导出` | 仅接受一个目录；固定递归 rembg、WebP、最长边 2048、quality 90、空文件名后缀；需要不同规格时用上面的独立命令 |
 | 普通图片色键抠图 | Python `bgremove.chroma.process_image_chroma(Path)` → PIL RGBA 图片 | 无独立 chroma CLI；先核对纯色背景与角色颜色，不能给普通 `bgremove` 发明色键参数 |
 | 已透明图片只缩放/编码 | Python `bgremove.core.render_image(image, output_format=..., target_max=..., quality=..., lossless=...)` → bytes | 不再次执行 rembg；保存返回字节才产生文件；保持 alpha，按需选择无损导出 |
-| 整条固定产线 | `zpet-hatch` 的分阶段命令，见下一节 | 已有 Hatch run 的背景处理另支持 `--background-mode auto\|chroma\|rembg`；不等于普通图片命令也支持 |
-| 旧包与 v2 包作者工具 | `zpet package/validate/preview/convert-legacy`；v2 构包用 `zpet assemble`，见下节 | v1 命令保持本地校验；v2 包的合法性一律交给 canonical 校验适配，不在 Python 重复判定 |
+| 按动作计划生成 | `zpet-hatch` 的分阶段命令，见下一节 | 已有 Hatch run 的背景处理另支持 `--background-mode auto\|chroma\|rembg`；不等于普通图片命令也支持 |
+| 当前包作者工具 | `zpet assemble` / `validate`，见下节 | 当前输出 manifest v3；合法性一律交给 canonical 校验适配，不在 Python 重复判定 |
 | 工具就绪检查 | `zpet doctor [--canonical-validator PATH] [--json]` | 报告 Python/Pillow/node/适配与 rembg（可选 extra）；只读探测，不安装依赖 |
 
 在工具箱环境中，按本轮需要选择命令；以下路径均为待替换示例，不是一套必须依次执行的流水线：
@@ -43,41 +43,41 @@ Path("/path/to/processed.webp").write_bytes(payload)
 
 ## 使用固定 Hatch 产线
 
-Hatch 当前从单张参考图运行固定 `single-image-suite`。在已定位的工具仓库/环境中，可按当前帮助使用以下阶段命令（替换示例路径，不照搬示例人物或目录）：
+Hatch 从单张参考图按 [动作计划](action-plan.md) 建立素材 jobs。默认 `neutral-minimal` 只要求 idle；明确需要旧 18 槽人形 preset 时才选 `--profile xiaoz-human`。在已定位的工具仓库/环境中，可按当前帮助使用以下阶段命令（替换示例路径，不照搬示例人物或目录）：
 
 ```bash
-uv run zpet-hatch prepare --pet-name "角色名" --reference "/path/to/reference.png" --output-dir "/path/to/run" --interaction-profile "/path/to/interaction-profile.json"
+uv run zpet-hatch prepare --pet-name "角色名" --reference "/path/to/reference.png" --output-dir "/path/to/run" --action-plan "/path/to/action-plan.json" --interaction-profile "/path/to/interaction-profile.json" --package-version 0.1.0
 uv run zpet-hatch generate --run-dir "/path/to/run" --resume
 uv run zpet-hatch bgremove --run-dir "/path/to/run" --resume
 uv run zpet-hatch qa --run-dir "/path/to/run"
-uv run zpet-hatch package --run-dir "/path/to/run" --output "/path/to/run/package-candidate.zpet"
+uv run zpet-hatch package --run-dir "/path/to/run" --output "/path/to/run/package-candidate.zpet" --canonical-validator "/path/to/z-pet/dist-authoring/zpet-canonical-validate.mjs"
 uv run zpet-hatch status --run-dir "/path/to/run" --package-output "/path/to/run/package-candidate.zpet" --json
 ```
 
-`prepare` 不调用生图。确认它生成的任务、实际 prompt 和 profile 能表达已选方案，再执行消耗资源的步骤。`--style` 仅保存风格说明；本地 `prepare` 虽有 `--prompt-file`、`--model` 等参数，prompt bundle 仍须满足固定标题/槽位契约，不是任意画风母版的通用编译器。路线要求的输入超出执行器能力时换用支持的图像路径，不能仅靠参数名保证复现。
+`prepare` 不调用生图。确认它生成的任务、实际 prompt 和 profile 能表达已选方案，再执行消耗资源的步骤。动作计划每个 material 可直接写具体 `prompt`；省略时必须能从 prompt bundle 的 `promptTitle` 解析。`--style` 仅保存风格说明，不是画风母版编译器。路线要求的输入超出执行器能力时换用支持的图像路径，不能仅靠参数名保证复现。
 
-profile 只改变 routes，不改变 17 个 required active 与 1 个 optional gallery 槽位。包阶段重跑技术 QA；再审阅 contact sheet、`asset-review.json`、`slot-coverage.json`、`run-summary.json` 和 `interaction-profile.json`。保留失败 run，从实际错误阶段恢复；不要凭图已输出就跳过引用与语义检查。
+动作计划决定 jobs / prompt / required 集合，interaction profile 选择路由。包阶段重跑技术 QA；再审阅 contact sheet、`asset-review.json`、`slot-coverage.json`、`run-summary.json` 和 `interaction-profile.json`，将计划逐组对应到 prompt、final 素材与包内路由。保留失败 run，从实际错误阶段恢复；不要凭图已输出就跳过引用与语义检查。
 
-## v2 构包与校验
+## 当前 v3 构包与校验
 
-“已有透明图 → 可安装 v2 包”的受支持入口是 `zpet assemble`（ZP-2026-0152）：作者提供 `zpet-authoring-config` v1 JSON（槽位 → 透明 PNG/WebP、必填 `metadata.version`、可选 interaction / persona / lore / avatar），不需要手写 manifest，也不依赖本地生成服务；`images` 必须含 `idle`，槽位集不受 hatch 18 槽限制。输出文件名带 `-v<版本>` 时必须与包内版本一致；默认拒绝覆盖，写包原子，旁边产出 `zpet-assemble-report` v1（sha256、槽位映射、组/路由计数、canonical 判定）。
+“已有透明图 → 可安装 v3 包”的受支持入口是 `zpet assemble`：作者提供 `zpet-authoring-config` v1 JSON，必填 `metadata.name/version`；可用 `images` 模式按图片键推导组，也可用 `assets` + 显式 `actionGroups` / `actionRoutes` 指定稳定组 ID、组显示字段、行为、素材池和路由。显式组恰有一个 idle，组素材引用必须覆盖全部声明 assets；`interaction.freeActivity` 以组 ID 选择调度池，空数组关闭调度池。可选 persona / lore / avatar；不需要手写 manifest，也不依赖本地生成服务。Hatch 的 `actionPlan` 只负责生成阶段，不能直接作为 authoring-config。输出文件名带 `-v<版本>` 时必须与包内版本一致；默认拒绝覆盖，写包原子，旁边产出 `zpet-assemble-report` v1（sha256、素材映射、组/路由计数、canonical 判定）。
 
 ```bash
 uv run zpet assemble --config "/path/to/工程/pet.json" --output "/path/to/工程/exports/角色名-v0.1.0.zpet" --canonical-validator "/path/to/z-pet/dist-authoring/zpet-canonical-validate.mjs"
 ```
 
-canonical 校验适配在 Z-Pet 主仓库构建：`npm run build:authoring` 产出自包含的 `dist-authoring/zpet-canonical-validate.mjs`（只需 node 运行时，结果契约 `contracts/zpet-canonical-validation.v1.json`）；开发环境也可直接 `node ops/zpet-canonical-validate.mjs <包路径>`。适配的 `ok` 是唯一合法性判定（与应用导入同一 parser），`issue` 只是被拒原因分类。适配路径可用 `ZPET_CANONICAL_VALIDATOR` 固定，node 解释器用 `ZPET_NODE` 覆盖。`zpet validate` 对 v2 包自动走该适配；`zpet package` 遇到 v2 作者目录同样写包后经 canonical 判定，失败即删除产物。hatch 侧 `zpet-hatch prepare --package-version 0.1.0` 把版本写入 run manifest 并落到包内 `metadata.version`。
+canonical 校验适配在 Z-Pet 主仓库构建：`npm run build:authoring` 产出自包含的 `dist-authoring/zpet-canonical-validate.mjs`（只需 node 运行时，结果契约 `contracts/zpet-canonical-validation.v1.json`）；开发环境也可直接 `node ops/zpet-canonical-validate.mjs <包路径>`。适配的 `ok` 是唯一合法性判定（与应用导入同一 parser），`issue` 只是被拒原因分类。适配路径可用 `ZPET_CANONICAL_VALIDATOR` 固定，node 解释器用 `ZPET_NODE` 覆盖。`zpet validate` 对当前包走该适配；assemble 校验失败删除产物，报告保留。Hatch 也要求 canonical 适配；`--no-canonical-validation` 只能导出未验收候选。
 
 有 Z-Pet 开发仓库和所需依赖时，`ops/load-zpet-import-api.mjs` 仍导出公开 parser（`parsePetSuitePackageArchive` 等）供作者脚本复用；运行脚本时加载该模块而不是复制 schema。诊断函数只在 parser 拒绝后定位原因，不是成功判定器。
 
 已有专用路径有各自边界：
 
-- `ops/zpet-to-directory.mjs` 把已有包展开成可继续编辑的作者目录；v1 输入会先转换。`npm run ops:zpet-to-directory -- "/path/to/Pet.zpet" --output "/path/to/authoring" --dry-run` 只预览，去掉 `--dry-run` 才写入；`--force` 才覆盖已有目录。它只做展开与基本结构检查，不能替代真实 v2 parser，也不会自动补齐整个创作工程。
+- `ops/zpet-to-directory.mjs` 把已有包展开成可继续编辑的作者目录；旧输入会先转换。`npm run ops:zpet-to-directory -- "/path/to/Pet.zpet" --output "/path/to/authoring" --dry-run` 只预览，去掉 `--dry-run` 才写入；`--force` 才覆盖已有目录。它只做展开与基本结构检查，不能替代真实 canonical parser，也不会自动补齐整个创作工程。
 - `ops/build-lore-zpet.mjs` 通过 canonical factory 创建带 lore 的 **system 素材**包；它不是任意外部图片与完整 persona 的通用构包器。
-- `ops/convert-legacy-zpet.mjs` 用于确认为 legacy v1 的输入，输出 v2 和迁移报告；转换不能证明角色语义正确。保留原包、查看 warnings，再对新包验证。
+- `ops/convert-legacy-zpet.mjs` 用于确认为旧 v1/v2 的输入，输出 v3 和迁移报告；`--dry-run` 只读检查。保留原包、查看 warnings，再对新包验证。它不升级在用安装数据；数据迁移按项目备份和一次性升级规则处理。
 - `ops/check-zpet-package.mjs` 是对真实包做独立期望断言的验收工具（canonical 解析 + 期望 JSON 子集匹配），适合在交付前核对身份/版本/计数/persona 存在性；它不是构包器。
 
-assemble 覆盖“配置驱动的受支持装配”。超出当前 config 契约的需求（自由多素材池、任意动作模板、研究 sidecar 直接入包）仍超出能力范围，必须如实说明，不能用临时未校验 JSON 冒充成品。
+assemble 覆盖“配置驱动的受支持装配”，包括显式组身份、多素材池、已支持模板和行为路由；它不生成 prompt 或图片。研究 sidecar 直接入包或新增运行时模板执行器仍不属于该能力，不能用临时未校验 JSON 冒充成品。
 
 只有安装入口而没有本地 parser 时，不为了“验证”擅自安装；可交付待验证包并说明缺项，或使用宿主已有只读 inspect/preview。包审阅仍包括 [图片、行为与上下文](pet-structure.md) 三部分。
 

@@ -210,10 +210,12 @@ describe("pet lab app", () => {
 		await Promise.resolve();
 
 		expect(runner.createTask).toHaveBeenCalledWith({
-			profileId: "single-image-suite",
+			profileId: "neutral-minimal",
 			petName: "Hatch 小Z",
 			description: "会提醒我休息 也会吐槽 bug",
 			style: "Q版动漫",
+			actionPlan: undefined,
+			interaction: undefined,
 			reference: {
 				kind: "image",
 				displayName: "ref.png",
@@ -638,11 +640,15 @@ describe("pet lab app", () => {
 		await flushLabPromises();
 
 		expect(importer.installHatchTask).toHaveBeenCalledWith(
-			expect.objectContaining({ suiteLibrary: preferences.suiteLibrary }),
+			expect.objectContaining({
+				suiteLibrary: expect.objectContaining({
+					activeSuiteId: preferences.suiteLibrary.activeSuiteId,
+				}),
+			}),
 			"hatch-abc123",
 			{
 				refreshPreferences: expect.any(Function),
-				requiredAppearanceSlots: expect.arrayContaining(["idle", "working"]),
+				requiredAppearanceSlots: ["idle"],
 			},
 		);
 		expect(preferencesContext.repositoryService.getSnapshot()?.petScale).toBe(1.4);

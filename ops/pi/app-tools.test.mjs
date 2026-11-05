@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { APP_TOOL_NAMES, APP_TOOL_CONTRACT_VERSION, APP_CAPABILITY, MAX_APP_TOOL_CALLS, MAX_SKILL_BODY_BYTES, appTools, validateAppToolArguments, validateAppToolResult, validateHatchInteractionProfile } from "./app-tools.mjs";
 import interactionFixture from "../../contracts/hatch-interaction-parity.v2.json" with { type: "json" };
+import actionPlanFixture from "../../contracts/hatch-action-plan-parity.v1.json" with { type: "json" };
+import { validateHatchActionPlan } from "./hatch-action-plan.mjs";
 import authoringFixture from "../../contracts/authoring-readiness.v4.json" with { type: "json" };
 
 const HEX64 = "a".repeat(64);
@@ -46,6 +48,13 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("pet_hatch_start", { petName: "小宠", description: "温柔", style: "Q版", referencePath: "/tmp/ref.png" })).toMatchObject({ petName: "小宠" });
     expect(validateAppToolArguments("pet_hatch_start", {
       petName: "守夜人", referencePath: "/tmp/ref.png",
+      actionPlan: {
+        format: "z-pet-action-plan", version: 1,
+        groups: [
+          { id: "idle-cat", behavior: { stateGroupId: "idle" }, visual: { slotRef: "idle", materials: [{ id: "idle-image", prompt: "自然静息" }] } },
+          { id: "grooming", behavior: { stateGroupId: "free-activity" }, visual: { slotRef: "free-activity", materials: [{ id: "grooming-image", prompt: "整理脸颊" }] } },
+        ],
+      },
       interactionProfile: { relationship: "高冷同事", upperBodyClick: "observe", lowerBodyClick: "none", freeActivity: ["grooming"], forbiddenStates: ["shy"] },
     })).toMatchObject({ interactionProfile: { upperBodyClick: "observe" } });
     expect(validateAppToolArguments("pet_hatch_status", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
@@ -66,6 +75,29 @@ describe("app tool arguments", () => {
       skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.py",
       args: ["--input", "资料 图.json"], resources: ["assets"], runtime: "python", timeout: 300,
     })).toMatchObject({ runtime: "python", timeout: 300 });
+  });
+
+  it("matches the shared hatch action plan parity fixture", () => {
+    for (const entry of actionPlanFixture.cases) {
+      let actual = null;
+      try { actual = validateHatchActionPlan(entry.input); } catch { /* invalid fixture case */ }
+      expect(actual, entry.id).toEqual(entry.expected);
+    }
+  });
+
+  it("accepts only free-activity ids declared by the action plan", () => {
+    const actionPlan = {
+      format: "z-pet-action-plan", version: 1,
+      groups: [
+        { id: "idle-cat", behavior: { stateGroupId: "idle" }, visual: { slotRef: "idle", materials: [{ id: "idle-image", prompt: "自然静息" }] } },
+        { id: "grooming", behavior: { stateGroupId: "free-activity" }, visual: { slotRef: "free-activity", materials: [{ id: "grooming-image", prompt: "四足猫整理脸颊" }] } },
+      ],
+    };
+    const request = { petName: "小宠", referencePath: "/tmp/ref.png", actionPlan, interactionProfile: { freeActivity: ["grooming"] } };
+    expect(validateAppToolArguments("pet_hatch_start", request).actionPlan.groups).toHaveLength(2);
+    expect(() => validateAppToolArguments("pet_hatch_start", {
+      ...request, interactionProfile: { freeActivity: ["unknown-group"] },
+    })).toThrow("invalid-arguments");
   });
 
   it.each([
@@ -328,7 +360,7 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(7);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(8);
     expect(APP_CAPABILITY).toContain("proactively call skills_list and skills_load");
     expect(APP_CAPABILITY).toContain("skills_read_reference");
     expect(APP_CAPABILITY).toContain("a $name token is optional");

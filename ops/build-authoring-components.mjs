@@ -51,9 +51,9 @@ const vendorLock = JSON.parse(await readFile(vendorLockPath, 'utf8'));
 if (vendorLock.format !== 'z-pet-vendored-authoring-component'
   || vendorLock.version !== 1
   || vendorLock.name !== 'zpet-v2-assembler'
-  || vendorLock.componentVersion !== '0.2.0'
+  || vendorLock.componentVersion !== '0.3.0'
   || vendorLock.sourceRepository !== 'QZQ/z-pet-tool'
-  || vendorLock.sourceCommit !== '9d424a8a10129ab8398ccaaf8807585526a1faa4'
+  || vendorLock.sourceCommit !== 'a61c90105a6289315da131737739bce9c1d432e3'
   || !Array.isArray(vendorLock.files)
   || vendorLock.files.length !== 4) {
 	throw new Error('Invalid pinned z-pet-tool v2 source lock');

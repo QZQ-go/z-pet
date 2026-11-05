@@ -14,7 +14,7 @@ Related: docs/draft/free-activity-role-semantics-audit.md, docs/KB/decisions/000
 
 ## 当前交接摘要
 
-2026-11-05：已进入实现与回归收敛，任务继续留在 `doing/`。A/B/D 的主仓消费者、编辑模型、运行时、预览、AI 中性入口、包 v3 parser/export/import、legacy converter 与 v2 跨语言 profile parity 已落地；全量测试、构建、文档检查和三档 WebView 验收均已通过。C 的外部 `z-pet-tool` 实现已提交并合入其 `master`（`b60dc4a` 动作计划、`9d424a8` v3 输出），主仓 vendor 已锁定组件 0.2.0；主应用 Rust Hatch 仍无 action-plan DTO/path，制作 skill 的 `--action-plan` 说明未写。E 只完成只读审计和隔离验证，没有可核验的最新备份与维护者人工确认，因此不写在用数据。A–E 全部满足验收才算任务完成，不能将“文案已改”视为整体完成。
+截至 2026-11-05：A/B/D 主仓实现与回归已完成。C 的外部工具仓动作计划与显式组装已提交（`a61c901`，assembler 0.3.0），主仓 Rust Hatch action-plan DTO/path、v2 profile parity、vendor provenance 和制作 skill 同源副本已同步；全量 npm 测试、生产构建、Rust 全量测试、文档与技能门禁均通过。C 还需完整的计划→prompt→素材→组→route 语义审阅证据。E 目前只有只读盘点，没有专用且读回验证的备份、隔离升级/恢复验证、维护者迁移确认或实际数据升级，因此保持只读。任务继续留在 `doing/`；A–E 全部满足验收才算完成。
 
 [调查报告](../../draft/free-activity-role-semantics-audit.md) 保存代码证据与 Vite SSR 复现。本任务是实施进度和验收的唯一主记录，调查报告保留调查时快照。
 
@@ -63,12 +63,12 @@ Related: docs/draft/free-activity-role-semantics-audit.md, docs/KB/decisions/000
 
 依赖：无，可立即实施。
 
-- [ ] 将调查探针转为结果导向回归：内置 `rest-phone` 命名“猫咪理毛”；自定义“伸懒腰”及其描述不继承吃冰棍；覆盖 `rest-looking` 在编辑器被过滤的差异。
-- [ ] canonical `display.name/description` 贯穿输入、编辑模型、卡片、蓝图、触发目标、模板场景与保存；内置 ID 不覆盖作者字段。补齐 description 在旧投影中的传递。
-- [ ] 无名称按套组稳定顺序显示“随机动作组 N”；新建时分配并持久化默认名，改名/重排不改变 ID。空描述使用中性类别说明，不猜角色表演。
-- [ ] 在既有 inspector/settings 模式内提供名称/描述编辑、保存与取消；修改这些字段不改变素材池、封面、模板、时长、触发或回落。
-- [ ] 新建从行为类别进入，不要求选手机/冰棍基准。若 B 尚未并入，内部短期适配旧 slot，不对作者/模型暴露具象要求；B 完成时删除该临时适配。
-- [ ] 通用 definition/slot label 中性化；真实默认角色的演出名下沉到该套组 seed，图库素材标题如实保留。重开/重置不得重新注入通用手机/冰棍语义。
+- [x] 将调查探针转为结果导向回归：内置 `rest-phone` 命名“猫咪理毛”；自定义“伸懒腰”及其描述不继承吃冰棍；覆盖 `rest-looking` 在编辑器被过滤的差异。
+- [x] canonical `display.name/description` 贯穿输入、编辑模型、卡片、蓝图、触发目标、模板场景与保存；内置 ID 不覆盖作者字段。补齐 description 在旧投影中的传递。
+- [x] 无名称按套组稳定顺序显示“随机动作组 N”；新建时分配并持久化默认名，改名/重排不改变 ID。空描述使用中性类别说明，不猜角色表演。
+- [x] 在既有 inspector/settings 模式内提供名称/描述编辑、保存与取消；修改这些字段不改变素材池、封面、模板、时长、触发或回落。
+- [x] 新建从行为类别进入，不要求选手机/冰棍基准。若 B 尚未并入，内部短期适配旧 slot，不对作者/模型暴露具象要求；B 完成时删除该临时适配。
+- [x] 通用 definition/slot label 中性化；真实默认角色的演出名下沉到该套组 seed，图库素材标题如实保留。重开/重置不得重新注入通用手机/冰棍语义。
 
 交付判定：作者名称在编辑、保存、重载、导出读回后一致，组 ID 与无关字段不变；真实 UI 验收通过。此切片可独立交付，但不是整体收尾。
 
@@ -76,14 +76,14 @@ Related: docs/draft/free-activity-role-semantics-audit.md, docs/KB/decisions/000
 
 依赖：可与 A 并行设计，集成需保留 A 的作者字段。
 
-- [ ] 按实施基线冻结最小 DTO/fixture：`free-activity`、稳定 group ID、组自身素材/模板/时长/回落。完成本地持久化/包/AI 意图版本影响清单，再修改相应消费者。
-- [ ] 自由活动资格按已验证的行为类别和可播放素材判断，取消四个旧 rest slot 过滤。调度、手动播放和预览都按 group ID 解析；无 ID/无效 ID 不猜首个同 slot 组。
-- [ ] 同步 orchestrator、临时态结束、打断恢复、图片解析、命中测试/样式、运行快照与预览；一个中性态可以承载任意多个组，不能被全局单张 slot 图片覆盖。
-- [ ] 保留两层随机：先选组，再选该组素材；一组素材数量不影响其被选概率。沿用 delay/jitter、时长和完成回落规则。
-- [ ] 默认动效来自组配置或中性默认；转换前先解析旧隐式模板/时长成明确事实，避免收敛 slot 后动作全换成一种动效。自有模板 `baseSlot` 与 settings 投影一起处理。
-- [ ] 将自由活动视觉标识统一为 `free-activity`，拆开视觉与运行态类型；其他家族不顺带重构。组/素材引用仍是唯一内容归属，不新增编号槽。
-- [ ] 公开 manifest 按基线升版，parser/exporter/diagnostics/canonical validator/fixtures 同步。内嵌 actionGroupsV2 和模板播放版本独立评估，只有其契约变化才升版，不全局替换数字。
-- [ ] 正常运行/导入/新导出只认本次新契约；旧格式由 E 的离线一次性工具读取，普通入口明确拒绝并提示升级，不经 sanitizer 静默丢字段或创建半套组。
+- [x] 按实施基线冻结最小 DTO/fixture：`free-activity`、稳定 group ID、组自身素材/模板/时长/回落。完成本地持久化/包/AI 意图版本影响清单，再修改相应消费者。
+- [x] 自由活动资格按已验证的行为类别和可播放素材判断，取消四个旧 rest slot 过滤。调度、手动播放和预览都按 group ID 解析；无 ID/无效 ID 不猜首个同 slot 组。
+- [x] 同步 orchestrator、临时态结束、打断恢复、图片解析、命中测试/样式、运行快照与预览；一个中性态可以承载任意多个组，不能被全局单张 slot 图片覆盖。
+- [x] 保留两层随机：先选组，再选该组素材；一组素材数量不影响其被选概率。沿用 delay/jitter、时长和完成回落规则。
+- [x] 默认动效来自组配置或中性默认；转换前先解析旧隐式模板/时长成明确事实，避免收敛 slot 后动作全换成一种动效。自有模板 `baseSlot` 与 settings 投影一起处理。
+- [x] 将自由活动视觉标识统一为 `free-activity`，拆开视觉与运行态类型；其他家族不顺带重构。组/素材引用仍是唯一内容归属，不新增编号槽。
+- [x] 公开 manifest 按基线升版，parser/exporter/diagnostics/canonical validator/fixtures 同步。内嵌 actionGroupsV2 和模板播放版本独立评估，只有其契约变化才升版，不全局替换数字。
+- [x] 正常运行/导入/新导出只认本次新契约；旧格式由 E 的离线一次性工具读取，普通入口明确拒绝并提示升级，不经 sanitizer 静默丢字段或创建半套组。
 
 交付判定：至少五个组共用中性执行态，素材和配置各自正确；空池静息；主运行时与预览一致；新包 canonical 校验与往返保留身份/内容。
 
@@ -91,13 +91,13 @@ Related: docs/draft/free-activity-role-semantics-audit.md, docs/KB/decisions/000
 
 依赖：A 显示契约；新格式输出依赖 B 消费者可用。
 
-- [ ] z-pet-tool 的 assemble 接收显式动作组：独立 ID、display、行为类别、素材引用、模板/时长/回落及池成员；复用共享构包核心与主仓 canonical validator，不另建合法性判定。
-- [ ] Hatch 按角色动作计划建立 jobs/prompts；通用默认不再强制手机、冰棍、踮脚或固定 17 张 active 图。idle 必需，其他按计划生成；无计划时只提供中性最小方案，不静默回退人形套餐。
-- [ ] 主应用 Rust Hatch 与外部 CLI 同步读取动作名称和具体 prompt，实际 job required 集合与计划一致；固定旧 prompt 保留为作者显式选择的角色 preset。
-- [ ] `interactionProfile.freeActivity` 改为已声明组引用，版本化 profile/parity 合同；TS/Node/Rust/Python 对未知/重复 ID、缺素材、空池一致校验。空池有明确合法表达，不沿用旧非空四槽词表。
+- [x] z-pet-tool 的 assemble 接收显式动作组：独立 ID、display、行为类别、素材引用、模板/时长/回落及池成员；复用共享构包核心与主仓 canonical validator，不另建合法性判定。
+- [x] Hatch 按角色动作计划建立 jobs/prompts；通用默认不再强制手机、冰棍、踮脚或固定 17 张 active 图。idle 必需，其他按计划生成；无计划时只提供中性最小方案，不静默回退人形套餐。
+- [x] 主应用 Rust Hatch 与外部 CLI 同步读取动作名称和具体 prompt，实际 job required 集合与计划一致；固定旧 prompt 保留为作者显式选择的角色 preset。
+- [x] `interactionProfile.freeActivity` 改为已声明组引用，版本化 profile/parity 合同；TS/Node/Rust/Python 对未知/重复 ID、缺素材、空池一致校验。空池有明确合法表达，不沿用旧非空四槽词表。
 - [ ] QA 提供计划→prompt→素材→组→route 映射供审阅，文件/透明度通过不冒充动作语义正确。禁用路由不能继续强制生成同一姿态。
-- [ ] 更新公共制作 skill 的互动设计、工具选择和宿主适配，运行 `skills:sync`、`skills:check`；生成副本不各自编辑。
-- [ ] 两仓分别记录提交、组件版本/hash 与合同版本；与 ZP-2026-0158 协调随包作者组件，复用其 runner/provider/安装服务，不复制另一套实现。
+- [x] 更新公共制作 skill 的互动设计、工具选择和宿主适配，运行 `skills:sync`、`skills:check`；生成副本不各自编辑。
+- [x] 两仓分别记录提交、组件版本/hash 与合同版本；与 ZP-2026-0158 协调随包作者组件，复用其 runner/provider/安装服务，不复制另一套实现。
 
 交付判定：使用已授权的四足猫透明图和动作计划构包，名称/描述完整，实际 prompt/jobs 不含强制人形动作；在已有授权范围内验证生成内容，不把新增 provider 或计费能力作为前置。
 
@@ -105,11 +105,11 @@ Related: docs/draft/free-activity-role-semantics-audit.md, docs/KB/decisions/000
 
 依赖：B 统一执行目标，可与 C 并行。
 
-- [ ] 新 `free-activity` capability 使用当前套组 `scheduler.free-activity` route；single route 按单成员候选处理，pool route 按成员处理。自动和 AI 请求共用 runtime 持有的组选择器及同一 shuffle bag，AI 不重置 bag；只有获准实际播放才消耗候选，拒绝请求不改变抽样状态。
-- [ ] 新 AI 自由活动请求复用宿主 idle、无拖拽/菜单/缩放的资格判断，不满足时拒绝；它可在符合资格时立即请求一次，结束后沿用普通自由活动回落/后续计时，不改自动触发的 delay/jitter。保留既有 emoji cooldown，不声称现有 dispatcher 已提供通用频率/打断系统，也不在本任务扩建该系统。
-- [ ] 移除四个具象 rest capability 和相关描述，同步 TS registry/dispatcher/chat adapter、Rust allowlist、Pi worker、tool schema 与结果显示；保留现有表情能力，sleepy 不再 fallback 到任意自由活动。
-- [ ] 能力目录按当前套组实际可用性构建；禁用/空池不宣传可用能力，收到过期请求时核对套组及组有效性，不播放另一只宠的动作。
-- [ ] 旧 rest token 不进入模型目录或 runtime alias；未知/旧 token 结构化拒绝或安全无响应。历史聊天正文原样保留，不重放执行。
+- [x] 新 `free-activity` capability 使用当前套组 `scheduler.free-activity` route；single route 按单成员候选处理，pool route 按成员处理。自动和 AI 请求共用 runtime 持有的组选择器及同一 shuffle bag，AI 不重置 bag；只有获准实际播放才消耗候选，拒绝请求不改变抽样状态。
+- [x] 新 AI 自由活动请求复用宿主 idle、无拖拽/菜单/缩放的资格判断，不满足时拒绝；它可在符合资格时立即请求一次，结束后沿用普通自由活动回落/后续计时，不改自动触发的 delay/jitter。保留既有 emoji cooldown，不声称现有 dispatcher 已提供通用频率/打断系统，也不在本任务扩建该系统。
+- [x] 移除四个具象 rest capability 和相关描述，同步 TS registry/dispatcher/chat adapter、Rust allowlist、Pi worker、tool schema 与结果显示；保留现有表情能力，sleepy 不再 fallback 到任意自由活动。
+- [x] 能力目录按当前套组实际可用性构建；禁用/空池不宣传可用能力，收到过期请求时核对套组及组有效性，不播放另一只宠的动作。
+- [x] 旧 rest token 不进入模型目录或 runtime alias；未知/旧 token 结构化拒绝或安全无响应。历史聊天正文原样保留，不重放执行。
 
 本任务不承诺 AI 能精准挑选“理毛/伸懒腰”；受控动态目录保留在[已有独立草案](../../draft/ai-callable-action-catalog-dynamic-tool-call.md)，不阻塞本次最小闭环。
 
@@ -196,3 +196,10 @@ UI 按 [z-pet-ui-workflow](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) �
 - 门禁通过：`npm test`（404 files / 5704 passed / 1 skipped）、`cargo test --locked`（648 passed / 0 failed / 14 ignored，另有 5 项集成测试通过）、`npm run build`、`npm run docs:check`、`git diff --check`。受管 Python 真实组装 → canonical 判定链路通过。
 - 本地 `local/kanami/redo-idle/Q版香奈美-2026-v0.2.3.zpet` 仍是 v2 包，按新契约被普通入口明确拒绝（机会性 smoke 测试改为断言该拒绝）。离线 dry-run 转换 v3 后 canonical 通过（7 assets、appearanceRefCount 6），但有一条警告：多个旧 rest slot 不能共享一个 neutral visual slot，`rest-phone` 的 appearance ref 被省略、组素材保留。实际升级仍待 E 的备份与维护者确认。
 - 剩余：主应用 Rust Hatch 的 action-plan DTO/path（固定 17 槽仍是宿主默认）、制作 skill 的 `--action-plan` 说明与 `skills:sync`/`skills:check`。
+
+## 2026-11-05 动作计划与显式组装接线
+
+- 外部 `z-pet-tool` 的显式 `assets` / `actionGroups` / `actionRoutes` assemble 支持提交为 `a61c90105a6289315da131737739bce9c1d432e3`，组件升至 0.3.0；主仓按四文件白名单同步字节与 SHA-256，并更新 build 断言和 Rust readiness。工具仓完整 pytest：93 passed、3 skipped；显式组装定向测试：15 passed、3 skipped。
+- 主应用 Rust Hatch action-plan DTO、校验、jobs/prompts 与请求快照 parity 已落地；制作 skill 已更新并运行 `skills:sync` / `skills:check`。README 路由和 authoring pipeline 架构事实已同步。
+- 主仓门禁：`npm test -- --reporter=dot --maxWorkers=4`（404 files / 5711 passed / 1 skipped）、`npm run build`、`cargo test --locked`（651 passed / 0 failed / 14 ignored，另有 5 项集成测试通过）、`npm run docs:check`、`npm run skills:check`、`git diff --check`。
+- C 仍缺一条完整且可审阅的角色动作计划到实际 prompt、生成素材、包内组和 route 的语义证据。E 仍未取得经过读回验证的专用备份，未做隔离升级/恢复演练或实际数据写入；维护者确认前继续保持只读。

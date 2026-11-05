@@ -17,7 +17,7 @@ import {
 	seedTwoSuitePreferences,
 } from "./test-helpers";
 import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
-import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
+import { DEFAULT_PET_REST_CONFIG, PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
 import * as runtimeEnvironment from "../pet-app/runtime-environment";
 
 const {
@@ -1063,6 +1063,147 @@ describe("console app", () => {
 			expect.objectContaining({ title: "触发映射已保存", message: "触发映射已解除" }),
 		);
 		cleanup();
+	});
+
+	it("saves, cancels, clears, and reloads an action group's author description without changing its behavior", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		const openFreeActivityGroup = (): void => {
+			root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+			const stateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+			stateSelect.value = "free-activity";
+			stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-node="rest-phone"]')!.click();
+		};
+		const openDisplayEditor = (): HTMLDetailsElement => {
+			const editor = root.querySelector<HTMLDetailsElement>("[data-action-workflow-display-editor]")!;
+			editor.open = true;
+			return editor;
+		};
+		const readCanonicalGroup = () => {
+			const suite = resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
+			return suite.actionGroupsV2!.groups.find((group) => group.id === "rest-phone")!;
+		};
+
+		openFreeActivityGroup();
+		const original = structuredClone(readCanonicalGroup());
+		const editor = openDisplayEditor();
+		const nameInput = editor.querySelector<HTMLInputElement>('[data-action-workflow-display-name="rest-phone"]')!;
+		const descriptionInput = editor.querySelector<HTMLTextAreaElement>('[data-action-workflow-display-description="rest-phone"]')!;
+		const originalName = nameInput.value;
+		const originalDescription = descriptionInput.value;
+		nameInput.value = "未提交名称";
+		descriptionInput.value = "未提交描述";
+		editor.querySelector<HTMLButtonElement>("[data-action-workflow-display-cancel]")!.click();
+		await flushMicrotasks(12);
+		expect(readCanonicalGroup()).toEqual(original);
+		expect(nameInput.value).toBe(originalName);
+		expect(descriptionInput.value).toBe(originalDescription);
+
+		openDisplayEditor();
+		nameInput.value = "猫咪理毛";
+		descriptionInput.value = "用爪子整理脸侧的毛。";
+		editor.querySelector<HTMLButtonElement>('[data-action-workflow-display-save="rest-phone"]')!.click();
+		await flushMicrotasks(16);
+		const saved = readCanonicalGroup();
+		expect(saved.display).toEqual({ name: "猫咪理毛", description: "用爪子整理脸侧的毛。" });
+		expect(saved.id).toBe(original.id);
+		expect(saved.behavior).toEqual(original.behavior);
+		expect(saved.visual).toEqual(original.visual);
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "动作组资料已保存", message: "猫咪理毛" }),
+		);
+
+		cleanup();
+		const reopenedRoot = document.createElement("div");
+		await mountPetConsoleApp(reopenedRoot, { appearance: createTestAppearance(), storage });
+		reopenedRoot.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		const reopenedState = reopenedRoot.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+		reopenedState.value = "free-activity";
+		reopenedState.dispatchEvent(new Event("change", { bubbles: true }));
+		reopenedRoot.querySelector<HTMLButtonElement>('[data-action-workflow-node="rest-phone"]')!.click();
+		const reopenedEditor = reopenedRoot.querySelector<HTMLDetailsElement>("[data-action-workflow-display-editor]")!;
+		expect(reopenedEditor.querySelector<HTMLInputElement>('[data-action-workflow-display-name="rest-phone"]')?.value).toBe("猫咪理毛");
+		expect(reopenedEditor.querySelector<HTMLTextAreaElement>('[data-action-workflow-display-description="rest-phone"]')?.value).toBe("用爪子整理脸侧的毛。");
+	});
+
+	it("saves and clears a created action group's author description through the blueprint", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [{
+				id: "user-free-activity-description",
+				name: "旧名称",
+				description: "旧描述",
+				stateGroupId: "free-activity",
+				visualSlot: "free-activity",
+				imageSrc: "/custom.webp",
+				durationMs: 5_000,
+				selectedAppliedActionId: null,
+			}],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		const stateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+		stateSelect.value = "free-activity";
+		stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="user-free-activity-description"]')!.click();
+		const readCreatedGroup = () => {
+			const suite = resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
+			return suite.actionGroupsV2!.groups.find((group) => group.id === "user-free-activity-description")!;
+		};
+		const original = structuredClone(readCreatedGroup());
+		const editor = root.querySelector<HTMLDetailsElement>("[data-action-workflow-display-editor]")!;
+		editor.open = true;
+		const nameInput = editor.querySelector<HTMLInputElement>('[data-action-workflow-display-name="user-free-activity-description"]')!;
+		const descriptionInput = editor.querySelector<HTMLTextAreaElement>('[data-action-workflow-display-description="user-free-activity-description"]')!;
+		nameInput.value = "猫咪伸展";
+		descriptionInput.value = "趴低前身，再缓缓抬起。";
+		editor.querySelector<HTMLButtonElement>('[data-action-workflow-display-save="user-free-activity-description"]')!.click();
+		await flushMicrotasks(16);
+
+		const saved = readCreatedGroup();
+		expect(saved.display).toEqual({ name: "猫咪伸展", description: "趴低前身，再缓缓抬起。" });
+		expect(saved.behavior).toEqual(original.behavior);
+		expect(saved.visual).toEqual(original.visual);
+
+		cleanup();
+		const reopenedRoot = document.createElement("div");
+		const reopenedCleanup = await mountPetConsoleApp(reopenedRoot, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		reopenedRoot.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		const reopenedStateSelect = reopenedRoot.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+		reopenedStateSelect.value = "free-activity";
+		reopenedStateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		reopenedRoot.querySelector<HTMLButtonElement>('[data-action-workflow-node="user-free-activity-description"]')!.click();
+		const currentEditor = reopenedRoot.querySelector<HTMLDetailsElement>("[data-action-workflow-display-editor]")!;
+		currentEditor.open = true;
+		expect(currentEditor.querySelector<HTMLInputElement>('[data-action-workflow-display-name="user-free-activity-description"]')?.value).toBe("猫咪伸展");
+		currentEditor.querySelector<HTMLTextAreaElement>('[data-action-workflow-display-description="user-free-activity-description"]')!.value = "";
+		currentEditor.querySelector<HTMLButtonElement>('[data-action-workflow-display-save="user-free-activity-description"]')!.click();
+		await flushMicrotasks(16);
+		expect(readCreatedGroup().display).toEqual({ name: "猫咪伸展" });
+		reopenedCleanup();
 	});
 
 	it("opens contextual action creation from the blueprint state group", async () => {

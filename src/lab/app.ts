@@ -16,7 +16,7 @@ import {
 	createDefaultHatchGenerationTaskRequest,
 	resolveHatchGenerationTaskActions,
 	summarizeHatchGenerationTask,
-	HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
+	HATCH_NEUTRAL_MINIMAL_REQUIRED_APPEARANCE_SLOTS,
 	type HatchGenerationTaskCreateRequest,
 	type HatchGenerationReferenceInput,
 	type HatchGenerationTaskExecutionStage,
@@ -866,7 +866,7 @@ function createDefaultHatchTaskPackageReviewer(): HatchTaskPackageReviewer {
 		openHatchTaskPackageForReview({
 			taskId,
 			context: {
-				requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
+				requiredAppearanceSlots: HATCH_NEUTRAL_MINIMAL_REQUIRED_APPEARANCE_SLOTS,
 			},
 		});
 }
@@ -957,7 +957,7 @@ async function runLabPackageInstallAction({
 					await preferencesContext.repositoryService.reload();
 					return readPreferencesSnapshot();
 				},
-				requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
+					requiredAppearanceSlots: HATCH_NEUTRAL_MINIMAL_REQUIRED_APPEARANCE_SLOTS,
 			},
 		);
 		if (result.status === "pending") {

@@ -948,7 +948,9 @@ export function mountActiveConsoleSectionInteractions({
 						...(detail.kind === 'display'
 							? {
 									name: detail.patch.name?.trim() || created.name,
-									description: detail.patch.description?.trim() || created.description,
+									...(detail.patch.description !== undefined
+										? { description: detail.patch.description.trim() }
+										: {}),
 								}
 								: {}),
 						...(durationMs !== undefined ? { durationMs } : {}),
@@ -962,7 +964,9 @@ export function mountActiveConsoleSectionInteractions({
 							? {
 									...group,
 									...(detail.patch.name?.trim() ? { name: detail.patch.name.trim() } : {}),
-									...(detail.patch.description?.trim() ? { description: detail.patch.description.trim() } : {}),
+									...(detail.patch.description !== undefined
+										? { description: detail.patch.description.trim() }
+										: {}),
 								}
 							: group,
 					);
