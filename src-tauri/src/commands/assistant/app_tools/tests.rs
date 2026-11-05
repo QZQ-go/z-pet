@@ -138,12 +138,30 @@ fn parses_and_validates_hatch_interaction_profiles() {
     assert_eq!(profile["lowerBodyClick"], "none");
     assert_eq!(profile["forbiddenStates"], json!(["shy"]));
 
+    // An explicitly empty free-activity pool is a legal declaration in the v2
+    // profile contract and differs from omitting the field entirely.
+    let empty_pool = ParsedAppTool::new(
+        "pet_hatch_start",
+        &json!({
+            "petName": "守夜人",
+            "referencePath": "/tmp/ref.png",
+            "interactionProfile": {"freeActivity": []},
+        }),
+    )
+    .expect("explicitly empty free-activity pool should parse");
+    assert_eq!(
+        empty_pool
+            .interaction_profile
+            .expect("profile should be carried")["freeActivity"],
+        json!([])
+    );
+
     let invalid_profiles = [
         json!({"salute": "always"}),
         json!({"upperBodyClick": "flirt"}),
         json!({"relationship": "长".repeat(201)}),
         json!({"relationship": "see https://example.test"}),
-        json!({"freeActivity": []}),
+        json!({"freeActivity": ["rest-phone", "rest-phone"]}),
         json!({"forbiddenStates": []}),
         json!({"forbiddenStates": ["shy", "shy"]}),
         json!({}),
