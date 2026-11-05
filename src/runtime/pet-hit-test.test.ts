@@ -58,10 +58,7 @@ function createTestAppearance() {
   return createDefaultPetAppearanceConfig({
     idle: '/idle.webp',
     working: '/working.webp',
-    'rest-phone': '/rest-phone.webp',
-    'rest-tiptoe': '/rest-tiptoe.webp',
-    'rest-popsicle': '/rest-popsicle.webp',
-    'rest-looking': '/rest-looking.webp',
+    'free-activity': '/free-activity.webp',
     'feedback-head-pat': '/feedback-head-pat.webp',
     'feedback-shy': '/feedback-shy.webp',
     'feedback-phone-call': '/feedback-phone-call.webp',
@@ -175,7 +172,7 @@ describe('pet-hit-test', () => {
     expect(isAlphaHit(raster, { x: 0, y: 1 }, 128)).toBe(true);
   });
 
-  it('loads only the requested rest-phone target raster', async () => {
+  it('loads only the requested free-activity target raster', async () => {
     const tester = createAlphaHitTester({
       resolveSnapshot: createSnapshotResolver(),
     });
@@ -183,15 +180,15 @@ describe('pet-hit-test', () => {
     expect(imageLoadCalls).toEqual([]);
 
     await tester.isInteractiveAt({
-      mode: 'rest-phone',
+      mode: 'free-activity',
       cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
       point: { x: 1, y: 1 },
     });
 
-    expect(imageLoadCalls).toEqual(['/rest-phone.webp']);
+    expect(imageLoadCalls).toEqual(['/free-activity.webp']);
   });
 
-  it('loads only the requested rest-tiptoe target raster', async () => {
+  it('loads only the requested free-activity target raster', async () => {
     const tester = createAlphaHitTester({
       resolveSnapshot: createSnapshotResolver(),
     });
@@ -199,12 +196,12 @@ describe('pet-hit-test', () => {
     expect(imageLoadCalls).toEqual([]);
 
     await tester.isInteractiveAt({
-      mode: 'rest-tiptoe',
+      mode: 'free-activity',
       cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
       point: { x: 1, y: 1 },
     });
 
-    expect(imageLoadCalls).toEqual(['/rest-tiptoe.webp']);
+    expect(imageLoadCalls).toEqual(['/free-activity.webp']);
   });
 
   it('loads only the requested idle target raster', async () => {

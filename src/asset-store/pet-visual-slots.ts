@@ -1,8 +1,23 @@
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from './pet-bundled-assets';
-import type { PetMode } from '../runtime/pet-state';
 
 /** Stable visual-slot facts shared by appearance and action-template layers. */
-export type PetVisualSlot = PetMode;
+export type PetVisualSlot =
+	| 'idle'
+	| 'working'
+	| 'free-activity'
+	| 'feedback-head-pat'
+	| 'feedback-shy'
+	| 'feedback-phone-call'
+	| 'feedback-thinking'
+	| 'expression'
+	| 'expression-singing'
+	| 'expression-crying'
+	| 'expression-angry'
+	| 'expression-happy'
+	| 'expression-sleepy'
+	| 'expression-smug'
+	| 'expression-confused';
+
 
 export interface PetVisualSlotMetadata {
 	readonly id: PetVisualSlot;
@@ -14,10 +29,7 @@ export interface PetVisualSlotMetadata {
 export const PET_VISUAL_SLOTS = {
 	idle: { id: 'idle', label: '待机', englishName: 'Idle', assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle },
 	working: { id: 'working', label: '工作中', englishName: 'Working', assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES.working },
-	'rest-looking': { id: 'rest-looking', label: '张望休息', englishName: 'Resting Lookout', assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['rest-looking'] },
-	'rest-phone': { id: 'rest-phone', label: '玩手机休息', englishName: 'Phone Break', assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['rest-phone'] },
-	'rest-tiptoe': { id: 'rest-tiptoe', label: '踮脚休息', englishName: 'Tiptoe Pause', assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['rest-tiptoe'] },
-	'rest-popsicle': { id: 'rest-popsicle', label: '冰棍休息', englishName: 'Popsicle Break', assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['rest-popsicle'] },
+	'free-activity': { id: 'free-activity', label: '自由活动动作', englishName: 'Free Activity', assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['free-activity'] },
 	'feedback-head-pat': { id: 'feedback-head-pat', label: '摸头反馈', englishName: 'Head Pat Response', assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-head-pat'] },
 	'feedback-shy': { id: 'feedback-shy', label: '害羞反馈', englishName: 'Shy Response', assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-shy'] },
 	'feedback-phone-call': { id: 'feedback-phone-call', label: '来电反馈', englishName: 'Phone Call Response', assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-phone-call'] },

@@ -4,9 +4,9 @@ These versioned fixtures define the common subset implemented by the WebView,
 native Rust broker, Node worker, and the standalone z-pet-tool authoring CLI.
 They do not add runtime dependencies on the external toolchain.
 
-- `hatch-interaction-profile.v1.json`: interaction vocabulary, Unicode scalar
+- `hatch-interaction-profile.v2.json`: interaction vocabulary, Unicode scalar
   value length budget, whitespace set, conflict rules, and sensitive fragments.
-- `hatch-interaction-parity.v1.json`: accepted normalized profiles and rejected
+- `hatch-interaction-parity.v2.json`: accepted normalized profiles and rejected
   inputs. `repeatRelationship` expands a short text/count recipe; an
   `expectedRepeat` case expects the expanded profile unchanged.
 - `skill-frontmatter-parity.v1.json`: the flat top-level scalar Skill metadata
@@ -39,3 +39,6 @@ identical copies under `bgremove/contracts/`, included in its wheel. Contract
 changes must update that independent repository and pass its frozen matrix as
 well as the TS/Node/Rust matrix tests. Change the version for intentional
 contract changes; do not relax expected results to hide language divergence.
+v2 makes `freeActivity` an optional list of declared action-group IDs. Omission
+means the plan's free-activity groups, while an explicit empty list is a valid
+empty pool.

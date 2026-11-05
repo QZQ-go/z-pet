@@ -3,7 +3,7 @@ export { type PetVisualSlot } from './pet-visual-slots';
 import type { PetVisualSlot } from './pet-visual-slots';
 export type PetAssetKey = string;
 type PetExpressionVisualSlot = Extract<PetVisualSlot, `expression${string}`>;
-type PetOptionalDefaultVisualSlot = PetExpressionVisualSlot | "feedback-thinking";
+type PetOptionalDefaultVisualSlot = PetExpressionVisualSlot | "feedback-thinking" | "free-activity";
 type PetDefaultAppearanceSources = Record<Exclude<PetVisualSlot, PetOptionalDefaultVisualSlot>, string> & Partial<Record<PetOptionalDefaultVisualSlot, string>>;
 
 export interface PetAssetEntry {
@@ -67,21 +67,9 @@ export function createDefaultPetAppearanceConfig(assetSources: PetDefaultAppeara
         key: 'working',
         src: assetSources.working,
       },
-      'rest-phone': {
-        key: 'rest-phone',
-        src: assetSources['rest-phone'],
-      },
-      'rest-tiptoe': {
-        key: 'rest-tiptoe',
-        src: assetSources['rest-tiptoe'],
-      },
-      'rest-popsicle': {
-        key: 'rest-popsicle',
-        src: assetSources['rest-popsicle'],
-      },
-      'rest-looking': {
-        key: 'rest-looking',
-        src: assetSources['rest-looking'],
+      'free-activity': {
+        key: 'free-activity',
+        src: assetSources['free-activity'] ?? assetSources.idle,
       },
       'feedback-head-pat': {
         key: 'feedback-head-pat',
@@ -135,10 +123,7 @@ export function createDefaultPetAppearanceConfig(assetSources: PetDefaultAppeara
     slotBindings: {
       idle: 'idle',
       working: 'working',
-      'rest-phone': 'rest-phone',
-      'rest-tiptoe': 'rest-tiptoe',
-      'rest-popsicle': 'rest-popsicle',
-      'rest-looking': 'rest-looking',
+      'free-activity': 'free-activity',
       'feedback-head-pat': 'feedback-head-pat',
       'feedback-shy': 'feedback-shy',
       'feedback-phone-call': 'feedback-phone-call',

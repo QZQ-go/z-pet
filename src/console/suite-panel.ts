@@ -1395,7 +1395,7 @@ function resolveSuitePackageImportFailureMessage(
 
 	if (reason === "legacy-package-version") {
 		return copy.failedLegacyPackageVersionMessage ??
-			"这份桌宠包是旧版格式（v1），已不再支持直接导入。请使用 ops/convert-legacy-zpet.mjs 转换为 v2 后再导入。";
+			"这份桌宠包是旧版格式（v1/v2），已不再支持直接导入。请使用 ops/convert-legacy-zpet.mjs 转换为当前格式后再导入。";
 	}
 
 	if (reason === "install-queue-full") {

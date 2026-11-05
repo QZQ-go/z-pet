@@ -129,6 +129,42 @@ describe('pet action dispatcher', () => {
     expect(onFallbackEmotion).toHaveBeenCalledWith('shy', baseIntent);
   });
 
+	it('accepts only the neutral free-activity token for the suite route', () => {
+		const onActionAccepted = vi.fn();
+		const intent: PetActionIntent = {
+			...baseIntent,
+			actionToken: 'free-activity',
+			emotion: undefined,
+			fallbackEmotion: undefined,
+		};
+
+		expect(dispatchPetActionIntent(intent, {
+			availableActionTokens: ['free-activity'],
+			onActionAccepted,
+		})).toEqual({
+			status: 'accepted',
+			actionToken: 'free-activity',
+			reason: 'allowlisted-action',
+		});
+		expect(onActionAccepted).toHaveBeenCalledWith('free-activity', intent);
+		expect(dispatchPetActionIntent({ ...intent, actionToken: 'rest-phone' }, {
+			availableActionTokens: ['free-activity'],
+			onActionAccepted,
+		})).toEqual({ status: 'rejected', reason: 'unknown-action-token' });
+	});
+
+	it('rejects suggestions that belong to a suite that is no longer active', () => {
+		const onActionAccepted = vi.fn();
+		const result = dispatchPetActionIntent(baseIntent, {
+			activeSuiteId: 'suite-2',
+			availableActionTokens: ['feedback-shy'],
+			onActionAccepted,
+		});
+
+		expect(result).toEqual({ status: 'rejected', reason: 'stale-suite' });
+		expect(onActionAccepted).not.toHaveBeenCalled();
+	});
+
   it('rejects unknown action tokens before invoking handlers', () => {
     const onActionAccepted = vi.fn();
 

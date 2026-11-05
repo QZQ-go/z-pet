@@ -66,7 +66,7 @@ function seedSmokeGalleryAssets(suite: PetSuite): void {
 	// 会按模板重建，只有显式 appearanceRef 的 user 引用能稳定保留。
 	suite.appearanceRefs = {
 		...suite.appearanceRefs,
-		"rest-phone": { type: "user", assetId: SMOKE_GALLERY_LOCKED_ASSET_ID },
+		"free-activity": { type: "user", assetId: SMOKE_GALLERY_LOCKED_ASSET_ID },
 	};
 }
 
@@ -98,7 +98,7 @@ function createSmokeActionTemplateSuite(template: PetSuite): PetSuite {
 		schemaVersion: 1,
 		id: templateId,
 		display: { label: "轻轻弹起再落下——跨状态组与长名称素材浏览验收模板", description: "同一模板在自由活动、点击反馈与工作场景中使用。" },
-		baseSlot: "rest-phone",
+		baseSlot: "free-activity",
 		motion: { effectPresets: ["scale-pulse"], playbackType: "once", motionCycleMs: 1200 },
 	}];
 	const group = (
@@ -123,7 +123,7 @@ function createSmokeActionTemplateSuite(template: PetSuite): PetSuite {
 	const baseline = suite.actionGroupsV2?.groups.find((entry) => entry.id === "idle");
 	suite.actionGroupsV2 = { version: 2, groups: [
 		...(baseline ? [baseline] : []),
-		group("smoke-phone", "午后拿起手机查看新消息并轻轻点头——长动作组名称验收", "free-activity", "rest-phone", [
+		group("smoke-phone", "午后拿起手机查看新消息并轻轻点头——长动作组名称验收", "free-activity", "free-activity", [
 			material("phone-primary", "default-pet/rest-phone", "手机正面——当前启用素材"),
 			material("phone-disabled", "bundled/xiaoz-rest-phone-2", "手机侧面与认真阅读的表情——已停用但仍可独立预览的长素材名称", false),
 			material("phone-same-url", "default-pet/rest-phone", "手机正面副本——同一图片的另一素材条目"),
@@ -135,7 +135,7 @@ function createSmokeActionTemplateSuite(template: PetSuite): PetSuite {
 		group("smoke-disabled-only", "仅保留停用素材的工作场景", "working", "working", [
 			material("working-disabled", "default-pet/working", "工作素材——已停用，仅供预览", false),
 		]),
-		group("smoke-empty", "没有素材的动作组，不进入列表", "free-activity", "rest-looking", []),
+		group("smoke-empty", "没有素材的动作组，不进入列表", "free-activity", "free-activity", []),
 		group("smoke-unresolved", "只有无法解析素材的动作组，不进入列表", "expression", "expression-happy", [
 			material("missing-only", "smoke/missing-only", "无法解析的停用素材", false),
 		]),

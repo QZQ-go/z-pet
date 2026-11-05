@@ -114,6 +114,43 @@
 	letter-spacing: 0;
 }
 
+.pet-action-workflow__action-display-editor {
+	display: grid;
+	gap: 8px;
+}
+
+.pet-action-workflow__action-display-editor > summary {
+	cursor: pointer;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--pet-ui-text-muted);
+}
+
+.pet-action-workflow__display-field {
+	display: grid;
+	gap: 4px;
+	font-size: 12px;
+	color: var(--pet-ui-text-muted);
+}
+
+.pet-action-workflow__display-field input,
+.pet-action-workflow__display-field textarea {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 7px 8px;
+	border: 1px solid var(--pet-ui-border);
+	border-radius: 6px;
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text);
+	font: inherit;
+}
+
+.pet-action-workflow__display-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 6px;
+}
+
 .pet-action-workflow__inspector-actions {
 	display: flex;
 	gap: 8px;

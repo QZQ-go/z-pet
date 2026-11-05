@@ -52,9 +52,7 @@ describe("runtime projection action routes", () => {
 		const projection = createPetRuntimeProjection({
 			appearanceSources: {
 				idle: "/idle.webp",
-				"rest-phone": "/rest-phone.webp",
-				"rest-tiptoe": "/rest-tiptoe.webp",
-				"rest-popsicle": "/rest-popsicle.webp",
+				"free-activity": "/rest-phone.webp",
 			},
 			actionEditorActionGroupSettings: {},
 			createdActionGroups: fixture.createdActionGroups,
@@ -137,17 +135,19 @@ describe("runtime projection action routes", () => {
 		const projection = createPetRuntimeProjection({
 			appearanceSources: {
 				idle: "/idle.webp",
-				"rest-phone": "/rest-phone.webp",
-				"rest-tiptoe": "",
-				"rest-popsicle": "",
+				"free-activity": "/rest-phone.webp",
 			},
 			actionEditorActionGroupSettings: {},
 			createdActionGroups: fixture.createdActionGroups,
+			actionGroupMaterialPools: [
+				{ actionGroupId: "rest-tiptoe", coverAssetRef: null, materialRefs: [] },
+				{ actionGroupId: "rest-popsicle", coverAssetRef: null, materialRefs: [] },
+			],
 			triggerBindings: fixture.triggerBindings,
 			actionRoutes: fixture.actionRoutes,
 		});
 
-		// rest-phone-custom shares the rest-phone slot and stays runnable
+		// The two built-in targets have empty pools; the custom target stays runnable
 		// through the legacy slot-source fallback for source-only groups.
 		expect(projection.triggerBindings["scheduler.free-activity"]?.poolActionGroupIds).toEqual([
 			"rest-phone",

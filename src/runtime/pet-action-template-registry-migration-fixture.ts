@@ -24,7 +24,7 @@ const FIXTURE_ROWS: readonly FixtureTuple[] = [
 	['idle-baseline', '默认待机', 'Idle', 'idle', ['translate-y-bob', 'micro-tilt'], 'loop', 2400, 'system-baseline', 'system', false, false, false, true],
 	['soft-breath', '轻呼吸', 'soft breath', 'idle', ['translate-y-bob', 'micro-tilt'], 'loop', 2400, 'action-template', 'healing', false, true, true, false],
 	['slow-blink', '慢眨眼', 'slow blink', 'feedback-shy', ['soft-opacity-breath', 'freeze-then-release'], 'loop', 1800, 'action-template', 'healing', false, false, true, false],
-	['sleepy-float', '昏昏漂浮', 'sleepy float', 'rest-popsicle', ['translate-y-bob', 'soft-opacity-breath'], 'loop', 2600, 'action-template', 'healing', true, true, true, false],
+	['sleepy-float', '昏昏漂浮', 'sleepy float', 'free-activity', ['translate-y-bob', 'soft-opacity-breath'], 'loop', 2600, 'action-template', 'healing', true, true, true, false],
 	['expression-pop', '弹起回落', 'pop and settle', 'expression', ['alert-pop', 'scale-pulse'], 'once', 1200, 'action-template', 'interaction', false, true, true, false],
 	['expression-singing-pop', '探头显现', 'peek out', 'expression-singing', ['scale-pulse', 'micro-tilt'], 'once', 1200, 'action-template', 'interaction', false, true, true, false],
 	['expression-angry-pop', '强力回弹', 'strong rebound', 'expression-angry', ['alert-pop', 'micro-tilt'], 'once', 1200, 'action-template', 'interaction', false, true, true, false],

@@ -781,6 +781,7 @@ export async function mountPetApp(
 		getAvailableActionTokens: () =>
 			preferencesSnapshotController.getActiveRuntimeProjection()
 				.availableActionGroupModes,
+		getActiveSuiteId: () => preferencesService.getSnapshot()?.suiteLibrary.activeSuiteId,
 		getTriggerBindings: () =>
 			preferencesSnapshotController.getActiveRuntimeProjection()
 				.triggerBindings,

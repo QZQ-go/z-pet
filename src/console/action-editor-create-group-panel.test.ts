@@ -169,7 +169,9 @@ describe("action-editor-create-group-panel", () => {
 		expect(created).toBeDefined();
 		expect(root.querySelector("[data-action-workflow-blueprint-root]")).not.toBeNull();
 		expect(root.querySelector(`[data-action-workflow-node="${created?.id}"]`)?.getAttribute("aria-pressed")).toBe("true");
-		expect(root.querySelector("[data-action-workflow-inspector]")?.textContent).toContain("手机动作组 副本");
+		expect(root.querySelector("[data-action-workflow-inspector]")?.textContent).toContain("随机动作组 1");
+		expect(created?.name).toBe("随机动作组 1");
+		expect(created?.description).toBe("属于自由活动动作池，按当前套组配置播放。");
 	});
 
 	it("renders the custom action-group form as left preview, right parameters, and bottom submit", async () => {
@@ -253,6 +255,8 @@ describe("action-editor-create-group-panel", () => {
 		expect(
 			parameterColumn.querySelector("[data-action-editor-create-group-name]"),
 		).not.toBeNull();
+		expect(parameterColumn.querySelector("[data-action-editor-create-group-description]"))
+			.not.toBeNull();
 		expect(
 			parameterColumn.querySelector(".pet-action-editor-create-group-page__inspector-header"),
 		).not.toBeNull();
@@ -359,13 +363,13 @@ describe("action-editor-create-group-panel", () => {
 		expect(form.querySelector<HTMLSelectElement>("[data-action-template-timing-policy]")?.value).toBe("uniform");
 		idInput.value = "user/blueprint-cheer";
 		labelInput.value = "蓝图鼓励";
-		baseSlot.value = "rest-phone";
+		baseSlot.value = "free-activity";
 		form.querySelector<HTMLButtonElement>("[data-action-template-authoring-save]")?.click();
 		await flushMicrotasks(14);
 
 		const afterTemplate = readSandboxPreferences(storage);
-		expect(afterTemplate.actionTemplates?.some((template) => template.id === "user/blueprint-cheer")).toBe(true);
-		expect(afterTemplate.actionTemplates?.find((template) => template.id === "user/blueprint-cheer")?.motion.timingPolicy).toBe("uniform");
+		expect(afterTemplate.suiteLibrary.suites[0]?.actionTemplates?.some((template) => template.id === "user/blueprint-cheer")).toBe(true);
+		expect(afterTemplate.suiteLibrary.suites[0]?.actionTemplates?.find((template) => template.id === "user/blueprint-cheer")?.motion.timingPolicy).toBe("uniform");
 		const updatedForm = root.querySelector<HTMLFormElement>("[data-action-editor-create-group-form]");
 		if (!updatedForm) throw new Error("Expected the blueprint form to remain mounted after saving a template");
 		expect(updatedForm.querySelector('[data-action-editor-create-group-template] option[value="user/blueprint-cheer"]')).not.toBeNull();
@@ -397,7 +401,7 @@ describe("action-editor-create-group-panel", () => {
 				schemaVersion: 1,
 				id: "user/quiet-cheer",
 				display: { label: "安静鼓励" },
-				baseSlot: "rest-phone",
+				baseSlot: "free-activity",
 				motion: {
 					effectPresets: ["micro-tilt"],
 					playbackType: "once",
@@ -441,7 +445,7 @@ describe("action-editor-create-group-panel", () => {
 		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		const form = openActionEditorCreateGroupForm(root);
 		const selectedId = form.querySelector<HTMLSelectElement>("[data-action-editor-create-group-template]")!.value;
-		const original = adaptAppliedPetActionForMode(selectedId, "rest-phone")!;
+		const original = adaptAppliedPetActionForMode(selectedId, "free-activity")!;
 		form.querySelector<HTMLButtonElement>('[data-action-template-authoring-open="copy"]')!.click();
 		const timing = form.querySelector<HTMLSelectElement>("[data-action-template-timing-policy]")!;
 		const cycle = form.querySelector<HTMLInputElement>("[data-action-template-cycle]")!;
@@ -457,7 +461,7 @@ describe("action-editor-create-group-panel", () => {
 		const preferences = readSandboxPreferences(storage);
 		const copied = preferences.actionTemplates!.find((template) => template.id === "user/builtin-copy")!;
 		expect(copied.motion.timingPolicy).toBe(timingPolicy);
-		const action = adaptAppliedPetActionForMode(copied.id, "rest-phone", preferences.actionTemplates)!;
+		const action = adaptAppliedPetActionForMode(copied.id, "free-activity", preferences.actionTemplates)!;
 		expect(action.motionCycleMs).toBe(timingPolicy === "preset" ? undefined : Number(cycle.value));
 		if (timingPolicy === "preset") {
 			expect(resolveAppliedActionMotionDurationMs(action)).toBe(resolveAppliedActionMotionDurationMs(original));
@@ -545,7 +549,7 @@ describe("action-editor-create-group-panel", () => {
 				schemaVersion: 1,
 				id: "user/existing-template",
 				display: { label: "已有模板" },
-				baseSlot: "rest-phone",
+				baseSlot: "free-activity",
 				motion: {
 					effectPresets: ["micro-tilt"],
 					playbackType: "once",
@@ -646,7 +650,7 @@ describe("action-editor-create-group-panel", () => {
 			schemaVersion: 1 as const,
 			id: "user/concurrent-template",
 			display: { label: "其他窗口新增" },
-			baseSlot: "rest-phone" as const,
+			baseSlot: "free-activity" as const,
 			motion: { effectPresets: ["micro-tilt" as const], playbackType: "once" as const, motionCycleMs: 3000 },
 		};
 		const targetSuite = { ...preferences.suiteLibrary.suites[0], actionTemplates: [existingTemplate] };
@@ -752,9 +756,9 @@ describe("action-editor-create-group-panel", () => {
 			"working",
 		]);
 		expect(Array.from(slotSelect.options).map((option) => option.value)).toEqual([
-			"rest-phone",
-			"rest-tiptoe",
-			"rest-popsicle",
+			"free-activity",
+			"free-activity",
+			"free-activity",
 		]);
 
 		stateGroupSelect.value = "user-feedback";
@@ -831,7 +835,7 @@ describe("action-editor-create-group-panel", () => {
 		await flushMicrotasks(12);
 		expect(readSandboxPreferences(storage).createdActionGroups[0]).toMatchObject({
 			stateGroupId: "free-activity",
-			visualSlot: "rest-phone",
+			visualSlot: "free-activity",
 			selectedAppliedActionId: "expression-angry-pop",
 		});
 	});
@@ -942,7 +946,7 @@ describe("action-editor-create-group-panel", () => {
 		expect(savedGroup).toMatchObject({
 			name: "摸鱼伸展",
 			stateGroupId: "free-activity",
-			visualSlot: "rest-phone",
+			visualSlot: "free-activity",
 			assetRef: { type: "user", assetId: "user:gallery-custom-rest" },
 			imageSrc: "data:image/png;base64,custom-rest",
 			durationMs: 7500,
@@ -1040,10 +1044,10 @@ describe("action-editor-create-group-panel", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {
-				"rest-phone": "data:image/png;base64,system-rest-phone",
+				"free-activity": "data:image/png;base64,system-rest-phone",
 			},
 			actionEditorActionGroupSettings: {
-				"rest-phone": {
+				"free-activity": {
 					durationMs: 6500,
 					selectedAppliedActionId: "expression-angry-pop",
 				},
@@ -1053,7 +1057,7 @@ describe("action-editor-create-group-panel", () => {
 					id: "user-rest-phone-edit-test",
 					name: "用户手机动作组",
 					stateGroupId: "free-activity",
-					visualSlot: "rest-phone",
+					visualSlot: "free-activity",
 					imageSrc: "data:image/png;base64,user-rest-phone-initial",
 					durationMs: 7000,
 					selectedAppliedActionId: "soft-breath",
@@ -1103,7 +1107,7 @@ describe("action-editor-create-group-panel", () => {
 		}
 
 		expect(systemCard).toBeNull();
-		expect(userCard.dataset.actionEditorActionCard).toBe("rest-phone");
+		expect(userCard.dataset.actionEditorActionCard).toBe("user-rest-phone-edit-test");
 		expect(userCard.dataset.actionEditorActionCardSource).toBe("user");
 
 		userDurationInput.value = "8500";
@@ -1137,7 +1141,7 @@ describe("action-editor-create-group-panel", () => {
 		expect(savedPreferences.createdActionGroups).toEqual([
 			expect.objectContaining({
 				id: "user-rest-phone-edit-test",
-				visualSlot: "rest-phone",
+				visualSlot: "free-activity",
 				imageSrc: "data:image/png;base64,user-rest-phone-next",
 				assetRef: { type: "user", assetId: "user:gallery-user-rest-phone-next" },
 				durationMs: 8500,
@@ -1162,11 +1166,11 @@ describe("action-editor-create-group-panel", () => {
 				],
 			}),
 		);
-		expect(savedPreferences.actionEditorActionGroupSettings["rest-phone"]).toEqual({
+		expect(savedPreferences.actionEditorActionGroupSettings["free-activity"]).toEqual({
 			durationMs: 6500,
 			selectedAppliedActionId: "expression-angry-pop",
 		});
-		expect(savedPreferences.appearanceSources["rest-phone"]).toBe(
+		expect(savedPreferences.appearanceSources["free-activity"]).toBe(
 			"data:image/png;base64,system-rest-phone",
 		);
 		openActionEditorAssetsPanel(root);
@@ -1203,7 +1207,7 @@ describe("action-editor-create-group-panel", () => {
 					id: "user-rest-delete-test",
 					name: "可删除动作组",
 					stateGroupId: "free-activity",
-					visualSlot: "rest-phone",
+					visualSlot: "free-activity",
 					durationMs: 6400,
 					selectedAppliedActionId: null,
 				},
@@ -1278,7 +1282,7 @@ describe("action-editor-create-group-panel", () => {
 					id: "user-rest-menu-test",
 					name: "菜单动作组",
 					stateGroupId: "free-activity",
-					visualSlot: "rest-phone",
+					visualSlot: "free-activity",
 					durationMs: 6400,
 					selectedAppliedActionId: null,
 				},
@@ -1380,7 +1384,7 @@ describe("action-editor-create-group-panel", () => {
 					id: "user-rest-delete-test",
 					name: "可删除动作组",
 					stateGroupId: "free-activity",
-					visualSlot: "rest-phone",
+					visualSlot: "free-activity",
 					imageSrc: "data:image/png;base64,user-rest-delete-test",
 					durationMs: 6400,
 					selectedAppliedActionId: null,

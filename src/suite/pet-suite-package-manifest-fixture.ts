@@ -22,13 +22,13 @@ import { DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 import type { PetSuitePackageManifest } from './pet-suite-package-manifest';
 
 /**
- * Minimal valid v2 manifest fixture builders for suite-package tests.
+ * Minimal valid v3 manifest fixture builders for suite-package tests.
  * Every builder returns data that passes `sanitizePetSuitePackageManifest`
  * so tests can focus on the behaviour under assertion.
  */
 export interface PetSuitePackageManifestFixtureOptions {
 	format?: 'zpet';
-	version?: 2;
+	version?: 3;
 	metadata?: {
 		id?: string;
 		name?: string;
@@ -97,7 +97,7 @@ export function createPetSuitePackageManifestFixture(
 
 	return {
 		format: options.format ?? 'zpet',
-		version: options.version ?? 2,
+		version: options.version ?? 3,
 		metadata: {
 			id: options.metadata?.id ?? 'fixture-pet',
 			name: metadataName,

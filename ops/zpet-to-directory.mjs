@@ -4,7 +4,7 @@
  *
  * Legacy `format: "z-pet-suite"` v1 archives and `.zpet` v1 packages are
  * upgraded through `convert-legacy-zpet.mjs` first, then written as the same
- * canonical v2 authoring directory.
+ * canonical v3 authoring directory.
  *
  * Usage:
  *   node ops/zpet-to-directory.mjs /path/Pet.zpet
@@ -27,7 +27,7 @@ import { convertLegacyZpetArchive } from './convert-legacy-zpet.mjs';
 
 const LEGACY_PACKAGE_FORMAT = 'z-pet-suite';
 const ZPET_PACKAGE_FORMAT = 'zpet';
-const ZPET_PACKAGE_VERSION = 2;
+const ZPET_PACKAGE_VERSION = 3;
 const LEGACY_ZPET_VERSION = 1;
 const MANIFEST_PATH = 'manifest.json';
 const ASSET_PATH_PREFIX = 'assets/';
@@ -306,7 +306,7 @@ function run() {
     console.log(`${inputPath}`);
     console.log(`  suite: ${result.summary.suiteName}`);
     console.log(`  assets: ${result.summary.assetCount}, gallery: ${result.summary.galleryItemCount}, preview: ${result.summary.hasPreview ? 'yes' : 'no'}`);
-    console.log(`  source: ${result.convertedFromLegacy ? 'legacy package, converted to canonical zpet v2' : 'canonical zpet v2'}`);
+    console.log(`  source: ${result.convertedFromLegacy ? 'legacy package, converted to canonical zpet v3' : 'canonical zpet v3'}`);
 
     if (!args.dryRun) {
       writeDirectory(result.entries, outputDirectory, args);

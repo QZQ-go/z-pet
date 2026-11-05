@@ -945,11 +945,43 @@ export function mountActiveConsoleSectionInteractions({
 				if (createdActionGroup) {
 					persistBlueprintCreatedActionGroup(detail.actionGroupId, (created) => ({
 						...created,
+						...(detail.kind === 'display'
+							? {
+									name: detail.patch.name?.trim() || created.name,
+									description: detail.patch.description?.trim() || created.description,
+								}
+								: {}),
 						...(durationMs !== undefined ? { durationMs } : {}),
 						...(detail.patch.selectedAppliedActionId !== undefined
 							? { selectedAppliedActionId: detail.patch.selectedAppliedActionId }
 							: {}),
 					}));
+				} else if (suiteActionGroup && detail.kind === 'display') {
+					const nextActionGroups = (currentSuite.actionGroups ?? []).map((group) =>
+						group.id === detail.actionGroupId
+							? {
+									...group,
+									...(detail.patch.name?.trim() ? { name: detail.patch.name.trim() } : {}),
+									...(detail.patch.description?.trim() ? { description: detail.patch.description.trim() } : {}),
+								}
+							: group,
+					);
+					void applyLocalPreferenceUpdate(() =>
+						preferencesService.submitPlan({
+							kind: 'suite-field',
+							targetSuiteId: currentSuite.id,
+							fingerprintSource: { operation: 'set-action-group-display', actionGroupId: detail.actionGroupId },
+							recompute(current) {
+								return updateSuiteById(current, currentSuite.id, { actionGroups: nextActionGroups });
+							},
+						}),
+					).then((outcome) => {
+						if (detail.phase !== 'commit') return;
+						if (outcome.status === 'committed' || outcome.status === 'unchanged') {
+							syncMarkup();
+							toastController.show({ title: '动作组资料已保存', message: detail.patch.name ?? detail.actionName, tone: 'success' });
+						}
+					});
 				} else if (suiteActionGroup) {
 					const previousSetting = currentSuite.actionEditorActionGroupSettings?.[
 						suiteActionGroup.visualSlot

@@ -70,7 +70,7 @@ function createValidFixture() {
     metadata: { id: 'adapter-fixture', name: 'Adapter Fixture', author: '', version: '0.1.0', description: '' },
     appearanceRefs: {
       idle: { type: 'package', assetId: 'idle' },
-      'rest-phone': { type: 'package', assetId: 'rest-phone' },
+      'free-activity': { type: 'package', assetId: 'rest-phone' },
     },
     actionGroups: {
       version: 2,
@@ -87,7 +87,7 @@ function createValidFixture() {
         createFixtureActionGroup({
           id: 'rest-phone',
           stateGroupId: 'free-activity',
-          slotRef: 'rest-phone',
+          slotRef: 'free-activity',
           materials: [createSingleMaterial({ type: 'package', assetId: 'rest-phone' })],
           source: 'user',
         }),
@@ -135,7 +135,7 @@ async function makeTempFile(bytes, suffix = '.zpet') {
 }
 
 describe('canonical validation adapter core (ZP-2026-0152)', () => {
-  it('accepts a canonical-valid v2 archive and projects a low-sensitivity summary', async () => {
+  it('accepts a canonical-valid v3 archive and projects a low-sensitivity summary', async () => {
     const { bytes } = await makeFixturePackage();
     const file = await makeTempFile(bytes);
     const result = await validator.validatePackageSource(file);

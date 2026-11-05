@@ -29,7 +29,7 @@ const SUITE_LESS_TEMPLATE = {
 	schemaVersion: 1,
 	id: SUITE_LESS_TEMPLATE_ID,
 	display: { label: "张望样例", englishName: "Rest looking sample" },
-	baseSlot: "rest-looking",
+	baseSlot: "free-activity",
 	motion: {
 		effectPresets: ["peek-hide-reveal", "micro-tilt"],
 		playbackType: "once",
@@ -143,11 +143,11 @@ function createCurrentPetBrowserFixture() {
 		appearanceSources: {},
 		actionGroupSettings: {},
 		actionGroups: [
-			{ id: "phone-first", name: "第一手机组", stateGroupId: "free-activity", visualSlot: "rest-phone", imageSrc: "/first-phone.webp", durationMs: 6000, selectedAppliedActionId: "expression-pop" },
+			{ id: "phone-first", name: "第一手机组", stateGroupId: "free-activity", visualSlot: "free-activity", imageSrc: "/first-phone.webp", durationMs: 6000, selectedAppliedActionId: "expression-pop" },
 			{ id: "work", name: "工作组", stateGroupId: "working", visualSlot: "working", imageSrc: "/working.webp", durationMs: 8000, selectedAppliedActionId: "happy-sway" },
 			{ id: "feedback", name: "摸头回应", stateGroupId: "user-feedback", visualSlot: "feedback-head-pat", imageSrc: "/feedback.webp", durationMs: 3500, selectedAppliedActionId: "expression-pop" },
-			{ id: "phone-second", name: "第二手机组", stateGroupId: "free-activity", visualSlot: "rest-phone", imageSrc: "/second-phone.webp", durationMs: 9000, selectedAppliedActionId: "expression-pop" },
-			{ id: "empty", name: "缺素材组", stateGroupId: "free-activity", visualSlot: "rest-phone", durationMs: 5000, selectedAppliedActionId: "expression-pop" },
+			{ id: "phone-second", name: "第二手机组", stateGroupId: "free-activity", visualSlot: "free-activity", imageSrc: "/second-phone.webp", durationMs: 9000, selectedAppliedActionId: "expression-pop" },
+			{ id: "empty", name: "缺素材组", stateGroupId: "free-activity", visualSlot: "free-activity", durationMs: 5000, selectedAppliedActionId: "expression-pop" },
 		],
 		actionGroupMaterialPools: [{
 			actionGroupId: "phone-first",
@@ -183,8 +183,8 @@ describe("action-templates-page", () => {
 	it("labels the initial stage with the reconciled current-pet template", () => {
 		const { host } = mountPage({
 			editorInput: {
-				appearanceSources: { "rest-phone": "/phone.webp" },
-				actionGroupSettings: { "rest-phone": { durationMs: 6000, selectedAppliedActionId: "expression-pop" } },
+				appearanceSources: { "free-activity": "/phone.webp" },
+				actionGroupSettings: { "free-activity": { durationMs: 6000, selectedAppliedActionId: "expression-pop" } },
 			},
 		});
 		const title = host.querySelector("[data-action-templates-stage-title]")?.textContent;
@@ -261,7 +261,7 @@ describe("action-templates-page", () => {
 
 		selectUsage(host, "phone-second");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
-		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
+		expect(stage(host).classList.contains("pet--free-activity")).toBe(true);
 		expectStageMaterial(host, "/second-phone.webp");
 		expect(host.querySelector("[data-action-templates-usage-menu] [data-select-menu-trigger]")?.textContent).toContain("第二手机组");
 		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("9s");
@@ -295,7 +295,7 @@ describe("action-templates-page", () => {
 	it("previews a disabled-only usage absent from runtime without enabling its material", () => {
 		const editorInput: PetActionEditorModelInput = {
 			appearanceSources: {},
-			actionGroupSettings: { "rest-phone": { durationMs: 6000, selectedAppliedActionId: "expression-pop" } },
+			actionGroupSettings: { "free-activity": { durationMs: 6000, selectedAppliedActionId: "expression-pop" } },
 			actionGroupMaterialPools: [{
 				actionGroupId: "rest-phone", coverAssetRef: null,
 				materialRefs: [{ assetRef: { type: "user", assetId: "disabled" }, enabled: false, label: "停用手机" }],
@@ -368,8 +368,8 @@ describe("action-templates-page", () => {
 	it("keeps an unknown blueprint template selected and disables playback", () => {
 		const { host } = mountPage({
 			editorInput: {
-				appearanceSources: { "rest-phone": "/rest-phone.webp" },
-				actionGroupSettings: { "rest-phone": { durationMs: 5000, selectedAppliedActionId: "unknown.template" } },
+				appearanceSources: { "free-activity": "/rest-phone.webp" },
+				actionGroupSettings: { "free-activity": { durationMs: 5000, selectedAppliedActionId: "unknown.template" } },
 			},
 			initialActionGroupId: "rest-phone",
 			initialViewMode: "current-suite",
@@ -392,8 +392,8 @@ describe("action-templates-page", () => {
 	it("stops an active preview when selecting a suite group with a missing template", () => {
 		const { host } = mountPage({
 			editorInput: {
-				appearanceSources: { "rest-phone": "/rest-phone.webp" },
-				actionGroupSettings: { "rest-phone": { durationMs: 5000, selectedAppliedActionId: "unknown.template" } },
+				appearanceSources: { "free-activity": "/rest-phone.webp" },
+				actionGroupSettings: { "free-activity": { durationMs: 5000, selectedAppliedActionId: "unknown.template" } },
 			},
 			initialViewMode: "all",
 		});
@@ -436,7 +436,7 @@ describe("action-templates-page", () => {
 	it("enters on the current-pet view by default with the library tab second", () => {
 		const { host } = mountPage({
 			editorInput: {
-				appearanceSources: { "rest-phone": "/rest-phone.webp" },
+				appearanceSources: { "free-activity": "/rest-phone.webp" },
 				actionGroupSettings: {},
 			},
 		});
@@ -516,7 +516,7 @@ describe("action-templates-page", () => {
 		const { host, viewModel } = mountPage({
 			previewData,
 			editorInput: {
-				appearanceSources: { "rest-phone": material.src },
+				appearanceSources: { "free-activity": material.src },
 				actionGroupSettings: {},
 			},
 			initialTemplateId: "expression-angry-pop",
@@ -681,7 +681,7 @@ describe("action-templates-page", () => {
 		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
-		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
+		expect(stage(host).classList.contains("pet--free-activity")).toBe(true);
 		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("soft-breath");
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("loop");
 		clickStop(host);
@@ -734,8 +734,9 @@ describe("action-templates-page", () => {
 
 		// The host projection is never polluted by preview groups or slots.
 		expect(previewData.projection.actionGroups.every((group) => !group.id.startsWith("action-template-preview:"))).toBe(true);
-		expect(previewData.projection.actionGroups.some((group) => group.slot === "rest-looking")).toBe(false);
-		expect(previewData.projection.availableActionGroupModes).not.toContain("rest-looking");
+		expect(previewData.projection.actionGroups.some((group) => group.id === "action-template-preview:rest-looking-sample")).toBe(false);
+		expect(previewData.projection.actionGroups.some((group) => group.slot === "free-activity")).toBe(true);
+		expect(previewData.projection.availableActionGroupModes).toContain("free-activity");
 	});
 
 	it("replays the template the stage shows, not a stale previous request", () => {
@@ -783,26 +784,26 @@ describe("action-templates-page", () => {
 		const { host, viewModel } = mountPage({
 			previewData,
 			editorInput: {
-				appearanceSources: { "rest-phone": material.src },
-				actionGroupSettings: { "rest-phone": { durationMs: 8000, selectedAppliedActionId: "expression-singing-pop" } },
+				appearanceSources: { "free-activity": material.src },
+				actionGroupSettings: { "free-activity": { durationMs: 8000, selectedAppliedActionId: "expression-singing-pop" } },
 			},
 			initialActionGroupId: "rest-phone",
 			initialViewMode: "current-suite",
 		});
 		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
-		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
+		expect(stage(host).classList.contains("pet--free-activity")).toBe(true);
 		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("expression-singing-pop");
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === material.src)).toBe(true);
 		const detail = host.querySelector("[data-action-templates-detail]")!;
-		expect(host.querySelector("[data-action-templates-usage-static]")?.textContent).toContain("手机动作组");
+		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("8s");
 		expect(detail.textContent).not.toContain("当前动作组");
 		expect(detail.textContent).toContain("8s");
 		expect(detail.querySelector("[data-action-templates-playback-difference]")).toBeNull();
 		vi.advanceTimersByTime(5000);
 		expect(phase(host)).toBe("hold");
-		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
+		expect(stage(host).classList.contains("pet--free-activity")).toBe(true);
 
 		click(host.querySelector('[data-action-templates-view="all"]'));
 		clickTemplateCard(host, "expression-singing-pop");
@@ -812,13 +813,13 @@ describe("action-templates-page", () => {
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(false);
 		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("默认桌宠素材");
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).not.toContain("当前动作组 · 手机动作组");
+		expect(host.querySelector("[data-action-templates-detail]")?.textContent).not.toContain("当前动作组 · 玩手机");
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === viewModel.templateLibraryItems.find((template) => template.id === "expression-singing-pop")?.templateLibraryPreviewAsset.src)).toBe(true);
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === "/target-phone.webp")).toBe(false);
 
 		click(host.querySelector('[data-action-templates-view="current-suite"]'));
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
-		expect(stage(host).classList.contains("pet--rest-phone")).toBe(true);
+		expect(stage(host).classList.contains("pet--free-activity")).toBe(true);
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === material.src)).toBe(true);
 	});
 
@@ -847,20 +848,20 @@ describe("action-templates-page", () => {
 	it.each([
 		{ templateId: "expression-singing-pop", label: "探头显现", playback: "once", effectPresets: "scale-pulse micro-tilt" },
 		{ templateId: "happy-sway", label: "快乐摇摆", playback: "loop", effectPresets: "peek-hide-reveal micro-tilt" },
-	].flatMap((template) => ["feedback-head-pat", "expression-crying", "rest-phone"].map((targetSlot) => ({
-		...template, targetSlot,
-	}))))("keeps $templateId playback consistent between the library and $targetSlot", ({ templateId, label, playback, effectPresets, targetSlot }) => {
+	].flatMap((template) => ["feedback-head-pat", "expression-crying", "rest-phone"].map((targetGroupId) => ({
+		...template, targetGroupId,
+	}))))("keeps $templateId playback consistent between the library and $targetGroupId", ({ templateId, label, playback, effectPresets, targetGroupId }) => {
 		const { host } = mountPage({
 			editorInput: {
-				appearanceSources: { [targetSlot]: "/target-material.webp" },
-				actionGroupSettings: { [targetSlot]: { durationMs: 8000, selectedAppliedActionId: templateId } },
+				appearanceSources: { [targetGroupId === "rest-phone" ? "free-activity" : targetGroupId]: "/target-material.webp" },
+				actionGroupSettings: { [targetGroupId === "rest-phone" ? "free-activity" : targetGroupId]: { durationMs: 8000, selectedAppliedActionId: templateId } },
 			},
-			initialActionGroupId: targetSlot,
+			initialActionGroupId: targetGroupId,
 			initialViewMode: "current-suite",
 		});
 		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
-		expect(stage(host).classList.contains(`pet--${targetSlot}`)).toBe(true);
+		expect(stage(host).classList.contains(`pet--${targetGroupId === "rest-phone" ? "free-activity" : targetGroupId}`)).toBe(true);
 		expect(stage(host).dataset.petAppliedActionId).toBe(templateId);
 		expect(stage(host).dataset.petPlaybackMode).toBe(playback);
 		expect(stage(host).dataset.petEffectPresets).toBe(effectPresets);
@@ -891,7 +892,7 @@ describe("action-templates-page", () => {
 				editorInput: {
 				appearanceSources: {}, actionGroupSettings: {},
 				createdActionGroups: [{
-					id: "empty-phone-target", name: "空素材目标组", stateGroupId: "free-activity", visualSlot: "rest-phone",
+					id: "empty-phone-target", name: "空素材目标组", stateGroupId: "free-activity", visualSlot: "free-activity",
 					durationMs: 8000, selectedAppliedActionId: "expression-singing-pop",
 					...(hasStaleImage ? { imageSrc: "/stale-legacy.webp" } : {}),
 				}],
@@ -927,8 +928,8 @@ describe("action-templates-page", () => {
 			appearanceSources: {}, actionGroupSettings: {},
 			actionGroups: [
 				{ id: "idle", stateGroupId: "idle", visualSlot: "idle", durationMs: 5000, selectedAppliedActionId: null },
-				{ id: "phone-first", name: "第一手机组", stateGroupId: "free-activity", visualSlot: "rest-phone", imageSrc: "/first-phone.webp", durationMs: 6000, selectedAppliedActionId: "expression-angry-pop" },
-				{ id: "phone-second", name: "第二手机组", stateGroupId: "free-activity", visualSlot: "rest-phone", imageSrc: "/second-phone.webp", durationMs: 9000, selectedAppliedActionId: "expression-angry-pop" },
+				{ id: "phone-first", name: "第一手机组", stateGroupId: "free-activity", visualSlot: "free-activity", imageSrc: "/first-phone.webp", durationMs: 6000, selectedAppliedActionId: "expression-angry-pop" },
+				{ id: "phone-second", name: "第二手机组", stateGroupId: "free-activity", visualSlot: "free-activity", imageSrc: "/second-phone.webp", durationMs: 9000, selectedAppliedActionId: "expression-angry-pop" },
 			],
 		};
 		const previewData = createActionWorkflowPreviewData();

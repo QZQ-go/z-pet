@@ -162,13 +162,13 @@ describe('pet-stage', () => {
   it('renders the front and back image URLs exactly as provided by the snapshot', () => {
     const markup = renderPetStage({
       visualSnapshot: createPetStageVisualSnapshot({
-        mode: 'rest-tiptoe',
+        mode: 'free-activity',
         frontAssetSrc: '/src/assets/custom-front.webp',
         backAssetSrc: '/src/assets/custom-back.webp',
       }),
     });
 
-    expect(markup).toContain('class="pet-stage pet--rest-tiptoe"');
+    expect(markup).toContain('class="pet-stage pet--free-activity"');
     expect(markup).toContain('src="/src/assets/custom-front.webp"');
     expect(markup).toContain('src="/src/assets/custom-back.webp"');
     expect(markup).toContain('class="pet-card__flip-layer"');

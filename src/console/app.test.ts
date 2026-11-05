@@ -442,7 +442,7 @@ describe("console app", () => {
 				schemaVersion: 1,
 				id: "user/viewer-bob",
 				display: { label: "套组轻晃" },
-				baseSlot: "rest-phone",
+				baseSlot: "free-activity",
 				motion: { effectPresets: ["translate-y-bob"], playbackType: "once", motionCycleMs: 3000 },
 			}],
 		});
@@ -507,11 +507,11 @@ describe("console app", () => {
 		await seedSandboxPreferences(storage, {
 			petScale: 1, appearanceSources: {}, dividerPercent: 50, performancePowerMode,
 			actionTemplates: [{
-				schemaVersion: 1, id: "user/initial-card-loop", display: { label: "Initial card loop" }, baseSlot: "rest-phone",
+				schemaVersion: 1, id: "user/initial-card-loop", display: { label: "Initial card loop" }, baseSlot: "free-activity",
 				motion: { effectPresets: ["micro-tilt", "alert-pop"], playbackType: "loop", motionCycleMs: 3400 },
 			}],
 			actionEditorActionGroupSettings: {
-				"rest-phone": { durationMs: 5000, selectedAppliedActionId: "user/initial-card-loop" },
+				"free-activity": { durationMs: 5000, selectedAppliedActionId: "user/initial-card-loop" },
 			},
 		});
 		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=action-editor");

@@ -25,10 +25,7 @@ function createAppearance(idle = "/idle.png") {
   return createDefaultPetAppearanceConfig({
     idle,
     working: "/working.png",
-    "rest-phone": "/rest-phone.png",
-    "rest-tiptoe": "/rest-tiptoe.png",
-    "rest-popsicle": "/rest-popsicle.png",
-    "rest-looking": "/rest-looking.png",
+    "free-activity": "/free-activity.png",
     "feedback-head-pat": "/head-pat.png",
     "feedback-shy": "/shy.png",
     "feedback-phone-call": "/phone-call.png",
@@ -338,7 +335,7 @@ describe("pet runtime hit-test coordination", () => {
       hitTestSrc: "asset://local/happy-alpha.png",
     };
     const h = createHarness({ actionGroups: [{ ...group, resolvedVisual }] });
-    await h.runtime.dispatch({ type: "play-action-group", actionToken: "expression-happy" });
+    await h.runtime.dispatch({ type: "play-action-group", actionToken: "expression-happy", actionGroupId: "expression-happy" });
     await h.runtime.syncInteractivityFromCursor();
 
     const args = h.hitTester.isInteractiveAt.mock.lastCall![0];
@@ -359,14 +356,14 @@ describe("pet runtime hit-test coordination", () => {
       }],
     });
     const h = createHarness({ actionGroups: model.actionGroups });
-    await h.runtime.dispatch({ type: "play-action-group", actionToken: "expression-happy" });
+    await h.runtime.dispatch({ type: "play-action-group", actionToken: "expression-happy", actionGroupId: "expression-happy" });
     const oldHit = deferred<boolean>();
     h.hitTester.isInteractiveAt.mockReturnValueOnce(oldHit.promise);
     const oldRequest = h.runtime.syncInteractivityFromCursor();
     await flushRequests();
     const previous = h.hitTester.isInteractiveAt.mock.calls[0][0].snapshot;
 
-    await h.runtime.dispatch({ type: "play-action-group", actionToken: "expression-happy" });
+    await h.runtime.dispatch({ type: "play-action-group", actionToken: "expression-happy", actionGroupId: "expression-happy" });
     oldHit.resolve(true);
     await oldRequest;
     await flushRequests();

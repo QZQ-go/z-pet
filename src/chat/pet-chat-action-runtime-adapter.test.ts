@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { PetRuntimeCommand } from "../runtime/pet-runtime-contract";
+import type { PetRuntimeCommand, PetRuntimeTriggerBindings } from "../runtime/pet-runtime-contract";
 import type { AiPetActionSuggestedEvent } from "../ai/ai-chat-events";
 import {
   dispatchPetChatActionSuggestedToRuntime,
@@ -42,13 +42,14 @@ const availableActionTokens = [
   "feedback-shy",
   "feedback-thinking",
   "working",
+  "free-activity",
 ] as const;
 
 type TestPlayActionGroupCommand = {
   type: "play-action-group";
   actionToken: string;
   actionGroupId?: string;
-};
+} | { type: "request-free-activity" };
 type TestStopActionGroupCommand = {
   type: "stop-action-group";
   actionToken: string;
@@ -59,7 +60,7 @@ type TestPresenceActionGroupCommand =
   | TestStopActionGroupCommand
   | Extract<PetRuntimeCommand, { type: "renew-action-group-presence" }>;
 
-const defaultRuntimeTriggerBindings = {
+const defaultRuntimeTriggerBindings: PetRuntimeTriggerBindings = {
   "pet-click.head": {
     actionGroupId: "feedback-head-pat",
     actionToken: "feedback-head-pat",
@@ -74,7 +75,8 @@ const defaultRuntimeTriggerBindings = {
   },
   "scheduler.free-activity": {
     actionGroupId: "rest-phone",
-    actionToken: "rest-phone",
+    actionToken: "free-activity",
+    poolActionGroupIds: ["rest-phone", "rest-popsicle"],
   },
   "ai.action.expression": {
     actionGroupId: "expression",
@@ -124,7 +126,7 @@ const defaultRuntimeTriggerBindings = {
     actionGroupId: "working",
     actionToken: "working",
   },
-} as const;
+};
 
 describe("pet chat action runtime adapter", () => {
   it("routes chat companion touch through the pet click trigger binding", async () => {
@@ -241,6 +243,70 @@ describe("pet chat action runtime adapter", () => {
       expect(dispatch).not.toHaveBeenCalled();
     },
   );
+
+  it("rejects a stale suite suggestion before dispatching to the active runtime", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+
+    const result = await dispatchPetChatActionSuggestedToRuntime(expressionEvent, {
+      activeSuiteId: "suite-2",
+      availableActionTokens,
+      dispatchRuntimeCommand: dispatch,
+    });
+
+    expect(result).toEqual({ status: "rejected", reason: "stale-suite" });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("routes free-activity suggestions to the scheduler without choosing a group id", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+    const event: AiPetActionSuggestedEvent = {
+      ...expressionEvent,
+      intent: { ...expressionEvent.intent, actionToken: "free-activity" },
+    };
+
+    const result = await dispatchPetChatActionSuggestedToRuntime(event, {
+      availableActionTokens,
+      triggerBindings: defaultRuntimeTriggerBindings,
+      dispatchRuntimeCommand: dispatch,
+    });
+
+    expect(result).toEqual({
+      status: "accepted",
+      actionToken: "free-activity",
+      reason: "allowlisted-action",
+    });
+    expect(dispatch).toHaveBeenCalledWith({ type: "request-free-activity" });
+  });
+
+  it("reports a scheduler rejection as unavailable without consuming the AI action", async () => {
+    const dispatch = vi.fn(async () => ({
+      status: "ignored" as const,
+      reason: "unavailable-action" as const,
+      mode: "idle" as const,
+      snapshot: {
+        mode: "idle" as const,
+        visualSlot: "idle" as const,
+        updatedAt: "2026-11-04T00:00:00.000Z",
+      },
+    }));
+    const event: AiPetActionSuggestedEvent = {
+      ...expressionEvent,
+      intent: { ...expressionEvent.intent, actionToken: "free-activity" },
+    };
+
+    const result = await dispatchPetChatActionSuggestedToRuntime(event, {
+      availableActionTokens,
+      triggerBindings: defaultRuntimeTriggerBindings,
+      dispatchRuntimeCommand: dispatch,
+    });
+
+    expect(result).toEqual({ status: "rejected", reason: "action-unavailable" });
+    expect(dispatch).toHaveBeenCalledWith({ type: "request-free-activity" });
+  });
 
   it.each(expressionActionTokens)(
     "dispatches accepted chat %s action suggestions to the runtime command boundary",

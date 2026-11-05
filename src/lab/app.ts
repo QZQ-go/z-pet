@@ -100,7 +100,7 @@ const slotGroups = [
 	},
 	{
 		title: "自由活动",
-		slots: ["rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking"],
+		slots: ["free-activity"],
 	},
 	{
 		title: "交互反馈",

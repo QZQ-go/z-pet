@@ -1164,7 +1164,7 @@ describe("pet-app window layout", () => {
 		expect(resolvePetLayoutContract(scale, true).windowSize.height).toBeLessThanOrEqual(1200);
 	});
 
-	it("refreshes the idle rest cycle after resize mode closes without flipping the pet", async () => {
+	it("refreshes the idle free-activity cycle after resize mode closes without flipping the pet", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 		vi.spyOn(Math, "random").mockReturnValue(0);
@@ -1195,7 +1195,7 @@ describe("pet-app window layout", () => {
 
 		await vi.advanceTimersByTimeAsync(200);
 
-		expect(stage?.className).toBe("pet-stage pet--rest-phone");
+		expect(stage?.className).toBe("pet-stage pet--free-activity");
 	});
 
 	it("saves a resized scale and restores it on remount", async () => {

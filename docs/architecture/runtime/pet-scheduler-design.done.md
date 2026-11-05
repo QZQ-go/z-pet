@@ -6,7 +6,7 @@
 > 更新触发：核对 pool route 的 shuffle bag、公平选择、snapshot 更新与 presence 计时边界
 > Verified: 2026-10-07
 > Code-Anchor: `src/runtime/pet-scheduler.ts#createPetScheduler`
-> Code-Anchor: `src/runtime/pet-scheduler.ts#chooseRestTarget`
+> Code-Anchor: `src/runtime/pet-scheduler.ts#chooseFreeActivityCandidate`
 > Code-Anchor: `src/runtime/pet-runtime.ts#committedSchedulerConfig`
 > Code-Anchor: `src/runtime/pet-runtime-contract.ts#PET_PRESENCE_LEASE_TIMEOUT_MS`
 > Code-Anchor: `src/pet-app/runtime-projection.ts#createPetRuntimeProjectionFromPreferences`

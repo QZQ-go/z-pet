@@ -28,13 +28,13 @@ describe("createPetRuntimeProjection", () => {
 
 	it.each(['', 'missing-template', 'slow-blink'])("disables an action group whose explicit template %s cannot run", (selectedAppliedActionId) => {
 		const projection = createPetRuntimeProjection({
-			appearanceSources: { 'rest-phone': '/phone.webp' },
-			actionEditorActionGroupSettings: { 'rest-phone': { durationMs: 5_000, selectedAppliedActionId } },
+			appearanceSources: { 'free-activity': '/phone.webp' },
+			actionEditorActionGroupSettings: { 'free-activity': { durationMs: 5_000, selectedAppliedActionId } },
 			triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS, 'scheduler.free-activity': 'rest-phone' },
 		});
 		expect(projection.actionGroups.some((group) => group.id === 'rest-phone')).toBe(false);
 		expect(projection.freeActivityActionGroups.some((group) => group.id === 'rest-phone')).toBe(false);
-		expect(projection.availableActionGroupModes).not.toContain('rest-phone');
+		expect(projection.availableActionGroupModes).not.toContain('free-activity');
 		expect(projection.triggerBindings['scheduler.free-activity']).toBeNull();
 	});
 
@@ -69,7 +69,7 @@ describe("createPetRuntimeProjection", () => {
         {
           id: "user-rest-phone",
           stateGroupId: "free-activity",
-          visualSlot: "rest-phone",
+          visualSlot: "free-activity",
           durationMs: 6400,
           selectedAppliedActionId: "soft-breath",
         },
@@ -84,7 +84,7 @@ describe("createPetRuntimeProjection", () => {
       "rest-popsicle",
       "user-rest-phone",
     ]);
-    expect(projection.availableActionGroupModes).toContain("rest-phone");
+    expect(projection.availableActionGroupModes).toContain("free-activity");
     expect(getLastItem(projection.freeActivityActionGroups)).toMatchObject({
       id: "user-rest-phone",
       source: "user",
@@ -426,7 +426,7 @@ describe("createPetRuntimeProjection", () => {
   it("keeps bundled variants in the default multi-material pool when a base appearance exists", () => {
     const projection = createPetRuntimeProjectionFromPreferences(
       createDefaultPetPreferences(),
-      { appearanceSources: { "rest-phone": "/rest-phone.webp" } },
+      { appearanceSources: { "free-activity": "/rest-phone.webp" } },
     );
     const restPhone = projection.actionGroups.find(
       (group) => group.id === "rest-phone",
@@ -448,7 +448,7 @@ describe("createPetRuntimeProjection", () => {
         {
           id: "user-rest-phone",
           stateGroupId: "free-activity",
-          visualSlot: "rest-phone",
+          visualSlot: "free-activity",
           durationMs: 6400,
           selectedAppliedActionId: "soft-breath",
         },
@@ -474,11 +474,11 @@ describe("createPetRuntimeProjection", () => {
 
     expect(projection.triggerBindings["scheduler.free-activity"]).toEqual({
       actionGroupId: "user-rest-phone",
-      actionToken: "rest-phone",
+      actionToken: "free-activity",
     });
     expect(projection.triggerBindings["ai.presence.thinking"]).toEqual({
       actionGroupId: "user-rest-phone",
-      actionToken: "rest-phone",
+      actionToken: "free-activity",
     });
   });
 
@@ -546,7 +546,7 @@ describe("createPetRuntimeProjection", () => {
     expect(projection.selectedAppliedActionIds["feedback-shy"]).toBe(
       "expression-angry-pop",
     );
-    expect(projection.selectedAppliedActionIds["rest-phone"]).toBe("expression-angry-pop");
+    expect(projection.selectedAppliedActionIds["free-activity"]).toBe("expression-angry-pop");
   });
 });
 
@@ -598,7 +598,7 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
         {
           id: "user-rest-phone",
           stateGroupId: "free-activity",
-          visualSlot: "rest-phone",
+          visualSlot: "free-activity",
           durationMs: 6400,
           selectedAppliedActionId: "soft-breath",
         },

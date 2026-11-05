@@ -97,13 +97,58 @@ function createLegacyArchive(manifestOverrides = {}, { format = 'z-pet-suite' } 
   });
 }
 
+function createV2PackageArchive() {
+  const idleBytes = createWebpBytes();
+  const restBytes = createWebpBytes(2, 2);
+  const material = (id, assetId) => ({ id, assetRef: { type: 'package', assetId }, enabled: true });
+  const group = (id, stateGroupId, slotRef, materials, name, description = '') => ({
+    id,
+    source: id === 'idle' ? 'system' : 'imported',
+    lifecycle: { state: 'active' },
+    display: { name, ...(description ? { description } : {}) },
+    behavior: {
+      stateGroupId,
+      trigger: { triggerRef: null },
+      motion: { selectedAppliedActionId: id === 'idle' ? null : 'user/slow-loop' },
+      duration: { type: 'fixed', durationMs: id === 'idle' ? 5000 : 8200 },
+      returnTarget: { type: 'idle' },
+    },
+    visual: { slotRef, materialPool: { coverMaterialId: materials[0]?.id, materials } },
+  });
+  return zipSync({
+    'manifest.json': strToU8(JSON.stringify({
+      format: 'zpet', version: 2,
+      metadata: { id: 'v2-test', name: 'V2 Test Pet', author: 'Author', version: '1.1.4', description: 'Preserve this package.' },
+      suite: {
+        name: 'V2 Test Pet', schedulerConfig: { freeActivityDelayMs: 22000, freeActivityDelayJitterMs: 1300 },
+        actionTemplatePlaybackVersion: 2,
+        appearanceRefs: { idle: { type: 'package', assetId: 'idle' }, 'rest-phone': { type: 'package', assetId: 'phone' } },
+        actionGroups: { version: 2, groups: [
+          group('idle', 'idle', 'idle', [material('mat-idle', 'idle')], 'Idle'),
+          group('rest-phone', 'free-activity', 'rest-phone', [material('mat-phone', 'phone')], '梳理毛发', '小猫整理自己的毛发。'),
+        ] },
+        actionTemplates: [{ schemaVersion: 1, id: 'user/slow-loop', display: { label: '慢动作', description: 'A custom template description.' }, baseSlot: 'rest-phone', motion: { effectPresets: ['micro-tilt'], playbackType: 'loop', motionCycleMs: 2400 } }],
+        actionRoutes: { version: 1, routes: [{ id: 'route:scheduler.free-activity', trigger: { token: 'scheduler.free-activity' }, selection: { type: 'pool', actionGroupIds: ['rest-phone'], policy: 'shuffle-bag', avoidImmediateRepeat: true }, completion: { type: 'return', target: 'idle' } }] },
+        galleryItems: [{ id: 'gallery-phone', name: '梳理样本', originalImageName: 'phone.webp', userImageName: '', assetRef: { type: 'package', assetId: 'phone' } }],
+        aiPersona: { identity: { name: 'Test pet' } },
+      },
+      assets: {
+        idle: { path: 'assets/idle.webp', mime: 'image/webp', size: idleBytes.byteLength },
+        phone: { path: 'assets/phone.webp', mime: 'image/webp', size: restBytes.byteLength },
+      },
+    })),
+    'assets/idle.webp': idleBytes,
+    'assets/phone.webp': restBytes,
+  });
+}
+
 function decodeManifest(bytes) {
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 
 function expectCanonicalV2Manifest(manifest) {
   expect(manifest.format).toBe('zpet');
-  expect(manifest.version).toBe(2);
+  expect(manifest.version).toBe(3);
   expect(manifest.metadata).toMatchObject({
     id: 'legacy-pet',
     name: 'Legacy Pet',
@@ -140,7 +185,26 @@ function expectCanonicalV2Manifest(manifest) {
 }
 
 describe('convert-legacy-zpet ops script', () => {
-  it('converts legacy z-pet-suite packages to canonical zpet v2 archives accepted by package validation', async () => {
+  it('upgrades canonical v2 to v3 while preserving identities, authored copy, templates, routes and materials', async () => {
+    const converted = convertLegacyZpetArchive(createV2PackageArchive());
+    const manifest = decodeManifest(unzipSync(converted.bytes)['manifest.json']);
+    expect(manifest.version).toBe(3);
+    expect(manifest.metadata).toMatchObject({ id: 'v2-test', author: 'Author', version: '1.1.4' });
+    expect(manifest.suite.actionGroups.groups.map((group) => group.id)).toEqual(['idle', 'rest-phone']);
+    expect(manifest.suite.actionGroups.groups[1]).toMatchObject({
+      id: 'rest-phone',
+      display: { name: '梳理毛发', description: '小猫整理自己的毛发。' },
+      behavior: { motion: { selectedAppliedActionId: 'user/slow-loop' }, duration: { durationMs: 8200 } },
+      visual: { slotRef: 'free-activity', materialPool: { materials: [{ id: 'mat-phone', assetRef: { type: 'package', assetId: 'phone' } }] } },
+    });
+    expect(manifest.suite.actionTemplates[0]).toMatchObject({ id: 'user/slow-loop', baseSlot: 'free-activity' });
+    expect(manifest.suite.actionRoutes.routes[0].selection.actionGroupIds).toEqual(['rest-phone']);
+    expect(manifest.suite.appearanceRefs).toEqual({ idle: { type: 'package', assetId: 'idle' }, 'free-activity': { type: 'package', assetId: 'phone' } });
+    expect(converted.report.inputFormat).toBe('zpet v2');
+    expect(await parsePetSuitePackageArchive(converted.bytes)).not.toBeNull();
+  });
+
+  it('converts legacy z-pet-suite packages to canonical zpet v3 archives accepted by package validation', async () => {
     const result = convertLegacyZpetArchive(createLegacyArchive(), { inputPath: '/tmp/Legacy.zpet' });
     const entries = unzipSync(result.bytes);
     const parsedBundle = await parsePetSuitePackageArchive(result.bytes);
@@ -166,14 +230,14 @@ describe('convert-legacy-zpet ops script', () => {
     expect(Array.isArray(result.report.warnings)).toBe(true);
   });
 
-  it('converts zpet v1 packages to canonical v2 archives', async () => {
+  it('converts zpet v1 packages to canonical v3 archives', async () => {
     const result = convertLegacyZpetArchive(createLegacyArchive({}, { format: 'zpet' }), {
       inputPath: '/tmp/LegacyV1.zpet',
     });
     const parsedBundle = await parsePetSuitePackageArchive(result.bytes);
 
     expectCanonicalV2Manifest(result.manifest);
-    expect(parsedBundle?.manifest.version).toBe(2);
+    expect(parsedBundle?.manifest.version).toBe(3);
     expect(result.report.inputFormat).toBe('zpet v1');
   });
 
@@ -206,7 +270,7 @@ describe('convert-legacy-zpet ops script', () => {
     expect(happyGroup?.behavior.stateGroupId).toBe('user-feedback');
     expect(happyGroup?.behavior.returnTarget).toEqual({ type: 'previous' });
     expect(result.report.warnings).toContain(
-      'action group "happy-action" is bound by 2 triggers (pet-click.body, ai.expression.shy); v2 routes preserve every entry, which v1 packages could only represent for the first token.',
+      'action group "happy-action" is bound by 2 triggers (pet-click.body, ai.expression.shy); v3 routes preserve every entry, which v1 packages could only represent for the first token.',
     );
   });
 
@@ -268,12 +332,12 @@ describe('convert-legacy-zpet ops script', () => {
     ]);
   });
 
-  it('refuses already-converted v2 packages (idempotent boundary)', () => {
+  it('refuses already-converted v3 packages (idempotent boundary)', () => {
     const converted = convertLegacyZpetArchive(createLegacyArchive(), { inputPath: '/tmp/Legacy.zpet' });
 
     expect(() =>
       convertLegacyZpetArchive(converted.bytes, { inputPath: '/tmp/Legacy.v2.zpet' }),
-    ).toThrow('Archive is already zpet v2; no legacy conversion is needed.');
+    ).toThrow('Archive is already zpet v3; no legacy conversion is needed.');
   });
 
   it('produces byte-identical output when converting the same input twice', () => {
@@ -304,7 +368,7 @@ describe('convert-legacy-zpet ops script', () => {
 
     const report = JSON.parse(readFileSync(reportPath, 'utf8'));
     expect(report.inputFormat).toBe('z-pet-suite v1');
-    expect(report.outputVersion).toBe(2);
+    expect(report.outputVersion).toBe(3);
     expect(report.warnings).toContain(
       'trigger "context-menu.feedback" is bound to action group "missing-feedback-group" which is missing or removed; the route was dropped.',
     );

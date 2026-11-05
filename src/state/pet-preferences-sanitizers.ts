@@ -519,6 +519,7 @@ function sanitizeCreatedActionGroup(
 	return {
 		id: candidate.id,
 		...(typeof candidate.name === 'string' ? { name: candidate.name.trim() } : {}),
+		...(typeof candidate.description === 'string' ? { description: candidate.description.trim() } : {}),
 		stateGroupId: candidate.stateGroupId,
 		visualSlot,
 		...(assetRef ? { assetRef } : {}),

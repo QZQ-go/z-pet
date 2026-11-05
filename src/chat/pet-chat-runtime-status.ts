@@ -51,6 +51,10 @@ const PET_CHAT_EMOTION_LABELS: Record<AiPetEmotionSuggestedEvent['emotion'], str
 };
 
 export function getPetActionIntentLabel(event: AiPetActionSuggestedEvent): string {
+	if (event.intent.actionToken === 'free-activity') {
+		return '随机自由活动';
+	}
+
 	return event.intent.actionToken ?? event.intent.emotion ?? event.intent.fallbackEmotion ?? '动作';
 }
 

@@ -70,7 +70,7 @@ describe('pet-suite-package-export', () => {
 		const manifest = createSystemBackedPetSuiteManifest({
 			id: 'author-suite', name: 'Author Suite', author: 'Author', version: '3.2.1', description: 'Shared character lore',
 		});
-		manifest.suite.interactionProfile = { origin: 'hatch-profile', relationship: 'Trusted colleague', upperBodyClick: 'observe', freeActivity: ['rest-phone'], forbiddenStates: ['shy'] };
+		manifest.suite.interactionProfile = { origin: 'hatch-profile', relationship: 'Trusted colleague', upperBodyClick: 'observe', freeActivity: ['free-activity'], forbiddenStates: ['shy'] };
 		const rest = manifest.suite.actionGroups.groups.find((group) => group.id === 'rest-phone')!;
 		rest.display = { name: 'Rest', description: 'Custom description' };
 		rest.visual.materialPool.materials[0] = {
@@ -467,7 +467,7 @@ describe('pet-suite-package-export', () => {
                     returnTarget: { type: 'idle' },
                   },
                   visual: {
-                    slotRef: 'rest-phone',
+                    slotRef: 'free-activity',
                     materialPool: {
                       coverMaterialId: 'mat_v2_rest',
                       materials: [
@@ -513,7 +513,7 @@ describe('pet-suite-package-export', () => {
             returnTarget: { type: 'idle' },
           },
           visual: {
-            slotRef: 'rest-phone',
+            slotRef: 'free-activity',
             materialPool: {
               coverMaterialId: 'mat_v2_rest',
               materials: [
@@ -644,7 +644,7 @@ describe('pet-suite-package-export', () => {
               {
                 id: 'user-rest-phone-custom',
                 stateGroupId: 'free-activity',
-                visualSlot: 'rest-phone',
+                visualSlot: 'free-activity',
                 assetRef: { type: 'user', assetId: 'user:upload/custom-idle' },
                 imageSrc: 'asset://local/uploads/custom-idle.webp',
                 durationMs: 7000,

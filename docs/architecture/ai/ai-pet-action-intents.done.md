@@ -115,7 +115,7 @@ provider-specific tool payload
 - `expression-smug`
 - `expression-confused`
 
-这些 token 是应用级语义，不是 provider tool id、素材路径、CSS 动画名或 Tauri command 名。四条 native `apiFormat` 使用等价 enum；OpenAI Responses、OpenAI chat-completions、Anthropic Messages 和 Gemini GenerateContent 只改变 provider 外层 schema 形状，不改变内部动作能力。
+这些 token 是应用级语义，不是 provider tool id、素材路径、CSS 动画名或 Tauri command 名。`rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking` 在这里保留为稳定的 legacy opaque action-group ID；它们共同使用 `free-activity` state group / visual slot，不是独立 runtime mode 或图片 slot。四条 native `apiFormat` 使用等价 enum；OpenAI Responses、OpenAI chat-completions、Anthropic Messages 和 Gemini GenerateContent 只改变 provider 外层 schema 形状，不改变内部动作能力。
 
 明确的 `actionToken` 会先进入 dispatcher allowlist，再由主桌宠窗口的 runtime adapter 查询对应 `ai.action.*` suite-scoped trigger binding。`ai.action.expression`、`ai.action.expression-singing`、`ai.action.expression-crying`、`ai.action.expression-angry`、`ai.action.expression-happy`、`ai.action.expression-sleepy`、`ai.action.expression-smug` 和 `ai.action.expression-confused` 都可以被动作编辑重定向或设为 `null` 禁用；禁用后不会绕过 trigger binding 继续播放同名动作组。
 
@@ -314,7 +314,7 @@ AI 可触发能力应按风险分层：
 - Pet Runtime 不消费 provider 原始 stream、tool payload 或 MCP request；
 - AI 只能建议动作，不能直接执行动作；
 - 所有动作建议必须经过 dispatcher、scheduler 和 orchestrator 的受控链路；
-- 本地 lifecycle presence 可以绕过 provider tool-call policy，但不能绕过 suite-scoped trigger binding、available action mode 或 runtime duration；
+- 本地 lifecycle presence 可以绕过 provider tool-call policy，但不能绕过 suite-scoped trigger binding、可执行 action-group 集合或 runtime duration；
 - MCP 是未来外部集成 adapter，不是内部 runtime bus；
 - 缺少素材或动作不可用时优先降级，不阻塞基础聊天；
 - LLM 不得改写动作组配置、套组数据、应用设置或行为主线。

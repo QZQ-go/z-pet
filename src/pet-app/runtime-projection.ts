@@ -134,6 +134,7 @@ export interface PetRuntimeProjection {
   runtimeActionGroups: PetRuntimeActionGroup[];
   runtimeFreeActivityActionGroups: PetRuntimeActionGroup[];
   availableActionGroupModes: PetRuntimeAvailableActionGroupMode[];
+  availableActionCapabilities: PetActionCapabilityToken[];
   selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
   actionTemplates: readonly PetActionTemplateDefinitionV1[];
   triggerBindings: PetRuntimeTriggerBindings;
@@ -178,11 +179,13 @@ export function createPetRuntimeProjection({
       isRuntimeActiveActionGroup(actionGroup, appearanceSources),
   );
 
-  const availableActionGroupModes = Array.from(
-    new Set(
-      runtimeActionGroups.map((actionGroup) => actionGroup.slot),
+  const availableActionGroupModes = Array.from(new Set(
+    runtimeActionGroups.map((actionGroup) =>
+      actionGroup.summary.stateGroupId === "free-activity"
+        ? "free-activity" as const
+        : actionGroup.slot,
     ),
-  );
+  ));
   const availableActionGroupIds = new Set(
     runtimeActionGroups.map((actionGroup) => actionGroup.id),
   );
@@ -192,7 +195,12 @@ export function createPetRuntimeProjection({
   const actionGroupModeEntries: Array<[string, PetRuntimeActionGroupMode]> = [];
   for (const actionGroup of runtimeActionGroups) {
     if (actionGroup.slot !== "idle") {
-      actionGroupModeEntries.push([actionGroup.id, actionGroup.slot]);
+      actionGroupModeEntries.push([
+        actionGroup.id,
+        actionGroup.summary.stateGroupId === "free-activity"
+          ? "free-activity"
+          : actionGroup.slot,
+      ]);
     }
   }
   const actionGroupModeById = new Map(actionGroupModeEntries);
@@ -233,12 +241,19 @@ export function createPetRuntimeProjection({
       }];
     }),
   );
+  const freeActivityActionGroups = runtimeActionGroups.filter(
+    (actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
+  );
+  const availableActionCapabilities = Array.from(actionCapabilityRegistry.values())
+    .filter((diagnostic) => diagnostic.status !== "unavailable")
+    .filter((diagnostic) =>
+      diagnostic.token !== "free-activity" || freeActivityActionGroups.length > 0,
+    )
+    .map((diagnostic) => diagnostic.token);
 
   return {
     actionGroups: runtimeActionGroups,
-    freeActivityActionGroups: runtimeActionGroups.filter(
-      (actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
-    ),
+    freeActivityActionGroups,
     runtimeActionGroups: compilePetRuntimeActionGroups(runtimeActionGroups),
     runtimeFreeActivityActionGroups: compilePetRuntimeActionGroups(
       runtimeActionGroups.filter(
@@ -246,6 +261,7 @@ export function createPetRuntimeProjection({
       ),
     ),
     availableActionGroupModes,
+    availableActionCapabilities,
     selectedAppliedActionIds: runtimeActionGroups.reduce<
       Partial<Record<PetVisualSlot, string | null>>
     >((selectedAppliedActionIds, actionGroup) => {
@@ -380,7 +396,7 @@ function resolveRuntimeTriggerBinding(
   if (actionGroupId === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID) {
     return {
       actionGroupId: "",
-      actionToken: "rest-phone",
+      actionToken: "free-activity",
     };
   }
 
@@ -488,11 +504,8 @@ export function createPetRuntimeProjectionFromPreferences(
   });
 }
 
-const REST_DURATION_OVERRIDE_SLOTS = [
-  "rest-phone",
-  "rest-tiptoe",
-  "rest-popsicle",
-  "rest-looking",
+const FREE_ACTIVITY_DURATION_OVERRIDE_SLOTS = [
+  "free-activity",
 ] as const satisfies readonly PetMode[];
 
 const CLICK_FEEDBACK_DURATION_OVERRIDE_SLOTS = [
@@ -503,7 +516,7 @@ const CLICK_FEEDBACK_DURATION_OVERRIDE_SLOTS = [
 export function resolveRestDurationOverrides(
   actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
 ): Partial<Record<PetMode, number>> {
-  return REST_DURATION_OVERRIDE_SLOTS.reduce<Partial<Record<PetMode, number>>>(
+  return FREE_ACTIVITY_DURATION_OVERRIDE_SLOTS.reduce<Partial<Record<PetMode, number>>>(
     (overrides, slot) => {
       const durationMs = actionGroupSettings[slot]?.durationMs;
 

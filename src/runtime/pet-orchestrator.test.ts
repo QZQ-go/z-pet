@@ -15,10 +15,10 @@ const USER_TEMPLATE = {
 
 describe('createPetOrchestrator', () => {
 	it('uses a concrete group selection for one transition without replacing slot preferences', () => {
-		const orchestrator = createPetOrchestrator({ initialMode: 'idle', selectedAppliedActionIds: { 'rest-phone': 'smug-tilt' } });
-		expect(orchestrator.handleIntent({ type: 'play-action-group', target: 'rest-phone', appliedActionId: 'expression-angry-pop' }).appliedAction?.reviewActionId).toBe('expression-angry-pop');
+		const orchestrator = createPetOrchestrator({ initialMode: 'idle', selectedAppliedActionIds: { 'free-activity': 'smug-tilt' } });
+		expect(orchestrator.handleIntent({ type: 'play-action-group', target: 'free-activity', appliedActionId: 'expression-angry-pop' }).appliedAction?.reviewActionId).toBe('expression-angry-pop');
 		orchestrator.handleIntent({ type: 'scheduler-return' });
-		expect(orchestrator.handleIntent({ type: 'play-action-group', target: 'rest-phone' }).appliedAction?.reviewActionId).toBe('smug-tilt');
+		expect(orchestrator.handleIntent({ type: 'play-action-group', target: 'free-activity' }).appliedAction?.reviewActionId).toBe('smug-tilt');
 	});
 
 	it('exposes the current applied action when booting directly into an applied mode', () => {
@@ -90,11 +90,11 @@ describe('createPetOrchestrator', () => {
     expect(orchestrator.getMode()).toBe('working');
   });
 
-  it('toggles rest modes to working on user toggle intent', () => {
-    const orchestrator = createPetOrchestrator({ initialMode: 'rest-phone' });
+  it('toggles free activity mode to working on user toggle intent', () => {
+    const orchestrator = createPetOrchestrator({ initialMode: 'free-activity' });
 
 		expect(orchestrator.handleIntent({ type: 'toggle-working' })).toEqual({
-			from: 'rest-phone',
+			from: 'free-activity',
 			to: 'working',
 			visualSlot: 'working',
 			animateFlip: true,
@@ -107,30 +107,33 @@ describe('createPetOrchestrator', () => {
     expect(orchestrator.getMode()).toBe('working');
   });
 
-  it('enters the requested rest mode and remembers idle return', () => {
+  it('enters free activity and remembers idle return', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
 
-    expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-tiptoe' })).toEqual({
+    expect(orchestrator.handleIntent({ type: 'scheduler-enter-free-activity' })).toEqual({
       from: 'idle',
-      to: 'rest-tiptoe',
-      visualSlot: 'rest-tiptoe',
+      to: 'free-activity',
+      visualSlot: 'free-activity',
       animateFlip: true,
       returnTo: 'idle',
-		appliedAction: expect.objectContaining({
-			reviewActionId: 'expression-pop',
-				label: '弹起回落',
+      appliedAction: expect.objectContaining({
+			reviewActionId: 'expression-angry-pop',
+				label: '强力回弹',
 		}),
     });
-    expect(orchestrator.getMode()).toBe('rest-tiptoe');
+    expect(orchestrator.getMode()).toBe('free-activity');
   });
 
-  it('supports the new popsicle rest pose in the scheduler cycle', () => {
-    const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
+  it('uses the selected free activity template for a scheduler cycle', () => {
+    const orchestrator = createPetOrchestrator({
+      initialMode: 'idle',
+      selectedAppliedActionIds: { 'free-activity': 'sleepy-float' },
+    });
 
-		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-popsicle' })).toEqual({
+		expect(orchestrator.handleIntent({ type: 'scheduler-enter-free-activity' })).toEqual({
 			from: 'idle',
-			to: 'rest-popsicle',
-			visualSlot: 'rest-popsicle',
+			to: 'free-activity',
+			visualSlot: 'free-activity',
 			animateFlip: true,
 			returnTo: 'idle',
 			appliedAction: expect.objectContaining({
@@ -138,16 +141,16 @@ describe('createPetOrchestrator', () => {
 				label: '昏昏漂浮',
 			}),
 		});
-    expect(orchestrator.getMode()).toBe('rest-popsicle');
+    expect(orchestrator.getMode()).toBe('free-activity');
   });
 
-  it('anchors temporary rest behavior to the idle mainline state', () => {
+  it('anchors temporary free activity behavior to the idle mainline state', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'working' });
 
-		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-phone' })).toEqual({
+		expect(orchestrator.handleIntent({ type: 'scheduler-enter-free-activity' })).toEqual({
 			from: 'working',
-			to: 'rest-phone',
-			visualSlot: 'rest-phone',
+			to: 'free-activity',
+			visualSlot: 'free-activity',
 			animateFlip: true,
 			returnTo: 'idle',
 			appliedAction: expect.objectContaining({
@@ -155,16 +158,16 @@ describe('createPetOrchestrator', () => {
 				label: '强力回弹',
 			}),
 		});
-    expect(orchestrator.getMode()).toBe('rest-phone');
+    expect(orchestrator.getMode()).toBe('free-activity');
   });
 
-  it('returns to idle when the scheduler requests return from a temporary rest state', () => {
+  it('returns to idle when the scheduler requests return from free activity', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'working' });
 
-    orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-phone' });
+    orchestrator.handleIntent({ type: 'scheduler-enter-free-activity' });
 
 			expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
-				from: 'rest-phone',
+				from: 'free-activity',
 				to: 'idle',
 				visualSlot: 'idle',
 				animateFlip: true,
@@ -175,10 +178,10 @@ describe('createPetOrchestrator', () => {
   });
 
   it('returns to idle when no remembered return target exists', () => {
-    const orchestrator = createPetOrchestrator({ initialMode: 'rest-phone' });
+    const orchestrator = createPetOrchestrator({ initialMode: 'free-activity' });
 
 		expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
-			from: 'rest-phone',
+			from: 'free-activity',
 			to: 'idle',
 			visualSlot: 'idle',
 			animateFlip: true,
@@ -189,10 +192,10 @@ describe('createPetOrchestrator', () => {
   });
 
   it('enters a head-pat feedback pose and remembers the idle mainline state', () => {
-    const orchestrator = createPetOrchestrator({ initialMode: 'rest-popsicle' });
+    const orchestrator = createPetOrchestrator({ initialMode: 'free-activity' });
 
     expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-head-pat' })).toEqual({
-      from: 'rest-popsicle',
+      from: 'free-activity',
       to: 'feedback-head-pat',
       visualSlot: 'feedback-head-pat',
       animateFlip: true,
@@ -288,22 +291,22 @@ describe('createPetOrchestrator', () => {
 	it('adapts a selected cross-slot template when entering a free-activity mode', () => {
 		const orchestrator = createPetOrchestrator({
 			initialMode: 'idle',
-			selectedAppliedActionIds: { 'rest-phone': 'expression-angry-pop' },
+			selectedAppliedActionIds: { 'free-activity': 'expression-angry-pop' },
 		});
 
-		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-phone' })).toEqual({
+		expect(orchestrator.handleIntent({ type: 'scheduler-enter-free-activity' })).toEqual({
 			from: 'idle',
-			to: 'rest-phone',
-			visualSlot: 'rest-phone',
+			to: 'free-activity',
+			visualSlot: 'free-activity',
 			animateFlip: true,
 			returnTo: 'idle',
 			appliedAction: expect.objectContaining({
 				reviewActionId: 'expression-angry-pop',
-				mode: 'rest-phone',
+				mode: 'free-activity',
 				label: '强力回弹',
 			}),
 		});
-		expect(orchestrator.getMode()).toBe('rest-phone');
+		expect(orchestrator.getMode()).toBe('free-activity');
 	});
 
 	it('adapts non-rest selected templates through the runtime template adapter', () => {

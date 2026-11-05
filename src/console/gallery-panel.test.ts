@@ -363,22 +363,22 @@ describe("gallery-panel", () => {
 
 		// 切到「全部图片」后用户 + 系统卡片同时出现。
 		switchGallerySource(root, "all");
-		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 1-19 / 19 项");
-		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(19);
-		expect(root.querySelectorAll("[data-gallery-caption]")).toHaveLength(19);
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 1-15 / 15 项");
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(15);
+		expect(root.querySelectorAll("[data-gallery-caption]")).toHaveLength(15);
 		expect(root.querySelectorAll('[data-gallery-origin="user"]')).toHaveLength(
 			1,
 		);
 		expect(
 			root.querySelectorAll('[data-gallery-origin="system"]'),
-		).toHaveLength(18);
+		).toHaveLength(14);
 		const systemLockBadges = root.querySelectorAll(
 			'[data-gallery-origin="system"] [data-gallery-lock-badge]',
 		);
 		expect(root.querySelectorAll("[data-gallery-system-badge]")).toHaveLength(
 			0,
 		);
-		expect(systemLockBadges).toHaveLength(18);
+		expect(systemLockBadges).toHaveLength(14);
 		expect(systemLockBadges[0]?.textContent).toBe("系统");
 		expect(systemLockBadges[0]?.hasAttribute("title")).toBe(false);
 		expect(
@@ -387,7 +387,7 @@ describe("gallery-panel", () => {
 			)?.textContent,
 		).toBe("系统内置图片，不能删除");
 		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(
-			19,
+			15,
 		);
 		const idleMenuTrigger = root.querySelector<HTMLButtonElement>(
 			'[data-gallery-menu-trigger="idle"]',
@@ -401,7 +401,7 @@ describe("gallery-panel", () => {
 		expect(idleMenuTrigger?.classList.contains("pet-ui-menu-trigger")).toBe(true);
 		expect(userMenuTrigger?.classList.contains("pet-ui-menu-trigger")).toBe(true);
 		expect(root.querySelectorAll("[data-gallery-preview-open]")).toHaveLength(
-			19,
+			15,
 		);
 		expect(
 			root.querySelectorAll(".pet-gallery-card__preview-hint"),
@@ -673,8 +673,8 @@ describe("gallery-panel", () => {
 
 		expect(
 			root.querySelectorAll('[data-gallery-origin="system"]'),
-		).toHaveLength(19);
-		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(19);
+		).toHaveLength(16);
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(16);
 		expect(
 			root.querySelector(
 				'[data-gallery-preview-open="bundled-greeting-phone-call"]',
@@ -690,7 +690,7 @@ describe("gallery-panel", () => {
 				'[data-gallery-action="delete"][data-gallery-item-id="bundled-greeting-phone-call"]',
 			),
 		).toBeNull();
-		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(19);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(16);
 		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(0);
 		expect(
 			root.querySelector<HTMLImageElement>(
@@ -717,7 +717,7 @@ describe("gallery-panel", () => {
 					id: "bundled-xiaoz-rest-phone",
 					title: "小Z（休息态-玩手机）",
 					description: "系统内置小 Z 素材。",
-					src: DEFAULT_BUNDLED_PET_ASSET_SOURCES["rest-phone"],
+					src: DEFAULT_BUNDLED_PET_ASSET_SOURCES["free-activity"],
 				},
 				{
 					id: "bundled-xiaoz-rest-phone-2",
@@ -732,7 +732,7 @@ describe("gallery-panel", () => {
 		switchGallerySource(root, "all");
 
 		expect(
-			root.querySelector('[data-gallery-preview-open="rest-phone"]'),
+			root.querySelector('[data-gallery-preview-open="default-suite-system-free-activity"]'),
 		).not.toBeNull();
 		expect(
 			root.querySelector('[data-gallery-preview-open="bundled-xiaoz-rest-phone"]'),
@@ -740,8 +740,8 @@ describe("gallery-panel", () => {
 		expect(
 			root.querySelector('[data-gallery-preview-open="bundled-xiaoz-rest-phone-2"]'),
 		).not.toBeNull();
-		expect(root.querySelectorAll('[data-gallery-origin="system"]')).toHaveLength(19);
-		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(19);
+		expect(root.querySelectorAll('[data-gallery-origin="system"]')).toHaveLength(16);
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(16);
 	});
 
 	it("dismisses an open gallery menu on outside click and Escape", async () => {
@@ -1181,7 +1181,7 @@ describe("gallery-panel", () => {
 			root.querySelectorAll(
 				'[data-gallery-card][data-gallery-origin="system"]',
 			),
-		).toHaveLength(18);
+		).toHaveLength(14);
 		expect(root.querySelector("[data-gallery-delete]")).toBeNull();
 
 		const uploadedItemId = uploadedUserItems[0]?.id;
@@ -2069,7 +2069,7 @@ describe("gallery-panel", () => {
 								id: "rest-phone",
 								name: "手机动作",
 								stateGroupId: "free-activity",
-								visualSlot: "rest-phone",
+								visualSlot: "free-activity",
 								assetRef: {
 									type: "user",
 									assetId: "user:gallery-27",
@@ -2370,7 +2370,7 @@ describe("gallery-panel", () => {
 			?.click();
 
 		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(0);
-		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(18);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(14);
 		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toContain("系统素材");
 		expect(
 			root.querySelector<HTMLSelectElement>("[data-gallery-source-filter]")?.value,
@@ -2386,7 +2386,7 @@ describe("gallery-panel", () => {
 
 		switchGallerySource(root, "all");
 
-		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(19);
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(15);
 		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toContain("全部图片");
 		expect(document.activeElement).toBe(
 			root.querySelector("[data-gallery-source-filter-menu] [data-select-menu-trigger]"),

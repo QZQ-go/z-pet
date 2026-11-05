@@ -20,10 +20,7 @@ function createTestAppearance() {
 	return createDefaultPetAppearanceConfig({
 		idle: "/pet-idle.webp",
 		working: "/pet-working.webp",
-		"rest-phone": "/pet-rest-phone.webp",
-		"rest-tiptoe": "/pet-rest-tiptoe.webp",
-		"rest-popsicle": "/pet-rest-popsicle.webp",
-		"rest-looking": "/pet-rest-looking.webp",
+		"free-activity": "/pet-rest-phone.webp",
 		"feedback-head-pat": "/pet-feedback-head-pat.webp",
 		"feedback-shy": "/pet-feedback-shy.webp",
 		"feedback-phone-call": "/pet-feedback-phone-call.webp",

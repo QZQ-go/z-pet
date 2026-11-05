@@ -375,7 +375,7 @@ resolver 替换之后的实际素材是否可用。
 当前状态组由 `PetActionEditorStateGroupId` 表达：
 
 - `idle`：静息 fallback anchor，系统保护，不允许删除。
-- `free-activity`：空闲后由 scheduler 触发的自由活动动作组，例如 `rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking`。
+- `free-activity`：空闲后由 scheduler 触发的自由活动 state group；`rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking` 是仍可识别的稳定 legacy opaque action-group ID，不是 visual slot。
 - `user-feedback`：点击或菜单触发的反馈动作组，例如 `feedback-head-pat`、`feedback-shy`、`feedback-phone-call`。
 - `expression`：LLM / AI intent 受控触发的表情动作组，例如 `expression-*`。
 - `working`：外部工作信号或控制面切换的工作展示动作组。
@@ -387,8 +387,8 @@ resolver 替换之后的实际素材是否可用。
 runtime 消费的不是原始 UI 卡片，而是 `src/pet-app/runtime-projection.ts` 生成的投影：
 
 - `actionGroups`：所有当前可用动作组，供 `play-action-group` 与 trigger binding 解析。
-- `freeActivityActionGroups`：状态组为 `free-activity` 的动作组池，供 scheduler rest target candidates 使用。
-- `availableActionGroupModes`：当前动作组可覆盖的 visual slots；当当前模式不再可用时 runtime 会回到 `idle`。
+- `freeActivityActionGroups`：状态组为 `free-activity` 的动作组池，供 scheduler 选择具体 action-group ID。
+- `availableActionGroupModes`：保留的 runtime projection 字段名，值是可执行的 canonical runtime states（自由活动值为 `free-activity`），不是 visual slot 或 action-group ID 列表；当当前状态不再可用时 runtime 会回到 `idle`。
 - `selectedAppliedActionIds`：按 slot 投影给 orchestrator，用于选择 runtime applied action。
 - `triggerBindings`：把 `pet-click.*`、`context-menu.feedback`、`scheduler.free-activity`、`ai.action.*` 与 `ai.expression.*` 映射到具体动作组或禁用态。
 

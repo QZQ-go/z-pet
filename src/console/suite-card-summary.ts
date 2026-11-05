@@ -39,19 +39,13 @@ export interface PetSuiteCardSummary {
 export const PET_SUITE_CARD_CORE_APPEARANCE_SLOTS = [
 	"idle",
 	"working",
-	"rest-phone",
-	"rest-tiptoe",
-	"rest-popsicle",
-	"rest-looking",
+	"free-activity",
 ] as const satisfies readonly PetVisualSlot[];
 
 const CORE_SLOT_LABELS = {
 	idle: "idle",
 	working: "working",
-	"rest-phone": "rest-phone",
-	"rest-tiptoe": "rest-tiptoe",
-	"rest-popsicle": "rest-popsicle",
-	"rest-looking": "rest-looking",
+	"free-activity": "自由活动",
 } as const satisfies Record<(typeof PET_SUITE_CARD_CORE_APPEARANCE_SLOTS)[number], string>;
 
 export function projectPetSuiteCardSummary({

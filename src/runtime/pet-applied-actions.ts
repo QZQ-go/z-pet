@@ -54,10 +54,7 @@ export type AdaptAppliedPetActionResult =
 const DEFAULT_APPLIED_ACTION_ID_BY_MODE: Record<PetMode, string | null> = {
 	idle: 'soft-breath',
 	working: 'expression-angry-pop',
-	'rest-looking': 'expression-singing-pop',
-	'rest-phone': 'expression-angry-pop',
-	'rest-tiptoe': 'expression-pop',
-	'rest-popsicle': 'sleepy-float',
+	'free-activity': 'expression-angry-pop',
 	'feedback-head-pat': 'happy-sway',
 	'feedback-shy': 'smug-tilt',
 	'feedback-phone-call': 'expression-pop',
@@ -75,9 +72,7 @@ const DEFAULT_APPLIED_ACTION_ID_BY_MODE: Record<PetMode, string | null> = {
 /** A representative template may be shared by slots with the same motion semantics. */
 const SHARED_APPLIED_ACTION_IDS_BY_MODE: Partial<Record<PetMode, readonly string[]>> = {
 	working: ['expression-angry-pop'],
-	'rest-phone': ['expression-angry-pop'],
-	'rest-tiptoe': ['expression-pop'],
-	'rest-looking': ['expression-singing-pop'],
+	'free-activity': ['expression-angry-pop', 'expression-pop', 'expression-singing-pop', 'sleepy-float'],
 	'feedback-shy': ['expression-angry-pop'],
 	'feedback-head-pat': ['expression-pop'],
 	'feedback-phone-call': ['expression-pop'],

@@ -20,9 +20,63 @@ describe("pet-action-editor-model", () => {
 	it("resolves actionEditor action group ids to canonical definitions", () => {
 		expect(getPetActionEditorActionGroupDefinition("rest-phone")).toMatchObject({
 			id: "rest-phone",
-			visualSlot: "rest-phone",
+			visualSlot: "free-activity",
 			behaviorState: "free-activity",
 		});
+	});
+
+	it("uses stored author display metadata for built-in and created groups", () => {
+		const model = createDesktopPetActionEditorModel({
+			appearanceSources: {},
+			actionGroupSettings: {},
+			actionGroups: [
+				{
+					id: "idle",
+					stateGroupId: "idle",
+					visualSlot: "idle",
+					durationMs: 5000,
+					selectedAppliedActionId: null,
+				},
+				{
+					id: "rest-phone",
+					name: "猫咪理毛",
+					description: "用爪子整理脸侧的毛。",
+					stateGroupId: "free-activity",
+					visualSlot: "free-activity",
+					durationMs: 5000,
+					selectedAppliedActionId: null,
+				},
+				{
+					id: "cat-stretch",
+					name: "伸懒腰",
+					description: "趴低前身，再缓缓抬起。",
+					stateGroupId: "free-activity",
+					visualSlot: "free-activity",
+					durationMs: 5000,
+					selectedAppliedActionId: null,
+				},
+			],
+		});
+
+		expect(model.actionGroups.find((group) => group.id === "rest-phone")?.definition)
+			.toMatchObject({ name: "猫咪理毛", description: "用爪子整理脸侧的毛。" });
+		expect(model.actionGroups.find((group) => group.id === "cat-stretch")?.definition)
+			.toMatchObject({ name: "伸懒腰", description: "趴低前身，再缓缓抬起。" });
+	});
+
+	it("gives unnamed free-activity groups stable neutral display names", () => {
+		const model = createDesktopPetActionEditorModel({
+			appearanceSources: {},
+			actionGroupSettings: {},
+			actionGroups: [
+				{ id: "idle", stateGroupId: "idle", visualSlot: "idle", durationMs: 5000, selectedAppliedActionId: null },
+				{ id: "rest-phone", stateGroupId: "free-activity", visualSlot: "free-activity", durationMs: 5000, selectedAppliedActionId: null },
+				{ id: "rest-looking", stateGroupId: "free-activity", visualSlot: "free-activity", durationMs: 5000, selectedAppliedActionId: null },
+			],
+		});
+
+		expect(model.actionGroups.filter((group) => group.summary.stateGroupId === "free-activity").map((group) => group.definition.name))
+			.toEqual(["随机动作组 1", "随机动作组 2"]);
 	});
 
 	function getActionGroup(
@@ -36,7 +90,9 @@ describe("pet-action-editor-model", () => {
 			appearanceSources: {},
 			actionGroupSettings,
 		});
-		const actionGroup = model.actionGroups.find((group) => group.slot === slot);
+		const actionGroup = model.actionGroups.find(
+			(group) => group.id === slot || group.slot === slot,
+		);
 
 		expect(actionGroup).toBeDefined();
 
@@ -89,9 +145,9 @@ describe("pet-action-editor-model", () => {
 
 		expect(model.actionGroups.map((group) => group.slot)).toEqual([
 			"idle",
-			"rest-phone",
-			"rest-tiptoe",
-			"rest-popsicle",
+			"free-activity",
+			"free-activity",
+			"free-activity",
 			"feedback-head-pat",
 			"feedback-shy",
 			"feedback-phone-call",
@@ -164,7 +220,7 @@ describe("pet-action-editor-model", () => {
 				id: "user-rest-1",
 				name: "摸鱼伸展",
 				stateGroupId: "free-activity",
-				visualSlot: "rest-phone",
+				visualSlot: "free-activity",
 				imageSrc: "data:image/png;base64,custom-rest",
 				durationMs: 6400,
 				selectedAppliedActionId: null,
@@ -226,7 +282,7 @@ describe("pet-action-editor-model", () => {
 				{
 					id: "user-rest-1",
 					stateGroupId: "free-activity",
-					visualSlot: "rest-phone",
+					visualSlot: "free-activity",
 					durationMs: 6400,
 					selectedAppliedActionId: null,
 				},
@@ -256,7 +312,7 @@ describe("pet-action-editor-model", () => {
 			{
 				id: "user-rest-policy",
 				stateGroupId: "free-activity",
-				visualSlot: "rest-phone",
+				visualSlot: "free-activity",
 				durationMs: 6400,
 				selectedAppliedActionId: null,
 			},
@@ -307,7 +363,7 @@ describe("pet-action-editor-model", () => {
 					id: "user-rest-1",
 					name: "摸鱼伸展",
 					stateGroupId: "free-activity",
-					visualSlot: "rest-phone",
+					visualSlot: "free-activity",
 					durationMs: 6400,
 					selectedAppliedActionId: null,
 				},
@@ -339,7 +395,7 @@ describe("pet-action-editor-model", () => {
 				id: "user-rest-phone-panic",
 				name: "慌乱摸鱼",
 				stateGroupId: "free-activity",
-				visualSlot: "rest-phone",
+				visualSlot: "free-activity",
 				durationMs: 7000,
 				selectedAppliedActionId: "expression-angry-pop",
 			},
@@ -352,7 +408,7 @@ describe("pet-action-editor-model", () => {
 
 		expect(createdGroup).toMatchObject({
 			source: "user",
-			slot: "rest-phone",
+			slot: "free-activity",
 			editable: {
 				selectedAppliedActionId: "expression-angry-pop",
 			},
@@ -387,7 +443,7 @@ describe("pet-action-editor-model", () => {
 			{
 				id: "user-rest-2",
 				stateGroupId: "free-activity",
-				visualSlot: "rest-phone",
+				visualSlot: "free-activity",
 				durationMs: 6400,
 				selectedAppliedActionId: null,
 			},
@@ -435,14 +491,14 @@ describe("pet-action-editor-model", () => {
 
 	it("separates canonical definition, editable projection, and derived summary", () => {
 		const group = getActionGroupById("rest-phone", {
-			"rest-phone": { durationMs: 6500, selectedAppliedActionId: null },
+			"free-activity": { durationMs: 6500, selectedAppliedActionId: null },
 		});
 
 		expect(group).toMatchObject({
 			id: "rest-phone",
 			definition: {
 				id: "rest-phone",
-				visualSlot: "rest-phone",
+				visualSlot: "free-activity",
 				behaviorState: "free-activity",
 			},
 			editable: {
@@ -506,14 +562,14 @@ describe("pet-action-editor-model", () => {
 		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {
 				idle: "data:image/png;base64,idle",
-				"rest-phone": "data:image/png;base64,phone",
+				"free-activity": "data:image/png;base64,phone",
 			},
 			actionGroupSettings: {
-				"rest-phone": { durationMs: 6500, selectedAppliedActionId: null },
+				"free-activity": { durationMs: 6500, selectedAppliedActionId: null },
 			},
 		});
 		const restPhone = model.actionGroups.find(
-			(group) => group.slot === "rest-phone",
+			(group) => group.id === "rest-phone",
 		);
 		const idle = model.actionGroups.find((group) => group.slot === "idle");
 
@@ -545,7 +601,7 @@ describe("pet-action-editor-model", () => {
 	it("projects legacy built-in single images as read-only material pools", () => {
 		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {
-				"rest-phone": "data:image/png;base64,phone",
+				"free-activity": "data:image/png;base64,phone",
 			},
 			actionGroupSettings: {},
 		});
@@ -560,7 +616,7 @@ describe("pet-action-editor-model", () => {
 				assetRef: null,
 				src: "data:image/png;base64,phone",
 				enabled: true,
-				label: "手机动作组",
+			label: "随机动作组 1",
 				isLegacySingleMaterial: true,
 			},
 			enabledMaterials: [
@@ -569,7 +625,7 @@ describe("pet-action-editor-model", () => {
 					assetRef: null,
 					src: "data:image/png;base64,phone",
 					enabled: true,
-					label: "手机动作组",
+					label: "随机动作组 1",
 					isLegacySingleMaterial: true,
 				},
 			],
@@ -579,7 +635,7 @@ describe("pet-action-editor-model", () => {
 					assetRef: null,
 					src: "data:image/png;base64,phone",
 					enabled: true,
-					label: "手机动作组",
+					label: "随机动作组 1",
 					isLegacySingleMaterial: true,
 				},
 			],
@@ -650,7 +706,7 @@ describe("pet-action-editor-model", () => {
 				id: "user-rest-material",
 				name: "摸鱼伸展",
 				stateGroupId: "free-activity",
-				visualSlot: "rest-phone",
+				visualSlot: "free-activity",
 				assetRef: { type: "user", assetId: "gallery/rest-phone" },
 				imageSrc: " data:image/png;base64,user-rest ",
 				durationMs: 6400,
@@ -701,7 +757,7 @@ describe("pet-action-editor-model", () => {
 			actionGroupSettings: {},
 		});
 		const restPhone = model.actionGroups.find(
-			(group) => group.slot === "rest-phone",
+			(group) => group.id === "rest-phone",
 		);
 		const working = model.actionGroups.find(
 			(group) => group.slot === "working",
@@ -727,9 +783,30 @@ describe("pet-action-editor-model", () => {
 		});
 		expect(restPhone?.summary.templateCandidateGroups).toEqual([
 			{
+				scope: "slot-local",
+				label: "当前动作组模板",
+				options: [
+					{
+						id: "sleepy-float",
+						label: "昏昏漂浮",
+						baseSlot: "free-activity",
+					},
+				],
+			},
+			{
 				scope: "shared-representative",
 				label: "共享代表模板",
 				options: [
+					{
+						id: "expression-pop",
+						label: "弹起回落",
+						baseSlot: "expression",
+					},
+					{
+						id: "expression-singing-pop",
+						label: "探头显现",
+						baseSlot: "expression-singing",
+					},
 					{
 						id: "expression-angry-pop",
 						label: "强力回弹",
@@ -740,13 +817,33 @@ describe("pet-action-editor-model", () => {
 			{
 				scope: "cross-slot",
 				label: "其他动作组模板",
-				options: expect.arrayContaining([
+				options: [
 					{
 						id: "soft-breath",
 						label: "静息",
 						baseSlot: "idle",
 					},
-				]),
+					{
+						id: "happy-sway",
+						label: "快乐摇摆",
+						baseSlot: "feedback-head-pat",
+					},
+					{
+						id: "smug-tilt",
+						label: "轻轻歪头",
+						baseSlot: "feedback-shy",
+					},
+					{
+						id: "notice-loop",
+						label: "轻快回应",
+						baseSlot: "feedback-head-pat",
+					},
+					{
+						id: "thinking-tilt",
+						label: "思考歪头",
+						baseSlot: "feedback-thinking",
+					},
+				],
 			},
 		]);
 
@@ -840,7 +937,7 @@ describe("pet-action-editor-model", () => {
 			actionGroupSettings: {},
 		});
 		const restPhone = model.actionGroups.find(
-			(group) => group.slot === "rest-phone",
+			(group) => group.id === "rest-phone",
 		);
 
 		expect(restPhone).toMatchObject({
@@ -877,16 +974,16 @@ describe("pet-action-editor-model", () => {
 			(group) => group.slot === "feedback-shy",
 		);
 		const tiptoeGroup = model.actionGroups.find(
-			(group) => group.slot === "rest-tiptoe",
+			(group) => group.id === "rest-tiptoe",
 		);
 
 			expect(tiptoeGroup).toMatchObject({
 			editable: {
-				selectedAppliedActionId: "expression-pop",
+				selectedAppliedActionId: "expression-angry-pop",
 			},
 				summary: {
-					runtimeActionSummary: "当前模板：弹起回落",
-					selectedAppliedActionLabel: "弹起回落",
+				runtimeActionSummary: "当前模板：强力回弹",
+				selectedAppliedActionLabel: "强力回弹",
 					selectedTemplatePlaybackType: "once",
 					selectedTemplatePlaybackLabel: "单次播放",
 					previewRuntimePlaybackType: "once",
@@ -926,7 +1023,7 @@ describe("pet-action-editor-model", () => {
 		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {},
 			actionGroupSettings: {
-				"rest-tiptoe": {
+				"free-activity": {
 					durationMs: 5000,
 					selectedAppliedActionId: "expression-pop",
 				},
@@ -947,7 +1044,7 @@ describe("pet-action-editor-model", () => {
 		};
 		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {}, actionGroupSettings: {
-				"rest-phone": { durationMs: 5000, selectedAppliedActionId: template.id },
+				"free-activity": { durationMs: 5000, selectedAppliedActionId: template.id },
 				working: { durationMs: 5000, selectedAppliedActionId: "expression-angry-pop" },
 			}, actionTemplates: [template],
 		});

@@ -426,13 +426,13 @@ describe('pet-runtime-renderer', () => {
 				src: `/${slot}.png`,
 				hitTestSrc: `/${slot}.png`,
 			}),
-			getCurrentMode: () => 'rest-tiptoe',
+			getCurrentMode: () => 'free-activity',
 			resolveLivePlaybackMode: resolveTestLivePlaybackMode,
 		});
 
 		renderer.render({
-			mode: 'rest-tiptoe',
-			visualSlot: 'rest-tiptoe',
+			mode: 'free-activity',
+			visualSlot: 'free-activity',
 			animateFlip: false,
 			from: 'idle',
 		});
@@ -456,8 +456,8 @@ describe('pet-runtime-renderer', () => {
 		const backFaceSetAttribute = vi.spyOn(harness.backFace, 'setAttribute');
 
 		renderer.render({
-			mode: 'rest-tiptoe',
-			visualSlot: 'rest-tiptoe',
+			mode: 'free-activity',
+			visualSlot: 'free-activity',
 			animateFlip: false,
 			from: 'idle',
 		});
@@ -535,7 +535,7 @@ describe('pet-runtime-renderer', () => {
 			},
 		});
 
-		let currentMode: 'idle' | 'rest-tiptoe' = 'rest-tiptoe';
+		let currentMode: 'idle' | 'free-activity' = 'free-activity';
 		const renderer = createPetRuntimeRenderer({
 			stage: harness.stage,
 			card: harness.card,
@@ -553,8 +553,8 @@ describe('pet-runtime-renderer', () => {
 		});
 
 		renderer.render({
-			mode: 'rest-tiptoe',
-			visualSlot: 'rest-tiptoe',
+			mode: 'free-activity',
+			visualSlot: 'free-activity',
 			animateFlip: true,
 			from: 'idle',
 		});
@@ -566,7 +566,7 @@ describe('pet-runtime-renderer', () => {
 			mode: 'idle',
 			visualSlot: 'idle',
 			animateFlip: true,
-			from: 'rest-tiptoe',
+			from: 'free-activity',
 		});
 
 		expect(frontSrcAssignments).toEqual(['/idle.png']);
@@ -598,7 +598,7 @@ describe('pet-runtime-renderer', () => {
 			},
 		});
 
-		let currentMode: 'idle' | 'rest-looking' = 'rest-looking';
+		let currentMode: 'idle' | 'free-activity' = 'free-activity';
 		const renderer = createPetRuntimeRenderer({
 			stage: harness.stage,
 			card: harness.card,
@@ -616,8 +616,8 @@ describe('pet-runtime-renderer', () => {
 		});
 
 		renderer.render({
-			mode: 'rest-looking',
-			visualSlot: 'rest-looking',
+			mode: 'free-activity',
+			visualSlot: 'free-activity',
 			animateFlip: true,
 			from: 'idle',
 		});
@@ -629,7 +629,7 @@ describe('pet-runtime-renderer', () => {
 			mode: 'idle',
 			visualSlot: 'idle',
 			animateFlip: true,
-			from: 'rest-looking',
+			from: 'free-activity',
 		});
 
 		expect(backSrcAssignments).toEqual(['/idle.png']);

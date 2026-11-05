@@ -1,254 +1,114 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
+import { DEFAULT_PET_SCHEDULER_CONFIG, PET_REST_DURATION_MS } from './pet-runtime-contract';
 import { createPetScheduler } from './pet-scheduler';
 
-describe('createPetScheduler', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
+const candidates = ['group-a', 'group-b', 'group-c', 'group-d', 'group-e']
+	.map((actionGroupId) => ({ actionGroupId }));
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+describe('createPetScheduler free-activity cycle', () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
 
-  it('requests rest after the jittered idle delay and preserves the random rest target selection', () => {
-    const onIntent = vi.fn();
-    const scheduler = createPetScheduler({
-      getMode: () => 'idle',
-      isEligibleForRest: () => true,
-      onIntent,
-      random: vi.fn()
-        .mockReturnValueOnce(0)
-        .mockReturnValueOnce(0.7),
-    });
+	it('safely does nothing when there are no runnable candidates', () => {
+		const onIntent = vi.fn();
+		const scheduler = createPetScheduler({
+			getMode: () => 'idle',
+			isEligibleForFreeActivity: () => true,
+			freeActivityCandidates: [],
+			onIntent,
+		});
 
-    scheduler.refresh();
+		scheduler.refresh();
+		vi.advanceTimersByTime(DEFAULT_PET_SCHEDULER_CONFIG.freeActivityDelayMs + 100);
 
-    vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.idleRestDelayMs - DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs - 1);
-    expect(onIntent).not.toHaveBeenCalled();
+		expect(scheduler.requestFreeActivity()).toBe(false);
+		expect(onIntent).not.toHaveBeenCalled();
+	});
 
-    vi.advanceTimersByTime(1);
+	it('shares one shuffle bag between direct AI requests and automatic scheduling', () => {
+		const onIntent = vi.fn();
+		let mode: 'idle' | 'free-activity' = 'idle';
+		const scheduler = createPetScheduler({
+			getMode: () => mode,
+			isEligibleForFreeActivity: () => true,
+			freeActivityCandidates: candidates,
+			schedulerConfig: { freeActivityDelayMs: 0, freeActivityDelayJitterMs: 0 },
+			onIntent: (intent) => {
+				onIntent(intent);
+				mode = intent.type === 'request-enter-free-activity' ? 'free-activity' : 'idle';
+			},
+			random: () => 0,
+		});
 
-    expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-rest', target: 'rest-popsicle' });
-  });
+		const selected: string[] = [];
+		for (let index = 0; index < 5; index += 1) {
+			if (index % 2 === 0) {
+				expect(scheduler.requestFreeActivity()).toBe(true);
+			} else {
+				scheduler.refresh();
+				vi.advanceTimersByTime(0);
+			}
+			const lastCall = onIntent.mock.calls[onIntent.mock.calls.length - 1];
+			const lastIntent = lastCall?.[0];
+			expect(lastIntent?.type).toBe('request-enter-free-activity');
+			if (lastIntent?.type === 'request-enter-free-activity') selected.push(lastIntent.actionGroupId);
+			mode = 'idle';
+		}
 
-  it('does not request rest when explicit empty rest target candidates are provided', () => {
-    const onIntent = vi.fn();
-    const scheduler = createPetScheduler({
-      getMode: () => 'idle',
-      isEligibleForRest: () => true,
-      onIntent,
-      random: vi.fn(() => 0),
-      restTargetCandidates: [],
-    });
+		expect(new Set(selected.slice(0, 5))).toEqual(new Set(['group-a', 'group-b', 'group-c', 'group-d', 'group-e']));
+		expect(selected[0]).not.toBe(selected[1]);
+		expect(selected[4]).not.toBe(selected[3]);
+	});
 
-    scheduler.refresh();
+	it('does not consume a bag item when an immediate request is ineligible', () => {
+		const onIntent = vi.fn();
+		let eligible = false;
+		const scheduler = createPetScheduler({
+			getMode: () => 'idle',
+			isEligibleForFreeActivity: () => eligible,
+			freeActivityCandidates: candidates,
+			onIntent,
+			random: () => 0,
+		});
 
-    vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.idleRestDelayMs + DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs);
+		expect(scheduler.requestFreeActivity()).toBe(false);
+		eligible = true;
+		expect(scheduler.requestFreeActivity()).toBe(true);
+		expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-free-activity', actionGroupId: 'group-a' });
+	});
 
-    expect(onIntent).not.toHaveBeenCalled();
-  });
+	it('uses the shared free-activity duration override and ignores stale returns', () => {
+		const onIntent = vi.fn();
+		let mode: 'idle' | 'free-activity' = 'free-activity';
+		const scheduler = createPetScheduler({
+			getMode: () => mode,
+			isEligibleForFreeActivity: () => true,
+			getFreeActivityDurationOverrideMs: () => 2_500,
+			onIntent,
+			random: () => 0.5,
+		});
 
-  it('can choose the new looking rest target from the idle rest cycle', () => {
-    const onIntent = vi.fn();
-    const scheduler = createPetScheduler({
-      getMode: () => 'idle',
-      isEligibleForRest: () => true,
-      onIntent,
-      random: vi.fn()
-        .mockReturnValueOnce(0)
-        .mockReturnValueOnce(0.95),
-    });
+		scheduler.refresh();
+		vi.advanceTimersByTime(2_499);
+		expect(onIntent).not.toHaveBeenCalled();
+		mode = 'idle';
+		vi.advanceTimersByTime(10_000);
+		expect(onIntent).not.toHaveBeenCalled();
+	});
 
-    scheduler.refresh();
+	it('requests return after the default free-activity duration', () => {
+		const onIntent = vi.fn();
+		const scheduler = createPetScheduler({
+			getMode: () => 'free-activity',
+			isEligibleForFreeActivity: () => true,
+			onIntent,
+			random: () => 0.5,
+		});
 
-    vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.idleRestDelayMs - DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs);
-
-    expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-rest', target: 'rest-looking' });
-  });
-
-  it('does not choose the same rest target twice in a row', () => {
-    const onIntent = vi.fn();
-    const scheduler = createPetScheduler({
-      getMode: () => 'idle',
-      isEligibleForRest: () => true,
-      onIntent,
-      random: vi.fn()
-        .mockReturnValueOnce(0)
-        .mockReturnValueOnce(0)
-        .mockReturnValueOnce(0)
-        .mockReturnValueOnce(0),
-    });
-
-    scheduler.refresh();
-    vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.idleRestDelayMs - DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs);
-
-    scheduler.refresh();
-    vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.idleRestDelayMs - DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs);
-
-    expect(onIntent).toHaveBeenNthCalledWith(1, { type: 'request-enter-rest', target: 'rest-phone' });
-    expect(onIntent).toHaveBeenNthCalledWith(2, { type: 'request-enter-rest', target: 'rest-tiptoe' });
-  });
-
-  it('requests return after the jittered rest duration when a rest mode is active', () => {
-    const onIntent = vi.fn();
-    const scheduler = createPetScheduler({
-      getMode: () => 'rest-phone',
-      isEligibleForRest: () => true,
-      onIntent,
-      random: vi.fn(() => 1),
-    });
-
-    scheduler.refresh();
-
-    vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.restDurationMs + DEFAULT_PET_REST_CONFIG.restDurationJitterMs - 1);
-    expect(onIntent).not.toHaveBeenCalled();
-
-    vi.advanceTimersByTime(1);
-
-    expect(onIntent).toHaveBeenCalledWith({ type: 'request-return' });
-  });
-
-  it('uses a rest-mode duration override when one is provided', () => {
-    const onIntent = vi.fn();
-    const scheduler = createPetScheduler({
-      getMode: () => 'rest-phone',
-      getRestDurationOverrideMs: (mode) => (mode === 'rest-phone' ? 2_500 : undefined),
-      isEligibleForRest: () => true,
-      onIntent,
-      random: vi.fn(() => 0.5),
-    });
-
-    scheduler.refresh();
-
-    vi.advanceTimersByTime(2_499);
-    expect(onIntent).not.toHaveBeenCalled();
-
-    vi.advanceTimersByTime(1);
-
-    expect(onIntent).toHaveBeenCalledWith({ type: 'request-return' });
-  });
-
-  it('interrupts and requests return when a rest mode is active', () => {
-    const onIntent = vi.fn();
-    const scheduler = createPetScheduler({
-      getMode: () => 'rest-phone',
-      isEligibleForRest: () => true,
-      onIntent,
-      random: vi.fn(() => 0),
-    });
-
-    scheduler.refresh();
-    scheduler.interruptAndReturn();
-
-    expect(onIntent).toHaveBeenCalledWith({ type: 'request-return' });
-
-    vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.restDurationMs + DEFAULT_PET_REST_CONFIG.restDurationJitterMs);
-
-    expect(onIntent).toHaveBeenCalledTimes(1);
-  });
-
-  it('ignores a stale rest-return callback after mode changes out of rest', () => {
-    const onIntent = vi.fn();
-    let mode: 'idle' | 'working' | 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking' = 'rest-phone';
-    const scheduler = createPetScheduler({
-      getMode: () => mode,
-      isEligibleForRest: () => true,
-      onIntent,
-      random: vi.fn(() => 1),
-    });
-
-    scheduler.refresh();
-    mode = 'idle';
-
-    vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.restDurationMs + DEFAULT_PET_REST_CONFIG.restDurationJitterMs);
-
-    expect(onIntent).not.toHaveBeenCalled();
-  });
-
-  it('does not request rest while idle when the scheduler is interrupted before the timer fires', () => {
-    const onIntent = vi.fn();
-    const scheduler = createPetScheduler({
-      getMode: () => 'idle',
-      isEligibleForRest: () => true,
-      onIntent,
-      random: vi.fn(() => 0),
-    });
-
-    scheduler.refresh();
-    scheduler.interrupt();
-
-    vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.idleRestDelayMs + DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs);
-
-    expect(onIntent).not.toHaveBeenCalled();
-  });
-
-  it('keeps an updated empty rest target candidate list from falling back to defaults', () => {
-    const onIntent = vi.fn();
-    const scheduler = createPetScheduler({
-      getMode: () => 'idle',
-      isEligibleForRest: () => true,
-      onIntent,
-      random: vi.fn(() => 0),
-    });
-
-    scheduler.refresh();
-    scheduler.updateRestTargetCandidates([]);
-
-    vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.idleRestDelayMs + DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs);
-
-    expect(onIntent).not.toHaveBeenCalled();
-  });
-
-  it('rebuilds the idle timer when the scheduler config changes', () => {
-    const onIntent = vi.fn();
-    const scheduler = createPetScheduler({
-      getMode: () => 'idle',
-      isEligibleForRest: () => true,
-      onIntent,
-      random: vi.fn(() => 0),
-    });
-
-    scheduler.refresh();
-    scheduler.updateSchedulerConfig({
-      freeActivityDelayMs: 5_000,
-      freeActivityDelayJitterMs: 0,
-    });
-
-    vi.advanceTimersByTime(4_999);
-    expect(onIntent).not.toHaveBeenCalled();
-
-    vi.advanceTimersByTime(1);
-
-    expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-rest', target: 'rest-phone' });
-  });
-
-  it('exhausts the shuffle bag before redrawing the same candidate pool', () => {
-    const onIntent = vi.fn();
-    const scheduler = createPetScheduler({
-      getMode: () => 'idle',
-      isEligibleForRest: () => true,
-      onIntent,
-      random: vi.fn(() => 0),
-    });
-
-    const targets: string[] = [];
-    const tick = () => {
-      scheduler.refresh();
-      vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.idleRestDelayMs - DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs);
-      targets.push(onIntent.mock.calls[onIntent.mock.calls.length - 1]?.[0].target);
-    };
-
-    // Five draws over the four-candidate pool: the first round covers
-    // every candidate exactly once (0 draws map to phone, tiptoe,
-    // popsicle, looking in bag order), then the bag refills.
-    for (let index = 0; index < 5; index += 1) {
-      tick();
-    }
-
-    const firstRound = targets.slice(0, 4).sort();
-    expect(firstRound).toEqual(['rest-looking', 'rest-phone', 'rest-popsicle', 'rest-tiptoe']);
-    expect(new Set(firstRound).size).toBe(4);
-    expect(targets[4]).toBe('rest-phone');
-  });
+		scheduler.refresh();
+		vi.advanceTimersByTime(PET_REST_DURATION_MS - 1);
+		expect(onIntent).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(onIntent).toHaveBeenCalledWith({ type: 'request-return' });
+	});
 });

@@ -82,7 +82,7 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 				actionGroupSettings: {
 					'feedback-head-pat': { durationMs: 5000, selectedAppliedActionId: templateId },
 					'expression-crying': { durationMs: 5000, selectedAppliedActionId: templateId },
-					'rest-phone': { durationMs: 5000, selectedAppliedActionId: templateId },
+					'free-activity': { durationMs: 5000, selectedAppliedActionId: templateId },
 				},
 			}),
 			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
@@ -137,7 +137,7 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 			expect(chain.fallback).toBe('回到静息');
 		}
 		expect(new Set(freeActivity?.chains.map((chain) => chain.action.name))).toEqual(
-			new Set(['手机动作组', '踮脚动作组', '冰棍动作组']),
+			new Set(['随机动作组 1', '随机动作组 2', '随机动作组 3']),
 		);
 	});
 
@@ -211,9 +211,30 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 
 		expect(phone?.templateOptionGroups).toEqual([
 			{
+				scope: 'slot-local',
+				label: '当前动作组模板',
+				options: [
+					{
+						id: 'sleepy-float',
+						label: '昏昏漂浮',
+						baseSlot: 'free-activity',
+					},
+				],
+			},
+			{
 				scope: 'shared-representative',
 				label: '共享代表模板',
 				options: [
+					{
+						id: 'expression-pop',
+						label: '弹起回落',
+						baseSlot: 'expression',
+					},
+					{
+						id: 'expression-singing-pop',
+						label: '探头显现',
+						baseSlot: 'expression-singing',
+					},
 					{
 						id: 'expression-angry-pop',
 						label: '强力回弹',
@@ -224,13 +245,17 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 			{
 				scope: 'cross-slot',
 				label: '其他动作组模板',
-				options: expect.arrayContaining([
+				options: [
 					{
 						id: 'soft-breath',
 						label: '静息',
 						baseSlot: 'idle',
 					},
-				]),
+					{ id: 'happy-sway', label: '快乐摇摆', baseSlot: 'feedback-head-pat' },
+					{ id: 'smug-tilt', label: '轻轻歪头', baseSlot: 'feedback-shy' },
+					{ id: 'notice-loop', label: '轻快回应', baseSlot: 'feedback-head-pat' },
+					{ id: 'thinking-tilt', label: '思考歪头', baseSlot: 'feedback-thinking' },
+				],
 			},
 		]);
 	});

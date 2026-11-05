@@ -8,10 +8,7 @@ function createProjectionTestAppearance() {
 	return createDefaultPetAppearanceConfig({
 		idle: "/idle.webp",
 		working: "/working.webp",
-		"rest-phone": "/rest-phone.webp",
-		"rest-tiptoe": "/rest-tiptoe.webp",
-		"rest-popsicle": "/rest-popsicle.webp",
-		"rest-looking": "/rest-looking.webp",
+		"free-activity": "/rest-phone.webp",
 		"feedback-head-pat": "/feedback-head-pat.webp",
 		"feedback-shy": "/feedback-shy.webp",
 		"feedback-phone-call": "/feedback-phone-call.webp",

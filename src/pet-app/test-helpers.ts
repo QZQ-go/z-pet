@@ -477,10 +477,7 @@ export function createTestAppearance() {
 	return createDefaultPetAppearanceConfig({
 		idle: "/src/assets/pet-gallery-qxiaowu-idle.webp",
 		working: "/src/assets/pet-gallery-qxiaowu-working.webp",
-		"rest-phone": "/src/assets/pet-gallery-qxiaowu-rest-phone.webp",
-		"rest-tiptoe": "/src/assets/pet-gallery-qxiaowu-rest-tiptoe.webp",
-		"rest-popsicle": "/src/assets/pet-gallery-qxiaowu-rest-popsicle.webp",
-		"rest-looking": "/src/assets/pet-gallery-qxiaowu-rest-looking.webp",
+		"free-activity": "/src/assets/pet-gallery-qxiaowu-idle.webp",
 		"feedback-head-pat": "/src/assets/pet-gallery-qxiaowu-feedback-head-pat.webp",
 		"feedback-shy": "/src/assets/pet-gallery-qxiaowu-feedback-shy.webp",
 		"feedback-phone-call": "/src/assets/pet-gallery-qxiaowu-feedback-phone-call.webp",

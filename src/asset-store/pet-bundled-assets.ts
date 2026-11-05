@@ -80,10 +80,7 @@ export const DEFAULT_BUNDLED_PET_ASSET_SOURCES: Record<PetVisualSlot, string> =
 	{
 		"idle": petXiaozIdleUrl,
 		"working": petXiaozWorkingUrl,
-		"rest-phone": petXiaozRestPhoneUrl,
-		"rest-tiptoe": petXiaozRestTiptoeUrl,
-		"rest-popsicle": petXiaozRestPopsicleUrl,
-		"rest-looking": petXiaozRestLookingUrl,
+		"free-activity": petXiaozIdleUrl,
 		"feedback-head-pat": petXiaozFeedbackHeadPatUrl,
 		"feedback-shy": petXiaozFeedbackShyUrl,
 		"feedback-phone-call": petXiaozFeedbackPhoneCallUrl,

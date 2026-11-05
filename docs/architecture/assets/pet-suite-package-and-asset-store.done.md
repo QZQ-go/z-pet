@@ -192,7 +192,7 @@ my-pet/
 ```json
 {
   "format": "zpet",
-  "version": 1,
+  "version": 3,
   "metadata": {
     "id": "example-pet",
     "name": "Example Pet",
@@ -209,37 +209,75 @@ my-pet/
     "appearanceRefs": {
       "idle": { "type": "package", "assetId": "idle" }
     },
-    "actionGroups": [
-      {
-        "id": "rest-phone",
-        "stateGroupId": "free-activity",
-        "visualSlot": "rest-phone",
-        "durationMs": 5000,
-        "selectedAppliedActionId": null,
-        "assetRef": { "type": "package", "assetId": "rest-phone" }
-      }
-    ],
-    "createdActionGroups": [],
-    "removedActionEditorActionGroupIds": [],
-    "triggerBindings": {},
+    "actionGroups": {
+      "version": 2,
+      "groups": [
+        {
+          "id": "rest-phone",
+          "source": "imported",
+          "lifecycle": { "state": "active" },
+          "display": { "name": "玩手机", "description": "" },
+          "behavior": {
+            "stateGroupId": "free-activity",
+            "trigger": { "triggerRef": "scheduler.free-activity" },
+            "motion": { "selectedAppliedActionId": null },
+            "duration": { "type": "fixed", "durationMs": 5000 },
+            "returnTarget": { "type": "idle" }
+          },
+          "visual": {
+            "slotRef": "free-activity",
+            "materialPool": {
+              "materials": [
+                {
+                  "id": "mat-rest-phone",
+                  "assetRef": { "type": "package", "assetId": "rest-phone" },
+                  "enabled": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "actionRoutes": {
+      "version": 1,
+      "routes": [
+        {
+          "id": "route:scheduler.free-activity",
+          "trigger": { "token": "scheduler.free-activity" },
+          "selection": {
+            "type": "pool",
+            "actionGroupIds": ["rest-phone"],
+            "policy": "shuffle-bag",
+            "avoidImmediateRepeat": true
+          },
+          "completion": { "type": "return", "target": "idle" }
+        }
+      ]
+    },
     "galleryItems": [
       {
         "id": "gallery-idle",
         "name": "Idle",
+        "originalImageName": "idle.webp",
+        "userImageName": "idle.webp",
         "assetRef": { "type": "package", "assetId": "idle" }
       },
       {
         "id": "gallery-alt-smile",
         "name": "Alt Smile",
+        "originalImageName": "alt-smile.webp",
+        "userImageName": "alt-smile.webp",
         "assetRef": { "type": "package", "assetId": "alt-smile" }
       },
       {
         "id": "gallery-system-default",
         "name": "System Default",
+        "originalImageName": "default-pet-idle.webp",
+        "userImageName": "default-pet-idle.webp",
         "assetRef": { "type": "system", "assetId": "default-pet/idle" }
       }
     ],
-    "actionEditorActionGroupSettings": {},
     "aiPersona": {
       "name": "Example Pet"
     }
@@ -264,13 +302,13 @@ my-pet/
 }
 ```
 
-当前新导出的 portable suite 应优先写入 `schedulerConfig` 与 action group / created action group 上的 `durationMs`，不再把 suite-level `restConfig` 当作新 schema 的主入口。`restConfig` 仍允许出现在旧包或旧偏好数据中，导入时作为 migration / legacy compatibility：
+当前新导出的 portable suite 应优先写入 `schedulerConfig` 与 action group 上的 `durationMs`，不再把 suite-level `restConfig` 当作新 schema 的主入口。`free-activity` 是唯一自由活动 visual slot；`rest-phone` 等名称仅是稳定 opaque action-group / asset ID。`restConfig` 仍允许出现在旧包或旧偏好数据中，导入时作为 migration / legacy compatibility：
 
 - `schedulerConfig` 缺失时，可从旧 `restConfig.idleRestDelayMs` / `idleRestDelayJitterMs` 推导 free activity delay；
-- 旧包缺少显式 action group duration 时，`restConfig.restDurationMs` 可作为 `rest-*` 动作组 duration fallback；
+- 旧包缺少显式 action group duration 时，`restConfig.restDurationMs` 可作为 legacy `rest-*` action-group ID 的 duration fallback；
 - 新保存 / 新导出不应依赖 suite-level `restConfig.restDurationMs` 表达动作组时长。
 
-当前 v2 manifest 还支持：
+当前 v3 manifest 还支持：
 
 - `metadata`：包级公开展示信息，包括 id、name、author、version 和 description；`metadata.id` 不参与本机 namespace、覆盖或去重。
 - `actionGroups`：`version: 2` canonical action groups，可携带素材池、`durationMs`、`selectedAppliedActionId` 和 package asset refs
@@ -280,7 +318,7 @@ my-pet/
 - `aiPersona`
 - `appearanceRefs`、action group `assetRef` 和 gallery item `assetRef` 中的 `{ type: "package", assetId }`
 
-当前公开 package format 使用 `version: 2`，不会在 manifest 中输出本机 `actionGroupsV2` storage 名称。导出时从本机 suite 的 canonical `actionGroupsV2` 和 `actionRoutes` 派生公开 v2 `actionGroups`、`actionRoutes`；旧 v1 包通过独立转换入口迁移后再安装，不作为新的导出或编辑写入路径。
+当前公开 package format 使用 `version: 3`，不会在 manifest 中输出本机 `actionGroupsV2` storage 名称。导出时从本机 suite 的 canonical `actionGroupsV2`（`version: 2`）和 `actionRoutes` 派生公开 v3 `actionGroups`、`actionRoutes`；旧 v1/v2 包通过独立转换入口迁移后再安装，不作为新的导出或编辑写入路径。
 
 Manifest 中禁止出现：
 
@@ -390,9 +428,9 @@ PetVisualSlot
 
 `.zpet` authoring 入口 `ops/build-lore-zpet.mjs` 通过 `ops/load-suite-package-factory.mjs` 消费 `src/suite/pet-suite-package-factory.ts` 的 canonical system suite projection。它不再拥有独立的 action-group、trigger token 或 route 默认表；构建产物的 group id、route id、pool 选择和 V2 `triggerRef` 均来自同一套运行时模板事实。`src/suite/pet-asset-identity.ts` 规定素材身份优先级为 canonical `SuiteAssetRef` 解析结果、owner raw source、最后才是 resolved cache；raw source 与 cache 是运行时投影，不进入 portable manifest。
 
-导入时 `PetSuite.packageMetadata` 保留公开包级 id、name、author、version、description，重新导出使用这份 suite-owned metadata；本机 suite id 与 import instance id 仍独立生成。canonical V2 的 display、material id、enabled、label、weight、tags、cover 与 route graph 原样往返，只重写 package/user asset refs。导出仅从 canonical refs 找回资产 bytes，`appearanceSources`、`imageSrc` 和 `resolvedMaterialSources` 的陈旧值不能替代缺失文件，也不能写入 manifest。
+导入时 `PetSuite.packageMetadata` 保留公开包级 id、name、author、version、description，重新导出使用这份 suite-owned metadata；本机 suite id 与 import instance id 仍独立生成。当前 v3 portable manifest 中的 display、material id、enabled、label、weight、tags、cover 与 route graph 原样往返，只重写 package/user asset refs。导出仅从 canonical refs 找回资产 bytes，`appearanceSources`、`imageSrc` 和 `resolvedMaterialSources` 的陈旧值不能替代缺失文件，也不能写入 manifest。
 
-Hatch `interactionProfile` 是受 `contracts/hatch-interaction-profile.v1.json` 约束的 provenance 摘要。manifest 校验使用同一 contract 的 route、free-activity 与 forbidden-state vocabulary；未知 token、冲突或未知字段会产生 `invalid-interaction-profile` 诊断并拒绝包，不能静默降级为可信安装摘要。
+Hatch `interactionProfile` 是受 `contracts/hatch-interaction-profile.v2.json` 约束的 provenance 摘要。manifest 校验使用同一 contract 的 route、free-activity action-group ID 与 forbidden-state vocabulary；未知 token、冲突或未知字段会产生 `invalid-interaction-profile` 诊断并拒绝包，不能静默降级为可信安装摘要。
 
 桌面端图库上传会先把图片安装到 app data asset store，再把稳定 user asset 引用追加到上传开始时的目标套组。浏览器上传与历史 PNG/WebP Data URL 图库条目会在导出时嵌入包内；无法恢复的图片必须使导出明确失败，不能静默省略图库条目。
 

@@ -47,7 +47,7 @@ describe('pet-suite-package-manifest', () => {
 		expect(parsePetSuitePackageManifestJson(raw)).toBeNull();
 	});
 
-  it('parses and serializes a canonical v2 manifest with action groups and routes', () => {
+  it('parses and serializes a canonical v3 manifest with action groups and routes', () => {
     const manifest = createPetSuitePackageManifestFixture({
       metadata: {
         id: 'imported-pet',
@@ -102,24 +102,24 @@ describe('pet-suite-package-manifest', () => {
     });
   });
 
-  it('rejects v1 manifests and v2 manifests without canonical routes', () => {
-    const v2 = createPetSuitePackageManifestFixture();
+  it('rejects v2 manifests and v3 manifests without canonical routes', () => {
+    const v3 = createPetSuitePackageManifestFixture();
 
     expect(parsePetSuitePackageManifestJson(JSON.stringify({
-      ...v2,
-      version: 1,
+      ...v3,
+      version: 2,
     }))).toBeNull();
 
-    const { actionRoutes: _routes, ...suiteWithoutRoutes } = v2.suite as unknown as Record<string, unknown>;
+    const { actionRoutes: _routes, ...suiteWithoutRoutes } = v3.suite as unknown as Record<string, unknown>;
     expect(parsePetSuitePackageManifestJson(JSON.stringify({
-      ...v2,
+      ...v3,
       suite: suiteWithoutRoutes,
     }))).toBeNull();
 
     expect(parsePetSuitePackageManifestJson(JSON.stringify({
-      ...v2,
+      ...v3,
       suite: {
-        ...v2.suite,
+        ...v3.suite,
         actionRoutes: createSanitizedFixtureActionRoutes([
           createFixtureActionRoute('pet-click.body', { type: 'single', actionGroupId: 'missing-group' }, 'previous'),
         ]),
@@ -177,7 +177,7 @@ describe('pet-suite-package-manifest', () => {
     expect(manifest?.suite.aiPersona).not.toHaveProperty('memorySummary');
   });
 
-  it('converts a legacy coreTraits persona in a supported v2 manifest to free text', () => {
+  it('converts a legacy coreTraits persona in a supported v3 manifest to free text', () => {
     const v2 = createPetSuitePackageManifestFixture({ suiteName: 'Legacy Persona Pet' });
     const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
       ...v2,
@@ -361,6 +361,7 @@ describe('pet-suite-package-manifest', () => {
       null,
       { format: 'wrong', version: 2, suite: {}, assets: {} },
       { format: 'zpet', version: 1, suite: {}, assets: {} },
+      { format: 'zpet', version: 2, suite: {}, assets: {} },
       {
         ...base,
         suite: {
@@ -428,6 +429,19 @@ describe('pet-suite-package-manifest', () => {
       expect(parsePetSuitePackageManifestJson(JSON.stringify(manifest))).toBeNull();
     }
     expect(parsePetSuitePackageManifestJson('{')).toBeNull();
+  });
+
+  it('classifies v2 packages as requiring the offline upgrade path', () => {
+    const legacyManifest = {
+      ...createPetSuitePackageManifestFixture(),
+      version: 2,
+    };
+
+    expect(diagnosePetSuitePackageManifest(JSON.stringify(legacyManifest))).toEqual({
+      code: 'unsupported-version',
+      version: 2,
+    });
+    expect(parsePetSuitePackageManifestJson(JSON.stringify(legacyManifest))).toBeNull();
   });
 
   it('diagnoses refused manifests with actionable issues', () => {

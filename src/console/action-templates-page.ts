@@ -434,7 +434,7 @@ function renderPageShell(
 
 /**
  * Preview-only synthetic group id prefix. Slots without a suite action group
- * (for example `rest-looking` in the default suite) get one stable synthetic
+ * (for example a free-activity group without a matching template) get one stable synthetic
  * group per slot for the page lifetime, instead of a single mount-time
  * `action-template-preview` group shared by every template: each play request
  * resolves to a stable actionGroupId that exists in the preview projection,
@@ -519,7 +519,7 @@ function createTemplatePreviewRuntime(
 		// actions there. Template-library idle entries still need a real preview,
 		// so they borrow a temporary non-idle slot while keeping the idle asset
 		// and template motion in the resolver below.
-		const previewSlot = slot === "idle" ? "rest-phone" : slot;
+		const previewSlot = slot === "idle" ? "free-activity" : slot;
 		syntheticGroups.push(createSyntheticTemplatePreviewGroup(fallbackSource, previewSlot, actionGroupId));
 		actionGroupIdBySlot.set(slot, actionGroupId);
 	}

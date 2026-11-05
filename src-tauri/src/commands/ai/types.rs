@@ -25,10 +25,7 @@ pub(crate) const AI_CHAT_IMAGE_ATTACHMENT_MAX_BYTES: u64 = 5 * 1024 * 1024;
 pub(crate) const PET_ACTION_TOOL_ACTION_TOKENS: &[&str] = &[
     "feedback-head-pat",
     "feedback-shy",
-    "rest-phone",
-    "rest-tiptoe",
-    "rest-popsicle",
-    "rest-looking",
+    "free-activity",
     "expression",
     "expression-singing",
     "expression-crying",

@@ -29,18 +29,24 @@ type StopActionGroupCommand = Extract<
   PetRuntimeCommand,
   { type: "stop-action-group" }
 >;
+type RequestFreeActivityCommand = Extract<
+  PetRuntimeCommand,
+  { type: "request-free-activity" }
+>;
 type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand
-  | Extract<PetRuntimeCommand, { type: "renew-action-group-presence" }>;
+  | Extract<PetRuntimeCommand, { type: "renew-action-group-presence" }>
+  | RequestFreeActivityCommand;
 
 export interface DispatchPetChatActionSuggestedToRuntimeOptions {
   availableActionTokens?: readonly string[];
+  activeSuiteId?: string;
   triggerBindings?: PetRuntimeTriggerBindings;
   assistantEmojiCooldownMs?: number;
   getNowMs?: () => number;
   getLastAssistantEmojiActionAtMs?: () => number | undefined;
   setLastAssistantEmojiActionAtMs?: (value: number) => void;
   dispatchRuntimeCommand(
-    command: PlayActionGroupCommand,
+    command: PlayActionGroupCommand | RequestFreeActivityCommand,
   ): Promise<void | PetRuntimeCommandResult>;
 }
 
@@ -352,6 +358,7 @@ export async function dispatchPetChatActionSuggestedToRuntime(
   const nowMs = options.getNowMs?.() ?? Date.now();
   const result = dispatchPetActionIntent(intent, {
     availableActionTokens: options.availableActionTokens,
+    activeSuiteId: options.activeSuiteId,
     onActionAccepted(actionToken) {
       acceptedActionToken = actionToken;
     },
@@ -367,6 +374,20 @@ export async function dispatchPetChatActionSuggestedToRuntime(
   let didDispatchRuntimeCommand = false;
 
   if (result.status === "accepted" && acceptedActionToken) {
+    if (acceptedActionToken === "free-activity") {
+      const freeActivityTarget = options.triggerBindings?.["scheduler.free-activity"];
+      if (!freeActivityTarget) {
+        return { status: "rejected", reason: "action-unavailable" };
+      }
+
+      const runtimeResult = await options.dispatchRuntimeCommand({
+        type: "request-free-activity",
+      });
+      if (runtimeResult && runtimeResult.status !== "accepted") {
+        return { status: "rejected", reason: "action-unavailable" };
+      }
+      didDispatchRuntimeCommand = true;
+    } else {
     const triggerBoundTarget = resolveAiTriggerTarget(
       resolveAcceptedActionTriggerToken(acceptedActionToken),
       options,
@@ -385,6 +406,7 @@ export async function dispatchPetChatActionSuggestedToRuntime(
       ...(triggerBoundTarget?.completion ? { completion: triggerBoundTarget.completion } : {}),
     });
     didDispatchRuntimeCommand = true;
+    }
   }
 
   if (result.status === "fallback-emotion") {

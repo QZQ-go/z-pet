@@ -1,7 +1,7 @@
 {
   "format": "zpet-canonical-validation",
   "version": 1,
-  "description": "Structured result of the canonical .zpet v2 validation adapter (ZP-2026-0152). The adapter is the Node-side handoff of the app's canonical parser: ok=true iff the same parsePetSuitePackageArchive (archives) / createPetSuitePackageBundleFromEntries (directory or delivered entries) the app importer uses accepts the package. Consumers (Python authoring tools, CI, app distribution) must treat ok=false as 'not installable' and must not re-derive package legality in another language. result.issue is a best-effort refusal classification (diagnosePetSuitePackageManifest); null only means no classification is available, never valid.",
+  "description": "Structured result of the canonical .zpet v3 validation adapter (ZP-2026-0167). The adapter is the Node-side handoff of the app's canonical parser: ok=true iff the same parsePetSuitePackageArchive (archives) / createPetSuitePackageBundleFromEntries (directory or delivered entries) the app importer uses accepts the package. Consumers (Python authoring tools, CI, app distribution) must treat ok=false as 'not installable' and must not re-derive package legality in another language. result.issue is a best-effort refusal classification (diagnosePetSuitePackageManifest); null only means no classification is available, never valid.",
   "component": "zpet-canonical-validate",
   "sources": ["zpet", "zip", "directory"],
   "exitCodes": {
@@ -40,7 +40,7 @@
         "issue": null,
         "summary": {
           "format": "zpet",
-          "manifestVersion": 2,
+          "manifestVersion": 3,
           "id": "adapter-fixture",
           "name": "Adapter Fixture",
           "author": "",

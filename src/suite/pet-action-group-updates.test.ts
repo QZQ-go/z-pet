@@ -141,7 +141,7 @@ describe('canonical action group updates', () => {
     phone.visual.materialPool.materials[0].tags = ['favorite'];
     const next = updatePetActionGroupState(suite, {
       createdActionGroups: [{
-        id: 'user-phone', name: 'My phone', stateGroupId: 'free-activity', visualSlot: 'rest-phone',
+        id: 'user-phone', name: 'My phone', stateGroupId: 'free-activity', visualSlot: 'free-activity',
         assetRef: { type: 'system', assetId: 'default-pet/rest-phone' }, durationMs: 5000, selectedAppliedActionId: null,
       }],
     });

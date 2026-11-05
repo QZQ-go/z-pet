@@ -78,7 +78,7 @@ route projection 对单路由、多目标 pool、缺失 / inactive group、idle 
 `PetRuntime.dispatch()` 返回结构化 `PetRuntimeCommandResult`。这让 AI chat action / presence bridge 可以区分“adapter 已接受请求”和“runtime 实际接受或忽略命令”：
 
 - `accepted`：runtime 已接受命令，并返回当前 mode、可选 actionToken / actionGroupId 与低敏 snapshot；
-- `ignored`：runtime 没有执行命令，例如 `play-action-group` 指向当前不可用 action mode；
+- `ignored`：runtime 没有执行命令，例如 `play-action-group` 指向当前没有可用素材的 action group；
 - `failed`：保留给后续 runtime command 异常场景的结构化失败形态。
 
 调用方仍可以像过去一样只 `await` 命令完成；返回值主要服务本机诊断和多窗口链路观测，不要求普通 UI 直接展示。
@@ -134,11 +134,11 @@ alpha 图片在设置 `src` 前使用 anonymous CORS。decode、加载超时、�
 
 - 主线状态：`idle`
 - 工作展示：`working`
-- 自由活动 / rest：`rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking`
+- 自由活动：`free-activity`（scheduler 从该 state group 的动作组池中选择具体 action-group ID；`rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking` 是保留的 legacy opaque IDs，不是 PetMode 或 visual slot）
 - 用户反馈：`feedback-head-pat`、`feedback-shy`、`feedback-phone-call`、`feedback-thinking`
 - AI / 表情动作：`expression`、`expression-singing`、`expression-crying`、`expression-angry`、`expression-happy`、`expression-sleepy`、`expression-smug`、`expression-confused`
 
-其中 `rest-*`、`feedback-*` 与 `expression-*` 都属于临时态，结束后回到主线 `idle`；`working` 是可切换展示态，但当前 `getMainlineMode()` 仍把所有状态的主线回退锚点收敛到 `idle`。
+其中 `free-activity`、`feedback-*` 与 `expression-*` 都属于临时态，结束后回到主线 `idle`；`working` 是可切换展示态，但当前 `getMainlineMode()` 仍把所有状态的主线回退锚点收敛到 `idle`。动作组 ID 与 runtime state 分离：同一 `free-activity` state group 可以承载多个稳定 action-group ID。
 
 `feedback-phone-call` 当前是右键菜单触发的电话反馈姿态，也属于 runtime 的 click feedback mode 类型；但从 preferences/action editor 投影生成的 feedback duration override 当前只覆盖 `feedback-head-pat` 与 `feedback-shy`，电话反馈更多受右键菜单打开/关闭命令和 `PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS` 约束。
 

@@ -51,8 +51,8 @@ export { ACTION_WORKFLOW_NAVIGATE_EVENT, ACTION_WORKFLOW_BEHAVIOR_EVENT, ACTION_
 export interface ActionWorkflowBehaviorUpdateDetail {
 	actionGroupId: string;
 	actionName: string;
-	kind: 'duration' | 'template';
-	patch: { durationMs?: number; selectedAppliedActionId?: string | null };
+	kind: 'duration' | 'template' | 'display';
+	patch: { durationMs?: number; selectedAppliedActionId?: string | null; name?: string; description?: string };
 	phase: 'preview' | 'commit';
 	corrected?: boolean;
 	templateLabel?: string;
@@ -885,6 +885,19 @@ function renderInspector(
 						${action.materials.length > 0 ? action.materials.map((material, index) => renderInspectorMaterialCard(material, action.name, index)).join('') : renderInspectorEmptyMaterials()}
 					</ul>
 				</section>
+				<details class="pet-action-workflow__inspector-section pet-action-workflow__action-display-editor" data-action-workflow-display-editor>
+					<summary>基本资料</summary>
+					<label class="pet-action-workflow__display-field" for="action-workflow-display-name-${escapeHtml(action.id)}">动作组名称
+						<input id="action-workflow-display-name-${escapeHtml(action.id)}" class="pet-ui-input" data-action-workflow-display-name="${escapeHtml(action.id)}" value="${escapeHtml(action.name)}" maxlength="80" />
+					</label>
+					<label class="pet-action-workflow__display-field" for="action-workflow-display-description-${escapeHtml(action.id)}">描述
+						<textarea id="action-workflow-display-description-${escapeHtml(action.id)}" class="pet-ui-input" data-action-workflow-display-description="${escapeHtml(action.id)}" rows="2" maxlength="240">${escapeHtml(action.description)}</textarea>
+					</label>
+					<div class="pet-action-workflow__display-actions">
+						<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-display-cancel>取消</button>
+						<button type="button" class="pet-ui-button pet-ui-button--primary" data-action-workflow-display-save="${escapeHtml(action.id)}">保存</button>
+					</div>
+				</details>
 				${renderInspectorBehaviorSection(action, editable)}
 				${renderBlueprintActionInspectorInfo(action, editable)}
 				<div class="pet-action-workflow__inspector-actions" role="toolbar" aria-label="动作操作">
@@ -1448,6 +1461,46 @@ function setupActionWorkflowInteraction(
 		}
 	};
 
+	const handleDisplayEditorClick = (event: Event): void => {
+		if (!editable || !(event.target instanceof HTMLElement)) return;
+		const cancel = event.target.closest<HTMLButtonElement>('[data-action-workflow-display-cancel]');
+		if (cancel) {
+			const editor = cancel.closest<HTMLDetailsElement>('[data-action-workflow-display-editor]');
+			const nameInput = editor?.querySelector<HTMLInputElement>('[data-action-workflow-display-name]');
+			const descriptionInput = editor?.querySelector<HTMLTextAreaElement>('[data-action-workflow-display-description]');
+			const actionId = nameInput?.dataset.actionWorkflowDisplayName;
+			const action = actionId ? inspectorAction(currentGroup(), actionId) : undefined;
+			if (action && nameInput && descriptionInput) {
+				nameInput.value = action.name;
+				descriptionInput.value = action.description;
+			}
+			if (editor) editor.open = false;
+			return;
+		}
+
+		const save = event.target.closest<HTMLButtonElement>('[data-action-workflow-display-save]');
+		if (!save) return;
+		const editor = save.closest<HTMLDetailsElement>('[data-action-workflow-display-editor]');
+		const nameInput = editor?.querySelector<HTMLInputElement>('[data-action-workflow-display-name]');
+		const descriptionInput = editor?.querySelector<HTMLTextAreaElement>('[data-action-workflow-display-description]');
+		const actionId = save.dataset.actionWorkflowDisplaySave;
+		const action = actionId ? inspectorAction(currentGroup(), actionId) : undefined;
+		if (!action || !nameInput || !descriptionInput) return;
+		const name = nameInput.value.trim();
+		if (!name) {
+			nameInput.focus();
+			return;
+		}
+		dispatchBehaviorUpdate({
+			actionGroupId: action.id,
+			actionName: action.name,
+			kind: 'display',
+			patch: { name, description: descriptionInput.value.trim() },
+			phase: 'commit',
+		});
+		if (editor) editor.open = false;
+	};
+
 	const closeCanvasNotices = (restoreFocus = false): void => {
 		const container = host.querySelector<HTMLElement>('[data-action-workflow-notices]');
 		const trigger = container?.querySelector<HTMLButtonElement>('[data-action-workflow-notices-trigger]');
@@ -1882,6 +1935,7 @@ function setupActionWorkflowInteraction(
 	host.addEventListener('contextmenu', handleEdgeContextMenu);
 	host.addEventListener('input', handleInspectorInput);
 	host.addEventListener('change', handleInspectorChange);
+	host.addEventListener('click', handleDisplayEditorClick);
 	host.addEventListener('keydown', handleKeydown);
 	document.addEventListener('pointerdown', handleEdgeContextOutside, true);
 	document.addEventListener('pointerdown', handleCanvasNoticesOutside, true);
@@ -1932,6 +1986,7 @@ function setupActionWorkflowInteraction(
 		host.removeEventListener('contextmenu', handleEdgeContextMenu);
 		host.removeEventListener('input', handleInspectorInput);
 		host.removeEventListener('change', handleInspectorChange);
+		host.removeEventListener('click', handleDisplayEditorClick);
 		host.removeEventListener('keydown', handleKeydown);
 		document.removeEventListener('pointerdown', handleEdgeContextOutside, true);
 		document.removeEventListener('pointerdown', handleCanvasNoticesOutside, true);

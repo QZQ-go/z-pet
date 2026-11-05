@@ -363,7 +363,7 @@ describe('createPetPreferencesService', () => {
       reason: 'Error',
       payload: {
         suiteCount: 1,
-        galleryItemCount: 18,
+        galleryItemCount: 15,
       },
     });
   });
@@ -460,7 +460,7 @@ describe('createPetPreferencesService', () => {
 			{
 				id: 'user-rest-1',
 				stateGroupId: 'free-activity' as const,
-				visualSlot: 'rest-phone' as const,
+				visualSlot: 'free-activity' as const,
 				imageSrc: 'data:image/png;base64,user-rest-1',
 				durationMs: 6400,
 				selectedAppliedActionId: null,
@@ -468,7 +468,7 @@ describe('createPetPreferencesService', () => {
 			{
 				id: 'user-rest-2',
 				stateGroupId: 'free-activity' as const,
-				visualSlot: 'rest-tiptoe' as const,
+				visualSlot: 'free-activity' as const,
 				durationMs: 5200,
 				selectedAppliedActionId: 'expression-pop',
 			},
@@ -501,7 +501,7 @@ describe('createPetPreferencesService', () => {
 			{
 				id: 'user-rest-1',
 				stateGroupId: 'free-activity' as const,
-				visualSlot: 'rest-phone' as const,
+				visualSlot: 'free-activity' as const,
 				durationMs: 6400,
 				selectedAppliedActionId: null,
 			},
@@ -573,7 +573,7 @@ describe('createPetPreferencesService', () => {
 			{
 				id: 'user-rest-1',
 				stateGroupId: 'free-activity' as const,
-				visualSlot: 'rest-phone' as const,
+				visualSlot: 'free-activity' as const,
 				assetRef: { type: 'user' as const, assetId: 'user:upload/rest-phone' },
 				imageSrc: 'asset://local/uploads/rest-phone.webp',
 				durationMs: 6400,
@@ -609,7 +609,7 @@ describe('createPetPreferencesService', () => {
 			{
 				id: 'user-rest-1',
 				stateGroupId: 'free-activity',
-				visualSlot: 'rest-phone',
+				visualSlot: 'free-activity',
 				imageSrc: 'data:image/png;base64,legacy-only',
 				durationMs: 6400,
 				selectedAppliedActionId: null,

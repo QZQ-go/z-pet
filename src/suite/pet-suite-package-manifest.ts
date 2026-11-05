@@ -133,7 +133,7 @@ export interface PetSuitePackageManifestSuite
 
 export interface PetSuitePackageManifest {
   format: 'zpet';
-  version: 2;
+  version: 3;
   metadata: PetSuitePackageMetadata;
   suite: PetSuitePackageManifestSuite;
   assets: PetSuitePackageManifestAssets;
@@ -163,10 +163,7 @@ const URL_PROTOCOL_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const SUPPORTED_VISUAL_SLOTS = [
   'idle',
   'working',
-  'rest-phone',
-  'rest-tiptoe',
-  'rest-popsicle',
-  'rest-looking',
+  'free-activity',
   'feedback-head-pat',
   'feedback-shy',
   'feedback-phone-call',
@@ -221,7 +218,7 @@ export function diagnosePetSuitePackageManifest(json: string): PetSuitePackageMa
   }
 
   const suiteCandidate = suite as {
-    actionGroups?: { groups?: Array<{ id?: unknown }> };
+    actionGroups?: { groups?: Array<{ id?: unknown; stateGroupId?: unknown }> };
     actionRoutes?: { routes?: unknown };
     actionTemplates?: unknown;
     interactionProfile?: unknown;
@@ -257,6 +254,20 @@ export function diagnosePetSuitePackageManifest(json: string): PetSuitePackageMa
     (suiteCandidate.actionGroups?.groups ?? [])
       .flatMap((group) => (typeof group.id === 'string' ? [group.id] : [])),
   );
+  const interactionProfile = suiteCandidate.interactionProfile;
+  if (typeof interactionProfile === 'object' && interactionProfile !== null && !Array.isArray(interactionProfile)) {
+    const freeActivityIds = (interactionProfile as Record<string, unknown>).freeActivity;
+    if (Array.isArray(freeActivityIds)) {
+      const freeActivityGroupIds = new Set(
+        (suiteCandidate.actionGroups?.groups ?? [])
+          .filter((group) => group.stateGroupId === 'free-activity')
+          .flatMap((group) => typeof group.id === 'string' ? [group.id] : []),
+      );
+      if (freeActivityIds.some((groupId) => typeof groupId !== 'string' || !freeActivityGroupIds.has(groupId))) {
+        return { code: 'invalid-interaction-profile', fields: ['freeActivity'] };
+      }
+    }
+  }
   const rawRoutes = Array.isArray(suiteCandidate.actionRoutes.routes) ? suiteCandidate.actionRoutes.routes : [];
   for (const rawRoute of rawRoutes) {
     if (typeof rawRoute !== 'object' || rawRoute === null) {
@@ -724,7 +735,7 @@ function sanitizeManifestActionGroupMaterial(
 }
 
 /**
- * Strict route validation for v2 manifests: the sanitized routes must
+ * Strict route validation for v3 manifests: the sanitized routes must
  * survive 1:1 (no silently dropped routes) and every selection target
  * must reference a declared action group.
  */
