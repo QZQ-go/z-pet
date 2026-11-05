@@ -286,7 +286,10 @@ fn catalog_worker_at(directory: &Path) -> Result<PathBuf, AiNativeChatError> {
     if manifest.catalog_protocol_version != Some(7) {
         return Err(invalid());
     }
-    let file = manifest.files.get("model-catalog-worker.mjs").ok_or_else(invalid)?;
+    let file = manifest
+        .files
+        .get("model-catalog-worker.mjs")
+        .ok_or_else(invalid)?;
     let worker = directory.join("model-catalog-worker.mjs");
     if file.bytes > 8 * 1024 * 1024
         || std::fs::metadata(&worker).map_err(|_| invalid())?.len() != file.bytes
@@ -412,9 +415,7 @@ pub(super) async fn resolve_operation_worker(
 ) -> Result<(PathBuf, PathBuf), AiNativeChatError> {
     let (node, worker) = resolve().await?;
     let operation = operation_worker_at(
-        worker
-            .parent()
-            .ok_or_else(|| error("pi-runtime-invalid"))?,
+        worker.parent().ok_or_else(|| error("pi-runtime-invalid"))?,
         filename,
     )?;
     Ok((node, operation))
@@ -466,9 +467,7 @@ fn authoring_bundled_node_fact(
     };
     // Mirrors bundled_node_at's read-only location rules: the app sibling
     // first, then the checkout mirror for development executables only.
-    let sibling = executable
-        .parent()
-        .map(|parent| parent.join(binary_name));
+    let sibling = executable.parent().map(|parent| parent.join(binary_name));
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("binaries")
         .join(format!(
@@ -499,10 +498,9 @@ mod tests {
 
     #[test]
     fn legacy_backend_switch_is_ignored_and_node_path_stays_typed() {
-        let config: Config = serde_json::from_str(
-            r#"{"backend":"native","nodePath":"/usr/local/bin/node"}"#,
-        )
-        .unwrap();
+        let config: Config =
+            serde_json::from_str(r#"{"backend":"native","nodePath":"/usr/local/bin/node"}"#)
+                .unwrap();
         assert_eq!(config.node_path, Some(PathBuf::from("/usr/local/bin/node")));
         // The rollback switch no longer exists; unknown fields are ignored so a
         // migration-window config keeps parsing instead of breaking the runtime.
@@ -615,10 +613,8 @@ mod tests {
 
     #[test]
     fn operation_worker_requires_manifest_protocol_and_known_filename() {
-        let directory = std::env::temp_dir().join(format!(
-            "zpet-pi-operation-resource-{}",
-            std::process::id()
-        ));
+        let directory =
+            std::env::temp_dir().join(format!("zpet-pi-operation-resource-{}", std::process::id()));
         std::fs::create_dir_all(&directory).unwrap();
         let bytes = b"operation fixture";
         std::fs::write(directory.join("auth-status-worker.mjs"), bytes).unwrap();
@@ -807,7 +803,8 @@ mod tests {
     }
 
     #[test]
-    fn installed_resources_and_development_fallback_follow_the_host_layout() {        if cfg!(windows) {
+    fn installed_resources_and_development_fallback_follow_the_host_layout() {
+        if cfg!(windows) {
             let executable = Path::new(r"C:\Program Files\z-pet\z-pet.exe");
             assert_eq!(
                 installed_resource_directory(executable),

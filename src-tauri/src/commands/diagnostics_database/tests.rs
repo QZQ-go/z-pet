@@ -335,7 +335,8 @@ fn migrates_v1_database_to_v2_preserving_legacy_rows() {
         read_schema_version_for_test(&connection).expect("schema version should be readable");
     assert_eq!(schema_version, diagnostics_database_schema_version());
 
-    let events = events::list_diagnostic_events(&connection, Some(10)).expect("legacy rows should list");
+    let events =
+        events::list_diagnostic_events(&connection, Some(10)).expect("legacy rows should list");
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].id, "legacy-event-1");
     assert_eq!(events[0].message, "legacy message");

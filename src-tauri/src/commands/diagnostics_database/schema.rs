@@ -4,7 +4,8 @@ pub(super) const DIAGNOSTICS_DATABASE_SCHEMA_VERSION: i64 = 2;
 pub(super) const DIAGNOSTICS_DATABASE_SCHEMA_VERSION_KEY: &str = "schema_version";
 pub(super) const DIAGNOSTICS_RETENTION_POLICY_VERSION_KEY: &str = "retention_policy_version";
 
-pub(super) const DIAGNOSTICS_DATABASE_MIGRATIONS: [&str; 2] = [r#"
+pub(super) const DIAGNOSTICS_DATABASE_MIGRATIONS: [&str; 2] = [
+    r#"
 CREATE TABLE IF NOT EXISTS diagnostic_meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -40,7 +41,8 @@ CREATE INDEX IF NOT EXISTS idx_diagnostic_events_category_created_at
 
 CREATE INDEX IF NOT EXISTS idx_diagnostic_events_trace_id
   ON diagnostic_events(trace_id);
-"#, r#"
+"#,
+    r#"
 ALTER TABLE diagnostic_events ADD COLUMN schema_version INTEGER;
 ALTER TABLE diagnostic_events ADD COLUMN scope TEXT;
 ALTER TABLE diagnostic_events ADD COLUMN event_code TEXT;
@@ -59,7 +61,8 @@ CREATE INDEX IF NOT EXISTS idx_diagnostic_events_event_code
 
 CREATE INDEX IF NOT EXISTS idx_diagnostic_events_request_id
   ON diagnostic_events(request_id);
-"#];
+"#,
+];
 
 pub(super) fn get_diagnostic_meta(
     connection: &Connection,

@@ -436,7 +436,11 @@ mod tests {
         let (_temp, root) = fixture_dir();
         let path = root.join("fake.png");
         // Valid PNG signature followed by garbage: the decoder must reject it.
-        std::fs::write(&path, [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]).expect("fixture");
+        std::fs::write(
+            &path,
+            [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13],
+        )
+        .expect("fixture");
         assert_eq!(read_image(&path, None).err(), Some("invalid-image"));
     }
 

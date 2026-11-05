@@ -180,7 +180,10 @@ mod tests {
             locate_in(absent.path(), TARGET).unwrap_err(),
             "managed-python-missing"
         );
-        assert_eq!(fact_in(Some(absent.path()), Some(TARGET)), ("missing", None));
+        assert_eq!(
+            fact_in(Some(absent.path()), Some(TARGET)),
+            ("missing", None)
+        );
 
         let broken = fixture(serde_json::json!({
             "format": "not-ours", "schemaVersion": 1, "version": "3.12.16",
@@ -190,7 +193,10 @@ mod tests {
             locate_in(broken.path(), TARGET).unwrap_err(),
             "managed-python-invalid"
         );
-        assert_eq!(fact_in(Some(broken.path()), Some(TARGET)), ("unknown", None));
+        assert_eq!(
+            fact_in(Some(broken.path()), Some(TARGET)),
+            ("unknown", None)
+        );
 
         // A different platform's tree is not this build's runtime.
         let foreign = fixture(manifest("3.12.16", "bin/python3.12"));
@@ -238,7 +244,13 @@ mod tests {
 
     #[test]
     fn rejects_manifest_paths_that_leave_the_runtime_root() {
-        for executable in ["../python3.12", "/usr/bin/python3", "C:/python.exe", "bin\\python.exe", ""] {
+        for executable in [
+            "../python3.12",
+            "/usr/bin/python3",
+            "C:/python.exe",
+            "bin\\python.exe",
+            "",
+        ] {
             let temp = fixture(manifest("3.12.16", executable));
             std::fs::create_dir_all(temp.path().join("bin")).unwrap();
             std::fs::write(temp.path().join("bin/python3.12"), b"fixture").unwrap();
@@ -256,7 +268,11 @@ mod tests {
         let temp = fixture(manifest("3.12.16", "bin/python3.12"));
         std::fs::create_dir_all(temp.path().join("bin")).unwrap();
         std::fs::write(temp.path().join("outside"), b"fixture").unwrap();
-        std::os::unix::fs::symlink(temp.path().join("outside"), temp.path().join("bin/python3.12")).unwrap();
+        std::os::unix::fs::symlink(
+            temp.path().join("outside"),
+            temp.path().join("bin/python3.12"),
+        )
+        .unwrap();
         assert_eq!(
             locate_in(temp.path(), TARGET).unwrap_err(),
             "managed-python-invalid"
@@ -266,6 +282,9 @@ mod tests {
     #[test]
     fn reports_unknown_on_platforms_without_a_pinned_runtime() {
         assert_eq!(fact_in(None, Some(TARGET)), ("unknown", None));
-        assert_eq!(fact_in(Some(Path::new("/missing")), None), ("unknown", None));
+        assert_eq!(
+            fact_in(Some(Path::new("/missing")), None),
+            ("unknown", None)
+        );
     }
 }

@@ -82,7 +82,10 @@ pub(super) fn attach(
     let Some(root) = preferences_root else {
         return fail("preferences-unavailable");
     };
-    let source = match crate::commands::chat_database::authoring_attachment_read_path(root, &request.storage_ref) {
+    let source = match crate::commands::chat_database::authoring_attachment_read_path(
+        root,
+        &request.storage_ref,
+    ) {
         Ok(path) => path,
         Err(_) => return fail("attachment-not-found"),
     };
@@ -176,7 +179,10 @@ mod tests {
 
         let first = attach(Some(&root), &workspace, &request);
         assert_eq!(first["ok"], json!(true), "{first}");
-        assert_eq!(first["artifactPath"], json!("authoring/inputs/attachment-1.png"));
+        assert_eq!(
+            first["artifactPath"],
+            json!("authoring/inputs/attachment-1.png")
+        );
         assert_eq!(first["bytes"], json!(9));
         assert_eq!(first["mediaType"], json!("image/png"));
         let digest = first["sha256"].as_str().expect("sha256").to_owned();
@@ -184,7 +190,9 @@ mod tests {
 
         let again = attach(Some(&root), &workspace, &request);
         assert_eq!(again["sha256"], json!(digest));
-        assert!(workspace.join("authoring/inputs/attachment-1.png").is_file());
+        assert!(workspace
+            .join("authoring/inputs/attachment-1.png")
+            .is_file());
 
         std::fs::write(source_dir.join("attachment-1.png"), b"other-bytes").expect("replace");
         let conflict = attach(Some(&root), &workspace, &request);
@@ -194,6 +202,9 @@ mod tests {
         std::fs::remove_file(source_dir.join("attachment-1.png")).expect("remove");
         let missing = attach(Some(&root), &workspace, &request);
         assert_eq!(missing["code"], json!("attachment-not-found"));
-        assert_eq!(attach(None, &workspace, &request)["code"], json!("preferences-unavailable"));
+        assert_eq!(
+            attach(None, &workspace, &request)["code"],
+            json!("preferences-unavailable")
+        );
     }
 }

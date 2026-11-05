@@ -752,7 +752,8 @@ pub(crate) fn authoring_attachment_read_path(
     sanitize::resolve_chat_attachment_read_path(&root, storage_ref)
 }
 
-fn run_chat_database_command<T>(    command: &str,
+fn run_chat_database_command<T>(
+    command: &str,
     payload: Option<serde_json::Value>,
     operation: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {

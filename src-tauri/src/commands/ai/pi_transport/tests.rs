@@ -128,11 +128,19 @@ async fn tool_protocol_requires_explicit_capability_ids_and_matching_results() {
         Some(StreamItem::WorkToolCall { .. })
     ));
     assert!(stream
-        .reply_tool("tool-2", json!({"ok":false,"code":"invalid-arguments"}), None)
+        .reply_tool(
+            "tool-2",
+            json!({"ok":false,"code":"invalid-arguments"}),
+            None
+        )
         .await
         .is_err());
     stream
-        .reply_tool("tool-1", json!({"ok":false,"code":"invalid-arguments"}), None)
+        .reply_tool(
+            "tool-1",
+            json!({"ok":false,"code":"invalid-arguments"}),
+            None,
+        )
         .await
         .unwrap();
     assert!(stream.next_item().await.is_err());
@@ -709,9 +717,7 @@ fn request_projects_image_parts_into_the_worker_contract() {
     captioned.content = String::new();
     let image_only = image_user_message(vec![
         image_part("data:image/png;base64,ZGVm"),
-        AiChatMessagePart::Text {
-            text: "   ".into(),
-        },
+        AiChatMessagePart::Text { text: "   ".into() },
     ]);
     let value: Value = serde_json::from_slice(
         &anthropic_request_with_messages(vec![
@@ -731,7 +737,10 @@ fn request_projects_image_parts_into_the_worker_contract() {
     // endpoint-profile conversion before the SDK sees the root.
     assert_eq!(value["baseUrl"], "https://api.anthropic.com/v1");
     assert_eq!(value["messages"].as_array().unwrap().len(), 4);
-    assert_eq!(value["messages"][0], json!({"role": "system", "content": "system persona"}));
+    assert_eq!(
+        value["messages"][0],
+        json!({"role": "system", "content": "system persona"})
+    );
     // A multimodal user turn keeps its ordered parts projection while content
     // stays the plain text projection; the worker turns parts into Pi content.
     assert_eq!(value["messages"][2]["content"], "What is this?");
@@ -758,11 +767,7 @@ fn request_rejects_invalid_image_shapes_before_the_worker() {
         content: "history".into(),
         parts: vec![image_part("data:image/png;base64,YWJj")],
     };
-    let error = anthropic_request_with_messages(vec![
-        message("hi"),
-        assistant_image,
-    ])
-    .unwrap_err();
+    let error = anthropic_request_with_messages(vec![message("hi"), assistant_image]).unwrap_err();
     assert_eq!(error.kind, "unsupported-capability");
 
     // Missing data URL, wrong prefix and unsupported media type all fail early.
@@ -780,17 +785,16 @@ fn request_rejects_invalid_image_shapes_before_the_worker() {
             height: None,
             data_url: data_url.map(str::to_string),
         };
-        assert!(
-            anthropic_request_with_messages(vec![image_user_message(vec![part])])
-                .is_err()
-        );
+        assert!(anthropic_request_with_messages(vec![image_user_message(vec![part])]).is_err());
     }
 
     // Valid image parts now project onto every wire format through the worker.
     assert!(request_with_route(
         "kimi-k3",
         "test-key".into(),
-        vec![image_user_message(vec![image_part("data:image/png;base64,YWJj")])],
+        vec![image_user_message(vec![image_part(
+            "data:image/png;base64,YWJj"
+        )])],
         false,
         false,
         false,
@@ -830,10 +834,9 @@ fn request_budget_excludes_bounded_image_data() {
     assert!(bytes.len() > MAX_REQUEST_BYTES);
 
     // The same text volume without images still fails the 512 KiB frame budget.
-    assert!(anthropic_request_with_messages(vec![message(&"x".repeat(
-        MAX_REQUEST_BYTES
-    ))])
-    .is_err());
+    assert!(
+        anthropic_request_with_messages(vec![message(&"x".repeat(MAX_REQUEST_BYTES))]).is_err()
+    );
 }
 
 #[test]
@@ -1115,7 +1118,12 @@ fn anthropic_and_gemini_text_routes_reach_pi_with_profile_default_roots() {
         "anthropic-messages",
         None
     ));
-    assert!(!supports_route("anthropic", "   ", "anthropic-messages", None));
+    assert!(!supports_route(
+        "anthropic",
+        "   ",
+        "anthropic-messages",
+        None
+    ));
 
     let anthropic: Value = serde_json::from_slice(
         &request_with_route(
@@ -1387,7 +1395,11 @@ async fn cancellation_kills_and_reaps_a_silent_child() {
     assert!(!stream.child.try_wait().unwrap().unwrap().success());
     assert!(stream.next_item().await.unwrap().is_none());
     assert!(stream
-        .reply_tool("tool-1", json!({"ok":true,"code":"created","bytes":1}), None)
+        .reply_tool(
+            "tool-1",
+            json!({"ok":true,"code":"created","bytes":1}),
+            None
+        )
         .await
         .is_err());
 }
@@ -1707,7 +1719,11 @@ async fn search_protocol_rejects_unsolicited_invalid_and_over_budget_calls() {
         .await
         .is_err());
     stream
-        .reply_tool("tool-1", json!({"ok":false,"code":"search-unavailable"}), None)
+        .reply_tool(
+            "tool-1",
+            json!({"ok":false,"code":"search-unavailable"}),
+            None,
+        )
         .await
         .unwrap();
     assert!(stream.next_item().await.is_err());
@@ -2037,12 +2053,13 @@ async fn analyze_image_sub_request_sends_bounded_pixels_and_returns_text() {
             .unwrap();
     });
     // A tiny real PNG so the payload mirrors the broker-delivered bytes.
-    let png = image::RgbImage::from_fn(4, 4, |x, _| {
-        image::Rgb([(x * 60) as u8, 128, 200])
-    });
+    let png = image::RgbImage::from_fn(4, 4, |x, _| image::Rgb([(x * 60) as u8, 128, 200]));
     let mut png_bytes = Vec::new();
     image::DynamicImage::ImageRgb8(png)
-        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .write_to(
+            &mut std::io::Cursor::new(&mut png_bytes),
+            image::ImageFormat::Png,
+        )
         .unwrap();
     let payload = crate::commands::assistant::ImagePayload {
         mime_type: "image/png".into(),
@@ -2073,7 +2090,10 @@ async fn analyze_image_sub_request_sends_bounded_pixels_and_returns_text() {
     .unwrap();
     assert_eq!(analysis, "图中是一只猫。");
     let (headers, body) = server.request.recv().unwrap();
-    assert!(headers.starts_with("post /v1/chat/completions "), "{headers}");
+    assert!(
+        headers.starts_with("post /v1/chat/completions "),
+        "{headers}"
+    );
     assert!(!headers.contains("authorization:"));
     assert_eq!(body["model"], "vision-fixture");
     assert!(

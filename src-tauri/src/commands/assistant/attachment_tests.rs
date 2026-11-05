@@ -84,7 +84,10 @@ fn fixture_png() -> Vec<u8> {
     });
     let mut bytes = Vec::new();
     image::DynamicImage::ImageRgb8(image)
-        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
         .unwrap();
     bytes
 }
@@ -97,9 +100,9 @@ async fn view(task: &mut TaskGuard, path: &str) -> (Value, Option<Value>) {
     {
         Ok(operation) => {
             let outcome = operation.execute_async(&mut cancel).await;
-            let image = outcome
-                .image
-                .map(|payload| json!({"mimeType": payload.mime_type, "chars": payload.base64.len()}));
+            let image = outcome.image.map(
+                |payload| json!({"mimeType": payload.mime_type, "chars": payload.base64.len()}),
+            );
             (outcome.result, image)
         }
         Err(result) => (result, None),
@@ -121,7 +124,10 @@ async fn attachment_reference_reads_suite_owned_image_without_approval() {
     // A suite-owned attachment read needs no external-path approval or grant.
     assert!(state.tasks[0].approval.is_none());
     assert!(state.active[&task.id].grants.is_empty());
-    assert_eq!(state.tasks[0].operations[0].path, "zpet-attachment:session-1/attach-1");
+    assert_eq!(
+        state.tasks[0].operations[0].path,
+        "zpet-attachment:session-1/attach-1"
+    );
     drop(state);
     task.finish("completed");
 }
@@ -129,7 +135,12 @@ async fn attachment_reference_reads_suite_owned_image_without_approval() {
 #[tokio::test]
 async fn attachment_reference_fails_closed_across_suites_and_unknown_ids() {
     let fixture = Fixture::new();
-    fixture.attach("session-other", "attach-other", "another-pet", &fixture_png());
+    fixture.attach(
+        "session-other",
+        "attach-other",
+        "another-pet",
+        &fixture_png(),
+    );
     let mut task = fixture.task("attachment-foreign");
     // A session owned by another suite is indistinguishable from a missing one.
     let (result, image) = view(&mut task, "zpet-attachment:session-other/attach-other").await;
@@ -206,7 +217,10 @@ async fn analyze_image_accepts_attachment_references_through_the_same_boundary()
     assert_eq!(result["ok"], false, "{result}");
     assert_eq!(result["code"], "image-analysis-unconfigured");
     let state = task.state.lock().unwrap();
-    assert_eq!(state.tasks[0].operations[0].path, "zpet-attachment:session-3/attach-3");
+    assert_eq!(
+        state.tasks[0].operations[0].path,
+        "zpet-attachment:session-3/attach-3"
+    );
     drop(state);
     task.finish("completed");
 }

@@ -474,7 +474,9 @@ fn commit_failure_leaves_canonical_unchanged_and_survives_temp_residue() {
     #[cfg(windows)]
     {
         let canonical = state_dir.join("preferences.json");
-        let mut permissions = std::fs::metadata(&canonical).expect("canonical").permissions();
+        let mut permissions = std::fs::metadata(&canonical)
+            .expect("canonical")
+            .permissions();
         permissions.set_readonly(true);
         std::fs::set_permissions(&canonical, permissions).expect("readonly canonical");
     }
@@ -491,7 +493,9 @@ fn commit_failure_leaves_canonical_unchanged_and_survives_temp_residue() {
     #[cfg(windows)]
     {
         let canonical = state_dir.join("preferences.json");
-        let mut permissions = std::fs::metadata(&canonical).expect("canonical").permissions();
+        let mut permissions = std::fs::metadata(&canonical)
+            .expect("canonical")
+            .permissions();
         permissions.set_readonly(false);
         std::fs::set_permissions(&canonical, permissions).expect("restore canonical");
     }
@@ -955,7 +959,12 @@ fn reconcile_keeps_scene_when_canonical_corrupt_but_last_good_holds_the_import()
 
     // 先提交导入（envelope 含素材引用与回执），再提交一次使 last-good 也含引用。
     let with_asset = preferences_referencing_import_asset();
-    match preferences.commit(&commit_request(0, "op-imports-n2", "fp-import", &with_asset)) {
+    match preferences.commit(&commit_request(
+        0,
+        "op-imports-n2",
+        "fp-import",
+        &with_asset,
+    )) {
         CommitOutcome::Committed { revision, .. } => assert_eq!(revision, 1),
         other => panic!("expected committed import, got {other:?}"),
     }
@@ -1074,8 +1083,7 @@ fn reconcile_keeps_scene_when_canonical_missing_but_recovery_material_remains() 
         .expect("mark committed");
 
     commit_ok(&preferences, 0, "op-1");
-    std::fs::remove_file(root.path().join("state/preferences.json"))
-        .expect("remove canonical");
+    std::fs::remove_file(root.path().join("state/preferences.json")).expect("remove canonical");
 
     let results = imports.reconcile();
     assert_eq!(results.len(), 2);
@@ -1088,9 +1096,7 @@ fn reconcile_keeps_scene_when_canonical_missing_but_recovery_material_remains() 
                 assert_eq!(transaction_id, "txn-missing");
                 assert_eq!(reason, "canonical-unreadable");
             }
-            ImportReconciliationResult::Committed {
-                transaction_id, ..
-            } => {
+            ImportReconciliationResult::Committed { transaction_id, .. } => {
                 assert_eq!(transaction_id, "txn-committed");
             }
             other => panic!("unexpected outcome {other:?}"),
@@ -1154,7 +1160,12 @@ fn reconcile_evidence_checks_distinguish_confirmed_absent_and_unknown() {
 
     initialize_default(&preferences);
     let with_asset = preferences_referencing_import_asset();
-    match preferences.commit(&commit_request(0, "op-imports-n2", "fp-import", &with_asset)) {
+    match preferences.commit(&commit_request(
+        0,
+        "op-imports-n2",
+        "fp-import",
+        &with_asset,
+    )) {
         CommitOutcome::Committed { .. } => {}
         other => panic!("expected committed import, got {other:?}"),
     }
@@ -1193,8 +1204,7 @@ fn reconcile_evidence_checks_distinguish_confirmed_absent_and_unknown() {
     );
 
     // canonical 缺失但 last-good 仍在：恢复材料可能取回引用与回执，仍为 Unknown。
-    std::fs::remove_file(root.path().join("state/preferences.json"))
-        .expect("remove canonical");
+    std::fs::remove_file(root.path().join("state/preferences.json")).expect("remove canonical");
     assert_eq!(
         preferences.has_committed_operation("op-imports-n2"),
         CanonicalEvidence::Unknown

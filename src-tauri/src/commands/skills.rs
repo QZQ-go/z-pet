@@ -507,7 +507,9 @@ fn reference_path(path: &str) -> Result<&Path, &'static str> {
     }
     if components.clone().next().is_none()
         || components.any(|component| !matches!(component, Component::Normal(_)))
-        || path.split('/').any(|component| matches!(component, "" | "." | ".."))
+        || path
+            .split('/')
+            .any(|component| matches!(component, "" | "." | ".."))
     {
         return Err("invalid-reference-path");
     }
@@ -596,10 +598,11 @@ pub(crate) fn project_skill_read_reference(
     if descriptor["fingerprint"].as_str() != Some(entry_fingerprint.as_str()) {
         return fail("skill-changed");
     }
-    let reference_resource = match super::assistant::PinnedTextResource::prepare(&skill_root, relative) {
-        Ok(resource) => resource,
-        Err(code) => return fail(reference_error(code)),
-    };
+    let reference_resource =
+        match super::assistant::PinnedTextResource::prepare(&skill_root, relative) {
+            Ok(resource) => resource,
+            Err(code) => return fail(reference_error(code)),
+        };
     let bytes = match reference_resource.read(REFERENCE_READ_CAP_BYTES) {
         Ok(bytes) => bytes,
         Err(code) => return fail(reference_error(code)),
@@ -720,11 +723,7 @@ pub(crate) fn project_authoring_skill_readiness(
         .unwrap_or(Value::Null);
     let status = match skill {
         None => "missing",
-        Some(skill)
-            if skill["diagnostic"] == "ready" && !fingerprint.is_null() =>
-        {
-            "ready"
-        }
+        Some(skill) if skill["diagnostic"] == "ready" && !fingerprint.is_null() => "ready",
         Some(_) => "not-ready",
     };
     // The revision is only pinned for a ready skill; other states never

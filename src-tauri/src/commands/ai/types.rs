@@ -194,9 +194,13 @@ pub(crate) enum AiModelDiscoveryConfig {
     /// `OpenAiModels` 拆成 `open-ai-models`，导致真实 IPC 调用被
     /// 反序列化拒绝。显式 rename 对齐前端，alias 兼容旧拼写。
     #[serde(rename = "openai-models", alias = "open-ai-models")]
-    OpenAiModels { path: Option<String> },
+    OpenAiModels {
+        path: Option<String>,
+    },
     OpenrouterModels,
-    None { reason: Option<String> },
+    None {
+        reason: Option<String>,
+    },
 }
 
 #[derive(Serialize)]

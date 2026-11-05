@@ -393,9 +393,7 @@ pub(crate) async fn preferences_operation_evidence(
                     committed_revision: revision,
                 }
             }
-            (store::CanonicalEvidence::Absent, _) => {
-                PreferencesOperationEvidenceOutcome::Absent
-            }
+            (store::CanonicalEvidence::Absent, _) => PreferencesOperationEvidenceOutcome::Absent,
             _ => PreferencesOperationEvidenceOutcome::Unknown,
         })
     })();

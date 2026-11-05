@@ -42,11 +42,7 @@ fn parses_every_application_tool_strictly() {
     assert!(ParsedAppTool::new("suite_activate", &json!({"suiteId": ""})).is_err());
     assert!(ParsedAppTool::new("suite_activate", &json!({})).is_err());
     assert!(ParsedAppTool::new("suite_package_install", &json!({})).is_err());
-    assert!(ParsedAppTool::new(
-        "suite_package_install",
-        &json!({"path": "/tmp/pet.zpet"})
-    )
-    .is_ok());
+    assert!(ParsedAppTool::new("suite_package_install", &json!({"path": "/tmp/pet.zpet"})).is_ok());
     assert!(ParsedAppTool::new(
         "suite_package_install",
         &json!({"requestId": "req-1", "previewFingerprint": "a".repeat(64)})
@@ -426,10 +422,19 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert_eq!(result["externalDiscovery"], json!(false));
     let skills = result["skills"].as_array().expect("skills");
     assert_eq!(skills.len(), 1);
-    assert_eq!(skills[0]["skillId"], json!("builtin/zpet-character-production"));
-    let parsed =
-        ParsedAppTool::new("skills_load", &json!({"skillId": "builtin/zpet-character-production"})).unwrap();
-    assert_eq!(parsed.skill_id.as_deref(), Some("builtin/zpet-character-production"));
+    assert_eq!(
+        skills[0]["skillId"],
+        json!("builtin/zpet-character-production")
+    );
+    let parsed = ParsedAppTool::new(
+        "skills_load",
+        &json!({"skillId": "builtin/zpet-character-production"}),
+    )
+    .unwrap();
+    assert_eq!(
+        parsed.skill_id.as_deref(),
+        Some("builtin/zpet-character-production")
+    );
     let loaded = execute_local(
         &LocalExecution::SkillLoad("builtin/zpet-character-production".to_owned()),
         &context,
@@ -639,11 +644,7 @@ fn authoring_check_reports_staged_readiness() {
     assert!(valid_result("authoring_check", &result));
     // Read-only projection: no filesystem paths ever enter the result.
     let serialized = result.to_string();
-    assert!(!serialized.contains(
-        temp.path()
-            .to_str()
-            .expect("temp path utf8")
-    ));
+    assert!(!serialized.contains(temp.path().to_str().expect("temp path utf8")));
 }
 
 #[test]
@@ -694,8 +695,7 @@ fn authoring_check_distinguishes_skill_phase_states() {
 
 #[test]
 fn authoring_check_follows_the_shared_readiness_fixture() {
-    let fixture: Value =
-        serde_json::from_str(AUTHORING_READINESS_FIXTURE).expect("fixture json");
+    let fixture: Value = serde_json::from_str(AUTHORING_READINESS_FIXTURE).expect("fixture json");
     let example = &fixture["resultExample"];
     assert!(valid_result("authoring_check", example));
     for case in fixture["invalidResults"]
@@ -879,9 +879,17 @@ fn suite_package_status_reads_the_app_owned_install_job() {
         app_version: "0.1.0",
         authoring: authoring::AuthoringProbes::undetermined(),
     };
-    assert!(ParsedAppTool::new("suite_package_status", &json!({"operationId": "op-committed"})).is_ok());
+    assert!(ParsedAppTool::new(
+        "suite_package_status",
+        &json!({"operationId": "op-committed"})
+    )
+    .is_ok());
     assert!(ParsedAppTool::new("suite_package_status", &json!({})).is_err());
-    assert!(ParsedAppTool::new("suite_package_status", &json!({"operationId": "op-1", "extra": 1})).is_err());
+    assert!(ParsedAppTool::new(
+        "suite_package_status",
+        &json!({"operationId": "op-1", "extra": 1})
+    )
+    .is_err());
 
     let committed = execute_local(
         &LocalExecution::SuitePackageStatus("op-committed".to_owned()),
@@ -921,7 +929,10 @@ fn suite_package_status_reads_the_app_owned_install_job() {
         &LocalExecution::SuitePackageStatus("op-unknown".to_owned()),
         &context,
     );
-    assert_eq!(missing, json!({"ok": false, "code": "install-job-not-found"}));
+    assert_eq!(
+        missing,
+        json!({"ok": false, "code": "install-job-not-found"})
+    );
 
     let unavailable = LocalContext {
         install_root: None,
@@ -931,7 +942,10 @@ fn suite_package_status_reads_the_app_owned_install_job() {
         &LocalExecution::SuitePackageStatus("op-committed".to_owned()),
         &unavailable,
     );
-    assert_eq!(no_root, json!({"ok": false, "code": "install-jobs-unavailable"}));
+    assert_eq!(
+        no_root,
+        json!({"ok": false, "code": "install-jobs-unavailable"})
+    );
 }
 
 // ---- Managed skill script execution (ZP-2026-0158 B) ----
@@ -942,7 +956,13 @@ writeFileSync("产物 结果.json", JSON.stringify({ built: true, name: data.nam
 console.log(`生成完成：${data.name}`);
 "#;
 
-fn skill_run_fixture(extra_entry: Option<&str>) -> (tempfile::TempDir, crate::commands::skills::SkillsEnv, String) {
+fn skill_run_fixture(
+    extra_entry: Option<&str>,
+) -> (
+    tempfile::TempDir,
+    crate::commands::skills::SkillsEnv,
+    String,
+) {
     let temp = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
     let builtin_root = temp.path().join("builtin");
     let skill_dir = builtin_root.join("zpet-character-production");
@@ -986,13 +1006,20 @@ fn checkout_node() -> Option<std::path::PathBuf> {
     path.is_file().then_some(path)
 }
 
-fn skill_run_request(revision: &str, entrypoint: &str, resources: &[&str]) -> skill_run::SkillRunRequest {
+fn skill_run_request(
+    revision: &str,
+    entrypoint: &str,
+    resources: &[&str],
+) -> skill_run::SkillRunRequest {
     skill_run::SkillRunRequest {
         skill_id: "builtin/zpet-character-production".to_owned(),
         revision: revision.to_owned(),
         entrypoint: entrypoint.to_owned(),
         args: Vec::new(),
-        resources: resources.iter().map(|resource| resource.to_string()).collect(),
+        resources: resources
+            .iter()
+            .map(|resource| resource.to_string())
+            .collect(),
         inputs: Vec::new(),
         runtime: None,
         timeout_secs: 60,
@@ -1042,8 +1069,7 @@ async fn skill_run_rejects_stale_revisions_and_missing_resources() {
         revision: "b".repeat(64),
         ..skill_run_request(&revision, "scripts/build.mjs", &[])
     };
-    let result =
-        skill_run::prepare_snapshot(&env, None, workspace.path(), &stale).unwrap_err();
+    let result = skill_run::prepare_snapshot(&env, None, workspace.path(), &stale).unwrap_err();
     assert_eq!(result, "skill-revision-mismatch");
 
     let request = skill_run_request(&revision, "scripts/absent.mjs", &[]);
@@ -1062,8 +1088,11 @@ async fn skill_run_rejects_symlinked_resources() {
     use std::os::unix::fs::symlink;
     let (temp, env, revision) = skill_run_fixture(None);
     let skill_dir = temp.path().join("builtin/zpet-character-production");
-    symlink(temp.path().join("outside-target.json"), skill_dir.join("assets/linked.json"))
-        .expect("symlink");
+    symlink(
+        temp.path().join("outside-target.json"),
+        skill_dir.join("assets/linked.json"),
+    )
+    .expect("symlink");
     let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
     let request = skill_run_request(&revision, "scripts/build.mjs", &["assets"]);
     assert_eq!(
@@ -1173,19 +1202,13 @@ async fn skill_run_serves_imported_copies_and_multiple_pet_suites() {
 
     let mut state = crate::commands::skills::state::SkillsState::default();
     let record = crate::commands::skills::import::import_skill_directory(
-        &mut state,
-        &env.root,
-        &origin,
-        "copy",
+        &mut state, &env.root, &origin, "copy",
     )
     .expect("import copy");
     state.save(&env.root).expect("persist registry state");
-    let (imported_directory, revision) = crate::commands::skills::authoring_skill_directory(
-        &env,
-        None,
-        &record.skill_id,
-    )
-    .expect("resolve imported skill");
+    let (imported_directory, revision) =
+        crate::commands::skills::authoring_skill_directory(&env, None, &record.skill_id)
+            .expect("resolve imported skill");
     let registry_root = std::fs::canonicalize(&env.root).expect("canonicalize registry root");
     assert!(
         imported_directory.starts_with(registry_root.join("imported")),
@@ -1270,8 +1293,7 @@ async fn attached_chat_image_feeds_the_managed_skill_run() {
     let shared = fixture.state();
     let plan = {
         let mut locked = shared.lock().expect("task state");
-        plan(&mut locked, "attach-chain", 1, &parsed, Some(base.path()))
-            .expect("attach plan")
+        plan(&mut locked, "attach-chain", 1, &parsed, Some(base.path())).expect("attach plan")
     };
     let AppToolPlan::Local(execution) = plan else {
         panic!("attachment handoff must stay a local tool");
@@ -1289,16 +1311,9 @@ async fn attached_chat_image_feeds_the_managed_skill_run() {
         inputs: vec![artifact_path.to_owned()],
         ..skill_run_request(&revision, "scripts/build.mjs", &[])
     };
-    let result = skill_run::run_with_executable(
-        "node",
-        &node,
-        &env,
-        None,
-        &workspace,
-        &request,
-        || true,
-    )
-    .await;
+    let result =
+        skill_run::run_with_executable("node", &node, &env, None, &workspace, &request, || true)
+            .await;
     assert_eq!(result["ok"], json!(true), "{result}");
     assert!(result["content"]
         .as_str()
@@ -1324,7 +1339,11 @@ async fn skill_run_consumes_workspace_handoff_inputs() {
     let (_temp, env, revision) = skill_run_fixture(Some(entry));
     let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
     std::fs::create_dir_all(workspace.path().join("authoring/inputs")).expect("inputs dir");
-    std::fs::write(workspace.path().join("authoring/inputs/资料.png"), "png-bytes").expect("input");
+    std::fs::write(
+        workspace.path().join("authoring/inputs/资料.png"),
+        "png-bytes",
+    )
+    .expect("input");
     let request = skill_run::SkillRunRequest {
         inputs: vec!["authoring/inputs/资料.png".to_owned()],
         ..skill_run_request(&revision, "scripts/build.mjs", &[])
@@ -1367,11 +1386,12 @@ async fn skill_run_consumes_workspace_handoff_inputs() {
     );
     // Only the attachment handoff directory may feed a run; other workspace
     // files and parent segments are rejected before any copy happens.
-    for bad in ["authoring/notes.txt", "assets/资料 数据.json", "authoring/inputs/../x.png"] {
-        assert!(
-            !skill_run::valid_input_path(bad),
-            "{bad} must be rejected"
-        );
+    for bad in [
+        "authoring/notes.txt",
+        "assets/资料 数据.json",
+        "authoring/inputs/../x.png",
+    ] {
+        assert!(!skill_run::valid_input_path(bad), "{bad} must be rejected");
     }
 }
 
@@ -1416,7 +1436,11 @@ print(f"生成完成：{result['label']}")
 
 const PYTHON_SKILL_RUN_HELPER: &str = "def label(name):\n    return f\"制作 {name}\"\n";
 
-fn python_skill_run_fixture() -> (tempfile::TempDir, crate::commands::skills::SkillsEnv, String) {
+fn python_skill_run_fixture() -> (
+    tempfile::TempDir,
+    crate::commands::skills::SkillsEnv,
+    String,
+) {
     let (temp, env, revision) = skill_run_fixture(None);
     let skill_dir = temp.path().join("builtin/zpet-character-production");
     std::fs::remove_file(skill_dir.join("scripts/build.mjs")).expect("node entrypoint");
@@ -1432,7 +1456,11 @@ async fn skill_run_executes_a_synthetic_skill_with_the_managed_python() {
     };
     let (_temp, env, revision) = python_skill_run_fixture();
     let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
-    let request = skill_run_request(&revision, "scripts/build.py", &["assets", "scripts/helper.py"]);
+    let request = skill_run_request(
+        &revision,
+        "scripts/build.py",
+        &["assets", "scripts/helper.py"],
+    );
     let result = skill_run::run_with_executable(
         "python",
         &python,
@@ -1453,10 +1481,9 @@ async fn skill_run_executes_a_synthetic_skill_with_the_managed_python() {
     let run_path = workspace
         .path()
         .join(result["runDirectory"].as_str().expect("run directory"));
-    let produced: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(run_path.join("产物 结果.json")).expect("product"),
-    )
-    .expect("product json");
+    let produced: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(run_path.join("产物 结果.json")).expect("product"))
+            .expect("product json");
     assert_eq!(produced["name"], json!("小 宠"));
     assert_eq!(produced["size"], json!([6, 4]));
     assert_eq!(produced["label"], json!("制作 小 宠"));
@@ -1479,12 +1506,9 @@ async fn managed_authoring_skill_snapshots_image_and_builds_canonical_v3_package
         return;
     };
     let components = crate::commands::authoring_component::root().expect("authoring components");
-    assert_eq!(
-        crate::commands::authoring_component::fact().status,
-        "ready"
-    );
-    let canonical_validator = crate::commands::authoring_component::canonical_validator()
-        .expect("canonical validator");
+    assert_eq!(crate::commands::authoring_component::fact().status, "ready");
+    let canonical_validator =
+        crate::commands::authoring_component::canonical_validator().expect("canonical validator");
     let assembler = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../.agents/skills/zpet-character-production/scripts/assemble.py"
@@ -1492,7 +1516,8 @@ async fn managed_authoring_skill_snapshots_image_and_builds_canonical_v3_package
     let (temp, env, revision) = skill_run_fixture(Some(assembler));
     let skill_root = temp.path().join("builtin/zpet-character-production");
     std::fs::remove_file(skill_root.join("scripts/build.mjs")).expect("old entrypoint");
-    std::fs::write(skill_root.join("scripts/assemble.py"), assembler).expect("assembler entrypoint");
+    std::fs::write(skill_root.join("scripts/assemble.py"), assembler)
+        .expect("assembler entrypoint");
 
     let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
     let input_directory = workspace.path().join("authoring/inputs");
@@ -1537,10 +1562,9 @@ async fn managed_authoring_skill_snapshots_image_and_builds_canonical_v3_package
     let run_path = workspace
         .path()
         .join(result["runDirectory"].as_str().expect("run directory"));
-    let receipt: Value = serde_json::from_str(
-        result["content"].as_str().expect("skill output").trim(),
-    )
-    .expect("authoring receipt JSON");
+    let receipt: Value =
+        serde_json::from_str(result["content"].as_str().expect("skill output").trim())
+            .expect("authoring receipt JSON");
     assert_eq!(receipt["format"], json!("zpet-authoring-output"));
     assert_eq!(receipt["ok"], json!(true));
     assert_eq!(receipt["canonicalValidation"], json!("passed"));
@@ -1574,7 +1598,10 @@ async fn skill_run_reports_unusable_managed_python_and_timeouts() {
         assert_ne!(result["exitCode"], json!(0));
     } else {
         // Not delivered: an honest missing code, never a system interpreter.
-        assert_eq!(result, json!({"ok": false, "code": "managed-python-missing"}));
+        assert_eq!(
+            result,
+            json!({"ok": false, "code": "managed-python-missing"})
+        );
     }
 
     let Some(node) = checkout_node() else {
@@ -1587,9 +1614,16 @@ setTimeout(() => console.log("late"), 30_000);
     let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
     let mut request = skill_run_request(&revision, "scripts/build.mjs", &[]);
     request.timeout_secs = 1;
-    let result =
-        skill_run::run_with_executable("node", &node, &env, None, workspace.path(), &request, || true)
-            .await;
+    let result = skill_run::run_with_executable(
+        "node",
+        &node,
+        &env,
+        None,
+        workspace.path(),
+        &request,
+        || true,
+    )
+    .await;
     assert_eq!(result, json!({"ok": false, "code": "command-timeout"}));
 }
 
@@ -1728,12 +1762,12 @@ fn inbox_rejects_symlinks_wrong_extensions_and_unknown_requests() {
 // ---- Task-level authorization of application tools ----
 
 use super::super::{begin_task_at, TaskGuard};
-use std::path::PathBuf;
-use std::sync::mpsc;
 use crate::commands::preferences::{
     CommitOutcome, CommitRequest, InitializeDefaultOutcome, InitializeDefaultRequest, LoadStatus,
     PreferencesMutationIdentity, PreferencesStore,
 };
+use std::path::PathBuf;
+use std::sync::mpsc;
 
 struct TaskFixture {
     root: PathBuf,
@@ -2141,34 +2175,34 @@ fn every_app_tool_failure_and_cancellation_record_only_validated_call_facts() {
         let task_id = format!("app-failure-audits-{batch}");
         let fixture = TaskFixture::new(&task_id, "检查失败操作");
         for tool in tools {
-        let context = ParsedAppTool::new(tool, &arguments(tool))
-            .unwrap()
-            .audit_context();
-        for code in ["cancelled", "user-denied", "io-error"] {
-            // A failure never gets to import apparent result metadata, even
-            // when an internal producer accidentally includes extra fields.
-            let result = json!({"ok": false, "code": code, "body": "private-body-marker", "payloadBytes": 99, "sourceKind": "global", "status": "running", "assetCount": 99});
-            record_app_result(
-                &fixture.state(),
-                &task_id,
-                tool,
-                &format!("{tool}-{code}"),
-                &context,
-                result,
-            );
-            let state = fixture.state();
-            let locked = state.lock().unwrap();
-            let operation = locked.tasks[0].operations.last().unwrap();
-            assert_eq!(operation.summary, nonempty_summary(context.summary.clone()));
-            assert_eq!(operation.skill_id, context.skill_id);
-            assert_eq!(operation.reference_path, context.reference_path);
-            assert_eq!(operation.code, code);
-            assert!(!operation.ok);
-            assert!(operation.bytes.is_none());
-            assert!(operation.fingerprint.is_none());
-            assert!(operation.hash.is_none());
-            assert!(!serde_json::to_string(operation).unwrap().contains("marker"));
-        }
+            let context = ParsedAppTool::new(tool, &arguments(tool))
+                .unwrap()
+                .audit_context();
+            for code in ["cancelled", "user-denied", "io-error"] {
+                // A failure never gets to import apparent result metadata, even
+                // when an internal producer accidentally includes extra fields.
+                let result = json!({"ok": false, "code": code, "body": "private-body-marker", "payloadBytes": 99, "sourceKind": "global", "status": "running", "assetCount": 99});
+                record_app_result(
+                    &fixture.state(),
+                    &task_id,
+                    tool,
+                    &format!("{tool}-{code}"),
+                    &context,
+                    result,
+                );
+                let state = fixture.state();
+                let locked = state.lock().unwrap();
+                let operation = locked.tasks[0].operations.last().unwrap();
+                assert_eq!(operation.summary, nonempty_summary(context.summary.clone()));
+                assert_eq!(operation.skill_id, context.skill_id);
+                assert_eq!(operation.reference_path, context.reference_path);
+                assert_eq!(operation.code, code);
+                assert!(!operation.ok);
+                assert!(operation.bytes.is_none());
+                assert!(operation.fingerprint.is_none());
+                assert!(operation.hash.is_none());
+                assert!(!serde_json::to_string(operation).unwrap().contains("marker"));
+            }
         }
         assert_eq!(
             fixture.snapshot_value()["tasks"][0]["operations"]

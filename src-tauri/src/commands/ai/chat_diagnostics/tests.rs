@@ -315,13 +315,25 @@ fn fallback_reasons_are_fixed_routing_facts_in_both_diagnostic_channels() {
         );
     }
     for (stage, backend, reason) in [
-        ("backend-selected", "native-http", json!("private-provider-error")),
-        ("backend-selected", "native-http", json!({"message":"PRIVATE_ERROR_BODY"})),
+        (
+            "backend-selected",
+            "native-http",
+            json!("private-provider-error"),
+        ),
+        (
+            "backend-selected",
+            "native-http",
+            json!({"message":"PRIVATE_ERROR_BODY"}),
+        ),
         ("backend-selected", "native-http", json!(true)),
         ("backend-selected", "genai", json!("model-namespace")),
         ("http-error", "native-http", json!("model-namespace")),
     ] {
-        trace.write(stage, json!({"backend":backend,"fallbackReason":reason}), false);
+        trace.write(
+            stage,
+            json!({"backend":backend,"fallbackReason":reason}),
+            false,
+        );
     }
     trace.finish(&Ok(()));
     let journal = rows(&file);
@@ -343,5 +355,7 @@ fn fallback_reasons_are_fixed_routing_facts_in_both_diagnostic_channels() {
     assert!(!summary.contains("PRIVATE_REQUEST_BODY"));
     assert!(!summary.contains("PRIVATE_ERROR_BODY"));
     assert!(!summary.contains("private-provider-error"));
-    assert!(!fs::read_to_string(file).unwrap().contains("private-provider-error"));
+    assert!(!fs::read_to_string(file)
+        .unwrap()
+        .contains("private-provider-error"));
 }

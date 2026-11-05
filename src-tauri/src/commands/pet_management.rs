@@ -78,9 +78,9 @@ fn receipts_directory(root: &Path) -> PathBuf {
 fn valid_suite_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 160
-        && value
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-'))
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-')
+        })
 }
 
 fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
@@ -187,8 +187,16 @@ struct ManagementInboxRequest {
 /// 受理前的请求校验结果（不含实例与代次，这两项由调用方持有事实）。
 #[derive(Clone, Debug, PartialEq)]
 enum ValidatedRequest {
-    Query { command: String, suite_id: Option<String> },
-    Write { command: String, operation_id: String, suite_id: String, expected_revision: Option<u64> },
+    Query {
+        command: String,
+        suite_id: Option<String>,
+    },
+    Write {
+        command: String,
+        operation_id: String,
+        suite_id: String,
+        expected_revision: Option<u64>,
+    },
 }
 
 /// 纯校验：命令白名单、字段形状与 per-command 参数约束。
@@ -220,21 +228,33 @@ fn validate_inbox_request(request: &ManagementInboxRequest) -> Result<ValidatedR
             if request.suite_id.is_some() || request.operation_id.is_some() {
                 return Err("invalid-arguments".to_owned());
             }
-            Ok(ValidatedRequest::Query { command: request.command.clone(), suite_id: None })
+            Ok(ValidatedRequest::Query {
+                command: request.command.clone(),
+                suite_id: None,
+            })
         }
         "suite-show" | "suite-delete-preview" => {
-            let suite_id = request.suite_id.clone().ok_or_else(|| "invalid-arguments".to_owned())?;
+            let suite_id = request
+                .suite_id
+                .clone()
+                .ok_or_else(|| "invalid-arguments".to_owned())?;
             if request.operation_id.is_some() {
                 return Err("invalid-arguments".to_owned());
             }
-            Ok(ValidatedRequest::Query { command: request.command.clone(), suite_id: Some(suite_id) })
+            Ok(ValidatedRequest::Query {
+                command: request.command.clone(),
+                suite_id: Some(suite_id),
+            })
         }
         "suite-activate" => {
             let operation_id = request
                 .operation_id
                 .clone()
                 .ok_or_else(|| "invalid-arguments".to_owned())?;
-            let suite_id = request.suite_id.clone().ok_or_else(|| "invalid-arguments".to_owned())?;
+            let suite_id = request
+                .suite_id
+                .clone()
+                .ok_or_else(|| "invalid-arguments".to_owned())?;
             if request.expected_revision.is_some() {
                 return Err("invalid-arguments".to_owned());
             }
@@ -250,7 +270,10 @@ fn validate_inbox_request(request: &ManagementInboxRequest) -> Result<ValidatedR
                 .operation_id
                 .clone()
                 .ok_or_else(|| "invalid-arguments".to_owned())?;
-            let suite_id = request.suite_id.clone().ok_or_else(|| "invalid-arguments".to_owned())?;
+            let suite_id = request
+                .suite_id
+                .clone()
+                .ok_or_else(|| "invalid-arguments".to_owned())?;
             let expected_revision = request
                 .expected_revision
                 .ok_or_else(|| "invalid-arguments".to_owned())?;
@@ -294,7 +317,10 @@ fn write_pending(root: &Path, record: &ManagementPending) -> Result<(), String> 
     if !is_valid_id(&record.request_id) {
         return Err("invalid-request-id".to_owned());
     }
-    write_json_atomic(&pending_directory(root).join(format!("{}.json", record.request_id)), record)
+    write_json_atomic(
+        &pending_directory(root).join(format!("{}.json", record.request_id)),
+        record,
+    )
 }
 
 fn remove_pending(root: &Path, request_id: &str) {
@@ -311,7 +337,10 @@ fn write_response_file(root: &Path, request_id: &str, response: &Value) -> Resul
     if bytes.len() > MAX_RESULT_BYTES {
         return Err("result-too-large".to_owned());
     }
-    write_json_atomic(&responses_directory(root).join(format!("{request_id}.json")), &response)?;
+    write_json_atomic(
+        &responses_directory(root).join(format!("{request_id}.json")),
+        &response,
+    )?;
     prune_responses(root);
     Ok(())
 }
@@ -348,7 +377,10 @@ fn write_receipt_file(root: &Path, operation_id: &str, receipt: &Value) -> Resul
     if bytes.len() > MAX_RESULT_BYTES {
         return Err("result-too-large".to_owned());
     }
-    write_json_atomic(&receipts_directory(root).join(format!("{operation_id}.json")), receipt)
+    write_json_atomic(
+        &receipts_directory(root).join(format!("{operation_id}.json")),
+        receipt,
+    )
 }
 
 fn read_receipt(root: &Path, operation_id: &str) -> Option<Value> {
@@ -390,7 +422,8 @@ fn accept_inbox_entry(
     };
     let raw_bytes = fs::read(&marker).map_err(|_| "io-error".to_owned())?;
     // 宽松解析出 command 用于错误响应；严格结构随后校验。
-    let loose: Value = serde_json::from_slice(&raw_bytes).map_err(|_| "invalid-request".to_owned())?;
+    let loose: Value =
+        serde_json::from_slice(&raw_bytes).map_err(|_| "invalid-request".to_owned())?;
     let reported_command = loose
         .get("command")
         .and_then(Value::as_str)
@@ -425,8 +458,12 @@ fn accept_inbox_entry(
 
     // 查询幂等：已应答或已受理的投递直接清掉，客户端重读响应 / 回执文件。
     if !is_write
-        && (responses_directory(root).join(format!("{request_id}.json")).is_file()
-            || pending_directory(root).join(format!("{request_id}.json")).is_file())
+        && (responses_directory(root)
+            .join(format!("{request_id}.json"))
+            .is_file()
+            || pending_directory(root)
+                .join(format!("{request_id}.json"))
+                .is_file())
     {
         let _ = fs::remove_dir_all(directory);
         return Ok(false);
@@ -443,7 +480,12 @@ fn accept_inbox_entry(
             MAX_PENDING_QUERIES,
             command.clone(),
         ),
-        ValidatedRequest::Write { command, operation_id, suite_id, expected_revision } => (
+        ValidatedRequest::Write {
+            command,
+            operation_id,
+            suite_id,
+            expected_revision,
+        } => (
             "write",
             RequestCore {
                 suite_id: Some(suite_id.clone()),
@@ -476,7 +518,9 @@ fn accept_inbox_entry(
             let receipt_request = receipt.get("request").cloned().unwrap_or(Value::Null);
             let matches = receipt_request.get("suiteId").and_then(Value::as_str)
                 == request_core.suite_id.as_deref()
-                && receipt_request.get("expectedRevision").and_then(Value::as_u64)
+                && receipt_request
+                    .get("expectedRevision")
+                    .and_then(Value::as_u64)
                     == request_core.expected_revision;
             if !matches {
                 return reject("operation-identity-mismatch");
@@ -929,10 +973,16 @@ mod tests {
 
         assert_eq!(
             validate_inbox_request(&base).unwrap(),
-            ValidatedRequest::Query { command: "suite-list".to_owned(), suite_id: None }
+            ValidatedRequest::Query {
+                command: "suite-list".to_owned(),
+                suite_id: None
+            }
         );
 
-        let with_suite = ManagementInboxRequest { suite_id: Some("suite-x".to_owned()), ..base.clone() };
+        let with_suite = ManagementInboxRequest {
+            suite_id: Some("suite-x".to_owned()),
+            ..base.clone()
+        };
         assert_eq!(
             validate_inbox_request(&with_suite).unwrap_err(),
             "invalid-arguments"
@@ -945,20 +995,29 @@ mod tests {
         };
         assert_eq!(
             validate_inbox_request(&show).unwrap(),
-            ValidatedRequest::Query { command: "suite-show".to_owned(), suite_id: Some("suite-x".to_owned()) }
+            ValidatedRequest::Query {
+                command: "suite-show".to_owned(),
+                suite_id: Some("suite-x".to_owned())
+            }
         );
 
         let show_missing_suite = ManagementInboxRequest {
             command: "suite-show".to_owned(),
             ..base.clone()
         };
-        assert_eq!(validate_inbox_request(&show_missing_suite).unwrap_err(), "invalid-arguments");
+        assert_eq!(
+            validate_inbox_request(&show_missing_suite).unwrap_err(),
+            "invalid-arguments"
+        );
 
         let unknown = ManagementInboxRequest {
             command: "suite-rename".to_owned(),
             ..base.clone()
         };
-        assert_eq!(validate_inbox_request(&unknown).unwrap_err(), "unsupported-command");
+        assert_eq!(
+            validate_inbox_request(&unknown).unwrap_err(),
+            "unsupported-command"
+        );
 
         // 写命令的严格参数形状（阶段 C 开放后）。
         let activate = ManagementInboxRequest {
@@ -1034,28 +1093,43 @@ mod tests {
         let root = temp.root();
 
         write_inbox_request(root, "q-1", &suite_list_request());
-        let accepted = accept_inbox_entry(root, &inbox_directory(root).join("q-1"), "instance-test", 3).unwrap();
+        let accepted =
+            accept_inbox_entry(root, &inbox_directory(root).join("q-1"), "instance-test", 3)
+                .unwrap();
         assert!(accepted);
         assert!(pending_directory(root).join("q-1.json").is_file());
         assert!(!inbox_directory(root).join("q-1").exists());
 
         // 同请求重复投递：pending 已存在，静默清理 inbox。
         write_inbox_request(root, "q-1", &suite_list_request());
-        let duplicate = accept_inbox_entry(root, &inbox_directory(root).join("q-1"), "instance-test", 3).unwrap();
+        let duplicate =
+            accept_inbox_entry(root, &inbox_directory(root).join("q-1"), "instance-test", 3)
+                .unwrap();
         assert!(!duplicate);
         assert!(!inbox_directory(root).join("q-1").exists());
 
         // 旧代次投递：拒绝受理并返回 stale-generation。
         write_inbox_request(root, "q-2", &suite_list_request());
-        let stale = accept_inbox_entry(root, &inbox_directory(root).join("q-2"), "instance-test", 4).unwrap();
+        let stale =
+            accept_inbox_entry(root, &inbox_directory(root).join("q-2"), "instance-test", 4)
+                .unwrap();
         assert!(!stale);
         assert_eq!(read_response(root, "q-2")["code"], "stale-generation");
 
         // 跨实例投递：拒绝并返回 instance-identity-mismatch。
         write_inbox_request(root, "q-3", &suite_list_request());
-        let foreign = accept_inbox_entry(root, &inbox_directory(root).join("q-3"), "instance-other", 3).unwrap();
+        let foreign = accept_inbox_entry(
+            root,
+            &inbox_directory(root).join("q-3"),
+            "instance-other",
+            3,
+        )
+        .unwrap();
         assert!(!foreign);
-        assert_eq!(read_response(root, "q-3")["code"], "instance-identity-mismatch");
+        assert_eq!(
+            read_response(root, "q-3")["code"],
+            "instance-identity-mismatch"
+        );
     }
 
     #[test]
@@ -1064,7 +1138,10 @@ mod tests {
         let root = temp.root();
 
         write_inbox_request(root, "q-1", &suite_list_request());
-        assert!(accept_inbox_entry(root, &inbox_directory(root).join("q-1"), "instance-test", 3).unwrap());
+        assert!(
+            accept_inbox_entry(root, &inbox_directory(root).join("q-1"), "instance-test", 3)
+                .unwrap()
+        );
         // 模拟执行器完成：pending 移除、响应写入。
         remove_pending(root, "q-1");
         write_response_file(
@@ -1076,7 +1153,9 @@ mod tests {
 
         // 同 id 再次投递：响应仍在保留窗口内，直接清理，不重复受理。
         write_inbox_request(root, "q-1", &suite_list_request());
-        let redelivered = accept_inbox_entry(root, &inbox_directory(root).join("q-1"), "instance-test", 3).unwrap();
+        let redelivered =
+            accept_inbox_entry(root, &inbox_directory(root).join("q-1"), "instance-test", 3)
+                .unwrap();
         assert!(!redelivered);
         assert!(!pending_directory(root).join("q-1.json").is_file());
         assert!(responses_directory(root).join("q-1.json").is_file());
@@ -1098,9 +1177,18 @@ mod tests {
             .unwrap());
         }
         write_inbox_request(root, "q-overflow", &suite_list_request());
-        let overflow = accept_inbox_entry(root, &inbox_directory(root).join("q-overflow"), "instance-test", 3).unwrap();
+        let overflow = accept_inbox_entry(
+            root,
+            &inbox_directory(root).join("q-overflow"),
+            "instance-test",
+            3,
+        )
+        .unwrap();
         assert!(!overflow);
-        assert_eq!(read_response(root, "q-overflow")["code"], "management-unavailable");
+        assert_eq!(
+            read_response(root, "q-overflow")["code"],
+            "management-unavailable"
+        );
     }
 
     #[test]
@@ -1118,7 +1206,13 @@ mod tests {
             "suiteId": "suite-x",
         });
         write_inbox_request(root, "op-1", &activate);
-        let accepted = accept_inbox_entry(root, &inbox_directory(root).join("op-1"), "instance-test", 3).unwrap();
+        let accepted = accept_inbox_entry(
+            root,
+            &inbox_directory(root).join("op-1"),
+            "instance-test",
+            3,
+        )
+        .unwrap();
         assert!(accepted);
         let pending_bytes = fs::read(pending_directory(root).join("op-1.json")).unwrap();
         let pending: Value = serde_json::from_slice(&pending_bytes).unwrap();
@@ -1128,7 +1222,13 @@ mod tests {
 
         // 同 opId 同身份的重复投递：already-accepted，不重复受理。
         write_inbox_request(root, "op-1", &activate);
-        let duplicate = accept_inbox_entry(root, &inbox_directory(root).join("op-1"), "instance-test", 3).unwrap();
+        let duplicate = accept_inbox_entry(
+            root,
+            &inbox_directory(root).join("op-1"),
+            "instance-test",
+            3,
+        )
+        .unwrap();
         assert!(!duplicate);
         assert_eq!(read_response(root, "op-1")["code"], "already-accepted");
 
@@ -1142,9 +1242,18 @@ mod tests {
             "suiteId": "suite-y",
         });
         write_inbox_request(root, "op-1", &conflicting);
-        let mismatch = accept_inbox_entry(root, &inbox_directory(root).join("op-1"), "instance-test", 3).unwrap();
+        let mismatch = accept_inbox_entry(
+            root,
+            &inbox_directory(root).join("op-1"),
+            "instance-test",
+            3,
+        )
+        .unwrap();
         assert!(!mismatch);
-        assert_eq!(read_response(root, "op-1")["code"], "operation-identity-mismatch");
+        assert_eq!(
+            read_response(root, "op-1")["code"],
+            "operation-identity-mismatch"
+        );
 
         // 既有回执：身份一致 → receipt-available，客户端直接读回执。
         write_receipt_file(
@@ -1168,7 +1277,13 @@ mod tests {
             "expectedRevision": 4,
         });
         write_inbox_request(root, "op-9", &matching);
-        let reuse = accept_inbox_entry(root, &inbox_directory(root).join("op-9"), "instance-test", 3).unwrap();
+        let reuse = accept_inbox_entry(
+            root,
+            &inbox_directory(root).join("op-9"),
+            "instance-test",
+            3,
+        )
+        .unwrap();
         assert!(!reuse);
         assert_eq!(read_response(root, "op-9")["code"], "receipt-available");
     }

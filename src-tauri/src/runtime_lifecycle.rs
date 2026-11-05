@@ -155,8 +155,7 @@ pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
         }
     }
 
-    fs::rename(&temp_path, path)
-        .map_err(|error| format!("runtime-state-rename-failed: {error}"))
+    fs::rename(&temp_path, path).map_err(|error| format!("runtime-state-rename-failed: {error}"))
 }
 
 /// Read and parse a run-state file with explicit outcomes for missing,
@@ -179,10 +178,10 @@ pub(crate) fn read_run_state(path: &Path) -> Result<Option<RunStateRecord>, Stri
         return Err("runtime-state-over-budget".to_string());
     }
 
-    let raw = fs::read_to_string(path)
-        .map_err(|error| format!("runtime-state-read-failed: {error}"))?;
-    let record: RunStateRecord = serde_json::from_str(&raw)
-        .map_err(|_| "runtime-state-corrupt-json".to_string())?;
+    let raw =
+        fs::read_to_string(path).map_err(|error| format!("runtime-state-read-failed: {error}"))?;
+    let record: RunStateRecord =
+        serde_json::from_str(&raw).map_err(|_| "runtime-state-corrupt-json".to_string())?;
 
     if record.schema_version > RUN_STATE_SCHEMA_VERSION {
         return Err("runtime-state-unsupported-schema".to_string());
@@ -199,9 +198,9 @@ pub(crate) fn read_run_state(path: &Path) -> Result<Option<RunStateRecord>, Stri
 pub(crate) fn is_safe_run_id(run_id: &str) -> bool {
     !run_id.is_empty()
         && run_id.len() <= 120
-        && run_id
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || character == '-' || character == '_')
+        && run_id.chars().all(|character| {
+            character.is_ascii_alphanumeric() || character == '-' || character == '_'
+        })
 }
 
 fn current_run_state_lock() -> &'static Mutex<Option<RunStateRecord>> {
@@ -254,7 +253,13 @@ pub fn record_instance_acquired(
             classification: PreviousRunClassification::Unknown,
             run_id: None,
             // Keep only the machine-code prefix, drop raw IO detail.
-            detail: Some(reason.split(':').next().unwrap_or("runtime-state-unreadable").to_string()),
+            detail: Some(
+                reason
+                    .split(':')
+                    .next()
+                    .unwrap_or("runtime-state-unreadable")
+                    .to_string(),
+            ),
             startup_stage: None,
             panic_digest: None,
         },
@@ -276,8 +281,8 @@ pub fn record_instance_acquired(
         clean_shutdown: false,
     };
 
-    let serialized =
-        serde_json::to_vec(&record).map_err(|error| format!("runtime-state-serialize-failed: {error}"))?;
+    let serialized = serde_json::to_vec(&record)
+        .map_err(|error| format!("runtime-state-serialize-failed: {error}"))?;
     atomic_write(&run_state_path(root), &serialized)?;
 
     *current_run_state_lock()
@@ -383,7 +388,11 @@ fn append_startup_stage_locked(stage: &str) {
             "at": now_rfc3339(),
             "pid": std::process::id(),
         });
-        if let Ok(mut file) = fs::OpenOptions::new().append(true).create(true).open(&log_path) {
+        if let Ok(mut file) = fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(&log_path)
+        {
             let _ = writeln!(file, "{capped}");
         }
         return;
@@ -421,9 +430,9 @@ fn build_panic_report(info: &std::panic::PanicHookInfo<'_>) -> PanicReport {
             "release".to_string()
         },
         message: crate::commands::diagnostics::redact_panic_text(&payload_message, 400),
-        location: info.location().map(|location| {
-            format!("{}:{}", location.file(), location.line())
-        }),
+        location: info
+            .location()
+            .map(|location| format!("{}:{}", location.file(), location.line())),
         backtrace_excerpt: Some(
             std::backtrace::Backtrace::force_capture()
                 .to_string()
@@ -608,13 +617,16 @@ pub fn current_runtime_summary() -> RuntimeSummary {
     RuntimeSummary {
         run_id: diagnostics_context::run_id().to_string(),
         startup_stage: state.as_ref().map(|record| record.startup_stage.clone()),
-        previous_run: PREVIOUS_RUN_SUMMARY.get().cloned().unwrap_or(PreviousRunSummary {
-            classification: PreviousRunClassification::Unknown,
-            run_id: None,
-            detail: Some("runtime-summary-not-initialized".to_string()),
-            startup_stage: None,
-            panic_digest: None,
-        }),
+        previous_run: PREVIOUS_RUN_SUMMARY
+            .get()
+            .cloned()
+            .unwrap_or(PreviousRunSummary {
+                classification: PreviousRunClassification::Unknown,
+                run_id: None,
+                detail: Some("runtime-summary-not-initialized".to_string()),
+                startup_stage: None,
+                panic_digest: None,
+            }),
         archive_cleanup: None,
     }
 }
@@ -821,7 +833,10 @@ mod tests {
         write_state(&root, &sample_record("run-1770000000000-111", true));
 
         let read = read_run_state(&run_state_path(&root)).expect("state should read");
-        assert_eq!(read.as_ref().map(|record| record.run_id.as_str()), Some("run-1770000000000-111"));
+        assert_eq!(
+            read.as_ref().map(|record| record.run_id.as_str()),
+            Some("run-1770000000000-111")
+        );
         assert!(read.unwrap().clean_shutdown);
 
         // No temp residue after atomic replace.
@@ -854,7 +869,10 @@ mod tests {
         .unwrap();
         fs::write(run_state_path(&root), future).unwrap();
         let error = read_run_state(&run_state_path(&root)).unwrap_err();
-        assert!(error.starts_with("runtime-state-unsupported-schema"), "{error}");
+        assert!(
+            error.starts_with("runtime-state-unsupported-schema"),
+            "{error}"
+        );
 
         let traversal = serde_json::to_vec(&sample_record("../../etc", false)).unwrap();
         fs::write(run_state_path(&root), traversal).unwrap();
@@ -872,11 +890,9 @@ mod tests {
         {
             std::os::unix::fs::symlink(&target, run_state_path(&root)).unwrap();
             let error = read_run_state(&run_state_path(&root));
-            assert!(
-                error
-                    .unwrap_err()
-                    .starts_with("runtime-state-symlink-not-followed")
-            );
+            assert!(error
+                .unwrap_err()
+                .starts_with("runtime-state-symlink-not-followed"));
         }
     }
 
@@ -897,7 +913,10 @@ mod tests {
         write_panic(&root, "run-panic-1", 0, "main", "index out of bounds");
         let read = read_run_state(&run_state_path(&root)).unwrap().unwrap();
         let summary = classify_previous_run(&root, &read);
-        assert_eq!(summary.classification, PreviousRunClassification::PanicEvidence);
+        assert_eq!(
+            summary.classification,
+            PreviousRunClassification::PanicEvidence
+        );
         assert_eq!(summary.panic_digest.as_deref(), Some("index out of bounds"));
 
         // Unclean: no panic evidence at all.
@@ -926,7 +945,10 @@ mod tests {
         write_panic(&root, "run-old-1", 0, "main", "old crash");
 
         let summary = record_instance_acquired(&root, "0.3.0").expect("acquire should succeed");
-        assert_eq!(summary.classification, PreviousRunClassification::PanicEvidence);
+        assert_eq!(
+            summary.classification,
+            PreviousRunClassification::PanicEvidence
+        );
 
         // The new state replaced the old holder's record, marked unclean.
         let read = read_run_state(&run_state_path(&root)).unwrap().unwrap();
@@ -935,10 +957,8 @@ mod tests {
         assert_eq!(read.app_version, "0.3.0");
 
         // Startup log recorded the earliest achievable stages.
-        let log = fs::read_to_string(
-            run_directory(&root, &read.run_id).join(STARTUP_LOG_FILE),
-        )
-        .unwrap();
+        let log =
+            fs::read_to_string(run_directory(&root, &read.run_id).join(STARTUP_LOG_FILE)).unwrap();
         assert!(log.contains(STAGE_PROCESS_START));
         assert!(log.contains(STAGE_INSTANCE_ACQUIRED));
 
@@ -1016,9 +1036,19 @@ mod tests {
         assert!(!old.exists(), "aged run should be removed");
         let remaining = fs::read_dir(&root)
             .unwrap()
-            .filter(|entry| entry.as_ref().unwrap().file_name().to_string_lossy().starts_with("run-"))
+            .filter(|entry| {
+                entry
+                    .as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("run-")
+            })
             .count();
-        assert!(remaining <= ARCHIVE_MAX_RUNS, "too many runs remain: {remaining}");
+        assert!(
+            remaining <= ARCHIVE_MAX_RUNS,
+            "too many runs remain: {remaining}"
+        );
     }
 
     #[test]
@@ -1036,7 +1066,10 @@ mod tests {
         assert!(report.is_some());
 
         assert!(unknown_file.exists(), "unknown files must be kept");
-        assert!(current_directory.exists(), "current run scene must be protected");
+        assert!(
+            current_directory.exists(),
+            "current run scene must be protected"
+        );
     }
 
     fn set_file_time(path: &Path, time: SystemTime) {
@@ -1080,7 +1113,10 @@ mod tests {
                 std::ptr::null_mut(),
             )
         };
-        assert_ne!(handle, INVALID_HANDLE_VALUE, "CreateFileW failed for {path:?}");
+        assert_ne!(
+            handle, INVALID_HANDLE_VALUE,
+            "CreateFileW failed for {path:?}"
+        );
         let intervals: i64 = time
             .duration_since(UNIX_EPOCH)
             .map(|duration| {

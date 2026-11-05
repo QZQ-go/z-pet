@@ -124,9 +124,7 @@ pub(crate) fn ai_credential_ref_present_from_file(
     Ok(parsed
         .providers
         .get(&credential_ref)
-        .map(|entry| {
-            entry.credential_type == "apiKey" && !entry.value.trim().is_empty()
-        })
+        .map(|entry| entry.credential_type == "apiKey" && !entry.value.trim().is_empty())
         .unwrap_or(false))
 }
 

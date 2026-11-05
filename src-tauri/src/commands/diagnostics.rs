@@ -178,10 +178,7 @@ fn push_fallback_event(state: &mut DiagnosticSinkState, event: LocalDiagnosticEv
 /// lock so append/replay/clear share one order; entries are removed only
 /// after their row is confirmed persisted, and a failing write stops this
 /// round instead of retrying in a loop.
-fn replay_fallback_locked(
-    state: &mut DiagnosticSinkState,
-    app_handle: &tauri::AppHandle,
-) {
+fn replay_fallback_locked(state: &mut DiagnosticSinkState, app_handle: &tauri::AppHandle) {
     while !state.buffer.is_empty() {
         let candidate = state.buffer[0].clone();
 
@@ -391,10 +388,13 @@ fn contains_local_path(value: &str) -> bool {
 fn contains_url_userinfo(value: &str) -> bool {
     // scheme://user:pass@host — any credentials in the authority component.
     value.contains("://")
-        && value
-            .split("://")
-            .skip(1)
-            .any(|rest| rest.contains('@') && rest.split(['/', '?', '#']).next().is_some_and(|authority| authority.contains('@')))
+        && value.split("://").skip(1).any(|rest| {
+            rest.contains('@')
+                && rest
+                    .split(['/', '?', '#'])
+                    .next()
+                    .is_some_and(|authority| authority.contains('@'))
+        })
 }
 
 const SECRET_ASSIGNMENT_KEYS: [&str; 9] = [
@@ -427,8 +427,7 @@ fn contains_secret_assignment(value: &str) -> bool {
 
             if boundary_ok && separator_present {
                 let separator_len = after_trimmed.chars().next().map_or(1, char::len_utf8);
-                let value_part = after_trimmed[separator_len..]
-                    .trim_start_matches([' ', '\t']);
+                let value_part = after_trimmed[separator_len..].trim_start_matches([' ', '\t']);
                 if value_part
                     .chars()
                     .next()
@@ -770,7 +769,10 @@ pub(crate) fn append_native_command_failure_diagnostic(
 }
 
 #[tauri::command]
-pub(crate) fn diagnostics_append_event(_app_handle: tauri::AppHandle, mut input: LocalDiagnosticEvent) {
+pub(crate) fn diagnostics_append_event(
+    _app_handle: tauri::AppHandle,
+    mut input: LocalDiagnosticEvent,
+) {
     // Host-owned fields are not trusted from the renderer: once the process
     // context exists, the verified run id overwrites whatever the caller
     // claimed, and the row becomes a schema v2 event.
@@ -797,8 +799,8 @@ pub(crate) fn diagnostics_list_events(
     let sqlite_read_limit = normalized_limit
         .saturating_add(fallback_events.len())
         .clamp(1, DIAGNOSTICS_LIST_MAX_LIMIT);
-    let sqlite_events = diagnostics_database::list_events(&app_handle, Some(sqlite_read_limit))
-        .unwrap_or_default();
+    let sqlite_events =
+        diagnostics_database::list_events(&app_handle, Some(sqlite_read_limit)).unwrap_or_default();
 
     let merged = merge_diagnostic_sources(sqlite_events, fallback_events);
     let available_count = merged.len();
@@ -859,12 +861,11 @@ pub(crate) fn diagnostics_clear_events(app_handle: tauri::AppHandle) -> Diagnost
         match outcome {
             Ok(clear) if clear.cleared => (
                 "cleared",
-                clear.maintenance_warning.or_else(|| state.maintenance_warning.take()),
+                clear
+                    .maintenance_warning
+                    .or_else(|| state.maintenance_warning.take()),
             ),
-            Ok(_) => (
-                "failed",
-                state.maintenance_warning.take(),
-            ),
+            Ok(_) => ("failed", state.maintenance_warning.take()),
             Err(_) => ("unavailable", state.maintenance_warning.take()),
         }
     };
@@ -925,9 +926,7 @@ pub(crate) fn diagnostics_save_report(
     path: String,
     content: String,
 ) -> SaveReportOutcome {
-    if let Err(error) =
-        super::policy::require_command_window(&window, "diagnostics_save_report")
-    {
+    if let Err(error) = super::policy::require_command_window(&window, "diagnostics_save_report") {
         return SaveReportOutcome {
             saved: false,
             warning: Some(error),
@@ -943,7 +942,13 @@ pub(crate) fn diagnostics_save_report(
             saved: false,
             // Machine-code prefix only: raw IO errors stay out of the
             // low-sensitivity channel and the invoke payload.
-            warning: Some(reason.split(':').next().unwrap_or("save-failed").to_string()),
+            warning: Some(
+                reason
+                    .split(':')
+                    .next()
+                    .unwrap_or("save-failed")
+                    .to_string(),
+            ),
         },
     }
 }
@@ -957,8 +962,8 @@ fn save_diagnostic_report_file(path: &str, content: &str) -> Result<(), String> 
     }
 
     // Validate the document shape before touching the filesystem.
-    let parsed: Value = serde_json::from_str(content)
-        .map_err(|_| "save-content-not-json".to_string())?;
+    let parsed: Value =
+        serde_json::from_str(content).map_err(|_| "save-content-not-json".to_string())?;
     let kind = parsed
         .get("kind")
         .and_then(Value::as_str)
@@ -968,8 +973,8 @@ fn save_diagnostic_report_file(path: &str, content: &str) -> Result<(), String> 
     }
 
     let projected = redact_report_value(parsed);
-    let mut serialized =
-        serde_json::to_string_pretty(&projected).map_err(|_| "save-serialize-failed".to_string())?;
+    let mut serialized = serde_json::to_string_pretty(&projected)
+        .map_err(|_| "save-serialize-failed".to_string())?;
     serialized.push('\n');
     if serialized.len() > DIAGNOSTIC_REPORT_MAX_SAVE_BYTES {
         return Err("save-content-over-budget".to_string());
@@ -979,8 +984,7 @@ fn save_diagnostic_report_file(path: &str, content: &str) -> Result<(), String> 
     let parent = target
         .parent()
         .ok_or_else(|| "save-path-invalid".to_string())?;
-    std::fs::create_dir_all(parent)
-        .map_err(|_| "save-parent-create-failed".to_string())?;
+    std::fs::create_dir_all(parent).map_err(|_| "save-parent-create-failed".to_string())?;
 
     let temp_path = parent.join(format!(
         ".{}.tmp",
@@ -1594,9 +1598,10 @@ mod tests {
     #[test]
     fn shared_scalar_payload_fixtures_are_redacted() {
         for case in redaction_fixtures().scalar_payload_cases {
-            let sanitized = enforce_payload_budget(sanitize_payload_value(None, case.payload.clone(), 0));
-            let serialized = serde_json::to_string(&sanitized)
-                .expect("sanitized payload should serialize");
+            let sanitized =
+                enforce_payload_budget(sanitize_payload_value(None, case.payload.clone(), 0));
+            let serialized =
+                serde_json::to_string(&sanitized).expect("sanitized payload should serialize");
 
             for forbidden in &case.must_not_contain {
                 assert!(
@@ -1620,9 +1625,10 @@ mod tests {
         // Nested JSON payloads only cross the native boundary; the renderer
         // store never accepts them.
         for case in redaction_fixtures().nested_payload_cases {
-            let sanitized = enforce_payload_budget(sanitize_payload_value(None, case.payload.clone(), 0));
-            let serialized = serde_json::to_string(&sanitized)
-                .expect("sanitized payload should serialize");
+            let sanitized =
+                enforce_payload_budget(sanitize_payload_value(None, case.payload.clone(), 0));
+            let serialized =
+                serde_json::to_string(&sanitized).expect("sanitized payload should serialize");
 
             for forbidden in &case.must_not_contain {
                 assert!(
@@ -1682,11 +1688,9 @@ mod tests {
         std::fs::create_dir_all(&temporary).expect("temp root");
 
         // Not a .json path.
-        let error = save_diagnostic_report_file(
-            temporary.join("report.txt").to_str().unwrap(),
-            "{}",
-        )
-        .unwrap_err();
+        let error =
+            save_diagnostic_report_file(temporary.join("report.txt").to_str().unwrap(), "{}")
+                .unwrap_err();
         assert!(error.starts_with("save-path-not-json"));
 
         // Not a diagnostic report document.

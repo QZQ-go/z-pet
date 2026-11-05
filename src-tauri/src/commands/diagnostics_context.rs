@@ -49,10 +49,7 @@ pub(crate) fn run_id() -> &'static str {
 /// The host owns these fields; renderer-supplied copies are never trusted.
 pub(crate) fn current_snapshot(app_handle: &tauri::AppHandle) -> RuntimeContextSnapshot {
     let identity = ensure_run_identity();
-    let app_version = app_handle
-        .package_info()
-        .version
-        .to_string();
+    let app_version = app_handle.package_info().version.to_string();
 
     RuntimeContextSnapshot {
         run_id: identity.run_id.clone(),
@@ -95,7 +92,10 @@ mod tests {
         let mut parts = id.strip_prefix("run-").expect("run- prefix").split('-');
         let millis = parts.next().expect("millis segment");
         let pid = parts.next().expect("pid segment");
-        assert!(millis.parse::<i64>().is_ok(), "millis not numeric: {millis}");
+        assert!(
+            millis.parse::<i64>().is_ok(),
+            "millis not numeric: {millis}"
+        );
         assert_eq!(pid, std::process::id().to_string());
         assert!(parts.next().is_none(), "unexpected extra segments in {id}");
     }

@@ -225,13 +225,10 @@ mod tests {
         // 一致性检查或本测试失败。
         let source = include_str!("../lib.rs");
         assert!(!source.contains("ai_resolve_local_credential"));
-        assert!(manifest()
-            .groups
+        assert!(manifest().groups.iter().all(|group| !group
+            .commands
             .iter()
-            .all(|group| !group
-                .commands
-                .iter()
-                .any(|name| name == "ai_resolve_local_credential")));
+            .any(|name| name == "ai_resolve_local_credential")));
 
         // 原允许窗口与原拒绝窗口都必须落到默认拒绝，不能靠某一侧白名单兜底。
         for label in [

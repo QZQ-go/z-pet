@@ -306,10 +306,7 @@ impl PreferencesStore {
     }
 
     /// ZP-2026-0155：注入套组移除身份保全协调器（删除依赖的 0154-A 切片）。
-    pub(crate) fn with_suite_removal_preserver(
-        mut self,
-        preserver: SuiteRemovalPreserver,
-    ) -> Self {
+    pub(crate) fn with_suite_removal_preserver(mut self, preserver: SuiteRemovalPreserver) -> Self {
         self.suite_removal_preserver = Some(preserver);
         self
     }
@@ -447,7 +444,10 @@ impl PreferencesStore {
                     .rev()
                     .find(|receipt| receipt.operation_id == operation_id)
                 {
-                    Some(receipt) => (CanonicalEvidence::Confirmed, Some(receipt.committed_revision)),
+                    Some(receipt) => (
+                        CanonicalEvidence::Confirmed,
+                        Some(receipt.committed_revision),
+                    ),
                     None => (CanonicalEvidence::Absent, None),
                 }
             }

@@ -286,9 +286,9 @@ mod tests {
             "--install-wake".to_string(),
         ];
         assert!(requests_install_wake(&argv));
-        assert!(!requests_install_wake(&[
-            "--install-wake=req-1".to_string()
-        ]));
+        assert!(!requests_install_wake(
+            &["--install-wake=req-1".to_string()]
+        ));
         assert!(!requests_install_wake(&[]));
     }
 

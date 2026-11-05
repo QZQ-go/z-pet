@@ -229,7 +229,9 @@ fn v9_to_v10_adds_terminal_metadata_without_losing_history() {
     let status = initialize_chat_database_at_path(&database_path).unwrap();
     assert_eq!(status.schema_version, CHAT_DATABASE_SCHEMA_VERSION);
     let connection = Connection::open(&database_path).unwrap();
-    let session = get_chat_session(&connection, "session-v9").unwrap().unwrap();
+    let session = get_chat_session(&connection, "session-v9")
+        .unwrap()
+        .unwrap();
     assert_eq!(session.messages[0].content, "retained v9 reply");
     assert_eq!(budget(&session.messages[0]), Some("trimmed"));
     let columns: Vec<String> = connection
@@ -473,9 +475,17 @@ fn terminal_status_and_interruption_reason_survive_update_and_reopen() {
     let cancelled = messages::get_chat_message(&reopened, "assistant-terminal")
         .unwrap()
         .unwrap();
-    assert_eq!(cancelled.metadata.as_ref().unwrap().status.as_deref(), Some("cancelled"));
     assert_eq!(
-        cancelled.metadata.as_ref().unwrap().interruption_reason.as_deref(),
+        cancelled.metadata.as_ref().unwrap().status.as_deref(),
+        Some("cancelled")
+    );
+    assert_eq!(
+        cancelled
+            .metadata
+            .as_ref()
+            .unwrap()
+            .interruption_reason
+            .as_deref(),
         Some("session-switch")
     );
 
@@ -497,9 +507,17 @@ fn terminal_status_and_interruption_reason_survive_update_and_reopen() {
     )
     .unwrap()
     .unwrap();
-    assert_eq!(updated.metadata.as_ref().unwrap().status.as_deref(), Some("interrupted"));
     assert_eq!(
-        updated.metadata.as_ref().unwrap().interruption_reason.as_deref(),
+        updated.metadata.as_ref().unwrap().status.as_deref(),
+        Some("interrupted")
+    );
+    assert_eq!(
+        updated
+            .metadata
+            .as_ref()
+            .unwrap()
+            .interruption_reason
+            .as_deref(),
         Some("disposed")
     );
     // Windows 不允许删除仍被 SQLite 连接打开的文件；先关闭全部连接再清理。

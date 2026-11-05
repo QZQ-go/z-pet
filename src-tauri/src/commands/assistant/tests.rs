@@ -652,7 +652,10 @@ async fn permission_downgrade_after_prepare_prevents_external_write() {
         let mut state = task.state.lock().unwrap();
         set_permission(&mut state, "approval").unwrap();
     }
-    assert_eq!(operation.execute(|| false).result["code"], "permission-changed");
+    assert_eq!(
+        operation.execute(|| false).result["code"],
+        "permission-changed"
+    );
     assert!(!target.exists());
 }
 #[test]
@@ -1155,7 +1158,10 @@ async fn new_file_tools_preserve_external_approval_scope_and_downgrade_checks() 
         true,
     )
     .await;
-    assert_eq!(operation.unwrap().execute(|| false).result["code"], "created");
+    assert_eq!(
+        operation.unwrap().execute(|| false).result["code"],
+        "created"
+    );
     let (task2, operation) = approved(
         task,
         "write",
@@ -1164,7 +1170,10 @@ async fn new_file_tools_preserve_external_approval_scope_and_downgrade_checks() 
     )
     .await;
     task = task2;
-    assert_eq!(operation.unwrap().execute(|| false).result["code"], "updated");
+    assert_eq!(
+        operation.unwrap().execute(|| false).result["code"],
+        "updated"
+    );
     let (_send, mut cancel) = watch::channel(false);
     let op = task
         .authorize(

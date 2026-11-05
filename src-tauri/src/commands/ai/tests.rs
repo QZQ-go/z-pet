@@ -45,7 +45,11 @@ fn native_api_format_resolver_tracks_provider_preset_defaults() {
     // legacy adapter-fallback inputs normalize to the provider's own protocol.
     let cases = [
         ("openai", None, "openai-responses"),
-        ("openai", Some("openai-chat-completions"), "openai-chat-completions"),
+        (
+            "openai",
+            Some("openai-chat-completions"),
+            "openai-chat-completions",
+        ),
         ("openai", Some("openai-responses"), "openai-responses"),
         ("openrouter", None, "openai-chat-completions"),
         ("openai-compatible", None, "openai-responses"),
@@ -65,7 +69,11 @@ fn native_api_format_resolver_tracks_provider_preset_defaults() {
             "gemini-generate-content",
         ),
         ("anthropic", None, "anthropic-messages"),
-        ("anthropic", Some("ai-sdk-adapter-fallback"), "anthropic-messages"),
+        (
+            "anthropic",
+            Some("ai-sdk-adapter-fallback"),
+            "anthropic-messages",
+        ),
         ("gemini", None, "gemini-generate-content"),
         (
             "gemini",

@@ -317,9 +317,7 @@ impl ParsedAppTool {
         // suite_package_status carries the install job identity as
         // `operationId`; it flows through the shared request-id field.
         let request_id = match name {
-            "suite_package_status" => {
-                valid_id_arg(args.get("operationId"))?.or(request_id)
-            }
+            "suite_package_status" => valid_id_arg(args.get("operationId"))?.or(request_id),
             _ => request_id,
         };
         let suite_id = valid_id_arg(args.get("suiteId"))?;
@@ -390,9 +388,7 @@ impl ParsedAppTool {
         };
         let entrypoint = match args.get("entrypoint") {
             None | Some(Value::Null) => None,
-            Some(Value::String(value)) if skill_run::valid_entrypoint(value) => {
-                Some(value.clone())
-            }
+            Some(Value::String(value)) if skill_run::valid_entrypoint(value) => Some(value.clone()),
             _ => return Err("invalid-arguments"),
         };
         let script_args = match args.get("args") {
@@ -899,8 +895,8 @@ pub(super) fn plan(
                 .ok_or_else(|| fail("invalid-arguments"))?,
         ))),
         "authoring_check" => Ok(AppToolPlan::Local(LocalExecution::AuthoringCheck)),
-        "authoring_attach_image" => Ok(AppToolPlan::Local(
-            LocalExecution::AuthoringAttachImage(authoring_attach::AttachRequest {
+        "authoring_attach_image" => Ok(AppToolPlan::Local(LocalExecution::AuthoringAttachImage(
+            authoring_attach::AttachRequest {
                 attachment_id: parsed
                     .attachment_id
                     .clone()
@@ -909,16 +905,14 @@ pub(super) fn plan(
                     .attachment_storage_ref
                     .clone()
                     .ok_or_else(|| fail("invalid-arguments"))?,
-            }),
-        )),
-        "suite_package_status" => Ok(AppToolPlan::Local(
-            LocalExecution::SuitePackageStatus(
-                parsed
-                    .request_id
-                    .clone()
-                    .ok_or_else(|| fail("invalid-arguments"))?,
-            ),
-        )),
+            },
+        ))),
+        "suite_package_status" => Ok(AppToolPlan::Local(LocalExecution::SuitePackageStatus(
+            parsed
+                .request_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
+        ))),
         _ => Err(fail("unsupported-tool")),
     }
 }
@@ -1195,15 +1189,15 @@ fn capability_manifest() -> Vec<Value> {
         // Local tool: the write lands inside this pet's own authoring
         // workspace without a host card, so the manifest must not claim
         // approval or a user choice that never happens.
-        capability_entry("authoring_attach_image", "none", "workspace-write", false, true),
-        capability_entry("suite_package_status", "none", "none", false, true),
         capability_entry(
-            "skill_run",
-            "approval",
-            "run-skill-script",
-            true,
+            "authoring_attach_image",
+            "none",
+            "workspace-write",
             false,
+            true,
         ),
+        capability_entry("suite_package_status", "none", "none", false, true),
+        capability_entry("skill_run", "approval", "run-skill-script", true, false),
     ]
 }
 
@@ -1640,8 +1634,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 })
         }
         "authoring_check" => {
-            value["readinessVersion"].as_u64()
-                == Some(authoring::AUTHORING_READINESS_VERSION)
+            value["readinessVersion"].as_u64() == Some(authoring::AUTHORING_READINESS_VERSION)
                 && value["phases"].as_array().is_some_and(|phases| {
                     phases.len() == authoring::AUTHORING_PHASES.len()
                         && phases
@@ -1725,24 +1718,24 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 && value["entrypoint"]
                     .as_str()
                     .is_some_and(skill_run::valid_entrypoint)
-                && value["runDirectory"]
-                    .as_str()
-                    .is_some_and(|directory| {
-                        directory.starts_with("authoring/")
-                            && directory.len() <= 512
-                            && !directory.contains('\\')
-                            && !directory.chars().any(char::is_control)
-                    })
+                && value["runDirectory"].as_str().is_some_and(|directory| {
+                    directory.starts_with("authoring/")
+                        && directory.len() <= 512
+                        && !directory.contains('\\')
+                        && !directory.chars().any(char::is_control)
+                })
                 && (value["exitCode"].is_null()
-                    || value["exitCode"].as_i64().is_some_and(|code| (0..=255).contains(&code)))
+                    || value["exitCode"]
+                        .as_i64()
+                        .is_some_and(|code| (0..=255).contains(&code)))
                 && value["durationMs"]
                     .as_u64()
                     .is_some_and(|ms| ms <= skill_run::MAX_TIMEOUT_SECS * 1000)
                 && value["content"].as_str().is_some_and(|content| {
                     content.len() <= 32 * 1024 + 16 * 1024
-                        && !content.chars().any(|c| {
-                            c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\r')
-                        })
+                        && !content
+                            .chars()
+                            .any(|c| c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\r'))
                 })
                 && value["truncated"].is_boolean()
                 && value["resourceCount"]
@@ -1882,9 +1875,7 @@ fn app_operation_summary(
         "skill_run" => {
             summary.item_count = result["resourceCount"].as_u64();
             summary.truncated = result["truncated"].as_bool();
-            summary.status = result["exitCode"]
-                .as_i64()
-                .map(|code| code.to_string());
+            summary.status = result["exitCode"].as_i64().map(|code| code.to_string());
         }
         _ => return None,
     }
@@ -1951,9 +1942,10 @@ impl PreparedAppOperation {
         // ZP-2026-0154：已提交移除的套组不能在下一个应用工具边界继续执行。
         // 只处理目标 suite，保留已发生操作；canonical 不可读时不做猜测。
         if let Some(context) = local.as_ref() {
-            if let (Some(suite_id), Some(root)) =
-                (context.suite_id.as_deref(), context.preferences_root.as_deref())
-            {
+            if let (Some(suite_id), Some(root)) = (
+                context.suite_id.as_deref(),
+                context.preferences_root.as_deref(),
+            ) {
                 let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
                 if super::suite_removed_after_commit(root, suite_id, &state, &task_id) {
                     return record_app_result(
@@ -2109,7 +2101,9 @@ fn record_app_result(
                 "skills_read_reference" => result["content"]
                     .as_str()
                     .map(|content| content.len() as u64),
-                "skill_run" => result["content"].as_str().map(|content| content.len() as u64),
+                "skill_run" => result["content"]
+                    .as_str()
+                    .map(|content| content.len() as u64),
                 "suite_package_select" | "pet_hatch_prepare_install" => {
                     result["payloadBytes"].as_u64()
                 }

@@ -2,11 +2,11 @@
 pub(crate) mod app_tools;
 mod files;
 pub(crate) use files::PinnedTextResource;
+#[cfg(test)]
+mod attachment_tests;
 mod history;
 #[cfg(test)]
 mod history_integration_tests;
-#[cfg(test)]
-mod attachment_tests;
 #[cfg(test)]
 mod history_tests;
 mod images;
@@ -786,9 +786,11 @@ impl TaskGuard {
             _ => "interrupted",
         };
         let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-        if self.preferences_root.as_deref().is_some_and(|root| {
-            spaces::suite_removed(root, &self.suite_id)
-        }) {
+        if self
+            .preferences_root
+            .as_deref()
+            .is_some_and(|root| spaces::suite_removed(root, &self.suite_id))
+        {
             outcome = "cancelled";
         }
         if let Ok(mut state) = self.state.lock() {
@@ -1409,7 +1411,12 @@ impl Parsed {
     /// ZP-2026-0159 D: a controlled chat-attachment reference. The path is the
     /// host-resolved attachment file (already validated for suite ownership);
     /// the audit identity keeps the logical reference the model used.
-    fn attachment(name: &str, args: &Value, reference: &str, path: PathBuf) -> Result<Self, &'static str> {
+    fn attachment(
+        name: &str,
+        args: &Value,
+        reference: &str,
+        path: PathBuf,
+    ) -> Result<Self, &'static str> {
         if !matches!(name, "view_image" | "analyze_image") {
             return Err("invalid-arguments");
         }
@@ -1590,18 +1597,19 @@ impl PreparedFileOperation {
     /// reference resolution already proved suite ownership. The pinned file
     /// identity is re-verified here so a swapped file fails closed.
     fn prepare_controlled(&self, state: &mut Suite) -> Result<ExecutionContext, &'static str> {
-        let expected = self
-            .target_identity
-            .as_ref()
-            .ok_or("attachment-invalid")?;
+        let expected = self.target_identity.as_ref().ok_or("attachment-invalid")?;
         let actual = files::inspect(&self.parsed.path)?;
         if actual.directory || !actual.same_object(expected) || &actual != expected {
             return Err("resource-changed");
         }
-        let operation_id = format!("operation-{}-{}", self.task_id, state
+        let operation_id = format!(
+            "operation-{}-{}",
+            self.task_id,
+            state
                 .active
                 .get(&self.task_id)
-            .map_or(0, |active| active.attempts));
+                .map_or(0, |active| active.attempts)
+        );
         let backup = state
             .directory
             .join("backups")
@@ -1791,15 +1799,17 @@ impl PreparedFileOperation {
                 Err(e) => return ToolOutcome::plain(fail(e)),
             }
         };
-        let record = |result: Value| -> ToolOutcome {
-            ToolOutcome::plain(self.record(&context, result))
-        };
+        let record =
+            |result: Value| -> ToolOutcome { ToolOutcome::plain(self.record(&context, result)) };
         // 路线在任务开始时已固定；没有配置时模型侧根本看不到该工具，
         // 这里兜住越权/迟到调用，给出唯一的可修复终态。
         let Some(route) = self.image_analysis.clone() else {
             return record(fail("image-analysis-unconfigured"));
         };
-        let prompt = self.parsed.args["prompt"].as_str().unwrap_or_default().to_owned();
+        let prompt = self.parsed.args["prompt"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
         let read = match images::read_image(&self.parsed.path, self.target_identity.as_ref()) {
             Ok(read) => read,
             Err(code) => return record(fail(code)),
@@ -1832,12 +1842,7 @@ impl PreparedFileOperation {
     }
 }
 
-fn suite_removed_after_commit(
-    root: &Path,
-    suite_id: &str,
-    state: &Shared,
-    task_id: &str,
-) -> bool {
+fn suite_removed_after_commit(root: &Path, suite_id: &str, state: &Shared, task_id: &str) -> bool {
     if !spaces::suite_removed(root, suite_id) {
         return false;
     }
@@ -2162,9 +2167,7 @@ pub(crate) async fn assistant_skill_run_execute(
     // Pull the pending request facts under the lock, then execute without
     // holding it: the supervision loop polls liveness like the terminal tool.
     let (workspace, request) = {
-        let locked = state
-            .lock()
-            .map_err(|_| "state-unavailable".to_owned())?;
+        let locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
         if !locked.live(&task_id) {
             return Err("task-not-active".to_owned());
         }
@@ -2173,9 +2176,7 @@ pub(crate) async fn assistant_skill_run_execute(
             .iter()
             .find(|task| task.id == task_id)
             .and_then(|task| task.host_request.clone())
-            .filter(|request| {
-                request.tool == "skill_run" && request.id == request_id
-            })
+            .filter(|request| request.tool == "skill_run" && request.id == request_id)
             .ok_or("host-request-not-pending".to_owned())?;
         let Some(skill_id) = host_request.skill_id.clone() else {
             return Err("host-request-not-pending".to_owned());
@@ -2218,9 +2219,7 @@ pub(crate) async fn assistant_skill_run_execute(
         "runDirectory": result.get("runDirectory").cloned().unwrap_or(Value::Null),
     });
     let sender = {
-        let mut locked = state
-            .lock()
-            .map_err(|_| "state-unavailable".to_owned())?;
+        let mut locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
         locked
             .active
             .get_mut(&task_id)

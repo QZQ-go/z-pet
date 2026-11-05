@@ -609,9 +609,7 @@ pub fn run() {
         .run(move |app, event| {
             if matches!(event, tauri::RunEvent::Ready) {
                 // ZP-2026-0162：Ready 之后窗口已建立，推进启动阶段。
-                runtime_lifecycle::advance_startup_stage(
-                    runtime_lifecycle::STAGE_WINDOW_READY,
-                );
+                runtime_lifecycle::advance_startup_stage(runtime_lifecycle::STAGE_WINDOW_READY);
                 if activation.mark_ready() {
                     platform::single_instance::show_existing_pet(app);
                 }

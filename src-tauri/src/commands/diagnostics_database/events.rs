@@ -272,9 +272,7 @@ pub(super) fn clear_diagnostic_events(connection: &mut Connection) -> ClearOutco
             .execute("DELETE FROM diagnostic_events", [])
             .map_err(|error| error.to_string())?;
         super::schema::set_diagnostic_meta(&transaction, "write_count_since_prune", "0")?;
-        transaction
-            .commit()
-            .map_err(|error| error.to_string())
+        transaction.commit().map_err(|error| error.to_string())
     })()
     .is_ok();
 
@@ -287,9 +285,7 @@ pub(super) fn clear_diagnostic_events(connection: &mut Connection) -> ClearOutco
 
     // VACUUM is maintenance: its failure must not describe already-deleted
     // rows as still present.
-    let vacuumed = connection
-        .execute_batch("VACUUM")
-        .is_ok()
+    let vacuumed = connection.execute_batch("VACUUM").is_ok()
         && super::schema::set_diagnostic_meta(
             connection,
             "last_vacuumed_at",

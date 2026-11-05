@@ -73,7 +73,9 @@ pub(super) fn sanitize_chat_message_metadata(
     let sanitized = ChatMessageMetadata {
         context_budget: sanitize_context_budget(metadata.context_budget.as_deref()),
         status: sanitize_message_status(metadata.status.as_deref()),
-        interruption_reason: sanitize_message_interruption_reason(metadata.interruption_reason.as_deref()),
+        interruption_reason: sanitize_message_interruption_reason(
+            metadata.interruption_reason.as_deref(),
+        ),
         work_request_id: sanitize_metadata_value(metadata.work_request_id.as_deref()),
         provider_id: sanitize_metadata_value(metadata.provider_id.as_deref()),
         model_id: sanitize_metadata_value(metadata.model_id.as_deref()),
@@ -115,14 +117,19 @@ fn sanitize_context_budget(value: Option<&str>) -> Option<String> {
 
 fn sanitize_message_status(value: Option<&str>) -> Option<String> {
     match value {
-        Some("streaming" | "completed" | "failed" | "cancelled" | "interrupted") => value.map(ToOwned::to_owned),
+        Some("streaming" | "completed" | "failed" | "cancelled" | "interrupted") => {
+            value.map(ToOwned::to_owned)
+        }
         _ => None,
     }
 }
 
 fn sanitize_message_interruption_reason(value: Option<&str>) -> Option<String> {
     match value {
-        Some("user-stop" | "session-switch" | "suite-switch" | "disposed" | "superseded" | "worker-execution" | "channel" | "persistence" | "unknown") => value.map(ToOwned::to_owned),
+        Some(
+            "user-stop" | "session-switch" | "suite-switch" | "disposed" | "superseded"
+            | "worker-execution" | "channel" | "persistence" | "unknown",
+        ) => value.map(ToOwned::to_owned),
         _ => None,
     }
 }

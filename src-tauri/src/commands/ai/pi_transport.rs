@@ -202,14 +202,12 @@ pub(super) fn normalized_pi_route_base_url(
     base: Option<&str>,
 ) -> Option<String> {
     match (provider, format) {
-        ("anthropic", "anthropic-messages") => Some(super::routing::normalize_anthropic_messages_base_url(
-            base.map(str::to_string),
-        )),
-        ("gemini", "gemini-generate-content") => {
-            Some(super::routing::normalize_gemini_generate_content_base_url(
-                base.map(str::to_string),
-            ))
-        }
+        ("anthropic", "anthropic-messages") => Some(
+            super::routing::normalize_anthropic_messages_base_url(base.map(str::to_string)),
+        ),
+        ("gemini", "gemini-generate-content") => Some(
+            super::routing::normalize_gemini_generate_content_base_url(base.map(str::to_string)),
+        ),
         _ => normalize_openai_compatible_base_url(base.map(str::to_string)),
     }
 }
@@ -617,7 +615,8 @@ pub(super) async fn auth_status(
         if let Some(base) = normalize_openai_compatible_base_url(base_url.map(str::to_string)) {
             object.insert("baseURL".to_string(), Value::String(base));
         }
-    } else if provider_id == "anthropic" && api_format.is_some_and(|value| value == "anthropic-messages")
+    } else if provider_id == "anthropic"
+        && api_format.is_some_and(|value| value == "anthropic-messages")
     {
         object.insert(
             "baseURL".to_string(),
@@ -846,7 +845,10 @@ fn request_with_route(
             .iter()
             .any(|part| matches!(part, AiChatMessagePart::Image { .. }))
     });
-    if tools || messages.len() > 128 || (has_images && !supports_image_route(provider_id, api_format)) {
+    if tools
+        || messages.len() > 128
+        || (has_images && !supports_image_route(provider_id, api_format))
+    {
         return Err(AiNativeChatError::with_stage(
             "unsupported-capability",
             "request-build",
@@ -870,7 +872,8 @@ fn request_with_route(
             .any(|part| matches!(part, AiChatMessagePart::Image { .. }));
         let text = ai_chat_message_text_content(&message);
         if !message_has_image {
-            if text.is_empty() || !matches!(message.role.as_str(), "system" | "user" | "assistant") {
+            if text.is_empty() || !matches!(message.role.as_str(), "system" | "user" | "assistant")
+            {
                 continue;
             }
             projected_messages.push(json!({"role": message.role, "content": text}));
@@ -907,13 +910,11 @@ fn request_with_route(
                     .map_err(|_| {
                         AiNativeChatError::with_stage("unsupported-capability", "request-build")
                     })?;
-                    let data = super::messages::decode_ai_image_data_url(
-                        &media_type,
-                        data_url.as_ref(),
-                    )
-                    .map_err(|_| {
-                        AiNativeChatError::with_stage("unsupported-capability", "request-build")
-                    })?;
+                    let data =
+                        super::messages::decode_ai_image_data_url(&media_type, data_url.as_ref())
+                            .map_err(|_| {
+                            AiNativeChatError::with_stage("unsupported-capability", "request-build")
+                        })?;
                     image_data_bytes += data.len();
                     parts.push(json!({"type": "image", "mimeType": media_type, "data": data}));
                 }
@@ -1740,9 +1741,7 @@ pub(super) async fn analyze_image_with_route(
         .map_err(|_| AiNativeChatError::with_stage("missing-credential", "credential"))?
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
-        .ok_or_else(|| {
-            AiNativeChatError::with_stage("missing-credential", "credential")
-        })?,
+        .ok_or_else(|| AiNativeChatError::with_stage("missing-credential", "credential"))?,
     };
     let message = AiTextOnlyChatMessage {
         role: "user".into(),
@@ -1762,7 +1761,12 @@ pub(super) async fn analyze_image_with_route(
             },
         ],
     };
-    if !supports_chat_request(&route.provider_id, &route.api_format, false, &[message.clone()]) {
+    if !supports_chat_request(
+        &route.provider_id,
+        &route.api_format,
+        false,
+        &[message.clone()],
+    ) {
         return Err(AiNativeChatError::with_stage(
             "image-analysis-unavailable",
             "analysis-request",

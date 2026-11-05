@@ -289,16 +289,18 @@ impl PinnedTextResource {
             })?;
         }
         let parent = self.directories.last().ok_or("invalid-path")?;
-        let file = parent.target(
-            self.path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .ok_or("invalid-path")?,
-            false,
-        ).map_err(|error| match error {
-            "not-found" => "resource-changed",
-            other => other,
-        })?;
+        let file = parent
+            .target(
+                self.path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .ok_or("invalid-path")?,
+                false,
+            )
+            .map_err(|error| match error {
+                "not-found" => "resource-changed",
+                other => other,
+            })?;
         let before = file_identity(&file)?;
         if self.identity != before {
             return Err("resource-changed");

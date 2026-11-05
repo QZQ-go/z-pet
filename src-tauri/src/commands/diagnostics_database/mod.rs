@@ -14,8 +14,8 @@ use connection::{
     diagnostics_database_path, initialize_diagnostics_database_at_path,
     open_diagnostics_database_connection,
 };
-pub(crate) use events::{AppendOutcome, ClearOutcome};
 use events::{append_diagnostic_event, clear_diagnostic_events, list_diagnostic_events};
+pub(crate) use events::{AppendOutcome, ClearOutcome};
 use retention::prune_diagnostic_events;
 #[cfg(test)]
 use schema::{read_diagnostics_database_schema_version, DIAGNOSTICS_DATABASE_SCHEMA_VERSION};

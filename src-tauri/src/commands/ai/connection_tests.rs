@@ -86,9 +86,7 @@ pub(super) async fn test_connection_with_credential_lookup(
 
     let api_key = match credential {
         Some(api_key) => api_key,
-        None if !credential_required && provider_id == "openai-compatible" => {
-            String::new()
-        }
+        None if !credential_required && provider_id == "openai-compatible" => String::new(),
         None => {
             return Ok(AiConnectionDiagnostic {
                 ok: false,

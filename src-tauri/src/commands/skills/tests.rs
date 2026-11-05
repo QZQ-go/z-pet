@@ -760,7 +760,9 @@ fn assistant_reference_reader_is_scoped_hashed_and_paged() {
     assert_eq!(first["totalLines"], 3);
     assert_eq!(first["truncated"], true);
     assert_eq!(first["nextOffset"], 2);
-    assert!(first["fingerprint"].as_str().is_some_and(|hash| hash.len() == 64));
+    assert!(first["fingerprint"]
+        .as_str()
+        .is_some_and(|hash| hash.len() == 64));
     assert!(first["hash"].as_str().is_some_and(|hash| hash.len() == 64));
     assert!(crate::commands::assistant::app_tools::valid_result(
         "skills_read_reference",
@@ -811,15 +813,7 @@ fn assistant_reference_reader_is_scoped_hashed_and_paged() {
         "references/../SKILL.md",
         "references/image.png",
     ] {
-        let result = project_skill_read_reference(
-            &env,
-            None,
-            "builtin/guide",
-            path,
-            1,
-            1,
-            None,
-        );
+        let result = project_skill_read_reference(&env, None, "builtin/guide", path, 1, 1, None);
         assert!(!result["ok"].as_bool().unwrap_or(true), "path: {path}");
     }
 
@@ -861,7 +855,10 @@ fn assistant_reference_reader_rejects_large_lines_and_non_utf8() {
     let base = temp_dir("assistant-reference-limits");
     let builtin_root = base.join("builtin");
     let skill_dir = builtin_root.join("guide");
-    write_skill(&skill_dir, "---\nname: guide\ndescription: Guide.\n---\nEntry");
+    write_skill(
+        &skill_dir,
+        "---\nname: guide\ndescription: Guide.\n---\nEntry",
+    );
     std::fs::create_dir_all(skill_dir.join("references")).expect("references");
     std::fs::write(
         skill_dir.join("references/long.md"),
@@ -895,8 +892,11 @@ fn assistant_reference_reader_rejects_large_lines_and_non_utf8() {
         "not-utf8-text"
     );
     for control in ['\u{1}', '\u{7f}'] {
-        std::fs::write(skill_dir.join("references/long.md"), format!("text{control}"))
-            .expect("control text");
+        std::fs::write(
+            skill_dir.join("references/long.md"),
+            format!("text{control}"),
+        )
+        .expect("control text");
         assert_eq!(
             project_skill_read_reference(
                 &env,

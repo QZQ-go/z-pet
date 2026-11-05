@@ -632,8 +632,16 @@ fn tool_window_url(config: &ToolWindowConfig) -> WebviewUrl {
 fn create_chat_handoff_id() -> String {
     use ring::rand::{SecureRandom, SystemRandom};
     let mut bytes = [0u8; 24];
-    SystemRandom::new().fill(&mut bytes).expect("secure random source for handoff id");
-    format!("tray-chat-handoff-{}", bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>())
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .expect("secure random source for handoff id");
+    format!(
+        "tray-chat-handoff-{}",
+        bytes
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    )
 }
 
 #[derive(Clone, Deserialize)]
@@ -744,7 +752,11 @@ fn register_native_chat_handoff<R: Runtime>(
     handoff_id: &str,
 ) -> std::sync::Arc<Mutex<Vec<EventId>>> {
     if let Err(error) = crate::commands::chat_event_relay::register_native_handoff(handoff_id) {
-        crate::commands::diagnostics::append_native_diagnostic_event("system-presence-chat-handoff-register", "warn", &error);
+        crate::commands::diagnostics::append_native_diagnostic_event(
+            "system-presence-chat-handoff-register",
+            "warn",
+            &error,
+        );
     }
     let handle = manager.app_handle().clone();
     let handoff_id = handoff_id.to_string();
@@ -755,7 +767,13 @@ fn register_native_chat_handoff<R: Runtime>(
     let ready_handoff_id = handoff_id.clone();
     let ready_activation_listener_ids = activation_listener_ids.clone();
     let ready_id = handle.listen_any(PET_CHAT_COMPANION_STAGE_READY_EVENT, move |event| {
-        if !crate::commands::chat_event_relay::is_authenticated_payload(event.payload(), PET_CHAT_COMPANION_STAGE_READY_EVENT, MAIN_WINDOW_LABEL) { return; }
+        if !crate::commands::chat_event_relay::is_authenticated_payload(
+            event.payload(),
+            PET_CHAT_COMPANION_STAGE_READY_EVENT,
+            MAIN_WINDOW_LABEL,
+        ) {
+            return;
+        }
         if parse_chat_handoff_payload(event.payload(), &ready_handoff_id).is_none() {
             return;
         }
@@ -792,7 +810,13 @@ fn register_native_chat_handoff<R: Runtime>(
     let failed_handoff_id = handoff_id.clone();
     let failed_listener_ids = listener_ids.clone();
     let failed_id = handle.listen_any(PET_CHAT_COMPANION_STAGE_FAILED_EVENT, move |event| {
-        if !crate::commands::chat_event_relay::is_authenticated_payload(event.payload(), PET_CHAT_COMPANION_STAGE_FAILED_EVENT, MAIN_WINDOW_LABEL) { return; }
+        if !crate::commands::chat_event_relay::is_authenticated_payload(
+            event.payload(),
+            PET_CHAT_COMPANION_STAGE_FAILED_EVENT,
+            MAIN_WINDOW_LABEL,
+        ) {
+            return;
+        }
         let Some(reason) = parse_chat_handoff_payload(event.payload(), &failed_handoff_id) else {
             return;
         };
@@ -807,7 +831,13 @@ fn register_native_chat_handoff<R: Runtime>(
     let closing_handoff_id = handoff_id.clone();
     let closing_listener_ids = listener_ids.clone();
     let closing_id = handle.listen_any(PET_CHAT_COMPANION_STAGE_CLOSING_EVENT, move |event| {
-        if !crate::commands::chat_event_relay::is_authenticated_payload(event.payload(), PET_CHAT_COMPANION_STAGE_CLOSING_EVENT, MAIN_WINDOW_LABEL) { return; }
+        if !crate::commands::chat_event_relay::is_authenticated_payload(
+            event.payload(),
+            PET_CHAT_COMPANION_STAGE_CLOSING_EVENT,
+            MAIN_WINDOW_LABEL,
+        ) {
+            return;
+        }
         let Some(reason) = parse_chat_handoff_payload(event.payload(), &closing_handoff_id) else {
             return;
         };

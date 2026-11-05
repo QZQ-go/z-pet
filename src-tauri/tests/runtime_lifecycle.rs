@@ -51,7 +51,10 @@ fn clean_exit_yields_normal_classification() {
     assert!(state.clean_shutdown);
     assert_eq!(state.startup_stage, "exit-complete");
 
-    assert_eq!(classify(&root).classification, PreviousRunClassification::Normal);
+    assert_eq!(
+        classify(&root).classification,
+        PreviousRunClassification::Normal
+    );
 }
 
 #[test]
@@ -64,14 +67,23 @@ fn main_thread_panic_yields_panic_evidence_with_redacted_message() {
     assert!(!state.clean_shutdown);
 
     let summary = classify(&root);
-    assert_eq!(summary.classification, PreviousRunClassification::PanicEvidence);
+    assert_eq!(
+        summary.classification,
+        PreviousRunClassification::PanicEvidence
+    );
     let digest = summary.panic_digest.expect("digest should exist");
-    assert!(!digest.contains("/Users/probe"), "digest leaked a path: {digest}");
+    assert!(
+        !digest.contains("/Users/probe"),
+        "digest leaked a path: {digest}"
+    );
 
     // The stored report itself must also be path-free.
     let run_dir = root.join(&state.run_id);
     let report = std::fs::read_to_string(run_dir.join("panic-0.json")).unwrap();
-    assert!(!report.contains("/Users/probe"), "report leaked a path: {report}");
+    assert!(
+        !report.contains("/Users/probe"),
+        "report leaked a path: {report}"
+    );
     assert!(report.contains("\"threadRole\":\"main\""));
 }
 
@@ -82,17 +94,26 @@ fn worker_panic_then_clean_exit_stays_normal_with_digest() {
     assert!(output.status.success(), "probe should survive worker panic");
 
     let state = read_state(&root).unwrap();
-    assert!(state.clean_shutdown, "worker panic must not block clean exit");
+    assert!(
+        state.clean_shutdown,
+        "worker panic must not block clean exit"
+    );
 
     let summary = classify(&root);
     assert_eq!(summary.classification, PreviousRunClassification::Normal);
     let digest = summary.panic_digest.expect("worker digest should be kept");
-    assert!(!digest.contains("leakme123456"), "digest leaked a secret-like value: {digest}");
+    assert!(
+        !digest.contains("leakme123456"),
+        "digest leaked a secret-like value: {digest}"
+    );
 
     let run_dir = root.join(&state.run_id);
     let report = std::fs::read_to_string(run_dir.join("panic-0.json")).unwrap();
     assert!(report.contains("\"threadRole\":\"worker\""));
-    assert!(!report.contains("leakme123456"), "report leaked a secret-like value");
+    assert!(
+        !report.contains("leakme123456"),
+        "report leaked a secret-like value"
+    );
 }
 
 #[test]
@@ -106,7 +127,10 @@ fn hard_abort_without_report_yields_unclean() {
 
     let summary = classify(&root);
     assert_eq!(summary.classification, PreviousRunClassification::Unclean);
-    assert!(summary.panic_digest.is_none(), "abort leaves no panic report");
+    assert!(
+        summary.panic_digest.is_none(),
+        "abort leaves no panic report"
+    );
 }
 
 #[test]
@@ -120,6 +144,12 @@ fn next_acquire_read_returns_previous_classification() {
     assert!(!second.status.success());
 
     let summary = classify(&root);
-    assert_eq!(summary.classification, PreviousRunClassification::PanicEvidence);
-    assert_eq!(summary.run_id.as_deref(), Some(read_state(&root).unwrap().run_id.as_str()));
+    assert_eq!(
+        summary.classification,
+        PreviousRunClassification::PanicEvidence
+    );
+    assert_eq!(
+        summary.run_id.as_deref(),
+        Some(read_state(&root).unwrap().run_id.as_str())
+    );
 }

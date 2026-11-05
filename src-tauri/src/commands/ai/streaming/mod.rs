@@ -3,9 +3,9 @@ mod registry;
 use super::chat_diagnostics;
 use super::credentials::ai_get_local_credential_for_ref;
 use super::routing::{
-    create_ai_chat_command_error, missing_openai_base_url_error, normalize_legacy_ai_provider_input,
-    openai_compatible_route_missing_base_url, resolve_native_ai_api_format,
-    validate_ai_provider_id,
+    create_ai_chat_command_error, missing_openai_base_url_error,
+    normalize_legacy_ai_provider_input, openai_compatible_route_missing_base_url,
+    resolve_native_ai_api_format, validate_ai_provider_id,
 };
 use super::types::{
     is_ai_credential_required, AiChatCommandError, AiNativeChatError, AiTextOnlyChatMessage,
@@ -83,11 +83,8 @@ pub(crate) struct ImageAnalysisRouteArgs {
 
 impl ImageAnalysisRouteArgs {
     fn into_route(self) -> super::ImageAnalysisRoute {
-        let (provider_id, api_format, base_url, _) = normalize_legacy_ai_provider_input(
-            self.provider_id,
-            self.api_format,
-            self.base_url,
-        );
+        let (provider_id, api_format, base_url, _) =
+            normalize_legacy_ai_provider_input(self.provider_id, self.api_format, self.base_url);
         let api_format = resolve_native_ai_api_format(&provider_id, api_format);
         super::ImageAnalysisRoute {
             provider_id,
@@ -326,7 +323,13 @@ fn command_error(
     base: Option<&str>,
     e: AiNativeChatError,
 ) -> AiChatCommandError {
-    create_ai_chat_command_error(provider, model, format.unwrap_or("openai-responses"), base, e)
+    create_ai_chat_command_error(
+        provider,
+        model,
+        format.unwrap_or("openai-responses"),
+        base,
+        e,
+    )
 }
 fn send(channel: &Channel<AiStreamEvent>, event: AiStreamEvent) -> Result<(), ()> {
     if let Some(delta) = &event.delta {
@@ -501,8 +504,7 @@ async fn stream_request_with_policy(
             "request-build",
         )));
     }
-    if pi_selected
-        && super::pi_transport::supports_chat_request(provider, format, tools, &messages)
+    if pi_selected && super::pi_transport::supports_chat_request(provider, format, tools, &messages)
     {
         chat_diagnostics::record("backend-selected", serde_json::json!({"backend":"pi"}));
         return pi::stream_request_with_preset(

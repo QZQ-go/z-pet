@@ -41,9 +41,7 @@ const NEAR_COMPLETION_BYTES: u64 = 1024 * 1024;
 /// The first release is served by the controlled static manifest on qzq.zone,
 /// which points its packages at immutable Gitea release assets. A second
 /// endpoint is not shipped until a mirror actually exists.
-const DEFAULT_UPDATE_ENDPOINTS: [&str; 1] = [
-    "https://qzq.zone/z-pet-updates/stable/latest.json",
-];
+const DEFAULT_UPDATE_ENDPOINTS: [&str; 1] = ["https://qzq.zone/z-pet-updates/stable/latest.json"];
 
 /// Ordered update sources read from the same keys the updater plugin itself
 /// consumes, so a build override (`tauri build --config`) changes both. The
@@ -366,16 +364,14 @@ fn persist_auto_check(app: &AppHandle, enabled: bool) -> Result<(), UpdateFailur
 }
 
 fn install_state_directory(app: &AppHandle) -> Result<PathBuf, UpdateFailure> {
-    app.path()
-        .app_local_data_dir()
-        .map_err(|error| {
-            UpdateFailure::new(
-                "installed-state",
-                "install",
-                true,
-                format!("Unable to resolve app local data directory: {error}"),
-            )
-        })
+    app.path().app_local_data_dir().map_err(|error| {
+        UpdateFailure::new(
+            "installed-state",
+            "install",
+            true,
+            format!("Unable to resolve app local data directory: {error}"),
+        )
+    })
 }
 
 fn write_install_state(
@@ -716,10 +712,7 @@ async fn fail_check(app: &AppHandle, error: UpdateFailure) -> Result<AppUpdateSn
     Err(error.command_error())
 }
 
-fn mirror_identity_matches(
-    primary: (&str, &str, &str),
-    mirror: (&str, &str, &str),
-) -> bool {
+fn mirror_identity_matches(primary: (&str, &str, &str), mirror: (&str, &str, &str)) -> bool {
     primary == mirror
 }
 
@@ -824,9 +817,8 @@ struct UpdateEnv<'a> {
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 trait PackageStream: Send {
     fn content_length(&self) -> Option<u64>;
-    fn next_chunk(
-        &mut self,
-    ) -> impl Future<Output = Result<Option<Vec<u8>>, UpdateFailure>> + Send;
+    fn next_chunk(&mut self)
+        -> impl Future<Output = Result<Option<Vec<u8>>, UpdateFailure>> + Send;
 }
 
 /// Every side effect of the download path except manager state and events:
@@ -848,11 +840,7 @@ trait UpdateEnvironment: Send {
         url: &tauri::Url,
     ) -> impl Future<Output = Result<Self::Stream, UpdateFailure>> + Send;
 
-    fn verify_package(
-        &self,
-        manifest: &UpdateManifest,
-        bytes: &[u8],
-    ) -> Result<(), UpdateFailure>;
+    fn verify_package(&self, manifest: &UpdateManifest, bytes: &[u8]) -> Result<(), UpdateFailure>;
 }
 
 /// Live updater environment backed by the updater plugin and HTTPS transfers.
@@ -884,11 +872,7 @@ impl UpdateEnvironment for LiveUpdateEnvironment<'_> {
         async move { open_http_stream(url, accept_invalid_certs).await }
     }
 
-    fn verify_package(
-        &self,
-        manifest: &UpdateManifest,
-        bytes: &[u8],
-    ) -> Result<(), UpdateFailure> {
+    fn verify_package(&self, manifest: &UpdateManifest, bytes: &[u8]) -> Result<(), UpdateFailure> {
         verify_manifest_package(manifest, bytes)
     }
 }
@@ -1092,10 +1076,7 @@ fn verify_artifact_signature(
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn verify_manifest_package(
-    manifest: &UpdateManifest,
-    bytes: &[u8],
-) -> Result<(), UpdateFailure> {
+fn verify_manifest_package(manifest: &UpdateManifest, bytes: &[u8]) -> Result<(), UpdateFailure> {
     let trust = embedded_updater_trust()?;
     verify_artifact_signature(
         &trust.pubkey,
@@ -1587,9 +1568,18 @@ mod tests {
     fn mirrors_must_match_version_target_and_signature() {
         let primary = ("1.2.3", "darwin-aarch64", "same");
         assert!(mirror_identity_matches(primary, primary));
-        assert!(!mirror_identity_matches(primary, ("1.2.4", "darwin-aarch64", "same")));
-        assert!(!mirror_identity_matches(primary, ("1.2.3", "windows-x86_64", "same")));
-        assert!(!mirror_identity_matches(primary, ("1.2.3", "darwin-aarch64", "other")));
+        assert!(!mirror_identity_matches(
+            primary,
+            ("1.2.4", "darwin-aarch64", "same")
+        ));
+        assert!(!mirror_identity_matches(
+            primary,
+            ("1.2.3", "windows-x86_64", "same")
+        ));
+        assert!(!mirror_identity_matches(
+            primary,
+            ("1.2.3", "darwin-aarch64", "other")
+        ));
     }
 
     #[test]
@@ -1597,7 +1587,9 @@ mod tests {
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
         let shipped = endpoints_from_updater_config(
-            config.get("plugins").and_then(|plugins| plugins.get("updater")),
+            config
+                .get("plugins")
+                .and_then(|plugins| plugins.get("updater")),
         );
         assert_eq!(
             shipped,
@@ -1642,7 +1634,10 @@ mod tests {
             "dangerousInsecureTransportProtocol",
         ] {
             assert!(
-                !updater.get(flag).and_then(|value| value.as_bool()).unwrap_or(false),
+                !updater
+                    .get(flag)
+                    .and_then(|value| value.as_bool())
+                    .unwrap_or(false),
                 "{flag} must stay off in the shipping configuration"
             );
         }
@@ -1829,7 +1824,11 @@ mod tests {
         #[test]
         fn rejects_a_signature_from_another_key() {
             let error = failure(verify_artifact_signature(
-                PUBKEY, FOREIGN_KEY, PACKAGE, "0.2.0", false,
+                PUBKEY,
+                FOREIGN_KEY,
+                PACKAGE,
+                "0.2.0",
+                false,
             ));
             assert_eq!(error.code, "signature-invalid");
             assert!(!error.retryable);
@@ -2031,8 +2030,7 @@ mod tests {
                     matching_mirror(&primary_manifest()),
                     ScriptedStream {
                         total: Some(PACKAGE.len() as u64),
-                        steps: vec![StreamStep::Bytes(first_chunk), StreamStep::Fail(error)]
-                            .into(),
+                        steps: vec![StreamStep::Bytes(first_chunk), StreamStep::Fail(error)].into(),
                     },
                 )
             }
@@ -2044,7 +2042,8 @@ mod tests {
             fn check_manifest(
                 &mut self,
                 endpoint: &str,
-            ) -> impl Future<Output = Result<Option<UpdateManifest>, UpdateFailure>> + Send {
+            ) -> impl Future<Output = Result<Option<UpdateManifest>, UpdateFailure>> + Send
+            {
                 async move {
                     self.checked_endpoints
                         .lock()
@@ -2104,7 +2103,10 @@ mod tests {
             }
         }
 
-        fn manager_with_pending(primary: &UpdateManifest, mirror: Option<&str>) -> AppUpdateManager {
+        fn manager_with_pending(
+            primary: &UpdateManifest,
+            mirror: Option<&str>,
+        ) -> AppUpdateManager {
             let mut manager = AppUpdateManager::default();
             manager.snapshot.status = AppUpdateStatus::Available;
             manager.snapshot.available = Some(AppUpdateInfo {
@@ -2138,9 +2140,10 @@ mod tests {
         impl Harness {
             fn new(primary: &UpdateManifest) -> Self {
                 Self {
-                    manager: Arc::new(tauri::async_runtime::Mutex::new(
-                        manager_with_pending(primary, Some(MIRROR_ENDPOINT)),
-                    )),
+                    manager: Arc::new(tauri::async_runtime::Mutex::new(manager_with_pending(
+                        primary,
+                        Some(MIRROR_ENDPOINT),
+                    ))),
                     events: Arc::new(StdMutex::new(Vec::new())),
                 }
             }
@@ -2150,8 +2153,9 @@ mod tests {
                 environment: &mut ScriptedEnvironment,
             ) -> Result<AppUpdateSnapshot, String> {
                 let events = self.events.clone();
-                let sink =
-                    move |snapshot: &AppUpdateSnapshot| events.lock().unwrap().push(snapshot.clone());
+                let sink = move |snapshot: &AppUpdateSnapshot| {
+                    events.lock().unwrap().push(snapshot.clone())
+                };
                 let outcome = tokio::time::timeout(OUTCOME_BOUND, async {
                     let env = UpdateEnv {
                         manager: self.manager.as_ref(),
@@ -2160,7 +2164,8 @@ mod tests {
                     download_update(&env, environment).await
                 })
                 .await;
-                outcome.expect("the download state machine must terminate within the bounded window")
+                outcome
+                    .expect("the download state machine must terminate within the bounded window")
             }
 
             async fn snapshot(&self) -> AppUpdateSnapshot {
@@ -2303,9 +2308,12 @@ mod tests {
         async fn failing_mirror_manifest_is_bounded_retryable_and_then_retries() {
             let primary = primary_manifest();
             let harness = Harness::new(&primary);
-            let mut environment = ScriptedEnvironment::mirror_manifest_fails(
-                UpdateFailure::new("manifest-request", "check", true, "mirror manifest unreachable"),
-            );
+            let mut environment = ScriptedEnvironment::mirror_manifest_fails(UpdateFailure::new(
+                "manifest-request",
+                "check",
+                true,
+                "mirror manifest unreachable",
+            ));
 
             let error_json = harness
                 .run(&mut environment)
@@ -2414,7 +2422,10 @@ mod tests {
             assert!(!error.retryable);
             // Only the primary transfer was opened; the mirror package was
             // never requested.
-            assert_eq!(environment.opened_urls.lock().unwrap().as_slice(), [PRIMARY_URL]);
+            assert_eq!(
+                environment.opened_urls.lock().unwrap().as_slice(),
+                [PRIMARY_URL]
+            );
         }
     }
 }

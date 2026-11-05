@@ -3,13 +3,13 @@ mod chat_diagnostics;
 mod connection_tests;
 pub(crate) mod credentials;
 mod discovery;
+#[cfg(test)]
+mod loopback_tests;
 mod messages;
 mod pi_runtime;
 mod pi_transport;
 mod response_budget;
 mod routing;
-#[cfg(test)]
-mod loopback_tests;
 mod streaming;
 mod types;
 
@@ -62,14 +62,13 @@ pub(crate) async fn run_image_analysis(
             serde_json::json!({"taskId":request_id,"outcome":"failed","kind":error.kind,"elapsedMs":elapsed_ms}),
         ),
     }
-    outcome
-        .map_err(|error| match error.kind.as_str() {
-            "missing-credential" => "image-analysis-missing-credential",
-            "invalid-credential" => "image-analysis-invalid-credential",
-            "model-unavailable" => "image-analysis-model-unavailable",
-            "image-analysis-cancelled" => "cancelled",
-            _ => "image-analysis-unavailable",
-        })
+    outcome.map_err(|error| match error.kind.as_str() {
+        "missing-credential" => "image-analysis-missing-credential",
+        "invalid-credential" => "image-analysis-invalid-credential",
+        "model-unavailable" => "image-analysis-model-unavailable",
+        "image-analysis-cancelled" => "cancelled",
+        _ => "image-analysis-unavailable",
+    })
 }
 
 /// Read-only readiness facts of the private Node runtime for the assistant
@@ -735,10 +734,7 @@ fn classify_ai_command_error(error: &str) -> &'static str {
 }
 
 #[cfg(test)]
-pub(crate) use self::{
-    credentials::*, discovery::*,
-    response_budget::*, routing::*, types::*,
-};
+pub(crate) use self::{credentials::*, discovery::*, response_budget::*, routing::*, types::*};
 
 #[cfg(test)]
 mod tests;

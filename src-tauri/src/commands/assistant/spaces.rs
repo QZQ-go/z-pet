@@ -307,10 +307,11 @@ fn read_metadata(space_directory: &Path) -> SpaceMetadata {
     if record.schema_version != SPACE_METADATA_VERSION {
         return SpaceMetadata::Invalid("metadata-unsupported");
     }
-    if record.space_id != space_directory
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or_default()
+    if record.space_id
+        != space_directory
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
     {
         return SpaceMetadata::Invalid("metadata-mismatch");
     }
@@ -376,7 +377,7 @@ fn inspect_space(
                 last_activity_at: None,
                 activity_coverage: "unknown",
                 registered_at: None,
-                viewable: false
+                viewable: false,
             })
         }
     };
@@ -475,7 +476,11 @@ fn inspect_space(
             ACTIVITY_MAX_DEPTH,
         );
         (
-            scan.files.iter().map(|file| file.modified_at).max().filter(|at| *at > 0),
+            scan.files
+                .iter()
+                .map(|file| file.modified_at)
+                .max()
+                .filter(|at| *at > 0),
             if scan.truncated { "partial" } else { "exact" },
         )
     } else {
@@ -553,15 +558,14 @@ fn enumerate_space_dirs(root: &Path) -> Result<(Vec<String>, bool), String> {
     Ok((names, truncated))
 }
 
-pub(super) fn list_spaces(
-    app_data_root: &Path,
-    local_root: &Path,
-) -> Result<SpaceList, String> {
+pub(super) fn list_spaces(app_data_root: &Path, local_root: &Path) -> Result<SpaceList, String> {
     let canonical = canonical_index(local_root);
     let (names, truncated) = enumerate_space_dirs(&space_root(app_data_root))?;
     let mut spaces: Vec<SpaceSummary> = names
         .iter()
-        .filter_map(|name| inspect_space(app_data_root, name, &canonical).map(|value| summarize(&value)))
+        .filter_map(|name| {
+            inspect_space(app_data_root, name, &canonical).map(|value| summarize(&value))
+        })
         .collect();
     spaces.sort_by(|left, right| {
         ownership_rank(left.ownership)
@@ -604,7 +608,9 @@ pub(super) fn probe_suite_space(app_data_root: &Path, suite_id: &str) -> SuiteSp
             }
         }
     };
-    if metadata.file_type().is_symlink() || !metadata.is_dir() || Directory::open(&directory).is_err()
+    if metadata.file_type().is_symlink()
+        || !metadata.is_dir()
+        || Directory::open(&directory).is_err()
     {
         return SuiteSpaceProbe {
             status: "unknown",
@@ -799,11 +805,7 @@ pub(crate) fn assistant_space_open_folder(
         .map_err(|_| "open-failed".to_owned())
 }
 
-fn checked_space_file(
-    app_data_root: &Path,
-    space_id: &str,
-    path: &str,
-) -> Result<PathBuf, String> {
+fn checked_space_file(app_data_root: &Path, space_id: &str, path: &str) -> Result<PathBuf, String> {
     let workspace = resolve_space_directory(app_data_root, space_id)?.join("workspace");
     if Directory::open(&workspace).is_err() {
         return Err("workspace-unavailable".to_owned());
@@ -906,7 +908,10 @@ mod tests {
         }
 
         fn space(&self, suite_id: &str) -> PathBuf {
-            let directory = space_directory(&self.app_data, &super::super::files::hash(suite_id.as_bytes()));
+            let directory = space_directory(
+                &self.app_data,
+                &super::super::files::hash(suite_id.as_bytes()),
+            );
             std::fs::create_dir_all(directory.join("workspace")).unwrap();
             directory
         }
@@ -962,7 +967,12 @@ mod tests {
         fixture.space("suite-b");
         // 已删除（canonical 不再包含），但有 sidecar：保留项，名称来自最后已知名称。
         let preserved_hash = super::super::files::hash(b"suite-gone");
-        fixture.write_sidecar(&preserved_hash, "suite-gone", "旧桌宠", "2026-10-31T10:00:00Z");
+        fixture.write_sidecar(
+            &preserved_hash,
+            "suite-gone",
+            "旧桌宠",
+            "2026-10-31T10:00:00Z",
+        );
         // 无 sidecar，只有任务记录：验证哈希后仍可确认是已移除的原套组。
         let legacy_hash = super::super::files::hash(b"suite-legacy");
         let legacy = fixture.raw_space(&legacy_hash);
@@ -1169,7 +1179,8 @@ mod tests {
         std::fs::write(outside.join("workspace/secret.txt"), b"outside").unwrap();
         let space_id = super::super::files::hash(b"suite-evil");
         std::fs::create_dir_all(space_root(&fixture.app_data)).unwrap();
-        std::os::unix::fs::symlink(&outside, space_directory(&fixture.app_data, &space_id)).unwrap();
+        std::os::unix::fs::symlink(&outside, space_directory(&fixture.app_data, &space_id))
+            .unwrap();
 
         let list = fixture.list();
         let space = list
@@ -1198,8 +1209,12 @@ mod tests {
         std::fs::write(directory.join("state.json"), b"{ not json").unwrap();
         let before_state = std::fs::read(directory.join("state.json")).unwrap();
 
-        let snapshot = space_snapshot(&fixture.app_data, &fixture.local, &super::super::files::hash(b"suite-a"))
-            .unwrap();
+        let snapshot = space_snapshot(
+            &fixture.app_data,
+            &fixture.local,
+            &super::super::files::hash(b"suite-a"),
+        )
+        .unwrap();
         assert_eq!(snapshot.ownership, "attached");
         assert_eq!(snapshot.task_state, "unreadable");
         assert_eq!(snapshot.tasks.len(), 0);
@@ -1239,7 +1254,10 @@ mod tests {
     #[test]
     fn probe_reports_absent_and_existing_spaces() {
         let fixture = Fixture::new("probe");
-        assert_eq!(probe_suite_space(&fixture.app_data, "suite-missing").status, "absent");
+        assert_eq!(
+            probe_suite_space(&fixture.app_data, "suite-missing").status,
+            "absent"
+        );
         let directory = fixture.space("suite-present");
         let probe = probe_suite_space(&fixture.app_data, "suite-present");
         assert_eq!(probe.status, "exists");
@@ -1283,8 +1301,14 @@ mod tests {
             .is_ok());
         }
         for path in [
-            workspace.join("../space.json").to_string_lossy().into_owned(),
-            workspace.join("../../outside.txt").to_string_lossy().into_owned(),
+            workspace
+                .join("../space.json")
+                .to_string_lossy()
+                .into_owned(),
+            workspace
+                .join("../../outside.txt")
+                .to_string_lossy()
+                .into_owned(),
             "notes.exe".to_owned(),
         ] {
             assert!(checked_space_file(&fixture.app_data, &space_id, &path).is_err());
