@@ -14,7 +14,7 @@ Related: docs/draft/free-activity-role-semantics-audit.md, docs/KB/decisions/000
 
 ## 当前交接摘要
 
-截至 2026-11-05：A/B/D 主仓实现与回归已完成。C 的外部工具仓动作计划与显式组装已提交（`a61c901`，assembler 0.3.0），主仓 Rust Hatch action-plan DTO/path、v2 profile parity、vendor provenance 和制作 skill 同源副本已同步；全量 npm 测试、生产构建、Rust 全量测试、文档与技能门禁均通过。C 还需完整的计划→prompt→素材→组→route 语义审阅证据。E 目前只有只读盘点，没有专用且读回验证的备份、隔离升级/恢复验证、维护者迁移确认或实际数据升级，因此保持只读。任务继续留在 `doing/`；A–E 全部满足验收才算完成。
+截至 2026-11-05：A/B/C/D 主仓实现与回归已完成。C 的外部工具仓动作计划与显式组装已提交（`a61c901`，assembler 0.3.0），主仓 Rust Hatch action-plan DTO/path、v2 profile parity、vendor provenance 和制作 skill 同源副本已同步；全量 npm 测试、生产构建、Rust 全量测试、文档与技能门禁均通过。C 的计划→prompt→素材→组→route 语义审阅证据已用一只端到端构建的四足橘白猫补齐（见下文「2026-11-05 C 切片语义证据」），但尚未在应用内切换该宠观察实际随机播放渲染。E 目前只有只读盘点，没有专用且读回验证的备份、隔离升级/恢复验证、维护者迁移确认或实际数据升级，因此保持只读。任务继续留在 `doing/`；A–E 全部满足验收才算完成。
 
 [调查报告](../../draft/free-activity-role-semantics-audit.md) 保存代码证据与 Vite SSR 复现。本任务是实施进度和验收的唯一主记录，调查报告保留调查时快照。
 
@@ -95,7 +95,7 @@ Related: docs/draft/free-activity-role-semantics-audit.md, docs/KB/decisions/000
 - [x] Hatch 按角色动作计划建立 jobs/prompts；通用默认不再强制手机、冰棍、踮脚或固定 17 张 active 图。idle 必需，其他按计划生成；无计划时只提供中性最小方案，不静默回退人形套餐。
 - [x] 主应用 Rust Hatch 与外部 CLI 同步读取动作名称和具体 prompt，实际 job required 集合与计划一致；固定旧 prompt 保留为作者显式选择的角色 preset。
 - [x] `interactionProfile.freeActivity` 改为已声明组引用，版本化 profile/parity 合同；TS/Node/Rust/Python 对未知/重复 ID、缺素材、空池一致校验。空池有明确合法表达，不沿用旧非空四槽词表。
-- [ ] QA 提供计划→prompt→素材→组→route 映射供审阅，文件/透明度通过不冒充动作语义正确。禁用路由不能继续强制生成同一姿态。
+- [x] QA 提供计划→prompt→素材→组→route 映射供审阅，文件/透明度通过不冒充动作语义正确。禁用路由不能继续强制生成同一姿态。证据见「2026-11-05 C 切片语义证据」。
 - [x] 更新公共制作 skill 的互动设计、工具选择和宿主适配，运行 `skills:sync`、`skills:check`；生成副本不各自编辑。
 - [x] 两仓分别记录提交、组件版本/hash 与合同版本；与 ZP-2026-0158 协调随包作者组件，复用其 runner/provider/安装服务，不复制另一套实现。
 
@@ -202,4 +202,30 @@ UI 按 [z-pet-ui-workflow](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) �
 - 外部 `z-pet-tool` 的显式 `assets` / `actionGroups` / `actionRoutes` assemble 支持提交为 `a61c90105a6289315da131737739bce9c1d432e3`，组件升至 0.3.0；主仓按四文件白名单同步字节与 SHA-256，并更新 build 断言和 Rust readiness。工具仓完整 pytest：93 passed、3 skipped；显式组装定向测试：15 passed、3 skipped。
 - 主应用 Rust Hatch action-plan DTO、校验、jobs/prompts 与请求快照 parity 已落地；制作 skill 已更新并运行 `skills:sync` / `skills:check`。README 路由和 authoring pipeline 架构事实已同步。
 - 主仓门禁：`npm test -- --reporter=dot --maxWorkers=4`（404 files / 5711 passed / 1 skipped）、`npm run build`、`cargo test --locked`（651 passed / 0 failed / 14 ignored，另有 5 项集成测试通过）、`npm run docs:check`、`npm run skills:check`、`git diff --check`。
-- C 仍缺一条完整且可审阅的角色动作计划到实际 prompt、生成素材、包内组和 route 的语义证据。E 仍未取得经过读回验证的专用备份，未做隔离升级/恢复演练或实际数据写入；维护者确认前继续保持只读。
+- C 的计划→prompt→素材→组→route 语义证据已由一只端到端构建的四足橘白猫补齐（见文末「C 切片语义证据」），仍缺应用内切换该宠后的实际随机播放渲染观察。E 仍未取得经过读回验证的专用备份，未做隔离升级/恢复演练或实际数据写入；维护者确认前继续保持只读。
+
+## 2026-11-05 C 切片语义证据
+
+C 剩余项的验收方式：用一只**从零制作的四足橘白猫**走完计划→prompt→素材→组→route，证明制作链不再要求人形动作。之所以新建角色而非复用现成包，是因为本地既有角色全部为人形（香奈美、甘雨、流萤、鲸鱼娘），只有四足角色能暴露"固定 17 张人形套餐"的旧假设。
+
+计划 5 组，均为猫科动作，无人形或道具语义：`idle-cat`（自然静息）＋自由活动 `grooming`（理毛）、`stretching`（伸懒腰）、`tail-swish`（甩尾）、`rolling`（打滚）。每组一个 material，prompt 直接内嵌在计划里，因此"计划→prompt"是同一份文本，不存在二次改写。
+
+| 组 ID | 作者名 | 行为类别 | slotRef | 时长ms | 模板 | 包内 asset | route |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `idle-cat` | 自然静息 | idle | idle | 5000 | soft-breath | `idle-cat-idle-image-1` | — |
+| `grooming` | 理毛 | free-activity | free-activity | 4200 | sleepy-float | `grooming-grooming-image-1` | `scheduler.free-activity` |
+| `stretching` | 伸懒腰 | free-activity | free-activity | 3600 | sleepy-float | `stretching-stretching-image-1` | `scheduler.free-activity` |
+| `tail-swish` | 甩尾 | free-activity | free-activity | 3200 | sleepy-float | `tail-swish-tail-swish-image-1` | `scheduler.free-activity` |
+| `rolling` | 打滚 | free-activity | free-activity | 4000 | sleepy-float | `rolling-rolling-image-1` | `scheduler.free-activity` |
+
+链路实测结果：
+
+- `zpet-hatch prepare --action-plan` 产出 `profile=role-action-plan`、5 个 job，job 的 `group_id`/`material_id`/`raw_output_path` 与计划逐项对应；`prompts/` 写出 5 份 prompt 正文，`pet.interaction.freeActivity` 落地为 4 个自由活动组 ID。
+- 生图直接使用 hatch 写出的 prompt 正文，未另行改写；5 张均为一四足坐/卧姿态，逐张肉眼确认动作语义正确，未出现人形立姿、手机、冰棍或手持道具。
+- `bgremove --background-mode chroma`（纯绿 #00FF00 背景）5/5；四角 alpha 均为 0，主体占比 38%–43%，透明边缘干净。
+- `zpet-hatch qa` status=pass，assets 5/5、required 5/5。
+- `zpet-hatch package` 产出 v3 包；独立 canonical 适配判定 `ok: true`，manifestVersion 3、assetCount 5、appearanceRefCount 1。包 sha256 `ebac04dc…cafe1aa` 与安装回执 `payloadSha256` 一致。
+- 包内 `actionRoutes` 只有一条 `scheduler.free-activity`，`selection` 为 pool `["grooming","stretching","tail-swish","rolling"]`、`policy: shuffle-bag`、`avoidImmediateRepeat: true`、`completion` 回 idle；没有旧四槽词表。
+- 隔离实例安装 `status: committed`（suiteId `ext-d5e03d3d7f664fdf`，assetCount 5，committedRevision 1）。应用侧回读该套组的 `actionGroups` 保留作者名/描述、稳定组 ID、各自时长与模板，`interactionProfile.freeActivity` 为上述 4 组；同机默认套组仍为 `rest-phone`/`rest-tiptoe`/`rest-popsicle`，说明新宠没有反向污染系统默认，旧语义退役仍由 E 负责。
+
+未覆盖：应用内切换该宠后肉眼观察随机播放的实际渲染与回落节奏。本轮只验证到数据回读和安装提交，未做 GUI 播放观察；该验证需要真实窗口操作能力，留到整体验收时补齐。技术 QA 与 canonical 通过不代替这一步。
