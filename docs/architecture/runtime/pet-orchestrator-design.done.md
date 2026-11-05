@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-01
-> 更新触发：对齐当前 `toggle-working`、`play-action-group`、AI presence trigger binding 与 runtime action group mode
+> 更新触发：对齐当前 `toggle-working`、`play-action-group`、AI presence trigger binding 与 runtime action group state
 
 ## 1. Purpose
 
@@ -69,14 +69,11 @@
 
 行为态表示桌宠当前“正在表达什么”。
 
-当前可直接对齐现有行为语义：
+当前可直接对齐现有 runtime state 语义：
 
 - `idle`
 - `working`
-- `rest-phone`
-- `rest-tiptoe`
-- `rest-popsicle`
-- `rest-looking`
+- `free-activity`
 - `feedback-head-pat`
 - `feedback-shy`
 - `feedback-phone-call`
@@ -117,7 +114,7 @@
 当前仓库的最小模型规定为：
 
 - 当前唯一主线状态是 `idle`
-- `rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking` 属于临时状态
+- `free-activity` 属于临时状态；`rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking` 是该 state group 内保留的稳定 legacy opaque action-group ID，不是行为态或 visual slot
 - `feedback-head-pat`、`feedback-shy`、`feedback-phone-call` 属于临时状态
 - `expression`、`expression-singing`、`expression-crying`、`expression-angry`、`expression-happy`、`expression-sleepy`、`expression-smug`、`expression-confused` 属于临时状态
 - `working` 是当前可切换展示态，但临时态的主线回退锚点仍统一落到 `idle`
@@ -154,7 +151,7 @@
 
 ### 5.2 Scheduled Rest / Free Activity
 
-由调度器触发的短时自动行为。当前代码里的 `rest-phone`、`rest-tiptoe`、`rest-popsicle` 与 `rest-looking` 属于这一类。
+由调度器触发的短时自动行为。当前 runtime state 是 `free-activity`，scheduler 在对应动作组池中选择具体 action-group ID；`rest-phone`、`rest-tiptoe`、`rest-popsicle` 与 `rest-looking` 只是保留的稳定 opaque IDs。
 
 它们虽然由自动调度触发，但在编排模型里仍属于临时状态，而不是新的主线状态。
 
@@ -195,11 +192,11 @@ AI Gateway 不直接驱动 DOM 或素材。模型产生的受控动作建议会�
 
 编排器输出 `PetTransitionPlan`，包含 `from`、`to`、`visualSlot`、`animateFlip`、`returnTo` 与 `appliedAction`。其中 `play-action-group` 是动作编辑、AI 动作建议和显式 runtime command 共同使用的通用入口；动作组选择和 trigger binding 解析发生在 `src/runtime/pet-runtime.ts` 与 `src/pet-app/runtime-projection.ts`，不是编排器直接读取持久化设置。
 
-进入非 `idle` 目标时，编排器还会为该 mode 选择当前 applied action：
+进入非 `idle` 目标时，编排器还会为该 runtime state 选择当前 applied action：
 
 - 优先使用 runtime 投影进来的 `selectedAppliedActionIds`；
-- 如果选中的 runtime action template 可适配当前 mode，则通过 `adaptAppliedPetActionForMode()` 转成该 mode 的 applied action；
-- 没有显式选择时，从该 slot 本地可用 applied actions 中轮换选择；
+- 如果选中的 runtime action template 可适配当前 state，则通过 `adaptAppliedPetActionForMode()` 转成该 state 的 applied action；
+- 没有显式选择时，从该 state 本地可用 applied actions 中轮换选择；
 - 回到 `idle` 时 `appliedAction` 为 `null`。
 
 ---

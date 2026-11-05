@@ -127,10 +127,7 @@ Profile 中的 required active slots 对应当前产品的单张语义素材：
 ```text
 idle
 working
-rest-phone
-rest-tiptoe
-rest-popsicle
-rest-looking
+free-activity
 feedback-head-pat
 feedback-shy
 feedback-phone-call
@@ -154,16 +151,16 @@ Required active slot 缺失会阻断 package；optional gallery candidate 缺失
 
 ## Interaction Profile
 
-`pet_hatch_start` 的可选 `interactionProfile` 参数与 `zpet-hatch prepare --interaction-profile <json>` 接收同一份有界角色化互动设定（ZP-2026-0083）。三层校验（Node worker `ops/pi/app-tools.mjs`、Rust broker `src-tauri/src/commands/hatch_tasks/interaction.rs`、工具链 `bgremove/hatch.py`）以及 WebView snapshot parser 使用版本化共享 fixture `contracts/hatch-interaction-profile.v1.json`（工具链仓库保留同路径副本）：
+`pet_hatch_start` 的可选 `interactionProfile` 参数与 `zpet-hatch prepare --interaction-profile <json>` 接收同一份有界角色化互动设定（ZP-2026-0083）。三层校验（Node worker `ops/pi/app-tools.mjs`、Rust broker `src-tauri/src/commands/hatch_tasks/interaction.rs`、工具链 `bgremove/hatch.py`）以及 WebView snapshot parser 使用版本化共享 fixture `contracts/hatch-interaction-profile.v2.json`（工具链仓库保留同路径副本）：
 
 - `relationship`：规范化后 ≤200 个 Unicode scalar values 的关系 / 边界摘要。显式 Unicode 空白词表折叠为 ASCII 空格；C0/C1 控制字符（含换行和 tab）在规范化前拒绝，规范化文本继续检查低敏禁用片段；
 - `upperBodyClick` / `lowerBodyClick`：`greet | observe | head-pat | shy | phone-call | angry | confused | smug | none`，只允许映射到既有 single-image-suite action group（`none` 表示该触发不绑定）；
-- `freeActivity`：`rest-phone | rest-tiptoe | rest-popsicle | rest-looking` 的非空去重子集，作为 scheduler 空闲池成员；
+- `freeActivity`：可选的稳定 action-group ID 去重子集；默认使用计划中的 `free-activity` 动作组，显式列表中的 `rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking` 只作为 legacy opaque group IDs，不是 visual slot 或 runtime mode；显式空列表表示禁用 scheduler 空闲池；
 - `forbiddenStates`：`shy | star-eyes | singing | crying | angry | happy | sleepy | smug | confused` 的非空去重子集，对应 AI 触发 token 会被解绑。
 
 未知字段、超长文本、未知枚举、重复项以及"路由指向同 profile 禁用的状态"会被拒绝，任务不创建。profile 在 prepare 时持久化进 `zpet_request.json` 的 `pet.interaction`；slot 集合与生成 prompt 不因 profile 改变——profile 只决定包内 action routes 与绑定。profile 未提供时沿用默认公式（上半身点击摸头、下半身点击害羞），并在安装预览中以 `interaction-defaults-applied` 风险码明示。
 
-`contracts/hatch-interaction-parity.v1.json` 冻结相同输入与规范化输出，TS、Node worker、Rust 与独立 Python toolchain 都运行该矩阵（包括缺失、null、Unicode 空白、quoted whitespace、C0/C1、未知字段/token、重复项、冲突、敏感文本以及 200/201 个 emoji 的长度边界）。持久化 manifest 在 status、pipeline 启动和每次 executor 调用前重新校验；无效 profile 显式失败，不写回已有任务数据。WebView snapshot 与 `.zpet` manifest 在解析边界拒绝无效 profile。
+`contracts/hatch-interaction-parity.v2.json` 冻结相同输入与规范化输出，TS、Node worker、Rust 与独立 Python toolchain 都运行该矩阵（包括缺失、null、Unicode 空白、quoted whitespace、C0/C1、未知字段/token、重复项、冲突、敏感文本以及 200/201 个 emoji 的长度边界）。持久化 manifest 在 status、pipeline 启动和每次 executor 调用前重新校验；无效 profile 显式失败，不写回已有任务数据。WebView snapshot 与 `.zpet` manifest 在解析边界拒绝无效 profile。
 
 ## QA
 
@@ -205,15 +202,15 @@ assets/*.png
 thumbnails/preview.webp
 ```
 
-`manifest.json` 使用当前主应用 `.zpet` v2 schema（2026-09-28 起，见 ZP-2026-0083；v1 输出与现行导入器不兼容的缺口已随本次升级关闭）：
+`manifest.json` 使用当前主应用 `.zpet` v3 schema（`actionGroups` v2；旧 v1/v2 输出与现行导入器不兼容的缺口由 legacy converter 处理）：
 
 - `format: "zpet"`；
-- `version: 2`；
+- `version: 3`；
 - package `metadata`，包含公开 id、name、author、version 和 description；
 - suite name；
 - `schedulerConfig`；
 - package `appearanceRefs`；
-- `actionGroups: { version: 2, groups: [...] }` 便携形态：`source: "imported"`、active lifecycle、behavior（state group / trigger / duration / returnTarget）与 visual materialPool（package asset ref），`rest-looking` 也有 action group（free-activity state group）；
+- `actionGroups: { version: 2, groups: [...] }` 便携形态：`source: "imported"`、active lifecycle、behavior（state group / trigger / duration / returnTarget）与 visual materialPool（package asset ref）；`rest-phone` 等内置名称继续作为稳定 opaque action-group ID，组的 `stateGroupId` 为 `free-activity`、`visual.slotRef` 为 `free-activity`；
 - `actionRoutes: { version: 1, routes: [...] }`，由有效绑定推导：单目标 token 产 single 路由，`scheduler.free-activity` 产空闲池 pool 路由，未绑定 / 禁用 / 无目标组的 token 不产路由；组内 `triggerRef` 由路由回填；
 - 可选 `interactionProfile` 摘要块：`origin`（`hatch-profile` / `hatch-default`）、`relationship`、`forbiddenStates`，仅供安装预览展示绑定来源，路由本体以 `actionRoutes` 为准；
 - `galleryItems`；
@@ -221,11 +218,11 @@ thumbnails/preview.webp
 
 历史 v1 包中的 `triggerBindings` 字典与悬空的 `ai.presence.thinking -> feedback-thinking`（无对应生成槽）不再写入；旧 v1 包仍走 `ops/convert-legacy-zpet.mjs` 转换路径。包内 asset path 必须是 `assets/...png` 或 `assets/...webp` 相对路径。`thumbnails/preview.webp` 是由 QA contact sheet 派生的可选审阅缩略图，不进入 manifest `assets`，也不会作为 runtime 素材安装。package builder 不写作者本机绝对路径、`imageSrc`、gallery `src`、suite id、本机 asset store id、`file://`、blob URL、Vite hash URL 或凭据。
 
-## 通用 v2 构包（zpet assemble，ZP-2026-0152）
+## 通用构包（zpet assemble，当前 vendor v2 路径；ZP-2026-0152）
 
-`zpet assemble` 是“已有透明图 → 可安装 v2 包”的受支持路径，不依赖本地生成服务，也不需要手写 manifest：
+`zpet assemble` 是“已有透明图 → 可安装 legacy v2 包”的现有受支持路径，不依赖本地生成服务，也不需要手写 manifest；v3/action-plan parity 等待外部工具仓取得不可变提交后再同步：
 
-- 输入是 `zpet-authoring-config` v1 JSON：`images`（槽位 → 透明 PNG/WebP 路径，必须含 `idle`，槽位集不受 hatch 18 槽限制）、必填 `metadata.version`（输出文件名带 `-v<版本>` 时必须一致）、可选有界 interaction profile（与 hatch 同一 `hatch-interaction-profile.v1.json` 合同）、persona / lore（`knowledgeSkill`）/ avatar 透传字段。
+- 输入是 `zpet-authoring-config` v1 JSON：`images`（槽位 → 透明 PNG/WebP 路径，当前锁定的 vendor v2 authoring component 仍只硬要求 `idle`；计划化动作组路径另以 `free-activity` 组声明，旧 `rest-*` 名称仅作为 legacy opaque action-group / asset ID）、必填 `metadata.version`（输出文件名带 `-v<版本>` 时必须一致）、可选有界 interaction profile（与 hatch 同一 `hatch-interaction-profile.v2.json` 合同）、persona / lore（`knowledgeSkill`）/ avatar 透传字段。
 - v2 suite / 路由 / 组由 `zpet_v2.build_v2_suite` 构造——与 hatch package builder 同一实现，不允许出现第二种 v2 方言。带显式 profile 的包沿用 hatch 来源词表写 `interactionProfile.origin: "hatch-profile"`；无 profile 的作者包不写该摘要块（词表属于 hatch 合同，路由本体以 `actionRoutes` 为准）。
 - Python 只做作者输入检查（槽位、文件头、config 结构、版本一致性）；包合法性不在 Python 复制。写包（原子：临时文件 + rename，默认拒绝覆盖）后把产物交给 canonical 校验适配，适配判定不通过即删除产物并保留 `zpet-assemble-report` v1 报告（ok、sha256、槽位映射、组/路由计数、canonical 结果）。适配缺失时明确报 `canonical-validator-missing`，`--no-canonical-validation` 才显式产出标记为 `skipped` 的候选包。
 - `zpet validate` 对 v2 包走同一适配；`zpet package` 遇到 v2 作者目录同样写包后经 canonical 判定。`zpet doctor` 报告 Python / Pillow / node / canonical 适配 / rembg（可选 extra，assemble 不需要模型栈）的就绪状态。

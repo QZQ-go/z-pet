@@ -4,7 +4,7 @@ Priority: P1
 Title: 自由活动动作组中性化与角色语义解耦
 Owner: qzq
 Created: 2026-11-03
-Updated: 2026-11-03
+Updated: 2026-11-05
 Scope: action-editor, runtime, ai-action, suite-package, authoring-toolchain
 Source: 用户要求消除手机/冰棍等默认动作对后续角色的语义固化，并形成可实施任务
 Depends-On: ZP-2026-0152 已交付的 canonical 构包与校验能力；ZP-2026-0156 已交付的制作 skill 同源分发
@@ -14,9 +14,7 @@ Related: docs/draft/free-activity-role-semantics-audit.md, docs/KB/decisions/000
 
 ## 当前交接摘要
 
-2026-11-03：主应用、公共制作 skill 和独立 z-pet-tool 的调查已完成，用户要求据此建立可实施任务并提交。本轮只交付任务与调查证据，未实施代码、生成素材或升级用户数据；进入 `ready/`。开始实施时移动本文件到 `doing/`，保持同一 ID。
-
-下一步从 A 的编辑器回归和作者命名传递开始；B 的消费者契约与 C 的工具输入可协调并行设计，消费者通过后再切换生产者输出。A–E 全部满足验收才算任务完成，不能将“文案已改”视为整体完成。
+2026-11-05：已进入实现与回归收敛，任务继续留在 `doing/`。A/B/D 的主仓消费者、编辑模型、运行时、预览、AI 中性入口、包 v3 parser/export/import、legacy converter 与 v2 跨语言 profile parity 已落地；全量测试、构建、文档检查和三档 WebView 验收均已通过。C 的外部 `z-pet-tool` 工作树已完成独立 core 验证，但尚未形成不可变提交，主仓 vendor/Host 仍未切换；Rust Hatch Host 尚无 action-plan DTO/path。E 只完成只读审计和隔离验证，没有可核验的最新备份与维护者人工确认，因此不写在用数据。A–E 全部满足验收才算任务完成，不能将“文案已改”视为整体完成。
 
 [调查报告](../../draft/free-activity-role-semantics-audit.md) 保存代码证据与 Vite SSR 复现。本任务是实施进度和验收的唯一主记录，调查报告保留调查时快照。
 
@@ -174,3 +172,18 @@ UI 按 [z-pet-ui-workflow](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) �
 - `npm run docs:check`、暂存文档 `git diff --cached --check`：通过；任务和调查报告的本地 Markdown 链接目标均存在。
 - 本轮提交范围仅任务、调查报告和两处导航；工作树中并行 UI 修改不属于本任务，也不作为 A–E 实施证据。
 - 任务独立复核已补齐 AI 空闲资格、single route 和自动/AI 共用抽样状态，避免假定现有 dispatcher 已具备通用优先级机制。
+
+## 2026-11-05 实施回归状态
+
+- 主仓已将公开视觉槽位统一为 `free-activity`；`rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking` 仅作为现有动作组/素材的不透明身份保留。运行时调度与 AI 请求共用自由活动 shuffle bag，preview 覆盖和恢复同步 action-group 与 free-activity 池。
+- 包 manifest 已升至 v3；Hatch interaction profile/parity 已升至 v2，`freeActivity` 使用声明的稳定 group ID，省略表示使用计划中的全部自由活动组，`[]` 表示显式空池。canonical validator、开放目录转换器和 legacy converter 已按 v3 对齐。
+- 已通过：`npx tsc --noEmit --pretty false`、`npm run build`、`npm run docs:check`、`git diff --check`、Rust Hatch focused tests（37 passed）、runtime focused tests（22 files / 441 tests）、Hatch TS/Node parity tests及外部工具仓 `uv run pytest -q`（88 passed, 2 skipped）。
+- 当前门禁：`npm test` 仍有 11 个文件、22 个旧语义断言待迁移；未以改生产行为的方式掩盖这些失败。`npm run build` 仍使用主仓锁定的旧 z-pet-tool commit，因外部 C 改动尚未提交，不能伪造新的组件 provenance。
+- C 下一步需要先在 `/Users/qzq/Project/z-pet-tool` 提交并推送动作计划实现，获得不可变 commit 后，主仓再按真实文件集/bytes/SHA 同步 vendor、build 脚本、Rust readiness 与资源清单。E 下一步需要核验备份并取得维护者确认后，才可执行一次性在用数据升级。
+
+## 2026-11-05 收尾回归与 UI 验收
+
+- 全量 `npm test -- --reporter=dot`：404 个文件通过，5706 项通过、1 项跳过。
+- 三档桌面 WebView 验收使用 `http://127.0.0.1:1421/`（Agent 隔离 dev:pet 实例），日期 2026-11-05：`1100×760`、`820×620`、`560×420`，均为 DPR 1；三档 `document/body scrollWidth` 均等于 viewport 宽度，`scrollHeight` 等于 viewport 高度，无横向溢出。窄视口截图确认桌宠主体、模式入口和控制按钮仍可见；模式切换后按钮状态仍可读。
+- 其余门禁已复核：`npm run build`、`npm run docs:check`、`git diff --check`、`npx tsc --noEmit --pretty false`、Rust Hatch focused tests（37 passed）、runtime focused tests（441 passed）。
+- 当前仍不移动到 `done/`：C 的外部工具仓动作计划实现仍是未提交工作树，主仓 vendor/lock/build/Rust readiness 继续锁定旧不可变组件；Host action-plan seam 尚未形成可追溯 parity。E 只完成只读盘点设计与测试准备，尚未在维护者确认前写入任何在用数据。
