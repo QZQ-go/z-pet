@@ -996,7 +996,7 @@ export function sanitizePetSuitePackage(
 
   const candidate = value as { format?: unknown; version?: unknown; suite?: unknown };
 
-  if (candidate.format !== 'zpet' || candidate.version !== 2) {
+  if (candidate.format !== 'zpet' || candidate.version !== 3) {
     return null;
   }
 

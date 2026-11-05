@@ -779,7 +779,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')?.click();
 		expect(root.querySelector('.pet-action-workflow__node--selected[data-action-workflow-node="feedback-shy"]')).not.toBeNull();
 		expect(root.textContent).toContain('害羞反馈组');
-		expect(root.querySelector('[data-action-workflow-inspector] input')?.hasAttribute('readonly')).toBe(true);
+		expect(root.querySelector('[data-action-workflow-inspector] .pet-action-workflow__inspector-section input.pet-ui-text-input')?.hasAttribute('readonly')).toBe(true);
 		expect(root.querySelector('[data-action-workflow-duration]')).toBeNull();
 		expect(root.querySelector('[data-action-workflow-edit-behavior]')).toBeNull();
 		expect(root.querySelector('[data-action-workflow-edit-trigger]')).toBeNull();

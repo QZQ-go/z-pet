@@ -1,4 +1,4 @@
-import contract from "../../contracts/hatch-interaction-profile.v1.json";
+import contract from "../../contracts/hatch-interaction-profile.v2.json";
 
 export const HATCH_INTERACTION_CONTRACT = contract;
 export type HatchInteractionProfile = {
@@ -21,12 +21,21 @@ export function validateHatchInteractionProfile(value: unknown): HatchInteractio
 		if (Array.from(text).length > contract.relationshipMaxChars || contract.sensitiveText.some((fragment) => text.toLowerCase().includes(fragment))) return undefined;
 		if (text) normalized.relationship = text;
 	}
-	for (const [field, choices] of [["forbiddenStates", contract.forbiddenStateChoices], ["freeActivity", contract.freeActivityChoices]] as const) {
+	for (const [field, choices] of [["forbiddenStates", contract.forbiddenStateChoices]] as const) {
 		const entries = candidate[field];
 		if (entries === undefined) continue;
 		if (!Array.isArray(entries) || entries.length === 0 || entries.length > choices.length || new Set(entries).size !== entries.length
 			|| entries.some((entry) => typeof entry !== "string" || !choices.includes(entry))) return undefined;
 		normalized[field] = [...entries];
+	}
+	if (candidate.freeActivity !== undefined) {
+		const entries = candidate.freeActivity;
+		const maxItems = contract.freeActivityMaxItems ?? 128;
+		if (!Array.isArray(entries) || entries.length > maxItems || new Set(entries).size !== entries.length
+			|| entries.some((entry) => typeof entry !== "string"
+				|| entry.length === 0 || entry.length > 128
+				|| !/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(entry))) return undefined;
+		normalized.freeActivity = [...entries];
 	}
 	for (const field of ["upperBodyClick", "lowerBodyClick"] as const) {
 		const route = candidate[field];

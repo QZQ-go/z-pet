@@ -40,7 +40,7 @@ function createSuitePackageForExport(suite: PetSuite): PetSuitePackage {
 
   return {
     format: 'zpet',
-    version: 2,
+    version: 3,
     metadata: sanitizePackageMetadata(suite.packageMetadata) ?? {
       id: createPackageMetadataId(packageName),
       name: packageName,

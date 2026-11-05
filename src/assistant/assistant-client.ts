@@ -31,7 +31,8 @@ export interface AssistantHatchInteractionProfile {
   relationship?: string;
   upperBodyClick?: HatchInteractionRoute;
   lowerBodyClick?: HatchInteractionRoute;
-  freeActivity?: HatchFreeActivityBehavior[];
+  /** Stable action-group IDs selected from the generated suite's free-activity pool. */
+  freeActivity?: string[];
   forbiddenStates?: HatchForbiddenState[];
 }
 
@@ -45,8 +46,6 @@ export type HatchInteractionRoute =
   | 'confused'
   | 'smug'
   | 'none';
-
-export type HatchFreeActivityBehavior = 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking';
 
 export type HatchForbiddenState =
   | 'shy'

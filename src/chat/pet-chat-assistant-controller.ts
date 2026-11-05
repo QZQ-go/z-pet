@@ -318,12 +318,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         smug: '得意',
         none: '无反应',
       };
-      const freeActivityLabels: Record<string, string> = {
-        'rest-phone': '玩手机',
-        'rest-tiptoe': '踮脚观察',
-        'rest-popsicle': '吃冰棍',
-        'rest-looking': '张望',
-      };
       const forbiddenLabels: Record<string, string> = {
         shy: '害羞',
         'star-eyes': '星星眼',
@@ -340,7 +334,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
             profile.relationship ? `关系与边界：${profile.relationship}` : '',
             profile.upperBodyClick ? `上半身点击：${routeLabels[profile.upperBodyClick] ?? profile.upperBodyClick}` : '',
             profile.lowerBodyClick ? `下半身点击：${routeLabels[profile.lowerBodyClick] ?? profile.lowerBodyClick}` : '',
-            profile.freeActivity?.length ? `空闲行为：${profile.freeActivity.map((behavior) => freeActivityLabels[behavior] ?? behavior).join('、')}` : '',
+            profile.freeActivity?.length ? `空闲动作组：${profile.freeActivity.join('、')}` : profile.freeActivity ? '空闲动作组：已禁用' : '',
             profile.forbiddenStates?.length ? `禁用 AI 状态：${profile.forbiddenStates.map((state) => forbiddenLabels[state] ?? state).join('、')}` : '',
           ].filter(Boolean)
         : [];

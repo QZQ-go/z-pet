@@ -58,7 +58,7 @@ describe('action preview session', () => {
 		'matches normal runtime motion and completion for $definition.id', async ({ definition }) => {
 			const data = createActionWorkflowPreviewData();
 			// Looking templates are adapted to an authorable free-activity group.
-			const targetSlot = definition.baseSlot === 'rest-looking' ? 'rest-phone' : definition.baseSlot;
+			const targetSlot = definition.baseSlot === 'free-activity' ? 'free-activity' : definition.baseSlot;
 			const projection = createPetRuntimeProjection({
 				appearanceSources: { [targetSlot]: '/matched-material.webp' },
 				actionEditorActionGroupSettings: { [targetSlot]: { durationMs: 5_000, selectedAppliedActionId: definition.id } },
@@ -98,7 +98,7 @@ describe('action preview session', () => {
 	it.each([
 		{ templateId: 'expression-singing-pop', playback: 'once' },
 		{ templateId: 'happy-sway', playback: 'loop' },
-	].flatMap((template) => ['feedback-head-pat', 'expression-crying', 'rest-phone'].map((targetSlot) => ({
+	].flatMap((template) => ['feedback-head-pat', 'expression-crying', 'free-activity'].map((targetSlot) => ({
 		...template, targetSlot,
 	}))))('matches normal runtime for $templateId on $targetSlot without slot playback overrides', async ({ templateId, playback, targetSlot }) => {
 		const data = createActionWorkflowPreviewData();
@@ -132,27 +132,27 @@ describe('action preview session', () => {
 		const projection = createPetRuntimeProjection({
 			appearanceSources: {}, actionEditorActionGroupSettings: {},
 			actionGroups: [
-				{ id: 'phone-first', stateGroupId: 'free-activity', visualSlot: 'rest-phone', durationMs: 5_000, selectedAppliedActionId: 'expression-angry-pop', imageSrc: '/first.webp', source: 'user' },
-				{ id: 'phone-second', stateGroupId: 'free-activity', visualSlot: 'rest-phone', durationMs: 7_000, selectedAppliedActionId: 'smug-tilt', imageSrc: '/second.webp', source: 'user' },
+				{ id: 'phone-first', stateGroupId: 'free-activity', visualSlot: 'free-activity', durationMs: 5_000, selectedAppliedActionId: 'expression-angry-pop', imageSrc: '/first.webp', source: 'user' },
+				{ id: 'phone-second', stateGroupId: 'free-activity', visualSlot: 'free-activity', durationMs: 7_000, selectedAppliedActionId: 'smug-tilt', imageSrc: '/second.webp', source: 'user' },
 			],
 		});
 		const { host, session, runtime, normalStage } = mountRuntimeComparison(data, projection, createPetPerformanceProfile('browser'));
-		await runtime.dispatch({ type: 'update-selected-applied-actions', selectedAppliedActionIds: { 'rest-phone': 'smug-tilt' } });
+		await runtime.dispatch({ type: 'update-selected-applied-actions', selectedAppliedActionIds: { 'free-activity': 'smug-tilt' } });
 		for (const [groupId, templateId, playback] of [['phone-first', 'expression-angry-pop', 'once'], ['phone-second', 'smug-tilt', 'loop']] as const) {
 			session.play({ id: groupId, actionGroupId: groupId });
-			await runtime.dispatch({ type: 'play-action-group', actionToken: 'rest-phone', actionGroupId: groupId });
+			await runtime.dispatch({ type: 'play-action-group', actionToken: 'free-activity', actionGroupId: groupId });
 			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 			const previewStage = host.querySelector<HTMLElement>('.pet-stage')!;
 			expect(normalStage.dataset.petAppliedActionId).toBe(templateId);
 			expect(normalStage.dataset.petPlaybackMode).toBe(playback);
 			expect(motionSnapshot(previewStage)).toEqual(motionSnapshot(normalStage));
 			session.stop();
-			await runtime.dispatch({ type: 'stop-action-group', actionToken: 'rest-phone', actionGroupId: groupId });
+			await runtime.dispatch({ type: 'stop-action-group', actionToken: 'free-activity', actionGroupId: groupId });
 			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		}
 		await runtime.dispatch({
 			type: 'update-trigger-bindings',
-			triggerBindings: { ...projection.triggerBindings, 'context-menu.feedback': { actionGroupId: 'phone-first', actionToken: 'rest-phone' } },
+			triggerBindings: { ...projection.triggerBindings, 'context-menu.feedback': { actionGroupId: 'phone-first', actionToken: 'free-activity' } },
 		});
 		expect(await runtime.dispatch({ type: 'open-context-menu-pose' })).toMatchObject({ status: 'accepted', actionGroupId: 'phone-first' });
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
@@ -369,7 +369,7 @@ describe('action preview session', () => {
 		expect(group.resolvedVisual?.src ?? '').not.toBe(exampleSrc);
 	});
 
-	it('previews a resolver-substituted sample material when the projected pool is empty', () => {
+	it('previews a resolver-substituted sample material when the projected pool is empty', async () => {
 		const data = createActionWorkflowPreviewData();
 		const host = document.createElement('div');
 		const sampleSrc = 'data:image/png;base64,SAMPLE-MATERIAL';
@@ -383,7 +383,7 @@ describe('action preview session', () => {
 		};
 		const projection = {
 			...data.projection,
-			actionGroups: data.projection.actionGroups.map((group) => group.slot === 'rest-tiptoe'
+			actionGroups: data.projection.actionGroups.map((group) => group.slot === 'free-activity'
 				? {
 						...group,
 						resolvedVisual: undefined,
@@ -408,9 +408,9 @@ describe('action preview session', () => {
 			}),
 		});
 		destroy = session.destroy;
-		const group = projection.actionGroups.find((candidate) => candidate.slot === 'rest-tiptoe')!;
-		session.play({ id: 'sample-rest-tiptoe', actionGroupId: group.id });
-		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		const group = projection.actionGroups.find((candidate) => candidate.slot === 'free-activity')!;
+		session.play({ id: 'sample-free-activity', actionGroupId: group.id });
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 		expect(session.getState().phase).toBe('action');
 		expect(Array.from(host.querySelectorAll('img')).some((image) => image.getAttribute('src') === sampleSrc)).toBe(true);
 		// The host projection keeps reporting the empty pool it actually has.
@@ -563,7 +563,7 @@ describe('action preview session', () => {
 		const host = document.createElement('div');
 		const projection = {
 			...data.projection,
-			actionGroups: data.projection.actionGroups.map((group) => group.slot === 'rest-tiptoe'
+			actionGroups: data.projection.actionGroups.map((group) => group.slot === 'free-activity'
 				? {
 						...group,
 						resolvedVisual: hasStaleLegacyVisual
@@ -582,7 +582,7 @@ describe('action preview session', () => {
 		};
 		const session = createActionPreviewSession({ host, appearance: data.appearance, projection });
 		destroy = session.destroy;
-		const group = projection.actionGroups.find((candidate) => candidate.slot === 'rest-tiptoe')!;
+		const group = projection.actionGroups.find((candidate) => candidate.slot === 'free-activity')!;
 		session.play({ id: 'empty', actionGroupId: group.id });
 		expect(session.getState().phase).toBe('error');
 		expect(session.getState().message).toBe('该动作暂无可用素材，无法试演');
@@ -746,8 +746,9 @@ function mountRuntimeComparison(
 			getWindowOuterPosition: async () => null, getScaleFactor: async () => 1,
 		},
 		...projection,
+		actionGroups: projection.runtimeActionGroups,
 		templateDefinitions: projection.actionTemplates,
-		freeActivityActionGroups: [],
+		freeActivityActionGroups: projection.runtimeFreeActivityActionGroups,
 		triggerBindings: { ...projection.triggerBindings, 'scheduler.free-activity': null },
 		enableCardClickFeedback: false,
 	});

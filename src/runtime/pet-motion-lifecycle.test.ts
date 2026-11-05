@@ -7,7 +7,7 @@ import { copyPetActionTemplateDefinition, getBuiltInPetActionTemplateDefinitions
 function createAction(overrides: Partial<PetAppliedPetAction> = {}): PetAppliedPetAction {
 	return {
 		reviewActionId: 'expression-pop',
-		mode: 'rest-tiptoe',
+		mode: 'free-activity',
 		triggerType: 'automatic',
 		label: '弹起回落',
 		effectPresets: ['alert-pop', 'scale-pulse'],
@@ -20,7 +20,7 @@ function createAction(overrides: Partial<PetAppliedPetAction> = {}): PetAppliedP
 				englishName: 'pop and settle',
 				description: 'test action',
 			},
-			baseSlot: 'rest-tiptoe',
+			baseSlot: 'free-activity',
 			motion: {
 				effectPresets: ['alert-pop', 'scale-pulse'],
 				motionCycleMs: 1200,
@@ -35,10 +35,10 @@ function createAction(overrides: Partial<PetAppliedPetAction> = {}): PetAppliedP
 describe('pet motion lifecycle', () => {
 	it.each([
 		['expression-angry-pop', 'working', 900],
-		['expression-angry-pop', 'rest-phone', 1200],
+		['expression-angry-pop', 'free-activity', 1200],
 		['expression-singing-pop', 'feedback-head-pat', 1200],
 		['expression-singing-pop', 'expression-crying', 1200],
-		['expression-singing-pop', 'rest-looking', 1200],
+		['expression-singing-pop', 'free-activity', 1200],
 		['expression-singing-pop', 'working', 900],
 		['expression-pop', 'feedback-head-pat', 1200],
 		['expression-pop', 'expression-crying', 1200],
@@ -73,7 +73,7 @@ describe('pet motion lifecycle', () => {
 			const source = getBuiltInPetActionTemplateDefinitions().find((definition) => definition.id === id)!;
 			const copied = copyPetActionTemplateDefinition(source, { id: `user/${id}-copy` })!;
 			const completed = vi.fn();
-			const lifecycles = (['feedback-head-pat', 'expression-crying', 'rest-looking', 'working'] as const)
+			const lifecycles = (['feedback-head-pat', 'expression-crying', 'free-activity', 'working'] as const)
 				.flatMap((mode) => [
 					adaptAppliedPetActionForMode(id, mode)!,
 					adaptAppliedPetActionForMode(copied.id, mode, [copied])!,

@@ -34,10 +34,7 @@ export function createTestAppearance() {
 	return createDefaultPetAppearanceConfig({
 		idle: "/idle.webp",
 		working: "/working.webp",
-		"rest-phone": "/rest-phone.webp",
-		"rest-tiptoe": "/rest-tiptoe.webp",
-		"rest-popsicle": "/rest-popsicle.webp",
-		"rest-looking": "/rest-looking.webp",
+		"free-activity": "/rest-phone.webp",
 		"feedback-head-pat": "/feedback-head-pat.webp",
 		"feedback-shy": "/feedback-shy.webp",
 		"feedback-phone-call": "/feedback-phone-call.webp",
@@ -47,11 +44,11 @@ export function createTestAppearance() {
 export function expectDefaultSuiteRestPhoneSource(
 	preferences: PetPreferences,
 ): void {
-	expect(preferences.appearanceSources["rest-phone"]).toBe(
-		"/src/assets/pet-xiaoz-rest-phone.webp",
+	expect(preferences.appearanceSources["free-activity"]).toBe(
+		"/src/assets/pet-xiaoz-idle.webp",
 	);
-	expect(preferences.suiteLibrary.suites[0]?.appearanceSources["rest-phone"]).toBe(
-		"/src/assets/pet-xiaoz-rest-phone.webp",
+	expect(preferences.suiteLibrary.suites[0]?.appearanceSources["free-activity"]).toBe(
+		"/src/assets/pet-xiaoz-idle.webp",
 	);
 }
 
@@ -59,9 +56,9 @@ export function expectDefaultSuiteRestPhoneSource(
 export function expectRestPhoneSlotOverrideCleared(
 	preferences: PetPreferences,
 ): void {
-	expect(preferences.appearanceSources["rest-phone"]).toBeUndefined();
+	expect(preferences.appearanceSources["free-activity"]).toBeUndefined();
 	expect(
-		preferences.suiteLibrary.suites[0]?.appearanceSources["rest-phone"],
+		preferences.suiteLibrary.suites[0]?.appearanceSources["free-activity"],
 	).toBeUndefined();
 }
 

@@ -67,6 +67,12 @@ describe("pet-chat-runtime-status", () => {
 			label: "收到动作建议",
 			detail: "动作建议已交给聊天桌宠舞台处理：wave。",
 		});
+		expect(getPetActionRuntimeStatus({
+			...actionEvent,
+			intent: { ...actionEvent.intent, actionToken: 'free-activity' },
+		})).toMatchObject({
+			detail: expect.stringContaining('随机自由活动'),
+		});
 	});
 
 	it("marks offline demo mode distinctly from mock preview and real connections", () => {

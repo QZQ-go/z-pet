@@ -683,7 +683,7 @@ describe("action-editor-card", () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
-        "rest-phone": "data:image/png;base64,custom-rest-phone",
+        "free-activity": "data:image/png;base64,custom-rest-phone",
       },
       actionEditorActionGroupSettings: {},
       dividerPercent: 50,
@@ -696,11 +696,11 @@ describe("action-editor-card", () => {
 
     const actionCard = openRestPhoneActionEditorCard(root);
     const resetButton = actionCard.querySelector<HTMLButtonElement>(
-      '[data-action="reset-action-editor-asset"][data-slot="rest-phone"]',
+      '[data-action="reset-action-editor-asset"][data-slot="free-activity"]',
     );
 
     if (!resetButton) {
-      throw new Error("Expected rest-phone reset button to mount");
+      throw new Error("Expected free-activity reset button to mount");
     }
 
     resetButton.click();
@@ -709,7 +709,7 @@ describe("action-editor-card", () => {
     expectDefaultSuiteRestPhoneSource(readSandboxPreferences(storage));
     expect(toastControllerShowMock).toHaveBeenCalledWith({
       title: "已恢复默认素材",
-      message: "手机动作组",
+      message: "玩手机",
       tone: "success",
     });
   });
@@ -723,7 +723,7 @@ describe("action-editor-card", () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
-        "rest-phone": "data:image/png;base64,custom-rest-phone",
+        "free-activity": "data:image/png;base64,custom-rest-phone",
       },
       actionEditorActionGroupSettings: {},
       actionGroupMaterialPools: [
@@ -760,11 +760,11 @@ describe("action-editor-card", () => {
 
     const actionCard = openRestPhoneActionEditorCard(root);
     const resetButton = actionCard.querySelector<HTMLButtonElement>(
-      '[data-action="reset-action-editor-asset"][data-slot="rest-phone"]',
+      '[data-action="reset-action-editor-asset"][data-slot="free-activity"]',
     );
 
     if (!resetButton) {
-      throw new Error("Expected rest-phone reset button to mount");
+      throw new Error("Expected free-activity reset button to mount");
     }
 
     resetButton.click();
@@ -835,7 +835,7 @@ describe("action-editor-card", () => {
     );
 
     expect(tiptoeSelect?.selectedOptions[0]?.textContent?.trim()).toBe(
-      "弹起回落",
+      "强力回弹",
     );
     expect(
       getActionEditorActionCard(root, "rest-tiptoe").textContent,

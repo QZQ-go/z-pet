@@ -1,6 +1,6 @@
 import type { PetActionEffectPreset } from './pet-motion-contract';
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
-import type { PetVisualSlot } from "../asset-store/pet-appearance";
+import type { PetVisualSlot } from "../asset-store/pet-visual-slots";
 import type { PetTriggerToken } from "../state/pet-trigger-bindings";
 import type { PetMode } from "./pet-state";
 
@@ -43,10 +43,7 @@ export const DEFAULT_PET_SCHEDULER_CONFIG: PetSchedulerConfig = {
   freeActivityDelayJitterMs: PET_IDLE_REST_DELAY_JITTER_MS,
 };
 
-export type PetRuntimeRestMode = Extract<
-  PetMode,
-  "rest-phone" | "rest-tiptoe" | "rest-popsicle" | "rest-looking"
->;
+export type PetRuntimeFreeActivityMode = Extract<PetMode, "free-activity">;
 
 export type PetRuntimeClickFeedbackMode = Extract<
   PetMode,
@@ -58,9 +55,11 @@ export type PetRuntimeAvailableActionGroupMode = PetMode;
 /** Any executable runtime mode; idle is a fallback anchor, not an action. */
 export type PetRuntimeActionGroupMode = Exclude<PetMode, "idle">;
 
-export type PetRuntimeRestDurationOverrides = Partial<
-  Record<PetRuntimeRestMode, number>
+export type PetRuntimeFreeActivityDurationOverrides = Partial<
+  Record<PetRuntimeFreeActivityMode, number>
 >;
+/** @deprecated compatibility alias */
+export type PetRuntimeRestDurationOverrides = PetRuntimeFreeActivityDurationOverrides;
 export type PetRuntimeClickFeedbackDurationOverrides = Partial<
   Record<PetRuntimeClickFeedbackMode, number>
 >;
@@ -148,7 +147,7 @@ export interface PetRuntimeTriggerBindingTarget {
   // Compiled action-route facts: where the triggered action returns and,
   // for pool routes, which action groups the scheduler may choose from.
   completion?: { type: "return"; target: "idle" | "previous" };
-  poolActionGroupIds?: string[];
+  poolActionGroupIds?: readonly string[];
 }
 
 export interface PetRuntimeCapabilityDiagnostic {
@@ -168,7 +167,7 @@ export type PetRuntimeTriggerBindings = Record<
 export interface PetRuntimeSnapshot {
   generation: number;
   schedulerConfig: PetSchedulerConfig;
-  restDurationOverrides: PetRuntimeRestDurationOverrides;
+  restDurationOverrides: PetRuntimeFreeActivityDurationOverrides;
   feedbackDurationOverrides: PetRuntimeClickFeedbackDurationOverrides;
   selectedAppliedActionIds: Partial<Record<PetMode, string | null>>;
   templateDefinitions: readonly import("./pet-action-template-registry").PetActionTemplateDefinitionV1[];
@@ -177,6 +176,7 @@ export interface PetRuntimeSnapshot {
   actionGroups: PetRuntimeActionGroups;
   freeActivityActionGroups: PetRuntimeFreeActivityActionGroups;
   availableActionGroupModes: readonly PetRuntimeAvailableActionGroupMode[];
+  availableActionCapabilities: readonly string[];
   dividerPercent: number;
   appearance: PetAppearanceConfig;
 }
@@ -185,8 +185,8 @@ export interface PetRuntimeAnimationProjection {
   generation: number;
   actionId: string | null;
   actionGroupId?: string;
-  visualSlot: PetMode;
-  fromVisualSlot: PetMode;
+  visualSlot: PetVisualSlot;
+  fromVisualSlot: PetVisualSlot;
   frontSrc: string;
   backSrc: string;
   playbackMode: "once" | "loop" | null;
@@ -208,7 +208,7 @@ export type PetRuntimeCommand =
   | { type: "commit-snapshot"; snapshot: PetRuntimeSnapshot }
   | {
       type: "update-rest-duration-overrides";
-      restDurationOverrides: PetRuntimeRestDurationOverrides;
+      restDurationOverrides: PetRuntimeFreeActivityDurationOverrides;
     }
   | {
       type: "update-feedback-duration-overrides";
@@ -235,6 +235,8 @@ export type PetRuntimeCommand =
       type: "update-available-action-group-modes";
       availableActionGroupModes: readonly PetRuntimeAvailableActionGroupMode[];
     }
+  | { type: "update-available-action-capabilities"; availableActionCapabilities: readonly string[] }
+  | { type: "request-free-activity" }
   | {
       type: "play-action-group";
       actionToken: PetRuntimeActionGroupMode;
@@ -266,7 +268,7 @@ export type PetRuntimeDiagnosticAssetSrcKind =
 
 export interface PetRuntimeDiagnosticSnapshot {
   mode: PetMode;
-  visualSlot: PetMode;
+  visualSlot: PetVisualSlot;
   capabilityDiagnostics?: readonly PetRuntimeCapabilityDiagnostic[];
   actionToken?: PetRuntimeActionGroupMode;
   actionGroupId?: string;

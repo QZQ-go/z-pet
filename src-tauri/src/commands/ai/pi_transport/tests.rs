@@ -387,7 +387,20 @@ async fn pet_action_protocol_sanitizes_allowlisted_arguments_and_result_shape() 
     assert!(stream.next_item().await.unwrap().is_some());
     assert!(stream.next_item().await.unwrap().is_none());
 
-    let mut invalid = pet_action_fixture(json!({"actionToken":"working","path":"/private"})).await;
+    let mut free_activity = pet_action_fixture(json!({"actionToken":"free-activity"})).await;
+    assert!(matches!(
+        free_activity.next_item().await.unwrap(),
+        Some(StreamItem::PetActionToolCall {
+            suggestion: Some(_),
+            ..
+        })
+    ));
+    free_activity
+        .reply_tool("tool-1", json!({"ok":true,"code":"accepted"}), None)
+        .await
+        .unwrap();
+
+    let mut invalid = pet_action_fixture(json!({"actionToken":"rest-phone"})).await;
     assert!(matches!(
         invalid.next_item().await.unwrap(),
         Some(StreamItem::PetActionToolCall {

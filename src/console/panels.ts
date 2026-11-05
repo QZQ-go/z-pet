@@ -279,21 +279,9 @@ const PET_GALLERY_SYSTEM_COPY: Record<
 		title: "工作状态",
 		description: "系统工作中的展示素材。",
 	},
-	"rest-phone": {
-		title: "自由活动 · 手机",
-		description: "系统自由活动中的拿手机动作。",
-	},
-	"rest-tiptoe": {
-		title: "自由活动 · 踮脚",
-		description: "系统自由活动中的踮脚动作。",
-	},
-	"rest-popsicle": {
-		title: "自由活动 · 冰棍",
-		description: "系统自由活动中的吃冰棍动作。",
-	},
-	"rest-looking": {
-		title: "自由活动 · 张望",
-		description: "系统自由活动中的张望动作。",
+	"free-activity": {
+		title: "自由活动素材",
+		description: "角色空闲时可播放的动作素材。",
 	},
 	"feedback-head-pat": {
 		title: "交互反馈 · 摸头",

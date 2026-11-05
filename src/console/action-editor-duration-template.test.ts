@@ -135,7 +135,7 @@ describe("action-editor-duration-template", () => {
 
 		await flushMicrotasks(12);
 		expect(
-			readSandboxPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
+			readSandboxPreferences(storage).actionEditorActionGroupSettings["free-activity"],
 		).toEqual({
 			durationMs: 6500,
 			selectedAppliedActionId: "expression-angry-pop",
@@ -148,7 +148,7 @@ describe("action-editor-duration-template", () => {
 		).toBeNull();
 		expect(toastControllerShowMock).toHaveBeenNthCalledWith(1, {
 			title: "停留时长已保存",
-			message: "手机动作组 · 6.5s",
+			message: "玩手机 · 6.5s",
 			tone: "success",
 		});
 		expect(toastControllerShowMock).toHaveBeenNthCalledWith(2, {
@@ -187,7 +187,7 @@ describe("action-editor-duration-template", () => {
 		expect(toastControllerShowMock).toHaveBeenCalledTimes(1);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "停留时长已保存",
-			message: "手机动作组 · 6.5s",
+			message: "玩手机 · 6.5s",
 			tone: "success",
 		});
 	});
@@ -226,14 +226,14 @@ describe("action-editor-duration-template", () => {
 		expect(durationInput.value).toBe("2000");
 		await flushMicrotasks(12);
 		expect(
-			readSandboxPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
+			readSandboxPreferences(storage).actionEditorActionGroupSettings["free-activity"],
 		).toEqual({
 			durationMs: 2000,
 			selectedAppliedActionId: "expression-angry-pop",
 		});
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "停留时长已修正",
-			message: "手机动作组 · 2s",
+			message: "玩手机 · 2s",
 			tone: "success",
 		});
 	});

@@ -144,6 +144,7 @@ export function createPetChatCompanionStageLifecycleController({
 		runtimeBridge = stageController
 			? createPetChatCompanionRuntimeBridge({
 					getAvailableActionTokens: () => stageController?.getAvailableActionTokens() ?? [],
+					getActiveSuiteId: () => snapshot.preferences.suiteLibrary.activeSuiteId,
 					getTriggerBindings: () => {
 						const triggerBindings = stageController?.getTriggerBindings();
 						if (!triggerBindings) {

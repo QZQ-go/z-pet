@@ -29,7 +29,7 @@ describe('pet-suite-asset-resolver', () => {
       {
         id: 'user-rest-phone-custom',
         stateGroupId: 'free-activity',
-        visualSlot: 'rest-phone',
+        visualSlot: 'free-activity',
         assetRef: { type: 'user', assetId: 'user:upload/rest-phone' },
         imageSrc: 'asset://stale/rest-phone.webp',
         durationMs: 7000,
@@ -38,7 +38,7 @@ describe('pet-suite-asset-resolver', () => {
       {
         id: 'user-rest-tiptoe-legacy',
         stateGroupId: 'free-activity',
-        visualSlot: 'rest-tiptoe',
+        visualSlot: 'free-activity',
         imageSrc: 'asset://legacy/rest-tiptoe.webp',
         durationMs: 7000,
         selectedAppliedActionId: null,

@@ -510,6 +510,7 @@ export function projectPetActionEditorInputsFromActionGroupsV2(
 		.map((group) => ({
 			id: group.id,
 			...(group.display.name ? { name: group.display.name } : {}),
+			...(group.display.description ? { description: group.display.description } : {}),
 			stateGroupId: group.behavior.stateGroupId,
 			visualSlot: group.visual.slotRef,
 			durationMs: group.behavior.duration.durationMs,
@@ -528,6 +529,7 @@ export function projectPetActionEditorInputsFromActionGroupsV2(
 		.map((group) => ({
 			id: group.id,
 			...(group.display.name ? { name: group.display.name } : {}),
+			...(group.display.description ? { description: group.display.description } : {}),
 			stateGroupId: group.behavior.stateGroupId,
 			visualSlot: group.visual.slotRef,
 			...(group.visual.materialPool.materials[0]
@@ -721,7 +723,11 @@ function projectActionGroupV2({
 		lifecycle: { state: lifecycleState },
 		display: {
 			...(group.name ? { name: group.name } : definition ? { name: definition.name } : {}),
-			...(definition?.description ? { description: definition.description } : {}),
+			...(group.description
+				? { description: group.description }
+				: definition?.description
+					? { description: definition.description }
+					: {}),
 		},
 		behavior: {
 			stateGroupId: group.stateGroupId,

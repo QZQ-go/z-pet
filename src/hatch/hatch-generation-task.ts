@@ -9,10 +9,7 @@ export const HATCH_TASK_SNAPSHOT_VERSION = 1;
 export const HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS = [
 	"idle",
 	"working",
-	"rest-phone",
-	"rest-tiptoe",
-	"rest-popsicle",
-	"rest-looking",
+	"free-activity",
 	"feedback-head-pat",
 	"feedback-shy",
 	"feedback-phone-call",

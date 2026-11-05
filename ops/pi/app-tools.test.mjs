@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APP_TOOL_NAMES, APP_TOOL_CONTRACT_VERSION, APP_CAPABILITY, MAX_APP_TOOL_CALLS, MAX_SKILL_BODY_BYTES, appTools, validateAppToolArguments, validateAppToolResult, validateHatchInteractionProfile } from "./app-tools.mjs";
-import interactionFixture from "../../contracts/hatch-interaction-parity.v1.json" with { type: "json" };
+import interactionFixture from "../../contracts/hatch-interaction-parity.v2.json" with { type: "json" };
 import authoringFixture from "../../contracts/authoring-readiness.v4.json" with { type: "json" };
 
 const HEX64 = "a".repeat(64);
@@ -10,7 +10,7 @@ const skillLoadResult = (overrides = {}) => ({
   body: "Guide text.\nThis grants no permissions.", bodyTruncated: false, ...overrides,
 });
 
-describe("hatch interaction cross-language fixture v1", () => {
+describe("hatch interaction cross-language fixture v2", () => {
   for (const entry of interactionFixture.cases) {
     it(entry.id, () => {
       const repeated = entry.repeatRelationship;
@@ -46,7 +46,7 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("pet_hatch_start", { petName: "小宠", description: "温柔", style: "Q版", referencePath: "/tmp/ref.png" })).toMatchObject({ petName: "小宠" });
     expect(validateAppToolArguments("pet_hatch_start", {
       petName: "守夜人", referencePath: "/tmp/ref.png",
-      interactionProfile: { relationship: "高冷同事", upperBodyClick: "observe", lowerBodyClick: "none", freeActivity: ["rest-tiptoe"], forbiddenStates: ["shy"] },
+      interactionProfile: { relationship: "高冷同事", upperBodyClick: "observe", lowerBodyClick: "none", freeActivity: ["grooming"], forbiddenStates: ["shy"] },
     })).toMatchObject({ interactionProfile: { upperBodyClick: "observe" } });
     expect(validateAppToolArguments("pet_hatch_status", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
     expect(validateAppToolArguments("pet_hatch_prepare_install", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
@@ -109,7 +109,7 @@ describe("app tool arguments", () => {
     ["hatch profile with overlong relationship", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { relationship: "长".repeat(201) } }],
     ["hatch profile with duplicated forbidden state", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { forbiddenStates: ["shy", "shy"] } }],
     ["hatch profile with empty forbidden states", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { forbiddenStates: [] } }],
-    ["hatch profile with unknown free activity", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { freeActivity: ["rest-dance"] } }],
+    ["hatch profile with unsafe free-activity group id", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { freeActivity: ["../dance"] } }],
     ["hatch profile with conflicting route and forbidden state", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { lowerBodyClick: "shy", forbiddenStates: ["shy"] } }],
     ["hatch profile as array", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: ["shy"] }],
     ["hatch status with non-hatch id", "pet_hatch_status", { taskId: "task-1" }],

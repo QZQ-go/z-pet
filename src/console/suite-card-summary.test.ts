@@ -40,12 +40,12 @@ describe("projectPetSuiteCardSummary", () => {
 		});
 
 		expect(summary.primaryPreviewSrc).toBe("/src/assets/pet-xiaoz-idle.webp");
-		expect(summary.imageCount).toBe(23);
-		expect(summary.galleryItemCount).toBe(18);
+		expect(summary.imageCount).toBe(22);
+		expect(summary.galleryItemCount).toBe(15);
 		expect(summary.completeness).toMatchObject({
-			configured: 6,
-			expected: 6,
-			label: "6 / 6 核心素材",
+			configured: 3,
+			expected: 3,
+			label: "3 / 3 核心素材",
 			tone: "success",
 		});
 	});
@@ -56,7 +56,7 @@ describe("projectPetSuiteCardSummary", () => {
 		const summary = projectPetSuiteCardSummary({ suite: persisted.suiteLibrary.suites[0], activeSuiteId: suite.id });
 
 		expect(Object.keys(persisted.suiteLibrary.suites[0].appearanceSources).length).toBeGreaterThan(0);
-		expect(summary.imageCount).toBe(23);
+		expect(summary.imageCount).toBe(22);
 		expect(summary.actionGroupCount).toBe(17);
 	});
 
@@ -104,7 +104,7 @@ describe("projectPetSuiteCardSummary", () => {
 				appearanceRefs: {
 					idle: { type: "system", assetId: "default-pet/idle" },
 					working: { type: "system", assetId: "default-pet/working" },
-					"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
+					"free-activity": { type: "system", assetId: "default-pet/rest-phone" },
 				},
 			}),
 			activeSuiteId: "suite-default",
@@ -124,16 +124,16 @@ describe("projectPetSuiteCardSummary", () => {
 			maxImageSizeLabel: null,
 			completeness: {
 				configured: 3,
-				expected: 6,
-				label: "3 / 6 核心素材",
-				tone: "warning",
+				expected: 3,
+				label: "3 / 3 核心素材",
+				tone: "success",
 			},
 		});
 		expect(summary.primaryPreviewSrc).toBe("/src/assets/pet-xiaoz-idle.webp");
 		expect(summary.configuredCoreSlotLabels).toEqual([
 			"idle",
 			"working",
-			"rest-phone",
+			"自由活动",
 		]);
 	});
 
@@ -216,7 +216,7 @@ describe("projectPetSuiteCardSummary", () => {
 		expect(summary.totalAssetBytes).toBe(2048);
 		expect(summary.formatLabels).toEqual(["WebP"]);
 		expect(summary.maxImageSizeLabel).toBe("最大 512px");
-		expect(summary.completeness.label).toBe("2 / 6 核心素材");
+		expect(summary.completeness.label).toBe("2 / 3 核心素材");
 	});
 
 	it("deduplicates installed assets and combines format and size labels", () => {
@@ -328,7 +328,7 @@ describe("projectPetSuiteCardSummary", () => {
 		expect(summary.provenanceLabel).toBe("本地创建");
 		expect(summary.completeness).toMatchObject({
 			configured: 0,
-			expected: 6,
+			expected: 3,
 			label: "未配置核心素材",
 			tone: "neutral",
 		});

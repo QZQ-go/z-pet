@@ -29,7 +29,8 @@ const ASSISTANT_EMOJI_ACTION_COOLDOWN_MS = 3_000;
 type PlayActionGroupCommand = Extract<PetRuntimeCommand, { type: "play-action-group" }>;
 type StopActionGroupCommand = Extract<PetRuntimeCommand, { type: "stop-action-group" }>;
 type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand
-	| Extract<PetRuntimeCommand, { type: "renew-action-group-presence" }>;
+	| Extract<PetRuntimeCommand, { type: "renew-action-group-presence" }>
+	| Extract<PetRuntimeCommand, { type: "request-free-activity" }>;
 
 export interface PetChatCompanionRuntimeBridge {
 	dispatchActionSuggested(event: AiPetActionSuggestedEvent): Promise<"handled" | "unhandled">;
@@ -39,6 +40,7 @@ export interface PetChatCompanionRuntimeBridge {
 
 export interface CreatePetChatCompanionRuntimeBridgeOptions {
 	getAvailableActionTokens(): readonly string[];
+  getActiveSuiteId?(): string | undefined;
 	getTriggerBindings(): PetRuntimeTriggerBindings;
 	dispatchRuntimeCommand(command: PresenceActionGroupCommand): Promise<void | PetRuntimeCommandResult>;
 	traceStore?: AiChatTraceStore;
@@ -108,6 +110,7 @@ function appendRuntimeTrace(
 
 export function createPetChatCompanionRuntimeBridge({
 	getAvailableActionTokens,
+  getActiveSuiteId,
 	getTriggerBindings,
 	dispatchRuntimeCommand,
 	traceStore = defaultAiChatTraceStore,
@@ -194,6 +197,7 @@ export function createPetChatCompanionRuntimeBridge({
 			try {
 				const result = await dispatchPetChatActionSuggestedToRuntime(event, {
 					availableActionTokens: getAvailableActionTokens(),
+					activeSuiteId: getActiveSuiteId?.(),
 					triggerBindings: getTriggerBindings(),
 					assistantEmojiCooldownMs: ASSISTANT_EMOJI_ACTION_COOLDOWN_MS,
 					getLastAssistantEmojiActionAtMs: () => lastAssistantEmojiActionAtMs,

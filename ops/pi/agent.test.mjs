@@ -446,6 +446,9 @@ describe("Pi executor", () => {
         ? ["suggest_pet_action"]
         : []);
       if (fetchImpl.mock.calls.length === 1) {
+        const actionEnum = body.tools[0].function.parameters.properties.actionToken.enum;
+        expect(actionEnum).toContain("free-activity");
+        expect(actionEnum).not.toContain("rest-phone");
         return toolResponse([{ name: "suggest_pet_action", arguments: JSON.stringify(action) }]);
       }
       return response(delta("Done.") + done);
@@ -461,6 +464,7 @@ describe("Pi executor", () => {
     for (const value of [
       {},
       { actionToken: "working" },
+      { actionToken: "rest-phone" },
       { actionToken: "expression-happy", durationHintMs: 10001 },
       { actionToken: "expression-happy", path: "/private" },
     ]) {

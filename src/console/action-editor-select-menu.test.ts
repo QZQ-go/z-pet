@@ -333,7 +333,7 @@ describe("action editor shared select fields", () => {
     await flushMicrotasks(12);
 
     expect(
-      readSandboxPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
+      readSandboxPreferences(storage).actionEditorActionGroupSettings["free-activity"],
     ).toMatchObject({ selectedAppliedActionId: nextTemplateId });
     expect(toastControllerShowMock).toHaveBeenCalledWith({
       title: "动作模板已保存",

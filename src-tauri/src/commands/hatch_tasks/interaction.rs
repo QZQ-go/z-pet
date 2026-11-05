@@ -10,7 +10,7 @@
 use serde_json::{Map, Value};
 
 const INTERACTION_CONTRACT_JSON: &str =
-    include_str!("../../../../contracts/hatch-interaction-profile.v1.json");
+    include_str!("../../../../contracts/hatch-interaction-profile.v2.json");
 
 fn interaction_contract() -> Value {
     serde_json::from_str(INTERACTION_CONTRACT_JSON)
@@ -18,9 +18,9 @@ fn interaction_contract() -> Value {
 }
 
 #[test]
-fn frozen_interaction_parity_fixture_v1() {
-    let fixture: Value = serde_json::from_str(include_str!("../../../../contracts/hatch-interaction-parity.v1.json")).unwrap();
-    assert_eq!(fixture["version"], 1);
+fn frozen_interaction_parity_fixture_v2() {
+    let fixture: Value = serde_json::from_str(include_str!("../../../../contracts/hatch-interaction-parity.v2.json")).unwrap();
+    assert_eq!(fixture["version"], 2);
     for entry in fixture["cases"].as_array().unwrap() {
         let input = if let Some(repeated) = entry.get("repeatRelationship") {
             serde_json::json!({"relationship": repeated["text"].as_str().unwrap().repeat(repeated["count"].as_u64().unwrap() as usize)})
@@ -42,10 +42,6 @@ pub(crate) fn validate_interaction_profile(value: &Value) -> Result<Value, Strin
         .ok_or_else(invalid)?;
     let routes = contract
         .get("routeChoices")
-        .and_then(Value::as_array)
-        .ok_or_else(invalid)?;
-    let free_choices = contract
-        .get("freeActivityChoices")
         .and_then(Value::as_array)
         .ok_or_else(invalid)?;
     let forbidden_choices = contract
@@ -138,15 +134,22 @@ pub(crate) fn validate_interaction_profile(value: &Value) -> Result<Value, Strin
 
     if let Some(free_activity) = profile.get("freeActivity") {
         let behaviors = free_activity.as_array().ok_or_else(invalid)?;
-        if behaviors.is_empty() || behaviors.len() > free_choices.len() {
+        let max_items = contract
+            .get("freeActivityMaxItems")
+            .and_then(Value::as_u64)
+            .ok_or_else(invalid)? as usize;
+        if behaviors.len() > max_items {
             return Err(invalid());
         }
         let mut seen: Vec<&str> = Vec::new();
         for behavior in behaviors {
             let behavior = behavior.as_str().ok_or_else(invalid)?;
-            if !free_choices
-                .iter()
-                .any(|entry| entry.as_str() == Some(behavior))
+            if behavior.is_empty()
+                || behavior.len() > 128
+                || !behavior.as_bytes().first().is_some_and(|byte| byte.is_ascii_alphanumeric())
+                || !behavior.as_bytes().iter().all(|byte| {
+                    byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b':' | b'-')
+                })
                 || seen.contains(&behavior)
             {
                 return Err(invalid());

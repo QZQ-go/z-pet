@@ -135,8 +135,8 @@ export async function importPetSuitePackageArchiveWithResult(
 
 /**
  * Explain refusals with the conversion-script hint for legacy packages:
- * v1 `zpet` and old `z-pet-suite` archives are never silently projected
- * into the v2 action-chain contract by the app importer.
+ * pre-v3 `zpet` and old `z-pet-suite` archives are never silently projected
+ * into the current action-group contract by the app importer.
  */
 async function diagnoseArchiveFailureReason(
 	archiveBytes: Uint8Array,

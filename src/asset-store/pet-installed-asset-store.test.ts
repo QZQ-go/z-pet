@@ -339,18 +339,18 @@ describe('pet-installed-asset-store', () => {
       appearanceSources: {
         idle: '/stale-idle.webp',
         working: '/stale-working.webp',
-        'rest-phone': '/existing-rest-phone.webp',
+        'free-activity': '/existing-rest-phone.webp',
       },
       appearanceRefs: {
         idle: { type: 'system', assetId: 'default-pet/idle' },
         working: { type: 'user', assetId: 'user:upload/working' },
-        'rest-phone': { type: 'user', assetId: 'user:upload/missing' },
+        'free-activity': { type: 'user', assetId: 'user:upload/missing' },
       },
       installedAssetRegistry,
     })).toEqual({
       idle: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
       working: 'asset://local/working.webp',
-      'rest-phone': '/existing-rest-phone.webp',
+      'free-activity': '/existing-rest-phone.webp',
     });
   });
 });

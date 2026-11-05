@@ -30,6 +30,7 @@ import { renderActionEditorSelectField } from "./action-editor-select-field";
 
 export interface CustomActionGroupDraft {
   name: string;
+  description: string;
   stateGroupId: PetActionEditorStateGroupId;
   visualSlot: PetVisualSlot;
   imageItemId: string | null;
@@ -288,9 +289,15 @@ export function renderCustomActionGroupForm({
     initialActionGroup;
   const initialName =
     draft?.name ??
-    (initialSlotActionGroup
-      ? `${initialSlotActionGroup.definition.name} 副本`
-      : "新增动作组");
+    (initialStateGroupId === "free-activity"
+      ? `随机动作组 ${actionGroups.filter((group) => group.summary.stateGroupId === "free-activity").length + 1}`
+      : initialSlotActionGroup
+        ? `${initialSlotActionGroup.definition.name} 副本`
+        : "新增动作组");
+  const initialDescription = draft?.description ??
+    (initialStateGroupId === "free-activity"
+      ? "属于自由活动动作池，按当前套组配置播放。"
+      : initialSlotActionGroup?.definition.description ?? "");
   const initialSelectedAppliedActionId =
     draft?.selectedAppliedActionId ??
     initialSlotActionGroup?.editable.selectedAppliedActionId ??
@@ -401,16 +408,22 @@ export function renderCustomActionGroupForm({
 							<h3>${escapeHtml(initialName)}</h3>
 						</div>
 						<div class="pet-action-editor-create-group-page__field-grid">
-							<section class="pet-action-editor-create-group-page__group" data-action-editor-create-group-section="identity">
+    <section class="pet-action-editor-create-group-page__group" data-action-editor-create-group-section="identity">
 								<div class="pet-action-editor-create-group-page__group-header">
 									<h2>基本资料</h2>
 								</div>
-								<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row pet-action-editor-create-group-page__name-field" for="action-editor-create-group-name">
+        <label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row pet-action-editor-create-group-page__name-field" for="action-editor-create-group-name">
 									<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
 										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作组名称</span>
 									</div>
 									<input id="action-editor-create-group-name" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-action-editor-create-group-name type="text" value="${escapeHtml(initialName)}" />
 								</label>
+        <label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-description">
+          <div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+            <span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作组描述</span>
+          </div>
+          <textarea id="action-editor-create-group-description" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-action-editor-create-group-description rows="2">${escapeHtml(initialDescription)}</textarea>
+        </label>
 							</section>
 							<section class="pet-action-editor-create-group-page__group" data-action-editor-create-group-section="behavior">
 								<div class="pet-action-editor-create-group-page__group-header">
@@ -422,7 +435,7 @@ export function renderCustomActionGroupForm({
 									</div>
 									${stateGroupField}
 								</label>
-								<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-slot-trigger">
+								<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-slot-trigger" data-action-editor-create-group-slot-field${initialStateGroupId === "free-activity" ? " hidden" : ""}>
 									<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
 										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">基准动作槽位</span>
 									</div>

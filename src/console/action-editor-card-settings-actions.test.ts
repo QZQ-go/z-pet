@@ -22,11 +22,11 @@ describe("action editor local preview redraw", () => {
 		const groupId = "created-slow-loop";
 		const preferences = updateActiveSuite(createDefaultPetPreferences(), {
 			actionTemplates: [{
-				schemaVersion: 1, id: templateId, display: { label: "Slow loop" }, baseSlot: "rest-phone",
+				schemaVersion: 1, id: templateId, display: { label: "Slow loop" }, baseSlot: "free-activity",
 				motion: { effectPresets: ["micro-tilt", "soft-opacity-breath"], playbackType: "loop", motionCycleMs: 3400, timingPolicy: "uniform" },
 			}],
 			createdActionGroups: [{
-				id: groupId, name: "Slow group", stateGroupId: "free-activity", visualSlot: "rest-phone",
+				id: groupId, name: "Slow group", stateGroupId: "free-activity", visualSlot: "free-activity",
 				imageSrc: "/slow-loop.webp", durationMs: 8000, selectedAppliedActionId: templateId,
 			}],
 		});
@@ -52,7 +52,7 @@ describe("created action group plan binds the captured suite (ZP-2026-0151 R1)",
 	it("writes captured created groups to the suite that was active when the plan started", async () => {
 		const preferences = updateActiveSuite(createDefaultPetPreferences(), {
 			createdActionGroups: [{
-				id: "created-a", name: "分组 A", stateGroupId: "free-activity", visualSlot: "rest-phone",
+				id: "created-a", name: "分组 A", stateGroupId: "free-activity", visualSlot: "free-activity",
 				imageSrc: "/a.webp", durationMs: 8000, selectedAppliedActionId: null,
 			}],
 		});

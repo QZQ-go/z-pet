@@ -35,7 +35,7 @@ describe('pet-applied-actions', () => {
 		for (const original of runtimeTemplates) {
 			const source = definitions.find((definition) => definition.id === original.reviewActionId)!;
 			const copied = copyPetActionTemplateDefinition(source, { id: `user/${source.id}-copy` })!;
-			for (const mode of [original.mode, 'working', 'rest-phone', 'feedback-head-pat', 'expression-crying'] as const) {
+			for (const mode of [original.mode, 'working', 'free-activity', 'feedback-head-pat', 'expression-crying'] as const) {
 				const originalAction = adaptAppliedPetActionForMode(source.id, mode)!;
 				const copiedAction = adaptAppliedPetActionForMode(copied.id, mode, [copied])!;
 				expect(copiedAction, `${source.id} copied into ${mode}`).toMatchObject({
@@ -57,7 +57,7 @@ describe('pet-applied-actions', () => {
 		['expression-singing-pop', '探头显现', 'once', ['scale-pulse', 'micro-tilt']],
 		['happy-sway', '快乐摇摆', 'loop', ['peek-hide-reveal', 'micro-tilt']],
 	] as const)('keeps %s playback and motion presets stable across action groups', (id, label, playbackMode, effectPresets) => {
-		for (const mode of ['feedback-head-pat', 'expression-crying', 'rest-looking', 'working'] as const) {
+		for (const mode of ['feedback-head-pat', 'expression-crying', 'free-activity', 'working'] as const) {
 			const action = adaptAppliedPetActionForMode(id, mode)!;
 			expect(action).toMatchObject({
 				reviewActionId: id,
@@ -80,19 +80,10 @@ describe('pet-applied-actions', () => {
 	});
 
 	it('maps the reviewed applied actions onto existing runtime modes', () => {
-		expect(getAppliedPetActionsForMode('rest-phone').map((action) => action.reviewActionId)).toEqual([
+		expect(getAppliedPetActionsForMode('free-activity').map((action) => action.reviewActionId)).toEqual([
 			'expression-angry-pop',
-			'soft-breath',
-		]);
-		expect(getAppliedPetActionsForMode('rest-tiptoe').map((action) => action.reviewActionId)).toEqual([
-			'expression-pop',
-			'soft-breath',
-		]);
-		expect(getAppliedPetActionsForMode('rest-popsicle').map((action) => action.reviewActionId)).toEqual([
 			'sleepy-float',
-			'soft-breath',
-		]);
-		expect(getAppliedPetActionsForMode('rest-looking').map((action) => action.reviewActionId)).toEqual([
+			'expression-pop',
 			'expression-singing-pop',
 			'soft-breath',
 		]);
@@ -156,12 +147,11 @@ describe('pet-applied-actions', () => {
 
 	it('uses an explicit default selection resolver instead of depending on registry order', () => {
 		expect(resolveDefaultAppliedActionIdForMode('idle')).toBe('soft-breath');
-		expect(resolveDefaultAppliedActionIdForMode('rest-phone')).toBe('expression-angry-pop');
+		expect(resolveDefaultAppliedActionIdForMode('free-activity')).toBe('expression-angry-pop');
 		expect(resolveDefaultAppliedActionIdForMode('feedback-shy')).toBe('smug-tilt');
 		expect(resolveDefaultAppliedActionIdForMode('feedback-thinking')).toBe('thinking-tilt');
 		expect(resolveDefaultAppliedActionIdForMode('feedback-head-pat')).toBe('happy-sway');
 		expect(resolveDefaultAppliedActionIdForMode('feedback-phone-call')).toBe('expression-pop');
-		expect(resolveDefaultAppliedActionIdForMode('rest-looking')).toBe('expression-singing-pop');
 		expect(resolveDefaultAppliedActionIdForMode('expression')).toBe('expression-pop');
 		expect(resolveDefaultAppliedActionIdForMode('working')).toBe('expression-angry-pop');
 	});
@@ -184,12 +174,12 @@ describe('pet-applied-actions', () => {
 	});
 
 	it('adapts a chosen template onto any non-idle target mode', () => {
-		const adaptedAction = adaptAppliedPetActionForMode('expression-angry-pop', 'rest-phone');
+		const adaptedAction = adaptAppliedPetActionForMode('expression-angry-pop', 'free-activity');
 		const workingAction = adaptAppliedPetActionForMode('expression-angry-pop', 'working');
 
 		expect(adaptedAction).toMatchObject({
 			reviewActionId: 'expression-angry-pop',
-			mode: 'rest-phone',
+			mode: 'free-activity',
 			label: '强力回弹',
 			playbackMode: 'once',
 			effectPresets: ['alert-pop', 'micro-tilt'],
@@ -201,16 +191,16 @@ describe('pet-applied-actions', () => {
 			label: '强力回弹',
 		});
 		expect(workingAction?.definition.baseSlot).toBe('expression-angry');
-		expect(adaptAppliedPetActionForMode('missing-template', 'rest-phone')).toBeNull();
-		expect(adaptAppliedPetActionForModeResult('missing-template', 'rest-phone')).toMatchObject({
+		expect(adaptAppliedPetActionForMode('missing-template', 'free-activity')).toBeNull();
+		expect(adaptAppliedPetActionForModeResult('missing-template', 'free-activity')).toMatchObject({
 			ok: false,
 			reasonCode: 'missing-template',
 		});
-		expect(adaptAppliedPetActionForModeResult('expression-angry-pop', 'rest-phone')).toMatchObject({
+		expect(adaptAppliedPetActionForModeResult('expression-angry-pop', 'free-activity')).toMatchObject({
 			ok: true,
 			adaptedAction: {
 				reviewActionId: 'expression-angry-pop',
-				mode: 'rest-phone',
+				mode: 'free-activity',
 			},
 			template: {
 				id: 'expression-angry-pop',
@@ -226,9 +216,9 @@ describe('pet-applied-actions', () => {
 		mode: 'working',
 		label: '小小欢呼',
 	});
-		expect(adaptAppliedPetActionForModeResult('user/tiny-cheer', 'rest-phone', [USER_TEMPLATE])).toMatchObject({
+		expect(adaptAppliedPetActionForModeResult('user/tiny-cheer', 'free-activity', [USER_TEMPLATE])).toMatchObject({
 		ok: true,
-		adaptedAction: { mode: 'rest-phone' },
+		adaptedAction: { mode: 'free-activity' },
 		});
 	});
 
@@ -267,11 +257,11 @@ describe('pet-applied-actions', () => {
 		];
 		const registry = createPetActionTemplateRegistry({ userTemplates: templates });
 		for (const id of [USER_TEMPLATE.id, 'user/short', 'missing-template', 'idle-baseline']) {
-			const expected = registry.adapt(id, 'rest-phone');
-			const actual = adaptAppliedPetActionForModeResult(id, 'rest-phone', templates);
+			const expected = registry.adapt(id, 'free-activity');
+			const actual = adaptAppliedPetActionForModeResult(id, 'free-activity', templates);
 			expect(expected.ok).toBe(false);
 			if (!expected.ok) expect(actual).toMatchObject({ ok: false, reasonCode: expected.reasonCode, issues: expected.issues });
-			expect(getAppliedPetActionForMode('rest-phone', id, templates)).toBeNull();
+			expect(getAppliedPetActionForMode('free-activity', id, templates)).toBeNull();
 		}
 	});
 
@@ -279,8 +269,8 @@ describe('pet-applied-actions', () => {
 		expect(adaptAppliedPetActionForModeResult(USER_TEMPLATE.id, 'unknown-slot' as PetMode, [USER_TEMPLATE])).toMatchObject({
 			ok: false, reasonCode: 'incompatible-target-slot',
 		});
-		expect(getAppliedPetActionForMode('rest-phone', USER_TEMPLATE.id, [USER_TEMPLATE])).toMatchObject({
-			reviewActionId: USER_TEMPLATE.id, mode: 'rest-phone', definition: { baseSlot: 'working' },
+		expect(getAppliedPetActionForMode('free-activity', USER_TEMPLATE.id, [USER_TEMPLATE])).toMatchObject({
+			reviewActionId: USER_TEMPLATE.id, mode: 'free-activity', definition: { baseSlot: 'working' },
 		});
 	});
 

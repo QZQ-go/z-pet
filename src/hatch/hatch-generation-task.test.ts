@@ -31,9 +31,9 @@ function createTaskSnapshot(
 
 describe("hatch generation task contract", () => {
 	it("exposes the single-image required slots shared by the app review gate", () => {
-		expect(HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS).toHaveLength(17);
+		expect(HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS).toHaveLength(14);
 		expect(HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS).toContain("idle");
-		expect(HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS).toContain("rest-looking");
+		expect(HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS).toContain("free-activity");
 		expect(HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS).toContain("expression-confused");
 	});
 

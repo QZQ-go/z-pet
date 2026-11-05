@@ -144,7 +144,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		return compiled ? [{ ...compiled, ...group }] : [];
 	});
 	const previewFreeActivityActionGroups = previewActionGroups.filter(
-		(group) => group.slot === 'rest-phone' || group.slot === 'rest-tiptoe' || group.slot === 'rest-popsicle' || group.slot === 'rest-looking',
+		(group) => group.summary.stateGroupId === 'free-activity',
 	);
 	const idleSrc = imageManager.resolveSnapshot('idle').src;
 	host.innerHTML = renderPetSubjectStage({
@@ -257,16 +257,27 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 
 	function applyPreviewActionGroups(group: PetRuntimeActionGroup): void {
 		previewActionGroupsOverridden = true;
+		const actionGroups = previewActionGroups.map((candidate) => candidate.id === group.id ? group : candidate);
 		void runtime.dispatch({
 			type: 'update-action-groups',
-			actionGroups: previewActionGroups.map((candidate) => candidate.id === group.id ? group : candidate),
+			actionGroups,
 		});
+		if (group.summary.stateGroupId === 'free-activity') {
+			void runtime.dispatch({
+				type: 'update-free-activity-action-groups',
+				freeActivityActionGroups: actionGroups.filter((candidate) => candidate.summary.stateGroupId === 'free-activity'),
+			});
+		}
 	}
 
 	function restorePreviewActionGroups(): void {
 		if (!previewActionGroupsOverridden) return;
 		previewActionGroupsOverridden = false;
 		void runtime.dispatch({ type: 'update-action-groups', actionGroups: previewActionGroups });
+		void runtime.dispatch({
+			type: 'update-free-activity-action-groups',
+			freeActivityActionGroups: previewFreeActivityActionGroups,
+		});
 	}
 
 	function fail(message: string): void {

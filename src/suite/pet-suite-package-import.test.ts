@@ -206,7 +206,7 @@ function createBundle(): PetSuitePackageBundle {
 					createFixtureActionGroup({
 						id: "user-rest-phone-custom",
 						stateGroupId: "free-activity",
-						slotRef: "rest-phone",
+						slotRef: "free-activity",
 						materials: [createSingleMaterial({ type: "package", assetId: "idle" }, { label: "Phone idle" })],
 						durationMs: 7_000,
 					}),
@@ -312,7 +312,7 @@ describe("pet-suite-package-import", () => {
 			id: "user-rest-phone-custom",
 			source: "imported",
 			visual: {
-				slotRef: "rest-phone",
+				slotRef: "free-activity",
 				materialPool: {
 					materials: [
 						{
@@ -764,7 +764,7 @@ describe("pet-suite-package-import", () => {
 				driver,
 				{
 					...withPackageInstanceId("pkg-1"),
-					requiredAppearanceSlots: ["idle", "rest-phone"],
+					requiredAppearanceSlots: ["idle", "free-activity"],
 				},
 			),
 		).resolves.toEqual({
@@ -1062,15 +1062,15 @@ describe("pet-suite-package-import", () => {
 		expect(driver.assetDeletes).toEqual([]);
 	});
 
-	it("refuses legacy v1 packages with a migration hint instead of projecting them", async () => {
+	it("refuses legacy v2 packages with a migration hint instead of projecting them", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();
 		const legacyBundle = createBundle();
-		// v1 header alone must classify the archive as legacy; the importer
-		// never silently upgrades the old derived-field contract.
+		// v2 header alone must classify the archive as requiring offline upgrade;
+		// the importer never silently upgrades the previous slot contract.
 		const legacyManifest = {
 			...legacyBundle.manifest,
-			version: 1,
+			version: 2,
 		} as unknown as typeof legacyBundle.manifest;
 		const archiveBytes = await serializePetSuitePackageArchive({
 			manifest: legacyManifest,
@@ -1086,7 +1086,7 @@ describe("pet-suite-package-import", () => {
 		expect(driver.assetWrites).toEqual([]);
 	});
 
-	it("refuses v2 packages that lack action routes", async () => {
+	it("refuses v3 packages that lack action routes", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();
 		const bundle = createBundle();
@@ -1109,7 +1109,7 @@ describe("pet-suite-package-import", () => {
 		expect(driver.assetWrites).toEqual([]);
 	});
 
-	it("refuses v2 packages whose routes point at missing action groups", async () => {
+	it("refuses v3 packages whose routes point at missing action groups", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();
 		const bundle = createBundle();
@@ -1205,7 +1205,7 @@ describe("pet-suite-package-import", () => {
 										returnTarget: { type: "idle" },
 									},
 									visual: {
-										slotRef: "rest-phone",
+										slotRef: "free-activity",
 										materialPool: {
 											coverMaterialId: "mat_walk_a",
 											materials: [
@@ -1231,7 +1231,7 @@ describe("pet-suite-package-import", () => {
 										returnTarget: { type: "idle" },
 									},
 									visual: {
-										slotRef: "rest-tiptoe",
+										slotRef: "free-activity",
 										materialPool: {
 											coverMaterialId: "mat_walk_b",
 											materials: [
@@ -1336,7 +1336,7 @@ describe("pet-suite-package-import", () => {
 		const activeGroup = createFixtureActionGroup({
 			id: "roundtrip-active",
 			stateGroupId: "free-activity",
-			slotRef: "rest-phone",
+			slotRef: "free-activity",
 			materials: [
 				createSingleMaterial(
 					{ type: "user", assetId: "user:upload/custom-idle" },
@@ -1355,7 +1355,7 @@ describe("pet-suite-package-import", () => {
 		const removedGroup = createFixtureActionGroup({
 			id: "roundtrip-removed",
 			stateGroupId: "free-activity",
-			slotRef: "rest-tiptoe",
+			slotRef: "free-activity",
 			materials: [
 				createSingleMaterial(
 					{ type: "user", assetId: "user:upload/custom-idle" },

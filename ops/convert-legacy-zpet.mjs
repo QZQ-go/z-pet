@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Convert legacy `z-pet-suite` v1 archives and `zpet` v1 packages into the
- * canonical `zpet` v2 format (action groups + declarative action routes).
+ * Convert legacy `z-pet-suite` v1 / `zpet` v1 archives and `zpet` v2 packages
+ * into the canonical `zpet` v3 format (neutral free-activity visual slots).
  *
  * The script is a developer ops tool: it is not referenced by `src/` runtime
  * code, the Tauri bundle, or the user-facing import path. Relationships the
@@ -23,7 +23,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 const LEGACY_PACKAGE_FORMAT = 'z-pet-suite';
 const ZPET_PACKAGE_FORMAT = 'zpet';
-const ZPET_PACKAGE_VERSION = 2;
+const ZPET_PACKAGE_VERSION = 3;
 const LEGACY_ZPET_VERSION = 1;
 const MANIFEST_ARCHIVE_PATH = 'manifest.json';
 const ASSET_ARCHIVE_PATH_PREFIX = 'assets/';
@@ -47,6 +47,7 @@ const LIMITS = {
 const SUPPORTED_VISUAL_SLOTS = [
   'idle',
   'working',
+  'free-activity',
   'rest-phone',
   'rest-tiptoe',
   'rest-popsicle',
@@ -166,6 +167,23 @@ export function convertLegacyZpetArchiveToDirectoryEntries(archiveBytes, options
   }
 
   validateArchiveEntries(files);
+  const manifestBytes = files[MANIFEST_ARCHIVE_PATH];
+  let header;
+  try {
+    header = JSON.parse(strFromU8(manifestBytes));
+  } catch {
+    throw new Error('manifest.json is not valid JSON.');
+  }
+  if (header?.format === ZPET_PACKAGE_FORMAT && header?.version === 2) {
+    const converted = convertV2PackageManifest(header, files, options);
+    const entries = createConvertedDirectoryEntries(converted, files);
+    return {
+      entries,
+      manifest: converted.manifest,
+      summary: createConvertedSummary(converted),
+      report: createConversionReport(converted, options),
+    };
+  }
   const legacyManifest = readLegacyManifest(files);
   const converted = convertLegacyManifest(legacyManifest, files, options);
   const entries = createConvertedDirectoryEntries(converted, files);
@@ -176,6 +194,77 @@ export function convertLegacyZpetArchiveToDirectoryEntries(archiveBytes, options
     summary: createConvertedSummary(converted),
     report: createConversionReport(converted, options),
   };
+}
+
+function convertV2PackageManifest(source, files, options) {
+  const manifest = structuredClone(source);
+  const warnings = [];
+  const groups = manifest?.suite?.actionGroups?.groups;
+  if (!Array.isArray(groups) || manifest.suite.actionGroups.version !== 2) {
+    throw new Error('zpet v2 manifest is missing canonical action groups.');
+  }
+  const groupIds = new Set();
+  for (const group of groups) {
+    if (!group || typeof group.id !== 'string' || !isSafeActionGroupId(group.id) || groupIds.has(group.id)) {
+      throw new Error('zpet v2 manifest contains an invalid or duplicate action group id.');
+    }
+    groupIds.add(group.id);
+    if (typeof group.visual?.slotRef !== 'string' || !SUPPORTED_VISUAL_SLOTS.includes(group.visual.slotRef)) {
+      throw new Error(`zpet v2 action group "${group.id}" has an unsupported visual slot.`);
+    }
+    if (group.visual.slotRef.startsWith('rest-')) group.visual.slotRef = 'free-activity';
+  }
+
+  const remappedAppearanceRefs = {};
+  for (const [slot, ref] of Object.entries(manifest.suite.appearanceRefs ?? {})) {
+    if (slot.startsWith('rest-')) {
+      if (!remappedAppearanceRefs['free-activity']) remappedAppearanceRefs['free-activity'] = ref;
+      else if (JSON.stringify(remappedAppearanceRefs['free-activity']) !== JSON.stringify(ref)) {
+        warnings.push(`legacy appearance ref for "${slot}" was omitted because multiple old rest slots cannot share one neutral visual slot; group materials remain preserved.`);
+      }
+      continue;
+    }
+    remappedAppearanceRefs[slot] = ref;
+  }
+  manifest.suite.appearanceRefs = remappedAppearanceRefs;
+
+  if (Array.isArray(manifest.suite.actionTemplates)) {
+    manifest.suite.actionTemplates = manifest.suite.actionTemplates.map((template) => {
+      if (typeof template?.baseSlot === 'string' && template.baseSlot.startsWith('rest-')) {
+        return { ...template, baseSlot: 'free-activity' };
+      }
+      return template;
+    });
+  }
+
+  for (const route of manifest.suite.actionRoutes?.routes ?? []) {
+    const selection = route?.selection;
+    const refs = selection?.type === 'single'
+      ? [selection.actionGroupId]
+      : selection?.type === 'pool'
+        ? selection.actionGroupIds
+        : [];
+    if (refs.some((id) => typeof id !== 'string' || !groupIds.has(id))) {
+      throw new Error(`zpet v2 route "${String(route?.id)}" references a missing action group.`);
+    }
+  }
+
+  for (const asset of Object.values(manifest.assets ?? {})) {
+    if (!asset || typeof asset.path !== 'string' || !files[asset.path] || files[asset.path].byteLength !== asset.size) {
+      throw new Error('zpet v2 manifest references a missing or size-mismatched asset.');
+    }
+  }
+
+  manifest.version = ZPET_PACKAGE_VERSION;
+  const converted = {
+    manifest,
+    previewPath: files[PREVIEW_ARCHIVE_PATH] && isValidPackageImagePayload(files[PREVIEW_ARCHIVE_PATH], 'image/webp')
+      ? PREVIEW_ARCHIVE_PATH
+      : undefined,
+    warnings,
+    inputFormat: 'zpet v2',
+  };
+  return converted;
 }
 
 function readLegacyManifest(files) {
@@ -192,7 +281,7 @@ function readLegacyManifest(files) {
   }
 
   if (manifest?.format === ZPET_PACKAGE_FORMAT && manifest?.version === ZPET_PACKAGE_VERSION) {
-    throw new Error('Archive is already zpet v2; no legacy conversion is needed.');
+    throw new Error('Archive is already zpet v3; no legacy conversion is needed.');
   }
 
   const isLegacyZpetV1 = manifest?.format === ZPET_PACKAGE_FORMAT && manifest?.version === LEGACY_ZPET_VERSION;
@@ -276,6 +365,16 @@ function convertLegacyManifest(legacyManifest, files, options) {
         actionGroups,
         actionRoutes,
         galleryItems,
+        ...(legacyManifest.suite.actionTemplatePlaybackVersion === 2
+          ? { actionTemplatePlaybackVersion: 2 }
+          : {}),
+        ...(Array.isArray(legacyManifest.suite.actionTemplates)
+          ? { actionTemplates: legacyManifest.suite.actionTemplates.map((template) =>
+            typeof template?.baseSlot === 'string' && template.baseSlot.startsWith('rest-')
+              ? { ...template, baseSlot: 'free-activity' }
+              : template,
+          ) }
+          : {}),
         ...(typeof legacyManifest.suite.aiPersona === 'object' && legacyManifest.suite.aiPersona !== null
           ? { aiPersona: legacyManifest.suite.aiPersona }
           : {}),
@@ -341,7 +440,10 @@ function convertActionGroupsV2(legacySuite, { appearanceRefs, assetRecords, warn
     seenGroupIds.add(id);
 
     const visualSlot = resolveVisualSlot(legacyGroup, definition, warnings);
-    const setting = settings[visualSlot];
+    const legacyVisualSlot = typeof legacyGroup?.visualSlot === 'string'
+      ? legacyGroup.visualSlot
+      : definition?.visualSlot;
+    const setting = settings[legacyVisualSlot] ?? settings[visualSlot];
     const durationMs = sanitizePositiveInteger(
       legacyGroup?.durationMs ?? setting?.durationMs
         ?? (visualSlot.startsWith('rest-') ? legacyDurationFallbackMs : undefined),
@@ -366,7 +468,12 @@ function convertActionGroupsV2(legacySuite, { appearanceRefs, assetRecords, warn
       id,
       source,
       lifecycle: { state: lifecycleState },
-      display: { name },
+      display: {
+        name,
+        ...(sanitizePortableText(legacyGroup?.description, LIMITS.metadataTextMaxLength)
+          ? { description: sanitizePortableText(legacyGroup.description, LIMITS.metadataTextMaxLength) }
+          : {}),
+      },
       behavior: {
         stateGroupId,
         trigger: { triggerRef: null },
@@ -394,7 +501,7 @@ function convertActionGroupsV2(legacySuite, { appearanceRefs, assetRecords, warn
 
   // Synthesized built-ins keep v1 packages without explicit action groups
   // importable; every built-in that is neither active nor removed is added
-  // so the v2 manifest describes the same default behaviour the app would
+  // so the v3 manifest describes the same default behaviour the app would
   // have projected.
   for (const definition of BUILT_IN_ACTION_GROUPS) {
     if (seenGroupIds.has(definition.id) || removedIds.includes(definition.id)) {
@@ -423,7 +530,7 @@ function convertActionGroupsV2(legacySuite, { appearanceRefs, assetRecords, warn
 function resolveVisualSlot(legacyGroup, definition, warnings) {
   const candidate = typeof legacyGroup?.visualSlot === 'string' ? legacyGroup.visualSlot : definition?.visualSlot;
   if (candidate && SUPPORTED_VISUAL_SLOTS.includes(candidate)) {
-    return candidate;
+    return candidate.startsWith('rest-') ? 'free-activity' : candidate;
   }
 
   const fallback = definition?.visualSlot ?? 'idle';
@@ -506,8 +613,8 @@ function projectMaterialPool({
     // instead of silently borrowing on the receiving side.
     if (definition) {
       const systemMaterial = {
-        id: createMaterialId(actionGroupId, 'system', `default-pet/${visualSlot}`),
-        assetRef: { type: 'system', assetId: `default-pet/${visualSlot}` },
+        id: createMaterialId(actionGroupId, 'system', `default-pet/${definition.id}`),
+        assetRef: { type: 'system', assetId: `default-pet/${definition.id}` },
         enabled: true,
         ...(fallbackLabel ? { label: fallbackLabel } : {}),
       };
@@ -567,7 +674,7 @@ function resolveTriggerBindings(rawBindings, groups, warnings) {
   }
   for (const [actionGroupId, tokens] of tokensByGroupId) {
     if (tokens.length > 1) {
-      warnings.push(`action group "${actionGroupId}" is bound by ${tokens.length} triggers (${tokens.join(', ')}); v2 routes preserve every entry, which v1 packages could only represent for the first token.`);
+    warnings.push(`action group "${actionGroupId}" is bound by ${tokens.length} triggers (${tokens.join(', ')}); v3 routes preserve every entry, which v1 packages could only represent for the first token.`);
     }
   }
 
@@ -1207,7 +1314,7 @@ function resolveOutputTarget(inputPath, args) {
     return join(outputDirectory, inputBaseName);
   }
 
-  return join(outputDirectory, `${inputBaseName}.v2.${args.outputFormat}`);
+  return join(outputDirectory, `${inputBaseName}.v3.${args.outputFormat}`);
 }
 
 function writeOutput(result, outputTarget, args) {
@@ -1254,7 +1361,7 @@ function writeReport(result, reportPath, inputPath) {
 function printUsage() {
   console.log(`Usage:
   node ops/convert-legacy-zpet.mjs <legacy.zpet> [...more.zpet]
-  node ops/convert-legacy-zpet.mjs <legacy.zpet> --output <converted.v2.zpet>
+  node ops/convert-legacy-zpet.mjs <legacy.zpet> --output <converted.v3.zpet>
   node ops/convert-legacy-zpet.mjs <legacy.zpet> [...more.zpet] --output-dir <dir>
   node ops/convert-legacy-zpet.mjs <legacy.zpet> --output-format directory --output <authoring-dir>
   node ops/convert-legacy-zpet.mjs <legacy.zpet> --report <conversion-report.json>

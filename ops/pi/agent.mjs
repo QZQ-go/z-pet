@@ -68,8 +68,8 @@ function supportedBase(value) {
   catch { return false; }
 }
 
-const PET_ACTION_CAPABILITY = "Pet feedback capability for this request: suggest_pet_action may suggest one allowlisted visible pet action that supports the final assistant reply. It cannot directly control the pet, inspect suites, access files, or run work. Call it at most once, then give a final textual response. Do not claim it ran unless the host result is accepted.";
-const PET_ACTION_TOKENS = new Set(["feedback-head-pat", "feedback-shy", "rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking", "expression", "expression-singing", "expression-crying", "expression-angry", "expression-happy", "expression-sleepy", "expression-smug", "expression-confused"]);
+const PET_ACTION_CAPABILITY = "Pet feedback capability for this request: suggest_pet_action may suggest one allowlisted visible pet action, including a neutral free-activity request that the host resolves through the active suite. It cannot directly control the pet, inspect suites, access files, or run work. Call it at most once, then give a final textual response. Do not claim it ran unless the host result is accepted.";
+const PET_ACTION_TOKENS = new Set(["feedback-head-pat", "feedback-shy", "free-activity", "expression", "expression-singing", "expression-crying", "expression-angry", "expression-happy", "expression-sleepy", "expression-smug", "expression-confused"]);
 const PET_EMOTIONS = new Set(["happy", "sad", "shy", "confused", "sleepy", "neutral"]);
 const PET_INTENSITIES = new Set(["low", "medium", "high"]);
 const PET_INTERRUPT_POLICIES = new Set(["never", "if-idle", "if-lower-priority"]);
@@ -440,7 +440,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       })] : []),
       ...(request.petFeedback ? [{
         name: PET_ACTION_TOOL_NAME, label: "Suggest pet action", executionMode: "sequential", replay: "never",
-        description: "Suggest one allowlisted visible pet reaction. This does not execute external work.",
+        description: "Suggest one allowlisted visible pet reaction or a neutral free-activity request resolved by the active suite. This does not execute external work.",
         parameters: {
           type: "object",
           properties: {

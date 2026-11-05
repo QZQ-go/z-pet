@@ -7,10 +7,7 @@ function createConsoleTestAppearance() {
 	return createDefaultPetAppearanceConfig({
 		idle: "/idle.png",
 		working: "/working.png",
-		"rest-phone": "/rest-phone.png",
-		"rest-tiptoe": "/rest-tiptoe.png",
-		"rest-popsicle": "/rest-popsicle.png",
-		"rest-looking": "/rest-looking.png",
+		"free-activity": "/rest-phone.png",
 		"feedback-head-pat": "/feedback-head-pat.png",
 		"feedback-shy": "/feedback-shy.png",
 		"feedback-phone-call": "/feedback-phone-call.png",

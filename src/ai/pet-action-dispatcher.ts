@@ -25,12 +25,15 @@ export type PetActionDispatchResult =
         | 'invalid-intent'
         | 'unsupported-schema-version'
         | 'unknown-action-token'
+        | 'stale-suite'
+        | 'action-unavailable'
         | 'missing-action-and-emotion'
         | 'cooldown-active';
     };
 
 export interface PetActionDispatcherOptions {
   availableActionTokens?: readonly string[];
+  activeSuiteId?: string;
   onActionAccepted?: (actionToken: PetActionDispatcherActionToken, intent: PetActionIntent) => void;
   onFallbackEmotion?: (emotion: AiPetEmotion, intent: PetActionIntent) => void;
 }
@@ -226,6 +229,10 @@ export function dispatchPetActionIntent(
   const canonicalIntent = createCanonicalPetActionIntent(intent);
   if (!canonicalIntent) {
     return { status: 'rejected', reason: 'invalid-intent' };
+  }
+
+  if (options.activeSuiteId !== undefined && canonicalIntent.suiteId !== options.activeSuiteId) {
+    return { status: 'rejected', reason: 'stale-suite' };
   }
 
   if (canonicalIntent.actionToken) {

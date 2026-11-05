@@ -183,7 +183,7 @@ describe('assistant app tool executor', () => {
 			suiteName: '守夜人',
 			appearanceRefs: {
 				idle: { type: 'package', assetId: 'idle' },
-				'rest-looking': { type: 'package', assetId: 'rest-looking' },
+				'free-activity': { type: 'package', assetId: 'rest-looking' },
 				'feedback-shy': { type: 'package', assetId: 'feedback-shy' },
 			},
 			actionGroups: {
@@ -195,7 +195,7 @@ describe('assistant app tool executor', () => {
 						source: 'imported', returnTarget: 'idle', durationMs: 5000,
 					}),
 					createFixtureActionGroup({
-						id: 'rest-looking', stateGroupId: 'free-activity', slotRef: 'rest-looking',
+						id: 'rest-looking', stateGroupId: 'free-activity', slotRef: 'free-activity',
 						materials: [createSingleMaterial({ type: 'package', assetId: 'rest-looking' })],
 						source: 'imported', returnTarget: 'idle', durationMs: 5000,
 					}),

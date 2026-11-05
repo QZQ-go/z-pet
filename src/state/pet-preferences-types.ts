@@ -171,7 +171,7 @@ export interface PetWindowPosition {
 
 export interface PetSuitePackage {
   format: 'zpet';
-  version: 2;
+  version: 3;
   metadata: PetSuitePackageMetadata;
   suite: PetPortableSuite;
 }
@@ -305,10 +305,7 @@ export const PREFERENCES_KEY = 'z-pet:preferences';
 export const SUPPORTED_PET_VISUAL_SLOTS = [
   'idle',
   'working',
-  'rest-phone',
-  'rest-tiptoe',
-  'rest-popsicle',
-  'rest-looking',
+  'free-activity',
   'feedback-head-pat',
   'feedback-shy',
   'feedback-phone-call',

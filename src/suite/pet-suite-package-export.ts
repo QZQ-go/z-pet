@@ -120,7 +120,7 @@ export async function exportActivePetSuitePackageArchive(
   });
   if (suitePackage.suite.avatar && !avatar) return null;
 
-  // Canonical groups and routes are the v2 manifest truth. Group ids,
+  // Canonical groups and routes are the v3 manifest truth. Group ids,
   // material ids and route relations survive the roundtrip unchanged;
   // only local user asset ids are rewritten to package asset ids.
   const actionGroupsV2 = suitePackage.suite.actionGroupsV2

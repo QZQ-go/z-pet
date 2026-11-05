@@ -25,7 +25,7 @@ function createOpenManifest() {
 
   return {
     format: 'zpet',
-    version: 2,
+    version: 3,
     metadata: {
       id: 'ops-pet',
       name: 'Ops Pet',
@@ -43,7 +43,7 @@ function createOpenManifest() {
         idle: { type: 'package', assetId: 'idle' },
       },
       actionGroups: {
-        version: 2,
+        version: 3,
         groups: [
           {
             id: 'idle',
@@ -197,7 +197,7 @@ describe('zpet-to-directory ops script', () => {
     const manifest = JSON.parse(new TextDecoder().decode(result.entries['manifest.json']));
 
     expect(result.convertedFromLegacy).toBe(true);
-    expect(manifest.version).toBe(2);
+    expect(manifest.version).toBe(3);
     expect(manifest.suite.name).toBe('Legacy V1 Pet');
     expect(manifest.suite.actionRoutes.version).toBe(1);
   });

@@ -3,6 +3,7 @@ import type { PetResolvedAppearanceSnapshot } from '../asset-store/pet-image-man
 import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
 import { getHitTestTargetMode, type PetState } from './pet-state';
 import { resolvePetHitTestGeometry } from './pet-hit-test-geometry';
+import type { PetVisualSlot } from '../asset-store/pet-visual-slots';
 
 export interface ViewportPoint {
   x: number;
@@ -52,7 +53,7 @@ export interface PetHitTester {
 }
 
 interface CreateAlphaHitTesterOptions {
-  resolveSnapshot: (slot: PetState['mode']) => PetHitTestSnapshot;
+  resolveSnapshot: (slot: PetVisualSlot) => PetHitTestSnapshot;
   alphaThreshold?: number;
   /** Raw sources stay in memory; persistent diagnostics contain only fingerprints. */
   onDiagnostic?: (diagnostic: PetHitTestRasterDiagnostic) => void;
@@ -139,7 +140,7 @@ export function createAlphaHitTester({
 
   function resolveHitSnapshot(args: PetHitTestArgs): PetHitTestSnapshot | null {
     const snapshot = args.snapshot === undefined
-      ? resolveSnapshot(getHitTestTargetMode(args.mode))
+      ? resolveSnapshot(getHitTestTargetMode(args.mode) as PetVisualSlot)
       : args.snapshot;
     return snapshot ? { ...snapshot } : null;
   }
@@ -266,7 +267,7 @@ export function createAlphaHitTester({
       // renderer snapshots are checked against current visuals by the caller's
       // request generation, without re-resolving a possibly different material.
       if (
-        (args.snapshot === undefined && getRasterCacheKey(resolveSnapshot(getHitTestTargetMode(args.mode))) !== cacheKey)
+        (args.snapshot === undefined && getRasterCacheKey(resolveSnapshot(getHitTestTargetMode(args.mode) as PetVisualSlot)) !== cacheKey)
         || entry.status !== 'ready'
         || !raster
       ) {

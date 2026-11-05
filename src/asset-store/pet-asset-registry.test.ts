@@ -52,7 +52,7 @@ describe('pet-asset-registry', () => {
       appearanceRefs: {
         idle: { type: 'system', assetId: 'default-pet/idle' },
         working: { type: 'user', assetId: 'user:upload/working' },
-        'rest-phone': { type: 'system', assetId: 'missing/rest-phone' },
+        'free-activity': { type: 'system', assetId: 'missing/rest-phone' },
       },
     })).toEqual({
       idle: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,

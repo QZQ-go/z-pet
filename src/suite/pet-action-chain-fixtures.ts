@@ -82,9 +82,7 @@ export function createDefaultSuiteActionChainFixture(): PetActionChainFixture {
 	const appearanceRefs: SuiteAppearanceRefs = {
 		idle: systemRef("default-pet/idle"),
 		working: systemRef("default-pet/working"),
-		"rest-phone": systemRef("default-pet/rest-phone"),
-		"rest-tiptoe": systemRef("default-pet/rest-tiptoe"),
-		"rest-popsicle": systemRef("default-pet/rest-popsicle"),
+		"free-activity": systemRef("default-pet/rest-phone"),
 		"feedback-head-pat": systemRef("default-pet/feedback-head-pat"),
 		"feedback-shy": systemRef("default-pet/feedback-shy"),
 		"feedback-phone-call": systemRef("default-pet/feedback-phone-call"),
@@ -122,9 +120,7 @@ export function createMultiEntryTouchFeedbackChainFixture(): PetActionChainFixtu
 export function createMultiGroupFreeActivityPoolChainFixture(): PetActionChainFixture {
 	const appearanceRefs: SuiteAppearanceRefs = {
 		idle: systemRef("default-pet/idle"),
-		"rest-phone": systemRef("default-pet/rest-phone"),
-		"rest-tiptoe": systemRef("default-pet/rest-tiptoe"),
-		"rest-popsicle": systemRef("default-pet/rest-popsicle"),
+		"free-activity": systemRef("default-pet/rest-phone"),
 	};
 
 	return createFixture({
@@ -137,7 +133,7 @@ export function createMultiGroupFreeActivityPoolChainFixture(): PetActionChainFi
 			{
 				id: "rest-phone-custom",
 				stateGroupId: "free-activity",
-				visualSlot: "rest-phone",
+				visualSlot: "free-activity",
 				durationMs: 6000,
 				selectedAppliedActionId: null,
 				assetRef: { type: "user", assetId: "user:fixture/rest-phone-custom" },

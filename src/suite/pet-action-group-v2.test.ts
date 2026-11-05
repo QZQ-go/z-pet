@@ -10,10 +10,10 @@ describe("projectPetSuiteActionGroupsV2", () => {
 	it("projects built-in action groups with behavior contract and legacy appearance material", () => {
 		const projection = projectPetSuiteActionGroupsV2({
 			appearanceRefs: {
-				"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
+				"free-activity": { type: "system", assetId: "default-pet/rest-phone" },
 			},
 			actionEditorActionGroupSettings: {
-				"rest-phone": {
+				"free-activity": {
 					durationMs: 6400,
 					selectedAppliedActionId: "soft-breath",
 				},
@@ -35,13 +35,13 @@ describe("projectPetSuiteActionGroupsV2", () => {
 				returnTarget: { type: "idle" },
 			},
 			visual: {
-				slotRef: "rest-phone",
+				slotRef: "free-activity",
 				materialPool: {
 					materials: [
 						{
 							assetRef: { type: "system", assetId: "default-pet/rest-phone" },
 							enabled: true,
-							label: "手机动作组",
+							label: "自由活动动作组",
 						},
 					],
 				},
@@ -137,7 +137,7 @@ describe("projectPetSuiteActionGroupsV2", () => {
 					id: "user-rest-phone",
 					name: "Phone Alt",
 					stateGroupId: "free-activity",
-					visualSlot: "rest-phone",
+					visualSlot: "free-activity",
 					assetRef: { type: "user", assetId: "user:phone-alt" },
 					durationMs: 7200,
 					selectedAppliedActionId: "soft-breath",
@@ -178,7 +178,7 @@ describe("projectPetSuiteActionGroupsV2", () => {
 				duration: { type: "fixed", durationMs: 7200 },
 			},
 			visual: {
-				slotRef: "rest-phone",
+				slotRef: "free-activity",
 				materialPool: {
 					materials: [
 						{
@@ -233,7 +233,7 @@ describe("projectPetSuiteActionGroupsV2", () => {
 							returnTarget: { type: "idle" },
 						},
 						visual: {
-							slotRef: "rest-phone",
+							slotRef: "free-activity",
 							materialPool: {
 								coverMaterialId: "mat_existing",
 								materials: [

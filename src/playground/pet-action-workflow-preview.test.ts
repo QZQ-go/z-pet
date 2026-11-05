@@ -99,7 +99,7 @@ describe('action workflow preview session', () => {
 		preview.playAction(action);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		const stage = host.querySelector<HTMLElement>('.pet-stage')!;
-		expect(stage.classList.contains('pet--rest-phone')).toBe(true);
+		expect(stage.classList.contains('pet--free-activity')).toBe(true);
 		expect(stage.dataset.petAppliedActionId).toBe(templateId);
 		expect(stage.dataset.petPlaybackMode).toBe('loop');
 		if (templateId === 'sleepy-float' || templateId === 'thinking-tilt') {

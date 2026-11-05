@@ -35,8 +35,8 @@ class MemoryStorage implements Storage {
 describe('action template persistence', () => {
 	it.each(['custom.wave-v1', 'user/quiet-cheer', 'imported:wave', 'missing-template'])('preserves explicit %s references through every legacy settings sanitizer', (id) => {
 		const setting = { durationMs: 5000, selectedAppliedActionId: id };
-		expect(sanitizeActionEditorActionGroupSettings({ 'rest-phone': setting })['rest-phone']).toEqual(setting);
-		const group = { id: 'my-phone-action', source: 'user' as const, stateGroupId: 'free-activity' as const, visualSlot: 'rest-phone' as const, ...setting };
+		expect(sanitizeActionEditorActionGroupSettings({ 'free-activity': setting })['free-activity']).toEqual(setting);
+		const group = { id: 'my-phone-action', source: 'user' as const, stateGroupId: 'free-activity' as const, visualSlot: 'free-activity' as const, ...setting };
 		expect(sanitizeCreatedActionGroups([group])[0]?.selectedAppliedActionId).toBe(id);
 		expect(sanitizeActionEditorSuiteActionGroups([group], [])[0]?.selectedAppliedActionId).toBe(id);
 	});

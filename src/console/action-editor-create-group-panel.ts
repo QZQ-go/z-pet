@@ -151,7 +151,7 @@ function createDefaultCustomActionGroupDraft({
 		(actionGroup) => actionGroup.definition.behaviorState === initialStateGroupId,
 	) ?? slotOptions[0];
 	const stateGroupId = initialActionGroup?.definition.behaviorState ?? "free-activity";
-	const visualSlot = initialActionGroup?.slot ?? "rest-phone";
+	const visualSlot = initialActionGroup?.slot ?? "free-activity";
 	const initialImageItem =
 		createPickerCatalog().allItems.find((item) => item.src.trim().length > 0) ??
 		null;
@@ -162,9 +162,14 @@ function createDefaultCustomActionGroupDraft({
 		null;
 
 	return {
-		name: initialActionGroup
-			? `${initialActionGroup.definition.name} 副本`
-			: "新增动作组",
+		name: stateGroupId === "free-activity"
+			? `随机动作组 ${actionGroups.filter((group) => group.summary.stateGroupId === "free-activity").length + 1}`
+			: initialActionGroup
+				? `${initialActionGroup.definition.name} 副本`
+				: "新增动作组",
+		description: stateGroupId === "free-activity"
+			? "属于自由活动动作池，按当前套组配置播放。"
+			: initialActionGroup?.definition.description ?? "",
 		stateGroupId,
 		visualSlot,
 		imageItemId: initialImageItem?.id ?? null,
@@ -234,6 +239,9 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		);
 		const nameInput = root.querySelector<HTMLInputElement>(
 			"[data-action-editor-create-group-name]",
+		);
+		const descriptionInput = root.querySelector<HTMLTextAreaElement>(
+			"[data-action-editor-create-group-description]",
 		);
 		const imageMenuTrigger = root.querySelector<HTMLButtonElement>(
 			"[data-action-editor-create-group-menu-trigger]",
@@ -344,6 +352,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		if (
 			!createGroupForm ||
 			!nameInput ||
+			!descriptionInput ||
 			!imageMenuTrigger ||
 			!imageMenu ||
 			imagePickerOpenActions.length === 0 ||
@@ -450,7 +459,11 @@ export function mountActionEditorCreateGroupPanelInteractions({
 					...existingDraft,
 					name:
 						nameInput.value.trim() ||
-						`${selectedActionGroup.definition.name} 副本`,
+						(selectedActionGroup.definition.behaviorState === "free-activity"
+							? `随机动作组 ${actionGroups.filter((group) => group.summary.stateGroupId === "free-activity").length + 1}`
+							: `${selectedActionGroup.definition.name} 副本`),
+					description:
+						descriptionInput.value.trim() || "属于自由活动动作池，按当前套组配置播放。",
 					stateGroupId: selectedActionGroup.definition.behaviorState,
 					visualSlot: selectedActionGroup.slot,
 					durationMs: clampRestDurationMs(Number(durationInput.value)),
@@ -664,6 +677,9 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		nameInput.addEventListener("input", () => {
 			syncCustomActionGroupDraftFromControls();
 		});
+		descriptionInput.addEventListener("input", () => {
+			syncCustomActionGroupDraftFromControls();
+		});
 		templateSelect.addEventListener("change", () => {
 			syncCustomActionGroupDraftFromControls();
 			syncSelectMenuFromSelect({
@@ -689,7 +705,12 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			const existingDraft = state.customActionGroupDraft ?? createDefaultDraft();
 			state.customActionGroupDraft = {
 				...existingDraft,
-				name: `${selectedActionGroup.definition.name} 副本`,
+					name: selectedStateGroupId === "free-activity"
+						? `随机动作组 ${actionGroups.filter((group) => group.summary.stateGroupId === "free-activity").length + 1}`
+						: `${selectedActionGroup.definition.name} 副本`,
+					description: selectedStateGroupId === "free-activity"
+						? "属于自由活动动作池，按当前套组配置播放。"
+						: selectedActionGroup.definition.description,
 				stateGroupId: selectedActionGroup.definition.behaviorState,
 				visualSlot: selectedActionGroup.slot,
 				durationMs: selectedActionGroup.editable.durationMs,
@@ -810,6 +831,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 				{
 					id: createdActionGroupId,
 					name: draft.name,
+					description: draft.description,
 					stateGroupId: draft.stateGroupId,
 					visualSlot: draft.visualSlot,
 					...(draft.assetRef ? { assetRef: draft.assetRef } : {}),

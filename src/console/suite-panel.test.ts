@@ -1560,7 +1560,7 @@ describe("suite-panel", () => {
 		expect(detailsDialog?.hidden).toBe(true);
 		expect(detailsDialog?.textContent).toContain("3 张");
 		expect(detailsDialog?.textContent).toContain("核心状态");
-		expect(detailsDialog?.textContent).toContain("2 / 6 核心素材");
+		expect(detailsDialog?.textContent).toContain("2 / 3 核心素材");
 		expect(detailsDialog?.textContent).toContain("2 KB");
 		expect(detailsDialog?.textContent).toContain("最大 256px");
 		detailsTrigger?.click();

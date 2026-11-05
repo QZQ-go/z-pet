@@ -38,10 +38,10 @@ function createAggregationEditorModel() {
 		appearanceSources: {},
 		actionGroupSettings: {},
 		actionGroups: [
-			{ id: "phone", name: "看手机", stateGroupId: "free-activity", visualSlot: "rest-phone", imageSrc: "/fixtures/phone.webp", durationMs: 4300, selectedAppliedActionId: "expression-pop" },
+			{ id: "phone", name: "看手机", stateGroupId: "free-activity", visualSlot: "free-activity", imageSrc: "/fixtures/phone.webp", durationMs: 4300, selectedAppliedActionId: "expression-pop" },
 			{ id: "work", name: "工作", stateGroupId: "working", visualSlot: "working", imageSrc: "/fixtures/work.webp", durationMs: 6000, selectedAppliedActionId: "happy-sway" },
 			{ id: "feedback", name: "摸头", stateGroupId: "user-feedback", visualSlot: "feedback-head-pat", imageSrc: "/fixtures/feedback.webp", durationMs: 2200, selectedAppliedActionId: "expression-pop" },
-			{ id: "eat", name: "吃点心", stateGroupId: "free-activity", visualSlot: "rest-popsicle", imageSrc: "/fixtures/eat.webp", durationMs: 5100, selectedAppliedActionId: "expression-pop" },
+			{ id: "eat", name: "吃点心", stateGroupId: "free-activity", visualSlot: "free-activity", imageSrc: "/fixtures/eat.webp", durationMs: 5100, selectedAppliedActionId: "expression-pop" },
 		],
 	});
 }
@@ -59,9 +59,9 @@ describe("action-templates-view-model", () => {
 		expect(pop.totalUsageCount).toBe(3);
 		expect(pop.usages.map((usage) => usage.actionGroupId)).toEqual(["phone", "feedback", "eat"]);
 		expect(pop.usages.map((usage) => [usage.name, usage.stateGroup.id, usage.slotId, usage.duration.actionGroupStayText])).toEqual([
-			["看手机", "free-activity", "rest-phone", "4.3s"],
+			["看手机", "free-activity", "free-activity", "4.3s"],
 			["摸头", "user-feedback", "feedback-head-pat", "2.2s"],
-			["吃点心", "free-activity", "rest-popsicle", "5.1s"],
+			["吃点心", "free-activity", "free-activity", "5.1s"],
 		]);
 		expect(pop.usages[1].returnTargetLabel).toBe("结束后回到触发前的状态");
 		expect(pop.usages[0]).toBe(findGroup(viewModel, "phone"));
@@ -130,10 +130,10 @@ describe("action-templates-view-model", () => {
 
 	it("aggregates by effective ID and keeps same-name templates distinct", () => {
 		const actionEditorModel = createDesktopPetActionEditorModel({
-			appearanceSources: { working: "/fixtures/shared.webp", "rest-phone": "/fixtures/shared.webp" },
+			appearanceSources: { working: "/fixtures/shared.webp", "free-activity": "/fixtures/shared.webp" },
 			actionGroupSettings: {
 				working: { durationMs: 5000, selectedAppliedActionId: "user/one" },
-				"rest-phone": { durationMs: 5000, selectedAppliedActionId: "user/two" },
+				"free-activity": { durationMs: 5000, selectedAppliedActionId: "user/two" },
 			},
 			actionTemplates: ["user/one", "user/two"].map((id) => ({
 				schemaVersion: 1, id, display: { label: "同名模板" }, baseSlot: "working",
@@ -148,7 +148,7 @@ describe("action-templates-view-model", () => {
 		const phone = actionEditorModel.actionGroups.find((group) => group.id === "rest-phone")!;
 		phone.summary.previewAppliedActionId = "user/one";
 		const fallbackView = createActionTemplatesViewModel({ actionEditorModel });
-		expect(fallbackView.currentSuiteTemplates).toHaveLength(1);
+		expect(fallbackView.currentSuiteTemplates).toHaveLength(2);
 		expect(fallbackView.currentSuiteTemplates[0]).toMatchObject({ templateId: "user/one", usageCount: 2 });
 		expect(findGroup(fallbackView, "rest-phone").selectedTemplate.explicitSelectedTemplateId).toBe("user/two");
 	});
@@ -173,7 +173,7 @@ describe("action-templates-view-model", () => {
 		const viewModel = createViewModelFromInput({
 			appearanceSources: {},
 			actionGroupSettings: {
-				"rest-phone": { durationMs: 5000, selectedAppliedActionId: "unknown.template" },
+				"free-activity": { durationMs: 5000, selectedAppliedActionId: "unknown.template" },
 			},
 		});
 		expect(findGroup(viewModel, "rest-phone").selectedTemplate).toMatchObject({
@@ -184,7 +184,7 @@ describe("action-templates-view-model", () => {
 		expect(findTemplate(viewModel, "unknown.template")).toMatchObject({
 			id: "unknown.template",
 			runtime: { registered: false, availability: { status: "unavailable", reasonCode: "missing-template" } },
-			currentSuiteUsage: { selectedByActionGroupIds: ["rest-phone"], isSelectedInCurrentSuite: true },
+			currentSuiteUsage: { selectedByActionGroupIds: ["rest-phone", "rest-tiptoe", "rest-popsicle"], isSelectedInCurrentSuite: true },
 		});
 		expect(viewModel.exhibitTemplates.some((template) => template.id === "unknown.template")).toBe(false);
 	});
@@ -250,7 +250,7 @@ describe("action-templates-view-model", () => {
 			expect(template.runtime.playbackBySlot).toMatchObject({
 				"feedback-head-pat": "once",
 				"expression-crying": "once",
-				"rest-phone": "once",
+				"free-activity": "once",
 				working: "once",
 			});
 		}
@@ -258,7 +258,7 @@ describe("action-templates-view-model", () => {
 			expect(findTemplate(viewModel, id).runtime.playbackBySlot).toMatchObject({
 				"feedback-head-pat": "loop",
 				"expression-crying": "loop",
-				"rest-phone": "loop",
+				"free-activity": "loop",
 				working: "loop",
 			});
 		}
@@ -267,7 +267,7 @@ describe("action-templates-view-model", () => {
 		expect(findTemplate(viewModel, "happy-sway")).toMatchObject({ label: "快乐摇摆" });
 		expect(findTemplate(viewModel, "expression-singing-pop").runtime.motionDurationBySlot).toMatchObject({
 			working: 900,
-			"rest-phone": 1200,
+			"free-activity": 1200,
 		});
 	});
 
@@ -339,7 +339,7 @@ describe("action-templates-view-model", () => {
 		const viewModel = createViewModelFromInput({
 			appearanceSources: {},
 			actionGroupSettings: {
-				"rest-phone": {
+				"free-activity": {
 					durationMs: 800,
 					selectedAppliedActionId: null,
 				},
@@ -406,7 +406,7 @@ describe("action-templates-view-model", () => {
 				{
 					id: "rest-phone",
 					stateGroupId: "free-activity",
-					visualSlot: "rest-phone",
+					visualSlot: "free-activity",
 					durationMs: 4200,
 					selectedAppliedActionId: "expression-angry-pop",
 					source: "user",
@@ -439,7 +439,7 @@ describe("action-templates-view-model", () => {
 	it("uses current suite materials when the action group has previewable materials", () => {
 		const viewModel = createViewModelFromInput({
 			appearanceSources: {
-				"rest-phone": "/fixtures/rest-phone.webp",
+				"free-activity": "/fixtures/rest-phone.webp",
 			},
 			actionGroupSettings: {},
 		});
@@ -532,7 +532,7 @@ describe("action-templates-view-model", () => {
 
 	it("projects a default-pet library material separately from active-suite material", () => {
 		const viewModel = createViewModelFromInput({
-			appearanceSources: { "rest-phone": "/suite/rest-phone.webp" },
+			appearanceSources: { "free-activity": "/suite/rest-phone.webp" },
 			actionGroupSettings: {},
 		});
 		const template = findTemplate(viewModel, "expression-angry-pop");

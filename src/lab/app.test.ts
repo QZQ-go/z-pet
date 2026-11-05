@@ -146,7 +146,7 @@ describe("pet lab app", () => {
 		expect(root.querySelector(".pet-lab-grid")).toBeNull();
 		expect(root.querySelector(".pet-lab-panel")).toBeNull();
 		expect(root.querySelector('[data-lab-step="concept"]')).not.toBeNull();
-		expect(root.querySelectorAll(".pet-ui-list-row.pet-lab-slot-row")).toHaveLength(17);
+		expect(root.querySelectorAll(".pet-ui-list-row.pet-lab-slot-row")).toHaveLength(14);
 		expect(root.querySelector("[data-lab-create-task]")).not.toBeNull();
 		expect(root.querySelector<HTMLElement>('[data-lab-page="persona"]')?.hidden).toBe(false);
 		expect(root.querySelector<HTMLElement>('[data-lab-page="assets"]')?.hidden).toBe(true);

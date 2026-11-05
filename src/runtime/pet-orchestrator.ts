@@ -8,12 +8,13 @@ import {
 import type { PetRuntimeActionGroupMode } from './pet-runtime-contract';
 import { getMainlineMode, type PetMainlineMode, type PetMode } from './pet-state';
 import type { PetActionTemplateDefinitionV1 } from './pet-action-template-registry';
+import type { PetVisualSlot } from '../asset-store/pet-visual-slots';
 
 export type PetOrchestratorCompletionTarget = 'idle' | 'previous';
 
 export type PetOrchestratorIntent =
   | { type: 'toggle-working' }
-  | { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking'; completion?: PetOrchestratorCompletionTarget; appliedActionId?: string | null }
+  | { type: 'scheduler-enter-free-activity'; completion?: PetOrchestratorCompletionTarget; appliedActionId?: string | null }
   | { type: 'user-feedback'; target: 'feedback-head-pat' | 'feedback-shy' | 'feedback-phone-call'; completion?: PetOrchestratorCompletionTarget; appliedActionId?: string | null }
   | { type: 'play-action-group'; target: PetRuntimeActionGroupMode; completion?: PetOrchestratorCompletionTarget; appliedActionId?: string | null }
   | { type: 'scheduler-return' };
@@ -21,7 +22,7 @@ export type PetOrchestratorIntent =
 export interface PetTransitionPlan {
   from: PetMode;
   to: PetMode;
-  visualSlot: PetMode;
+  visualSlot: PetVisualSlot;
   animateFlip: boolean;
   returnTo: PetMode | null;
 	appliedAction: PetAppliedPetAction | null;
@@ -90,7 +91,7 @@ export function createPetOrchestrator({
     const plan: PetTransitionPlan = {
       from: mode,
       to: nextMode,
-      visualSlot: nextMode,
+      visualSlot: nextMode as PetVisualSlot,
       animateFlip: true,
       returnTo,
 		  appliedAction,
@@ -130,9 +131,9 @@ export function createPetOrchestrator({
         return buildPlan(mode === 'working' ? 'idle' : 'working', null);
       }
 
-      if (intent.type === 'scheduler-enter-rest') {
+      if (intent.type === 'scheduler-enter-free-activity') {
         activeCompletionTarget = intent.completion ?? 'previous';
-        return buildPlan(intent.target, mainlineMode, intent.appliedActionId);
+        return buildPlan('free-activity', mainlineMode, intent.appliedActionId);
       }
 
       if (intent.type === 'user-feedback') {
