@@ -102,10 +102,7 @@ provider-specific tool payload
 
 - `feedback-head-pat`
 - `feedback-shy`
-- `rest-phone`
-- `rest-tiptoe`
-- `rest-popsicle`
-- `rest-looking`
+- `free-activity`
 - `expression`
 - `expression-singing`
 - `expression-crying`
@@ -115,7 +112,9 @@ provider-specific tool payload
 - `expression-smug`
 - `expression-confused`
 
-这些 token 是应用级语义，不是 provider tool id、素材路径、CSS 动画名或 Tauri command 名。`rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking` 在这里保留为稳定的 legacy opaque action-group ID；它们共同使用 `free-activity` state group / visual slot，不是独立 runtime mode 或图片 slot。四条 native `apiFormat` 使用等价 enum；OpenAI Responses、OpenAI chat-completions、Anthropic Messages 和 Gemini GenerateContent 只改变 provider 外层 schema 形状，不改变内部动作能力。
+这些 token 是应用级语义，不是 provider tool id、素材路径、CSS 动画名或 Tauri command 名。四个旧 `rest-*` token 已退役，不做 runtime alias；旧字符串仅可继续作为套组内不透明的组 ID。native / Pi allowlist 与当前 capability registry 对齐；provider 外层 schema 不改变内部动作能力。
+
+`free-activity` 从当前套组的 `scheduler.free-activity` route 解析 single / pool 成员，不接受模型指定任意 group ID。AI 与自动调度共用 runtime 的 shuffle bag；只有 idle 且无菜单、拖拽或缩放编辑阻塞时才消耗一次候选。禁用或空池不进入可用能力目录，过期请求重新核对套组和组有效性。sleepy 不再回退到某个自由活动，历史聊天正文不重放执行。
 
 明确的 `actionToken` 会先进入 dispatcher allowlist，再由主桌宠窗口的 runtime adapter 查询对应 `ai.action.*` suite-scoped trigger binding。`ai.action.expression`、`ai.action.expression-singing`、`ai.action.expression-crying`、`ai.action.expression-angry`、`ai.action.expression-happy`、`ai.action.expression-sleepy`、`ai.action.expression-smug` 和 `ai.action.expression-confused` 都可以被动作编辑重定向或设为 `null` 禁用；禁用后不会绕过 trigger binding 继续播放同名动作组。
 
@@ -256,7 +255,7 @@ AI 可触发能力应按风险分层：
 - provider adapter 可以有各自 tool schema，但只能在 AI Gateway 内部存在；
 - MCP adapter 可以有 MCP tool schema，但必须转换成当前内部 schema；
 - 动作组 id、情绪 token、风险等级和 fallback 规则应由应用内 registry / contract 管理；
-- schema 扩展必须保持旧套组和旧 provider 配置可降级。
+- 数据结构演进遵守 [ADR 0009](../../KB/decisions/0009-no-legacy-data-compatibility.md)：旧套组先备份再离线升级，旧动作 token 明确拒绝，不由 provider adapter 暗藏转换。
 
 ## Current Scope
 

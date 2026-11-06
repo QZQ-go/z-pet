@@ -473,6 +473,8 @@ Hatch `interactionProfile` 是受 `contracts/hatch-interaction-profile.v2.json` 
 
 ### 外部工具的 canonical 判定（ZP-2026-0152）
 
+自由活动旧槽位的一次性升级由 `ops/convert-legacy-zpet.mjs`（旧包）和 `ops/upgrade-installed-free-activity.mjs`（显式套组范围的安装态候选）承接。包转换先验证 canonical 再落输出；安装态转换使用当前 validator 检查内容不被删除，但不以 sanitizer 重建用户数据。两者共用 `ops/free-activity-upgrade-core.mjs` 的冻结旧默认动效事实，在旧槽位丢失前显式解析。普通 importer / runtime 不读取这个离线模块。安装态工具只生成隔离候选，不替代 repository CAS 提交、备份或维护者确认；版本、备份、读回和恢复边界见[操作说明](../../ops/free-activity-upgrade.md)。
+
 外部构包器（Python 工具链、CI、应用分发的作者组件）不自行复制成功判定规则。主仓库提供窄的 Node 校验适配：`ops/zpet-canonical-validate.mjs`（开发入口）与 `npm run build:authoring` 产出的自包含 `dist-authoring/zpet-canonical-validate.mjs` 调用与应用导入相同的 `parsePetSuitePackageArchive` / `createPetSuitePackageBundleFromEntries`，输出 `contracts/zpet-canonical-validation.v1.json` 冻结的版本化结果——`ok` 是唯一合法性判定，`issue` 是 `diagnosePetSuitePackageManifest` 的被拒原因分类，附低敏投影。适配不暴露 offline importer 的私有状态写入 API，也不安装素材；Python 侧 `zpet assemble` 写包后必须经它判定，判定失败即删除产物并保留结构化报告。
 
 ## Suite Provenance 与 Capability Policy

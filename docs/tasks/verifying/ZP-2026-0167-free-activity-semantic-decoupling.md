@@ -4,7 +4,7 @@ Priority: P1
 Title: 自由活动动作组中性化与角色语义解耦
 Owner: qzq
 Created: 2026-11-03
-Updated: 2026-11-05
+Updated: 2026-11-06
 Scope: action-editor, runtime, ai-action, suite-package, authoring-toolchain
 Source: 用户要求消除手机/冰棍等默认动作对后续角色的语义固化，并形成可实施任务
 Depends-On: ZP-2026-0152 已交付的 canonical 构包与校验能力；ZP-2026-0156 已交付的制作 skill 同源分发
@@ -14,7 +14,7 @@ Related: docs/draft/free-activity-role-semantics-audit.md, docs/KB/decisions/000
 
 ## 当前交接摘要
 
-截至 2026-11-05：A/B/C/D 主仓实现与回归已完成。C 的外部工具仓动作计划与显式组装已提交（`a61c901`，assembler 0.3.0），主仓 Rust Hatch action-plan DTO/path、v2 profile parity、vendor provenance 和制作 skill 同源副本已同步；全量 npm 测试、生产构建、Rust 全量测试、文档与技能门禁均通过。C 的计划→prompt→素材→组→route 语义审阅证据已用一只端到端构建的四足橘白猫补齐（见下文「2026-11-05 C 切片语义证据」），但尚未在应用内切换该宠观察实际随机播放渲染。E 目前只有只读盘点，没有专用且读回验证的备份、隔离升级/恢复验证、维护者迁移确认或实际数据升级，因此保持只读。任务继续留在 `doing/`；A–E 全部满足验收才算完成。
+截至 2026-11-06：A/B/C/D 的配套实现已完成。E 已完成正式安装 5 套组与源包的只读盘点、206 文件专用候选备份读回、离线工具及源包隔离转换；安装态升级与恢复在完整隔离副本上验证。当前 3 个源包加香奈美已准备 v3 authoring 目录及重构包；历史流萤/甘雨 1.1.2 的旧人格字段不作为当前源替换。长期规范已回填，工具要求显式范围、拒绝当前读取器会丢字段的输入，失败不覆盖原件。正式应用仍在运行，正式数据和作者源没有写入；下一步是在 PR 审阅具体范围和恢复步骤，维护者确认后停机复核、正式迁移并重启读回。实际迁移前不能勾完 E 或移入 `done/`。盘点证据见[升级报告](../../material/reports/free-activity-upgrade-inventory-2026-11-06.md)，执行边界见[离线升级流程](../../ops/free-activity-upgrade.md)。
 
 [调查报告](../../draft/free-activity-role-semantics-audit.md) 保存代码证据与 Vite SSR 复现。本任务是实施进度和验收的唯一主记录，调查报告保留调查时快照。
 
@@ -119,12 +119,12 @@ Related: docs/draft/free-activity-role-semantics-audit.md, docs/KB/decisions/000
 
 依赖：A–D 和两仓配套组件已具备。
 
-- [ ] dry-run 只读盘点在用安装套组、打包源/作者工程和引用关系，列出待改字段；不按名字猜测在用范围，不修改已退役数据。
+- [x] dry-run 只读盘点在用安装套组、打包源/作者工程和引用关系，列出待改字段；不按名字猜测在用范围，不修改已退役数据。
 - [ ] 按 [ADR 0009](../../KB/decisions/0009-no-legacy-data-compatibility.md) 先备份并抽样读回/校验结构和素材；在隔离副本完成升级后再执行已明确范围的实际迁移。无可验证备份则不写在用数据。
 - [ ] 保留 group/material/asset ID、路由目标、组数、作者名/描述、显式配置及 persona/lore；将旧自由活动 slot/mode 引用转换为新目标，盘点自有模板 baseSlot、隐式默认动效、时长覆盖、gallery 和 provenance。
-- [ ] 仅凭可靠来源/版本识别系统默认名；作者恰好同名或来源不明时保留并提示手动改名，不按字符串全局覆盖。真实图片文件名不属于业务协议，不强制重命名。
+- [x] 仅凭可靠来源/版本识别系统默认名；作者恰好同名或来源不明时保留并提示手动改名，不按字符串全局覆盖。真实图片文件名不属于业务协议，不强制重命名。
 - [ ] 安装态与在用源包一起升级；源包重新构建并 canonical 校验，再重启/重开读回确认素材、内容、路由和模板。失败从验证过的成套备份恢复，不让旧客户端回写充当回滚。
-- [ ] 离线工具按明确输入版本执行，已升级数据明确 no-op 或拒绝重复变更；失败不覆盖原件。普通 importer 不暗藏兼容转换。文档和 PR 明示旧客户端后果，不维护双写/镜像/旧格式导出。
+- [x] 离线工具按明确输入版本执行，已升级数据明确 no-op 或拒绝重复变更；失败不覆盖原件。普通 importer 不暗藏兼容转换。文档和 PR 明示旧客户端后果，不维护双写/镜像/旧格式导出。
 - [ ] 完成下方矩阵，回填长期规范，记录两仓提交与验收证据；实现与自动回归后进入 `verifying/`，真实链路与回填完成后才进入 `done/`。
 
 ## 验收矩阵与门禁
@@ -229,3 +229,27 @@ C 剩余项的验收方式：用一只**从零制作的四足橘白猫**走完�
 - 隔离实例安装 `status: committed`（suiteId `ext-d5e03d3d7f664fdf`，assetCount 5，committedRevision 1）。应用侧回读该套组的 `actionGroups` 保留作者名/描述、稳定组 ID、各自时长与模板，`interactionProfile.freeActivity` 为上述 4 组；同机默认套组仍为 `rest-phone`/`rest-tiptoe`/`rest-popsicle`，说明新宠没有反向污染系统默认，旧语义退役仍由 E 负责。
 
 未覆盖：应用内切换该宠后肉眼观察随机播放的实际渲染与回落节奏。本轮只验证到数据回读和安装提交，未做 GUI 播放观察；该验证需要真实窗口操作能力，留到整体验收时补齐。技术 QA 与 canonical 通过不代替这一步。
+
+
+## 2026-11-06 E 离线实现与隔离证据
+
+- 正式安装套组库按稳定 suite ID 明确为 5 套，67 组、100 个独立 user asset 引用；74 处旧槽位投影字段待退役，组 ID / 素材名不作协议词替换。完整候选备份 206 文件逐一 SHA-256 读回，156 张安装图、23 张系统图、11 个候选包全部解码/CRC 通过。采集时应用运行且三次摘要一致；正式停机后必须复核，不能直接沿用 revision 133 假设。
+- 新增 `ops:upgrade-installed-free-activity`：显式 envelope v1 / legacy-rest-slots-v2 / suite ID，默认 dry-run，只准备新隔离候选；保留 revision、receipt 和未选套组，拒绝输入覆盖、混合槽位、配置冲突、未知人格/lore 字段等当前读取器会改写内容的输入。原子 no-replace 输出，输入在发布期间变化时撤回本次候选。冻结旧隐式模板事实由共享离线 core 承接，普通 importer 不加入兼容路径。
+- 真实完整安装副本：5 套 17 个自由活动组完成槽位转换及隐式模板物化；当前 sanitizer、生产导出 v3、canonical 和生产重导入逐项保真通过。人格/lore/gallery/provenance 安装态 exact，全部 user asset ID 与图片字节保留；共享导出只按既有设计省略 `memorySummary`。副本 CAS revision 133 → 134、last-good 原文、重开、旧 revision 冲突、幂等和 no-op 通过；存储失败无写入；从完整备份恢复的 161 个安装态文件集合及摘要一致。
+- 源包转换器补旧隐式模板、v1 图片/时长回填、变更报告、canonical gate 及失败保护。7 包 / 187 素材转换及字节保真通过；当前流萤 1.1.4、甘雨 1.1.4、鲸鱼娘 1.5.0 与香奈美 0.1.0 形成 v3 authoring 目录并重构 canonical 包。历史流萤/甘雨 1.1.2 的旧人格结构只保留作对照，不能宣称普通 parser 无损读取。作者同名一律保留并提示来源不明，不按字符串重写。
+- 安装态候选 SHA-256：`d475947e404c951a3aab2cc319d7330ce4526e630ec892433e7f953747035231`；输入 canonical 摘要与详细素材/来源摘要见[持久脱敏报告](../../material/reports/free-activity-upgrade-inventory-2026-11-06.md)。原始候选、复现脚本及逐项私有证据在项目忽略 QA 目录，未上传公共存储；不能假设其他环境可直接访问。
+- 已回填产品编辑模型/动作说明/包格式、runtime、action groups、authoring freedom、AI intents、package/asset store；执行与恢复步骤收口在[离线升级流程](../../ops/free-activity-upgrade.md)。工具仓仍锁定 `a61c901` / assembler 0.3.0，没有为本轮另改生产者版本。
+- 主仓自动门禁：`npm test -- --reporter=dot --maxWorkers=4`（405 files / 5743 passed / 1 skipped），`npm run build` 通过；本轮未改 Rust/Python runtime，不重复先前 Rust 全量结果冒充新证据。
+- 正式数据与作者源尚未写入。待 PR 明确范围、维护者确认、停机复核后执行迁移，再用配套新客户端切宠、随机播放和 AI 读回；在此之前 E 的真实迁移相关复选框保持未勾选。
+
+### E 验收矩阵增量
+
+| 场景 | 当前证据与结论 | 尚需正式链路验证 |
+| --- | --- | --- |
+| 四足猫的中性语义 | C 计划→prompt→5 素材→v3 组/route 已通过；浏览器生产 renderer 观察到四种自由活动及回 idle | 隔离桌面 WebView 切宠与实际渲染 |
+| 0 / 1 / 至少 5 组、同态不同素材/模板/时长 | 既有 runtime / scheduler / preview focused 与本轮完整测试覆盖空池、单池、shuffle、组/素材两层选择与回落 | 正式升级后的各角色抽样观察 |
+| 自动→AI→自动、single/pool、资格限制 | 既有 orchestrator / capability / chat-adapter 回归及全量通过；AI 不重置 bag，拒绝不消费候选 | 配套新客户端实际 AI 请求与切宠 |
+| 作者名、同名组、隐式模板、显式配置 | 5 套安装副本和 7 源包逐项比较；未知作者同名保留，17 旧隐式模板固定 | 正式提交后重启读回 |
+| 拖拽/菜单/点击、禁用/删除/切宠 | 既有 runtime / preview / menu 回归与全量通过；本轮不修改这些生产路径 | 正式新客户端抽样复核 |
+| 安装态与源同步、失败恢复 | 5 套完整副本 CAS/导出/重导入/重开与成套恢复通过；4 当前源 authoring 重构通过 | 停机复核、正式源替换与构包、正式 CAS 提交 |
+| 旧包/旧 token/版本不匹配 | 普通入口拒绝；离线 v3 重复拒绝/安装态 no-op，未知版本和失败不改原件 | 无新增兼容入口；正式客户端版本记录随迁移回执补齐 |

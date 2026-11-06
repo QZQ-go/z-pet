@@ -114,7 +114,7 @@
 
 `PetSuite.actionGroupsV2` / `PetPreferences.actionGroupsV2` 是 suite-scoped canonical action group 容器，显式带 `version: 2`；`actionRoutes` 是同一边界上的 canonical trigger / selection / completion 事实。它把动作组 identity、source、lifecycle、trigger、motion、duration、return target、visual slot ref 与 material pool 放在同一份 action group contract 中，routes 则承接多目标、pool 和完成回落。一个动作组的单张素材和多张素材统一使用同一个 material pool；增加素材不会增加 scheduler 候选或改变动作组被选中的概率。
 
-`appearanceRefs` / `appearanceSources` / 用户动作组 `assetRef` / `actionGroupMaterialPools` / flat `triggerBindings` 仍保留为 legacy input、v1 package compatibility 和消费投影。旧 UI 编辑通过 `src/suite/pet-action-group-updates.ts` 转成 V2 + routes 更新，再派生兼容字段；读取和无关设置保存不再用整份旧字段覆盖已有 V2。直接 V2 / routes 更新优先于冲突的旧投影，已有素材 ID、描述、权重和标签随局部编辑保留。权重目前只保存元数据，运行时素材选择仍使用原有 shuffle bag。
+`appearanceRefs` / `appearanceSources` / 用户动作组 `assetRef` / `actionGroupMaterialPools` / flat `triggerBindings` 保留为编辑与消费投影；v1 / v2 旧包只经独立离线转换入口读取，普通 importer 不转换旧自由活动槽位。旧 UI 编辑通过 `src/suite/pet-action-group-updates.ts` 转成 V2 + routes 更新，再派生消费字段；读取和无关设置保存不再用整份旧字段覆盖已有 V2。直接 V2 / routes 更新优先于冲突的旧投影，已有素材 ID、描述、权重和标签随局部编辑保留。权重目前只保存元数据，运行时素材选择仍使用原有 shuffle bag。
 
 动作组兼容回填不等于素材兼容回填。应用升级可以把新的内置动作组补进旧套组，使触发绑定和 runtime projection 能识别该动作组；但这不能静默把系统默认角色素材借给非默认 / 导入套组。对 `feedback-thinking` 和 `expression-*` 这类可选、套组表现强相关的 slot，如果当前非默认套组没有自己的 `appearanceRefs` / `appearanceSources`，投影层应保持空态，动作编辑显示“未配置素材”，运行时也不应把它解释成默认角色图片。只有 template-seeded 默认套组可以继续使用 system registry 的默认素材 fallback。
 

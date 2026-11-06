@@ -42,6 +42,7 @@
     "ops:install-zpet": "node ops/install-zpet.mjs",
     "ops:pet-control": "node ops/pet-control.mjs",
     "ops:convert-legacy-zpet": "node ops/convert-legacy-zpet.mjs",
+    "ops:upgrade-installed-free-activity": "node ops/upgrade-installed-free-activity.mjs",
     "ops:build-lore-zpet": "node ops/build-lore-zpet.mjs",
     "ops:build-app-icon": "node ops/build-app-icon.mjs",
     "ops:zpet-to-directory": "node ops/zpet-to-directory.mjs",

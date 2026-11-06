@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-15
-> 更新触发：补齐 AI explicit expression action trigger tokens，支持 sleepy / smug / confused 等表情动作的套组级改写与禁用
+> 最后更新：2026-11-06
+> 更新触发：补齐中性自由活动契约、作者内容归属与一次性升级边界
 
 ## 职责
 
@@ -28,6 +28,8 @@ User-visible Working Suite
 ```
 
 因此本文里的“默认动作组”“默认触发绑定”都应理解为：系统模板在 seed / reset 时写入用户可见 working suite 的初始事实。seed 完成后，动作编辑、触发映射、导入导出和 runtime projection 都应消费同一只 active `PetSuite`，而不是在表面层区分“底层系统动作组”和“用户动作组”两套对象。
+
+当前自由活动实现使用中性 `free-activity` 视觉槽位和执行态，具体素材、`display.name/description`、模板与时长属于各动作组；`scheduler.free-activity` 按稳定 group ID 选择。作者可创建任意数量的自由活动组，也可保留空池。默认角色的手机、冰棍等演出只属于该角色的 seed，不构成其他角色的动作要求。普通导入只接受 manifest v3；旧槽位数据按[离线一次性升级流程](../../ops/free-activity-upgrade.md)处理，旧组 ID 可作为不透明身份保留，不在运行时提供 alias 或兼容导出。
 
 ## 核心原则
 
