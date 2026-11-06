@@ -239,17 +239,35 @@ C 剩余项的验收方式：用一只**从零制作的四足橘白猫**走完�
 - 源包转换器补旧隐式模板、v1 图片/时长回填、变更报告、canonical gate 及失败保护。7 包 / 187 素材转换及字节保真通过；当前流萤 1.1.4、甘雨 1.1.4、鲸鱼娘 1.5.0 与香奈美 0.1.0 形成 v3 authoring 目录并重构 canonical 包。历史流萤/甘雨 1.1.2 的旧人格结构只保留作对照，不能宣称普通 parser 无损读取。作者同名一律保留并提示来源不明，不按字符串重写。
 - 安装态候选 SHA-256：`d475947e404c951a3aab2cc319d7330ce4526e630ec892433e7f953747035231`；输入 canonical 摘要与详细素材/来源摘要见[持久脱敏报告](../../material/reports/free-activity-upgrade-inventory-2026-11-06.md)。原始候选、复现脚本及逐项私有证据在项目忽略 QA 目录，未上传公共存储；不能假设其他环境可直接访问。
 - 已回填产品编辑模型/动作说明/包格式、runtime、action groups、authoring freedom、AI intents、package/asset store；执行与恢复步骤收口在[离线升级流程](../../ops/free-activity-upgrade.md)。工具仓仍锁定 `a61c901` / assembler 0.3.0，没有为本轮另改生产者版本。
-- 主仓自动门禁：`npm test -- --reporter=dot --maxWorkers=4`（405 files / 5743 passed / 1 skipped），`npm run build` 通过；本轮未改 Rust/Python runtime，不重复先前 Rust 全量结果冒充新证据。
+- 主仓自动门禁：`npm test -- --reporter=dot --maxWorkers=4`（405 files / 5743 passed / 1 skipped），`npm run build`、`npm run docs:check`、`git diff --check` 通过；本轮未改 Rust/Python runtime，不重复先前 Rust 全量结果冒充新证据。
 - 正式数据与作者源尚未写入。待 PR 明确范围、维护者确认、停机复核后执行迁移，再用配套新客户端切宠、随机播放和 AI 读回；在此之前 E 的真实迁移相关复选框保持未勾选。
 
 ### E 验收矩阵增量
 
 | 场景 | 当前证据与结论 | 尚需正式链路验证 |
 | --- | --- | --- |
-| 四足猫的中性语义 | C 计划→prompt→5 素材→v3 组/route 已通过；浏览器生产 renderer 观察到四种自由活动及回 idle | 隔离桌面 WebView 切宠与实际渲染 |
+| 四足猫的中性语义 | C 计划→prompt→5 素材→v3 组/route 已通过；浏览器生产 renderer 与隔离原生 WebView 的 DOM / 图片加载、四组模板及回 idle 观察通过 | 原生截图肉眼审阅（当前屏幕录制未授权） |
 | 0 / 1 / 至少 5 组、同态不同素材/模板/时长 | 既有 runtime / scheduler / preview focused 与本轮完整测试覆盖空池、单池、shuffle、组/素材两层选择与回落 | 正式升级后的各角色抽样观察 |
 | 自动→AI→自动、single/pool、资格限制 | 既有 orchestrator / capability / chat-adapter 回归及全量通过；AI 不重置 bag，拒绝不消费候选 | 配套新客户端实际 AI 请求与切宠 |
 | 作者名、同名组、隐式模板、显式配置 | 5 套安装副本和 7 源包逐项比较；未知作者同名保留，17 旧隐式模板固定 | 正式提交后重启读回 |
 | 拖拽/菜单/点击、禁用/删除/切宠 | 既有 runtime / preview / menu 回归与全量通过；本轮不修改这些生产路径 | 正式新客户端抽样复核 |
 | 安装态与源同步、失败恢复 | 5 套完整副本 CAS/导出/重导入/重开与成套恢复通过；4 当前源 authoring 重构通过 | 停机复核、正式源替换与构包、正式 CAS 提交 |
 | 旧包/旧 token/版本不匹配 | 普通入口拒绝；离线 v3 重复拒绝/安装态 no-op，未知版本和失败不改原件 | 无新增兼容入口；正式客户端版本记录随迁移回执补齐 |
+
+
+### 正式迁移的具体候选与 PR
+
+实现提交 `75324661` 已推送，审阅入口为 [PR #30](https://qzq.zone/gitea/QZQ/z-pet/pulls/30)（base `dev`）。PR 明示 5 个稳定 suite ID、4 个当前源版本、备份与候选摘要、旧客户端后果、停机复核与完整恢复步骤；保持 WIP，等待维护者确认后才执行正式迁移/合并。
+
+四份作者源各有可重放的 v3 authoring → canonical archive 构包命令，已真实执行并校验所有素材字节，已有输出明确拒绝。私有计划逐一列出原路径/预期旧 hash、候选路径/hash、新 authoring 目录和 producer 的限定退役范围；鲸鱼娘两个当前同摘要副本作为一个逻辑成品同步处理。旧多用途脚本不整体删除，也不影响其他角色。计划 SHA-256：`7431e5c5200edb6cd57786699d11dda12e437e761d2b341d51eb5ce2bac4c425`；此清单只是可审阅提案，未执行正式源替换。
+
+
+### 隔离原生 WebView 观察与剩余限制
+
+在已推送提交 `75324661` 的隔离 identifier / AppLocalData 上，通过真实 native bootstrap、安装 importer、repository CAS 和 `mountMainPetView` 完成默认宠 → 四足猫切换。导入 revision 1，切换 revision 2；窗口保持原有透明无边框配置。URL 为 `http://127.0.0.1:1456/local/qa/zp0167-cat/native/observer.html?observerPort=1457`，viewport `392×512`、DPR 2、outerSize `784×1024` 物理像素，AppleWebKit 605.1.15；document scroll `392×512`，未观察到页面溢出。本轮没有产品 UI 代码改动，此原生观察不替代上轮三档控制台验收。
+
+保留原包 scheduler `20000ms ± 2000ms`，约 97 秒观测到 `stretching → idle → rolling → idle → grooming → idle → tail-swish → idle`。四组可见面图片均 complete、自然宽 1024，模板为 `sleepy-float` / loop；组时长在配置与既有 jitter 范围内，轮内未紧邻重复。默认先加载、真实导入、真实切换、四组覆盖、回 idle、无立即重复、native visible 七项检查均通过。
+
+**完整视觉验收尚未通过。** 宿主负责截图的进程没有屏幕录制授权，窗口和全屏采集均失败，未取得原生截图进行肉眼审阅；总回执为 `ok: false`，不能只凭 DOM 或图片加载成功将该项勾完。本轮不修改系统授权。后续需在已授权的 GUI 会话或由维护者亲眼复核实际窗口；正式迁移后的重启、各角色抽样播放与实际 AI 行为也仍需验收。
+
+原始 report / metadata / 清理回执留在忽略的私有 QA 目录，未上传公共存储。采集后本次 app / CLI / Vite / observer 进程均退出，宿主仓库恢复原提交与干净工作区，正式 state 三文件前后 SHA-256 一致。运行中的本机正式安装 state 也再次只读核对，仍与 revision 133 候选备份一致；正式停机时必须重新检查。

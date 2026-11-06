@@ -78,7 +78,7 @@
 ### 1. Stable Identity
 
 - `id`：动作组稳定标识
-- `behaviorState`：所属行为态或行为家族标签，例如 `idle`、`rest-*`、`feedback-*`
+- `behaviorState`：所属行为态或行为家族标签，例如 `idle`、`free-activity`、`user-feedback`
 
 其中：
 
