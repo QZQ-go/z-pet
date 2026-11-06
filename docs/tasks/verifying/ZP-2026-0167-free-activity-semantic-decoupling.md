@@ -14,7 +14,7 @@ Related: docs/draft/free-activity-role-semantics-audit.md, docs/KB/decisions/000
 
 ## 当前交接摘要
 
-截至 2026-11-06：A/B/C/D 的配套实现已完成。E 已完成正式安装 5 套组与源包的只读盘点、206 文件专用候选备份读回、离线工具及源包隔离转换；安装态升级与恢复在完整隔离副本上验证。当前 3 个源包加香奈美已准备 v3 authoring 目录及重构包；历史流萤/甘雨 1.1.2 的旧人格字段不作为当前源替换。长期规范已回填，工具要求显式范围、拒绝当前读取器会丢字段的输入，失败不覆盖原件。正式应用仍在运行，正式数据和作者源没有写入；下一步是在 PR 审阅具体范围和恢复步骤，维护者确认后停机复核、正式迁移并重启读回。实际迁移前不能勾完 E 或移入 `done/`。盘点证据见[升级报告](../../material/reports/free-activity-upgrade-inventory-2026-11-06.md)，执行边界见[离线升级流程](../../ops/free-activity-upgrade.md)。
+截至 2026-11-06：A/B/C/D 配套实现与 E 的正式数据升级均已落地。维护者本轮明确要求取消 PR、直接合入 `dev`，并授权正式数据写入；PR #30 已关闭，实现提交 `0f0bb8b2` 已合入并推送 `dev`。停机后的完整备份与已审阅快照一致，5 套安装态完成 revision 133 → 134 的离线 reference-engine CAS，17 个自由活动组升级，last-good 保存旧 canonical；5 套导出 canonical、独立全字段/资产审计通过。4 个当前作者源目录、4 个逻辑成品的 5 份副本和限定 producer 入口同步升级并独立读回。日常开发实例已重启，原生启动记录到 `window-ready`，磁盘读回仍为同一 revision 134。任务保留 `verifying/`：隔离原生播放链已有 DOM 证据，但原生截图肉眼审阅与正式客户端的实际切宠/AI 联动验收尚未覆盖，不能把进程启动或静态读回当成这部分验收。已获授权的迁移无需再次确认。证据见[升级报告](../../material/reports/free-activity-upgrade-inventory-2026-11-06.md)和文末正式回执。
 
 [调查报告](../../draft/free-activity-role-semantics-audit.md) 保存代码证据与 Vite SSR 复现。本任务是实施进度和验收的唯一主记录，调查报告保留调查时快照。
 
@@ -120,10 +120,10 @@ Related: docs/draft/free-activity-role-semantics-audit.md, docs/KB/decisions/000
 依赖：A–D 和两仓配套组件已具备。
 
 - [x] dry-run 只读盘点在用安装套组、打包源/作者工程和引用关系，列出待改字段；不按名字猜测在用范围，不修改已退役数据。
-- [ ] 按 [ADR 0009](../../KB/decisions/0009-no-legacy-data-compatibility.md) 先备份并抽样读回/校验结构和素材；在隔离副本完成升级后再执行已明确范围的实际迁移。无可验证备份则不写在用数据。
-- [ ] 保留 group/material/asset ID、路由目标、组数、作者名/描述、显式配置及 persona/lore；将旧自由活动 slot/mode 引用转换为新目标，盘点自有模板 baseSlot、隐式默认动效、时长覆盖、gallery 和 provenance。
+- [x] 按 [ADR 0009](../../KB/decisions/0009-no-legacy-data-compatibility.md) 先备份并抽样读回/校验结构和素材；在隔离副本完成升级后再执行已明确范围的实际迁移。无可验证备份则不写在用数据。
+- [x] 保留 group/material/asset ID、路由目标、组数、作者名/描述、显式配置及 persona/lore；将旧自由活动 slot/mode 引用转换为新目标，盘点自有模板 baseSlot、隐式默认动效、时长覆盖、gallery 和 provenance。
 - [x] 仅凭可靠来源/版本识别系统默认名；作者恰好同名或来源不明时保留并提示手动改名，不按字符串全局覆盖。真实图片文件名不属于业务协议，不强制重命名。
-- [ ] 安装态与在用源包一起升级；源包重新构建并 canonical 校验，再重启/重开读回确认素材、内容、路由和模板。失败从验证过的成套备份恢复，不让旧客户端回写充当回滚。
+- [x] 安装态与在用源包一起升级；源包重新构建并 canonical 校验，再重启/重开读回确认素材、内容、路由和模板。失败从验证过的成套备份恢复，不让旧客户端回写充当回滚。
 - [x] 离线工具按明确输入版本执行，已升级数据明确 no-op 或拒绝重复变更；失败不覆盖原件。普通 importer 不暗藏兼容转换。文档和 PR 明示旧客户端后果，不维护双写/镜像/旧格式导出。
 - [ ] 完成下方矩阵，回填长期规范，记录两仓提交与验收证据；实现与自动回归后进入 `verifying/`，真实链路与回填完成后才进入 `done/`。
 
@@ -271,3 +271,26 @@ C 剩余项的验收方式：用一只**从零制作的四足橘白猫**走完�
 **完整视觉验收尚未通过。** 宿主负责截图的进程没有屏幕录制授权，窗口和全屏采集均失败，未取得原生截图进行肉眼审阅；总回执为 `ok: false`，不能只凭 DOM 或图片加载成功将该项勾完。本轮不修改系统授权。后续需在已授权的 GUI 会话或由维护者亲眼复核实际窗口；正式迁移后的重启、各角色抽样播放与实际 AI 行为也仍需验收。
 
 原始 report / metadata / 清理回执留在忽略的私有 QA 目录，未上传公共存储。采集后本次 app / CLI / Vite / observer 进程均退出，宿主仓库恢复原提交与干净工作区，正式 state 三文件前后 SHA-256 一致。运行中的本机正式安装 state 也再次只读核对，仍与 revision 133 候选备份一致；正式停机时必须重新检查。
+
+
+## 2026-11-06 维护者授权与正式迁移回执
+
+维护者原文：“不用开pr，直接合到dev就可以，pr可以取消；然后正式数据你去修改吧”。该明确指令覆盖本任务先前等待 PR 确认的执行方式；本轮没有再申请迁移权限。PR #30 已关闭，`dev` fast-forward 到 `0f0bb8b2` 并推送；没有操作 `main`、发布、权限或凭据。
+
+1. 停止确认属于正式工作区的日常开发实例及其 CLI/Vite 进程组。在新停机备份中重新复制 state 和完整 pet-images，4 个 state 文件及索引 + 156 图片全部与已审阅快照一致。独立 Agent 再验 206 个原登记文件摘要和全部图片解码。原候选备份保持可恢复，额外源/producer 恢复集单独记录。
+2. 显式 5 suite ID、revision 133、输入与候选 SHA gate 通过后，写前保存准备回执。正式提交采用与现有 offline importer 一致的 **stopped-instance TS reference-engine CAS**（`PreferencesRepositoryEngine(kind=test-fake)`），不是 Rust native IPC 事务；应用在写入期间全停，维护 socket 阻止普通重启，每次原子替换前核对 state/资产摘要，文件以 0600 写入。三项隔离演练已覆盖成功、提交后精确恢复和外部变化时拒绝覆盖。
+3. 正式 operation ID 为 `zp0167-e-approved-installed-r133`，revision/watermark 均推进到 134；canonical SHA-256 `04a3f71d2bd8cabb2f520cc623bdf718cd0dd02763072d0b950f5e43b22bb7fe`。last-good 与 revision 133 原 canonical 字节完全一致，历史 migration/receipts 保留，仅追加本次回执。提交前后 5 份生产导出包分别 canonical，通过且包 SHA 相同。
+4. 独立审计不调用转换器，从旧 Git 默认事实推导预期后比较整个 preferences：5 套共 67 组、75 materials、100 user asset 身份不变，17 个旧 null 动效选择显式固定；名称/描述、persona/lore、gallery、provenance、routes/profile、时长/回落/触发全部保真。旧协议 slot 残留 0，不透明组/素材 ID 保留。索引及 156 图片逐字节不变并再次完整解码。实际 5 套没有 owned template 样本，自有模板覆盖仍来自工具回归测试，不能声称正式数据实测了该分支。
+5. 已将流萤 1.1.4、甘雨 1.1.4、鲸鱼娘 1.5.0、香奈美 0.1.0 的 4 个 canonical v3 authoring 候选提升到稳定作者源，重构并替换 5 份当前成品（鲸鱼娘两份同字节副本）。独立读回 97 个角色素材及完整作者 manifest；稳定构包 helper 已放入私人生产工具目录，不依赖 QA 临时路径。通用工具只退役这四角色的旧 v2 入口，其他角色/配置行为保留；35 项入口、重构、防覆盖、语法和私有 skill 校验通过。没有重新导入安装态，也没有升级退役历史包。
+6. 正常重启日常 `npm run tauri dev`，原生新进程记录 `process-start → instance-acquired → app-setup → window-ready`。数分钟后文件读回仍为同一 canonical SHA/revision 134，5 套组数 13/13/17/7/17、自由组数 4/4/4/2/3，当前选中小 Z 不变。这里只证明原生启动及持久化稳定；没有以此声称已完成五角色 GUI 切换或实际 AI 请求。
+
+完整停机备份、正式 prepare/commit/success 回执、恢复演练、源/producer 哈希链与独立审计均保存在本机忽略目录，至少保留至剩余实际验收结束并接受恢复点；未上传公共存储。正式运行状态恢复，未留下迁移锁或维护 socket。原生截图仍受既有系统授权限制；本机开发 binary 无可绑定的原生 UI 自动化 app 目标，未误开同 identifier 的旧安装 app，未扩大系统授权或改用旧客户端回写。
+
+### E 验收矩阵正式迁移增量
+
+| 验收项 | 本轮结果 | 剩余 |
+| --- | --- | --- |
+| 在用安装态与源同步 | 5 套 revision134 全字段/素材审计，4 稳定作者源与 5 成品完成并 canonical | 正式 GUI 五角色抽样切换/播放 |
+| 备份与失败恢复 | 停机备份独立验证；提交后故障精确恢复演练、外部改动拒绝覆盖 | 备份继续保留 |
+| 重启持久化 | 当前原生客户端启动到 window-ready，revision134/SHA 保持稳定 | 原生截图肉眼审阅、实际 AI 与自动行为交错 |
+| 合入与授权 | 维护者指定直接 `dev`，实现已推送，PR30 关闭 | 无重复审批；剩余验证通过后才进入 done |
