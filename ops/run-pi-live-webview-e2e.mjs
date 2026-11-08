@@ -131,9 +131,9 @@ export function createPiLiveDiagnosticChecks(diagnostics, expected) {
 	const connectionTest = diagnostics.connectionTests.at(-1);
 	const checks = [
 		check("diagnostics:single-connection-probe", diagnostics.connectionTests.length === expected.probe, expected.probe, diagnostics.connectionTests.length),
-		check("diagnostics:connection-probe-succeeded", connectionTest?.result === "success" && !connectionTest?.errorKind,
+		check("diagnostics:connection-probe-succeeded", expected.probe === 0 || connectionTest?.result === "success" && !connectionTest?.errorKind,
 			"success", `${connectionTest?.result ?? "missing"}:${connectionTest?.errorKind ?? "none"}`),
-		check("diagnostics:connection-probe-preset-and-endpoint", connectionTest?.servicePresetId === "opencode-go"
+		check("diagnostics:connection-probe-preset-and-endpoint", expected.probe === 0 || connectionTest?.servicePresetId === "opencode-go"
 			&& connectionTest?.endpointKind === "chat-completions" && connectionTest?.apiFormat === "openai-chat-completions",
 		true, `${connectionTest?.servicePresetId ?? "missing"}:${connectionTest?.endpointKind ?? "missing"}`),
 		check("diagnostics:exact-probe-request-count", probeRequests.length === expected.probe, expected.probe, probeRequests.length),
@@ -152,6 +152,7 @@ export function createPiLiveDiagnosticChecks(diagnostics, expected) {
 		["chat", chatRequests, ["request-start", "backend-selected", "worker-started", "completed", "request-end"]],
 		["title", titleRequests, ["request-start", "backend-selected", "worker-started", "completed", "request-end"]],
 	]) {
+    if (label === "probe" && expected.probe === 0) continue;
 		checks.push(check(`diagnostics:${label}-request-identity`, requests.length > 0 && requests.every((request) =>
 			request.modelId === expected.model && request.providerId === "openai-compatible"), true,
 		requests.map((request) => `${request.providerId ?? "missing"}/${request.modelId ?? "missing"}`).join(",")));
@@ -397,7 +398,7 @@ export async function main() {
 		const diagnosticsDatabase = join(appData.local, "diagnostics", "diagnostics.sqlite");
 		report.checks.push(check("storage:low-sensitivity-diagnostics-present", existsSync(diagnosticsDatabase), true));
 		report.diagnostics = readLiveAcceptanceDiagnostics(diagnosticsDatabase);
-		report.checks.push(...createPiLiveDiagnosticChecks(report.diagnostics, { ...(options.memory ? { probe: 1, chat: 6, title: 2 } : PI_LIVE_EXPECTED_REQUESTS), model: options.model }));
+		report.checks.push(...createPiLiveDiagnosticChecks(report.diagnostics, { ...(options.memory ? { probe: 0, chat: 6, title: 2 } : PI_LIVE_EXPECTED_REQUESTS), model: options.model }));
         if (options.memory) {
             const suiteId = report.actions.find((entry) => entry.action === "pi-live-run")?.result?.facts?.suiteId;
             const contentPath = typeof suiteId === "string" ? join(appData.roaming, "assistant", createHash("sha256").update(suiteId).digest("hex"), "context", "MEMORY.md") : "";

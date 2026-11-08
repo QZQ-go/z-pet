@@ -216,3 +216,12 @@ describe("Pi memory live acceptance mode", () => {
     } finally { rmSync(directory, { recursive: true, force: true }); }
   });
 });
+
+
+it("validates memory samples without the unrelated 16-token connection probe", () => {
+  const { directory, diagnostics } = liveDiagnostics();
+  try {
+    const requests = diagnostics.requests.filter((request) => request.messageId);
+    expect(createPiLiveDiagnosticChecks({ ...diagnostics, requests, connectionTests: [] }, { probe: 0, chat: 1, title: 1, model: MODEL }).every((entry) => entry.ok)).toBe(true);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});

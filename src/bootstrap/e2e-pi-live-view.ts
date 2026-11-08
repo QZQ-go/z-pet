@@ -177,6 +177,7 @@ export async function runPiLiveWebviewE2e(
 
 		if (action === 'pi-live-run') {
 			equal('probe:still-unverified-before-run', 0, saved.modelTests?.length ?? 0);
+			if (params.get('liveMemory') !== '1') {
 			click(root, '[data-ai-model-action="test"]');
 			const probed = await until(
 				() => savedService(store),
@@ -185,6 +186,7 @@ export async function runPiLiveWebviewE2e(
 			);
 			await until(() => root.querySelector<HTMLButtonElement>('[data-ai-model-action="test"]')?.disabled, (value) => value === false, 'probe idle');
 			equal('probe:one-successful-record', 1, probed?.modelTests?.filter((test) => test.ok && test.modelId === model).length ?? 0);
+      }
 			const defaultSelect = control<HTMLSelectElement>(root, '[data-ai-default-chat-model-select]');
 			defaultSelect.value = JSON.stringify({ configurationId: saved.id, modelId: model });
 			defaultSelect.dispatchEvent(new Event('change', { bubbles: true }));
@@ -197,7 +199,7 @@ export async function runPiLiveWebviewE2e(
 			await store.flush?.();
 			equal('title:explicit-model-selection', model, store.getTitleTaskModel()?.modelId ?? '');
 		} else if (action === 'pi-live-reopen') {
-			equal('reopen:probe-record-persisted', true, saved.modelTests?.some((test) => test.modelId === model && test.ok) ?? false);
+			if (params.get('liveMemory') !== '1') equal('reopen:probe-record-persisted', true, saved.modelTests?.some((test) => test.modelId === model && test.ok) ?? false);
 			equal('reopen:title-model-persisted', model, store.getTitleTaskModel()?.modelId ?? '');
 		} else if (action !== 'pi-live-save') {
 			throw new Error('Unknown Pi live acceptance phase');
