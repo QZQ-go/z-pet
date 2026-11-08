@@ -299,6 +299,11 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
               ? "配置在导入期间发生变化，请重新导入。"
               : "偏好设置保存失败，请检查存储空间后重试。");
           }
+          if (memories.length && outcome.status === "unchanged") {
+            // Fresh restore identities must be published by this commit. An
+            // unchanged result cannot prove that staged private data has an owner.
+            throw new BackupError("私人记忆所属桌宠未能提交，本次恢复已撤回，请重新导入。");
+          }
           if (outcome.status === "committed") {
             preferencesWritten = true;
             committedRevision = outcome.committedRevision;

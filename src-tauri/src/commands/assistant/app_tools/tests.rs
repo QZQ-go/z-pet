@@ -2892,3 +2892,53 @@ async fn memory_tool_round_trip_conflict_cancel_switch_delete_and_private_audit(
         .await;
     assert!(matches!(deleted, Err(error) if error["code"] == "suite-removed"));
 }
+
+#[test]
+fn late_cancel_after_memory_commit_keeps_success_revision_and_count_in_audit() {
+    let fixture = TaskFixture::new("memory-late-cancel-audit", "记住合成事实");
+    let before =
+        super::super::memory::read_for_suite(&fixture.root, &fixture.preferences_root, "pet-1")
+            .unwrap();
+    let committed = super::super::memory::apply_for_suite(
+        &fixture.root,
+        &fixture.preferences_root,
+        "pet-1",
+        before.revision,
+        super::super::memory::MemoryOperation::Add {
+            content: "private-memory-late-cancel-marker".into(),
+        },
+        || true,
+    )
+    .unwrap();
+    let parsed = ParsedAppTool::new("memory", &json!({"operation": "add", "expectedRevision": before.revision, "content": "private-memory-late-cancel-marker"})).unwrap();
+    let actual = json!({"ok": true, "code": "ok", "content": committed.content, "revision": committed.revision, "used": committed.used, "limit": 4000});
+    let returned = record_local_completion(
+        &fixture.state(),
+        "memory-late-cancel-audit",
+        "memory",
+        "operation-late-commit",
+        &parsed.audit_context(),
+        actual,
+        true,
+    );
+    assert_eq!(returned, fail("cancelled"));
+    let snapshot = fixture.snapshot_value();
+    let last = snapshot["tasks"][0]["operations"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap();
+    assert_eq!(last["ok"], true);
+    assert_eq!(last["code"], "ok");
+    assert_eq!(last["summary"]["memoryOperation"], "add");
+    assert_eq!(last["summary"]["memoryRevision"], committed.revision);
+    assert_eq!(last["summary"]["itemCount"], committed.used);
+    assert!(!snapshot
+        .to_string()
+        .contains("private-memory-late-cancel-marker"));
+    let disk =
+        super::super::memory::read_for_suite(&fixture.root, &fixture.preferences_root, "pet-1")
+            .unwrap();
+    assert_eq!(disk.revision, committed.revision);
+    assert_eq!(disk.content, "private-memory-late-cancel-marker");
+}

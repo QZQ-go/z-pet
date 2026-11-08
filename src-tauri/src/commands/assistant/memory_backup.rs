@@ -28,7 +28,7 @@ fn stage(root: &Path, local_root: &Path, transaction_id: &str, entries: Vec<Rest
     let _lifecycle = crate::commands::suite_lifecycle::read_guard();
     let _restore = RESTORE_LOCK.lock().map_err(|_| "memory-restore-unavailable")?;
     let store = ImportTransactionStore::new(local_root);
-    let transaction = store.find(transaction_id).ok_or("memory-restore-transaction-missing")?;
+    let transaction = store.find_checked(transaction_id).map_err(|_| "memory-restore-journal-unreadable")?.ok_or("memory-restore-transaction-missing")?;
     if transaction.kind != "backup-restore" || transaction.operation_id != format!("import:{transaction_id}")
         || entries.is_empty() || entries.len() > 100 {
         return Err("memory-restore-invalid-transaction".into());
@@ -58,7 +58,7 @@ fn stage(root: &Path, local_root: &Path, transaction_id: &str, entries: Vec<Rest
 fn finish_at(root: &Path, local_root: &Path, store: &ImportTransactionStore, transaction_id: &str, rollback: bool) -> Result<(), String> {
     let _lifecycle = crate::commands::suite_lifecycle::read_guard();
     let _restore = RESTORE_LOCK.lock().map_err(|_| "memory-restore-unavailable")?;
-    let Some(transaction) = store.find(transaction_id) else { return Ok(()) };
+    let Some(transaction) = store.find_checked(transaction_id).map_err(|_| "memory-restore-journal-unreadable")? else { return Ok(()) };
     if transaction.memory_entries.is_empty() {
         return store.finish(transaction_id).map_err(|_| "memory-restore-journal-failure".into());
     }
@@ -188,4 +188,25 @@ mod tests {
             assert!(imports.find(TXN).unwrap().memory_entries.is_empty());
         }
     }
+    #[test]
+    fn corrupt_or_unreadable_journal_never_reports_finalization_success() {
+        for published in [false,true] {
+            let directory=tempfile::tempdir().unwrap();let root=directory.path().canonicalize().unwrap();let imports=setup(&root);
+            write(&root,"private staged body");if published{publish(&root)}
+            let path=root.join(format!("state/imports/{TXN}.json"));
+            let original=std::fs::read(&path).unwrap();
+            std::fs::write(&path,b"broken journal").unwrap();
+            assert_eq!(finish_at(&root,&root,&imports,TXN,false).unwrap_err(),"memory-restore-journal-unreadable");
+            assert_eq!(memory::read_snapshot(&root,OWNER).unwrap().content,"private staged body");
+            assert_eq!(std::fs::read(&path).unwrap(),b"broken journal");
+            std::fs::remove_file(&path).unwrap();std::fs::create_dir(&path).unwrap();
+            assert_eq!(finish_at(&root,&root,&imports,TXN,false).unwrap_err(),"memory-restore-journal-unreadable");
+            assert!(path.is_dir());assert_eq!(memory::read_snapshot(&root,OWNER).unwrap().content,"private staged body");
+            std::fs::remove_dir(&path).unwrap();std::fs::write(&path,&original).unwrap();
+            finish_at(&root,&root,&imports,TXN,false).unwrap();
+            assert_eq!(memory::read_snapshot(&root,OWNER).unwrap().initialized,published);
+            finish_at(&root,&root,&imports,TXN,false).unwrap();
+        }
+    }
+
 }

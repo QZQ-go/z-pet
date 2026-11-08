@@ -180,6 +180,20 @@ describe("private companion memory backup", () => {
       expect(loadPetPreferences(target.storage).suiteLibrary.suites).toHaveLength(2);
     } finally { invokeMock.mockImplementation(async () => undefined); }
   });
+
+  it("does not report restored private memory when the fresh suite preferences commit was unchanged", async () => {
+    const source = await sourceWithMemory("合成事实");
+    const target = fixture(); target.archive = source.archive;
+    const base = loadPetPreferences(target.storage);
+    const service = createBackupService({
+      preferencesPort: { readSnapshot: () => ({ preferences: base, revision: 0 }), getRevision: () => 0,
+        reload: async () => undefined, replacePreferences: async () => ({ status: 'unchanged', snapshot: base }) },
+      aiSettingsStore: target.aiStore, assetDriver: target.driver,
+      memory: { read: vi.fn(), stage: vi.fn(async () => undefined) }, open: async () => target.archive, save: async () => 'saved',
+    });
+    await expect(service.importBackup((await service.openBackup())!)).rejects.toThrow("所属桌宠未能提交");
+    expect(loadPetPreferences(target.storage).suiteLibrary.suites).toHaveLength(1);
+  });
 });
 
 describe("application backup", () => {

@@ -151,7 +151,7 @@ export async function runPiLiveWebviewE2e(
 				baseURL,
 				modelId: model,
 				modelIds: [model],
-				models: [{ id: model, enabled: true, source: 'manual' }],
+				models: [{ id: model, enabled: true, source: 'manual', ...(params.get('liveMemory') === '1' ? { supportsToolCalls: true, supportsVision: true } : {}) }],
 				credentialRef: credentialRef as `ai-connection:${string}`,
 			});
 			await store.flush?.();

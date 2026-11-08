@@ -229,6 +229,24 @@ impl ImportTransactionStore {
         serde_json::from_str(&raw).ok()
     }
 
+    /// Missing is idempotent; unreadable/corrupt recovery evidence is not missing.
+    /// Private-memory finalization must preserve the scene on an unknown result.
+    pub(crate) fn find_checked(&self, transaction_id: &str) -> Result<Option<ImportTransaction>, ()> {
+        let path = self.transaction_path(transaction_id).ok_or(())?;
+        let name = path.file_name().ok_or(())?;
+        let pinned = match crate::commands::assistant::PinnedTextResource::prepare(
+            &self.directory, std::path::Path::new(name),
+        ) {
+            Ok(pinned) => pinned,
+            Err("not-found") => return Ok(None),
+            Err(_) => return Err(()),
+        };
+        let raw = pinned.read(16 * 1024 * 1024).map_err(|_| ())?;
+        let transaction: ImportTransaction = serde_json::from_slice(&raw).map_err(|_| ())?;
+        if transaction.transaction_id != transaction_id { return Err(()) }
+        Ok(Some(transaction))
+    }
+
     /// Memory intent must be durable before creating any unpublished MEMORY.md.
     pub(crate) fn stage_memory(&self, transaction_id: &str, entries: Vec<ImportMemoryEntry>) -> Result<(), ()> {
         let _lock = IMPORTS_LOCK.lock().map_err(|_| ())?;

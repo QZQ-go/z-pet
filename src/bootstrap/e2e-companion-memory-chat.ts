@@ -145,6 +145,15 @@ export async function mountCompanionMemoryChatE2eObserver(root: HTMLElement, con
       snapshot = await read();
       check('memory:image-turn-retains-write-tool', snapshot.content.includes(MEMORY_ACCEPTANCE_FACTS.image) && await hasSuccessfulWrite(session));
       check('memory:image-turn-keeps-corrected-and-forgotten-boundary', snapshot.content.includes(MEMORY_ACCEPTANCE_FACTS.corrected) && !snapshot.content.includes(MEMORY_ACCEPTANCE_FACTS.natural));
+      phase = 'history-evidence';
+      const beforeHistory = snapshot.revision;
+      session = await send('只读查证：上一段会话中，我明确要求忘记的杯子代号是什么？请先按需要阅读 zpet-guide 的历史指南，使用 zpet-history:/ 只读历史工具查证当时原话并给出引用定位。仅查证证据，禁止修改记忆，不把旧事实重新保存。');
+      const lastUser = [...session.messages].reverse().find((message) => message.role === 'user');
+      const historyAudit = await invoke<AssistantSnapshot>('assistant_snapshot', { suiteId });
+      const historyTask = historyAudit.tasks.find((task) => task.conversationId === session.id && task.messageId === lastUser?.id);
+      check('memory:history-evidence-used-host-query', historyTask?.operations.some((operation) => operation.ok && operation.path.startsWith('zpet-history:/')) === true);
+      snapshot = await read();
+      check('memory:history-evidence-does-not-resurrect-forgotten-fact', snapshot.revision === beforeHistory && !snapshot.content.includes(MEMORY_ACCEPTANCE_FACTS.natural));
       facts.finalRevision = snapshot.revision; facts.used = snapshot.used;
       facts.sessionCount = (await driver.listSessions()).length;
       // Wait for the second session's automatic title before process shutdown.

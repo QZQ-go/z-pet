@@ -2166,18 +2166,14 @@ impl PreparedAppOperation {
                     );
                     return fail("suite-removed");
                 }
-                let result = if stopped() {
-                    fail("cancelled")
-                } else {
-                    actual_result
-                };
-                return record_app_result(
+                return record_local_completion(
                     &state,
                     &task_id,
                     &tool,
                     &operation_id,
                     &audit_context,
-                    result,
+                    actual_result,
+                    stopped(),
                 );
             }
             AppToolPlan::Host { receiver, .. } => {
@@ -2229,6 +2225,42 @@ impl PreparedAppOperation {
             }
         }
     }
+}
+
+/// Cancellation after the durable memory commit cannot undo that write. Keep
+/// the actual success in the private audit, while refusing further model work.
+fn record_local_completion(
+    state: &super::Shared,
+    task_id: &str,
+    tool: &str,
+    operation_id: &str,
+    audit_context: &AppAuditContext,
+    actual_result: Value,
+    stopped: bool,
+) -> Value {
+    if stopped && tool == "memory" && actual_result["ok"] == true {
+        let _ = record_app_result(
+            state,
+            task_id,
+            tool,
+            operation_id,
+            audit_context,
+            actual_result,
+        );
+        return fail("cancelled");
+    }
+    record_app_result(
+        state,
+        task_id,
+        tool,
+        operation_id,
+        audit_context,
+        if stopped {
+            fail("cancelled")
+        } else {
+            actual_result
+        },
+    )
 }
 
 fn record_app_result(

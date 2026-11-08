@@ -398,7 +398,7 @@ export async function main() {
 		const diagnosticsDatabase = join(appData.local, "diagnostics", "diagnostics.sqlite");
 		report.checks.push(check("storage:low-sensitivity-diagnostics-present", existsSync(diagnosticsDatabase), true));
 		report.diagnostics = readLiveAcceptanceDiagnostics(diagnosticsDatabase);
-		report.checks.push(...createPiLiveDiagnosticChecks(report.diagnostics, { ...(options.memory ? { probe: 0, chat: 6, title: 2 } : PI_LIVE_EXPECTED_REQUESTS), model: options.model }));
+		report.checks.push(...createPiLiveDiagnosticChecks(report.diagnostics, { ...(options.memory ? { probe: 0, chat: 7, title: 2 } : PI_LIVE_EXPECTED_REQUESTS), model: options.model }));
         if (options.memory) {
             const suiteId = report.actions.find((entry) => entry.action === "pi-live-run")?.result?.facts?.suiteId;
             const contentPath = typeof suiteId === "string" ? join(appData.roaming, "assistant", createHash("sha256").update(suiteId).digest("hex"), "context", "MEMORY.md") : "";
@@ -453,7 +453,7 @@ function buildEnvironment(home, action, resultFile, options, key) {
 		ZPET_PI_LIVE_CREDENTIAL_REF: ACCEPTANCE_CREDENTIAL_REF,
 		ZPET_PI_LIVE_MEMORY: options.memory ? "1" : "",
 		ZPET_E2E_EXIT: "1", ZPET_E2E_RESULT_FILE: resultFile, ZPET_CHAT_DIAGNOSTICS: options.memory ? "off" : "detailed",
-		ZPET_PI_PET_FEEDBACK: "", ZPET_PI_FILE_TOOLS: "",
+		ZPET_PI_PET_FEEDBACK: "", ZPET_PI_FILE_TOOLS: options.memory ? "1" : "",
 		VITE_ZPET_NATIVE_SURFACE_SPIKE: "", VITE_ZPET_DCOMP_PERSIST: "", VITE_ZPET_DCOMP_FLIP_SMOKE: "",
 		ZPET_DCOMP_SOLID_SMOKE: "", ZPET_DCOMP_FLIP_SMOKE: "",
 	};

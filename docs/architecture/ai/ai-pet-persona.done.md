@@ -91,7 +91,7 @@ Persona assembly、suite export、runtime event、日志和控制台普通状态
 - identity brief：一句或一小段描述这只桌宠是谁（`identity.shortDescription`）；
 - 性格与相处：`soul.personality`（一段稳定、可观察的默认行为正文，可分段）与 `soul.relationshipToUser`；
 - 说话方式：`speechStyle.tone`（口头禅可写在这段描述里）与 `speechStyle.exampleLines`（一行一句的声音样本）；
-- non-sensitive memory / preference summary：用户明确允许保存的轻量偏好摘要。
+- private memory / preferences：独立于可分享人格的私人偏好、长期约定与共同事实。
 
 这些输入与上游字段一一对应：一个输入只写一个字段，保存不再把多层字段拼成一段文本再反推。所有字段都保留长度/条数上限，编辑面在超限时拒绝保存并就地报错，`sanitizePetAiPersona` 的截断只作为导入与历史数据的最后防线。
 
@@ -168,7 +168,7 @@ Persona 注入必须有长度预算和内容清理。
 - 超长 persona 字段应在保存或 assembly 时裁剪；
 - 明显包含 API key、token、URL credential 或本机私有路径的内容不得进入可分享 persona；
 - 导入外部 persona 时必须 sanitize schema version、字段长度和未知字段；来自 `.zpet` / manifest 的 persona 默认不应直接成为可信 system prompt，除非用户或受控导入流程显式确认；
-- 每轮 system 装配按固定顺序分块：人格（含宿主规则）、lore、Skill index、显式 `$name` guide。必要块与当前请求整块保留或返回显式超限结果（本轮不发送模型），可选块按剩余空间整块保留或整块丢弃，不做整串 `slice`（[ZP-2026-0149.1](../../tasks/done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)）。装配统计标注 `budgetScope: frontend-initial-request`，不包含 Pi 追加的能力说明、动态上下文、工具 schema 与后续工具结果。
+- 每轮 system 装配按固定顺序分块：人格（含宿主规则）、私人 memory、lore、Skill index、显式 `$name` guide。必要块与当前请求整块保留或返回显式超限结果（本轮不发送模型），可选块按剩余空间整块保留或整块丢弃，不做整串 `slice`（[ZP-2026-0149.1](../../tasks/done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)）。装配统计标注 `budgetScope: frontend-initial-request`，不包含 Pi 追加的能力说明、动态上下文、工具 schema 与后续工具结果。
 
 如果未来支持 OpenClaw 风格 `SOUL.md` 导入，应先转换为 `PetAiPersona` 或高级 persona profile，再进入同一套预算与 sanitize 流程。
 
@@ -233,7 +233,7 @@ PetAiPersona
 - `src/state/pet-preferences.ts`：suite persona 的 sanitize、active suite projection、导出和导入信任边界；`trustImportedPersona` 受控信任附加时通过 `createPortablePetAiPersona` 剥离 `memorySummary`；
 - `src/state/pet-preferences-service.ts`：`setActiveSuitePersona` 和 suite copy/create 时的 persona 克隆；
 - `src/console/app.ts`：桌宠属性面板的轻量 persona 编辑入口，保存到当前 active suite；
-- `src/console/persona.ts`、`src/console/traits-panel.ts`：默认控制台按 5 块 / 8 个输入暴露名称、头像、身份简介、性格、与用户的关系、语气、示例台词和非敏感记忆，每个输入只写一个字段；属性页采用字段级就地编辑，读值与编辑器位于同一属性行，只展开当前字段，输入沿用自动保存与 IME 保护，页头展示保存状态；性格是单个多行自由文本 textarea（Enter 只换行，不显示条数或每条字数，只有一个 `PET_AI_PERSONA_LIMITS.personality` 总长度上限，UI 与 sanitize 同按 UTF-16 code unit 计量），读态保留段落换行并按行数截断显示，草稿不再按行或分号解析成条目；各框用一句引导问句作空态提示，不把属性页变成常驻问卷；示例台词是唯一的多输入字段，在说话方式块内常驻展开、逐条行内编辑（读态一行一条、点击进入该条；编辑态一条一个单行输入，行尾删除、底部添加与条数计数，Enter 新建、空行 Backspace 删行、粘贴多行按行拆分），不折叠成 disclosure（ZP-2026-0157），行输入 join 成一行一句的草稿后覆写 `speechStyle.exampleLines`；逐键提交在上一笔完成后才发起，避免并发提交互相冲突而丢盘；超限或保存失败保留当前草稿与错误位置（错误文案指出是第几条），只有显式放弃才回滚未保存内容（ZP-2026-0146、ZP-2026-0149）；
+- `src/console/persona.ts`、`src/console/traits-panel.ts`：默认控制台按 5 块 / 8 个输入暴露名称、头像、身份简介、性格、与用户的关系、语气、示例台词和私人记忆；人格输入只写各自字段，记忆通过独立宿主服务保存；属性页采用字段级就地编辑，读值与编辑器位于同一属性行，只展开当前字段，输入沿用自动保存与 IME 保护，页头展示保存状态；性格是单个多行自由文本 textarea（Enter 只换行，不显示条数或每条字数，只有一个 `PET_AI_PERSONA_LIMITS.personality` 总长度上限，UI 与 sanitize 同按 UTF-16 code unit 计量），读态保留段落换行并按行数截断显示，草稿不再按行或分号解析成条目；各框用一句引导问句作空态提示，不把属性页变成常驻问卷；示例台词是唯一的多输入字段，在说话方式块内常驻展开、逐条行内编辑（读态一行一条、点击进入该条；编辑态一条一个单行输入，行尾删除、底部添加与条数计数，Enter 新建、空行 Backspace 删行、粘贴多行按行拆分），不折叠成 disclosure（ZP-2026-0157），行输入 join 成一行一句的草稿后覆写 `speechStyle.exampleLines`；逐键提交在上一笔完成后才发起，避免并发提交互相冲突而丢盘；超限或保存失败保留当前草稿与错误位置（错误文案指出是第几条），只有显式放弃才回滚未保存内容（ZP-2026-0146、ZP-2026-0149）；
 - `src/suite/pet-suite-package-manifest.ts`：`.zpet` manifest 的 persona sanitize；manifest 可以保留显式 persona 字段，但默认导入路径不自动信任它；
 - `src/suite/pet-suite-package-import.ts`：`trustImportedPersona` / `trustImportedKnowledgeSkill` 仍是 bundle 导入的显式选项；导入管线本身不做信任判断，由调用方决定策略；
 - `src/suite/pet-suite-package-install-service.ts`：统一在线安装服务，在 `main` 执行器里以固定内容策略（persona 与 lore 一并导入）调用 `importPetSuitePackageBundleWithResult`，是在线导入策略的唯一落点；
@@ -284,7 +284,7 @@ PetAiPersona
 
 `src-tauri/src/commands/assistant/memory.rs` 管理 `<app_data_dir>/assistant/<suite-hash>/context/MEMORY.md`。正文唯一真源与 workspace 分离，通用文件工具不得访问。存储最多 4,000 Unicode code points，保留 Markdown 与空行、统一 CRLF；非法编码、secret、超限拒绝，绝不截断。preferences/chat 在 `app_local_data_dir`，Windows 不从 assistant 根推测其位置。
 
-正文、单调 revision、唯一 changeId、迁移标记和一次撤销前像通过有界 redo intent 恢复。intent 原子持久化为提交点，依次替换正文与元数据后删除 intent；读取先完成恢复，未知/不完整状态报错。旧摘要迁移先原子备份 canonical preferences 并读回核对，独立正文提交后才通过正常版本化 preferences 提交退役旧字段（包括顶层镜像）。清理失败明确报错并可重试，新存储始终优先，清空不复活旧值。回退旧应用不会读新正文，须先保全文件与已验证备份，不双写旧格式。
+正文、单调 revision、唯一 changeId、迁移标记和一次撤销前像通过有界 redo intent 恢复。intent 原子持久化为提交点，依次替换正文与元数据后删除 intent；读取先完成恢复，未知/不完整状态报错。旧摘要迁移先原子备份 canonical preferences 并读回核对，独立正文提交后才通过正常版本化 preferences 提交退役旧字段（包括顶层镜像）。清理失败明确报错并可重试，新存储始终优先，清空不复活旧值。旧摘要缺失时持久化 `memory-absent.json` 标记，仍返回 initialized=false，阻止过期 preferences 重新引入旧摘要，同时不把从未保存过记忆的默认宠纳入私有备份。回退旧应用不会读新正文，须先保全文件与已验证备份，不双写旧格式。
 
 `src/assistant/companion-memory.ts` 是前端窄客户端；正常完整聊天与快捷输入通过 `createDefaultPetChatAiResponder` 按捕获的 suiteId 读取最新快照，读取/迁移失败阻止本轮发送。内部 `suppressPersona` 请求不读记忆。memory 紧跟 persona，作为必要块加入既有 24,000 UTF-16 code units 初始请求预算；与当前请求无法共存即报超限，不能裁掉正文或偷偷漏注入。新会话下轮重读，当前在途快照不改。
 
