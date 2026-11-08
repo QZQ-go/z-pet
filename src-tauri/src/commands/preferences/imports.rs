@@ -145,6 +145,18 @@ impl ImportTransactionStore {
         }
         temporary.write_all(encoded.as_bytes()).map_err(|_| ())?;
         temporary.as_file().sync_all().map_err(|_| ())?;
+        #[cfg(windows)]
+        {
+            use std::os::windows::ffi::OsStrExt;
+            use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH};
+            let source: Vec<u16> = temporary.path().as_os_str().encode_wide().chain(Some(0)).collect();
+            let target: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+            if unsafe { MoveFileExW(source.as_ptr(), target.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) } == 0 {
+                return Err(());
+            }
+            drop(temporary);
+        }
+        #[cfg(not(windows))]
         temporary.persist(&path).map_err(|_| ())?;
         #[cfg(unix)]
         fs::File::open(&self.directory).and_then(|directory| directory.sync_all()).map_err(|_| ())?;
