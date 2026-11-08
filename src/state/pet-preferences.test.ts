@@ -155,7 +155,7 @@ describe("pet-preferences", () => {
 						},
 						appearanceSources: {},
 						appearanceRefs: {
-							"rest-phone": {
+							"free-activity": {
 								type: "system",
 								assetId: "default-pet/rest-phone",
 							},
@@ -165,7 +165,7 @@ describe("pet-preferences", () => {
 							{
 								id: "rest-phone",
 								stateGroupId: "free-activity",
-								visualSlot: "rest-phone",
+								visualSlot: "free-activity",
 								assetRef: {
 									type: "system",
 									assetId: "default-pet/rest-phone",
@@ -190,7 +190,7 @@ describe("pet-preferences", () => {
 										returnTarget: { type: "idle" },
 									},
 									visual: {
-										slotRef: "rest-phone",
+										slotRef: "free-activity",
 										materialPool: {
 											coverMaterialId: "mat_existing_phone",
 											materials: [
@@ -521,9 +521,15 @@ describe("pet-preferences", () => {
 
 		expect(defaultSuite.appearanceRefs).toEqual(createDefaultSystemSuiteAppearanceRefs());
 		expect(defaultSuite.galleryItems).toEqual(createDefaultSystemSuiteGalleryItems("suite-1"));
-			expect(defaultSuite.actionGroups).toMatchObject(createDefaultSystemSuiteActionGroups({
+		expect(defaultSuite.actionGroups).toMatchObject(
+			createDefaultSystemSuiteActionGroups({
 				actionGroupSettings: { 'feedback-head-pat': { durationMs: 5000, selectedAppliedActionId: 'happy-sway' } },
-			}));
+			}).map((group) =>
+					group.stateGroupId === 'free-activity'
+						? { ...group, name: '自由活动动作组', description: '属于自由活动动作池，按当前套组配置播放。' }
+						: group,
+				),
+	);
 		expect(preferences.appearanceRefs).toEqual({});
 	});
 
@@ -729,8 +735,8 @@ describe("pet-preferences", () => {
 						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						aiPersona: {
-							identity: { name: "  小火花  ", species: "猫" },
-							soul: { coreTraits: [" 温柔 ", ""] },
+							identity: { name: "  小火花  ", shortDescription: "  猫  " },
+							soul: { personality: " 温柔 \n" },
 							speechStyle: { tone: " 元气 ", catchphrases: ["喵"] },
 							memorySummary: "用户喜欢被叫小 Q",
 						},
@@ -740,11 +746,12 @@ describe("pet-preferences", () => {
 		});
 
 		expect(preferences.aiPersona).toMatchObject({
-			identity: { name: "小火花", species: "猫" },
-			soul: { coreTraits: ["温柔"] },
-			speechStyle: { tone: "元气", catchphrases: ["喵"] },
+			identity: { name: "小火花", shortDescription: "猫" },
+			soul: { personality: "温柔" },
+			speechStyle: { tone: "元气" },
 			memorySummary: "用户喜欢被叫小 Q",
 		});
+		expect(preferences.aiPersona?.speechStyle).not.toHaveProperty("catchphrases");
 		expect(preferences.suiteLibrary.suites[0]?.aiPersona).toEqual(preferences.aiPersona);
 	});
 
@@ -987,14 +994,14 @@ describe("pet-preferences", () => {
 			dividerPercent: 50,
 			aiPersona: {
 				identity: { name: "旧人格" },
-				soul: { coreTraits: ["温柔"] },
+				soul: { personality: "温柔" },
 				speechStyle: { tone: "轻声" },
 			},
 		});
 
 		expect(preferences.aiPersona).toMatchObject({
 			identity: { name: "旧人格" },
-			soul: { coreTraits: ["温柔"] },
+			soul: { personality: "温柔" },
 			speechStyle: { tone: "轻声" },
 		});
 		expect(preferences.suiteLibrary.suites[0]?.aiPersona).toEqual(preferences.aiPersona);
@@ -1015,7 +1022,7 @@ describe("pet-preferences", () => {
 				dividerPercent: 50,
 				aiPersona: {
 					identity: { name: "持久化旧人格" },
-					soul: { coreTraits: ["冷静"] },
+					soul: { personality: "冷静" },
 					speechStyle: { tone: "简短" },
 				},
 			}),
@@ -1025,7 +1032,7 @@ describe("pet-preferences", () => {
 
 		expect(preferences.aiPersona).toMatchObject({
 			identity: { name: "持久化旧人格" },
-			soul: { coreTraits: ["冷静"] },
+			soul: { personality: "冷静" },
 			speechStyle: { tone: "简短" },
 		});
 		expect(preferences.suiteLibrary.suites[0]?.aiPersona).toEqual(preferences.aiPersona);
@@ -1054,7 +1061,7 @@ describe("pet-preferences", () => {
 							{
 								id: "user-free-activity-1",
 						stateGroupId: "free-activity",
-						visualSlot: "rest-phone",
+						visualSlot: "free-activity",
 						durationMs: 6_400,
 						selectedAppliedActionId: null,
 					},
@@ -1115,7 +1122,7 @@ describe("pet-preferences", () => {
 						{
 							id: "user-free-activity-1",
 							stateGroupId: "free-activity",
-							visualSlot: "rest-phone",
+							visualSlot: "free-activity",
 							durationMs: 6_400,
 							selectedAppliedActionId: null,
 							},
@@ -1131,6 +1138,7 @@ describe("pet-preferences", () => {
 							originalImageName: "quiet-idle.png",
 							userImageName: "安静待机",
 							src: "data:image/png;base64,gallery-idle",
+							suiteId: DEFAULT_PET_SUITE_ID,
 						},
 					],
 				},
@@ -1145,6 +1153,7 @@ describe("pet-preferences", () => {
 					originalImageName: "quiet-idle.png",
 					userImageName: "安静待机",
 					src: "data:image/png;base64,gallery-idle",
+					suiteId: DEFAULT_PET_SUITE_ID,
 				},
 			],
 			gallerySystemItemNames: {
@@ -1422,16 +1431,16 @@ describe("pet-preferences", () => {
 			PREFERENCES_KEY,
 			JSON.stringify({
 				actionEditorActionGroupSettings: {
-					"rest-tiptoe": {
+					"free-activity": {
 						actionType: "sway",
 					},
 				},
 			}),
 		);
 
-		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["free-activity"]).toEqual({
 			durationMs: 5_000,
-			selectedAppliedActionId: "expression-pop",
+			selectedAppliedActionId: "expression-angry-pop",
 		});
 	});
 
@@ -1443,7 +1452,7 @@ describe("pet-preferences", () => {
 			PREFERENCES_KEY,
 			JSON.stringify({
 				[legacySettingsKey]: {
-					"rest-tiptoe": {
+					"free-activity": {
 						durationMs: 6_500,
 						selectedAppliedActionId: "expression-pop",
 					},
@@ -1451,7 +1460,7 @@ describe("pet-preferences", () => {
 			}),
 		);
 
-		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["free-activity"]).toEqual({
 			durationMs: 6_500,
 			selectedAppliedActionId: "expression-pop",
 		});
@@ -1465,7 +1474,7 @@ describe("pet-preferences", () => {
 			PREFERENCES_KEY,
 			JSON.stringify({
 				[legacySettingsKey]: {
-					"rest-tiptoe": {
+					"free-activity": {
 						durationMs: 6_500,
 						selectedAppliedActionId: "expression-pop",
 					},
@@ -1473,7 +1482,7 @@ describe("pet-preferences", () => {
 			}),
 		);
 
-		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["free-activity"]).toEqual({
 			durationMs: 6_500,
 			selectedAppliedActionId: "expression-pop",
 		});
@@ -1495,7 +1504,7 @@ describe("pet-preferences", () => {
 					unknown: "/ignored.png",
 				},
 				actionEditorActionGroupSettings: {
-					"rest-phone": {
+					"free-activity": {
 						durationMs: 6500,
 						actionType: "sway",
 					},
@@ -1544,7 +1553,7 @@ describe("pet-preferences", () => {
 				idle: "/custom-idle.png",
 			},
 			actionEditorActionGroupSettings: {
-				"rest-phone": {
+				"free-activity": {
 					durationMs: 6500,
 					selectedAppliedActionId: "expression-angry-pop",
 				},
@@ -1601,8 +1610,108 @@ describe("pet-preferences", () => {
 				originalImageName: "Quiet idle",
 				userImageName: "",
 				src: "data:image/png;base64,legacy",
+				suiteId: DEFAULT_PET_SUITE_ID,
 			},
 		]);
+	});
+
+	it("migrates unlabeled legacy items when the suite library has no usable suites", () => {
+		const preferences = sanitizePetPreferences({
+			galleryItems: [
+				{
+					id: "gallery-orphan-library",
+					name: "Quiet idle",
+					src: "data:image/png;base64,orphan",
+				},
+			],
+			suiteLibrary: { activeSuiteId: "default-suite", suites: [] },
+		});
+
+		expect(preferences.suiteLibrary.suites).toHaveLength(1);
+		expect(preferences.suiteLibrary.suites[0].id).toBe(DEFAULT_PET_SUITE_ID);
+		expect(preferences.suiteLibrary.suites[0].galleryItems).toContainEqual({
+			id: "gallery-orphan-library",
+			name: "Quiet idle",
+			originalImageName: "Quiet idle",
+			userImageName: "",
+			src: "data:image/png;base64,orphan",
+			suiteId: DEFAULT_PET_SUITE_ID,
+		});
+	});
+
+	it("does not reassign unlabeled top-level items once a suite library exists", () => {
+		const preferences = sanitizePetPreferences({
+			galleryItems: [
+				{
+					id: "leaked-avatar",
+					name: "Avatar",
+					src: "data:image/png;base64,leaked",
+				},
+			],
+			suiteLibrary: {
+				activeSuiteId: "other-suite",
+				suites: [
+					{
+						id: "other-suite",
+						name: "Other pet",
+						galleryItems: [],
+					},
+				],
+			},
+		});
+
+		expect(
+			preferences.suiteLibrary.suites.some((suite) =>
+				suite.galleryItems.some((item) => item.id === "leaked-avatar"),
+			),
+		).toBe(false);
+		expect(preferences.suiteLibrary.suites[0].galleryItems).toEqual([]);
+	});
+
+	it("keeps suite gallery membership and ownership stable across repeated sanitize", () => {
+		const base = sanitizePetPreferences({});
+		const baseSuite = base.suiteLibrary.suites[0];
+		const fixture = {
+			...base,
+			suiteLibrary: {
+				activeSuiteId: baseSuite.id,
+				suites: [
+					{
+						...baseSuite,
+						galleryItems: [
+							{
+								id: "user:upload/avatar-history",
+								assetRef: { type: "user" as const, assetId: "user:upload/avatar-history" },
+								assetId: "user:upload/avatar-history",
+								name: "Avatar",
+								originalImageName: "avatar.png",
+								userImageName: "",
+								src: "data:image/png;base64,history",
+							},
+						],
+					},
+				],
+			},
+		};
+
+		const once = sanitizePetPreferences(fixture);
+		expect(once.suiteLibrary.suites[0].galleryItems).toEqual([
+			{
+				id: "user:upload/avatar-history",
+				assetRef: { type: "user", assetId: "user:upload/avatar-history" },
+				assetId: "user:upload/avatar-history",
+				name: "Avatar",
+				originalImageName: "avatar.png",
+				userImageName: "",
+				src: "data:image/png;base64,history",
+				suiteId: baseSuite.id,
+			},
+		]);
+
+		const twice = sanitizePetPreferences(once);
+		expect(twice.suiteLibrary.suites[0].galleryItems).toEqual(once.suiteLibrary.suites[0].galleryItems);
+		expect(twice.galleryItems).toEqual(once.galleryItems);
+		expect(twice.localAppState.galleryItems).toEqual(once.localAppState.galleryItems);
 	});
 
 	it("rejects unsafe persisted image sources", () => {
@@ -1613,8 +1722,7 @@ describe("pet-preferences", () => {
 				appearanceSources: {
 					idle: "javascript:alert(1)",
 					working: "file:///Users/example/private.png",
-					"rest-phone": "data:text/html;base64,PHNjcmlwdD4=",
-					"rest-tiptoe": "/safe-rest-tiptoe.webp",
+					"free-activity": "data:text/html;base64,PHNjcmlwdD4=",
 				},
 				galleryItems: [
 					{
@@ -1638,9 +1746,7 @@ describe("pet-preferences", () => {
 
 		const preferences = loadPetPreferences(storage);
 
-		expect(preferences.appearanceSources).toEqual({
-			"rest-tiptoe": "/safe-rest-tiptoe.webp",
-		});
+		expect(preferences.appearanceSources).toEqual({});
 		expect(preferences.galleryItems).toEqual([
 			{
 				id: "safe-data",
@@ -1648,6 +1754,7 @@ describe("pet-preferences", () => {
 				originalImageName: "Image",
 				userImageName: "",
 				src: "data:image/png;base64,abc",
+				suiteId: DEFAULT_PET_SUITE_ID,
 			},
 		]);
 	});
@@ -1660,15 +1767,13 @@ describe("pet-preferences", () => {
 				appearanceSources: {
 					idle: "/src/assets/pet-gallery-qxiaowu-idle.webp",
 					working: "/assets/pet-working-abc123.webp",
-					"rest-phone": "/src/assets/pet-xiaoz-rest-phone.webp",
-					"rest-tiptoe": "data:image/webp;base64,custom",
+					"free-activity": "/src/assets/pet-xiaoz-rest-phone.webp",
 				},
 			}),
 		);
 
 		expect(loadPetPreferences(storage).appearanceSources).toEqual({
-			"rest-phone": "/src/assets/pet-xiaoz-rest-phone.webp",
-			"rest-tiptoe": "data:image/webp;base64,custom",
+			"free-activity": "/src/assets/pet-xiaoz-rest-phone.webp",
 		});
 	});
 
@@ -1682,8 +1787,7 @@ describe("pet-preferences", () => {
 			appearanceRefs: {
 				idle: { type: "system", assetId: "default-pet/idle" },
 				working: { type: "user", assetId: "user:upload/working" },
-				"rest-phone": { type: "package", assetId: "package-only" },
-				"rest-tiptoe": { type: "user", assetId: "../private" },
+				"free-activity": { type: "user", assetId: "../private" },
 				"feedback-shy": { type: "system", assetId: "" },
 			},
 			actionEditorActionGroupSettings: {},
@@ -1721,7 +1825,7 @@ describe("pet-preferences", () => {
 			},
 			appearanceRefs: {
 				idle: { type: "system", assetId: "default-pet/idle" },
-				"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
+				"free-activity": { type: "system", assetId: "default-pet/rest-phone" },
 				working: { type: "user", assetId: "user:upload/working" },
 				"feedback-shy": { type: "system", assetId: "missing/system-asset" },
 			},
@@ -1734,12 +1838,12 @@ describe("pet-preferences", () => {
 
 		expect(preferences.appearanceSources).toEqual({
 			idle: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
-			"rest-phone": DEFAULT_BUNDLED_PET_ASSET_SOURCES["rest-phone"],
+			"free-activity": "/src/assets/pet-xiaoz-rest-phone.webp",
 			working: "/user-working.webp",
 		});
 		expect(preferences.suiteLibrary.suites[0].appearanceSources).toEqual({
 			idle: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
-			"rest-phone": DEFAULT_BUNDLED_PET_ASSET_SOURCES["rest-phone"],
+			"free-activity": "/src/assets/pet-xiaoz-rest-phone.webp",
 			working: "/user-working.webp",
 		});
 	});
@@ -1822,7 +1926,7 @@ describe("pet-preferences", () => {
 						id: "user-free-activity-1",
 						name: "摸鱼伸展",
 						stateGroupId: "free-activity",
-						visualSlot: "rest-phone",
+						visualSlot: "free-activity",
 						imageSrc: "data:image/png;base64,custom-rest",
 						durationMs: 6400,
 						selectedAppliedActionId: null,
@@ -1830,7 +1934,7 @@ describe("pet-preferences", () => {
 					{
 						id: "",
 						stateGroupId: "free-activity",
-						visualSlot: "rest-tiptoe",
+						visualSlot: "free-activity",
 						durationMs: 7000,
 						selectedAppliedActionId: "expression-pop",
 					},
@@ -1847,7 +1951,7 @@ describe("pet-preferences", () => {
 				id: "user-free-activity-1",
 				name: "摸鱼伸展",
 				stateGroupId: "free-activity",
-				visualSlot: "rest-phone",
+				visualSlot: "free-activity",
 				imageSrc: "data:image/png;base64,custom-rest",
 				durationMs: 6400,
 				selectedAppliedActionId: null,
@@ -1864,7 +1968,7 @@ describe("pet-preferences", () => {
 					{
 						id: "user-free-activity-1",
 						stateGroupId: "free-activity",
-						visualSlot: "rest-phone",
+						visualSlot: "free-activity",
 						assetRef: {
 							type: "user",
 							assetId: "user:imported/pkg-1/rest-phone",
@@ -1881,7 +1985,7 @@ describe("pet-preferences", () => {
 			{
 				id: "user-free-activity-1",
 				stateGroupId: "free-activity",
-				visualSlot: "rest-phone",
+				visualSlot: "free-activity",
 				assetRef: {
 					type: "user",
 					assetId: "user:imported/pkg-1/rest-phone",
@@ -1902,14 +2006,14 @@ describe("pet-preferences", () => {
 					{
 						id: "user-rest-phone-panic",
 						stateGroupId: "free-activity",
-						visualSlot: "rest-phone",
+						visualSlot: "free-activity",
 						durationMs: 7000,
 						selectedAppliedActionId: "expression-angry-pop",
 					},
 					{
 						id: "user-rest-phone-missing",
 						stateGroupId: "free-activity",
-						visualSlot: "rest-phone",
+						visualSlot: "free-activity",
 						durationMs: 7000,
 						selectedAppliedActionId: "missing-action",
 					},
@@ -1921,14 +2025,14 @@ describe("pet-preferences", () => {
 			{
 				id: "user-rest-phone-panic",
 				stateGroupId: "free-activity",
-				visualSlot: "rest-phone",
+				visualSlot: "free-activity",
 				durationMs: 7000,
 				selectedAppliedActionId: "expression-angry-pop",
 			},
 			{
 				id: "user-rest-phone-missing",
 				stateGroupId: "free-activity",
-				visualSlot: "rest-phone",
+				visualSlot: "free-activity",
 				durationMs: 7000,
 				selectedAppliedActionId: "missing-action",
 			},
@@ -1978,7 +2082,7 @@ describe("pet-preferences", () => {
 						id: "user-rest-phone",
 						name: "摸鱼动作",
 						stateGroupId: "free-activity",
-						visualSlot: "rest-phone",
+						visualSlot: "free-activity",
 						durationMs: 6_400,
 						selectedAppliedActionId: null,
 					},
@@ -2134,7 +2238,7 @@ describe("pet-preferences", () => {
 			PREFERENCES_KEY,
 			JSON.stringify({
 				actionEditorActionGroupSettings: {
-					"rest-tiptoe": {
+					"free-activity": {
 						durationMs: 6500,
 						actionType: "sway",
 					},
@@ -2142,9 +2246,9 @@ describe("pet-preferences", () => {
 			}),
 		);
 
-		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["free-activity"]).toEqual({
 			durationMs: 6500,
-			selectedAppliedActionId: "expression-pop",
+			selectedAppliedActionId: "expression-angry-pop",
 		});
 	});
 
@@ -2248,7 +2352,7 @@ describe("pet-preferences", () => {
 			restConfig: undefined,
 			appearanceSources: {},
 			actionEditorActionGroupSettings: {
-				"rest-tiptoe": {
+				"free-activity": {
 					durationMs: 500,
 					selectedAppliedActionId: "expression-pop",
 				},
@@ -2259,7 +2363,7 @@ describe("pet-preferences", () => {
 			dividerPercent: 50,
 		});
 
-		expect(preferences.actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
+		expect(preferences.actionEditorActionGroupSettings["free-activity"]).toEqual({
 			durationMs: 900,
 			selectedAppliedActionId: "expression-pop",
 		});
@@ -2275,7 +2379,7 @@ describe("pet-preferences", () => {
 				{
 					id: "custom-tiptoe",
 					stateGroupId: "free-activity",
-					visualSlot: "rest-tiptoe",
+					visualSlot: "free-activity",
 					durationMs: 500,
 					selectedAppliedActionId: "expression-pop",
 				},
@@ -2289,7 +2393,7 @@ describe("pet-preferences", () => {
 			{
 				id: "custom-tiptoe",
 				stateGroupId: "free-activity",
-				visualSlot: "rest-tiptoe",
+				visualSlot: "free-activity",
 				durationMs: 900,
 				selectedAppliedActionId: "expression-pop",
 			},
@@ -2338,7 +2442,7 @@ describe("pet-preferences", () => {
 					{
 						id: "user-free-activity-1",
 						stateGroupId: "free-activity",
-						visualSlot: "rest-phone",
+						visualSlot: "free-activity",
 						durationMs: 6400,
 						selectedAppliedActionId: null,
 					},
@@ -2360,7 +2464,7 @@ describe("pet-preferences", () => {
 			{
 				id: "user-free-activity-1",
 				stateGroupId: "free-activity",
-				visualSlot: "rest-phone",
+				visualSlot: "free-activity",
 				durationMs: 6400,
 				selectedAppliedActionId: null,
 			},
@@ -2379,7 +2483,7 @@ describe("pet-preferences", () => {
 				{
 					id: "user-free-activity-2",
 					stateGroupId: "free-activity",
-					visualSlot: "rest-tiptoe",
+					visualSlot: "free-activity",
 					durationMs: 5200,
 					selectedAppliedActionId: "expression-pop",
 				},
@@ -2394,7 +2498,7 @@ describe("pet-preferences", () => {
 				{
 					id: "user-free-activity-2",
 					stateGroupId: "free-activity",
-					visualSlot: "rest-tiptoe",
+					visualSlot: "free-activity",
 					durationMs: 5200,
 					selectedAppliedActionId: "expression-pop",
 				},
@@ -2442,7 +2546,7 @@ describe("pet-preferences", () => {
 				working: "data:image/png;base64,abc",
 			},
 			actionEditorActionGroupSettings: {
-				"rest-phone": {
+				"free-activity": {
 					durationMs: 6500.2,
 					selectedAppliedActionId: null,
 				},
@@ -2477,7 +2581,7 @@ describe("pet-preferences", () => {
 			expect(JSON.parse(storage.getItem(PREFERENCES_KEY) ?? "{}"))
 			.toMatchObject({
 			actionEditorActionGroupSettings: {
-				"rest-phone": {
+				"free-activity": {
 					durationMs: 6500,
 					selectedAppliedActionId: null,
 				},
@@ -2521,7 +2625,7 @@ describe("pet-preferences", () => {
 				working: "data:image/png;base64,abc",
 			},
 			actionEditorActionGroupSettings: {
-				"rest-phone": {
+				"free-activity": {
 					durationMs: 6500,
 					selectedAppliedActionId: null,
 				},
@@ -2614,7 +2718,7 @@ describe("pet-preferences", () => {
 							{
 								id: "created-1",
 								stateGroupId: "free-activity",
-								visualSlot: "rest-phone",
+								visualSlot: "free-activity",
 								durationMs: 6_400,
 								selectedAppliedActionId: null,
 							},
@@ -2632,7 +2736,7 @@ describe("pet-preferences", () => {
 
 		expect(exportActivePetSuitePackage(preferences)).toEqual({
 			format: "zpet",
-			version: 2,
+			version: 3,
 			metadata: {
 				id: "suite-b",
 				name: "Suite B",
@@ -2662,7 +2766,7 @@ describe("pet-preferences", () => {
 					{
 						id: "created-1",
 						stateGroupId: "free-activity",
-						visualSlot: "rest-phone",
+						visualSlot: "free-activity",
 						durationMs: 6_400,
 						selectedAppliedActionId: null,
 					},
@@ -2876,7 +2980,7 @@ describe("pet-preferences", () => {
 
 		const imported = importPetSuitePackage(preferences, {
 			format: "zpet",
-			version: 2,
+			version: 3,
 			suite: {
 				name: "  Imported Pet  ",
 				restConfig: {
@@ -2952,7 +3056,7 @@ describe("pet-preferences", () => {
 
 		const whalePackage = {
 			format: "zpet",
-			version: 2,
+			version: 3,
 			suite: {
 				name: "鲸鱼娘",
 				restConfig: DEFAULT_PET_REST_CONFIG,
@@ -3011,7 +3115,7 @@ describe("pet-preferences", () => {
 						createdActionGroups: [],
 						aiPersona: {
 							identity: { name: "小火花" },
-							soul: { coreTraits: ["温柔"] },
+							soul: { personality: "温柔" },
 							speechStyle: { tone: "元气" },
 						},
 					},
@@ -3024,7 +3128,7 @@ describe("pet-preferences", () => {
 
 		expect(suitePackage.suite.aiPersona).toMatchObject({
 			identity: { name: "小火花" },
-			soul: { coreTraits: ["温柔"] },
+			soul: { personality: "温柔" },
 			speechStyle: { tone: "元气" },
 		});
 		expect(imported?.suiteLibrary.suites[1]).not.toHaveProperty("aiPersona");
@@ -3034,7 +3138,7 @@ describe("pet-preferences", () => {
 		const preferences = loadPetPreferences(createStorageStub());
 		const imported = importPetSuitePackage(preferences, {
 			format: "zpet",
-			version: 2,
+			version: 3,
 			suite: {
 				name: "Persona Pet",
 				restConfig: DEFAULT_PET_REST_CONFIG,
@@ -3043,7 +3147,7 @@ describe("pet-preferences", () => {
 				createdActionGroups: [],
 				aiPersona: {
 					identity: { name: "小火花" },
-					soul: { coreTraits: ["温柔"] },
+					soul: { personality: "温柔" },
 					speechStyle: { tone: "元气" },
 				},
 			},
@@ -3051,7 +3155,7 @@ describe("pet-preferences", () => {
 
 		expect(imported?.suiteLibrary.suites[1]?.aiPersona).toMatchObject({
 			identity: { name: "小火花" },
-			soul: { coreTraits: ["温柔"] },
+			soul: { personality: "温柔" },
 			speechStyle: { tone: "元气" },
 		});
 	});
@@ -3060,7 +3164,7 @@ describe("pet-preferences", () => {
 		const preferences = loadPetPreferences(createStorageStub());
 		const imported = importPetSuitePackage(preferences, {
 			format: "zpet",
-			version: 2,
+			version: 3,
 			suite: {
 				name: "Persona Pet",
 				restConfig: DEFAULT_PET_REST_CONFIG,
@@ -3069,7 +3173,7 @@ describe("pet-preferences", () => {
 				createdActionGroups: [],
 				aiPersona: {
 					identity: { name: "小火花" },
-					soul: { coreTraits: ["温柔"] },
+					soul: { personality: "温柔" },
 					speechStyle: { tone: "元气" },
 					memorySummary: "主人喜欢在深夜被提醒喝水。",
 				},
@@ -3078,7 +3182,7 @@ describe("pet-preferences", () => {
 
 		expect(imported?.suiteLibrary.suites[1]?.aiPersona).toMatchObject({
 			identity: { name: "小火花" },
-			soul: { coreTraits: ["温柔"] },
+			soul: { personality: "温柔" },
 			speechStyle: { tone: "元气" },
 		});
 		expect(imported?.suiteLibrary.suites[1]?.aiPersona).not.toHaveProperty("memorySummary");
@@ -3153,7 +3257,7 @@ describe("pet-preferences", () => {
 
 		const imported = importPetSuitePackage(preferences, {
 			format: "zpet",
-			version: 2,
+			version: 3,
 			suite: {
 				name: "Imported Refs",
 				restConfig: DEFAULT_PET_REST_CONFIG,
@@ -3162,8 +3266,7 @@ describe("pet-preferences", () => {
 				},
 				appearanceRefs: {
 					working: { type: "user", assetId: "user:imported/pack/working" },
-					"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
-					"rest-tiptoe": { type: "user", assetId: "file:///private" },
+					"free-activity": { type: "system", assetId: "default-pet/rest-phone" },
 				},
 				actionEditorActionGroupSettings: {},
 				createdActionGroups: [],
@@ -3178,7 +3281,7 @@ describe("pet-preferences", () => {
 			},
 			appearanceRefs: {
 				working: { type: "user", assetId: "user:imported/pack/working" },
-				"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
+				"free-activity": { type: "system", assetId: "default-pet/rest-phone" },
 			},
 		});
 		expect(imported?.appearanceRefs).toEqual(createDefaultSystemSuiteAppearanceRefs());
@@ -3189,6 +3292,7 @@ describe("pet-preferences", () => {
 
 		expect(importPetSuitePackage(preferences, null)).toBeNull();
 		expect(importPetSuitePackage(preferences, { format: "zpet", version: 999 })).toBeNull();
+		expect(importPetSuitePackage(preferences, { format: "zpet", version: 2 })).toBeNull();
 		expect(importPetSuitePackage(preferences, { format: "wrong", version: 1, suite: {} })).toBeNull();
 		expect(preferences.suiteLibrary.suites).toHaveLength(1);
 	});
@@ -3298,10 +3402,10 @@ describe("pet-preferences", () => {
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
 			appearanceRefs: {
-				"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
+				"free-activity": { type: "system", assetId: "default-pet/rest-phone" },
 			},
 			actionEditorActionGroupSettings: {
-				"rest-phone": {
+				"free-activity": {
 					durationMs: 6400,
 					selectedAppliedActionId: "soft-breath",
 				},

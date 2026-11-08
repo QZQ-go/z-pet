@@ -77,6 +77,33 @@ describe("Pi developer diagnostic isolation", () => {
     expect(diagnosticBody(new Uint8Array([1]))).toEqual({ omitted: "non-text-body" });
   });
 
+  it("omits provider wire image payloads while keeping neighboring text and tool arguments", () => {
+    const body = JSON.stringify({
+      model: "claude-fixture",
+      messages: [
+        { role: "user", content: [
+          { type: "text", text: "describe" },
+          { type: "image", source: { type: "base64", media_type: "image/png", data: "QUJD" }, cache_control: { type: "ephemeral" } },
+        ] },
+      ],
+      tools: [{ name: "bash", command: { command: "ls" } }],
+    });
+    const parsed = diagnosticBody(body);
+    const content = parsed.messages[0].content;
+    expect(content[0]).toEqual({ type: "text", text: "describe" });
+    expect(content[1]).toEqual({ omitted: true, reason: "image-content" });
+    expect(parsed.tools).toEqual([{ name: "bash", command: { command: "ls" } }]);
+    expect(JSON.stringify(parsed)).not.toContain("QUJD");
+
+    // OpenAI and Gemini wire shapes are omitted through the same boundary.
+    expect(JSON.stringify(diagnosticBody(JSON.stringify({
+      input: [{ role: "user", content: [{ type: "input_text", text: "hi" }, { type: "input_image", image_url: "data:image/png;base64,QUJD" }] }],
+    })))).not.toContain("QUJD");
+    expect(JSON.stringify(diagnosticBody(JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: "hi" }, { inlineData: { mimeType: "image/png", data: "QUJD" } }] }],
+    })))).not.toContain("QUJD");
+  });
+
   it("keeps an allowlisted failure-header digest and never a credential-bearing header", () => {
     const headers = new Headers({
       "content-type": "application/json",

@@ -44,8 +44,37 @@ function mockDividerPreviewFrameRect(previewFrame: HTMLElement): void {
 		}) satisfies DOMRect;
 }
 
+async function mountConsoleWithDivider(
+	root: HTMLElement,
+	dividerPercent = 50,
+): Promise<Storage> {
+	const storage = createStorageStub();
+	vi.stubGlobal("localStorage", storage);
+	await seedSandboxPreferences(storage, {
+		petScale: 1,
+		restConfig: DEFAULT_PET_REST_CONFIG,
+		appearanceSources: {},
+		actionEditorActionGroupSettings: {},
+		dividerPercent,
+	});
+	await mountPetConsoleApp(root, {
+		appearance: createTestAppearance(),
+		storage,
+	});
+	return storage;
+}
+
 describe("divider-panel", () => {
 	afterEach(() => {
+		// 窗口打开时会注册 window 级 Escape 处理（并 stopImmediatePropagation）：
+		// 残留窗口会挡住后续用例的 Escape，先按 modal 自身的委托关闭。
+		document
+			.querySelectorAll<HTMLElement>("[data-divider-modal]")
+			.forEach((modal) => {
+				modal
+					.querySelector<HTMLButtonElement>("[data-divider-cancel]")
+					?.click();
+			});
 		document.body.innerHTML = "";
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
@@ -54,233 +83,133 @@ describe("divider-panel", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("opens the preview menu with arrow keys and returns focus on Escape", async () => {
+	it("reaches divider calibration from the advanced settings row", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
-		const storage = createStorageStub();
-		vi.stubGlobal("localStorage", storage);
-		const cleanup = await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-		const trigger = root.querySelector<HTMLButtonElement>("[data-traits-preview-menu-trigger]")!;
-		const menu = root.querySelector<HTMLElement>("[data-traits-preview-menu]")!;
-		const action = root.querySelector<HTMLButtonElement>("[data-traits-divider-open]")!;
-		// ZP-2026-0097.5：人格预览菜单项接共享 pet-ui-menu__item。
-		expect(action.classList.contains("pet-ui-menu__item")).toBe(true);
-		expect(action.classList.contains("pet-context-menu__action")).toBe(false);
+		await mountConsoleWithDivider(root, 35);
 
-		trigger.focus();
-		trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-		expect(menu.hidden).toBe(false);
-		expect(trigger.getAttribute("aria-expanded")).toBe("true");
-		expect(document.activeElement).toBe(action);
+		root.querySelector<HTMLElement>('[data-console-nav="advanced"]')?.click();
 
-		action.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-		expect(menu.hidden).toBe(true);
-		expect(trigger.getAttribute("aria-expanded")).toBe("false");
-		expect(document.activeElement).toBe(trigger);
+		const workspace = root.querySelector<HTMLElement>("[data-divider-workspace]");
+		const openAction = root.querySelector<HTMLButtonElement>("[data-divider-open]");
 
-		trigger.click();
-		trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-		expect(menu.hidden).toBe(true);
-		expect(document.activeElement).toBe(trigger);
-		cleanup();
-	});
-
-	it("opens divider calibration directly over the traits preview", async () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-
-		await seedSandboxPreferences(storage, {
-			petScale: 1,
-			restConfig: DEFAULT_PET_REST_CONFIG,
-			appearanceSources: {},
-			actionEditorActionGroupSettings: {},
-			dividerPercent: 35,
-		});
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-
-		openDividerPanel(root);
-
-		expect(root.querySelector('[data-console-panel="traits"]')).not.toBeNull();
-		expect(root.querySelector("[data-divider-editor]")?.hasAttribute("hidden")).toBe(false);
+		expect(workspace?.textContent).toContain("桌宠交互");
+		expect(workspace?.textContent).toContain("点击区域划分");
 		expect(
-			root.querySelector(".pet-console-traits-preview__stage [data-divider-editor]"),
-		).not.toBeNull();
+			root.querySelector<HTMLElement>("[data-divider-summary]")?.textContent,
+		).toBe("头部 35%，其余归身体");
+		expect(openAction?.textContent).toBe("调整");
+		expect(root.querySelector("[data-divider-handle]")).toBeNull();
+		expect(root.querySelector("[data-console-panel='traits']")).toBeNull();
+
+		openAction?.click();
+
+		const dialog = root.querySelector<HTMLElement>("[role=dialog]");
+		expect(dialog).not.toBeNull();
+		expect(dialog?.getAttribute("aria-modal")).toBe("true");
+		expect(root.querySelector("[data-console-panel='advanced']")).not.toBeNull();
 		expect(
-			root.querySelector("[data-traits-preview-menu-trigger]")?.hasAttribute("hidden"),
+			root.querySelector<HTMLImageElement>(".pet-console-divider-preview__image")
+				?.getAttribute("src"),
+		).toContain("idle");
+		expect(
+			root.querySelector<HTMLElement>("[data-console-markup-host]")?.hasAttribute("inert"),
 		).toBe(true);
-		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
-		expect(
-			root.querySelector('[data-console-panel-tone="advanced"]'),
-		).toBeNull();
-		expect(root.querySelector('[data-console-summary="divider"]')).toBeNull();
-		expect(root.querySelector("[data-divider-direct-control]")).toBeNull();
-		expect(root.textContent).not.toContain(
-			"直接抓住预览中的细线向上或向下拖动",
-		);
-		const dividerHelp = root.querySelector<HTMLElement>("[data-divider-help]");
-		const dividerHelpTooltip = root.querySelector<HTMLElement>(
-			"[data-divider-help-tooltip]",
-		);
 
-		expect(dividerHelp?.textContent?.trim()).toBe("");
-		expect(
-			dividerHelp?.querySelector("[data-divider-help-icon]"),
-		).not.toBeNull();
-		expect(dividerHelp?.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
-			"true",
-		);
-		expect(dividerHelp?.getAttribute("aria-label")).toBe("查看分割线拖动说明");
-		expect(dividerHelp?.getAttribute("aria-describedby")).toBe(
-			"console-divider-help-tooltip",
-		);
-		expect(dividerHelpTooltip?.getAttribute("role")).toBe("tooltip");
-		expect(dividerHelpTooltip?.textContent).toContain(
-			"把鼠标放到预览中的横线上拖动；键盘用户可聚焦横线后用 ↑ / ↓ 或 PageUp / PageDown 调整。",
-		);
-		const dividerHandle = root.querySelector<HTMLElement>(
-			"[data-divider-handle]",
-		);
-
+		const dividerHandle = root.querySelector<HTMLElement>("[data-divider-handle]");
 		expect(dividerHandle?.getAttribute("role")).toBe("slider");
 		expect(dividerHandle?.getAttribute("aria-orientation")).toBe("vertical");
 		expect(dividerHandle?.getAttribute("aria-valuenow")).toBe("35");
 		expect(dividerHandle?.getAttribute("aria-valuetext")).toBe(
-			"Head area 35%, Shy area 65%",
+			"头部区域 35%，身体区域 65%",
+		);
+		expect(dividerHandle?.getAttribute("aria-describedby")).toBe(
+			"pet-console-divider-hint",
 		);
 		expect(
-			root.querySelector<HTMLInputElement>('[data-setting="divider-percent"]'),
-		).toBeNull();
+			root.querySelector<HTMLElement>("#pet-console-divider-hint")?.textContent,
+		).toContain("把鼠标放到横线上拖动");
 		expect(
 			root
 				.querySelector<HTMLElement>("[data-divider-preview]")
 				?.style.getPropertyValue("--divider-percent"),
 		).toBe("35");
 		expect(
-			root.querySelector<HTMLImageElement>("[data-divider-preview-image]"),
-		).toBeNull();
-		expect(
-			root.querySelector<HTMLImageElement>(
-				".pet-console-traits-preview__image",
-			),
-		).not.toBeNull();
-		expect(
-			root.querySelector<HTMLElement>("[data-divider-preview-head]")
-				?.textContent,
-		).toContain("Head pat");
-		expect(
-			root.querySelector<HTMLElement>("[data-divider-preview-head]")
-				?.textContent,
+			root.querySelector<HTMLElement>("[data-divider-preview-head]")?.textContent,
 		).toContain("35%");
 		expect(
-			root.querySelector("[data-setting-output='divider-head']"),
-		).toBeNull();
-		expect(
-			root.querySelector("[data-setting-output='divider-body']"),
-		).toBeNull();
-		expect(root.querySelector("[data-divider-readout]")).toBeNull();
-		expect(
-			root.querySelector<HTMLElement>("[data-divider-preview-body]")
-				?.textContent,
+			root.querySelector<HTMLElement>("[data-divider-preview-body]")?.textContent,
 		).toContain("65%");
+		expect(root.textContent).not.toContain("Head pat");
+		expect(document.activeElement).toBe(dialog);
 	});
 
-	it("keeps keyboard divider changes as a draft until users save from the traits preview", async () => {
+	it("keeps keyboard divider changes as a draft until users save", async () => {
 		const root = document.createElement("div");
-		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
+		document.body.append(root);
+		const storage = await mountConsoleWithDivider(root, 35);
 
 		openDividerPanel(root);
 
-		const dividerHandle = root.querySelector<HTMLElement>(
-			"[data-divider-handle]",
-		);
+		const dividerHandle = root.querySelector<HTMLElement>("[data-divider-handle]");
 
 		if (!dividerHandle) {
 			throw new Error("Expected divider handle to mount");
 		}
 
 		dividerHandle.dispatchEvent(
-			new KeyboardEvent("keydown", {
-				bubbles: true,
-				key: "PageUp",
-			}),
+			new KeyboardEvent("keydown", { bubbles: true, key: "PageUp" }),
 		);
 		for (let stepIndex = 0; stepIndex < 5; stepIndex += 1) {
 			dividerHandle.dispatchEvent(
-				new KeyboardEvent("keydown", {
-					bubbles: true,
-					key: "ArrowUp",
-				}),
+				new KeyboardEvent("keydown", { bubbles: true, key: "ArrowUp" }),
 			);
 		}
 
 		await flushMicrotasks(12);
-		expect(readSandboxPreferences(storage).dividerPercent).toBe(50);
-		expect(
-			root
-				.querySelector('[data-console-nav="traits"]')
-				?.getAttribute("aria-current"),
-		).toBe("page");
-		expect(root.querySelector('[data-console-panel="traits"]')).not.toBeNull();
+		expect(readSandboxPreferences(storage).dividerPercent).toBe(35);
 		expect(
 			root
 				.querySelector<HTMLElement>("[data-divider-preview]")
 				?.style.getPropertyValue("--divider-percent"),
-		).toBe("35");
-		expect(dividerHandle.getAttribute("aria-valuenow")).toBe("35");
+		).toBe("20");
+		expect(dividerHandle.getAttribute("aria-valuenow")).toBe("20");
 		expect(dividerHandle.getAttribute("aria-valuetext")).toBe(
-			"Head area 35%, Shy area 65%",
+			"头部区域 20%，身体区域 80%",
 		);
 		expect(
-			root.querySelector<HTMLElement>("[data-divider-preview-head]")
-				?.textContent,
-		).toContain("35%");
+			root.querySelector<HTMLElement>("[data-divider-preview-head]")?.textContent,
+		).toContain("20%");
 		expect(
-			root.querySelector<HTMLElement>("[data-divider-preview-body]")
-				?.textContent,
-		).toContain("65%");
+			root.querySelector<HTMLElement>("[data-divider-preview-body]")?.textContent,
+		).toContain("80%");
 
 		root.querySelector<HTMLButtonElement>("[data-divider-save]")?.click();
 
 		await flushMicrotasks(12);
-		expect(readSandboxPreferences(storage).dividerPercent).toBe(35);
-		expect(root.querySelector("[data-divider-editor]")?.hasAttribute("hidden")).toBe(true);
+		expect(readSandboxPreferences(storage).dividerPercent).toBe(20);
+		expect(root.querySelector("[data-divider-modal]")).toBeNull();
 		expect(
-			root.querySelector("[data-traits-preview-menu-trigger]")?.hasAttribute("hidden"),
+			root.querySelector<HTMLElement>("[data-console-markup-host]")?.hasAttribute("inert"),
 		).toBe(false);
+		expect(
+			root.querySelector<HTMLElement>("[data-divider-summary]")?.textContent,
+		).toBe("头部 20%，其余归身体");
+		expect(document.activeElement).toBe(
+			root.querySelector("[data-divider-open]"),
+		);
 	});
 
-	it("lets users drag the preview divider line and persist the draft on save", async () => {
+	it("lets users drag the divider line and persist the draft on save", async () => {
 		const root = document.createElement("div");
-		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
+		const storage = await mountConsoleWithDivider(root, 35);
 
 		openDividerPanel(root);
 
 		const previewFrame = root.querySelector<HTMLElement>(
 			"[data-divider-preview-frame]",
 		);
-		const dividerHandle = root.querySelector<HTMLElement>(
-			"[data-divider-handle]",
-		);
+		const dividerHandle = root.querySelector<HTMLElement>("[data-divider-handle]");
 
 		if (!previewFrame || !dividerHandle) {
 			throw new Error("Expected draggable divider preview controls to mount");
@@ -289,39 +218,16 @@ describe("divider-panel", () => {
 		mockDividerPreviewFrameRect(previewFrame);
 
 		dividerHandle.dispatchEvent(
-			new MouseEvent("mousedown", {
-				bubbles: true,
-				button: 0,
-				clientY: 200,
-			}),
+			new MouseEvent("mousedown", { bubbles: true, button: 0, clientY: 200 }),
 		);
 		window.dispatchEvent(
-			new MouseEvent("mousemove", {
-				bubbles: true,
-				clientY: 170,
-			}),
+			new MouseEvent("mousemove", { bubbles: true, clientY: 170 }),
 		);
 		window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 
 		await flushMicrotasks(12);
-		expect(readSandboxPreferences(storage).dividerPercent).toBe(50);
-		expect(
-			root
-				.querySelector<HTMLElement>("[data-divider-preview]")
-				?.style.getPropertyValue("--divider-percent"),
-		).toBe("35");
+		expect(readSandboxPreferences(storage).dividerPercent).toBe(35);
 		expect(dividerHandle.getAttribute("aria-valuenow")).toBe("35");
-		expect(dividerHandle.getAttribute("aria-valuetext")).toBe(
-			"Head area 35%, Shy area 65%",
-		);
-		expect(
-			root.querySelector<HTMLElement>("[data-divider-preview-head]")
-				?.textContent,
-		).toContain("35%");
-		expect(
-			root.querySelector<HTMLElement>("[data-divider-preview-body]")
-				?.textContent,
-		).toContain("65%");
 
 		root.querySelector<HTMLButtonElement>("[data-divider-save]")?.click();
 
@@ -331,30 +237,19 @@ describe("divider-panel", () => {
 
 	it("cancels divider draft changes and reopens with the persisted ratio", async () => {
 		const root = document.createElement("div");
-		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
 		document.body.append(root);
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
+		const storage = await mountConsoleWithDivider(root, 50);
 
 		openDividerPanel(root);
 
-		const dividerHandle = root.querySelector<HTMLElement>(
-			"[data-divider-handle]",
-		);
+		const dividerHandle = root.querySelector<HTMLElement>("[data-divider-handle]");
 
 		if (!dividerHandle) {
 			throw new Error("Expected divider handle to mount");
 		}
 
 		dividerHandle.dispatchEvent(
-			new KeyboardEvent("keydown", {
-				bubbles: true,
-				key: "PageUp",
-			}),
+			new KeyboardEvent("keydown", { bubbles: true, key: "PageUp" }),
 		);
 
 		expect(
@@ -367,9 +262,12 @@ describe("divider-panel", () => {
 
 		await flushMicrotasks(12);
 		expect(readSandboxPreferences(storage).dividerPercent).toBe(50);
-		expect(root.querySelector("[data-divider-editor]")?.hasAttribute("hidden")).toBe(true);
+		expect(root.querySelector("[data-divider-modal]")).toBeNull();
+		expect(
+			root.querySelector<HTMLElement>("[data-console-markup-host]")?.hasAttribute("inert"),
+		).toBe(false);
 		expect(document.activeElement).toBe(
-			root.querySelector("[data-traits-preview-menu-trigger]"),
+			root.querySelector("[data-divider-open]"),
 		);
 
 		openDividerPanel(root);
@@ -386,24 +284,34 @@ describe("divider-panel", () => {
 		).toBe("50");
 	});
 
+	it("closes the calibration window with Escape and returns focus to the settings row", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		await mountConsoleWithDivider(root, 50);
+
+		openDividerPanel(root);
+
+		const dialog = root.querySelector<HTMLElement>("[role=dialog]");
+		dialog?.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+		);
+
+		expect(root.querySelector("[data-divider-modal]")).toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector("[data-divider-open]"),
+		);
+	});
+
 	it("shows a success toast when the divider ratio is committed with a new value", async () => {
 		const root = document.createElement("div");
-		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
+		const storage = await mountConsoleWithDivider(root, 50);
 
 		openDividerPanel(root);
 
 		const previewFrame = root.querySelector<HTMLElement>(
 			"[data-divider-preview-frame]",
 		);
-		const dividerHandle = root.querySelector<HTMLElement>(
-			"[data-divider-handle]",
-		);
+		const dividerHandle = root.querySelector<HTMLElement>("[data-divider-handle]");
 
 		if (!previewFrame || !dividerHandle) {
 			throw new Error("Expected divider drag controls to mount");
@@ -412,18 +320,11 @@ describe("divider-panel", () => {
 		mockDividerPreviewFrameRect(previewFrame);
 
 		dividerHandle.dispatchEvent(
-			new MouseEvent("mousedown", {
-				bubbles: true,
-				button: 0,
-				clientY: 200,
-			}),
+			new MouseEvent("mousedown", { bubbles: true, button: 0, clientY: 200 }),
 		);
 		expect(dividerHandle.getAttribute("aria-grabbed")).toBe("true");
 		window.dispatchEvent(
-			new MouseEvent("mousemove", {
-				bubbles: true,
-				clientY: 170,
-			}),
+			new MouseEvent("mousemove", { bubbles: true, clientY: 170 }),
 		);
 		window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 		expect(dividerHandle.getAttribute("aria-grabbed")).toBe("false");
@@ -432,31 +333,24 @@ describe("divider-panel", () => {
 		expect(readSandboxPreferences(storage).dividerPercent).toBe(50);
 		root.querySelector<HTMLButtonElement>("[data-divider-save]")?.click();
 
+		await flushMicrotasks(12);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "分区比例已保存",
-			message: "Head area 35%",
+			message: "头部区域 35%",
 			tone: "success",
 		});
 	});
 
 	it("does not replace the active divider handle node while dragging", async () => {
 		const root = document.createElement("div");
-		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
+		await mountConsoleWithDivider(root, 50);
 
 		openDividerPanel(root);
 
 		const previewFrame = root.querySelector<HTMLElement>(
 			"[data-divider-preview-frame]",
 		);
-		const dividerHandle = root.querySelector<HTMLElement>(
-			"[data-divider-handle]",
-		);
+		const dividerHandle = root.querySelector<HTMLElement>("[data-divider-handle]");
 
 		if (!previewFrame || !dividerHandle) {
 			throw new Error("Expected divider handle to mount");
@@ -465,17 +359,10 @@ describe("divider-panel", () => {
 		mockDividerPreviewFrameRect(previewFrame);
 
 		dividerHandle.dispatchEvent(
-			new MouseEvent("mousedown", {
-				bubbles: true,
-				button: 0,
-				clientY: 200,
-			}),
+			new MouseEvent("mousedown", { bubbles: true, button: 0, clientY: 200 }),
 		);
 		window.dispatchEvent(
-			new MouseEvent("mousemove", {
-				bubbles: true,
-				clientY: 170,
-			}),
+			new MouseEvent("mousemove", { bubbles: true, clientY: 170 }),
 		);
 
 		expect(root.querySelector("[data-divider-handle]")).toBe(dividerHandle);

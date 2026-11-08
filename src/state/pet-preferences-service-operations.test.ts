@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createFakePreferencesRepository } from './pet-preferences-repository-fake';
 import { encodePreferencesEnvelope } from './pet-preferences-envelope';
 import {
   createPetPreferencesRepositoryService,
+  type PetPreferencesSubmitOutcome,
 } from './pet-preferences-repository-service';
 import {
   createPetPreferencesOperations,
@@ -11,10 +12,16 @@ import {
 import type { PetPreferences, PetSuite } from './pet-preferences-types';
 import { DEFAULT_PET_TRIGGER_BINDINGS } from './pet-trigger-bindings';
 import {
+  createDefaultPetActionEditorSuiteActionGroups,
+  isRemovableBuiltInActionEditorActionGroupId,
+} from '../suite/pet-action-editor-model';
+import { DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
+import {
   materializePetSuiteActionGroupsV2,
   projectPetSuiteActionGroupsV2,
 } from '../suite/pet-action-group-v2';
 import { derivePetActionRoutesFromLegacy } from '../suite/pet-action-routes';
+import { setActiveSuiteInPreferences } from './pet-preferences-service-state';
 
 let operationCounter = 0;
 
@@ -56,6 +63,44 @@ function addSecondSuite(preferences: PetPreferences): PetPreferences {
       ...preferences.suiteLibrary,
       suites: [...preferences.suiteLibrary.suites, suite],
     },
+  };
+}
+
+function createAvatarFixtures(nonce: string) {
+  const avatarAssetId = `user:upload/avatar-${nonce}`;
+  const sourceAssetId = `user:upload/avatar-source-${nonce}`;
+
+  return {
+    avatarAssetId,
+    sourceAssetId,
+    avatar: {
+      schemaVersion: 1 as const,
+      assetRef: { type: 'user' as const, assetId: avatarAssetId },
+      source: {
+        assetRef: { type: 'user' as const, assetId: sourceAssetId },
+        crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 },
+      },
+    },
+    galleryItems: [
+      {
+        id: avatarAssetId,
+        assetRef: { type: 'user' as const, assetId: avatarAssetId },
+        assetId: avatarAssetId,
+        name: 'Avatar',
+        originalImageName: 'avatar.png',
+        userImageName: '',
+        src: `/assets/${nonce}.webp`,
+      },
+      {
+        id: sourceAssetId,
+        assetRef: { type: 'user' as const, assetId: sourceAssetId },
+        assetId: sourceAssetId,
+        name: 'Avatar source',
+        originalImageName: 'avatar-source.png',
+        userImageName: '',
+        src: `/assets/${nonce}-source.webp`,
+      },
+    ],
   };
 }
 
@@ -250,8 +295,9 @@ describe('createPetPreferencesOperations', () => {
     const { repository, operations, service } = await createMountedOperations();
 
     // 编辑者基于当前 snapshot 构造完整恢复候选。
+    const base = service.readSnapshot()!;
     const replacement: PetPreferences = {
-      ...service.getSnapshot()!,
+      ...base.preferences,
       dividerPercent: 10,
     };
 
@@ -270,7 +316,7 @@ describe('createPetPreferencesOperations', () => {
       }),
     );
 
-    const outcome = await operations.replacePreferences(replacement);
+    const outcome = await operations.replacePreferences(replacement, { expectedRevision: base.revision });
 
     expect(outcome.status).toBe('conflict');
     if (outcome.status === 'conflict') {
@@ -322,6 +368,69 @@ describe('createPetPreferencesOperations', () => {
     );
   });
 
+  it('prepends gallery items in batch order without switching the active suite', async () => {
+    const { operations, service } = await createMountedOperations();
+    await operations.submitPlan({
+      kind: 'library-restore',
+      fingerprintSource: 'seed-second-suite-for-prepend',
+      recompute: (current) => addSecondSuite(current),
+    });
+
+    const targetSuiteId = 'second-suite';
+    await operations.appendSuiteGalleryItems(targetSuiteId, [{
+      id: 'existing-gallery-item',
+      name: 'existing',
+      originalImageName: 'existing.png',
+      userImageName: '',
+      src: 'asset://local/uploads/existing.png',
+      suiteId: targetSuiteId,
+    }]);
+
+    const outcome = await operations.prependSuiteGalleryItems(targetSuiteId, [
+      {
+        id: 'first-new-gallery-item',
+        name: 'first-new',
+        originalImageName: 'first-new.png',
+        userImageName: '',
+        src: 'asset://local/uploads/first-new.png',
+        suiteId: targetSuiteId,
+      },
+      {
+        id: 'second-new-gallery-item',
+        name: 'second-new',
+        originalImageName: 'second-new.png',
+        userImageName: '',
+        src: 'asset://local/uploads/second-new.png',
+        suiteId: targetSuiteId,
+      },
+      {
+        id: 'first-new-gallery-item',
+        name: 'duplicate-first-new',
+        originalImageName: 'duplicate-first-new.png',
+        userImageName: '',
+        src: 'asset://local/uploads/duplicate-first-new.png',
+        suiteId: targetSuiteId,
+      },
+    ]);
+
+    expect(outcome.status).toBe('committed');
+    if (outcome.status !== 'committed') return;
+    expect(outcome.snapshot.suiteLibrary.activeSuiteId).not.toBe(targetSuiteId);
+    expect(outcome.snapshot.suiteLibrary.suites.find((suite) => suite.id === targetSuiteId)
+      ?.galleryItems.map((item) => item.id)).toEqual([
+      'first-new-gallery-item',
+      'second-new-gallery-item',
+      'existing-gallery-item',
+    ]);
+    expect(outcome.snapshot.galleryItems.map((item) => item.id)).not.toContain('first-new-gallery-item');
+    expect(service.getSnapshot()?.suiteLibrary.suites.find((suite) => suite.id === targetSuiteId)
+      ?.galleryItems.map((item) => item.id)).toEqual([
+      'first-new-gallery-item',
+      'second-new-gallery-item',
+      'existing-gallery-item',
+    ]);
+  });
+
   it('reports conflict when appending to a missing suite', async () => {
     const { operations } = await createMountedOperations();
 
@@ -342,6 +451,245 @@ describe('createPetPreferencesOperations', () => {
     }
   });
 
+  it('deletes a deduplicated batch with reliable removed, locked, and missing counts', async () => {
+    const { operations, service } = await createMountedOperations();
+    const suiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    const item = (id: string, src = `/${id}.webp`) => ({
+      id,
+      name: id,
+      originalImageName: `${id}.webp`,
+      userImageName: '',
+      src,
+      assetId: `user:gallery/${id}`,
+      suiteId,
+    });
+
+    await operations.appendSuiteGalleryItems(suiteId, [item('free'), item('locked')]);
+    await operations.setAppearanceSource('idle', '/locked.webp');
+
+    const outcome = await operations.deleteSuiteGalleryItems(suiteId, [
+      'free',
+      'free',
+      'locked',
+      'missing',
+    ]);
+
+    expect(outcome.status).toBe('committed');
+    if (outcome.status !== 'committed') return;
+    expect(outcome.summary).toEqual({
+      requestedCount: 3,
+      removedCount: 1,
+      lockedCount: 1,
+      missingCount: 1,
+    });
+    expect(
+      outcome.snapshot.suiteLibrary.suites
+        .find((suite) => suite.id === suiteId)
+        ?.galleryItems.some((galleryItem) => galleryItem.id === 'free'),
+    ).toBe(false);
+    expect(
+      outcome.snapshot.suiteLibrary.suites
+        .find((suite) => suite.id === suiteId)
+        ?.galleryItems.some((galleryItem) => galleryItem.id === 'locked'),
+    ).toBe(true);
+  });
+
+  it('locks a target item referenced by another suite and binds deletion to the target suite', async () => {
+    const { operations, service } = await createMountedOperations();
+    const firstSuiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    await operations.appendSuiteGalleryItems(firstSuiteId, [{
+      id: 'shared-item',
+      name: 'shared-item',
+      originalImageName: 'shared-item.webp',
+      userImageName: '',
+      src: '/shared.webp',
+      assetId: 'user:gallery/shared',
+      suiteId: firstSuiteId,
+    }]);
+    await operations.submitPlan({
+      kind: 'library-restore',
+      fingerprintSource: 'add-second-suite-for-gallery-batch',
+      recompute: addSecondSuite,
+    });
+    await operations.setActiveSuiteId('second-suite');
+    await operations.setAppearanceSource('idle', '/shared.webp');
+
+    const outcome = await operations.deleteSuiteGalleryItems(firstSuiteId, ['shared-item']);
+
+    expect(outcome.status).toBe('unchanged');
+    if (outcome.status !== 'unchanged') return;
+    expect(outcome.summary).toEqual({
+      requestedCount: 1,
+      removedCount: 0,
+      lockedCount: 1,
+      missingCount: 0,
+    });
+    expect(
+      outcome.snapshot.suiteLibrary.suites
+        .find((suite) => suite.id === firstSuiteId)
+        ?.galleryItems.map((galleryItem) => galleryItem.id),
+    ).toContain('shared-item');
+  });
+
+  it('returns a target-suite conflict and preserves the request when the suite is removed', async () => {
+    const { operations, service } = await createMountedOperations();
+    const targetSuiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    await operations.submitPlan({
+      kind: 'library-restore',
+      fingerprintSource: 'add-second-suite-for-removal-conflict',
+      recompute: addSecondSuite,
+    });
+
+    const envelope = service.getSnapshot()!;
+    await operations.deleteSuite(targetSuiteId);
+    const outcome = await operations.deleteSuiteGalleryItems(targetSuiteId, ['item']);
+
+    expect(outcome.status).toBe('conflict');
+    if (outcome.status === 'conflict') {
+      expect(outcome.reason).toBe('target-suite-missing');
+      expect(outcome.snapshot.suiteLibrary.suites.some((suite) => suite.id === envelope.suiteLibrary.activeSuiteId)).toBe(false);
+    }
+  });
+
+  it('does not report a batch as committed when storage fails', async () => {
+    const { operations, repository, service } = await createMountedOperations();
+    const suiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    await operations.appendSuiteGalleryItems(suiteId, [{
+      id: 'storage-failure-item',
+      name: 'storage-failure-item',
+      originalImageName: 'storage-failure-item.webp',
+      userImageName: '',
+      src: '/storage-failure.webp',
+      assetId: 'user:gallery/storage-failure',
+      suiteId,
+    }]);
+    repository.setNextCommitFault('storage-failure');
+
+    const outcome = await operations.deleteSuiteGalleryItems(suiteId, ['storage-failure-item']);
+
+    expect(outcome.status).toBe('storage-failure');
+    expect(service.getSnapshot()!.suiteLibrary.suites
+      .find((suite) => suite.id === suiteId)
+      ?.galleryItems.some((galleryItem) => galleryItem.id === 'storage-failure-item')).toBe(true);
+  });
+
+  it('performs one repository submission for the batch and does not delete system items', async () => {
+    const { operations, repository, service } = await createMountedOperations();
+    const suiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    await operations.appendSuiteGalleryItems(suiteId, ['one', 'two'].map((id) => ({
+      id,
+      name: id,
+      originalImageName: `${id}.webp`,
+      userImageName: '',
+      src: `/${id}.webp`,
+      assetId: `user:gallery/${id}`,
+      suiteId,
+    })));
+    const systemItemId = 'unreferenced-system-item';
+    await operations.appendSuiteGalleryItems(suiteId, [{
+      id: systemItemId,
+      name: systemItemId,
+      originalImageName: 'system.webp',
+      userImageName: '',
+      src: '/system.webp',
+      assetId: 'system:bundled/test-system-item',
+      suiteId,
+    }]);
+    const commitSpy = vi.spyOn(repository, 'commit');
+
+    const outcome = await operations.deleteSuiteGalleryItems(suiteId, ['one', 'two', systemItemId]);
+
+    expect(commitSpy).toHaveBeenCalledTimes(1);
+    expect(outcome.status).toBe('committed');
+    if (outcome.status !== 'committed') return;
+    expect(outcome.summary).toEqual({
+      requestedCount: 3,
+      removedCount: 2,
+      lockedCount: 1,
+      missingCount: 0,
+    });
+    expect(outcome.snapshot.suiteLibrary.suites
+      .find((suite) => suite.id === suiteId)
+      ?.galleryItems.some((item) => item.id === systemItemId)).toBe(true);
+  });
+
+  it('rechecks all-suite references after a CAS retry and keeps the original target suite', async () => {
+    const { operations, repository, service } = await createMountedOperations();
+    const targetSuiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    await operations.appendSuiteGalleryItems(targetSuiteId, ['newly-used', 'still-free'].map((id) => ({
+      id,
+      name: id,
+      originalImageName: `${id}.webp`,
+      userImageName: '',
+      src: `/${id}.webp`,
+      assetId: `user:gallery/${id}`,
+      suiteId: targetSuiteId,
+    })));
+    await operations.submitPlan({
+      kind: 'library-restore',
+      fingerprintSource: 'seed-second-suite-for-gallery-conflict',
+      recompute: addSecondSuite,
+    });
+    const envelope = repository.readDecodedEnvelope()!;
+    const switched = setActiveSuiteInPreferences(envelope.preferences, 'second-suite');
+    const concurrent = {
+      ...switched,
+      appearanceSources: { ...switched.appearanceSources, idle: '/newly-used.webp' },
+      suiteLibrary: {
+        ...switched.suiteLibrary,
+        suites: switched.suiteLibrary.suites.map((suite) => suite.id === 'second-suite'
+          ? { ...suite, appearanceSources: { ...suite.appearanceSources, idle: '/newly-used.webp' } }
+          : suite),
+      },
+    };
+    repository.writeCanonicalRaw(encodePreferencesEnvelope({
+      ...envelope,
+      revision: envelope.revision + 1,
+      revisionWatermark: envelope.revision + 1,
+      updatedAt: '2026-10-11T00:00:01Z',
+      preferences: concurrent,
+    }));
+    const commitSpy = vi.spyOn(repository, 'commit');
+
+    const outcome = await operations.deleteSuiteGalleryItems(targetSuiteId, ['newly-used', 'still-free']);
+
+    expect(commitSpy).toHaveBeenCalledTimes(2);
+    expect(outcome.status).toBe('committed');
+    if (outcome.status !== 'committed') return;
+    expect(outcome.snapshot.suiteLibrary.activeSuiteId).toBe('second-suite');
+    expect(outcome.summary).toEqual({
+      requestedCount: 2,
+      removedCount: 1,
+      lockedCount: 1,
+      missingCount: 0,
+    });
+    expect(outcome.snapshot.suiteLibrary.suites
+      .find((suite) => suite.id === targetSuiteId)
+      ?.galleryItems.map((item) => item.id)).toContain('newly-used');
+    expect(outcome.snapshot.suiteLibrary.suites
+      .find((suite) => suite.id === targetSuiteId)
+      ?.galleryItems.map((item) => item.id)).not.toContain('still-free');
+  });
+
+  it('reports unchanged with zero deletions for an empty or missing-only batch', async () => {
+    const { operations, repository, service } = await createMountedOperations();
+    const suiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    const commitSpy = vi.spyOn(repository, 'commit');
+
+    const empty = await operations.deleteSuiteGalleryItems(suiteId, []);
+    const missing = await operations.deleteSuiteGalleryItems(suiteId, ['gone', 'gone']);
+
+    expect(empty.status).toBe('unchanged');
+    if (empty.status === 'unchanged') {
+      expect(empty.summary).toEqual({ requestedCount: 0, removedCount: 0, lockedCount: 0, missingCount: 0 });
+    }
+    expect(missing.status).toBe('unchanged');
+    if (missing.status === 'unchanged') {
+      expect(missing.summary).toEqual({ requestedCount: 1, removedCount: 0, lockedCount: 0, missingCount: 1 });
+    }
+    expect(commitSpy).not.toHaveBeenCalled();
+  });
+
   it('assigns a fresh suite id when an imported suite id collides', async () => {
     const { operations, service } = await createMountedOperations();
     const existing = service.getSnapshot()!.suiteLibrary.suites[0];
@@ -358,6 +706,22 @@ describe('createPetPreferencesOperations', () => {
     const ids = outcome.snapshot.suiteLibrary.suites.map((suite) => suite.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.length).toBe(2);
+  });
+
+  it('forwards an imported suite operation id to the repository commit', async () => {
+    const { operations, service, repository } = await createMountedOperations();
+    const commitSpy = vi.spyOn(repository, 'commit');
+    const suite = service.getSnapshot()!.suiteLibrary.suites[0];
+
+    const outcome = await operations.appendImportedSuite(
+      { ...suite, id: 'forwarded-suite', name: 'Forwarded operation', galleryItems: [] },
+      { operationId: 'install-forwarded-operation', suiteId: 'forwarded-suite' },
+    );
+
+    expect(outcome.status).toBe('committed');
+    expect(commitSpy).toHaveBeenCalledWith(expect.objectContaining({
+      operationId: 'install-forwarded-operation',
+    }));
   });
 
   it('keeps state unchanged when deleting the last remaining suite', async () => {
@@ -399,7 +763,7 @@ describe('createPetPreferencesOperations', () => {
     await operations.setActiveSuitePersona({
       schemaVersion: 1,
       identity: { name: '流萤' },
-      soul: { coreTraits: ['温柔'] },
+      soul: { personality: "温柔" },
       speechStyle: { tone: '柔软' },
     });
 
@@ -434,7 +798,7 @@ describe('createPetPreferencesOperations', () => {
     await operations.setActiveSuitePersona({
       schemaVersion: 1,
       identity: { name: '流萤' },
-      soul: { coreTraits: ['温柔'] },
+      soul: { personality: "温柔" },
       speechStyle: { tone: '柔软' },
     });
 
@@ -500,7 +864,7 @@ describe('createPetPreferencesOperations', () => {
         aiPersona: {
           schemaVersion: 1 as const,
           identity: { name: '源人设' },
-          soul: { coreTraits: ['源特质'] },
+          soul: { personality: "源特质" },
           speechStyle: { tone: '源语气' },
         },
         actionGroupsV2,
@@ -636,4 +1000,339 @@ describe('createPetPreferencesOperations', () => {
       service.unmount();
     }
   });
+});
+
+describe("suite gallery membership scoping (ZP-2026-0144)", () => {
+	it("tags avatar memberships with the saved suite and never leaks them into the default suite", async () => {
+		const { repository, operations, service } = await createMountedOperations();
+		await operations.submitPlan({
+			kind: "library-restore",
+			fingerprintSource: "seed-second-suite",
+			recompute: addSecondSuite,
+		});
+
+		const defaultSuiteId = service.getSnapshot()!.suiteLibrary.suites[0].id;
+		const defaultGalleryBefore = service.getSnapshot()!
+			.suiteLibrary.suites.find((suite) => suite.id === defaultSuiteId)!.galleryItems;
+		await operations.setActiveSuiteId("second-suite");
+
+		const first = createAvatarFixtures("avatar-first-0001");
+		const firstSave = await operations.setActiveSuiteAvatar(first.avatar, first.galleryItems);
+		expect(firstSave.status).toBe("committed");
+
+		const afterFirst = repository.readDecodedEnvelope()!.preferences;
+		const secondSuite = afterFirst.suiteLibrary.suites.find((suite) => suite.id === "second-suite")!;
+		const defaultSuite = afterFirst.suiteLibrary.suites.find((suite) => suite.id === defaultSuiteId)!;
+		expect(secondSuite.galleryItems).toEqual(
+			first.galleryItems.map((item) => ({ ...item, suiteId: "second-suite" })),
+		);
+		expect(defaultSuite.galleryItems).toEqual(defaultGalleryBefore);
+		expect(afterFirst.galleryItems.map((item) => item.suiteId)).toEqual([
+			"second-suite",
+			"second-suite",
+		]);
+		expect(afterFirst.localAppState.galleryItems.map((item) => item.suiteId)).toEqual([
+			"second-suite",
+			"second-suite",
+		]);
+
+		// 第二次保存（替换头像）：新成员仍归属目标套组，历史头像候选不外溢。
+		const second = createAvatarFixtures("avatar-second-0002");
+		expect((await operations.setActiveSuiteAvatar(second.avatar, second.galleryItems)).status).toBe("committed");
+
+		const afterSecond = repository.readDecodedEnvelope()!.preferences;
+		const secondSuiteAfterReplace = afterSecond.suiteLibrary.suites.find((suite) => suite.id === "second-suite")!;
+		expect(secondSuiteAfterReplace.avatar?.assetRef.assetId).toBe(second.avatarAssetId);
+		expect(secondSuiteAfterReplace.galleryItems).toHaveLength(4);
+		expect(
+			secondSuiteAfterReplace.galleryItems.every((item) => item.suiteId === "second-suite"),
+		).toBe(true);
+		expect(afterSecond.suiteLibrary.suites.find((suite) => suite.id === defaultSuiteId)!.galleryItems)
+			.toEqual(defaultGalleryBefore);
+
+		// 清除头像：只清空目标套组的当前头像，其他套组成员不变。
+		expect((await operations.setActiveSuiteAvatar(undefined)).status).toBe("committed");
+
+		const afterClear = repository.readDecodedEnvelope()!.preferences;
+		const secondSuiteAfterClear = afterClear.suiteLibrary.suites.find((suite) => suite.id === "second-suite")!;
+		expect(secondSuiteAfterClear.avatar).toBeUndefined();
+		expect(secondSuiteAfterClear.galleryItems).toEqual(secondSuiteAfterReplace.galleryItems);
+		expect(afterClear.suiteLibrary.suites.find((suite) => suite.id === defaultSuiteId)!.galleryItems)
+			.toEqual(defaultGalleryBefore);
+
+		// 重新加载仍保持归属：清洗不会把无主成员再判给默认套组。
+		const reloaded = createPetPreferencesRepositoryService({ repository });
+		await reloaded.mount();
+		expect(
+			reloaded.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === defaultSuiteId)!.galleryItems,
+		).toEqual(defaultGalleryBefore);
+		reloaded.unmount();
+		service.unmount();
+	});
+
+	it("keeps duplicated suite avatar candidates when the copy clears its avatar", async () => {
+		const { repository, operations, service } = await createMountedOperations();
+		const defaultSuiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+		const fixtures = createAvatarFixtures("avatar-copy-0003");
+		expect((await operations.setActiveSuiteAvatar(fixtures.avatar, fixtures.galleryItems)).status).toBe("committed");
+
+		const duplicated = await operations.duplicateActiveSuite("复制套组");
+		expect(duplicated.status).toBe("committed");
+		if (duplicated.status !== "committed") return;
+		const copy = duplicated.snapshot.suiteLibrary.suites.find((suite) => suite.name === "复制套组")!;
+		expect(copy.avatar?.assetRef.assetId).toBe(fixtures.avatarAssetId);
+		expect(copy.galleryItems.map((item) => item.suiteId)).toEqual([copy.id, copy.id]);
+
+		// 副本清除头像后仍合法拥有候选素材成员，不能因为源套组在用就删除。
+		expect((await operations.setActiveSuiteAvatar(undefined)).status).toBe("committed");
+
+		const stored = repository.readDecodedEnvelope()!.preferences;
+		expect(stored.suiteLibrary.suites.find((suite) => suite.id === defaultSuiteId)!.galleryItems).toHaveLength(2);
+		expect(stored.suiteLibrary.suites.find((suite) => suite.id === copy.id)!.galleryItems).toHaveLength(2);
+		service.unmount();
+	});
+});
+
+describe('suite mutation target binding across CAS retry (ZP-2026-0151 R1)', () => {
+	const OTHER_SUITE_ID = 'second-suite';
+
+	function suiteOf(preferences: PetPreferences, suiteId: string): PetSuite {
+		return preferences.suiteLibrary.suites.find((suite) => suite.id === suiteId)!;
+	}
+
+	/**
+	 * 模拟另一窗口已把 active 套组切到 second-suite、revision 事件尚未送达：
+	 * 直接推进 canonical 并让本窗口在提交冲突后 reload 到新状态。
+	 */
+	function switchActiveSuiteOnDisk(
+		repository: ReturnType<typeof createFakePreferencesRepository>,
+	): PetPreferences {
+		const envelope = repository.readDecodedEnvelope()!;
+		const switched = setActiveSuiteInPreferences(envelope.preferences, OTHER_SUITE_ID);
+		repository.writeCanonicalRaw(
+			encodePreferencesEnvelope({
+				...envelope,
+				revision: envelope.revision + 1,
+				revisionWatermark: envelope.revision + 1,
+				updatedAt: '2026-09-22T00:00:01Z',
+				preferences: switched,
+			}),
+		);
+		return switched;
+	}
+
+	/**
+	 * 发起时 target 仍是 active；提交前外部切宠，重算必须仍落在发起时的 target。
+	 */
+	async function runWithExternalActiveSwitch(
+		action: (
+			operations: PetPreferencesOperations,
+			targetSuiteId: string,
+		) => Promise<PetPreferencesSubmitOutcome>,
+		seed?: (operations: PetPreferencesOperations, targetSuiteId: string) => Promise<void>,
+	): Promise<{
+		outcome: PetPreferencesSubmitOutcome;
+		stored: PetPreferences;
+		/** 外部窗口切宠后的一致状态：B 侧字段必须与它完全一致。 */
+		external: PetPreferences;
+		targetSuiteId: string;
+	}> {
+		const { repository, operations, service } = await createMountedOperations();
+		const seeded = await operations.submitPlan({
+			kind: 'library-restore',
+			fingerprintSource: 'seed-second-suite',
+			recompute: addSecondSuite,
+		});
+		expect(seeded.status).toBe('committed');
+		const targetSuiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+		expect(targetSuiteId).not.toBe(OTHER_SUITE_ID);
+
+		if (seed) {
+			await seed(operations, targetSuiteId);
+		}
+
+		const external = switchActiveSuiteOnDisk(repository);
+		const outcome = await action(operations, targetSuiteId);
+		const stored = repository.readDecodedEnvelope()!.preferences;
+		service.unmount();
+
+		return { outcome, stored, external, targetSuiteId };
+	}
+
+	/** 外部窗口的套组 B 不能被本窗口捕获的 mutation 改动。 */
+	function expectOtherSuiteUnchanged(stored: PetPreferences, external: PetPreferences): PetSuite {
+		const other = suiteOf(stored, OTHER_SUITE_ID);
+		expect(other).toEqual(suiteOf(external, OTHER_SUITE_ID));
+		return other;
+	}
+
+	it('renames the captured suite instead of the suite that became active', async () => {
+		const { outcome, stored, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations) => operations.renameActiveSuite('发起时的那只'),
+		);
+
+		expect(outcome.status).toBe('committed');
+		expect(stored.suiteLibrary.activeSuiteId).toBe(OTHER_SUITE_ID);
+		expect(suiteOf(stored, targetSuiteId).name).toBe('发起时的那只');
+		expect(suiteOf(stored, OTHER_SUITE_ID).name).toBe('第二套组');
+	});
+
+	it('writes persona only to the captured suite and keeps the active projection', async () => {
+		const persona = {
+			schemaVersion: 1 as const,
+			identity: { name: '流萤' },
+			soul: { personality: "温柔" },
+			speechStyle: { tone: '柔软' },
+		};
+		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations) => operations.setActiveSuitePersona(persona),
+		);
+
+		expect(outcome.status).toBe('committed');
+		expect(stored.suiteLibrary.activeSuiteId).toBe(OTHER_SUITE_ID);
+		expect(suiteOf(stored, targetSuiteId).aiPersona?.identity.name).toBe('流萤');
+		const other = expectOtherSuiteUnchanged(stored, external);
+		// 顶层投影仍属于 active 套组，而不是被捕获的 target。
+		expect(stored.aiPersona).toEqual(other.aiPersona);
+	});
+
+	it('writes avatar and its gallery memberships only to the captured suite', async () => {
+		const fixtures = createAvatarFixtures('r1-avatar-0151');
+		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations) => operations.setActiveSuiteAvatar(fixtures.avatar, fixtures.galleryItems),
+		);
+
+		expect(outcome.status).toBe('committed');
+		const target = suiteOf(stored, targetSuiteId);
+		expect(target.avatar?.assetRef.assetId).toBe(fixtures.avatarAssetId);
+		expect(target.galleryItems.map((item) => item.assetRef?.assetId)).toEqual([
+			fixtures.avatarAssetId,
+			fixtures.sourceAssetId,
+		]);
+		const other = expectOtherSuiteUnchanged(stored, external);
+		expect(stored.galleryItems).toEqual(other.galleryItems);
+		expect(stored.galleryItems.some((item) => item.assetRef?.assetId === fixtures.avatarAssetId))
+			.toBe(false);
+	});
+
+	it('applies appearance source edits to the captured suite', async () => {
+		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations) => operations.setAppearanceSource('idle', '/captured-idle.webp'),
+		);
+
+		expect(outcome.status).toBe('committed');
+		expect(suiteOf(stored, targetSuiteId).appearanceSources.idle).toBe('/captured-idle.webp');
+		const other = expectOtherSuiteUnchanged(stored, external);
+		expect(stored.appearanceSources.idle).toBe(other.appearanceSources.idle);
+		expect(stored.appearanceSources.idle).not.toBe('/captured-idle.webp');
+	});
+
+	it('applies gallery replacement to the captured suite', async () => {
+		const item = (id: string) => ({
+			id,
+			name: id,
+			originalImageName: `${id}.webp`,
+			userImageName: '',
+			src: `/${id}.webp`,
+			assetId: `user:gallery/${id}`,
+		});
+		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations, capturedSuiteId) => operations.setGalleryItems([
+				{ ...item('captured'), suiteId: capturedSuiteId },
+			]),
+		);
+
+		expect(outcome.status).toBe('committed');
+		expect(suiteOf(stored, targetSuiteId).galleryItems.map((entry) => entry.id)).toEqual(['captured']);
+		const other = expectOtherSuiteUnchanged(stored, external);
+		expect(stored.galleryItems.map((entry) => entry.id))
+			.toEqual(other.galleryItems.map((entry) => entry.id));
+		expect(stored.galleryItems.some((entry) => entry.id === 'captured')).toBe(false);
+	});
+
+	it('applies action group setting edits and resets to the captured suite', async () => {
+		const slot = createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} })[0]
+			.visualSlot;
+		const setting = { durationMs: 1234, selectedAppliedActionId: null };
+		const seedSetting = async (operations: PetPreferencesOperations) => {
+			await operations.setActionEditorActionGroupSetting(slot, {
+				durationMs: 999,
+				selectedAppliedActionId: null,
+			});
+		};
+		const edited = await runWithExternalActiveSwitch(
+			(operations) => operations.setActionEditorActionGroupSetting(slot, setting),
+			seedSetting,
+		);
+
+		expect(edited.outcome.status).toBe('committed');
+		expect(suiteOf(edited.stored, edited.targetSuiteId).actionEditorActionGroupSettings[slot])
+			.toEqual(setting);
+		const editedOther = expectOtherSuiteUnchanged(edited.stored, edited.external);
+		expect(editedOther.actionEditorActionGroupSettings[slot]).toBeUndefined();
+
+		const reset = await runWithExternalActiveSwitch(
+			(operations) => operations.resetActionEditorActionGroupSetting(slot),
+			seedSetting,
+		);
+
+		expect(reset.outcome.status).toBe('committed');
+		expect(suiteOf(reset.stored, reset.targetSuiteId).actionEditorActionGroupSettings[slot])
+			.toBeUndefined();
+		expectOtherSuiteUnchanged(reset.stored, reset.external);
+	});
+
+	it('deletes a built-in action group only from the captured suite', async () => {
+		const removable = createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} })
+			.find((group) => isRemovableBuiltInActionEditorActionGroupId(group.id))!;
+		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations) => operations.deleteActionEditorActionGroup(removable.id),
+		);
+
+		expect(outcome.status).toBe('committed');
+		const target = suiteOf(stored, targetSuiteId);
+		expect(target.removedActionEditorActionGroupIds).toContain(removable.id);
+		expect(target.actionGroups?.some((group) => group.id === removable.id)).toBe(false);
+		const other = expectOtherSuiteUnchanged(stored, external);
+		expect(other.removedActionEditorActionGroupIds ?? []).not.toContain(removable.id);
+		expect(other.actionGroups?.some((group) => group.id === removable.id)).toBe(true);
+	});
+
+	it('resets surface settings of the captured suite without touching the active one', async () => {
+		const schedulerConfig = {
+			freeActivityDelayMs: 12000,
+			freeActivityDelayJitterMs: 12,
+		};
+		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations) => operations.resetSurfaceEditablePreferences(),
+			async (operations) => {
+				await operations.setSchedulerConfig(schedulerConfig);
+			},
+		);
+
+		expect(outcome.status).toBe('committed');
+		// 重置前的 seed 值必须被模板默认值替换掉。
+		expect(suiteOf(external, targetSuiteId).schedulerConfig).toEqual(schedulerConfig);
+		expect(suiteOf(stored, targetSuiteId).schedulerConfig).toEqual(DEFAULT_PET_SCHEDULER_CONFIG);
+		const other = expectOtherSuiteUnchanged(stored, external);
+		expect(stored.schedulerConfig).toEqual(other.schedulerConfig);
+		expect(stored.suiteLibrary.activeSuiteId).toBe(OTHER_SUITE_ID);
+	});
+
+	it('resets the captured suite from its template without projecting onto the active suite', async () => {
+		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(
+			(operations) => operations.resetActiveSuiteFromTemplate(),
+			async (operations) => {
+				await operations.setAppearanceSource('idle', '/reset-me.webp');
+			},
+		);
+
+		expect(outcome.status).toBe('committed');
+		const target = suiteOf(stored, targetSuiteId);
+		expect(target.appearanceSources.idle).not.toBe('/reset-me.webp');
+		const other = expectOtherSuiteUnchanged(stored, external);
+		expect(stored.appearanceSources.idle).toBe(other.appearanceSources.idle);
+		expect(stored.appearanceSources.idle).not.toBe('/reset-me.webp');
+		expect(stored.suiteLibrary.activeSuiteId).toBe(OTHER_SUITE_ID);
+	});
 });

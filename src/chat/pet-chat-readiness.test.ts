@@ -77,6 +77,37 @@ describe('chat readiness gates', () => {
     await vi.waitFor(() => expect(createResponder).toHaveBeenCalledTimes(1));
   });
 
+  it('keeps the pending credential check silent while still gating the send', async () => {
+    const root = document.createElement('div');
+    const store = createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'saved-model' });
+    let finish!: (status: AiCredentialStatus) => void;
+    const readCredentialStatus = vi.fn(() => new Promise<AiCredentialStatus>((resolve) => { finish = resolve; }));
+    const createResponder = vi.fn(async () => vi.fn<PetChatResponder>(async function* (input) {
+      yield { type: 'chat-completed' as const, conversationId: input.conversationId!, messageId: input.messageId! };
+    }));
+    controllers.push(mountPetChatApp(root, {
+      aiSettingsStore: store,
+      readCredentialStatus,
+      createResponder,
+      conversationStore: createMemoryConversationStore(),
+    }));
+
+    const input = draft(root);
+    expect(readCredentialStatus).toHaveBeenCalled();
+    expect(root.querySelector('[data-chat-readiness]')).toBeNull();
+    expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.placeholder).toBe('配置 AI 后即可聊天');
+    expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
+    submit(root);
+    await Promise.resolve();
+    expect(createResponder).not.toHaveBeenCalled();
+
+    finish('available');
+    await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(false));
+    expect(root.querySelector('[data-chat-readiness]')).toBeNull();
+    expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('草稿不能丢失');
+    expect(input.value).toBe('草稿不能丢失');
+  });
+
   it('does not replace the composer when a focus refresh leaves readiness unchanged', async () => {
     const { root } = setup();
     await vi.waitFor(() => expect(root.querySelector('[data-chat-readiness]')).toBeNull());
@@ -106,11 +137,12 @@ describe('chat readiness gates', () => {
 
   it.each(['retry', 'regenerate'])('blocks %s and edited sends when configuration disappears', async (action) => {
     const { root, store, createResponder, conversationStore } = setup();
-    await vi.waitFor(() => expect(root.querySelector('[data-chat-readiness]')).toBeNull());
+    draft(root, '已发送的消息');
+    // 检查期保持静默：用"草稿可发送"判断 readiness 已就绪。
+    await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(false));
     if (action === 'retry') createResponder.mockResolvedValueOnce(vi.fn(async function* (input) {
       yield { type: 'chat-failed' as const, conversationId: input.conversationId!, messageId: input.messageId!, error: 'provider-unavailable' as const, recoverable: true };
     }));
-    draft(root, '已发送的消息');
     submit(root);
     await vi.waitFor(() => expect(createResponder).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(root.querySelector('[data-chat-typing]')).toBeNull());

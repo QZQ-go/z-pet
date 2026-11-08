@@ -54,6 +54,7 @@ export interface PetActionWorkflowTriggerOption {
 export interface PetActionWorkflowActionGroup {
 	id: string;
 	name: string;
+	description: string;
 	coverSrc: string | null;
 	materialCount: number;
 	enabledCount: number;
@@ -235,6 +236,7 @@ function projectActionGroup(
 	return {
 		id: actionGroup.id,
 		name: actionGroup.definition.name,
+		description: actionGroup.definition.description,
 		coverSrc: materialPool.coverMaterial?.src ?? null,
 		materialCount: materialPool.materials.length,
 		enabledCount: materialPool.enabledMaterials.length,
@@ -320,6 +322,7 @@ function createUnboundChain(token: PetTriggerToken): PetActionWorkflowChain {
 		action: {
 			id: `unbound-${token}`,
 			name: '未绑定动作组',
+				description: '此触发尚未绑定动作组。',
 			coverSrc: null,
 			materialCount: 0,
 			enabledCount: 0,

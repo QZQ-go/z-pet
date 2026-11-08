@@ -5,7 +5,25 @@ export type ConversationModelSelection = {
 
 export type ConversationMessageRole = 'user' | 'assistant' | 'system';
 
+export type ConversationContextBudget = 'full' | 'summarized' | 'trimmed' | 'over-limit';
+
+export type ConversationMessageStatus = 'streaming' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
+
+export type ConversationMessageInterruptionReason =
+	| 'user-stop'
+	| 'session-switch'
+	| 'suite-switch'
+	| 'disposed'
+	| 'superseded'
+	| 'worker-execution'
+	| 'channel'
+	| 'persistence'
+	| 'unknown';
+
 export type ConversationMessageMetadata = {
+	contextBudget?: ConversationContextBudget;
+	status?: ConversationMessageStatus;
+	interruptionReason?: ConversationMessageInterruptionReason;
 	workRequestId?: string;
 	providerId?: string;
 	modelId?: string;
@@ -132,6 +150,8 @@ export type ConversationActionEvent = {
 export type ListSessionsInput = {
 	limit?: number;
 	offset?: number;
+	/** When set, only sessions of this suite (plus unassigned legacy sessions) are listed. */
+	suiteId?: string;
 };
 
 export type GetSessionInput = {
@@ -217,6 +237,7 @@ export type UpdateMessageContentInput = {
 	content: string;
 	updatedAt?: string;
 	metadata?: ConversationMessageMetadata;
+	includeInAiHistory?: boolean;
 };
 
 export type SetCurrentMessageInput = {
@@ -229,6 +250,8 @@ export type SearchMessagesInput = {
 	query: string;
 	limit?: number;
 	offset?: number;
+	/** When set, only messages of this suite's sessions (plus unassigned legacy sessions) match. */
+	suiteId?: string;
 };
 
 export type GetAiFailureDiagnosticsInput = {

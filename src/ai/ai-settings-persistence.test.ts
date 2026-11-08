@@ -7,7 +7,8 @@ import {
 	createStoredAiSettingsState,
 } from "./ai-settings-persistence";
 import { AI_SETTINGS_KEY, createMemoryAiSettingsStore } from "./ai-settings-store";
-import { createIntentAiCredentialStore, type AiCredentialIntentDriver } from "./ai-credential-store";
+import { createIntentAiCredentialStore, createMemoryAiCredentialStore, type AiCredentialIntentDriver } from "./ai-credential-store";
+import { bootstrapAiPersistence } from "./ai-persistence-bootstrap";
 
 function createStorageStub(): Pick<Storage, "getItem" | "setItem"> {
 	const map = new Map<string, string>();
@@ -39,7 +40,148 @@ function createAppStoreStub(seed: Record<string, unknown> = {}): AiSettingsAppSt
 	};
 }
 
+describe("strict canonical settings reads", () => {
+	const missingFile = "No such file or directory (os error 2)";
+
+	test.each([
+		"Permission denied (os error 13)",
+		"Access is denied. (os error 5)",
+		"Is a directory (os error 21)",
+		"Failed to deserialize store. expected value at line 1 column 1",
+		"Failed to deserialize store. bad value (os error 2)",
+		"store.reload not allowed",
+		"file not found",
+		"No such file or directory (os error 2) trailing text",
+		"The system cannot find the path specified. (os error 3)",
+		{ code: "ENOENT", message: missingFile },
+	])("rejects an unreadable canonical instead of accepting plugin-load's empty cache: %j", async (failure) => {
+		const appStore = createAppStoreStub();
+		appStore.reload = vi.fn().mockRejectedValue(failure);
+		const legacyStorage = { getItem: vi.fn(() => JSON.stringify({ providerId: "openai", modelId: "legacy" })), setItem: vi.fn() };
+		await expect(createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore, legacyStorage }))
+			.rejects.toBe(failure);
+		expect(legacyStorage.getItem).not.toHaveBeenCalled();
+		expect(appStore.save).not.toHaveBeenCalled();
+	});
+
+	test("accepts a genuinely missing first file and persists the first save", async () => {
+		const appStore = createAppStoreStub();
+		let file: Record<string, unknown> | undefined;
+		appStore.reload = vi.fn(async () => { if (!file) throw missingFile; });
+		appStore.save = vi.fn(async () => { file = structuredClone(appStore.state); });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+		expect(store.getConfigurations()).toEqual([]);
+		expect(appStore.save).not.toHaveBeenCalled();
+		await store.refresh!();
+		const saved = store.saveConfiguration({ providerId: "openai", modelId: "first-model" });
+		await expect(store.flush!()).resolves.toBeUndefined();
+		expect(readStoredState(file?.state).configurations[0]).toMatchObject({ id: saved.id, modelId: "first-model" });
+		expect(appStore.save).toHaveBeenCalledTimes(1);
+		appStore.reload = vi.fn().mockRejectedValue(missingFile);
+		await expect(store.refresh!()).rejects.toBe(missingFile);
+	});
+
+	test("rejects a missing file when plugin-load returned an older cached configuration", async () => {
+		const appStore = createAppStoreStub({ state: { providerId: "openai", modelId: "cached-model" } });
+		appStore.reload = vi.fn().mockRejectedValue(missingFile);
+		await expect(createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore })).rejects.toBe(missingFile);
+		expect(appStore.save).not.toHaveBeenCalled();
+	});
+
+	test.each(["Permission denied (os error 13)", "Is a directory (os error 21)", "Failed to deserialize store. expected value at line 1 column 1"])(
+		"bootstrap degrades on native read failure and retries after repair: %s", async (failure) => {
+			const appStore = createAppStoreStub();
+			appStore.reload = vi.fn().mockRejectedValue(failure);
+			const bootstrap = bootstrapAiPersistence({
+				isTauri: () => true,
+				createCanonicalStores: () => ({
+					settings: createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore }),
+					credentials: Promise.resolve(createMemoryAiCredentialStore()),
+				}),
+			});
+			await expect(bootstrap.whenSettled()).resolves.toMatchObject({ status: "degraded", reason: "load-failed" });
+			appStore.reload = vi.fn(async () => { appStore.state.state = createConnectionState([connectionSeed("repaired")]); });
+			bootstrap.retry();
+			const ready = await bootstrap.whenReady();
+			expect(ready.aiSettingsStore.getConfigurations()[0].id).toBe("repaired");
+			expect(appStore.save).not.toHaveBeenCalled();
+		},
+	);
+
+	test("retries a failed first save without treating the dirty plugin cache as persisted", async () => {
+		const appStore = createAppStoreStub();
+		appStore.reload = vi.fn().mockRejectedValue(missingFile);
+		appStore.save = vi.fn().mockRejectedValueOnce("Permission denied (os error 13)").mockResolvedValue(undefined);
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+		const saved = store.saveConfiguration({ providerId: "openai", modelId: "first-attempt" });
+		await expect(store.flush!()).rejects.toBe("Permission denied (os error 13)");
+		store.saveConfiguration({ ...saved, modelId: "retry-model" });
+		await expect(store.flush!()).resolves.toBeUndefined();
+		expect(readStoredState(appStore.state.state).configurations[0].modelId).toBe("retry-model");
+		expect(appStore.save).toHaveBeenCalledTimes(2);
+	});
+
+	test("reads current disk data before accepting a stale plugin cache", async () => {
+		const harness = createPluginStoreStub({ state: createConnectionState([connectionSeed("cached")]) });
+		harness.writeExternally({ state: createConnectionState([connectionSeed("current")]) });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		expect(store.getConfigurations().map((configuration) => configuration.id)).toEqual(["current"]);
+		expect(harness.saveCount).toBe(0);
+	});
+
+	test("does not overwrite settings after a failed refresh or prewrite read, then retries", async () => {
+		const harness = createPluginStoreStub({ state: createConnectionState([connectionSeed("existing")]) });
+		const reload = harness.store.reload!;
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		const initial = structuredClone(harness.file);
+		const failure = "Permission denied (os error 13)";
+		harness.store.reload = vi.fn().mockRejectedValue(failure);
+		await expect(store.refresh!()).rejects.toBe(failure);
+		expect(store.getConfigurations()[0].modelId).toBe("original-model");
+		const draft = { ...store.getConfigurations()[0], modelId: "retry-model" };
+		store.saveConfiguration(draft);
+		await expect(store.flush!()).rejects.toBe(failure);
+		expect(harness.file).toEqual(initial);
+		expect(harness.saveCount).toBe(0);
+		harness.store.reload = reload;
+		store.saveConfiguration(draft);
+		await expect(store.flush!()).resolves.toBeUndefined();
+		expect(readStoredState(harness.file.state).configurations[0].modelId).toBe("retry-model");
+	});
+});
+
 describe("AI settings app-scoped persistence", () => {
+	test("keeps the image-understanding route when chat switches its last-used model", async () => {
+		const initialStore = createMemoryAiSettingsStore();
+		const text = initialStore.saveConfiguration({
+			providerId: "openai-compatible",
+			serviceName: "Text",
+			modelId: "text-model",
+			apiFormat: "openai-chat-completions",
+			models: [{ id: "text-model", enabled: true, source: "manual", supportsVision: false }],
+		});
+		const vision = initialStore.saveConfiguration({
+			providerId: "openai-compatible",
+			serviceName: "Vision",
+			modelId: "vision-model",
+			apiFormat: "openai-chat-completions",
+			models: [{ id: "vision-model", enabled: true, source: "manual", supportsVision: true }],
+		});
+		const imageRoute = { configurationId: vision.id, modelId: "vision-model" };
+		initialStore.setImageUnderstandingModel(imageRoute);
+		initialStore.setLastUsedModel(imageRoute);
+		const appStore = createAppStoreStub({ state: createStoredAiSettingsState(initialStore) });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+
+		store.setLastUsedModel({ configurationId: text.id, modelId: "text-model" });
+		await store.flush!();
+
+		expect(store.getImageUnderstandingModel()).toEqual(imageRoute);
+		expect(readStoredState(appStore.state.state).imageUnderstandingModel).toEqual(imageRoute);
+		const reopened = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+		expect(reopened.getImageUnderstandingModel()).toEqual(imageRoute);
+	});
+
 	test("rolls back a failed backup replacement without publishing imported settings", async () => {
 		const previous = createStoredAiSettingsState(createMemoryAiSettingsStore({
 			configurations: [{ id: "existing", providerId: "openai", modelId: "original-model" }],
@@ -299,6 +441,27 @@ describe('chat configuration lifecycle persistence', () => {
 });
 
 describe("independent model choices and historical connection tests", () => {
+  test("keeps empty and disabled model pools consistent across windows and cold starts", async () => {
+    const appStore = createAppStoreStub();
+    const firstWindow = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+    const original = firstWindow.saveConfiguration({ providerId: "openai", modelId: "only" });
+    await firstWindow.flush!();
+    const secondWindow = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+    firstWindow.saveConfiguration({ ...original, models: original.models.map((model) => ({ ...model, enabled: false })) });
+    await firstWindow.flush!();
+    await secondWindow.refresh!();
+    expect(secondWindow.getConfigurations()[0].models).toMatchObject([{ id: "only", added: true, enabled: false }]);
+    expect(secondWindow.getLastUsedModel()).toBeNull();
+    secondWindow.saveConfiguration({ ...secondWindow.getConfigurations()[0], models: [] });
+    await secondWindow.flush!();
+    await firstWindow.refresh!();
+    expect(firstWindow.getConfigurations()[0]).toMatchObject({ id: original.id, credentialRef: original.credentialRef, models: [], modelIds: [] });
+    const restarted = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+    expect(restarted.getConfigurations()[0].models).toEqual([]);
+    expect(restarted.getLastUsedModel()).toBeNull();
+    expect(restarted.hasExplicitModelSelection()).toBe(true);
+  });
+
   test("round trips default, last-used and sanitized test results without activation", async () => {
     const appStore = createAppStoreStub();
     const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
@@ -315,7 +478,7 @@ describe("independent model choices and historical connection tests", () => {
     expect(reloaded.getLastUsedModel()).toEqual({ configurationId: second.id, modelId: "second" });
     expect(reloaded.getConfigurations()[0].connectionTest).toEqual({ modelId: "first", ok: true, testedAt: "2026-09-16T06:00:00.000Z" });
     expect(appStore.state.state).not.toHaveProperty("activeConfigurationId");
-    const saved = reloaded.saveConfiguration(reloaded.getConfigurations()[0]);
+    const saved = reloaded.saveConfiguration(reloaded.getConfigurations()[0], { invalidateTests: true });
     expect(reloaded.recordConnectionTest(first.id, { modelId: "first", ok: true, testedAt: "2026-09-16T06:01:00Z" }, first.testRevision)).toBe(false);
     expect(saved.testRevision).toBeGreaterThan(first.testRevision);
     await reloaded.refresh!();
@@ -349,26 +512,20 @@ describe("console-to-chat cross-window consistency (ZP-2026-0084)", () => {
     expect(chatConfiguration?.modelIds).toEqual(["gpt-4o-mini"]);
   });
 
-  it("lets a chat credential store refresh read the key the console window persisted", async () => {
-    // ZP-2026-0085：intent 语义——控制台单项保存后，聊天窗口 refresh 只同步
-    // ref 存在性；发起请求前经 resolveCredential 按需取单个明文。
+  it("lets a chat credential store refresh only ref presence, never the plaintext", async () => {
+    // ZP-2026-0165：intent 语义——控制台单项保存后，聊天窗口 refresh 只同步
+    // ref 存在性；需要凭据的请求由原生侧读取，renderer 没有解析明文的入口。
     const refs: import("./ai-credential-store").AiCredentialStoreRef[] = [];
-    const resolvedValues: Record<string, string | undefined> = {};
     const driver: AiCredentialIntentDriver = {
       async listRefs() {
         return [...refs];
       },
-      async resolveCredential(query) {
-        return query.credentialRef ? resolvedValues[query.credentialRef] : undefined;
-      },
-      async saveCredential(credentialRef, key) {
+      async saveCredential(credentialRef) {
         refs.push(credentialRef);
-        resolvedValues[credentialRef] = key;
       },
       async deleteCredential(credentialRef) {
         const index = refs.indexOf(credentialRef);
         if (index >= 0) refs.splice(index, 1);
-        delete resolvedValues[credentialRef];
       },
     };
     const consoleCredentialStore = await createIntentAiCredentialStore(driver);
@@ -377,7 +534,6 @@ describe("console-to-chat cross-window consistency (ZP-2026-0084)", () => {
     const chatCredentialStore = await createIntentAiCredentialStore({
       ...driver,
       listRefs: async () => [...chatRefs],
-      resolveCredential: async (query) => (query.credentialRef ? resolvedValues[query.credentialRef] : undefined),
     });
 
     await consoleCredentialStore.setCredential("ai-connection:work", "work-key");
@@ -385,9 +541,379 @@ describe("console-to-chat cross-window consistency (ZP-2026-0084)", () => {
     await chatCredentialStore.refresh?.();
 
     expect(chatCredentialStore.getCredentialStatus("ai-connection:work").status).toBe("configured");
-    await expect(chatCredentialStore.resolveCredential?.({
-      providerId: "openai",
-      credentialRef: "ai-connection:work",
-    })).resolves.toBe("work-key");
+    expect(chatCredentialStore.getCredential("ai-connection:work")).toBeUndefined();
+    expect("resolveCredential" in chatCredentialStore).toBe(false);
   });
+});
+
+/**
+ * ZP-2026-0139：模拟 @tauri-apps/plugin-store 的真实语义——cache 是权威内存快照、
+ * `save()` 用整个 cache 覆盖写文件、`reload()` 用文件内容替换 cache、文件只在
+ * 创建 store 时读过一次。生产事故正是"外部写文件 + 应用 cache 里没有该 key +
+ * 一次 save"三者叠加。
+ */
+function createPluginStoreStub(seed: Record<string, unknown> = {}) {
+	let file: Record<string, unknown> = structuredClone(seed);
+	let cache: Record<string, unknown> = structuredClone(seed);
+	let saveCount = 0;
+	const store: AiSettingsAppStoreLike = {
+		async get<T>(key: string): Promise<T | undefined> {
+			return structuredClone(cache[key]) as T | undefined;
+		},
+		async set(key: string, value: unknown): Promise<void> {
+			cache[key] = structuredClone(value);
+		},
+		async save(): Promise<void> {
+			saveCount += 1;
+			file = structuredClone(cache);
+		},
+		async reload(): Promise<void> {
+			cache = structuredClone(file);
+		},
+	};
+
+	return {
+		store,
+		get file() {
+			return file;
+		},
+		get saveCount() {
+			return saveCount;
+		},
+		/** 模拟 Agent / 运维脚本在应用运行时直接写文件（应用内存无感知）。 */
+		writeExternally(values: Record<string, unknown>) {
+			file = structuredClone(values);
+		},
+	};
+}
+
+function createConnectionState(configurations: Array<Record<string, unknown>>) {
+	return createStoredAiSettingsState(createMemoryAiSettingsStore({ configurations }));
+}
+
+/**
+ * 现代连接靠 credentialRef 保持身份；没有它时 sanitize 会按服务参数重算 id，
+ * 测试里要的是稳定的 id，所以 seed 一律带上 `ai-connection:<id>`。
+ */
+function connectionSeed(id: string, overrides: Record<string, unknown> = {}) {
+	return {
+		id,
+		providerId: "openai",
+		serviceName: "OpenAI",
+		modelId: "original-model",
+		...overrides,
+		credentialRef: `ai-connection:${id}`,
+	};
+}
+
+function readStoredState(value: unknown) {
+	return createStoredAiSettingsState(createMemoryAiSettingsStore(value));
+}
+
+describe("AI settings external write acceptance (ZP-2026-0139)", () => {
+	function pauseFirstSave(appStore: AiSettingsAppStoreLike) {
+		const save = appStore.save.bind(appStore);
+		let release!: () => void;
+		let entered!: () => void;
+		const gate = new Promise<void>((resolve) => { release = resolve; });
+		const started = new Promise<void>((resolve) => { entered = resolve; });
+		let first = true;
+		appStore.save = async () => {
+			if (first) {
+				first = false;
+				entered();
+				await gate;
+			}
+			await save();
+		};
+		return { started, release };
+	}
+
+	test("does not resurrect a queued deletion when an earlier asynchronous save completes", async () => {
+		const harness = createPluginStoreStub({ state: createConnectionState([
+			connectionSeed("first"), connectionSeed("second"), connectionSeed("third"),
+		]) });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		const gate = pauseFirstSave(harness.store);
+		store.deleteConfiguration("first");
+		await gate.started;
+		const firstWrite = store.flush!();
+		store.deleteConfiguration("second");
+		gate.release();
+		await firstWrite;
+		const afterEarlierWrite = store.getConfigurations().map((configuration) => configuration.id);
+		store.deleteConfiguration("third");
+		await store.flush!();
+		expect(afterEarlierWrite).toEqual(["third"]);
+		expect(store.getConfigurations()).toEqual([]);
+		expect(readStoredState(harness.file.state).configurations).toEqual([]);
+		const reopened = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		expect(reopened.getConfigurations()).toEqual([]);
+	});
+
+	test("keeps queued local additions edits deletions and selections while accepting an external addition", async () => {
+		const initial = [connectionSeed("edited"), connectionSeed("deleted")];
+		const harness = createPluginStoreStub({ state: createConnectionState(initial) });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		harness.writeExternally({ state: createConnectionState([...initial, connectionSeed("external")]), firstRunSetup: { status: "deferred" } });
+		const gate = pauseFirstSave(harness.store);
+		store.saveConfiguration({ ...store.getConfigurations()[0], modelId: "first-edit" });
+		await gate.started;
+		store.saveConfiguration({ ...store.getConfigurations()[0], modelId: "latest-edit" });
+		const added = store.saveConfiguration(connectionSeed("added", { modelId: "added-model" }));
+		store.deleteConfiguration("deleted");
+		store.setDefaultChatModel({ configurationId: added.id, modelId: "added-model" });
+		store.setLastUsedModel({ configurationId: added.id, modelId: "added-model" });
+		gate.release();
+		await store.flush!();
+		const written = readStoredState(harness.file.state);
+		expect(written.configurations.map((configuration) => configuration.id).sort()).toEqual(["added", "edited", "external"]);
+		expect(written.configurations.find((configuration) => configuration.id === "edited")?.modelId).toBe("latest-edit");
+		expect(written.defaultChatModel).toEqual({ configurationId: added.id, modelId: "added-model" });
+		expect(written.lastUsedModel).toEqual(written.defaultChatModel);
+		expect(createStoredAiSettingsState(store)).toEqual(written);
+		expect(harness.file.firstRunSetup).toEqual({ status: "deferred" });
+	});
+
+	test("keeps an externally written connection when the app saves an unrelated one", async () => {
+		const harness = createPluginStoreStub({ firstRunSetup: { status: "deferred" } });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		// 事故复现：应用启动时文件里没有 state，外部（Agent）随后写入连接。
+		const external = createConnectionState([connectionSeed("agent-connection", {
+			providerId: "openai-compatible",
+			serviceName: "DeepSeek",
+			modelId: "deepseek-flash",
+			apiFormat: "openai-chat-completions",
+			baseURL: "https://api.deepseek.com",
+		})]);
+		harness.writeExternally({ firstRunSetup: { status: "deferred" }, state: external });
+
+		const local = store.saveConfiguration({ providerId: "gemini", modelId: "gemini-2.5-flash" });
+		await store.flush!();
+
+		const written = readStoredState(harness.file.state);
+		expect(written.configurations.map((configuration) => configuration.id).sort())
+			.toEqual([local.id, "agent-connection"].sort());
+		expect(harness.file.firstRunSetup).toEqual({ status: "deferred" });
+		expect(store.getConfigurations().map((configuration) => configuration.id))
+			.toContain("agent-connection");
+	});
+
+	test("merges an external connection into the same write as a local edit", async () => {
+		const initial = createConnectionState([connectionSeed("existing")]);
+		const harness = createPluginStoreStub({ state: initial });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		harness.writeExternally({
+			state: createConnectionState([
+				connectionSeed("existing"),
+				connectionSeed("agent-connection", {
+					providerId: "anthropic",
+					serviceName: "Anthropic",
+					modelId: "claude-sonnet-4-5",
+				}),
+			]),
+		});
+
+		store.saveConfiguration({ id: "existing", providerId: "openai", serviceName: "OpenAI", modelId: "edited-model" });
+		await store.flush!();
+
+		const written = readStoredState(harness.file.state);
+		expect(written.configurations.map((configuration) => configuration.id).sort())
+			.toEqual(["agent-connection", "existing"]);
+		expect(written.configurations.find((configuration) => configuration.id === "existing")?.modelId)
+			.toBe("edited-model");
+	});
+
+	test("adopts an external deletion of a connection the app did not touch", async () => {
+		const initial = createConnectionState([
+			connectionSeed("kept"),
+			connectionSeed("removed-externally", { providerId: "anthropic", serviceName: "Anthropic" }),
+		]);
+		const harness = createPluginStoreStub({ state: initial });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		harness.writeExternally({ state: createConnectionState([connectionSeed("kept")]) });
+
+		const added = store.saveConfiguration({ providerId: "gemini", modelId: "gemini-2.5-flash" });
+		await store.flush!();
+
+		const ids = readStoredState(harness.file.state).configurations.map((configuration) => configuration.id);
+		expect(ids).toContain(added.id);
+		expect(ids).toContain("kept");
+		expect(ids).not.toContain("removed-externally");
+	});
+
+	test("keeps a connection the app is editing even when an external writer removed it", async () => {
+		const initial = createConnectionState([connectionSeed("existing")]);
+		const harness = createPluginStoreStub({ state: initial });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		harness.writeExternally({ state: createConnectionState([]) });
+
+		store.saveConfiguration({ id: "existing", providerId: "openai", serviceName: "OpenAI", modelId: "edited-model" });
+		await store.flush!();
+
+		const written = readStoredState(harness.file.state);
+		expect(written.configurations.map((configuration) => configuration.id)).toEqual(["existing"]);
+		expect(written.configurations[0]?.modelId).toBe("edited-model");
+	});
+
+	test("refresh accepts an external write without restarting the app", async () => {
+		const harness = createPluginStoreStub();
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		harness.writeExternally({
+			state: createConnectionState([connectionSeed("agent-connection", {
+				providerId: "openai-compatible",
+				serviceName: "DeepSeek",
+				modelId: "deepseek-flash",
+				apiFormat: "openai-chat-completions",
+				baseURL: "https://api.deepseek.com",
+			})]),
+		});
+
+		await store.refresh!();
+
+		expect(store.getConfigurations().map((configuration) => configuration.id)).toEqual(["agent-connection"]);
+	});
+});
+
+describe("AI settings save queue rebasing (ZP-2026-0151 A1)", () => {
+	/**
+	 * 定向交错控制：前 count 次 `save()` 各自停在独立闸门上，测试得以在精确的
+	 * 写入间隙观察内存与磁盘，不靠任意 sleep 碰概率。
+	 */
+	function deferSaves(appStore: AiSettingsAppStoreLike, count: number) {
+		const save = appStore.save.bind(appStore);
+		const gates = Array.from({ length: count }, () => {
+			let release!: () => void;
+			let entered!: () => void;
+			return {
+				started: new Promise<void>((resolve) => { entered = resolve; }),
+				gate: new Promise<void>((resolve) => { release = resolve; }),
+				release: () => { release(); },
+				enter: () => { entered(); },
+			};
+		});
+		let calls = 0;
+		appStore.save = async () => {
+			const gate = gates[calls];
+			calls += 1;
+			gate?.enter();
+			await gate?.gate;
+			await save();
+		};
+		return gates;
+	}
+
+	test("keeps an externally added connection through back-to-back saves and a title model change", async () => {
+		const harness = createPluginStoreStub({ state: createConnectionState([connectionSeed("existing")]) });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		// 外部磁盘（Agent / 其它窗口）在应用启动后新增连接 B。
+		harness.writeExternally({
+			state: createConnectionState([connectionSeed("existing"), connectionSeed("external-b")]),
+		});
+
+		// 同一 tick 连续两个持久化动作：保存连接 A、修改标题模型。
+		const local = store.saveConfiguration(connectionSeed("local-a", {
+			modelId: "local-a-model",
+			models: [{ id: "local-a-model", enabled: true, source: "manual" }],
+		}));
+		store.setTitleTaskModel({ configurationId: local.id, modelId: "local-a-model" });
+		await store.flush!();
+
+		const written = readStoredState(harness.file.state);
+		expect(written.configurations.map((configuration) => configuration.id).sort())
+			.toEqual(["existing", "external-b", "local-a"]);
+		expect(written.titleTaskModel).toEqual({ configurationId: local.id, modelId: "local-a-model" });
+		expect(createStoredAiSettingsState(store)).toEqual(written);
+	});
+
+	test("a parked earlier save cannot erase a later local addition from memory or the following disk write", async () => {
+		const harness = createPluginStoreStub({ state: createConnectionState([connectionSeed("existing")]) });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		const [saveA, saveB] = deferSaves(harness.store, 2);
+
+		const local = store.saveConfiguration(connectionSeed("local-a", {
+			modelId: "a-model",
+			models: [{ id: "a-model", enabled: true, source: "manual" }],
+		}));
+		await saveA.started;
+		// 保存 A 挂起期间本地新增 B，其写入排在 A 之后。
+		store.saveConfiguration(connectionSeed("local-b", {
+			modelId: "b-model",
+			models: [{ id: "b-model", enabled: true, source: "manual" }],
+		}));
+		saveA.release();
+		await saveB.started;
+		// 旧保存完成只能确认对应版本：B 不能从内存消失。
+		const memoryAfterEarlierSave = store.getConfigurations().map((configuration) => configuration.id);
+		// 挂起中的下一项写盘期间再执行本地 setter，随后排空队列。
+		store.setTitleTaskModel({ configurationId: local.id, modelId: "a-model" });
+		saveB.release();
+		await store.flush!();
+
+		expect(memoryAfterEarlierSave).toEqual(["existing", local.id, "local-b"]);
+		const written = readStoredState(harness.file.state);
+		expect(written.configurations.map((configuration) => configuration.id).sort())
+			.toEqual(["existing", "local-a", "local-b"]);
+		expect(written.titleTaskModel).toEqual({ configurationId: local.id, modelId: "a-model" });
+		expect(createStoredAiSettingsState(store)).toEqual(written);
+	});
+
+	test("a parked earlier save honors an explicit deletion while merging an external addition", async () => {
+		const harness = createPluginStoreStub({ state: createConnectionState([
+			connectionSeed("keep"), connectionSeed("doomed"),
+		]) });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		// 外部磁盘新增连接（在本次保存的磁盘重读之前，合并必须接纳它）。
+		harness.writeExternally({ state: createConnectionState([
+			connectionSeed("keep"), connectionSeed("doomed"), connectionSeed("external"),
+		]) });
+		const [saveEdit, saveDelete] = deferSaves(harness.store, 2);
+
+		store.saveConfiguration({ ...store.getConfigurations()[0], modelId: "edited-model" });
+		await saveEdit.started;
+		// 保存挂起期间本地显式删除 doomed。
+		store.deleteConfiguration("doomed");
+		saveEdit.release();
+		await saveDelete.started;
+		// 不能为了保留外部新增而把真实删除复活进内存。
+		const memoryAfterEarlierSave = store.getConfigurations().map((configuration) => configuration.id);
+		saveDelete.release();
+		await store.flush!();
+
+		expect(memoryAfterEarlierSave).toEqual(["keep", "external"]);
+		const written = readStoredState(harness.file.state);
+		expect(written.configurations.map((configuration) => configuration.id)).toEqual(["keep", "external"]);
+		expect(written.configurations.find((configuration) => configuration.id === "keep")?.modelId)
+			.toBe("edited-model");
+		expect(createStoredAiSettingsState(store)).toEqual(written);
+	});
+
+	test("a failed save is not recorded as persisted and its retry still accepts external additions", async () => {
+		const harness = createPluginStoreStub({ state: createConnectionState([connectionSeed("existing")]) });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		harness.writeExternally({
+			state: createConnectionState([connectionSeed("existing"), connectionSeed("external")]),
+		});
+		const failure = "Permission denied (os error 13)";
+		const save = harness.store.save.bind(harness.store);
+		harness.store.save = vi.fn().mockRejectedValueOnce(failure).mockImplementation(save);
+
+		const local = store.saveConfiguration(connectionSeed("local", {
+			modelId: "local-model",
+			models: [{ id: "local-model", enabled: true, source: "manual" }],
+		}));
+		// 失败必须暴露给调用方，且不能被当作已保存推进磁盘基线。
+		await expect(store.flush!()).rejects.toBe(failure);
+		expect(readStoredState(harness.file.state).configurations.map((configuration) => configuration.id))
+			.toEqual(["existing", "external"]);
+
+		store.setTitleTaskModel({ configurationId: local.id, modelId: "local-model" });
+		await expect(store.flush!()).resolves.toBeUndefined();
+
+		const written = readStoredState(harness.file.state);
+		expect(written.configurations.map((configuration) => configuration.id).sort())
+			.toEqual(["existing", "external", "local"]);
+		expect(written.titleTaskModel).toEqual({ configurationId: local.id, modelId: "local-model" });
+		expect(createStoredAiSettingsState(store)).toEqual(written);
+	});
 });

@@ -13,10 +13,7 @@ import {
 export const PET_VISUAL_SLOTS: PetVisualSlot[] = [
 	'idle',
 	'working',
-	'rest-phone',
-	'rest-tiptoe',
-	'rest-popsicle',
-	'rest-looking',
+	'free-activity',
 	'feedback-head-pat',
 	'feedback-shy',
 	'feedback-phone-call',
@@ -106,10 +103,7 @@ export function createAppearancePreviewSources(
 		{
 			idle: '',
 			working: '',
-			'rest-phone': '',
-			'rest-tiptoe': '',
-			'rest-popsicle': '',
-			'rest-looking': '',
+			'free-activity': '',
 			'feedback-head-pat': '',
 			'feedback-shy': '',
 			'feedback-phone-call': '',

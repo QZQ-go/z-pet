@@ -90,6 +90,7 @@ export interface MountDefaultPetChatAppResult {
 
 	async function createLazyDefaultPetChatAiResponder(
 		aiSettings: AiSettingsSnapshot,
+		aiSettingsStore: AiSettingsStore | undefined,
 		preferencesService?: PetPreferencesRepositoryService,
 		installedAssetRegistry?: InstalledAssetRegistry,
 		credentialStore?: AiCredentialStore,
@@ -102,6 +103,7 @@ export interface MountDefaultPetChatAppResult {
 
 		return createDefaultPetChatAiResponder({
 			aiSettings,
+			aiSettingsStore,
 			credentialStore,
 			petPreferencesSnapshot,
 			installedAssetRegistry,
@@ -271,7 +273,7 @@ export async function mountDefaultPetChatApp(
 	root: HTMLElement,
 	options: MountDefaultPetChatAppOptions = {},
 ): Promise<MountDefaultPetChatAppResult> {
-  if (import.meta.env.DEV && typeof window !== 'undefined' && ['approval', 'command-approval', 'search-approval', 'space', 'completed', 'records', 'running', 'failed', 'workflow', 'history'].includes(new URL(window.location.href).searchParams.get('assistantFixture') ?? '')) {
+  if (import.meta.env.DEV && typeof window !== 'undefined' && ['approval', 'command-approval', 'search-approval', 'space', 'completed', 'records', 'running', 'failed', 'workflow', 'history', 'operation-details', 'status-notices'].includes(new URL(window.location.href).searchParams.get('assistantFixture') ?? '')) {
     const { mountAssistantFixture } = await import('./pet-chat-assistant-fixture');
     mountAssistantFixture(root, options.companionStageSnapshot);
     return { mode: 'ai', demoModeActive: false };
@@ -308,20 +310,21 @@ export async function mountDefaultPetChatApp(
 			? options.createResponder(settings)
 			: createLazyDefaultPetChatAiResponder(
 					settings,
+					aiSettingsStore,
 					preferencesService,
 					options.installedAssetRegistry,
 					aiCredentialStore,
 				);
 	};
 
-	function mountChatInstance(initialDraftText?: string): PetChatAppController {
+	function mountChatInstance(initialDraftState?: ReturnType<PetChatAppController['getDraftState']>): PetChatAppController {
 		latestConnectionIntent = options.readPendingConnectionIntent?.() ?? latestConnectionIntent;
 		const generation = ++instanceGeneration;
 		return mountPetChatApp(root, {
 			createResponder: dynamicCreateResponder,
 			aiSettingsStore,
 			requireAiConfiguration: true,
-			...(initialDraftText ? { initialDraftText } : {}),
+			...(initialDraftState ? { initialDraftState } : {}),
 			...(aiPersistence.bootstrap
 				? {
 						aiPersistenceFailure: resolveAiPersistenceFailureInput(aiPersistence.bootstrap, aiSettingsStore),
@@ -383,7 +386,7 @@ export async function mountDefaultPetChatApp(
 	 * 明确标记"演示模式"；不接 conversationStore / attachmentStorage /
 	 * titleGenerator，演示历史绝不混入真实会话存储。
 	 */
-	function mountDemoChatInstance(initialDraftText?: string): PetChatAppController {
+	function mountDemoChatInstance(initialDraftState?: ReturnType<PetChatAppController['getDraftState']>): PetChatAppController {
 		const generation = ++instanceGeneration;
 		const demoCompanionIdentity = resolveCompanionIdentityFromSnapshot(
 			preferencesService?.getSnapshot() ?? null,
@@ -411,7 +414,7 @@ export async function mountDefaultPetChatApp(
 			onRetryConnectionIntent(intent) {
 				void stableController.applyConnectionIntent(intent);
 			},
-			...(initialDraftText ? { initialDraftText } : {}),
+			...(initialDraftState ? { initialDraftState } : {}),
 		});
 	}
 
@@ -500,7 +503,7 @@ export async function mountDefaultPetChatApp(
 	function remountActiveController(): void {
 		if (disposed) return;
 		const previous = activeController;
-		const preservedDraft = previous?.getDraftText() ?? "";
+		const preservedDraft = previous?.getDraftState();
 		unsubscribeCompanionIdentity?.();
 		instanceGeneration += 1;
 		previous?.dispose();
@@ -548,6 +551,9 @@ export async function mountDefaultPetChatApp(
 		},
 		getDraftText() {
 			return activeController?.getDraftText() ?? "";
+		},
+		getDraftState() {
+			return activeController?.getDraftState() ?? { sessionId: '', text: '', attachments: [] };
 		},
 		dispose() {
 			disposed = true;

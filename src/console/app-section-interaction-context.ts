@@ -1,3 +1,4 @@
+import type { CompanionMemoryClient } from "../assistant/companion-memory";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
@@ -16,9 +17,11 @@ import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persis
 import type {
 	PetConsoleAiConnectionTester,
 	PetConsoleAiModelDiscoverer,
+	PetConsoleAiAuthStatusRunner,
 } from "./ai-settings-wiring";
 import type { MountActiveConsoleSectionInteractionsOptions } from "./app-section-interactions";
 import type { PetConsoleToastController } from "./pet-console-toast";
+import type { AssistantSpaceAdminClient } from "../assistant/assistant-space-client";
 import type { ConsolePreferencesStateController } from "./preferences-state";
 import type { ConsoleSurfaceStateController } from "./surface-state";
 import { resolvePlatformOs } from "../pet-app/runtime-environment";
@@ -34,6 +37,7 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	installedAssetRegistry?: InstalledAssetRegistry;
 	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
+	memoryClient?: CompanionMemoryClient | null;
 	preferencesService: PetPreferencesOperations;
 	preferencesRepositoryService: PetPreferencesRepositoryService;
 	preferencesStorage: Pick<Storage, "getItem" | "setItem">;
@@ -43,6 +47,7 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 	aiCredentialStore?: AiCredentialStore;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
+	aiAuthStatusRunner?: PetConsoleAiAuthStatusRunner;
 	/** degraded（timeout / load-failed）时提供，AI 分支挂只读失败表面与重试。 */
 	aiPersistenceFailure?: {
 		reason: string;
@@ -57,6 +62,8 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 	syncMarkup: () => void;
 	actionEditorOncePreviewLifecycle: ActionEditorOncePreviewLifecycleController;
 	toastController: PetConsoleToastController;
+	spaceAdminClient?: AssistantSpaceAdminClient;
+	refreshSpaceManagement?: () => void;
 }
 
 export function createConsoleSectionInteractionMountOptions({
@@ -65,6 +72,7 @@ export function createConsoleSectionInteractionMountOptions({
 	bundledGalleryItems,
 	installedAssetRegistry,
 	appDataAssetStoreDriver,
+	memoryClient,
 	preferencesService,
 	preferencesRepositoryService,
 	preferencesStorage,
@@ -73,6 +81,7 @@ export function createConsoleSectionInteractionMountOptions({
 	aiCredentialStore,
 	aiConnectionTester,
 	aiModelDiscoverer,
+	aiAuthStatusRunner,
 	aiPersistenceFailure,
 	aiSettingsState,
 	aiFirstRunSetupRecordStore,
@@ -83,6 +92,8 @@ export function createConsoleSectionInteractionMountOptions({
 	syncMarkup,
 	actionEditorOncePreviewLifecycle,
 	toastController,
+	spaceAdminClient,
+	refreshSpaceManagement,
 }: CreateConsoleSectionInteractionMountOptionsOptions): MountActiveConsoleSectionInteractionsOptions {
 	const aiState = aiSettingsState.getSnapshot();
 	const surfaceSnapshot = surfaceState.getSnapshot();
@@ -95,6 +106,7 @@ export function createConsoleSectionInteractionMountOptions({
 		bundledGalleryItems,
 		installedAssetRegistry,
 		appDataAssetStoreDriver,
+		memoryClient,
 		preferencesService,
 		preferencesRepositoryService,
 		applyLocalPreferenceUpdate: preferencesState.applyLocalPreferenceUpdate,
@@ -112,13 +124,13 @@ export function createConsoleSectionInteractionMountOptions({
 		aiCredentialStore,
 		aiConnectionTester,
 		aiModelDiscoverer,
+		aiAuthStatusRunner,
 		aiPersistenceFailure,
 		aiSettingsFormDraft: aiState.aiSettingsFormDraft,
 		aiFirstRunSetupView: aiState.aiFirstRunSetupView,
 		setAiFirstRunSetupView: aiSettingsState.setAiFirstRunSetupView,
 		aiFirstRunSetupRecordStore,
 		aiSettingsFormStage: aiState.aiSettingsFormStage,
-		aiSettingsPage: aiState.aiSettingsPage,
 		aiSettingsEditingModelId: aiState.aiSettingsEditingModelId,
 		pendingAiModelTest: aiState.pendingAiModelTest,
 		openAiConfigurationMenuId: aiState.openAiConfigurationMenuId,
@@ -145,6 +157,7 @@ export function createConsoleSectionInteractionMountOptions({
 		setAiSettingsFormEditingApiAddress: aiSettingsState.setAiSettingsFormEditingApiAddress,
 		setAiConnectionDiagnostic: aiSettingsState.setAiConnectionDiagnostic,
 		setAiModelDiscoveryResult: aiSettingsState.setAiModelDiscoveryResult,
+		setAiAuthStatus: aiSettingsState.setAiAuthStatus,
 		setIsTestingAiConnection: aiSettingsState.setIsTestingAiConnection,
 		setIsDiscoveringAiModels: aiSettingsState.setIsDiscoveringAiModels,
 		createGalleryCatalog(preferencesSnapshot = preferencesState.getPreferences()) {
@@ -157,16 +170,37 @@ export function createConsoleSectionInteractionMountOptions({
 		getOpenGalleryMenuId: () =>
 			surfaceState.getSnapshot().openGalleryMenuId,
 		setOpenGalleryMenuId: surfaceState.setOpenGalleryMenuId,
+		getGallerySourceFilter: () =>
+			surfaceState.getSnapshot().gallerySourceFilter,
+		setGallerySourceFilter: surfaceState.setGallerySourceFilter,
+		getGallerySearchQuery: () =>
+			surfaceState.getSnapshot().gallerySearchQuery,
+		setGallerySearchQuery: surfaceState.setGallerySearchQuery,
 		getGalleryUsageFilter: () =>
 			surfaceState.getSnapshot().galleryUsageFilter,
 		setGalleryUsageFilter: surfaceState.setGalleryUsageFilter,
 		getGalleryPage: () => surfaceState.getSnapshot().galleryPage,
 		setGalleryPage: surfaceState.setGalleryPage,
+		getGallerySelectionMode: () => surfaceState.getSnapshot().gallerySelectionMode,
+		setGallerySelectionMode: surfaceState.setGallerySelectionMode,
+		getGallerySelectedItemIds: () => surfaceState.getSnapshot().gallerySelectedItemIds,
+		setGallerySelectedItemIds: surfaceState.setGallerySelectedItemIds,
+		toggleGallerySelectedItemId: surfaceState.toggleGallerySelectedItemId,
+		clearGallerySelection: surfaceState.clearGallerySelection,
+		getPendingGalleryDeleteRequest: () => surfaceState.getSnapshot().pendingGalleryDeleteRequest,
+		setPendingGalleryDeleteRequest: surfaceState.setPendingGalleryDeleteRequest,
+		getIsDeletingGalleryItems: () => surfaceState.getSnapshot().isDeletingGalleryItems,
+		setIsDeletingGalleryItems: surfaceState.setIsDeletingGalleryItems,
 		getOpenSuiteMenuId: () => surfaceState.getSnapshot().openSuiteMenuId,
 		setOpenSuiteMenuId: surfaceState.setOpenSuiteMenuId,
 		getPendingDeleteSuiteId: () =>
 			surfaceState.getSnapshot().pendingDeleteSuiteId,
 		setPendingDeleteSuiteId: surfaceState.setPendingDeleteSuiteId,
+		getPendingDeleteSpaceProbe: () =>
+			surfaceState.getSnapshot().pendingDeleteSpaceProbe,
+		setPendingDeleteSpaceProbe: surfaceState.setPendingDeleteSpaceProbe,
+		spaceAdminClient,
+		refreshSpaceManagement,
 		setActiveSection: surfaceState.setActiveSection,
 		getRecentlyImportedSuiteId: () =>
 			surfaceState.getSnapshot().recentlyImportedSuiteId,
@@ -181,7 +215,12 @@ export function createConsoleSectionInteractionMountOptions({
 			surfaceState.getSnapshot().isExportingSuitePackage,
 		setIsExportingSuitePackage: surfaceState.setIsExportingSuitePackage,
 		refreshPreferences: async () => {
-			await preferencesRepositoryService.reload();
+			try {
+				await preferencesRepositoryService.reload();
+			} catch {
+				// The repository reports the failure and keeps its last-good snapshot.
+				// Console consumers continue from that snapshot until a later refresh.
+			}
 			return preferencesState.getPreferences();
 		},
 		actionEditorOncePreviewLifecycle,

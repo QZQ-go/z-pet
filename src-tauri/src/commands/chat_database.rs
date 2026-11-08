@@ -30,9 +30,21 @@ use sessions::*;
 
 const CHAT_DATABASE_DIRECTORY: &str = "chat";
 const CHAT_DATABASE_FILE: &str = "chat.sqlite";
+const AI_FAILURE_REPORT_SUMMARY_LIMIT: i64 = 10;
 
 pub(crate) fn history_database_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     connection::chat_database_path(app)
+}
+
+/// ZP-2026-0159 D：assistant broker 的受控附件引用解析入口。详见
+/// `attachments::resolve_chat_attachment_for_task`；错误码面向工具终态。
+pub(crate) fn resolve_chat_attachment_for_task(
+    database: &std::path::Path,
+    session_id: &str,
+    attachment_id: &str,
+    suite_id: &str,
+) -> Result<std::path::PathBuf, &'static str> {
+    attachments::resolve_chat_attachment_for_task(database, session_id, attachment_id, suite_id)
 }
 const CHAT_ATTACHMENT_DIRECTORY: &str = "attachments";
 const CHAT_ATTACHMENT_MAX_BYTES: usize = 5 * 1024 * 1024;
@@ -50,6 +62,7 @@ pub(crate) struct ChatListSessionsInput {
     limit: Option<i64>,
     offset: Option<i64>,
     include_archived: Option<bool>,
+    suite_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -148,6 +161,7 @@ pub(crate) struct ChatUpdateMessageContentInput {
     content: String,
     updated_at: Option<String>,
     metadata: Option<ChatMessageMetadata>,
+    include_in_ai_history: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -171,6 +185,7 @@ pub(crate) struct ChatSearchMessagesInput {
     limit: Option<i64>,
     offset: Option<i64>,
     include_archived: Option<bool>,
+    suite_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -217,6 +232,9 @@ pub(crate) struct ChatWriteImageAttachmentFileInput {
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatMessageMetadata {
+    context_budget: Option<String>,
+    status: Option<String>,
+    interruption_reason: Option<String>,
     work_request_id: Option<String>,
     provider_id: Option<String>,
     model_id: Option<String>,
@@ -409,7 +427,8 @@ pub(crate) fn chat_list_sessions(
     let payload = serde_json::json!({
         "limit": input.limit,
         "offset": input.offset,
-        "includeArchived": input.include_archived
+        "includeArchived": input.include_archived,
+        "hasSuiteFilter": input.suite_id.is_some()
     });
     run_chat_database_command("chat_list_sessions", Some(payload), || {
         let connection = open_chat_database_connection(&app_handle)?;
@@ -592,7 +611,8 @@ pub(crate) fn chat_search_messages(
         "queryLength": input.query.len(),
         "limit": input.limit,
         "offset": input.offset,
-        "includeArchived": input.include_archived
+        "includeArchived": input.include_archived,
+        "hasSuiteFilter": input.suite_id.is_some()
     });
     run_chat_database_command("chat_search_messages", Some(payload), || {
         let connection = open_chat_database_connection(&app_handle)?;
@@ -614,6 +634,32 @@ pub(crate) fn chat_get_ai_failure_diagnostics(
         let connection = open_chat_database_connection(&app_handle)?;
         get_chat_ai_failure_diagnostics(&connection, &input)
     })
+}
+
+#[tauri::command]
+pub(crate) fn diagnostics_get_ai_failure_summaries(
+    app_handle: tauri::AppHandle,
+) -> Result<Vec<ChatAiFailureDiagnosticSummary>, String> {
+    let database_path = chat_database_path(&app_handle)
+        .map_err(|_| "AI failure summary source is unavailable".to_string())?;
+    run_chat_database_command("diagnostics_get_ai_failure_summaries", None, || {
+        get_ai_failure_report_summaries_at_path(&database_path)
+    })
+}
+
+fn get_ai_failure_report_summaries_at_path(
+    database_path: &std::path::Path,
+) -> Result<Vec<ChatAiFailureDiagnosticSummary>, String> {
+    let connection = connection::open_chat_database_read_only_at_path(database_path)?;
+    get_chat_ai_failure_diagnostics(
+        &connection,
+        &ChatGetAiFailureDiagnosticsInput {
+            limit: Some(AI_FAILURE_REPORT_SUMMARY_LIMIT),
+            offset: Some(0),
+            include_archived: Some(false),
+        },
+    )
+    .map_err(|_| "AI failure summary source is unavailable".to_string())
 }
 
 #[tauri::command]
@@ -695,6 +741,17 @@ pub(crate) fn chat_delete_session_attachment_files(
     })
 }
 
+/// Read-only attachment path resolution for the assistant authoring handoff
+/// (ZP-2026-0158 D). `root` is the chat data root under AppLocalData; the
+/// strict storageRef rules stay in the chat database module.
+pub(crate) fn authoring_attachment_read_path(
+    app_local_data_root: &std::path::Path,
+    storage_ref: &str,
+) -> Result<std::path::PathBuf, String> {
+    let root = app_local_data_root.join(CHAT_DATABASE_DIRECTORY);
+    sanitize::resolve_chat_attachment_read_path(&root, storage_ref)
+}
+
 fn run_chat_database_command<T>(
     command: &str,
     payload: Option<serde_json::Value>,
@@ -736,3 +793,6 @@ fn classify_chat_database_error(error: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod context_budget_tests;

@@ -1,16 +1,11 @@
 import { escapeHtml } from '../console/rendering';
 import type { PetActionWorkflowActionGroup } from './pet-action-orchestration-workflow-view-model';
 
-const TEMPLATE_COMPATIBILITY_LABELS: Record<PetActionWorkflowActionGroup['templateCompatibility'], string> = {
-	'system-default': '系统默认',
-	compatible: '兼容当前姿态',
-	fallback: '模板回退',
-};
-
 function formatMotionDuration(durationMs: number | null): string {
 	if (durationMs === null) return '—';
 	return `${Math.round(durationMs / 100) / 10} 秒`;
 }
+
 function renderSummaryRow(label: string, value: string, meta?: string): string {
 	return `<li class="pet-ui-list-row">
 		<span class="pet-ui-list-row__copy"><span class="pet-ui-list-row__title">${escapeHtml(label)}</span>${meta ? `<span class="pet-ui-list-row__meta">${escapeHtml(meta)}</span>` : ''}</span>
@@ -32,47 +27,58 @@ function resolveRepairDirection(action: PetActionWorkflowActionGroup): string | 
 }
 
 /**
- * Render the read-only, high-density part of the blueprint inspector.
- * Editing controls and the existing action-template route remain owned by the
- * workflow page; this block only projects the same action facts at a glance.
+ * 选中动作的异常修复指引。模板回退、缺模板、无可用素材是 inspector 里唯一需要
+ * 抢占顶部位置的信息，因此单独导出，由调用方紧跟标题渲染。
  */
-export function renderBlueprintActionInspectorSummary(
-	action: PetActionWorkflowActionGroup,
-	groupLabel: string,
-): string {
-	const compatibilityLabel = TEMPLATE_COMPATIBILITY_LABELS[action.templateCompatibility];
+export function renderBlueprintActionRepairHint(action: PetActionWorkflowActionGroup): string {
 	const repairDirection = resolveRepairDirection(action);
-	const effectLabel = action.effectSummary ? '已配置动效' : '暂无动效信息';
-	const technicalRows = [
+	if (!repairDirection) return '';
+
+	const title = action.templateFailureReason
+		? '模板暂时回退'
+		: action.enabledCount === 0 ? '当前没有可试演素材' : '尚未选择动作模板';
+	return `<p class="pet-action-workflow__inspector-repair" role="status" data-action-workflow-inspector-repair><strong>${escapeHtml(title)}</strong><span>${escapeHtml(repairDirection)}</span></p>`;
+}
+
+/** 仅异常态在标题区标记；`兼容当前姿态` / `系统默认` 属于常态，不重复强调。 */
+export function renderBlueprintActionTemplateBadge(action: PetActionWorkflowActionGroup): string {
+	if (action.templateCompatibility !== 'fallback') return '';
+	return '<span class="pet-ui-tag pet-action-workflow__chip" data-tone="warning">模板回退</span>';
+}
+
+/**
+ * Render the secondary, read-only action metadata used by the blueprint inspector.
+ *
+ * 触发入口由标题下方的 chips 承担，模板与停留时长由可编辑的行为参数承担，
+ * 所以这段只保留别处看不到的派生事实（回落目标、播放类型、模板与姿态槽位、
+ * 动效与绑定 token），并整体折叠进 disclosure，避免在功能控件之前重复陈述。
+ */
+export function renderBlueprintActionInspectorInfo(
+	action: PetActionWorkflowActionGroup,
+	editable: boolean,
+): string {
+	// 可编辑时播放类型已由行为参数只读展示，折叠区不再重复；standalone 审阅帧的
+	// 行为参数只保留模板与时长，因此仍需在这里给出播放类型。
+	const playbackRow = editable && action.playbackLabel
+		? ''
+		: renderSummaryRow('播放类型', action.playbackLabel ?? '未注册');
+	const rows = [
+		renderSummaryRow('回落目标', action.fallback),
+		playbackRow,
+		renderSummaryRow('动效组成', action.effectSummary ? '已配置动效' : '暂无动效信息'),
 		renderSummaryRow('模板 id', action.templateId ?? '—'),
 		renderSummaryRow('基础姿态槽位', action.templateBaseSlot ?? '—'),
 		renderSummaryRow('所需动作时长', formatMotionDuration(action.requiredMotionDurationMs)),
-		renderSummaryRow('回落目标', action.fallback),
 		action.triggerTokens.length > 0
 			? renderSummaryRow('触发绑定', `${action.triggerTokens.length} 个`, action.triggerTokens.join(' · '))
 			: renderSummaryRow('触发绑定', '未连接'),
-		action.effectSummary
-			? renderSummaryRow('动效 token', action.effectSummary)
-			: '',
+		action.effectSummary ? renderSummaryRow('动效 token', action.effectSummary) : '',
 	].join('');
 
 	return `
-		<section class="pet-action-workflow__inspector-section pet-action-workflow__blueprint-action-inspector" aria-label="动作模板摘要" data-action-workflow-blueprint-action-inspector>
-			<div class="pet-action-workflow__section-heading">
-				<h4>动作模板摘要</h4>
-				<span class="pet-ui-tag pet-action-workflow__chip" data-tone="${action.templateCompatibility === 'fallback' ? 'warning' : 'neutral'}">${escapeHtml(compatibilityLabel)}</span>
-			</div>
-			<ul class="pet-action-workflow__summary-rows">
-				${renderSummaryRow('模板', action.template, groupLabel)}
-				${renderSummaryRow('播放类型', action.playbackLabel ?? '未注册')}
-				${renderSummaryRow('动效组成', effectLabel)}
-				${renderSummaryRow('动作组停留', action.duration)}
-			</ul>
-			${repairDirection ? `<p class="pet-action-workflow__inspector-repair" role="status"><strong>${escapeHtml(action.templateFailureReason ? '模板暂时回退' : action.enabledCount === 0 ? '当前没有可试演素材' : '尚未选择动作模板')}</strong><span>${escapeHtml(repairDirection)}</span></p>` : ''}
-			<details class="pet-ui-disclosure pet-action-workflow__inspector-technical" data-action-workflow-template-details>
-				<summary>查看动作技术信息</summary>
-				<ul class="pet-action-workflow__summary-rows">${technicalRows}</ul>
-			</details>
-		</section>
+		<details class="pet-ui-disclosure pet-action-workflow__inspector-info pet-action-workflow__blueprint-action-inspector" aria-label="动作信息" data-action-workflow-blueprint-action-inspector>
+			<summary class="pet-ui-disclosure__summary">动作信息</summary>
+			<ul class="pet-action-workflow__summary-rows">${rows}</ul>
+		</details>
 	`.trim();
 }

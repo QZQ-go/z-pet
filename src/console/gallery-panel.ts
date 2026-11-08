@@ -2,17 +2,29 @@ import { openPetGalleryPreviewWindow } from "../shell/pet-gallery-preview-window
 import { installPetGalleryUploads } from "../gallery/pet-gallery-upload";
 import type { PetGalleryItem, PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
-import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
+import type {
+	PetGalleryBatchDeleteSubmitOutcome,
+	PetPreferencesOperations,
+} from "../state/pet-preferences-service-operations";
+import type { GalleryDeleteRequest } from "./surface-state";
 import { findActionEditorPickerItemById } from "./action-editor";
 import type { PetConsoleToastController } from "./pet-console-toast";
-import type { PetGalleryUsageFilter } from "./panels";
 import {
 	createGalleryDetailWindowOptions,
 	createGalleryItemId,
+	createSuiteScopedGalleryItems,
 	formatGalleryItemName,
+	getGallerySelectableItemIds,
+	isDefaultPetSuite,
+	resolveActivePetSuite,
+	resolveGalleryPanelItems,
+	type PetGallerySourceFilter,
+	type PetGalleryUsageFilter,
 	type PetSystemGalleryItem,
 } from "./panels";
 import { createSelectMenuController } from "./select-menu";
+import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
+import { bindComposingTextInput, restoreTextInputSelection } from "../text-input";
 
 type GalleryCatalogItem = PetGalleryItem | PetSystemGalleryItem;
 
@@ -21,15 +33,16 @@ export interface MountGalleryPanelInteractionsOptions {
 	signal: AbortSignal;
 	previewActions: HTMLButtonElement[];
 	uploadInput: HTMLInputElement | null;
-	toolbarMenuTrigger: HTMLButtonElement | null;
-	toolbarMenu: HTMLElement | null;
-	toolbarUploadAction: HTMLButtonElement | null;
+	uploadTriggers: HTMLButtonElement[];
+	searchInput: HTMLInputElement | null;
+	sourceFilterSelect: HTMLSelectElement | null;
 	menuTriggers: HTMLButtonElement[];
 	menus: HTMLElement[];
 	menuActions: HTMLButtonElement[];
 	usageFilterSelect: HTMLSelectElement | null;
 	previousPageAction: HTMLButtonElement | null;
 	nextPageAction: HTMLButtonElement | null;
+	pageActions: HTMLButtonElement[];
 	preferencesService: PetPreferencesOperations;
 	applyLocalPreferenceUpdate: (
 		update: () => Promise<PetPreferencesSubmitOutcome>,
@@ -40,10 +53,24 @@ export interface MountGalleryPanelInteractionsOptions {
 	};
 	getOpenGalleryMenuId: () => string | null;
 	setOpenGalleryMenuId: (menuId: string | null) => void;
+	getGallerySourceFilter: () => PetGallerySourceFilter;
+	setGallerySourceFilter: (filter: PetGallerySourceFilter) => void;
+	getGallerySearchQuery: () => string;
+	setGallerySearchQuery: (query: string) => void;
 	getGalleryUsageFilter: () => PetGalleryUsageFilter;
 	setGalleryUsageFilter: (filter: PetGalleryUsageFilter) => void;
 	getGalleryPage: () => number;
 	setGalleryPage: (page: number) => void;
+	getGallerySelectionMode: () => boolean;
+	setGallerySelectionMode: (enabled: boolean) => void;
+	getGallerySelectedItemIds: () => readonly string[];
+	setGallerySelectedItemIds: (itemIds: readonly string[]) => void;
+	toggleGallerySelectedItemId: (itemId: string) => void;
+	clearGallerySelection: () => void;
+	getPendingGalleryDeleteRequest: () => GalleryDeleteRequest | null;
+	setPendingGalleryDeleteRequest: (request: GalleryDeleteRequest | null) => void;
+	getIsDeletingGalleryItems: () => boolean;
+	setIsDeletingGalleryItems: (isDeleting: boolean) => void;
 	syncMarkup: () => void;
 	toastController: PetConsoleToastController;
 }
@@ -78,45 +105,157 @@ export function mountGalleryPanelInteractions({
 	signal,
 	previewActions,
 	uploadInput,
-	toolbarMenuTrigger,
-	toolbarMenu,
-	toolbarUploadAction,
+	uploadTriggers,
+	searchInput,
+	sourceFilterSelect,
 	menuTriggers,
 	menus,
 	menuActions,
 	usageFilterSelect,
 	previousPageAction,
 	nextPageAction,
+	pageActions,
 	preferencesService,
 	applyLocalPreferenceUpdate,
 	getPreferences,
 	createGalleryCatalog,
 	getOpenGalleryMenuId,
 	setOpenGalleryMenuId,
+	getGallerySourceFilter,
+	setGallerySourceFilter,
+	getGallerySearchQuery,
+	setGallerySearchQuery,
 	getGalleryUsageFilter,
 	setGalleryUsageFilter,
 	getGalleryPage,
 	setGalleryPage,
+	getGallerySelectionMode,
+	setGallerySelectionMode,
+	getGallerySelectedItemIds,
+	setGallerySelectedItemIds,
+	toggleGallerySelectedItemId,
+	clearGallerySelection,
+	getPendingGalleryDeleteRequest,
+	setPendingGalleryDeleteRequest,
+	getIsDeletingGalleryItems,
+	setIsDeletingGalleryItems,
 	syncMarkup,
 	toastController,
 }: MountGalleryPanelInteractionsOptions): void {
-	let isToolbarMenuOpen = false;
+	const sourceFilterMenu = root.querySelector<HTMLElement>(
+		"[data-gallery-source-filter-menu]",
+	);
 	const usageFilterMenu = root.querySelector<HTMLElement>(
 		"[data-gallery-usage-filter-menu]",
 	);
 	const { closeSelectMenus, mountSelectMenu } = createSelectMenuController({
-		menus: usageFilterMenu ? [usageFilterMenu] : [],
+		menus: [sourceFilterMenu, usageFilterMenu].filter(
+			(menu): menu is HTMLElement => menu !== null,
+		),
 	});
+	const getSelectableFilteredIds = (): string[] => {
+		const preferences = getPreferences();
+		const suite = preferences.suiteLibrary.suites.find((item) => item.id === preferences.suiteLibrary.activeSuiteId);
+		return suite ? getGallerySelectableItemIds(
+			createSuiteScopedGalleryItems(suite),
+			collectGalleryAssetUsage(preferences.suiteLibrary),
+			{
+				usageFilter: getGalleryUsageFilter(),
+				sourceFilter: getGallerySourceFilter(),
+				searchQuery: getGallerySearchQuery(),
+				preferencesSnapshot: {
+					gallerySystemItemNames: preferences.gallerySystemItemNames,
+				},
+			},
+		) : [];
+	};
+	const focusControl = (selector: string): void => {
+		root.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+	};
+	// 页头「批量选择」是选择态退出 / 删除完成后的稳定焦点落点。
+	const focusGalleryHeaderEnterButton = (): void => {
+		focusControl("[data-gallery-selection-action=\"enter\"]");
+	};
+	const matchesPendingRequest = (request: GalleryDeleteRequest): boolean => {
+		const pending = getPendingGalleryDeleteRequest();
+		return pending?.suiteId === request.suiteId && pending.itemIds.length === request.itemIds.length &&
+			pending.itemIds.every((id, index) => id === request.itemIds[index]);
+	};
 
-	const syncGalleryMenuState = (): void => {
-		toolbarMenuTrigger?.setAttribute(
-			"aria-expanded",
-			isToolbarMenuOpen ? "true" : "false",
-		);
-		if (toolbarMenu) {
-			toolbarMenu.hidden = !isToolbarMenuOpen;
+	const closeGalleryDeleteDialog = (): void => {
+		if (getIsDeletingGalleryItems()) {
+			return;
+		}
+		setPendingGalleryDeleteRequest(null);
+		syncMarkup();
+		focusControl("[data-gallery-selection-delete]");
+	};
+
+	const reportBatchDeleteOutcome = (
+		outcome: PetGalleryBatchDeleteSubmitOutcome,
+		request: GalleryDeleteRequest,
+	): void => {
+		setIsDeletingGalleryItems(false);
+		const ownsCurrentRequest = matchesPendingRequest(request) &&
+			getPreferences().suiteLibrary.activeSuiteId === request.suiteId;
+		if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+			// A stale response still has to release the busy flag, while the
+			// current suite's selection and pending request remain untouched.
+			syncMarkup();
+			toastController.show({
+				title: outcome.status === "conflict" ? "图片库已发生变化" : "移出失败",
+				message: outcome.status === "conflict"
+					? "套组或图片引用已变化，请检查后重试。"
+					: "图片没有移出，当前选择仍保留。",
+			});
+			return;
 		}
 
+		const { summary } = outcome;
+		if (ownsCurrentRequest) {
+			setGallerySelectionMode(false);
+			syncMarkup();
+			focusGalleryHeaderEnterButton();
+		} else {
+			syncMarkup();
+		}
+		const message = [
+			`${summary.removedCount} 张已移除`,
+			...(summary.lockedCount ? [`${summary.lockedCount} 张正在被引用或属于系统图片`] : []),
+			...(summary.missingCount ? [`${summary.missingCount} 张已不存在`] : []),
+		].join("，");
+		toastController.show({
+			title: summary.removedCount > 0 ? "图片库已更新" : "没有图片被移出",
+			message,
+			...(summary.removedCount > 0 ? { tone: "success" as const } : {}),
+		});
+	};
+
+	const confirmGalleryDelete = async (): Promise<void> => {
+		const request = getPendingGalleryDeleteRequest();
+		if (!request || getIsDeletingGalleryItems()) {
+			return;
+		}
+		setIsDeletingGalleryItems(true);
+		syncMarkup();
+		try {
+			let batchOutcome: PetGalleryBatchDeleteSubmitOutcome | undefined;
+			await applyLocalPreferenceUpdate(async () => {
+				batchOutcome = await preferencesService.deleteSuiteGalleryItems(request.suiteId, request.itemIds);
+				return batchOutcome;
+			});
+			if (batchOutcome) reportBatchDeleteOutcome(batchOutcome, request);
+		} catch {
+			setIsDeletingGalleryItems(false);
+			syncMarkup();
+			toastController.show({
+				title: "移出失败",
+				message: "图片没有移出，当前选择仍保留。",
+			});
+		}
+	};
+
+	const syncGalleryMenuState = (): void => {
 		menuTriggers.forEach((trigger) => {
 			const targetId = trigger.dataset.galleryMenuTrigger;
 			trigger.setAttribute(
@@ -131,10 +270,6 @@ export function mountGalleryPanelInteractions({
 	};
 
 	const getOpenGalleryMenu = (): HTMLElement | null => {
-		if (isToolbarMenuOpen) {
-			return toolbarMenu;
-		}
-
 		const openMenuId = getOpenGalleryMenuId();
 
 		return openMenuId
@@ -149,7 +284,6 @@ export function mountGalleryPanelInteractions({
 	// 关闭菜单后焦点回到触发入口；通过 dataset 匹配 itemId，不把 id 拼进选择器。
 	const focusGalleryMenuTrigger = (menuId: string | null): void => {
 		if (menuId === null) {
-			toolbarMenuTrigger?.focus();
 			return;
 		}
 
@@ -158,11 +292,43 @@ export function mountGalleryPanelInteractions({
 			?.focus();
 	};
 
+	// 详情窗口的浏览序列沿用图库当前筛选与排序，跨分页也能连续翻看，
+	// 与卡片渲染共用 resolveGalleryPanelItems 的同一列表。
+	const createGalleryPreviewSequence = (
+		catalog: { allItems: readonly GalleryCatalogItem[] },
+	): ReturnType<typeof createGalleryDetailWindowOptions>[] => {
+		const preferences = getPreferences();
+		const activeSuite = resolveActivePetSuite(preferences.suiteLibrary);
+		const preferencesSnapshot = {
+			gallerySystemItemNames: preferences.gallerySystemItemNames,
+		};
+		const { filteredItems } = resolveGalleryPanelItems({
+			systemItems: isDefaultPetSuite(activeSuite)
+				? catalog.allItems.filter(
+						(item): item is PetSystemGalleryItem => "title" in item,
+					)
+				: [],
+			galleryItems: catalog.allItems.filter(
+				(item): item is PetGalleryItem => !("title" in item),
+			),
+			usage: collectGalleryAssetUsage(preferences.suiteLibrary),
+			sourceFilter: getGallerySourceFilter(),
+			usageFilter: getGalleryUsageFilter(),
+			searchQuery: getGallerySearchQuery(),
+			preferencesSnapshot,
+		});
+
+		return filteredItems.map(({ item }) =>
+			createGalleryDetailWindowOptions(item, preferencesSnapshot),
+		);
+	};
+
 	const openGalleryDetailWindow = async (
 		itemId: string | null,
 	): Promise<void> => {
+		const catalog = createGalleryCatalog();
 		const galleryItem = findActionEditorPickerItemById(
-			createGalleryCatalog().allItems,
+			catalog.allItems,
 			itemId,
 		);
 
@@ -172,15 +338,20 @@ export function mountGalleryPanelInteractions({
 
 		setOpenGalleryMenuId(null);
 		syncGalleryMenuState();
-		await openPetGalleryPreviewWindow(
-			createGalleryDetailWindowOptions(galleryItem, {
-				gallerySystemItemNames: getPreferences().gallerySystemItemNames,
-			}),
-		);
+		const options = createGalleryDetailWindowOptions(galleryItem, {
+			gallerySystemItemNames: getPreferences().gallerySystemItemNames,
+		});
+		const sequence = createGalleryPreviewSequence(catalog);
+		await openPetGalleryPreviewWindow({
+			...options,
+			// 目标已不在当前筛选结果里时只带自己：窗口不提供可能误导的相邻跳转。
+			sequence: sequence.some((entry) => entry.itemId === options.itemId)
+				? sequence
+				: [options],
+		});
 	};
 
 	const closeAllMenus = (): void => {
-		isToolbarMenuOpen = false;
 		setOpenGalleryMenuId(null);
 		syncGalleryMenuState();
 	};
@@ -197,8 +368,7 @@ export function mountGalleryPanelInteractions({
 			if (
 				target.closest("[data-gallery-menu]") ||
 				target.closest("[data-gallery-menu-trigger]") ||
-				target.closest("[data-gallery-toolbar-menu]") ||
-				target.closest("[data-gallery-toolbar-menu-trigger]") ||
+				target.closest("[data-gallery-source-filter-menu]") ||
 				target.closest("[data-gallery-usage-filter-menu]")
 			) {
 				return;
@@ -211,18 +381,115 @@ export function mountGalleryPanelInteractions({
 	);
 
 	root.addEventListener(
+		"click",
+		(event) => {
+			const target = event.target;
+			if (!(target instanceof Element)) return;
+			const action = target.closest<HTMLElement>("[data-gallery-selection-action]");
+			const selectionToggle = target.closest<HTMLElement>("[data-gallery-selection-toggle]");
+			if (selectionToggle) {
+				const itemId = selectionToggle.dataset.gallerySelectionToggle ?? "";
+				if (itemId && getGallerySelectionMode()) {
+					toggleGallerySelectedItemId(itemId);
+					syncMarkup();
+				}
+				return;
+			}
+			if (!action) return;
+			const actionType = action.dataset.gallerySelectionAction;
+			if (actionType === "enter") {
+				setOpenGalleryMenuId(null);
+				setGallerySelectionMode(true);
+				setGallerySelectedItemIds([]);
+				syncGalleryMenuState();
+				syncMarkup();
+				focusControl("[data-gallery-selection-all-current]");
+				return;
+			}
+			if (actionType === "exit") {
+				setGallerySelectionMode(false);
+				syncMarkup();
+				focusGalleryHeaderEnterButton();
+				return;
+			}
+			if (actionType === "clear") {
+				clearGallerySelection();
+				syncMarkup();
+				return;
+			}
+			if (actionType === "select-all") {
+				const ids = getSelectableFilteredIds();
+				setGallerySelectedItemIds(Array.from(new Set([...getGallerySelectedItemIds(), ...ids])));
+				syncMarkup();
+				return;
+			}
+			if (actionType === "delete") {
+				const itemIds = [...getGallerySelectedItemIds()];
+				if (itemIds.length === 0 || getIsDeletingGalleryItems()) return;
+				const suiteId = getPreferences().suiteLibrary.activeSuiteId;
+				const request = { suiteId, itemIds } satisfies GalleryDeleteRequest;
+				setPendingGalleryDeleteRequest(request);
+				const dialog = root.querySelector<HTMLElement>("[data-gallery-delete-dialog]");
+				if (dialog) dialog.hidden = false;
+				syncMarkup();
+				focusControl("[data-gallery-delete-dialog] [data-gallery-delete-cancel]");
+				return;
+			}
+			if (actionType === "cancel") {
+				closeGalleryDeleteDialog();
+				return;
+			}
+			if (actionType === "confirm") {
+				void confirmGalleryDelete();
+			}
+		},
+		{ signal },
+	);
+
+	root.addEventListener(
 		"keydown",
 		(event) => {
-			if (event.key !== "Escape") {
+			const dialog = root.querySelector<HTMLElement>("[data-gallery-delete-dialog]");
+			if (!dialog || dialog.hidden) return;
+			if (event.key === "Escape") {
+				event.preventDefault();
+				closeGalleryDeleteDialog();
+				return;
+			}
+			if (event.key !== "Tab") return;
+			const controls = Array.from(dialog.querySelectorAll<HTMLElement>(
+				"button:not(:disabled), [href], input:not(:disabled), [tabindex=\"0\"]",
+			));
+			if (controls.length === 0) return;
+			const currentIndex = controls.indexOf(document.activeElement as HTMLElement);
+			const nextIndex = event.shiftKey
+				? (currentIndex <= 0 ? controls.length - 1 : currentIndex - 1)
+				: (currentIndex === controls.length - 1 ? 0 : currentIndex + 1);
+			event.preventDefault();
+			controls[nextIndex]?.focus();
+		},
+		{ signal },
+	);
+
+	root.addEventListener(
+		"keydown",
+		(event) => {
+			if (event.key !== "Escape" || event.defaultPrevented) {
+				// 弹窗打开时 Escape 已由删除确认弹窗的 handler 消费（含 preventDefault）。
 				return;
 			}
 
 			closeSelectMenus();
 			const openMenuId = getOpenGalleryMenuId();
-			const toolbarMenuWasOpen = isToolbarMenuOpen;
 			closeAllMenus();
-			if (openMenuId !== null || toolbarMenuWasOpen) {
-				focusGalleryMenuTrigger(toolbarMenuWasOpen ? null : openMenuId);
+			if (openMenuId !== null) {
+				focusGalleryMenuTrigger(openMenuId);
+				return;
+			}
+			if (getGallerySelectionMode()) {
+				setGallerySelectionMode(false);
+				syncMarkup();
+				focusGalleryHeaderEnterButton();
 			}
 		},
 		{ signal },
@@ -238,32 +505,86 @@ export function mountGalleryPanelInteractions({
 		);
 	});
 
-	toolbarMenuTrigger?.addEventListener(
-		"click",
-		() => {
-			closeSelectMenus();
-			isToolbarMenuOpen = !isToolbarMenuOpen;
-			setOpenGalleryMenuId(null);
-			syncGalleryMenuState();
-			if (isToolbarMenuOpen && toolbarMenu) {
-				focusGalleryMenuItem(toolbarMenu);
-			}
+	// 选择态预览：单击保留给选择，双击 / 卡片焦点下的 Enter、Space 打开预览。
+	root.addEventListener(
+		"dblclick",
+		(event) => {
+			const target = event.target;
+			if (!(target instanceof Element)) return;
+			const selectionToggle = target.closest<HTMLElement>("[data-gallery-selection-toggle]");
+			if (!selectionToggle || !getGallerySelectionMode()) return;
+			void openGalleryDetailWindow(selectionToggle.dataset.gallerySelectionToggle ?? null);
 		},
 		{ signal },
 	);
 
-	toolbarUploadAction?.addEventListener(
-		"click",
-		() => {
-			closeSelectMenus();
-			isToolbarMenuOpen = false;
-			setOpenGalleryMenuId(null);
-			syncGalleryMenuState();
-			toolbarMenuTrigger?.focus();
-			uploadInput?.click();
+	root.addEventListener(
+		"keydown",
+		(event) => {
+			if (event.key !== "Enter" && event.key !== " ") return;
+			const target = event.target;
+			if (!(target instanceof Element)) return;
+			const selectionToggle = target.closest<HTMLElement>("[data-gallery-selection-toggle]");
+			if (!selectionToggle || !getGallerySelectionMode()) return;
+			// 阻止按键再触发按钮 click，避免预览同时切换选择。
+			event.preventDefault();
+			void openGalleryDetailWindow(selectionToggle.dataset.gallerySelectionToggle ?? null);
 		},
 		{ signal },
 	);
+
+	uploadTriggers.forEach((trigger) => {
+		trigger.addEventListener(
+			"click",
+			() => {
+				uploadInput?.click();
+			},
+			{ signal },
+		);
+	});
+
+	if (searchInput) {
+		bindComposingTextInput(searchInput, {
+			signal,
+			onCommit: (input, selection) => {
+				if (input.value === getGallerySearchQuery()) return;
+				setGallerySearchQuery(input.value);
+				setGalleryPage(1);
+				setOpenGalleryMenuId(null);
+				syncMarkup();
+				const nextSearchInput = root.querySelector<HTMLInputElement>("[data-gallery-search]");
+				if (nextSearchInput) restoreTextInputSelection(nextSearchInput, selection);
+			},
+		});
+	}
+
+	sourceFilterSelect?.addEventListener(
+		"change",
+		() => {
+			const nextFilter = sourceFilterSelect.value as PetGallerySourceFilter;
+
+			if (nextFilter !== getGallerySourceFilter()) {
+				setGallerySourceFilter(nextFilter);
+				setGalleryPage(1);
+				setOpenGalleryMenuId(null);
+				syncMarkup();
+				// 重挂后把焦点还给来源筛选 trigger，保持筛选切换的键盘连续性。
+				root
+					.querySelector<HTMLElement>(
+						"[data-gallery-source-filter-menu] [data-select-menu-trigger]",
+					)
+					?.focus({ preventScroll: true });
+			}
+		},
+		{ signal },
+	);
+	mountSelectMenu({
+		menu: sourceFilterMenu,
+		select: sourceFilterSelect,
+		onBeforeOpen: () => {
+			closeAllMenus();
+		},
+	});
 
 	window.addEventListener(
 		"keydown",
@@ -339,6 +660,22 @@ export function mountGalleryPanelInteractions({
 		{ signal },
 	);
 
+	pageActions.forEach((pageAction) => {
+		pageAction.addEventListener(
+			"click",
+			() => {
+				const targetPage = Number(pageAction.dataset.galleryPaginationPage);
+				if (!Number.isFinite(targetPage)) {
+					return;
+				}
+				setGalleryPage(targetPage);
+				setOpenGalleryMenuId(null);
+				syncMarkup();
+			},
+			{ signal },
+		);
+	});
+
 	uploadInput?.addEventListener(
 		"change",
 		async () => {
@@ -363,13 +700,13 @@ export function mountGalleryPanelInteractions({
 				const nextGalleryItems = await installPetGalleryUploads(uploadItems);
 
 				const outcome = await applyLocalPreferenceUpdate(() =>
-					preferencesService.appendSuiteGalleryItems(targetSuiteId, nextGalleryItems),
+					preferencesService.prependSuiteGalleryItems(targetSuiteId, nextGalleryItems),
 				);
 				if (outcome.status !== "committed" && outcome.status !== "unchanged") {
 					throw new Error("preferences commit failed");
 				}
 				setOpenGalleryMenuId(null);
-				isToolbarMenuOpen = false;
+				setGalleryPage(1);
 				uploadInput.value = "";
 				syncMarkup();
 				toastController.show({
@@ -402,7 +739,6 @@ export function mountGalleryPanelInteractions({
 
 				const willOpen = getOpenGalleryMenuId() !== targetId;
 				closeSelectMenus();
-				isToolbarMenuOpen = false;
 				setOpenGalleryMenuId(willOpen ? targetId : null);
 				syncGalleryMenuState();
 				if (willOpen) {
@@ -446,7 +782,7 @@ export function mountGalleryPanelInteractions({
 					).then((outcome) => {
 						if (outcome.status === "committed" || outcome.status === "unchanged") {
 							// 卡片会随 re-render 消失：只在删除流程仍持有焦点时
-							// 恢复到稳定的工具条入口，不抢用户已经移走的新焦点。
+							// 恢复到稳定的页头入口，不抢用户已经移走的新焦点。
 							const deleteFlowStillOwnsFocus = menuCard
 								? menuCard.contains(document.activeElement)
 								: false;
@@ -454,7 +790,7 @@ export function mountGalleryPanelInteractions({
 							if (deleteFlowStillOwnsFocus) {
 								// syncMarkup 已重挂交互：从当前 DOM 取稳定入口。
 								root
-									.querySelector<HTMLButtonElement>("[data-gallery-toolbar-menu-trigger]")
+									.querySelector<HTMLButtonElement>("[data-gallery-selection-action=\"enter\"]")
 									?.focus();
 							}
 						}

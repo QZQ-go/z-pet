@@ -1,14 +1,27 @@
 use super::super::types::AiNativeChatError;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tokio::sync::watch;
 
 const MAX_ACTIVE_REQUESTS: usize = 16;
 const MAX_REQUESTS_PER_WINDOW: usize = 4;
+static NEXT_GENERATED_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
 type RequestKey = (String, String);
 #[derive(Default)]
 pub(super) struct Registry(Mutex<HashMap<RequestKey, watch::Sender<bool>>>);
+
+pub(super) fn generated_request_id(prefix: &str) -> String {
+    // The process id keeps IDs distinct across app restarts while the monotonic
+    // suffix prevents collisions between concurrent requests in one process.
+    format!(
+        "{}-{}-{}",
+        prefix,
+        std::process::id(),
+        NEXT_GENERATED_REQUEST_ID.fetch_add(1, Ordering::Relaxed)
+    )
+}
 
 impl Registry {
     pub(super) fn register(
@@ -90,10 +103,10 @@ impl Registry {
     }
 }
 
-pub(super) struct Registration<'a> {
+pub(crate) struct Registration<'a> {
     registry: &'a Registry,
     key: RequestKey,
-    pub(super) receiver: watch::Receiver<bool>,
+    pub(crate) receiver: watch::Receiver<bool>,
 }
 impl Drop for Registration<'_> {
     fn drop(&mut self) {
@@ -139,5 +152,15 @@ mod tests {
         drop(quick);
         drop(other);
         assert!(registry.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn generated_request_ids_are_bounded_and_unique() {
+        let first = generated_request_id("catalog");
+        let second = generated_request_id("catalog");
+        assert_ne!(first, second);
+        assert!(first.starts_with("catalog-"));
+        assert!(first.len() <= 128);
+        assert_eq!(first.trim(), first);
     }
 }

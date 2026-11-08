@@ -9,7 +9,6 @@ export interface ConsoleWindowShellSnapshot {
 }
 
 export function renderConsoleWindowToolbar(
-	section: PetConsoleSection,
 	state: ConsoleWindowShellSnapshot,
 ): string {
 	const toggleLabel = state.sidebarCollapsed ? "展开导航栏" : "折叠导航栏";
@@ -20,7 +19,6 @@ export function renderConsoleWindowToolbar(
 				<span class="pet-console-window-toolbar__label">导航</span>
 			</button>
 		</div>
-		${section === "blueprint" ? '<div class="pet-console-blueprint-titlebar"><div class="pet-console-blueprint-toolbar" data-console-blueprint-toolbar data-tauri-drag-region="false"></div></div>' : ""}
 	`.trim();
 }
 
@@ -63,7 +61,6 @@ export function createConsoleWindowShell({
 		sidebar?.setAttribute("aria-hidden", String(state.sidebarCollapsed));
 		sidebar?.toggleAttribute("inert", state.sidebarCollapsed);
 		main?.toggleAttribute("inert", overlay && overlayOpen);
-		root.querySelector<HTMLElement>("[data-console-blueprint-toolbar]")?.toggleAttribute("inert", overlay && overlayOpen);
 		if (overlay && overlayOpen) main?.setAttribute("aria-hidden", "true");
 		else main?.removeAttribute("aria-hidden");
 		toggle?.setAttribute("aria-expanded", String(!state.sidebarCollapsed));

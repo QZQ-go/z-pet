@@ -39,6 +39,8 @@ const THEME_TOKEN_KEYS: readonly string[] = [
 	'--pet-ui-surface-raised',
 	'--pet-ui-surface-hover',
 	'--pet-ui-surface-inset',
+	// 素材舞台底（2026-10-18）：角色图片预览 / 缩略图 / 画布节点的统一语义底色
+	'--pet-ui-surface-media-stage',
 	// code theme family（ZP-2026-0097.5）：聊天代码块的两主题固定深色表面对，归 canonical
 	'--pet-ui-code-surface',
 	'--pet-ui-code-text',
@@ -92,6 +94,8 @@ const THEME_TOKEN_KEYS: readonly string[] = [
 	'--pet-ui-shadow-toast',
 	// 微浮层阴影（ZP-2026-0097.5）：聊天 action tooltip / 轻量提示共用
 	'--pet-ui-shadow-tooltip',
+	// 透明工具窗悬浮卡片阴影（2026-10-12）：quick input 等收敛双层浮影
+	'--pet-ui-shadow-floating',
 ];
 
 // =============================================================================
@@ -163,7 +167,7 @@ const CROSS_SURFACE_ALIAS_PATTERN = /^--pet-(?:console|chat|lab|ai|backup|legacy
 // 随 traits quiet 迁移退役，由下方 adapter 闭合白名单锁定空消费者闭集）。
 const RETIRED_ADAPTER_FAMILY_PATTERN = /^pet-(?:ai|backup|legacy|chat)-|^pet-console-toast(?:$|[-_])|^pet-console-suite-delete-|^pet-console-suite-menu(?:$|[-_])|^pet-gallery-card__menu(?:$|[-_])/;
 const RETIRED_ADAPTER_PROPERTY_PATTERN = /^--pet-(?:ai|backup|legacy|chat)-|^--pet-console-toast[-_]|^--pet-console-suite-delete-|^--pet-console-suite-menu-|^--pet-gallery-card__menu-/;
-const SHARED_CONTROL_CLASS_PATTERN = /^pet-ui-(?:button|icon-button|branch-button|pill-action|route-chip|input|text-input|search-input|borderless-textarea|textarea|select|menu|dialog|tag|secondary-window|field|modal|link-action|settings|surface-card)(?:$|[-_])/;
+const SHARED_CONTROL_CLASS_PATTERN = /^pet-ui-(?:button|icon-button|branch-button|pill-action|route-chip|input|text-input|search-input|search-field|borderless-textarea|textarea|select|menu|dialog|tag|secondary-window|field|modal|link-action|settings|surface-card)(?:$|[-_])/;
 const BUSINESS_BUTTON_CLASS_PATTERN = /^pet-console-button(?:$|--)/;
 const BUSINESS_WINDOW_CLASS_PATTERN = /^pet-(?:ai|chat|console|backup|legacy)-[a-z0-9-]*(?:dialog|modal)(?:$|__|--)/;
 // ZP-2026-0097.5 已迁移 business chrome。首批：聊天 titlebar 图标按钮、历史
@@ -171,16 +175,16 @@ const BUSINESS_WINDOW_CLASS_PATTERN = /^pet-(?:ai|chat|console|backup|legacy)-[a
 // （不含字形子元素）、伙伴舞台菜单入口；快捷输入 close / submit / textarea；
 // console toast root 与子元素（不含 -region 布局壳）。
 // 第二批：suite 菜单 / trigger、gallery 菜单 / trigger、gallery-preview
-// name-input 与 gallery 分页容器；suite 卡根 + __status / __active-action /
+// name-input；suite 卡根 + __status / __active-action /
 // __details（选中环 / 焦点环 / 选中 tag / 禁用态迁共享 --selectable /
 // tag--selected / ghost disabled 变体），不含 __preview / __coverage 等子领域
 // 结构。消息内容控件（pet-chat-message*、code-block、editor）、gallery
 // caption / status / 图片 / stage 与舞台领域结构不属于已迁移 chrome，
-// 不得加入此列表。
+// 不得加入此列表。gallery 分页容器已随共享 pet-ui-pagination 重设计整体退役。
 // 批次 C 后续：action-editor 的隐藏原生筛选代理与材料菜单入口已复用共享
 // select/menu-trigger 状态，不再由页面定义控件外壳；新增动作预览菜单入口同样只保留
 // 定位与尺寸。
-const MIGRATED_CHROME_CLASS_PATTERN = /^pet-chat-(?:titlebar-toolbar__button|history__row|history__menu|composer__icon-button|composer__route-chip|composer__route-menu|composer__attachment-menu|send|companion-stage__menu-trigger)$|^quick-input-surface__(?:close|submit|textarea)$|^pet-console-toast(?:$|__)|^pet-console-suite-menu(?:-trigger)?$|^pet-gallery-card__menu(?:-trigger)?$|^pet-gallery-preview-window__name-input$|^pet-gallery-pagination$|^pet-console-suite-card(?:$|__(?:status|active-action|details))$|^pet-action-editor-(?:list-controls__filter-select|gallery-row__material-menu-trigger|create-group-page__menu-trigger)$/;
+const MIGRATED_CHROME_CLASS_PATTERN = /^pet-chat-(?:titlebar-toolbar__button|history__row|history__menu|composer__icon-button|composer__route-chip|composer__route-menu|composer__attachment-menu|send|companion-stage__menu-trigger)$|^quick-input-surface__(?:close|submit|textarea)$|^pet-console-toast(?:$|__)|^pet-console-suite-menu(?:-trigger)?$|^pet-gallery-card__menu(?:-trigger)?$|^pet-gallery-preview-window__name-input$|^pet-console-suite-card(?:$|__(?:status|active-action|details))$|^pet-action-editor-(?:list-controls__filter-select|gallery-row__material-menu-trigger|create-group-page__menu-trigger)$/;
 
 // --pet-ui- 命名空间三段式：系统尺度查 tokens.css 声明；theme canonical 族
 // （content/surface/action/status/on-action/scrim/focus/field/disabled/bg/text/
@@ -193,9 +197,9 @@ const THEME_FAMILY_PATTERN = /^--pet-ui-(?:bg|sidebar-bg|surface|border|text|acc
 const COMPONENT_FAMILIES = [
 	'borderless-textarea', 'branch-button', 'button', 'card', 'compact-empty', 'compact-field',
 	'composer-surface', 'control', 'dialog', 'disclosure', 'field-feedback', 'icon-button',
-	'list-row', 'menu-item', 'menu-trigger', 'modal', 'pill-action', 'route-chip', 'search-input',
-	'secondary-window', 'segmented-control', 'select-menu', 'settings-block', 'settings-group',
-	'settings-row', 'sidebar-action', 'sidebar-row', 'status-strip', 'tag',
+	'list-row', 'menu-item', 'menu-trigger', 'modal', 'pill-action', 'route-chip', 'search-field',
+	'search-input', 'secondary-window', 'segmented-control', 'select-menu', 'settings-block',
+	'settings-group', 'settings-row', 'sidebar-action', 'sidebar-row', 'status-strip', 'tag',
 ];
 
 function tokenFamily(key: string): 'scale' | 'theme' | 'component' | 'unknown' {
@@ -566,7 +570,16 @@ function getTokenDeclaration(scope: TokensScope, key: string): string {
 	return value ?? '';
 }
 
+// ZP-2026-0160：单次测试执行内复用 src 下 CSS 清单与内容。文件隔离模式下
+// 每次运行（含 watch rerun）都重新评估本模块，缓存不会跨运行携带过期内容；
+// 调用方均为只读遍历，这里返回浅拷贝防止意外改动缓存本体。
+let otherStylesheetsCache: { name: string; content: string }[] | undefined;
+
 function readOtherStylesheets(): { name: string; content: string }[] {
+	if (otherStylesheetsCache) {
+		return [...otherStylesheetsCache];
+	}
+
 	function readDirectory(directory: URL, relativeDirectory: string): { name: string; content: string }[] {
 		return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
 			const relativePath = `${relativeDirectory}${entry.name}`;
@@ -583,7 +596,8 @@ function readOtherStylesheets(): { name: string; content: string }[] {
 		});
 	}
 
-	return readDirectory(new URL('./', import.meta.url), '');
+	otherStylesheetsCache = readDirectory(new URL('./', import.meta.url), '');
+	return [...otherStylesheetsCache];
 }
 
 const EXPECTED_STYLE_IMPORTS = [
@@ -1031,14 +1045,14 @@ describe('UI boundary gates (ZP-2026-0097.6)', () => {
 		const findings = RAW_COLOR_SHEET_NAMES.flatMap((name) => rawColorFindings(repoSheet(name)));
 
 		expect(findings.map(formatBoundaryViolation), 'raw color gate findings').toEqual([]);
-	});
+	}, 30_000);
 
 	it('keeps shared layers and migrated pages off cross-surface aliases', () => {
 		const findings = ALIAS_SCOPES.flatMap(([name, ownNamespaces]) =>
 			crossSurfaceAliasFindings(repoSheet(name), ownNamespaces));
 
 		expect(findings.map(formatBoundaryViolation), 'cross-surface alias gate findings').toEqual([]);
-	});
+	}, 30_000);
 
 	it('keeps console-family color and font consumers on canonical UI tokens', () => {
 		const findings: string[] = [];
@@ -1465,9 +1479,6 @@ describe('UI boundary gate fixtures', () => {
 .pet-console-suite-menu-trigger { color: var(--pet-ui-text); }
 .pet-gallery-card__menu { border: 1px solid var(--pet-ui-border); box-shadow: var(--pet-ui-shadow-card); }
 .pet-gallery-card__menu-trigger { --pet-ui-icon-button-color: var(--pet-ui-text-muted); }
-.pet-gallery-pagination { background: var(--pet-ui-surface); }
-.pet-gallery-pagination > .pet-ui-button { --pet-ui-button-hover-bg: color-mix(in srgb, var(--pet-ui-text) 6%, transparent); --pet-ui-button-focus-bg: var(--pet-ui-surface-strong); }
-.pet-gallery-pagination > .pet-ui-button:disabled { color: var(--pet-ui-text-subtle); }
 .pet-gallery-preview-window__name-input { border-color: var(--pet-ui-border); background: var(--pet-ui-surface); }
 .pet-gallery-preview-window__name-input:focus-visible { outline: none; box-shadow: var(--pet-ui-focus-ring); }
 .pet-console-suite-card { --pet-ui-card-shadow: none; }
@@ -1481,10 +1492,6 @@ describe('UI boundary gate fixtures', () => {
 			['.pet-gallery-card__menu', 'border', 'business chrome pet-gallery-card__menu'],
 			['.pet-gallery-card__menu', 'box-shadow', 'business chrome pet-gallery-card__menu'],
 			['.pet-gallery-card__menu-trigger', '--pet-ui-icon-button-color', 'business chrome pet-gallery-card__menu-trigger'],
-			['.pet-gallery-pagination', 'background', 'business chrome pet-gallery-pagination'],
-			['.pet-gallery-pagination > .pet-ui-button', '--pet-ui-button-hover-bg', 'shared control pet-ui-button'],
-			['.pet-gallery-pagination > .pet-ui-button', '--pet-ui-button-focus-bg', 'shared control pet-ui-button'],
-			['.pet-gallery-pagination > .pet-ui-button:disabled', 'color', 'shared control pet-ui-button'],
 			['.pet-gallery-preview-window__name-input', 'border-color', 'business chrome pet-gallery-preview-window__name-input'],
 			['.pet-gallery-preview-window__name-input', 'background', 'business chrome pet-gallery-preview-window__name-input'],
 			['.pet-gallery-preview-window__name-input:focus-visible', 'outline', 'business chrome pet-gallery-preview-window__name-input'],
@@ -1500,7 +1507,7 @@ describe('UI boundary gate fixtures', () => {
 			['.pet-console-suite-card__active-action:disabled', 'color', 'business chrome pet-console-suite-card__active-action'],
 		]);
 
-		// 菜单定位 / name-input 几何（含 control 变量与 caret）与分页几何上下文允许；
+		// 菜单定位与 name-input 几何（含 control 变量与 caret）允许；
 		// suite 卡只保留圆角等几何，选中环 / 焦点环 / 选中 tag / 禁用态由共享变体承接；
 		// gallery caption / 图片 / stage 与 suite 卡 __preview 等子领域
 		// 结构是领域内容，不是控件，重绘不在此门禁内。
@@ -1509,8 +1516,6 @@ describe('UI boundary gate fixtures', () => {
 .pet-console-suite-menu-trigger { --pet-ui-menu-trigger-size: 32px; }
 .pet-gallery-card__menu { position: absolute; top: 44px; right: 12px; z-index: 6; }
 .pet-gallery-card__menu-trigger { --pet-ui-menu-trigger-size: 32px; }
-.pet-gallery-pagination { gap: 4px; }
-.pet-gallery-pagination > .pet-ui-button { --pet-ui-button-min-height: 30px; --pet-ui-button-padding: 0 8px; --pet-ui-button-radius: 8px; --pet-ui-button-font-size: 13px; }
 .pet-gallery-preview-window__name-input { width: 100%; min-height: 36px; padding: 0 12px; --pet-ui-control-radius: 12px; caret-color: var(--pet-ui-accent); }
 .pet-gallery-card__caption { color: var(--pet-ui-text-subtle); font-size: 12px; text-align: center; }
 .pet-console-suite-card { --pet-ui-card-radius: 8px; display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; }

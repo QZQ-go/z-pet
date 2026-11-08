@@ -21,10 +21,7 @@ export type InstalledAssetRegistry = Record<string, AssetRegistryEntry>;
 export const DEFAULT_SYSTEM_ASSET_IDS = {
   idle: 'default-pet/idle',
   working: 'default-pet/working',
-  'rest-phone': 'default-pet/rest-phone',
-  'rest-tiptoe': 'default-pet/rest-tiptoe',
-  'rest-popsicle': 'default-pet/rest-popsicle',
-  'rest-looking': 'default-pet/rest-looking',
+  'free-activity': 'default-pet/free-activity',
   'feedback-head-pat': 'default-pet/feedback-head-pat',
   'feedback-shy': 'default-pet/feedback-shy',
   'feedback-phone-call': 'default-pet/feedback-phone-call',
@@ -42,12 +39,14 @@ export const DEFAULT_SYSTEM_ASSET_IDS = {
 /** Stable built-in asset id used by the default suite's explicit avatar. */
 export const DEFAULT_SYSTEM_AVATAR_ASSET_ID = 'default-pet/avatar';
 
-export const DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS = {
+export const DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS: Record<string, readonly string[]> = {
   'rest-phone': [
     'default-pet/rest-phone',
     'bundled/xiaoz-rest-phone-2',
     'bundled/xiaoz-rest-phone-3',
   ],
+  'rest-tiptoe': ['default-pet/rest-tiptoe'],
+  'rest-looking': ['default-pet/rest-looking'],
   'rest-popsicle': [
     'default-pet/rest-popsicle',
     'bundled/xiaoz-rest-popsicle-2',
@@ -57,7 +56,7 @@ export const DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS = {
     'bundled/xiaoz-feedback-shy-2',
     'bundled/xiaoz-feedback-shy-3',
   ],
-} as const satisfies Partial<Record<PetVisualSlot, readonly string[]>>;
+};
 
 export const BUILT_IN_ASSET_REGISTRY: Record<string, AssetRegistryEntry> = {
   [DEFAULT_SYSTEM_AVATAR_ASSET_ID]: {
@@ -81,6 +80,31 @@ export const BUILT_IN_ASSET_REGISTRY: Record<string, AssetRegistryEntry> = {
       ];
     }),
   ),
+  ...Object.entries(DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS).flatMap(([actionGroupId, assetIds]) => {
+    const sourceItemIds = actionGroupId === 'rest-phone'
+      ? ['bundled-xiaoz-rest-phone', 'bundled-xiaoz-rest-phone-2', 'bundled-xiaoz-rest-phone-3']
+      : actionGroupId === 'rest-tiptoe'
+        ? ['bundled-xiaoz-rest-tiptoe']
+        : actionGroupId === 'rest-looking'
+          ? ['bundled-xiaoz-rest-looking']
+          : actionGroupId === 'rest-popsicle'
+            ? ['bundled-xiaoz-rest-popsicle', 'bundled-xiaoz-rest-popsicle-2']
+            : actionGroupId === 'feedback-shy'
+              ? ['bundled-xiaoz-feedback-shy', 'bundled-xiaoz-feedback-shy-2', 'bundled-xiaoz-feedback-shy-3']
+              : [];
+    return assetIds.flatMap((assetId, index) => {
+      const sourceItem = BUNDLED_SYSTEM_GALLERY_ITEMS.find((item) => item.id === sourceItemIds[index]);
+      return sourceItem ? [[assetId, {
+        type: 'system' as const,
+        assetId,
+        src: sourceItem.src,
+        hitTestSrc: sourceItem.src,
+      }] as const] : [];
+    });
+  }).reduce<Record<string, AssetRegistryEntry>>((entries, [assetId, entry]) => {
+    entries[assetId] = entry;
+    return entries;
+  }, {}),
   ...Object.fromEntries(
     BUNDLED_SYSTEM_GALLERY_ITEMS.map((item) => {
       const assetId = resolveBundledSystemGalleryItemAssetId(item).slice('system:'.length);

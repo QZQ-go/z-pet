@@ -5,13 +5,48 @@ import { resolveNativeToolWindowChrome } from './window-chrome-policy';
 export const PET_GALLERY_PREVIEW_WINDOW_LABEL = 'pet-gallery-preview';
 export const PET_GALLERY_PREVIEW_STORAGE_KEY = 'z-pet.gallery-preview';
 
-export interface OpenPetGalleryPreviewWindowOptions {
+/** 单张图片的详情载荷：详情窗口当前项与浏览序列共用同一形状。 */
+export interface PetGalleryPreviewItemPayload {
 	itemId: string | null;
 	src: string;
 	title: string;
 	fallbackTitle: string;
 	originalImageName: string;
 	editable: boolean;
+}
+
+export interface OpenPetGalleryPreviewWindowOptions extends PetGalleryPreviewItemPayload {
+	/**
+	 * 打开时的浏览序列（图库当前筛选结果顺序）：详情窗口据此提供上一张 / 下一张。
+	 * 缺省或只含一项时窗口不显示切换入口。
+	 */
+	sequence?: readonly PetGalleryPreviewItemPayload[];
+}
+
+/**
+ * 写入详情载荷。序列里可能带大量内联图片而超出 localStorage 配额，
+ * 此时退化到只写当前图片：窗口仍能打开，只是没有切换序列。
+ */
+export function writePetGalleryPreviewPayload(
+	storage: Pick<Storage, 'setItem'>,
+	payload: OpenPetGalleryPreviewWindowOptions,
+): void {
+	const serialize = (sequence: readonly PetGalleryPreviewItemPayload[] | undefined): string =>
+		JSON.stringify({
+			itemId: payload.itemId,
+			src: payload.src,
+			title: payload.title,
+			fallbackTitle: payload.fallbackTitle,
+			originalImageName: payload.originalImageName,
+			editable: payload.editable,
+			sequence,
+		});
+
+	try {
+		storage.setItem(PET_GALLERY_PREVIEW_STORAGE_KEY, serialize(payload.sequence));
+	} catch {
+		storage.setItem(PET_GALLERY_PREVIEW_STORAGE_KEY, serialize(undefined));
+	}
 }
 
 interface PetGalleryPreviewBounds {
@@ -143,7 +178,7 @@ async function resolvePetGalleryPreviewBounds(src: string): Promise<PetGalleryPr
 export async function openPetGalleryPreviewWindow(
 	options: OpenPetGalleryPreviewWindowOptions,
 ): Promise<void> {
-	localStorage.setItem(PET_GALLERY_PREVIEW_STORAGE_KEY, JSON.stringify(options));
+	writePetGalleryPreviewPayload(localStorage, options);
 
 	try {
 		const previewBounds = await resolvePetGalleryPreviewBounds(options.src);

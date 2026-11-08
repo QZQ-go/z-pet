@@ -8,19 +8,16 @@ describe('createPetImageManager', () => {
       appearance: createDefaultPetAppearanceConfig({
         idle: '/idle.png',
         working: '/working.png',
-        'rest-phone': '/phone.png',
-        'rest-tiptoe': '/tiptoe.png',
-        'rest-popsicle': '/popsicle.png',
-        'rest-looking': '/looking.png',
+        'free-activity': '/phone.png',
         'feedback-head-pat': '/head-pat.png',
         'feedback-shy': '/shy.png',
         'feedback-phone-call': '/phone-call.png',
       }),
     });
 
-    expect(manager.resolveSnapshot('rest-phone')).toEqual({
-      slot: 'rest-phone',
-      assetKey: 'rest-phone',
+    expect(manager.resolveSnapshot('free-activity')).toEqual({
+      slot: 'free-activity',
+      assetKey: 'free-activity',
       src: '/phone.png',
       hitTestSrc: '/phone.png',
     });
@@ -30,10 +27,7 @@ describe('createPetImageManager', () => {
     const appearance = createDefaultPetAppearanceConfig({
       idle: '/idle.png',
       working: '/working.png',
-      'rest-phone': '/phone.png',
-      'rest-tiptoe': '/tiptoe.png',
-      'rest-popsicle': '/popsicle.png',
-      'rest-looking': '/looking.png',
+      'free-activity': '/phone.png',
       'feedback-head-pat': '/head-pat.png',
       'feedback-shy': '/shy.png',
       'feedback-phone-call': '/phone-call.png',
@@ -52,10 +46,7 @@ describe('createPetImageManager', () => {
       appearance: createDefaultPetAppearanceConfig({
         idle: '/idle.png',
         working: '/working.png',
-        'rest-phone': '/phone.png',
-        'rest-tiptoe': '/tiptoe.png',
-        'rest-popsicle': '/popsicle.png',
-        'rest-looking': '/looking.png',
+        'free-activity': '/phone.png',
         'feedback-head-pat': '/head-pat.png',
         'feedback-shy': '/shy.png',
         'feedback-phone-call': '/phone-call.png',
@@ -65,10 +56,7 @@ describe('createPetImageManager', () => {
     const nextAppearance = createDefaultPetAppearanceConfig({
       idle: '/idle-2.png',
       working: '/working-2.png',
-      'rest-phone': '/phone-2.png',
-      'rest-tiptoe': '/tiptoe-2.png',
-      'rest-popsicle': '/popsicle-2.png',
-      'rest-looking': '/looking-2.png',
+      'free-activity': '/phone-2.png',
       'feedback-head-pat': '/head-pat-2.png',
       'feedback-shy': '/shy-2.png',
       'feedback-phone-call': '/phone-call-2.png',

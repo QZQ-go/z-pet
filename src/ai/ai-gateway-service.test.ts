@@ -48,10 +48,10 @@ describe("AI Gateway service", () => {
       expect.objectContaining({
         providerId: "openai",
         modelId: "gpt-4.1-mini",
-        apiKey: "stored-openai-key",
         messages: [{ role: "user", content: "hello" }],
       }),
     ])
+    expect(calls[0].apiKey).toBeUndefined()
     expect(events).toEqual([
       {
         type: "chat-started",
@@ -105,7 +105,6 @@ describe("AI Gateway service", () => {
       expect.objectContaining({
         providerId: "gemini",
         modelId: "gemini-2.5-flash",
-        apiKey: "env-gemini-key",
         messages: [{ role: "user", content: "hello" }],
       }),
     ])
@@ -140,7 +139,6 @@ describe("AI Gateway service", () => {
       expect.objectContaining({
         providerId: "openai-compatible",
         modelId: "gpt-4o-mini",
-        apiKey: "env-compatible-key",
         baseURL: "https://api.example.com/v1",
         messages: [{ role: "user", content: "hello" }],
       }),
@@ -175,7 +173,6 @@ describe("AI Gateway service", () => {
       expect.objectContaining({
         providerId: "openai-compatible",
         modelId: "local-model",
-        apiKey: "stored-compatible-key",
         baseURL: "http://localhost:11434/v1",
         messages: [{ role: "user", content: "hello" }],
       }),
@@ -241,8 +238,8 @@ describe("AI Gateway service", () => {
           ok: true,
           providerId: request.providerId,
           modelId: request.modelId,
-          apiFormat: "ai-sdk-adapter-fallback",
-          endpointKind: "sdk-adapter",
+          apiFormat: "openai-responses",
+          endpointKind: "responses",
           credentialSource: "stored",
         })
       },
@@ -367,7 +364,7 @@ describe("AI Gateway service", () => {
     }))).not.toContain("stored-compatible-key")
   })
 
-  test("resolves a single plaintext key only for sdk-fetch connection tests", async () => {
+  test("never resolves a plaintext key for connection tests", async () => {
     const calls: unknown[] = []
     const gateway = createAiGatewayService({
       env: {},
@@ -384,8 +381,8 @@ describe("AI Gateway service", () => {
           providerId: request.providerId,
           modelId: request.modelId,
           baseURL: request.baseURL ?? "",
-          apiFormat: "ai-sdk-adapter-fallback",
-          endpointKind: "sdk-adapter",
+          apiFormat: "openai-responses",
+          endpointKind: "responses",
           credentialSource: "stored",
         })
       },
@@ -398,14 +395,13 @@ describe("AI Gateway service", () => {
       baseURL: "https://api.wecodemaster.com/v1",
     })).resolves.toMatchObject({ ok: true, credentialSource: "stored" })
 
-    // sdk fetch 路径（openai 预设默认 adapter fallback）仍会把按需解析的
-    // 明文 key 交给 runner。
+    // ZP-2026-0129 retirement: every route crosses the native boundary, so the
+    // connection probe receives only the credential reference.
     expect(calls).toEqual([
       {
         providerId: "openai",
         modelId: "gpt-5.5",
         credentialRef: "ai-connection:weocode",
-        apiKey: "stored-wecode-key",
         baseURL: "https://api.wecodemaster.com/v1",
       },
     ])

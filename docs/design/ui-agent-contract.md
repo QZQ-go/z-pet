@@ -4,7 +4,7 @@
 
 ## 开工
 
-1. 读 `docs/README.md` 与设计索引，按任务进入具体 product / design 文档。
+1. 读 `docs/README.md` 后直接进入本次任务对应的 product / design 正文；仅在需要定位文档或确认范围时查设计索引。
 2. 从当前参考页面中选择最接近本次任务的一个，观察真实 UI 与状态，再读实现。
 3. 涉及共享控件时读 [ui-governance.md](./ui-governance.md)；跨会话任务查 `docs/tasks/INDEX.md`，旧 `docs/development/` 仅作历史。
 

@@ -27,7 +27,7 @@ Scope: ai/chat/assistant
 
 ## 长期事实
 
-已回填 [聊天框架](../../architecture/ai/companion-chat-framework.doing.md) 与 [助理工作架构](../../architecture/ai/companion-assistant-workspace.done.md)。本次只修复标识符生成，不涉及订阅、凭据、权限放宽或数据库迁移。
+已回填 [聊天框架](../../architecture/ai/companion-chat-framework.done.md) 与 [助理工作架构](../../architecture/ai/companion-assistant-workspace.done.md)。本次只修复标识符生成，不涉及订阅、凭据、权限放宽或数据库迁移。
 
 ## 收尾记录
 

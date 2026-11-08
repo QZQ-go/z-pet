@@ -3,9 +3,7 @@ import { describe, expect, test, vi } from "vitest"
 import {
 	createIntentAiCredentialStore,
 	createMemoryAiCredentialStore,
-	resolveAiCredentialKey,
 	type AiCredentialIntentDriver,
-	type AiCredentialResolveQuery,
 	type AiCredentialStoreRef,
 } from "./ai-credential-store"
 
@@ -14,13 +12,11 @@ function createRecordingDriver(
 ): AiCredentialIntentDriver & {
 	saved: Array<[AiCredentialStoreRef, string]>
 	deleted: Array<[AiCredentialStoreRef, string | undefined]>
-	resolved: AiCredentialResolveQuery[]
 	refs: AiCredentialStoreRef[]
 } {
 	const recorder = {
 		saved: [] as Array<[AiCredentialStoreRef, string]>,
 		deleted: [] as Array<[AiCredentialStoreRef, string | undefined]>,
-		resolved: [] as AiCredentialResolveQuery[],
 		refs: [...refs] as AiCredentialStoreRef[],
 	}
 
@@ -28,13 +24,8 @@ function createRecordingDriver(
 		refs: recorder.refs,
 		saved: recorder.saved,
 		deleted: recorder.deleted,
-		resolved: recorder.resolved,
 		async listRefs() {
 			return [...recorder.refs]
-		},
-		async resolveCredential(query) {
-			recorder.resolved.push(query)
-			return query.credentialRef === "ai-connection:icu" ? "icu-key" : undefined
 		},
 		async saveCredential(credentialRef, key) {
 			recorder.saved.push([credentialRef, key])
@@ -196,24 +187,14 @@ describe("AI credential store", () => {
     expect(store.getCredentialStatus("ai-connection:existing").status).toBe("configured")
   })
 
-  test("intent store resolves a single plaintext credential on demand", async () => {
-    const driver = createRecordingDriver(["ai-connection:icu"])
-    const store = await createIntentAiCredentialStore(driver)
+  // ZP-2026-0165：单项明文解析 IPC 已退役，intent store 不再暴露任何
+  // 读回已保存 secret 的入口，只剩 ref 存在性与写入意图。
+  test("intent store exposes no plaintext resolution entry", async () => {
+    const store = await createIntentAiCredentialStore(createRecordingDriver(["ai-connection:icu"]))
 
-    await expect(store.resolveCredential!({ providerId: "openai-compatible", credentialRef: "ai-connection:icu" })).resolves.toBe("icu-key")
-    await expect(store.resolveCredential!({ providerId: "openai-compatible", credentialRef: "ai-connection:missing" })).resolves.toBeUndefined()
-    expect(driver.resolved).toEqual([
-      { providerId: "openai-compatible", credentialRef: "ai-connection:icu" },
-      { providerId: "openai-compatible", credentialRef: "ai-connection:missing" },
-    ])
-  })
-
-  test("resolveAiCredentialKey prefers intent resolution and falls back to memory reads", async () => {
-    const intentStore = await createIntentAiCredentialStore(createRecordingDriver(["ai-connection:icu"]))
-    await expect(resolveAiCredentialKey(intentStore, { providerId: "openai-compatible", credentialRef: "ai-connection:icu" })).resolves.toBe("icu-key")
-
-    const memoryStore = createMemoryAiCredentialStore({ openai: "stored-openai-key" })
-    await expect(resolveAiCredentialKey(memoryStore, { providerId: "openai" })).resolves.toBe("stored-openai-key")
+    expect("resolveCredential" in store).toBe(false)
+    expect(store.getCredential("ai-connection:icu")).toBeUndefined()
+    expect(store.getCredentialStatus("ai-connection:icu").status).toBe("configured")
   })
 
   // ZP-2026-0093：非设置窗口（pet-chat / pet-quick-input / pet-story）按

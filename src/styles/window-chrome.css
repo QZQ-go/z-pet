@@ -115,25 +115,6 @@ html[data-window-inactive="true"] .pet-window-caption--close:hover { color: var(
   padding-top: 12px;
 }
 
-#app[data-window-chrome="custom"] .pet-console-blueprint-titlebar {
-  position: fixed;
-  top: 0;
-  right: calc(var(--pet-window-caption-safe-width) + 8px);
-  left: max(56px, calc(var(--pet-console-navigation-width) + 12px));
-  z-index: 41;
-  height: var(--pet-window-titlebar-height);
-  padding: 0;
-  transition: left var(--pet-ui-motion-sidebar);
-}
-
-body:has(#app[data-window-chrome="custom"] .pet-console-blueprint-titlebar) .pet-window-titlebar__title {
-  visibility: hidden;
-}
-
-#app[data-window-chrome="custom"] .pet-console-shell[data-console-sidebar-overlay="true"][data-console-sidebar-collapsed="false"] > .pet-console-blueprint-titlebar {
-  visibility: hidden;
-}
-
 #app[data-window-chrome="custom"] :is(.pet-story-window, .pet-assistant-space) {
   height: 100%;
 }
@@ -177,8 +158,4 @@ body:has(#app[data-window-chrome="custom"] .pet-playground-titlebar) .pet-window
   top: 0;
   right: var(--pet-window-caption-safe-width);
   height: var(--pet-window-titlebar-height);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #app[data-window-chrome="custom"] .pet-console-blueprint-titlebar { transition: none; }
 }

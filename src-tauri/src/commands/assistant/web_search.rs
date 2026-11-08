@@ -298,6 +298,8 @@ async fn request_with_timeout(
 pub(crate) struct PreparedSearch {
     state: Shared,
     task_id: String,
+    suite_id: String,
+    preferences_root: Option<std::path::PathBuf>,
     operation_id: String,
     args: Arguments,
     #[cfg(test)]
@@ -338,6 +340,7 @@ fn operation(id: String, query: String, code: &str, ok: bool, bytes: Option<u64>
         reference_path: None,
         fingerprint: None,
         hash: None,
+        summary: None,
     }
 }
 impl TaskGuard {
@@ -390,6 +393,12 @@ impl TaskGuard {
             return Err(fail("cancelled"));
         }
         let (args, operation_id, revision, waiting) = {
+            let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+            if self.preferences_root.as_deref().is_some_and(|root| {
+                super::suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+            }) {
+                return Err(fail("suite-removed"));
+            }
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             let configured_full = state.permission == "full";
             let active = state
@@ -438,6 +447,12 @@ impl TaskGuard {
         };
         if let Some(receiver) = waiting {
             let allowed = tokio::select! { biased; _ = cancel.changed() => { self.finish("cancelled"); return Err(fail("cancelled")); }, answer = receiver => answer.unwrap_or(false) };
+            let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+            if self.preferences_root.as_deref().is_some_and(|root| {
+                super::suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+            }) {
+                return Err(fail("suite-removed"));
+            }
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             let configured_full = state.permission == "full";
             let active = state
@@ -464,14 +479,24 @@ impl TaskGuard {
         if *cancel.borrow() {
             return Err(fail("cancelled"));
         }
-        check_permission(
-            &*self.state.lock().map_err(|_| fail("state-unavailable"))?,
-            &self.id,
-        )
-        .map_err(fail)?;
+        {
+            let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+            if self.preferences_root.as_deref().is_some_and(|root| {
+                super::suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+            }) {
+                return Err(fail("suite-removed"));
+            }
+            check_permission(
+                &*self.state.lock().map_err(|_| fail("state-unavailable"))?,
+                &self.id,
+            )
+            .map_err(fail)?;
+        }
         Ok(PreparedSearch {
             state: self.state.clone(),
             task_id: self.id.clone(),
+            suite_id: self.suite_id.clone(),
+            preferences_root: self.preferences_root.clone(),
             operation_id,
             args,
             #[cfg(test)]
@@ -482,6 +507,12 @@ impl TaskGuard {
 impl PreparedSearch {
     pub(crate) async fn execute(self, cancel: &mut watch::Receiver<bool>) -> Value {
         let started = (|| {
+            let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+            if self.preferences_root.as_deref().is_some_and(|root| {
+                super::suite_removed_after_commit(root, &self.suite_id, &self.state, &self.task_id)
+            }) {
+                return Err("suite-removed");
+            }
             let mut state = self.state.lock().map_err(|_| "state-unavailable")?;
             if *cancel.borrow() {
                 return Err("cancelled");
@@ -511,7 +542,14 @@ impl PreparedSearch {
                 biased;
                 _ = cancel.changed() => break fail("cancelled"),
                 _ = policy_tick.tick() => {
-                    let permitted = self.state.lock().map_err(|_| "state-unavailable").and_then(|state| check_permission(&state, &self.task_id));
+                    let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+                    let permitted = if self.preferences_root.as_deref().is_some_and(|root| {
+                        super::suite_removed_after_commit(root, &self.suite_id, &self.state, &self.task_id)
+                    }) {
+                        Err("suite-removed")
+                    } else {
+                        self.state.lock().map_err(|_| "state-unavailable").and_then(|state| check_permission(&state, &self.task_id))
+                    };
                     if let Err(code) = permitted { break fail(code); }
                 }
                 result = &mut fetch => break result.map_err(|_| "search-timeout").and_then(|value| value).unwrap_or_else(fail),
@@ -520,11 +558,20 @@ impl PreparedSearch {
         if *cancel.borrow() {
             result = fail("cancelled");
         }
+        let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+        let removed = self.preferences_root.as_deref().is_some_and(|root| {
+            super::suite_removed_after_commit(root, &self.suite_id, &self.state, &self.task_id)
+        });
+        if removed {
+            result = fail("suite-removed");
+        }
         let Ok(mut state) = self.state.lock() else {
             return fail("state-unavailable");
         };
-        if let Err(code) = check_permission(&state, &self.task_id) {
-            result = fail(code);
+        if !removed {
+            if let Err(code) = check_permission(&state, &self.task_id) {
+                result = fail(code);
+            }
         }
         if let Ok(task) = state.task_mut(&self.task_id) {
             if let Some(entry) = task

@@ -1,271 +1,218 @@
 import {
-  DEFAULT_PET_SCHEDULER_CONFIG,
-  PET_REST_DURATION_JITTER_MS,
-  PET_REST_DURATION_MS,
-  type PetRuntimeRestMode,
-  type PetSchedulerConfig,
+	DEFAULT_PET_SCHEDULER_CONFIG,
+	PET_REST_DURATION_JITTER_MS,
+	PET_REST_DURATION_MS,
+	type PetRuntimeFreeActivityMode,
+	type PetSchedulerConfig,
 } from './pet-runtime-contract';
-import { isRestMode, type PetMode } from './pet-state';
+import { isFreeActivityMode, type PetMode } from './pet-state';
 
-export type PetSchedulerRestTarget = 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking';
-
-export interface PetSchedulerRestTargetCandidate {
-  target: PetSchedulerRestTarget;
-  actionGroupId?: string;
+export interface PetSchedulerFreeActivityCandidate {
+	actionGroupId: string;
 }
 
-const PET_SCHEDULER_REST_TARGETS: PetSchedulerRestTarget[] = [
-  'rest-phone',
-  'rest-tiptoe',
-  'rest-popsicle',
-  'rest-looking',
-];
+/** @deprecated use PetSchedulerFreeActivityCandidate */
+export type PetSchedulerRestTargetCandidate = PetSchedulerFreeActivityCandidate;
 
-const DEFAULT_PET_SCHEDULER_REST_TARGET_CANDIDATES: PetSchedulerRestTargetCandidate[] =
-  PET_SCHEDULER_REST_TARGETS.map((target) => ({ target }));
+const DEFAULT_PET_SCHEDULER_FREE_ACTIVITY_CANDIDATES: PetSchedulerFreeActivityCandidate[] = [];
 
 export type PetSchedulerIntent =
-  | { type: 'request-enter-rest'; target: PetSchedulerRestTarget; actionGroupId?: string }
-  | { type: 'request-return' };
+	| { type: 'request-enter-free-activity'; actionGroupId: string }
+	| { type: 'request-return' };
 
 interface CreatePetSchedulerOptions {
-  getMode: () => PetMode;
-  getRestDurationOverrideMs?: (mode: PetRuntimeRestMode) => number | undefined;
-  isEligibleForRest: () => boolean;
-  onIntent: (intent: PetSchedulerIntent) => void;
-  random?: () => number;
-  schedulerConfig?: PetSchedulerConfig;
-  restTargetCandidates?: PetSchedulerRestTargetCandidate[];
+	getMode: () => PetMode;
+	getFreeActivityDurationOverrideMs?: (mode: PetRuntimeFreeActivityMode) => number | undefined;
+	isEligibleForFreeActivity: () => boolean;
+	onIntent: (intent: PetSchedulerIntent) => void;
+	random?: () => number;
+	schedulerConfig?: PetSchedulerConfig;
+	freeActivityCandidates?: PetSchedulerFreeActivityCandidate[];
+	/** @deprecated compatibility alias; runtime callers should use isEligibleForFreeActivity */
+	isEligibleForRest?: () => boolean;
+	/** @deprecated compatibility alias */
+	getRestDurationOverrideMs?: (mode: PetRuntimeFreeActivityMode) => number | undefined;
+	/** @deprecated compatibility alias */
+	restTargetCandidates?: PetSchedulerFreeActivityCandidate[];
 }
 
 type TimerHandle = ReturnType<typeof setTimeout> | null;
-interface ActiveRestReturnTimer {
-  mode: PetRuntimeRestMode;
-  startedAtMs: number;
-  jitterOffsetMs: number;
+interface ActiveFreeActivityReturnTimer {
+	startedAtMs: number;
+	jitterOffsetMs: number;
 }
 
 export function createPetScheduler({
-  getMode,
-  getRestDurationOverrideMs,
-  isEligibleForRest,
-  onIntent,
-  random = Math.random,
-  schedulerConfig: initialSchedulerConfig = DEFAULT_PET_SCHEDULER_CONFIG,
-  restTargetCandidates: initialRestTargetCandidates,
+	getMode,
+	getFreeActivityDurationOverrideMs,
+	isEligibleForFreeActivity: providedEligibility,
+	onIntent,
+	random = Math.random,
+	schedulerConfig: initialSchedulerConfig = DEFAULT_PET_SCHEDULER_CONFIG,
+	freeActivityCandidates: initialFreeActivityCandidates,
+	isEligibleForRest,
+	getRestDurationOverrideMs,
+	restTargetCandidates,
 }: CreatePetSchedulerOptions) {
-  let schedulerConfig = { ...initialSchedulerConfig };
-  let restTargetCandidates = normalizeRestTargetCandidates(initialRestTargetCandidates);
-  let idleRestTimeoutId: TimerHandle = null;
-  let restReturnTimeoutId: TimerHandle = null;
-  let activeRestReturnTimer: ActiveRestReturnTimer | null = null;
-  let previousRestTargetKey: string | null = null;
-  let shuffleBag: number[] = [];
-  let shuffleBagSignature = '';
+	const isEligibleForFreeActivity = providedEligibility ?? isEligibleForRest ?? (() => false);
+	const effectiveDurationOverride = getFreeActivityDurationOverrideMs ?? getRestDurationOverrideMs;
+	let schedulerConfig = { ...initialSchedulerConfig };
+	let freeActivityCandidates = normalizeFreeActivityCandidates(initialFreeActivityCandidates ?? restTargetCandidates);
+	let idleFreeActivityTimeoutId: TimerHandle = null;
+	let freeActivityReturnTimeoutId: TimerHandle = null;
+	let activeFreeActivityReturnTimer: ActiveFreeActivityReturnTimer | null = null;
+	let previousFreeActivityGroupId: string | null = null;
+	let shuffleBag: number[] = [];
+	let shuffleBagSignature = '';
 
-  function normalizeRestTargetCandidates(
-    candidates: PetSchedulerRestTargetCandidate[] | undefined,
-  ): PetSchedulerRestTargetCandidate[] {
-    return candidates === undefined
-      ? DEFAULT_PET_SCHEDULER_REST_TARGET_CANDIDATES.map((candidate) => ({ ...candidate }))
-      : candidates.map((candidate) => ({ ...candidate }));
-  }
+	function normalizeFreeActivityCandidates(
+		candidates: PetSchedulerFreeActivityCandidate[] | undefined,
+	): PetSchedulerFreeActivityCandidate[] {
+		return (candidates ?? DEFAULT_PET_SCHEDULER_FREE_ACTIVITY_CANDIDATES)
+			.filter((candidate) => candidate.actionGroupId.length > 0)
+			.map((candidate) => ({ ...candidate }));
+	}
 
-  function getRestTargetCandidateKey(candidate: PetSchedulerRestTargetCandidate): string {
-    return candidate.actionGroupId ?? candidate.target;
-  }
+	function clampRandomUnit(value: number): number {
+		if (!Number.isFinite(value)) return 0.5;
+		return Math.min(1, Math.max(0, value));
+	}
 
-  function clampRandomUnit(value: number): number {
-    if (!Number.isFinite(value)) {
-      return 0.5;
-    }
+	function getJitterOffset(jitterMs: number): number {
+		return Math.round((clampRandomUnit(random()) * 2 * jitterMs) - jitterMs);
+	}
 
-    return Math.min(1, Math.max(0, value));
-  }
+	function getJitteredDelay(baseMs: number, jitterMs: number): number {
+		return Math.round(baseMs + getJitterOffset(jitterMs));
+	}
 
-  function getJitterOffset(jitterMs: number): number {
-    const randomUnit = clampRandomUnit(random());
-    return Math.round((randomUnit * 2 * jitterMs) - jitterMs);
-  }
+	function getFreeActivityCandidatesSignature(): string {
+		return freeActivityCandidates.map((candidate) => candidate.actionGroupId).join('\u0000');
+	}
 
-  function getJitteredDelay(baseMs: number, jitterMs: number): number {
-    return Math.round(baseMs + getJitterOffset(jitterMs));
-  }
+	// One shared bag serves both automatic and immediate AI requests.
+	function chooseFreeActivityCandidate(): PetSchedulerFreeActivityCandidate | null {
+		const signature = getFreeActivityCandidatesSignature();
+		if (shuffleBag.length === 0 || shuffleBagSignature !== signature) {
+			shuffleBagSignature = signature;
+			shuffleBag = freeActivityCandidates.map((_, index) => index);
+		}
+		if (shuffleBag.length === 0) return null;
 
-  // Pool-route selection policy (shuffle bag): draw one uniformly random
-  // candidate per pick, remove it from the bag, refill only after every
-  // candidate has been drawn once, and never repeat the previous target
-  // across a refill boundary.
-  function getRestTargetCandidatesSignature(): string {
-    return restTargetCandidates.map(getRestTargetCandidateKey).join('\u0000');
-  }
+		const candidateIndex = Math.min(
+			shuffleBag.length - 1,
+			Math.floor(clampRandomUnit(random()) * shuffleBag.length),
+		);
+		const currentCandidate = freeActivityCandidates[shuffleBag[candidateIndex] ?? 0];
+		const selectedBagIndex = currentCandidate?.actionGroupId === previousFreeActivityGroupId && shuffleBag.length > 1
+			? (candidateIndex + 1) % shuffleBag.length
+			: candidateIndex;
+		const selectedCandidateIndex = shuffleBag.splice(selectedBagIndex, 1)[0];
+		const candidate = selectedCandidateIndex === undefined
+			? null
+			: freeActivityCandidates[selectedCandidateIndex] ?? null;
+		if (candidate) previousFreeActivityGroupId = candidate.actionGroupId;
+		return candidate;
+	}
 
-  function chooseRestTarget(): PetSchedulerRestTargetCandidate {
-    if (
-      shuffleBag.length === 0 ||
-      shuffleBagSignature !== getRestTargetCandidatesSignature()
-    ) {
-      shuffleBagSignature = getRestTargetCandidatesSignature();
-      shuffleBag = restTargetCandidates.map((_, index) => index);
-    }
+	function clearIdleFreeActivityTimeout(): void {
+		if (idleFreeActivityTimeoutId === null) return;
+		clearTimeout(idleFreeActivityTimeoutId);
+		idleFreeActivityTimeoutId = null;
+	}
 
-    const randomUnit = clampRandomUnit(random());
-    const candidateIndex = Math.min(
-      shuffleBag.length - 1,
-      Math.floor(randomUnit * shuffleBag.length),
-    );
-    const nextBagIndex = getRestTargetCandidateKey(
-      restTargetCandidates[shuffleBag[candidateIndex] ?? 0]!,
-    ) === previousRestTargetKey && shuffleBag.length > 1
-      ? (candidateIndex + 1) % shuffleBag.length
-      : candidateIndex;
-    const selectedCandidateIndex = shuffleBag.splice(nextBagIndex, 1)[0] ?? 0;
-    const nextTarget = restTargetCandidates[selectedCandidateIndex]!;
+	function clearFreeActivityReturnTimeout({ preserveActiveTimer = false }: { preserveActiveTimer?: boolean } = {}): void {
+		if (freeActivityReturnTimeoutId !== null) {
+			clearTimeout(freeActivityReturnTimeoutId);
+			freeActivityReturnTimeoutId = null;
+		}
+		if (!preserveActiveTimer) activeFreeActivityReturnTimer = null;
+	}
 
-    previousRestTargetKey = getRestTargetCandidateKey(nextTarget);
+	function clearAll(): void {
+		clearIdleFreeActivityTimeout();
+		clearFreeActivityReturnTimeout();
+	}
 
-    return nextTarget;
-  }
+	function requestFreeActivity(): boolean {
+		if (getMode() !== 'idle' || !isEligibleForFreeActivity()) return false;
+		const candidate = chooseFreeActivityCandidate();
+		if (!candidate) return false;
+		clearIdleFreeActivityTimeout();
+		onIntent({ type: 'request-enter-free-activity', actionGroupId: candidate.actionGroupId });
+		return true;
+	}
 
-  function clearIdleRestTimeout(): void {
-    if (idleRestTimeoutId === null) {
-      return;
-    }
+	function scheduleIdleFreeActivity(): void {
+		idleFreeActivityTimeoutId = setTimeout(() => {
+			idleFreeActivityTimeoutId = null;
+			requestFreeActivity();
+		}, getJitteredDelay(schedulerConfig.freeActivityDelayMs, schedulerConfig.freeActivityDelayJitterMs));
+	}
 
-    clearTimeout(idleRestTimeoutId);
-    idleRestTimeoutId = null;
-  }
+	function scheduleFreeActivityReturn(timerState?: ActiveFreeActivityReturnTimer): void {
+		if (!isFreeActivityMode(getMode())) return;
 
-  function clearRestReturnTimeout({ preserveActiveTimer = false }: { preserveActiveTimer?: boolean } = {}): void {
-    if (restReturnTimeoutId === null) {
-      if (!preserveActiveTimer) {
-        activeRestReturnTimer = null;
-      }
-      return;
-    }
+		const activeTimer = timerState ?? {
+			startedAtMs: Date.now(),
+			jitterOffsetMs: getJitterOffset(PET_REST_DURATION_JITTER_MS),
+		};
+		const durationMs = effectiveDurationOverride?.('free-activity') ?? PET_REST_DURATION_MS;
+		const targetDurationMs = Math.max(0, Math.round(durationMs + activeTimer.jitterOffsetMs));
+		const elapsedMs = Math.max(0, Date.now() - activeTimer.startedAtMs);
+		const remainingMs = Math.max(0, targetDurationMs - elapsedMs);
+		activeFreeActivityReturnTimer = activeTimer;
 
-    clearTimeout(restReturnTimeoutId);
-    restReturnTimeoutId = null;
+		freeActivityReturnTimeoutId = setTimeout(() => {
+			freeActivityReturnTimeoutId = null;
+			activeFreeActivityReturnTimer = null;
+			if (isFreeActivityMode(getMode())) onIntent({ type: 'request-return' });
+		}, remainingMs);
+	}
 
-    if (!preserveActiveTimer) {
-      activeRestReturnTimer = null;
-    }
-  }
+	function refresh(): void {
+		clearAll();
+		const mode = getMode();
+		if (mode === 'idle' && isEligibleForFreeActivity()) {
+			scheduleIdleFreeActivity();
+			return;
+		}
+		if (isFreeActivityMode(mode)) scheduleFreeActivityReturn();
+	}
 
-  function clearAll(): void {
-    clearIdleRestTimeout();
-    clearRestReturnTimeout();
-  }
+	function interrupt(): void {
+		clearAll();
+	}
 
-  function scheduleIdleRest(): void {
-    idleRestTimeoutId = setTimeout(() => {
-      idleRestTimeoutId = null;
+	function interruptAndReturn(): void {
+		const shouldReturn = isFreeActivityMode(getMode());
+		clearAll();
+		if (shouldReturn) onIntent({ type: 'request-return' });
+	}
 
-      if (getMode() !== 'idle' || !isEligibleForRest()) {
-        return;
-      }
+	function updateSchedulerConfig(nextConfig: PetSchedulerConfig): void {
+		schedulerConfig = { ...nextConfig };
+		refresh();
+	}
 
-      if (restTargetCandidates.length === 0) {
-        return;
-      }
+	function updateFreeActivityCandidates(nextCandidates: PetSchedulerFreeActivityCandidate[]): void {
+		freeActivityCandidates = normalizeFreeActivityCandidates(nextCandidates);
+	}
 
-      const restTarget = chooseRestTarget();
+	function rescheduleActiveFreeActivityReturn(): void {
+		if (activeFreeActivityReturnTimer === null || !isFreeActivityMode(getMode())) return;
+		clearFreeActivityReturnTimeout({ preserveActiveTimer: true });
+		scheduleFreeActivityReturn(activeFreeActivityReturnTimer);
+	}
 
-      onIntent(
-        restTarget.actionGroupId
-          ? { type: 'request-enter-rest', target: restTarget.target, actionGroupId: restTarget.actionGroupId }
-          : { type: 'request-enter-rest', target: restTarget.target },
-      );
-    }, getJitteredDelay(schedulerConfig.freeActivityDelayMs, schedulerConfig.freeActivityDelayJitterMs));
-  }
-
-  function scheduleRestReturn(timerState?: ActiveRestReturnTimer): void {
-    const activeMode = getMode();
-
-    if (!isRestMode(activeMode)) {
-      return;
-    }
-
-    const activeRestMode = activeMode as PetRuntimeRestMode;
-
-    const activeTimer = timerState ?? {
-      mode: activeRestMode,
-      startedAtMs: Date.now(),
-      jitterOffsetMs: getJitterOffset(PET_REST_DURATION_JITTER_MS),
-    };
-    const restDurationMs = getRestDurationOverrideMs?.(activeRestMode) ?? PET_REST_DURATION_MS;
-    const targetDurationMs = Math.max(0, Math.round(restDurationMs + activeTimer.jitterOffsetMs));
-    const elapsedMs = Math.max(0, Date.now() - activeTimer.startedAtMs);
-    const remainingMs = Math.max(0, targetDurationMs - elapsedMs);
-
-    activeRestReturnTimer = activeTimer;
-
-    restReturnTimeoutId = setTimeout(() => {
-      restReturnTimeoutId = null;
-      activeRestReturnTimer = null;
-
-      if (!isRestMode(getMode())) {
-        return;
-      }
-
-      onIntent({ type: 'request-return' });
-    }, remainingMs);
-  }
-
-  function refresh(): void {
-    clearAll();
-
-    const mode = getMode();
-
-    if (mode === 'idle' && isEligibleForRest()) {
-      scheduleIdleRest();
-      return;
-    }
-
-    if (isRestMode(mode)) {
-      scheduleRestReturn();
-    }
-  }
-
-  function interrupt(): void {
-    clearAll();
-  }
-
-  function interruptAndReturn(): void {
-    const shouldReturn = isRestMode(getMode());
-
-    clearAll();
-
-    if (shouldReturn) {
-      onIntent({ type: 'request-return' });
-    }
-  }
-
-  function updateSchedulerConfig(nextConfig: PetSchedulerConfig): void {
-    schedulerConfig = { ...nextConfig };
-    refresh();
-  }
-
-  function updateRestTargetCandidates(nextCandidates: PetSchedulerRestTargetCandidate[]): void {
-    restTargetCandidates = normalizeRestTargetCandidates(nextCandidates);
-  }
-
-  function rescheduleActiveRestReturn(): void {
-    if (activeRestReturnTimer === null || !isRestMode(getMode())) {
-      return;
-    }
-
-    clearRestReturnTimeout({ preserveActiveTimer: true });
-    scheduleRestReturn(activeRestReturnTimer);
-  }
-
-  return {
-    refresh,
-    interrupt,
-    clear: clearAll,
-    interruptAndReturn,
-    updateSchedulerConfig,
-    updateRestTargetCandidates,
-    rescheduleActiveRestReturn,
-  };
+	return {
+		refresh,
+		interrupt,
+		clear: clearAll,
+		interruptAndReturn,
+		updateSchedulerConfig,
+		updateFreeActivityCandidates,
+		rescheduleActiveFreeActivityReturn,
+		requestFreeActivity,
+	};
 }

@@ -68,293 +68,72 @@
 
 ### 按任务查找
 
-更完整的任务型入口见 [`../AGENT_NAV.md`](../AGENT_NAV.md)。本节只保留架构层最常用的短表：
-
-| 任务 | 先读架构文档 | 主要代码区域 |
-| --- | --- | --- |
-| 找源码目录和组合根 | [codebase-organization.done.md](./codebase-organization.done.md) | `src/`、`src-tauri/src/` |
-| 改主桌宠窗口和控制入口 | [overview.md](./overview.md)、[state/control-surface.done.md](./state/control-surface.done.md) | `src/pet-app/`、`src/shell/` |
-| 改 runtime mode / scheduler / orchestrator | [runtime/pet-runtime.done.md](./runtime/pet-runtime.done.md)、[runtime/pet-scheduler-design.done.md](./runtime/pet-scheduler-design.done.md)、[runtime/pet-orchestrator-design.done.md](./runtime/pet-orchestrator-design.done.md) | `src/runtime/` |
-| 改动作组 contract 或动作编辑 | [runtime/pet-action-group-contract.done.md](./runtime/pet-action-group-contract.done.md)、[runtime/pet-action-authoring-freedom.done.md](./runtime/pet-action-authoring-freedom.done.md)、[runtime/action-editor-once-preview-lifecycle.done.md](./runtime/action-editor-once-preview-lifecycle.done.md) | `src/console/`、`src/suite/` |
-| 设计分享包动作链路、route 或旧包转换 | [runtime/pet-action-chain-development.done.md](./runtime/pet-action-chain-development.done.md)、[runtime/pet-action-group-contract.done.md](./runtime/pet-action-group-contract.done.md) | `src/suite/`、`src/state/`、`src/pet-app/`、`src/runtime/`、`ops/` |
-| 改素材、套组、`.zpet` 或 hatch authoring pipeline | [assets/pet-image-manager-design.done.md](./assets/pet-image-manager-design.done.md)、[assets/pet-suite-package-and-asset-store.done.md](./assets/pet-suite-package-and-asset-store.done.md)、[assets/zpet-hatch-authoring-pipeline.done.md](./assets/zpet-hatch-authoring-pipeline.done.md)、[state/pet-suite-profile-boundary.done.md](./state/pet-suite-profile-boundary.done.md)、[state/pet-suite-gallery-space.done.md](./state/pet-suite-gallery-space.done.md) | `src/asset-store/`、`src/suite/`、`src/gallery/`；工具链本体在独立仓库 `QZQ/z-pet-tool` |
-| 改 AI provider / 设置 / 聊天动作 | [ai/ai-gateway.done.md](./ai/ai-gateway.done.md)、[ai/ai-provider-integration.done.md](./ai/ai-provider-integration.done.md)、[ai/ai-provider-configuration.done.md](./ai/ai-provider-configuration.done.md)、[ai/ai-chat-runtime-events.done.md](./ai/ai-chat-runtime-events.done.md)、[ai/ai-pet-action-intents.done.md](./ai/ai-pet-action-intents.done.md) | `src/ai/`、`src/chat/`、`src/console/ai-settings*.ts` |
-| 桌宠助理空间、文件工具、审批与任务 | [ai/companion-assistant-workspace.done.md](./ai/companion-assistant-workspace.done.md)、[ai/pi-execution-layer.done.md](./ai/pi-execution-layer.done.md) | `src/assistant/`、`src-tauri/src/commands/assistant/`、`src/chat/pet-chat-assistant-controller.ts` |
-| 自有聊天框架、轮次边界与执行 adapter | [ai/companion-chat-framework.doing.md](./ai/companion-chat-framework.doing.md)、[ai/ai-gateway.done.md](./ai/ai-gateway.done.md) | `src/ai/companion-agent-bridge.ts`、`src/ai/companion-gateway-adapter.ts`、`src/chat/pet-chat-ai-responder.ts` |
-| 角色知识 Skill / lore 与按需召回 | [ai/character-knowledge-skill.done.md](./ai/character-knowledge-skill.done.md)、[ai/ai-pet-persona.done.md](./ai/ai-pet-persona.done.md) | `src/ai/pet-knowledge-skill.ts`、`src/ai/pet-knowledge-recall.ts`、`src/chat/pet-chat-ai-responder.ts` |
-| 改 Tauri 窗口或原生命令 | [host-shell-windowing.done.md](./host-shell-windowing.done.md) | `src/shell/`、`src-tauri/src/commands/` |
-| 应用备份、配置恢复与可选凭据迁移 | [state/app-backup.done.md](./state/app-backup.done.md)、[ai/ai-credential-boundary.done.md](./ai/ai-credential-boundary.done.md) | `src/backup/`、`src/console/backup-panel.ts`、`src-tauri/src/commands/backup.rs` |
-| 改本机诊断、redaction 或 producer | [local-diagnostics.done.md](./local-diagnostics.done.md) | `src/diagnostics/`、`src-tauri/src/commands/diagnostics.rs`、`src-tauri/src/commands/diagnostics_database/` |
+按问题选择对应正文，无须依次阅读全文；跨领域定位见 [AGENT_NAV.md](../AGENT_NAV.md)。代码位置、契约与参数只在各正文维护。
 
 ### 根目录
 
-#### [overview.md](./overview.md)
-
-回答“项目整体是怎么拼起来的”。
-
-- 适合第一次了解项目时阅读
-- 聚焦总览、主依赖关系和核心代码入口，包括 `src/main.ts` 中主桌宠、控制台、AI 聊天、图库预览与浏览器 playground 的 `view` 分流边界
-
-#### [codebase-organization.done.md](./codebase-organization.done.md)
-
-回答“当前代码库已经如何按职责组织，以及后续维护时应如何判断是否继续拆分”。
-
-- 聚焦 `src/` 与 `src-tauri/src/` 的当前组织事实、稳定组合根、兼容入口和后续维护触发条件
-- 明确 `src/main.ts`、`src/pet-app.ts`、`src/console/app.ts` 继续作为组合根保留是当前设计选择
-
-#### [local-diagnostics.done.md](./local-diagnostics.done.md)
-
-回答“renderer / native 如何保存低敏本机诊断，以及哪些模块可以作为 producer”。
-
-- 聚焦 LocalDiagnosticEvent、redaction contract、renderer recent buffer、native diagnostics SQLite / fallback ring buffer、控制台复制入口与 producer 低敏约束
-- 明确本机诊断不是远程遥测或完整日志平台，AI chat trace 仍是专用链路诊断，可作为独立分组逐步接入
-
-#### [host-shell-windowing.done.md](./host-shell-windowing.done.md)
-
-回答“Web 前端如何被 Tauri 桌面壳层承载，以及窗口、权限、asset protocol 和原生命令边界在哪里”。
-
-- 聚焦 Tauri 配置、窗口 label、capability 权限、前端窗口控制器与 Rust 原生命令接缝
-- 明确 Host Shell 只提供宿主能力，不拥有桌宠运行时、偏好设置、素材或 AI 领域逻辑
+| 问题 | 文档 |
+| --- | --- |
+| 项目整体如何组合？ | [overview.md](./overview.md) |
+| 源码目录、模块边界与组合根在哪里？ | [codebase-organization.done.md](./codebase-organization.done.md) |
+| Tauri 窗口、权限与原生命令如何划界？ | [host-shell-windowing.done.md](./host-shell-windowing.done.md) |
+| 本机诊断如何采集、脱敏与保存？ | [local-diagnostics.done.md](./local-diagnostics.done.md) |
 
 ### `runtime/`：运行时、行为与动作 contract
 
-#### [runtime/pet-runtime.done.md](./runtime/pet-runtime.done.md)
-
-回答“谁负责决定桌宠当前行为与节奏”。
-
-- 聚焦运行时状态、动作切换、休息循环与素材切换
-- 包含运行时相关的主要代码位置
-
-#### [runtime/pet-scheduler-design.done.md](./runtime/pet-scheduler-design.done.md)
-
-回答“谁负责决定某个行为什么时候触发、持续多久，以及谁能打断谁”。
-
-- 聚焦调度时机、持续时间、取消重建与切换资格
-- 明确它与编排器、图片管理器和 UI 入口的边界
-
-#### [runtime/pet-orchestrator-design.done.md](./runtime/pet-orchestrator-design.done.md)
-
-回答“调度器已经允许切换后，桌宠接下来到底怎么演”。
-
-- 聚焦行为语义、动作组、过渡方式与回退上下文
-- 明确它位于调度器与图片管理器之间的组织层位置
-
-#### [runtime/pet-action-group-contract.done.md](./runtime/pet-action-group-contract.done.md)
-
-回答“动作组本身到底是什么、最少包含哪些字段，以及谁拥有这些字段”。
-
-- 聚焦触发条件、图片语义、动作表现、持续时间与回退约束
-- 明确它与 scheduler、orchestrator、image manager、runtime 和 action editor UI 的边界
-
-#### [runtime/pet-action-chain-development.done.md](./runtime/pet-action-chain-development.done.md)
-
-回答“动作组、触发 route、runtime projection、`.zpet` v2 和旧包转换脚本如何组成一条可移植的开发链路”。
-
-- 固定应用只接受新的 canonical v2 分享包，旧包只由开发者运维脚本转换
-- 明确动作组本体与 action route 的数据边界，以及运行态不进入分享包的规则
-- 规定从 canonical suite facts 到 scheduler / orchestrator / runtime 的编译顺序、代码落点和验收矩阵（已落地并验收）
-
-#### [runtime/pet-action-authoring-freedom.done.md](./runtime/pet-action-authoring-freedom.done.md)
-
-回答“除静息状态组外，动作组如何长期开放为高自由度用户可编辑对象”。
-
-- 聚焦统一 active PetSuite 表面、静息 fallback invariant、非静息动作组自由编辑、触发映射、模板适配和删除空态
-- 已落地 suite-scoped trigger bindings、runtime trigger target projection、action authoring policy、runtime template catalog / adapter、非静息创建入口、点击 / 右键 / scheduler / AI trigger 编辑入口与结构化模板适配结果
-
-#### [runtime/pet-action-motion-semantics.done.md](./runtime/pet-action-motion-semantics.done.md)
-
-回答“同一条动作在 contract、runtime 和 UI 里到底该叫什么，以及 motion preset token 才是哪些稳定语义”。
-
-- 聚焦 action expression、motion semantics、base slot label、runtime label、English display name 和 technical ID / token 的命名边界
-- 记录 shared motion contract、preset-to-layer 映射和 action editor/runtime preview playback 对齐边界
-- 收口当前 `待机`、`静息`、`轻呼吸` 这类术语漂移，并明确哪些英文字符串只是显示名，哪些才是稳定技术标识
-
-#### [runtime/pet-action-handoff-stability.done.md](./runtime/pet-action-handoff-stability.done.md)
-
-回答“动作组、一次性动作或临时态回到基础状态时，如何避免抽帧、跳帧和延迟抖动”。
-
-- 聚焦 renderer 幂等写入、motion keyframe handoff、抽帧排查顺序与回归测试护栏
-- 把 `learning` 中的动作交接经验提升为长期架构方案，同时覆盖返回 `idle` 后延迟抽帧这类 renderer 写入问题
-
-#### [runtime/action-editor-once-preview-lifecycle.done.md](./runtime/action-editor-once-preview-lifecycle.done.md)
-
-回答“动作编辑动作组卡片里的 once preview 如何既持续可感知，又不把 once 动作改写成 CSS infinite loop”。
-
-- 聚焦 action editor action-card perceptibility preview 这个受控 UX 例外
-- 固定 preview-only applied action lifecycle：once 原速播放、清 applied action 回到待机、idle hold 后重新触发
-- 明确禁止重新引入 `data-action-editor-preview-loop-cadence` 或 `pet-action-editor-preview-*-once-cadence` keyframes
+| 问题 | 文档 |
+| --- | --- |
+| 谁决定桌宠当前行为与状态？ | [pet-runtime.done.md](./runtime/pet-runtime.done.md) |
+| 行为何时触发、持续多久、如何打断？ | [pet-scheduler-design.done.md](./runtime/pet-scheduler-design.done.md) |
+| 获准切换后，动作与过渡如何编排？ | [pet-orchestrator-design.done.md](./runtime/pet-orchestrator-design.done.md) |
+| 动作组的字段与所有权如何定义？ | [pet-action-group-contract.done.md](./runtime/pet-action-group-contract.done.md) |
+| 动作组、route、分享包与运行投影如何贯通？ | [pet-action-chain-development.done.md](./runtime/pet-action-chain-development.done.md) |
+| 动作组编辑自由与系统约束如何兼容？ | [pet-action-authoring-freedom.done.md](./runtime/pet-action-authoring-freedom.done.md) |
+| 动作名称、模板与技术标识如何区分？ | [pet-action-motion-semantics.done.md](./runtime/pet-action-motion-semantics.done.md) |
+| 动作交接的抽帧、延迟与抖动如何治理？ | [pet-action-handoff-stability.done.md](./runtime/pet-action-handoff-stability.done.md) |
+| once 动作预览如何保持正确生命周期？ | [action-editor-once-preview-lifecycle.done.md](./runtime/action-editor-once-preview-lifecycle.done.md) |
 
 ### `assets/`：素材解析、几何与套组包
 
-#### [assets/pet-image-manager-design.done.md](./assets/pet-image-manager-design.done.md)
-
-回答“行为语义如何被稳定解析成可渲染、可命中的图片结果”。
-
-- 聚焦语义槽位、素材条目、绑定关系与解析快照
-- 明确它与编排器、渲染层和交互层之间的边界
-
-#### [assets/pet-asset-geometry-boundary.done.md](./assets/pet-asset-geometry-boundary.done.md)
-
-回答“不同图片套组的图片尺寸、透明边界和 resize overlay 几何应如何稳定计算、缓存与回退”。
-
-- 聚焦 asset geometry snapshot、geometry resolver/cache、resize overlay fallback 与 suite switching 后的几何刷新
-- 明确 resize UI 的可用性不能依赖素材几何是否精确
-
-#### [assets/pet-suite-package-and-asset-store.done.md](./assets/pet-suite-package-and-asset-store.done.md)
-
-回答“用户可分享的桌宠套组包如何携带素材，并在本机安全安装与恢复”。
-
-- 聚焦 `.zpet` portable package、manifest、assets 目录、app data asset store 与 asset ref 解析链路
-- 明确 built-in asset、user asset、gallery 和 suite package 之间的长期边界
-
-#### [assets/zpet-hatch-authoring-pipeline.done.md](./assets/zpet-hatch-authoring-pipeline.done.md)
-
-回答“从用户概念到可导入 `.zpet` 的 authoring pipeline 当前落在哪里、产出什么、由谁执行，又不应污染哪些主应用边界”。
-
-- 聚焦独立仓库 z-pet-tool（Gitea `QZQ/z-pet-tool`，2026-10 起不在本仓库内）中 `zpet-hatch prepare` / `generate` / `bgremove` / `qa` / `package` 的 run folder、slot profile、QA report 与 package builder 边界
-- 明确当前 App 内生成入口使用 Tauri native 后台线程 + CLI executor，后续 sidecar 只能替换 executor 位置，不能改变 renderer-facing snapshot / package review contract
-- 明确主应用 runtime 不读取 hatch run folder，也不直接依赖 z-pet-tool 工具链；主应用只通过既有 `.zpet` 导入链路消费结果
+| 问题 | 文档 |
+| --- | --- |
+| 行为语义如何解析为图片与素材快照？ | [pet-image-manager-design.done.md](./assets/pet-image-manager-design.done.md) |
+| 素材尺寸、透明边界与缩放几何如何归属？ | [pet-asset-geometry-boundary.done.md](./assets/pet-asset-geometry-boundary.done.md) |
+| 分享包如何携带、安装和恢复素材？ | [pet-suite-package-and-asset-store.done.md](./assets/pet-suite-package-and-asset-store.done.md) |
+| Hatch 生成、独立工具链与主应用消费如何划界？ | [zpet-hatch-authoring-pipeline.done.md](./assets/zpet-hatch-authoring-pipeline.done.md) |
 
 ### `state/`：配置、套组/profile 与控制面
 
-#### [state/preferences-state.done.md](./state/preferences-state.done.md)
-
-回答“哪些用户配置会被保存、如何被整理，以及多个窗口如何共享同一份配置”。
-
-- 聚焦偏好设置、应用状态、跨窗口共享与设置表面边界
-- 包含当前偏好设置相关的主要代码位置与长期收敛方向
-
-#### [state/pet-suite-profile-boundary.done.md](./state/pet-suite-profile-boundary.done.md)
-
-回答“可分享的桌宠套组、本机应用状态和敏感凭据之间如何分层”。
-
-- 聚焦套组数据空间、导入导出、切换、复制与敏感 AI 配置边界
-- 明确 suite-scoped data、app-scoped data 和 credential-scoped data 的归属
-
-#### [state/default-suite-template-and-working-copy.done.md](./state/default-suite-template-and-working-copy.done.md)
-
-回答“系统默认桌宠如何埋在底层作为模板，同时让用户看到的是可自由编辑、可恢复的默认工作副本”。
-
-- 聚焦 System Suite Template、用户可见 working suite、恢复默认、应用升级刷新和 suite policy 边界
-- 明确系统默认模板不是用户日常编辑对象，默认工作副本与 user/imported suite 使用同一个 `PetSuite` 消费模型
-
-#### [state/pet-suite-gallery-space.done.md](./state/pet-suite-gallery-space.done.md)
-
-回答“每只桌宠套组自己的可分享图库空间应该如何归属”。
-
-- 聚焦 suite-owned gallery membership、已使用素材、作者提供的可替换候选素材与本机/系统素材边界
-- 明确 `.zpet` 导出应包含当前套组图库空间中的非系统素材，而不只是当前动作实际使用的素材
-
-#### [state/control-surface.done.md](./state/control-surface.done.md)
-
-回答“用户和宿主环境如何向桌宠发出命令”。
-
-- 聚焦右键菜单、独立控制台、临时编辑态和窗口入口
-- 包含控制入口相关的主要代码位置
-
-#### [state/scheduler-config-and-action-duration.done.md](./state/scheduler-config-and-action-duration.done.md)
-
-回答“自动触发节奏、动作组时长和 runtime jitter 如何从旧 `restConfig` 中拆开”。
-
-- 聚焦当前 `schedulerConfig` schema、动作组 `durationMs`、旧 `restConfig` migration 兼容和非目标
-- 当前新保存 / 新导出的套组使用 `schedulerConfig`；旧 `restConfig` 只作为旧数据与旧包兼容入口保留
+| 问题 | 文档 |
+| --- | --- |
+| 偏好设置如何保存并跨窗口共享？ | [preferences-state.done.md](./state/preferences-state.done.md) |
+| 套组、本机应用状态与凭据如何分层？ | [pet-suite-profile-boundary.done.md](./state/pet-suite-profile-boundary.done.md) |
+| 系统默认模板与用户工作副本如何演进？ | [default-suite-template-and-working-copy.done.md](./state/default-suite-template-and-working-copy.done.md) |
+| 每只套组的图库素材如何归属与分享？ | [pet-suite-gallery-space.done.md](./state/pet-suite-gallery-space.done.md) |
+| 菜单、控制台与窗口如何发出控制命令？ | [control-surface.done.md](./state/control-surface.done.md) |
+| 调度配置、动作时长与运行抖动如何分离？ | [scheduler-config-and-action-duration.done.md](./state/scheduler-config-and-action-duration.done.md) |
+| 应用备份、恢复与可选凭据迁移如何实现？ | [app-backup.done.md](./state/app-backup.done.md) |
 
 ### `ai/`：AI provider、人格、凭据、事件与动作意图
 
-#### [ai/companion-adventure-v2.done.md](./ai/companion-adventure-v2.done.md)
+| 问题 | 文档 |
+| --- | --- |
+| AI 接入层与其他领域的总边界是什么？ | [ai-gateway.done.md](./ai/ai-gateway.done.md) |
+| 自有聊天框架如何组织轮次与执行组件？ | [companion-chat-framework.done.md](./ai/companion-chat-framework.done.md) |
+| 唯一 Pi 执行层的分发、能力与进程生命周期如何管理？ | [pi-execution-layer.done.md](./ai/pi-execution-layer.done.md) |
+| Provider 绑定、resolver 与 SDK 如何分工？ | [ai-provider-integration.done.md](./ai/ai-provider-integration.done.md) |
+| 连接、模型、地址与诊断如何配置？ | [ai-provider-configuration.done.md](./ai/ai-provider-configuration.done.md) |
+| 人格如何保存并进入聊天上下文？ | [ai-pet-persona.done.md](./ai/ai-pet-persona.done.md) |
+| 角色研究材料如何映射到应用输入？ | [character-context-sidecar.done.md](./ai/character-context-sidecar.done.md) |
+| 角色知识如何分享和按需召回？ | [character-knowledge-skill.done.md](./ai/character-knowledge-skill.done.md) |
+| 哪些模块可以接触和保存凭据？ | [ai-credential-boundary.done.md](./ai/ai-credential-boundary.done.md) |
+| 聊天、表情与连接状态如何形成应用事件？ | [ai-chat-runtime-events.done.md](./ai/ai-chat-runtime-events.done.md) |
+| 桌面、浏览器与临时聊天存储如何划界？ | [chat-persistence-boundary.done.md](./ai/chat-persistence-boundary.done.md) |
+| 模型建议如何进入受控桌宠动作入口？ | [ai-pet-action-intents.done.md](./ai/ai-pet-action-intents.done.md) |
+| 助理工作空间、文件工具与审批如何归属？ | [companion-assistant-workspace.done.md](./ai/companion-assistant-workspace.done.md) |
 
-共同探索第二版：按行动揭露世界、独立 NPC 知识、模型意图与程序裁决、原子轮次和可重放存档。
-
-#### [ai/companion-story-prototype.done.md](./ai/companion-story-prototype.done.md)
-
-小Z单章剧情原型：作者事实与模型表达、本机存档、上下文预算、文件工具隔离与共享舞台反馈。
-
-#### [ai/pi-execution-layer.done.md](./ai/pi-execution-layer.done.md)
-
-macOS 显式启用的 Pi 执行器：Node 前提、本机配置、窄路由与能力回退、独立打包资源、许可交付和进程生命周期。
-
-#### [ai/ai-gateway.done.md](./ai/ai-gateway.done.md)
-
-回答“AI 能力应该从哪里接进来、又不污染现有前端结构”。
-
-- 作为 AI 接入层总边界
-- 约束 provider 协议、凭据、聊天事件不要散落进渲染层、运行时和窗口层
-
-#### [ai/ai-provider-integration.done.md](./ai/ai-provider-integration.done.md)
-
-回答“LLM 聊天应该如何接 OpenAI、Anthropic、Gemini、OpenRouter 和 OpenAI-compatible provider”。
-
-- 固定 OpenCode 风格的 provider registry + AI SDK provider adapter + transform 路线
-- 明确模型元数据、provider adapter、错误分类和 provider 私有协议边界
-
-#### [ai/ai-provider-configuration.done.md](./ai/ai-provider-configuration.done.md)
-
-回答“z-pet 作为独立桌宠产品，应该如何管理 AI provider 设置、模型、endpoint、连接测试和脱敏诊断”。
-
-- 固定 OpenCode 只作为 provider 管理思路参考，而不是 z-pet 运行时配置或凭据来源
-- 明确 provider catalog、app-scoped provider settings、credential-scoped secrets 和连接诊断的边界
-
-#### [ai/ai-pet-persona.done.md](./ai/ai-pet-persona.done.md)
-
-回答“每只桌宠的 AI 个性应该保存在哪里、如何进入聊天上下文、又如何避免污染 provider / runtime 边界”。
-
-- 固定 AI persona 是 suite-scoped 非敏感配置，provider settings 和 credentials 不属于 persona
-- 明确人格通过 AI Gateway / context assembler 组装成 system-level context，Pet Runtime 不解析 prompt 或 provider 协议
-
-#### [ai/character-context-sidecar.done.md](./ai/character-context-sidecar.done.md)
-
-回答“角色研究 context packet 是人工审阅证据还是应用可直接导入的格式”。
-
-- 固定 `zpet-character-context` version 1 为 research/authoring sidecar，无 runtime parser/compiler
-- canonical 文件位于 `hatch-pet/references/character-context.md`，由 `hatch-pet` 入口通过 reference reader 路由；明确 persona、lore 与 Hatch interaction 的人工映射、隐私、失败策略和防止误接入的 lint
-
-#### [ai/character-knowledge-skill.done.md](./ai/character-knowledge-skill.done.md)
-
-回答“角色百科 / lore 应该如何随桌宠保存、分享并按需进入聊天上下文”。
-
-- 固定 lore 是单文本 suite 字段（`PetKnowledgeSkill`）：随 `.zpet` 分享、导入需显式确认、按段确定性召回且受字符预算限制
-- 明确 lore 是 descriptive data：不执行、不授予工具或文件权限、不进入助理 workspace，也不与人格 `soul` 或私密记忆混存
-
-#### [ai/ai-credential-boundary.done.md](./ai/ai-credential-boundary.done.md)
-
-回答“API key、token 和本机 AI 连接凭据应该保存在哪里、哪些模块可以接触”。
-
-- 固定 suite-scoped persona、app-scoped provider settings、credential-scoped secrets 的拆分
-- 明确 API key 不随桌宠套组导出，运行时、控制面和动作编辑不能读取明文凭据
-
-#### [ai/ai-chat-runtime-events.done.md](./ai/ai-chat-runtime-events.done.md)
-
-回答“LLM 的流式回复、情绪建议和动作建议如何变成桌宠可消费的应用级事件”。
-
-- 固定 chat lifecycle event、pet expression event 和 provider connection state event 的边界
-- 明确 LLM 只能建议受控情绪 / 动作，不能直接改写套组或动作配置
-
-#### [ai/chat-persistence-boundary.done.md](./ai/chat-persistence-boundary.done.md)
-
-回答“桌面聊天 SQLite、浏览器历史与 memory store 分别拥有哪份事实”。
-
-- 固定 desktop canonical SQLite、browser-only Storage 历史与测试 / 临时 memory 实现的选择和降级边界
-- 明确 legacy 历史的处理、存储错误、重启 / 重挂载以及快速输入复用聊天 store 的契约
-
-#### [ai/ai-pet-action-intents.done.md](./ai/ai-pet-action-intents.done.md)
-
-回答“LLM 或外部 agent 如何长期、受控地触发桌宠表情和动作组”。
-
-- 固定内部以 provider-neutral 的 `PetActionIntent` / dispatcher 链路作为主干
-- 明确模型原生 tool/function calling 只存在于 AI Gateway 内部，MCP 作为未来外部 adapter，而不是内部 runtime bus
-
-## 建议阅读顺序
-
-1. 先读 `overview.md`，建立整体心智模型；如果要改窗口、权限、Tauri 配置或原生命令，再读 `host-shell-windowing.done.md`
-2. 再读 `runtime/pet-runtime.done.md`、`runtime/pet-scheduler-design.done.md`、`runtime/pet-orchestrator-design.done.md`、`runtime/pet-action-group-contract.done.md`、`runtime/pet-action-authoring-freedom.done.md`、`runtime/pet-action-motion-semantics.done.md`、`runtime/pet-action-handoff-stability.done.md`、`runtime/action-editor-once-preview-lifecycle.done.md`、`assets/pet-image-manager-design.done.md` 和 `assets/pet-asset-geometry-boundary.done.md`，理解运行时内部的行为、编排、动作组自由编辑规划、命名边界、动作交接稳定性、动作编辑 once preview 例外、素材边界与素材几何边界
-3. 再读 `state/preferences-state.done.md`、`state/pet-suite-profile-boundary.done.md`、`state/pet-suite-gallery-space.done.md`、`assets/pet-suite-package-and-asset-store.done.md`、`state/control-surface.done.md` 和 `state/scheduler-config-and-action-duration.done.md`，理解共享配置、套组/profile 数据空间、套组图库空间、可分享套组包、入口边界与 scheduler / action duration schema 边界
-4. 最后读 `ai/ai-gateway.done.md`、`ai/ai-provider-integration.done.md`、`ai/ai-provider-configuration.done.md`、`ai/ai-pet-persona.done.md`、`ai/ai-credential-boundary.done.md`、`ai/ai-chat-runtime-events.done.md` 和 `ai/ai-pet-action-intents.done.md`，确认 AI provider 接入、独立配置归属、AI 人格、敏感凭据隔离、聊天运行时事件边界与 AI 动作意图边界
+叙事线冻结边界见 [ADR 0007](../KB/decisions/0007-freeze-story-product-line.md)；历史实现查 [companion-story-prototype.done.md](./ai/companion-story-prototype.done.md) 与 [companion-adventure-v2.done.md](./ai/companion-adventure-v2.done.md)。
 
 ## 质量标准
 
-本目录中的文档应满足以下要求：
-
-- 清楚：先说明职责，再给代码位置
-- 简短：只保留长期稳定的信息
-- 不冗余：同一事实尽量只在一篇文档里展开
-- 可验证：所有文件路径都能在当前仓库中找到
+正文先说明职责，再给可验证的代码位置；只保留长期信息，同一事实在所属正文展开。

@@ -23,19 +23,17 @@ describe("AI provider registry", () => {
     expect(getAiProvider("openai")).toMatchObject({
       id: "openai",
       displayName: "OpenAI",
-      adapterPackage: "@ai-sdk/openai",
       credentialEnvVars: ["OPENAI_API_KEY"],
       defaultModelId: "gpt-4o-mini",
       recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini"],
-      defaultApiFormat: "ai-sdk-adapter-fallback",
-      supportedApiFormats: ["ai-sdk-adapter-fallback"],
+      defaultApiFormat: "openai-responses",
+      supportedApiFormats: ["openai-responses", "openai-chat-completions"],
       phaseOne: { textStreaming: true, toolCalls: true, vision: false, reasoning: false },
     })
 
     expect(getAiProvider("openai-compatible")).toMatchObject({
       id: "openai-compatible",
       displayName: "OpenAI-compatible endpoint",
-      adapterPackage: "@ai-sdk/openai-compatible",
       requiresBaseUrl: true,
       credentialEnvVars: ["OPENAI_COMPATIBLE_API_KEY"],
       defaultModelId: "gpt-4o-mini",
@@ -48,21 +46,21 @@ describe("AI provider registry", () => {
     expect(getAiProvider("anthropic")).toMatchObject({
       id: "anthropic",
       defaultApiFormat: "anthropic-messages",
-      supportedApiFormats: ["anthropic-messages", "ai-sdk-adapter-fallback"],
+      supportedApiFormats: ["anthropic-messages"],
       phaseOne: { textStreaming: true, toolCalls: true, vision: false, reasoning: false },
     })
 
     expect(getAiProvider("gemini")).toMatchObject({
       id: "gemini",
       defaultApiFormat: "gemini-generate-content",
-      supportedApiFormats: ["gemini-generate-content", "ai-sdk-adapter-fallback"],
+      supportedApiFormats: ["gemini-generate-content"],
       phaseOne: { textStreaming: true, toolCalls: true, vision: false, reasoning: false },
     })
 
     expect(getAiProvider("openrouter")).toMatchObject({
       id: "openrouter",
-      defaultApiFormat: "ai-sdk-adapter-fallback",
-      supportedApiFormats: ["ai-sdk-adapter-fallback"],
+      defaultApiFormat: "openai-chat-completions",
+      supportedApiFormats: ["openai-chat-completions", "openai-responses"],
       phaseOne: { textStreaming: true, toolCalls: true, vision: false, reasoning: false },
     })
 
@@ -90,20 +88,20 @@ describe("AI provider registry", () => {
       ]),
     )).toEqual({
       openai: {
-        defaultApiFormat: "ai-sdk-adapter-fallback",
-        supportedApiFormats: ["ai-sdk-adapter-fallback"],
+        defaultApiFormat: "openai-responses",
+        supportedApiFormats: ["openai-responses", "openai-chat-completions"],
       },
       anthropic: {
         defaultApiFormat: "anthropic-messages",
-        supportedApiFormats: ["anthropic-messages", "ai-sdk-adapter-fallback"],
+        supportedApiFormats: ["anthropic-messages"],
       },
       gemini: {
         defaultApiFormat: "gemini-generate-content",
-        supportedApiFormats: ["gemini-generate-content", "ai-sdk-adapter-fallback"],
+        supportedApiFormats: ["gemini-generate-content"],
       },
       openrouter: {
-        defaultApiFormat: "ai-sdk-adapter-fallback",
-        supportedApiFormats: ["ai-sdk-adapter-fallback"],
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions", "openai-responses"],
       },
       "openai-compatible": {
         defaultApiFormat: "openai-responses",

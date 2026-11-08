@@ -4,7 +4,7 @@
 > 范围：Tauri 桌面发行、应用内更新、开源桌面软件更新体验
 > 结论状态：方案输入；2026-10-10 的代码实施与未完成验收以任务交接为准
 
-> 后续维护者决策（2026-10-09）：updater 私钥由 qzq 长期保管并另留恢复备份，CI 保密配置或受控发布环境取用；GitHub Release 与自建 Gitea 双源，同版本同平台复用同一次构建和 updater 签名的包，GitHub 优先，不可达或持续低速时自动转 Gitea；仅提供 stable 的 macOS / Windows 官方发行，Linux 由感兴趣者自行打包；全部正式 Release 手工发布，不随代码提交或 tag 自动发布，不要求恢复 Windows CI runner；Windows 仅采用 NSIS `.exe` 安装和更新渠道，不提供 MSI；macOS 首版采用免费 ad-hoc 签名，不购买 Apple 会员，不要求 Developer ID / notarization；Windows 首版不购买系统代码签名证书、不做 Authenticode 签名。接受首次安装可能出现系统提示或需要额外允许步骤，updater 包签名仍为两平台硬门禁。维护者已确认全部前置决策，当前实现与交接以 [ZP-2026-0112](../../tasks/verifying/ZP-2026-0112-desktop-release-and-update-strategy.md) 为准。
+> 后续维护者决策（2026-10-09）：updater 私钥由 qzq 长期保管并另留恢复备份，CI 保密配置或受控发布环境取用；GitHub Release 与自建 Gitea 双源，同版本同平台复用同一次构建和 updater 签名的包，GitHub 优先，不可达或持续低速时自动转 Gitea；仅提供 stable 的 macOS / Windows 官方发行，Linux 由感兴趣者自行打包；全部正式 Release 手工发布，不随代码提交或 tag 自动发布，不要求恢复 Windows CI runner；Windows 仅采用 NSIS `.exe` 安装和更新渠道，不提供 MSI；macOS 首版采用免费 ad-hoc 签名，不购买 Apple 会员，不要求 Developer ID / notarization；Windows 首版不购买系统代码签名证书、不做 Authenticode 签名。接受首次安装可能出现系统提示或需要额外允许步骤，updater 包签名仍为两平台硬门禁。维护者已确认全部前置决策，当前实现与交接以 [ZP-2026-0112](../../tasks/done/ZP-2026-0112-desktop-release-and-update-strategy.md) 为准。
 
 ## 结论
 
@@ -60,7 +60,7 @@ Windows 首版同样不购买系统代码签名证书，不做 Authenticode 签�
 
 ## z-pet 当前发行事实
 
-2026-10-10 实施交接：仓库已接入 Tauri updater artifacts、公钥和 GitHub/Gitea stable feed 配置，并提供发行清单生成脚本与控制台更新生命周期；以下事实条目保留为实施前基线，实际验收以 [ZP-2026-0112](../../tasks/verifying/ZP-2026-0112-desktop-release-and-update-strategy.md) 和发行清单为准。
+2026-10-10 实施交接：仓库已接入 Tauri updater artifacts、公钥和 GitHub/Gitea stable feed 配置，并提供发行清单生成脚本与控制台更新生命周期；以下事实条目保留为实施前基线，实际验收以 [ZP-2026-0112](../../tasks/done/ZP-2026-0112-desktop-release-and-update-strategy.md) 和发行清单为准。
 
 - `src-tauri/tauri.conf.json` 的目标 bundle 仍为 `app`、`dmg` 和 `nsis`；updater artifacts、公钥和双源 endpoint 已接入，真实发布配置与包验收仍待完成。
 - `.gitea/workflows/ci.yml` 当前做测试、构建检查和 macOS 编译；Windows workflow 是手动验证，现有注释说明 Windows runner 已下线。

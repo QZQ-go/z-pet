@@ -2,8 +2,11 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-07
-> 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛
+> 最后更新：2026-11-04（ZP-2026-0163：整库候选 revision 绑定与 reload 追平）
+> 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化
+> Verified: 2026-11-04
+> Code-Anchor: src/state/pet-preferences-repository-service.ts#createPetPreferencesRepositoryService
+> Code-Anchor: src/state/pet-preferences-bootstrap.ts#convergeInlineImages
 
 ## 职责
 
@@ -21,14 +24,18 @@
 桌面端唯一持久化所有者是 **native preferences repository**：
 
 - canonical 文件位于 Tauri `AppLocalData/state/preferences.json`（版本化 envelope：schemaVersion、revision、revisionWatermark、receipts、migration markers）；同一应用标识的 Tauri debug 与 packaged release 读写同一文件，WebView origin 变化不再产生第二份桌面事实。
-- 写入走 revision / CAS + operationId 幂等回执 + 原子写 + 最近有效备份（`preferences.last-good.json`）；`preferences-revision-changed` 事件只携带新 revision，其他窗口 reload 追平。
+- 写入走 revision / CAS + operationId 幂等回执 + 原子写 + 最近有效备份（`preferences.last-good.json`）；`preferences-revision-changed` 事件只携带新 revision，其他窗口记录最高已观察 revision，并以有界 reload 追平。reload 失败保留最后成功快照，卸载后完成的读取不再发布。
+- 套组追加（`suite-import`）在 `committed` / `already-committed` 后额外落一份安装证据 `AppLocalData/install-jobs/evidence/<operationId>.json`（operationId → 实际 suiteId + committed revision）。滚动回执只有 256 条，安装结果的持久对账以这份证据为准；写证据失败只记诊断，不否定已成立的提交。
+- **套组移除身份保全（ZP-2026-0155 交付的 0154-A 切片）**：native commit 在同一串行写锁内、CAS 通过后、canonical 替换之前对比旧 / 新套组集合，为被移除且已有助理空间的套组在 `AppData/assistant/<sha256(suiteId)>/space.json` 写入版本化身份 sidecar（原 suiteId、最后已知名称、登记时间、来源 `delete-preservation`）。已有同身份 sidecar 幂等跳过；符号链接、非目录、损坏或身份不符的 sidecar 拒绝覆盖；保全失败时提交按可重试 storage-failure 中止、canonical 不变。无套组移除的提交不做任何额外 I/O。`restore_backup()`（旧 canonical 已损坏、旧集合不可读）不在该切片覆盖范围，空间目录发现与归属待确认由 ZP-2026-0154 承接。实现：`src-tauri/src/commands/preferences/space_preservation.rs`。
+- **提交证据查询（ZP-2026-0155）**：`preferences_operation_evidence`（仅 `main` 窗口）以三态（confirmed / absent / unknown）+ 原提交 revision 回答某 operationId 是否已提交，供外部管理通道的崩溃恢复门控；unknown 不得解释为未提交。
 - TS 侧经 `PetPreferencesRepository` 边界（`load` / `initializeDefault` / `commit` / `loadAndSubscribe`）访问；`src/state/pet-preferences-tauri-repository.ts` 是 Tauri 实现，`pet-preferences-repository-engine.ts` 是纯函数语义基线（fake / browser sandbox 共用）。
 - 各窗口统一经 `bootstrapPetPreferences()`（`pet-preferences-bootstrap.ts`）完成 loadAndSubscribe（canonical 未建立时以默认值初始化，revision 0），再挂载消费者；bootstrap 失败渲染只读失败表面，不静默退回 localStorage。
 - 纯浏览器开发页面使用显式标记的 browser sandbox repository（独立 `z-pet:preferences:sandbox*` key），不宣称写入桌面事实。
 - legacy `z-pet:preferences` localStorage **不再被自动采集**（ZP-2026-0070）：canonical 未建立时直接初始化默认值，没有 needs-selection 状态机。存量 legacy 数据经手动运维通道迁移：控制台「高级 → 旧设置」的候选文件导入（`preferences_import_legacy_candidate` 登记 `state/legacy/` 留档）、当前 origin 单 key 导出 helper 与显式恢复（sanitize + CAS 整库替换）；canonical 已存在时新登记候选只留档并记录 `legacy-preferences-conflict`。恢复入口在 `src/console/legacy-recovery-panel.ts` + `src/state/pet-preferences-legacy-recovery.ts`。
 - 静态边界检查（`src/state/preferences-legacy-boundary.test.ts`）保证桌面 runtime（非测试）不再 import Storage 版 `loadPetPreferences` / `savePetPreferences` / `PREFERENCES_KEY`（白名单仅 `src/state/` codec/adapter 与测试）。
+- **Node 侧离线写方（ZP-2026-0148）**：`ops/import-zpet.mjs` 对同一个 canonical 文件按同一语义做离线写入，供套组恢复与跨机搬运使用。它复用 `PreferencesRepositoryEngine`（TS 语义基线）加文件 slot，因此仍是 last-good 先写 → canonical 原子替换 → revision watermark → operationId 回执，不直接改 JSON；前提是**应用未运行**（避免与运行期 CAS 竞争后被静默覆盖），写入前必须备份 `state/` 与 `pet-images/installed-assets.json`。该写方只做套组追加（kind `suite-import`），不切 active suite、不动 AI 设置与凭据。
 
-内联图片迁移：canonical / legacy 候选中的 data URL 图片在 bootstrap 后经 `pet-preferences-inline-image-migration.ts` 安装到 asset store（内容定址 `user:imported/legacy-preferences/<sha256 前 40>`，幂等），重写为稳定 user asset ref 后 CAS 提交；不支持的格式、超限与失败保留原文并记录 violation。persona avatar 当前受 sanitize 契约约束保留 data URL 原文（模型缺口，见任务 ZP-2026-0067 记录）。
+内联图片迁移：canonical / legacy 候选中的 data URL 图片在 bootstrap 后经 `pet-preferences-inline-image-migration.ts` 安装到 asset store（内容定址 `user:imported/legacy-preferences/<sha256 前 40>`，幂等），重写为稳定 user asset ref 后 CAS 提交；迁移开始时原子取得快照与 revision，提交必须显式携带该 revision，安装期间若发生并发写入则冲突，不会以旧候选覆盖新设置。不支持的格式、超限与失败保留原文并记录 violation。persona avatar 当前受 sanitize 契约约束保留 data URL 原文（模型缺口，见任务 ZP-2026-0067 记录）。
 
 ## 当前包含什么
 
@@ -72,15 +79,19 @@
 
 `actionTemplatePlaybackVersion: 2` 随套组新建、复制、导入导出与顶层投影保留。
 缺少该标记的旧套组读取时一次性将 head-pat 的隐式循环物化为显式模板：
-默认 / peek-out 转为 happy-sway，notice-pop 转为 notice-loop，其他 once
-引用保留为套组级循环副本。原模板在其他槽位继续 once，已有素材、时长、
-触发和 V2 素材身份不变。带版本 2 的新 peek-out / notice-pop 选择不会再次迁移。
+默认 / 历史 `peek-out` 转为 `happy-sway`，其他仍可解析的 once 引用保留为套组级
+循环副本。已退役的 `double-take` / `notice-pop` 不再解析为内置模板，读取时保留
+显式 ID 并标记为不可用，不转成 `notice-loop` 或 `expression-pop`，也不生成专用副本。
+同样，已退役的 `expression-crying-pop` 不转成 `smug-tilt` 或 `sleepy-float`，保留为
+不可用显式引用。
+原模板在其他槽位继续 once，已有动作组、素材、时长、触发、回落和 V2 素材身份不变；
+用户可重新选择有效模板恢复动效。带版本 2 的新选择直接遵循模板定义，不再把当前模板库中的 `expression-singing-pop` 改写为旧 ID。
 这属于 suite 数据的兼容解释，不使用 repository envelope 或默认套组 provenance
 版本代替；具体规则见 [motion semantics](../runtime/pet-action-motion-semantics.done.md)。
 
 `performancePowerMode` 和 `rendererPreference` 都是 app-scoped 本机体验偏好，不属于 suite-scoped data，也不随 `.zpet` 套组导出。`performancePowerMode` 只表达当前 WebView / runtime profile 的默认或低功耗视觉策略；`rendererPreference` 只表达用户是否选择 Windows experimental native layered renderer。二者不能互相推导：保存 `low-power` 不应自动切换 renderer，保存 experimental native renderer 也不应改写套组、动作组、素材、缩放或位置事实。native renderer 初始化失败时仍必须由 Host Shell / renderer controller fallback 到 WebView，而不是由 preferences 层清空用户设置。
 
-`themePreference` 同样是顶层 app-scoped 偏好，独立于以上模式，不属于 `localAppState` 或套组。控制台「高级 → 外观」通过 `setThemePreference` 的 `app-field` mutation 提交；只有 confirmed snapshot 才驱动主题，失败保持旧值并提示。窗口 UI 层的 `src/pet-theme.ts` 复用已有 repository service，在首帧业务 markup 前读取快照、订阅 revision 更新，并在 focus / visible 时 reload 追平漏事件；不新增主题存储键、IPC 协议或 Rust 权限。透明宿主与视觉验收边界见 [0097.4](../../tasks/verifying/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md)。
+`themePreference` 同样是顶层 app-scoped 偏好，独立于以上模式，不属于 `localAppState` 或套组。控制台「高级 → 外观」通过 `setThemePreference` 的 `app-field` mutation 提交；只有 confirmed snapshot 才驱动主题，失败保持旧值并提示。窗口 UI 层的 `src/pet-theme.ts` 复用已有 repository service，在首帧业务 markup 前读取快照、订阅 revision 更新，并在 focus / visible 时 reload 追平漏事件；不新增主题存储键、IPC 协议或 Rust 权限。透明宿主与视觉验收边界见 [0097.4](../../tasks/done/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md)，最终报告见 [UI 架构收敛验收报告](../../material/reports/ui-architecture-acceptance-2026-10-13.md)。
 
 ## 当前代码位置
 
@@ -152,7 +163,7 @@
 
 对于图库数据，这意味着 preferences service 可以提供 active suite gallery 的便捷读写入口，但写回必须落到当前 suite 的 gallery membership。窗口层、控制台和图库预览不应重新维护一份全局图库事实。
 
-异步上传通过 `appendSuiteGalleryItems(suiteId, items)` 追加素材：表面层在开始上传时捕获目标套组 ID，服务在提交时读取该套组的最新 membership，保留已有同 ID 条目并追加新条目，不改变当前激活套组。目标套组已删除时显式报错，不能把素材写入另一个套组。
+异步上传通过 `prependSuiteGalleryItems(suiteId, items)` 把新素材置于图库首位：表面层在开始上传时捕获目标套组 ID，服务在提交时读取该套组的最新 membership，保留已有同 ID 条目并按本批输入顺序置于其前，不改变当前激活套组。通用的 `appendSuiteGalleryItems(suiteId, items)` 仍保留追加语义，供需要维持历史顺序的合并路径使用。目标套组已删除时显式报错，不能把素材写入另一个套组。
 
 ### 3. UI-Specific Editing State
 
@@ -207,9 +218,9 @@
 
 ## 保存失败契约
 
-桌面写路径统一走 repository service：只有 native commit 成功（`committed` / `unchanged`）后才替换内存 snapshot、通知消费者并显示成功。`conflict`（revision 过期且不可 rebase 的 mutation）、`storage-failure`、`not-ready` 保留最后一次成功状态和用户草稿；`operationId` 幂等回执保证 IPC 回应丢失或重启重试不重复执行、不推进 revision。表面层负责捕获提交结果、显示失败反馈并保留可重试的编辑草稿，不能展示虚假成功。
+桌面写路径统一走 repository service：只有 native commit 成功（`committed` / `unchanged`）后才替换内存 snapshot、通知消费者并显示成功。`conflict`（revision 过期且不可 rebase 的 mutation）、`storage-failure`、`not-ready` 保留最后一次成功状态和用户草稿；有限幂等重试后仍无法取得提交回执时明确返回 `commit-outcome-unknown`，调用方不得将它解释为“未提交”并撤销可能依赖该写入的数据。`operationId` 幂等回执保证 IPC 回应丢失或重启重试不重复执行、不推进 revision。表面层负责捕获提交结果、显示失败反馈并保留可重试的编辑草稿，不能展示虚假成功。
 
-整库替换语义（备份导入、旧设置恢复、内联图片收敛提交）：提交绑定发起时的 revision，冲突不自动 rebase，由调用方重新预览或重试；备份导入的补偿回滚绑定导入提交产生的 revision，外部提交后保留其更改并报告部分恢复。
+整库替换语义（备份导入、旧设置恢复、内联图片收敛提交）：候选生成时捕获的 revision 必须显式传给提交；API 不在提交时以 service 当前 revision 为整库候选补默认版本。冲突不自动 rebase，由调用方重新预览或重试；备份导入的补偿回滚绑定本次 committed 回执中的 revision，外部提交后保留其更改并报告部分恢复。
 
 Storage 版 `savePetPreferences()` 仅保留给 legacy adapter 与测试：成功写入才正常返回，失败发送 `preferences-storage-write` 诊断并抛 `PetPreferencesPersistenceError`。
 
@@ -229,4 +240,5 @@ Storage 版 `savePetPreferences()` 仅保留给 legacy adapter 与测试：成�
 - 控制台是否仍是主要的长期设置表面
 - 是否仍存在局部 UI 状态被错误并入持久化配置的情况
 - 是否仍能保证敏感 AI 凭据不进入可分享套组
+- 若新增免 UI / 脚本写方（当前为 `ops/import-zpet.mjs`），它是否仍复用本章的提交管线与 CAS 语义、是否仍要求应用停止并先备份，而不是直接覆盖 canonical
 - 运行时是否仍只消费整理后的配置，而没有重新依赖存储结构

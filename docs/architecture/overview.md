@@ -26,7 +26,7 @@
 3. 桌宠运行时：决定桌宠当前行为、动作节奏和素材切换
 4. 控制面：把用户操作或宿主操作翻译为命令、导航入口与长期 authoring 表面
 5. Tauri 壳层：提供窗口和原生命令能力
-6. 本机诊断：保存低敏本机诊断，提供 renderer recent buffer、native diagnostics SQLite / fallback ring buffer、producer、redaction 与控制台复制入口
+6. 本机诊断：保存低敏本机诊断，提供 renderer recent buffer、native diagnostics SQLite / fallback ring buffer、producer、redaction 与控制台文件导出入口
 
 `AI Gateway` 已作为独立扩展边界落地第一阶段聊天接入，但不属于桌宠主运行链路；主运行时只消费规范化后的聊天事件或后续动作意图信号。模型原生 tool/function calling、structured JSON、MCP 或 OpenClaw 等外部输入都必须先收口成应用级事件或 `PetActionIntent`，再进入受控的 dispatcher / scheduler / orchestrator 链路。
 
@@ -120,7 +120,7 @@
 
 ### Local Diagnostics
 
-负责“开发者或 Agent 如何在不打开 DevTools 的情况下复制最近本机排障上下文”。
+负责“开发者或 Agent 如何在不打开 DevTools 的情况下导出最近本机排障上下文”。
 
 详细边界见 `docs/architecture/local-diagnostics.done.md`。本机诊断只保存低敏摘要，覆盖 renderer 全局异常、renderer producer、native command 失败摘要与 AI chat trace 独立导出分组；native 侧事件优先保存到 app local data 的 `diagnostics/diagnostics.sqlite`，并在 SQLite 不可用时回退进程内 ring buffer。它不保存远程遥测、provider raw payload、用户完整聊天内容、API key、完整本机路径或 bytes。
 
@@ -128,23 +128,23 @@
 
 - `src/diagnostics/local-diagnostics.ts`
 - `src/diagnostics/local-diagnostic-producer.ts`
-- `src/diagnostics/local-diagnostics-copy.ts`
+- `src/diagnostics/local-diagnostics-report.ts`
 - `src-tauri/src/commands/diagnostics.rs`
 - `src-tauri/src/commands/diagnostics_database/`
-- `src/console/app.ts` 的本机诊断复制与清除入口
+- `src/console/app.ts` 的本机诊断导出与清除入口
 
 ### AI Gateway
 
-负责 AI 接入边界。当前已落地第一阶段文本聊天、provider registry、AI SDK adapter、credential boundary 和控制台 AI 设置，但必须保持独立，避免 AI 逻辑直接混入运行时、普通偏好设置层和窗口层。
+负责 AI 接入边界。当前已落地文本聊天、provider registry、credential boundary 和控制台 AI 设置；模型 HTTP / SSE 协议自 ZP-2026-0129 起统一收敛到 Pi 执行层，不再维护自有 wire adapter 或 WebView AI SDK fallback。它必须保持独立，避免 AI 逻辑直接混入运行时、普通偏好设置层和窗口层。
 
-第一阶段 AI Gateway 采用 provider registry + AI SDK provider adapter + provider transform 路线；provider 私有协议、API key / token 和流式响应解析都应被收口在 AI Gateway 及其子边界中，再输出应用级聊天事件给 UI 和运行时。
+AI Gateway 采用 provider registry + provider transform 路线；provider 私有协议、API key / token 和流式响应解析收口在 AI Gateway、Rust 宿主边界与 Pi 私有 Node worker 中，再输出应用级聊天事件给 UI 和运行时。
 
 当前主要代码位置：
 
 - `src/ai/ai-provider-registry.ts`
 - `src/ai/ai-gateway.ts`
 - `src/ai/ai-gateway-service.ts`
-- `src/ai/ai-sdk-text-stream-runner.ts`
+- `src/ai/ai-model-routing.ts`
 - `src/ai/ai-credential-store.ts`
 - `src/ai/ai-tauri-credential-persistence.ts`
 - `src/ai/ai-settings-store.ts`
@@ -183,7 +183,7 @@
 - `src/console/action-editor-create-group-panel.ts`：控制台动作编辑创建动作组支线交互 helper，承接创建动作组入口、表单、create-group picker、提交与偏好写回
 - `src/console/ai-settings.ts`：控制台 AI 设置面板 HTML 聚合入口，保留 `renderAiSettingsPanel` 页面组合，并通过共置模块承接 diagnostics、配置卡片、模型 selector、连接表单 dialog 与渲染共享 helper
 - `src/console/ai-settings-panel.ts`：控制台 AI 设置面板交互装配入口，承接 DOM 事件编排、配置保存 / 激活 / 删除、连接测试与本机 key 写入 glue code；form draft、模型管理、select menu 与连接测试 helper 已下沉到 `src/console/ai-settings-*.ts`
-- `src/console/divider-panel.ts`：控制台高级分割线面板交互 helper，承接预览拖拽、键盘调整、ARIA 标签同步与拖拽清理
+- `src/console/divider-panel.ts`：控制台高级分割线校准 helper，承接 `高级 → 桌宠交互` 设置行渲染、二级窗口生命周期、参照区拖拽、键盘调整、ARIA 标签同步与拖拽清理
 - `src/console/gallery-panel.ts`：控制台图库面板交互 helper，承接图库详情预览、上传、删除与菜单收合
 - `src/console/panels.ts`：控制台套组、图库、导航与动作预览等面板级 HTML / view model helper
 - `src/console/persona.ts`：控制台桌宠属性面板 helper，承接 AI persona 与 traits draft 的双向转换、性格摘要与 traits 面板渲染
@@ -191,7 +191,7 @@
 - `src/console/rendering.ts`：控制台共享的 HTML escape 与时长格式化等基础渲染辅助
 - `src/console/suite-panel.ts`：控制台套组面板交互 helper，承接套组导入、导出、切换、删除确认与菜单收合
 - `src/console/suite-package-actions.ts`：控制台默认 `.zpet` 套组包导入导出适配与浏览器下载 helper
-- `src/diagnostics/local-diagnostics.ts`、`src/diagnostics/local-diagnostic-producer.ts`、`src/diagnostics/local-diagnostics-copy.ts`：本机诊断 store、producer helper、native diagnostics SQLite status adapter 与控制台复制 JSON 生成入口
+- `src/diagnostics/local-diagnostics.ts`、`src/diagnostics/local-diagnostic-producer.ts`、`src/diagnostics/local-diagnostics-report.ts`：本机诊断 store、producer helper、native diagnostics SQLite status adapter 与控制台报告生成入口
 - `src/chat/pet-chat-app.ts`：AI 聊天窗口 UI，作为聊天 surface 消费规范化聊天事件；会话栏通过 `ConversationStore.searchMessages()` 搜索本机消息内容但不接触 SQL；provider、凭据和连接诊断边界仍归 `AI Gateway` 与控制台 AI 设置承接
 - `src/gallery/pet-gallery-preview-app.ts`：独立图库预览界面
 - `src/playground/pet-playground-app.ts`：浏览器隔离 playground shell，只承载临时 UI demo、样式验证和小交互试验，不作为生产运行时入口或默认 authoring 表面

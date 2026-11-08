@@ -39,10 +39,12 @@ type StopActionGroupCommand = Extract<
 	{ type: "stop-action-group" }
 >;
 type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand
-	| Extract<PetRuntimeCommand, { type: "renew-action-group-presence" }>;
+	| Extract<PetRuntimeCommand, { type: "renew-action-group-presence" }>
+	| Extract<PetRuntimeCommand, { type: "request-free-activity" }>;
 
 interface AttachPetChatActionRuntimeBridgeOptions {
 	getAvailableActionTokens(): readonly PetRuntimeAvailableActionGroupMode[];
+  getActiveSuiteId?(): string | undefined;
 	getTriggerBindings(): PetRuntimeTriggerBindings;
 	dispatchRuntimeCommand(
 		command: PresenceActionGroupCommand,
@@ -53,6 +55,7 @@ interface AttachPetChatActionRuntimeBridgeOptions {
 
 export function attachPetChatActionRuntimeBridge({
 	getAvailableActionTokens,
+	getActiveSuiteId,
 	getTriggerBindings,
 	dispatchRuntimeCommand,
 	isChatStageActive = () => false,
@@ -128,7 +131,7 @@ export function attachPetChatActionRuntimeBridge({
 	}
 
 	function getPresenceLeaseKey(event: AiChatPresenceFeedbackSignal): string {
-		return `${event.conversationId}\u0000${event.messageId}\u0000${event.slot}`;
+		return `${event.conversationId}\u0000${event.messageId}\u0000${event.turnId ?? ""}\u0000${event.slot}`;
 	}
 
 	function appendTransportReceiptTrace(
@@ -361,6 +364,7 @@ export function attachPetChatActionRuntimeBridge({
 		}
 		void dispatchPetChatActionSuggestedToRuntime(event, {
 			availableActionTokens: getAvailableActionTokens(),
+			activeSuiteId: getActiveSuiteId?.(),
 			triggerBindings: getTriggerBindings(),
 			assistantEmojiCooldownMs: ASSISTANT_EMOJI_ACTION_COOLDOWN_MS,
 			getLastAssistantEmojiActionAtMs: () => lastAssistantEmojiActionAtMs,

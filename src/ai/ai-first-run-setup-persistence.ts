@@ -5,6 +5,7 @@ import {
 	type AiFirstRunSetupRecord,
 } from "./ai-first-run-setup"
 import { isTauriRuntime } from "../pet-app/runtime-environment"
+import { withAiSettingsFileLock } from "./ai-settings-file-lock"
 
 /**
  * ZP-2026-0086：首启向导记录的持久化。
@@ -31,6 +32,8 @@ export type AiFirstRunSetupAppStoreLike = {
 	get<T>(key: string): Promise<T | undefined>
 	set(key: string, value: unknown): Promise<void>
 	save(): Promise<void>
+	/** ZP-2026-0139：写入前重读磁盘，避免整文件覆盖掉外部写入的 `state`。 */
+	reload?(options?: { ignoreDefaults?: boolean }): Promise<void>
 }
 
 export type AiFirstRunSetupAppStoreLoader = (
@@ -45,6 +48,14 @@ async function loadDefaultTauriStore(
 	const { load } = await import("@tauri-apps/plugin-store")
 
 	return load(path, options)
+}
+
+function isMissingNativeStoreFile(error: unknown): boolean {
+	// plugin-store serializes Rust IO errors as plain strings. Other failures,
+	// including a missing Windows parent (os error 3), are not fresh records.
+	return typeof error === "string"
+		&& !/^Failed to (?:deserialize|serialize) store\./.test(error)
+		&& /^[^\r\n]+ \(os error 2\)$/.test(error)
 }
 
 function createRecordStoreApi(
@@ -75,14 +86,46 @@ export async function createTauriAppScopedAiFirstRunSetupRecordStore({
 		defaults: {},
 		autoSave: false,
 	})
-	const stored = await appStore.get<unknown>(AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY)
+	let canonicalFileObserved = false
+	let initiallyAbsent = false
+	async function reloadCanonical(allowInitialMissing = false): Promise<boolean> {
+		if (!appStore.reload) return true
+		try {
+			await appStore.reload({ ignoreDefaults: true })
+			canonicalFileObserved = true
+			return true
+		} catch (error) {
+			if (!canonicalFileObserved && isMissingNativeStoreFile(error)
+				&& (initiallyAbsent || (allowInitialMissing
+					&& await appStore.get<unknown>(AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY) === undefined
+					&& await appStore.get<unknown>("state") === undefined))) {
+				initiallyAbsent = true
+				return false
+			}
+			throw error
+		}
+	}
+	// Initial plugin load ignores IO/JSON errors. Verify disk before treating
+	// the cache as a record; the default record factory remains fail-open.
+	const stored = await withAiSettingsFileLock(async () => {
+		const present = await reloadCanonical(true)
+		return present ? appStore.get<unknown>(AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY) : undefined
+	})
 	let record = sanitizeAiFirstRunSetupRecord(stored)
 
 	return createRecordStoreApi(
 		() => record,
 		(next) => {
 			record = sanitizeAiFirstRunSetupRecord(next)
-			void appStore.set(AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY, record).then(() => appStore.save()).catch(() => undefined)
+			void withAiSettingsFileLock(async () => {
+				// ZP-2026-0139：先重读再写。plugin-store 的 save() 用整个内存缓存
+				// 覆盖文件，缓存里没有的 key（例如 Agent 刚写入的 `state`）会被抹掉；
+				// 重读让本模块只改动自己负责的 key。
+				await reloadCanonical()
+				await appStore.set(AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY, record)
+				await appStore.save()
+				canonicalFileObserved = true
+			}).catch(() => undefined)
 		},
 	)
 }

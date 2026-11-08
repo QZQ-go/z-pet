@@ -1,6 +1,7 @@
 import {
 	appendLocalDiagnosticEventToNative,
 	defaultLocalDiagnosticStore,
+	withHostRuntimeContext,
 	type AppendLocalDiagnosticEventInput,
 	type LocalDiagnosticPayload,
 	type LocalDiagnosticSeverity,
@@ -24,8 +25,10 @@ function summarizeUnknownError(error: unknown): Pick<
 	"reason" | "stack"
 > {
 	if (error instanceof Error) {
+		// Keep the original message (sanitization happens in the store);
+		// name/stack alone would hide the actual failure cause.
 		return {
-			reason: error.name || undefined,
+			reason: error.message || error.name || undefined,
 			stack: error.stack,
 		};
 	}
@@ -48,15 +51,17 @@ export function recordRendererDiagnostic({
 	appendNative = appendLocalDiagnosticEventToNative,
 }: RecordRendererDiagnosticOptions): void {
 	try {
-		const event = store.append({
-			source: "renderer",
-			surface,
-			category,
-			severity,
-			message,
-			...summarizeUnknownError(error),
-			payload,
-		});
+		const event = store.append(
+			withHostRuntimeContext({
+				source: "renderer",
+				surface,
+				category,
+				severity,
+				message,
+				...summarizeUnknownError(error),
+				payload,
+			}),
+		);
 		void appendNative(event).catch(() => {});
 	} catch {
 		// Diagnostics producers must never interrupt product flows.

@@ -8,18 +8,21 @@ export type AiChatPresenceFeedbackSignal =
       slot: AiChatPresenceSlot;
       conversationId: string;
       messageId: string;
+      turnId?: string;
     }
   | {
       type: "presence-started";
       slot: AiChatPresenceSlot;
       conversationId: string;
       messageId: string;
+      turnId?: string;
     }
   | {
       type: "presence-ended";
       slot: AiChatPresenceSlot;
       conversationId: string;
       messageId: string;
+      turnId?: string;
       reason:
         | "first-text-delta"
         | "execution-started"
@@ -33,6 +36,8 @@ export type AiChatPresenceFeedbackSignal =
 interface AiChatPresenceRoundState {
   conversationId: string;
   messageId: string;
+  suiteId: string;
+  turnId?: string;
   activeExecutionIds: ReadonlySet<string>;
   awaitingText: boolean;
   activePresence?: AiChatPresenceSlot;
@@ -56,8 +61,10 @@ export function createAiChatPresenceFeedbackRouterState(): AiChatPresenceFeedbac
   return { terminalRoundKeys: [] };
 }
 
-function createRoundKey(conversationId: string, messageId: string): string {
-  return `${conversationId}\u0000${messageId}`;
+function createRoundKey(conversationId: string, messageId: string, turnId?: string): string {
+  return turnId === undefined
+    ? `${conversationId}\u0000${messageId}`
+    : `${conversationId}\u0000${messageId}\u0000${turnId}`;
 }
 
 function emptyResult(state: AiChatPresenceFeedbackRouterState): RouteAiChatPresenceFeedbackResult {
@@ -66,6 +73,8 @@ function emptyResult(state: AiChatPresenceFeedbackRouterState): RouteAiChatPrese
 
 function eventMatchesRound(event: AiChatEvent, round: AiChatPresenceRoundState): boolean {
   if (event.conversationId !== round.conversationId) return false;
+  const eventTurnId = "turnId" in event && typeof event.turnId === "string" ? event.turnId : undefined;
+  if (eventTurnId !== round.turnId) return false;
   return !("messageId" in event) || event.messageId === undefined || event.messageId === round.messageId;
 }
 
@@ -83,6 +92,7 @@ function transitionPresence(
       slot: round.activePresence,
       conversationId: round.conversationId,
       messageId: round.messageId,
+      ...(round.turnId !== undefined ? { turnId: round.turnId } : {}),
       reason: endReason,
     });
   }
@@ -92,6 +102,7 @@ function transitionPresence(
       slot: nextPresence,
       conversationId: round.conversationId,
       messageId: round.messageId,
+      ...(round.turnId !== undefined ? { turnId: round.turnId } : {}),
     });
   }
 
@@ -106,7 +117,7 @@ function rememberTerminalRound(
   state: AiChatPresenceFeedbackRouterState,
   round: AiChatPresenceRoundState,
 ): AiChatPresenceFeedbackRouterState {
-  const roundKey = createRoundKey(round.conversationId, round.messageId);
+  const roundKey = createRoundKey(round.conversationId, round.messageId, round.turnId);
   return {
     terminalRoundKeys: [
       ...state.terminalRoundKeys.filter((key) => key !== roundKey),
@@ -120,29 +131,40 @@ export function routeAiChatPresenceFeedbackEvent(
   state: AiChatPresenceFeedbackRouterState,
 ): RouteAiChatPresenceFeedbackResult {
   if (event.type === "chat-started") {
-    const roundKey = createRoundKey(event.conversationId, event.messageId);
+    const eventTurnId = "turnId" in event && typeof event.turnId === "string" ? event.turnId : undefined;
+    const roundKey = createRoundKey(event.conversationId, event.messageId, eventTurnId);
     if (
       state.terminalRoundKeys.includes(roundKey) ||
-      (state.activeRound?.conversationId === event.conversationId &&
-        state.activeRound.messageId === event.messageId)
+      (state.activeRound && createRoundKey(
+        state.activeRound.conversationId,
+        state.activeRound.messageId,
+        state.activeRound.turnId,
+      ) === roundKey)
     ) {
       return emptyResult(state);
     }
 
     const signals: AiChatPresenceFeedbackSignal[] = [];
+    let nextState = state;
     if (state.activeRound?.activePresence) {
       signals.push({
         type: "presence-ended",
         slot: state.activeRound.activePresence,
         conversationId: state.activeRound.conversationId,
         messageId: state.activeRound.messageId,
+        ...(state.activeRound.turnId !== undefined ? { turnId: state.activeRound.turnId } : {}),
         reason: "superseded",
       });
+    }
+    if (state.activeRound) {
+      nextState = rememberTerminalRound(state, state.activeRound);
     }
 
     const activeRound: AiChatPresenceRoundState = {
       conversationId: event.conversationId,
       messageId: event.messageId,
+      suiteId: event.suiteId,
+      ...(eventTurnId !== undefined ? { turnId: eventTurnId } : {}),
       activeExecutionIds: new Set(),
       awaitingText: true,
       activePresence: "thinking",
@@ -152,9 +174,10 @@ export function routeAiChatPresenceFeedbackEvent(
       slot: "thinking",
       conversationId: event.conversationId,
       messageId: event.messageId,
+      ...(eventTurnId !== undefined ? { turnId: eventTurnId } : {}),
     });
     return {
-      state: { ...state, activeRound },
+      state: { ...nextState, activeRound },
       signals,
       actionSuggestions: [],
     };
@@ -207,6 +230,9 @@ export function routeAiChatPresenceFeedbackEvent(
 
   if (event.type === "pet-action-suggested") {
     if (event.messageId !== undefined && event.messageId !== round.messageId) return emptyResult(state);
+    if (event.intent?.conversationId !== round.conversationId || event.intent?.suiteId !== round.suiteId) {
+      return emptyResult(state);
+    }
     if (round.queuedAction && (!isStructuredAction(event) || isStructuredAction(round.queuedAction))) {
       return emptyResult(state);
     }

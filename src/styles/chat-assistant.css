@@ -32,8 +32,23 @@
   white-space: nowrap;
 }
 
-.pet-chat-assistant__capability-slot { min-width: 0; padding-bottom: 8px; }
+/* ZP-2026-0134：能力状态只在 `+` 菜单内说明，菜单关闭时不占位。 */
+.pet-chat-assistant__capability-slot { min-width: 0; }
 .pet-chat-assistant__capability-slot:empty { display: none; }
+
+.pet-chat-assistant__capability-reason {
+  margin: 0;
+  padding: 4px 9px 2px;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.pet-chat-assistant__capability-recheck[aria-disabled="true"] {
+  cursor: default;
+  opacity: var(--pet-ui-disabled-opacity);
+}
 
 .pet-chat-assistant__permission {
   display: inline-flex;
@@ -63,25 +78,6 @@
   z-index: 12;
   width: max-content;
   min-width: 100%;
-}
-
-.pet-chat-assistant__capability {
-  display: flex;
-  flex: 1 0 100%;
-  align-items: center;
-  gap: 6px;
-  color: var(--pet-ui-text-muted);
-  font-size: 12px;
-  line-height: 1.35;
-}
-
-.pet-chat-assistant__capability > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.pet-chat-assistant__capability > button {
-  flex-shrink: 0;
 }
 
 .pet-chat-assistant__activity {
@@ -140,7 +136,7 @@
   font-weight: 400;
 }
 
-.pet-chat-assistant__execution-summary:hover {
+summary.pet-chat-assistant__execution-summary:hover {
   background: var(--pet-ui-surface-soft);
 }
 
@@ -294,11 +290,12 @@
   color: var(--pet-ui-text-muted);
   font-size: 12px;
   list-style: none;
-  cursor: pointer;
 }
 
+summary.pet-chat-assistant__record-line { cursor: pointer; }
+.pet-chat-assistant__record-line--static { padding-left: 13px; }
 .pet-chat-assistant__record-line::-webkit-details-marker { display: none; }
-.pet-chat-assistant__record-line::before {
+summary.pet-chat-assistant__record-line::before {
   content: "";
   flex: 0 0 auto;
   width: 4px;
@@ -309,7 +306,7 @@
   transform: rotate(-45deg);
 }
 .pet-chat-assistant__record-details[open] > summary::before { transform: rotate(45deg); }
-.pet-chat-assistant__record-line:hover { background: var(--pet-ui-surface-soft); }
+summary.pet-chat-assistant__record-line:hover { background: var(--pet-ui-surface-soft); }
 .pet-chat-assistant__record-line:focus-visible { outline: var(--pet-ui-focus-outline); outline-offset: 2px; }
 .pet-chat-assistant__record-tool,
 .pet-chat-assistant__record-status { flex: 0 0 auto; }
@@ -321,7 +318,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.pet-chat-assistant__record-line--static .pet-chat-assistant__record-target,
+.pet-chat-assistant__record-details[open] .pet-chat-assistant__record-target {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .pet-chat-assistant__record-paths { display: grid; gap: 4px; padding: 4px 0 8px; }
+.pet-chat-assistant__execution-summary--static { display: flex; align-items: center; min-height: 30px; padding: 4px 6px; cursor: default; }
+.pet-chat-assistant__execution-summary--static:focus-visible { outline: var(--pet-ui-focus-outline); outline-offset: 2px; }
+.pet-chat-assistant__record-notice { margin: 0 0 6px 13px; overflow-wrap: anywhere; }
 
 .pet-chat-assistant__files > li {
   justify-content: flex-start;
@@ -380,7 +385,7 @@
     max-height: none;
     border-right: 1px solid var(--pet-ui-border);
     background: var(--pet-ui-sidebar-bg, var(--pet-ui-surface));
-    box-shadow: var(--pet-ui-shadow-soft);
+    box-shadow: var(--pet-ui-shadow-floating);
   }
 
   .pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-sidebar-collapsed="true"] .pet-chat-history {

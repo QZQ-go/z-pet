@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { HatchActionPlan } from '../hatch/hatch-action-plan';
 
 /** Local assistant state is separate from the shareable pet suite. */
 export type AssistantPermission = 'approval' | 'full';
@@ -31,7 +32,8 @@ export interface AssistantHatchInteractionProfile {
   relationship?: string;
   upperBodyClick?: HatchInteractionRoute;
   lowerBodyClick?: HatchInteractionRoute;
-  freeActivity?: HatchFreeActivityBehavior[];
+  /** Stable action-group IDs selected from the generated suite's free-activity pool. */
+  freeActivity?: string[];
   forbiddenStates?: HatchForbiddenState[];
 }
 
@@ -45,8 +47,6 @@ export type HatchInteractionRoute =
   | 'confused'
   | 'smug'
   | 'none';
-
-export type HatchFreeActivityBehavior = 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking';
 
 export type HatchForbiddenState =
   | 'shy'
@@ -76,7 +76,14 @@ export interface AssistantHostRequest {
   style?: string;
   referencePath?: string;
   interactionProfile?: AssistantHatchInteractionProfile;
+  actionPlan?: HatchActionPlan;
   hatchTaskId?: string;
+  revision?: string;
+  entrypoint?: string;
+  skillArgs?: string[];
+  resources?: string[];
+  skillRuntime?: string;
+  timeoutSecs?: number;
   inbox?: AssistantInboxFacts;
   createdAt: number;
 }
@@ -91,6 +98,20 @@ export interface AssistantApproval {
   query?: string;
   directory: boolean;
   remoteContent: boolean;
+}
+
+/** Whitelisted execution facts; never a tool response or document body. */
+export interface AssistantOperationSummary {
+  target?: string;
+  itemCount?: number;
+  memoryOperation?: 'read' | 'add' | 'patch' | 'remove';
+  memoryRevision?: number;
+  sourceKind?: string;
+  externalDiscovery?: boolean;
+  truncated?: boolean;
+  status?: string;
+  assetCount?: number;
+  routeCount?: number;
 }
 
 export interface AssistantOperation {
@@ -110,6 +131,7 @@ export interface AssistantOperation {
   referencePath?: string;
   fingerprint?: string;
   hash?: string;
+  summary?: AssistantOperationSummary;
 }
 
 export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
@@ -117,6 +139,7 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   grep: '搜索文本', find: '查找文件', ls: '查看目录', web_search: '联网搜索',
   list_directory: '查看目录', search_text: '搜索文本', read_text_file: '读取文件',
   create_text_file: '创建文件', update_text_file: '更新文件',
+  view_image: '查看图片', analyze_image: '分析图片',
   'app_list_capabilities': '查询应用能力', 'app_explain_workflow': '说明工作流',
   'suite_list': '查看套组', 'ai_connection_list': '查看 AI 连接', 'inbox_status': '查看收件箱',
   'suite_package_select': '投递桌宠包', 'suite_package_inspect': '检查桌宠包',
@@ -126,28 +149,91 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   'skills_set_external_discovery': '调整外部 Skill 源',
   'pet_hatch_start': '开始生成桌宠', 'pet_hatch_status': '查看生成任务',
   'pet_hatch_cancel': '取消生成任务', 'pet_hatch_prepare_install': '投递生成包',
+  'authoring_check': '检查制作就绪', 'authoring_attach_image': '交接图片附件',
+  'skill_run': '执行 Skill 脚本',
+  'suite_package_status': '查询安装任务',
+  memory: '维护记忆',
 };
 
 /** Keep provider failures readable without exposing their raw responses. */
 export function assistantOperationFailureMessage(operation: AssistantOperation): string | undefined {
-  if (operation.tool === 'bash' && !operation.ok) {
-    if (operation.code === 'shell-unavailable') return '系统 PowerShell 不可用，请检查 Windows 组件。';
-    if (operation.code === 'shell-supervision-unavailable') return '无法监管命令进程，已停止执行。';
-    if (operation.code === 'user-read-only') return '只读任务请使用文件读取与搜索工具。';
+  const code = operation.code.trim();
+  if (!isAssistantOperationFailure(operation)) return undefined;
+  if (operation.tool === 'bash') {
+    if (code === 'shell-unavailable') return '系统 PowerShell 不可用，请检查 Windows 组件。';
+    if (code === 'shell-supervision-unavailable') return '无法监管命令进程，已停止执行。';
+    if (code === 'user-read-only') return '只读任务请使用文件读取与搜索工具。';
   }
-  if (operation.tool !== 'web_search' || operation.ok || operation.code === 'started') return undefined;
-  if (operation.code === 'search-rate-limited') return '搜索次数暂时受限，请稍后再试。';
-  if (operation.code === 'search-timeout') return '搜索超时，请稍后再试。';
-  if (operation.code === 'permission-denied') return '本次任务未获准联网搜索。';
-  if (operation.code === 'cancelled') return '联网搜索已停止。';
-  if (operation.code === 'search-budget-exceeded') return '本次任务的搜索次数已用完。';
-  return '搜索暂时不可用，请稍后再试。';
+  if (operation.tool === 'memory') {
+    if (code === 'user-read-only') return '只读回合可以查看记忆，不能修改。';
+    if (code === 'memory-conflict') return '记忆内容已更新，需要重新读取后处理。';
+    if (code === 'memory-capacity-exceeded') return '记忆容量已满，请先精简现有内容。';
+    if (code === 'memory-sensitive-content') return '内容可能包含密钥，未保存到记忆。';
+    if (code === 'memory-canonical-unavailable' || code === 'memory-io-error') return '记忆存储暂时不可用，请稍后重试。';
+    if (code === 'memory-ambiguous-target' || code === 'memory-target-not-found') return '未找到唯一匹配的记忆内容，需要重新读取。';
+  }
+  if (operation.tool === 'web_search') {
+    if (code === 'search-rate-limited') return '搜索次数暂时受限，请稍后再试。';
+    if (code === 'search-timeout') return '搜索超时，请稍后再试。';
+    if (code === 'permission-denied') return '本次任务未获准联网搜索。';
+    if (code === 'search-budget-exceeded') return '本次任务的搜索次数已用完。';
+    return '搜索暂时不可用，请稍后再试。';
+  }
+  return Object.prototype.hasOwnProperty.call(OPERATION_FAILURE_MESSAGES, code) ? OPERATION_FAILURE_MESSAGES[code] : '操作未完成，未记录可读的失败原因。';
 }
+
+/** Shared failure semantics for row presentation and aggregate failure counts. */
+export function isAssistantOperationFailure(operation: AssistantOperation): boolean {
+  return !operation.ok && !['started', 'cancelled', 'user-declined'].includes(operation.code.trim());
+}
+
+const OPERATION_FAILURE_MESSAGES: Record<string, string> = {
+  'permission-denied': '本次操作未获授权。',
+  'permission-changed': '权限已变化，本次操作已停止。',
+  'invalid-arguments': '操作参数无效。',
+  'unsupported-tool': '当前版本不支持此操作。',
+  'not-found': '未找到目标文件或目录。',
+  'io-error': '无法完成文件访问。',
+  'content-too-large': '文件超过本次读取的大小限制。',
+  'resource-changed': '目标内容已变化，请重新读取。',
+  'unsupported-image-format': '仅支持 PNG、JPEG 和 WebP 图片，且扩展名不作数。',
+  'invalid-image': '图片数据不完整或已损坏，无法读取。',
+  'image-too-large': '图片尺寸或体积超过本次读取限制。',
+  'image-encode-failed': '图片处理失败，未能生成受限传输版本。',
+  'write-failed-backup-retained': '写入失败，原件备份已保留。',
+  'command-failed': '命令执行失败。',
+  'command-timeout': '命令执行超时，已停止执行。',
+  'shell-spawn-failed': '命令进程未能启动。',
+  'shell-sandbox-unavailable': '命令隔离环境不可用，未能执行。',
+  'invalid-skill-id': 'Skill 标识无效。',
+  'skill-not-found': '未找到该 Skill。',
+  'skill-not-ready': '该 Skill 当前不可用。',
+  'skill-unavailable': '无法读取该 Skill。',
+  'skills-unavailable': 'Skill 列表暂时不可用。',
+  'skill-changed': 'Skill 内容已变化，请重新查看列表后读取。',
+  'skill-invalid-content': 'Skill 内容格式无效。',
+  'invalid-reference-path': '参考资料路径无效。',
+  'reference-not-found': '未找到该参考资料。',
+  'reference-too-large': '参考资料超过本次读取的大小限制。',
+  'reference-changed': '参考资料已变化，请重新读取。',
+  'reference-out-of-scope': '参考资料不在该 Skill 允许的范围内。',
+  'reference-unavailable': '无法读取该参考资料。',
+  'reference-invalid-content': '参考资料内容格式无效。',
+  'suite-not-found': '未找到该桌宠套组。',
+  'preferences-unavailable': '应用设置暂时不可用。',
+  'host-unavailable': '应用操作暂时不可用。',
+  'state-unavailable': '操作记录暂时不可用。',
+  'result-too-large': '操作结果超过记录大小限制。',
+  'hatch-unavailable': '桌宠生成服务暂时不可用。',
+  'hatch-task-not-found': '未找到该生成任务。',
+  'hatch-package-not-ready': '生成包尚未准备好。',
+  'hatch-command-failed': '未能完成生成任务操作。',
+};
 
 /** Command working directories are not generated files; only explicit outputs are actionable. */
 export function assistantOperationResultPath(operation: AssistantOperation): string | undefined {
-  if (operation.tool === 'bash') return operation.outputPath || undefined;
-  if (operation.ok && ['write', 'edit', 'create_text_file', 'update_text_file'].includes(operation.tool)) return operation.path;
+  if (operation.tool === 'bash') return operation.outputPath?.trim() ? operation.outputPath : undefined;
+  if (operation.ok && ['write', 'edit', 'create_text_file', 'update_text_file'].includes(operation.tool)) return operation.path.trim() ? operation.path : undefined;
   return undefined;
 }
 

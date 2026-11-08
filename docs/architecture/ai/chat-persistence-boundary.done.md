@@ -1,10 +1,11 @@
 # Chat Persistence Boundary
 
 > 状态：done
-> Verified: 2026-10-10
+> Verified: 2026-11-03
 > Code-Anchor: src/chat/conversation-persistence-bootstrap.ts#resolveConversationPersistence
 > Code-Anchor: src/chat/pet-chat-bootstrap.ts#mountDefaultPetChatApp
 > Code-Anchor: src/chat/pet-chat-persistence-controller.ts#createPetChatPersistenceController
+> Code-Anchor: src/chat/pet-chat-session-search.ts#createPetChatSessionSearchController
 > Code-Anchor: src/chat/pet-chat-history-store.ts#createStoragePetChatHistoryStore
 > Code-Anchor: src-tauri/src/commands/chat_database/connection.rs#initialize_chat_database_at_path
 > Code-Anchor: src-tauri/src/commands/chat_database/messages.rs#append_chat_message
@@ -31,19 +32,33 @@ Tauri 初始化无论成功或失败，均不构造 browser history store、不�
 
 异步写入失败按 session 保留“部分消息尚未保存”提示。切换会话或重新加载另一段会话不能清除失败会话的提示；显式重新加载该会话只恢复已保存记录，并清除该会话的提示。用户消息提交失败时保留草稿且不调用 responder。窗口内消息是可见投影，不能因为仍显示在屏幕上就视为持久化成功。
 
+被拒绝的用户消息留在 composer，不留在写入重放队列；再次发送必须重新提交。新发送和回复重试不能丢弃此前失败的 assistant 写入，必须先显式重试保存或重新加载。
+
 低敏诊断类别为 `chat-persistence-initialize` 和 `chat-persistence-write`。初始化只记录后端和 `fallback: false`，不记录原始异常、路径、SQL、消息正文、凭据或 provider payload。原生详细证据和聊天请求诊断仍按各自保留规则管理。
 
 重建实例前释放旧偏好订阅并 dispose 旧 controller；异步历史读取与 AI 恢复结果不能在 dispose 后重绘。`flush()` 汇总写入失败；页面退出的异步 flush 属于尽力提交，不能证明进程终止前完成落盘。
+
+## 未完成回复与重试
+
+[ZP-2026-0118.4](../../tasks/done/ZP-2026-0118.4-interrupted-chat-recovery.md) 复用 v10 的 `status / interruptionReason`，不增加 schema 或迁移。真实请求前先写入空的 assistant `streaming` 占位并等待同会话 flush；保存失败不调用 responder。正文 delta 按既有 300ms 合并策略保存，终态立即入队，并把 `includeInAiHistory` 和 metadata 同事务更新。空正文仅允许 assistant 的未完成状态，空 user 和空 completed 仍拒绝。
+
+用户主动停止为 `cancelled / user-stop`；已知 provider、网络和空结果失败为 `failed`；controller 销毁、切换取消及未知终态为 `interrupted`。重开时遗留 `streaming` 只在可见投影中归一为 `interrupted / unknown`，保留已保存正文，不推断成功或重新发起请求。退出后的最后一次写入仍为尽力提交；强杀只恢复成功落盘部分。
+
+重试引用原 user ID、附件和截至该用户消息的上下文，创建新的 turn 和 assistant ID，在同一用户回合追加尝试，保留旧失败 / 停止 / 中断记录。已有后续用户消息时须确认移除后续路线；已有成功回复时旧失败入口禁用。未完成回复不进入初始 AI 投影或原生只读历史工具，即便旧数据的 `includeInAiHistory` 为 true；停止 / 失败 / 中断只清理 thinking，不触发完成动作。
 
 ## 并发与套组
 
 多窗口读写同一 SQLite。native 消息变更通过 `IMMEDIATE` 事务和 parent / history revision 条件串行裁决，冲突要求重新加载，不覆盖另一窗口的成功写入。会话自己的 `suiteId`、模型与 revision 保留在 canonical store；套组切换取消当前轮次并拒绝迟到回复，异套组历史不能成为新轮次的模型上下文。
 
+UI 会话列表与消息搜索同样按套组隔离（ZP-2026-0136）：`chat_list_sessions` / `chat_search_messages` 接受可选 `suiteId` 过滤，SQL 谓词为“匹配当前套组或无 suiteId 的遗留会话”；memory store 与 browser adapter 实现同一契约。聊天窗口加载会话摘要时传入当前 `companionIdentity.suiteId`（无套组身份时不传，等价不过滤）；`setCompanionIdentity` 检测到套组切换时先在内存中过滤侧栏（保留无主会话），再 flush 后把新套组已持久化但不在内存的会话合并进列表——不走全量 hydrate，因为 `hasLocalConversationChanges` 在切换自身排队写入后是粘性的，且整体替换会丢弃未保存的本地状态。定位消息（气泡 locate）对不在当前套组列表中的目标会话保持忽略。
+
+列表加载、分页、搜索结果和合并都绑定发起时的 suite generation；套组 A→B→A 即使 suiteId 再次相同，A 的旧请求也不能写回新 generation。已经提交的 A 消息仍归 A；切换后旧 continuation 不得启动回复或清理 B 的草稿与操作状态。
+
 browser adapter 在同一 backing history store 上串行提交完整快照，并在 strict 写失败时拒绝成功结果；这不是跨浏览器窗口的事务保证，browser-only 不承诺 SQLite 的多窗口一致性。动作摘要在 browser adapter 中仅保留于 adapter 内存，桌面 SQLite 才持久化动作摘要。
 
 ## 只读历史查询
 
-ZP-2026-0115 的 `zpet-history:/` 视图即时读取上述同一个 AppLocalData `chat/chat.sqlite`，不是第二份存储，也不把完整历史导出到工作空间。受支持纯文本 Pi 助理路线在 `pet-chat` 使用现有 `ls/read/grep` 查询；宿主任务固定当前 suite、本地日期 / 时区与 canonical 库位置，普通文件路径仍不能访问原始数据库。
+ZP-2026-0115 的 `zpet-history:/` 视图即时读取上述同一个 AppLocalData `chat/chat.sqlite`，不是第二份存储，也不把完整历史导出到工作空间。受支持 Pi 助理路线在 `pet-chat` 使用现有 `ls/read/grep` 查询，图片附件与图片工具不再排除同轮历史查询；宿主任务固定当前 suite、本地日期 / 时区与 canonical 库位置，普通文件路径仍不能访问原始数据库。
 
 `chat_database/history_view` 用独立的 read-only connection 与纯 SELECT，只接受已就绪 schema，不调用 `connection.rs` 的目录创建、初始化、迁移或恢复 helper。缺库和不可用直接失败，不新建空库或降级 browser / memory；查询前后聊天历史、activeSession 与聊天附件均不改变，助理仍记录有限调用审计。
 
@@ -53,7 +68,9 @@ ZP-2026-0115 的 `zpet-history:/` 视图即时读取上述同一个 AppLocalData
 
 ## 历史与导入
 
-2026-09-19 的 [ZP-2026-0055](../../tasks/done/ZP-2026-0055-chat-development-history-reset.md) 已确认 schema v8 开发期重置，关闭旧树转换、归档恢复和 localStorage 导入 API。该决定继续生效；本次不新增只读导入或自动迁移生产路径。
+2026-09-19 的 [ZP-2026-0055](../../tasks/done/ZP-2026-0055-chat-development-history-reset.md) 已确认 schema v8 开发期重置，关闭旧树转换、归档恢复和 localStorage 导入 API。该重置仅对应 v8，不表示后续每次 schema 更新都清空聊天。
+
+[ZP-2026-0118.5](../../tasks/done/ZP-2026-0118.5-context-budget-user-feedback.md) 的 v9 只给 `chat_messages` 添加可空 `context_budget` 列，保留 v8 会话、消息、附件、活动会话和 revision。metadata 只接受 `full | summarized | trimmed`；browser schema 2 与 memory store 同样保留这枚可选字段，不保存摘要正文或完整请求。用户消息上的标记表示本轮实际装配结果，分支复制时保留；无标记旧消息不补算提示。预算标记在 responder 事件消费前立即入写队列，普通文本 delta 仍合并延迟写入，避免旧 user 更新时间晚于 assistant 写入。正式集成应明确此增量迁移，旧 v8 程序不能直接读取 v9 库；回退须使用迁移前备份或支持 v9 的版本。
 
 browser-only store 仅接受 schema 2，构造时按既有开发期规则清除旧 v1 key；v1 数据放入 v2 key 也不视为当前会话。桌面保留 browser key 原值，不消费它们。历史清理脚本和 native v8 pending cleanup 的边界见 [聊天事件架构](./ai-chat-runtime-events.done.md)，不因初始化失败自行清空 SQLite。
 
@@ -63,6 +80,14 @@ browser-only store 仅接受 schema 2，构造时按既有开发期规则清除�
 - `src/chat/pet-chat-bootstrap.test.ts`：初始化失败、重试与草稿、实际 dispose / remount、旧历史不导入。
 - `src/chat/pet-chat-linear-history.test.ts`：写失败即时提示、冲突保留草稿、显式重新加载。
 - `src/chat/pet-chat-persistence-boundary.test.ts`：实例释放、套组往返与会话级故障隔离。
+- `src/chat/pet-chat-recovery.test.ts`：空占位、保存先于请求、停止 / 失败 / 销毁 / 重开、连续重试、图片与上下文保留、重复点击、迟到事件和后续路线确认。
+- `src/chat/pet-chat-context-budget-feedback.test.ts` 与 `src/chat/pet-chat-persistence-controller.test.ts`：预算边界、最终装配结果重开、delta / 焦点 / 滚动稳定、快速回复的写入顺序。
+- `src-tauri/src/commands/chat_database/context_budget_tests.rs`：v8→v9 保留数据、metadata 白名单、CRUD / 搜索 / 分支和 SQLite 重开。
 - `src-tauri/src/commands/chat_database/linear_history/tests.rs`：双连接同时竞争写与重新打开保留赢家。
 - `src-tauri/src/commands/chat_database/reset_history/tests.rs`：v8 一次性重置、清理重试、新会话重启保留。
 - `src-tauri/src/commands/chat_database/history_view/tests.rs` 与 `src-tauri/src/commands/assistant/history.rs` 的测试：合成会话只读查询、有效历史 / suite 隔离、日期与稳定排序、分页 / 超长消息、过期定位、取消和累计预算。
+- `node ops/run-chat-recovery-e2e.mjs`：macOS 隔离 debug WebView，合成回复配合真实 SQLite 分两次进程启动验证恢复与重试；独立 profile 验收后清理，低敏回执写入忽略的 `local/e2e/chat-recovery/`。
+
+## 私人记忆与聊天历史分离（ZP-2026-0130）
+
+MEMORY.md 是宿主独立小体积长期事实，不改 SQLite schema 或 ConversationStore。发送边界按回合 suiteId 读取，完整聊天/快捷输入共用；内部标题/probe 不读。历史搜索仍只读按需，结果不自行成为持久记忆；当前纠正优先。删除消息/会话不等同于忘记已保存事实，记忆清空不擦除聊天/撤销副本/备份。服务、预算与工具契约见 [persona 记忆边界](./ai-pet-persona.done.md#私人长期记忆zp-2026-0130)。

@@ -29,16 +29,35 @@ impl ParsedFrontmatter {
 
 #[test]
 fn frozen_frontmatter_parity_fixture_v1() {
-    let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../../contracts/skill-frontmatter-parity.v1.json")).unwrap();
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../contracts/skill-frontmatter-parity.v1.json"
+    ))
+    .unwrap();
     assert_eq!(fixture["version"], 1);
     for entry in fixture["cases"].as_array().unwrap() {
-        let description = entry.get("repeatDescription").map(|repeated| repeated["text"].as_str().unwrap().repeat(repeated["count"].as_u64().unwrap() as usize));
-        let markdown = description.as_ref().map(|text| format!("---\nname: skill\ndescription: {text}\n---")).unwrap_or_else(|| entry["markdown"].as_str().unwrap().to_owned());
+        let description = entry.get("repeatDescription").map(|repeated| {
+            repeated["text"]
+                .as_str()
+                .unwrap()
+                .repeat(repeated["count"].as_u64().unwrap() as usize)
+        });
+        let markdown = description
+            .as_ref()
+            .map(|text| format!("---\nname: skill\ndescription: {text}\n---"))
+            .unwrap_or_else(|| entry["markdown"].as_str().unwrap().to_owned());
         let parsed = parse_skill_frontmatter(&markdown);
         let mut actual = serde_json::json!({"unknown": parsed.unknown});
-        if let Some(name) = parsed.name { actual["name"] = name.into(); }
-        if let Some(description) = parsed.description { actual["description"] = description.into(); }
-        let expected = if entry["expectedRepeat"] == true { serde_json::json!({"name": "skill", "description": description, "unknown": {}}) } else { entry["expected"].clone() };
+        if let Some(name) = parsed.name {
+            actual["name"] = name.into();
+        }
+        if let Some(description) = parsed.description {
+            actual["description"] = description.into();
+        }
+        let expected = if entry["expectedRepeat"] == true {
+            serde_json::json!({"name": "skill", "description": description, "unknown": {}})
+        } else {
+            entry["expected"].clone()
+        };
         assert_eq!(actual, expected, "fixture case {}", entry["id"]);
     }
 }
@@ -81,7 +100,19 @@ fn unquote_scalar(value: &str) -> &str {
 }
 
 fn trim_scalar(value: &str) -> &str {
-    value.trim_matches(|character| matches!(character, '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'))
+    value.trim_matches(|character| {
+        matches!(
+            character,
+            '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+                ..='\u{200a}'
+                    | '\u{2028}'
+                    | '\u{2029}'
+                    | '\u{202f}'
+                    | '\u{205f}'
+                    | '\u{3000}'
+                    | '\u{feff}'
+        )
+    })
 }
 
 pub(crate) fn parse_skill_frontmatter(markdown: &str) -> ParsedFrontmatter {

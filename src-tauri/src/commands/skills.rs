@@ -8,8 +8,8 @@
 mod constants;
 mod discovery;
 mod frontmatter;
-mod import;
-mod state;
+pub(crate) mod import;
+pub(crate) mod state;
 
 use std::path::{Component, Path, PathBuf};
 
@@ -37,11 +37,30 @@ impl SkillsEnv {
             .path()
             .app_local_data_dir()
             .map_err(|_| "skills-data-dir-unavailable".to_string())?;
-        let builtin_root = app_handle
-            .path()
-            .resource_dir()
-            .ok()
-            .map(|dir| dir.join(SKILLS_DIRECTORY));
+        // Tauri's debug resource mirror is incremental: removing a bundled
+        // skill from `resources/skills` does not remove its old copy under
+        // `target/debug/skills`. Read the checkout directly in debug builds
+        // so deleted entries cannot remain visible until a clean build.
+        let builtin_root = if cfg!(debug_assertions) {
+            let source_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("resources")
+                .join(SKILLS_DIRECTORY);
+            if source_root.is_dir() {
+                Some(source_root)
+            } else {
+                app_handle
+                    .path()
+                    .resource_dir()
+                    .ok()
+                    .map(|dir| dir.join(SKILLS_DIRECTORY))
+            }
+        } else {
+            app_handle
+                .path()
+                .resource_dir()
+                .ok()
+                .map(|dir| dir.join(SKILLS_DIRECTORY))
+        };
         let home = app_handle
             .path()
             .home_dir()
@@ -208,7 +227,7 @@ fn cached_global_skill(row: &Value) -> Option<ScannedSkill> {
 /// Rescans builtin, imports and — when the policy is on — every known
 /// external global root, then persists the cache. Rescanning never touches
 /// global roots while the policy is off.
-fn refresh_locked(env: &SkillsEnv, state: &mut SkillsState) {
+pub(crate) fn refresh_locked(env: &SkillsEnv, state: &mut SkillsState) {
     state.discovery.scanned_at = discovery::scan_timestamp();
     if state.policy.external_discovery {
         let mut rows = Vec::new();
@@ -488,7 +507,9 @@ fn reference_path(path: &str) -> Result<&Path, &'static str> {
     }
     if components.clone().next().is_none()
         || components.any(|component| !matches!(component, Component::Normal(_)))
-        || path.split('/').any(|component| matches!(component, "" | "." | ".."))
+        || path
+            .split('/')
+            .any(|component| matches!(component, "" | "." | ".."))
     {
         return Err("invalid-reference-path");
     }
@@ -577,10 +598,11 @@ pub(crate) fn project_skill_read_reference(
     if descriptor["fingerprint"].as_str() != Some(entry_fingerprint.as_str()) {
         return fail("skill-changed");
     }
-    let reference_resource = match super::assistant::PinnedTextResource::prepare(&skill_root, relative) {
-        Ok(resource) => resource,
-        Err(code) => return fail(reference_error(code)),
-    };
+    let reference_resource =
+        match super::assistant::PinnedTextResource::prepare(&skill_root, relative) {
+            Ok(resource) => resource,
+            Err(code) => return fail(reference_error(code)),
+        };
     let bytes = match reference_resource.read(REFERENCE_READ_CAP_BYTES) {
         Ok(bytes) => bytes,
         Err(code) => return fail(reference_error(code)),
@@ -642,6 +664,80 @@ pub(crate) fn project_skill_read_reference(
         "totalLines": lines.len(),
         "nextOffset": if truncated { json!(offset + count) } else { Value::Null },
         "truncated": truncated,
+    })
+}
+
+/// Native-only lookup for the managed skill execution tool (ZP-2026-0158 B):
+/// resolves a visible, ready skill to its canonical directory and registry
+/// fingerprint. The directory stays inside native execution; it never enters
+/// a model-facing result.
+pub(crate) fn authoring_skill_directory(
+    env: &SkillsEnv,
+    suite_id: Option<&str>,
+    skill_id: &str,
+) -> Result<(PathBuf, String), &'static str> {
+    let state = load_state(env);
+    let snapshot = assemble_snapshot(env, &state, suite_id);
+    let row = snapshot["skills"].as_array().and_then(|skills| {
+        skills
+            .iter()
+            .find(|skill| skill["descriptor"]["skillId"].as_str() == Some(skill_id))
+    });
+    let Some(row) = row else {
+        return Err("skill-not-found");
+    };
+    if row["diagnostic"].as_str() != Some("ready") {
+        return Err("skill-not-ready");
+    }
+    let descriptor = &row["descriptor"];
+    let Some(fingerprint) = descriptor["fingerprint"].as_str() else {
+        return Err("skill-not-ready");
+    };
+    let directory = descriptor["directoryPath"].as_str().unwrap_or_default();
+    let root = std::fs::canonicalize(directory).map_err(|_| "skill-unavailable")?;
+    if !root.is_dir() {
+        return Err("skill-unavailable");
+    }
+    Ok((root, fingerprint.to_owned()))
+}
+
+/// Read-only readiness row for the assistant `authoring_check` app tool
+/// (ZP-2026-0158 A): the authoring skill must be discovered in the current
+/// visible snapshot; the fingerprint doubles as the frozen revision handoff.
+/// No directory path or body text enters the result.
+pub(crate) fn project_authoring_skill_readiness(
+    env: &SkillsEnv,
+    suite_id: Option<&str>,
+    skill_id: &str,
+) -> Value {
+    let state = load_state(env);
+    let snapshot = assemble_snapshot(env, &state, suite_id);
+    let skill = snapshot["skills"].as_array().and_then(|skills| {
+        skills
+            .iter()
+            .find(|skill| skill["descriptor"]["skillId"].as_str() == Some(skill_id))
+    });
+    let fingerprint = skill
+        .map(|skill| skill["descriptor"]["fingerprint"].clone())
+        .filter(|fingerprint| fingerprint.is_string())
+        .unwrap_or(Value::Null);
+    let status = match skill {
+        None => "missing",
+        Some(skill) if skill["diagnostic"] == "ready" && !fingerprint.is_null() => "ready",
+        Some(_) => "not-ready",
+    };
+    // The revision is only pinned for a ready skill; other states never
+    // advertise a fingerprint.
+    let fingerprint = if status == "ready" {
+        fingerprint
+    } else {
+        Value::Null
+    };
+    json!({
+        "phase": "skill",
+        "status": status,
+        "skillId": skill_id,
+        "fingerprint": fingerprint,
     })
 }
 

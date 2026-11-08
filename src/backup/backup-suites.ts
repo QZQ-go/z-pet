@@ -28,18 +28,22 @@ function suiteContent(suite: PetSuite): string {
   return stableJson(createPortableSuite({ ...suite, appearanceSources: resolveSuiteAppearanceSources(suite) }));
 }
 
-export function getBackupSuites(preferences: PetPreferences): PetSuite[] {
+export function getBackupSuites(preferences: PetPreferences, memorySuiteIds: ReadonlySet<string> = new Set()): PetSuite[] {
   return preferences.suiteLibrary.suites.filter((suite) => {
+    if (memorySuiteIds.has(suite.id)) return true;
     const defaults = templatePreferences(suite);
     return !defaults || suiteContent(suite) !== suiteContent(defaults.suiteLibrary.suites[0]);
   });
 }
 
 /** Old backups included stock pets. Skip exact stock packages without rewriting authenticated bytes. */
-export async function findBundledDefaultSuites(bundles: readonly PetSuitePackageBundle[]): Promise<Set<number>> {
+export async function findBundledDefaultSuites(
+  bundles: readonly PetSuitePackageBundle[], memorySuiteIndices: ReadonlySet<number> = new Set(),
+): Promise<Set<number>> {
   const skipped = new Set<number>();
   const expected = new Map<string, string>();
   for (const [index, bundle] of bundles.entries()) {
+    if (memorySuiteIndices.has(index)) continue;
     const source = bundle.manifest.suite.provenance;
     if (source?.type !== "template-seeded" || Object.keys(bundle.assets).length || bundle.preview) continue;
     const defaults = templatePreferences({ id: DEFAULT_PET_SUITE_ID, provenance: source });

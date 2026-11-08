@@ -19,7 +19,8 @@ import {
 } from "./action-editor";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import { formatDuration } from "./rendering";
-import { updateActiveSuite } from "../state/pet-preferences-service-state";
+import { syncSelectMenuFromSelect } from "./select-menu";
+import { updateSuiteById } from "../state/pet-preferences-service-state";
 
 export function syncActionEditorActionGroupPanel({
   root,
@@ -111,6 +112,13 @@ export function syncActionEditorActionGroupPanel({
 
   if (actionTemplateSelect) {
     actionTemplateSelect.value = selectedAppliedActionId ?? "";
+    // 代理值由提交结果回写，可见的共享菜单 trigger 需要同步同一状态。
+    syncSelectMenuFromSelect({
+      menu: root.querySelector<HTMLElement>(
+        `[data-action-editor-action-template-menu="${actionGroupId}"]`,
+      ),
+      select: actionTemplateSelect,
+    });
   }
 
   if (templatePlaybackOutput) {
@@ -164,7 +172,7 @@ export function createPersistCreatedActionGroup({
           if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
             throw new PetPreferencesMutationConflictError("target-suite-missing");
           }
-          return updateActiveSuite(current, {
+          return updateSuiteById(current, targetSuiteId, {
             createdActionGroups: nextCreatedActionGroups,
           });
         },

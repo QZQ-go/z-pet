@@ -8,7 +8,7 @@ import { createSystemGalleryItems } from "./panels";
 import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { BUNDLED_SYSTEM_GALLERY_ITEMS } from "../asset-store/pet-bundled-assets";
-import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../playground/pet-playground-action-orchestration-workflow-demo";
+import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../playground/pet-action-workflow-events";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import { PREFERENCES_SANDBOX_STORAGE_KEY } from "../state/pet-preferences-sandbox-keys";
 import {
@@ -142,7 +142,7 @@ describe("action-editor-panel", () => {
     expect(button).not.toBeNull();
     if (!manager) expect(decodeURIComponent(button?.querySelector("img")?.getAttribute("src") ?? "")).toBe(decodeURIComponent(chosen.src));
     button?.click();
-    await flushMicrotasks(12);
+    await flushMicrotasks(32);
     const saved = readSandboxPreferences(storage);
     const pool = getActionGroupMaterialPool(saved, "rest-phone");
     expect(pool?.materialRefs).toEqual([{ assetRef: { type: "user", assetId }, enabled: true, label: membership ? "鲸鱼娘开心" : "expression-happy" }]);
@@ -198,7 +198,11 @@ describe("action-editor-panel", () => {
       ),
     });
     await seedSandboxPreferences(storage, customizedPreferences);
-    await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+    await mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+      bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
+    });
     openBlueprintMaterialPool(root, "rest-phone");
     expect(root.querySelectorAll("[data-action-editor-material-item]")).toHaveLength(1);
     expect(root.querySelector("[data-action-editor-material-back]")).toBeNull();
@@ -233,11 +237,72 @@ describe("action-editor-panel", () => {
     expect(root.querySelector("[data-action-editor-material-pool-menu]")?.hasAttribute("hidden")).toBe(true);
     expect(toastControllerShowMock).toHaveBeenLastCalledWith({
       title: "已恢复默认素材",
-      message: "手机动作组",
+      message: "玩手机",
       tone: "success",
     });
     root.querySelector<HTMLButtonElement>('[data-console-target="blueprint"]')?.click();
     expect(root.querySelector("[data-action-workflow-blueprint-root]")).not.toBeNull();
+  });
+
+  it("previews a pool material at full size and restores focus when the preview closes", async () => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
+    document.body.append(root);
+    await mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+      bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
+    });
+    openBlueprintMaterialPool(root, "rest-phone");
+    await flushMicrotasks(12);
+
+    const opener = root.querySelector<HTMLButtonElement>(
+      "[data-action-editor-material-preview-open]",
+    );
+    const preview = root.querySelector<HTMLElement>(
+      "[data-action-editor-material-preview]",
+    );
+    const image = preview?.querySelector<HTMLImageElement>(
+      "[data-action-editor-material-preview-image]",
+    );
+    const label = preview?.querySelector<HTMLElement>(
+      "[data-action-editor-material-preview-label]",
+    );
+    const close = preview?.querySelector<HTMLElement>(
+      "[data-action-editor-material-preview-dismiss]",
+    );
+
+    expect(opener?.tagName).toBe("BUTTON");
+    expect(opener?.getAttribute("aria-label")).toContain("预览");
+    expect(preview?.hidden).toBe(true);
+    expect(root.isConnected).toBe(true);
+    expect(preview?.isConnected).toBe(true);
+
+    opener?.focus();
+    opener?.click();
+    expect(preview?.isConnected).toBe(true);
+    expect(preview?.hidden).toBe(false);
+    expect(image?.getAttribute("src")).toBe(
+      opener?.dataset.actionEditorMaterialPreviewSrc,
+    );
+    expect(label?.textContent).toBe(
+      opener?.dataset.actionEditorMaterialPreviewLabel,
+    );
+    expect(document.activeElement).toBe(close);
+
+    close?.click();
+    expect(preview?.hidden).toBe(true);
+    expect(document.activeElement).toBe(opener);
+
+    opener?.click();
+    expect(preview?.hidden).toBe(false);
+    opener?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    expect(preview?.hidden).toBe(true);
+    expect(document.activeElement).toBe(opener);
+    expect(root.querySelector('[data-action-editor-material-manager="rest-phone"]')).not.toBeNull();
   });
 
   it("keeps the current pool and menu when restoring materials cannot be saved", async () => {
@@ -326,6 +391,7 @@ describe("action-editor-panel", () => {
     await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
+      bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
     });
 
     openRestPhoneActionEditorPicker(root);
@@ -423,7 +489,7 @@ describe("action-editor-panel", () => {
       )
       ?.click();
 
-    expect(root.textContent).toContain("当前模板：强力回弹歪头");
+    expect(root.textContent).toContain("当前模板：强力回弹");
   });
 
   it("closes the actionEditor picker secondary window without leaving the assets list", async () => {
@@ -484,6 +550,7 @@ describe("action-editor-panel", () => {
     await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
+      bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
     });
 
     openActionEditorAssetsPanel(root);
@@ -494,12 +561,12 @@ describe("action-editor-panel", () => {
       if (!action) {
         const availableActions = Array.from(
           root.querySelectorAll<HTMLButtonElement>(
-            "[data-action-editor-material-add]",
+            "[data-action-editor-material-add], [data-action-editor-picker-item], [data-action-editor-add-material]",
           ),
         )
           .map(
             (candidate) =>
-              `${candidate.dataset.actionEditorMaterialAdd}:${candidate.dataset.actionEditorMaterialCatalogItem}`,
+              `${candidate.dataset.actionEditorMaterialAdd ?? candidate.dataset.actionEditorPickerItem ?? candidate.dataset.actionEditorAddMaterial}:${candidate.dataset.actionEditorMaterialCatalogItem ?? ""}`,
           )
           .join(", ");
         throw new Error(
@@ -516,12 +583,10 @@ describe("action-editor-panel", () => {
       )
       ?.click();
     clickMaterialAction('[data-action-editor-picker-item="gallery-2"]');
-    getActionEditorActionCard(root, "rest-phone")
-      .querySelector<HTMLButtonElement>(
-        '[data-action-editor-add-material="rest-phone"]',
-      )
-      ?.click();
-    clickMaterialAction('[data-action-editor-picker-item="rest-phone"]');
+    await flushMicrotasks(32);
+    root.querySelector<HTMLButtonElement>("[data-action-editor-picker-close]")?.click();
+    openBlueprintMaterialPool(root, "rest-phone");
+    clickMaterialAction('[data-action-editor-material-add="rest-phone"][data-action-editor-material-catalog-item="bundled-xiaoz-rest-phone-2"]');
 
     await flushMicrotasks(12);
     let preferences = readSandboxPreferences(storage);
@@ -560,6 +625,9 @@ describe("action-editor-panel", () => {
       materialRefs: restPhonePool?.materialRefs,
     });
 
+    root.querySelector<HTMLElement>("[data-action-editor-material-back]")?.click();
+    await flushMicrotasks(12);
+    openActionEditorAssetsPanel(root);
     const restPhoneCard = getActionEditorActionCard(root, "rest-phone");
 
     restPhoneCard.click();
@@ -662,6 +730,70 @@ describe("action-editor-panel", () => {
       message: "user:user:gallery-2",
       tone: "success",
     });
+
+    expect(root.querySelectorAll("[data-action-editor-material-item]")).toHaveLength(3);
+    expect(
+      root.querySelector('[data-action-editor-material-count="rest-phone"]')?.textContent,
+    ).toBe("3 张素材");
+  });
+
+  it("updates the material manager immediately when adding and removing a catalog item", async () => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
+
+    await seedSandboxPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      galleryItems: [
+        {
+          id: "gallery-1",
+          assetId: "user:gallery-1",
+          name: "Quiet idle",
+          originalImageName: "quiet-idle.png",
+          userImageName: "",
+          src: "data:image/png;base64,gallery-idle",
+        },
+      ],
+      dividerPercent: 50,
+    });
+
+    await mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    openBlueprintMaterialPool(root, "rest-phone");
+
+    const addAction = root.querySelector<HTMLButtonElement>(
+      '[data-action-editor-material-add="rest-phone"][data-action-editor-material-catalog-item="gallery-1"]',
+    );
+    expect(addAction).not.toBeNull();
+    addAction?.click();
+    await flushMicrotasks(12);
+
+    expect(
+      root.querySelector('[data-action-editor-material-item="user:user:gallery-1"]'),
+    ).not.toBeNull();
+    expect(
+      root.querySelector('[data-action-editor-material-count="rest-phone"]')?.textContent,
+    ).toBe("4 张素材");
+
+    const removeAction = root.querySelector<HTMLButtonElement>(
+      '[data-action-editor-material-remove="rest-phone"][data-action-editor-material-ref="user:user:gallery-1"]',
+    );
+    expect(removeAction).not.toBeNull();
+    removeAction?.click();
+    await flushMicrotasks(12);
+
+    expect(
+      root.querySelector('[data-action-editor-material-item="user:user:gallery-1"]'),
+    ).toBeNull();
+    expect(
+      root.querySelector('[data-action-editor-material-count="rest-phone"]')?.textContent,
+    ).toBe("3 张素材");
   });
 
   it("keeps the advanced editor free of material switching controls", async () => {
@@ -673,7 +805,7 @@ describe("action-editor-panel", () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
-        "rest-phone": "/rest-phone.webp",
+        "free-activity": "/rest-phone.webp",
       },
       actionEditorActionGroupSettings: {},
       actionGroupMaterialPools: [
@@ -756,7 +888,7 @@ describe("action-editor-panel", () => {
     await flushMicrotasks(12);
     const preferences = readSandboxPreferences(storage);
 
-    expect(preferences.appearanceSources["rest-phone"]).toBe("/rest-phone.webp");
+    expect(preferences.appearanceSources["free-activity"]).toBe("/rest-phone.webp");
     expect(getActionGroupMaterialPool(preferences, "rest-phone")).toMatchObject({
       actionGroupId: "rest-phone",
       coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
@@ -975,7 +1107,7 @@ describe("action-editor-panel", () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
-        "rest-phone": "/rest-phone.webp",
+        "free-activity": "/rest-phone.webp",
       },
       actionEditorActionGroupSettings: {},
       galleryItems: [
@@ -1044,7 +1176,7 @@ describe("action-editor-panel", () => {
       root.querySelector("[data-action-editor-picker-feedback]"),
     ).toBeNull();
     expect(pickerDialog?.textContent).toContain("Action Material");
-    expect(pickerDialog?.textContent).toContain("手机动作组");
+    expect(pickerDialog?.textContent).toContain("玩手机");
     expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
     expect(
       root.querySelector('[data-action-editor-picker-modal="rest-phone"]'),
@@ -1061,7 +1193,7 @@ describe("action-editor-panel", () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
-        "rest-phone": "/rest-phone.webp",
+        "free-activity": "/rest-phone.webp",
       },
       actionEditorActionGroupSettings: {},
       galleryItems: [
@@ -1136,7 +1268,7 @@ describe("action-editor-panel", () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
-        "rest-phone": "data:image/png;base64,gallery-idle",
+        "free-activity": "data:image/png;base64,gallery-idle",
       },
       actionEditorActionGroupSettings: {},
       galleryItems: [
@@ -1210,7 +1342,7 @@ describe("action-editor-panel", () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
-        "rest-phone": "data:image/png;base64,gallery-idle",
+        "free-activity": "data:image/png;base64,gallery-idle",
       },
       actionEditorActionGroupSettings: {},
       galleryItems: [
@@ -1296,7 +1428,7 @@ describe("action-editor-panel", () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
-        "rest-phone": "/rest-phone.webp",
+        "free-activity": "/rest-phone.webp",
       },
       actionEditorActionGroupSettings: {},
       galleryItems: [
@@ -1365,7 +1497,7 @@ describe("action-editor-panel", () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
-        "rest-phone": "data:image/png;base64,gallery-idle",
+        "free-activity": "data:image/png;base64,gallery-idle",
       },
       actionEditorActionGroupSettings: {},
       galleryItems: [
@@ -1434,7 +1566,7 @@ describe("action-editor-panel", () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
-        "rest-phone": "/rest-phone.webp",
+        "free-activity": "/rest-phone.webp",
       },
       actionEditorActionGroupSettings: {},
       galleryItems: [
@@ -1477,7 +1609,7 @@ describe("action-editor-panel", () => {
 
     await flushMicrotasks(12);
     const preferences = readSandboxPreferences(storage);
-    expect(preferences.appearanceSources["rest-phone"]).toBe("/rest-phone.webp");
+    expect(preferences.appearanceSources["free-activity"]).toBe("/rest-phone.webp");
     expect(getActionGroupMaterialPool(preferences, "rest-phone")).toMatchObject({
       actionGroupId: "rest-phone",
       coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
@@ -1544,7 +1676,7 @@ describe("action-editor-panel", () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
-        "rest-phone": "/rest-phone.webp",
+        "free-activity": "/rest-phone.webp",
       },
       actionEditorActionGroupSettings: {},
       dividerPercent: 50,
@@ -1630,7 +1762,7 @@ describe("action-editor-panel", () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
-        "rest-phone": "/rest-phone.webp",
+        "free-activity": "/rest-phone.webp",
       },
       actionEditorActionGroupSettings: {},
       galleryItems: [
@@ -1684,8 +1816,8 @@ describe("action-editor-panel", () => {
     item.click();
 
     await flushMicrotasks(12);
-    expect(readSandboxPreferences(storage).appearanceSources["rest-phone"]).toBe(
-      before.appearanceSources["rest-phone"],
+    expect(readSandboxPreferences(storage).appearanceSources["free-activity"]).toBe(
+      before.appearanceSources["free-activity"],
     );
     expect(root.querySelector("[data-action-editor-picker]")).not.toBeNull();
     expect(
@@ -1795,10 +1927,10 @@ describe("action-editor-panel", () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
-        "rest-phone": "/rest-phone.webp",
+        "free-activity": "/rest-phone.webp",
       },
       actionEditorActionGroupSettings: {
-        "rest-phone": {
+        "free-activity": {
           durationMs: 6500,
           selectedAppliedActionId: null,
         },

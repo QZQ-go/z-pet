@@ -1,6 +1,6 @@
 ---
 name: z-pet-doc-routing
-description: Route z-pet code, documentation, architecture, product, design, runtime, asset, AI, Tauri, or development tasks to the right repository documents before implementation. Use when working in /Users/qzq/Project/z-pet and deciding which docs or code areas to inspect before making changes.
+description: Route z-pet code, documentation, architecture, product, design, runtime, asset, AI, Tauri, or development tasks to the right repository documents before implementation. Use when working in this z-pet repository and deciding which docs or code areas to inspect before making changes.
 ---
 
 # Z-Pet Doc Routing
@@ -13,6 +13,8 @@ Read `docs/README.md` before code work, as required by `AGENTS.md`. If the task 
 
 ## Routing
 
+- Pet production or its shared authoring workflow: read [zpet-character-production](../zpet-character-production/SKILL.md). Maintain the shared core there; the app and personal environments use the same `zpet-character-production` identity and generated copies. The application copy is `src-tauri/resources/skills/zpet-character-production/`; host adaptation does not create a second skill. Project layout comes from [the authoring project specification](../../../docs/product/桌宠创作工程规范.md). For changes to style or character-context guidance, follow [production method maintenance](../../../docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md#制作方法维护) and edit the same core directly.
+
 - Architecture or code boundaries: read the matching `docs/architecture/**` document; use `docs/architecture/INDEX.md` when locating it or checking status naming rules.
 - Product behavior or user capability: read the matching product document; use `docs/product/INDEX.md` when locating it.
 - Visual design, layout, interaction, or UI governance: use `$z-pet-ui-workflow`.
@@ -22,6 +24,7 @@ Read `docs/README.md` before code work, as required by `AGENTS.md`. If the task 
 - Event trail / audit: read `docs/records/` (append-only ledger, renamed from `docs/logs/` on 2026-09-09; conclusions must be distilled into KB-side docs, records are not a source of truth).
 - Draft ideas: treat `docs/draft/` as uncommitted collaboration notes until promoted to product, architecture, design docs, or a `docs/tasks/` task.
 - Troubleshooting history: use `docs/learning/` for clues, then verify against current code and architecture docs.
+- Release, updater, or release-infrastructure work: read `docs/ops/release-checklist.md` for the release gate and `docs/ops/update-test-channel.md` for the controlled update channels. These are runbooks and gates, not product specs; the update source list lives in `src-tauri/tauri.conf.json`.
 - Legacy task history: `docs/development/` and `docs/issue/` are frozen migration-era archives (pre 2026-09-04); do not add new task bodies there — create tasks under `docs/tasks/` instead.
 
 ## Default Search Hygiene

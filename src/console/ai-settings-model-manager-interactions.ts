@@ -58,6 +58,7 @@ export function createAiSettingsModelManagerController({
 		const nextModel: AiConnectionModel = {
 			id: trimmedModelId,
 			enabled: true,
+			added: metadata.added ?? metadata.enabled !== false,
 			source: metadata.source ?? "manual",
 			...metadata,
 		};
@@ -70,7 +71,7 @@ export function createAiSettingsModelManagerController({
 						? {
 								...existingModel,
 								...nextModel,
-								enabled: existingModel.enabled || nextModel.enabled,
+								added: metadata.added ?? existingModel.added ?? nextModel.enabled,
 								source:
 									nextModel.source === "legacy" &&
 									existingModel.source !== "legacy"
@@ -89,7 +90,7 @@ export function createAiSettingsModelManagerController({
 	const disableModelMetadata = (modelId: string): void => {
 		setModelMetadata(
 			getModelMetadata().map((model) =>
-				model.id === modelId ? { ...model, enabled: false } : model,
+				model.id === modelId ? { ...model, enabled: false, added: false } : model,
 			),
 		);
 	};
@@ -101,15 +102,14 @@ export function createAiSettingsModelManagerController({
 			return;
 		}
 
-		ensureModelMetadata(trimmedModelId, {
-			enabled: true,
-			source: "manual",
-			apiFormat: isAiApiFormat(apiFormat) ? apiFormat : undefined,
-		});
+		const format = isAiApiFormat(apiFormat) ? apiFormat : undefined;
+		if (getModelMetadata().some((model) => model.id === trimmedModelId)) {
+			setModelMetadata(getModelMetadata().map((model) => model.id === trimmedModelId ? { ...model, apiFormat: format } : model));
+		} else ensureModelMetadata(trimmedModelId, { apiFormat: format });
 	};
 
 	const addDraftModels = (rawValue: string): boolean => {
-		const incomingModelIds = parseAiModelListInput(rawValue);
+		const incomingModelIds = parseAiModelListInput(rawValue).filter((id) => !getModelMetadata().some((model) => model.id === id && (model.added ?? model.enabled)));
 		const modelInput = getModelInput();
 
 		if (!incomingModelIds.length || !modelInput) {
@@ -122,7 +122,7 @@ export function createAiSettingsModelManagerController({
 			if (!nextModelItems.includes(modelId)) {
 				nextModelItems.push(modelId);
 			}
-			ensureModelMetadata(modelId, { source: "manual", enabled: true });
+			ensureModelMetadata(modelId, { source: "manual", enabled: true, added: true });
 		});
 
 		if (!modelInput.value.trim()) {
@@ -150,7 +150,7 @@ export function createAiSettingsModelManagerController({
 				? getModelItems()
 				: [...getModelItems(), modelId];
 			setModelItems(nextModelItems);
-			ensureModelMetadata(modelId, { source, enabled: true });
+			ensureModelMetadata(modelId, { source, enabled: true, added: true });
 
 			if (!modelInput.value.trim()) {
 				modelInput.value = modelId;
@@ -160,7 +160,7 @@ export function createAiSettingsModelManagerController({
 			return true;
 		}
 
-		if (!getModelItems().includes(modelId) || getModelItems().length <= 1) {
+		if (!getModelItems().includes(modelId)) {
 			return false;
 		}
 
@@ -196,7 +196,7 @@ export function createAiSettingsModelManagerController({
 		if (!getModelItems().includes(trimmedModelId)) {
 			setModelItems([...getModelItems(), trimmedModelId]);
 		}
-		ensureModelMetadata(trimmedModelId, { source, enabled: true });
+		ensureModelMetadata(trimmedModelId, { source, enabled: true, added: true });
 		modelInput.value = trimmedModelId;
 		updateFormDraft();
 		return true;

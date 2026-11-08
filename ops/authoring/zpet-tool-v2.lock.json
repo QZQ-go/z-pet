@@ -1,0 +1,35 @@
+{
+  "format": "z-pet-vendored-authoring-component",
+  "version": 1,
+  "name": "zpet-v2-assembler",
+  "componentVersion": "0.3.0",
+  "sourceRepository": "QZQ/z-pet-tool",
+  "sourceCommit": "a61c90105a6289315da131737739bce9c1d432e3",
+  "sourceDecision": "Same-maintainer-owned code; user confirmed continued integration on 2026-11-04.",
+  "files": [
+    {
+      "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/__init__.py",
+      "path": "python/bgremove/__init__.py",
+      "bytes": 49,
+      "sha256": "f4815f4ef14c4eed66b7f4dd26f33fbd9026345fe9a07652bc3cfe00f662a697"
+    },
+    {
+      "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/zpet.py",
+      "path": "python/bgremove/zpet.py",
+      "bytes": 35647,
+      "sha256": "cac7161211e5bd4f53cd67fea9026d6dc7dc56087dc86cec55d99973b7280c8f"
+    },
+    {
+      "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/zpet_v2.py",
+      "path": "python/bgremove/zpet_v2.py",
+      "bytes": 62693,
+      "sha256": "47de8331cfd544f47429ff5979f526ca35859515c5b74a7eff56c6518af609d4"
+    },
+    {
+      "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/contracts/hatch-interaction-profile.v2.json",
+      "path": "python/bgremove/contracts/hatch-interaction-profile.v2.json",
+      "bytes": 1116,
+      "sha256": "42f65dbb4989a4e6d7db0fb0756b9cd73e08c4e589858f950a59ad38838433b2"
+    }
+  ]
+}

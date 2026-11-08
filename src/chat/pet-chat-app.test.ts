@@ -8,21 +8,19 @@ import { loadPetPreferences } from "../state/pet-preferences";
 import type { ChatAttachmentStorageDriver, ChatAttachmentWriteInput } from "./chat-attachment-storage";
 import { createMemoryConversationStore } from "./conversation-memory-store";
 import { createConversationStoreFromPetChatHistoryStore } from "./conversation-history-store-adapter";
-import type { ConversationStore } from "./conversation-store";
+import type { ConversationStore, MessageSearchResult } from "./conversation-store";
 import type { ConversationTitleGenerator } from "./conversation-title-generator";
 import { createAiChatTraceStore } from "./pet-chat-observability";
 import { mountPetChatApp, type PetChatResponderInput } from "./pet-chat-app";
 import { createMemoryPetChatHistoryStore } from "./pet-chat-history-store";
 import { PET_CHAT_COMPANION_STAGE_READY_EVENT, PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT } from "../shell/pet-chat-handoff";
+import { createTrackedMountRegistry } from "../test-mount-registry";
 
 function createTestAppearance() {
 	return createDefaultPetAppearanceConfig({
 		idle: "/pet-idle.webp",
 		working: "/pet-working.webp",
-		"rest-phone": "/pet-rest-phone.webp",
-		"rest-tiptoe": "/pet-rest-tiptoe.webp",
-		"rest-popsicle": "/pet-rest-popsicle.webp",
-		"rest-looking": "/pet-rest-looking.webp",
+		"free-activity": "/pet-rest-phone.webp",
 		"feedback-head-pat": "/pet-feedback-head-pat.webp",
 		"feedback-shy": "/pet-feedback-shy.webp",
 		"feedback-phone-call": "/pet-feedback-phone-call.webp",
@@ -230,6 +228,86 @@ function createMemoryChatAttachmentStorageDriver(): ChatAttachmentStorageDriver 
 	};
 }
 
+function createDeferredSessionSearchFixture(): {
+	store: ReturnType<typeof createMemoryConversationStore>;
+	pendingResolvers: Array<(results: MessageSearchResult[]) => void>;
+	result: MessageSearchResult;
+} {
+	const store = createMemoryConversationStore({
+		activeSessionId: "session-1",
+		sessions: [
+			{
+				id: "session-1",
+				title: "当前会话",
+				titleSource: "user-renamed",
+				createdAt: "2026-04-30T10:00:00.000Z",
+				updatedAt: "2026-04-30T10:01:00.000Z",
+				currentMessageId: "message-1",
+				messages: [{
+					id: "message-1",
+					sessionId: "session-1",
+					role: "user",
+					content: "当前正文",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					includeInAiHistory: true,
+				}],
+			},
+			{
+				id: "session-2",
+				title: "搜索结果会话",
+				titleSource: "user-renamed",
+				createdAt: "2026-04-30T09:00:00.000Z",
+				updatedAt: "2026-04-30T09:01:00.000Z",
+				currentMessageId: "message-2",
+				messages: [{
+					id: "message-2",
+					sessionId: "session-2",
+					role: "user",
+					content: "工作结果正文",
+					createdAt: "2026-04-30T09:00:00.000Z",
+					includeInAiHistory: true,
+				}],
+			},
+		],
+	});
+	const pendingResolvers: Array<(results: MessageSearchResult[]) => void> = [];
+	vi.spyOn(store, "searchMessages").mockImplementation(() => new Promise((resolve) => {
+		pendingResolvers.push(resolve);
+	}));
+
+	return {
+		store,
+		pendingResolvers,
+		result: {
+			sessionId: "session-2",
+			sessionTitle: "搜索结果会话",
+			message: {
+				id: "message-2",
+				sessionId: "session-2",
+				role: "user",
+				content: "工作结果正文",
+				createdAt: "2026-04-30T09:00:00.000Z",
+				includeInAiHistory: true,
+			},
+		},
+	};
+}
+
+const chatMounts = createTrackedMountRegistry();
+
+/**
+ * 登记式 mount 包装（ZP-2026-0160）：登记每次 mount 的 dispose，afterEach 兜底
+ * 逆序释放；返回的控制器保持原接口，手动 dispose 后不会重复清理。
+ */
+function mountChatApp(
+	root: HTMLElement,
+	options?: Parameters<typeof mountPetChatApp>[1],
+) {
+	const controller = mountPetChatApp(root, options);
+	const dispose = chatMounts.track(() => controller.dispose());
+	return { ...controller, dispose };
+}
+
 describe("pet-chat-app", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -238,6 +316,9 @@ describe("pet-chat-app", () => {
 	});
 
 	afterEach(() => {
+		// ZP-2026-0160：先逆序释放本用例登记的全部 mount 实例，再恢复 timers/globals；
+		// 手动 dispose 过的实例不会重复执行清理。
+		chatMounts.releaseAll();
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
 		document.body.replaceChildren();
@@ -246,7 +327,7 @@ describe("pet-chat-app", () => {
 	it("renders the frontend-only chat shell with an empty new conversation", () => {
 		const root = document.createElement("div");
 
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 			expect(root.querySelector(".pet-chat-shell")).not.toBeNull();
 			expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-layout-variant")).toBe("rail-stage");
@@ -265,9 +346,10 @@ describe("pet-chat-app", () => {
 		);
 		expect(root.querySelector(".pet-chat-intro")).toBeNull();
 		expect(root.querySelector("[data-chat-header-summary]")).toBeNull();
-		expect(root.querySelector("[data-chat-composer] [data-chat-preview-mode]")?.textContent).toBe(
-			"本地模拟 · 未连接 AI",
-		);
+		expect(root.querySelector("[data-chat-composer] [data-chat-preview-mode]")).toBeNull();
+		expect(root.querySelector("[data-chat-composer-surface] [data-assistant-capability]")).toBeNull();
+		expect(root.querySelector("[data-chat-composer] [data-chat-context-budget-slot]")).toBeNull();
+		expect(root.querySelector("[data-chat-model-label]")?.textContent).toBe("本地模拟 · 未连接 AI");
 		expect(root.querySelector("[data-chat-status]")).toBeNull();
 		expect(root.querySelector("[data-chat-runtime-status]")).toBeNull();
 		expect(
@@ -343,11 +425,168 @@ describe("pet-chat-app", () => {
 	it("shows required AI configuration beside the composer without advertising local preview", () => {
 		const root = document.createElement("div");
 
-		mountPetChatApp(root, { requireAiConfiguration: true });
+		mountChatApp(root, { requireAiConfiguration: true });
 
 		expect(root.querySelector("[data-chat-composer] [data-chat-readiness]")).not.toBeNull();
 		expect(root.querySelector("[data-chat-configure-ai]")).not.toBeNull();
 		expect(root.querySelector("[data-chat-preview-mode]")).toBeNull();
+		expect(root.querySelector("[data-chat-model-label]")?.textContent).toBe("选择模型");
+	});
+
+	it("grows the composer with its content instead of drawing a native resize grip", () => {
+		const root = document.createElement("div");
+		mountChatApp(root, { aiSettingsStore: createMemoryAiSettingsStore(), conversationStore: createMemoryConversationStore() });
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const messages = root.querySelector<HTMLElement>("[data-chat-messages]");
+
+		if (!input || !messages) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		// jsdom 不做布局：用固定 scrollHeight 模拟内容高度，验证自增高、回落与底部跟随。
+		Object.defineProperties(messages, {
+			scrollHeight: { configurable: true, value: 1000 },
+			clientHeight: { configurable: true, value: 200 },
+		});
+
+		messages.scrollTop = 800;
+		Object.defineProperty(input, "scrollHeight", { configurable: true, value: 96 });
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(input.style.height).toBe("96px");
+		// 贴在底部时，输入框增高不能把最新一条顶出视口。
+		expect(messages.scrollTop).toBe(1000);
+
+		// 回看历史时不抢用户的阅读位置。
+		messages.scrollTop = 100;
+		Object.defineProperty(input, "scrollHeight", { configurable: true, value: 0 });
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(input.style.height).toBe("auto");
+		expect(messages.scrollTop).toBe(100);
+	});
+
+	it("shows only the readiness block while sending is blocked and restores the attachment error after recovery", async () => {
+		const root = document.createElement("div");
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		mountChatApp(root, { aiSettingsStore, conversationStore: createMemoryConversationStore() });
+
+		await selectChatAttachment(root, [new File(["blocked"], "blocked.png", { type: "image/png" })]);
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "图片草稿不能丢";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+
+		expect(root.querySelector("[data-chat-readiness]")?.textContent).toContain("尚未配置");
+		expect(root.querySelector("[data-chat-attachment-notice]")).toBeNull();
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("blocked.png");
+
+		aiSettingsStore.saveConfiguration({ providerId: "openai", modelId: "text-only-model" });
+
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-readiness]")).toBeNull());
+		expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("当前模型还不能看图");
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("blocked.png");
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("图片草稿不能丢");
+		expect(root.querySelector<HTMLButtonElement>("[data-chat-send]")?.disabled).toBe(true);
+	});
+
+	it("lets a text-only model send attachments once the image-understanding purpose is configured (ZP-2026-0159 D)", async () => {
+		const root = document.createElement("div");
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		mountPetChatApp(root, { aiSettingsStore, conversationStore: createMemoryConversationStore() });
+
+		await selectChatAttachment(root, [new File(["delegated"], "delegated.png", { type: "image/png" })]);
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "帮我看看这张图";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+
+		const configuration = aiSettingsStore.saveConfiguration({
+			providerId: "openai",
+			modelId: "text-only-model",
+			models: [
+				{ id: "text-only-model", enabled: true, source: "manual" as const },
+				{ id: "vision-model", enabled: true, source: "manual" as const, supportsVision: true },
+			],
+		});
+
+		aiSettingsStore.setDefaultChatModel({ configurationId: configuration.id, modelId: "text-only-model" });
+
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-readiness]")).toBeNull());
+		// Still blocked without the purpose: the draft and its reason stay.
+		expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("当前模型还不能看图");
+		expect(send.disabled).toBe(true);
+
+		aiSettingsStore.setImageUnderstandingModel({ configurationId: configuration.id, modelId: "vision-model" });
+
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("图像理解模型分析"));
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("delegated.png");
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("帮我看看这张图");
+		await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>("[data-chat-send]")?.disabled).toBe(false));
+	});
+
+	it("keeps the demo identity ahead of session and host model labels", () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore({
+			activeSessionId: "session-1",
+			sessions: [{
+				id: "session-1",
+				title: "演示会话",
+				titleSource: "user-renamed",
+				createdAt: "2026-05-01T09:00:00.000Z",
+				updatedAt: "2026-05-01T09:00:00.000Z",
+				currentMessageId: "message-1",
+				modelSelection: { configurationId: "saved", modelId: "session-model" },
+				messages: [{
+					id: "message-1",
+					sessionId: "session-1",
+					role: "assistant",
+					content: "先试试看。",
+					createdAt: "2026-05-01T09:00:00.000Z",
+					includeInAiHistory: true,
+				}],
+			}],
+		});
+
+		mountChatApp(root, { demoMode: true, modelLabel: "宿主标签", conversationStore });
+
+		expect(root.querySelector("[data-chat-model-label]")?.textContent).toBe("演示模式 · 本地离线");
+	});
+
+	it("keeps the browser local simulation identity ahead of session and host model labels", () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore({
+			activeSessionId: "session-1",
+			sessions: [{
+				id: "session-1",
+				title: "本地会话",
+				titleSource: "user-renamed",
+				createdAt: "2026-05-01T09:00:00.000Z",
+				updatedAt: "2026-05-01T09:00:00.000Z",
+				currentMessageId: "message-1",
+				modelSelection: { configurationId: "saved", modelId: "session-model" },
+				messages: [{
+					id: "message-1",
+					sessionId: "session-1",
+					role: "assistant",
+					content: "先试试看。",
+					createdAt: "2026-05-01T09:00:00.000Z",
+					includeInAiHistory: true,
+				}],
+			}],
+		});
+
+		mountChatApp(root, { modelLabel: "宿主标签", conversationStore });
+
+		expect(root.querySelector("[data-chat-model-label]")?.textContent).toBe("本地模拟 · 未连接 AI");
 	});
 
 	it("shows connection names while keeping endpoint and credentials out of the composer", () => {
@@ -364,7 +603,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			aiSettingsStore,
 			createResponder: async () => () => streamEvents([]),
 		});
@@ -389,7 +628,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			aiSettingsStore,
 			createResponder: async () => () => streamEvents([]),
 		});
@@ -432,7 +671,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			companionIdentity: {
 				name: "阿桃",
@@ -476,7 +715,7 @@ describe("pet-chat-app", () => {
 				},
 			],
 		});
-		const controller = mountPetChatApp(root, {
+		const controller = mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			companionIdentity: {
 				name: "阿桃",
@@ -512,7 +751,7 @@ describe("pet-chat-app", () => {
 
 	it("starts a fresh session when the companion suite changes", () => {
 		const root = document.createElement("div");
-		const controller = mountPetChatApp(root, {
+		const controller = mountChatApp(root, {
 			companionIdentity: { name: "A", suiteId: "suite-a" },
 		});
 
@@ -523,8 +762,8 @@ describe("pet-chat-app", () => {
 		const sessionIds = [...root.querySelectorAll<HTMLElement>("[data-chat-session-row]")]
 			.map((row) => row.dataset.chatSessionId)
 			.filter((id): id is string => Boolean(id));
-		expect(sessionIds).toHaveLength(2);
-		expect(sessionIds[1]).not.toBe(firstSession);
+		expect(sessionIds).toHaveLength(1);
+		expect(sessionIds[0]).not.toBe(firstSession);
 	});
 
 	it("cancels an active turn on suite change and rejects late text and actions", async () => {
@@ -534,7 +773,7 @@ describe("pet-chat-app", () => {
 		let observed: PetChatResponderInput | undefined;
 		let release: (() => void) | undefined;
 		let finished = false;
-		const controller = mountPetChatApp(root, {
+		const controller = mountChatApp(root, {
 			conversationStore,
 			companionIdentity: { name: "A", suiteId: "suite-a" },
 			onPetEmotionSuggested,
@@ -565,6 +804,16 @@ describe("pet-chat-app", () => {
 		for (const session of sessions) {
 			const saved = await conversationStore.getSession({ sessionId: session.id });
 			expect(JSON.stringify(saved)).not.toContain("LATE-SUITE-REPLY");
+		}
+		if (observed?.conversationId) {
+			const interruptedSessionId = observed.conversationId;
+			// The interrupted session belongs to suite A; its row only returns
+			// when the companion switches back, and the draft must survive both
+			// suite transitions.
+			controller.setCompanionIdentity({ name: "A", suiteId: "suite-a" });
+			await vi.waitFor(() => findSessionRowByDataset(root, interruptedSessionId));
+			findSessionRowByDataset(root, interruptedSessionId).click();
+			expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("before suite switch");
 		}
 		controller.dispose();
 	});
@@ -605,7 +854,7 @@ describe("pet-chat-app", () => {
 				}],
 			}],
 		});
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore,
 			respond: responder,
 			companionIdentity: { name: "B", suiteId: "suite-b" },
@@ -642,8 +891,9 @@ describe("pet-chat-app", () => {
 				}],
 			}],
 		});
-		mountPetChatApp(root, { conversationStore, companionIdentity: { name: "B", suiteId: "suite-b" } });
-		await vi.waitFor(() => expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain("A 套组历史"));
+		mountChatApp(root, { conversationStore, companionIdentity: { name: "B", suiteId: "suite-b" } });
+		await vi.waitFor(() => expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-history-load-status")).toBe("ready"));
+		expect(root.querySelector("[data-chat-history-panel]")?.textContent).not.toContain("A 套组历史");
 		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain("A 的历史");
 		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain("今天想聊什么？");
 	});
@@ -661,7 +911,7 @@ describe("pet-chat-app", () => {
 			writeNativeDesktopRendererPresence: vi.fn(async () => undefined),
 		};
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			layoutVariant: "classic",
 			companionStageSnapshot: {
 				appearance: createTestAppearance(),
@@ -722,7 +972,7 @@ describe("pet-chat-app", () => {
 			writeNativeDesktopRendererPresence: vi.fn(async () => undefined),
 		};
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			layoutVariant: "rail-stage",
 			companionStageSnapshot: {
 				appearance: createTestAppearance(),
@@ -810,7 +1060,7 @@ describe("pet-chat-app", () => {
 	it("renders a chat history rail with new conversation and current session affordances", () => {
 		const root = document.createElement("div");
 
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const historyPanel = root.querySelector("[data-chat-history-panel]");
 		const newSession = root.querySelector<HTMLButtonElement>(
@@ -844,7 +1094,7 @@ describe("pet-chat-app", () => {
 	it("hides the conversation history sidebar and leaves titlebar toolbar controls visible", () => {
 		const root = document.createElement("div");
 
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const shell = root.querySelector("[data-chat-sidebar-collapsed]");
 		const historyPanel = root.querySelector("[data-chat-history-panel]");
@@ -883,7 +1133,7 @@ describe("pet-chat-app", () => {
 		vi.stubGlobal("innerHeight", 420);
 		const root = document.createElement("div");
 		document.body.append(root);
-		mountPetChatApp(root, { layoutVariant: "rail-stage" });
+		mountChatApp(root, { layoutVariant: "rail-stage" });
 		const shell = root.querySelector<HTMLElement>(".pet-chat-shell")!;
 		const toggle = root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]")!;
 		const clickToggle = () => {
@@ -907,7 +1157,7 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const shell = root.querySelector<HTMLElement>("[data-chat-sidebar-collapsed]");
 		const historyPanel = root.querySelector<HTMLElement>("[data-chat-history-panel]");
@@ -939,7 +1189,7 @@ describe("pet-chat-app", () => {
 	it("disables the sidebar resize handle while the conversation history is collapsed", () => {
 		const root = document.createElement("div");
 
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const toggle = root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]");
 		const resizer = root.querySelector<HTMLElement>("[data-chat-sidebar-resizer]");
@@ -956,7 +1206,7 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const toggle = root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]");
 
@@ -975,7 +1225,7 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const toggle = root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]");
 
@@ -1005,7 +1255,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { conversationStore });
+		mountChatApp(root, { conversationStore });
 
 		expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-history-load-status")).toBe("loading");
 		expect(root.querySelector("[data-chat-history-summary]")?.textContent).toContain(
@@ -1050,7 +1300,7 @@ describe("pet-chat-app", () => {
 			listActionEvents: async () => [],
 		};
 
-		mountPetChatApp(root, { conversationStore: failingStore });
+		mountChatApp(root, { conversationStore: failingStore });
 
 		await vi.waitFor(() => {
 			expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-history-load-status")).toBe("failed");
@@ -1065,7 +1315,7 @@ describe("pet-chat-app", () => {
 
 	it("filters the conversation rail by title or message preview", async () => {
 		const root = document.createElement("div");
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -1114,7 +1364,7 @@ describe("pet-chat-app", () => {
 	it("closes the conversation search dialog with Escape after results are shown", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -1157,7 +1407,7 @@ describe("pet-chat-app", () => {
 	it("closes the conversation search dialog with Escape when focus leaves the dialog", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -1193,7 +1443,8 @@ describe("pet-chat-app", () => {
 
 	it("keeps the conversation search input mounted during input method composition", async () => {
 		const root = document.createElement("div");
-		mountPetChatApp(root);
+		document.body.append(root);
+		mountChatApp(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -1214,6 +1465,7 @@ describe("pet-chat-app", () => {
 			throw new Error("Expected session search to mount");
 		}
 
+		search.focus();
 		search.dispatchEvent(new Event("compositionstart", { bubbles: true }));
 		search.value = "gong";
 		const composingInput = new InputEvent("input", {
@@ -1227,18 +1479,99 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-session-search-dialog]")?.textContent).toContain("近期对话");
 
 		search.value = "工作";
+		search.setSelectionRange(1, 2, "backward");
 		search.dispatchEvent(new Event("compositionend", { bubbles: true }));
 
-		expect(root.querySelector("[data-chat-session-search]")).not.toBe(search);
+		const committedSearch = root.querySelector<HTMLInputElement>("[data-chat-session-search]");
+		expect(committedSearch).not.toBe(search);
+		expect(document.activeElement).toBe(committedSearch);
+		expect([committedSearch?.selectionStart, committedSearch?.selectionEnd, committedSearch?.selectionDirection]).toEqual([1, 2, "backward"]);
 		expect(root.querySelector("[data-chat-session-search-dialog]")?.textContent).toContain("搜索结果");
 		expect(root.querySelector("[data-chat-session-search-list]")?.textContent).toContain(
 			"今天一起工作吗？",
 		);
 	});
 
+	it("defers an async session search result until composition is confirmed", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const { store, pendingResolvers, result } = createDeferredSessionSearchFixture();
+		mountChatApp(root, { conversationStore: store });
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("当前正文");
+		});
+		root.querySelector<HTMLButtonElement>("[data-chat-search-toggle]")?.click();
+		const initialSearch = root.querySelector<HTMLInputElement>("[data-chat-session-search]");
+		if (!initialSearch) throw new Error("Expected session search to mount");
+
+		initialSearch.value = "工作";
+		initialSearch.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(pendingResolvers).toHaveLength(1);
+		const composingSearch = root.querySelector<HTMLInputElement>("[data-chat-session-search]");
+		if (!composingSearch) throw new Error("Expected session search after query commit");
+		composingSearch.focus();
+		composingSearch.dispatchEvent(new Event("compositionstart", { bubbles: true }));
+		composingSearch.value = "工作jieguo";
+		composingSearch.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+
+		pendingResolvers.shift()?.([result]);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(root.querySelector<HTMLInputElement>("[data-chat-session-search]")).toBe(composingSearch);
+		expect(composingSearch.value).toBe("工作jieguo");
+
+		composingSearch.value = "工作结果";
+		composingSearch.setSelectionRange(1, 3, "backward");
+		composingSearch.dispatchEvent(new Event("compositionend", { bubbles: true }));
+		expect(root.querySelector<HTMLInputElement>("[data-chat-session-search]")).not.toBe(composingSearch);
+		expect(pendingResolvers).toHaveLength(1);
+		pendingResolvers.shift()?.([result]);
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-session-search-list]")?.textContent).toContain("工作结果正文");
+		});
+	});
+
+	it("flushes a deferred async session search result when composition is cancelled", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const { store, pendingResolvers, result } = createDeferredSessionSearchFixture();
+		mountChatApp(root, { conversationStore: store });
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("当前正文");
+		});
+		root.querySelector<HTMLButtonElement>("[data-chat-search-toggle]")?.click();
+		const initialSearch = root.querySelector<HTMLInputElement>("[data-chat-session-search]");
+		if (!initialSearch) throw new Error("Expected session search to mount");
+
+		initialSearch.value = "工作";
+		initialSearch.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(pendingResolvers).toHaveLength(1);
+		const composingSearch = root.querySelector<HTMLInputElement>("[data-chat-session-search]");
+		if (!composingSearch) throw new Error("Expected session search after query commit");
+		composingSearch.focus();
+		composingSearch.dispatchEvent(new Event("compositionstart", { bubbles: true }));
+		composingSearch.value = "工作中";
+		composingSearch.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+
+		pendingResolvers.shift()?.([result]);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(root.querySelector<HTMLInputElement>("[data-chat-session-search]")).toBe(composingSearch);
+
+		composingSearch.value = "工作";
+		composingSearch.dispatchEvent(new Event("compositionend", { bubbles: true }));
+		expect(root.querySelector<HTMLInputElement>("[data-chat-session-search]")).not.toBe(composingSearch);
+		expect(pendingResolvers).toHaveLength(0);
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-session-search-list]")?.textContent).toContain("工作结果正文");
+		});
+	});
+
 	it("starts a new conversation while keeping the previous chat selectable in history", async () => {
 		const root = document.createElement("div");
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -1313,7 +1646,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
+		mountChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
 		await vi.waitFor(() => {
 			expect(
@@ -1387,7 +1720,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
+		mountChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
@@ -1487,7 +1820,7 @@ describe("pet-chat-app", () => {
 		});
 		const firstMount = document.createElement("div");
 
-		mountPetChatApp(firstMount, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
+		mountChatApp(firstMount, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
 		await vi.waitFor(() => {
 			expect(firstMount.querySelector("[data-chat-history-panel]")?.textContent).toContain(
@@ -1508,7 +1841,7 @@ describe("pet-chat-app", () => {
 		});
 
 		const secondMount = document.createElement("div");
-		mountPetChatApp(secondMount, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
+		mountChatApp(secondMount, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
 		await vi.waitFor(() => {
 			expect(secondMount.querySelector("[data-chat-messages]")?.textContent).toContain(
@@ -1523,6 +1856,35 @@ describe("pet-chat-app", () => {
 				.querySelector<HTMLButtonElement>('[data-chat-session-id="session-1"]')
 				?.getAttribute("aria-current"),
 		).toBe("page");
+	});
+
+	it("restores the full composer draft snapshot when the chat app remounts", async () => {
+		const root = document.createElement("div");
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "vision-openai-compatible",
+			configurations: [{
+				id: "vision-openai-compatible",
+				providerId: "openai-compatible",
+				baseURL: "http://localhost:11434/v1",
+				modelId: "gpt-4o-mini",
+				apiFormat: "openai-responses",
+				models: [{ id: "gpt-4o-mini", enabled: true, supportsVision: true }],
+			}],
+		});
+		const first = mountChatApp(root, { aiSettingsStore });
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		if (!input) throw new Error("Expected chat input");
+		input.value = "跨重挂载保留的草稿";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		await selectChatAttachment(root, [new File(["image"], "remount.png", { type: "image/png" })]);
+		await selectChatAttachment(root, [new File(["bad"], "notes.txt", { type: "text/plain" })]);
+		const draft = first.getDraftState();
+		first.dispose();
+
+		mountChatApp(root, { aiSettingsStore, initialDraftState: draft });
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("跨重挂载保留的草稿");
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("remount.png");
+		expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("只支持 PNG、JPEG 或 WebP 图片");
 	});
 
 	it("resolves persisted image attachment refs when the chat app remounts", async () => {
@@ -1567,7 +1929,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { conversationStore, attachmentStorage });
+		mountChatApp(root, { conversationStore, attachmentStorage });
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-message-attachments]")).not.toBeNull();
@@ -1581,7 +1943,7 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore();
 
-		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
+		mountChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -1648,7 +2010,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { conversationStore, aiSettingsStore, attachmentStorage });
+		const controller = mountChatApp(root, { conversationStore, aiSettingsStore, attachmentStorage });
 		await selectChatAttachment(root, [
 			new File(["image"], "sketch.png", { type: "image/png" }),
 		]);
@@ -1689,6 +2051,10 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector(".pet-chat-message-attachment__image")?.getAttribute("src")).toBe(
 			"data:image/png;base64,c2tldGNoLnBuZw==",
 		);
+		await vi.waitFor(() => {
+			expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("");
+			expect(controller.getDraftState()).toMatchObject({ text: "", attachments: [] });
+		});
 	});
 
 	it("sends the current image attachment as provider-neutral AI message parts", async () => {
@@ -1716,7 +2082,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			aiSettingsStore,
 			attachmentStorage,
 			respond(input) {
@@ -1772,7 +2138,7 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createSingleConversationHistoryStore();
 
-		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
+		mountChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
@@ -1849,7 +2215,7 @@ describe("pet-chat-app", () => {
 		for (const dismissCase of outsideDismissCases) {
 			const root = document.createElement("div");
 			const chatHistoryStore = createSingleConversationHistoryStore();
-			mountPetChatApp(root, {
+			mountChatApp(root, {
 				conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			});
 
@@ -1877,11 +2243,54 @@ describe("pet-chat-app", () => {
 		}
 	});
 
+	it("replaces the WebView context menu inside the message area", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const chatHistoryStore = createSingleConversationHistoryStore();
+		mountChatApp(root, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages] .pet-chat-message__content")?.textContent).toContain("今天一起工作吗？");
+		});
+
+		const content = root.querySelector<HTMLElement>("[data-chat-messages] .pet-chat-message__content")!;
+		expect(content.isConnected).toBe(true);
+		const range = document.createRange();
+		range.selectNodeContents(content);
+		document.getSelection()!.removeAllRanges();
+		document.getSelection()!.addRange(range);
+
+		// WKWebView 的右键 mousedown 会清掉选区；消息区在有选区时阻止默认以保住高亮。
+		const rightPress = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 2 });
+		content.dispatchEvent(rightPress);
+		expect(rightPress.defaultPrevented).toBe(true);
+
+		const contextMenu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 320, clientY: 160 });
+		content.dispatchEvent(contextMenu);
+
+		// 消息区自己接管 right click，原生 Look Up / Inspect Element 菜单不再出现。
+		expect(contextMenu.defaultPrevented).toBe(true);
+		expect(document.querySelector("[data-chat-text-menu]")).not.toBeNull();
+
+		// 会话行已经拥有自己的菜单，消息区绑定让位而不是叠加第二层菜单。
+		findSessionRowByDataset(root, "session-1").dispatchEvent(
+			new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 244, clientY: 128 }),
+		);
+		expect(root.querySelector(".pet-chat-history__menu")).not.toBeNull();
+		expect(document.querySelector("[data-chat-text-menu]")).toBeNull();
+
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+		document.getSelection()?.removeAllRanges();
+		root.remove();
+	});
+
 	it("keeps menu actions clickable while outside interactions dismiss the row context menu", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createSingleConversationHistoryStore();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 		});
 
@@ -1923,7 +2332,7 @@ describe("pet-chat-app", () => {
 		document.body.append(root);
 		const chatHistoryStore = createSingleConversationHistoryStore();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			layoutVariant: "classic",
 		});
@@ -1972,7 +2381,7 @@ describe("pet-chat-app", () => {
 		document.body.append(root);
 		const chatHistoryStore = createSingleConversationHistoryStore();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			layoutVariant: "classic",
 		});
@@ -2001,7 +2410,7 @@ describe("pet-chat-app", () => {
 		document.body.append(root);
 		const chatHistoryStore = createSingleConversationHistoryStore();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			layoutVariant: "classic",
 		});
@@ -2038,15 +2447,23 @@ describe("pet-chat-app", () => {
 		expect(document.activeElement).toBe(root.querySelector("[data-chat-session-rename]"));
 	});
 
-	it("returns focus to the session row after the rename and delete dialogs close", async () => {
+	it.each(["classic", "rail-stage"] as const)("returns focus to the session row after the rename and delete dialogs close in %s layout", async (layoutVariant) => {
+		if (layoutVariant === "rail-stage") {
+			vi.stubGlobal("innerWidth", 560);
+			vi.stubGlobal("innerHeight", 420);
+		}
 		const root = document.createElement("div");
 		document.body.append(root);
 		const chatHistoryStore = createSingleConversationHistoryStore();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
-			layoutVariant: "classic",
+			layoutVariant,
 		});
+		if (layoutVariant === "rail-stage") {
+			root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]")!.click();
+			root.querySelector<HTMLButtonElement>('[data-chat-companion-presence-target="history"]')!.click();
+		}
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
@@ -2067,6 +2484,7 @@ describe("pet-chat-app", () => {
 		expect(document.activeElement).toBe(
 			root.querySelector('[data-chat-session-row][data-chat-session-id="session-1"]'),
 		);
+		expect(root.querySelector<HTMLElement>(".pet-chat-shell")?.dataset.chatSidebarCollapsed).toBe("false");
 
 		openSessionContextMenu(root, "session-1", { clientX: 244, clientY: 128 });
 		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
@@ -2080,6 +2498,7 @@ describe("pet-chat-app", () => {
 		expect(document.activeElement).toBe(
 			root.querySelector('[data-chat-session-row][data-chat-session-id="session-1"]'),
 		);
+		expect(root.querySelector<HTMLElement>(".pet-chat-shell")?.dataset.chatSidebarCollapsed).toBe("false");
 	});
 
 	it("restores focus for session ids containing selector-breaking characters", async () => {
@@ -2100,7 +2519,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			layoutVariant: "classic",
 		});
@@ -2130,7 +2549,7 @@ describe("pet-chat-app", () => {
 		document.body.append(root);
 		const chatHistoryStore = createSingleConversationHistoryStore();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			layoutVariant: "classic",
 		});
@@ -2177,12 +2596,75 @@ describe("pet-chat-app", () => {
 		expect(document.activeElement?.closest("[inert]")).toBeNull();
 	});
 
+	it("removes the document search Escape capture on dispose so stale mounts stay inert", async () => {
+		const staleRoot = document.createElement("div");
+		document.body.append(staleRoot);
+		const staleController = mountChatApp(staleRoot, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(createSingleConversationHistoryStore()),
+			layoutVariant: "classic",
+		});
+		await vi.waitFor(() => {
+			expect(staleRoot.querySelector("[data-chat-history-panel]")?.textContent).toContain("工作搭子");
+		});
+		staleRoot.querySelector<HTMLButtonElement>("[data-chat-search-toggle]")!.click();
+		await vi.waitFor(() => {
+			expect(staleRoot.querySelector("[data-chat-session-search-dialog]")).not.toBeNull();
+		});
+
+		// 重复 dispose 必须安全；此后旧实例不再响应 document 捕获的 Escape。
+		staleController.dispose();
+		staleController.dispose();
+
+		const liveRoot = document.createElement("div");
+		document.body.append(liveRoot);
+		mountChatApp(liveRoot, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(createSingleConversationHistoryStore()),
+			layoutVariant: "classic",
+		});
+		await vi.waitFor(() => {
+			expect(liveRoot.querySelector("[data-chat-history-panel]")?.textContent).toContain("工作搭子");
+		});
+		liveRoot.querySelector<HTMLButtonElement>("[data-chat-search-toggle]")!.click();
+		await vi.waitFor(() => {
+			expect(liveRoot.querySelector("[data-chat-session-search-dialog]")).not.toBeNull();
+		});
+
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+
+		// 只有当前实例响应：live 关闭搜索对话框，已卸载实例的对话框保持原状。
+		await vi.waitFor(() => {
+			expect(liveRoot.querySelector("[data-chat-session-search-dialog]")).toBeNull();
+		});
+		expect(staleRoot.querySelector("[data-chat-session-search-dialog]")).not.toBeNull();
+	});
+
+	it("releases the document search Escape capture on pagehide", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		mountChatApp(root, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(createSingleConversationHistoryStore()),
+			layoutVariant: "classic",
+		});
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain("工作搭子");
+		});
+		root.querySelector<HTMLButtonElement>("[data-chat-search-toggle]")!.click();
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-session-search-dialog]")).not.toBeNull();
+		});
+
+		window.dispatchEvent(new Event("pagehide"));
+
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+		expect(root.querySelector("[data-chat-session-search-dialog]")).not.toBeNull();
+	});
+
 	it("restores row focus after deleting a hydrated session", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		const chatHistoryStore = createTwoConversationHistoryStore();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			layoutVariant: "classic",
 		});
@@ -2210,7 +2692,7 @@ describe("pet-chat-app", () => {
 		document.body.append(root);
 		const chatHistoryStore = createTwoConversationHistoryStore();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			layoutVariant: "classic",
 		});
@@ -2239,7 +2721,7 @@ describe("pet-chat-app", () => {
 		document.body.append(root);
 		const chatHistoryStore = createTwoConversationHistoryStore();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			layoutVariant: "classic",
 		});
@@ -2276,7 +2758,7 @@ describe("pet-chat-app", () => {
 		document.body.append(root);
 		const chatHistoryStore = createTwoConversationHistoryStore();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			layoutVariant: "classic",
 		});
@@ -2307,7 +2789,7 @@ describe("pet-chat-app", () => {
 	it("does not repaint a disposed chat after delete hydration settles", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
-		const controller = mountPetChatApp(root, {
+		const controller = mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(createTwoConversationHistoryStore()),
 			layoutVariant: "classic",
 		});
@@ -2354,7 +2836,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
+		mountChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
@@ -2447,7 +2929,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
+		mountChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
@@ -2534,7 +3016,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
+		mountChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
@@ -2607,7 +3089,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
+		mountChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
@@ -2669,7 +3151,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
+		mountChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
 		await vi.waitFor(() => expect(currentSessionId(root)).toBe("session-1"));
 		openSessionContextMenu(root, "session-1");
@@ -2701,7 +3183,7 @@ describe("pet-chat-app", () => {
 
 	it("keeps the top intro focused without quick starter prompt buttons", () => {
 		const root = document.createElement("div");
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -2716,7 +3198,7 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-composer-context]")).toBeNull();
 		expect(root.querySelector("[data-chat-composer-status]")).toBeNull();
 		expect(root.querySelector("[data-chat-model-label]")?.textContent).toContain(
-			"预览模式",
+			"本地模拟 · 未连接 AI",
 		);
 		expect(root.querySelector(".pet-chat-composer__mode-mark")).toBeNull();
 		expect(root.querySelector("[data-chat-attach]")?.getAttribute("aria-label")).toBe(
@@ -2730,7 +3212,7 @@ describe("pet-chat-app", () => {
 
 	it("keeps send disabled for blank input and enables it for text", () => {
 		const root = document.createElement("div");
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -2770,7 +3252,7 @@ describe("pet-chat-app", () => {
 				},
 			],
 		});
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			aiSettingsStore,
 			createResponder: async () => () => streamEvents([]),
 		});
@@ -2791,10 +3273,120 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("second.webp");
 	});
 
+	it("retains each session's text, image drafts, and validation notice across session switches", async () => {
+		const root = document.createElement("div");
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "vision-openai-compatible",
+			configurations: [{
+				id: "vision-openai-compatible",
+				providerId: "openai-compatible",
+				baseURL: "http://localhost:11434/v1",
+				modelId: "gpt-4o-mini",
+				apiFormat: "openai-responses",
+				models: [{ id: "gpt-4o-mini", enabled: true, supportsVision: true }],
+			}],
+		});
+		mountChatApp(root, {
+			aiSettingsStore,
+			conversationStore: createConversationStoreFromPetChatHistoryStore(createTwoConversationHistoryStore()),
+		});
+
+		await vi.waitFor(() => expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(2));
+		const firstSessionId = currentSessionId(root);
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		if (!input) throw new Error("Expected chat input");
+		input.value = "A 会话的未发送草稿";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		await selectChatAttachment(root, [new File(["image"], "a.png", { type: "image/png" })]);
+		await selectChatAttachment(root, [new File(["bad"], "notes.txt", { type: "text/plain" })]);
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("a.png");
+		expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("只支持 PNG、JPEG 或 WebP 图片");
+
+		const secondSessionId = firstSessionId === "session-1" ? "session-2" : "session-1";
+		findSessionRowByDataset(root, secondSessionId).click();
+		expect(currentSessionId(root)).toBe(secondSessionId);
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("");
+		expect(root.querySelector("[data-chat-attachment-drafts]")).toBeNull();
+		input.value = "B 会话的未发送草稿";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+
+		findSessionRowByDataset(root, firstSessionId).click();
+		expect(currentSessionId(root)).toBe(firstSessionId);
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("A 会话的未发送草稿");
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("a.png");
+		expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("只支持 PNG、JPEG 或 WebP 图片");
+	});
+
+	it("keeps an attachment that finishes reading after switching sessions", async () => {
+		let releaseRead: (() => void) | undefined;
+		class DeferredFileReader {
+			result: string | ArrayBuffer | null = null;
+			private listeners = new Map<string, Array<() => void>>();
+
+			addEventListener(type: string, listener: () => void): void {
+				this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+			}
+
+			readAsDataURL(file: File): void {
+				this.result = `data:${file.type};base64,${btoa(file.name)}`;
+				releaseRead = () => this.listeners.get("load")?.forEach((listener) => listener());
+			}
+		}
+		vi.stubGlobal("FileReader", DeferredFileReader);
+
+		const root = document.createElement("div");
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "vision-openai-compatible",
+			configurations: [{
+				id: "vision-openai-compatible",
+				providerId: "openai-compatible",
+				baseURL: "http://localhost:11434/v1",
+				modelId: "gpt-4o-mini",
+				apiFormat: "openai-responses",
+				models: [{ id: "gpt-4o-mini", enabled: true, supportsVision: true }],
+			}],
+		});
+		mountChatApp(root, {
+			aiSettingsStore,
+			conversationStore: createConversationStoreFromPetChatHistoryStore(createTwoConversationHistoryStore()),
+		});
+		await vi.waitFor(() => expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(2));
+		const firstSessionId = currentSessionId(root);
+		const secondSessionId = firstSessionId === "session-1" ? "session-2" : "session-1";
+		const input = root.querySelector<HTMLInputElement>("[data-chat-attachment-input]");
+		if (!input) throw new Error("Expected attachment input");
+		setInputFiles(input, [new File(["image"], "late.png", { type: "image/png" })]);
+		input.dispatchEvent(new Event("change", { bubbles: true }));
+		findSessionRowByDataset(root, secondSessionId).click();
+		releaseRead?.();
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-attachment-drafts]")).toBeNull());
+
+		findSessionRowByDataset(root, firstSessionId).click();
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("late.png"));
+	});
+
+	it("starts a blank session without discarding an unsent draft", async () => {
+		const root = document.createElement("div");
+		mountChatApp(root);
+		const firstSessionId = currentSessionId(root);
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		if (!input) throw new Error("Expected chat input");
+
+		input.value = "留在 A 会话里的草稿";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-chat-new-session]")?.click();
+
+		const secondSessionId = currentSessionId(root);
+		expect(secondSessionId).not.toBe(firstSessionId);
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("");
+		findSessionRowByDataset(root, firstSessionId).click();
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("留在 A 会话里的草稿");
+	});
+
 	it("moves focus from the attachment button into its menu", () => {
 		const root = document.createElement("div");
 		document.body.append(root);
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const attach = root.querySelector<HTMLButtonElement>("[data-chat-attach]");
 		if (!attach) {
@@ -2837,7 +3429,7 @@ describe("pet-chat-app", () => {
 				},
 			],
 		});
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			aiSettingsStore,
 			traceStore,
 			respond(input) {
@@ -2911,7 +3503,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 		const respond = vi.fn(() => streamEvents([]));
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			aiSettingsStore,
 			respond,
 		});
@@ -2962,7 +3554,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			aiSettingsStore,
 			respond,
 		});
@@ -3011,7 +3603,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			aiSettingsStore,
 			respond(input) {
 				submittedMessages.push(input.messages);
@@ -3064,7 +3656,7 @@ describe("pet-chat-app", () => {
 
 	it("shows recoverable validation feedback for unsupported image attachments", async () => {
 		const root = document.createElement("div");
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		await selectChatAttachment(root, [
 			new File(["not-image"], "motion.gif", { type: "image/gif" }),
@@ -3077,7 +3669,7 @@ describe("pet-chat-app", () => {
 
 	it("adds a user message, typing state, and simulated pet reply", async () => {
 		const root = document.createElement("div");
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -3116,7 +3708,7 @@ describe("pet-chat-app", () => {
 		const submittedMessages: unknown[] = [];
 		const onPresenceFeedback = vi.fn();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			onPresenceFeedback,
 			respond(input) {
 				submittedMessages.push(input.messages);
@@ -3169,19 +3761,21 @@ describe("pet-chat-app", () => {
 			expect(root.querySelector("[data-chat-typing]")).toBeNull();
 			expect(root.textContent).toContain("当然，我们一起工作。");
 		});
-		expect(onPresenceFeedback).toHaveBeenCalledWith({
+		expect(onPresenceFeedback).toHaveBeenCalledWith(expect.objectContaining({
 			type: "presence-started",
 			slot: "thinking",
 			conversationId: currentSessionId(root),
 			messageId: visibleMessageId(root),
-		});
-		expect(onPresenceFeedback).toHaveBeenCalledWith({
+			turnId: expect.any(String),
+		}));
+		expect(onPresenceFeedback).toHaveBeenCalledWith(expect.objectContaining({
 			type: "presence-ended",
 			slot: "thinking",
 			conversationId: currentSessionId(root),
 			messageId: visibleMessageId(root),
 			reason: "first-text-delta",
-		});
+			turnId: expect.any(String),
+		}));
 		expect(submittedMessages).toEqual([
 			[
 				{
@@ -3200,7 +3794,7 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		const dispatchOrder: string[] = [];
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			onPresenceFeedback(signal) {
 				dispatchOrder.push(`${signal.type}:${signal.slot}`);
 			},
@@ -3222,7 +3816,7 @@ describe("pet-chat-app", () => {
 						intent: {
 							schemaVersion: 1,
 							conversationId,
-							suiteId: "current-suite",
+							suiteId: "default-suite",
 							source: "llm-tool-call",
 							reason: "assistant-reply",
 							actionToken: "expression-happy",
@@ -3247,7 +3841,7 @@ describe("pet-chat-app", () => {
 		expect(dispatchOrder).toEqual([
 			"presence-started:thinking", "presence-ended:thinking", "presence-started:working",
 		]);
-		await vi.advanceTimersByTimeAsync(1380);
+		await vi.advanceTimersByTimeAsync(1381);
 		await vi.waitFor(() => {
 			expect(dispatchOrder).toEqual([
 				"presence-started:thinking",
@@ -3267,7 +3861,7 @@ describe("pet-chat-app", () => {
 		const onPetActionSuggested = vi.fn();
 		let releaseReply!: () => void;
 		const replyGate = new Promise<void>((resolve) => { releaseReply = resolve; });
-		const controller = mountPetChatApp(root, {
+		const controller = mountChatApp(root, {
 			onPresenceFeedback,
 			onPetActionSuggested,
 			async *respond(input) {
@@ -3314,7 +3908,7 @@ describe("pet-chat-app", () => {
 			releaseResponder = resolve;
 		});
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			onPresenceFeedback,
 			traceStore,
 			async *respond(input) {
@@ -3339,12 +3933,13 @@ describe("pet-chat-app", () => {
 		send.click();
 
 		await vi.waitFor(() => {
-			expect(onPresenceFeedback).toHaveBeenCalledWith({
+			expect(onPresenceFeedback).toHaveBeenCalledWith(expect.objectContaining({
 				type: "presence-started",
 				slot: "thinking",
 				conversationId: currentSessionId(root),
 				messageId: visibleMessageId(root),
-			});
+				turnId: expect.any(String),
+			}));
 		});
 		expect(traceStore.listRecent()).toEqual(expect.arrayContaining([
 			expect.objectContaining({
@@ -3386,7 +3981,7 @@ describe("pet-chat-app", () => {
 			releaseResponder = resolve;
 		});
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			onPresenceFeedback,
 			traceStore,
 			companionStageSnapshot: {
@@ -3453,7 +4048,7 @@ describe("pet-chat-app", () => {
 		const traceStore = createAiChatTraceStore();
 		const storage = { getItem: vi.fn(() => null) };
 
-		const controller = mountPetChatApp(root, {
+		const controller = mountChatApp(root, {
 			traceStore,
 			companionStageSnapshot: {
 				appearance: createTestAppearance(),
@@ -3537,7 +4132,7 @@ describe("pet-chat-app", () => {
 			releaseResponder = resolve;
 		});
 
-		const controller = mountPetChatApp(root, {
+		const controller = mountChatApp(root, {
 			layoutVariant,
 			companionStageSnapshot: {
 				appearance: createTestAppearance(),
@@ -3609,7 +4204,7 @@ describe("pet-chat-app", () => {
 			return vi.fn();
 		});
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			companionStageSnapshot: {
 				handoffId: "handoff-1",
 				appearance: createTestAppearance(),
@@ -3659,7 +4254,7 @@ describe("pet-chat-app", () => {
 			return vi.fn();
 		});
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			companionStageSnapshot: {
 				appearance: createTestAppearance(),
 				preferences: loadPetPreferences(storage),
@@ -3733,7 +4328,7 @@ describe("pet-chat-app", () => {
 			writeNativeDesktopRendererPresence: vi.fn(async () => undefined),
 		};
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			companionStageSnapshot: {
 				appearance: createTestAppearance(),
 				preferences: loadPetPreferences(storage),
@@ -3805,7 +4400,7 @@ describe("pet-chat-app", () => {
 		document.body.append(root);
 		const storage = { getItem: vi.fn(() => null) };
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			companionStageSnapshot: {
 				appearance: createTestAppearance(),
 				preferences: loadPetPreferences(storage),
@@ -3823,7 +4418,8 @@ describe("pet-chat-app", () => {
 		expect(menuButton?.getAttribute("aria-haspopup")).toBe("menu");
 		expect(menuButton?.getAttribute("aria-expanded")).toBe("false");
 		expect(menuButton?.hasAttribute("aria-controls")).toBe(false);
-		expect(menuButton?.textContent).toBe("⋯");
+		expect(menuButton?.textContent).toBe("");
+		expect(menuButton?.querySelector("svg")).not.toBeNull();
 
 		// A real pointer click sends mousedown before click; the shell dismiss
 		// handler must not close the menu the button is about to toggle.
@@ -3871,10 +4467,48 @@ describe("pet-chat-app", () => {
 		root.remove();
 	});
 
+	it.each([
+		["button", 1100, 760], ["stage", 1100, 760], ["button", 560, 420], ["stage", 560, 420],
+	] as const)("returns focus to the %s after Escape closes its companion menu at %ix%i", async (source, width, height) => {
+		vi.stubGlobal("innerWidth", width);
+		vi.stubGlobal("innerHeight", height);
+		const root = document.createElement("div");
+		document.body.append(root);
+		const controller = mountChatApp(root, {
+			companionStageSnapshot: {
+				appearance: createTestAppearance(),
+				preferences: loadPetPreferences({ getItem: vi.fn(() => null) }),
+			},
+			companionStageEmit: async () => undefined,
+		});
+		try {
+			await vi.waitFor(() => {
+				expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
+			});
+			if (width === 560) root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]")!.click();
+			const sourceSelector = source === "button" ? "[data-chat-companion-menu-button]" : "[data-chat-companion-stage]";
+			const trigger = root.querySelector<HTMLElement>(sourceSelector)!;
+			trigger.focus();
+			if (source === "button") trigger.click();
+			else trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+			expect(document.activeElement).toBe(root.querySelector("[data-chat-companion-action]"));
+			document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+			expect(document.activeElement).toBe(root.querySelectorAll("[data-chat-companion-action]")[1]);
+			document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+			expect(root.querySelector("[data-chat-companion-menu]")).toBeNull();
+			expect(document.activeElement).toBe(root.querySelector(sourceSelector));
+			expect(root.querySelector("[data-chat-companion-menu-button]")?.getAttribute("aria-expanded")).toBe("false");
+			expect(root.querySelector<HTMLElement>(".pet-chat-shell")?.dataset.chatSidebarCollapsed).toBe("false");
+		} finally {
+			controller.dispose();
+			root.remove();
+		}
+	});
+
 	it("keeps pet context-menu state separate from the stage menu button", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
-		const controller = mountPetChatApp(root, {
+		const controller = mountChatApp(root, {
 			companionStageSnapshot: {
 				appearance: createTestAppearance(),
 				preferences: loadPetPreferences({ getItem: vi.fn(() => null) }),
@@ -3931,7 +4565,7 @@ describe("pet-chat-app", () => {
 		const traceStore = createAiChatTraceStore();
 		const storage = { getItem: vi.fn(() => null) };
 
-		const controller = mountPetChatApp(root, {
+		const controller = mountChatApp(root, {
 			traceStore,
 			companionStageSnapshot: {
 				appearance: createTestAppearance(),
@@ -4007,7 +4641,7 @@ describe("pet-chat-app", () => {
 	it("keeps a configured text-only route quiet with its model available in the composer", () => {
 		const root = document.createElement("div");
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			routeCapability: "text-only",
 			respond() {
 				return streamEvents([]);
@@ -4027,7 +4661,7 @@ describe("pet-chat-app", () => {
 		const writeText = vi.fn();
 		vi.stubGlobal("navigator", { clipboard: { writeText } });
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			respond(input) {
 				return streamEvents([
 					{
@@ -4074,7 +4708,7 @@ describe("pet-chat-app", () => {
 		const chatHistoryStore = createMemoryPetChatHistoryStore();
 		const submittedMessages: unknown[] = [];
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			respond(input) {
 				submittedMessages.push(input.messages);
@@ -4174,7 +4808,7 @@ describe("pet-chat-app", () => {
 		const chatHistoryStore = createMemoryPetChatHistoryStore();
 		const submittedMessages: unknown[] = [];
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			respond(input) {
 				submittedMessages.push(input.messages);
@@ -4242,7 +4876,7 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		const onPetEmotionSuggested = vi.fn();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			onPetEmotionSuggested,
 			respond(input) {
 				return streamEvents([
@@ -4288,13 +4922,14 @@ describe("pet-chat-app", () => {
 		send.click();
 
 		await vi.waitFor(() => {
-			expect(onPetEmotionSuggested).toHaveBeenCalledWith({
+			expect(onPetEmotionSuggested).toHaveBeenCalledWith(expect.objectContaining({
 				type: "pet-emotion-suggested",
 				conversationId: currentSessionId(root),
 				emotion: "happy",
 				intensity: "medium",
 				reason: "assistant-reply",
-			});
+				turnId: expect.any(String),
+			}));
 			expect(root.querySelector("[data-chat-typing]")).toBeNull();
 		});
 
@@ -4307,7 +4942,7 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		const onPetActionSuggested = vi.fn();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			onPetActionSuggested,
 			respond(input) {
 				return streamEvents([
@@ -4324,7 +4959,7 @@ describe("pet-chat-app", () => {
 						intent: {
 							schemaVersion: 1,
 							conversationId: input.conversationId ?? "chat-1",
-							suiteId: "current-suite",
+							suiteId: "default-suite",
 							source: "classifier",
 							reason: "assistant-reply",
 							actionToken: "feedback-shy",
@@ -4355,14 +4990,15 @@ describe("pet-chat-app", () => {
 		send.click();
 
 		await vi.waitFor(() => {
-			expect(onPetActionSuggested).toHaveBeenCalledWith({
+			expect(onPetActionSuggested).toHaveBeenCalledWith(expect.objectContaining({
 				type: "pet-action-suggested",
 				conversationId: expect.any(String),
 				messageId: expect.any(String),
+				turnId: expect.any(String),
 				intent: {
 					schemaVersion: 1,
 					conversationId: expect.any(String),
-					suiteId: "current-suite",
+					suiteId: "default-suite",
 					source: "classifier",
 					reason: "assistant-reply",
 					actionToken: "feedback-shy",
@@ -4371,7 +5007,7 @@ describe("pet-chat-app", () => {
 					fallbackEmotion: "shy",
 					confidence: 0.7,
 				},
-			});
+			}));
 			expect(root.querySelector("[data-chat-typing]")).toBeNull();
 		});
 
@@ -4386,7 +5022,7 @@ describe("pet-chat-app", () => {
 		const onPetEmotionSuggested = vi.fn();
 		const onPetActionSuggested = vi.fn();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore,
 			onPetEmotionSuggested,
 			onPetActionSuggested,
@@ -4412,7 +5048,7 @@ describe("pet-chat-app", () => {
 						intent: {
 							schemaVersion: 1,
 							conversationId: input.conversationId ?? "chat-1",
-							suiteId: "current-suite",
+							suiteId: "default-suite",
 							source: "classifier",
 							reason: "assistant-reply",
 							actionToken: "feedback-shy",
@@ -4498,7 +5134,7 @@ describe("pet-chat-app", () => {
 			listActionEvents: (input) => backingStore.listActionEvents(input),
 		};
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: flakyStore,
 			onPetActionSuggested,
 			respond(input) {
@@ -4516,7 +5152,7 @@ describe("pet-chat-app", () => {
 						intent: {
 							schemaVersion: 1,
 							conversationId: input.conversationId ?? "chat-1",
-							suiteId: "current-suite",
+							suiteId: "default-suite",
 							source: "classifier",
 							reason: "assistant-reply",
 							actionToken: "feedback-shy",
@@ -4561,7 +5197,7 @@ describe("pet-chat-app", () => {
 		const conversationStore = createMemoryConversationStore();
 		const onPetActionSuggested = vi.fn();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore,
 			onPetActionSuggested,
 			respond(input) {
@@ -4573,7 +5209,7 @@ describe("pet-chat-app", () => {
 						intent: {
 							schemaVersion: 1,
 							conversationId: input.conversationId ?? "chat-1",
-							suiteId: "current-suite",
+							suiteId: "default-suite",
 							source: "classifier",
 							reason: "user-message",
 							actionToken: "expression-happy",
@@ -4582,6 +5218,12 @@ describe("pet-chat-app", () => {
 							fallbackEmotion: "happy",
 							confidence: 0.8,
 						},
+					},
+					{
+						type: "chat-text-delta",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
+						delta: "动作完成。",
 					},
 					{
 						type: "chat-completed",
@@ -4617,13 +5259,13 @@ describe("pet-chat-app", () => {
 			expect(events[0]).not.toHaveProperty("messageId");
 		});
 		expect(onPetActionSuggested).toHaveBeenCalledTimes(1);
-		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(1);
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(2);
 	});
 
 	it("renders a recoverable AI chat failure without leaking raw provider details", async () => {
 		const root = document.createElement("div");
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			respond(input) {
 				return streamEvents([
 					{
@@ -4663,13 +5305,14 @@ describe("pet-chat-app", () => {
 		expect(root.textContent).not.toContain("api-key");
 		expect(root.textContent).not.toContain("Authorization");
 		expect(root.querySelector("[data-chat-status]")).toBeNull();
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("在吗？");
 	});
 
 	it("persists AI chat failure diagnostics as low-sensitivity metadata", async () => {
 		const root = document.createElement("div");
 		const conversationStore = createMemoryConversationStore();
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore,
 			respond(input) {
 				return streamEvents([
@@ -4735,7 +5378,7 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		const submittedMessages: unknown[] = [];
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			respond(input) {
 				submittedMessages.push(input.messages);
 
@@ -4806,7 +5449,7 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		const submittedMessages: unknown[] = [];
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			respond(input) {
 				submittedMessages.push(input.messages);
 
@@ -4854,7 +5497,7 @@ describe("pet-chat-app", () => {
 
 		await vi.waitFor(() => expect(root.textContent).toContain("这次连上了。"));
 
-		expect(root.textContent).not.toContain("现在暂时连不上 AI 服务");
+  expect(root.textContent).toContain("现在暂时连不上 AI 服务");
 		expect(submittedMessages).toEqual([
 			[{ role: "user", content: "在吗？" }],
 			[{ role: "user", content: "在吗？" }],
@@ -4865,7 +5508,7 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		const repeatedMailto = "mailto:".repeat(256);
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			respond(input) {
 				return streamEvents([
 					{
@@ -4954,7 +5597,7 @@ describe("pet-chat-app", () => {
 			};
 		}
 
-		const controller = mountPetChatApp(root, {
+		const controller = mountChatApp(root, {
 			traceStore,
 			respond(input) {
 				return delayedStream(
@@ -5017,7 +5660,7 @@ describe("pet-chat-app", () => {
 
 	it("sends with Enter and preserves newlines with Shift+Enter", () => {
 		const root = document.createElement("div");
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		if (!input) {
@@ -5043,7 +5686,7 @@ describe("pet-chat-app", () => {
 
 	it("does not send when Enter confirms input method composition", () => {
 		const root = document.createElement("div");
-		mountPetChatApp(root);
+		mountChatApp(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		if (!input) {
@@ -5099,7 +5742,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { conversationStore });
+		mountChatApp(root, { conversationStore });
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
@@ -5174,7 +5817,7 @@ describe("pet-chat-app", () => {
 		});
 		const getSession = vi.spyOn(conversationStore, "getSession");
 
-		mountPetChatApp(root, { conversationStore });
+		mountChatApp(root, { conversationStore });
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("只应先加载当前会话。");
@@ -5275,7 +5918,7 @@ describe("pet-chat-app", () => {
 		const getSession = vi.spyOn(conversationStore, "getSession");
 		const searchMessages = vi.spyOn(conversationStore, "searchMessages");
 
-		mountPetChatApp(root, { conversationStore });
+		mountChatApp(root, { conversationStore });
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("活动会话回复");
@@ -5288,7 +5931,9 @@ describe("pet-chat-app", () => {
 			throw new Error("Expected session search to mount");
 		}
 
+		search.focus();
 		search.value = "sqlite";
+		search.setSelectionRange(2, 5, "backward");
 		search.dispatchEvent(new Event("input", { bubbles: true }));
 
 		expect(root.querySelector("[data-chat-session-search-summary]")?.textContent).toContain(
@@ -5299,7 +5944,9 @@ describe("pet-chat-app", () => {
 			expect(root.querySelector("[data-chat-session-search-list]")?.textContent).toContain("稍后再读");
 			expect(root.querySelector("[data-chat-session-search-list]")?.textContent).toContain("sqlite 迁移线索");
 		});
-		expect(document.activeElement).toBe(root.querySelector("[data-chat-session-search]"));
+		const resultSearch = root.querySelector<HTMLInputElement>("[data-chat-session-search]");
+		expect(document.activeElement).toBe(resultSearch);
+		expect([resultSearch?.selectionStart, resultSearch?.selectionEnd, resultSearch?.selectionDirection]).toEqual([2, 5, "backward"]);
 		expect(root.querySelectorAll("[data-chat-session-search-list] [data-chat-session-row]")).toHaveLength(1);
 		expect(root.querySelector("[data-chat-session-search-summary]")?.textContent).toContain(
 			"命中 1 条消息",
@@ -5313,7 +5960,7 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		const conversationStore = createMemoryConversationStore();
 
-		mountPetChatApp(root, { conversationStore });
+		mountChatApp(root, { conversationStore });
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -5371,7 +6018,7 @@ describe("pet-chat-app", () => {
 			titleSource: "default",
 			createdAt: "2026-06-01T01:00:00.000Z",
 		});
-		mountPetChatApp(root, { conversationStore });
+		mountChatApp(root, { conversationStore });
 
 		await vi.waitFor(() => {
 			expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-history-load-status")).toBe("ready");
@@ -5426,7 +6073,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { conversationStore, aiSettingsStore, attachmentStorage });
+		mountChatApp(root, { conversationStore, aiSettingsStore, attachmentStorage });
 		await selectChatAttachment(root, [
 			new File(["image"], "sketch.png", { type: "image/png" }),
 		]);
@@ -5451,7 +6098,7 @@ describe("pet-chat-app", () => {
 			titleSource: "user-renamed",
 			createdAt: "2026-06-01T01:00:00.000Z",
 		});
-		mountPetChatApp(root, { conversationStore });
+		mountChatApp(root, { conversationStore });
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-session-list]")?.textContent).toContain("我的固定标题");
@@ -5483,7 +6130,7 @@ describe("pet-chat-app", () => {
 		const appendMessage = vi.spyOn(conversationStore, "appendMessage");
 		const updateMessageContent = vi.spyOn(conversationStore, "updateMessageContent");
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore,
 			respond: (input) => streamEvents([
 				{
@@ -5540,6 +6187,7 @@ describe("pet-chat-app", () => {
 			"请流式回答",
 			"第一段，第二段",
 		]);
+		expect(session?.messages[1]?.metadata).toMatchObject({ status: "completed" });
 	});
 
 	it("generates an AI title after the first assistant reply without adding chat messages", async () => {
@@ -5551,7 +6199,7 @@ describe("pet-chat-app", () => {
 			modelId: "title-mini",
 		}));
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore,
 			titleGenerator,
 			respond: (input) => streamEvents([
@@ -5620,7 +6268,7 @@ describe("pet-chat-app", () => {
 			resolveTitle = resolve;
 		}));
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore,
 			titleGenerator,
 			respond: (input) => streamEvents([
@@ -5696,7 +6344,7 @@ describe("pet-chat-app", () => {
 			modelId: "title-mini",
 		}));
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore,
 			titleGenerator,
 			respond: (input) => streamEvents([
@@ -5780,7 +6428,7 @@ describe("pet-chat-app", () => {
 			listActionEvents: async () => [],
 		};
 
-		mountPetChatApp(root, {
+		mountChatApp(root, {
 			conversationStore: failingStore,
 			respond: (input) => streamEvents([
 				{
@@ -5848,7 +6496,7 @@ describe("pet-chat-app", () => {
 			listActionEvents: (input) => backingStore.listActionEvents(input),
 		};
 
-		mountPetChatApp(root, { conversationStore: flakyStore });
+		mountChatApp(root, { conversationStore: flakyStore });
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");

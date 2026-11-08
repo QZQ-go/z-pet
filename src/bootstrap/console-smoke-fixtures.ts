@@ -8,9 +8,143 @@ import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance"
 import { DEFAULT_INSTALLED_ASSET_STORE_INDEX } from "../asset-store/pet-installed-asset-store";
 import type { PetConsoleAiConnectionTester, PetConsoleAiModelDiscoverer } from "../console/ai-settings-wiring";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
-import { type PetSuite } from "../state/pet-preferences";
+import { type PetGalleryItem, type PetSuite } from "../state/pet-preferences";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import type { PetSuiteActionGroupV2 } from "../suite/pet-action-group-v2";
+import type { AssistantSpaceAdminClient } from "../assistant/assistant-space-client";
 import type { ConsoleSmokeScenarioId } from "./console-smoke-scenarios";
+
+/** 图库 smoke：被默认套组外观引用，用于展示「使用中」锁定态的用户资产。 */
+const SMOKE_GALLERY_LOCKED_ASSET_ID = "user:smoke-gallery/phone-alt";
+
+function createSmokeGalleryImageSrc(hue: number): string {
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" rx="18" fill="hsl(${hue} 68% 64%)"/><circle cx="34" cy="40" r="9" fill="rgba(255,255,255,0.85)"/><circle cx="62" cy="40" r="9" fill="rgba(255,255,255,0.85)"/><path d="M30 62q18 14 36 0" stroke="rgba(255,255,255,0.9)" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`;
+	// 偏好清洗只接受 base64 data URL；SVG 内容为纯 ASCII，可直接 btoa。
+	return `data:image/svg+xml;base64,${btoa(svg)}`;
+}
+
+function createSmokeGalleryUserItems(suiteId: string): PetGalleryItem[] {
+	const candidates: {
+		id: string;
+		name: string;
+		originalImageName: string;
+		assetId?: string;
+	}[] = [
+		{ id: "smoke-gallery-nap", name: "打个盹", originalImageName: "nap.svg" },
+		{ id: "smoke-gallery-bird", name: "看鸟", originalImageName: "bird.svg" },
+		{ id: "smoke-gallery-desk", name: "整理桌面", originalImageName: "desk.svg" },
+		{ id: "smoke-gallery-haircut", name: "新发型", originalImageName: "haircut.svg" },
+		{ id: "smoke-gallery-snack", name: "吃点心", originalImageName: "snack.svg" },
+		{ id: "smoke-gallery-music", name: "听歌", originalImageName: "music.svg" },
+		{ id: "smoke-gallery-rain", name: "听雨", originalImageName: "rain.svg" },
+		{ id: "smoke-gallery-ball", name: "追球", originalImageName: "ball.svg" },
+		{
+			id: "smoke-gallery-phone-alt",
+			name: "玩手机候选",
+			originalImageName: "phone-alt.svg",
+			assetId: SMOKE_GALLERY_LOCKED_ASSET_ID,
+		},
+	];
+	return candidates.map((candidate, index) => ({
+		id: candidate.id,
+		...(candidate.assetId ? { assetId: candidate.assetId } : {}),
+		name: candidate.name,
+		originalImageName: candidate.originalImageName,
+		userImageName: "",
+		src: createSmokeGalleryImageSrc(28 + index * 32),
+		suiteId,
+	}));
+}
+
+/** 图库 smoke：默认套组补充用户资产，其中一项被外观引用（锁定态）。 */
+function seedSmokeGalleryAssets(suite: PetSuite): void {
+	suite.galleryItems = [
+		...suite.galleryItems,
+		...createSmokeGalleryUserItems(suite.id),
+	];
+	// 用外观引用建立锁定态：默认套组的 legacy 素材池 / 自建动作组在偏好清洗时
+	// 会按模板重建，只有显式 appearanceRef 的 user 引用能稳定保留。
+	suite.appearanceRefs = {
+		...suite.appearanceRefs,
+		"free-activity": { type: "user", assetId: SMOKE_GALLERY_LOCKED_ASSET_ID },
+	};
+}
+
+/** 图库分页 smoke：补足到三页用户资产（24/24/10），承接分页控件与页码跳转的视觉验收。 */
+function seedSmokeGalleryPagedAssets(suite: PetSuite): void {
+	const extraItems: PetGalleryItem[] = Array.from({ length: 49 }, (_, index) => {
+		const order = index + 10;
+		return {
+			id: `smoke-gallery-page-${order}`,
+			name: `分页样本 ${order}`,
+			originalImageName: `page-${order}.svg`,
+			userImageName: "",
+			// 小数 hue 避开基础样本的整数色相：内联图按内容指纹去重，同色会被合并。
+			src: createSmokeGalleryImageSrc(((order * 47) % 360) + 0.5),
+			suiteId: suite.id,
+		};
+	});
+	suite.galleryItems = [...suite.galleryItems, ...extraItems];
+}
+
+/** Browser QA fixture only: canonical groups stay isolated in this smoke suite. */
+function createSmokeActionTemplateSuite(template: PetSuite): PetSuite {
+	const suite = structuredClone(template);
+	suite.id = "smoke-action-template-suite";
+	suite.name = "动作模板素材浏览验收桌宠";
+	suite.provenance = { type: "user" };
+	const templateId = "user/smoke-material-browser";
+	suite.actionTemplates = [...(suite.actionTemplates ?? []), {
+		schemaVersion: 1,
+		id: templateId,
+		display: { label: "轻轻弹起再落下——跨状态组与长名称素材浏览验收模板", description: "同一模板在自由活动、点击反馈与工作场景中使用。" },
+		baseSlot: "free-activity",
+		motion: { effectPresets: ["scale-pulse"], playbackType: "once", motionCycleMs: 1200 },
+	}];
+	const group = (
+		id: string,
+		name: string,
+		stateGroupId: PetSuiteActionGroupV2["behavior"]["stateGroupId"],
+		slotRef: PetSuiteActionGroupV2["visual"]["slotRef"],
+		materials: PetSuiteActionGroupV2["visual"]["materialPool"]["materials"],
+		selectedAppliedActionId = templateId,
+	): PetSuiteActionGroupV2 => ({
+		id, source: "user", lifecycle: { state: "active" }, display: { name },
+		behavior: {
+			stateGroupId, trigger: { triggerRef: null }, motion: { selectedAppliedActionId },
+			duration: { type: "fixed", durationMs: stateGroupId === "user-feedback" ? 2400 : 5000 },
+			returnTarget: { type: stateGroupId === "user-feedback" ? "previous" : "idle" },
+		},
+		visual: { slotRef, materialPool: { coverMaterialId: materials[0]?.id, materials } },
+	});
+	const material = (id: string, assetId: string, label: string, enabled = true) => ({
+		id, assetRef: { type: "system" as const, assetId }, enabled, label,
+	});
+	const baseline = suite.actionGroupsV2?.groups.find((entry) => entry.id === "idle");
+	suite.actionGroupsV2 = { version: 2, groups: [
+		...(baseline ? [baseline] : []),
+		group("smoke-phone", "午后拿起手机查看新消息并轻轻点头——长动作组名称验收", "free-activity", "free-activity", [
+			material("phone-primary", "default-pet/rest-phone", "手机正面——当前启用素材"),
+			material("phone-disabled", "bundled/xiaoz-rest-phone-2", "手机侧面与认真阅读的表情——已停用但仍可独立预览的长素材名称", false),
+			material("phone-same-url", "default-pet/rest-phone", "手机正面副本——同一图片的另一素材条目"),
+			material("phone-unresolved", "smoke/missing-material", "无法解析的素材，不进入选择器"),
+		]),
+		group("smoke-feedback", "摸头后的短暂回应", "user-feedback", "feedback-head-pat", [
+			material("feedback-primary", "default-pet/feedback-head-pat", "摸头回应"),
+		]),
+		group("smoke-disabled-only", "仅保留停用素材的工作场景", "working", "working", [
+			material("working-disabled", "default-pet/working", "工作素材——已停用，仅供预览", false),
+		]),
+		group("smoke-empty", "没有素材的动作组，不进入列表", "free-activity", "free-activity", []),
+		group("smoke-unresolved", "只有无法解析素材的动作组，不进入列表", "expression", "expression-happy", [
+			material("missing-only", "smoke/missing-only", "无法解析的停用素材", false),
+		]),
+		group("smoke-sway", "开心摇摆", "expression", "expression-happy", [
+			material("sway-primary", "default-pet/expression-happy", "开心表情"),
+		], "happy-sway"),
+	] };
+	return suite;
+}
 
 function createConsoleSmokeStorage(): Storage {
 	const map = new Map<string, string>();
@@ -58,6 +192,37 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 		} : {}),
 	}));
 	if (scenario === "suite-list") preferences.suiteLibrary.suites.push(...suites);
+	if (scenario === "space-management") {
+		for (const [id, name] of [["smoke-suite-space", "夜间陪伴"], ["smoke-suite-absent", "周末散步"]] as const) {
+			preferences.suiteLibrary.suites.push({
+				...structuredClone(template),
+				id,
+				name,
+				provenance: { type: "user" },
+			});
+		}
+	}
+	// 图库 smoke：默认套组始终带用户资产，?view=console-smoke&section=gallery
+	// 与 scenario=gallery-assets 都能看到普通网格、可选 / 锁定 / 系统卡片。
+	seedSmokeGalleryAssets(template);
+	// gallery-pages 场景补足三页用户资产，验收分页控件状态与页码跳转。
+	if (scenario === "gallery-pages") {
+		seedSmokeGalleryPagedAssets(template);
+	}
+	if (scenario === "action-templates") {
+		const actionTemplateSuite = createSmokeActionTemplateSuite(template);
+		preferences.suiteLibrary.suites.push(actionTemplateSuite);
+		preferences.suiteLibrary.activeSuiteId = actionTemplateSuite.id;
+	}
+	if (scenario === "blueprint-notices") {
+		const triggerBindings = template.triggerBindings;
+		if (!triggerBindings) throw new Error("smoke blueprint fixture missing trigger bindings");
+		triggerBindings["ai.expression.shy"] = null;
+		triggerBindings["ai.presence.thinking"] = null;
+		const feedbackGroup = template.actionGroupsV2?.groups.find((group) => group.behavior.stateGroupId === "user-feedback");
+		if (!feedbackGroup) throw new Error("smoke blueprint fixture missing user-feedback group");
+		for (const material of feedbackGroup.visual.materialPool.materials) material.enabled = false;
+	}
 
 	// ZP-2026-0070：legacy localStorage 不再自动采集，smoke 种子直接写 sandbox canonical。
 	const repository = createBrowserSandboxPreferencesRepository({ storage, eventTarget: null });
@@ -76,11 +241,49 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 	}
 }
 
+/** 空间管理 smoke：只服务布局与状态检查，不连接任何真实本机空间。 */
+function createSmokeSpaceAdminClient(): AssistantSpaceAdminClient {
+	const spaceId = (seed: string): string => seed.repeat(64).slice(0, 64);
+	const attached = spaceId("a");
+	const preserved = spaceId("b");
+	const unconfirmed = spaceId("c");
+	const unsafe = spaceId("d");
+	const at = Date.UTC(2026, 9, 31, 12, 30);
+	const location = (id: string): string =>
+		`/Users/qzq/Library/Application Support/z-pet/assistant/${id}/workspace`;
+	return {
+		listSpaces: async () => ({
+			canonical: "ready",
+			revision: 7,
+			truncated: false,
+			unreadableCount: 1,
+			spaces: [
+				{ spaceId: attached, shortId: attached.slice(0, 8), suiteId: "default-suite", name: "猫娘小Z", ownership: "attached", reason: null, workspacePath: location(attached), lastActivityAt: at, activityCoverage: "exact", registeredAt: null, viewable: true },
+				{ spaceId: preserved, shortId: preserved.slice(0, 8), suiteId: "suite-gone", name: "陪伴与创作专用套组——用于检查名称在窄窗口中的省略与菜单", ownership: "preserved", reason: null, workspacePath: location(preserved), lastActivityAt: at - 86_400_000, activityCoverage: "partial", registeredAt: at - 172_800_000, viewable: true },
+				{ spaceId: unconfirmed, shortId: unconfirmed.slice(0, 8), suiteId: null, name: null, ownership: "unconfirmed", reason: "metadata-corrupt", workspacePath: location(unconfirmed), lastActivityAt: null, activityCoverage: "unknown", registeredAt: null, viewable: true },
+				{ spaceId: unsafe, shortId: unsafe.slice(0, 8), suiteId: null, name: null, ownership: "unconfirmed", reason: "unsafe-space", workspacePath: null, lastActivityAt: null, activityCoverage: "unknown", registeredAt: null, viewable: false },
+			],
+		}),
+		probeSuiteSpace: async (suiteId) => suiteId === "smoke-suite-space"
+			? { status: "exists", spaceId: attached, location: location(attached) }
+			: { status: "absent", spaceId: spaceId("0"), location: null },
+		spaceSnapshot: async () => { throw new Error("fixture-read-only"); },
+		openSpaceFolder: async () => { throw new Error("desktop-required"); },
+		openSpaceResult: async () => { throw new Error("desktop-required"); },
+		revealSpaceResult: async () => { throw new Error("desktop-required"); },
+	};
+}
+
 export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenarioId, dark = false) {
 	const storage = createConsoleSmokeStorage();
-	if (scenario === "suite-list" || dark) await seedPreferences(storage, scenario, dark);
+	// 套组、图库、动作模板和蓝图场景、dark 主题，以及无 scenario 的默认
+	// smoke 视图都走种子数据；?view=console-smoke&section=gallery 依赖这条路径拿到用户图库条目。
+	if (scenario === undefined || scenario === "suite-list" || scenario === "space-management" || scenario === "gallery-assets" || scenario === "gallery-pages" || scenario === "action-templates" || scenario === "blueprint-notices" || dark) {
+		await seedPreferences(storage, scenario, dark);
+	}
 	const aiCredentialStore = createMemoryAiCredentialStore();
-	const aiSettingsStore = createMemoryAiSettingsStore(scenario === "ai-empty" ? undefined : {
+	const focusedAiScenario = ["ai-empty", "ai-single", "ai-accounts", "ai-disabled", "ai-zero-service"].includes(scenario ?? "");
+	const aiSettingsStore = createMemoryAiSettingsStore(focusedAiScenario ? undefined : {
 		providerId: "openai-compatible",
 		servicePresetId: "ollama",
 		serviceName: "Local endpoint",
@@ -88,7 +291,26 @@ export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenario
 		modelIds: ["local-model", "local-fast"],
 		baseURL: "http://localhost:11434/v1",
 	});
-	if (scenario?.startsWith("ai-") && scenario !== "ai-empty") {
+	if (focusedAiScenario && scenario !== "ai-empty") {
+		const saved = aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible", servicePresetId: "deepseek", serviceName: "DeepSeek · 个人账号",
+			modelId: "deepseek-chat", baseURL: "https://api.deepseek.com/v1",
+			models: scenario === "ai-zero-service" ? [] : [
+				{ id: "deepseek-chat", displayName: "DeepSeek Chat", enabled: scenario !== "ai-disabled", added: true, source: "manual" },
+				...(scenario === "ai-disabled" ? [
+					{ id: "deepseek-reasoner", enabled: true, added: true, source: "manual" },
+					{ id: "catalog-only", enabled: false, added: false, source: "remote" },
+				] : []),
+			],
+		});
+		aiCredentialStore.setCredential(saved.credentialRef, "ui-fixture-personal-placeholder");
+		if (scenario === "ai-accounts") {
+			const second = aiSettingsStore.saveConfiguration({ ...saved, id: "smoke-work-account", credentialRef: "ai-connection:smoke-work-account", serviceName: "DeepSeek · 工作账号" });
+			aiCredentialStore.setCredential(second.credentialRef, "ui-fixture-work-placeholder");
+		}
+		if (scenario === "ai-disabled") aiSettingsStore.recordConnectionTest(saved.id, { modelId: "deepseek-reasoner", testedAt: "2026-10-18T12:00:00Z", ok: false, errorKind: "model-unavailable" }, saved.testRevision);
+	}
+	if (scenario?.startsWith("ai-") && !focusedAiScenario) {
 		const longName = "陪伴与创作专用连接——用于检查名称、模型和行内操作在紧凑窗口中的排布";
 		const models = Array.from({ length: scenario === "ai-overview" ? 5 : 14 }, (_, index) => ({
 			id: index === 0 ? "companion-model-with-a-long-name-for-layout-checking" : `companion-model-${index + 1}`,
@@ -131,6 +353,9 @@ export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenario
 		models: ["discovered-companion", "discovered-vision"].map((id) => ({ id, source: "remote" })),
 	});
 	return {
+		...(scenario === "space-management"
+			? { spaceAdminClient: createSmokeSpaceAdminClient() }
+			: {}),
 		appearance: createDefaultPetAppearanceConfig({ ...DEFAULT_BUNDLED_PET_ASSET_SOURCES }),
 		storage, aiCredentialStore, aiSettingsStore, aiConnectionTester, aiModelDiscoverer,
 		aiFailureDiagnosticsProvider: async () => [],

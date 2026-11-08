@@ -1,10 +1,7 @@
 export type PetMode =
   | 'idle'
   | 'working'
-  | 'rest-phone'
-  | 'rest-tiptoe'
-  | 'rest-popsicle'
-  | 'rest-looking'
+  | 'free-activity'
   | 'feedback-head-pat'
   | 'feedback-shy'
   | 'feedback-phone-call'
@@ -33,7 +30,7 @@ export function isMainlineMode(mode: PetMode): mode is PetMainlineMode {
 }
 
 export function isTemporaryMode(mode: PetMode): boolean {
-  return isRestMode(mode) || isFeedbackMode(mode) || isExpressionMode(mode);
+  return isFreeActivityMode(mode) || isFeedbackMode(mode) || isExpressionMode(mode);
 }
 
 export function isFeedbackMode(mode: PetMode): boolean {
@@ -52,8 +49,8 @@ export function getPetModeClass(state: PetState): string {
   return `pet--${state.mode}`;
 }
 
-export function isRestMode(mode: PetMode): boolean {
-  return mode === 'rest-phone' || mode === 'rest-tiptoe' || mode === 'rest-popsicle' || mode === 'rest-looking';
+export function isFreeActivityMode(mode: PetMode): boolean {
+  return mode === 'free-activity';
 }
 
 export function getHitTestTargetMode(mode: PetMode): PetMode {

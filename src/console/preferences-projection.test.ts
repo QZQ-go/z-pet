@@ -8,10 +8,7 @@ function createProjectionTestAppearance() {
 	return createDefaultPetAppearanceConfig({
 		idle: "/idle.webp",
 		working: "/working.webp",
-		"rest-phone": "/rest-phone.webp",
-		"rest-tiptoe": "/rest-tiptoe.webp",
-		"rest-popsicle": "/rest-popsicle.webp",
-		"rest-looking": "/rest-looking.webp",
+		"free-activity": "/rest-phone.webp",
 		"feedback-head-pat": "/feedback-head-pat.webp",
 		"feedback-shy": "/feedback-shy.webp",
 		"feedback-phone-call": "/feedback-phone-call.webp",
@@ -27,18 +24,14 @@ describe("preferences-projection", () => {
 				identity: {
 					name: "小纸",
 					avatarSrc: "data:image/png;base64,AVATAR",
-					species: "paper spirit",
+					shortDescription: "paper spirit",
 				},
 				soul: {
-					coreTraits: ["温柔 80", "幽默 65"],
+					personality: "温柔 80\n幽默 65",
 					relationshipToUser: "写代码搭子",
 				},
 				speechStyle: {
 					tone: "轻快",
-					catchphrases: ["收到"],
-				},
-				behaviorHints: {
-					responseLength: "short",
 				},
 			},
 		});
@@ -51,8 +44,12 @@ describe("preferences-projection", () => {
 		expect(projection.traitsDraft).toMatchObject({
 			name: "小纸",
 			avatarSrc: "",
-			identityBrief: "paper spirit",
-			soulPrompt: "温柔 80\n幽默 65\n与用户关系：写代码搭子\n说话风格：轻快\n口癖：收到\n回复长短：short",
+			shortDescription: "paper spirit",
+			personality: "温柔 80\n幽默 65",
+			relationshipToUser: "写代码搭子",
+			tone: "轻快",
+			memorySummary: "",
+			exampleLines: "",
 		});
 	});
 
@@ -81,9 +78,12 @@ describe("preferences-projection", () => {
 		expect(projection.traitsDraft).toMatchObject({
 			name: "",
 			avatarSrc: "",
-			identityBrief: "",
-			soulPrompt: "",
+			shortDescription: "",
+			personality: "",
+			relationshipToUser: "",
+			tone: "",
 			memorySummary: "",
+			exampleLines: "",
 		});
 	});
 

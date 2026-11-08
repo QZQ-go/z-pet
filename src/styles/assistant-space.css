@@ -36,6 +36,8 @@
 .pet-assistant-space__error { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 20px; color: var(--pet-ui-danger); }
 .pet-assistant-space__records { list-style: none; padding: 0; margin: 0; }
 .pet-assistant-space__records li { margin: 12px 0; }
+.pet-assistant-space__records li > div { overflow-wrap: anywhere; }
+.pet-assistant-space__work-row { margin: 0; padding: 8px 10px; color: var(--pet-ui-text); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
 .pet-assistant-space__records p { margin: 4px 0; font-size: 12px; color: var(--pet-ui-text-muted); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .pet-assistant-space .pet-ui-disclosure__summary { font-size: 12px; overflow-wrap: anywhere; }
 @media (max-width: 420px) {

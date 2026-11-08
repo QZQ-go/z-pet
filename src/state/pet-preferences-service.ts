@@ -10,6 +10,7 @@ import {
   collectGalleryAssetUsage,
   resolveGalleryItemUsage,
 } from '../gallery/pet-gallery-usage';
+import { planPetGalleryBatchDeletion, pruneBatchDeletedGalleryLegacyItems } from '../gallery/pet-gallery-batch-deletion';
 import {
   loadPetPreferences,
   PREFERENCES_KEY,
@@ -44,6 +45,7 @@ import {
   getActiveSuite,
   normalizeSuiteName,
   resetSuiteFromTemplateInPreferences,
+  retainCanonicalLegacyMemory,
   setCreatedActionGroupAssetInPreferences,
   type PetCreatedActionGroupAssetSelection,
   updateActiveSuite,
@@ -82,6 +84,8 @@ export interface PetPreferencesService {
   deleteCreatedActionGroup(actionGroupId: string): PetPreferences;
   setGalleryItems(galleryItems: PetGalleryItem[]): PetPreferences;
   appendSuiteGalleryItems(suiteId: string, galleryItems: PetGalleryItem[]): PetPreferences;
+  prependSuiteGalleryItems(suiteId: string, galleryItems: PetGalleryItem[]): PetPreferences;
+  deleteSuiteGalleryItems(suiteId: string, itemIds: readonly string[]): PetPreferences;
   setGalleryItemUserImageName(itemId: string, userImageName: string): PetPreferences;
   deleteGalleryItem(itemId: string): PetPreferences;
   setGallerySystemItemName(itemId: string, name: string): PetPreferences;
@@ -569,6 +573,73 @@ export function createPetPreferencesService({
         };
       });
     },
+    prependSuiteGalleryItems(suiteId, galleryItems) {
+      return commit((currentSnapshot) => {
+        const targetSuite = currentSnapshot.suiteLibrary.suites.find((suite) => suite.id === suiteId);
+        if (!targetSuite) {
+          throw new Error('Target suite no longer exists');
+        }
+
+        const existingIds = new Set(targetSuite.galleryItems.map((item) => item.id));
+        const additions = galleryItems.filter((item) => {
+          if (existingIds.has(item.id)) return false;
+          existingIds.add(item.id);
+          return true;
+        }).map((item) => ({ ...item, suiteId }));
+        if (additions.length === 0) return currentSnapshot;
+
+        const nextGalleryItems = [...additions, ...targetSuite.galleryItems];
+        if (suiteId === currentSnapshot.suiteLibrary.activeSuiteId) {
+          return updateActiveSuiteGalleryItems(currentSnapshot, nextGalleryItems);
+        }
+
+        return {
+          ...currentSnapshot,
+          suiteLibrary: {
+            ...currentSnapshot.suiteLibrary,
+            suites: currentSnapshot.suiteLibrary.suites.map((suite) =>
+              suite.id === suiteId ? { ...suite, galleryItems: nextGalleryItems } : suite,
+            ),
+          },
+        };
+      });
+    },
+    deleteSuiteGalleryItems(suiteId, itemIds) {
+      return commit((currentSnapshot) => {
+        const plan = planPetGalleryBatchDeletion(
+          currentSnapshot,
+          suiteId,
+          itemIds,
+          { installedAssetRegistry },
+        );
+        if (!plan) {
+          throw new Error('Target suite no longer exists');
+        }
+
+        if (plan.summary.removedCount === 0) {
+          return currentSnapshot;
+        }
+
+        if (suiteId === currentSnapshot.suiteLibrary.activeSuiteId) {
+          return pruneBatchDeletedGalleryLegacyItems(
+            updateActiveSuiteGalleryItems(currentSnapshot, plan.nextGalleryItems),
+            plan,
+          );
+        }
+
+        return pruneBatchDeletedGalleryLegacyItems({
+          ...currentSnapshot,
+          suiteLibrary: {
+            ...currentSnapshot.suiteLibrary,
+            suites: currentSnapshot.suiteLibrary.suites.map((suite) =>
+              suite.id === suiteId
+                ? { ...suite, galleryItems: plan.nextGalleryItems }
+                : suite,
+            ),
+          },
+        }, plan);
+      });
+    },
     setGalleryItemUserImageName(itemId, userImageName) {
       return commit((currentSnapshot) => {
         const activeSuite = getActiveSuite(currentSnapshot);
@@ -629,7 +700,11 @@ export function createPetPreferencesService({
       });
     },
     setActiveSuitePersona(aiPersona) {
-      return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, { aiPersona }));
+      return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
+        aiPersona: retainCanonicalLegacyMemory(aiPersona, currentSnapshot.suiteLibrary.suites.find(
+          (suite) => suite.id === currentSnapshot.suiteLibrary.activeSuiteId,
+        )?.aiPersona),
+      }));
     },
     setActiveSuiteAvatar(avatar) {
       return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, { avatar }));

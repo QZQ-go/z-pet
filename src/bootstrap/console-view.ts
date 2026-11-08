@@ -12,4 +12,8 @@ export async function mountConsoleView(root: HTMLElement): Promise<void> {
 		installedAssetRegistry: context.installedAssetRegistry,
 		appDataAssetStoreDriver: context.appDataAssetStoreDriver,
 	});
+	if (new URL(window.location.href).searchParams.has('memoryBackupE2e')) {
+		const { observeCompanionMemoryBackup } = await import('./e2e-companion-memory-backup');
+		await observeCompanionMemoryBackup();
+	}
 }

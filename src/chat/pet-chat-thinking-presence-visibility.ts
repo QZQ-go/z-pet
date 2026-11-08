@@ -40,8 +40,8 @@ export interface CreateAiChatThinkingPresenceVisibilityControllerOptions<TDispat
   ): void;
 }
 
-function createRoundKey(signal: Pick<AiChatPresenceFeedbackSignal, "conversationId"> & { messageId?: string }): string {
-  return `${signal.conversationId}\u0000${signal.messageId ?? ""}`;
+function createRoundKey(signal: Pick<AiChatPresenceFeedbackSignal, "conversationId"> & { messageId?: string; turnId?: string }): string {
+  return `${signal.conversationId}\u0000${signal.messageId ?? ""}\u0000${signal.turnId ?? ""}`;
 }
 
 export function createAiChatThinkingPresenceVisibilityController<TDispatchResult>({

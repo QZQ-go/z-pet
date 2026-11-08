@@ -36,14 +36,17 @@ async function filesUnder(root) {
 }
 
 function isProductionSource(file) {
+  // Windows 上 path.join 产出反斜杠路径；先归一为 POSIX 分隔符再匹配
+  // test / tests 排除规则，否则 src-tauri/src/commands/tests.rs 会被误判为生产源码。
+  const posix = file.split(path.sep).join('/');
   return sourceExtensions.has(path.extname(file))
-    && !/\.(?:test|spec)\./u.test(file)
-    && !/(?:^|\/)tests(?:\/|\.rs$)/u.test(file);
+    && !/\.(?:test|spec)\./u.test(posix)
+    && !/(?:^|\/)tests(?:\/|\.rs$)/u.test(posix);
 }
 
 export async function checkCharacterContextBoundary(repoRoot) {
   const failures = [];
-  for (const name of ['zpet-guide', 'hatch-pet']) {
+  for (const name of ['zpet-guide', 'zpet-character-production']) {
     const relative = `src-tauri/resources/skills/${name}/SKILL.md`;
     let markdown;
     try {
@@ -56,7 +59,7 @@ export async function checkCharacterContextBoundary(repoRoot) {
     if (frontmatter.name !== name || !frontmatter.description) {
       failures.push(`${relative}: invalid bundled Skill name/description frontmatter`);
     }
-    const expected = name === 'hatch-pet' ? {
+    const expected = name === 'zpet-character-production' ? {
       'x-zpet-context-role': 'research-authoring-sidecar',
       'x-zpet-context-runtime-import': 'unsupported',
     } : {};
@@ -65,12 +68,12 @@ export async function checkCharacterContextBoundary(repoRoot) {
         failures.push(`${relative}: ${key} must remain ${value} (ADR 0008)`);
       }
     }
-    if (name === 'hatch-pet') {
+    if (name === 'zpet-character-production') {
       let characterReference;
       try {
-        characterReference = await readFile(path.join(repoRoot, 'src-tauri/resources/skills/hatch-pet/references/character-context.md'), 'utf8');
+        characterReference = await readFile(path.join(repoRoot, 'src-tauri/resources/skills/zpet-character-production/references/character-context.md'), 'utf8');
       } catch (error) {
-        failures.push(`src-tauri/resources/skills/hatch-pet/references/character-context.md: cannot read character context reference (${error.code ?? 'read-error'})`);
+        failures.push(`src-tauri/resources/skills/zpet-character-production/references/character-context.md: cannot read character context reference (${error.code ?? 'read-error'})`);
         continue;
       }
       const referenceFrontmatter = parsePetSkillFrontmatter(characterReference);
@@ -81,21 +84,21 @@ export async function checkCharacterContextBoundary(repoRoot) {
         'x-zpet-context-runtime-import': 'unsupported',
       })) {
         if (referenceFrontmatter.unknown[key] !== value) {
-          failures.push(`src-tauri/resources/skills/hatch-pet/references/character-context.md: ${key} must remain ${value} (ADR 0008)`);
+          failures.push(`src-tauri/resources/skills/zpet-character-production/references/character-context.md: ${key} must remain ${value} (ADR 0008)`);
         }
       }
       const examples = [...characterReference.matchAll(/```json\s*\n([\s\S]*?)\n```/gu)];
       if (examples.length !== 1) {
-        failures.push(`src-tauri/resources/skills/hatch-pet/references/character-context.md: expected one JSON authoring example`);
+        failures.push(`src-tauri/resources/skills/zpet-character-production/references/character-context.md: expected one JSON authoring example`);
       } else {
         try {
           // This checks the documentation example, never an app input packet.
           const example = JSON.parse(examples[0][1]);
           if (example.format !== 'zpet-character-context' || example.version !== 1) {
-            failures.push(`src-tauri/resources/skills/hatch-pet/references/character-context.md: authoring example must match format/version declarations`);
+            failures.push(`src-tauri/resources/skills/zpet-character-production/references/character-context.md: authoring example must match format/version declarations`);
           }
         } catch {
-          failures.push(`src-tauri/resources/skills/hatch-pet/references/character-context.md: invalid JSON authoring example`);
+          failures.push(`src-tauri/resources/skills/zpet-character-production/references/character-context.md: invalid JSON authoring example`);
         }
       }
     }

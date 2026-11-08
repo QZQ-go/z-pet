@@ -66,7 +66,7 @@ Related: ZP-2026-0035, ZP-2026-0091, ZP-2026-0093, ZP-2026-0113
 | 普通打开、保存 / 测试备用连接、固定默认、自动标题 | 保持既有分离契约；未验证 / 最近失败不额外禁聊，缺 Key 走 readiness |
 
 - [x] 自动测试覆盖 [面板](../../../src/console/ai-settings-panel.test.ts)、[窗口](../../../src/shell/pet-chat-window.test.ts)、[bootstrap](../../../src/chat/pet-chat-bootstrap.test.ts)、[选模](../../../src/chat/pet-chat-model-selection.test.ts) 和 URL / 事件桥接；断言实际 responder 收到的连接快照，不只断言按钮文案或窗口出现。
-- [x] WebView 隔离桌面实例用两条本地 loopback 连接，分别验证新窗口与已有窗口的点击 → 选模 → 真实发送链路；保持合成凭据，观察所到 endpoint / 模型，脱敏记录结果。已接入 [ZP-2026-0093](../verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) harness 的独立 `connection-entry` 动作。
+- [x] WebView 隔离桌面实例用两条本地 loopback 连接，分别验证新窗口与已有窗口的点击 → 选模 → 真实发送链路；保持合成凭据，观察所到 endpoint / 模型，脱敏记录结果。已接入 [ZP-2026-0093](../done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md) harness 的独立 `connection-entry` 动作。
 - [x] 按 [UI 工作流](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) 检查 `1100x760`、`820x620`、`560x420` 的选模、忙碌 / 错误反馈和键盘焦点；记录入口、DPR、溢出指标与观察，普通截图不提交 Git，DComp 不作默认门禁。
 - [x] `npm test`、`npm run build`、`npm run docs:check` 通过。
 

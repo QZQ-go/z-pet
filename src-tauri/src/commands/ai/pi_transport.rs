@@ -1,9 +1,11 @@
 use super::chat_diagnostics;
-use super::messages::ai_chat_message_text_content;
+use super::messages::{ai_chat_message_parts, ai_chat_message_text_content};
 use super::routing::normalize_openai_compatible_base_url;
 use super::types::{
     AiChatMessagePart, AiNativeChatError, AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
 };
+use crate::commands::assistant::ImagePayload;
+use base64::Engine;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -12,27 +14,135 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 
+// Worker protocol v7 (ZP-2026-0159 A): optional imageTools request flag and
+// the tool-result frame's dedicated bounded image channel.
+pub(super) const WORKER_PROTOCOL_VERSION: u8 = 7;
 const MAX_REQUEST_BYTES: usize = 512 * 1024;
 const MAX_FRAME_BYTES: u64 = 64 * 1024;
 // Tool arguments can contain 256 KiB of text; JSON escaping expands it up to sixfold.
 const MAX_TOOL_FRAME_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_TOOL_RESULT_BYTES: usize = 64 * 1024;
+// One delivered image rides the tool-result frame beside the JSON envelope.
+const MAX_TOOL_IMAGE_FRAME_BYTES: usize = 8 * 1024 * 1024 + 4096;
+const MAX_IMAGE_RESULT_NUMBER: u64 = 512 * 1024 * 1024;
 const MAX_WORK_CALLS: usize = 64;
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_FRAMES: usize = 32768;
+const CATALOG_PROTOCOL_VERSION: u8 = 7;
+const MAX_CATALOG_RESPONSE_BYTES: usize = 1024 * 1024;
+const OPERATION_PROTOCOL_VERSION: u8 = super::pi_runtime::OPERATION_PROTOCOL_VERSION;
+const MAX_OPERATION_REQUEST_BYTES: usize = 64 * 1024;
+const MAX_OPERATION_FRAME_BYTES: u64 = 64 * 1024;
+const MAX_OPERATION_RESPONSE_BYTES: usize = 2 * MAX_OPERATION_FRAME_BYTES as usize;
+const OPERATION_READY_TIMEOUT: Duration = Duration::from_secs(5);
+const OPERATION_QUERY_TIMEOUT: Duration = Duration::from_secs(5);
+
+struct OperationChild {
+    child: Option<Child>,
+    stderr_task: Option<tokio::task::JoinHandle<()>>,
+}
+
+async fn drain_operation_stderr(task: Option<tokio::task::JoinHandle<()>>) {
+    if let Some(mut task) = task {
+        if tokio::time::timeout(Duration::from_millis(100), &mut task)
+            .await
+            .is_err()
+        {
+            task.abort();
+            let _ = task.await;
+        }
+    }
+}
+
+impl Drop for OperationChild {
+    fn drop(&mut self) {
+        // A cancelled command must both kill/reap its worker and stop its reader.
+        let child = self.child.take();
+        let stderr_task = self.stderr_task.take();
+        if child.is_none() && stderr_task.is_none() {
+            return;
+        }
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                if let Some(mut child) = child {
+                    let _ = tokio::time::timeout(Duration::from_secs(1), child.kill()).await;
+                }
+                drain_operation_stderr(stderr_task).await;
+            });
+        } else {
+            if let Some(mut child) = child {
+                let _ = child.start_kill();
+            }
+            if let Some(task) = stderr_task {
+                task.abort();
+            }
+        }
+    }
+}
+
+impl OperationChild {
+    fn child_mut(&mut self) -> Result<&mut Child, AiNativeChatError> {
+        self.child.as_mut().ok_or_else(unavailable)
+    }
+
+    async fn finish(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = tokio::time::timeout(Duration::from_secs(1), child.kill()).await;
+        }
+        drain_operation_stderr(self.stderr_task.take()).await;
+    }
+}
 
 pub(super) fn selected(provider: &str, model: &str, format: &str, base: Option<&str>) -> bool {
     super::pi_runtime::enabled() && supports_route(provider, model, format, base)
 }
 
-pub(super) fn supports_request(tools: bool, messages: &[AiTextOnlyChatMessage]) -> bool {
-    !tools
-        && !messages.iter().any(|message| {
-            message
-                .parts
-                .iter()
-                .any(|part| matches!(part, AiChatMessagePart::Image { .. }))
-        })
+pub(super) fn supports_request(
+    provider: &str,
+    format: &str,
+    tools: bool,
+    messages: &[AiTextOnlyChatMessage],
+) -> bool {
+    // ZP-2026-0158 D: image turns join assistant tasks on image-capable
+    // routes. The projection keeps attachment identity, budgets and
+    // diagnostics elision (see request_with_route), so this gate only
+    // mirrors the route capability instead of rejecting images outright.
+    if tools {
+        return false;
+    }
+    let has_images = messages.iter().any(|message| {
+        message
+            .parts
+            .iter()
+            .any(|part| matches!(part, AiChatMessagePart::Image { .. }))
+    });
+    !has_images || supports_image_route(provider, format)
+}
+
+/// ZP-2026-0129 default switch: every supported wire format may carry image
+/// parts. The worker maps provider-neutral image parts onto each protocol
+/// (anthropic base64 blocks, openai image_url / input_image, gemini
+/// inlineData), so no preset family keeps a private image transport.
+pub(super) fn supports_image_route(_provider: &str, _format: &str) -> bool {
+    true
+}
+
+pub(super) fn supports_chat_request(
+    provider: &str,
+    format: &str,
+    tools: bool,
+    messages: &[AiTextOnlyChatMessage],
+) -> bool {
+    if tools {
+        return false;
+    }
+    let has_images = messages.iter().any(|message| {
+        message
+            .parts
+            .iter()
+            .any(|part| matches!(part, AiChatMessagePart::Image { .. }))
+    });
+    !has_images || supports_image_route(provider, format)
 }
 
 pub(super) fn supports_route(
@@ -41,19 +151,580 @@ pub(super) fn supports_route(
     format: &str,
     base: Option<&str>,
 ) -> bool {
-    matches!(provider, "openai-compatible" | "openai" | "openrouter")
-        && format == "openai-chat-completions"
-        && !model.trim().is_empty()
-        && normalize_openai_compatible_base_url(base.map(str::to_string))
+    // The openai-compatible connection accepts every wire format, including
+    // the single-model A/G protocol overrides. The branded presets stay on
+    // their own protocol family so a preset never silently changes protocol.
+    let provider_format_supported = match (provider, format) {
+        (
+            "openai-compatible",
+            "openai-chat-completions"
+            | "openai-responses"
+            | "anthropic-messages"
+            | "gemini-generate-content",
+        ) => true,
+        ("openai" | "openrouter", "openai-chat-completions" | "openai-responses") => true,
+        ("anthropic", "anthropic-messages") => true,
+        ("gemini", "gemini-generate-content") => true,
+        _ => false,
+    };
+    // The Anthropic / Gemini official profiles have implicit default roots, so
+    // an absent base URL still resolves. OpenAI-family roots stay explicit:
+    // that includes the single-model A/G overrides on an openai-compatible
+    // connection, which always carry a user-provided compatible root.
+    let base_supported = if matches!(provider, "anthropic" | "gemini") {
+        normalized_pi_route_base_url(provider, format, base)
+            .and_then(|base| reqwest::Url::parse(&base).ok())
+            .is_some_and(|url| valid_pi_route_url(&url))
+    } else {
+        normalize_openai_compatible_base_url(base.map(str::to_string))
             .as_deref()
             .and_then(|base| reqwest::Url::parse(base).ok())
-            .is_some_and(|url| {
-                matches!(url.scheme(), "https" | "http")
-                    && url.username().is_empty()
-                    && url.password().is_none()
-                    && url.query().is_none()
-                    && url.fragment().is_none()
+            .is_some_and(|url| valid_pi_route_url(&url))
+    };
+    provider_format_supported && !model.trim().is_empty() && base_supported
+}
+
+fn valid_pi_route_url(url: &reqwest::Url) -> bool {
+    matches!(url.scheme(), "https" | "http")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none()
+}
+
+/// Normalize a route base URL for the Pi worker. OpenAI-family roots keep the
+/// explicit-only rule; the Anthropic / Gemini official profiles substitute
+/// their documented default roots (still in z-pet's saved `/v1`-style form —
+/// the worker applies the endpoint-profile conversion before the SDK sees it).
+pub(super) fn normalized_pi_route_base_url(
+    provider: &str,
+    format: &str,
+    base: Option<&str>,
+) -> Option<String> {
+    match (provider, format) {
+        ("anthropic", "anthropic-messages") => Some(
+            super::routing::normalize_anthropic_messages_base_url(base.map(str::to_string)),
+        ),
+        ("gemini", "gemini-generate-content") => Some(
+            super::routing::normalize_gemini_generate_content_base_url(base.map(str::to_string)),
+        ),
+        _ => normalize_openai_compatible_base_url(base.map(str::to_string)),
+    }
+}
+
+pub(super) async fn model_catalog(
+    request_id: &str,
+    provider_id: &str,
+    service_preset_id: Option<&str>,
+    api_format: Option<&str>,
+    base_url: Option<&str>,
+    model_id: Option<&str>,
+    cursor: Option<&str>,
+) -> Result<Value, AiNativeChatError> {
+    let (node, script) = super::pi_runtime::resolve_catalog().await?;
+    let mut command = super::pi_runtime::clean_command(&node);
+    command
+        .arg(script)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let child = command
+        .spawn()
+        .map_err(|_| AiNativeChatError::with_stage("pi-spawn-failed", "worker-start"))?;
+    let mut process = OperationChild {
+        child: Some(child),
+        stderr_task: None,
+    };
+    let mut payload = json!({
+        "version": CATALOG_PROTOCOL_VERSION,
+        "requestId": request_id,
+        "operation": "catalog-list",
+        "providerId": provider_id,
+        "servicePresetId": service_preset_id,
+        "apiFormat": api_format,
+        "baseURL": base_url,
+        "modelId": model_id,
+        "cursor": cursor,
+    });
+    // The worker contract distinguishes omitted optional fields from null;
+    // do not send credential/profile options that the caller did not provide.
+    if let Some(object) = payload.as_object_mut() {
+        object.retain(|_, value| !value.is_null());
+    }
+    let mut stdin = process.child_mut()?.stdin.take().ok_or_else(unavailable)?;
+    let bytes = serde_json::to_vec(&payload).map_err(|_| unavailable())?;
+    stdin.write_all(&bytes).await.map_err(|_| unavailable())?;
+    stdin.write_all(b"\n").await.map_err(|_| unavailable())?;
+    stdin.shutdown().await.map_err(|_| unavailable())?;
+    // ChildStdin::shutdown does not close the Unix pipe; the worker requires EOF.
+    drop(stdin);
+    let stdout = process.child_mut()?.stdout.take().ok_or_else(unavailable)?;
+    let mut output = Vec::new();
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        stdout
+            .take((MAX_CATALOG_RESPONSE_BYTES + 1) as u64)
+            .read_to_end(&mut output),
+    )
+    .await
+    .map_err(|_| AiNativeChatError::new("request-timeout"))?
+    .map_err(|_| unavailable())?;
+    let status = process
+        .child_mut()?
+        .wait()
+        .await
+        .map_err(|_| unavailable())?;
+    // The worker is already reaped; avoid spawning a second kill/reap task in
+    // OperationChild::drop on the normal success and clean-error paths.
+    process.child = None;
+    if !status.success() || output.len() > MAX_CATALOG_RESPONSE_BYTES {
+        return Err(unavailable());
+    }
+    let text = String::from_utf8(output).map_err(|_| unavailable())?;
+    let frames = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| unavailable())?;
+    if frames.len() != 2 {
+        return Err(AiNativeChatError::with_stage(
+            "pi-frame-invalid",
+            "worker-protocol",
+        ));
+    }
+    let ready = &frames[0];
+    let frame = &frames[1];
+    if ready["version"] != CATALOG_PROTOCOL_VERSION
+        || ready["event"]["type"] != "ready"
+        || !ready["event"]["sdk"].is_string()
+        || !ready["event"]["node"].is_string()
+        || frame["version"] != CATALOG_PROTOCOL_VERSION
+        || frame["event"]["type"] != "operation-result"
+        || frame["event"]["operation"] != "catalog-list"
+        || frame["event"]["requestId"] != request_id
+        || !frame["event"]["result"].is_object()
+    {
+        return Err(AiNativeChatError::with_stage(
+            "pi-frame-invalid",
+            "worker-protocol",
+        ));
+    }
+    Ok(frame["event"]["result"].clone())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OperationFrame {
+    version: u8,
+    event: OperationEvent,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
+enum OperationEvent {
+    Ready {
+        sdk: String,
+        node: String,
+    },
+    OperationResult {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        operation: String,
+        result: Value,
+    },
+    Error {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        operation: String,
+        kind: String,
+        status: Option<u16>,
+    },
+}
+
+fn operation_protocol_error() -> AiNativeChatError {
+    AiNativeChatError::with_stage("pi-frame-invalid", "worker-protocol")
+}
+
+fn parse_operation_frame(bytes: &[u8]) -> Result<OperationFrame, AiNativeChatError> {
+    if bytes.len() > MAX_OPERATION_FRAME_BYTES as usize || bytes.last() != Some(&b'\n') {
+        return Err(operation_protocol_error());
+    }
+    let frame: OperationFrame =
+        serde_json::from_slice(bytes).map_err(|_| operation_protocol_error())?;
+    if frame.version != OPERATION_PROTOCOL_VERSION {
+        return Err(operation_protocol_error());
+    }
+    Ok(frame)
+}
+
+fn validate_operation_ready(bytes: &[u8]) -> Result<(), AiNativeChatError> {
+    match parse_operation_frame(bytes)?.event {
+        OperationEvent::Ready { sdk, node }
+            if sdk == super::pi_runtime::SDK_VERSION
+                && super::pi_runtime::supported_version(&format!("v{node}")) =>
+        {
+            Ok(())
+        }
+        _ => Err(operation_protocol_error()),
+    }
+}
+
+fn parse_operation_output(
+    output: &[u8],
+    request_id: &str,
+    operation: &str,
+) -> Result<Value, AiNativeChatError> {
+    let frames = output
+        .split_inclusive(|byte| *byte == b'\n')
+        .collect::<Vec<_>>();
+    if frames.len() != 2 {
+        return Err(operation_protocol_error());
+    }
+    validate_operation_ready(frames[0])?;
+    match parse_operation_frame(frames[1])?.event {
+        OperationEvent::OperationResult {
+            request_id: frame_request_id,
+            operation: frame_operation,
+            result,
+        } if frame_request_id == request_id
+            && frame_operation == operation
+            && result.is_object() =>
+        {
+            Ok(result)
+        }
+        OperationEvent::Error {
+            request_id: frame_request_id,
+            operation: frame_operation,
+            kind,
+            status,
+        } if frame_request_id == request_id
+            && frame_operation == operation
+            && matches!(
+                kind.as_str(),
+                "missing-credential"
+                    | "missing-base-url"
+                    | "invalid-credential"
+                    | "provider-unavailable"
+                    | "model-unavailable"
+                    | "rate-limited"
+                    | "request-timeout"
+                    | "unsupported-capability"
+                    | "pi-node-missing"
+                    | "pi-node-invalid"
+                    | "pi-node-version"
+                    | "pi-runtime-invalid"
+                    | "pi-config-invalid"
+                    | "unknown"
+            ) =>
+        {
+            if status.is_some_and(|value| !(100..=599).contains(&value)) {
+                return Err(operation_protocol_error());
+            }
+            Err(AiNativeChatError {
+                kind,
+                status_code: status,
+                failure_stage: "worker-execution".to_string(),
             })
+        }
+        _ => Err(operation_protocol_error()),
+    }
+}
+
+async fn run_operation_worker(
+    request_id: &str,
+    operation: &str,
+    worker_name: &str,
+    payload: Value,
+) -> Result<Value, AiNativeChatError> {
+    let (node, script) = super::pi_runtime::resolve_operation_worker(worker_name).await?;
+    run_operation_worker_at(&node, &script, request_id, operation, payload).await
+}
+
+async fn run_operation_worker_at(
+    node: &Path,
+    script: &Path,
+    request_id: &str,
+    operation: &str,
+    payload: Value,
+) -> Result<Value, AiNativeChatError> {
+    let bytes = serde_json::to_vec(&payload).map_err(|_| unavailable())?;
+    if bytes.len() > MAX_OPERATION_REQUEST_BYTES {
+        return Err(AiNativeChatError::with_stage(
+            "unsupported-capability",
+            "request-build",
+        ));
+    }
+    if let Some(key) = payload["apiKey"].as_str() {
+        chat_diagnostics::register_secret(key);
+    }
+    chat_diagnostics::record("backend-selected", json!({"backend":"pi"}));
+    chat_diagnostics::record("operation-start", json!({"operation":operation}));
+    if chat_diagnostics::is_detailed() {
+        chat_diagnostics::record("request-assembled", payload.clone());
+    }
+    let mut command = super::pi_runtime::clean_command(node);
+    command
+        .arg(script)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(if chat_diagnostics::is_detailed() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        });
+    if chat_diagnostics::is_detailed() {
+        command.env("ZPET_CHAT_DIAGNOSTICS", "detailed");
+    }
+    let mut child = command.spawn().map_err(|error| {
+        chat_diagnostics::record("worker-start-error", json!({"detail":error.to_string()}));
+        AiNativeChatError::with_stage("pi-spawn-failed", "worker-start")
+    })?;
+    chat_diagnostics::record("worker-started", json!({"childPid":child.id()}));
+    let stderr_task = child.stderr.take().map(|stderr| {
+        tokio::spawn(chat_diagnostics::read_worker_stderr(
+            stderr,
+            chat_diagnostics::current(),
+        ))
+    });
+    let mut process = OperationChild {
+        child: Some(child),
+        stderr_task,
+    };
+    let result = async {
+        let stdout = process.child_mut()?.stdout.take().ok_or_else(unavailable)?;
+        let mut stdout = BufReader::new(stdout);
+        let mut output = Vec::new();
+        tokio::time::timeout(
+            OPERATION_READY_TIMEOUT,
+            (&mut stdout)
+                .take(MAX_OPERATION_FRAME_BYTES + 1)
+                .read_until(b'\n', &mut output),
+        )
+        .await
+        .map_err(|_| AiNativeChatError::with_stage("request-timeout", "worker-start"))?
+        .map_err(|_| unavailable())?;
+        validate_operation_ready(&output)?;
+        chat_diagnostics::record("worker-ready", json!({"operation":operation}));
+        let mut stdin = process.child_mut()?.stdin.take().ok_or_else(unavailable)?;
+        let execution_timeout = if operation == "probe" {
+            Duration::from_secs(30)
+        } else {
+            OPERATION_QUERY_TIMEOUT
+        };
+        let status = tokio::time::timeout(execution_timeout, async {
+            stdin.write_all(&bytes).await.map_err(|_| unavailable())?;
+            stdin.write_all(b"\n").await.map_err(|_| unavailable())?;
+            stdin.shutdown().await.map_err(|_| unavailable())?;
+            drop(stdin);
+            let remaining = MAX_OPERATION_RESPONSE_BYTES.saturating_sub(output.len());
+            stdout
+                .take((remaining + 1) as u64)
+                .read_to_end(&mut output)
+                .await
+                .map_err(|_| unavailable())?;
+            if output.len() > MAX_OPERATION_RESPONSE_BYTES {
+                return Err(operation_protocol_error());
+            }
+            process.child_mut()?.wait().await.map_err(|_| unavailable())
+        })
+        .await
+        .map_err(|_| AiNativeChatError::with_stage("request-timeout", "worker-execution"))??;
+        process.child = None; // Reaped normally; finish only needs the stderr drain.
+        chat_diagnostics::record("worker-exit", json!({"exitCode":status.code()}));
+        match (
+            parse_operation_output(&output, request_id, operation),
+            status.code(),
+        ) {
+            (Ok(result), Some(0)) => Ok(result),
+            (Ok(_), _) => Err(operation_protocol_error()),
+            (Err(error), Some(1)) if error.failure_stage == "worker-execution" => Err(error),
+            (Err(error), _) if error.failure_stage == "worker-execution" => {
+                Err(operation_protocol_error())
+            }
+            (Err(error), _) => Err(error),
+        }
+    }
+    .await;
+    process.finish().await;
+    chat_diagnostics::record(
+        "operation-end",
+        match &result {
+            Ok(_) => json!({"operation":operation,"outcome":"completed"}),
+            Err(error) => {
+                json!({"operation":operation,"outcome":"failed","causeCode":error.kind,"failureStage":error.failure_stage,"statusCode":error.status_code})
+            }
+        },
+    );
+    result
+}
+
+/// Run the Pi auth-status operation. A key, when present, is scoped to this
+/// one worker stdin request and never appears in the result or diagnostics.
+pub(super) async fn auth_status(
+    request_id: &str,
+    provider_id: &str,
+    service_preset_id: Option<&str>,
+    api_format: Option<&str>,
+    base_url: Option<&str>,
+    model_id: Option<&str>,
+    credential_policy: &str,
+    credential_status: &str,
+    api_key: Option<&str>,
+) -> Result<Value, AiNativeChatError> {
+    if request_id.trim() != request_id
+        || request_id.is_empty()
+        || request_id.len() > 128
+        || provider_id.trim().is_empty()
+        || provider_id.len() > 128
+        || !matches!(credential_policy, "required" | "optional" | "none")
+        || !matches!(credential_status, "configured" | "missing" | "unavailable")
+        || api_key.is_some_and(|value| value.len() > 4096)
+    {
+        return Err(AiNativeChatError::with_stage(
+            "unsupported-capability",
+            "request-build",
+        ));
+    }
+    let mut payload = json!({
+        "version": OPERATION_PROTOCOL_VERSION,
+        "requestId": request_id,
+        "operation": "auth-status",
+        "providerId": provider_id,
+        "credentialPolicy": credential_policy,
+        "credentialStatus": credential_status,
+    });
+    let object = payload.as_object_mut().expect("auth-status payload object");
+    for (key, value) in [
+        ("servicePresetId", service_preset_id),
+        ("apiFormat", api_format),
+        ("baseURL", base_url),
+        ("modelId", model_id),
+    ] {
+        if let Some(value) = value.filter(|value| !value.trim().is_empty()) {
+            object.insert(key.to_string(), Value::String(value.to_string()));
+        }
+    }
+    if let Some(api_key) = api_key {
+        object.insert("apiKey".to_string(), Value::String(api_key.to_string()));
+    }
+    if matches!(
+        api_format,
+        Some("openai-chat-completions" | "openai-responses")
+    ) {
+        if let Some(base) = normalize_openai_compatible_base_url(base_url.map(str::to_string)) {
+            object.insert("baseURL".to_string(), Value::String(base));
+        }
+    } else if provider_id == "anthropic"
+        && api_format.is_some_and(|value| value == "anthropic-messages")
+    {
+        object.insert(
+            "baseURL".to_string(),
+            Value::String(super::routing::normalize_anthropic_messages_base_url(
+                base_url.map(str::to_string),
+            )),
+        );
+    } else if provider_id == "gemini"
+        && api_format.is_some_and(|value| value == "gemini-generate-content")
+    {
+        object.insert(
+            "baseURL".to_string(),
+            Value::String(super::routing::normalize_gemini_generate_content_base_url(
+                base_url.map(str::to_string),
+            )),
+        );
+    }
+    let result =
+        run_operation_worker(request_id, "auth-status", "auth-status-worker.mjs", payload).await?;
+    if !matches!(
+        result["status"].as_str(),
+        Some("configured" | "missing" | "unavailable")
+    ) || !matches!(result["authType"].as_str(), Some("api-key" | "keyless"))
+        || !matches!(
+            result["source"].as_str(),
+            Some("connection" | "none" | "unavailable")
+        )
+        || !result["binding"].is_object()
+        || result.as_object().map_or(true, |object| {
+            object.keys().any(|key| {
+                !matches!(
+                    key.as_str(),
+                    "status" | "authType" | "source" | "binding" | "reason"
+                )
+            })
+        })
+    {
+        return Err(operation_protocol_error());
+    }
+    Ok(result)
+}
+
+/// Run the fixed, no-tool, 16-token Pi generation probe. The API key is scoped
+/// to this one worker request and never appears in the result or diagnostics.
+pub(super) async fn probe(
+    request_id: &str,
+    provider_id: &str,
+    service_preset_id: Option<&str>,
+    api_format: Option<&str>,
+    credential_policy: Option<&str>,
+    base_url: &str,
+    model: &str,
+    api_key: &str,
+) -> Result<Value, AiNativeChatError> {
+    if request_id.trim() != request_id
+        || request_id.is_empty()
+        || request_id.len() > 128
+        || provider_id.trim().is_empty()
+        || credential_policy.is_some_and(|value| !matches!(value, "required" | "optional" | "none"))
+        || model.trim().is_empty()
+        || api_key.len() > 4096
+    {
+        return Err(AiNativeChatError::with_stage(
+            "unsupported-capability",
+            "request-build",
+        ));
+    }
+    // The Anthropic / Gemini official profiles substitute their default roots
+    // when the caller has no saved base URL; OpenAI-family roots stay required.
+    let base_url = if provider_id == "anthropic"
+        && api_format.map_or(true, |value| value == "anthropic-messages")
+    {
+        super::routing::normalize_anthropic_messages_base_url(Some(base_url.to_string()))
+    } else if provider_id == "gemini"
+        && api_format.map_or(true, |value| value == "gemini-generate-content")
+    {
+        super::routing::normalize_gemini_generate_content_base_url(Some(base_url.to_string()))
+    } else {
+        normalize_openai_compatible_base_url(Some(base_url.to_string()))
+            .ok_or_else(super::routing::missing_openai_base_url_error)?
+    };
+    let mut payload = json!({
+        "version": OPERATION_PROTOCOL_VERSION,
+        "requestId": request_id,
+        "operation": "probe",
+        "providerId": provider_id,
+        "baseURL": base_url,
+        "model": model,
+        "apiKey": api_key,
+    });
+    let object = payload.as_object_mut().expect("probe payload object");
+    for (key, value) in [
+        ("servicePresetId", service_preset_id),
+        ("apiFormat", api_format),
+        ("credentialPolicy", credential_policy),
+    ] {
+        if let Some(value) = value.filter(|value| !value.trim().is_empty()) {
+            object.insert(key.to_string(), Value::String(value.to_string()));
+        }
+    }
+    let result = run_operation_worker(request_id, "probe", "probe-worker.mjs", payload).await?;
+    if result["status"] != "completed"
+        || result["hasAssistantText"] != true
+        || result.as_object().map_or(true, |object| object.len() != 2)
+    {
+        return Err(operation_protocol_error());
+    }
+    Ok(result)
 }
 
 pub(super) const FILE_TOOL_NAMES: &[&str] = &[
@@ -69,6 +740,11 @@ pub(super) const FILE_TOOL_NAMES: &[&str] = &[
     "read_text_file",
     "create_text_file",
     "update_text_file",
+    // Image tools share the work-tool budget and the file broker's read
+    // authorization (ZP-2026-0159). Declared to the worker only when the
+    // route's imageTools flag is set.
+    "view_image",
+    "analyze_image",
 ];
 
 pub(super) const APP_TOOL_NAMES: &[&str] = crate::commands::assistant::app_tools::APP_TOOL_NAMES;
@@ -78,6 +754,7 @@ fn unavailable() -> AiNativeChatError {
     AiNativeChatError::with_stage("provider-unavailable", "chat-request")
 }
 
+#[cfg(test)]
 fn request(
     model: &str,
     key: String,
@@ -88,45 +765,192 @@ fn request(
     app_tools: bool,
     base: Option<&str>,
     assistant_context: &str,
+    service_preset_id: Option<&str>,
 ) -> Result<Vec<u8>, AiNativeChatError> {
+    request_with_policy(
+        model,
+        key,
+        messages,
+        tools,
+        file_tools,
+        pet_feedback,
+        app_tools,
+        base,
+        assistant_context,
+        service_preset_id,
+        None,
+    )
+}
+
+#[cfg(test)]
+fn request_with_policy(
+    model: &str,
+    key: String,
+    messages: Vec<AiTextOnlyChatMessage>,
+    tools: bool,
+    file_tools: bool,
+    pet_feedback: bool,
+    app_tools: bool,
+    base: Option<&str>,
+    assistant_context: &str,
+    service_preset_id: Option<&str>,
+    credential_policy: Option<&str>,
+) -> Result<Vec<u8>, AiNativeChatError> {
+    request_with_route(
+        model,
+        key,
+        messages,
+        tools,
+        file_tools,
+        pet_feedback,
+        app_tools,
+        false,
+        false,
+        base,
+        assistant_context,
+        service_preset_id,
+        credential_policy,
+        "openai-compatible",
+        "openai-chat-completions",
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn request_with_route(
+    model: &str,
+    key: String,
+    messages: Vec<AiTextOnlyChatMessage>,
+    tools: bool,
+    file_tools: bool,
+    pet_feedback: bool,
+    app_tools: bool,
+    image_tools: bool,
+    image_analysis: bool,
+    base: Option<&str>,
+    assistant_context: &str,
+    service_preset_id: Option<&str>,
+    credential_policy: Option<&str>,
+    provider_id: &str,
+    api_format: &str,
+) -> Result<Vec<u8>, AiNativeChatError> {
+    if !supports_route(provider_id, model, api_format, base) {
+        return Err(AiNativeChatError::with_stage(
+            "unsupported-capability",
+            "request-build",
+        ));
+    }
+    let has_images = messages.iter().any(|message| {
+        message
+            .parts
+            .iter()
+            .any(|part| matches!(part, AiChatMessagePart::Image { .. }))
+    });
     if tools
         || messages.len() > 128
-        || messages.iter().any(|message| {
-            message
-                .parts
-                .iter()
-                .any(|part| matches!(part, AiChatMessagePart::Image { .. }))
-        })
+        || (has_images && !supports_image_route(provider_id, api_format))
     {
         return Err(AiNativeChatError::with_stage(
             "unsupported-capability",
             "request-build",
         ));
     }
-    let messages = messages
-        .into_iter()
-        .filter_map(|message| {
-            let text = ai_chat_message_text_content(&message);
+    if has_images {
+        // Shared image attachment limits: count, size, metadata and data URL
+        // decoding, identical to the native transport's request validation.
+        super::messages::validate_ai_chat_image_limits(&messages).map_err(|_| {
+            AiNativeChatError::with_stage("unsupported-capability", "request-build")
+        })?;
+    }
+    // Bounded image base64 data is budgeted separately from the 512 KiB text
+    // frame; the worker applies the same split when re-validating the request.
+    let mut image_data_bytes = 0usize;
+    let mut projected_messages = Vec::new();
+    for message in messages {
+        let message_has_image = message
+            .parts
+            .iter()
+            .any(|part| matches!(part, AiChatMessagePart::Image { .. }));
+        let text = ai_chat_message_text_content(&message);
+        if !message_has_image {
             if text.is_empty() || !matches!(message.role.as_str(), "system" | "user" | "assistant")
             {
-                return None;
+                continue;
             }
-            Some(json!({"role": message.role, "content": text}))
-        })
-        .collect::<Vec<_>>();
+            projected_messages.push(json!({"role": message.role, "content": text}));
+            continue;
+        }
+        if message.role != "user" {
+            return Err(AiNativeChatError::with_stage(
+                "unsupported-capability",
+                "request-build",
+            ));
+        }
+        let mut parts = Vec::new();
+        for part in ai_chat_message_parts(&message) {
+            match part {
+                AiChatMessagePart::Text { text } => {
+                    let text = text.trim().to_string();
+                    if !text.is_empty() {
+                        parts.push(json!({"type": "text", "text": text}));
+                    }
+                }
+                AiChatMessagePart::Image {
+                    attachment_id,
+                    media_type,
+                    name,
+                    size_bytes,
+                    data_url,
+                    ..
+                } => {
+                    super::messages::validate_ai_image_part_metadata(
+                        &attachment_id,
+                        &name,
+                        size_bytes,
+                    )
+                    .map_err(|_| {
+                        AiNativeChatError::with_stage("unsupported-capability", "request-build")
+                    })?;
+                    let data =
+                        super::messages::decode_ai_image_data_url(&media_type, data_url.as_ref())
+                            .map_err(|_| {
+                            AiNativeChatError::with_stage("unsupported-capability", "request-build")
+                        })?;
+                    image_data_bytes += data.len();
+                    parts.push(json!({"type": "image", "mimeType": media_type, "data": data}));
+                }
+            }
+        }
+        if !parts.is_empty() {
+            projected_messages.push(json!({"role": message.role, "content": text, "parts": parts}));
+        }
+    }
+    let messages = projected_messages;
     if messages.last().and_then(|message| message["role"].as_str()) != Some("user") {
         return Err(AiNativeChatError::with_stage(
             "unsupported-capability",
             "request-build",
         ));
     }
-    let Some(base_url) = normalize_openai_compatible_base_url(base.map(str::to_string)) else {
+    let Some(base_url) = normalized_pi_route_base_url(provider_id, api_format, base) else {
         return Err(unavailable());
     };
-    let bytes = serde_json::to_vec(&json!({
-        "version": 6, "model": model, "baseUrl": base_url, "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "webSearch": file_tools, "petFeedback": pet_feedback, "appTools": app_tools,
-    })).map_err(|_| unavailable())?;
-    if bytes.len() > MAX_REQUEST_BYTES {
+    let mut payload = json!({
+        "version": WORKER_PROTOCOL_VERSION, "providerId": provider_id, "apiFormat": api_format, "model": model, "baseUrl": base_url, "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "webSearch": file_tools, "petFeedback": pet_feedback, "appTools": app_tools, "imageTools": image_tools, "imageAnalysis": image_analysis,
+    });
+    if let Some(service_preset_id) = service_preset_id.filter(|value| !value.trim().is_empty()) {
+        payload["servicePresetId"] = json!(service_preset_id);
+    }
+    if let Some(credential_policy) = credential_policy.filter(|value| !value.trim().is_empty()) {
+        if !["required", "optional", "none"].contains(&credential_policy) {
+            return Err(AiNativeChatError::with_stage(
+                "unsupported-capability",
+                "request-build",
+            ));
+        }
+        payload["credentialPolicy"] = json!(credential_policy);
+    }
+    let bytes = serde_json::to_vec(&payload).map_err(|_| unavailable())?;
+    if bytes.len() > MAX_REQUEST_BYTES + image_data_bytes {
         return Err(AiNativeChatError::with_stage(
             "unsupported-capability",
             "request-build",
@@ -198,7 +1022,176 @@ enum PendingToolKind {
 #[derive(Debug)]
 struct PendingTool {
     id: String,
+    name: String,
     kind: PendingToolKind,
+}
+
+fn is_image_tool(name: &str) -> bool {
+    matches!(name, "view_image" | "analyze_image")
+}
+
+const IMAGE_BUSINESS_FAILURE_CODES: &[&str] = &[
+    "permission-denied",
+    "not-found",
+    "unsupported-image-format",
+    "invalid-image",
+    "image-too-large",
+    "image-encode-failed",
+    "invalid-path",
+    "invalid-scope",
+    "unsupported-file-type",
+    "is-directory",
+    "resource-changed",
+    "unsafe-path",
+    "symlink-or-invalid-directory",
+    "hard-link-not-supported",
+    "workspace-unavailable",
+    "suite-removed",
+    "attachment-not-found",
+    "image-analysis-unconfigured",
+    "image-analysis-empty",
+    "invalid-arguments",
+    "content-too-large",
+    "io-error",
+    "os-permission-denied",
+    "user-read-only",
+];
+
+enum ImageToolReply<'a> {
+    ViewSuccess {
+        result: &'a Value,
+        image: &'a ImagePayload,
+    },
+    AnalysisSuccess {
+        result: &'a Value,
+    },
+    Failure {
+        result: &'a Value,
+    },
+}
+
+fn valid_image_tool_result(name: &str, value: &Value) -> bool {
+    let Some(object) = value.as_object() else {
+        return false;
+    };
+    let code = value["code"].as_str();
+    let allowed_fields = [
+        "ok",
+        "code",
+        "path",
+        "mimeType",
+        "hash",
+        "bytes",
+        "width",
+        "height",
+        "sourceWidth",
+        "sourceHeight",
+        "recordWarning",
+        "analysis",
+    ];
+    if !is_image_tool(name)
+        || !value["ok"].is_boolean()
+        || code.is_none_or(|code| code.is_empty() || code.len() > 64)
+        || object
+            .keys()
+            .any(|key| !allowed_fields.contains(&key.as_str()))
+        || object
+            .get("recordWarning")
+            .is_some_and(|warning| warning.as_str() != Some("state-write-failed"))
+    {
+        return false;
+    }
+    if value["ok"] != true {
+        return code.is_some_and(|code| IMAGE_BUSINESS_FAILURE_CODES.contains(&code))
+            && object
+                .keys()
+                .filter(|key| key.as_str() != "recordWarning")
+                .count()
+                == 2
+            && value.get("analysis").is_none();
+    }
+
+    let success_code = if name == "view_image" {
+        "viewed"
+    } else {
+        "analyzed"
+    };
+    code == Some(success_code)
+        && value["path"].is_string()
+        && matches!(
+            value["mimeType"].as_str(),
+            Some("image/png" | "image/jpeg" | "image/webp")
+        )
+        && value["hash"].as_str().is_some_and(|hash| {
+            hash.len() == 64
+                && hash
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        })
+        && ["bytes", "width", "height"].iter().all(|field| {
+            value[*field]
+                .as_u64()
+                .is_some_and(|number| (1..=MAX_IMAGE_RESULT_NUMBER).contains(&number))
+        })
+        && (object.contains_key("sourceWidth") == object.contains_key("sourceHeight"))
+        && ["sourceWidth", "sourceHeight"].iter().all(|field| {
+            object.get(*field).is_none_or(|value| {
+                value
+                    .as_u64()
+                    .is_some_and(|number| (1..=MAX_IMAGE_RESULT_NUMBER).contains(&number))
+            })
+        })
+        && (name != "analyze_image"
+            || value["analysis"]
+                .as_str()
+                .is_some_and(|text| !text.trim().is_empty() && text.len() <= 48 * 1024))
+        && (name == "analyze_image" || value.get("analysis").is_none())
+        && serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= MAX_TOOL_RESULT_BYTES)
+}
+
+fn valid_image_payload(payload: &ImagePayload) -> bool {
+    if !matches!(
+        payload.mime_type.as_str(),
+        "image/png" | "image/jpeg" | "image/webp"
+    ) || payload.base64.is_empty()
+        || payload.base64.len() > MAX_TOOL_IMAGE_FRAME_BYTES - 4096
+    {
+        return false;
+    }
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(&payload.base64) else {
+        return false;
+    };
+    if bytes.is_empty() || bytes.len() > 5 * 1024 * 1024 {
+        return false;
+    }
+    matches!(
+        (image::guess_format(&bytes), payload.mime_type.as_str()),
+        (Ok(image::ImageFormat::Png), "image/png")
+            | (Ok(image::ImageFormat::Jpeg), "image/jpeg")
+            | (Ok(image::ImageFormat::WebP), "image/webp")
+    )
+}
+
+fn parse_image_tool_reply<'a>(
+    name: &str,
+    result: &'a Value,
+    image: Option<&'a ImagePayload>,
+) -> Option<ImageToolReply<'a>> {
+    if !valid_image_tool_result(name, result) {
+        return None;
+    }
+    match (name, result["ok"].as_bool(), image) {
+        ("view_image", Some(true), Some(image))
+            if valid_image_payload(image) && image.mime_type == result["mimeType"].as_str()? =>
+        {
+            Some(ImageToolReply::ViewSuccess { result, image })
+        }
+        ("view_image", Some(false), None) | ("analyze_image", Some(false), None) => {
+            Some(ImageToolReply::Failure { result })
+        }
+        ("analyze_image", Some(true), None) => Some(ImageToolReply::AnalysisSuccess { result }),
+        _ => None,
+    }
 }
 
 #[derive(Deserialize)]
@@ -257,11 +1250,15 @@ fn parse_pet_action_suggestion(value: Value) -> Option<super::types::OpenAiPetAc
     })
 }
 
-fn valid_tool_result(kind: &PendingToolKind, value: &Value) -> bool {
+fn valid_tool_result(kind: &PendingToolKind, name: &str, value: &Value) -> bool {
     let Some(object) = value.as_object() else {
         return false;
     };
     match kind {
+        PendingToolKind::Work if is_image_tool(name) => {
+            // The image frame is validated alongside this result in reply_tool.
+            valid_image_tool_result(name, value)
+        }
         PendingToolKind::Work => {
             value["ok"].is_boolean()
                 && value["code"]
@@ -414,8 +1411,8 @@ impl TextStream {
         }
         match ready?.event {
             Event::Ready { sdk, node }
-                if sdk == "0.85.1" && super::pi_runtime::supported_version(&format!("v{node}")) => {
-            }
+                if sdk == super::pi_runtime::SDK_VERSION
+                    && super::pi_runtime::supported_version(&format!("v{node}")) => {}
             _ => {
                 return Err(AiNativeChatError::with_stage(
                     "pi-ready-invalid",
@@ -460,7 +1457,7 @@ impl TextStream {
                 "worker-protocol",
             ));
         }
-        if frame.version != 6 {
+        if frame.version != WORKER_PROTOCOL_VERSION {
             return Err(AiNativeChatError::with_stage(
                 "pi-protocol-version",
                 "worker-protocol",
@@ -502,6 +1499,7 @@ impl TextStream {
                 self.file_tool_count += 1;
                 self.pending_tool = Some(PendingTool {
                     id: id.clone(),
+                    name: name.clone(),
                     kind: PendingToolKind::Work,
                 });
                 Ok(Some(StreamItem::WorkToolCall {
@@ -527,6 +1525,7 @@ impl TextStream {
                 self.search_tool_count += 1;
                 self.pending_tool = Some(PendingTool {
                     id: id.clone(),
+                    name: name.clone(),
                     kind: PendingToolKind::Search,
                 });
                 Ok(Some(StreamItem::SearchToolCall { id, arguments }))
@@ -544,6 +1543,7 @@ impl TextStream {
                 self.pet_action_tool_count += 1;
                 self.pending_tool = Some(PendingTool {
                     id: id.clone(),
+                    name: name.clone(),
                     kind: PendingToolKind::PetAction,
                 });
                 Ok(Some(StreamItem::PetActionToolCall {
@@ -564,6 +1564,7 @@ impl TextStream {
                 self.app_tool_count += 1;
                 self.pending_tool = Some(PendingTool {
                     id: id.clone(),
+                    name: name.clone(),
                     kind: PendingToolKind::App,
                 });
                 Ok(Some(StreamItem::AppToolCall {
@@ -621,19 +1622,44 @@ impl TextStream {
         &mut self,
         id: &str,
         result: Value,
+        image: Option<&ImagePayload>,
     ) -> Result<(), AiNativeChatError> {
         let pending = self
             .pending_tool
             .as_ref()
             .filter(|pending| pending.id == id)
             .ok_or_else(unavailable)?;
-        if !valid_tool_result(&pending.kind, &result) {
-            return Err(unavailable());
+        // The image channel exists only for image tools and is budgeted
+        // separately from the JSON envelope so result bytes stay bounded.
+        // Delegated analysis (ZP-2026-0159 C) answers with text only: the
+        // analyze_image frame never carries pixels, unlike view_image.
+        let (validated_result, image_json) = if is_image_tool(&pending.name) {
+            match parse_image_tool_reply(&pending.name, &result, image).ok_or_else(unavailable)? {
+                ImageToolReply::ViewSuccess { result, image } => (
+                    result,
+                    Some(json!({"mimeType": image.mime_type, "data": image.base64})),
+                ),
+                ImageToolReply::AnalysisSuccess { result } | ImageToolReply::Failure { result } => {
+                    (result, None)
+                }
+            }
+        } else {
+            if image.is_some() || !valid_tool_result(&pending.kind, &pending.name, &result) {
+                return Err(unavailable());
+            }
+            (&result, None)
+        };
+        let mut frame = json!({
+            "version": WORKER_PROTOCOL_VERSION,
+            "type": "tool-result",
+            "id": id,
+            "result": validated_result,
+        });
+        if let Some(image_json) = image_json {
+            frame["image"] = image_json;
         }
-        let mut bytes =
-            serde_json::to_vec(&json!({"version":6,"type":"tool-result","id":id,"result":result}))
-                .map_err(|_| unavailable())?;
-        if bytes.len() > MAX_TOOL_RESULT_BYTES + 1024 {
+        let mut bytes = serde_json::to_vec(&frame).map_err(|_| unavailable())?;
+        if bytes.len() > MAX_TOOL_RESULT_BYTES + MAX_TOOL_IMAGE_FRAME_BYTES + 1024 {
             return Err(unavailable());
         }
         bytes.push(b'\n');
@@ -672,6 +1698,123 @@ impl Drop for TextStream {
     }
 }
 
+/// ZP-2026-0159 C: the frozen route snapshot for the delegated image
+/// analysis model. The frontend resolves it once per request from the
+/// image-understanding purpose; in-flight calls keep this identity even if
+/// the user edits settings mid-turn.
+#[derive(Clone, Debug)]
+pub(crate) struct ImageAnalysisRoute {
+    pub provider_id: String,
+    pub model_id: String,
+    pub api_format: String,
+    pub base_url: Option<String>,
+    pub service_preset_id: Option<String>,
+    pub credential_policy: Option<String>,
+    pub credential_ref: Option<String>,
+}
+
+/// One bounded, tool-free analysis sub-request on the configured vision
+/// model. Parent cancellation kills the child worker instead of leaking a
+/// late success; the wait budget stays inside the parent task deadline.
+pub(super) async fn analyze_image_with_route(
+    route: &ImageAnalysisRoute,
+    request_id: &str,
+    prompt: &str,
+    image: &crate::commands::assistant::ImagePayload,
+    delivered_bytes: u64,
+    cancel: &mut tokio::sync::watch::Receiver<bool>,
+) -> Result<String, AiNativeChatError> {
+    const ANALYSIS_DEADLINE: Duration = Duration::from_secs(60);
+    if route.model_id.trim().is_empty() {
+        return Err(AiNativeChatError::with_stage(
+            "image-analysis-unconfigured",
+            "analysis-request",
+        ));
+    }
+    let key = match route.credential_policy.as_deref() {
+        Some("none") => String::new(),
+        _ => super::credentials::ai_get_local_credential_for_ref(
+            route.credential_ref.clone(),
+            route.provider_id.clone(),
+            None,
+        )
+        .map_err(|_| AiNativeChatError::with_stage("missing-credential", "credential"))?
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| AiNativeChatError::with_stage("missing-credential", "credential"))?,
+    };
+    let message = AiTextOnlyChatMessage {
+        role: "user".into(),
+        content: prompt.to_string(),
+        parts: vec![
+            AiChatMessagePart::Text {
+                text: prompt.to_string(),
+            },
+            AiChatMessagePart::Image {
+                attachment_id: format!("{request_id}-analysis"),
+                media_type: image.mime_type.clone(),
+                name: "analysis-image".into(),
+                size_bytes: delivered_bytes,
+                width: None,
+                height: None,
+                data_url: Some(format!("data:{};base64,{}", image.mime_type, image.base64)),
+            },
+        ],
+    };
+    if !supports_chat_request(
+        &route.provider_id,
+        &route.api_format,
+        false,
+        &[message.clone()],
+    ) {
+        return Err(AiNativeChatError::with_stage(
+            "image-analysis-unavailable",
+            "analysis-request",
+        ));
+    }
+    tokio::time::timeout(ANALYSIS_DEADLINE, async {
+        let mut stream = start_stream_with_route(
+            &route.model_id,
+            key,
+            vec![message],
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            route.base_url.as_deref(),
+            "",
+            route.service_preset_id.as_deref(),
+            route.credential_policy.as_deref(),
+            &route.provider_id,
+            &route.api_format,
+        )
+        .await?;
+        let mut text = String::new();
+        loop {
+            tokio::select! {
+                biased;
+                _ = cancel.changed() => {
+                    stream.cancel().await;
+                    return Err(AiNativeChatError::with_stage(
+                        "image-analysis-cancelled",
+                        "analysis-request",
+                    ));
+                }
+                delta = stream.next_text() => {
+                    match delta? {
+                        Some(delta) => text.push_str(&delta),
+                        None => return Ok(text),
+                    }
+                }
+            }
+        }
+    })
+    .await
+    .map_err(|_| AiNativeChatError::with_stage("image-analysis-timeout", "analysis-request"))?
+}
+
 pub(super) async fn verify_runtime() -> Result<(), AiNativeChatError> {
     tokio::time::timeout(Duration::from_secs(5), async {
         let (node, script) = super::pi_runtime::resolve().await?;
@@ -683,17 +1826,7 @@ pub(super) async fn verify_runtime() -> Result<(), AiNativeChatError> {
     .map_err(|_| AiNativeChatError::with_stage("pi-runtime-invalid", "request-build"))?
 }
 
-pub(super) async fn start_text_stream(
-    model: &str,
-    key: String,
-    messages: Vec<AiTextOnlyChatMessage>,
-    tools: bool,
-    base: Option<&str>,
-) -> Result<TextStream, AiNativeChatError> {
-    start_stream(model, key, messages, tools, false, false, false, base, "").await
-}
-
-pub(super) async fn start_stream(
+pub(super) async fn start_stream_with_route(
     model: &str,
     key: String,
     messages: Vec<AiTextOnlyChatMessage>,
@@ -701,10 +1834,16 @@ pub(super) async fn start_stream(
     file_tools: bool,
     pet_feedback: bool,
     app_tools: bool,
+    image_tools: bool,
+    image_analysis: bool,
     base: Option<&str>,
     assistant_context: &str,
+    service_preset_id: Option<&str>,
+    credential_policy: Option<&str>,
+    provider_id: &str,
+    api_format: &str,
 ) -> Result<TextStream, AiNativeChatError> {
-    let bytes = request(
+    let bytes = request_with_route(
         model,
         key,
         messages,
@@ -712,26 +1851,53 @@ pub(super) async fn start_stream(
         file_tools,
         pet_feedback,
         app_tools,
+        image_tools,
+        image_analysis,
         base,
         assistant_context,
+        service_preset_id,
+        credential_policy,
+        provider_id,
+        api_format,
     )?;
     let (node, script) = super::pi_runtime::resolve().await?;
     TextStream::spawn(&node, &script, &bytes, file_tools, pet_feedback, app_tools).await
 }
 
-pub(super) async fn complete_text_chat(
+pub(super) async fn complete_text_chat_with_route(
     credentials: Vec<String>,
     model: &str,
     messages: Vec<AiTextOnlyChatMessage>,
     tools: bool,
     base: Option<&str>,
+    service_preset_id: Option<&str>,
+    credential_policy: Option<&str>,
+    provider_id: &str,
+    api_format: &str,
 ) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
     let key = credentials
         .into_iter()
         .next()
         .ok_or_else(|| AiNativeChatError::with_stage("missing-credential", "credential"))?;
     tokio::time::timeout(Duration::from_secs(120), async {
-        let mut stream = start_text_stream(model, key, messages, tools, base).await?;
+        let mut stream = start_stream_with_route(
+            model,
+            key,
+            messages,
+            tools,
+            false,
+            false,
+            false,
+            false,
+            false,
+            base,
+            "",
+            service_preset_id,
+            credential_policy,
+            provider_id,
+            api_format,
+        )
+        .await?;
         let mut text = String::new();
         while let Some(delta) = stream.next_text().await? {
             text.push_str(&delta);

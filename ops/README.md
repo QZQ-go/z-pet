@@ -18,13 +18,19 @@ Use `npm run ops:desktop-input-e2e -- --request-permissions` to explicitly reque
 
 ## AI Release E2E Gate (ZP-2026-0093)
 
-The open-source release hard gate for AI model configuration. It starts a loopback-only provider fixture (dynamic port on `127.0.0.1`, no real network, keys, or billing), builds the debug binary with an isolated identifier, and drives six app actions (`fresh → configure → restart → cross-window → backup → cleanup`) against it:
+The release gate uses a loopback-only provider fixture (dynamic port on 127.0.0.1, synthetic keys, no billing) and a unique identifier / isolated HOME for every run. On macOS Apple Silicon it builds and copies a debug .app into a canonical temporary path and disables background throttling only in the isolated harness overlay; on Windows x64 it stages the debug executable with its private Node and Pi resources outside the Cargo checkout. The isolated Windows profile prepares only the user-level Local and Roaming roots, leaving app-specific initialization to the application. Before UI actions it checks every manifest file, Node version, and the real Pi worker ready handshake; system Node and runtime overrides cannot satisfy this gate.
 
-```bash
+The complete run executes fresh, four model-pool lifecycle actions, configure, restart, cross-window, backup, connection-entry, the five persistence fault-injection actions, and cleanup. Run:
+
+~~~bash
 npm run ops:ai-release-e2e
-```
+~~~
 
-Any failed check exits non-zero (`release gate must block`); a sanitized report is written under `local/e2e/ai-release-e2e/<timestamp>/` (gitignored). Release requirements live in [docs/ops/release-checklist.md](../docs/ops/release-checklist.md). `--action configure,cross-window` re-runs a subset for debugging only — it does not reset isolated data and never replaces a full run as the gate. Every synthetic fixture token exported by the fixture module (current and rotated-stale) is scanned across app stdout, the report itself, and all isolated-HOME files except `credentials.json`.
+The fault group (`fault-seed`, `fault-load-timeout`, `fault-settings-read-denied`, `fault-settings-write-denied`, `fault-restart-consistent`) covers ZP-2026-0084 on the isolated profile. Read and write failures are **real** filesystem faults: `ops/e2e-ai-fault-injection.mjs` changes the canonical `<AppLocalData>/ai-settings.json` to `chmod 000` / `0400` on POSIX, or `icacls /deny` / `attrib +R` on Windows, and then self-checks that the same user can no longer read or write it. An injection that cannot be verified (for example when running as root) fails the gate instead of silently passing, and every injection is cleared and re-verified after its action. Load timeouts cannot be produced by permissions (POSIX makes the read fail immediately, not slowly), so that one case is injected at the canonical-store seam of the acceptance view (`src/bootstrap/e2e-ai-persistence-fault.ts`): the production store factory still runs for real, only the first attempt's resolution is delayed or held. Assertions cover degraded → retry (through the real console retry button) → late arrival that must not republish over an already-ready instance → a second `pet-chat` window that recovers from a late result without retrying → read permission denial that keeps failing after retry → a save whose `flush()` must reject with a native IO error while the draft stays in memory and the file stays unchanged → a cold restart that reads back the same configurationId / credentialRef / model. Credential-file (`~/.zpet/credentials.json`) permission faults are deliberately not injected: the Rust layer re-applies 0700 / 0600 before reading or writing, so a chmod-based denial would be healed by the application itself and would not be evidence.
+
+Any missing or failed check, malformed result, bad exit, or incomplete secret scan exits non-zero. Sanitized reports under local/e2e/ai-release-e2e/<timestamp>/ include the commit / dirty state, SDK / Node / protocol versions, artifact hashes, action results, scan coverage and exclusions. A filtered run such as --action fresh,configure,restart uses a new isolated profile, must include its own prerequisites, and can only report partial-pass. It never replaces a complete gate. All isolated files, including Windows WebView Local Storage / IndexedDB, stdout and reports are scanned for both current and rotated synthetic tokens; file scans include UTF-8 and UTF-16LE encodings. Only the exact credential-store file is excluded. Unreadable files and unexpected symlinks fail scan completeness. The Windows Content.IE5 compatibility junction is accepted only when its canonical target is the real IE directory in the same isolated profile; that target is scanned normally. WebView shutdown locks receive at most five seconds of retries; persistent errors still fail the gate.
+
+The runner supports both platforms, but support is not evidence that either has passed at the current revision. Current receipts remain in [ZP-2026-0093](../docs/tasks/doing/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md); release requirements are in the [release checklist](../docs/ops/release-checklist.md). Debug package execution does not prove installer, signing or updater behavior.
 
 The fixture itself is `ops/ai-loopback-provider-fixture.mjs` (scenario is the first URL path segment, e.g. `http://127.0.0.1:<port>/guarded/v1`); it covers minimal/streaming responses, first-chunk-then-fail SSE, 401/402/403/429/5xx, `/models` variations, model-not-found, out-of-plan models, balance errors, hangs, and bad JSON. The DNS-failure scenario uses the RFC 6761 reserved `.invalid` TLD, which is guaranteed never to resolve. Observations are redacted (method, path, status, Authorization presence, model id) and never contain secrets or chat bodies. `node ops/ai-loopback-provider-fixture.mjs --self-check` verifies it standalone.
 
@@ -45,6 +51,54 @@ npm run ops:build-lore-zpet -- lore.txt --persona-name 小火花 --out /tmp/lore
 
 The lore file is plain text: use `# 标题` or blank lines to separate topics so the runtime recall can slice it into excerpts. The script validates the body against the same minimal rules as the app (50,000 char budget, control-character stripping) and refuses overlong input instead of truncating. `ops/build-lore-zpet.test.mjs` cross-checks the produced archive against the real app parser and bundle importer.
 
+## Online Zpet Install (ZP-2026-0153)
+
+Install `.zpet`, `.zip`, or a package directory into a **running** instance. This is the default channel whenever the app is up: the app validates, installs and commits the suite through its own install job, and the console refreshes without a restart.
+
+```bash
+# discover the running instance (verified by identifier / instance id, never by process name)
+npm run ops:install-zpet -- instances --json
+
+# publish the package to that instance and wait for a terminal status
+npm run ops:install-zpet -- install "<package>" --instance <instance-id> --wait --json
+
+# read one accepted job (still answers after the caller disconnects)
+npm run ops:install-zpet -- status <operation-id> --instance <instance-id> --json
+```
+
+Do not stop or kill the app just to import a suite. This client only publishes an immutable payload plus a ready marker into the target instance's drop directory and may ask it to wake; jobs, canonical state, asset indexes and success receipts stay app-written. `pending` is not a failure, and a retry must reuse its `--operation-id`. Installation never switches the active suite.
+
+Use the offline importer below only when no instance can run: restoring onto a stopped machine before first launch, seeding an isolated dev or E2E profile, or repairing a profile whose app cannot start.
+
+## Headless Zpet Import (ZP-2026-0148)
+
+Install `.zpet` suites into a **stopped** instance's AppLocalData without the native file dialog: suite restore, cross-machine moves, and seeding an isolated dev or E2E instance.
+
+```bash
+# preflight only (default): package facts, persona/lore summary, importability
+npm run ops:import-zpet -- --app-data "<AppLocalData>" local/zpet-restore-1.1.2/*.zpet
+
+# write: backup state/ + installed-assets.json first, then install
+npm run ops:import-zpet -- --app-data "<AppLocalData>" --apply local/zpet-restore-1.1.2/*.zpet
+```
+
+This is an ops channel, not a product one: the console import and the in-app assistant inbox stay the only user-facing entry points. It refuses to run while a z-pet process is detected (`--force` overrides), refuses paths marked `do-not-import` unless `--allow-archived-content` is given, and never switches the active suite or touches AI settings, credentials, or chat data.
+
+Validation, reference rewriting, and the suite commit all reuse the app modules (`parsePetSuitePackageArchive` → `importPetSuitePackageBundleWithResult` → `createPetPreferencesSaveCandidate` / `sanitizePetPreferences` → `PreferencesRepositoryEngine.commit` with kind `suite-import`), so packages cannot bypass package validation. Assets land through `ops/zpet-fs-asset-store-driver.mjs`, which mirrors the Rust asset-store boundaries (index revision CAS, atomic writes, private directory, path and mime rules, symlink refusal). `ops/load-zpet-import-api.mjs` bundles that module graph for Node through esbuild.
+
+Package instance ids and operation ids derive from the package content sha256, so re-running the same package replaces the same `user:imported/<instance-id>/<asset-id>` assets and reports `already-imported` instead of appending a second suite; use `--operation-id`/`--instance-id` when a duplicate copy is intended. A failed run rolls back the assets it just installed and leaves canonical untouched (assets already owned by an earlier commit are kept), and no `state/imports/` journal is written — a crash can only leave orphan files, which nothing collects.
+
+## App Icon Builder
+
+Rebuild the packaging input for the application icon from its traced artwork source:
+
+```bash
+npm run ops:build-app-icon            # writes src-tauri/icons/app-icon-1024.png
+npm run ops:build-app-icon -- --check # verifies the committed PNG, writes nothing
+```
+
+The script is plain Node (no SVG renderer dependency): it parses the even-odd path out of `src-tauri/icons/app-icon-source.svg`, rasterizes it with 16 sub-scanlines per row, and composites the traced line art onto the white plate. The plate follows the macOS icon grid (824 of 1024, 100px on each side) with a superellipse corner fitted to system icons, because a full-bleed plate renders about 24% larger than its Dock neighbours. `ops/build-app-icon.test.mjs` pins the grid, the three normalized corner metrics and a pixel-for-pixel rebuild of the decoded image (the IDAT deflate stream varies with the runtime zlib implementation, so the rebuild is not compared as file bytes); the parameters, acceptance table and the platform regeneration steps live in [docs/design/app-icon.md](../docs/design/app-icon.md).
+
 ## Gitea Platform Runners
 
 The repository-level macOS and Windows runner deployment templates live in `ops/gitea-runner/`. They provide native Tauri compile checks for pull requests without exposing signing or deployment credentials. See `ops/gitea-runner/README.md` before installing, upgrading, or troubleshooting either host.
@@ -60,7 +114,7 @@ npm run dev:pet:dcomp:solid  # dcomp solid-color visibility smoke
 npm run dev:pet:dcomp:flip   # dcomp 3d flip smoke
 ```
 
-Use `node ops/launch-dev-pet.mjs <mode> --dry-run` to print the resolved env without launching. Mode semantics are documented in `docs/tasks/doing/ZP-2026-0006-dcomp-revival-roadmap.md`.
+Use `node ops/launch-dev-pet.mjs <mode> --dry-run` to print the resolved env without launching. Current mode semantics and host visibility boundaries are documented in `docs/architecture/host-shell-windowing.done.md`; the deferred DComp roadmap preserves historical experiments.
 
 The documented `npm run tauri dev` entry also performs a 1420 preflight before invoking the Tauri CLI. This matters because Tauri starts `beforeDevCommand` and Cargo concurrently; a Vite port error by itself can otherwise still leave `target/debug/z-pet` running.
 

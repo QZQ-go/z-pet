@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-07（canonical builder parity、素材身份优先级与 Hatch provenance 校验）
-> 更新触发：开放桌宠包格式、资产引用与回收、套组头像或外部创作工具读写边界变化
+> 最后更新：2026-11-01（ZP-2026-0152：外部工具的 canonical 判定适配）
+> 更新触发：开放桌宠包格式、资产引用与回收、套组头像或外部创作工具读写边界变化；动作模板 package migration 与显式选择兼容边界变化
 
 ## 职责
 
@@ -154,7 +154,7 @@ interface PetSuitePolicy {
     preview.webp
 ```
 
-这里的目录结构是格式事实；`.zip` 是标准 zip 分发形态，`.zpet` 是 Z-Pet branded zip extension。关键不是扩展名本身，而是固定入口 manifest、包内相对资源路径和可校验资产描述。主应用导出默认仍生成 `.zpet`，但导入时应让 directory、`.zip` 与 `.zpet` 进入同一套 package validation 和 import service。
+这里的目录结构是格式事实；`.zip` 是标准 zip 分发形态，`.zpet` 是 Z-Pet branded zip extension。关键不是扩展名本身，而是固定入口 manifest、包内相对资源路径和可校验资产描述。主应用导出默认仍生成 `.zpet`，普通控制台导入入口只选择 `.zpet` / `.zip`；Agent、CLI 和底层安装服务仍可把目录作为 authoring / 交付载体送入同一套 package validation 和 install service。
 
 ### Open Package Authoring Shape
 
@@ -192,7 +192,7 @@ my-pet/
 ```json
 {
   "format": "zpet",
-  "version": 1,
+  "version": 3,
   "metadata": {
     "id": "example-pet",
     "name": "Example Pet",
@@ -209,37 +209,75 @@ my-pet/
     "appearanceRefs": {
       "idle": { "type": "package", "assetId": "idle" }
     },
-    "actionGroups": [
-      {
-        "id": "rest-phone",
-        "stateGroupId": "free-activity",
-        "visualSlot": "rest-phone",
-        "durationMs": 5000,
-        "selectedAppliedActionId": null,
-        "assetRef": { "type": "package", "assetId": "rest-phone" }
-      }
-    ],
-    "createdActionGroups": [],
-    "removedActionEditorActionGroupIds": [],
-    "triggerBindings": {},
+    "actionGroups": {
+      "version": 2,
+      "groups": [
+        {
+          "id": "rest-phone",
+          "source": "imported",
+          "lifecycle": { "state": "active" },
+          "display": { "name": "玩手机", "description": "" },
+          "behavior": {
+            "stateGroupId": "free-activity",
+            "trigger": { "triggerRef": "scheduler.free-activity" },
+            "motion": { "selectedAppliedActionId": null },
+            "duration": { "type": "fixed", "durationMs": 5000 },
+            "returnTarget": { "type": "idle" }
+          },
+          "visual": {
+            "slotRef": "free-activity",
+            "materialPool": {
+              "materials": [
+                {
+                  "id": "mat-rest-phone",
+                  "assetRef": { "type": "package", "assetId": "rest-phone" },
+                  "enabled": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "actionRoutes": {
+      "version": 1,
+      "routes": [
+        {
+          "id": "route:scheduler.free-activity",
+          "trigger": { "token": "scheduler.free-activity" },
+          "selection": {
+            "type": "pool",
+            "actionGroupIds": ["rest-phone"],
+            "policy": "shuffle-bag",
+            "avoidImmediateRepeat": true
+          },
+          "completion": { "type": "return", "target": "idle" }
+        }
+      ]
+    },
     "galleryItems": [
       {
         "id": "gallery-idle",
         "name": "Idle",
+        "originalImageName": "idle.webp",
+        "userImageName": "idle.webp",
         "assetRef": { "type": "package", "assetId": "idle" }
       },
       {
         "id": "gallery-alt-smile",
         "name": "Alt Smile",
+        "originalImageName": "alt-smile.webp",
+        "userImageName": "alt-smile.webp",
         "assetRef": { "type": "package", "assetId": "alt-smile" }
       },
       {
         "id": "gallery-system-default",
         "name": "System Default",
+        "originalImageName": "default-pet-idle.webp",
+        "userImageName": "default-pet-idle.webp",
         "assetRef": { "type": "system", "assetId": "default-pet/idle" }
       }
     ],
-    "actionEditorActionGroupSettings": {},
     "aiPersona": {
       "name": "Example Pet"
     }
@@ -264,23 +302,23 @@ my-pet/
 }
 ```
 
-当前新导出的 portable suite 应优先写入 `schedulerConfig` 与 action group / created action group 上的 `durationMs`，不再把 suite-level `restConfig` 当作新 schema 的主入口。`restConfig` 仍允许出现在旧包或旧偏好数据中，导入时作为 migration / legacy compatibility：
+当前新导出的 portable suite 应优先写入 `schedulerConfig` 与 action group 上的 `durationMs`，不再把 suite-level `restConfig` 当作新 schema 的主入口。`free-activity` 是唯一自由活动 visual slot；`rest-phone` 等名称仅是稳定 opaque action-group / asset ID。一次性离线升级可读取旧包或旧偏好中的 `restConfig`；已转换的 v3 包仍可保留该配置供当前投影读取。普通 importer 只接受当前包契约，不在导入时转换旧包：
 
 - `schedulerConfig` 缺失时，可从旧 `restConfig.idleRestDelayMs` / `idleRestDelayJitterMs` 推导 free activity delay；
-- 旧包缺少显式 action group duration 时，`restConfig.restDurationMs` 可作为 `rest-*` 动作组 duration fallback；
+- 旧包缺少显式 action group duration 时，`restConfig.restDurationMs` 可作为 legacy `rest-*` action-group ID 的 duration fallback；
 - 新保存 / 新导出不应依赖 suite-level `restConfig.restDurationMs` 表达动作组时长。
 
-当前 v2 manifest 还支持：
+当前 v3 manifest 还支持：
 
 - `metadata`：包级公开展示信息，包括 id、name、author、version 和 description；`metadata.id` 不参与本机 namespace、覆盖或去重。
 - `actionGroups`：`version: 2` canonical action groups，可携带素材池、`durationMs`、`selectedAppliedActionId` 和 package asset refs
-- `actionTemplates` 与 `actionTemplatePlaybackVersion: 2`：携带套组自有模板及显式播放语义。新导出始终保留版本标记；缺失标记的旧包在导入时迁移旧摸头循环，`peek-out` / 默认选择转为 `happy-sway`，`notice-pop` 转为 `notice-loop`，其他 once 模板生成独立 loop 副本。版本 2 的选择直接遵循模板定义，不再次迁移；未知版本拒绝导入。
+- `actionTemplates` 与 `actionTemplatePlaybackVersion: 2`：携带套组自有模板及显式播放语义。新导出始终保留版本标记；缺失标记的旧包在导入时迁移旧摸头循环，历史 `peek-out` / 默认选择转为 `happy-sway`，其他仍可解析的 once 模板在该摸头动作组中生成独立 loop 副本。已退役的 `double-take` / `notice-pop` 保留为不可用显式引用，不转为 `notice-loop` 或 `expression-pop`，不生成专用副本；动作组、素材、触发、停留和回落配置仍保留，用户可在导入后重选有效模板。版本 2 的选择直接遵循模板定义，不再次迁移；未知版本拒绝导入。
 - `actionRoutes`：`version: 1` canonical trigger、pool 和 completion routes
 - `galleryItems`
 - `aiPersona`
 - `appearanceRefs`、action group `assetRef` 和 gallery item `assetRef` 中的 `{ type: "package", assetId }`
 
-当前公开 package format 使用 `version: 2`，不会在 manifest 中输出本机 `actionGroupsV2` storage 名称。导出时从本机 suite 的 canonical `actionGroupsV2` 和 `actionRoutes` 派生公开 v2 `actionGroups`、`actionRoutes`；旧 v1 包通过独立转换入口迁移后再安装，不作为新的导出或编辑写入路径。
+当前公开 package format 使用 `version: 3`，不会在 manifest 中输出本机 `actionGroupsV2` storage 名称。导出时从本机 suite 的 canonical `actionGroupsV2`（`version: 2`）和 `actionRoutes` 派生公开 v3 `actionGroups`、`actionRoutes`；旧 v1/v2 包通过独立转换入口迁移后再安装，不作为新的导出或编辑写入路径。
 
 Manifest 中禁止出现：
 
@@ -294,7 +332,7 @@ Manifest 中禁止出现：
 
 包内 `assets/` 应包含恢复当前套组图库空间所需的非系统素材。
 
-导出不应默认打包用户本机全局图库；它应打包当前 suite gallery space 中的 user/imported assets，并补充打包历史数据中被当前 suite 实际引用但缺少图库条目的 user asset。系统内置素材可以通过稳定 system asset id 引用恢复，不需要重复塞进每个包，除非后续产品明确支持“自包含导出所有系统素材”的离线兼容模式。
+导出不应默认打包用户本机全局图库；它应打包当前 suite gallery space 中的 user/imported assets。旧数据兼容窗口内可以补充打包被当前 suite 实际引用但缺少图库条目的 user asset，同时保留 migration diagnostic；经过 canonical sanitize / bootstrap convergence 后的新数据必须在导出前已经具备 membership。系统内置素材可以通过稳定 system asset id 引用恢复，不需要重复塞进每个包，除非后续产品明确支持“自包含导出所有系统素材”的离线兼容模式。
 
 ### Versioning
 
@@ -332,6 +370,16 @@ AppLocalData/
     suites.json
 ```
 
+### 在线安装边界
+
+在线安装（控制台、内置 AI/Hatch、外部客户端）不再由各窗口各自 commit，而是走同一 app-owned 安装 job：
+
+- job 根为 `AppLocalData/install-jobs/`：`jobs/<operationId>.json`（身份、状态、结果）、`payloads/<operationId>/`（不可变快照）、`evidence/<operationId>.json`（已提交证据）、`drop/<operationId>/`（外部投递区）、`instance.json`（实例描述）与 `executor.json`（执行器代次）。
+- 只有 `main` WebView 注册执行器并 claim job；控制台与聊天只提交和投影状态。外部客户端只能写 `drop/<operationId>/`（先写 payload，最后写 `request.json` ready marker 并唤醒实例），不能写 job、canonical、asset index 或成功回执。
+- 提交约束为 `operationId → payloadSha256 + contentPolicyVersion + plannedSuiteId + packageInstanceId`；同 ID 不同输入返回身份冲突，重试不产生副本，新 operation 才允许复制同一包。
+- 每个 operation 独占 `packageInstanceId`，资产仍落在 `user:imported/<package-instance-id>/…`；commit 前失败只回收本 operation 未被引用的资产，commit 后只补写回执。
+- 提交证据 `install-jobs/evidence/<operationId>.json` 记录 operationId、实际 suiteId 与 committed revision，使 256 条滚动 mutation 回执淘汰后仍能对账“已提交但 job/回执未更新”。
+
 ### Asset ID
 
 导入后的 user asset 应生成本机稳定 ID，例如：
@@ -366,7 +414,7 @@ PetVisualSlot
 
 1. 读取当前 active suite。
 2. 收集 active suite gallery space 中的 asset refs。
-3. 补充收集 suite 中实际使用、但历史数据里尚未进入 gallery membership 的 user asset refs。
+3. 对历史数据兼容路径，补充收集 suite 中实际使用但尚未进入 gallery membership 的 user asset refs；新写入路径由 suite catalog normalizer 先补齐 membership。
 4. 对 system asset ref：写入稳定 system asset id。
 5. 对 user/imported asset ref：从 installed asset store 读取文件，复制进 package `assets/`，并在 manifest 中写入相对路径、mime 和 size。
 6. 排除 local app state、窗口状态、控制台草稿、图库浏览偏好、API key、token、账号凭据和本机私有路径。
@@ -374,13 +422,15 @@ PetVisualSlot
 
 导出包不应包含用户本机全局图库中未加入当前 suite gallery space 的临时资源。图库本身不是 package owner；suite gallery space 才是“哪些候选素材属于这只桌宠”的事实来源。
 
+导出按持久化成员关系收集素材，不做跨套组过滤：同一 `user` asset 可以同时属于多个套组（复制 / 导入后的合法候选），每个套组导出自己 gallery space 内的成员。跨套组泄漏的残留属于持久化数据问题，必须用 `src/state/pet-suite-gallery-contamination-repair.ts` 的显式证据修复，不能靠导出时按 assetId 过滤掩盖；否则真实归属套组激活时同一资产会被误删。
+
 当前 `src/suite/pet-suite-package-export.ts` 会先调用 `exportActivePetSuitePackage()` 生成 portable suite fact，再为 appearance refs、action group refs 和 suite gallery items 中的 user/imported assets 建立 package asset id，并通过同一个 user asset -> package asset map 去重。system asset ref 仍保留稳定 system asset id，不复制进 package。
 
 `.zpet` authoring 入口 `ops/build-lore-zpet.mjs` 通过 `ops/load-suite-package-factory.mjs` 消费 `src/suite/pet-suite-package-factory.ts` 的 canonical system suite projection。它不再拥有独立的 action-group、trigger token 或 route 默认表；构建产物的 group id、route id、pool 选择和 V2 `triggerRef` 均来自同一套运行时模板事实。`src/suite/pet-asset-identity.ts` 规定素材身份优先级为 canonical `SuiteAssetRef` 解析结果、owner raw source、最后才是 resolved cache；raw source 与 cache 是运行时投影，不进入 portable manifest。
 
-导入时 `PetSuite.packageMetadata` 保留公开包级 id、name、author、version、description，重新导出使用这份 suite-owned metadata；本机 suite id 与 import instance id 仍独立生成。canonical V2 的 display、material id、enabled、label、weight、tags、cover 与 route graph 原样往返，只重写 package/user asset refs。导出仅从 canonical refs 找回资产 bytes，`appearanceSources`、`imageSrc` 和 `resolvedMaterialSources` 的陈旧值不能替代缺失文件，也不能写入 manifest。
+导入时 `PetSuite.packageMetadata` 保留公开包级 id、name、author、version、description，重新导出使用这份 suite-owned metadata；本机 suite id 与 import instance id 仍独立生成。当前 v3 portable manifest 中的 display、material id、enabled、label、weight、tags、cover 与 route graph 原样往返，只重写 package/user asset refs。导出仅从 canonical refs 找回资产 bytes，`appearanceSources`、`imageSrc` 和 `resolvedMaterialSources` 的陈旧值不能替代缺失文件，也不能写入 manifest。
 
-Hatch `interactionProfile` 是受 `contracts/hatch-interaction-profile.v1.json` 约束的 provenance 摘要。manifest 校验使用同一 contract 的 route、free-activity 与 forbidden-state vocabulary；未知 token、冲突或未知字段会产生 `invalid-interaction-profile` 诊断并拒绝包，不能静默降级为可信安装摘要。
+Hatch `interactionProfile` 是受 `contracts/hatch-interaction-profile.v2.json` 约束的 provenance 摘要。manifest 校验使用同一 contract 的 route、free-activity action-group ID 与 forbidden-state vocabulary；未知 token、冲突或未知字段会产生 `invalid-interaction-profile` 诊断并拒绝包，不能静默降级为可信安装摘要。
 
 桌面端图库上传会先把图片安装到 app data asset store，再把稳定 user asset 引用追加到上传开始时的目标套组。浏览器上传与历史 PNG/WebP Data URL 图库条目会在导出时嵌入包内；无法恢复的图片必须使导出明确失败，不能静默省略图库条目。
 
@@ -408,6 +458,24 @@ Hatch `interactionProfile` 是受 `contracts/hatch-interaction-profile.v1.json` 
 当前 `src/suite/pet-suite-package-import.ts` 会为每次导入生成新的 package instance id，把包内 package asset 安装为本机 `user:imported/<package-instance-id>/<asset-id>`，并重写 appearance refs、action group refs 与 gallery item refs。导入同一内容也会追加新的本地 suite 副本，不做内容级重复检测，不使用 `metadata.id` 作为本机 asset namespace。
 
 异步安装完成后，控制台只把导入结果中的新套组提交到最新 preferences，不用安装开始时的快照覆盖整份偏好。提交时若 suite id 已被并发创建占用，会重新分配 id 并同步图库归属；期间已保存的设置、套组与当前 active suite 均保留。
+
+### 免 UI 离线导入（ops 工具，ZP-2026-0148）
+
+`ops/import-zpet.mjs`（`npm run ops:import-zpet`）把同一套导入与提交语义搬到 Node，用于对**已停止实例**做离线安装：套组恢复、跨机搬运、给隔离 dev 实例或 E2E 准备数据。它不是产品通道；控制台只提供「导入桌宠包」，应用内助理 inbox 仍可接收 Agent / CLI 交付的包。
+
+- 行为边界：只接受停止的实例（检测到 z-pet 进程即拒绝，`--force` 才越过）；默认 dry-run，`--apply` 才写；写入前把 `state/` 与 `pet-images/installed-assets.json` 备份到 `local/backups/<日期>-<slug>/` 并写 SHA256SUMS；不切换 active suite，不碰 `ai-settings.json`、凭据与聊天数据。
+- 复用而非重写：校验与引用重写走 `src/suite/pet-suite-package-archive.ts` / `pet-suite-package-bundle.ts` / `pet-suite-package-import.ts`；套组提交走 `createPetPreferencesSaveCandidate` → `sanitizePetPreferences` → `createStoredPetPreferencesValue` → `PreferencesRepositoryEngine.commit`（kind `suite-import`），因此导入包不会绕过 package validation 直接写 suite library / preferences。
+- 资产落盘走 `ops/zpet-fs-asset-store-driver.mjs`，逐条对齐 Rust 侧 `src-tauri/src/commands/app_data_assets.rs` 的边界：索引 revision CAS（写方自增）、原子写、私有目录、路径与 mime 校验、符号链接拒绝。
+- 幂等：package instance id 由包内容 sha256 派生（`zpet-<sha256 前 16>`），同包重跑复用同一批 `user:imported/<instance-id>/<asset-id>` 资产身份（替换而非追加）；`operationId` 同样由内容派生，命中回执即报 `already-imported` 并跳过写入，需要重复导入时用 `--operation-id` 显式指定。
+- 失败处理：不写 `state/imports/` journal（控制台路径本来也不写）；工具自身回滚本次新装资产与索引条目，且不会删除已被此前提交引用的资产身份，崩溃残留仅可能是孤儿文件（生产没有清理孤儿文件的 GC）。
+- 内容风险闸：默认拒绝含 `do-not-import` 的路径，避免把格式合法但内容已回退的归档包（见 ZP-2026-0138 / ZP-2026-0141）重新导入；越过得用 `--allow-archived-content`。
+- 已知差异：Node 侧透明边界预计算为 no-op（几何计算依赖 `window`/`document`），`transparentBounds` 由运行期几何提供者在需要时补齐。
+
+### 外部工具的 canonical 判定（ZP-2026-0152）
+
+自由活动旧槽位的一次性升级由 `ops/convert-legacy-zpet.mjs`（旧包）和 `ops/upgrade-installed-free-activity.mjs`（显式套组范围的安装态候选）承接。包转换先验证 canonical 再落输出；安装态转换使用当前 validator 检查内容不被删除，但不以 sanitizer 重建用户数据。两者共用 `ops/free-activity-upgrade-core.mjs` 的冻结旧默认动效事实，在旧槽位丢失前显式解析。普通 importer / runtime 不读取这个离线模块。安装态工具只生成隔离候选，不替代 repository CAS 提交、备份或维护者确认；版本、备份、读回和恢复边界见[操作说明](../../ops/free-activity-upgrade.md)。
+
+外部构包器（Python 工具链、CI、应用分发的作者组件）不自行复制成功判定规则。主仓库提供窄的 Node 校验适配：`ops/zpet-canonical-validate.mjs`（开发入口）与 `npm run build:authoring` 产出的自包含 `dist-authoring/zpet-canonical-validate.mjs` 调用与应用导入相同的 `parsePetSuitePackageArchive` / `createPetSuitePackageBundleFromEntries`，输出 `contracts/zpet-canonical-validation.v1.json` 冻结的版本化结果——`ok` 是唯一合法性判定，`issue` 是 `diagnosePetSuitePackageManifest` 的被拒原因分类，附低敏投影。适配不暴露 offline importer 的私有状态写入 API，也不安装素材；Python 侧 `zpet assemble` 写包后必须经它判定，判定失败即删除产物并保留结构化报告。
 
 ## Suite Provenance 与 Capability Policy
 
@@ -547,7 +615,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - `src/asset-store/pet-image-manager.ts`：运行时图片解析边界。
 - `src/console/app.ts`：控制台中的套组面板、图库、动作编辑素材选择入口。
 - `src/gallery/pet-gallery-preview-app.ts`：图库详情和命名写回。
-- 历史路径 `src/gallery/pet-gallery-import.ts` 与 `src-tauri/src/commands/gallery_import.rs`：临时本机图库 reimport 通道（硬编码单机目录），已于 ZP-2026-0111 退役删除；本机素材安装一律走 portable suite package 的「导入文件 / 导入目录」正式通道。
+- 历史路径 `src/gallery/pet-gallery-import.ts` 与 `src-tauri/src/commands/gallery_import.rs`：临时本机图库 reimport 通道（硬编码单机目录），已于 ZP-2026-0111 退役删除；本机素材安装一律走 portable suite package 的「导入桌宠包」正式通道，目录载体只保留给 Agent / CLI 和底层交付。
 
 当前仍需关注的长期代码边界包括：
 
@@ -589,8 +657,9 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - 是否已经引入独立 `AssetRegistry`；若有，代码位置是否补充到本文。
 - 是否已经引入 app data asset store；若有，安装路径和权限边界是否仍限制在应用私有目录。
 - open package 导入是否仍先 staging、校验、再安装。
-- 是否仍避免让 Lab、Hatch、Agent skill 或脚本输出绕过 package validation 直接写 suite library / preferences / runtime。
-- suite export 是否仍打包当前 suite gallery space 中的 user/imported assets，并补充打包历史数据中实际使用但缺少 gallery item 的 user assets。
+- 是否仍避免让 Lab、Hatch、Agent skill 或脚本输出绕过 package validation 直接写 suite library / preferences / runtime。免 UI 导入脚本（`ops/import-zpet.mjs`）当前经共享 TS 提交管线写入，属于白名单内的运维通道；若它开始自己解析包、自己改 JSON 或对运行中实例写入，本条即被破坏。
+- 外部构包 / 校验是否仍以 canonical parser 结果为唯一判定（`zpet-canonical-validation` v1 适配），没有出现第二种语言的成功规则；适配是否仍只暴露 parse + diagnose + 低敏投影，不携带 importer 私有状态。
+- suite export 是否仍打包当前 suite gallery space 中的 user/imported assets；历史孤立引用是否只在兼容窗口补收并留下诊断。
 - System Suite Template 与用户 working suite 是否仍保持 seed / reset 关系，而不是把模板本体作为用户日常编辑套组暴露。
 - template-seeded/user/imported suite 是否仍保持同一个 `PetSuite` 模型，而不是分裂成多套消费路径。
 - runtime 是否仍只消费解析后的 runtime-facing config。

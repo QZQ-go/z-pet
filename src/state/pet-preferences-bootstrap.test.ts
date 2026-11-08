@@ -9,8 +9,17 @@ vi.mock("@tauri-apps/api/core", () => ({
 import { bootstrapPetPreferences } from "./pet-preferences-bootstrap";
 import { countInlineImages } from "./pet-preferences-inline-image-migration";
 import { createDefaultPetPreferences } from "./pet-preferences-defaults";
+import { createFakePreferencesRepository } from "./pet-preferences-repository-fake";
+import { createPetPreferencesRepositoryService } from "./pet-preferences-repository-service";
+import { createPetPreferencesOperations } from "./pet-preferences-service-operations";
 import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
-import type { PetPreferencesRepository, PreferencesSnapshot } from "./pet-preferences-repository";
+import type { PetPreferences } from "./pet-preferences-types";
+import type {
+	PetPreferencesRepository,
+	PreferencesCommitReceipt,
+	PreferencesCommitRequest,
+	PreferencesSnapshot,
+} from "./pet-preferences-repository";
 
 function createReadyRepository(snapshot: PreferencesSnapshot): PetPreferencesRepository {
 	return {
@@ -31,6 +40,52 @@ function createReadyRepository(snapshot: PreferencesSnapshot): PetPreferencesRep
 			},
 		}),
 	};
+}
+
+function createOrphanAppearanceSnapshot(revision = 3): PreferencesSnapshot {
+	const preferences = createDefaultPetPreferences();
+	const activeSuite = preferences.suiteLibrary.suites.find(
+		(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
+	)!;
+	activeSuite.appearanceRefs.idle = { type: "user", assetId: "user:upload/orphan-idle" };
+	preferences.appearanceRefs = { ...activeSuite.appearanceRefs };
+	return { revision, preferences };
+}
+
+function createConvergenceRepository(
+	initial: PreferencesSnapshot,
+	options: { failCommit?: boolean; conflictOnceWith?: PreferencesSnapshot } = {},
+): { repository: PetPreferencesRepository; commits: PreferencesCommitRequest[] } {
+	let current = initial;
+	let conflictSnapshot = options.conflictOnceWith;
+	const commits: PreferencesCommitRequest[] = [];
+	const repository: PetPreferencesRepository = {
+		kind: "test-fake",
+		load: async () => ({ status: "ready", snapshot: current }),
+		initializeDefault: async () => ({ status: "ready", snapshot: current }),
+		commit: async (request) => {
+			commits.push(request);
+			if (conflictSnapshot) {
+				current = conflictSnapshot;
+				conflictSnapshot = undefined;
+				return { status: "revision-conflict", currentRevision: current.revision };
+			}
+			if (options.failCommit) return { status: "storage-failure" };
+			current = { revision: current.revision + 1, preferences: request.nextPreferences };
+			return {
+				status: "committed",
+				receipt: {
+					operationId: request.operationId,
+					mutation: request.mutation,
+					committedRevision: current.revision,
+					committedAt: "2026-10-12T00:00:00.000Z",
+				},
+				snapshot: current,
+			};
+		},
+		loadAndSubscribe: async () => ({ status: "ready", snapshot: current, unsubscribe: () => undefined }),
+	};
+	return { repository, commits };
 }
 
 describe("bootstrapPetPreferences reconciliation guard", () => {
@@ -91,7 +146,251 @@ describe("bootstrapPetPreferences reconciliation guard", () => {
 	});
 });
 
+describe("bootstrap inline-image migration revision binding", () => {
+	const PNG_DATA_URL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+	const SECOND_PNG_DATA_URL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+	function deferred<T>() {
+		let resolve!: (value: T) => void;
+		const promise = new Promise<T>((promiseResolve) => { resolve = promiseResolve; });
+		return { promise, resolve };
+	}
+
+	for (const concurrentEdit of ["theme", "suite-name"] as const) {
+		for (const deliverRevisionEvent of [true, false]) {
+			it(`does not replace a concurrent ${concurrentEdit} edit when its install is released (event ${deliverRevisionEvent ? "delivered" : "missing"})`, async () => {
+			invokeMock.mockImplementation((command: string) => command === "preferences_imports_reconcile"
+				? Promise.resolve([])
+				: Promise.resolve(undefined));
+
+			const repository = createFakePreferencesRepository();
+			const seedService = createPetPreferencesRepositoryService({ repository });
+			expect((await seedService.mount()).status).toBe("ready");
+			const seedOperations = createPetPreferencesOperations(seedService);
+			const seed = seedService.readSnapshot()!;
+			const activeSuiteId = seed.preferences.suiteLibrary.activeSuiteId;
+			const withInlineImage = {
+				...seed.preferences,
+				suiteLibrary: {
+					...seed.preferences.suiteLibrary,
+					suites: seed.preferences.suiteLibrary.suites.map((suite) => suite.id === activeSuiteId
+						? {
+							...suite,
+							galleryItems: [...suite.galleryItems, {
+								id: "inline-race-image",
+								name: "inline.png",
+								originalImageName: "inline.png",
+								userImageName: "",
+								src: PNG_DATA_URL,
+								suiteId: suite.id,
+							}],
+						}
+						: suite),
+				},
+			};
+			expect((await seedOperations.replacePreferences(withInlineImage, { expectedRevision: seed.revision })).status).toBe("committed");
+			seedService.unmount();
+
+			const installStarted = deferred<void>();
+			const releaseInstall = deferred<void>();
+			const deletedPaths: string[] = [];
+			const installedFiles = new Map<string, Uint8Array>();
+			let indexJson: string | null = null;
+			const assetStoreDriver: AppDataAssetStoreDriver = {
+				async readIndexJson() { return indexJson; },
+				async writeIndexJson(json) { indexJson = json; },
+				async writeAssetFile(path, bytes) {
+					installStarted.resolve();
+					await releaseInstall.promise;
+					installedFiles.set(path, bytes);
+					return path;
+				},
+				async deleteAssetFile(path) { deletedPaths.push(path); installedFiles.delete(path); },
+				assetPathToSrc(path) { return `http://asset.localhost/${path}`; },
+			};
+
+			const bootstrapRepository: PetPreferencesRepository = deliverRevisionEvent ? repository : {
+				kind: repository.kind,
+				load: () => repository.load(),
+				initializeDefault: () => repository.initializeDefault(),
+				commit: (request) => repository.commit(request),
+				async loadAndSubscribe() {
+					const subscription = await repository.loadAndSubscribe(() => undefined);
+					return subscription;
+				},
+				dispose: () => repository.dispose?.(),
+			};
+			const bootstrapPromise = bootstrapPetPreferences({ repository: bootstrapRepository, assetStoreDriver });
+			await installStarted.promise;
+
+			const concurrentService = createPetPreferencesRepositoryService({ repository });
+			expect((await concurrentService.mount()).status).toBe("ready");
+			const concurrentOperations = createPetPreferencesOperations(concurrentService);
+			const concurrentSnapshot = concurrentService.readSnapshot()!;
+			if (concurrentEdit === "theme") {
+				expect((await concurrentOperations.setThemePreference("dark")).status).toBe("committed");
+			} else {
+				const concurrentPreferences = JSON.parse(JSON.stringify(concurrentSnapshot.preferences)) as PetPreferences;
+				const concurrentSuite = concurrentPreferences.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)!;
+				concurrentSuite.name = `${concurrentSuite.name} 已更新`;
+				expect((await concurrentOperations.replacePreferences(concurrentPreferences, {
+					expectedRevision: concurrentSnapshot.revision,
+				})).status).toBe("committed");
+			}
+			releaseInstall.resolve();
+
+			const bootstrap = await bootstrapPromise;
+			expect(bootstrap.status).toBe("ready");
+			const canonical = repository.readDecodedEnvelope()!.preferences;
+			const activeSuite = canonical.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)!;
+			expect(canonical.themePreference).toBe(concurrentEdit === "theme" ? "dark" : concurrentSnapshot.preferences.themePreference);
+			expect(activeSuite.name).toBe(concurrentEdit === "suite-name"
+				? `${concurrentSnapshot.preferences.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)!.name} 已更新`
+				: concurrentSnapshot.preferences.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)!.name);
+			expect(activeSuite.galleryItems.find((item) => item.id === "inline-race-image")?.src).toBe(PNG_DATA_URL);
+			expect(installedFiles.size).toBe(1);
+			expect(deletedPaths).toEqual([]);
+			concurrentService.unmount();
+			});
+		}
+	}
+
+	it("retries a failed install on the next bootstrap, reopens the committed assets, and skips an empty migration", async () => {
+		invokeMock.mockImplementation((command: string) => command === "preferences_imports_reconcile"
+			? Promise.resolve([])
+			: Promise.resolve(undefined));
+
+		const repository = createFakePreferencesRepository();
+		const seedService = createPetPreferencesRepositoryService({ repository });
+		expect((await seedService.mount()).status).toBe("ready");
+		const seed = seedService.readSnapshot()!;
+		const activeSuiteId = seed.preferences.suiteLibrary.activeSuiteId;
+		const seededPreferences = {
+			...seed.preferences,
+			suiteLibrary: {
+				...seed.preferences.suiteLibrary,
+				suites: seed.preferences.suiteLibrary.suites.map((suite) => suite.id === activeSuiteId
+					? {
+						...suite,
+						galleryItems: [
+							...suite.galleryItems,
+							{ id: "retry-image-a", name: "a.png", originalImageName: "a.png", userImageName: "", src: PNG_DATA_URL, suiteId: suite.id },
+							{ id: "retry-image-b", name: "b.png", originalImageName: "b.png", userImageName: "", src: SECOND_PNG_DATA_URL, suiteId: suite.id },
+						],
+					}
+					: suite),
+			},
+		};
+		const seedOperations = createPetPreferencesOperations(seedService);
+		expect((await seedOperations.replacePreferences(seededPreferences, { expectedRevision: seed.revision })).status).toBe("committed");
+		seedService.unmount();
+
+		const installedFiles = new Map<string, Uint8Array>();
+		const deletedPaths: string[] = [];
+		let indexJson: string | null = null;
+		let writeCount = 0;
+		let failSecondWrite = true;
+		const assetStoreDriver: AppDataAssetStoreDriver = {
+			async readIndexJson() { return indexJson; },
+			async writeIndexJson(json) { indexJson = json; },
+			async writeAssetFile(path, bytes) {
+				writeCount += 1;
+				if (failSecondWrite && writeCount === 2) throw new Error("injected asset install failure");
+				installedFiles.set(path, bytes);
+				return path;
+			},
+			async deleteAssetFile(path) { deletedPaths.push(path); installedFiles.delete(path); },
+			assetPathToSrc(path) { return `http://asset.localhost/${path}`; },
+		};
+
+		const first = await bootstrapPetPreferences({ repository, assetStoreDriver });
+		expect(first.status).toBe("ready");
+		if (first.status !== "ready") return;
+		first.service.unmount();
+		expect(installedFiles.size).toBe(0);
+		expect(JSON.parse(indexJson!).assets).toEqual([]);
+		expect(deletedPaths).toHaveLength(1);
+		expect(countInlineImages(repository.readDecodedEnvelope()!.preferences)).toBe(2);
+
+		failSecondWrite = false;
+		writeCount = 0;
+		const second = await bootstrapPetPreferences({ repository, assetStoreDriver });
+		expect(second.status).toBe("ready");
+		if (second.status !== "ready") return;
+		const committed = repository.readDecodedEnvelope()!.preferences;
+		const committedSuite = committed.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)!;
+		expect(committedSuite.galleryItems.filter((item) => item.id.startsWith("retry-image-")).every((item) => item.src.startsWith("http://asset.localhost/"))).toBe(true);
+		expect(installedFiles.size).toBe(2);
+		const committedRevision = repository.readDecodedEnvelope()!.revision;
+		second.service.unmount();
+
+		const writesBeforeReopen = writeCount;
+		const reopened = await bootstrapPetPreferences({ repository, assetStoreDriver });
+		expect(reopened.status).toBe("ready");
+		if (reopened.status !== "ready") return;
+		expect(reopened.service.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)!.galleryItems
+			.filter((item) => item.id.startsWith("retry-image-")).map((item) => item.src))
+			.toEqual(committedSuite.galleryItems.filter((item) => item.id.startsWith("retry-image-")).map((item) => item.src));
+		expect(countInlineImages(reopened.service.getSnapshot()!)).toBe(0);
+		expect(writeCount).toBe(writesBeforeReopen);
+		expect(repository.readDecodedEnvelope()!.revision).toBe(committedRevision);
+		reopened.service.unmount();
+	});
+});
+
 describe("bootstrapPetPreferences installed asset registry refresh", () => {
+	it("publishes a repaired catalog only after its CAS commit succeeds", async () => {
+		invokeMock.mockResolvedValue([]);
+		const { repository, commits } = createConvergenceRepository(createOrphanAppearanceSnapshot());
+		const bootstrap = await bootstrapPetPreferences({ repository });
+
+		expect(bootstrap.status).toBe("ready");
+		expect(commits).toHaveLength(1);
+		expect(commits[0].mutation.kind).toBe("library-restore");
+		if (bootstrap.status !== "ready") return;
+		const suite = bootstrap.service.getSnapshot()?.suiteLibrary.suites[0];
+		expect(suite?.galleryItems).toContainEqual(expect.objectContaining({
+			assetRef: { type: "user", assetId: "user:upload/orphan-idle" },
+			src: "",
+		}));
+	});
+
+	it("keeps the original snapshot active when convergence commit fails", async () => {
+		invokeMock.mockResolvedValue([]);
+		const { repository, commits } = createConvergenceRepository(createOrphanAppearanceSnapshot(), { failCommit: true });
+		const onDiagnostic = vi.fn();
+		const bootstrap = await bootstrapPetPreferences({ repository, onDiagnostic });
+
+		expect(bootstrap.status).toBe("ready");
+		expect(commits).toHaveLength(1);
+		if (bootstrap.status !== "ready") return;
+		expect(bootstrap.service.getSnapshot()?.suiteLibrary.suites[0].galleryItems).not.toEqual(
+			expect.arrayContaining([expect.objectContaining({ assetId: "user:upload/orphan-idle" })]),
+		);
+		expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
+			message: expect.stringContaining("previous snapshot remains active"),
+		}));
+	});
+
+	it("recomputes convergence against the latest snapshot after a revision conflict", async () => {
+		invokeMock.mockResolvedValue([]);
+		const initial = createOrphanAppearanceSnapshot();
+		const concurrent = createOrphanAppearanceSnapshot(4);
+		concurrent.preferences.themePreference = "dark";
+		const { repository, commits } = createConvergenceRepository(initial, { conflictOnceWith: concurrent });
+		const bootstrap = await bootstrapPetPreferences({ repository });
+
+		expect(bootstrap.status).toBe("ready");
+		expect(commits).toHaveLength(2);
+		expect(commits[1].expectedRevision).toBe(4);
+		expect(commits[1].nextPreferences.themePreference).toBe("dark");
+		if (bootstrap.status !== "ready") return;
+		expect(bootstrap.service.getSnapshot()?.themePreference).toBe("dark");
+		expect(bootstrap.service.getSnapshot()?.suiteLibrary.suites[0].galleryItems).toContainEqual(
+			expect.objectContaining({ assetId: "user:upload/orphan-idle" }),
+		);
+	});
+
 	it("merges assets installed after the registry snapshot on every load", async () => {
 		const defaultPreferences = createDefaultPetPreferences();
 		expect(countInlineImages(defaultPreferences)).toBe(0);
@@ -194,3 +493,549 @@ describe("bootstrapPetPreferences installed asset registry refresh", () => {
 		expect(Object.keys(registry)).toEqual(["user:upload/existing"]);
 	});
 });
+
+const REPAIR_AVATAR_REF = { type: "user" as const, assetId: "user:upload/avatar-fixture-0144" };
+const REPAIR_SOURCE_REF = { type: "user" as const, assetId: "user:upload/avatar-source-fixture-0144" };
+
+function createRepairMembers() {
+	return [
+		{
+			id: REPAIR_AVATAR_REF.assetId,
+			assetRef: { ...REPAIR_AVATAR_REF },
+			assetId: REPAIR_AVATAR_REF.assetId,
+			name: "Avatar",
+			originalImageName: "avatar.png",
+			userImageName: "",
+			src: "/assets/avatar-fixture.webp",
+		},
+		{
+			id: REPAIR_SOURCE_REF.assetId,
+			assetRef: { ...REPAIR_SOURCE_REF },
+			assetId: REPAIR_SOURCE_REF.assetId,
+			name: "Avatar source",
+			originalImageName: "avatar-source.png",
+			userImageName: "",
+			src: "/assets/avatar-source-fixture.webp",
+		},
+	];
+}
+
+function createRepairEvidence() {
+	return createRepairMembers().map((member) => ({
+		evidenceId: `evidence-${member.id}`,
+		contaminatedSuiteId: "default-suite",
+		ownerSuiteId: "suite-firefly",
+		itemId: member.id,
+		assetRef: { ...member.assetRef },
+		expectedRevision: 7,
+	}));
+}
+
+/** 真实形态：默认套组被旧写路径塞进了流萤的头像成品 / 裁切源成员。 */
+function createContaminatedSnapshot(revision = 7): PreferencesSnapshot {
+	const base = createDefaultPetPreferences();
+	const template = base.suiteLibrary.suites[0];
+	const members = createRepairMembers();
+	const preferences: PetPreferences = {
+		...base,
+		suiteLibrary: {
+			activeSuiteId: "default-suite",
+			suites: [
+				{
+					...template,
+					galleryItems: [...template.galleryItems, ...members.map((member) => ({ ...member }))],
+				},
+				{
+					...template,
+					id: "suite-firefly",
+					name: "Q版流萤",
+					provenance: { type: "user" },
+					avatar: {
+						schemaVersion: 1,
+						assetRef: { ...REPAIR_AVATAR_REF },
+						source: {
+							assetRef: { ...REPAIR_SOURCE_REF },
+							crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 },
+						},
+					},
+					galleryItems: members.map((member) => ({ ...member })),
+				},
+			],
+		},
+		galleryItems: members.map((member) => ({ ...member })),
+		localAppState: {
+			...base.localAppState,
+			galleryItems: members.map((member) => ({ ...member })),
+		},
+	};
+
+	return { revision, preferences };
+}
+
+function createRepairRepository(
+	initial: PreferencesSnapshot,
+	options: {
+		conflictOnceWith?: PreferencesSnapshot;
+		failCommit?: boolean;
+		unknownOnce?: boolean;
+	} = {},
+): {
+	repository: PetPreferencesRepository;
+	commits: PreferencesCommitRequest[];
+	readSnapshot: () => PreferencesSnapshot;
+} {
+	let current = initial;
+	let conflictSnapshot = options.conflictOnceWith;
+	let unknownPending = options.unknownOnce === true;
+	let commitCounter = 0;
+	const commits: PreferencesCommitRequest[] = [];
+	const receipts = new Map<string, PreferencesCommitReceipt>();
+
+	const repository: PetPreferencesRepository = {
+		kind: "test-fake",
+		load: async () => ({ status: "ready", snapshot: current }),
+		initializeDefault: async () => ({ status: "ready", snapshot: current }),
+		commit: async (request) => {
+			commits.push(request);
+			const existing = receipts.get(request.operationId);
+			if (existing) {
+				return { status: "already-committed", receipt: existing, snapshot: current };
+			}
+			if (conflictSnapshot) {
+				current = conflictSnapshot;
+				conflictSnapshot = undefined;
+				return { status: "revision-conflict", currentRevision: current.revision };
+			}
+			if (options.failCommit) return { status: "storage-failure" };
+			if (request.expectedRevision !== current.revision) {
+				return { status: "revision-conflict", currentRevision: current.revision };
+			}
+
+			commitCounter += 1;
+			const receipt: PreferencesCommitReceipt = {
+				operationId: request.operationId,
+				mutation: request.mutation,
+				committedRevision: current.revision + 1,
+				committedAt: `2026-10-24T00:00:0${commitCounter}.000Z`,
+			};
+			current = { revision: receipt.committedRevision, preferences: request.nextPreferences };
+			receipts.set(request.operationId, receipt);
+
+			return unknownPending
+				? ((unknownPending = false), { status: "commit-outcome-unknown" as const })
+				: { status: "committed", receipt, snapshot: current };
+		},
+		loadAndSubscribe: async () => ({
+			status: "ready",
+			snapshot: current,
+			unsubscribe: () => undefined,
+		}),
+	};
+
+	return {
+		repository,
+		commits,
+		readSnapshot: () => current,
+	};
+}
+
+function repairCommits(commits: PreferencesCommitRequest[]): PreferencesCommitRequest[] {
+	return commits.filter((commit) => commit.operationId.startsWith("suite-gallery-repair:"));
+}
+
+describe("bootstrapPetPreferences suite gallery contamination repair (ZP-2026-0144)", () => {
+	it("repairs the persisted snapshot through the raw repository and publishes the removed diagnostics", async () => {
+		const { repository, commits, readSnapshot } = createRepairRepository(createContaminatedSnapshot());
+		const onDiagnostic = vi.fn();
+
+		const bootstrap = await bootstrapPetPreferences({
+			repository,
+			installedAssetRegistry: {},
+			suiteGalleryRepairPlan: createRepairEvidence(),
+			onDiagnostic,
+		});
+
+		expect(bootstrap.status).toBe("ready");
+		const repair = repairCommits(commits);
+		expect(repair).toHaveLength(1);
+		expect(repair[0].expectedRevision).toBe(7);
+		expect(repair[0].mutation.kind).toBe("library-restore");
+
+		const stored = readSnapshot().preferences;
+		const defaultSuite = stored.suiteLibrary.suites.find((suite) => suite.id === "default-suite")!;
+		const ownerSuite = stored.suiteLibrary.suites.find((suite) => suite.id === "suite-firefly")!;
+		expect(defaultSuite.galleryItems.some((item) => item.id === REPAIR_AVATAR_REF.assetId)).toBe(false);
+		expect(defaultSuite.galleryItems.some((item) => item.id === REPAIR_SOURCE_REF.assetId)).toBe(false);
+		// 真实归属套组仍保留当前头像与两条候选成员。
+		expect(ownerSuite.avatar?.assetRef).toEqual(REPAIR_AVATAR_REF);
+		expect(ownerSuite.galleryItems.map((item) => item.id)).toEqual([
+			REPAIR_AVATAR_REF.assetId,
+			REPAIR_SOURCE_REF.assetId,
+		]);
+		// 持久化投影同步，不含残留。
+		expect(stored.galleryItems.some((item) => item.id === REPAIR_AVATAR_REF.assetId)).toBe(false);
+		expect(stored.localAppState.galleryItems.some((item) => item.id === REPAIR_AVATAR_REF.assetId)).toBe(false);
+
+		if (bootstrap.status !== "ready") return;
+		expect(
+			bootstrap.service.getSnapshot()!.suiteLibrary.suites
+				.find((suite) => suite.id === "default-suite")!.galleryItems
+				.some((item) => item.id === REPAIR_AVATAR_REF.assetId),
+		).toBe(false);
+
+		expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
+			message: "suite gallery contamination contaminated-membership-removed",
+			detail: expect.objectContaining({
+				evidenceId: `evidence-${REPAIR_AVATAR_REF.assetId}`,
+				suiteId: "default-suite",
+				ownerSuiteId: "suite-firefly",
+				memberId: REPAIR_AVATAR_REF.assetId,
+				committedRevision: 8,
+			}),
+		}));
+		bootstrap.service.unmount();
+	});
+
+	it("does not submit the repair again on a later bootstrap", async () => {
+		const { repository, commits } = createRepairRepository(createContaminatedSnapshot());
+		const first = await bootstrapPetPreferences({
+			repository,
+			installedAssetRegistry: {},
+			suiteGalleryRepairPlan: createRepairEvidence(),
+		});
+		if (first.status !== "ready") return;
+		first.service.unmount();
+		expect(repairCommits(commits)).toHaveLength(1);
+
+		const secondDiagnostics = vi.fn();
+		const second = await bootstrapPetPreferences({
+			repository,
+			installedAssetRegistry: {},
+			suiteGalleryRepairPlan: createRepairEvidence(),
+			onDiagnostic: secondDiagnostics,
+		});
+		expect(second.status).toBe("ready");
+		expect(repairCommits(commits)).toHaveLength(1);
+		expect(secondDiagnostics).toHaveBeenCalledWith(expect.objectContaining({
+			message: "suite gallery contamination contaminated-membership-already-absent",
+		}));
+		expect(secondDiagnostics).not.toHaveBeenCalledWith(expect.objectContaining({
+			message: "suite gallery contamination contaminated-membership-removed",
+		}));
+		if (second.status === "ready") second.service.unmount();
+	});
+
+	it("keeps the previous snapshot active when the repair commit fails", async () => {
+		const { repository, commits, readSnapshot } = createRepairRepository(
+			createContaminatedSnapshot(),
+			{ failCommit: true },
+		);
+		const onDiagnostic = vi.fn();
+
+		const bootstrap = await bootstrapPetPreferences({
+			repository,
+			installedAssetRegistry: {},
+			suiteGalleryRepairPlan: createRepairEvidence(),
+			onDiagnostic,
+		});
+
+		expect(bootstrap.status).toBe("ready");
+		expect(repairCommits(commits)).toHaveLength(1);
+		expect(readSnapshot().revision).toBe(7);
+		expect(
+			readSnapshot().preferences.suiteLibrary.suites
+				.find((suite) => suite.id === "default-suite")!.galleryItems
+				.some((item) => item.id === REPAIR_AVATAR_REF.assetId),
+		).toBe(true);
+		expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
+			message: expect.stringContaining("repair commit failed"),
+		}));
+		expect(onDiagnostic).not.toHaveBeenCalledWith(expect.objectContaining({
+			message: "suite gallery contamination contaminated-membership-removed",
+		}));
+		if (bootstrap.status === "ready") bootstrap.service.unmount();
+	});
+
+	it("revalidates after a revision conflict and preserves concurrent unrelated edits", async () => {
+		const concurrent = createContaminatedSnapshot(8);
+		concurrent.preferences.themePreference = "dark";
+		const { repository, commits, readSnapshot } = createRepairRepository(
+			createContaminatedSnapshot(),
+			{ conflictOnceWith: concurrent },
+		);
+
+		const bootstrap = await bootstrapPetPreferences({
+			repository,
+			installedAssetRegistry: {},
+			suiteGalleryRepairPlan: createRepairEvidence(),
+		});
+
+		expect(bootstrap.status).toBe("ready");
+		const repair = repairCommits(commits);
+		expect(repair).toHaveLength(2);
+		expect(repair[1].expectedRevision).toBe(8);
+		expect(readSnapshot().revision).toBe(9);
+		expect(readSnapshot().preferences.themePreference).toBe("dark");
+		expect(
+			readSnapshot().preferences.suiteLibrary.suites
+				.find((suite) => suite.id === "default-suite")!.galleryItems
+				.some((item) => item.id === REPAIR_AVATAR_REF.assetId),
+		).toBe(false);
+		if (bootstrap.status === "ready") bootstrap.service.unmount();
+	});
+
+	it("keeps members when a concurrent edit started referencing the asset", async () => {
+		const concurrent = createContaminatedSnapshot(8);
+		concurrent.preferences.suiteLibrary = {
+			...concurrent.preferences.suiteLibrary,
+			suites: concurrent.preferences.suiteLibrary.suites.map((suite) =>
+				suite.id === "default-suite"
+					? { ...suite, appearanceRefs: { ...suite.appearanceRefs, idle: { ...REPAIR_AVATAR_REF } } }
+					: suite,
+			),
+		};
+		const { repository, commits, readSnapshot } = createRepairRepository(
+			createContaminatedSnapshot(),
+			{ conflictOnceWith: concurrent },
+		);
+		const onDiagnostic = vi.fn();
+
+		const bootstrap = await bootstrapPetPreferences({
+			repository,
+			installedAssetRegistry: {},
+			suiteGalleryRepairPlan: createRepairEvidence(),
+			onDiagnostic,
+		});
+
+		expect(bootstrap.status).toBe("ready");
+		// 两条证据独立复核：并发新增引用的成员保留，未受阻的裁切源成员仍被清理。
+		expect(repairCommits(commits)).toHaveLength(2);
+		expect(readSnapshot().revision).toBe(9);
+		const concurrentDefaultSuite = readSnapshot().preferences.suiteLibrary.suites
+			.find((suite) => suite.id === "default-suite")!;
+		expect(concurrentDefaultSuite.galleryItems.some((item) => item.id === REPAIR_AVATAR_REF.assetId)).toBe(true);
+		expect(concurrentDefaultSuite.galleryItems.some((item) => item.id === REPAIR_SOURCE_REF.assetId)).toBe(false);
+		expect(concurrentDefaultSuite.appearanceRefs.idle).toEqual(REPAIR_AVATAR_REF);
+		expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
+			message: "suite gallery contamination contaminated-membership-precondition-stale",
+		}));
+		if (bootstrap.status === "ready") bootstrap.service.unmount();
+	});
+
+	it("resolves an unknown commit outcome with the same operationId", async () => {
+		const { repository, commits, readSnapshot } = createRepairRepository(
+			createContaminatedSnapshot(),
+			{ unknownOnce: true },
+		);
+		const onDiagnostic = vi.fn();
+
+		const bootstrap = await bootstrapPetPreferences({
+			repository,
+			installedAssetRegistry: {},
+			suiteGalleryRepairPlan: createRepairEvidence(),
+			onDiagnostic,
+		});
+
+		expect(bootstrap.status).toBe("ready");
+		const repair = repairCommits(commits);
+		expect(repair).toHaveLength(2);
+		expect(repair[1].operationId).toBe(repair[0].operationId);
+		expect(readSnapshot().revision).toBe(8);
+		expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
+			message: "suite gallery contamination contaminated-membership-removed",
+			detail: expect.objectContaining({ committedRevision: 8 }),
+		}));
+		if (bootstrap.status === "ready") bootstrap.service.unmount();
+	});
+
+	it("only diagnoses suspected contamination when no evidence is supplied", async () => {
+		const { repository, commits, readSnapshot } = createRepairRepository(createContaminatedSnapshot());
+		const onDiagnostic = vi.fn();
+
+		const bootstrap = await bootstrapPetPreferences({
+			repository,
+			installedAssetRegistry: {},
+			onDiagnostic,
+		});
+
+		expect(bootstrap.status).toBe("ready");
+		expect(repairCommits(commits)).toHaveLength(0);
+		expect(readSnapshot().revision).toBe(7);
+		expect(
+			readSnapshot().preferences.suiteLibrary.suites
+				.find((suite) => suite.id === "default-suite")!.galleryItems
+				.some((item) => item.id === REPAIR_AVATAR_REF.assetId),
+		).toBe(true);
+		expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
+			message: "suite gallery contamination contaminated-membership-suspected",
+			detail: expect.objectContaining({
+				suiteId: "default-suite",
+				ownerSuiteId: "suite-firefly",
+				memberId: REPAIR_AVATAR_REF.assetId,
+			}),
+		}));
+		if (bootstrap.status === "ready") bootstrap.service.unmount();
+	});
+});
+
+describe("bootstrapPetPreferences imports stale cleanup (ZP-2026-0151 N2)", () => {
+	/** 记录型 asset store：index 含一条 journal 待清理资产与一条无关资产。 */
+	function createRecordingAssetStoreDriver() {
+		let indexJson = JSON.stringify({
+			version: 1,
+			assets: [
+				{
+					assetId: "user:imported/pkg-1/asset",
+					src: "asset://localhost/imported/pkg-1/asset.png",
+					mime: "image/png",
+					size: 4,
+					source: "imported",
+					packageId: "pkg-1",
+				},
+				{
+					assetId: "user:upload/keeper",
+					src: "asset://localhost/uploads/keeper.png",
+					mime: "image/png",
+					size: 4,
+					source: "upload",
+				},
+			],
+		});
+		const deletedAssetFiles: string[] = [];
+		const writtenIndexes: string[] = [];
+		const driver = {
+			readIndexJson: async () => indexJson,
+			writeIndexJson: async (json: string) => {
+				indexJson = json;
+				writtenIndexes.push(json);
+			},
+			writeAssetFile: async () => {
+				throw new Error("writeAssetFile is not used in these scenarios");
+			},
+			deleteAssetFile: async (path: string) => {
+				deletedAssetFiles.push(path);
+			},
+			assetPathToSrc: (path: string) => `asset://localhost/${path}`,
+		};
+		const indexedAssetIds = () =>
+			(JSON.parse(indexJson).assets as { assetId: string }[]).map((asset) => asset.assetId);
+		return {
+			driver: driver as unknown as AppDataAssetStoreDriver,
+			deletedAssetFiles,
+			writtenIndexes,
+			indexedAssetIds,
+		};
+	}
+
+	/** canonical 需要恢复（load 报 recovery-required）的 repository。 */
+	function createRecoveryPendingRepository(): PetPreferencesRepository {
+		return {
+			kind: "test-fake",
+			load: async () => ({ status: "recovery-required", snapshot: null }),
+			initializeDefault: async () => ({ status: "storage-failure" }),
+			commit: async () => ({ status: "storage-failure" }),
+			loadAndSubscribe: async () => ({ status: "recovery-required", unsubscribe: () => undefined }),
+		};
+	}
+
+	it("keeps journal assets untouched while the repository still needs recovery", async () => {
+		const invokedCommands: string[] = [];
+		// 即使 reconciliation 结果宣称 stale-with-assets（缺陷分类 / 分类后 canonical
+		// 又损坏），repository 未 ready 前执行删除会毁掉 last-good 仍引用的素材。
+		invokeMock.mockImplementation((command: string) => {
+			invokedCommands.push(command);
+			if (command === "preferences_imports_reconcile") {
+				return Promise.resolve([
+					{ outcome: "stale-with-assets", transactionId: "txn-recovery", assetIds: ["user:imported/pkg-1/asset"] },
+				]);
+			}
+			return Promise.resolve(undefined);
+		});
+
+		const { driver, deletedAssetFiles, writtenIndexes, indexedAssetIds } = createRecordingAssetStoreDriver();
+		const onDiagnostic = vi.fn();
+
+		const bootstrap = await bootstrapPetPreferences({
+			repository: createRecoveryPendingRepository(),
+			assetStoreDriver: driver,
+			onDiagnostic,
+		});
+
+		expect(bootstrap.status).toBe("recovery-required");
+		// index / bytes 均未改写，journal 未 finish，清理链路整体未启动。
+		expect(deletedAssetFiles).toEqual([]);
+		expect(writtenIndexes).toEqual([]);
+		expect(indexedAssetIds()).toEqual(["user:imported/pkg-1/asset", "user:upload/keeper"]);
+		expect(invokedCommands).not.toContain("preferences_imports_reconcile");
+		expect(invokedCommands).not.toContain("preferences_imports_finish");
+		expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
+			category: "preferences-repository",
+			message: "preferences imports reconciliation deferred until the repository is ready",
+			detail: { status: "recovery-required" },
+		}));
+	});
+
+	it("still deletes confirmed stale assets and finishes the transaction once mounted ready", async () => {
+		const finishCalls: string[] = [];
+		invokeMock.mockImplementation((command: string, payload?: { transactionId?: string }) => {
+			if (command === "preferences_imports_reconcile") {
+				return Promise.resolve([
+					{ outcome: "stale-with-assets", transactionId: "txn-stale", assetIds: ["user:imported/pkg-1/asset"] },
+				]);
+			}
+			if (command === "preferences_imports_finish") {
+				finishCalls.push(payload?.transactionId ?? "");
+				return Promise.resolve(undefined);
+			}
+			return Promise.resolve(undefined);
+		});
+
+		const { driver, deletedAssetFiles, writtenIndexes, indexedAssetIds } = createRecordingAssetStoreDriver();
+
+		const bootstrap = await bootstrapPetPreferences({
+			repository: createReadyRepository({ revision: 3, preferences: createDefaultPetPreferences() }),
+			assetStoreDriver: driver,
+		});
+
+		expect(bootstrap.status).toBe("ready");
+		// 实际删除分支仍生效：bytes 删除、index 移除该条目并保留无关资产，再 finish。
+		expect(deletedAssetFiles).toEqual(["imported/pkg-1/asset.png"]);
+		expect(writtenIndexes).toHaveLength(1);
+		expect(indexedAssetIds()).toEqual(["user:upload/keeper"]);
+		expect(finishCalls).toEqual(["txn-stale"]);
+		if (bootstrap.status === "ready") bootstrap.service.unmount();
+	});
+
+	it("closes recovered transactions as committed without touching their assets", async () => {
+		const finishCalls: string[] = [];
+		invokeMock.mockImplementation((command: string, payload?: { transactionId?: string }) => {
+			if (command === "preferences_imports_reconcile") {
+				return Promise.resolve([
+					{ outcome: "committed", transactionId: "txn-recovered", operationId: "op-imports-n2" },
+				]);
+			}
+			if (command === "preferences_imports_finish") {
+				finishCalls.push(payload?.transactionId ?? "");
+				return Promise.resolve(undefined);
+			}
+			return Promise.resolve(undefined);
+		});
+
+		const { driver, deletedAssetFiles, writtenIndexes, indexedAssetIds } = createRecordingAssetStoreDriver();
+
+		const bootstrap = await bootstrapPetPreferences({
+			repository: createReadyRepository({ revision: 3, preferences: createDefaultPetPreferences() }),
+			assetStoreDriver: driver,
+		});
+
+		// 恢复 last-good 后（repository ready，native 依据回执分类 committed）：
+		// journal 闭环，素材 index / bytes 原样保留。
+		expect(bootstrap.status).toBe("ready");
+		expect(finishCalls).toEqual(["txn-recovered"]);
+		expect(deletedAssetFiles).toEqual([]);
+		expect(writtenIndexes).toEqual([]);
+		expect(indexedAssetIds()).toEqual(["user:imported/pkg-1/asset", "user:upload/keeper"]);
+		if (bootstrap.status === "ready") bootstrap.service.unmount();
+	});
+});
+

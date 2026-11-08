@@ -47,11 +47,10 @@ function headSelection(suite: PetSuite): string | null {
 }
 
 describe('explicit action template playback migration', () => {
-  it.each([
-    [null, 'happy-sway'],
-    ['peek-out', 'happy-sway'],
-    ['notice-pop', 'notice-loop'],
-  ] as const)('keeps the old head-pat %s motion through %s', (before, after) => {
+	it.each([
+		[null, 'happy-sway'],
+		['peek-out', 'happy-sway'],
+	] as const)('keeps the old head-pat %s motion through %s', (before, after) => {
     const migrated = migratePetSuiteActionTemplatePlayback(createLegacySuite(before));
     expect(headSelection(migrated)).toBe(after);
     expect(migrated.actionTemplates).toEqual([CUSTOM_ONCE]);
@@ -59,6 +58,14 @@ describe('explicit action template playback migration', () => {
     expect(migrated.actionTemplatePlaybackVersion).toBe(2);
     expect(migrated.actionGroupsV2?.groups.find((group) => group.visual.slotRef === 'expression-crying')?.behavior.motion.selectedAppliedActionId).toBeNull();
   });
+
+	it.each(['notice-pop', 'double-take', 'expression-crying-pop'] as const)('preserves retired builtin %s as an invalid explicit selection', (retiredId) => {
+		const migrated = migratePetSuiteActionTemplatePlayback(createLegacySuite(retiredId));
+		expect(headSelection(migrated)).toBe(retiredId);
+		expect(migrated.actionTemplates).toEqual([CUSTOM_ONCE]);
+		expect(adaptAppliedPetActionForMode(retiredId, 'feedback-head-pat')).toBeNull();
+		expect(migrated.actionTemplatePlaybackVersion).toBe(2);
+	});
 
   it('preserves a custom old loop without changing the template used in another group', () => {
     const suite = createLegacySuite(CUSTOM_ONCE.id);
@@ -84,14 +91,14 @@ describe('explicit action template playback migration', () => {
   });
 
   it('uses canonical selection over conflicting legacy mirrors and migrates removed groups', () => {
-    const suite = createLegacySuite('notice-pop');
+	const suite = createLegacySuite('notice-pop');
     suite.actionGroups = suite.actionGroups!.map((group) => group.visualSlot === 'feedback-head-pat'
       ? { ...group, selectedAppliedActionId: CUSTOM_ONCE.id }
       : group);
     suite.actionEditorActionGroupSettings['feedback-head-pat'] = { durationMs: 5000, selectedAppliedActionId: CUSTOM_ONCE.id };
     suite.actionGroupsV2!.groups.find((group) => group.visual.slotRef === 'feedback-head-pat')!.lifecycle.state = 'removed';
     const migrated = sanitizeSuite(suite).suiteLibrary.suites[0];
-    expect(headSelection(migrated)).toBe('notice-loop');
+	expect(headSelection(migrated)).toBe('notice-pop');
     expect(migrated.actionGroupsV2!.groups.find((group) => group.visual.slotRef === 'feedback-head-pat')!.lifecycle.state).toBe('removed');
     expect(migrated.actionTemplates).toEqual([CUSTOM_ONCE]);
   });
@@ -121,7 +128,7 @@ describe('explicit action template playback migration', () => {
     const reloaded = sanitizePetPreferences(parseStoredPetPreferencesCandidate(JSON.stringify(createStoredPetPreferencesValue(normalized)))!);
     expect(headSelection(reloaded.suiteLibrary.suites[0])).toBe('peek-out');
     expect(reloaded.actionTemplatePlaybackVersion).toBe(2);
-    expect(resolveAppliedActionLivePlaybackMode(adaptAppliedPetActionForMode('peek-out', 'feedback-head-pat'))).toBe('once');
+    expect(adaptAppliedPetActionForMode('peek-out', 'feedback-head-pat')).toBeNull();
   });
 
   it('marks new and duplicated suites and keeps an empty canonical group catalog empty', () => {

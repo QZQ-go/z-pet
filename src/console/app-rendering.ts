@@ -1,8 +1,11 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
+import type { AiAuthStatusValue } from "../ai/ai-auth-status";
+import { renderAiSettingsIcon } from "./ai-settings-model-overview";
 import packageMetadata from "../../package.json";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type {
+	AiModelSelection,
 	AiSettingsConfiguration,
 	AiTitleTaskModelConfig,
 } from "../ai/ai-settings-store";
@@ -53,12 +56,19 @@ import {
 } from "./action-editor";
 import type { PetActionEditorAssetsPage } from "./action-editor-panel";
 import type { ActionTemplatePanelState } from "./action-editor-assets-state";
+import { renderSpaceManagementWindow, type ConsoleSpaceManagementSnapshot } from "./space-management";
+import type { SuiteSpaceProbeState } from "../assistant/assistant-space-client";
 import { renderActionTemplatesPage } from "./action-templates-page";
 import { createActionTemplatesViewModel } from "./action-templates-view-model";
 import { createActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
+import {
+	APP_UPDATE_ACTION_ATTRIBUTES,
+	describeAppUpdateSettings,
+} from "./app-update-settings";
 import { renderAiPersistenceFailureSurface, renderAiSettingsPanel } from "./ai-settings";
 import { renderAssistantSkillsPanel } from "./assistant-skills-panel";
 import { renderBackupSettingsGroup } from "./backup-panel";
+import { renderDividerSettingsGroup } from "./divider-panel";
 import { renderLegacyRecoverySettingsGroup } from "./legacy-recovery-panel";
 import {
 	createSuiteScopedGalleryItems,
@@ -74,10 +84,11 @@ import {
 } from "./panels";
 import {
 	renderPetTraitsPanel,
-	renderPetTraitsHeaderActions,
+	renderPetTraitsHeaderStatus,
 	type PetTraitsDraft,
 } from "./persona";
 import { escapeHtml } from "./rendering";
+import { renderSelectMenu } from "./select-menu";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import {
 	renderConsoleWorkspaceHeaderAction,
@@ -109,8 +120,15 @@ export interface RenderConsoleMarkupOptions {
 	blueprintWorkspaceState: ActionWorkflowWorkspaceState;
 	actionTemplateState: ActionTemplatePanelState;
 	openGalleryMenuId: string | null;
+	gallerySourceFilter: import("./panels").PetGallerySourceFilter;
+	gallerySearchQuery: string;
 	galleryUsageFilter: import("./panels").PetGalleryUsageFilter;
 	galleryPage: number;
+	gallerySelectionMode: boolean;
+	gallerySelectionSuiteId: string | null;
+	gallerySelectedItemIds: readonly string[];
+	pendingGalleryDeleteRequest: import("./surface-state").GalleryDeleteRequest | null;
+	isDeletingGalleryItems: boolean;
 	openSuiteMenuId: string | null;
 	openActionGroupMenuId: string | null;
 	openActionEditorMaterialMenuId: string | null;
@@ -118,6 +136,9 @@ export interface RenderConsoleMarkupOptions {
 	activeActionEditorPreviewMaterialId: string | null;
 	activeActionEditorTriggerToken: string | null;
 	pendingDeleteSuiteId: string | null;
+	spaceManagement: ConsoleSpaceManagementSnapshot;
+	spaceManagementAvailable: boolean;
+	pendingDeleteSpaceProbe: SuiteSpaceProbeState | null;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 	activeActionEditorPickerActionGroupId: string | null;
 	activeActionEditorMaterialManagerActionGroupId: string | null;
@@ -153,7 +174,10 @@ export interface RenderConsoleMarkupOptions {
 	aiConfigurations: AiSettingsConfiguration[];
 	defaultChatModel: AiTitleTaskModelConfig | null;
 	titleTaskModel: AiTitleTaskModelConfig | null;
+	/** ZP-2026-0159 C：图像理解用途选择；仅显式 supportsVision 的启用模型。 */
+	imageUnderstandingModel: AiModelSelection | null;
 	aiCredentialStore: AiCredentialStore;
+	aiAuthStatuses?: Readonly<Record<string, AiAuthStatusValue>>;
 	/** AI 持久化 degraded（ZP-2026-0084）：AI 面板替换为只读失败表面。 */
 	aiPersistenceFailureReason?: string;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
@@ -390,6 +414,7 @@ function renderActionTemplatesPanelMarkup({
 function renderAdvancedWorkspace(
 	performancePowerMode: PetPerformancePowerMode,
 	themePreference: PetThemePreference,
+	dividerPercent: number,
 	appUpdateSnapshot?: AppUpdateSnapshot,
 ): string {
 	const isMac = typeof navigator !== "undefined"
@@ -399,43 +424,10 @@ function renderAdvancedWorkspace(
 	const quickInputKeys = isMac ? ["⌘", "⇧", "Space"] : ["Ctrl", "Shift", "Space"];
 	const quickInputLabel = isMac ? "Command + Shift + Space" : "Ctrl + Shift + Space";
 	const isLowPower = performancePowerMode === "low-power";
-	const updateStatus = appUpdateSnapshot?.status ?? "unsupported";
-	const updateVersion = appUpdateSnapshot?.available?.version;
-	const updateProgress = appUpdateSnapshot?.progress;
-	const updateError = appUpdateSnapshot?.error;
-	const autoCheckEnabled = appUpdateSnapshot?.autoCheckEnabled ?? true;
-	const safeUpdateVersion = escapeHtml(updateVersion ?? "新版本");
-	const safeUpdateError = escapeHtml(updateError?.message ?? "检查更新失败");
-	const updateDetails = appUpdateSnapshot?.available
-		? [
-			appUpdateSnapshot.available.date?.trim(),
-			appUpdateSnapshot.available.notes?.trim(),
-		].filter((value): value is string => Boolean(value)).map(escapeHtml).join(" · ")
+	const updateModel = describeAppUpdateSettings(appUpdateSnapshot);
+	const updateAction = updateModel.actionKind
+		? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" ${APP_UPDATE_ACTION_ATTRIBUTES[updateModel.actionKind]}>${escapeHtml(updateModel.actionLabel)}</button>`
 		: "";
-	const updateStatusLabel = updateStatus === "available"
-		? `可更新至 ${safeUpdateVersion}`
-		: updateStatus === "downloading"
-			? `正在下载${updateProgress?.total ? ` ${Math.round((updateProgress.downloaded / updateProgress.total) * 100)}%` : ""}`
-			: updateStatus === "ready"
-				? `已下载 ${safeUpdateVersion}`
-				: updateStatus === "checking"
-					? "正在检查更新"
-					: updateStatus === "up-to-date"
-						? "已是最新版本"
-						: updateStatus === "error"
-							? safeUpdateError
-							: updateStatus === "installing"
-								? "正在安装，应用即将重启"
-								: "浏览器预览不提供应用内更新";
-	const updateAction = updateStatus === "available"
-		? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-app-update-download>下载更新</button>`
-		: updateStatus === "ready"
-			? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-app-update-install>重启更新</button>`
-			: updateStatus === "downloading" || updateStatus === "checking" || updateStatus === "installing"
-				? ""
-				: updateStatus === "unsupported"
-					? ""
-					: `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-app-update-check>${updateStatus === "error" ? "重试" : "检查更新"}</button>`;
 
 	return `
 			<section class="pet-console-panel" data-console-panel="advanced">
@@ -444,21 +436,35 @@ function renderAdvancedWorkspace(
 						<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
 							<h2>外观</h2>
 						</div>
-						<div class="pet-ui-settings-block pet-console-advanced-block">
+						<div class="pet-ui-settings-block pet-console-advanced-block pet-console-advanced-block--allow-overlay">
 							<div class="pet-ui-settings-row pet-console-advanced-row">
 								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<label for="pet-console-theme-preference"><strong>界面主题</strong></label>
 									<span>应用于所有窗口，不影响桌宠素材</span>
 								</div>
 								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
-									<select id="pet-console-theme-preference" class="${PET_CONSOLE_UI_CLASSES.select}" data-theme-preference-select>
-										<option value="light"${themePreference === "light" ? " selected" : ""}>浅色</option>
-										<option value="dark"${themePreference === "dark" ? " selected" : ""}>深色</option>
-									</select>
+									<span class="pet-console-advanced__theme-field">
+										<select id="pet-console-theme-preference" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-theme-preference-select aria-hidden="true" tabindex="-1">
+											<option value="light"${themePreference === "light" ? " selected" : ""}>浅色</option>
+											<option value="dark"${themePreference === "dark" ? " selected" : ""}>深色</option>
+										</select>
+										${renderSelectMenu({
+											id: "pet-console-theme-preference-trigger",
+											options: [
+												{ value: "light", label: "浅色" },
+												{ value: "dark", label: "深色" },
+											],
+											currentValue: themePreference,
+											ariaLabel: "界面主题",
+											menuAttribute: "data-theme-preference-menu",
+											className: "pet-console-advanced__theme-menu",
+										})}
+									</span>
 								</div>
 							</div>
 						</div>
 					</section>
+					${renderDividerSettingsGroup({ dividerPercent })}
 					<section class="pet-ui-settings-group pet-console-advanced-group" data-system-presence-shortcut>
 						<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
 							<h2>快捷键</h2>
@@ -513,14 +519,20 @@ function renderAdvancedWorkspace(
 						<div class="pet-ui-settings-group__header pet-console-advanced-group__header" data-diagnostics-export>
 							<h2>诊断</h2>
 						</div>
+						<div class="pet-console-advanced-block" data-previous-run-notice hidden>
+							<p class="pet-console-advanced-row__copy pet-diagnostic-previous-run-note">
+								<span data-previous-run-notice-text></span>
+								<span class="pet-diagnostic-previous-run-hint">详情见下方诊断报告。</span>
+							</p>
+						</div>
 						<div class="pet-ui-settings-block pet-console-advanced-block">
 							<div class="pet-ui-settings-row pet-console-advanced-row">
 								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<strong>诊断报告</strong>
-									<span>已脱敏，用于排查问题</span>
+									<span>导出本机诊断摘要，用于排查问题；不会自动上传。</span>
 								</div>
 								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
-									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-local-diagnostic-copy>复制诊断报告</button>
+									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-local-diagnostic-export>导出诊断报告</button>
 								</div>
 							</div>
 						</div>
@@ -551,20 +563,20 @@ function renderAdvancedWorkspace(
 							<div class="pet-ui-settings-row pet-console-advanced-row" data-app-update-workspace>
 								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<strong>应用更新</strong>
-									<span>${updateStatusLabel}</span>
-									${updateDetails ? `<span data-app-update-details>${updateDetails}</span>` : ""}
+									<span data-app-update-status>${escapeHtml(updateModel.statusLabel)}</span>
+									${updateModel.details ? `<span data-app-update-details>${escapeHtml(updateModel.details)}</span>` : ""}
 								</div>
-								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
+								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions" data-app-update-actions>
 									${updateAction}
 								</div>
 							</div>
 							<div class="pet-ui-settings-row pet-console-advanced-row">
 								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<strong>自动检查更新</strong>
-									<span>${updateStatus === "unsupported" ? "仅已安装发行版支持后台检查" : "启动后延迟检查，之后按周期检查"}</span>
+									<span data-app-update-auto-check-hint>${escapeHtml(updateModel.autoCheckHint)}</span>
 								</div>
 								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
-									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" role="switch" data-app-update-auto-check aria-label="自动检查更新" aria-checked="${autoCheckEnabled ? "true" : "false"}"${updateStatus === "unsupported" ? " disabled" : ""}>${autoCheckEnabled ? "已开启" : "已关闭"}</button>
+									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" role="switch" data-app-update-auto-check aria-label="自动检查更新" aria-checked="${updateModel.autoCheckEnabled ? "true" : "false"}"${updateModel.autoCheckDisabled ? " disabled" : ""}>${escapeHtml(updateModel.autoCheckLabel)}</button>
 								</div>
 							</div>
 						</div>
@@ -577,19 +589,19 @@ function renderAdvancedWorkspace(
 function renderConsoleWorkspace({
 	activeSection,
 	panelMarkup,
-	aiSettingsPage,
 	aiPersistenceFailureReason,
 	activeActionEditorAssetsPage,
 	returnToBlueprint,
 	actionTemplateState,
+	gallerySelectionMode,
 }: {
 	activeSection: PetConsoleSection;
 	returnToBlueprint: boolean;
 	panelMarkup: string;
-	aiSettingsPage: ConsoleAiSettingsPage;
 	aiPersistenceFailureReason?: string;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 	actionTemplateState: ActionTemplatePanelState;
+	gallerySelectionMode: boolean;
 }): string {
 	const sectionMeta = getPetConsoleSectionMeta(activeSection);
 	const workspaceMeta =
@@ -602,10 +614,10 @@ function renderConsoleWorkspace({
 				: sectionMeta;
 	const headerActions = renderConsoleWorkspaceHeaderActions({
 		activeSection,
-		aiSettingsPage,
 		aiPersistenceFailureReason,
 		returnToBlueprint,
 		actionTemplateState,
+		gallerySelectionMode,
 	});
 	const isImmersiveWorkspace = activeSection === "blueprint";
 	// AI 设置 workspace 消费共享紧凑控件密度；弹窗另在自身 class 上显式声明。
@@ -631,19 +643,19 @@ function renderConsoleWorkspace({
 
 function renderConsoleWorkspaceHeaderActions({
 	activeSection,
-	aiSettingsPage,
 	aiPersistenceFailureReason,
 	returnToBlueprint,
 	actionTemplateState,
+	gallerySelectionMode,
 }: {
 	activeSection: PetConsoleSection;
-	aiSettingsPage: ConsoleAiSettingsPage;
 	aiPersistenceFailureReason?: string;
 	returnToBlueprint: boolean;
 	actionTemplateState: ActionTemplatePanelState;
+	gallerySelectionMode: boolean;
 }): string {
 	if (activeSection === "traits") {
-		return renderPetTraitsHeaderActions();
+		return renderPetTraitsHeaderStatus();
 	}
 
 	if (
@@ -674,25 +686,23 @@ function renderConsoleWorkspaceHeaderActions({
 		});
 	}
 
-	if (activeSection === "ai" && aiSettingsPage === "connections" && !aiPersistenceFailureReason) {
+	if (activeSection === "ai" && !aiPersistenceFailureReason) {
 		return `<div class="pet-console-workspace-actions" data-console-workspace-actions>
-			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-ai-settings-form-open="create">添加连接</button>
+			<button class="pet-ui-button pet-ui-button--primary pet-ui-button--header-pill pet-console-workspace-actions__button" type="button" data-ai-settings-form-open="create" data-ai-add-model>${renderAiSettingsIcon("Plus")}添加模型</button>
 		</div>`;
 	}
 
 	if (activeSection === "gallery") {
-		return renderConsoleWorkspaceHeaderMenuAction({
-			label: "图片库操作",
-			icon: null,
-			menuId: "gallery-toolbar-menu",
-			menuDataAttribute: "data-gallery-toolbar-menu",
-			attributes: {
-				"data-gallery-toolbar-menu-trigger": null,
-			},
-			menuItemsMarkup: `
-				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-gallery-toolbar-upload>上传图片</button>
-			`.trim(),
-		});
+		// 页头一级入口：浏览态为「批量选择」+ 主色「上传图片」；选择态只保留退出。
+		if (gallerySelectionMode) {
+			return `<div class="pet-console-workspace-actions" data-console-workspace-actions>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-gallery-selection-action="exit" data-gallery-selection-exit>退出选择</button>
+			</div>`;
+		}
+		return `<div class="pet-console-workspace-actions" data-console-workspace-actions>
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-gallery-selection-action="enter">批量选择</button>
+			<button class="pet-ui-button pet-ui-button--primary pet-ui-button--header-pill pet-console-button pet-console-button--primary pet-console-workspace-actions__button" type="button" data-gallery-upload-trigger>上传图片</button>
+		</div>`;
 	}
 
 	if (activeSection !== "suite") {
@@ -700,7 +710,16 @@ function renderConsoleWorkspaceHeaderActions({
 	}
 
 	return `
-		<div data-suite-library>
+		<div class="pet-console-workspace-actions" data-suite-library data-console-workspace-actions>
+			${renderConsoleWorkspaceHeaderAction({
+				label: "导入桌宠包",
+				title: "导入桌宠包",
+				icon: null,
+				attributes: {
+					"data-suite-import": null,
+				},
+			})}
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-space-management-open>空间管理</button>
 			${renderConsoleWorkspaceHeaderMenuAction({
 				label: "管理套组",
 				icon: null,
@@ -711,9 +730,6 @@ function renderConsoleWorkspaceHeaderActions({
 				},
 				menuItemsMarkup: `
 				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-suite-add-default>添加默认套组</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-suite-import>导入文件</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-suite-import-directory>导入目录</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-suite-hatch-import>安装 Hatch 结果</button>
 				`.trim(),
 			})}
 		</div>
@@ -760,7 +776,9 @@ export function renderConsoleMarkup({
 	aiConfigurations,
 	defaultChatModel,
 	titleTaskModel,
+	imageUnderstandingModel,
 	aiCredentialStore,
+	aiAuthStatuses = {},
 	aiPersistenceFailureReason,
 	aiConnectionDiagnostic,
 	aiModelDiscoveryResult,
@@ -772,8 +790,15 @@ export function renderConsoleMarkup({
 	blueprintWorkspaceState,
 	actionTemplateState,
 	openGalleryMenuId,
+	gallerySourceFilter,
+	gallerySearchQuery,
 	galleryUsageFilter,
 	galleryPage,
+	gallerySelectionMode,
+	gallerySelectionSuiteId,
+	gallerySelectedItemIds,
+	pendingGalleryDeleteRequest,
+	isDeletingGalleryItems,
 	openSuiteMenuId,
 	openActionGroupMenuId,
 	openActionEditorMaterialMenuId,
@@ -781,6 +806,9 @@ export function renderConsoleMarkup({
 	activeActionEditorPreviewMaterialId,
 	activeActionEditorTriggerToken,
 	pendingDeleteSuiteId,
+	spaceManagement,
+	spaceManagementAvailable,
+	pendingDeleteSpaceProbe,
 	activeActionEditorAssetsPage,
 	activeActionEditorPickerActionGroupId,
 	activeActionEditorMaterialManagerActionGroupId,
@@ -827,7 +855,7 @@ export function renderConsoleMarkup({
 					openMenuId: openSuiteMenuId,
 				})
 			: activeSection === "traits"
-				? renderPetTraitsPanel({ appearance, dividerPercent, traitsDraft })
+				? renderPetTraitsPanel({ traitsDraft })
 				: activeSection === "ai"
 					? aiPersistenceFailureReason
 						? `
@@ -856,7 +884,9 @@ export function renderConsoleMarkup({
 							aiConfigurations,
 							defaultChatModel,
 							titleTaskModel,
+							imageUnderstandingModel,
 							aiCredentialStore,
+							aiAuthStatuses,
 							aiConnectionDiagnostic,
 							aiModelDiscoveryResult,
 							isTestingAiConnection,
@@ -914,12 +944,20 @@ export function renderConsoleMarkup({
 										galleryItems: scopedGalleryItems,
 										usage: galleryUsage,
 										openMenuId: openGalleryMenuId,
+										sourceFilter: gallerySourceFilter,
 										usageFilter: galleryUsageFilter,
+										searchQuery: gallerySearchQuery,
 										activePage: galleryPage,
+																selectionMode: gallerySelectionMode,
+																selectionSuiteId: gallerySelectionSuiteId,
+																selectedItemIds: gallerySelectedItemIds,
+																pendingDeleteRequest: pendingGalleryDeleteRequest,
+																isDeletingGalleryItems,
+																activeSuiteName: activeSuite.name,
 										preferencesSnapshot: { gallerySystemItemNames },
 								})
 							: activeSection === "advanced"
-										? renderAdvancedWorkspace(performancePowerMode, themePreference, appUpdateSnapshot)
+										? renderAdvancedWorkspace(performancePowerMode, themePreference, dividerPercent, appUpdateSnapshot)
 								: "";
 	const materialManagerModalMarkup =
 		activeSection === "blueprint" &&
@@ -937,22 +975,27 @@ export function renderConsoleMarkup({
 	return `
 	    <div class="pet-console-shell" data-console-sidebar-collapsed="${windowShell?.sidebarCollapsed ?? false}" data-console-sidebar-overlay="${windowShell?.sidebarOverlay ?? false}">
 	      <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
-	      ${renderConsoleWindowToolbar(activeSection, windowShell ?? { sidebarCollapsed: false, sidebarOverlay: false })}
+	      ${renderConsoleWindowToolbar(windowShell ?? { sidebarCollapsed: false, sidebarOverlay: false })}
 	      ${renderConsoleSidebar({ activeSection, activeSuite, appearance })}
 		  <div class="pet-console-sidebar-scrim" data-console-sidebar-dismiss aria-hidden="true"></div>
 	      <main class="pet-console-main" data-console-main-scroll>
 	        ${renderConsoleWorkspace({
 						activeSection,
 						panelMarkup,
-						aiSettingsPage,
 						aiPersistenceFailureReason,
 						activeActionEditorAssetsPage,
 						returnToBlueprint,
 						actionTemplateState,
+						gallerySelectionMode,
 	        })}
 	      </main>
 	      ${materialManagerModalMarkup}
-	      ${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId })}
+	      ${activeSection === "suite" ? renderSpaceManagementWindow({ snapshot: spaceManagement, available: spaceManagementAvailable, fileManagerName: resolveFileManagerName() }) : ""}
+	      ${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId, spaceProbe: pendingDeleteSpaceProbe })}
 	    </div>
 	  `.trim();
+}
+
+function resolveFileManagerName(): string {
+	return typeof navigator !== "undefined" && /mac/i.test(navigator.userAgent) ? "Finder" : "文件管理器";
 }

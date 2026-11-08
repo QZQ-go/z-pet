@@ -1,3 +1,4 @@
+use rusqlite::params;
 use std::path::PathBuf;
 
 use super::super::{
@@ -234,6 +235,48 @@ fn local_day_first_user_order_suite_isolation_cross_midnight_and_origins() {
 }
 
 #[test]
+fn unfinished_legacy_replies_are_excluded_even_with_history_flag_enabled() {
+    let mut fixture = Fixture::new();
+    fixture.session("s", Some("pet"));
+    fixture.message("s", "u", "2026-10-10T01:00:00.000Z", "question", true);
+    for status in [
+        "streaming",
+        "cancelled",
+        "failed",
+        "interrupted",
+        "completed",
+    ] {
+        let id = format!("a-{status}");
+        fixture.message("s", &id, "2026-10-10T01:00:00.000Z", "reply text", true);
+        fixture
+            .connection
+            .execute(
+                "UPDATE chat_messages SET status = ?1 WHERE id = ?2",
+                params![status, id],
+            )
+            .unwrap();
+    }
+    let sessions = fixture.list();
+    assert_eq!(sessions["entries"][0]["messageCount"], 2);
+    let messages = fixture.call("read", json!({"path": sessions["entries"][0]["path"]}));
+    let content = messages["content"].as_str().unwrap();
+    assert!(content.contains("a-completed"), "{messages}");
+    for status in ["streaming", "cancelled", "failed", "interrupted"] {
+        assert!(!content.contains(&format!("a-{status}")));
+    }
+    let search = fixture.call(
+        "grep",
+        json!({"path": PREFIX, "pattern": "reply text", "literal": true}),
+    );
+    assert_eq!(search["matches"].as_array().unwrap().len(), 1, "{search}");
+    let count: i64 = fixture
+        .connection
+        .query_row("SELECT COUNT(*) FROM chat_messages", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 6);
+}
+
+#[test]
 fn stable_bounded_pages_can_be_read_without_skipping_same_time_sessions() {
     let mut fixture = Fixture::new();
     for index in 0..25 {
@@ -297,6 +340,7 @@ fn long_unicode_message_continues_by_logical_line_and_mutations_expire_locators(
             session_id: "s".into(),
             message_id: "u".into(),
             content: "changed".into(),
+            include_in_ai_history: None,
             updated_at: Some("2026-10-10T01:00:00.000Z".into()),
             metadata: None,
         },
@@ -529,6 +573,7 @@ fn deleted_and_recreated_identity_expires_same_timestamp_same_length_locator() {
             session_id: "s".into(),
             message_id: "u".into(),
             content: "other".into(),
+            include_in_ai_history: None,
             updated_at: Some("2026-10-10T01:00:00.000Z".into()),
             metadata: None,
         },

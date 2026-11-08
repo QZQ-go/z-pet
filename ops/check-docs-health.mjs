@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { checkTaskIndex } from './docs-task-index.mjs';
 import { checkCharacterContextBoundary } from './check-character-context-boundary.mjs';
+import { syncPetProductionSkill } from './sync-pet-production-skill.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -60,6 +61,8 @@ const generatedPathPrefixes = [
   'src-tauri/target',
   'src-tauri/binaries',
   'src-tauri/resources/pi',
+  'src-tauri/resources/authoring/python',
+  'src-tauri/resources/authoring/components',
 ];
 const legacyPathContextPattern = /旧路径|历史路径|历史资料|历史正文|路径已更新|改为当前|已从|避免旧|可能已经拆分|re-export|兼容/;
 const pathPattern = /\b(?:src|src-tauri|docs)\/[^\s`"'()[\]{}<>，。；：、]+/g;
@@ -369,6 +372,36 @@ export async function checkDoneTaskHandoffs(root, markdownFiles) {
   return result;
 }
 
+export async function checkOpenTaskReviews(root, markdownFiles, {
+  today = new Date().toISOString().slice(0, 10),
+} = {}) {
+  const result = [];
+  const ageThresholds = { doing: 30, verifying: 14 };
+  for (const filePath of markdownFiles) {
+    const relative = toPosixPath(path.relative(root, filePath));
+    const state = relative.match(/^docs\/tasks\/(doing|verifying|blocked)\/[^/]+\.md$/)?.[1];
+    if (!state) continue;
+    const content = await readFile(filePath, 'utf8');
+    const block = content.split(/\r?\n\s*\r?\n/)[0];
+    const updated = block.match(/^Updated:[ \t]*(\S+)[ \t]*$/m)?.[1];
+    if (state in ageThresholds && validDate(updated)) {
+      const age = (Date.parse(today + 'T00:00:00Z') - Date.parse(updated + 'T00:00:00Z')) / 86_400_000;
+      if (age > ageThresholds[state]) {
+        result.push(relative + ' Updated is ' + age + ' days old (' + updated + '); review current facts and remaining work (record age, not time blocked)');
+      }
+    }
+    if (state === 'blocked') {
+      const reviewAfter = block.match(/^Review-After:[ \t]*(\S+)[ \t]*$/m)?.[1];
+      if (!validDate(reviewAfter)) {
+        result.push(relative + ' is blocked without a valid top field Review-After: YYYY-MM-DD; record its release conditions and next review date');
+      } else if (reviewAfter < today) {
+        result.push(relative + ' blocked review is overdue (Review-After: ' + reviewAfter + '); recheck the dependency and release conditions');
+      }
+    }
+  }
+  return result;
+}
+
 async function checkNoDsStore() {
   const entries = await collectAllDocsEntries(docsRoot);
   for (const entry of entries) {
@@ -527,6 +560,91 @@ async function checkMarkdownRelativeLinks(markdownFiles) {
   }
 }
 
+async function listTrackedRepoFiles() {
+  const { stdout } = await execFileAsync('git', ['ls-files', '--cached', '-z'], {
+    cwd: repoRoot,
+    maxBuffer: 128 * 1024 * 1024,
+  });
+  return new Set(stdout.split('\0').filter(Boolean));
+}
+
+// A relative link that resolves to a file present on this machine still breaks a fresh clone when
+// the target is untracked. checkMarkdownRelativeLinks only asks pathExists(), so a locally present
+// but never committed reference, bundled asset or skill passed every gate while being absent from
+// the repository. Here a target counts as real only when git tracks it (staged or committed);
+// untracked-but-not-ignored files are rejected too, because they would not survive a clone.
+export async function findUntrackedMarkdownLinkTargets(root, markdownFiles, trackedFiles) {
+  const trackedDirectories = new Set();
+  for (const trackedFile of trackedFiles) {
+    let directory = path.posix.dirname(trackedFile);
+    while (directory !== '.' && directory !== '' && !trackedDirectories.has(directory)) {
+      trackedDirectories.add(directory);
+      directory = path.posix.dirname(directory);
+    }
+  }
+
+  const found = [];
+  for (const filePath of markdownFiles) {
+    const docRelativePath = toPosixPath(path.relative(root, filePath));
+    const content = await readFile(filePath, 'utf8');
+
+    for (const match of content.matchAll(markdownLinkPattern)) {
+      const rawTarget = match[1];
+      if (/^(https?:|mailto:|#|\/)/.test(rawTarget)) {
+        continue;
+      }
+
+      const withoutFragment = rawTarget.split('#')[0];
+      if (withoutFragment === '') {
+        continue;
+      }
+
+      let decodedTarget;
+      try {
+        decodedTarget = decodeURIComponent(withoutFragment);
+      } catch {
+        decodedTarget = withoutFragment;
+      }
+
+      const absoluteTarget = path.resolve(path.dirname(filePath), decodedTarget);
+      if (absoluteTarget !== root && !absoluteTarget.startsWith(root + path.sep)) {
+        continue;
+      }
+
+      let targetStat;
+      try {
+        targetStat = await stat(absoluteTarget);
+      } catch {
+        // Absent targets are already reported by checkMarkdownRelativeLinks.
+        continue;
+      }
+
+      const targetRelativePath = toPosixPath(path.relative(root, absoluteTarget));
+      if (targetRelativePath === '') {
+        continue;
+      }
+
+      const tracked = targetStat.isDirectory()
+        ? trackedDirectories.has(targetRelativePath)
+        : trackedFiles.has(targetRelativePath);
+      if (!tracked) {
+        found.push(`${docRelativePath} references a markdown link target that git does not track: ${targetRelativePath} (it would be missing in a fresh clone)`);
+      }
+    }
+  }
+  return found;
+}
+
+export async function checkMarkdownLinkTargetsTracked(markdownFiles) {
+  let trackedFiles;
+  try {
+    trackedFiles = await listTrackedRepoFiles();
+  } catch (error) {
+    return [`failed to list tracked files via git: ${error.message}`];
+  }
+  return findUntrackedMarkdownLinkTargets(repoRoot, markdownFiles, trackedFiles);
+}
+
 async function main() {
   const files = [];
   for (const root of activeDocRoots) {
@@ -538,15 +656,18 @@ async function main() {
   await checkNoDsStore();
   await checkMarkdownPathReferences(uniqueMarkdownFiles);
   await checkMarkdownRelativeLinks(uniqueMarkdownFiles);
+  failures.push(...await checkMarkdownLinkTargetsTracked(uniqueMarkdownFiles));
   await checkRecordsTracked();
   await checkPlannedLinks(uniqueMarkdownFiles);
   await checkDoneDocsHaveNoDriftSection(uniqueMarkdownFiles);
   const freshness = await checkArchitectureFreshness(repoRoot, uniqueMarkdownFiles);
   failures.push(...freshness.failures);
   warnings.push(...freshness.warnings, ...await checkDoneTaskHandoffs(repoRoot, uniqueMarkdownFiles));
+  warnings.push(...await checkOpenTaskReviews(repoRoot, uniqueMarkdownFiles));
   await checkDevelopmentReadmeGrouping(uniqueMarkdownFiles);
   failures.push(...await checkTaskIndex(repoRoot));
   failures.push(...await checkCharacterContextBoundary(repoRoot));
+  failures.push(...(await syncPetProductionSkill({ repoRoot })).failures);
 
   if (warnings.length > 0) {
     console.warn('Docs health warnings (manual review required):');

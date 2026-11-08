@@ -12,10 +12,7 @@ function createTestAppearance() {
 	return createDefaultPetAppearanceConfig({
 		idle: "/idle.webp",
 		working: "/working.webp",
-		"rest-phone": "/rest-phone.webp",
-		"rest-tiptoe": "/rest-tiptoe.webp",
-		"rest-popsicle": "/rest-popsicle.webp",
-		"rest-looking": "/rest-looking.webp",
+		"free-activity": "/rest-phone.webp",
 		"feedback-head-pat": "/feedback-head-pat.webp",
 		"feedback-shy": "/feedback-shy.webp",
 		"feedback-phone-call": "/feedback-phone-call.webp",
@@ -40,7 +37,7 @@ describe("pet-appearance", () => {
 	it("falls back to the display source when hit test source is omitted", () => {
 		const appearance = createTestAppearance();
 
-		expect(resolveAssetForSlot(appearance, "rest-phone").hitTestSrc).toBe(
+		expect(resolveAssetForSlot(appearance, "free-activity").hitTestSrc).toBe(
 			"/rest-phone.webp",
 		);
 	});
@@ -51,10 +48,7 @@ describe("pet-appearance", () => {
 		expect(listPetAssets(appearance).map((asset) => asset.key)).toEqual([
 			"idle",
 			"working",
-			"rest-phone",
-			"rest-tiptoe",
-			"rest-popsicle",
-			"rest-looking",
+			"free-activity",
 			"feedback-head-pat",
 			"feedback-shy",
 			"feedback-phone-call",
@@ -70,11 +64,11 @@ describe("pet-appearance", () => {
 		]);
 	});
 
-	it("registers the looking, phone-call, and expression slots", () => {
+	it("registers the free-activity, phone-call, and expression slots", () => {
 		const appearance = createTestAppearance();
 
-		expect(resolveAssetForSlot(appearance, "rest-looking").src).toBe(
-			"/rest-looking.webp",
+		expect(resolveAssetForSlot(appearance, "free-activity").src).toBe(
+			"/rest-phone.webp",
 		);
 		expect(resolveAssetForSlot(appearance, "feedback-phone-call").src).toBe(
 			"/feedback-phone-call.webp",
@@ -125,8 +119,7 @@ describe("pet-appearance", () => {
 			...createTestAppearance(),
 			slotBindings: {
 				idle: "idle",
-				"rest-phone": "rest-phone",
-				"rest-tiptoe": "rest-tiptoe",
+				"free-activity": "rest-phone",
 			},
 		} as PetAppearanceConfig;
 

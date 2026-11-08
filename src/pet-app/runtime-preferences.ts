@@ -25,6 +25,7 @@ interface PetRuntimePreferenceProjection {
 	runtimeActionGroups: PetRuntimeActionGroups;
 	runtimeFreeActivityActionGroups: PetRuntimeFreeActivityActionGroups;
 	availableActionGroupModes: readonly PetRuntimeAvailableActionGroupMode[];
+	availableActionCapabilities: readonly string[];
 }
 
 interface SyncPetRuntimePreferencesOptions {
@@ -59,6 +60,7 @@ export function syncPetRuntimePreferences({
 		actionGroups: runtimeProjection.runtimeActionGroups,
 		freeActivityActionGroups: runtimeProjection.runtimeFreeActivityActionGroups,
 		availableActionGroupModes: runtimeProjection.availableActionGroupModes,
+		availableActionCapabilities: runtimeProjection.availableActionCapabilities,
 		dividerPercent: nextPreferences.dividerPercent,
 		appearance: nextAppearance,
 	};

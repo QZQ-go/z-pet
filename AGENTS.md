@@ -7,6 +7,7 @@
 - 按桌宠渲染模式启动开发实例：`npm run dev:pet`（WebView 默认）、`npm run dev:pet:dcomp`（DComp 渲染，宿主窗口保留承载菜单与运行时）；另有 `dev:pet:dcomp:solid` / `dev:pet:dcomp:flip` 两个 DComp 子模式。需要与用户日常安装版并行时，Agent 使用对应的 `dev:pet:agent*` 隔离入口（包括 `agent`、`agent:pi`、`agent:dcomp`、`agent:dcomp:solid`、`agent:dcomp:flip`）；它使用独立 identifier / AppLocalData 和 `1421+` 空闲端口。
 - 运行完整测试：`npm test`
 - 运行单个测试文件：`npx vitest run src/tauri-config.test.ts`
+- 测试并发：`vitest.config.ts` 将本地 `npm test` 的 worker 上限设为 10（低核宿主随可用并行能力收敛，CI 保持 runner 感知默认），`npm test -- --maxWorkers=N` 可临时覆盖。多个 Agent 同机工作时协调串行跑全量门禁，避免互相争用 CPU 使测量与超时失真。
 - 生产构建前端：`npm run build`
 
 ## 仓库结构

@@ -56,8 +56,8 @@ function createTestTriggerBindings(
       actionToken: "feedback-phone-call",
     },
     "scheduler.free-activity": {
-      actionGroupId: "rest-phone",
-      actionToken: "rest-phone",
+      actionGroupId: "",
+      actionToken: "free-activity",
     },
     "ai.action.expression": {
       actionGroupId: "expression",
@@ -150,10 +150,7 @@ function createHitTesterSpy(): PetHitTester & {
     responses: {
       idle: false,
       working: true,
-      "rest-phone": true,
-      "rest-tiptoe": true,
-      "rest-popsicle": true,
-      "rest-looking": true,
+      "free-activity": true,
       "feedback-head-pat": true,
       "feedback-shy": true,
       "feedback-phone-call": true,
@@ -170,10 +167,7 @@ function createTestAppearance() {
   return createDefaultPetAppearanceConfig({
     idle: "/idle.png",
     working: "/working.png",
-    "rest-phone": "/rest-phone.webp",
-    "rest-tiptoe": "/rest-tiptoe.webp",
-    "rest-popsicle": "/rest-popsicle.webp",
-    "rest-looking": "/rest-looking.webp",
+    "free-activity": "/free-activity.webp",
     "feedback-head-pat": "/feedback-head-pat.webp",
     "feedback-shy": "/feedback-shy.webp",
     "feedback-phone-call": "/feedback-phone-call.webp",
@@ -250,24 +244,61 @@ function createRuntimeHarness() {
   };
 }
 
-function createRuntimeFreeActivityGroups() {
+function createRuntimeFreeActivityGroups({
+  id = "user-free-activity",
+  selectedAppliedActionId = "soft-breath",
+  durationMs = 7_000,
+  imageSrc = "data:image/png;base64,user-free-activity",
+}: {
+  id?: string;
+  selectedAppliedActionId?: string;
+  durationMs?: number;
+  imageSrc?: string;
+} = {}) {
   return createDesktopPetActionEditorModel({
     appearanceSources: {},
     actionGroupSettings: {},
     createdActionGroups: [
       {
-        id: "user-rest-phone",
+        id,
         name: "自定义摸鱼",
         stateGroupId: "free-activity",
-        visualSlot: "rest-phone",
-        imageSrc: "data:image/png;base64,user-rest-phone",
-        durationMs: 7_000,
-        selectedAppliedActionId: "soft-breath",
+        visualSlot: "free-activity",
+        imageSrc,
+        durationMs,
+        selectedAppliedActionId,
       },
     ],
   }).actionGroups.filter(
     (group) => group.summary.stateGroupId === "free-activity",
   );
+}
+
+function createDistinctRuntimeFreeActivityGroups() {
+  return createDesktopPetActionEditorModel({
+    appearanceSources: {},
+    actionGroupSettings: {},
+    createdActionGroups: [
+      {
+        id: "user-free-activity-first",
+        name: "自由动作甲",
+        stateGroupId: "free-activity",
+        visualSlot: "free-activity",
+        imageSrc: "data:image/png;base64,free-activity-first",
+        durationMs: 7_000,
+        selectedAppliedActionId: "expression-angry-pop",
+      },
+      {
+        id: "user-free-activity-second",
+        name: "自由动作乙",
+        stateGroupId: "free-activity",
+        visualSlot: "free-activity",
+        imageSrc: "data:image/png;base64,free-activity-second",
+        durationMs: 11_000,
+        selectedAppliedActionId: "sleepy-float",
+      },
+    ],
+  }).actionGroups.filter((group) => group.summary.stateGroupId === "free-activity");
 }
 
 // 运行时契约测试不覆盖待机呼吸动画；关闭 idleAnimation 可以避免
@@ -572,6 +603,8 @@ describe("pet-runtime", () => {
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
+      actionGroups: createRuntimeFreeActivityGroups({ selectedAppliedActionId: "expression-pop", durationMs: PET_REST_DURATION_MS }),
+      freeActivityActionGroups: createRuntimeFreeActivityGroups({ selectedAppliedActionId: "expression-pop", durationMs: PET_REST_DURATION_MS }),
       random,
     });
 
@@ -581,7 +614,7 @@ describe("pet-runtime", () => {
     );
 
     expect(harness.stage.dataset.petAppliedActionId).toBe("expression-pop");
-    expect(harness.stage.dataset.petAppliedActionLabel).toBe("强调弹出");
+    expect(harness.stage.dataset.petAppliedActionLabel).toBe("弹起回落");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "alert-pop scale-pulse",
     );
@@ -589,7 +622,7 @@ describe("pet-runtime", () => {
     await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
     expect(harness.stage.dataset.petAppliedActionId).toBe("expression-pop");
-    expect(harness.stage.dataset.petAppliedActionLabel).toBe("强调弹出");
+    expect(harness.stage.dataset.petAppliedActionLabel).toBe("弹起回落");
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "alert-pop scale-pulse",
     );
@@ -693,11 +726,11 @@ describe("pet-runtime", () => {
       state: { mode: "feedback-head-pat" },
       appearance: createTestAppearance(),
       selectedAppliedActionIds: {
-        "feedback-head-pat": "peek-out",
+        "feedback-head-pat": "expression-singing-pop",
       },
     });
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("expression-singing-pop");
 
     await runtime.dispatch({
       type: "update-selected-applied-actions",
@@ -706,7 +739,7 @@ describe("pet-runtime", () => {
       },
     });
 
-    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("expression-singing-pop");
   });
 
   it("hydrates a suite-owned template through action-group updates", async () => {
@@ -833,8 +866,8 @@ describe("pet-runtime", () => {
   });
 
   it.each([
-    ["peek-out", "feedback-head-pat", "once"],
-    ["peek-out", "expression-crying", "once"],
+    ["expression-singing-pop", "feedback-head-pat", "once"],
+    ["expression-singing-pop", "expression-crying", "once"],
     ["happy-sway", "feedback-head-pat", "loop"],
     ["happy-sway", "expression-crying", "loop"],
   ] as const)("plays %s in %s with its authored %s completion behavior", async (templateId, mode, playbackMode) => {
@@ -858,9 +891,10 @@ describe("pet-runtime", () => {
     expect(await runtime.dispatch({ type: "play-action-group", actionToken: mode })).toMatchObject({ status: "accepted", mode });
     expect(harness.stage.dataset.petAppliedActionId).toBe(templateId);
     expect(harness.stage.dataset.petPlaybackMode).toBe(playbackMode);
-    expect(harness.stage.dataset.petEffectPresets).toBe("peek-hide-reveal micro-tilt");
+    expect(harness.stage.dataset.petEffectPresets).toBe(templateId === "expression-singing-pop" ? "scale-pulse micro-tilt" : "peek-hide-reveal micro-tilt");
 
-    await vi.advanceTimersByTimeAsync(1_499);
+    const completionLeadMs = templateId === "expression-singing-pop" ? 1_199 : 1_499;
+    await vi.advanceTimersByTimeAsync(completionLeadMs);
     expect(harness.stage.dataset.petAppliedActionId).toBe(templateId);
 
     await vi.advanceTimersByTimeAsync(1);
@@ -941,7 +975,7 @@ describe("pet-runtime", () => {
     expect(harness.stage.className).toBe("pet-stage pet--idle");
   });
 
-  it("keeps a rest once-action active until the rest timeout elapses", async () => {
+  it("keeps a free-activity once-action active until its group duration elapses", async () => {
     const harness = createRuntimeHarness();
     const random = vi
       .fn()
@@ -960,6 +994,8 @@ describe("pet-runtime", () => {
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
+      actionGroups: createRuntimeFreeActivityGroups({ selectedAppliedActionId: "expression-pop", durationMs: PET_REST_DURATION_MS }),
+      freeActivityActionGroups: createRuntimeFreeActivityGroups({ selectedAppliedActionId: "expression-pop", durationMs: PET_REST_DURATION_MS }),
       random,
     });
 
@@ -968,16 +1004,16 @@ describe("pet-runtime", () => {
       PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS,
     );
 
-    expect(harness.stage.className).toBe("pet-stage pet--rest-tiptoe");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
     expect(harness.stage.dataset.petAppliedActionId).toBe("expression-pop");
     expect(harness.stage.dataset.petPlaybackMode).toBe("once");
 
     await vi.advanceTimersByTimeAsync(1_199);
-    expect(harness.stage.className).toBe("pet-stage pet--rest-tiptoe");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
     expect(harness.stage.dataset.petAppliedActionId).toBe("expression-pop");
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(harness.stage.className).toBe("pet-stage pet--rest-tiptoe");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
     expect(harness.stage.dataset.petAppliedActionId).toBeUndefined();
     expect(harness.stage.dataset.petPlaybackMode).toBeUndefined();
 
@@ -987,7 +1023,7 @@ describe("pet-runtime", () => {
     expect(harness.stage.className).toBe("pet-stage pet--idle");
   });
 
-  it("includes user-created free-activity groups in the idle random rest cycle", async () => {
+  it("includes user-created free-activity groups in the automatic scheduler cycle", async () => {
     const harness = createRuntimeHarness();
     const random = vi
       .fn()
@@ -1006,7 +1042,8 @@ describe("pet-runtime", () => {
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
-      freeActivityActionGroups: createRuntimeFreeActivityGroups(),
+      actionGroups: createRuntimeFreeActivityGroups({ durationMs: PET_REST_DURATION_MS }),
+      freeActivityActionGroups: createRuntimeFreeActivityGroups({ durationMs: PET_REST_DURATION_MS }),
       random,
     });
     const backImage =
@@ -1021,17 +1058,139 @@ describe("pet-runtime", () => {
       PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS,
     );
 
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
     expect(backImage.getAttribute("src")).toBe(
-      "data:image/png;base64,user-rest-phone",
+      "data:image/png;base64,user-free-activity",
     );
     expect(harness.stage.dataset.petAppliedActionId).toBe("soft-breath");
 
-    await vi.advanceTimersByTimeAsync(6_999);
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    await vi.advanceTimersByTimeAsync(PET_REST_DURATION_MS - 1);
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
 
     await vi.advanceTimersByTimeAsync(1);
     expect(harness.stage.className).toBe("pet-stage pet--idle");
+  });
+
+  it("accepts request-free-activity once, resolves the selected group by id, and uses its visual and duration", async () => {
+    const harness = createRuntimeHarness();
+    const groups = createDistinctRuntimeFreeActivityGroups();
+    const firstGroup = groups.find((group) => group.id === "user-free-activity-first");
+    if (!firstGroup?.resolvedVisual) throw new Error("Expected first action group visual");
+    const random = vi.fn().mockReturnValueOnce(0).mockReturnValue(0.5);
+    const projections: PetRuntimeAnimationProjection[] = [];
+    const runtime = createPetRuntime({
+      ...harness,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      appearance: createTestAppearance(),
+      actionGroups: groups,
+      freeActivityActionGroups: groups,
+      availableActionGroupModes: ["idle", "free-activity"],
+      random,
+      onAnimationProjectionChanged: (projection) => projections.push(projection),
+    });
+
+    const accepted = await runtime.dispatch({ type: "request-free-activity" });
+    expect(accepted).toMatchObject({
+      status: "accepted",
+      mode: "free-activity",
+      actionToken: "free-activity",
+      actionGroupId: firstGroup.id,
+      snapshot: { mode: "free-activity", visualSlot: "free-activity", actionGroupId: firstGroup.id },
+    });
+    expect(harness.backFace.querySelector<HTMLImageElement>(".pet-image")?.getAttribute("src"))
+      .toBe(firstGroup.resolvedVisual.src);
+    expect(projections[projections.length - 1]).toMatchObject({
+      visualSlot: "free-activity",
+      fromVisualSlot: "idle",
+      actionGroupId: firstGroup.id,
+      backSrc: firstGroup.resolvedVisual.src,
+    });
+
+    const rejectedWhileBusy = await runtime.dispatch({ type: "request-free-activity" });
+    expect(rejectedWhileBusy).toMatchObject({ status: "ignored", reason: "unavailable-action" });
+    expect(rejectedWhileBusy.snapshot?.actionGroupId).toBe(firstGroup.id);
+
+    await vi.advanceTimersByTimeAsync(firstGroup.editable.durationMs);
+    expect(projections[projections.length - 1]).toMatchObject({
+      visualSlot: "idle",
+      fromVisualSlot: "free-activity",
+      frontSrc: firstGroup.resolvedVisual.src,
+    });
+
+    // Both groups share the same runtime state and canonical visual slot. The
+    // second request must resolve the next stable actionGroupId and retain its
+    // own material/template/duration rather than guessing the first group.
+    const secondGroup = groups.find((group) => group.id === "user-free-activity-second");
+    if (!secondGroup?.resolvedVisual) throw new Error("Expected second action group visual");
+    const secondAccepted = await runtime.dispatch({ type: "request-free-activity" });
+    expect(secondAccepted).toMatchObject({
+      status: "accepted",
+      mode: "free-activity",
+      actionGroupId: secondGroup.id,
+      snapshot: { actionGroupId: secondGroup.id, visualSlot: "free-activity" },
+    });
+    expect(harness.backFace.querySelector<HTMLImageElement>(".pet-image")?.getAttribute("src"))
+      .toBe(secondGroup.resolvedVisual.src);
+    expect(projections[projections.length - 1]).toMatchObject({
+      visualSlot: "free-activity",
+      actionGroupId: secondGroup.id,
+      backSrc: secondGroup.resolvedVisual.src,
+      durationMs: expect.any(Number),
+    });
+  });
+
+  it("rejects request-free-activity with an empty pool without changing idle", async () => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      ...harness,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      appearance: createTestAppearance(),
+      freeActivityActionGroups: [],
+      availableActionGroupModes: ["idle"],
+    });
+
+    expect(await runtime.dispatch({ type: "request-free-activity" })).toMatchObject({
+      status: "ignored",
+      reason: "unavailable-action",
+      mode: "idle",
+    });
+    expect(harness.stage.className).toBe("pet-stage pet--idle");
+  });
+
+  it("exposes free-activity as an AI capability only while its route has runnable groups", async () => {
+    const harness = createRuntimeHarness();
+    const groups = createDistinctRuntimeFreeActivityGroups();
+    const runtime = createPetRuntime({
+      ...harness,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      appearance: createTestAppearance(),
+      triggerBindings: createTestTriggerBindings(),
+      freeActivityActionGroups: groups,
+      availableActionGroupModes: ["idle", "free-activity"],
+      availableActionCapabilities: ["free-activity", "expression"],
+    });
+
+    await runtime.dispatch({ type: "commit-snapshot", snapshot: {
+      generation: 1,
+      schedulerConfig: { freeActivityDelayMs: 20_000, freeActivityDelayJitterMs: 2_000 },
+      restDurationOverrides: {},
+      feedbackDurationOverrides: {},
+      selectedAppliedActionIds: {},
+      templateDefinitions: [],
+      triggerBindings: createTestTriggerBindings(),
+      capabilityDiagnostics: [{ token: "free-activity", status: "available" }],
+      actionGroups: groups,
+      freeActivityActionGroups: groups,
+      availableActionGroupModes: ["free-activity"],
+      availableActionCapabilities: ["free-activity", "expression"],
+      dividerPercent: 50,
+      appearance: createTestAppearance(),
+    } });
+    expect(runtime.getAvailableActionCapabilities()).toEqual(["free-activity", "expression"]);
+    expect(runtime.isActionCapabilityAvailable("free-activity")).toBe(true);
+    await runtime.dispatch({ type: "update-free-activity-action-groups", freeActivityActionGroups: [] });
+    expect(runtime.getAvailableActionCapabilities()).toEqual(["expression"]);
+    expect(runtime.isActionCapabilityAvailable("free-activity")).toBe(false);
   });
 
   it("uses the action group resolved visual instead of editable image storage", async () => {
@@ -1042,7 +1201,7 @@ describe("pet-runtime", () => {
       .mockReturnValueOnce(0.99)
       .mockReturnValueOnce(0.5);
     const customActionGroup = createRuntimeFreeActivityGroups().find(
-      (group) => group.id === "user-rest-phone",
+      (group) => group.id === "user-free-activity",
     );
 
     if (!customActionGroup?.resolvedVisual) {
@@ -1070,8 +1229,8 @@ describe("pet-runtime", () => {
           },
           resolvedVisual: {
             ...customActionGroup.resolvedVisual,
-            src: "data:image/png;base64,resolved-user-rest-phone",
-            hitTestSrc: "data:image/png;base64,resolved-user-rest-phone",
+            src: "data:image/png;base64,resolved-user-free-activity",
+            hitTestSrc: "data:image/png;base64,resolved-user-free-activity",
           },
         },
       ],
@@ -1089,9 +1248,9 @@ describe("pet-runtime", () => {
       PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS,
     );
 
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
     expect(backImage.getAttribute("src")).toBe(
-      "data:image/png;base64,resolved-user-rest-phone",
+      "data:image/png;base64,resolved-user-free-activity",
     );
   });
 
@@ -1198,9 +1357,9 @@ describe("pet-runtime", () => {
     expect(harness.stage.className).toBe("pet-stage pet--idle");
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
     expect(backImage.getAttribute("src")).toBe(
-      "data:image/png;base64,user-rest-phone",
+      "data:image/png;base64,user-free-activity",
     );
     expect(harness.stage.dataset.petAppliedActionId).toBe("soft-breath");
   });
@@ -1239,15 +1398,15 @@ describe("pet-runtime", () => {
       PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS,
     );
 
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
     expect(backImage.getAttribute("src")).toBe(
-      "data:image/png;base64,user-rest-phone",
+      "data:image/png;base64,user-free-activity",
     );
 
     await runtime.dispatch({
       type: "update-free-activity-action-groups",
       freeActivityActionGroups: createRuntimeFreeActivityGroups().filter(
-        (group) => group.id !== "user-rest-phone",
+        (group) => group.id !== "user-free-activity",
       ),
     });
     await runtime.dispatch({
@@ -1255,12 +1414,7 @@ describe("pet-runtime", () => {
       appearance: createTestAppearance(),
     });
 
-    expect(backImage.getAttribute("src")).toBe("/rest-phone.webp");
-
-    await vi.advanceTimersByTimeAsync(PET_REST_DURATION_MS - 1);
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
-
-    await vi.advanceTimersByTimeAsync(1);
+    expect(backImage.getAttribute("src")).toBe("/idle.png");
     expect(harness.stage.className).toBe("pet-stage pet--idle");
   });
 
@@ -1291,7 +1445,7 @@ describe("pet-runtime", () => {
     await vi.advanceTimersByTimeAsync(
       PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS,
     );
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
 
     await runtime.dispatch({
       type: "update-free-activity-action-groups",
@@ -1497,6 +1651,7 @@ describe("pet-runtime", () => {
     await runtime.dispatch({
       type: "play-action-group",
       actionToken: "expression-singing",
+      actionGroupId: "expression-singing",
     });
 
     expect(harness.stage.className).toBe("pet-stage pet--expression-singing");
@@ -1566,6 +1721,7 @@ describe("pet-runtime", () => {
     await runtime.dispatch({
       type: "play-action-group",
       actionToken: "expression-happy",
+      actionGroupId: "expression-happy",
     });
 
     expect(harness.stage.className).toBe("pet-stage pet--expression-happy");
@@ -1608,7 +1764,7 @@ describe("pet-runtime", () => {
             {
               assetRef: {
                 type: "system",
-                assetId: "default-pet/rest-looking",
+                assetId: "default-pet/free-activity",
               },
               enabled: true,
               label: "张望",
@@ -1639,6 +1795,7 @@ describe("pet-runtime", () => {
     await runtime.dispatch({
       type: "play-action-group",
       actionToken: "feedback-head-pat",
+      actionGroupId: "feedback-head-pat",
     });
 
     expect(harness.stage.className).toBe("pet-stage pet--feedback-head-pat");
@@ -1646,7 +1803,7 @@ describe("pet-runtime", () => {
       harness.backFace
         .querySelector<HTMLImageElement>(".pet-image")
         ?.getAttribute("src"),
-    ).toContain("pet-xiaoz-rest-looking.webp");
+    ).toContain("pet-xiaoz-idle.webp");
     expect(runtime.getDiagnosticSnapshot().assetKey).toBe(
       "feedback-head-pat:material-2",
     );
@@ -1713,6 +1870,7 @@ describe("pet-runtime", () => {
       await runtime.dispatch({
         type: "play-action-group",
         actionToken: "expression-happy",
+        actionGroupId: "expression-happy",
       });
       drawnAssetKeys.push(runtime.getDiagnosticSnapshot().assetKey);
       await runtime.dispatch({
@@ -1752,6 +1910,7 @@ describe("pet-runtime", () => {
     const ignoredResult = await runtime.dispatch({
       type: "play-action-group",
       actionToken: "expression-singing",
+      actionGroupId: "expression-singing",
     });
 
     expect(harness.stage.className).toBe("pet-stage pet--idle");
@@ -2076,7 +2235,7 @@ describe("pet-runtime", () => {
 
     it("retains the watchdog when scheduler settings change", async () => {
       const { runtime } = setup();
-      await runtime.dispatch({ type: "play-action-group", actionToken: "feedback-thinking", presenceLeaseId: "chat" });
+      await runtime.dispatch({ type: "play-action-group", actionToken: "feedback-thinking", actionGroupId: "feedback-thinking", presenceLeaseId: "chat" });
       await vi.advanceTimersByTimeAsync(6_000);
       await runtime.dispatch({ type: "update-scheduler-config", schedulerConfig: { freeActivityDelayMs: 20_000, freeActivityDelayJitterMs: 0 } });
       await vi.advanceTimersByTimeAsync(PET_PRESENCE_LEASE_TIMEOUT_MS - 6_000);
@@ -2086,7 +2245,7 @@ describe("pet-runtime", () => {
 
     it.each(["interrupt-rest-cycle", "refresh-rest-cycle"] as const)("%s also releases leased working instead of leaving it ownerless", async (type) => {
       const { runtime } = setup();
-      await runtime.dispatch({ type: "play-action-group", actionToken: "working", presenceLeaseId: "chat" });
+      await runtime.dispatch({ type: "play-action-group", actionToken: "working", actionGroupId: "working", presenceLeaseId: "chat" });
       await runtime.dispatch({ type });
       expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
       runtime.detach();
@@ -2104,7 +2263,7 @@ describe("pet-runtime", () => {
       expect(runtime.getDiagnosticSnapshot().mode).toBe("feedback-thinking");
       await vi.advanceTimersByTimeAsync(1);
       expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
-      await runtime.dispatch({ type: "play-action-group", actionToken: "working" });
+      await runtime.dispatch({ type: "play-action-group", actionToken: "working", actionGroupId: "working" });
       await vi.advanceTimersByTimeAsync(PET_PRESENCE_LEASE_TIMEOUT_MS);
       expect(runtime.getDiagnosticSnapshot().mode).toBe("working");
       expect(runtime.getAnimationProjection()).toMatchObject({ actionId: null, playbackMode: null, effectPresets: [] });
@@ -2242,6 +2401,7 @@ describe("pet-runtime", () => {
     await runtime.dispatch({
       type: "play-action-group",
       actionToken: "expression-singing",
+      actionGroupId: "expression-singing",
     });
 
     expect(harness.stage.className).toBe("pet-stage pet--expression-singing");
@@ -2337,7 +2497,7 @@ describe("pet-runtime", () => {
     ).toBe("/idle.png");
   });
 
-  it("returns from the feedback pose back to idle even if it was triggered during a rest pose", async () => {
+  it("returns from feedback to idle when it interrupts free activity", async () => {
     const harness = createRuntimeHarness();
     const random = vi
       .fn()
@@ -2356,6 +2516,8 @@ describe("pet-runtime", () => {
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
+      actionGroups: createRuntimeFreeActivityGroups({ durationMs: PET_REST_DURATION_MS }),
+      freeActivityActionGroups: createRuntimeFreeActivityGroups({ durationMs: PET_REST_DURATION_MS }),
       random,
     });
 
@@ -2363,7 +2525,7 @@ describe("pet-runtime", () => {
     await vi.advanceTimersByTimeAsync(
       PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS,
     );
-    expect(harness.stage.className).toBe("pet-stage pet--rest-popsicle");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
 
     harness.card.dispatchEvent(
       new MouseEvent("click", { bubbles: true, clientY: 40 }),
@@ -2375,7 +2537,7 @@ describe("pet-runtime", () => {
     expect(harness.stage.className).toBe("pet-stage pet--idle");
   });
 
-  it("uses the same flip transition when entering rest from idle and stays on the landed side", async () => {
+  it("uses the same flip transition when entering free activity from idle", async () => {
     const harness = createRuntimeHarness();
     const random = vi.fn(() => 0);
     const runtime = createPetRuntime({
@@ -2390,6 +2552,8 @@ describe("pet-runtime", () => {
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
+      actionGroups: createRuntimeFreeActivityGroups({ durationMs: PET_REST_DURATION_MS }),
+      freeActivityActionGroups: createRuntimeFreeActivityGroups({ durationMs: PET_REST_DURATION_MS }),
       random,
     });
 
@@ -2398,7 +2562,7 @@ describe("pet-runtime", () => {
       PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS,
     );
 
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
     expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(
       true,
     );
@@ -2416,7 +2580,7 @@ describe("pet-runtime", () => {
     );
   });
 
-  it("uses the same flip transition when returning from rest to idle and stays on the landed side", async () => {
+  it("uses the same flip transition when returning from free activity to idle", async () => {
     const harness = createRuntimeHarness();
     const random = vi
       .fn()
@@ -2436,6 +2600,8 @@ describe("pet-runtime", () => {
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
+      actionGroups: createRuntimeFreeActivityGroups({ durationMs: PET_REST_DURATION_MS }),
+      freeActivityActionGroups: createRuntimeFreeActivityGroups({ durationMs: PET_REST_DURATION_MS }),
       random,
     });
 
@@ -2489,10 +2655,7 @@ describe("pet-runtime", () => {
     const nextAppearance = createDefaultPetAppearanceConfig({
       idle: "/idle-custom.png",
       working: "/working-custom.png",
-      "rest-phone": "/rest-phone-custom.png",
-      "rest-tiptoe": "/rest-tiptoe-custom.png",
-      "rest-popsicle": "/rest-popsicle-custom.png",
-      "rest-looking": "/rest-looking-custom.png",
+      "free-activity": "/free-activity-custom.png",
       "feedback-head-pat": "/feedback-head-pat-custom.png",
       "feedback-shy": "/feedback-shy-custom.png",
       "feedback-phone-call": "/feedback-phone-call-custom.png",
@@ -2675,7 +2838,7 @@ describe("pet-runtime", () => {
     expect(harness.windowController.setInteractiveCalls).toEqual([false, true]);
   });
 
-  it("enters a random rest pose after the idle timeout elapses", async () => {
+  it("enters a group-backed free activity after the idle timeout elapses", async () => {
     const harness = createRuntimeHarness();
     const random = vi.fn(() => 0);
     const runtime = createPetRuntime({
@@ -2690,6 +2853,8 @@ describe("pet-runtime", () => {
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
+      actionGroups: createRuntimeFreeActivityGroups(),
+      freeActivityActionGroups: createRuntimeFreeActivityGroups(),
       random,
     });
 
@@ -2702,7 +2867,7 @@ describe("pet-runtime", () => {
 
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
     expect(
       harness.frontFace
         .querySelector<HTMLImageElement>(".pet-image")
@@ -2712,13 +2877,13 @@ describe("pet-runtime", () => {
       harness.backFace
         .querySelector<HTMLImageElement>(".pet-image")
         ?.getAttribute("src"),
-    ).toBe("/rest-phone.webp");
+    ).toBe("data:image/png;base64,user-free-activity");
     expect(random).toHaveBeenCalledTimes(3);
   });
 
-  it("can enter the new popsicle rest pose from the rest cycle chooser", async () => {
+  it("does not infer group identity from a visual slot when an explicit catalog is present", async () => {
     const harness = createRuntimeHarness();
-    const random = vi.fn(() => 0.7);
+    const groups = createRuntimeFreeActivityGroups();
     const runtime = createPetRuntime({
       stage: harness.stage,
       card: harness.card,
@@ -2731,54 +2896,15 @@ describe("pet-runtime", () => {
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
-      random,
+      actionGroups: groups,
+      freeActivityActionGroups: groups,
     });
-
-    runtime.attach();
-    await vi.advanceTimersByTimeAsync(
-      PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS,
-    );
-
-    expect(harness.stage.className).toBe("pet-stage pet--rest-popsicle");
-    expect(
-      harness.backFace
-        .querySelector<HTMLImageElement>(".pet-image")
-        ?.getAttribute("src"),
-    ).toBe("/rest-popsicle.webp");
+    expect(await runtime.dispatch({ type: "play-action-group", actionToken: "free-activity" }))
+      .toMatchObject({ status: "ignored", reason: "unavailable-action" });
+    expect(harness.stage.className).toBe("pet-stage pet--idle");
   });
 
-  it("can enter the new looking rest pose from the rest cycle chooser", async () => {
-    const harness = createRuntimeHarness();
-    const random = vi.fn(() => 1);
-    const runtime = createPetRuntime({
-      stage: harness.stage,
-      card: harness.card,
-      image: harness.image,
-      frontFace: harness.frontFace,
-      backFace: harness.backFace,
-      controlSurface: harness.controlSurface,
-      hitTester: harness.hitTester,
-      windowController: harness.windowController,
-      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
-      state: harness.state,
-      appearance: createTestAppearance(),
-      random,
-    });
-
-    runtime.attach();
-    await vi.advanceTimersByTimeAsync(
-      PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS,
-    );
-
-    expect(harness.stage.className).toBe("pet-stage pet--rest-looking");
-    expect(
-      harness.backFace
-        .querySelector<HTMLImageElement>(".pet-image")
-        ?.getAttribute("src"),
-    ).toBe("/rest-looking.webp");
-  });
-
-  it("returns to idle after the rest timeout elapses", async () => {
+  it("returns to idle after the active free-activity group duration elapses", async () => {
     const harness = createRuntimeHarness();
     const random = vi
       .fn()
@@ -2798,6 +2924,8 @@ describe("pet-runtime", () => {
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
+      actionGroups: createRuntimeFreeActivityGroups({ durationMs: PET_REST_DURATION_MS }),
+      freeActivityActionGroups: createRuntimeFreeActivityGroups({ durationMs: PET_REST_DURATION_MS }),
       random,
     });
 
@@ -2806,12 +2934,12 @@ describe("pet-runtime", () => {
       PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS,
     );
 
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
 
     await vi.advanceTimersByTimeAsync(
       PET_REST_DURATION_MS - PET_REST_DURATION_JITTER_MS - 1,
     );
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
 
     await vi.advanceTimersByTimeAsync(1);
 
@@ -2835,6 +2963,8 @@ describe("pet-runtime", () => {
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
+      actionGroups: createRuntimeFreeActivityGroups(),
+      freeActivityActionGroups: createRuntimeFreeActivityGroups(),
       random,
     });
 
@@ -2898,6 +3028,8 @@ describe("pet-runtime", () => {
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
+      actionGroups: createRuntimeFreeActivityGroups(),
+      freeActivityActionGroups: createRuntimeFreeActivityGroups(),
       random,
     });
 
@@ -2906,7 +3038,7 @@ describe("pet-runtime", () => {
       PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS,
     );
 
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
 
     await runtime.dispatch({ type: "refresh-rest-cycle" });
 
@@ -2919,9 +3051,8 @@ describe("pet-runtime", () => {
     expect(harness.stage.className).toBe("pet-stage pet--idle");
 
     await vi.advanceTimersByTimeAsync(1);
-    // Shuffle-bag round 2: rest-phone was already drawn in round 1, so the
-    // 0.7 draw maps onto the remaining bag [tiptoe, popsicle, looking].
-    expect(harness.stage.className).toBe("pet-stage pet--rest-looking");
+    // The single configured group remains the only candidate after refresh.
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
     expect(random).toHaveBeenCalledTimes(6);
   });
 
@@ -2940,6 +3071,8 @@ describe("pet-runtime", () => {
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
+      actionGroups: createRuntimeFreeActivityGroups(),
+      freeActivityActionGroups: createRuntimeFreeActivityGroups(),
       random,
     });
 
@@ -2956,7 +3089,7 @@ describe("pet-runtime", () => {
     expect(harness.stage.className).toBe("pet-stage pet--idle");
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
   });
 
   it("applies a snapshot when its scheduler config returns to the initial value", async () => {
@@ -2995,7 +3128,8 @@ describe("pet-runtime", () => {
       capabilityDiagnostics: [],
       actionGroups: runtimeGroups,
       freeActivityActionGroups: runtimeGroups,
-      availableActionGroupModes: ["rest-phone"],
+      availableActionGroupModes: ["free-activity"],
+      availableActionCapabilities: [],
       dividerPercent: 50,
       appearance: createTestAppearance(),
     });
@@ -3013,16 +3147,12 @@ describe("pet-runtime", () => {
     await vi.advanceTimersByTimeAsync(1_499);
     expect(harness.stage.className).toBe("pet-stage pet--idle");
     await vi.advanceTimersByTimeAsync(1);
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
   });
 
-  it("uses rest-group duration overrides for the active rest mode", async () => {
+  it("uses free-activity duration overrides for the active action group", async () => {
     const harness = createRuntimeHarness();
-    const random = vi
-      .fn()
-      .mockReturnValueOnce(0)
-      .mockReturnValueOnce(0)
-      .mockReturnValueOnce(0.5);
+    const random = vi.fn(() => 0.5);
     const runtime = createPetRuntime({
       stage: harness.stage,
       card: harness.card,
@@ -3033,36 +3163,27 @@ describe("pet-runtime", () => {
       hitTester: harness.hitTester,
       windowController: harness.windowController,
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
-      state: harness.state,
+      state: { mode: "free-activity" },
       appearance: createTestAppearance(),
       restDurationOverrides: {
-        "rest-phone": 2_500,
+        "free-activity": 2_500,
       },
       random,
     });
 
     runtime.attach();
-    await vi.advanceTimersByTimeAsync(
-      PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS,
-    );
-
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
 
     await vi.advanceTimersByTimeAsync(2_499);
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
 
     await vi.advanceTimersByTimeAsync(1);
     expect(harness.stage.className).toBe("pet-stage pet--idle");
   });
 
-  it("reschedules an active rest return when rest-group duration overrides change", async () => {
+  it("reschedules an active free-activity return when its duration override changes", async () => {
     const harness = createRuntimeHarness();
-    const random = vi
-      .fn()
-      .mockReturnValueOnce(0)
-      .mockReturnValueOnce(0)
-      .mockReturnValueOnce(0.5)
-      .mockReturnValueOnce(0.5);
+    const random = vi.fn(() => 0.5);
     const runtime = createPetRuntime({
       stage: harness.stage,
       card: harness.card,
@@ -3073,46 +3194,38 @@ describe("pet-runtime", () => {
       hitTester: harness.hitTester,
       windowController: harness.windowController,
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
-      state: harness.state,
+      state: { mode: "free-activity" },
       appearance: createTestAppearance(),
       restDurationOverrides: {
-        "rest-phone": 2_500,
+        "free-activity": 2_500,
       },
       random,
     });
 
     runtime.attach();
-    await vi.advanceTimersByTimeAsync(
-      PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS,
-    );
-
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
 
     await vi.advanceTimersByTimeAsync(1_000);
     await runtime.dispatch({
       type: "update-rest-duration-overrides",
       restDurationOverrides: {
-        "rest-phone": 6_000,
+        "free-activity": 6_000,
       },
     });
 
     await vi.advanceTimersByTimeAsync(1_500);
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
 
     await vi.advanceTimersByTimeAsync(3_499);
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
 
     await vi.advanceTimersByTimeAsync(1);
     expect(harness.stage.className).toBe("pet-stage pet--idle");
   });
 
-  it("returns immediately when an active rest duration override is shortened below elapsed time", async () => {
+  it("returns immediately when an active free-activity duration override is shortened below elapsed time", async () => {
     const harness = createRuntimeHarness();
-    const random = vi
-      .fn()
-      .mockReturnValueOnce(0)
-      .mockReturnValueOnce(0)
-      .mockReturnValueOnce(0.5);
+    const random = vi.fn(() => 0.5);
     const runtime = createPetRuntime({
       stage: harness.stage,
       card: harness.card,
@@ -3123,36 +3236,32 @@ describe("pet-runtime", () => {
       hitTester: harness.hitTester,
       windowController: harness.windowController,
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
-      state: harness.state,
+      state: { mode: "free-activity" },
       appearance: createTestAppearance(),
       restDurationOverrides: {
-        "rest-phone": 6_000,
+        "free-activity": 6_000,
       },
       random,
     });
 
     runtime.attach();
-    await vi.advanceTimersByTimeAsync(
-      PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS,
-    );
-
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
 
     await vi.advanceTimersByTimeAsync(4_000);
     await runtime.dispatch({
       type: "update-rest-duration-overrides",
       restDurationOverrides: {
-        "rest-phone": 2_500,
+        "free-activity": 2_500,
       },
     });
 
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
 
     await vi.advanceTimersByTimeAsync(0);
     expect(harness.stage.className).toBe("pet-stage pet--idle");
   });
 
-  it("does not reset the idle countdown when rest-group overrides change before entering rest", async () => {
+  it("does not reset the idle countdown when free-activity overrides change before entry", async () => {
     const harness = createRuntimeHarness();
     const random = vi
       .fn()
@@ -3171,6 +3280,8 @@ describe("pet-runtime", () => {
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
+      actionGroups: createRuntimeFreeActivityGroups(),
+      freeActivityActionGroups: createRuntimeFreeActivityGroups(),
       random,
     });
 
@@ -3179,7 +3290,7 @@ describe("pet-runtime", () => {
     await runtime.dispatch({
       type: "update-rest-duration-overrides",
       restDurationOverrides: {
-        "rest-phone": 2_500,
+        "free-activity": 2_500,
       },
     });
 
@@ -3189,7 +3300,7 @@ describe("pet-runtime", () => {
     expect(harness.stage.className).toBe("pet-stage pet--idle");
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(harness.stage.className).toBe("pet-stage pet--rest-phone");
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
   });
 
   it("updates the rendered sprite immediately when the appearance changes", async () => {
@@ -3214,10 +3325,7 @@ describe("pet-runtime", () => {
       appearance: createDefaultPetAppearanceConfig({
         idle: "/custom-idle.png",
         working: "/working.png",
-        "rest-phone": "/rest-phone.webp",
-        "rest-tiptoe": "/rest-tiptoe.webp",
-        "rest-popsicle": "/rest-popsicle.webp",
-        "rest-looking": "/rest-looking.webp",
+        "free-activity": "/free-activity.webp",
         "feedback-head-pat": "/feedback-head-pat.webp",
         "feedback-shy": "/feedback-shy.webp",
         "feedback-phone-call": "/feedback-phone-call.webp",

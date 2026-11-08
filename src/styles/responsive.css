@@ -5,10 +5,6 @@
 }
 
 @media (max-width: 980px) {
-  .pet-console-traits-detail {
-    grid-template-columns: 1fr;
-  }
-
   .pet-action-editor-gallery-row--materials {
     grid-template-columns: 1fr;
   }
@@ -74,7 +70,6 @@
     grid-template-columns: 1fr;
   }
 
-  .pet-console-divider-grid,
   .pet-action-editor-material-preview,
   .pet-action-editor-gallery-row--materials,
   .pet-action-editor-action-card__body,
@@ -114,13 +109,11 @@
     grid-template-columns: 1fr;
   }
 
-  .pet-console-traits-preview__stage,
   .pet-action-editor-create-group-page__stage {
     width: min(100%, 420px, calc((100vh - 180px) * 7 / 8));
     max-height: min(480px, calc(100vh - 180px));
   }
 
-  .pet-console-traits-preview__header,
   .pet-action-editor-create-group-page__preview-header {
     width: min(100%, 420px, calc((100vh - 180px) * 7 / 8));
   }
@@ -175,16 +168,10 @@
     padding: 14px;
   }
 
-  .pet-console-traits-preview {
-    padding: 0;
-  }
-
-  .pet-console-traits-preview__stage,
   .pet-action-editor-create-group-page__stage {
     width: min(86%, 340px);
   }
 
-  .pet-console-traits-preview__header,
   .pet-action-editor-create-group-page__preview-header {
     width: min(86%, 340px);
   }

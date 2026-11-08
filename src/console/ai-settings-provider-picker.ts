@@ -4,7 +4,10 @@ import {
 	type AiServicePresetDescriptor,
 } from "../ai/ai-service-preset-catalog";
 import { escapeHtml } from "./rendering";
+import { renderPetUiSearchFieldIcon } from "./search-field";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
+import type { AiSettingsConfiguration } from "../ai/ai-settings-store";
+import { redactAiConnectionBaseURL } from "../ai/ai-connection-diagnostic";
 
 const LOCAL_PRESET_IDS = new Set(["ollama", "lm-studio", "llama-cpp", "vllm"]);
 
@@ -71,7 +74,7 @@ function renderAiServicePresetCard(
 	`;
 }
 
-export function renderAiServicePresetChooser(): string {
+export function renderAiServicePresetChooser(configurations: readonly AiSettingsConfiguration[] = []): string {
 	const presets = listAiServicePresets();
 	const recommendedIds = new Set<string>(AI_PROVIDER_PICKER_RECOMMENDED_PRESET_IDS);
 	// 展开列表只包含推荐以外的服务，保证“更多服务（N）”的 N 与实际新增项数一致；
@@ -87,7 +90,14 @@ export function renderAiServicePresetChooser(): string {
 	const remainingCount = presets.length - recommendedPresets.length;
 	return `
 		<section class="pet-ai-provider-picker" data-ai-service-preset-chooser>
-			<input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="search" data-ai-service-preset-search aria-label="搜索服务商" placeholder="搜索服务、模型或认证方式…" autocomplete="off" />
+			<label class="${PET_CONSOLE_UI_CLASSES.searchField}">${renderPetUiSearchFieldIcon()}<input class="${PET_CONSOLE_UI_CLASSES.searchInput}" type="search" data-ai-service-preset-search aria-label="搜索服务商" placeholder="搜索服务、模型或认证方式…" autocomplete="off" /></label>
+			${configurations.length ? `<section class="pet-ai-provider-picker__group" data-ai-service-preset-group data-ai-saved-service-group aria-label="已保存服务"><h4>使用已保存的服务</h4><div class="pet-ai-service-preset-grid">${configurations.map((configuration) => {
+				const baseName = configuration.serviceName || configuration.providerId;
+				const duplicateServices = configurations.filter((candidate) => (candidate.serviceName || candidate.providerId) === baseName);
+				const name = duplicateServices.length > 1 ? `${baseName} · 账号 ${duplicateServices.findIndex((candidate) => candidate.id === configuration.id) + 1}` : baseName;
+				const address = redactAiConnectionBaseURL(configuration.baseURL) ?? "默认地址";
+				return `<button class="pet-ai-service-preset-card" type="button" data-ai-saved-service-choose="${escapeHtml(configuration.id)}" data-ai-service-preset-search-text="${escapeHtml(`${name} ${configuration.modelIds.join(" ")} ${address}`.toLowerCase())}"><span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(name.slice(0, 1))}</span><span>${escapeHtml(name)}<small>${escapeHtml(address)} · ${configuration.models.filter((model) => model.added ?? model.enabled).length} 个模型</small></span><span class="pet-ai-service-preset-card__arrow" aria-hidden="true">›</span></button>`;
+			}).join("")}</div></section>` : ""}
 			<section class="pet-ai-provider-picker__group pet-ai-provider-picker__group--recommended" data-ai-service-preset-group data-ai-service-preset-recommended-group aria-label="推荐服务">
 				<h4>推荐服务</h4>
 				<div class="pet-ai-service-preset-grid">
@@ -143,6 +153,14 @@ export function mountAiServicePresetSearch(root: HTMLElement): void {
 			!query || (option.dataset.aiServicePresetSearchText?.includes(query) ?? false);
 		const showFull = expanded || query.length > 0;
 		let total = 0;
+		const savedGroup = section.querySelector<HTMLElement>("[data-ai-saved-service-group]");
+		let savedMatches = 0;
+		savedGroup?.querySelectorAll<HTMLElement>("[data-ai-service-preset-search-text]").forEach((option) => {
+			option.hidden = !matchesQuery(option);
+			if (!option.hidden) savedMatches += 1;
+		});
+		if (savedGroup) savedGroup.hidden = savedMatches === 0;
+		total += savedMatches;
 
 		let recommendedMatches = 0;
 		recommendedGroup?.querySelectorAll<HTMLElement>("[data-ai-service-preset-search-text]").forEach((option) => {

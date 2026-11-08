@@ -106,6 +106,9 @@
   --pet-ui-control-min-height: 34px;
   --pet-ui-control-radius: 7px;
   --pet-ui-control-font-size: 13px;
+  --pet-ui-search-input-min-height: 34px;
+  --pet-ui-search-input-radius: 7px;
+  --pet-ui-search-input-font-size: 13px;
 }
 .pet-ui-button:disabled,
 .pet-ui-button[aria-disabled="true"] {
@@ -269,7 +272,7 @@
   padding: var(--pet-ui-search-input-padding, 0 13px);
   border: 1px solid var(--pet-ui-search-input-border, var(--pet-ui-border));
   border-radius: var(--pet-ui-search-input-radius, var(--pet-ui-radius-control));
-  background: var(--pet-ui-search-input-bg, color-mix(in srgb, var(--pet-ui-surface) 82%, var(--pet-ui-surface-soft) 18%));
+  background: var(--pet-ui-search-input-bg, var(--pet-ui-field-bg));
   color: var(--pet-ui-search-input-color, var(--pet-ui-text));
   font: inherit;
   font-size: var(--pet-ui-search-input-font-size, 13px);
@@ -280,6 +283,26 @@
   border-color: var(--pet-ui-search-input-focus-border, color-mix(in srgb, var(--pet-ui-accent) 36%, var(--pet-ui-border)));
   box-shadow: var(--pet-ui-search-input-focus-shadow, var(--pet-ui-focus-ring));
   outline: none;
+}
+/* 搜索框图标槽：外壳挂 .pet-ui-search-field（label 或普通容器），放大镜 svg 挂
+   __icon；图标位与输入左内边距全部走 --pet-ui-search-field-* 变量，页面只按密度覆盖。 */
+.pet-ui-search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.pet-ui-search-field__icon {
+  position: absolute;
+  top: 50%;
+  left: var(--pet-ui-search-field-icon-left, 12px);
+  width: var(--pet-ui-search-field-icon-size, 15px);
+  height: var(--pet-ui-search-field-icon-size, 15px);
+  color: var(--pet-ui-search-field-icon-color, var(--pet-ui-text-subtle));
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+.pet-ui-search-field .pet-ui-search-input {
+  padding-left: var(--pet-ui-search-field-input-padding-left, 34px);
 }
 .pet-ui-compact-empty {
   margin: 0;
@@ -316,7 +339,9 @@
   min-height: var(--pet-ui-borderless-textarea-min-height, 78px);
   max-height: var(--pet-ui-borderless-textarea-max-height, 168px);
   padding: var(--pet-ui-borderless-textarea-padding, 8px 8px 4px);
-  resize: vertical;
+  /* 不用原生 resize：浏览器会在右下角画缩放拖柄（与圆角 composer 和发送按钮冲突）。
+     当前消费者（聊天 composer）改为随内容增高，高度上下限仍由上面的 min/max-height 约束。 */
+  resize: none;
   border: 0;
   border-radius: var(--pet-ui-borderless-textarea-radius, var(--pet-ui-radius-card));
   background: transparent;
@@ -561,6 +586,10 @@
 .pet-ui-textarea--quiet {
   border-color: transparent;
   background: color-mix(in srgb, var(--pet-ui-surface-inset) 72%, transparent);
+  /* 低噪音滚动条与聊天历史同语言：默认透明，仅悬停 / 聚焦且内容溢出时显形，
+     避免紧凑输入区（快捷输入、traits 表单）常驻一根实体滑块。 */
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
   transition:
     background-color var(--pet-ui-motion-fast),
     border-color var(--pet-ui-motion-fast),
@@ -570,6 +599,26 @@
   border-color: color-mix(in srgb, var(--pet-ui-accent) 45%, transparent);
   background: var(--pet-ui-surface-raised);
   box-shadow: var(--pet-ui-focus-ring);
+}
+.pet-ui-textarea--quiet::-webkit-scrollbar {
+  width: 8px;
+}
+.pet-ui-textarea--quiet::-webkit-scrollbar-track {
+  background: transparent;
+}
+.pet-ui-textarea--quiet::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  background-clip: content-box;
+}
+.pet-ui-textarea--quiet:hover,
+.pet-ui-textarea--quiet:focus {
+  scrollbar-color: color-mix(in srgb, var(--pet-ui-text) 18%, transparent) transparent;
+}
+.pet-ui-textarea--quiet:hover::-webkit-scrollbar-thumb,
+.pet-ui-textarea--quiet:focus::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--pet-ui-text) 18%, transparent);
 }
 /* ZP-2026-0097.5 批次 B：field 内 range / output 的最小共享基线。
    range 只声明 canonical accent，不绘制 track / thumb（聊天舞台等自绘滑杆仍是领域 owner）；
@@ -601,15 +650,84 @@
   color: var(--pet-ui-text-muted);
   font-size: 12px;
 }
+/* 分页控件：整体 hairline 外框 + surface 底，把 chevron 翻页与可点击页码收进
+   同一个有边界的对象；当前页使用共享选中色（accent 浅底），hover 走中性
+   quiet surface，focus 用 accent outline，与按钮 / 列表选中语义一致。 */
 .pet-ui-pagination {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 10px;
+  background: var(--pet-ui-surface);
+  box-shadow: var(--pet-ui-shadow-surface);
 }
-.pet-ui-pagination__status {
-  font-family: var(--pet-ui-font-mono);
+.pet-ui-pagination__pages {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.pet-ui-pagination__action,
+.pet-ui-pagination__page {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-body);
   font-size: 12px;
-  letter-spacing: 0.06em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--pet-ui-motion-fast),
+    color var(--pet-ui-motion-fast);
+}
+.pet-ui-pagination__page {
+  color: var(--pet-ui-text);
+}
+.pet-ui-pagination__action svg {
+  width: 14px;
+  height: 14px;
+}
+.pet-ui-pagination__action:hover:not(:disabled),
+.pet-ui-pagination__page:hover:not(:disabled):not([aria-current="page"]) {
+  background: var(--pet-ui-action-quiet-hover);
+  color: var(--pet-ui-text);
+}
+.pet-ui-pagination__page[aria-current="page"] {
+  background: var(--pet-ui-action-selected-bg);
+  color: var(--pet-ui-action-selected-text);
+  font-weight: 600;
+  cursor: default;
+}
+.pet-ui-pagination__action:focus-visible,
+.pet-ui-pagination__page:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: -2px;
+}
+.pet-ui-pagination__action:disabled,
+.pet-ui-pagination__page:disabled {
+  opacity: var(--pet-ui-disabled-opacity);
+  cursor: default;
+}
+.pet-ui-pagination__ellipsis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 26px;
+  color: var(--pet-ui-text-subtle);
+  font-size: 12px;
+  line-height: 1;
+  user-select: none;
 }
 .pet-ui-select-menu {
   position: relative;
@@ -660,7 +778,6 @@
 }
 .pet-ui-select-menu--compact .pet-ui-select-menu__trigger {
   border-color: var(--pet-ui-border);
-  background: color-mix(in srgb, var(--pet-ui-surface-raised) 74%, transparent);
   box-shadow: none;
 }
 .pet-ui-select-menu--quiet .pet-ui-select-menu__trigger {
@@ -672,9 +789,10 @@
   color: inherit;
   box-shadow: none;
 }
+/* quiet 是行内状态 chip（当前消费者：聊天 composer 工作权限），闭合态不显示 select caret：
+   可展开性由 aria-haspopup / aria-expanded 与 hover、展开态的弱包裹表达。 */
 .pet-ui-select-menu--quiet .pet-ui-select-menu__trigger::after {
-  border-top-color: currentColor;
-  opacity: 0.6;
+  display: none;
 }
 .pet-ui-select-menu--quiet .pet-ui-select-menu__trigger:hover:not(:disabled),
 .pet-ui-select-menu--quiet .pet-ui-select-menu__trigger:active:not(:disabled),
@@ -690,12 +808,14 @@
   outline: var(--pet-ui-focus-outline);
   outline-offset: -1px;
 }
+/* field 家族契约：select trigger 与同排的 text input / search input 同形，交互态只加深边界并保留
+   focus ring，不铺底色（2026-10-21 维护者修订 ZP-2026-0133 的 trigger 中性底配方）；按钮、菜单项、
+   列表行等动作类控件的 hover 中性底不受影响。 */
 .pet-ui-select-menu__trigger:hover:not(:disabled),
 .pet-ui-select-menu__trigger:active:not(:disabled),
 .pet-ui-select-menu__trigger:focus-visible,
 .pet-ui-select-menu__trigger[aria-expanded="true"] {
   border-color: var(--pet-ui-border-strong);
-  background: var(--pet-ui-surface-raised);
   box-shadow: var(--pet-ui-focus-ring);
   outline: none;
 }
@@ -726,7 +846,7 @@
   border: 1px solid var(--pet-ui-border);
   border-radius: var(--pet-ui-select-menu-list-radius, 12px);
   background: var(--pet-ui-overlay-surface);
-  box-shadow: var(--pet-ui-shadow-card);
+  box-shadow: var(--pet-ui-shadow-floating);
   backdrop-filter: blur(16px) saturate(135%);
   -webkit-backdrop-filter: blur(16px) saturate(135%);
 }
@@ -799,6 +919,16 @@
 .pet-ui-select-menu__option:focus-visible {
   outline: var(--pet-ui-focus-outline);
   outline-offset: -2px;
+}
+/* 对应原生 option[disabled]：保留展示（例如已失效的选中项），不做悬停反馈。 */
+.pet-ui-select-menu__option:disabled {
+  color: var(--pet-ui-text-subtle);
+  cursor: default;
+  opacity: var(--pet-ui-disabled-opacity);
+}
+.pet-ui-select-menu__option:disabled:hover,
+.pet-ui-select-menu__option:disabled:active {
+  background: transparent;
 }
 .pet-ui-compact-field {
   display: grid;
@@ -1037,6 +1167,15 @@
   background: var(--pet-ui-dialog-surface);
   box-shadow: var(--pet-ui-shadow-dialog);
 }
+/* dialog 容器只承接程序化焦点（tabindex=-1）：指针触发不显示环，
+   键盘触发用 token 焦点环，避免露出 UA 默认描边。 */
+.pet-ui-dialog:focus:not(:focus-visible) {
+  outline: none;
+}
+.pet-ui-dialog:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
+}
 .pet-ui-dialog__copy {
   display: grid;
   gap: 8px;
@@ -1265,7 +1404,7 @@
   border: 1px solid var(--pet-ui-border);
   border-radius: 12px;
   background: var(--pet-ui-overlay-surface);
-  box-shadow: var(--pet-ui-shadow-card);
+  box-shadow: var(--pet-ui-shadow-floating);
   backdrop-filter: blur(16px) saturate(135%);
   -webkit-backdrop-filter: blur(16px) saturate(135%);
 }
@@ -1447,6 +1586,12 @@
   min-width: 0;
   padding-top: var(--pet-ui-settings-group-header-offset, 16px);
 }
+/* 组内非标题子节点固定落在内容列：仅靠自动放置时，一个组出现多个块
+   （如诊断组揭示“上次异常运行”提示后）会把后续块折回 96px 标题列压窄。 */
+.pet-ui-settings-group > :not(.pet-ui-settings-group__header) {
+  grid-column: 2;
+  min-width: 0;
+}
 /* 标题选择器带组级前缀：面板级 h2 页面规则（24px 页面标题）与本规则同特异性且位于
    共享层之后，必须以更高特异性稳定胜出，避免 13px 分组标题被顶掉。 */
 .pet-ui-settings-group .pet-ui-settings-group__header h2 {
@@ -1524,5 +1669,10 @@
 
   .pet-ui-settings-group__header {
     padding-top: 0;
+  }
+
+  /* 单列布局下取消内容列固定，避免隐式第二列。 */
+  .pet-ui-settings-group > :not(.pet-ui-settings-group__header) {
+    grid-column: 1;
   }
 }

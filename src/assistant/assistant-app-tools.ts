@@ -7,9 +7,6 @@ import type { PetPreferencesOperations } from '../state/pet-preferences-service-
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import type { PetSkillRegistryClient } from '../skills/pet-skill-registry-client';
 import { createTauriSkillRegistryClient } from '../skills/pet-skill-registry-client';
-import { createTauriAppDataAssetStoreDriver } from '../asset-store/pet-tauri-app-data-asset-store';
-import { loadAppDataAssetStoreIndex } from '../asset-store/pet-app-data-asset-store';
-import { buildInstalledUserAssetRegistry } from '../asset-store/pet-installed-asset-store';
 import type { PetPreferences } from '../state/pet-preferences';
 import {
 	createPetSuitePackageBundleFromEntries,
@@ -18,18 +15,16 @@ import {
 import { parsePetSuitePackageArchive, readPetSuitePackageArchiveManifestJson } from '../suite/pet-suite-package-archive';
 import {
 	diagnosePetSuitePackageBundleEntriesFailureReason,
-	importPetSuitePackageBundleWithResult,
 	mapManifestIssueToFailureReason,
 } from '../suite/pet-suite-package-import';
 import { diagnosePetSuitePackageManifest } from '../suite/pet-suite-package-manifest';
 import type { PetSuitePackageBundle } from '../suite/pet-suite-package-bundle';
-import { createNextImportedSuiteId } from '../state/pet-preferences-suite-library';
 import {
-	beginImportTransaction,
-	finishImportTransaction,
-	markImportAssetsInstalled,
-	markImportPreferencesCommitted,
-} from '../state/pet-preferences-imports-journal';
+	createPackageInstallService,
+	type PackageInstallOutcome,
+	type PackageInstallService,
+} from '../suite/pet-suite-package-install-service';
+import { createTauriInstallJobClient } from '../suite/pet-install-job-client';
 
 /** Host-side executor for assistant application tools (ZP-2026-0073). */
 export interface AssistantAppToolExecutorOptions {
@@ -43,6 +38,8 @@ export interface AssistantAppToolExecutorOptions {
 	getWorkspacePath(): string | undefined;
 	sha256Hex?: (bytes: Uint8Array) => Promise<string>;
 	createPackageInstanceId?: () => string;
+	/** Shared install service (ZP-2026-0153); defaults to a submit-only instance. */
+	installService?: PackageInstallService;
 }
 
 export interface InboxPreviewSummary {
@@ -74,9 +71,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 	const { client } = options;
 	const sha256Hex = options.sha256Hex ?? webcryptoSha256Hex;
 	const skillsClient = options.skillsClient ?? createTauriSkillRegistryClient();
-	const driver = createTauriAppDataAssetStoreDriver();
 	const bundles = new Map<string, PetSuitePackageBundle>();
-	const previews = new Map<string, InboxPreviewSummary>();
 	const handled = new Set<string>();
 	const running = new Set<string>();
 
@@ -265,34 +260,10 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 					bundle = outcome.bundle;
 					bundles.set(request.id, bundle);
 				}
-				const snapshot = preferences();
 				const facts = bundleFacts(bundle, request.inbox!);
 				const interaction = bundleInteractionFacts(bundle);
 				const interactionProfile = bundle.manifest.suite.interactionProfile ?? null;
 				const suiteName = facts.packageName || facts.packageId;
-				const plannedSuiteId = snapshot
-					? createNextImportedSuiteId(snapshot.suiteLibrary.suites)
-					: facts.packageId;
-				const revision = request.inbox?.preferencesRevision
-					?? options.preferencesService?.getRevision()
-					?? 0;
-				const fingerprint = await sha256Hex(new TextEncoder().encode(
-					`${request.inbox!.payloadSha256}|${request.requestId}|${request.inbox!.operationId}|${revision}|${plannedSuiteId}`,
-				));
-				const summary: InboxPreviewSummary = {
-					requestId: request.requestId!,
-					fingerprint,
-					revision,
-					suiteName,
-					assetCount: facts.assetCount,
-					routeCount: facts.routeCount,
-					packageName: facts.packageName,
-					hasPersona: facts.hasPersona,
-					hasKnowledgeSkill: facts.hasKnowledgeSkill,
-					interactionOrigin: interaction.interactionOrigin,
-					interactionRoutes: interaction.interactionRoutes,
-				};
-				previews.set(request.requestId!, summary);
 				const suiteId = options.getSuiteId();
 				if (suiteId && request.requestId) {
 					try {
@@ -300,27 +271,25 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 							requestId: request.requestId,
 							status: 'previewed',
 							summary: `Previewed ${suiteName} (${facts.assetCount} assets)`,
-							previewFingerprint: fingerprint,
 						});
 					} catch { /* Best-effort receipt. */ }
 				}
+				// Informational only (ADR 0010): no fingerprint and no install gate.
 				await resolveTool(request, {
 					ok: true,
 					code: 'ok',
 					requestId: request.requestId,
-					suiteId: plannedSuiteId,
+					suiteId: null,
 					suiteName,
 					assetCount: facts.assetCount,
 					routeCount: facts.routeCount,
-					personaImported: false,
-					knowledgeSkillImported: false,
+					personaImported: true,
+					knowledgeSkillImported: facts.hasKnowledgeSkill,
 					interactionOrigin: interaction.interactionOrigin,
 					interactionRoutes: interaction.interactionRoutes,
 					risks: [
 						'creates-a-new-suite',
 						'active-pet-unchanged',
-						...(facts.hasPersona ? ['persona-not-imported-by-default'] : []),
-						...(facts.hasKnowledgeSkill ? ['knowledge-skill-not-imported-by-default'] : []),
 						...(interactionProfile === null
 							? ['interaction-bindings-unknown']
 							: interactionProfile.origin === 'hatch-default'
@@ -328,8 +297,11 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 								: []),
 						...(interactionProfile?.forbiddenStates?.length ? ['interaction-forbidden-states-unbound'] : []),
 					],
-					previewFingerprint: fingerprint,
 				});
+				return;
+			}
+			if (request.tool === 'suite_package_install') {
+				await runInstall(request);
 				return;
 			}
 			await failTool(request, 'unsupported-tool');
@@ -338,8 +310,110 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		}
 	}
 
-	async function deliver(path: string, request: AssistantHostRequest): Promise<void> {
+	/**
+	 * Unified online install (ZP-2026-0153 / ADR 0010). The chat window only
+	 * submits the app-owned job: validation, asset writes and the canonical
+	 * commit run in the `main` executor, so closing this chat cannot cancel an
+	 * accepted install. Never reports success before the job is committed.
+	 */
+	let installService = options.installService;
+	function resolveInstallService(): PackageInstallService | undefined {
+		if (installService) {
+			return installService;
+		}
+		const service = options.preferencesService;
+		if (!service) {
+			return undefined;
+		}
+		installService = createPackageInstallService({
+			client: createTauriInstallJobClient(),
+			preferences: {
+				getSnapshot: () => service.getSnapshot(),
+				getRevision: () => service.getRevision(),
+				reload: () => service.reload(),
+			},
+		});
+		return installService;
+	}
+
+	async function runInstall(request: AssistantHostRequest): Promise<void> {
+		if (handled.has(request.id)) {
+			return;
+		}
+		running.add(request.id);
+		const service = resolveInstallService();
+		if (!service) {
+			await failTool(request, 'host-unavailable');
+			return;
+		}
+
+		let operationId = request.inbox?.operationId;
+		let path = payloadPath(request);
+		if (!path) {
+			const requestedPath = request.payloadPath;
+			const suiteId = options.getSuiteId();
+			const workspace = options.getWorkspacePath();
+			if (!suiteId || !workspace || !requestedPath) {
+				await failTool(request, 'invalid-arguments');
+				return;
+			}
+			try {
+				// A supplied path still enters the managed inbox first; that is
+				// the delivery step, not an install confirmation.
+				const delivery = await client.deliverInboxPayload(suiteId, requestedPath);
+				operationId = delivery.operationId;
+				path = `${workspace}/inbox/${delivery.requestId}/${delivery.payload}`;
+			} catch (error) {
+				await failTool(request, typeof error === 'string' ? error : 'deliver-failed');
+				return;
+			}
+		}
+
+		let outcome: PackageInstallOutcome;
+		try {
+			outcome = await service.submit(
+				{ path },
+				{
+					origin: 'assistant',
+					...(operationId ? { operationId } : {}),
+					waitMs: 15_000,
+				},
+			);
+		} catch {
+			await failTool(request, 'install-failed');
+			return;
+		}
+
+		if (outcome.status === 'failed') {
+			await failTool(request, outcome.reason, true);
+			return;
+		}
+
+		const committed = outcome.status === 'committed' ? outcome : null;
 		const suiteId = options.getSuiteId();
+		if (committed && suiteId && request.requestId) {
+			try {
+				await client.writeInboxStatus(suiteId, {
+					requestId: request.requestId,
+					status: 'installed',
+					summary: `Installed suite ${committed.suiteName} (${committed.assetCount} assets)`,
+				});
+			} catch { /* Best-effort receipt. */ }
+		}
+
+		await resolveTool(request, {
+			ok: true,
+			code: 'ok',
+			operationId: outcome.job.operationId,
+			requestId: request.requestId ?? null,
+			status: committed ? 'committed' : 'pending',
+			suiteId: committed ? committed.suiteId : null,
+			suiteName: committed ? committed.suiteName : null,
+			assetCount: committed ? committed.assetCount : null,
+		});
+	}
+
+	async function deliver(path: string, request: AssistantHostRequest): Promise<void> {		const suiteId = options.getSuiteId();
 		if (!suiteId) {
 			await failTool(request, 'host-unavailable');
 			return;
@@ -414,8 +488,30 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 			}
 			await resolveTool(request, { ok: false, code: 'user-declined' });
 		},
-		previewSummary(requestId: string | undefined): InboxPreviewSummary | undefined {
-			return requestId ? previews.get(requestId) : undefined;
+		/**
+		 * Executes a confirmed skill_run request (ZP-2026-0158 B). Native owns the
+		 * snapshot, runtime supervision and the pending-host resolution; this call
+		 * only triggers execution and returns the bounded card receipt.
+		 */
+		async runSkillRun(request: AssistantHostRequest): Promise<void> {
+			if (handled.has(request.id)) return;
+			running.add(request.id);
+			const suiteId = options.getSuiteId();
+			if (!suiteId) {
+				await failTool(request, 'host-unavailable');
+				return;
+			}
+			try {
+				await invoke('assistant_skill_run_execute', {
+					suiteId,
+					taskId: request.taskId,
+					requestId: request.id,
+				});
+				handled.add(request.id);
+			} catch (error) {
+				const code = typeof error === 'string' ? error : 'skill-run-failed';
+				await failTool(request, code);
+			}
 		},
 		suiteNameOf(suiteId: string | undefined): string | undefined {
 			if (!suiteId) return undefined;
@@ -424,121 +520,8 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		activeSuiteId(): string | undefined {
 			return preferences()?.suiteLibrary.activeSuiteId;
 		},
-		/** Installs a previewed package after the user confirmed the host card. */
-		async runInstall(request: AssistantHostRequest, confirm: {
-			trustPersona: boolean;
-			trustKnowledgeSkill: boolean;
-		}): Promise<void> {
-			if (handled.has(request.id)) return;
-			running.add(request.id);
-			const suiteId = options.getSuiteId();
-			const facts = request.inbox;
-			const preview = request.requestId ? previews.get(request.requestId) : undefined;
-			if (!suiteId || !facts || !request.requestId) {
-				await failTool(request, 'request-not-found');
-				return;
-			}
-			if (!preview) {
-				await failTool(request, 'preview-required', true);
-				return;
-			}
-			if (request.previewFingerprint && request.previewFingerprint !== preview.fingerprint) {
-				await failTool(request, 'preview-mismatch', true);
-				return;
-			}
-			const currentRevision = facts.preferencesRevision ?? options.preferencesService?.getRevision() ?? 0;
-			if (currentRevision !== preview.revision) {
-				await failTool(request, 'preview-expired', true);
-				return;
-			}
-			const snapshot = preferences();
-			if (!snapshot || !options.preferencesOperations) {
-				await failTool(request, 'preferences-unavailable', true);
-				return;
-			}
-			let bundle = bundles.get(request.id);
-			if (!bundle) {
-				const outcome = await loadBundle(request);
-				if ('code' in outcome) {
-					await failTool(request, outcome.code, true);
-					return;
-				}
-				bundle = outcome.bundle;
-			}
-			const transactionId = `inbox-${request.requestId}`;
-			const journal = async (action: () => Promise<void>): Promise<void> => {
-				try { await action(); } catch { /* Journal is best-effort evidence. */ }
-			};
-			await journal(() => beginImportTransaction({
-				transactionId,
-				operationId: facts.operationId,
-				kind: 'suite-import',
-				packageIds: [],
-			}));
-			const packageInstanceId = options.createPackageInstanceId?.() ?? `inbox-${facts.payloadSha256.slice(0, 16)}`;
-			try {
-				const importResult = await importPetSuitePackageBundleWithResult(snapshot, bundle, driver, {
-					sourceKind: facts.sourceKind,
-					trustImportedPersona: confirm.trustPersona,
-					trustImportedKnowledgeSkill: confirm.trustKnowledgeSkill,
-					createPackageInstanceId: () => packageInstanceId,
-				});
-				if (importResult.status !== 'imported') {
-					await failTool(request, importResult.reason ?? 'install-failed', true);
-					await journal(() => finishImportTransaction(transactionId));
-					return;
-				}
-				const imported = importResult.preferences.suiteLibrary.suites.find(
-					(suite) => suite.id === importResult.importedSuiteId,
-				);
-				if (!imported) {
-					await failTool(request, 'install-failed', true);
-					await journal(() => finishImportTransaction(transactionId));
-					return;
-				}
-				const assetIndex = await loadAppDataAssetStoreIndex(driver);
-				const installedAssetIds = [
-					...new Set(
-						assetIndex.assets
-							.map((asset) => (asset.packageId === packageInstanceId ? asset.assetId : null))
-							.filter((assetId): assetId is string => Boolean(assetId)),
-					),
-				];
-				await journal(() => markImportAssetsInstalled(transactionId, installedAssetIds));
-				const outcome = await options.preferencesOperations.appendImportedSuite(imported, {
-					operationId: facts.operationId,
-				});
-				if (outcome.status !== 'committed' && outcome.status !== 'unchanged') {
-					await failTool(request, outcome.status === 'conflict' ? 'revision-conflict' : 'storage-failure', true);
-					await journal(() => finishImportTransaction(transactionId));
-					return;
-				}
-				await journal(() => markImportPreferencesCommitted(transactionId));
-				await journal(() => finishImportTransaction(transactionId));
-				if (options.installedAssetRegistry) {
-					Object.assign(options.installedAssetRegistry, buildInstalledUserAssetRegistry(assetIndex));
-				}
-				try {
-					await client.writeInboxStatus(suiteId, {
-						requestId: request.requestId!,
-						status: 'installed',
-						summary: `Installed suite ${imported.name} (${importResult.summary.assetCount} assets)`,
-						previewFingerprint: preview.fingerprint,
-					});
-				} catch { /* Best-effort receipt. */ }
-				await resolveTool(request, {
-					ok: true,
-					code: 'ok',
-					requestId: request.requestId,
-					suiteId: importResult.importedSuiteId,
-					suiteName: imported.name,
-					assetCount: importResult.summary.assetCount,
-				});
-			} catch {
-				await failTool(request, 'install-failed', true);
-				await journal(() => finishImportTransaction(transactionId));
-			}
-		},
+		/** Unified online install; see runInstall above. */
+		runInstall,
 		/** Switches the active suite after the user confirmed the host card. */
 		async runActivate(request: AssistantHostRequest): Promise<void> {
 			if (handled.has(request.id)) return;
@@ -604,11 +587,12 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 			const displayName = referencePath.split(/[\\/]/).pop() ?? 'reference';
 			try {
 				const createRequest = {
-					profileId: 'single-image-suite',
+					profileId: 'neutral-minimal',
 					petName,
 					...(request.description ? { description: request.description } : {}),
 					...(request.style ? { style: request.style } : {}),
 					...(request.interactionProfile ? { interactionProfile: request.interactionProfile } : {}),
+					...(request.actionPlan ? { actionPlan: request.actionPlan } : {}),
 					reference: {
 						kind: 'image' as const,
 						sourcePath: referencePath,

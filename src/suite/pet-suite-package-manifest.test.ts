@@ -47,7 +47,7 @@ describe('pet-suite-package-manifest', () => {
 		expect(parsePetSuitePackageManifestJson(raw)).toBeNull();
 	});
 
-  it('parses and serializes a canonical v2 manifest with action groups and routes', () => {
+  it('parses and serializes a canonical v3 manifest with action groups and routes', () => {
     const manifest = createPetSuitePackageManifestFixture({
       metadata: {
         id: 'imported-pet',
@@ -102,24 +102,24 @@ describe('pet-suite-package-manifest', () => {
     });
   });
 
-  it('rejects v1 manifests and v2 manifests without canonical routes', () => {
-    const v2 = createPetSuitePackageManifestFixture();
+  it('rejects v2 manifests and v3 manifests without canonical routes', () => {
+    const v3 = createPetSuitePackageManifestFixture();
 
     expect(parsePetSuitePackageManifestJson(JSON.stringify({
-      ...v2,
-      version: 1,
+      ...v3,
+      version: 2,
     }))).toBeNull();
 
-    const { actionRoutes: _routes, ...suiteWithoutRoutes } = v2.suite as unknown as Record<string, unknown>;
+    const { actionRoutes: _routes, ...suiteWithoutRoutes } = v3.suite as unknown as Record<string, unknown>;
     expect(parsePetSuitePackageManifestJson(JSON.stringify({
-      ...v2,
+      ...v3,
       suite: suiteWithoutRoutes,
     }))).toBeNull();
 
     expect(parsePetSuitePackageManifestJson(JSON.stringify({
-      ...v2,
+      ...v3,
       suite: {
-        ...v2.suite,
+        ...v3.suite,
         actionRoutes: createSanitizedFixtureActionRoutes([
           createFixtureActionRoute('pet-click.body', { type: 'single', actionGroupId: 'missing-group' }, 'previous'),
         ]),
@@ -159,7 +159,7 @@ describe('pet-suite-package-manifest', () => {
             name: '  小火花  ',
             avatarSrc: 'data:image/png;base64,AVATAR',
           },
-          soul: { coreTraits: [' 温柔 ', ''] },
+          soul: { personality: " 温柔 \n" },
           speechStyle: { tone: ' 元气 ' },
           memorySummary: 'authorization: Bearer secret-token',
         },
@@ -171,10 +171,29 @@ describe('pet-suite-package-manifest', () => {
         name: '小火花',
         avatarSrc: 'data:image/png;base64,AVATAR',
       },
-      soul: { coreTraits: ['温柔'] },
+      soul: { personality: "温柔" },
       speechStyle: { tone: '元气' },
     });
     expect(manifest?.suite.aiPersona).not.toHaveProperty('memorySummary');
+  });
+
+  it('converts a legacy coreTraits persona in a supported v3 manifest to free text', () => {
+    const v2 = createPetSuitePackageManifestFixture({ suiteName: 'Legacy Persona Pet' });
+    const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
+      ...v2,
+      suite: {
+        ...v2.suite,
+        aiPersona: {
+          identity: { name: '小火花' },
+          soul: { coreTraits: ['有点嘴硬；会装作不在意。', '你忙时会安静陪着。'] },
+          speechStyle: { tone: '轻快' },
+        },
+      },
+    }));
+
+    expect(manifest?.suite.aiPersona?.soul.personality)
+      .toBe('有点嘴硬；会装作不在意。\n你忙时会安静陪着。');
+    expect(manifest?.suite.aiPersona?.soul).not.toHaveProperty('coreTraits');
   });
 
   it('keeps manifests without persona unchanged', () => {
@@ -342,6 +361,7 @@ describe('pet-suite-package-manifest', () => {
       null,
       { format: 'wrong', version: 2, suite: {}, assets: {} },
       { format: 'zpet', version: 1, suite: {}, assets: {} },
+      { format: 'zpet', version: 2, suite: {}, assets: {} },
       {
         ...base,
         suite: {
@@ -409,6 +429,19 @@ describe('pet-suite-package-manifest', () => {
       expect(parsePetSuitePackageManifestJson(JSON.stringify(manifest))).toBeNull();
     }
     expect(parsePetSuitePackageManifestJson('{')).toBeNull();
+  });
+
+  it('classifies v2 packages as requiring the offline upgrade path', () => {
+    const legacyManifest = {
+      ...createPetSuitePackageManifestFixture(),
+      version: 2,
+    };
+
+    expect(diagnosePetSuitePackageManifest(JSON.stringify(legacyManifest))).toEqual({
+      code: 'unsupported-version',
+      version: 2,
+    });
+    expect(parsePetSuitePackageManifestJson(JSON.stringify(legacyManifest))).toBeNull();
   });
 
   it('diagnoses refused manifests with actionable issues', () => {

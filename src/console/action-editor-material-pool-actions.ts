@@ -1,5 +1,5 @@
 import type { PetActionEditorActionGroup } from "../suite/pet-action-editor-model";
-import { updateActiveSuite } from "../state/pet-preferences-service-state";
+import { updateSuiteById } from "../state/pet-preferences-service-state";
 import type {
   PetActionGroupMaterialPool,
   PetPreferences,
@@ -156,12 +156,18 @@ export function withActionGroupMaterialPoolResolvedSource(
   } as PetActionGroupMaterialPool;
 }
 
-export function updateActiveSuiteActionGroupMaterialPools({
+/**
+ * suite 归属：plan 侧必须传发起时捕获的套组 ID（ZP-2026-0151 R1）——
+ * CAS 重算后 active 套组可能已被其他窗口切换。
+ */
+export function updateSuiteActionGroupMaterialPools({
   preferences,
+  suiteId,
   actionGroupMaterialPools,
 }: {
   preferences: PetPreferences;
+  suiteId: string;
   actionGroupMaterialPools: PetActionGroupMaterialPool[];
 }): PetPreferences {
-  return updateActiveSuite(preferences, { actionGroupMaterialPools });
+  return updateSuiteById(preferences, suiteId, { actionGroupMaterialPools });
 }

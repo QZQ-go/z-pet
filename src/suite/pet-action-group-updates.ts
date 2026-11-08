@@ -164,10 +164,16 @@ export function updatePetActionGroupState(
         actionEditorActionGroupSettings: {},
         actionGroups: [{ ...changedGroup, source: 'user' }],
       }).groups[0]?.visual.materialPool : undefined;
+      const display = { ...previous.display, ...(group.display.name ? { name: group.display.name } : {}) };
+      if (changedGroup && Object.prototype.hasOwnProperty.call(changedGroup, 'description')) {
+        const description = changedGroup.description?.trim();
+        if (description) display.description = description;
+        else delete display.description;
+      }
       return {
         ...group,
         source: previous.source,
-        display: { ...previous.display, ...(group.display.name ? { name: group.display.name } : {}) },
+        display,
         visual: materialChanged
           ? group.visual
           : { ...group.visual, materialPool: replacementPool ?? previous.visual.materialPool },

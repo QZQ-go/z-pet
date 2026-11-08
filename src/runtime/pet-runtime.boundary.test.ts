@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig, type PetAppearanceConfig, resolveAssetForSlot } from '../asset-store/pet-appearance';
-import type { PetRuntimeRestConfig } from './pet-runtime-contract';
+import type { PetRuntimeActionGroup, PetRuntimeRestConfig } from './pet-runtime-contract';
 import type { PhysicalPoint } from '../shell/pet-window';
 
 function createRuntimeHarness() {
@@ -86,18 +86,49 @@ function createRuntimeHarness() {
   };
 }
 
-function createAppearance(overrides: Partial<Record<'idle' | 'working' | 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking' | 'feedback-head-pat' | 'feedback-shy' | 'feedback-phone-call', string>> = {}) {
+function createAppearance(overrides: Partial<Record<'idle' | 'working' | 'free-activity' | 'feedback-head-pat' | 'feedback-shy' | 'feedback-phone-call', string>> = {}) {
   return createDefaultPetAppearanceConfig({
     idle: overrides.idle ?? '/idle.png',
     working: overrides.working ?? '/working.png',
-    'rest-phone': overrides['rest-phone'] ?? '/rest-phone.webp',
-    'rest-tiptoe': overrides['rest-tiptoe'] ?? '/rest-tiptoe.webp',
-    'rest-popsicle': overrides['rest-popsicle'] ?? '/rest-popsicle.webp',
-    'rest-looking': overrides['rest-looking'] ?? '/rest-looking.webp',
+    'free-activity': overrides['free-activity'] ?? '/free-activity.webp',
     'feedback-head-pat': overrides['feedback-head-pat'] ?? '/feedback-head-pat.webp',
     'feedback-shy': overrides['feedback-shy'] ?? '/feedback-shy.webp',
     'feedback-phone-call': overrides['feedback-phone-call'] ?? '/feedback-phone-call.webp',
   });
+}
+
+function createFreeActivityGroup(): PetRuntimeActionGroup {
+  const material = {
+    id: 'free-activity-material',
+    src: '/free-activity.webp',
+    enabled: true,
+    isLegacySingleMaterial: true,
+  };
+  return {
+    id: 'free-activity',
+    slot: 'free-activity',
+    editable: {
+      durationMs: 5_000,
+      selectedAppliedActionId: null,
+    },
+    materialPool: {
+      actionGroupId: 'free-activity',
+      coverMaterial: material,
+      enabledMaterials: [material],
+      materials: [material],
+      usesLegacySingleMaterial: true,
+    },
+    resolvedVisual: {
+      src: '/free-activity.webp',
+      hitTestSrc: '/free-activity.webp',
+      assetKey: 'free-activity',
+    },
+    summary: {
+      stateGroupId: 'free-activity',
+      selectedTemplateFailureReason: null,
+      runtimeSelectedAppliedActionId: null,
+    },
+  };
 }
 
 afterEach(() => {
@@ -109,11 +140,12 @@ afterEach(() => {
 });
 
 describe('pet-runtime boundary composition', () => {
-  it('applies scheduler rest intents through orchestrator plans and image-manager snapshots', async () => {
+  it('applies scheduler free-activity intents through orchestrator plans and image-manager snapshots', async () => {
     const harness = createRuntimeHarness();
     const appearance = createAppearance();
+    const freeActivityGroup = createFreeActivityGroup();
     type SchedulerIntent =
-      | { type: 'request-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' }
+      | { type: 'request-enter-free-activity'; actionGroupId: string }
       | { type: 'request-return' };
 
     let onIntent!: (intent: SchedulerIntent) => void;
@@ -127,12 +159,12 @@ describe('pet-runtime boundary composition', () => {
     const orchestrator = {
       getMode: vi.fn(() => 'idle' as const),
 		  getCurrentAppliedAction: vi.fn(() => null),
-      handleIntent: vi.fn((intent: { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' } | { type: 'scheduler-return' } | { type: 'toggle-working' }) => {
-        if (intent.type === 'scheduler-enter-rest') {
+      handleIntent: vi.fn((intent: { type: 'scheduler-enter-free-activity'; appliedActionId?: string; completion?: 'idle' | 'previous' } | { type: 'scheduler-return' } | { type: 'toggle-working' }) => {
+        if (intent.type === 'scheduler-enter-free-activity') {
           return {
             from: 'idle' as const,
-            to: intent.target,
-            visualSlot: intent.target,
+            to: 'free-activity' as const,
+            visualSlot: 'free-activity' as const,
             animateFlip: true,
             returnTo: 'idle' as const,
 				appliedAction: null,
@@ -140,7 +172,7 @@ describe('pet-runtime boundary composition', () => {
         }
 
         return {
-          from: 'rest-phone' as const,
+          from: 'free-activity' as const,
           to: 'idle' as const,
           visualSlot: 'idle' as const,
           animateFlip: true,
@@ -163,7 +195,7 @@ describe('pet-runtime boundary composition', () => {
       createPetImageManager: vi.fn(({ appearance: currentAppearance }: { appearance: PetAppearanceConfig }) => ({
         updateAppearance: vi.fn(),
         getAppearance: vi.fn(() => currentAppearance),
-        resolveSnapshot: vi.fn((slot: 'idle' | 'working' | 'rest-phone' | 'rest-tiptoe') => {
+        resolveSnapshot: vi.fn((slot: 'idle' | 'working' | 'free-activity') => {
           const asset = resolveAssetForSlot(currentAppearance, slot);
           return {
             slot,
@@ -187,16 +219,19 @@ describe('pet-runtime boundary composition', () => {
       windowController: harness.windowController,
       state: { mode: 'idle' },
       appearance,
+      actionGroups: [freeActivityGroup],
+      freeActivityActionGroups: [freeActivityGroup],
     });
 
     runtime.attach();
     expect(scheduler.refresh).toHaveBeenCalledTimes(1);
 
-    onIntent({ type: 'request-enter-rest', target: 'rest-phone' });
+    onIntent({ type: 'request-enter-free-activity', actionGroupId: 'free-activity' });
 
-    expect(orchestrator.handleIntent).toHaveBeenCalledWith({ type: 'scheduler-enter-rest', target: 'rest-phone' });
-    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
-    expect(harness.backFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/rest-phone.webp');
+    expect(orchestrator.handleIntent).toHaveBeenCalledWith({ type: 'scheduler-enter-free-activity', appliedActionId: null, completion: undefined });
+    expect(harness.stage.className).toBe('pet-stage pet--free-activity');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(harness.backFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/free-activity.webp');
   });
 
   it('keeps update-appearance on the runtime contract while routing rerenders through the image manager', async () => {
@@ -207,7 +242,7 @@ describe('pet-runtime boundary composition', () => {
     const updateAppearance = vi.fn((appearance: PetAppearanceConfig) => {
       currentAppearance = appearance;
     });
-    const resolveSnapshot = vi.fn((slot: 'idle' | 'working' | 'rest-phone' | 'rest-tiptoe') => {
+    const resolveSnapshot = vi.fn((slot: 'idle' | 'working' | 'free-activity') => {
       const asset = resolveAssetForSlot(currentAppearance, slot);
       return {
         slot,
@@ -278,10 +313,10 @@ describe('pet-runtime boundary composition', () => {
       updateConfig: vi.fn(),
     };
     const orchestrator = {
-      getMode: vi.fn(() => 'rest-phone' as const),
+      getMode: vi.fn(() => 'free-activity' as const),
 		  getCurrentAppliedAction: vi.fn(() => null),
       handleIntent: vi.fn(() => ({
-        from: 'rest-phone' as const,
+        from: 'free-activity' as const,
         to: 'idle' as const,
         visualSlot: 'idle' as const,
         animateFlip: true,
@@ -307,7 +342,7 @@ describe('pet-runtime boundary composition', () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
-      state: { mode: 'rest-phone' },
+      state: { mode: 'free-activity' },
       appearance: createAppearance(),
     });
 
@@ -330,15 +365,15 @@ describe('pet-runtime boundary composition', () => {
 			mode: 'feedback-phone-call';
 			triggerType: 'manual';
 			label: string;
-			effectPresets: readonly ['alert-pop', 'freeze-then-release'];
+			effectPresets: readonly ['alert-pop', 'scale-pulse'];
 			playbackMode: 'once';
 			definition: {
 				schemaVersion: 1;
-				id: 'double-take';
+				id: 'expression-pop';
 				display: { label: string; description: string };
 				baseSlot: 'feedback-phone-call';
 				motion: {
-					effectPresets: readonly ['alert-pop', 'freeze-then-release'];
+					effectPresets: readonly ['alert-pop', 'scale-pulse'];
 					motionCycleMs: 1200;
 					playbackType: 'once';
 				};
@@ -347,19 +382,19 @@ describe('pet-runtime boundary composition', () => {
 		} | null = null;
 
 		const feedbackPhoneCallAction = {
-			reviewActionId: 'double-take',
+			reviewActionId: 'expression-pop',
 			mode: 'feedback-phone-call' as const,
 			triggerType: 'manual' as const,
-			label: '嘿！',
-			effectPresets: ['alert-pop', 'freeze-then-release'] as const,
+			label: '弹起回落',
+			effectPresets: ['alert-pop', 'scale-pulse'] as const,
 			playbackMode: 'once' as const,
 			definition: {
 				schemaVersion: 1 as const,
-				id: 'double-take' as const,
-				display: { label: '嘿！', description: '测试用动作。' },
+				id: 'expression-pop' as const,
+				display: { label: '弹起回落', description: '测试用动作。' },
 				baseSlot: 'feedback-phone-call' as const,
 				motion: {
-					effectPresets: ['alert-pop', 'freeze-then-release'] as const,
+					effectPresets: ['alert-pop', 'scale-pulse'] as const,
 					motionCycleMs: 1200 as const,
 					playbackType: 'once' as const,
 				},

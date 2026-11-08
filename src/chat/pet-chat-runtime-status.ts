@@ -32,6 +32,7 @@ export const PET_CHAT_ERROR_MESSAGES: Record<AiChatErrorKind, string> = {
 	'rate-limited': 'AI 服务现在有点忙，请稍等一会儿再发消息。',
 	'request-timeout': '这次 AI 回复等太久了，请稍后再试。',
 	'unsupported-capability': '当前模型还不支持这类聊天请求。',
+	'context-over-limit': '这条消息连同本轮上下文超出了发送预算，模型没有收到请求。可以缩短消息或开始新对话后再试。',
 	'pi-node-missing': '文件助理组件缺失，请更新或重新安装应用。',
 	'pi-node-invalid': '自定义运行环境无法启动，请移除自定义配置后重试。',
 	'pi-node-version': '自定义运行环境不兼容，请移除自定义配置后重试。',
@@ -50,6 +51,10 @@ const PET_CHAT_EMOTION_LABELS: Record<AiPetEmotionSuggestedEvent['emotion'], str
 };
 
 export function getPetActionIntentLabel(event: AiPetActionSuggestedEvent): string {
+	if (event.intent.actionToken === 'free-activity') {
+		return '随机自由活动';
+	}
+
 	return event.intent.actionToken ?? event.intent.emotion ?? event.intent.fallbackEmotion ?? '动作';
 }
 

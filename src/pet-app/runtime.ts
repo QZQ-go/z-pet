@@ -102,6 +102,8 @@ export function createMountedPetRuntime({
 			initialRuntimeProjection.runtimeFreeActivityActionGroups,
 		availableActionGroupModes:
 			initialRuntimeProjection.availableActionGroupModes,
+		availableActionCapabilities:
+			initialRuntimeProjection.availableActionCapabilities,
 		dividerPercent: initialPreferences.dividerPercent,
 		performanceProfile,
 		onModeChanged,

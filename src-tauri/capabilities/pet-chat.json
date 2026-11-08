@@ -26,6 +26,7 @@
     "core:window:allow-start-dragging",
     "dialog:allow-open",
     "store:allow-load",
+    "store:allow-reload",
     "store:allow-get",
     "store:allow-set",
     "store:allow-save"

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sanitizePetPreferences } from '../state/pet-preferences';
+import { createSuiteScopedGalleryItems } from '../console/panels';
+import { planSuiteGalleryContaminationRepair } from '../state/pet-suite-gallery-contamination-repair';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 import { parsePetSuitePackageArchive } from './pet-suite-package-archive';
 import { createSystemBackedPetSuiteManifest } from './pet-suite-package-factory';
@@ -68,7 +70,7 @@ describe('pet-suite-package-export', () => {
 		const manifest = createSystemBackedPetSuiteManifest({
 			id: 'author-suite', name: 'Author Suite', author: 'Author', version: '3.2.1', description: 'Shared character lore',
 		});
-		manifest.suite.interactionProfile = { origin: 'hatch-profile', relationship: 'Trusted colleague', upperBodyClick: 'observe', freeActivity: ['rest-phone'], forbiddenStates: ['shy'] };
+		manifest.suite.interactionProfile = { origin: 'hatch-profile', relationship: 'Trusted colleague', upperBodyClick: 'observe', freeActivity: ['free-activity'], forbiddenStates: ['shy'] };
 		const rest = manifest.suite.actionGroups.groups.find((group) => group.id === 'rest-phone')!;
 		rest.display = { name: 'Rest', description: 'Custom description' };
 		rest.visual.materialPool.materials[0] = {
@@ -119,6 +121,17 @@ describe('pet-suite-package-export', () => {
 			appearanceRefs: { idle: { type: 'user', assetId: 'user:upload/missing' } },
 			actionEditorActionGroupSettings: {}, createdActionGroups: [], galleryItems: [],
 		}] } });
+		await expect(exportActivePetSuitePackageArchive(preferences, createDriver())).resolves.toBeNull();
+	});
+
+	it('rejects a raw canonical suite with an uncatalogued user reference', async () => {
+		const preferences = sanitizePetPreferences({ suiteLibrary: { activeSuiteId: 'orphan', suites: [{
+			id: 'orphan', name: 'Orphan', appearanceSources: {},
+			appearanceRefs: { idle: { type: 'user', assetId: 'user:upload/custom-idle' } },
+			actionEditorActionGroupSettings: {}, createdActionGroups: [], galleryItems: [],
+		}] } });
+		preferences.suiteLibrary.suites[0].galleryItems = [];
+
 		await expect(exportActivePetSuitePackageArchive(preferences, createDriver())).resolves.toBeNull();
 	});
 
@@ -341,7 +354,7 @@ describe('pet-suite-package-export', () => {
             aiPersona: {
               schemaVersion: 1,
               identity: { name: '小火花' },
-              soul: { coreTraits: ['温柔'] },
+              soul: { personality: "温柔" },
               speechStyle: { tone: '元气' },
               memorySummary: '主人喜欢在深夜被提醒喝水。',
             },
@@ -454,7 +467,7 @@ describe('pet-suite-package-export', () => {
                     returnTarget: { type: 'idle' },
                   },
                   visual: {
-                    slotRef: 'rest-phone',
+                    slotRef: 'free-activity',
                     materialPool: {
                       coverMaterialId: 'mat_v2_rest',
                       materials: [
@@ -500,7 +513,7 @@ describe('pet-suite-package-export', () => {
             returnTarget: { type: 'idle' },
           },
           visual: {
-            slotRef: 'rest-phone',
+            slotRef: 'free-activity',
             materialPool: {
               coverMaterialId: 'mat_v2_rest',
               materials: [
@@ -631,7 +644,7 @@ describe('pet-suite-package-export', () => {
               {
                 id: 'user-rest-phone-custom',
                 stateGroupId: 'free-activity',
-                visualSlot: 'rest-phone',
+                visualSlot: 'free-activity',
                 assetRef: { type: 'user', assetId: 'user:upload/custom-idle' },
                 imageSrc: 'asset://local/uploads/custom-idle.webp',
                 durationMs: 7000,
@@ -671,3 +684,181 @@ describe('pet-suite-package-export', () => {
     });
   });
 });
+
+const REPAIR_AVATAR_REF = { type: 'user' as const, assetId: 'user:upload/avatar-fixture-0144' };
+const REPAIR_SOURCE_REF = { type: 'user' as const, assetId: 'user:upload/avatar-source-fixture-0144' };
+const REPAIR_HISTORY_REF = { type: 'user' as const, assetId: 'user:upload/avatar-history-0144' };
+
+const REPAIR_ASSET_SOURCES: Record<string, string> = {
+  [REPAIR_AVATAR_REF.assetId]: '/assets/avatar-fixture.webp',
+  [REPAIR_SOURCE_REF.assetId]: '/assets/avatar-source-fixture.webp',
+  [REPAIR_HISTORY_REF.assetId]: '/assets/avatar-history.webp',
+};
+
+function createRepairMember(ref: { assetId: string }, name: string, originalImageName: string) {
+  return {
+    id: ref.assetId,
+    assetRef: { ...ref },
+    assetId: ref.assetId,
+    name,
+    originalImageName,
+    userImageName: '',
+    src: REPAIR_ASSET_SOURCES[ref.assetId],
+  };
+}
+
+function createRepairExportDriver(): PetSuitePackageExportDriver {
+  return {
+    async readIndexJson() {
+      return JSON.stringify({
+        version: 1,
+        assets: Object.entries(REPAIR_ASSET_SOURCES).map(([assetId, src]) => ({
+          assetId,
+          src: `asset://local${src}`,
+          mime: 'image/webp',
+          size: WEBP_BYTES.byteLength,
+          source: 'upload',
+        })),
+      });
+    },
+    async readAssetBytes() {
+      return WEBP_BYTES;
+    },
+  };
+}
+
+function createContaminatedGalleryPreferences() {
+  const base = sanitizePetPreferences({});
+  const template = base.suiteLibrary.suites[0];
+  const ownerGalleryItems = [
+    createRepairMember(REPAIR_AVATAR_REF, 'Avatar', 'avatar.png'),
+    createRepairMember(REPAIR_SOURCE_REF, 'Avatar source', 'avatar-source.png'),
+    createRepairMember(REPAIR_HISTORY_REF, 'Avatar', 'avatar.png'),
+  ];
+
+  return sanitizePetPreferences({
+    ...base,
+    suiteLibrary: {
+      activeSuiteId: 'default-suite',
+      suites: [
+        {
+          ...template,
+          galleryItems: [...template.galleryItems, ...ownerGalleryItems.map((item) => ({ ...item }))],
+        },
+        {
+          ...template,
+          id: 'suite-firefly',
+          name: 'Q版流萤',
+          provenance: { type: 'user' },
+          avatar: {
+            schemaVersion: 1,
+            assetRef: { ...REPAIR_AVATAR_REF },
+            source: {
+              assetRef: { ...REPAIR_SOURCE_REF },
+              crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 },
+            },
+          },
+          galleryItems: ownerGalleryItems.map((item) => ({ ...item })),
+        },
+      ],
+    },
+  });
+}
+
+describe('pet-suite-package-export suite gallery contamination boundary (ZP-2026-0144)', () => {
+  it('drops leaked avatar residue from the reloaded default suite export while the owner suite keeps its candidates', async () => {
+    const contaminated = createContaminatedGalleryPreferences();
+
+    // 缺陷影响面：污染状态下导出的默认套组资产清单会带上流萤的头像。
+    const contaminatedArchive = await exportActivePetSuitePackageArchive(
+      contaminated,
+      createRepairExportDriver(),
+      'default-suite',
+    );
+    const contaminatedBundle = await parsePetSuitePackageArchive(contaminatedArchive!);
+    expect(contaminatedBundle?.manifest.suite.galleryItems.map((item) => item.id)).toEqual(
+      expect.arrayContaining([REPAIR_AVATAR_REF.assetId, REPAIR_SOURCE_REF.assetId]),
+    );
+
+    const plan = planSuiteGalleryContaminationRepair(contaminated, [
+      {
+        evidenceId: 'evidence-avatar',
+        contaminatedSuiteId: 'default-suite',
+        ownerSuiteId: 'suite-firefly',
+        itemId: REPAIR_AVATAR_REF.assetId,
+        assetRef: { ...REPAIR_AVATAR_REF },
+      },
+      {
+        evidenceId: 'evidence-source',
+        contaminatedSuiteId: 'default-suite',
+        ownerSuiteId: 'suite-firefly',
+        itemId: REPAIR_SOURCE_REF.assetId,
+        assetRef: { ...REPAIR_SOURCE_REF },
+      },
+      {
+        evidenceId: 'evidence-history',
+        contaminatedSuiteId: 'default-suite',
+        ownerSuiteId: 'suite-firefly',
+        itemId: REPAIR_HISTORY_REF.assetId,
+        assetRef: { ...REPAIR_HISTORY_REF },
+      },
+    ]);
+    expect(plan.changed).toBe(true);
+
+    // 重新加载路径：sanitize 两次仍不把已删除的残留带回来。
+    const reloaded = sanitizePetPreferences(plan.nextPreferences);
+    const reloadedAgain = sanitizePetPreferences(reloaded);
+    expect(
+      reloadedAgain.suiteLibrary.suites
+        .find((suite) => suite.id === 'default-suite')!.galleryItems
+        .map((item) => item.id),
+    ).not.toEqual(expect.arrayContaining([
+      REPAIR_AVATAR_REF.assetId,
+      REPAIR_SOURCE_REF.assetId,
+      REPAIR_HISTORY_REF.assetId,
+    ]));
+
+    const repairedArchive = await exportActivePetSuitePackageArchive(
+      reloadedAgain,
+      createRepairExportDriver(),
+      'default-suite',
+    );
+    const repairedBundle = await parsePetSuitePackageArchive(repairedArchive!);
+    expect(repairedBundle?.manifest.suite.galleryItems.map((item) => item.id)).not.toEqual(
+      expect.arrayContaining([REPAIR_AVATAR_REF.assetId, REPAIR_HISTORY_REF.assetId]),
+    );
+
+    // 源套组仍可导出当前头像与历史头像候选。
+    const ownerArchive = await exportActivePetSuitePackageArchive(
+      reloadedAgain,
+      createRepairExportDriver(),
+      'suite-firefly',
+    );
+    const ownerBundle = await parsePetSuitePackageArchive(ownerArchive!);
+    expect(ownerBundle?.manifest.suite.galleryItems?.map((item) => item.id)).toEqual([
+      REPAIR_AVATAR_REF.assetId,
+      REPAIR_SOURCE_REF.assetId,
+      REPAIR_HISTORY_REF.assetId,
+    ]);
+    expect(ownerBundle?.manifest.suite.avatar?.assetRef).toEqual({
+      type: 'package',
+      assetId: expect.any(String),
+    });
+  });
+
+  it('hides only the suite-owned avatar-derived assets instead of masking contamination', () => {
+    const contaminated = createContaminatedGalleryPreferences();
+    const defaultSuite = contaminated.suiteLibrary.suites.find((suite) => suite.id === 'default-suite')!;
+    const ownerSuite = contaminated.suiteLibrary.suites.find((suite) => suite.id === 'suite-firefly')!;
+
+    // 默认套组没有把该资产用作当前头像，隐藏规则不会掩盖污染。
+    expect(createSuiteScopedGalleryItems(defaultSuite).map((item) => item.id)).toEqual(
+      expect.arrayContaining([REPAIR_AVATAR_REF.assetId, REPAIR_SOURCE_REF.assetId]),
+    );
+    // 归属套组按自己的当前头像隐藏成品与裁切源，历史头像候选仍然可见。
+    expect(createSuiteScopedGalleryItems(ownerSuite).map((item) => item.id)).toEqual([
+      REPAIR_HISTORY_REF.assetId,
+    ]);
+  });
+});
+

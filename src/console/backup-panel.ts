@@ -8,7 +8,7 @@ export function renderBackupSettingsGroup(): string {
 			<div class="pet-ui-settings-group__header pet-console-advanced-group__header"><h2>备份</h2></div>
 			<div class="pet-ui-settings-block pet-console-advanced-block">
 				<div class="pet-ui-settings-row pet-console-advanced-row">
-					<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy"><strong>导出备份</strong><span>打包桌宠套组、AI 连接与应用偏好</span></div>
+					<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy"><strong>导出备份</strong><span>打包桌宠套组、私人记忆、AI 连接与应用偏好</span></div>
 					<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions"><button class="${ui.buttonGhostCompact}" type="button" data-backup-export>导出备份</button></div>
 				</div>
 				<div class="pet-ui-settings-row pet-console-advanced-row">
@@ -82,12 +82,12 @@ export function mountBackupPanelInteractions({
 				<div><dt>应用偏好</dt><dd>包含</dd></div>
 				${mode === "import" ? `<div><dt>AI 凭据</dt><dd>${hasCredentials ? "已加密" : "不包含"}</dd></div>` : ""}
 			</dl>
-			<p class="pet-backup-note">未修改的内置桌宠无需备份，导入时不会重复添加。</p>
+			<p class="pet-backup-note">未修改且没有私人记忆的内置桌宠无需备份。私人记忆随备份保存，正文不加密。</p>
 			${mode === "export" ? `
 				<label class="pet-backup-credentials"><input type="checkbox" data-backup-credentials ${service.credentialsSupported ? "" : "disabled"}><span>包含 AI 凭据</span></label>
 				${service.credentialsSupported ? "" : '<p class="pet-backup-note">含凭据的备份请在桌面应用中操作。</p>'}
 				<div class="pet-backup-passwords" data-backup-passwords hidden>
-					<p class="pet-backup-note">仅加密 AI 凭据，套组与配置不加密。接收者可使用你的订阅，请只分享给可信对象。</p>
+					<p class="pet-backup-note">仅加密 AI 凭据，套组、私人记忆与配置不加密。接收者可使用你的订阅，请只分享给可信对象。</p>
 					${passwordField("备份密码", "password", "new-password")}
 					${passwordField("确认密码", "confirmation", "new-password")}
 					<p class="pet-backup-note">至少 4 个字符，导入时需要此密码。</p>

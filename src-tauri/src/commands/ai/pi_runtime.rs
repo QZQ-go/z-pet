@@ -10,6 +10,8 @@ use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
 static RESOURCE_DIRECTORY: OnceLock<PathBuf> = OnceLock::new();
+pub(super) const SDK_VERSION: &str = "1.3.0";
+pub(super) const OPERATION_PROTOCOL_VERSION: u8 = 7;
 
 fn bundled_target() -> Option<(&'static str, &'static str)> {
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
@@ -46,27 +48,26 @@ fn checkout_executable(executable: &Path) -> bool {
             .is_some_and(|profile| executable.starts_with(profile))
 }
 
+// ZP-2026-0129 default switch: Pi is the only AI execution layer, so the
+// backend rollback switch and its `ZPET_AI_BACKEND` env var are gone. The
+// local config keeps the explicit node override only; a legacy `backend`
+// field from the migration window is ignored, not rejected.
 #[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 struct Config {
-    #[serde(default)]
-    backend: Backend,
     node_path: Option<PathBuf>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Backend {
-    Pi,
-    Native,
-    #[default]
-    Auto,
 }
 
 pub(crate) fn initialize(app: &tauri::App) {
     if let Ok(path) = app.path().resource_dir() {
         let _ = RESOURCE_DIRECTORY.set(path);
     }
+}
+
+/// Read-only access to the registered resource directory. Sibling components
+/// (managed Python) resolve through this instead of a second registration.
+pub(crate) fn resource_directory() -> Option<PathBuf> {
+    RESOURCE_DIRECTORY.get().cloned()
 }
 
 pub(crate) fn check_installed_runtime() -> bool {
@@ -84,7 +85,7 @@ pub(crate) fn check_installed_runtime() -> bool {
     println!(
         "{}",
         serde_json::json!({
-            "ok": ok, "backend": "pi", "sdkVersion": "0.85.1",
+            "ok": ok, "backend": "pi", "sdkVersion": SDK_VERSION,
             "errorKind": result.err().map(|error| error.kind),
         })
     );
@@ -122,33 +123,13 @@ fn read_config_at(path: &Path) -> Result<Config, AiNativeChatError> {
     serde_json::from_slice(&bytes).map_err(|_| error("pi-config-invalid"))
 }
 
-pub(super) fn enabled() -> bool {
-    if !supported_platform() {
-        return false;
-    }
-    match std::env::var("ZPET_AI_BACKEND") {
-        Ok(value) => value == "pi",
-        // A malformed local configuration must surface an error, not silently change executor.
-        Err(_) => read_config()
-            .map(|config| matches!(config.backend, Backend::Pi))
-            .unwrap_or(true),
-    }
-}
-
-/// Ordinary desktop assistant requests may use Pi automatically. An explicit native rollback wins.
-pub(super) fn assistant_allowed() -> bool {
-    if !supported_platform() {
-        return false;
-    }
-    match std::env::var("ZPET_AI_BACKEND")
-        .ok()
-        .filter(|value| !value.is_empty())
-    {
-        Some(value) => value == "pi",
-        None => read_config()
-            .map(|config| !matches!(config.backend, Backend::Native))
-            .unwrap_or(true),
-    }
+/// Pi is the default and only AI execution layer on supported platforms.
+/// Unsupported builds (non-bundled targets) report no Pi runtime and fail
+/// with their normal capability errors instead of a silent legacy fallback.
+/// Also read by the assistant authoring readiness check (ZP-2026-0158 v2)
+/// to report the image-input phase without spawning anything.
+pub(crate) fn enabled() -> bool {
+    supported_platform()
 }
 
 fn explicit_node_path(config: Config) -> Result<Option<PathBuf>, AiNativeChatError> {
@@ -235,6 +216,10 @@ async fn check_node(node: &Path) -> Result<String, AiNativeChatError> {
 struct Manifest {
     schema_version: u8,
     protocol_version: u8,
+    #[serde(default)]
+    catalog_protocol_version: Option<u8>,
+    #[serde(default)]
+    operation_protocol_version: Option<u8>,
     sdk_version: String,
     entrypoint: String,
     files: std::collections::BTreeMap<String, ResourceFile>,
@@ -269,8 +254,8 @@ fn read_manifest(directory: &Path) -> Result<Manifest, AiNativeChatError> {
         serde_json::from_slice(&std::fs::read(manifest_path).map_err(|_| invalid())?)
             .map_err(|_| invalid())?;
     if manifest.schema_version != 1
-        || manifest.protocol_version != 6
-        || manifest.sdk_version != "0.85.1"
+        || manifest.protocol_version != super::pi_transport::WORKER_PROTOCOL_VERSION
+        || manifest.sdk_version != SDK_VERSION
         || manifest.entrypoint != "worker.mjs"
     {
         return Err(invalid());
@@ -283,6 +268,54 @@ fn worker_at(directory: &Path) -> Result<PathBuf, AiNativeChatError> {
     let manifest = read_manifest(directory)?;
     let file = manifest.files.get("worker.mjs").ok_or_else(invalid)?;
     let worker = directory.join("worker.mjs");
+    if file.bytes > 8 * 1024 * 1024
+        || std::fs::metadata(&worker).map_err(|_| invalid())?.len() != file.bytes
+    {
+        return Err(invalid());
+    }
+    let bytes = std::fs::read(&worker).map_err(|_| invalid())?;
+    if format!("{:x}", Sha256::digest(bytes)) != file.sha256 {
+        return Err(invalid());
+    }
+    Ok(worker)
+}
+
+fn catalog_worker_at(directory: &Path) -> Result<PathBuf, AiNativeChatError> {
+    let invalid = || error("pi-runtime-invalid");
+    let manifest = read_manifest(directory)?;
+    if manifest.catalog_protocol_version != Some(7) {
+        return Err(invalid());
+    }
+    let file = manifest
+        .files
+        .get("model-catalog-worker.mjs")
+        .ok_or_else(invalid)?;
+    let worker = directory.join("model-catalog-worker.mjs");
+    if file.bytes > 8 * 1024 * 1024
+        || std::fs::metadata(&worker).map_err(|_| invalid())?.len() != file.bytes
+    {
+        return Err(invalid());
+    }
+    let bytes = std::fs::read(&worker).map_err(|_| invalid())?;
+    if format!("{:x}", Sha256::digest(bytes)) != file.sha256 {
+        return Err(invalid());
+    }
+    Ok(worker)
+}
+
+fn operation_worker_at(directory: &Path, filename: &str) -> Result<PathBuf, AiNativeChatError> {
+    let invalid = || error("pi-runtime-invalid");
+    // Keep the operation surface explicit. This function receives a resource
+    // name, so arbitrary path components must never become a file lookup.
+    if !matches!(filename, "auth-status-worker.mjs" | "probe-worker.mjs") {
+        return Err(invalid());
+    }
+    let manifest = read_manifest(directory)?;
+    if manifest.operation_protocol_version != Some(OPERATION_PROTOCOL_VERSION) {
+        return Err(invalid());
+    }
+    let file = manifest.files.get(filename).ok_or_else(invalid)?;
+    let worker = directory.join(filename);
     if file.bytes > 8 * 1024 * 1024
         || std::fs::metadata(&worker).map_err(|_| invalid())?.len() != file.bytes
     {
@@ -371,6 +404,85 @@ pub(super) async fn resolve() -> Result<(PathBuf, PathBuf), AiNativeChatError> {
     Ok((node, worker))
 }
 
+pub(super) async fn resolve_catalog() -> Result<(PathBuf, PathBuf), AiNativeChatError> {
+    let (node, worker) = resolve().await?;
+    let catalog = catalog_worker_at(worker.parent().ok_or_else(|| error("pi-runtime-invalid"))?)?;
+    Ok((node, catalog))
+}
+
+pub(super) async fn resolve_operation_worker(
+    filename: &str,
+) -> Result<(PathBuf, PathBuf), AiNativeChatError> {
+    let (node, worker) = resolve().await?;
+    let operation = operation_worker_at(
+        worker.parent().ok_or_else(|| error("pi-runtime-invalid"))?,
+        filename,
+    )?;
+    Ok((node, operation))
+}
+
+/// Read-only authoring readiness probe of the private Node runtime
+/// (ZP-2026-0158 A). The runtime manifest pins the version, so no process is
+/// spawned. Returns (status, version, source):
+/// - `ready` (version, `bundled`|`explicit`) when a manifest-pinned or
+///   explicitly configured runtime file exists;
+/// - `version-mismatch` when the manifest declares an unsupported Node line;
+/// - `missing` when declared but the binary is absent;
+/// - `unknown` when the manifest or executable context cannot be read.
+pub(super) fn authoring_node_fact() -> (&'static str, Option<String>, Option<&'static str>) {
+    match explicit_node_path(read_config().unwrap_or_default()) {
+        // An explicit override is verified read-only; its real version would
+        // require a spawn, so it stays unknown rather than guessed.
+        Ok(Some(_path)) => ("ready", None, Some("explicit")),
+        Ok(None) => match (worker_path(), std::env::current_exe()) {
+            (Ok(worker), Ok(executable)) => {
+                authoring_bundled_node_fact(&worker, &executable, cfg!(debug_assertions))
+            }
+            _ => ("unknown", None, None),
+        },
+        Err(_) => ("missing", None, None),
+    }
+}
+
+fn authoring_bundled_node_fact(
+    worker: &Path,
+    executable: &Path,
+    allow_checkout: bool,
+) -> (&'static str, Option<String>, Option<&'static str>) {
+    let Some(directory) = worker.parent() else {
+        return ("unknown", None, None);
+    };
+    let Ok(manifest) = read_manifest(directory) else {
+        return ("unknown", None, None);
+    };
+    let Some(version) = manifest.node.version.clone() else {
+        return ("unknown", None, None);
+    };
+    let version = format!("v{version}");
+    if !supported_version(&version) {
+        return ("version-mismatch", Some(version), None);
+    }
+    let Some((target, binary_name)) = bundled_target() else {
+        return ("unknown", None, None);
+    };
+    // Mirrors bundled_node_at's read-only location rules: the app sibling
+    // first, then the checkout mirror for development executables only.
+    let sibling = executable.parent().map(|parent| parent.join(binary_name));
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("binaries")
+        .join(format!(
+            "zpet-node-{target}{}",
+            if cfg!(windows) { ".exe" } else { "" }
+        ));
+    let located = sibling.is_some_and(|path| path.is_file())
+        || (allow_checkout && checkout_executable(executable) && checkout.is_file());
+    if located {
+        ("ready", Some(version), Some("bundled"))
+    } else {
+        ("missing", Some(version), None)
+    }
+}
+
 #[cfg(test)]
 pub(super) fn use_test_resources(directory: PathBuf) {
     let configured = RESOURCE_DIRECTORY.get_or_init(|| directory.clone());
@@ -385,20 +497,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn assistant_defaults_to_auto_and_preserves_explicit_native_rollback() {
-        assert!(matches!(Config::default().backend, Backend::Auto));
-        assert!(matches!(
-            serde_json::from_str::<Config>(r#"{"backend":"native"}"#)
-                .unwrap()
-                .backend,
-            Backend::Native
-        ));
-        assert!(matches!(
-            serde_json::from_str::<Config>(r#"{"backend":"pi"}"#)
-                .unwrap()
-                .backend,
-            Backend::Pi
-        ));
+    fn legacy_backend_switch_is_ignored_and_node_path_stays_typed() {
+        let config: Config =
+            serde_json::from_str(r#"{"backend":"native","nodePath":"/usr/local/bin/node"}"#)
+                .unwrap();
+        assert_eq!(config.node_path, Some(PathBuf::from("/usr/local/bin/node")));
+        // The rollback switch no longer exists; unknown fields are ignored so a
+        // migration-window config keeps parsing instead of breaking the runtime.
+        assert!(serde_json::from_str::<Config>(r#"{"backend":"other"}"#).is_ok());
+        for input in [r#"{"nodePath":1}"#] {
+            assert!(serde_json::from_str::<Config>(input).is_err());
+        }
     }
 
     #[test]
@@ -444,18 +553,8 @@ mod tests {
     }
 
     #[test]
-    fn config_is_strict_and_bounded() {
-        assert!(serde_json::from_str::<Config>(
-            r#"{"backend":"pi","nodePath":"/usr/local/bin/node"}"#
-        )
-        .is_ok());
-        for input in [
-            r#"{"backend":"other"}"#,
-            r#"{"apiKey":"secret"}"#,
-            r#"{"nodePath":1}"#,
-        ] {
-            assert!(serde_json::from_str::<Config>(input).is_err());
-        }
+    fn config_is_bounded_and_rejects_malformed_files() {
+        assert!(serde_json::from_str::<Config>(r#"{"nodePath":"/usr/local/bin/node"}"#).is_ok());
         let path = std::env::temp_dir().join(format!("zpet-pi-config-{}", std::process::id()));
         std::fs::write(&path, vec![b' '; 8193]).unwrap();
         assert_eq!(
@@ -512,6 +611,64 @@ mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
 
+    #[test]
+    fn operation_worker_requires_manifest_protocol_and_known_filename() {
+        let directory =
+            std::env::temp_dir().join(format!("zpet-pi-operation-resource-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let bytes = b"operation fixture";
+        std::fs::write(directory.join("auth-status-worker.mjs"), bytes).unwrap();
+        let hash = format!("{:x}", Sha256::digest(bytes));
+        let manifest = serde_json::json!({
+            "schemaVersion": 1,
+            "protocolVersion": super::super::pi_transport::WORKER_PROTOCOL_VERSION,
+            "catalogProtocolVersion": 7,
+            "operationProtocolVersion": OPERATION_PROTOCOL_VERSION,
+            "sdkVersion": SDK_VERSION,
+            "entrypoint": "worker.mjs",
+            "files": { "auth-status-worker.mjs": { "sha256": hash, "bytes": bytes.len() } },
+            "node": { "bundled": false }
+        });
+        std::fs::write(
+            directory.join("runtime-manifest.json"),
+            manifest.to_string(),
+        )
+        .unwrap();
+        assert!(operation_worker_at(&directory, "auth-status-worker.mjs").is_ok());
+        assert_eq!(
+            operation_worker_at(&directory, "../worker.mjs")
+                .err()
+                .unwrap()
+                .kind,
+            "pi-runtime-invalid"
+        );
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn rejects_manifests_with_a_different_sdk_version() {
+        let directory =
+            std::env::temp_dir().join(format!("zpet-pi-sdk-manifest-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("runtime-manifest.json");
+        let mut manifest = serde_json::json!({
+            "schemaVersion": 1, "protocolVersion": super::super::pi_transport::WORKER_PROTOCOL_VERSION, "sdkVersion": SDK_VERSION,
+            "entrypoint": "worker.mjs", "files": {}, "node": { "bundled": false }
+        });
+        std::fs::write(&path, manifest.to_string()).unwrap();
+        assert!(read_manifest(&directory).is_ok());
+        for sdk_version in ["0.85.1", "1.3.1"] {
+            manifest["sdkVersion"] = serde_json::json!(sdk_version);
+            std::fs::write(&path, manifest.to_string()).unwrap();
+            assert_eq!(
+                read_manifest(&directory).err().unwrap().kind,
+                "pi-runtime-invalid",
+                "{sdk_version}"
+            );
+        }
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
     #[tokio::test]
     async fn generated_private_node_matches_the_manifest_without_a_system_runtime() {
         if !supported_platform() {
@@ -547,7 +704,7 @@ mod tests {
         std::fs::create_dir_all(&resources).unwrap();
         std::fs::create_dir_all(node.parent().unwrap()).unwrap();
         let manifest = serde_json::json!({
-            "schemaVersion": 1, "protocolVersion": 6, "sdkVersion": "0.85.1",
+            "schemaVersion": 1, "protocolVersion": super::super::pi_transport::WORKER_PROTOCOL_VERSION, "sdkVersion": SDK_VERSION,
             "entrypoint": "worker.mjs", "files": {},
             "node": { "bundled": true, "version": "24.21.0", "target": target, "executable": binary_name }
         });
@@ -582,6 +739,66 @@ mod tests {
                 "pi-runtime-invalid"
             );
         }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn authoring_node_fact_separates_ready_missing_and_version_mismatch() {
+        let Some((target, binary_name)) = bundled_target() else {
+            return;
+        };
+        let root = std::env::temp_dir().join(format!(
+            "zpet-authoring-node-{}-{:x}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let (resources, executable) = if cfg!(windows) {
+            (root.join("installed/pi"), root.join("installed/z-pet.exe"))
+        } else {
+            (
+                root.join("z-pet.app/Contents/Resources/pi"),
+                root.join("z-pet.app/Contents/MacOS/z-pet"),
+            )
+        };
+        let node = executable.with_file_name(binary_name);
+        std::fs::create_dir_all(&resources).unwrap();
+        std::fs::create_dir_all(node.parent().unwrap()).unwrap();
+        let manifest = serde_json::json!({
+            "schemaVersion": 1, "protocolVersion": super::super::pi_transport::WORKER_PROTOCOL_VERSION, "sdkVersion": SDK_VERSION,
+            "entrypoint": "worker.mjs", "files": {},
+            "node": { "bundled": true, "version": "24.21.0", "target": target, "executable": binary_name }
+        });
+        let manifest_path = resources.join("runtime-manifest.json");
+        std::fs::write(&manifest_path, manifest.to_string()).unwrap();
+        let worker = resources.join("worker.mjs");
+
+        // Declared but absent binary: missing with the pinned version.
+        assert_eq!(
+            authoring_bundled_node_fact(&worker, &executable, false),
+            ("missing", Some("v24.21.0".to_owned()), None)
+        );
+        std::fs::write(&node, b"fixture; not executed").unwrap();
+        assert_eq!(
+            authoring_bundled_node_fact(&worker, &executable, false),
+            ("ready", Some("v24.21.0".to_owned()), Some("bundled"))
+        );
+        // A manifest Node line outside the supported range is a mismatch.
+        let mut changed = manifest.clone();
+        changed["node"]["version"] = serde_json::json!("25.0.0");
+        std::fs::write(&manifest_path, changed.to_string()).unwrap();
+        assert_eq!(
+            authoring_bundled_node_fact(&worker, &executable, false),
+            ("version-mismatch", Some("v25.0.0".to_owned()), None)
+        );
+        // An unreadable manifest is unknown, never a guess.
+        std::fs::remove_file(&manifest_path).unwrap();
+        assert_eq!(
+            authoring_bundled_node_fact(&worker, &executable, false),
+            ("unknown", None, None)
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 

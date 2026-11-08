@@ -9,6 +9,43 @@
   font-weight: 600;
 }
 
+[data-console-workspace="ai"] > .pet-console-workspace__header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-block: 4px;
+  background: var(--pet-ui-bg);
+}
+
+/* sticky 页头只盖住自身盒子，滚动容器顶部还有一截 padding；滚动时卡片会从这截缝里
+   露到页头上方（卡片看起来被页头横切）。用同色遮罩把缝一起盖住，多出的高度由滚动容器裁掉。 */
+[data-console-workspace="ai"] > .pet-console-workspace__header::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 40px;
+  background: var(--pet-ui-bg);
+}
+
+/* 滚动后页头压住正文：给页头补一条底边，并用一小段渐隐把滑到页头下方的卡片行收进去，
+   避免半截卡片行（含它自己的「添加模型」）和页头动作混成重复按钮。 */
+[data-console-main-scroll][data-console-main-scrolled="true"] > [data-console-workspace="ai"] > .pet-console-workspace__header {
+  box-shadow: 0 1px 0 var(--pet-ui-border);
+}
+
+[data-console-main-scroll][data-console-main-scrolled="true"] > [data-console-workspace="ai"] > .pet-console-workspace__header::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 1px);
+  right: 0;
+  left: 0;
+  height: 22px;
+  background: linear-gradient(var(--pet-ui-bg), transparent);
+  pointer-events: none;
+}
+
 /* ZP-2026-0097.3：字段反馈改由 pet-ui-field-feedback 承载，通用 small 说明不再覆盖它。 */
 .pet-ai-config-form-row__control small:not(.pet-ui-field-feedback),
 .pet-ai-config-model-box__header span,
@@ -20,10 +57,14 @@
   line-height: 1.45;
 }
 
+/* details 元素的 grid gap 只作用于 summary 与匿名内容槽两个盒子之间，
+   不能分隔其余子项；折叠区间距一律改用兄弟 margin 表达。 */
 .pet-ai-diagnostic-details {
-  display: grid;
-  gap: 10px;
   min-width: 0;
+  margin-top: 10px;
+}
+
+.pet-ai-diagnostic-details[open] > * + * {
   margin-top: 10px;
 }
 
@@ -67,17 +108,268 @@
   line-height: 1.5;
 }
 
-.pet-ai-settings-nav {
-  display: flex;
-  gap: 20px;
-  border-bottom: 1px solid var(--pet-ui-border);
-  margin-bottom: 0;
+/* ZP-2026-0131：AI 设置主页改为分组卡片结构——组标题 + 白 surface 卡片，
+   卡片内承接 chip 列表、行列表或共享设置行。 */
+.pet-ai-group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
 }
 
-.pet-ai-model-workspace {
-  display: grid;
-  gap: 14px;
+.pet-ai-group__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
   min-width: 0;
+  padding: 0 2px;
+}
+
+/* 标题选择器带组级前缀：面板级 h2 页面规则（24px 页面标题）与本规则同特异性且
+   responsive.css 位于本文件之后，必须以更高特异性稳定胜出（同 pet-ui-settings-group）。 */
+.pet-ai-group .pet-ai-group__header h2 {
+  margin: 0;
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.pet-ai-group .pet-ai-group__header h2 span {
+  margin-left: 6px;
+  color: var(--pet-ui-content-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.pet-ai-group__card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: var(--pet-ui-radius-card);
+  background: var(--pet-ui-surface);
+}
+
+/* 默认模型卡（ZP-2026-0108 Wave B2）：分组选择菜单弹层需要逃出卡下缘；
+   卡内均为透明底设置行，放行溢出不影响圆角与 hairline。 */
+.pet-ai-defaults-card {
+  overflow: visible;
+}
+
+/* 模型池卡同理（2026-10-24）：工具条里的「供应商」筛选菜单在短窗口下会按共享拟合向上展开，
+   若沿用 .pet-ai-group__card 的 overflow: hidden，弹层上半截会被卡顶裁掉（实测 560×420 首项不可达）。
+   卡内是透明底工具条 / 模型行 / 说明文字，只有 hairline 分隔线，放行溢出不改变静态外观。 */
+.pet-ai-model-card {
+  overflow: visible;
+}
+
+/* 模型服务分组：chip 概览已配置服务，点击 chip 进入该服务编辑表单。 */
+.pet-ai-services-card {
+  padding: 12px 14px;
+}
+
+.pet-ai-service-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pet-ai-service-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(340px, 100%);
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 999px;
+  background: var(--pet-ui-surface);
+  color: var(--pet-ui-content-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pet-ai-service-chip:hover {
+  border-color: var(--pet-ui-border-strong);
+  background: var(--pet-ui-surface-strong);
+}
+
+.pet-ai-service-chip:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
+}
+
+.pet-ai-service-chip__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-ai-service-chip__count {
+  flex: none;
+  color: var(--pet-ui-content-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-ai-service-chip__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pet-ui-danger);
+}
+
+.pet-ai-services-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.pet-ai-services-empty p {
+  margin: 0;
+  color: var(--pet-ui-content-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* 保留草稿提示：模型池分组顶部就位的页级横幅。 */
+.pet-ai-draft-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: var(--pet-ui-radius-card);
+  background: var(--pet-ui-surface);
+  color: var(--pet-ui-content-primary);
+  font-size: 13px;
+}
+
+.pet-ai-draft-notice > span {
+  flex: 1 1 auto;
+}
+
+/* 更多设置：与分组标题同构的折叠入口。 */
+.pet-ai-more-settings__summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px;
+  border-radius: 6px;
+  color: var(--pet-ui-content-primary);
+  list-style: none;
+  cursor: pointer;
+}
+
+.pet-ai-more-settings__summary::-webkit-details-marker {
+  display: none;
+}
+
+.pet-ai-more-settings__summary::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--pet-ui-content-secondary);
+  border-bottom: 1.5px solid var(--pet-ui-content-secondary);
+  transform: rotate(-45deg);
+  transition: transform 120ms;
+}
+
+.pet-ai-more-settings[open] > .pet-ai-more-settings__summary::before {
+  transform: rotate(45deg);
+}
+
+.pet-ai-more-settings__summary:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
+}
+
+.pet-ai-more-settings .pet-ai-more-settings__summary h2 {
+  margin: 0;
+  font-family: var(--pet-ui-font-display);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.pet-ai-services-panel {
+  --pet-ui-secondary-window-width: min(800px, 100%);
+}
+
+@media (max-width: 640px) {
+  .pet-ai-services-panel .pet-ai-config-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pet-ai-services-panel .pet-ai-config-card__actions {
+    grid-column: 1;
+    grid-row: 3;
+    justify-content: flex-start;
+    max-width: none;
+  }
+}
+
+.pet-ai-model-toggle {
+  width: 30px;
+  height: 18px;
+  flex: 0 0 30px;
+  padding: 2px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 999px;
+  background: var(--pet-ui-surface-soft);
+  cursor: pointer;
+}
+
+.pet-ai-model-toggle > span {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--pet-ui-content-secondary);
+  transition: transform 120ms;
+}
+
+.pet-ai-model-toggle[aria-checked="true"] {
+  background: var(--pet-ui-accent);
+  border-color: var(--pet-ui-accent);
+}
+
+.pet-ai-model-toggle[aria-checked="true"] > span {
+  background: var(--pet-ui-on-action);
+  transform: translateX(12px);
+}
+
+.pet-ai-model-toggle:focus-visible {
+  outline: 2px solid var(--pet-ui-accent);
+  outline-offset: 3px;
+}
+
+.pet-ai-model-more {
+  position: relative;
+  flex: 0 0 30px;
+}
+
+.pet-ai-model-more__menu {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  right: 0;
+  min-width: 120px;
 }
 
 .pet-ai-model-toolbar {
@@ -86,26 +378,15 @@
   flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--pet-ui-border);
 }
 
+/* 搜索框外壳与放大镜由共享 pet-ui-search-field 槽位提供，这里只保留工具条内的
+   伸缩布局；输入密度继承 AI workspace 的 pet-ui-compact-controls。 */
 .pet-ai-model-search {
-  position: relative;
   flex: 1 1 180px;
   min-width: 140px;
-}
-
-.pet-ai-model-search > svg {
-  position: absolute;
-  top: 50%;
-  left: 10px;
-  transform: translateY(-50%);
-  color: var(--pet-ui-content-secondary);
-  pointer-events: none;
-}
-
-.pet-ai-model-search > input {
-  width: 100%;
-  padding-left: 32px;
 }
 
 .pet-ai-model-filter,
@@ -152,7 +433,57 @@
 
 .pet-ai-model-list {
   min-width: 0;
-  border-top: 1px solid var(--pet-ui-border);
+}
+
+/* 模型池空态：卡内居中、零段落边距的紧凑引导；空池时直接承接「添加模型」下一步。 */
+.pet-ai-model-card .pet-ai-model-empty {
+  justify-items: center;
+  gap: 6px;
+  padding: 40px 24px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: center;
+}
+
+.pet-ai-model-empty__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--pet-ui-surface-soft);
+  color: var(--pet-ui-text-subtle);
+}
+
+.pet-ai-model-empty__title {
+  margin: 0;
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-display);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.pet-ai-model-empty__hint {
+  margin: 0;
+  max-width: 46ch;
+  color: var(--pet-ui-content-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pet-ai-model-empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pet-ai-model-empty__actions .pet-ui-button {
+  gap: 5px;
 }
 
 .pet-ai-model-row {
@@ -162,8 +493,15 @@
   align-items: center;
   gap: 16px;
   min-height: 76px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--pet-ui-border);
+  padding: 12px 14px;
+}
+
+.pet-ai-model-row + .pet-ai-model-row {
+  border-top: 1px solid var(--pet-ui-border);
+}
+
+.pet-ai-model-row[data-enabled="false"] .pet-ai-model-row__identity {
+  opacity: 0.56;
 }
 
 .pet-ai-model-row__identity,
@@ -190,18 +528,49 @@
 }
 
 .pet-ai-model-row__source {
+  display: block;
+  max-width: 100%;
+  width: fit-content;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pet-ai-model-row__status [data-ai-model-status] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pet-ai-model-row__status [data-ai-model-status]::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pet-ui-text-subtle);
 }
 
 .pet-ai-model-row__status [data-ai-model-status="success"] {
   color: var(--pet-ui-accent);
 }
 
+.pet-ai-model-row__status [data-ai-model-status="success"]::before {
+  background: var(--pet-ui-accent);
+}
+
 .pet-ai-model-row__status [data-ai-model-status="failure"],
 .pet-ai-model-row__missing-key {
   color: var(--pet-ui-danger);
+}
+
+.pet-ai-model-row__status [data-ai-model-status="failure"]::before {
+  background: var(--pet-ui-danger);
+}
+
+.pet-ai-model-row__status [data-ai-model-status="pending"]::before {
+  background: var(--pet-ui-status-warning, currentColor);
 }
 
 .pet-ai-model-row__actions {
@@ -220,6 +589,8 @@
 .pet-ai-model-test-risk {
   margin: 0;
   max-width: 760px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--pet-ui-border);
 }
 
 @media (max-width: 940px) {
@@ -256,144 +627,7 @@
   }
 }
 
-.pet-ai-first-run {
-  --pet-ai-accent-softer: color-mix(in srgb, var(--pet-ui-accent) 6%, transparent);
-  --pet-ai-accent-border: color-mix(in srgb, var(--pet-ui-accent) 24%, transparent);
-  --pet-ai-accent-border-strong: color-mix(in srgb, var(--pet-ui-accent) 36%, transparent);
-  display: grid;
-  gap: 18px;
-  margin-bottom: 22px;
-  padding: 22px;
-  border: 1px solid var(--pet-ai-accent-border);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--pet-ai-accent-softer) 72%, var(--pet-ui-surface) 28%);
-}
-
-.pet-ai-first-run__heading {
-  display: grid;
-  gap: 7px;
-  max-width: 620px;
-}
-
-.pet-ai-first-run__heading h2,
-.pet-ai-first-run__heading p {
-  margin: 0;
-}
-
-.pet-ai-first-run__heading h2 {
-  font-size: 22px;
-}
-
-.pet-ai-first-run__heading > p:last-child,
-.pet-ai-first-run__footer {
-  color: var(--pet-ui-content-secondary);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.pet-ai-first-run__recommendation {
-  padding: 9px 11px;
-  border-left: 3px solid var(--pet-ai-accent-border-strong);
-  background: var(--pet-ai-accent-softer);
-  color: var(--pet-ui-text-muted);
-}
-
-.pet-ai-first-run__choices {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.pet-ai-first-run__choice {
-  display: grid;
-  gap: 7px;
-  min-height: 92px;
-  padding: 14px 15px;
-  border: 1px solid var(--pet-ui-border);
-  border-radius: 8px;
-  background: var(--pet-ui-surface);
-  color: var(--pet-ui-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-button.pet-ai-first-run__choice:hover,
-button.pet-ai-first-run__choice:focus-visible {
-  border-color: var(--pet-ui-border-strong);
-  background: var(--pet-ui-surface-strong);
-}
-
-.pet-ai-first-run__choice strong {
-  font-size: 14px;
-}
-
-.pet-ai-first-run__choice span {
-  color: var(--pet-ui-content-secondary);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.pet-ai-first-run__choice--local {
-  cursor: default;
-}
-
-.pet-ai-first-run__local-actions,
-.pet-ai-first-run__actions,
-.pet-ai-first-run__footer {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-/* ZP-2026-0097.3：本地模型入口改用共享 pill-action，页面只保留 28/4 9/12 尺寸上下文。 */
-.pet-ai-first-run__local-actions .pet-ui-pill-action {
-  --pet-ui-pill-action-min-height: 28px;
-  --pet-ui-pill-action-padding: 4px 9px;
-  --pet-ui-pill-action-font-size: 12px;
-}
-
-.pet-ai-first-run__footer {
-  justify-content: space-between;
-  padding-top: 2px;
-}
-
-@media (max-width: 680px) {
-  .pet-ai-first-run {
-    padding: 16px;
-  }
-
-  .pet-ai-first-run__choices {
-    grid-template-columns: 1fr;
-  }
-
-  .pet-ai-first-run__footer {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-}
-
-.pet-ai-settings-nav button {
-  padding: 8px 0 10px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--pet-ui-text-muted);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.pet-ai-settings-nav button[aria-current="page"] {
-  color: var(--pet-ui-accent-hover);
-  border-bottom-color: var(--pet-ui-accent);
-  font-weight: 600;
-}
-
-.pet-ai-settings-nav button:focus-visible,
-.pet-ai-service-preset-card:focus-visible,
-button.pet-ai-first-run__choice:focus-visible {
+.pet-ai-service-preset-card:focus-visible {
   outline: var(--pet-ui-focus-outline);
   outline-offset: 2px;
 }
@@ -555,26 +789,39 @@ button.pet-ai-first-run__choice:focus-visible {
   color: var(--pet-ui-danger);
 }
 
+/* ZP-2026-0129：连接卡上的三态认证状态行，与测试状态行共用排版与截断。 */
+.pet-ai-config-card__auth-status {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pet-ai-config-card__auth-status[data-ai-auth-status="configured"] {
+  color: var(--pet-ui-accent-hover);
+}
+
+.pet-ai-config-card__auth-status[data-ai-auth-status="missing"],
+.pet-ai-config-card__auth-status[data-ai-auth-status="unavailable"] {
+  color: var(--pet-ui-danger);
+}
+
 .pet-ai-config-card__actions > .pet-console-button {
   white-space: nowrap;
 }
 
 .pet-ai-advanced-section {
   display: grid;
-  gap: 10px;
   min-width: 0;
 }
 
-.pet-ai-advanced-section h3 {
-  margin: 0;
-  color: var(--pet-ui-text-muted);
-  font-size: 12px;
-  font-weight: 500;
+.pet-ai-advanced-setting-row {
+  --pet-ui-settings-row-padding: 12px 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.8fr);
 }
-
-/* 设置行外壳（两列 grid / padding / 边界 / 圆角 / 底色）由共享
-   pet-ui-settings-row pet-ui-settings-row--standalone 变体承接（ZP-2026-0097.2/.3）；
-   本文件只保留 copy 排版、select 行为与窄窗口列覆盖。 */
 
 .pet-ai-advanced-setting-row__copy {
   min-width: 0;
@@ -622,6 +869,21 @@ button.pet-ai-first-run__choice:focus-visible {
 
 .pet-ai-overview-dialog {
   width: min(420px, calc(100vw - 40px));
+  max-height: min(560px, calc(100vh - 48px));
+  overflow: hidden;
+}
+
+.pet-ai-overview-dialog > .pet-ui-dialog__body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pet-ai-overview-dialog .pet-ui-dialog__copy {
+  min-width: 0;
+}
+
+.pet-ai-overview-dialog > .pet-ui-dialog__header > button {
+  flex-shrink: 0;
 }
 
 /* ZP-2026-0085：删除连接确认框——凭据清理选项与保留原因说明。 */
@@ -657,9 +919,18 @@ button.pet-ai-first-run__choice:focus-visible {
   margin-top: 16px;
 }
 
+/* AI 设置选择确认框：复用小尺寸 pet-ui-dialog，叠在配置表单弹窗（z-index: 42）之上。 */
+.pet-ai-choice-modal {
+  z-index: 44;
+}
+
+.pet-ai-choice-dialog {
+  --pet-ui-dialog-title-font-size: 17px;
+  width: min(420px, calc(100vw - 40px));
+}
+
 .pet-ai-config-credential-clear {
-  justify-self: start;
-  margin-top: 6px;
+  flex: none;
 }
 
 .pet-ai-config-empty p {
@@ -687,6 +958,22 @@ button.pet-ai-first-run__choice:focus-visible {
 .pet-ai-config-form-section {
   display: grid;
   gap: 12px;
+}
+
+/* 折叠分组复用共享 disclosure：summary / body 承接 padding，块自身不再叠加网格与内边距。 */
+details.pet-ai-config-form-section {
+  display: block;
+  --pet-ui-disclosure-summary-padding: 9px 14px;
+  --pet-ui-disclosure-body-padding: 2px 14px 14px;
+  --pet-ui-disclosure-body-gap: 12px;
+}
+
+details.pet-ai-config-form-section > summary {
+  list-style: none;
+}
+
+details.pet-ai-config-form-section > summary::-webkit-details-marker {
+  display: none;
 }
 
 .pet-ai-config-form-section h4 {
@@ -797,10 +1084,49 @@ button.pet-ai-first-run__choice:focus-visible {
   font-weight: 600;
 }
 
+/* 多行控件堆叠的行（密钥、地址编辑、兼容模式）label 顶对齐，并与 34px 首控件中心对齐。 */
+.pet-ai-config-form-row--top {
+  align-items: start;
+}
+
+.pet-ai-config-form-row--top > .pet-ai-config-form-row__label {
+  padding-top: 8px;
+}
+
 .pet-ai-config-form-row__control,
 .pet-ai-config-endpoint-stack {
   display: grid;
   gap: 8px;
+  min-width: 0;
+}
+
+/* 密钥输入与清除按钮同行；地址摘要与修改入口同行，按钮不再拉成全宽。 */
+.pet-ai-config-credential-fields,
+.pet-ai-config-endpoint-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.pet-ai-config-credential-fields > input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.pet-ai-config-credential-fields > .pet-ui-button,
+.pet-ai-config-endpoint-summary > .pet-ui-button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.pet-ai-config-endpoint-summary {
+  justify-content: space-between;
+}
+
+.pet-ai-config-endpoint-summary > small {
+  flex: 1 1 220px;
   min-width: 0;
 }
 
@@ -872,7 +1198,11 @@ button.pet-ai-first-run__choice:focus-visible {
   max-width: 100%;
 }
 
-.pet-ai-config-form-select-menu.is-opening-up .pet-ui-select-menu__list {
+/* 同一窗口内的「测试模型」与页面级模型池筛选共用上翻规则：容器下缘空间不足时，
+   JS（fitSelectMenuWithinContainer）会切换 is-opening-up 并写入列表限高。 */
+.pet-ai-config-form-select-menu.is-opening-up .pet-ui-select-menu__list,
+.pet-ai-config-model-select-menu.is-opening-up .pet-ui-select-menu__list,
+.pet-ai-model-filter-menu.is-opening-up .pet-ui-select-menu__list {
   top: auto;
   bottom: calc(100% + 4px);
 }
@@ -888,8 +1218,21 @@ button.pet-ai-first-run__choice:focus-visible {
 /* ZP-2026-0097.3：字段错误 / footer 说明 / 测试保存状态的色彩与字体
    由 pet-ui-field-feedback(--danger) 承载，页面只保留布局。 */
 .pet-ai-config-test-save-status {
-  max-width: 220px;
+  order: 2;
+  flex-basis: 100%;
   overflow-wrap: anywhere;
+}
+
+/* footer 说明与按钮同行（共享 footer-note 的横向布局），窗口收窄时自然换行；
+   阻塞/错误类摘要保持独占一行，避免与操作抢同一行。 */
+.pet-ai-config-dialog__footer-note {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin: 0;
+}
+
+.pet-ai-config-dialog__footer-note.pet-ui-field-feedback--danger {
+  flex-basis: 100%;
 }
 
 .pet-ai-config-model-entry {
@@ -908,6 +1251,11 @@ button.pet-ai-first-run__choice:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* 目录说明独占一行，不与推荐模型 chip 抢同一 flex 行。 */
+.pet-ai-config-recommended-models > .pet-ai-config-model-catalog-note {
+  flex: 1 1 100%;
 }
 
 .pet-ai-config-recommended-model {
@@ -969,9 +1317,8 @@ button.pet-ai-first-run__choice:focus-visible {
   line-height: 1.3;
 }
 
-.pet-ai-config-discovery__diagnostic {
-  display: grid;
-  gap: 4px;
+.pet-ai-config-discovery__diagnostic > * + * {
+  margin-top: 4px;
 }
 
 /* ZP-2026-0088：批量启用候选与刷新动作并排，窄宽度换行。 */
@@ -1026,18 +1373,38 @@ button.pet-ai-first-run__choice:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.pet-ai-config-manual-models {
-  display: grid;
-  gap: 10px;
-}
-
-.pet-ai-config-manual-models summary {
+/* 「快速添加 / 手动添加」是同级的两条模型添加路径：summary 统一中性样式，
+   内容间距由 __body 普通网格容器承担（details 自身的 grid gap 不能分隔子项）。 */
+.pet-ai-model-sources > summary,
+.pet-ai-config-manual-models > summary {
+  width: fit-content;
+  padding: 8px 0;
   cursor: pointer;
-  color: var(--pet-ui-content-secondary);
+  border-radius: 6px;
+  color: var(--pet-ui-content-primary);
   font-family: var(--pet-ui-font-display);
   font-size: 13px;
   font-weight: 600;
   line-height: 1.35;
+}
+
+.pet-ai-model-sources > summary:hover,
+.pet-ai-config-manual-models > summary:hover {
+  color: var(--pet-ui-accent-hover);
+}
+
+.pet-ai-model-sources > summary:focus-visible,
+.pet-ai-config-manual-models > summary:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
+}
+
+.pet-ai-model-sources__body,
+.pet-ai-config-manual-models__body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding-bottom: 4px;
 }
 
 .pet-ai-config-model-list {
@@ -1110,9 +1477,11 @@ button.pet-ai-first-run__choice:focus-visible {
 }
 
 .pet-ai-config-model-item__advanced {
-  display: grid;
-  gap: 8px;
   margin-top: 4px;
+}
+
+.pet-ai-config-model-item__advanced[open] > * + * {
+  margin-top: 8px;
 }
 
 .pet-ai-config-model-item__advanced summary {
@@ -1127,7 +1496,6 @@ button.pet-ai-first-run__choice:focus-visible {
 
 .pet-ai-config-model-item__advanced .pet-ai-config-mini-field {
   max-width: 360px;
-  padding-top: 8px;
 }
 
 .pet-ai-config-model-box__header {
@@ -1180,21 +1548,13 @@ button.pet-ai-first-run__choice:focus-visible {
   min-width: 0;
 }
 
-.pet-ai-config-form-section--advanced {
-  padding: 12px 14px;
-}
-
-.pet-ai-config-form-section--advanced summary {
-  font-size: 13px;
-}
-
 .pet-ai-config-form-section--advanced p {
   margin: 6px 0 0;
 }
 
 .pet-ai-config-form-row--advanced {
   grid-template-columns: 112px minmax(0, 1fr);
-  padding: 12px 0 0;
+  padding: 0;
   border-bottom: 0;
 }
 
@@ -1220,19 +1580,6 @@ button.pet-ai-first-run__choice:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-
-.pet-ai-model-sources > summary {
-  padding: 10px 0;
-  color: var(--pet-ui-accent-hover);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.pet-ai-model-sources[open] {
-  display: grid;
-  gap: 10px;
-}
-
 
 .pet-ai-config-model-item + .pet-ai-config-model-item {
   border-top: 1px solid var(--pet-ui-border);

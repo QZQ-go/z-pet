@@ -106,7 +106,7 @@ a16z 以 2026-01 的 Similarweb 月访问和 Sensor Tower 移动 MAU 编制的�
 - [聊天上下文投影](../../../../src/chat/pet-chat-ai-message-projection.ts)
 - [消息分支与重新生成](../../../../src/chat/pet-chat-message-rendering.ts)
 - [套组 persona 导入信任边界](../../../../src/state/pet-preferences-suite-package.ts)
-- [自有桌宠聊天框架任务](../../../tasks/doing/ZP-2026-0018-companion-chat-foundation.md)
+- [自有桌宠聊天框架任务](../../../tasks/done/ZP-2026-0018-companion-chat-foundation.md)
 
 ### 当前缺口
 

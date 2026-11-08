@@ -16,7 +16,7 @@ import {
 	createDefaultHatchGenerationTaskRequest,
 	resolveHatchGenerationTaskActions,
 	summarizeHatchGenerationTask,
-	HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
+	HATCH_NEUTRAL_MINIMAL_REQUIRED_APPEARANCE_SLOTS,
 	type HatchGenerationTaskCreateRequest,
 	type HatchGenerationReferenceInput,
 	type HatchGenerationTaskExecutionStage,
@@ -100,7 +100,7 @@ const slotGroups = [
 	},
 	{
 		title: "自由活动",
-		slots: ["rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking"],
+		slots: ["free-activity"],
 	},
 	{
 		title: "交互反馈",
@@ -796,12 +796,13 @@ export async function mountPetLabApp(
 			return;
 		}
 		if (target.closest("[data-lab-install-package]")) {
-			const openedPackage = openedTaskPackage;
-			if (!openedPackage) {
+			const snapshot = currentSnapshot;
+			if (!snapshot) {
 				return;
 			}
 			void runLabPackageInstallAction({
-				openedPackage,
+				taskId: snapshot.taskId,
+				openedPackage: openedTaskPackage,
 				readPreferencesSnapshot,
 				preferencesContext,
 				suitePackageImporter,
@@ -865,7 +866,7 @@ function createDefaultHatchTaskPackageReviewer(): HatchTaskPackageReviewer {
 		openHatchTaskPackageForReview({
 			taskId,
 			context: {
-				requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
+				requiredAppearanceSlots: HATCH_NEUTRAL_MINIMAL_REQUIRED_APPEARANCE_SLOTS,
 			},
 		});
 }
@@ -914,6 +915,7 @@ async function runLabPackageOpenAction({
 }
 
 async function runLabPackageInstallAction({
+	taskId,
 	openedPackage,
 	readPreferencesSnapshot,
 	preferencesContext,
@@ -923,7 +925,8 @@ async function runLabPackageInstallAction({
 	setPending,
 	syncTaskStatus,
 }: {
-	openedPackage: OpenedPetSuitePackageReview;
+	taskId: string;
+	openedPackage: OpenedPetSuitePackageReview | null;
 	readPreferencesSnapshot: () => ReturnType<typeof createDefaultPetPreferences>;
 	preferencesContext: PetLabPreferencesContext;
 	suitePackageImporter: PetSuitePackageImporter;
@@ -932,29 +935,38 @@ async function runLabPackageInstallAction({
 	setPending: (pending: boolean) => void;
 	syncTaskStatus: () => void;
 }): Promise<void> {
-	if (!suitePackageImporter.importOpenedSuitePackage) {
+	if (!suitePackageImporter.installHatchTask) {
 		setMessage({
 			tone: "error",
-			text: "当前环境暂不支持安装已审阅的 Hatch .zpet。",
+			text: "当前环境暂不支持安装已生成的桌宠包。",
 		});
 		syncTaskStatus();
 		return;
 	}
 
+	// One app-owned job: the same service the console and chat submit to, so the
+	// lab never commits a second copy of the suite.
 	setMessage({ tone: "info", text: "正在安装为本机桌宠套组…" });
 	setPending(true);
 	try {
-		const result = await suitePackageImporter.importOpenedSuitePackage(
+		const result = await suitePackageImporter.installHatchTask(
 			readPreferencesSnapshot(),
-			openedPackage,
+			taskId,
 			{
 				refreshPreferences: async () => {
 					await preferencesContext.repositoryService.reload();
 					return readPreferencesSnapshot();
 				},
-				requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
+					requiredAppearanceSlots: HATCH_NEUTRAL_MINIMAL_REQUIRED_APPEARANCE_SLOTS,
 			},
 		);
+		if (result.status === "pending") {
+			setMessage({
+				tone: "info",
+				text: "已提交安装，应用正在后台处理；可回到套组库查看进度。",
+			});
+			return;
+		}
 		if (result.status === "failed") {
 			setMessage({
 				tone: "error",
@@ -966,10 +978,9 @@ async function runLabPackageInstallAction({
 			setMessage(null);
 			return;
 		}
-		await preferencesContext.operations.replacePreferences(result.preferences);
 		setMessage({
 			tone: "success",
-			text: `已安装 ${result.summary?.suiteName ?? openedPackage.summary.suiteName}，可回到控制台继续编辑。`,
+			text: `已安装 ${result.summary?.suiteName ?? openedPackage?.summary.suiteName ?? "新桌宠套组"}，可回到控制台继续编辑。`,
 		});
 		onInstalled();
 	} catch {

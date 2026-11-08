@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	createAiAttachmentReferenceParts,
 	createAiImageParts,
 	createAiMessage,
 	createAiMessagesFromSession,
@@ -8,8 +9,8 @@ import {
 	summarizeAiRequestAssembly,
 } from "./pet-chat-ai-message-projection";
 import type { ConversationMessageAttachment } from "./conversation-store";
+import type { AiChatMessage } from "../ai/ai-gateway";
 import type { PetChatSession } from "./pet-chat-session-state";
-import { toAiTextOnlyChatMessages } from "../ai/ai-gateway";
 
 function createImageAttachment(input: Partial<ConversationMessageAttachment> = {}): ConversationMessageAttachment {
 	return {
@@ -165,6 +166,7 @@ describe("pet-chat-ai-message-projection", () => {
 		])).toEqual({
 				visibleMessageCount: 2,
 				contextCharCount: 36,
+			budgetScope: "frontend-initial-request",
 			userImagePartCount: 1,
 			imageMediaTypes: ["image/png"],
 			imageSizeBytes: [99],
@@ -172,9 +174,71 @@ describe("pet-chat-ai-message-projection", () => {
 			imageHasDataUrl: [true],
 		});
 	});
+
+	it("projects attachments as controlled references for text-only chat routes (ZP-2026-0159 D)", () => {
+		const message = {
+			id: "message-2",
+			role: "user" as const,
+			text: "这张图里是什么",
+			includeInAiHistory: true,
+			createdAt: 2,
+			attachments: [
+				createImageAttachment({ id: "attach-a", displayName: "截图.png", width: 800, height: 600 }),
+				createImageAttachment({ id: "attach-b", displayName: "照片.jpg", messageId: "message-2" }),
+			],
+		};
+		const projected = createAiMessage(message, true, "reference") as AiChatMessage;
+		// No pixel part ever leaves the WebView on a text-only route.
+		expect(projected.parts?.some((part) => part.type === "image")).toBe(false);
+		expect(projected.content).toContain("zpet-attachment:session-1/attach-a");
+		expect(projected.content).toContain("analyze_image");
+		const reference = projected.parts?.find((part): part is { type: "text"; text: string } => part.type === "text" && part.text.includes("zpet-attachment:session-1/attach-a"));
+		expect(reference).toBeTruthy();
+		expect(reference?.text).toContain("截图.png（800x600）");
+		expect(reference?.text).toContain("[图片附件 照片.jpg（unknown）: zpet-attachment:session-1/attach-b]");
+		expect(reference?.text).toContain("analyze_image");
+		const storedOnly = createAiMessage({
+			...message,
+			attachments: message.attachments.map((attachment) => ({ ...attachment, aiDataUrl: undefined })),
+		}, true, "reference") as AiChatMessage;
+		expect(storedOnly.content).toContain("zpet-attachment:session-1/attach-a");
+		expect(storedOnly.parts?.some((part) => part.type === "text" && part.text.includes("zpet-attachment:session-1/attach-a"))).toBe(true);
+		expect(storedOnly.parts?.some((part) => part.type === "image")).toBe(false);
+		// The pixel projection stays the default for vision-capable routes.
+		const pixelProjected = createAiMessage(message, true);
+		expect((pixelProjected as AiChatMessage).parts?.some((part) => part.type === "image")).toBe(true);
+		// Attachments without identity never produce references.
+		expect(createAiAttachmentReferenceParts([{ ...createImageAttachment(), sessionId: "" }])).toEqual([]);
+	});
 });
 
 describe('AI context budget', () => {
+  it('only reports reduction beyond the character and message boundaries', () => {
+    const messages = [{ role: 'assistant' as const, content: 'abc' }, { role: 'user' as const, content: 'def' }];
+    expect(assembleAiContextMessages(messages, { maxChars: 6, maxMessages: 2 }).contextBudget).toBe('full');
+    expect(assembleAiContextMessages(messages, { maxChars: 5, maxMessages: 2, summaryMaxChars: 0 }).contextBudget).toBe('trimmed');
+    expect(assembleAiContextMessages(messages, { maxChars: 6, maxMessages: 1 }).contextBudget).toBe('trimmed');
+    expect(assembleAiContextMessages([], { maxChars: 0 }).contextBudget).toBe('full');
+  });
+
+  it('reports summaries even when their bounded prefix is shorter than the summary header', () => {
+    const result = assembleAiContextMessages([
+      { role: 'assistant', content: 'a'.repeat(100) },
+      { role: 'user', content: 'current' },
+    ], { maxChars: 50, summaryMaxChars: 10 });
+    expect(result.contextBudget).toBe('summarized');
+    expect(result.messages[result.messages.length - 1]?.content).toBe('current');
+  });
+
+  it('includes current image parts in the reduction signal without changing their projection', () => {
+    const current = createAiMessage({ id: 'current', role: 'user', text: '看图', includeInAiHistory: true, createdAt: 1, attachments: [createImageAttachment()] }, true);
+    const messages = [{ role: 'assistant' as const, content: 'a'.repeat(30) }, current];
+    expect(assembleAiContextMessages(messages, { maxChars: 64, summaryMaxChars: 0 }).contextBudget).toBe('full');
+    const reduced = assembleAiContextMessages(messages, { maxChars: 63, summaryMaxChars: 0 });
+    expect(reduced.contextBudget).toBe('trimmed');
+    expect(reduced.messages).toEqual([current]);
+    expect(reduced.messages[0]).toBe(current);
+  });
   it('keeps the newest messages within the count budget and preserves the current turn', () => {
     const messages = Array.from({ length: 50 }, (_, index) => ({
       id: `message-${index + 1}`,
@@ -204,30 +268,66 @@ describe('AI context budget', () => {
     });
 
     expect(result.summaryIncluded).toBe(true);
+    expect(result.contextBudget).toBe('summarized');
     expect(result.messages[result.messages.length - 1]).toEqual({ role: 'user', content: '当前问题需要保留' });
     expect(result.totalCharCount).toBeLessThanOrEqual(80);
     expect(result.summaryCharCount).toBeLessThanOrEqual(50);
     expect(result.messages.some((message) => getAiMessageSize(message) === result.summaryCharCount)).toBe(true);
   });
 
-  it('counts a preserved system prompt in the same total budget and truncates an oversized current turn', () => {
-    const result = assembleAiContextMessages([
-      { role: 'system', content: 'persona '.repeat(20) },
-      { role: 'user', content: 'x'.repeat(90) },
-    ], {
+  it('reports over-limit instead of slicing a required block or the current turn', () => {
+    const persona = { role: 'system' as const, content: 'persona '.repeat(20) };
+    const current = { role: 'user' as const, content: 'x'.repeat(90) };
+    const result = assembleAiContextMessages([persona, current], {
       maxChars: 120,
       maxMessages: 4,
       preserveMessageIndices: [0],
     });
 
-    expect(result.totalCharCount).toBeLessThanOrEqual(120);
-    expect(result.messages[0]?.role).toBe('system');
-    expect(result.messages[result.messages.length - 1]?.role).toBe('user');
-    expect(result.messages[result.messages.length - 1]?.content).toMatch(/^x+$/);
-    expect(result.messages[result.messages.length - 1]?.content).toHaveLength(30);
+    expect(result.overLimit).toBe(true);
+    expect(result.contextBudget).toBe('over-limit');
+    // A request that cannot carry its rules and question whole is refused; the
+    // user's question is never rewritten by a silent character slice.
+    expect(result.messages[0]).toBe(persona);
+    expect(result.messages[result.messages.length - 1]).toBe(current);
   });
 
-  it('keeps truncated text parts and text-only fallback content within the same budget', () => {
+  it('keeps required and optional blocks whole, and lets recent history outrank optional blocks', () => {
+    const persona = { role: 'system' as const, content: 'persona-block' };
+    const lore = { role: 'system' as const, content: 'lore-block' };
+    const metadata = { role: 'system' as const, content: 'metadata-block' };
+    const history = { role: 'assistant' as const, content: 'older'.repeat(10) };
+    const current = { role: 'user' as const, content: 'current' };
+
+    const roomy = assembleAiContextMessages([persona, lore, metadata, history, current], {
+      maxChars: 120,
+      maxMessages: 6,
+      preserveMessageIndices: [0],
+      optionalMessageIndices: [1, 2],
+    });
+    expect(roomy.contextBudget).toBe('full');
+    expect(roomy.overLimit).toBe(false);
+    expect(roomy.optionalIncludedCount).toBe(2);
+    expect(roomy.messages).toEqual([persona, lore, metadata, history, current]);
+
+    // The same blocks under pressure: history wins the room, optional blocks are
+    // dropped whole (never sliced) and the notice reports the reduction.
+    const tight = assembleAiContextMessages([persona, lore, metadata, history, current], {
+      maxChars: 40,
+      maxMessages: 6,
+      preserveMessageIndices: [0],
+      optionalMessageIndices: [1, 2],
+    });
+    expect(tight.overLimit).toBe(false);
+    expect(tight.optionalIncludedCount).toBe(0);
+    expect(tight.contextBudget).toBe('summarized');
+    expect(tight.messages).toContain(persona);
+    expect(tight.messages).toContain(current);
+    expect(tight.messages).not.toContain(lore);
+    expect(tight.messages).not.toContain(metadata);
+  });
+
+  it('refuses an oversized single turn instead of trimming its text parts', () => {
     const result = assembleAiContextMessages([{
       role: 'user',
       content: '原始全文'.repeat(100),
@@ -239,8 +339,10 @@ describe('AI context budget', () => {
       ],
     }], { maxChars: 50, currentMessageIndex: 0 });
 
-    const textOnly = toAiTextOnlyChatMessages(result.messages);
-    expect(result.totalCharCount).toBeLessThanOrEqual(50);
-    expect(textOnly[0]?.content.length).toBeLessThanOrEqual(50);
+    expect(result.overLimit).toBe(true);
+    expect(result.messages).toHaveLength(1);
+    // Text parts and the text-only fallback stay identical to the input.
+    expect(result.messages[0]?.content).toBe('原始全文'.repeat(100));
+    expect(result.totalCharCount).toBe(getAiMessageSize(result.messages[0]!));
   });
 });

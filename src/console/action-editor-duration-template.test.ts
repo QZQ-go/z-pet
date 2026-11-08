@@ -125,7 +125,7 @@ describe("action-editor-duration-template", () => {
 			Array.from(actionTemplateSelect.options).map((option) =>
 				option.textContent?.trim(),
 			),
-		).toEqual(expect.arrayContaining(["强力回弹歪头", "静息", "强力回弹歪头"]));
+		).toEqual(expect.arrayContaining(["强力回弹", "静息", "强力回弹"]));
 
 		durationInput.value = "6500";
 		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
@@ -135,7 +135,7 @@ describe("action-editor-duration-template", () => {
 
 		await flushMicrotasks(12);
 		expect(
-			readSandboxPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
+			readSandboxPreferences(storage).actionEditorActionGroupSettings["free-activity"],
 		).toEqual({
 			durationMs: 6500,
 			selectedAppliedActionId: "expression-angry-pop",
@@ -148,12 +148,12 @@ describe("action-editor-duration-template", () => {
 		).toBeNull();
 		expect(toastControllerShowMock).toHaveBeenNthCalledWith(1, {
 			title: "停留时长已保存",
-			message: "手机动作组 · 6.5s",
+			message: "玩手机 · 6.5s",
 			tone: "success",
 		});
 		expect(toastControllerShowMock).toHaveBeenNthCalledWith(2, {
 			title: "动作模板已保存",
-			message: "强力回弹歪头",
+			message: "强力回弹",
 			tone: "success",
 		});
 	});
@@ -187,7 +187,7 @@ describe("action-editor-duration-template", () => {
 		expect(toastControllerShowMock).toHaveBeenCalledTimes(1);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "停留时长已保存",
-			message: "手机动作组 · 6.5s",
+			message: "玩手机 · 6.5s",
 			tone: "success",
 		});
 	});
@@ -226,14 +226,14 @@ describe("action-editor-duration-template", () => {
 		expect(durationInput.value).toBe("2000");
 		await flushMicrotasks(12);
 		expect(
-			readSandboxPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
+			readSandboxPreferences(storage).actionEditorActionGroupSettings["free-activity"],
 		).toEqual({
 			durationMs: 2000,
 			selectedAppliedActionId: "expression-angry-pop",
 		});
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "停留时长已修正",
-			message: "手机动作组 · 2s",
+			message: "玩手机 · 2s",
 			tone: "success",
 		});
 	});
@@ -267,8 +267,8 @@ describe("action-editor-duration-template", () => {
 		expect(restPhoneCard.textContent).not.toContain("当前没有可选动作");
 		expect(
 			Array.from(select.options).map((option) => option.textContent?.trim()),
-		).toEqual(expect.arrayContaining(["强力回弹歪头", "静息", "强力回弹歪头"]));
-		expect(select.selectedOptions[0]?.textContent?.trim()).toBe("强力回弹歪头");
+		).toEqual(expect.arrayContaining(["强力回弹", "静息", "强力回弹"]));
+		expect(select.selectedOptions[0]?.textContent?.trim()).toBe("强力回弹");
 		expect(select.disabled).toBe(false);
 	});
 
@@ -296,7 +296,7 @@ describe("action-editor-duration-template", () => {
 			Array.from(select?.options ?? []).map((option) =>
 				option.textContent?.trim(),
 			),
-		).toEqual(expect.arrayContaining(["轻轻歪头", "强力回弹歪头", "静息"]));
+		).toEqual(expect.arrayContaining(["轻轻歪头", "强力回弹", "静息"]));
 
 		if (!select) {
 			throw new Error("Expected feedback-shy select to mount");
@@ -343,13 +343,13 @@ describe("action-editor-duration-template", () => {
 					summary: {
 						availableAppliedActions: [
 							{ id: "smug-tilt", label: "轻轻歪头" },
-							{ id: "expression-angry-pop", label: "强力回弹歪头" },
+							{ id: "expression-angry-pop", label: "强力回弹" },
 						],
 						defaultAppliedActionId: "smug-tilt",
 						selectedAppliedActionId: "smug-tilt",
 						previewAppliedActionId: "smug-tilt",
 						selectedAppliedActionLabel: "轻轻歪头",
-						runtimeActionLabels: ["轻轻歪头", "强力回弹歪头"],
+						runtimeActionLabels: ["轻轻歪头", "强力回弹"],
 						runtimeActionSummary: "当前模板：轻轻歪头",
 						canSwitchAction: true,
 						selectedTemplatePlaybackType: "loop",
@@ -397,6 +397,72 @@ describe("action-editor-duration-template", () => {
 		expect(actionCard.textContent).toContain("missing-action");
 		expect(actionCard.textContent).toContain("feedback-shy");
 		expect(actionCard.textContent).toContain("轻轻歪头");
+	});
+
+	it.each([
+		["notice-pop", "feedback-head-pat"],
+		["double-take", "feedback-phone-call"],
+	] as const)("round-trips retired template %s while editing %s duration", async (retiredId, actionGroupId) => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {
+				[actionGroupId]: {
+					durationMs: 7000,
+					selectedAppliedActionId: retiredId,
+				},
+			},
+			dividerPercent: 50,
+		});
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		const detail = openActionGroupDetail(root, actionGroupId);
+		const durationInput = detail.querySelector<HTMLInputElement>(
+			`[data-action-editor-duration="${actionGroupId}"]`,
+		);
+		const actionTemplateSelect = detail.querySelector<HTMLSelectElement>(
+			`[data-action-editor-action-template="${actionGroupId}"]`,
+		);
+		const unavailableOption = detail.querySelector<HTMLOptionElement>(
+			"[data-action-editor-unavailable-template]",
+		);
+
+		if (!durationInput || !actionTemplateSelect || !unavailableOption) {
+			throw new Error(`Expected ${actionGroupId} stale-template controls to mount`);
+		}
+
+		expect(actionTemplateSelect.value).toBe(retiredId);
+		expect(unavailableOption.value).toBe(retiredId);
+		expect(unavailableOption.disabled).toBe(true);
+		expect(unavailableOption.textContent?.trim()).toBe(`不可用：${retiredId}`);
+
+		durationInput.value = "7500";
+		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
+		durationInput.dispatchEvent(new Event("change", { bubbles: true }));
+		await flushMicrotasks(12);
+
+		expect(readSandboxPreferences(storage).actionEditorActionGroupSettings[actionGroupId]).toEqual({
+			durationMs: 7500,
+			selectedAppliedActionId: retiredId,
+		});
+
+		actionTemplateSelect.value = "expression-pop";
+		actionTemplateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		await flushMicrotasks(12);
+
+		expect(readSandboxPreferences(storage).actionEditorActionGroupSettings[actionGroupId]).toEqual({
+			durationMs: 7500,
+			selectedAppliedActionId: "expression-pop",
+		});
 	});
 
 
@@ -547,7 +613,7 @@ describe("action-editor-duration-template", () => {
 		expect(select.disabled).toBe(false);
 		expect(
 			Array.from(select.options).map((option) => option.textContent?.trim()),
-		).toEqual(expect.arrayContaining(["轻轻歪头", "强力回弹歪头", "静息"]));
+		).toEqual(expect.arrayContaining(["轻轻歪头", "强力回弹", "静息"]));
 	});
 
 
@@ -628,14 +694,14 @@ describe("action-editor-duration-template", () => {
 					summary: {
 						availableAppliedActions: [
 							{ id: "smug-tilt", label: "轻轻歪头" },
-							{ id: "expression-angry-pop", label: "强力回弹歪头" },
+							{ id: "expression-angry-pop", label: "强力回弹" },
 						],
 						defaultAppliedActionId: "smug-tilt",
 						selectedAppliedActionId: "expression-angry-pop",
 						previewAppliedActionId: "expression-angry-pop",
-						selectedAppliedActionLabel: "强力回弹歪头",
-						runtimeActionLabels: ["轻轻歪头", "强力回弹歪头"],
-						runtimeActionSummary: "当前动作：强力回弹歪头",
+						selectedAppliedActionLabel: "强力回弹",
+						runtimeActionLabels: ["轻轻歪头", "强力回弹"],
+						runtimeActionSummary: "当前动作：强力回弹",
 						canSwitchAction: true,
 						selectedTemplatePlaybackType: "once",
 						selectedTemplatePlaybackLabel: "单次播放",

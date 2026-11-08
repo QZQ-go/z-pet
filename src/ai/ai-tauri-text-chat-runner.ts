@@ -25,7 +25,7 @@ import {
 } from "./ai-connection-diagnostic"
 import { resolveAiModelRoute } from "./ai-model-routing"
 import { isAiPetActionToolCallRuntimeEnabled } from "./ai-pet-action-tool-call-policy"
-import { createDefaultAiSdkTextStreamRunner } from "./ai-sdk-text-stream-runner"
+import type { AiImageAnalysisRouteSnapshot } from "./ai-gateway"
 
 export const AI_TAURI_TEXT_CHAT_COMMAND = "ai_complete_text_chat"
 export const AI_TAURI_STREAM_TEXT_CHAT_COMMAND = "ai_stream_text_chat"
@@ -36,18 +36,32 @@ export type AiTauriTextChatInvoker = (command: string, args?: Record<string, unk
 export type CreateTauriAiTextStreamRunnerInput = {
   invoke?: AiTauriTextChatInvoker
   streamInvoke?: AiTauriTextChatInvoker
-  fallbackRunner?: AiTextStreamRunner
 }
 
 type TauriTextChatCommandArgs = {
   suiteId?: string
   providerId: AiTextStreamRequest["providerId"]
+  servicePresetId?: AiTextStreamRequest["servicePresetId"]
   modelId: string
   apiFormat?: AiTextStreamRequest["apiFormat"]
   credentialRef?: AiTextStreamRequest["credentialRef"]
   credentialPolicy?: AiTextStreamRequest["credentialPolicy"]
   baseUrl?: string
   enablePetActionTools: boolean
+  // ZP-2026-0159 B: only explicit vision metadata (never model-name guesses)
+  // lets the host declare the image tools to the assistant worker.
+  modelSupportsImages: boolean
+  // ZP-2026-0159 C: frozen snapshot of the image-understanding purpose for
+  // delegated analyze_image sub-requests; omitted when unconfigured.
+  imageAnalysis?: {
+    providerId: AiImageAnalysisRouteSnapshot["providerId"]
+    modelId: string
+    apiFormat?: AiImageAnalysisRouteSnapshot["apiFormat"]
+    baseUrl?: string
+    credentialRef?: AiImageAnalysisRouteSnapshot["credentialRef"]
+    credentialPolicy?: AiImageAnalysisRouteSnapshot["credentialPolicy"]
+    servicePresetId?: AiImageAnalysisRouteSnapshot["servicePresetId"]
+  }
   messages: AiTextStreamRequest["messages"]
 }
 
@@ -224,6 +238,7 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
 
   return {
     providerId: request.providerId,
+    ...(request.servicePresetId ? { servicePresetId: request.servicePresetId } : {}),
     modelId: route.modelId,
     ...(request.suiteId ? { suiteId: request.suiteId } : {}),
     apiFormat: request.apiFormat || request.model?.apiFormat ? route.apiFormat : undefined,
@@ -231,6 +246,18 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     credentialPolicy: request.credentialPolicy,
     baseUrl: request.baseURL,
     enablePetActionTools: !request.disablePetActionTools && isAiPetActionToolCallRuntimeEnabled(route),
+    modelSupportsImages: route.vision,
+    ...(request.imageAnalysisRoute ? {
+      imageAnalysis: {
+        providerId: request.imageAnalysisRoute.providerId,
+        modelId: request.imageAnalysisRoute.modelId,
+        ...(request.imageAnalysisRoute.apiFormat ? { apiFormat: request.imageAnalysisRoute.apiFormat } : {}),
+        ...(request.imageAnalysisRoute.baseURL ? { baseUrl: request.imageAnalysisRoute.baseURL } : {}),
+        ...(request.imageAnalysisRoute.credentialRef ? { credentialRef: request.imageAnalysisRoute.credentialRef } : {}),
+        ...(request.imageAnalysisRoute.credentialPolicy ? { credentialPolicy: request.imageAnalysisRoute.credentialPolicy } : {}),
+        ...(request.imageAnalysisRoute.servicePresetId ? { servicePresetId: request.imageAnalysisRoute.servicePresetId } : {}),
+      },
+    } : {}),
     messages: request.messages,
   }
 }
@@ -470,7 +497,6 @@ export function createTauriAiTextStreamRunner(
 ): AiTextStreamRunner {
   const invoke = input.invoke ?? ((command, args) => tauriInvoke(command, args))
   const streamInvoke = input.streamInvoke ?? (input.invoke ? undefined : ((command, args) => tauriInvoke(command, args)))
-  const fallbackRunner = input.fallbackRunner ?? createDefaultAiSdkTextStreamRunner()
 
   const runner: AiTextStreamRunner = async function* runTauriTextStream(request) {
     const route = resolveAiModelRoute({
@@ -479,11 +505,6 @@ export function createTauriAiTextStreamRunner(
       apiFormat: request.apiFormat,
       model: request.model,
     })
-
-    if (!route.usesNativeCredentialBoundary) {
-      yield* fallbackRunner(request)
-      return
-    }
 
     // A retry of the same message is a new task and must not inherit its grants.
     const requestId = streamInvoke ? `chat-${crypto.randomUUID()}` : undefined

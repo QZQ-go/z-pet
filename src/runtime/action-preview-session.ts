@@ -75,7 +75,7 @@ export interface ActionPreviewSessionOptions<TRequest extends ActionPreviewReque
 	 * material / template previews (动作模板展览页 Phase B): hosts may substitute
 	 * an in-memory group while the current suite has no configured material.
 	 * The replacement is dispatched to the isolated runtime only and restored on
-	 * stop, failure, replay and destroy; it never writes the host projection,
+	 * idle fallback, stop, failure, replay and destroy; it never writes the host projection,
 	 * preferences or suite state.
 	 */
 	resolveActionGroup?: (request: TRequest, actionGroup: PetRuntimeActionGroup) => PetRuntimeActionGroup | undefined;
@@ -144,7 +144,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		return compiled ? [{ ...compiled, ...group }] : [];
 	});
 	const previewFreeActivityActionGroups = previewActionGroups.filter(
-		(group) => group.slot === 'rest-phone' || group.slot === 'rest-tiptoe' || group.slot === 'rest-popsicle' || group.slot === 'rest-looking',
+		(group) => group.summary.stateGroupId === 'free-activity',
 	);
 	const idleSrc = imageManager.resolveSnapshot('idle').src;
 	host.innerHTML = renderPetSubjectStage({
@@ -201,6 +201,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		if (!mounted || disposed || state.phase === 'error') return;
 		if (currentProjection?.visualSlot === 'idle') {
 			stopLoopPresence();
+			restorePreviewActionGroups();
 			state = { ...state, phase: 'idle', request: null };
 			emit();
 			const next = pendingRequest;
@@ -256,16 +257,27 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 
 	function applyPreviewActionGroups(group: PetRuntimeActionGroup): void {
 		previewActionGroupsOverridden = true;
+		const actionGroups = previewActionGroups.map((candidate) => candidate.id === group.id ? group : candidate);
 		void runtime.dispatch({
 			type: 'update-action-groups',
-			actionGroups: previewActionGroups.map((candidate) => candidate.id === group.id ? group : candidate),
+			actionGroups,
 		});
+		if (group.summary.stateGroupId === 'free-activity') {
+			void runtime.dispatch({
+				type: 'update-free-activity-action-groups',
+				freeActivityActionGroups: actionGroups.filter((candidate) => candidate.summary.stateGroupId === 'free-activity'),
+			});
+		}
 	}
 
 	function restorePreviewActionGroups(): void {
 		if (!previewActionGroupsOverridden) return;
 		previewActionGroupsOverridden = false;
 		void runtime.dispatch({ type: 'update-action-groups', actionGroups: previewActionGroups });
+		void runtime.dispatch({
+			type: 'update-free-activity-action-groups',
+			freeActivityActionGroups: previewFreeActivityActionGroups,
+		});
 	}
 
 	function fail(message: string): void {
@@ -279,18 +291,26 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 	}
 
 	function start(request: TRequest): void {
-		const projectedGroup = previewActionGroups.find((candidate) => candidate.id === request.actionGroupId);
-		if (!projectedGroup || !isRequestPlayable(request, projectedGroup)) {
-			fail(messages.unavailable);
-			return;
-		}
 		const generation = ++requestGeneration;
 		stopLoopPresence();
 		restorePreviewActionGroups();
+		const projectedGroup = previewActionGroups.find((candidate) => candidate.id === request.actionGroupId);
 		// The resolver seam may substitute an in-memory group (for example a
 		// catalog sample asset) when the projected pool has no material, so
 		// material sufficiency is judged on the resolved group.
-		const group = resolveActionGroup?.(request, projectedGroup) ?? projectedGroup;
+		let group: PetRuntimeActionGroup;
+		try {
+			if (!projectedGroup || !isRequestPlayable(request, projectedGroup)) {
+				fail(messages.unavailable);
+				return;
+			}
+			group = resolveActionGroup?.(request, projectedGroup) ?? projectedGroup;
+		} catch {
+			// A page resolver can fail while its material selection is changing.
+			// Keep the session recoverable and leave no previous group override.
+			fail(messages.dispatchFailed);
+			return;
+		}
 		// Idle is a fallback anchor driven by the base idle animation. The
 		// orchestrator deliberately has no idle applied action to preview.
 		if (group.slot === 'idle') {

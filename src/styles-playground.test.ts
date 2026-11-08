@@ -21,6 +21,16 @@ describe('playground styles contract', () => {
 		expect(playgroundStyles).toMatch(/@media\s*\(max-width:\s*1120px\)\s*{[\s\S]*?\.pet-playground-shell\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);/);
 	});
 
+	it('keeps the blueprint workspace fitted to the review stage', () => {
+		expectRuleContains('.pet-playground-stage:has(> .pet-action-workflow)', [
+			/grid-template-rows:\s*minmax\(0,\s*1fr\);/,
+		]);
+		expectRuleContains('.pet-playground-stage > .pet-action-workflow', [
+			/align-self:\s*stretch;/,
+			/min-height:\s*0;/,
+		]);
+	});
+
 	it('keeps standalone workspaces clear of navigation and titlebar controls', () => {
 		expectRuleContains('.pet-playground-shell[data-playground-frame="standalone"] .pet-playground-nav', [
 			/display:\s*none;/,

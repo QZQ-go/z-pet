@@ -363,7 +363,7 @@ describe('createPetPreferencesService', () => {
       reason: 'Error',
       payload: {
         suiteCount: 1,
-        galleryItemCount: 18,
+        galleryItemCount: 15,
       },
     });
   });
@@ -460,7 +460,7 @@ describe('createPetPreferencesService', () => {
 			{
 				id: 'user-rest-1',
 				stateGroupId: 'free-activity' as const,
-				visualSlot: 'rest-phone' as const,
+				visualSlot: 'free-activity' as const,
 				imageSrc: 'data:image/png;base64,user-rest-1',
 				durationMs: 6400,
 				selectedAppliedActionId: null,
@@ -468,7 +468,7 @@ describe('createPetPreferencesService', () => {
 			{
 				id: 'user-rest-2',
 				stateGroupId: 'free-activity' as const,
-				visualSlot: 'rest-tiptoe' as const,
+				visualSlot: 'free-activity' as const,
 				durationMs: 5200,
 				selectedAppliedActionId: 'expression-pop',
 			},
@@ -501,7 +501,7 @@ describe('createPetPreferencesService', () => {
 			{
 				id: 'user-rest-1',
 				stateGroupId: 'free-activity' as const,
-				visualSlot: 'rest-phone' as const,
+				visualSlot: 'free-activity' as const,
 				durationMs: 6400,
 				selectedAppliedActionId: null,
 			},
@@ -573,7 +573,7 @@ describe('createPetPreferencesService', () => {
 			{
 				id: 'user-rest-1',
 				stateGroupId: 'free-activity' as const,
-				visualSlot: 'rest-phone' as const,
+				visualSlot: 'free-activity' as const,
 				assetRef: { type: 'user' as const, assetId: 'user:upload/rest-phone' },
 				imageSrc: 'asset://local/uploads/rest-phone.webp',
 				durationMs: 6400,
@@ -609,7 +609,7 @@ describe('createPetPreferencesService', () => {
 			{
 				id: 'user-rest-1',
 				stateGroupId: 'free-activity',
-				visualSlot: 'rest-phone',
+				visualSlot: 'free-activity',
 				imageSrc: 'data:image/png;base64,legacy-only',
 				durationMs: 6400,
 				selectedAppliedActionId: null,
@@ -730,6 +730,55 @@ describe('createPetPreferencesService', () => {
     expect(updated.suiteLibrary.suites.find((suite) => suite.id === before.suiteLibrary.activeSuiteId)?.galleryItems)
       .toEqual(updated.galleryItems);
   });
+
+	it('prepends uploaded gallery items while preserving their batch order', () => {
+		const service = createPetPreferencesService({ storage: createStorageStub() });
+		service.createSuite('Upload target');
+		const suiteId = service.getSnapshot().suiteLibrary.activeSuiteId;
+		service.appendSuiteGalleryItems(suiteId, [{
+			id: 'existing-upload',
+			name: 'Existing image',
+			originalImageName: 'existing.png',
+			userImageName: '',
+			src: 'data:image/png;base64,existing',
+		}]);
+		const beforeDuplicate = service.getSnapshot();
+
+		const updated = service.prependSuiteGalleryItems(suiteId, [
+			{
+				id: 'first-upload',
+				name: 'First image',
+				originalImageName: 'first.png',
+				userImageName: '',
+				src: 'data:image/png;base64,first',
+			},
+			{
+				id: 'second-upload',
+				name: 'Second image',
+				originalImageName: 'second.png',
+				userImageName: '',
+				src: 'data:image/png;base64,second',
+			},
+		]);
+
+		expect(updated.galleryItems.map((item) => item.id)).toEqual([
+			'first-upload',
+			'second-upload',
+			'existing-upload',
+		]);
+		expect(updated.suiteLibrary.suites.find((suite) => suite.id === suiteId)?.galleryItems
+			.map((item) => item.id)).toEqual([
+			'first-upload',
+			'second-upload',
+			'existing-upload',
+		]);
+
+		const unchanged = service.prependSuiteGalleryItems(suiteId, [
+			{ ...updated.galleryItems[0], name: 'duplicate should be ignored' },
+		]);
+		expect(unchanged.galleryItems).toEqual(updated.galleryItems);
+		expect(unchanged.galleryItems).not.toEqual(beforeDuplicate.galleryItems);
+	});
 
   it('rejects gallery additions when the target suite was deleted during upload', () => {
     const storage = createStorageStub();
@@ -907,6 +956,78 @@ describe('createPetPreferencesService', () => {
       'idle-by-source',
       'working-by-ref',
     ]);
+  });
+
+  it('deletes a batch only from the explicit suite and keeps locked or system items', () => {
+    const storage = createStorageStub();
+    const service = createPetPreferencesService({ storage });
+    const suiteId = service.getSnapshot().suiteLibrary.activeSuiteId;
+    const userItem = (id: string, assetId = `user:gallery/${id}`) => ({
+      id,
+      name: id,
+      originalImageName: `${id}.webp`,
+      userImageName: '',
+      src: `/${id}.webp`,
+      assetId,
+      suiteId,
+    });
+
+    service.setGalleryItems([
+      userItem('free'),
+      userItem('locked'),
+      userItem('system', 'system:bundled/test'),
+    ]);
+    service.setAppearanceSource('idle', '/locked.webp');
+
+    const next = service.deleteSuiteGalleryItems(suiteId, [
+      'free',
+      'free',
+      'locked',
+      'system',
+      'missing',
+    ]);
+
+    expect(next.galleryItems.map((item) => item.id)).toEqual(['locked', 'system']);
+    expect(
+      next.suiteLibrary.suites.find((suite) => suite.id === suiteId)?.galleryItems.map((item) => item.id),
+    ).toEqual(['locked', 'system']);
+  });
+
+  it('deletes a non-active suite batch without changing the active gallery projection', () => {
+    const storage = createStorageStub();
+    const service = createPetPreferencesService({ storage });
+    service.createSuite('Second suite');
+    const targetSuiteId = service.getSnapshot().suiteLibrary.activeSuiteId;
+    const activeSuiteId = service.getSnapshot().suiteLibrary.suites.find(
+      (suite) => suite.id !== targetSuiteId,
+    )!.id;
+    service.appendSuiteGalleryItems(targetSuiteId, [{
+      id: 'target-only',
+      name: 'target-only',
+      originalImageName: 'target-only.webp',
+      userImageName: '',
+      src: '/target-only.webp',
+      assetId: 'user:gallery/target-only',
+      suiteId: targetSuiteId,
+    }]);
+    service.setActiveSuiteId(activeSuiteId);
+
+    const before = service.getSnapshot();
+    const next = service.deleteSuiteGalleryItems(targetSuiteId, ['target-only']);
+
+    expect(next.suiteLibrary.activeSuiteId).toBe(activeSuiteId);
+    expect(next.galleryItems).toEqual(before.galleryItems);
+    expect(next.suiteLibrary.suites.find((suite) => suite.id === targetSuiteId)?.galleryItems)
+      .toEqual(before.suiteLibrary.suites.find((suite) => suite.id === targetSuiteId)?.galleryItems
+        .filter((item) => item.id !== 'target-only'));
+  });
+
+  it('rejects a batch when its target suite no longer exists', () => {
+    const service = createPetPreferencesService({ storage: createStorageStub() });
+
+    expect(() => service.deleteSuiteGalleryItems('removed-suite', ['item'])).toThrow(
+      'Target suite no longer exists',
+    );
   });
 
   it('preserves actionEditor action-group settings when resetting only surface-editable preferences', () => {
@@ -1366,7 +1487,7 @@ describe('createPetPreferencesService', () => {
     service.setActiveSuitePersona({
       schemaVersion: 1,
       identity: { name: '小火花' },
-      soul: { coreTraits: ['温柔'] },
+      soul: { personality: "温柔" },
       speechStyle: { tone: '元气' },
     });
     const duplicated = service.duplicateActiveSuite('Persona Copy');
@@ -1376,7 +1497,7 @@ describe('createPetPreferencesService', () => {
 
     expect(service.getSnapshot().aiPersona).toMatchObject({
       identity: { name: '小火花' },
-      soul: { coreTraits: ['温柔'] },
+      soul: { personality: "温柔" },
       speechStyle: { tone: '元气' },
     });
     expect(duplicatedSuite?.aiPersona).toEqual(service.getSnapshot().aiPersona);
@@ -1421,20 +1542,20 @@ describe('createPetPreferencesService', () => {
     service.setActiveSuitePersona({
       schemaVersion: 1,
       identity: { name: '小火花' },
-      soul: { coreTraits: ['温柔'] },
+      soul: { personality: "温柔" },
       speechStyle: { tone: '元气' },
     });
     const snapshot = service.getSnapshot();
 
     if (snapshot.aiPersona) {
       snapshot.aiPersona.identity.name = '被外部修改';
-      snapshot.aiPersona.soul.coreTraits.push('外部 trait');
+      snapshot.aiPersona.soul.personality = '被外部修改的性格';
       snapshot.aiPersona.speechStyle.tone = '外部 tone';
     }
 
     expect(service.getSnapshot().aiPersona).toMatchObject({
       identity: { name: '小火花' },
-      soul: { coreTraits: ['温柔'] },
+      soul: { personality: "温柔" },
       speechStyle: { tone: '元气' },
     });
   });

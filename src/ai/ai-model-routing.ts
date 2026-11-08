@@ -8,11 +8,6 @@ export type AiProviderTransport =
   | "native-openai-chat-completions"
   | "native-anthropic-messages"
   | "native-gemini-generate-content"
-  | "sdk-openai"
-  | "sdk-anthropic"
-  | "sdk-google"
-  | "sdk-openrouter"
-  | "sdk-openai-compatible"
 
 export type AiApiFormat =
   | "openai-responses"
@@ -87,55 +82,44 @@ export function resolveAiModelRoute(
   const routeModelId = input.model?.upstreamModelId?.trim() || input.modelId
   apiFormat = input.model?.apiFormat ?? input.apiFormat
 
-  if (apiFormat === "openai-chat-completions" && providerId === "openai-compatible") {
-    return createAiModelRoute(providerId, routeModelId, "openai-chat-completions", "native-openai-chat-completions", "chat-completions", true, getNativeRouteVisionCapability(input.model))
-  }
-
-  if (apiFormat === "openai-responses" && providerId === "openai-compatible") {
-    return createAiModelRoute(providerId, routeModelId, "openai-responses", "native-openai-responses", "responses", true, getNativeRouteVisionCapability(input.model))
-  }
-
-  if (apiFormat === "anthropic-messages" && providerId === "openai-compatible") {
-    return createAiModelRoute(providerId, routeModelId, "anthropic-messages", "native-anthropic-messages", "messages", true, getNativeRouteVisionCapability(input.model))
-  }
-
-  if (apiFormat === "gemini-generate-content" && providerId === "openai-compatible") {
-    return createAiModelRoute(providerId, routeModelId, "gemini-generate-content", "native-gemini-generate-content", "generate-content", true, getNativeRouteVisionCapability(input.model))
-  }
-
-  if (apiFormat === "anthropic-messages" && providerId === "anthropic") {
-    return createAiModelRoute(providerId, routeModelId, "anthropic-messages", "native-anthropic-messages", "messages", true, getNativeRouteVisionCapability(input.model))
-  }
-
+  // ZP-2026-0129 default switch: every desktop route runs on the host's Pi
+  // executor. The unset/legacy SDK adapter format normalizes to the
+  // provider's own protocol (OpenAI → Responses, OpenRouter → Chat
+  // Completions, Anthropic/Gemini → their native protocols); explicit
+  // per-model and per-connection protocol choices keep winning.
   if (providerId === "openai") {
-    return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-openai", "sdk-adapter", true, false)
-  }
-
-  if (providerId === "anthropic") {
-    if (apiFormat === "ai-sdk-adapter-fallback") {
-      return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-anthropic", "sdk-adapter", false, false)
-    }
-
-    return createAiModelRoute(providerId, routeModelId, "anthropic-messages", "native-anthropic-messages", "messages", true, Boolean(input.model?.supportsVision))
-  }
-
-  if (providerId === "gemini") {
-    if (apiFormat === "ai-sdk-adapter-fallback") {
-      return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-google", "sdk-adapter", false, false)
-    }
-
-    return createAiModelRoute(providerId, routeModelId, "gemini-generate-content", "native-gemini-generate-content", "generate-content", true, Boolean(input.model?.supportsVision))
+    return apiFormat === "openai-chat-completions"
+      ? createAiModelRoute(providerId, routeModelId, "openai-chat-completions", "native-openai-chat-completions", "chat-completions", true, getNativeRouteVisionCapability(input.model))
+      : createAiModelRoute(providerId, routeModelId, "openai-responses", "native-openai-responses", "responses", true, getNativeRouteVisionCapability(input.model))
   }
 
   if (providerId === "openrouter") {
-    return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-openrouter", "sdk-adapter", true, false)
+    return apiFormat === "openai-responses"
+      ? createAiModelRoute(providerId, routeModelId, "openai-responses", "native-openai-responses", "responses", true, getNativeRouteVisionCapability(input.model))
+      : createAiModelRoute(providerId, routeModelId, "openai-chat-completions", "native-openai-chat-completions", "chat-completions", true, getNativeRouteVisionCapability(input.model))
   }
 
-  if (providerId === "openai-compatible") {
-    return createAiModelRoute(providerId, routeModelId, "openai-responses", "native-openai-responses", "responses", true, getNativeRouteVisionCapability(input.model))
+  if (providerId === "anthropic") {
+    return createAiModelRoute(providerId, routeModelId, "anthropic-messages", "native-anthropic-messages", "messages", true, getNativeRouteVisionCapability(input.model))
   }
 
-  return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-openai-compatible", "chat-completions", false, false)
+  if (providerId === "gemini") {
+    return createAiModelRoute(providerId, routeModelId, "gemini-generate-content", "native-gemini-generate-content", "generate-content", true, getNativeRouteVisionCapability(input.model))
+  }
+
+  // openai-compatible connections keep their explicit per-model protocol
+  // overrides (including single-model A/G coverage) and default to Responses.
+  if (apiFormat === "anthropic-messages") {
+    return createAiModelRoute(providerId, routeModelId, "anthropic-messages", "native-anthropic-messages", "messages", true, getNativeRouteVisionCapability(input.model))
+  }
+  if (apiFormat === "gemini-generate-content") {
+    return createAiModelRoute(providerId, routeModelId, "gemini-generate-content", "native-gemini-generate-content", "generate-content", true, getNativeRouteVisionCapability(input.model))
+  }
+  if (apiFormat === "openai-chat-completions") {
+    return createAiModelRoute(providerId, routeModelId, "openai-chat-completions", "native-openai-chat-completions", "chat-completions", true, getNativeRouteVisionCapability(input.model))
+  }
+
+  return createAiModelRoute(providerId, routeModelId, "openai-responses", "native-openai-responses", "responses", true, getNativeRouteVisionCapability(input.model))
 }
 
 export function resolveAiTitleTaskModelRoute(input: {
@@ -221,6 +205,8 @@ function createAiModelRoute(
     endpointKind,
     toolCalls,
     vision,
-    usesNativeCredentialBoundary: transport === "native-openai-responses" || transport === "native-openai-chat-completions" || transport === "native-anthropic-messages" || transport === "native-gemini-generate-content",
+    // Every desktop route now crosses the host credential boundary; the flag
+    // stays as the runner capability contract.
+    usesNativeCredentialBoundary: true,
   }
 }

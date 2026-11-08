@@ -43,11 +43,12 @@ import {
 import type { PetSystemGalleryItem } from "./panels";
 import type { ActionEditorBlueprintSelection } from "./action-editor-assets-state";
 import { formatDuration } from "./rendering";
-import { updateActiveSuite } from "../state/pet-preferences-service-state";
+import { updateSuiteById } from "../state/pet-preferences-service-state";
 import {
 	createSelectMenuController,
 	syncSelectMenuFromSelect,
 } from "./select-menu";
+import { fitActionEditorSelectMenu } from "./action-editor-select-field";
 
 function describeTemplateValidationIssue(issue: PetActionTemplateValidationIssue | undefined): string {
 	switch (issue?.code) {
@@ -150,7 +151,7 @@ function createDefaultCustomActionGroupDraft({
 		(actionGroup) => actionGroup.definition.behaviorState === initialStateGroupId,
 	) ?? slotOptions[0];
 	const stateGroupId = initialActionGroup?.definition.behaviorState ?? "free-activity";
-	const visualSlot = initialActionGroup?.slot ?? "rest-phone";
+	const visualSlot = initialActionGroup?.slot ?? "free-activity";
 	const initialImageItem =
 		createPickerCatalog().allItems.find((item) => item.src.trim().length > 0) ??
 		null;
@@ -161,9 +162,14 @@ function createDefaultCustomActionGroupDraft({
 		null;
 
 	return {
-		name: initialActionGroup
-			? `${initialActionGroup.definition.name} 副本`
-			: "新增动作组",
+		name: stateGroupId === "free-activity"
+			? `随机动作组 ${actionGroups.filter((group) => group.summary.stateGroupId === "free-activity").length + 1}`
+			: initialActionGroup
+				? `${initialActionGroup.definition.name} 副本`
+				: "新增动作组",
+		description: stateGroupId === "free-activity"
+			? "属于自由活动动作池，按当前套组配置播放。"
+			: initialActionGroup?.definition.description ?? "",
 		stateGroupId,
 		visualSlot,
 		imageItemId: initialImageItem?.id ?? null,
@@ -219,7 +225,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 					if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
 						throw new PetPreferencesMutationConflictError("target-suite-missing");
 					}
-					return updateActiveSuite(current, {
+					return updateSuiteById(current, targetSuiteId, {
 						createdActionGroups: nextCreatedActionGroups,
 					});
 				},
@@ -234,14 +240,19 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		const nameInput = root.querySelector<HTMLInputElement>(
 			"[data-action-editor-create-group-name]",
 		);
+		const descriptionInput = root.querySelector<HTMLTextAreaElement>(
+			"[data-action-editor-create-group-description]",
+		);
 		const imageMenuTrigger = root.querySelector<HTMLButtonElement>(
 			"[data-action-editor-create-group-menu-trigger]",
 		);
 		const imageMenu = root.querySelector<HTMLElement>(
 			"[data-action-editor-create-group-menu]",
 		);
-		const imagePickerOpenAction = root.querySelector<HTMLButtonElement>(
-			"[data-action-editor-create-group-image-picker-open]",
+		const imagePickerOpenActions = Array.from(
+			root.querySelectorAll<HTMLButtonElement>(
+				"[data-action-editor-create-group-image-picker-open]",
+			),
 		);
 		const stateGroupSelect = root.querySelector<HTMLSelectElement>(
 			"[data-action-editor-create-group-state-group]",
@@ -294,6 +305,15 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		const templateAuthoringTimingPolicy = root.querySelector<HTMLSelectElement>(
 			"[data-action-template-timing-policy]",
 		);
+		const templateAuthoringBaseSlotMenu = root.querySelector<HTMLElement>(
+			"[data-action-template-base-slot-menu]",
+		);
+		const templateAuthoringPlaybackMenu = root.querySelector<HTMLElement>(
+			"[data-action-template-playback-menu]",
+		);
+		const templateAuthoringTimingPolicyMenu = root.querySelector<HTMLElement>(
+			"[data-action-template-timing-policy-menu]",
+		);
 		const templateAuthoringCycleLabel = root.querySelector<HTMLElement>(
 			"[data-action-template-cycle-label]",
 		);
@@ -332,12 +352,16 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		if (
 			!createGroupForm ||
 			!nameInput ||
+			!descriptionInput ||
 			!imageMenuTrigger ||
 			!imageMenu ||
-			!imagePickerOpenAction ||
+			imagePickerOpenActions.length === 0 ||
 			!stateGroupSelect ||
+			!stateGroupMenu ||
 			!slotSelect ||
+			!slotMenu ||
 			!templateSelect ||
+			!templateMenu ||
 			!templateAuthoringEditor ||
 			!templateAuthoringCancel ||
 			!templateAuthoringSave ||
@@ -348,6 +372,9 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			!templateAuthoringBaseSlot ||
 			!templateAuthoringPlayback ||
 			!templateAuthoringTimingPolicy ||
+			!templateAuthoringBaseSlotMenu ||
+			!templateAuthoringPlaybackMenu ||
+			!templateAuthoringTimingPolicyMenu ||
 			!templateAuthoringCycleLabel ||
 			!templateAuthoringCycleField ||
 			!templateAuthoringCycle ||
@@ -360,9 +387,14 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			throw new Error("Console actionEditor create group form failed to mount");
 		}
 		const { mountSelectMenu } = createSelectMenuController({
-			menus: [stateGroupMenu, slotMenu, templateMenu].filter(
-				(menu): menu is HTMLElement => menu !== null,
-			),
+			menus: [
+				stateGroupMenu,
+				slotMenu,
+				templateMenu,
+				templateAuthoringBaseSlotMenu,
+				templateAuthoringPlaybackMenu,
+				templateAuthoringTimingPolicyMenu,
+			].filter((menu): menu is HTMLElement => menu !== null),
 		});
 		const setImageMenuOpen = (isOpen: boolean): void => {
 			imageMenu.hidden = !isOpen;
@@ -427,7 +459,11 @@ export function mountActionEditorCreateGroupPanelInteractions({
 					...existingDraft,
 					name:
 						nameInput.value.trim() ||
-						`${selectedActionGroup.definition.name} 副本`,
+						(selectedActionGroup.definition.behaviorState === "free-activity"
+							? `随机动作组 ${actionGroups.filter((group) => group.summary.stateGroupId === "free-activity").length + 1}`
+							: `${selectedActionGroup.definition.name} 副本`),
+					description:
+						descriptionInput.value.trim() || "属于自由活动动作池，按当前套组配置播放。",
 					stateGroupId: selectedActionGroup.definition.behaviorState,
 					visualSlot: selectedActionGroup.slot,
 					durationMs: clampRestDurationMs(Number(durationInput.value)),
@@ -484,6 +520,19 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			templateAuthoringBaseSlot.value = source?.baseSlot ?? slotSelect.value;
 			templateAuthoringPlayback.value = source?.motion.playbackType ?? "once";
 			templateAuthoringTimingPolicy.value = source?.motion.timingPolicy ?? "uniform";
+			// 模板值先由代码写入，可见的共享菜单 trigger 需同步同一状态后再展示编辑器。
+			syncSelectMenuFromSelect({
+				menu: templateAuthoringBaseSlotMenu,
+				select: templateAuthoringBaseSlot,
+			});
+			syncSelectMenuFromSelect({
+				menu: templateAuthoringPlaybackMenu,
+				select: templateAuthoringPlayback,
+			});
+			syncSelectMenuFromSelect({
+				menu: templateAuthoringTimingPolicyMenu,
+				select: templateAuthoringTimingPolicy,
+			});
 			syncTemplateAuthoringTimingField();
 			templateAuthoringCycle.value = String(source?.motion.motionCycleMs ?? 3_000);
 			const selectedPresets = new Set<PetActionEffectPreset>(
@@ -628,6 +677,9 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		nameInput.addEventListener("input", () => {
 			syncCustomActionGroupDraftFromControls();
 		});
+		descriptionInput.addEventListener("input", () => {
+			syncCustomActionGroupDraftFromControls();
+		});
 		templateSelect.addEventListener("change", () => {
 			syncCustomActionGroupDraftFromControls();
 			syncSelectMenuFromSelect({
@@ -653,7 +705,12 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			const existingDraft = state.customActionGroupDraft ?? createDefaultDraft();
 			state.customActionGroupDraft = {
 				...existingDraft,
-				name: `${selectedActionGroup.definition.name} 副本`,
+					name: selectedStateGroupId === "free-activity"
+						? `随机动作组 ${actionGroups.filter((group) => group.summary.stateGroupId === "free-activity").length + 1}`
+						: `${selectedActionGroup.definition.name} 副本`,
+					description: selectedStateGroupId === "free-activity"
+						? "属于自由活动动作池，按当前套组配置播放。"
+						: selectedActionGroup.definition.description,
 				stateGroupId: selectedActionGroup.definition.behaviorState,
 				visualSlot: selectedActionGroup.slot,
 				durationMs: selectedActionGroup.editable.durationMs,
@@ -691,27 +748,47 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		mountSelectMenu({
 			menu: stateGroupMenu,
 			select: stateGroupSelect,
+			onBeforeOpen: () => fitActionEditorSelectMenu(stateGroupMenu),
 		});
 		mountSelectMenu({
 			menu: slotMenu,
 			select: slotSelect,
+			onBeforeOpen: () => fitActionEditorSelectMenu(slotMenu),
 		});
 		mountSelectMenu({
 			menu: templateMenu,
 			select: templateSelect,
+			onBeforeOpen: () => fitActionEditorSelectMenu(templateMenu),
+		});
+		mountSelectMenu({
+			menu: templateAuthoringBaseSlotMenu,
+			select: templateAuthoringBaseSlot,
+			onBeforeOpen: () => fitActionEditorSelectMenu(templateAuthoringBaseSlotMenu),
+		});
+		mountSelectMenu({
+			menu: templateAuthoringPlaybackMenu,
+			select: templateAuthoringPlayback,
+			onBeforeOpen: () => fitActionEditorSelectMenu(templateAuthoringPlaybackMenu),
+		});
+		mountSelectMenu({
+			menu: templateAuthoringTimingPolicyMenu,
+			select: templateAuthoringTimingPolicy,
+			onBeforeOpen: () => fitActionEditorSelectMenu(templateAuthoringTimingPolicyMenu),
 		});
 		imageMenuTrigger.addEventListener("click", () => {
 			setImageMenuOpen(imageMenu.hidden);
 		});
-		imagePickerOpenAction.addEventListener("click", () => {
-			if (!syncCustomActionGroupDraftFromControls()) {
-				return;
-			}
+		imagePickerOpenActions.forEach((imagePickerOpenAction) => {
+			imagePickerOpenAction.addEventListener("click", () => {
+				if (!syncCustomActionGroupDraftFromControls()) {
+					return;
+				}
 
-			setImageMenuOpen(false);
-			state.activeAssetsPage = "create-group-picker";
-			resetActionEditorCreateGroupPickerState(state);
-			syncMarkup();
+				setImageMenuOpen(false);
+				state.activeAssetsPage = "create-group-picker";
+				resetActionEditorCreateGroupPickerState(state);
+				syncMarkup();
+			});
 		});
 		root.addEventListener("click", (event) => {
 			if (
@@ -754,6 +831,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 				{
 					id: createdActionGroupId,
 					name: draft.name,
+					description: draft.description,
 					stateGroupId: draft.stateGroupId,
 					visualSlot: draft.visualSlot,
 					...(draft.assetRef ? { assetRef: draft.assetRef } : {}),

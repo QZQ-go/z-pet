@@ -1,0 +1,460 @@
+{
+  "auditDate": "2026-10-24",
+  "timezone": "Asia/Shanghai",
+  "baseline": "91c4283ce7ddb0df7477622fa80b3099f33e5053",
+  "auditedHead": "22d7959542db72c341ff4b991cec6cc3f475980a",
+  "scope": "Committed source only; concurrent uncommitted chat/context work excluded; no real user data or paid provider requests",
+  "checks": {
+    "vitest": {
+      "files": 369,
+      "passed": 4942,
+      "skipped": 1
+    },
+    "rustLib": {
+      "passed": 493,
+      "ignored": 7
+    },
+    "runtimeUiSubset": {
+      "files": 69,
+      "passed": 974
+    },
+    "build": "passed; Vite chunk-size warning",
+    "docsAtBaseline": "passed",
+    "docsAfterReport": "passed"
+  },
+  "dependencyGraph": {
+    "method": "TypeScript AST; src/**/*.ts at immutable git refs; exclude tests/declarations/test helpers; exclude type-only imports and type-only specifiers; include runtime imports, runtime re-exports and literal dynamic imports; resolve local ts/index.ts only. SCCs include dynamic edges; cycles alone are not bugs. Exclude src/bootstrap/e2e-*.ts explicitly.",
+    "baseline": {
+      "ref": "91c4283ce7ddb0df7477622fa80b3099f33e5053",
+      "nodeCount": 379,
+      "edgeCount": 1190,
+      "cyclicNodeCount": 0,
+      "components": [],
+      "reverse": [
+        {
+          "from": "src/runtime/action-preview-session.ts",
+          "to": "src/pet-app/layout.ts",
+          "kind": "import",
+          "line": 3
+        },
+        {
+          "from": "src/state/pet-preferences-bootstrap.ts",
+          "to": "src/pet-app/runtime-environment.ts",
+          "kind": "import",
+          "line": 1
+        },
+        {
+          "from": "src/state/pet-preferences-service-operations.ts",
+          "to": "src/gallery/pet-gallery-usage.ts",
+          "kind": "import",
+          "line": 4
+        },
+        {
+          "from": "src/state/pet-preferences-service.ts",
+          "to": "src/gallery/pet-gallery-usage.ts",
+          "kind": "import",
+          "line": 9
+        },
+        {
+          "from": "src/suite/pet-firefly-suite-import.ts",
+          "to": "src/gallery/pet-gallery-import.ts",
+          "kind": "import",
+          "line": 10
+        },
+        {
+          "from": "src/suite/pet-ganyu-suite-import.ts",
+          "to": "src/gallery/pet-gallery-import.ts",
+          "kind": "import",
+          "line": 10
+        }
+      ],
+      "unresolved": [
+        {
+          "from": "src/bootstrap/assistant-space-view.ts",
+          "spec": "../assistant/assistant-space-fixture",
+          "kind": "dynamic-import"
+        },
+        {
+          "from": "src/bootstrap/console-smoke-view.ts",
+          "spec": "./console-smoke-fixtures",
+          "kind": "import"
+        },
+        {
+          "from": "src/chat/pet-chat-bootstrap.ts",
+          "spec": "./pet-chat-assistant-fixture",
+          "kind": "dynamic-import"
+        },
+        {
+          "from": "src/main.ts",
+          "spec": "./bootstrap/e2e-preferences-view",
+          "kind": "dynamic-import"
+        },
+        {
+          "from": "src/main.ts",
+          "spec": "./bootstrap/e2e-ai-persistence-view",
+          "kind": "dynamic-import"
+        }
+      ]
+    },
+    "current": {
+      "ref": "22d7959542db72c341ff4b991cec6cc3f475980a",
+      "nodeCount": 395,
+      "edgeCount": 1240,
+      "cyclicNodeCount": 0,
+      "components": [],
+      "reverse": [
+        {
+          "from": "src/runtime/action-preview-session.ts",
+          "to": "src/pet-app/layout.ts",
+          "kind": "import",
+          "line": 3
+        },
+        {
+          "from": "src/state/pet-preferences-bootstrap.ts",
+          "to": "src/pet-app/runtime-environment.ts",
+          "kind": "import",
+          "line": 1
+        },
+        {
+          "from": "src/state/pet-preferences-service-operations.ts",
+          "to": "src/gallery/pet-gallery-usage.ts",
+          "kind": "import",
+          "line": 4
+        },
+        {
+          "from": "src/state/pet-preferences-service-operations.ts",
+          "to": "src/gallery/pet-gallery-batch-deletion.ts",
+          "kind": "import",
+          "line": 8
+        },
+        {
+          "from": "src/state/pet-preferences-service.ts",
+          "to": "src/gallery/pet-gallery-usage.ts",
+          "kind": "import",
+          "line": 9
+        },
+        {
+          "from": "src/state/pet-preferences-service.ts",
+          "to": "src/gallery/pet-gallery-batch-deletion.ts",
+          "kind": "import",
+          "line": 13
+        }
+      ],
+      "unresolved": [
+        {
+          "from": "src/bootstrap/assistant-space-view.ts",
+          "spec": "../assistant/assistant-space-fixture",
+          "kind": "dynamic-import"
+        },
+        {
+          "from": "src/bootstrap/chat-view.ts",
+          "spec": "./e2e-ai-persistence-view",
+          "kind": "dynamic-import"
+        },
+        {
+          "from": "src/bootstrap/chat-view.ts",
+          "spec": "./e2e-chat-history-view",
+          "kind": "dynamic-import"
+        },
+        {
+          "from": "src/bootstrap/chat-view.ts",
+          "spec": "./e2e-pi-responses-chat",
+          "kind": "dynamic-import"
+        },
+        {
+          "from": "src/bootstrap/chat-view.ts",
+          "spec": "./e2e-pi-live-chat",
+          "kind": "dynamic-import"
+        },
+        {
+          "from": "src/bootstrap/console-smoke-view.ts",
+          "spec": "./console-smoke-fixtures",
+          "kind": "import"
+        },
+        {
+          "from": "src/chat/pet-chat-bootstrap.ts",
+          "spec": "./pet-chat-assistant-fixture",
+          "kind": "dynamic-import"
+        },
+        {
+          "from": "src/main.ts",
+          "spec": "./bootstrap/e2e-preferences-view",
+          "kind": "dynamic-import"
+        },
+        {
+          "from": "src/main.ts",
+          "spec": "./bootstrap/e2e-ai-persistence-view",
+          "kind": "dynamic-import"
+        }
+      ]
+    },
+    "comparison": {
+      "nodeDelta": 16,
+      "edgeDelta": 50,
+      "addedReverse": [
+        {
+          "from": "src/state/pet-preferences-service-operations.ts",
+          "to": "src/gallery/pet-gallery-batch-deletion.ts",
+          "kind": "import",
+          "line": 8
+        },
+        {
+          "from": "src/state/pet-preferences-service.ts",
+          "to": "src/gallery/pet-gallery-batch-deletion.ts",
+          "kind": "import",
+          "line": 13
+        }
+      ],
+      "removedReverse": [
+        {
+          "from": "src/suite/pet-firefly-suite-import.ts",
+          "to": "src/gallery/pet-gallery-import.ts",
+          "kind": "import",
+          "line": 10
+        },
+        {
+          "from": "src/suite/pet-ganyu-suite-import.ts",
+          "to": "src/gallery/pet-gallery-import.ts",
+          "kind": "import",
+          "line": 10
+        }
+      ],
+      "addedCycleMembers": [],
+      "removedCycleMembers": []
+    }
+  },
+  "stateBackupRepros": {
+    "REBASE_TARGET": {
+      "target": "default-suite",
+      "status": "committed",
+      "active": "second-suite",
+      "suites": [
+        {
+          "id": "default-suite",
+          "name": "猫娘小Z"
+        },
+        {
+          "id": "second-suite",
+          "name": "Rename intended for original"
+        }
+      ]
+    },
+    "JOURNAL_ID": {
+      "expected": "import:fixed-audit",
+      "receipts": [
+        "initialize:defaults",
+        "audit-3"
+      ]
+    },
+    "LOST_REVISION": {
+      "service": 0,
+      "disk": 1,
+      "divider": 50,
+      "diskDivider": 73
+    },
+    "BACKUP_CONCURRENT_BEFORE": {
+      "theme": "dark",
+      "revision": 1
+    },
+    "BACKUP_CONCURRENT_AFTER": {
+      "theme": "light",
+      "revision": 2
+    },
+    "BACKUP_LORE": {
+      "source": [
+        [
+          "Audit Lore",
+          "UNIQUE_LORE_20261024"
+        ]
+      ],
+      "restored": [
+        [
+          "Audit Lore",
+          null
+        ]
+      ],
+      "preview": {
+        "suiteCount": 1,
+        "connectionCount": 0,
+        "hasCredentials": false
+      }
+    }
+  },
+  "aiChatRepros": [
+    {
+      "name": "settings-repro",
+      "head": "22d7959542db72c341ff4b991cec6cc3f475980a",
+      "output": {
+        "writes": [
+          [
+            "openai",
+            "anthropic"
+          ],
+          [
+            "openai"
+          ]
+        ],
+        "final": [
+          "openai"
+        ],
+        "externalPreserved": false
+      }
+    },
+    {
+      "name": "settings-local-repro",
+      "head": "22d7959542db72c341ff4b991cec6cc3f475980a",
+      "output": {
+        "afterLocalEdit": [
+          "openai",
+          "anthropic"
+        ],
+        "afterOldCompletion": [
+          "openai"
+        ],
+        "final": [
+          "openai"
+        ],
+        "disk": [
+          "openai"
+        ]
+      }
+    },
+    {
+      "name": "quick-repro",
+      "head": "22d7959542db72c341ff4b991cec6cc3f475980a",
+      "output": {
+        "persistedSuiteId": "default-suite",
+        "responderSuiteId": "second-suite",
+        "capturedName": "Second suite",
+        "hasSkillsSnapshot": false
+      }
+    },
+    {
+      "name": "quick-save-repro",
+      "head": "22d7959542db72c341ff4b991cec6cc3f475980a",
+      "output": {
+        "submission": "submitted",
+        "reportedOutcome": "completed",
+        "reportedReply": "This reply is not saved",
+        "persistedReply": "",
+        "persistedStatus": "streaming",
+        "nextSubmission": {
+          "status": "blocked",
+          "reason": "append-failed"
+        }
+      }
+    }
+  ],
+  "uiProbes": [
+    {
+      "id": "U1",
+      "method": "real console mount + injected update adapter, jsdom",
+      "input": "invalid 7-line traits draft then checkForUpdates",
+      "expected": "draft retained",
+      "observed": "persistent default persona replaces draft"
+    },
+    {
+      "id": "U2",
+      "method": "real traits panel + controlled deferred setter",
+      "input": "save A; queue B; invalid edit; complete A; correct to C",
+      "expected": [
+        "A",
+        "C"
+      ],
+      "observed": [
+        "A",
+        "C",
+        "B"
+      ],
+      "final": "B"
+    },
+    {
+      "id": "U3",
+      "method": "real handoff controller + delayed native/window adapter",
+      "input": "ready waits on markHidden; recover completes; release old wait",
+      "expected": {
+        "state": "desktop",
+        "visible": true
+      },
+      "observed": {
+        "state": "chatDocked",
+        "visible": false
+      }
+    },
+    {
+      "id": "U4",
+      "method": "real gallery preview mount + sandbox envelope storage event",
+      "input": "open A user image; switch active to B; rename",
+      "expected": {
+        "name": "A renamed",
+        "systemOverride": null
+      },
+      "observed": {
+        "name": "A original",
+        "systemOverride": "A renamed"
+      }
+    }
+  ],
+  "nativeRepros": {
+    "recoveryAndEquivalentMutex": [
+      "before corruption: [Committed { transaction_id: \"test-txn\", operation_id: \"test-import\" }]",
+      "canonical status after corruption: RecoveryRequired",
+      "reconciliation with recoverable canonical: [StaleWithAssets { transaction_id: \"test-txn\", asset_ids: [\"user:imported/pkg-1/asset\"] }]",
+      "lastgood restore: Ready { revision: 3, preferences: Object {\"suiteLibrary\": Object {\"suites\": Array [Object {\"asset\": String(\"user:imported/pkg-1/asset\")}]}} }",
+      "mirrored updater lock ordering timed out: true"
+    ],
+    "duplicateImport": {
+      "method": "actual runImportZpet with isolated AppLocalData and same package twice",
+      "exitCode": 1,
+      "packages": [
+        {
+          "instanceId": "zpet-8b55c482f471e4a2",
+          "operationId": "ops-import-8b55c482f471e4a2",
+          "status": "imported",
+          "suiteId": "suite-f8525cae-a59c-4dbe-95eb-7450e2d7fddd",
+          "commitStatus": "committed",
+          "committedRevision": 13,
+          "verification": {
+            "committedRevision": 13,
+            "watermark": 13,
+            "suitePresent": true,
+            "assetIndexRevision": 1,
+            "unresolvedAssetRefs": []
+          }
+        },
+        {
+          "instanceId": "zpet-8b55c482f471e4a2",
+          "operationId": "ops-import-8b55c482f471e4a2",
+          "status": "importable"
+        }
+      ],
+      "rollback": {
+        "deleted": [
+          "user:imported/zpet-8b55c482f471e4a2/idle"
+        ],
+        "retained": []
+      },
+      "observedFinal": "canonical retains imported suite references; installed-assets index is empty"
+    },
+    "windowsProcessParser": {
+      "method": "actual findRunningPetProcesses platform=win32; temporary tasklist fixture",
+      "input": "\"z-pet.exe\",\"1234\",\"Console\",\"1\",\"45,000 K\"",
+      "observed": []
+    },
+    "updaterReopen": {
+      "method": "actual TS service with injected Ready native snapshot plus native check semantics from source",
+      "observed": "renderer idle on start; scheduled check discards downloaded bytes"
+    },
+    "installRegistrationRace": {
+      "method": "static valid interleaving; no real install",
+      "sequence": [
+        "register sees INSTALL_ACTIVE=false",
+        "install sets INSTALL_ACTIVE=true",
+        "install sees empty registries and succeeds",
+        "register acquires registry lock and inserts"
+      ]
+    }
+  },
+  "independentCounterreview": "Native reviewer read and reran all five state/backup findings; confirmed with lore trust-policy qualification.",
+  "aiNativeSuiteCheck": "No conversation/suite cross-validation in stream_chat or begin_task; workspace selected from request suite_id. Workspace execution remains conditional on assistant eligibility, no existing active task in target suite, and model tool selection; not a real native tool execution test."
+}

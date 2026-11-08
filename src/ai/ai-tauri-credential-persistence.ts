@@ -1,22 +1,21 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core"
 
-import type {
-	AiCredentialIntentDriver,
-	AiCredentialResolveQuery,
-	AiCredentialStoreRef,
-} from "./ai-credential-store"
+import type { AiCredentialIntentDriver, AiCredentialStoreRef } from "./ai-credential-store"
 import { isAiCredentialStoreRef } from "./ai-credential-store"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
 /**
  * ZP-2026-0085：凭据 IPC 只保留 intent 命令——保存 / 删除单个 ref、列出
- * ref（无值）、为发起 provider 请求解析单个明文。批量读取 / 整表写入命令
- * 已从 Tauri handler 移除，普通 WebView 无法再获取全部明文凭据。
+ * ref（无值）。批量读取 / 整表写入命令已从 Tauri handler 移除，普通 WebView
+ * 无法再获取全部明文凭据。
+ *
+ * ZP-2026-0165：单项明文解析命令也已退役。聊天、标题、连接测试、auth-status
+ * 与模型发现都由原生侧直接读取凭据，renderer 没有任何读回已保存 secret 的
+ * IPC。
  */
 export const AI_SAVE_LOCAL_CREDENTIAL_COMMAND = "ai_save_local_credential"
 export const AI_DELETE_LOCAL_CREDENTIAL_COMMAND = "ai_delete_local_credential"
 export const AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND = "ai_list_local_credential_refs"
-export const AI_RESOLVE_LOCAL_CREDENTIAL_COMMAND = "ai_resolve_local_credential"
 
 export type AiTauriCredentialInvoker = (command: string, args?: Record<string, unknown>) => Promise<unknown>
 
@@ -26,11 +25,6 @@ export type CreateTauriCredentialIntentDriverInput = {
 
 function sanitizeRef(value: unknown): AiCredentialStoreRef | undefined {
 	return typeof value === "string" && isAiCredentialStoreRef(value) ? value : undefined
-}
-
-function sanitizeKey(value: unknown): string | undefined {
-	const normalized = typeof value === "string" ? value.trim() : ""
-	return normalized || undefined
 }
 
 function isCredentialRefEnumerationBoundaryError(error: unknown): boolean {
@@ -80,16 +74,6 @@ export function createTauriLocalFileAiCredentialIntentDriver(
 			return value
 				.map(sanitizeRef)
 				.filter((ref): ref is AiCredentialStoreRef => Boolean(ref))
-		},
-		async resolveCredential(query: AiCredentialResolveQuery) {
-			const credentialRef = query.credentialRef !== query.providerId
-				? query.credentialRef
-				: undefined
-			const value = await invoke(AI_RESOLVE_LOCAL_CREDENTIAL_COMMAND, {
-				providerId: query.providerId,
-				...(credentialRef ? { credentialRef } : {}),
-			})
-			return sanitizeKey(value)
 		},
 		async saveCredential(credentialRef: AiCredentialStoreRef, key: string) {
 			await invoke(AI_SAVE_LOCAL_CREDENTIAL_COMMAND, {

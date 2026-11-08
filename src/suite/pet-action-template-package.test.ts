@@ -18,7 +18,7 @@ const template: PetActionTemplateDefinitionV1 = {
 	schemaVersion: 1,
 	id: 'custom.wave-v1',
 	display: { label: '挥手', description: '轻轻歪头并缩放' },
-	baseSlot: 'rest-phone',
+	baseSlot: 'free-activity',
 	motion: { effectPresets: ['micro-tilt', 'scale-pulse'], playbackType: 'once', motionCycleMs: 1200 },
 };
 
@@ -60,7 +60,7 @@ describe('action template package boundaries', () => {
 		if (result.status !== 'imported') throw new Error('Expected preset template archive import');
 		const imported = setActiveSuiteInPreferences(result.preferences, result.importedSuiteId);
 		expect(imported.actionTemplates).toEqual([copied]);
-		for (const mode of ['working', 'rest-phone'] as const) {
+		for (const mode of ['working', 'free-activity'] as const) {
 			const action = adaptAppliedPetActionForMode(copied.id, mode, imported.actionTemplates)!;
 			const original = adaptAppliedPetActionForMode(source.id, mode)!;
 			expect(action.motionCycleMs).toBeUndefined();

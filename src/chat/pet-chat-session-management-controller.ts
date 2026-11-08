@@ -46,7 +46,7 @@ export interface CreatePetChatSessionManagementControllerOptions {
 	createSession: () => PetChatSession;
 	closeConversationManagement: () => void;
 	render: () => void;
-	resetCurrentDraft: () => void;
+	clearSessionDraft: (sessionId: string) => void;
 	resetRuntimeStatus: () => void;
 	onDeletedActiveSessionResolved: (activeSessionId: string) => void;
 	persistence: PetChatSessionManagementPersistence;
@@ -63,7 +63,7 @@ export function createPetChatSessionManagementController({
 	createSession,
 	closeConversationManagement,
 	render,
-	resetCurrentDraft,
+	clearSessionDraft,
 	resetRuntimeStatus,
 	onDeletedActiveSessionResolved,
 	persistence,
@@ -128,8 +128,8 @@ export function createPetChatSessionManagementController({
 			persistence.persistSessionCreated(result.createdSession);
 		}
 
+		clearSessionDraft(result.deletedSession.id);
 		if (result.wasActiveSession) {
-			resetCurrentDraft();
 			resetRuntimeStatus();
 		}
 		const returnSessionId = sessionDialogState.deleteSessionId;

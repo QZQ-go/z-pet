@@ -37,6 +37,7 @@ export interface PetActionEditorModelInput {
 export interface PetActionEditorCreatedActionGroupInput {
 	id: string;
 	name?: string;
+	description?: string;
 	stateGroupId: PetActionEditorStateGroupId;
 	visualSlot: PetVisualSlot;
 	assetRef?: PetActionEditorAssetRef;
@@ -57,6 +58,8 @@ const ACTION_EDITOR_STATE_GROUP_IDS = [
 	"expression",
 	"working",
 ] as const;
+
+const FREE_ACTIVITY_VISUAL_SLOTS: readonly PetVisualSlot[] = ["free-activity"];
 
 export type PetActionEditorStateGroupId =
 	(typeof ACTION_EDITOR_STATE_GROUP_IDS)[number];
@@ -220,9 +223,9 @@ const ACTION_EDITOR_ACTION_GROUP_DEFINITIONS = [
 	{
 		id: "rest-phone",
 		behaviorState: "free-activity",
-		visualSlot: "rest-phone",
-		name: "手机动作组",
-		description: "自由活动中的拿手机表现。",
+		visualSlot: "free-activity",
+		name: "自由活动动作组",
+		description: "属于自由活动动作池，按当前套组配置播放。",
 		systemRole: null,
 		isFallbackAnchor: false,
 		stateGroupName: "自由活动状态组",
@@ -232,9 +235,9 @@ const ACTION_EDITOR_ACTION_GROUP_DEFINITIONS = [
 	{
 		id: "rest-tiptoe",
 		behaviorState: "free-activity",
-		visualSlot: "rest-tiptoe",
-		name: "踮脚动作组",
-		description: "自由活动中的踮脚表现。",
+		visualSlot: "free-activity",
+		name: "自由活动动作组",
+		description: "属于自由活动动作池，按当前套组配置播放。",
 		systemRole: null,
 		isFallbackAnchor: false,
 		stateGroupName: "自由活动状态组",
@@ -244,9 +247,9 @@ const ACTION_EDITOR_ACTION_GROUP_DEFINITIONS = [
 	{
 		id: "rest-popsicle",
 		behaviorState: "free-activity",
-		visualSlot: "rest-popsicle",
-		name: "冰棍动作组",
-		description: "自由活动中的吃冰棍表现。",
+		visualSlot: "free-activity",
+		name: "自由活动动作组",
+		description: "属于自由活动动作池，按当前套组配置播放。",
 		systemRole: null,
 		isFallbackAnchor: false,
 		stateGroupName: "自由活动状态组",
@@ -520,21 +523,26 @@ function isApprovedCreatedActionGroup(
 ): boolean {
 	return (
 		createdActionGroup.stateGroupId !== "idle" &&
-		ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.some(
+		(createdActionGroup.stateGroupId === "free-activity"
+			? FREE_ACTIVITY_VISUAL_SLOTS.includes(createdActionGroup.visualSlot)
+			: ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.some(
 			(definition) =>
 				definition.behaviorState === createdActionGroup.stateGroupId &&
 				definition.visualSlot === createdActionGroup.visualSlot,
-		)
+			))
 	);
 }
 
 function createCreatedActionGroupDefinition(
 	createdActionGroup: PetActionEditorCreatedActionGroupInput,
+	fallbackName?: string,
 ): PetActionEditorActionGroupDefinition {
 	const template = ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.find(
 		(definition) =>
 			definition.behaviorState === createdActionGroup.stateGroupId &&
 			definition.visualSlot === createdActionGroup.visualSlot,
+	) ?? ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.find(
+		(definition) => definition.behaviorState === createdActionGroup.stateGroupId,
 	);
 
 	if (!template) {
@@ -546,19 +554,36 @@ function createCreatedActionGroupDefinition(
 	return {
 		...template,
 		id: createdActionGroup.id,
-		name: createdActionGroup.name?.trim() || template.name,
+		name: createdActionGroup.name?.trim() || fallbackName || template.name,
+		description: createdActionGroup.description?.trim() || template.description,
 		behaviorState: createdActionGroup.stateGroupId,
 		visualSlot: createdActionGroup.visualSlot,
 	};
+}
+
+function createFreeActivityFallbackNames(
+	actionGroups: readonly PetActionEditorSuiteActionGroupInput[],
+): Map<string, string> {
+	let index = 0;
+	const names = new Map<string, string>();
+	for (const actionGroup of actionGroups) {
+		if (actionGroup.stateGroupId !== "free-activity") continue;
+		index += 1;
+		if (!actionGroup.name?.trim()) {
+			names.set(actionGroup.id, `随机动作组 ${index}`);
+		}
+	}
+	return names;
 }
 
 function createCreatedActionEditorActionGroup(
 	createdActionGroup: PetActionEditorCreatedActionGroupInput,
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
 	materialPoolsByActionGroupId: ReadonlyMap<string, PetActionEditorResolvedActionGroupMaterialPool>,
+	fallbackName?: string,
 	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
 ): PetActionEditorActionGroup {
-	const definition = createCreatedActionGroupDefinition(createdActionGroup);
+	const definition = createCreatedActionGroupDefinition(createdActionGroup, fallbackName);
 	const imageSrc = createdActionGroup.imageSrc?.trim();
 	const editableProjection = {
 		durationMs: createdActionGroup.durationMs,
@@ -618,13 +643,19 @@ function createBuiltInSuiteActionEditorActionGroup(
 	suiteActionGroup: PetActionEditorSuiteActionGroupInput,
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
 	materialPoolsByActionGroupId: ReadonlyMap<string, PetActionEditorResolvedActionGroupMaterialPool>,
+	fallbackName?: string,
 	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
 ): PetActionEditorActionGroup | null {
-	const definition = ACTION_EDITOR_ACTION_GROUP_DEFINITION_BY_ID[suiteActionGroup.id];
+	const baseDefinition = ACTION_EDITOR_ACTION_GROUP_DEFINITION_BY_ID[suiteActionGroup.id];
 
-	if (!definition || isProtectedActionEditorActionGroupId(definition.id) && definition.id !== "idle") {
+	if (!baseDefinition || isProtectedActionEditorActionGroupId(baseDefinition.id) && baseDefinition.id !== "idle") {
 		return null;
 	}
+	const definition = {
+		...baseDefinition,
+		name: suiteActionGroup.name?.trim() || fallbackName || baseDefinition.name,
+		description: suiteActionGroup.description?.trim() || baseDefinition.description,
+	};
 
 	const editableProjection = {
 		durationMs: suiteActionGroup.durationMs,
@@ -670,6 +701,7 @@ function createSuiteActionEditorActionGroup(
 	suiteActionGroup: PetActionEditorSuiteActionGroupInput,
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
 	materialPoolsByActionGroupId: ReadonlyMap<string, PetActionEditorResolvedActionGroupMaterialPool>,
+	fallbackName?: string,
 	templateDefinitions?: readonly PetActionTemplateDefinitionV1[],
 ): PetActionEditorActionGroup | null {
 	if (isBuiltInActionEditorActionGroupId(suiteActionGroup.id)) {
@@ -677,6 +709,7 @@ function createSuiteActionEditorActionGroup(
 			suiteActionGroup,
 			appearanceSources,
 			materialPoolsByActionGroupId,
+			fallbackName,
 			templateDefinitions,
 		);
 	}
@@ -689,6 +722,7 @@ function createSuiteActionEditorActionGroup(
 		suiteActionGroup,
 		appearanceSources,
 		materialPoolsByActionGroupId,
+		fallbackName,
 		templateDefinitions,
 	);
 }
@@ -1185,6 +1219,7 @@ export function createDesktopPetActionEditorModel({
 					}).filter((actionGroup) => actionGroup.id === "idle"),
 					...actionGroups,
 				];
+		const freeActivityFallbackNames = createFreeActivityFallbackNames(suiteActionGroups);
 
 		return {
 			actionGroups: suiteActionGroups.flatMap((suiteActionGroup) => {
@@ -1192,6 +1227,7 @@ export function createDesktopPetActionEditorModel({
 					suiteActionGroup,
 					appearanceSources,
 					materialPoolsByActionGroupId,
+					freeActivityFallbackNames.get(suiteActionGroup.id),
 					actionTemplates,
 				);
 				return actionGroup ? [actionGroup] : [];
@@ -1208,7 +1244,13 @@ export function createDesktopPetActionEditorModel({
 	const visibleActionGroupDefinitions = ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.filter(
 		(definition) => !removedActionGroupIds.has(definition.id),
 	);
-	const builtInActionGroups = visibleActionGroupDefinitions.map(
+	let freeActivityIndex = 0;
+	const visibleDefinitionsWithFallbackNames = visibleActionGroupDefinitions.map((definition) => {
+		if (definition.behaviorState !== "free-activity") return definition;
+		freeActivityIndex += 1;
+		return { ...definition, name: `随机动作组 ${freeActivityIndex}` };
+	});
+	const builtInActionGroups = visibleDefinitionsWithFallbackNames.map(
 		(definition) =>
 			createActionEditorActionGroup(
 				definition,
@@ -1221,16 +1263,21 @@ export function createDesktopPetActionEditorModel({
 	const idleGroupCount = visibleActionGroupDefinitions.filter(
 		(definition) => definition.behaviorState === "idle",
 	).length;
+	let nextFreeActivityIndex = freeActivityIndex;
 	const approvedCreatedActionGroups = createdActionGroups
 		.filter(isApprovedCreatedActionGroup)
-		.map((createdActionGroup) =>
-			createCreatedActionEditorActionGroup(
+		.map((createdActionGroup) => {
+			const fallbackName = createdActionGroup.stateGroupId === "free-activity"
+				? `随机动作组 ${++nextFreeActivityIndex}`
+				: undefined;
+			return createCreatedActionEditorActionGroup(
 				createdActionGroup,
 				appearanceSources,
 				materialPoolsByActionGroupId,
+				fallbackName,
 				actionTemplates,
-			),
-		);
+			);
+		});
 
 	if (approvedCreatedActionGroups.length === 0) {
 		return {

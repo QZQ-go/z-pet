@@ -64,7 +64,7 @@
 - 将运行时入口从全局 `getActiveAiSettings` 改为解析明确的连接 / 模型引用，连同 readiness、vision、responder 和请求提交一并核对。
 - 旧 `activeConfigurationId + modelId` 可迁移为初始默认 / 最近选择；旧值为空时保留未选择状态。已有连接、模型、凭据引用和历史均保留；连接编辑导致 ID 变化时需迁移会话及标题模型引用。
 - 标题自动命名继续独立使用现有模型引用，不随聊天选模改变。
-- [Pi provider 产品化任务](../../tasks/ready/ZP-2026-0036-pi-provider-credential-productization.md) 已要求连接级凭据与测试 / 聊天事实源一致；本调整沿用这条边界，不扩大 provider 协议实现。
+- [Pi provider 产品化任务](../../tasks/invalid/ZP-2026-0036-pi-provider-credential-productization.md) 已要求连接级凭据与测试 / 聊天事实源一致；本调整沿用这条边界，不扩大 provider 协议实现。
 
 最小验收应覆盖：两条连接直接切换；两账号同名模型不串凭据；保存 / 测试备用连接不改变当前选择；测试失败不抢占可用连接；会话切换与重启恢复选择；未测试仍可发送；被删连接不自动替换；旧配置迁移不丢数据。进入 UI 实现后按仓库工作流验证三档桌面窗口与键盘交互。
 

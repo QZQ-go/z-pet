@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-这份文档用于定义 `z-pet` 桌宠本体右键菜单的长期设计规范。默认表面是主桌宠窗口；当当前桌宠进入聊天态 Presence 时，聊天窗口内 companion stage 的桌宠本体也可以使用同一套菜单视觉和 action model，但必须通过聊天态 adapter 改写不适合当前表面的动作。聊天态舞台右上角另有常驻「⋯」按钮打开同一个菜单，它只是可视化入口，不是舞台专属动作集。
+这份文档用于定义 `z-pet` 桌宠本体右键菜单的长期设计规范。默认表面是主桌宠窗口；当当前桌宠进入聊天态 Presence 时，聊天窗口内 companion stage 的桌宠本体也可以使用同一套菜单视觉和 action model，但必须通过聊天态 adapter 改写不适合当前表面的动作。聊天态舞台右上角另有常驻齿轮按钮打开同一个菜单，它只是可视化入口，不是舞台专属动作集。
 
 如果讨论里提到“右键菜单”或“右键菜单栏”，默认都指这一个组件。
 
@@ -211,7 +211,7 @@
 
 用户在主桌宠 `.pet-card` 上右键后，应阻止默认浏览器菜单，并在指针附近打开自定义菜单。
 
-聊天态 companion stage 有两个等价入口：桌宠本体右键，以及舞台右上角常驻的「⋯」菜单按钮。按钮只打开同一个聊天态菜单，不引入舞台专属动作或第二套菜单实现。
+聊天态 companion stage 有两个等价入口：桌宠本体右键，以及舞台右上角常驻的齿轮菜单按钮。按钮只打开同一个聊天态菜单，不引入舞台专属动作或第二套菜单实现。
 
 打开契约：
 
@@ -313,7 +313,7 @@
 - `src/runtime/pet-stage.ts`：负责主桌宠舞台结构渲染
 - `src/pet-app/pet-context-menu-actions.ts`：负责桌面态与聊天态共用的菜单 action model、label 和 availability 映射
 - `src/pet-app/control-surface.ts`：负责右键打开、关闭、定位、边界回收与交互接管
-- `src/chat/pet-chat-app.ts`：负责聊天态 companion stage 的桌宠本体右键 host、舞台右上角「⋯」入口、菜单定位和聊天态动作分派
+- `src/chat/pet-chat-app.ts`：负责聊天态 companion stage 的桌宠本体右键 host、舞台右上角齿轮入口、菜单定位和聊天态动作分派
 - `src/pet-app.ts`：负责把菜单、缩放编辑与其他控制面状态接起来
 - `src/styles/pet-stage.css`：负责菜单表面、动作行、分隔线与相关轻浮层样式
 - `src/styles/chat.css`：负责聊天态 companion menu 的窗口内定位约束

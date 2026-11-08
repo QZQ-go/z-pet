@@ -262,6 +262,85 @@ fn cross_source_conflicts_prefer_builtin_then_import() {
 }
 
 #[test]
+fn production_skill_prefers_builtin_over_same_named_personal_skill() {
+    let base = temp_dir("production-skill-sources");
+    let builtin_root = base.join("builtin");
+    let global_root = base.join("home/.agents/skills");
+    let name = "zpet-character-production";
+    for (source, body) in [
+        (&builtin_root, "App production guide"),
+        (&global_root, "Personal production guide"),
+    ] {
+        let directory = source.join(name);
+        write_skill(
+            &directory,
+            &format!(
+                "---\nname: {name}\ndescription: Make and maintain desktop pets.\n---\n{body}"
+            ),
+        );
+        std::fs::create_dir_all(directory.join("references")).expect("references");
+        std::fs::write(directory.join("references/tools.md"), body).expect("tools reference");
+    }
+    let (root, env) = env_with(Some(builtin_root), vec![("agents".to_owned(), global_root)]);
+    let mut state = SkillsState::default();
+    state.policy.external_discovery = true;
+    refresh_locked(&env, &mut state);
+    state.save(&root).expect("persist enabled discovery");
+
+    let snapshot = assemble_snapshot(&env, &state, None);
+    let skills = snapshot["skills"].as_array().expect("skill rows");
+    assert_eq!(skills.len(), 2);
+    assert_eq!(
+        skills[0]["descriptor"]["skillId"],
+        "builtin/zpet-character-production"
+    );
+    assert_eq!(skills[0]["diagnostic"], "ready");
+    assert_eq!(
+        skills[1]["descriptor"]["skillId"],
+        "global:agents/zpet-character-production"
+    );
+    assert_eq!(skills[1]["diagnostic"], "name-conflict");
+
+    let chat = build_chat_snapshot(&env, &state, Some("suite-1"));
+    let available = chat["skills"].as_array().expect("chat skills");
+    assert_eq!(available.len(), 1);
+    assert_eq!(available[0]["skillId"], "builtin/zpet-character-production");
+    assert_eq!(available[0]["body"], "App production guide");
+    assert_eq!(
+        project_skill_load(&env, None, "builtin/zpet-character-production")["body"],
+        "App production guide"
+    );
+    assert_eq!(
+        project_skill_load(&env, None, "global:agents/zpet-character-production")["code"],
+        "skill-not-ready"
+    );
+    assert_eq!(
+        project_skill_read_reference(
+            &env,
+            None,
+            "builtin/zpet-character-production",
+            "references/tools.md",
+            1,
+            10,
+            None
+        )["content"],
+        "App production guide"
+    );
+    assert_eq!(
+        project_skill_read_reference(
+            &env,
+            None,
+            "global:agents/zpet-character-production",
+            "references/tools.md",
+            1,
+            10,
+            None
+        )["code"],
+        "skill-not-ready"
+    );
+}
+
+#[test]
 fn state_defaults_and_roundtrip() {
     let root = temp_dir("state-default");
     let state = SkillsState::load(&root);
@@ -555,8 +634,8 @@ fn builtin_skills_scan_live_and_are_visible() {
     let base = temp_dir("builtin");
     let builtin_root = base.join("builtin-skills");
     write_skill(
-        &builtin_root.join("hatch-pet"),
-        "---\nname: hatch-pet\ndescription: Hatch a pet.\n---\nSteps",
+        &builtin_root.join("zpet-character-production"),
+        "---\nname: zpet-character-production\ndescription: Hatch a pet.\n---\nSteps",
     );
     let (_root, env) = env_with(Some(builtin_root), vec![]);
 
@@ -566,7 +645,7 @@ fn builtin_skills_scan_live_and_are_visible() {
     assert_eq!(skills.len(), 1);
     assert_eq!(
         skills[0]["descriptor"]["skillId"],
-        json!("builtin/hatch-pet")
+        json!("builtin/zpet-character-production")
     );
 }
 
@@ -681,7 +760,9 @@ fn assistant_reference_reader_is_scoped_hashed_and_paged() {
     assert_eq!(first["totalLines"], 3);
     assert_eq!(first["truncated"], true);
     assert_eq!(first["nextOffset"], 2);
-    assert!(first["fingerprint"].as_str().is_some_and(|hash| hash.len() == 64));
+    assert!(first["fingerprint"]
+        .as_str()
+        .is_some_and(|hash| hash.len() == 64));
     assert!(first["hash"].as_str().is_some_and(|hash| hash.len() == 64));
     assert!(crate::commands::assistant::app_tools::valid_result(
         "skills_read_reference",
@@ -732,15 +813,7 @@ fn assistant_reference_reader_is_scoped_hashed_and_paged() {
         "references/../SKILL.md",
         "references/image.png",
     ] {
-        let result = project_skill_read_reference(
-            &env,
-            None,
-            "builtin/guide",
-            path,
-            1,
-            1,
-            None,
-        );
+        let result = project_skill_read_reference(&env, None, "builtin/guide", path, 1, 1, None);
         assert!(!result["ok"].as_bool().unwrap_or(true), "path: {path}");
     }
 
@@ -782,7 +855,10 @@ fn assistant_reference_reader_rejects_large_lines_and_non_utf8() {
     let base = temp_dir("assistant-reference-limits");
     let builtin_root = base.join("builtin");
     let skill_dir = builtin_root.join("guide");
-    write_skill(&skill_dir, "---\nname: guide\ndescription: Guide.\n---\nEntry");
+    write_skill(
+        &skill_dir,
+        "---\nname: guide\ndescription: Guide.\n---\nEntry",
+    );
     std::fs::create_dir_all(skill_dir.join("references")).expect("references");
     std::fs::write(
         skill_dir.join("references/long.md"),
@@ -816,8 +892,11 @@ fn assistant_reference_reader_rejects_large_lines_and_non_utf8() {
         "not-utf8-text"
     );
     for control in ['\u{1}', '\u{7f}'] {
-        std::fs::write(skill_dir.join("references/long.md"), format!("text{control}"))
-            .expect("control text");
+        std::fs::write(
+            skill_dir.join("references/long.md"),
+            format!("text{control}"),
+        )
+        .expect("control text");
         assert_eq!(
             project_skill_read_reference(
                 &env,
@@ -999,7 +1078,30 @@ fn bundled_project_guide_is_visible_without_external_discovery() {
     let (_root, env) = env_with(Some(builtin_root), vec![]);
     let state = SkillsState::default();
     assert!(!state.policy.external_discovery);
+    let registry = assemble_snapshot(&env, &state, Some("suite-1"));
+    let mut bundled_ids: Vec<&str> = registry["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|skill| skill["descriptor"]["skillId"].as_str().unwrap())
+        .collect();
+    bundled_ids.sort_unstable();
+    assert_eq!(
+        bundled_ids,
+        vec!["builtin/zpet-character-production", "builtin/zpet-guide"]
+    );
     let chat = build_chat_snapshot(&env, &state, Some("suite-1"));
+    let production = chat["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|skill| skill["skillId"] == "builtin/zpet-character-production")
+        .expect("unified production guide is ready and visible");
+    assert_eq!(production["bodyTruncated"], false);
+    assert!(production["body"]
+        .as_str()
+        .unwrap()
+        .contains("references/tools-app.md"));
     let guide = chat["skills"]
         .as_array()
         .unwrap()
@@ -1067,8 +1169,8 @@ fn chat_snapshot_loads_ready_bodies() {
     let base = temp_dir("chat");
     let builtin_root = base.join("builtin-skills");
     write_skill(
-        &builtin_root.join("hatch-pet"),
-        "---\nname: hatch-pet\ndescription: Hatch.\n---\n## Workflow steps",
+        &builtin_root.join("zpet-character-production"),
+        "---\nname: zpet-character-production\ndescription: Hatch.\n---\n## Workflow steps",
     );
     let global_root = base.join("home/.agents/skills");
     write_skill(
@@ -1094,7 +1196,7 @@ fn chat_snapshot_loads_ready_bodies() {
     assert_eq!(banana["bodyTruncated"], json!(false));
     let hatch = skills
         .iter()
-        .find(|skill| skill["skillId"] == json!("builtin/hatch-pet"))
+        .find(|skill| skill["skillId"] == json!("builtin/zpet-character-production"))
         .expect("hatch");
     assert_eq!(hatch["body"], json!("## Workflow steps"));
 }
@@ -1130,12 +1232,40 @@ fn chat_snapshot_enforces_total_body_budget() {
 }
 
 #[test]
+fn chat_snapshot_skips_non_ready_rows_and_stays_within_the_row_cap() {
+    let base = temp_dir("chat-rows");
+    let builtin_root = base.join("builtin-skills");
+    // Every ready skill is paired with an unparsable one: only ready rows may
+    // reach the sending boundary, and the row cap must stay above what the
+    // WebView index can hold so upstream truncation never decides visibility.
+    for index in 0..CHAT_SNAPSHOT_MAX_SKILLS + 2 {
+        write_skill(
+            &builtin_root.join(format!("ready-{index:02}")),
+            &format!("---\nname: ready-{index:02}\ndescription: R{index}.\n---\nBody {index}"),
+        );
+        write_skill(
+            &builtin_root.join(format!("broken-{index:02}")),
+            "# no frontmatter\n",
+        );
+    }
+    let (_root, env) = env_with(Some(builtin_root), vec![]);
+
+    let state = SkillsState::default();
+    let snapshot = build_chat_snapshot(&env, &state, Some("suite-1"));
+    let skills = snapshot["skills"].as_array().expect("skills");
+    assert_eq!(skills.len(), CHAT_SNAPSHOT_MAX_SKILLS);
+    assert!(skills.iter().all(|skill| skill["name"]
+        .as_str()
+        .is_some_and(|name| name.starts_with("ready-"))));
+}
+
+#[test]
 fn chat_snapshot_without_suite_still_exposes_visible_skills() {
     let base = temp_dir("chat-nosuite");
     let builtin_root = base.join("builtin-skills");
     write_skill(
-        &builtin_root.join("hatch-pet"),
-        "---\nname: hatch-pet\ndescription: H.\n---\nB",
+        &builtin_root.join("zpet-character-production"),
+        "---\nname: zpet-character-production\ndescription: H.\n---\nB",
     );
     let (_root, env) = env_with(Some(builtin_root), vec![]);
 

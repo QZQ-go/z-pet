@@ -1,4 +1,5 @@
-import { MAX_TOOL_CALLS } from "./agent.mjs";
+import { MAX_TOOL_CALLS, MAX_IMAGE_DATA_CHARS, MAX_REQUEST_BYTES, MAX_REQUEST_LINE_BYTES } from "./agent.mjs";
+import { PROTOCOL_VERSION } from "./agent.mjs";
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { createWorkerInput } from "./worker-input.mjs";
@@ -6,12 +7,14 @@ import { validatePetActionResult, validateToolResult } from "./agent.mjs";
 import { MAX_TOOL_READ_BYTES, MAX_TOOL_RESULT_FRAME_BYTES } from "./file-tools.mjs";
 
 const request = (fileTools = true) => ({
-  version: 6, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
   messages: [{ role: "user", content: "Create a file." }],
 });
 const args = { path: "hello.txt", content: "hello" };
 const success = { ok: true, code: "created", bytes: 5 };
-const reply = (id = "tool-1", result = success) => ({ version: 6, type: "tool-result", id, result });
+const PNG_DATA = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+yNH8AAAAASUVORK5CYII=";
+const imageResult = { ok: true, code: "viewed", path: "a.png", mimeType: "image/png", hash: "a".repeat(64), bytes: 77, width: 1, height: 1 };
+const reply = (id = "tool-1", result = success) => ({ version: PROTOCOL_VERSION, type: "tool-result", id, result });
 const send = (input, value) => input.write(`${JSON.stringify(value)}\n`);
 const channel = () => {
   const input = new PassThrough();
@@ -22,6 +25,54 @@ const channel = () => {
 };
 
 describe("Pi private tool RPC input", () => {
+  it("returns allowlisted image failures without pixels and accepts only matching successful pixel frames", async () => {
+    const { input, controller, reader } = channel();
+    send(input, { ...request(), imageTools: true });
+    await reader.readRequest();
+
+    const failed = { ok: false, code: "permission-denied" };
+    const denied = reader.executeTool("view_image", { path: "a.png" }, controller.signal);
+    send(input, reply("tool-1", failed));
+    await expect(denied).resolves.toEqual(failed);
+
+    const viewed = reader.executeTool("view_image", { path: "a.png" }, controller.signal);
+    send(input, { ...reply("tool-2", imageResult), image: { mimeType: "image/png", data: PNG_DATA } });
+    await expect(viewed).resolves.toEqual({ result: imageResult, image: { mimeType: "image/png", data: PNG_DATA } });
+    expect(controller.signal.aborted).toBe(false);
+    reader.dispose();
+  });
+
+  it.each([
+    ["success without pixels", reply("tool-1", imageResult)],
+    ["failed result with pixels", { ...reply("tool-1", { ok: false, code: "not-found" }), image: { mimeType: "image/png", data: PNG_DATA } }],
+    ["string ok with failure code", reply("tool-1", { ok: "false", code: "not-found" })],
+    ["null ok with failure code", reply("tool-1", { ok: null, code: "not-found" })],
+    ["numeric ok with failure code", reply("tool-1", { ok: 0, code: "not-found" })],
+    ["mime mismatch", { ...reply("tool-1", imageResult), image: { mimeType: "image/jpeg", data: PNG_DATA } }],
+    ["invalid base64", { ...reply("tool-1", imageResult), image: { mimeType: "image/png", data: "AA==!" } }],
+    ["cancelled as a recoverable result", reply("tool-1", { ok: false, code: "cancelled" })],
+  ])("terminates malformed image tool results (%s)", async (_name, frame) => {
+    const { input, controller, reader } = channel();
+    send(input, { ...request(), imageTools: true });
+    await reader.readRequest();
+    const pending = reader.executeTool("view_image", { path: "a.png" }, controller.signal);
+    send(input, frame);
+    await expect(pending).rejects.toThrow("tool-unavailable");
+    expect(controller.signal.aborted).toBe(true);
+    reader.dispose();
+  });
+
+  it("keeps analysis text-only and rejects pixels on an analyze_image result", async () => {
+    const { input, controller, reader } = channel();
+    send(input, { ...request(), imageAnalysis: true });
+    await reader.readRequest();
+    const pending = reader.executeTool("analyze_image", { path: "a.png", prompt: "describe" }, controller.signal);
+    send(input, { ...reply("tool-1", { ...imageResult, code: "analyzed", analysis: "A pixel." }), image: { mimeType: "image/png", data: PNG_DATA } });
+    await expect(pending).rejects.toThrow("tool-unavailable");
+    expect(controller.signal.aborted).toBe(true);
+    reader.dispose();
+  });
+
   it("reads the initial newline without waiting for EOF and handles the bounded sequential RPC budget", async () => {
     const { input, controller, events, reader } = channel();
     send(input, request());
@@ -45,6 +96,37 @@ describe("Pi private tool RPC input", () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(controller.signal.aborted).toBe(true);
     await expect(reader.executeTool("create_text_file", args, controller.signal)).rejects.toThrow("tool-unavailable");
+    reader.dispose();
+  });
+
+  it("admits an image-bearing request line above the text budget but below the image ceiling", async () => {
+    const { input, reader } = channel();
+    const imageRequest = {
+      ...request(false),
+      providerId: "anthropic",
+      messages: [{ role: "user", content: "describe", parts: [
+        { type: "text", text: "describe" },
+        { type: "image", mimeType: "image/png", data: "A".repeat(600 * 1024) },
+      ] }],
+    };
+    const line = `${JSON.stringify(imageRequest)}\n`;
+    expect(line.length).toBeGreaterThan(MAX_REQUEST_BYTES);
+    expect(line.length).toBeLessThan(MAX_REQUEST_LINE_BYTES);
+    input.write(line);
+    const validated = await reader.readRequest();
+    expect(validated.messages[0].parts).toHaveLength(2);
+    // The image ceiling itself still bounds the input: exceeding every allowed
+    // image budget fails the stream instead of buffering unbounded input.
+    const oversized = `${JSON.stringify({ ...imageRequest, messages: [{ role: "user", content: "", parts: [
+      { type: "image", mimeType: "image/png", data: "A".repeat(MAX_IMAGE_DATA_CHARS) },
+      { type: "image", mimeType: "image/png", data: "A".repeat(MAX_IMAGE_DATA_CHARS) },
+      { type: "image", mimeType: "image/png", data: "A".repeat(MAX_IMAGE_DATA_CHARS) },
+      { type: "image", mimeType: "image/png", data: "A".repeat(MAX_IMAGE_DATA_CHARS) },
+      { type: "image", mimeType: "image/png", data: "A".repeat(MAX_IMAGE_DATA_CHARS) },
+    ] }] })}\n`;
+    expect(oversized.length).toBeGreaterThan(MAX_REQUEST_LINE_BYTES);
+    input.write(oversized);
+    await new Promise((resolve) => setImmediate(resolve));
     reader.dispose();
   });
 

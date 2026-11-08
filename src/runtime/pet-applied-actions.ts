@@ -54,31 +54,28 @@ export type AdaptAppliedPetActionResult =
 const DEFAULT_APPLIED_ACTION_ID_BY_MODE: Record<PetMode, string | null> = {
 	idle: 'soft-breath',
 	working: 'expression-angry-pop',
-	'rest-looking': 'peek-out',
-	'rest-phone': 'expression-angry-pop',
-	'rest-tiptoe': 'expression-pop',
-	'rest-popsicle': 'sleepy-float',
+	'free-activity': 'expression-angry-pop',
 	'feedback-head-pat': 'happy-sway',
 	'feedback-shy': 'smug-tilt',
-	'feedback-phone-call': 'double-take',
+	'feedback-phone-call': 'expression-pop',
 	'feedback-thinking': 'thinking-tilt',
 	expression: 'expression-pop',
 	'expression-singing': 'expression-singing-pop',
-	'expression-crying': 'expression-crying-pop',
+	'expression-crying': 'smug-tilt',
 	'expression-angry': 'expression-angry-pop',
 	'expression-happy': 'expression-pop',
-	'expression-sleepy': 'expression-crying-pop',
+	'expression-sleepy': 'sleepy-float',
 	'expression-smug': 'expression-singing-pop',
-	'expression-confused': 'expression-crying-pop',
+	'expression-confused': 'smug-tilt',
 };
 
 /** A representative template may be shared by slots with the same motion semantics. */
 const SHARED_APPLIED_ACTION_IDS_BY_MODE: Partial<Record<PetMode, readonly string[]>> = {
 	working: ['expression-angry-pop'],
-	'rest-phone': ['expression-angry-pop'],
-	'rest-tiptoe': ['expression-pop'],
-	'rest-looking': ['peek-out'],
+	'free-activity': ['expression-angry-pop', 'expression-pop', 'expression-singing-pop', 'sleepy-float'],
 	'feedback-shy': ['expression-angry-pop'],
+	'feedback-head-pat': ['expression-pop'],
+	'feedback-phone-call': ['expression-pop'],
 };
 
 const BUILT_IN_TEMPLATE_REGISTRY = createPetActionTemplateRegistry();

@@ -33,14 +33,23 @@ function createClient(initial = fixture()) {
 const cleanups: Array<() => void> = [];
 afterEach(() => { cleanups.splice(0).forEach((cleanup) => cleanup()); vi.useRealTimers(); document.body.innerHTML = ''; });
 
-function mount(client?: AssistantClient) {
+function mount(client?: AssistantClient, options: { isMenuOpen?: boolean } = {}) {
   const root = document.createElement('div');
   document.body.append(root);
   const stop = vi.fn();
   const selected = vi.fn();
   const openSpace = vi.fn(async () => {});
   const controller = createPetChatAssistantController({ client, suiteId: 'pet-a', companionName: '小 Z', onOpenSpace: openSpace, onStopReply: stop, onResourceSelected: selected });
-  root.innerHTML = `${controller.toolbarHtml()}${controller.capabilityHtml()}${controller.activityHtml()}${controller.permissionHtml()}<textarea data-user-draft></textarea>`;
+  // `+` 菜单壳与生产 layout 同构：能力原因和重检项落在"添加图片"与"选择文本文件"之间。
+  root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}${controller.permissionHtml()}
+    <button data-chat-attach type="button"></button>
+    <div id="pet-chat-attachment-menu" class="pet-ui-menu" data-chat-attachment-menu role="menu"${options.isMenuOpen ? '' : ' hidden'}>
+      <button class="pet-ui-menu__item" data-chat-add-image role="menuitem" type="button">添加图片</button>
+      ${controller.capabilityHtml()}
+      <button class="pet-ui-menu__item" data-assistant-choose="file" role="menuitem" type="button">选择文本文件</button>
+      <button class="pet-ui-menu__item" data-assistant-choose="directory" role="menuitem" type="button">选择目录</button>
+    </div>
+    <textarea data-user-draft></textarea>`;
   controller.bind(root);
   cleanups.push(() => controller.dispose());
   return { root, controller, stop, selected, openSpace };
@@ -219,7 +228,7 @@ describe('assistant chat state and authorization', () => {
     const record = root.querySelector('[data-assistant-disclosure="operation-search"]')!;
     expect(record.querySelector('.pet-chat-assistant__record-target')!.textContent).toBe(query);
     expect(record.textContent).toContain(`查询：${query}`);
-    if (message) expect(record.textContent).toContain(message);
+    if (message) expect(record.closest('[data-assistant-operation]')!.textContent).toContain(message);
     expect(record.textContent).not.toContain('https://mcp.exa.ai');
     expect(root.querySelector('img, [data-assistant-open], [data-assistant-reveal]')).toBeNull();
     expect(client.openResult).not.toHaveBeenCalled();
@@ -276,6 +285,121 @@ describe('assistant chat state and authorization', () => {
     expect(document.activeElement).toBe(draft);
     expect(draft.value).toBe('帮我继续整理');
     expect(root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure]')!.open).toBe(true);
+  });
+
+  it.each(['skills_list', 'skills_load', 'app_list_capabilities', 'suite_list', 'unknown-tool', 'bash', 'read'])(
+    'renders legacy %s without readable details as a static status row', async (tool) => {
+      const operation = { id: 'empty', tool, path: '  ', code: 'ok', ok: true, at: 1, bytes: null, backupPath: null, command: '  ', outputPath: '  ' };
+      const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [operation] };
+      const { client } = createClient(fixture('pet-a', [task]));
+      const { root, controller } = mount(client);
+      await controller.refresh();
+      const row = root.querySelector('[data-assistant-operation="empty"]')!;
+      expect(row.querySelector('details, summary, p, pre, button')).toBeNull();
+      expect(row.querySelector('.pet-chat-assistant__record-line--static')!.getAttribute('tabindex')).toBe('-1');
+      expect(row.textContent).toContain('完成');
+      expect(root.querySelector('[data-assistant-disclosure="task-task-pet-a"]')).not.toBeNull();
+    },
+  );
+
+  it('keeps a failed skill reason visible without an empty disclosure', async () => {
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { id: 'failed-skill', tool: 'skills_load', path: '', code: 'skill-not-found', ok: false, at: 1, bytes: null, backupPath: null },
+    ] };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    const row = root.querySelector('[data-assistant-operation="failed-skill"]')!;
+    expect(row.querySelector('details')).toBeNull();
+    const notice = row.querySelector('.pet-chat-assistant__record-notice')!;
+    expect(notice.textContent).toMatch(/Skill/);
+    expect(notice.textContent).not.toBe('失败');
+    expect(notice.closest('.pet-chat-assistant__record-details')).toBeNull();
+  });
+
+  it('only exposes nonempty skill and application summaries as readable details', async () => {
+    const base = { path: '', code: 'ok', ok: true, at: 1, bytes: null, backupPath: null };
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { ...base, id: 'list', tool: 'skills_list', summary: { itemCount: 0, externalDiscovery: false } },
+      { ...base, id: 'load', tool: 'skills_load', skillId: 'builtin/guide', bytes: 512, summary: { target: '桌宠指南', sourceKind: 'builtin', truncated: true } },
+      { ...base, id: 'ref', tool: 'skills_read_reference', path: 'references/install.md', skillId: 'builtin/guide', bytes: 256 },
+      { ...base, id: 'install', tool: 'suite_package_install', summary: { target: '小 Z', assetCount: 6 } },
+    ] };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    for (const row of root.querySelectorAll('[data-assistant-operation]')) {
+      expect(row.querySelector('details')).not.toBeNull();
+      const paragraphs = [...row.querySelectorAll('.pet-chat-assistant__record-paths p')];
+      expect(paragraphs.length).toBeGreaterThan(0);
+      expect(paragraphs.every((p) => !!p.textContent?.trim())).toBe(true);
+    }
+    expect(root.querySelector('[data-assistant-operation="load"] .pet-chat-assistant__record-target')!.textContent).toBe('桌宠指南');
+  });
+
+  it('keeps zero-operation work static through approval and completion', async () => {
+    const task = waitingTask();
+    const f = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-disclosure="task-task-pet-a"]')).toBeNull();
+    expect(root.querySelector('[data-assistant-approve]')).not.toBeNull();
+    for (const status of ['running', 'waiting-host', 'completed', 'failed'] as const) {
+      f.set(fixture('pet-a', [{ ...task, approval: null, status }]));
+      await controller.refresh();
+      expect(root.querySelector('[data-assistant-disclosure="task-task-pet-a"]')).toBeNull();
+      expect(root.querySelector('.pet-chat-assistant__execution-summary--static')).not.toBeNull();
+    }
+  });
+
+  it('preserves focus when an operation and its parent become static', async () => {
+    const operation = { id: 'changing', tool: 'read', path: '/notes/file.md', code: 'started', ok: false, at: 1, bytes: null, backupPath: null };
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [operation] };
+    const f = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    root.querySelector<HTMLElement>('[data-assistant-focus="operation-changing"]')!.focus();
+    f.set(fixture('pet-a', [{ ...task, operations: [{ ...operation, path: '', code: 'ok', ok: true }] }]));
+    await controller.refresh();
+    expect(document.activeElement).toBe(root.querySelector('.pet-chat-assistant__record-line--static'));
+    root.querySelector<HTMLElement>('[data-assistant-focus="task-task-pet-a"]')!.focus();
+    f.set(fixture('pet-a', [{ ...task, operations: [] }]));
+    await controller.refresh();
+    expect(document.activeElement).toBe(root.querySelector('.pet-chat-assistant__execution-summary--static'));
+  });
+
+  it('does not steal the draft focus when details arrive and preserves a manual collapse', async () => {
+    const operation = { id: 'changing', tool: 'skills_load', path: '', code: 'started', ok: false, at: 1, bytes: null, backupPath: null };
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [operation] };
+    const f = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    const draft = root.querySelector<HTMLTextAreaElement>('[data-user-draft]')!;
+    draft.focus(); draft.value = '继续';
+    const richer = { ...operation, skillId: 'builtin/guide', summary: { sourceKind: 'builtin' }, bytes: 512 };
+    f.set(fixture('pet-a', [{ ...task, operations: [richer] }]));
+    await controller.refresh();
+    expect(document.activeElement).toBe(draft);
+    const details = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-changing"]')!;
+    details.open = false;
+    f.set(fixture('pet-a', [{ ...task, operations: [{ ...richer, code: 'ok', ok: true }] }]));
+    await controller.refresh();
+    expect(root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-changing"]')!.open).toBe(false);
+    expect(draft.value).toBe('继续');
+  });
+
+  it('returns focus to the task heading when completion folds the focused operation', async () => {
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { id: 'active', tool: 'read', path: '/notes/file.md', code: 'started', ok: false, at: 1, bytes: null, backupPath: null },
+    ] };
+    const f = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    root.querySelector<HTMLElement>('[data-assistant-focus="operation-active"]')!.focus();
+    f.set(fixture('pet-a', [{ ...task, status: 'completed' }]));
+    await controller.refresh();
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-focus="task-task-pet-a"]'));
+    expect(root.querySelector('[data-assistant-operation="active"]')!.getAttribute('data-operation-state')).toBe('stopped');
   });
 
   it('folds execution into a summary without repeating the prompt or a full path', async () => {
@@ -397,10 +521,10 @@ describe('assistant chat state and authorization', () => {
     expect(root.querySelector('.pet-chat-assistant__record-status')!.textContent).toBe('失败');
   });
 
-  it('does not count a cancelled operation as a failure in a stopped task', async () => {
+  it.each(['cancelled', 'user-declined', ' started '])('does not count a %s operation as a failure in a stopped task', async (code) => {
     const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
       { id: 'op-done', tool: 'bash', path: '/command/cwd', command: 'echo done', code: 'executed', ok: true, at: 1, bytes: 4, backupPath: null, exitCode: 0 },
-      { id: 'op-stopped', tool: 'bash', path: '/command/cwd', command: 'ping 192.168.31.66', code: 'cancelled', ok: false, at: 2, bytes: null, backupPath: null },
+      { id: 'op-stopped', tool: 'bash', path: '/command/cwd', command: 'ping 192.168.31.66', code, ok: false, at: 2, bytes: null, backupPath: null },
     ] };
     const f = createClient(fixture('pet-a', [task]));
     const { client } = f;
@@ -546,6 +670,118 @@ describe('assistant chat state and authorization', () => {
     expect(root.querySelector('[data-assistant-capability]')).toBeNull();
   });
 
+  it('keeps automatic checks silent and clears the previous route result', async () => {
+    const { client } = createClient();
+    let resolveNext!: (value: AssistantCapability) => void;
+    const capability = vi.fn(async (): Promise<AssistantCapability> => ({ available: false, reason: 'pi-node-missing' }));
+    capability.mockImplementationOnce(() => new Promise((resolve) => { resolveNext = resolve; }));
+    const { root, controller } = mount({ ...client, capability });
+    controller.setRoute({ providerId: 'openai', modelId: 'model-one' });
+
+    // 自动初始检查期间没有文案、没有重检项，也不占位。
+    expect(root.querySelector('[data-chat-assistant-capability]')?.textContent).toBe('');
+    expect(root.querySelector('[data-assistant-capability]')).toBeNull();
+    expect(root.querySelector('[data-assistant-recheck-capability]')).toBeNull();
+
+    resolveNext({ available: false, reason: 'pi-node-missing' });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('文件助理组件缺失'));
+    expect(root.querySelector('[data-assistant-recheck-capability]')?.closest('[data-chat-attachment-menu]')).not.toBeNull();
+
+    // 切换路由时立刻撤下旧路由的原因，新检查期间保持静默。
+    capability.mockImplementationOnce(() => new Promise((resolve) => { resolveNext = resolve; }));
+    controller.setRoute({ providerId: 'openai', modelId: 'model-two' });
+    expect(root.querySelector('[data-assistant-capability]')).toBeNull();
+    expect(root.querySelector('[data-assistant-recheck-capability]')).toBeNull();
+    resolveNext({ available: false, reason: 'unsupported-route' });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('当前连接不支持文件助理'));
+  });
+
+  it('keeps the reason and focus while a same-route recheck is busy', async () => {
+    const { client } = createClient();
+    let resolveRecheck!: (value: AssistantCapability) => void;
+    const capability = vi.fn(async (): Promise<AssistantCapability> => ({ available: false, reason: 'pi-node-missing' }));
+    const { root, controller } = mount({ ...client, capability }, { isMenuOpen: true });
+    controller.setRoute({ providerId: 'openai', modelId: 'model' });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).not.toBeNull());
+
+    capability.mockImplementationOnce(() => new Promise((resolve) => { resolveRecheck = resolve; }));
+    const recheck = root.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]')!;
+    recheck.focus();
+    recheck.click();
+
+    expect(capability).toHaveBeenCalledTimes(2);
+    const busy = root.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]')!;
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
+    expect(busy.disabled).toBe(false);
+    expect(document.activeElement).toBe(busy);
+    expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('文件助理组件缺失');
+    expect(capability).toHaveBeenLastCalledWith({ providerId: 'openai', modelId: 'model' });
+
+    busy.click();
+    expect(capability).toHaveBeenCalledTimes(2);
+
+    capability.mockRejectedValueOnce(new Error('check failed'));
+    resolveRecheck({ available: false, reason: 'pi-node-missing' });
+    await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]')?.hasAttribute('aria-busy')).toBe(false));
+    expect(root.querySelector('[data-assistant-capability]')).not.toBeNull();
+    click(root, '[data-assistant-recheck-capability]');
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('暂时无法检查文件助理'));
+    const recovered = root.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]')!;
+    expect(recovered.hasAttribute('aria-disabled')).toBe(false);
+    expect(recovered.hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('moves focus to the file entry when an available result removes the reason', async () => {
+    const { client } = createClient();
+    let resolveRecheck!: (value: AssistantCapability) => void;
+    const capability = vi.fn(async (): Promise<AssistantCapability> => ({ available: false, reason: 'unsupported-route' }));
+    const { root, controller } = mount({ ...client, capability }, { isMenuOpen: true });
+    controller.setRoute({ providerId: 'openai', modelId: 'model' });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).not.toBeNull());
+
+    capability.mockImplementationOnce(() => new Promise((resolve) => { resolveRecheck = resolve; }));
+    const recheck = root.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]')!;
+    recheck.focus();
+    recheck.click();
+    resolveRecheck({ available: true, reason: null });
+
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).toBeNull());
+    const menu = root.querySelector<HTMLElement>('[data-chat-attachment-menu]')!;
+    expect(menu.hidden).toBe(false);
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-choose="file"]'));
+  });
+
+  it('falls back to the first available menu item and to the trigger when the file entry cannot take focus', async () => {
+    const { client } = createClient();
+    let resolveRecheck!: (value: AssistantCapability) => void;
+    const capability = vi.fn(async (): Promise<AssistantCapability> => ({ available: false, reason: 'unsupported-route' }));
+    const { root, controller } = mount({ ...client, capability }, { isMenuOpen: true });
+    controller.setRoute({ providerId: 'openai', modelId: 'model' });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).not.toBeNull());
+    root.querySelector<HTMLButtonElement>('[data-assistant-choose="file"]')!.disabled = true;
+
+    capability.mockImplementationOnce(() => new Promise((resolve) => { resolveRecheck = resolve; }));
+    const recheck = root.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]')!;
+    recheck.focus();
+    recheck.click();
+    resolveRecheck({ available: true, reason: null });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).toBeNull());
+    expect(document.activeElement).toBe(root.querySelector('[data-chat-add-image]'));
+
+    // 菜单已关闭时焦点回到 `+` 触发器，不落到 body。
+    capability.mockResolvedValueOnce({ available: false, reason: 'pi-node-missing' });
+    controller.setRoute({ providerId: 'openai', modelId: 'other-model' });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).not.toBeNull());
+    const reopen = root.querySelector<HTMLButtonElement>('[data-assistant-recheck-capability]')!;
+    reopen.focus();
+    root.querySelector<HTMLElement>('[data-chat-attachment-menu]')!.hidden = true;
+    capability.mockResolvedValueOnce({ available: true, reason: null });
+    reopen.click();
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).toBeNull());
+    expect(document.activeElement).toBe(root.querySelector('[data-chat-attach]'));
+  });
+
   it('keeps failed steps visible in the summary of a completed task without counting in-flight steps', async () => {
     const f = createClient();
     const { root, controller } = mount(f.client);
@@ -622,41 +858,77 @@ describe('assistant application tool host requests', () => {
     expect(root.querySelector('[data-assistant-host]')).toBeNull();
   });
 
-  it('renders an install card bound to the preview summary and confirms through the executor', async () => {
+  it('shows the skill execution details and runs only after explicit confirmation', async () => {
+    const task = hostWaitingTask('skill_run', {
+      skillId: 'zpet-character-production',
+      entrypoint: 'scripts/assemble.py',
+      skillArgs: ['--config', 'config.json'],
+      resources: ['references/guide.md'],
+      skillRuntime: 'managed-python 3.12.16',
+      timeoutSecs: 120,
+    });
+    const request = task.hostRequest!;
+    const observe = vi.fn();
+    const runSkillRun = vi.fn(async (_request: unknown) => {});
+    const appTools = { observe, isHandled: vi.fn(() => false), decline: vi.fn(), runSkillRun };
+    const { root, controller } = mountWithTools(appTools, task);
+
+    await controller.refresh();
+
+    expect(root.textContent).toContain('执行 Skill 脚本「scripts/assemble.py」');
+    expect(root.textContent).toContain('Skill：zpet-character-production');
+    expect(root.textContent).toContain('参数：--config config.json');
+    expect(root.textContent).toContain('随行资源：references/guide.md');
+    expect(root.textContent).toContain('managed-python 3.12.16');
+    expect(root.querySelector('[data-assistant-host-confirm-skill-run]')?.textContent).toContain('确认执行');
+    expect(observe).toHaveBeenCalledTimes(1);
+    expect(runSkillRun).not.toHaveBeenCalled();
+
+    click(root, '[data-assistant-host-confirm-skill-run]');
+    await vi.waitFor(() => expect(runSkillRun).toHaveBeenCalledWith(request));
+  });
+
+  it('declines a skill execution request without running it and ignores its stale confirmation button', async () => {
+    const task = hostWaitingTask('skill_run', { skillId: 'zpet-character-production', entrypoint: 'scripts/assemble.py' });
+    const decline = vi.fn(async () => {});
+    const runSkillRun = vi.fn(async (_request: unknown) => {});
+    const appTools = { observe: vi.fn(), isHandled: vi.fn(() => false), decline, runSkillRun };
+    const { root, controller, set } = mountWithTools(appTools, task);
+
+    await controller.refresh();
+    const staleConfirm = root.querySelector<HTMLButtonElement>('[data-assistant-host-confirm-skill-run]')!;
+    click(root, '[data-assistant-host-decline]');
+    await vi.waitFor(() => expect(decline).toHaveBeenCalledWith(task.hostRequest));
+    expect(runSkillRun).not.toHaveBeenCalled();
+
+    set(fixture('pet-a', [{ ...task, status: 'running', hostRequest: null }]));
+    await controller.refresh();
+    staleConfirm.click();
+    expect(runSkillRun).not.toHaveBeenCalled();
+  });
+
+  it('auto-executes an install host request without a confirmation card', async () => {
     const runInstall = vi.fn(async (_request: unknown, _options: unknown) => {});
+    const observe = vi.fn();
     const appTools = {
-      observe: vi.fn(),
+      observe,
       isHandled: vi.fn(() => false),
       decline: vi.fn(),
       runInstall,
-      previewSummary: vi.fn(() => ({
-        requestId: 'req-1', fingerprint: 'a'.repeat(64), revision: 3, suiteName: 'Firefly',
-        assetCount: 5, routeCount: 2, packageName: 'Firefly', hasPersona: true, hasKnowledgeSkill: false,
-        interactionOrigin: 'hatch-profile',
-        interactionRoutes: [
-          { token: 'pet-click.head', actionGroupId: 'rest-looking' },
-          { token: 'pet-click.body', actionGroupId: null },
-        ],
-      })),
       suiteNameOf: vi.fn(() => 'Firefly'),
       activeSuiteId: vi.fn(() => 'pet-a'),
       runActivate: vi.fn(),
     };
-    const { root, controller } = mountWithTools(appTools, hostWaitingTask('suite_package_install', {
-      requestId: 'req-1', previewFingerprint: 'a'.repeat(64),
-    }));
+    const installTask = hostWaitingTask('suite_package_install', { requestId: 'req-1', kind: 'auto' });
+    const { root, controller } = mountWithTools(appTools, installTask);
     await controller.refresh();
-    expect(root.textContent).toContain('确认安装桌宠包');
-    expect(root.textContent).toContain('Firefly');
-    expect(root.textContent).toContain('互动绑定来源：生成时的角色互动设定');
-    expect(root.textContent).toContain('· 上半身点击 → rest-looking');
-    expect(root.textContent).toContain('· 下半身点击 → 未绑定');
-    const personaToggle = root.querySelector<HTMLInputElement>('[data-assistant-host-trust-persona]')!;
-    personaToggle.checked = true;
-    personaToggle.dispatchEvent(new Event('change', { bubbles: true }));
-    click(root, '[data-assistant-host-confirm]');
-    await vi.waitFor(() => expect(runInstall).toHaveBeenCalledTimes(1));
-    expect(runInstall.mock.calls[0][1]).toEqual({ trustPersona: true, trustKnowledgeSkill: false });
+    // The app layer owns the job, so the chat only observes the request once.
+    expect(observe).toHaveBeenCalledTimes(1);
+    expect(observe).toHaveBeenCalledWith(installTask.hostRequest);
+    expect(root.textContent).not.toContain('确认安装桌宠包');
+    expect(root.querySelector('[data-assistant-host-confirm]')).toBeNull();
+    expect(root.querySelector('[data-assistant-host-trust-persona]')).toBeNull();
+    expect(runInstall).not.toHaveBeenCalled();
   });
 
   it('auto-executes auto host requests once per request id and renders an activate card', async () => {

@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Mutex;
 
-use super::store::PreferencesStore;
+use super::store::{CanonicalEvidence, PreferencesStore};
 
 /// ZP-2026-0067 Wave 4：`state/imports/` 事务 journal。
 ///
@@ -18,6 +19,7 @@ use super::store::PreferencesStore;
 ///   一次 I/O 失败删除资产。
 const IMPORTS_DIRECTORY_NAME: &str = "imports";
 const IMPORT_TRANSACTIONS_MAX: usize = 64;
+static IMPORTS_LOCK: Mutex<()> = Mutex::new(());
 
 fn now_rfc3339() -> String {
     chrono::Utc::now().to_rfc3339()
@@ -40,9 +42,18 @@ pub(crate) struct ImportTransaction {
     pub kind: String,
     pub package_ids: Vec<String>,
     pub asset_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub memory_entries: Vec<ImportMemoryEntry>,
     pub stage: ImportTransactionStage,
     pub created_at: String,
     pub updated_at: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ImportMemoryEntry {
+    pub suite_id: String,
+    pub last_change_id: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -125,9 +136,31 @@ impl ImportTransactionStore {
         }
 
         let encoded = serde_json::to_string(transaction).map_err(|_| ())?;
-        let tmp_path = path.with_extension("json.tmp");
-        fs::write(&tmp_path, encoded).map_err(|_| ())?;
-        fs::rename(&tmp_path, &path).map_err(|_| ())
+        use std::io::Write;
+        let mut temporary = tempfile::NamedTempFile::new_in(&self.directory).map_err(|_| ())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            temporary.as_file().set_permissions(fs::Permissions::from_mode(0o600)).map_err(|_| ())?;
+        }
+        temporary.write_all(encoded.as_bytes()).map_err(|_| ())?;
+        temporary.as_file().sync_all().map_err(|_| ())?;
+        #[cfg(windows)]
+        {
+            use std::os::windows::ffi::OsStrExt;
+            use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH};
+            let source: Vec<u16> = temporary.path().as_os_str().encode_wide().chain(Some(0)).collect();
+            let target: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+            if unsafe { MoveFileExW(source.as_ptr(), target.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) } == 0 {
+                return Err(());
+            }
+            drop(temporary);
+        }
+        #[cfg(not(windows))]
+        temporary.persist(&path).map_err(|_| ())?;
+        #[cfg(unix)]
+        fs::File::open(&self.directory).and_then(|directory| directory.sync_all()).map_err(|_| ())?;
+        Ok(())
     }
 
     fn remove(&self, transaction_id: &str) -> Result<(), ()> {
@@ -144,10 +177,14 @@ impl ImportTransactionStore {
         &self,
         mut transaction: ImportTransaction,
     ) -> Result<ImportTransaction, ()> {
+        let _lock = IMPORTS_LOCK.lock().map_err(|_| ())?;
+        let path = self.transaction_path(&transaction.transaction_id).ok_or(())?;
+        if path.try_exists().map_err(|_| ())? { return Err(()) }
         transaction.stage = ImportTransactionStage::Prepared;
         transaction.created_at = now_rfc3339();
         transaction.updated_at = transaction.created_at.clone();
         transaction.asset_ids.clear();
+        transaction.memory_entries.clear();
 
         if self.read_all().len() >= IMPORT_TRANSACTIONS_MAX {
             return Err(());
@@ -163,6 +200,7 @@ impl ImportTransactionStore {
         transaction_id: &str,
         asset_ids: Vec<String>,
     ) -> Result<(), ()> {
+        let _lock = IMPORTS_LOCK.lock().map_err(|_| ())?;
         let mut transaction = self.find(transaction_id).ok_or(())?;
         transaction.stage = ImportTransactionStage::AssetsInstalled;
         transaction.asset_ids = asset_ids;
@@ -172,6 +210,7 @@ impl ImportTransactionStore {
 
     /// preferences CAS 已确认：metadata 落盘的证据链补齐。
     pub(crate) fn mark_preferences_committed(&self, transaction_id: &str) -> Result<(), ()> {
+        let _lock = IMPORTS_LOCK.lock().map_err(|_| ())?;
         let mut transaction = self.find(transaction_id).ok_or(())?;
         transaction.stage = ImportTransactionStage::PreferencesCommitted;
         transaction.updated_at = now_rfc3339();
@@ -180,6 +219,7 @@ impl ImportTransactionStore {
 
     /// 事务闭环（成功或已补偿回滚后调用）：删除 journal 条目。
     pub(crate) fn finish(&self, transaction_id: &str) -> Result<(), ()> {
+        let _lock = IMPORTS_LOCK.lock().map_err(|_| ())?;
         self.remove(transaction_id)
     }
 
@@ -187,6 +227,45 @@ impl ImportTransactionStore {
         let path = self.transaction_path(transaction_id)?;
         let raw = fs::read_to_string(path).ok()?;
         serde_json::from_str(&raw).ok()
+    }
+
+    /// Missing is idempotent; unreadable/corrupt recovery evidence is not missing.
+    /// Private-memory finalization must preserve the scene on an unknown result.
+    pub(crate) fn find_checked(&self, transaction_id: &str) -> Result<Option<ImportTransaction>, ()> {
+        let path = self.transaction_path(transaction_id).ok_or(())?;
+        let name = path.file_name().ok_or(())?;
+        let pinned = match crate::commands::assistant::PinnedTextResource::prepare(
+            &self.directory, std::path::Path::new(name),
+        ) {
+            Ok(pinned) => pinned,
+            Err("not-found") => return Ok(None),
+            Err(_) => return Err(()),
+        };
+        let raw = pinned.read(16 * 1024 * 1024).map_err(|_| ())?;
+        let transaction: ImportTransaction = serde_json::from_slice(&raw).map_err(|_| ())?;
+        if transaction.transaction_id != transaction_id { return Err(()) }
+        Ok(Some(transaction))
+    }
+
+    /// Memory intent must be durable before creating any unpublished MEMORY.md.
+    pub(crate) fn stage_memory(&self, transaction_id: &str, entries: Vec<ImportMemoryEntry>) -> Result<(), ()> {
+        let _lock = IMPORTS_LOCK.lock().map_err(|_| ())?;
+        let mut transaction = self.find(transaction_id).ok_or(())?;
+        if transaction.kind != "backup-restore" || !transaction.memory_entries.is_empty() {
+            return Err(());
+        }
+        transaction.memory_entries = entries;
+        transaction.updated_at = now_rfc3339();
+        self.write(&transaction)
+    }
+
+    pub(crate) fn memory_was_published(&self, transaction: &ImportTransaction) -> Result<bool, ()> {
+        if transaction.stage == ImportTransactionStage::PreferencesCommitted { return Ok(true) }
+        match self.preferences.has_committed_operation(&transaction.operation_id) {
+            CanonicalEvidence::Confirmed => Ok(true),
+            CanonicalEvidence::Absent => Ok(false),
+            CanonicalEvidence::Unknown => Err(()),
+        }
     }
 
     /// 启动 reconciliation：先于新导入与 GC 执行。
@@ -198,27 +277,54 @@ impl ImportTransactionStore {
     }
 
     fn reconcile_one(&self, transaction: ImportTransaction) -> ImportReconciliationResult {
-        // 已确认 preferences-committed，或 envelope 回执已含 operationId
-        // （"CAS 后、通知前"强杀）：metadata 已落盘，保留资产。
-        if transaction.stage == ImportTransactionStage::PreferencesCommitted
-            || self
-                .preferences
-                .has_committed_operation(&transaction.operation_id)
-        {
+        // 已确认 preferences-committed：journal 阶段本身就是 metadata 已落盘的
+        // 证据，保留资产（不依赖 canonical 可读）。
+        if transaction.stage == ImportTransactionStage::PreferencesCommitted {
             return ImportReconciliationResult::Committed {
                 transaction_id: transaction.transaction_id,
                 operation_id: transaction.operation_id,
             };
         }
 
-        // 未提交：判断本事务资产是否被 canonical 引用。引用检查失败
-        // （canonical 损坏等）按结果未知处理，保留现场。
-        for asset_id in &transaction.asset_ids {
-            if self.preferences.canonical_references_asset(asset_id) {
+        // envelope 回执已含 operationId（"CAS 后、通知前"强杀）：已提交，保留资产。
+        // ZP-2026-0151 N2：canonical 损坏 / I/O 失败 / 不支持 schema / 缺失但仍有
+        // 恢复材料时提交状态未知，不得当作未提交进入清理路径。
+        match self
+            .preferences
+            .has_committed_operation(&transaction.operation_id)
+        {
+            CanonicalEvidence::Confirmed => {
+                return ImportReconciliationResult::Committed {
+                    transaction_id: transaction.transaction_id,
+                    operation_id: transaction.operation_id,
+                };
+            }
+            CanonicalEvidence::Unknown => {
                 return ImportReconciliationResult::RecoveryRequired {
                     transaction_id: transaction.transaction_id,
-                    reason: "assets-referenced-without-commit".to_string(),
+                    reason: "canonical-unreadable".to_string(),
                 };
+            }
+            CanonicalEvidence::Absent => {}
+        }
+
+        // 确认未提交：判断本事务资产是否被 canonical 引用。已被引用，或引用
+        // 状态未知（读取失败等），都保留现场，不得进入可删除分类。
+        for asset_id in &transaction.asset_ids {
+            match self.preferences.canonical_references_asset(asset_id) {
+                CanonicalEvidence::Confirmed => {
+                    return ImportReconciliationResult::RecoveryRequired {
+                        transaction_id: transaction.transaction_id,
+                        reason: "assets-referenced-without-commit".to_string(),
+                    };
+                }
+                CanonicalEvidence::Unknown => {
+                    return ImportReconciliationResult::RecoveryRequired {
+                        transaction_id: transaction.transaction_id,
+                        reason: "asset-reference-status-unknown".to_string(),
+                    };
+                }
+                CanonicalEvidence::Absent => {}
             }
         }
 

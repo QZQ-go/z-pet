@@ -19,7 +19,6 @@ const MAX_TOTAL_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_FILES: usize = 200;
 const RETENTION: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const GUIDE: &str = include_str!("chat_diagnostics_guide.md");
-static RUN_ID: OnceLock<String> = OnceLock::new();
 static FILE_LOCK: Mutex<()> = Mutex::new(());
 static ACTIVE_FILES: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
 tokio::task_local! { static CURRENT: ChatTrace; }
@@ -58,14 +57,10 @@ pub(super) fn capture_enabled(debug_build: bool, setting: Option<&str>) -> bool 
         })
 }
 
+/// Single authority for the process run id: chat JSONL directories and
+/// ordinary diagnostic events reference the same value (ZP-2026-0162).
 fn run_id() -> &'static str {
-    RUN_ID.get_or_init(|| {
-        format!(
-            "run-{}-{}",
-            chrono::Utc::now().timestamp_millis(),
-            std::process::id()
-        )
-    })
+    crate::commands::diagnostics_context::run_id()
 }
 
 fn code(value: &str) -> String {
@@ -161,6 +156,25 @@ impl ChatTrace {
 
     pub(super) async fn scope<F: std::future::Future>(&self, future: F) -> F::Output {
         CURRENT.scope(self.clone(), future).await
+    }
+
+    /// Operations have no renderer stream terminal. Close the same private
+    /// request journal explicitly with a bounded, credential-free error shape.
+    pub(super) fn finish_operation<T>(&self, result: &Result<T, super::types::AiNativeChatError>) {
+        let data = match result {
+            Ok(_) => json!({"outcome":"completed"}),
+            Err(error) if error.kind == "cancelled" => json!({"outcome":"cancelled"}),
+            Err(error) => json!({"outcome":"failed","causeCode":error.kind,
+                "failureStage":error.failure_stage,"statusCode":error.status_code}),
+        };
+        self.write("request-end", data, true);
+        if let Ok(state) = self.0.lock() {
+            if let Some(path) = &state.file {
+                if let Ok(mut active) = ACTIVE_FILES.get_or_init(Default::default).lock() {
+                    active.remove(path);
+                }
+            }
+        }
     }
 
     fn detailed(&self) -> bool {
@@ -347,6 +361,16 @@ pub(super) fn is_detailed() -> bool {
 pub(super) fn current() -> Option<ChatTrace> {
     CURRENT.try_with(Clone::clone).ok()
 }
+pub(super) fn current_request_id() -> Option<String> {
+    CURRENT
+        .try_with(|trace| {
+            trace.0.lock().ok()?.metadata["requestId"]
+                .as_str()
+                .map(str::to_owned)
+        })
+        .ok()
+        .flatten()
+}
 pub(super) async fn read_worker_stderr(
     stderr: tokio::process::ChildStderr,
     trace: Option<ChatTrace>,
@@ -409,26 +433,6 @@ fn image_payload(value: &Value) -> bool {
         && ["mime_type", "mimeType", "media_type"]
             .iter()
             .any(|key| value.get(key).is_some()))
-}
-
-// Omit provider-specific image containers before cloning a transport payload.
-pub(super) fn without_images(value: &Value) -> Value {
-    if image_payload(value) {
-        return json!({"omitted":true,"reason":"image-content"});
-    }
-    match value {
-        Value::Object(object) => Value::Object(
-            object
-                .iter()
-                .map(|(key, value)| (key.clone(), without_images(value)))
-                .collect(),
-        ),
-        Value::Array(values) => Value::Array(values.iter().map(without_images).collect()),
-        Value::String(text) if text.starts_with("data:") => {
-            json!({"omitted":true,"reason":"image-content"})
-        }
-        other => other.clone(),
-    }
 }
 
 fn sensitive_key(key: &str) -> bool {

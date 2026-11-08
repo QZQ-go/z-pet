@@ -12,13 +12,13 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: -
-Related: docs/tasks/doing/ZP-2026-0006-dcomp-revival-roadmap.md、docs/tasks/doing/ZP-2026-0008-dcomp-and-rig-animation-work-plan.md
+Related: docs/tasks/deferred/ZP-2026-0006-dcomp-revival-roadmap.md、docs/tasks/deferred/ZP-2026-0008-dcomp-and-rig-animation-work-plan.md
 
 # DComp 骨架动画 Roadmap（RA 系列）
 
 > 评审状态：待用户评审，暂不提交
 > 前置事实：dcomp-revival Wave 3 有条件 Go（DWM 合成 ≈0.8% GPU、应用零唤醒）、骨骼草案 `artifacts/rig/whale-chan/`（51 节点 / ≈49 DOF）、18-slot 套组已生成
-> 关联：`docs/tasks/doing/ZP-2026-0006-dcomp-revival-roadmap.md`（后端主线，本文不替代它，Wave 4 功能追齐照旧）
+> 关联：`docs/tasks/deferred/ZP-2026-0006-dcomp-revival-roadmap.md`（后端主线，本文不替代它，Wave 4 功能追齐照旧）
 
 ## 定位与核心主张
 

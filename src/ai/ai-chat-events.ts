@@ -7,6 +7,7 @@ export type AiChatErrorKind =
   | "rate-limited"
   | "request-timeout"
   | "unsupported-capability"
+  | "context-over-limit"
   | "pi-node-missing"
   | "pi-node-invalid"
   | "pi-node-version"
@@ -23,6 +24,7 @@ const AI_CHAT_ERROR_KINDS: Record<AiChatErrorKind, true> = {
   "rate-limited": true,
   "request-timeout": true,
   "unsupported-capability": true,
+  "context-over-limit": true,
   "pi-node-missing": true,
   "pi-node-invalid": true,
   "pi-node-version": true,
@@ -85,7 +87,11 @@ export type PetActionIntent = {
   confidence?: number
 }
 
-export type AiChatStartedEvent = {
+export type AiChatTurnIdentity = { turnId?: string }
+export type AiChatTurnPhase = "idle" | "starting" | "streaming" | "stopping" | "completed" | "failed" | "cancelled"
+export type AiChatCancellationReason = "user-stop" | "session-switch" | "suite-switch" | "superseded" | "disposed"
+
+export type AiChatStartedEvent = AiChatTurnIdentity & {
   type: "chat-started"
   conversationId: string
   messageId: string
@@ -94,7 +100,7 @@ export type AiChatStartedEvent = {
   modelId: string
 }
 
-export type AiChatTextDeltaEvent = {
+export type AiChatTextDeltaEvent = AiChatTurnIdentity & {
   type: "chat-text-delta"
   conversationId: string
   messageId: string
@@ -104,7 +110,7 @@ export type AiChatTextDeltaEvent = {
 export type AiChatExecutionCategory = "work"
 export type AiChatExecutionOutcome = "succeeded" | "failed" | "cancelled"
 
-export type AiChatExecutionStartedEvent = {
+export type AiChatExecutionStartedEvent = AiChatTurnIdentity & {
   type: "chat-execution-started"
   conversationId: string
   messageId: string
@@ -112,7 +118,7 @@ export type AiChatExecutionStartedEvent = {
   category: AiChatExecutionCategory
 }
 
-export type AiChatExecutionEndedEvent = {
+export type AiChatExecutionEndedEvent = AiChatTurnIdentity & {
   type: "chat-execution-ended"
   conversationId: string
   messageId: string
@@ -121,19 +127,20 @@ export type AiChatExecutionEndedEvent = {
   outcome: AiChatExecutionOutcome
 }
 
-export type AiChatCompletedEvent = {
+export type AiChatCompletedEvent = AiChatTurnIdentity & {
   type: "chat-completed"
   conversationId: string
   messageId: string
 }
 
-export type AiChatCancelledEvent = {
+export type AiChatCancelledEvent = AiChatTurnIdentity & {
   type: "chat-cancelled"
   conversationId: string
   messageId: string
+  reason?: AiChatCancellationReason
 }
 
-export type AiChatFailedEvent = {
+export type AiChatFailedEvent = AiChatTurnIdentity & {
   type: "chat-failed"
   conversationId: string
   messageId?: string
@@ -145,7 +152,7 @@ export type AiChatFailedEvent = {
   diagnosticSummary?: AiChatFailureDiagnosticSummary
 }
 
-export type AiPetEmotionSuggestedEvent = {
+export type AiPetEmotionSuggestedEvent = AiChatTurnIdentity & {
   type: "pet-emotion-suggested"
   conversationId: string
   emotion: AiPetEmotion
@@ -153,7 +160,7 @@ export type AiPetEmotionSuggestedEvent = {
   reason: AiPetEmotionReason
 }
 
-export type AiPetActionSuggestedEvent = {
+export type AiPetActionSuggestedEvent = AiChatTurnIdentity & {
   type: "pet-action-suggested"
   conversationId: string
   messageId?: string
@@ -170,6 +177,25 @@ export type AiChatEvent =
   | AiChatFailedEvent
   | AiPetEmotionSuggestedEvent
   | AiPetActionSuggestedEvent
+
+export function isAiChatTerminalPhase(phase: AiChatTurnPhase): boolean {
+  return phase === "completed" || phase === "failed" || phase === "cancelled"
+}
+
+export function isAiChatTerminalEvent(event: AiChatEvent): boolean {
+  return event.type === "chat-completed" || event.type === "chat-failed" || event.type === "chat-cancelled"
+}
+
+export function transitionAiChatTurnPhase(phase: AiChatTurnPhase, event: AiChatEvent): AiChatTurnPhase {
+  if (isAiChatTerminalPhase(phase)) return phase
+  if (event.type === "chat-cancelled") return "cancelled"
+  if (phase === "stopping") return phase
+  if (event.type === "chat-completed") return "completed"
+  if (event.type === "chat-failed") return "failed"
+  if (event.type === "chat-text-delta" && event.delta.length) return "streaming"
+  if (event.type === "chat-started" && phase === "idle") return "starting"
+  return phase
+}
 
 export type CreateChatStartedInput = Omit<AiChatStartedEvent, "type">
 export type CreateChatTextDeltaInput = Omit<AiChatTextDeltaEvent, "type">
@@ -188,6 +214,7 @@ const DEFAULT_RECOVERABLE_ERRORS: ReadonlySet<AiChatErrorKind> = new Set([
   "model-unavailable",
   "rate-limited",
   "request-timeout",
+  "context-over-limit",
   "unknown",
 ])
 
@@ -238,6 +265,9 @@ export function createChatFailedEvent(input: CreateChatFailedInput): AiChatFaile
 
   if (input.messageId !== undefined) {
     event.messageId = input.messageId
+  }
+  if (input.turnId !== undefined) {
+    event.turnId = input.turnId
   }
   if (input.providerId !== undefined) {
     event.providerId = input.providerId

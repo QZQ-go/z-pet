@@ -1,0 +1,168 @@
+{
+  "format": "zpet-production-skill-sync",
+  "version": 1,
+  "productionVersion": 3,
+  "target": "app",
+  "files": [
+    {
+      "path": "references/action-plan.md",
+      "sha256": "c8235bd359c78aa56c1a74990387e7a67f42b459ffcf89c61595c0ca2a6a6578",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/action-plan.md",
+        "sha256": "c8235bd359c78aa56c1a74990387e7a67f42b459ffcf89c61595c0ca2a6a6578"
+      }
+    },
+    {
+      "path": "references/art-style-routes.md",
+      "sha256": "4ccf7f96690c8fab18713437ef938c2b1fca1cbfaf8e85e1cc723a1bcd533f00",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/art-style-routes.md",
+        "sha256": "4ccf7f96690c8fab18713437ef938c2b1fca1cbfaf8e85e1cc723a1bcd533f00"
+      }
+    },
+    {
+      "path": "references/character-context.md",
+      "sha256": "57ee4304d36c842d80f1e00a88fa1d5935d8661fd1fec45118ed51635f29bcd5",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/character-context.md",
+        "sha256": "57ee4304d36c842d80f1e00a88fa1d5935d8661fd1fec45118ed51635f29bcd5"
+      }
+    },
+    {
+      "path": "references/interaction-design.md",
+      "sha256": "26dac5c3d4bd95b1600e61af7b67c188cc35c4ebd67c33f9379d333cc6e4b617",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/interaction-design.md",
+        "sha256": "26dac5c3d4bd95b1600e61af7b67c188cc35c4ebd67c33f9379d333cc6e4b617"
+      }
+    },
+    {
+      "path": "references/pet-structure.md",
+      "sha256": "40066b2e1cb3ae3fc486488b88aec4046129da9dc6450be6b9d08d22340230d3",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/pet-structure.md",
+        "sha256": "40066b2e1cb3ae3fc486488b88aec4046129da9dc6450be6b9d08d22340230d3"
+      }
+    },
+    {
+      "path": "references/prerequisites.md",
+      "sha256": "e96c9dffc72114cea3f426f1f8f27199b844062baa3e5baa08a8e4f28cc15189",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/prerequisites.md",
+        "sha256": "e96c9dffc72114cea3f426f1f8f27199b844062baa3e5baa08a8e4f28cc15189"
+      }
+    },
+    {
+      "path": "references/project-structure.md",
+      "sha256": "d24f6747e3431efc0f86c27642c9fe28f308172ec030bef2c4893a5195dc85ae",
+      "source": {
+        "path": "docs/product/桌宠创作工程规范.md",
+        "sha256": "ef683cb8cdc8716997b0b47900b963ead70e224d04d08753bce783f9c7b84a65"
+      }
+    },
+    {
+      "path": "references/styles/q-chibi-cel/prompt-master.md",
+      "sha256": "4ce8926ec8fe2315b80989a99443018eb485666b533129ae78446b134a075719",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/styles/q-chibi-cel/prompt-master.md",
+        "sha256": "4ce8926ec8fe2315b80989a99443018eb485666b533129ae78446b134a075719"
+      }
+    },
+    {
+      "path": "references/styles/q-chibi-cel/route.json",
+      "sha256": "5413b01c37d8190ecd92f04341b918d4448bf91ab39eb73446957b57937fac7c",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/styles/q-chibi-cel/route.json",
+        "sha256": "5413b01c37d8190ecd92f04341b918d4448bf91ab39eb73446957b57937fac7c"
+      }
+    },
+    {
+      "path": "references/styles/q-chibi-cel/route.md",
+      "sha256": "8980a85903feaa6bae96d0870111bc6c9425491ff111ca47494a78e1bbc9ac99",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/styles/q-chibi-cel/route.json",
+        "sha256": "5413b01c37d8190ecd92f04341b918d4448bf91ab39eb73446957b57937fac7c"
+      }
+    },
+    {
+      "path": "references/styles/README.md",
+      "sha256": "608b80c52187e87144aa4719436841b4bd573d89db6fcaeafa7b6e0cb747fc23",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/styles/README.md",
+        "sha256": "608b80c52187e87144aa4719436841b4bd573d89db6fcaeafa7b6e0cb747fc23"
+      }
+    },
+    {
+      "path": "references/styles/sticker-emote/prompt-master.md",
+      "sha256": "c164add0bae3c6fc02454dee364e781153a6a6a144e42924f9809fdf47009019",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/styles/sticker-emote/prompt-master.md",
+        "sha256": "c164add0bae3c6fc02454dee364e781153a6a6a144e42924f9809fdf47009019"
+      }
+    },
+    {
+      "path": "references/styles/sticker-emote/route.json",
+      "sha256": "3794ea122634d2e7c826d0122c255f125adb80fdca9c855ed15669359dfc52fa",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/styles/sticker-emote/route.json",
+        "sha256": "3794ea122634d2e7c826d0122c255f125adb80fdca9c855ed15669359dfc52fa"
+      }
+    },
+    {
+      "path": "references/styles/sticker-emote/route.md",
+      "sha256": "9d39cf01238c7caa89b6c0c53ee543511eedf5d71658f273eb62a139cc0bf717",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/styles/sticker-emote/route.json",
+        "sha256": "3794ea122634d2e7c826d0122c255f125adb80fdca9c855ed15669359dfc52fa"
+      }
+    },
+    {
+      "path": "references/tips.md",
+      "sha256": "113dca9c691608219f451c0d59e41fa871b638ad206e65e729f989d48aa4d8ac",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/tips.md",
+        "sha256": "113dca9c691608219f451c0d59e41fa871b638ad206e65e729f989d48aa4d8ac"
+      }
+    },
+    {
+      "path": "references/tools-app.md",
+      "sha256": "d26ff36b911f56635e75bae0f6ceabc3c9cfc8f45a35742335377d0ed869f5ca",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/tools-app.md",
+        "sha256": "d26ff36b911f56635e75bae0f6ceabc3c9cfc8f45a35742335377d0ed869f5ca"
+      }
+    },
+    {
+      "path": "references/tools-local.md",
+      "sha256": "33eae8f241c9779eedcdf6ebd72bfaa8da2915efbde56aa51f7f912a4db196e1",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/tools-local.md",
+        "sha256": "33eae8f241c9779eedcdf6ebd72bfaa8da2915efbde56aa51f7f912a4db196e1"
+      }
+    },
+    {
+      "path": "references/tools.md",
+      "sha256": "0f4c9e712899b85b84f61f791172708c6e841de45bd9b2708ed753ee8f4284ce",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/references/tools.md",
+        "sha256": "0f4c9e712899b85b84f61f791172708c6e841de45bd9b2708ed753ee8f4284ce"
+      }
+    },
+    {
+      "path": "scripts/assemble.py",
+      "sha256": "ba1ddf19b4bbb5c4993446f67fc6cd055beb24936121f2efd9ce02caced4a406",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/scripts/assemble.py",
+        "sha256": "ba1ddf19b4bbb5c4993446f67fc6cd055beb24936121f2efd9ce02caced4a406"
+      }
+    },
+    {
+      "path": "SKILL.md",
+      "sha256": "3f435c04a4ab314ed9a59db4ab3d4a01c60b97575ba0620b5910bd19e79f8361",
+      "source": {
+        "path": ".agents/skills/zpet-character-production/SKILL.md",
+        "sha256": "e7e5abc3f6d3c684d1379b91a8f5072778936eeed961f7eb2643c95bd115347e"
+      }
+    }
+  ]
+}

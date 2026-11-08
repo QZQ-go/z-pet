@@ -72,6 +72,15 @@ function selectAction(root: HTMLElement, actionGroupId = 'feedback-head-pat'): v
 	node!.click();
 }
 
+function openNotices(root: HTMLElement): HTMLElement {
+	const trigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-notices-trigger]');
+	expect(trigger).not.toBeNull();
+	trigger!.click();
+	const panel = root.querySelector<HTMLElement>('[data-action-workflow-notices-panel]');
+	expect(panel?.hidden).toBe(false);
+	return panel!;
+}
+
 function gesture(target: EventTarget, type: string, scale: number): Event {
 	const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { scale, clientX: 220, clientY: 130 });
 	target.dispatchEvent(event);
@@ -80,6 +89,14 @@ function gesture(target: EventTarget, type: string, scale: number): Event {
 
 function bounds(left: number, top: number, width: number, height: number): DOMRect {
 	return { left, top, right: left + width, bottom: top + height, width, height } as DOMRect;
+}
+
+/** 可变的视口尺寸桩：jsdom 不做布局，画布尺寸需要显式给出。 */
+function stubViewportSize(viewport: HTMLElement, size: { width: number; height: number }): void {
+	Object.defineProperties(viewport, {
+		clientWidth: { configurable: true, get: () => size.width },
+		clientHeight: { configurable: true, get: () => size.height },
+	});
 }
 
 describe('pet-playground-action-orchestration-workflow-demo', () => {
@@ -164,7 +181,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		const { root, cleanup } = mountDemo();
 
 		expect(root.querySelector('[data-action-workflow-demo-root]')).not.toBeNull();
-		expect(root.querySelector('[data-action-workflow-tab-bar]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-workspace] [data-action-workflow-menu-container]')).not.toBeNull();
 		expect(root.querySelector('nav[aria-label="蓝图状态组"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-state-select]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-canvas]')).not.toBeNull();
@@ -174,6 +191,8 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('.pet-ui-status-strip')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-runtime]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-runtime-pet]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-create-action-anchor]')).not.toBeNull();
+		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-create-action-float]')?.ariaLabel).toContain('添加动作组');
 		expect(root.querySelector('[data-action-workflow-runtime-pet]')?.classList.contains('pet-action-workflow__live-pet')).toBe(true);
 		expect(root.querySelector('.pet-action-workflow__live-stage > .pet-action-workflow__live-status')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-runtime-pet] .pet-action-workflow__live-status')).toBeNull();
@@ -199,7 +218,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
-	it('moves the authoring toolbar into the standalone titlebar and keeps its events connected', () => {
+	it('keeps the command menu floating inside the canvas in the standalone frame and keeps its events connected', () => {
 		const demo = getPetPlaygroundDemoById('action-orchestration-workflow');
 		const shell = document.createElement('div');
 		shell.setAttribute('data-playground-shell', '');
@@ -213,15 +232,15 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanups.push(cleanup);
 
 		const slot = shell.querySelector<HTMLElement>('[data-playground-titlebar-slot]')!;
-		const toolbar = slot.querySelector('[data-action-workflow-tab-bar]');
-		expect(toolbar).not.toBeNull();
-		expect(slot.querySelector('nav[aria-label="蓝图状态组"]')).not.toBeNull();
-		expect(stage.querySelector('[data-action-workflow-tab-bar]')).toBeNull();
+		expect(slot.querySelector('[data-action-workflow-menu-container]')).toBeNull();
+		expect(stage.querySelector('[data-action-workflow-workspace] [data-action-workflow-menu-container]')).not.toBeNull();
+		expect(stage.querySelector('[data-action-workflow-menu-trigger] svg')).not.toBeNull();
+		expect(stage.querySelector('[data-action-workflow-canvas-toolbar] nav[aria-label="蓝图状态组"]')).not.toBeNull();
 		expect(stage.querySelector('[data-action-workflow-zoom-in]')).not.toBeNull();
 		const navigate = vi.fn();
 		stage.addEventListener('pet-action-workflow:navigate-editor', navigate);
 
-		const stateSelect = slot.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
+		const stateSelect = stage.querySelector<HTMLSelectElement>('[data-action-workflow-canvas-toolbar] [data-action-workflow-state-select]');
 		expect(stateSelect).not.toBeNull();
 		if (stateSelect) {
 			stateSelect.value = 'expression';
@@ -229,13 +248,11 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		}
 		expect(stage.querySelector('[data-action-workflow-state="expression"]')).not.toBeNull();
 		expect(stateSelect?.value).toBe('expression');
-		expect(slot.querySelector('[data-action-workflow-tab-bar]')).toBe(toolbar);
-		slot.querySelector<HTMLButtonElement>('[data-action-workflow-menu-trigger]')!.click();
-		slot.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.click();
+		stage.querySelector<HTMLButtonElement>('[data-action-workflow-menu-trigger]')!.click();
+		stage.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.click();
 		expect(navigate).toHaveBeenCalledTimes(1);
 		expect((navigate.mock.calls[0][0] as CustomEvent).detail).toEqual({ section: 'action-create', stateGroupId: 'expression' });
 		cleanup();
-		expect(slot.querySelector('[data-action-workflow-tab-bar]')).toBeNull();
 	});
 
 	it('zooms the graph without changing the workflow selection', () => {
@@ -317,15 +334,74 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		Object.defineProperties(viewport, { clientWidth: { value: 600 }, clientHeight: { value: 400 } });
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-reset]')!.click();
 		const initialScale = graph.style.transform;
+		const pan = (): number[] => graph.parentElement!.style.transform.match(/-?[\d.]+/g)!.map(Number);
+		// 初始平移由内容居中推导，这里只验证每次滚动的增量。
+		const [baseX, baseY] = pan();
 		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: 2, deltaY: 3, deltaMode: 1 }));
-		expect(graph.parentElement!.style.transform).toBe('translate(-32px, -48px)');
+		expect(pan()[0]).toBeCloseTo(baseX - 32);
+		expect(pan()[1]).toBeCloseTo(baseY - 48);
 		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: 1, deltaY: 1, deltaMode: 2 }));
-		expect(graph.parentElement!.style.transform).toBe('translate(-632px, -448px)');
+		expect(pan()[0]).toBeCloseTo(baseX - 632);
+		expect(pan()[1]).toBeCloseTo(baseY - 448);
 		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, shiftKey: true, deltaY: 25 }));
-		expect(graph.parentElement!.style.transform).toBe('translate(-657px, -448px)');
+		expect(pan()[0]).toBeCloseTo(baseX - 657);
+		expect(pan()[1]).toBeCloseTo(baseY - 448);
 		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, shiftKey: true, deltaX: 25 }));
-		expect(graph.parentElement!.style.transform).toBe('translate(-682px, -448px)');
+		expect(pan()[0]).toBeCloseTo(baseX - 682);
+		expect(pan()[1]).toBeCloseTo(baseY - 448);
 		expect(graph.style.transform).toBe(initialScale);
+	});
+
+	it('centers the graph content in the canvas instead of hugging the top-left corner', () => {
+		const { root } = mountDemo();
+		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const size = root.querySelector<HTMLElement>('.pet-action-workflow__graph-size')!;
+		const canvas = { width: 1400, height: 900 };
+		stubViewportSize(viewport, canvas);
+		window.dispatchEvent(new Event('resize'));
+		const pan = (): number[] => size.style.transform.match(/-?[\d.]+/g)!.map(Number);
+		const [panX, panY] = pan();
+		expect(panX).toBeGreaterThan(0);
+		expect(panY).toBeGreaterThan(0);
+		// 居中意味着视口每扩大 1px，内容左右（上下）留白各让出 0.5px。
+		canvas.width = 1600;
+		canvas.height = 1000;
+		window.dispatchEvent(new Event('resize'));
+		expect(pan()[0]).toBeCloseTo(panX + 100);
+		expect(pan()[1]).toBeCloseTo(panY + 50);
+	});
+
+	it('keeps the graph top-aligned once the content fills the canvas height', () => {
+		const { root } = mountDemo();
+		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const size = root.querySelector<HTMLElement>('.pet-action-workflow__graph-size')!;
+		stubViewportSize(viewport, { width: 600, height: 400 });
+		window.dispatchEvent(new Event('resize'));
+		const pan = size.style.transform.match(/-?[\d.]+/g)!.map(Number);
+		expect(pan[1]).toBe(0);
+	});
+
+	it('keeps a manual pan across resizes and restores the centered view on reset', () => {
+		const { root } = mountDemo();
+		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const size = root.querySelector<HTMLElement>('.pet-action-workflow__graph-size')!;
+		const canvas = { width: 1400, height: 900 };
+		stubViewportSize(viewport, canvas);
+		window.dispatchEvent(new Event('resize'));
+		const centered = size.style.transform;
+		expect(centered).not.toBe('translate(0px, 0px)');
+		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: -40, deltaY: 20 }));
+		const panned = size.style.transform;
+		expect(panned).not.toBe(centered);
+		canvas.width = 1500;
+		canvas.height = 950;
+		window.dispatchEvent(new Event('resize'));
+		expect(size.style.transform).toBe(panned);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-reset]')!.click();
+		canvas.width = 1400;
+		canvas.height = 900;
+		window.dispatchEvent(new Event('resize'));
+		expect(size.style.transform).toBe(centered);
 	});
 
 	it('reveals a selected node when resizing puts it behind the floating inspector, without changing manual zoom', () => {
@@ -703,7 +779,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')?.click();
 		expect(root.querySelector('.pet-action-workflow__node--selected[data-action-workflow-node="feedback-shy"]')).not.toBeNull();
 		expect(root.textContent).toContain('害羞反馈组');
-		expect(root.querySelector('[data-action-workflow-inspector] input')?.hasAttribute('readonly')).toBe(true);
+		expect(root.querySelector('[data-action-workflow-inspector] .pet-action-workflow__inspector-section input.pet-ui-text-input')?.hasAttribute('readonly')).toBe(true);
 		expect(root.querySelector('[data-action-workflow-duration]')).toBeNull();
 		expect(root.querySelector('[data-action-workflow-edit-behavior]')).toBeNull();
 		expect(root.querySelector('[data-action-workflow-edit-trigger]')).toBeNull();
@@ -815,14 +891,18 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
-	it('shows the material pool in context with thumbnails and an inline preview', () => {
+	it('shows the material pool as image-first cards with an inline preview', () => {
 		const { root, cleanup } = mountDemo();
-		selectAction(root);
+		selectAction(root, 'feedback-shy');
 		const materialSection = root.querySelector<HTMLElement>('[aria-label="动作素材"]');
 		expect(materialSection).not.toBeNull();
 		expect(materialSection?.querySelector('[data-action-workflow-edit-assets]')).not.toBeNull();
 		expect(root.querySelectorAll('[data-action-workflow-edit-assets]')).toHaveLength(1);
-		expect(materialSection?.querySelectorAll('.pet-action-workflow__material-thumb').length).toBeGreaterThan(0);
+		expect(materialSection?.querySelectorAll('.pet-action-workflow__material-item')).toHaveLength(3);
+		expect(materialSection?.textContent).not.toContain('已启用');
+		const ordinaryItem = Array.from(materialSection?.querySelectorAll<HTMLElement>('.pet-action-workflow__material-item') ?? [])
+			.find((item) => !item.querySelector('.is-disabled') && !item.querySelector('.pet-action-workflow__material-badge--cover'));
+		expect(ordinaryItem?.textContent).toBe('');
 
 		const thumb = materialSection?.querySelector<HTMLButtonElement>('.pet-action-workflow__material-thumb:not([disabled])');
 		expect(thumb).not.toBeNull();
@@ -835,22 +915,96 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
-	it('shows a compact template summary with technical disclosure and repair direction', () => {
+	it('keeps cover, disabled, missing and additional materials visible in the material grid', () => {
+		const data = createActionWorkflowPreviewData();
+		const group = data.viewModel.stateGroups.find((candidate) => candidate.id === 'user-feedback')!;
+		const action = group.actions.find((candidate) => candidate.id === 'feedback-shy')!;
+		const first = action.materials[0]!;
+		const second = action.materials[1]!;
+		const third = action.materials[2]!;
+		action.materialCount = 4;
+		action.enabledCount = 2;
+		action.materials = [
+			{ ...first, name: '封面素材', enabled: false, isCover: true },
+			{ ...second, name: '普通素材', enabled: true, isCover: false },
+			{ ...third, name: '缺图素材', enabled: false, isCover: false, src: null },
+			{ ...second, name: '第四张素材', enabled: true, isCover: false },
+		];
+		const state = { ...createDefaultActionWorkflowWorkspaceState(), selectedActionGroupId: action.id };
+		const root = document.createElement('div');
+		root.innerHTML = renderActionWorkflowWorkspace(data, state, { behaviorEditable: true });
+
+		const materialSection = root.querySelector<HTMLElement>('[aria-label="动作素材"]')!;
+		const items = materialSection.querySelectorAll<HTMLElement>('.pet-action-workflow__material-item');
+		expect(materialSection.querySelector('h4')?.textContent).toContain('2 / 4 启用');
+		expect(items).toHaveLength(4);
+		expect(items[0]?.textContent).toContain('封面');
+		expect(items[0]?.textContent).toContain('已禁用');
+		expect(items[0]?.querySelector<HTMLButtonElement>('.pet-action-workflow__material-thumb')?.title).toContain('封面素材');
+		expect(items[0]?.querySelector<HTMLButtonElement>('.pet-action-workflow__material-thumb')?.title).toContain('已禁用');
+		expect(items[1]?.textContent).toBe('');
+		expect(items[1]?.querySelector<HTMLButtonElement>('.pet-action-workflow__material-thumb')?.getAttribute('aria-label')).toContain('普通素材');
+		expect(items[2]?.querySelector<HTMLButtonElement>('.pet-action-workflow__material-thumb')?.disabled).toBe(true);
+		expect(items[2]?.textContent).toContain('无图');
+		expect(items[3]?.querySelector<HTMLButtonElement>('.pet-action-workflow__material-thumb')?.title).toContain('第四张素材');
+	});
+
+	it('keeps trigger entries as header chips and derived facts in a collapsed disclosure', () => {
 		const { root, cleanup } = mountDemo();
 		selectAction(root);
 
-		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-blueprint-action-inspector]');
-		expect(inspector).not.toBeNull();
-		expect(inspector?.getAttribute('aria-label')).toBe('动作模板摘要');
-		expect(inspector?.textContent).toContain('动作模板摘要');
-		expect(inspector?.textContent).toContain('播放类型');
-		expect(inspector?.querySelector('[data-action-workflow-template-details]')).not.toBeNull();
-		expect(inspector?.textContent).toContain('查看动作技术信息');
+		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector]')!;
+		// 旧的只读摘要段被取消：触发入口在标题 chips，模板与停留时长由行为参数承接。
+		expect(inspector.querySelector('[aria-label="触发摘要"]')).toBeNull();
+		expect(inspector.querySelector('[aria-label="动作模板摘要"]')).toBeNull();
+
+		const chips = inspector.querySelector<HTMLElement>('[data-action-workflow-inspector-triggers]');
+		expect(chips?.getAttribute('aria-label')).toBe('触发入口');
+		expect(chips?.textContent).toContain('摸头');
+
+		const info = inspector.querySelector<HTMLDetailsElement>('[data-action-workflow-blueprint-action-inspector]');
+		expect(info).not.toBeNull();
+		expect(info?.getAttribute('aria-label')).toBe('动作信息');
+		expect(info?.open).toBe(false);
+		expect(info?.textContent).toContain('动作信息');
+		expect(info?.textContent).toContain('播放类型');
+		expect(info?.textContent).toContain('回落目标');
+		expect(info?.textContent).toContain('回到静息');
 
 		cleanup();
 	});
 
-	it('gives a material repair direction when the selected action has no usable materials', () => {
+	it('orders the inspector by action content before derived metadata', () => {
+		const { root, cleanup } = mountDemo();
+		selectAction(root);
+
+		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector]')!;
+		const materials = inspector.querySelector<HTMLElement>('[aria-label="动作素材"]')!;
+		const behavior = inspector.querySelector<HTMLElement>('[aria-label="行为参数"]')!;
+		const info = inspector.querySelector<HTMLElement>('[data-action-workflow-blueprint-action-inspector]')!;
+		const preview = inspector.querySelector<HTMLElement>('[data-action-workflow-preview-action]')!;
+		const precedes = (first: Node, next: Node): boolean =>
+			Boolean(first.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+		expect(precedes(materials, behavior)).toBe(true);
+		expect(precedes(behavior, info)).toBe(true);
+		expect(precedes(info, preview)).toBe(true);
+
+		cleanup();
+	});
+
+	it('does not repeat the playback type inside the info disclosure when the behavior controls already show it', () => {
+		const { root, cleanup } = mountEditableDemo();
+		selectAction(root, 'feedback-shy');
+
+		expect(root.querySelector<HTMLElement>('[aria-label="行为参数"]')?.textContent).toContain('播放类型');
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-blueprint-action-inspector]')?.textContent)
+			.not.toContain('播放类型');
+
+		cleanup();
+	});
+
+	it('gives a material repair direction above the material pool when no usable material is enabled', () => {
 		const data = createActionWorkflowPreviewData();
 		const group = data.viewModel.stateGroups.find((candidate) => candidate.id === 'user-feedback')!;
 		const action = group.actions.find((candidate) => candidate.id === 'feedback-head-pat')!;
@@ -864,8 +1018,13 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanups.push(cleanup);
 		selectAction(root);
 
-		expect(root.querySelector<HTMLElement>('[data-action-workflow-blueprint-action-inspector]')?.textContent)
-			.toContain('请进入“管理素材”启用至少一张可用素材');
+		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector]')!;
+		const repair = inspector.querySelector<HTMLElement>('[data-action-workflow-inspector-repair]');
+		expect(repair?.textContent).toContain('请进入“管理素材”启用至少一张可用素材');
+		// 异常提示属于最高优先级信息，位于素材区之前，且不再被折叠进动作信息。
+		expect(root.querySelector('[data-action-workflow-blueprint-action-inspector] [data-action-workflow-inspector-repair]')).toBeNull();
+		const materials = inspector.querySelector<HTMLElement>('[aria-label="动作素材"]')!;
+		expect(Boolean(repair!.compareDocumentPosition(materials) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
 
 		cleanup();
 	});
@@ -888,6 +1047,48 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 		expect(events).toEqual([{ section: 'action-create', stateGroupId: 'expression' }]);
 		expect(root.querySelector<HTMLElement>('[data-action-workflow-menu]')!.hidden).toBe(true);
+		cleanup();
+	});
+
+	it('keeps a visible floating action-group creation affordance in the canvas context', () => {
+		const { root, cleanup } = mountDemo();
+		const events: Array<{ section: string; stateGroupId: string }> = [];
+		root.addEventListener('pet-action-workflow:navigate-editor', (event) => {
+			events.push((event as CustomEvent<{ section: string; stateGroupId: string }>).detail);
+		});
+		const createAction = root.querySelector<HTMLButtonElement>('[data-action-workflow-create-action-float]')!;
+
+		expect(createAction.type).toBe('button');
+		expect(createAction.getAttribute('aria-label')).toBe('添加动作组 · 用户反馈');
+		expect(createAction.getAttribute('title')).toBeNull();
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-create-action-anchor]')?.hidden).toBe(false);
+		createAction.click();
+
+		expect(events).toEqual([{ section: 'action-create', stateGroupId: 'user-feedback' }]);
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-menu]')!.hidden).toBe(true);
+		cleanup();
+	});
+
+	it('hides the floating creation affordance for idle and refreshes its state context', () => {
+		const { root, cleanup } = mountDemo();
+		const events: Array<{ section: string; stateGroupId: string }> = [];
+		root.addEventListener('pet-action-workflow:navigate-editor', (event) => {
+			events.push((event as CustomEvent<{ section: string; stateGroupId: string }>).detail);
+		});
+		const anchor = root.querySelector<HTMLElement>('[data-action-workflow-create-action-anchor]')!;
+		const createAction = root.querySelector<HTMLButtonElement>('[data-action-workflow-create-action-float]')!;
+		const stateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+
+		stateSelect.value = 'idle';
+		stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(anchor.hidden).toBe(true);
+		createAction.click();
+		expect(events).toHaveLength(0);
+		stateSelect.value = 'expression';
+		stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(anchor.hidden).toBe(false);
+		expect(createAction.ariaLabel).toBe('添加动作组 · 表情');
+		expect(createAction.getAttribute('title')).toBeNull();
 		cleanup();
 	});
 
@@ -936,6 +1137,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 			expect(document.activeElement).toBe(menu.querySelector('[data-action-workflow-zoom-reset]'));
 			root.querySelector<HTMLButtonElement>('[data-action-workflow-state-menu-trigger]')!.focus();
 			expect(menu.hidden).toBe(true);
+			expect(root.querySelector<HTMLElement>('[data-action-workflow-create-action-anchor]')?.hidden).toBe(true);
 		} finally {
 			root.remove();
 		}
@@ -1091,11 +1293,14 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(templateSelect).not.toBeNull();
 		expect(templateSelect?.disabled).toBe(false);
 		expect((templateSelect?.options.length ?? 0) > 1).toBe(true);
-		expect(templateSelect?.querySelectorAll('optgroup').length).toBe(2);
-		expect(Array.from(templateSelect?.querySelectorAll('optgroup') ?? []).map((group) => group.label)).toEqual([
+		const templateGroups = Array.from(templateSelect?.querySelectorAll('optgroup') ?? []);
+		expect(templateGroups.length).toBe(3);
+		expect(templateGroups.map((group) => group.label)).toEqual([
 			'当前动作组模板',
+			'共享代表模板',
 			'其他动作组模板',
 		]);
+		expect(templateGroups[1]?.querySelector('option[value="expression-pop"]')?.textContent).toBe('弹起回落');
 
 		const triggerSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-trigger="feedback-head-pat"]');
 		expect(triggerSelect).not.toBeNull();
@@ -1180,6 +1385,402 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
+	it('renders grouped custom menus over hidden native proxies in the inspector', () => {
+		const { root, cleanup } = mountEditableDemo();
+		selectAction(root);
+
+		const templateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-template="feedback-head-pat"]')!;
+		expect(templateSelect.classList.contains('pet-ui-native-select-proxy')).toBe(true);
+		expect(templateSelect.getAttribute('aria-hidden')).toBe('true');
+		expect(templateSelect.tabIndex).toBe(-1);
+		const templateMenu = root.querySelector<HTMLElement>('[data-action-workflow-template-menu="feedback-head-pat"]')!;
+		expect(Array.from(templateMenu.querySelectorAll('.pet-ui-select-menu__group-label')).map((label) => label.textContent)).toEqual([
+			'当前动作组模板',
+			'共享代表模板',
+			'其他动作组模板',
+		]);
+		const templateOptions = Array.from(templateMenu.querySelectorAll<HTMLButtonElement>('[data-select-menu-option]'));
+		expect(templateOptions.map((option) => option.dataset.selectMenuValue)).toEqual(
+			Array.from(templateSelect.options).filter((option) => !option.disabled).map((option) => option.value),
+		);
+		expect(templateOptions.find((option) => option.dataset.selectMenuValue === templateSelect.value)?.getAttribute('aria-selected')).toBe('true');
+
+		const triggerMenu = root.querySelector<HTMLElement>('[data-action-workflow-trigger-menu="feedback-head-pat"][data-action-workflow-trigger-menu-current="pet-click.head"]')!;
+		expect(Array.from(triggerMenu.querySelectorAll('.pet-ui-select-menu__group-label')).map((label) => label.textContent)).toEqual(['用户互动', 'AI 聊天']);
+		expect(triggerMenu.querySelector('[data-select-menu-option][data-select-menu-value=""]')?.textContent).toContain('解除此触发');
+		const addMenu = root.querySelector<HTMLElement>('[data-action-workflow-trigger-menu="feedback-head-pat"][data-action-workflow-trigger-menu-current=""]')!;
+		expect(addMenu.querySelector('[data-select-menu-option][data-select-menu-value=""]')?.textContent).toContain('添加触发');
+		expect(addMenu.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')?.textContent).toContain('添加触发');
+		expect(addMenu.querySelector('.pet-ui-select-menu__group-label')?.textContent).toBe('用户互动');
+
+		cleanup();
+	});
+
+	it('commits template and trigger choices from the custom menus through the hidden proxies', () => {
+		const { root, cleanup } = mountEditableDemo();
+		document.body.append(root);
+		try {
+			selectAction(root);
+			const behaviorEvents: ActionWorkflowBehaviorUpdateDetail[] = [];
+			root.addEventListener('pet-action-workflow:update-behavior', (event) => {
+				behaviorEvents.push((event as CustomEvent<ActionWorkflowBehaviorUpdateDetail>).detail);
+			});
+			const triggerEvents: ActionWorkflowTriggerUpdateDetail[] = [];
+			root.addEventListener('pet-action-workflow:update-trigger', (event) => {
+				triggerEvents.push((event as CustomEvent<ActionWorkflowTriggerUpdateDetail>).detail);
+			});
+
+			const templateMenu = root.querySelector<HTMLElement>('[data-action-workflow-template-menu="feedback-head-pat"]')!;
+			const templateTrigger = templateMenu.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!;
+			templateTrigger.click();
+			expect(templateTrigger.getAttribute('aria-expanded')).toBe('true');
+			templateMenu.querySelector<HTMLButtonElement>('[data-select-menu-option][data-select-menu-value="expression-pop"]')!.click();
+			const templateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-template="feedback-head-pat"]')!;
+			expect(templateSelect.value).toBe('expression-pop');
+			expect(behaviorEvents[behaviorEvents.length - 1]).toMatchObject({
+				actionGroupId: 'feedback-head-pat',
+				kind: 'template',
+				phase: 'commit',
+				patch: { selectedAppliedActionId: 'expression-pop' },
+				templateLabel: '弹起回落',
+			});
+			expect(templateTrigger.getAttribute('aria-expanded')).toBe('false');
+			expect(document.activeElement).toBe(templateTrigger);
+			expect(templateTrigger.textContent).toContain('弹起回落');
+
+			const triggerMenu = root.querySelector<HTMLElement>('[data-action-workflow-trigger-menu="feedback-head-pat"][data-action-workflow-trigger-menu-current="pet-click.head"]')!;
+			triggerMenu.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!.click();
+			triggerMenu.querySelector<HTMLButtonElement>('[data-select-menu-option][data-select-menu-value=""]')!.click();
+			expect(triggerEvents).toEqual([{
+				actionGroupId: 'feedback-head-pat',
+				previousToken: 'pet-click.head',
+				nextToken: null,
+				nextActionGroupId: null,
+				label: '摸头反馈组',
+			}]);
+		} finally {
+			root.remove();
+			cleanup();
+		}
+	});
+
+	it('rebuilds trigger menus across selection changes without stale listeners', () => {
+		const { root, cleanup } = mountEditableDemo();
+		document.body.append(root);
+		try {
+			selectAction(root, 'feedback-shy');
+			const shyMenus = Array.from(root.querySelectorAll<HTMLElement>('[data-action-workflow-trigger-menu="feedback-shy"]'));
+			expect(shyMenus).toHaveLength(3);
+			const openTrigger = shyMenus[0]!.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!;
+			openTrigger.click();
+			expect(openTrigger.getAttribute('aria-expanded')).toBe('true');
+
+			selectAction(root, 'feedback-head-pat');
+			expect(root.querySelector('[data-action-workflow-trigger-menu="feedback-shy"]')).toBeNull();
+			expect(shyMenus[0]!.isConnected).toBe(false);
+			expect(openTrigger.getAttribute('aria-expanded')).toBe('false');
+			expect(root.querySelector('[data-action-workflow-select-menu] [aria-expanded="true"]')).toBeNull();
+
+			// 旧菜单已随重绘 dispose：再触发旧 trigger 不影响新 DOM。
+			openTrigger.click();
+			expect(root.querySelector('[data-action-workflow-select-menu] [aria-expanded="true"]')).toBeNull();
+
+			const headPatTrigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-trigger-menu="feedback-head-pat"][data-action-workflow-trigger-menu-current="pet-click.head"] [data-select-menu-trigger]')!;
+			headPatTrigger.click();
+			expect(headPatTrigger.getAttribute('aria-expanded')).toBe('true');
+			expect(headPatTrigger.closest('.pet-ui-select-menu')!.querySelector<HTMLElement>('.pet-ui-select-menu__list')!.hidden).toBe(false);
+
+			document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+			expect(headPatTrigger.getAttribute('aria-expanded')).toBe('false');
+		} finally {
+			root.remove();
+			cleanup();
+		}
+	});
+
+	it('restores focus to the matching inspector menu trigger when the selection re-renders', () => {
+		const { root, cleanup } = mountEditableDemo();
+		document.body.append(root);
+		try {
+			selectAction(root);
+			const templateTrigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-template-menu="feedback-head-pat"] [data-select-menu-trigger]')!;
+			templateTrigger.focus();
+			expect(document.activeElement).toBe(templateTrigger);
+			selectAction(root, 'feedback-shy');
+			const nextTrigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-template-menu="feedback-shy"] [data-select-menu-trigger]');
+			expect(nextTrigger).not.toBeNull();
+			expect(document.activeElement).toBe(nextTrigger);
+
+			// 动态触发实例按 token 键恢复：同一节点重绘（再次点击选中节点）后回到同一实例。
+			const shyAiTrigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-trigger-menu="feedback-shy"][data-action-workflow-trigger-menu-current="ai.expression.shy"] [data-select-menu-trigger]')!;
+			shyAiTrigger.focus();
+			selectAction(root, 'feedback-shy');
+			expect(document.activeElement).toBe(
+				root.querySelector('[data-action-workflow-trigger-menu="feedback-shy"][data-action-workflow-trigger-menu-current="ai.expression.shy"] [data-select-menu-trigger]'),
+			);
+			// 目标菜单键在新选中对象上不存在时不强行恢复焦点。
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-trigger-menu="feedback-shy"][data-action-workflow-trigger-menu-current="ai.expression.shy"] [data-select-menu-trigger]')!.focus();
+			selectAction(root, 'feedback-head-pat');
+			expect(root.querySelector('[data-action-workflow-trigger-menu-current="ai.expression.shy"]')).toBeNull();
+			expect(document.activeElement).toBe(document.body);
+		} finally {
+			root.remove();
+			cleanup();
+		}
+	});
+
+	it('supports keyboard interaction and mutual exclusion between inspector menus', () => {
+		const { root, cleanup } = mountEditableDemo();
+		document.body.append(root);
+		try {
+			selectAction(root);
+			const templateTrigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-template-menu="feedback-head-pat"] [data-select-menu-trigger]')!;
+			templateTrigger.focus();
+			templateTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+			expect(templateTrigger.getAttribute('aria-expanded')).toBe('true');
+			const templateMenu = templateTrigger.closest('.pet-ui-select-menu')!;
+			expect(document.activeElement).toBe(templateMenu.querySelector('[data-select-menu-option][aria-selected="true"]'));
+
+			const addTriggerTrigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-trigger-menu="feedback-head-pat"][data-action-workflow-trigger-menu-current=""] [data-select-menu-trigger]')!;
+			addTriggerTrigger.click();
+			expect(templateTrigger.getAttribute('aria-expanded')).toBe('false');
+			expect(addTriggerTrigger.getAttribute('aria-expanded')).toBe('true');
+
+			const addMenu = addTriggerTrigger.closest('.pet-ui-select-menu')!;
+			const focusedOption = addMenu.querySelector<HTMLElement>('[data-select-menu-option]')!;
+			expect(document.activeElement).toBe(focusedOption);
+			focusedOption.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+			expect(addTriggerTrigger.getAttribute('aria-expanded')).toBe('false');
+			expect(document.activeElement).toBe(addTriggerTrigger);
+			expect(root.querySelector('[data-action-workflow-inspector]')).not.toBeNull();
+
+			// 菜单已关闭时 Escape 维持既有行为：清空选中并把焦点交还画布节点。
+			addTriggerTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+			expect(root.querySelector('[data-action-workflow-inspector]')).toBeNull();
+			expect(document.activeElement).toBe(root.querySelector('[data-action-workflow-node="feedback-head-pat"]'));
+		} finally {
+			root.remove();
+			cleanup();
+		}
+	});
+
+	it('keeps the no-trigger empty option when an action has no bindings', () => {
+		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const { root, cleanup } = mountEditableDemo({
+			...suite,
+			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
+		});
+		selectAction(root);
+
+		const addMenu = root.querySelector<HTMLElement>('[data-action-workflow-trigger-menu="feedback-head-pat"][data-action-workflow-trigger-menu-current=""]')!;
+		const firstOption = addMenu.querySelector<HTMLButtonElement>('[data-select-menu-option]')!;
+		expect(firstOption.dataset.selectMenuValue).toBe('');
+		expect(firstOption.textContent).toContain('无触发');
+		expect(addMenu.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!.textContent).toContain('无触发');
+		expect(root.querySelectorAll('[data-action-workflow-trigger-menu="feedback-head-pat"]')).toHaveLength(1);
+
+		cleanup();
+	});
+
+	it('shows a disabled template display that never opens a menu', () => {
+		const { root, cleanup } = mountDemo();
+		selectAction(root);
+
+		const display = root.querySelector<HTMLElement>('[data-action-workflow-template-display="feedback-head-pat"]');
+		expect(display).not.toBeNull();
+		const trigger = display!.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!;
+		expect(trigger.disabled).toBe(true);
+		trigger.click();
+		expect(trigger.getAttribute('aria-expanded')).toBe('false');
+		expect(display!.querySelector<HTMLElement>('.pet-ui-select-menu__list')!.hidden).toBe(true);
+		expect(root.querySelector('[data-action-workflow-template="feedback-head-pat"]')).toBeNull();
+
+		cleanup();
+	});
+
+	it('shows a disabled template display in the editable inspector when templates are locked', () => {
+		const data = createActionWorkflowPreviewData();
+		const group = data.viewModel.stateGroups.find((candidate) => candidate.id === 'user-feedback')!;
+		const action = group.actions.find((candidate) => candidate.id === 'feedback-head-pat')!;
+		action.canEditTemplate = false;
+		const root = document.createElement('div');
+		root.innerHTML = renderActionWorkflowWorkspace(
+			data,
+			createDefaultActionWorkflowWorkspaceState(),
+			{ behaviorEditable: true },
+		);
+		const cleanup = mountActionWorkflowWorkspace(
+			root,
+			data,
+			createDefaultActionWorkflowWorkspaceState(),
+			{ behaviorEditable: true },
+		);
+		cleanups.push(cleanup);
+		selectAction(root);
+
+		const display = root.querySelector<HTMLElement>('[data-action-workflow-template-display="feedback-head-pat"]');
+		expect(display).not.toBeNull();
+		const trigger = display!.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!;
+		expect(trigger.disabled).toBe(true);
+		trigger.click();
+		expect(trigger.getAttribute('aria-expanded')).toBe('false');
+		expect(root.querySelector('[data-action-workflow-template="feedback-head-pat"]')).toBeNull();
+
+		cleanup();
+	});
+
+	it('binds an unbound trigger to the group chosen from the custom menu', () => {
+		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const { root, cleanup } = mountEditableDemo({
+			...suite,
+			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
+		});
+		document.body.append(root);
+		try {
+			const triggerEvents: ActionWorkflowTriggerUpdateDetail[] = [];
+			root.addEventListener('pet-action-workflow:update-trigger', (event) => {
+				triggerEvents.push((event as CustomEvent<ActionWorkflowTriggerUpdateDetail>).detail);
+			});
+
+			openNotices(root);
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-edge-unavailable][aria-label*="摸头"]')!.click();
+			const menu = root.querySelector<HTMLElement>('[data-action-workflow-bind-target-menu]')!;
+			expect(menu.querySelectorAll('.pet-ui-select-menu__group-label').length).toBeGreaterThanOrEqual(2);
+			const menuTrigger = menu.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!;
+			expect(document.activeElement).toBe(menuTrigger);
+			menuTrigger.click();
+			menu.querySelector<HTMLButtonElement>('[data-select-menu-option][data-select-menu-value="feedback-shy"]')!.click();
+			const proxy = root.querySelector<HTMLSelectElement>('[data-action-workflow-bind-target]')!;
+			expect(proxy.value).toBe('feedback-shy');
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-bind-trigger="pet-click.head"]')!.click();
+			expect(triggerEvents).toEqual([{
+				actionGroupId: 'feedback-shy',
+				previousToken: null,
+				nextToken: 'pet-click.head',
+				nextActionGroupId: 'feedback-shy',
+				label: '害羞反馈组',
+			}]);
+		} finally {
+			root.remove();
+			cleanup();
+		}
+	});
+
+	it('opens a context menu for an editable edge and emits an unbind update', () => {
+		const { root, cleanup } = mountEditableDemo();
+		const events: ActionWorkflowTriggerUpdateDetail[] = [];
+		root.addEventListener('pet-action-workflow:update-trigger', (event) => {
+			events.push((event as CustomEvent<ActionWorkflowTriggerUpdateDetail>).detail);
+		});
+		const edge = root.querySelector<SVGPathElement>(
+			'path[data-action-workflow-edge-context-chain="chain-ai.expression.shy-feedback-shy"]',
+		);
+		expect(edge).not.toBeNull();
+		const contextMenuEvent = new MouseEvent('contextmenu', {
+			bubbles: true,
+			cancelable: true,
+			clientX: 320,
+			clientY: 180,
+		});
+		edge!.dispatchEvent(contextMenuEvent);
+
+		expect(contextMenuEvent.defaultPrevented).toBe(true);
+		const menu = root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]');
+		expect(menu?.hidden).toBe(false);
+		expect(menu?.textContent).toContain('AI 情绪 · 害羞 · 害羞反馈组');
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('idle');
+
+		menu?.querySelector<HTMLButtonElement>('[data-action-workflow-unbind-edge]')?.click();
+		expect(events).toEqual([{
+			actionGroupId: 'feedback-shy',
+			previousToken: 'ai.expression.shy',
+			nextToken: null,
+			nextActionGroupId: null,
+			label: '害羞反馈组',
+			operation: 'unbind',
+		}]);
+		expect(menu?.hidden).toBe(true);
+
+		cleanup();
+	});
+
+	it('opens the same edge context menu with Shift+F10 and keeps standalone read-only', () => {
+		const editable = mountEditableDemo();
+		document.body.appendChild(editable.root);
+		const label = editable.root.querySelector<HTMLButtonElement>(
+			'button[data-action-workflow-edge-context-chain="chain-pet-click.head-feedback-head-pat"]',
+		)!;
+		label.focus();
+		const keyEvent = new KeyboardEvent('keydown', {
+			bubbles: true,
+			cancelable: true,
+			key: 'F10',
+			shiftKey: true,
+		});
+		label.dispatchEvent(keyEvent);
+		expect(keyEvent.defaultPrevented).toBe(true);
+		expect(editable.root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]')?.hidden).toBe(false);
+		expect(document.activeElement).toBe(editable.root.querySelector('[data-action-workflow-unbind-edge]'));
+		document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+		expect(editable.root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]')?.hidden).toBe(true);
+		expect(document.activeElement).toBe(label);
+		label.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }));
+		expect(editable.root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]')?.hidden).toBe(false);
+		document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		expect(editable.root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]')?.hidden).toBe(true);
+		editable.cleanup();
+		editable.root.remove();
+
+		const standalone = mountDemo();
+		expect(standalone.root.querySelector('[data-action-workflow-edge-menu]')).toBeNull();
+		expect(standalone.root.querySelector('[data-action-workflow-edge-context-chain]')).toBeNull();
+		standalone.cleanup();
+	});
+
+	it('allows unbinding a route without playable materials and excludes system pool lines', () => {
+		const data = createActionWorkflowPreviewData();
+		for (const group of data.viewModel.stateGroups) {
+			for (const chain of group.chains) chain.action.enabledCount = 0;
+		}
+		const root = document.createElement('div');
+		root.innerHTML = renderActionWorkflowWorkspace(
+			data,
+			createDefaultActionWorkflowWorkspaceState(),
+			{ behaviorEditable: true },
+		);
+		const cleanup = mountActionWorkflowWorkspace(root, data, createDefaultActionWorkflowWorkspaceState(), { behaviorEditable: true });
+		cleanups.push(cleanup);
+		const label = root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-context-chain="chain-ai.expression.shy-feedback-shy"]')!;
+		expect(label.getAttribute('data-action-workflow-edge-unavailable')).toBe('chain-ai.expression.shy-feedback-shy');
+		expect(root.querySelector('path[data-action-workflow-edge-context-chain="chain-ai.expression.shy-feedback-shy"]')).not.toBeNull();
+		label.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]')?.hidden).toBe(false);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="free-activity"]')!.click();
+		expect(root.querySelector('[data-action-workflow-edge-context-chain]')).toBeNull();
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]')?.hidden).toBe(true);
+	});
+
+	it('keeps the unbound trigger inspector focused on binding instead of action metadata', () => {
+		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const { root, cleanup } = mountEditableDemo({
+			...suite,
+			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
+		});
+
+		openNotices(root);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-edge-unavailable][aria-label*="摸头"]')!.click();
+
+		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector]')!;
+		expect(inspector.getAttribute('data-action-workflow-selected')).toBe('trigger');
+		// 触发属性只保留来源 chip 与绑定控件；动作信息折叠区与修复提示属于动作对象。
+		expect(inspector.querySelector('[data-action-workflow-inspector-triggers]')?.textContent).toBe('用户互动');
+		expect(inspector.querySelector('[data-action-workflow-bind-trigger]')).not.toBeNull();
+		expect(inspector.querySelector('[data-action-workflow-blueprint-action-inspector]')).toBeNull();
+		expect(inspector.querySelector('[data-action-workflow-inspector-repair]')).toBeNull();
+
+		cleanup();
+	});
+
 	it('binds an unbound trigger inline without dispatching a navigation event', () => {
 		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
 		const { root, cleanup } = mountEditableDemo({
@@ -1195,6 +1796,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 			triggerEvents.push((event as CustomEvent<ActionWorkflowTriggerUpdateDetail>).detail);
 		});
 
+		openNotices(root);
 		const unavailableLabel = root.querySelector<HTMLButtonElement>('[data-action-workflow-edge-unavailable][aria-label*="摸头"]');
 		expect(unavailableLabel).not.toBeNull();
 		unavailableLabel!.click();
@@ -1204,6 +1806,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(bindTarget?.value).toBe('feedback-head-pat');
 		expect(bindTarget?.querySelectorAll('optgroup').length).toBeGreaterThanOrEqual(2);
 		expect(root.querySelector('[data-action-workflow-inspector]')?.getAttribute('data-action-workflow-selected')).toBe('trigger');
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-notices-panel]')?.hidden).toBe(true);
 
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-bind-trigger="pet-click.head"]')?.click();
 		expect(triggerEvents).toEqual([{
@@ -1218,6 +1821,83 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
+	it('keeps unbound triggers in the bottom notice panel and refreshes them across state groups', () => {
+		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const { root, cleanup } = mountEditableDemo({
+			...suite,
+			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
+		});
+
+		const notices = root.querySelector<HTMLElement>('[data-action-workflow-notices]')!;
+		expect(notices.hidden).toBe(false);
+		expect(openNotices(root).textContent).toContain('摸头');
+		expect(root.querySelector('[data-action-workflow-graph-viewport] [data-action-workflow-notices]')).toBeNull();
+
+		const select = root.querySelector<HTMLSelectElement>('[data-action-workflow-canvas-toolbar] [data-action-workflow-state-select]')!;
+		select.value = 'idle';
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+
+		const refreshed = root.querySelector<HTMLElement>('[data-action-workflow-notices]')!;
+		expect(refreshed.hidden).toBe(true);
+		expect(refreshed.textContent).not.toContain('摸头');
+		expect(refreshed.querySelector<HTMLElement>('[data-action-workflow-notices-panel]')?.hidden).toBe(true);
+
+		cleanup();
+	});
+
+	it('aggregates action warnings, dismisses the panel, and opens the action inspector', () => {
+		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const data = createActionWorkflowPreviewData({
+			...suite,
+			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
+		});
+		const group = data.viewModel.stateGroups.find((candidate) => candidate.id === 'user-feedback')!;
+		const warningAction = group.actions[0]!;
+		warningAction.tone = 'warning';
+		warningAction.statusLabel = '无素材';
+		warningAction.materialCount = 2;
+		warningAction.enabledCount = 0;
+		const expectedCount = group.chains.filter((chain) => !chain.trigger.bound).length
+			+ group.actions.filter((action) => action.tone === 'warning' || action.tone === 'danger').length;
+		const root = document.createElement('div');
+		root.innerHTML = renderActionWorkflowWorkspace(data, createDefaultActionWorkflowWorkspaceState(), { behaviorEditable: true });
+		const cleanup = mountActionWorkflowWorkspace(root, data, createDefaultActionWorkflowWorkspaceState(), { behaviorEditable: true });
+		cleanups.push(cleanup);
+		document.body.append(root);
+		try {
+			const trigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-notices-trigger]')!;
+			expect(trigger.getAttribute('aria-label')).toBe(`查看 ${expectedCount} 项待处理事项`);
+			expect(root.querySelector<HTMLElement>('[data-action-workflow-notices-count]')?.textContent).toBe(String(expectedCount));
+			const panel = openNotices(root);
+			expect(panel.textContent).toContain('未绑定触发');
+			expect(panel.textContent).toContain('动作提醒');
+			expect(panel.textContent).toContain(warningAction.name);
+			expect(panel.textContent).toContain('没有启用素材');
+
+			panel.querySelector<HTMLButtonElement>('button')!.dispatchEvent(new KeyboardEvent('keydown', {
+				key: 'Escape', bubbles: true, cancelable: true,
+			}));
+			expect(panel.hidden).toBe(true);
+			expect(trigger.getAttribute('aria-expanded')).toBe('false');
+			expect(document.activeElement).toBe(trigger);
+
+			openNotices(root);
+			document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+			expect(panel.hidden).toBe(true);
+
+			openNotices(root);
+			panel.querySelector<HTMLButtonElement>(`[data-action-workflow-notice-action="${warningAction.id}"]`)!.click();
+			expect(panel.hidden).toBe(true);
+			const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector]')!;
+			expect(inspector.getAttribute('data-action-workflow-selected')).toBe('action');
+			expect(inspector.textContent).toContain(warningAction.name);
+			expect(document.activeElement).toBe(inspector.querySelector('[data-action-workflow-inspector-close]'));
+		} finally {
+			root.remove();
+			cleanup();
+		}
+	});
+
 	it('binds the scheduler free-activity pool inline from an unbound pool edge', () => {
 		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
 		const { root, cleanup } = mountEditableDemo({
@@ -1230,6 +1910,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		});
 
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-route-state="free-activity"]')?.click();
+		openNotices(root);
 		const unavailablePoolEdge = root.querySelector<HTMLButtonElement>('[data-action-workflow-edge-unavailable]');
 		expect(unavailablePoolEdge).not.toBeNull();
 		unavailablePoolEdge!.click();

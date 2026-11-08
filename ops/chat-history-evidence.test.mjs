@@ -42,8 +42,8 @@ describe("synthetic chat-history model evidence projection", () => {
   it("rejects a different successful Skill load", () => {
     const data = fixture();
     for (const event of data.requests[0].events.slice(1)) {
-      event.data.detail.body.messages[2] = call("guide", "skills_load", { skillId: "builtin/hatch-pet" });
-      event.data.detail.body.messages[3] = result("guide", { ok: true, skillId: "builtin/hatch-pet", body: "OTHER_GUIDE" });
+      event.data.detail.body.messages[2] = call("guide", "skills_load", { skillId: "builtin/zpet-character-production" });
+      event.data.detail.body.messages[3] = result("guide", { ok: true, skillId: "builtin/zpet-character-production", body: "OTHER_GUIDE" });
     }
     const report = summarizeHistoryEvidence(data);
     expect(checked(report, "evidence:exact-chat-history-guide-loaded")).toBe(false);

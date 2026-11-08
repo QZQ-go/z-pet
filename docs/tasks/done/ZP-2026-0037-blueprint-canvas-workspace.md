@@ -7,7 +7,7 @@ Created: 2026-09-16
 Updated: 2026-10-10
 Scope: console-blueprint-ui
 Source: 维护者于 2026-09-16 确认交互蓝图布局评估并要求直接改造
-Related: docs/tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md
+Related: docs/tasks/doing/ZP-2026-0010-blueprint-workspace-roadmap.md
 
 # 交互蓝图全幅画布与按需属性卡
 
@@ -16,7 +16,7 @@ Related: docs/tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md
 - 已完成：窗口顶部工具接线、全幅画布、固定预览卡、按需属性卡及选择 / 关闭 / 遮挡显露逻辑。
 - 已验证：正式控制台与 standalone 的三档浏览器布局，播放、菜单、素材往返、导航焦点，以及 217 个测试文件 / 2186 项测试、构建、文档与子模块检查。
 - 长期规则已回填 [0009](../../design/action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)、[交互模型](../../design/action-orchestration-workspace/interaction-model.md)及控制台 / UI 治理文档。
-- 实体触控板手感已于 2026-09-16 由维护者实际操作验收通过，证据见 [ZP-2026-0010 的统一画布输入记录](../doing/ZP-2026-0010-action-orchestration-workflow-demo.md#统一画布输入2026-09-16)。
+- 实体触控板手感已于 2026-09-16 由维护者实际操作验收通过，证据见 [统一画布输入验收记录](../../material/reports/blueprint-workspace-acceptance-history-2026-09-to-2026-10.md#统一画布输入2026-09-16)。
 - 验证范围：本次没有改动原生窗口配置，红绿灯安全区通过浏览器 macOS 样式分支和 DOM 命中范围核对；未执行原生系统窗口拖动验收。
 
 ## 目标与范围

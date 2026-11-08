@@ -20,6 +20,7 @@ pub(crate) async fn ai_discover_models(
     credential_policy: Option<String>,
     base_url: Option<String>,
     model_discovery: Option<AiModelDiscoveryConfig>,
+    _service_preset_id: Option<String>,
 ) -> Result<AiModelDiscoveryResult, String> {
     let (provider_id, api_format, base_url, legacy_provider_id) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);

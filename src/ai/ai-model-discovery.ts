@@ -2,7 +2,7 @@ import type { AiChatErrorKind } from "./ai-chat-events"
 import type { AiCredentialRef } from "./ai-credential-store"
 import type { AiApiFormat } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
-import type { AiCredentialPolicy } from "./ai-service-preset-catalog"
+import type { AiCredentialPolicy, AiServicePresetId } from "./ai-service-preset-catalog"
 import type { AiConnectionDiscoveryRecord } from "./ai-settings-store"
 
 export type AiDiscoveredModelSource = "remote"
@@ -24,6 +24,7 @@ export type AiDiscoveredModel = {
 
 export type AiModelDiscoveryRequest = {
   providerId: AiTextStreamProviderId
+  servicePresetId?: AiServicePresetId
   apiFormat?: AiApiFormat
   credentialRef?: AiCredentialRef
   apiKey?: string

@@ -22,6 +22,7 @@ export type CreateTauriAiModelDiscoveryRunnerInput = {
 
 type TauriModelDiscoveryCommandArgs = {
   providerId: AiModelDiscoveryRequest["providerId"]
+  servicePresetId?: AiModelDiscoveryRequest["servicePresetId"]
   apiFormat?: AiModelDiscoveryRequest["apiFormat"]
   credentialRef?: AiModelDiscoveryRequest["credentialRef"]
   apiKey?: string
@@ -35,6 +36,7 @@ function createTauriModelDiscoveryCommandArgs(
 ): TauriModelDiscoveryCommandArgs {
   return {
     providerId: request.providerId,
+    servicePresetId: request.servicePresetId,
     apiFormat: request.apiFormat,
     credentialRef: request.credentialRef,
     ...(request.apiKey ? { apiKey: request.apiKey } : {}),

@@ -159,7 +159,7 @@ describe("pet-app runtime sync", () => {
 			actionEditorActionGroupSettings: {
 				"feedback-head-pat": {
 					durationMs: 5000,
-					selectedAppliedActionId: "notice-pop",
+					selectedAppliedActionId: "expression-pop",
 				},
 			},
 		}));
@@ -168,12 +168,12 @@ describe("pet-app runtime sync", () => {
 		card.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: 10 }));
 
 		expect(stage.className).toBe("pet-stage pet--feedback-head-pat");
-		expect(stage.dataset.petAppliedActionId).toBe("notice-pop");
-		expect(stage.dataset.petEffectPresets).toBe("alert-pop translate-y-bob");
+		expect(stage.dataset.petAppliedActionId).toBe("expression-pop");
+		expect(stage.dataset.petEffectPresets).toBe("alert-pop scale-pulse");
 		expect(stage.dataset.petPlaybackMode).toBe("once");
 	});
 
-	it("keeps the current head-pat applied action until the next entry after external preference reloads", async () => {
+	it("returns to idle when an external preference reload names a retired head-pat template", async () => {
 		const storage = createStorageStub();
 		stubGlobalLocalStorage(storage);
 		const root = document.createElement("div");
@@ -218,18 +218,32 @@ describe("pet-app runtime sync", () => {
 		}));
 		await flushMicrotasks(4);
 
-		expect(stage.className).toBe("pet-stage pet--feedback-head-pat");
-		expect(stage.dataset.petAppliedActionId).toBe("happy-sway");
+		expect(stage.className).toBe("pet-stage pet--idle");
+		expect(stage.dataset.petAppliedActionId).toBeUndefined();
 
-		await vi.advanceTimersByTimeAsync(4_999);
-		expect(stage.className).toBe("pet-stage pet--feedback-head-pat");
-
-		await vi.advanceTimersByTimeAsync(1);
+		await vi.advanceTimersByTimeAsync(5_000);
 		expect(stage.className).toBe("pet-stage pet--idle");
 
 		card.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: 10 }));
-		expect(stage.className).toBe("pet-stage pet--feedback-head-pat");
-		expect(stage.dataset.petAppliedActionId).toBe("notice-pop");
+		expect(stage.className).toBe("pet-stage pet--idle");
+		expect(stage.dataset.petAppliedActionId).toBeUndefined();
+		expect(stage.dataset.petEffectPresets).toBeUndefined();
+		expect(stage.dataset.petPlaybackMode).toBeUndefined();
+
+		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+			...preferences,
+			actionEditorActionGroupSettings: {
+				"feedback-head-pat": {
+					durationMs: 5000,
+					selectedAppliedActionId: "expression-pop",
+				},
+			},
+		}));
+		await flushMicrotasks(4);
+		card.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: 10 }));
+		expect(stage.dataset.petAppliedActionId).toBe("expression-pop");
+		expect(stage.dataset.petEffectPresets).toBe("alert-pop scale-pulse");
+		expect(stage.dataset.petPlaybackMode).toBe("once");
 	});
 
 	it("uses externally reloaded head-pat feedback durations without remounting", async () => {
@@ -309,7 +323,7 @@ describe("pet-app runtime sync", () => {
 		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
 			...preferences,
 			actionEditorActionGroupSettings: {
-				"rest-phone": {
+				"free-activity": {
 					durationMs: 2_500,
 					selectedAppliedActionId: null,
 				},
@@ -320,10 +334,10 @@ describe("pet-app runtime sync", () => {
 		await vi.advanceTimersByTimeAsync(
 			PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS,
 		);
-		expect(stage.className).toBe("pet-stage pet--rest-phone");
+		expect(stage.className).toBe("pet-stage pet--free-activity");
 
 		await vi.advanceTimersByTimeAsync(2_499);
-		expect(stage.className).toBe("pet-stage pet--rest-phone");
+		expect(stage.className).toBe("pet-stage pet--free-activity");
 
 		await vi.advanceTimersByTimeAsync(1);
 		expect(stage.className).toBe("pet-stage pet--idle");
@@ -356,7 +370,7 @@ describe("pet-app runtime sync", () => {
 		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
 			...preferences,
 			actionEditorActionGroupSettings: {
-				"rest-phone": {
+				"free-activity": {
 					durationMs: 2_500,
 					selectedAppliedActionId: null,
 				},
@@ -370,10 +384,10 @@ describe("pet-app runtime sync", () => {
 		expect(stage.className).toBe("pet-stage pet--idle");
 
 		await vi.advanceTimersByTimeAsync(1);
-		expect(stage.className).toBe("pet-stage pet--rest-phone");
+  expect(stage.className).toBe("pet-stage pet--free-activity");
 
 		await vi.advanceTimersByTimeAsync(2_499);
-		expect(stage.className).toBe("pet-stage pet--rest-phone");
+		expect(stage.className).toBe("pet-stage pet--free-activity");
 
 		await vi.advanceTimersByTimeAsync(1);
 		expect(stage.className).toBe("pet-stage pet--idle");
@@ -393,7 +407,7 @@ describe("pet-app runtime sync", () => {
 				{
 					id: "user-rest-phone",
 					stateGroupId: "free-activity",
-					visualSlot: "rest-phone",
+					visualSlot: "free-activity",
 					durationMs: 6400,
 					selectedAppliedActionId: null,
 				},
@@ -413,7 +427,7 @@ describe("pet-app runtime sync", () => {
 				expect.objectContaining({ id: "user-rest-phone" }),
 			]),
 			availableActionGroupModes: expect.arrayContaining([
-				"rest-phone",
+					"free-activity",
 				"feedback-shy",
 			]),
 		});
@@ -424,7 +438,7 @@ describe("pet-app runtime sync", () => {
 				{
 					id: "user-rest-phone-2",
 					stateGroupId: "free-activity",
-					visualSlot: "rest-tiptoe",
+					visualSlot: "free-activity",
 					durationMs: 5200,
 					selectedAppliedActionId: null,
 				},
@@ -439,7 +453,7 @@ describe("pet-app runtime sync", () => {
 					expect.objectContaining({ id: "user-rest-phone-2" }),
 				]),
 				availableActionGroupModes: expect.arrayContaining([
-					"rest-tiptoe",
+					"free-activity",
 					"feedback-shy",
 				]),
 			}),

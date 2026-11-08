@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-07
-> 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛
+> 最后更新：2026-10-16
+> 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化
 
 ## 职责
 
@@ -59,7 +59,7 @@
 
 运行时装配层先把偏好 / suite 事实编译为 `PetRuntimeSnapshot`。snapshot 内包含 scheduler、duration overrides、canonical route 编译后的 trigger targets、action capability diagnostics、runtime action groups、free-activity pool、模板定义、appearance 和 generation；`commit-snapshot` 以 generation 拒绝过期提交，并按上一次已提交的 scheduler 配置应用 A→B→A 回滚。runtime 不读取 preferences JSON 或 editor action-group model，editor model 只在 `runtime-action-adapter` 这一条单向边界出现。
 
-route projection 对单路由、多目标 pool、缺失 / inactive group、idle anchor 和 malformed route 都输出结构化 `actionRouteDiagnostics`。idle group 只能作为回退锚点，不能成为 runtime action target；sanitizer 在保留兼容 DTO 形状的同时，通过带诊断的内存边界把 malformed entry 传给 projection，capability registry 复用同一份诊断。portable package 的公开 v2 action groups / routes 仍只承载合法 canonical 数据，坏输入在导入边界拒绝或进入诊断，不被 runtime 私有 fallback 掩盖。
+route projection 对单路由、多目标 pool、缺失 / inactive group、idle anchor 和 malformed route 都输出结构化 `actionRouteDiagnostics`。idle group 只能作为回退锚点，不能成为 runtime action target；sanitizer 在保留兼容 DTO 形状的同时，通过带诊断的内存边界把 malformed entry 传给 projection，capability registry 复用同一份诊断。portable package 的公开 v3 manifest（action groups v2 / routes v1）只承载合法 canonical 数据，坏输入在导入边界拒绝或进入诊断，不被 runtime 私有 fallback 掩盖。
 
 当前与动作组相关的 runtime command 主要包括：
 
@@ -78,7 +78,7 @@ route projection 对单路由、多目标 pool、缺失 / inactive group、idle 
 `PetRuntime.dispatch()` 返回结构化 `PetRuntimeCommandResult`。这让 AI chat action / presence bridge 可以区分“adapter 已接受请求”和“runtime 实际接受或忽略命令”：
 
 - `accepted`：runtime 已接受命令，并返回当前 mode、可选 actionToken / actionGroupId 与低敏 snapshot；
-- `ignored`：runtime 没有执行命令，例如 `play-action-group` 指向当前不可用 action mode；
+- `ignored`：runtime 没有执行命令，例如 `play-action-group` 指向当前没有可用素材的 action group；
 - `failed`：保留给后续 runtime command 异常场景的结构化失败形态。
 
 调用方仍可以像过去一样只 `await` 命令完成；返回值主要服务本机诊断和多窗口链路观测，不要求普通 UI 直接展示。
@@ -118,6 +118,8 @@ route projection 对单路由、多目标 pool、缺失 / inactive group、idle 
 
 基础 idle motion 当前由 `src/runtime/pet-idle-animation-driver.ts` 承接。它不是新的行为状态，也不改变 `PetMode`；它只在当前渲染没有 applied action 时，根据 `src/runtime/pet-performance-profile.ts` 写入单一 `--pet-idle-transform` motion layer CSS 变量，保持可见桌宠的持续生命感。动作组和 applied action 仍然优先拥有 motion preset 对应的 layer；只要 `data-pet-effect-presets` 存在，基础 idle driver 的 CSS selector 不参与竞争。driver 必须同时响应 DOM `visibilitychange` 与 shell-level rendering-active 信号：前者覆盖浏览器 / WebView 页面可见性，后者覆盖 Tauri 原生 `window.hide()`、托盘和快捷键路径。`setRenderingActive(false)` 只清理 idle frame 与 CSS 变量，不清空 scheduler / mode / applied action 语义；恢复为 true 后，如果仍处于可见基础 idle 条件，则继续按 profile 调度。平台差异只来自装配层传入的 profile：Windows 默认 `30fps`，Mac / Linux / Browser 默认保持 neutral `60fps`。用户可通过 `PetPreferences.performancePowerMode` 请求低功耗；主桌宠装配层用 `createPetPerformanceProfile(platform, { powerMode })` 解析最终 profile，并在偏好变化时通过 `runtime.setPerformanceProfile(profile)` 即时更新 idle driver policy 与当前 applied action 渲染。Windows production 测量可以通过 Host Shell 暴露的本次启动诊断 override 临时请求 `low-power`，但这个 override 只影响装配层传入的最终 profile，不写入 `PetPreferences`，控制面仍显示用户真实保存的性能模式。Windows 与 Mac 会实际进入 `low-power`：Windows 降到 `15fps` 和更低 idle 幅度；Mac 首版实验降到 `30fps` 和较低 idle 幅度，并允许 dev-only `VITE_ZPET_IDLE_EXPERIMENT=continuous-24fps` 做 24fps 对照采样。两端都会通过装配层写入 `.pet-stage` 的 `data-pet-performance-power-mode` / `data-pet-visual-effects` 触发主桌宠表面的轻量视觉降级；默认路径不进入低功耗，也不把平台识别逻辑下放给 runtime。
 
+套组卡片静息预览复用同一个 driver，使用控制台装配层生成的同平台 `idleAnimation` profile，并按 suite identity 提供可选的归一化 phase offset。预览 controller 只在图片就绪、卡片可见且未触发省电 / reduced-motion / document-hidden 降级时 attach driver；离开条件或卸载时清除 animation frame 与 transform。它将 `appliedAction: null` 作为纯展示输入，不创建或修改 runtime、scheduler、套组动作选择或当前主桌宠状态。
+
 ### WebView 透明像素命中与输入同步
 
 2026-09-26（ZP-2026-0077）起，`pet-hit-test.ts` 以 renderer 当前可见 face 保存的 `{ assetKey, src, hitTestSrc }` 快照作为 raster 身份，不按 mode 重新随机解析 action-group material。图片未就绪、翻牌中、来源不一致或无法可靠映射几何时返回未命中；解码完成后再次核对图片和实时几何。`pet-hit-test-geometry.ts` 将可逆的二维位移、缩放、倾斜旋转及落定背面的镜像映射回图片内容框；部分 3D 翻牌、透视、裁剪或 mask 等不支持的情况保守穿透，并计入祖先透明度。
@@ -132,11 +134,11 @@ alpha 图片在设置 `src` 前使用 anonymous CORS。decode、加载超时、�
 
 - 主线状态：`idle`
 - 工作展示：`working`
-- 自由活动 / rest：`rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking`
+- 自由活动：`free-activity`（scheduler 从该 state group 的动作组池中选择具体 action-group ID；`rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking` 是保留的 legacy opaque IDs，不是 PetMode 或 visual slot）
 - 用户反馈：`feedback-head-pat`、`feedback-shy`、`feedback-phone-call`、`feedback-thinking`
 - AI / 表情动作：`expression`、`expression-singing`、`expression-crying`、`expression-angry`、`expression-happy`、`expression-sleepy`、`expression-smug`、`expression-confused`
 
-其中 `rest-*`、`feedback-*` 与 `expression-*` 都属于临时态，结束后回到主线 `idle`；`working` 是可切换展示态，但当前 `getMainlineMode()` 仍把所有状态的主线回退锚点收敛到 `idle`。
+其中 `free-activity`、`feedback-*` 与 `expression-*` 都属于临时态，结束后回到主线 `idle`；`working` 是可切换展示态，但当前 `getMainlineMode()` 仍把所有状态的主线回退锚点收敛到 `idle`。动作组 ID 与 runtime state 分离：同一 `free-activity` state group 可以承载多个稳定 action-group ID。
 
 `feedback-phone-call` 当前是右键菜单触发的电话反馈姿态，也属于 runtime 的 click feedback mode 类型；但从 preferences/action editor 投影生成的 feedback duration override 当前只覆盖 `feedback-head-pat` 与 `feedback-shy`，电话反馈更多受右键菜单打开/关闭命令和 `PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS` 约束。
 
@@ -269,7 +271,7 @@ once action 的完成计时不属于 renderer 职责。`src/runtime/pet-motion-l
 - `working` 的 once 入场按 effect presets 中最长的实际动效时长完成，动画投影复用同一 duration resolver；默认 `expression-angry-pop` 在 900ms 交给基础动效，不等待模板 1200ms 完成预算中的静态保持。无 preset 时保留模板时长；其他模式、loop 播放和动作组 / presence 持续时间沿用原契约；
 - 用 completion key 避免同一 once action 在重复 render 时重启 timer；
 - 用 stale token 忽略被后续 action 替换后的旧完成回调；
-- 按模板声明判断 once / loop，不因 manual `feedback-head-pat` 改变轨迹；快乐摇摆与轻快回应以独立 loop 模板保留旧循环效果，探头显现与注意到你在所有槽位都按 once 完成。
+- 按模板声明判断 once / loop，不因 manual `feedback-head-pat` 改变轨迹；快乐摇摆与轻快回应以独立 loop 模板保留旧循环效果，探头显现与弹起回落在所有有效槽位都按 once 完成。
 
 `src/runtime/pet-runtime-renderer.ts` 只消费 runtime 注入的 `resolveLivePlaybackMode()`，并把结果同步到 `data-pet-playback-mode`。renderer 不应重新拥有 once completion callback、timer 或 handoff 语义。
 

@@ -11,7 +11,12 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use tokio::sync::oneshot;
 
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 5;
+pub(crate) mod authoring;
+pub(crate) mod authoring_attach;
+pub(crate) mod skill_run;
+
+// v9 adds private suite-bound memory with operation-level read-only checks.
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 9;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_ARRAY_ITEMS: usize = 128;
@@ -36,6 +41,11 @@ pub(crate) const APP_TOOL_NAMES: &[&str] = &[
     "pet_hatch_status",
     "pet_hatch_cancel",
     "pet_hatch_prepare_install",
+    "authoring_check",
+    "skill_run",
+    "suite_package_status",
+    "authoring_attach_image",
+    "memory",
 ];
 
 /// Low-sensitive projection of one pending host-executed app tool call.
@@ -54,8 +64,6 @@ pub(crate) struct HostRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub preview_fingerprint: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
@@ -70,7 +78,23 @@ pub(crate) struct HostRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interaction_profile: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_plan: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hatch_task_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_revision: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entrypoint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_args: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resources: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_inputs: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_runtime: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_secs: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inbox: Option<InboxFacts>,
     pub created_at: u64,
@@ -97,6 +121,7 @@ pub(crate) enum AppToolPlan {
 
 pub(crate) enum LocalExecution {
     Capabilities,
+    Memory(MemoryToolCall),
     Workflow(&'static str),
     SuiteList,
     InboxStatus,
@@ -112,14 +137,80 @@ pub(crate) enum LocalExecution {
     HatchStatus(String),
     HatchCancel(String),
     HatchPrepareInstall(String),
+    AuthoringCheck,
+    AuthoringAttachImage(authoring_attach::AttachRequest),
+    SuitePackageStatus(String),
+    #[cfg(test)]
+    TestGate {
+        started: std::sync::mpsc::Sender<()>,
+        release: std::sync::mpsc::Receiver<Value>,
+    },
+}
+
+/// The model can choose only an operation on the task's suite, never a path
+/// or suite identity. All write fields are validated before classifying effects.
+#[derive(Clone, Debug)]
+pub(crate) struct MemoryToolCall {
+    pub operation: String,
+    pub expected_revision: Option<u64>,
+    pub content: Option<String>,
+    pub target: Option<String>,
+}
+impl MemoryToolCall {
+    fn parse(args: &Value) -> Result<Self, &'static str> {
+        let fields: &[&str] = match args["operation"].as_str() {
+            Some("read") => &["operation"],
+            Some("add") => &["operation", "expectedRevision", "content"],
+            Some("patch") => &["operation", "expectedRevision", "target", "content"],
+            Some("remove") => &["operation", "expectedRevision", "target"],
+            _ => return Err("invalid-arguments"),
+        };
+        let object = args.as_object().ok_or("invalid-arguments")?;
+        if object.len() != fields.len() || object.keys().any(|key| !fields.contains(&key.as_str()))
+        {
+            return Err("invalid-arguments");
+        }
+        let operation = args["operation"].as_str().unwrap().to_owned();
+        let expected_revision = if operation == "read" {
+            None
+        } else {
+            Some(
+                args["expectedRevision"]
+                    .as_u64()
+                    .filter(|revision| *revision <= 9_007_199_254_740_991)
+                    .ok_or("invalid-arguments")?,
+            )
+        };
+        let text = |field: &str| -> Result<Option<String>, &'static str> {
+            if !fields.contains(&field) {
+                return Ok(None);
+            }
+            let value = args[field].as_str().ok_or("invalid-arguments")?;
+            if value.chars().count() > 4000
+                || value.chars().any(|character| {
+                    character.is_control() && !matches!(character, '\n' | '\r' | '\t')
+                })
+                || ((field == "target" || operation == "add") && value.trim().is_empty())
+            {
+                return Err("invalid-arguments");
+            }
+            Ok(Some(value.to_owned()))
+        };
+        Ok(Self {
+            expected_revision,
+            content: text("content")?,
+            target: text("target")?,
+            operation,
+        })
+    }
 }
 
 pub(crate) struct ParsedAppTool {
     pub name: String,
+    pub memory: Option<MemoryToolCall>,
     pub request_id: Option<String>,
     pub suite_id: Option<String>,
     pub payload_path: Option<String>,
-    pub preview_fingerprint: Option<String>,
     pub workflow: Option<&'static str>,
     pub skill_id: Option<String>,
     pub enabled: Option<bool>,
@@ -131,21 +222,70 @@ pub(crate) struct ParsedAppTool {
     pub reference_limit: Option<usize>,
     pub reference_expected_hash: Option<String>,
     pub interaction_profile: Option<Value>,
+    pub action_plan: Option<Value>,
     pub hatch_task_id: Option<String>,
+    pub skill_revision: Option<String>,
+    pub entrypoint: Option<String>,
+    pub script_args: Vec<String>,
+    pub resources: Vec<String>,
+    pub skill_runtime: Option<String>,
+    pub timeout_secs: Option<u64>,
+    pub inputs: Vec<String>,
+    pub attachment_id: Option<String>,
+    pub attachment_storage_ref: Option<String>,
 }
 
-#[derive(Clone)]
-pub(super) struct ReferenceAuditIdentity {
-    pub(super) skill_id: String,
-    pub(super) path: String,
+#[derive(Clone, Default)]
+pub(super) struct AppAuditContext {
+    pub(super) skill_id: Option<String>,
+    pub(super) reference_path: Option<String>,
+    pub(super) summary: super::OperationSummary,
 }
 
 impl ParsedAppTool {
-    pub(super) fn reference_audit_identity(&self) -> Option<ReferenceAuditIdentity> {
-        (self.name == "skills_read_reference").then(|| ReferenceAuditIdentity {
-            skill_id: self.skill_id.clone().expect("validated skill id"),
-            path: self.payload_path.clone().expect("validated reference path"),
-        })
+    /// Capture only validated semantic identity before execution, so rejection
+    /// and cancellation retain the target without copying arbitrary arguments.
+    pub(super) fn audit_context(&self) -> AppAuditContext {
+        let skill_id = matches!(
+            self.name.as_str(),
+            "skills_load" | "skills_read_reference" | "skill_run"
+        )
+        .then(|| self.skill_id.clone())
+        .flatten();
+        // The audit target shows the entrypoint's file name only; full
+        // relative paths stay out of summary labels.
+        let entrypoint_label = (self.name == "skill_run")
+            .then(|| {
+                self.entrypoint
+                    .as_deref()
+                    .and_then(|entrypoint| entrypoint.rsplit('/').next())
+                    .and_then(audit_label)
+            })
+            .flatten();
+        AppAuditContext {
+            skill_id: skill_id.clone(),
+            reference_path: (self.name == "skills_read_reference")
+                .then(|| self.payload_path.clone())
+                .flatten(),
+            summary: super::OperationSummary {
+                memory_operation: self.memory.as_ref().map(|memory| memory.operation.clone()),
+                target: skill_id
+                    .or_else(|| self.workflow.map(str::to_owned))
+                    .or_else(|| self.suite_id.clone())
+                    .or_else(|| self.request_id.clone())
+                    .or_else(|| self.pet_name.as_deref().and_then(audit_label))
+                    .or_else(|| self.hatch_task_id.clone())
+                    .or(entrypoint_label),
+                ..Default::default()
+            },
+        }
+    }
+
+    pub(crate) fn is_semantic_side_effect(&self) -> bool {
+        self.memory
+            .as_ref()
+            .is_some_and(|memory| memory.operation != "read")
+            || is_semantic_side_effect(&self.name)
     }
 
     pub(crate) fn new(name: &str, args: &Value) -> Result<Self, &'static str> {
@@ -153,16 +293,23 @@ impl ParsedAppTool {
         if !APP_TOOL_NAMES.contains(&name) {
             return Err("unsupported-tool");
         }
+        let memory = (name == "memory")
+            .then(|| MemoryToolCall::parse(args))
+            .transpose()?;
         let fields: &[&str] = match name {
+            "memory" => &["operation", "expectedRevision", "target", "content"],
             "app_list_capabilities"
             | "suite_list"
             | "ai_connection_list"
             | "inbox_status"
-            | "skills_list" => &[],
+            | "skills_list"
+            | "authoring_check" => &[],
+            "suite_package_status" => &["operationId"],
+            "authoring_attach_image" => &["attachmentId", "storageRef"],
             "app_explain_workflow" => &["workflow"],
             "suite_package_select" => &["path"],
             "suite_package_inspect" | "suite_package_preview_install" => &["requestId"],
-            "suite_package_install" => &["requestId", "previewFingerprint"],
+            "suite_package_install" => &["requestId", "path"],
             "suite_activate" => &["suiteId"],
             "skills_load" => &["skillId"],
             "skills_read_reference" => &["skillId", "path", "offset", "limit", "expectedHash"],
@@ -173,8 +320,19 @@ impl ParsedAppTool {
                 "style",
                 "referencePath",
                 "interactionProfile",
+                "actionPlan",
             ],
             "pet_hatch_status" | "pet_hatch_cancel" | "pet_hatch_prepare_install" => &["taskId"],
+            "skill_run" => &[
+                "skillId",
+                "revision",
+                "entrypoint",
+                "args",
+                "resources",
+                "runtime",
+                "timeout",
+                "inputs",
+            ],
             _ => return Err("unsupported-tool"),
         };
         if object.keys().any(|key| !fields.contains(&key.as_str())) {
@@ -229,7 +387,26 @@ impl ParsedAppTool {
                 }
             };
         let request_id = valid_id_arg(args.get("requestId"))?;
+        // suite_package_status carries the install job identity as
+        // `operationId`; it flows through the shared request-id field.
+        let request_id = match name {
+            "suite_package_status" => valid_id_arg(args.get("operationId"))?.or(request_id),
+            _ => request_id,
+        };
         let suite_id = valid_id_arg(args.get("suiteId"))?;
+        let attachment_id = valid_id_arg(args.get("attachmentId"))?;
+        let attachment_storage_ref = match args.get("storageRef") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value))
+                if !value.is_empty()
+                    && value.len() <= 512
+                    && !value.contains('\0')
+                    && !value.chars().any(char::is_control) =>
+            {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
         let skill_id = valid_skill_id_arg(args.get("skillId"))?;
         let reference_offset = match args.get("offset") {
             None => None,
@@ -270,6 +447,92 @@ impl ParsedAppTool {
         let hatch_description = bounded_hatch_text(args.get("description"), 500)?;
         let style = bounded_hatch_text(args.get("style"), 240)?;
         let hatch_task_id = valid_hatch_task_id_arg(args.get("taskId"))?;
+        let skill_revision = match args.get("revision") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value))
+                if value.len() == 64
+                    && value
+                        .chars()
+                        .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f')) =>
+            {
+                Some(value.to_ascii_lowercase())
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let entrypoint = match args.get("entrypoint") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value)) if skill_run::valid_entrypoint(value) => Some(value.clone()),
+            _ => return Err("invalid-arguments"),
+        };
+        let script_args = match args.get("args") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(items)) if items.len() <= skill_run::MAX_SCRIPT_ARGS => {
+                let mut parsed = Vec::with_capacity(items.len());
+                for item in items {
+                    let Some(value) = item.as_str() else {
+                        return Err("invalid-arguments");
+                    };
+                    if value.len() > 4096 || value.contains('\0') {
+                        return Err("invalid-arguments");
+                    }
+                    parsed.push(value.to_owned());
+                }
+                parsed
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let resources = match args.get("resources") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(items)) if items.len() <= skill_run::MAX_RESOURCE_ARGS => {
+                let mut parsed = Vec::with_capacity(items.len());
+                for item in items {
+                    let Some(value) = item.as_str() else {
+                        return Err("invalid-arguments");
+                    };
+                    if !skill_run::valid_relative_path(value) {
+                        return Err("invalid-arguments");
+                    }
+                    parsed.push(value.to_owned());
+                }
+                parsed
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        // Workspace inputs handed to the script: only artifacts under the
+        // pet's own authoring/inputs handoff directory (ZP-2026-0158 D).
+        let inputs = match args.get("inputs") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(items)) if items.len() <= skill_run::MAX_INPUT_ARGS => {
+                let mut parsed = Vec::with_capacity(items.len());
+                for item in items {
+                    let Some(value) = item.as_str() else {
+                        return Err("invalid-arguments");
+                    };
+                    if !skill_run::valid_input_path(value) {
+                        return Err("invalid-arguments");
+                    }
+                    parsed.push(value.to_owned());
+                }
+                parsed
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let skill_runtime = match args.get("runtime") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value)) if matches!(value.as_str(), "node" | "python") => {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let timeout_secs = match args.get("timeout") {
+            None | Some(Value::Null) => None,
+            Some(Value::Number(value)) => value
+                .as_u64()
+                .filter(|value| (1..=skill_run::MAX_TIMEOUT_SECS).contains(value))
+                .map(Some)
+                .ok_or("invalid-arguments")?,
+            _ => return Err("invalid-arguments"),
+        };
         let payload_path = match args.get("path") {
             None | Some(Value::Null) => None,
             Some(Value::String(value))
@@ -304,15 +567,31 @@ impl ParsedAppTool {
                     .map_err(|_| "invalid-arguments")?,
             ),
         };
-        let preview_fingerprint = match args.get("previewFingerprint") {
+        let action_plan = match args.get("actionPlan") {
             None | Some(Value::Null) => None,
-            Some(Value::String(value))
-                if value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit()) =>
-            {
-                Some(value.to_ascii_lowercase())
+            Some(plan) => {
+                let normalized =
+                    crate::commands::hatch_tasks::action_plan::validate_action_plan(plan)
+                        .map_err(|_| "invalid-arguments")?;
+                if let Some(profile) = interaction_profile.as_ref() {
+                    crate::commands::hatch_tasks::action_plan::validate_plan_interaction(
+                        profile,
+                        &normalized,
+                    )
+                    .map_err(|_| "invalid-arguments")?;
+                }
+                Some(normalized)
             }
-            _ => return Err("invalid-arguments"),
         };
+        if action_plan.is_none()
+            && interaction_profile
+                .as_ref()
+                .and_then(|profile| profile.get("freeActivity"))
+                .and_then(Value::as_array)
+                .is_some_and(|groups| !groups.is_empty())
+        {
+            return Err("invalid-arguments");
+        }
         let enabled = match args.get("enabled") {
             None | Some(Value::Null) => None,
             Some(Value::Bool(value)) => Some(*value),
@@ -335,7 +614,9 @@ impl ParsedAppTool {
                 }
             }
             "suite_package_install" => {
-                if request_id.is_none() || preview_fingerprint.is_none() {
+                // Either an already delivered inbox request or a user-approved
+                // absolute path; the host delivers paths through the inbox.
+                if request_id.is_none() && payload_path.is_none() {
                     return Err("invalid-arguments");
                 }
             }
@@ -369,14 +650,29 @@ impl ParsedAppTool {
                     return Err("invalid-arguments");
                 }
             }
+            "skill_run" => {
+                if skill_id.is_none() || skill_revision.is_none() || entrypoint.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "suite_package_status" => {
+                if request_id.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "authoring_attach_image" => {
+                if attachment_id.is_none() || attachment_storage_ref.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
             _ => {}
         }
         Ok(Self {
             name: name.to_owned(),
+            memory,
             request_id,
             suite_id,
             payload_path,
-            preview_fingerprint,
             workflow,
             skill_id,
             enabled,
@@ -388,7 +684,17 @@ impl ParsedAppTool {
             reference_limit,
             reference_expected_hash,
             interaction_profile,
+            action_plan,
             hatch_task_id,
+            skill_revision,
+            entrypoint,
+            script_args,
+            resources,
+            skill_runtime,
+            timeout_secs,
+            inputs,
+            attachment_id,
+            attachment_storage_ref,
         })
     }
 }
@@ -436,6 +742,8 @@ pub(crate) fn is_semantic_side_effect(name: &str) -> bool {
             | "suite_activate"
             | "skills_set_external_discovery"
             | "pet_hatch_start"
+            | "skill_run"
+            | "authoring_attach_image"
     )
 }
 
@@ -451,16 +759,19 @@ pub(crate) fn is_host_tool(name: &str) -> bool {
             | "suite_activate"
             | "skills_set_external_discovery"
             | "pet_hatch_start"
+            | "skill_run"
     )
 }
 
 pub(crate) fn host_kind(name: &str) -> &'static str {
     match name {
+        // ADR 0010: submitting an install is the request; only path delivery and
+        // unrelated side effects still show a host card.
         "suite_package_select"
-        | "suite_package_install"
         | "suite_activate"
         | "skills_set_external_discovery"
-        | "pet_hatch_start" => "confirm",
+        | "pet_hatch_start"
+        | "skill_run" => "confirm",
         _ => "auto",
     }
 }
@@ -506,7 +817,6 @@ fn host_request(
         request_id: parsed.request_id.clone(),
         suite_id: parsed.suite_id.clone(),
         payload_path: parsed.payload_path.clone(),
-        preview_fingerprint: parsed.preview_fingerprint.clone(),
         skill_id: parsed.skill_id.clone(),
         enabled: parsed.enabled,
         pet_name: parsed.pet_name.clone(),
@@ -514,7 +824,15 @@ fn host_request(
         style: parsed.style.clone(),
         reference_path: parsed.reference_path.clone(),
         interaction_profile: parsed.interaction_profile.clone(),
+        action_plan: parsed.action_plan.clone(),
         hatch_task_id: parsed.hatch_task_id.clone(),
+        skill_revision: parsed.skill_revision.clone(),
+        entrypoint: parsed.entrypoint.clone(),
+        skill_args: (!parsed.script_args.is_empty()).then(|| parsed.script_args.clone()),
+        resources: (!parsed.resources.is_empty()).then(|| parsed.resources.clone()),
+        skill_inputs: (!parsed.inputs.is_empty()).then(|| parsed.inputs.clone()),
+        skill_runtime: parsed.skill_runtime.clone(),
+        timeout_secs: parsed.timeout_secs,
         inbox,
         created_at: now_ms(),
     };
@@ -534,6 +852,12 @@ pub(super) fn plan(
     preferences_root: Option<&std::path::Path>,
 ) -> Result<AppToolPlan, Value> {
     match parsed.name.as_str() {
+        "memory" => Ok(AppToolPlan::Local(LocalExecution::Memory(
+            parsed
+                .memory
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
+        ))),
         "app_list_capabilities" => Ok(AppToolPlan::Local(LocalExecution::Capabilities)),
         "app_explain_workflow" => Ok(AppToolPlan::Local(LocalExecution::Workflow(
             parsed.workflow.unwrap_or("import-pet-package"),
@@ -586,15 +910,13 @@ pub(super) fn plan(
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite_package_install" => {
-            let request_id = parsed
-                .request_id
-                .clone()
-                .ok_or_else(|| fail("invalid-arguments"))?;
-            if parsed.preview_fingerprint.is_none() {
-                return Err(fail("invalid-arguments"));
-            }
-            let facts = inbox_facts(state, &request_id, true, preferences_root)?;
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, Some(facts));
+            // Verifies the delivered payload before the host submits the job;
+            // a bare path is delivered by the host through the same inbox.
+            let facts = match parsed.request_id.as_deref() {
+                Some(request_id) => Some(inbox_facts(state, request_id, true, preferences_root)?),
+                None => None,
+            };
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, facts);
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite_activate" => {
@@ -624,6 +946,16 @@ pub(super) fn plan(
             let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
             Ok(AppToolPlan::Host { request, receiver })
         }
+        "skill_run" => {
+            if parsed.skill_id.is_none()
+                || parsed.skill_revision.is_none()
+                || parsed.entrypoint.is_none()
+            {
+                return Err(fail("invalid-arguments"));
+            }
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            Ok(AppToolPlan::Host { request, receiver })
+        }
         "pet_hatch_status" => Ok(AppToolPlan::Local(LocalExecution::HatchStatus(
             parsed
                 .hatch_task_id
@@ -642,6 +974,25 @@ pub(super) fn plan(
                 .clone()
                 .ok_or_else(|| fail("invalid-arguments"))?,
         ))),
+        "authoring_check" => Ok(AppToolPlan::Local(LocalExecution::AuthoringCheck)),
+        "authoring_attach_image" => Ok(AppToolPlan::Local(LocalExecution::AuthoringAttachImage(
+            authoring_attach::AttachRequest {
+                attachment_id: parsed
+                    .attachment_id
+                    .clone()
+                    .ok_or_else(|| fail("invalid-arguments"))?,
+                storage_ref: parsed
+                    .attachment_storage_ref
+                    .clone()
+                    .ok_or_else(|| fail("invalid-arguments"))?,
+            },
+        ))),
+        "suite_package_status" => Ok(AppToolPlan::Local(LocalExecution::SuitePackageStatus(
+            parsed
+                .request_id
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
+        ))),
         _ => Err(fail("unsupported-tool")),
     }
 }
@@ -653,8 +1004,10 @@ pub(crate) struct LocalContext {
     pub skills_env: Option<crate::commands::skills::SkillsEnv>,
     pub suite_id: Option<String>,
     pub hatch_root: Option<PathBuf>,
+    pub install_root: Option<PathBuf>,
     pub platform: &'static str,
     pub app_version: &'static str,
+    pub authoring: authoring::AuthoringProbes,
 }
 
 /// Bounded projection of a hatch task snapshot for model-facing tool
@@ -738,8 +1091,71 @@ fn hatch_error_code(error: &str) -> String {
     }
 }
 
+fn execute_memory(
+    request: &MemoryToolCall,
+    context: &LocalContext,
+    still_valid: impl Fn() -> bool,
+) -> Value {
+    let Some(local_root) = context.preferences_root.as_deref() else {
+        return fail("preferences-unavailable");
+    };
+    let Some(suite_id) = context.suite_id.as_deref() else {
+        return fail("suite-not-found");
+    };
+    // workspace is captured by the native suite resolver, not model input:
+    // <app-data>/assistant/<suite-hash>/workspace.
+    let Some(root) = context.workspace.ancestors().nth(3) else {
+        return fail("memory-unavailable");
+    };
+    let result = if request.operation == "read" {
+        super::memory::read_for_suite(root, local_root, suite_id)
+    } else {
+        use super::memory::MemoryOperation;
+        let operation = match request.operation.as_str() {
+            "add" => MemoryOperation::Add {
+                content: request.content.clone().unwrap_or_default(),
+            },
+            "patch" => MemoryOperation::Patch {
+                target: request.target.clone().unwrap_or_default(),
+                content: request.content.clone().unwrap_or_default(),
+            },
+            "remove" => MemoryOperation::Remove {
+                target: request.target.clone().unwrap_or_default(),
+            },
+            _ => return fail("invalid-arguments"),
+        };
+        super::memory::apply_for_suite(
+            root,
+            local_root,
+            suite_id,
+            request.expected_revision.unwrap_or(0),
+            operation,
+            || {
+                still_valid()
+                    && matches!(
+                        crate::commands::preferences::PreferencesStore::new(local_root).load(),
+                        crate::commands::preferences::LoadStatus::Ready { preferences, .. }
+                            if preferences["suiteLibrary"]["activeSuiteId"].as_str() == Some(suite_id)
+                    )
+            },
+        )
+    };
+    match result {
+        Ok(snapshot) => {
+            json!({"ok": true, "code": "ok", "content": snapshot.content, "revision": snapshot.revision, "used": snapshot.used, "limit": snapshot.limit})
+        }
+        Err(code) => fail(&code),
+    }
+}
+
 pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) -> Value {
     match execution {
+        #[cfg(test)]
+        LocalExecution::TestGate { started, release } => {
+            let _ = started.send(());
+            release.recv().unwrap_or_else(|_| fail("test-gate-closed"))
+        }
+        LocalExecution::Memory(request) => execute_memory(request, context, || false),
         LocalExecution::Capabilities => json!({
             "ok": true, "code": "ok",
             "toolVersion": APP_TOOL_CONTRACT_VERSION,
@@ -799,6 +1215,33 @@ pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) 
         LocalExecution::HatchStatus(_)
         | LocalExecution::HatchCancel(_)
         | LocalExecution::HatchPrepareInstall(_) => execute_hatch_local(execution, context),
+        LocalExecution::AuthoringCheck => authoring::check(context),
+        LocalExecution::AuthoringAttachImage(request) => authoring_attach::attach(
+            context.preferences_root.as_deref(),
+            &context.workspace,
+            request,
+        ),
+        LocalExecution::SuitePackageStatus(operation_id) => {
+            let Some(install_root) = context.install_root.as_deref() else {
+                return fail("install-jobs-unavailable");
+            };
+            match crate::commands::install_jobs::status(install_root, operation_id) {
+                Ok(job) => {
+                    let result = job.result.as_ref();
+                    json!({
+                        "ok": true, "code": "ok",
+                        "operationId": job.operation_id,
+                        "status": job.status,
+                        "suiteId": result.map(|result| result.suite_id.clone()),
+                        "suiteName": result.map(|result| result.suite_name.clone()),
+                        "assetCount": result.map(|result| result.asset_count),
+                        "errorCode": job.error_code.clone(),
+                        "updatedAt": job.updated_at,
+                    })
+                }
+                Err(_) => fail("install-job-not-found"),
+            }
+        }
     }
 }
 
@@ -825,6 +1268,7 @@ fn capability_manifest() -> Vec<Value> {
         capability_entry("suite_list", "none", "none", false, true),
         capability_entry("ai_connection_list", "none", "none", false, true),
         capability_entry("inbox_status", "none", "none", false, true),
+        capability_entry("memory", "current-suite", "memory-read-write", false, true),
         capability_entry(
             "suite_package_select",
             "approval",
@@ -836,9 +1280,9 @@ fn capability_manifest() -> Vec<Value> {
         capability_entry("suite_package_preview_install", "none", "none", false, true),
         capability_entry(
             "suite_package_install",
-            "approval",
+            "none",
             "install-new-suite",
-            true,
+            false,
             true,
         ),
         capability_entry(
@@ -880,6 +1324,19 @@ fn capability_manifest() -> Vec<Value> {
             false,
             true,
         ),
+        capability_entry("authoring_check", "none", "none", false, true),
+        // Local tool: the write lands inside this pet's own authoring
+        // workspace without a host card, so the manifest must not claim
+        // approval or a user choice that never happens.
+        capability_entry(
+            "authoring_attach_image",
+            "none",
+            "workspace-write",
+            false,
+            true,
+        ),
+        capability_entry("suite_package_status", "none", "none", false, true),
+        capability_entry("skill_run", "approval", "run-skill-script", true, false),
     ]
 }
 
@@ -893,8 +1350,8 @@ fn workflow_steps(workflow: &str) -> Vec<Value> {
         _ => vec![
             json!({"name": "select", "description": "Call suite_package_select; the user picks a .zpet/.zip file or package directory in a host dialog, or approves a supplied path.", "userAction": "Pick or approve the package file."}),
             json!({"name": "inspect", "description": "Call suite_package_inspect with the returned requestId for a low-sensitive package summary.", "userAction": null}),
-            json!({"name": "preview", "description": "Call suite_package_preview_install to get the install plan, risks and previewFingerprint.", "userAction": null}),
-            json!({"name": "install", "description": "Call suite_package_install with the requestId and previewFingerprint; the host shows an install confirmation card.", "userAction": "Confirm the install in the chat card."}),
+            json!({"name": "preview", "description": "Optionally call suite_package_preview_install for the install plan and risks; it is informational and not required.", "userAction": null}),
+            json!({"name": "install", "description": "Call suite_package_install with the requestId (or an approved package path). The host validates and installs a NEW suite without a confirmation card; the result is committed or pending.", "userAction": null}),
             json!({"name": "activate", "description": "Optionally call suite_activate separately; installing never switches the active pet by itself.", "userAction": "Confirm the switch in another chat card."}),
         ],
     }
@@ -983,17 +1440,19 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "interactionOrigin",
             "interactionRoutes",
             "risks",
-            "previewFingerprint",
         ],
         "suite_package_install" => &[
             "ok",
             "code",
+            "operationId",
             "requestId",
+            "status",
             "suiteId",
             "suiteName",
             "assetCount",
         ],
         "suite_activate" => &["ok", "code", "suiteId", "previousSuiteId"],
+        "memory" => &["ok", "code", "content", "revision", "used", "limit"],
         "skills_list" => &["ok", "code", "externalDiscovery", "skills", "sources"],
         "skills_load" => &[
             "ok",
@@ -1030,6 +1489,41 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "payloadBytes",
             "payloadSha256",
         ],
+        "authoring_check" => &["ok", "code", "readinessVersion", "phases"],
+        "authoring_attach_image" => &[
+            "ok",
+            "code",
+            "attachmentId",
+            "artifactPath",
+            "sha256",
+            "bytes",
+            "mediaType",
+        ],
+        "suite_package_status" => &[
+            "ok",
+            "code",
+            "operationId",
+            "status",
+            "suiteId",
+            "suiteName",
+            "assetCount",
+            "errorCode",
+            "updatedAt",
+        ],
+        "skill_run" => &[
+            "ok",
+            "code",
+            "skillId",
+            "revision",
+            "runtime",
+            "entrypoint",
+            "runDirectory",
+            "exitCode",
+            "durationMs",
+            "content",
+            "truncated",
+            "resourceCount",
+        ],
         _ => return false,
     };
     if keys.len() != allowed.len() || keys.iter().any(|key| !allowed.contains(key)) {
@@ -1053,6 +1547,18 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             .is_some_and(|items| items.len() <= max)
     };
     match name {
+        "memory" => {
+            value["content"].as_str().is_some_and(|content| {
+                content.chars().count() <= 4000
+                    && !content.chars().any(|character| {
+                        character.is_control() && !matches!(character, '\n' | '\r' | '\t')
+                    })
+                    && value["used"].as_u64() == Some(content.chars().count() as u64)
+            }) && value["revision"]
+                .as_u64()
+                .is_some_and(|revision| revision <= 9_007_199_254_740_991)
+                && value["limit"] == 4000
+        }
         "app_list_capabilities" => {
             value["toolVersion"].as_u64().is_some_and(|v| v > 0)
                 && value["capabilities"].as_array().is_some_and(|items| {
@@ -1099,7 +1605,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
         }
         "suite_package_preview_install" => {
             value["requestId"].is_string()
-                && value["suiteId"].is_string()
+                && (value["suiteId"].is_null() || value["suiteId"].is_string())
                 && value["suiteName"].is_string()
                 && value["personaImported"].is_boolean()
                 && value["knowledgeSkillImported"].is_boolean()
@@ -1110,15 +1616,26 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                     &value["interactionRoutes"],
                 )
                 && array("risks", 16)
-                && value["previewFingerprint"].as_str().is_some_and(|hash| {
-                    hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
-                })
         }
         "suite_package_install" => {
-            value["requestId"].is_string()
-                && value["suiteId"].is_string()
-                && value["suiteName"].is_string()
-                && count("assetCount")
+            // `committed` carries the real suite facts; `pending` only carries
+            // the accepted operation identity and must never be reported as a
+            // finished install.
+            value["operationId"].as_str().is_some_and(valid_id)
+                && (value["requestId"].is_null() || value["requestId"].is_string())
+                && match value["status"].as_str() {
+                    Some("committed") => {
+                        value["suiteId"].as_str().is_some_and(valid_id)
+                            && bounded("suiteName", 200)
+                            && count("assetCount")
+                    }
+                    Some("pending") => {
+                        value["suiteId"].is_null()
+                            && value["suiteName"].is_null()
+                            && value["assetCount"].is_null()
+                    }
+                    _ => false,
+                }
         }
         "suite_activate" => value["suiteId"].is_string() && value["previousSuiteId"].is_string(),
         "skills_list" => {
@@ -1268,12 +1785,257 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                     hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
                 })
         }
+        "authoring_check" => {
+            value["readinessVersion"].as_u64() == Some(authoring::AUTHORING_READINESS_VERSION)
+                && value["phases"].as_array().is_some_and(|phases| {
+                    phases.len() == authoring::AUTHORING_PHASES.len()
+                        && phases
+                            .iter()
+                            .zip(authoring::AUTHORING_PHASES)
+                            .all(|(phase, expected)| authoring::valid_phase(expected, phase))
+                })
+        }
+        "authoring_attach_image" => {
+            value["attachmentId"].as_str().is_some_and(valid_id)
+                && value["artifactPath"].as_str().is_some_and(|path| {
+                    path.starts_with("authoring/inputs/")
+                        && path.len() <= 512
+                        && !path.contains('\\')
+                        && !path.contains("..")
+                })
+                && value["sha256"].as_str().is_some_and(|hash| {
+                    hash.len() == 64
+                        && hash
+                            .chars()
+                            .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
+                })
+                && count("bytes")
+                && matches!(
+                    value["mediaType"].as_str(),
+                    Some("image/png" | "image/jpeg" | "image/webp")
+                )
+        }
+        "suite_package_status" => {
+            let status = value["status"].as_str();
+            value["operationId"].as_str().is_some_and(valid_id)
+                && matches!(
+                    status,
+                    Some(
+                        "received"
+                            | "validating"
+                            | "queued"
+                            | "installing"
+                            | "committed"
+                            | "failed"
+                    )
+                )
+                && match status {
+                    Some("committed") => {
+                        value["suiteId"].as_str().is_some_and(valid_id)
+                            && bounded("suiteName", 200)
+                            && count("assetCount")
+                    }
+                    _ => {
+                        value["suiteId"].is_null()
+                            && value["suiteName"].is_null()
+                            && value["assetCount"].is_null()
+                    }
+                }
+                && (value["errorCode"].is_null()
+                    || value["errorCode"].as_str().is_some_and(|code| {
+                        !code.is_empty()
+                            && code.len() <= 64
+                            && code.chars().enumerate().all(|(index, c)| {
+                                c.is_ascii_lowercase()
+                                    || c.is_ascii_digit()
+                                    || (index > 0 && c == '-')
+                            })
+                    }))
+                && value["updatedAt"].as_u64().is_some()
+        }
+        "skill_run" => {
+            let hex64 = |field: &str| {
+                value[field].as_str().is_some_and(|hash| {
+                    hash.len() == 64
+                        && hash
+                            .chars()
+                            .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
+                })
+            };
+            value["skillId"]
+                .as_str()
+                .is_some_and(crate::commands::skills::valid_skill_id)
+                && hex64("revision")
+                && matches!(value["runtime"].as_str(), Some("node" | "python"))
+                && value["entrypoint"]
+                    .as_str()
+                    .is_some_and(skill_run::valid_entrypoint)
+                && value["runDirectory"].as_str().is_some_and(|directory| {
+                    directory.starts_with("authoring/")
+                        && directory.len() <= 512
+                        && !directory.contains('\\')
+                        && !directory.chars().any(char::is_control)
+                })
+                && (value["exitCode"].is_null()
+                    || value["exitCode"]
+                        .as_i64()
+                        .is_some_and(|code| (0..=255).contains(&code)))
+                && value["durationMs"]
+                    .as_u64()
+                    .is_some_and(|ms| ms <= skill_run::MAX_TIMEOUT_SECS * 1000)
+                && value["content"].as_str().is_some_and(|content| {
+                    content.len() <= 32 * 1024 + 16 * 1024
+                        && !content
+                            .chars()
+                            .any(|c| c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\r'))
+                })
+                && value["truncated"].is_boolean()
+                && value["resourceCount"]
+                    .as_u64()
+                    .is_some_and(|count| count <= 1024)
+        }
         _ => false,
     }
 }
 
 pub(crate) fn max_app_tool_calls() -> usize {
     MAX_INBOX_TOOL_CALLS
+}
+
+/// Names are descriptive UI labels, not a channel for paths, prompts, or raw
+/// errors. Keep the already schema-selected field single-line and bounded;
+/// invalid labels fall back to the validated call identity.
+fn audit_label(value: &str) -> Option<String> {
+    let value = value.trim();
+    (!value.is_empty()
+        && value.len() <= 200
+        && !value.chars().any(|character| {
+            character.is_control()
+                || matches!(character as u32, 0x2f | 0x5c | 0x200b..=0x200f | 0x2028..=0x202e | 0x2066..=0x2069)
+        }))
+    .then(|| value.to_owned())
+}
+
+pub(super) fn nonempty_summary(
+    summary: super::OperationSummary,
+) -> Option<super::OperationSummary> {
+    (summary != super::OperationSummary::default()).then_some(summary)
+}
+
+/// Each tool opts into explicit semantic facts. Array sizes describe the
+/// returned page, never an inferred total. Nested objects, tool text and
+/// arbitrary result fields cannot enter persisted operation summaries.
+fn app_operation_summary(
+    tool: &str,
+    context: &AppAuditContext,
+    result: &Value,
+) -> Option<super::OperationSummary> {
+    let mut summary = context.summary.clone();
+    if result["ok"] != true || !valid_result(tool, result) {
+        return nonempty_summary(summary);
+    }
+    let count = |field: &str| result[field].as_array().map(|items| items.len() as u64);
+    let label = |field: &str| result[field].as_str().and_then(audit_label);
+    let identifier = |field: &str| {
+        result[field]
+            .as_str()
+            .filter(|value| valid_id(value))
+            .map(str::to_owned)
+    };
+    let source = |allowed: &[&str]| {
+        result["sourceKind"]
+            .as_str()
+            .filter(|value| allowed.contains(value))
+            .map(str::to_owned)
+    };
+    let hatch_status = |value: &Value| {
+        value
+            .as_str()
+            .filter(|value| {
+                matches!(
+                    *value,
+                    "queued" | "running" | "needs-review" | "completed" | "failed" | "cancelled"
+                )
+            })
+            .map(str::to_owned)
+    };
+    match tool {
+        "memory" => {
+            summary.item_count = result["used"].as_u64();
+            summary.memory_revision = result["revision"].as_u64();
+        }
+        "app_list_capabilities" => summary.item_count = count("capabilities"),
+        "app_explain_workflow" => summary.item_count = count("steps"),
+        "suite_list" => summary.item_count = count("suites"),
+        "ai_connection_list" => summary.item_count = count("connections"),
+        "inbox_status" => summary.item_count = count("requests"),
+        "suite_package_select" | "pet_hatch_prepare_install" => {
+            summary.target = summary.target.or_else(|| identifier("requestId"));
+            summary.source_kind = source(&["zpet", "zip", "directory"]);
+        }
+        "suite_package_inspect" => {
+            summary.target = label("packageName").or(summary.target);
+            summary.asset_count = result["assetCount"].as_u64();
+            summary.route_count = result["routeCount"].as_u64();
+        }
+        "suite_package_preview_install" | "suite_package_install" => {
+            summary.target = label("suiteName")
+                .or_else(|| identifier("suiteId"))
+                .or_else(|| identifier("operationId"))
+                .or(summary.target);
+            summary.asset_count = result["assetCount"].as_u64();
+            if tool == "suite_package_preview_install" {
+                summary.route_count = result["routeCount"].as_u64();
+            }
+            if tool == "suite_package_install" {
+                summary.status = result["status"]
+                    .as_str()
+                    .filter(|status| matches!(*status, "committed" | "pending"))
+                    .map(str::to_owned);
+            }
+        }
+        "suite_activate" => {} // The validated requested suite identity is authoritative.
+        "skills_list" => {
+            summary.item_count = count("skills");
+            summary.external_discovery = result["externalDiscovery"].as_bool();
+        }
+        "skills_load" => {
+            summary.target = label("name").or(summary.target);
+            summary.source_kind = source(&["builtin", "import", "global"]);
+            summary.truncated = result["bodyTruncated"].as_bool();
+        }
+        "skills_read_reference" => summary.truncated = result["truncated"].as_bool(),
+        "skills_set_external_discovery" => {
+            summary.external_discovery = result["externalDiscovery"].as_bool();
+        }
+        "pet_hatch_start" => {
+            summary.target = label("petName").or(summary.target);
+            summary.status = hatch_status(&result["status"]);
+        }
+        "pet_hatch_status" | "pet_hatch_cancel" => {
+            summary.target = result["task"]["petName"]
+                .as_str()
+                .and_then(audit_label)
+                .or(summary.target);
+            summary.status = hatch_status(&result["task"]["status"]);
+        }
+        "authoring_check" => summary.item_count = count("phases"),
+        "suite_package_status" => {
+            summary.target = summary.target.or_else(|| identifier("operationId"));
+            summary.status = result["status"].as_str().map(str::to_owned);
+        }
+        "authoring_attach_image" => {
+            summary.target = summary.target.or_else(|| identifier("attachmentId"));
+            summary.item_count = result["bytes"].as_u64();
+        }
+        "skill_run" => {
+            summary.item_count = result["resourceCount"].as_u64();
+            summary.truncated = result["truncated"].as_bool();
+            summary.status = result["exitCode"].as_i64().map(|code| code.to_string());
+        }
+        _ => return None,
+    }
+    nonempty_summary(summary)
 }
 
 /// Bounded check for the interaction summary fields host executors attach to
@@ -1316,7 +2078,7 @@ pub(crate) struct PreparedAppOperation {
     pub(super) operation_id: String,
     pub(super) plan: AppToolPlan,
     pub(super) local: Option<LocalContext>,
-    pub(super) reference_identity: Option<ReferenceAuditIdentity>,
+    pub(super) audit_context: AppAuditContext,
 }
 
 impl PreparedAppOperation {
@@ -1331,9 +2093,29 @@ impl PreparedAppOperation {
             operation_id,
             plan,
             local,
-            reference_identity,
+            audit_context,
         } = self;
-        let result = match plan {
+        // ZP-2026-0154：已提交移除的套组不能在下一个应用工具边界继续执行。
+        // 只处理目标 suite，保留已发生操作；canonical 不可读时不做猜测。
+        if let Some(context) = local.as_ref() {
+            if let (Some(suite_id), Some(root)) = (
+                context.suite_id.as_deref(),
+                context.preferences_root.as_deref(),
+            ) {
+                let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+                if super::suite_removed_after_commit(root, suite_id, &state, &task_id) {
+                    return record_app_result(
+                        &state,
+                        &task_id,
+                        &tool,
+                        &operation_id,
+                        &audit_context,
+                        fail("suite-removed"),
+                    );
+                }
+            }
+        }
+        match plan {
             AppToolPlan::Local(execution) => {
                 let context = local.unwrap_or(LocalContext {
                     workspace: std::path::PathBuf::new(),
@@ -1341,22 +2123,58 @@ impl PreparedAppOperation {
                     skills_env: None,
                     suite_id: None,
                     hatch_root: None,
+                    install_root: None,
                     platform: "unknown",
                     app_version: env!("CARGO_PKG_VERSION"),
+                    authoring: authoring::AuthoringProbes::undetermined(),
                 });
                 let stopped = || {
                     *cancel.borrow() || state.lock().map_or(true, |locked| !locked.live(&task_id))
                 };
                 if stopped() {
-                    fail("cancelled")
-                } else {
-                    let result = execute_local(&execution, &context);
-                    if stopped() {
-                        fail("cancelled")
-                    } else {
-                        result
-                    }
+                    return record_app_result(
+                        &state,
+                        &task_id,
+                        &tool,
+                        &operation_id,
+                        &audit_context,
+                        fail("cancelled"),
+                    );
                 }
+                let actual_result = match &execution {
+                    LocalExecution::Memory(request) => {
+                        execute_memory(request, &context, || !stopped())
+                    }
+                    _ => execute_local(&execution, &context),
+                };
+                let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+                let removed = context
+                    .preferences_root
+                    .as_deref()
+                    .zip(context.suite_id.as_deref())
+                    .is_some_and(|(root, suite_id)| {
+                        super::suite_removed_after_commit(root, suite_id, &state, &task_id)
+                    });
+                if removed {
+                    let _ = record_app_result(
+                        &state,
+                        &task_id,
+                        &tool,
+                        &operation_id,
+                        &audit_context,
+                        actual_result,
+                    );
+                    return fail("suite-removed");
+                }
+                return record_local_completion(
+                    &state,
+                    &task_id,
+                    &tool,
+                    &operation_id,
+                    &audit_context,
+                    actual_result,
+                    stopped(),
+                );
             }
             AppToolPlan::Host { receiver, .. } => {
                 let result = tokio::select! {
@@ -1364,31 +2182,85 @@ impl PreparedAppOperation {
                     _ = cancel.changed() => fail("cancelled"),
                     value = receiver => value.unwrap_or_else(|_| fail("host-unavailable")),
                 };
+                let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
                 // Whatever the outcome, the task no longer waits on the host.
                 if let Ok(mut locked) = state.lock() {
                     if let Some(active) = locked.active.get_mut(&task_id) {
                         active.pending_host = None;
                     }
                     if let Ok(task) = locked.task_mut(&task_id) {
+                        task.host_request = None;
+                    }
+                    let _ = locked.persist();
+                }
+                let result = record_app_result(
+                    &state,
+                    &task_id,
+                    &tool,
+                    &operation_id,
+                    &audit_context,
+                    result,
+                );
+                let removed = local.as_ref().is_some_and(|context| {
+                    context
+                        .preferences_root
+                        .as_deref()
+                        .zip(context.suite_id.as_deref())
+                        .is_some_and(|(root, suite_id)| {
+                            super::suite_removed_after_commit(root, suite_id, &state, &task_id)
+                        })
+                });
+                if removed {
+                    return fail("suite-removed");
+                }
+                if let Ok(mut locked) = state.lock() {
+                    if let Ok(task) = locked.task_mut(&task_id) {
                         if task.status == "waiting-host" {
                             task.status = "running".into();
-                            task.host_request = None;
                         }
                     }
                     let _ = locked.persist();
                 }
                 result
             }
-        };
-        record_app_result(
-            &state,
-            &task_id,
-            &tool,
-            &operation_id,
-            reference_identity.as_ref(),
-            result,
-        )
+        }
     }
+}
+
+/// Cancellation after the durable memory commit cannot undo that write. Keep
+/// the actual success in the private audit, while refusing further model work.
+fn record_local_completion(
+    state: &super::Shared,
+    task_id: &str,
+    tool: &str,
+    operation_id: &str,
+    audit_context: &AppAuditContext,
+    actual_result: Value,
+    stopped: bool,
+) -> Value {
+    if stopped && tool == "memory" && actual_result["ok"] == true {
+        let _ = record_app_result(
+            state,
+            task_id,
+            tool,
+            operation_id,
+            audit_context,
+            actual_result,
+        );
+        return fail("cancelled");
+    }
+    record_app_result(
+        state,
+        task_id,
+        tool,
+        operation_id,
+        audit_context,
+        if stopped {
+            fail("cancelled")
+        } else {
+            actual_result
+        },
+    )
 }
 
 fn record_app_result(
@@ -1396,7 +2268,7 @@ fn record_app_result(
     task_id: &str,
     tool: &str,
     operation_id: &str,
-    reference_identity: Option<&ReferenceAuditIdentity>,
+    audit_context: &AppAuditContext,
     mut result: Value,
 ) -> Value {
     if serde_json::to_vec(&result).map_or(true, |bytes| bytes.len() > MAX_RESULT_BYTES) {
@@ -1405,34 +2277,46 @@ fn record_app_result(
     let Ok(mut locked) = state.lock() else {
         return fail("state-unavailable");
     };
-    let successful_reference = reference_identity.is_some() && result["ok"] == true;
+    let successful = result["ok"] == true && valid_result(tool, &result);
+    let successful_reference = audit_context.reference_path.is_some() && successful;
     let operation = super::Operation {
         id: operation_id.to_owned(),
         tool: tool.to_owned(),
-        path: reference_identity.map_or_else(String::new, |identity| identity.path.clone()),
+        path: audit_context.reference_path.clone().unwrap_or_default(),
         code: result["code"].as_str().unwrap_or("io-error").into(),
         ok: result["ok"] == true,
         at: now_ms(),
-        bytes: if successful_reference {
-            result["content"]
-                .as_str()
-                .map(|content| content.len() as u64)
+        bytes: if !successful {
+            None
         } else {
-            result["payloadBytes"].as_u64()
+            match tool {
+                "skills_load" => result["body"].as_str().map(|body| body.len() as u64),
+                "skills_read_reference" => result["content"]
+                    .as_str()
+                    .map(|content| content.len() as u64),
+                "skill_run" => result["content"]
+                    .as_str()
+                    .map(|content| content.len() as u64),
+                "suite_package_select" | "pet_hatch_prepare_install" => {
+                    result["payloadBytes"].as_u64()
+                }
+                _ => None,
+            }
         },
         backup_path: None,
         command: None,
         query: None,
         exit_code: None,
         output_path: None,
-        skill_id: reference_identity.map(|identity| identity.skill_id.clone()),
-        reference_path: reference_identity.map(|identity| identity.path.clone()),
+        skill_id: audit_context.skill_id.clone(),
+        reference_path: audit_context.reference_path.clone(),
         fingerprint: successful_reference
             .then(|| result["fingerprint"].as_str().map(str::to_owned))
             .flatten(),
         hash: successful_reference
             .then(|| result["hash"].as_str().map(str::to_owned))
             .flatten(),
+        summary: app_operation_summary(tool, audit_context, &result),
     };
     if let Ok(task) = locked.task_mut(task_id) {
         if task.operations.len() < super::MAX_OPERATIONS {

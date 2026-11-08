@@ -246,6 +246,7 @@ mod sessions {
                 limit: None,
                 offset: None,
                 include_archived: None,
+                suite_id: None,
             },
         )
         .expect("sessions should list");
@@ -466,6 +467,7 @@ mod messages {
                 expected_history_revision: None,
                 session_id: "session-1".to_string(),
                 message_id: assistant_message.id.clone(),
+                include_in_ai_history: None,
                 content: "收到，我们先把 repository contract 和 schema registry 稳住。".to_string(),
                 updated_at: Some("2026-05-25T01:03:00.000Z".to_string()),
                 metadata: None,
@@ -505,6 +507,7 @@ mod messages {
                 limit: None,
                 offset: None,
                 include_archived: None,
+                suite_id: None,
             },
         )
         .expect("sessions should list");
@@ -909,6 +912,7 @@ mod messages {
                     credential_source: Some("z-pet-local-file".to_string()),
                     status_code: Some(401),
                     failure_stage: Some("credential".to_string()),
+                    ..Default::default()
                 }),
                 attachments: None,
             },
@@ -959,6 +963,7 @@ mod messages {
                     credential_source: Some("z-pet-local-file".to_string()),
                     status_code: Some(401),
                     failure_stage: Some("credential".to_string()),
+                    ..Default::default()
                 }),
                 attachments: None,
             },
@@ -986,6 +991,7 @@ mod messages {
                     credential_source: Some("z-pet-local-file".to_string()),
                     status_code: Some(404),
                     failure_stage: Some("chat-request".to_string()),
+                    ..Default::default()
                 }),
                 attachments: None,
             },
@@ -1061,6 +1067,70 @@ mod messages {
     }
 
     #[test]
+    fn report_failure_summary_read_does_not_create_a_missing_database() {
+        let root = create_test_root();
+        let database_path = root.join("missing-chat").join("chat.sqlite");
+
+        let result = get_ai_failure_report_summaries_at_path(&database_path);
+
+        assert!(result.is_err());
+        assert!(!database_path.exists());
+        assert!(!database_path.parent().unwrap().exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn report_failure_summary_read_returns_empty_for_an_existing_empty_database() {
+        let root = create_test_root();
+        let database_path = root.join("chat.sqlite");
+        initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
+
+        let summaries = get_ai_failure_report_summaries_at_path(&database_path)
+            .expect("existing empty database should be readable");
+
+        assert!(summaries.is_empty());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn report_failure_summary_read_is_limited_to_ten_groups() {
+        let root = create_test_root();
+        let database_path = root.join("chat.sqlite");
+        initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
+        let connection = Connection::open(&database_path).expect("database should open");
+        connection
+            .execute(
+                "INSERT INTO chat_sessions (id, title, title_source, created_at, updated_at)
+                 VALUES ('session-1', 'test', 'system', '2026-05-25T01:00:00.000Z', '2026-05-25T01:00:00.000Z')",
+                [],
+            )
+            .expect("session should be inserted");
+        for index in 0..12 {
+            connection
+                .execute(
+                    "INSERT INTO chat_messages (id, session_id, role, content, include_in_ai_history, created_at, error_code)
+                     VALUES (?1, 'session-1', 'assistant', 'private response', 0, ?2, ?3)",
+                    rusqlite::params![
+                        format!("message-{index}"),
+                        format!("2026-05-25T01:{index:02}:00.000Z"),
+                        format!("failure-{index}")
+                    ],
+                )
+                .expect("failure row should be inserted");
+        }
+        drop(connection);
+
+        let summaries = get_ai_failure_report_summaries_at_path(&database_path)
+            .expect("failure summaries should query");
+
+        assert_eq!(summaries.len(), AI_FAILURE_REPORT_SUMMARY_LIMIT as usize);
+        assert_eq!(summaries[0].error_code, "failure-11");
+        let serialized = serde_json::to_string(&summaries).expect("summaries should serialize");
+        assert!(!serialized.contains("private response"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn chat_search_and_cascade_delete_stay_inside_chat_domain() {
         let root = create_test_root();
         let database_path = root.join("chat.sqlite");
@@ -1130,6 +1200,7 @@ mod messages {
                 limit: None,
                 offset: None,
                 include_archived: None,
+                suite_id: None,
             },
         )
         .expect("message search should succeed");
@@ -1150,6 +1221,150 @@ mod messages {
             .expect("message count should be readable");
 
         assert_eq!(remaining_messages, 0);
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn session_listing_and_message_search_scope_to_the_requested_suite() {
+        let root = create_test_root();
+        let database_path = root.join("chat.sqlite");
+        initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
+        let mut connection = Connection::open(&database_path).expect("database should open");
+
+        create_chat_session(
+            &mut connection,
+            &chat_create_session_input(
+                Some("session-liuying"),
+                Some("流萤的记录"),
+                Some("suite-liuying"),
+                "2026-05-25T01:00:00.000Z",
+            ),
+        )
+        .expect("liuying session should be created");
+        create_chat_session(
+            &mut connection,
+            &chat_create_session_input(
+                Some("session-ganyu"),
+                Some("甘雨的记录"),
+                Some("suite-ganyu"),
+                "2026-05-25T02:00:00.000Z",
+            ),
+        )
+        .expect("ganyu session should be created");
+        create_chat_session(
+            &mut connection,
+            &chat_create_session_input(
+                Some("session-legacy"),
+                Some("无主的遗留记录"),
+                None,
+                "2026-05-25T03:00:00.000Z",
+            ),
+        )
+        .expect("legacy session should be created");
+        for (message_id, session_id, content, created_at) in [
+            (
+                "message-liuying",
+                "session-liuying",
+                "流萤的星穹列车回忆",
+                "2026-05-25T01:01:00.000Z",
+            ),
+            (
+                "message-ganyu",
+                "session-ganyu",
+                "甘雨的月海亭备忘回忆",
+                "2026-05-25T02:01:00.000Z",
+            ),
+            (
+                "message-legacy",
+                "session-legacy",
+                "无主的遗留回忆",
+                "2026-05-25T03:01:00.000Z",
+            ),
+        ] {
+            append_chat_message(
+                &mut connection,
+                &ChatAppendMessageInput {
+                    expected_history_revision: None,
+                    id: Some(message_id.to_string()),
+                    session_id: session_id.to_string(),
+                    parent_id: None,
+                    role: "user".to_string(),
+                    content: content.to_string(),
+                    include_in_ai_history: Some(true),
+                    created_at: Some(created_at.to_string()),
+                    metadata: None,
+                    attachments: None,
+                },
+            )
+            .expect("suite fixture message should append");
+        }
+
+        let ganyu_summaries = list_chat_sessions(
+            &connection,
+            &ChatListSessionsInput {
+                limit: None,
+                offset: None,
+                include_archived: None,
+                suite_id: Some("suite-ganyu".to_string()),
+            },
+        )
+        .expect("suite-scoped sessions should list");
+
+        assert_eq!(
+            ganyu_summaries
+                .iter()
+                .map(|session| session.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["session-legacy", "session-ganyu"]
+        );
+
+        let unfiltered_summaries = list_chat_sessions(
+            &connection,
+            &ChatListSessionsInput {
+                limit: None,
+                offset: None,
+                include_archived: None,
+                suite_id: None,
+            },
+        )
+        .expect("unfiltered sessions should list");
+
+        assert_eq!(unfiltered_summaries.len(), 3);
+
+        let ganyu_results = search_chat_messages(
+            &connection,
+            &ChatSearchMessagesInput {
+                query: "回忆".to_string(),
+                limit: None,
+                offset: None,
+                include_archived: None,
+                suite_id: Some("suite-ganyu".to_string()),
+            },
+        )
+        .expect("suite-scoped search should succeed");
+
+        assert_eq!(
+            ganyu_results
+                .iter()
+                .map(|result| result.session_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["session-legacy", "session-ganyu"]
+        );
+
+        let unfiltered_results = search_chat_messages(
+            &connection,
+            &ChatSearchMessagesInput {
+                query: "回忆".to_string(),
+                limit: None,
+                offset: None,
+                include_archived: None,
+                suite_id: None,
+            },
+        )
+        .expect("unfiltered search should succeed");
+
+        assert_eq!(unfiltered_results.len(), 3);
 
         let _ = fs::remove_dir_all(root);
     }
@@ -1420,6 +1635,7 @@ fn session_model_selection_migrates_and_survives_reopen_without_resolving_connec
             limit: None,
             offset: None,
             include_archived: None,
+            suite_id: None,
         },
     )
     .unwrap();

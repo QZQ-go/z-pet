@@ -1,9 +1,10 @@
 [package]
 name = "z-pet"
-version = "0.1.0"
+version = "0.2.1"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2021"
+default-run = "z-pet"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -18,7 +19,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["macos-private-api", "protocol-asset", "tray-icon"] }
+tauri = { version = "2", features = ["macos-private-api", "protocol-asset", "tray-icon", "image-png"] }
 tauri-plugin-opener = "2"
 tauri-plugin-store = "2"
 tauri-plugin-dialog = "2"
@@ -33,12 +34,13 @@ tempfile = "3"
 zeroize = "1"
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-genai = "=0.6.5"
-futures-util = "0.3"
 tokio = { version = "1", features = ["sync", "time", "macros", "process", "io-util"] }
 rusqlite = { version = "0.39.0", features = ["bundled", "hooks"] }
 chrono = { version = "0.4.44", default-features = false, features = ["clock"] }
 libc = "0.2"
+# Bounded host-side image decode for view_image/analyze_image (ZP-2026-0159).
+# Only the three wire formats the chat surface accepts; no default encoders.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-graphics = "0.25"
@@ -71,6 +73,7 @@ windows-sys = { version = "0.61.2", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_Security",
+  "Win32_Storage_FileSystem",
   "Win32_System_JobObjects",
   "Win32_System_LibraryLoader",
   "Win32_System_Threading",

@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import net from "node:net";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   createTauriInvocation,
@@ -7,12 +8,15 @@ import {
   shouldPreflightDevServer,
 } from "./run-tauri.mjs";
 
+// 与 launch-dev-pet 相同：断言使用平台原生分隔符拼接的 CLI 入口路径。
+const tauriCliPath = path.join("node_modules", "@tauri-apps", "cli", "tauri.js");
+
 describe("tauri development launcher", () => {
   it("invokes the local CLI directly", () => {
     const invocation = createTauriInvocation(["dev", "--release"]);
     expect(invocation.command).toBe(process.execPath);
     expect(invocation.args).toEqual([
-      expect.stringContaining("node_modules/@tauri-apps/cli/tauri.js"),
+      expect.stringContaining(tauriCliPath),
       "dev",
       "--release",
     ]);

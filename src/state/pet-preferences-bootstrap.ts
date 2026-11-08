@@ -7,7 +7,6 @@ import {
 	resolveInstalledAssetRegistryRefreshDriver,
 } from '../asset-store/pet-app-data-asset-store';
 import { createTauriAppDataAssetStoreDriver } from '../asset-store/pet-tauri-app-data-asset-store';
-import { sanitizePetPreferences } from './pet-preferences-migration';
 import {
   countInlineImages,
   migrateInlineImagesToAssetStore,
@@ -26,6 +25,7 @@ import {
 import {
   createTauriAppDataPreferencesRepository,
 } from './pet-preferences-tauri-repository';
+import { sanitizePetPreferences } from './pet-preferences-migration';
 import {
   createPetPreferencesRepositoryService,
   type PetPreferencesRepositoryService,
@@ -40,6 +40,18 @@ import type {
   PreferencesSnapshot,
 } from './pet-preferences-repository';
 import type { PetPreferences } from './pet-preferences-types';
+import {
+  normalizeSuiteGalleryCatalog,
+  type SuiteAssetCatalogDiagnostic,
+} from './pet-suite-asset-catalog';
+import {
+  createSuiteGalleryContaminationRepairIdentity,
+  findSuspectedSuiteGalleryContamination,
+  planSuiteGalleryContaminationRepair,
+  type SuiteGalleryContaminationEvidence,
+} from './pet-suite-gallery-contamination-repair';
+import { createStoredPetPreferencesValue } from './pet-preferences-storage';
+import { createPreferencesMutationIdentity } from './pet-preferences-repository';
 
 /**
  * 各窗口统一的 preferences bootstrap（ZP-2026-0067 Wave 2）：
@@ -87,13 +99,15 @@ function withInstalledAssetRefResolution(
 		return repository;
 	}
 
-	const resolveSnapshot = (snapshot: PreferencesSnapshot): PreferencesSnapshot => ({
-		revision: snapshot.revision,
-		preferences: sanitizePetPreferences({
-			...snapshot.preferences,
-			installedAssetRegistry,
-		}),
-	});
+  const resolveSnapshot = (snapshot: PreferencesSnapshot): PreferencesSnapshot => {
+    return {
+      revision: snapshot.revision,
+      preferences: sanitizePetPreferences({
+        ...snapshot.preferences,
+        installedAssetRegistry,
+      }),
+    };
+  };
 	const resolveSnapshotAfterRegistrySync = async (snapshot: PreferencesSnapshot): Promise<PreferencesSnapshot> => {
 		if (refreshDriver) {
 			await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver).catch(() => 0);
@@ -129,15 +143,21 @@ export async function bootstrapPetPreferences(options: {
   installedAssetRegistry?: InstalledAssetRegistry;
   assetStoreDriver?: AppDataAssetStoreDriver | null;
   onDiagnostic?: Parameters<typeof createPetPreferencesRepositoryService>[0]['onDiagnostic'];
+  /**
+   * 已确认的套组图库污染修复计划（逐条证据，缺省为空）。只有显式提供时才删除
+   * 持久化成员；启发式候选只产出诊断（ZP-2026-0144），普通重启不会自动修复。
+   */
+  suiteGalleryRepairPlan?: readonly SuiteGalleryContaminationEvidence[];
 } = {}): Promise<PetPreferencesBootstrapOutcome> {
   const assetStoreDriver = options.assetStoreDriver !== undefined
     ? options.assetStoreDriver
     : (isTauriRuntime() ? createTauriAppDataAssetStoreDriver() : null);
+  const rawRepository = options.repository ??
+    (isTauriRuntime()
+      ? createTauriAppDataPreferencesRepository()
+      : createBrowserSandboxPreferencesRepository());
   const repository = withInstalledAssetRefResolution(
-    options.repository ??
-      (isTauriRuntime()
-        ? createTauriAppDataPreferencesRepository()
-        : createBrowserSandboxPreferencesRepository()),
+    rawRepository,
     options.installedAssetRegistry,
     resolveInstalledAssetRegistryRefreshDriver(assetStoreDriver),
   );
@@ -147,20 +167,65 @@ export async function bootstrapPetPreferences(options: {
     onDiagnostic: options.onDiagnostic,
   });
 
-  // 启动 reconciliation 先于新导入与 GC（Wave 4）。
-  await reconcileImportTransactionsOnBootstrap({ assetStoreDriver, onDiagnostic: options.onDiagnostic });
-
+  // 启动 reconciliation（Wave 4）先于新导入与 GC，但必须在 repository mount
+  // ready 之后执行（ZP-2026-0151 N2）：canonical 需要恢复 / 不可读时引用状态
+  // 未知，stale-with-assets 的清理授权只能基于确认可读的有效状态。
   const mount = await service.mount();
 
   if (mount.status !== 'ready') {
+    // 清理链路保留现场：journal 与资产原样保留，恢复完成后的下一次 bootstrap
+    // 再基于可读的 canonical 判断（native 侧同样不会把未知分类成可删除）。
+    if (assetStoreDriver) {
+      options.onDiagnostic?.({
+        category: 'preferences-repository',
+        message: 'preferences imports reconciliation deferred until the repository is ready',
+        detail: { status: mount.status },
+      });
+    }
     return {
       status: mount.status,
       repositoryKind: repository.kind,
     };
   }
 
+  await reconcileImportTransactionsOnBootstrap({ assetStoreDriver, onDiagnostic: options.onDiagnostic });
+
   const operations = createPetPreferencesOperations(service, {
     installedAssetRegistry: options.installedAssetRegistry,
+  });
+
+  // 残留修复必须基于未经 withInstalledAssetRefResolution 清洗的持久化快照规划，
+  // 且先于 gallery catalog convergence：后者按内存投影收敛，会把脏成员归并掉，
+  // 使磁盘残留与内存快照不再可比。
+  try {
+    await applySuiteGalleryContaminationRepair({
+      repository: rawRepository,
+      service,
+      evidence: options.suiteGalleryRepairPlan ?? [],
+      onDiagnostic: options.onDiagnostic,
+    });
+  } catch {
+    // repository 异常不能把启动拖挂：修复是尽力而为，下一次启动重新取证。
+    options.onDiagnostic?.({
+      category: 'preferences-repository',
+      message: 'suite gallery contamination repair threw; the previous snapshot remains active',
+    });
+  }
+
+  try {
+    await reportSuspectedSuiteGalleryContamination({
+      repository: rawRepository,
+      onDiagnostic: options.onDiagnostic,
+    });
+  } catch {
+    // 诊断扫描失败不影响启动。
+  }
+
+  await convergeSuiteGalleryCatalog({
+    service,
+    repository,
+    installedAssetRegistry: options.installedAssetRegistry,
+    onDiagnostic: options.onDiagnostic,
   });
 
   await convergeInlineImages({
@@ -178,8 +243,244 @@ export async function bootstrapPetPreferences(options: {
   };
 }
 
+
+function reportSuiteGalleryCatalogDiagnostics(
+  diagnostics: readonly SuiteAssetCatalogDiagnostic[],
+  onDiagnostic: PetPreferencesRepositoryServiceOptions['onDiagnostic'],
+  extra: { committedRevision?: number } = {},
+): void {
+  for (const diagnostic of diagnostics) {
+    onDiagnostic?.({
+      category: 'preferences-repository',
+      message: `suite gallery contamination ${diagnostic.code}`,
+      detail: {
+        code: diagnostic.code,
+        location: diagnostic.location,
+        ...(diagnostic.assetId ? { assetId: diagnostic.assetId } : {}),
+        ...(diagnostic.suiteId ? { suiteId: diagnostic.suiteId } : {}),
+        ...(diagnostic.ownerSuiteId ? { ownerSuiteId: diagnostic.ownerSuiteId } : {}),
+        ...(diagnostic.memberId ? { memberId: diagnostic.memberId } : {}),
+        ...(diagnostic.evidenceId ? { evidenceId: diagnostic.evidenceId } : {}),
+        ...(extra.committedRevision !== undefined ? { committedRevision: extra.committedRevision } : {}),
+      },
+    });
+  }
+}
+
 /**
- * 启动 reconciliation（Wave 4）：先于新导入与 GC 处理遗留 imports 事务。
+ * 已确认证据的残留清理：以 raw repository 的持久化 snapshot + revision 规划，
+ * CAS 提交后再 reload 确认才发布成功诊断（ZP-2026-0144）。
+ *
+ * 失败语义：提交失败保留最后已提交状态；revision 冲突重新读取最新 raw snapshot
+ * 并重新校验目标与引用（保留并发修改）；未知结果以同一 operationId 重试取得回执。
+ */
+async function applySuiteGalleryContaminationRepair({
+  repository,
+  service,
+  evidence,
+  onDiagnostic,
+}: {
+  repository: PetPreferencesRepository;
+  service: PetPreferencesRepositoryService;
+  evidence: readonly SuiteGalleryContaminationEvidence[];
+  onDiagnostic?: PetPreferencesRepositoryServiceOptions['onDiagnostic'];
+}): Promise<void> {
+  if (evidence.length === 0) {
+    return;
+  }
+
+  const identity = createSuiteGalleryContaminationRepairIdentity(evidence);
+  const mutation = createPreferencesMutationIdentity('library-restore', {
+    fingerprintSource: identity.fingerprintSource,
+  });
+
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const loaded = await repository.load();
+    if (loaded.status !== 'ready') {
+      onDiagnostic?.({
+        category: 'preferences-repository',
+        message: 'suite gallery contamination repair skipped; canonical is not readable',
+        detail: { status: loaded.status },
+      });
+      return;
+    }
+
+    const plan = planSuiteGalleryContaminationRepair(loaded.snapshot.preferences, evidence, {
+      currentRevision: loaded.snapshot.revision,
+    });
+    reportSuiteGalleryCatalogDiagnostics(plan.diagnostics, onDiagnostic);
+    if (!plan.changed) {
+      return;
+    }
+
+    const request = {
+      expectedRevision: loaded.snapshot.revision,
+      operationId: identity.operationId,
+      mutation,
+      nextPreferences: createStoredPetPreferencesValue(plan.nextPreferences),
+    };
+    let result = await repository.commit(request);
+    // 已落盘但响应未知：同一 operationId 重试取得回执（幂等，不重复删改）。
+    for (let retry = 0; retry < 2 && result.status === 'commit-outcome-unknown'; retry += 1) {
+      result = await repository.commit(request);
+    }
+
+    if (result.status === 'committed' || result.status === 'already-committed') {
+      const committedRevision = result.receipt.committedRevision;
+      await service.reload();
+      const published = service.getSnapshot();
+      const removalsConfirmed = published !== null && plan.changes.every((change) => {
+        const suite = published.suiteLibrary.suites.find((candidate) => candidate.id === change.contaminatedSuiteId);
+        return suite !== undefined && !suite.galleryItems.some((item) => item.id === change.itemId);
+      });
+
+      if (!removalsConfirmed) {
+        onDiagnostic?.({
+          category: 'preferences-repository',
+          message: 'suite gallery contamination repair committed but the reloaded snapshot still holds the members',
+          detail: { committedRevision, changeCount: plan.changes.length },
+        });
+        return;
+      }
+
+      reportSuiteGalleryCatalogDiagnostics(
+        plan.changes.map((change) => ({
+          code: 'contaminated-membership-removed',
+          assetId: change.assetRef.assetId,
+          location: `gallery:${change.itemId}`,
+          message: 'Contaminated gallery membership was removed from the persisted snapshot.',
+          suiteId: change.contaminatedSuiteId,
+          ownerSuiteId: change.ownerSuiteId,
+          memberId: change.itemId,
+          evidenceId: change.evidenceId,
+        })),
+        onDiagnostic,
+        { committedRevision },
+      );
+      return;
+    }
+
+    if (result.status === 'revision-conflict') {
+      await service.reload();
+      continue;
+    }
+
+    onDiagnostic?.({
+      category: 'preferences-repository',
+      message: 'suite gallery contamination repair commit failed; the previous snapshot remains active',
+      detail: {
+        outcome: result.status,
+        ...('reason' in result ? { reason: result.reason } : {}),
+        ...('byteLength' in result ? { byteLength: result.byteLength } : {}),
+      },
+    });
+    return;
+  }
+
+  onDiagnostic?.({
+    category: 'preferences-repository',
+    message: 'suite gallery contamination repair exceeded CAS retry limit; the previous snapshot remains active',
+  });
+}
+
+/**
+ * 疑似污染只做诊断（缺省为空计划时同样运行）：形状命中不等于归属证据，
+ * 复制 / 导入产生的合法共享成员必须原样保留。
+ */
+async function reportSuspectedSuiteGalleryContamination({
+  repository,
+  onDiagnostic,
+}: {
+  repository: PetPreferencesRepository;
+  onDiagnostic?: PetPreferencesRepositoryServiceOptions['onDiagnostic'];
+}): Promise<void> {
+  const loaded = await repository.load();
+  if (loaded.status !== 'ready') {
+    return;
+  }
+
+  reportSuiteGalleryCatalogDiagnostics(
+    findSuspectedSuiteGalleryContamination(loaded.snapshot.preferences),
+    onDiagnostic,
+  );
+}
+
+async function convergeSuiteGalleryCatalog({
+  service,
+  repository,
+  installedAssetRegistry,
+  onDiagnostic,
+}: {
+  service: PetPreferencesRepositoryService;
+  repository: PetPreferencesRepository;
+  installedAssetRegistry?: InstalledAssetRegistry;
+  onDiagnostic?: PetPreferencesRepositoryServiceOptions['onDiagnostic'];
+}): Promise<void> {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const current = service.getSnapshot();
+    const revision = service.getRevision();
+    if (!current || revision === null) {
+      return;
+    }
+
+    const suites = current.suiteLibrary.suites.map((suite) => {
+      const normalized = normalizeSuiteGalleryCatalog(suite, { installedAssetRegistry });
+      for (const diagnostic of normalized.diagnostics) {
+        onDiagnostic?.({
+          category: 'preferences-repository',
+          message: `suite gallery catalog ${diagnostic.code}`,
+          detail: {
+            ...(diagnostic.assetId ? { assetId: diagnostic.assetId } : {}),
+            location: diagnostic.location,
+          },
+        });
+      }
+      return normalized.changed ? { ...suite, galleryItems: normalized.galleryItems } : suite;
+    });
+    // The mounted service already exposes the canonical runtime projection.
+    // Convergence only changes suite gallery memberships; re-running the full
+    // sanitizer here would re-resolve legacy/system appearance sources and can
+    // overwrite an intentional user source before the first render.
+    const next: PetPreferences = {
+      ...current,
+      suiteLibrary: { ...current.suiteLibrary, suites },
+    };
+    if (JSON.stringify(next) === JSON.stringify(current)) {
+      return;
+    }
+
+    const result = await repository.commit({
+      expectedRevision: revision,
+      operationId: `suite-gallery-convergence-${revision}-${attempt + 1}`,
+      mutation: createPreferencesMutationIdentity('library-restore', {
+        fingerprintSource: next,
+      }),
+      nextPreferences: createStoredPetPreferencesValue(next),
+    });
+    if (result.status === 'committed' || result.status === 'already-committed') {
+      await service.reload();
+      return;
+    }
+    if (result.status !== 'revision-conflict' && result.status !== 'commit-outcome-unknown') {
+      onDiagnostic?.({
+        category: 'preferences-repository',
+        message: 'suite gallery catalog convergence commit failed; the previous snapshot remains active',
+        detail: { outcome: result.status },
+      });
+      return;
+    }
+    await service.reload();
+  }
+
+  onDiagnostic?.({
+    category: 'preferences-repository',
+    message: 'suite gallery catalog convergence exceeded CAS retry limit; the previous snapshot remains active',
+  });
+}
+
+/**
+ * 启动 reconciliation（Wave 4）：先于新导入与 GC 处理遗留 imports 事务，
+ * 且只在 repository mount ready（canonical 确认可读）后调用（ZP-2026-0151 N2）。
  * committed → finish 闭环；stale-with-assets → asset store 管线清理后 finish；
  * recovery-required → 保留现场记低敏诊断。清理失败保留事务，下轮重试
  * （删除幂等）。非 Tauri 环境为 no-op。
@@ -276,10 +577,11 @@ async function convergeInlineImages({
   assetStoreDriver: AppDataAssetStoreDriver | null;
   onDiagnostic?: PetPreferencesRepositoryServiceOptions['onDiagnostic'];
 }): Promise<void> {
-  const preferences = service.getSnapshot();
-  if (!preferences || assetStoreDriver === null) {
+  const base = service.readSnapshot();
+  if (!base || assetStoreDriver === null) {
     return;
   }
+  const preferences = base.preferences;
 
   if (countInlineImages(preferences) === 0) {
     return;
@@ -333,7 +635,10 @@ async function convergeInlineImages({
     }
   }
 
-  const outcome = await operations.replacePreferences(migration.preferences, { operationId });
+  const outcome = await operations.replacePreferences(migration.preferences, {
+    operationId,
+    expectedRevision: base.revision,
+  });
   if (outcome.status !== 'committed' && outcome.status !== 'unchanged') {
     // 提交失败：内存快照仍是原文，下轮 bootstrap 重试；不回滚已安装资产
     // （重试按内容定址幂等覆盖，不产生重复）。

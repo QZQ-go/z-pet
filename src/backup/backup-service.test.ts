@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: invokeMock,
+  convertFileSrc: (path: string) => `asset://${path}`,
+}));
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { createBackupService, type BackupServiceOptions, type BackupCredentials } from "./backup-service";
+import { createBackupService, type BackupServiceOptions, type BackupCredentials, type BackupMemoryStore } from "./backup-service";
 import { backupContext, hashBackupBytes, readBackupArchive } from "./backup-format";
 import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
@@ -10,6 +15,10 @@ import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { installUploadedAppDataAsset } from "../asset-store/pet-app-data-asset-store";
 import { resolveInstalledUserAssetPath } from "../asset-store/pet-installed-asset-store";
 import { resolvePetStoryCompanion } from "../story/pet-story-availability";
+import { createFakePreferencesRepository } from "../state/pet-preferences-repository-fake";
+import { createPetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
+import { createPetPreferencesOperations } from "../state/pet-preferences-service-operations";
+import { encodePreferencesEnvelope } from "../state/pet-preferences-envelope";
 
 function fixture() {
   const stored = new Map<string, string>();
@@ -25,6 +34,7 @@ function fixture() {
   const aiStore = createMemoryAiSettingsStore();
   let archive = new Uint8Array();
   let credentials: BackupCredentials | undefined;
+  let memory: BackupMemoryStore | undefined;
   // Port 模拟 repository CAS：外部写 storage 推进 revision；提交时检测并发冲突。
   let revision = 0;
   let seenRaw: string | null = null;
@@ -33,20 +43,24 @@ function fixture() {
     if (raw !== seenRaw) { revision += 1; seenRaw = raw; }
   };
   const preferencesPort: BackupServiceOptions["preferencesPort"] = {
-    getSnapshot: () => { syncRevision(); return loadPetPreferences(storage); },
+    readSnapshot: () => { syncRevision(); return { preferences: loadPetPreferences(storage), revision }; },
     getRevision: () => { syncRevision(); return revision; },
-    reload: async () => { syncRevision(); return loadPetPreferences(storage); },
-    async replacePreferences(next) {
+    reload: async () => { syncRevision(); },
+    async replacePreferences(next, options) {
       syncRevision();
+      if (options?.expectedRevision !== undefined && options.expectedRevision !== revision) {
+        return { status: "conflict", snapshot: loadPetPreferences(storage), reason: "revision-conflict" };
+      }
       savePetPreferences(storage, next);
       syncRevision();
-      return { status: "committed", snapshot: loadPetPreferences(storage) };
+      return { status: "committed", snapshot: loadPetPreferences(storage), committedRevision: revision };
     },
   };
   const service = () => createBackupService({ preferencesPort, aiSettingsStore: aiStore,
-    assetDriver: driver, credentials, open: async () => archive, save: async (bytes) => { archive = bytes; return "saved"; } });
+    assetDriver: driver, credentials, memory, open: async () => archive, save: async (bytes) => { archive = bytes; return "saved"; } });
   return { storage, stored, driver, files, aiStore, service, get archive() { return archive; },
-    set archive(bytes: Uint8Array) { archive = bytes; }, set credentials(value: BackupCredentials) { credentials = value; } };
+    set archive(bytes: Uint8Array) { archive = bytes; }, set credentials(value: BackupCredentials) { credentials = value; },
+    set memory(value: BackupMemoryStore) { memory = value; } };
 }
 
 function addConnection(f: ReturnType<typeof fixture>, name = "演示连接") {
@@ -74,6 +88,7 @@ async function legacyArchive(source: ReturnType<typeof fixture>, encrypted = fal
   const manifest = JSON.parse(strFromU8(unzipSync(source.archive)["manifest.json"]));
   const prefs = loadPetPreferences(source.storage);
   manifest.version = 1;
+  delete manifest.privateMemory;
   manifest.suites = [];
   manifest.activeSuite = prefs.suiteLibrary.suites.findIndex((suite) => suite.id === prefs.suiteLibrary.activeSuiteId);
   manifest.credentials = encrypted ? "encrypted" : "none";
@@ -89,12 +104,132 @@ async function legacyArchive(source: ReturnType<typeof fixture>, encrypted = fal
   return zipSync(files);
 }
 
+describe("private companion memory backup", () => {
+  async function sourceWithMemory(content: string) {
+    const source = fixture();
+    source.memory = { read: async () => ({ initialized: true, content }), stage: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: false });
+    return source;
+  }
+
+  it.each(["## 偏好\n\n- 合成用户喜欢绿茶🍵", ""])("round trips a stock pet with private content %j under a new identity", async (content) => {
+    const source = await sourceWithMemory(content);
+    const parsed = await readBackupArchive(source.archive);
+    expect(parsed.manifest.suites).toHaveLength(1);
+    expect(parsed.manifest.privateMemory?.entries).toEqual([{ suiteIndex: 0, content, sha256: await hashBackupBytes(strToU8(content)) }]);
+    expect(parsed.bundles[0].manifest.suite.aiPersona).not.toHaveProperty("memorySummary");
+    expect(JSON.stringify(parsed.manifest.privateMemory)).not.toMatch(/default-suite|revision|undo|path|changeId/);
+    const target = fixture(); target.archive = source.archive;
+    const stage = vi.fn(async () => undefined);
+    target.memory = { read: async () => ({ initialized: false, content: "" }), stage };
+    const service = target.service();
+    const preview = (await service.openBackup())!;
+    expect(preview.suiteCount).toBe(1);
+    await service.importBackup(preview);
+    const newSuite = loadPetPreferences(target.storage).suiteLibrary.suites[1];
+    expect(newSuite.id).not.toBe("default-suite");
+    expect(stage).toHaveBeenCalledWith(expect.stringMatching(/^backup-/), [{ suiteId: newSuite.id, content }]);
+  });
+
+  it("fails export when any current suite memory cannot be read", async () => {
+    const source = fixture();
+    source.memory = { read: async () => { throw new Error("private disk failure"); }, stage: vi.fn() };
+    await expect(source.service().exportBackup({ includeCredentials: false })).rejects.toThrow("私人记忆无法读取");
+    expect(source.archive).toHaveLength(0);
+  });
+
+  it("rejects memory corruption, unsupported versions, duplicate/missing ownership, excessive size and invalid Unicode", async () => {
+    const source = await sourceWithMemory("合成事实");
+    const original = unzipSync(source.archive);
+    const mutations = [
+      (raw: any) => { raw.privateMemory.version = 2; },
+      (raw: any) => { raw.privateMemory.entries.push(raw.privateMemory.entries[0]); },
+      (raw: any) => { raw.privateMemory.entries[0].suiteIndex = 1; },
+      (raw: any) => { raw.privateMemory.entries[0].suiteId = "default-suite"; },
+      (raw: any) => { raw.privateMemory.entries[0].content = "changed"; },
+      (raw: any) => { raw.privateMemory.entries[0].content = "😀".repeat(4001); },
+      (raw: any) => { raw.privateMemory.entries[0].content = "\ud800"; },
+      (raw: any) => { delete raw.privateMemory; },
+    ];
+    for (const mutate of mutations) {
+      const raw = JSON.parse(strFromU8(original["manifest.json"])); mutate(raw);
+      await expect(readBackupArchive(zipSync({ ...original, "manifest.json": strToU8(JSON.stringify(raw)) }))).rejects.toThrow();
+    }
+  });
+
+  it("refuses to publish suites when memory staging fails and leaves the journal to host compensation", async () => {
+    const source = await sourceWithMemory("合成事实");
+    const target = fixture(); target.archive = source.archive;
+    target.memory = { read: vi.fn(), stage: vi.fn(async () => { throw new Error("write failure"); }) };
+    const service = target.service();
+    await expect(service.importBackup((await service.openBackup())!)).rejects.toThrow("更改已撤回");
+    expect(loadPetPreferences(target.storage).suiteLibrary.suites).toHaveLength(1);
+    expect(invokeMock).toHaveBeenCalledWith("preferences_imports_finish", expect.anything());
+  });
+
+  it("keeps published suites and memory when journal finalization fails after a possible user memory edit", async () => {
+    const source = await sourceWithMemory("合成事实");
+    const target = fixture(); target.archive = source.archive;
+    target.memory = { read: vi.fn(), stage: vi.fn(async () => undefined) };
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "preferences_imports_finish") throw new Error("finalization disk failure");
+    });
+    try {
+      const service = target.service();
+      await expect(service.importBackup((await service.openBackup())!)).rejects.toThrow("部分新增数据未能清理");
+      expect(loadPetPreferences(target.storage).suiteLibrary.suites).toHaveLength(2);
+    } finally { invokeMock.mockImplementation(async () => undefined); }
+  });
+
+  it("does not report restored private memory when the fresh suite preferences commit was unchanged", async () => {
+    const source = await sourceWithMemory("合成事实");
+    const target = fixture(); target.archive = source.archive;
+    const base = loadPetPreferences(target.storage);
+    const service = createBackupService({
+      preferencesPort: { readSnapshot: () => ({ preferences: base, revision: 0 }), getRevision: () => 0,
+        reload: async () => undefined, replacePreferences: async () => ({ status: 'unchanged', snapshot: base }) },
+      aiSettingsStore: target.aiStore, assetDriver: target.driver,
+      memory: { read: vi.fn(), stage: vi.fn(async () => undefined) }, open: async () => target.archive, save: async () => 'saved',
+    });
+    await expect(service.importBackup((await service.openBackup())!)).rejects.toThrow("所属桌宠未能提交");
+    expect(loadPetPreferences(target.storage).suiteLibrary.suites).toHaveLength(1);
+  });
+});
+
 describe("application backup", () => {
+  it("round trips zero-model services, disabled members and candidate membership without reviving deleted models", async () => {
+    const source = fixture();
+    const original = addConnection(source);
+    source.aiStore.saveConfiguration({ ...original, models: [] });
+    source.aiStore.saveConfiguration({ providerId: "openai-compatible", servicePresetId: "custom-openai-compatible",
+      serviceName: "Local", baseURL: "http://127.0.0.1:11434/v1", authPolicy: "none", modelId: "disabled",
+      models: [
+        { id: "disabled", added: true, enabled: false, source: "manual" },
+        { id: "candidate", added: false, enabled: false, source: "remote" },
+      ] });
+    await source.service().exportBackup({ includeCredentials: false });
+    const text = strFromU8(unzipSync(source.archive)["manifest.json"]);
+    expect(text).not.toMatch(/credentialRef|connectionTest|modelTests/);
+    const target = fixture(); target.archive = source.archive;
+    const service = target.service();
+    const preview = (await service.openBackup())!;
+    expect(preview.connectionCount).toBe(2);
+    await service.importBackup(preview);
+    const connections = target.aiStore.getConfigurations();
+    expect(connections[0]).toMatchObject({ models: [], modelIds: [] });
+    expect(connections[1]).toMatchObject({ authPolicy: "none", modelIds: [], models: [
+      { id: "disabled", added: true, enabled: false },
+      { id: "candidate", added: false, enabled: false },
+    ] });
+    expect(target.aiStore.getLastUsedModel()).toBeNull();
+    expect(target.aiStore.getDefaultChatModel()).toBeNull();
+  });
+
   it("round trips multiple suites, persona, assets and model selections without credential refs or private state", async () => {
     const source = fixture();
     const prefs = createPetPreferencesService({ storage: source.storage });
     prefs.duplicateActiveSuite("朋友的小Z");
-    prefs.setActiveSuitePersona({ schemaVersion: 1, identity: { name: "小星" }, soul: { coreTraits: ["好奇"] }, speechStyle: { tone: "轻快" } });
+    prefs.setActiveSuitePersona({ schemaVersion: 1, identity: { name: "小星" }, soul: { personality: "好奇" }, speechStyle: { tone: "轻快" } });
     prefs.setConfiguredPetScale(1.5);
     prefs.setPetWindowPosition({ x: 9876, y: 8765 });
     const connection = addConnection(source);
@@ -153,7 +288,7 @@ describe("application backup", () => {
     expect(await source.service().getSummary()).toEqual({ suiteCount: 0, connectionCount: 1 });
     await source.service().exportBackup({ includeCredentials: false });
     expect(Object.keys(unzipSync(source.archive))).toEqual(["manifest.json"]);
-    expect((await readBackupArchive(source.archive)).manifest).toMatchObject({ version: 2, suites: [], activeSuite: null });
+    expect((await readBackupArchive(source.archive)).manifest).toMatchObject({ version: 3, suites: [], activeSuite: null });
     const target = fixture(); target.archive = source.archive;
     const service = target.service();
     expect(await service.openBackup()).toEqual({ suiteCount: 0, connectionCount: 1, hasCredentials: false });
@@ -188,7 +323,7 @@ describe("application backup", () => {
     const source = fixture();
     const prefs = createPetPreferencesService({ storage: source.storage });
     if (field === "name") prefs.renameActiveSuite("我的小Z");
-    if (field === "persona") prefs.setActiveSuitePersona({ schemaVersion: 1, identity: { name: "小星" }, soul: { coreTraits: ["好奇"] }, speechStyle: { tone: "轻快" } });
+    if (field === "persona") prefs.setActiveSuitePersona({ schemaVersion: 1, identity: { name: "小星" }, soul: { personality: "好奇" }, speechStyle: { tone: "轻快" } });
     if (field === "actions") prefs.setSchedulerConfig({ freeActivityDelayMs: 8765, freeActivityDelayJitterMs: 0 });
     expect((await source.service().getSummary()).suiteCount).toBe(1);
     await source.service().exportBackup({ includeCredentials: false });
@@ -345,10 +480,10 @@ describe("application backup", () => {
   it("does not expose native paths or raw errors on export or file open", async () => {
     const source = fixture();
     const service = createBackupService({ preferencesPort: {
-        getSnapshot: () => loadPetPreferences(source.storage),
+        readSnapshot: () => ({ preferences: loadPetPreferences(source.storage), revision: 0 }),
         getRevision: () => 0,
-        reload: async () => loadPetPreferences(source.storage),
-        replacePreferences: async (next) => { savePetPreferences(source.storage, next); return { status: "committed" as const, snapshot: loadPetPreferences(source.storage) }; },
+        reload: async () => undefined,
+        replacePreferences: async (next) => { savePetPreferences(source.storage, next); return { status: "committed" as const, snapshot: loadPetPreferences(source.storage), committedRevision: 0 }; },
       }, aiSettingsStore: source.aiStore,
       assetDriver: source.driver,
       open: async () => { throw new Error("/private/path sensitive-detail"); },
@@ -393,5 +528,360 @@ describe("application backup", () => {
     await expect(service.importBackup((await service.openBackup())!, "test-password")).rejects.toThrow("未能清理");
     expect(loadPetPreferences(target.storage).petScale).toBe(0.8);
     expect(target.files.size).toBe(1);
+  });
+});
+
+/**
+ * ZP-2026-0151 R4：真实 backup service → operations → repository CAS。
+ * 端口只做转发，不模拟冲突；revision 与 CAS 判定都落在 repository engine 上。
+ */
+async function repositoryFixture() {
+  const repository = createFakePreferencesRepository();
+  const service = createPetPreferencesRepositoryService({ repository });
+  expect((await service.mount()).status).toBe("ready");
+  const operations = createPetPreferencesOperations(service);
+  const otherService = createPetPreferencesRepositoryService({ repository });
+  expect((await otherService.mount()).status).toBe("ready");
+  const otherOperations = createPetPreferencesOperations(otherService);
+
+  const files = new Map<string, Uint8Array>();
+  let index: string | null = null;
+  let driver: BackupServiceOptions["assetDriver"] = {
+    readIndexJson: async () => index,
+    writeIndexJson: async (value) => { index = value; },
+    writeAssetFile: async (path, bytes) => { files.set(path, bytes); return path; },
+    deleteAssetFile: async (path) => { files.delete(path); },
+    assetPathToSrc: (path) => `asset://local/${path}`,
+    readAssetBytes: async (asset) => files.get(resolveInstalledUserAssetPath(asset)!) ?? null,
+  };
+  let aiStore = createMemoryAiSettingsStore();
+  let archive = new Uint8Array();
+  let credentials: BackupCredentials | undefined;
+  const createService = () => createBackupService({
+    preferencesPort: {
+      readSnapshot: () => service.readSnapshot(),
+      getRevision: () => service.getRevision(),
+      replacePreferences: (next, options) => operations.replacePreferences(next, options),
+      reload: async () => { await service.reload(); },
+    },
+    aiSettingsStore: aiStore,
+    assetDriver: driver,
+    credentials,
+    open: async () => archive,
+    save: async (bytes) => { archive = bytes; return "saved"; },
+  });
+
+  return {
+    repository, service, operations, otherOperations, files,
+    get aiStore() { return aiStore; },
+    set aiStore(value: typeof aiStore) { aiStore = value; },
+    get driver() { return driver; },
+    set driver(value: BackupServiceOptions["assetDriver"]) { driver = value; },
+    get archive() { return archive; },
+    set archive(bytes: Uint8Array) { archive = bytes; },
+    get credentials() { return credentials; },
+    set credentials(value: BackupCredentials | undefined) { credentials = value; },
+    createService,
+  };
+}
+
+/** 把 AI store 的某个写入方法挂住，用来在备份流程中间插入外部提交。 */
+function gateAiReplaceState(store: ReturnType<typeof createMemoryAiSettingsStore>) {
+  let reach!: () => void;
+  let release!: () => void;
+  const reached = new Promise<void>((resolve) => { reach = resolve; });
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let armed = true;
+  const gated = {
+    ...store,
+    async replaceState(next: Parameters<NonNullable<typeof store.replaceState>>[0],
+      expected: Parameters<NonNullable<typeof store.replaceState>>[1]) {
+      if (armed) {
+        armed = false;
+        reach();
+        await gate;
+      }
+      return store.replaceState!(next, expected);
+    },
+  };
+  return { store: gated, reached, release };
+}
+
+/** 挂住素材写入：备份已读过 preferences 早期快照，但还没到最终 reload。 */
+function gateAssetWrite(driver: BackupServiceOptions["assetDriver"]) {
+  let reach!: () => void;
+  let release!: () => void;
+  const reached = new Promise<void>((resolve) => { reach = resolve; });
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let armed = true;
+  const gated: BackupServiceOptions["assetDriver"] = {
+    ...driver,
+    async writeAssetFile(path, bytes) {
+      if (armed) {
+        armed = false;
+        reach();
+        await gate;
+      }
+      return driver.writeAssetFile(path, bytes);
+    },
+  };
+  return { driver: gated, reached, release };
+}
+
+describe("application backup against repository CAS (ZP-2026-0151 R4)", () => {
+  async function openImport(service: ReturnType<typeof createBackupService>) {
+    const preview = (await service.openBackup())!;
+    return service.importBackup(preview);
+  }
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((promiseResolve) => { resolve = promiseResolve; });
+    return { promise, resolve };
+  }
+
+  it("rejects the restore and keeps another window's committed change", async () => {
+    const source = fixture(); addConnection(source);
+    await source.service().exportBackup({ includeCredentials: false });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    const gate = gateAiReplaceState(target.aiStore);
+    target.aiStore = gate.store;
+
+    const importing = openImport(target.createService());
+    await gate.reached;
+    // 另一窗口在候选读取之后、提交之前提交了设置，并已发布到当前 service。
+    expect((await target.otherOperations.setThemePreference("dark")).status).toBe("committed");
+    await target.service.reload();
+    gate.release();
+
+    await expect(importing).rejects.toThrow("配置在导入期间发生变化");
+    expect(target.service.getSnapshot()!.themePreference).toBe("dark");
+    expect(target.repository.readDecodedEnvelope()!.preferences.themePreference).toBe("dark");
+  });
+
+  it("fails closed when the canonical revision advanced without a delivered event", async () => {
+    const source = fixture();
+    await source.service().exportBackup({ includeCredentials: false });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    const gate = gateAiReplaceState(target.aiStore);
+    target.aiStore = gate.store;
+
+    const importing = openImport(target.createService());
+    await gate.reached;
+    // 事件未送达：只推进 canonical，本窗口仍持有旧 revision 的候选。
+    const envelope = target.repository.readDecodedEnvelope()!;
+    target.repository.writeCanonicalRaw(encodePreferencesEnvelope({
+      ...envelope,
+      revision: envelope.revision + 1,
+      revisionWatermark: envelope.revision + 1,
+      updatedAt: "2026-09-22T00:00:02Z",
+      preferences: { ...envelope.preferences, themePreference: "dark" },
+    }));
+    gate.release();
+
+    await expect(importing).rejects.toThrow("配置在导入期间发生变化");
+    expect(target.repository.readDecodedEnvelope()!.preferences.themePreference).toBe("dark");
+  });
+
+  it("keeps a change committed before the final reload when credential finalization fails", async () => {
+    const source = fixture();
+    createPetPreferencesService({ storage: source.storage }).setConfiguredPetScale(0.8);
+    source.credentials = { seal: vi.fn(async () => "encrypted-fixture"), restore: vi.fn(), finish: vi.fn() };
+    await addImage(source);
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    target.credentials = {
+      seal: vi.fn(),
+      restore: vi.fn(async () => "transaction"),
+      finish: async (_id, rollback) => {
+        if (!rollback) throw new Error("finish failed");
+      },
+    };
+    const gate = gateAssetWrite(target.driver);
+    target.driver = gate.driver;
+
+    const importing = openImport(target.createService());
+    await gate.reached;
+    // 导入开始后、候选读取前的外部提交：补偿前像必须与候选同源。
+    expect((await target.otherOperations.setThemePreference("dark")).status).toBe("committed");
+    await target.service.reload();
+    gate.release();
+
+    await expect(importing).rejects.toThrow("更改已撤回");
+    const stored = target.repository.readDecodedEnvelope()!.preferences;
+    expect(stored.themePreference).toBe("dark");
+    expect(stored.petScale).toBe(1);
+  });
+
+  it("does not overwrite a change committed after the import CAS when compensation runs", async () => {
+    const source = fixture(); addConnection(source); await addImage(source);
+    source.credentials = { seal: vi.fn(async () => "encrypted-fixture"), restore: vi.fn(), finish: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    target.credentials = {
+      seal: vi.fn(),
+      restore: vi.fn(async () => "transaction"),
+      finish: async (_id, rollback) => {
+        if (!rollback) {
+          await target.otherOperations.setThemePreference("dark");
+          throw new Error("finish failed");
+        }
+      },
+    };
+
+    await expect(openImport(target.createService())).rejects.toThrow("未能清理");
+    const stored = target.repository.readDecodedEnvelope()!.preferences;
+    expect(stored.themePreference).toBe("dark");
+    expect(stored.suiteLibrary.suites.length).toBeGreaterThan(1);
+  });
+
+  it("uses the import commit receipt when another writer advances the shared service before compensation", async () => {
+    const source = fixture(); addConnection(source); await addImage(source);
+    source.credentials = { seal: vi.fn(async () => "encrypted-fixture"), restore: vi.fn(), finish: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    const committed = deferred<void>();
+    const release = deferred<void>();
+    const replacePreferences = target.operations.replacePreferences.bind(target.operations);
+    target.operations.replacePreferences = async (...args) => {
+      const outcome = await replacePreferences(...args);
+      if (outcome.status === "committed") {
+        committed.resolve();
+        await release.promise;
+      }
+      return outcome;
+    };
+    target.credentials = {
+      seal: vi.fn(),
+      restore: vi.fn(async () => "transaction"),
+      finish: async (_id, rollback) => {
+        if (!rollback) throw new Error("finish failed");
+      },
+    };
+
+    const importing = openImport(target.createService());
+    await committed.promise;
+    const importRevision = target.service.getRevision();
+    expect(importRevision).not.toBeNull();
+    expect((await target.otherOperations.setThemePreference("dark")).status).toBe("committed");
+    await target.service.reload();
+    expect(target.service.getRevision()).toBeGreaterThan(importRevision!);
+    release.resolve();
+
+    await expect(importing).rejects.toThrow("未能清理");
+    const stored = target.repository.readDecodedEnvelope()!.preferences;
+    expect(stored.themePreference).toBe("dark");
+    expect(stored.suiteLibrary.suites.length).toBeGreaterThan(1);
+    expect(target.files.size).toBeGreaterThan(0);
+  });
+
+  it("recovers an unknown import receipt and compensates normally without a concurrent writer", async () => {
+    const source = fixture(); addConnection(source); await addImage(source);
+    source.credentials = { seal: vi.fn(async () => "encrypted-fixture"), restore: vi.fn(), finish: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    const initial = target.repository.readDecodedEnvelope()!;
+    const initialAi = createStoredAiSettingsState(target.aiStore);
+    const finish = vi.fn(async (_id: string, rollback: boolean) => {
+      if (!rollback) throw new Error("finish failed after import commit");
+    });
+    target.credentials = {
+      seal: vi.fn(),
+      restore: vi.fn(async () => "transaction"),
+      finish,
+    };
+
+    // The first CAS persists the import but hides its receipt. The real repository
+    // engine must recover that receipt by operationId before backup compensation.
+    target.repository.setNextCommitFault("commit-outcome-unknown");
+    await expect(openImport(target.createService())).rejects.toThrow("更改已撤回");
+
+    const restored = target.repository.readDecodedEnvelope()!;
+    expect(restored.revision).toBe(initial.revision + 2);
+    expect(restored.receipts).toHaveLength(initial.receipts.length + 2);
+    expect(restored.preferences.themePreference).toBe(initial.preferences.themePreference);
+    expect(restored.preferences.suiteLibrary.activeSuiteId).toBe(initial.preferences.suiteLibrary.activeSuiteId);
+    expect(restored.preferences.suiteLibrary.suites.map((suite) => suite.id)).toEqual(
+      initial.preferences.suiteLibrary.suites.map((suite) => suite.id),
+    );
+    expect(createStoredAiSettingsState(target.aiStore)).toEqual(initialAi);
+    expect(target.files.size).toBe(0);
+    expect(finish).toHaveBeenNthCalledWith(1, "transaction", false);
+    expect(finish).toHaveBeenNthCalledWith(2, "transaction", true);
+  });
+
+  it("preserves matching import data when the preferences receipt stays unknown", async () => {
+    invokeMock.mockClear();
+    const source = fixture(); addConnection(source); await addImage(source);
+    source.credentials = { seal: vi.fn(async () => "encrypted-fixture"), restore: vi.fn(), finish: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    const initialSuiteCount = target.repository.readDecodedEnvelope()!.preferences.suiteLibrary.suites.length;
+    const finish = vi.fn(async (_id: string, rollback: boolean) => { void rollback; });
+    target.credentials = {
+      seal: vi.fn(),
+      restore: vi.fn(async () => "transaction"),
+      finish,
+    };
+    const replacePreferences = target.operations.replacePreferences.bind(target.operations);
+    target.operations.replacePreferences = async (...args) => {
+      const outcome = await replacePreferences(...args);
+      return outcome.status === "committed"
+        ? { status: "commit-outcome-unknown", snapshot: outcome.snapshot }
+        : outcome;
+    };
+
+    await expect(openImport(target.createService())).rejects.toThrow("偏好设置提交结果未知，本次导入数据已保留");
+
+    const stored = target.repository.readDecodedEnvelope()!.preferences;
+    expect(stored.suiteLibrary.suites.length).toBeGreaterThan(initialSuiteCount);
+    expect(target.aiStore.getConfigurations()).toHaveLength(1);
+    expect(target.files.size).toBeGreaterThan(0);
+    expect(finish).toHaveBeenCalledWith("transaction", false);
+    expect(finish).not.toHaveBeenCalledWith("transaction", true);
+    expect(invokeMock).toHaveBeenCalledWith("preferences_imports_begin", {
+      input: expect.objectContaining({ kind: "backup-restore", operationId: expect.stringMatching(/^import:backup-/) }),
+    });
+    expect(invokeMock).toHaveBeenCalledWith("preferences_imports_mark_assets_installed", expect.objectContaining({
+      transactionId: expect.any(String), assetIds: expect.arrayContaining([expect.any(String)]),
+    }));
+    expect(invokeMock).not.toHaveBeenCalledWith("preferences_imports_finish", expect.anything());
+  });
+
+  it("does not treat an unchanged restore as this transaction's preferences write", async () => {
+    const source = fixture(); addConnection(source);
+    source.credentials = { seal: vi.fn(async () => "encrypted-fixture"), restore: vi.fn(), finish: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+
+    const target = await repositoryFixture();
+    target.archive = source.archive;
+    target.credentials = {
+      seal: vi.fn(),
+      restore: vi.fn(async () => "transaction"),
+      finish: async (_id, rollback) => {
+        if (!rollback) throw new Error("finish failed");
+      },
+    };
+    target.operations.replacePreferences = async () => {
+      expect((await target.otherOperations.setThemePreference("dark")).status).toBe("committed");
+      return { status: "unchanged", snapshot: target.service.getSnapshot()! };
+    };
+
+    await expect(openImport(target.createService())).rejects.toThrow("更改已撤回");
+    expect(target.repository.readDecodedEnvelope()!.preferences.themePreference).toBe("dark");
   });
 });

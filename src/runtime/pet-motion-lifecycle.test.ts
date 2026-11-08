@@ -7,20 +7,20 @@ import { copyPetActionTemplateDefinition, getBuiltInPetActionTemplateDefinitions
 function createAction(overrides: Partial<PetAppliedPetAction> = {}): PetAppliedPetAction {
 	return {
 		reviewActionId: 'expression-pop',
-		mode: 'rest-tiptoe',
+		mode: 'free-activity',
 		triggerType: 'automatic',
-		label: '强调弹出',
+		label: '弹起回落',
 		effectPresets: ['alert-pop', 'scale-pulse'],
 		playbackMode: 'once',
 		definition: {
 			schemaVersion: 1,
 			id: 'expression-pop',
 			display: {
-				label: '强调弹出',
-				englishName: 'accent expression pop',
+				label: '弹起回落',
+				englishName: 'pop and settle',
 				description: 'test action',
 			},
-			baseSlot: 'rest-tiptoe',
+			baseSlot: 'free-activity',
 			motion: {
 				effectPresets: ['alert-pop', 'scale-pulse'],
 				motionCycleMs: 1200,
@@ -35,14 +35,13 @@ function createAction(overrides: Partial<PetAppliedPetAction> = {}): PetAppliedP
 describe('pet motion lifecycle', () => {
 	it.each([
 		['expression-angry-pop', 'working', 900],
-		['expression-angry-pop', 'rest-phone', 1200],
-		['expression-crying-pop', 'working', 1200],
-		['peek-out', 'feedback-head-pat', 1500],
-		['peek-out', 'expression-crying', 1500],
-		['peek-out', 'rest-looking', 1500],
-		['peek-out', 'working', 1100],
-		['notice-pop', 'feedback-head-pat', 1100],
-		['notice-pop', 'expression-crying', 1100],
+		['expression-angry-pop', 'free-activity', 1200],
+		['expression-singing-pop', 'feedback-head-pat', 1200],
+		['expression-singing-pop', 'expression-crying', 1200],
+		['expression-singing-pop', 'free-activity', 1200],
+		['expression-singing-pop', 'working', 900],
+		['expression-pop', 'feedback-head-pat', 1200],
+		['expression-pop', 'expression-crying', 1200],
 	] as const)('completes %s and its preset copy together in %s', (id, mode, durationMs) => {
 		vi.useFakeTimers();
 		try {
@@ -74,7 +73,7 @@ describe('pet motion lifecycle', () => {
 			const source = getBuiltInPetActionTemplateDefinitions().find((definition) => definition.id === id)!;
 			const copied = copyPetActionTemplateDefinition(source, { id: `user/${id}-copy` })!;
 			const completed = vi.fn();
-			const lifecycles = (['feedback-head-pat', 'expression-crying', 'rest-looking', 'working'] as const)
+			const lifecycles = (['feedback-head-pat', 'expression-crying', 'free-activity', 'working'] as const)
 				.flatMap((mode) => [
 					adaptAppliedPetActionForMode(id, mode)!,
 					adaptAppliedPetActionForMode(copied.id, mode, [copied])!,
@@ -114,7 +113,6 @@ describe('pet motion lifecycle', () => {
 
 	it.each([
 		['expression-angry-pop', 900],
-		['expression-crying-pop', 1200],
 	] as const)('hands working %s to base motion as soon as its longest preset finishes', (id, durationMs) => {
 		vi.useFakeTimers();
 		try {
@@ -191,7 +189,7 @@ describe('pet motion lifecycle', () => {
 		});
 
 		lifecycle.syncAppliedAction(createAction({
-			reviewActionId: 'peek-out',
+			reviewActionId: 'expression-singing-pop',
 			mode: 'feedback-head-pat',
 			triggerType: 'manual',
 			playbackMode: 'once',
@@ -200,9 +198,9 @@ describe('pet motion lifecycle', () => {
 		vi.advanceTimersByTime(1199);
 		expect(completed).toEqual([]);
 		vi.advanceTimersByTime(1);
-		expect(completed).toEqual(['peek-out']);
+		expect(completed).toEqual(['expression-singing-pop']);
 		vi.advanceTimersByTime(5000);
-		expect(completed).toEqual(['peek-out']);
+		expect(completed).toEqual(['expression-singing-pop']);
 		vi.useRealTimers();
 	});
 });

@@ -1,16 +1,16 @@
 # Issue Index
 
-`docs/issue/` 是文档治理 v2.0（2026-09-04）之前的问题记录目录。自 2026-09-04 起，issue 不再单独维护平行生命周期：新问题以 `kind: bug / security / risk` 的任务写入 [docs/tasks/](../tasks/README.md)，原根目录 3 个 open issue 已迁入 tasks（2 个 ready、1 个 deferred）。
+`docs/issue/` 是文档治理 v2.0（2026-09-04）之前的问题记录目录。自 2026-09-04 起，issue 不再单独维护平行生命周期：新问题以 `kind: bug / security / risk` 的任务写入 [docs/tasks/](../tasks/README.md)，原根目录 3 个 open issue 已迁入 tasks。
 
 本目录保留 `closed/` 历史诊断与防复发记录。这里是排查入口，不是默认长期事实来源；进入代码前应先跳到对应 architecture / product / design 文档确认当前事实。
 
-## Active
+## 已迁移任务
 
-已迁移至 [docs/tasks/](../tasks/INDEX.md)：
+以下为迁移入口；当前状态以任务所在目录为准，未完成项见[任务看板](../tasks/INDEX.md)：
 
-- [Windows Rust 测试 Unix API 未门控](../tasks/ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md)（ZP-2026-0009，ready）
-- [Resize 交互策略统一](../tasks/deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md)（ZP-2026-0003，deferred）
-- [Resize 拖拽后 click-through 短暂失效](../tasks/invalid/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md)（ZP-2026-0004，invalid）
+- [Windows Rust 测试 Unix API 未门控](../tasks/done/ZP-2026-0009-windows-rust-tests-unix-only-gating.md)（ZP-2026-0009）
+- [Resize 交互策略统一](../tasks/deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md)（ZP-2026-0003）
+- [Resize 拖拽后 click-through 短暂失效](../tasks/invalid/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md)（ZP-2026-0004）
 
 ## Closed
 
@@ -43,7 +43,7 @@ Closed issue 是历史诊断与防复发记录。复查同类问题时可以先�
 ### [Windows Resize Dual-window Preview Route](./closed/2026-06-08-windows-resize-dual-window-preview-route.md)
 
 - 适用场景：复查 Windows resize editor 曾尝试拆成 preview 窗口与 controls 小窗后暴露的 controls 不跟随、取消后两个桌宠、click-through 与拖拽互相拉扯等问题。
-- 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/tasks/doing/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md`。
+- 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/tasks/done/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md`。
 - 当前处理：该路线已判定为失败路线存档，后续默认不再沿用；新方案应优先保证桌面上只有一个桌宠实例。
 
 ### [AI Chat Thinking Feedback Observability Gap](./closed/2026-06-01-ai-chat-thinking-feedback-observability-gap.md)

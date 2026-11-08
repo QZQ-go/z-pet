@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-10
-> 更新触发：冻结桌宠实验室产品入口，移除控制台 Lab section 事实
+> 最后更新：2026-10-25
+> 更新触发：同步 AI 唯一 Pi 执行层与前端 / native 目录职责；其余组织边界保持既有说明
 
 ## 目标
 
@@ -29,7 +29,7 @@
 - `pet-app/`：主桌宠窗口装配层 helper，包括初始状态派生、初始渲染、DOM 元素收集、preferences snapshot 应用、runtime 创建接线、runtime preference sync、scale style、layout contract、window layout sync、control surface controller 及其 menu / resize / window action helper、chat action bridge、visual geometry 和窗口事件接线
 - `console/`：独立控制台 surface，包括 markup 渲染、render model、section interaction context、导航、surface state、preferences state、AI settings state / wiring、suite / gallery / divider / action editor / persona / traits 面板交互、toast 和测试 helper
 - `lab/`：Hatch / 桌宠实验室 authoring workspace 的冻结实现，承接历史生成任务、内部人设图 / 槽位素材 / 配置页、provider 凭据和安装前审阅 UI；当前不作为产品入口挂载，独立 `?view=lab` 仅作为开发 fallback / 历史验证入口保留
-- `ai/`：AI Gateway、provider registry、AI SDK adapter、凭据边界、provider 设置与连接诊断、聊天运行事件和 AI 动作意图 dispatcher
+- `ai/`：AI Gateway、provider / model 连接绑定、Tauri runner、凭据边界、设置与连接诊断、聊天运行事件和 AI 动作意图 dispatcher；provider 执行由 native Pi 层与 `ops/pi/` worker 承接，前端不再保留 AI SDK 执行器
 - `runtime/`：桌宠行为运行时、调度器、编排器、motion contract / lifecycle、renderer、stage、mode state、反馈语义和 hit test
 - `state/`：preferences codec、defaults、sanitize、migration、service、service state、storage candidate、suite library / portable package helper、active suite package import / export facade、projection、appearance preferences 与 control surface settings 桥接
 - `asset-store/`：appearance / slot binding 基础类型、asset registry、bundled asset catalog、installed asset store、app data asset store、Tauri app data driver、asset geometry、visual frame、image manager 和 geometry helper
@@ -45,7 +45,7 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 - `src-tauri/src/commands/window.rs`
 - `src-tauri/src/commands/app_data_assets.rs`
 - `src-tauri/src/commands/suite_package.rs`
-- `src-tauri/src/commands/ai.rs`
+- `src-tauri/src/commands/ai.rs` 与 `commands/ai/`：AI command facade、请求 registry / 取消、连接凭据与 Pi runtime / transport；`ops/pi/` 拥有随包 worker、model resolver 和 Pi SDK 适配
 - `src-tauri/src/commands/chat_database.rs`
 - `src-tauri/src/commands/hatch_tasks.rs`：Hatch task Tauri command facade，保留 command 参数解析、opaque taskId dispatch、低敏诊断和 snapshot / package bytes 返回边界。
 - `src-tauri/src/commands/hatch_tasks/`：Hatch task 本地职责模块，承接 executor、pipeline、snapshot、task root / path safety、reference staging、markers、package open、cleanup、diagnostics 和主题化测试。

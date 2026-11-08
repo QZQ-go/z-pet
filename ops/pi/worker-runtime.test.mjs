@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_TOOL_CALL_FRAME_BYTES, MAX_TOOL_WRITE_BYTES } from "./file-tools.mjs";
+import { PROTOCOL_VERSION } from "./agent.mjs";
 
 // Spawning the checkout worker resolves the full Pi SDK from node_modules
 // (~650ms idle on Windows), so 1s waitFor defaults flake under suite load.
@@ -23,7 +24,7 @@ const workerReclaimed = (pid) => {
   } catch { return false; }
 };
 const request = (fileTools = false) => ({
-  version: 6, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
   messages: [{ role: "user", content: "Lifecycle fixture" }],
 });
 
@@ -39,7 +40,7 @@ async function worker(mode, fileTools = false) {
   const lines = createInterface({ input: child.stdout });
   lines.on("line", (line) => frames.push(JSON.parse(line).event));
   child.once("close", () => { children.delete(child); lines.close(); });
-  await vi.waitFor(() => expect(frames[0]).toMatchObject({ type: "ready", sdk: "0.85.1", node: process.versions.node }), { timeout: 10_000 });
+  await vi.waitFor(() => expect(frames[0]).toMatchObject({ type: "ready", sdk: "1.3.0", node: process.versions.node }), { timeout: 10_000 });
   child.stdin.write(`${JSON.stringify(request(fileTools))}\n`);
   await vi.waitFor(() => expect(frames[1]).toEqual({ type: "text-delta", delta: "started" }), { timeout: 10_000 });
   return { child, exited, frames, stderr: () => stderr };
@@ -75,7 +76,7 @@ describe("Pi worker process lifecycle", () => {
       expect(frames[1].bytes).toBeGreaterThan(MAX_TOOL_WRITE_BYTES * 6);
       expect(frames[1].bytes).toBeLessThanOrEqual(MAX_TOOL_CALL_FRAME_BYTES);
       expect(frames[1].event.arguments.content.length).toBe(MAX_TOOL_WRITE_BYTES);
-      child.stdin.write(`${JSON.stringify({ version: 6, type: "tool-result", id: frames[1].event.id, result: { ok: true, code: "created", bytes: MAX_TOOL_WRITE_BYTES } })}\n`);
+      child.stdin.write(`${JSON.stringify({ version: PROTOCOL_VERSION, type: "tool-result", id: frames[1].event.id, result: { ok: true, code: "created", bytes: MAX_TOOL_WRITE_BYTES } })}\n`);
       expect(await exited).toEqual([0, null]);
       expect(frames.map(({ event }) => event.type)).toEqual(["ready", "tool-call", "completed"]);
     } finally { lines.close(); }
@@ -102,7 +103,7 @@ describe("Pi worker process lifecycle", () => {
     child.stdin.write(`${JSON.stringify(request())}\n`);
     expect(await exited).toEqual([1, null]);
     const frames = stdout.trim().split("\n").map((line) => JSON.parse(line));
-    expect(frames.map((frame) => frame.version)).toEqual([6, 6]);
+    expect(frames.map((frame) => frame.version)).toEqual([PROTOCOL_VERSION, PROTOCOL_VERSION]);
     expect(frames.map((frame) => frame.event.type)).toEqual(["ready", "error"]);
     expect(frames[1].event).toEqual({ type: "error", kind: "provider-unavailable" });
     if (mode === "detailed") {
@@ -182,7 +183,7 @@ describe("Pi worker process lifecycle", () => {
     lines.on("line", (line) => frames.push(JSON.parse(line).event));
     let pid;
     try {
-      await vi.waitFor(() => expect(frames.at(-1)).toEqual({ type: "text-delta", delta: "started" }));
+      await vi.waitFor(() => expect(frames.at(-1)).toEqual({ type: "text-delta", delta: "started" }), { timeout: 10_000 });
       pid = frames[0].pid;
       expect(pid).toBeGreaterThan(0);
       parent.kill("SIGKILL");

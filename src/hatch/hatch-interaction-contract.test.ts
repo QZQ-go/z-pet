@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import fixture from "../../contracts/hatch-interaction-parity.v1.json";
+import fixture from "../../contracts/hatch-interaction-parity.v2.json";
 import { validateHatchInteractionProfile } from "./hatch-interaction-contract";
 
-describe("hatch interaction cross-language fixture v1", () => {
+describe("hatch interaction cross-language fixture v2", () => {
 	for (const entry of fixture.cases) {
 		it(entry.id, () => {
 			const repeated = entry.repeatRelationship;

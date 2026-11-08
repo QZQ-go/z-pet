@@ -8,6 +8,7 @@ import {
 } from "../state/pet-preferences";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
+import { renderActionEditorSelectField } from "./action-editor-select-field";
 
 type ActionEditorTriggerSource = "none" | PetTriggerSourceKey;
 
@@ -116,16 +117,26 @@ function renderActionEditorTriggerTargetControl({
     return "";
   }
 
-  return `
-		<select class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select pet-action-editor-action-card__trigger-target" data-action-editor-trigger-target="${actionGroupId}">
-			${tokenOptions
-        .map(
-          (option) =>
-            `<option value="${option.token}"${option.token === token ? " selected" : ""}>${option.label}</option>`,
-        )
-        .join("")}
-		</select>
-	`.trim();
+  const currentToken = token ?? tokenOptions[0].token;
+
+  return renderActionEditorSelectField({
+    selectAttributes: `data-action-editor-trigger-target="${actionGroupId}"`,
+    selectClassName: "pet-action-editor-action-card__select pet-action-editor-action-card__trigger-target",
+    nativeOptions: tokenOptions
+      .map(
+        (option) =>
+          `<option value="${escapeHtml(option.token)}"${option.token === token ? " selected" : ""}>${escapeHtml(option.label)}</option>`,
+      )
+      .join(""),
+    menuOptions: tokenOptions.map((option) => ({
+      value: option.token,
+      label: option.label,
+    })),
+    currentValue: currentToken,
+    ariaLabel: "触发目标",
+    menuAttribute: `data-action-editor-trigger-target-menu="${actionGroupId}"`,
+    menuClassName: "pet-action-editor-select-menu",
+  });
 }
 
 function renderActionEditorTriggerRuleRow({
@@ -145,14 +156,24 @@ function renderActionEditorTriggerRuleRow({
 
   return `
 		<div class="pet-action-editor-action-card__trigger-rule" data-action-editor-trigger-rule="${actionGroupId}" data-action-editor-trigger-current-token="${token ?? ""}">
-			<select class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select pet-action-editor-action-card__trigger-source" data-action-editor-trigger-source="${actionGroupId}">
-				${sourceOptions
+			${renderActionEditorSelectField({
+        selectAttributes: `data-action-editor-trigger-source="${actionGroupId}"`,
+        selectClassName: "pet-action-editor-action-card__select pet-action-editor-action-card__trigger-source",
+        nativeOptions: sourceOptions
           .map(
             (option) =>
               `<option value="${option.source}"${option.source === source ? " selected" : ""}>${option.label}</option>`,
           )
-          .join("")}
-			</select>
+          .join(""),
+        menuOptions: sourceOptions.map((option) => ({
+          value: option.source,
+          label: option.label,
+        })),
+        currentValue: source,
+        ariaLabel: "触发方式",
+        menuAttribute: `data-action-editor-trigger-source-menu="${actionGroupId}"`,
+        menuClassName: "pet-action-editor-select-menu",
+      })}
 			${renderActionEditorTriggerTargetControl({
         actionGroupId,
         source,

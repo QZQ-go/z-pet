@@ -1,29 +1,61 @@
-import { FILE_TOOL_NAMES, MAX_TOOL_CALLS, FILE_CAPABILITY, fileTools, validateFileArguments, validateFileResult } from "./file-tools.mjs";
+import { FILE_TOOL_NAMES, IMAGE_TOOL_NAMES, MAX_IMAGE_TOOL_CALLS, MAX_TOOL_CALLS, FILE_CAPABILITY, fileTools, validateFileArguments, validateFileResult, validateImageResult } from "./file-tools.mjs";
 import { WEB_SEARCH_TOOL_NAME, MAX_SEARCH_CALLS, WEB_SEARCH_CAPABILITY, webSearchTool, validateSearchArguments, validateSearchResult } from "./web-tools.mjs";
 import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, APP_CAPABILITY, appTools, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
 import { Agent } from "@earendil-works/pi-agent-core";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
+import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
+import { googleGenerativeAIApi } from "@earendil-works/pi-ai/api/google-generative-ai.lazy";
 import { diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, diagnosticResponsePreview } from "./diagnostics.mjs";
+import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-catalog-runtime.mjs";
+import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
+import { piBaseUrlForRoute, providerIdForPreset, resolveModelRoute } from "./model-resolver.mjs";
 
-export const PROTOCOL_VERSION = 6;
+// v7: adds the optional request flags imageTools / imageAnalysis and the
+// tool-result frame's dedicated image channel (ZP-2026-0159 A/C). Both ends
+// pin the version; a mismatch fails the request instead of downgrading
+// silently.
+export const PROTOCOL_VERSION = 7;
 export const MAX_REQUEST_BYTES = 512 * 1024;
+// Image parts are bounded separately from the text frame so the 512 KiB text
+// budget keeps its exact meaning for text-only requests. The per-image cap
+// matches the native decode limit; the count matches the attachment limit.
+export const MAX_IMAGE_PARTS = 4;
+export const MAX_IMAGE_DATA_CHARS = 8 * 1024 * 1024;
+export const MAX_MESSAGE_PARTS = 16;
+// The host request line may carry bounded image data on top of the text frame.
+export const MAX_REQUEST_LINE_BYTES = MAX_REQUEST_BYTES + MAX_IMAGE_PARTS * (MAX_IMAGE_DATA_CHARS + 4096);
 export const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 export { MAX_TOOL_CALLS } from "./file-tools.mjs";
 export const MAX_MODEL_TURNS = MAX_TOOL_CALLS + 2;
 export const FILE_TOOL_NAME = "create_text_file";
 export const PET_ACTION_TOOL_NAME = "suggest_pet_action";
 export const TOOL_NAME = FILE_TOOL_NAME;
+const REQUEST_KEYS = new Set([
+  "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools", "imageTools", "imageAnalysis",
+  "model", "apiKey", "baseUrl", "messages", "providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens",
+]);
 
 // A cancelled turn can leave consecutive user messages in the projected
 // history. Some OpenAI-compatible gateways accept that sequence but return a
 // 200 response that Pi cannot parse. Keep the user text while presenting one
 // valid prompt turn to the provider.
+function userMessageParts(message) {
+  if (Array.isArray(message.parts)) return message.parts;
+  return message.content.trim() ? [{ type: "text", text: message.content }] : [];
+}
+
 function mergeConsecutiveUserMessages(messages) {
   const merged = [];
   for (const message of messages) {
     const previous = merged.at(-1);
     if (previous?.role === "user" && message.role === "user") {
-      previous.content = `${previous.content}\n\n${message.content}`;
+      if (Array.isArray(previous.parts) || Array.isArray(message.parts)) {
+        previous.parts = [...userMessageParts(previous), ...userMessageParts(message)];
+      }
+      previous.content = previous.content.trim() && message.content.trim()
+        ? `${previous.content}\n\n${message.content}`
+        : previous.content.trim() || message.content;
       continue;
     }
     merged.push({ ...message });
@@ -36,8 +68,8 @@ function supportedBase(value) {
   catch { return false; }
 }
 
-const PET_ACTION_CAPABILITY = "Pet feedback capability for this request: suggest_pet_action may suggest one allowlisted visible pet action that supports the final assistant reply. It cannot directly control the pet, inspect suites, access files, or run work. Call it at most once, then give a final textual response. Do not claim it ran unless the host result is accepted.";
-const PET_ACTION_TOKENS = new Set(["feedback-head-pat", "feedback-shy", "rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking", "expression", "expression-singing", "expression-crying", "expression-angry", "expression-happy", "expression-sleepy", "expression-smug", "expression-confused"]);
+const PET_ACTION_CAPABILITY = "Pet feedback capability for this request: suggest_pet_action may suggest one allowlisted visible pet action, including a neutral free-activity request that the host resolves through the active suite. It cannot directly control the pet, inspect suites, access files, or run work. Call it at most once, then give a final textual response. Do not claim it ran unless the host result is accepted.";
+const PET_ACTION_TOKENS = new Set(["feedback-head-pat", "feedback-shy", "free-activity", "expression", "expression-singing", "expression-crying", "expression-angry", "expression-happy", "expression-sleepy", "expression-smug", "expression-confused"]);
 const PET_EMOTIONS = new Set(["happy", "sad", "shy", "confused", "sleepy", "neutral"]);
 const PET_INTENSITIES = new Set(["low", "medium", "high"]);
 const PET_INTERRUPT_POLICIES = new Set(["never", "if-idle", "if-lower-priority"]);
@@ -69,32 +101,101 @@ export function validatePetActionResult(value) {
   return value;
 }
 
+const IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const BASE64_DATA = /^[A-Za-z0-9+/]+={0,2}$/;
+
+function validRequestMessage(message) {
+  if (!message || typeof message !== "object" || Array.isArray(message)) return false;
+  if (!["system", "user", "assistant"].includes(message.role)) return false;
+  if (typeof message.content !== "string") return false;
+  if (message.parts === undefined) {
+    return Object.keys(message).length === 2 && message.content.trim().length > 0;
+  }
+  // Parts are the ordered multimodal projection of one user turn; image-only
+  // turns therefore allow an empty content string. Other roles stay text-only.
+  if (message.role !== "user" || Object.keys(message).length !== 3
+    || !Array.isArray(message.parts) || message.parts.length === 0 || message.parts.length > MAX_MESSAGE_PARTS) return false;
+  return message.parts.every((part) => part && typeof part === "object" && !Array.isArray(part)
+    && (part.type === "text"
+      ? Object.keys(part).length === 2 && typeof part.text === "string" && part.text.trim().length > 0
+      : part.type === "image"
+        ? Object.keys(part).length === 3 && typeof part.mimeType === "string" && IMAGE_MIME_TYPES.has(part.mimeType)
+          && typeof part.data === "string" && part.data.length > 0 && part.data.length <= MAX_IMAGE_DATA_CHARS
+          && BASE64_DATA.test(part.data)
+        : false));
+}
+
+function validRequestImageBudget(messages) {
+  let images = 0;
+  for (const message of messages) {
+    if (!Array.isArray(message?.parts)) continue;
+    for (const part of message.parts) {
+      if (part?.type !== "image") continue;
+      images++;
+      if (images > MAX_IMAGE_PARTS) return false;
+    }
+  }
+  return true;
+}
+
+// The text frame keeps the original 512 KiB budget with image payloads elided;
+// the image data itself is bounded per part and per request above.
+function requestFrameBytes(value) {
+  return Buffer.byteLength(JSON.stringify(value, (key, item) => (key === "data" && typeof item === "string" ? "" : item)));
+}
+
 export function validateRequest(value) {
   if (value?.version !== PROTOCOL_VERSION || !supportedBase(value.baseUrl)
     || typeof value.assistantContext !== "string" || value.assistantContext.length > 8192
     || typeof value.fileTools !== "boolean"
+    || (value.imageTools !== undefined && typeof value.imageTools !== "boolean")
+    || (value.imageAnalysis !== undefined && typeof value.imageAnalysis !== "boolean")
     || typeof value.webSearch !== "boolean"
     || typeof value.petFeedback !== "boolean"
     || typeof value.appTools !== "boolean"
-    || !value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 10
+    || !value || typeof value !== "object" || Array.isArray(value)
+    || Object.keys(value).some((key) => !REQUEST_KEYS.has(key))
+    || (Object.keys(value).length < 10 || Object.keys(value).length > 17)
+    || ["providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens"].some((key) => Object.hasOwn(value, key) && value[key] === undefined)
+    || (value.providerId !== undefined && !["openai", "openai-compatible", "openrouter", "anthropic", "gemini"].includes(value.providerId))
+    || (value.apiFormat !== undefined && !["openai-responses", "openai-chat-completions", "anthropic-messages", "gemini-generate-content"].includes(value.apiFormat))
+    || (value.servicePresetId !== undefined && (typeof value.servicePresetId !== "string" || !/^[a-z0-9-]{1,96}$/.test(value.servicePresetId)))
+    || (value.credentialPolicy !== undefined && (typeof value.credentialPolicy !== "string" || !["required", "optional", "none"].includes(value.credentialPolicy)))
+    || (value.maxOutputTokens !== undefined && (!Number.isInteger(value.maxOutputTokens) || value.maxOutputTokens < 1 || value.maxOutputTokens > 8192))
     || typeof value.model !== "string" || !value.model.trim() || value.model.length > 256
     || typeof value.apiKey !== "string"
     || !Array.isArray(value.messages) || value.messages.length === 0 || value.messages.length > 128
-    || value.messages.some((message) => !message || typeof message !== "object" || Array.isArray(message)
-      || Object.keys(message).length !== 2 || !["system", "user", "assistant"].includes(message.role)
-      || typeof message.content !== "string" || !message.content.trim())
+    || value.messages.some((message) => !validRequestMessage(message))
+    || !validRequestImageBudget(value.messages)
     || value.messages.at(-1).role !== "user"
-    || Buffer.byteLength(JSON.stringify(value)) > MAX_REQUEST_BYTES) {
+    || requestFrameBytes(value) > MAX_REQUEST_BYTES) {
     throw new Error("invalid-request");
   }
   return value;
 }
 
-function errorKind(status) {
-  if (status === 401 || status === 403) return "invalid-credential";
+const ZHIPU_ERROR_PRESETS = new Set(["zhipu-glm", "zhipu-glm-coding", "zai-glm", "zai-glm-coding"]);
+
+function errorKind(status, body, route) {
+  if (status === 401 || status === 402 || status === 403) return "invalid-credential";
   if (status === 404) return "model-unavailable";
   if (status === 429) return "rate-limited";
   if (status === 408 || status === 504) return "request-timeout";
+  // Only a complete bounded JSON error envelope may refine an HTTP failure.
+  // Arbitrary prose or unrelated 400s must not guess a credential/model problem.
+  const error = body && typeof body === "object" && !Array.isArray(body) ? body.error : undefined;
+  const structured = error && typeof error === "object" && !Array.isArray(error) ? error : undefined;
+  if (status === 400 && ZHIPU_ERROR_PRESETS.has(route?.servicePresetId)) {
+    if (structured?.code === "1113" || structured?.code === 1113) return "invalid-credential";
+    if (structured?.code === "1214" || structured?.code === 1214) return "model-unavailable";
+  }
+  if ((status === 400 || status === 422) && route?.api === "openai-responses") {
+    const message = typeof error === "string" ? error : structured?.message;
+    const rejectsBudget = structured?.param === "max_output_tokens"
+      || (typeof message === "string" && message.length <= 512
+        && /^(?:unsupported|unknown|unrecognized) parameter:?\s*['"]?max_output_tokens['"]?\.?$/i.test(message.trim()));
+    if (rejectsBudget) return "unsupported-capability";
+  }
   return "provider-unavailable";
 }
 
@@ -141,13 +242,14 @@ export async function boundedResponse(response, limit = MAX_RESPONSE_BYTES, obse
   return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
-export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetch, executeTool, diagnostic } = {}) {
+export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetch, executeTool, diagnostic, catalogData, reasoning, routeInput, requireAssistantOutputText = false } = {}) {
   const diagnose = (stage, detail) => {
     try { diagnostic?.(stage, detail)?.catch?.(() => {}); } catch { /* Optional sink. */ }
   };
   const capture = typeof diagnostic === "function" && diagnostic.enabled !== false;
   const request = validateRequest(input);
   let status;
+  let responseFailureKind;
   let finalText = false;
   let failed = false;
   let failureReason;
@@ -156,6 +258,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   let searchToolCalls = 0;
   let petActionToolCalls = 0;
   let appToolCalls = 0;
+  let imageToolCalls = 0;
   let modelTurns = 0;
   let emittedText = false;
   let separateText = false;
@@ -165,28 +268,131 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     diagnose("agent.guard", { reason: "tool-unavailable" });
     throw new Error("tool-unavailable");
   }
+  const routeOverrides = routeInput && typeof routeInput === "object" && !Array.isArray(routeInput)
+    ? routeInput
+    : {};
+  const providerId = typeof routeOverrides.providerId === "string" && routeOverrides.providerId.trim()
+    ? routeOverrides.providerId.trim()
+    : request.providerId ?? providerIdForPreset(request.servicePresetId) ?? "openai-compatible";
+  const route = resolveModelRoute({
+    servicePresetId: routeOverrides.servicePresetId ?? request.servicePresetId,
+    providerId,
+    modelId: routeOverrides.modelId ?? request.model,
+    apiFormat: routeOverrides.apiFormat ?? request.apiFormat,
+    credentialPolicy: routeOverrides.credentialPolicy ?? request.credentialPolicy,
+    baseURL: routeOverrides.baseURL ?? request.baseUrl,
+  });
+  if (route.reason) {
+    diagnose("agent.route_error", { reason: route.reason, providerId, servicePresetId: request.servicePresetId });
+    return { type: "error", kind: route.reason };
+  }
+  if (!["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"].includes(route.api)
+    || (route.api === "openai-responses" && request.maxOutputTokens !== undefined && request.maxOutputTokens < 16)) {
+    diagnose("agent.route_error", { reason: "unsupported-capability", api: route.api, providerId, servicePresetId: request.servicePresetId });
+    return { type: "error", kind: "unsupported-capability" };
+  }
+  if (route.authPolicy === "required" && !request.apiKey.trim()) {
+    diagnose("agent.route_error", { reason: "missing-credential", providerId, servicePresetId: request.servicePresetId });
+    return { type: "error", kind: "missing-credential" };
+  }
+  const connectionApiKey = route.authPolicy === "none" ? "" : request.apiKey;
+  const modelBaseUrl = piBaseUrlForRoute(route) ?? request.baseUrl;
+  const catalogModel = request.servicePresetId
+    ? resolveCatalogModelMetadata({ ...request, baseUrl: modelBaseUrl, model: route.wireModelId, api: route.api }, catalogData ?? await readBundledCatalogData())
+    : undefined;
+  // The host gates image parts on explicit vision metadata. Declaring the input
+  // modality keeps Pi's downgradeUnsupportedImages from silently swapping user
+  // images or tool-result images for a placeholder text block. An image-capable
+  // route (imageTools) declares the modality up front because a view_image call
+  // may attach pixels to a later model turn.
+  const hasRequestImages = request.imageTools === true || request.messages.some((message) => Array.isArray(message.parts)
+    && message.parts.some((part) => part?.type === "image"));
   const model = {
-    id: request.model, name: request.model, provider: request.baseUrl === "https://opencode.ai/zen/go/v1" ? "opencode-go" : "zpet-compatible", api: "openai-completions",
-    baseUrl: request.baseUrl, reasoning: false, input: ["text"],
+    id: route.wireModelId, name: route.wireModelId, provider: route.upstreamProviderId, api: route.api,
+    baseUrl: modelBaseUrl, reasoning: false,
+    input: hasRequestImages ? ["text", "image"] : ["text"],
     // Local request limits, not advertised model capacities or subscription prices.
     contextWindow: 32768, maxTokens: 8192,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" },
+    ...(route.api === "openai-completions" ? { compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" } } : {}),
+    ...(catalogModel ?? {}),
   };
-  const { createModels, createProvider, envApiKeyAuth } = await import("@earendil-works/pi-ai");
-  const models = createModels({ authContext: { env: {} } });
+  const { createModels, createProvider, getCurrentTools } = await import("@earendil-works/pi-ai");
+  const credentials = createConnectionCredentialStore(model.provider, connectionApiKey);
+  const models = createModels({
+    credentials,
+    authContext: { env: async () => undefined, fileExists: async () => false },
+  });
   // A user-configured compatible endpoint has no Pi catalog identity. Register it through Pi's
   // provider factory; SDK wire behavior and auth resolution still stay inside Models.
   models.setProvider(createProvider({ id: model.provider, models: [model],
-    auth: { apiKey: envApiKeyAuth("Connection API key", []) }, api: openAICompletionsApi() }));
+    auth: { apiKey: createConnectionApiKeyAuth({ allowKeyless: true }) },
+    api: route.api === "openai-responses" ? openAIResponsesApi()
+      : route.api === "anthropic-messages" ? anthropicMessagesApi()
+        : route.api === "google-generative-ai" ? googleGenerativeAIApi()
+          : openAICompletionsApi() }));
+  // Pi clamps an unsupported "off" to a supported reasoning level (even max).
+  // A fixed-budget probe must not opt into stronger reasoning accidentally.
+  // Keep the catalog's unsupported-off truth and use the provider default.
+  // The Anthropic adapter additionally turns any explicit "off" into a NaN
+  // thinking budget (Pi 1.3.0); omitting it disables thinking deterministically.
+  const useProviderReasoningDefault = reasoning === "off"
+    && (route.api === "anthropic-messages" || model.thinkingLevelMap?.off === null);
+  if (useProviderReasoningDefault) diagnose("agent.reasoning", { requested: "off", applied: "provider-default", reason: "unsupported-off" });
   const messages = mergeConsecutiveUserMessages(request.messages.filter((message) => message.role !== "system")).map((message) => {
-    if (message.role === "user") return { ...message, timestamp: Date.now() };
+    if (message.role === "user") {
+      return {
+        role: "user", timestamp: Date.now(),
+        content: Array.isArray(message.parts)
+          ? message.parts.map((part) => part.type === "text"
+            ? { type: "text", text: part.text }
+            : { type: "image", mimeType: part.mimeType, data: part.data })
+          : message.content,
+      };
+    }
     return {
       role: "assistant", content: [{ type: "text", text: message.content }],
       api: model.api, provider: model.provider, model: model.id, stopReason: "stop", timestamp: Date.now(),
       usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { ...model.cost, total: 0 } },
     };
   });
+  const providerFetch = async (url, init) => {
+    const headers = new Headers(init?.headers);
+    // Pi requires a value internally; keyless connections still send no auth header.
+    if (!connectionApiKey) headers.delete("authorization");
+    const turn = modelTurns;
+    const started = performance.now();
+    if (capture) diagnose("provider.request", { modelTurn: turn, endpoint: diagnosticEndpoint(url), method: init?.method ?? "POST", body: diagnosticBody(init?.body) });
+    try {
+      const response = await fetchImpl(url, { ...init, headers, redirect: "error" });
+      status = response.status;
+      responseFailureKind = undefined;
+      diagnose("provider.response", { modelTurn: turn, status, elapsedMs: Math.round(performance.now() - started) });
+      return boundedResponse(response, MAX_RESPONSE_BYTES, !response.ok
+        ? (detail) => {
+          // Reuse the 8 KiB stream tap; never clone or accumulate a second body.
+          // Partial/cancelled/oversized evidence cannot refine the public kind.
+          if (!detail.truncated && !detail.error) responseFailureKind = errorKind(response.status, detail.body, route);
+          if (capture) diagnose("provider.response.error_body", {
+            modelTurn: turn, status: response.status, responseHeaders: diagnosticResponseHeaders(response.headers), ...detail,
+          });
+        } : undefined);
+    } catch (error) {
+      diagnose("provider.fetch_error", { modelTurn: turn, elapsedMs: Math.round(performance.now() - started), error });
+      throw error;
+    }
+  };
+  // The Google adapter rejects a per-call fetch ("Custom fetch is not
+  // supported") but honors the module-global one. This worker serves exactly
+  // one host request, so swap the global for the turn's wrapper and pass the
+  // same reference: the adapter's own guard then sees them equal. The default
+  // fetchImpl is globalThis.fetch itself, so the swap must happen regardless.
+  let restoreGlobalFetch;
+  if (route.api === "google-generative-ai") {
+    const previousFetch = globalThis.fetch;
+    globalThis.fetch = providerFetch;
+    restoreGlobalFetch = () => { globalThis.fetch = previousFetch; };
+  }
   const agent = new Agent({
     initialState: {
       systemPrompt: [...request.messages.filter((message) => message.role === "system").map((message) => message.content),
@@ -196,16 +402,31 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         ...(request.appTools ? [APP_CAPABILITY] : [])].join("\n\n"),
       model, messages: messages.slice(0, -1), tools: [
         ...(request.fileTools ? fileTools(async (name, args, toolSignal) => {
-          if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS) throw new Error("tool-cancelled");
+          if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS
+            || (name === "view_image" && (imageToolCalls >= MAX_IMAGE_TOOL_CALLS || request.imageTools !== true))
+            || (name === "analyze_image" && (imageToolCalls >= MAX_IMAGE_TOOL_CALLS || request.imageAnalysis !== true))) throw new Error("tool-cancelled");
           workToolCalls++;
-          let result;
-          try { result = validateToolResult(await executeTool(name, args, toolSignal)); }
+          if (IMAGE_TOOL_NAMES.includes(name)) imageToolCalls++;
+          let outcome;
+          try { outcome = await executeTool(name, args, toolSignal); }
           catch (error) { diagnose("tool.exception", { name, error }); throw new Error("tool-unavailable"); }
+          // Image tools return { result, image }; the frame's image channel
+          // carries bounded pixels that never enter the metadata JSON.
+          const image = IMAGE_TOOL_NAMES.includes(name) ? outcome?.image : undefined;
+          const result = IMAGE_TOOL_NAMES.includes(name)
+            ? validateImageResult(outcome?.result ?? outcome, {
+              toolName: name,
+              hasImage: image !== undefined,
+              imageMimeType: image?.mimeType,
+            })
+            : validateToolResult(outcome);
           if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
           // Failed shell commands still carry stderr, exit status and partial output the model needs.
-          if (!result.ok) throw new Error(Object.hasOwn(result, "exitCode") ? JSON.stringify(result) : result.code);
-          return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
-        }) : []),
+          if (!result.ok && !IMAGE_TOOL_NAMES.includes(name)) throw new Error(Object.hasOwn(result, "exitCode") ? JSON.stringify(result) : result.code);
+          const content = [{ type: "text", text: JSON.stringify(result) }];
+          if (image) content.push({ type: "image", mimeType: image.mimeType, data: image.data });
+          return { content, details: result };
+        }, { imageTools: request.imageTools === true, imageAnalysis: request.imageAnalysis === true }) : []),
       ...(request.webSearch ? [webSearchTool(async (name, args, toolSignal) => {
         if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS || searchToolCalls >= MAX_SEARCH_CALLS) throw new Error("tool-cancelled");
         workToolCalls++;
@@ -219,7 +440,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       })] : []),
       ...(request.petFeedback ? [{
         name: PET_ACTION_TOOL_NAME, label: "Suggest pet action", executionMode: "sequential", replay: "never",
-        description: "Suggest one allowlisted visible pet reaction. This does not execute external work.",
+        description: "Suggest one allowlisted visible pet reaction or a neutral free-activity request resolved by the active suite. This does not execute external work.",
         parameters: {
           type: "object",
           properties: {
@@ -259,49 +480,75 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     },
     streamFn: (selected, context, options) => {
       modelTurns++;
-      const availableTools = context.tools.filter((tool) =>
+      const declaredTools = getCurrentTools(context.messages);
+      const availableTools = declaredTools.filter((tool) =>
         modelTurns < MAX_MODEL_TURNS
         && !((FILE_TOOL_NAMES.includes(tool.name) || tool.name === WEB_SEARCH_TOOL_NAME) && workToolCalls >= MAX_TOOL_CALLS)
+        && !(IMAGE_TOOL_NAMES.includes(tool.name) && imageToolCalls >= MAX_IMAGE_TOOL_CALLS)
         && !(tool.name === WEB_SEARCH_TOOL_NAME && searchToolCalls >= MAX_SEARCH_CALLS)
         && !(tool.name === PET_ACTION_TOOL_NAME && petActionToolCalls >= 1)
         && !(APP_TOOL_NAMES.includes(tool.name) && appToolCalls >= MAX_APP_TOOL_CALLS));
-      const availableContext = availableTools.length === context.tools.length
+      // Pi 1.x streams carry prompts and declarations in system messages. A
+      // transcript delta removes spent tools without replacing persona/history.
+      const availableNames = new Set(availableTools.map((tool) => tool.name));
+      const availableContext = availableTools.length === declaredTools.length
         ? context
-        : { ...context, tools: availableTools, systemPrompt: `${context.systemPrompt}\nAvailable tool budget is exhausted. Give your final response without another unavailable tool call.` };
+        : { messages: [...context.messages, {
+          role: "system", content: "Available tool budget is exhausted. Give your final response without another unavailable tool call.",
+          toolsRemoved: declaredTools.filter((tool) => !availableNames.has(tool.name)).map((tool) => ({ name: tool.name })),
+          timestamp: Date.now(),
+        }] };
+      let responsesTerminalSeen = false;
       return models.streamSimple(selected, availableContext, {
-        ...options, apiKey: request.apiKey || "zpet-keyless", env: {}, maxTokens: 8192, maxRetries: 0, timeoutMs: 120000,
-        headers: { ...(request.baseUrl === "https://opencode.ai/zen/go/v1" ? { "x-opencode-session": "z-pet" } : {}), "user-agent": "z-pet/0.1.0" },
-        fetch: async (url, init) => {
-          const headers = new Headers(init?.headers);
-          // Pi requires a value internally; keyless connections still send no auth header.
-          if (!request.apiKey) headers.delete("authorization");
-          const turn = modelTurns;
-          const started = performance.now();
-          if (capture) diagnose("provider.request", { modelTurn: turn, endpoint: diagnosticEndpoint(url), method: init?.method ?? "POST", body: diagnosticBody(init?.body) });
-          try {
-            const response = await fetchImpl(url, { ...init, headers, redirect: "error" });
-            status = response.status;
-            diagnose("provider.response", { modelTurn: turn, status, elapsedMs: Math.round(performance.now() - started) });
-            return boundedResponse(response, MAX_RESPONSE_BYTES, capture && !response.ok
-              ? (detail) => diagnose("provider.response.error_body", {
-                modelTurn: turn, status: response.status, responseHeaders: diagnosticResponseHeaders(response.headers), ...detail,
-              }) : undefined);
-          } catch (error) {
-            diagnose("provider.fetch_error", { modelTurn: turn, elapsedMs: Math.round(performance.now() - started), error });
-            throw error;
+        ...options, ...(reasoning ? { reasoning: useProviderReasoningDefault ? undefined : reasoning } : {}), env: {}, maxTokens: request.maxOutputTokens ?? 8192, maxRetries: 0, timeoutMs: 120000,
+        headers: { ...(model.provider === "opencode-go" || request.baseUrl?.startsWith("https://opencode.ai/")
+          // The Go gateway requires a session header on every endpoint family,
+          // including the native-protocol inference routes used by A/G bases.
+          ? { "x-opencode-session": "z-pet" } : {}), "user-agent": "z-pet/0.2.0" },
+        ...(route.api === "openai-responses" ? { onProviderStreamEvent: (event) => {
+          // Observe Pi's public event hook; wire parsing stays in the SDK.
+          // A terminal is final and its event type must agree with its status.
+          if (responsesTerminalSeen) throw new Error("event-after-responses-terminal");
+          if (["response.completed", "response.incomplete", "response.failed"].includes(event.type)) {
+            responsesTerminalSeen = true;
+            const completed = event.type === "response.completed" && event.response?.status === "completed";
+            const truncated = event.type === "response.incomplete"
+              && event.response?.status === "incomplete" && event.response?.incomplete_details?.reason === "max_output_tokens";
+            diagnose("provider.terminal", { type: event.type, status: event.response?.status, reason: event.response?.incomplete_details?.reason });
+            if ((!completed && !truncated) || event.response?.error) throw new Error("invalid-responses-terminal");
+            // The connection-test contract requires assistant output_text; a
+            // refusal, reasoning-only item or user echo is not a probe success.
+            if (requireAssistantOutputText) {
+              const hasAssistantText = (typeof event.response?.output_text === "string" && event.response.output_text.trim())
+                || event.response?.output?.some?.((item) => item.type === "message" && item.role === "assistant"
+                  && item.content?.some?.((part) => part.type === "output_text" && typeof part.text === "string" && part.text.trim()));
+              if (!hasAssistantText) throw new Error("invalid-responses-assistant-text");
+            }
           }
-        },
+        }, onPayload: (payload) => {
+          // Public SDK hook protects the request ceiling, including SDK auth
+          // heuristics that would otherwise omit max_output_tokens.
+          if (!Number.isInteger(payload.max_output_tokens) || payload.max_output_tokens < 1
+            || payload.max_output_tokens > (request.maxOutputTokens ?? 8192)) throw new Error("response-budget-contract");
+        } } : {}),
+        fetch: providerFetch,
       });
     },
     toolExecution: "sequential",
     beforeToolCall: ({ toolCall }) => failed || signal?.aborted
       || (FILE_TOOL_NAMES.includes(toolCall.name) && (!request.fileTools || workToolCalls >= MAX_TOOL_CALLS))
+      || (toolCall.name === "view_image" && (request.imageTools !== true || imageToolCalls >= MAX_IMAGE_TOOL_CALLS))
+      || (toolCall.name === "analyze_image" && (request.imageAnalysis !== true || imageToolCalls >= MAX_IMAGE_TOOL_CALLS))
       || (toolCall.name === WEB_SEARCH_TOOL_NAME && (!request.webSearch || workToolCalls >= MAX_TOOL_CALLS || searchToolCalls >= MAX_SEARCH_CALLS))
       || (toolCall.name === PET_ACTION_TOOL_NAME && (!request.petFeedback || petActionToolCalls >= 1))
       || (APP_TOOL_NAMES.includes(toolCall.name) && (!request.appTools || appToolCalls >= MAX_APP_TOOL_CALLS))
       || ![...FILE_TOOL_NAMES, WEB_SEARCH_TOOL_NAME, PET_ACTION_TOOL_NAME, ...APP_TOOL_NAMES].includes(toolCall.name)
       ? { block: true, reason: "Tool execution is unavailable.", terminate: true } : undefined,
-    shouldStopAfterTurn: () => failed || !hasTools || signal?.aborted || modelTurns >= MAX_MODEL_TURNS,
+    finishTurn: ({ message }) => {
+      // Pi hard-exits errors/aborts; preserve the old normal-turn-only stop hook.
+      if (message.stopReason === "error" || message.stopReason === "aborted") return;
+      if (failed || !hasTools || signal?.aborted || modelTurns >= MAX_MODEL_TURNS) return { action: "end" };
+    },
   });
   agent.subscribe(async (event) => {
     if (event.type === "message_start" && event.message.role === "assistant") {
@@ -335,14 +582,24 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       }
     }
     if (event.type === "message_end" && event.message.role === "assistant") {
+      diagnose("agent.message_end", { modelTurn: modelTurns, stopReason: event.message.stopReason, rawStopReason: event.message.rawStopReason, hasAssistantText: event.message.content.some((part) => part.type === "text" && part.text.trim()), reasoningApplied: useProviderReasoningDefault ? "provider-default" : reasoning ?? "agent-default" });
+      // Pi 1.3 maps missing/queued/in_progress Responses status to stop. The
+      // desktop contract accepts only a completed response or budget truncation.
+      if (route.api === "openai-responses"
+        && !["completed", "incomplete.max_output_tokens"].includes(event.message.rawStopReason)) {
+        failed = true;
+        failureReason = "invalid-responses-terminal";
+      }
       const calls = event.message.content.filter((part) => part.type === "toolCall");
       if (calls.length) {
         const fileCalls = calls.filter((part) => FILE_TOOL_NAMES.includes(part.name)).length;
         const searchCalls = calls.filter((part) => part.name === WEB_SEARCH_TOOL_NAME).length;
         const actionCalls = calls.filter((part) => part.name === PET_ACTION_TOOL_NAME).length;
         const appCalls = calls.filter((part) => APP_TOOL_NAMES.includes(part.name)).length;
+        const imageCalls = calls.filter((part) => IMAGE_TOOL_NAMES.includes(part.name)).length;
         failed ||= event.message.stopReason !== "toolUse"
           || workToolCalls + fileCalls + searchCalls > MAX_TOOL_CALLS
+          || imageToolCalls + imageCalls > MAX_IMAGE_TOOL_CALLS
           || searchToolCalls + searchCalls > MAX_SEARCH_CALLS
           || petActionToolCalls + actionCalls > 1
           || appToolCalls + appCalls > MAX_APP_TOOL_CALLS
@@ -384,16 +641,18 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     await agent.prompt(messages.at(-1));
     if (failed || !finalText || signal?.aborted || agent.state.errorMessage) {
       diagnose("agent.failed", { reason: signal?.aborted ? "cancelled" : failureReason ?? (agent.state.errorMessage ? "sdk-error" : "missing-final-text"), modelTurns, status, errorMessage: agent.state.errorMessage });
-      return { type: "error", kind: errorKind(status), ...(status >= 400 ? { status } : {}) };
+      return { type: "error", kind: responseFailureKind ?? errorKind(status), ...(status >= 400 ? { status } : {}) };
     }
-    diagnose("agent.completed", { modelTurns, workToolCalls, searchToolCalls, petActionToolCalls, appToolCalls });
+    diagnose("agent.completed", { modelTurns, workToolCalls, searchToolCalls, petActionToolCalls, appToolCalls, imageToolCalls });
     return { type: "completed" };
   } catch (error) {
     diagnose("agent.exception", { modelTurns, status, error });
-    return { type: "error", kind: errorKind(status), ...(status >= 400 ? { status } : {}) };
+    return { type: "error", kind: responseFailureKind ?? errorKind(status), ...(status >= 400 ? { status } : {}) };
   } finally {
     signal?.removeEventListener("abort", abort);
     agent.abort();
     await agent.waitForIdle();
+    // Only after the agent is idle can no in-flight SDK fetch still observe the swap.
+    restoreGlobalFetch?.();
   }
 }

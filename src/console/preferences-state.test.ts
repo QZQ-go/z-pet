@@ -7,10 +7,7 @@ function createConsoleTestAppearance() {
 	return createDefaultPetAppearanceConfig({
 		idle: "/idle.png",
 		working: "/working.png",
-		"rest-phone": "/rest-phone.png",
-		"rest-tiptoe": "/rest-tiptoe.png",
-		"rest-popsicle": "/rest-popsicle.png",
-		"rest-looking": "/rest-looking.png",
+		"free-activity": "/rest-phone.png",
 		"feedback-head-pat": "/feedback-head-pat.png",
 		"feedback-shy": "/feedback-shy.png",
 		"feedback-phone-call": "/feedback-phone-call.png",
@@ -34,6 +31,7 @@ describe("console preferences state", () => {
 			const outcome = {
 				status: "committed" as const,
 				snapshot: nextPreferences,
+				committedRevision: 0,
 			};
 			// 提交窗口内（含 repository publish 时刻）本地写入标记为 true，结束后恢复 false。
 			expect(wasApplyingLocalWrite).toBe(true);
@@ -67,7 +65,7 @@ describe("console preferences state", () => {
 					name: "Synced name",
 				},
 				soul: {
-					coreTraits: ["温柔 80"],
+					personality: "温柔 80",
 				},
 				speechStyle: {
 					tone: "bright",
@@ -76,7 +74,7 @@ describe("console preferences state", () => {
 		});
 
 		expect(controller.getTraitsDraft().name).toBe("Synced name");
-		expect(controller.getTraitsDraft().soulPrompt).toContain("温柔 80");
-		expect(controller.getTraitsDraft().soulPrompt).toContain("说话风格：bright");
+		expect(controller.getTraitsDraft().personality).toContain("温柔 80");
+		expect(controller.getTraitsDraft().tone).toBe("bright");
 	});
 });

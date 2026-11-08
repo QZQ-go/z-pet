@@ -23,6 +23,12 @@ function createDeterministicOperationIds(): () => string {
   };
 }
 
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((promiseResolve) => { resolve = promiseResolve; });
+  return { promise, resolve };
+}
+
 function createDividerPlan(
   service: PetPreferencesRepositoryService,
   value: number,
@@ -54,7 +60,7 @@ function createAlwaysConflictingRepository(
 
 async function mountService(
   repository: PetPreferencesRepository,
-  options?: Parameters<typeof createPetPreferencesRepositoryService>[0],
+  options?: Omit<Parameters<typeof createPetPreferencesRepositoryService>[0], 'repository'>,
 ): Promise<PetPreferencesRepositoryService> {
   const service = createPetPreferencesRepositoryService({
     repository,
@@ -144,6 +150,39 @@ describe('createPetPreferencesRepositoryService', () => {
       expect(outcome.reason).toBe('revision-conflict');
       expect(outcome.snapshot.dividerPercent).not.toBe(60);
     }
+  });
+
+  it('recovers an already-committed pinned operation even after the revision moved on', async () => {
+    // ZP-2026-0155：commit-outcome-unknown 已落盘并广播后，快照追平使 pinned
+    // 校验先于幂等查找触发；同 operationId 重试必须按原回执恢复，不误报冲突。
+    const repository = createFakePreferencesRepository();
+    const service = await mountService(repository);
+    const plan = {
+      ...createDividerPlan(service, 50),
+      operationId: 'pinned-retry-op',
+      expectedRevision: 0,
+    } as const;
+
+    const first = await service.submit(plan);
+    expect(first.status).toBe('committed');
+
+    // 同 operationId、旧 pinned revision 的重试：返回原提交，不重复推进 revision
+    // （保留的回执 = 初始化 1 条 + 本次提交 1 条）。
+    const retry = await service.submit(plan);
+    expect(retry.status).toBe('committed');
+    if (retry.status === 'committed') {
+      expect(retry.committedRevision).toBe(1);
+    }
+    expect(repository.readDecodedEnvelope()?.revision).toBe(1);
+    expect(repository.readDecodedEnvelope()?.receipts.length).toBe(2);
+
+    // 未提交过该 operationId 的 pinned 冲突仍然如实报 conflict。
+    const stale = await service.submit({
+      ...createDividerPlan(service, 90),
+      operationId: 'pinned-fresh-op',
+      expectedRevision: 0,
+    });
+    expect(stale.status).toBe('conflict');
   });
 
   it('surfaces field-level conflicts from recompute and keeps the last snapshot', async () => {
@@ -237,6 +276,91 @@ describe('createPetPreferencesRepositoryService', () => {
     expect(repository.readDecodedEnvelope()?.revision).toBe(1);
   });
 
+  it('keeps an exhausted unknown commit explicit and reuses its exact pinned candidate', async () => {
+    const inner = createFakePreferencesRepository();
+    const requests: PreferencesCommitRequest[] = [];
+    const repository: PetPreferencesRepository = {
+      kind: inner.kind,
+      load: () => inner.load(),
+      initializeDefault: () => inner.initializeDefault(),
+      loadAndSubscribe: (listener) => inner.loadAndSubscribe(listener),
+      async commit(request) {
+        requests.push(request);
+        const result = await inner.commit(request);
+        return result.status === 'committed' || result.status === 'already-committed'
+          ? { status: 'commit-outcome-unknown' }
+          : result;
+      },
+    };
+    const service = await mountService(repository, { maxConflictRetries: 1 });
+    const recompute = vi.fn((current: PetPreferences) => ({ ...current, dividerPercent: 67 }));
+    const plan = {
+      kind: 'app-field' as const,
+      operationId: 'persistent-unknown-op',
+      expectedRevision: 0,
+      fingerprintSource: { field: 'dividerPercent', value: 67 },
+      recompute,
+    };
+
+    const outcome = await service.submit(plan);
+
+    expect(outcome.status).toBe('commit-outcome-unknown');
+    expect(recompute).toHaveBeenCalledTimes(1);
+    expect(requests).toHaveLength(3);
+    expect(new Set(requests).size).toBe(1);
+    expect(requests[0]?.operationId).toBe('persistent-unknown-op');
+    expect(inner.readDecodedEnvelope()?.revision).toBe(1);
+
+    await service.reload();
+    const repeated = await service.submit(plan);
+    expect(repeated.status).toBe('commit-outcome-unknown');
+    expect(recompute).toHaveBeenCalledTimes(1);
+    expect(requests).toHaveLength(4);
+    expect(requests[3]?.operationId).toBe('persistent-unknown-op');
+  });
+
+  it('retries an unknown pinned commit before its revision event is published', async () => {
+    const inner = createFakePreferencesRepository();
+    const delayedEvent = deferred<void>();
+    const repository: PetPreferencesRepository = {
+      kind: inner.kind,
+      load: () => inner.load(),
+      initializeDefault: () => inner.initializeDefault(),
+      commit: (request) => inner.commit(request),
+      loadAndSubscribe: (listener) => inner.loadAndSubscribe((event) => {
+        if (event.revision === 1) {
+          void delayedEvent.promise.then(() => listener(event));
+          return;
+        }
+        listener(event);
+      }),
+    };
+    const service = await mountService(repository);
+    inner.setNextCommitFault('commit-outcome-unknown');
+    let computed = false;
+    const recompute = vi.fn((current: PetPreferences) => {
+      if (computed) throw new PetPreferencesMutationConflictError('revision-conflict');
+      computed = true;
+      return { ...current, dividerPercent: 66 };
+    });
+
+    const outcome = await service.submit({
+      kind: 'library-restore',
+      operationId: 'delayed-unknown-pinned-op',
+      expectedRevision: 0,
+      fingerprintSource: { restore: 'fixture' },
+      recompute,
+    });
+
+    expect(outcome.status).toBe('committed');
+    if (outcome.status === 'committed') expect(outcome.committedRevision).toBe(1);
+    expect(recompute).toHaveBeenCalledTimes(1);
+    expect(service.getRevision()).toBe(1);
+    expect(service.getSnapshot()?.dividerPercent).toBe(66);
+    expect(inner.readDecodedEnvelope()?.revision).toBe(1);
+    delayedEvent.resolve();
+  });
+
   it('keeps the last published snapshot on storage failure', async () => {
     const repository = createFakePreferencesRepository();
     const service = await mountService(repository);
@@ -264,6 +388,120 @@ describe('createPetPreferencesRepositoryService', () => {
       expect(first.getSnapshot()?.dividerPercent).toBe(55);
     });
     expect(updates.some((snapshot) => snapshot.dividerPercent === 55)).toBe(true);
+  });
+
+  it('catches up to a higher revision received while the first reload is in flight', async () => {
+    const inner = createFakePreferencesRepository();
+    const loadCaptured = deferred<void>();
+    const releaseLoad = deferred<void>();
+    let holdNextLoad = false;
+    const repository: PetPreferencesRepository = {
+      kind: inner.kind,
+      async load() {
+        const captured = await inner.load();
+        if (holdNextLoad) {
+          holdNextLoad = false;
+          loadCaptured.resolve();
+          await releaseLoad.promise;
+        }
+        return captured;
+      },
+      initializeDefault: () => inner.initializeDefault(),
+      commit: (request) => inner.commit(request),
+      loadAndSubscribe: (listener) => inner.loadAndSubscribe(listener),
+    };
+    const service = await mountService(repository);
+    const writer = await mountService(inner);
+
+    holdNextLoad = true;
+    const firstCommit = await writer.submit(createDividerPlan(writer, 55));
+    expect(firstCommit.status).toBe('committed');
+    await loadCaptured.promise;
+    const reload = service.reload();
+
+    expect((await writer.submit(createDividerPlan(writer, 66))).status).toBe('committed');
+    releaseLoad.resolve();
+    await reload;
+
+    expect(service.getRevision()).toBe(2);
+    expect(service.getSnapshot()?.dividerPercent).toBe(66);
+  });
+
+  it('preserves the last-good snapshot on reload failure and retries on a later revision event', async () => {
+    const inner = createFakePreferencesRepository();
+    const loadStarted = deferred<void>();
+    const releaseLoad = deferred<void>();
+    let failNextLoad = false;
+    let holdFailingLoad = false;
+    const repository: PetPreferencesRepository = {
+      kind: inner.kind,
+      async load() {
+        if (failNextLoad) {
+          failNextLoad = false;
+          loadStarted.resolve();
+          if (holdFailingLoad) await releaseLoad.promise;
+          throw new Error('load failed');
+        }
+        return inner.load();
+      },
+      initializeDefault: () => inner.initializeDefault(),
+      commit: (request) => inner.commit(request),
+      loadAndSubscribe: (listener) => inner.loadAndSubscribe(listener),
+    };
+    const diagnostics: string[] = [];
+    const service = await mountService(repository, {
+      onDiagnostic: (event) => diagnostics.push(event.message),
+    });
+    const writer = await mountService(inner);
+
+    failNextLoad = true;
+    holdFailingLoad = true;
+    expect((await writer.submit(createDividerPlan(writer, 55))).status).toBe('committed');
+    await loadStarted.promise;
+    const reload = service.reload();
+    releaseLoad.resolve();
+    await expect(reload).rejects.toThrow('load failed');
+
+    expect(service.getRevision()).toBe(0);
+    expect(diagnostics).toContain('preferences reload failed');
+    expect((await writer.submit(createDividerPlan(writer, 66))).status).toBe('committed');
+    await vi.waitFor(() => expect(service.getSnapshot()?.dividerPercent).toBe(66));
+    expect(service.getRevision()).toBe(2);
+  });
+
+  it('does not publish a reload result that completes after unmount', async () => {
+    const inner = createFakePreferencesRepository();
+    const loadCaptured = deferred<void>();
+    const releaseLoad = deferred<void>();
+    let holdNextLoad = false;
+    const repository: PetPreferencesRepository = {
+      kind: inner.kind,
+      async load() {
+        const captured = await inner.load();
+        if (holdNextLoad) {
+          holdNextLoad = false;
+          loadCaptured.resolve();
+          await releaseLoad.promise;
+        }
+        return captured;
+      },
+      initializeDefault: () => inner.initializeDefault(),
+      commit: (request) => inner.commit(request),
+      loadAndSubscribe: (listener) => inner.loadAndSubscribe(listener),
+    };
+    const service = await mountService(repository);
+    const writer = await mountService(inner);
+    holdNextLoad = true;
+
+    expect((await writer.submit(createDividerPlan(writer, 55))).status).toBe('committed');
+    await loadCaptured.promise;
+    const reload = service.reload();
+    service.unmount();
+    releaseLoad.resolve();
+    await reload;
+
+    expect(service.getRevision()).toBe(0);
+    expect(service.getSnapshot()?.dividerPercent).not.toBe(55);
   });
 
   it('ignores stale revision events and stops after unmount', async () => {
@@ -312,6 +550,33 @@ describe('createPetPreferencesRepositoryService', () => {
 
     const mount = await service.mount();
     expect(mount.status).toBe('corrupt-no-recovery');
+    expect(service.getSnapshot()).toBeNull();
+  });
+
+  it('does not publish default initialization completed after unmount', async () => {
+    const inner = createFakePreferencesRepository();
+    const initializationStarted = deferred<void>();
+    const releaseInitialization = deferred<void>();
+    const repository: PetPreferencesRepository = {
+      kind: inner.kind,
+      load: () => inner.load(),
+      async initializeDefault() {
+        const result = await inner.initializeDefault();
+        initializationStarted.resolve();
+        await releaseInitialization.promise;
+        return result;
+      },
+      commit: (request) => inner.commit(request),
+      loadAndSubscribe: (listener) => inner.loadAndSubscribe(listener),
+    };
+    const service = createPetPreferencesRepositoryService({ repository });
+    const mounting = service.mount();
+
+    await initializationStarted.promise;
+    service.unmount();
+    releaseInitialization.resolve();
+
+    await expect(mounting).resolves.toEqual({ status: 'storage-failure' });
     expect(service.getSnapshot()).toBeNull();
   });
 

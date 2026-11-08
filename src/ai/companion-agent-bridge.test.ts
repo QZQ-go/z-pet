@@ -12,11 +12,11 @@ const request: CompanionAgentRequest = {
   messages: [{ role: 'user', content: 'hello' }],
 };
 const ids = { conversationId: 'conversation-1', messageId: 'user-1' };
-const started: AiChatEvent = { type: 'chat-started', ...ids, suiteId: 'suite-1', providerId: 'openai', modelId: 'test-model' };
-const delta: AiChatEvent = { type: 'chat-text-delta', ...ids, delta: '你好' };
-const completed: AiChatEvent = { type: 'chat-completed', ...ids };
+const started: AiChatEvent = { type: 'chat-started', ...ids, turnId: 'turn-1', suiteId: 'suite-1', providerId: 'openai', modelId: 'test-model' };
+const delta: AiChatEvent = { type: 'chat-text-delta', ...ids, turnId: 'turn-1', delta: '你好' };
+const completed: AiChatEvent = { type: 'chat-completed', ...ids, turnId: 'turn-1' };
 const action: AiPetActionSuggestedEvent = {
-  type: 'pet-action-suggested', conversationId: ids.conversationId, messageId: ids.messageId,
+  type: 'pet-action-suggested', conversationId: ids.conversationId, messageId: ids.messageId, turnId: 'turn-1',
   intent: { schemaVersion: 1, conversationId: ids.conversationId, suiteId: 'suite-1', source: 'assistant-emoji', reason: 'assistant-reply', actionToken: 'expression-happy' },
 };
 const wrap = (event: AiChatEvent, turnId = 'turn-1'): CompanionAgentEvent => ({ turnId, event });
@@ -87,8 +87,8 @@ describe('companion turn boundary', () => {
     ])).streamTurn(request));
 
     expect(events).toEqual([
-      { type: 'chat-execution-started', ...ids, executionId: 'work-1', category: 'work' },
-      { type: 'chat-execution-ended', ...ids, executionId: 'work-1', category: 'work', outcome: 'succeeded' },
+      { type: 'chat-execution-started', ...ids, turnId: 'turn-1', executionId: 'work-1', category: 'work' },
+      { type: 'chat-execution-ended', ...ids, turnId: 'turn-1', executionId: 'work-1', category: 'work', outcome: 'succeeded' },
       completed,
     ]);
     expect(JSON.stringify(events)).not.toContain('discard');
@@ -98,7 +98,7 @@ describe('companion turn boundary', () => {
     const cleanup = vi.fn();
     const terminal: AiChatEvent = type === 'chat-completed'
       ? completed
-      : { type, ...ids, error: 'rate-limited', recoverable: true };
+      : { type, ...ids, turnId: 'turn-1', error: 'rate-limited', recoverable: true };
     const afterTerminal = vi.fn();
     const adapter: CompanionAgentAdapter = {
       backendId: 'test',
@@ -130,7 +130,7 @@ describe('companion turn boundary', () => {
       const events = await collect(createCompanionAgentBridge(adapter).streamTurn(request));
       expect(events).toEqual([
         ...(partial ? [delta] : []),
-        { type: 'chat-failed', ...ids, error: 'unknown', recoverable: true },
+        { type: 'chat-failed', ...ids, turnId: 'turn-1', error: 'unknown', recoverable: true },
       ]);
       expect(JSON.stringify(events)).not.toContain('raw provider secret');
     },
@@ -139,7 +139,7 @@ describe('companion turn boundary', () => {
   test('preserves route diagnostics and discards unknown fields', async () => {
     const diagnostic = { providerId: 'openai', modelId: 'test-model', statusCode: 429, errorKind: 'rate-limited' as const, failureStage: 'chat-request' as const, requestId: 'chat-attempt-1', causeCode: 'rate-limited' };
     const failed: AiChatEvent = {
-      type: 'chat-failed', ...ids, error: 'rate-limited', recoverable: true,
+      type: 'chat-failed', ...ids, turnId: 'turn-1', error: 'rate-limited', recoverable: true,
       providerId: 'openai', modelId: 'test-model', apiFormat: 'openai-responses', diagnosticSummary: diagnostic,
     };
     const withExtraFields = { ...failed, rawBody: 'discard', diagnosticSummary: { ...diagnostic, rawBody: 'discard' } };

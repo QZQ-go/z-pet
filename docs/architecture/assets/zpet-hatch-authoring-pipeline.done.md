@@ -2,15 +2,22 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-07（共享 interaction 契约与跨语言执行前校验）
-> 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值
-> Verified: 2026-10-07
+> 最后更新：2026-11-05（ZP-2026-0167：v3 action plan Hatch 输入与中性默认）
+> 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值；Hatch 输入与包契约变化
+> Verified: 2026-11-01
 > Code-Anchor: `src/hatch/hatch-generation-task.ts#parseHatchGenerationTaskSnapshot`
 > Code-Anchor: `src-tauri/src/commands/hatch_tasks.rs#hatch_task_get_status`
+> Code-Anchor: `src-tauri/src/commands/hatch_tasks/reference.rs#read_hatch_create_request`
+> Code-Anchor: `src-tauri/src/commands/hatch_tasks/action_plan.rs#validate_action_plan`
 > Code-Anchor: `src/assistant/assistant-app-tools.ts#createAssistantAppToolExecutor`
 > Code-Anchor: `src/suite/pet-suite-package-manifest.ts#parsePetSuitePackageManifestJson`
+> Code-Anchor: `src/suite/pet-suite-package-install-service.ts#createPackageInstallService`
+> Code-Anchor: `src-tauri/src/commands/install_jobs.rs#submit`
+> Code-Anchor: `ops/zpet-canonical-validate-core.mjs#createCanonicalValidator`
 
 ## 职责
+
+> 2026-10-29 消费侧已落地：生成并安装的任务经 `suite_package_install` 提交 app-owned 安装 job 自动入库，无最终安装确认，也不切换当前桌宠；`pet_hatch_prepare_install` 只负责把成品投递到 inbox。控制台套组页现展示持久安装阶段状态，真实 WebView 已验收；细节见 [ZP-2026-0153](../../tasks/done/ZP-2026-0153-live-zpet-install-service.md)，决定见 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)。authoring 工具链与运行时的分工不变：包仍是唯一产物边界，安装只做校验、资产落盘与套组追加。
 
 `Z-Pet Hatch Authoring Pipeline` 负责把“用户想生成一只桌宠”的素材生产过程整理成可恢复、可检查、可打包的离线 authoring 工作流。
 
@@ -18,7 +25,7 @@
 
 ```text
 prepare run
-  -> 生成 slot profile / prompts / jobs
+  -> 归一化角色动作计划 / material prompts / jobs
   -> provider 生成 raw assets
   -> 背景移除 / normalize / final assets
   -> qa reports / contact sheet
@@ -31,12 +38,21 @@ prepare run
 
 ## 当前代码位置
 
-当前实现位于独立外部仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`；2026-10 起移出主仓库，不再以子模块挂载）：
+创作工具链的维护源位于独立仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`；2026-10 起移出主仓库，不再以子模块挂载）。主应用发行包仅内置标准库 v2 构包核心的四个白名单文件（组件版本 `0.3.0`，固定 commit `a61c90105a6289315da131737739bce9c1d432e3`，输出 manifest v3 并含 interaction profile 合同 v2），由 `ops/authoring/zpet-tool-v2.lock.json` 逐文件锁定字节数和 SHA-256；上游 repo 保持独立维护。
 
-- `bgremove/hatch.py`：`zpet-hatch` run folder、QA、package builder、task snapshot 的核心数据和文件编排。
+- `bgremove/zpet_v2.py`：v2 构包共享核心——有界 interaction profile、trigger 绑定 / 路由推导、portable action group、确定性 archive writer（hatch 与通用装配器共用同一实现），以及 `zpet assemble` 的 authoring-config 装配器（ZP-2026-0152）。
+- `bgremove/hatch.py`：`zpet-hatch` run folder、QA、package builder、task snapshot 的核心数据和文件编排；v2 构建块从 `zpet_v2.py` 导入，并支持 `prepare --package-version` 写入包内 `metadata.version`。
 - `bgremove/hatch_cli.py`：`zpet-hatch prepare` / `generate` / `bgremove` / `qa` / `package` / `status` CLI 入口。
-- `tests/test_hatch.py`：run manifest、敏感信息隔离、provider generate、background removal / final export、QA report、contact sheet、`.zpet` package builder、低敏 task snapshot 的测试。
+- `bgremove/zpet_cli.py`：`zpet` CLI——v1 `package/validate/preview/convert-legacy` 保持本地校验；新增 `assemble`（config 驱动 v2 构包）、v2 感知的 `validate` / `package`（canonical 判定门）与 `doctor` 就绪检查（ZP-2026-0152）。
+- `tests/test_hatch.py`、`tests/test_zpet_v2.py`：run manifest、敏感信息隔离、provider generate、background removal / final export、QA report、contact sheet、`.zpet` package builder、低敏 task snapshot、authoring config 装配与 canonical 校验交接的测试。
 - `README.md`：当前工具链使用说明。
+
+主仓库还提供 canonical 校验适配（ZP-2026-0152，Python 工具判定合法性的唯一入口）：
+
+- `ops/zpet-canonical-validate-core.mjs` + `ops/zpet-canonical-validate.mjs`：把 canonical parser（`parsePetSuitePackageArchive` / `createPetSuitePackageBundleFromEntries`）与 `diagnosePetSuitePackageManifest` 包装为版本化 JSON 结果（`contracts/zpet-canonical-validation.v1.json`：`ok` 为唯一判定，`issue` 为被拒原因分类，附低敏投影）。
+- `npm run build:authoring`：esbuild 产出自包含 `dist-authoring/zpet-canonical-validate.mjs`，校验并镜像上述四个 Python 源文件，生成含 canonical adapter 与 `zpet-v2-assembler` 的 SHA-256 组件清单，再同步至 `src-tauri/resources/authoring/components/`。`npm run build` 会执行此步骤，Tauri 将资源根映射为 `authoring/`；运行时无需 checkout、esbuild 或 npm install。native readiness 会核对组件版本和每个锁定文件，`skill_run` 只在 Python、Node 与作者组件均就绪时注入这些绝对资源路径。
+
+内置制作 Skill 的 `scripts/assemble.py` 是受管 Python 适配层：只接受本次脚本快照 `inputs/` 中的 PNG/WebP，限制配置与图片预算，固定写入 `package.zpet`，强制调用随包 canonical Node validator 并只在其 `passed` 后报告成功。成功后由 Agent 通过 `suite_package_select` 把该包交回既有 inbox / install job；适配层输出和报告不包含宿主绝对路径。详见 [ZP-2026-0158](../../tasks/doing/ZP-2026-0158-skill-execution-and-pet-authoring.md)。
 
 主仓库中的对应消费边界仍然是：
 
@@ -70,16 +86,16 @@ run/
 `zpet_request.json` 记录：
 
 - suite / pet name、description、style；
-- `single-image-suite` profile；
-- slot id 与 prompt title 映射；
+- 默认 `neutral-minimal` 或显式 `role-action-plan` profile；
+- action plan、稳定组/material id 与 prompt 映射；
 - 参考图的包内相对路径、文件名、大小和 SHA-256；
 - 非敏感 provider 配置，例如 provider id、API base URL、model、ratio、resolution、repeat count；App-created task 当前使用 `provider.id = "app-native-cli"` 表达执行形态由 Tauri native command 调起 CLI executor；
 - run folder 内部目录的相对路径。
 
-`jobs.json` 记录每个 slot candidate 的：
+`jobs.json` 记录每个计划 material candidate 的：
 
 - stable job id；
-- slot id；
+- 稳定 group/material id 及派生 slot id；
 - prompt path；
 - required / optional；
 - active binding / gallery candidate；
@@ -92,7 +108,7 @@ Run folder 不保存 API key、token、账号密码、作者本机绝对路径�
 
 ## Generate
 
-`zpet-hatch generate --run-dir /path/to/run --resume` 读取 run folder 内的 `zpet_request.json`、`jobs.json`、参考图和每个 slot prompt，通过工具链已有 provider client 生成 raw PNG，并把结果写入 `raw/*.png`。
+`zpet-hatch generate --run-dir /path/to/run --resume` 读取 run folder 内的 `zpet_request.json`、`jobs.json`、参考图和每个计划 material prompt，通过工具链已有 provider client 生成 raw PNG，并把结果写入 `raw/*.png`。
 
 Generate 阶段只把低敏状态写回 `jobs.json`：job status、attempts、provider job / asset opaque id、raw 输出相对路径和最小 repair 建议。它不把账号密码、API token、prompt 原文、provider raw payload、参考图本机原路径或 run folder 绝对路径写入 jobs manifest。CLI 凭据来自命令参数或 `ZPET_API_EMAIL` / `ZPET_API_PASSWORD` 环境变量；HTTP provider 需要显式 `--allow-insecure-http` opt-in。
 
@@ -104,52 +120,28 @@ Generate 阶段只把低敏状态写回 `jobs.json`：job status、attempts、pr
 
 Bgremove 阶段会写回低敏 job 状态：`bgremove_attempts`、`transparent_exists`、`final_exists`、final 图片尺寸 / 体积 / 格式、normalize 策略（实际使用的 `target_max` / `format` / `alpha_threshold`）和下一步 repair 建议。成功后 `repair.suggested_action` 会推进到 `qa`；缺 raw 或处理失败时只写 `missing-raw-asset`、`background-removal-failed` 等粗粒度错误。它不写 run 绝对路径、provider payload、prompt 原文或凭据。
 
-## Slot Profile
+## Generation Profile and Action Plan
 
-当前只落地 `single-image-suite` profile。
+Tauri Hatch accepts one reference image and an optional bounded `z-pet-action-plan` version 1 object. Without a plan, the native host writes the built-in `neutral-minimal` plan containing one idle group. An explicit `actionPlan` uses run profile id `role-action-plan`; the legacy 18-slot human preset remains available only through the external CLI's explicit `--profile xiaoz-human` selection.
 
-Profile 中的 required active slots 对应当前产品的单张语义素材：
+The shared host DTO is bounded to a 48 KiB JSON object, 1-64 groups, 0-32 explicit routes, and at most 128 materials total (1-16 per group). It requires exactly one idle group with at least one required material. Group and material IDs are stable opaque identifiers. Each material supplies its own prompt, optional prompt title, and required flag. The plan carries group display name/description, behavior family, compatible visual slot, motion template, duration and return target. Unknown fields, duplicate identifiers, invalid family/slot pairs, unresolved route targets, and interaction profile references outside the plan are rejected before a run folder is created. TS, Pi worker, Rust host and the external Python tool use the same versioned structure; host input limits apply before the wider CLI parser.
 
-```text
-idle
-working
-rest-phone
-rest-tiptoe
-rest-popsicle
-rest-looking
-feedback-head-pat
-feedback-shy
-feedback-phone-call
-expression
-expression-singing
-expression-crying
-expression-angry
-expression-happy
-expression-sleepy
-expression-smug
-expression-confused
-```
+The native host derives jobs, prompt files and required coverage from `actionPlan.groups[].visual.materials`; it does not add a hidden preset. The normalized plan is persisted in the private run manifest so the external CLI can package the same IDs, display fields, behavior, material membership, and routes. Public task snapshots expose only low-sensitive summaries and do not include the prompts or full plan.
 
-当前另有一个 optional `gallery-candidate`：
-
-```text
-gallery-working-research
-```
-
-Required active slot 缺失会阻断 package；optional gallery candidate 缺失只进入 QA 报告，不阻断 required suite 打包。
+`interactionProfile.freeActivity` is optional: omission selects every planned `free-activity` group, an ID list selects the declared subset, and `[]` disables the scheduler route. This only changes route membership; planned materials still remain required unless the action plan itself changes them. The external tool validates the complete generated result against the main app's canonical v3 package validator.
 
 ## Interaction Profile
 
-`pet_hatch_start` 的可选 `interactionProfile` 参数与 `zpet-hatch prepare --interaction-profile <json>` 接收同一份有界角色化互动设定（ZP-2026-0083）。三层校验（Node worker `ops/pi/app-tools.mjs`、Rust broker `src-tauri/src/commands/hatch_tasks/interaction.rs`、工具链 `bgremove/hatch.py`）以及 WebView snapshot parser 使用版本化共享 fixture `contracts/hatch-interaction-profile.v1.json`（工具链仓库保留同路径副本）：
+`pet_hatch_start` 的可选 `interactionProfile` 参数与 `zpet-hatch prepare --interaction-profile <json>` 接收同一份有界角色化互动设定（ZP-2026-0083）。三层校验（Node worker `ops/pi/app-tools.mjs`、Rust broker `src-tauri/src/commands/hatch_tasks/interaction.rs`、工具链 `bgremove/hatch.py`）以及 WebView snapshot parser 使用版本化共享 fixture `contracts/hatch-interaction-profile.v2.json`（工具链仓库保留同路径副本）：
 
 - `relationship`：规范化后 ≤200 个 Unicode scalar values 的关系 / 边界摘要。显式 Unicode 空白词表折叠为 ASCII 空格；C0/C1 控制字符（含换行和 tab）在规范化前拒绝，规范化文本继续检查低敏禁用片段；
-- `upperBodyClick` / `lowerBodyClick`：`greet | observe | head-pat | shy | phone-call | angry | confused | smug | none`，只允许映射到既有 single-image-suite action group（`none` 表示该触发不绑定）；
-- `freeActivity`：`rest-phone | rest-tiptoe | rest-popsicle | rest-looking` 的非空去重子集，作为 scheduler 空闲池成员；
+- `upperBodyClick` / `lowerBodyClick`：`greet | observe | head-pat | shy | phone-call | angry | confused | smug | none`，只允许映射到当前计划中可用的动作组（`none` 表示该触发不绑定）；
+- `freeActivity`：可选的稳定 action-group ID 去重子集；默认使用计划中的 `free-activity` 动作组，显式列表中的 `rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking` 只作为 legacy opaque group IDs，不是 visual slot 或 runtime mode；显式空列表表示禁用 scheduler 空闲池；
 - `forbiddenStates`：`shy | star-eyes | singing | crying | angry | happy | sleepy | smug | confused` 的非空去重子集，对应 AI 触发 token 会被解绑。
 
 未知字段、超长文本、未知枚举、重复项以及"路由指向同 profile 禁用的状态"会被拒绝，任务不创建。profile 在 prepare 时持久化进 `zpet_request.json` 的 `pet.interaction`；slot 集合与生成 prompt 不因 profile 改变——profile 只决定包内 action routes 与绑定。profile 未提供时沿用默认公式（上半身点击摸头、下半身点击害羞），并在安装预览中以 `interaction-defaults-applied` 风险码明示。
 
-`contracts/hatch-interaction-parity.v1.json` 冻结相同输入与规范化输出，TS、Node worker、Rust 与独立 Python toolchain 都运行该矩阵（包括缺失、null、Unicode 空白、quoted whitespace、C0/C1、未知字段/token、重复项、冲突、敏感文本以及 200/201 个 emoji 的长度边界）。持久化 manifest 在 status、pipeline 启动和每次 executor 调用前重新校验；无效 profile 显式失败，不写回已有任务数据。WebView snapshot 与 `.zpet` manifest 在解析边界拒绝无效 profile。
+`contracts/hatch-interaction-parity.v2.json` 冻结相同输入与规范化输出，TS、Node worker、Rust 与独立 Python toolchain 都运行该矩阵（包括缺失、null、Unicode 空白、quoted whitespace、C0/C1、未知字段/token、重复项、冲突、敏感文本以及 200/201 个 emoji 的长度边界）。持久化 manifest 在 status、pipeline 启动和每次 executor 调用前重新校验；无效 profile 显式失败，不写回已有任务数据。WebView snapshot 与 `.zpet` manifest 在解析边界拒绝无效 profile。
 
 ## QA
 
@@ -191,15 +183,15 @@ assets/*.png
 thumbnails/preview.webp
 ```
 
-`manifest.json` 使用当前主应用 `.zpet` v2 schema（2026-09-28 起，见 ZP-2026-0083；v1 输出与现行导入器不兼容的缺口已随本次升级关闭）：
+`manifest.json` 使用当前主应用 `.zpet` v3 schema（`actionGroups` v2；旧 v1/v2 输出与现行导入器不兼容的缺口由 legacy converter 处理）：
 
 - `format: "zpet"`；
-- `version: 2`；
+- `version: 3`；
 - package `metadata`，包含公开 id、name、author、version 和 description；
 - suite name；
 - `schedulerConfig`；
 - package `appearanceRefs`；
-- `actionGroups: { version: 2, groups: [...] }` 便携形态：`source: "imported"`、active lifecycle、behavior（state group / trigger / duration / returnTarget）与 visual materialPool（package asset ref），`rest-looking` 也有 action group（free-activity state group）；
+- `actionGroups: { version: 2, groups: [...] }` 便携形态：`source: "imported"`、active lifecycle、behavior（state group / trigger / duration / returnTarget）与 visual materialPool（package asset ref）；`rest-phone` 等内置名称继续作为稳定 opaque action-group ID，组的 `stateGroupId` 为 `free-activity`、`visual.slotRef` 为 `free-activity`；
 - `actionRoutes: { version: 1, routes: [...] }`，由有效绑定推导：单目标 token 产 single 路由，`scheduler.free-activity` 产空闲池 pool 路由，未绑定 / 禁用 / 无目标组的 token 不产路由；组内 `triggerRef` 由路由回填；
 - 可选 `interactionProfile` 摘要块：`origin`（`hatch-profile` / `hatch-default`）、`relationship`、`forbiddenStates`，仅供安装预览展示绑定来源，路由本体以 `actionRoutes` 为准；
 - `galleryItems`；
@@ -207,8 +199,18 @@ thumbnails/preview.webp
 
 历史 v1 包中的 `triggerBindings` 字典与悬空的 `ai.presence.thinking -> feedback-thinking`（无对应生成槽）不再写入；旧 v1 包仍走 `ops/convert-legacy-zpet.mjs` 转换路径。包内 asset path 必须是 `assets/...png` 或 `assets/...webp` 相对路径。`thumbnails/preview.webp` 是由 QA contact sheet 派生的可选审阅缩略图，不进入 manifest `assets`，也不会作为 runtime 素材安装。package builder 不写作者本机绝对路径、`imageSrc`、gallery `src`、suite id、本机 asset store id、`file://`、blob URL、Vite hash URL 或凭据。
 
-## Task Snapshot
+## 通用构包（zpet assemble，锁定组件 0.3.0；ZP-2026-0152）
 
+`zpet assemble` 支持“已有透明图 → 可安装 v3 包”，不依赖本地生成服务，也不需要手写 manifest：
+
+- 输入是 `zpet-authoring-config` v1 JSON：必填 `metadata.name/version`；传统 `images` 模式按图片键推导组并要求 `idle`；显式模式使用 `assets`（asset ID → PNG/WebP 路径）、`actionGroups`（稳定组 ID、display、behavior、visual.materials）和可选 `actionRoutes`，以支持显式组身份、多素材池与行为配置。显式组必须恰有一个 idle，所有 assets 必须被素材池引用；`interaction.freeActivity` 按稳定组 ID 选择 scheduler pool，空数组表示空池。可选有界 interaction profile、persona / lore（`knowledgeSkill`）/ avatar 透传字段。
+- v2 suite / 路由 / 组由 `zpet_v2.build_v2_suite` 构造——与 hatch package builder 同一实现，不允许出现第二种 v2 方言。带显式 profile 的包沿用 hatch 来源词表写 `interactionProfile.origin: "hatch-profile"`；无 profile 的作者包不写该摘要块（词表属于 hatch 合同，路由本体以 `actionRoutes` 为准）。
+- Python 只做作者输入检查（槽位、文件头、config 结构、版本一致性）；包合法性不在 Python 复制。写包（原子：临时文件 + rename，默认拒绝覆盖）后把产物交给 canonical 校验适配，适配判定不通过即删除产物并保留 `zpet-assemble-report` v1 报告（ok、sha256、槽位映射、组/路由计数、canonical 结果）。适配缺失时明确报 `canonical-validator-missing`，`--no-canonical-validation` 才显式产出标记为 `skipped` 的候选包。
+- `zpet validate` 对 v2 包走同一适配；`zpet package` 遇到 v2 作者目录同样写包后经 canonical 判定。`zpet doctor` 报告 Python / Pillow / node / canonical 适配 / rembg（可选 extra，assemble 不需要模型栈）的就绪状态。
+
+主仓库侧适配与构建入口见“当前代码位置”。跨仓验收（Python 装配 → 真实 canonical 适配通过 → `ops/check-zpet-package.mjs` 独立投影断言 → 篡改悬空路由被拒且产物删除）记录在 [ZP-2026-0152](../../tasks/done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md)。
+
+## Task Snapshot
 `zpet-hatch status --run-dir /path/to/run --package-output /path/to/MyPet.zpet --json` 输出 App 可消费的低敏任务快照：
 
 ```text
@@ -282,37 +284,60 @@ Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch 
 
 ## 与 App 内入口的关系
 
-当前产品路径是聊天助理显式调用 bundled `hatch-pet` Skill，通过 typed app tools 启动 native + CLI authoring pipeline，再经 Inbox 预览与用户确认安装；控制台桌宠套组面板也保留“安装 Hatch 结果”的 `.zpet` 导入入口。App 内 Lab 是冻结的历史 fallback，不是当前生成产品入口。
+当前产品路径是聊天助理显式调用 bundled `zpet-character-production` Skill，通过 typed app tools 启动 native + CLI authoring pipeline，再经 Inbox 把成品提交给 app-owned 在线安装 job；合法包校验通过后自动加入套组库，不经过安装确认。控制台桌宠套组面板只提供 `.zpet` / `.zip` 桌宠包导入，Agent / CLI 仍可通过 Inbox 或底层安装服务交付合法包目录。App 内 Lab 是冻结的历史 fallback，不是当前生成产品入口；其完成包同样提交统一 job。
 
 控制台安装入口通过既有 `PetSuitePackageImporter` / `.zpet` 导入链路消费 `zpet-hatch package` 产物。助理生成入口通过 native task facade 执行生成；两者的 renderer 都不读取 hatch run folder，也不直接调用 z-pet-tool 工具链。
 
-Hatch 入口当前使用两阶段导入：
+在线安装入口使用统一 job：
 
 ```text
-open .zpet
-  -> parse package summary / required slot coverage / optional preview payload
-  -> render contact sheet review surface
-  -> user confirms
-  -> import package into asset store and suite library
+select or deliver package
+  -> app-owned job snapshots payload and validates the canonical v2 package
+  -> main WebView installs assets and appends the suite
+  -> suite library refreshes while the active suite stays unchanged
 ```
 
-安装前 review 只展示包内 `thumbnails/preview.webp` 派生出的临时 object URL 和低敏 summary。取消、确认安装或面板卸载时会释放 object URL；preview 不会安装进 asset store，也不会写入 runtime-facing suite refs。没有 preview 的旧包仍可展示 suite 名称、素材数量和图库项数量，并由用户确认后继续安装。
+控制台套组页在接受 job 后展示持久阶段状态；preview / summary 可以辅助查看成品，但不是安装门禁。Persona 与 lore 使用 ADR 0010 确认的统一内容策略导入新套组，仍按现有净化规则剥离私人记忆和凭据。安装不激活新套组，也不停止正在工作的 AI。实现与验收见 [ZP-2026-0153](../../tasks/done/ZP-2026-0153-live-zpet-install-service.md)。
 
 历史 Lab 的“生成桌宠”表面曾可通过 `HatchGenerationTaskRunner` 创建 queued task、展示 task snapshot 摘要，并通过 opaque `taskId` 刷新、启动后台生成流程、cancel、retry 或 cleanup。该 UI 代码当前冻结保留为开发 fallback / 历史验证入口，不再作为产品入口继续开发；右键菜单、聊天态菜单和控制台侧边栏都不暴露 Lab。
 
 即使保留 fallback，Lab 也不直接理解 prompt 细节、背景移除算法、QA 规则、provider 私有协议或 run folder 结构；它只调用稳定 task runner interface，并只展示低敏 task snapshot / package summary。后续默认路线不再扩展 App 内 Lab，而是通过外部 Agent skill 调用独立仓库 z-pet-tool 的 `zpet-hatch` 生成 `.zpet`，再由控制台套组导入链路安装。路线取舍见 `docs/development/deferred/2026-06-10-hatch-skill-and-mcp-route.md`。
 
+## 制作知识与分发
+
+2026-10-31 起，通用制作方法和画风母版唯一编写源是 `.agents/skills/zpet-character-production/`，入口按六块按需路由。`z-pet-tool` 继续拥有可执行工具和参数契约，作为可替换实现，不再拥有公共画风母版。工程约定的唯一正文是 `docs/product/桌宠创作工程规范.md`，同步时投影为 `references/project-structure.md`；repository-only 导航不进入分发。
+
+- `npm run skills:sync`：生成工程 reference 与 route JSON 的可读 Markdown，并同步应用 `src-tauri/resources/skills/zpet-character-production/`。统一 skill 名称为 `zpet-character-production`、应用 ID 为 `builtin/zpet-character-production`，保留研究 sidecar 声明并附应用宿主读取说明。
+- `npm run skills:check`：只读检查同源内容、引用、大小与来源回执；`docs:check` 同样执行。
+- 显式追加 `--personal-dir <skill目录>` 或 `--tool-dir <工具仓库>` 可同步/检查外部分发；个人 `references/personal-environment.md`、UI 元数据和未管理文件保留，私人位置不写入公共来源。
+- `production-sync.json` 保存版本、源相对路径和内容 hash。派生文件不手改；改源后重新同步。JSON route 是元数据主源，`route.md` 是供应用有界 reader 使用的生成视图。首次接入已有目录前先审阅并保存原文件，再明确采用公共版本；有回执后，新增管理路径若与未管理同名文件内容冲突会拒绝整批写入，未知文件不会被静默接管。
+
+本地 Agent 读本地工具适配；应用 Agent 用 typed tools 和 `skills_read_reference`。单参考、多参考、可选模型、v1/v2 构包校验与 persona/lore 输入能力分别说明，不能以共用正文推导宿主能力相同。`--style` 记录不等于 prompt 母版已执行，现有 App Hatch 也不承诺执行每条归档画风。
+
+`.zpet` 仍不承载可执行 Skill 或研究 sidecar；桌宠通过现有 skill registry 使用制作能力。已有图像生产、旧素材迁移与工具能力扩展各自按请求和任务推进。
+
+### 制作方法维护
+
+制作与续作使用公共 `zpet-character-production` 入口。维护者也直接修改同一核心：画风看 `references/art-style-routes.md` 和 `references/styles/`，角色上下文看 `references/character-context.md`；不另设同义的画风或角色上下文维护 Skill。
+
+- 画风修改保持指纹、母版、参考图用途、模型证据和验收一致；保留候选状态与实测范围，未知历史保持未知。路线外观选择不推广为所有画风的限制，原始参考图片和私人证据位置不进入公共分发。
+- 角色上下文维护遵守 [ADR 0008](../../KB/decisions/0008-character-context-research-sidecar.md)：研究 sidecar 不成为运行时输入，persona、lore 与互动各自按现有契约保存。保留声明、模板和边界检查，不把来源 lore 复制到代码或公共测试来演示格式。
+- 改公共源后运行 `npm run skills:sync` 与 `npm run skills:check`，有配置的个人和工具分发同时显式检查；正文、生成副本和 JSON 投影不分头编辑。
+- 交付前运行 `npm run docs:check`、`node ops/check-character-context-boundary.mjs` 和 `git diff --check`；有代码改动时按仓库门禁补相应测试与构建。持久能力边界变化同时更新对应产品/架构正文。
+
+应用与个人环境统一使用 `zpet-character-production` 身份；应用 `builtin/zpet-character-production` 是同一 Skill 的安装副本，附宿主适配，不是第二套制作逻辑。旧 `hatch-pet` 入口与资源目录退役，不设置同名兼容 Skill；应用内置入口优先，避免外部同名副本重复加载。个人本机位置、provider 与私有配置留在个人适配，不进入应用分发。全仓库的 `z-pet-doc-routing` 负责领域文档选择，职责独立。无调用方的纯跳转兼容页直接删除。
+
 ## 执行形态决策
 
 当前 App 内 Lab 产品入口已冻结。短期选择继续把 `zpet-hatch` CLI executor 作为外部 Agent skill / toolchain 的事实来源，而不是继续扩展 App 内任务 UI、长期驻留 sidecar 服务或 MCP 平台。
 
-2026-09-27 起（ZP-2026-0081 Phase 4），"外部 Agent skill"事实来源落为应用内置的 `hatch-pet` Skill：随应用发布在 `src-tauri/resources/skills/hatch-pet/SKILL.md`，描述「角色气质与互动边界澄清 → 需求澄清 → 生成 → 抠图 → QA → 打包 → 预览 → 安装」工作流，默认 explicit 调用且不受外部全局 Skill 源开关影响。Skill 在生成前要求审阅角色化的点击、空闲与 AI 情绪含义，避免把性别、身体区域或“可爱”直接推导为摸头 / 害羞。对于已有 IP、角色或背景故事的桌宠，`hatch-pet` 按需读取 `references/character-context.md`，把来源事实、适配决策、persona、lore 和 interaction profile 分开，产出可审阅的 context packet；当前 `pet_hatch_start` 只结构化接收 interaction profile，不能把任意 persona / lore 文本伪装成已写入包。项目操作与历史问题由另一个 bundled `zpet-guide` 入口按需读取其 `references/` 文档。桌宠助理经 typed app tools 消费现有 Tauri task facade，不让 Skill 直接读取应用私有状态：
+2026-09-27 起（ZP-2026-0081 Phase 4），"外部 Agent skill"工作流最初以内置 `hatch-pet` 落地；2026-10-31 按维护者要求合并为统一的 `zpet-character-production` Skill，随应用发布在 `src-tauri/resources/skills/zpet-character-production/SKILL.md`，不再保留旧独立入口。正文由公共制作核心生成，应用适配描述生成、QA、打包与安装工具工作流，默认 explicit 调用且不受外部全局 Skill 源开关影响。Skill 在生成前要求审阅角色化的点击、空闲与 AI 情绪含义，避免把性别、身体区域或“可爱”直接推导为摸头 / 害羞。对于已有 IP、角色或背景故事的桌宠，`zpet-character-production` 按需读取 `references/character-context.md`，把来源事实、适配决策、persona、lore 和 interaction profile 分开，产出可审阅的 context packet；当前 `pet_hatch_start` 只结构化接收 interaction profile，不能把任意 persona / lore 文本伪装成已写入包。项目操作与历史问题由另一个 bundled `zpet-guide` 入口按需读取其 `references/` 文档。桌宠助理经 typed app tools 消费现有 Tauri task facade，不让 Skill 直接读取应用私有状态：
 
 - `pet_hatch_start`：宿主确认卡（名称 / 描述 / 风格 / 参考图绝对路径 / 可选互动设定摘要与额度提示）→ pet-chat 前端执行器调用既有 `hatch_task_create` + `hatch_task_start_pipeline`，只向模型回 opaque `taskId` 与初始状态；2026-09-28 起（ZP-2026-0083）接受有界 `interactionProfile`（关系摘要、上下半身点击路由、空闲行为池、禁用 AI 状态），三层同词表校验后由 create adapter 持久化进 run manifest；
 - `pet_hatch_status` / `pet_hatch_cancel`：Rust 本地执行，经 root-explicit 桥接助手（`hatch_tasks.rs` 的 `app_tool_*`，任务目录解析含逃逸防护）返回低敏 snapshot 投影（taskId / status / phase / petName / interaction / progress / failure / artifact），不带 run dir、prompt 或 provider payload；
-- `pet_hatch_prepare_install`：校验任务 `package.zpet` 后经 assistant inbox 投递，返回 requestId / SHA-256，衔接既有 `suite_package_preview_install` / `suite_package_install` 确认流；安装与切换 active 保持分离。`suite_package_inspect` / `suite_package_preview_install` 结果带 `interactionOrigin` 与 `interactionRoutes`（实际路由，含空闲池 sentinel），安装确认卡在用户确认前展示实际路由与绑定来源。
+- `pet_hatch_prepare_install`：校验任务 `package.zpet` 后经 assistant inbox 投递，返回 requestId / SHA-256；后续 `suite_package_install` 将成品提交 app-owned job，校验成功即自动加入套组库。`suite_package_inspect` / `suite_package_preview_install` 如保留，只提供可选只读摘要；不再要求 preview fingerprint 或安装确认。安装与切换 active 保持分离。
 
-`character-context.md` / `.json` 作为研究与编写阶段 sidecar 保留，不存在应用内 parser/compiler，也不随 `.zpet` 导入。persona / lore 由作者映射到既有字段并单独遵守导入信任；`review.userConfirmed` 不代替生成或安装授权。此 sidecar 指研究证据，不是下文讨论的长驻 executor 服务，契约见 [Character Context 架构](../ai/character-context-sidecar.done.md) 与 [ADR 0008](../../KB/decisions/0008-character-context-research-sidecar.md)。
+`character-context.md` / `.json` 作为研究与编写阶段 sidecar 保留，不存在应用内 parser/compiler，也不随 `.zpet` 导入。persona / lore 由作者映射到既有字段并采用 ADR 0010 的统一在线导入策略；不引入作者资料、私人记忆、凭据或权限。此 sidecar 指研究证据，不是下文讨论的长驻 executor 服务，契约见 [Character Context 架构](../ai/character-context-sidecar.done.md) 与 [ADR 0008](../../KB/decisions/0008-character-context-research-sidecar.md)。
 
 生成任务继续使用现有 `hatch_tasks` 的取消、状态、低敏 snapshot 和 package 产物边界；z-pet-tool（独立外部仓库）仍是 authoring 工具链，不被前端 runtime 依赖。对没有图像连接或依赖不满足的用户，失败经 status snapshot 的 `failure` 如实上报，不伪造生图成功。
 
@@ -325,7 +350,7 @@ interaction profile 只决定包内 action routes 与绑定来源，不改变 sl
 - CLI executor 负责 generate / bgremove / qa / package 的工具链事实，并通过文件 manifest 输出可恢复状态；
 - App 导入链路只消费 `.zpet` package summary、contact sheet preview 和 suite package bytes。
 
-短期不新增 sidecar 协议、端口、本地服务生命周期、provider 原始事件流或 App 内 authoring 页面。后续如果要替换为 sidecar 或 MCP，应保持 `.zpet` package、slot profile、package review bytes 和导入确认边界不变。Sidecar / MCP 只能移动或辅助 authoring executor 的执行位置，不能让 renderer 直接读取 run folder、provider payload、prompt 原文、明文凭据或 `.zpet` 本机路径。
+短期不新增 sidecar 协议、端口、本地服务生命周期、provider 原始事件流或 App 内 authoring 页面。后续如果要替换为 sidecar 或 MCP，应保持 `.zpet` package、slot profile、可选预览和 app-owned 安装 job 边界不变。Sidecar / MCP 只能移动或辅助 authoring executor 的执行位置，不能让 renderer 直接读取 run folder、provider payload、prompt 原文、明文凭据或 `.zpet` 本机路径。
 
 引入 sidecar 前至少需要满足：
 
@@ -354,7 +379,7 @@ interaction profile 只决定包内 action routes 与绑定来源，不改变 sl
 - `npx vitest run src/ai/ai-tauri-credential-persistence.test.ts src/ai/ai-credential-store.test.ts`，覆盖本机凭据持久化会保留 Hatch 专用 credential refs，同时继续过滤未知 refs。
 - `npx vitest run src/hatch/hatch-generation-task.test.ts src/hatch/hatch-tauri-task-runner.test.ts`，覆盖 renderer runner 对 native status / execute / cleanup adapter 的命令参数、解析失败和 native 失败收敛。
 - `npx vitest run src/suite/pet-suite-package-manifest.test.ts src/suite/pet-suite-package-bundle.test.ts src/suite/pet-suite-package-archive.test.ts`，覆盖主应用 `.zpet` manifest / bundle / archive 契约。
-- `npx vitest run src/console/suite-panel.test.ts src/console/suite-package-actions.test.ts src/styles-console.test.ts`，覆盖控制台套组面板 Hatch 安装入口、安装前 contact sheet review、重复安装反馈、跨入口 pending guard 和紧凑宽度样式契约。
+- `npx vitest run src/console/suite-panel.test.ts src/console/suite-package-actions.test.ts src/styles-console.test.ts`，覆盖控制台套组面板 Hatch 安装入口、重复提交保护、结果反馈、跨入口 pending guard 和紧凑宽度样式契约（历史验证范围；当前逐阶段状态验收见 ZP-2026-0153）。
 - Browser 预览验证 `http://127.0.0.1:4175/?view=console&section=suite` 在 480px 宽度下没有水平溢出，Hatch 安装按钮可见并在套组 hero 内换行。
 
 ## Non-goals

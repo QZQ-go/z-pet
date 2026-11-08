@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import tauriConfig from '../src-tauri/tauri.conf.json';
 import packageMetadata from '../package.json';
 import { resolvePetWindowLayout } from './pet-app/layout';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 interface TauriWindowConfig {
@@ -70,37 +70,52 @@ describe('tauri window config', () => {
 });
 
 describe('tauri updater config', () => {
-  it('ships signed macOS/Windows updater artifacts and stable HTTPS feeds', () => {
+  it('ships signed macOS/Windows updater artifacts and one stable HTTPS feed', () => {
     const config = tauriConfig as {
-      bundle: { createUpdaterArtifacts?: boolean; targets: string[] };
+      bundle: { createUpdaterArtifacts?: boolean; targets: string[]; macOS?: { signingIdentity?: string } };
       plugins?: { updater?: { pubkey?: string; endpoints?: string[]; windows?: { installMode?: string } } };
     };
 
     expect(config.bundle.createUpdaterArtifacts).toBe(true);
     expect(config.bundle.targets).toEqual(['app', 'dmg', 'nsis']);
+    expect(config.bundle.macOS?.signingIdentity).toBe('-');
     expect(config.plugins?.updater?.pubkey).toMatch(/^dW50cnVzdGVkIGNvbW1lbnQ6/);
     expect(config.plugins?.updater?.endpoints).toEqual([
-      'https://github.com/QZQ/z-pet/releases/latest/download/latest.json',
-      'https://qzq.zone/gitea/QZQ/z-pet/releases/latest/download/latest.json',
+      'https://qzq.zone/z-pet-updates/stable/latest.json',
     ]);
     expect(config.plugins?.updater?.endpoints?.every((endpoint) => endpoint.startsWith('https://'))).toBe(true);
     expect(config.plugins?.updater?.windows?.installMode).toBe('passive');
   });
+
+  it('keeps the shipped first release independent of GitHub', () => {
+    const config = tauriConfig as { plugins?: { updater?: { endpoints?: string[] } } };
+    const endpoints = config.plugins?.updater?.endpoints ?? [];
+    expect(endpoints.length).toBeGreaterThan(0);
+    expect(endpoints.some((endpoint) => /github\.com|githubusercontent\.com/.test(endpoint))).toBe(false);
+    expect(endpoints).toContain('https://qzq.zone/z-pet-updates/stable/latest.json');
+  });
 });
 
 describe('Pi runtime resource config', () => {
-  it('builds and maps the complete worker and license directory into app resources', () => {
+  it('builds and maps the complete worker, skills and authoring directory into app resources', () => {
     expect(packageMetadata.scripts['build:pi']).toBe('node ops/pi/build-runtime.mjs');
     expect(packageMetadata.scripts.build).toContain('npm run build:pi');
-    expect(tauriConfig.build.beforeDevCommand).toBe('npm run build:pi && npm run dev');
+    // The managed Python runtime is prepared by an explicit build step and is
+    // never committed; the tracked README keeps the resource mapping valid.
+    expect(packageMetadata.scripts['build:python']).toBe('node ops/authoring/prepare-python-runtime.mjs');
+    expect(packageMetadata.scripts.build).toContain('npm run build:authoring');
+    expect(packageMetadata.scripts['build:authoring']).toBe('node ops/build-authoring-components.mjs');
+    expect(tauriConfig.build.beforeDevCommand).toBe('npm run build:pi && npm run build:authoring && npm run dev');
     expect(tauriConfig.build.beforeBuildCommand).toBe('npm run build');
     expect(tauriConfig.bundle.resources).toEqual({
       'resources/pi/': 'pi/',
       'resources/skills/': 'skills/',
+      'resources/authoring/': 'authoring/',
       '../NOTICE.md': 'licenses/NOTICE.txt',
       '../LICENSE': 'licenses/z-pet-MIT.txt',
       '../src/assets/LICENSE.md': 'licenses/character-assets-CC-BY-NC-SA-4.0.txt',
     });
+    expect(existsSync(resolve('src-tauri/resources/authoring/README.md'))).toBe(true);
   });
 
   it('ships the project and character asset license sources referenced by the bundle', () => {

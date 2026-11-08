@@ -197,7 +197,7 @@ describe("pet-gallery-usage", () => {
 						{
 							id: "user-rest-phone-custom",
 							stateGroupId: "free-activity",
-							visualSlot: "rest-phone",
+							visualSlot: "free-activity",
 							assetRef: {
 								type: "user",
 								assetId: "user:imported/pkg-1/rest-phone",
@@ -219,7 +219,7 @@ describe("pet-gallery-usage", () => {
 					suiteId: "suite-1",
 					suiteName: "Active Pet",
 					kind: "action-group",
-					slot: "rest-phone",
+					slot: "free-activity",
 					actionGroupId: "user-rest-phone-custom",
 				},
 			],
@@ -308,7 +308,7 @@ describe("pet-gallery-usage", () => {
 							id: "user-rest-phone-custom",
 							name: "自定义手机",
 							stateGroupId: "free-activity",
-							visualSlot: "rest-phone",
+							visualSlot: "free-activity",
 							assetRef: {
 								type: "user",
 								assetId: "user:imported/pkg-1/rest-phone",
@@ -341,7 +341,7 @@ describe("pet-gallery-usage", () => {
 				suiteId: "suite-1",
 				suiteName: "Active Pet",
 				kind: "action-group",
-				slot: "rest-phone",
+				slot: "free-activity",
 				actionGroupId: "user-rest-phone-custom",
 				actionGroupName: "自定义手机",
 			},

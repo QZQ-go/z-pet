@@ -9,6 +9,7 @@ import { getConsoleAiModelOptions } from "./ai-settings-wiring";
 import type { RenderConsoleMarkupOptions } from "./app-rendering";
 import type { ConsolePreferencesStateController } from "./preferences-state";
 import type { ConsoleSurfaceStateController } from "./surface-state";
+import type { ConsoleSpaceManagementController } from "./space-management";
 import type { AppUpdateService } from "../update/app-update-service";
 import { normalizeAiModelOverviewFilters } from "./ai-settings-model-overview";
 
@@ -30,6 +31,8 @@ export interface CreateConsoleRenderModelOptions {
 	preferencesState: ConsolePreferencesStateController;
 	aiSettingsState: ConsoleAiSettingsStateController;
 	surfaceState: ConsoleSurfaceStateController;
+	spaceManagementState: ConsoleSpaceManagementController;
+	spaceManagementAvailable: boolean;
 	actionEditorPanelState: ActionEditorPanelState;
 	/** AI 持久化 ready 时必有；degraded 时缺省并传 aiPersistenceFailureReason。 */
 	aiSettingsStore?: AiSettingsStore;
@@ -45,6 +48,8 @@ export function createConsoleRenderModel({
 	preferencesState,
 	aiSettingsState,
 	surfaceState,
+	spaceManagementState,
+	spaceManagementAvailable,
 	actionEditorPanelState,
 	aiSettingsStore,
 	aiCredentialStore,
@@ -63,6 +68,15 @@ export function createConsoleRenderModel({
 	});
 	aiSettingsState.setAiModelServiceFilter(filters.service);
 	aiSettingsState.setAiModelConfigurationFilter(filters.configurationId);
+	const activeSuite = preferences.suiteLibrary.suites.find(
+		(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
+	) ?? preferences.suiteLibrary.suites[0];
+	if (activeSuite) {
+		surfaceState.reconcileGallerySelection(
+			activeSuite.id,
+			activeSuite.galleryItems.map((item) => item.id),
+		);
+	}
 	const surfaceSnapshot = surfaceState.getSnapshot();
 
 	return {
@@ -109,9 +123,11 @@ export function createConsoleRenderModel({
 		aiConfigurations,
 		defaultChatModel: aiSettingsStore?.getDefaultChatModel() ?? null,
 		titleTaskModel: aiSettingsStore?.getTitleTaskModel() ?? null,
+		imageUnderstandingModel: aiSettingsStore?.getImageUnderstandingModel() ?? null,
 		aiCredentialStore: aiCredentialStore ?? createNoopAiCredentialStore(),
 		aiPersistenceFailureReason,
 		aiConnectionDiagnostic: aiState.aiConnectionDiagnostic,
+		aiAuthStatuses: aiState.aiAuthStatuses,
 		aiModelDiscoveryResult: aiState.aiModelDiscoveryResult,
 		appUpdateSnapshot: appUpdateService?.getSnapshot(),
 		isTestingAiConnection: aiState.isTestingAiConnection,
@@ -119,8 +135,15 @@ export function createConsoleRenderModel({
 		bundledGalleryItems,
 		activeSection: surfaceSnapshot.activeSection,
 		openGalleryMenuId: surfaceSnapshot.openGalleryMenuId,
+		gallerySourceFilter: surfaceSnapshot.gallerySourceFilter,
+		gallerySearchQuery: surfaceSnapshot.gallerySearchQuery,
 		galleryUsageFilter: surfaceSnapshot.galleryUsageFilter,
 		galleryPage: surfaceSnapshot.galleryPage,
+		gallerySelectionMode: surfaceSnapshot.gallerySelectionMode,
+		gallerySelectionSuiteId: surfaceSnapshot.gallerySelectionSuiteId,
+		gallerySelectedItemIds: surfaceSnapshot.gallerySelectedItemIds,
+		pendingGalleryDeleteRequest: surfaceSnapshot.pendingGalleryDeleteRequest,
+		isDeletingGalleryItems: surfaceSnapshot.isDeletingGalleryItems,
 		openSuiteMenuId: surfaceSnapshot.openSuiteMenuId,
 		openActionGroupMenuId: actionEditorPanelState.openActionGroupMenuId,
 		openActionEditorMaterialMenuId: actionEditorPanelState.openMaterialMenuId,
@@ -133,6 +156,9 @@ export function createConsoleRenderModel({
 		blueprintWorkspaceState: actionEditorPanelState.blueprintWorkspaceState,
 		actionTemplateState: actionEditorPanelState.actionTemplateState,
 		pendingDeleteSuiteId: surfaceSnapshot.pendingDeleteSuiteId,
+		spaceManagement: spaceManagementState.getSnapshot(),
+		spaceManagementAvailable,
+		pendingDeleteSpaceProbe: surfaceSnapshot.pendingDeleteSpaceProbe,
 		activeActionEditorAssetsPage: actionEditorPanelState.activeAssetsPage,
 		activeActionEditorPickerActionGroupId:
 			actionEditorPanelState.activePickerActionGroupId,

@@ -33,8 +33,7 @@ import {
   type PetRuntimeDiagnosticSnapshot,
   type PetRuntimeFreeActivityActionGroups,
   type PetRuntimeRestConfig,
-  type PetRuntimeRestDurationOverrides,
-  type PetRuntimeRestMode,
+  type PetRuntimeFreeActivityDurationOverrides,
   type PetSchedulerConfig,
   type PetRuntimeTriggerBindingTarget,
   type PetRuntimeTriggerBindings,
@@ -43,6 +42,7 @@ import {
   type PetRuntimeActionGroupMaterial,
   type PetRuntimeSnapshot,
 } from "./pet-runtime-contract";
+import type { PetVisualSlot } from "../asset-store/pet-visual-slots";
 import {
   DEFAULT_PET_PERFORMANCE_PROFILE,
   type PetPerformanceProfile,
@@ -50,11 +50,11 @@ import {
 import { createPetRuntimeRenderer } from "./pet-runtime-renderer";
 import {
   createPetScheduler,
-  type PetSchedulerRestTargetCandidate,
+  type PetSchedulerFreeActivityCandidate,
 } from "./pet-scheduler";
 import {
   getPetModeClass,
-  isRestMode,
+  isFreeActivityMode,
   isTemporaryMode,
   type PetMode,
   type PetState,
@@ -103,7 +103,7 @@ export interface CreatePetRuntimeOptions {
   >;
   restConfig?: PetRuntimeRestConfig;
   schedulerConfig?: PetSchedulerConfig;
-  restDurationOverrides?: PetRuntimeRestDurationOverrides;
+  restDurationOverrides?: PetRuntimeFreeActivityDurationOverrides;
   feedbackDurationOverrides?: PetRuntimeClickFeedbackDurationOverrides;
   selectedAppliedActionIds?: Partial<Record<PetMode, string | null>>;
   templateDefinitions?: readonly PetActionTemplateDefinitionV1[];
@@ -111,6 +111,7 @@ export interface CreatePetRuntimeOptions {
   actionGroups?: PetRuntimeActionGroup[];
   freeActivityActionGroups?: PetRuntimeActionGroup[];
   availableActionGroupModes?: readonly PetRuntimeAvailableActionGroupMode[];
+  availableActionCapabilities?: readonly string[];
   dividerPercent?: number;
   enableCardClickFeedback?: boolean;
   performanceProfile?: PetPerformanceProfile;
@@ -141,6 +142,9 @@ export interface PetRuntime {
   dispatchClickAtPoint(point: { x: number; y: number }): Promise<PetRuntimeCommandResult>;
   getAnimationProjection(): PetRuntimeAnimationProjection;
   getDiagnosticSnapshot(): PetRuntimeDiagnosticSnapshot;
+  /** Read-only capability vocabulary for chat/AI adapters. */
+  getAvailableActionCapabilities(): readonly string[];
+  isActionCapabilityAvailable(capability: string): boolean;
   setPerformanceProfile(profile: PetPerformanceProfile): void;
   setRenderingActive(active: boolean): void;
   syncInteractivityFromCursor(): Promise<void>;
@@ -168,6 +172,7 @@ export function createPetRuntime({
   actionGroups: initialActionGroups,
   freeActivityActionGroups: initialFreeActivityActionGroups,
   availableActionGroupModes: initialAvailableActionGroupModes,
+  availableActionCapabilities: initialAvailableActionCapabilities = [],
   dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
   enableCardClickFeedback = true,
   performanceProfile = DEFAULT_PET_PERFORMANCE_PROFILE,
@@ -210,14 +215,19 @@ export function createPetRuntime({
   let availableActionGroupModes = initialAvailableActionGroupModes
     ? createAvailableActionGroupModeSet(initialAvailableActionGroupModes)
     : null;
+  let availableActionCapabilities = new Set(initialAvailableActionCapabilities);
   let activeRuntimeActionGroup: PetRuntimeActionGroup | null = null;
   let activeRuntimeActionToken: PetRuntimeActionGroupMode | null = null;
   let activeRuntimeActionGroupId: string | undefined;
+  // A group can be cleared before the orchestrator emits its return plan.
+  // Keep the exact rendered material for that one transition so the flip and
+  // hit-test never fall back to a slot default.
+  let pendingTransitionSourceSnapshot: PetResolvedAppearanceSnapshot | null = null;
   let activePresenceLeaseId: string | undefined;
   let committedSnapshotGeneration = -1;
   let animationGeneration = 0;
   const materialShuffleBags = new Map<string, RuntimeMaterialShuffleBag>();
-  let lastVisualSlot: PetMode = initialState.mode;
+  let lastVisualSlot: PetVisualSlot = initialState.mode as PetVisualSlot;
   let lastDiagnosticSnapshot: PetRuntimeDiagnosticSnapshot;
   let activeClickFeedbackTimer: {
     mode: PetRuntimeClickFeedbackMode;
@@ -239,17 +249,30 @@ export function createPetRuntime({
     policy: performanceProfile.idleAnimation,
   });
 
+  function resolveCurrentVisualSlot(
+    mode: PetMode = state.mode,
+    fallback?: PetVisualSlot,
+  ): PetVisualSlot {
+    if (mode === "free-activity") {
+      return activeRuntimeActionGroup?.slot ??
+        (mode === state.mode ? lastVisualSlot : fallback ?? ("free-activity" as PetVisualSlot));
+    }
+    return fallback ?? (mode as PetVisualSlot);
+  }
+
   function resolveSnapshot(
-    slot: PetMode = state.mode,
+    slot: PetVisualSlot = resolveCurrentVisualSlot(),
   ): PetResolvedAppearanceSnapshot | null {
     const activeActionGroup = activeRuntimeActionGroup;
     const activeVisual = activeActionGroup?.resolvedVisual;
+    const matchesActiveAction = activeRuntimeActionToken === "free-activity"
+      ? activeActionGroup?.slot === slot && state.mode === "free-activity"
+      : activeActionGroup?.slot === slot && state.mode === slot;
 
     if (
       activeActionGroup &&
       activeVisual &&
-      activeActionGroup.slot === slot &&
-      state.mode === slot
+      matchesActiveAction
     ) {
       return {
         slot,
@@ -293,7 +316,7 @@ export function createPetRuntime({
   }
 
   function createDiagnosticSnapshot(
-    visualSlot: PetMode = lastVisualSlot,
+    visualSlot: PetVisualSlot = lastVisualSlot,
   ): PetRuntimeDiagnosticSnapshot {
     const snapshot = resolveSnapshot(visualSlot);
 
@@ -329,7 +352,7 @@ export function createPetRuntime({
     };
   }
 
-  function updateDiagnosticSnapshot(visualSlot: PetMode = lastVisualSlot): void {
+  function updateDiagnosticSnapshot(visualSlot: PetVisualSlot = lastVisualSlot): void {
     lastVisualSlot = visualSlot;
     lastDiagnosticSnapshot = createDiagnosticSnapshot(visualSlot);
   }
@@ -362,6 +385,12 @@ export function createPetRuntime({
   }
 
   function clearActiveRuntimeActionGroup(): void {
+    if (activeRuntimeActionGroup?.resolvedVisual) {
+      pendingTransitionSourceSnapshot = {
+        slot: activeRuntimeActionGroup.slot,
+        ...activeRuntimeActionGroup.resolvedVisual,
+      };
+    }
     activeRuntimeActionGroup = null;
     activeRuntimeActionToken = null;
     activeRuntimeActionGroupId = undefined;
@@ -483,6 +512,12 @@ export function createPetRuntime({
     actionGroup: PetRuntimeActionGroup | null,
     actionGroupId?: string,
   ): void {
+    if (activeRuntimeActionGroup?.resolvedVisual) {
+      pendingTransitionSourceSnapshot = {
+        slot: activeRuntimeActionGroup.slot,
+        ...activeRuntimeActionGroup.resolvedVisual,
+      };
+    }
     activeRuntimeActionToken = actionToken;
     activePresenceLeaseId = undefined;
     activeRuntimeActionGroup = selectRuntimeMaterialForActionGroup(actionGroup);
@@ -546,12 +581,12 @@ export function createPetRuntime({
         motionLifecycle.syncAppliedAction(renderedAppliedAction);
         renderer.render({
           mode: state.mode,
-          visualSlot: state.mode,
+          visualSlot: resolveCurrentVisualSlot(),
           animateFlip: false,
           from: state.mode,
           appliedAction: renderedAppliedAction,
         });
-        updateDiagnosticSnapshot(state.mode);
+        updateDiagnosticSnapshot(resolveCurrentVisualSlot());
         animationGeneration += 1;
         onAnimationProjectionChanged?.(createCurrentAnimationProjection());
         return;
@@ -569,12 +604,12 @@ export function createPetRuntime({
       motionLifecycle.syncAppliedAction(renderedAppliedAction);
       renderer.render({
         mode: state.mode,
-        visualSlot: state.mode,
+        visualSlot: resolveCurrentVisualSlot(),
         animateFlip: false,
         from: state.mode,
         appliedAction: renderedAppliedAction,
       });
-      updateDiagnosticSnapshot(state.mode);
+      updateDiagnosticSnapshot(resolveCurrentVisualSlot());
       animationGeneration += 1;
       onAnimationProjectionChanged?.(createCurrentAnimationProjection());
     },
@@ -589,6 +624,7 @@ export function createPetRuntime({
     getModeClass: (mode) => getPetModeClass({ mode }),
     resolveSnapshot,
     getCurrentMode: () => state.mode,
+    getCurrentVisualSlot: () => resolveCurrentVisualSlot(),
     resolveLivePlaybackMode: (appliedAction) =>
       appliedAction?.livePlaybackModeOverride ?? motionLifecycle.resolveLivePlaybackMode(),
     resolveDisabledLoopEffectPresets: () =>
@@ -614,6 +650,9 @@ export function createPetRuntime({
   }
 
   function applyTransitionPlan(plan: PetTransitionPlan): void {
+    const sourceVisualSlot = resolveCurrentVisualSlot(state.mode);
+    const sourceSnapshot = pendingTransitionSourceSnapshot ?? resolveSnapshot(sourceVisualSlot);
+    pendingTransitionSourceSnapshot = null;
     state = { mode: plan.to };
     if (plan.to === "idle") {
       clearActiveRuntimeActionGroup();
@@ -622,24 +661,28 @@ export function createPetRuntime({
       ? { ...plan.appliedAction, livePlaybackModeOverride: activePreviewPlaybackMode }
       : plan.appliedAction;
     motionLifecycle.syncAppliedAction(renderedAppliedAction);
+    const visualSlot = resolveCurrentVisualSlot(plan.to, plan.visualSlot);
     renderer.render({
       mode: state.mode,
-      visualSlot: plan.visualSlot,
+      visualSlot,
       animateFlip: plan.animateFlip,
       from: plan.from,
       appliedAction: renderedAppliedAction,
     });
-    updateDiagnosticSnapshot(plan.visualSlot);
+    updateDiagnosticSnapshot(visualSlot);
     animationGeneration += 1;
-    onAnimationProjectionChanged?.(createAnimationProjection(plan));
+    onAnimationProjectionChanged?.(createAnimationProjection(plan, visualSlot, sourceVisualSlot, sourceSnapshot));
     onModeChanged?.(state.mode);
   }
 
   function createAnimationProjection(
     plan: PetTransitionPlan,
+    visualSlot = resolveCurrentVisualSlot(plan.to, plan.visualSlot),
+    fromVisualSlot = resolveCurrentVisualSlot(plan.from),
+    sourceSnapshotOverride?: PetResolvedAppearanceSnapshot | null,
   ): PetRuntimeAnimationProjection {
-    const targetSnapshot = resolveSnapshot(plan.visualSlot);
-    const sourceSnapshot = resolveSnapshot(plan.from);
+    const targetSnapshot = resolveSnapshot(visualSlot);
+    const sourceSnapshot = sourceSnapshotOverride ?? resolveSnapshot(fromVisualSlot);
     const playbackMode = renderedAppliedAction?.livePlaybackModeOverride
       ?? motionLifecycle.resolveLivePlaybackMode();
     const effectPresets = renderedAppliedAction
@@ -656,8 +699,8 @@ export function createPetRuntime({
       ...(activeRuntimeActionGroupId
         ? { actionGroupId: activeRuntimeActionGroupId }
         : {}),
-      visualSlot: plan.visualSlot,
-      fromVisualSlot: plan.from,
+      visualSlot,
+      fromVisualSlot,
       frontSrc: sourceSnapshot?.src ?? targetSnapshot?.src ?? "",
       backSrc: targetSnapshot?.src ?? sourceSnapshot?.src ?? "",
       playbackMode,
@@ -672,17 +715,17 @@ export function createPetRuntime({
     return createAnimationProjection({
       from: state.mode,
       to: state.mode,
-      visualSlot: state.mode,
+      visualSlot: resolveCurrentVisualSlot(state.mode),
       animateFlip: false,
       returnTo: null,
       appliedAction: renderedAppliedAction,
     });
   }
 
-  function createSchedulerRestTargetCandidates(
+  function createSchedulerFreeActivityCandidates(
     groups: PetRuntimeFreeActivityActionGroups,
     scheduledTarget: PetRuntimeTriggerBindingTarget | null | undefined,
-  ): PetSchedulerRestTargetCandidate[] {
+  ): PetSchedulerFreeActivityCandidate[] {
     if (scheduledTarget === null) {
       return [];
     }
@@ -690,22 +733,19 @@ export function createPetRuntime({
     return groups
       .filter(
         (group) =>
-          isRestMode(group.slot) &&
+          !group.summary.selectedTemplateFailureReason &&
+          group.materialPool.enabledMaterials.length > 0 &&
           (scheduledTarget === undefined ||
             (scheduledTarget.poolActionGroupIds
               ? scheduledTarget.poolActionGroupIds.includes(group.id)
               : scheduledTarget.actionGroupId.length === 0 ||
                 group.id === scheduledTarget.actionGroupId)),
       )
-      .map((group) => ({
-        target: group.slot as PetRuntimeRestMode,
-        actionGroupId: group.id,
-      }));
+      .map((group) => ({ actionGroupId: group.id }));
   }
 
   function resolveFreeActivityActionGroup(
     actionGroupId: string | undefined,
-    target: PetRuntimeRestMode,
   ): PetRuntimeActionGroup | null {
     if (!actionGroupId) {
       return null;
@@ -713,7 +753,9 @@ export function createPetRuntime({
 
     return (
       freeActivityActionGroups.find(
-        (group) => group.id === actionGroupId && group.slot === target,
+        (group) => group.id === actionGroupId &&
+          !group.summary.selectedTemplateFailureReason &&
+          group.materialPool.enabledMaterials.length > 0,
       ) ?? null
     );
   }
@@ -723,49 +765,42 @@ export function createPetRuntime({
     actionToken: PetRuntimeAvailableActionGroupMode,
   ): PetRuntimeActionGroup | null {
     if (!actionGroupId) {
-      return (
-        actionGroups.find((group) => group.slot === actionToken) ?? null
-      );
+      return null;
     }
 
-    return (
-      actionGroups.find(
-        (group) => group.id === actionGroupId && group.slot === actionToken,
-      ) ?? null
-    );
+    if (actionToken === "free-activity") {
+      return resolveFreeActivityActionGroup(actionGroupId);
+    }
+    return actionGroups.find((group) => group.id === actionGroupId && group.slot === actionToken) ?? null;
   }
 
   function prepareFreeActivityTransition({
     actionGroupId,
-    target,
   }: {
     actionGroupId?: string;
-    target: PetRuntimeRestMode;
   }): void {
-    const actionGroup = resolveFreeActivityActionGroup(actionGroupId, target);
-    setActiveRuntimeActionGroup(target, actionGroup, actionGroupId);
+    const actionGroup = resolveFreeActivityActionGroup(actionGroupId);
+    setActiveRuntimeActionGroup("free-activity", actionGroup, actionGroupId);
   }
 
   const scheduler = createPetScheduler({
     getMode: () => orchestrator.getMode(),
-    getRestDurationOverrideMs: (mode) =>
-      activeRuntimeActionGroup?.slot === mode
-        ? activeRuntimeActionGroup.editable.durationMs
+    getFreeActivityDurationOverrideMs: (mode) =>
+      activeRuntimeActionToken === "free-activity"
+        ? activeRuntimeActionGroup?.editable.durationMs
         : restDurationOverrides[mode],
-    isEligibleForRest: () => isRestCycleEligible(),
+    isEligibleForFreeActivity: () => isRestCycleEligible(),
     onIntent(intent) {
-      if (intent.type === "request-enter-rest") {
+      if (intent.type === "request-enter-free-activity") {
         prepareFreeActivityTransition({
           actionGroupId: intent.actionGroupId,
-          target: intent.target,
         });
       }
 
       const plan = orchestrator.handleIntent(
-        intent.type === "request-enter-rest"
+        intent.type === "request-enter-free-activity"
           ? {
-              type: "scheduler-enter-rest",
-              target: intent.target,
+              type: "scheduler-enter-free-activity",
               appliedActionId: resolveActiveAppliedActionId(),
               completion:
                 triggerBindings["scheduler.free-activity"]?.completion?.target,
@@ -778,10 +813,10 @@ export function createPetRuntime({
     },
     random,
     schedulerConfig: initialSchedulerConfig,
-    restTargetCandidates:
+    freeActivityCandidates:
       initialFreeActivityActionGroups === undefined
         ? undefined
-        : createSchedulerRestTargetCandidates(
+        : createSchedulerFreeActivityCandidates(
             freeActivityActionGroups,
             triggerBindings["scheduler.free-activity"],
           ),
@@ -950,6 +985,34 @@ export function createPetRuntime({
     );
   }
 
+  function isActionCapabilityAvailable(capability: string): boolean {
+    return getAvailableActionCapabilities().includes(capability);
+  }
+
+  function getAvailableActionCapabilities(): readonly string[] {
+    // `free-activity` is a capability only while the route remains usable and
+    // the scheduler has at least one runnable group. It must never leak into
+    // action-group mode vocabulary or remain advertised after the pool is
+    // removed at runtime.
+    if (!availableActionCapabilities.has("free-activity")) {
+      return [...availableActionCapabilities];
+    }
+    const schedulerTarget = triggerBindings["scheduler.free-activity"];
+    const schedulerDiagnostic = capabilityDiagnostics.find(
+      (diagnostic) => diagnostic.token === "free-activity",
+    );
+    const routeAvailable = schedulerTarget !== null &&
+      schedulerDiagnostic !== undefined &&
+      schedulerDiagnostic.status !== "unavailable";
+    const runnableGroups = createSchedulerFreeActivityCandidates(
+      freeActivityActionGroups,
+      schedulerTarget,
+    );
+    return routeAvailable && runnableGroups.length > 0
+      ? [...availableActionCapabilities]
+      : [...availableActionCapabilities].filter((token) => token !== "free-activity");
+  }
+
   function createRuntimeTriggerBindings(
     bindings: PetRuntimeTriggerBindings | undefined,
   ): PetRuntimeTriggerBindings {
@@ -971,7 +1034,7 @@ export function createPetRuntime({
           },
       "scheduler.free-activity": bindings
         ? bindings["scheduler.free-activity"]
-        : { actionGroupId: "", actionToken: "rest-phone" },
+        : { actionGroupId: "", actionToken: "free-activity" },
       "ai.action.expression": bindings
         ? bindings["ai.action.expression"]
         : { actionGroupId: "expression", actionToken: "expression" },
@@ -1257,12 +1320,12 @@ export function createPetRuntime({
   motionLifecycle.syncAppliedAction(renderedAppliedAction);
   renderer.render({
     mode: state.mode,
-    visualSlot: state.mode,
+    visualSlot: resolveCurrentVisualSlot(),
     animateFlip: false,
     from: state.mode,
     appliedAction: renderedAppliedAction,
   });
-  updateDiagnosticSnapshot(state.mode);
+  updateDiagnosticSnapshot(resolveCurrentVisualSlot());
   animationGeneration += 1;
   onAnimationProjectionChanged?.(createCurrentAnimationProjection());
   onModeChanged?.(state.mode);
@@ -1328,9 +1391,10 @@ export function createPetRuntime({
         templateDefinitions = [...snapshot.templateDefinitions];
         orchestrator.updateTemplateDefinitions(templateDefinitions);
         availableActionGroupModes = createAvailableActionGroupModeSet(snapshot.availableActionGroupModes);
+        availableActionCapabilities = new Set(snapshot.availableActionCapabilities);
         dividerPercent = clampDividerPercent(snapshot.dividerPercent);
-        scheduler.updateRestTargetCandidates(
-          createSchedulerRestTargetCandidates(
+        scheduler.updateFreeActivityCandidates(
+          createSchedulerFreeActivityCandidates(
             freeActivityActionGroups,
             triggerBindings["scheduler.free-activity"],
           ),
@@ -1347,17 +1411,17 @@ export function createPetRuntime({
           clearActiveRuntimeActionGroup();
         }
         returnUnavailableCurrentModeToIdle();
-        scheduler.rescheduleActiveRestReturn();
+        scheduler.rescheduleActiveFreeActivityReturn();
         rescheduleActiveClickFeedbackReturn();
         motionLifecycle.syncAppliedAction(renderedAppliedAction);
         renderer.render({
           mode: state.mode,
-          visualSlot: state.mode,
+          visualSlot: resolveCurrentVisualSlot(),
           animateFlip: false,
           from: state.mode,
           appliedAction: renderedAppliedAction,
         });
-        updateDiagnosticSnapshot(state.mode);
+        updateDiagnosticSnapshot(resolveCurrentVisualSlot());
         animationGeneration += 1;
         onAnimationProjectionChanged?.(createCurrentAnimationProjection());
         return createAcceptedCommandResult();
@@ -1468,9 +1532,20 @@ export function createPetRuntime({
             ([, durationMs]) =>
               typeof durationMs === "number" && Number.isFinite(durationMs),
           ),
-        ) as PetRuntimeRestDurationOverrides;
-        scheduler.rescheduleActiveRestReturn();
+        ) as PetRuntimeFreeActivityDurationOverrides;
+        scheduler.rescheduleActiveFreeActivityReturn();
         return createAcceptedCommandResult();
+      }
+
+      if (command.type === "request-free-activity") {
+        const requested = scheduler.requestFreeActivity();
+        if (!requested) {
+          return createIgnoredCommandResult({ reason: "unavailable-action" });
+        }
+        return createAcceptedCommandResult({
+          actionToken: "free-activity",
+          actionGroupId: activeRuntimeActionGroupId,
+        });
       }
 
       if (command.type === "update-feedback-duration-overrides") {
@@ -1508,8 +1583,8 @@ export function createPetRuntime({
           triggerBindings["scheduler.free-activity"];
         triggerBindings = createRuntimeTriggerBindings(command.triggerBindings);
         const nextSchedulerTarget = triggerBindings["scheduler.free-activity"];
-        scheduler.updateRestTargetCandidates(
-          createSchedulerRestTargetCandidates(
+        scheduler.updateFreeActivityCandidates(
+          createSchedulerFreeActivityCandidates(
             freeActivityActionGroups,
             nextSchedulerTarget,
           ),
@@ -1559,31 +1634,33 @@ export function createPetRuntime({
 
         if (
           activePresenceLeaseId === undefined &&
-          isRestMode(state.mode) &&
+          isFreeActivityMode(state.mode) &&
           activeRuntimeActionGroup &&
           !freeActivityActionGroups.some(
             (group) =>
               group.id === activeRuntimeActionGroup?.id &&
-              group.slot === activeRuntimeActionGroup.slot,
+              group.summary.stateGroupId === "free-activity",
           )
         ) {
           clearActiveRuntimeActionGroup();
           clearedActiveFreeActivityActionGroup = true;
         }
 
-        const shouldReturnUnavailableRestMode =
+        const shouldReturnUnavailableFreeActivity =
           activePresenceLeaseId === undefined &&
-          isRestMode(state.mode) &&
-          !freeActivityActionGroups.some((group) => group.slot === state.mode);
+          isFreeActivityMode(state.mode) &&
+          (!activeRuntimeActionGroup || !freeActivityActionGroups.some((group) =>
+            group.id === activeRuntimeActionGroup?.id &&
+            group.summary.stateGroupId === "free-activity"));
 
-        scheduler.updateRestTargetCandidates(
-          createSchedulerRestTargetCandidates(
+        scheduler.updateFreeActivityCandidates(
+          createSchedulerFreeActivityCandidates(
             freeActivityActionGroups,
             triggerBindings["scheduler.free-activity"],
           ),
         );
 
-        if (shouldReturnUnavailableRestMode) {
+        if (shouldReturnUnavailableFreeActivity) {
           clearActiveRuntimeActionGroup();
           scheduler.interrupt();
           applyTransitionPlan(
@@ -1594,7 +1671,7 @@ export function createPetRuntime({
         }
 
         if (clearedActiveFreeActivityActionGroup) {
-          scheduler.rescheduleActiveRestReturn();
+          scheduler.rescheduleActiveFreeActivityReturn();
         }
 
         return createAcceptedCommandResult();
@@ -1608,11 +1685,19 @@ export function createPetRuntime({
         return createAcceptedCommandResult();
       }
 
+      if (command.type === "update-available-action-capabilities") {
+        availableActionCapabilities = new Set(command.availableActionCapabilities);
+        return createAcceptedCommandResult();
+      }
+
       if (command.type === "play-action-group") {
         const targetActionGroup = resolveRuntimeActionGroup(command.actionGroupId, command.actionToken);
+        const targetActionToken = targetActionGroup?.summary.stateGroupId === "free-activity"
+          ? "free-activity"
+          : command.actionToken;
         if (
-          !isActionGroupModeAvailable(command.actionToken)
-          || (hasActionGroupCatalog && command.actionGroupId !== undefined && !targetActionGroup)
+          !isActionGroupModeAvailable(targetActionToken)
+          || (hasActionGroupCatalog && !targetActionGroup)
           || targetActionGroup?.summary.selectedTemplateFailureReason
         ) {
           return createIgnoredCommandResult({
@@ -1626,7 +1711,7 @@ export function createPetRuntime({
         clearContextMenuPoseReturnTimeout();
         scheduler.interrupt();
         setActiveRuntimeActionGroup(
-          command.actionToken,
+          targetActionToken,
           targetActionGroup,
           command.actionGroupId,
         );
@@ -1635,14 +1720,14 @@ export function createPetRuntime({
         applyTransitionPlan(
           orchestrator.handleIntent({
             type: "play-action-group",
-            target: command.actionToken,
+            target: targetActionToken,
             appliedActionId: resolveActiveAppliedActionId(),
             completion: command.completion?.target,
           }),
         );
         if (activePresenceLeaseId !== undefined) {
           scheduleActionGroupReturn(PET_PRESENCE_LEASE_TIMEOUT_MS);
-        } else if (isTemporaryMode(command.actionToken)) {
+        } else if (isTemporaryMode(targetActionToken)) {
           scheduleActionGroupReturn(
             activeRuntimeActionGroup?.editable.durationMs,
           );
@@ -1686,12 +1771,12 @@ export function createPetRuntime({
         motionLifecycle.syncAppliedAction(renderedAppliedAction);
         renderer.render({
           mode: state.mode,
-          visualSlot: state.mode,
+          visualSlot: resolveCurrentVisualSlot(),
           animateFlip: false,
           from: state.mode,
           appliedAction: renderedAppliedAction,
         });
-        updateDiagnosticSnapshot(state.mode);
+        updateDiagnosticSnapshot(resolveCurrentVisualSlot());
         animationGeneration += 1;
         onAnimationProjectionChanged?.(createCurrentAnimationProjection());
         return createAcceptedCommandResult();
@@ -1706,12 +1791,14 @@ export function createPetRuntime({
     getDiagnosticSnapshot(): PetRuntimeDiagnosticSnapshot {
       return { ...lastDiagnosticSnapshot };
     },
+    getAvailableActionCapabilities,
+    isActionCapabilityAvailable,
     setPerformanceProfile(profile: PetPerformanceProfile): void {
       activePerformanceProfile = profile;
       idleAnimationDriver.setPolicy(profile.idleAnimation);
       renderer.render({
         mode: state.mode,
-        visualSlot: state.mode,
+        visualSlot: resolveCurrentVisualSlot(),
         animateFlip: false,
         from: state.mode,
         appliedAction: renderedAppliedAction,

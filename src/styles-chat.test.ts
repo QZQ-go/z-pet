@@ -144,6 +144,8 @@ describe('chat styles contract', () => {
     expectRuleContains('.pet-chat-messages', [
       /overflow:\s*auto;/,
       /scrollbar-width:\s*none;/,
+      /user-select:\s*text;/,
+      /-webkit-user-select:\s*text;/,
     ]);
     expectRuleContains('.pet-chat-messages::-webkit-scrollbar', [
       /width:\s*0;/,
@@ -259,7 +261,7 @@ describe('chat styles contract', () => {
     expectRuleContainsFrom(styles, '.pet-ui-search-input', [
       /min-height:\s*var\(--pet-ui-search-input-min-height,\s*38px\);/,
       /border-radius:\s*var\(--pet-ui-search-input-radius,\s*var\(--pet-ui-radius-control\)\);/,
-      /background:\s*var\(--pet-ui-search-input-bg,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*82%,\s*var\(--pet-ui-surface-soft\)\s*18%\)\);/,
+      /background:\s*var\(--pet-ui-search-input-bg,\s*var\(--pet-ui-field-bg\)\);/,
     ]);
     expectRuleContains(/}\s*\.pet-chat-history__search-summary/, [
       /padding:\s*0\s+2px;/,
@@ -304,6 +306,11 @@ describe('chat styles contract', () => {
       /top:\s*min\(var\(--pet-chat-history-menu-y,\s*0px\),\s*calc\(100vh\s*-\s*202px\)\);/,
       /z-index:\s*48;/,
     ]);
+    // 消息区右键菜单替换 WebView 原生菜单；定位由脚本按实测尺寸收敛，样式只保证固定层。
+    expectRuleContains('.pet-chat-text-menu', [
+      /position:\s*fixed;/,
+      /z-index:\s*48;/,
+    ]);
     expectNoRule('.pet-chat-history__menu-trigger');
     expectNoRule('.pet-chat-history__row-side');
     expectNoRule('.pet-chat-history__row-preview');
@@ -319,13 +326,32 @@ describe('chat styles contract', () => {
     expectNoRule('.pet-chat-suggestion');
     expectNoRule('.pet-chat-suggestion:hover');
     expectRuleContains('.pet-chat-message--user .pet-chat-message__bubble', [
-      /background:\s*color-mix\(in srgb, var\(--pet-ui-accent\) 10%, var\(--pet-ui-surface\)\);/,
+      /justify-self:\s*end;/,
+      /background:\s*color-mix\(in srgb, var\(--pet-ui-accent\) 14%, var\(--pet-ui-surface\)\);/,
       /color:\s*var\(--pet-ui-text\);/,
+      /border-bottom-right-radius:\s*4px;/,
+    ]);
+    expectRuleContains('.pet-chat-message--pet .pet-chat-message__bubble', [
+      /justify-self:\s*start;/,
+    ]);
+    expectRuleContains('.pet-chat-message--pet:not(.pet-chat-message--error) .pet-chat-message__bubble', [
+      /border-color:\s*var\(--pet-ui-border\);/,
+      /background:\s*var\(--pet-ui-surface\);/,
+      /border-bottom-left-radius:\s*4px;/,
+    ]);
+    expectRuleContains('.pet-chat-message--pet .pet-chat-message__bubble::after', [
+      /clip-path:\s*polygon\(100% 0, 100% 100%, 0 100%\);/,
+    ]);
+    expectRuleContains('.pet-chat-message--user .pet-chat-message__bubble::after', [
+      /clip-path:\s*polygon\(0 0, 0 100%, 100% 100%\);/,
     ]);
     expectRuleContains('.pet-chat-message__stack', [
       /display:\s*grid;/,
       /gap:\s*5px;/,
       /min-width:\s*0;/,
+    ]);
+    expectRuleContains('.pet-chat-message--editing .pet-chat-message__bubble', [
+      /justify-self:\s*stretch;/,
     ]);
     expectRuleContains('.pet-chat-message--error .pet-chat-message__bubble', [
       /border-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-danger\)\s*18%,\s*transparent\);/,
@@ -334,6 +360,8 @@ describe('chat styles contract', () => {
     expectRuleContains('.pet-chat-message__content', [
       /display:\s*grid;/,
       /gap:\s*6px;/,
+      /user-select:\s*text;/,
+      /-webkit-user-select:\s*text;/,
     ]);
     expectRuleContains('.pet-chat-message__content h1,\n.pet-chat-message__content h2,\n.pet-chat-message__content h3,\n.pet-chat-message__content h4,\n.pet-chat-message__content h5,\n.pet-chat-message__content h6', [
       /font-size:\s*1em;/,
@@ -456,6 +484,13 @@ describe('chat styles contract', () => {
     expectNoRule('.pet-chat-composer__mode');
     expectNoRule('.pet-chat-composer__mode-mark');
     expectNoRule('.pet-chat-composer__context');
+    // ZP-2026-0134：输入区不再常驻演示说明；上下文提示跟随用户轮次落在消息区。
+    expectNoRule('.pet-chat-composer__preview');
+    expectRuleContainsFrom(chatStyles, '.pet-chat-context-budget-slot', [
+      /align-self:\s*flex-end;/,
+      /max-width:\s*min\(680px,\s*88%\);/,
+    ]);
+    expectRuleOmitsFrom(chatStyles, '.pet-chat-context-budget__detail', [/position:\s*absolute;/]);
     expect(styles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);/);
     expect(styles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\s*{[\s\S]*?grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+minmax\(200px,\s*26vh\);/);
     expect(styles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-history\s*{[\s\S]*?width:\s*100%;[\s\S]*?max-height:\s*min\(292px,\s*36vh\);/);
@@ -528,7 +563,7 @@ describe('chat styles contract', () => {
       /padding:\s*8px\s+14px\s+16px;/,
       /border-left:\s*0;/,
       /border-top:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
-      /linear-gradient\(180deg,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+3\.5%,\s*transparent\),\s*transparent\s+22px\)/,
+      /background:\s*var\(--pet-ui-surface-media-stage\);/,
     ]);
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__floor', [
       /left:\s*var\(--pet-chat-companion-floor-x,\s*50%\);/,
@@ -621,7 +656,10 @@ describe('chat styles contract', () => {
     expectRuleContainsFrom(chatStyles, '.pet-chat-stage-adjustment', [
       /border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
       /background:\s*var\(--pet-ui-overlay-surface\);/,
-      /box-shadow:\s*var\(--pet-ui-shadow-card\);/,
+      /bottom:\s*20px;/,
+      /right:\s*20px;/,
+      /width:\s*min\(246px,\s*calc\(100vw - 40px\)\);/,
+      /box-shadow:\s*var\(--pet-ui-shadow-floating\);/,
       /color:\s*var\(--pet-ui-text\);/,
     ]);
     // 收尾收敛：页面不保留 raw 色值；代码块底 / 文案与 tooltip 阴影走中央语义 token。
@@ -645,23 +683,22 @@ describe('chat styles contract', () => {
     ]);
   });
 
-  it('derives the companion stage wash, floor and rail-stage chrome from canonical tokens (ZP-2026-0097.5 批次 D)', () => {
-    // companion stage 领域视觉保留：顶部 wash、底部 floor、rail-stage 边线与渐变
-    // 只把 raw 色换成 --pet-ui-* semantic / color-mix，light/dark 自动跟随。
+  it('derives the companion stage surface, floor and rail-stage chrome from canonical tokens (ZP-2026-0097.5 批次 D)', () => {
+    // companion stage 领域视觉保留：底部 floor、rail-stage 边线与舞台底
+    // 只把 raw 色换成 --pet-ui-* semantic / color-mix，light/dark 自动跟随；
+    // 2026-10-22 舞台底与素材舞台统一消费 --pet-ui-surface-media-stage。
     expectRuleContainsFrom(appShellStyles, '.pet-chat-companion-stage', [
-      /linear-gradient\(180deg,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+70%,\s*transparent\),\s*transparent\s+42%\)/,
-      /color-mix\(in srgb,\s*var\(--pet-ui-surface-soft\)\s+76%,\s*var\(--pet-ui-bg\)\)/,
+      /background:\s*var\(--pet-ui-surface-media-stage\);/,
     ]);
-    expectRuleContainsFrom(appShellStyles, '.pet-chat-companion-stage::before', [
-      /radial-gradient\(180px 130px at 58% 68%,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+58%,\s*transparent\),\s*transparent\s+68%\)/,
-      /linear-gradient\(90deg,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+3\.5%,\s*transparent\),\s*transparent\s+28%,\s*transparent\s+72%,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+2\.5%,\s*transparent\)\)/,
-    ]);
+    // 2026-10-22：舞台改用素材舞台白底后，顶部 wash 与侧边压暗垫层一并撤除。
+    expectNoRuleIn(appShellStyles, '.pet-chat-companion-stage::before');
+    expectNoRuleIn(appShellStyles, '.pet-chat-shell[data-chat-companion-presence-folded="true"] .pet-chat-companion-stage::before');
     expectRuleContainsFrom(appShellStyles, '.pet-chat-companion-stage__floor', [
       /radial-gradient\(ellipse at center,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+16%,\s*transparent\)\s+0%,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+8%,\s*transparent\)\s+42%,\s*transparent\s+72%\)/,
     ]);
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage', [
       /border-top:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
-      /linear-gradient\(180deg,\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s+3\.5%,\s*transparent\),\s*transparent\s+22px\)/,
+      /background:\s*var\(--pet-ui-surface-media-stage\);/,
     ]);
     // app-shell 不再携带 raw 色值（布局与 console/chat 外壳 alias 保持不变）。
     expect(appShellStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
@@ -679,7 +716,7 @@ describe('chat styles contract', () => {
 			/width:\s*max-content;/,
 		]);
     expectRuleContainsFrom(chatAssistantStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-history', [
-      /box-shadow:\s*var\(--pet-ui-shadow-soft\);/,
+      /box-shadow:\s*var\(--pet-ui-shadow-floating\);/,
     ]);
 
     expect(chatStoryStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
@@ -689,6 +726,9 @@ describe('chat styles contract', () => {
     ]);
     expectRuleContainsFrom(chatStoryStyles, '.pet-adventure__art-dialog::backdrop', [
       /background:\s*var\(--pet-ui-scrim-strong\);/,
+    ]);
+    expectRuleContainsFrom(chatStoryStyles, '.pet-adventure__art-dialog', [
+      /box-shadow:\s*none;/,
     ]);
 
     expect(windowChromeStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
@@ -703,7 +743,20 @@ describe('chat styles contract', () => {
     expect(petReplyBubbleStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
     expectRuleContainsFrom(petReplyBubbleStyles, '.pet-reply-bubble-host', [
       /background:color-mix\(in srgb,var\(--pet-ui-surface-raised\) 96%,var\(--pet-ui-accent\) 4%\);/,
-      /box-shadow:var\(--pet-ui-shadow-soft\);/,
+      /right:20px;/,
+      /bottom:20px;/,
+      /width:min\(340px,calc\(100vw - 40px\)\);/,
+      /box-shadow:var\(--pet-ui-shadow-floating\);/,
+    ]);
+  });
+
+  it('grows chat text fields without drawing a native resize grip', () => {
+    // composer 与消息编辑框都由 JS 自增高，CSS 不能再保留 resize，否则浏览器会在
+    // 输入区右下角画出缩放拖柄（2026-10-22 实机评审确认的视觉缺陷）。
+    expectRuleContainsFrom(chatStyles, '.pet-chat-message-editor textarea', [
+      /resize:\s*none;/,
+      /min-height:\s*72px;/,
+      /max-height:\s*min\(240px,\s*30vh\);/,
     ]);
   });
 });

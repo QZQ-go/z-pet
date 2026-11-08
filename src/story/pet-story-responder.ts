@@ -16,6 +16,8 @@ export type CreatePetStoryResponderInput = CreateDefaultPetChatAiResponderInput 
 export function createPetStoryResponder(input: CreatePetStoryResponderInput = {}) {
   return createDefaultPetChatAiResponder({
     ...input,
+    memoryClient: null,
+    memorySnapshot: undefined,
     suppressPersona: input.purpose === 'planner' || input.purpose === 'world' || input.suppressPersona,
     runTextStream: createStoryTextStreamRunner(input.runTextStream ?? createTauriAiTextStreamRunner()),
   });

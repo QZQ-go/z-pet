@@ -45,7 +45,12 @@ async function installGalleryUploads(
         throw new Error('Gallery image could not be installed');
       }
 
-      installedItems.push({ ...item, assetId: asset.assetId, src: asset.src });
+      installedItems.push({
+        ...item,
+        assetRef: { type: 'user', assetId: asset.assetId },
+        assetId: asset.assetId,
+        src: asset.src,
+      });
     }
   } catch (error) {
     for (const item of installedItems.reverse()) {

@@ -12,7 +12,7 @@ Children: -
 External-Issue: -
 Severity: 阻断 hatch qa / package；18/18 素材全部误判
 Depends-On: -
-Related: docs/tasks/doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md, docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md
+Related: docs/tasks/deferred/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md, docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md
 
 # Hatch 抠图产物被透明边界判定误判为贴边
 

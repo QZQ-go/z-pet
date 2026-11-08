@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { APP_TOOL_NAMES, APP_TOOL_CONTRACT_VERSION, APP_CAPABILITY, MAX_APP_TOOL_CALLS, MAX_SKILL_BODY_BYTES, appTools, validateAppToolArguments, validateAppToolResult, validateHatchInteractionProfile } from "./app-tools.mjs";
-import interactionFixture from "../../contracts/hatch-interaction-parity.v1.json" with { type: "json" };
+import interactionFixture from "../../contracts/hatch-interaction-parity.v2.json" with { type: "json" };
+import actionPlanFixture from "../../contracts/hatch-action-plan-parity.v1.json" with { type: "json" };
+import { validateHatchActionPlan } from "./hatch-action-plan.mjs";
+import authoringFixture from "../../contracts/authoring-readiness.v4.json" with { type: "json" };
 
 const HEX64 = "a".repeat(64);
 const skillLoadResult = (overrides = {}) => ({
@@ -9,7 +12,7 @@ const skillLoadResult = (overrides = {}) => ({
   body: "Guide text.\nThis grants no permissions.", bodyTruncated: false, ...overrides,
 });
 
-describe("hatch interaction cross-language fixture v1", () => {
+describe("hatch interaction cross-language fixture v2", () => {
   for (const entry of interactionFixture.cases) {
     it(entry.id, () => {
       const repeated = entry.repeatRelationship;
@@ -32,7 +35,8 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("suite_package_select", { path: "/Downloads/foo.zpet" })).toEqual({ path: "/Downloads/foo.zpet" });
     expect(validateAppToolArguments("suite_package_inspect", { requestId: "req-1" })).toEqual({ requestId: "req-1" });
     expect(validateAppToolArguments("suite_package_preview_install", { requestId: "req-1" })).toEqual({ requestId: "req-1" });
-    expect(validateAppToolArguments("suite_package_install", { requestId: "req-1", previewFingerprint: HEX64 })).toEqual({ requestId: "req-1", previewFingerprint: HEX64 });
+    expect(validateAppToolArguments("suite_package_install", { requestId: "req-1" })).toEqual({ requestId: "req-1" });
+    expect(validateAppToolArguments("suite_package_install", { path: "/Downloads/foo.zpet" })).toEqual({ path: "/Downloads/foo.zpet" });
     expect(validateAppToolArguments("suite_activate", { suiteId: "firefly" })).toEqual({ suiteId: "firefly" });
     expect(validateAppToolArguments("skills_list", {})).toEqual({});
     expect(validateAppToolArguments("skills_load", { skillId: "builtin/zpet-guide" })).toEqual({ skillId: "builtin/zpet-guide" });
@@ -44,10 +48,56 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("pet_hatch_start", { petName: "小宠", description: "温柔", style: "Q版", referencePath: "/tmp/ref.png" })).toMatchObject({ petName: "小宠" });
     expect(validateAppToolArguments("pet_hatch_start", {
       petName: "守夜人", referencePath: "/tmp/ref.png",
-      interactionProfile: { relationship: "高冷同事", upperBodyClick: "observe", lowerBodyClick: "none", freeActivity: ["rest-tiptoe"], forbiddenStates: ["shy"] },
+      actionPlan: {
+        format: "z-pet-action-plan", version: 1,
+        groups: [
+          { id: "idle-cat", behavior: { stateGroupId: "idle" }, visual: { slotRef: "idle", materials: [{ id: "idle-image", prompt: "自然静息" }] } },
+          { id: "grooming", behavior: { stateGroupId: "free-activity" }, visual: { slotRef: "free-activity", materials: [{ id: "grooming-image", prompt: "整理脸颊" }] } },
+        ],
+      },
+      interactionProfile: { relationship: "高冷同事", upperBodyClick: "observe", lowerBodyClick: "none", freeActivity: ["grooming"], forbiddenStates: ["shy"] },
     })).toMatchObject({ interactionProfile: { upperBodyClick: "observe" } });
     expect(validateAppToolArguments("pet_hatch_status", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
     expect(validateAppToolArguments("pet_hatch_prepare_install", { taskId: "hatch-abc123" })).toEqual({ taskId: "hatch-abc123" });
+    expect(validateAppToolArguments("authoring_check", {})).toEqual({});
+    expect(validateAppToolArguments("suite_package_status", { operationId: "op-1" })).toEqual({ operationId: "op-1" });
+    expect(validateAppToolArguments("skill_run", {
+      skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs",
+      inputs: ["authoring/inputs/attachment-1.png"],
+    })).toMatchObject({ inputs: ["authoring/inputs/attachment-1.png"] });
+    expect(validateAppToolArguments("authoring_attach_image", {
+      attachmentId: "attachment-1", storageRef: "chat/attachments/s1/attachment-1.png",
+    })).toEqual({ attachmentId: "attachment-1", storageRef: "chat/attachments/s1/attachment-1.png" });
+    expect(validateAppToolArguments("skill_run", {
+      skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs",
+    })).toEqual({ skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs" });
+    expect(validateAppToolArguments("skill_run", {
+      skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.py",
+      args: ["--input", "资料 图.json"], resources: ["assets"], runtime: "python", timeout: 300,
+    })).toMatchObject({ runtime: "python", timeout: 300 });
+  });
+
+  it("matches the shared hatch action plan parity fixture", () => {
+    for (const entry of actionPlanFixture.cases) {
+      let actual = null;
+      try { actual = validateHatchActionPlan(entry.input); } catch { /* invalid fixture case */ }
+      expect(actual, entry.id).toEqual(entry.expected);
+    }
+  });
+
+  it("accepts only free-activity ids declared by the action plan", () => {
+    const actionPlan = {
+      format: "z-pet-action-plan", version: 1,
+      groups: [
+        { id: "idle-cat", behavior: { stateGroupId: "idle" }, visual: { slotRef: "idle", materials: [{ id: "idle-image", prompt: "自然静息" }] } },
+        { id: "grooming", behavior: { stateGroupId: "free-activity" }, visual: { slotRef: "free-activity", materials: [{ id: "grooming-image", prompt: "四足猫整理脸颊" }] } },
+      ],
+    };
+    const request = { petName: "小宠", referencePath: "/tmp/ref.png", actionPlan, interactionProfile: { freeActivity: ["grooming"] } };
+    expect(validateAppToolArguments("pet_hatch_start", request).actionPlan.groups).toHaveLength(2);
+    expect(() => validateAppToolArguments("pet_hatch_start", {
+      ...request, interactionProfile: { freeActivity: ["unknown-group"] },
+    })).toThrow("invalid-arguments");
   });
 
   it.each([
@@ -55,7 +105,8 @@ describe("app tool arguments", () => {
     ["unknown field", "suite_list", { includeSecrets: true }],
     ["empty request id", "suite_package_inspect", { requestId: "" }],
     ["oversized request id", "suite_package_inspect", { requestId: "x".repeat(161) }],
-    ["bad fingerprint", "suite_package_install", { requestId: "req-1", previewFingerprint: "XYZ" }],
+    ["install with neither request nor path", "suite_package_install", {}],
+    ["install with empty path", "suite_package_install", { path: "  " }],
     ["empty path", "suite_package_select", { path: "  " }],
     ["nul in path", "suite_package_select", { path: "/tmp/\0.zpet" }],
     ["null args", "suite_list", null],
@@ -90,12 +141,27 @@ describe("app tool arguments", () => {
     ["hatch profile with overlong relationship", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { relationship: "长".repeat(201) } }],
     ["hatch profile with duplicated forbidden state", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { forbiddenStates: ["shy", "shy"] } }],
     ["hatch profile with empty forbidden states", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { forbiddenStates: [] } }],
-    ["hatch profile with unknown free activity", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { freeActivity: ["rest-dance"] } }],
+    ["hatch profile with unsafe free-activity group id", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { freeActivity: ["../dance"] } }],
     ["hatch profile with conflicting route and forbidden state", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: { lowerBodyClick: "shy", forbiddenStates: ["shy"] } }],
     ["hatch profile as array", "pet_hatch_start", { petName: "x", referencePath: "/tmp/a.png", interactionProfile: ["shy"] }],
     ["hatch status with non-hatch id", "pet_hatch_status", { taskId: "task-1" }],
     ["hatch status without id", "pet_hatch_status", {}],
     ["hatch prepare with bad id", "pet_hatch_prepare_install", { taskId: "hatch-XYZ" }],
+    ["authoring check with phase argument", "authoring_check", { phase: "skill" }],
+    ["skill run without revision", "skill_run", { skillId: "builtin/zpet-character-production", entrypoint: "scripts/build.mjs" }],
+    ["skill run with non-script entrypoint", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.exe" }],
+    ["skill run with absolute entrypoint", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "/tmp/build.mjs" }],
+    ["skill run with uppercase revision", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64.toUpperCase(), entrypoint: "scripts/build.mjs" }],
+    ["skill run with escaping resource", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", resources: ["../SKILL.md"] }],
+    ["skill run with unknown runtime", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", runtime: "deno" }],
+    ["skill run with oversized timeout", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", timeout: 601 }],
+    ["skill run with non-string args", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", args: [1] }],
+    ["install status without operation", "suite_package_status", {}],
+    ["install status with bad operation", "suite_package_status", { operationId: "op 1" }],
+    ["attach without storage ref", "authoring_attach_image", { attachmentId: "attachment-1" }],
+    ["attach with control chars", "authoring_attach_image", { attachmentId: "attachment-1", storageRef: "chat/attachments/s1/a\u0000.png" }],
+    ["skill run with escaping input", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", inputs: ["authoring/inputs/../x.png"] }],
+    ["skill run with foreign input", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", inputs: ["assets/x.png"] }],
   ])("rejects %s", (_label, name, value) => {
     expect(() => validateAppToolArguments(name, value)).toThrow("invalid-arguments");
   });
@@ -112,15 +178,23 @@ describe("app tool results", () => {
       ok: true, code: "ok", requestId: "req-1", suiteId: "imported-1", suiteName: "Firefly", assetCount: 3, routeCount: 2,
       personaImported: false, knowledgeSkillImported: false, interactionOrigin: "hatch-profile",
       interactionRoutes: [{ token: "pet-click.body", actionGroupId: null }],
-      risks: ["new-suite"], previewFingerprint: HEX64,
-    })).toMatchObject({ previewFingerprint: HEX64 });
+      risks: ["new-suite"],
+    })).toMatchObject({ suiteId: "imported-1" });
+    expect(validateAppToolResult("suite_package_install", {
+      ok: true, code: "ok", operationId: "op-1", requestId: "req-1", status: "committed",
+      suiteId: "imported-1", suiteName: "Firefly", assetCount: 3,
+    })).toMatchObject({ status: "committed" });
+    expect(validateAppToolResult("suite_package_install", {
+      ok: true, code: "ok", operationId: "op-1", requestId: null, status: "pending",
+      suiteId: null, suiteName: null, assetCount: null,
+    })).toMatchObject({ status: "pending" });
     expect(validateAppToolResult("suite_package_inspect", {
       ok: true, code: "ok", requestId: "req-1", packageName: "Firefly", packageId: "sha256-abc", author: "Z-Pet Hatch", version: null,
       assetCount: 17, routeCount: 14, personaSummary: null, interactionOrigin: "hatch-default", interactionRoutes: [], warnings: [],
     })).toMatchObject({ assetCount: 17 });
     expect(validateAppToolResult("skills_list", {
       ok: true, code: "ok", externalDiscovery: false,
-      skills: [{ skillId: "builtin/hatch-pet", name: "hatch-pet", description: "Hatch.", sourceKind: "builtin", diagnostic: "ready", hasScripts: false }],
+      skills: [{ skillId: "builtin/zpet-character-production", name: "zpet-character-production", description: "Hatch.", sourceKind: "builtin", diagnostic: "ready", hasScripts: false }],
       sources: [{ sourceId: "builtin", label: "builtin", kind: "builtin", path: "", enabled: true, state: "ready" }],
     })).toMatchObject({ externalDiscovery: false });
     expect(validateAppToolResult("skills_load", skillLoadResult())).toMatchObject({ skillId: "builtin/zpet-guide", bodyTruncated: false });
@@ -140,6 +214,101 @@ describe("app tool results", () => {
     expect(validateAppToolResult("pet_hatch_prepare_install", {
       ok: true, code: "ok", requestId: "req-1", sourceKind: "zpet", payloadBytes: 4096, payloadSha256: HEX64,
     })).toMatchObject({ requestId: "req-1" });
+  });
+
+  describe("authoring readiness shared fixture v1", () => {
+    it("accepts the contract example result", () => {
+      expect(validateAppToolResult("authoring_check", authoringFixture.resultExample))
+        .toMatchObject({ readinessVersion: authoringFixture.version });
+    });
+
+    it.each(authoringFixture.invalidResults.map((entry) => [entry.id, entry.result]))
+      ("rejects %s", (_id, result) => {
+        expect(() => validateAppToolResult("authoring_check", result)).toThrow("invalid-tool-result");
+      });
+
+    it("keeps the phase order frozen with the contract", () => {
+      expect(authoringFixture.resultExample.phases.map((phase) => phase.phase))
+        .toEqual(authoringFixture.phases.map((phase) => phase.phase));
+    });
+  });
+
+  describe("authoring attachment results", () => {
+    const attached = (overrides = {}) => ({
+      ok: true, code: "ok", attachmentId: "attachment-1",
+      artifactPath: "authoring/inputs/attachment-1.png", sha256: "a".repeat(64), bytes: 1024, mediaType: "image/png",
+      ...overrides,
+    });
+
+    it("accepts a bounded image artifact", () => {
+      expect(validateAppToolResult("authoring_attach_image", attached())).toMatchObject({ attachmentId: "attachment-1" });
+    });
+
+    it.each([
+      ["escaping artifact path", attached({ artifactPath: "authoring/inputs/../secret.png" })],
+      ["absolute artifact path", attached({ artifactPath: "/tmp/attachment-1.png" })],
+      ["unknown media type", attached({ mediaType: "image/gif" })],
+      ["empty bytes", attached({ bytes: 0 })],
+      ["short digest", attached({ sha256: "abc" })],
+      ["base64 payload field", attached({ data: "iVBORw0KGgo=" })],
+    ])("rejects %s", (_label, value) => {
+      expect(() => validateAppToolResult("authoring_attach_image", value)).toThrow("invalid-tool-result");
+    });
+  });
+
+  describe("install job status results", () => {
+    const statusResult = (overrides = {}) => ({
+      ok: true, code: "ok", operationId: "op-1", status: "pending-family",
+      suiteId: null, suiteName: null, assetCount: null, errorCode: null, updatedAt: 1_760_000_000_000,
+      ...overrides,
+    });
+
+    it("accepts committed, pending-family and failed jobs", () => {
+      expect(validateAppToolResult("suite_package_status", statusResult({ status: "queued" }))).toMatchObject({ status: "queued" });
+      expect(validateAppToolResult("suite_package_status", statusResult({
+        status: "committed", suiteId: "suite-1", suiteName: "小宠", assetCount: 3,
+      }))).toMatchObject({ suiteId: "suite-1" });
+      expect(validateAppToolResult("suite_package_status", statusResult({ status: "failed", errorCode: "invalid-manifest" })))
+        .toMatchObject({ errorCode: "invalid-manifest" });
+    });
+
+    it.each([
+      ["unknown status", statusResult({ status: "installed" })],
+      ["committed without suite facts", statusResult({ status: "committed" })],
+      ["pending with suite facts", statusResult({ status: "queued", suiteId: "suite-1", suiteName: "x", assetCount: 1 })],
+      ["payload path field", statusResult({ status: "queued", payloadPath: "/tmp/payload.zpet" })],
+      ["bad error code charset", statusResult({ status: "failed", errorCode: "Invalid_Manifest" })],
+    ])("rejects %s", (_label, value) => {
+      expect(() => validateAppToolResult("suite_package_status", value)).toThrow("invalid-tool-result");
+    });
+  });
+
+  describe("skill run results", () => {
+    const skillRunResult = (overrides = {}) => ({
+      ok: true, code: "ok", skillId: "builtin/zpet-character-production", revision: HEX64,
+      runtime: "node", entrypoint: "scripts/build.mjs", runDirectory: "authoring/zpet-character-production-aaaaaaaa/1",
+      exitCode: 0, durationMs: 1200, content: "built 产物.png\n", truncated: false, resourceCount: 2,
+      ...overrides,
+    });
+
+    it("accepts completed runs and keeps failures two-key", () => {
+      expect(validateAppToolResult("skill_run", skillRunResult())).toMatchObject({ exitCode: 0 });
+      expect(validateAppToolResult("skill_run", skillRunResult({ exitCode: null }))).toMatchObject({ exitCode: null });
+      expect(validateAppToolResult("skill_run", { ok: false, code: "managed-python-missing" }))
+        .toEqual({ ok: false, code: "managed-python-missing" });
+    });
+
+    it.each([
+      ["extra field", skillRunResult({ outputPath: "/tmp/x" })],
+      ["system run directory", skillRunResult({ runDirectory: "/tmp/run" })],
+      ["bad runtime", skillRunResult({ runtime: "deno" })],
+      ["bad revision", skillRunResult({ revision: "zz" })],
+      ["out of range exit code", skillRunResult({ exitCode: 300 })],
+      ["non-integer duration", skillRunResult({ durationMs: "1200" })],
+      ["control characters in content", skillRunResult({ content: "out\u0007" })],
+    ])("rejects %s", (_label, value) => {
+      expect(() => validateAppToolResult("skill_run", value)).toThrow("invalid-tool-result");
+    });
   });
 
   it.each([
@@ -171,7 +340,9 @@ describe("app tool results", () => {
     ["hatch start with non-hatch task id", "pet_hatch_start", { ok: true, code: "ok", taskId: "task-1", status: "queued", phase: "prepare", petName: "x" }],
     ["hatch status with thin task", "pet_hatch_status", { ok: true, code: "ok", task: { taskId: "hatch-a" } }],
     ["hatch status with bad interaction origin", "pet_hatch_status", { ok: true, code: "ok", task: { taskId: "hatch-a", status: "running", phase: "qa", interaction: { origin: "user-profile" } } }],
-    ["preview without interaction fields", "suite_package_preview_install", { ok: true, code: "ok", requestId: "req-1", suiteId: "imported-1", suiteName: "Firefly", assetCount: 3, routeCount: 2, personaImported: false, knowledgeSkillImported: false, risks: [], previewFingerprint: HEX64 }],
+    ["preview without interaction fields", "suite_package_preview_install", { ok: true, code: "ok", requestId: "req-1", suiteId: "imported-1", suiteName: "Firefly", assetCount: 3, routeCount: 2, personaImported: false, knowledgeSkillImported: false, risks: [] }],
+    ["committed install without suite", "suite_package_install", { ok: true, code: "ok", operationId: "op-1", requestId: "req-1", status: "committed", suiteId: null, suiteName: null, assetCount: null }],
+    ["pending install with suite", "suite_package_install", { ok: true, code: "ok", operationId: "op-1", requestId: "req-1", status: "pending", suiteId: "imported-1", suiteName: "Firefly", assetCount: 3 }],
     ["inspect with bad interaction route entry", "suite_package_inspect", { ok: true, code: "ok", requestId: "req-1", packageName: null, packageId: "sha256-abc", author: null, version: null, assetCount: 1, routeCount: 1, personaSummary: null, interactionOrigin: null, interactionRoutes: [{ token: "pet-click.head" }], warnings: [] }],
     ["hatch prepare with wrong kind", "pet_hatch_prepare_install", { ok: true, code: "ok", requestId: "r", sourceKind: "zip", payloadBytes: 1, payloadSha256: HEX64 }],
   ])("rejects %s", (_label, name, value) => {
@@ -189,9 +360,64 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(5);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(9);
     expect(APP_CAPABILITY).toContain("proactively call skills_list and skills_load");
     expect(APP_CAPABILITY).toContain("skills_read_reference");
     expect(APP_CAPABILITY).toContain("a $name token is optional");
+    expect(APP_CAPABILITY).toContain("authoring_check");
+    expect(APP_CAPABILITY).toContain("pinned v2 assembler and canonical validator");
+  });
+});
+
+
+describe("suite-bound memory tool", () => {
+  const success = (content = "") => ({ ok: true, code: "ok", content, revision: 3, used: Array.from(content).length, limit: 4000 });
+  it("accepts exactly the fields for each operation and preserves Markdown", () => {
+    for (const args of [
+      { operation: "read" },
+      { operation: "add", expectedRevision: 0, content: "# 偏好\n\n- 喝茶 🫖" },
+      { operation: "patch", expectedRevision: 3, target: "喝茶", content: "喝水" },
+      { operation: "patch", expectedRevision: 3, target: "喝茶", content: "" },
+      { operation: "remove", expectedRevision: 3, target: "喝茶" },
+    ]) expect(validateAppToolArguments("memory", args)).toEqual(args);
+    expect(validateAppToolResult("memory", success("中文👩‍💻\n\n- 偏好"))).toMatchObject({ revision: 3, used: 11 });
+    expect(validateAppToolResult("memory", success("🫖".repeat(4000))).used).toBe(4000);
+  });
+  it.each([
+    { operation: "replace", expectedRevision: 1, content: "x" },
+    { operation: "undo", expectedRevision: 1 },
+    { operation: "read", suiteId: "other" },
+    { operation: "read", path: "MEMORY.md" },
+    { operation: "read", expectedRevision: 1 },
+    { operation: "read", content: "x" },
+    { operation: "add", content: "x" },
+    { operation: "add", expectedRevision: -1, content: "x" },
+    { operation: "add", expectedRevision: 0.5, content: "x" },
+    { operation: "add", expectedRevision: 0, content: "  " },
+    { operation: "add", expectedRevision: 0, content: "x", target: "x" },
+    { operation: "add", expectedRevision: 0, content: "🫖".repeat(4001) },
+    { operation: "add", expectedRevision: 0, content: "\ud800" },
+    { operation: "patch", expectedRevision: 0, target: " ", content: "x" },
+    { operation: "remove", expectedRevision: 0, target: "x", content: "x" },
+    { operation: "remove", expectedRevision: 0, target: "" },
+  ])("rejects unsupported or ambiguous memory shape %#", (args) => {
+    expect(() => validateAppToolArguments("memory", args)).toThrow("invalid-arguments");
+  });
+  it("rejects malformed snapshots and does not accept undo/private metadata", () => {
+    for (const result of [
+      { ...success(), suiteId: "other" }, { ...success(), canUndo: true },
+      { ...success("🫖"), used: 2 }, { ...success(), limit: 600 },
+      { ...success(), revision: -1 }, { ...success(), content: "\ud800", used: 1 },
+      success("x".repeat(4001)), { ok: false, code: "memory-conflict", content: "private" },
+    ]) expect(() => validateAppToolResult("memory", result)).toThrow("invalid-tool-result");
+  });
+  it("shares app tool budgets/executor in text and image rounds", async () => {
+    const calls = [];
+    const tool = appTools(async (name, args) => { calls.push({ name, args }); return success(); }).find((tool) => tool.name === "memory");
+    expect(tool.executionMode).toBe("sequential");
+    expect(tool.replay).toBe("never");
+    await tool.execute("call-1", { operation: "read" });
+    expect(calls).toEqual([{ name: "memory", args: { operation: "read" } }]);
+    expect(APP_CAPABILITY).toContain("not chat messages, the last undo copy or existing backups");
   });
 });

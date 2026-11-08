@@ -18,7 +18,7 @@ export interface ConsoleWorkspaceHeaderMenuAction extends ConsoleWorkspaceHeader
 
 export interface ConsoleFloatingAction {
 	label: string;
-	title?: string;
+	title?: string | null;
 	attributes?: Record<string, string | null | undefined>;
 	as?: "button" | "label";
 	childrenMarkup?: string;
@@ -90,7 +90,7 @@ export function renderConsoleWorkspaceHeaderAction({
 
 export function renderConsoleFloatingAction({
 	label,
-	title = label,
+	title,
 	attributes,
 	as = "button",
 	childrenMarkup = "",
@@ -102,7 +102,10 @@ export function renderConsoleFloatingAction({
 	]
 		.filter(Boolean)
 		.join(" ");
-	const commonAttributes = `class="${className}" aria-label="${escapeHtml(label)}" title="${escapeHtml(title)}"${renderAttributes(attributes)}`;
+	const titleAttribute = title === null
+		? ""
+		: ` title="${escapeHtml(title ?? label)}"`;
+	const commonAttributes = `class="${className}" aria-label="${escapeHtml(label)}"${titleAttribute}${renderAttributes(attributes)}`;
 
 	if (as === "label") {
 		return `<label ${commonAttributes}>${renderPlusIcon()}${childrenMarkup}</label>`;

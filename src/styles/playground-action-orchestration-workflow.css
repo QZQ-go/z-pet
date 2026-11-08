@@ -53,6 +53,17 @@
 	box-shadow: none;
 }
 
+/* 默认审阅框架里 demo 上方还有导航区（≤1120px 时折成顶部横条），视口相对高度
+   会把底部锚定的画布工具顶出首屏；蓝图工作区自己承担内部滚动，直接填满 stage。 */
+.pet-playground-stage:has(> .pet-action-workflow) {
+	grid-template-rows: minmax(0, 1fr);
+}
+
+.pet-playground-stage > .pet-action-workflow {
+	align-self: stretch;
+	min-height: 0;
+}
+
 .pet-action-workflow__sidebar,
 .pet-action-workflow__main,
 .pet-action-workflow__state-nav,
@@ -101,6 +112,43 @@
 	color: var(--pet-ui-text);
 	font-family: var(--pet-ui-font-display);
 	letter-spacing: 0;
+}
+
+.pet-action-workflow__action-display-editor {
+	display: grid;
+	gap: 8px;
+}
+
+.pet-action-workflow__action-display-editor > summary {
+	cursor: pointer;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--pet-ui-text-muted);
+}
+
+.pet-action-workflow__display-field {
+	display: grid;
+	gap: 4px;
+	font-size: 12px;
+	color: var(--pet-ui-text-muted);
+}
+
+.pet-action-workflow__display-field input,
+.pet-action-workflow__display-field textarea {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 7px 8px;
+	border: 1px solid var(--pet-ui-border);
+	border-radius: 6px;
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text);
+	font: inherit;
+}
+
+.pet-action-workflow__display-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 6px;
 }
 
 .pet-action-workflow__inspector-actions {
@@ -168,7 +216,7 @@
 	overflow: hidden;
 	border: 1px solid var(--pet-action-workflow-hairline);
 	border-radius: 8px;
-	background: var(--pet-ui-bg);
+	background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-action-workflow__runtime-stage img {
@@ -480,36 +528,6 @@
 	background: #f0f1ee;
 }
 
-.pet-action-workflow__canvas-toolbar {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	min-height: 42px;
-	padding: 7px 10px;
-	border-bottom: 1px solid var(--pet-action-workflow-hairline);
-	background: color-mix(in srgb, var(--pet-ui-surface) 86%, transparent);
-}
-
-.pet-action-workflow__canvas-toolbar > span {
-	display: flex;
-	align-items: baseline;
-	gap: 6px;
-	min-width: 0;
-}
-
-.pet-action-workflow__canvas-toolbar-context {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	min-width: 0;
-}
-
-.pet-action-workflow__canvas-toolbar b {
-	font-size: 12px;
-	font-weight: 600;
-}
-
 .pet-action-workflow__canvas-tools {
 	display: inline-flex;
 	align-items: center;
@@ -609,6 +627,23 @@
 	pointer-events: stroke;
 }
 
+.pet-action-workflow__edge-context-menu {
+	position: absolute;
+	min-width: 188px;
+	z-index: 12;
+}
+
+.pet-action-workflow__edge-context-menu-label {
+	max-width: 240px;
+	padding: 5px 9px 4px;
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	line-height: 1.3;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
 .pet-action-workflow__graph-edge:has(+ .pet-action-workflow__graph-edge-hit:hover) {
 	stroke: var(--pet-ui-accent);
 	stroke-width: 2.5;
@@ -644,19 +679,6 @@
 
 .pet-action-workflow__graph-chain {
 	display: contents;
-}
-
-.pet-action-workflow__unbound-triggers {
-	position: relative;
-	z-index: 1;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px;
-	margin-bottom: 12px;
-	font-size: 12px;
-	color: var(--pet-ui-text-muted);
-	background: var(--pet-ui-bg);
 }
 
 .pet-action-workflow__disconnected-label {
@@ -771,7 +793,7 @@
 	overflow: hidden;
 	border: 1px solid var(--pet-action-workflow-hairline);
 	border-radius: 8px;
-	background: var(--pet-ui-bg);
+	background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-action-workflow__hub-stage img {
@@ -954,13 +976,13 @@ button.pet-action-workflow__node:focus-visible {
 	border-radius: 8px;
 	object-fit: contain;
 	object-position: center bottom;
-	background: var(--pet-ui-bg);
+	background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-action-workflow__node--action .pet-action-workflow__node-cover--empty {
 	display: block;
 	border-style: dashed;
-	background: var(--pet-ui-surface-soft);
+	background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-action-workflow__preview-empty {
@@ -990,14 +1012,20 @@ button.pet-action-workflow__node:focus-visible {
 	position: relative;
 	display: grid;
 	place-items: center;
-	width: 42px;
-	height: 42px;
-	padding: 2px;
+	box-sizing: border-box;
+	width: 100%;
+	height: auto;
+	aspect-ratio: 1 / 1;
+	padding: 4px;
 	border: 1px solid var(--pet-ui-border);
 	border-radius: 6px;
-	background: var(--pet-ui-bg);
+	background: var(--pet-ui-surface-media-stage);
 	cursor: pointer;
 	overflow: hidden;
+}
+
+.pet-action-workflow__material-thumb:disabled {
+	cursor: default;
 }
 
 .pet-action-workflow__material-thumb:hover,
@@ -1008,26 +1036,45 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 .pet-action-workflow__material-thumb img {
+	display: block;
 	width: 100%;
 	height: 100%;
 	border: 0;
 	border-radius: 4px;
 	object-fit: contain;
+	object-position: center;
 }
 
-.pet-action-workflow__material-thumb.is-disabled {
+.pet-action-workflow__material-thumb.is-disabled img {
 	opacity: .45;
 }
 
-.pet-action-workflow__material-thumb small {
+.pet-action-workflow__material-missing {
+	color: var(--pet-ui-text-subtle);
+	font-size: 11px;
+	line-height: 1.2;
+}
+
+.pet-action-workflow__material-badge {
 	position: absolute;
-	right: 2px;
-	bottom: 2px;
-	padding: 1px 3px;
+	z-index: 1;
+	padding: 2px 4px;
 	border-radius: 3px;
 	background: color-mix(in srgb, #20201d 72%, transparent);
 	color: #fff;
 	font-size: 8px;
+	line-height: 1.2;
+	pointer-events: none;
+}
+
+.pet-action-workflow__material-badge--cover {
+	right: 3px;
+	bottom: 3px;
+}
+
+.pet-action-workflow__material-badge--disabled {
+	top: 3px;
+	left: 3px;
 }
 
 .pet-action-workflow__section-heading {
@@ -1043,8 +1090,12 @@ button.pet-action-workflow__node:focus-visible {
 	font-size: 11px;
 }
 
-.pet-action-workflow__material-row {
-	gap: 8px;
+.pet-action-workflow__material-item {
+	min-width: 0;
+}
+
+.pet-action-workflow__material-empty {
+	grid-column: 1 / -1;
 }
 
 .pet-action-workflow__material-preview[hidden] {
@@ -1134,7 +1185,7 @@ button.pet-action-workflow__node:focus-visible {
 	overflow: hidden;
 	border: 1px solid var(--pet-action-workflow-hairline);
 	border-radius: 10px;
-	background: var(--pet-ui-bg);
+	background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-action-workflow__preview-stage img {
@@ -1159,15 +1210,39 @@ button.pet-action-workflow__node:focus-visible {
 	color: var(--pet-ui-text-muted);
 }
 
-.pet-action-workflow__blueprint-action-inspector {
-	gap: 8px;
+/* Inspector 层级（ZP-2026-0XXX）：标题下 chips 只承担触发识别，动作信息整体
+   沉到底部 disclosure；模板与停留时长已由可编辑的行为参数承接，不在这里重复。 */
+.pet-action-workflow__inspector-triggers {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 6px 0 0;
+	padding: 0;
+	list-style: none;
 }
 
-.pet-action-workflow__blueprint-action-inspector .pet-action-workflow__section-heading {
+.pet-action-workflow__inspector-triggers li {
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
+	min-width: 0;
+}
+
+.pet-action-workflow__blueprint-action-inspector {
+	margin-top: 2px;
+	padding-top: 8px;
+	border-top: 1px solid var(--pet-action-workflow-hairline);
+	--pet-ui-disclosure-border: transparent;
+	--pet-ui-disclosure-bg: transparent;
+	--pet-ui-disclosure-summary-min-height: 30px;
+	--pet-ui-disclosure-summary-padding: 0 2px;
+	--pet-ui-disclosure-summary-font-size: 12px;
+}
+
+.pet-action-workflow__blueprint-action-inspector .pet-ui-disclosure__summary {
+	color: var(--pet-ui-text-muted);
+}
+
+.pet-action-workflow__blueprint-action-inspector .pet-action-workflow__summary-rows {
+	margin-top: 4px;
 }
 
 .pet-action-workflow__inspector-repair {
@@ -1189,26 +1264,22 @@ button.pet-action-workflow__node:focus-visible {
 	font-size: 11px;
 }
 
-.pet-action-workflow__inspector-technical {
-	font-size: 11px;
-}
-
-.pet-action-workflow__inspector-technical summary {
-	color: var(--pet-ui-text-muted);
-	cursor: pointer;
-}
-
 .pet-action-workflow__summary-rows,
 .pet-action-workflow__material-list {
-	display: flex;
-	flex-direction: column;
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
+.pet-action-workflow__summary-rows {
+	display: flex;
+	flex-direction: column;
+}
+
 .pet-action-workflow__material-list {
-	gap: 2px;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 8px;
 }
 
 @media (max-width: 960px) {
@@ -1321,48 +1392,8 @@ button.pet-action-workflow__node:focus-visible {
 	font-weight: 600;
 }
 
-.pet-action-workflow__state-picker .pet-ui-select {
-	min-height: 24px;
-	padding: 0 28px 0 8px;
-	border-radius: 6px;
-	background-color: color-mix(in srgb, var(--pet-ui-surface-soft) 72%, white 28%);
-	font-size: 12px;
-}
-
 .pet-action-workflow__state-rule {
 	display: none;
-}
-
-/* Standalone frame: the tab bar moves into the shell titlebar slot. */
-.pet-playground-titlebar__slot .pet-action-workflow__sidebar {
-	flex: 1 1 auto;
-	align-items: center;
-	gap: 10px;
-	min-height: 0;
-	padding: 0 12px 0 10px;
-	border: 0;
-	background: transparent;
-}
-
-.pet-playground-titlebar__slot .pet-action-workflow__state-nav {
-	flex: 0 1 auto;
-	gap: 6px;
-	padding: 0;
-}
-
-.pet-playground-titlebar__slot .pet-action-workflow__canvas-toolbar-context {
-	gap: 6px;
-}
-
-.pet-playground-titlebar__slot .pet-action-workflow__state-picker-label {
-	color: var(--pet-ui-text-subtle);
-	font-size: 10px;
-}
-
-.pet-playground-titlebar__slot .pet-action-workflow__state-picker .pet-ui-select {
-	min-height: 28px;
-	padding-left: 8px;
-	font-size: 12px;
 }
 
 .pet-action-workflow__main {
@@ -1401,15 +1432,6 @@ button.pet-action-workflow__node:focus-visible {
 	border-radius: 6px;
 	background: #f2f3f0;
 }
-
-.pet-action-workflow__canvas-toolbar {
-	min-height: 24px;
-	padding: 3px 8px;
-	background: rgba(255, 255, 255, 0.72);
-}
-
-.pet-action-workflow__canvas-toolbar b { font-size: 11px; }
-.pet-action-workflow__canvas-toolbar small { font-size: 10px; }
 
 .pet-action-workflow__graph-viewport {
 	min-height: 0;
@@ -1472,15 +1494,37 @@ button.pet-action-workflow__node:focus-visible {
 	font-size: 12px;
 }
 
-.pet-action-workflow__inspector .pet-ui-select,
 .pet-action-workflow__inspector .pet-ui-text-input {
 	min-height: 30px;
 	padding: 0 10px;
 }
 
-.pet-action-workflow__inspector .pet-ui-select {
-	padding-right: 26px;
-	background-position: calc(100% - 15px) 50%, calc(100% - 9px) 50%;
+/* Inspector 选择器（ZP-2026-0108 Wave C）：原生 select 是隐藏代理
+   （pet-ui-native-select-proxy），可视控件为共享 pet-ui-select-menu--compact。
+   沿用原 30px / 10px / 12px 几何密度，只覆盖共享变量；trigger 底色与 hover
+   由共享基线承接（ZP-2026-0133），不做任何 background 覆盖。 */
+.pet-action-workflow__inspector .pet-ui-select-menu {
+	--pet-ui-select-menu-trigger-height: 30px;
+	--pet-ui-select-menu-trigger-x-padding: 10px;
+	--pet-ui-select-menu-font-size: 12px;
+}
+
+.pet-action-workflow__select-field {
+	position: relative;
+	min-width: 0;
+}
+
+.pet-action-workflow__select-menu .pet-ui-select-menu__trigger span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* inspector 卡片 overflow:auto，下方空间不足时由 JS 切换向上展开并限高。 */
+.pet-action-workflow__select-menu.is-opening-up .pet-ui-select-menu__list {
+	top: auto;
+	bottom: calc(100% + 4px);
 }
 
 .pet-action-workflow__inspector .pet-ui-field output {
@@ -1653,9 +1697,7 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 /* One continuous canvas, with stable controls above its coordinate space. */
-.pet-action-workflow [hidden],
-.pet-console-blueprint-toolbar [hidden],
-.pet-playground-titlebar__slot [data-action-workflow-tab-bar] [hidden] {
+.pet-action-workflow [hidden] {
 	display: none !important;
 }
 
@@ -1703,15 +1745,6 @@ button.pet-action-workflow__node:focus-visible {
 	padding: 20px 20px 60px;
 }
 
-.pet-action-workflow__canvas-toolbar {
-	flex: none;
-	justify-content: flex-start;
-	gap: 7px;
-	min-height: 32px;
-	padding: 4px 12px;
-	background: var(--pet-ui-bg);
-}
-
 .pet-action-workflow__workspace-menu {
 	position: relative;
 	display: flex;
@@ -1722,23 +1755,15 @@ button.pet-action-workflow__node:focus-visible {
 	pointer-events: auto;
 }
 
-/* 标题归位为面包屑：纯文字标题 › 轻量状态组下拉；命令入口 ⋯ 收在标题行右端。 */
-.pet-action-workflow__title {
-	color: var(--pet-ui-text);
-	font-size: 14px;
-	font-weight: 600;
-	line-height: 1.3;
-	white-space: nowrap;
-}
-
-.pet-action-workflow__breadcrumb-separator {
-	flex: none;
-	color: var(--pet-ui-text-muted);
-	font-size: 12px;
-}
-
-.pet-action-workflow__workspace-menu--end {
-	margin-left: auto;
+/* 状态组选择器与齿轮集中在右上角，层级高于按需 inspector。 */
+.pet-action-workflow__canvas-toolbar {
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	z-index: 6;
+	display: flex;
+	align-items: center;
+	gap: 8px;
 }
 
 .pet-action-workflow__workspace-menu--end .pet-action-workflow__menu {
@@ -1746,21 +1771,33 @@ button.pet-action-workflow__node:focus-visible {
 	left: auto;
 }
 
-.pet-action-workflow__menu-trigger {
-	--pet-ui-menu-trigger-size: 24px;
-	font-size: 14px;
-	line-height: 1;
+.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger {
+	--pet-ui-menu-trigger-size: 30px;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+	box-shadow: var(--pet-ui-shadow-floating);
+	color: var(--pet-ui-text-muted);
 }
 
-.pet-action-workflow__menu-dots {
-	display: block;
-	margin-top: -2px;
+.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger:hover:not(:disabled),
+.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger:focus-visible,
+.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger[aria-expanded="true"] {
+	border-color: var(--pet-ui-accent);
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text);
+}
+
+.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger svg {
+	width: 16px;
+	height: 16px;
 }
 
 .pet-action-workflow__menu-caret {
 	flex: none;
+	width: 12px;
+	height: 12px;
 	color: var(--pet-ui-text-muted);
-	font-size: 10px;
 }
 
 .pet-action-workflow__menu {
@@ -1797,38 +1834,35 @@ button.pet-action-workflow__node:focus-visible {
 	background: var(--pet-ui-border);
 }
 
-/* 状态组选择器保持轻量 ghost 形态，与纯文字标题组成面包屑读法。 */
+/* 固定宽度的小圆角下拉框与齿轮同高，切换组名时工具位置保持稳定。 */
 .pet-action-workflow__state-menu-trigger {
-	--pet-ui-control-min-height: 26px;
-	width: auto;
+	--pet-ui-menu-trigger-size: 30px;
+	width: 120px;
 	min-width: 0;
-	max-width: 160px;
-	gap: 5px;
-	padding: 0 6px;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 0 10px;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+	box-shadow: var(--pet-ui-shadow-floating);
 	font-size: 13px;
-	font-weight: 400;
+	font-weight: 500;
 	white-space: nowrap;
+}
+
+.pet-action-workflow__state-menu-trigger:hover:not(:disabled),
+.pet-action-workflow__state-menu-trigger:focus-visible,
+.pet-action-workflow__state-menu-trigger[aria-expanded="true"] {
+	border-color: var(--pet-ui-accent);
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text);
 }
 
 .pet-action-workflow__state-picker-value {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
-}
-
-@media (max-width: 620px) {
-	.pet-action-workflow__canvas-toolbar {
-		gap: 5px;
-		padding: 4px 8px;
-	}
-
-	.pet-action-workflow__title {
-		font-size: 13px;
-	}
-
-	.pet-action-workflow__state-menu-trigger {
-		max-width: 120px;
-	}
 }
 
 .pet-action-workflow__state-menu {
@@ -1849,27 +1883,232 @@ button.pet-action-workflow__node:focus-visible {
 	content: '✓';
 }
 
-.pet-action-workflow__canvas-toolbar .pet-action-workflow__state-picker-label {
-	display: none;
-}
-
 .pet-action-workflow__canvas-tools {
 	position: absolute;
-	left: 12px;
-	bottom: 12px;
+	left: 20px;
+	bottom: 20px;
 	z-index: 4;
 	gap: 2px;
 	padding: 4px;
 	border: 1px solid var(--pet-ui-border);
 	border-radius: 8px;
 	background: var(--pet-ui-surface);
-	box-shadow: var(--pet-ui-shadow-soft);
+	box-shadow: var(--pet-ui-shadow-floating);
 }
 
 .pet-action-workflow__canvas-tools [data-action-workflow-zoom] {
 	min-width: 40px;
 	font-size: 11px;
 	font-variant-numeric: tabular-nums;
+}
+
+/* The primary creation affordance floats over the canvas so it remains visible
+   without taking another toolbar row. The shared floating-action primitive
+   supplies the gallery's quiet plus treatment; this anchor owns blueprint
+   placement and keeps its hit area away from the zoom controls. */
+.pet-action-workflow__create-action-anchor {
+	position: absolute;
+	left: 50%;
+	bottom: 20px;
+	z-index: 5;
+	display: grid;
+	place-items: center;
+	transform: translateX(-50%);
+	pointer-events: none;
+}
+
+.pet-action-workflow__create-action-anchor .pet-console-floating-action {
+	pointer-events: auto;
+}
+
+.pet-action-workflow__create-action-anchor .pet-console-floating-action:focus-visible {
+	border-color: var(--pet-ui-accent);
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-accent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 18%, transparent);
+	outline: none;
+	opacity: 0.9;
+	transform: none;
+}
+
+.pet-action-workflow__notices {
+	position: absolute;
+	right: 20px;
+	bottom: 20px;
+	z-index: 7;
+	width: 320px;
+	max-width: calc(100% - 40px);
+	pointer-events: none;
+}
+
+.pet-action-workflow__notices-trigger {
+	--pet-ui-icon-button-size: 34px;
+	position: relative;
+	display: grid;
+	margin-left: auto;
+	border: 1px solid color-mix(in srgb, var(--pet-ui-status-warning) 30%, var(--pet-ui-border));
+	border-radius: 50%;
+	background: var(--pet-ui-surface);
+	box-shadow: var(--pet-ui-shadow-floating);
+	color: var(--pet-ui-status-warning);
+	pointer-events: auto;
+}
+
+.pet-action-workflow__notices-trigger:hover:not(:disabled),
+.pet-action-workflow__notices-trigger[aria-expanded="true"] {
+	border-color: var(--pet-ui-status-warning);
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-status-warning);
+}
+
+.pet-action-workflow__notices-trigger:focus-visible {
+	border-color: var(--pet-ui-accent);
+	outline: 2px solid var(--pet-ui-accent);
+	outline-offset: 2px;
+}
+
+.pet-action-workflow__notices-trigger > svg {
+	width: 17px;
+	height: 17px;
+}
+
+.pet-action-workflow__notices-count {
+	position: absolute;
+	top: -5px;
+	right: -5px;
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 4px;
+	border: 2px solid var(--pet-ui-surface);
+	border-radius: 999px;
+	background: var(--pet-ui-status-warning);
+	color: var(--pet-ui-on-action);
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+}
+
+.pet-action-workflow__notices-panel {
+	position: absolute;
+	right: 0;
+	bottom: calc(100% + 8px);
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	max-height: min(420px, calc(100vh - 120px));
+	overflow: hidden;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 10px;
+	background: var(--pet-ui-surface);
+	box-shadow: var(--pet-ui-shadow-floating);
+	color: var(--pet-ui-text);
+	pointer-events: auto;
+}
+
+.pet-action-workflow__notices-header {
+	display: flex;
+	flex: none;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 11px 12px;
+	border-bottom: 1px solid var(--pet-ui-border);
+}
+
+.pet-action-workflow__notices-header h2 {
+	margin: 0;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__notices-header > span {
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	white-space: nowrap;
+}
+
+.pet-action-workflow__notices-list {
+	min-height: 0;
+	padding: 6px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+}
+
+.pet-action-workflow__notices-group + .pet-action-workflow__notices-group {
+	margin-top: 4px;
+	padding-top: 4px;
+	border-top: 1px solid var(--pet-ui-border);
+}
+
+.pet-action-workflow__notices-group h3 {
+	margin: 0;
+	padding: 4px 8px;
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	font-weight: 500;
+}
+
+.pet-action-workflow__notices-group ul {
+	display: grid;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pet-action-workflow__notice-item {
+	--pet-ui-control-min-height: 44px;
+	width: 100%;
+	min-width: 0;
+	justify-content: flex-start;
+	gap: 8px;
+	padding: 7px 8px;
+	border-radius: 6px;
+	text-align: left;
+	white-space: normal;
+}
+
+.pet-action-workflow__notice-item-copy {
+	display: grid;
+	flex: 1;
+	gap: 2px;
+	min-width: 0;
+}
+
+.pet-action-workflow__notice-item-copy strong {
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+.pet-action-workflow__notice-item-copy > span {
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+.pet-action-workflow__notice-item[data-tone="warning"] .pet-action-workflow__notice-item-detail {
+	color: var(--pet-ui-status-warning);
+}
+
+.pet-action-workflow__notice-item[data-tone="danger"] .pet-action-workflow__notice-item-detail {
+	color: var(--pet-ui-status-danger);
+}
+
+.pet-action-workflow__notice-item-arrow {
+	flex: none;
+	color: var(--pet-ui-text-muted);
+	font-size: 18px;
+}
+
+.pet-action-workflow__canvas-toolbar .pet-action-workflow__state-nav {
+	align-items: center;
 }
 
 /* Floating cards never claim a canvas column: the live preview docks over the canvas' top-left
@@ -1892,6 +2131,9 @@ button.pet-action-workflow__node:focus-visible {
 .pet-action-workflow__live-preview {
 	inset: 12px auto auto 12px;
 	overflow: hidden;
+	background: color-mix(in srgb, var(--pet-ui-surface) 45%, transparent);
+	backdrop-filter: blur(10px) saturate(1.1);
+	-webkit-backdrop-filter: blur(10px) saturate(1.1);
 }
 
 .pet-action-workflow__live-header {
@@ -1918,8 +2160,9 @@ button.pet-action-workflow__node:focus-visible {
 	border-top: 1px solid var(--pet-ui-border);
 }
 
+/* 顶部为右上角浮动齿轮菜单留出安全区：inspector 从齿轮下方开始，二者不重叠。 */
 .pet-action-workflow__inspector-host {
-	inset: 12px 12px 52px auto;
+	inset: 50px 12px 52px auto;
 	overflow: auto;
 	overscroll-behavior: contain;
 	scrollbar-width: thin;
@@ -1960,10 +2203,6 @@ button.pet-action-workflow__node:focus-visible {
 	white-space: nowrap;
 }
 
-.pet-action-workflow__unbound-triggers {
-	margin-left: 304px;
-}
-
 .pet-action-workflow__inspector-chips {
 	flex: none;
 	gap: 2px;
@@ -1984,18 +2223,24 @@ button.pet-action-workflow__node:focus-visible {
 	.pet-action-workflow__live-preview,
 	.pet-action-workflow__inspector-host { width: 270px; }
 	.pet-action-workflow__live-stage { height: 150px; }
-	.pet-action-workflow__unbound-triggers { margin-left: 274px; }
 }
 
 @container (max-width: 620px) {
 	.pet-action-workflow__live-preview,
 	.pet-action-workflow__inspector-host { width: 248px; }
 	.pet-action-workflow__live-preview { inset: 8px auto auto 8px; }
-	.pet-action-workflow__inspector-host { inset: 8px 8px 48px auto; }
+	.pet-action-workflow__inspector-host { inset: 44px 8px 48px auto; }
 	.pet-action-workflow__live-header { min-height: 34px; }
 	.pet-action-workflow__live-stage { height: 120px; }
-	.pet-action-workflow__canvas-tools { left: 8px; bottom: 8px; }
-	.pet-action-workflow__unbound-triggers { margin-left: 244px; }
+	.pet-action-workflow__canvas-tools { left: 16px; bottom: 16px; }
+	.pet-action-workflow__create-action-anchor { bottom: 16px; }
+	.pet-action-workflow__notices { right: 16px; bottom: 16px; max-width: calc(100% - 32px); }
+	/* 窄容器里新增动作组占到距底部 60px，面板抬高 8px 让开它的顶缘。 */
+	.pet-action-workflow__notices-panel { bottom: calc(100% + 16px); }
+	.pet-action-workflow__notices-trigger { --pet-ui-icon-button-size: 32px; }
+	.pet-action-workflow__canvas-toolbar { top: 8px; right: 8px; }
+	.pet-action-workflow__state-menu-trigger { --pet-ui-menu-trigger-size: 28px; }
+	.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger { --pet-ui-menu-trigger-size: 28px; }
 }
 
 /* The shell owns the only titlebar; overlays never consume a canvas column. */
@@ -2042,32 +2287,4 @@ button.pet-action-workflow__node:focus-visible {
 .pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__window {
 	height: 100%;
 	min-height: 0;
-}
-
-.pet-playground-titlebar__slot .pet-action-workflow__canvas-toolbar,
-.pet-console-blueprint-toolbar .pet-action-workflow__canvas-toolbar {
-	width: 100%;
-	min-height: 0;
-	padding: 0;
-	border: 0;
-	background: transparent;
-}
-
-.pet-playground-titlebar__slot {
-	min-width: 0;
-}
-
-.pet-playground-titlebar__slot:has([data-action-workflow-tab-bar]) {
-	pointer-events: none;
-}
-
-.pet-playground-titlebar__slot .pet-action-workflow__canvas-toolbar {
-	flex: 1;
-	width: auto;
-	min-width: 0;
-	margin: 0 12px;
-}
-
-.pet-playground-titlebar__slot .pet-action-workflow__canvas-toolbar :is(button, select) {
-	pointer-events: auto;
 }

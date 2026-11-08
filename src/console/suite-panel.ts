@@ -1,7 +1,10 @@
 import type { PetConsoleToastController } from "./pet-console-toast";
-import { isTauri } from "@tauri-apps/api/core";
-import { createTauriAssistantClient } from "../assistant/assistant-client";
-import type { PetVisualSlot } from "../asset-store/pet-appearance";
+import type {
+	AssistantSpaceAdminClient,
+	SuiteSpaceProbe,
+	SuiteSpaceProbeState,
+} from "../assistant/assistant-space-client";
+import { openPetAssistantSpaceWindow } from "../shell/pet-assistant-space-window";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import {
 	type AppDataAssetStoreDriver,
@@ -9,35 +12,21 @@ import {
 	resolveInstalledAssetRegistryRefreshDriver,
 } from "../asset-store/pet-app-data-asset-store";
 import type { PetPreferences, PetSuite } from "../state/pet-preferences";
-import type { PetKnowledgeSkill } from "../ai/pet-knowledge-skill";
 import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
+import { clearFloatingMenuPosition, positionFloatingMenu } from "./floating-menu";
 import { projectPetSuitePolicy } from "../state/pet-preferences";
-import { createPetTraitsDraftFromPersona } from "./persona";
-import { escapeHtml } from "./rendering";
-import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
-import { HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS } from "../hatch/hatch-generation-task";
+import {
+	isInstallJobTerminal,
+	type InstallJobSummary,
+} from "../suite/pet-install-job-client";
 import type {
-	OpenedPetSuitePackageReview,
 	PetSuitePackageImportFailureReason,
 	PetSuitePackageExporter,
 	PetSuitePackageImporter,
 } from "./suite-package-actions";
-
-interface HatchPackageReviewState {
-	openedPackage: OpenedPetSuitePackageReview;
-	previewUrl: HatchPackageReviewPreviewUrl | null;
-	copy: SuitePackageImportCopy;
-	cancelFocusAction: HTMLButtonElement;
-}
-
-interface HatchPackageReviewPreviewUrl {
-	url: string;
-	kind: NonNullable<OpenedPetSuitePackageReview["preview"]>["kind"];
-	assetId?: string;
-}
 
 interface SuitePackageImportCopy {
 	failedTitle: string;
@@ -46,10 +35,7 @@ interface SuitePackageImportCopy {
 	failedArchiveMessage: string;
 	failedRequiredAppearanceMessage: string;
 	failedLegacyPackageVersionMessage?: string;
-	pendingAction: "import" | "directory" | "hatch";
 	pendingActionLabel: string;
-	importKind?: "file" | "directory";
-	requiredAppearanceSlots?: readonly PetVisualSlot[];
 	duplicateTitle: string;
 	duplicateMessage: string;
 	duplicateMessageWithSummary: (
@@ -68,8 +54,6 @@ export interface MountSuitePanelInteractionsOptions {
 	signal: AbortSignal;
 	addDefaultAction: HTMLButtonElement;
 	importAction: HTMLButtonElement;
-	importDirectoryAction: HTMLButtonElement;
-	hatchImportAction: HTMLButtonElement;
 	toolbarMenuTrigger: HTMLButtonElement;
 	toolbarMenu: HTMLElement;
 	switchActions: HTMLButtonElement[];
@@ -88,6 +72,10 @@ export interface MountSuitePanelInteractionsOptions {
 	setOpenSuiteMenuId: (menuId: string | null) => void;
 	getPendingDeleteSuiteId: () => string | null;
 	setPendingDeleteSuiteId: (suiteId: string | null) => void;
+	getPendingDeleteSpaceProbe: () => SuiteSpaceProbeState | null;
+	setPendingDeleteSpaceProbe: (probe: SuiteSpaceProbeState | null) => void;
+	spaceAdminClient?: AssistantSpaceAdminClient;
+	refreshSpaceManagement?: () => void;
 	getRecentlyImportedSuiteId: () => string | null;
 	setRecentlyImportedSuiteId: (suiteId: string | null) => void;
 	clearGalleryMenu: () => void;
@@ -112,8 +100,6 @@ export function mountSuitePanelInteractions({
 	signal,
 	addDefaultAction,
 	importAction,
-	importDirectoryAction,
-	hatchImportAction,
 	toolbarMenuTrigger,
 	toolbarMenu,
 	switchActions,
@@ -130,6 +116,10 @@ export function mountSuitePanelInteractions({
 	setOpenSuiteMenuId,
 	getPendingDeleteSuiteId,
 	setPendingDeleteSuiteId,
+	getPendingDeleteSpaceProbe,
+	setPendingDeleteSpaceProbe,
+	spaceAdminClient,
+	refreshSpaceManagement,
 	getRecentlyImportedSuiteId,
 	setRecentlyImportedSuiteId,
 	clearGalleryMenu,
@@ -148,27 +138,153 @@ export function mountSuitePanelInteractions({
 	installedAssetRegistry,
 	appDataAssetStoreDriver,
 }: MountSuitePanelInteractionsOptions): void {
-	let hatchPackageReview: HatchPackageReviewState | null = null;
 	let isToolbarMenuOpen = false;
 	let openSuiteDetailsId: string | null = null;
+	const activeInstallJobs = new Map<string, InstallJobSummary>();
+	const handledInstallJobs = new Set<string>();
+	let installJobPollTimer: ReturnType<typeof setInterval> | undefined;
+	let isPollingInstallJobs = false;
 
-	const saveImportedSuite = async (before: PetPreferences, imported: PetPreferences, importedSuiteId?: string): Promise<PetSuite> => {
-		const suite = resolveNewImportedSuite(before, imported, importedSuiteId);
-		if (!suite) throw new Error("Imported package did not contain a new suite");
-		const outcome = await applyLocalPreferenceUpdate(() => preferencesService.appendImportedSuite(suite));
-		if (outcome.status !== "committed" && outcome.status !== "unchanged") {
-			throw new Error("Imported suite could not be saved");
+	const renderInstallJobStatus = (): void => {
+		const status = root.querySelector<HTMLElement>(
+			'[data-console-workspace="suite"] [data-console-workspace-status]',
+		);
+		if (!status) return;
+
+		const jobs = [...activeInstallJobs.values()].sort((left, right) => left.createdAt - right.createdAt);
+		if (jobs.length === 0) {
+			status.replaceChildren();
+			status.classList.add("pet-console-workspace__status--empty");
+			status.setAttribute("aria-hidden", "true");
+			status.removeAttribute("aria-live");
+			return;
 		}
-		// The import installed new package assets on disk after this window
-		// built its registry snapshot. Suite avatars resolve through the
-		// registry, so merge the new entries before the caller re-renders;
-		// otherwise the imported suite shows an empty avatar until restart.
-		const refreshDriver = resolveInstalledAssetRegistryRefreshDriver(appDataAssetStoreDriver);
-		if (installedAssetRegistry && refreshDriver) {
-			await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver).catch(() => 0);
+
+		status.classList.remove("pet-console-workspace__status--empty");
+		status.removeAttribute("aria-hidden");
+		status.setAttribute("aria-live", "polite");
+		const list = document.createElement("div");
+		list.className = "pet-console-suite-install-jobs";
+		list.dataset.suiteInstallJobs = "";
+		for (const job of jobs) {
+			const row = document.createElement("div");
+			row.className = "pet-ui-status-strip pet-console-suite-install-status";
+			row.dataset.suiteInstallStatus = job.operationId;
+			const label = document.createElement("span");
+			label.className = "pet-ui-status-strip__label";
+			label.textContent = installOriginLabel(job.origin);
+			const meta = document.createElement("span");
+			meta.className = "pet-ui-status-strip__meta";
+			meta.textContent = installJobStatusLabel(job.status);
+			row.append(label, meta);
+			list.append(row);
 		}
-		return outcome.snapshot.suiteLibrary.suites[outcome.snapshot.suiteLibrary.suites.length - 1];
+		status.replaceChildren(list);
 	};
+
+	const showInstallJobTerminalResult = async (job: InstallJobSummary): Promise<void> => {
+		if (handledInstallJobs.has(job.operationId)) return;
+		handledInstallJobs.add(job.operationId);
+		if (job.status === "committed") {
+			try {
+				await refreshPreferences();
+				await refreshPreferences();
+				const refreshDriver = resolveInstalledAssetRegistryRefreshDriver(appDataAssetStoreDriver);
+				if (installedAssetRegistry && refreshDriver) {
+					await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver).catch(() => 0);
+				}
+				setRecentlyImportedSuiteId(job.result?.suiteId ?? null);
+				syncMarkup();
+				focusImportedSuiteSwitchAction(root, job.result?.suiteId ?? null);
+			} catch {
+				// The native job is already committed; a delayed view refresh must not
+				// turn the install result into a failure or trigger a second import.
+			}
+			const suiteName = job.result?.suiteName;
+			toastController.show({
+				title: job.origin === "hatch" ? "Hatch 桌宠已安装" : "套组已导入",
+				message: suiteName
+					? `已加入 ${suiteName}，当前桌宠未切换。`
+					: "已加入套组库，当前桌宠未切换。",
+				tone: "success",
+			});
+			return;
+		}
+
+		toastController.show({
+			title: job.origin === "hatch" ? "Hatch 安装失败" : "套组导入失败",
+			message: resolveInstallJobFailureMessage(job.errorCode),
+		});
+	};
+
+	const refreshInstallJob = async (operationId: string): Promise<void> => {
+		try {
+			if (!suitePackageImporter.getInstallJobStatus) return;
+			const job = await suitePackageImporter.getInstallJobStatus(operationId);
+			if (!job || handledInstallJobs.has(operationId)) return;
+			if (isInstallJobTerminal(job.status)) {
+				activeInstallJobs.delete(operationId);
+				renderInstallJobStatus();
+				await showInstallJobTerminalResult(job);
+				return;
+			}
+			const current = activeInstallJobs.get(operationId);
+			if (!current || job.updatedAt > current.updatedAt || job.status !== current.status) {
+				activeInstallJobs.set(operationId, job);
+				renderInstallJobStatus();
+			}
+		} catch {
+			// Keep the last persisted stage visible while the app is temporarily busy.
+		}
+	};
+
+	const pollInstallJobs = async (): Promise<void> => {
+		if (isPollingInstallJobs) return;
+		isPollingInstallJobs = true;
+		try {
+			await Promise.all([...activeInstallJobs.keys()].map((operationId) => refreshInstallJob(operationId)));
+		} finally {
+			isPollingInstallJobs = false;
+			if (activeInstallJobs.size === 0 && installJobPollTimer) {
+				clearInterval(installJobPollTimer);
+				installJobPollTimer = undefined;
+			}
+		}
+	};
+
+	const ensureInstallJobPolling = (): void => {
+		if (installJobPollTimer || !suitePackageImporter.getInstallJobStatus) return;
+		installJobPollTimer = setInterval(() => void pollInstallJobs(), 900);
+	};
+
+	const trackInstallJob = (job: InstallJobSummary): void => {
+		activeInstallJobs.set(job.operationId, job);
+		renderInstallJobStatus();
+		ensureInstallJobPolling();
+		void pollInstallJobs();
+	};
+
+	void suitePackageImporter.listActiveInstallJobs?.().then((jobs) => {
+		if (signal.aborted) return;
+		jobs.forEach((job) => activeInstallJobs.set(job.operationId, job));
+		renderInstallJobStatus();
+		if (activeInstallJobs.size > 0) {
+			ensureInstallJobPolling();
+			void pollInstallJobs();
+		}
+	}).catch(() => undefined);
+
+	void suitePackageImporter.listenForInstallJobChanges?.((event) => {
+		void refreshInstallJob(event.operationId);
+	}).then((unlisten) => {
+		if (signal.aborted) unlisten();
+		else signal.addEventListener("abort", unlisten, { once: true });
+	}).catch(() => undefined);
+
+	signal.addEventListener("abort", () => {
+		if (installJobPollTimer) clearInterval(installJobPollTimer);
+		installJobPollTimer = undefined;
+	}, { once: true });
 
 	const updateSuiteMenuPosition = (): void => {
 		suiteMenus.forEach((menu) => {
@@ -213,43 +329,6 @@ export function mountSuitePanelInteractions({
 		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-suite-menu-trigger]"))
 			.find((candidate) => candidate.dataset.suiteMenuTrigger === suiteId)
 			?.focus();
-	};
-
-	const closeHatchPackageReview = (): void => {
-		if (hatchPackageReview?.previewUrl) {
-			URL.revokeObjectURL(hatchPackageReview.previewUrl.url);
-		}
-
-		hatchPackageReview = null;
-		root
-			.querySelector<HTMLElement>("[data-suite-hatch-review]")
-			?.remove();
-	};
-
-	const cancelHatchPackageReview = (): void => {
-		const cancelFocusAction = hatchPackageReview?.cancelFocusAction;
-		closeHatchPackageReview();
-		cancelFocusAction?.focus();
-	};
-
-	const showHatchPackageReview = (
-		openedPackage: OpenedPetSuitePackageReview,
-		copy: SuitePackageImportCopy,
-		cancelFocusAction: HTMLButtonElement,
-	): void => {
-		closeHatchPackageReview();
-
-		const previewUrl = createHatchPackageReviewPreviewUrl(openedPackage);
-		hatchPackageReview = { openedPackage, previewUrl, copy, cancelFocusAction };
-
-		const review = document.createElement("div");
-		review.className = `${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-console-hatch-review-modal`;
-		review.dataset.suiteHatchReview = "true";
-		review.setAttribute("role", "presentation");
-		review.innerHTML = renderHatchPackageReview(openedPackage, previewUrl, copy);
-
-		root.append(review);
-		review.querySelector<HTMLElement>("[data-suite-hatch-confirm]")?.focus();
 	};
 
 	const syncSuiteMenuState = (): void => {
@@ -326,6 +405,74 @@ export function mountSuitePanelInteractions({
 		if (restoreFocus) {
 			focusSuiteMenuTrigger(pendingSuiteId);
 		}
+	};
+
+	// 删除确认的空间状态来自原生三态探测；未确认不等于没有资料。
+	const probeDeleteSpace = (suiteId: string): void => {
+		if (getPendingDeleteSuiteId() !== suiteId) return;
+		if (!spaceAdminClient) {
+			setPendingDeleteSpaceProbe({
+				suiteId,
+				status: "unknown",
+				spaceId: null,
+				location: null,
+				error: "浏览器预览无法确认本机空间状态。",
+			});
+			syncMarkup();
+			return;
+		}
+		setPendingDeleteSpaceProbe({
+			suiteId,
+			status: "loading",
+			spaceId: null,
+			location: null,
+			error: null,
+		});
+		syncMarkup();
+		void spaceAdminClient.probeSuiteSpace(suiteId).then(
+			(probe: SuiteSpaceProbe) => {
+				if (getPendingDeleteSuiteId() !== suiteId) return;
+				setPendingDeleteSpaceProbe({
+					suiteId,
+					status: probe.status,
+					spaceId: probe.spaceId,
+					location: probe.location,
+					error: null,
+				});
+				syncMarkup();
+			},
+			() => {
+				if (getPendingDeleteSuiteId() !== suiteId) return;
+				setPendingDeleteSpaceProbe({
+					suiteId,
+					status: "unknown",
+					spaceId: null,
+					location: null,
+					error: "空间状态确认失败，可在空间管理中查看。",
+				});
+				syncMarkup();
+			},
+		);
+	};
+
+	const viewDeleteSpace = (): void => {
+		const suiteId = getPendingDeleteSuiteId();
+		const probe = getPendingDeleteSpaceProbe();
+		if (!suiteId || !probe?.spaceId) return;
+		const suite = getPreferences().suiteLibrary.suites.find(
+			(candidate) => candidate.id === suiteId,
+		);
+		void openPetAssistantSpaceWindow({
+			spaceId: probe.spaceId,
+			companionName: suite?.name ?? "桌宠",
+			ownership: "attached",
+		}).catch(() => {
+			setPendingDeleteSpaceProbe({
+				...probe,
+				error: "空间窗口未能打开，请重试。",
+			});
+			syncMarkup();
+		});
 	};
 
 	root.addEventListener("scroll", updateSuiteMenuPosition, {
@@ -413,11 +560,6 @@ export function mountSuitePanelInteractions({
 		"keydown",
 		(event) => {
 			if (event.key !== "Escape") {
-				return;
-			}
-
-			if (hatchPackageReview) {
-				cancelHatchPackageReview();
 				return;
 			}
 
@@ -560,9 +702,6 @@ export function mountSuitePanelInteractions({
 		setSuitePackageImportBusyState({
 			root,
 			importAction,
-			importDirectoryAction,
-			hatchImportAction,
-			pendingAction: copy.pendingAction,
 			pendingActionLabel: copy.pendingActionLabel,
 		});
 
@@ -570,19 +709,17 @@ export function mountSuitePanelInteractions({
 			const preferencesBeforeImport = getPreferences();
 			const importContext = {
 				refreshPreferences,
-				requiredAppearanceSlots: copy.requiredAppearanceSlots,
 			};
-			const importResult = copy.importKind === "directory" && suitePackageImporter.importSuitePackageDirectory
-				? await suitePackageImporter.importSuitePackageDirectory(
-						preferencesBeforeImport,
-						importContext,
-					)
-				: await suitePackageImporter.importSuitePackage(
-						preferencesBeforeImport,
-						importContext,
-					);
+			const importResult = await suitePackageImporter.importSuitePackage(
+				preferencesBeforeImport,
+				importContext,
+			);
 
 			if (importResult.status === "cancelled") {
+				return;
+			}
+			if (importResult.status === "pending") {
+				trackInstallJob(importResult.job);
 				return;
 			}
 
@@ -597,169 +734,27 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			const importedSuite = await saveImportedSuite(
-				preferencesBeforeImport,
-				importResult.preferences,
+			// The shared install service commits the imported suite exactly once
+			// (ADR 0010); this window only re-reads the canonical snapshot and
+			// refreshes its surface.
+			// A revision event (the install job itself or another window) can land
+			// while an older reload is still in flight; joining that in-flight
+			// reload would return the older snapshot. Reload once more so the
+			// freshly committed install is guaranteed to be part of the read.
+			await refreshPreferences();
+			const preferencesAfterImport = await refreshPreferences();
+			// The install wrote new package assets on disk after this window built
+			// its registry snapshot. Suite avatars resolve through the registry, so
+			// merge the new entries before re-rendering; otherwise the imported
+			// suite shows an empty avatar until restart.
+			const refreshDriver = resolveInstalledAssetRegistryRefreshDriver(appDataAssetStoreDriver);
+			if (installedAssetRegistry && refreshDriver) {
+				await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver).catch(() => 0);
+			}
+			const importedSuite = resolveImportedPetSuite(
+				preferencesAfterImport,
 				importResult.importedSuiteId,
 			);
-			resetActionEditorPickerState();
-			clearGalleryMenu();
-			setOpenSuiteMenuId(null);
-			setPendingDeleteSuiteId(null);
-			setRecentlyImportedSuiteId(importedSuite?.id ?? null);
-			syncMarkup();
-			focusImportedSuiteSwitchAction(root, importedSuite?.id ?? null);
-			toastController.show({
-				title: copy.successTitle,
-				message: importedSuite
-					? copy.successMessageWithSuiteName(
-							importedSuite.name,
-							importResult.summary,
-						)
-					: copy.successMessage,
-				tone: "success",
-				...(importedSuite?.aiPersona && openAiSetup && (shouldOfferAiSetup?.() ?? true)
-					? {
-							action: {
-								label: "补充 AI 配置",
-								onClick: openAiSetup,
-							},
-					  }
-					: {}),
-			});
-		} catch {
-			toastController.show({
-				title: copy.failedTitle,
-				message: copy.failedMessage,
-			});
-		} finally {
-			setIsImportingSuitePackage(false);
-			if (root.contains(importAction)) {
-				importAction.disabled = false;
-			}
-			[importDirectoryAction, hatchImportAction].forEach((action) => {
-				if (root.contains(action)) {
-					action.disabled = false;
-				}
-			});
-			clearSuitePackageImportBusyState(root);
-		}
-	};
-
-	const openSuitePackageReview = async ({
-		copy,
-		openReview,
-		cancelFocusAction,
-	}: {
-		copy: SuitePackageImportCopy;
-		openReview: () => Promise<
-			Awaited<ReturnType<NonNullable<PetSuitePackageImporter["openSuitePackageForReview"]>>>
-		>;
-		cancelFocusAction: HTMLButtonElement;
-	}): Promise<void> => {
-		if (getIsImportingSuitePackage()) {
-			return;
-		}
-
-		setIsImportingSuitePackage(true);
-		setSuitePackageImportBusyState({
-			root,
-			importAction,
-			importDirectoryAction,
-			hatchImportAction,
-			pendingAction: copy.pendingAction,
-			pendingActionLabel: "读取中…",
-		});
-
-		try {
-			const openResult = await openReview();
-			if (openResult.status === "cancelled") {
-				return;
-			}
-
-			if (openResult.status === "failed") {
-				toastController.show({
-					title: copy.failedTitle,
-					message: resolveSuitePackageImportFailureMessage(
-						openResult.reason,
-						copy,
-					),
-				});
-				return;
-			}
-
-			showHatchPackageReview(openResult.package, copy, cancelFocusAction);
-		} catch {
-			toastController.show({
-				title: copy.failedTitle,
-				message: copy.failedMessage,
-			});
-		} finally {
-			setIsImportingSuitePackage(false);
-			if (root.contains(importAction)) {
-				importAction.disabled = false;
-			}
-			[importDirectoryAction, hatchImportAction].forEach((action) => {
-				if (root.contains(action)) {
-					action.disabled = false;
-				}
-			});
-			clearSuitePackageImportBusyState(root);
-		}
-	};
-
-	const runReviewedSuitePackageImport = async (
-		openedPackage: OpenedPetSuitePackageReview,
-		copy: SuitePackageImportCopy,
-	): Promise<void> => {
-		if (getIsImportingSuitePackage() || !suitePackageImporter.importOpenedSuitePackage) {
-			return;
-		}
-
-		setIsImportingSuitePackage(true);
-		setSuitePackageImportBusyState({
-			root,
-			importAction,
-			importDirectoryAction,
-			hatchImportAction,
-			pendingAction: copy.pendingAction,
-			pendingActionLabel: copy.pendingActionLabel,
-		});
-
-		try {
-			const preferencesBeforeImport = getPreferences();
-			const importResult = await suitePackageImporter.importOpenedSuitePackage(
-				preferencesBeforeImport,
-				openedPackage,
-				{
-					refreshPreferences,
-					requiredAppearanceSlots: copy.requiredAppearanceSlots,
-					trustImportedPersona: resolveReviewedPersonaTrust(root),
-					trustImportedKnowledgeSkill: resolveReviewedKnowledgeTrust(root),
-				},
-			);
-
-			if (importResult.status === "failed") {
-				toastController.show({
-					title: copy.failedTitle,
-					message: resolveSuitePackageImportFailureMessage(
-						importResult.reason,
-						copy,
-					),
-				});
-				return;
-			}
-
-			if (importResult.status === "cancelled") {
-				return;
-			}
-
-			const importedSuite = await saveImportedSuite(
-				preferencesBeforeImport,
-				importResult.preferences,
-				importResult.importedSuiteId,
-			);
-			closeHatchPackageReview();
 			resetActionEditorPickerState();
 			clearGalleryMenu();
 			setOpenSuiteMenuId(null);
@@ -779,9 +774,9 @@ export function mountSuitePanelInteractions({
 				...(importedSuite?.aiPersona && openAiSetup && (shouldOfferAiSetup?.() ?? true)
 					? {
 						action: {
-								label: "补充 AI 配置",
-								onClick: openAiSetup,
-							},
+							label: "补充 AI 配置",
+							onClick: openAiSetup,
+						},
 					  }
 					: {}),
 			});
@@ -795,11 +790,6 @@ export function mountSuitePanelInteractions({
 			if (root.contains(importAction)) {
 				importAction.disabled = false;
 			}
-			[importDirectoryAction, hatchImportAction].forEach((action) => {
-				if (root.contains(action)) {
-					action.disabled = false;
-				}
-			});
 			clearSuitePackageImportBusyState(root);
 		}
 	};
@@ -812,7 +802,6 @@ export function mountSuitePanelInteractions({
 			failedArchiveMessage: "桌宠包内容无效，请确认文件完整后重试。",
 			failedRequiredAppearanceMessage:
 				"桌宠包缺少必需素材槽位，请确认文件完整后重试。",
-			pendingAction: "import",
 			pendingActionLabel: "导入中…",
 			duplicateTitle: "套组已存在",
 			duplicateMessage: "没有重复导入，也没有修改当前桌宠。",
@@ -832,140 +821,8 @@ export function mountSuitePanelInteractions({
 				}),
 		};
 
-		if (
-			!suitePackageImporter.openSuitePackageForReview ||
-			!suitePackageImporter.importOpenedSuitePackage
-		) {
-			void runSuitePackageImport(copy);
-			return;
-		}
-
-		void openSuitePackageReview({
-			copy,
-			cancelFocusAction: importAction,
-			openReview: () => suitePackageImporter.openSuitePackageForReview?.()
-				?? Promise.resolve({ status: "failed" as const }),
-		});
+		void runSuitePackageImport(copy);
 	});
-
-	importDirectoryAction.addEventListener("click", () => {
-		const copy: SuitePackageImportCopy = {
-			failedTitle: "导入失败",
-			failedMessage: "导入桌宠包目录失败，请确认目录完整后重试。",
-			failedOpenMessage: "无法读取桌宠包目录，请确认目录未损坏后重试。",
-			failedArchiveMessage: "桌宠包目录内容无效，请确认目录完整后重试。",
-			failedRequiredAppearanceMessage:
-				"桌宠包目录缺少必需素材槽位，请确认目录完整后重试。",
-			pendingAction: "directory",
-			pendingActionLabel: "导入中…",
-			importKind: "directory",
-			duplicateTitle: "套组已存在",
-			duplicateMessage: "没有重复导入，也没有修改当前桌宠。",
-			duplicateMessageWithSummary: (summary) =>
-				formatDuplicateSuitePackageMessage({
-					actionLabel: "套组已存在",
-					fallbackMessage: "没有重复导入，也没有修改当前桌宠。",
-					summary,
-				}),
-			successTitle: "套组已导入",
-			successMessage: "已导入套组，当前桌宠未切换。",
-			successMessageWithSuiteName: (suiteName, summary) =>
-				formatImportedSuiteSuccessMessage({
-					actionLabel: "已导入",
-					suiteName,
-					summary,
-				}),
-		};
-
-		if (
-			!suitePackageImporter.openSuitePackageDirectoryForReview ||
-			!suitePackageImporter.importOpenedSuitePackage
-		) {
-			void runSuitePackageImport(copy);
-			return;
-		}
-
-		void openSuitePackageReview({
-			copy,
-			cancelFocusAction: importDirectoryAction,
-			openReview: () => suitePackageImporter.openSuitePackageDirectoryForReview?.()
-				?? Promise.resolve({ status: "failed" as const }),
-		});
-	});
-
-	hatchImportAction.addEventListener("click", () => {
-		const copy: SuitePackageImportCopy = {
-			failedTitle: "安装失败",
-			failedMessage: "生成结果无法安装，请确认 .zpet 文件完整后重试。",
-			failedOpenMessage: "无法读取 Hatch .zpet，请重新打包生成结果后重试。",
-			failedArchiveMessage: "Hatch .zpet 内容无效，请重新运行 QA 和 package 后重试。",
-			failedRequiredAppearanceMessage:
-				"Hatch .zpet 缺少必需动作素材，请重新运行 QA 和 package 后重试。",
-			pendingAction: "hatch",
-			pendingActionLabel: "安装中…",
-			requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
-			duplicateTitle: "Hatch 桌宠已存在",
-			duplicateMessage: "没有重复安装，也没有修改当前桌宠。",
-			duplicateMessageWithSummary: (summary) =>
-				formatDuplicateSuitePackageMessage({
-					actionLabel: "Hatch 桌宠已存在",
-					fallbackMessage: "没有重复安装，也没有修改当前桌宠。",
-					summary,
-				}),
-			successTitle: "Hatch 桌宠已安装",
-			successMessage: "已安装生成结果，当前桌宠未切换。",
-			successMessageWithSuiteName: (suiteName, summary) =>
-				formatImportedSuiteSuccessMessage({
-					actionLabel: "已安装",
-					suiteName,
-					summary,
-				}),
-		};
-
-		if (
-			!suitePackageImporter.openSuitePackageForReview ||
-			!suitePackageImporter.importOpenedSuitePackage
-		) {
-			void runSuitePackageImport(copy);
-			return;
-		}
-
-		void openSuitePackageReview({
-			copy,
-			cancelFocusAction: hatchImportAction,
-			openReview: () => suitePackageImporter.openSuitePackageForReview?.({
-				requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
-			})
-				?? Promise.resolve({ status: "failed" as const }),
-		});
-	});
-
-	root.addEventListener(
-		"click",
-		(event) => {
-			const target = event.target;
-			if (!(target instanceof Element)) {
-				return;
-			}
-
-			if (target.closest("[data-suite-hatch-cancel]")) {
-				cancelHatchPackageReview();
-				return;
-			}
-
-			if (!target.closest("[data-suite-hatch-confirm]") || !hatchPackageReview) {
-				return;
-			}
-
-			void runReviewedSuitePackageImport(
-				hatchPackageReview.openedPackage,
-				hatchPackageReview.copy,
-			);
-		},
-		{ signal },
-	);
-
-	signal.addEventListener("abort", closeHatchPackageReview, { once: true });
 
 	const runSuitePackageExport = async (suiteId: string): Promise<void> => {
 		if (getIsExportingSuitePackage()) {
@@ -1117,6 +974,54 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
+			if (actionType === "view-space") {
+				setOpenSuiteMenuId(null);
+				syncSuiteMenuState();
+				focusSuiteMenuTrigger(suiteId);
+				if (!spaceAdminClient) {
+					toastController.show({
+						title: "空间未打开",
+						message: "请在桌面应用中查看空间。",
+					});
+					return;
+				}
+				void spaceAdminClient.probeSuiteSpace(suiteId).then(
+					(probe) => {
+						if (probe.status === "exists" && probe.spaceId) {
+							void openPetAssistantSpaceWindow({
+								spaceId: probe.spaceId,
+								companionName: suite.name,
+								ownership: "attached",
+							}).catch(() => {
+								toastController.show({
+									title: "空间未打开",
+									message: "空间窗口未能打开，请重试。",
+								});
+							});
+							return;
+						}
+						toastController.show(
+							probe.status === "absent"
+								? {
+										title: "还没有空间资料",
+										message: "这只桌宠第一次实际工作后才会有空间。",
+									}
+								: {
+										title: "无法确认空间位置",
+										message: "可在空间管理中查看所有空间。",
+									},
+						);
+					},
+					() => {
+						toastController.show({
+							title: "无法确认空间位置",
+							message: "可在空间管理中查看所有空间。",
+						});
+					},
+				);
+				return;
+			}
+
 			if (
 				actionType !== "delete" ||
 				!canShowSuiteDeleteAction(suite, getPreferences().suiteLibrary)
@@ -1127,6 +1032,7 @@ export function mountSuitePanelInteractions({
 			setOpenSuiteMenuId(null);
 			setPendingDeleteSuiteId(suiteId);
 			syncMarkup();
+			probeDeleteSpace(suiteId);
 		});
 	});
 
@@ -1136,20 +1042,46 @@ export function mountSuitePanelInteractions({
 		});
 	});
 
-	root.querySelector<HTMLButtonElement>("[data-suite-open-workspace]")?.addEventListener("click", async (event) => {
-		const button = event.currentTarget as HTMLButtonElement;
-		const suiteId = button.dataset.suiteOpenWorkspace;
-		if (!suiteId) return;
-		button.disabled = true;
-		try {
-			if (!isTauri()) throw new Error("desktop-required");
-			await createTauriAssistantClient().openWorkspace(suiteId);
-		} catch {
-			toastController.show({ title: "空间未打开", message: "请在桌面应用中打开助理空间。", tone: "neutral" });
-		} finally {
-			button.disabled = false;
-		}
-	}, { signal });
+	root.querySelectorAll<HTMLElement>("[data-suite-space-action]").forEach((action) => {
+		action.addEventListener("click", () => {
+			const suiteId = getPendingDeleteSuiteId();
+			const probe = getPendingDeleteSpaceProbe();
+			if (!suiteId || !probe) return;
+			const kind = action.dataset.suiteSpaceAction;
+			if (kind === "retry") {
+				probeDeleteSpace(suiteId);
+				return;
+			}
+			if (kind === "view") {
+				viewDeleteSpace();
+				return;
+			}
+			if (kind !== "copy" || !probe.location) return;
+			const clipboard = navigator.clipboard;
+			if (!clipboard?.writeText) {
+				toastController.show({
+					title: "无法复制位置",
+					message: "当前环境不可用剪贴板写入。",
+				});
+				return;
+			}
+			void clipboard.writeText(probe.location).then(
+				() => {
+					toastController.show({
+						title: "位置已复制",
+						message: probe.location ?? "",
+						tone: "success",
+					});
+				},
+				() => {
+					toastController.show({
+						title: "无法复制位置",
+						message: "当前环境不可用剪贴板写入。",
+					});
+				},
+			);
+		}, { signal });
+	});
 
 	deleteConfirmAction?.addEventListener("click", () => {
 		const suiteId = deleteConfirmAction.dataset.suiteDeleteConfirm;
@@ -1170,11 +1102,21 @@ export function mountSuitePanelInteractions({
 		}
 
 		void applyLocalPreferenceUpdate(() => preferencesService.deleteSuite(suiteId)).then(
-			(outcome) => {
+			async (outcome) => {
 				if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+					// 提交未成功：保留确认框和已探测到的位置，就地允许重试。
+					const probe = getPendingDeleteSpaceProbe();
+					if (probe?.suiteId === suiteId) {
+						setPendingDeleteSpaceProbe({
+							...probe,
+							error: "删除未提交，套组与空间均未改变，请重试。",
+						});
+						syncMarkup();
+					}
 					toastController.show({ title: "删除失败", message: "套组未删除，请重试。" });
 					return;
 				}
+				const retained = await resolveRetainedSpace(suiteId);
 				// 异步提交窗口内用户可能已把焦点移走：只在确认流程仍持有焦点
 				// （焦点位于删除对话框内）时恢复到稳定的工具条入口，被删卡片
 				// 的菜单入口已随 re-render 消失。
@@ -1185,89 +1127,122 @@ export function mountSuitePanelInteractions({
 				setPendingDeleteSuiteId(null);
 				resetActionEditorPickerState();
 				syncMarkup();
+				refreshSpaceManagement?.();
 				if (deleteFlowStillOwnsFocus) {
 					// syncMarkup 已重挂交互：从当前 DOM 取稳定入口，而不是已被替换的旧引用。
 					root
 						.querySelector<HTMLButtonElement>("[data-suite-toolbar-menu-trigger]")
 						?.focus();
 				}
+				if (retained.status === "exists" && retained.spaceId) {
+					toastController.show({
+						title: "桌宠已删除，资料已保留",
+						message: suite.name,
+						tone: "success",
+						durationMs: 6000,
+						action: {
+							label: "查看保留空间",
+							onClick: () => {
+								void openPetAssistantSpaceWindow({
+									spaceId: retained.spaceId!,
+									companionName: suite.name,
+									ownership: "preserved",
+								}).catch(() => {
+									toastController.show({
+										title: "空间未打开",
+										message: "可在空间管理的已保留列表查看。",
+									});
+								});
+							},
+						},
+					});
+					return;
+				}
 				toastController.show({
-					title: "套组已删除",
-					message: suite.name,
+					title: "桌宠已删除",
+					message:
+						retained.status === "absent"
+							? suite.name
+							: "未能确认空间状态；可在空间管理中查看是否仍有资料。",
 					tone: "success",
 				});
 			},
 		);
 	});
 
+	/** 删除已提交后重新探测：只按目录事实报告保留结果，不套用删除前的结论。 */
+	async function resolveRetainedSpace(suiteId: string): Promise<SuiteSpaceProbe> {
+		if (spaceAdminClient) {
+			try {
+				return await spaceAdminClient.probeSuiteSpace(suiteId);
+			} catch {
+				// 回落到删除前已确认的结果，仍不猜测不存在的保留项。
+			}
+		}
+		const probe = getPendingDeleteSpaceProbe();
+		return {
+			status: probe?.suiteId === suiteId ? probe.status : "unknown",
+			spaceId: probe?.suiteId === suiteId ? probe.spaceId : null,
+			location: probe?.location ?? null,
+		} as SuiteSpaceProbe;
+	}
+
 	deleteDialog?.focus();
 }
 
-const SUITE_MENU_VIEWPORT_MARGIN = 8;
-const SUITE_MENU_TRIGGER_OFFSET = 6;
-
 function clearSuiteMenuPosition(menu: HTMLElement): void {
-	menu.style.removeProperty("left");
-	menu.style.removeProperty("top");
+	clearFloatingMenuPosition(menu);
 }
 
 function positionSuiteMenu(trigger: HTMLElement, menu: HTMLElement): void {
-	const triggerRect = trigger.getBoundingClientRect();
-	const menuRect = menu.getBoundingClientRect();
-	const viewportWidth =
-		window.innerWidth || document.documentElement.clientWidth || 0;
-	const viewportHeight =
-		window.innerHeight || document.documentElement.clientHeight || 0;
-	const menuWidth = menuRect.width || menu.offsetWidth;
-	const menuHeight = menuRect.height || menu.offsetHeight;
-
-	const maxLeft = Math.max(
-		SUITE_MENU_VIEWPORT_MARGIN,
-		viewportWidth - menuWidth - SUITE_MENU_VIEWPORT_MARGIN,
-	);
-	const left = clamp(
-		triggerRect.right - menuWidth,
-		SUITE_MENU_VIEWPORT_MARGIN,
-		maxLeft,
-	);
-
-	const preferredTop = triggerRect.bottom + SUITE_MENU_TRIGGER_OFFSET;
-	const topAbove = triggerRect.top - menuHeight - SUITE_MENU_TRIGGER_OFFSET;
-	const maxTop = Math.max(
-		SUITE_MENU_VIEWPORT_MARGIN,
-		viewportHeight - menuHeight - SUITE_MENU_VIEWPORT_MARGIN,
-	);
-	const top =
-		preferredTop > maxTop && topAbove >= SUITE_MENU_VIEWPORT_MARGIN
-			? topAbove
-			: clamp(preferredTop, SUITE_MENU_VIEWPORT_MARGIN, maxTop);
-
-	menu.style.left = `${Math.round(left)}px`;
-	menu.style.top = `${Math.round(top)}px`;
+	positionFloatingMenu(trigger, menu);
 }
 
-function clamp(value: number, min: number, max: number): number {
-	return Math.min(Math.max(value, min), max);
+function installOriginLabel(origin: string): string {
+	if (origin === "hatch") return "Hatch 桌宠安装";
+	if (origin === "assistant") return "助理桌宠安装";
+	if (origin === "external") return "外部桌宠安装";
+	return "桌宠包导入";
 }
 
-function resolveNewImportedSuite(
-	beforeImport: PetPreferences,
-	afterImport: PetPreferences,
-	importedSuiteId?: string,
+function installJobStatusLabel(status: string): string {
+	if (status === "received") return "已接收，等待处理";
+	if (status === "validating") return "正在校验桌宠包";
+	if (status === "queued") return "校验完成，等待安装";
+	if (status === "installing") return "正在安装素材并加入套组";
+	return "正在处理安装任务";
+}
+
+function resolveInstallJobFailureMessage(code: string | undefined): string {
+	if (code === "invalid-manifest" || code === "required-appearance-missing") {
+		return "桌宠包内容无法识别或缺少必需素材，未加入套组。";
+	}
+	if (code === "revision-conflict") {
+		return "本机设置刚有更新，安装未完成；请重新提交。";
+	}
+	if (code === "storage-failure") {
+		return "本机数据保存失败，安装未完成。";
+	}
+	if (code === "install-queue-full") {
+		return "安装队列已满，请稍后重试。";
+	}
+	return "桌宠包安装失败，当前桌宠未切换。";
+}
+
+function resolveImportedPetSuite(
+	preferences: PetPreferences,
+	importedSuiteId: string | undefined,
 ): PetSuite | null {
 	if (importedSuiteId) {
-		return afterImport.suiteLibrary.suites.find((suite) => suite.id === importedSuiteId) ?? null;
+		return (
+			preferences.suiteLibrary.suites.find((suite) => suite.id === importedSuiteId) ??
+			null
+		);
 	}
-	const existingSuiteIds = new Set(
-		beforeImport.suiteLibrary.suites.map((suite) => suite.id),
-	);
-	// Importers append the installed suite after the snapshot they refreshed before installation.
-	const importedSuite = afterImport.suiteLibrary.suites[afterImport.suiteLibrary.suites.length - 1];
-	const importedSuiteName = importedSuite?.name.trim();
 
-	return importedSuite && importedSuiteName && !existingSuiteIds.has(importedSuite.id)
-		? importedSuite
-		: null;
+	// The shared install service appends the installed suite to the canonical
+	// snapshot before this window re-reads it (ADR 0010).
+	return preferences.suiteLibrary.suites[preferences.suiteLibrary.suites.length - 1] ?? null;
 }
 
 function focusImportedSuiteSwitchAction(
@@ -1292,16 +1267,10 @@ function focusActionEditorNavigation(root: HTMLElement): void {
 function setSuitePackageImportBusyState({
 	root,
 	importAction,
-	importDirectoryAction,
-	hatchImportAction,
-	pendingAction,
 	pendingActionLabel,
 }: {
 	root: HTMLElement;
 	importAction: HTMLButtonElement;
-	importDirectoryAction: HTMLButtonElement;
-	hatchImportAction: HTMLButtonElement;
-	pendingAction: "import" | "directory" | "hatch";
 	pendingActionLabel: string;
 }): void {
 	const suitePanel = root.querySelector<HTMLElement>(
@@ -1310,17 +1279,8 @@ function setSuitePackageImportBusyState({
 
 	suitePanel?.setAttribute("aria-busy", "true");
 	importAction.disabled = true;
-	importDirectoryAction.disabled = true;
-	hatchImportAction.disabled = true;
-
-	const pendingButton =
-		pendingAction === "hatch"
-			? hatchImportAction
-			: pendingAction === "directory"
-				? importDirectoryAction
-				: importAction;
-	pendingButton.dataset.suitePackageIdleLabel = pendingButton.textContent ?? "";
-	pendingButton.textContent = pendingActionLabel;
+	importAction.dataset.suitePackageIdleLabel = importAction.textContent ?? "";
+	importAction.textContent = pendingActionLabel;
 }
 
 function clearSuitePackageImportBusyState(root: HTMLElement): void {
@@ -1411,221 +1371,6 @@ function formatSuitePackageSourceKind(sourceKind: NonNullable<ImportedPetSuitePa
 	return sourceKind === "zip" ? ".zip" : ".zpet";
 }
 
-function createHatchPackageReviewPreviewUrl(
-	openedPackage: OpenedPetSuitePackageReview,
-): HatchPackageReviewPreviewUrl | null {
-	if (!openedPackage.preview) {
-		return null;
-	}
-
-	return {
-		url: URL.createObjectURL(
-			new Blob([openedPackage.preview.bytes], {
-				type: openedPackage.preview.mime,
-			}),
-		),
-		kind: openedPackage.preview.kind,
-		assetId: openedPackage.preview.assetId,
-	};
-}
-
-function renderHatchPackageReview(
-	openedPackage: OpenedPetSuitePackageReview,
-	previewUrl: HatchPackageReviewPreviewUrl | null,
-	copy: SuitePackageImportCopy,
-): string {
-	const summary = openedPackage.summary;
-	const suiteName = summary.suiteName.trim() || "桌宠包";
-	const actionVerb = copy.pendingAction === "hatch" ? "安装" : "导入";
-	const packageName = summary.packageName?.trim() || summary.packageId || "未命名包";
-	const author = summary.author?.trim() || "未知作者";
-	const version = summary.version?.trim() || "未标版本";
-	const sourceKind = summary.sourceKind
-		? formatSuitePackageSourceKind(summary.sourceKind)
-		: "桌宠包";
-	const previewAlt = previewUrl?.kind === "asset-fallback"
-		? `${suiteName} 的素材预览`
-		: `${suiteName} 的包预览`;
-	const previewMarkup = previewUrl
-		? `<img class="pet-console-hatch-review__image" src="${escapeHtml(previewUrl.url)}" alt="${escapeHtml(previewAlt)}" data-suite-hatch-preview />`
-		: `<div class="pet-console-hatch-review__empty" data-suite-hatch-preview-empty>这个桌宠包没有可显示的图片。</div>`;
-
-	return `
-		<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim}" type="button" aria-label="取消导入审阅" data-suite-hatch-cancel></button>
-		<section class="${PET_CONSOLE_UI_CLASSES.secondaryWindow} pet-console-hatch-review" role="dialog" aria-modal="true" aria-labelledby="suite-hatch-review-title" tabindex="-1">
-			<header class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader}">
-				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCopy}">
-					<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowEyebrow}">Package Review</p>
-					<h3 class="${PET_CONSOLE_UI_CLASSES.secondaryWindowTitle}" id="suite-hatch-review-title">${escapeHtml(suiteName)}</h3>
-				</div>
-				<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowClose}" type="button" aria-label="关闭导入审阅" data-suite-hatch-cancel>×</button>
-			</header>
-			<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowBody} pet-console-hatch-review__body">
-				<div class="pet-console-hatch-review__media">
-					${previewMarkup}
-				</div>
-				<div class="pet-console-hatch-review__copy">
-					<dl class="pet-console-hatch-review__meta" data-suite-hatch-review-meta>
-						<div>
-							<dt>包名</dt>
-							<dd>${escapeHtml(packageName)}</dd>
-						</div>
-						<div>
-							<dt>作者</dt>
-							<dd>${escapeHtml(author)}</dd>
-						</div>
-						<div>
-							<dt>版本</dt>
-							<dd>${escapeHtml(version)}</dd>
-						</div>
-						<div>
-							<dt>来源</dt>
-							<dd>${escapeHtml(sourceKind)}</dd>
-						</div>
-						<div>
-							<dt>素材</dt>
-							<dd>${escapeHtml(`${summary.assetCount} 个素材`)}</dd>
-						</div>
-						<div>
-							<dt>图库</dt>
-							<dd>${escapeHtml(`${summary.galleryItemCount} 个图库项`)}</dd>
-						</div>
-					</dl>
-					${openedPackage.persona
-						? renderHatchPackageReviewPersona(openedPackage.persona, suiteName)
-						: ""}
-					${openedPackage.knowledgeSkill
-						? renderHatchPackageReviewKnowledge(openedPackage.knowledgeSkill)
-						: ""}
-					<p data-suite-hatch-review-summary>${escapeHtml(formatImportedSuitePackageSummary(summary))}。确认后会安装为新的本地套组，当前桌宠不会自动切换。</p>
-				</div>
-			</div>
-			<footer class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooter} pet-console-hatch-review__actions">
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-hatch-cancel>取消</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-suite-hatch-confirm>确认${actionVerb}</button>
-			</footer>
-		</section>
-	`.trim();
-}
-
-function resolveReviewedPersonaTrust(root: HTMLElement): boolean {
-	return Boolean(
-		root.querySelector<HTMLInputElement>("[data-suite-hatch-persona-trust]")
-			?.checked,
-	);
-}
-
-function resolveReviewedKnowledgeTrust(root: HTMLElement): boolean {
-	return Boolean(
-		root.querySelector<HTMLInputElement>("[data-suite-hatch-knowledge-trust]")
-			?.checked,
-	);
-}
-
-const KNOWLEDGE_SPOILER_LABELS: Record<NonNullable<PetKnowledgeSkill["spoilerPolicy"]>, string> = {
-	safe: "避免剧透",
-	mixed: "部分剧透",
-	full: "完整剧透",
-};
-
-function renderHatchPackageReviewKnowledge(
-	knowledgeSkill: NonNullable<OpenedPetSuitePackageReview["knowledgeSkill"]>,
-): string {
-	const spoilerLabel = knowledgeSkill.spoilerPolicy
-		? KNOWLEDGE_SPOILER_LABELS[knowledgeSkill.spoilerPolicy]
-		: "未标记";
-	const source = knowledgeSkill.source ?? "未注明";
-	const summaryMeta = `${source} · ${spoilerLabel} · ${knowledgeSkill.text.length} 字`;
-
-	return `
-		<section class="pet-console-hatch-review__persona" data-suite-hatch-review-knowledge aria-labelledby="suite-hatch-review-knowledge-title">
-			<div class="pet-console-hatch-review__persona-head">
-				<details class="pet-ui-disclosure pet-console-hatch-review__disclosure">
-					<summary class="pet-ui-disclosure__summary">
-						<span class="pet-console-hatch-review__persona-copy">
-							<span class="pet-console-hatch-review__persona-eyebrow">Knowledge</span>
-							<strong class="pet-console-hatch-review__persona-title" id="suite-hatch-review-knowledge-title">检查并启用角色知识</strong>
-							<span class="pet-console-hatch-review__persona-summary">${escapeHtml(summaryMeta)}</span>
-						</span>
-					</summary>
-					<div class="pet-ui-disclosure__body pet-console-hatch-review__disclosure-body">
-						<dl class="pet-console-hatch-review__meta">
-							<div>
-								<dt>来源</dt>
-								<dd>${escapeHtml(source)}</dd>
-							</div>
-							<div>
-								<dt>剧透等级</dt>
-								<dd>${escapeHtml(spoilerLabel)}</dd>
-							</div>
-						</dl>
-						<div class="pet-console-hatch-review__persona-text" data-suite-hatch-review-knowledge-text>${escapeHtml(knowledgeSkill.text)}</div>
-						<p class="pet-console-hatch-review__persona-note">包内角色知识来自分享者，启用后仅作为只读资料按需注入聊天上下文，不会执行其中内容，也不新增任何文件权限；原桌宠的私人记忆和助理空间不会随包导入。</p>
-					</div>
-				</details>
-				<label class="pet-console-hatch-review__persona-toggle">
-					<input type="checkbox" data-suite-hatch-knowledge-trust checked />
-					<span>启用</span>
-				</label>
-			</div>
-		</section>
-	`.trim();
-}
-
-function renderHatchPackageReviewPersona(
-	persona: NonNullable<OpenedPetSuitePackageReview["persona"]>,
-	suiteName: string,
-): string {
-	const traitsDraft = createPetTraitsDraftFromPersona(persona);
-	const personaName = traitsDraft.name.trim() || suiteName;
-	const identityBrief = traitsDraft.identityBrief.trim();
-	const soulPrompt = traitsDraft.soulPrompt.trim();
-	const summaryParts = [
-		personaName,
-		identityBrief ? `身份简介 ${identityBrief.length} 字` : "",
-		soulPrompt ? `性格与语气 ${soulPrompt.length} 字` : "",
-	].filter(Boolean);
-
-	return `
-		<section class="pet-console-hatch-review__persona" data-suite-hatch-review-persona aria-labelledby="suite-hatch-review-persona-title">
-			<div class="pet-console-hatch-review__persona-head">
-				<details class="pet-ui-disclosure pet-console-hatch-review__disclosure">
-					<summary class="pet-ui-disclosure__summary">
-						<span class="pet-console-hatch-review__persona-copy">
-							<span class="pet-console-hatch-review__persona-eyebrow">Persona</span>
-							<strong class="pet-console-hatch-review__persona-title" id="suite-hatch-review-persona-title">检查并启用人格</strong>
-							<span class="pet-console-hatch-review__persona-summary">${escapeHtml(summaryParts.join(" · "))}</span>
-						</span>
-					</summary>
-					<div class="pet-ui-disclosure__body pet-console-hatch-review__disclosure-body">
-						<dl class="pet-console-hatch-review__meta">
-							<div>
-								<dt>名字</dt>
-								<dd>${escapeHtml(personaName)}</dd>
-							</div>
-							${identityBrief ? `
-							<div>
-								<dt>身份简介</dt>
-								<dd>${escapeHtml(identityBrief)}</dd>
-							</div>` : ""}
-							${soulPrompt ? `
-							<div class="pet-console-hatch-review__persona-soul">
-								<dt>性格与语气</dt>
-								<dd>${escapeHtml(soulPrompt)}</dd>
-							</div>` : ""}
-						</dl>
-						<p class="pet-console-hatch-review__persona-note">包内人格来自分享者，启用后作为这只桌宠的 AI 人设；原桌宠的私人记忆不会随包导入。</p>
-					</div>
-				</details>
-				<label class="pet-console-hatch-review__persona-toggle">
-					<input type="checkbox" data-suite-hatch-persona-trust checked />
-					<span>启用</span>
-				</label>
-			</div>
-		</section>
-	`.trim();
-}
-
 function resolveSuitePackageImportFailureMessage(
 	reason: PetSuitePackageImportFailureReason | undefined,
 	copy: {
@@ -1650,7 +1395,19 @@ function resolveSuitePackageImportFailureMessage(
 
 	if (reason === "legacy-package-version") {
 		return copy.failedLegacyPackageVersionMessage ??
-			"这份桌宠包是旧版格式（v1），已不再支持直接导入。请使用 ops/convert-legacy-zpet.mjs 转换为 v2 后再导入。";
+			"这份桌宠包是旧版格式（v1/v2），已不再支持直接导入。请使用 ops/convert-legacy-zpet.mjs 转换为当前格式后再导入。";
+	}
+
+	if (reason === "install-queue-full") {
+		return "安装队列已满，请稍后重试";
+	}
+
+	if (reason === "storage-failure") {
+		return "应用数据写入失败";
+	}
+
+	if (reason === "install-failed") {
+		return "安装未完成，请重试";
 	}
 
 	if (

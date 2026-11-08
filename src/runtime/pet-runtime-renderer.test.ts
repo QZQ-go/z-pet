@@ -296,11 +296,11 @@ describe('pet-runtime-renderer', () => {
 				reviewActionId: 'expression-angry-pop',
 				mode: 'feedback-shy',
 				triggerType: 'manual',
-				label: '强力回弹歪头',
+				label: '强力回弹',
 				effectPresets: ['alert-pop', 'micro-tilt'],
 				playbackMode: 'once',
 				definition: createTestTemplateDefinition({
-					id: 'expression-angry-pop', label: '强力回弹歪头', englishName: 'alert tilt expression pop',
+					id: 'expression-angry-pop', label: '强力回弹', englishName: 'alert tilt expression pop',
 					description: '用警觉弹起和细小歪头表达不满或强烈反应。', baseSlot: 'expression-angry',
 					effectPresets: ['alert-pop', 'micro-tilt'], motionCycleMs: 1200, playbackType: 'once',
 					notes: '代表性组合：警觉弹起 + 细小歪头；保留一组更强的情绪强调。',
@@ -309,7 +309,7 @@ describe('pet-runtime-renderer', () => {
 		});
 
 		expect(harness.stage.dataset.petAppliedActionId).toBe('expression-angry-pop');
-		expect(harness.stage.dataset.petAppliedActionLabel).toBe('强力回弹歪头');
+		expect(harness.stage.dataset.petAppliedActionLabel).toBe('强力回弹');
 		expect(harness.stage.dataset.petEffectPresets).toBe('alert-pop micro-tilt');
 		expect(harness.stage.dataset.petPlaybackMode).toBe('once');
 
@@ -351,16 +351,16 @@ describe('pet-runtime-renderer', () => {
 			animateFlip: false,
 			from: 'feedback-head-pat',
 			appliedAction: {
-				reviewActionId: 'peek-out',
+				reviewActionId: 'expression-singing-pop',
 				mode: 'feedback-head-pat',
 				triggerType: 'manual',
 				label: '探头显现',
-				effectPresets: ['peek-hide-reveal', 'micro-tilt'],
+				effectPresets: ['scale-pulse', 'micro-tilt'],
 				playbackMode: 'once',
 				definition: createTestTemplateDefinition({
-					id: 'peek-out', label: '探头显现', englishName: 'peek out', description: '测试用动作。',
-					baseSlot: 'feedback-head-pat', effectPresets: ['peek-hide-reveal', 'micro-tilt'],
-					motionCycleMs: 1500, playbackType: 'once', notes: '测试用动作。',
+					id: 'expression-singing-pop', label: '探头显现', englishName: 'peek out', description: '测试用动作。',
+					baseSlot: 'expression-singing', effectPresets: ['scale-pulse', 'micro-tilt'],
+					motionCycleMs: 1200, playbackType: 'once', notes: '测试用动作。',
 				}),
 			},
 		});
@@ -393,22 +393,22 @@ describe('pet-runtime-renderer', () => {
 			animateFlip: false,
 			from: 'feedback-head-pat',
 			appliedAction: {
-				reviewActionId: 'peek-out',
+				reviewActionId: 'expression-singing-pop',
 				mode: 'feedback-head-pat',
 				triggerType: 'manual',
 				label: '探头显现',
-				effectPresets: ['peek-hide-reveal', 'micro-tilt', 'alert-pop'],
+				effectPresets: ['scale-pulse', 'micro-tilt', 'alert-pop'],
 				playbackMode: 'once',
 				definition: createTestTemplateDefinition({
-					id: 'peek-out', label: '探头显现', englishName: 'peek out', description: '测试用动作。',
-					baseSlot: 'feedback-head-pat', effectPresets: ['peek-hide-reveal', 'micro-tilt', 'alert-pop'],
-					motionCycleMs: 1500, playbackType: 'once', notes: '测试用动作。',
+					id: 'expression-singing-pop', label: '探头显现', englishName: 'peek out', description: '测试用动作。',
+					baseSlot: 'expression-singing', effectPresets: ['scale-pulse', 'micro-tilt', 'alert-pop'],
+					motionCycleMs: 1200, playbackType: 'once', notes: '测试用动作。',
 				}),
 			},
 		});
 
-		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
-		expect(harness.stage.dataset.petEffectPresets).toBe('micro-tilt');
+		expect(harness.stage.dataset.petAppliedActionId).toBe('expression-singing-pop');
+		expect(harness.stage.dataset.petEffectPresets).toBe('scale-pulse micro-tilt');
 		expect(harness.stage.dataset.petPlaybackMode).toBe('loop');
 	});
 
@@ -426,13 +426,13 @@ describe('pet-runtime-renderer', () => {
 				src: `/${slot}.png`,
 				hitTestSrc: `/${slot}.png`,
 			}),
-			getCurrentMode: () => 'rest-tiptoe',
+			getCurrentMode: () => 'free-activity',
 			resolveLivePlaybackMode: resolveTestLivePlaybackMode,
 		});
 
 		renderer.render({
-			mode: 'rest-tiptoe',
-			visualSlot: 'rest-tiptoe',
+			mode: 'free-activity',
+			visualSlot: 'free-activity',
 			animateFlip: false,
 			from: 'idle',
 		});
@@ -456,8 +456,8 @@ describe('pet-runtime-renderer', () => {
 		const backFaceSetAttribute = vi.spyOn(harness.backFace, 'setAttribute');
 
 		renderer.render({
-			mode: 'rest-tiptoe',
-			visualSlot: 'rest-tiptoe',
+			mode: 'free-activity',
+			visualSlot: 'free-activity',
 			animateFlip: false,
 			from: 'idle',
 		});
@@ -535,7 +535,7 @@ describe('pet-runtime-renderer', () => {
 			},
 		});
 
-		let currentMode: 'idle' | 'rest-tiptoe' = 'rest-tiptoe';
+		let currentMode: 'idle' | 'free-activity' = 'free-activity';
 		const renderer = createPetRuntimeRenderer({
 			stage: harness.stage,
 			card: harness.card,
@@ -553,8 +553,8 @@ describe('pet-runtime-renderer', () => {
 		});
 
 		renderer.render({
-			mode: 'rest-tiptoe',
-			visualSlot: 'rest-tiptoe',
+			mode: 'free-activity',
+			visualSlot: 'free-activity',
 			animateFlip: true,
 			from: 'idle',
 		});
@@ -566,7 +566,7 @@ describe('pet-runtime-renderer', () => {
 			mode: 'idle',
 			visualSlot: 'idle',
 			animateFlip: true,
-			from: 'rest-tiptoe',
+			from: 'free-activity',
 		});
 
 		expect(frontSrcAssignments).toEqual(['/idle.png']);
@@ -598,7 +598,7 @@ describe('pet-runtime-renderer', () => {
 			},
 		});
 
-		let currentMode: 'idle' | 'rest-looking' = 'rest-looking';
+		let currentMode: 'idle' | 'free-activity' = 'free-activity';
 		const renderer = createPetRuntimeRenderer({
 			stage: harness.stage,
 			card: harness.card,
@@ -616,8 +616,8 @@ describe('pet-runtime-renderer', () => {
 		});
 
 		renderer.render({
-			mode: 'rest-looking',
-			visualSlot: 'rest-looking',
+			mode: 'free-activity',
+			visualSlot: 'free-activity',
 			animateFlip: true,
 			from: 'idle',
 		});
@@ -629,7 +629,7 @@ describe('pet-runtime-renderer', () => {
 			mode: 'idle',
 			visualSlot: 'idle',
 			animateFlip: true,
-			from: 'rest-looking',
+			from: 'free-activity',
 		});
 
 		expect(backSrcAssignments).toEqual(['/idle.png']);

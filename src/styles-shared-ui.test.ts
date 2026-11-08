@@ -41,15 +41,15 @@ function listSharedPrimitiveSelectors(): string[] {
 
 describe('shared UI styles contract', () => {
 	it('defines the Wave 1 shared UI token baseline', () => {
-		expect(styles).toMatch(/--pet-ui-bg:\s*#f6f6f3;/);
-		expect(styles).toMatch(/--pet-ui-sidebar-bg:\s*#fbfbf8;/);
+		expect(styles).toMatch(/--pet-ui-bg:\s*#f5f6f7;/);
+		expect(styles).toMatch(/--pet-ui-sidebar-bg:\s*#fafbfb;/);
 		expect(styles).toMatch(/--pet-ui-surface:\s*#ffffff;/);
-		expect(styles).toMatch(/--pet-ui-surface-strong:\s*#eeeee9;/);
-		expect(styles).toMatch(/--pet-ui-surface-soft:\s*#f0f0ec;/);
-		expect(styles).toMatch(/--pet-ui-border:\s*rgba\(36,\s*36,\s*33,\s*0\.09\);/);
-		expect(styles).toMatch(/--pet-ui-text:\s*#242421;/);
-		expect(styles).toMatch(/--pet-ui-text-muted:\s*rgba\(36,\s*36,\s*33,\s*0\.66\);/);
-		expect(styles).toMatch(/--pet-ui-text-subtle:\s*rgba\(36,\s*36,\s*33,\s*0\.46\);/);
+		expect(styles).toMatch(/--pet-ui-surface-strong:\s*#eceef0;/);
+		expect(styles).toMatch(/--pet-ui-surface-soft:\s*#f1f2f3;/);
+		expect(styles).toMatch(/--pet-ui-border:\s*rgba\(35,\s*38,\s*42,\s*0\.09\);/);
+		expect(styles).toMatch(/--pet-ui-text:\s*#24262a;/);
+		expect(styles).toMatch(/--pet-ui-text-muted:\s*rgba\(36,\s*38,\s*42,\s*0\.66\);/);
+		expect(styles).toMatch(/--pet-ui-text-subtle:\s*rgba\(36,\s*38,\s*42,\s*0\.46\);/);
 		expect(styles).toMatch(/--pet-ui-accent:\s*#177d73;/);
 		expect(styles).toMatch(/--pet-ui-accent-hover:\s*#126f66;/);
 		expect(styles).toMatch(/--pet-ui-danger:\s*#9f4b43;/);
@@ -219,7 +219,26 @@ describe('shared UI styles contract', () => {
 			/width:\s*100%;/,
 			/min-height:\s*var\(--pet-ui-search-input-min-height,\s*38px\);/,
 			/border-radius:\s*var\(--pet-ui-search-input-radius,\s*var\(--pet-ui-radius-control\)\);/,
-			/background:\s*var\(--pet-ui-search-input-bg,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*82%,\s*var\(--pet-ui-surface-soft\)\s*18%\)\);/,
+			/background:\s*var\(--pet-ui-search-input-bg,\s*var\(--pet-ui-field-bg\)\);/,
+		]);
+		// ZP-2026-0133 Slice 2：共享搜索图标槽——外壳相对定位 + 放大镜绝对居中 +
+		// 输入左侧留出图标位，几何全部走 --pet-ui-search-field-* 变量。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-search-field', [
+			/position:\s*relative;/,
+			/display:\s*flex;/,
+			/align-items:\s*center;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-search-field__icon', [
+			/position:\s*absolute;/,
+			/top:\s*50%;/,
+			/left:\s*var\(--pet-ui-search-field-icon-left,\s*12px\);/,
+			/width:\s*var\(--pet-ui-search-field-icon-size,\s*15px\);/,
+			/height:\s*var\(--pet-ui-search-field-icon-size,\s*15px\);/,
+			/color:\s*var\(--pet-ui-search-field-icon-color,\s*var\(--pet-ui-text-subtle\)\);/,
+			/pointer-events:\s*none;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-search-field .pet-ui-search-input', [
+			/padding-left:\s*var\(--pet-ui-search-field-input-padding-left,\s*34px\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-compact-empty', [
 			/margin:\s*0;/,
@@ -240,6 +259,8 @@ describe('shared UI styles contract', () => {
 			/box-sizing:\s*border-box;/,
 			/min-height:\s*var\(--pet-ui-borderless-textarea-min-height,\s*78px\);/,
 			/max-height:\s*var\(--pet-ui-borderless-textarea-max-height,\s*168px\);/,
+			// 原生 resize 拖柄会画在输入区右下角；消费方改为随内容自增高。
+			/resize:\s*none;/,
 			/border:\s*0;/,
 			/background:\s*transparent;/,
 			/line-height:\s*var\(--pet-ui-borderless-textarea-line-height,\s*1\.45\);/,
@@ -300,6 +321,10 @@ describe('shared UI styles contract', () => {
 			/background:\s*transparent;/,
 			/box-shadow:\s*none;/,
 		]);
+		// quiet chip 闭合态不显示 select caret，避免行内状态控件出现多余下拉标识。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu--quiet .pet-ui-select-menu__trigger::after', [
+			/display:\s*none;/,
+		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu--quiet .pet-ui-select-menu__trigger:focus-visible', [
 			/background:\s*var\(--pet-ui-surface-soft\);/,
 			/outline:\s*var\(--pet-ui-focus-outline\);/,
@@ -307,13 +332,18 @@ describe('shared UI styles contract', () => {
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu--compact .pet-ui-select-menu__trigger', [
 			/border-color:\s*var\(--pet-ui-border\);/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface-raised\)\s*74%,\s*transparent\);/,
 			/box-shadow:\s*none;/,
+		]);
+		expectRuleOmitsFrom(uiPrimitivesStyles, '.pet-ui-select-menu--compact .pet-ui-select-menu__trigger', [
+			/background/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-select-menu__trigger:hover:not(:disabled),\n.pet-ui-select-menu__trigger:active:not(:disabled),\n.pet-ui-select-menu__trigger:focus-visible,\n.pet-ui-select-menu__trigger[aria-expanded="true"]', [
 			/border-color:\s*var\(--pet-ui-border-strong\);/,
-			/background:\s*var\(--pet-ui-surface-raised\);/,
 			/box-shadow:\s*var\(--pet-ui-focus-ring\);/,
+		]);
+		// field 家族契约：select trigger 交互态不铺底色，与 text input / search input 的 hover 一致。
+		expectRuleOmitsFrom(uiPrimitivesStyles, '.pet-ui-select-menu__trigger:hover:not(:disabled),\n.pet-ui-select-menu__trigger:active:not(:disabled),\n.pet-ui-select-menu__trigger:focus-visible,\n.pet-ui-select-menu__trigger[aria-expanded="true"]', [
+			/background/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-compact-field', [
 			/display:\s*grid;/,
@@ -511,6 +541,9 @@ describe('shared UI styles contract', () => {
 			/--pet-ui-control-min-height:\s*34px;/,
 			/--pet-ui-control-radius:\s*7px;/,
 			/--pet-ui-control-font-size:\s*13px;/,
+			/--pet-ui-search-input-min-height:\s*34px;/,
+			/--pet-ui-search-input-radius:\s*7px;/,
+			/--pet-ui-search-input-font-size:\s*13px;/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-secondary-window--compact', [
 			/--pet-ui-secondary-window-width:\s*min\(720px,\s*100%\);/,
@@ -765,6 +798,9 @@ describe('shared UI styles contract', () => {
 		expect(PET_CONSOLE_UI_CLASSES.buttonCompact).toBe('pet-ui-button pet-ui-button--compact pet-console-button');
 		expect(PET_CONSOLE_UI_CLASSES.buttonHeaderPill).toBe('pet-ui-button pet-ui-button--header-pill pet-console-button');
 		expect(PET_CONSOLE_UI_CLASSES.compactControls).toBe('pet-ui-compact-controls');
+		expect(PET_CONSOLE_UI_CLASSES.searchField).toBe('pet-ui-search-field');
+		expect(PET_CONSOLE_UI_CLASSES.searchFieldIcon).toBe('pet-ui-search-field__icon');
+		expect(PET_CONSOLE_UI_CLASSES.searchInput).toBe('pet-ui-search-input');
 		expect(PET_CONSOLE_UI_CLASSES.dialogHeader).toBe('pet-ui-dialog__header');
 		expect(PET_CONSOLE_UI_CLASSES.dialogFooter).toBe('pet-ui-dialog__footer');
 		expect(PET_CONSOLE_UI_CLASSES.menuItem).toBe('pet-ui-menu__item');
@@ -801,6 +837,11 @@ describe('shared UI styles contract', () => {
 			/min-width:\s*0;/,
 			/padding-top:\s*var\(--pet-ui-settings-group-header-offset,\s*16px\);/,
 		]);
+		// 非标题子节点固定内容列：一个组多个块（诊断组异常提示揭示）时不会被折回 96px 标题列。
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-group > :not(.pet-ui-settings-group__header)', [
+			/grid-column:\s*2;/,
+			/min-width:\s*0;/,
+		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-group .pet-ui-settings-group__header h2', [
 			/margin:\s*0;/,
 			/color:\s*var\(--pet-ui-text\);/,
@@ -814,7 +855,7 @@ describe('shared UI styles contract', () => {
 			/font-size:\s*24px;/,
 		]);
 		expect(uiPrimitivesStyles).toMatch(
-			/@media\s*\(max-width:\s*960px\)\s*\{[\s\S]*?\.pet-ui-settings-group\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);[\s\S]*?gap:\s*var\(--pet-ui-settings-group-narrow-gap,\s*8px\);[\s\S]*?\.pet-ui-settings-group__header\s*\{[\s\S]*?padding-top:\s*0;/,
+			/@media\s*\(max-width:\s*960px\)\s*\{[\s\S]*?\.pet-ui-settings-group\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);[\s\S]*?gap:\s*var\(--pet-ui-settings-group-narrow-gap,\s*8px\);[\s\S]*?\.pet-ui-settings-group__header\s*\{[\s\S]*?padding-top:\s*0;[\s\S]*?\.pet-ui-settings-group > :not\(\.pet-ui-settings-group__header\)\s*\{[\s\S]*?grid-column:\s*1;/,
 		);
 		// 块：hairline 轻表面。
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-settings-block', [
@@ -903,7 +944,7 @@ describe('shared UI styles contract', () => {
 		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-advanced-setting-row', [
 			/display:\s*grid;/,
 			/align-items:/,
-			/padding:/,
+			/(?:^|\n)\s*padding:/,
 			/border:\s*1px\s+solid/,
 			/background:/,
 			/border-radius:/,
@@ -918,12 +959,8 @@ describe('shared UI styles contract', () => {
 		expect(consoleAiSettingsStyles).not.toMatch(/--pet-ai-danger-focus-ring/);
 		expect(consoleAiSettingsStyles).not.toMatch(/--pet-ai-accent-soft:/);
 		expect(consoleAiSettingsStyles).not.toMatch(/rgba\(31,\s*169,\s*154/);
-		// first-run 的 accent 透明色从 canonical accent 派生。
-		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-first-run', [
-			/--pet-ai-accent-softer:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+6%,\s*transparent\);/,
-			/--pet-ai-accent-border:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+24%,\s*transparent\);/,
-			/--pet-ai-accent-border-strong:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+36%,\s*transparent\);/,
-		]);
+		// 首启复用模型添加流程，不保留已退役的独立落地页样式。
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-first-run');
 		// 连接卡行内操作密度改用 pet-ui-button--compact，页面只保留换行行为。
 		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-config-card__actions > .pet-console-button', [
 			/white-space:\s*nowrap;/,

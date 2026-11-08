@@ -580,14 +580,14 @@ describe("action-editor-card", () => {
           summary: {
             availableAppliedActions: [
               { id: "smug-tilt", label: "轻轻歪头" },
-              { id: "expression-angry-pop", label: "强力回弹歪头" },
+              { id: "expression-angry-pop", label: "强力回弹" },
             ],
             defaultAppliedActionId: "smug-tilt",
             selectedAppliedActionId: "expression-angry-pop",
             previewAppliedActionId: "expression-angry-pop",
-            selectedAppliedActionLabel: "强力回弹歪头",
-            runtimeActionLabels: ["轻轻歪头", "强力回弹歪头"],
-            runtimeActionSummary: "当前动作：强力回弹歪头",
+            selectedAppliedActionLabel: "强力回弹",
+            runtimeActionLabels: ["轻轻歪头", "强力回弹"],
+            runtimeActionSummary: "当前动作：强力回弹",
             canSwitchAction: true,
             selectedTemplatePlaybackType: "once",
             selectedTemplatePlaybackLabel: "单次播放",
@@ -641,7 +641,7 @@ describe("action-editor-card", () => {
     expect(pickerModal).not.toBeNull();
     expect(pickerModal?.querySelector(".pet-ui-secondary-window__title")?.textContent).toBe("害羞反馈组");
     expect(pickerModal?.textContent).toContain("Action Material");
-    expect(pickerModal?.textContent).toContain("当前动作：强力回弹歪头");
+    expect(pickerModal?.textContent).toContain("当前动作：强力回弹");
     expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
@@ -683,7 +683,7 @@ describe("action-editor-card", () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
-        "rest-phone": "data:image/png;base64,custom-rest-phone",
+        "free-activity": "data:image/png;base64,custom-rest-phone",
       },
       actionEditorActionGroupSettings: {},
       dividerPercent: 50,
@@ -696,11 +696,11 @@ describe("action-editor-card", () => {
 
     const actionCard = openRestPhoneActionEditorCard(root);
     const resetButton = actionCard.querySelector<HTMLButtonElement>(
-      '[data-action="reset-action-editor-asset"][data-slot="rest-phone"]',
+      '[data-action="reset-action-editor-asset"][data-slot="free-activity"]',
     );
 
     if (!resetButton) {
-      throw new Error("Expected rest-phone reset button to mount");
+      throw new Error("Expected free-activity reset button to mount");
     }
 
     resetButton.click();
@@ -709,7 +709,7 @@ describe("action-editor-card", () => {
     expectDefaultSuiteRestPhoneSource(readSandboxPreferences(storage));
     expect(toastControllerShowMock).toHaveBeenCalledWith({
       title: "已恢复默认素材",
-      message: "手机动作组",
+      message: "玩手机",
       tone: "success",
     });
   });
@@ -723,7 +723,7 @@ describe("action-editor-card", () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
-        "rest-phone": "data:image/png;base64,custom-rest-phone",
+        "free-activity": "data:image/png;base64,custom-rest-phone",
       },
       actionEditorActionGroupSettings: {},
       actionGroupMaterialPools: [
@@ -760,11 +760,11 @@ describe("action-editor-card", () => {
 
     const actionCard = openRestPhoneActionEditorCard(root);
     const resetButton = actionCard.querySelector<HTMLButtonElement>(
-      '[data-action="reset-action-editor-asset"][data-slot="rest-phone"]',
+      '[data-action="reset-action-editor-asset"][data-slot="free-activity"]',
     );
 
     if (!resetButton) {
-      throw new Error("Expected rest-phone reset button to mount");
+      throw new Error("Expected free-activity reset button to mount");
     }
 
     resetButton.click();
@@ -835,7 +835,7 @@ describe("action-editor-card", () => {
     );
 
     expect(tiptoeSelect?.selectedOptions[0]?.textContent?.trim()).toBe(
-      "强调弹出",
+      "强力回弹",
     );
     expect(
       getActionEditorActionCard(root, "rest-tiptoe").textContent,

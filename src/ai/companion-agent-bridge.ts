@@ -54,7 +54,7 @@ export function createCompanionAgentBridge(adapter: CompanionAgentAdapter): Comp
             started = true;
           }
           terminated = event.type === 'chat-completed' || event.type === 'chat-failed' || event.type === 'chat-cancelled';
-          yield event;
+          yield { ...event, turnId: turn.turnId };
           if (terminated) return;
         }
       } catch (error) {
@@ -68,6 +68,7 @@ export function createCompanionAgentBridge(adapter: CompanionAgentAdapter): Comp
 
       // Exhaustion without a terminal event is an interrupted reply, not successful completion.
       yield createChatFailedEvent({
+        turnId: turn.turnId,
         conversationId: turn.conversationId,
         messageId: turn.messageId,
         error: 'unknown',

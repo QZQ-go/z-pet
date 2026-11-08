@@ -20,7 +20,22 @@
 | [0012](./0012-node-card-visual-first.md) | 节点卡只保留封面与识别，细节折叠进 inspector | accepted | 2026-10-04 |
 | [0013](./0013-traveler-execution-feedback.md) | 光点沿线飞行表达触发与回落迁移，移除虚线回边 | accepted | 2026-10-04 |
 | [0014](./0014-preview-dock-top-left.md) | 预览卡停靠画布左上角，初始适配不再预留右侧宽度 | accepted | 2026-10-04 |
-| [0015](./0015-title-breadcrumb-and-end-menu.md) | 标题归位为面包屑，命令入口收至标题行右端 | accepted | 2026-10-05 |
+| [0015](./0015-title-breadcrumb-and-end-menu.md) | 标题归位为面包屑，命令入口收至标题行右端 | accepted / partial superseded by 0020 | 2026-10-05 |
+| [0016](./0016-edge-binding-context-menu.md) | 既有触发线路提供解除绑定上下文菜单 | accepted | 2026-10-11 |
+| [0017](./0017-floating-create-action-affordance.md) | 蓝图底部提供浅色添加动作组浮动入口 | accepted | 2026-10-11 |
+| [0018](./0018-controlled-trigger-port-binding.md) | 触发源端口到动作组节点的受控连线 | superseded by 0019 | 2026-10-12 |
+| [0019](./0019-defer-port-binding-before-mvp.md) | 撤回端口连线实现，MVP 前使用属性绑定，原型验证后再评估重启 | accepted | 2026-10-12 |
+| [0020](./0020-explicit-state-group-picker.md) | 移除页面标题，状态组选择器显性 pill 化 | accepted / partial superseded by 0021、0023 | 2026-10-20 |
+| [0021](./0021-state-group-picker-canvas-context-bar.md) | 状态组 pill 移入画布上下文条，窗口控件行只留命令入口 | accepted / partial superseded by 0022、0023 | 2026-10-20 |
+| [0022](./0022-canvas-floating-gear-menu.md) | 命令入口齿轮化并沉入画布，移除蓝图窗口控件行 | accepted / partial superseded by 0023 | 2026-10-20 |
+| [0023](./0023-state-group-picker-canvas-toolbar.md) | 状态组选择器与齿轮并排，采用小圆角下拉框 | accepted / partial superseded by 0024 | 2026-10-20 |
+| [0024](./0024-canvas-pending-notices.md) | 画布待处理事项收进右下角警告弹层 | accepted | 2026-10-21 |
+| [0025](./0025-transparent-floating-preview.md) | 预览去卡片化，桌宠透明悬浮于画布 | rejected（实现后判定丢失边界感，已撤回） | 2026-10-22 |
+| [0026](./0026-frosted-preview-card.md) | 预览卡实心白底改半透磨砂，容器身份保留 | accepted | 2026-10-22 |
+| [0027](./0027-initial-view-centers-content.md) | 初始视图把画布内容居中，预览避让降为兜底 | accepted | 2026-10-22 |
+| [0028](./0028-inspector-action-first-hierarchy.md) | inspector 以动作内容优先，派生摘要折叠为二级信息 | accepted | 2026-10-25 |
+| [0029](./0029-inspector-material-thumbnail-grid.md) | inspector 动作素材使用三列图像网格 | accepted | 2026-10-25 |
+| [0030](./0030-material-pool-suite-style-grid.md) | 素材管理页使用套组式大图卡片 | accepted | 2026-10-25 |
 
 ## 状态
 
@@ -31,4 +46,6 @@
 
 ## 新增或替代决策
 
-每条 decision 至少包含状态、日期、背景、决定、影响和关联文档。若新决定改变既有 accepted decision，应新增编号，并在新旧两份文档中互相标明 `supersedes` / `superseded by`，同时更新 [../INDEX.md](../INDEX.md) 和 [../interaction-model.md](../interaction-model.md)。
+- 只有长期交互、产品或迁移边界的取舍需要独立 decision；普通视觉参数直接修改对应规范，验证留在任务或提交中。
+- 新 decision 保留状态、日期、背景、决定、影响和关联文档。改变既有长期取舍或重启被否决方案时，新旧文档互标 `supersedes` / `superseded by`，保留原决定及理由；既有记录不因本规则精简而删除。
+- 同步受影响的规范正文与本页决策表；[工作区索引](../INDEX.md) 仅在入口变化时更新，不复制参数、决策表或验收记录。

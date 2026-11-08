@@ -1,10 +1,261 @@
 use super::*;
+use crate::commands::preferences::{
+    CommitOutcome, CommitRequest, InitializeDefaultOutcome, InitializeDefaultRequest, LoadStatus,
+    PreferencesMutationIdentity, PreferencesStore,
+};
 use std::{
     io::{Read, Write},
     net::TcpListener,
     sync::atomic::{AtomicBool, Ordering},
     thread,
 };
+
+struct LifecycleFixture {
+    root: std::path::PathBuf,
+    preferences_root: std::path::PathBuf,
+    guard: Option<super::super::TaskGuard>,
+}
+impl LifecycleFixture {
+    fn new(id: &str) -> Self {
+        let root = std::env::temp_dir().canonicalize().unwrap().join(format!(
+            "zpet-search-lifecycle-{id}-{}-{:x}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let preferences_root = root.join("preferences");
+        let store = PreferencesStore::new(&preferences_root);
+        let initial = json!({
+            "dividerPercent": 50,
+            "suiteLibrary": {
+                "activeSuiteId": "pet-1",
+                "suites": [
+                    {"id": "pet-1", "name": "测试桌宠"},
+                    {"id": "pet-other", "name": "另一只"}
+                ]
+            }
+        });
+        assert!(matches!(
+            store.initialize_default(&InitializeDefaultRequest {
+                install_preferences: &initial,
+            }),
+            InitializeDefaultOutcome::Ready { .. }
+        ));
+        let guard = super::super::begin_task_at_with_chat_origin(
+            &root,
+            "pet-1",
+            id,
+            "pet-chat",
+            "搜索公开资料",
+            None,
+            None,
+            Some(preferences_root.clone()),
+            None,
+        )
+        .unwrap();
+        Self {
+            root,
+            preferences_root,
+            guard: Some(guard),
+        }
+    }
+    fn guard(&mut self) -> &mut super::super::TaskGuard {
+        self.guard.as_mut().unwrap()
+    }
+    fn state(&self) -> super::super::Shared {
+        self.guard.as_ref().unwrap().state.clone()
+    }
+    fn remove_suite(&self) {
+        let store = PreferencesStore::new(&self.preferences_root);
+        let (revision, mut preferences) = match store.load() {
+            LoadStatus::Ready {
+                revision,
+                preferences,
+            } => (revision, preferences),
+            other => panic!("expected initialized preferences, got {other:?}"),
+        };
+        preferences["suiteLibrary"]["suites"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|suite| suite["id"] != "pet-1");
+        match store.commit(&CommitRequest {
+            expected_revision: revision,
+            operation_id: "remove-pet-1-for-search-test",
+            mutation: PreferencesMutationIdentity {
+                kind: "suite-field".into(),
+                target_suite_id: Some("pet-1".into()),
+                fingerprint: "remove-pet-1-for-search-test".into(),
+            },
+            next_preferences: &preferences,
+        }) {
+            CommitOutcome::Committed { .. } => {}
+            other => panic!("expected committed suite removal, got {other:?}"),
+        }
+    }
+}
+impl Drop for LifecycleFixture {
+    fn drop(&mut self) {
+        if let Some(mut guard) = self.guard.take() {
+            guard.finish("completed");
+        }
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+async fn pending_approval(state: &super::super::Shared) -> super::super::Approval {
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if let Some(approval) = state
+                .lock()
+                .unwrap()
+                .tasks
+                .last()
+                .and_then(|task| task.approval.clone())
+            {
+                return approval;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn deleted_suite_approval_is_rejected_even_if_approved_later() {
+    let mut fixture = LifecycleFixture::new("approval-delete");
+    let peer = Server::success(Duration::ZERO);
+    fixture
+        .guard()
+        .set_test_search_endpoint(peer.endpoint.clone());
+    let state = fixture.state();
+    let mut guard = fixture.guard.take().unwrap();
+    let job = tokio::spawn(async move {
+        let (_send, mut cancel) = watch::channel(false);
+        let result = guard
+            .authorize_search(&json!({"query":"pending approval"}), &mut cancel)
+            .await;
+        (guard, result)
+    });
+
+    let approval = pending_approval(&state).await;
+    fixture.remove_suite();
+    super::super::resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
+
+    let (mut guard, result) = job.await.unwrap();
+    let error = match result {
+        Err(error) => error,
+        Ok(_) => panic!("deleted suite must not produce a prepared search"),
+    };
+    assert_eq!(error["code"], "suite-removed");
+    assert!(peer.requests.lock().unwrap().is_empty());
+    let locked = state.lock().unwrap();
+    let task = locked
+        .tasks
+        .iter()
+        .find(|task| task.id == approval.task_id)
+        .unwrap();
+    assert_eq!(task.status, "cancelled");
+    assert!(task.approval.is_none());
+    drop(locked);
+    guard.finish("completed");
+}
+
+#[tokio::test]
+async fn deleted_suite_prepared_search_never_starts_or_returns_success() {
+    let mut fixture = LifecycleFixture::new("prepared-delete");
+    let peer = Server::success(Duration::ZERO);
+    fixture
+        .guard()
+        .set_test_search_endpoint(peer.endpoint.clone());
+    let state = fixture.state();
+    let mut guard = fixture.guard.take().unwrap();
+    let (send, cancel) = watch::channel(false);
+    let job = tokio::spawn(async move {
+        let mut cancel = cancel;
+        let result = guard
+            .authorize_search(&json!({"query":"prepared operation"}), &mut cancel)
+            .await;
+        (guard, result, cancel)
+    });
+    let approval = pending_approval(&state).await;
+    super::super::resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
+    let (mut guard, result, mut cancel) = job.await.unwrap();
+    let prepared = result.unwrap();
+
+    fixture.remove_suite();
+    let result = prepared.execute(&mut cancel).await;
+
+    assert_eq!(result["ok"], false);
+    assert_eq!(result["code"], "suite-removed");
+    assert!(peer.requests.lock().unwrap().is_empty());
+    let locked = state.lock().unwrap();
+    let task = locked
+        .tasks
+        .iter()
+        .find(|task| task.id == approval.task_id)
+        .unwrap();
+    assert_eq!(task.status, "cancelled");
+    assert!(
+        task.operations.is_empty(),
+        "execution never reached its started boundary"
+    );
+    drop(locked);
+    drop(send);
+    guard.finish("completed");
+}
+
+#[tokio::test]
+async fn deleted_suite_cancels_an_inflight_search_and_records_the_rejection() {
+    let mut fixture = LifecycleFixture::new("search-inflight-delete");
+    let peer = Server::success(Duration::from_millis(300));
+    fixture
+        .guard()
+        .set_test_search_endpoint(peer.endpoint.clone());
+    let state = fixture.state();
+    let mut guard = fixture.guard.take().unwrap();
+    let job = tokio::spawn(async move {
+        let (_send, mut cancel) = watch::channel(false);
+        let result = async {
+            let prepared = guard
+                .authorize_search(&json!({"query":"inflight search"}), &mut cancel)
+                .await
+                .map_err(|error| error["code"].as_str().unwrap().to_owned())?;
+            Ok::<_, String>(prepared.execute(&mut cancel).await)
+        }
+        .await;
+        (guard, result)
+    });
+
+    let approval = pending_approval(&state).await;
+    super::super::resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
+    peer.wait_request().await;
+    fixture.remove_suite();
+
+    let (mut guard, result) = tokio::time::timeout(Duration::from_secs(2), job)
+        .await
+        .unwrap()
+        .unwrap();
+    let result = result.unwrap();
+    assert_eq!(result["ok"], false);
+    assert_eq!(result["code"], "suite-removed");
+    assert_eq!(peer.requests.lock().unwrap().len(), 1);
+    let locked = state.lock().unwrap();
+    let task = locked
+        .tasks
+        .iter()
+        .find(|task| task.id == approval.task_id)
+        .unwrap();
+    assert_eq!(task.status, "cancelled");
+    assert_eq!(task.operations.len(), 1);
+    assert_eq!(task.operations[0].code, "suite-removed");
+    assert!(!task.operations[0].ok);
+    drop(locked);
+    guard.finish("completed");
+}
 
 fn args() -> Arguments {
     arguments(&json!({"query":"Tauri 官方文档","numResults":3})).unwrap()

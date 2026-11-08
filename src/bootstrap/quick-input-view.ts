@@ -18,7 +18,7 @@ import {
 } from "../chat/companion-turn-coordinator";
 import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from "../chat/conversation-tauri-sqlite-store";
 import type { ConversationStore } from "../chat/conversation-store";
-import type { PetChatResponderFactory } from "../chat/pet-chat-reply-controller";
+import type { PetChatResponderFactory, PetChatResponderTurnContext } from "../chat/pet-chat-reply-controller";
 import { resolveCurrentAiSettings } from "../chat/pet-chat-ai-routing-state";
 import type { AiChatPresenceFeedbackSignal } from "../chat/pet-chat-presence-feedback-router";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
@@ -155,7 +155,8 @@ function cloneInstalledAssetRegistry(registry: InstalledAssetRegistry): Installe
 	);
 }
 
-interface QuickInputResponderSnapshot {
+interface QuickInputResponderTurnContext extends PetChatResponderTurnContext {
+	/** Submit-time identity snapshot (suite / persona / knowledge / preferences); never ambient state. */
 	identity: QuickInputSuiteIdentity;
 	installedAssetRegistry: InstalledAssetRegistry;
 }
@@ -202,28 +203,26 @@ export async function mountQuickInputView(
 	const suiteIdOverride = options.suiteId;
 	const assistantClient = options.assistantClient
 		?? (isAssistantDesktopAvailable() ? createTauriAssistantClient() : undefined);
-	const pendingResponderSnapshots: QuickInputResponderSnapshot[] = [];
 
 	let lazyCreateResponder: PetChatResponderFactory | undefined = options.createResponder;
 	function createDefaultResponderFactory(): void {
 		if (lazyCreateResponder || !aiSettingsStore) return;
-		lazyCreateResponder = async (settings) => {
+		lazyCreateResponder = async (settings, turnContext) => {
 			const { createDefaultPetChatAiResponder } = await import("../chat/pet-chat-ai-responder");
-			// The coordinator starts the responder immediately after accepting a
-			// turn. Consume the snapshot captured before that submit so a suite
-			// switch cannot make an in-flight request adopt a new persona.
-			const snapshot = pendingResponderSnapshots.shift() ?? {
-				identity: currentIdentity,
-				installedAssetRegistry,
-			};
-			const identity = snapshot.identity;
+			// ZP-2026-0151 A2：responder 只消费提交时随回合传递的不可变上下文；
+			// 上下文缺失显式失败，绝不回退 ambient 当前身份。
+			const context = turnContext as QuickInputResponderTurnContext | undefined;
+			if (!context) {
+				throw new Error("Quick input turn identity context is missing");
+			}
+			const identity = context.identity;
 			return createDefaultPetChatAiResponder({
 				aiSettings: settings,
 				suiteId: identity.suiteId,
 				aiPersona: identity.aiPersona,
 				knowledgeSkill: identity.knowledgeSkill,
 				petPreferencesSnapshot: identity.petPreferencesSnapshot,
-				installedAssetRegistry: cloneInstalledAssetRegistry(snapshot.installedAssetRegistry),
+				installedAssetRegistry: cloneInstalledAssetRegistry(context.installedAssetRegistry),
 			});
 		};
 	}
@@ -299,15 +298,15 @@ export async function mountQuickInputView(
 
 	root.innerHTML = `
 		<div class="quick-input-surface" data-quick-input-surface>
-			<header class="quick-input-surface__header">
+			<header class="quick-input-surface__header" data-tauri-drag-region="deep">
 				<div class="quick-input-surface__identity">
 					<span class="quick-input-surface__eyebrow">快速陪伴</span>
-					<label class="quick-input-surface__label" for="quick-input-text"></label>
+					<span id="quick-input-label" class="quick-input-surface__label"></span>
 				</div>
-					<button class="pet-ui-icon-button quick-input-surface__close" type="button" data-quick-input-close aria-label="收起快速输入" title="收起">×</button>
+					<button class="pet-ui-icon-button quick-input-surface__close" type="button" data-quick-input-close data-tauri-drag-region="false" aria-label="收起快速输入" title="收起">×</button>
 			</header>
 			<textarea id="quick-input-text" class="pet-ui-textarea pet-ui-textarea--quiet quick-input-surface__textarea" data-quick-input-text
-				rows="3" placeholder="${EMPTY_PLACEHOLDER}"></textarea>
+				rows="2" aria-labelledby="quick-input-label" placeholder="${EMPTY_PLACEHOLDER}"></textarea>
 			<div class="quick-input-surface__footer">
 				<span class="quick-input-surface__status" data-quick-input-status role="status" aria-live="polite"></span>
 				<div class="quick-input-surface__actions">
@@ -474,34 +473,26 @@ export async function mountQuickInputView(
 			}
 		}
 
-		const pendingSnapshot = !options.createResponder && lazyCreateResponder
-			? {
-					identity: currentIdentity,
-					installedAssetRegistry: cloneInstalledAssetRegistry(installedAssetRegistry),
-				}
-			: undefined;
-		if (pendingSnapshot) {
-			pendingResponderSnapshots.push(pendingSnapshot);
-		}
+		// ZP-2026-0151 A2：提交边界绑定不可变回合上下文，随 turn 显式传递到
+		// responder 工厂；持久化 / 动态 import 等待期间的套组切换不会改写它。
+		const responderTurnContext: QuickInputResponderTurnContext = {
+			suiteId: currentIdentity.suiteId,
+			identity: currentIdentity,
+			installedAssetRegistry: cloneInstalledAssetRegistry(installedAssetRegistry),
+		};
 
 		submitting = true;
 		submitButton.disabled = true;
 		input.setAttribute("aria-busy", "true");
 		let submission: CompanionTurnSubmission;
 		try {
-			submission = await coordinator!.submit({ text, entryPoint: "quick-input" });
+			submission = await coordinator!.submit({ text, entryPoint: "quick-input", responderContext: responderTurnContext });
 		} catch {
 			submission = { status: "blocked", reason: "store-unavailable" };
 		} finally {
 			submitting = false;
 			submitButton.disabled = false;
 			input.removeAttribute("aria-busy");
-			if (pendingSnapshot) {
-				const pendingIndex = pendingResponderSnapshots.indexOf(pendingSnapshot);
-				if (pendingIndex >= 0) {
-					pendingResponderSnapshots.splice(pendingIndex, 1);
-				}
-			}
 		}
 
 		if (submission.status === "submitted") {
@@ -554,6 +545,10 @@ export async function mountQuickInputView(
 	document.addEventListener("visibilitychange", visibilityListener);
 
 	focusInput();
+	if (new URL(window.location.href).searchParams.get('memoryQuickE2e') === '1') {
+		const { observeCompanionMemoryQuickInput } = await import('./e2e-companion-memory-quick');
+		void observeCompanionMemoryQuickInput(root);
+	}
 
 	return {
 		submitCurrentDraft,
@@ -565,10 +560,11 @@ export async function mountQuickInputView(
 			unsubscribePreferences?.();
 			unsubscribeAiPersistence?.();
 			unmountPetTheme?.();
-			pendingResponderSnapshots.length = 0;
 			if (defaultPreferencesState.ownedService) {
 				preferencesService?.unmount();
 			}
+			// The coordinator owns any in-flight run and its submit-bound turn
+			// context; disposing it cancels the run and drops the context.
 			coordinator?.dispose();
 		},
 		getInput: () => input,

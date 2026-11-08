@@ -25,7 +25,7 @@ import { createPetPerformanceProfile } from "../runtime/pet-performance-profile"
 import { DEFAULT_PET_TRIGGER_BINDINGS } from "../state/pet-trigger-bindings";
 
 const SLOW_PREVIEW_TEMPLATE = {
-	schemaVersion: 1 as const, id: "user/slow-card-preview", display: { label: "Slow card motion" }, baseSlot: "rest-phone" as const,
+	schemaVersion: 1 as const, id: "user/slow-card-preview", display: { label: "Slow card motion" }, baseSlot: "free-activity" as const,
 	motion: { effectPresets: ["micro-tilt"] as const, playbackType: "once" as const, motionCycleMs: 3400 },
 };
 
@@ -68,7 +68,7 @@ describe("action-editor-preview", () => {
 			petScale: 1, appearanceSources: {}, dividerPercent: 50,
 			actionTemplates: [{ ...SLOW_PREVIEW_TEMPLATE, motion: { ...SLOW_PREVIEW_TEMPLATE.motion, motionCycleMs } }],
 			createdActionGroups: [{
-				id: "created-free-activity-slow-preview", name: "Slow preview", stateGroupId: "free-activity", visualSlot: "rest-phone",
+				id: "created-free-activity-slow-preview", name: "Slow preview", stateGroupId: "free-activity", visualSlot: "free-activity",
 				imageSrc: "data:image/png;base64,slow-preview", durationMs: 7000, selectedAppliedActionId: SLOW_PREVIEW_TEMPLATE.id,
 			}],
 		});
@@ -97,7 +97,7 @@ describe("action-editor-preview", () => {
 
 	it("renders the authored uniform cycle in both initial and locally refreshed card markup", () => {
 		const model = createDesktopPetActionEditorModel({
-			appearanceSources: { "rest-phone": "/slow-preview.webp" }, actionGroupSettings: { "rest-phone": { durationMs: 5000, selectedAppliedActionId: SLOW_PREVIEW_TEMPLATE.id } },
+			appearanceSources: { "free-activity": "/slow-preview.webp" }, actionGroupSettings: { "free-activity": { durationMs: 5000, selectedAppliedActionId: SLOW_PREVIEW_TEMPLATE.id } },
 			actionTemplates: [SLOW_PREVIEW_TEMPLATE],
 		});
 		const initialMarkup = renderActionEditorAdvancedWorkspace({
@@ -105,7 +105,7 @@ describe("action-editor-preview", () => {
 		});
 		const refreshed = resolveActionEditorActionGroupPanelState({
 			actionGroupId: "rest-phone", appearance: createTestAppearance(), appearanceSources: {},
-			actionGroupSettings: { "rest-phone": { durationMs: 5000, selectedAppliedActionId: SLOW_PREVIEW_TEMPLATE.id } },
+			actionGroupSettings: { "free-activity": { durationMs: 5000, selectedAppliedActionId: SLOW_PREVIEW_TEMPLATE.id } },
 			actionTemplates: [SLOW_PREVIEW_TEMPLATE], removedActionEditorActionGroupIds: [],
 		})!;
 		for (const markup of [initialMarkup, refreshed.previewMediaMarkup]) {
@@ -148,8 +148,8 @@ describe("action-editor-preview", () => {
 			motion: { ...SLOW_PREVIEW_TEMPLATE.motion, effectPresets: ["micro-tilt", "alert-pop"] as const, playbackType },
 		};
 		const performanceProfile = createPetPerformanceProfile("mac", { powerMode: "low-power" });
-		const settings = { "rest-phone": { durationMs: 5000, selectedAppliedActionId: template.id } };
-		const model = createDesktopPetActionEditorModel({ appearanceSources: { "rest-phone": "/slow-preview.webp" }, actionGroupSettings: settings, actionTemplates: [template] });
+		const settings = { "free-activity": { durationMs: 5000, selectedAppliedActionId: template.id } };
+		const model = createDesktopPetActionEditorModel({ appearanceSources: { "free-activity": "/slow-preview.webp" }, actionGroupSettings: settings, actionTemplates: [template] });
 		const initialMarkup = renderActionEditorAdvancedWorkspace({
 			actionGroups: model.actionGroups, triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS, openMenuId: null, activeActionGroupId: "rest-phone", performanceProfile,
 		});
@@ -291,11 +291,11 @@ describe("action-editor-preview", () => {
 		await seedSandboxPreferences(storage, {
 			petScale: 1, appearanceSources: {}, dividerPercent: 50,
 			actionTemplates: [{
-				schemaVersion: 1, id: "user/saved-preview", display: { label: "自定义试演" }, baseSlot: "rest-phone",
+				schemaVersion: 1, id: "user/saved-preview", display: { label: "自定义试演" }, baseSlot: "free-activity",
 				motion: { effectPresets: ["micro-tilt"], playbackType: "loop", motionCycleMs: 2400 },
 			}],
 			createdActionGroups: [{
-				id: "created-free-activity-custom-preview-group", name: "试演动作组", stateGroupId: "free-activity", visualSlot: "rest-phone",
+				id: "created-free-activity-custom-preview-group", name: "试演动作组", stateGroupId: "free-activity", visualSlot: "free-activity",
 				imageSrc: "data:image/png;base64,custom-preview", durationMs: 5000, selectedAppliedActionId: "user/saved-preview",
 			}],
 		});

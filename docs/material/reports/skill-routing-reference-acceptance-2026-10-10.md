@@ -64,7 +64,7 @@ Ego TaskSpace **12**，名称 `ZP-2026-0117 Skill routing UI acceptance`，全�
 
 ## 四种创作路线静态审阅
 
-审阅依据为 [hatch-pet 总纲](../../../src-tauri/resources/skills/hatch-pet/SKILL.md) 和其三个 canonical references；由承担本次独立验收的 Agent 逐条对照任务意图，不运行图片生成，也不把预期工具序列伪装成模型实际调用。
+审阅依据为 [hatch-pet 总纲](../../../src-tauri/resources/skills/zpet-character-production/SKILL.md) 和其三个 canonical references；由承担本次独立验收的 Agent 逐条对照任务意图，不运行图片生成，也不把预期工具序列伪装成模型实际调用。
 
 | 合成请求 | 资料选择 | 独立完成点与边界 | 通过依据 |
 | --- | --- | --- | --- |

@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import packageMetadata from "../../package.json";
 import { createMemoryAiCredentialStore, type AiCredentialStore } from "../ai/ai-credential-store";
 import { bootstrapAiPersistence } from "../ai/ai-persistence-bootstrap";
 import { createMemoryAiSettingsStore, type AiSettingsStore } from "../ai/ai-settings-store";
 import { mountPetConsoleApp } from "./app";
+import { createAppUpdateService } from "../update/app-update-service";
 import { loadPetPreferences } from "../state/pet-preferences";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import { resolveActivePetSuite } from "./panels";
@@ -15,23 +17,25 @@ import {
 	seedTwoSuitePreferences,
 } from "./test-helpers";
 import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
-import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
+import { DEFAULT_PET_REST_CONFIG, PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
 import * as runtimeEnvironment from "../pet-app/runtime-environment";
 
 const {
-	createConsoleDiagnosticReportCopyMock,
+	createConsoleDiagnosticReportMock,
+	tauriInvokeMock,
 	toastControllerShowMock,
 	createPetConsoleToastControllerMock,
 	toastControllerDestroyMock,
 } = vi.hoisted(() => {
-	const createConsoleDiagnosticReportCopyMock = vi.fn(() =>
+	const createConsoleDiagnosticReportMock = vi.fn(() =>
 		Promise.resolve("{}"),
 	);
 	const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
 	const toastControllerDestroyMock = vi.fn();
 
 	return {
-		createConsoleDiagnosticReportCopyMock,
+		createConsoleDiagnosticReportMock,
+		tauriInvokeMock: vi.fn(),
 		toastControllerShowMock,
 		createPetConsoleToastControllerMock: vi.fn(() => ({
 			show: toastControllerShowMock,
@@ -43,25 +47,22 @@ const {
 	};
 });
 
+vi.mock("@tauri-apps/api/core", () => ({ invoke: tauriInvokeMock }));
+
 vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
 
-vi.mock("../diagnostics/local-diagnostics-copy", () => ({
-	createConsoleDiagnosticReportCopy: createConsoleDiagnosticReportCopyMock,
-	createConsoleLocalDiagnosticSummary: () => ({
-		copyText: "",
-		eventCount: 0,
-		nativeStatus: "unknown",
-		databaseStatus: "unknown",
-	}),
+vi.mock("../diagnostics/local-diagnostics-report", () => ({
+	createConsoleDiagnosticReport: createConsoleDiagnosticReportMock,
 }));
 
 describe("console app", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
-		createConsoleDiagnosticReportCopyMock.mockClear();
+		createConsoleDiagnosticReportMock.mockClear();
+		tauriInvokeMock.mockReset();
 		toastControllerShowMock.mockClear();
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerDestroyMock.mockClear();
@@ -170,6 +171,13 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-workspace="suite"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-nav="suite"]')?.getAttribute("aria-current")).toBe("page");
 		expect(root.querySelector("[data-console-workspace-body] [data-console-panel='suite']")).not.toBeNull();
+		const suiteImportTrigger = root.querySelector<HTMLButtonElement>(
+			"[data-console-workspace-header] [data-suite-import]",
+		);
+		expect(suiteImportTrigger).not.toBeNull();
+		expect(suiteImportTrigger?.textContent?.trim()).toBe("导入桌宠包");
+		expect(suiteImportTrigger?.classList.contains("pet-ui-button--header-pill")).toBe(true);
+		expect(root.querySelector("[data-suite-toolbar-menu] [data-suite-import]")).toBeNull();
 		expect(
 			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-suite-toolbar-menu-trigger]"),
 		).not.toBeNull();
@@ -181,30 +189,40 @@ describe("console app", () => {
 			root.querySelector("[data-console-workspace-header] .pet-console-traits-actions.pet-console-workspace-actions"),
 		).not.toBeNull();
 		expect(
-			root.querySelector("[data-console-workspace-header] [data-traits-copy-persona].pet-console-workspace-actions__button"),
+			root.querySelector("[data-console-workspace-header] [data-traits-save-status]"),
 		).not.toBeNull();
 		expect(
-			root
-				.querySelector("[data-console-workspace-header] [data-traits-copy-persona]")
-				?.classList.contains("pet-ui-button--header-pill"),
-		).toBe(true);
+			root.querySelector("[data-console-workspace-header] [data-traits-mode-action]"),
+		).toBeNull();
 
 		root
 			.querySelector<HTMLElement>("[data-console-nav='gallery']")
 			?.click();
 
 		expect(root.querySelector('[data-console-workspace="gallery"]')).not.toBeNull();
+		// ZP-2026-0119：图库页头一级入口为「批量选择」+ 主色「上传图片」，不再走三点菜单。
 		expect(
-			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-gallery-toolbar-menu-trigger]"),
+			root.querySelector("[data-gallery-toolbar-menu-trigger]"),
+		).toBeNull();
+		expect(
+			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-gallery-selection-action=\"enter\"]"),
 		).not.toBeNull();
 		expect(
-			root.querySelector("[data-console-workspace-header] [data-gallery-toolbar-menu-trigger].pet-console-workspace-actions__trigger--text")?.textContent?.trim(),
-		).toBe("图片库操作");
+			root.querySelector("[data-console-workspace-header] [data-gallery-selection-action=\"enter\"]")?.textContent?.trim(),
+		).toBe("批量选择");
 		expect(
 			root
-				.querySelector("[data-console-workspace-header] [data-gallery-toolbar-menu-trigger]")
+				.querySelector("[data-console-workspace-header] [data-gallery-selection-action=\"enter\"]")
 				?.classList.contains("pet-ui-button--header-pill"),
 		).toBe(true);
+		const galleryUploadTrigger = root.querySelector<HTMLButtonElement>(
+			"[data-console-workspace-header] [data-gallery-upload-trigger]",
+		);
+		expect(galleryUploadTrigger).not.toBeNull();
+		expect(galleryUploadTrigger?.textContent?.trim()).toBe("上传图片");
+		expect(galleryUploadTrigger?.className).toBe(
+			"pet-ui-button pet-ui-button--primary pet-ui-button--header-pill pet-console-button pet-console-button--primary pet-console-workspace-actions__button",
+		);
 	});
 
 	it("renders action assets with a single workspace title", async () => {
@@ -424,7 +442,7 @@ describe("console app", () => {
 				schemaVersion: 1,
 				id: "user/viewer-bob",
 				display: { label: "套组轻晃" },
-				baseSlot: "rest-phone",
+				baseSlot: "free-activity",
 				motion: { effectPresets: ["translate-y-bob"], playbackType: "once", motionCycleMs: 3000 },
 			}],
 		});
@@ -432,10 +450,14 @@ describe("console app", () => {
 		vi.useFakeTimers();
 		try {
 			root.querySelector<HTMLElement>('[data-console-nav="action-templates"]')!.click();
+			// 直接导航默认落在“当前桌宠动作”，模板卡片需先切到“模板库”。
+			root.querySelector<HTMLElement>('[data-action-templates-view="all"]')!.click();
+			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 			const card = root.querySelector<HTMLElement>('[data-action-templates-template="user/viewer-bob"]');
 			expect(card?.textContent).toContain("套组轻晃");
 			card!.click();
-			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+			// 先前页签自动起播的预览需要先回落，再进入新模板的动作。
+			vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
 			expect(root.querySelector("[data-action-templates-page]")?.getAttribute("data-action-templates-phase")).toBe("action");
 			expect(root.querySelector("[data-action-templates-preview-host] .pet-stage")?.getAttribute("data-pet-effect-presets")).toBe("translate-y-bob");
 		} finally {
@@ -454,6 +476,8 @@ describe("console app", () => {
 		try {
 			const playHeadPat = () => {
 				root.querySelector<HTMLElement>('[data-console-nav="action-templates"]')!.click();
+				// 直接导航默认落在“当前桌宠动作”，模板卡片需先切到“模板库”。
+				root.querySelector<HTMLElement>('[data-action-templates-view="all"]')!.click();
 				root.querySelector<HTMLButtonElement>('[data-action-templates-template="happy-sway"]')!.click();
 				vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 				return root.querySelector<HTMLElement>("[data-action-templates-preview-host] .pet-stage")!;
@@ -483,11 +507,11 @@ describe("console app", () => {
 		await seedSandboxPreferences(storage, {
 			petScale: 1, appearanceSources: {}, dividerPercent: 50, performancePowerMode,
 			actionTemplates: [{
-				schemaVersion: 1, id: "user/initial-card-loop", display: { label: "Initial card loop" }, baseSlot: "rest-phone",
+				schemaVersion: 1, id: "user/initial-card-loop", display: { label: "Initial card loop" }, baseSlot: "free-activity",
 				motion: { effectPresets: ["micro-tilt", "alert-pop"], playbackType: "loop", motionCycleMs: 3400 },
 			}],
 			actionEditorActionGroupSettings: {
-				"rest-phone": { durationMs: 5000, selectedAppliedActionId: "user/initial-card-loop" },
+				"free-activity": { durationMs: 5000, selectedAppliedActionId: "user/initial-card-loop" },
 			},
 		});
 		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=action-editor");
@@ -504,7 +528,7 @@ describe("console app", () => {
 		}
 	});
 
-	it("keeps blueprint authoring controls in the window toolbar and cleans them up across routes", async () => {
+	it("keeps the blueprint command menu floating inside the canvas workspace across routes", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
@@ -513,33 +537,32 @@ describe("console app", () => {
 			storage,
 		});
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
-		const slot = root.querySelector<HTMLElement>("[data-console-blueprint-toolbar]")!;
-		expect(slot).not.toBeNull();
-		expect(slot.getAttribute("data-tauri-drag-region")).toBe("false");
-		expect(slot.querySelector("[data-action-workflow-tab-bar]")).not.toBeNull();
-		expect(root.querySelectorAll("[data-action-workflow-tab-bar]")).toHaveLength(1);
-		expect(root.querySelector("[data-action-workflow-blueprint-root] [data-action-workflow-tab-bar]")).toBeNull();
+		expect(root.querySelector("[data-console-blueprint-toolbar]")).toBeNull();
+		expect(root.querySelector(".pet-console-blueprint-titlebar")).toBeNull();
+		expect(root.querySelectorAll("[data-action-workflow-menu-container]")).toHaveLength(1);
+		expect(root.querySelector("[data-action-workflow-workspace] [data-action-workflow-menu-container]")).not.toBeNull();
+		expect(root.querySelector("[data-action-workflow-menu-trigger] svg")).not.toBeNull();
 		expect(root.querySelector("[data-action-workflow-inspector]")).toBeNull();
-		const stateSelect = slot.querySelector<HTMLSelectElement>("[data-action-workflow-state-select]")!;
+		const stateSelect = root.querySelector<HTMLSelectElement>("[data-action-workflow-canvas-toolbar] [data-action-workflow-state-select]")!;
 		stateSelect.value = "expression";
 		stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
-		slot.querySelector<HTMLButtonElement>("[data-action-workflow-create-action]")!.click();
+		root.querySelector<HTMLButtonElement>("[data-action-workflow-create-action]")!.click();
 		expect(root.querySelector('[data-console-workspace="action-create"]')).not.toBeNull();
 		expect(root.querySelector<HTMLSelectElement>("[data-action-editor-create-group-state-group]")!.value).toBe("expression");
-		expect(root.querySelector("[data-action-workflow-tab-bar]")).toBeNull();
+		expect(root.querySelector("[data-action-workflow-menu-container]")).toBeNull();
 
 		root.querySelector<HTMLButtonElement>('[data-console-workspace-header] [data-console-target="blueprint"]')!.click();
-		expect(root.querySelectorAll("[data-action-workflow-tab-bar]")).toHaveLength(1);
+		expect(root.querySelectorAll("[data-action-workflow-menu-container]")).toHaveLength(1);
 		expect(root.querySelector<HTMLSelectElement>("[data-action-workflow-state-select]")!.value).toBe("expression");
 		expect(root.querySelector("[data-action-workflow-inspector]")).toBeNull();
 		root.querySelector<HTMLElement>('[data-console-nav="advanced"]')!.click();
-		expect(root.querySelector("[data-action-workflow-tab-bar]")).toBeNull();
+		expect(root.querySelector("[data-action-workflow-menu-container]")).toBeNull();
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
-		expect(root.querySelectorAll("[data-action-workflow-tab-bar]")).toHaveLength(1);
+		expect(root.querySelectorAll("[data-action-workflow-menu-container]")).toHaveLength(1);
 		const navigate = vi.fn();
 		root.addEventListener("pet-action-workflow:navigate-editor", navigate);
 		root.querySelector<HTMLButtonElement>("[data-action-workflow-menu-trigger]")!.click();
-		root.querySelector<HTMLButtonElement>("[data-console-blueprint-toolbar] [data-action-workflow-create-action]")!.click();
+		root.querySelector<HTMLButtonElement>("[data-action-workflow-menu-container] [data-action-workflow-create-action]")!.click();
 		expect(navigate).toHaveBeenCalledTimes(1);
 		cleanup();
 	});
@@ -583,6 +606,34 @@ describe("console app", () => {
 		expect(root.querySelector('[data-action-editor-material-manager-modal]')).toBeNull();
 
 		cleanup();
+	});
+
+	it("persists a context-menu unbind without deleting the action or its other trigger", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		const before = resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
+		root.querySelector('path[data-action-workflow-edge-context-chain="chain-ai.expression.shy-feedback-shy"]')!.dispatchEvent(
+			new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+		);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-unbind-edge]')!.click();
+		await flushMicrotasks(12);
+		const after = resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
+		expect(after.triggerBindings?.['ai.expression.shy']).toBeNull();
+		expect(after.triggerBindings?.['pet-click.body']).toBe('feedback-shy');
+		expect(after.actionGroupsV2).toEqual(before.actionGroupsV2);
+		expect(root.querySelector('[data-action-workflow-edge="chain-ai.expression.shy-feedback-shy"]')).toBeNull();
+		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-edge="chain-pet-click.body-feedback-shy"]')).not.toBeNull();
+		cleanup();
+		const remountedRoot = document.createElement('div');
+		const cleanupRemount = await mountPetConsoleApp(remountedRoot, { appearance: createTestAppearance(), storage });
+		remountedRoot.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		expect(remountedRoot.querySelector('[data-action-workflow-edge="chain-ai.expression.shy-feedback-shy"]')).toBeNull();
+		expect(remountedRoot.querySelector('[data-action-workflow-node="feedback-shy"]')).not.toBeNull();
+		cleanupRemount();
 	});
 
 	it("keeps the action after unlinking, preserves its other trigger, and deletes it from the blueprint", async () => {
@@ -720,7 +771,8 @@ describe("console app", () => {
 
 		expect(root.querySelector("[data-console-current-suite]")?.textContent).toContain("棉花兔");
 		expect(root.querySelectorAll("h1")).toHaveLength(1);
-		expect(root.querySelector("[data-console-workspace-header] [data-traits-mode-action]")).not.toBeNull();
+		expect(root.querySelector("[data-console-workspace-header] [data-traits-save-status]")).not.toBeNull();
+		expect(root.querySelector("[data-console-workspace-header] [data-traits-mode-action]")).toBeNull();
 		root.querySelector<HTMLButtonElement>("[data-console-current-suite]")?.click();
 		expect(root.querySelector('[data-console-workspace="suite"]')).not.toBeNull();
 
@@ -959,11 +1011,199 @@ describe("console app", () => {
 			resolveActivePetSuite(nextPreferences.suiteLibrary).triggerBindings?.["pet-click.head"],
 		).toBeNull();
 		expect(toastControllerShowMock).toHaveBeenCalledWith(
-			expect.objectContaining({ title: "触发映射已保存", message: "无响应" }),
+			expect.objectContaining({ title: "触发映射已保存", message: "触发映射已解除" }),
 		);
 		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
 
+		const addTrigger = root.querySelector<HTMLSelectElement>(
+			'[data-action-workflow-trigger="feedback-head-pat"][data-action-workflow-trigger-current=""]',
+		)!;
+		addTrigger.value = "pet-click.head";
+		addTrigger.dispatchEvent(new Event("change", { bubbles: true }));
+		await flushMicrotasks(12);
+		const reboundSuite = resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
+		expect(reboundSuite.triggerBindings?.["pet-click.head"]).toBe("feedback-head-pat");
+		expect(reboundSuite.actionRoutes?.routes.find(
+			(route) => route.trigger.token === "pet-click.head",
+		)?.completion).toEqual({ type: "return", target: "previous" });
+
 		cleanup();
+	});
+
+	it("persists removal of the random activity pool from the blueprint inspector", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		const stateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+		stateSelect.value = "free-activity";
+		stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="rest-phone"]')!.click();
+		const poolTrigger = root.querySelector<HTMLSelectElement>(
+			'[data-action-workflow-trigger-current="scheduler.free-activity"]',
+		)!;
+		poolTrigger.value = "";
+		poolTrigger.dispatchEvent(new Event("change", { bubbles: true }));
+		await flushMicrotasks(12);
+
+		const suite = resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
+		expect(suite.triggerBindings?.["scheduler.free-activity"]).toBeNull();
+		expect(suite.actionRoutes?.routes.some(
+			(route) => route.trigger.token === "scheduler.free-activity",
+		)).toBe(false);
+		expect(suite.actionRoutes?.routes.find(
+			(route) => route.trigger.token === "pet-click.head",
+		)?.completion).toEqual({ type: "return", target: "previous" });
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "触发映射已保存", message: "触发映射已解除" }),
+		);
+		cleanup();
+	});
+
+	it("saves, cancels, clears, and reloads an action group's author description without changing its behavior", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		const openFreeActivityGroup = (): void => {
+			root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+			const stateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+			stateSelect.value = "free-activity";
+			stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-node="rest-phone"]')!.click();
+		};
+		const openDisplayEditor = (): HTMLDetailsElement => {
+			const editor = root.querySelector<HTMLDetailsElement>("[data-action-workflow-display-editor]")!;
+			editor.open = true;
+			return editor;
+		};
+		const readCanonicalGroup = () => {
+			const suite = resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
+			return suite.actionGroupsV2!.groups.find((group) => group.id === "rest-phone")!;
+		};
+
+		openFreeActivityGroup();
+		const original = structuredClone(readCanonicalGroup());
+		const editor = openDisplayEditor();
+		const nameInput = editor.querySelector<HTMLInputElement>('[data-action-workflow-display-name="rest-phone"]')!;
+		const descriptionInput = editor.querySelector<HTMLTextAreaElement>('[data-action-workflow-display-description="rest-phone"]')!;
+		const originalName = nameInput.value;
+		const originalDescription = descriptionInput.value;
+		nameInput.value = "未提交名称";
+		descriptionInput.value = "未提交描述";
+		editor.querySelector<HTMLButtonElement>("[data-action-workflow-display-cancel]")!.click();
+		await flushMicrotasks(12);
+		expect(readCanonicalGroup()).toEqual(original);
+		expect(nameInput.value).toBe(originalName);
+		expect(descriptionInput.value).toBe(originalDescription);
+
+		openDisplayEditor();
+		nameInput.value = "猫咪理毛";
+		descriptionInput.value = "用爪子整理脸侧的毛。";
+		editor.querySelector<HTMLButtonElement>('[data-action-workflow-display-save="rest-phone"]')!.click();
+		await flushMicrotasks(16);
+		const saved = readCanonicalGroup();
+		expect(saved.display).toEqual({ name: "猫咪理毛", description: "用爪子整理脸侧的毛。" });
+		expect(saved.id).toBe(original.id);
+		expect(saved.behavior).toEqual(original.behavior);
+		expect(saved.visual).toEqual(original.visual);
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "动作组资料已保存", message: "猫咪理毛" }),
+		);
+
+		cleanup();
+		const reopenedRoot = document.createElement("div");
+		await mountPetConsoleApp(reopenedRoot, { appearance: createTestAppearance(), storage });
+		reopenedRoot.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		const reopenedState = reopenedRoot.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+		reopenedState.value = "free-activity";
+		reopenedState.dispatchEvent(new Event("change", { bubbles: true }));
+		reopenedRoot.querySelector<HTMLButtonElement>('[data-action-workflow-node="rest-phone"]')!.click();
+		const reopenedEditor = reopenedRoot.querySelector<HTMLDetailsElement>("[data-action-workflow-display-editor]")!;
+		expect(reopenedEditor.querySelector<HTMLInputElement>('[data-action-workflow-display-name="rest-phone"]')?.value).toBe("猫咪理毛");
+		expect(reopenedEditor.querySelector<HTMLTextAreaElement>('[data-action-workflow-display-description="rest-phone"]')?.value).toBe("用爪子整理脸侧的毛。");
+	});
+
+	it("saves and clears a created action group's author description through the blueprint", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [{
+				id: "user-free-activity-description",
+				name: "旧名称",
+				description: "旧描述",
+				stateGroupId: "free-activity",
+				visualSlot: "free-activity",
+				imageSrc: "/custom.webp",
+				durationMs: 5_000,
+				selectedAppliedActionId: null,
+			}],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		const stateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+		stateSelect.value = "free-activity";
+		stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="user-free-activity-description"]')!.click();
+		const readCreatedGroup = () => {
+			const suite = resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
+			return suite.actionGroupsV2!.groups.find((group) => group.id === "user-free-activity-description")!;
+		};
+		const original = structuredClone(readCreatedGroup());
+		const editor = root.querySelector<HTMLDetailsElement>("[data-action-workflow-display-editor]")!;
+		editor.open = true;
+		const nameInput = editor.querySelector<HTMLInputElement>('[data-action-workflow-display-name="user-free-activity-description"]')!;
+		const descriptionInput = editor.querySelector<HTMLTextAreaElement>('[data-action-workflow-display-description="user-free-activity-description"]')!;
+		nameInput.value = "猫咪伸展";
+		descriptionInput.value = "趴低前身，再缓缓抬起。";
+		editor.querySelector<HTMLButtonElement>('[data-action-workflow-display-save="user-free-activity-description"]')!.click();
+		await flushMicrotasks(16);
+
+		const saved = readCreatedGroup();
+		expect(saved.display).toEqual({ name: "猫咪伸展", description: "趴低前身，再缓缓抬起。" });
+		expect(saved.behavior).toEqual(original.behavior);
+		expect(saved.visual).toEqual(original.visual);
+
+		cleanup();
+		const reopenedRoot = document.createElement("div");
+		const reopenedCleanup = await mountPetConsoleApp(reopenedRoot, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		reopenedRoot.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		const reopenedStateSelect = reopenedRoot.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+		reopenedStateSelect.value = "free-activity";
+		reopenedStateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		reopenedRoot.querySelector<HTMLButtonElement>('[data-action-workflow-node="user-free-activity-description"]')!.click();
+		const currentEditor = reopenedRoot.querySelector<HTMLDetailsElement>("[data-action-workflow-display-editor]")!;
+		currentEditor.open = true;
+		expect(currentEditor.querySelector<HTMLInputElement>('[data-action-workflow-display-name="user-free-activity-description"]')?.value).toBe("猫咪伸展");
+		currentEditor.querySelector<HTMLTextAreaElement>('[data-action-workflow-display-description="user-free-activity-description"]')!.value = "";
+		currentEditor.querySelector<HTMLButtonElement>('[data-action-workflow-display-save="user-free-activity-description"]')!.click();
+		await flushMicrotasks(16);
+		expect(readCreatedGroup().display).toEqual({ name: "猫咪伸展" });
+		reopenedCleanup();
 	});
 
 	it("opens contextual action creation from the blueprint state group", async () => {
@@ -1021,14 +1261,40 @@ describe("console app", () => {
 		cleanup();
 	});
 
+	it("re-reads AI settings when the user enters the AI section (ZP-2026-0139)", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const refresh = vi.fn(async () => undefined);
+		const aiSettingsStore: AiSettingsStore = {
+			...createMemoryAiSettingsStore(),
+			refresh,
+		};
+
+		window.history.replaceState(
+			{},
+			"",
+			"http://localhost:3000/?view=console&section=suite",
+		);
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore: createMemoryAiCredentialStore(),
+		});
+		refresh.mockClear();
+
+		root.querySelector<HTMLElement>("[data-console-nav='ai']")?.click();
+
+		expect(refresh).toHaveBeenCalledTimes(1);
+	});
+
 	it("exports one unified diagnostic report from the advanced section", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const writeText = vi.fn<(text: string) => Promise<void>>(() =>
-			Promise.resolve(),
-		);
-		vi.stubGlobal("navigator", { clipboard: { writeText } });
+		vi.stubGlobal("localStorage", storage);
+		const saveReport = vi.fn(async () => ({ status: "saved" as const, path: "/tmp/report.json" }));
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			serviceName: "Local endpoint",
@@ -1056,6 +1322,7 @@ describe("console app", () => {
 			storage,
 			aiSettingsStore,
 			aiCredentialStore,
+			diagnosticReportSaver: saveReport,
 			aiFailureDiagnosticsProvider: async () => {
 				aiFailureDiagnosticsRequestCount += 1;
 				return [
@@ -1092,12 +1359,12 @@ describe("console app", () => {
 			const advancedWorkspace = root.querySelector<HTMLElement>(
 				"[data-advanced-workspace]",
 			);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(7);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(12);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(8);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(13);
 			// ZP-2026-0097.2/.3：设置分组 / 块 / 行接线共享 pet-ui-settings-* 组合，业务 class 保留语义钩子。
-			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-group")).toHaveLength(7);
-			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-block")).toHaveLength(7);
-			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row")).toHaveLength(12);
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-group")).toHaveLength(8);
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-block")).toHaveLength(8);
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row")).toHaveLength(13);
 			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row--standalone")).toHaveLength(0);
 			// 设置行操作按钮（含备份 / 旧设置入口）消费 ghost + compact 具名变体。
 			const advancedActions = Array.from(
@@ -1131,12 +1398,24 @@ describe("console app", () => {
 
 			expect(aiFailureDiagnosticsRequestCount).toBe(0);
 
-			root.querySelector<HTMLButtonElement>("[data-local-diagnostic-copy]")?.click();
+		const diagnosticButtons = advancedWorkspace?.querySelectorAll<HTMLButtonElement>(
+			"[data-local-diagnostic-copy], [data-local-diagnostic-save], [data-local-diagnostic-export]",
+		);
+		expect(diagnosticButtons).toHaveLength(1);
+		const exportButton = diagnosticButtons?.[0];
+		expect(exportButton?.textContent?.trim()).toBe("导出诊断报告");
+		expect(advancedWorkspace?.textContent).toContain("导出本机诊断摘要，用于排查问题；不会自动上传。");
+		expect(advancedWorkspace?.querySelector("[role=dialog]")).toBeNull();
+		expect(advancedWorkspace?.textContent).not.toContain("复制诊断报告");
+		expect(advancedWorkspace?.textContent).not.toContain("保存诊断报告");
+		exportButton?.click();
+		expect(exportButton?.disabled).toBe(true);
 		await vi.waitFor(() => {
-			expect(createConsoleDiagnosticReportCopyMock).toHaveBeenCalledTimes(1);
+			expect(createConsoleDiagnosticReportMock).toHaveBeenCalledTimes(1);
 		});
+		await vi.waitFor(() => expect(saveReport).toHaveBeenCalledTimes(1));
 
-		expect(createConsoleDiagnosticReportCopyMock).toHaveBeenCalledWith(
+		expect(createConsoleDiagnosticReportMock).toHaveBeenCalledWith(
 			"console",
 			expect.objectContaining({
 				aiFailureDiagnostics: [
@@ -1161,15 +1440,135 @@ describe("console app", () => {
 						}),
 					],
 				}),
+				aiFailureDiagnosticsStatus: "ok",
 			}),
 		);
 		expect(aiFailureDiagnosticsRequestCount).toBe(1);
-		expect(writeText).toHaveBeenCalledWith("{}");
+		expect(saveReport).toHaveBeenCalledWith("{}");
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "诊断报告已复制",
-			message: "已将脱敏报告复制到剪贴板。",
+			title: "诊断报告已导出",
+			message: "文件已保存到所选位置。",
 			tone: "success",
 		});
+		expect(exportButton?.disabled).toBe(false);
+	});
+
+	it("uses the read-only Tauri AI summary command without initializing chat storage", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		tauriInvokeMock.mockImplementation(async (command: string) => {
+			if (command === "diagnostics_get_ai_failure_summaries") {
+				return [{ errorCode: "model-unavailable", count: 1, latestCreatedAt: "2026-11-03T00:00:00Z" }];
+			}
+			if (command === "diagnostics_get_runtime_summary") return { previousRun: null };
+			return undefined;
+		});
+		const saveReport = vi.fn(async () => ({ status: "cancelled" as const }));
+
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			diagnosticReportSaver: saveReport,
+		});
+
+		vi.stubGlobal("__TAURI_INTERNALS__", {});
+		root.querySelector<HTMLButtonElement>("[data-local-diagnostic-export]")?.click();
+		await vi.waitFor(() => expect(saveReport).toHaveBeenCalledTimes(1));
+		expect(tauriInvokeMock).toHaveBeenCalledWith("diagnostics_get_ai_failure_summaries");
+		expect(tauriInvokeMock).not.toHaveBeenCalledWith("initialize_chat_database");
+		expect(tauriInvokeMock).not.toHaveBeenCalledWith("chat_get_ai_failure_diagnostics", expect.anything());
+		expect(createConsoleDiagnosticReportMock).toHaveBeenCalledWith(
+			"console",
+			expect.objectContaining({
+				aiFailureDiagnostics: [expect.objectContaining({ errorCode: "model-unavailable" })],
+				aiFailureDiagnosticsStatus: "ok",
+			}),
+		);
+		expect(toastControllerShowMock).not.toHaveBeenCalled();
+	});
+
+	it("keeps export retryable after cancellation and save failure", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const saveReport = vi.fn()
+			.mockResolvedValueOnce({ status: "cancelled" as const })
+			.mockResolvedValueOnce({ status: "failed" as const, reason: "save-rename-failed" });
+
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			diagnosticReportSaver: saveReport,
+			aiFailureDiagnosticsProvider: async () => {
+				throw new Error("private failure detail");
+			},
+		});
+
+		const exportButton = root.querySelector<HTMLButtonElement>("[data-local-diagnostic-export]")!;
+		exportButton.click();
+		await vi.waitFor(() => expect(saveReport).toHaveBeenCalledTimes(1));
+		expect(toastControllerShowMock).not.toHaveBeenCalled();
+		expect(exportButton.disabled).toBe(false);
+		expect(createConsoleDiagnosticReportMock).toHaveBeenCalledWith(
+			"console",
+			expect.objectContaining({ aiFailureDiagnostics: [], aiFailureDiagnosticsStatus: "unavailable" }),
+		);
+
+		exportButton.click();
+		await vi.waitFor(() => expect(saveReport).toHaveBeenCalledTimes(2));
+		expect(exportButton.disabled).toBe(false);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "诊断报告导出失败",
+			message: "无法生成或保存报告，请重试。",
+			tone: "neutral",
+		});
+	});
+
+	it("explains when browser mode has no system save dialog", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			diagnosticReportSaver: async () => ({ status: "failed", reason: "save-dialog-unavailable" }),
+		});
+
+		root.querySelector<HTMLButtonElement>("[data-local-diagnostic-export]")?.click();
+		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "系统保存不可用",
+			message: "当前环境无法使用系统保存对话框。请在桌面应用中导出。",
+			tone: "neutral",
+		}));
+	});
+
+	it("keeps desktop system dialog failures retryable without browser guidance", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			diagnosticReportSaver: async () => ({ status: "failed", reason: "save-dialog-unavailable" }),
+		});
+
+		vi.stubGlobal("__TAURI_INTERNALS__", {});
+		root.querySelector<HTMLButtonElement>("[data-local-diagnostic-export]")?.click();
+		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "诊断报告导出失败",
+			message: "无法生成或保存报告，请重试。",
+			tone: "neutral",
+		}));
+		expect(toastControllerShowMock).not.toHaveBeenCalledWith(expect.objectContaining({
+			title: "系统保存不可用",
+		}));
 	});
 
 	it("shows release licensing and reveals the bundled notice from the advanced section", async () => {
@@ -1186,7 +1585,7 @@ describe("console app", () => {
 		});
 
 		const workspace = root.querySelector<HTMLElement>("[data-license-notices-workspace]");
-		expect(workspace?.textContent).toContain("版本 0.1.0");
+		expect(workspace?.textContent).toContain(`版本 ${packageMetadata.version}`);
 		expect(workspace?.textContent).toContain("MIT");
 		expect(workspace?.textContent).toContain("CC BY-NC-SA 4.0");
 		expect(workspace?.textContent).toContain("qzq / z-pet");
@@ -1199,6 +1598,140 @@ describe("console app", () => {
 			title: "许可证目录已打开",
 			message: "已定位分发声明，完整授权文本位于同一目录。",
 			tone: "success",
+		});
+	});
+
+	describe("app update settings (ZP-2026-0112)", () => {
+		function createUpdateHarness() {
+			let resolveCheck: ((value: { version: string } | null) => void) | undefined;
+			let progressSink:
+				| ((progress: { downloaded: number; total?: number }) => void)
+				| undefined;
+			let finishDownload: (() => void) | undefined;
+			const install = vi.fn(async () => undefined);
+			const service = createAppUpdateService({
+				currentVersion: "0.2.1",
+				adapter: {
+					supported: true,
+					loadSnapshot: async () => ({ autoCheckEnabled: true }),
+					check: () =>
+						new Promise<{ version: string } | null>((resolve) => {
+							resolveCheck = resolve;
+						}),
+					download: (_update, onProgress) =>
+						new Promise<void>((resolve) => {
+							progressSink = onProgress;
+							finishDownload = resolve;
+						}),
+					install,
+				},
+			});
+			return {
+				service,
+				install,
+				resolveCheck: (value: { version: string } | null) => resolveCheck?.(value),
+				emitProgress: (progress: { downloaded: number; total?: number }) =>
+					progressSink?.(progress),
+				finishDownload: () => finishDownload?.(),
+			};
+		}
+
+		it("refreshes the update rows in place so the advanced page keeps its scroll position", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const harness = createUpdateHarness();
+
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+				appUpdateService: harness.service,
+			});
+
+			const main = root.querySelector<HTMLElement>("[data-console-main-scroll]")!;
+			const updateRow = root.querySelector<HTMLElement>("[data-app-update-workspace]")!;
+			const autoCheckAction = root.querySelector<HTMLButtonElement>("[data-app-update-auto-check]")!;
+			main.scrollTop = 480;
+
+			root.querySelector<HTMLButtonElement>("[data-app-update-check]")!.click();
+			expect(harness.service.getSnapshot().status).toBe("checking");
+			expect(root.querySelector("[data-app-update-workspace]")).toBe(updateRow);
+			expect(main.scrollTop).toBe(480);
+			expect(updateRow.querySelector("[data-app-update-status]")?.textContent).toBe("正在检查更新");
+			expect(updateRow.querySelector("[data-app-update-actions]")?.childElementCount).toBe(0);
+
+			harness.resolveCheck({ version: "0.2.2" });
+			await flushMicrotasks();
+			expect(harness.service.getSnapshot().status).toBe("available");
+			expect(root.querySelector("[data-console-main-scroll]")).toBe(main);
+			expect(main.scrollTop).toBe(480);
+			expect(updateRow.querySelector("[data-app-update-status]")?.textContent).toBe("可更新至 0.2.2");
+			root.querySelector<HTMLButtonElement>("[data-app-update-download]")!.click();
+			await flushMicrotasks();
+			expect(harness.service.getSnapshot().status).toBe("downloading");
+
+			main.scrollTop = 320;
+			for (let index = 1; index <= 4; index += 1) {
+				harness.emitProgress({ downloaded: index * 45, total: 180 });
+				await flushMicrotasks();
+			}
+			expect(root.querySelector("[data-console-main-scroll]")).toBe(main);
+			expect(main.scrollTop).toBe(320);
+			expect(updateRow.querySelector("[data-app-update-status]")?.textContent).toBe("正在下载 100%");
+			expect(root.querySelector("[data-app-update-auto-check]")).toBe(autoCheckAction);
+
+			harness.finishDownload();
+			await flushMicrotasks();
+			expect(harness.service.getSnapshot().status).toBe("ready");
+			expect(main.scrollTop).toBe(320);
+			const installAction = root.querySelector<HTMLButtonElement>("[data-app-update-install]")!;
+			expect(installAction.textContent).toBe("重启更新");
+			installAction.click();
+			await flushMicrotasks();
+			expect(harness.install).toHaveBeenCalledOnce();
+			expect(main.scrollTop).toBe(320);
+
+			autoCheckAction.click();
+			expect(harness.service.getSnapshot().autoCheckEnabled).toBe(false);
+			expect(root.querySelector("[data-app-update-auto-check]")).toBe(autoCheckAction);
+			expect(autoCheckAction.getAttribute("aria-checked")).toBe("false");
+			expect(autoCheckAction.textContent).toBe("已关闭");
+
+			cleanup();
+		});
+
+		it("leaves other sections untouched and applies the latest state when advanced opens", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=traits");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const harness = createUpdateHarness();
+
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+				appUpdateService: harness.service,
+			});
+
+			const main = root.querySelector<HTMLElement>("[data-console-main-scroll]")!;
+			const workspaceMarkup = root.querySelector("[data-console-workspace]")?.innerHTML;
+
+			void harness.service.checkForUpdates({ force: true });
+			await flushMicrotasks();
+			expect(harness.service.getSnapshot().status).toBe("checking");
+			harness.resolveCheck({ version: "0.2.2" });
+			await flushMicrotasks();
+			expect(root.querySelector("[data-console-workspace]")?.innerHTML).toBe(workspaceMarkup);
+			expect(root.querySelector("[data-console-main-scroll]")).toBe(main);
+
+			root.querySelector<HTMLElement>('[data-console-nav="advanced"]')!.click();
+			expect(
+				root.querySelector("[data-app-update-workspace] [data-app-update-status]")?.textContent,
+			).toBe("可更新至 0.2.2");
+			expect(root.querySelector("[data-app-update-download]")).not.toBeNull();
+
+			cleanup();
 		});
 	});
 
@@ -1215,11 +1748,23 @@ describe("console app", () => {
 			return select;
 		}
 
+		function getThemePreferenceTrigger(root: HTMLElement): HTMLButtonElement {
+			const trigger = root.querySelector<HTMLButtonElement>(
+				"[data-theme-preference-menu] [data-select-menu-trigger]",
+			);
+
+			if (!trigger) {
+				throw new Error("Expected the theme preference menu trigger to mount");
+			}
+
+			return trigger;
+		}
+
 		afterEach(() => {
 			delete document.documentElement.dataset.petTheme;
 		});
 
-		it("renders the appearance group first with a labeled native select defaulting to light", async () => {
+		it("renders the appearance group first with a hidden select proxy and a visible shared menu trigger", async () => {
 			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
 			const root = document.createElement("div");
 			const storage = createStorageStub();
@@ -1237,7 +1782,7 @@ describe("console app", () => {
 			);
 			expect(groups[0]?.getAttribute("data-theme-preference-workspace")).not.toBeNull();
 			expect(groups[0]?.textContent).toContain("外观");
-			// 两个选项的唯一入口：高级页只有这一个原生 select，且不带“跟随系统”。
+			// 两个选项的唯一入口：高级页只有这一个原生 select（隐藏状态代理），且不带“跟随系统”。
 			expect(advancedWorkspace?.querySelectorAll("select")).toHaveLength(1);
 			expect(root.querySelectorAll("[data-theme-preference-select]")).toHaveLength(1);
 
@@ -1250,13 +1795,24 @@ describe("console app", () => {
 				["light", "浅色"],
 				["dark", "深色"],
 			]);
-			// 原生 select 按行 label 可键盘操作：label 关联、可聚焦、非隐藏代理。
+			// 原生 select 保留行 label 关联，但作为隐藏代理不参与可见交互与 Tab 序。
 			const label = advancedWorkspace?.querySelector<HTMLLabelElement>(
 				`label[for="${select.id}"]`,
 			);
 			expect(label?.textContent).toContain("界面主题");
-			expect(select.getAttribute("aria-hidden")).toBeNull();
-			expect(select.getAttribute("tabindex")).toBeNull();
+			expect(select.classList.contains("pet-ui-native-select-proxy")).toBe(true);
+			expect(select.getAttribute("aria-hidden")).toBe("true");
+			expect(select.getAttribute("tabindex")).toBe("-1");
+			// 可见控件是共享紧凑菜单触发器：携带可访问名称、弹层语义与当前值。
+			const menu = root.querySelector<HTMLElement>("[data-theme-preference-menu]");
+			expect(menu).not.toBeNull();
+			const trigger = getThemePreferenceTrigger(root);
+			expect(trigger.id).toBe("pet-console-theme-preference-trigger");
+			expect(trigger.getAttribute("aria-label")).toBe("界面主题: 浅色");
+			expect(trigger.getAttribute("aria-haspopup")).toBe("listbox");
+			expect(trigger.getAttribute("aria-expanded")).toBe("false");
+			expect(trigger.textContent).toContain("浅色");
+			expect(menu?.querySelectorAll("[data-select-menu-option]")).toHaveLength(2);
 			expect(
 				select.closest(".pet-ui-settings-row")?.textContent,
 			).toContain("应用于所有窗口，不影响桌宠素材");
@@ -1266,7 +1822,7 @@ describe("console app", () => {
 			cleanup();
 		});
 
-		it("reads the persisted dark preference into the select and document theme", async () => {
+		it("reads the persisted dark preference into the proxy select, the menu trigger, and the document theme", async () => {
 			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
 			const root = document.createElement("div");
 			const storage = createStorageStub();
@@ -1278,12 +1834,15 @@ describe("console app", () => {
 			});
 
 			expect(getThemePreferenceSelect(root).value).toBe("dark");
+			const trigger = getThemePreferenceTrigger(root);
+			expect(trigger.textContent).toContain("深色");
+			expect(trigger.getAttribute("aria-label")).toBe("界面主题: 深色");
 			expect(document.documentElement.dataset.petTheme).toBe("dark");
 
 			cleanup();
 		});
 
-		it("persists theme changes, follows the committed document theme, and restores select focus", async () => {
+		it("persists theme changes, follows the committed document theme, and restores trigger focus", async () => {
 			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
 			const root = document.createElement("div");
 			const storage = createStorageStub();
@@ -1295,11 +1854,13 @@ describe("console app", () => {
 			document.body.append(root);
 
 			const select = getThemePreferenceSelect(root);
-			select.focus();
+			const trigger = getThemePreferenceTrigger(root);
+			trigger.focus();
 			select.value = "dark";
 			select.dispatchEvent(new Event("change", { bubbles: true }));
-			// 提交 pending 时禁用 selector，避免并行值错序。
+			// 提交 pending 时禁用代理与可见触发器，避免并行值错序。
 			expect(select.disabled).toBe(true);
+			expect(trigger.disabled).toBe(true);
 
 			await flushMicrotasks(12);
 
@@ -1309,8 +1870,12 @@ describe("console app", () => {
 			expect(nextSelect).toBe(select);
 			expect(nextSelect.value).toBe("dark");
 			expect(nextSelect.disabled).toBe(false);
-			// 选择器保留原节点，重新启用后恢复键盘焦点。
-			expect(document.activeElement).toBe(nextSelect);
+			const nextTrigger = getThemePreferenceTrigger(root);
+			expect(nextTrigger).toBe(trigger);
+			expect(nextTrigger.disabled).toBe(false);
+			expect(nextTrigger.textContent).toContain("深色");
+			// 选择器保留原节点，重新启用后把键盘焦点还给可见触发器。
+			expect(document.activeElement).toBe(nextTrigger);
 			expect(toastControllerShowMock).not.toHaveBeenCalled();
 
 			cleanup();
@@ -1342,6 +1907,10 @@ describe("console app", () => {
 			const restoredSelect = getThemePreferenceSelect(root);
 			expect(restoredSelect.value).toBe("dark");
 			expect(restoredSelect.disabled).toBe(false);
+			const restoredTrigger = getThemePreferenceTrigger(root);
+			expect(restoredTrigger.textContent).toContain("深色");
+			expect(restoredTrigger.getAttribute("aria-label")).toBe("界面主题: 深色");
+			expect(restoredTrigger.disabled).toBe(false);
 			expect(document.documentElement.dataset.petTheme).toBe("dark");
 			expect(toastControllerShowMock).toHaveBeenCalledTimes(1);
 			expect(toastControllerShowMock).toHaveBeenCalledWith({
@@ -1375,6 +1944,9 @@ describe("console app", () => {
 			expect(select.value).toBe("light");
 			expect(readSandboxPreferences(storage).themePreference).toBe("light");
 			expect(document.documentElement.dataset.petTheme).toBe("light");
+			// 非法值回退后可见触发器同步回当前主题，不残留非法选项文案。
+			expect(getThemePreferenceTrigger(root).textContent).toContain("浅色");
+			expect(getThemePreferenceTrigger(root).textContent).not.toContain("霓虹");
 			expect(toastControllerShowMock).not.toHaveBeenCalled();
 
 			cleanup();
@@ -1395,6 +1967,7 @@ describe("console app", () => {
 			select.dispatchEvent(new Event("change", { bubbles: true }));
 			// repo 提交在回调 resolve 前已确认，但 UI 侧 outcome 仍 pending。
 			expect(select.disabled).toBe(true);
+			expect(getThemePreferenceTrigger(root).disabled).toBe(true);
 			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
 
 			root.querySelector<HTMLElement>('[data-console-nav="gallery"]')!.click();
@@ -1478,6 +2051,94 @@ describe("console app", () => {
 			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
 			// 就地同步选择值，不重建页面，也不丢失用户移动后的焦点。
 			expect(document.activeElement).toBe(otherControl);
+
+			cleanup();
+			root.remove();
+		});
+
+		it("opens the shared menu from the visible trigger and applies dark on option click", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+			document.body.append(root);
+
+			const select = getThemePreferenceSelect(root);
+			const menu = root.querySelector<HTMLElement>("[data-theme-preference-menu]");
+			const list = menu?.querySelector<HTMLElement>("[role=listbox]");
+			const trigger = getThemePreferenceTrigger(root);
+			expect(list?.hidden).toBe(true);
+
+			trigger.click();
+			expect(trigger.getAttribute("aria-expanded")).toBe("true");
+			expect(list?.hidden).toBe(false);
+			// 打开时焦点落在当前选中项（浅色）上。
+			expect(document.activeElement).toBe(
+				menu?.querySelector('[data-select-menu-option][aria-selected="true"]'),
+			);
+
+			const darkOption = menu?.querySelector<HTMLButtonElement>(
+				'[data-select-menu-option][data-select-menu-value="dark"]',
+			);
+			expect(darkOption).not.toBeNull();
+			darkOption!.click();
+			// 选项点击驱动隐藏代理派发 change，保存链路不变；提交期间触发器同步禁用。
+			expect(select.value).toBe("dark");
+			expect(select.disabled).toBe(true);
+			expect(trigger.disabled).toBe(true);
+			expect(list?.hidden).toBe(true);
+
+			await flushMicrotasks(12);
+
+			expect(readSandboxPreferences(storage).themePreference).toBe("dark");
+			expect(document.documentElement.dataset.petTheme).toBe("dark");
+			expect(trigger.disabled).toBe(false);
+			expect(trigger.textContent).toContain("深色");
+			expect(document.activeElement).toBe(trigger);
+			expect(toastControllerShowMock).not.toHaveBeenCalled();
+
+			cleanup();
+			root.remove();
+		});
+
+		it("closes the menu on Escape and restores focus to the trigger without changing the theme", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+			document.body.append(root);
+
+			const select = getThemePreferenceSelect(root);
+			const menu = root.querySelector<HTMLElement>("[data-theme-preference-menu]");
+			const list = menu?.querySelector<HTMLElement>("[role=listbox]");
+			const trigger = getThemePreferenceTrigger(root);
+
+			trigger.click();
+			expect(list?.hidden).toBe(false);
+			const selectedOption = menu?.querySelector<HTMLElement>(
+				'[data-select-menu-option][aria-selected="true"]',
+			);
+			expect(document.activeElement).toBe(selectedOption);
+
+			selectedOption?.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+			);
+
+			expect(list?.hidden).toBe(true);
+			expect(trigger.getAttribute("aria-expanded")).toBe("false");
+			expect(document.activeElement).toBe(trigger);
+			expect(select.value).toBe("light");
+			expect(readSandboxPreferences(storage).themePreference).toBe("light");
+			expect(document.documentElement.dataset.petTheme).toBe("light");
+			expect(toastControllerShowMock).not.toHaveBeenCalled();
 
 			cleanup();
 			root.remove();
@@ -1676,7 +2337,7 @@ describe("console app", () => {
 			};
 		}
 
-		async function mountDegradedConsole(createCanonicalStores: () => { settings: Promise<AiSettingsStore>; credentials: Promise<AiCredentialStore> }) {
+		async function mountDegradedConsole(createCanonicalStores: () => { settings: Promise<AiSettingsStore>; credentials: Promise<AiCredentialStore> }, firstRunSetup = false) {
 			vi.stubGlobal("localStorage", createStorageStub());
 			const handle = bootstrapAiPersistence({
 				isTauri: () => true,
@@ -1687,7 +2348,7 @@ describe("console app", () => {
 			expect(handle.getOutcome()).toMatchObject({ status: "degraded" });
 
 			const root = document.createElement("div");
-			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=ai");
+			window.history.replaceState({}, "", `http://localhost:3000/?view=console&section=ai${firstRunSetup ? "&aiSetup=first-run" : ""}`);
 			const cleanup = await mountPetConsoleApp(root, {
 				appearance: createTestAppearance(),
 				aiPersistenceBootstrap: handle,
@@ -1773,6 +2434,27 @@ describe("console app", () => {
 				"Recovered endpoint",
 			);
 
+			cleanup();
+		});
+
+		it("waits for persistence recovery before opening the requested model setup", async () => {
+			const failing = createDeferredCanonicalStores();
+			failing.rejectSettings(new Error("canonical read failed"));
+			const createCanonicalStores = vi.fn(() => failing.promise);
+			const { root, cleanup } = await mountDegradedConsole(createCanonicalStores, true);
+			expect(root.querySelector("[data-ai-persistence-failure]")).not.toBeNull();
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+			const settings = createMemoryAiSettingsStore();
+			settings.saveConfiguration({ providerId: "openai", modelId: "stale", models: [] });
+			createCanonicalStores.mockReturnValue({
+				settings: Promise.resolve(settings),
+				credentials: Promise.resolve(createMemoryAiCredentialStore()),
+			});
+			root.querySelector<HTMLButtonElement>("[data-ai-persistence-retry]")?.click();
+			await flushMicrotasks(10);
+			expect(root.querySelector("[data-ai-persistence-failure]")).toBeNull();
+			expect(root.querySelector("[data-ai-service-preset-chooser]")).not.toBeNull();
+			expect(root.querySelector("[data-ai-first-run-setup]")).toBeNull();
 			cleanup();
 		});
 

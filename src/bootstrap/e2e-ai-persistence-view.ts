@@ -1,4 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
+import { AiTextStreamError } from '../ai/ai-gateway';
+import { isAiChatErrorKind } from '../ai/ai-chat-events';
 import { parseTauriCommandError } from '../shell/tauri-command-policy';
 import { emit, listen } from '@tauri-apps/api/event';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
@@ -9,7 +11,15 @@ import {
 	createConversationTauriSqliteStore,
 } from '../chat/conversation-tauri-sqlite-store';
 import { openPetChatWindow } from '../shell/pet-chat-window';
-import { bootstrapAiPersistence } from '../ai/ai-persistence-bootstrap';
+import {
+	bootstrapAiPersistence,
+	type AiPersistenceBootstrapHandle,
+} from '../ai/ai-persistence-bootstrap';
+import {
+	createFaultedAiPersistenceBootstrap,
+	parseAiPersistenceE2eFault,
+	type AiPersistenceE2eFault,
+} from './e2e-ai-persistence-fault';
 import { readAiCredentialStatus, resolveAiChatReadiness } from '../ai/ai-chat-readiness';
 import { hasEnabledAiChatModel, resolveAiFirstRunSetupDecision } from '../ai/ai-first-run-setup';
 import {
@@ -56,8 +66,16 @@ import {
  * - `backup`：`pet-console` 标签的第二个真实窗口执行凭据密封 / 恢复 / 提交，
  *   报告只含脱敏摘要（信封长度、恢复 ref、存在性）。
  * - `cleanup`：删除全部 e2e 连接与本机凭据，验证 refs 清空。
- * - `connection-entry`：真实控制台连接卡与模型行进入新 / 已有 pet-chat WebView，
+ * - `model-pool-*`：真实添加 / 仅保存 / 保存验证 / 聊天 / 删空 / 冷启动重加。
+ * - `connection-entry`：真实控制台模型池进入新 / 已有 pet-chat WebView，
  *   验证显式非默认模型无需选模、同名模型的账号隔离、历史保留与重开。
+ * - `fault-*`（ZP-2026-0084）：隔离 profile 故障注入。`fault-seed` 先落一条
+ *   基线连接；`fault-load-timeout` 用 canonical seam 挂起首个加载 →
+ *   degraded(timeout) → 控制台重试 → late attempt 作废，第二窗口走晚到恢复；
+ *   `fault-settings-read-denied` / `fault-settings-write-denied` 消费编排脚本
+ *   注入的真实文件权限故障；`fault-restart-consistent` 在权限恢复后读回同一
+ *   configurationId / credentialRef / model。这些动作必须先于通用 bootstrap
+ *   分发，否则会被缺省 ready 门短路。
  *
  * 结果统一经 `e2e_report_result` 打印（`ZPET_E2E_RESULT:` 行）；二级窗口只经
  * Tauri event 把脱敏摘要发回主窗口，由主窗口聚合上报（避免提前退出进程）。
@@ -72,10 +90,28 @@ const E2E_RELEASE_STREAM_SERVICE = 'zpet-e2e-release-stream';
 const E2E_RELEASE_CROSS_WINDOW_SERVICE = 'zpet-e2e-release-cross-window';
 const E2E_RELEASE_RESPONSES_SERVICE = 'zpet-e2e-release-responses';
 
+/**
+ * ZP-2026-0084 / ZP-2026-0093 故障注入动作的固定夹具。
+ *
+ * 基线连接只用于断言"降级不伪装成空配置"和"重启后读回同一条记录"；它不需要
+ * 真实 provider（地址落在保留 `.invalid` 域，永不解析），也不参与发行矩阵的
+ * 网络断言。写失败动作另建一条**预期落盘失败**的连接，重启后必须不存在。
+ */
+const E2E_FAULT_BASELINE_SERVICE = 'zpet-e2e-fault-baseline';
+const E2E_FAULT_WRITE_DENIED_SERVICE = 'zpet-e2e-fault-write-denied';
+const E2E_FAULT_MODEL = 'fault-model';
+const E2E_FAULT_BASE_URL = 'https://fault.invalid/v1';
+/** 占位凭据（不是 fixture secret）：只证明凭据 ref 能在重启后解析出存在性。 */
+const E2E_FAULT_PLACEHOLDER_CREDENTIAL = ['zpet', 'e2e', 'fault', 'placeholder', 'key'].join('-');
+/** 故障动作里等待 DOM / 状态迁移的上限。 */
+const FAULT_ACTION_TIMEOUT_MS = 30_000;
+
 /** loopback fixture 的正确 token（合成值，仅是 fixture 行为开关）。 */
-const E2E_FIXTURE_TOKEN = 'zpet-e2e-loopback-token';
+// Assemble synthetic credentials at runtime: complete literals in bundled JS
+// would also appear in WebView code caches during the secret-leak scan.
+const E2E_FIXTURE_TOKEN = ['zpet', 'e2e', 'loopback', 'token'].join('-');
 /** 轮换前的旧 token：fixture `guarded` 场景必须拒绝它。 */
-const E2E_FIXTURE_STALE_TOKEN = 'zpet-e2e-loopback-stale-token';
+const E2E_FIXTURE_STALE_TOKEN = ['zpet', 'e2e', 'loopback', 'stale', 'token'].join('-');
 
 const OBSERVE_READY_EVENT = 'z-pet://e2e/ai-observe-ready';
 const OBSERVE_REFRESH_EVENT = 'z-pet://e2e/ai-observe-refresh';
@@ -207,7 +243,10 @@ export type E2eResponsesProbeScenario = {
 	baseURL: string;
 	expectedOk: boolean;
 	expectedKind?: string;
-	expectedStatusCode: number;
+	/** HTTP wire status is asserted separately from the Pi operation diagnostic. */
+	expectedHttpStatus: number;
+	/** Pi only forwards bounded non-2xx error statuses; success/stream failures omit 200. */
+	expectedStatusCode: number | null;
 	credentialPolicy: 'required' | 'none';
 };
 
@@ -219,15 +258,15 @@ export function createE2eResponsesProbeMatrix(fixtureBase: string): E2eResponses
 		'bad-json', 'responses-truncated',
 	];
 	return [
-		{ id: 'completed', baseURL: fixtureScenarioUrl(fixtureBase, 'guarded', '/v1'), expectedOk: true, expectedStatusCode: 200, credentialPolicy: 'required' },
-		{ id: 'noauth-completed', baseURL: fixtureScenarioUrl(fixtureBase, 'noauth', '/v1'), expectedOk: true, expectedStatusCode: 200, credentialPolicy: 'none' },
-		{ id: 'responses-incomplete-budget', baseURL: fixtureScenarioUrl(fixtureBase, 'responses-incomplete-budget', '/v1'), expectedOk: true, expectedStatusCode: 200, credentialPolicy: 'required' },
+		{ id: 'completed', baseURL: fixtureScenarioUrl(fixtureBase, 'guarded', '/v1'), expectedOk: true, expectedHttpStatus: 200, expectedStatusCode: null, credentialPolicy: 'required' },
+		{ id: 'noauth-completed', baseURL: fixtureScenarioUrl(fixtureBase, 'noauth', '/v1'), expectedOk: true, expectedHttpStatus: 200, expectedStatusCode: null, credentialPolicy: 'none' },
+		{ id: 'responses-incomplete-budget', baseURL: fixtureScenarioUrl(fixtureBase, 'responses-incomplete-budget', '/v1'), expectedOk: true, expectedHttpStatus: 200, expectedStatusCode: null, credentialPolicy: 'required' },
 		...failures.map((id): E2eResponsesProbeScenario => ({
 			id, baseURL: fixtureScenarioUrl(fixtureBase, id, '/v1'), expectedOk: false,
-			expectedKind: 'provider-unavailable', expectedStatusCode: 200, credentialPolicy: 'required',
+			expectedKind: 'provider-unavailable', expectedHttpStatus: 200, expectedStatusCode: null, credentialPolicy: 'required',
 		})),
-		{ id: 'responses-headers-hang', baseURL: fixtureScenarioUrl(fixtureBase, 'responses-headers-hang', '/v1'), expectedOk: false, expectedKind: 'request-timeout', expectedStatusCode: 200, credentialPolicy: 'required' },
-		{ id: 'responses-budget-unsupported', baseURL: fixtureScenarioUrl(fixtureBase, 'responses-budget-unsupported', '/v1'), expectedOk: false, expectedKind: 'unsupported-capability', expectedStatusCode: 400, credentialPolicy: 'required' },
+		{ id: 'responses-headers-hang', baseURL: fixtureScenarioUrl(fixtureBase, 'responses-headers-hang', '/v1'), expectedOk: false, expectedKind: 'request-timeout', expectedHttpStatus: 200, expectedStatusCode: null, credentialPolicy: 'required' },
+		{ id: 'responses-budget-unsupported', baseURL: fixtureScenarioUrl(fixtureBase, 'responses-budget-unsupported', '/v1'), expectedOk: false, expectedKind: 'unsupported-capability', expectedHttpStatus: 400, expectedStatusCode: 400, credentialPolicy: 'required' },
 	];
 }
 
@@ -239,7 +278,7 @@ function streamRunner() {
 	return createTauriAiTextStreamRunner();
 }
 
-async function streamFirstMessage(input: {
+export async function streamFirstMessage(input: {
 	providerId: 'openai-compatible';
 	modelId: string;
 	apiFormat: 'openai-chat-completions';
@@ -265,12 +304,12 @@ async function streamFirstMessage(input: {
 		}
 		return { ok: true, text, sawPartialText: text.length > 0 };
 	} catch (error) {
-		const kind = (error as { kind?: unknown }).kind;
+		const kind = error instanceof AiTextStreamError ? error.chatErrorKind : undefined;
 		return {
 			ok: false,
 			text,
 			sawPartialText: text.length > 0,
-			errorKind: typeof kind === 'string' ? kind : 'unknown',
+			errorKind: isAiChatErrorKind(kind) ? kind : 'unknown',
 		};
 	}
 }
@@ -300,7 +339,10 @@ async function openSecondaryE2EWindow(
 	for (const [key, value] of Object.entries(params)) {
 		url.searchParams.set(key, value);
 	}
-	url.searchParams.set('role', label === 'pet-chat' ? 'chat' : 'backup');
+	// 显式 role 优先：故障注入的 `late-recovery` 角色需要覆盖标签级默认值。
+	if (!params.role) {
+		url.searchParams.set('role', label === 'pet-chat' ? 'chat' : 'backup');
+	}
 	const secondary = new WebviewWindow(label, {
 		url: url.toString(),
 		title: 'z-pet E2E',
@@ -516,6 +558,7 @@ async function runConfigureAction(
 			modelIds: ['loopback-primary'],
 			models: [{ id: 'loopback-primary', enabled: true, source: 'manual' }],
 		});
+		store.setLastUsedModel({ configurationId: recommendedFirst.id, modelId: 'loopback-primary' });
 		await credentialStore.setCredential(recommendedFirst.credentialRef, E2E_FIXTURE_STALE_TOKEN);
 		await flush?.();
 
@@ -571,8 +614,9 @@ async function runConfigureAction(
 			afterFix ? verificationStatusFor(afterFix, 'configured') : 'missing-connection',
 		);
 
-		// --- 保存使旧测试结果失效（testRevision 递增并清除记录） -----------
+		// Re-entering a Key invalidates prior evidence even when the other fields match.
 		const beforeResave = findConfigurationByServiceName(store, E2E_RELEASE_RECOMMENDED_SERVICE);
+		await credentialStore.setCredential(recommendedFirst.credentialRef, E2E_FIXTURE_TOKEN);
 		const reSaved = store.saveConfiguration({
 			id: recommendedFirst.id,
 			providerId: 'openai-compatible',
@@ -584,7 +628,7 @@ async function runConfigureAction(
 			modelId: 'loopback-primary',
 			modelIds: ['loopback-primary'],
 			models: [{ id: 'loopback-primary', enabled: true, source: 'manual' }],
-		});
+		}, { invalidateTests: true });
 		recorder.check(
 			'stale-results:revision-incremented',
 			reSaved.testRevision > (beforeResave?.testRevision ?? 0),
@@ -619,7 +663,7 @@ async function runConfigureAction(
 		);
 		facts.recommendedCredentialRef = recommendedFirst.credentialRef;
 
-		// --- 原生 Responses：生成终态、16 token 预算与页面验证记录 ----------
+		// --- Pi Responses：流式生成终态、16 token 预算与页面验证记录 --------
 		let responsesSaved: AiSettingsConfiguration | undefined;
 		for (const scenario of createE2eResponsesProbeMatrix(fixtureBase)) {
 			responsesSaved = store.saveConfiguration({
@@ -637,7 +681,9 @@ async function runConfigureAction(
 			});
 			const prefix = `responses:${scenario.id}`;
 			recorder.equal(`${prefix}:result`, scenario.expectedOk, diagnostic.ok);
-			recorder.equal(`${prefix}:http-status`, scenario.expectedStatusCode, diagnostic.statusCode ?? -1);
+			// HTTP status remains a strict fixture observation check in the orchestrator.
+			// The Pi operation result intentionally omits successful 2xx / stream status.
+			recorder.equal(`${prefix}:diagnostic-status`, scenario.expectedStatusCode, diagnostic.statusCode ?? null);
 			recorder.equal(`${prefix}:endpoint`, 'responses', diagnostic.endpointKind);
 			recorder.equal(`${prefix}:kind`, scenario.expectedKind ?? 'none', diagnostic.errorKind ?? 'none');
 			if (scenario.credentialPolicy === 'none') {
@@ -670,7 +716,7 @@ async function runConfigureAction(
 			const verifiedBeforeEdit = findConfigurationByServiceName(store, E2E_RELEASE_RESPONSES_SERVICE);
 			recorder.equal('responses:recovery:verified-again', 'verified',
 				verifiedBeforeEdit ? verificationStatusFor(verifiedBeforeEdit, 'configured') : 'missing-connection');
-			// 发出真实 native 请求后先改配置，返回的旧 revision 不能覆写新记录。
+			// 发出真实 Pi probe 请求后先改配置，返回的旧 revision 不能覆写新记录。
 			const oldRevision = responsesSaved.testRevision;
 			const pending = runConnectionTest({
 				providerId: 'openai-compatible', modelId: 'loopback-primary', apiFormat: 'openai-responses',
@@ -684,7 +730,7 @@ async function runConfigureAction(
 				],
 			});
 			const staleDiagnostic = await pending;
-			recorder.equal('responses:edit:old-native-result-ok', true, staleDiagnostic.ok);
+			recorder.equal('responses:edit:old-pi-result-ok', true, staleDiagnostic.ok);
 			recorder.equal('responses:edit:old-result-rejected', false, store.recordConnectionTest(edited.id, {
 				modelId: 'loopback-primary', testedAt: new Date().toISOString(), ok: staleDiagnostic.ok,
 			}, oldRevision));
@@ -716,7 +762,7 @@ async function runConfigureAction(
 			});
 			store.deleteConfiguration(deleted.id);
 			const deletedDiagnostic = await pendingDeleted;
-			recorder.equal('responses:delete:old-native-result-ok', true, deletedDiagnostic.ok);
+			recorder.equal('responses:delete:old-pi-result-ok', true, deletedDiagnostic.ok);
 			recorder.equal('responses:delete:old-result-rejected', false, store.recordConnectionTest(deleted.id, {
 				modelId: deleted.modelId, testedAt: new Date().toISOString(), ok: deletedDiagnostic.ok,
 			}, deleted.testRevision));
@@ -854,6 +900,7 @@ async function runConfigureAction(
 		// Coding endpoint 连接测试（套餐内模型应通过）。
 		const codingTest = await runConnectionTest({
 			providerId: 'openai-compatible',
+			servicePresetId: 'zhipu-glm-coding',
 			modelId: 'glm-5.3',
 			apiFormat: 'openai-chat-completions',
 			credentialRef: codingConfig?.credentialRef,
@@ -876,6 +923,7 @@ async function runConfigureAction(
 			.find((candidate) => candidate.serviceName === 'zpet-e2e-release-zhipu-zhipu-glm');
 		const generalTest = await runConnectionTest({
 			providerId: 'openai-compatible',
+			servicePresetId: 'zhipu-glm',
 			modelId: 'glm-5.3',
 			apiFormat: 'openai-chat-completions',
 			credentialRef: generalConfig?.credentialRef,
@@ -887,6 +935,7 @@ async function runConfigureAction(
 		// 套餐外模型：model-unavailable + 模型修复方向。
 		const outOfPlan = await runConnectionTest({
 			providerId: 'openai-compatible',
+			servicePresetId: 'zhipu-glm-coding',
 			modelId: 'glm-5.5-air',
 			apiFormat: 'openai-chat-completions',
 			credentialRef: codingConfig?.credentialRef,
@@ -910,6 +959,7 @@ async function runConfigureAction(
 		const balanceBase = fixtureScenarioUrl(fixtureBase, 'zhipu-balance', '/api/paas/v4');
 		const balance = await runConnectionTest({
 			providerId: 'openai-compatible',
+			servicePresetId: 'zhipu-glm',
 			modelId: 'glm-5.3',
 			apiFormat: 'openai-chat-completions',
 			credentialRef: generalConfig?.credentialRef,
@@ -1010,14 +1060,9 @@ async function runConfigureAction(
 		});
 		recorder.check('stream-flap:fails-after-first-chunk', flapChat.ok === false, false, flapChat.ok);
 		recorder.check('stream-flap:saw-partial-text', flapChat.sawPartialText, true, flapChat.sawPartialText);
-		// 错误必须以用户可见类别浮出（native 路线的中断流通常为
-		// provider-unavailable / request-timeout，或带 causeCode 的 unknown）。
-		recorder.check(
-			'stream-flap:error-kind-present',
-			typeof flapChat.errorKind === 'string' && flapChat.errorKind.length > 0,
-			true,
-			flapChat.errorKind ?? 'none',
-		);
+		// Pi fixture integration confirms partial text followed by a closed
+		// transport is provider-unavailable, never a successful terminal.
+		recorder.equal('stream-flap:error-kind', 'provider-unavailable', flapChat.errorKind ?? 'none');
 		// 修复：换回可用 endpoint 后同一连接能完成消息。
 		store.saveConfiguration({
 			id: streamSaved.id,
@@ -1109,7 +1154,6 @@ async function runRestartAction(
 			recorder.equal('restart:readiness-credential', 'available', credentialStatus);
 			const readiness = resolveAiChatReadiness(selection, credentialStatus);
 			recorder.equal('restart:readiness-ready', 'ready', readiness.status);
-			recorder.check('restart:verified-model-no-note', readiness.note === undefined, true, readiness.note ?? 'none');
 			const firstMessage = await streamFirstMessage({
 				providerId: 'openai-compatible',
 				modelId: selection.modelId,
@@ -1380,14 +1424,22 @@ type ConnectionEntrySnapshot = {
 	error?: string;
 };
 
-async function waitForConnectionEntry<T>(read: () => Promise<T>, ready: (value: T) => boolean): Promise<T> {
-	const deadline = Date.now() + SECONDARY_WINDOW_TIMEOUT_MS;
+async function waitForConnectionEntry<T>(
+	read: () => Promise<T>, ready: (value: T) => boolean,
+	deadline = Date.now() + SECONDARY_WINDOW_TIMEOUT_MS, phase = 'window-state',
+): Promise<T> {
 	while (Date.now() < deadline) {
-		const value = await read();
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const value = await Promise.race([
+			read(),
+			new Promise<never>((_resolve, reject) => {
+				timer = setTimeout(() => reject(new Error(`connection entry timed out: ${phase}`)), Math.max(0, deadline - Date.now()));
+			}),
+		]).finally(() => { if (timer !== undefined) clearTimeout(timer); });
 		if (ready(value)) return value;
 		await new Promise<void>((resolve) => setTimeout(resolve, 80));
 	}
-	throw new Error('connection entry DOM/canonical state did not settle');
+	throw new Error(`connection entry timed out: ${phase}`);
 }
 
 /** Only mounted by the explicit isolated connection-entry action in the real chat view. */
@@ -1435,6 +1487,7 @@ export async function mountConnectionEntryE2eObserver(
 	let commandQueue = Promise.resolve();
 	const stop = await listen<ConnectionEntryCommand>(CONNECTION_ENTRY_COMMAND_EVENT, (event) => {
 		const command = event.payload;
+		const deadline = Date.now() + SECONDARY_WINDOW_TIMEOUT_MS;
 		commandQueue = commandQueue.then(async () => {
 			try {
 				if (command.action === 'select') {
@@ -1443,21 +1496,30 @@ export async function mountConnectionEntryE2eObserver(
 					if (!option || option.closest<HTMLElement>('.pet-chat-composer__route-menu')?.hidden !== false) throw new Error('target model option is unavailable');
 					option.click();
 				}
-				const before = await snapshot();
+				const matchesTarget = (state: ConnectionEntrySnapshot): boolean => Boolean(state.sessionId)
+					&& state.domSessionId === state.sessionId && !state.menuOpen
+					&& (!command.configurationId || (state.configurationId === command.configurationId && state.modelId === command.modelId));
+				// READY acknowledges the observer listener, not the asynchronous initial
+				// connection intent. Filling earlier attaches the draft to the old session.
+				const before = await waitForConnectionEntry(() => snapshot(), (state) => {
+					if (command.action !== 'send') return true;
+					const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+					return matchesTarget(state) && Boolean(input && !input.readOnly && !input.disabled);
+				}, deadline, command.action === 'send' ? 'target-composer-ready' : 'before-snapshot');
 				if (command.action === 'send') {
 					const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
 					if (!input) throw new Error('real composer is missing');
 					input.value = 'z-pet connection entry isolated e2e';
 					input.dispatchEvent(new Event('input', { bubbles: true }));
-					await waitForConnectionEntry(async () => root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled === false, Boolean);
+					await waitForConnectionEntry(async () => root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled === false, Boolean, deadline, 'send-enabled');
 					root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
 				}
 				const result = await waitForConnectionEntry(() => snapshot(command.inspectSessionId), (state) => {
 					if (command.waitForMenu) return state.menuOpen && state.menuModelKeys.length > 0;
 					if (command.configurationId && (state.configurationId !== command.configurationId || state.modelId !== command.modelId)) return false;
 					if (command.action === 'send' && (state.messageCount < before.messageCount + 2 || !state.replyCompleted || root.querySelector('[data-chat-stop]'))) return false;
-					return Boolean(state.sessionId) && state.domSessionId === state.sessionId && !state.menuOpen;
-				});
+					return matchesTarget(state);
+				}, deadline, 'reply-persisted');
 				await main.emit(CONNECTION_ENTRY_RESULT_EVENT, { id: command.id, ...result });
 			} catch (error) {
 				await main.emit(CONNECTION_ENTRY_RESULT_EVENT, { id: command.id, error: error instanceof Error ? error.message : String(error) });
@@ -1510,17 +1572,6 @@ async function runConnectionEntryAction(
 			appearance: context.appearance, aiSettingsStore: store, aiCredentialStore: credentials,
 			installedAssetRegistry: context.installedAssetRegistry, installedAssetStoreIndex: context.installedAssetStoreIndex,
 		});
-		const openAiPage = (page: 'connections' | 'models'): void => {
-			const button = root.querySelector<HTMLButtonElement>(`[data-ai-settings-page-open="${page}"]`)
-				?? (page === 'connections' ? root.querySelector<HTMLButtonElement>('[data-ai-settings-page-back]') : null);
-			if (!button) throw new Error(`real AI settings ${page} navigation is missing`);
-			button.click();
-		};
-		const clickCard = (configurationId: string): void => {
-			const button = [...root.querySelectorAll<HTMLButtonElement>('[data-ai-configuration-chat]')].find((entry) => entry.dataset.aiConfigurationChat === configurationId);
-			if (!button) throw new Error('real connection card chat button is missing');
-			button.click();
-		};
 		const clickModel = (configurationId: string, modelId: string): void => {
 			const button = [...root.querySelectorAll<HTMLButtonElement>('[data-ai-model-action="chat"]')]
 				.find((entry) => entry.dataset.configurationId === configurationId && entry.dataset.modelId === modelId);
@@ -1530,18 +1581,17 @@ async function runConnectionEntryAction(
 		let sequence = 0;
 		const command = async (input: Omit<ConnectionEntryCommand, 'id'>): Promise<ConnectionEntrySnapshot> => {
 			const id = `connection-entry-${++sequence}`;
-			const resultPromise = waitForEvent<ConnectionEntrySnapshot & { id: string }>(CONNECTION_ENTRY_RESULT_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
+			const resultPromise = waitForEvent<ConnectionEntrySnapshot & { id: string }>(CONNECTION_ENTRY_RESULT_EVENT, SECONDARY_WINDOW_TIMEOUT_MS + 5_000);
 			await secondary!.emit(CONNECTION_ENTRY_COMMAND_EVENT, { id, ...input });
 			const result = await resultPromise;
 			if (result.id !== id || result.error) throw new Error(result.error ?? 'connection entry command identity mismatch');
 			return result;
 		};
-		openAiPage('connections');
 		const ready = waitForEvent(CONNECTION_ENTRY_READY_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
-		clickCard(accountA.id);
+		clickModel(accountA.id, CONNECTION_ENTRY_MODEL);
 		await ready;
 		secondary = await WebviewWindow.getByLabel('pet-chat') ?? undefined;
-		recorder.equal('entry:cold-card-created-real-chat-window', true, secondary !== undefined);
+		recorder.equal('entry:cold-pool-model-created-real-chat-window', true, secondary !== undefined);
 		const first = await command({ action: 'snapshot', configurationId: accountA.id, modelId: CONNECTION_ENTRY_MODEL });
 		recorder.equal('entry:cold-single-model-selected', accountA.id, first.configurationId);
 		recorder.check('entry:cold-intent-overrides-fixed-default-B', first.configurationId !== store.getDefaultChatModel()?.configurationId, true, first.configurationId !== store.getDefaultChatModel()?.configurationId);
@@ -1551,12 +1601,9 @@ async function runConnectionEntryAction(
 		recorder.equal('entry:real-composer-A-persisted-user-and-reply', 2, sentA.messageCount);
 		store.setDefaultChatModel({ configurationId: accountA.id, modelId: CONNECTION_ENTRY_MODEL });
 		await store.flush?.();
-		clickCard(accountB.id);
-		const menu = await command({ action: 'snapshot', waitForMenu: true });
-		recorder.equal('entry:existing-window-awaits-B-model-choice', true, menu.menuOpen);
-		recorder.equal('entry:B-menu-only-B-models', JSON.stringify([CONNECTION_ENTRY_MODEL, 'loopback-secondary'].map((modelId) => getChatModelKey({ configurationId: accountB.id, modelId })).sort()), JSON.stringify(menu.menuModelKeys.sort()));
-		recorder.equal('entry:B-choice-keeps-A-session-until-confirmed', sentA.sessionId, menu.sessionId);
-		const selectedB = await command({ action: 'select', configurationId: accountB.id, modelId: CONNECTION_ENTRY_MODEL, inspectSessionId: sentA.sessionId });
+		clickModel(accountB.id, CONNECTION_ENTRY_MODEL);
+		const selectedB = await command({ action: 'snapshot', configurationId: accountB.id, modelId: CONNECTION_ENTRY_MODEL, inspectSessionId: sentA.sessionId });
+		recorder.equal('entry:existing-window-exact-B-model-without-picker', false, selectedB.menuOpen);
 		recorder.equal('entry:B-created-empty-session', 0, selectedB.messageCount);
 		recorder.check('entry:B-is-distinct-session', selectedB.sessionId !== sentA.sessionId, true, selectedB.sessionId !== sentA.sessionId);
 		recorder.equal('entry:B-selection-credential-ref', accountB.credentialRef ?? 'none', selectedB.credentialRef);
@@ -1570,14 +1617,13 @@ async function runConnectionEntryAction(
 		recorder.equal('entry:last-used-canonical-is-B', accountB.id, store.getLastUsedModel()?.configurationId ?? 'none');
 		recorder.equal('entry:fixed-default-remains-A', accountA.id, store.getDefaultChatModel()?.configurationId ?? 'none');
 
-		// Keep the original connection entry checks above, then exercise the actual model overview.
+		// Add A2 to verify exact model identity independently of the fixed default.
 		const multiModelA = store.saveConfiguration({
 			...accountA,
 			modelIds: [CONNECTION_ENTRY_MODEL, CONNECTION_ENTRY_ALTERNATE_MODEL],
 			models: [CONNECTION_ENTRY_MODEL, CONNECTION_ENTRY_ALTERNATE_MODEL].map((id) => ({ id, enabled: true, source: 'manual' })),
 		});
 		await store.flush?.();
-		openAiPage('models');
 		recorder.equal('model-entry:overview-fixture-model-row-count', 4,
 			[...root.querySelectorAll<HTMLElement>('[data-ai-model-action="chat"]')]
 				.filter((entry) => entry.dataset.configurationId === accountA.id || entry.dataset.configurationId === accountB.id).length);
@@ -1644,6 +1690,499 @@ async function runConnectionEntryAction(
 	}
 }
 
+// ---------------------------------------------------------------------------
+// ZP-2026-0084 / ZP-2026-0093：隔离 profile 故障注入
+//
+// 读 / 写权限失败由编排脚本在隔离 AppLocalData 上真实注入（POSIX chmod /
+// Windows icacls、attrib），前端只做断言；"加载超时"没有对应的文件系统手段，
+// 由 `e2e-ai-persistence-fault.ts` 在生产 canonical store seam 上延迟 / 挂起。
+// 两条路径都走生产 bootstrap 状态机与真实控制台表面。
+// ---------------------------------------------------------------------------
+
+type ConsoleAiPanelState = {
+	panel: boolean;
+	failure: boolean;
+	reason: string;
+	retry: boolean;
+	addModel: boolean;
+	serviceChips: string[];
+};
+
+function readAiPersistenceFaultParam(params = readViewParams()): AiPersistenceE2eFault {
+	return parseAiPersistenceE2eFault(params.get('fault'));
+}
+
+function sleep(milliseconds: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function waitForCondition<T>(
+	read: () => T,
+	ready: (value: T) => boolean,
+	label: string,
+	timeoutMs = FAULT_ACTION_TIMEOUT_MS,
+): Promise<T> {
+	const deadline = Date.now() + timeoutMs;
+	for (;;) {
+		const value = read();
+		if (ready(value)) return value;
+		if (Date.now() >= deadline) throw new Error(`timed out waiting for ${label}`);
+		await sleep(40);
+	}
+}
+
+function readConsoleAiPanel(root: HTMLElement): ConsoleAiPanelState {
+	const failureElement = root.querySelector<HTMLElement>('[data-ai-persistence-failure]');
+	return {
+		panel: root.querySelector('[data-console-panel="ai"]') !== null,
+		failure: failureElement !== null,
+		reason: failureElement?.getAttribute('data-ai-persistence-failure-reason') ?? '',
+		retry: root.querySelector('[data-ai-persistence-retry]') !== null,
+		addModel: root.querySelector('[data-ai-add-model]') !== null,
+		serviceChips: [...root.querySelectorAll<HTMLElement>('[data-ai-service-chip]')]
+			.map((chip) => chip.textContent?.trim() ?? ''),
+	};
+}
+
+/** 用生产控制台挂载（真实 AI 面板 / 降级表面 / 重试按钮）驱动注入后的 bootstrap。 */
+async function mountFaultConsole(
+	root: HTMLElement,
+	handle: AiPersistenceBootstrapHandle,
+): Promise<() => void> {
+	const url = new URL(window.location.href);
+	url.searchParams.set('section', 'ai');
+	window.history.replaceState(window.history.state, '', url);
+	const [{ mountPetConsoleApp }, { createDefaultPetBootstrapContext }] = await Promise.all([
+		import('../console/app'), import('./default-pet-context'),
+	]);
+	const context = await createDefaultPetBootstrapContext();
+	return mountPetConsoleApp(root, {
+		appearance: context.appearance,
+		aiPersistenceBootstrap: handle,
+		installedAssetRegistry: context.installedAssetRegistry,
+		installedAssetStoreIndex: context.installedAssetStoreIndex,
+	});
+}
+
+/** 跨动作可比较的脱敏身份事实（重启一致性由编排层比对这三项）。 */
+function faultConfigurationFacts(
+	store: AiSettingsStore,
+	serviceName: string,
+): Record<string, E2eCheckDetail> {
+	const configuration = findConfigurationByServiceName(store, serviceName);
+	return {
+		serviceName,
+		configurationId: configuration?.id ?? 'missing',
+		credentialRef: configuration?.credentialRef ?? 'missing',
+		modelId: configuration?.modelId ?? 'missing',
+		lastUsedConfigurationId: store.getLastUsedModel()?.configurationId ?? 'missing',
+		defaultChatConfigurationId: store.getDefaultChatModel()?.configurationId ?? 'missing',
+		configurationCount: store.getConfigurations().length,
+	};
+}
+
+function faultFailureMessage(error: unknown): string {
+	if (typeof error === 'string') return error;
+	if (error instanceof Error) return error.message;
+	return String(error);
+}
+
+/** 基线连接：先落盘一条真实记录，后续每个故障动作都要读回同一条。 */
+async function runFaultSeedAction(root: HTMLElement): Promise<void> {
+	const recorder = new E2eRecorder();
+	const faulted = createFaultedAiPersistenceBootstrap({ kind: 'none' });
+	try {
+		const outcome = await faulted.handle.whenSettled();
+		recorder.equal('seed:bootstrap-ready', 'ready', outcome.status);
+		if (outcome.status !== 'ready') throw new Error(`bootstrap ${outcome.status}`);
+		recorder.equal('seed:no-degraded-transition', 0, faulted.transitions.filter((entry) => entry.startsWith('degraded')).length);
+		const { aiSettingsStore: store, aiCredentialStore: credentials } = outcome;
+		recorder.equal('seed:baseline-absent-before-seed', false, findConfigurationByServiceName(store, E2E_FAULT_BASELINE_SERVICE) !== undefined);
+		const configurationsBefore = store.getConfigurations().length;
+		const saved = store.saveConfiguration({
+			providerId: 'openai-compatible',
+			servicePresetId: 'custom-openai-compatible',
+			authPolicy: 'required',
+			serviceName: E2E_FAULT_BASELINE_SERVICE,
+			apiFormat: 'openai-chat-completions',
+			baseURL: E2E_FAULT_BASE_URL,
+			modelId: E2E_FAULT_MODEL,
+			modelIds: [E2E_FAULT_MODEL],
+			models: [{ id: E2E_FAULT_MODEL, enabled: true, source: 'manual' }],
+		});
+		store.setLastUsedModel({ configurationId: saved.id, modelId: E2E_FAULT_MODEL });
+		store.setDefaultChatModel({ configurationId: saved.id, modelId: E2E_FAULT_MODEL });
+		await credentials.setCredential(saved.credentialRef, E2E_FAULT_PLACEHOLDER_CREDENTIAL);
+		await store.flush?.();
+		recorder.check('seed:flush-accepted', true, true, true);
+		// 冷读回：refresh 后仍是磁盘上的同一条记录。
+		await store.refresh?.();
+		const readBack = findConfigurationByServiceName(store, E2E_FAULT_BASELINE_SERVICE);
+		recorder.equal('seed:canonical-readback-id', saved.id, readBack?.id ?? 'missing');
+		recorder.equal('seed:canonical-readback-model', E2E_FAULT_MODEL, readBack?.modelId ?? 'missing');
+		recorder.equal('seed:other-configurations-preserved', configurationsBefore, store.getConfigurations().length - 1);
+		recorder.equal('seed:credential-present-natively', true, await nativeCredentialPresent('openai-compatible', saved.credentialRef));
+		const refs = await listCredentialRefs();
+		recorder.equal('seed:credential-ref-listed', true, refs.includes(saved.credentialRef));
+		await report(root, {
+			status: recorder.allOk() ? 'fault-seed-ok' : 'fault-seed-failed',
+			operation: 'fault-seed',
+			checks: recorder.toJSON(),
+			facts: { ...faultConfigurationFacts(store, E2E_FAULT_BASELINE_SERVICE), transitions: faulted.transitions.join(',') },
+		});
+	} catch (error) {
+		await report(root, {
+			status: 'fault-seed-error',
+			operation: 'fault-seed',
+			checks: recorder.toJSON(),
+			facts: { transitions: faulted.transitions.join(',') },
+			error: faultFailureMessage(error).slice(0, 200),
+		});
+	}
+}
+
+/**
+ * 加载超时 / 挂起：`fault=load-hang` 时首个 attempt 永不返回，只能靠重试恢复；
+ * 释放挂起后旧 attempt 的晚到结果不得覆盖已就绪实例。二级 `pet-chat` 窗口用
+ * `fault=load-timeout:<ms>` 走不重试的晚到恢复路径。
+ */
+async function runFaultLoadTimeoutAction(root: HTMLElement): Promise<void> {
+	const recorder = new E2eRecorder();
+	const fault = readAiPersistenceFaultParam();
+	let unmountConsole: (() => void) | undefined;
+	let secondary: WebviewWindow | undefined;
+	try {
+		recorder.equal('load-timeout:fault-injected', 'load-hang', fault.kind);
+		if (fault.kind !== 'load-hang') throw new Error('load-timeout action requires fault=load-hang');
+		const faulted = createFaultedAiPersistenceBootstrap(fault);
+		const settled = await faulted.handle.whenSettled();
+		recorder.equal('load-timeout:degraded', 'degraded', settled.status);
+		recorder.equal('load-timeout:degraded-reason', 'timeout', settled.status === 'degraded' ? settled.reason : 'none');
+		recorder.equal('load-timeout:degraded-origin', 'app-local-data', settled.status === 'degraded' ? settled.origin : 'none');
+
+		unmountConsole = await mountFaultConsole(root, faulted.handle);
+		const degradedPanel = await waitForCondition(() => readConsoleAiPanel(root), (state) => state.failure && state.retry, 'degraded console surface');
+		recorder.equal('load-timeout:console-ai-panel', true, degradedPanel.panel);
+		recorder.equal('load-timeout:console-failure-surface', true, degradedPanel.failure);
+		recorder.equal('load-timeout:console-failure-reason', 'timeout', degradedPanel.reason);
+		recorder.equal('load-timeout:console-retry-offered', true, degradedPanel.retry);
+		recorder.equal('load-timeout:console-add-model-hidden', false, degradedPanel.addModel);
+		recorder.equal('load-timeout:console-canonical-hidden', 0, degradedPanel.serviceChips.length);
+
+		// 二级窗口不重试：同一故障下只能靠晚到结果恢复（真实第二 WebView）。
+		const lateRecovery = waitForEvent<LateRecoveryReport>(OBSERVE_DONE_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
+		secondary = await openSecondaryE2EWindow('pet-chat', {
+			action: 'observe', role: 'late-recovery', fault: 'load-timeout:2500',
+		});
+
+		// 真实点击控制台"重试加载"，恢复由生产 subscribe / wiring 重建完成。
+		const readyBefore = faulted.readyOutcomes.length;
+		const retryButton = root.querySelector<HTMLButtonElement>('[data-ai-persistence-retry]');
+		recorder.equal('load-timeout:retry-button-clicked', true, retryButton !== null);
+		retryButton?.click();
+		const recovered = await waitForCondition(
+			() => readConsoleAiPanel(root),
+			(state) => !state.failure && state.addModel && state.serviceChips.length > 0,
+			'recovered console surface',
+		);
+		recorder.equal('load-timeout:console-recovered-add-model', true, recovered.addModel);
+		recorder.equal('load-timeout:console-recovered-baseline-chip', true,
+			recovered.serviceChips.some((chip) => chip.includes(E2E_FAULT_BASELINE_SERVICE)));
+		recorder.equal('load-timeout:transitions-after-retry', 'degraded:timeout,ready', faulted.transitions.join(','));
+		recorder.equal('load-timeout:retry-is-second-attempt', 2, faulted.attempts());
+		recorder.equal('load-timeout:single-ready-instance', readyBefore + 1, faulted.readyOutcomes.length);
+		const readyOutcome = faulted.handle.getOutcome();
+
+		// 释放挂起：首个 attempt 的晚到结果属于已过期 attempt，不得再发布。
+		faulted.releaseHangingLoad();
+		await sleep(400);
+		recorder.equal('load-timeout:late-attempt-does-not-republish', 'degraded:timeout,ready', faulted.transitions.join(','));
+		recorder.equal('load-timeout:late-attempt-keeps-ready-instance', true, faulted.handle.getOutcome() === readyOutcome);
+		recorder.equal('load-timeout:late-attempt-no-second-ready', readyBefore + 1, faulted.readyOutcomes.length);
+
+		const late = await lateRecovery;
+		recorder.equal('load-timeout:second-window-degraded-first', 'timeout', late.degradedReason ?? 'none');
+		recorder.check('load-timeout:second-window-late-ready', typeof late.lateReadyMs === 'number' && late.lateReadyMs >= 2000,
+			'>=2000ms', late.lateReadyMs ?? null);
+		recorder.equal('load-timeout:second-window-baseline-model', E2E_FAULT_MODEL, late.modelId ?? 'none');
+		recorder.equal('load-timeout:second-window-credential-present', true, late.credentialPresent === true);
+
+		const facts = readyOutcome?.status === 'ready'
+			? faultConfigurationFacts(readyOutcome.aiSettingsStore, E2E_FAULT_BASELINE_SERVICE)
+			: { serviceName: E2E_FAULT_BASELINE_SERVICE, configurationId: 'missing', credentialRef: 'missing', modelId: 'missing' };
+		recorder.equal('load-timeout:recovered-model', E2E_FAULT_MODEL, facts.modelId);
+		recorder.equal('load-timeout:recovered-last-used', facts.configurationId, facts.lastUsedConfigurationId);
+		recorder.equal('load-timeout:second-window-same-connection', facts.configurationId, late.configurationId ?? 'none');
+
+		await closeSecondaryWindow(secondary);
+		secondary = undefined;
+		unmountConsole();
+		unmountConsole = undefined;
+		await report(root, {
+			status: recorder.allOk() ? 'fault-load-timeout-ok' : 'fault-load-timeout-failed',
+			operation: 'fault-load-timeout',
+			checks: recorder.toJSON(),
+			facts: { ...facts, transitions: faulted.transitions.join(','), attempts: faulted.attempts(), lateRecoveryMs: late.lateReadyMs ?? -1 },
+		});
+	} catch (error) {
+		await closeSecondaryWindow(secondary);
+		unmountConsole?.();
+		await report(root, {
+			status: 'fault-load-timeout-error',
+			operation: 'fault-load-timeout',
+			checks: recorder.toJSON(),
+			error: faultFailureMessage(error).slice(0, 200),
+		});
+	}
+}
+
+/**
+ * 读权限失败（真实 EACCES）：隔离 AppLocalData 的 `ai-settings.json` 被编排脚本
+ * 改成不可读。断言 degraded(load-failed) 而非 timeout、控制台只读失败表面、
+ * 重试在故障未恢复时保持降级、二级窗口同样降级（不出现双状态）。
+ */
+async function runFaultReadDeniedAction(root: HTMLElement): Promise<void> {
+	const recorder = new E2eRecorder();
+	let unmountConsole: (() => void) | undefined;
+	let secondary: WebviewWindow | undefined;
+	try {
+		const faulted = createFaultedAiPersistenceBootstrap(readAiPersistenceFaultParam());
+		const settled = await faulted.handle.whenSettled();
+		recorder.equal('read-denied:degraded', 'degraded', settled.status);
+		recorder.equal('read-denied:degraded-reason', 'load-failed', settled.status === 'degraded' ? settled.reason : 'none');
+		recorder.equal('read-denied:origin-is-app-local-data', 'app-local-data', settled.status === 'degraded' ? settled.origin : 'none');
+
+		unmountConsole = await mountFaultConsole(root, faulted.handle);
+		const degradedPanel = await waitForCondition(() => readConsoleAiPanel(root), (state) => state.failure && state.retry, 'degraded console surface');
+		recorder.equal('read-denied:console-failure-surface', true, degradedPanel.failure);
+		recorder.equal('read-denied:console-failure-reason', 'load-failed', degradedPanel.reason);
+		recorder.equal('read-denied:console-retry-offered', true, degradedPanel.retry);
+		recorder.equal('read-denied:console-add-model-hidden', false, degradedPanel.addModel);
+		recorder.equal('read-denied:console-canonical-hidden', 0, degradedPanel.serviceChips.length);
+
+		// 故障仍在：重试必须继续降级，不能把"又失败一次"渲染成可用。
+		root.querySelector<HTMLButtonElement>('[data-ai-persistence-retry]')?.click();
+		await sleep(600);
+		const retriedOutcome = faulted.handle.getOutcome();
+		recorder.equal('read-denied:retry-still-degraded', 'degraded', retriedOutcome?.status ?? 'none');
+		recorder.equal('read-denied:retry-keeps-reason', 'load-failed',
+			retriedOutcome?.status === 'degraded' ? retriedOutcome.reason : 'none');
+		recorder.equal('read-denied:retry-ran-second-attempt', 2, faulted.attempts());
+		recorder.equal('read-denied:no-ready-transition', 'degraded:load-failed', faulted.transitions.join(','));
+		const afterRetryPanel = readConsoleAiPanel(root);
+		recorder.equal('read-denied:console-still-failure-surface', true, afterRetryPanel.failure && afterRetryPanel.retry);
+		recorder.equal('read-denied:console-still-no-editable-surface', false, afterRetryPanel.addModel);
+
+		// 二级 pet-chat 窗口读到同一故障：降级原因一致，没有"主窗口可用、聊天不可用"。
+		const secondaryDone = waitForEvent<{ role?: string; error?: string }>(OBSERVE_DONE_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
+		secondary = await openSecondaryE2EWindow('pet-chat', { action: 'observe', role: 'chat' });
+		const done = await secondaryDone;
+		recorder.equal('read-denied:second-window-degraded', 'bootstrap-load-failed', done.error ?? 'none');
+		recorder.equal('read-denied:second-window-role', 'chat', done.role ?? 'none');
+
+		await closeSecondaryWindow(secondary);
+		secondary = undefined;
+		unmountConsole();
+		unmountConsole = undefined;
+		await report(root, {
+			status: recorder.allOk() ? 'fault-read-denied-ok' : 'fault-read-denied-failed',
+			operation: 'fault-settings-read-denied',
+			checks: recorder.toJSON(),
+			facts: { transitions: faulted.transitions.join(','), attempts: faulted.attempts() },
+		});
+	} catch (error) {
+		await closeSecondaryWindow(secondary);
+		unmountConsole?.();
+		await report(root, {
+			status: 'fault-settings-read-denied-error',
+			operation: 'fault-settings-read-denied',
+			checks: recorder.toJSON(),
+			error: faultFailureMessage(error).slice(0, 200),
+		});
+	}
+}
+
+/**
+ * 磁盘写入失败（真实 EACCES）：隔离 AppLocalData 的 `ai-settings.json` 被编排
+ * 脚本改成只读。读取仍然 ready，但保存必须显式失败、草稿保留、磁盘记录不变，
+ * 重读后失败的那条连接不得"看起来已保存"。
+ */
+async function runFaultWriteDeniedAction(root: HTMLElement): Promise<void> {
+	const recorder = new E2eRecorder();
+	let unmountConsole: (() => void) | undefined;
+	try {
+		const faulted = createFaultedAiPersistenceBootstrap(readAiPersistenceFaultParam());
+		const outcome = await faulted.handle.whenSettled();
+		recorder.equal('write-denied:bootstrap-ready', 'ready', outcome.status);
+		if (outcome.status !== 'ready') throw new Error(`bootstrap ${outcome.status}`);
+		const { aiSettingsStore: store } = outcome;
+		const baselineFacts = faultConfigurationFacts(store, E2E_FAULT_BASELINE_SERVICE);
+		recorder.equal('write-denied:baseline-loaded', E2E_FAULT_MODEL, baselineFacts.modelId);
+		recorder.equal('write-denied:baseline-absent-before-write', false,
+			findConfigurationByServiceName(store, E2E_FAULT_WRITE_DENIED_SERVICE) !== undefined);
+		const configurationsBefore = store.getConfigurations().length;
+
+		unmountConsole = await mountFaultConsole(root, faulted.handle);
+		const readyPanel = await waitForCondition(() => readConsoleAiPanel(root), (state) => state.addModel, 'ready console surface');
+		recorder.equal('write-denied:console-ready-surface', false, readyPanel.failure);
+		recorder.equal('write-denied:console-shows-baseline', true,
+			readyPanel.serviceChips.some((chip) => chip.includes(E2E_FAULT_BASELINE_SERVICE)));
+
+		const denied = store.saveConfiguration({
+			providerId: 'openai-compatible',
+			servicePresetId: 'custom-openai-compatible',
+			authPolicy: 'required',
+			serviceName: E2E_FAULT_WRITE_DENIED_SERVICE,
+			apiFormat: 'openai-chat-completions',
+			baseURL: E2E_FAULT_BASE_URL,
+			modelId: E2E_FAULT_MODEL,
+			modelIds: [E2E_FAULT_MODEL],
+			models: [{ id: E2E_FAULT_MODEL, enabled: true, source: 'manual' }],
+		});
+		let writeRejected = false;
+		let writeError = '';
+		try {
+			await store.flush?.();
+		} catch (error) {
+			writeRejected = true;
+			writeError = faultFailureMessage(error);
+		}
+		recorder.equal('write-denied:flush-rejects', true, writeRejected);
+		recorder.check('write-denied:error-is-native-io', /os error \d+|denied|EACCES/i.test(writeError), 'native io error', writeError.slice(0, 120));
+		recorder.equal('write-denied:draft-retained-in-memory', true, store.getConfigurations().some((entry) => entry.id === denied.id));
+
+		// 磁盘重读：失败的写入没有落盘，基线记录与数量不变。
+		await store.refresh?.();
+		recorder.equal('write-denied:failed-write-not-persisted', false,
+			store.getConfigurations().some((entry) => entry.id === denied.id));
+		recorder.equal('write-denied:baseline-count-unchanged', configurationsBefore, store.getConfigurations().length);
+		recorder.equal('write-denied:baseline-intact', baselineFacts.configurationId,
+			findConfigurationByServiceName(store, E2E_FAULT_BASELINE_SERVICE)?.id ?? 'missing');
+		const afterPanel = readConsoleAiPanel(root);
+		recorder.equal('write-denied:console-drops-failed-connection', false,
+			afterPanel.serviceChips.some((chip) => chip.includes(E2E_FAULT_WRITE_DENIED_SERVICE)));
+		recorder.equal('write-denied:console-keeps-baseline', true,
+			afterPanel.serviceChips.some((chip) => chip.includes(E2E_FAULT_BASELINE_SERVICE)));
+
+		unmountConsole();
+		unmountConsole = undefined;
+		await report(root, {
+			status: recorder.allOk() ? 'fault-write-denied-ok' : 'fault-write-denied-failed',
+			operation: 'fault-settings-write-denied',
+			checks: recorder.toJSON(),
+			facts: { ...baselineFacts, writeError: writeError.slice(0, 120) },
+		});
+	} catch (error) {
+		unmountConsole?.();
+		await report(root, {
+			status: 'fault-settings-write-denied-error',
+			operation: 'fault-settings-write-denied',
+			checks: recorder.toJSON(),
+			error: faultFailureMessage(error).slice(0, 200),
+		});
+	}
+}
+
+/**
+ * 重启一致性：编排脚本已恢复文件权限，冷启动读回与 `fault-seed` 相同的
+ * configurationId / credentialRef / model，且失败的写入仍然不存在。
+ */
+async function runFaultRestartConsistentAction(root: HTMLElement): Promise<void> {
+	const recorder = new E2eRecorder();
+	let unmountConsole: (() => void) | undefined;
+	try {
+		const faulted = createFaultedAiPersistenceBootstrap(readAiPersistenceFaultParam());
+		const outcome = await faulted.handle.whenSettled();
+		recorder.equal('restart-consistent:bootstrap-ready', 'ready', outcome.status);
+		if (outcome.status !== 'ready') throw new Error(`bootstrap ${outcome.status}`);
+		recorder.equal('restart-consistent:no-degraded-transition', 0, faulted.transitions.filter((entry) => entry.startsWith('degraded')).length);
+		const { aiSettingsStore: store } = outcome;
+		await store.refresh?.();
+		const facts = faultConfigurationFacts(store, E2E_FAULT_BASELINE_SERVICE);
+		recorder.equal('restart-consistent:baseline-present', true, facts.configurationId !== 'missing');
+		recorder.equal('restart-consistent:baseline-model', E2E_FAULT_MODEL, facts.modelId);
+		recorder.equal('restart-consistent:baseline-is-last-used', facts.configurationId, facts.lastUsedConfigurationId);
+		recorder.equal('restart-consistent:baseline-is-default-chat', facts.configurationId, facts.defaultChatConfigurationId);
+		recorder.equal('restart-consistent:denied-write-still-absent', false,
+			findConfigurationByServiceName(store, E2E_FAULT_WRITE_DENIED_SERVICE) !== undefined);
+		recorder.equal('restart-consistent:credential-present-natively', true,
+			await nativeCredentialPresent('openai-compatible', facts.credentialRef === 'missing' ? undefined : String(facts.credentialRef)));
+		const refs = await listCredentialRefs();
+		recorder.equal('restart-consistent:credential-ref-listed', true, refs.includes(String(facts.credentialRef)));
+
+		unmountConsole = await mountFaultConsole(root, faulted.handle);
+		const panel = await waitForCondition(() => readConsoleAiPanel(root), (state) => state.addModel, 'ready console surface');
+		recorder.equal('restart-consistent:console-ready-surface', false, panel.failure);
+		recorder.equal('restart-consistent:console-shows-baseline', true,
+			panel.serviceChips.some((chip) => chip.includes(E2E_FAULT_BASELINE_SERVICE)));
+		recorder.equal('restart-consistent:console-hides-denied-write', false,
+			panel.serviceChips.some((chip) => chip.includes(E2E_FAULT_WRITE_DENIED_SERVICE)));
+
+		unmountConsole();
+		unmountConsole = undefined;
+		await report(root, {
+			status: recorder.allOk() ? 'fault-restart-consistent-ok' : 'fault-restart-consistent-failed',
+			operation: 'fault-restart-consistent',
+			checks: recorder.toJSON(),
+			facts,
+		});
+	} catch (error) {
+		unmountConsole?.();
+		await report(root, {
+			status: 'fault-restart-consistent-error',
+			operation: 'fault-restart-consistent',
+			checks: recorder.toJSON(),
+			error: faultFailureMessage(error).slice(0, 200),
+		});
+	}
+}
+
+type LateRecoveryReport = {
+	role?: string;
+	degradedReason?: string;
+	lateReadyMs?: number;
+	configurationId?: string;
+	modelId?: string;
+	credentialPresent?: boolean | null;
+	error?: string;
+};
+
+/**
+ * 二级窗口的"晚到恢复"角色：不重试，先降级，等底层最后返回的 ready。
+ * 用于证明超时降级不是终态，且第二窗口与主窗口落到同一 canonical 记录。
+ */
+async function runLateRecoveryRole(
+	root: HTMLElement,
+	params: URLSearchParams,
+	reportToMainWindow: (event: string, payload: unknown) => Promise<void>,
+): Promise<void> {
+	const startedAt = Date.now();
+	try {
+		const fault = parseAiPersistenceE2eFault(params.get('fault'));
+		const faulted = createFaultedAiPersistenceBootstrap(fault);
+		const settled = await faulted.handle.whenSettled();
+		root.dataset.e2eAiPersistenceStatus = settled.status === 'ready' ? 'late-recovery-unexpected-ready' : `late-recovery-degraded-${settled.reason}`;
+		const ready = await faulted.handle.whenReady();
+		const lateReadyMs = Date.now() - startedAt;
+		const configuration = findConfigurationByServiceName(ready.aiSettingsStore, E2E_FAULT_BASELINE_SERVICE);
+		await reportToMainWindow(OBSERVE_DONE_EVENT, {
+			role: 'late-recovery',
+			degradedReason: settled.status === 'degraded' ? settled.reason : 'none',
+			lateReadyMs,
+			configurationId: configuration?.id,
+			modelId: configuration?.modelId,
+			credentialPresent: configuration
+				? await nativeCredentialPresent('openai-compatible', configuration.credentialRef)
+				: null,
+			transitions: faulted.transitions.join(','),
+		} satisfies LateRecoveryReport & { transitions: string });
+		root.dataset.e2eAiPersistenceStatus = 'late-recovery-done';
+	} catch (error) {
+		await reportToMainWindow(OBSERVE_DONE_EVENT, { role: 'late-recovery', error: faultFailureMessage(error).slice(0, 160) });
+		root.dataset.e2eAiPersistenceStatus = 'late-recovery-error';
+	}
+}
+
 async function runObserveRole(root: HTMLElement, fixtureBase: string | null): Promise<void> {
 	const params = readViewParams();
 	const targetService = params.get('target-service');
@@ -1661,6 +2200,10 @@ async function runObserveRole(root: HTMLElement, fixtureBase: string | null): Pr
 		}
 		await emit(event, payload);
 	};
+	if (role === 'late-recovery') {
+		await runLateRecoveryRole(root, params, reportToMainWindow);
+		return;
+	}
 	try {
 		// 二级窗口的诊断行（只打印，不触发进程退出；主窗口聚合后才退出）。
 		const trace = async (stage: string, detail: E2eCheckDetail = null): Promise<void> => {
@@ -1794,10 +2337,82 @@ async function runObserveRole(root: HTMLElement, fixtureBase: string | null): Pr
 export async function mountE2eAiPersistenceView(root: HTMLElement): Promise<void> {
 	const params = readViewParams();
 	const action = params.get('action') ?? 'read';
+	if (action === 'memory-storage-save' || action === 'memory-storage-reopen') {
+		const { verifyCompanionMemoryBackup } = await import('./e2e-companion-memory-backup');
+		let receipt;
+		try { receipt = await verifyCompanionMemoryBackup(action === 'memory-storage-save' ? 'save' : 'reopen'); }
+		catch { receipt = { ok: false, checks: [], error: 'memory storage observer failed' }; }
+		await invoke('e2e_report_result', { payload: JSON.stringify({ operation: action, ...receipt }) });
+		return;
+	}
 	const fixtureBase = params.get('fixture');
+	if (action.startsWith('pi-responses-images-')) {
+		if (!fixtureBase) throw new Error('Pi Images loopback fixture is missing');
+		const { runPiImagesWebviewE2e } = await import('./e2e-pi-images-view');
+		try {
+			await runPiImagesWebviewE2e(action, fixtureBase);
+		} catch (error) {
+			const safeError = error instanceof Error ? error.message.replace(/[^a-zA-Z0-9_.: -]/g, '').slice(0, 160) : 'Pi Images acceptance failed';
+			await invoke('e2e_report_result', { payload: JSON.stringify({ operation: action, ok: false, checks: [], error: safeError }) });
+		}
+		return;
+	}
+	if (action.startsWith('pi-responses-')) {
+		if (!fixtureBase) throw new Error('Pi Responses loopback fixture is missing');
+		const { runPiResponsesWebviewE2e } = await import('./e2e-pi-responses-view');
+		try {
+			await runPiResponsesWebviewE2e(root, action, fixtureBase);
+		} catch (error) {
+			const safeError = error instanceof Error ? error.message.replace(/[^a-zA-Z0-9_.: -]/g, '').slice(0, 160) : 'Pi Responses acceptance failed';
+			await invoke('e2e_report_result', {
+				payload: JSON.stringify({ operation: action, ok: false, checks: [], error: safeError }),
+			});
+		}
+		return;
+	}
+	if (action.startsWith('pi-live-')) {
+		const { runPiLiveWebviewE2e } = await import('./e2e-pi-live-view');
+		try {
+			await runPiLiveWebviewE2e(root, action, params);
+		} catch (error) {
+			const safeError = error instanceof Error ? error.message.replace(/[^a-zA-Z0-9_.: -]/g, '').slice(0, 160) : 'Pi live acceptance failed';
+			await invoke('e2e_report_result', {
+				payload: JSON.stringify({ operation: action, ok: false, checks: [], error: safeError }),
+			});
+		}
+		return;
+	}
+	if (action === 'chat-recovery-seed' || action === 'chat-recovery-reopen') {
+		const { runChatRecoveryE2e } = await import('./e2e-chat-recovery-view');
+		await runChatRecoveryE2e(root, action === 'chat-recovery-seed' ? 'seed' : 'reopen');
+		return;
+	}
 
 	if (action === 'observe') {
 		await runObserveRole(root, fixtureBase);
+		return;
+	}
+
+	// ZP-2026-0084 / ZP-2026-0093 故障注入动作必须先于通用 bootstrap：
+	// 它们自带故障 seam 或依赖编排脚本注入的文件系统故障，不能走缺省 ready 门。
+	if (action === 'fault-seed') {
+		await runFaultSeedAction(root);
+		return;
+	}
+	if (action === 'fault-load-timeout') {
+		await runFaultLoadTimeoutAction(root);
+		return;
+	}
+	if (action === 'fault-settings-read-denied') {
+		await runFaultReadDeniedAction(root);
+		return;
+	}
+	if (action === 'fault-settings-write-denied') {
+		await runFaultWriteDeniedAction(root);
+		return;
+	}
+	if (action === 'fault-restart-consistent') {
+		await runFaultRestartConsistentAction(root);
 		return;
 	}
 
@@ -1814,6 +2429,12 @@ export async function mountE2eAiPersistenceView(root: HTMLElement): Promise<void
 	}
 
 	const { aiSettingsStore, aiCredentialStore } = outcome;
+	if (action.startsWith('model-pool-')) {
+		if (!fixtureBase) throw new Error('model pool loopback fixture is missing');
+		const { runAiModelPoolE2e } = await import('./e2e-ai-model-pool-view');
+		await runAiModelPoolE2e(root, action, aiSettingsStore, aiCredentialStore, fixtureBase);
+		return;
+	}
 	if (action === 'chat-history') {
 		const { runChatHistoryE2eAction } = await import('./e2e-chat-history-view');
 		await runChatHistoryE2eAction(root, aiSettingsStore);

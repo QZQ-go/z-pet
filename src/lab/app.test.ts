@@ -146,7 +146,7 @@ describe("pet lab app", () => {
 		expect(root.querySelector(".pet-lab-grid")).toBeNull();
 		expect(root.querySelector(".pet-lab-panel")).toBeNull();
 		expect(root.querySelector('[data-lab-step="concept"]')).not.toBeNull();
-		expect(root.querySelectorAll(".pet-ui-list-row.pet-lab-slot-row")).toHaveLength(17);
+		expect(root.querySelectorAll(".pet-ui-list-row.pet-lab-slot-row")).toHaveLength(14);
 		expect(root.querySelector("[data-lab-create-task]")).not.toBeNull();
 		expect(root.querySelector<HTMLElement>('[data-lab-page="persona"]')?.hidden).toBe(false);
 		expect(root.querySelector<HTMLElement>('[data-lab-page="assets"]')?.hidden).toBe(true);
@@ -210,10 +210,12 @@ describe("pet lab app", () => {
 		await Promise.resolve();
 
 		expect(runner.createTask).toHaveBeenCalledWith({
-			profileId: "single-image-suite",
+			profileId: "neutral-minimal",
 			petName: "Hatch 小Z",
 			description: "会提醒我休息 也会吐槽 bug",
 			style: "Q版动漫",
+			actionPlan: undefined,
+			interaction: undefined,
 			reference: {
 				kind: "image",
 				displayName: "ref.png",
@@ -600,11 +602,15 @@ describe("pet lab app", () => {
 		const openedPackage = createOpenedPackageReview();
 		const importer: PetSuitePackageImporter = {
 			importSuitePackage: vi.fn(),
-			importOpenedSuitePackage: vi.fn(async () => ({
-				status: "imported" as const,
-				preferences: importedPreferences,
-				summary: openedPackage.summary,
-			})),
+			installHatchTask: vi.fn(async () => {
+				const base = preferencesContext.repositoryService.readSnapshot()!;
+				await preferencesContext.operations.replacePreferences(importedPreferences, { expectedRevision: base.revision });
+				return {
+					status: "imported" as const,
+					preferences: importedPreferences,
+					summary: openedPackage.summary,
+				};
+			}),
 		};
 
 		await mountPetLabApp(root, {
@@ -633,12 +639,16 @@ describe("pet lab app", () => {
 		root.querySelector<HTMLButtonElement>("[data-lab-install-package]")?.click();
 		await flushLabPromises();
 
-		expect(importer.importOpenedSuitePackage).toHaveBeenCalledWith(
-			expect.objectContaining({ suiteLibrary: preferences.suiteLibrary }),
-			openedPackage,
+		expect(importer.installHatchTask).toHaveBeenCalledWith(
+			expect.objectContaining({
+				suiteLibrary: expect.objectContaining({
+					activeSuiteId: preferences.suiteLibrary.activeSuiteId,
+				}),
+			}),
+			"hatch-abc123",
 			{
 				refreshPreferences: expect.any(Function),
-				requiredAppearanceSlots: expect.arrayContaining(["idle", "working"]),
+				requiredAppearanceSlots: ["idle"],
 			},
 		);
 		expect(preferencesContext.repositoryService.getSnapshot()?.petScale).toBe(1.4);

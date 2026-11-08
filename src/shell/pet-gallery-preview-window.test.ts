@@ -14,6 +14,14 @@ interface GalleryDetailWindowOptions {
 	fallbackTitle: string;
 	originalImageName: string;
 	editable: boolean;
+	sequence?: readonly {
+		itemId: string | null;
+		src: string;
+		title: string;
+		fallbackTitle: string;
+		originalImageName: string;
+		editable: boolean;
+	}[];
 }
 
 function createStorageStub(): Storage {
@@ -260,5 +268,74 @@ function openGalleryDetailWindow(options: GalleryDetailWindowOptions): Promise<v
 			height: 720,
 			center: true,
 		});
+	});
+
+	it('persists the gallery browse sequence alongside the opened image', async () => {
+		getByLabelMock.mockResolvedValue(null);
+
+		await openGalleryDetailWindow({
+			itemId: 'gallery-2',
+			src: '/working.webp',
+			title: '工作状态',
+			fallbackTitle: 'Working',
+			originalImageName: 'working.png',
+			editable: true,
+			sequence: [
+				{
+					itemId: 'gallery-1', src: '/idle.webp', title: '安静待机',
+					fallbackTitle: 'Quiet idle', originalImageName: 'quiet-idle.png', editable: true,
+				},
+				{
+					itemId: 'gallery-2', src: '/working.webp', title: '工作状态',
+					fallbackTitle: 'Working', originalImageName: 'working.png', editable: true,
+				},
+			],
+		});
+
+		const stored = JSON.parse(localStorage.getItem(PET_GALLERY_PREVIEW_STORAGE_KEY) ?? '{}');
+		expect(stored.itemId).toBe('gallery-2');
+		expect(stored.sequence.map((entry: { itemId: string }) => entry.itemId)).toEqual([
+			'gallery-1',
+			'gallery-2',
+		]);
+	});
+
+	it('still opens the window when the sequence alone would exceed the storage quota', async () => {
+		getByLabelMock.mockResolvedValue(null);
+		const map = new Map<string, string>();
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => map.get(key) ?? null,
+			// 模拟序列超出 localStorage 配额：只保留当前图片的载荷。
+			setItem: (key: string, value: string) => {
+				if (value.length > 220) {
+					throw new Error('QuotaExceededError');
+				}
+				map.set(key, value);
+			},
+		});
+
+		await openGalleryDetailWindow({
+			itemId: 'gallery-2',
+			src: '/working.webp',
+			title: '工作状态',
+			fallbackTitle: 'Working',
+			originalImageName: 'working.png',
+			editable: true,
+			sequence: [
+				{
+					itemId: 'gallery-1', src: '/idle.webp', title: '安静待机',
+					fallbackTitle: 'Quiet idle', originalImageName: 'quiet-idle.png', editable: true,
+				},
+				{
+					itemId: 'gallery-2', src: '/working.webp', title: '工作状态',
+					fallbackTitle: 'Working', originalImageName: 'working.png', editable: true,
+				},
+			],
+		});
+
+		const stored = JSON.parse(map.get(PET_GALLERY_PREVIEW_STORAGE_KEY) ?? '{}');
+		expect(stored).toMatchObject({ itemId: 'gallery-2', src: '/working.webp' });
+		expect(stored).not.toHaveProperty('sequence');
+		expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
 	});
 });

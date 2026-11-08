@@ -236,7 +236,7 @@ describe('migrateInlineImagesToAssetStore', () => {
 			schemaVersion: 1,
 			identity: { name: '小Z', avatarSrc: PNG_DATA_URL },
 			speechStyle: { tone: '' },
-			soul: { coreTraits: [] },
+			soul: { personality: "" },
 			memories: [],
 			preferences: [],
 		} as PetPreferences['suiteLibrary']['suites'][number]['aiPersona'];
@@ -249,6 +249,9 @@ describe('migrateInlineImagesToAssetStore', () => {
 		expect(migrated.suiteLibrary.suites[0].avatar?.assetRef.assetId).toMatch(
 			/^user:imported\/legacy-preferences\//,
 		);
+		expect(migrated.suiteLibrary.suites[0].galleryItems).toContainEqual(expect.objectContaining({
+			assetRef: migrated.suiteLibrary.suites[0].avatar?.assetRef,
+		}));
 		expect(migrated.suiteLibrary.suites[0].aiPersona?.identity.avatarSrc).toBeUndefined();
 	});
 
@@ -259,7 +262,7 @@ describe('migrateInlineImagesToAssetStore', () => {
 			schemaVersion: 1,
 			identity: { name: '自定义', avatarSrc: '/assets/unknown-avatar.webp' },
 			speechStyle: { tone: '' },
-			soul: { coreTraits: [] },
+			soul: { personality: "" },
 			memories: [],
 			preferences: [],
 		} as PetPreferences['suiteLibrary']['suites'][number]['aiPersona'];
@@ -302,7 +305,7 @@ describe('migrateInlineImagesToAssetStore', () => {
 			schemaVersion: 1,
 			identity: { name: '自定义', avatarSrc: petXiaozAvatarUrl },
 			speechStyle: { tone: '' },
-			soul: { coreTraits: [] },
+			soul: { personality: "" },
 			memories: [],
 			preferences: [],
 		} as PetPreferences['suiteLibrary']['suites'][number]['aiPersona'];

@@ -5,7 +5,6 @@
 //! the desktop process without a bound. Over-budget responses fail with a
 //! stable `response-byte-limit` cause code and never retain the full body.
 
-use super::routing::map_ai_http_status;
 use super::routing::map_ai_transport_error;
 use super::types::AiNativeChatError;
 
@@ -45,23 +44,6 @@ pub(crate) async fn read_bounded_response_body_with_limit(
     }
 
     Ok(String::from_utf8_lossy(&bytes).into_owned())
-}
-
-/// Reads a provider response body for the read-then-classify pattern used by
-/// the native provider adapters. When the body exceeds the budget and the
-/// status already reports an error, the status-based classification is kept
-/// (without the unusable body) so error categories stay recognizable.
-pub(crate) async fn read_provider_response_body(
-    response: reqwest::Response,
-) -> Result<String, AiNativeChatError> {
-    let status = response.status();
-    match read_bounded_response_body(response).await {
-        Ok(body) => Ok(body),
-        Err(error) if error.kind == RESPONSE_BYTE_LIMIT && !status.is_success() => Err(
-            AiNativeChatError::with_status(map_ai_http_status(status, ""), status.as_u16()),
-        ),
-        Err(error) => Err(error),
-    }
 }
 
 pub(crate) fn byte_limit_error() -> AiNativeChatError {

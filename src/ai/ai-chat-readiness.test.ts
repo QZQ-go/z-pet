@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createMemoryAiSettingsStore, getActiveAiSettings } from './ai-settings-store';
+import { createMemoryAiSettingsStore } from './ai-settings-store';
 import { resolveAiChatReadiness, readAiCredentialStatus } from './ai-chat-readiness';
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 
 function connection(overrides: Record<string, unknown> = {}) {
-  return getActiveAiSettings(createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'saved-model', ...overrides }))!;
+  return createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'saved-model', ...overrides }).getConfigurations()[0];
 }
 
 describe('chat readiness', () => {
@@ -24,38 +24,13 @@ describe('chat readiness', () => {
     expect(resolveAiChatReadiness(connection(), 'unavailable').message).toContain('重试');
   });
 
-  // ZP-2026-0088：readiness 区分“结构已配置”与“已验证模型可用”——note 是非阻断提示。
-  it('keeps unverified models ready with an explicit unverified note', () => {
-    const readiness = resolveAiChatReadiness(connection(), 'available');
-    expect(readiness.status).toBe('ready');
-    expect(readiness.note).toContain('尚未验证');
-  });
-
-  it('reports the last failed connection test as a note without blocking chat', () => {
-    const settings = connection({
+  // ZP-2026-0088：readiness 只管结构是否配齐；是否测通既不阻断发送，也不再产出提示文案。
+  it('keeps untested and recently failed connections ready', () => {
+    expect(resolveAiChatReadiness(connection(), 'available').status).toBe('ready');
+    const failed = connection({
       connectionTest: { modelId: 'saved-model', testedAt: '2026-09-27T00:00:00.000Z', ok: false, errorKind: 'model-unavailable' },
     });
-    const readiness = resolveAiChatReadiness(settings, 'available');
-    expect(readiness.status).toBe('ready');
-    expect(readiness.note).toContain('model-unavailable');
-  });
-
-  it('treats a successful matching connection test as verified without a note', () => {
-    const settings = connection({
-      connectionTest: { modelId: 'saved-model', testedAt: '2026-09-27T00:00:00.000Z', ok: true },
-    });
-    const readiness = resolveAiChatReadiness(settings, 'available');
-    expect(readiness.status).toBe('ready');
-    expect(readiness.note).toBeUndefined();
-  });
-
-  it('ignores connection tests recorded for a different model', () => {
-    const settings = connection({
-      connectionTest: { modelId: 'other-model', testedAt: '2026-09-27T00:00:00.000Z', ok: true },
-    });
-    const readiness = resolveAiChatReadiness(settings, 'available');
-    expect(readiness.status).toBe('ready');
-    expect(readiness.note).toContain('尚未验证');
+    expect(resolveAiChatReadiness(failed, 'available').status).toBe('ready');
   });
 
   it.each(['ollama', 'lm-studio'])('does not require a key for %s', async (servicePresetId) => {

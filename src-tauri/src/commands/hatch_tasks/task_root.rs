@@ -50,25 +50,13 @@ pub(super) fn reject_symlink_path(path: &Path, message: &str) -> Result<(), Stri
     Ok(())
 }
 
-pub(super) fn safe_hatch_task_segment(value: &str) -> String {
-    value
-        .chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() || matches!(character, '-' | '_') {
-                character
-            } else {
-                '-'
-            }
-        })
-        .collect()
-}
-
 pub(super) fn is_safe_hatch_slot_id(slot_id: &str) -> bool {
     !slot_id.is_empty()
-        && slot_id.len() <= 96
-        && slot_id
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
+        && slot_id.len() <= 161
+        && slot_id.as_bytes()[0].is_ascii_alphanumeric()
+        && slot_id.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.' | '~' | ':')
+        })
 }
 
 pub(super) fn is_safe_hatch_task_id(task_id: &str) -> bool {

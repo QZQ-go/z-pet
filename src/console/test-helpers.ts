@@ -3,7 +3,7 @@ import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance"
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { type PetPreferences } from "../state/pet-preferences";
 import { seedSandboxPreferences } from "../pet-app/test-helpers";
-import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../playground/pet-playground-action-orchestration-workflow-demo";
+import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../playground/pet-action-workflow-events";
 
 export function createStorageStub(): Storage {
 	const map = new Map<string, string>();
@@ -34,10 +34,7 @@ export function createTestAppearance() {
 	return createDefaultPetAppearanceConfig({
 		idle: "/idle.webp",
 		working: "/working.webp",
-		"rest-phone": "/rest-phone.webp",
-		"rest-tiptoe": "/rest-tiptoe.webp",
-		"rest-popsicle": "/rest-popsicle.webp",
-		"rest-looking": "/rest-looking.webp",
+		"free-activity": "/rest-phone.webp",
 		"feedback-head-pat": "/feedback-head-pat.webp",
 		"feedback-shy": "/feedback-shy.webp",
 		"feedback-phone-call": "/feedback-phone-call.webp",
@@ -47,11 +44,11 @@ export function createTestAppearance() {
 export function expectDefaultSuiteRestPhoneSource(
 	preferences: PetPreferences,
 ): void {
-	expect(preferences.appearanceSources["rest-phone"]).toBe(
-		"/src/assets/pet-xiaoz-rest-phone.webp",
+	expect(preferences.appearanceSources["free-activity"]).toBe(
+		"/src/assets/pet-xiaoz-idle.webp",
 	);
-	expect(preferences.suiteLibrary.suites[0]?.appearanceSources["rest-phone"]).toBe(
-		"/src/assets/pet-xiaoz-rest-phone.webp",
+	expect(preferences.suiteLibrary.suites[0]?.appearanceSources["free-activity"]).toBe(
+		"/src/assets/pet-xiaoz-idle.webp",
 	);
 }
 
@@ -59,9 +56,9 @@ export function expectDefaultSuiteRestPhoneSource(
 export function expectRestPhoneSlotOverrideCleared(
 	preferences: PetPreferences,
 ): void {
-	expect(preferences.appearanceSources["rest-phone"]).toBeUndefined();
+	expect(preferences.appearanceSources["free-activity"]).toBeUndefined();
 	expect(
-		preferences.suiteLibrary.suites[0]?.appearanceSources["rest-phone"],
+		preferences.suiteLibrary.suites[0]?.appearanceSources["free-activity"],
 	).toBeUndefined();
 }
 
@@ -151,23 +148,11 @@ export function chooseAiServicePreset(
 }
 
 export function openDividerPanel(root: HTMLElement): void {
-	openTraitsPanel(root);
-	const menuTrigger = root.querySelector<HTMLButtonElement>(
-		"[data-traits-preview-menu-trigger]",
-	);
-
-	if (!menuTrigger) {
-		throw new Error("Expected traits preview menu trigger to mount");
-	}
-
-	menuTrigger.click();
-
-	const openAction = root.querySelector<HTMLButtonElement>(
-		"[data-traits-divider-open]",
-	);
+	openAdvancedPanel(root);
+	const openAction = root.querySelector<HTMLButtonElement>("[data-divider-open]");
 
 	if (!openAction) {
-		throw new Error("Expected divider menu action to mount");
+		throw new Error("Expected divider calibration action to mount");
 	}
 
 	openAction.click();
@@ -383,8 +368,11 @@ export function getAiModelOptionValues(root: HTMLElement): string[] {
 		throw new Error("Expected AI model datalist to mount");
 	}
 
-	return Array.from(modelOptions.querySelectorAll<HTMLOptionElement>("option"))
-		.map((option) => option.value);
+	return [...new Set([
+		...Array.from(modelOptions.querySelectorAll<HTMLOptionElement>("option")).map((option) => option.value),
+		...Array.from(root.querySelectorAll<HTMLInputElement>("[data-ai-discovered-model]")).map((input) => input.value),
+		...Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-list-item]")).map((item) => item.dataset.aiModelListItem!),
+	])];
 }
 
 export async function seedTwoSuitePreferences(

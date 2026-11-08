@@ -43,4 +43,4 @@
 - [交互模型](../interaction-model.md)
 - [动作编辑产品说明](../../../product/动作编辑产品说明.md)
 - [桌宠素材编辑流程](../../../product/桌宠素材编辑流程.md)
-- [开发路线与验收](../../../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md)
+- [开发路线与验收](../../../tasks/doing/ZP-2026-0010-blueprint-workspace-roadmap.md)

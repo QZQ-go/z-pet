@@ -67,6 +67,30 @@ describe("pet idle animation driver", () => {
 		driver.detach();
 	});
 
+	it("supports a preview phase offset while preserving the base idle profile", () => {
+		const stage = document.createElement("div");
+		const clock = createClock();
+		const driver = createPetIdleAnimationDriver({
+			stage,
+			policy: DEFAULT_PET_IDLE_ANIMATION_POLICY,
+			phaseOffset: 0.25,
+			clock: {
+				now: () => clock.now,
+				requestAnimationFrame: clock.requestAnimationFrame,
+				cancelAnimationFrame: clock.cancelAnimationFrame,
+			},
+		});
+		driver.sync({ mode: "idle", appliedAction: null });
+		driver.attach();
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).toBe(
+			"translateY(-2px) rotate(1.6deg) scale(1.009)",
+		);
+		clock.flushFrame(DEFAULT_PET_IDLE_ANIMATION_POLICY.breatheCycleMs / 4);
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).toContain("translateY(-4px)");
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).toContain("scale(1.018)");
+		driver.detach();
+	});
+
 	it("activates continuous idle motion and writes motion CSS variables", () => {
 		const stage = document.createElement("div");
 		const clock = createClock();

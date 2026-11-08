@@ -10,6 +10,7 @@ import {
 	type CompanionTurnSettledEvent,
 } from "./companion-turn-coordinator";
 import { createAiChatTraceStore } from "./pet-chat-observability";
+import type { PetChatResponderTurnContext } from "./pet-chat-reply-controller";
 import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
 import { mountPetChatApp, type PetChatResponderInput } from "./pet-chat-app";
 import type { PetChatSession } from "./pet-chat-session-state";
@@ -247,6 +248,7 @@ describe("createCompanionTurnCoordinator", () => {
 
 		const submission = await harness.coordinator.submit({ text: "会被取消" });
 		expect(submission.status).toBe("submitted");
+		await vi.waitFor(() => expect(release).toBeTypeOf("function"));
 		harness.coordinator.cancelActiveTurn();
 		release?.();
 		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
@@ -284,6 +286,7 @@ describe("createCompanionTurnCoordinator", () => {
 		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
 		expect(harness.settled[0]!.outcome).toBe("failed");
 		expect(harness.settled[0]!.assistantText).toBe("半截回复");
+		expect(harness.settled[0]!.errorKind).toBe("unknown");
 	});
 
 	it("records entry point metadata in the low-sensitivity trace and keeps presence signals flowing", async () => {
@@ -428,5 +431,145 @@ describe("createCompanionTurnCoordinator", () => {
 			["user", "从快捷输入发送"],
 			["assistant", "快捷回复"],
 		]);
+	});
+});
+
+describe("turn identity context (ZP-2026-0151 A2)", () => {
+	afterEach(() => {
+		document.body.replaceChildren();
+	});
+
+	/** 挂起第一笔 assistant 占位消息落库，模拟 prepareReply.flush 的持久化等待。 */
+	function createAssistantAppendGateStore() {
+		const inner = createMemoryConversationStore();
+		let gated = true;
+		let openGate: () => void = () => {};
+		let notifyPending: () => void = () => {};
+		const whenAssistantAppendPending = new Promise<void>((resolve) => { notifyPending = resolve; });
+		const store: ConversationStore = {
+			...inner,
+			async appendMessage(input) {
+				if (gated && input.role === "assistant") {
+					gated = false;
+					notifyPending();
+					await new Promise<void>((resolve) => { openGate = resolve; });
+				}
+				return inner.appendMessage(input);
+			},
+		};
+		return { store, whenAssistantAppendPending, releaseAssistantAppend: () => openGate() };
+	}
+
+	function createFactoryCoordinator(options: {
+		conversationStore: ConversationStore;
+		getSuiteId: () => string | undefined;
+		factoryContexts: Array<PetChatResponderTurnContext | undefined>;
+		settled: CompanionTurnSettledEvent[];
+		respondFactory?: (turnContext: PetChatResponderTurnContext | undefined) => ReturnType<typeof completingResponder> | ((input: PetChatResponderInput) => AsyncIterable<AiChatEvent>);
+	}) {
+		return createCompanionTurnCoordinator({
+			conversationStore: options.conversationStore,
+			getSuiteId: options.getSuiteId,
+			createResponder: async (_settings, turnContext) => {
+				options.factoryContexts.push(turnContext);
+				return options.respondFactory?.(turnContext) ?? completingResponder("快捷回复");
+			},
+			getAiSettings: () => ({ providerId: "openai-compatible", modelId: "gpt-5.5" }),
+			onTurnSettled: (event) => { options.settled.push(event); },
+		});
+	}
+
+	it("hands the responder factory the submit-bound context after the persistence wait, not ambient identity", async () => {
+		const gate = createAssistantAppendGateStore();
+		let ambientSuiteId = "suite-a";
+		const factoryContexts: Array<PetChatResponderTurnContext | undefined> = [];
+		const settled: CompanionTurnSettledEvent[] = [];
+		const coordinator = createFactoryCoordinator({
+			conversationStore: gate.store,
+			getSuiteId: () => ambientSuiteId,
+			factoryContexts,
+			settled,
+		});
+
+		const submission = await coordinator.submit({ text: "A 的请求", responderContext: { suiteId: "suite-a" } });
+		expect(submission.status).toBe("submitted");
+		// assistant 占位持久化等待期间 ambient 套组切到 B；回合上下文仍是 A。
+		await gate.whenAssistantAppendPending;
+		ambientSuiteId = "suite-b";
+		gate.releaseAssistantAppend();
+
+		await vi.waitFor(() => expect(settled).toHaveLength(1));
+		expect(factoryContexts).toEqual([{ suiteId: "suite-a" }]);
+		if (submission.status !== "submitted") return;
+		expect(settled[0]!.turn.suiteId).toBe("suite-a");
+		const session = await gate.store.getSession({ sessionId: submission.turn.sessionId });
+		expect(session?.suiteId).toBe("suite-a");
+	});
+
+	it("blocks a submission whose responder context belongs to another suite", async () => {
+		const conversationStore = createMemoryConversationStore();
+		const factoryContexts: Array<PetChatResponderTurnContext | undefined> = [];
+		const settled: CompanionTurnSettledEvent[] = [];
+		const coordinator = createFactoryCoordinator({
+			conversationStore,
+			getSuiteId: () => "suite-a",
+			factoryContexts,
+			settled,
+		});
+
+		const submission = await coordinator.submit({ text: "错位提交", responderContext: { suiteId: "suite-b" } });
+		expect(submission).toEqual({ status: "blocked", reason: "identity-mismatch" });
+		expect(await conversationStore.listSessions({})).toEqual([]);
+		expect(factoryContexts).toEqual([]);
+		expect(settled).toHaveLength(0);
+	});
+
+	it("binds each new submission to its own context after a cancelled turn", async () => {
+		const factoryContexts: Array<PetChatResponderTurnContext | undefined> = [];
+		const settled: CompanionTurnSettledEvent[] = [];
+		const coordinator = createFactoryCoordinator({
+			conversationStore: createMemoryConversationStore(),
+			getSuiteId: () => "suite-a",
+			factoryContexts,
+			settled,
+			respondFactory: () => (input) => streamEvents([
+				{ type: "chat-started", conversationId: input.conversationId ?? "", messageId: input.messageId ?? "", suiteId: "suite-a", providerId: "mock", modelId: "mock" },
+				{ type: "chat-cancelled", conversationId: input.conversationId ?? "", messageId: input.messageId ?? "", reason: "user-stop" },
+			]),
+		});
+
+		await coordinator.submit({ text: "取消的回合", responderContext: { suiteId: "suite-a" } });
+		await vi.waitFor(() => expect(settled).toHaveLength(1));
+		expect(settled[0]!.outcome).toBe("cancelled");
+
+		await coordinator.submit({ text: "新回合", responderContext: { suiteId: "suite-a" } });
+		await vi.waitFor(() => expect(settled).toHaveLength(2));
+		expect(factoryContexts).toEqual([{ suiteId: "suite-a" }, { suiteId: "suite-a" }]);
+	});
+
+	it("drops the pending run context on dispose before the responder is built", async () => {
+		const gate = createAssistantAppendGateStore();
+		const factoryContexts: Array<PetChatResponderTurnContext | undefined> = [];
+		const settled: CompanionTurnSettledEvent[] = [];
+		const coordinator = createFactoryCoordinator({
+			conversationStore: gate.store,
+			getSuiteId: () => "suite-a",
+			factoryContexts,
+			settled,
+		});
+
+		const submission = await coordinator.submit({ text: "会被卸载", responderContext: { suiteId: "suite-a" } });
+		expect(submission.status).toBe("submitted");
+		await gate.whenAssistantAppendPending;
+		coordinator.dispose();
+		gate.releaseAssistantAppend();
+
+		expect(factoryContexts).toEqual([]);
+		if (submission.status !== "submitted") return;
+		await vi.waitFor(async () => {
+			const session = await gate.store.getSession({ sessionId: submission.turn.sessionId });
+			const assistant = session?.messages.find((message) => message.role === "assistant");
+			expect(assistant?.metadata?.status).toBe("interrupted");
+		});
 	});
 });

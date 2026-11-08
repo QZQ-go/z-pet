@@ -132,8 +132,8 @@ describe("AI service preset catalog", () => {
     expect(snapshot).toEqual({
       deepseek: {
         providerId: "openai-compatible",
-        defaultModelId: "deepseek-v4-flash",
-        recommendedModelIds: ["deepseek-v4-flash", "deepseek-v4-pro"],
+        defaultModelId: "deepseek-flash",
+        recommendedModelIds: ["deepseek-flash", "deepseek-v4-pro"],
         defaultBaseURL: DEEPSEEK_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
@@ -350,12 +350,12 @@ describe("AI service preset catalog", () => {
       },
       "opencode-go": {
         providerId: "openai-compatible",
-        defaultModelId: "deepseek-v4-flash",
+        defaultModelId: "kimi-k3",
         recommendedModelIds: [
-          "deepseek-v4-flash",
-          "deepseek-v4.1-flash",
-          "deepseek-v4-flash-vision-exp",
           "kimi-k3",
+          "kimi-k2.7-code",
+          "deepseek-v4.1-flash",
+          "deepseek-v4-pro",
           "glm-5.3-flash",
         ],
         defaultBaseURL: OPENCODE_GO_SERVICE_PRESET_BASE_URL,

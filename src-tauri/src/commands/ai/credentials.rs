@@ -23,21 +23,8 @@ static LOCAL_CREDENTIALS_WRITE_LOCK: Mutex<()> = Mutex::new(());
 /// 其余 WebView（聊天、图库、resize、assistant space 等）不得批量读取或写入。
 const AI_CREDENTIAL_MUTATE_WINDOW_LABELS: &[&str] = &["pet-console", "main", "pet-lab"];
 
-/// ZP-2026-0085：允许解析单个明文凭据的窗口——只在发起 provider 请求前
-/// 使用；任意窗口都不能枚举全部明文。
-const AI_CREDENTIAL_RESOLVE_WINDOW_LABELS: &[&str] =
-    &["main", "pet-chat", "pet-quick-input", "pet-story"];
-
 pub(crate) fn authorize_ai_credential_mutation(label: &str) -> Result<(), String> {
     if AI_CREDENTIAL_MUTATE_WINDOW_LABELS.contains(&label) {
-        Ok(())
-    } else {
-        Err("ai-credential-window-not-allowed".to_string())
-    }
-}
-
-pub(crate) fn authorize_ai_credential_resolution(label: &str) -> Result<(), String> {
-    if AI_CREDENTIAL_RESOLVE_WINDOW_LABELS.contains(&label) {
         Ok(())
     } else {
         Err("ai-credential-window-not-allowed".to_string())
@@ -101,6 +88,44 @@ pub(crate) fn ai_get_local_credential_by_ref_from_file(
     let credential_ref = validate_ai_credential_ref(credential_ref)?.to_string();
     let mut credentials = read_local_credentials_file(path)?;
     Ok(credentials.remove(&credential_ref))
+}
+
+/// Read-only credential presence check for the authoring readiness probe
+/// (ZP-2026-0158 A). Unlike `ai_get_local_credential_by_ref` it never creates
+/// the credentials directory, never tightens permissions and never returns
+/// the stored value — only whether the referenced entry is present.
+pub(crate) fn ai_credential_ref_present(credential_ref: &str) -> Result<bool, String> {
+    let path = local_credentials_file_path()?;
+    ai_credential_ref_present_from_file(&path, credential_ref)
+}
+
+pub(crate) fn ai_credential_ref_present_from_file(
+    path: &Path,
+    credential_ref: &str,
+) -> Result<bool, String> {
+    let credential_ref = validate_ai_credential_ref(credential_ref)?.to_string();
+    if !path.exists() {
+        return Ok(false);
+    }
+    if path
+        .symlink_metadata()
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err("Local credentials file must not be a symlink".to_string());
+    }
+    let metadata = fs::metadata(path).map_err(|error| error.to_string())?;
+    if !metadata.is_file() || metadata.len() > MAX_AI_LOCAL_CREDENTIALS_FILE_BYTES {
+        return Err("Invalid local credentials file".to_string());
+    }
+    let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let parsed: AiLocalCredentialsFile =
+        serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    Ok(parsed
+        .providers
+        .get(&credential_ref)
+        .map(|entry| entry.credential_type == "apiKey" && !entry.value.trim().is_empty())
+        .unwrap_or(false))
 }
 
 pub(crate) fn local_credentials_root_path() -> Result<PathBuf, String> {

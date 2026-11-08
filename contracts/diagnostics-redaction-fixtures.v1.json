@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "description": "Shared redaction fixtures consumed by TS and Rust tests (ZP-2026-0162 §4.4). Each case is untrusted text: sanitized outputs must never contain the mustNotContain substrings. scalarPayload cases run through both TS and Rust payload sanitizers; nestedPayload cases are Rust-only because the native boundary accepts arbitrary JSON.",
+  "textCases": [
+    {
+      "id": "bearer-token",
+      "text": "Authorization failed for Bearer eyJhbGciOiJIUzI1NiJ9.secret",
+      "mustNotContain": ["eyJhbGciOiJIUzI1NiJ9"]
+    },
+    {
+      "id": "openai-like-key",
+      "text": "request rejected: sk-proj-0123456789abcdefXYZ invalid",
+      "mustNotContain": ["sk-proj-0123456789abcdefXYZ"]
+    },
+    {
+      "id": "unix-home-path",
+      "text": "failed to read /home/qzq/private/credentials.json",
+      "mustNotContain": ["/home/qzq"]
+    },
+    {
+      "id": "mac-users-path",
+      "text": "asset stored at /Users/qzq/Library/secret.webp",
+      "mustNotContain": ["/Users/qzq"]
+    },
+    {
+      "id": "windows-backslash-path",
+      "text": "cannot open C:\\Users\\qzq\\AppData\\secret.txt",
+      "mustNotContain": ["C:\\Users"]
+    },
+    {
+      "id": "windows-forward-slash-path",
+      "text": "cannot open C:/Users/qzq/AppData/secret.txt",
+      "mustNotContain": ["C:/Users"]
+    },
+    {
+      "id": "unc-path",
+      "text": "share mounted at \\\\server\\share\\private\\suite.zpet",
+      "mustNotContain": ["\\\\server\\share"]
+    },
+    {
+      "id": "url-userinfo",
+      "text": "GET https://agent:supersecret@api.example.com/v1/models failed",
+      "mustNotContain": ["supersecret", "agent:supersecret"]
+    },
+    {
+      "id": "url-query-secret",
+      "text": "GET https://api.example.com/v1?api_key=abcdef123456&limit=2 done",
+      "mustNotContain": ["abcdef123456"]
+    },
+    {
+      "id": "url-query-token",
+      "text": "refresh https://auth.example.com/session?token=tok_9f8e7d6c&x=1",
+      "mustNotContain": ["tok_9f8e7d6c"]
+    },
+    {
+      "id": "newline-injection",
+      "text": "ok\napi_key: leaked-secret-987654321",
+      "mustNotContain": ["leaked-secret-987654321"]
+    },
+    {
+      "id": "data-url-image",
+      "text": "attachment data:image/png;base64,iVBORw0KGgoAAAANSUhEUg too large",
+      "mustNotContain": ["iVBORw0KGgo"]
+    },
+    {
+      "id": "multibyte-truncation",
+      "text": "诊断失败🎉诊断失败🎉诊断失败🎉诊断失败🎉诊断失败🎉诊断失败🎉诊断失败🎉诊断失败🎉诊断失败🎉诊断失败🎉诊断失败🎉诊断失败🎉诊断失败🎉诊断失败🎉诊断失败🎉诊断失败🎉诊断失败🎉诊断失败🎉",
+      "maxUtf8Bytes": 200,
+      "maxUtf16Units": 200,
+      "mustNotContain": []
+    },
+    {
+      "id": "clean-text-survives",
+      "text": "model gpt-5.5 responded in 1234ms",
+      "mustContain": ["model gpt-5.5 responded in 1234ms"],
+      "mustNotContain": []
+    }
+  ],
+  "scalarPayloadCases": [
+    {
+      "id": "secret-key-variant-token",
+      "payload": { "apiToken": "value-abc123", "modelId": "gpt-5.5" },
+      "mustNotContain": ["value-abc123"],
+      "mustContain": ["gpt-5.5"]
+    },
+    {
+      "id": "secret-key-uppercase",
+      "payload": { "PASSWORD": "hunter2secret" },
+      "mustNotContain": ["hunter2secret"]
+    },
+    {
+      "id": "secret-key-underscore",
+      "payload": { "my_secret_key": "underscore-secret-value" },
+      "mustNotContain": ["underscore-secret-value"]
+    },
+    {
+      "id": "path-value-in-payload",
+      "payload": { "path": "/home/qzq/assets/suite.webp", "count": 3 },
+      "mustNotContain": ["/home/qzq"],
+      "mustContain": ["3"]
+    },
+    {
+      "id": "bearer-in-payload-value",
+      "payload": { "note": "Bearer native-secret-99887766" },
+      "mustNotContain": ["native-secret-99887766"]
+    }
+  ],
+  "nestedPayloadCases": [
+    {
+      "id": "deep-nesting-truncated",
+      "payload": { "outer": { "inner": { "deep": { "deeper": { "apiKey": "nested-secret-445566" } } } } },
+      "mustNotContain": ["nested-secret-445566"]
+    },
+    {
+      "id": "array-secret-value",
+      "payload": { "items": ["sk-arraykey12345678", "ok-item"] },
+      "mustNotContain": ["sk-arraykey12345678"],
+      "mustContain": ["ok-item"]
+    },
+    {
+      "id": "nested-object-secret-key",
+      "payload": { "wrapper": { "token": "nested-token-778899" } },
+      "mustNotContain": ["nested-token-778899"]
+    }
+  ]
+}

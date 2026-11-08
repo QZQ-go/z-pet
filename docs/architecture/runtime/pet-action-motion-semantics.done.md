@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-05
-> 更新触发：`src/runtime/pet-motion-contract.ts` 中的 motion contract 变化、`src/runtime/pet-action-template-builtin.ts` / `src/runtime/pet-action-template-registry.ts` 中的 V1 动作模板变化、`src/runtime/pet-applied-actions.ts` 的 runtime label 投影变化、`src/suite/pet-action-editor-model.ts` / `src/console/app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化
+> 最后更新：2026-10-17
+> 更新触发：`src/runtime/pet-motion-contract.ts` 中的 motion contract 变化、`src/runtime/pet-action-template-builtin.ts` / `src/runtime/pet-action-template-registry.ts` 中的 V1 动作模板变化、`src/runtime/pet-applied-actions.ts` 的 runtime label 投影变化、`src/suite/pet-action-editor-model.ts` / `src/console/app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化；内置模板收敛、默认候选或退休 ID 失效边界变化
 
 ## 职责
 
@@ -236,22 +236,20 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 | Technical action ID | Chinese label | Human-readable English name | Motion preset tokens | Motion Chinese labels | Meaning note |
 | --- | --- | --- | --- | --- | --- |
 | `soft-breath` | 轻呼吸 | soft breath | `translate-y-bob`, `micro-tilt` | 上下轻晃，细小歪头 | 低存在感呼吸感，当前绑定 `idle`，运行时别名是 `静息` |
-| `slow-blink` | 慢眨眼 | slow blink | `soft-opacity-breath`, `freeze-then-release` | 呼吸明暗，停顿后释放 | 安静放松的眨眼节奏，当前绑定 `feedback-shy` |
+| `slow-blink` | 慢眨眼 | slow blink | `soft-opacity-breath`, `freeze-then-release` | 呼吸明暗，停顿后释放 | 安静放松的 authoring 候选，当前未注册到 runtime 模板库，也没有动作组默认绑定 |
 | `sleepy-float` | 昏昏漂浮 | sleepy float | `translate-y-bob`, `soft-opacity-breath` | 上下轻晃，呼吸明暗 | 半睡半醒的漂浮感，当前绑定 `rest-popsicle` |
 | `happy-sway` | 快乐摇摆 | happy sway | `peek-hide-reveal`, `micro-tilt` | 探头显隐，细小歪头 | 明确 loop，左右往返摇摆；`feedback-head-pat` 的默认模板 |
-| `peek-out` | 探头显现 | peek out | `peek-hide-reveal`, `micro-tilt` | 探头显隐，细小歪头 | 明确 once，从侧面探出后回到中心；保持旧非摸头槽位的单次轨迹，也作为 `rest-looking` 默认模板 |
-| `double-take` | 嘿！ | double take | `alert-pop`, `freeze-then-release` | 警觉弹起，停顿后释放 | 快速回看和受惊感，当前绑定 `feedback-phone-call` |
-| `expression-pop` | 强调弹出 | accent expression pop | `alert-pop`, `scale-pulse` | 警觉弹起，轻微缩放 | 醒神和表情强调的代表组合，当前绑定 `expression`，也复用到 `rest-tiptoe` |
-| `expression-singing-pop` | 轻快歪头弹出 | bright tilt expression pop | `scale-pulse`, `micro-tilt` | 轻微缩放，细小歪头 | 轻快或得意的单次表达，当前绑定 `expression-singing` |
-| `expression-crying-pop` | 停顿歪头弹出 | pause tilt expression pop | `freeze-then-release`, `micro-tilt` | 停顿后释放，细小歪头 | 难过、困倦或疑惑的单次表达，当前绑定 `expression-crying` |
-| `expression-angry-pop` | 强力回弹歪头 | strong rebound tilt | `alert-pop`, `micro-tilt` | 警觉弹起，细小歪头 | 明确回应或强烈反应的代表组合，当前绑定 `expression-angry`，也复用到 `working`、`rest-phone` 和 `feedback-shy` |
+| `expression-pop` | 弹起回落 | pop and settle | `alert-pop`, `scale-pulse` | 警觉弹起，轻微缩放 | 通用单次弹起回落，当前绑定 `expression`、`expression-happy`、`rest-tiptoe`、`feedback-phone-call`，并作为 `feedback-head-pat` 的共享单次候选 |
+| `expression-singing-pop` | 探头显现 | peek out | `scale-pulse`, `micro-tilt` | 轻微缩放，细小歪头 | 保留轻快歪头弹出的丰富动效并统一为探头显现；当前绑定 `expression-singing`、`expression-smug`，也作为 `rest-looking` 默认模板 |
+| `expression-angry-pop` | 强力回弹 | strong rebound | `alert-pop`, `micro-tilt` | 警觉弹起，细小歪头 | 明确回应或强烈反应的代表组合，当前绑定 `expression-angry`，也复用到 `working`、`rest-phone` 和 `feedback-shy` |
 | `smug-tilt` | 轻轻歪头 | gentle tilt | `micro-tilt`, `scale-pulse` | 细小歪头，轻微缩放 | 轻柔、俏皮的反馈，当前暂借 `feedback-shy` 素材 |
-| `notice-pop` | 注意到你 | notice pop | `alert-pop`, `translate-y-bob` | 警觉弹起，上下轻晃 | 短促注意到用户的反馈，当前绑定 `feedback-head-pat` |
-| `notice-loop` | 轻快回应 | bright response | `alert-pop`, `translate-y-bob` | 警觉弹起，上下轻晃 | 明确 loop，保留旧摸头槽位的持续回应轨迹 |
+| `notice-loop` | 轻快回应 | bright response | `alert-pop`, `translate-y-bob` | 警觉弹起，上下轻晃 | 独立的 loop 模板，保留摸头槽位的持续回应轨迹；单次回应使用共享的 `expression-pop` |
 | `shy-hide` | 害羞躲闪 | shy hide | `peek-hide-reveal`, `soft-opacity-breath` | 探头显隐，呼吸明暗 | 被看见后轻轻缩回去，当前绑定 `feedback-shy` |
 | `tiny-wave` | 小小挥手 | tiny wave | `scale-pulse`, `micro-tilt` | 轻微缩放，细小歪头 | 小幅友好挥手，当前绑定 `feedback-phone-call` |
 | `thinking-tilt` | 思考歪头 | thinking tilt | `micro-tilt`, `soft-opacity-breath` | 细小歪头，呼吸明暗 | 工作边上的轻微思考感，当前绑定 `feedback-thinking` |
 | `loading-sway` | 加载摇摆 | loading sway | `translate-y-bob`, `soft-opacity-breath` | 上下轻晃，呼吸明暗 | 低优先级等待中的小动作，当前绑定 `idle` |
+
+当前表情默认模板为：`expression-crying → smug-tilt`（大哭使用轻轻歪头）、`expression-sleepy → sleepy-float`（困倦使用昏昏漂浮）、`expression-confused → smug-tilt`（疑惑使用轻轻歪头）。已退役的 `expression-crying-pop` 只作为旧配置中的不可用显式引用保留，不建立 alias、自动替换或兼容副本。
 
 ## 命名与引用规则
 
@@ -332,20 +330,23 @@ runtime 将该选择标记为不可用，不静默改用另一模板。
 
 2026-10-05 起，模板的 `motion.playbackType` 决定所有可用目标槽位的播放方式。
 runtime 不再把 `manual + feedback-head-pat + once` 隐式变为 loop。
-`happy-sway` 与 `peek-out` 分别代表左右循环摇摆和单次探头，`notice-loop`
-与 `notice-pop` 分别代表持续与单次回应；preset 的 loop / once 轨迹仍保持各自
+`happy-sway` 与 `expression-singing-pop` 分别代表左右循环摇摆和单次探头，`notice-loop`
+代表持续回应，`expression-pop` 代表共享的单次弹起回落；preset 的 loop / once 轨迹仍保持各自
 现有实现。同一模板跨槽位、复制后、在模板页 / 蓝图 / runtime 中沿用同一轨迹。
 默认 head-pat 的无显式选择轮换仅使用循环候选；显式选择可使用单次模板。
 preview override 只服务受控预览请求，不替代模板保存事实。预置各层周期与
 uniform 周期分开展示，once 完成时间从 lifecycle resolver 推导。
 
 旧套组与包的 `actionTemplatePlaybackVersion` 缺失时，由读取迁移边界一次性
-物化旧 head-pat 的实际效果：默认 / `peek-out` 引用转为 `happy-sway`，
-`notice-pop` 转为 `notice-loop`，其他有效 once 模板生成保留原 preset、周期
-和策略的套组级循环副本，并仅替换该 head-pat 动作组的引用。非 head-pat 的
-原引用保持 once。迁移后版本为 2，随复制与包往返保留；新配置不再重复迁移。
-V2 动作组优先，旧字段由更新后的 canonical 重新投影；素材、触发和停留不变。
-实施与回归见 [ZP-2026-0107](../../tasks/done/ZP-2026-0107-explicit-action-template-playback.md)。
+物化旧 head-pat 的实际效果：默认 / 历史 `peek-out` 引用转为 `happy-sway`，
+其他仍可查询到的 once 模板生成保留原 preset、周期和策略的套组级循环副本，并仅替换
+该 head-pat 动作组的引用。已退役的 `double-take` / `notice-pop` 不在当前 registry
+中，迁移保留其显式 ID 作为不可用引用，不建立 alias、静默替换或专用循环副本；非
+head-pat 的原引用保持 once。迁移后版本为 2，随复制与包往返保留；新配置不再重复迁移。
+V2 动作组优先，旧字段由更新后的 canonical 重新投影；失效模板不会删除动作组，素材、
+触发、停留和回落配置保持不变，用户可在编辑器中重新选择有效模板。
+实施与历史回归见 [ZP-2026-0107](../../tasks/done/ZP-2026-0107-explicit-action-template-playback.md)；其中
+`notice-pop` 的专用迁移规则仅代表历史版本，已由 ZP-2026-0123 的失效显式引用边界取代。
 
 当前套组或蓝图指定的目标动作组身份在浏览模板时保留，跨槽位适配沿用该组的
 槽位、素材池和停留上下文。无目标时使用模板基础槽位的第一组，模板库使用

@@ -2,7 +2,7 @@ import { strToU8 } from "fflate";
 import { createStoredAiSettingsState } from "../ai/ai-settings-persistence";
 import { createMemoryAiSettingsStore, type AiSettingsStore, type AiModelSelection } from "../ai/ai-settings-store";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
-import { deleteAppDataAsset, loadAppDataAssetStoreIndex, type AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
+import { collectAppDataAssetReferenceCounts, deleteAppDataAsset, loadAppDataAssetStoreIndex, type AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import { buildInstalledUserAssetRegistry } from "../asset-store/pet-installed-asset-store";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
@@ -27,6 +27,11 @@ export interface BackupPreview {
   hasCredentials: boolean;
 }
 
+export interface BackupPreferencesSnapshot {
+  preferences: PetPreferences;
+  revision: number;
+}
+
 /**
  * ZP-2026-0067 Wave 4：备份的 preferences 读写端口。
  * 读取走 repository snapshot；导入提交与补偿回滚走 CAS 整库替换
@@ -34,10 +39,17 @@ export interface BackupPreview {
  * `getRevision` 绑定导入提交结果，外部提交后不覆盖并报告部分恢复。
  */
 export interface BackupPreferencesPort {
-  getSnapshot(): PetPreferences | null;
+  /**
+   * 原子读取已发布 snapshot 与其 revision（ZP-2026-0151 R4）：候选 preferences
+   * 和提交时的 expectedRevision 必须来自同一次读取，否则旧候选会覆盖并发提交。
+   */
+  readSnapshot(): BackupPreferencesSnapshot | null;
   getRevision(): number | null;
-  replacePreferences(next: PetPreferences, options?: { operationId?: string }): Promise<PetPreferencesSubmitOutcome>;
-  reload(): Promise<PetPreferences>;
+  replacePreferences(
+    next: PetPreferences,
+    options: { operationId?: string; expectedRevision: number },
+  ): Promise<PetPreferencesSubmitOutcome>;
+  reload(): Promise<void>;
 }
 interface CredentialSource { id: string; credentialRef: string; providerId: string; legacyProviderId?: string }
 interface CredentialMapping { id: string; credentialRef: string }
@@ -45,6 +57,11 @@ export interface BackupCredentials {
   seal(password: string, context: string, connections: CredentialSource[]): Promise<string>;
   restore(envelope: string, password: string, context: string, mappings: CredentialMapping[]): Promise<string>;
   finish(transactionId: string, rollback: boolean): Promise<void>;
+}
+export interface BackupMemoryStore {
+  read(input: { suiteId: string }): Promise<{ content: string; initialized: boolean }>;
+  /** Persist unpublished memory under the existing imports transaction before preferences CAS. */
+  stage(transactionId: string, entries: { suiteId: string; content: string }[]): Promise<void>;
 }
 export interface BackupService {
   credentialsSupported: boolean;
@@ -58,6 +75,7 @@ export interface BackupServiceOptions {
   aiSettingsStore: AiSettingsStore;
   assetDriver: AppDataAssetStoreDriver & PetSuitePackageExportDriver;
   credentials?: BackupCredentials;
+  memory?: BackupMemoryStore;
   open(): Promise<Uint8Array | null>;
   save(bytes: Uint8Array): Promise<"saved" | "cancelled">;
   installedAssetRegistry?: InstalledAssetRegistry;
@@ -77,16 +95,34 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
     } finally { busy = false; }
   }
   function preferences(): PetPreferences {
-    const snapshot = preferencesPortOption.getSnapshot();
+    const snapshot = preferencesPortOption.readSnapshot();
     if (!snapshot) throw new BackupError("偏好设置尚未就绪，请稍后重试。");
-    return snapshot;
+    return snapshot.preferences;
+  }
+  async function memorySnapshots(snapshot: PetPreferences): Promise<Map<string, string>> {
+    const result = new Map<string, string>();
+    for (const suite of snapshot.suiteLibrary.suites) {
+      if (!options.memory) {
+        if (suite.aiPersona && "memorySummary" in suite.aiPersona) {
+          throw new BackupError("当前环境无法读取私人记忆，请在桌面应用中完成备份。");
+        }
+        continue;
+      }
+      try {
+        const memory = await options.memory.read({ suiteId: suite.id });
+        if (memory.initialized) result.set(suite.id, memory.content);
+      } catch { throw new BackupError("有桌宠的私人记忆无法读取，备份未完成。请重试恢复记忆存储后再导出。"); }
+    }
+    return result;
   }
   return {
     credentialsSupported: Boolean(credentials),
     async getSummary() {
       return exclusive(async () => {
         await aiStore.refresh?.();
-        return { suiteCount: getBackupSuites(preferences()).length, connectionCount: aiStore.getConfigurations().length };
+        const snapshot = preferences();
+        const memories = await memorySnapshots(snapshot);
+        return { suiteCount: getBackupSuites(snapshot, new Set(memories.keys())).length, connectionCount: aiStore.getConfigurations().length };
       });
     },
     exportBackup({ includeCredentials, password = "" }) {
@@ -98,7 +134,8 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         const snapshot = preferences();
         const originalConnections = aiStore.getConfigurations();
         const ai = exportBackupAiSettings(aiStore);
-        const suites = getBackupSuites(snapshot);
+        const memories = await memorySnapshots(snapshot);
+        const suites = getBackupSuites(snapshot, new Set(memories.keys()));
         if (suites.length > BACKUP_MAX_OBJECTS) throw new BackupError("套组超过备份支持的 100 个上限。");
         const files: Record<string, Uint8Array> = {};
         const suiteEntries: BackupManifest["suites"] = [];
@@ -115,10 +152,14 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         }
         const activeSuiteIndex = suites.findIndex((suite) => suite.id === snapshot.suiteLibrary.activeSuiteId);
         const manifest: BackupManifest = {
-          format: "zpet-backup", version: 2, createdAt: new Date().toISOString(), suites: suiteEntries,
+          format: "zpet-backup", version: 3, createdAt: new Date().toISOString(), suites: suiteEntries,
           activeSuite: activeSuiteIndex < 0 ? null : activeSuiteIndex,
           preferences: { petScale: snapshot.petScale, performancePowerMode: snapshot.performancePowerMode },
           ai, credentials: includeCredentials ? "encrypted" : "none",
+          privateMemory: { version: 1, entries: await Promise.all(suites.flatMap((suite, suiteIndex) => {
+            const content = memories.get(suite.id);
+            return content === undefined ? [] : [hashBackupBytes(strToU8(content)).then((sha256) => ({ suiteIndex, content, sha256 }))];
+          })) },
         };
         files["manifest.json"] = strToU8(JSON.stringify(manifest));
         const envelope = includeCredentials ? await credentials!.seal(password, await backupContext(files),
@@ -134,7 +175,8 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         const bytes = await options.open();
         if (!bytes) return null;
         const parsed = await readBackupArchive(bytes);
-        const skippedSuites = await findBundledDefaultSuites(parsed.bundles);
+        const skippedSuites = await findBundledDefaultSuites(parsed.bundles,
+          new Set(parsed.manifest.privateMemory?.entries.map((entry) => entry.suiteIndex)));
         const preview: BackupPreview = { suiteCount: parsed.bundles.length - skippedSuites.size,
           connectionCount: parsed.manifest.ai.connections.length, hasCredentials: Boolean(parsed.envelope) };
         opened.set(preview, { parsed, skippedSuites });
@@ -148,6 +190,8 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         const { parsed: backup, skippedSuites } = openedBackup;
         if (backup.envelope && !credentials) throw new BackupError("请在桌面应用中导入包含 AI 凭据的备份。");
         if (!aiStore.replaceState) throw new BackupError("当前环境不支持备份恢复。");
+        const memories = backup.manifest.privateMemory?.entries ?? [];
+        if (memories.length && !options.memory) throw new BackupError("含私人记忆的备份请在桌面应用中导入。");
         const restoreId = `backup-${crypto.randomUUID()}`;
         const sourceAi = backup.manifest.ai;
         const idMap = new Map(sourceAi.connections.map((connection, index) => [connection.id, `${restoreId}-${index}`]));
@@ -159,6 +203,7 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         let previousAi: ReturnType<typeof createStoredAiSettingsState> | undefined;
         let writtenAi: ReturnType<typeof createStoredAiSettingsState> | undefined;
         let preferencesWritten = false;
+        let preferencesOutcomeUnknown = false;
         let committedRevision: number | null = null;
         let previousPreferences: PetPreferences | undefined;
         const packageIds = new Set<string>();
@@ -170,21 +215,21 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         const journal = async (action: () => Promise<void>): Promise<void> => {
           try { await action(); } catch { /* journal 尽力而为 */ }
         };
-        await journal(() => beginImportTransaction({
+        const begin = () => beginImportTransaction({
           transactionId: restoreId,
           operationId: journalOperationId,
           kind: "backup-restore",
           // packageIds 在资产安装循环中才确定；journal 意图先于资产落盘，
           // 清单以 mark_assets_installed 的 assetIds 为准。
           packageIds: [],
-        }));
+        });
+        // Memory restoration relies on this journal for crash recovery; it cannot be best effort.
+        if (memories.length) await begin(); else await journal(begin);
         try {
           // Authenticate before installing any assets or publishing connections.
           if (backup.envelope) credentialTransaction = await credentials!.restore(backup.envelope, password, backup.context,
             sourceAi.connections.map((connection) => ({ id: connection.id, credentialRef: `ai-connection:${idMap.get(connection.id)!}` })));
-          const stagedPreferences = preferences();
-          previousPreferences = stagedPreferences;
-          for (const [index, bundle] of backup.bundles.entries()) {
+          const stagedPreferences = preferences();          for (const [index, bundle] of backup.bundles.entries()) {
             if (skippedSuites.has(index)) continue;
             const packageId = `${restoreId}-${index}`;
             packageIds.add(packageId);
@@ -206,7 +251,14 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           await aiStore.refresh?.();
           previousAi = createStoredAiSettingsState(aiStore);
           // Asset installation can take a while: re-read the canonical state before merging.
-          const latest = await preferencesPortOption.reload();
+          // 候选与 expectedRevision 必须同源（ZP-2026-0151 R4）：先追平外部 revision，
+          // 再用一次原子读取拿到「快照 + 它对应的 revision」。
+          await preferencesPortOption.reload();
+          const base = preferencesPortOption.readSnapshot();
+          if (!base) throw new BackupError("偏好设置尚未就绪，请稍后重试。");
+          const latest = base.preferences;
+          // 补偿前像必须是候选所基于的那份快照；更早的 staged 状态不能作为回退目标。
+          previousPreferences = latest;
           const assetIndex = await loadAppDataAssetStoreIndex(driver);
           const registry = buildInstalledUserAssetRegistry(assetIndex);
           const installedAssetIds = [...new Set(
@@ -227,35 +279,73 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
             ...(pristine ? { ...backup.manifest.preferences,
               localAppState: { ...latest.localAppState, petScale: backup.manifest.preferences.petScale } } : {}),
           });
+          if (memories.length) await options.memory!.stage(restoreId, memories.map((entry) => ({
+            suiteId: `${restoreId}-suite-${entry.suiteIndex}`, content: entry.content,
+          })));
           await aiStore.replaceState(writtenAi, previousAi);
           // CAS commit: a concurrent change during import fails instead of overwriting.
-          const outcome = await preferencesPortOption.replacePreferences(nextPreferences, { operationId: journalOperationId });
+          // expectedRevision 绑定候选读取时的 revision（ZP-2026-0151 R4）。
+          const outcome = await preferencesPortOption.replacePreferences(nextPreferences, {
+            operationId: journalOperationId,
+            expectedRevision: base.revision,
+          });
+          if (outcome.status === "commit-outcome-unknown") {
+            preferencesOutcomeUnknown = true;
+            opened.delete(preview);
+            throw new BackupError("偏好设置提交结果未知。");
+          }
           if (outcome.status !== "committed" && outcome.status !== "unchanged") {
             throw new BackupError(outcome.status === "conflict"
               ? "配置在导入期间发生变化，请重新导入。"
               : "偏好设置保存失败，请检查存储空间后重试。");
           }
-          preferencesWritten = true;
-          committedRevision = preferencesPortOption.getRevision();
-          await journal(() => markImportPreferencesCommitted(restoreId));
+          if (memories.length && outcome.status === "unchanged") {
+            // Fresh restore identities must be published by this commit. An
+            // unchanged result cannot prove that staged private data has an owner.
+            throw new BackupError("私人记忆所属桌宠未能提交，本次恢复已撤回，请重新导入。");
+          }
+          if (outcome.status === "committed") {
+            preferencesWritten = true;
+            committedRevision = outcome.committedRevision;
+            await journal(() => markImportPreferencesCommitted(restoreId));
+          }
           if (credentialTransaction) await credentials!.finish(credentialTransaction, false);
           credentialTransaction = undefined;
           if (options.installedAssetRegistry) Object.assign(options.installedAssetRegistry, registry);
           opened.delete(preview);
-          await journal(() => finishImportTransaction(restoreId));
+          // The host reconciles private memory ownership before removing the journal.
+          if (memories.length) await finishImportTransaction(restoreId);
+          else await journal(() => finishImportTransaction(restoreId));
         } catch (error) {
           let rollbackFailed = false;
           let canDeleteAssets = true;
-          if (preferencesWritten) {
+          // After publication private memory can already have a newer user edit
+          // without advancing preferences revision. Preserve its suite and all
+          // matching data on any finalization failure; startup reconciliation
+          // finishes the journal. A preference-only CAS cannot authorize removal.
+          const preservePublishedMemory = preferencesWritten && memories.length > 0;
+          if (preservePublishedMemory) {
+            rollbackFailed = true;
+            canDeleteAssets = false;
+          }
+          if (preferencesOutcomeUnknown) {
+            // The preferences write may already be canonical. Preserve its matching
+            // AI state, credentials and assets, leaving the operation journal for
+            // startup receipt reconciliation.
+            rollbackFailed = true;
+            canDeleteAssets = false;
+          }
+          if (preferencesWritten && !preservePublishedMemory) {
             // 补偿回滚绑定导入提交产生的 revision：外部提交后不覆盖其更改，
             // 保留资产并报告部分恢复。
             try {
-              if (preferencesPortOption.getRevision() !== committedRevision) {
+              if (committedRevision === null || preferencesPortOption.getRevision() !== committedRevision) {
                 rollbackFailed = true;
                 canDeleteAssets = false;
               } else {
                 const rollback = await preferencesPortOption.replacePreferences(
                   previousPreferences ?? createDefaultPetPreferences(),
+                  { expectedRevision: committedRevision },
                 );
                 if (rollback.status !== "committed" && rollback.status !== "unchanged") {
                   rollbackFailed = true;
@@ -264,7 +354,7 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
               }
             } catch { rollbackFailed = true; canDeleteAssets = false; }
           }
-          if (previousAi && writtenAi) {
+          if (!preferencesOutcomeUnknown && !preservePublishedMemory && previousAi && writtenAi) {
             try {
               await aiStore.refresh?.();
               if (JSON.stringify(createStoredAiSettingsState(aiStore)) === JSON.stringify(writtenAi)) {
@@ -273,20 +363,43 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
             } catch { rollbackFailed = true; }
           }
           if (credentialTransaction) {
-            try { await credentials!.finish(credentialTransaction, true); } catch { rollbackFailed = true; }
+            try {
+              if (preferencesOutcomeUnknown || preservePublishedMemory) {
+                await credentials!.finish(credentialTransaction, false);
+                credentialTransaction = undefined;
+              } else {
+                await credentials!.finish(credentialTransaction, true);
+              }
+            } catch { rollbackFailed = true; }
           }
           try {
             if (canDeleteAssets && packageIds.size) {
+              // Cleanup is authorized only by a fresh canonical snapshot proving
+              // that none of this restore's package assets is referenced.
+              await preferencesPortOption.reload();
+              const current = preferencesPortOption.readSnapshot();
+              if (!current) throw new Error("preferences snapshot unavailable");
               const index = await loadAppDataAssetStoreIndex(driver);
-              for (const asset of index.assets.filter((asset) => asset.packageId && packageIds.has(asset.packageId))) {
+              const references = collectAppDataAssetReferenceCounts(current.preferences.suiteLibrary, index);
+              const ownedAssets = index.assets.filter((asset) => asset.packageId && packageIds.has(asset.packageId));
+              if (ownedAssets.some((asset) => (references.byAssetId[asset.assetId] ?? 1) > 0)) {
+                throw new Error("restore assets are still referenced");
+              }
+              for (const asset of ownedAssets) {
                 await deleteAppDataAsset(driver, asset.assetId);
               }
             }
           } catch { rollbackFailed = true; }
           // 补偿完全成功时闭环 journal；部分恢复保留事务，由启动
           // reconciliation 以 operationId 回执或引用检查收尾。
-          if (!rollbackFailed) await journal(() => finishImportTransaction(restoreId));
-          if (rollbackFailed) throw new BackupError("导入失败，部分新增数据未能清理。请重新打开应用检查配置后再试。");
+          if (!rollbackFailed) {
+            try { await finishImportTransaction(restoreId, true); } catch { rollbackFailed = true; }
+          }
+          if (rollbackFailed) {
+            throw new BackupError(preferencesOutcomeUnknown
+              ? "偏好设置提交结果未知，本次导入数据已保留；请重新打开应用检查配置。"
+              : "导入失败，部分新增数据未能清理。请重新打开应用检查配置后再试。");
+          }
           if (error instanceof BackupError) throw error;
           if (backup.envelope && !credentialTransaction && !packageIds.size) throw new BackupError("无法解锁 AI 凭据，请检查备份密码，或确认文件没有损坏。");
           throw new BackupError("备份导入失败，更改已撤回。请检查存储空间后重试。");
@@ -324,6 +437,10 @@ export function createDefaultBackupService(options: {
       seal: (password, context, connections) => nativeInvoke("backup_seal_credentials", { password, context, connections }),
       restore: (envelope, password, context, mappings) => nativeInvoke("backup_restore_credentials", { envelope, password, context, mappings }),
       finish: (transactionId, rollback) => nativeInvoke("backup_finish_credentials", { transactionId, rollback }),
+    } : undefined,
+    memory: native ? {
+      read: (input) => nativeInvoke("assistant_memory_read", input),
+      stage: (transactionId, entries) => nativeInvoke("assistant_memory_restore_stage", { transactionId, entries }),
     } : undefined,
     async open() {
       if (!native) return openBrowserBackup();
@@ -382,6 +499,8 @@ function createUnavailableAiSettingsStore(): AiSettingsStore {
     getActiveConfigurationId: unavailable,
     getTitleTaskModel: unavailable,
     setTitleTaskModel: unavailable,
+    getImageUnderstandingModel: unavailable,
+    setImageUnderstandingModel: unavailable,
     saveConfiguration: unavailable,
     activateConfiguration: unavailable,
     deactivateConfiguration: unavailable,

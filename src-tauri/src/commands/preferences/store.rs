@@ -6,6 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use crate::commands::diagnostics;
+
 /// ZP-2026-0067：preferences canonical store 核心（Wave 1）。
 ///
 /// 语义与 TS 侧 `pet-preferences-repository-engine.ts` 保持同一基线：
@@ -195,9 +197,28 @@ enum CanonicalReadError {
     Io,
 }
 
+/// imports 事务 reconciliation 用的三态证据（ZP-2026-0151 N2）。
+/// `Confirmed` / `Absent` 只在 canonical 可读（或确认磁盘上没有任何恢复
+/// 材料）时给出；canonical 损坏、I/O 失败、schema 不支持，或缺失但仍留有
+/// last-good 时返回 `Unknown`。调用方不得把 `Unknown` 当作否定结论授权
+/// 清理：last-good 恢复后引用与回执都可能重新成立。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CanonicalEvidence {
+    Confirmed,
+    Absent,
+    Unknown,
+}
+
+/// 套组移除观察者（ZP-2026-0155 / 0154-A 切片）：在 canonical 替换之前对比
+/// 旧 / 新完整套组集合，为被移除且已有助理空间的套组保全身份。返回 Err 表示
+/// 保全失败，提交必须以可重试失败中止，不能丢掉已有空间身份。
+pub(crate) type SuiteRemovalPreserver =
+    std::sync::Arc<dyn Fn(&Value, &Value) -> Result<(), String> + Send + Sync>;
+
 pub(crate) struct PreferencesStore {
     state_dir: PathBuf,
     limits: PreferencesLimits,
+    suite_removal_preserver: Option<SuiteRemovalPreserver>,
 }
 
 fn now_rfc3339() -> String {
@@ -273,6 +294,7 @@ impl PreferencesStore {
         Self {
             state_dir: app_data_root.join(STATE_DIRECTORY),
             limits: PreferencesLimits::default(),
+            suite_removal_preserver: None,
         }
     }
 
@@ -280,6 +302,12 @@ impl PreferencesStore {
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn with_limits(mut self, limits: PreferencesLimits) -> Self {
         self.limits = limits;
+        self
+    }
+
+    /// ZP-2026-0155：注入套组移除身份保全协调器（删除依赖的 0154-A 切片）。
+    pub(crate) fn with_suite_removal_preserver(mut self, preserver: SuiteRemovalPreserver) -> Self {
+        self.suite_removal_preserver = Some(preserver);
         self
     }
 
@@ -396,24 +424,64 @@ impl PreferencesStore {
     }
 
     /// imports 事务 reconciliation 用：canonical envelope 是否已含该 operationId
-    /// 的成功回执（metadata 是否已落盘的证据）。canonical 未建立或损坏视为未提交。
-    pub(crate) fn has_committed_operation(&self, operation_id: &str) -> bool {
+    /// 的成功回执（metadata 是否已落盘的证据）。canonical 未建立、损坏或不支持
+    /// 时无法确认：缺失但仍有恢复材料或读取失败返回 `Unknown`，不得解释为未提交。
+    pub(crate) fn has_committed_operation(&self, operation_id: &str) -> CanonicalEvidence {
+        self.committed_operation_evidence(operation_id).0
+    }
+
+    /// 管理通道恢复用（ZP-2026-0155）：除三态证据外，Confirmed 时附带原提交
+    /// 的 canonical revision，供崩溃后从提交证据恢复回执。
+    pub(crate) fn committed_operation_evidence(
+        &self,
+        operation_id: &str,
+    ) -> (CanonicalEvidence, Option<u64>) {
         match self.read_canonical() {
-            Ok(Some((envelope, _))) => envelope
-                .receipts
-                .iter()
-                .any(|receipt| receipt.operation_id == operation_id),
-            _ => false,
+            Ok(Some((envelope, _))) => {
+                match envelope
+                    .receipts
+                    .iter()
+                    .rev()
+                    .find(|receipt| receipt.operation_id == operation_id)
+                {
+                    Some(receipt) => (
+                        CanonicalEvidence::Confirmed,
+                        Some(receipt.committed_revision),
+                    ),
+                    None => (CanonicalEvidence::Absent, None),
+                }
+            }
+            // canonical 未建立：当前没有回执；但 last-good 仍在时，过去的有效
+            // 状态可能已含回执并可经恢复通道取回，按未知处理。
+            Ok(None) if self.last_good_exists() => (CanonicalEvidence::Unknown, None),
+            Ok(None) => (CanonicalEvidence::Absent, None),
+            Err(_) => (CanonicalEvidence::Unknown, None),
         }
     }
 
     /// imports 事务 reconciliation 用：canonical preferences 中出现的 user asset ID
-    /// 集合（引用检查的近似下界，正文 JSON 包含即视为被引用）。
-    pub(crate) fn canonical_references_asset(&self, asset_id: &str) -> bool {
+    /// 集合（引用检查的近似下界，正文 JSON 包含即视为被引用）。canonical 未建立、
+    /// 损坏或不支持时无法确认；缺失但仍有恢复材料或读取失败返回 `Unknown`，
+    /// 不得解释为无引用。
+    pub(crate) fn canonical_references_asset(&self, asset_id: &str) -> CanonicalEvidence {
         match self.read_canonical() {
-            Ok(Some((_, raw))) => raw.contains(asset_id),
-            _ => false,
+            Ok(Some((_, raw))) => {
+                if raw.contains(asset_id) {
+                    CanonicalEvidence::Confirmed
+                } else {
+                    CanonicalEvidence::Absent
+                }
+            }
+            Ok(None) if self.last_good_exists() => CanonicalEvidence::Unknown,
+            Ok(None) => CanonicalEvidence::Absent,
+            Err(_) => CanonicalEvidence::Unknown,
         }
+    }
+
+    /// 恢复材料（last-good 备份文件）是否仍在磁盘上。以文件存在性判断：
+    /// 内容损坏的 last-good 同样意味着存在历史有效状态，不能当作不存在。
+    fn last_good_exists(&self) -> bool {
+        fs::symlink_metadata(self.last_good_path()).is_ok()
     }
 
     fn read_revision_watermark_file(&self) -> Option<u64> {
@@ -462,6 +530,7 @@ impl PreferencesStore {
             Ok(guard) => guard,
             Err(_) => return CommitOutcome::StorageFailure,
         };
+        let _lifecycle_guard = crate::commands::suite_lifecycle::write_guard();
 
         if let Err(reason) = self.validate_commit_request(request) {
             return CommitOutcome::InvalidRequest(reason);
@@ -505,6 +574,20 @@ impl PreferencesStore {
             return CommitOutcome::RevisionConflict {
                 current_revision: envelope.revision,
             };
+        }
+
+        // ZP-2026-0155（0154-A 切片）：CAS 通过之后、canonical 替换之前保全
+        // 被移除套组的助理空间身份。保全失败按可重试存储失败中止提交，
+        // 不丢掉已有空间身份；无差异提交不做任何额外 I/O。
+        if let Some(preserver) = &self.suite_removal_preserver {
+            if let Err(error) = preserver(&envelope.preferences, request.next_preferences) {
+                diagnostics::append_native_diagnostic_event(
+                    "native-preferences-command",
+                    "warn",
+                    &format!("suite removal preservation failed: {error}"),
+                );
+                return CommitOutcome::StorageFailure;
+            }
         }
 
         let next_revision = envelope.revision + 1;
@@ -743,6 +826,7 @@ impl PreferencesStore {
             Ok(guard) => guard,
             Err(_) => return InitializeDefaultOutcome::StorageFailure,
         };
+        let _lifecycle_guard = crate::commands::suite_lifecycle::write_guard();
 
         if !request.install_preferences.is_object() {
             return InitializeDefaultOutcome::StorageFailure;
@@ -872,6 +956,7 @@ impl PreferencesStore {
             Ok(guard) => guard,
             Err(_) => return LoadStatus::StorageFailure,
         };
+        let _lifecycle_guard = crate::commands::suite_lifecycle::write_guard();
 
         let canonical_path = self.canonical_path();
 

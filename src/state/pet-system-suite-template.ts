@@ -33,11 +33,22 @@ export function createDefaultSystemSuiteAppearanceRefs(): SuiteAppearanceRefs {
 export function createDefaultSystemSuiteActionGroups(
   options: Parameters<typeof createDefaultPetActionEditorSuiteActionGroups>[0],
 ): PetActionEditorSuiteActionGroupInput[] {
+	const defaultFreeActivityDisplay: Record<string, { name: string; description: string }> = {
+		"rest-phone": { name: "玩手机", description: "小 Z 闲下来时看看手机。" },
+		"rest-tiptoe": { name: "踮脚张望", description: "小 Z 踮起脚四处张望。" },
+		"rest-popsicle": { name: "吃冰棍", description: "小 Z 坐下来吃一支冰棍。" },
+	};
+
   return createDefaultPetActionEditorSuiteActionGroups(options).map((group) => (
     isBuiltInActionEditorActionGroupId(group.id)
       ? {
           ...group,
-          assetRef: { type: 'system', assetId: DEFAULT_SYSTEM_ASSET_IDS[group.visualSlot] },
+          ...(defaultFreeActivityDisplay[group.id] ?? {}),
+          assetRef: {
+            type: 'system',
+            assetId: DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS[group.id]?.[0]
+              ?? DEFAULT_SYSTEM_ASSET_IDS[group.visualSlot],
+          },
         }
       : group
   ));

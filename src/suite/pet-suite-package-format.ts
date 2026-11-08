@@ -1,5 +1,5 @@
 export const ZPET_PACKAGE_FORMAT = 'zpet';
-export const ZPET_PACKAGE_VERSION = 2;
+export const ZPET_PACKAGE_VERSION = 3;
 
 export const ZPET_PACKAGE_LIMITS = {
   manifestMaxBytes: 256 * 1024,

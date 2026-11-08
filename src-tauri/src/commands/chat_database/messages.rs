@@ -45,12 +45,12 @@ pub(super) fn append_chat_message_in_transaction(
         create_unique_chat_id(connection, "message")?
     };
     let role = sanitize_chat_message_role(&input.role)?;
-    let content = sanitize_required_string(&input.content, "Invalid chat message content")?;
+    let metadata = sanitize_chat_message_metadata(input.metadata.clone());
+    let content = sanitize_message_content(&input.content, &role, metadata.as_ref())?;
     let parent_id = sanitize_optional_string(input.parent_id.as_deref());
     let created_at =
         sanitize_optional_string(input.created_at.as_deref()).unwrap_or_else(current_timestamp);
     let include_in_ai_history = input.include_in_ai_history.unwrap_or(true);
-    let metadata = sanitize_chat_message_metadata(input.metadata.clone());
     let attachments = sanitize_chat_message_attachments(
         input.attachments.as_deref().unwrap_or(&[]),
         &session_id,
@@ -92,9 +92,9 @@ pub(super) fn append_chat_message_in_transaction(
                    base_url_origin,
                    credential_source,
                    status_code,
-                   failure_stage, work_request_id
+                   failure_stage, work_request_id, context_budget, status, interruption_reason
                  )
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
                  ON CONFLICT(id) DO UPDATE SET
                    session_id = excluded.session_id,
                    parent_id = excluded.parent_id,
@@ -111,7 +111,10 @@ pub(super) fn append_chat_message_in_transaction(
                    credential_source = excluded.credential_source,
                    status_code = excluded.status_code,
                    failure_stage = excluded.failure_stage,
-                   work_request_id = excluded.work_request_id",
+                   work_request_id = excluded.work_request_id,
+                   context_budget = excluded.context_budget,
+                   status = excluded.status,
+                   interruption_reason = excluded.interruption_reason",
                 params![
                     id,
                     session_id,
@@ -148,6 +151,11 @@ pub(super) fn append_chat_message_in_transaction(
                     metadata
                         .as_ref()
                         .and_then(|metadata| metadata.work_request_id.clone()),
+                    metadata
+                        .as_ref()
+                        .and_then(|metadata| metadata.context_budget.clone()),
+                    metadata.as_ref().and_then(|metadata| metadata.status.clone()),
+                    metadata.as_ref().and_then(|metadata| metadata.interruption_reason.clone()),
                 ],
             )
             .map_err(|error| error.to_string())?;
@@ -170,9 +178,9 @@ pub(super) fn append_chat_message_in_transaction(
                    base_url_origin,
                    credential_source,
                    status_code,
-                   failure_stage, work_request_id
+                   failure_stage, work_request_id, context_budget, status, interruption_reason
                  )
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
                 params![
                     id,
                     session_id,
@@ -207,6 +215,9 @@ pub(super) fn append_chat_message_in_transaction(
                         .as_ref()
                         .and_then(|metadata| metadata.failure_stage.clone()),
                     metadata.as_ref().and_then(|metadata| metadata.work_request_id.clone()),
+                    metadata.as_ref().and_then(|metadata| metadata.context_budget.clone()),
+                    metadata.as_ref().and_then(|metadata| metadata.status.clone()),
+                    metadata.as_ref().and_then(|metadata| metadata.interruption_reason.clone()),
                 ],
             )
             .map_err(|error| error.to_string())?;
@@ -242,7 +253,6 @@ pub(super) fn update_chat_message_content(
 ) -> Result<Option<ChatMessage>, String> {
     let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
     let message_id = sanitize_required_string(&input.message_id, "Invalid chat message id")?;
-    let content = sanitize_required_string(&input.content, "Invalid chat message content")?;
     let updated_at =
         sanitize_optional_string(input.updated_at.as_deref()).unwrap_or_else(current_timestamp);
     let metadata = sanitize_chat_message_metadata(input.metadata.clone());
@@ -254,6 +264,19 @@ pub(super) fn update_chat_message_content(
         &transaction,
         &session_id,
         input.expected_history_revision,
+    )?;
+    let role: Option<String> = transaction
+        .query_row(
+            "SELECT role FROM chat_messages WHERE session_id = ?1 AND id = ?2",
+            params![session_id, message_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?;
+    let content = sanitize_message_content(
+        &input.content,
+        role.as_deref().unwrap_or_default(),
+        metadata.as_ref(),
     )?;
     let updated_count = if let Some(metadata) = metadata {
         transaction
@@ -268,7 +291,7 @@ pub(super) fn update_chat_message_content(
                      base_url_origin = ?9,
                      credential_source = ?10,
                      status_code = ?11,
-                     failure_stage = ?12, work_request_id = ?13
+                     failure_stage = ?12, work_request_id = ?13, context_budget = ?14, status = ?15, interruption_reason = ?16
                  WHERE session_id = ?1 AND id = ?2",
                 params![
                     session_id,
@@ -284,6 +307,9 @@ pub(super) fn update_chat_message_content(
                     metadata.status_code,
                     metadata.failure_stage,
                     metadata.work_request_id,
+                    metadata.context_budget,
+                    metadata.status,
+                    metadata.interruption_reason,
                 ],
             )
             .map_err(|error| error.to_string())?
@@ -302,6 +328,13 @@ pub(super) fn update_chat_message_content(
         return Ok(None);
     }
 
+    if let Some(include) = input.include_in_ai_history {
+        transaction.execute(
+            "UPDATE chat_messages SET include_in_ai_history = ?3 WHERE session_id = ?1 AND id = ?2",
+            params![session_id, message_id, if include { 1 } else { 0 }],
+        ).map_err(|error| error.to_string())?;
+    }
+
     transaction
         .execute(
             "UPDATE chat_sessions
@@ -316,6 +349,24 @@ pub(super) fn update_chat_message_content(
     transaction.commit().map_err(|error| error.to_string())?;
 
     Ok(message)
+}
+
+fn sanitize_message_content(
+    content: &str,
+    role: &str,
+    metadata: Option<&ChatMessageMetadata>,
+) -> Result<String, String> {
+    let status = metadata.and_then(|metadata| metadata.status.as_deref());
+    if role == "assistant"
+        && content.trim().is_empty()
+        && matches!(
+            status,
+            Some("streaming" | "failed" | "cancelled" | "interrupted")
+        )
+    {
+        return Ok(String::new());
+    }
+    sanitize_required_string(content, "Invalid chat message content")
 }
 
 // Streaming updates keep the UI generation token. Retrieval cursors need a separate
@@ -390,6 +441,7 @@ pub(super) fn search_chat_messages(
     let include_archived = input.include_archived.unwrap_or(false);
     let limit = normalize_limit(input.limit);
     let offset = normalize_offset(input.offset);
+    let suite_id = sanitize_optional_string(input.suite_id.as_deref());
     let pattern = format!("%{}%", escape_like_pattern(&query));
     let mut statement = connection
         .prepare(
@@ -412,10 +464,11 @@ pub(super) fn search_chat_messages(
                m.credential_source,
                m.status_code,
                m.failure_stage,
-               m.sequence, m.origin_session_id, m.origin_message_id, m.work_request_id
+               m.sequence, m.origin_session_id, m.origin_message_id, m.work_request_id, m.context_budget, m.status, m.interruption_reason
              FROM chat_messages AS m
              INNER JOIN chat_sessions AS s ON s.id = m.session_id
              WHERE (?1 = 1 OR s.archived_at IS NULL)
+               AND (?5 IS NULL OR s.suite_id = ?5 OR s.suite_id IS NULL)
                AND lower(m.content) LIKE ?2 ESCAPE '\\'
              ORDER BY s.updated_at DESC, m.sequence DESC, m.created_at DESC
              LIMIT ?3 OFFSET ?4",
@@ -423,7 +476,13 @@ pub(super) fn search_chat_messages(
         .map_err(|error| error.to_string())?;
     let rows = statement
         .query_map(
-            params![if include_archived { 1 } else { 0 }, pattern, limit, offset],
+            params![
+                if include_archived { 1 } else { 0 },
+                pattern,
+                limit,
+                offset,
+                suite_id
+            ],
             |row| {
                 Ok(ChatMessageSearchResult {
                     session_id: row.get(0)?,
@@ -492,6 +551,7 @@ pub(super) fn get_chat_ai_failure_diagnostics(
                     status_code: row.get(7)?,
                     failure_stage: row.get(8)?,
                     error_code: row.get(0)?,
+                    ..Default::default()
                 }))
                 .ok_or_else(|| rusqlite::Error::InvalidQuery)?;
                 let error_code = metadata
@@ -541,7 +601,7 @@ pub(super) fn list_chat_messages_for_session(
                credential_source,
                status_code,
                failure_stage,
-               sequence, origin_session_id, origin_message_id, work_request_id
+               sequence, origin_session_id, origin_message_id, work_request_id, context_budget, status, interruption_reason
              FROM chat_messages
              WHERE session_id = ?1
              ORDER BY sequence ASC, created_at ASC, rowid ASC",
@@ -580,7 +640,7 @@ pub(super) fn get_chat_message(
                credential_source,
                status_code,
                failure_stage,
-               sequence, origin_session_id, origin_message_id, work_request_id
+               sequence, origin_session_id, origin_message_id, work_request_id, context_budget, status, interruption_reason
              FROM chat_messages
              WHERE id = ?1",
             [message_id],

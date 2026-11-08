@@ -113,12 +113,12 @@ describe('pet-suite-package-bundle', () => {
         createFixtureActionGroup({
           id: 'user-rest-phone-custom',
           stateGroupId: 'free-activity',
-          slotRef: 'rest-phone',
+          slotRef: 'free-activity',
           materials: [createSingleMaterial({ type: 'package', assetId: 'rest-phone' })],
         }),
       ],
     };
-    manifest.assets['rest-phone'] = {
+    manifest.assets['free-activity'] = {
       path: 'assets/rest-phone.webp',
       mime: 'image/webp',
       size: WEBP_SIZE,
@@ -135,7 +135,7 @@ describe('pet-suite-package-bundle', () => {
         createFixtureActionGroup({
           id: 'rest-popsicle',
           stateGroupId: 'free-activity',
-          slotRef: 'rest-popsicle',
+          slotRef: 'free-activity',
           materials: [
             createSingleMaterial({ type: 'package', assetId: 'popsicle-a' }, { label: 'Popsicle A' }),
             createSingleMaterial({ type: 'package', assetId: 'popsicle-b' }, { enabled: false }),
@@ -214,7 +214,7 @@ describe('pet-suite-package-bundle', () => {
     const manifest = createManifest();
     manifest.suite.appearanceRefs = {
       idle: { type: 'package', assetId: 'idle' },
-      'rest-phone': { type: 'package', assetId: 'idle' },
+      'free-activity': { type: 'package', assetId: 'idle' },
     };
 
     expect(listPackageAssetRefs(manifest)).toEqual(['idle']);

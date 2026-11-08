@@ -64,7 +64,7 @@ function withoutModelMetadata<T>(value: T): T {
     const next: Record<string, unknown> = {}
 
     for (const [key, item] of Object.entries(value)) {
-      if (key !== "models" && key !== "testRevision" && key !== "connectionTest") {
+      if (key !== "models" && key !== "testRevision" && key !== "connectionTest" && key !== "modelTests") {
         next[key] = withoutModelMetadata(item)
       }
     }
@@ -183,7 +183,27 @@ describe("AI settings store", () => {
       servicePresetId: "opencode-go",
       modelId: "deepseek-v4-flash",
       apiFormat: "openai-chat-completions",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
+    })
+
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      servicePresetId: "opencode-go",
+      modelId: "kimi-k3",
       baseURL: "https://opencode.ai/zen/go/v1",
+    })).toMatchObject({
+      servicePresetId: "opencode-go",
+      modelId: "kimi-k3",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
+    })
+
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      modelId: "kimi-k3",
+      baseURL: "https://opencode.ai/zen/go/v1/",
+    })).toMatchObject({
+      servicePresetId: "opencode-go",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
     })
 
     expect(sanitizeAiSettingsSnapshot({
@@ -194,7 +214,7 @@ describe("AI settings store", () => {
       servicePresetId: "opencode-go",
       modelId: "deepseek-v4-flash",
       apiFormat: "openai-chat-completions",
-      baseURL: "https://opencode.ai/zen/go/v1",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
     })
   })
 
@@ -478,7 +498,7 @@ describe("AI settings store", () => {
     expect(sanitizeAiSettingsSnapshot({
       providerId: "openai",
       modelId: "gpt-4o-mini",
-      apiFormat: "openai-responses",
+      apiFormat: "anthropic-messages",
     })).toEqual({
       providerId: "openai",
       modelId: "gpt-4o-mini",
@@ -493,6 +513,8 @@ describe("AI settings store", () => {
       modelId: "gemini-2.5-flash",
     })
 
+    // ZP-2026-0129: the retired SDK adapter format is no longer a supported
+    // override, so a legacy value is dropped instead of persisted.
     expect(sanitizeAiSettingsSnapshot({
       providerId: "gemini",
       modelId: "gemini-2.5-flash",
@@ -500,7 +522,6 @@ describe("AI settings store", () => {
     })).toEqual({
       providerId: "gemini",
       modelId: "gemini-2.5-flash",
-      apiFormat: "ai-sdk-adapter-fallback",
     })
   })
 
@@ -752,6 +773,7 @@ describe("AI settings store", () => {
     expect(configuration.models).toEqual([
       {
         id: "remote-alpha",
+        added: true,
         displayName: "Remote Alpha",
         enabled: true,
         source: "remote",
@@ -763,6 +785,7 @@ describe("AI settings store", () => {
       },
         {
           id: "manual-model",
+          added: true,
           enabled: true,
           source: "manual",
           apiFormat: "anthropic-messages",
@@ -771,6 +794,7 @@ describe("AI settings store", () => {
         },
       {
         id: "disabled-model",
+        added: false,
         enabled: false,
         source: "remote",
       },
@@ -785,7 +809,7 @@ describe("AI settings store", () => {
       serviceName: "OpenCode Go",
       modelId: "minimax-m2.7",
       apiFormat: "openai-chat-completions",
-      baseURL: "https://opencode.ai/zen/go/v1",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
       models: [
         {
           id: "deepseek-v4-flash",
@@ -809,22 +833,25 @@ describe("AI settings store", () => {
 
     expect(configuration.models).toContainEqual({
       id: "minimax-m2.7",
+      added: true,
       enabled: true,
       source: "manual",
       apiFormat: "anthropic-messages",
     })
     expect(configuration.models).toContainEqual({
       id: "gemini-3-flash",
+      added: true,
       enabled: true,
       source: "manual",
       apiFormat: "gemini-generate-content",
     })
+    store.setLastUsedModel({ configurationId: configuration.id, modelId: "minimax-m2.7" })
     expect(withoutCredentialRefs(store.getSnapshot())).toMatchObject({
       providerId: "openai-compatible",
       servicePresetId: "opencode-go",
       modelId: "minimax-m2.7",
       apiFormat: "openai-chat-completions",
-      baseURL: "https://opencode.ai/zen/go/v1",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
     })
   })
 
@@ -857,6 +884,126 @@ describe("AI settings store", () => {
     ])
     expect(store.getLastUsedModel()).toBeNull()
     expect(resolveAiModelSelection(store)).toBeUndefined()
+  })
+})
+
+describe("model pool lifecycle", () => {
+  test("projects only enabled legacy models into the pool and honors explicit membership", () => {
+    const configuration = createMemoryAiSettingsStore({ configurations: [{
+      providerId: "openai", modelId: "obsolete", modelIds: ["obsolete", "candidate"],
+      models: [
+        { id: "legacy-enabled", enabled: true, source: "remote" },
+        { id: "candidate", enabled: false, source: "manual" },
+        { id: "paused", added: true, enabled: false, source: "recommended" },
+        { id: "not-added", added: false, enabled: true, source: "remote" },
+      ],
+    }] }).getConfigurations()[0]
+    expect(configuration.models).toEqual([
+      { id: "legacy-enabled", added: true, enabled: true, source: "remote" },
+      { id: "candidate", added: false, enabled: false, source: "manual" },
+      { id: "paused", added: true, enabled: false, source: "recommended" },
+      { id: "not-added", added: false, enabled: false, source: "remote" },
+    ])
+    expect(configuration.modelIds).toEqual(["legacy-enabled"])
+  })
+
+  test("allows deletion of the last model without resurrecting stale model fields on reload", () => {
+    const storage = createStorageStub()
+    const store = createStorageAiSettingsStore(storage)
+    const original = store.saveConfiguration({ providerId: "openai", modelId: "only-model" })
+    const selection = { configurationId: original.id, modelId: original.modelId }
+    store.setDefaultChatModel(selection)
+    store.setTitleTaskModel(selection)
+    store.recordConnectionTest(original.id, { modelId: original.modelId, ok: true, testedAt: "2026-10-18T03:00:00Z" }, original.testRevision)
+    const emptied = store.saveConfiguration({ ...store.getConfigurations()[0], models: [] })
+    expect(emptied).toMatchObject({ id: original.id, credentialRef: original.credentialRef, models: [], modelIds: [] })
+    expect(emptied.modelTests).toBeUndefined()
+    expect(store.getLastUsedModel()).toBeNull()
+    expect(store.getDefaultChatModel()).toBeNull()
+    expect(store.getTitleTaskModel()).toBeNull()
+    const reloaded = createStorageAiSettingsStore(storage)
+    expect(reloaded.getConfigurations()[0].models).toEqual([])
+    expect(reloaded.getConfigurations()[0].modelIds).toEqual([])
+    expect(resolveAiModelSelection(reloaded)).toBeUndefined()
+    const { models: _models, ...serviceOnlyEdit } = reloaded.getConfigurations()[0]
+    expect(reloaded.saveConfiguration({ ...serviceOnlyEdit, serviceName: "Renamed empty service" }).models).toEqual([])
+    const restored = reloaded.saveConfiguration({ ...reloaded.getConfigurations()[0],
+      models: [{ id: original.modelId, added: true, enabled: true, source: "manual" }] })
+    expect(restored.id).toBe(original.id)
+    expect(restored.credentialRef).toBe(original.credentialRef)
+    expect(restored.models).toHaveLength(1)
+    expect(reloaded.getDefaultChatModel()).toBeNull()
+  })
+
+  test("keeps a disabled member through reload while removing its active references", () => {
+    const storage = createStorageStub()
+    const store = createStorageAiSettingsStore(storage)
+    const original = store.saveConfiguration({ providerId: "openai", modelId: "paused" })
+    const selection = { configurationId: original.id, modelId: "paused" }
+    store.setDefaultChatModel(selection)
+    store.setTitleTaskModel(selection)
+    store.saveConfiguration({ ...original, models: original.models.map((model) => ({ ...model, enabled: false })) })
+    const reloaded = createStorageAiSettingsStore(storage)
+    expect(reloaded.getConfigurations()[0].models).toEqual([{ id: "paused", added: true, enabled: false, source: "legacy" }])
+    expect(reloaded.getConfigurations()[0].modelIds).toEqual([])
+    expect(reloaded.getLastUsedModel()).toBeNull()
+    expect(reloaded.getDefaultChatModel()).toBeNull()
+    expect(reloaded.getTitleTaskModel()).toBeNull()
+  })
+
+  test("does not select the first provider-returned model when adding several at once", () => {
+    const store = createMemoryAiSettingsStore()
+    store.saveConfiguration({ providerId: "openai", modelId: "first", models: [
+      { id: "first", added: true, enabled: true, source: "remote" },
+      { id: "second", added: true, enabled: true, source: "remote" },
+    ] })
+    expect(store.getLastUsedModel()).toBeNull()
+    expect(store.getDefaultChatModel()).toBeNull()
+    expect(resolveAiModelSelection(store)).toBeUndefined()
+  })
+})
+
+describe("per-model recent validation", () => {
+  const testedAt = "2026-10-18T03:00:00.000Z"
+
+  test("maps a legacy connection result only to its tested model and keeps one result per member", () => {
+    const original = createMemoryAiSettingsStore().saveConfiguration({ providerId: "openai", modelId: "first", models: [
+      { id: "first", enabled: true, source: "manual" },
+      { id: "second", enabled: true, source: "manual" },
+      { id: "candidate", enabled: false, source: "remote" },
+    ] })
+    const store = createMemoryAiSettingsStore({ configurations: [{ ...original,
+      connectionTest: { modelId: "first", ok: true, testedAt, rawResponse: "secret" },
+    }] })
+    expect(store.getConfigurations()[0].modelTests).toEqual([{ modelId: "first", ok: true, testedAt }])
+    store.recordConnectionTest(original.id, { modelId: "second", ok: false, errorKind: "model-unavailable", testedAt }, original.testRevision)
+    store.recordConnectionTest(original.id, { modelId: "first", ok: false, errorKind: "request-timeout", testedAt }, original.testRevision)
+    const configuration = store.getConfigurations()[0]
+    expect(configuration.modelTests).toHaveLength(2)
+    expect(configuration.modelTests?.find((record) => record.modelId === "first")).toMatchObject({ ok: false, errorKind: "request-timeout" })
+    configuration.modelTests![0].ok = true
+    expect(store.getConfigurations()[0].modelTests?.find((record) => record.modelId === "second")?.ok).toBe(false)
+    expect(store.recordConnectionTest(original.id, { modelId: "candidate", ok: true, testedAt }, original.testRevision)).toBe(false)
+    expect(JSON.stringify(store.getConfigurations())).not.toContain("secret")
+  })
+
+  test("preserves labels, invalidates changed model routes independently and rejects late results", () => {
+    const store = createMemoryAiSettingsStore()
+    const original = store.saveConfiguration({ providerId: "openai-compatible", modelId: "first", baseURL: "https://example.test/v1", models: [
+      { id: "first", enabled: true, source: "manual" },
+      { id: "second", enabled: true, source: "manual" },
+    ] })
+    for (const modelId of ["first", "second"]) store.recordConnectionTest(original.id, { modelId, ok: true, testedAt }, original.testRevision)
+    const renamed = store.saveConfiguration({ ...store.getConfigurations()[0], serviceName: "Renamed service",
+      models: store.getConfigurations()[0].models.map((model) => ({ ...model, displayName: "Renamed model" })) })
+    expect(renamed.modelTests).toHaveLength(2)
+    expect(store.recordConnectionTest(original.id, { modelId: "first", ok: false, testedAt }, original.testRevision)).toBe(false)
+    const rerouted = store.saveConfiguration({ ...renamed,
+      models: renamed.models.map((model) => model.id === "first" ? { ...model, apiFormat: "anthropic-messages" } : model) })
+    expect(rerouted.modelTests).toEqual([{ modelId: "second", ok: true, testedAt }])
+    const keyChanged = store.saveConfiguration(rerouted, { invalidateTests: true })
+    expect(keyChanged.modelTests).toBeUndefined()
+    expect(keyChanged.connectionTest).toBeUndefined()
   })
 })
 
@@ -981,6 +1128,69 @@ describe("conversation model selections", () => {
     expect(createMemoryAiSettingsStore({ configurations: store.getConfigurations(), lastUsedModel: selection }).getLastUsedModel()).toEqual(selection)
   })
 
+  test("round-trips an official OpenAI model Responses override without changing connection identity or selections", () => {
+    const storage = createStorageStub()
+    const store = createStorageAiSettingsStore(storage)
+    const secret = "synthetic-openai-key-must-not-persist"
+    const original = store.saveConfiguration({
+      providerId: "openai",
+      servicePresetId: "openai",
+      serviceName: "Official OpenAI",
+      modelId: "saved-model-alias",
+      credentialRef: "ai-connection:official-openai-stable",
+      apiKey: secret,
+      models: [
+        { id: "saved-model-alias", enabled: true, source: "manual", upstreamModelId: "exact-upstream-model" },
+        { id: "untouched-model", enabled: true, source: "manual" },
+      ],
+    })
+    const selection = { configurationId: original.id, modelId: "saved-model-alias" }
+    const lastUsed = { configurationId: original.id, modelId: "untouched-model" }
+    store.setDefaultChatModel(selection)
+    store.setTitleTaskModel(selection)
+    store.setLastUsedModel(lastUsed)
+
+    const editingStore = createStorageAiSettingsStore(storage)
+    const saved = editingStore.getConfigurations()[0]
+    expect(saved).toEqual(original)
+    const edited = editingStore.saveConfiguration({
+      ...saved,
+      apiKey: secret,
+      models: saved.models.map((model) => model.id === selection.modelId
+        ? { ...model, apiFormat: "openai-responses" }
+        : model),
+    })
+
+    const reloaded = createStorageAiSettingsStore(storage)
+    expect(reloaded.getConfigurations()).toEqual([edited])
+    expect(edited).toMatchObject({
+      id: original.id,
+      providerId: "openai",
+      servicePresetId: "openai",
+      credentialRef: original.credentialRef,
+      modelIds: original.modelIds,
+    })
+    expect(edited.baseURL).toBeUndefined()
+    expect(edited.models.find((model) => model.id === "untouched-model")).toEqual(
+      original.models.find((model) => model.id === "untouched-model"),
+    )
+    expect(reloaded.getDefaultChatModel()).toEqual(selection)
+    expect(reloaded.getTitleTaskModel()).toEqual(selection)
+    expect(reloaded.getLastUsedModel()).toEqual(lastUsed)
+    const resolved = resolveAiModelSelection(reloaded)!
+    expect(resolved).toMatchObject({ id: original.id, credentialRef: original.credentialRef, modelId: selection.modelId })
+    expect(resolved.models.find((model) => model.id === selection.modelId)).toMatchObject({
+      id: "saved-model-alias",
+      upstreamModelId: "exact-upstream-model",
+      apiFormat: "openai-responses",
+      source: "manual",
+      enabled: true,
+    })
+    const persisted = storage.getItem(AI_SETTINGS_KEY)!
+    expect(persisted).not.toContain(secret)
+    expect(persisted).not.toContain('"apiKey"')
+  })
+
   test("persists only sanitized historical test data and rejects stale diagnostics after every save", () => {
     const storage = createStorageStub()
     const store = createStorageAiSettingsStore(storage)
@@ -990,7 +1200,7 @@ describe("conversation model selections", () => {
     expect(store.getConfigurations()[0].connectionTest).toEqual({ modelId: "first", ok: false, testedAt: "2026-09-16T06:00:00.000Z", errorKind: "invalid-credential" })
     expect(storage.getItem(AI_SETTINGS_KEY)).not.toContain("secret")
     expect(resolveAiModelSelection(store)?.id).toBe(original.id)
-    const edited = store.saveConfiguration(original)
+    const edited = store.saveConfiguration(original, { invalidateTests: true })
     expect(edited.testRevision).toBeGreaterThan(original.testRevision)
     expect(edited.connectionTest).toBeUndefined()
     expect(store.recordConnectionTest(original.id, result, original.testRevision)).toBe(false)

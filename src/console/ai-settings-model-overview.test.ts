@@ -3,8 +3,10 @@ import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
 import { createMemoryAiSettingsStore, type AiSettingsConfiguration } from "../ai/ai-settings-store";
 import {
 	createAiModelOverviewRows,
+	createAiServiceSummaries,
 	filterAiModelOverviewRows,
 	getAiModelOverviewService,
+	getAddedAiConfigurationModels,
 	getEnabledAiConfigurationModels,
 	normalizeAiModelOverviewFilters,
 } from "./ai-settings-model-overview";
@@ -43,20 +45,24 @@ describe("AI model overview rows", () => {
 		expect(new Set(rows.map((row) => row.key)).size).toBe(3);
 		expect(rows.map((row) => JSON.parse(row.key))).toEqual(rows.map((row) => [row.configurationId, row.modelId]));
 		expect(rows[0].label).toBe("Shared Model");
-		expect(rows.map((row) => row.canRemove)).toEqual([true, true, false]);
+		expect(rows.map((row) => row.canRemove)).toEqual([true, true, true]);
 		expect(createAiModelOverviewRows(configurations, credentials)).toEqual(rows);
 	});
 
-	it("excludes recommended and remote candidates until they are enabled", () => {
+	it("includes disabled members while excluding recommended and remote candidates", () => {
 		const saved = configuration("saved", {
 			models: [
 				{ id: "shared", enabled: true, source: "manual" },
+				{ id: "paused", added: true, enabled: false, source: "manual" },
 				{ id: "recommended-only", enabled: false, source: "recommended" },
 				{ id: "remote-only", enabled: false, source: "remote" },
 			],
 		});
 		expect(getEnabledAiConfigurationModels(saved).map((model) => model.id)).toEqual(["shared"]);
-		expect(createAiModelOverviewRows([saved], createMemoryAiCredentialStore()).map((row) => row.modelId)).toEqual(["shared"]);
+		expect(getAddedAiConfigurationModels(saved).map((model) => model.id)).toEqual(["shared", "paused"]);
+		const rows = createAiModelOverviewRows([saved], createMemoryAiCredentialStore());
+		expect(rows.map((row) => row.modelId)).toEqual(["shared", "paused"]);
+		expect(rows[1]).toMatchObject({ enabled: false, statusLabel: "已停用", canRemove: true });
 	});
 
 	it("does not revive an all-disabled connection from its legacy test-model IDs", () => {
@@ -65,7 +71,7 @@ describe("AI model overview rows", () => {
 			models: [{ id: "shared", enabled: false, source: "remote" }],
 			modelIds: ["shared"],
 		}));
-		expect(saved.modelIds).toContain("shared");
+		expect(saved.modelIds).toEqual([]);
 		expect(getEnabledAiConfigurationModels(saved)).toEqual([]);
 		expect(createAiModelOverviewRows([saved], createMemoryAiCredentialStore())).toEqual([]);
 	});
@@ -141,18 +147,50 @@ describe("AI model overview rows", () => {
 		expect(createAiModelOverviewRows([failure], credentials).map((row) => row.status)).toEqual(["untested", "failure"]);
 	});
 
-	it("drops old results after a real configuration revision and rejects late test completion", () => {
+	it("keeps historical results for label edits, invalidates request changes and rejects late completion", () => {
 		const settings = createMemoryAiSettingsStore();
 		const saved = settings.saveConfiguration(configuration("tested"));
 		const result = { modelId: "shared", testedAt: "2026-10-10T12:00:00Z", ok: true };
 		expect(settings.recordConnectionTest(saved.id, result, saved.testRevision)).toBe(true);
 		const credentials = createMemoryAiCredentialStore();
 		expect(createAiModelOverviewRows(settings.getConfigurations(), credentials)[0].status).toBe("success");
-		settings.saveConfiguration({ ...saved, serviceName: "Renamed connection" });
+		const renamed = settings.saveConfiguration({ ...saved, serviceName: "Renamed connection" });
 		expect(settings.recordConnectionTest(saved.id, result, saved.testRevision)).toBe(false);
+		expect(createAiModelOverviewRows(settings.getConfigurations(), credentials)[0].status).toBe("success");
+		settings.saveConfiguration({ ...renamed, baseURL: "https://changed.example.test/v1" });
 		expect(createAiModelOverviewRows(settings.getConfigurations(), credentials)[0].status).toBe("untested");
 		settings.deleteConfiguration(saved.id);
 		expect(settings.recordConnectionTest(saved.id, result, saved.testRevision)).toBe(false);
 		expect(createAiModelOverviewRows(settings.getConfigurations(), credentials, { configurationId: saved.id, modelId: "shared" })).toEqual([]);
+	});
+});
+
+describe("AI service summaries (ZP-2026-0131)", () => {
+	it("keeps zero-model services, counts added members and flags missing keys", () => {
+		const credentials = createMemoryAiCredentialStore({ "ai-connection:with-key": "synthetic-key" });
+		const summaries = createAiServiceSummaries([
+			configuration("with-key", { models: [
+				{ id: "shared", enabled: true, source: "manual" },
+				{ id: "paused", added: true, enabled: false, source: "manual" },
+				{ id: "recommended-only", enabled: false, source: "recommended" },
+			] }),
+			configuration("emptied", { models: [], modelIds: [] }),
+			configuration("local", { servicePresetId: "ollama", models: [] }),
+		], credentials);
+		expect(summaries.map((summary) => summary.configurationId)).toEqual(["with-key", "emptied", "local"]);
+		expect(summaries.map((summary) => summary.modelCount)).toEqual([2, 0, 0]);
+		expect(summaries.map((summary) => summary.missingCredential)).toEqual([false, true, false]);
+		expect(summaries[0].name).toBe("with-key");
+	});
+
+	it("disambiguates same-name accounts with the same 账号 N rule as model rows", () => {
+		const configurations = [
+			configuration("personal", { servicePresetId: "deepseek", serviceName: "DeepSeek" }),
+			configuration("work", { servicePresetId: "deepseek", serviceName: "DeepSeek" }),
+		];
+		const summaries = createAiServiceSummaries(configurations, createMemoryAiCredentialStore());
+		const rows = createAiModelOverviewRows(configurations, createMemoryAiCredentialStore());
+		expect(summaries.map((summary) => summary.name)).toEqual(["DeepSeek · 账号 1", "DeepSeek · 账号 2"]);
+		expect(rows.map((row) => row.connectionName)).toEqual(summaries.map((summary) => summary.name));
 	});
 });

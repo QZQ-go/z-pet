@@ -8,12 +8,13 @@ import {
 	PET_FLIP_TRANSITION_MS,
 } from './pet-runtime-contract';
 import type { PetMode } from './pet-state';
+import type { PetVisualSlot } from '../asset-store/pet-visual-slots';
 
 type PetFaceSide = 'front' | 'back';
 
 interface RenderPetRuntimeOptions {
 	mode: PetMode;
-	visualSlot: PetMode;
+	visualSlot: PetVisualSlot;
 	animateFlip: boolean;
 	from: PetMode;
 	appliedAction?: PetAppliedPetAction | null;
@@ -26,8 +27,9 @@ interface CreatePetRuntimeRendererOptions {
 	frontFace?: HTMLElement;
 	backFace?: HTMLElement;
 	getModeClass: (mode: PetMode) => string;
-	resolveSnapshot: (slot: PetMode) => PetResolvedAppearanceSnapshot | null;
+	resolveSnapshot: (slot: PetVisualSlot) => PetResolvedAppearanceSnapshot | null;
 	getCurrentMode: () => PetMode;
+	getCurrentVisualSlot?: () => PetVisualSlot;
 	resolveLivePlaybackMode: (appliedAction: PetAppliedPetAction | null) => 'once' | 'loop' | null;
 	resolveDisabledLoopEffectPresets?: () => readonly PetActionEffectPreset[];
 	syncIdleAnimation?: (input: { mode: PetMode; appliedAction: PetAppliedPetAction | null }) => void;
@@ -43,6 +45,7 @@ export function createPetRuntimeRenderer({
 	getModeClass,
 	resolveSnapshot,
 	getCurrentMode,
+	getCurrentVisualSlot = () => getCurrentMode() as PetVisualSlot,
 	resolveLivePlaybackMode,
 	resolveDisabledLoopEffectPresets = () => [],
 	syncIdleAnimation,
@@ -188,7 +191,7 @@ export function createPetRuntimeRenderer({
 		syncAttribute(stage, 'data-pet-playback-mode', playbackMode);
 	}
 
-	function syncRenderedMode(mode: PetMode, slot: PetMode = mode, appliedAction: PetAppliedPetAction | null = null): void {
+	function syncRenderedMode(mode: PetMode, slot: PetVisualSlot = mode as PetVisualSlot, appliedAction: PetAppliedPetAction | null = null): void {
 		syncStageModeClass(mode);
 		syncAppliedActionDataset(appliedAction);
 		syncCardModeClass(mode);
@@ -205,7 +208,7 @@ export function createPetRuntimeRenderer({
 	}
 
 	function completeFlipTransition(): void {
-		const snapshot = resolveSnapshot(getCurrentMode());
+		const snapshot = resolveSnapshot(getCurrentVisualSlot());
 
 		if (snapshot) {
 			syncFace(visibleFaceSide, snapshot);

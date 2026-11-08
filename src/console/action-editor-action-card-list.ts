@@ -1,6 +1,5 @@
 import type {
   PetActionEditorActionGroup,
-  PetActionEditorActionGroupSummary,
   PetActionEditorStateGroupId,
   PetActionGroupMaterialProjection,
 } from "../suite/pet-action-editor-model";
@@ -31,6 +30,7 @@ import {
   renderSelectMenu,
   syncSelectMenuFromSelect,
 } from "./select-menu";
+import { renderActionEditorActionTemplateField } from "./action-editor-template-field";
 
 export type PetActionEditorActionGroupFilter =
   | "all"
@@ -756,29 +756,6 @@ function renderActionEditorActionGroupActions({
 	`.trim();
 }
 
-function renderActionTemplateOptions(
-  summary: PetActionEditorActionGroupSummary,
-): string {
-  if (summary.availableAppliedActions.length === 0) {
-    return '<option value="" selected>该动作组尚未注册模板</option>';
-  }
-
-  const renderOption = (action: { id: string; label: string }): string =>
-    `<option value="${escapeHtml(action.id)}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${escapeHtml(action.label)}</option>`;
-
-  const groups = summary.templateCandidateGroups ?? [];
-  if (groups.length === 0) {
-    return summary.availableAppliedActions.map(renderOption).join("");
-  }
-
-  return groups
-    .map(
-      (group) =>
-        `<optgroup label="${escapeHtml(group.label)}">${group.options.map(renderOption).join("")}</optgroup>`,
-    )
-    .join("");
-}
-
 function renderActionEditorAdvancedControls({
   actionGroup,
   triggerBindings,
@@ -809,9 +786,6 @@ function renderActionEditorAdvancedControls({
 									<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">播放类型由当前动作模板决定，不在这里单独修改。</span>
 								</label>
 							`.trim();
-  const idleDefaultOption = summary.usesSystemDefault
-    ? '<option value="" selected>默认待机</option>'
-    : "";
 
   return `
 			<div class="pet-action-editor-action-card__controls" data-action-editor-detail-controls="${actionGroupId}">
@@ -823,17 +797,15 @@ function renderActionEditorAdvancedControls({
 						</div>
 						<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
 					</label>
-					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}-trigger">
 						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
 							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
 						</div>
-						<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
-							${
-            summary.availableAppliedActions.length === 0
-              ? `<option value="" selected>该动作组尚未注册模板</option>`
-              : `${idleDefaultOption}${renderActionTemplateOptions(summary)}`
-          }
-						</select>
+						${renderActionEditorActionTemplateField({
+              actionGroupId: actionGroup.id,
+              summary,
+              disabled: selectDisabled,
+            })}
 					</label>
 					<span class="${PET_CONSOLE_UI_CLASSES.fieldHint} pet-action-editor-action-card__primary-hint">${escapeHtml(`时长会同步保存；${actionFieldHint}`)}</span>
 				</div>
@@ -988,7 +960,7 @@ export function renderActionEditorAdvancedWorkspace({
 					<small>${escapeHtml(`${gallerySummary} · ${summary.runtimeActionSummary}`)}</small>
 				</div>
 			</div>
-			<article class="pet-action-editor-action-card pet-action-editor-advanced-layout" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${escapeHtml(groupDefinition.behaviorState)}" data-action-editor-system-role="${escapeHtml(groupDefinition.systemRole ?? "")}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}" data-action-editor-preview-selected="true" data-action-editor-focus-trigger="${escapeHtml(activeTriggerToken ?? "")}">
+			<article class="pet-action-editor-action-card pet-action-editor-advanced-layout" data-action-editor-action-card="${actionGroupId}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${escapeHtml(groupDefinition.behaviorState)}" data-action-editor-system-role="${escapeHtml(groupDefinition.systemRole ?? "")}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}" data-action-editor-preview-selected="true" data-action-editor-focus-trigger="${escapeHtml(activeTriggerToken ?? "")}">
 				<section class="pet-action-editor-advanced-stage" aria-label="${escapeHtml(groupDefinition.name)}预览舞台">
 					${renderActionEditorMaterialPreviewPanel({
             actionGroup: selectedActionGroup,
@@ -1193,7 +1165,7 @@ export function renderActionEditorActionCardList({
           });
 
           return `
-							<article class="pet-action-editor-action-card pet-action-editor-gallery-row ${rowModeClass}" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}" data-action-editor-preview-selected="${isPreviewSelected ? "true" : "false"}">
+							<article class="pet-action-editor-action-card pet-action-editor-gallery-row ${rowModeClass}" data-action-editor-action-card="${actionGroupId}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}" data-action-editor-preview-selected="${isPreviewSelected ? "true" : "false"}">
 								${isPreviewSelected ? `
 								<div class="pet-action-editor-gallery-row__active-header">
 									${infoMarkup}

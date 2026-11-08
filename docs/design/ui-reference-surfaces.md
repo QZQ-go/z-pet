@@ -4,6 +4,8 @@
 
 2026-09-16，维护者认可高级页的局部整理：中文分组标题、当前系统独立键帽、次级复制诊断按钮，以及统一的设置行间距；保留分组骨架和内容结束后的留白。
 
+2026-11-03，维护者确认诊断出口收敛为文件导出：高级页只保留 `导出诊断报告` 按钮，点击后直接打开系统保存对话框。此行为替代上面的复制诊断入口和应用内确认面板。
+
 同日，维护者确认蓝图改造方向：顶部领域工具融入窗口控件行，画布铺满，预览卡固定于视口，属性卡仅按选择出现。设计契约见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)，实施和实际验收状态见 [ZP-2026-0037](../tasks/done/ZP-2026-0037-blueprint-canvas-workspace.md)；方向认可不替代真实页面验收。
 
 随后确认将右上角新增动作收进“交互蓝图 ▾”标题菜单，顶部继续只有一行，状态组选择器保持直接可见；菜单不恢复已移除的鼠标 / 触控板选择。见 [0011](./action-orchestration-workspace/decisions/0011-blueprint-title-menu.md)。
@@ -11,6 +13,20 @@
 本轮进一步确认标题菜单与旁边状态组下拉采用同样的轻量入口和弹层样式，状态列表通过勾选标记表达当前项。
 
 2026-10-05，维护者指出标题菜单与状态组下拉同构并置易被误读为面包屑、页面缺少标题锚点，且评审否决了“标题 + 左侧 ⋯ + 分隔线 + pill 选择器”的中间形态（元素碎、pill 过重）；最终确认窗口控件行改为「交互蓝图 › 状态组 ▾」面包屑靠左、⋯ 命令入口收右端。见 [0015](./action-orchestration-workspace/decisions/0015-title-breadcrumb-and-end-menu.md)。
+
+2026-10-20，维护者实机评审认定 0015 的面包屑伪装使状态组筛选入口完全不可发现：移除「交互蓝图」页面标题（页面身份由侧栏导航选中项承担），状态组选择器升级为显性 pill（浅色底、细边框、纯组名加 caret），⋯ 命令入口保持右端不变。同轮评审进一步确认 pill 不宜挤在窗口 chrome 行，最终沉入画布视口：固定在预览卡右侧、与预览卡 header 同排组成画布上下文条，未绑定触发入口跟在其后，窗口控件行只留 ⋯。见 [0020](./action-orchestration-workspace/decisions/0020-explicit-state-group-picker.md) 与 [0021](./action-orchestration-workspace/decisions/0021-state-group-picker-canvas-context-bar.md)。
+
+同日晚些，维护者确认 ⋯ 入口太不显眼且窗口控件行已无其他承载：命令入口改为齿轮图标直接浮动在画布右上角（白底细边框投影，层级高于按需 inspector），蓝图窗口控件行整体移除，macOS 顶部系统行只保留红绿灯与侧栏开关；inspector 顶部下移为齿轮让位，上下文条右端避让。见 [0022](./action-orchestration-workspace/decisions/0022-canvas-floating-gear-menu.md)。
+
+2026-10-20，维护者进一步确认将状态组选择器移到齿轮左侧，采用固定宽度的小圆角矩形与线形下箭头；两控件同高、间距 8px，组成右上角浮动工具组。未绑定触发入口留在预览右侧并避让工具组，窄画布时下移。此决定替代先前的 pill 形态和预览旁选择器位置，见 [0023](./action-orchestration-workspace/decisions/0023-state-group-picker-canvas-toolbar.md)。
+
+2026-10-21，维护者确认未绑定触发不应整排堆在预览右侧：当前状态组的未绑定触发与动作警告聚合为右下角带数量的警告按钮，点击后向上展开「待处理事项」，条目进入对应 Inspector；全部解决后入口隐藏。见 [0024](./action-orchestration-workspace/decisions/0024-canvas-pending-notices.md)。
+
+2026-10-22，维护者指出左上角实时预览以白底卡片呈现碍眼，要求透明化；实现后随即否决该形态：预览完全透明后边界感丢失，进入蓝图第一眼无法识别左上角区域是实时预览，已把代码与文档一并撤回。见 [0025](./action-orchestration-workspace/decisions/0025-transparent-floating-preview.md)。
+
+2026-10-22，维护者确认预览卡在保留容器身份前提下的减重形态：实心白底改为 45% 半透 surface 加背景磨砂，画布网格与经过内容以模糊色块透过卡片；边框、圆角、投影、「实时预览」标题栏与停靠 / 折叠 / 避让规则全部保留，容器身份不变。当前参考使用该磨砂预览卡。见 [0026](./action-orchestration-workspace/decisions/0026-frosted-preview-card.md)。
+
+2026-10-12，维护者否决 ZP-2026-0121 新增的常驻触发源列表与端口连线交互，并决定先撤回、MVP 前暂缓。遮挡预览、重复圆圈、点击无反馈以及保存与撤销回归见 [复审报告](../material/reports/blueprint-port-binding-decision-review-2026-10-12.md)。当前参考继续使用原图示、线路试演与 Inspector 绑定；这次端口实现不属于已认可页面，未来重启先按 [0019](./action-orchestration-workspace/decisions/0019-defer-port-binding-before-mvp.md) 验证完整原型。
 
 2026-09-27，维护者确认控制台页头文字操作的浅色实心胶囊作为当前 UI 基调：默认 32px 高、999px 圆角、`5px 12px` 内边距。该规则覆盖属性、AI 设置、套组和图片库的页头操作；正文主流程按钮仍按动作语义保留主色。2026-09-29 进一步收敛为共享按钮体系：页头文字操作使用共享 ghost button 的 surface、边界、hover 和 focus 状态；页头只保留尺寸、排列和菜单展开行为的上下文规则。
 
@@ -20,11 +36,11 @@
 
 | 任务类型 | 真实入口（`npm run dev` 后） | 重点观察 | 代码起点 |
 | --- | --- | --- | --- |
-| 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 一个页头；模型 / 连接 / 高级同级；已启用模型搜索与筛选；逐模型操作；连接共享边界；添加和单模型编辑分层 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
-| 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布；窗口控件行工具；固定预览与按需属性；选择、试演与编辑分工；属性局部滚动 | [pet-playground-action-orchestration-workflow-demo.ts](../../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[playground-action-orchestration-workflow.css](../../src/styles/playground-action-orchestration-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
-| 简单设置分组、快捷键、低频操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短中文分组标题；右侧轻边界设置行；当前系统键帽；次级复制诊断操作；内容结束后允许留白 | [app-rendering.ts](../../src/console/app-rendering.ts) 中 `renderAdvancedWorkspace`、[console.css](../../src/styles/console.css) 中 `.pet-console-advanced-*`、[console-responsive.css](../../src/styles/console-responsive.css) |
+| 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 分组卡片结构：模型服务 chip、模型池、默认模型、更多设置；常驻添加；停用成员与候选区分；逐模型操作；服务商独立编辑 / 删除；模型来源快捷编辑；认证、地址、选模连续表单 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
+| 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布；画布右上角状态组下拉框与齿轮命令菜单、角落画布工具；右下角待处理警告弹层；固定预览与按需属性；选择、试演与编辑分工；属性局部滚动 | [pet-playground-action-orchestration-workflow-demo.ts](../../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[playground-action-orchestration-workflow.css](../../src/styles/playground-action-orchestration-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
+| 简单设置分组、快捷键、低频操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短中文分组标题；右侧轻边界设置行；当前系统键帽；单一诊断文件导出操作；内容结束后允许留白 | [app-rendering.ts](../../src/console/app-rendering.ts) 中 `renderAdvancedWorkspace`、[console.css](../../src/styles/console.css) 中 `.pet-console-advanced-*`、[console-responsive.css](../../src/styles/console-responsive.css) |
 
-AI 设置至少看默认模型总览、搜索与组合筛选、逐模型操作、连接列表、新建服务商、连接编辑和模型添加 / 编辑窗口。连接页「管理模型」应定位该连接的总览；同名模型跨连接时仍须能区分。蓝图至少看未选择、选择 / 关闭属性、预览折叠、试演与窄窗口，检查卡片遮挡和视图连续性；快捷键看分组与键位在紧凑窗口的排布。连接列表可能为空，视觉检查需要数据时使用本机隔离测试数据，不提交凭据或个人配置。
+AI 设置至少看空池、停用成员、同名模型多账号、搜索与来源筛选、逐模型操作、管理服务商和完整添加 / 编辑窗口；验证仅保存、保存并验证、草稿保留及删空后重建。2026-10-18 的 ZP-2026-0127 采用 OpenBitFun v1.0.6 的流程，替代旧三页导航；2026-10-19 的 ZP-2026-0131 在保留该流程与 DOM 契约的前提下把主页重构为「模型服务 / 模型池 / 默认模型 / 更多设置」分组卡片结构（维护者要求参考 OpenBitFun 设置页的组织方式）。蓝图至少看未选择、选择 / 关闭属性、预览折叠、试演与窄窗口；快捷键看紧凑窗口排布。视觉数据使用本机隔离 fixture，不提交凭据或个人配置。
 
 ## 稳定的共同语言
 
@@ -52,11 +68,19 @@ UI 参考页的「真实页面场景」可直接打开隔离数据的控制台�
 | 场景 | 初始状态 |
 | --- | --- |
 | `suite-list` | 7 个套组，包含长名称、无预览；可切换套组并滚动检查底部菜单 |
-| `ai-empty` | 无连接，从空状态进入新建 |
-| `ai-list` | 3 个连接：无需密钥、已保存示例密钥、缺少密钥；含长名称和长模型名 |
+| `gallery-assets` | 图库普通网格：用户 / 系统 / 锁定卡片、搜索与来源筛选、批量选择 |
+| `gallery-pages` | 三页用户资产（24/24/10）：分页控件边界禁用、页码选中与直跳 |
+| `action-templates` | 3 个聚合模板；长名称模板含跨状态组的 3 个 usage，包含启用 / 停用 / 同 URL 素材、disabled-only 组、空池与不可解析项；用于只读浏览和隔离预览验收 |
+| `blueprint-notices` | 蓝图包含未绑定触发与动作警告，检查右下角数量入口、详情弹层和 Inspector 跳转 |
+| `ai-empty` | 无服务，从空池进入添加模型 |
+| `ai-list` | 3 个服务的模型池：无需密钥、已保存示例密钥、缺少密钥；含长名称和长模型名 |
 | `ai-overview` | 默认模型总览，包含跨连接模型、服务商筛选、搜索和逐模型操作 |
-| `ai-edit` | 直接打开已配置连接的编辑窗口 |
-| `ai-models` | 从连接定位模型总览并打开添加窗口，检查候选、手动添加与刷新模型 |
+| `ai-edit` | 从模型行直接打开完整编辑窗口 |
+| `ai-models` | 从已有服务打开追加模型窗口，检查候选、手动添加与刷新模型 |
+| `ai-single` | 单个 DeepSeek 模型，验证停用与最后一项删除 |
+| `ai-accounts` | 同名服务的独立账号与同名模型，检查身份和操作目标 |
+| `ai-disabled` | 已添加停用成员、失败记录与未添加候选 |
+| `ai-zero-service` | 池已删空、服务和 Key 保留，检查重新添加 |
 
 页面内正常操作，刷新恢复初始数据。套组、AI 设置、凭据与导航偏好使用每次挂载新建的内存存储；AI 连接测试和模型获取注入固定本地结果，不访问真实 provider。示例已配置连接测试成功，缺少密钥时失败；刷新模型返回两个示例模型。这些结果只供 UI 检查，不证明真实服务或原生文件导入导出可用。
 

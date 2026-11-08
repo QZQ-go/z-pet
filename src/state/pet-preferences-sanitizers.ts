@@ -519,6 +519,7 @@ function sanitizeCreatedActionGroup(
 	return {
 		id: candidate.id,
 		...(typeof candidate.name === 'string' ? { name: candidate.name.trim() } : {}),
+		...(typeof candidate.description === 'string' ? { description: candidate.description.trim() } : {}),
 		stateGroupId: candidate.stateGroupId,
 		visualSlot,
 		...(assetRef ? { assetRef } : {}),
@@ -787,21 +788,29 @@ export function sanitizeGalleryItems(value: unknown): PetGalleryItem[] {
     }
 
     const entry = candidate as Partial<PetGalleryItem>;
+    const assetRef = sanitizeSuiteAssetRef(entry.assetRef);
+    const assetId = typeof entry.assetId === 'string' && isSafeSuiteAssetId(entry.assetId)
+      ? entry.assetId.trim()
+      : undefined;
+    const src = typeof entry.src === 'string' && isSafePetImageSource(entry.src)
+      ? entry.src
+      : '';
+    const allowsRefOnlyMembership = assetRef !== undefined
+      || assetId?.startsWith('user:') === true
+      || assetId?.startsWith('system:') === true;
 
     if (
       typeof entry.id !== 'string' ||
       entry.id.length === 0 ||
-      typeof entry.src !== 'string' ||
-      !isSafePetImageSource(entry.src)
+      ((!assetRef && !assetId && src.length === 0) || (src.length === 0 && !allowsRefOnlyMembership))
     ) {
       return items;
     }
 
     items.push({
       id: entry.id,
-      ...(typeof entry.assetId === 'string' && isSafeSuiteAssetId(entry.assetId)
-        ? { assetId: entry.assetId.trim() }
-        : {}),
+      ...(assetRef ? { assetRef } : {}),
+      ...(assetId ? { assetId } : {}),
       name: typeof entry.name === 'string' && entry.name.length > 0
         ? entry.name
         : 'Uploaded image',
@@ -813,7 +822,7 @@ export function sanitizeGalleryItems(value: unknown): PetGalleryItem[] {
       userImageName: typeof entry.userImageName === 'string'
         ? entry.userImageName
         : '',
-      src: entry.src,
+      src,
       ...(typeof entry.suiteId === 'string' && entry.suiteId.trim().length > 0
         ? { suiteId: entry.suiteId.trim() }
         : {}),

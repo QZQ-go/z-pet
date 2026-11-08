@@ -105,7 +105,7 @@ async fn approved(
 async fn execute(guard: &mut TaskGuard, name: &str, args: Value) -> Value {
     let (_send, mut cancel) = watch::channel(false);
     match guard.authorize(name, &args, &mut cancel).await {
-        Ok(op) => op.execute(|| false),
+        Ok(op) => op.execute(|| false).result,
         Err(value) => value,
     }
 }
@@ -305,7 +305,7 @@ async fn directory_read_covers_list_search_multiple_files_and_new_task_reapprove
     )
     .await;
     assert_eq!(
-        permit.unwrap().execute(|| false)["entries"]
+        permit.unwrap().execute(|| false).result["entries"]
             .as_array()
             .unwrap()
             .len(),
@@ -356,7 +356,7 @@ async fn read_requires_update_upgrade_and_backup_is_recoverable() {
         true,
     )
     .await;
-    let read = p.unwrap().execute(|| false);
+    let read = p.unwrap().execute(|| false).result;
     let (mut task, p) = approved(
         task,
         "update_text_file",
@@ -364,7 +364,7 @@ async fn read_requires_update_upgrade_and_backup_is_recoverable() {
         true,
     )
     .await;
-    let result = p.unwrap().execute(|| false);
+    let result = p.unwrap().execute(|| false).result;
     assert_eq!(result["code"], "updated");
     assert_eq!(
         fs::read_to_string(result["backupPath"].as_str().unwrap()).unwrap(),
@@ -508,7 +508,7 @@ async fn cancelled_prepared_operation_and_changed_resources_do_not_write() {
         )
         .await
         .unwrap();
-    assert_eq!(op.execute(|| true)["code"], "cancelled");
+    assert_eq!(op.execute(|| true).result["code"], "cancelled");
     assert!(!task.workspace_path().join("never.md").exists());
     fs::write(task.workspace_path().join("target.md"), "original").unwrap();
     let op = task
@@ -520,7 +520,7 @@ async fn cancelled_prepared_operation_and_changed_resources_do_not_write() {
         .await
         .unwrap();
     fs::write(task.workspace_path().join("target.md"), "concurrent edit").unwrap();
-    assert_eq!(op.execute(|| false)["code"], "resource-changed");
+    assert_eq!(op.execute(|| false).result["code"], "resource-changed");
     assert_eq!(
         fs::read_to_string(task.workspace_path().join("target.md")).unwrap(),
         "concurrent edit"
@@ -607,7 +607,7 @@ async fn changed_directory_while_waiting_cannot_use_approved_scope() {
     resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
     let (_task, result) = job.await.unwrap();
     assert_eq!(
-        result.unwrap().execute(|| false)["code"],
+        result.unwrap().execute(|| false).result["code"],
         "resource-changed"
     );
 }
@@ -652,7 +652,10 @@ async fn permission_downgrade_after_prepare_prevents_external_write() {
         let mut state = task.state.lock().unwrap();
         set_permission(&mut state, "approval").unwrap();
     }
-    assert_eq!(operation.execute(|| false)["code"], "permission-changed");
+    assert_eq!(
+        operation.execute(|| false).result["code"],
+        "permission-changed"
+    );
     assert!(!target.exists());
 }
 #[test]
@@ -915,7 +918,7 @@ async fn pi_grep_find_and_large_utf8_reads_are_bounded() {
 async fn bash(task: &mut TaskGuard, args: Value) -> Value {
     let (_send, mut cancel) = watch::channel(false);
     match task.authorize("bash", &args, &mut cancel).await {
-        Ok(op) => op.execute_async(&mut cancel).await,
+        Ok(op) => op.execute_async(&mut cancel).await.result,
         Err(error) => error,
     }
 }
@@ -949,7 +952,7 @@ async fn shell_task_grant_is_explicit_reused_and_renames_real_files() {
     );
     resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
     let (mut task, result) = pending_task.await.unwrap();
-    assert_eq!(result["code"], "executed", "{result}");
+    assert_eq!(result.result["code"], "executed", "{}", result.result);
     assert_eq!(
         fs::read_to_string(task.workspace_path().join("renamed.txt")).unwrap(),
         "original"
@@ -1094,7 +1097,7 @@ async fn shell_cancellation_is_observable_without_holding_state_lock() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(result["code"], "cancelled", "{result}");
+    assert_eq!(result.result["code"], "cancelled", "{}", result.result);
     assert!(!task.workspace_path().join("late.txt").exists());
 }
 
@@ -1155,7 +1158,10 @@ async fn new_file_tools_preserve_external_approval_scope_and_downgrade_checks() 
         true,
     )
     .await;
-    assert_eq!(operation.unwrap().execute(|| false)["code"], "created");
+    assert_eq!(
+        operation.unwrap().execute(|| false).result["code"],
+        "created"
+    );
     let (task2, operation) = approved(
         task,
         "write",
@@ -1164,7 +1170,10 @@ async fn new_file_tools_preserve_external_approval_scope_and_downgrade_checks() 
     )
     .await;
     task = task2;
-    assert_eq!(operation.unwrap().execute(|| false)["code"], "updated");
+    assert_eq!(
+        operation.unwrap().execute(|| false).result["code"],
+        "updated"
+    );
     let (_send, mut cancel) = watch::channel(false);
     let op = task
         .authorize(
@@ -1175,7 +1184,7 @@ async fn new_file_tools_preserve_external_approval_scope_and_downgrade_checks() 
         .await
         .unwrap();
     set_permission(&mut task.state.lock().unwrap(), "approval").unwrap();
-    assert_eq!(op.execute(|| false)["code"], "permission-changed");
+    assert_eq!(op.execute(|| false).result["code"], "permission-changed");
     assert_eq!(fs::read_to_string(target).unwrap(), "second");
 }
 

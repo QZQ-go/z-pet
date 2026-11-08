@@ -57,25 +57,27 @@ window-chrome.css
 
 | 语义 | Token | 当前值 | 用途 |
 | --- | --- | --- | --- |
-| 主背景 | `--pet-ui-bg` | `#f6f6f3` | 控制台、聊天 shell 和长期工具表面的浅灰底盘 |
-| 侧栏背景 | `--pet-ui-sidebar-bg` | `#fbfbf8` | 设置类 shell 侧栏和低噪音导航区 |
+| 主背景 | `--pet-ui-bg` | `#f5f6f7` | 控制台、聊天 shell 和长期工具表面的浅灰底盘 |
+| 侧栏背景 | `--pet-ui-sidebar-bg` | `#fafbfb` | 设置类 shell 侧栏和低噪音导航区 |
 | Surface | `--pet-ui-surface` | `#ffffff` | 内容面、卡片和表单基础底色 |
-| Strong / soft surface | `--pet-ui-surface-strong` / `--pet-ui-surface-soft` | `#eeeee9` / `#f0f0ec` | hover、inset、选中弱背景和状态 chip |
-| 主文本 | `--pet-ui-text` | `#242421` | 标题、正文和主要控件文本 |
-| 弱文本 | `--pet-ui-text-muted` / `--pet-ui-text-subtle` | `rgba(36, 36, 33, 0.66)` / `rgba(36, 36, 33, 0.46)` | 摘要、说明和低频辅助信息 |
-| 边界 | `--pet-ui-border` / `--pet-ui-border-strong` | `rgba(36, 36, 33, 0.09)` / `rgba(36, 36, 33, 0.16)` | hairline、控件边界和 selected 边界 |
+| Strong / soft surface | `--pet-ui-surface-strong` / `--pet-ui-surface-soft` | `#eceef0` / `#f1f2f3` | hover、inset、选中弱背景和状态 chip |
+| 素材舞台底 | `--pet-ui-surface-media-stage` | 默认 `var(--pet-ui-surface)`（浅色纯白，深色 `#2c302d` 比周围提亮半级） | 角色图片预览、缩略图、画布节点和聊天态桌宠舞台的统一底色；页面不再各自决定素材底 |
+| 主文本 | `--pet-ui-text` | `#24262a` | 标题、正文和主要控件文本 |
+| 弱文本 | `--pet-ui-text-muted` / `--pet-ui-text-subtle` | `rgba(36, 38, 42, 0.66)` / `rgba(36, 38, 42, 0.46)` | 摘要、说明和低频辅助信息 |
+| 边界 | `--pet-ui-border` / `--pet-ui-border-strong` | `rgba(35, 38, 42, 0.09)` / `rgba(35, 38, 42, 0.16)` | hairline、控件边界和 selected 边界 |
 | 主强调 | `--pet-ui-accent` / `--pet-ui-accent-hover` | `#177d73` / `#126f66` | 主路径、选中态、focus 和少量当前对象高亮 |
 | 危险 | `--pet-ui-danger` / `--pet-ui-danger-hover` | `#9f4b43` / `#873d37` | 删除、清除等危险语义；默认低权重，确认态可加重 |
 
 这套色卡以默认灰色桌宠的灰底气质为基础，用青绿色提供轻微生命感和项目识别度。新增 shared token 或长期 surface 不应重新引入 Apple Blue 作为默认交互色。
 
-`tokens.css` 的独立 `:root` 块只定义系统尺度；默认主题值位于 `:root, :root[data-pet-theme="light"]`，作为基础色卡与组件之间的 canonical contract：`surface-chrome/scene/raised/hover/inset`、`content-primary/secondary/low/disabled`、`action-primary/primary-hover/pressed/quiet-hover/selected`、`action-solid/solid-hover/solid-pressed`、`on-action`、`status-danger/success/warning`、`code-surface/code-text`、overlay / scrim、field、focus 和 shadow token（含独立的 `shadow-tooltip`）。交互透明状态可从 accent、danger 或 text 派生；但阴影与 scrim 必须使用独立暗色，不能随深色主题的亮文字翻转；on-action 也独立于内容文本色。实心图标操作（如聊天发送 / 停止）使用 `action-solid` 三档底色搭配 `on-action` 文字；`code-surface` / `code-text` 是双主题同值的深底浅字代码配对，tooltip 阴影为独立 token，不从内容色派生。页面不得为单个主题复制配色。默认浅色仍由上表基础值提供；`:root[data-pet-theme="dark"]` 提供同一 canonical key 闭集的暖中性深色值。深色中亮青绿用于文本与焦点，实心主操作使用独立的较深 `action-primary` 底色搭配白色 `on-action`，不能把亮色文本直接当作按钮底色。主题偏好在应用级保存，不写入套组或 `.zpet`。运行时仅改变根 `data-pet-theme`，`color-scheme` 限定 `#app` 子树，html / body / #app 背景保持透明；原生透明宿主终验与剩余 surface 的旧色迁移以 [0097.4](../tasks/verifying/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md) 和 `.5` 的验收状态为准，不能因 token 完整而宣称全站迁移完成。
+`tokens.css` 的独立 `:root` 块只定义系统尺度；默认主题值位于 `:root, :root[data-pet-theme="light"]`，作为基础色卡与组件之间的 canonical contract：`surface-chrome/scene/raised/hover/inset/media-stage`、`content-primary/secondary/low/disabled`、`action-primary/primary-hover/pressed/quiet-hover/selected`、`action-solid/solid-hover/solid-pressed`、`on-action`、`status-danger/success/warning`、`code-surface/code-text`、overlay / scrim、field、focus 和 shadow token（含独立的 `shadow-tooltip`）。交互透明状态可从 accent、danger 或 text 派生；但阴影与 scrim 必须使用独立暗色，不能随深色主题的亮文字翻转；on-action 也独立于内容文本色。实心图标操作（如聊天发送 / 停止）使用 `action-solid` 三档底色搭配 `on-action` 文字；`code-surface` / `code-text` 是双主题同值的深底浅字代码配对，tooltip 阴影为独立 token，不从内容色派生。页面不得为单个主题复制配色。默认浅色仍由上表基础值提供；`:root[data-pet-theme="dark"]` 提供同一 canonical key 闭集的暖中性深色值。深色中亮青绿用于文本与焦点，实心主操作使用独立的较深 `action-primary` 底色搭配白色 `on-action`，不能把亮色文本直接当作按钮底色。主题偏好在应用级保存，不写入套组或 `.zpet`。运行时仅改变根 `data-pet-theme`，`color-scheme` 限定 `#app` 子树，html / body / #app 背景保持透明；2026-10-13 的浏览器、原生九视图、透明合成和剩余 surface 验收见 [UI 架构收敛验收报告](../material/reports/ui-architecture-acceptance-2026-10-13.md)；0097.4 与 .5 已完成本轮可验收范围，正式供应商 / 备份恢复 / DComp 保持非目标。
 
-普通 hover 使用中性 surface（优先 `--pet-ui-surface-strong`，透明控件可使用其中性混合），文字保持清楚的深色；不得用 accent 与白色 / 灰色混出灰绿底作为通用悬停反馈。这条规则覆盖按钮、可点击卡片、预设选项、选择菜单、聊天快捷操作和浮动入口。青绿色用于主按钮、已选中 / 成功状态及键盘焦点轮廓；hover 本身不表示选中。深色发送按钮悬停时保持白字深底，危险操作继续使用危险色。焦点可复用中性底，但须有独立可辨的轮廓。
+普通 hover 使用中性 surface（优先 `--pet-ui-surface-strong`，透明控件可使用其中性混合），文字保持清楚的深色；不得用 accent 与白色 / 灰色混出灰绿底作为通用悬停反馈。这条规则覆盖按钮、可点击卡片、预设选项、菜单项、聊天快捷操作和浮动入口。表单型字段（text input / textarea / search input / select trigger）属于例外：hover 不改变底色，交互反馈由边界加深与 focus ring 承担。青绿色用于主按钮、已选中 / 成功状态及键盘焦点轮廓；hover 本身不表示选中。深色发送按钮悬停时保持白字深底，危险操作继续使用危险色。焦点可复用中性底，但须有独立可辨的轮廓。
 
 稳定 token 语义包括：
 
 - 背景、侧栏背景、surface、strong / soft surface。
+- field 输入域底色：light 与 surface 同白，由 hairline 边框承担控件边界；dark 保持 `#252a27` 内陷（ZP-2026-0133，2026-10-21 维护者定案）。
 - 主文本、弱文本、辅助文本、边框和强调色。
 - danger、阴影、focus ring、focus outline。
 - display / body / mono / system 字体。
@@ -119,7 +121,7 @@ window-chrome.css
 
 控制台使用同一套可折叠 sidebar，窗口级开关始终留在顶部，macOS 避让系统红绿灯。侧栏背景与分隔线延伸至窗口顶部，透明控件层与内容区标题分开，导航内容独立滚动。所有页面默认展开并共用手动折叠偏好，进入蓝图创作不自动折叠；低于 960px 时使用临时覆盖侧栏，关闭后不占宽度。折叠只修改 shell 的布局与可访问性，不重建工作区；具体导航、焦点与返回规则见控制台规范。这个 fallback 不表示移动端产品兼容目标。
 
-蓝图将标题菜单与状态组选择器融入窗口控件所在行，shell 负责红绿灯、侧栏开关和拖动区域的安全边界，蓝图 renderer 负责“交互蓝图 ▾”标题及新增动作等领域命令，不再由 shell 重复渲染静态标题。其全幅画布、固定预览卡和按需属性卡属于蓝图专属布局，不提升成所有设置页面的共享样板；具体契约见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md) 与 [0011](./action-orchestration-workspace/decisions/0011-blueprint-title-menu.md)。
+蓝图不再渲染窗口控件行内容，窗口 chrome 行只服务系统层；命令菜单为浮动在画布右上角的齿轮触发器。shell 负责红绿灯、侧栏开关和拖动区域的安全边界。状态组选择器固定在齿轮左侧，未绑定触发与动作警告由蓝图 renderer 聚合到画布视口右下角的待处理弹层。其全幅画布、固定预览卡、按需属性卡和角落状态入口属于蓝图专属布局，不提升成所有设置页面的共享样板；具体契约见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)、[0011](./action-orchestration-workspace/decisions/0011-blueprint-title-menu.md)、[0023](./action-orchestration-workspace/decisions/0023-state-group-picker-canvas-toolbar.md) 与 [0024](./action-orchestration-workspace/decisions/0024-canvas-pending-notices.md)。
 
 ## Primitive 与 Adapter
 
@@ -128,13 +130,14 @@ window-chrome.css
 当前共享 primitive 覆盖：
 
 - button、ghost / primary / danger button，以及 `compact`、`header-pill`、`ghost-danger` 具名变体。文字菜单入口使用 ghost button；`aria-haspopup="menu"` 且 `aria-expanded="true"` 时复用共享 hover 状态，键盘焦点继续走共享 focus-visible。三点图标入口使用下述 menu trigger，不与文字按钮叠加视觉类。
-- 输入与 select 支持 `--pet-ui-control-min-height`（默认 48px）；`pet-ui-compact-controls` 为 AI 设置及同密度工具窗口提供 34px / 7px / 13px 上下文，不影响其他 surface。
+- 输入与 select 支持 `--pet-ui-control-min-height`（默认 48px）；`pet-ui-compact-controls` 为 AI 设置及同密度工具窗口提供 34px / 7px / 13px 上下文（同步覆盖 `--pet-ui-search-input-*` 密度变量），不影响其他 surface。text input、textarea、select、select-menu trigger 与 search input 的静态底色统一消费 `--pet-ui-field-bg`（light 白 / dark 内陷），页面不再各自调配底色配方。
 - icon button、sidebar action、sidebar row。icon button 提供具名变体 `--quiet`（低对比入口，hover 回到主文本色）与 `--solid`（`action-solid` 实心底 + `on-action` 文字，深色主题不把亮文本当底色）；sidebar row 提供 `--quiet` 变体，收窄当前项底色。
-- search input、field、text input、textarea、select、compact field。textarea 的 `--quiet` 变体默认内嵌浅底，聚焦转为 `surface-raised` 底、强调色细边与共享 focus ring，不写死白底。
+- search input、field、text input、textarea、select、compact field。`.pet-ui-search-input` 是搜索框专用 primitive：控制台与工具弹窗的搜索框必须使用它，不再用 `.pet-ui-text-input` 充当；需要放大镜图标时使用共享图标槽 `.pet-ui-search-field` 外壳 + `.pet-ui-search-field__icon`（lucide Search，经 `src/console/search-field.ts` 的 `renderPetUiSearchFieldIcon()` 渲染），图标位置 / 尺寸 / 颜色与输入左内边距走 `--pet-ui-search-field-icon-left / -icon-size / -icon-color / -input-padding-left` 变量，页面只按密度覆盖（ZP-2026-0133）。textarea 的 `--quiet` 变体默认内嵌浅底，聚焦转为 `surface-raised` 底、强调色细边与共享 focus ring，不写死白底；滚动条保持低噪音——默认透明，仅悬停 / 聚焦且内容溢出时才显形。会触发 DOM 重渲染的文本输入必须复用 `src/text-input.ts` 的组合输入提交、焦点和选区恢复行为，避免输入法组合期间重挂节点或把光标强制移到末尾；仅同步状态且不替换输入节点的表单不需要额外重挂保护。
 - list row、description list、status strip、disclosure、segmented control。
 - empty state、compact empty。
 - modal、dialog、secondary window、dialog header / body / footer、toast；footer 的 `actions--comfortable` 变体提供 36px 胶囊按钮的舒适密度；toast 的 action / dismiss 子元素复用共享 button，子元素样式只覆盖按钮几何参数（高度、圆角、字号、padding），不自建独立外壳。`pet-ui-secondary-window--compact` 表达已认可的紧凑二级窗口密度，业务层只覆盖宽度与内容布局。
 - surface card、menu trigger、menu、`menu__item`、field feedback、tag。`pet-ui-menu-trigger` 默认是低 chrome 的三点 / 更多入口：保持稳定点击热区，但不显示常驻边框或按钮底；hover、focus-visible 和展开态才显示弱背景反馈。菜单弹层本体继续保留 surface、边界和阴影。
+- 紧凑菜单、回复气泡与画布浮动工具使用 `shadow-floating`；贴近裁剪边界时至少保留 20px 安全边距。图片预览内的菜单投影不得由图片裁剪外壳截断，媒体布局与菜单溢出应分别处理。
 - composer surface、borderless textarea、route chip。composer surface 的 `--subtle` 变体把默认 `shadow-soft` 收敛为更轻的 `shadow-surface`；route chip 的 `--quiet` 变体透明底，hover / 展开态才出现弱包裹，不常驻灰底或描边。
 - pill action、branch button。
 
@@ -147,10 +150,12 @@ window-chrome.css
 - `pet-ui-list-row`：provider、model、slot coverage、attachment mini-row 等可扫读行密度。
 - `pet-ui-description-list`：概览 / 详情弹窗的键值行（`dl > div > dt + dd`），标签列 + 值列 + 行间 hairline，窄窗口折成单列堆叠；AI 连接概览与套组详情是当前消费者，新只读信息弹窗直接复用，不再自造双列统计网格。
 - `pet-ui-segmented-control`：少量互斥模式或视图切换，不承接复杂业务导航；已选项也应保留独立可见的键盘焦点。
-- `pet-ui-select-menu--compact`：控制台、图库、动作编辑和模型选择等工具栏 / 行内选择器使用的紧凑下拉框基线，默认保持 30px 高、7px 圆角、轻边界和低噪音 focus ring。
+- `pet-ui-search-field`：搜索框图标槽外壳——`.pet-ui-search-field` 容器 + `.pet-ui-search-field__icon` 放大镜 + 内部 `.pet-ui-search-input`，控制台与工具弹窗搜索框的统一形态（ZP-2026-0133）。
+- `pet-ui-select-menu--compact`：控制台、图库、动作编辑和模型选择等工具栏 / 行内选择器使用的紧凑下拉框基线，默认保持 30px 高、7px 圆角、轻边界和低噪音 focus ring。trigger 静态底色与 field token 一致（light 白）；hover / active / focus / 展开态只加深边界（`--pet-ui-border-strong`）并保留 `--pet-ui-focus-ring`，不铺底色，与同族 text input / search input 的 hover 行为一致（2026-10-21 维护者修订 ZP-2026-0133 的中性底配方，理由见下条）。`--quiet` 变体静态无底无框，仍保留 hover / 展开态的 `--pet-ui-surface-soft` 弱包裹；该变体面向行内状态 chip（聊天 composer 工作权限），闭合态不渲染 select caret，可展开性只由 `aria-haspopup` / `aria-expanded` 与交互态包裹表达（2026-10-22 维护者要求去掉权限 chip 上的下拉箭头）。
+- `pet-ui-pagination`：结果列表浏览状态的分页控件——hairline 外框 + surface 底的整体容器，chevron 翻页 + 可点击页码（窗口化 + 省略号），当前页用共享选中色；当前消费者是图片库网格状态行，动作编辑器的 `pet-action-editor-pagination` 是历史副本，后续应迁入共享控件而不是继续分叉。
 - `pet-ui-secondary-window`：控制台内部二级窗口基线，适用于新建、编辑、模型管理、安装前审阅和需要短暂停留比较的配置弹窗。它使用 modal scrim + 桌面工具窗口面板 + header / body / footer 三段结构；AI 设置中的“新建 AI 连接”服务商选择与连接表单是当前真实样板。新二级窗口应复用 `pet-ui-secondary-window-modal`、`pet-ui-secondary-window-modal__scrim`、`pet-ui-secondary-window`、`pet-ui-secondary-window__header`、`pet-ui-secondary-window__body` 和 `pet-ui-secondary-window__footer`，业务 CSS 只通过变量或领域 class 覆盖宽度、内容布局和状态。紧凑窗口使用 `pet-ui-secondary-window--compact`，不再在多个页面复制同一密度变量。
 
-选择菜单迁移默认保留隐藏原生 select 作为状态代理，沿用原字段的 change / 保存链路；自绘触发器承担可访问名称、帮助文本、展开状态和键盘入口。`src/console/select-menu.ts` 支持方向键、Home / End、Enter / Space 选择、Escape 返回入口、Tab 离开后关闭，以及按消费者启用的外点 / 外部滚动收起；同一 controller 管理的菜单互斥，卸载或表单重绘时清理监听。选择前先关闭并恢复入口焦点，重复当前值不重复派发业务 change；长列表的键盘焦点只滚动选项列表，列表自身滚动保持打开。迁移不得把空字符串选项误作缺失值，或丢失禁用与 optgroup 语义；共享 controller 已支持空值与禁用同步，分组 renderer 的迁移仍由后续切片处理。各 surface 保留自己的业务联动和滚动 / 重绘生命周期；本轮接入与后续范围见 [ZP-2026-0108](../tasks/doing/ZP-2026-0108-native-select-menu-unification.md)，不表示所有现存原生选择器已经迁移。
+选择菜单迁移默认保留隐藏原生 select 作为状态代理，沿用原字段的 change / 保存链路；自绘触发器承担可访问名称、帮助文本、展开状态和键盘入口。`src/console/select-menu.ts` 支持方向键、Home / End、Enter / Space 选择、Escape 返回入口、Tab 离开后关闭，以及按消费者启用的外点 / 外部滚动收起；同一 controller 管理的菜单互斥，卸载或表单重绘时清理监听。选择前先关闭并恢复入口焦点，重复当前值不重复派发业务 change；长列表的键盘焦点只滚动选项列表，列表自身滚动保持打开。迁移不得把空字符串选项误作缺失值，或丢失禁用与 optgroup 语义；共享 controller 支持空值与禁用同步，`renderSelectMenu` 的选项可带 `group` 标题——连续同组选项前输出一行不可选择的 `.pet-ui-select-menu__group-label`，不参与键盘选中序列（ZP-2026-0108 Wave B2）——也可带 `disabled`（对应原生 `option[disabled]`，保留在菜单里展示但不参与点击与键盘序列，例如已失效的选中项，ZP-2026-0108 Wave D）。各 surface 保留自己的业务联动和滚动 / 重绘生命周期；控制台原生 select 的普查已随 Wave D 收口，剩余可见选择器一律走本基线，范围与验收见 [ZP-2026-0108](../tasks/done/ZP-2026-0108-native-select-menu-unification.md)。
 
 以下内容不应直接进入 shared primitive：
 
@@ -182,12 +187,12 @@ http://localhost:1420/?view=playground&demo=ui-governance&frame=standalone
 
 控制台内部子表面可以复用 shared card、menu、tag、field、button 等基础节奏，但仍保留各自领域结构：
 
-- 桌宠属性保留 selected pet summary、preview stage、persona draft、保存语义和属性字段；inspector 使用与 `高级` 一致的分组 block（group header + hairline surface rows）和顶部 action row。
+- 桌宠属性保留 selected pet summary、persona draft、保存语义和属性字段（ZP-2026-0140 起为全宽单列，不再常驻预览舞台；头身分割线校准落在 `高级 → 桌宠交互`）；inspector 使用与 `高级` 一致的分组 block（group header + hairline surface rows）和顶部 action row。
 - AI 设置保留连接列表、credential section、model manager 和高级诊断分层；只有存在真实选中对象详情时才使用 provider list / detail，不并排渲染 overview 列表和重复详情列表。
 - 套组管理保留 active suite toolbar、资源 row list、导入 / 导出和套组状态语义。
 - 动作编辑保留 action group list、preview / inspector、动作字段网格和 picker。
 - 图库保留图片比例、资源 grid / row、preview detail、lock badge 和素材语义。
-- 属性、套组和图库的图片容器共用控制台领域样式 `pet-console-image-preview`，提供底色、轻边界、圆角与右上角操作位置；各页面保留比例和内容布局，菜单按钮沿用 shared primitive。该样式不改变运行时桌宠或动作创作舞台。
+- 属性、套组和图库的图片容器共用控制台领域样式 `pet-console-image-preview`，提供轻边界、圆角与右上角操作位置；各页面保留比例和内容布局，菜单按钮沿用 shared primitive。该样式不改变运行时桌宠或动作创作舞台。所有素材舞台（含动作编辑舞台、动作模板详情舞台、Hatch 审阅媒体区、蓝图节点与检查器预览、素材缩略图）的底色统一消费 `--pet-ui-surface-media-stage`，页面不得再各自指定图片底。同一 token 也覆盖聊天窗口的运行时桌宠舞台（`classic` 右栏与 `rail-stage` 左栏）：舞台与相邻 rail / 工作区分界只靠容器自身 hairline，不再自带灰垫层、顶部渐隐或侧边压暗。
 - 诊断区只保留统一脱敏导出动作；兼容摘要、低频细节和维护信息进入导出物，不作为常驻 UI 模块。
 
 这些真实控制台 section 都应进入统一 workspace scaffold：workspace header 表达当前对象和主操作，status anchor 承接持续状态或空锚点，body 承接 section 自己的业务结构。Scaffold 统一不等于版式统一；各 section 不应重新发明 shell 级 padding、scroll owner、窄窗口导航或大块 summary card，也不应为了套用 lane 把自然的全宽列表或表单硬拆成两栏。

@@ -219,6 +219,42 @@ mod tests {
     }
 
     #[test]
+    fn retired_plaintext_credential_resolve_stays_unregistered() {
+        // ZP-2026-0165：renderer 不再有任何"从保存的凭据文件取回明文"的
+        // 单项 IPC。命令与策略分组都已删除；把任一侧加回来都会让上面的
+        // 一致性检查或本测试失败。
+        let source = include_str!("../lib.rs");
+        assert!(!source.contains("ai_resolve_local_credential"));
+        assert!(manifest().groups.iter().all(|group| !group
+            .commands
+            .iter()
+            .any(|name| name == "ai_resolve_local_credential")));
+
+        // 原允许窗口与原拒绝窗口都必须落到默认拒绝，不能靠某一侧白名单兜底。
+        for label in [
+            "main",
+            "pet-chat",
+            "pet-quick-input",
+            "pet-story",
+            "pet-console",
+            "pet-gallery-preview",
+            "pet-lab",
+            "pet-resize-editor",
+            "pet-assistant-space",
+            "remote",
+            "untrusted",
+        ] {
+            assert_eq!(
+                authorize_command("ai_resolve_local_credential", label)
+                    .unwrap_err()
+                    .code,
+                "command-not-allowed",
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
     fn host_commands_deny_tools_and_unknown_callers() {
         for command in [
             "exit_app",
@@ -246,6 +282,93 @@ mod tests {
         assert!(
             authorize_command("chat_resolve_attachment_file_path", "pet-assistant-space").is_ok()
         );
+    }
+
+    #[test]
+    fn assistant_space_management_commands_have_narrow_window_access() {
+        for command in ["assistant_spaces_list", "assistant_suite_space_probe"] {
+            assert!(authorize_command(command, "pet-console").is_ok());
+            for label in ["main", "pet-chat", "pet-assistant-space", "untrusted"] {
+                assert_eq!(
+                    authorize_command(command, label).unwrap_err().code,
+                    "caller-window-not-allowed"
+                );
+            }
+        }
+
+        assert!(authorize_command("assistant_space_snapshot", "pet-assistant-space").is_ok());
+        for label in ["main", "pet-console", "pet-chat", "untrusted"] {
+            assert_eq!(
+                authorize_command("assistant_space_snapshot", label)
+                    .unwrap_err()
+                    .code,
+                "caller-window-not-allowed"
+            );
+        }
+
+        assert!(authorize_command("assistant_space_open_folder", "pet-console").is_ok());
+        assert!(authorize_command("assistant_space_open_folder", "pet-assistant-space").is_ok());
+        for label in ["main", "pet-chat", "untrusted"] {
+            assert_eq!(
+                authorize_command("assistant_space_open_folder", label)
+                    .unwrap_err()
+                    .code,
+                "caller-window-not-allowed"
+            );
+        }
+
+        for command in [
+            "assistant_space_open_result",
+            "assistant_space_reveal_result",
+        ] {
+            assert!(authorize_command(command, "pet-assistant-space").is_ok());
+            for label in ["main", "pet-console", "pet-chat", "untrusted"] {
+                assert_eq!(
+                    authorize_command(command, label).unwrap_err().code,
+                    "caller-window-not-allowed"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ai_failure_report_summary_has_narrow_read_only_window_access() {
+        assert!(authorize_command("diagnostics_get_ai_failure_summaries", "pet-console").is_ok());
+        for label in [
+            "main",
+            "pet-chat",
+            "pet-quick-input",
+            "pet-story",
+            "untrusted",
+        ] {
+            assert_eq!(
+                authorize_command("diagnostics_get_ai_failure_summaries", label)
+                    .unwrap_err()
+                    .code,
+                "caller-window-not-allowed"
+            );
+        }
+
+        for command in [
+            "initialize_chat_database",
+            "chat_get_ai_failure_diagnostics",
+            "chat_get_session",
+            "chat_search_messages",
+            "chat_append_message",
+        ] {
+            assert_eq!(
+                authorize_command(command, "pet-console").unwrap_err().code,
+                "caller-window-not-allowed",
+                "{command} must remain unavailable to pet-console"
+            );
+        }
+        for command in [
+            "initialize_chat_database",
+            "chat_get_session",
+            "chat_append_message",
+        ] {
+            assert!(authorize_command(command, "pet-chat").is_ok());
+        }
     }
 
     #[test]
@@ -294,6 +417,7 @@ mod tests {
         for source in [
             include_str!("chat_database.rs"),
             include_str!("diagnostics.rs"),
+            include_str!("diagnostics_context.rs"),
             include_str!("ai.rs"),
             include_str!("window.rs"),
             include_str!("skills.rs"),

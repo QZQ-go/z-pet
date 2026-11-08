@@ -1,16 +1,30 @@
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { currentMonitor, getCurrentWindow } from '@tauri-apps/api/window';
+import type { AssistantSpaceOwnership } from '../assistant/assistant-space-client';
 import { resolveNativeToolWindowChrome } from './window-chrome-policy';
 
 export const PET_ASSISTANT_SPACE_WINDOW_LABEL = 'pet-assistant-space';
 export const PET_ASSISTANT_SPACE_IDENTITY_STORAGE_KEY = 'z-pet.assistant-space.identity';
 
+/**
+ * 聊天入口以 suite 为身份；空间管理入口改用原生验证过的空间标识，
+ * 因此已删除套组也能打开只读文件视图。
+ */
 export interface PetAssistantSpaceIdentity {
-  suiteId: string;
+  suiteId?: string;
+  spaceId?: string;
   companionName: string;
+  ownership?: AssistantSpaceOwnership;
 }
 
 export type OpenPetAssistantSpaceWindowOptions = PetAssistantSpaceIdentity;
+
+/** 保留 / 待确认空间使用中性标题，不把展示名伪装成仍存在的桌宠名称。 */
+export function assistantSpaceWindowTitle(identity: PetAssistantSpaceIdentity): string {
+  return identity.ownership && identity.ownership !== 'attached'
+    ? identity.companionName
+    : `${identity.companionName}的空间`;
+}
 
 const DEFAULT_WIDTH = 560;
 const DEFAULT_HEIGHT = 640;
@@ -28,17 +42,22 @@ export function buildPetAssistantSpaceUrl(options: OpenPetAssistantSpaceWindowOp
   if (fixture && ['approval', 'space', 'empty', 'long', 'error'].includes(fixture)) url.searchParams.set('assistantFixture', fixture);
   url.hash = '';
   url.searchParams.set('view', 'assistant-space');
-  url.searchParams.set('suiteId', options.suiteId);
+  if (options.suiteId) url.searchParams.set('suiteId', options.suiteId);
+  if (options.spaceId) url.searchParams.set('spaceId', options.spaceId);
+  if (options.ownership) url.searchParams.set('ownership', options.ownership);
   url.searchParams.set('companionName', options.companionName);
   return url.toString();
 }
 
 /** Only the explicitly opened companion identity crosses this window boundary. */
 function publishIdentity(options: OpenPetAssistantSpaceWindowOptions): void {
-  localStorage.setItem(PET_ASSISTANT_SPACE_IDENTITY_STORAGE_KEY, JSON.stringify({
-    suiteId: options.suiteId,
+  const identity: PetAssistantSpaceIdentity = {
     companionName: options.companionName,
-  }));
+    ...(options.suiteId ? { suiteId: options.suiteId } : {}),
+    ...(options.spaceId ? { spaceId: options.spaceId } : {}),
+    ...(options.ownership ? { ownership: options.ownership } : {}),
+  };
+  localStorage.setItem(PET_ASSISTANT_SPACE_IDENTITY_STORAGE_KEY, JSON.stringify(identity));
 }
 
 function openBrowserWindow(options: OpenPetAssistantSpaceWindowOptions): void {
@@ -104,7 +123,7 @@ async function openNativeWindow(options: OpenPetAssistantSpaceWindowOptions): Pr
   const bounds = await resolveInitialBounds();
   const spaceWindow = new WebviewWindow(PET_ASSISTANT_SPACE_WINDOW_LABEL, {
     url: buildPetAssistantSpaceUrl(options),
-    title: `${options.companionName}的空间`,
+    title: assistantSpaceWindowTitle(options),
     ...bounds,
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,

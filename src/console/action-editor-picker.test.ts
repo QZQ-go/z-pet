@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PetGalleryItem } from "../state/pet-preferences";
 import {
   mountActionEditorPickerInteractions,
+  resolveActionEditorPickerItemAssetRef,
+  resolveActionEditorPickerGalleryMembership,
   renderActionEditorPicker,
   resolveActionEditorPickerAppliedItemIdBySrc,
   resolveActionEditorPickerViewModel,
@@ -77,6 +79,15 @@ function mountPicker({
 }
 
 describe("action-editor-picker", () => {
+  it("prefers canonical asset refs for ref-only gallery memberships", () => {
+    const userItem = { ...installedImage, assetId: undefined, assetRef: { type: "user" as const, assetId: "user:ref-only" } };
+    const systemItem = { ...installedImage, id: "system-ref-only", assetId: undefined, assetRef: { type: "system" as const, assetId: "default-pet/idle" } };
+    expect(resolveActionEditorPickerItemAssetRef(userItem)).toEqual({ type: "user", assetId: "user:ref-only" });
+    expect(resolveActionEditorPickerGalleryMembership(userItem)).toBe(userItem);
+    expect(resolveActionEditorPickerItemAssetRef(systemItem)).toEqual({ type: "system", assetId: "default-pet/idle" });
+    expect(resolveActionEditorPickerGalleryMembership(systemItem)).toBeUndefined();
+  });
+
   afterEach(() => { document.body.innerHTML = ""; });
 
   it("keeps default material selection restricted to stable asset refs", () => {

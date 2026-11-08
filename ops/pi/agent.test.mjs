@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { boundedResponse, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, runTurn, validatePetActionArguments, validateRequest } from "./agent.mjs";
+import { boundedResponse, MAX_MODEL_TURNS, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, PROTOCOL_VERSION, runTurn, validatePetActionArguments, validateRequest } from "./agent.mjs";
 import { createDiagnosticWriter } from "./diagnostics.mjs";
 
 const input = () => ({
-  version: 6, assistantContext: "Workspace: /pet-space; permission: approval", fileTools: false, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space; permission: approval", fileTools: false, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
   messages: [{ role: "system", content: "Persona" }, { role: "user", content: "Earlier" },
     { role: "assistant", content: "History" }, { role: "user", content: "Hello" }],
 });
@@ -71,9 +71,67 @@ describe("Pi executor", () => {
       expect(body.tools).toBeUndefined();
       return response(delta("hello") + delta("hello") + done);
     });
-    expect(await runTurn(input(), (event) => events.push(event), { fetchImpl })).toEqual({ type: "completed" });
+    expect(await runTurn({ ...input(), servicePresetId: "opencode-go" }, (event) => events.push(event), { fetchImpl })).toEqual({ type: "completed" });
     expect(events).toEqual([{ type: "text-delta", delta: "hello" }, { type: "text-delta", delta: "hello" }]);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("joins every frontend system block in order before the conversation history", async () => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const systemMessages = body.messages.filter((message) => message.role === "system");
+      expect(systemMessages).toHaveLength(1);
+      const prompt = systemMessages[0].content;
+      // ZP-2026-0149.1: each retained block keeps its own boundary and order;
+      // capability text still follows the WebView's persona and Skill blocks.
+      expect(prompt.indexOf("Persona block")).toBeLessThan(prompt.indexOf("Skill guide block"));
+      expect(prompt.indexOf("Skill guide block")).toBeLessThan(prompt.indexOf("The host provides read, write, edit"));
+      expect(prompt).toContain("END Z-PET SKILL GUIDE");
+      expect(body.messages.filter((message) => message.role !== "system").map((message) => message.content))
+        .toEqual(["Earlier", "History", "Hello"]);
+      return response(delta("Hi") + done);
+    });
+    const result = await runTurn({
+      ...toolInput(),
+      messages: [
+        { role: "system", content: "Persona block" },
+        { role: "system", content: "BEGIN Z-PET SKILL GUIDE\nSkill guide block\nEND Z-PET SKILL GUIDE" },
+        { role: "user", content: "Earlier" },
+        { role: "assistant", content: "History" },
+        { role: "user", content: "Hello" },
+      ],
+    }, () => {}, { fetchImpl, executeTool: async () => ({ ok: true, code: "created", bytes: 5 }) });
+
+    expect(result).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes a bounded request-level output budget to the Pi provider", async () => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      expect(JSON.parse(init.body).max_tokens).toBe(16);
+      return response(delta("OK") + done);
+    });
+    expect(await runTurn({ ...input(), maxOutputTokens: 16 }, () => {}, { fetchImpl }))
+      .toEqual({ type: "completed" });
+    expect(() => validateRequest({ ...input(), maxOutputTokens: 0 })).toThrow("invalid-request");
+    expect(() => validateRequest({ ...input(), maxOutputTokens: 8193 })).toThrow("invalid-request");
+  });
+
+  it("does not silently accept Chat wire from a Responses preset", async () => {
+    const fetchImpl = vi.fn(async (url) => {
+      expect(String(url)).toBe(`${input().baseUrl}/responses`);
+      return response(delta("must-not-run") + done);
+    });
+    await expect(runTurn({ ...input(), servicePresetId: "xai" }, () => {}, { fetchImpl }))
+      .resolves.toEqual({ type: "error", kind: "provider-unavailable" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an unknown preset before constructing a provider request", async () => {
+    const fetchImpl = vi.fn(async () => response(delta("must-not-run") + done));
+    await expect(runTurn({ ...input(), servicePresetId: "unknown-preset" }, () => {}, { fetchImpl }))
+      .resolves.toEqual({ type: "error", kind: "unknown-preset" });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("coalesces consecutive user messages left by a cancelled turn", async () => {
@@ -97,10 +155,79 @@ describe("Pi executor", () => {
     expect(await runTurn(input(), () => {}, { fetchImpl: async () => response(body) })).toEqual({ type: "error", kind: "provider-unavailable" });
   });
 
-  it.each([[401, "invalid-credential"], [403, "invalid-credential"], [404, "model-unavailable"], [429, "rate-limited"], [500, "provider-unavailable"]])("sanitizes HTTP %i errors without retries", async (status, kind) => {
+  it.each([[401, "invalid-credential"], [402, "invalid-credential"], [403, "invalid-credential"], [404, "model-unavailable"], [429, "rate-limited"], [500, "provider-unavailable"]])("sanitizes HTTP %i errors without retries", async (status, kind) => {
     const fetchImpl = vi.fn(async () => new Response("private provider details and test-key", { status }));
     expect(await runTurn(input(), () => {}, { fetchImpl })).toEqual({ type: "error", kind, status });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["zhipu-glm", "zhipu-glm-coding", "zai-glm", "zai-glm-coding"])("classifies only structured known provider codes for %s", async (servicePresetId) => {
+    for (const [code, kind] of [["1113", "invalid-credential"], [1214, "model-unavailable"]]) {
+      const events = [];
+      const fetchImpl = vi.fn(async () => new Response(JSON.stringify({
+        error: { code, message: "private provider details and test-key" },
+      }), { status: 400, headers: { "content-type": "application/json" } }));
+      const result = await runTurn({ ...input(), servicePresetId }, (event) => events.push(event), { fetchImpl });
+      expect(result).toEqual({ type: "error", kind, status: 400 });
+      expect(events).toEqual([]);
+      expect(JSON.stringify(result)).not.toContain("test-key");
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it.each([
+    { body: JSON.stringify({ error: { code: "1113" } }), servicePresetId: "custom-openai-compatible", status: 400 },
+    { body: JSON.stringify({ error: { code: "1214" } }), servicePresetId: undefined, status: 400 },
+    { body: JSON.stringify({ error: { code: "1113" } }), servicePresetId: "zhipu-glm", status: 500 },
+    { body: JSON.stringify({ error: { message: "余额不足，model test-key" } }), servicePresetId: "zhipu-glm", status: 400 },
+    { body: JSON.stringify({ error: { code: "9999" } }), servicePresetId: "zhipu-glm", status: 400 },
+    { body: 'private text {"error":{"code":"1113"}}', servicePresetId: "zhipu-glm", status: 400 },
+    { body: JSON.stringify({ error: { code: "1113", message: "x".repeat(9000) } }), servicePresetId: "zhipu-glm", status: 400 },
+  ])("does not infer a provider-specific kind from unrelated or partial evidence %#", async ({ body, servicePresetId, status }) => {
+    const fetchImpl = vi.fn(async () => new Response(body, { status, headers: { "content-type": "application/json" } }));
+    expect(await runTurn({ ...input(), ...(servicePresetId ? { servicePresetId } : {}) }, () => {}, { fetchImpl }))
+      .toEqual({ type: "error", kind: "provider-unavailable", status });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [400, { error: { param: "max_output_tokens", message: "private test-key" } }],
+    [422, { error: { param: "max_output_tokens" } }],
+    [400, { error: { message: "Unsupported parameter: max_output_tokens" } }],
+    [400, { error: "Unknown parameter: 'max_output_tokens'." }],
+  ])("preserves an explicit Responses output-budget rejection on HTTP %i", async (status, body) => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      expect(JSON.parse(init.body).max_output_tokens).toBe(16);
+      return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    });
+    expect(await runTurn({ ...input(), apiFormat: "openai-responses", maxOutputTokens: 16 }, () => {}, { fetchImpl }))
+      .toEqual({ type: "error", kind: "unsupported-capability", status });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not classify a recognized error prefix when the body read fails", async () => {
+    let sent = false;
+    const fetchImpl = vi.fn(async () => new Response(new ReadableStream({
+      pull(controller) {
+        if (sent) { controller.error(new Error("private test-key transport failure")); return; }
+        sent = true;
+        controller.enqueue(new TextEncoder().encode('{"error":{"code":"1113"}}'));
+      },
+    }), { status: 400, headers: { "content-type": "application/json" } }));
+    expect(await runTurn({ ...input(), servicePresetId: "zhipu-glm" }, () => {}, { fetchImpl }))
+      .toEqual({ type: "error", kind: "provider-unavailable", status: 400 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { apiFormat: "openai-chat-completions", status: 400, body: { error: { param: "max_output_tokens" } } },
+    { apiFormat: "openai-responses", status: 400, body: { error: { param: "messages" } } },
+    { apiFormat: "openai-responses", status: 400, body: { error: { message: "Failure while logging max_output_tokens" } } },
+    { apiFormat: "openai-responses", status: 500, body: { error: { param: "max_output_tokens" } } },
+  ])("does not generalize a budget rejection beyond its route and explicit evidence %#", async ({ apiFormat, status, body }) => {
+    expect(await runTurn({ ...input(), apiFormat }, () => {}, {
+      fetchImpl: async () => new Response(JSON.stringify(body), { status }),
+    })).toEqual({ type: "error", kind: "provider-unavailable", status });
   });
 
   it("delivers the first delta before completion and aborts a silent response", async () => {
@@ -154,6 +281,7 @@ describe("Pi executor", () => {
       { messages: [{ role: "user", content: "x".repeat(512 * 1024) }] }]) {
       expect(() => validateRequest({ ...input(), ...patch })).toThrow("invalid-request");
     }
+    expect(() => validateRequest({ ...input(), maxOutputTokens: 16, unexpected: true })).toThrow("invalid-request");
   });
 
   it("runs a registered tool through Pi and feeds its result into the final model reply", async () => {
@@ -225,6 +353,62 @@ describe("Pi executor", () => {
     expect(executeTool).not.toHaveBeenCalled();
   });
 
+  it("preserves persona, history and unspent tools when a transcript tool budget expires", async () => {
+    const executeTool = vi.fn(async () => ({ ok: false, code: "permission-denied" }));
+    let initialNames;
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const names = (body.tools ?? []).map((tool) => tool.function.name);
+      initialNames ??= names;
+      const prompt = body.messages[0].content;
+      expect(prompt).toContain("Persona");
+      expect(prompt).toContain("Workspace: /pet-space");
+      expect(body.messages.filter((message) => message.role === "system")).toHaveLength(1);
+      expect(body.messages.some((message) => message.content === "Earlier")).toBe(true);
+      expect(body.messages.some((message) => message.content === "History")).toBe(true);
+      if (fetchImpl.mock.calls.length <= 8) {
+        expect(names).toEqual(initialNames);
+        return toolResponse([{ name: "web_search", arguments: '{"query":"fixture"}' }]);
+      }
+      expect(names).toEqual(initialNames.filter((name) => name !== "web_search"));
+      expect(names).toEqual(expect.arrayContaining(["read", "suggest_pet_action", "app_list_capabilities"]));
+      expect(body.messages.filter((message) => message.role === "tool")).toHaveLength(8);
+      expect(prompt.match(/Available tool budget is exhausted/g)).toHaveLength(1);
+      return response(delta("Search budget exhausted; other tools remain available.") + done);
+    });
+    expect(await runTurn({ ...toolInput(), webSearch: true, petFeedback: true, appTools: true }, () => {}, { fetchImpl, executeTool }))
+      .toEqual({ type: "completed" });
+    expect(executeTool).toHaveBeenCalledTimes(8);
+    expect(fetchImpl).toHaveBeenCalledTimes(9);
+  });
+
+  it.each([false, true])("enforces the last model turn across independent tool budgets (extra call=%s)", async (extraCall) => {
+    const executeTool = vi.fn(async (name) => name === "suggest_pet_action"
+      ? { ok: true, code: "accepted" } : { ok: true, code: "created", bytes: 5 });
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const turn = fetchImpl.mock.calls.length;
+      const body = JSON.parse(init.body);
+      expect(turn).toBeLessThanOrEqual(MAX_MODEL_TURNS);
+      if (turn <= MAX_TOOL_CALLS) return toolResponse();
+      if (turn === MAX_TOOL_CALLS + 1) {
+        const names = body.tools.map((tool) => tool.function.name);
+        expect(names).not.toContain("create_text_file");
+        expect(names).toContain("suggest_pet_action");
+        return toolResponse([{ name: "suggest_pet_action", arguments: '{"actionToken":"expression-happy"}' }]);
+      }
+      expect(body.tools ?? []).toEqual([]);
+      expect(body.messages[0].content).toContain("Persona");
+      expect(body.messages.filter((message) => message.role === "tool")).toHaveLength(MAX_MODEL_TURNS - 1);
+      return extraCall ? toolResponse([{ name: "app_list_capabilities", arguments: "{}" }])
+        : response(delta("All bounded work finished.") + done);
+    });
+    const result = await runTurn({ ...toolInput(), petFeedback: true, appTools: true }, () => {}, { fetchImpl, executeTool });
+    expect(result.type).toBe(extraCall ? "error" : "completed");
+    expect(fetchImpl).toHaveBeenCalledTimes(MAX_MODEL_TURNS);
+    expect(executeTool).toHaveBeenCalledTimes(MAX_TOOL_CALLS + 1);
+    expect(executeTool.mock.calls.some(([name]) => name === "app_list_capabilities")).toBe(false);
+  });
+
   it("does not accept pre-tool text in place of a final assistant reply", async () => {
     let first = true;
     const fetchImpl = async () => {
@@ -262,6 +446,9 @@ describe("Pi executor", () => {
         ? ["suggest_pet_action"]
         : []);
       if (fetchImpl.mock.calls.length === 1) {
+        const actionEnum = body.tools[0].function.parameters.properties.actionToken.enum;
+        expect(actionEnum).toContain("free-activity");
+        expect(actionEnum).not.toContain("rest-phone");
         return toolResponse([{ name: "suggest_pet_action", arguments: JSON.stringify(action) }]);
       }
       return response(delta("Done.") + done);
@@ -277,6 +464,7 @@ describe("Pi executor", () => {
     for (const value of [
       {},
       { actionToken: "working" },
+      { actionToken: "rest-phone" },
       { actionToken: "expression-happy", durationHintMs: 10001 },
       { actionToken: "expression-happy", path: "/private" },
     ]) {
@@ -378,6 +566,49 @@ it("preserves keyless compatible connection semantics", async () => {
   expect((await runTurn({ ...input(), baseUrl: "http://localhost:1234/v1", apiKey: "" }, () => {}, { fetchImpl })).type).toBe("completed");
 });
 
+it("does not send credentials for a preset whose auth policy is none", async () => {
+  const fetchImpl = async (_url, init) => {
+    expect(new Headers(init?.headers).has("authorization")).toBe(false);
+    return response(delta("Hello") + done);
+  };
+  expect((await runTurn({
+    ...input(),
+    servicePresetId: "ollama",
+    baseUrl: "http://localhost:11434/v1",
+    apiKey: "must-not-be-sent",
+  }, () => {}, { fetchImpl })).type).toBe("completed");
+});
+
+it("honors an operation auth policy override for a compatible keyless probe", async () => {
+  const fetchImpl = async (_url, init) => {
+    expect(new Headers(init?.headers).has("authorization")).toBe(false);
+    return response(delta("Hello") + done);
+  };
+  expect((await runTurn({ ...input(), apiKey: "" }, () => {}, {
+    fetchImpl,
+    routeInput: {
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      apiFormat: "openai-chat-completions",
+      credentialPolicy: "none",
+    },
+  })).type).toBe("completed");
+});
+
+it("honors a chat request auth policy override without sending a key", async () => {
+  const fetchImpl = async (_url, init) => {
+    expect(new Headers(init?.headers).has("authorization")).toBe(false);
+    return response(delta("Hello") + done);
+  };
+  expect((await runTurn({
+    ...input(),
+    servicePresetId: "custom-openai-compatible",
+    baseUrl: "http://localhost:1234/v1",
+    credentialPolicy: "none",
+    apiKey: "must-not-be-sent",
+  }, () => {}, { fetchImpl })).type).toBe("completed");
+});
+
 
 describe("Pi web search loop", () => {
   const searchInput = () => ({ ...input(), webSearch: true });
@@ -470,7 +701,7 @@ describe("Pi app tool loop", () => {
   it.each([
     ["unknown app tool", "app.restart", "{}"],
     ["extra fields", "suite_activate", '{"suiteId":"firefly","force":true}'],
-    ["missing fingerprint", "suite_package_install", '{"requestId":"req-1"}'],
+    ["install without request or path", "suite_package_install", "{}"],
     ["bad workflow", "app_explain_workflow", '{"workflow":"delete-everything"}'],
   ])("never executes %s", async (_label, name, args) => {
     const executeTool = vi.fn();
@@ -490,7 +721,7 @@ describe("Pi app tool loop", () => {
 
   it("returns a denied app tool result to the model as a failed operation", async () => {
     const fetchImpl = vi.fn(async (_url, init) => {
-      if (fetchImpl.mock.calls.length === 1) return appResponse("suite_package_install", { requestId: "req-1", previewFingerprint: "a".repeat(64) });
+      if (fetchImpl.mock.calls.length === 1) return appResponse("suite_package_install", { requestId: "req-1" });
       expect(JSON.parse(init.body).messages.at(-1)).toMatchObject({ role: "tool", content: "user-declined" });
       return response(delta("The user declined this install; nothing was changed.") + done);
     });

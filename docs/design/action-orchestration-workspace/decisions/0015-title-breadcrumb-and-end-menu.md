@@ -1,6 +1,6 @@
 # 0015：标题归位为面包屑与右端命令入口
 
-> 状态：accepted
+> 状态：accepted / partial superseded by [0020](./0020-explicit-state-group-picker.md)（页面标题移除、状态组选择器改为显性 pill；右端 ⋯ 命令入口与单行窗口工具区约定继续有效）
 > 日期：2026-10-05
 > 影响范围：正式控制台与 standalone 蓝图的窗口控件行标题区
 > 关系：partial supersedes [0011](./0011-blueprint-title-menu.md) 中“标题变为『交互蓝图 ▾』菜单入口”及“标题菜单与状态组选择器共用同一轻量形态靠左排列”的约定

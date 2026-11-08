@@ -22,11 +22,20 @@
 
 ## 当前草稿
 
+- [Skill 脚本执行与桌宠自助创作闭环调查](./skill-execution-and-pet-authoring-continuity.md)：2026-10-31 核对执行与交付断点；开发计划由 [ZP-2026-0158](../tasks/proposed/ZP-2026-0158-skill-execution-and-pet-authoring.md) 承接，尚未实现。
 - [AI 可触发动作目录与动态 Tool Call 草案](./ai-callable-action-catalog-dynamic-tool-call.md)
 - [AI 动作 Sidecar 双流 Hook 草案](./ai-action-sidecar-dual-stream-hook.md)
 - [聊天窗口外置桌宠陪伴草案](./chat-window-external-pet-companion.md)
+- [z-pet 应用图标概念稿](./app-icon-concepts/README.md)
 
 ## 已提升的方案
 
+- [自由活动动作组的语义固化调查与改造建议](./free-activity-role-semantics-audit.md)：2026-11-03 调查完成，实施由 [ZP-2026-0167](../tasks/done/ZP-2026-0167-free-activity-semantic-decoupling.md) 承接并已验收完成；覆盖编辑器、runtime、AI、跨仓制作与在用数据一次性升级，调查正文保留实施前快照。
+- [桌宠创作工程与演进溯源草案](./pet-authoring-project-provenance.md)：2026-10-31 工程约定提升为[桌宠创作工程规范](../product/桌宠创作工程规范.md)，制作 skill 同源治理由 ZP-2026-0156 承接；旧素材迁移和试点仍按需执行。
+
+- [桌宠空间的生命周期与管理入口](./assistant-space-lifecycle-management.md)：2026-10-31 确认页头同级显性入口；首版实现、生命周期与双平台验收见 [ZP-2026-0154](../tasks/done/ZP-2026-0154-assistant-space-management-v1.md)；导出、清理和转交仍为后续设想。
+- [运行中实例的桌宠包安装服务](./live-zpet-install-service.md)：2026-10-27 维护者确认自动入库、取消最终确认，已提升为 [ZP-2026-0153](../tasks/done/ZP-2026-0153-live-zpet-install-service.md)；产品决定见 ADR 0010。
+
 - [桌宠助理：自有空间与两档权限草案](./companion-assistant-workspace-and-permissions.md)：2026-09-15 方针已确认，长期事实源为 [桌宠助理产品说明](../product/桌宠助理产品说明.md) 与 [ADR 0004](../KB/decisions/0004-companion-assistant-workspace-and-permissions.md)。
 - [动作模板展览页与蓝图 Inspector 开发方案](./action-template-effect-viewer-proposal.md)：2026-10-03 已提升为正式任务，持续落实见 [ZP-2026-0100](../tasks/done/ZP-2026-0100-action-template-effect-viewer.md)。
+- [示例台词逐条行内编辑方案](./traits-example-lines-row-editor.md)：2026-10-24 方向与全部开放问题建议获确认并实现，见 [ZP-2026-0147](../tasks/done/ZP-2026-0147-example-lines-row-editor.md)。

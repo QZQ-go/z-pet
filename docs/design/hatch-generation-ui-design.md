@@ -2,20 +2,22 @@
 
 ## 文档目的
 
-这份文档保留 Hatch / Lab authoring UI 的历史设计边界，并继续约束 `.zpet` / Hatch 结果安装前审阅。App 内控制台 Lab section 产品入口已冻结，不再作为当前长期界面继续开发。
+这份文档保留 Hatch / Lab authoring UI 的历史设计边界。App 内控制台 Lab section 产品入口已冻结，不再作为当前长期界面继续开发；控制台只保留普通 `.zpet` / `.zip` 桌宠包导入和安装状态展示。
 
-它只负责用户界面如何组织信息、反馈状态和承接安装前审阅，不定义 task snapshot、Tauri command、CLI run folder、provider 协议或 `.zpet` manifest。内部职责以 `docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md` 为准，产品定位以 `docs/product/Hatch一键生成桌宠产品说明.md` 为准。
+> 2026-10-27 起不再有安装前审阅门禁：Hatch 结果与普通包一样自动入库（[ADR 0010](../KB/decisions/0010-live-zpet-install-without-confirmation.md)、[ZP-2026-0153](../tasks/done/ZP-2026-0153-live-zpet-install-service.md)）。下文「安装前审阅」章节按历史设计保留，其展示项（名称、素材数量、required slot 覆盖、contact sheet preview、安装进度与结果）现在作为提交后的状态展示，不再是批准前置。
+
+它只负责用户界面如何组织信息、反馈状态和承接安装结果，不定义 task snapshot、Tauri command、CLI run folder、provider 协议或 `.zpet` manifest。内部职责以 `docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md` 为准，产品定位以 `docs/product/Hatch一键生成桌宠产品说明.md` 为准。
 
 ## 界面定位
 
-历史 Hatch 生成入口曾定位为桌面端 authoring 工作面，而不是营销页、provider 调试台或素材批处理器。当前 App 内生成入口冻结；后续生成默认走外部 Agent skill / toolchain，App 只保留 `.zpet` 导入和安装前审阅。
+历史 Hatch 生成入口曾定位为桌面端 authoring 工作面，而不是营销页、provider 调试台或素材批处理器。当前 App 内生成入口冻结；生成默认走外部 Agent skill / toolchain，Agent 产出的 `.zpet` 自动进入统一安装服务，App 只保留普通桌宠包导入和安装结果展示。
 
 如果未来重启 App 内 Lab，界面应按生成阶段组织成工作区，而不是把所有能力堆在同一页。冻结的 Lab 至少曾区分：
 
 - 人设图：名字、描述、画风、参考图和创建任务入口；
 - 槽位素材：当前任务状态、阶段进度、slot profile、继续生成、取消、重试和清理；
 - 配置：provider 凭据状态、保存 / 清除动作和本机生成环境说明；
-- 安装前审阅：从 `needs-review` 任务进入 `.zpet` review，并确认安装为本地套组。
+- 安装与结果：从 `needs-review` 任务提交 `.zpet` 安装并展示进度/结果（历史设计里这一步曾是审阅与确认）。
 
 它不应把用户带到一段产品介绍，也不应把 prompt、provider payload、run folder、内部脚本路径作为主层信息展示。
 
@@ -80,7 +82,9 @@ provider polling 计数可以作为生成阶段的辅助进度，例如“生成
 
 取消时应明确表达“任务已取消”，并保留清理入口。取消不应让用户误以为生成结果已安装或当前桌宠已改变。
 
-## 安装前审阅
+## 安装前审阅（历史设计，现为结果展示）
+
+> 该章节描述的是取消最终确认前的审阅面。当前实现没有审阅弹窗或信任开关：`needs-review` 之后直接提交安装任务，下列信息改为安装状态与结果的展示内容。
 
 `needs-review` 状态进入安装前审阅，而不是自动安装。
 
@@ -110,7 +114,7 @@ Hatch 表面本身不应扩展成完整动作编辑器。生成结果的后续�
 
 ## 视觉与布局
 
-App 内 Lab / Hatch authoring surface 当前已冻结，不再作为控制台内的产品功能区继续开发。控制台侧边栏不显示 `实验室 / 生成桌宠`，右键菜单和聊天态菜单也不显示“桌宠实验室”。当前仍有效的产品 UI 是控制台套组面板中的 `.zpet` / Hatch 结果导入与安装前审阅。
+App 内 Lab / Hatch authoring surface 当前已冻结，不再作为控制台内的产品功能区继续开发。控制台侧边栏不显示 `实验室 / 生成桌宠`，右键菜单和聊天态菜单也不显示“桌宠实验室”。当前仍有效的产品 UI 是控制台套组面板中的普通 `.zpet` / `.zip` 桌宠包导入与安装结果展示；Hatch 结果由 Agent 自动提交，不再单独导入。
 
 它应遵守 `ui-north-star.md` 与 `control-console-ui-design.md` 的低噪音 authoring surface 方向：
 
@@ -179,6 +183,6 @@ Hatch UI 不承接：
 
 ## Summary
 
-Hatch 生成入口的设计目标是：**让用户用最少的表单输入发起生成，清楚理解任务状态，在安装前审阅结果，并把生成结果安全地变成一只本地桌宠套组。**
+Hatch 生成入口的设计目标是：**让用户用最少的表单输入发起生成，清楚理解任务状态，并把生成结果安全地变成一只本地桌宠套组（展示结果而不是要求批准）。**
 
 它应保持控制台式、工作流式、可取消和可恢复，而不是把生成过程暴露成 provider 技术界面。

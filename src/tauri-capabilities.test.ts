@@ -27,7 +27,7 @@ function permissionsFor(label: string, platform = 'macOS'): Set<string> {
     .flatMap((profile) => profile.permissions));
 }
 
-const aiStorePermissions = ['store:allow-load', 'store:allow-get', 'store:allow-set', 'store:allow-save'];
+const aiStorePermissions = ['store:allow-load', 'store:allow-reload', 'store:allow-get', 'store:allow-set', 'store:allow-save'];
 
 describe('tauri capability isolation', () => {
   it('gives every formal surface its own local profile and denies unknown labels', () => {
@@ -113,6 +113,10 @@ describe('tauri capability isolation', () => {
       expect(permissionsFor(label).has('core:webview:allow-create-webview-window'), label).toBe(false);
     }
   });
+
+	it('allows the borderless quick input surface to start native window dragging', () => {
+		expect(permissionsFor('pet-quick-input').has('core:window:allow-start-dragging')).toBe(true);
+	});
 
   it('limits custom caption permissions to Windows tool windows', () => {
     const profile = capabilityProfiles.find((entry) => entry.identifier === 'windows-tool-chrome');

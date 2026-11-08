@@ -147,6 +147,7 @@ impl PreparedHistoryOperation {
                 reference_path: None,
                 fingerprint: None,
                 hash: None,
+                summary: None,
             });
         }
         if state.persist().is_err() {

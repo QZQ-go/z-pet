@@ -58,6 +58,16 @@ function installNativeChannelHarness() {
 }
 
 describe("Tauri AI text chat runner", () => {
+  test.each(["openai-responses", "openai-chat-completions"] as const)("sends explicit OpenAI %s through the native boundary without replay or secrets", async (apiFormat) => {
+    const invoke = vi.fn().mockResolvedValue("你好 😊")
+    const runner = createTauriAiTextStreamRunner({ invoke })
+    const request = { ...baseRequest, providerId: "openai" as const, model: { apiFormat, upstreamModelId: "exact/model" }, credentialRef: "ai-connection:responses" as const, disablePetActionTools: true }
+    await expect(collectText(runner(request))).resolves.toEqual(["你好 😊"])
+    expect(invoke).toHaveBeenCalledWith(AI_TAURI_TEXT_CHAT_COMMAND, expect.objectContaining({ providerId: "openai", modelId: "exact/model", apiFormat, credentialRef: request.credentialRef, enablePetActionTools: false }))
+    expect(JSON.stringify(invoke.mock.calls)).not.toContain("secret-wecode-key")
+    invoke.mockRejectedValueOnce({ kind: "provider-unavailable" })
+    await expect(collectText(runner(request))).rejects.toThrow()
+  })
   afterEach(() => { vi.unstubAllGlobals() })
 
   test("calls the native chat command without passing the API key through command args", async () => {
@@ -80,11 +90,61 @@ describe("Tauri AI text chat runner", () => {
           apiFormat: undefined,
           baseUrl: "https://api.wecodemaster.com/v1",
           enablePetActionTools: false,
+          modelSupportsImages: false,
           messages: [{ role: "user", content: "hello" }],
         },
       ],
     ])
     expect(JSON.stringify(calls)).not.toContain("secret-wecode-key")
+  })
+
+  test("forwards the frozen image-understanding route snapshot to native chat args", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async invoke(command, args) {
+        calls.push([command, args])
+        return "analysis ok"
+      },
+    })
+
+    await expect(collectText(runner({
+      providerId: "openai-compatible",
+      modelId: "text-model",
+      messages: [{ role: "user", content: "看看这张图" }],
+      imageAnalysisRoute: {
+        providerId: "openai",
+        modelId: "gpt-vision",
+        apiFormat: "openai-responses",
+        credentialRef: "ai-connection:vision",
+        credentialPolicy: "required",
+        servicePresetId: "openai",
+      },
+    }))).resolves.toEqual(["analysis ok"])
+
+    expect(calls).toHaveLength(1)
+    const args = (calls[0] as [string, Record<string, unknown>])[1]
+    expect(args.imageAnalysis).toEqual({
+      providerId: "openai",
+      modelId: "gpt-vision",
+      apiFormat: "openai-responses",
+      credentialRef: "ai-connection:vision",
+      credentialPolicy: "required",
+      servicePresetId: "openai",
+    })
+  })
+
+  test("omits the image-analysis snapshot entirely when the purpose is unconfigured", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async invoke(command, args) {
+        calls.push([command, args])
+        return "没有分析工具"
+      },
+    })
+
+    await expect(collectText(runner(baseRequest))).resolves.toEqual(["没有分析工具"])
+    expect(calls).toHaveLength(1)
+    expect("imageAnalysis" in (calls[0] as [string, Record<string, unknown>])[1]).toBe(false)
   })
 
   test("passes optional credential policy to native local chat without leaking API keys", async () => {
@@ -115,6 +175,7 @@ describe("Tauri AI text chat runner", () => {
           credentialPolicy: "none",
           baseUrl: "http://localhost:11434/v1",
           enablePetActionTools: false,
+          modelSupportsImages: false,
           messages: [{ role: "user", content: "hello" }],
         },
       ],
@@ -620,9 +681,6 @@ describe("Tauri AI text chat runner", () => {
         calls.push([command, args])
         return "OpenAI-compatible native reply"
       },
-      fallbackRunner() {
-        throw new Error("SDK fallback should not be called")
-      },
     })
 
     await expect(collectText(runner({
@@ -643,6 +701,7 @@ describe("Tauri AI text chat runner", () => {
           apiFormat: "openai-chat-completions",
           baseUrl: "http://localhost:11434/v1",
           enablePetActionTools: false,
+          modelSupportsImages: false,
           messages: [{ role: "user", content: "hello" }],
         },
       ],
@@ -657,9 +716,6 @@ describe("Tauri AI text chat runner", () => {
       async invoke(command, args) {
         calls.push([command, args])
         return "看到了"
-      },
-      fallbackRunner() {
-        throw new Error("SDK fallback should not be called")
       },
     })
 
@@ -707,6 +763,8 @@ describe("Tauri AI text chat runner", () => {
           apiFormat: undefined,
           baseUrl: "https://api.wecodemaster.com/v1",
           enablePetActionTools: false,
+          // ZP-2026-0159 B: explicit vision metadata gates the image tools.
+          modelSupportsImages: true,
           messages,
         },
       ],
@@ -741,9 +799,6 @@ describe("Tauri AI text chat runner", () => {
         calls.push([command, args])
         return "OpenAI-compatible messages reply"
       },
-      fallbackRunner() {
-        throw new Error("SDK fallback should not be called")
-      },
     })
 
     await expect(collectText(runner({
@@ -752,7 +807,7 @@ describe("Tauri AI text chat runner", () => {
       modelId: "minimax-m2.7",
       apiFormat: "openai-chat-completions",
       model: { apiFormat: "anthropic-messages" },
-      baseURL: "https://opencode.ai/zen/go/v1",
+      baseURL: "https://opencode.ai/inference/go/openai/v1",
     }))).resolves.toEqual(["OpenAI-compatible messages reply"])
 
     expect(calls).toEqual([
@@ -762,76 +817,12 @@ describe("Tauri AI text chat runner", () => {
           providerId: "openai-compatible",
           modelId: "minimax-m2.7",
           apiFormat: "anthropic-messages",
-          baseUrl: "https://opencode.ai/zen/go/v1",
+          baseUrl: "https://opencode.ai/inference/go/openai/v1",
           enablePetActionTools: false,
+          modelSupportsImages: false,
           messages: [{ role: "user", content: "hello" }],
         },
       ],
-    ])
-  })
-
-  test("routes non-native providers through the fallback runner", async () => {
-    const calls: unknown[] = []
-    const runner = createTauriAiTextStreamRunner({
-      async invoke() {
-        throw new Error("native runner should not be called")
-      },
-      fallbackRunner(request) {
-        calls.push(request)
-        return collectableTextStream("来自 SDK fallback")
-      },
-    })
-
-    await expect(collectText(runner({
-      ...baseRequest,
-      providerId: "openrouter",
-      modelId: "openai/gpt-4o-mini",
-      baseURL: undefined,
-    }))).resolves.toEqual(["来自 SDK fallback"])
-
-    expect(calls).toEqual([
-      {
-        ...baseRequest,
-        providerId: "openrouter",
-        modelId: "openai/gpt-4o-mini",
-        baseURL: undefined,
-      },
-    ])
-  })
-
-  test("passes SDK fallback pet action suggestion chunks through unchanged", async () => {
-    const runner = createTauriAiTextStreamRunner({
-      async invoke() {
-        throw new Error("native runner should not be called")
-      },
-      fallbackRunner() {
-        return collectableTextStream(
-          "来自 SDK fallback",
-          {
-            type: "pet-action-suggestion",
-            intent: {
-              actionToken: "expression-happy",
-              emotion: "happy",
-            },
-          },
-        )
-      },
-    })
-
-    await expect(collectText(runner({
-      ...baseRequest,
-      providerId: "openai",
-      modelId: "gpt-4.1-mini",
-      baseURL: undefined,
-    }))).resolves.toEqual([
-      "来自 SDK fallback",
-      {
-        type: "pet-action-suggestion",
-        intent: {
-          actionToken: "expression-happy",
-          emotion: "happy",
-        },
-      },
     ])
   })
 
@@ -841,9 +832,6 @@ describe("Tauri AI text chat runner", () => {
       async invoke(command, args) {
         calls.push([command, args])
         return "custom compatible reply"
-      },
-      fallbackRunner() {
-        throw new Error("SDK fallback should not be called")
       },
     })
 
@@ -863,6 +851,7 @@ describe("Tauri AI text chat runner", () => {
           apiFormat: "openai-chat-completions",
           baseUrl: "http://localhost:11434/v1",
           enablePetActionTools: false,
+          modelSupportsImages: false,
           messages: [{ role: "user", content: "hello" }],
         },
       ],
@@ -876,9 +865,6 @@ describe("Tauri AI text chat runner", () => {
       async invoke(command, args) {
         calls.push([command, args])
         return "anthropic native reply"
-      },
-      fallbackRunner() {
-        throw new Error("SDK fallback should not be called")
       },
     })
 
@@ -899,6 +885,7 @@ describe("Tauri AI text chat runner", () => {
           apiFormat: undefined,
           baseUrl: "https://api.anthropic.com/v1",
           enablePetActionTools: false,
+          modelSupportsImages: false,
           messages: [{ role: "user", content: "hello" }],
         },
       ],
@@ -912,9 +899,6 @@ describe("Tauri AI text chat runner", () => {
       async invoke(command, args) {
         calls.push([command, args])
         return "gemini native reply"
-      },
-      fallbackRunner() {
-        throw new Error("SDK fallback should not be called")
       },
     })
 
@@ -935,6 +919,7 @@ describe("Tauri AI text chat runner", () => {
           apiFormat: undefined,
           baseUrl: undefined,
           enablePetActionTools: false,
+          modelSupportsImages: false,
           messages: [{ role: "user", content: "hello" }],
         },
       ],
@@ -946,9 +931,3 @@ describe("Tauri AI text chat runner", () => {
     expect(createTauriAiTextStreamRunner().usesNativeCredentialBoundary).toBe(true)
   })
 })
-
-async function* collectableTextStream(...deltas: AiTextStreamChunk[]): AsyncGenerator<AiTextStreamChunk> {
-  for (const delta of deltas) {
-    yield delta
-  }
-}

@@ -25,7 +25,7 @@ Related: ZP-2026-0026, ZP-2026-0035, ZP-2026-0113
 ## 当前事实与入口
 
 - [连接测试语义契约](../../../src/ai/ai-connection-test-semantics.ts)（ZP-2026-0089 新增）统一回答三件事：probe 风险披露、连接验证状态、失败修复方向。全部输入输出保持脱敏。
-- [SDK test runner](../../../src/ai/ai-sdk-connection-test-runner.ts) 消费流到终态再判定成功；流式首块之后立即失败不再被上报为成功。probe 同时以请求级 `maxOutputTokens: 16` 封顶（`AiTextStreamRequest.maxOutputTokens` 透传到 AI SDK），并以 `AI_CONNECTION_TEST_SDK_PROBE_TIMEOUT_MS`（30s）限制排空时间，超时按 `request-timeout` 上报。这里的终态与预算修复不覆盖独立的 Rust 原生 Responses probe。
+- SDK test runner（ai-sdk-connection-test-runner，已随 ZP-2026-0129 的 WebView AI SDK 执行器退役删除）消费流到终态再判定成功；流式首块之后立即失败不再被上报为成功。probe 同时以请求级 `maxOutputTokens: 16` 封顶（`AiTextStreamRequest.maxOutputTokens` 透传到 AI SDK），并以 `AI_CONNECTION_TEST_SDK_PROBE_TIMEOUT_MS`（30s）限制排空时间，超时按 `request-timeout` 上报。这里的终态与预算修复不覆盖独立的 Rust 原生 Responses probe。
 - [save flow](../../../src/console/ai-settings-configuration-save-flow.ts) 保持“先保存后测试，失败不回滚、不禁用连接”；测试结果经 `recordConnectionTest(configurationId, result, expectedRevision)` 写入，保存（模型 / 地址 / 协议 / Key 伴随变更）递增 `testRevision` 并清除旧记录，版本不符的结果丢弃。
 - 连接卡片测试状态行消费 [verification 契约](../../../src/console/ai-settings-configuration-card.ts)：已保存 · 待填写 API Key / 未验证 / 已验证 / 最近测试失败（凭据不可读由 readiness 与契约支持，见下）。
 - 连接表单页脚与卡片测试按钮 tooltip 在触发前披露真实请求 / 额度 / 限流风险；触发时 toast 重复披露（[form dialog](../../../src/console/ai-settings-form-dialog.ts)、[panel](../../../src/console/ai-settings-panel.ts)）。
@@ -53,12 +53,12 @@ Related: ZP-2026-0026, ZP-2026-0035, ZP-2026-0113
 - 保留现有“测试失败不自动禁用连接”的产品决策，但必须让未验证状态可见。
 - 当前所有路线的连接测试都是最小生成 probe（固定一句话）；SDK fallback 请求级 `maxOutputTokens` 16、排空时限 30s；native 路线使用各协议 16 token 请求预算，每个候选 HTTP 请求时限 10s。原生 Responses 的预算和合法终态 + assistant 文本判定独立来自 ZP-2026-0113，预算包含 reasoning、不保证可见 token 数量或实际账单；本任务只交付 SDK fallback 终态修复。Messages / GenerateContent 当前仍只按成功状态码判定，不能将非流式等同于生成终态校验。廉价 `/models` probe 只用于模型发现，不能证明所选模型可生成，因此未作为连接测试终态证据。契约以 `AiConnectionTestProbeKind` 预留免生成 probe 扩展。
 - 控制台 UI 改动限于契约接线（表单页脚披露行、卡片状态标签 / tooltip、触发 toast 文案），未改布局与 CSS；未做视觉 QA 截图（无布局变更，jsdom 断言覆盖文案存在性）。0091 重构连接列表时应直接消费 verification / recovery 契约。
-- 发行级 loopback E2E（真实安装、跨窗口、流式首块后失败的端到端复放）归 [ZP-2026-0093](../verifying/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)。
+- 发行级 loopback E2E（真实安装、跨窗口、流式首块后失败的端到端复放）归 [ZP-2026-0093](../done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)。
 
 ## 证据与回执
 
 - 实现 commit：`9b305955`（commit message 含 ZP-2026-0089）；2026-09-29 补强（SDK probe 费用封顶与排空超时）暂以未提交工作区改动形式等待阶段审核授权后提交。
-- 相关测试：`src/ai/ai-connection-test-semantics.test.ts`（16 例）、`src/ai/ai-sdk-connection-test-runner.test.ts`（7 例，含超时与封顶）、`src/ai/ai-sdk-text-stream-runner.test.ts`（10 例，含 maxOutputTokens 透传）、`src/ai/ai-settings-store.test.ts`、`src/console/ai-settings-panel.test.ts`。
+- 相关测试：`src/ai/ai-connection-test-semantics.test.ts`（16 例）、`src/ai/ai-settings-store.test.ts`、`src/console/ai-settings-panel.test.ts`（当时的 `ai-sdk-connection-test-runner.test.ts` / `ai-sdk-text-stream-runner.test.ts` 已随 ZP-2026-0129 的 SDK 执行器退役删除）。
 - 2026-09-29 全量门禁：`npm test` 288/288 文件通过（3287 通过 + 1 跳过，此前基线失败的 `ops/pi/build-runtime.test.mjs` 在依赖可解析后通过）；`npm run build`（含 `build:pi`、tsc、vite）通过；`npm run docs:check` 通过，`docs:index` 已同步。
 - `npm run check:submodules` 在本 worktree 无法通过：`tools/z-pet-tool` 子模块未在 `.worktrees/zp-2026-0089` 内检出（空目录，`git submodule status` 前缀 `-`），checker 的 `git -C` 上溯到父仓库产生误报。本任务未改动子模块指针（gitlink 仍为 `4f1938b9`），该项由交付 agent 在子模块可用环境中复核。
 

@@ -15,11 +15,11 @@ afterEach(() => { controller.abort(); vi.useRealTimers(); document.body.replaceC
 
 function mountPreview(playbackType: "once" | "loop", performanceProfile?: PetPerformanceProfile) {
 	const template: PetActionTemplateDefinitionV1 = {
-		schemaVersion: 1, id: "user/authoring-preview", display: { label: "试演模板" }, baseSlot: "rest-phone",
+		schemaVersion: 1, id: "user/authoring-preview", display: { label: "试演模板" }, baseSlot: "free-activity",
 		motion: { effectPresets: playbackType === "loop" ? ["micro-tilt", "soft-opacity-breath"] : ["micro-tilt"], playbackType, motionCycleMs: 2400 },
 	};
 	const draft: CustomActionGroupDraft = {
-		name: "试演草稿", stateGroupId: "free-activity", visualSlot: "rest-phone", imageItemId: null,
+		name: "试演草稿", description: "预览动作组", stateGroupId: "free-activity", visualSlot: "free-activity", imageItemId: null,
 		imageSrc: "/draft.webp", durationMs: 5000, selectedAppliedActionId: template.id,
 	};
 	const root = document.createElement("div");

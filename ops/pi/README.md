@@ -65,7 +65,7 @@ cannot borrow resources or sidecars from the original checkout.
 ## Manifest Contract
 
 `runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 6`,
-`sdkVersion: "0.85.1"`, `entrypoint: "worker.mjs"`, `platform: "darwin"` or `"win32"`, and
+`sdkVersion: "1.3.0"`, `entrypoint: "worker.mjs"`, `platform: "darwin"` or `"win32"`, and
 `node` contains the override compatibility range (`minVersion: "22.19.0"`,
 `supportedMajors: [22, 24]`) and on supported builds `bundled: true`, exact `version`, Rust
 `target`, `executable: "zpet-node"` or `"zpet-node.exe"`, official `archiveSha256` and `licenseFile`.
@@ -160,15 +160,49 @@ markers present in each provider request.
 Reports contain no prompts, credentials or message bodies. Failed and timed-out
 runs also write a report; the detailed temporary profile is removed afterward.
 
-On macOS Apple Silicon and Windows x64, eligible desktop chat automatically uses Pi for configured OpenAI
-Chat Completions connections after the bundled Node and worker preflight passes.
-Explicit `ZPET_PI_NODE` / local `nodePath` take precedence for diagnostics. Explicit
-`backend: "native"` or `ZPET_AI_BACKEND=native` remains a rollback. Other
-formats and image requests use existing chat routes. `ai_assistant_capability`
+On macOS Apple Silicon and Windows x64, all supported desktop AI routes (chat, titles,
+images, connection probes and auth-status) execute through the bundled Node worker after
+the bundled Node and worker preflight passes. Explicit `ZPET_PI_NODE` / local `nodePath`
+take precedence for diagnostics. The `ZPET_AI_BACKEND` env var and the pi-runtime.json
+`backend` field were removed with the ZP-2026-0129 executor retirement: legacy fields in
+existing local configs are ignored, and rolling back a route means rolling back the whole
+accepted app/worker version. OpenAI's official default resolves to
+`openai-responses`; OpenRouter's default stays Chat, and an explicit model-level Chat
+override stays Chat. All supported API formats, including openai-compatible
+single-model anthropic / gemini overrides, resolve through the shared Pi transport.
+Every image-capable route carries image parts through the same v6 worker contract: user
+messages may include bounded `parts` (up to four base64 images of 8 MiB each; the text
+frame keeps its 512 KiB budget with image data elided), the worker maps them to Pi image
+content, and worker diagnostics omit provider wire image payloads.
+`ai_assistant_capability`
 reports the actual route and Node/resource prerequisites without credentials or
 network access, so the chat UI can explain unavailable file work. The worker
 uses Pi `Models` with a custom provider factory for user-configured compatible
-endpoints; Pi owns the wire protocol. Keyless connections send no auth header.
+endpoints; Pi owns the wire protocol. `providerId`, `apiFormat`, preset, model id
+and credential policy reach the shared resolver. No model alias, endpoint or
+credential destination is retried after execution starts. Keyless
+connections send no auth header even if ambient credentials are present.
+
+Chat, title, auth-status and probe share this resolved connection. Titles and
+probes always disable file, search, application and pet-action tools. Responses
+uses Pi's public `openAIResponsesApi`; the adapter observes public SDK hooks to
+require a terminal event/status match and a bounded `max_output_tokens`. A
+missing budget (including an SDK auth heuristic), duplicate terminal or event
+after terminal fails before success; no local Responses wire parser is added.
+Executable Responses catalog metadata additionally requires an exact catalog
+endpoint match, so a proxy does not inherit official compatibility policy just
+because its model id matches.
+
+Pi AI and Agent Core are pinned to 1.3.0. The stream adapter reads tool
+declarations from Pi's transcript system messages with `getCurrentTools` and
+appends a request-local `toolsRemoved` delta when budgets expire. Persona and
+history remain intact, and unspent tool groups remain available until their own
+budget or the 66-turn limit is reached. `finishTurn` replaces the removed
+`shouldStopAfterTurn` callback; error and aborted responses remain hard exits.
+The compatible provider no longer sends strict tool mode by default, so the
+worker retains complete raw JSON parsing, business argument validation and Pi's
+schema validation before every host call. SDK support for other providers or
+the separate durable harness does not expand this worker's accepted routes.
 
 No file-tool debug switch is required. Development-only pet-action suggestions
 remain independently gated with `--pi-pet-feedback`. A 120-second active-time
@@ -180,18 +214,21 @@ an execution lifecycle; only a prepared native operation does.
 ## Application Tools
 
 When the host enables `appTools` (pet-chat chat window only), the worker exposes
-Eighteen read-only and host-confirmed application tools owned by `app-tools.mjs`:
+Eighteen application tools owned by `app-tools.mjs` (read-only, auto-safe, or
+host-owned background jobs):
 `app_list_capabilities`, `app_explain_workflow`, `suite_list`,
 `ai_connection_list`, `inbox_status`, `suite_package_select`,
 `suite_package_inspect`, `suite_package_preview_install`,
 `suite_package_install`, `suite_activate`, `skills_list`,
 `skills_load`, `skills_read_reference`, `skills_set_external_discovery`, `pet_hatch_start`,
 `pet_hatch_status`, `pet_hatch_cancel`, and `pet_hatch_prepare_install`.
-Read-only tools execute in the Rust host; side-effect tools pause the task in
-`waiting-host` and are resolved by the chat window's confirmation card through
-`assistant_resolve_app_tool`. Host results are validated against a strict
-per-tool schema before reaching the model, so a malformed host reply cannot be
-presented as success. The worker shares the 64-call work budget; these tools
+Read-only tools execute in the Rust host; side-effect tools route through the
+host's own job/operation records. `suite_package_install` no longer raises a
+confirmation card: it submits an app-owned install job and returns
+`committed` only after the new suite is written, otherwise `pending` with the
+`operationId` to poll or `failed` with a reason. Host results are validated
+against a strict per-tool schema before reaching the model, so a malformed host
+reply cannot be presented as success. The worker shares the 64-call work budget; these tools
 never carry credentials, absolute private paths, or raw package bytes.
 
 `skills_read_reference({skillId, path, offset?, limit?, expectedHash?})` is a
@@ -238,7 +275,73 @@ network requests are needed. Run Vitest with each supported Node version when
 validating a release. Cold-start and peak RSS values are printed for the fixture
 process; they are measurements, not network latency or model benchmarks.
 
+The keyless catalog contract is implemented by `model-catalog-worker.mjs`. It
+accepts one bounded `catalog-list` JSONL request (protocol 7), emits a `ready`
+handshake, then returns one `operation-result` page with a revision-bound cursor
+and non-secret binding summary. The build reads Pi's full provider registry only during catalog
+generation; the packaged command consumes `model-catalog-data.json`, so the
+chat worker does not carry the `providers/all` factory bundle. It remains a
+separate narrow command while the chat worker continues to use protocol 6.
+
+`auth-status-worker.mjs` and `probe-worker.mjs` use the same single-request
+protocol 7 envelope. The host checks ready, request/operation identity, one
+terminal frame, EOF and exit code, and bounds startup, execution and stderr
+draining. Auth-status calls Pi `checkAuth()` with a temporary connection-scoped
+store only for the selected Pi route; its public result is `configured`,
+`missing` or `unavailable`, never a network-availability claim. Probe sends one
+fixed prompt with exactly 16 output tokens and no tools. Responses requires
+nonempty assistant output text and `completed`, or the existing permitted
+`incomplete` caused by `max_output_tokens`; refusal-only, reasoning-only,
+queued, unknown/missing status and malformed/truncated streams fail.
+
+A probe requests reasoning off only when exact model metadata permits it. If
+the catalog marks off unsupported, the worker leaves reasoning at the provider
+default and records that choice instead of allowing Pi to clamp off upward to
+low/max. This does not guarantee visible text within 16 tokens, enlarge the
+budget, or turn a reasoning-only result into success.
+
+In a Rust debug build with detailed logging enabled, operation workers receive
+`ZPET_CHAT_DIAGNOSTICS=detailed` from the host and write bounded, redacted stderr
+to the same private request journal as chat. Evidence includes
+`operation.request`, SDK request/HTTP error details, reasoning policy, terminal
+status/visible-text presence and completion/failure. stdout remains business
+JSONL only; credentials are registered for redaction before SDK work, and SDK
+console output stays behind that boundary. Release cannot enable detailed
+capture; ordinary diagnostic exports retain only low-sensitivity summaries.
+See [local diagnostics](../../docs/architecture/local-diagnostics.done.md).
+These implementation contracts do not replace per-provider live evidence or
+per-platform installed-package acceptance before default switching/retirement.
+
 See [third-party/README.md](./third-party/README.md) for license scope and gaps.
+
+## Upstream maintenance check (ZP-2026-0129 P4)
+
+`upstream-check.mjs` compares a captured, fixed upstream snapshot with the
+checked-in `upstream-lock.json`. It is deliberately offline: the input is a
+reviewed JSON capture, and no provider/model key or network request is used.
+The report includes version, catalog, API, endpoint, artifact and license
+differences. Candidate PR creation is disabled until CI write permission is
+configured; the report prints the manual command instead.
+
+The capture uses schema version `1` and keeps the comparison domains explicit:
+`versions`, `catalog` (`providers` / `models`), `apis`, `endpoints`,
+`artifacts` (`packages` / `files` / `nodeTargets`) and `licenses`.
+Collections should carry a stable `id`, `name`, `path`, `file` or `target`
+field so additions and removals are attributable.
+
+```bash
+npm run ops:pi-upstream-check -- \
+  --input /path/to/fixed-candidate.json \
+  --report /tmp/pi-upstream-report.json \
+  --update-lock
+```
+
+`--update-lock` writes only after the snapshot validates, using a temporary
+file and atomic rename. Parse, schema, or credential-field failures leave the
+previous lock unchanged. Identical snapshots do not rewrite the lock and are
+reported as `no-change`, so a weekly check does not create a duplicate PR.
+Use `--format markdown` for a human review report; JSON is deterministic and
+suited to CI artifacts.
 
 After building a macOS application, check the actual executable and copied
 resources outside the checkout:
@@ -267,6 +370,64 @@ console. Run it against copied application resources outside the Cargo output
 directory to exercise installed-path resolution; this does not require a system
 Node installation or grant tools permission. The macOS `--app` verification
 script above is not a Windows installer verification command.
+
+### Windows installed-package acceptance
+
+Two Windows-only entry points cover the installed bundle. Both use the isolated CI
+identity (`z-pet-ci` / `com.qzq.zpet.ci`), install and uninstall inside a sandbox,
+and assert that the production identity was not written.
+
+```powershell
+# Installer, bundled runtime, worker handshake and single-instance checks.
+node ops/pi/check-installed-runtime-windows.mjs --bundle-dir src-tauri/target/release/bundle/nsis
+
+# Live provider acceptance inside the installed bundle: one real 16-token probe,
+# one real chat turn and one automatic title through the production settings panel
+# and the production chat window.
+node ops/run-pi-live-webview-e2e.mjs --emit-config local/e2e/pi-live-webview/tauri.live.conf.json
+npm run tauri:build -- --bundles nsis --ci --config local/e2e/pi-live-webview/tauri.live.conf.json
+Get-Content key.txt -Raw | node ops/run-pi-live-webview-e2e.mjs --bundle-dir src-tauri/target/release/bundle/nsis --model <go-model>
+```
+
+The live acceptance generates its own build config: the CI identity plus the
+`core:path:allow-resolve-directory` and `store:*` grants that the production
+settings panel needs in `main` and `pet-chat`. The provider key is read from stdin
+and written only to the isolated `~/.zpet/credentials.json`; it never enters the
+process environment, argv, logs or reports. `pi-live-*` actions are refused in
+release builds unless `ZPET_PI_LIVE_ACCEPTANCE=1` and the CI acceptance identity
+are both present, and the production identity always refuses. A release bundle
+cannot expose wire-level detail (content capture is disabled by design), so the
+runner verifies the low-sensitivity native request lifecycle and the
+connection-probe summary instead. The 16-token probe also requires a model that
+emits text within that budget: reasoning models, including the OpenCode Go default
+`kimi-k3`, fail it by design. See the [Windows x64 live acceptance report](../../docs/material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md).
+
+### macOS built-bundle acceptance
+
+The same live entry point accepts `--exe` on macOS Apple Silicon, so a built `.app`
+can run the identical three real requests without an installer:
+
+```bash
+# Bundled runtime, worker handshake and damaged / missing-resource boundaries.
+node ops/pi/check-installed-runtime.mjs --app src-tauri/target/debug/bundle/macos/z-pet.app \
+  --unsupported-node /usr/local/bin/node
+
+# Live provider acceptance inside the built .app (acceptance identity + grants).
+node ops/run-pi-live-webview-e2e.mjs --emit-config local/e2e/pi-live-webview/tauri.live.conf.json
+npm run tauri:build -- --bundles app --config local/e2e/pi-live-webview/tauri.live.conf.json
+node ops/run-pi-live-webview-e2e.mjs --exe src-tauri/target/release/bundle/macos/z-pet-ci.app/Contents/MacOS/z-pet-ci \
+  --key-file key.txt --model <go-model>
+```
+
+On macOS the runner resolves packaged Pi resources from `Contents/Resources/pi`
+(`resolvePiArtifactDirectory`) and additionally snapshots the real
+`~/Library/Application Support/<identity>` directories before and after the run:
+`storage:production-identity-unmodified` fails if the acceptance wrote into
+production user data, which the isolated `$HOME` alone cannot prove. The app must
+carry the isolated acceptance identity (`com.qzq.zpet.ci`); the production identity
+is refused by both the app and the runner. The bundle is produced before Tauri
+reaches its updater-signing step, so a missing `TAURI_SIGNING_PRIVATE_KEY` only
+fails that later step. See the [macOS post-retirement acceptance report](../../docs/material/reports/pi-macos-post-retirement-acceptance-2026-10-21.md).
 
 Windows implementation and acceptance are tracked in
 [ZP-2026-0061](../../docs/tasks/done/ZP-2026-0061-windows-pi-assistant.md).

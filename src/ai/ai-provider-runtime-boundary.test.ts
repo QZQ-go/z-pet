@@ -1,4 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { describe, expect, test } from "vitest"
 
@@ -83,36 +85,42 @@ describe("AI provider runtime boundary", () => {
     expect(rootConsoleBootstrapSource).toMatch(/from\s+["']\.\/bootstrap\/console-app["']/)
   })
 
-  test("exposes native OpenAI-compatible and OpenCode Go chat only behind the AI gateway runner boundary", () => {
+  test("exposes chat only through the Pi gateway runner boundary", () => {
     const tauriAiCommandSource = readTauriAiCommandSources()
     const cargoManifest = readProjectFile("../../src-tauri/Cargo.toml")
 
     expect(tauriAiCommandSource).toContain("ai_complete_text_chat")
-    expect(tauriAiCommandSource).toContain("OpenAiResponsesRequest")
-    expect(tauriAiCommandSource).toContain("/responses")
-    expect(tauriAiCommandSource).toContain("/chat/completions")
+    // ZP-2026-0129 retirement: the hand-written provider wire types and the
+    // genai crate are gone; the locked Pi worker owns every protocol.
+    expect(tauriAiCommandSource).toContain("pi_transport")
     expect(tauriAiCommandSource).toContain("OPENCODE_GO_BASE_URL")
+    expect(tauriAiCommandSource).not.toContain("OpenAiResponsesRequest")
+    expect(tauriAiCommandSource).not.toContain("genai_transport")
     expect(tauriAiCommandSource).not.toContain(".config/opencode")
     expect(tauriAiCommandSource).not.toContain("opencode.json")
     expect(tauriAiCommandSource).not.toContain("auth.json")
     expect(cargoManifest).toContain("reqwest")
+    expect(cargoManifest).not.toContain("genai")
   })
 
   test("exposes native connection diagnostics without moving credentials into TypeScript args", () => {
     const tauriAiCommandSource = readTauriAiCommandSources()
     const diagnosticRunnerSource = readProjectFile("./ai-tauri-connection-test-runner.ts")
+    const authStatusRunnerSource = readProjectFile("./ai-tauri-auth-status-runner.ts")
 
     expect(tauriAiCommandSource).toContain("ai_test_connection")
-    // ZP-2026-0085：批量 secret-return / 整表写入命令不再出现在 AI 命令面；
-    // 凭据 IPC 只保留单项 intent 命令。
+    expect(tauriAiCommandSource).toContain("ai_get_auth_status")
+    // ZP-2026-0085：批量 secret-return / 整表写入命令不再出现在 AI 命令面。
+    // ZP-2026-0165：单项明文解析命令也已退役，AI 命令面没有任何 secret 读回入口。
     expect(tauriAiCommandSource).not.toContain("ai_read_local_credentials")
     expect(tauriAiCommandSource).not.toContain("ai_write_local_credentials")
+    expect(tauriAiCommandSource).not.toContain("ai_resolve_local_credential")
+    expect(tauriAiCommandSource).not.toContain("authorize_ai_credential_resolution")
     expect(tauriAiCommandSource).not.toMatch(/fn ai_get_credential\b(?!_storage_health)/)
     expect(tauriAiCommandSource).toContain("ai_save_local_credential")
     expect(tauriAiCommandSource).toContain("ai_delete_local_credential")
     expect(tauriAiCommandSource).toContain("ai_list_local_credential_refs")
     expect(tauriAiCommandSource).toContain("authorize_ai_credential_mutation")
-    expect(tauriAiCommandSource).toContain("authorize_ai_credential_resolution")
     expect(tauriAiCommandSource).toContain("AI_LOCAL_CREDENTIALS_FILE")
     expect(tauriAiCommandSource).toContain("AiConnectionDiagnostic")
     expect(tauriAiCommandSource).toContain("AI_CONNECTION_TEST_TIMEOUT")
@@ -123,6 +131,9 @@ describe("AI provider runtime boundary", () => {
     expect(diagnosticRunnerSource).toContain("AI_TAURI_TEST_CONNECTION_COMMAND")
     expect(diagnosticRunnerSource).not.toContain("apiKey:")
     expect(diagnosticRunnerSource).not.toContain("request.apiKey")
+    expect(authStatusRunnerSource).toContain("AI_TAURI_AUTH_STATUS_COMMAND")
+    expect(authStatusRunnerSource).not.toContain("apiKey:")
+    expect(authStatusRunnerSource).not.toContain("request.apiKey")
   })
 
   test("keeps OpenCode Go model suggestions static without native catalog fetching", () => {
@@ -145,14 +156,15 @@ describe("AI provider runtime boundary", () => {
   test("registers only intent credential commands on the Tauri handler (ZP-2026-0085)", () => {
     const tauriLibSource = readProjectFile("../../src-tauri/src/lib.rs")
 
-    // 已移除的批量 secret-return / 整表写入命令不得回到 invoke handler
-    // （行尾逗号锚定，避免误伤 ai_get_credential_storage_health）。
+    // 已移除的批量 secret-return / 整表写入 / 单项明文解析命令不得回到
+    // invoke handler（行尾逗号锚定，避免误伤 ai_get_credential_storage_health）。
     for (const removedCommand of [
       "ai::ai_get_credential,",
       "ai::ai_set_credential,",
       "ai::ai_delete_credential,",
       "ai::ai_read_local_credentials,",
       "ai::ai_write_local_credentials,",
+      "ai::ai_resolve_local_credential,",
     ]) {
       expect(tauriLibSource).not.toContain(removedCommand)
     }
@@ -161,7 +173,6 @@ describe("AI provider runtime boundary", () => {
       "ai::ai_save_local_credential,",
       "ai::ai_delete_local_credential,",
       "ai::ai_list_local_credential_refs,",
-      "ai::ai_resolve_local_credential,",
       "ai::ai_has_chat_credential,",
     ]) {
       expect(tauriLibSource).toContain(intentCommand)
@@ -169,7 +180,9 @@ describe("AI provider runtime boundary", () => {
   })
 
   test("keeps credential values out of production frontend command references (ZP-2026-0085)", () => {
-    const frontendRoot = new URL("../", import.meta.url)
+    // fileURLToPath 保留平台原生分隔符；URL pathname 在 Windows 上会得到
+    // "/C:/..." 并被解析成 "C:\C:\..." 之类的无效路径。
+    const frontendRoot = fileURLToPath(new URL("../", import.meta.url))
     const violations: string[] = []
     // 批量 secret-return 命令名不得再被任何前端生产源码引用；测试文件可以
     // 引用命令名做静态断言，但不允许引用旧实现工厂。
@@ -182,7 +195,7 @@ describe("AI provider runtime boundary", () => {
       const entries = readdirSync(directory, { withFileTypes: true })
       const files: string[] = []
       for (const entry of entries) {
-        const entryPath = `${directory.replace(/\/$/, "")}/${entry.name}`
+        const entryPath = path.join(directory, entry.name)
         if (entry.isDirectory()) {
           files.push(...walk(entryPath))
         } else if (entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts")) {
@@ -192,19 +205,20 @@ describe("AI provider runtime boundary", () => {
       return files
     }
 
-    for (const file of walk(frontendRoot.pathname)) {
+    for (const file of walk(frontendRoot)) {
       const source = readFileSync(file, "utf8")
       if (forbidden.some((token) => source.includes(token))) {
         violations.push(file)
       }
     }
-    // 已移除的命令字符串同样不得出现在任何源码（含测试）里。
-    const allFiles = [...walk(frontendRoot.pathname)]
+    // 已移除的命令字符串同样不得出现在任何生产源码里。
+    const allFiles = [...walk(frontendRoot)]
     for (const file of allFiles) {
       const source = readFileSync(file, "utf8")
       if (
         source.includes("ai_read_local_credentials")
         || source.includes("ai_write_local_credentials")
+        || source.includes("ai_resolve_local_credential")
       ) {
         violations.push(file)
       }
@@ -212,7 +226,7 @@ describe("AI provider runtime boundary", () => {
 
     expect(
       violations,
-      "以下前端文件仍引用已移除的批量凭据命令；请改用 intent 命令（ai_save_local_credential / ai_delete_local_credential / ai_list_local_credential_refs / ai_resolve_local_credential）：" +
+      "以下前端文件仍引用已移除的凭据命令；请改用 intent 命令（ai_save_local_credential / ai_delete_local_credential / ai_list_local_credential_refs）：" +
         violations.join("、"),
     ).toEqual([])
   })
@@ -225,7 +239,8 @@ describe("AI provider runtime boundary", () => {
     expect(aiCommandSource).toContain('"credentialPresent"')
     expect(aiCommandSource).toContain('"hasCredentialRef"')
     expect(aiCommandSource).not.toMatch(/"credential"\s*:\s*[a-z_][a-z0-9_]*,?\s*(credential|[a-z_]*key)/i)
-    // 单项解析命令的返回值走 Result 通道，不进诊断 payload。
+    // 凭据值变量不得进入任何命令诊断 payload（ZP-2026-0165 后 renderer
+    // 也没有解析明文的 IPC，返回值只能来自原生内部请求路径）。
     expect(aiCommandSource).not.toContain('"credentialValue"')
   })
 })

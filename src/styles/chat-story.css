@@ -180,7 +180,7 @@
 .pet-adventure__art-grid .pet-adventure__art { margin: 0; }
 .pet-adventure__art-grid--memories { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pet-adventure__art-grid--memories img { aspect-ratio: 4 / 3; }
-.pet-adventure__art-dialog { position: fixed; box-sizing: border-box; inset: 0; width: min(920px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 16px; overflow: auto; border: 1px solid var(--pet-ui-border); border-radius: 12px; background: var(--pet-ui-bg); color: var(--pet-ui-text); box-shadow: var(--pet-ui-shadow-soft); }
+.pet-adventure__art-dialog { position: fixed; box-sizing: border-box; inset: 0; width: min(920px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 16px; overflow: auto; border: 1px solid var(--pet-ui-border); border-radius: 12px; background: var(--pet-ui-bg); color: var(--pet-ui-text); box-shadow: none; }
 .pet-adventure__art-dialog::backdrop { background: var(--pet-ui-scrim-strong); }
 .pet-adventure__art-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px; }
 .pet-adventure__art-dialog h2 { margin: 0; font-size: 15px; }

@@ -152,7 +152,7 @@ Phase 0–5 已交付：Skill contract / registry / 原生导入 / 聊天装配 
 
 已回填（2026-09-27）：
 
-- `docs/architecture/ai/companion-chat-framework.doing.md`：Skill snapshot、按需加载和 Pi tool 边界；
+- `docs/architecture/ai/companion-chat-framework.done.md`：Skill snapshot、按需加载和 Pi tool 边界；
 - `docs/architecture/ai/pi-execution-layer.done.md`：Skill tool 协议和能力路由；
 - `docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md`：`hatch-pet` 到现有 Tauri task facade 的调用边界；
 - `docs/product/桌宠助理产品说明.md`：外部 Skill 默认关闭、用户启停和原生导入体验；

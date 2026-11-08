@@ -19,9 +19,6 @@ export interface PetChatLayoutModel {
   searchDialogEmptyText: string;
   historySummary: string;
   companionName: string;
-  isLocalPreview: boolean;
-  /** ZP-2026-0086：预览角标文案；缺省沿用"本地模拟 · 未连接 AI"。 */
-  localPreviewText?: string;
   assistantToolbarHtml?: string;
   assistantCapabilityHtml?: string;
   assistantActivityHtml?: string;
@@ -30,12 +27,13 @@ export interface PetChatLayoutModel {
   messagesHtml: string;
   typingMessageHtml: string;
   attachmentDraftsHtml: string;
+  /** 当前草稿的附件问题文案；readiness 阻断期间由 layout 让位给阻断原因，数据本身不清空。 */
   attachmentNotice: string | undefined;
   draftText: string;
+  /** 就绪原因文案；checking 与 blocked 都保留，供 textarea placeholder 与空态使用。 */
   readinessMessage?: string;
-  /** ZP-2026-0088：ready 状态下的非阻断模型验证提示（结构已配置 ≠ 已验证可用）。 */
-  readinessNote?: string;
-  isReadinessChecking?: boolean;
+  /** 只有 readiness 阻断时才显示原因与恢复操作；检查中保持静默。 */
+  isReadinessBlocked?: boolean;
   isReadinessRetryable?: boolean;
   isConversationPersistenceUnavailable?: boolean;
   attachmentAccept: string;
@@ -180,16 +178,13 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
       </section>
       <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${model.isThinking ? "true" : "false"}">
         <div class="pet-ui-composer-surface pet-ui-composer-surface--subtle pet-chat-composer__surface" data-chat-composer-surface>
-          ${model.readinessMessage ? `<div class="pet-chat-composer__readiness" data-chat-readiness role="status">
+          ${model.isReadinessBlocked && model.readinessMessage ? `<div class="pet-chat-composer__readiness" data-chat-readiness role="status">
             <span>${escapeHtml(model.readinessMessage)}</span>
-            ${!model.isReadinessChecking ? `${model.isConversationPersistenceUnavailable ? '' : '<button class="pet-ui-button" data-chat-configure-ai type="button">配置 AI</button>'}${model.isReadinessRetryable ? '<button class="pet-ui-button pet-ui-button--ghost" data-chat-recheck-ai type="button">重试</button>' : ''}` : ''}
+            ${model.isConversationPersistenceUnavailable ? '' : '<button class="pet-ui-button" data-chat-configure-ai type="button">配置 AI</button>'}${model.isReadinessRetryable ? '<button class="pet-ui-button pet-ui-button--ghost" data-chat-recheck-ai type="button">重试</button>' : ''}
           </div>` : ''}
-          ${!model.readinessMessage && model.readinessNote ? `<p class="pet-chat-composer__notice" data-chat-model-verification role="status">${escapeHtml(model.readinessNote)}</p>` : ''}
-          ${model.assistantCapabilityHtml ?? ''}
-          ${model.isLocalPreview ? `<p class="pet-chat-composer__preview" data-chat-preview-mode role="status">${escapeHtml(model.localPreviewText ?? "本地模拟 · 未连接 AI")}</p>` : ''}
           <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
           ${model.attachmentDraftsHtml}
-          ${model.attachmentNotice ? `<p class="pet-chat-composer__notice" data-chat-attachment-notice>${escapeHtml(model.attachmentNotice)}</p>` : ""}
+          ${model.attachmentNotice && !model.isReadinessBlocked ? `<p class="pet-chat-composer__notice" data-chat-attachment-notice>${escapeHtml(model.attachmentNotice)}</p>` : ""}
           <textarea id="pet-chat-input" class="pet-ui-borderless-textarea pet-chat-input" data-chat-input rows="2" placeholder="${model.isConversationPersistenceUnavailable ? '输入草稿' : model.readinessMessage ? '配置 AI 后即可聊天' : '向当前桌宠说点什么'}">${escapeHtml(model.draftText)}</textarea>
           <input class="pet-chat-composer__file-input" data-chat-attachment-input type="file" accept="${escapeHtml(model.attachmentAccept)}" multiple tabindex="-1" aria-hidden="true" />
           <div class="pet-chat-composer__toolbar" data-chat-composer-toolbar>
@@ -202,6 +197,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
               </button>
               <div id="pet-chat-attachment-menu" class="pet-ui-menu pet-chat-composer__attachment-menu" data-chat-attachment-menu role="menu" aria-label="添加附件或资料" hidden>
                 <button class="pet-ui-menu__item" data-chat-add-image role="menuitem" type="button">添加图片</button>
+                ${model.assistantCapabilityHtml ?? ''}
                 <button class="pet-ui-menu__item" data-assistant-choose="file" role="menuitem" type="button"${model.canChooseResource ? '' : ' disabled title="文件助理仅在桌面版可用"'}>选择文本文件</button>
                 <button class="pet-ui-menu__item" data-assistant-choose="directory" role="menuitem" type="button"${model.canChooseResource ? '' : ' disabled title="文件助理仅在桌面版可用"'}>选择目录</button>
               </div>

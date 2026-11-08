@@ -13,12 +13,18 @@ use tauri::AppHandle;
 /// 输出只含 E2E view 自己采集的低敏摘要（revision、套组数、activeSuiteId、
 /// 提交结果状态），不打印绝对路径、正文或凭据。
 #[tauri::command]
-pub(crate) fn e2e_report_result(
-    app_handle: AppHandle,
-    window: tauri::Window,
-    payload: String,
-) {
+pub(crate) fn e2e_report_result(app_handle: AppHandle, window: tauri::Window, payload: String) {
     println!("ZPET_E2E_RESULT:{}", payload);
+
+    // Windows GUI binaries do not provide a reliable stdout pipe to the
+    // parent process. The Windows WebView acceptance runner opts into this
+    // explicit, low-sensitivity result file; normal application runs leave it
+    // unset and retain the stdout behavior above.
+    if let Ok(path) = std::env::var("ZPET_E2E_RESULT_FILE") {
+        if let Err(error) = std::fs::write(path, &payload) {
+            eprintln!("Failed to write E2E result file: {error}");
+        }
+    }
 
     if std::env::var("ZPET_E2E_EXIT").as_deref() == Ok("1") && window.label() == "main" {
         app_handle.exit(0);

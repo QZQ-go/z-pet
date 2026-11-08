@@ -195,7 +195,7 @@ describe('pet-action-template-registry', () => {
 			importedTemplates: [{ ...userTemplate, id: 'imported/cheer' }],
 		});
 		for (const id of ['soft-breath', 'user/cheer', 'imported/cheer']) {
-			expect(registry.adapt(id, 'rest-phone')).toMatchObject({ ok: true, targetSlot: 'rest-phone' });
+			expect(registry.adapt(id, 'free-activity')).toMatchObject({ ok: true, targetSlot: 'free-activity' });
 			expect(registry.adapt(id, 'unknown-slot' as PetVisualSlot)).toMatchObject({
 				ok: false,
 				reasonCode: 'incompatible-target-slot',

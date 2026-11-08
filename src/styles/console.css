@@ -49,10 +49,19 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    border-color var(--pet-ui-motion-fast),
+    background-color var(--pet-ui-motion-fast),
+    box-shadow var(--pet-ui-motion-fast),
+    color var(--pet-ui-motion-fast);
 }
 
+/* 当前套组入口以青绿描边和外发光提亮，而不是把卡片压成灰底。 */
 .pet-console-sidebar__suite:hover {
-  background: var(--pet-ui-surface-soft);
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 30%, var(--pet-ui-border));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--pet-ui-accent) 10%, transparent),
+    0 2px 8px color-mix(in srgb, var(--pet-ui-accent) 14%, transparent);
 }
 
 .pet-console-sidebar__preview {
@@ -98,6 +107,11 @@
   width: 12px;
   height: 12px;
   color: var(--pet-ui-text-subtle);
+  transition: color var(--pet-ui-motion-fast);
+}
+
+.pet-console-sidebar__suite:hover .pet-console-sidebar__chevron {
+  color: var(--pet-ui-accent);
 }
 
 .pet-console-section__eyebrow {
@@ -152,9 +166,7 @@
   padding: var(--pet-console-stage-frame-padding);
   overflow: hidden;
   border-radius: 10px;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-surface) 72%, transparent), color-mix(in srgb, var(--pet-ui-surface) 18%, transparent)),
-    color-mix(in srgb, var(--pet-ui-surface-soft) 82%, var(--pet-ui-surface) 18%);
+  background: var(--pet-ui-surface-media-stage);
   box-shadow: inset 0 0 0 1px var(--pet-ui-border);
 }
 
@@ -237,12 +249,7 @@
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--pet-ui-border) 64%, transparent);
   border-radius: 8px;
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--pet-ui-surface-strong) 72%, transparent),
-      color-mix(in srgb, var(--pet-ui-surface) 94%, transparent)
-    );
+  background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame="authoring-compact"] > .pet-action-editor-action-card__preview,
@@ -259,8 +266,13 @@
   box-sizing: border-box;
   overflow: hidden;
   border-radius: var(--pet-ui-radius-control);
-  background: var(--pet-ui-surface-soft);
+  background: var(--pet-ui-surface-media-stage);
   box-shadow: inset 0 0 0 1px var(--pet-ui-border);
+}
+
+/* Menus belong to the console surface, not the clipped image viewport. */
+.pet-console-image-preview:has(.pet-ui-menu) {
+  overflow: visible;
 }
 
 .pet-console-image-preview__menu-trigger {
@@ -379,37 +391,6 @@
 .pet-console-window-toolbar svg {
   width: 18px;
   height: 18px;
-}
-
-.pet-console-blueprint-titlebar {
-  grid-column: 2;
-  grid-row: 1;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-  height: var(--pet-console-titlebar-controls-height);
-  padding: 0 12px;
-  pointer-events: none;
-}
-
-.pet-console-blueprint-toolbar {
-  flex: 1;
-  min-width: 0;
-}
-
-.pet-console-blueprint-toolbar :is(button, select) {
-  pointer-events: auto;
-}
-
-.pet-console-shell[data-console-sidebar-collapsed="true"] > .pet-console-blueprint-titlebar,
-.pet-console-shell[data-console-sidebar-overlay="true"] > .pet-console-blueprint-titlebar {
-  padding-left: calc(var(--pet-console-titlebar-controls-left) + 36px);
-}
-
-@media (max-width: 620px) {
-  .pet-console-blueprint-titlebar { gap: 10px; padding-right: 8px; }
 }
 
 .pet-console-shell[data-console-sidebar-collapsed="true"] {
@@ -573,7 +554,7 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--pet-ui-surface) 92%, transparent);
   color: var(--pet-ui-accent);
-  box-shadow: 0 8px 22px color-mix(in srgb, var(--pet-ui-scrim) 61%, transparent);
+  box-shadow: var(--pet-ui-shadow-floating);
   cursor: pointer;
   pointer-events: auto;
   opacity: 0.62;
@@ -623,13 +604,14 @@
 .pet-console-floating-action:hover,
 .pet-console-floating-action:focus-visible,
 .pet-console-floating-action:focus-within {
-  border-color: var(--pet-ui-border-strong);
-  background: var(--pet-ui-surface-strong);
-  color: var(--pet-ui-text);
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--pet-ui-scrim) 67%, transparent);
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 36%, transparent);
+  background: color-mix(in srgb, var(--pet-ui-surface) 92%, transparent);
+  color: var(--pet-ui-accent-hover);
+  box-shadow:
+    var(--pet-ui-shadow-floating),
+    0 0 16px color-mix(in srgb, var(--pet-ui-accent) 26%, transparent);
   outline: none;
   opacity: 1;
-  transform: translateY(-1px);
 }
 
 .pet-console-floating-action:focus-visible,
@@ -693,12 +675,56 @@
    已提升为 pet-ui-settings-* 组合（ZP-2026-0097.2/.3）；业务 class 保留语义、
    测试与窄窗口行级响应式钩子，见 console-responsive.css。 */
 
+/* 界面主题（ZP-2026-0108）：原生 select 是隐藏 a11y 代理（pet-ui-native-select-proxy），
+   由相对定位容器承载，避免代理坐标扩大 overflow；可视控件为共享
+   pet-ui-select-menu--compact，仅覆盖高度变量与 compact 34px 行内控件同高。 */
+.pet-console-advanced__theme-field {
+  position: relative;
+}
+
+.pet-console-advanced__theme-menu {
+  --pet-ui-select-menu-trigger-height: 34px;
+}
+
+/* trigger 宽度随内容收缩；弹层右缘对齐 trigger、按内容放宽，避免选项文字被截断 */
+.pet-console-advanced__theme-menu .pet-ui-select-menu__list {
+  right: 0;
+  left: auto;
+  width: max-content;
+  min-width: 100%;
+}
+
+/* 外观块内只有主题菜单这一个浮层控件；共享 settings-block 默认 overflow:hidden
+   会把弹层裁掉，本块放行溢出（行均为透明底，圆角与 hairline 不受影响）。 */
+.pet-console-advanced-block--allow-overlay {
+  overflow: visible;
+}
+
 .pet-console-license-version {
   color: var(--pet-ui-text-muted);
   font-family: var(--pet-ui-font-mono);
   font-size: 12px;
   line-height: 1.4;
   white-space: nowrap;
+}
+
+/* 上次异常运行的非阻断提示（ZP-2026-0162 §6.3）：诊断分组顶部一行轻提示，
+   不阻断任何操作；按上次 runId 去重后只出现一次。 */
+.pet-diagnostic-previous-run-note {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 8px;
+  background: var(--pet-ui-surface-soft);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pet-diagnostic-previous-run-hint {
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
 }
 
 .pet-console-shortcut-key {

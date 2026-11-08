@@ -105,7 +105,7 @@ describe('independent assistant space', () => {
     const { root, app, client } = mount({ ...snapshot(), files: [], tasks: [work] });
     await app.refresh();
     expect(root.textContent).toContain(`查询：${query}`);
-    expect(root.textContent).toContain('联网搜索 · 已完成');
+    expect(root.textContent).toContain('联网搜索 · 完成');
     expect(root.textContent).toContain('搜索超时');
     expect(root.textContent).not.toContain('https://mcp.exa.ai');
     expect(root.querySelector('script, [data-space-open], [data-space-reveal]')).toBeNull();
@@ -120,6 +120,66 @@ describe('independent assistant space', () => {
     await app.refresh(); expect(root.querySelector<HTMLElement>('[data-space-error]')!.hidden).toBe(false);
     click(root, '[data-space-retry]');
     await vi.waitFor(() => expect(root.querySelector<HTMLElement>('[data-space-error]')!.hidden).toBe(true));
+  });
+
+  it('shares Skill summaries and readable failures while rendering no empty detail paragraphs', async () => {
+    const base = { ...task('work', true).operations[0], path: '', bytes: null };
+    const work: AssistantTask = { ...task('work', true), operations: [
+      { ...base, id: 'empty', tool: 'future_tool', path: ' ', backupPath: ' ' },
+      { ...base, id: 'skill', tool: 'skills_load', skillId: 'builtin/hatch', bytes: 512, summary: { target: '<桌宠生成>', sourceKind: 'builtin' } },
+      { ...base, id: 'error', tool: 'skills_load', ok: false, code: 'skill-not-found', skillId: 'builtin/missing' },
+      { ...base, id: 'unknown', tool: 'future_tool', ok: false, code: 'RAW PRIVATE RESPONSE' },
+    ] };
+    const f = mount({ ...snapshot(), files: [], tasks: [work] }); await f.app.refresh();
+    expect(f.root.textContent).toContain('读取 Skill 说明 · 完成 · <桌宠生成>');
+    expect(f.root.textContent).toContain('读取：512 B');
+    expect(f.root.textContent).toContain('来源：应用内置');
+    expect(f.root.textContent).toContain('未找到该 Skill');
+    expect(f.root.textContent).toContain('未记录可读的失败原因');
+    expect(f.root.textContent).not.toContain('RAW PRIVATE RESPONSE');
+    expect([...f.root.querySelectorAll('.pet-assistant-space__records p')].every(el => el.textContent!.trim())).toBe(true);
+    expect(f.root.querySelector('[data-space-operation=empty] p, script')).toBeNull();
+  });
+
+  it.each(['completed', 'failed', 'cancelled', 'interrupted'] as const)('shows unfinished operations stopped after task %s', async (status) => {
+    const base = { ...task('work', true).operations[0], path: '', bytes: null, ok: false };
+    const work: AssistantTask = { ...task('work', true), status, operations: [
+      { ...base, id: 'pending', tool: 'skills_load', code: 'started' },
+      { ...base, id: 'cancel', tool: 'web_search', code: 'cancelled' },
+      { ...base, id: 'decline', tool: 'suite_package_select', code: 'user-declined' },
+    ] };
+    const f = mount({ ...snapshot(), files: [], tasks: [work] }); await f.app.refresh();
+    const rows = [...f.root.querySelectorAll<HTMLElement>('[data-space-operation]')];
+    expect(rows.every(row => row.dataset.operationState === 'stopped' && row.textContent!.includes('已停止'))).toBe(true);
+    expect(rows.every(row => !row.textContent!.includes('失败'))).toBe(true);
+  });
+
+  it('keeps zero-operation approval work visible as a static row through completion', async () => {
+    const pending: AssistantTask = { ...task('pending', false), title: '读取资料', status: 'waiting-approval', approval: { id: 'approval', taskId: 'pending', path: '/notes', scope: '/notes', operation: 'read', directory: false, remoteContent: false } };
+    const f = mount({ ...snapshot(), files: [], tasks: [pending] }); await f.app.refresh();
+    expect(f.root.querySelector('[data-space-disclosure=pending]')).toBeNull();
+    const row = f.root.querySelector<HTMLElement>('[data-space-task=pending]')!;
+    expect(row.textContent).toBe('等待授权 · 读取资料');
+    expect(row.querySelector('summary, button, [tabindex]')).toBeNull();
+    expect(f.root.textContent).not.toContain('尚无执行记录');
+    f.set({ ...snapshot(), files: [], tasks: [{ ...pending, status: 'cancelled', approval: null }] });
+    await f.app.refresh();
+    expect(f.root.querySelector('[data-space-task=pending]')!.textContent).toBe('已停止 · 读取资料');
+  });
+
+  it('preserves focused commands and falls back to the work summary when detail disappears', async () => {
+    const work: AssistantTask = { ...task('command-task', true), operations: [{ ...task('work', true).operations[0], tool: 'bash', command: 'pwd' }] };
+    const f = mount({ ...snapshot(), files: [], tasks: [work] }); await f.app.refresh();
+    for (const details of f.root.querySelectorAll<HTMLDetailsElement>('[data-space-disclosure]')) { details.open = true; details.dispatchEvent(new Event('toggle')); }
+    f.root.querySelector<HTMLElement>('[data-space-command]')!.focus();
+    f.set({ ...snapshot(), files: [], tasks: [{ ...work, finishedAt: 3 }] });
+    await f.app.refresh();
+    expect((document.activeElement as HTMLElement).dataset.spaceCommand).toBe('op-1');
+    // A task can lose its detail on a status-only legacy snapshot.
+    f.root.querySelector<HTMLElement>('[data-space-disclosure=command-task] > summary')!.focus();
+    f.set({ ...snapshot(), files: [], tasks: [{ ...work, operations: [] }] });
+    await f.app.refresh();
+    expect(document.activeElement).toBe(f.root.querySelector('[data-space-disclosure=work] > summary'));
   });
 
   it('retains prior files on a read failure and recovers without losing the window', async () => {
@@ -191,5 +251,107 @@ describe('independent assistant space', () => {
     initial.tasks = [{ ...task('safe', true), title: '<script>bad()</script>' }];
     const { root, app } = mount(initial); await app.refresh();
     expect(root.querySelector('img,script')).toBeNull(); expect(root.textContent).toContain('<img src=x onerror=alert(1)>');
+  });
+});
+
+describe('assistant space by verified space id', () => {
+  const spaceId = 'a'.repeat(64);
+
+  function mountSpace(overrides: Partial<import('./assistant-space-client').AssistantSpaceSnapshot> = {}) {
+    let state: import('./assistant-space-client').AssistantSpaceSnapshot = {
+      spaceId,
+      suiteId: 'removed-suite',
+      name: '旧桌宠',
+      ownership: 'preserved',
+      reason: null,
+      workspacePath: `/spaces/${spaceId}/workspace`,
+      files: [
+        { name: '保留.md', path: `/spaces/${spaceId}/workspace/保留.md`, bytes: 12, modifiedAt: 5 },
+      ],
+      filesTruncated: false,
+      tasks: [],
+      taskState: 'missing',
+      ...overrides,
+    };
+    const spaceClient = {
+      spaceSnapshot: vi.fn(async () => structuredClone(state)),
+      openSpaceFolder: vi.fn(async () => {}),
+      openSpaceResult: vi.fn(async () => {}),
+      revealSpaceResult: vi.fn(async () => {}),
+    };
+    const root = document.createElement('div'); document.body.append(root);
+    const close = vi.fn();
+    const app = mountAssistantSpaceApp(root, {
+      identity: { spaceId, companionName: '旧桌宠', ownership: 'preserved' },
+      spaceClient,
+      onClose: close,
+      pollMs: 60_000,
+    });
+    cleanups.push(app.dispose);
+    return { root, app, spaceClient, close, set(next: typeof state) { state = next; } };
+  }
+
+  it('opens a retained space read-only with its true ownership label', async () => {
+    const f = mountSpace(); await f.app.refresh();
+    expect(f.root.querySelector('[data-space-name]')!.textContent).toBe('旧桌宠');
+    const banner = f.root.querySelector<HTMLElement>('[data-space-ownership]')!;
+    expect(banner.hidden).toBe(false);
+    expect(banner.textContent).toBe('桌宠已删除，资料保留');
+    expect(f.root.textContent).toContain('保留.md');
+    expect(f.root.textContent).not.toContain('小 Z');
+    expect(f.root.querySelector<HTMLButtonElement>('[data-space-open-workspace]')!.disabled).toBe(false);
+    click(f.root, '[data-space-open]');
+    await vi.waitFor(() => expect(f.spaceClient.openSpaceResult).toHaveBeenCalledWith(spaceId, `/spaces/${spaceId}/workspace/保留.md`));
+    click(f.root, '[data-space-reveal]');
+    await vi.waitFor(() => expect(f.spaceClient.revealSpaceResult).toHaveBeenCalledWith(spaceId, `/spaces/${spaceId}/workspace/保留.md`));
+    click(f.root, '[data-space-open-workspace]');
+    await vi.waitFor(() => expect(f.spaceClient.openSpaceFolder).toHaveBeenCalledWith(spaceId));
+  });
+
+  it('keeps unconfirmed ownership honest and explains the native reason', async () => {
+    const f = mountSpace({ ownership: 'unconfirmed', reason: 'canonical-unavailable', suiteId: null, name: null, taskState: 'unreadable' });
+    f.app.setIdentity({ spaceId, companionName: '未确认归属的空间', ownership: 'unconfirmed' });
+    await f.app.refresh();
+    const banner = f.root.querySelector<HTMLElement>('[data-space-ownership]')!;
+    expect(banner.textContent).toContain('归属待确认');
+    expect(banner.textContent).toContain('偏好设置暂不可用');
+    expect(banner.textContent).not.toContain('资料保留');
+    expect(f.root.textContent).toContain('任务记录暂时无法读取');
+    expect(f.root.textContent).toContain('保留.md');
+  });
+
+  it('explains that a browser preview cannot read space files instead of loading forever', async () => {
+    const root = document.createElement('div'); document.body.append(root);
+    const app = mountAssistantSpaceApp(root, {
+      identity: { spaceId, companionName: '旧桌宠', ownership: 'preserved' },
+      onClose: vi.fn(),
+      pollMs: 60_000,
+    });
+    cleanups.push(app.dispose);
+    await app.refresh();
+    expect(root.textContent).toContain('请在桌面应用中查看这个空间的文件。');
+    expect(root.textContent?.split('请在桌面应用中查看这个空间的文件。').length).toBe(2);
+    expect(root.textContent).not.toContain('正在读取空间…');
+    expect(root.querySelector<HTMLElement>('[data-space-error]')!.hidden).toBe(true);
+  });
+
+  it('labels bounded file lists instead of implying a complete total', async () => {
+    const f = mountSpace({ filesTruncated: true }); await f.app.refresh();
+    expect(f.root.querySelector('[data-space-count]')!.textContent).toBe('最近 1 个文件');
+  });
+
+  it('rejects late snapshots for the previous space and keeps the window usable', async () => {
+    const f = mountSpace(); await f.app.refresh();
+    let resolveOld!: (value: import('./assistant-space-client').AssistantSpaceSnapshot) => void;
+    f.spaceClient.spaceSnapshot.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }));
+    const pending = f.app.refresh();
+    const secondId = 'b'.repeat(64);
+    f.set({ spaceId: secondId, suiteId: null, name: null, ownership: 'unconfirmed', reason: 'owner-unverified', workspacePath: `/spaces/${secondId}/workspace`, files: [], filesTruncated: false, tasks: [], taskState: 'missing' });
+    f.app.setIdentity({ spaceId: secondId, companionName: '另一个空间', ownership: 'unconfirmed' });
+    await f.app.refresh();
+    resolveOld({ spaceId, suiteId: null, name: null, ownership: 'unconfirmed', reason: 'owner-unverified', workspacePath: '/old', files: [{ name: '迟到.md', path: '/old/迟到.md', bytes: 1, modifiedAt: 1 }], filesTruncated: false, tasks: [], taskState: 'missing' });
+    await pending;
+    expect(f.root.textContent).not.toContain('迟到.md');
+    expect(f.root.querySelector<HTMLElement>('[data-space-error]')!.hidden).toBe(true);
   });
 });

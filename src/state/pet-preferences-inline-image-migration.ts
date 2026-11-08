@@ -73,7 +73,9 @@ export function countInlineImages(preferences: PetPreferences): number {
 
 	for (const suite of preferences.suiteLibrary.suites) {
 		for (const item of suite.galleryItems) {
-			if (isInlineImageSrc(item.src)) {
+			const hasStableUserRef = item.assetRef?.type === 'user'
+				|| item.assetId?.startsWith('user:') === true;
+			if (isInlineImageSrc(item.src) && !hasStableUserRef) {
 				count += 1;
 			}
 		}
@@ -312,6 +314,20 @@ async function migrateSuite(
 
 	const appearanceSources: PetSuite['appearanceSources'] = { ...suite.appearanceSources };
 	const appearanceRefs: PetSuite['appearanceRefs'] = { ...suite.appearanceRefs };
+	const galleryMemberships = new Set(galleryItems.flatMap((item) => item.assetId ? [item.assetId] : []));
+	const appendGalleryMembership = (assetId: string, src: string, name: string, originalImageName: string): void => {
+		if (galleryMemberships.has(assetId)) return;
+		galleryMemberships.add(assetId);
+		galleryItems.push({
+			id: assetId,
+			assetRef: { type: 'user', assetId },
+			assetId,
+			name,
+			originalImageName,
+			userImageName: '',
+			src,
+		});
+	};
 	for (const slot of Object.keys(appearanceSources) as PetVisualSlot[]) {
 		const src = appearanceSources[slot];
 		if (!isInlineImageSrc(src)) {
@@ -322,11 +338,17 @@ async function migrateSuite(
 		if (result.status === 'installed') {
 			appearanceSources[slot] = result.src;
 			appearanceRefs[slot] = { type: 'user', assetId: result.assetId };
+			appendGalleryMembership(result.assetId, result.src, slot, `${slot}.png`);
 		}
 	}
 
 	const actionGroups = await migrateActionGroups(suite.actionGroups ?? [], installer, suiteLabel);
 	const createdActionGroups = await migrateActionGroups(suite.createdActionGroups, installer, suiteLabel);
+	for (const group of [...actionGroups, ...createdActionGroups]) {
+		if (group.assetRef?.type === 'user' && group.imageSrc) {
+			appendGalleryMembership(group.assetRef.assetId, group.imageSrc, group.name ?? group.id, `${group.id}.png`);
+		}
+	}
 
 	let aiPersona = suite.aiPersona;
 	let avatar = suite.avatar;
@@ -363,6 +385,7 @@ async function migrateSuite(
 					schemaVersion: 1,
 					assetRef: { type: 'user', assetId: result.assetId },
 				};
+				appendGalleryMembership(result.assetId, result.src, 'Avatar', 'avatar.png');
 				aiPersona = clonePersonaWithoutLegacyAvatar(persona);
 			}
 		} else {
@@ -453,8 +476,22 @@ export async function migrateInlineImagesToAssetStore(
 				} else if (isInlineImageSrc(topLevelAvatarSrc)) {
 					const result = await installer.install(topLevelAvatarSrc, 'preferences:persona-avatar');
 					if (result.status === 'installed') {
+						const galleryItems = [...activeSuite.galleryItems];
+						if (!galleryItems.some((item) => item.assetRef?.type === 'user' && item.assetRef.assetId === result.assetId
+							|| item.assetId === result.assetId)) {
+							galleryItems.push({
+								id: result.assetId,
+								assetRef: { type: 'user', assetId: result.assetId },
+								assetId: result.assetId,
+								name: 'Avatar',
+								originalImageName: 'avatar.png',
+								userImageName: '',
+								src: result.src,
+							});
+						}
 						suites[activeIndex] = {
 							...activeSuite,
+							galleryItems,
 							avatar: { schemaVersion: 1, assetRef: { type: 'user', assetId: result.assetId } },
 							aiPersona: preferences.aiPersona
 								? clonePersonaWithoutLegacyAvatar(preferences.aiPersona)

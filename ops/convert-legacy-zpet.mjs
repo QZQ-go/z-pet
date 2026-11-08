@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Convert legacy `z-pet-suite` v1 archives and `zpet` v1 packages into the
- * canonical `zpet` v2 format (action groups + declarative action routes).
+ * Convert legacy `z-pet-suite` v1 / `zpet` v1 archives and `zpet` v2 packages
+ * into the canonical `zpet` v3 format (neutral free-activity visual slots).
  *
  * The script is a developer ops tool: it is not referenced by `src/` runtime
  * code, the Tauri bundle, or the user-facing import path. Relationships the
@@ -11,19 +11,26 @@
  *
  * Usage:
  *   node ops/convert-legacy-zpet.mjs /path/Old.zpet
- *   node ops/convert-legacy-zpet.mjs /path/A.zpet /path/B.zpet --output-dir /tmp/zpet-v2
- *   node ops/convert-legacy-zpet.mjs /path/Old.zpet --output /path/New.v2.zpet --report /tmp/report.json
+ *   node ops/convert-legacy-zpet.mjs /path/A.zpet /path/B.zpet --output-dir /tmp/zpet-v3
+ *   node ops/convert-legacy-zpet.mjs /path/Old.zpet --output /path/New.v3.zpet --report /tmp/report.json
  *   node ops/convert-legacy-zpet.mjs /path/Old.zpet --output-format directory --output /tmp/OldPet
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, extname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { createPetSuitePackageBundleFromEntries, diagnosePetSuitePackageManifest } from './load-zpet-import-api.mjs';
+import {
+  isLegacyFreeActivitySlot,
+  resolveLegacyFreeActivityAppliedActionId,
+  upgradeLegacyFreeActivityGroup,
+  upgradeLegacyFreeActivityTemplate,
+} from './free-activity-upgrade-core.mjs';
 
 const LEGACY_PACKAGE_FORMAT = 'z-pet-suite';
 const ZPET_PACKAGE_FORMAT = 'zpet';
-const ZPET_PACKAGE_VERSION = 2;
+const ZPET_PACKAGE_VERSION = 3;
 const LEGACY_ZPET_VERSION = 1;
 const MANIFEST_ARCHIVE_PATH = 'manifest.json';
 const ASSET_ARCHIVE_PATH_PREFIX = 'assets/';
@@ -47,6 +54,7 @@ const LIMITS = {
 const SUPPORTED_VISUAL_SLOTS = [
   'idle',
   'working',
+  'free-activity',
   'rest-phone',
   'rest-tiptoe',
   'rest-popsicle',
@@ -166,6 +174,26 @@ export function convertLegacyZpetArchiveToDirectoryEntries(archiveBytes, options
   }
 
   validateArchiveEntries(files);
+  const manifestBytes = files[MANIFEST_ARCHIVE_PATH];
+  if (!manifestBytes || manifestBytes.byteLength > LIMITS.manifestMaxBytes) {
+    throw new Error('Archive is missing a valid manifest.json.');
+  }
+  let header;
+  try {
+    header = JSON.parse(strFromU8(manifestBytes));
+  } catch {
+    throw new Error('manifest.json is not valid JSON.');
+  }
+  if (header?.format === ZPET_PACKAGE_FORMAT && header?.version === 2) {
+    const converted = convertV2PackageManifest(header, files, options);
+    const entries = createConvertedDirectoryEntries(converted, files);
+    return {
+      entries,
+      manifest: converted.manifest,
+      summary: createConvertedSummary(converted),
+      report: createConversionReport(converted, options),
+    };
+  }
   const legacyManifest = readLegacyManifest(files);
   const converted = convertLegacyManifest(legacyManifest, files, options);
   const entries = createConvertedDirectoryEntries(converted, files);
@@ -176,6 +204,88 @@ export function convertLegacyZpetArchiveToDirectoryEntries(archiveBytes, options
     summary: createConvertedSummary(converted),
     report: createConversionReport(converted, options),
   };
+}
+
+function convertV2PackageManifest(source, files, options) {
+  const manifest = structuredClone(source);
+  const warnings = [];
+  const groups = manifest?.suite?.actionGroups?.groups;
+  if (!Array.isArray(groups) || manifest.suite.actionGroups.version !== 2) {
+    throw new Error('zpet v2 manifest is missing canonical action groups.');
+  }
+  const groupIds = new Set();
+  manifest.suite.actionGroups.groups = groups.map((group) => {
+    if (!group || typeof group.id !== 'string' || !isSafeActionGroupId(group.id) || groupIds.has(group.id)) {
+      throw new Error('zpet v2 manifest contains an invalid or duplicate action group id.');
+    }
+    groupIds.add(group.id);
+    if (typeof group.visual?.slotRef !== 'string' || !SUPPORTED_VISUAL_SLOTS.includes(group.visual.slotRef)) {
+      throw new Error(`zpet v2 action group "${group.id}" has an unsupported visual slot.`);
+    }
+    if (isLegacyFreeActivitySlot(group.visual.slotRef) && BUILT_IN_ACTION_GROUPS.some((definition) => definition.name === group.display?.name)) {
+      warnings.push(`action group "${group.id}" keeps display name "${group.display.name}" because its author/system-default origin is unproven; rename it manually if desired.`);
+    }
+    return upgradeLegacyFreeActivityGroup(group);
+  });
+
+  manifest.suite.appearanceRefs = remapLegacyAppearanceRefs(manifest.suite.appearanceRefs, warnings);
+
+  if (Array.isArray(manifest.suite.actionTemplates)) {
+    manifest.suite.actionTemplates = manifest.suite.actionTemplates.map(upgradeLegacyFreeActivityTemplate);
+  }
+
+  for (const route of manifest.suite.actionRoutes?.routes ?? []) {
+    const selection = route?.selection;
+    const refs = selection?.type === 'single'
+      ? [selection.actionGroupId]
+      : selection?.type === 'pool'
+        ? selection.actionGroupIds
+        : [];
+    if (!Array.isArray(refs)) throw new Error(`zpet v2 route "${String(route?.id)}" has an invalid selection.`);
+    if (refs.some((id) => typeof id !== 'string' || !groupIds.has(id))) {
+      throw new Error(`zpet v2 route "${String(route?.id)}" references a missing action group.`);
+    }
+  }
+
+  for (const asset of Object.values(manifest.assets ?? {})) {
+    if (!asset || typeof asset.path !== 'string' || !files[asset.path] || files[asset.path].byteLength !== asset.size) {
+      throw new Error('zpet v2 manifest references a missing or size-mismatched asset.');
+    }
+  }
+
+  manifest.version = ZPET_PACKAGE_VERSION;
+  const converted = {
+    manifest,
+    previewPath: files[PREVIEW_ARCHIVE_PATH] && isValidPackageImagePayload(files[PREVIEW_ARCHIVE_PATH], 'image/webp')
+      ? PREVIEW_ARCHIVE_PATH
+      : undefined,
+    warnings,
+    inputFormat: 'zpet v2',
+    changes: collectChangedFields(source, manifest),
+  };
+  return converted;
+}
+
+function remapLegacyAppearanceRefs(refs, warnings) {
+  const remapped = {};
+  for (const [slot, ref] of Object.entries(refs ?? {})) {
+    const target = isLegacyFreeActivitySlot(slot) ? 'free-activity' : slot;
+    if (remapped[target] && JSON.stringify(remapped[target]) !== JSON.stringify(ref)) {
+      warnings.push(`legacy appearance ref for "${slot}" was omitted because multiple old rest slots cannot share one neutral visual slot; group materials remain preserved.`);
+    } else {
+      remapped[target] = ref;
+    }
+  }
+  return remapped;
+}
+
+function collectChangedFields(before, after, path = '') {
+  if (JSON.stringify(before) === JSON.stringify(after)) return [];
+  if (before && after && typeof before === 'object' && typeof after === 'object') {
+    return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+      .flatMap((key) => collectChangedFields(before[key], after[key], path ? `${path}.${key}` : key));
+  }
+  return [{ path, before: before ?? null, after: after ?? null }];
 }
 
 function readLegacyManifest(files) {
@@ -192,7 +302,7 @@ function readLegacyManifest(files) {
   }
 
   if (manifest?.format === ZPET_PACKAGE_FORMAT && manifest?.version === ZPET_PACKAGE_VERSION) {
-    throw new Error('Archive is already zpet v2; no legacy conversion is needed.');
+    throw new Error('Archive is already zpet v3; no legacy conversion is needed.');
   }
 
   const isLegacyZpetV1 = manifest?.format === ZPET_PACKAGE_FORMAT && manifest?.version === LEGACY_ZPET_VERSION;
@@ -226,12 +336,13 @@ function convertLegacyManifest(legacyManifest, files, options) {
   const galleryItems = convertGalleryItems(legacyManifest.suite.galleryItems, assetRecords);
   ensureAllAssetsHaveGalleryItems(galleryItems, assetRecords);
 
-  const { actionGroups, triggerBindings } = convertActionGroupsV2(legacyManifest.suite, {
+  const { actionGroups, triggerBindings, changes: groupChanges } = convertActionGroupsV2(legacyManifest.suite, {
     appearanceRefs,
     assetRecords,
     warnings,
   });
   const actionRoutes = deriveActionRoutes(triggerBindings, actionGroups, warnings);
+  const neutralAppearanceRefs = remapLegacyAppearanceRefs(appearanceRefs, warnings);
   const usedAssetIds = collectReferencedPackageAssetIds({
     appearanceRefs,
     actionGroups,
@@ -272,16 +383,32 @@ function convertLegacyManifest(legacyManifest, files, options) {
       suite: {
         name: suiteName,
         schedulerConfig: convertSchedulerConfig(legacyManifest.suite),
-        appearanceRefs,
+        appearanceRefs: neutralAppearanceRefs,
         actionGroups,
         actionRoutes,
         galleryItems,
+        ...(legacyManifest.suite.actionTemplatePlaybackVersion === 2
+          ? { actionTemplatePlaybackVersion: 2 }
+          : {}),
+        ...(Array.isArray(legacyManifest.suite.actionTemplates)
+          ? { actionTemplates: legacyManifest.suite.actionTemplates.map(upgradeLegacyFreeActivityTemplate) }
+          : {}),
         ...(typeof legacyManifest.suite.aiPersona === 'object' && legacyManifest.suite.aiPersona !== null
           ? { aiPersona: legacyManifest.suite.aiPersona }
           : {}),
       },
       assets,
     },
+    changes: [...groupChanges].concat(
+      Object.keys(appearanceRefs).flatMap((slot) => isLegacyFreeActivitySlot(slot)
+        ? [{ path: `suite.appearanceRefs.${slot}`, before: slot, after: 'free-activity' }]
+        : []),
+      Array.isArray(legacyManifest.suite.actionTemplates)
+        ? legacyManifest.suite.actionTemplates.flatMap((template) => isLegacyFreeActivitySlot(template?.baseSlot)
+          ? [{ path: `suite.actionTemplates.${template.id}.baseSlot`, before: template.baseSlot, after: 'free-activity' }]
+          : [])
+        : [],
+    ),
     previewPath: files[PREVIEW_ARCHIVE_PATH] && isValidPackageImagePayload(files[PREVIEW_ARCHIVE_PATH], 'image/webp')
       ? PREVIEW_ARCHIVE_PATH
       : undefined,
@@ -305,6 +432,7 @@ function convertActionGroupsV2(legacySuite, { appearanceRefs, assetRecords, warn
       return;
     }
     if (activeGroupsById.has(group.id)) {
+      warnings.push(`duplicate legacy action group id "${group.id}" was ignored; the first definition was retained.`);
       return;
     }
     activeGroupsById.set(group.id, { group, source });
@@ -331,6 +459,7 @@ function convertActionGroupsV2(legacySuite, { appearanceRefs, assetRecords, warn
   );
 
   const groups = [];
+  const changes = [];
   const seenGroupIds = new Set();
 
   const projectGroup = ({ legacyGroup, definition, source, lifecycleState }) => {
@@ -341,20 +470,42 @@ function convertActionGroupsV2(legacySuite, { appearanceRefs, assetRecords, warn
     seenGroupIds.add(id);
 
     const visualSlot = resolveVisualSlot(legacyGroup, definition, warnings);
-    const setting = settings[visualSlot];
+    const legacyVisualSlot = typeof legacyGroup?.visualSlot === 'string'
+      ? legacyGroup.visualSlot
+      : definition?.visualSlot;
+    const setting = settings[legacyVisualSlot] ?? settings[visualSlot];
     const durationMs = sanitizePositiveInteger(
       legacyGroup?.durationMs ?? setting?.durationMs
-        ?? (visualSlot.startsWith('rest-') ? legacyDurationFallbackMs : undefined),
+        ?? (isLegacyFreeActivitySlot(legacyVisualSlot) ? legacyDurationFallbackMs : undefined),
       5000,
     );
-    const selectedAppliedActionId = legacyGroup?.selectedAppliedActionId ?? setting?.selectedAppliedActionId ?? null;
+    const selectedAppliedActionId = resolveLegacyFreeActivityAppliedActionId(
+      legacyVisualSlot,
+      legacyGroup?.selectedAppliedActionId ?? setting?.selectedAppliedActionId ?? null,
+    );
+    if (isLegacyFreeActivitySlot(legacyVisualSlot)) {
+      if (legacyVisualSlot !== visualSlot) {
+        changes.push({ path: `suite.actionGroups.${id}.visualSlot`, before: legacyVisualSlot, after: visualSlot });
+      }
+      const configuredActionId = legacyGroup?.selectedAppliedActionId ?? setting?.selectedAppliedActionId ?? null;
+      if (configuredActionId === null && selectedAppliedActionId !== null) {
+        changes.push({ path: `suite.actionGroups.${id}.selectedAppliedActionId`, before: null, after: selectedAppliedActionId });
+      }
+      if (
+        legacyGroup?.durationMs === undefined
+        && setting?.durationMs === undefined
+        && legacyDurationFallbackMs !== undefined
+      ) {
+        changes.push({ path: `suite.actionGroups.${id}.durationMs`, before: null, after: durationMs });
+      }
+    }
     const stateGroupId = resolveStateGroupId(legacyGroup, definition, visualSlot, warnings);
     const name = sanitizePortableText(legacyGroup?.name, LIMITS.metadataTextMaxLength) ?? definition?.name ?? id;
     const materialPool = projectMaterialPool({
       actionGroupId: id,
       legacyGroup,
       definition,
-      visualSlot,
+      visualSlot: legacyVisualSlot ?? visualSlot,
       materialPool: materialPoolsByActionGroupId.get(id),
       appearanceRefs,
       assetRecords,
@@ -366,7 +517,12 @@ function convertActionGroupsV2(legacySuite, { appearanceRefs, assetRecords, warn
       id,
       source,
       lifecycle: { state: lifecycleState },
-      display: { name },
+      display: {
+        name,
+        ...(sanitizePortableText(legacyGroup?.description, LIMITS.metadataTextMaxLength)
+          ? { description: sanitizePortableText(legacyGroup.description, LIMITS.metadataTextMaxLength) }
+          : {}),
+      },
       behavior: {
         stateGroupId,
         trigger: { triggerRef: null },
@@ -394,7 +550,7 @@ function convertActionGroupsV2(legacySuite, { appearanceRefs, assetRecords, warn
 
   // Synthesized built-ins keep v1 packages without explicit action groups
   // importable; every built-in that is neither active nor removed is added
-  // so the v2 manifest describes the same default behaviour the app would
+  // so the v3 manifest describes the same default behaviour the app would
   // have projected.
   for (const definition of BUILT_IN_ACTION_GROUPS) {
     if (seenGroupIds.has(definition.id) || removedIds.includes(definition.id)) {
@@ -417,16 +573,16 @@ function convertActionGroupsV2(legacySuite, { appearanceRefs, assetRecords, warn
 
   const triggerBindings = resolveTriggerBindings(legacySuite.triggerBindings, groups, warnings);
 
-  return { actionGroups: { version: 2, groups }, triggerBindings };
+  return { actionGroups: { version: 2, groups }, triggerBindings, changes };
 }
 
 function resolveVisualSlot(legacyGroup, definition, warnings) {
   const candidate = typeof legacyGroup?.visualSlot === 'string' ? legacyGroup.visualSlot : definition?.visualSlot;
   if (candidate && SUPPORTED_VISUAL_SLOTS.includes(candidate)) {
-    return candidate;
+    return isLegacyFreeActivitySlot(candidate) ? 'free-activity' : candidate;
   }
 
-  const fallback = definition?.visualSlot ?? 'idle';
+  const fallback = isLegacyFreeActivitySlot(definition?.visualSlot) ? 'free-activity' : definition?.visualSlot ?? 'idle';
   warnings.push(`action group "${String(legacyGroup?.id ?? definition?.id)}" has unsupported visual slot "${String(candidate)}"; it was converted to "${fallback}".`);
   return fallback;
 }
@@ -438,7 +594,7 @@ function resolveStateGroupId(legacyGroup, definition, visualSlot, warnings) {
     return mapped;
   }
 
-  const fallback = visualSlot.startsWith('rest-')
+  const fallback = visualSlot === 'free-activity' || isLegacyFreeActivitySlot(visualSlot)
     ? 'free-activity'
     : visualSlot.startsWith('feedback-')
       ? 'user-feedback'
@@ -506,8 +662,8 @@ function projectMaterialPool({
     // instead of silently borrowing on the receiving side.
     if (definition) {
       const systemMaterial = {
-        id: createMaterialId(actionGroupId, 'system', `default-pet/${visualSlot}`),
-        assetRef: { type: 'system', assetId: `default-pet/${visualSlot}` },
+        id: createMaterialId(actionGroupId, 'system', `default-pet/${definition.id}`),
+        assetRef: { type: 'system', assetId: `default-pet/${definition.id}` },
         enabled: true,
         ...(fallbackLabel ? { label: fallbackLabel } : {}),
       };
@@ -567,7 +723,7 @@ function resolveTriggerBindings(rawBindings, groups, warnings) {
   }
   for (const [actionGroupId, tokens] of tokensByGroupId) {
     if (tokens.length > 1) {
-      warnings.push(`action group "${actionGroupId}" is bound by ${tokens.length} triggers (${tokens.join(', ')}); v2 routes preserve every entry, which v1 packages could only represent for the first token.`);
+    warnings.push(`action group "${actionGroupId}" is bound by ${tokens.length} triggers (${tokens.join(', ')}); v3 routes preserve every entry, which v1 packages could only represent for the first token.`);
     }
   }
 
@@ -823,10 +979,14 @@ function createConversionReport(converted, options) {
     outputVersion: ZPET_PACKAGE_VERSION,
     summary: createConvertedSummary(converted),
     warnings: converted.warnings,
+    ...(converted.changes ? { changes: converted.changes } : {}),
     derived: {
       actionGroupsVersion: 2,
       actionRoutesVersion: 1,
-      notes: [
+      notes: converted.inputFormat === 'zpet v2' ? [
+        'group, material, asset and route identities and author fields were preserved',
+        'legacy free-activity slots and custom template bases were neutralized; implicit old motion defaults were materialized',
+      ] : [
         'action routes were derived from legacy trigger bindings; multi-trigger groups now keep every entry',
         'material identities were regenerated as stable ids; legacy pools carried no material ids',
       ],
@@ -848,6 +1008,11 @@ function createConvertedDirectoryEntries(converted, files) {
 
   if (converted.previewPath) {
     entries[converted.previewPath] = files[converted.previewPath];
+  }
+
+  if (!createPetSuitePackageBundleFromEntries(entries)) {
+    const issue = diagnosePetSuitePackageManifest(JSON.stringify(converted.manifest));
+    throw new Error(`Converted package failed canonical validation: ${issue?.reason ?? JSON.stringify(issue) ?? 'invalid package'}.`);
   }
 
   return entries;
@@ -1188,6 +1353,9 @@ function parseArgs(argv) {
   if (args.output && args.inputs.length !== 1) {
     throw new Error('--output can only be used with exactly one input package.');
   }
+  if (args.report && args.inputs.length !== 1) {
+    throw new Error('--report can only be used with exactly one input package.');
+  }
   if (!OUTPUT_FORMATS.has(args.outputFormat)) {
     throw new Error(`Unsupported --output-format: ${args.outputFormat}. Use zpet, zip, or directory.`);
   }
@@ -1207,7 +1375,7 @@ function resolveOutputTarget(inputPath, args) {
     return join(outputDirectory, inputBaseName);
   }
 
-  return join(outputDirectory, `${inputBaseName}.v2.${args.outputFormat}`);
+  return join(outputDirectory, `${inputBaseName}.v3.${args.outputFormat}`);
 }
 
 function writeOutput(result, outputTarget, args) {
@@ -1220,8 +1388,7 @@ function writeOutput(result, outputTarget, args) {
     throw new Error(`Output already exists: ${outputTarget}. Use --force to overwrite.`);
   }
 
-  mkdirSync(dirname(outputTarget), { recursive: true });
-  writeFileSync(outputTarget, serializeConvertedArchiveEntries(result.entries));
+  atomicWriteFile(outputTarget, serializeConvertedArchiveEntries(result.entries));
 }
 
 function writeDirectory(entries, outputDirectory, args) {
@@ -1232,19 +1399,89 @@ function writeDirectory(entries, outputDirectory, args) {
     if (!statSync(outputDirectory).isDirectory()) {
       throw new Error(`Output path exists but is not a directory: ${outputDirectory}`);
     }
-    rmSync(outputDirectory, { recursive: true, force: true });
   }
 
-  for (const [path, bytes] of Object.entries(entries)) {
-    const outputPath = join(outputDirectory, path);
-    mkdirSync(dirname(outputPath), { recursive: true });
-    writeFileSync(outputPath, bytes);
+  mkdirSync(dirname(outputDirectory), { recursive: true });
+  const staging = mkdtempSync(join(dirname(outputDirectory), '.zpet-convert-'));
+  const prepared = join(staging, 'prepared');
+  const previous = join(staging, 'previous');
+  let displaced = false;
+  let preserveStaging = false;
+  try {
+    for (const [path, bytes] of Object.entries(entries)) {
+      const outputPath = join(prepared, path);
+      mkdirSync(dirname(outputPath), { recursive: true });
+      writeFileSync(outputPath, bytes);
+    }
+    if (existsSync(outputDirectory)) {
+      renameSync(outputDirectory, previous);
+      displaced = true;
+    }
+    try {
+      renameSync(prepared, outputDirectory);
+    } catch (error) {
+      if (displaced) {
+        try {
+          renameSync(previous, outputDirectory);
+        } catch (restoreError) {
+          preserveStaging = true;
+          throw new Error(`Output replacement and restoration failed; preserved original directory at ${previous}: ${restoreError.message}`);
+        }
+      }
+      throw error;
+    }
+  } finally {
+    if (!preserveStaging) rmSync(staging, { recursive: true, force: true });
   }
+}
+
+function atomicWriteFile(path, bytes) {
+  mkdirSync(dirname(path), { recursive: true });
+  const staging = mkdtempSync(join(dirname(path), '.zpet-convert-'));
+  try {
+    const prepared = join(staging, 'prepared');
+    writeFileSync(prepared, bytes);
+    renameSync(prepared, path);
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+}
+
+function canonicalWritePath(path) {
+  if (existsSync(path)) return realpathSync(path);
+  const parent = dirname(path);
+  return parent === path ? path : join(canonicalWritePath(parent), basename(path));
+}
+
+function assertSafeDestinations(args) {
+  for (const input of args.inputs) {
+    if (!existsSync(input)) throw new Error(`Input package does not exist: ${input}`);
+  }
+  const inputs = args.inputs.map((path) => realpathSync(path));
+  const outputs = args.inputs.map((path) => canonicalWritePath(resolveOutputTarget(path, args)));
+  const report = args.report ? canonicalWritePath(args.report) : null;
+  for (const output of outputs) {
+    for (const input of inputs) {
+      const fromOutput = relative(output, input);
+      if (output === input || (args.outputFormat === 'directory' && !fromOutput.startsWith(`..${sep}`) && fromOutput !== '..')) {
+        throw new Error('Output must not overwrite an input package or contain an input package.');
+      }
+    }
+  }
+  if (new Set(outputs).size !== outputs.length) throw new Error('Multiple inputs resolve to the same output target.');
+  const reportInOutputDirectory = report && args.outputFormat === 'directory' && outputs.some((output) => {
+    const fromOutput = relative(output, report);
+    return !fromOutput.startsWith(`..${sep}`) && fromOutput !== '..';
+  });
+  if (report && (inputs.includes(report) || outputs.includes(report) || reportInOutputDirectory)) {
+    throw new Error('Report must not overwrite an input package or output package.');
+  }
+  if (report && existsSync(report) && !args.force && !args.dryRun) throw new Error('Report already exists. Use --force to overwrite.');
 }
 
 function writeReport(result, reportPath, inputPath) {
   mkdirSync(dirname(reportPath), { recursive: true });
-  writeFileSync(reportPath, JSON.stringify(
+  atomicWriteFile(reportPath, JSON.stringify(
     { ...result.report, inputPath, outputFormatPath: reportPath },
     null,
     2,
@@ -1254,7 +1491,7 @@ function writeReport(result, reportPath, inputPath) {
 function printUsage() {
   console.log(`Usage:
   node ops/convert-legacy-zpet.mjs <legacy.zpet> [...more.zpet]
-  node ops/convert-legacy-zpet.mjs <legacy.zpet> --output <converted.v2.zpet>
+  node ops/convert-legacy-zpet.mjs <legacy.zpet> --output <converted.v3.zpet>
   node ops/convert-legacy-zpet.mjs <legacy.zpet> [...more.zpet] --output-dir <dir>
   node ops/convert-legacy-zpet.mjs <legacy.zpet> --output-format directory --output <authoring-dir>
   node ops/convert-legacy-zpet.mjs <legacy.zpet> --report <conversion-report.json>
@@ -1277,6 +1514,8 @@ function run() {
     return;
   }
 
+  assertSafeDestinations(args);
+
   for (const inputPath of args.inputs) {
     if (!existsSync(inputPath)) {
       throw new Error(`Input package does not exist: ${inputPath}`);
@@ -1291,6 +1530,9 @@ function run() {
     console.log(`  assets: ${result.summary.assetCount}, gallery: ${result.summary.galleryItemCount}, appearance slots: ${result.summary.appearanceSlotCount}`);
     console.log(`  action groups: ${result.summary.actionGroupCount}, routes: ${result.summary.routeCount}, warnings: ${result.summary.warningCount}`);
     console.log(`  output format: ${args.outputFormat}`);
+    for (const change of result.report.changes ?? []) {
+      console.log(`  change: ${change.path}: ${JSON.stringify(change.before)} -> ${JSON.stringify(change.after)}`);
+    }
 
     for (const warning of result.report.warnings) {
       console.log(`  warning: ${warning}`);
@@ -1307,7 +1549,7 @@ function run() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     run();
   } catch (error) {

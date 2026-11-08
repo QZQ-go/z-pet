@@ -34,8 +34,8 @@ function rows(root: HTMLElement): HTMLElement[] {
 	return Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-row]"));
 }
 
-function page(root: HTMLElement, name: "models" | "connections" | "advanced"): HTMLButtonElement {
-	return root.querySelector<HTMLButtonElement>(`[data-ai-settings-page-open="${name}"]`)!;
+function page(root: HTMLElement, name: "models" | "connections"): HTMLButtonElement {
+	return root.querySelector<HTMLButtonElement>(name === "connections" ? "[data-ai-manage-services]" : "[data-ai-services-close]")!;
 }
 
 function search(root: HTMLElement): HTMLInputElement {
@@ -70,25 +70,52 @@ function press(element: Element, key: string): void {
 }
 
 describe("AI model overview console interactions", () => {
-	it("opens the model page with five enabled models in two connections and three sibling tabs", async () => {
+	it("edits a service from its model source without changing model membership or another account", async () => {
+		const { root, fixture, local, configured } = await mountOverview();
+		const before = fixture.aiSettingsStore.getConfigurations().find((item) => item.id === local.id)!;
+		const other = fixture.aiSettingsStore.getConfigurations().find((item) => item.id === configured.id)!;
+		const source = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-model-source]"))
+			.find((button) => button.dataset.aiConfigurationEdit === local.id)!;
+		const modelId = source.dataset.aiModelSource;
+		source.click();
+		expect(root.querySelector('[data-ai-settings-form-mode="edit"]')?.getAttribute("data-ai-editing-configuration")).toBe(local.id);
+		expect(root.querySelector("#ai-connection-form-title")?.textContent).toBe("编辑服务商");
+		expect(root.querySelector<HTMLDetailsElement>("[data-ai-model-management-section]")?.open).toBe(false);
+		const name = root.querySelector<HTMLInputElement>('[data-ai-setting="serviceName"]')!;
+		name.value = "工作用本地服务";
+		name.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")!.click();
+		await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
+		const after = fixture.aiSettingsStore.getConfigurations().find((item) => item.id === local.id)!;
+		expect(after.serviceName).toBe("工作用本地服务");
+		expect(after.credentialRef).toBe(before.credentialRef);
+		expect(after.models).toEqual(before.models);
+		expect(after.modelIds).toEqual(before.modelIds);
+		expect(fixture.aiSettingsStore.getConfigurations().find((item) => item.id === configured.id)).toEqual(other);
+		expect(document.activeElement).toBe(Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-model-source]"))
+			.find((button) => button.dataset.aiConfigurationEdit === local.id && button.dataset.aiModelSource === modelId));
+	});
+
+	it("opens a flat model pool with permanent addition and secondary service management", async () => {
 		const { root, fixture } = await mountOverview();
-		expect(page(root, "models").getAttribute("aria-current")).toBe("page");
-		expect(Array.from(root.querySelectorAll<HTMLElement>("[data-ai-settings-page-open]")).map((button) => button.dataset.aiSettingsPageOpen)).toEqual(["models", "connections", "advanced"]);
+		expect(root.querySelector('[data-ai-settings-form-open="create"]')).not.toBeNull();
+		expect(root.querySelector('[role="tablist"]')).toBeNull();
+		expect(root.querySelector("[data-ai-model-filter=connection]")).toBeNull();
+		expect(page(root, "connections")).not.toBeNull();
 		expect(fixture.aiSettingsStore.getConfigurations()).toHaveLength(2);
 		expect(rows(root)).toHaveLength(5);
 		expect(rows(root).map((row) => [row.dataset.configurationId, row.dataset.modelId])).toEqual(
 			fixture.aiSettingsStore.getConfigurations().flatMap((configuration) => configuration.models
-				.filter((model) => model.enabled).map((model) => [configuration.id, model.id])),
+				.filter((model) => model.added ?? model.enabled).map((model) => [configuration.id, model.id])),
 		);
 		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(0);
 		expect(root.querySelectorAll("[data-ai-model-status=success]")).toHaveLength(1);
 		expect(root.querySelectorAll("[data-ai-model-status=untested]")).toHaveLength(4);
 	});
 
-	it("preserves search caret, valid filters and main scroll across rerender and page navigation", async () => {
-		const { root, configured } = await mountOverview();
+	it("preserves search caret, supplier filters and main scroll across rerender and service management", async () => {
+		const { root } = await mountOverview();
 		chooseFilter(root, "service", "openai");
-		chooseFilter(root, "connection", configured.id);
 		root.querySelector<HTMLElement>("[data-console-main-scroll]")!.scrollTop = 137;
 		typeSearch(root, "companion-model", 3, 7);
 		expect(rows(root)).toHaveLength(3);
@@ -96,12 +123,33 @@ describe("AI model overview console interactions", () => {
 		expect(document.activeElement).toBe(search(root));
 		expect([search(root).selectionStart, search(root).selectionEnd]).toEqual([3, 7]);
 		expect(root.querySelector<HTMLElement>("[data-console-main-scroll]")?.scrollTop).toBe(137);
-		page(root, "advanced").click();
+		page(root, "connections").click();
+		expect(root.querySelector("[data-ai-services-dialog]")).not.toBeNull();
 		page(root, "models").click();
 		expect(search(root).value).toBe("companion-model");
 		expect(filter(root, "service").value).toBe("openai");
-		expect(filter(root, "connection").value).toBe(configured.id);
+		expect(root.querySelector("[data-ai-model-filter=connection]")).toBeNull();
 		expect(rows(root)).toHaveLength(3);
+	});
+
+	it("keeps the model search mounted during input method composition", async () => {
+		const { root } = await mountOverview();
+		const initialSearch = search(root);
+		initialSearch.focus();
+		initialSearch.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+		initialSearch.value = "comp";
+		initialSearch.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+		expect(root.querySelector("[data-ai-model-search]")).toBe(initialSearch);
+		expect(rows(root)).toHaveLength(5);
+
+		initialSearch.value = "companion";
+		initialSearch.setSelectionRange(2, 6, "backward");
+		initialSearch.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "companion" }));
+		const committedSearch = search(root);
+		expect(committedSearch).not.toBe(initialSearch);
+		expect(rows(root)).toHaveLength(3);
+		expect(document.activeElement).toBe(committedSearch);
+		expect([committedSearch.selectionStart, committedSearch.selectionEnd, committedSearch.selectionDirection]).toEqual([2, 6, "backward"]);
 	});
 
 	it("uses the shared filter keyboard contract and restores trigger focus after Escape and selection", async () => {
@@ -129,24 +177,41 @@ describe("AI model overview console interactions", () => {
 		expect(rows(root)).toHaveLength(3);
 	});
 
-	it("locates a connection's models from its management action despite an old incompatible search and service filter", async () => {
+	it("fits the provider filter popup to the scroll domain and flips it up near the bottom", async () => {
+		const { root } = await mountOverview();
+		const menu = filterMenu(root, "service");
+		const list = menu.querySelector<HTMLElement>(".pet-ui-select-menu__list")!;
+		// 上翻靠菜单类上的 is-opening-up 规则，缺失时拟合只限高。
+		expect(menu.classList.contains("pet-ai-model-filter-menu")).toBe(true);
+		expect(menu.style.getPropertyValue("--pet-ui-select-menu-list-max-height")).toBe("");
+
+		const host = root.querySelector<HTMLElement>("[data-console-main-scroll]")!;
+		vi.spyOn(host, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 400));
+		vi.spyOn(menu, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 330, 200, 30));
+		Object.defineProperty(list, "scrollHeight", { value: 400, configurable: true });
+
+		menu.querySelector<HTMLButtonElement>("[data-select-menu-trigger]")!.click();
+
+		expect(list.hidden).toBe(false);
+		expect(menu.classList.contains("is-opening-up")).toBe(true);
+		expect(menu.style.getPropertyValue("--pet-ui-select-menu-list-max-height")).toBe("220px");
+	});
+
+	it("opens a saved service directly in the same add-model flow", async () => {
 		const { root, configured } = await mountOverview();
 		chooseFilter(root, "service", "ollama");
 		typeSearch(root, "local");
 		page(root, "connections").click();
 		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-add-model]"))
 			.find((button) => button.dataset.aiConfigurationAddModel === configured.id)!.click();
-		expect(page(root, "models").getAttribute("aria-current")).toBe("page");
-		expect(root.querySelector("[role=dialog]")).toBeNull();
-		expect(filter(root, "connection").value).toBe(configured.id);
-		expect(rows(root)).toHaveLength(3);
-		expect(rows(root).every((row) => row.dataset.configurationId === configured.id)).toBe(true);
+		expect(root.querySelector("[data-ai-services-dialog]")).toBeNull();
+		expect(root.querySelector<HTMLElement>("[data-ai-settings-dialog]")?.dataset.aiEditingConfiguration).toBe(configured.id);
+		expect(root.querySelector<HTMLElement>("[data-ai-settings-dialog]")?.dataset.aiSettingsFormMode).toBe("add-model");
 	});
 
 	it("normalizes deleted connection filters and lets the empty state clear the surviving search", async () => {
 		const { root, fixture, configured } = await mountOverview();
 		chooseFilter(root, "service", "openai");
-		chooseFilter(root, "connection", configured.id);
 		typeSearch(root, "companion");
 		page(root, "connections").click();
 		const card = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"))
@@ -158,7 +223,7 @@ describe("AI model overview console interactions", () => {
 		await flushMicrotasks(12);
 		expect(fixture.aiSettingsStore.getConfigurations()).toHaveLength(1);
 		page(root, "models").click();
-		expect(filter(root, "service").value).toBe("");
+		expect(root.querySelector("[data-ai-model-filter=service]")).toBeNull();
 		expect(root.querySelector("[data-ai-model-filter=connection]")).toBeNull();
 		expect(search(root).value).toBe("companion");
 		expect(rows(root)).toHaveLength(0);
@@ -172,7 +237,6 @@ describe("AI model overview console interactions", () => {
 	it("refreshes saved model metadata and normalizes removed scopes directly from settings notifications", async () => {
 		const { root, fixture, configured } = await mountOverview();
 		chooseFilter(root, "service", "openai");
-		chooseFilter(root, "connection", configured.id);
 		typeSearch(root, "companion-model-2", 2, 4);
 		fixture.aiSettingsStore.saveConfiguration({
 			...configured,
@@ -182,12 +246,12 @@ describe("AI model overview console interactions", () => {
 		expect(rows(root)).toHaveLength(1);
 		expect(rows(root)[0].querySelector("strong")?.textContent).toBe("Changed display name");
 		expect(filter(root, "service").value).toBe("openai");
-		expect(filter(root, "connection").value).toBe(configured.id);
+		expect(root.querySelector("[data-ai-model-filter=connection]")).toBeNull();
 		expect(document.activeElement).toBe(search(root));
 		expect([search(root).selectionStart, search(root).selectionEnd]).toEqual([2, 4]);
 		fixture.aiSettingsStore.deleteConfiguration(configured.id);
 		await flushMicrotasks(12);
-		expect(filter(root, "service").value).toBe("");
+		expect(root.querySelector("[data-ai-model-filter=service]")).toBeNull();
 		expect(root.querySelector("[data-ai-model-filter=connection]")).toBeNull();
 		expect(search(root).value).toBe("companion-model-2");
 		expect(rows(root)).toHaveLength(0);
@@ -255,17 +319,59 @@ describe("AI model overview console interactions", () => {
 		expect(root.innerHTML).toBe(markup);
 	});
 
+	it("retains a disabled last member and deletes it from its menu while keeping the saved service and key", async () => {
+		const { root, fixture, local, configured } = await mountOverview();
+		fixture.aiSettingsStore.deleteConfiguration(local.id);
+		const model = configured.models.find((candidate) => candidate.enabled)!;
+		fixture.aiSettingsStore.saveConfiguration({ ...configured, modelId: model.id, models: [{ ...model, added: true }] });
+		const selection = { configurationId: configured.id, modelId: model.id };
+		fixture.aiSettingsStore.setDefaultChatModel(selection);
+		fixture.aiSettingsStore.setLastUsedModel(selection);
+		fixture.aiSettingsStore.setTitleTaskModel(selection);
+		const credential = fixture.aiCredentialStore.getCredential(configured.credentialRef);
+		await flushMicrotasks(12);
+		expect(rows(root)).toHaveLength(1);
+		rows(root)[0].querySelector<HTMLButtonElement>('[data-ai-model-action="toggle"]')!.click();
+		await flushMicrotasks(12);
+		expect(rows(root)).toHaveLength(1);
+		expect(rows(root)[0].dataset.enabled).toBe("false");
+		expect(rows(root)[0].textContent).toContain("已停用");
+		expect(rows(root)[0].querySelector<HTMLButtonElement>('[data-ai-model-action="chat"]')?.disabled).toBe(true);
+		expect(rows(root)[0].querySelector<HTMLButtonElement>('[data-ai-model-action="test"]')?.disabled).toBe(true);
+		expect(fixture.aiSettingsStore.getDefaultChatModel()).toBeNull();
+		expect(fixture.aiSettingsStore.getLastUsedModel()).toBeNull();
+		expect(fixture.aiSettingsStore.getTitleTaskModel()).toBeNull();
+		rows(root)[0].querySelector<HTMLButtonElement>('[data-ai-model-action="toggle"]')!.click();
+		await flushMicrotasks(12);
+		expect(rows(root)[0].dataset.enabled).toBe("true");
+		const more = rows(root)[0].querySelector<HTMLButtonElement>("[data-ai-model-more]")!;
+		more.click();
+		expect(more.getAttribute("aria-expanded")).toBe("true");
+		press(document.activeElement!, "Escape");
+		expect(document.activeElement).toBe(more);
+		expect(more.getAttribute("aria-expanded")).toBe("false");
+		more.click();
+		rows(root)[0].querySelector<HTMLButtonElement>('[data-ai-model-action="delete"]')!.click();
+		await vi.waitFor(() => expect(root.querySelector('[data-ai-settings-choice="delete"]')).not.toBeNull());
+		expect(root.querySelector("[data-ai-settings-choice-dialog]")?.textContent).toContain("本机 Key");
+		root.querySelector<HTMLButtonElement>('[data-ai-settings-choice="delete"]')!.click();
+		await flushMicrotasks(12);
+		expect(rows(root)).toHaveLength(0);
+		expect(fixture.aiSettingsStore.getConfigurations()).toMatchObject([{ id: configured.id, models: [], modelIds: [] }]);
+		expect(fixture.aiCredentialStore.getCredential(configured.credentialRef)).toBe(credential);
+		expect(root.querySelector('[data-ai-settings-form-open="create"]')).not.toBeNull();
+	});
+
 	it("sends exact model options once after repeated navigation and retires detached row listeners", async () => {
 		const { root, configured } = await mountOverview();
 		const findTarget = () => rows(root).find((row) => row.dataset.configurationId === configured.id && row.dataset.modelId === "companion-model-2")!
 			.querySelector<HTMLButtonElement>('[data-ai-model-action="chat"]')!;
 		const retiredAction = findTarget();
-		const retiredModelsTab = page(root, "models");
+		const retiredServicesAction = page(root, "connections");
 		page(root, "connections").click();
-		retiredModelsTab.click();
-		expect(page(root, "connections").getAttribute("aria-current")).toBe("page");
+		retiredServicesAction.click();
+		expect(root.querySelector("[data-ai-services-dialog]")).not.toBeNull();
 		for (let index = 0; index < 3; index += 1) {
-			page(root, "advanced").click();
 			page(root, "models").click();
 			page(root, "connections").click();
 		}

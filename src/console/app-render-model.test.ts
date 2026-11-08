@@ -17,6 +17,7 @@ import {
 } from "./action-editor-assets-state";
 import { createConsoleRenderModel } from "./app-render-model";
 import { createConsolePreferencesState } from "./preferences-state";
+import { createConsoleSpaceManagementState } from "./space-management";
 import { createConsoleSurfaceState } from "./surface-state";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
 
@@ -64,6 +65,7 @@ describe("console app render model", () => {
 		aiSettingsState.setAiSettingsFormMode("create");
 		aiSettingsState.setIsTestingAiConnection(true);
 		aiSettingsState.setIsDiscoveringAiModels(true);
+		aiSettingsState.setAiAuthStatus(activeConfiguration.id, "configured");
 		aiSettingsState.setAiModelDiscoveryResult({
 			ok: true,
 			providerId: "openai-compatible",
@@ -75,6 +77,8 @@ describe("console app render model", () => {
 			initialSection: "gallery",
 		});
 		surfaceState.setOpenGalleryMenuId("gallery-item-1");
+		surfaceState.setGallerySourceFilter("system");
+		surfaceState.setGallerySearchQuery("手机");
 		surfaceState.setGalleryUsageFilter("action-group-unused");
 		surfaceState.setGalleryPage(2);
 		const actionEditorPanelState = createDefaultActionEditorPanelState();
@@ -98,6 +102,8 @@ describe("console app render model", () => {
 			preferencesState,
 			aiSettingsState,
 			surfaceState,
+			spaceManagementState: createConsoleSpaceManagementState(),
+			spaceManagementAvailable: false,
 			actionEditorPanelState,
 			aiSettingsStore,
 			aiCredentialStore: createMemoryAiCredentialStore(),
@@ -116,8 +122,15 @@ describe("console app render model", () => {
 		);
 		expect(model.activeSection).toBe("gallery");
 		expect(model.openGalleryMenuId).toBe("gallery-item-1");
+		expect(model.gallerySourceFilter).toBe("system");
+		expect(model.gallerySearchQuery).toBe("手机");
 		expect(model.galleryUsageFilter).toBe("action-group-unused");
 		expect(model.galleryPage).toBe(2);
+		expect(model.gallerySelectionMode).toBe(false);
+		expect(model.gallerySelectionSuiteId).toBeNull();
+		expect(model.gallerySelectedItemIds).toEqual([]);
+		expect(model.pendingGalleryDeleteRequest).toBeNull();
+		expect(model.isDeletingGalleryItems).toBe(false);
 		expect(model.openActionGroupMenuId).toBe("rest-phone");
 		expect(model.activeActionEditorAssetsPage).toBe("picker");
 		expect(model.activeActionEditorPickerActionGroupId).toBe("rest-phone");
@@ -142,5 +155,6 @@ describe("console app render model", () => {
 		expect(model.aiModelDiscoveryResult?.models[0]?.id).toBe("remote-model");
 		expect(model.isDiscoveringAiModels).toBe(true);
 		expect(model.isTestingAiConnection).toBe(true);
+		expect(model.aiAuthStatuses).toEqual({ [activeConfiguration.id]: "configured" });
 	});
 });

@@ -1,4 +1,5 @@
 use std::sync::Mutex;
+use tauri::Emitter;
 
 #[derive(Default)]
 struct ActivationStatus {
@@ -34,7 +35,57 @@ pub(crate) fn show_existing_pet<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         app,
         super::windowing::ShellPresenceAction::ShowPet,
     ) {
+        // Recoverable degradation: the main app keeps running when the pet
+        // cannot be re-shown, so this is a warn, not an error.
+        crate::commands::diagnostics::append_native_diagnostic_event_with_payload(
+            "second-instance-activation",
+            "warn",
+            "Failed to show pet on second instance launch",
+            Some(&error.to_string()),
+            None,
+        );
         eprintln!("Failed to show pet on second instance launch: {error}");
+    }
+}
+
+/// Second-instance flag that asks the running app to re-read its AI settings
+/// files. Matched only against whole argv elements: argv[0] is the program
+/// path, but exact comparison makes scanning the whole slice safe without
+/// special-casing it.
+pub(crate) const AI_SETTINGS_RELOAD_FLAG: &str = "--reload-ai-settings";
+
+/// Broadcast to every webview when AI_SETTINGS_RELOAD_FLAG is seen. It carries
+/// no payload: listeners respond by re-reading settings from disk themselves.
+pub(crate) const AI_SETTINGS_RELOAD_EVENT: &str = "ai-settings-reload-requested";
+
+pub(crate) fn requests_ai_settings_reload(argv: &[String]) -> bool {
+    argv.iter()
+        .any(|argument| argument == AI_SETTINGS_RELOAD_FLAG)
+}
+
+/// Second-instance flag used by the external install client after it wrote a
+/// complete delivery into the app-scoped drop directory (ZP-2026-0153). The
+/// flag carries no payload: the persistent drop directory is authoritative.
+pub(crate) const INSTALL_WAKE_FLAG: &str = "--install-wake";
+
+pub(crate) fn requests_install_wake(argv: &[String]) -> bool {
+    argv.iter().any(|argument| argument == INSTALL_WAKE_FLAG)
+}
+
+/// Ask every window to re-read AI settings. Unlike a plain second launch this
+/// never wakes the pet: the sender only wants settings refreshed. If the event
+/// fires before any window exists it is simply lost; startup has just read the
+/// same files from disk, so that loss is known and accepted, with no buffering.
+pub(crate) fn request_ai_settings_reload<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Err(error) = app.emit(AI_SETTINGS_RELOAD_EVENT, ()) {
+        crate::commands::diagnostics::append_native_diagnostic_event_with_payload(
+            "ai-settings-reload-broadcast",
+            "warn",
+            "Failed to broadcast AI settings reload request",
+            Some(&error.to_string()),
+            None,
+        );
+        eprintln!("Failed to broadcast AI settings reload request: {error}");
     }
 }
 
@@ -174,6 +225,48 @@ mod tests {
     use super::*;
     use std::sync::{Arc, Barrier};
 
+    #[test]
+    fn ai_settings_reload_flag_matches_exact_argv_element() {
+        let argv = vec![
+            "/Applications/z-pet.app/Contents/MacOS/z-pet".to_string(),
+            "--reload-ai-settings".to_string(),
+        ];
+        assert!(requests_ai_settings_reload(&argv));
+    }
+
+    #[test]
+    fn ai_settings_reload_flag_absent_from_ordinary_launch() {
+        let argv = vec![
+            "/Applications/z-pet.app/Contents/MacOS/z-pet".to_string(),
+            "--check-pi-runtime".to_string(),
+        ];
+        assert!(!requests_ai_settings_reload(&argv));
+        assert!(!requests_ai_settings_reload(&[]));
+    }
+
+    #[test]
+    fn ai_settings_reload_flag_never_matches_substring_or_near_miss() {
+        let argv = vec![
+            "/opt/bin/--reload-ai-settings-wrapper/z-pet".to_string(),
+            "--reload-ai-settings=now".to_string(),
+            "--reload-ai-setting".to_string(),
+            "-reload-ai-settings".to_string(),
+        ];
+        assert!(!requests_ai_settings_reload(&argv));
+    }
+
+    #[test]
+    fn ai_settings_reload_flag_matches_among_mixed_arguments() {
+        let argv = vec![
+            "/usr/local/bin/z-pet".to_string(),
+            String::new(),
+            "--flag=value".to_string(),
+            "positional".to_string(),
+            "--reload-ai-settings".to_string(),
+        ];
+        assert!(requests_ai_settings_reload(&argv));
+    }
+
     #[cfg(target_os = "windows")]
     #[test]
     fn windows_smoke_shortcut_id_matches_native_handler() {
@@ -184,6 +277,19 @@ mod tests {
         // ops/pi/inspect-installed-windows.ps1 posts this ID to the CI process's
         // shortcut HWND to exercise a real shell hide without global keystrokes.
         assert_eq!(shortcut.id(), 0x90022);
+    }
+
+    #[test]
+    fn install_wake_flag_matches_exact_argv_element() {
+        let argv = vec![
+            "/Applications/z-pet.app/Contents/MacOS/z-pet".to_string(),
+            "--install-wake".to_string(),
+        ];
+        assert!(requests_install_wake(&argv));
+        assert!(!requests_install_wake(
+            &["--install-wake=req-1".to_string()]
+        ));
+        assert!(!requests_install_wake(&[]));
     }
 
     #[test]

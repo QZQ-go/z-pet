@@ -1,8 +1,9 @@
+import type { CompanionMemoryClient } from "../assistant/companion-memory";
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type { AiSettingsSnapshot, AiSettingsStore } from "../ai/ai-settings-store";
-import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
+import { resolveAssetForSlot, type PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
@@ -14,7 +15,7 @@ import {
 	type PetPreferences,
 	type PetTriggerToken,
 } from "../state/pet-preferences";
-import { updateActiveSuite } from "../state/pet-preferences-service-state";
+import { updateSuiteById } from "../state/pet-preferences-service-state";
 import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
@@ -30,7 +31,12 @@ import {
 } from "./action-editor-panel";
 import { createPersistCreatedActionGroup } from "./action-editor-card-settings-actions";
 import { formatDuration } from "./rendering";
+import {
+	createSelectMenuController,
+	syncSelectMenuFromSelect,
+} from "./select-menu";
 import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
+import { syncConsoleMainScrolled } from "./console-main-scroll";
 import { mountAiModelOverviewInteractions } from "./ai-settings-model-overview-interactions";
 import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
 import {
@@ -46,16 +52,17 @@ import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormStage,
 	ConsoleAiSettingsStateController,
-	ConsoleAiSettingsPage,
 } from "./ai-settings-state";
 import { mountDividerPanelInteractions } from "./divider-panel";
 import { mountGalleryPanelInteractions } from "./gallery-panel";
 import {
 	resolveActivePetSuite,
 	type PetConsoleSection,
+	type PetGallerySourceFilter,
 	type PetGalleryUsageFilter,
 } from "./panels";
 import { mountSuitePanelInteractions } from "./suite-panel";
+import { mountSuitePreviewMotion } from "./suite-preview-lifecycle";
 import type {
 	PetSuitePackageExporter,
 	PetSuitePackageImporter,
@@ -67,7 +74,13 @@ import { mountLegacyRecoveryPanelInteractions } from "./legacy-recovery-panel";
 import { mountAssistantSkillsPanelInteractions } from "./assistant-skills-panel";
 import { createTauriSkillRegistryClient } from "../skills/pet-skill-registry-client";
 import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
-import { hasAnyAiConnection } from "../ai/ai-first-run-setup";
+import { hasAddedAiChatModel } from "../ai/ai-first-run-setup";
+import type { PetConsoleAiAuthStatusRunner } from "./ai-settings-wiring";
+import type { GalleryDeleteRequest } from "./surface-state";
+import type {
+	AssistantSpaceAdminClient,
+	SuiteSpaceProbeState,
+} from "../assistant/assistant-space-client";
 
 type PetConsoleAiConnectionTester = (
 	input: AiSettingsSnapshot,
@@ -82,6 +95,7 @@ export interface MountedConsoleSectionInteractions {
 	galleryRootEventsController: AbortController | null;
 	suiteRootEventsController: AbortController | null;
 	actionEditorPanelRootEventsController: AbortController | null;
+	advancedRootEventsController: AbortController | null;
 	dividerPanelCleanup: (() => void) | null;
 	traitsPanelCleanup: (() => void) | null;
 	labCleanup: (() => void) | null;
@@ -98,6 +112,7 @@ export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSe
 		galleryRootEventsController: null,
 		suiteRootEventsController: null,
 		actionEditorPanelRootEventsController: null,
+		advancedRootEventsController: null,
 		dividerPanelCleanup: null,
 		traitsPanelCleanup: null,
 		labCleanup: null,
@@ -116,6 +131,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.galleryRootEventsController?.abort();
 	mounted.suiteRootEventsController?.abort();
 	mounted.actionEditorPanelRootEventsController?.abort();
+	mounted.advancedRootEventsController?.abort();
 	mounted.dividerPanelCleanup?.();
 	mounted.traitsPanelCleanup?.();
 	mounted.labCleanup?.();
@@ -129,6 +145,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.galleryRootEventsController = null;
 	mounted.suiteRootEventsController = null;
 	mounted.actionEditorPanelRootEventsController = null;
+	mounted.advancedRootEventsController = null;
 	mounted.dividerPanelCleanup = null;
 	mounted.traitsPanelCleanup = null;
 	mounted.labCleanup = null;
@@ -147,6 +164,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	installedAssetRegistry?: InstalledAssetRegistry;
 	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
+	memoryClient?: CompanionMemoryClient | null;
 	preferencesService: PetPreferencesOperations;
 	applyLocalPreferenceUpdate: (
 		update: () => Promise<PetPreferencesSubmitOutcome>,
@@ -166,6 +184,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	aiCredentialStore?: AiCredentialStore;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
+	aiAuthStatusRunner?: PetConsoleAiAuthStatusRunner;
 	/** degraded（timeout / load-failed）时提供，AI 分支挂只读失败表面与重试。 */
 	aiPersistenceFailure?: {
 		reason: string;
@@ -176,7 +195,6 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setAiFirstRunSetupView: (view: import("./ai-settings-state").ConsoleAiFirstRunSetupView | null) => void;
 	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
-	aiSettingsPage: ConsoleAiSettingsPage;
 	aiSettingsEditingModelId?: string | null;
 	pendingAiModelTest?: import("../ai/ai-settings-store").AiModelSelection | null;
 	openAiConfigurationMenuId: string | null;
@@ -207,6 +225,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setAiModelDiscoveryResult: (
 		aiModelDiscoveryResult: AiModelDiscoveryResult | null,
 	) => void;
+	setAiAuthStatus: (configurationId: string, status: import("../ai/ai-auth-status").AiAuthStatusValue) => void;
 	setIsTestingAiConnection: (isTestingAiConnection: boolean) => void;
 	setIsDiscoveringAiModels: (isDiscoveringAiModels: boolean) => void;
 	createGalleryCatalog: (
@@ -214,14 +233,32 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	) => ReturnType<typeof createActionEditorGalleryCatalog>;
 	getOpenGalleryMenuId: () => string | null;
 	setOpenGalleryMenuId: (menuId: string | null) => void;
+	getGallerySourceFilter: () => PetGallerySourceFilter;
+	setGallerySourceFilter: (filter: PetGallerySourceFilter) => void;
+	getGallerySearchQuery: () => string;
+	setGallerySearchQuery: (query: string) => void;
 	getGalleryUsageFilter: () => PetGalleryUsageFilter;
 	setGalleryUsageFilter: (filter: PetGalleryUsageFilter) => void;
 	getGalleryPage: () => number;
 	setGalleryPage: (page: number) => void;
+	getGallerySelectionMode: () => boolean;
+	setGallerySelectionMode: (enabled: boolean) => void;
+	getGallerySelectedItemIds: () => readonly string[];
+	setGallerySelectedItemIds: (itemIds: readonly string[]) => void;
+	toggleGallerySelectedItemId: (itemId: string) => void;
+	clearGallerySelection: () => void;
+	getPendingGalleryDeleteRequest: () => GalleryDeleteRequest | null;
+	setPendingGalleryDeleteRequest: (request: GalleryDeleteRequest | null) => void;
+	getIsDeletingGalleryItems: () => boolean;
+	setIsDeletingGalleryItems: (isDeleting: boolean) => void;
 	getOpenSuiteMenuId: () => string | null;
 	setOpenSuiteMenuId: (menuId: string | null) => void;
 	getPendingDeleteSuiteId: () => string | null;
 	setPendingDeleteSuiteId: (suiteId: string | null) => void;
+	getPendingDeleteSpaceProbe: () => SuiteSpaceProbeState | null;
+	setPendingDeleteSpaceProbe: (probe: SuiteSpaceProbeState | null) => void;
+	spaceAdminClient?: AssistantSpaceAdminClient;
+	refreshSpaceManagement?: () => void;
 	setActiveSection: (section: PetConsoleSection) => void;
 	getRecentlyImportedSuiteId: () => string | null;
 	setRecentlyImportedSuiteId: (suiteId: string | null) => void;
@@ -233,7 +270,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	getIsExportingSuitePackage: () => boolean;
 	setIsExportingSuitePackage: (isExportingSuitePackage: boolean) => void;
 	refreshPreferences: () => Promise<PetPreferences>;
-	preferencesRepositoryService?: Pick<PetPreferencesRepositoryService, "getRevision">;
+	preferencesRepositoryService?: Pick<PetPreferencesRepositoryService, "getRevision" | "readSnapshot">;
 	actionEditorOncePreviewLifecycle: ActionEditorOncePreviewLifecycleController;
 	preferencesStorage: Pick<Storage, "getItem" | "setItem">;
 }
@@ -246,6 +283,7 @@ export function mountActiveConsoleSectionInteractions({
 	bundledGalleryItems,
 	installedAssetRegistry,
 	appDataAssetStoreDriver,
+	memoryClient,
 	preferencesService,
 	applyLocalPreferenceUpdate,
 	getPreferences,
@@ -258,13 +296,13 @@ export function mountActiveConsoleSectionInteractions({
 	aiCredentialStore,
 	aiConnectionTester,
 	aiModelDiscoverer,
+	aiAuthStatusRunner,
 	aiPersistenceFailure,
 	aiFirstRunSetupRecordStore,
 	aiFirstRunSetupView,
 	setAiFirstRunSetupView,
 	aiSettingsFormDraft,
 	aiSettingsFormStage,
-	aiSettingsPage,
 	aiSettingsEditingModelId,
 	pendingAiModelTest,
 	openAiConfigurationMenuId,
@@ -291,19 +329,38 @@ export function mountActiveConsoleSectionInteractions({
 	setAiSettingsFormEditingApiAddress,
 	setAiConnectionDiagnostic,
 	setAiModelDiscoveryResult,
+	setAiAuthStatus,
 	setIsTestingAiConnection,
 	setIsDiscoveringAiModels,
 	createGalleryCatalog,
 	getOpenGalleryMenuId,
 	setOpenGalleryMenuId,
+	getGallerySourceFilter,
+	setGallerySourceFilter,
+	getGallerySearchQuery,
+	setGallerySearchQuery,
 	getGalleryUsageFilter,
 	setGalleryUsageFilter,
 	getGalleryPage,
 	setGalleryPage,
+	getGallerySelectionMode,
+	setGallerySelectionMode,
+	getGallerySelectedItemIds,
+	setGallerySelectedItemIds,
+	toggleGallerySelectedItemId,
+	clearGallerySelection,
+	getPendingGalleryDeleteRequest,
+	setPendingGalleryDeleteRequest,
+	getIsDeletingGalleryItems,
+	setIsDeletingGalleryItems,
 	getOpenSuiteMenuId,
 	setOpenSuiteMenuId,
 	getPendingDeleteSuiteId,
 	setPendingDeleteSuiteId,
+	getPendingDeleteSpaceProbe,
+	setPendingDeleteSpaceProbe,
+	spaceAdminClient,
+	refreshSpaceManagement,
 	setActiveSection,
 	getRecentlyImportedSuiteId,
 	setRecentlyImportedSuiteId,
@@ -346,10 +403,13 @@ export function mountActiveConsoleSectionInteractions({
 			root,
 			service: createDefaultBackupService({
 				preferencesPort: {
-					getSnapshot: () => getPreferences(),
+					readSnapshot: () => preferencesRepositoryService?.readSnapshot() ?? null,
 					getRevision: () => preferencesRepositoryService?.getRevision() ?? null,
-					replacePreferences: (next) => preferencesService.replacePreferences(next),
-					reload: refreshPreferences,
+					replacePreferences: (next, options) =>
+						preferencesService.replacePreferences(next, options),
+					reload: async () => {
+						await refreshPreferences();
+					},
 				},
 				aiSettingsStore,
 				aiCredentialStore,
@@ -367,12 +427,32 @@ export function mountActiveConsoleSectionInteractions({
 			root,
 			toastController,
 			operations: preferencesService,
+			readSnapshot: () => preferencesRepositoryService?.readSnapshot() ?? null,
 			onRestored: () => {
 				void refreshPreferences().then(() => {
 					syncMarkup();
 					root.querySelector<HTMLElement>("[data-legacy-recovery-open]")?.focus();
 				});
 			},
+		});
+		// 点击区域划分是 app 级低频设置：入口留在高级页，校准在二级窗口里完成。
+		let dividerIdlePreviewSrc = "";
+		try {
+			dividerIdlePreviewSrc = resolveAssetForSlot(appearanceConfig, "idle").src;
+		} catch {
+			// 取不到 idle 素材时窗口只显示分区，不阻断校准。
+		}
+		mounted.dividerPanelCleanup = mountDividerPanelInteractions({
+			root,
+			idlePreviewSrc: dividerIdlePreviewSrc,
+			preferencesService,
+			applyLocalPreferenceUpdate,
+			getPreferences,
+			onSaved: () => {
+				syncMarkup();
+				root.querySelector<HTMLButtonElement>("[data-divider-open]")?.focus();
+			},
+			toastController,
 		});
 		const performancePowerModeToggle = root.querySelector<HTMLButtonElement>(
 			"[data-performance-power-mode-toggle]",
@@ -394,23 +474,46 @@ export function mountActiveConsoleSectionInteractions({
 		});
 
 		// 主题选择只经 confirmed commit 生效，失败不乐观切换。
+		// 原生 select 是隐藏状态代理；可见交互与可访问名称由共享紧凑菜单触发器承担。
+		const themePreferenceMenu = root.querySelector<HTMLElement>(
+			"[data-theme-preference-menu]",
+		);
 		const themePreferenceSelect = root.querySelector<HTMLSelectElement>(
 			"[data-theme-preference-select]",
 		);
-		if (!themePreferenceSelect) {
+		if (!themePreferenceMenu || !themePreferenceSelect) {
 			throw new Error("Console advanced controls failed to mount");
 		}
+
+		mounted.advancedRootEventsController = new AbortController();
+		const themeSelectMenuController = createSelectMenuController({
+			menus: [themePreferenceMenu],
+			signal: mounted.advancedRootEventsController.signal,
+			dismissOnOutsidePointerDown: true,
+			dismissOnScroll: true,
+		});
+		themeSelectMenuController.mountSelectMenu({
+			menu: themePreferenceMenu,
+			select: themePreferenceSelect,
+		});
+		const syncThemePreferenceMenu = (): void =>
+			syncSelectMenuFromSelect({
+				menu: themePreferenceMenu,
+				select: themePreferenceSelect,
+			});
 
 		themePreferenceSelect.addEventListener("change", () => {
 			void (async () => {
 				const nextThemePreference = themePreferenceSelect.value;
 				if (nextThemePreference !== "light" && nextThemePreference !== "dark") {
 					themePreferenceSelect.value = getPreferences().themePreference;
+					syncThemePreferenceMenu();
 					return;
 				}
 
 				// pending 期间禁用，避免并行选择造成值错序。
 				themePreferenceSelect.disabled = true;
+				syncThemePreferenceMenu();
 				let saveFailed = false;
 				try {
 					const outcome = await applyLocalPreferenceUpdate(() =>
@@ -439,12 +542,17 @@ export function mountActiveConsoleSectionInteractions({
 				}
 
 				// 主题由订阅切换，只更新选择器；不重建页面而丢失其他控件的焦点。
+				// 可见焦点落点是菜单触发器，不是隐藏代理。
+				const themePreferenceTrigger = root.querySelector<HTMLButtonElement>(
+					"[data-theme-preference-menu] [data-select-menu-trigger]",
+				);
 				const shouldRestoreFocus =
-					document.activeElement === themePreferenceSelect ||
+					document.activeElement === themePreferenceTrigger ||
 					document.activeElement === document.body;
 				themePreferenceSelect.value = getPreferences().themePreference;
 				themePreferenceSelect.disabled = false;
-				if (shouldRestoreFocus) themePreferenceSelect.focus();
+				syncThemePreferenceMenu();
+				if (shouldRestoreFocus) themePreferenceTrigger?.focus();
 			})();
 		});
 	}
@@ -459,63 +567,25 @@ export function mountActiveConsoleSectionInteractions({
 			setTraitsDraft,
 			toastController,
 			appDataAssetStoreDriver,
+			memoryClient,
 			appearanceConfig,
 			installedAssetRegistry,
-		});
-		const dividerPreviewFrame = root.querySelector<HTMLElement>(
-			"[data-divider-preview-frame]",
-		);
-		const dividerHandle = root.querySelector<HTMLElement>(
-			"[data-divider-handle]",
-		);
-		const dividerEditor = root.querySelector<HTMLElement>(
-			"[data-divider-editor]",
-		);
-		const menuTrigger = root.querySelector<HTMLButtonElement>(
-			"[data-traits-preview-menu-trigger]",
-		);
-		const menu = root.querySelector<HTMLElement>("[data-traits-preview-menu]");
-		const openAction = root.querySelector<HTMLButtonElement>(
-			"[data-traits-divider-open]",
-		);
-		const cancelAction = root.querySelector<HTMLButtonElement>(
-			"[data-divider-cancel]",
-		);
-		const saveAction = root.querySelector<HTMLButtonElement>(
-			"[data-divider-save]",
-		);
-
-		if (
-			!dividerPreviewFrame ||
-			!dividerHandle ||
-			!dividerEditor ||
-			!menuTrigger ||
-			!menu ||
-			!openAction ||
-			!cancelAction ||
-			!saveAction
-		) {
-			throw new Error("Console divider controls failed to mount");
-		}
-
-		mounted.dividerPanelCleanup = mountDividerPanelInteractions({
-			dividerPreviewFrame,
-			dividerHandle,
-			dividerEditor,
-			menuTrigger,
-			menu,
-			openAction,
-			cancelAction,
-			saveAction,
-			preferencesService,
-			applyLocalPreferenceUpdate,
-			getPreferences,
-			toastController,
 		});
 	}
 
 	if (activeSection === "ai") {
 		mounted.aiRootEventsController = new AbortController();
+		// AI 页头是滚动固定的：主滚动域滚动后给页头补一条底边，让滑到页头下方的卡片行
+		// 明确落在页头下面，而不是和页头里的「添加模型」读成重复操作。
+		const mainScrollHost = root.querySelector<HTMLElement>("[data-console-main-scroll]");
+		if (mainScrollHost) {
+			const syncMainScrolled = (): void => syncConsoleMainScrolled(mainScrollHost);
+			mainScrollHost.addEventListener("scroll", syncMainScrolled, {
+				passive: true,
+				signal: mounted.aiRootEventsController.signal,
+			});
+			syncMainScrolled();
+		}
 		if (aiPersistenceFailure || !aiSettingsStore || !aiCredentialStore) {
 			// degraded：AI 设置保持只读，只提供重试，不装配任何编辑交互。
 			const retryAction = root.querySelector<HTMLButtonElement>(
@@ -536,9 +606,9 @@ export function mountActiveConsoleSectionInteractions({
 				aiCredentialStore,
 				aiConnectionTester: aiConnectionTester!,
 				aiModelDiscoverer: aiModelDiscoverer!,
+				aiAuthStatusRunner: aiAuthStatusRunner!,
 				initialAiSettingsFormDraft: aiSettingsFormDraft,
 				initialAiSettingsFormStage: aiSettingsFormStage,
-				initialAiSettingsPage: aiSettingsPage,
 				initialAiSettingsEditingModelId: aiSettingsEditingModelId ?? null,
 				initialPendingAiModelTest: pendingAiModelTest ?? null,
 				initialOpenAiConfigurationMenuId: openAiConfigurationMenuId,
@@ -568,6 +638,7 @@ export function mountActiveConsoleSectionInteractions({
 				setAiSettingsFormEditingApiAddress,
 				setAiConnectionDiagnostic,
 				setAiModelDiscoveryResult,
+				setAiAuthStatus,
 				setIsTestingAiConnection,
 				setIsDiscoveringAiModels,
 				syncMarkup,
@@ -587,12 +658,6 @@ export function mountActiveConsoleSectionInteractions({
 		);
 		const importAction = root.querySelector<HTMLButtonElement>(
 			"[data-suite-import]",
-		);
-		const importDirectoryAction = root.querySelector<HTMLButtonElement>(
-			"[data-suite-import-directory]",
-		);
-		const hatchImportAction = root.querySelector<HTMLButtonElement>(
-			"[data-suite-hatch-import]",
 		);
 		const toolbarMenuTrigger = root.querySelector<HTMLButtonElement>(
 			"[data-suite-toolbar-menu-trigger]",
@@ -626,8 +691,6 @@ export function mountActiveConsoleSectionInteractions({
 			!suitePanel ||
 			!addDefaultAction ||
 			!importAction ||
-			!importDirectoryAction ||
-			!hatchImportAction ||
 			!toolbarMenuTrigger ||
 			!toolbarMenu
 		) {
@@ -640,8 +703,6 @@ export function mountActiveConsoleSectionInteractions({
 			signal: mounted.suiteRootEventsController.signal,
 			addDefaultAction,
 			importAction,
-			importDirectoryAction,
-			hatchImportAction,
 			toolbarMenuTrigger,
 			toolbarMenu,
 			switchActions,
@@ -658,6 +719,10 @@ export function mountActiveConsoleSectionInteractions({
 			setOpenSuiteMenuId,
 			getPendingDeleteSuiteId,
 			setPendingDeleteSuiteId,
+			getPendingDeleteSpaceProbe,
+			setPendingDeleteSpaceProbe,
+			spaceAdminClient,
+			refreshSpaceManagement,
 			getRecentlyImportedSuiteId,
 			setRecentlyImportedSuiteId,
 			clearGalleryMenu: () => {
@@ -680,9 +745,15 @@ export function mountActiveConsoleSectionInteractions({
 					openPetConsoleWindow({ section: "ai", aiSetup: "first-run" }),
 				);
 			},
-			shouldOfferAiSetup: () => !hasAnyAiConnection(aiSettingsStore),
+			shouldOfferAiSetup: () => !hasAddedAiChatModel(aiSettingsStore),
 			installedAssetRegistry,
 			appDataAssetStoreDriver,
+		});
+		mountSuitePreviewMotion({
+			root,
+			signal: mounted.suiteRootEventsController.signal,
+			performancePowerMode: getPreferences().performancePowerMode,
+			idleAnimationPolicy: getPerformanceProfile().idleAnimation,
 		});
 	}
 
@@ -693,14 +764,14 @@ export function mountActiveConsoleSectionInteractions({
 		const galleryUploadInput = root.querySelector<HTMLInputElement>(
 			"[data-gallery-upload]",
 		);
-		const galleryToolbarMenuTrigger = root.querySelector<HTMLButtonElement>(
-			"[data-gallery-toolbar-menu-trigger]",
+		const galleryUploadTriggers = Array.from(
+			root.querySelectorAll<HTMLButtonElement>("[data-gallery-upload-trigger]"),
 		);
-		const galleryToolbarMenu = root.querySelector<HTMLElement>(
-			"[data-gallery-toolbar-menu]",
+		const gallerySearchInput = root.querySelector<HTMLInputElement>(
+			"[data-gallery-search]",
 		);
-		const galleryToolbarUploadAction = root.querySelector<HTMLButtonElement>(
-			"[data-gallery-toolbar-upload]",
+		const sourceFilterSelect = root.querySelector<HTMLSelectElement>(
+			"[data-gallery-source-filter]",
 		);
 		const previewActions = Array.from(
 			root.querySelectorAll<HTMLButtonElement>("[data-gallery-preview-open]"),
@@ -723,6 +794,9 @@ export function mountActiveConsoleSectionInteractions({
 		const nextPageAction = root.querySelector<HTMLButtonElement>(
 			'[data-gallery-pagination="next"]',
 		);
+		const pageActions = Array.from(
+			root.querySelectorAll<HTMLButtonElement>("[data-gallery-pagination-page]"),
+		);
 		if (!galleryPanel) {
 			throw new Error("Console gallery controls failed to mount");
 		}
@@ -733,9 +807,9 @@ export function mountActiveConsoleSectionInteractions({
 			signal: mounted.galleryRootEventsController.signal,
 			previewActions,
 			uploadInput: galleryUploadInput,
-			toolbarMenuTrigger: galleryToolbarMenuTrigger,
-			toolbarMenu: galleryToolbarMenu,
-			toolbarUploadAction: galleryToolbarUploadAction,
+			uploadTriggers: galleryUploadTriggers,
+			searchInput: gallerySearchInput,
+			sourceFilterSelect,
 			menuTriggers,
 			menus,
 			menuActions,
@@ -745,13 +819,28 @@ export function mountActiveConsoleSectionInteractions({
 			createGalleryCatalog,
 			getOpenGalleryMenuId,
 			setOpenGalleryMenuId,
+			getGallerySourceFilter,
+			setGallerySourceFilter,
+			getGallerySearchQuery,
+			setGallerySearchQuery,
 			usageFilterSelect,
 			previousPageAction,
 			nextPageAction,
+			pageActions,
 			getGalleryUsageFilter,
 			setGalleryUsageFilter,
 			getGalleryPage,
 			setGalleryPage,
+			getGallerySelectionMode,
+			setGallerySelectionMode,
+			getGallerySelectedItemIds,
+			setGallerySelectedItemIds,
+			toggleGallerySelectedItemId,
+			clearGallerySelection,
+			getPendingGalleryDeleteRequest,
+			setPendingGalleryDeleteRequest,
+			getIsDeletingGalleryItems,
+			setIsDeletingGalleryItems,
 			syncMarkup,
 			toastController,
 		});
@@ -860,11 +949,47 @@ export function mountActiveConsoleSectionInteractions({
 				if (createdActionGroup) {
 					persistBlueprintCreatedActionGroup(detail.actionGroupId, (created) => ({
 						...created,
+						...(detail.kind === 'display'
+							? {
+									name: detail.patch.name?.trim() || created.name,
+									...(detail.patch.description !== undefined
+										? { description: detail.patch.description.trim() }
+										: {}),
+								}
+								: {}),
 						...(durationMs !== undefined ? { durationMs } : {}),
 						...(detail.patch.selectedAppliedActionId !== undefined
 							? { selectedAppliedActionId: detail.patch.selectedAppliedActionId }
 							: {}),
 					}));
+				} else if (suiteActionGroup && detail.kind === 'display') {
+					const nextActionGroups = (currentSuite.actionGroups ?? []).map((group) =>
+						group.id === detail.actionGroupId
+							? {
+									...group,
+									...(detail.patch.name?.trim() ? { name: detail.patch.name.trim() } : {}),
+									...(detail.patch.description !== undefined
+										? { description: detail.patch.description.trim() }
+										: {}),
+								}
+							: group,
+					);
+					void applyLocalPreferenceUpdate(() =>
+						preferencesService.submitPlan({
+							kind: 'suite-field',
+							targetSuiteId: currentSuite.id,
+							fingerprintSource: { operation: 'set-action-group-display', actionGroupId: detail.actionGroupId },
+							recompute(current) {
+								return updateSuiteById(current, currentSuite.id, { actionGroups: nextActionGroups });
+							},
+						}),
+					).then((outcome) => {
+						if (detail.phase !== 'commit') return;
+						if (outcome.status === 'committed' || outcome.status === 'unchanged') {
+							syncMarkup();
+							toastController.show({ title: '动作组资料已保存', message: detail.patch.name ?? detail.actionName, tone: 'success' });
+						}
+					});
 				} else if (suiteActionGroup) {
 					const previousSetting = currentSuite.actionEditorActionGroupSettings?.[
 						suiteActionGroup.visualSlot
@@ -920,17 +1045,22 @@ export function mountActiveConsoleSectionInteractions({
 							nextActionGroupId: detail.nextActionGroupId,
 						},
 						recompute(current) {
-							if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
+							const suite = current.suiteLibrary.suites.find(
+								(candidate) => candidate.id === targetSuiteId,
+							);
+							if (!suite) {
 								throw new PetPreferencesMutationConflictError("target-suite-missing");
 							}
-							const nextTriggerBindings = { ...current.triggerBindings };
+							const nextTriggerBindings = {
+								...(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
+							};
 							if (detail.previousToken) {
 								nextTriggerBindings[detail.previousToken] = null;
 							}
 							if (detail.nextToken) {
 								nextTriggerBindings[detail.nextToken] = detail.nextActionGroupId;
 							}
-							return updateActiveSuite(current, {
+							return updateSuiteById(current, targetSuiteId, {
 								triggerBindings: nextTriggerBindings,
 							});
 						},
@@ -940,7 +1070,7 @@ export function mountActiveConsoleSectionInteractions({
 						syncMarkup();
 						toastController.show({
 							title: "触发映射已保存",
-							message: detail.nextActionGroupId ? detail.label : "无响应",
+							message: detail.nextToken === null ? "触发映射已解除" : detail.label,
 							tone: "success",
 						});
 					} else {

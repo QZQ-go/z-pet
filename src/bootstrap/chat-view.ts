@@ -238,12 +238,27 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 			});
 		});
 	}
-	if (chatUrl.searchParams.get("action") === "connection-entry" && chatUrl.searchParams.has("fixture")) {
+	if (["connection-entry", "model-pool-verify-chat"].includes(chatUrl.searchParams.get("action") ?? "") && chatUrl.searchParams.has("fixture")) {
 		const { mountConnectionEntryE2eObserver } = await import("./e2e-ai-persistence-view");
 		await mountConnectionEntryE2eObserver(root, mounted.controller);
 	}
 	if (chatUrl.searchParams.get("action") === "chat-history" && chatUrl.searchParams.has("historyConnection")) {
 		const { mountChatHistoryE2eObserver } = await import("./e2e-chat-history-view");
 		await mountChatHistoryE2eObserver(root, mounted.controller);
+	}
+	if (["pi-responses-run", "pi-responses-reopen"].includes(chatUrl.searchParams.get("action") ?? "") && chatUrl.searchParams.has("fixture")) {
+		const { mountPiResponsesChatE2eObserver } = await import("./e2e-pi-responses-chat");
+		await mountPiResponsesChatE2eObserver(root, mounted.controller);
+	}
+	if (["pi-responses-images-run", "pi-responses-images-reopen"].includes(chatUrl.searchParams.get("action") ?? "") && chatUrl.searchParams.has("fixture")) {
+		const { mountPiImagesChatE2eObserver } = await import("./e2e-pi-images-chat");
+		await mountPiImagesChatE2eObserver(root, mounted.controller);
+	}
+	if (chatUrl.searchParams.get("liveMemory") === "1" && ["pi-live-run", "pi-live-reopen"].includes(chatUrl.searchParams.get("action") ?? "")) {
+    const { mountCompanionMemoryChatE2eObserver } = await import("./e2e-companion-memory-chat");
+    await mountCompanionMemoryChatE2eObserver(root, mounted.controller);
+  } else if (chatUrl.searchParams.get("action") === "pi-live-run" && chatUrl.searchParams.has("liveModel")) {
+		const { mountPiLiveChatE2eObserver } = await import("./e2e-pi-live-chat");
+		await mountPiLiveChatE2eObserver(root, mounted.controller);
 	}
 }

@@ -1,12 +1,5 @@
 use super::credentials::ai_get_local_credential_for_ref;
 use super::messages::validate_ai_chat_image_limits;
-use super::providers::{
-    complete_anthropic_messages_text_chat_with_credentials,
-    complete_gemini_generate_content_text_chat_with_credentials,
-    complete_openai_chat_completions_text_chat_with_credentials,
-    complete_openai_compatible_text_chat_with_credentials,
-    supports_openai_chat_completions_pet_action_tools,
-};
 use super::routing::{
     create_ai_chat_command_error, missing_openai_base_url_error,
     normalize_legacy_ai_provider_input, openai_compatible_route_missing_base_url,
@@ -17,7 +10,7 @@ use super::types::{
     OpenAiCompatibleChatResult,
 };
 
-pub(crate) async fn ai_complete_text_chat(
+pub(crate) async fn ai_complete_text_chat_with_preset(
     provider_id: String,
     model_id: String,
     api_format: Option<String>,
@@ -26,8 +19,9 @@ pub(crate) async fn ai_complete_text_chat(
     base_url: Option<String>,
     enable_pet_action_tools: Option<bool>,
     messages: Vec<AiTextOnlyChatMessage>,
+    service_preset_id: Option<String>,
 ) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
-    complete_text_chat_with_credential_lookup(
+    complete_text_chat_with_credential_lookup_and_preset(
         provider_id,
         model_id,
         api_format,
@@ -36,14 +30,13 @@ pub(crate) async fn ai_complete_text_chat(
         base_url,
         enable_pet_action_tools,
         messages,
+        service_preset_id,
         ai_get_local_credential_for_ref,
     )
     .await
 }
 
-// Keep validation and transport selection shared with isolated HTTP tests;
-// only credential lookup is supplied by the native command boundary.
-pub(super) async fn complete_text_chat_with_credential_lookup(
+pub(super) async fn complete_text_chat_with_credential_lookup_and_preset(
     provider_id: String,
     model_id: String,
     api_format: Option<String>,
@@ -52,12 +45,15 @@ pub(super) async fn complete_text_chat_with_credential_lookup(
     base_url: Option<String>,
     enable_pet_action_tools: Option<bool>,
     messages: Vec<AiTextOnlyChatMessage>,
+    service_preset_id: Option<String>,
     credential_lookup: impl FnOnce(
         Option<String>,
         String,
         Option<String>,
     ) -> Result<Option<String>, String>,
 ) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
+    // Validation and transport selection stay shared with isolated HTTP tests;
+    // only credential lookup and the non-sensitive preset identity cross this boundary.
     let (provider_id, api_format, base_url, legacy_provider_id) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
     let provider_id = validate_ai_provider_id(&provider_id)
@@ -154,40 +150,24 @@ pub(super) async fn complete_text_chat_with_credential_lookup(
             AiNativeChatError::with_stage("unsupported-capability", "request-build"),
         ));
     }
-    if pi_selected && super::pi_transport::supports_request(enable_pet_action_tools, &messages) {
-        return super::pi_transport::complete_text_chat(
-            credentials,
-            &model_id,
-            messages,
-            enable_pet_action_tools,
-            base_url.as_deref(),
-        )
-        .await
-        .map_err(|error| {
-            create_ai_chat_command_error(
-                &provider_id,
-                &model_id,
-                &resolved_api_format,
-                base_url.as_deref(),
-                error,
-            )
-        });
-    }
-
-    if super::genai_transport::supports_route(
-        &provider_id,
-        &model_id,
-        &resolved_api_format,
-        base_url.as_deref(),
-        enable_pet_action_tools,
-    ) {
-        return super::genai_transport::complete_text_chat(
-            credentials,
+    if pi_selected
+        && super::pi_transport::supports_chat_request(
             &provider_id,
             &resolved_api_format,
+            enable_pet_action_tools,
+            &messages,
+        )
+    {
+        return super::pi_transport::complete_text_chat_with_route(
+            credentials,
             &model_id,
+            messages,
+            enable_pet_action_tools,
             base_url.as_deref(),
-            messages,
+            service_preset_id.as_deref(),
+            credential_policy.as_deref(),
+            &provider_id,
+            &resolved_api_format,
         )
         .await
         .map_err(|error| {
@@ -201,96 +181,20 @@ pub(super) async fn complete_text_chat_with_credential_lookup(
         });
     }
 
-    if provider_id == "openai-compatible" && resolved_api_format == "openai-responses" {
-        return complete_openai_compatible_text_chat_with_credentials(
-            credentials,
-            model_id.clone(),
-            base_url.clone(),
-            messages,
-            enable_pet_action_tools,
-        )
-        .await
-        .map_err(|error| {
-            create_ai_chat_command_error(
-                &provider_id,
-                &model_id,
-                &resolved_api_format,
-                base_url.as_deref(),
-                error,
-            )
-        });
-    }
-
-    if resolved_api_format == "openai-chat-completions" && provider_id == "openai-compatible" {
-        return complete_openai_chat_completions_text_chat_with_credentials(
-            credentials,
-            model_id.clone(),
-            base_url.clone(),
-            messages,
-            enable_pet_action_tools
-                && supports_openai_chat_completions_pet_action_tools(&provider_id, &model_id),
-        )
-        .await
-        .map_err(|error| {
-            create_ai_chat_command_error(
-                &provider_id,
-                &model_id,
-                &resolved_api_format,
-                base_url.as_deref(),
-                error,
-            )
-        });
-    }
-
-    if (provider_id == "anthropic" || provider_id == "openai-compatible")
-        && resolved_api_format == "anthropic-messages"
-    {
-        return complete_anthropic_messages_text_chat_with_credentials(
-            credentials,
-            model_id.clone(),
-            base_url.clone(),
-            messages,
-            enable_pet_action_tools,
-        )
-        .await
-        .map_err(|error| {
-            create_ai_chat_command_error(
-                &provider_id,
-                &model_id,
-                &resolved_api_format,
-                base_url.as_deref(),
-                error,
-            )
-        });
-    }
-
-    if (provider_id == "gemini" || provider_id == "openai-compatible")
-        && resolved_api_format == "gemini-generate-content"
-    {
-        return complete_gemini_generate_content_text_chat_with_credentials(
-            credentials,
-            model_id.clone(),
-            base_url.clone(),
-            messages,
-            enable_pet_action_tools,
-        )
-        .await
-        .map_err(|error| {
-            create_ai_chat_command_error(
-                &provider_id,
-                &model_id,
-                &resolved_api_format,
-                base_url.as_deref(),
-                error,
-            )
-        });
-    }
-
+    // ZP-2026-0129 retirement: Pi is the only text-chat executor. Requests it
+    // cannot serve fail here instead of replaying onto a removed backend.
     Err(create_ai_chat_command_error(
         &provider_id,
         &model_id,
         &resolved_api_format,
         base_url.as_deref(),
-        AiNativeChatError::with_stage("unsupported-capability", "request-build"),
+        AiNativeChatError::with_stage(
+            if enable_pet_action_tools {
+                "unsupported-capability"
+            } else {
+                "provider-unavailable"
+            },
+            "request-build",
+        ),
     ))
 }

@@ -35,7 +35,9 @@ const PET_CONSOLE_WINDOW_MAX_WIDTH: u32 = 1280;
 const PET_CONSOLE_WINDOW_MAX_HEIGHT: u32 = 860;
 
 const PET_QUICK_INPUT_WINDOW_DEFAULT_WIDTH: u32 = 480;
-const PET_QUICK_INPUT_WINDOW_DEFAULT_HEIGHT: u32 = 180;
+// 200px 高度承接单行头部 + 两行输入区：180px 时代头部两行堆叠挤压输入框，
+// rows=3 的空内容高度超过剩余空间，Windows 上 textarea 常驻滚动条。
+const PET_QUICK_INPUT_WINDOW_DEFAULT_HEIGHT: u32 = 200;
 
 pub(crate) fn handle_page_load<R: Runtime>(
     webview: &tauri::Webview<R>,
@@ -630,8 +632,16 @@ fn tool_window_url(config: &ToolWindowConfig) -> WebviewUrl {
 fn create_chat_handoff_id() -> String {
     use ring::rand::{SecureRandom, SystemRandom};
     let mut bytes = [0u8; 24];
-    SystemRandom::new().fill(&mut bytes).expect("secure random source for handoff id");
-    format!("tray-chat-handoff-{}", bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>())
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .expect("secure random source for handoff id");
+    format!(
+        "tray-chat-handoff-{}",
+        bytes
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    )
 }
 
 #[derive(Clone, Deserialize)]
@@ -742,7 +752,11 @@ fn register_native_chat_handoff<R: Runtime>(
     handoff_id: &str,
 ) -> std::sync::Arc<Mutex<Vec<EventId>>> {
     if let Err(error) = crate::commands::chat_event_relay::register_native_handoff(handoff_id) {
-        crate::commands::diagnostics::append_native_diagnostic_event("system-presence-chat-handoff-register", "warn", &error);
+        crate::commands::diagnostics::append_native_diagnostic_event(
+            "system-presence-chat-handoff-register",
+            "warn",
+            &error,
+        );
     }
     let handle = manager.app_handle().clone();
     let handoff_id = handoff_id.to_string();
@@ -753,7 +767,13 @@ fn register_native_chat_handoff<R: Runtime>(
     let ready_handoff_id = handoff_id.clone();
     let ready_activation_listener_ids = activation_listener_ids.clone();
     let ready_id = handle.listen_any(PET_CHAT_COMPANION_STAGE_READY_EVENT, move |event| {
-        if !crate::commands::chat_event_relay::is_authenticated_payload(event.payload(), PET_CHAT_COMPANION_STAGE_READY_EVENT, MAIN_WINDOW_LABEL) { return; }
+        if !crate::commands::chat_event_relay::is_authenticated_payload(
+            event.payload(),
+            PET_CHAT_COMPANION_STAGE_READY_EVENT,
+            MAIN_WINDOW_LABEL,
+        ) {
+            return;
+        }
         if parse_chat_handoff_payload(event.payload(), &ready_handoff_id).is_none() {
             return;
         }
@@ -790,7 +810,13 @@ fn register_native_chat_handoff<R: Runtime>(
     let failed_handoff_id = handoff_id.clone();
     let failed_listener_ids = listener_ids.clone();
     let failed_id = handle.listen_any(PET_CHAT_COMPANION_STAGE_FAILED_EVENT, move |event| {
-        if !crate::commands::chat_event_relay::is_authenticated_payload(event.payload(), PET_CHAT_COMPANION_STAGE_FAILED_EVENT, MAIN_WINDOW_LABEL) { return; }
+        if !crate::commands::chat_event_relay::is_authenticated_payload(
+            event.payload(),
+            PET_CHAT_COMPANION_STAGE_FAILED_EVENT,
+            MAIN_WINDOW_LABEL,
+        ) {
+            return;
+        }
         let Some(reason) = parse_chat_handoff_payload(event.payload(), &failed_handoff_id) else {
             return;
         };
@@ -805,7 +831,13 @@ fn register_native_chat_handoff<R: Runtime>(
     let closing_handoff_id = handoff_id.clone();
     let closing_listener_ids = listener_ids.clone();
     let closing_id = handle.listen_any(PET_CHAT_COMPANION_STAGE_CLOSING_EVENT, move |event| {
-        if !crate::commands::chat_event_relay::is_authenticated_payload(event.payload(), PET_CHAT_COMPANION_STAGE_CLOSING_EVENT, MAIN_WINDOW_LABEL) { return; }
+        if !crate::commands::chat_event_relay::is_authenticated_payload(
+            event.payload(),
+            PET_CHAT_COMPANION_STAGE_CLOSING_EVENT,
+            MAIN_WINDOW_LABEL,
+        ) {
+            return;
+        }
         let Some(reason) = parse_chat_handoff_payload(event.payload(), &closing_handoff_id) else {
             return;
         };
@@ -1072,11 +1104,11 @@ mod tests {
         assert_eq!(config.section, None);
         assert_eq!(config.title, "z-pet Quick Input");
         assert_eq!(config.default_width, 480);
-        assert_eq!(config.default_height, 180);
+        assert_eq!(config.default_height, 200);
         assert_eq!(config.min_width, 480);
-        assert_eq!(config.min_height, 180);
+        assert_eq!(config.min_height, 200);
         assert_eq!(config.max_width, 480);
-        assert_eq!(config.max_height, 180);
+        assert_eq!(config.max_height, 200);
         assert!(config.center);
         assert!(!config.resizable);
         assert!(!config.decorations);

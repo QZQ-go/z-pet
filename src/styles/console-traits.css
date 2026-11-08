@@ -1,126 +1,19 @@
-.pet-console-traits-detail {
-  display: grid;
-  grid-template-columns: minmax(320px, 0.92fr) minmax(380px, 1.08fr);
-  gap: 16px;
-  align-items: start;
-}
-
-.pet-console-traits-detail > * {
-  min-width: 0;
-}
-
-.pet-console-traits-preview {
-  display: grid;
-  gap: 8px;
-  justify-items: center;
-  align-content: start;
-  min-width: 0;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  --pet-console-stage-frame-width: min(100%, 560px, calc((100vh - 220px) * 7 / 8));
-  --pet-console-stage-frame-max-height: min(640px, calc(100vh - 220px));
-}
-
-.pet-console-traits-preview__header {
-  width: var(--pet-console-stage-frame-width);
-}
-
-.pet-console-traits-preview__stage {
-  --pet-console-stage-subject-width: min(74%, 320px);
-}
-
-.pet-console-traits-preview__menu-trigger[hidden] {
-  display: none;
-}
-
-.pet-console-traits-preview__menu {
-  position: absolute;
-  top: 44px;
-  right: var(--pet-console-image-preview-inset);
-  z-index: 6;
-  /* 外壳（border / 背景 / 阴影 / 毛玻璃）由共享 .pet-ui-menu 提供；本层只保留
-     领域定位与紧凑密度（更窄圆角、更紧 padding）。 */
-  min-width: 148px;
-  padding: 5px;
-  border-radius: 8px;
-}
-
-.pet-console-traits-preview__menu[hidden] {
-  display: none;
-}
-
-.pet-console-traits-preview__pet {
-  display: grid;
-  place-items: center;
-}
-
-.pet-console-traits-inspector__avatar img,
-.pet-console-traits-inspector__avatar-blank,
 .pet-console-traits-avatar-editor__preview,
 .pet-console-traits-avatar-editor__blank {
   display: block;
+  grid-area: 1 / 1;
+  width: 48px;
   aspect-ratio: 1;
   object-fit: cover;
   border: 1px solid color-mix(in srgb, var(--pet-ui-text) 10%, transparent);
-  background: var(--pet-ui-surface-strong);
+  border-radius: 8px;
+  background: var(--pet-ui-surface-media-stage);
   box-shadow: none;
 }
 
-.pet-console-traits-inspector__avatar {
-  display: grid;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  width: 44px;
-  min-height: 44px;
-}
-
-.pet-console-traits-inspector__avatar img,
-.pet-console-traits-inspector__avatar-blank {
-  grid-area: 1 / 1;
-  width: 44px;
-  border-radius: 8px;
-  transition:
-    opacity 150ms ease,
-    visibility 150ms ease;
-}
-
-.pet-console-traits-avatar-editor__preview,
-.pet-console-traits-avatar-editor__blank {
-  width: 48px;
-  border-radius: 8px;
-}
-
-.pet-console-traits-inspector__avatar-blank,
-.pet-console-traits-avatar-editor__blank {
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--pet-ui-text) 4.5%, transparent), color-mix(in srgb, var(--pet-ui-text) 1.5%, transparent)),
-    var(--pet-ui-surface-strong);
-}
-
-.pet-console-traits-inspector__avatar img[hidden],
-.pet-console-traits-inspector__avatar-blank[hidden],
 .pet-console-traits-avatar-editor__preview[hidden],
 .pet-console-traits-avatar-editor__blank[hidden] {
   display: none;
-}
-
-.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls],
-[data-traits-copy-persona][aria-hidden="true"] {
-  opacity: 0;
-  pointer-events: none;
-  visibility: hidden;
-}
-
-.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls] {
-  width: 0;
-  max-width: 0;
-  max-height: 0;
-  overflow: hidden;
 }
 
 .pet-console-traits-inspector {
@@ -136,49 +29,42 @@
   box-shadow: none;
 }
 
-.pet-console-traits-actions__controls {
+.pet-console-traits-save-status {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  min-width: 0;
+  min-height: 32px;
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-body);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.pet-console-traits-save-status:empty {
+  display: none;
+}
+
+.pet-console-traits-save-status[data-state="saved"] {
+  color: var(--pet-ui-accent);
+}
+
+.pet-console-traits-save-status[data-state="invalid"],
+.pet-console-traits-save-status[data-state="error"] {
+  color: var(--pet-ui-danger);
 }
 
 .pet-console-traits-fields {
   display: grid;
   flex: 0 0 auto;
-  align-content: start;
-  min-width: 0;
-  min-height: 0;
-}
-
-.pet-console-traits-read,
-.pet-console-traits-form {
-  display: grid;
-  grid-area: 1 / 1;
   gap: 16px;
   align-content: start;
   min-width: 0;
   min-height: 0;
-  transition:
-    opacity 150ms ease,
-    visibility 150ms ease;
 }
 
-.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-form,
-.pet-console-traits-inspector[data-traits-mode="edit"] .pet-console-traits-read {
+.pet-console-traits-panel [data-traits-field-read][hidden],
+.pet-console-traits-panel [data-traits-field-editor][hidden] {
   display: none;
-  opacity: 0;
-  pointer-events: none;
-  visibility: hidden;
-}
-
-.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-read,
-.pet-console-traits-inspector[data-traits-mode="edit"] .pet-console-traits-form {
-  display: grid;
-  opacity: 1;
-  pointer-events: auto;
-  visibility: visible;
 }
 
 .pet-console-traits-group {
@@ -241,28 +127,22 @@
   border-top: 1px solid var(--pet-ui-border);
 }
 
+/* 读态行高跟随内容，不再按字段预设最小行数；各字段只保留宽松的行数上限
+   作为长文兜底，超出部分点击进入编辑即可查看全文。 */
 .pet-console-traits-read__row--identity {
-  --pet-console-traits-row-clamp: 2;
-  --pet-console-traits-row-min-height: calc(10px * 2 + 13px * 1.5 * 2);
+  --pet-console-traits-row-clamp: 4;
 }
 
 .pet-console-traits-read__row--soul {
-  --pet-console-traits-row-clamp: 4;
-  --pet-console-traits-row-min-height: calc(10px * 2 + 13px * 1.5 * 4);
+  --pet-console-traits-row-clamp: 8;
 }
 
 .pet-console-traits-read__row--memory {
-  --pet-console-traits-row-clamp: 3;
-  --pet-console-traits-row-min-height: calc(10px * 2 + 13px * 1.5 * 3);
+  --pet-console-traits-row-clamp: 6;
 }
 
 .pet-console-traits-read__row--block {
   align-items: start;
-}
-
-.pet-console-traits-read__copy {
-  display: grid;
-  min-width: 0;
 }
 
 .pet-console-traits-read__row--avatar,
@@ -272,24 +152,66 @@
   align-items: center;
 }
 
-.pet-console-traits-read__label {
+.pet-console-traits-field__read {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  width: calc(100% + 12px);
   min-width: 0;
-  overflow: hidden;
-  color: var(--pet-ui-text);
-  font-family: var(--pet-ui-font-display);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.pet-console-traits-read__row--name .pet-console-traits-field__read {
+  align-items: center;
+}
+
+.pet-console-traits-field__read:hover {
+  background: color-mix(in srgb, var(--pet-ui-surface-soft) 65%, transparent);
+}
+
+.pet-console-traits-field__read:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 1px;
+}
+
+.pet-console-traits-field__edit-hint {
+  align-self: center;
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-body);
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0;
+}
+
+.pet-console-traits-field__read:hover .pet-console-traits-field__edit-hint,
+.pet-console-traits-field__read:focus-visible .pet-console-traits-field__edit-hint {
+  opacity: 1;
+}
+
+.pet-console-traits-field__editor {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
 }
 
 .pet-console-traits-read__value {
+  min-width: 0;
   margin: 0;
   color: var(--pet-ui-text-muted);
   font-family: var(--pet-ui-font-body);
   font-size: 13px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
@@ -298,10 +220,8 @@
   font-weight: 500;
 }
 
-.pet-console-traits-avatar-value {
-  display: flex;
-  align-items: center;
-  min-width: 0;
+.pet-console-traits-read__value--empty {
+  color: var(--pet-ui-accent);
 }
 
 .pet-console-traits-read__row:not(.pet-console-traits-read__row--block) .pet-console-traits-read__value {
@@ -317,12 +237,13 @@
   font-family: var(--pet-ui-font-body);
   font-weight: 400;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--pet-console-traits-row-clamp, 3);
+  -webkit-line-clamp: var(--pet-console-traits-row-clamp, 4);
   white-space: normal;
 }
 
-.pet-console-traits-read__value:empty::before {
-  content: "未填写";
+/* 性格是整段正文：读态保留段落换行与空行，仅在超过宽松上限时按行数截断。 */
+.pet-console-traits-read__row--soul .pet-console-traits-read__value {
+  white-space: pre-wrap;
 }
 
 .pet-console-field--inline {
@@ -340,18 +261,6 @@
 
 .pet-console-field--inline + .pet-console-field--inline {
   border-top: 1px solid var(--pet-ui-border);
-}
-
-.pet-console-traits-field--identity {
-  --pet-console-traits-row-min-height: calc(10px * 2 + 13px * 1.5 * 2);
-}
-
-.pet-console-traits-field--soul {
-  --pet-console-traits-row-min-height: calc(10px * 2 + 13px * 1.5 * 4);
-}
-
-.pet-console-traits-field--memory {
-  --pet-console-traits-row-min-height: calc(10px * 2 + 13px * 1.5 * 3);
 }
 
 .pet-console-field--inline .pet-console-field__title {
@@ -374,12 +283,24 @@
 }
 
 .pet-console-traits-avatar-editor__preview-frame {
+  position: relative;
   display: grid;
   align-items: center;
   justify-content: center;
   min-width: 0;
   width: 48px;
   min-height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pet-console-traits-avatar-editor__preview-frame:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
 }
 
 .pet-console-traits-avatar-editor__preview,
@@ -387,32 +308,29 @@
   grid-area: 1 / 1;
 }
 
-.pet-console-traits-avatar-editor__controls {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-  max-width: min(360px, 100%);
-  transition:
-    opacity 150ms ease,
-    visibility 150ms ease;
+.pet-console-traits-avatar-editor__edit-hint {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  background: rgba(24, 29, 28, 0.55);
+  color: #fff;
+  font-family: var(--pet-ui-font-body);
+  font-size: 12px;
+  line-height: 1.2;
+  opacity: 0;
+  transition: opacity 150ms ease;
+  pointer-events: none;
 }
 
-.pet-console-traits-avatar-editor__controls .pet-console-button {
-  --pet-ui-button-min-height: 30px;
-  --pet-ui-button-padding: 4px 10px;
-  --pet-ui-button-radius: 8px;
-  --pet-ui-button-font-size: 13px;
-  --pet-ui-button-font-weight: 600;
-  box-sizing: border-box;
-  position: relative;
-  overflow: hidden;
+.pet-console-traits-avatar-editor__preview-frame:hover .pet-console-traits-avatar-editor__edit-hint,
+.pet-console-traits-avatar-editor__preview-frame:focus-visible .pet-console-traits-avatar-editor__edit-hint {
+  opacity: 1;
 }
 
 .pet-console-traits-avatar-editor__status {
-  flex: 1 0 100%;
   min-height: 18px;
   margin: 0;
   color: var(--pet-ui-text-muted);
@@ -426,7 +344,7 @@
   display: none;
 }
 
-.pet-console-traits-form .pet-console-field--textarea .pet-console-field__copy {
+.pet-console-traits-form .pet-console-field--textarea[data-traits-editing="true"] .pet-console-field__copy {
   padding-top: 8px;
 }
 
@@ -434,24 +352,23 @@
   display: none;
 }
 
+.pet-console-traits-form [data-traits-editing="true"] .pet-console-field__hint {
+  display: block;
+}
+
 /* ZP-2026-0097.5 批次 B：外壳 / hover / focus / placeholder 由共享
    pet-ui-textarea--quiet 提供；本层只保留 traits 的领域几何
-   （min-height / padding / 紧凑密度）与 resize 行为，不再重绘视觉。 */
+   （min-height / padding / 紧凑密度）与 resize 行为，不再重绘视觉。
+   编辑器最小高度收敛为一行：traits-panel 的 syncEditorSize 会按内容
+   自动伸展到 240px 上限，读态与编辑态切换因此不再改变行高。 */
 .pet-console-traits-form .pet-console-textarea {
-  min-height: var(--pet-console-traits-editor-min-height, 66px);
+  min-height: 40px;
+  max-height: 240px;
   padding: 8px 10px;
   --pet-ui-control-radius: 8px;
   --pet-ui-control-font-size: 13px;
   line-height: 1.5;
   resize: vertical;
-}
-
-.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--compact {
-  --pet-console-traits-editor-min-height: 66px;
-}
-
-.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--large {
-  --pet-console-traits-editor-min-height: 98px;
 }
 
 .pet-console-traits-name-input {
@@ -483,6 +400,157 @@
   background: color-mix(in srgb, var(--pet-ui-surface) 86%, transparent);
   outline: 2px solid color-mix(in srgb, var(--pet-ui-text) 10%, transparent);
   outline-offset: 1px;
+}
+
+/* ZP-2026-0146：示例台词是逐条数据，读态与编辑态都以行列表承接，一条台词一行。
+   ZP-2026-0157：折叠退场，字段常驻展开，读态列表直接作为该字段的读值；
+   条数与上限只在编辑态的计数器里出现，不再需要折叠摘要。 */
+.pet-console-traits-examples__read,
+.pet-console-traits-examples__editor {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pet-console-traits-examples__add-empty {
+  justify-self: start;
+}
+
+/* 读态：一行一条，整行就是这条台词的编辑入口。不画行首标记，
+   文字用与其它读值相同的 muted 色，让它和上面的字段读起来是一个整体。 */
+.pet-console-traits-examples__list {
+  display: grid;
+  gap: 2px;
+  margin: -4px -6px;
+  padding: 0;
+  list-style: none;
+}
+
+.pet-console-traits-examples__item {
+  margin: 0;
+  min-width: 0;
+}
+
+.pet-console-traits-examples__line {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-body);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.pet-console-traits-examples__line:hover {
+  border-color: color-mix(in srgb, var(--pet-ui-border) 70%, transparent);
+  background: color-mix(in srgb, var(--pet-ui-surface-soft) 60%, transparent);
+}
+
+.pet-console-traits-examples__line:focus-visible {
+  border-color: color-mix(in srgb, var(--pet-ui-text) 24%, var(--pet-ui-border));
+  outline: 2px solid color-mix(in srgb, var(--pet-ui-text) 10%, transparent);
+  outline-offset: 1px;
+}
+
+.pet-console-traits-examples__text {
+  overflow-wrap: anywhere;
+}
+
+/* 编辑态：一条台词一个行输入，行尾删除，底部添加与计数。 */
+.pet-console-traits-examples__rows {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pet-console-traits-examples__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pet-console-traits-examples__input {
+  --pet-ui-control-font-size: 13px;
+  --pet-ui-control-min-height: 32px;
+  --pet-ui-control-radius: 8px;
+  padding: 0 10px;
+}
+
+.pet-console-traits-examples__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-body);
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity 150ms ease,
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.pet-console-traits-examples__row:hover .pet-console-traits-examples__remove,
+.pet-console-traits-examples__remove:focus-visible {
+  opacity: 1;
+}
+
+.pet-console-traits-examples__remove:hover {
+  background: color-mix(in srgb, var(--pet-ui-surface-soft) 70%, transparent);
+  color: var(--pet-ui-text);
+}
+
+.pet-console-traits-examples__remove:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--pet-ui-text) 10%, transparent);
+  outline-offset: 1px;
+}
+
+.pet-console-traits-examples__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pet-console-traits-examples__count {
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.pet-console-traits-examples__empty,
+.pet-console-traits-examples__hint {
+  margin: 0;
+  color: var(--pet-ui-text-muted);
+  font-family: var(--pet-ui-font-body);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pet-console-traits-examples__empty {
+  font-size: 13px;
 }
 /* The editor is hosted on body, so it uses shared tokens rather than shell aliases. */
 .pet-console-avatar-crop-modal {
@@ -592,6 +660,7 @@
 .pet-console-avatar-crop-range { display: grid; gap: 10px; }
 .pet-console-avatar-crop-range input { width: 100%; margin: 0; accent-color: var(--pet-ui-accent); }
 .pet-console-avatar-crop-error { margin: 0; color: var(--pet-ui-danger); font-size: 12px; line-height: 1.5; }
+.pet-console-avatar-crop-clear { margin-right: auto; color: var(--pet-ui-danger); }
 .pet-console-avatar-crop-dialog [hidden] { display: none; }
 
 @media (max-width: 620px) {
@@ -599,4 +668,40 @@
   .pet-console-avatar-crop-preview { grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 10px 16px; }
   .pet-console-avatar-crop-preview > span { grid-column: 1 / -1; }
   .pet-console-avatar-crop-preview canvas { width: 64px; height: 64px; }
+}
+
+.pet-console-memory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+}
+[data-memory-conflict] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 180px;
+  overflow-y: auto;
+  font: inherit;
+}
+
+.pet-console-traits-read__row--memory [hidden] {
+  display: none;
+}
+.pet-console-traits-read__row--memory [data-memory-status] {
+  display: block;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.pet-console-traits-read__row--memory > .pet-console-field__copy {
+  min-width: 0;
+}
+.pet-console-traits-read__row--memory > .pet-console-field__hint {
+  display: block;
+  grid-column: 1 / -1;
+  font-size: 12px;
+  line-height: 1.5;
 }

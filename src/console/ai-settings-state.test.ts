@@ -32,6 +32,7 @@ describe("console AI settings state", () => {
 			aiConnectionDiagnostic: null,
 			aiFailureDiagnostics: null,
 			aiModelDiscoveryResult: null,
+			aiAuthStatuses: {},
 			isTestingAiConnection: false,
 			isDiscoveringAiModels: false,
 		});
@@ -109,6 +110,7 @@ describe("console AI settings state", () => {
 				},
 			],
 			aiModelDiscoveryResult: null,
+			aiAuthStatuses: {},
 			isTestingAiConnection: true,
 			isDiscoveringAiModels: false,
 		});

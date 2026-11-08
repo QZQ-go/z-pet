@@ -11,6 +11,7 @@ interface PetIdleAnimationDriverClock {
 interface CreatePetIdleAnimationDriverOptions {
 	stage: HTMLElement;
 	policy: PetIdleAnimationPolicy;
+	phaseOffset?: number;
 	documentRef?: Pick<Document, "addEventListener" | "removeEventListener" | "visibilityState">;
 	clock?: PetIdleAnimationDriverClock;
 }
@@ -53,13 +54,24 @@ function formatCssNumber(value: number): string {
 	return value.toFixed(4).replace(/\.?0+$/, "");
 }
 
+function normalizePhaseOffset(value: number | undefined): number {
+	if (value === undefined || !Number.isFinite(value)) {
+		return 0;
+	}
+
+	const phase = value % 1;
+	return phase < 0 ? phase + 1 : phase;
+}
+
 export function createPetIdleAnimationDriver({
 	stage,
 	policy,
+	phaseOffset: requestedPhaseOffset,
 	documentRef = typeof document === "undefined" ? undefined : document,
 	clock = createDefaultClock(),
 }: CreatePetIdleAnimationDriverOptions): PetIdleAnimationDriver {
 	let activePolicy = policy;
+	const phaseOffset = normalizePhaseOffset(requestedPhaseOffset);
 	let frameIntervalMs = 1000 / Math.max(1, activePolicy.targetFps);
 	let attached = false;
 	let activeRequested = false;
@@ -100,8 +112,10 @@ export function createPetIdleAnimationDriver({
 		}
 
 		// Start at the neutral once-animation end pose, then inhale smoothly.
-		const breathe = (1 - Math.cos((elapsed / activePolicy.breatheCycleMs) * Math.PI * 2)) / 2;
-		const sway = Math.sin((elapsed / activePolicy.swayCycleMs) * Math.PI * 2);
+		const breatheElapsed = elapsed + phaseOffset * activePolicy.breatheCycleMs;
+		const swayElapsed = elapsed + phaseOffset * activePolicy.swayCycleMs;
+		const breathe = (1 - Math.cos((breatheElapsed / activePolicy.breatheCycleMs) * Math.PI * 2)) / 2;
+		const sway = Math.sin((swayElapsed / activePolicy.swayCycleMs) * Math.PI * 2);
 		const translateY = -activePolicy.translateYPx * breathe;
 		const scale = 1 + activePolicy.scaleAmplitude * breathe;
 		const rotate = activePolicy.rotateDeg * sway;

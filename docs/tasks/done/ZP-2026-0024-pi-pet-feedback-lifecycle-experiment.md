@@ -192,7 +192,7 @@ type AiChatExecutionEndedEvent = {
 - [x] 运行仓库完整门禁，记录准确通过数和环境限制。
 - [x] 回填长期 AI 架构文档中的 execution lifecycle、Pi action intent 和 active surface 规则。
 - [x] 本任务已依次进入 doing、verifying 并同步任务索引 / 实验记录；2026-09-15 维护者确认后归档至 done。
-- [x] 根据结论另建 [ZP-2026-0036](../ready/ZP-2026-0036-pi-provider-credential-productization.md)；provider / credential 产品化不在本任务顺带实现（2026-09-16 更正重复编号）。
+- [x] 根据结论另建 [ZP-2026-0036](../invalid/ZP-2026-0036-pi-provider-credential-productization.md)；provider / credential 产品化不在本任务顺带实现（2026-09-16 更正重复编号）。
 
 ## 自动化测试矩阵
 
@@ -393,7 +393,7 @@ Runtime action groups 与 dispatch results:
 - 接受原生窗口连续采帧的视觉证据形式：关键帧仅存本机临时验收目录，不入 Git（符合规范）。
 - 知悉首轮实机验收的请求预算超支（3 应用轮次 + 2 次连接探测）与旧 provider key 401 后换用 OpenCode Go auth record 的既有记录，不构成否决。
 - 长期结论：Pi 生命周期只提供事实信号，桌宠表现语义仍由 z-pet 拥有。execution lifecycle、Pi action intent、presence 表现队列与 active surface 规则已回填 ai-chat-runtime-events、ai-pet-action-intents、companion-chat-framework 与 pi-execution-layer 四份架构文档。
-- 后续 provider / 凭据产品化由 [ZP-2026-0036](../ready/ZP-2026-0036-pi-provider-credential-productization.md) 承接。
+- 后续 provider / 凭据产品化由 [ZP-2026-0036](../invalid/ZP-2026-0036-pi-provider-credential-productization.md) 承接。
 
 ## 风险与回滚
 
@@ -411,6 +411,6 @@ Runtime action groups 与 dispatch results:
 - `docs/architecture/ai/pi-execution-layer.done.md`
 - `docs/architecture/ai/ai-chat-runtime-events.done.md`
 - `docs/architecture/ai/ai-pet-action-intents.done.md`
-- `docs/architecture/ai/companion-chat-framework.doing.md`
+- `docs/architecture/ai/companion-chat-framework.done.md`
 
 若实验通过，归档时明确记录“Pi 生命周期只提供事实信号，桌宠表现语义仍由 z-pet 拥有”；若失败，记录最小反例和下一步设计约束，不能只记录 provider 一次未调用工具。

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-05
-> 更新触发：统一 V2 写入边界，保护素材身份与空池语义，旧字段作为兼容投影；登记共享预览 session 的受控例外、presence lease 与动作模板库图库临时选图边界
+> 最后更新：2026-10-18
+> 更新触发：统一 V2 写入边界，保护素材身份与空池语义，旧字段作为兼容投影；登记共享预览 session 的受控例外、presence lease 与动作模板库图库临时选图边界；动作模板播放语义、默认候选或退休 ID 兼容边界变化
 
 ## 职责
 
@@ -78,7 +78,7 @@
 ### 1. Stable Identity
 
 - `id`：动作组稳定标识
-- `behaviorState`：所属行为态或行为家族标签，例如 `idle`、`rest-*`、`feedback-*`
+- `behaviorState`：所属行为态或行为家族标签，例如 `idle`、`free-activity`、`user-feedback`
 
 其中：
 
@@ -114,7 +114,7 @@
 
 `PetSuite.actionGroupsV2` / `PetPreferences.actionGroupsV2` 是 suite-scoped canonical action group 容器，显式带 `version: 2`；`actionRoutes` 是同一边界上的 canonical trigger / selection / completion 事实。它把动作组 identity、source、lifecycle、trigger、motion、duration、return target、visual slot ref 与 material pool 放在同一份 action group contract 中，routes 则承接多目标、pool 和完成回落。一个动作组的单张素材和多张素材统一使用同一个 material pool；增加素材不会增加 scheduler 候选或改变动作组被选中的概率。
 
-`appearanceRefs` / `appearanceSources` / 用户动作组 `assetRef` / `actionGroupMaterialPools` / flat `triggerBindings` 仍保留为 legacy input、v1 package compatibility 和消费投影。旧 UI 编辑通过 `src/suite/pet-action-group-updates.ts` 转成 V2 + routes 更新，再派生兼容字段；读取和无关设置保存不再用整份旧字段覆盖已有 V2。直接 V2 / routes 更新优先于冲突的旧投影，已有素材 ID、描述、权重和标签随局部编辑保留。权重目前只保存元数据，运行时素材选择仍使用原有 shuffle bag。
+`appearanceRefs` / `appearanceSources` / 用户动作组 `assetRef` / `actionGroupMaterialPools` / flat `triggerBindings` 保留为编辑与消费投影；v1 / v2 旧包只经独立离线转换入口读取，普通 importer 不转换旧自由活动槽位。旧 UI 编辑通过 `src/suite/pet-action-group-updates.ts` 转成 V2 + routes 更新，再派生消费字段；读取和无关设置保存不再用整份旧字段覆盖已有 V2。直接 V2 / routes 更新优先于冲突的旧投影，已有素材 ID、描述、权重和标签随局部编辑保留。权重目前只保存元数据，运行时素材选择仍使用原有 shuffle bag。
 
 动作组兼容回填不等于素材兼容回填。应用升级可以把新的内置动作组补进旧套组，使触发绑定和 runtime projection 能识别该动作组；但这不能静默把系统默认角色素材借给非默认 / 导入套组。对 `feedback-thinking` 和 `expression-*` 这类可选、套组表现强相关的 slot，如果当前非默认套组没有自己的 `appearanceRefs` / `appearanceSources`，投影层应保持空态，动作编辑显示“未配置素材”，运行时也不应把它解释成默认角色图片。只有 template-seeded 默认套组可以继续使用 system registry 的默认素材 fallback。
 
@@ -133,7 +133,7 @@
 
 这里表达的是“这组表演怎么动”，例如静息呼吸、踮脚、害羞反馈等。它应被理解为动作表现的**语义 key / 描述符 / 引用**，而不是 DOM 动画实现本身。它是编排层和运行时都需要消费的核心语义，不应只存在于控制台 UI 的展示文案里。
 
-模板决定运动轨迹和 once / loop 类型，动作组的 slot、触发或停留不能隐式改变模板轨迹。左右循环摇摆与单次探头分别使用 `happy-sway` 和 `peek-out`，持续回应与单次回应分别使用 `notice-loop` 和 `notice-pop`。旧 head-pat 的隐式循环通过 suite-scoped `actionTemplatePlaybackVersion: 2` 读取迁移成明确模板引用，详见 [motion semantics](./pet-action-motion-semantics.done.md)。
+模板决定运动轨迹和 once / loop 类型，动作组的 slot、触发或停留不能隐式改变模板轨迹。左右循环摇摆与单次探头分别使用 `happy-sway` 和 `expression-singing-pop`，持续回应使用独立的 `notice-loop`，单次回应使用共享的 `expression-pop`（弹起回落）。大哭和疑惑默认使用循环的 `smug-tilt`，困倦默认使用循环的 `sleepy-float`；已退役的 `expression-crying-pop`、`double-take` / `notice-pop` 只保留为不可用的显式引用，不 alias、不自动替换，也不删除动作组及其素材、触发、停留和回落配置。详见 [motion semantics](./pet-action-motion-semantics.done.md)。
 
 ### 5. Duration Contract
 
@@ -318,11 +318,13 @@
 
 当前已批准的例外是 `action editor action-card perceptibility preview`：当目标组的实际播放类型是 `once` 时，动作编辑动作组 preview 可以在 UI 层模拟一次性 applied action 的生命周期：先输出 `data-pet-playback-mode="once"`，按模板的实际节奏策略播放，动作完成后清掉 preview DOM 上的 applied action / playback / effect / motion cycle 数据并回到基础待机态，再经过约 4s 总周期中的 idle hold 后重新挂回同一 once 动作；长动作完成后至少停留 500ms。这个节奏不能把动作整体放慢，也不能用 CSS infinite loop 代替；动作卡片的播放类型字段、editable projection、持久化选择与 runtime-consumable fact 仍必须保留实际播放语义。
 
-第二个受控例外是共享隔离预览 session（`src/runtime/action-preview-session.ts`，2026-10-03 记录）：playground 工作流预览、蓝图试演与 `动作模板` 展览页共用的 `ActionPreviewSession` 在隔离 runtime 中执行真实 `play-action-group` / `stop-action-group` 命令，消费宿主 projection 的副本，不改写 contract、持久化绑定或宿主 projection。它的两处受控偏差是：
+第二个受控例外是共享隔离预览 session（`src/runtime/action-preview-session.ts`，2026-10-03 记录，2026-10-18 补充组内素材预览）：playground 工作流预览、蓝图试演与 `动作模板` 展览页共用的 `ActionPreviewSession` 在隔离 runtime 中执行真实 `play-action-group` / `stop-action-group` 命令，消费宿主 projection 的副本，不改写 contract、持久化绑定或宿主 projection。受控边界如下：
 
 - `resolveActionGroup` 接缝可以在内存中替换动作组（例如当前套组无素材时替换为模板 catalog base asset 的“示例素材”、或覆盖 summary 中的模板事实）；替换只 dispatch 给隔离 runtime，并在 stop、失败、重播与销毁时恢复投影，不写入宿主 projection、preferences 或套组。展览页为无套组动作组的槽位生成的稳定合成组（`action-template-preview:<slot>`，见 `src/console/action-templates-page.ts`）同样只存在于隔离投影副本。
 - 动作模板页的“模板库”与“当前桌宠动作”共享隔离 session，但素材来源必须分区处理：模板库未选图时使用各模板对应的默认桌宠 bundled 示例，主动选图后从当前套组图库候选取一张页面级临时图片，跨模板及视觉槽位复用。覆盖只属于页面 controller 与内存中的 preview request / resolver；当前桌宠动作始终读取 active suite 的动作组真实素材。临时选择在状态组筛选和分区切换中保留，恢复默认时整页清空，销毁、离开页面、刷新和切换套组时清理，不写入 suite gallery、action group、appearance refs、preferences 或宿主 projection。
 - 模板库切换临时素材时，隔离预览的播放素材与静息回落 appearance 必须一并切换，确保 stop 及 once 自然完成后仍显示所选图片。切到当前桌宠动作时恢复其真实 appearance，上述替换不改变主桌宠运行时的素材选择或调度。
+- 当前桌宠的模板聚合存在于 `action-templates-view-model.ts` 的 template → usage → material 读模型。usage 保留原 actionGroupId、slot、状态组和播放上下文；没有可解析地址的 usage 被过滤。当前桌宠页面只暴露 usage 选择器，resolver 自动采用当前组默认可预览素材并在隔离投影内构造请求；宿主原始 enabled、cover 与 pool 均不变，当前桌宠请求不能借用模板库示例图。预览身份仍包含 source、templateId、actionGroupId、materialId，同 URL 的不同条目也不会误复用。material ID 优先采用已有组内条目 ID，兼容缺失 ID 时仅生成页面会话键，不引入持久化字段。
+- session 在停止、自然回落 idle、重播、页面隐藏、失败与销毁时恢复原 actionGroups；resolver / playable gate 抛错同样转入可恢复错误态并清除临时覆盖。页面选择不调用 suite、gallery、preferences 保存路径，也不改变主 runtime 的 shuffle bag 或 scheduler。
 - 图库选择复用 `src/console/action-editor-picker.ts` 的候选、搜索与缩略图投影。预览用途只要求非空图片地址，不要求可持久化的 `SuiteAssetRef`；动作组素材保存用途保留稳定引用要求。二级窗口复用控制台共享 UI，不新增原生窗口或 Tauri 权限，图片上传仍通过图片库管理入口完成。
 - 模板库中的 idle 模板可以为可理解的页面试演生成稳定的非持久合成动作组（例如使用 `action-template-preview:<slot>` 的同槽位承载），但该合成组只属于模板库隔离 projection；当前桌宠动作分区仍使用真实 idle 动作组上下文，若没有可执行 applied action，入口必须明确不可试演。
 - loop 预览不再伪造动作组停留时长，改走 runtime presence lease：`play-action-group` 携带 session 生成的 `presenceLeaseId` 与 `previewPlaybackMode: "loop"`，session 按 `PET_PRESENCE_HEARTBEAT_INTERVAL_MS`（15s）心跳 `renew-action-group-presence`，显式 `stop()` 用 `stop-action-group` 释放；心跳停止时由 runtime 自身 lease timeout（`PET_PRESENCE_LEASE_TIMEOUT_MS`，120s）回到静息。动作组 contract 中的 `duration` / hold 字段保持原值。
@@ -373,7 +375,7 @@ resolver 替换之后的实际素材是否可用。
 当前状态组由 `PetActionEditorStateGroupId` 表达：
 
 - `idle`：静息 fallback anchor，系统保护，不允许删除。
-- `free-activity`：空闲后由 scheduler 触发的自由活动动作组，例如 `rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking`。
+- `free-activity`：空闲后由 scheduler 触发的自由活动 state group；`rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking` 是仍可识别的稳定 legacy opaque action-group ID，不是 visual slot。
 - `user-feedback`：点击或菜单触发的反馈动作组，例如 `feedback-head-pat`、`feedback-shy`、`feedback-phone-call`。
 - `expression`：LLM / AI intent 受控触发的表情动作组，例如 `expression-*`。
 - `working`：外部工作信号或控制面切换的工作展示动作组。
@@ -385,8 +387,8 @@ resolver 替换之后的实际素材是否可用。
 runtime 消费的不是原始 UI 卡片，而是 `src/pet-app/runtime-projection.ts` 生成的投影：
 
 - `actionGroups`：所有当前可用动作组，供 `play-action-group` 与 trigger binding 解析。
-- `freeActivityActionGroups`：状态组为 `free-activity` 的动作组池，供 scheduler rest target candidates 使用。
-- `availableActionGroupModes`：当前动作组可覆盖的 visual slots；当当前模式不再可用时 runtime 会回到 `idle`。
+- `freeActivityActionGroups`：状态组为 `free-activity` 的动作组池，供 scheduler 选择具体 action-group ID。
+- `availableActionGroupModes`：保留的 runtime projection 字段名，值是可执行的 canonical runtime states（自由活动值为 `free-activity`），不是 visual slot 或 action-group ID 列表；当当前状态不再可用时 runtime 会回到 `idle`。
 - `selectedAppliedActionIds`：按 slot 投影给 orchestrator，用于选择 runtime applied action。
 - `triggerBindings`：把 `pet-click.*`、`context-menu.feedback`、`scheduler.free-activity`、`ai.action.*` 与 `ai.expression.*` 映射到具体动作组或禁用态。
 

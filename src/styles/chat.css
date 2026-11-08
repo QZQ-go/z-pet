@@ -418,15 +418,42 @@
   z-index: 48;
 }
 
+/* 消息区右键菜单：自己接管原生 WebView 菜单，只保留复制与全选。
+   位置由脚本按菜单实测尺寸收敛到视口内，这里只承接固定定位与层级。 */
+.pet-chat-text-menu {
+  position: fixed;
+  z-index: 48;
+  min-width: 132px;
+}
+
+/* 打开时只聚焦菜单容器以便键盘导航；容器的焦点不需要绘制焦点环。 */
+.pet-chat-text-menu:focus {
+  outline: none;
+}
+
 /* Always-visible entry to the shared chat-docked pet menu. The classic layout
    shares its top-right corner with the window presence toolbar, so it starts
-   below the titlebar safe area; the rail layout owns that corner itself. */
+   below the titlebar safe area; the rail layout owns that corner itself.
+   图标沿用交互蓝图命令入口的齿轮，默认压成浅色：入口仍然可发现，但不抢舞台重心，
+   hover / focus / 展开时恢复共享 menu-trigger 的对比度。 */
 .pet-chat-companion-stage__menu-trigger {
   position: absolute;
   top: calc(var(--pet-chat-titlebar-safe-top) + 4px);
   right: 12px;
   z-index: 3;
   --pet-ui-menu-trigger-size: 28px;
+  opacity: 0.5;
+}
+
+.pet-chat-companion-stage__menu-trigger:hover:not(:disabled),
+.pet-chat-companion-stage__menu-trigger:focus-visible,
+.pet-chat-companion-stage__menu-trigger[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.pet-chat-companion-stage__menu-trigger svg {
+  width: 16px;
+  height: 16px;
 }
 
 .pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__menu-trigger {
@@ -437,17 +464,17 @@
 .pet-chat-stage-adjustment {
   position: fixed;
   z-index: 46;
-  bottom: 16px;
-  right: 16px;
+  bottom: 20px;
+  right: 20px;
   box-sizing: border-box;
-  width: min(246px, calc(100vw - 32px));
+  width: min(246px, calc(100vw - 40px));
   display: grid;
   gap: 6px;
   padding: 10px;
   border: 1px solid var(--pet-ui-border);
   border-radius: 12px;
   background: var(--pet-ui-overlay-surface);
-  box-shadow: var(--pet-ui-shadow-card);
+  box-shadow: var(--pet-ui-shadow-floating);
   backdrop-filter: blur(16px) saturate(135%);
   -webkit-backdrop-filter: blur(16px) saturate(135%);
   color: var(--pet-ui-text);
@@ -707,15 +734,19 @@
   white-space: nowrap;
 }
 
+/* 桌面壳在 base.css 关闭了全局文本选择；消息区是阅读表面，单独放开，
+   让用户能局部选中正文、命令与路径后复制，窗口 chrome 仍保持不可选。 */
 .pet-chat-messages {
   display: flex;
   min-height: 0;
   flex-direction: column;
   gap: 9px;
   overflow: auto;
-  padding: 2px 0 8px;
+  padding: 2px 10px 8px;
   scroll-behavior: smooth;
   scrollbar-width: none;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .pet-chat-messages::-webkit-scrollbar {
@@ -756,11 +787,12 @@
 }
 
 .pet-chat-message__bubble {
+  position: relative;
   display: grid;
   gap: 6px;
   padding: 8px 11px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--pet-ui-surface);
   color: var(--pet-ui-text);
   font-size: 14px;
@@ -768,9 +800,39 @@
   box-shadow: none;
 }
 
+/* 气泡尾巴指向发送方，颜色跟随气泡底色，编辑态（表单）不出尾。 */
+.pet-chat-message__bubble::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 12px;
+  background: inherit;
+}
+
+.pet-chat-message--pet .pet-chat-message__bubble::after {
+  left: -6px;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+
+.pet-chat-message--user .pet-chat-message__bubble::after {
+  right: -6px;
+  clip-path: polygon(0 0, 0 100%, 100% 100%);
+}
+
+.pet-chat-message--editing .pet-chat-message__bubble::after {
+  content: none;
+}
+
+/* 气泡贴合内容宽度，不被下方消息操作行撑宽；编辑态是表单，保持撑满。 */
+.pet-chat-message--pet .pet-chat-message__bubble {
+  justify-self: start;
+}
+
 .pet-chat-message--pet:not(.pet-chat-message--error) .pet-chat-message__bubble {
-  background: transparent;
-  padding-inline: 0;
+  border-color: var(--pet-ui-border);
+  background: var(--pet-ui-surface);
+  border-bottom-left-radius: 4px;
 }
 
 .pet-chat-message__attachments {
@@ -807,9 +869,11 @@
 }
 
 .pet-chat-message--user .pet-chat-message__bubble {
+  justify-self: end;
   border-color: transparent;
-  background: color-mix(in srgb, var(--pet-ui-accent) 10%, var(--pet-ui-surface));
+  background: color-mix(in srgb, var(--pet-ui-accent) 14%, var(--pet-ui-surface));
   color: var(--pet-ui-text);
+  border-bottom-right-radius: 4px;
 }
 
 .pet-chat-message--error .pet-chat-message__bubble {
@@ -821,6 +885,15 @@
 .pet-chat-message__content {
   display: grid;
   gap: 6px;
+  /* 旧版 WebKit 在祖先 user-select: none 下需要消息正文自身再声明一次。 */
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pet-chat-message__status {
+  margin: 0;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
 }
 
 .pet-chat-message__content p,
@@ -1046,6 +1119,7 @@
 }
 
 .pet-chat-message--editing .pet-chat-message__bubble {
+  justify-self: stretch;
   border-color: color-mix(in srgb, var(--pet-ui-accent) 45%, var(--pet-ui-border));
   background: var(--pet-ui-surface);
 }
@@ -1061,7 +1135,8 @@
   width: 100%;
   min-height: 72px;
   max-height: min(240px, 30vh);
-  resize: vertical;
+  /* 高度由 JS 随内容自增高，不保留原生 resize 拖柄。 */
+  resize: none;
   border: 0;
   padding: 0;
   outline: none;
@@ -1169,6 +1244,69 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* ZP-2026-0134：提示跟随对应用户轮次，落在消息区内、该轮工作过程之前，右侧与用户消息对齐。 */
+.pet-chat-context-budget-slot {
+  align-self: flex-end;
+  width: 100%;
+  max-width: min(680px, 88%);
+  min-width: 0;
+}
+
+.pet-chat-context-budget-slot:empty {
+  display: none;
+}
+
+.pet-chat-context-budget {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0 4px;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.pet-chat-context-budget[data-chat-context-budget-dismissed="true"] {
+  visibility: hidden;
+}
+
+.pet-chat-context-budget details {
+  min-width: 0;
+}
+
+.pet-chat-context-budget summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.pet-chat-context-budget summary::-webkit-details-marker { display: none; }
+.pet-chat-context-budget summary:focus-visible { outline: var(--pet-ui-focus-outline); outline-offset: 2px; }
+.pet-chat-context-budget summary svg { flex: 0 0 14px; }
+.pet-chat-context-budget details[open] summary svg { transform: rotate(180deg); }
+
+.pet-chat-context-budget .pet-ui-icon-button {
+  --pet-ui-icon-button-size: 24px;
+  --pet-ui-icon-button-radius: 6px;
+  flex: 0 0 24px;
+}
+
+/* 行内展开区：与用户轮次同宽，窄窗口自然换行，不覆盖用户消息或回复。 */
+.pet-chat-context-budget__detail {
+  margin-top: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 8px;
+  background: var(--pet-ui-surface);
+  overflow-wrap: anywhere;
 }
 
 .pet-chat-attachments {
@@ -1541,9 +1679,7 @@
     min-height: 0;
     padding: 12px 16px 16px;
     border-top: 1px solid var(--pet-ui-border);
-    background:
-      linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-text) 3.5%, transparent), transparent 22px),
-      color-mix(in srgb, var(--pet-ui-surface-soft) 76%, var(--pet-ui-bg));
+    background: var(--pet-ui-surface-media-stage);
   }
 
   .pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage] .pet-stage--embedded {
@@ -1649,13 +1785,6 @@
   .pet-chat-shell:has([data-chat-readiness]) .pet-chat-composer__routing {
     width: auto;
   }
-}
-
-.pet-chat-composer__preview {
-  margin: 0 0 8px;
-  color: var(--pet-ui-text-muted);
-  font-size: 12px;
-  line-height: 1.4;
 }
 
 /* The browser fallback keeps these actions in the content header. Desktop

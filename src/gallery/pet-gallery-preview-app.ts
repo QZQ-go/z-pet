@@ -1,19 +1,21 @@
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
 	type PetGalleryItem,
 	type PetPreferences,
 } from '../state/pet-preferences';
+import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
 import { PET_CONSOLE_UI_CLASSES } from '../console/ui-classes';
 import { mountPetTheme } from '../pet-theme';
+import { isTauriRuntime } from '../pet-app/runtime-environment';
 import { bootstrapPetPreferences } from '../state/pet-preferences-bootstrap';
-import { PET_GALLERY_PREVIEW_STORAGE_KEY } from '../shell/pet-gallery-preview-window';
+import {
+	PET_GALLERY_PREVIEW_STORAGE_KEY,
+	type PetGalleryPreviewItemPayload,
+	writePetGalleryPreviewPayload,
+} from '../shell/pet-gallery-preview-window';
 
-interface GalleryPreviewPayload {
-	itemId: string | null;
-	src: string;
-	title: string;
-	fallbackTitle: string;
-	originalImageName: string;
-	editable: boolean;
+interface GalleryPreviewPayload extends PetGalleryPreviewItemPayload {
+	sequence?: readonly PetGalleryPreviewItemPayload[];
 }
 
 interface GalleryPreviewMetadata {
@@ -23,6 +25,8 @@ interface GalleryPreviewMetadata {
 }
 
 interface GalleryPreviewState extends GalleryPreviewPayload {
+	/** 打开窗口时带上的浏览序列；缺省为空表示只能看当前这一张。 */
+	sequence: readonly PetGalleryPreviewItemPayload[];
 	scale: number;
 	offsetX: number;
 	offsetY: number;
@@ -111,6 +115,7 @@ function resolveInitialMetadata(payload: GalleryPreviewPayload): GalleryPreviewM
 function createGalleryPreviewState(payload: GalleryPreviewPayload): GalleryPreviewState {
 	return {
 		...payload,
+		sequence: payload.sequence ?? [],
 		scale: GALLERY_PREVIEW_MIN_SCALE,
 		offsetX: 0,
 		offsetY: 0,
@@ -126,34 +131,87 @@ function createGalleryPreviewState(payload: GalleryPreviewPayload): GalleryPrevi
 	};
 }
 
+function parsePreviewItemPayload(value: unknown): PetGalleryPreviewItemPayload | null {
+	if (!value || typeof value !== 'object') {
+		return null;
+	}
+
+	const candidate = value as Partial<PetGalleryPreviewItemPayload>;
+	if (
+		typeof candidate.src !== 'string' ||
+		candidate.src.length === 0 ||
+		typeof candidate.title !== 'string'
+	) {
+		return null;
+	}
+
+	return {
+		itemId: typeof candidate.itemId === 'string' ? candidate.itemId : null,
+		src: candidate.src,
+		title: candidate.title,
+		fallbackTitle:
+			typeof candidate.fallbackTitle === 'string' && candidate.fallbackTitle.trim().length > 0
+				? candidate.fallbackTitle.trim()
+				: candidate.title,
+		originalImageName:
+			typeof candidate.originalImageName === 'string' &&
+			candidate.originalImageName.trim().length > 0
+				? candidate.originalImageName.trim()
+				: candidate.title,
+		editable: candidate.editable === true,
+	};
+}
+
 function parsePayload(value: string | null): GalleryPreviewPayload | null {
 	if (!value) {
 		return null;
 	}
 
 	try {
-		const parsed = JSON.parse(value) as Partial<GalleryPreviewPayload>;
-		if (typeof parsed.src !== 'string' || parsed.src.length === 0 || typeof parsed.title !== 'string') {
+		const parsed = JSON.parse(value) as unknown;
+		if (!parsed || typeof parsed !== 'object') {
 			return null;
 		}
 
-		return {
-			itemId: typeof parsed.itemId === 'string' ? parsed.itemId : null,
-			src: parsed.src,
-			title: parsed.title,
-			fallbackTitle:
-				typeof parsed.fallbackTitle === 'string' && parsed.fallbackTitle.trim().length > 0
-					? parsed.fallbackTitle.trim()
-					: parsed.title,
-			originalImageName:
-				typeof parsed.originalImageName === 'string' && parsed.originalImageName.trim().length > 0
-					? parsed.originalImageName.trim()
-					: parsed.title,
-			editable: parsed.editable === true,
-		};
+		const payload = parsePreviewItemPayload(parsed);
+		if (!payload) {
+			return null;
+		}
+
+		const rawSequence = (parsed as { sequence?: unknown }).sequence;
+		const sequence = Array.isArray(rawSequence)
+			? rawSequence
+				.map(parsePreviewItemPayload)
+				.filter((entry): entry is PetGalleryPreviewItemPayload => entry !== null)
+			: [];
+
+		return { ...payload, sequence };
 	} catch {
 		return null;
 	}
+}
+
+/** 当前图片在浏览序列里的位置；匹配不到时返回 -1，表示不提供切换。 */
+function resolveSequenceIndex(state: GalleryPreviewState): number {
+	const { sequence } = state;
+	if (sequence.length === 0) {
+		return -1;
+	}
+
+	if (state.itemId) {
+		const matched = sequence.findIndex((entry) => entry.itemId === state.itemId);
+		if (matched >= 0) {
+			return matched;
+		}
+	}
+
+	return sequence.findIndex((entry) => entry.src === state.src);
+}
+
+function resolveNavigableIndex(state: GalleryPreviewState): number {
+	const index = resolveSequenceIndex(state);
+
+	return state.sequence.length > 1 ? index : -1;
 }
 
 function resolveDisplayName(item: PetGalleryItem | null, fallbackTitle: string): string {
@@ -361,6 +419,13 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 					<div class="pet-gallery-preview-window__stage" data-gallery-preview-window-stage tabindex="0">
 						<img class="pet-gallery-preview-window__image" data-gallery-preview-window-image src="" alt="" draggable="false" />
 					</div>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-gallery-preview-window__nav pet-gallery-preview-window__nav--previous" type="button" data-gallery-preview-nav="previous" aria-label="上一张" title="上一张（←）" hidden>
+						<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 4-4 4 4 4"/></svg>
+					</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-gallery-preview-window__nav pet-gallery-preview-window__nav--next" type="button" data-gallery-preview-nav="next" aria-label="下一张" title="下一张（→）" hidden>
+						<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
+					</button>
+					<p class="pet-gallery-preview-window__position" data-gallery-preview-position aria-live="polite" hidden></p>
 				</div>
 			</section>
 			<aside class="pet-gallery-preview-window__inspector-pane" data-gallery-detail-inspector-pane></aside>
@@ -370,8 +435,11 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 	const stage = root.querySelector<HTMLElement>('[data-gallery-preview-window-stage]');
 	const image = root.querySelector<HTMLImageElement>('[data-gallery-preview-window-image]');
 	const inspectorPane = root.querySelector<HTMLElement>('[data-gallery-detail-inspector-pane]');
+	const previousNav = root.querySelector<HTMLButtonElement>('[data-gallery-preview-nav="previous"]');
+	const nextNav = root.querySelector<HTMLButtonElement>('[data-gallery-preview-nav="next"]');
+	const positionLabel = root.querySelector<HTMLElement>('[data-gallery-preview-position]');
 
-	if (!stage || !image || !inspectorPane) {
+	if (!stage || !image || !inspectorPane || !previousNav || !nextNav || !positionLabel) {
 		throw new Error('Gallery preview window failed to mount');
 	}
 
@@ -404,6 +472,23 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 		}
 	};
 
+	// 左右切换的可见与可用状态：没有相邻图片时整组不出现；序列两端和命名编辑中
+	// 只置灰禁用，不静默丢掉未保存的命名草稿，也不让控件忽隐忽现。
+	const syncBrowseControls = (): void => {
+		const sequenceIndex = resolveNavigableIndex(previewState);
+		const hasSequence = sequenceIndex >= 0;
+		previousNav.hidden = !hasSequence;
+		nextNav.hidden = !hasSequence;
+		previousNav.disabled = !hasSequence || previewState.isEditing || sequenceIndex <= 0;
+		nextNav.disabled = !hasSequence
+			|| previewState.isEditing
+			|| sequenceIndex >= previewState.sequence.length - 1;
+		positionLabel.hidden = !hasSequence;
+		positionLabel.textContent = hasSequence
+			? `${sequenceIndex + 1} / ${previewState.sequence.length}`
+			: '';
+	};
+
 	const syncPreview = (): void => {
 		image.src = previewState.src;
 		image.alt = previewState.title;
@@ -416,6 +501,7 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 					? 'grabbing'
 					: 'grab'
 				: 'zoom-in';
+		syncBrowseControls();
 		document.title = previewState.title ? `${previewState.title} · 图片详情` : '图片详情';
 	};
 
@@ -554,22 +640,15 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 				previewState.draftName = previewState.title;
 				previewState.isEditing = false;
 				previewState.editSessionId += 1;
-				storage.setItem(
-					PET_GALLERY_PREVIEW_STORAGE_KEY,
-					JSON.stringify({
-						itemId: previewState.itemId,
-						src: previewState.src,
-						title: previewState.title,
-						fallbackTitle: previewState.fallbackTitle,
-						originalImageName: previewState.originalImageName,
-						editable: previewState.editable,
-					}),
-				);
+				writePetGalleryPreviewPayload(storage, previewState);
 				syncPreview();
 				syncInspector();
 				focusEditAction();
 			})();
 		});
+
+		// 编辑态切换只重绘检查栏，切换按钮的可用状态要跟着刷新。
+		syncBrowseControls();
 	};
 
 	const syncWindow = (): void => {
@@ -578,10 +657,11 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 	};
 
 	const refreshResolution = async (): Promise<void> => {
-		const targetSrc = previewState.src;
-		const resolution = await loadImageResolution(targetSrc);
+		const stateAtRequest = previewState;
+		const resolution = await loadImageResolution(stateAtRequest.src);
 
-		if (previewState.src !== targetSrc) {
+		// 只有当前载荷仍是发起请求的那一份时才回写，切换到另一张后旧结果不再覆盖新图信息。
+		if (previewState !== stateAtRequest) {
 			return;
 		}
 
@@ -592,11 +672,54 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 		syncInspector();
 	};
 
-	const replacePayload = (payload: GalleryPreviewPayload): void => {
+	const replacePayload = (
+		payload: GalleryPreviewPayload,
+		options: { focusStage?: boolean; persist?: boolean } = {},
+	): void => {
 		previewState = createGalleryPreviewState(payload);
 		syncWindow();
 		void refreshResolution();
-		stage.focus();
+
+		if (options.persist) {
+			writePetGalleryPreviewPayload(storage, previewState);
+		}
+
+		if (options.focusStage !== false) {
+			stage.focus();
+		}
+	};
+
+	// 上一张 / 下一张：沿打开窗口时的图库筛选顺序移动，并按最新快照追平名称。
+	const navigatePreview = (delta: number): void => {
+		if (previewState.isEditing) {
+			return;
+		}
+
+		const sequenceIndex = resolveNavigableIndex(previewState);
+		if (sequenceIndex < 0) {
+			return;
+		}
+
+		const target = previewState.sequence[sequenceIndex + delta];
+		if (!target) {
+			return;
+		}
+
+		const snapshot = service.getSnapshot();
+		const nextPayload = snapshot ? reconcileInitialPayload(target, snapshot) : target;
+		const { sequence } = previewState;
+		const navHadFocus = document.activeElement === previousNav || document.activeElement === nextNav;
+
+		replacePayload({ ...nextPayload, sequence }, { focusStage: false, persist: true });
+
+		// 走到序列端点时按钮变为 disabled 会丢焦点：交给可缩放舞台，键盘浏览不中断。
+		if (
+			navHadFocus &&
+			document.activeElement !== previousNav &&
+			document.activeElement !== nextNav
+		) {
+			stage.focus();
+		}
 	};
 
 	const handleWheel = (event: WheelEvent): void => {
@@ -672,6 +795,30 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 	};
 
 	const handleWindowKeyDown = (event: KeyboardEvent): void => {
+		if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+			if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) {
+				return;
+			}
+
+			const target = event.target;
+			// 命名输入等可编辑控件里的左右键属于光标移动，不抢来切换图片。
+			if (
+				previewState.isEditing ||
+				(target instanceof HTMLElement &&
+					(target.isContentEditable || target.matches('input, textarea, select')))
+			) {
+				return;
+			}
+
+			if (resolveNavigableIndex(previewState) < 0) {
+				return;
+			}
+
+			event.preventDefault();
+			navigatePreview(event.key === 'ArrowLeft' ? -1 : 1);
+			return;
+		}
+
 		if (event.key !== 'Escape') {
 			return;
 		}
@@ -685,7 +832,19 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 			return;
 		}
 
-		window.close();
+		if (isTauriRuntime()) {
+			void getCurrentWindow().close().catch((error: unknown) => {
+				recordRendererDiagnostic({
+					surface: 'gallery-preview',
+					category: 'gallery-preview-close',
+					severity: 'warn',
+					message: 'Failed to close gallery preview window',
+					error,
+				});
+			});
+		} else {
+			window.close();
+		}
 	};
 
 	const refreshTitleFromSnapshot = (): void => {
@@ -728,6 +887,8 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 
 	stage.addEventListener('wheel', handleWheel, { passive: false });
 	stage.addEventListener('mousedown', handleMouseDown);
+	previousNav.addEventListener('click', () => navigatePreview(-1));
+	nextNav.addEventListener('click', () => navigatePreview(1));
 	window.addEventListener('mousemove', handleMouseMove);
 	window.addEventListener('mouseup', handleMouseUp);
 	window.addEventListener('keydown', handleWindowKeyDown);

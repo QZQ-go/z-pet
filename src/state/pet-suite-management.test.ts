@@ -1,0 +1,459 @@
+import { describe, expect, it } from 'vitest';
+import { createFakePreferencesRepository } from './pet-preferences-repository-fake';
+import {
+  createPetPreferencesRepositoryService,
+  type PetPreferencesRepositoryService,
+} from './pet-preferences-repository-service';
+import { createPetPreferencesOperations } from './pet-preferences-service-operations';
+import { setActiveSuiteInPreferences } from './pet-preferences-service-state';
+import {
+  createPetSuiteManagementFacade,
+  projectPetManagementSuiteSummary,
+  type PetSuiteManagementFacade,
+} from './pet-suite-management';
+import type { PetPreferences } from './pet-preferences-types';
+import type {
+  PetPreferencesRepository,
+  PreferencesCommitRequest,
+  PreferencesCommitResult,
+} from './pet-preferences-repository';
+import type { FakePreferencesRepository } from './pet-preferences-repository-fake';
+
+let operationCounter = 0;
+
+function createDeterministicOperationIds(): () => string {
+  return () => {
+    operationCounter += 1;
+    return `mgmt-test-op-${operationCounter}`;
+  };
+}
+
+interface ManagementHarness {
+  repository: FakePreferencesRepository;
+  service: PetPreferencesRepositoryService;
+  facade: PetSuiteManagementFacade;
+  suiteIds: [string, string, string];
+  revision: () => number;
+}
+
+async function mountManagement(
+  options?: {
+    probeAssistantSpace?: (suiteId: string) => Promise<{ status: 'exists' | 'absent' | 'unknown' } | null>;
+  },
+): Promise<ManagementHarness> {
+  const repository = createFakePreferencesRepository();
+  const service = createPetPreferencesRepositoryService({
+    repository,
+    createOperationId: createDeterministicOperationIds(),
+  });
+  const mount = await service.mount();
+  expect(mount.status).toBe('ready');
+
+  const operations = createPetPreferencesOperations(service);
+  await operations.createSuite('Alpha');
+  await operations.createSuite('Beta');
+  // 回到剩余第一只，保证三个套组里 active 是第一个。
+  const snapshot = service.getSnapshot()!;
+  const firstSuiteId = snapshot.suiteLibrary.suites[0].id;
+  if (snapshot.suiteLibrary.activeSuiteId !== firstSuiteId) {
+    await operations.setActiveSuiteId(firstSuiteId);
+  }
+
+  const suiteIds = service.getSnapshot()!.suiteLibrary.suites.map((suite) => suite.id);
+  expect(suiteIds.length).toBe(3);
+
+  const facade = createPetSuiteManagementFacade({
+    service,
+    operations,
+    ...(options?.probeAssistantSpace ? { probeAssistantSpace: options.probeAssistantSpace } : {}),
+  });
+
+  return {
+    repository,
+    service,
+    facade,
+    suiteIds: suiteIds as [string, string, string],
+    revision: () => service.getRevision() ?? -1,
+  };
+}
+
+/** 把套组库裁成单套组，用于 last-suite 场景。 */
+async function trimToSingleSuite(harness: ManagementHarness): Promise<void> {
+  const outcome = await harness.service.submit({
+    kind: 'library-restore',
+    fingerprintSource: 'trim-to-single',
+    recompute: (current: PetPreferences) => {
+      const only = current.suiteLibrary.suites[0];
+      return {
+        ...current,
+        suiteLibrary: { activeSuiteId: only.id, suites: [only] },
+      };
+    },
+  });
+  expect(outcome.status).toBe('committed');
+}
+
+describe('createPetSuiteManagementFacade queries', () => {
+  it('lists all suites from the full snapshot with revision and coverage', async () => {
+    const harness = await mountManagement();
+    const outcome = harness.facade.listSuites();
+
+    expect(outcome.status).toBe('ready');
+    if (outcome.status !== 'ready') return;
+    expect(outcome.coverage).toBe('full');
+    expect(outcome.revision).toBe(harness.revision());
+    expect(outcome.suites.map((suite) => suite.suiteId)).toEqual([...harness.suiteIds]);
+    expect(outcome.suites[0].active).toBe(true);
+    expect(outcome.suites[1].active).toBe(false);
+    expect(outcome.suites.every((suite) => typeof suite.name === 'string')).toBe(true);
+  });
+
+  it('shows a single suite summary and reports missing targets', async () => {
+    const harness = await mountManagement();
+    const found = harness.facade.showSuite(harness.suiteIds[1]);
+
+    expect(found.status).toBe('ready');
+    if (found.status !== 'ready') return;
+    expect(found.suite.suiteId).toBe(harness.suiteIds[1]);
+    expect(found.suite.active).toBe(false);
+
+    const missing = harness.facade.showSuite('no-such-suite');
+    expect(missing.status).toBe('suite-not-found');
+  });
+
+  it('returns not-ready while preferences are unmounted', async () => {
+    const repository = createFakePreferencesRepository();
+    const service = createPetPreferencesRepositoryService({
+      repository,
+      createOperationId: createDeterministicOperationIds(),
+    });
+    const facade = createPetSuiteManagementFacade({
+      service,
+      operations: createPetPreferencesOperations(service),
+    });
+
+    expect(facade.listSuites()).toEqual({ status: 'not-ready' });
+    expect(facade.showSuite('any')).toEqual({ status: 'not-ready' });
+    expect(await facade.previewDeleteSuite('any')).toEqual({ status: 'not-ready' });
+  });
+});
+
+describe('createPetSuiteManagementFacade previewDeleteSuite', () => {
+  it('previews deleting the active suite with the first-remaining fallback', async () => {
+    const harness = await mountManagement({
+      probeAssistantSpace: async () => ({ status: 'exists' }),
+    });
+    const preview = await harness.facade.previewDeleteSuite(harness.suiteIds[0]);
+
+    expect(preview).toEqual({
+      status: 'ready',
+      revision: harness.revision(),
+      target: { suiteId: harness.suiteIds[0], name: expect.any(String), isActive: true },
+      fallbackSuiteId: harness.suiteIds[1],
+      suiteCount: 3,
+      retention: { assets: 'preserved', chats: 'preserved', assistantSpace: 'exists' },
+      blockers: [],
+    });
+  });
+
+  it('previews deleting a non-active suite without changing the active marker', async () => {
+    const harness = await mountManagement({
+      probeAssistantSpace: async () => ({ status: 'absent' }),
+    });
+    const preview = await harness.facade.previewDeleteSuite(harness.suiteIds[2]);
+
+    expect(preview.status).toBe('ready');
+    if (preview.status !== 'ready') return;
+    expect(preview.target.isActive).toBe(false);
+    expect(preview.fallbackSuiteId).toBeNull();
+    expect(preview.retention.assistantSpace).toBe('absent');
+    expect(preview.blockers).toEqual([]);
+  });
+
+  it('reports unknown space when no probe is available and blocks the last suite', async () => {
+    const harness = await mountManagement();
+    const unknownPreview = await harness.facade.previewDeleteSuite(harness.suiteIds[0]);
+    expect(unknownPreview.status).toBe('ready');
+    if (unknownPreview.status !== 'ready') return;
+    expect(unknownPreview.retention.assistantSpace).toBe('unknown');
+
+    await trimToSingleSuite(harness);
+    const blocked = await harness.facade.previewDeleteSuite(harness.suiteIds[0]);
+    expect(blocked.status).toBe('ready');
+    if (blocked.status !== 'ready') return;
+    expect(blocked.blockers).toEqual(['last-suite']);
+    expect(blocked.fallbackSuiteId).toBeNull();
+  });
+
+  it('reports suite-not-found for previews of missing targets', async () => {
+    const harness = await mountManagement();
+    expect(await harness.facade.previewDeleteSuite('ghost')).toEqual({
+      status: 'suite-not-found',
+      revision: harness.revision(),
+    });
+  });
+});
+
+describe('createPetSuiteManagementFacade activateSuite', () => {
+  it('commits a switch with the previous suite and revision from the winning attempt', async () => {
+    const harness = await mountManagement();
+    const beforeRevision = harness.revision();
+
+    const outcome = await harness.facade.activateSuite({
+      suiteId: harness.suiteIds[2],
+      operationId: 'mgmt-activate-1',
+    });
+
+    expect(outcome).toEqual({
+      status: 'committed',
+      command: 'suite-activate',
+      committedRevision: beforeRevision + 1,
+      activeSuiteId: harness.suiteIds[2],
+      previousSuiteId: harness.suiteIds[0],
+    });
+    expect(harness.service.getSnapshot()?.suiteLibrary.activeSuiteId).toBe(harness.suiteIds[2]);
+  });
+
+  it('captures previousSuiteId from the final CAS attempt, not a stale snapshot', async () => {
+    const repository = createFakePreferencesRepository();
+    const injected = { done: false };
+    let serviceRef: PetPreferencesRepositoryService | null = null;
+    let suiteIdsRef: string[] = [];
+
+    // 首次 activate 提交进入仓库前，注入一次“另一窗口”的活动套组切换，
+    // 迫使 façade 走 revision-conflict 重算路径。
+    const racingRepository: PetPreferencesRepository = {
+      kind: repository.kind,
+      load: () => repository.load(),
+      initializeDefault: () => repository.initializeDefault(),
+      loadAndSubscribe: (listener) => repository.loadAndSubscribe(listener),
+      async commit(request: PreferencesCommitRequest): Promise<PreferencesCommitResult> {
+        if (!injected.done && request.operationId === 'mgmt-activate-cas') {
+          injected.done = true;
+          const switchOutcome = await serviceRef!.submit({
+            kind: 'app-field',
+            fingerprintSource: { operation: 'external-window-switch' },
+            recompute: (current: PetPreferences) =>
+              setActiveSuiteInPreferences(current, suiteIdsRef[1]),
+          });
+          expect(switchOutcome.status).toBe('committed');
+        }
+        return repository.commit(request);
+      },
+    };
+
+    const service = createPetPreferencesRepositoryService({
+      repository: racingRepository,
+      createOperationId: createDeterministicOperationIds(),
+    });
+    serviceRef = service;
+    expect((await service.mount()).status).toBe('ready');
+
+    const operations = createPetPreferencesOperations(service);
+    await operations.createSuite('Alpha');
+    await operations.createSuite('Beta');
+    suiteIdsRef = service.getSnapshot()!.suiteLibrary.suites.map((suite) => suite.id);
+    await operations.setActiveSuiteId(suiteIdsRef[0]);
+
+    const facade = createPetSuiteManagementFacade({ service, operations });
+    const outcome = await facade.activateSuite({
+      suiteId: suiteIdsRef[2],
+      operationId: 'mgmt-activate-cas',
+    });
+
+    // 首次尝试基于 rev3（active=s0），注入的切换提交 rev4（active=s1）；
+    // 冲突重算后的成功尝试必须报告外部切换后的前值 s1，并绑定最终 revision 5。
+    expect(outcome).toEqual({
+      status: 'committed',
+      command: 'suite-activate',
+      committedRevision: 5,
+      activeSuiteId: suiteIdsRef[2],
+      previousSuiteId: suiteIdsRef[1],
+    });
+    expect(service.getSnapshot()?.suiteLibrary.activeSuiteId).toBe(suiteIdsRef[2]);
+  });
+
+  it('returns unchanged already-active with the observed revision and does not commit', async () => {
+    const harness = await mountManagement();
+    const beforeRevision = harness.revision();
+
+    const outcome = await harness.facade.activateSuite({
+      suiteId: harness.suiteIds[0],
+      operationId: 'mgmt-activate-noop',
+    });
+
+    expect(outcome).toEqual({
+      status: 'unchanged',
+      command: 'suite-activate',
+      reason: 'already-active',
+      observedRevision: beforeRevision,
+      activeSuiteId: harness.suiteIds[0],
+    });
+    expect(harness.revision()).toBe(beforeRevision);
+    expect(harness.repository.readDecodedEnvelope()?.revision).toBe(beforeRevision);
+  });
+
+  it('fails with suite-not-found for missing activation targets', async () => {
+    const harness = await mountManagement();
+    const outcome = await harness.facade.activateSuite({
+      suiteId: 'ghost',
+      operationId: 'mgmt-activate-missing',
+    });
+
+    expect(outcome).toEqual({
+      status: 'failed',
+      command: 'suite-activate',
+      code: 'suite-not-found',
+      retryable: false,
+    });
+  });
+});
+
+describe('createPetSuiteManagementFacade deleteSuite', () => {
+  it('commits deleting a non-active suite without changing the active suite', async () => {
+    const harness = await mountManagement();
+    const beforeRevision = harness.revision();
+
+    const outcome = await harness.facade.deleteSuite({
+      suiteId: harness.suiteIds[2],
+      operationId: 'mgmt-delete-1',
+      expectedRevision: beforeRevision,
+    });
+
+    expect(outcome).toEqual({
+      status: 'committed',
+      command: 'suite-delete',
+      committedRevision: beforeRevision + 1,
+      activeSuiteId: harness.suiteIds[0],
+      fallbackSuiteId: null,
+    });
+    const remaining = harness.service.getSnapshot()!.suiteLibrary.suites.map((suite) => suite.id);
+    expect(remaining).toEqual([harness.suiteIds[0], harness.suiteIds[1]]);
+  });
+
+  it('commits deleting the active suite with the first-remaining fallback', async () => {
+    const harness = await mountManagement();
+
+    const outcome = await harness.facade.deleteSuite({
+      suiteId: harness.suiteIds[0],
+      operationId: 'mgmt-delete-active',
+      expectedRevision: harness.revision(),
+    });
+
+    expect(outcome).toEqual({
+      status: 'committed',
+      command: 'suite-delete',
+      committedRevision: harness.revision(),
+      activeSuiteId: harness.suiteIds[1],
+      fallbackSuiteId: harness.suiteIds[1],
+    });
+  });
+
+  it('refuses the last remaining suite and missing targets without committing', async () => {
+    const harness = await mountManagement();
+    await trimToSingleSuite(harness);
+    const beforeRevision = harness.revision();
+
+    const last = await harness.facade.deleteSuite({
+      suiteId: harness.suiteIds[0],
+      operationId: 'mgmt-delete-last',
+      expectedRevision: beforeRevision,
+    });
+    expect(last).toEqual({
+      status: 'failed',
+      command: 'suite-delete',
+      code: 'last-suite',
+      retryable: false,
+    });
+
+    const missing = await harness.facade.deleteSuite({
+      suiteId: 'ghost',
+      operationId: 'mgmt-delete-missing',
+      expectedRevision: beforeRevision,
+    });
+    expect(missing.status).toBe('failed');
+    if (missing.status !== 'failed') return;
+    expect(missing.code).toBe('suite-not-found');
+    expect(harness.revision()).toBe(beforeRevision);
+  });
+
+  it('enforces the pinned expectedRevision and does not silently recompute', async () => {
+    const harness = await mountManagement();
+    const pinnedRevision = harness.revision();
+
+    // 预览之后外部窗口提交了新的 revision。
+    await harness.service.submit({
+      kind: 'app-field',
+      fingerprintSource: 'external-divider-change',
+      recompute: (current) => ({ ...current, dividerPercent: 66 }),
+    });
+    expect(harness.revision()).toBe(pinnedRevision + 1);
+
+    const outcome = await harness.facade.deleteSuite({
+      suiteId: harness.suiteIds[2],
+      operationId: 'mgmt-delete-stale',
+      expectedRevision: pinnedRevision,
+    });
+
+    expect(outcome).toEqual({
+      status: 'failed',
+      command: 'suite-delete',
+      code: 'revision-conflict',
+      retryable: false,
+    });
+    expect(harness.service.getSnapshot()!.suiteLibrary.suites.length).toBe(3);
+  });
+
+  it('maps storage failures to retryable outcomes and survives commit-outcome-unknown retries', async () => {
+    const harness = await mountManagement();
+
+    harness.repository.setNextCommitFault('storage-failure');
+    const failed = await harness.facade.deleteSuite({
+      suiteId: harness.suiteIds[2],
+      operationId: 'mgmt-delete-fault',
+      expectedRevision: harness.revision(),
+    });
+    expect(failed).toEqual({
+      status: 'failed',
+      command: 'suite-delete',
+      code: 'storage-failure',
+      retryable: true,
+    });
+
+    harness.repository.setNextCommitFault('commit-outcome-unknown');
+    const recovered = await harness.facade.deleteSuite({
+      suiteId: harness.suiteIds[2],
+      operationId: 'mgmt-delete-unknown',
+      expectedRevision: harness.revision(),
+    });
+    expect(recovered.status).toBe('committed');
+    if (recovered.status !== 'committed') return;
+    // 落盘后响应未知：同 operationId 重试取得原回执，revision 只前进一次。
+    expect(recovered.committedRevision).toBe(harness.revision());
+    expect(harness.service.getSnapshot()!.suiteLibrary.suites.length).toBe(2);
+  });
+});
+
+describe('projectPetManagementSuiteSummary', () => {
+  it('mirrors the native suite_entry projection semantics', () => {
+    const suite = {
+      id: 'suite-x',
+      name: 'X',
+      appearanceSources: { base: 'asset-a', rest: '', extra: 'asset-b' },
+      galleryItems: [],
+      createdActionGroups: [],
+      appearanceRefs: {},
+      actionEditorActionGroupSettings: {},
+    } as unknown as Parameters<typeof projectPetManagementSuiteSummary>[0];
+
+    expect(projectPetManagementSuiteSummary({ ...suite, importedAt: '2026-01-01' }, 'other')).toEqual({
+      suiteId: 'suite-x',
+      name: 'X',
+      active: false,
+      source: 'imported',
+      assetCount: 2,
+    });
+    expect(projectPetManagementSuiteSummary(suite, 'suite-x').source).toBe('builtin');
+    expect(projectPetManagementSuiteSummary(suite, 'suite-x').active).toBe(true);
+  });
+});

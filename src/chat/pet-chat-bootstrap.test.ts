@@ -212,7 +212,7 @@ describe('pet chat bootstrap', () => {
                 avatarSrc,
               },
               soul: {
-                coreTraits: ['安静陪伴'],
+                personality: "安静陪伴",
               },
               speechStyle: {
                 tone: '',
@@ -299,13 +299,19 @@ describe('pet chat bootstrap', () => {
     const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => (input) =>
       streamEvents([
         {
+          type: 'chat-text-delta',
+          conversationId: input.conversationId ?? 'missing-conversation',
+          messageId: input.messageId ?? 'missing-message',
+          delta: '收到，做个动作。',
+        },
+        {
           type: 'pet-action-suggested',
           conversationId: input.conversationId ?? 'missing-conversation',
           messageId: input.messageId ?? 'missing-message',
           intent: {
             schemaVersion: 1,
             conversationId: input.conversationId ?? 'missing-conversation',
-            suiteId: 'current-suite',
+            suiteId: 'default-suite',
             source: 'classifier',
             reason: 'assistant-reply',
             actionToken: 'feedback-shy',
@@ -338,14 +344,14 @@ describe('pet chat bootstrap', () => {
     send.click();
 
     await vi.waitFor(() => {
-      expect(onPetActionSuggested).toHaveBeenCalledWith({
+      expect(onPetActionSuggested).toHaveBeenCalledWith(expect.objectContaining({
         type: 'pet-action-suggested',
         conversationId: root.querySelector<HTMLElement>('[data-chat-session-row][aria-current="page"]')?.dataset.chatSessionId,
         messageId: root.querySelector<HTMLElement>('[data-chat-message="user"]')?.dataset.chatMessageId,
         intent: {
           schemaVersion: 1,
           conversationId: root.querySelector<HTMLElement>('[data-chat-session-row][aria-current="page"]')?.dataset.chatSessionId,
-          suiteId: 'current-suite',
+          suiteId: 'default-suite',
           source: 'classifier',
           reason: 'assistant-reply',
           actionToken: 'feedback-shy',
@@ -354,7 +360,7 @@ describe('pet chat bootstrap', () => {
           fallbackEmotion: 'shy',
           confidence: 0.7,
         },
-      });
+      }));
     });
   });
 
@@ -367,7 +373,7 @@ describe('pet chat bootstrap', () => {
           type: 'chat-started',
           conversationId: input.conversationId ?? 'missing-conversation',
           messageId: input.messageId ?? 'missing-message',
-          suiteId: 'current-suite',
+          suiteId: 'default-suite',
           providerId: 'openai',
           modelId: 'gpt-4o-mini',
         },
@@ -394,12 +400,12 @@ describe('pet chat bootstrap', () => {
     send.click();
 
     await vi.waitFor(() => {
-      expect(onPresenceFeedback).toHaveBeenCalledWith({
+      expect(onPresenceFeedback).toHaveBeenCalledWith(expect.objectContaining({
         type: 'presence-started',
         slot: 'thinking',
         conversationId: root.querySelector<HTMLElement>('[data-chat-session-row][aria-current="page"]')?.dataset.chatSessionId,
         messageId: root.querySelector<HTMLElement>('[data-chat-message="user"]')?.dataset.chatMessageId,
-      });
+      }));
     });
   });
 
@@ -493,6 +499,43 @@ describe('pet chat bootstrap', () => {
       providerId: 'openai',
       modelId: 'gpt-4o-mini',
     }));
+  });
+
+  it('passes the bootstrap settings store to the default responder for image analysis routing', async () => {
+    const responderModule = await import('./pet-chat-ai-responder');
+    const createDefaultResponder = vi.spyOn(responderModule, 'createDefaultPetChatAiResponder')
+      .mockResolvedValue(() => streamEvents([]));
+    const aiSettingsStore = createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'gpt-4o-mini' });
+    const vision = aiSettingsStore.saveConfiguration({
+      providerId: 'openai',
+      serviceName: 'Vision',
+      modelId: 'gpt-4o-mini-vision',
+      models: [{ id: 'gpt-4o-mini-vision', enabled: true, source: 'manual', supportsVision: true }],
+    });
+    aiSettingsStore.setImageUnderstandingModel({ configurationId: vision.id, modelId: 'gpt-4o-mini-vision' });
+    const root = document.createElement('div');
+    let controller: { dispose: () => void } | undefined;
+
+    try {
+      const mounted = await mountDefaultPetChatApp(root, {
+        aiSettingsStore,
+        conversationStore: createMemoryConversationStore(),
+      });
+      controller = mounted.controller;
+      await vi.waitFor(() => expect(root.textContent).not.toContain('正在加载历史…'));
+      const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+      const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
+      if (!input || !send) throw new Error('Expected chat composer controls to mount');
+      input.value = '请读取图片';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      send.click();
+
+      await vi.waitFor(() => expect(createDefaultResponder).toHaveBeenCalled());
+      expect(createDefaultResponder).toHaveBeenCalledWith(expect.objectContaining({ aiSettingsStore }));
+    } finally {
+      controller?.dispose();
+      createDefaultResponder.mockRestore();
+    }
   });
 
   it('keeps responder initialization failures in real chat without simulated replies', async () => {
@@ -862,9 +905,9 @@ describe('pet chat bootstrap', () => {
 
       expect(result.demoModeActive).toBe(true);
       await vi.waitFor(() => expect(root.textContent).not.toContain('正在加载历史…'));
-      expect(root.querySelector('[data-chat-preview-mode]')?.textContent).toContain('演示模式');
+      expect(root.querySelector('[data-chat-preview-mode]')).toBeNull();
       expect(root.querySelector('[data-chat-readiness]')).toBeNull();
-      expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('演示模式');
+      expect(root.querySelector('[data-chat-model-label]')?.textContent).toBe('演示模式 · 本地离线');
 
       const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
       const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');

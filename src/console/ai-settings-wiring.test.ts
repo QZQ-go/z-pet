@@ -32,10 +32,10 @@ describe("ai-settings-wiring", () => {
 			"openai-chat-completions",
 			"opencode-go",
 		)).toEqual([
-			"deepseek-v4-flash",
-			"deepseek-v4.1-flash",
-			"deepseek-v4-flash-vision-exp",
 			"kimi-k3",
+			"kimi-k2.7-code",
+			"deepseek-v4.1-flash",
+			"deepseek-v4-pro",
 			"glm-5.3-flash",
 		]);
 	});
@@ -45,7 +45,7 @@ describe("ai-settings-wiring", () => {
 			"openai-compatible",
 			"openai-chat-completions",
 			"deepseek",
-		)).toEqual(["deepseek-v4-flash", "deepseek-v4-pro"]);
+		)).toEqual(["deepseek-flash", "deepseek-v4-pro"]);
 		expect(getConsoleAiModelOptions(
 			"openai-compatible",
 			"openai-chat-completions",

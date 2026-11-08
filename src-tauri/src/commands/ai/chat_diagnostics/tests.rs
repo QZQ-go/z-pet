@@ -3,10 +3,16 @@ use super::*;
 struct Temp(PathBuf);
 impl Temp {
     fn new() -> Self {
+        // Timestamps alone can collide when parallel tests allocate a trace
+        // root within the same clock tick; the counter keeps every root
+        // unique so one test's cleanup cannot delete another's trace.
+        static TEMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = TEMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "zpet-chat-trace-{}-{}",
+            "zpet-chat-trace-{}-{}-{}",
             std::process::id(),
-            chrono::Utc::now().timestamp_nanos_opt().unwrap()
+            chrono::Utc::now().timestamp_nanos_opt().unwrap(),
+            seq
         ));
         fs::create_dir_all(&path).unwrap();
         Self(path)
@@ -218,24 +224,6 @@ async fn reply_capture_masks_split_credentials_and_truncated_prefixes() {
 }
 
 #[test]
-fn provider_image_formats_are_omitted_without_removing_text_or_tool_arguments() {
-    let input = json!({"messages":[{"content":[
-        {"type":"image","source":{"type":"base64","media_type":"image/png","data":"ANTHROPIC_IMAGE"}},
-        {"type":"input_image","image_url":"data:image/png;base64,OPENAI_IMAGE"},
-        {"inline_data":{"mime_type":"image/png","data":"GEMINI_IMAGE"}},
-        {"type":"text","text":"preserved"},
-        {"tool_arguments":{"data":"ordinary text"}}
-    ]}]});
-    let output = without_images(&input).to_string();
-    for secret in ["ANTHROPIC_IMAGE", "OPENAI_IMAGE", "GEMINI_IMAGE"] {
-        assert!(!output.contains(secret));
-    }
-    assert!(output.contains("preserved"));
-    assert!(output.contains("ordinary text"));
-    assert!(output.contains("image-content"));
-}
-
-#[test]
 fn dynamic_json_keys_are_also_redacted() {
     let input = json!({"custom-provider-value":"invalid","safe":"custom-provider-value"});
     let result = sanitize(input, &["custom-provider-value".into()], 0).to_string();
@@ -327,13 +315,25 @@ fn fallback_reasons_are_fixed_routing_facts_in_both_diagnostic_channels() {
         );
     }
     for (stage, backend, reason) in [
-        ("backend-selected", "native-http", json!("private-provider-error")),
-        ("backend-selected", "native-http", json!({"message":"PRIVATE_ERROR_BODY"})),
+        (
+            "backend-selected",
+            "native-http",
+            json!("private-provider-error"),
+        ),
+        (
+            "backend-selected",
+            "native-http",
+            json!({"message":"PRIVATE_ERROR_BODY"}),
+        ),
         ("backend-selected", "native-http", json!(true)),
         ("backend-selected", "genai", json!("model-namespace")),
         ("http-error", "native-http", json!("model-namespace")),
     ] {
-        trace.write(stage, json!({"backend":backend,"fallbackReason":reason}), false);
+        trace.write(
+            stage,
+            json!({"backend":backend,"fallbackReason":reason}),
+            false,
+        );
     }
     trace.finish(&Ok(()));
     let journal = rows(&file);
@@ -355,5 +355,7 @@ fn fallback_reasons_are_fixed_routing_facts_in_both_diagnostic_channels() {
     assert!(!summary.contains("PRIVATE_REQUEST_BODY"));
     assert!(!summary.contains("PRIVATE_ERROR_BODY"));
     assert!(!summary.contains("private-provider-error"));
-    assert!(!fs::read_to_string(file).unwrap().contains("private-provider-error"));
+    assert!(!fs::read_to_string(file)
+        .unwrap()
+        .contains("private-provider-error"));
 }

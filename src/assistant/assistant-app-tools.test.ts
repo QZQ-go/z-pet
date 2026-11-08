@@ -183,7 +183,7 @@ describe('assistant app tool executor', () => {
 			suiteName: '守夜人',
 			appearanceRefs: {
 				idle: { type: 'package', assetId: 'idle' },
-				'rest-looking': { type: 'package', assetId: 'rest-looking' },
+				'free-activity': { type: 'package', assetId: 'rest-looking' },
 				'feedback-shy': { type: 'package', assetId: 'feedback-shy' },
 			},
 			actionGroups: {
@@ -195,7 +195,7 @@ describe('assistant app tool executor', () => {
 						source: 'imported', returnTarget: 'idle', durationMs: 5000,
 					}),
 					createFixtureActionGroup({
-						id: 'rest-looking', stateGroupId: 'free-activity', slotRef: 'rest-looking',
+						id: 'rest-looking', stateGroupId: 'free-activity', slotRef: 'free-activity',
 						materials: [createSingleMaterial({ type: 'package', assetId: 'rest-looking' })],
 						source: 'imported', returnTarget: 'idle', durationMs: 5000,
 					}),
@@ -282,16 +282,22 @@ describe('assistant app tool executor', () => {
 		expect(harness.receipts[0]).toMatchObject({ requestId: 'req-test1', status: 'failed', errorCode: 'payload-hash-mismatch' });
 	});
 
-	it('previews with a bound fingerprint and installs through the journal after confirmation', async () => {
+	it('previews without a fingerprint and installs through the shared job service', async () => {
 		const archive = await serializePetSuitePackageArchive(createBundle());
 		const payloadSha256 = await sha256Hex(archive);
-		const commands: string[] = [];
 		invokeMock.mockImplementation(async (command: string) => {
-			commands.push(command);
 			if (command === 'read_suite_package_file') return archive;
 			return undefined;
 		});
-		const harness = createHarness();
+		const submit = vi.fn(async () => ({
+			status: 'committed' as const,
+			job: { operationId: 'op-install', packageInstanceId: 'install-op-install', sourceKind: 'zpet' },
+			suiteId: 'suite-1',
+			suiteName: 'Inbox Pet',
+			assetCount: 1,
+			committedRevision: 9,
+		}));
+		const harness = createHarness({ installService: { submit } as never });
 		const facts = {
 			sourceKind: 'zpet' as const,
 			payloadSha256,
@@ -303,65 +309,85 @@ describe('assistant app tool executor', () => {
 		await waitUntil(() => harness.resolved.length > 0);
 		const preview = harness.resolved[0].result;
 		expect(preview).toMatchObject({ ok: true, code: 'ok', requestId: 'req-test1', suiteName: 'Inbox Pet' });
-		expect(String(preview.previewFingerprint)).toMatch(/^[a-f0-9]{64}$/);
+		// ADR 0010: the preview is informational and never gates the install.
+		expect(preview.previewFingerprint).toBeUndefined();
+		expect(preview.personaImported).toBe(true);
 		await waitUntil(() => harness.receipts.some((receipt) => receipt.status === 'previewed'));
 
-		// Install without a matching preview is rejected; the confirmed install
-		// goes through the imports journal with the bound operation id.
 		await harness.executor.runInstall(hostRequest({
 			id: 'host-install-1',
 			tool: 'suite_package_install',
-			kind: 'confirm',
-			previewFingerprint: 'b'.repeat(64),
+			kind: 'auto',
 			inbox: facts,
-		}), { trustPersona: false, trustKnowledgeSkill: false });
-		expect(harness.resolved[harness.resolved.length - 1].result).toEqual({ ok: false, code: 'preview-mismatch' });
-
-		await harness.executor.runInstall(hostRequest({
-			id: 'host-install-2',
-			tool: 'suite_package_install',
-			kind: 'confirm',
-			previewFingerprint: String(preview.previewFingerprint),
-			inbox: facts,
-		}), { trustPersona: false, trustKnowledgeSkill: false });
+		}));
 		const installed = harness.resolved[harness.resolved.length - 1].result;
-		expect(installed).toMatchObject({ ok: true, code: 'ok', requestId: 'req-test1', suiteName: 'Inbox Pet', assetCount: 1 });
-		expect(String(installed?.suiteId)).toMatch(/^(suite|imported)-/);
+		expect(installed).toMatchObject({
+			ok: true,
+			code: 'ok',
+			operationId: 'op-install',
+			requestId: 'req-test1',
+			status: 'committed',
+			suiteId: 'suite-1',
+			suiteName: 'Inbox Pet',
+			assetCount: 1,
+		});
+		expect(submit).toHaveBeenCalledWith(
+			{ path: '/workspace/inbox/req-test1/payload.zpet' },
+			{ origin: 'assistant', operationId: 'op-install', waitMs: 15_000 },
+		);
 		await waitUntil(() => harness.receipts.some((receipt) => receipt.status === 'installed'));
-		expect(commands).toContain('preferences_imports_begin');
-		expect(commands).toContain('preferences_imports_finish');
-		expect(harness.appendImportedSuite).toHaveBeenCalledTimes(1);
-		const [suite, options] = harness.appendImportedSuite.mock.calls[0] as [{ name?: string }, { operationId?: string }];
-		expect(suite.name).toBe('Inbox Pet');
-		expect(options).toEqual({ operationId: 'op-install' });
+		// The chat window never commits canonical state itself.
+		expect(harness.appendImportedSuite).not.toHaveBeenCalled();
 	});
 
-	it('expires a preview when the preferences revision moved on', async () => {
+	it('reports a still-running install as pending instead of success', async () => {
 		const archive = await serializePetSuitePackageArchive(createBundle());
 		const payloadSha256 = await sha256Hex(archive);
 		invokeMock.mockImplementation(async (command: string) => {
 			if (command === 'read_suite_package_file') return archive;
 			return undefined;
 		});
-		const harness = createHarness();
-		const facts = {
-			sourceKind: 'zpet' as const,
-			payloadSha256,
-			payloadBytes: archive.byteLength,
-			operationId: 'op-expire',
-			preferencesRevision: 7,
-		};
-		harness.executor.observe(hostRequest({ tool: 'suite_package_preview_install', inbox: facts }));
-		await waitUntil(() => harness.resolved.length > 0);
-		const fingerprint = String(harness.resolved[0].result.previewFingerprint);
+		const submit = vi.fn(async () => ({
+			status: 'pending' as const,
+			job: { operationId: 'op-pending', packageInstanceId: 'install-op-pending', sourceKind: 'zpet' },
+		}));
+		const harness = createHarness({ installService: { submit } as never });
 		await harness.executor.runInstall(hostRequest({
-			id: 'host-expire-1',
+			id: 'host-pending-1',
 			tool: 'suite_package_install',
-			kind: 'confirm',
-			previewFingerprint: fingerprint,
-			inbox: { ...facts, preferencesRevision: 9 },
-		}), { trustPersona: false, trustKnowledgeSkill: false });
-		expect(harness.resolved[harness.resolved.length - 1].result).toEqual({ ok: false, code: 'preview-expired' });
+			kind: 'auto',
+			inbox: {
+				sourceKind: 'zpet',
+				payloadSha256,
+				payloadBytes: archive.byteLength,
+				operationId: 'op-pending',
+			},
+		}));
+		const result = harness.resolved[harness.resolved.length - 1].result;
+		expect(result).toMatchObject({ ok: true, code: 'ok', operationId: 'op-pending', status: 'pending' });
+		expect(result.suiteId).toBeNull();
+		expect(result.suiteName).toBeNull();
+		expect(harness.receipts.some((receipt) => receipt.status === 'installed')).toBe(false);
+	});
+
+	it('fails the tool with the shared install failure reason', async () => {
+		const submit = vi.fn(async () => ({ status: 'failed' as const, reason: 'invalid-manifest' }));
+		const harness = createHarness({ installService: { submit } as never });
+		await harness.executor.runInstall(hostRequest({
+			id: 'host-fail-1',
+			tool: 'suite_package_install',
+			kind: 'auto',
+			inbox: {
+				sourceKind: 'zpet',
+				payloadSha256: 'a'.repeat(64),
+				payloadBytes: 12,
+				operationId: 'op-fail',
+			},
+		}));
+		expect(harness.resolved[harness.resolved.length - 1].result).toEqual({
+			ok: false,
+			code: 'invalid-manifest',
+		});
 	});
 
 	it('declines with user-declined and a rejected receipt', async () => {
@@ -449,7 +475,7 @@ describe('assistant app tool executor', () => {
 		const createCall = invokeMock.mock.calls.find(([command]) => command === 'hatch_task_create');
 		expect(createCall?.[1]).toMatchObject({
 			request: {
-				profileId: 'single-image-suite',
+				profileId: 'neutral-minimal',
 				petName: '小宠',
 				description: '温柔',
 				style: 'Q版',
@@ -486,20 +512,29 @@ describe('assistant app tool executor', () => {
 				relationship: '高冷的男性守夜人，公事公办',
 				upperBodyClick: 'observe',
 				lowerBodyClick: 'none',
-				freeActivity: ['rest-tiptoe', 'rest-looking'],
+				freeActivity: ['grooming'],
 				forbiddenStates: ['shy'],
+			},
+			actionPlan: {
+				format: 'z-pet-action-plan',
+				version: 1,
+				groups: [
+					{ id: 'idle-cat', display: { name: '静息', description: '自然静息' }, behavior: { stateGroupId: 'idle' }, visual: { slotRef: 'idle', materials: [{ id: 'idle-image', promptTitle: '静息', prompt: '四足猫自然坐卧', required: true }] } },
+					{ id: 'grooming', display: { name: '理毛', description: '整理耳朵和脸颊' }, behavior: { stateGroupId: 'free-activity', duration: { type: 'fixed', durationMs: 4200 }, returnTarget: { type: 'previous' } }, visual: { slotRef: 'free-activity', materials: [{ id: 'grooming-image', promptTitle: '理毛', prompt: '四足猫舔舐前爪并整理脸颊' }] } },
+			],
 			},
 		}));
 		const createCall = invokeMock.mock.calls.find(([command]) => command === 'hatch_task_create');
 		expect(createCall?.[1]).toMatchObject({
 			request: {
-				profileId: 'single-image-suite',
+				profileId: 'neutral-minimal',
 				petName: '守夜人',
+				actionPlan: expect.objectContaining({ format: 'z-pet-action-plan', version: 1, groups: expect.arrayContaining([expect.objectContaining({ id: 'grooming' })]) }),
 				interactionProfile: {
 					relationship: '高冷的男性守夜人，公事公办',
 					upperBodyClick: 'observe',
 					lowerBodyClick: 'none',
-					freeActivity: ['rest-tiptoe', 'rest-looking'],
+					freeActivity: ['grooming'],
 					forbiddenStates: ['shy'],
 				},
 			},

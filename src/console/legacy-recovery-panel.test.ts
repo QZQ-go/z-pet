@@ -93,7 +93,7 @@ describe("legacy recovery panel interactions", () => {
 		document.body.append(root);
 
 		const replacePreferences = vi.fn(
-			async (_next: never) => (options.replaceOutcome ?? { status: "committed" }) as never,
+			async (_next: never, _options: { expectedRevision: number }) => (options.replaceOutcome ?? { status: "committed" }) as never,
 		);
 		const show = vi.fn(() => "toast");
 		const onRestored = vi.fn();
@@ -101,6 +101,7 @@ describe("legacy recovery panel interactions", () => {
 			root,
 			toastController: { show },
 			operations: { replacePreferences },
+			readSnapshot: () => ({ revision: 7 }),
 			onRestored,
 		});
 		cleanups.push(() => {
@@ -184,6 +185,7 @@ describe("legacy recovery panel interactions", () => {
 
 		expect(replacePreferences).toHaveBeenCalledTimes(1);
 		const restored = replacePreferences.mock.calls[0]?.[0] as { suiteLibrary: { suites: Array<{ id: string }> } } | undefined;
+		expect(replacePreferences.mock.calls[0]?.[1]).toEqual({ expectedRevision: 7 });
 		expect(restored?.suiteLibrary?.suites?.[0]?.id).toBe("s1");
 		expect(show).toHaveBeenCalledWith(expect.objectContaining({ title: "旧设置已恢复" }));
 	});

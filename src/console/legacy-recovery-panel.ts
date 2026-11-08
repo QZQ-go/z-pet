@@ -88,6 +88,7 @@ interface LegacyRecoveryPanelOptions {
 	toastController: Pick<PetConsoleToastController, "show">;
 	/** 整库替换提交（canonical 已建立时的恢复路径）。 */
 	operations: Pick<PetPreferencesOperations, "replacePreferences">;
+	readSnapshot: () => { revision: number } | null;
 	onRestored: () => void;
 }
 
@@ -95,6 +96,7 @@ export function mountLegacyRecoveryPanelInteractions({
 	root,
 	toastController,
 	operations,
+	readSnapshot,
 	onRestored,
 }: LegacyRecoveryPanelOptions): () => void {
 	const controller = new AbortController();
@@ -179,8 +181,13 @@ export function mountLegacyRecoveryPanelInteractions({
 		setBusy(true);
 		setError("");
 		try {
+			const base = readSnapshot();
+			if (!base) {
+				setError("偏好设置尚未就绪，请稍后重试。");
+				return;
+			}
 			const result = await restoreArchivedLegacyPreferencesCandidate(candidateId, {
-				commit: (next) => operations.replacePreferences(next),
+				commit: (next) => operations.replacePreferences(next, { expectedRevision: base.revision }),
 			});
 
 			if (disposed) return;
@@ -197,6 +204,11 @@ export function mountLegacyRecoveryPanelInteractions({
 				setError("偏好设置刚刚发生了变化，请重新确认后再恢复。");
 				return;
 			}
+
+				if (result.status === "commit-outcome-unknown") {
+					setError("写入结果暂时无法确认，请重新打开应用后检查设置。");
+					return;
+				}
 
 			if (result.status === "candidate-unavailable" || result.status === "invalid-candidate") {
 				await refresh();

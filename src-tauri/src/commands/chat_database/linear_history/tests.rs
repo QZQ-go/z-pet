@@ -137,6 +137,7 @@ fn replaces_tail_atomically_and_rejects_stale_callbacks_and_hidden_branches() {
             session_id: "s".into(),
             message_id: "u1".into(),
             content: "late mutation".into(),
+            include_in_ai_history: None,
             updated_at: None,
             metadata: None
         }
@@ -451,6 +452,7 @@ fn linear_sequence_and_attempt_identity_survive_reopen_and_retry_tail_removal() 
             limit: None,
             offset: None,
             include_archived: None,
+            suite_id: None,
         },
     )
     .unwrap();

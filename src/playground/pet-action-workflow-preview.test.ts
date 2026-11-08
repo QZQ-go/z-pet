@@ -99,7 +99,7 @@ describe('action workflow preview session', () => {
 		preview.playAction(action);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		const stage = host.querySelector<HTMLElement>('.pet-stage')!;
-		expect(stage.classList.contains('pet--rest-phone')).toBe(true);
+		expect(stage.classList.contains('pet--free-activity')).toBe(true);
 		expect(stage.dataset.petAppliedActionId).toBe(templateId);
 		expect(stage.dataset.petPlaybackMode).toBe('loop');
 		if (templateId === 'sleepy-float' || templateId === 'thinking-tilt') {
@@ -126,7 +126,7 @@ describe('action workflow preview session', () => {
 	});
 
 	it.each([
-		{ templateId: 'peek-out', playback: 'once' },
+		{ templateId: 'expression-singing-pop', playback: 'once' },
 		{ templateId: 'happy-sway', playback: 'loop' },
 	].flatMap((template) => ['feedback-head-pat', 'expression-crying', 'rest-phone'].map((actionGroupId) => ({
 		...template, actionGroupId,
@@ -139,7 +139,7 @@ describe('action workflow preview session', () => {
 		const stage = host.querySelector<HTMLElement>('.pet-stage')!;
 		expect(stage.dataset.petAppliedActionId).toBe(templateId);
 		expect(stage.dataset.petPlaybackMode).toBe(playback);
-		expect(stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
+		expect(stage.dataset.petEffectPresets).toBe(templateId === 'expression-singing-pop' ? 'scale-pulse micro-tilt' : 'peek-hide-reveal micro-tilt');
 		vi.advanceTimersByTime(1800);
 		expect(state().phase).toBe(playback === 'loop' ? 'action' : 'hold');
 		const holdMs = data.projection.actionGroups.find((group) => group.id === actionGroupId)!.editable.durationMs;

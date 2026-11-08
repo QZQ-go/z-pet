@@ -2,7 +2,7 @@ import type { AiChatErrorKind } from "./ai-chat-events"
 import type { AiCredentialRef } from "./ai-credential-store"
 import { type AiApiFormat, type AiModelRouteModelMetadata, resolveAiModelRoute } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
-import { normalizeAiServiceBaseURL, type AiCredentialPolicy } from "./ai-service-preset-catalog"
+import { normalizeAiServiceBaseURL, type AiCredentialPolicy, type AiServicePresetId } from "./ai-service-preset-catalog"
 
 export type AiConnectionEndpointKind = "responses" | "chat-completions" | "messages" | "generate-content" | "sdk-adapter"
 
@@ -22,6 +22,7 @@ export type AiConnectionDiagnostic = {
 
 export type AiConnectionTestRequest = {
   providerId: AiTextStreamProviderId
+  servicePresetId?: AiServicePresetId
   modelId: string
   apiFormat?: AiApiFormat
   model?: AiModelRouteModelMetadata | null

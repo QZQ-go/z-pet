@@ -17,7 +17,7 @@
   padding: 12px;
   border: 1px solid var(--pet-ui-border);
   border-radius: 8px;
-  background: var(--pet-ui-surface-soft);
+  background: var(--pet-ui-surface-media-stage);
 }
 
 .pet-console-asset-card__preview-button {
@@ -91,11 +91,74 @@
 
 .pet-gallery-library__toolbar {
   min-width: 0;
+	flex-wrap: wrap;
+	justify-content: flex-start;
+	gap: 10px;
   padding: 8px 10px;
   border-color: color-mix(in srgb, var(--pet-ui-border) 72%, transparent);
   border-radius: 10px;
   background: color-mix(in srgb, var(--pet-ui-surface) 68%, transparent);
   box-shadow: none;
+}
+
+/* 选择工具条独立成行：已选计数 + 范围提示在左，批量动作居中，危险动作靠右。 */
+.pet-gallery-library__selection-toolbar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 10px;
+	min-width: 0;
+	padding: 7px 12px;
+	border: 1px solid color-mix(in srgb, var(--pet-ui-accent) 20%, var(--pet-ui-border));
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--pet-ui-accent) 6%, var(--pet-ui-surface));
+}
+
+.pet-gallery-library__selection-toolbar .pet-ui-button {
+	--pet-ui-button-min-height: 28px;
+	--pet-ui-button-padding: 0 10px;
+	--pet-ui-button-font-size: 12px;
+	--pet-ui-button-radius: 7px;
+}
+
+.pet-gallery-library__selection-count {
+	color: var(--pet-ui-text);
+	font-family: var(--pet-ui-font-body);
+	font-size: 13px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.pet-gallery-library__selection-outside {
+	color: var(--pet-ui-text-subtle);
+	font-size: 12px;
+	font-weight: 400;
+}
+
+.pet-gallery-library__selection-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.pet-gallery-library__selection-hint {
+	color: var(--pet-ui-text-subtle);
+	font-family: var(--pet-ui-font-body);
+	font-size: 11px;
+	white-space: nowrap;
+}
+
+.pet-gallery-library__selection-delete {
+	margin-left: auto;
+}
+
+.pet-gallery-library__search {
+	--pet-ui-search-input-min-height: 30px;
+	--pet-ui-search-input-radius: 8px;
+	--pet-ui-search-input-font-size: 12px;
+	width: 190px;
+	min-width: 140px;
+	flex: 0 1 auto;
 }
 
 .pet-gallery-library__filter {
@@ -109,93 +172,91 @@
 }
 
 /* 原生 select 是隐藏 a11y 代理（pet-ui-native-select-proxy），可视控件为共享
-   pet-ui-select-menu--compact；此处仅保留与选择菜单对齐的尺寸与密度上下文。 */
-.pet-gallery-library__filter-select {
-  --pet-ui-control-font-size: 13px;
-  --pet-ui-control-radius: 7px;
-  width: 116px;
-  min-height: var(--pet-ui-select-menu-trigger-height, 30px);
-  padding: 0 26px 0 10px;
-  border-color: var(--pet-ui-border);
-  border-radius: 7px;
-  background-color: color-mix(in srgb, var(--pet-ui-surface) 74%, transparent);
-  background-position: calc(100% - 14px) 50%, calc(100% - 10px) 50%;
-  background-size: 4px 4px, 4px 4px;
-  color: var(--pet-ui-text);
-  font-size: 13px;
-  line-height: 1.2;
-  box-shadow: none;
-}
-
+   pet-ui-select-menu--compact；此处仅保留可视菜单的尺寸对齐。 */
 .pet-gallery-library__filter-menu {
-  width: 116px;
+  min-width: 128px;
+  width: auto;
+  white-space: nowrap;
 }
 
-.pet-gallery-library__filter-select:hover,
-.pet-gallery-library__filter-select:focus-visible {
-  border-color: var(--pet-ui-border-strong);
-  background-color: var(--pet-ui-surface);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-ui-accent) 9%, transparent);
-  outline: none;
+.pet-gallery-library__filter-menu .pet-ui-select-menu__trigger {
+  white-space: nowrap;
 }
 
-.pet-gallery-library__meta {
-  gap: 10px;
-  min-width: 0;
+/* 结果摘要与分页固定在网格下方的状态行：左侧摘要、右侧分页控件，与上方工具栏盒
+   区分开；窄窗口允许换行但不再折进工具栏。摘要数字用 tabular-nums 保持翻页时
+   宽度稳定；分页控件本体的边界与状态由共享 pet-ui-pagination 承接。 */
+.pet-gallery-library__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  color: var(--pet-ui-text-subtle);
-  font-size: 13px;
-}
-
-.pet-gallery-pagination {
-  gap: 4px;
-}
-
-/* 分页按钮只保留页面几何密度；底色、hover、focus 与 disabled 状态直接吃共享
-   quiet button 基线，不再逐页重绘。 */
-.pet-gallery-pagination > .pet-ui-button {
-  --pet-ui-button-min-height: 30px;
-  --pet-ui-button-padding: 0 8px;
-  --pet-ui-button-radius: 8px;
-  --pet-ui-button-font-size: 13px;
-}
-
-.pet-gallery-pagination .pet-ui-pagination__status {
-  min-width: 62px;
+  gap: 6px 10px;
+  min-width: 0;
+  padding: 0 2px;
   color: var(--pet-ui-text-subtle);
   font-family: var(--pet-ui-font-body);
-  font-size: 13px;
-  letter-spacing: 0;
-  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .pet-gallery-library__empty {
-  min-height: 180px;
-  display: grid;
-  place-items: center;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 40px 20px;
   border: 1px solid var(--pet-ui-border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: color-mix(in srgb, var(--pet-ui-surface) 82%, transparent);
   color: var(--pet-ui-text-subtle);
   font-family: var(--pet-ui-font-body);
   font-size: 13px;
+  text-align: center;
+}
+
+.pet-gallery-library__empty-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 4px;
+  border-radius: 14px;
+  background: var(--pet-ui-surface-strong);
+  color: var(--pet-ui-text-subtle);
+}
+
+.pet-gallery-library__empty-title {
+  margin: 0;
+  color: var(--pet-ui-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pet-gallery-library__empty-hint {
+  margin: 0;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+}
+
+.pet-gallery-library__empty-upload {
+  margin-top: 8px;
+}
+
+.pet-gallery-library__empty--quiet {
+  min-height: 140px;
+  gap: 0;
+  padding: 24px 20px;
 }
 
 .pet-gallery-library__main {
   min-width: 0;
 }
 
-.pet-gallery-library__floating-action {
-  position: fixed;
-  left: calc(var(--pet-ui-shell-sidebar-width) + ((100vw - var(--pet-ui-shell-sidebar-width)) / 2));
-  bottom: 18px;
-  z-index: 12;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  pointer-events: none;
-  transform: translateX(-50%);
+.pet-gallery-library__upload-input {
+  display: none;
 }
 
 .pet-gallery-grid {
@@ -235,6 +296,52 @@
   cursor: pointer;
 }
 
+.pet-gallery-card__preview-button--selectable {
+	cursor: pointer;
+}
+
+/* 选择态：左上角圆形勾选（视觉指示，交互由整卡按钮与 aria-pressed 承担）。 */
+.pet-gallery-card__check {
+	position: absolute;
+	top: 8px;
+	left: 10px;
+	z-index: 4;
+	display: block;
+	width: 20px;
+	height: 20px;
+	box-sizing: border-box;
+	border: 1.5px solid var(--pet-ui-border-strong);
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--pet-ui-surface) 92%, transparent);
+	box-shadow: var(--pet-ui-shadow-card);
+	pointer-events: none;
+}
+
+.pet-gallery-card--selected .pet-gallery-card__check {
+	border-color: var(--pet-ui-accent);
+	background: var(--pet-ui-accent);
+}
+
+.pet-gallery-card--selected .pet-gallery-card__check::after {
+	display: block;
+	width: 8px;
+	height: 4px;
+	margin: 5px 0 0 4px;
+	border-bottom: 2px solid var(--pet-ui-on-action);
+	border-left: 2px solid var(--pet-ui-on-action);
+	transform: rotate(-45deg);
+	content: "";
+}
+
+.pet-gallery-card--selected .pet-gallery-card__preview {
+	border-color: var(--pet-ui-accent);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-ui-accent) 32%, transparent);
+}
+
+.pet-gallery-card--locked .pet-gallery-card__caption {
+	opacity: 0.7;
+}
+
 .pet-gallery-card__image {
   width: 100%;
   height: 100%;
@@ -243,34 +350,36 @@
   object-position: center;
 }
 
+.pet-gallery-card--locked .pet-gallery-card__image {
+	opacity: 0.55;
+}
+
 .pet-gallery-card__preview-button:focus-visible {
   outline: 2px solid var(--pet-ui-accent);
   outline-offset: -3px;
   border-radius: inherit;
 }
 
-/* 锁定徽标与更多菜单贴住共享图片容器的 8px 内边距（pet-console-image-preview 的
+/* 锁定徽标贴住共享图片容器的 8px 内边距（pet-console-image-preview 的
    inset 是 console.css 的页面尺度，这里用本地字面量保持本 sheet 自持）。 */
 .pet-gallery-card__lock-badge {
   position: absolute;
   top: 8px;
-  left: 12px;
+  left: 10px;
   z-index: 1;
   display: inline-flex;
   align-items: center;
-  min-height: 32px;
-  padding: 0;
+  min-height: 18px;
+  padding: 1px 7px;
   border: 0;
-  background: transparent;
-  color: var(--pet-ui-text-subtle);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--pet-ui-text) 74%, transparent);
+  color: var(--pet-ui-surface);
   font-family: var(--pet-ui-font-body);
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
   line-height: 1.2;
-  text-transform: uppercase;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   cursor: help;
 }
 
@@ -282,8 +391,8 @@
 
 .pet-gallery-card__lock-hint {
   position: absolute;
-  top: 44px;
-  left: 12px;
+  top: 32px;
+  left: 10px;
   z-index: 2;
   max-width: calc(100% - 24px);
   box-sizing: border-box;
@@ -292,7 +401,7 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--pet-ui-surface) 92%, transparent);
   color: var(--pet-ui-text);
-  box-shadow: var(--pet-ui-shadow-card);
+  box-shadow: var(--pet-ui-shadow-floating);
   font-family: var(--pet-ui-font-body);
   font-size: 11px;
   font-weight: 500;
@@ -333,4 +442,46 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.pet-gallery-delete-modal {
+	--pet-ui-modal-z-index: 48;
+}
+
+.pet-gallery-delete-dialog {
+	--pet-ui-dialog-title-font-size: 22px;
+	--pet-ui-dialog-body-font-size: 13px;
+}
+
+@media (max-width: 700px) {
+	.pet-gallery-library__toolbar {
+		align-items: flex-start;
+	}
+
+	.pet-gallery-library__search {
+		flex: 1 1 100%;
+		width: auto;
+	}
+
+	.pet-gallery-library__filter {
+		width: 100%;
+		justify-content: space-between;
+	}
+
+	.pet-gallery-library__selection-toolbar {
+		align-items: flex-start;
+	}
+
+	.pet-gallery-library__selection-hint {
+		flex: 1 1 100%;
+		order: 4;
+	}
+
+	.pet-gallery-library__selection-delete {
+		margin-left: auto;
+	}
+
+	.pet-gallery-delete-modal {
+		padding: 14px;
+	}
 }

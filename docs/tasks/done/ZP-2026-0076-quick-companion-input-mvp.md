@@ -194,7 +194,7 @@ Related: docs/product/AI桌宠聊天产品说明.md, docs/product/桌宠助理�
 
 - `docs/product/AI桌宠聊天产品说明.md`：补充快捷入口与桌面回复气泡的产品行为；
 - `docs/product/桌宠助理产品说明.md`：说明快捷 MVP 的临时完全开放边界及后续护栏方向；
-- `docs/architecture/ai/companion-chat-framework.doing.md`：记录 coordinator、会话入口和任务生命周期边界；
+- `docs/architecture/ai/companion-chat-framework.done.md`：记录 coordinator、会话入口和任务生命周期边界；
 - `docs/architecture/host-shell-windowing.done.md`：更新快捷键与 quick input 窗口事实；
 - 对应 UI 设计文档：记录输入浮层、桌面气泡和详情跳转的长期交互规则。
 
@@ -202,5 +202,5 @@ Related: docs/product/AI桌宠聊天产品说明.md, docs/product/桌宠助理�
 
 - 2026-09-26：用户完成真实场景人工验收，确认快捷输入 → 桌宠桌面工作 → 回复气泡 → 详情回看的整体体验可用，任务迁移 `done/`。
 - 实现提交：`05878e5f`（feat(chat): ZP-2026-0076 桌宠快捷输入与桌面回复气泡 MVP）。
-- 长期回填落点：[AI桌宠聊天产品说明](../../product/AI桌宠聊天产品说明.md)、[桌宠助理产品说明](../../product/桌宠助理产品说明.md)、[companion-chat-framework](../../architecture/ai/companion-chat-framework.doing.md)、[host-shell-windowing](../../architecture/host-shell-windowing.done.md)、[chat-window-ui-design](../../design/chat-window-ui-design.md)。
+- 长期回填落点：[AI桌宠聊天产品说明](../../product/AI桌宠聊天产品说明.md)、[桌宠助理产品说明](../../product/桌宠助理产品说明.md)、[companion-chat-framework](../../architecture/ai/companion-chat-framework.done.md)、[host-shell-windowing](../../architecture/host-shell-windowing.done.md)、[chat-window-ui-design](../../design/chat-window-ui-design.md)。
 - 遗留边界：Windows WebView2 透明表现与输入法环境实测留待 Windows 平台日常使用确认；快捷输入窗口被系统销毁时的取消语义为已知边界；MVP 固定 `full` 权限的公开合并前维护者审阅要求继续有效。

@@ -87,13 +87,20 @@ fn request_directory(workspace: &Path, request_id: &str) -> PathBuf {
     inbox_root(workspace).join(request_id)
 }
 
-fn is_symlink(path: &Path) -> bool {
+pub(crate) fn is_symlink(path: &Path) -> bool {
     fs::symlink_metadata(path)
         .map(|meta| meta.file_type().is_symlink())
         .unwrap_or(false)
 }
 
-fn hash_file(path: &Path) -> Result<String, String> {
+pub(crate) fn hash_file_bytes(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    format!("{:x}", hasher.finalize())
+}
+
+pub(crate) fn hash_file(path: &Path) -> Result<String, String> {
     use sha2::{Digest, Sha256};
     let mut file = fs::File::open(path).map_err(|_| "io-error".to_owned())?;
     let mut hasher = Sha256::new();
@@ -108,7 +115,7 @@ fn hash_file(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-fn hash_directory(path: &Path) -> Result<(String, u64), String> {
+pub(crate) fn hash_directory(path: &Path) -> Result<(String, u64), String> {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     let mut total: u64 = 0;
@@ -155,7 +162,7 @@ fn hash_directory(path: &Path) -> Result<(String, u64), String> {
     Ok((format!("{:x}", hasher.finalize()), total))
 }
 
-fn copy_directory(source: &Path, target: &Path) -> Result<(), String> {
+pub(crate) fn copy_directory(source: &Path, target: &Path) -> Result<(), String> {
     fs::create_dir_all(target).map_err(|_| "io-error".to_owned())?;
     let mut stack = vec![(source.to_owned(), target.to_owned(), 0usize)];
     while let Some((from, to, depth)) = stack.pop() {

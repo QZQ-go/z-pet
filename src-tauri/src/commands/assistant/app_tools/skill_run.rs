@@ -1,0 +1,678 @@
+//! Managed skill script execution (ZP-2026-0158 B, M1).
+//!
+//! One language-agnostic app tool `skill_run`: the native broker prepares a
+//! revision-pinned snapshot of the registered skill's entrypoint and declared
+//! resources inside the pet's own authoring workspace, then executes it with
+//! an app-managed runtime. No bare PATH lookup, no inherited provider
+//! credentials, no write access to the registry source.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use tokio::io::AsyncReadExt;
+
+const MAX_SNAPSHOT_FILES: usize = 512;
+const MAX_SNAPSHOT_BYTES: u64 = 128 * 1024 * 1024;
+const MAX_SINGLE_RESOURCE_BYTES: u64 = 32 * 1024 * 1024;
+pub(crate) const MAX_SCRIPT_ARGS: usize = 16;
+pub(crate) const MAX_RESOURCE_ARGS: usize = 64;
+const CAPTURE_BYTES: usize = 4 * 1024 * 1024;
+const PREVIEW_BYTES: usize = 32 * 1024;
+pub(crate) const DEFAULT_TIMEOUT_SECS: u64 = 120;
+pub(crate) const MAX_TIMEOUT_SECS: u64 = 600;
+
+/// Validated model arguments for one `skill_run` call.
+#[derive(Clone, Debug)]
+pub(crate) struct SkillRunRequest {
+    pub skill_id: String,
+    pub revision: String,
+    pub entrypoint: String,
+    pub args: Vec<String>,
+    pub resources: Vec<String>,
+    pub inputs: Vec<String>,
+    pub runtime: Option<String>,
+    pub timeout_secs: u64,
+}
+
+/// Workspace handoff inputs come only from the pet's own attachment directory
+/// (ZP-2026-0158 D), keeping arbitrary workspace files out of script runs.
+pub(crate) const MAX_INPUT_ARGS: usize = 16;
+const INPUT_PREFIX: &str = "authoring/inputs/";
+
+pub(crate) fn valid_input_path(path: &str) -> bool {
+    valid_relative_path(path)
+        && path.len() <= 512
+        && path
+            .strip_prefix(INPUT_PREFIX)
+            .is_some_and(|rest| !rest.is_empty() && !rest.contains('/'))
+}
+
+pub(crate) fn valid_relative_path(path: &str) -> bool {
+    !path.is_empty()
+        && path.len() <= 4096
+        && !path.contains('\\')
+        && !path.contains(':')
+        && !path.contains('\0')
+        && !path.chars().any(|c| c.is_control())
+        && !path.starts_with('/')
+        && !path
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+}
+
+pub(crate) fn valid_entrypoint(path: &str) -> bool {
+    valid_relative_path(path)
+        && Path::new(path)
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .map(|extension| {
+                matches!(
+                    extension.to_ascii_lowercase().as_str(),
+                    "py" | "pyw" | "mjs" | "cjs" | "js"
+                )
+            })
+            .unwrap_or(false)
+}
+
+/// Effective runtime for an entrypoint: the explicit choice wins, otherwise
+/// the script extension decides. Python only ever means the managed runtime.
+pub(crate) fn effective_runtime(request: &SkillRunRequest) -> Result<&'static str, &'static str> {
+    if let Some("node" | "python") = request.runtime.as_deref() {
+        return Ok(match request.runtime.as_deref() {
+            Some("node") => "node",
+            _ => "python",
+        });
+    }
+    if request.runtime.is_some() {
+        return Err("invalid-arguments");
+    }
+    let extension = Path::new(&request.entrypoint)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(|extension| extension.to_ascii_lowercase())
+        .unwrap_or_default();
+    match extension.as_str() {
+        "py" | "pyw" => Ok("python"),
+        "mjs" | "cjs" | "js" => Ok("node"),
+        _ => Err("unsupported-entrypoint"),
+    }
+}
+
+#[derive(Debug)]
+struct SnapshotFile {
+    relative: String,
+    sha256: String,
+    bytes: u64,
+}
+
+#[derive(Debug)]
+pub(super) struct PreparedSnapshot {
+    run_relative: String,
+    run_directory: PathBuf,
+    entrypoint_relative: String,
+    files: Vec<SnapshotFile>,
+}
+
+pub(super) struct AuthoringRuntime {
+    pub root: PathBuf,
+    pub canonical_validator: PathBuf,
+    pub node: PathBuf,
+}
+
+fn entry_revision(root: &Path) -> Result<String, &'static str> {
+    let bytes = std::fs::read(root.join("SKILL.md")).map_err(|_| "skill-unavailable")?;
+    Ok(format!("{:x}", Sha256::digest(bytes)))
+}
+
+fn read_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>, &'static str> {
+    let metadata = std::fs::symlink_metadata(path).map_err(|_| "resource-not-found")?;
+    // Symlinks and reparse points never enter a snapshot; only regular files.
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err("resource-out-of-scope");
+    }
+    if metadata.len() > max_bytes {
+        return Err("resource-too-large");
+    }
+    std::fs::read(path).map_err(|_| "resource-unavailable")
+}
+
+/// Copies one declared resource (file or bounded directory) into the
+/// snapshot, preserving the relative layout and enforcing budgets.
+fn copy_resource(
+    source_root: &Path,
+    relative: &str,
+    destination_root: &Path,
+    files: &mut Vec<SnapshotFile>,
+    budget_files: &mut usize,
+    budget_bytes: &mut u64,
+) -> Result<(), &'static str> {
+    let copy_file = |source: &Path,
+                     relative: &str,
+                     budget_bytes: &mut u64|
+     -> Result<SnapshotFile, &'static str> {
+        let bytes = read_regular_file(source, MAX_SINGLE_RESOURCE_BYTES)?;
+        if *budget_bytes < bytes.len() as u64 {
+            return Err("snapshot-too-large");
+        }
+        let destination = destination_root.join(relative);
+        if let Some(parent) = destination.parent() {
+            std::fs::create_dir_all(parent).map_err(|_| "snapshot-unavailable")?;
+        }
+        std::fs::write(&destination, &bytes).map_err(|_| "snapshot-unavailable")?;
+        *budget_bytes -= bytes.len() as u64;
+        Ok(SnapshotFile {
+            relative: relative.to_owned(),
+            sha256: format!("{:x}", Sha256::digest(&bytes)),
+            bytes: bytes.len() as u64,
+        })
+    };
+    let source = source_root.join(relative);
+    let metadata = std::fs::symlink_metadata(&source).map_err(|_| "resource-not-found")?;
+    if metadata.file_type().is_symlink() {
+        return Err("resource-out-of-scope");
+    }
+    if metadata.is_file() {
+        if *budget_files == 0 {
+            return Err("snapshot-too-large");
+        }
+        *budget_files -= 1;
+        files.push(copy_file(&source, relative, budget_bytes)?);
+        return Ok(());
+    }
+    if !metadata.is_dir() {
+        return Err("resource-out-of-scope");
+    }
+    let mut stack = vec![(source, relative.to_owned())];
+    while let Some((directory, prefix)) = stack.pop() {
+        let entries = std::fs::read_dir(&directory).map_err(|_| "resource-unavailable")?;
+        for entry in entries {
+            let entry = entry.map_err(|_| "resource-unavailable")?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.contains('\0') || name.chars().any(|c| c.is_control()) {
+                return Err("resource-out-of-scope");
+            }
+            let child = entry.path();
+            let child_relative = format!("{prefix}/{name}");
+            let metadata = std::fs::symlink_metadata(&child).map_err(|_| "resource-unavailable")?;
+            if metadata.file_type().is_symlink() {
+                return Err("resource-out-of-scope");
+            }
+            if metadata.is_dir() {
+                stack.push((child, child_relative));
+            } else if metadata.is_file() {
+                if *budget_files == 0 {
+                    return Err("snapshot-too-large");
+                }
+                *budget_files -= 1;
+                files.push(copy_file(&child, &child_relative, budget_bytes)?);
+            } else {
+                return Err("resource-out-of-scope");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Copies one workspace handoff input to `<run>/inputs/<name>`; used by
+/// `prepare_snapshot` outside `copy_resource`'s skill-root scope.
+fn copy_handoff_input(
+    source: &Path,
+    name: &str,
+    destination_root: &Path,
+    budget_bytes: &mut u64,
+) -> Result<SnapshotFile, &'static str> {
+    let bytes = read_regular_file(source, MAX_SINGLE_RESOURCE_BYTES)?;
+    if *budget_bytes < bytes.len() as u64 {
+        return Err("snapshot-too-large");
+    }
+    let relative = format!("inputs/{name}");
+    let destination = destination_root.join(&relative);
+    if let Some(parent) = destination.parent() {
+        std::fs::create_dir_all(parent).map_err(|_| "snapshot-unavailable")?;
+    }
+    std::fs::write(&destination, &bytes).map_err(|_| "snapshot-unavailable")?;
+    *budget_bytes -= bytes.len() as u64;
+    Ok(SnapshotFile {
+        relative,
+        sha256: format!("{:x}", Sha256::digest(&bytes)),
+        bytes: bytes.len() as u64,
+    })
+}
+
+/// Prepares the revision-pinned snapshot inside the pet's authoring
+/// workspace. The registry source is never written to; the SKILL.md revision
+/// is verified before and after the copy so a changed source cannot mix
+/// revisions with an approved run.
+pub(super) fn prepare_snapshot(
+    env: &crate::commands::skills::SkillsEnv,
+    suite_id: Option<&str>,
+    workspace: &Path,
+    request: &SkillRunRequest,
+) -> Result<PreparedSnapshot, &'static str> {
+    let (root, registry_fingerprint) =
+        crate::commands::skills::authoring_skill_directory(env, suite_id, &request.skill_id)?;
+    if registry_fingerprint != request.revision {
+        return Err("skill-revision-mismatch");
+    }
+    if entry_revision(&root)? != request.revision {
+        return Err("skill-changed");
+    }
+    if !valid_entrypoint(&request.entrypoint) {
+        return Err("invalid-arguments");
+    }
+    for resource in &request.resources {
+        if !valid_relative_path(resource) {
+            return Err("invalid-arguments");
+        }
+    }
+    // A fresh run directory under authoring/, unique per execution.
+    let slug: String = request
+        .skill_id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let base = format!("{}-{}", slug.trim_matches('-'), &request.revision[..8]);
+    let authoring = workspace.join("authoring");
+    std::fs::create_dir_all(&authoring).map_err(|_| "workspace-unavailable")?;
+    let mut counter = 0usize;
+    let run_directory = loop {
+        let candidate = authoring.join(if counter == 0 {
+            base.clone()
+        } else {
+            format!("{base}-{counter}")
+        });
+        if std::fs::symlink_metadata(&candidate).is_err() {
+            break candidate;
+        }
+        counter += 1;
+        if counter > 10_000 {
+            return Err("workspace-unavailable");
+        }
+    };
+    std::fs::create_dir_all(&run_directory).map_err(|_| "workspace-unavailable")?;
+    let mut files = Vec::new();
+    let mut budget_files = MAX_SNAPSHOT_FILES;
+    let mut budget_bytes = MAX_SNAPSHOT_BYTES;
+    let copy_outcome = copy_resource(
+        &root,
+        &request.entrypoint,
+        &run_directory,
+        &mut files,
+        &mut budget_files,
+        &mut budget_bytes,
+    )
+    .and_then(|_| {
+        for resource in &request.resources {
+            if resource == &request.entrypoint {
+                continue;
+            }
+            copy_resource(
+                &root,
+                resource,
+                &run_directory,
+                &mut files,
+                &mut budget_files,
+                &mut budget_bytes,
+            )?;
+        }
+        for input in &request.inputs {
+            let name = input
+                .strip_prefix(INPUT_PREFIX)
+                .ok_or("invalid-arguments")?;
+            if name.is_empty() || name.contains('/') {
+                return Err("invalid-arguments");
+            }
+            let source = workspace.join(input);
+            let metadata = std::fs::symlink_metadata(&source).map_err(|_| "input-not-found")?;
+            if metadata.file_type().is_symlink() || !metadata.is_file() {
+                return Err("input-out-of-scope");
+            }
+            // The artifact must resolve inside this pet's workspace; a link
+            // swapped in after the attach handoff must not escape it.
+            let resolved = std::fs::canonicalize(&source).map_err(|_| "input-not-found")?;
+            let workspace_root =
+                std::fs::canonicalize(workspace).map_err(|_| "workspace-unavailable")?;
+            if !resolved.starts_with(&workspace_root) {
+                return Err("input-out-of-scope");
+            }
+            if budget_files == 0 {
+                return Err("snapshot-too-large");
+            }
+            budget_files -= 1;
+            files.push(copy_handoff_input(
+                &source,
+                name,
+                &run_directory,
+                &mut budget_bytes,
+            )?);
+        }
+        Ok(())
+    });
+    if let Err(code) = copy_outcome {
+        let _ = std::fs::remove_dir_all(&run_directory);
+        return Err(code);
+    }
+    // Re-verify the source revision after copying: a replaced or removed
+    // source invalidates the whole snapshot.
+    if entry_revision(&root)? != request.revision
+        || crate::commands::skills::authoring_skill_directory(env, suite_id, &request.skill_id)
+            .map(|(resolved, _)| resolved != root)
+            .unwrap_or(true)
+    {
+        let _ = std::fs::remove_dir_all(&run_directory);
+        return Err("skill-changed");
+    }
+    let manifest = json!({
+        "format": "z-pet-skill-run-snapshot",
+        "version": 1,
+        "skillId": request.skill_id,
+        "revision": request.revision,
+        "entrypoint": request.entrypoint,
+        "files": files
+            .iter()
+            .map(|file| json!({"path": file.relative, "sha256": file.sha256, "bytes": file.bytes}))
+            .collect::<Vec<_>>(),
+    });
+    std::fs::write(
+        run_directory.join("run-manifest.json"),
+        serde_json::to_vec(&manifest).map_err(|_| "snapshot-unavailable")?,
+    )
+    .map_err(|_| "snapshot-unavailable")?;
+    let run_relative = run_directory
+        .strip_prefix(workspace)
+        .map_err(|_| "workspace-unavailable")?
+        .to_string_lossy()
+        .replace('\\', "/");
+    Ok(PreparedSnapshot {
+        run_relative,
+        entrypoint_relative: request.entrypoint.clone(),
+        files,
+        run_directory,
+    })
+}
+
+async fn capture(mut stream: impl tokio::io::AsyncRead + Unpin) -> (Vec<u8>, bool) {
+    let mut output = Vec::new();
+    let mut truncated = false;
+    let mut buffer = [0u8; 8192];
+    loop {
+        let count = match stream.read(&mut buffer).await {
+            Ok(0) | Err(_) => break,
+            Ok(n) => n,
+        };
+        let keep = count.min(CAPTURE_BYTES.saturating_sub(output.len()));
+        output.extend_from_slice(&buffer[..keep]);
+        truncated |= keep < count;
+    }
+    (output, truncated)
+}
+
+struct SupervisedOutcome {
+    exit_code: Option<i32>,
+    timed_out: bool,
+    stopped: bool,
+    content: String,
+    truncated: bool,
+}
+
+/// Supervises the runtime child exactly like the terminal tool: timeout,
+/// task liveness polling and bounded output capture. Killing the child kills
+/// its process group (macOS) or the supervised child (Windows); deliberate
+/// setsid/external-broker escapes are outside supervision, same as `bash`.
+async fn supervise(
+    mut child: tokio::process::Child,
+    live: impl Fn() -> bool,
+    timeout_secs: u64,
+) -> SupervisedOutcome {
+    let mut stdout = tokio::spawn(capture(child.stdout.take().expect("piped stdout")));
+    let mut stderr = tokio::spawn(capture(child.stderr.take().expect("piped stderr")));
+    let deadline = tokio::time::sleep(std::time::Duration::from_secs(
+        timeout_secs.clamp(1, MAX_TIMEOUT_SECS),
+    ));
+    tokio::pin!(deadline);
+    let mut policy_tick = tokio::time::interval(std::time::Duration::from_millis(100));
+    policy_tick.tick().await;
+    let mut timed_out = false;
+    let mut stopped = false;
+    let status = loop {
+        tokio::select! {
+            biased;
+            _ = &mut deadline => { timed_out = true; break None; }
+            _ = policy_tick.tick() => {
+                if !live() { stopped = true; break None; }
+            }
+            status = child.wait() => break status.ok(),
+        }
+    };
+    let _ = child.kill().await;
+    let _ = child.wait().await;
+    let (stdout_result, stderr_result) = tokio::join!(
+        tokio::time::timeout(std::time::Duration::from_secs(1), &mut stdout),
+        tokio::time::timeout(std::time::Duration::from_secs(1), &mut stderr),
+    );
+    let (stdout_bytes, stdout_truncated) = stdout_result
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or((Vec::new(), true));
+    let (stderr_bytes, stderr_truncated) = stderr_result
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or((Vec::new(), true));
+    let mut content = String::from_utf8_lossy(&stdout_bytes).into_owned();
+    if !stderr_bytes.is_empty() {
+        content.push_str("\n[stderr]\n");
+        content.push_str(&String::from_utf8_lossy(&stderr_bytes));
+    }
+    let captured = content.clone();
+    while content.len() > PREVIEW_BYTES
+        || serde_json::to_vec(&content).map_or(true, |v| v.len() > PREVIEW_BYTES + 16 * 1024)
+    {
+        let mut end = content.len().saturating_sub(1024);
+        while end > 0 && !content.is_char_boundary(end) {
+            end -= 1;
+        }
+        content.truncate(end);
+    }
+    SupervisedOutcome {
+        exit_code: status.and_then(|status| status.code()),
+        timed_out,
+        stopped,
+        truncated: stdout_truncated || stderr_truncated || content.len() != captured.len(),
+        content,
+    }
+}
+
+/// Spawns the runtime with a clean environment. The executable is always an
+/// app-managed absolute path; nothing is resolved through PATH, and provider
+/// credentials or loader hooks are never inherited.
+pub(super) fn spawn_runtime(
+    runtime: &str,
+    executable: &Path,
+    snapshot: &PreparedSnapshot,
+    request: &SkillRunRequest,
+    authoring: Option<&AuthoringRuntime>,
+) -> Result<tokio::process::Child, &'static str> {
+    use std::process::Stdio;
+    use tokio::process::Command;
+    let mut command = Command::new(executable);
+    command.env_clear();
+    if runtime == "python" {
+        // Isolated, deterministic interpreter: ignore PYTHON* variables, skip
+        // the user site, never write bytecode into the pinned snapshot, and
+        // force UTF-8 so Windows pipes carry Chinese output and paths. `-I` is
+        // deliberately absent: the script's own directory stays importable.
+        command.args(["-E", "-s", "-B", "-X", "utf8"]);
+        if let Some(authoring) = authoring {
+            command
+                .env("ZPET_AUTHORING_COMPONENT_ROOT", &authoring.root)
+                .env("ZPET_CANONICAL_VALIDATOR", &authoring.canonical_validator)
+                .env("ZPET_NODE", &authoring.node);
+        }
+    }
+    command.arg(snapshot.run_directory.join(&snapshot.entrypoint_relative));
+    for argument in &request.args {
+        command.arg(argument);
+    }
+    command
+        .current_dir(&snapshot.run_directory)
+        .kill_on_drop(true)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        command.process_group(0);
+        command
+            .env("PATH", "/usr/bin:/bin")
+            .env("LANG", "en_US.UTF-8")
+            .env("LC_ALL", "en_US.UTF-8")
+            .env("TMPDIR", &snapshot.run_directory);
+    }
+    #[cfg(windows)]
+    {
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        for name in ["SystemRoot", "WINDIR"] {
+            if let Some(value) = std::env::var_os(name) {
+                command.env(name, value);
+            }
+        }
+        command.env("TEMP", &snapshot.run_directory);
+        command.env("TMP", &snapshot.run_directory);
+    }
+    command.spawn().map_err(|_| "runtime-spawn-failed")
+}
+
+/// Resolves the executable for an effective runtime. Both runtimes are only
+/// ever app-managed components: Node through the Pi runtime validation, Python
+/// through the managed build manifest. Neither touches a system interpreter.
+pub(super) async fn runtime_executable(runtime: &str) -> Result<PathBuf, &'static str> {
+    match runtime {
+        "node" => crate::commands::ai::authoring_node_executable()
+            .await
+            .map_err(|_| "node-runtime-unavailable"),
+        "python" => crate::commands::python_runtime::executable(),
+        _ => Err("invalid-arguments"),
+    }
+}
+fn failure(code: &str) -> Value {
+    json!({ "ok": false, "code": code })
+}
+
+/// Full `skill_run` pipeline used by the host-executed command. A completed
+/// run reports `ok` with its real `exitCode`: a non-zero exit is script
+/// failure data for the model, not a broker failure; cancellation, timeout
+/// and broker errors stay two-key failures.
+pub(crate) async fn run(
+    env: &crate::commands::skills::SkillsEnv,
+    suite_id: Option<&str>,
+    workspace: &Path,
+    request: &SkillRunRequest,
+    live: impl Fn() -> bool,
+) -> Value {
+    let runtime = match effective_runtime(request) {
+        Ok(runtime) => runtime,
+        Err(code) => return failure(code),
+    };
+    let executable = match runtime_executable(runtime).await {
+        Ok(executable) => executable,
+        Err(code) => return failure(code),
+    };
+    let authoring = if runtime == "python" {
+        resolve_authoring_runtime().await
+    } else {
+        None
+    };
+    run_with_executable_and_authoring(
+        runtime,
+        &executable,
+        env,
+        suite_id,
+        workspace,
+        request,
+        authoring.as_ref(),
+        live,
+    )
+    .await
+}
+
+async fn resolve_authoring_runtime() -> Option<AuthoringRuntime> {
+    if crate::commands::authoring_component::fact().status != "ready" {
+        return None;
+    }
+    let root = crate::commands::authoring_component::root()?;
+    let canonical_validator = crate::commands::authoring_component::canonical_validator()?;
+    let node = crate::commands::ai::authoring_node_executable()
+        .await
+        .ok()?;
+    Some(AuthoringRuntime {
+        root,
+        canonical_validator,
+        node,
+    })
+}
+
+/// Execution pipeline with an already-resolved runtime executable, so tests
+/// can pin the binary without touching the global Pi resource state.
+pub(super) async fn run_with_executable(
+    runtime: &str,
+    executable: &Path,
+    env: &crate::commands::skills::SkillsEnv,
+    suite_id: Option<&str>,
+    workspace: &Path,
+    request: &SkillRunRequest,
+    live: impl Fn() -> bool,
+) -> Value {
+    run_with_executable_and_authoring(
+        runtime, executable, env, suite_id, workspace, request, None, live,
+    )
+    .await
+}
+
+pub(super) async fn run_with_executable_and_authoring(
+    runtime: &str,
+    executable: &Path,
+    env: &crate::commands::skills::SkillsEnv,
+    suite_id: Option<&str>,
+    workspace: &Path,
+    request: &SkillRunRequest,
+    authoring: Option<&AuthoringRuntime>,
+    live: impl Fn() -> bool,
+) -> Value {
+    let snapshot = match prepare_snapshot(env, suite_id, workspace, request) {
+        Ok(snapshot) => snapshot,
+        Err(code) => return failure(code),
+    };
+    let child = match spawn_runtime(runtime, executable, &snapshot, request, authoring) {
+        Ok(child) => child,
+        Err(code) => return failure(code),
+    };
+    let started = std::time::Instant::now();
+    let outcome = supervise(child, live, request.timeout_secs).await;
+    if outcome.stopped {
+        return failure("cancelled");
+    }
+    if outcome.timed_out {
+        return failure("command-timeout");
+    }
+    json!({
+        "ok": true,
+        "code": "ok",
+        "skillId": request.skill_id,
+        "revision": request.revision,
+        "runtime": runtime,
+        "entrypoint": request.entrypoint,
+        "runDirectory": snapshot.run_relative,
+        "exitCode": outcome.exit_code,
+        "durationMs": started.elapsed().as_millis() as u64,
+        "content": outcome.content,
+        "truncated": outcome.truncated,
+        "resourceCount": snapshot.files.len(),
+    })
+}

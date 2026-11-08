@@ -18,6 +18,7 @@ import { escapeHtml, formatDuration } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import { resolveActionEditorPickerItemAssetRef } from "./action-editor-picker";
 import { renderActionEditorTriggerField } from "./action-editor-trigger-field";
+import { renderActionEditorActionTemplateField } from "./action-editor-template-field";
 
 export interface ActionEditorMaterialPoolCatalogItem {
   id: string;
@@ -92,19 +93,20 @@ function renderActionEditorMaterialPoolItem({
   const label = escapeHtml(material.label ?? catalogItem?.title ?? material.assetRef.assetId);
   const previewSrc = catalogItem?.src ?? "";
   const coverActionAttributes = isCover ? " disabled aria-disabled=\"true\"" : "";
+  const thumbMarkup = previewSrc
+    ? `<button class="pet-action-editor-material-pool__thumb" type="button" title="${label}" aria-label="预览 ${label}" data-action-editor-material-preview-open="${escapeHtml(actionGroupId)}" data-action-editor-material-preview-src="${escapeHtml(previewSrc)}" data-action-editor-material-preview-label="${label}">
+					<img src="${escapeHtml(previewSrc)}" alt="${label}" />
+				</button>`
+    : `<div class="pet-action-editor-material-pool__thumb">
+					${renderActionEditorEmptyPreview({
+            slot: actionGroupId as PetVisualSlot,
+            label,
+          })}
+				</div>`;
 
   return `
 		<li class="pet-action-editor-material-pool__item" data-action-editor-material-item="${materialRefId}">
-			<div class="pet-action-editor-material-pool__thumb">
-				${
-          previewSrc
-            ? `<img src="${escapeHtml(previewSrc)}" alt="${label}" />`
-            : renderActionEditorEmptyPreview({
-                slot: actionGroupId as PetVisualSlot,
-                label,
-              })
-        }
-			</div>
+			${thumbMarkup}
 			<div class="pet-action-editor-material-pool__item-copy">
 				<strong>${label}</strong>
 				<span>${isCover ? "封面素材" : material.enabled ? "运行时启用" : "已停用"}</span>
@@ -204,10 +206,6 @@ export function renderActionEditorMaterialPoolPage({
 					<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">播放类型由当前动作模板决定，不在这里单独修改。</span>
 				</label>
 			`.trim();
-  const idleDefaultOption = summary.usesSystemDefault
-    ? '<option value="" selected>默认待机</option>'
-    : "";
-
   const advancedInspectorMarkup = showAdvancedInspector
     ? `
 				<aside class="pet-action-editor-detail-page__inspector" data-action-editor-detail-inspector="${actionGroupId}">
@@ -219,22 +217,15 @@ export function renderActionEditorMaterialPoolPage({
 						<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
 						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">修改后会同步更新该动作组的停留时长。</span>
 					</label>
-					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}-trigger">
 						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
 							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
 						</div>
-						<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
-							${
-                summary.availableAppliedActions.length === 0
-                  ? `<option value="" selected>该动作组尚未注册模板</option>`
-                  : `${idleDefaultOption}${summary.availableAppliedActions
-                      .map(
-                        (action) =>
-                          `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
-                      )
-                      .join("")}`
-              }
-						</select>
+						${renderActionEditorActionTemplateField({
+              actionGroupId: actionGroup.id,
+              summary,
+              disabled: selectDisabled,
+            })}
 						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">${actionFieldHint}</span>
 					</label>
 					${renderActionEditorTriggerField({ actionGroup, triggerBindings })}
@@ -293,6 +284,14 @@ export function renderActionEditorMaterialPoolPage({
 					</section>
 				</div>
 				${advancedInspectorMarkup}
+			</div>
+			<div class="pet-action-editor-material-pool__preview" data-action-editor-material-preview hidden role="dialog" aria-label="素材预览">
+				<button class="pet-action-editor-material-pool__preview-backdrop" type="button" aria-label="关闭预览" data-action-editor-material-preview-close></button>
+				<figure class="pet-action-editor-material-pool__preview-dialog">
+					<button class="pet-ui-icon-button pet-action-editor-material-pool__preview-close" type="button" aria-label="关闭预览" title="关闭预览" data-action-editor-material-preview-close data-action-editor-material-preview-dismiss>×</button>
+					<img data-action-editor-material-preview-image alt="" />
+					<figcaption data-action-editor-material-preview-label></figcaption>
+				</figure>
 			</div>
 		</div>
 	`.trim();

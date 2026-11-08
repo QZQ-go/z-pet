@@ -14,7 +14,7 @@ export function createSystemBackedPetSuiteManifest(metadata: PetSuitePackageMeta
   });
   return {
     format: 'zpet',
-    version: 2,
+    version: 3,
     metadata: { ...metadata },
     suite: {
       name: metadata.name,

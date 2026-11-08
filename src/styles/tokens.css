@@ -41,17 +41,17 @@
 
 :root,
 :root[data-pet-theme="light"] {
-  /* 基础色卡（light 默认，保持既有灰白青绿） */
-  --pet-ui-bg: #f6f6f3;
-  --pet-ui-sidebar-bg: #fbfbf8;
+  /* 基础色卡（light 默认，冷调灰白 + 青绿） */
+  --pet-ui-bg: #f5f6f7;
+  --pet-ui-sidebar-bg: #fafbfb;
   --pet-ui-surface: #ffffff;
-  --pet-ui-surface-strong: #eeeee9;
-  --pet-ui-surface-soft: #f0f0ec;
-  --pet-ui-border: rgba(36, 36, 33, 0.09);
-  --pet-ui-border-strong: rgba(36, 36, 33, 0.16);
-  --pet-ui-text: #242421;
-  --pet-ui-text-muted: rgba(36, 36, 33, 0.66);
-  --pet-ui-text-subtle: rgba(36, 36, 33, 0.46);
+  --pet-ui-surface-strong: #eceef0;
+  --pet-ui-surface-soft: #f1f2f3;
+  --pet-ui-border: rgba(35, 38, 42, 0.09);
+  --pet-ui-border-strong: rgba(35, 38, 42, 0.16);
+  --pet-ui-text: #24262a;
+  --pet-ui-text-muted: rgba(36, 38, 42, 0.66);
+  --pet-ui-text-subtle: rgba(36, 38, 42, 0.46);
   /* Keep white primary-action text at WCAG AA contrast in the light theme. */
   --pet-ui-accent: #177d73;
   --pet-ui-accent-hover: #126f66;
@@ -67,6 +67,9 @@
   --pet-ui-surface-raised: var(--pet-ui-surface);
   --pet-ui-surface-hover: var(--pet-ui-surface-strong);
   --pet-ui-surface-inset: var(--pet-ui-surface-soft);
+  /* 素材舞台：角色图片预览 / 缩略图 / 画布节点的统一底色，默认即主题 surface
+     （浅色纯白；深色比页面与卡内嵌套面提亮半级），页面不再各自决定。 */
+  --pet-ui-surface-media-stage: var(--pet-ui-surface);
   /* 代码内容采用固定深色表面，两主题保持可读对比。 */
   --pet-ui-code-surface: #1d1d1f;
   --pet-ui-code-text: #ffffff;
@@ -116,8 +119,8 @@
   --pet-ui-focus-quiet-bg: color-mix(in srgb, var(--pet-ui-text) 8%, transparent);
   --pet-ui-focus-quiet-ring: 0 0 0 1px color-mix(in srgb, var(--pet-ui-text) 12%, transparent);
 
-  /* 语义 field：填充输入域底色（light 下向白提亮；dark 需整值替换） */
-  --pet-ui-field-bg: color-mix(in srgb, var(--pet-ui-surface-soft) 72%, white 28%);
+  /* 语义 field：输入域底色。light 与 surface 同白，由 hairline 边框承担边界；dark 保持比 surface 略深的内陷 */
+  --pet-ui-field-bg: var(--pet-ui-surface);
 
   /* 语义 state */
   --pet-ui-disabled-opacity: 0.42;
@@ -130,6 +133,8 @@
   --pet-ui-shadow-secondary-window: 0 24px 70px rgba(0, 0, 0, 0.24);
   --pet-ui-shadow-toast: 0 18px 36px rgba(15, 23, 42, 0.12);
   --pet-ui-shadow-tooltip: 0 2px 8px rgba(0, 0, 0, 0.06);
+  /* 透明工具窗悬浮卡片阴影：收敛双层，向外延伸 ≤18px，须小于卡片到窗口边缘的透明边距 */
+  --pet-ui-shadow-floating: 0 1px 3px rgba(0, 0, 0, 0.06), 0 6px 12px rgba(0, 0, 0, 0.08);
 }
 
 :root[data-pet-theme="dark"] {
@@ -157,6 +162,7 @@
   --pet-ui-surface-raised: var(--pet-ui-surface);
   --pet-ui-surface-hover: var(--pet-ui-surface-strong);
   --pet-ui-surface-inset: var(--pet-ui-surface-soft);
+  --pet-ui-surface-media-stage: var(--pet-ui-surface);
   /* 代码内容采用固定深色表面，两主题保持可读对比。 */
   --pet-ui-code-surface: #1d1d1f;
   --pet-ui-code-text: #ffffff;
@@ -207,4 +213,5 @@
   --pet-ui-shadow-secondary-window: 0 24px 70px rgba(0, 0, 0, 0.48);
   --pet-ui-shadow-toast: 0 18px 36px rgba(0, 0, 0, 0.32);
   --pet-ui-shadow-tooltip: 0 2px 8px rgba(0, 0, 0, 0.24);
+  --pet-ui-shadow-floating: 0 1px 3px rgba(0, 0, 0, 0.24), 0 6px 12px rgba(0, 0, 0, 0.28);
 }

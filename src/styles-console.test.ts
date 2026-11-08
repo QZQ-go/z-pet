@@ -3,6 +3,7 @@ import {
 	styles,
 	uiPrimitiveAdaptersStyles,
 	consoleSuiteStyles,
+	consoleTraitsStyles,
 	consoleAiSettingsStyles,
 	consoleResponsiveStyles,
 	consoleAssistantSkillsStyles,
@@ -16,10 +17,10 @@ import {
 } from './styles-contract-test-helper';
 
 describe('console styles contract', () => {
-	it('keeps action template list items keyboard-visible and quiet under reduced motion', () => {
+	it('keeps action template cards keyboard-visible and quiet under reduced motion', () => {
 		expectRuleContains('.console-action-templates__item:focus-visible', [
 			/outline:\s*var\(--pet-ui-focus-outline\);/,
-			/outline-offset:\s*2px;/,
+			/outline-offset:\s*-2px;/,
 			/box-shadow:\s*var\(--pet-ui-focus-quiet-ring\);/,
 		]);
 		expect(styles).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.console-action-templates__item\s*\{[\s\S]*?transition-duration:\s*0\.001ms\s*!important;/);
@@ -32,6 +33,15 @@ describe('console styles contract', () => {
 			/flex:\s*0\s+0\s+30px;/,
 		]);
 		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-model-tool--danger');
+	});
+
+	// 2026-10-24 缺陷修复：AI 侧三个选择菜单都要有上翻规则，否则 fitSelectMenuWithinContainer
+	// 只限高、不上翻，短窗口下末项会落在视口外。
+	it('provides upward popup rules for the ai select menus that wire the shared fit', () => {
+		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-config-form-select-menu.is-opening-up .pet-ui-select-menu__list,\n.pet-ai-config-model-select-menu.is-opening-up .pet-ui-select-menu__list,\n.pet-ai-model-filter-menu.is-opening-up .pet-ui-select-menu__list', [
+			/top:\s*auto;/,
+			/bottom:\s*calc\(100%\s*\+\s*4px\);/,
+		]);
 	});
 
 	it('leaves header text action colors and states to shared buttons', () => {
@@ -166,8 +176,10 @@ describe('console styles contract', () => {
 		expectNoRule('.pet-console-suite-hero');
 		expectNoRule('.pet-console-suite-hero__actions');
 	});
-	it('stacks the traits preview and inspector before compact console fallback', () => {
-		expect(styles).toMatch(/@media\s*\(max-width:\s*980px\)\s*{[\s\S]*?\.pet-console-traits-detail\s*{[\s\S]*?grid-template-columns:\s*1fr;/);
+	it('keeps the traits panel single-column with the preview stage retired', () => {
+		// ZP-2026-0140：属性页只留 inspector，两栏 grid 与常驻预览舞台退役。
+		expectNoRule('.pet-console-traits-detail');
+		expectNoRule('.pet-console-traits-preview');
 		expect(styles).not.toMatch(/\.pet-console-traits-inspector\s*\{[^}]*border-left:/);
 	});
 
@@ -293,6 +305,9 @@ describe('console styles contract', () => {
       /transition:[\s\S]*opacity\s+140ms\s+ease,/,
     ]);
     expectRuleContains('.pet-console-floating-action:hover,\n.pet-console-floating-action:focus-visible,\n.pet-console-floating-action:focus-within', [
+      /background:\s*color-mix\(in srgb, var\(--pet-ui-surface\) 92%, transparent\);/,
+      /color:\s*var\(--pet-ui-accent-hover\);/,
+      /box-shadow:[\s\S]*0 0 16px color-mix\(in srgb, var\(--pet-ui-accent\) 26%, transparent\);/,
       /opacity:\s*1;/,
     ]);
 		expect(styles).not.toMatch(/\.pet-console-shell--overview\s*\{/);
@@ -321,34 +336,39 @@ describe('console styles contract', () => {
 		expectNoRule('.pet-action-editor-action-card__rule-summary');
   });
 
-	it('groups the traits inspector into advanced-style blocks with aligned form controls', () => {
+	it('covers the scroll gap above the sticky AI page header', () => {
+		// sticky 页头只盖住自身盒子，滚动容器顶部还有 12–40px padding；不补一层同色遮罩时，
+		// 滚动中的卡片会露到页头上方并被页头横切（2026-10-22 实机评审确认）。
+		expectRuleContainsFrom(consoleAiSettingsStyles, '[data-console-workspace="ai"] > .pet-console-workspace__header', [
+			/position:\s*sticky;/,
+			/top:\s*0;/,
+			/background:\s*var\(--pet-ui-bg\);/,
+		]);
+		expectRuleContainsFrom(consoleAiSettingsStyles, '[data-console-workspace="ai"] > .pet-console-workspace__header::before', [
+			/content:\s*"";/,
+			/position:\s*absolute;/,
+			/bottom:\s*100%;/,
+			/background:\s*var\(--pet-ui-bg\);/,
+		]);
+		// 滚动后页头补底边与渐隐，把滑过页头的卡片行读成“压到页头下面”，
+		// 而不是与页头的「添加模型」叠成重复按钮。
+		expectRuleContainsFrom(consoleAiSettingsStyles, '[data-console-main-scroll][data-console-main-scrolled="true"] > [data-console-workspace="ai"] > .pet-console-workspace__header', [
+			/box-shadow:\s*0\s+1px\s+0\s+var\(--pet-ui-border\);/,
+		]);
+		expectRuleContainsFrom(consoleAiSettingsStyles, '[data-console-main-scroll][data-console-main-scrolled="true"] > [data-console-workspace="ai"] > .pet-console-workspace__header::after', [
+			/content:\s*"";/,
+			/top:\s*calc\(100%\s*\+\s*1px\);/,
+			/background:\s*linear-gradient\(var\(--pet-ui-bg\),\s*transparent\);/,
+			/pointer-events:\s*none;/,
+		]);
+	});
+
+	it('groups the traits inspector into field-level inline editors with aligned form controls', () => {
 		expectNoRule('.pet-console-traits-object');
 		expectNoRule('.pet-console-traits-status p');
-		expectRuleContains('.pet-console-traits-detail', [
-			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(320px,\s*0\.92fr\)\s+minmax\(380px,\s*1\.08fr\);/,
-			/gap:\s*16px;/,
-			/align-items:\s*start;/,
-		]);
-		expectRuleContains('.pet-console-traits-preview', [
-			/display:\s*grid;/,
-			/gap:\s*8px;/,
-			/justify-items:\s*center;/,
-			/align-content:\s*start;/,
-			/min-height:\s*0;/,
-			/border:\s*0;/,
-			/background:\s*transparent;/,
-			/box-shadow:\s*none;/,
-			/--pet-console-stage-frame-width:\s*min\(100%,\s*560px,\s*calc\(\(100vh\s*-\s*220px\)\s*\*\s*7\s*\/\s*8\)\);/,
-			/--pet-console-stage-frame-max-height:\s*min\(640px,\s*calc\(100vh\s*-\s*220px\)\);/,
-		]);
-		expectRuleContains('.pet-console-traits-preview__header', [
-			/width:\s*var\(--pet-console-stage-frame-width\);/,
-		]);
-		expectRuleContains('.pet-console-traits-preview__pet', [
-			/display:\s*grid;/,
-			/place-items:\s*center;/,
-		]);
+		// ZP-2026-0140：预览舞台与其两栏结构退役，属性页只保留 inspector 分组。
+		expectNoRule('.pet-console-traits-detail');
+		expectNoRule('.pet-console-traits-preview');
 		expectNoRule('.pet-console-traits-summary');
 		expectNoRule('.pet-console-traits-summary__headline');
 		expectNoRule('.pet-console-traits-status');
@@ -371,13 +391,14 @@ describe('console styles contract', () => {
 		expectNoRule('.pet-console-traits-inspector__copy');
 		expectNoRule('.pet-console-traits-read__meta');
 		expectNoRule('.pet-console-traits-actions__label');
-		expectRuleContains('.pet-console-traits-read,\n.pet-console-traits-form', [
+		expectRuleContains('.pet-console-traits-fields', [
 			/display:\s*grid;/,
-			/grid-area:\s*1\s+\/\s+1;/,
 			/gap:\s*16px;/,
 			/align-content:\s*start;/,
+			/min-width:\s*0;/,
 			/min-height:\s*0;/,
 		]);
+		expect(styles).not.toMatch(/\.pet-console-traits-read\s*,\s*\.pet-console-traits-form\s*\{/);
 		expectRuleContains('.pet-console-traits-group', [
 			/display:\s*grid;/,
 			/gap:\s*8px;/,
@@ -422,6 +443,33 @@ describe('console styles contract', () => {
 		expectRuleContains('.pet-console-traits-read__row--avatar,\n.pet-console-traits-read__row--name,\n.pet-console-traits-name-field,\n.pet-console-traits-avatar-field', [
 			/align-items:\s*center;/,
 		]);
+		expectRuleContains('.pet-console-traits-field__read', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
+			/min-width:\s*0;/,
+			/border:\s*0;/,
+			/background:\s*transparent;/,
+			/color:\s*inherit;/,
+			/font:\s*inherit;/,
+			/text-align:\s*left;/,
+		]);
+		expectRuleContains('.pet-console-traits-field__read:hover', [
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface-soft\)/,
+		]);
+		expectRuleContains('.pet-console-traits-field__read:focus-visible', [
+			/outline:\s*var\(--pet-ui-focus-outline\);/,
+		]);
+		expectRuleContains('.pet-console-traits-field__edit-hint', [
+			/color:\s*var\(--pet-ui-text-muted\);/,
+			/opacity:\s*0;/,
+		]);
+		expectRuleContains('.pet-console-traits-field__read:hover .pet-console-traits-field__edit-hint,\n.pet-console-traits-field__read:focus-visible .pet-console-traits-field__edit-hint', [
+			/opacity:\s*1;/,
+		]);
+		expectRuleContains('.pet-console-traits-field__editor', [
+			/display:\s*grid;/,
+			/min-width:\s*0;/,
+		]);
 		expectRuleContains('.pet-console-traits-read__value', [
 			/white-space:\s*pre-wrap;/,
 		]);
@@ -429,29 +477,27 @@ describe('console styles contract', () => {
 			/color:\s*var\(--pet-ui-text\);/,
 			/font-weight:\s*500;/,
 		]);
-		expectRuleContains('.pet-console-traits-avatar-value', [
-			/display:\s*flex;/,
-			/align-items:\s*center;/,
-			/min-width:\s*0;/,
+		expectRuleContains('.pet-console-traits-read__value--empty', [
+			/color:\s*var\(--pet-ui-accent\);/,
 		]);
+		expectNoRule('.pet-console-traits-avatar-value');
+		// 读态行高跟随内容：各字段只保留宽松行数上限兜底，不再预设最小高度。
 		expectRuleContains('.pet-console-traits-read__row--identity', [
-			/--pet-console-traits-row-clamp:\s*2;/,
-			/--pet-console-traits-row-min-height:\s*calc\(10px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*2\);/,
+			/--pet-console-traits-row-clamp:\s*4;/,
 		]);
 		expectRuleContains('.pet-console-traits-read__row--soul', [
-			/--pet-console-traits-row-clamp:\s*4;/,
-			/--pet-console-traits-row-min-height:\s*calc\(10px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*4\);/,
+			/--pet-console-traits-row-clamp:\s*8;/,
 		]);
 		expectRuleContains('.pet-console-traits-read__row--memory', [
-			/--pet-console-traits-row-clamp:\s*3;/,
-			/--pet-console-traits-row-min-height:\s*calc\(10px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*3\);/,
+			/--pet-console-traits-row-clamp:\s*6;/,
 		]);
+		expect(styles).not.toMatch(/--pet-console-traits-row-min-height:\s*calc/);
 		expect(styles).not.toMatch(/\.pet-console-traits-read__row--(?:soul|memory)\s*\{[^}]*flex:/);
 		expectRuleContains('.pet-console-traits-read__row--block .pet-console-traits-read__value', [
 			/overflow:\s*hidden;/,
 			/display:\s*-webkit-box;/,
 			/-webkit-box-orient:\s*vertical;/,
-			/-webkit-line-clamp:\s*var\(--pet-console-traits-row-clamp,\s*3\);/,
+			/-webkit-line-clamp:\s*var\(--pet-console-traits-row-clamp,\s*4\);/,
 			/white-space:\s*normal;/,
 		]);
 		expectNoRule('.pet-console-traits-read__value--clamped::after');
@@ -460,18 +506,10 @@ describe('console styles contract', () => {
 			/white-space:\s*nowrap;/,
 		]);
 		expect(styles).not.toMatch(/\.pet-console-traits-read__row:not\(\.pet-console-traits-read__row--block\)\s+\.pet-console-traits-read__value\s*\{[^}]*text-align:\s*right;/);
-		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-form,\n.pet-console-traits-inspector[data-traits-mode="edit"] .pet-console-traits-read', [
+		expectRuleContains('.pet-console-traits-panel [data-traits-field-read][hidden],\n.pet-console-traits-panel [data-traits-field-editor][hidden]', [
 			/display:\s*none;/,
-			/opacity:\s*0;/,
-			/pointer-events:\s*none;/,
-			/visibility:\s*hidden;/,
 		]);
-		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-read,\n.pet-console-traits-inspector[data-traits-mode="edit"] .pet-console-traits-form', [
-			/display:\s*grid;/,
-			/opacity:\s*1;/,
-			/pointer-events:\s*auto;/,
-			/visibility:\s*visible;/,
-		]);
+		expect(styles).not.toMatch(/\.pet-console-traits-inspector\[data-traits-mode="(?:read|edit)"\]/);
 		expectRuleContains('.pet-console-field--inline', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(96px,\s*0\.24fr\)\s+minmax\(0,\s*1fr\);/,
@@ -484,17 +522,7 @@ describe('console styles contract', () => {
 		expectRuleContains('.pet-console-field--inline + .pet-console-field--inline', [
 			/border-top:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 		]);
-		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls],\n[data-traits-copy-persona][aria-hidden="true"]', [
-			/opacity:\s*0;/,
-			/pointer-events:\s*none;/,
-			/visibility:\s*hidden;/,
-		]);
-		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls]', [
-			/width:\s*0;/,
-			/max-width:\s*0;/,
-			/max-height:\s*0;/,
-			/overflow:\s*hidden;/,
-		]);
+		expectNoRule('.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls]');
 		expectRuleContains('.pet-console-traits-name-input', [
 			/border-color:\s*transparent;/,
 			/border-radius:\s*8px;/,
@@ -512,11 +540,34 @@ describe('console styles contract', () => {
 			/align-items:\s*center;/,
 			/gap:\s*10px;/,
 		]);
-		expectRuleContains('.pet-console-traits-avatar-editor__controls', [
+		// 头像本身是可点击编辑入口：预览框就是按钮，hover / focus 时叠「编辑」遮罩。
+		expectRuleContains('.pet-console-traits-avatar-editor__preview-frame', [
+			/display:\s*grid;/,
+			/padding:\s*0;/,
+			/border:\s*0;/,
+			/background:\s*transparent;/,
+			/cursor:\s*pointer;/,
+		]);
+		expectRuleContains('.pet-console-traits-avatar-editor__edit-hint', [
+			/grid-area:\s*1\s*\/\s*1;/,
+			/opacity:\s*0;/,
+			/pointer-events:\s*none;/,
+		]);
+		expectRuleContains('.pet-console-traits-avatar-editor__preview-frame:hover .pet-console-traits-avatar-editor__edit-hint,\n.pet-console-traits-avatar-editor__preview-frame:focus-visible .pet-console-traits-avatar-editor__edit-hint', [
+			/opacity:\s*1;/,
+		]);
+		expectRuleContains('.pet-console-traits-save-status', [
 			/display:\s*flex;/,
-			/align-items:\s*center;/,
-			/justify-content:\s*flex-start;/,
-			/flex-wrap:\s*wrap;/,
+			/color:\s*var\(--pet-ui-text-muted\);/,
+		]);
+		expectRuleContains('.pet-console-traits-save-status:empty', [
+			/display:\s*none;/,
+		]);
+		expectRuleContains('.pet-console-traits-save-status[data-state="saved"]', [
+			/color:\s*var\(--pet-ui-accent\);/,
+		]);
+		expectRuleContains('.pet-console-traits-save-status[data-state="invalid"],\n.pet-console-traits-save-status[data-state="error"]', [
+			/color:\s*var\(--pet-ui-danger\);/,
 		]);
 		expectRuleContains('.pet-console-workspace-actions', [
 			/display:\s*flex;/,
@@ -531,28 +582,28 @@ describe('console styles contract', () => {
 			/--pet-ui-button-radius:/,
 			/--pet-ui-button-font-size:/,
 		]);
-		expectRuleContains('.pet-console-traits-actions__controls', [
-			/display:\s*flex;/,
-			/align-items:\s*center;/,
-			/justify-content:\s*flex-end;/,
-			/gap:\s*8px;/,
-		]);
+		expectNoRule('.pet-console-traits-actions__controls');
 		expectNoRule('.pet-console-traits-actions .pet-console-button');
 		expectNoRule('.pet-console-traits-actions [data-traits-mode-action="done"]');
-		expectRuleContains('.pet-console-traits-avatar-editor__controls .pet-console-button', [
-			/--pet-ui-button-min-height:\s*30px;/,
-			/--pet-ui-button-padding:\s*4px\s+10px;/,
-			/--pet-ui-button-radius:\s*8px;/,
-			/--pet-ui-button-font-size:\s*13px;/,
-			/box-sizing:\s*border-box;/,
+		// 「清除头像」收进裁剪对话框 footer 左侧，以危险色弱按钮呈现。
+		expectRuleContains('.pet-console-avatar-crop-clear', [
+			/margin-right:\s*auto;/,
+			/color:\s*var\(--pet-ui-danger\);/,
 		]);
 		expectRuleContains('.pet-console-traits-avatar-editor__status:empty', [
 			/display:\s*none;/,
 		]);
+		expectRuleContains('.pet-console-traits-form .pet-console-field__hint', [
+			/display:\s*none;/,
+		]);
+		expectRuleContains('.pet-console-traits-form [data-traits-editing="true"] .pet-console-field__hint', [
+			/display:\s*block;/,
+		]);
 		// ZP-2026-0097.5 批次 B：traits textarea 外壳 / hover / focus / placeholder 由共享
-		// pet-ui-textarea--quiet 提供，页面只保留领域几何（min-height / padding / 紧凑密度）与 resize。
+		// pet-ui-textarea--quiet 提供，页面只保留领域几何（min/max height、padding、紧凑密度）与 resize。
 		expectRuleContains('.pet-console-traits-form .pet-console-textarea', [
-			/min-height:\s*var\(--pet-console-traits-editor-min-height,\s*66px\);/,
+			/min-height:\s*40px;/,
+			/max-height:\s*240px;/,
 			/padding:\s*8px\s*10px;/,
 			/--pet-ui-control-radius:\s*8px;/,
 			/--pet-ui-control-font-size:\s*13px;/,
@@ -570,30 +621,33 @@ describe('console styles contract', () => {
 		expectNoRule('.pet-console-traits-form .pet-console-textarea:hover');
 		expectNoRule('.pet-console-traits-form .pet-console-textarea:focus-visible');
 		expectNoRule('.pet-console-traits-form .pet-console-textarea::placeholder');
-		expectRuleContains('.pet-console-traits-field--identity', [
-			/--pet-console-traits-row-min-height:\s*calc\(10px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*2\);/,
-		]);
-		expectRuleContains('.pet-console-traits-field--soul', [
-			/--pet-console-traits-row-min-height:\s*calc\(10px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*4\);/,
-		]);
-		expectRuleContains('.pet-console-traits-field--memory', [
-			/--pet-console-traits-row-min-height:\s*calc\(10px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*3\);/,
-		]);
+		expectNoRule('.pet-console-traits-field--identity');
+		expectNoRule('.pet-console-traits-field--soul');
+		expectNoRule('.pet-console-traits-field--memory');
+		expectNoRule('.pet-console-traits-field--tone');
 		expectNoRule('.pet-console-traits-form .pet-console-field--textarea:nth-of-type(2)');
-		expectRuleContains('.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--compact', [
-			/--pet-console-traits-editor-min-height:\s*66px;/,
-		]);
-		expectRuleContains('.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--large', [
-			/--pet-console-traits-editor-min-height:\s*98px;/,
-		]);
-		// ZP-2026-0097.5 批次 B：旧 pet-console-textarea--* 兼容 class 全仓退役，
-		// renderer 改用 traits 域尺寸 class + 共享 quiet 变体（traits-panel 测试锁定 DOM）。
+		expectNoRule('.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--compact');
+		expectNoRule('.pet-console-traits-form .pet-console-textarea.pet-console-traits-textarea--large');
+		expect(styles).not.toMatch(/pet-console-traits-textarea--/);
+		// ZP-2026-0097.5 批次 B：旧 pet-console-textarea--* 兼容 class 全仓退役；
+		// 编辑器最小高度统一为一行，实际高度由内容驱动（traits-panel 测试锁定 DOM）。
 		expect(styles).not.toMatch(/pet-console-textarea--compact/);
 		expect(styles).not.toMatch(/pet-console-textarea--large/);
 		// ZP-2026-0097.5 第二批：pet-console-suite-panel 已无 renderer，配套
 		// textarea 尺寸规则随之删除。
 		expect(consoleSuiteStyles).not.toMatch(/pet-console-suite-panel/);
 		expect(styles).not.toMatch(/\.pet-console-traits-form\s+\.pet-console-field--textarea:nth-of-type\([123]\)\s*\{/);
+		// ZP-2026-0157：示例台词不再折叠，traits 域不得再引用 disclosure 几何。
+		expect(consoleTraitsStyles).not.toMatch(/pet-ui-disclosure/);
+		expectRuleContains(
+			'.pet-console-traits-examples__read,\n.pet-console-traits-examples__editor',
+			[/display:\s*grid;/, /gap:\s*8px;/, /min-width:\s*0;/],
+		);
+		expectRuleContains('.pet-console-traits-examples__add-empty', [
+			/justify-self:\s*start;/,
+		]);
+		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*\{[\s\S]*?\.pet-console-field--inline\s*\{[^}]*grid-template-columns:\s*1fr;/);
+		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*\{[\s\S]*?\.pet-console-traits-read__row\s*\{[^}]*grid-template-columns:\s*1fr;/);
 		expectRuleContains('.pet-ui-text-input,\n.pet-ui-textarea,\n.pet-ui-select', [
 			/box-sizing:\s*border-box;/,
 			/width:\s*100%;/,
@@ -763,74 +817,35 @@ describe('console styles contract', () => {
     expect(styles).not.toMatch(/\.pet-console-sidebar__highlight\s*\{/);
   });
 
-	it('keeps the divider calibration surface available from the traits preview menu', () => {
-    expectRuleContains('.pet-console-traits-preview__menu-trigger[hidden]', [
-      /display:\s*none;/,
-    ]);
-    expectRuleContains('.pet-console-traits-preview__menu', [
-      /position:\s*absolute;/,
-      /min-width:\s*148px;/,
-      /padding:\s*5px;/,
-      /border-radius:\s*8px;/,
-    ]);
-    // 外壳（border / 背景 / 阴影 / 毛玻璃）由共享 .pet-ui-menu 提供，页面层只保留定位与密度。
-    expectRuleOmitsFrom(styles, '.pet-console-traits-preview__menu', [
-      /\bborder:/,
-      /\bbackground:/,
-      /\bbox-shadow:/,
-      /\bbackdrop-filter:/,
-    ]);
+	it('keeps the divider calibration surface in a compact secondary window', () => {
+    // ZP-2026-0140：入口在高级页设置行，参照区落在共享二级窗口里。
     expectRuleContains('.pet-console-divider-editor', [
+      /display:\s*grid;/,
+      /justify-items:\s*center;/,
+      /gap:\s*12px;/,
+    ]);
+    expectRuleContains('.pet-console-divider-window', [
+      /--pet-ui-secondary-window-width:\s*min\(440px,\s*100%\);/,
+    ]);
+    expectRuleContains('.pet-console-divider-preview', [
+      /position:\s*relative;/,
+      /width:\s*min\(100%,\s*224px,\s*calc\(40vh\s*\*\s*7\s*\/\s*8\)\);/,
+      /aspect-ratio:\s*7\s*\/\s*8;/,
+      /overflow:\s*hidden;/,
+      /border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+      /background:\s*var\(--pet-ui-surface-media-stage\);/,
+    ]);
+    // 参照盒不带 border / padding：拖拽换算与 --divider-percent 共用同一参照。
+    expectRuleContains('.pet-console-divider-preview__frame', [
       /position:\s*absolute;/,
       /inset:\s*0;/,
-      /display:\s*block;/,
-      /border-radius:\s*8px;/,
-      /pointer-events:\s*none;/,
-    ]);
-    expectRuleContains('.pet-console-divider-editor[hidden]', [
-      /display:\s*none;/,
-    ]);
-    expectRuleContains('.pet-console-divider-editor__toolbar', [
-      /position:\s*absolute;/,
-      /right:\s*12px;/,
-      /bottom:\s*12px;/,
-      /display:\s*flex;/,
-      /pointer-events:\s*auto;/,
-    ]);
-    expectRuleContains('.pet-console-divider-editor .pet-console-divider-preview', [
-      /position:\s*absolute;/,
-      /inset:\s*0;/,
-      /display:\s*block;/,
+      /overflow:\s*hidden;/,
       /isolation:\s*isolate;/,
-      /pointer-events:\s*none;/,
     ]);
-    expectRuleContains('.pet-console-divider-editor__toolbar .pet-console-divider-preview__help', [
-      /position:\s*static;/,
-      /width:\s*28px;/,
-      /height:\s*28px;/,
-    ]);
-    expectRuleContains('.pet-console-divider-preview__help', [
+    expectRuleContains('.pet-console-divider-preview__image', [
       /position:\s*absolute;/,
-      /top:\s*12px;/,
-      /right:\s*12px;/,
-      /display:\s*inline-grid;/,
-      /place-items:\s*center;/,
-      /cursor:\s*help;/,
-    ]);
-    expectRuleContains('.pet-console-divider-preview__help svg', [
-      /display:\s*block;/,
-    ]);
-    expectRuleContains('.pet-console-divider-preview__tooltip', [
-      /position:\s*absolute;/,
-      /top:\s*42px;/,
-      /right:\s*12px;/,
-      /border-radius:\s*8px;/,
-      /opacity:\s*0;/,
-      /pointer-events:\s*none;/,
-    ]);
-    expectRuleContains(/\.pet-console-divider-preview__help:hover\s\+\s\.pet-console-divider-preview__tooltip,[\s\S]*?\.pet-console-divider-preview__help:focus-visible\s\+\s\.pet-console-divider-preview__tooltip/, [
-      /opacity:\s*1;/,
-      /transform:\s*translateY\(0\);/,
+      /object-fit:\s*contain;/,
+      /object-position:\s*center\s+bottom;/,
     ]);
     expectRuleContains('.pet-console-divider-preview__line', [
       /top:\s*calc\(var\(--divider-percent\)\s*\*\s*1%\);/,
@@ -848,9 +863,20 @@ describe('console styles contract', () => {
     expectRuleContains('.pet-console-divider-preview__copy', [
       /border-radius:\s*var\(--pet-ui-radius-pill\);/,
       /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s+90%,\s*transparent\);/,
+      /box-shadow:\s*var\(--pet-ui-shadow-floating\);/,
       /font-size:\s*11px;/,
-      /text-transform:\s*uppercase;/,
     ]);
+    expectRuleContains('.pet-console-divider-preview__hint', [
+      /max-width:\s*300px;/,
+      /color:\s*var\(--pet-ui-text-subtle\);/,
+      /text-align:\s*center;/,
+    ]);
+    // 旧形态退役：属性页舞台覆盖层、⋯ 菜单定位与悬浮帮助提示。
+    expectNoRule('.pet-console-divider-grid');
+    expectNoRule('.pet-console-divider-editor__toolbar');
+    expectNoRule('.pet-console-divider-preview__help');
+    expectNoRule('.pet-console-divider-preview__tooltip');
+    expectNoRule('.pet-console-divider-editor .pet-console-divider-preview');
     expectNoRule('.pet-console-divider-readout');
   });
 

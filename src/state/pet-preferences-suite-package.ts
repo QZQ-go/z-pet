@@ -40,7 +40,7 @@ function createSuitePackageForExport(suite: PetSuite): PetSuitePackage {
 
   return {
     format: 'zpet',
-    version: 2,
+    version: 3,
     metadata: sanitizePackageMetadata(suite.packageMetadata) ?? {
       id: createPackageMetadataId(packageName),
       name: packageName,
@@ -64,7 +64,7 @@ export function importPetSuitePackage(
   }
 
   const { aiPersona, knowledgeSkill, ...portableSuiteWithoutPersona } = portableSuite;
-  const importedSuiteId = createNextImportedSuiteId(preferences.suiteLibrary.suites);
+  const importedSuiteId = options.suiteId ?? createNextImportedSuiteId(preferences.suiteLibrary.suites);
   const importedSuite: PetSuite = {
     id: importedSuiteId,
     ...portableSuiteWithoutPersona,

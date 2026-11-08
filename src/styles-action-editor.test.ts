@@ -83,6 +83,25 @@ describe('action editor styles contract', () => {
 		expectRuleContains('.pet-action-editor-create-group-page__preview-header', [
 			/width:\s*var\(--pet-console-stage-frame-width\);/,
 		]);
+		expectRuleContains('.pet-action-editor-create-group-page__preview-controls', [
+			/display:\s*flex;/,
+			/justify-content:\s*space-between;/,
+			/flex-wrap:\s*wrap;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__preview-actions', [
+			/display:\s*flex;/,
+			/align-items:\s*center;/,
+			/flex:\s*0\s+0\s+auto;/,
+			/gap:\s*6px;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__preview-actions > .pet-ui-button', [
+			/--pet-ui-button-min-height:\s*30px;/,
+			/--pet-ui-button-padding:\s*0\s+clamp\(6px,\s*1vw,\s*10px\);/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__preview-actions-divider', [
+			/width:\s*1px;/,
+			/height:\s*16px;/,
+		]);
 		expectRuleContains('.pet-action-editor-create-group-page__menu-trigger', [
 			/position:\s*absolute;/,
 			/top:\s*10px;/,
@@ -104,29 +123,36 @@ describe('action editor styles contract', () => {
 			/z-index:\s*6;/,
 			/min-width:\s*156px;/,
 		]);
+		// 右栏是一张实心 inspector 白卡（2026-11-03）：块间不再有灰缝；
+		// 2026-11-04 起卡片用 border-strong 描边 + shadow-surface 抬升，与灰页分出层级。
+		// 卡内共享控件（下拉 / 输入框 / 按钮）的外壳只允许共享层定义，页面侧不得
+		// 覆盖 border / box-shadow / color（styles.test.ts page-control-restyle 门禁）。
 		expectRuleContains('.pet-action-editor-create-group-page__parameters', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(0,\s*1fr\);/,
 			/align-content:\s*start;/,
-			/gap:\s*14px;/,
-			/background:\s*transparent;/,
+			/border:\s*1px\s+solid\s+var\(--pet-ui-border-strong\);/,
+			/border-radius:\s*8px;/,
+			/background:\s*var\(--pet-ui-surface\);/,
+			/box-shadow:\s*var\(--pet-ui-shadow-surface\);/,
 		]);
+		// 2026-10-24 缺陷修复：卡片不得用 overflow 裁掉行内共享选择菜单的弹层。
+		expectRuleOmits('.pet-action-editor-create-group-page__parameters', [/\boverflow\s*:/]);
 		expectRuleContains('.pet-action-editor-create-group-page__inspector-header', [
 			/display:\s*flex;/,
 			/align-items:\s*end;/,
 			/justify-content:\s*space-between;/,
 			/gap:\s*12px;/,
 		]);
-		expectRuleContains('.pet-action-editor-create-group-page__group-eyebrow', [
-			/color:\s*var\(--pet-ui-accent\);/,
-			/font-size:\s*10px;/,
-			/letter-spacing:\s*0\.14em;/,
-			/text-transform:\s*uppercase;/,
+		// 分组标题只保留中文短标题，不再配英文 eyebrow（2026-11-03 页面对齐高级页标题模式）；
+		// 收进 inspector 卡后标题是静音小标签。
+		expectNoRule('.pet-action-editor-create-group-page__group-eyebrow');
+		expectRuleContains('.pet-action-editor-create-group-page__group-header h2', [
+			/color:\s*var\(--pet-ui-text-muted\);/,
+			/font-size:\s*12px;/,
+			/font-weight:\s*600;/,
 		]);
-		expectRuleContains('.pet-action-editor-create-group-page__block', [
-			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
-			/border-radius:\s*8px;/,
-		]);
+		expectNoRule('.pet-action-editor-create-group-page__block');
 		expectRuleContains('.pet-action-editor-create-group-page__field', [
 			/padding:\s*0;/,
 			/border:\s*0;/,
@@ -155,6 +181,11 @@ describe('action editor styles contract', () => {
 			/--pet-ui-select-menu-trigger-height:\s*30px;/,
 			/--pet-ui-select-menu-font-size:\s*13px;/,
 			/--pet-ui-select-menu-trigger-radius:\s*7px;/,
+		]);
+		// 行内选择器位于主滚动域内，下方空间不足时由 JS 切换向上展开。
+		expectRuleContains('.pet-action-editor-create-group-page__select-menu.is-opening-up .pet-ui-select-menu__list', [
+			/top:\s*auto;/,
+			/bottom:\s*calc\(100%\s*\+\s*4px\);/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__duration-control input[type="range"]', [
 			/width:\s*100%;/,
@@ -352,11 +383,12 @@ describe('action editor styles contract', () => {
       /grid-template-columns:\s*minmax\(220px,\s*0\.95fr\)\s+minmax\(220px,\s*1\.35fr\)\s+minmax\(184px,\s*max-content\);/,
       /align-items:\s*center;/,
       /gap:\s*12px;/,
-      /overflow:\s*hidden;/,
       /padding:\s*10px\s+12px;/,
       /border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
       /border-radius:\s*8px;/,
     ]);
+    // 2026-10-24 缺陷修复：行卡不得用 overflow 裁掉行内 ⋯ 菜单弹层。
+    expectRuleOmits('.pet-action-editor-gallery-row', [/\boverflow\s*:/]);
     expectRuleContains('.pet-action-editor-gallery-row--materials', [
       /grid-template-columns:\s*minmax\(180px,\s*1fr\)\s+minmax\(120px,\s*0\.42fr\)\s+auto;/,
       /align-items:\s*center;/,
@@ -653,11 +685,36 @@ describe('action editor styles contract', () => {
 		    ]);
     expectRuleContainsFrom(
       actionEditorStyles,
-      '.pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__select,\n.pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__trigger-fixed-target',
+      '.pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__trigger-fixed-target',
       [
         /min-height:\s*34px;/,
         /border-radius:\s*8px;/,
         /font-size:\s*13px;/,
+      ],
+    );
+    // ZP-2026-0108 Wave D：advanced 行的选择器几何改由共享菜单变量承接。
+    expectRuleContainsFrom(
+      actionEditorStyles,
+      '.pet-action-editor-gallery-row--advanced .pet-action-editor-select-menu',
+      [
+        /--pet-ui-select-menu-trigger-height:\s*34px;/,
+        /--pet-ui-select-menu-trigger-radius:\s*8px;/,
+      ],
+    );
+    // ZP-2026-0133 Slice 4：advanced 上下文同样不再重声明 select 底色，
+    // 底色回到共享 .pet-ui-select 的 --pet-ui-field-bg，负断言锁定不再回流。
+    expectRuleOmitsFrom(
+      actionEditorStyles,
+      '.pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__trigger-fixed-target',
+      [
+        /background:/,
+      ],
+    );
+    expectRuleOmitsFrom(
+      actionEditorStyles,
+      '.pet-action-editor-gallery-row--advanced .pet-action-editor-select-menu',
+      [
+        /background:/,
       ],
     );
     expectRuleContains('.pet-console-asset-card__preview-wrap', [
@@ -703,13 +760,17 @@ describe('action editor styles contract', () => {
 			/object-position:\s*center;/,
 		]);
 		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-pool__thumb', [
-			/padding:\s*8px;/,
+			/width:\s*100%;/,
+			/height:\s*260px;/,
+			/padding:\s*10px;/,
 			/box-sizing:\s*border-box;/,
 		]);
 		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-pool__thumb img', [
-			/width:\s*100%;/,
-			/height:\s*auto;/,
-			/aspect-ratio:\s*1\s*\/\s*1;/,
+			/position:\s*absolute;/,
+			/inset:\s*10px;/,
+			/width:\s*calc\(100%\s*-\s*20px\);/,
+			/height:\s*calc\(100%\s*-\s*20px\);/,
+			/object-fit:\s*contain;/,
 			/object-position:\s*center;/,
 		]);
 		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-pool__catalog-item img', [
@@ -728,6 +789,36 @@ describe('action editor styles contract', () => {
 		expectRuleOmitsFrom(actionEditorStyles, '.pet-action-editor-material-pool__catalog-item img', [
 			/object-position:\s*center\s+bottom;/,
 		]);
+	});
+
+	it('lays out the actionEditor material pool as suite-style media cards with narrow fallbacks', () => {
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-material-pool__list\s*/, [
+			/grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/,
+		]);
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-material-pool__item\s*/, [
+			/grid-template-rows:\s*auto\s+auto\s+auto;/,
+			/overflow:\s*hidden;/,
+			/padding:\s*0;/,
+		]);
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-material-pool__item-copy\s*/, [
+			/text-align:\s*center;/,
+		]);
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-material-pool__item-actions\s*/, [
+			/justify-content:\s*center;/,
+		]);
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-material-pool__preview\s*/, [
+			/position:\s*fixed;/,
+			/z-index:\s*45;/,
+		]);
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-material-pool__preview\[hidden\]\s*/, [
+			/display:\s*none;/,
+		]);
+		expect(actionEditorStyles).toMatch(
+			/@media\s*\(max-width:\s*960px\)\s*{\s*\.pet-action-editor-material-pool__list\s*{\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);\s*}\s*}/,
+		);
+		expect(actionEditorStyles).toMatch(
+			/@media\s*\(max-width:\s*760px\)\s*{\s*\.pet-action-editor-material-pool__list\s*{\s*grid-template-columns:\s*minmax\(0,\s*340px\);\s*justify-content:\s*center;\s*}\s*}/,
+		);
 	});
 
 	it('adds a low-noise preview trigger shell and select contract for flat actionEditor action cards', () => {
@@ -751,15 +842,23 @@ describe('action editor styles contract', () => {
 		]);
 		expectNoRule('.pet-action-editor-action-card__preview-trigger:hover .pet-action-editor-action-card__preview-overlay,\n.pet-action-editor-action-card__preview-trigger:focus-visible .pet-action-editor-action-card__preview-overlay');
 		expectNoRule('.pet-action-editor-action-card__preview-stage .pet-playground-action-review__preview-frame');
-		expectRuleContains('.pet-action-editor-action-card__select', [
-			/width:\s*100%;/,
-			/min-height:\s*38px;/,
-			/padding:\s*0\s+12px;/,
-			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
-			/border-radius:\s*10px;/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*88%,\s*transparent\);/,
-			/color:\s*var\(--pet-ui-text\);/,
+		expectRuleContains('.pet-action-editor-select-field', [
+			/position:\s*relative;/,
+			/min-width:\s*0;/,
 		]);
+		// ZP-2026-0108 Wave D：卡片内选择器改为「隐藏原生代理 + 共享紧凑菜单」，
+		// 几何由共享菜单变量承接，页面层不再重声明 select 底色 / 边框 / 排印。
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-select-menu/, [
+			/--pet-ui-select-menu-trigger-height:\s*38px;/,
+			/--pet-ui-select-menu-trigger-radius:\s*10px;/,
+			/--pet-ui-select-menu-trigger-x-padding:\s*12px;/,
+			/--pet-ui-select-menu-font-size:\s*13px;/,
+		]);
+		expectRuleOmitsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-select-menu/, [
+			/background:/,
+			/border:/,
+		]);
+		expectNoRule('.pet-action-editor-action-card__select');
 		// 批次 E：材料菜单入口保留领域 26px 几何与过渡，但 motion 直接消费 canonical token。
 		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-gallery-row__material-menu-trigger', [
 			/--pet-ui-menu-trigger-size:\s*26px;/,
@@ -807,34 +906,20 @@ describe('action editor styles contract', () => {
 			/backdrop-filter:\s*blur\(24px\)\s+saturate\(160%\);/,
 		]);
 		expect(styles).not.toMatch(/\[data-action-editor-picker-preview\]\s*\{/);
-		expectRuleContains('.pet-action-editor-picker .pet-console-field', [
-			/display:\s*flex;/,
-			/flex-direction:\s*row;/,
-			/align-items:\s*center;/,
-			/gap:\s*10px;/,
-			/width:\s*100%;/,
-			/box-sizing:\s*border-box;/,
-			/min-height:\s*44px;/,
-			/padding:\s*0\s+14px;/,
-			/border-radius:\s*14px;/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*90%,\s*transparent\);/,
+		// ZP-2026-0133 Slice 2：选图搜索壳收敛为共享 pet-ui-search-field + pet-ui-search-input，
+		// 页面只保留 44px / 14px 密度与图标位变量，底色随共享 field-bg（白）。
+		expectRuleContains('.pet-action-editor-picker .pet-ui-search-field', [
+			/--pet-ui-search-input-min-height:\s*44px;/,
+			/--pet-ui-search-input-padding:\s*0\s+14px;/,
+			/--pet-ui-search-input-radius:\s*14px;/,
+			/--pet-ui-search-input-font-size:\s*14px;/,
+			/--pet-ui-search-field-icon-left:\s*14px;/,
+			/--pet-ui-search-field-icon-size:\s*18px;/,
+			/--pet-ui-search-field-input-padding-left:\s*42px;/,
 		]);
-		expectRuleContains('.pet-action-editor-picker__search-icon', [
-			/flex:\s*0\s+0\s+auto;/,
-			/width:\s*18px;/,
-			/height:\s*18px;/,
-			/color:\s*var\(--pet-ui-text-subtle\);/,
-		]);
-		expectRuleContains('.pet-action-editor-picker [data-action-editor-picker-search]', [
-			/flex:\s*1\s+1\s+auto;/,
-			/min-width:\s*0;/,
-			/min-height:\s*24px;/,
-			/appearance:\s*none;/,
-			/-webkit-appearance:\s*none;/,
-			/padding:\s*0;/,
-			/border:\s*0;/,
-			/background:\s*transparent;/,
-		]);
+		expectNoRule('.pet-action-editor-picker .pet-console-field');
+		expectNoRule('.pet-action-editor-picker__search-icon');
+		expectNoRule('.pet-action-editor-picker [data-action-editor-picker-search]');
 		expectRuleContains('.pet-action-editor-picker [data-action-editor-picker-feedback]:empty', [
 			/display:\s*none;/,
 		]);

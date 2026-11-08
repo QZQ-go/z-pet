@@ -37,6 +37,10 @@ export function createAiSettingsModelDiscoveryController({
 	setAiModelDiscoveryResult,
 	setIsDiscoveringAiModels,
 	syncMarkupPreservingDialogScroll,
+	isCurrentForm = () => true,
+	getRequestIdentity = () => "",
+	getRequestScope = () => 0,
+	invalidateRequestScope,
 }: {
 	initialAiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	initialIsDiscoveringAiModels: boolean;
@@ -59,11 +63,20 @@ export function createAiSettingsModelDiscoveryController({
 	) => void;
 	setIsDiscoveringAiModels: (isDiscoveringAiModels: boolean) => void;
 	syncMarkupPreservingDialogScroll: () => void;
+	isCurrentForm?: () => boolean;
+	getRequestIdentity?: () => string;
+	getRequestScope?: () => number;
+	invalidateRequestScope?: () => void;
 }): AiSettingsModelDiscoveryController {
 	let isDiscoveringAiModels = initialIsDiscoveringAiModels;
 	let hasAutoDiscoveredDefaultModels = initialAiModelDiscoveryResult !== null;
+	let requestRevision = 0;
 
 	const resetForConnectionChange = (): void => {
+		invalidateRequestScope?.();
+		requestRevision += 1;
+		isDiscoveringAiModels = false;
+		setIsDiscoveringAiModels(false);
 		hasAutoDiscoveredDefaultModels = false;
 		setAiModelDiscoveryResult(null);
 		// ZP-2026-0088：端点 / 凭据 / 协议变化后，旧刷新状态不再描述当前连接，清除草稿记录。
@@ -86,6 +99,8 @@ export function createAiSettingsModelDiscoveryController({
 		}
 
 		const draftApiKey = getDraftApiKey();
+		const requestIdentity = getRequestIdentity();
+		const requestScope = getRequestScope();
 		const discoveryRequest = {
 			...discoverySnapshot,
 			...(draftApiKey ? { apiKey: draftApiKey } : {}),
@@ -121,11 +136,13 @@ export function createAiSettingsModelDiscoveryController({
 			hasAutoDiscoveredDefaultModels = true;
 		}
 		isDiscoveringAiModels = true;
+		const revision = ++requestRevision;
 		setIsDiscoveringAiModels(true);
 		syncMarkupPreservingDialogScroll();
 
 		void aiModelDiscoverer(discoveryRequest)
 			.then((result) => {
+				if (revision !== requestRevision || requestScope !== getRequestScope() || requestIdentity !== getRequestIdentity() || !isCurrentForm()) return;
 				setAiModelDiscoveryResult(result);
 				// ZP-2026-0088：无论成败都记录这次刷新；失败不清除既有模型与历史目录版本。
 				setDiscoveryRecord(createAiConnectionDiscoveryRecordFromResult(result));
@@ -164,6 +181,7 @@ export function createAiSettingsModelDiscoveryController({
 				}
 			})
 			.catch(() => {
+				if (revision !== requestRevision || requestScope !== getRequestScope() || requestIdentity !== getRequestIdentity() || !isCurrentForm()) return;
 				const failedResult: AiModelDiscoveryResult = {
 					ok: false,
 					providerId: discoveryRequest.providerId,
@@ -185,6 +203,7 @@ export function createAiSettingsModelDiscoveryController({
 				);
 			})
 			.finally(() => {
+				if (revision !== requestRevision || requestScope !== getRequestScope() || !isCurrentForm()) return;
 				isDiscoveringAiModels = false;
 				setIsDiscoveringAiModels(false);
 				syncMarkupPreservingDialogScroll();

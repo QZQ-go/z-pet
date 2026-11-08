@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import * as runtimeEnvironment from '../pet-app/runtime-environment';
 import {
 	mountPetGalleryPreviewApp,
 	PET_GALLERY_PREVIEW_STORAGE_KEY,
@@ -10,6 +12,11 @@ import { decodePreferencesEnvelope, encodePreferencesEnvelope } from '../state/p
 import { PREFERENCES_SANDBOX_STORAGE_KEY } from '../state/pet-preferences-sandbox-keys';
 import type { PetPreferences } from '../state/pet-preferences-types';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+
+vi.mock('@tauri-apps/api/window', async (importOriginal) => ({
+	...await importOriginal<typeof import('@tauri-apps/api/window')>(),
+	getCurrentWindow: vi.fn(),
+}));
 
 function createStorageStub(): Storage {
 	const map = new Map<string, string>();
@@ -43,6 +50,14 @@ type GalleryDetailPayloadOverrides = Partial<{
 	fallbackTitle: string;
 	originalImageName: string;
 	editable: boolean;
+	sequence: {
+		itemId: string | null;
+		src: string;
+		title: string;
+		fallbackTitle: string;
+		originalImageName: string;
+		editable: boolean;
+	}[];
 }>;
 
 function seedDetailPayload(storage: Storage, overrides: GalleryDetailPayloadOverrides = {}): void {
@@ -73,6 +88,20 @@ async function seedPreferences(storage: Storage, theme: 'light' | 'dark' = 'ligh
 				originalImageName: 'quiet-idle.png',
 				userImageName: '安静待机',
 				src: '/idle.webp',
+			},
+			{
+				id: 'gallery-2',
+				name: 'Working',
+				originalImageName: 'working.png',
+				userImageName: '工作状态',
+				src: '/working.webp',
+			},
+			{
+				id: 'gallery-3',
+				name: 'Resting',
+				originalImageName: 'resting.png',
+				userImageName: '休息状态',
+				src: '/rest.webp',
 			},
 		],
 		gallerySystemItemNames: {},
@@ -167,6 +196,62 @@ function getNameInput(root: HTMLElement): HTMLInputElement {
 	}
 
 	return input;
+}
+
+const GALLERY_BROWSE_SEQUENCE = [
+	{
+		itemId: 'gallery-1',
+		src: '/idle.webp',
+		title: '安静待机',
+		fallbackTitle: 'Quiet idle',
+		originalImageName: 'quiet-idle.png',
+		editable: true,
+	},
+	{
+		itemId: 'gallery-2',
+		src: '/working.webp',
+		title: '工作状态',
+		fallbackTitle: 'Working',
+		originalImageName: 'working.png',
+		editable: true,
+	},
+	{
+		itemId: 'gallery-3',
+		src: '/rest.webp',
+		title: '休息状态',
+		fallbackTitle: 'Resting',
+		originalImageName: 'resting.png',
+		editable: true,
+	},
+];
+
+function getNavButton(root: HTMLElement, direction: 'previous' | 'next'): HTMLButtonElement {
+	const button = root.querySelector<HTMLButtonElement>(
+		`[data-gallery-preview-nav="${direction}"]`,
+	);
+
+	if (!button) {
+		throw new Error(`Expected gallery preview ${direction} control to mount`);
+	}
+
+	return button;
+}
+
+function getPositionLabel(root: HTMLElement): HTMLElement {
+	const label = root.querySelector<HTMLElement>('[data-gallery-preview-position]');
+
+	if (!label) {
+		throw new Error('Expected gallery preview position label to mount');
+	}
+
+	return label;
+}
+
+function pressArrow(key: 'ArrowLeft' | 'ArrowRight', target: EventTarget = window): KeyboardEvent {
+	const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+
+	target.dispatchEvent(event);
+	return event;
 }
 
 async function mountDetailWindow(
@@ -390,9 +475,12 @@ describe('pet-gallery-preview-app', () => {
 		cleanup();
 	});
 
-	it('cancels edit mode on Escape before closing the window', async () => {
+	it.each(['browser', 'desktop'] as const)('cancels edit mode on Escape before closing the %s window', async (runtime) => {
 		const { root, cleanup } = await mountDetailWindow();
 		const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => undefined);
+		const nativeClose = vi.fn(async () => {});
+		vi.mocked(getCurrentWindow).mockReturnValue({ close: nativeClose } as unknown as ReturnType<typeof getCurrentWindow>);
+		vi.spyOn(runtimeEnvironment, 'isTauriRuntime').mockReturnValue(runtime === 'desktop');
 
 		root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="edit"]')?.click();
 		const input = getNameInput(root);
@@ -402,6 +490,7 @@ describe('pet-gallery-preview-app', () => {
 		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
 		expect(closeSpy).not.toHaveBeenCalled();
+		expect(nativeClose).not.toHaveBeenCalled();
 		expect(root.querySelector('[data-gallery-detail-action="edit"]')?.textContent).toContain('编辑');
 		expect(root.querySelector('[data-gallery-detail-action="save"]')).toBeNull();
 		expect(root.querySelector('[data-gallery-detail-action="cancel"]')).toBeNull();
@@ -413,9 +502,20 @@ describe('pet-gallery-preview-app', () => {
 
 		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
-		expect(closeSpy).toHaveBeenCalledOnce();
+		if (runtime === 'desktop') {
+			expect(nativeClose).toHaveBeenCalledOnce();
+			expect(closeSpy).not.toHaveBeenCalled();
+		} else {
+			expect(closeSpy).toHaveBeenCalledOnce();
+			expect(nativeClose).not.toHaveBeenCalled();
+		}
 
 		cleanup();
+		closeSpy.mockClear();
+		nativeClose.mockClear();
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		expect(closeSpy).not.toHaveBeenCalled();
+		expect(nativeClose).not.toHaveBeenCalled();
 	});
 
 	it('refreshes the displayed name when another window commits a rename for the same gallery item', async () => {
@@ -590,6 +690,148 @@ describe('pet-gallery-preview-app', () => {
 		// mount 直接读取 sandbox canonical 种子，legacy key 不再被自动采集。
 		expect(storage.getItem(PREFERENCES_SANDBOX_STORAGE_KEY.canonical)).not.toBeNull();
 		expect(readSandboxPreferences(storage).galleryItems.find((item) => item.id === 'gallery-1')?.userImageName).toBe('安静待机');
+
+		cleanup();
+	});
+
+	it('hides the browse controls when the payload carries no gallery sequence', async () => {
+		const { root, cleanup } = await mountDetailWindow();
+
+		expect(getNavButton(root, 'previous').hidden).toBe(true);
+		expect(getNavButton(root, 'next').hidden).toBe(true);
+		expect(getPositionLabel(root).hidden).toBe(true);
+
+		cleanup();
+	});
+
+	it('hides the browse controls when the sequence only holds the current image', async () => {
+		const { root, cleanup } = await mountDetailWindow({
+			sequence: [GALLERY_BROWSE_SEQUENCE[0]!],
+		});
+
+		expect(getNavButton(root, 'previous').hidden).toBe(true);
+		expect(getNavButton(root, 'next').hidden).toBe(true);
+		expect(getPositionLabel(root).hidden).toBe(true);
+
+		cleanup();
+	});
+
+	it('moves through the gallery sequence with the arrow keys and resets zoom per image', async () => {
+		const { root, cleanup, storage } = await mountDetailWindow({
+			...GALLERY_BROWSE_SEQUENCE[1]!,
+			sequence: GALLERY_BROWSE_SEQUENCE,
+		});
+		const image = getPreviewImage(root);
+		const stage = getPreviewStage(root);
+
+		expect(getNavButton(root, 'previous').hidden).toBe(false);
+		expect(getNavButton(root, 'next').hidden).toBe(false);
+		expect(getPositionLabel(root).textContent).toBe('2 / 3');
+
+		stage.dispatchEvent(
+			new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }),
+		);
+		expect(image.style.transform).toContain('scale(1.1)');
+
+		const previousEvent = pressArrow('ArrowLeft');
+
+		expect(previousEvent.defaultPrevented).toBe(true);
+		expect(getPreviewImage(root).getAttribute('src')).toBe('/idle.webp');
+		expect(getDisplayName(root).textContent).toContain('安静待机');
+		expect(getPositionLabel(root).textContent).toBe('1 / 3');
+		// 切图后回到 1:1：上一张的缩放/拖动视图不带到新图。
+		expect(getPreviewImage(root).style.transform).toBe('translate(0px, 0px) scale(1)');
+		expect(getNavButton(root, 'previous').disabled).toBe(true);
+		expect(getNavButton(root, 'next').disabled).toBe(false);
+
+		pressArrow('ArrowRight');
+		pressArrow('ArrowRight');
+
+		expect(getPreviewImage(root).getAttribute('src')).toBe('/rest.webp');
+		expect(getDisplayName(root).textContent).toContain('休息状态');
+		expect(getPositionLabel(root).textContent).toBe('3 / 3');
+		expect(getNavButton(root, 'next').disabled).toBe(true);
+		// 当前图片同步回载荷：重新打开窗口时仍停在用户看到的这一张。
+		expect(JSON.parse(storage.getItem(PET_GALLERY_PREVIEW_STORAGE_KEY) ?? '{}')).toMatchObject({
+			itemId: 'gallery-3',
+			src: '/rest.webp',
+			title: '休息状态',
+		});
+
+		cleanup();
+	});
+
+	it('moves through the gallery sequence with the overlay buttons', async () => {
+		const { root, cleanup } = await mountDetailWindow({
+			...GALLERY_BROWSE_SEQUENCE[0]!,
+			sequence: GALLERY_BROWSE_SEQUENCE,
+		});
+
+		expect(getNavButton(root, 'previous').disabled).toBe(true);
+
+		const nextButton = getNavButton(root, 'next');
+		nextButton.focus();
+		nextButton.click();
+
+		expect(getPreviewImage(root).getAttribute('src')).toBe('/working.webp');
+		expect(getPositionLabel(root).textContent).toBe('2 / 3');
+		// 鼠标点按钮后焦点留在按钮上，连续点击不打断。
+		expect(document.activeElement).toBe(nextButton);
+
+		getNavButton(root, 'previous').click();
+
+		expect(getPreviewImage(root).getAttribute('src')).toBe('/idle.webp');
+		expect(getPositionLabel(root).textContent).toBe('1 / 3');
+
+		cleanup();
+	});
+
+	it('keeps arrow keys for caret movement while the display name is being edited', async () => {
+		const { root, cleanup } = await mountDetailWindow({
+			...GALLERY_BROWSE_SEQUENCE[1]!,
+			sequence: GALLERY_BROWSE_SEQUENCE,
+		});
+
+		root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="edit"]')?.click();
+		const input = getNameInput(root);
+		input.value = '工作状态改名';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+
+		const arrowEvent = pressArrow('ArrowRight', input);
+
+		expect(arrowEvent.defaultPrevented).toBe(false);
+		expect(getPreviewImage(root).getAttribute('src')).toBe('/working.webp');
+		expect(getPositionLabel(root).textContent).toBe('2 / 3');
+		expect(getNameInput(root).value).toBe('工作状态改名');
+
+		cleanup();
+	});
+
+	it('disables browsing while a name draft is open and restores it after cancelling', async () => {
+		const { root, cleanup } = await mountDetailWindow({
+			...GALLERY_BROWSE_SEQUENCE[1]!,
+			sequence: GALLERY_BROWSE_SEQUENCE,
+		});
+
+		expect(getNavButton(root, 'previous').disabled).toBe(false);
+		expect(getNavButton(root, 'next').disabled).toBe(false);
+
+		root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="edit"]')?.click();
+
+		// 编辑中仍显示位置关系，但两侧都不可点：未保存的草稿不会被静默丢掉。
+		expect(getNavButton(root, 'previous').hidden).toBe(false);
+		expect(getNavButton(root, 'previous').disabled).toBe(true);
+		expect(getNavButton(root, 'next').disabled).toBe(true);
+		expect(getPositionLabel(root).textContent).toBe('2 / 3');
+
+		getNavButton(root, 'next').click();
+		expect(getPreviewImage(root).getAttribute('src')).toBe('/working.webp');
+
+		root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="cancel"]')?.click();
+
+		expect(getNavButton(root, 'next').disabled).toBe(false);
+		getNavButton(root, 'next').click();
+		expect(getPreviewImage(root).getAttribute('src')).toBe('/rest.webp');
 
 		cleanup();
 	});
