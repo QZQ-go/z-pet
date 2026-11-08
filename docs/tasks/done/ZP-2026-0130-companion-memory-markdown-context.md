@@ -170,6 +170,12 @@ Related: ZP-2026-0018, ZP-2026-0115, ZP-2026-0129, ZP-2026-0149, ZP-2026-0149.1,
 
 工程门禁：`npm test` 407 文件 / 5,789 通过 / 2 跳过；`npm run build`、`npm run docs:check`、`git diff --check` 通过。本机原生 memory/backup 28、app-tools 45、preferences 49 项通过；Windows 同 SHA memory/backup 26、preferences 36 项通过（平台条件编译的用例数量不同）。三档属性页无横向溢出，键盘与清空/撤销正常。未执行真实在用数据迁移或正式发布。首轮 Linux/root CI 暴露的 5 项环境假设失败随后以测试能力探测与不支持平台断言修复，未改变生产逻辑或 CI 设置，详见报告。
 
+### 2026-11-08 合入 dev 回执
+
+维护者要求本任务先不开 PR：取消已开的 PR，直接合入 `dev`，后续与其他工作一起提 PR。按该指令把 `dev` fast-forward 到 `6e39e133` 并推送（`de3249a3..6e39e133`），未操作 `main`、发布、权限或凭据。合入前复核 `npm run docs:check`、`npm run build`、`git diff --check` 通过；本次是已验收分支的 fast-forward，未重跑全量 `npm test`。
+
+远端存在 PR #31（head 等于本分支 tip `6e39e133`），按维护者要求取消；本机没有 Gitea 凭据，关闭操作由维护者在网页执行，远端 `codex/companion-memory`、`codex/companion-memory-complete` 分支在确认后清理。
+
 ### 2026-11-02 规划与 ready 回执
 
 本轮复核当前运行时、persona/UI、suite 生命周期、备份代码及 ADR 0009 / 0010；明确阶段 1–3 是完成范围，补齐操作级只读分类、发送边界读取、按块预算、单调版本、崩溃恢复、默认宠私人备份和模板重置语义。产品/架构中“现有应用备份完整保留记忆”的错误描述同步更正为已确认缺口。只更新任务、引用和必要的事实说明；未改运行时代码、权限、用户数据，也未进行新的模型效果测试。
