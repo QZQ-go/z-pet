@@ -11,6 +11,7 @@ import { createConversationTauriSqliteDriver } from '../chat/conversation-tauri-
 import { bootstrapPetPreferences } from '../state/pet-preferences-bootstrap';
 import { createDefaultPetBootstrapContext } from './default-pet-context';
 import { validatePiLiveBaseURL, validatePiLiveProfile } from './e2e-pi-live-view';
+import { parseTauriCommandError } from '../shell/tauri-command-policy';
 
 const RESULT_EVENT = 'z-pet://e2e/pi-live-result';
 export const MEMORY_ACCEPTANCE_FACTS = { original: '合成M0130-海蓝茶', corrected: '合成M0130-晨雾茶', natural: '合成N0130-陶瓷杯', image: '合成I0130-星灯' } as const;
@@ -160,7 +161,11 @@ export async function mountCompanionMemoryChatE2eObserver(root: HTMLElement, con
       await until('automatic-title-settled', readActive, (value) => value?.titleSource === 'ai-generated');
     }
   } catch (error) {
-    checks.push({ id: `observer:${phase}`, ok: false, actual: error instanceof Error && /^(timeout:|check:|[a-z-]+$)/.test(error.message) ? error.message : 'observer-failed' });
+    const native = parseTauriCommandError(error);
+    const message = typeof error === 'string' ? error : error instanceof Error ? error.message : '';
+    const actual = native && /^[a-z0-9-]+$/.test(native.code) && /^[a-z0-9-]+$/.test(native.stage)
+      ? `native:${native.code}:${native.stage}` : /^(?:(?:timeout:|check:)[a-z0-9:-]+|[a-z-]+)$/.test(message) ? message : 'observer-failed';
+    checks.push({ id: `observer:${phase}`, ok: false, actual });
   }
   await emitTo('main', RESULT_EVENT, { ok: checks.length > 0 && checks.every((entry) => entry.ok), checks, facts });
 }

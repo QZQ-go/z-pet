@@ -2,7 +2,7 @@
 // Isolated native storage/backup acceptance. No provider, credential, or network request.
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { arch, homedir, platform, tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ import { resolveAppData, snapshotIdentityDirectory } from './run-pi-live-webview
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const stamp = String(Date.now());
 const identifier = `com.qzq.zpet.pi-live-memory-${stamp}`;
-const temporary = mkdtempSync(join(tmpdir(), 'zpet-memory-storage-'));
+const temporary = realpathSync(mkdtempSync(join(tmpdir(), 'zpet-memory-storage-')));
 const home = join(temporary, 'home');
 const reportDir = join(repo, 'local', 'e2e', 'companion-memory-storage', stamp);
 const report = { schema: 'zpet-companion-memory-storage/1', outcome: 'fail', meta: { identifier, platform: platform(), arch: arch(),

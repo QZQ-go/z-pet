@@ -20,7 +20,7 @@
 
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { arch, homedir, platform, release, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -295,7 +295,9 @@ export async function main() {
 	}
 	const key = validateAcceptanceKey(options.keyFile ? readFileSync(options.keyFile, "utf8") : await readStdin());
 	const stamp = Date.now().toString();
-	const root = mkdtempSync(join(tmpdir(), "zpet-pi-live-"));
+	// macOS tmpdir uses /var -> /private/var. Give strict no-symlink memory IO
+	// the canonical harness-owned HOME rather than a system path alias.
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "zpet-pi-live-")));
 	const home = join(root, "home");
 	const reportDir = join(REPO_ROOT, "local", "e2e", "pi-live-webview", stamp);
 	mkdirSync(home, { recursive: true });
