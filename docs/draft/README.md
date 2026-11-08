@@ -30,7 +30,7 @@
 
 ## 已提升的方案
 
-- [自由活动动作组的语义固化调查与改造建议](./free-activity-role-semantics-audit.md)：2026-11-03 调查完成，实施由 [ZP-2026-0167](../tasks/ready/ZP-2026-0167-free-activity-semantic-decoupling.md) 承接；覆盖编辑器、runtime、AI、跨仓制作与在用数据一次性升级，尚未实施。
+- [自由活动动作组的语义固化调查与改造建议](./free-activity-role-semantics-audit.md)：2026-11-03 调查完成，实施由 [ZP-2026-0167](../tasks/done/ZP-2026-0167-free-activity-semantic-decoupling.md) 承接并已验收完成；覆盖编辑器、runtime、AI、跨仓制作与在用数据一次性升级，调查正文保留实施前快照。
 - [桌宠创作工程与演进溯源草案](./pet-authoring-project-provenance.md)：2026-10-31 工程约定提升为[桌宠创作工程规范](../product/桌宠创作工程规范.md)，制作 skill 同源治理由 ZP-2026-0156 承接；旧素材迁移和试点仍按需执行。
 
 - [桌宠空间的生命周期与管理入口](./assistant-space-lifecycle-management.md)：2026-10-31 确认页头同级显性入口；首版实现、生命周期与双平台验收见 [ZP-2026-0154](../tasks/done/ZP-2026-0154-assistant-space-management-v1.md)；导出、清理和转交仍为后续设想。

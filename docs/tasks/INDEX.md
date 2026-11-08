@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0167](./verifying/ZP-2026-0167-free-activity-semantic-decoupling.md) | 自由活动动作组中性化与角色语义解耦 | 2026-11-06 |
 | [ZP-2026-0161](./verifying/ZP-2026-0161-gitea-first-release-distribution.md) | Gitea 首发与后续 GitHub 发行源接入 | 2026-11-03 |
 
 ## doing
