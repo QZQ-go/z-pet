@@ -7,6 +7,7 @@ import type { AiGatewayService, AiGatewayServiceTextChatInput } from '../ai/ai-g
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetChatAiResponder, createPetChatAiResponder } from './pet-chat-ai-responder';
 import { getAiMessageSize, MAX_AI_CONTEXT_CHARS, MAX_AI_CONTEXT_MESSAGES } from './pet-chat-ai-message-projection';
+import { createCompanionMemoryPrompt } from '../assistant/companion-memory';
 import { PET_SKILL_LIMITS } from '../skills/pet-skill-contract';
 import { createPetAiPersonaSystemPrompt } from '../ai/pet-ai-persona';
 import { loadPetPreferences, savePetPreferences } from '../state/pet-preferences';
@@ -74,6 +75,9 @@ describe('pet chat AI responder', () => {
     await collectEvents(second({ messages: [{ role: 'user', content: '新会话喜欢什么' }] }));
     expect(systemPromptText(requests[1].messages)).toContain('改为咖啡');
     expect(systemPromptText(requests[1].messages)).not.toContain('偏好茶');
+    expect(systemPromptText(requests[1].messages)).toContain('Without a memory write tool, explain that you cannot save lasting changes on this route.');
+    expect(memoryClient.write).not.toHaveBeenCalled();
+    expect(memoryClient.undo).not.toHaveBeenCalled();
     await createDefaultPetChatAiResponder({ ...options, suppressPersona: true });
     expect(memoryClient.read).toHaveBeenCalledTimes(2);
     memoryClient.read.mockRejectedValue(new Error('disk'));
@@ -966,7 +970,7 @@ describe('pet chat AI responder', () => {
     expect(runnerRequests[0].messages[0].content).not.toContain('Z-PET SKILL INDEX');
   });
 
-  it('keeps persona, lore, index and an explicit guide whole inside one request budget', async () => {
+  it('keeps maximum Unicode memory, persona, lore, index and an explicit guide whole with a long request', async () => {
     const requests: AiGatewayServiceTextChatInput[] = [];
     const appendTrace = vi.fn();
     const service: AiGatewayService = {
@@ -983,11 +987,13 @@ describe('pet chat AI responder', () => {
       identity: { name: '小火花', shortDescription: '短说明' },
       soul: { personality: "温柔", relationshipToUser: '朋友' },
       speechStyle: { tone: '轻快', exampleLines: ['你好。'] },
-      memorySummary: '记忆摘要',
+      memorySummary: '退休旧摘要不应进入任何块',
     };
+    const memorySnapshot = { suiteId: 'suite-1', content: '🍵'.repeat(4_000), revision: 7,
+      lastChangeId: 'memory-r7', used: 4_000, limit: 4_000, canUndo: true, initialized: true };
     // Large routing metadata and a guide that fits its own limit: every block
     // must still reach the model with closed boundaries.
-    const skills = Array.from({ length: 40 }, (_unused, index) => ({
+    const skills = Array.from({ length: 12 }, (_unused, index) => ({
       skillId: `global:agents/workflow-${index}`,
       name: `workflow-${index}`,
       description: `Workflow ${index} `.padEnd(PET_SKILL_LIMITS.metadataDescriptionMaxChars, 'w'),
@@ -1001,6 +1007,7 @@ describe('pet chat AI responder', () => {
       modelId: 'gpt-4o-mini',
       suiteId: 'suite-1',
       aiPersona: persona,
+      memorySnapshot,
       knowledgeSkill: { schemaVersion: 1, kind: 'lore', text: '# 星穹列车\n\n流萤在星穹列车上担任见习队员。' },
       skillsSnapshot: { format: 'z-pet-skills-chat-snapshot', version: 1, skills },
       createId: () => 'fixed-id',
@@ -1009,7 +1016,7 @@ describe('pet chat AI responder', () => {
       role: index % 2 === 0 ? 'user' as const : 'assistant' as const,
       content: `历史 ${index} ${'背景'.repeat(12)}`,
     }));
-    history.push({ role: 'user', content: '$workflow-7 流萤在星穹列车上做什么？' });
+    history.push({ role: 'user', content: `$workflow-7 流萤在星穹列车上做什么？${'保留当前请求'.repeat(500)}` });
 
     await collectEvents(responder({
       conversationId: 'c', messageId: 'm', traceId: 't', appendTrace, messages: history,
@@ -1019,6 +1026,9 @@ describe('pet chat AI responder', () => {
     expect(messages.reduce((sum, message) => sum + getAiMessageSize(message), 0)).toBeLessThanOrEqual(MAX_AI_CONTEXT_CHARS);
     expect(messages.length).toBeLessThanOrEqual(MAX_AI_CONTEXT_MESSAGES);
     const prompt = systemPromptText(messages);
+    expect(messages[1].role).toBe('system');
+    expect(messages[1].content).toContain(`--- BEGIN PRIVATE MEMORY (revision ${memorySnapshot.revision}) ---\n${memorySnapshot.content}\n--- END PRIVATE MEMORY ---`);
+    expect(prompt).not.toContain('退休旧摘要不应进入任何块');
     expect(prompt).toContain('--- BEGIN DESCRIPTIVE PET PERSONA DATA ---');
     expect(prompt).toContain('--- END DESCRIPTIVE PET PERSONA DATA ---');
     expect(prompt).toContain('--- BEGIN SUITE CHARACTER KNOWLEDGE (read-only lore excerpts) ---');
@@ -1027,6 +1037,12 @@ describe('pet chat AI responder', () => {
     expect(prompt).toContain('END Z-PET SKILL INDEX');
     expect(prompt).toContain('BEGIN Z-PET SKILL GUIDE');
     expect(prompt).toContain('END Z-PET SKILL GUIDE');
+    expect(prompt).toContain('小火花');
+    expect(prompt).toContain('短说明');
+    expect(prompt).toContain('流萤在星穹列车上担任见习队员。');
+    expect(prompt).toContain('B'.repeat(1_200));
+    expect(prompt).not.toContain('continue with skills_load or skills_read_reference');
+    for (const skill of skills) expect(prompt).toContain(skill.name);
     // The current request survives byte-for-byte.
     expect(messages[messages.length - 1]).toEqual(history[history.length - 1]);
     expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
@@ -1038,9 +1054,18 @@ describe('pet chat AI responder', () => {
       step: 'knowledge-recall',
       payloadSummary: expect.objectContaining({ injected: true }),
     }));
+    const oversizedCurrent = `$workflow-7 流萤在星穹列车上做什么？${'长'.repeat(20_000)}`;
+    // This current message fits by itself; required persona + full memory cannot
+    // coexist with it. Optional lore/index and an explicit guide cannot hide that.
+    expect(oversizedCurrent.length).toBeLessThan(MAX_AI_CONTEXT_CHARS);
+    const rejected = await collectEvents(responder({
+      messages: [{ role: 'user', content: oversizedCurrent }],
+    }));
+    expect(rejected[0]).toMatchObject({ type: 'chat-failed', error: 'context-over-limit' });
+    expect(requests).toHaveLength(1);
   });
 
-  it('shortens an explicit guide for the request budget and drops the optional blocks first', async () => {
+  it('keeps maximum memory and a long request while shortening an explicit guide and dropping optional blocks first', async () => {
     const requests: AiGatewayServiceTextChatInput[] = [];
     const appendTrace = vi.fn();
     const service: AiGatewayService = {
@@ -1058,6 +1083,8 @@ describe('pet chat AI responder', () => {
       soul: { personality: "温柔" },
       speechStyle: { tone: '轻快' },
     };
+    const memorySnapshot = { suiteId: 'suite-1', content: '🍵'.repeat(4_000), revision: 8,
+      lastChangeId: 'memory-r8', used: 4_000, limit: 4_000, canUndo: true, initialized: true };
     const skills = [
       {
         skillId: 'global:agents/workflow-7', name: 'workflow-7', description: 'Workflow seven.',
@@ -1074,13 +1101,15 @@ describe('pet chat AI responder', () => {
       modelId: 'gpt-4o-mini',
       suiteId: 'suite-1',
       aiPersona: persona,
+      memorySnapshot,
       knowledgeSkill: { schemaVersion: 1, kind: 'lore', text: '# 星穹列车\n\n流萤在星穹列车上担任见习队员。' },
       skillsSnapshot: { format: 'z-pet-skills-chat-snapshot', version: 1, skills },
       createId: () => 'fixed-id',
     });
     const personaChars = createPetAiPersonaSystemPrompt(persona).length;
     // Leave the guide less than its own limit so the request budget binds first.
-    const currentChars = MAX_AI_CONTEXT_CHARS - personaChars - 15_000;
+    const currentChars = MAX_AI_CONTEXT_CHARS - personaChars - createCompanionMemoryPrompt(memorySnapshot).length - 6_000;
+    expect(currentChars).toBeGreaterThan(2_000);
     const query = '$workflow-7 流萤在星穹列车上做什么？';
     const current = `${query}${'x'.repeat(currentChars - query.length)}`;
     const history: AiChatStreamMessage[] = [
@@ -1096,6 +1125,8 @@ describe('pet chat AI responder', () => {
     const messages = requests[0].messages;
     expect(messages.reduce((sum, message) => sum + getAiMessageSize(message), 0)).toBeLessThanOrEqual(MAX_AI_CONTEXT_CHARS);
     const prompt = systemPromptText(messages);
+    expect(messages[1].role).toBe('system');
+    expect(messages[1].content).toContain(`--- BEGIN PRIVATE MEMORY (revision ${memorySnapshot.revision}) ---\n${memorySnapshot.content}\n--- END PRIVATE MEMORY ---`);
     // The explicit guide is present, closed and visibly shortened for the request.
     expect(prompt).toContain('END Z-PET SKILL GUIDE');
     expect(prompt).toContain('continue with skills_load or skills_read_reference');

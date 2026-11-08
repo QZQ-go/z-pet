@@ -545,6 +545,10 @@ export async function mountQuickInputView(
 	document.addEventListener("visibilitychange", visibilityListener);
 
 	focusInput();
+	if (new URL(window.location.href).searchParams.get('memoryQuickE2e') === '1') {
+		const { observeCompanionMemoryQuickInput } = await import('./e2e-companion-memory-quick');
+		void observeCompanionMemoryQuickInput(root);
+	}
 
 	return {
 		submitCurrentDraft,

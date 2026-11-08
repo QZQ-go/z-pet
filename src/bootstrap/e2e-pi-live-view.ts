@@ -125,7 +125,7 @@ export async function runPiLiveWebviewE2e(
 		const model = validatePiLiveModel(params.get('liveModel'));
 		const credentialRef = validatePiLiveCredentialRef(params.get('liveCredentialRef'));
 		const persistence = await bootstrapAiPersistence().whenSettled();
-		if (persistence.status !== 'ready') throw new Error('Isolated AI persistence unavailable');
+		if (persistence.status !== 'ready') throw new Error('Isolated AI persistence unavailable:' + persistence.reason);
 		const { aiSettingsStore: store, aiCredentialStore: credentials } = persistence;
 		const url = new URL(window.location.href);
 		url.searchParams.set('section', 'ai');
@@ -220,6 +220,11 @@ export async function runPiLiveWebviewE2e(
 			if (!chatReceipt.ok) throw new Error(chatReceipt.error ?? 'Pi live chat checks failed');
       if (action === 'pi-live-reopen' && params.get('liveMemory') === '1') {
         await chat?.close(); chat = undefined;
+        const { verifyCompanionMemoryQuickInput } = await import('./e2e-companion-memory-quick');
+        const quickReceipt = await verifyCompanionMemoryQuickInput();
+        checks.push(...quickReceipt.checks);
+        receipt.facts = { ...receipt.facts, ...quickReceipt.facts };
+        if (!quickReceipt.ok) throw new Error(quickReceipt.error ?? 'Pi live memory quick input failed');
         const { verifyCompanionMemoryBackup } = await import('./e2e-companion-memory-backup');
         const backupReceipt = await verifyCompanionMemoryBackup();
         checks.push(...backupReceipt.checks);

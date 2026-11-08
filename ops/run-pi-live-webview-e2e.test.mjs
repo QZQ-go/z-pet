@@ -88,8 +88,12 @@ describe("Pi live WebView acceptance runner", () => {
 			expect(overlay.app.security.capabilities).toContainEqual("default");
 			expect(overlay.app.security.capabilities).toContainEqual("pet-chat");
 			expect(overlay.app.security.capabilities).toContainEqual(expect.objectContaining({
-				identifier: "pi-live-acceptance", windows: ["main", "pet-chat"],
-				permissions: expect.arrayContaining(["core:path:allow-resolve-directory", "store:allow-save"]),
+				identifier: "pi-live-acceptance", windows: ["main", "pet-chat", "pet-quick-input"],
+				permissions: ["core:path:allow-resolve-directory"],
+			}));
+			expect(overlay.app.security.capabilities).toContainEqual(expect.objectContaining({
+				identifier: "ai-store-e2e", windows: ["main"],
+				permissions: expect.arrayContaining(["store:allow-reload", "store:allow-save"]),
 			}));
 		} finally {
 			rmSync(directory, { recursive: true, force: true });

@@ -50,17 +50,13 @@ function sha256(file) { return createHash("sha256").update(readFileSync(file)).d
 
 /** 验收身份 + 生产设置面板 / 生产聊天窗口所需的额外授权；只在验收包构建期使用。 */
 export function createPiLiveAcceptanceOverlay(capabilitiesDirectory, identifier) {
-	const overlay = createE2eCapabilityOverlay({ capabilitiesDirectory, identifier });
+	const overlay = createE2eCapabilityOverlay({ capabilitiesDirectory, identifier, aiStoreMain: true });
 	overlay.app.security.capabilities.push({
 		identifier: "pi-live-acceptance",
 		local: true,
-		windows: ["main", "pet-chat"],
+		windows: ["main", "pet-chat", "pet-quick-input"],
 		permissions: [
 			"core:path:allow-resolve-directory",
-			"store:allow-load",
-			"store:allow-get",
-			"store:allow-set",
-			"store:allow-save",
 		],
 	});
 	return overlay;
@@ -398,7 +394,7 @@ export async function main() {
 		const diagnosticsDatabase = join(appData.local, "diagnostics", "diagnostics.sqlite");
 		report.checks.push(check("storage:low-sensitivity-diagnostics-present", existsSync(diagnosticsDatabase), true));
 		report.diagnostics = readLiveAcceptanceDiagnostics(diagnosticsDatabase);
-		report.checks.push(...createPiLiveDiagnosticChecks(report.diagnostics, { ...(options.memory ? { probe: 0, chat: 7, title: 2 } : PI_LIVE_EXPECTED_REQUESTS), model: options.model }));
+		report.checks.push(...createPiLiveDiagnosticChecks(report.diagnostics, { ...(options.memory ? { probe: 0, chat: 8, title: 2 } : PI_LIVE_EXPECTED_REQUESTS), model: options.model }));
         if (options.memory) {
             const suiteId = report.actions.find((entry) => entry.action === "pi-live-run")?.result?.facts?.suiteId;
             const contentPath = typeof suiteId === "string" ? join(appData.roaming, "assistant", createHash("sha256").update(suiteId).digest("hex"), "context", "MEMORY.md") : "";
