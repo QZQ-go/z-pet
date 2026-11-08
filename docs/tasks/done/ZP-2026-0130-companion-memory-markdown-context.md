@@ -16,7 +16,7 @@ Related: ZP-2026-0018, ZP-2026-0115, ZP-2026-0129, ZP-2026-0149, ZP-2026-0149.1,
 
 2026-11-08 已实施阶段 1–3：宿主 MEMORY.md/CAS/一次撤销/崩溃恢复与旧摘要备份迁移，Pi memory v9 工具、发送时独立必要块、属性页独立编辑，以及套组生命周期和 v3 私有备份恢复。未迁移真实在用数据；原始规划基线与历史回执保留在下文。
 
-阶段 1–3 的实施、UI 与隔离验收已完成：407 个 TS 测试文件通过（5,789 通过、1 跳过），构建与文档门禁通过；原生定向 122 项通过。Windows x64 / macOS Apple Silicon 各 23 项 WebView 存储与备份闭环通过。GPT-5.6-Sol 经 Pi 完成 7 轮完整聊天及 1 轮快捷输入，覆盖记住、自然偏好、更正、遗忘、新会话、图片、历史查证与无写能力诚实回执。持久脱敏结果及 Go 凭据失败、自动标题 UI 等待限制见[验收报告](../../material/reports/companion-memory-acceptance-2026-11-08.md)。后续人格全文迁移、后台提炼和每日台账仍不属于本期；合入按仓库规则经 PR 维护者审阅，不自动发布或迁移真实数据。
+阶段 1–3 的实施、UI 与隔离验收已完成：407 个 TS 测试文件通过（5,789 通过、2 跳过），构建与文档门禁通过；原生定向 122 项通过。Windows x64 / macOS Apple Silicon 各 23 项 WebView 存储与备份闭环通过。GPT-5.6-Sol 经 Pi 完成 7 轮完整聊天及 1 轮快捷输入，覆盖记住、自然偏好、更正、遗忘、新会话、图片、历史查证与无写能力诚实回执。持久脱敏结果及 Go 凭据失败、自动标题 UI 等待限制见[验收报告](../../material/reports/companion-memory-acceptance-2026-11-08.md)。后续人格全文迁移、后台提炼和每日台账仍不属于本期；合入按仓库规则经 PR 维护者审阅，不自动发布或迁移真实数据。
 
 ## 目标与非目标
 
@@ -168,7 +168,7 @@ Related: ZP-2026-0018, ZP-2026-0115, ZP-2026-0129, ZP-2026-0149, ZP-2026-0149.1,
 
 验收采用合成事实、隔离 profile 与 WebView。真实模型成功样本恰有 8 chat + 2 title 请求，全部唯一 completed；旧 Go 凭据两次鉴权失败另计，未自动重试。原 7 轮 runner 的无关标题 UI 等待超时保留为失败报告，移除该等待后仅续跑原 HOME 的冷启动/快捷输入/备份尾段，未重复 7 轮。记忆范围已满足清单；不声称 Go 当前鉴权正常、所有模型效果一致或标题 UI 在本样本中完成回写。
 
-工程门禁：`npm test` 407 文件 / 5,789 通过 / 1 跳过；`npm run build`、`npm run docs:check`、`git diff --check` 通过。本机原生 memory/backup 28、app-tools 45、preferences 49 项通过；Windows 同 SHA memory/backup 26、preferences 36 项通过（平台条件编译的用例数量不同）。三档属性页无横向溢出，键盘与清空/撤销正常。未执行真实在用数据迁移或正式发布。
+工程门禁：`npm test` 407 文件 / 5,789 通过 / 2 跳过；`npm run build`、`npm run docs:check`、`git diff --check` 通过。本机原生 memory/backup 28、app-tools 45、preferences 49 项通过；Windows 同 SHA memory/backup 26、preferences 36 项通过（平台条件编译的用例数量不同）。三档属性页无横向溢出，键盘与清空/撤销正常。未执行真实在用数据迁移或正式发布。首轮 Linux/root CI 暴露的 5 项环境假设失败随后以测试能力探测与不支持平台断言修复，未改变生产逻辑或 CI 设置，详见报告。
 
 ### 2026-11-02 规划与 ready 回执
 

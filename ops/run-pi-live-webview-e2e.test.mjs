@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -142,12 +143,20 @@ describe("Pi live WebView acceptance runner", () => {
 		}
 	});
 
-	it("resolves the packaged Pi resources for the running platform", () => {
-		const windows = process.platform === "win32";
-		const exe = windows ? "C:\\app\\z-pet-ci.exe" : "/Applications/z-pet-ci.app/Contents/MacOS/z-pet-ci";
-		const expected = windows ? "C:\\app\\pi" : "/Applications/z-pet-ci.app/Contents/Resources/pi";
+	it("resolves macOS bundle resources and otherwise uses executable-adjacent resources", () => {
+		const mac = process.platform === "darwin";
+		const directory = join(tmpdir(), "z-pet-ci");
+		const exe = mac ? "/Applications/z-pet-ci.app/Contents/MacOS/z-pet-ci" : join(directory, "z-pet-ci.exe");
+		const expected = mac ? "/Applications/z-pet-ci.app/Contents/Resources/pi" : join(directory, "pi");
 		expect(resolvePiArtifactDirectory(exe).split("\\").join("/")).toBe(expected.split("\\").join("/"));
 	});
+
+	it.skipIf((process.platform === "darwin" && process.arch === "arm64") || (process.platform === "win32" && process.arch === "x64"))(
+		"rejects unsupported native acceptance hosts before reading credentials or launching an app", () => {
+			const result = spawnSync(process.execPath, ["ops/run-pi-live-webview-e2e.mjs", "--exe", "unused-acceptance-binary"], { encoding: "utf8" });
+			expect(result.status).toBe(1);
+			expect(result.stderr).toContain("Pi live WebView acceptance requires macOS Apple Silicon or Windows x64");
+		});
 
 	it("snapshots an identity directory state without reading file contents", () => {
 		const directory = tempDirectory("zpet-live-state-");

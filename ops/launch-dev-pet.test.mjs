@@ -12,11 +12,16 @@ const supportsPi = (process.platform === "darwin" && process.arch === "arm64")
   || (process.platform === "win32" && process.arch === "x64");
 const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
 const supportsHostNode = nodeMajor === 24 || (nodeMajor === 22 && nodeMinor >= 19);
+const expectUnsupportedHost = (args, env = process.env) => {
+  const result = spawnSync(process.execPath, ["ops/launch-dev-pet.mjs", ...args, "--dry-run"], { encoding: "utf8", env });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("Pi supports macOS Apple Silicon and Windows x64.");
+};
 
 describe("development AI backend selection", () => {
   it("uses the private Pi runtime by default without pinning the npm host", () => {
     if (!supportsPi) {
-      expect(spawnSync(process.execPath, ["ops/launch-dev-pet.mjs", "webview", "--dry-run"]).status).toBe(1);
+      expectUnsupportedHost(["webview"]);
       return;
     }
     const output = launch(["webview", "--open-chat"], { ...process.env, ZPET_PI_NODE: "" });
@@ -26,12 +31,21 @@ describe("development AI backend selection", () => {
     expect(output).not.toContain("Desktop/z-pet-pi-test");
   });
   it("clears an inherited node override but keeps opt-in experiment flags cleared", () => {
-    const output = launch(["webview"], { ...process.env, ZPET_PI_NODE: "", ZPET_PI_FILE_TOOLS: "1", ZPET_PI_PET_FEEDBACK: "1" });
+    const env = { ...process.env, ZPET_PI_NODE: "", ZPET_PI_FILE_TOOLS: "1", ZPET_PI_PET_FEEDBACK: "1" };
+    if (!supportsPi) {
+      expectUnsupportedHost(["webview"], env);
+      return;
+    }
+    const output = launch(["webview"], env);
     expect(output).not.toContain("unexpected");
     expect(output).not.toContain("ZPET_PI_FILE_TOOLS=1");
     expect(output).not.toContain("ZPET_PI_PET_FEEDBACK=1");
   });
   it("exposes an explicitly isolated Agent launch profile", () => {
+    if (!supportsPi) {
+      expectUnsupportedHost(["webview", "--isolated"]);
+      return;
+    }
     const output = launch(["webview", "--isolated"]);
     expect(output).toContain("[dev:pet] 模式: webview");
     expect(output).toContain("dry-run 结束");

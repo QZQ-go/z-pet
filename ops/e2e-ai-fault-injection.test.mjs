@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -19,6 +19,26 @@ function settingsFile(content = '{"state":{"configurations":[]}}') {
 }
 
 const posixOnly = process.platform === "win32" ? test.skip : test;
+
+// Probe chmod independently of the helper under test: root/CAP_DAC_OVERRIDE and
+// some filesystems still permit access, which cannot validate a denied operation.
+function supportsPosixPermissionDenial(mode) {
+	const { root, file } = settingsFile();
+	try {
+		chmodSync(file, mode === "read-denied" ? 0o000 : 0o400);
+		try {
+			if (mode === "read-denied") readFileSync(file);
+			else closeSync(openSync(file, "r+"));
+			return false;
+		} catch (error) {
+			if (error?.code === "EACCES") return true;
+			throw error;
+		}
+	} finally {
+		chmodSync(file, 0o600);
+		rmSync(root, { recursive: true, force: true });
+	}
+}
 
 describe("隔离 profile 故障注入（真实文件权限）", () => {
 	test("未知注入类型直接报错，不能静默不注入", () => {
@@ -45,7 +65,8 @@ describe("隔离 profile 故障注入（真实文件权限）", () => {
 		expect(findAiSettingsFile([duplicate])).toMatchObject({ error: "multiple canonical AI settings files" });
 	});
 
-	posixOnly("读权限注入让真实读取失败，恢复后按原模式可读", () => {
+	posixOnly("读权限注入让真实读取失败，恢复后按原模式可读", ({ skip }) => {
+		if (!supportsPosixPermissionDenial("read-denied")) skip("当前用户或文件系统绕过 chmod 读权限，无法验证真实拒绝。");
 		const { file } = settingsFile();
 		chmodSync(file, 0o644);
 		const applied = applyAiSettingsFault(file, "read-denied", { targetPlatform: "linux" });
@@ -58,7 +79,8 @@ describe("隔离 profile 故障注入（真实文件权限）", () => {
 		expect(readFileSync(file, "utf8")).toContain("configurations");
 	});
 
-	posixOnly("写权限注入让写打开失败，但读取仍然成功（模拟磁盘只读）", () => {
+	posixOnly("写权限注入让写打开失败，但读取仍然成功（模拟磁盘只读）", ({ skip }) => {
+		if (!supportsPosixPermissionDenial("write-denied")) skip("当前用户或文件系统绕过 chmod 写权限，无法验证真实拒绝。");
 		const { file } = settingsFile();
 		chmodSync(file, 0o600);
 		const applied = applyAiSettingsFault(file, "write-denied", { targetPlatform: "linux" });
