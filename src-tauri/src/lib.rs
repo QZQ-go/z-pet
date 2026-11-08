@@ -91,6 +91,7 @@ fn should_run_ai_persistence_e2e(identifier: &str) -> bool {
     // ZP-2026-0084 / ZP-2026-0093 的故障注入动作同样只属于 debug 验收面。
     if (action == "desktop-input"
         || action.starts_with("chat-recovery-")
+        || action.starts_with("memory-storage-")
         || action.starts_with("pi-responses-")
         || action.starts_with("fault-"))
         && !cfg!(debug_assertions)

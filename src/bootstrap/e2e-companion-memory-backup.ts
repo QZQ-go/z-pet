@@ -11,6 +11,7 @@ import { bootstrapPetPreferences } from '../state/pet-preferences-bootstrap';
 import { createDefaultPetBootstrapContext } from './default-pet-context';
 
 const EVENT = 'z-pet://e2e/companion-memory-backup';
+const STORAGE_FACT = '合成 Windows/macOS 记忆 M0130：喜欢绿茶🍵。';
 type Receipt = { ok: boolean; checks: { id: string; ok: boolean }[]; error?: string };
 
 /** Called from the real pet-console window, so production IPC authorization stays intact. */
@@ -34,6 +35,14 @@ export async function observeCompanionMemoryBackup(): Promise<void> {
     const source = preferences.service.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === 'default-suite');
     if (!source) throw new Error('default suite unavailable');
     const initial = await memory.read({ suiteId: source.id });
+    const storageMode = new URL(window.location.href).searchParams.get('memoryBackupE2e');
+    if (storageMode === 'save') {
+      const saved = await memory.write({ suiteId: source.id, expectedRevision: initial.revision, content: STORAGE_FACT });
+      check('storage:save-readback', saved.content === STORAGE_FACT && saved.initialized);
+      receipt = { ok: true, checks };
+      return;
+    }
+    if (storageMode === 'reopen') check('storage:cold-restart-readback', initial.initialized && initial.content === STORAGE_FACT);
     restoreSource = async () => {
       const current = await memory.read({ suiteId: source.id });
       await memory.write({ suiteId: source.id, expectedRevision: current.revision, content: initial.content });
@@ -72,12 +81,12 @@ export async function observeCompanionMemoryBackup(): Promise<void> {
   } finally {
     try { await restoreSource?.(); } catch { receipt.ok = false; receipt.error = 'memory source restoration failed'; }
     unmount?.();
+    await emitTo('main', EVENT, receipt);
   }
-  await emitTo('main', EVENT, receipt);
 }
 
 /** Main observer opens the same console label used by users, then waits for its receipt. */
-export async function verifyCompanionMemoryBackup(): Promise<Receipt> {
+export async function verifyCompanionMemoryBackup(mode = '1'): Promise<Receipt> {
   let consoleWindow: WebviewWindow | undefined;
   let unlisten: (() => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -90,7 +99,7 @@ export async function verifyCompanionMemoryBackup(): Promise<Receipt> {
     unlisten = await listen<Receipt>(EVENT, (event) => accept(event.payload));
     const existing = await WebviewWindow.getByLabel('pet-console');
     if (existing) await existing.close();
-    consoleWindow = new WebviewWindow('pet-console', { url: 'index.html?view=console&memoryBackupE2e=1',
+    consoleWindow = new WebviewWindow('pet-console', { url: `index.html?view=console&memoryBackupE2e=${encodeURIComponent(mode)}`,
       title: 'Z-Pet memory backup acceptance', width: 1100, height: 760, visible: true });
     return await result;
   } finally { clearTimeout(timer); unlisten?.(); await consoleWindow?.close().catch(() => undefined); }

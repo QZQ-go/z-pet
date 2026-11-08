@@ -29,6 +29,7 @@ static MEMORY_LOCK: Mutex<()> = Mutex::new(());
 const BODY: &str = "MEMORY.md";
 const META: &str = "memory-state.json";
 const INTENT: &str = "memory-intent.json";
+const ABSENT: &str = "memory-absent.json";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -340,6 +341,26 @@ fn load(dir: &Path) -> Result<Option<Record>, String> {
     validate_record(&record)?;
     Ok(Some(record))
 }
+// A missing legacy field is a durable migration outcome too. This bodyless
+// marker prevents a stale preferences client from reviving it before the first
+// real memory edit, while backups can still omit an untouched default pet.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Absence {
+    version: u8,
+    state: String,
+}
+fn absent_migrated(dir: &Path) -> Result<bool, String> {
+    if !exists(&dir.join(ABSENT))? {
+        return Ok(false);
+    }
+    let marker: Absence = serde_json::from_str(&read_text(&dir.join(ABSENT), 128)?)
+        .map_err(|_| "memory-invalid-migration")?;
+    if marker.version != 1 || marker.state != "absent" {
+        return Err("memory-invalid-migration".into());
+    }
+    Ok(true)
+}
 fn snapshot(suite_id: &str, record: Option<&Record>) -> MemorySnapshot {
     MemorySnapshot {
         suite_id: suite_id.into(),
@@ -527,7 +548,7 @@ pub(crate) fn read_for_suite(
         let _lock = MEMORY_LOCK.lock().map_err(|_| "memory-state-unavailable")?;
         let dir = directory(root, suite_id)?;
         let mut current = load(&dir)?;
-        if current.is_none() {
+        if current.is_none() && !absent_migrated(&dir)? {
             if let Some(old) = legacy(&prefs, suite_id) {
                 let content = validate_content(&old)?;
                 let dir = ensure_directory(root, suite_id)?;
@@ -541,15 +562,23 @@ pub(crate) fn read_for_suite(
                 canonical(local_root, suite_id)?;
                 commit(&dir, None, record.clone(), || true)?;
                 current = Some(record);
+            } else {
+                let dir = ensure_directory(root, suite_id)?;
+                write_json(
+                    &dir,
+                    ABSENT,
+                    &Absence {
+                        version: 1,
+                        state: "absent".into(),
+                    },
+                )?;
             }
         }
         snapshot(suite_id, current.as_ref())
     };
     // New storage already wins even when retirement of the old field needs a
     // retry. Report cleanup failures explicitly; never resume reading it.
-    if value.initialized {
-        cleanup_legacy(local_root, suite_id)?;
-    }
+    cleanup_legacy(local_root, suite_id)?;
     Ok(value)
 }
 fn changed_content(previous: &str, operation: MemoryOperation) -> Result<String, String> {

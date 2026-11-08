@@ -2337,6 +2337,14 @@ async function runObserveRole(root: HTMLElement, fixtureBase: string | null): Pr
 export async function mountE2eAiPersistenceView(root: HTMLElement): Promise<void> {
 	const params = readViewParams();
 	const action = params.get('action') ?? 'read';
+	if (action === 'memory-storage-save' || action === 'memory-storage-reopen') {
+		const { verifyCompanionMemoryBackup } = await import('./e2e-companion-memory-backup');
+		let receipt;
+		try { receipt = await verifyCompanionMemoryBackup(action === 'memory-storage-save' ? 'save' : 'reopen'); }
+		catch { receipt = { ok: false, checks: [], error: 'memory storage observer failed' }; }
+		await invoke('e2e_report_result', { payload: JSON.stringify({ operation: action, ...receipt }) });
+		return;
+	}
 	const fixtureBase = params.get('fixture');
 	if (action.startsWith('pi-responses-images-')) {
 		if (!fixtureBase) throw new Error('Pi Images loopback fixture is missing');

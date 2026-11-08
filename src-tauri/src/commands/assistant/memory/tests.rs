@@ -81,7 +81,8 @@ fn unicode_limits_and_markdown_are_exact_and_not_truncated() {
 fn absent_is_distinct_from_explicit_empty_and_cleared() {
     let f = Fixture::new(None);
     assert!(!f.read().initialized);
-    assert!(!f.dir().exists());
+    assert!(f.dir().join(ABSENT).exists());
+    assert!(!f.dir().join(BODY).exists());
     let empty = f.write(0, "").unwrap();
     assert!(empty.initialized);
     assert!(empty.can_undo);
@@ -634,5 +635,40 @@ fn missing_context_below_link_is_a_read_error_not_empty_memory() {
     let outside = f.root().join("outside");
     fs::create_dir(&outside).unwrap();
     std::os::unix::fs::symlink(&outside, f.root().join("assistant")).unwrap();
+    assert!(read_for_suite(f.root(), f.root(), "suite-memory").is_err());
+}
+
+#[test]
+fn absent_migration_is_durable_and_stale_summary_cannot_revive_it() {
+    let f = Fixture::new(None);
+    let first = f.read();
+    assert!(!first.initialized);
+    assert_eq!(first.revision, 0);
+    let (revision, mut prefs) = canonical(f.root(), "suite-memory").unwrap();
+    prefs["suiteLibrary"]["suites"][0]["aiPersona"]["memorySummary"] =
+        json!("stale cannot resurrect");
+    assert!(matches!(
+        PreferencesStore::new(f.root()).commit(&CommitRequest {
+            expected_revision: revision,
+            operation_id: "stale-after-absence",
+            mutation: PreferencesMutationIdentity {
+                kind: "suite-field".into(),
+                target_suite_id: Some("suite-memory".into()),
+                fingerprint: "stale-absence".into()
+            },
+            next_preferences: &prefs
+        }),
+        CommitOutcome::Committed { .. }
+    ));
+    let reread = f.read();
+    assert!(!reread.initialized);
+    assert_eq!(reread.content, "");
+    assert_eq!(reread.revision, 0);
+    assert!(legacy(
+        &canonical(f.root(), "suite-memory").unwrap().1,
+        "suite-memory"
+    )
+    .is_none());
+    fs::write(f.dir().join(ABSENT), b"invalid").unwrap();
     assert!(read_for_suite(f.root(), f.root(), "suite-memory").is_err());
 }
