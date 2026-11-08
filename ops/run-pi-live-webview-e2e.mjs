@@ -31,6 +31,7 @@ import { parsePiResponsesResult } from "./run-pi-responses-webview-e2e.mjs";
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const RESULT_PREFIX = "ZPET_E2E_RESULT:";
 const RUN_TIMEOUT_MS = 240_000;
+const MEMORY_RUN_TIMEOUT_MS = 15 * 60_000;
 const BUILD_TIMEOUT_MS = 30 * 60_000;
 const INSTALL_TIMEOUT_MS = 300_000;
 const LOG_LIMIT_BYTES = 16 * 1024 * 1024;
@@ -248,10 +249,11 @@ async function readStdin() {
 	return Buffer.concat(chunks).toString("utf8");
 }
 
-function parseArguments(argv) {
-	const options = { identifier: DEFAULT_IDENTIFIER, model: DEFAULT_MODEL, baseURL: DEFAULT_BASE_URL, keepIsolated: false };
+export function parseArguments(argv) {
+	const options = { identifier: DEFAULT_IDENTIFIER, model: DEFAULT_MODEL, baseURL: DEFAULT_BASE_URL, keepIsolated: false, memory: false };
 	for (let index = 0; index < argv.length; index += 1) {
 		const name = argv[index];
+		if (name === "--memory") { options.memory = true; continue; }
 		if (name === "--keep-isolated") { options.keepIsolated = true; continue; }
 		const value = argv[index + 1];
 		if (!value) throw new Error(`missing value for ${name}`);
@@ -361,7 +363,7 @@ export async function main() {
 			const resultFile = join(reportDir, `${action}.result.json`);
 			const run = await runProcess(exe, [], {
 				env: buildEnvironment(home, action, resultFile, options, key),
-				timeoutMs: RUN_TIMEOUT_MS,
+				timeoutMs: options.memory ? MEMORY_RUN_TIMEOUT_MS : RUN_TIMEOUT_MS,
 				cwd: root,
 			});
 			const parsed = parsePiResponsesResult(run.stdout, action, resultFile);
@@ -395,7 +397,15 @@ export async function main() {
 		const diagnosticsDatabase = join(appData.local, "diagnostics", "diagnostics.sqlite");
 		report.checks.push(check("storage:low-sensitivity-diagnostics-present", existsSync(diagnosticsDatabase), true));
 		report.diagnostics = readLiveAcceptanceDiagnostics(diagnosticsDatabase);
-		report.checks.push(...createPiLiveDiagnosticChecks(report.diagnostics, { ...PI_LIVE_EXPECTED_REQUESTS, model: options.model }));
+		report.checks.push(...createPiLiveDiagnosticChecks(report.diagnostics, { ...(options.memory ? { probe: 1, chat: 6, title: 2 } : PI_LIVE_EXPECTED_REQUESTS), model: options.model }));
+        if (options.memory) {
+            const suiteId = report.actions.find((entry) => entry.action === "pi-live-run")?.result?.facts?.suiteId;
+            const contentPath = typeof suiteId === "string" ? join(appData.roaming, "assistant", createHash("sha256").update(suiteId).digest("hex"), "context", "MEMORY.md") : "";
+            const content = contentPath && existsSync(contentPath) ? readFileSync(contentPath, "utf8") : "";
+            report.checks.push(check("memory:disk-retains-corrected-and-image-facts", content.includes("合成M0130-晨雾茶") && content.includes("合成I0130-星灯"), true),
+                check("memory:disk-excludes-forgotten-and-superseded-facts", !content.includes("合成M0130-海蓝茶") && !content.includes("合成N0130-陶瓷杯"), true));
+            report.memory = { mode: "synthetic-live-provider", suiteId, contentSha256: createHash("sha256").update(content).digest("hex"), used: Array.from(content).length };
+        }
 		report.secretScan = {
 			isolatedHome: scanPiLiveSecrets(home, key, credentialsFile, platform() === "win32" ? ["webview2", "AppData/Local/Microsoft"] : []),
 			appData: scanPiLiveSecrets(appData.local, key, undefined, platform() === "win32" ? ["Microsoft"] : []),
@@ -440,7 +450,8 @@ function buildEnvironment(home, action, resultFile, options, key) {
 		ZPET_AI_PERSISTENCE_E2E: "1", ZPET_AI_PERSISTENCE_E2E_ACTION: action,
 		ZPET_PI_LIVE_ACCEPTANCE: "1", ZPET_PI_LIVE_BASE_URL: options.baseURL, ZPET_PI_LIVE_MODEL: options.model,
 		ZPET_PI_LIVE_CREDENTIAL_REF: ACCEPTANCE_CREDENTIAL_REF,
-		ZPET_E2E_EXIT: "1", ZPET_E2E_RESULT_FILE: resultFile, ZPET_CHAT_DIAGNOSTICS: "detailed",
+		ZPET_PI_LIVE_MEMORY: options.memory ? "1" : "",
+		ZPET_E2E_EXIT: "1", ZPET_E2E_RESULT_FILE: resultFile, ZPET_CHAT_DIAGNOSTICS: options.memory ? "off" : "detailed",
 		ZPET_PI_PET_FEEDBACK: "", ZPET_PI_FILE_TOOLS: "",
 		VITE_ZPET_NATIVE_SURFACE_SPIKE: "", VITE_ZPET_DCOMP_PERSIST: "", VITE_ZPET_DCOMP_FLIP_SMOKE: "",
 		ZPET_DCOMP_SOLID_SMOKE: "", ZPET_DCOMP_FLIP_SMOKE: "",

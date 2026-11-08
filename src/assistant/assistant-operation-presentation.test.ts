@@ -147,3 +147,16 @@ describe('shared operation presentation', () => {
     expect(view).toMatchObject({ label: '工具操作', notice: '操作未完成，未记录可读的失败原因。', details: [] });
   });
 });
+
+
+describe('private memory operation presentation', () => {
+  it('shows only operation, revision and capacity facts', () => {
+    expect(presentAssistantOperation(operation({ tool: 'memory', summary: { memoryOperation: 'patch', memoryRevision: 4, itemCount: 18 } }), 'completed')).toMatchObject({
+      label: '更正记忆', target: '', details: ['容量：18 / 4000', '记忆版本：4'], state: 'completed',
+    });
+  });
+  it('explains read-only rejection and unique-target conflicts', () => {
+    expect(assistantOperationFailureMessage(operation({ tool: 'memory', ok: false, code: 'user-read-only' }))).toContain('不能修改');
+    expect(assistantOperationFailureMessage(operation({ tool: 'memory', ok: false, code: 'memory-ambiguous-target' }))).toContain('唯一匹配');
+  });
+});

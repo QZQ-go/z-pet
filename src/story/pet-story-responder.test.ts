@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AiTextStreamRequest, AiTextStreamRunner } from '../ai/ai-gateway';
 import { createMemoryAiCredentialStore } from '../ai/ai-credential-store';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
@@ -7,10 +7,12 @@ import { createPetStoryResponder } from './pet-story-responder';
 describe('story request isolation', () => {
   it('preserves the native credential boundary without passing a key to the runner', async () => {
     const requests: AiTextStreamRequest[] = [];
+    const memoryClient = { read: vi.fn(async () => { throw Error('story must not read private memory'); }), write: vi.fn(), undo: vi.fn() };
     const runner: AiTextStreamRunner = async function* (request) { requests.push(request); yield '准备好了。'; };
     runner.usesNativeCredentialBoundary = true;
     const respond = await createPetStoryResponder({
       suiteId: 'my-pet',
+      memoryClient,
       aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai-compatible', modelId: 'gpt-4o-mini', apiFormat: 'openai-chat-completions', baseURL: 'https://native.example/v1' }),
       credentialStore: createMemoryAiCredentialStore(),
       runTextStream: runner,
@@ -18,6 +20,7 @@ describe('story request isolation', () => {
     const events = [];
     for await (const event of respond({ messages: [{ role: 'user', content: '你好' }] })) events.push(event);
     expect(events[events.length - 1]?.type).toBe('chat-completed');
+    expect(memoryClient.read).not.toHaveBeenCalled();
     expect(requests).toHaveLength(1);
     expect(requests[0]).not.toHaveProperty('apiKey');
     expect(requests[0]).not.toHaveProperty('suiteId');

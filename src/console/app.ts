@@ -1,3 +1,4 @@
+import type { CompanionMemoryClient } from "../assistant/companion-memory";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import {
@@ -135,6 +136,7 @@ interface MountPetConsoleAppOptions {
 	installedAssetStoreIndex?: InstalledAssetStoreIndex;
 	installedAssetRegistry?: InstalledAssetRegistry;
 	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
+	memoryClient?: CompanionMemoryClient | null;
 	licenseNoticesRevealer?: () => Promise<void>;
 	appUpdateService?: AppUpdateService;
 	/** 空间管理客户端；桌面默认走原生，smoke / 测试可注入隔离实现。 */
@@ -187,6 +189,7 @@ export async function mountPetConsoleApp(
 		installedAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 		installedAssetRegistry,
 		appDataAssetStoreDriver,
+		memoryClient,
 		licenseNoticesRevealer = revealBundledLicenseNotices,
 		appUpdateService: appUpdateServiceOption,
 		spaceAdminClient: spaceAdminClientOption,
@@ -545,6 +548,7 @@ export async function mountPetConsoleApp(
 				bundledGalleryItems,
 				installedAssetRegistry,
 				appDataAssetStoreDriver,
+				memoryClient,
 				preferencesService,
 				preferencesRepositoryService,
 				preferencesStorage,

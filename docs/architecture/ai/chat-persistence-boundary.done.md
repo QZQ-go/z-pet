@@ -87,3 +87,7 @@ browser-only store 仅接受 schema 2，构造时按既有开发期规则清除�
 - `src-tauri/src/commands/chat_database/reset_history/tests.rs`：v8 一次性重置、清理重试、新会话重启保留。
 - `src-tauri/src/commands/chat_database/history_view/tests.rs` 与 `src-tauri/src/commands/assistant/history.rs` 的测试：合成会话只读查询、有效历史 / suite 隔离、日期与稳定排序、分页 / 超长消息、过期定位、取消和累计预算。
 - `node ops/run-chat-recovery-e2e.mjs`：macOS 隔离 debug WebView，合成回复配合真实 SQLite 分两次进程启动验证恢复与重试；独立 profile 验收后清理，低敏回执写入忽略的 `local/e2e/chat-recovery/`。
+
+## 私人记忆与聊天历史分离（ZP-2026-0130）
+
+MEMORY.md 是宿主独立小体积长期事实，不改 SQLite schema 或 ConversationStore。发送边界按回合 suiteId 读取，完整聊天/快捷输入共用；内部标题/probe 不读。历史搜索仍只读按需，结果不自行成为持久记忆；当前纠正优先。删除消息/会话不等同于忘记已保存事实，记忆清空不擦除聊天/撤销副本/备份。服务、预算与工具契约见 [persona 记忆边界](./ai-pet-persona.done.md#私人长期记忆zp-2026-0130)。

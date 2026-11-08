@@ -254,7 +254,10 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 		const { mountPiImagesChatE2eObserver } = await import("./e2e-pi-images-chat");
 		await mountPiImagesChatE2eObserver(root, mounted.controller);
 	}
-	if (chatUrl.searchParams.get("action") === "pi-live-run" && chatUrl.searchParams.has("liveModel")) {
+	if (chatUrl.searchParams.get("liveMemory") === "1" && ["pi-live-run", "pi-live-reopen"].includes(chatUrl.searchParams.get("action") ?? "")) {
+    const { mountCompanionMemoryChatE2eObserver } = await import("./e2e-companion-memory-chat");
+    await mountCompanionMemoryChatE2eObserver(root, mounted.controller);
+  } else if (chatUrl.searchParams.get("action") === "pi-live-run" && chatUrl.searchParams.has("liveModel")) {
 		const { mountPiLiveChatE2eObserver } = await import("./e2e-pi-live-chat");
 		await mountPiLiveChatE2eObserver(root, mounted.controller);
 	}

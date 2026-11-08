@@ -360,11 +360,64 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(8);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(9);
     expect(APP_CAPABILITY).toContain("proactively call skills_list and skills_load");
     expect(APP_CAPABILITY).toContain("skills_read_reference");
     expect(APP_CAPABILITY).toContain("a $name token is optional");
     expect(APP_CAPABILITY).toContain("authoring_check");
     expect(APP_CAPABILITY).toContain("pinned v2 assembler and canonical validator");
+  });
+});
+
+
+describe("suite-bound memory tool", () => {
+  const success = (content = "") => ({ ok: true, code: "ok", content, revision: 3, used: Array.from(content).length, limit: 4000 });
+  it("accepts exactly the fields for each operation and preserves Markdown", () => {
+    for (const args of [
+      { operation: "read" },
+      { operation: "add", expectedRevision: 0, content: "# 偏好\n\n- 喝茶 🫖" },
+      { operation: "patch", expectedRevision: 3, target: "喝茶", content: "喝水" },
+      { operation: "patch", expectedRevision: 3, target: "喝茶", content: "" },
+      { operation: "remove", expectedRevision: 3, target: "喝茶" },
+    ]) expect(validateAppToolArguments("memory", args)).toEqual(args);
+    expect(validateAppToolResult("memory", success("中文👩‍💻\n\n- 偏好"))).toMatchObject({ revision: 3, used: 11 });
+    expect(validateAppToolResult("memory", success("🫖".repeat(4000))).used).toBe(4000);
+  });
+  it.each([
+    { operation: "replace", expectedRevision: 1, content: "x" },
+    { operation: "undo", expectedRevision: 1 },
+    { operation: "read", suiteId: "other" },
+    { operation: "read", path: "MEMORY.md" },
+    { operation: "read", expectedRevision: 1 },
+    { operation: "read", content: "x" },
+    { operation: "add", content: "x" },
+    { operation: "add", expectedRevision: -1, content: "x" },
+    { operation: "add", expectedRevision: 0.5, content: "x" },
+    { operation: "add", expectedRevision: 0, content: "  " },
+    { operation: "add", expectedRevision: 0, content: "x", target: "x" },
+    { operation: "add", expectedRevision: 0, content: "🫖".repeat(4001) },
+    { operation: "add", expectedRevision: 0, content: "\ud800" },
+    { operation: "patch", expectedRevision: 0, target: " ", content: "x" },
+    { operation: "remove", expectedRevision: 0, target: "x", content: "x" },
+    { operation: "remove", expectedRevision: 0, target: "" },
+  ])("rejects unsupported or ambiguous memory shape %#", (args) => {
+    expect(() => validateAppToolArguments("memory", args)).toThrow("invalid-arguments");
+  });
+  it("rejects malformed snapshots and does not accept undo/private metadata", () => {
+    for (const result of [
+      { ...success(), suiteId: "other" }, { ...success(), canUndo: true },
+      { ...success("🫖"), used: 2 }, { ...success(), limit: 600 },
+      { ...success(), revision: -1 }, { ...success(), content: "\ud800", used: 1 },
+      success("x".repeat(4001)), { ok: false, code: "memory-conflict", content: "private" },
+    ]) expect(() => validateAppToolResult("memory", result)).toThrow("invalid-tool-result");
+  });
+  it("shares app tool budgets/executor in text and image rounds", async () => {
+    const calls = [];
+    const tool = appTools(async (name, args) => { calls.push({ name, args }); return success(); }).find((tool) => tool.name === "memory");
+    expect(tool.executionMode).toBe("sequential");
+    expect(tool.replay).toBe("never");
+    await tool.execute("call-1", { operation: "read" });
+    expect(calls).toEqual([{ name: "memory", args: { operation: "read" } }]);
+    expect(APP_CAPABILITY).toContain("not chat messages, the last undo copy or existing backups");
   });
 });

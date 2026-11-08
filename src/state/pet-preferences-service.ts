@@ -45,6 +45,7 @@ import {
   getActiveSuite,
   normalizeSuiteName,
   resetSuiteFromTemplateInPreferences,
+  retainCanonicalLegacyMemory,
   setCreatedActionGroupAssetInPreferences,
   type PetCreatedActionGroupAssetSelection,
   updateActiveSuite,
@@ -699,7 +700,11 @@ export function createPetPreferencesService({
       });
     },
     setActiveSuitePersona(aiPersona) {
-      return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, { aiPersona }));
+      return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
+        aiPersona: retainCanonicalLegacyMemory(aiPersona, currentSnapshot.suiteLibrary.suites.find(
+          (suite) => suite.id === currentSnapshot.suiteLibrary.activeSuiteId,
+        )?.aiPersona),
+      }));
     },
     setActiveSuiteAvatar(avatar) {
       return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, { avatar }));

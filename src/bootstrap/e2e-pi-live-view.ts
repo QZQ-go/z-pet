@@ -27,6 +27,7 @@ import { parseTauriCommandError } from '../shell/tauri-command-policy';
 const SERVICE = 'Pi live provider acceptance';
 const RESULT_EVENT = 'z-pet://e2e/pi-live-result';
 const CHAT_RECEIPT_TIMEOUT_MS = 150_000;
+const MEMORY_RECEIPT_TIMEOUT_MS = 12 * 60_000;
 
 /** 隔离验收身份：CI 验收包或专用 live 身份；正式发行身份 `com.qzq.zpet` 不在内。 */
 export const PI_LIVE_ACCEPTANCE_PROFILE_PATTERN = /^com\.qzq\.zpet\.(?:ci|pi-live-[A-Za-z0-9-]+)$/;
@@ -202,9 +203,9 @@ export async function runPiLiveWebviewE2e(
 			throw new Error('Unknown Pi live acceptance phase');
 		}
 
-		if (action === 'pi-live-run') {
+		if (action === 'pi-live-run' || (action === 'pi-live-reopen' && params.get('liveMemory') === '1')) {
 			const result = new Promise<Receipt>((resolve, reject) => {
-				timer = setTimeout(() => reject(new Error('Pi live chat receipt timed out')), CHAT_RECEIPT_TIMEOUT_MS);
+				timer = setTimeout(() => reject(new Error('Pi live chat receipt timed out')), params.get('liveMemory') === '1' ? MEMORY_RECEIPT_TIMEOUT_MS : CHAT_RECEIPT_TIMEOUT_MS);
 				void listen<Receipt>(RESULT_EVENT, (event) => resolve(event.payload)).then((stop) => { unlisten = stop; });
 			});
 			void result.catch(() => {});
@@ -215,6 +216,13 @@ export async function runPiLiveWebviewE2e(
 			checks.push(...chatReceipt.checks);
 			receipt.facts = { ...receipt.facts, ...chatReceipt.facts };
 			if (!chatReceipt.ok) throw new Error(chatReceipt.error ?? 'Pi live chat checks failed');
+      if (action === 'pi-live-reopen' && params.get('liveMemory') === '1') {
+        await chat?.close(); chat = undefined;
+        const { verifyCompanionMemoryBackup } = await import('./e2e-companion-memory-backup');
+        const backupReceipt = await verifyCompanionMemoryBackup();
+        checks.push(...backupReceipt.checks);
+        if (!backupReceipt.ok) throw new Error(backupReceipt.error ?? 'Pi live memory backup failed');
+      }
 		} else {
 			equal('no-chat-window-opened', true, (await WebviewWindow.getByLabel('pet-chat')) === null);
 		}

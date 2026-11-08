@@ -104,6 +104,8 @@ export interface AssistantApproval {
 export interface AssistantOperationSummary {
   target?: string;
   itemCount?: number;
+  memoryOperation?: 'read' | 'add' | 'patch' | 'remove';
+  memoryRevision?: number;
   sourceKind?: string;
   externalDiscovery?: boolean;
   truncated?: boolean;
@@ -150,6 +152,7 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   'authoring_check': '检查制作就绪', 'authoring_attach_image': '交接图片附件',
   'skill_run': '执行 Skill 脚本',
   'suite_package_status': '查询安装任务',
+  memory: '维护记忆',
 };
 
 /** Keep provider failures readable without exposing their raw responses. */
@@ -160,6 +163,14 @@ export function assistantOperationFailureMessage(operation: AssistantOperation):
     if (code === 'shell-unavailable') return '系统 PowerShell 不可用，请检查 Windows 组件。';
     if (code === 'shell-supervision-unavailable') return '无法监管命令进程，已停止执行。';
     if (code === 'user-read-only') return '只读任务请使用文件读取与搜索工具。';
+  }
+  if (operation.tool === 'memory') {
+    if (code === 'user-read-only') return '只读回合可以查看记忆，不能修改。';
+    if (code === 'memory-conflict') return '记忆内容已更新，需要重新读取后处理。';
+    if (code === 'memory-capacity-exceeded') return '记忆容量已满，请先精简现有内容。';
+    if (code === 'memory-sensitive-content') return '内容可能包含密钥，未保存到记忆。';
+    if (code === 'memory-canonical-unavailable' || code === 'memory-io-error') return '记忆存储暂时不可用，请稍后重试。';
+    if (code === 'memory-ambiguous-target' || code === 'memory-target-not-found') return '未找到唯一匹配的记忆内容，需要重新读取。';
   }
   if (operation.tool === 'web_search') {
     if (code === 'search-rate-limited') return '搜索次数暂时受限，请稍后再试。';

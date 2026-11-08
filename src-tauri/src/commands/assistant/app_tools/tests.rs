@@ -2,6 +2,7 @@ use super::*;
 
 fn arguments(name: &str) -> Value {
     match name {
+        "memory" => json!({"operation": "read"}),
         "app_explain_workflow" => json!({"workflow": "import-pet-package"}),
         "suite_package_select" => json!({}),
         "suite_package_inspect" | "suite_package_preview_install" => json!({"requestId": "req-1"}),
@@ -443,7 +444,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert!(loaded.get("directoryPath").is_none());
     assert!(valid_result("skills_load", &loaded));
     let capabilities = execute_local(&LocalExecution::Capabilities, &context);
-    assert_eq!(capabilities["toolVersion"], json!(8));
+    assert_eq!(capabilities["toolVersion"], json!(9));
     assert!(capabilities["capabilities"]
         .as_array()
         .unwrap()
@@ -1958,6 +1959,9 @@ async fn deleted_suite_local_completion_is_audited_but_not_returned_or_resumed()
 
 fn successful_audit_result(tool: &str) -> Value {
     let payload = match tool {
+        "memory" => {
+            json!({"content": "private-memory-marker", "revision": 6, "used": 21, "limit": 4000})
+        }
         "app_list_capabilities" => {
             json!({"toolVersion": 7, "appVersion": "test", "platform": "darwin", "capabilities": []})
         }
@@ -2054,6 +2058,7 @@ fn every_app_tool_persists_only_whitelisted_bounded_summary_facts() {
         json!({"target": "builtin/zpet-character-production", "itemCount": 2, "truncated": false, "status": "0"}),
         json!({"target": "op-1", "status": "committed"}),
         json!({"target": "attachment-1", "itemCount": 9}),
+        json!({"memoryOperation": "read", "memoryRevision": 6, "itemCount": 21}),
     ];
     assert_eq!(expected.len(), APP_TOOL_NAMES.len());
     for (index, tool) in APP_TOOL_NAMES.iter().enumerate() {
@@ -2710,4 +2715,180 @@ async fn install_verifies_payload_bytes_against_the_ready_request() {
     assert_eq!(result["code"], "payload-hash-mismatch");
     guard.finish("completed");
     let _ = std::fs::remove_dir_all(&package_root);
+}
+
+#[test]
+fn memory_validates_operation_before_classifying_effects_and_bounds_payloads() {
+    for (args, writes) in [
+        (json!({"operation": "read"}), false),
+        (
+            json!({"operation": "add", "expectedRevision": 0, "content": "# 偏好\n\n- 喝茶 🫖"}),
+            true,
+        ),
+        (
+            json!({"operation": "patch", "expectedRevision": 1, "target": "喝茶", "content": ""}),
+            true,
+        ),
+        (
+            json!({"operation": "remove", "expectedRevision": 1, "target": "喝茶"}),
+            true,
+        ),
+    ] {
+        let parsed = ParsedAppTool::new("memory", &args).unwrap();
+        assert_eq!(parsed.is_semantic_side_effect(), writes);
+        assert_eq!(host_kind("memory"), "auto");
+        assert!(!is_host_tool("memory"));
+    }
+    for args in [
+        json!({"operation": "read", "suiteId": "other"}),
+        json!({"operation": "read", "path": "MEMORY.md"}),
+        json!({"operation": "read", "expectedRevision": 0}),
+        json!({"operation": "add", "expectedRevision": -1, "content": "x"}),
+        json!({"operation": "add", "expectedRevision": 0.5, "content": "x"}),
+        json!({"operation": "add", "expectedRevision": 9007199254740992u64, "content": "x"}),
+        json!({"operation": "add", "expectedRevision": 0, "content": " "}),
+        json!({"operation": "add", "content": "x"}),
+        json!({"operation": "add", "expectedRevision": 0, "content": "🫖".repeat(4001)}),
+        json!({"operation": "patch", "expectedRevision": 0, "target": "", "content": "x"}),
+        json!({"operation": "remove", "expectedRevision": 0, "target": "x", "content": "x"}),
+        json!({"operation": "replace", "expectedRevision": 0, "content": "x"}),
+        json!({"operation": "undo", "expectedRevision": 0}),
+    ] {
+        assert!(ParsedAppTool::new("memory", &args).is_err(), "{args}");
+    }
+    assert!(valid_result(
+        "memory",
+        &json!({"ok": true, "code": "ok", "content": "👩‍💻\n偏好", "revision": 1, "used": 6, "limit": 4000})
+    ));
+    assert!(!valid_result(
+        "memory",
+        &json!({"ok": true, "code": "ok", "content": "🫖", "revision": 1, "used": 2, "limit": 4000})
+    ));
+}
+
+#[tokio::test]
+async fn memory_read_is_allowed_in_read_only_tasks_but_every_write_is_rejected() {
+    let mut fixture = TaskFixture::new("readonly-memory", "只读，查看记忆，禁止修改");
+    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    // A malformed operation is rejected by schema, before effect classification.
+    let malformed = fixture
+        .guard()
+        .authorize_app_tool("memory", &json!({"operation": "replace"}), &mut cancel)
+        .await;
+    assert!(matches!(malformed, Err(error) if error["code"] == "invalid-arguments"));
+    for args in [
+        json!({"operation": "add", "expectedRevision": 0, "content": "偏好"}),
+        json!({"operation": "patch", "expectedRevision": 0, "target": "旧", "content": "新"}),
+        json!({"operation": "remove", "expectedRevision": 0, "target": "旧"}),
+    ] {
+        let result = fixture
+            .guard()
+            .authorize_app_tool("memory", &args, &mut cancel)
+            .await;
+        assert!(matches!(result, Err(error) if error["code"] == "user-read-only"));
+    }
+    let prepared = fixture
+        .guard()
+        .authorize_app_tool("memory", &json!({"operation": "read"}), &mut cancel)
+        .await
+        .unwrap();
+    assert!(matches!(
+        prepared.plan,
+        AppToolPlan::Local(LocalExecution::Memory(_))
+    ));
+    let result = prepared.execute_async(&mut cancel).await;
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(result["content"], "");
+    let snapshot = fixture.snapshot_value();
+    let last = snapshot["tasks"][0]["operations"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap();
+    assert_eq!(last["summary"]["memoryOperation"], "read");
+    assert_eq!(last["summary"]["itemCount"], 0);
+    assert!(last.get("content").is_none());
+}
+
+#[tokio::test]
+async fn memory_tool_round_trip_conflict_cancel_switch_delete_and_private_audit() {
+    let mut fixture = TaskFixture::new("memory-round-trip", "记住我长期喜欢合成测试茶");
+    let (send, mut cancel) = tokio::sync::watch::channel(false);
+    async fn invoke(
+        fixture: &mut TaskFixture,
+        args: Value,
+        cancel: &mut tokio::sync::watch::Receiver<bool>,
+    ) -> Value {
+        fixture
+            .guard()
+            .authorize_app_tool("memory", &args, cancel)
+            .await
+            .unwrap()
+            .execute_async(cancel)
+            .await
+    }
+    let first = invoke(&mut fixture, json!({"operation": "read"}), &mut cancel).await;
+    assert_eq!(first["ok"], true, "{first}");
+    let added = invoke(&mut fixture, json!({"operation": "add", "expectedRevision": first["revision"], "content": "# 偏好\n\n- private-memory-marker 合成测试茶 🫖"}), &mut cancel).await;
+    assert_eq!(added["ok"], true, "{added}");
+    let stale = invoke(&mut fixture, json!({"operation": "remove", "expectedRevision": first["revision"], "target": "合成测试茶"}), &mut cancel).await;
+    assert_eq!(stale["ok"], false);
+    let patched = invoke(&mut fixture, json!({"operation": "patch", "expectedRevision": added["revision"], "target": "合成测试茶", "content": "合成测试水"}), &mut cancel).await;
+    assert_eq!(patched["ok"], true, "{patched}");
+    let removed = invoke(&mut fixture, json!({"operation": "remove", "expectedRevision": patched["revision"], "target": "- private-memory-marker 合成测试水 🫖"}), &mut cancel).await;
+    assert_eq!(removed["ok"], true, "{removed}");
+    assert!(!removed["content"].as_str().unwrap().contains("合成测试"));
+    let repeated = invoke(&mut fixture, json!({"operation": "add", "expectedRevision": removed["revision"], "content": "重复\n重复"}), &mut cancel).await;
+    let ambiguous = invoke(
+        &mut fixture,
+        json!({"operation": "remove", "expectedRevision": repeated["revision"], "target": "重复"}),
+        &mut cancel,
+    )
+    .await;
+    assert_eq!(ambiguous["ok"], false);
+    let prepared = fixture.guard().authorize_app_tool("memory", &json!({"operation": "add", "expectedRevision": repeated["revision"], "content": "不可写入"}), &mut cancel).await.unwrap();
+    send.send(true).unwrap();
+    assert_eq!(
+        prepared.execute_async(&mut cancel).await["code"],
+        "cancelled"
+    );
+    send.send(false).unwrap();
+    let after = invoke(&mut fixture, json!({"operation": "read"}), &mut cancel).await;
+    assert_eq!(after["revision"], repeated["revision"]);
+    assert!(!fixture
+        .snapshot_value()
+        .to_string()
+        .contains("private-memory-marker"));
+    // Switching the canonical active suite invalidates a pending write even
+    // before the frontend's cancellation arrives.
+    let pending = fixture.guard().authorize_app_tool("memory", &json!({"operation": "add", "expectedRevision": after["revision"], "content": "切宠后不可写入"}), &mut cancel).await.unwrap();
+    let store = PreferencesStore::new(&fixture.preferences_root);
+    let LoadStatus::Ready {
+        revision,
+        mut preferences,
+    } = store.load()
+    else {
+        panic!("preferences")
+    };
+    preferences["suiteLibrary"]["activeSuiteId"] = json!("pet-other");
+    assert!(matches!(
+        store.commit(&CommitRequest {
+            expected_revision: revision,
+            operation_id: "memory-switch",
+            mutation: PreferencesMutationIdentity {
+                kind: "suite-field".into(),
+                target_suite_id: Some("pet-other".into()),
+                fingerprint: "memory-switch".into()
+            },
+            next_preferences: &preferences
+        }),
+        CommitOutcome::Committed { .. }
+    ));
+    assert_eq!(pending.execute_async(&mut cancel).await["ok"], false);
+    fixture.remove_suite("pet-1");
+    let deleted = fixture
+        .guard()
+        .authorize_app_tool("memory", &json!({"operation": "read"}), &mut cancel)
+        .await;
+    assert!(matches!(deleted, Err(error) if error["code"] == "suite-removed"));
 }

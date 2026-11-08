@@ -1,5 +1,6 @@
 //! Local assistant spaces, task-scoped approval and auditable text operations.
 pub(crate) mod app_tools;
+pub(crate) mod memory_backup;
 mod files;
 pub(crate) use files::PinnedTextResource;
 #[cfg(test)]
@@ -12,6 +13,7 @@ mod history_tests;
 mod images;
 pub(crate) use images::ImagePayload;
 pub(crate) mod inbox;
+pub(crate) mod memory;
 mod native;
 mod shell;
 pub(crate) mod spaces;
@@ -121,6 +123,10 @@ pub(crate) struct OperationSummary {
     target: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     item_count: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    memory_operation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    memory_revision: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source_kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1184,10 +1190,10 @@ impl TaskGuard {
             if active.app_tool_calls > app_tools::max_app_tool_calls() {
                 return Err(fail("app-tool-budget-exceeded"));
             }
-            if active.read_only && app_tools::is_semantic_side_effect(name) {
+            let parsed = ParsedAppTool::new(name, args).map_err(fail)?;
+            if active.read_only && parsed.is_semantic_side_effect() {
                 return Err(fail("user-read-only"));
             }
-            let parsed = ParsedAppTool::new(name, args).map_err(fail)?;
             let audit_context = parsed.audit_context();
             let attempt = active.attempts;
             let plan = app_tools::plan(

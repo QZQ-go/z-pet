@@ -729,6 +729,7 @@ fn import_transaction(id: &str, operation_id: &str) -> ImportTransaction {
         kind: "backup-restore".to_string(),
         package_ids: vec!["pkg-1".to_string()],
         asset_ids: Vec::new(),
+        memory_entries: Vec::new(),
         stage: ImportTransactionStage::Prepared,
         created_at: String::new(),
         updated_at: String::new(),

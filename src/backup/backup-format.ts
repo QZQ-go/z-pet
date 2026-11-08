@@ -11,9 +11,14 @@ export const BACKUP_MAX_OBJECTS = 100;
 const JSON_MAX_BYTES = 2 * 1024 * 1024;
 const CREDENTIALS_PATH = "credentials.enc.json";
 export type BackupConnection = Omit<AiSettingsConfiguration, "credentialRef" | "testRevision" | "connectionTest" | "modelTests">;
+/** Private data is indexed only by the archive's suite order, never host IDs or paths. */
+export interface BackupMemoryPayload {
+  version: 1;
+  entries: { suiteIndex: number; content: string; sha256: string }[];
+}
 export interface BackupManifest {
   format: "zpet-backup";
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   createdAt: string;
   suites: { path: string; sha256: string }[];
   activeSuite: number | null;
@@ -26,6 +31,7 @@ export interface BackupManifest {
     modelSelectionInitialized: boolean;
   };
   credentials: "none" | "encrypted";
+  privateMemory?: BackupMemoryPayload;
 }
 export interface ParsedBackup {
   manifest: BackupManifest;
@@ -86,11 +92,11 @@ export function exportBackupAiSettings(store: AiSettingsStore): BackupManifest["
 function readManifest(bytes: Uint8Array): BackupManifest {
   if (bytes.byteLength > JSON_MAX_BYTES) invalidBackup();
   let raw: BackupManifest;
-  try { raw = JSON.parse(strFromU8(bytes)); } catch { invalidBackup(); }
+  try { raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { invalidBackup(); }
   if (raw?.format !== "zpet-backup") invalidBackup();
-  if (raw.version !== 1 && raw.version !== 2) throw new BackupError("这份备份来自暂不支持的版本，请更新 Z-Pet 后重试。");
+  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3) throw new BackupError("这份备份来自暂不支持的版本，请更新 Z-Pet 后重试。");
   if (!Array.isArray(raw.suites) || raw.suites.length > BACKUP_MAX_OBJECTS
-    || (raw.activeSuite === null ? raw.version !== 2
+    || (raw.activeSuite === null ? raw.version === 1
       : !Number.isInteger(raw.activeSuite) || raw.activeSuite < 0 || raw.activeSuite >= raw.suites.length)
     || !Number.isFinite(Date.parse(raw.createdAt)) || !["none", "encrypted"].includes(raw.credentials)
     || !raw.preferences || !Number.isFinite(raw.preferences.petScale)
@@ -101,6 +107,23 @@ function readManifest(bytes: Uint8Array): BackupManifest {
   raw.suites.forEach((suite, index) => {
     if (suite?.path !== `suites/${index}.zpet` || !/^[a-f0-9]{64}$/.test(suite.sha256)) invalidBackup();
   });
+  let privateMemory: BackupMemoryPayload | undefined;
+  if (raw.version === 3) {
+    const payload = raw.privateMemory;
+    if (!payload || payload.version !== 1 || !Array.isArray(payload.entries)
+      || Object.keys(payload).some((key) => !["version", "entries"].includes(key))
+      || payload.entries.length > raw.suites.length) invalidBackup();
+    const owners = new Set<number>();
+    privateMemory = { version: 1, entries: payload.entries.map((entry) => {
+      if (!entry || Object.keys(entry).some((key) => !["suiteIndex", "content", "sha256"].includes(key))
+        || !Number.isInteger(entry.suiteIndex) || entry.suiteIndex < 0 || entry.suiteIndex >= raw.suites.length
+        || owners.has(entry.suiteIndex) || typeof entry.content !== "string"
+        || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\r]/.test(entry.content) || [...entry.content].length > 4000
+        || !isValidUnicode(entry.content) || !/^[a-f0-9]{64}$/.test(entry.sha256)) invalidBackup();
+      owners.add(entry.suiteIndex);
+      return { suiteIndex: entry.suiteIndex, content: entry.content, sha256: entry.sha256 };
+    }) };
+  } else if (raw.privateMemory !== undefined) invalidBackup();
   const connections = raw.ai.connections.map((connection, index) => {
     if (!connection || connection.id !== `connection-${index}` || !AI_TEXT_STREAM_PROVIDER_IDS.includes(connection.providerId)
       || typeof connection.modelId !== "string" || !connection.modelId.trim()
@@ -127,6 +150,7 @@ function readManifest(bytes: Uint8Array): BackupManifest {
     ai: { connections, defaultChatModel: selection(raw.ai.defaultChatModel), lastUsedModel: selection(raw.ai.lastUsedModel),
       titleTaskModel: selection(raw.ai.titleTaskModel), modelSelectionInitialized: raw.ai.modelSelectionInitialized },
     credentials: raw.credentials,
+    ...(privateMemory ? { privateMemory } : {}),
   };
 }
 
@@ -178,6 +202,9 @@ export async function readBackupArchive(bytes: Uint8Array): Promise<ParsedBackup
   }).catch((error) => { if (error instanceof BackupError) throw error; invalidBackup(); });
   if (!files["manifest.json"]) invalidBackup();
   const manifest = readManifest(files["manifest.json"]);
+  for (const entry of manifest.privateMemory?.entries ?? []) {
+    if (await hashBackupBytes(strToU8(entry.content)) !== entry.sha256) invalidBackup();
+  }
   const expected = new Set(["manifest.json", ...manifest.suites.map((suite) => suite.path),
     ...(manifest.credentials === "encrypted" ? [CREDENTIALS_PATH] : [])]);
   if (expected.size !== Object.keys(files).length || Object.keys(files).some((path) => !expected.has(path))) invalidBackup();
@@ -193,4 +220,15 @@ export async function readBackupArchive(bytes: Uint8Array): Promise<ParsedBackup
   }
   return { manifest, bundles, context: await backupContext(files),
     ...(manifest.credentials === "encrypted" ? { envelope: strFromU8(files[CREDENTIALS_PATH]) } : {}) };
+}
+
+function isValidUnicode(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const unit = value.charCodeAt(index);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = value.charCodeAt(++index);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) return false;
+  }
+  return true;
 }

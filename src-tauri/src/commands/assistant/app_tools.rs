@@ -15,8 +15,8 @@ pub(crate) mod authoring;
 pub(crate) mod authoring_attach;
 pub(crate) mod skill_run;
 
-// v8 adds role action plans to the confirmed pet_hatch_start request.
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 8;
+// v9 adds private suite-bound memory with operation-level read-only checks.
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 9;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_ARRAY_ITEMS: usize = 128;
@@ -45,6 +45,7 @@ pub(crate) const APP_TOOL_NAMES: &[&str] = &[
     "skill_run",
     "suite_package_status",
     "authoring_attach_image",
+    "memory",
 ];
 
 /// Low-sensitive projection of one pending host-executed app tool call.
@@ -120,6 +121,7 @@ pub(crate) enum AppToolPlan {
 
 pub(crate) enum LocalExecution {
     Capabilities,
+    Memory(MemoryToolCall),
     Workflow(&'static str),
     SuiteList,
     InboxStatus,
@@ -145,8 +147,67 @@ pub(crate) enum LocalExecution {
     },
 }
 
+/// The model can choose only an operation on the task's suite, never a path
+/// or suite identity. All write fields are validated before classifying effects.
+#[derive(Clone, Debug)]
+pub(crate) struct MemoryToolCall {
+    pub operation: String,
+    pub expected_revision: Option<u64>,
+    pub content: Option<String>,
+    pub target: Option<String>,
+}
+impl MemoryToolCall {
+    fn parse(args: &Value) -> Result<Self, &'static str> {
+        let fields: &[&str] = match args["operation"].as_str() {
+            Some("read") => &["operation"],
+            Some("add") => &["operation", "expectedRevision", "content"],
+            Some("patch") => &["operation", "expectedRevision", "target", "content"],
+            Some("remove") => &["operation", "expectedRevision", "target"],
+            _ => return Err("invalid-arguments"),
+        };
+        let object = args.as_object().ok_or("invalid-arguments")?;
+        if object.len() != fields.len() || object.keys().any(|key| !fields.contains(&key.as_str()))
+        {
+            return Err("invalid-arguments");
+        }
+        let operation = args["operation"].as_str().unwrap().to_owned();
+        let expected_revision = if operation == "read" {
+            None
+        } else {
+            Some(
+                args["expectedRevision"]
+                    .as_u64()
+                    .filter(|revision| *revision <= 9_007_199_254_740_991)
+                    .ok_or("invalid-arguments")?,
+            )
+        };
+        let text = |field: &str| -> Result<Option<String>, &'static str> {
+            if !fields.contains(&field) {
+                return Ok(None);
+            }
+            let value = args[field].as_str().ok_or("invalid-arguments")?;
+            if value.chars().count() > 4000
+                || value.chars().any(|character| {
+                    character.is_control() && !matches!(character, '\n' | '\r' | '\t')
+                })
+                || ((field == "target" || operation == "add") && value.trim().is_empty())
+            {
+                return Err("invalid-arguments");
+            }
+            Ok(Some(value.to_owned()))
+        };
+        Ok(Self {
+            expected_revision,
+            content: text("content")?,
+            target: text("target")?,
+            operation,
+        })
+    }
+}
+
 pub(crate) struct ParsedAppTool {
     pub name: String,
+    pub memory: Option<MemoryToolCall>,
     pub request_id: Option<String>,
     pub suite_id: Option<String>,
     pub payload_path: Option<String>,
@@ -207,6 +268,7 @@ impl ParsedAppTool {
                 .then(|| self.payload_path.clone())
                 .flatten(),
             summary: super::OperationSummary {
+                memory_operation: self.memory.as_ref().map(|memory| memory.operation.clone()),
                 target: skill_id
                     .or_else(|| self.workflow.map(str::to_owned))
                     .or_else(|| self.suite_id.clone())
@@ -219,12 +281,23 @@ impl ParsedAppTool {
         }
     }
 
+    pub(crate) fn is_semantic_side_effect(&self) -> bool {
+        self.memory
+            .as_ref()
+            .is_some_and(|memory| memory.operation != "read")
+            || is_semantic_side_effect(&self.name)
+    }
+
     pub(crate) fn new(name: &str, args: &Value) -> Result<Self, &'static str> {
         let object = args.as_object().ok_or("invalid-arguments")?;
         if !APP_TOOL_NAMES.contains(&name) {
             return Err("unsupported-tool");
         }
+        let memory = (name == "memory")
+            .then(|| MemoryToolCall::parse(args))
+            .transpose()?;
         let fields: &[&str] = match name {
+            "memory" => &["operation", "expectedRevision", "target", "content"],
             "app_list_capabilities"
             | "suite_list"
             | "ai_connection_list"
@@ -596,6 +669,7 @@ impl ParsedAppTool {
         }
         Ok(Self {
             name: name.to_owned(),
+            memory,
             request_id,
             suite_id,
             payload_path,
@@ -778,6 +852,12 @@ pub(super) fn plan(
     preferences_root: Option<&std::path::Path>,
 ) -> Result<AppToolPlan, Value> {
     match parsed.name.as_str() {
+        "memory" => Ok(AppToolPlan::Local(LocalExecution::Memory(
+            parsed
+                .memory
+                .clone()
+                .ok_or_else(|| fail("invalid-arguments"))?,
+        ))),
         "app_list_capabilities" => Ok(AppToolPlan::Local(LocalExecution::Capabilities)),
         "app_explain_workflow" => Ok(AppToolPlan::Local(LocalExecution::Workflow(
             parsed.workflow.unwrap_or("import-pet-package"),
@@ -1011,6 +1091,63 @@ fn hatch_error_code(error: &str) -> String {
     }
 }
 
+fn execute_memory(
+    request: &MemoryToolCall,
+    context: &LocalContext,
+    still_valid: impl Fn() -> bool,
+) -> Value {
+    let Some(local_root) = context.preferences_root.as_deref() else {
+        return fail("preferences-unavailable");
+    };
+    let Some(suite_id) = context.suite_id.as_deref() else {
+        return fail("suite-not-found");
+    };
+    // workspace is captured by the native suite resolver, not model input:
+    // <app-data>/assistant/<suite-hash>/workspace.
+    let Some(root) = context.workspace.ancestors().nth(3) else {
+        return fail("memory-unavailable");
+    };
+    let result = if request.operation == "read" {
+        super::memory::read_for_suite(root, local_root, suite_id)
+    } else {
+        use super::memory::MemoryOperation;
+        let operation = match request.operation.as_str() {
+            "add" => MemoryOperation::Add {
+                content: request.content.clone().unwrap_or_default(),
+            },
+            "patch" => MemoryOperation::Patch {
+                target: request.target.clone().unwrap_or_default(),
+                content: request.content.clone().unwrap_or_default(),
+            },
+            "remove" => MemoryOperation::Remove {
+                target: request.target.clone().unwrap_or_default(),
+            },
+            _ => return fail("invalid-arguments"),
+        };
+        super::memory::apply_for_suite(
+            root,
+            local_root,
+            suite_id,
+            request.expected_revision.unwrap_or(0),
+            operation,
+            || {
+                still_valid()
+                    && matches!(
+                        crate::commands::preferences::PreferencesStore::new(local_root).load(),
+                        crate::commands::preferences::LoadStatus::Ready { preferences, .. }
+                            if preferences["suiteLibrary"]["activeSuiteId"].as_str() == Some(suite_id)
+                    )
+            },
+        )
+    };
+    match result {
+        Ok(snapshot) => {
+            json!({"ok": true, "code": "ok", "content": snapshot.content, "revision": snapshot.revision, "used": snapshot.used, "limit": snapshot.limit})
+        }
+        Err(code) => fail(&code),
+    }
+}
+
 pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) -> Value {
     match execution {
         #[cfg(test)]
@@ -1018,6 +1155,7 @@ pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) 
             let _ = started.send(());
             release.recv().unwrap_or_else(|_| fail("test-gate-closed"))
         }
+        LocalExecution::Memory(request) => execute_memory(request, context, || false),
         LocalExecution::Capabilities => json!({
             "ok": true, "code": "ok",
             "toolVersion": APP_TOOL_CONTRACT_VERSION,
@@ -1130,6 +1268,7 @@ fn capability_manifest() -> Vec<Value> {
         capability_entry("suite_list", "none", "none", false, true),
         capability_entry("ai_connection_list", "none", "none", false, true),
         capability_entry("inbox_status", "none", "none", false, true),
+        capability_entry("memory", "current-suite", "memory-read-write", false, true),
         capability_entry(
             "suite_package_select",
             "approval",
@@ -1313,6 +1452,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "assetCount",
         ],
         "suite_activate" => &["ok", "code", "suiteId", "previousSuiteId"],
+        "memory" => &["ok", "code", "content", "revision", "used", "limit"],
         "skills_list" => &["ok", "code", "externalDiscovery", "skills", "sources"],
         "skills_load" => &[
             "ok",
@@ -1407,6 +1547,18 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             .is_some_and(|items| items.len() <= max)
     };
     match name {
+        "memory" => {
+            value["content"].as_str().is_some_and(|content| {
+                content.chars().count() <= 4000
+                    && !content.chars().any(|character| {
+                        character.is_control() && !matches!(character, '\n' | '\r' | '\t')
+                    })
+                    && value["used"].as_u64() == Some(content.chars().count() as u64)
+            }) && value["revision"]
+                .as_u64()
+                .is_some_and(|revision| revision <= 9_007_199_254_740_991)
+                && value["limit"] == 4000
+        }
         "app_list_capabilities" => {
             value["toolVersion"].as_u64().is_some_and(|v| v > 0)
                 && value["capabilities"].as_array().is_some_and(|items| {
@@ -1808,6 +1960,10 @@ fn app_operation_summary(
             .map(str::to_owned)
     };
     match tool {
+        "memory" => {
+            summary.item_count = result["used"].as_u64();
+            summary.memory_revision = result["revision"].as_u64();
+        }
         "app_list_capabilities" => summary.item_count = count("capabilities"),
         "app_explain_workflow" => summary.item_count = count("steps"),
         "suite_list" => summary.item_count = count("suites"),
@@ -1985,7 +2141,12 @@ impl PreparedAppOperation {
                         fail("cancelled"),
                     );
                 }
-                let actual_result = execute_local(&execution, &context);
+                let actual_result = match &execution {
+                    LocalExecution::Memory(request) => {
+                        execute_memory(request, &context, || !stopped())
+                    }
+                    _ => execute_local(&execution, &context),
+                };
                 let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
                 let removed = context
                     .preferences_root

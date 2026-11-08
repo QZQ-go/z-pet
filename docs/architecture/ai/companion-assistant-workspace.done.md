@@ -178,3 +178,7 @@ Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-front
 Windows 验收见 [ZP-2026-0061](../../tasks/done/ZP-2026-0061-windows-pi-assistant.md)：上述三个 loopback 集成测试通过；真实 WebView 默认 auto 路由经 OpenCode Go `deepseek-flash` 完成 read / write / edit / bash / grep / find / ls / web_search 共九次操作，验证中文空格文件创建、读取、编辑备份、搜索、PowerShell 重命名与真实 Exa 来源。默认需审批策略保持不变。
 
 应用级授权不等同 OS 沙箱，完全开放具有实际外部修改权限。公开合并 / 发布前需要维护者审阅；回滚显式关闭 Pi 并保留 assistant 数据与备份，不删除用户成果。
+
+## 私人 MEMORY.md（ZP-2026-0130）
+
+`assistant/<suite-hash>/context/` 是宿主管理的私人上下文，与 workspace 分开；通用文件工具权限不扩大。窄 app tool `memory`（app-tool contract v9，wire 仍 v7）按操作分类副作用，read 可用于只读任务，add/patch/remove 绑定当前任务 suite、版本与取消/切宠检查并直接由宿主执行，无通用确认卡。面板 read/write/undo 只向真实消费窗口授最小能力，undo 只供 pet-console。普通审计仅保存操作、revision、计数和结果，debug 内容诊断沿用既有门控。存储、迁移和撤销见 [persona 架构](./ai-pet-persona.done.md#私人长期记忆zp-2026-0130)。

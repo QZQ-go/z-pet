@@ -1,3 +1,4 @@
+import type { CompanionMemoryClient, CompanionMemorySnapshot } from "../assistant/companion-memory";
 import { mountPetConsoleApp } from "../console/app";
 import { createConsoleSmokeFixtures } from "./console-smoke-fixtures";
 import { getConsoleSmokeScenario } from "./console-smoke-scenarios";
@@ -10,7 +11,25 @@ export async function mountConsoleSmokeView(root: HTMLElement): Promise<() => vo
 		window.history.replaceState(window.history.state, "", url);
 	}
 	const fixtures = await createConsoleSmokeFixtures(scenario?.id, url.searchParams.get("theme") === "dark");
-	const cleanup = await mountPetConsoleApp(root, fixtures);
+	// Explicit isolated fixture for visual QA of the real editor; never a browser fallback.
+  let memory: CompanionMemorySnapshot | undefined;
+  let previous = '';
+  const memoryClient: CompanionMemoryClient | undefined = url.searchParams.get('memory') === 'fixture' ? {
+    async read({ suiteId }) { return memory ??= { suiteId, content: '# 长期约定\n\n- 周末一起读书。', revision: 1, lastChangeId: 'fixture-1', used: 18, limit: 4000, canUndo: false, initialized: true }; },
+    async write({ suiteId, content, expectedRevision }) {
+      const current = await this.read({ suiteId });
+      if (current.revision !== expectedRevision) throw Error('memory-revision-conflict');
+      if (current.content === content) return current;
+      previous = current.content;
+      return memory = { ...current, content, revision: current.revision + 1, lastChangeId: `fixture-${current.revision + 1}`, used: Array.from(content).length, canUndo: true };
+    },
+    async undo({ suiteId, expectedRevision, lastChangeId }) {
+      const current = await this.read({ suiteId });
+      if (current.revision !== expectedRevision || current.lastChangeId !== lastChangeId || !current.canUndo) throw Error('memory-revision-conflict');
+      return memory = { ...current, content: previous, revision: current.revision + 1, used: Array.from(previous).length, canUndo: false };
+    },
+  } : undefined;
+  const cleanup = await mountPetConsoleApp(root, { ...fixtures, memoryClient });
 	// Enter through production controls so initial focus and close behavior match.
 	if (url.searchParams.get("section") === "ai") {
 		if (scenario?.id === "ai-models") {

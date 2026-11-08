@@ -652,6 +652,7 @@ pub(crate) async fn preferences_imports_begin(
                 kind: input.kind,
                 package_ids: input.package_ids,
                 asset_ids: Vec::new(),
+                memory_entries: Vec::new(),
                 stage: imports::ImportTransactionStage::Prepared,
                 created_at: String::new(),
                 updated_at: String::new(),
@@ -729,6 +730,7 @@ pub(crate) async fn preferences_imports_finish(
     window: WebviewWindow,
     app_handle: AppHandle,
     transaction_id: String,
+    rollback: Option<bool>,
 ) -> Result<(), String> {
     let started_at = Instant::now();
     let label = window.label().to_string();
@@ -736,9 +738,7 @@ pub(crate) async fn preferences_imports_finish(
         authorize_load(&label)?;
 
         let store = import_transaction_store(&app_handle)?;
-        store
-            .finish(&transaction_id)
-            .map_err(|_| "preferences-imports-storage-failure".to_string())
+        super::assistant::memory_backup::finish(&app_handle, &store, &transaction_id, rollback.unwrap_or(false))
     })();
 
     if let Err(error) = &result {

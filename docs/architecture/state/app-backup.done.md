@@ -2,14 +2,14 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-04（ZP-2026-0163：补偿绑定本次提交回执）
+> 最后更新：2026-11-08（ZP-2026-0130：私人记忆 v3 payload 与恢复归属）
 > 更新触发：ZP-2026-0067 Wave 4 备份迁移至 preferences repository port
-> Verified: 2026-11-04
+> Verified: 2026-11-08
 > Code-Anchor: src/backup/backup-service.ts#createBackupService
 
 ## 格式与职责
 
-`.zpetbackup` 是版本化 ZIP：`manifest.json`、`suites/N.zpet`，以及用户显式选择时的 `credentials.enc.json`。manifest 的 `format` 为 `zpet-backup`，当前导出 `version: 2`，继续读取版本 1。版本 2 允许空套组列表与 `activeSuite: null`，表示源端选中无需备份的原样内置桌宠；版本 1 仍要求有效的套组索引。旧版应用需更新后才能读取版本 2 包。普通 `.zpet` 的格式与凭据排除规则保持独立。
+`.zpetbackup` 是版本化 ZIP：`manifest.json`、`suites/N.zpet`，以及用户显式选择时的 `credentials.enc.json`。manifest 的 `format` 为 `zpet-backup`，当前导出 `version: 3`，继续读取版本 1 / 2。版本 2 允许空套组列表与 `activeSuite: null`，表示源端选中无需备份的原样内置桌宠；版本 1 仍要求有效的套组索引。旧版应用需更新后才能读取版本 3 包。普通 `.zpet` 的格式与凭据排除规则保持独立。
 
 `src/backup/backup-format.ts` 负责字段白名单、便携连接身份、套组 SHA-256、条目名称和数量/尺寸检查。公开连接不包含本机 credential ref、测试记录或原始 provider 数据，URL 去除认证信息、query 和 fragment。套组复用已有 archive parser，原生不把外层 ZIP 路径直接解压到文件系统。
 
@@ -56,3 +56,13 @@
 - Rust backup 测试：加密认证、选择范围、映射、事务撤回与文件边界；只使用临时 fixture。
 
 产品范围见 [应用备份](../../product/应用备份产品说明.md)。
+
+## 私人记忆 payload（ZP-2026-0130）
+
+v3 manifest 的 `privateMemory: {version:1, entries:[{suiteIndex,content,sha256}]}` 按归档套组索引映射，正文与显式空状态明文保存，不包含宿主 ID、路径、revision、undo、迁移备份或已删除空间。UTF-8/Unicode、4,000 code points、摘要、重复/无归属条目和未知字段均校验。旧备份没有该字段即无记忆，不恢复导出时已被分享 exporter 丢失的旧摘要。
+
+导出对每个有效 suite 读一致宿主快照，失败即终止，不能省略私人数据后声称成功。有初始化记忆（包括明确清空）的默认宠不再按公共模板相同而跳过，恢复时亦保留。普通 `.zpet` 仍剥离全部私人记忆。
+
+恢复用本次新 suiteId 与新的本地 revision 1（已迁移、无撤销槽）；`assistant_memory_restore_stage` 先把 owner/changeId 记入已有 import journal，再写 unpublished 正文，随后 preferences CAS 发布归属。正常补偿/启动对账只清理可证明属于本次、尚未发布且 revision/changeId 未改变的产物，已发布或后续修改保留。`preferences_imports_finish` 完成归属对账后才报告成功，不新增第二套全局事务。UI 明确仅 AI 凭据加密，私人记忆未加密。
+
+私人记忆已随 preferences 成功发布后，finalize 失败保留套组、AI、资产与记忆并明确报告部分恢复，留给启动对账；此时不再根据 preferences revision 回滚套组，因为后续记忆修改不会推进 preferences revision。

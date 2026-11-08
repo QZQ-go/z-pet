@@ -45,8 +45,8 @@ export async function markImportPreferencesCommitted(transactionId: string): Pro
   await invoke('preferences_imports_mark_preferences_committed', { transactionId });
 }
 
-export async function finishImportTransaction(transactionId: string): Promise<void> {
-  await invoke('preferences_imports_finish', { transactionId });
+export async function finishImportTransaction(transactionId: string, rollback = false): Promise<void> {
+  await invoke('preferences_imports_finish', { transactionId, ...(rollback ? { rollback: true } : {}) });
 }
 
 export async function reconcileImportTransactions(): Promise<ImportReconciliationOutcome[]> {

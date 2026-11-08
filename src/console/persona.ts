@@ -55,7 +55,7 @@ export function createPetTraitsDraftFromPersona(
 		relationshipToUser: aiPersona.soul.relationshipToUser ?? "",
 		tone: aiPersona.speechStyle.tone,
 		exampleLines: joinPersonaList(aiPersona.speechStyle.exampleLines),
-		memorySummary: aiPersona.memorySummary ?? "",
+		memorySummary: "",
 	};
 }
 
@@ -83,7 +83,7 @@ export function createPetAiPersonaFromTraitsDraft(
 			tone: traitsDraft.tone,
 			exampleLines: parseExampleLines(traitsDraft.exampleLines),
 		},
-		memorySummary: traitsDraft.memorySummary,
+		memorySummary: undefined,
 	});
 }
 
@@ -156,12 +156,6 @@ export function validatePetTraitsDraft(
 		});
 	}
 
-	pushTextError(
-		"memorySummary",
-		"记忆 / 偏好",
-		traitsDraft.memorySummary,
-		PET_AI_PERSONA_LIMITS.memorySummary,
-	);
 
 	return errors;
 }
@@ -403,10 +397,10 @@ export function renderPetTraitsPanel({
 	`;
 	const memoryFields = renderTraitsFieldRow({
 		field: "memorySummary",
-		value: traitsDraft.memorySummary,
+		value: "",
 		rowClass: "pet-console-traits-read__row--block pet-console-traits-read__row--memory pet-console-field--textarea",
-		hint: "只保存在这台电脑上，不随套组分享导出。",
-		editor: `<textarea id="console-pet-traits-memory" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet" data-traits-setting="memorySummary" rows="3" placeholder="记录称呼、长期约定或偏好的互动方式。" disabled>${escapeHtml(traitsDraft.memorySummary)}</textarea>${renderTraitsFieldError("memorySummary")}`,
+		hint: "只属于这只桌宠，不随套组分享。清空不会删除聊天记录、撤销副本或已有备份。",
+		editor: `<textarea id="console-pet-traits-memory" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet" data-traits-setting="memorySummary" rows="3" placeholder="记录称呼、长期约定或偏好的互动方式。" disabled></textarea>${renderTraitsFieldError("memorySummary")}<div class="pet-console-memory-actions"><span data-memory-status role="status">读取中…</span><button type="button" class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" data-memory-clear disabled>清空</button><button type="button" class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" data-memory-undo disabled>撤销最近修改</button><button type="button" class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" data-memory-latest hidden>查看最新内容</button></div><div data-memory-conflict hidden><pre data-memory-latest-content></pre><button type="button" class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" data-memory-use-latest>采用最新内容</button></div>`,
 	});
 
 	return `

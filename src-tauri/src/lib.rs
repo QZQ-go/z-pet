@@ -127,6 +127,7 @@ fn ai_persistence_e2e_url() -> Url {
     for (name, parameter) in [
         ("ZPET_PI_LIVE_BASE_URL", "liveBase"),
         ("ZPET_PI_LIVE_MODEL", "liveModel"),
+        ("ZPET_PI_LIVE_MEMORY", "liveMemory"),
         ("ZPET_PI_LIVE_CREDENTIAL_REF", "liveCredentialRef"),
     ] {
         if let Ok(value) = std::env::var(name) {
@@ -449,6 +450,9 @@ pub fn run() {
                 backup::backup_restore_credentials,
                 backup::backup_finish_credentials,
                 assistant::assistant_snapshot,
+                assistant::memory::assistant_memory_read,
+                assistant::memory::assistant_memory_write,
+                assistant::memory::assistant_memory_undo,
                 assistant::assistant_set_permission,
                 assistant::assistant_resolve_approval,
                 assistant::assistant_stop_task,
@@ -457,6 +461,7 @@ pub fn run() {
                 assistant::assistant_reveal_result,
                 assistant::spaces::assistant_spaces_list,
                 assistant::spaces::assistant_suite_space_probe,
+                assistant::memory_backup::assistant_memory_restore_stage,
                 assistant::spaces::assistant_space_snapshot,
                 assistant::spaces::assistant_space_open_folder,
                 assistant::spaces::assistant_space_open_result,

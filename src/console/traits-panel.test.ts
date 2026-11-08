@@ -234,7 +234,6 @@ describe("traits-panel", () => {
 			{ field: "relationshipToUser", value: "把用户当作一起熬夜的朋友。" },
 			{ field: "tone", value: "温柔、简短、偶尔接梗" },
 			{ field: "exampleLines", value: "要不要一起发会儿呆？" },
-			{ field: "memorySummary", value: "喜欢深夜聊天和夸夸。" },
 		];
 		for (const { field, value } of updates) {
 			const input = openTraitsFieldEditor(root, field);
@@ -272,7 +271,6 @@ describe("traits-panel", () => {
 			speechStyle: {
 				tone: "温柔、简短、偶尔接梗",
 			},
-			memorySummary: "喜欢深夜聊天和夸夸。",
 		});
 		// 行列表只改被编辑的那一条，模板里其余示例台词保持原样。
 		expect(savedPreferences.aiPersona?.speechStyle.exampleLines?.[0]).toBe(
@@ -516,7 +514,8 @@ describe("traits-panel", () => {
 		expect(fieldValue("personality")).toBe("机灵\n轻微毒舌");
 		expect(fieldValue("relationshipToUser")).toBe("把用户当作一起巡逻的搭档。");
 		expect(fieldValue("tone")).toBe("轻快、警觉、偶尔吐槽");
-		expect(fieldValue("memorySummary")).toBe("用户喜欢被叫队长。");
+		expect(fieldValue("memorySummary")).toBe("");
+		expect(root.querySelector("[data-memory-status]")?.textContent).toContain("桌面应用");
 		// 示例台词是逐条行输入，与已持久化的值逐条同步。
 		expect(getExampleLineInputs(root).map((input) => input.value)).toEqual([
 			"我刚刚绕桌面巡了一圈，一切安全。",

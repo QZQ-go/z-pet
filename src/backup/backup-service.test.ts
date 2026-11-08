@@ -5,7 +5,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: (path: string) => `asset://${path}`,
 }));
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { createBackupService, type BackupServiceOptions, type BackupCredentials } from "./backup-service";
+import { createBackupService, type BackupServiceOptions, type BackupCredentials, type BackupMemoryStore } from "./backup-service";
 import { backupContext, hashBackupBytes, readBackupArchive } from "./backup-format";
 import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
@@ -34,6 +34,7 @@ function fixture() {
   const aiStore = createMemoryAiSettingsStore();
   let archive = new Uint8Array();
   let credentials: BackupCredentials | undefined;
+  let memory: BackupMemoryStore | undefined;
   // Port 模拟 repository CAS：外部写 storage 推进 revision；提交时检测并发冲突。
   let revision = 0;
   let seenRaw: string | null = null;
@@ -56,9 +57,10 @@ function fixture() {
     },
   };
   const service = () => createBackupService({ preferencesPort, aiSettingsStore: aiStore,
-    assetDriver: driver, credentials, open: async () => archive, save: async (bytes) => { archive = bytes; return "saved"; } });
+    assetDriver: driver, credentials, memory, open: async () => archive, save: async (bytes) => { archive = bytes; return "saved"; } });
   return { storage, stored, driver, files, aiStore, service, get archive() { return archive; },
-    set archive(bytes: Uint8Array) { archive = bytes; }, set credentials(value: BackupCredentials) { credentials = value; } };
+    set archive(bytes: Uint8Array) { archive = bytes; }, set credentials(value: BackupCredentials) { credentials = value; },
+    set memory(value: BackupMemoryStore) { memory = value; } };
 }
 
 function addConnection(f: ReturnType<typeof fixture>, name = "演示连接") {
@@ -86,6 +88,7 @@ async function legacyArchive(source: ReturnType<typeof fixture>, encrypted = fal
   const manifest = JSON.parse(strFromU8(unzipSync(source.archive)["manifest.json"]));
   const prefs = loadPetPreferences(source.storage);
   manifest.version = 1;
+  delete manifest.privateMemory;
   manifest.suites = [];
   manifest.activeSuite = prefs.suiteLibrary.suites.findIndex((suite) => suite.id === prefs.suiteLibrary.activeSuiteId);
   manifest.credentials = encrypted ? "encrypted" : "none";
@@ -100,6 +103,84 @@ async function legacyArchive(source: ReturnType<typeof fixture>, encrypted = fal
   if (encrypted) files["credentials.enc.json"] = strToU8("encrypted-legacy-fixture");
   return zipSync(files);
 }
+
+describe("private companion memory backup", () => {
+  async function sourceWithMemory(content: string) {
+    const source = fixture();
+    source.memory = { read: async () => ({ initialized: true, content }), stage: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: false });
+    return source;
+  }
+
+  it.each(["## 偏好\n\n- 合成用户喜欢绿茶🍵", ""])("round trips a stock pet with private content %j under a new identity", async (content) => {
+    const source = await sourceWithMemory(content);
+    const parsed = await readBackupArchive(source.archive);
+    expect(parsed.manifest.suites).toHaveLength(1);
+    expect(parsed.manifest.privateMemory?.entries).toEqual([{ suiteIndex: 0, content, sha256: await hashBackupBytes(strToU8(content)) }]);
+    expect(parsed.bundles[0].manifest.suite.aiPersona).not.toHaveProperty("memorySummary");
+    expect(JSON.stringify(parsed.manifest.privateMemory)).not.toMatch(/default-suite|revision|undo|path|changeId/);
+    const target = fixture(); target.archive = source.archive;
+    const stage = vi.fn(async () => undefined);
+    target.memory = { read: async () => ({ initialized: false, content: "" }), stage };
+    const service = target.service();
+    const preview = (await service.openBackup())!;
+    expect(preview.suiteCount).toBe(1);
+    await service.importBackup(preview);
+    const newSuite = loadPetPreferences(target.storage).suiteLibrary.suites[1];
+    expect(newSuite.id).not.toBe("default-suite");
+    expect(stage).toHaveBeenCalledWith(expect.stringMatching(/^backup-/), [{ suiteId: newSuite.id, content }]);
+  });
+
+  it("fails export when any current suite memory cannot be read", async () => {
+    const source = fixture();
+    source.memory = { read: async () => { throw new Error("private disk failure"); }, stage: vi.fn() };
+    await expect(source.service().exportBackup({ includeCredentials: false })).rejects.toThrow("私人记忆无法读取");
+    expect(source.archive).toHaveLength(0);
+  });
+
+  it("rejects memory corruption, unsupported versions, duplicate/missing ownership, excessive size and invalid Unicode", async () => {
+    const source = await sourceWithMemory("合成事实");
+    const original = unzipSync(source.archive);
+    const mutations = [
+      (raw: any) => { raw.privateMemory.version = 2; },
+      (raw: any) => { raw.privateMemory.entries.push(raw.privateMemory.entries[0]); },
+      (raw: any) => { raw.privateMemory.entries[0].suiteIndex = 1; },
+      (raw: any) => { raw.privateMemory.entries[0].suiteId = "default-suite"; },
+      (raw: any) => { raw.privateMemory.entries[0].content = "changed"; },
+      (raw: any) => { raw.privateMemory.entries[0].content = "😀".repeat(4001); },
+      (raw: any) => { raw.privateMemory.entries[0].content = "\ud800"; },
+      (raw: any) => { delete raw.privateMemory; },
+    ];
+    for (const mutate of mutations) {
+      const raw = JSON.parse(strFromU8(original["manifest.json"])); mutate(raw);
+      await expect(readBackupArchive(zipSync({ ...original, "manifest.json": strToU8(JSON.stringify(raw)) }))).rejects.toThrow();
+    }
+  });
+
+  it("refuses to publish suites when memory staging fails and leaves the journal to host compensation", async () => {
+    const source = await sourceWithMemory("合成事实");
+    const target = fixture(); target.archive = source.archive;
+    target.memory = { read: vi.fn(), stage: vi.fn(async () => { throw new Error("write failure"); }) };
+    const service = target.service();
+    await expect(service.importBackup((await service.openBackup())!)).rejects.toThrow("更改已撤回");
+    expect(loadPetPreferences(target.storage).suiteLibrary.suites).toHaveLength(1);
+    expect(invokeMock).toHaveBeenCalledWith("preferences_imports_finish", expect.anything());
+  });
+
+  it("keeps published suites and memory when journal finalization fails after a possible user memory edit", async () => {
+    const source = await sourceWithMemory("合成事实");
+    const target = fixture(); target.archive = source.archive;
+    target.memory = { read: vi.fn(), stage: vi.fn(async () => undefined) };
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "preferences_imports_finish") throw new Error("finalization disk failure");
+    });
+    try {
+      const service = target.service();
+      await expect(service.importBackup((await service.openBackup())!)).rejects.toThrow("部分新增数据未能清理");
+      expect(loadPetPreferences(target.storage).suiteLibrary.suites).toHaveLength(2);
+    } finally { invokeMock.mockImplementation(async () => undefined); }
+  });
+});
 
 describe("application backup", () => {
   it("round trips zero-model services, disabled members and candidate membership without reviving deleted models", async () => {
@@ -193,7 +274,7 @@ describe("application backup", () => {
     expect(await source.service().getSummary()).toEqual({ suiteCount: 0, connectionCount: 1 });
     await source.service().exportBackup({ includeCredentials: false });
     expect(Object.keys(unzipSync(source.archive))).toEqual(["manifest.json"]);
-    expect((await readBackupArchive(source.archive)).manifest).toMatchObject({ version: 2, suites: [], activeSuite: null });
+    expect((await readBackupArchive(source.archive)).manifest).toMatchObject({ version: 3, suites: [], activeSuite: null });
     const target = fixture(); target.archive = source.archive;
     const service = target.service();
     expect(await service.openBackup()).toEqual({ suiteCount: 0, connectionCount: 1, hasCredentials: false });

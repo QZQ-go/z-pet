@@ -669,3 +669,39 @@
   .pet-console-avatar-crop-preview > span { grid-column: 1 / -1; }
   .pet-console-avatar-crop-preview canvas { width: 64px; height: 64px; }
 }
+
+.pet-console-memory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+}
+[data-memory-conflict] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 180px;
+  overflow-y: auto;
+  font: inherit;
+}
+
+.pet-console-traits-read__row--memory [hidden] {
+  display: none;
+}
+.pet-console-traits-read__row--memory [data-memory-status] {
+  display: block;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.pet-console-traits-read__row--memory > .pet-console-field__copy {
+  min-width: 0;
+}
+.pet-console-traits-read__row--memory > .pet-console-field__hint {
+  display: block;
+  grid-column: 1 / -1;
+  font-size: 12px;
+  line-height: 1.5;
+}

@@ -1,3 +1,4 @@
+import { createCompanionMemoryPrompt, createTauriCompanionMemoryClient, isCompanionMemoryAvailable, type CompanionMemorySnapshot, type CompanionMemoryClient } from '../assistant/companion-memory';
 import { type AiCredentialRef, type AiCredentialStore } from '../ai/ai-credential-store';
 import type { AiChatEvent } from '../ai/ai-chat-events';
 import type { AiChatMessage, AiChatStreamMessage, AiImageAnalysisRouteSnapshot, AiTextStreamRunner } from '../ai/ai-gateway';
@@ -64,6 +65,7 @@ export interface CreatePetChatAiResponderInput {
   imageAnalysisRoute?: AiImageAnalysisRouteSnapshot;
   suiteId: string;
   aiPersona?: PetAiPersona;
+  memorySnapshot?: CompanionMemorySnapshot;
   /** Suite-owned read-only lore skill; matched excerpts join the system prompt per turn. */
   knowledgeSkill?: PetKnowledgeSkill;
   /** Send-boundary snapshot of enabled agent skills (auto metadata + explicit bodies). */
@@ -90,10 +92,12 @@ export interface CreateDefaultPetChatAiResponderInput {
   imageAnalysisRoute?: AiImageAnalysisRouteSnapshot;
   suiteId?: string;
   aiPersona?: PetAiPersona;
+  memorySnapshot?: CompanionMemorySnapshot;
   knowledgeSkill?: PetKnowledgeSkill;
   skillsSnapshot?: PetChatSkillsSnapshot;
   suppressPersona?: boolean;
   /** 发送边界捕获的 canonical snapshot；由 bootstrap 的 repository service 提供。 */
+  memoryClient?: CompanionMemoryClient | null;
   petPreferencesSnapshot?: PetPreferences;
   installedAssetRegistry?: InstalledAssetRegistry;
   createId?: PetChatIdFactory;
@@ -113,6 +117,8 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
   // created once per turn), so mid-turn source edits cannot pollute this
   // turn's metadata or loaded bodies.
   const skillsSnapshot = input.skillsSnapshot;
+  const memorySnapshot = input.memorySnapshot ? { ...input.memorySnapshot } : undefined;
+  if (memorySnapshot && memorySnapshot.suiteId !== input.suiteId) throw new Error("私人记忆归属不匹配，请重试。");
   const bridge = createCompanionAgentBridge(createCompanionGatewayAdapter(input.service, {
     providerId: input.providerId,
     servicePresetId: input.servicePresetId,
@@ -144,7 +150,10 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
         : createPetAiRuntimeCapabilityPrompt();
       systemBlocks.push(createSystemAiChatMessage(personaPrompt));
     }
-    const personaBlockChars = systemBlocks.length > 0 ? getAiMessageSize(systemBlocks[0]) : 0;
+    if (!input.suppressPersona && memorySnapshot) {
+      systemBlocks.push(createSystemAiChatMessage(createCompanionMemoryPrompt(memorySnapshot)));
+    }
+    const personaBlockChars = systemBlocks.reduce((sum, block) => sum + getAiMessageSize(block), 0);
     const optionalBlockIndices: number[] = [];
     const latestUserQuery = input.suppressPersona ? undefined : findLatestUserMessageText(responderInput.messages);
     let loreBlockIndex: number | undefined;
@@ -432,6 +441,16 @@ export async function createDefaultPetChatAiResponder(
     ? resolveActiveSuiteCompanionIdentity(petPreferences, input.installedAssetRegistry)
     : undefined;
 
+  const suiteId = input.suiteId ?? companionIdentity?.suiteId ?? petPreferences?.suiteLibrary.activeSuiteId ?? DEFAULT_SUITE_ID;
+  // Both full chat and quick input capture their suite at the send boundary.
+  // A host failure must abort the send, never look like empty memory.
+  const memoryClient = input.memoryClient === null ? undefined : input.memoryClient ?? (isCompanionMemoryAvailable() ? createTauriCompanionMemoryClient() : undefined);
+  let memorySnapshot = input.suppressPersona ? undefined : input.memorySnapshot;
+  if (!input.suppressPersona && !memorySnapshot && memoryClient) {
+    try { memorySnapshot = await memoryClient.read({ suiteId }); }
+    catch { throw new Error('私人记忆读取失败，本轮尚未发送。请重试。'); }
+  }
+  if (memorySnapshot && memorySnapshot.suiteId !== suiteId) throw new Error('私人记忆归属不匹配，请重试。');
   return createPetChatAiResponder({
     service,
     providerId: input.providerId ?? aiSettings.providerId,
@@ -445,7 +464,8 @@ export async function createDefaultPetChatAiResponder(
     // ZP-2026-0159 C：图像理解用途在发送边界解析为一次性路线快照；
     // 未配置或所选连接/模型已失效时保持未配置，模型不会看到 analyze_image。
     imageAnalysisRoute: input.imageAnalysisRoute ?? resolveImageUnderstandingRoute(aiSettingsStore),
-    suiteId: input.suiteId ?? companionIdentity?.suiteId ?? petPreferences?.suiteLibrary.activeSuiteId ?? DEFAULT_SUITE_ID,
+    suiteId,
+    memorySnapshot,
     aiPersona: input.aiPersona ?? companionIdentity?.aiPersona,
     knowledgeSkill: input.knowledgeSkill ?? companionIdentity?.knowledgeSkill,
     skillsSnapshot: input.skillsSnapshot,

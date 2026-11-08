@@ -139,6 +139,35 @@ impl Directory {
     pub(super) fn identity(&self) -> Identity {
         self.identity.clone()
     }
+    /// Atomic private-service replacement relative to the pinned directory.
+    /// Unix pathname swaps cannot redirect this rename through another ancestor.
+    #[cfg(unix)]
+    pub(super) fn replace_temporary(&self, source: &str, target: &str) -> Result<()> {
+        use std::ffi::CString;
+        use std::os::fd::AsRawFd;
+        self.validate()?;
+        if [source, target]
+            .iter()
+            .any(|name| name.is_empty() || *name == "." || *name == ".." || name.contains('/'))
+        {
+            return Err("invalid-path");
+        }
+        let source = CString::new(source).map_err(|_| "invalid-path")?;
+        let target = CString::new(target).map_err(|_| "invalid-path")?;
+        if unsafe {
+            libc::renameat(
+                self.file.as_raw_fd(),
+                source.as_ptr(),
+                self.file.as_raw_fd(),
+                target.as_ptr(),
+            )
+        } != 0
+        {
+            return Err("io-error");
+        }
+        self.file.sync_all().map_err(|_| "io-error")?;
+        self.validate()
+    }
     pub(super) fn entries(&self) -> Result<Vec<String>> {
         self.validate()?;
         platform::names(&self.file, &self.path)

@@ -38,6 +38,7 @@ import {
   deleteCreatedActionGroupFromPreferences,
   normalizeSuiteName,
   resetSuiteFromTemplateInPreferences,
+  retainCanonicalLegacyMemory,
   setActiveSuiteInPreferences,
   setCreatedActionGroupAssetInPreferences,
   type PetCreatedActionGroupAssetSelection,
@@ -578,8 +579,14 @@ export function createPetPreferencesOperations(
       });
     },
 
-    resetActiveSuiteFromTemplate() {
+    async resetActiveSuiteFromTemplate() {
       const targetSuiteId = requireActiveSuiteId();
+      if (typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI__' in window)) {
+        const { invoke } = await import('@tauri-apps/api/core');
+        // Fail before altering the template if migration or canonical cleanup fails.
+        await invoke('assistant_memory_read', { suiteId: targetSuiteId });
+        await service.reload();
+      }
 
       return submit({
         kind: 'suite-field',
@@ -824,7 +831,7 @@ export function createPetPreferencesOperations(
 
     setActiveSuitePersona(aiPersona) {
       return activeSuitePlan('set-active-suite-persona', { aiPersona }, (current, targetSuiteId) =>
-        updateSuiteById(current, targetSuiteId, { aiPersona }),
+        updateSuiteById(current, targetSuiteId, { aiPersona: retainCanonicalLegacyMemory(aiPersona, requireSuiteById(current, targetSuiteId).aiPersona) }),
       );
     },
     setActiveSuiteAvatar(avatar, galleryItems = []) {

@@ -234,11 +234,6 @@ export function createPetAiPersonaSystemPrompt(persona: PetAiPersona): string {
     appendPromptLine(lines, 'Example lines', sanitizedPersona.speechStyle.exampleLines?.join(' / '));
   }
 
-  if (sanitizedPersona.memorySummary) {
-    lines.push('');
-    lines.push('## Non-sensitive Memory Summary');
-    lines.push(sanitizedPersona.memorySummary);
-  }
 
   if (hasPersonaContext) {
     lines.push('--- END DESCRIPTIVE PET PERSONA DATA ---');
@@ -254,8 +249,7 @@ export function hasPetAiPersonaContext(persona: PetAiPersona): boolean {
       || sanitizedPersona.soul.personality
       || sanitizedPersona.soul.relationshipToUser
       || sanitizedPersona.speechStyle.tone
-      || sanitizedPersona.speechStyle.exampleLines?.length
-      || sanitizedPersona.memorySummary,
+      || sanitizedPersona.speechStyle.exampleLines?.length,
   );
 }
 

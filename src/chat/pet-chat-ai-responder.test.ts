@@ -56,6 +56,46 @@ function systemPromptText(messages: readonly AiChatStreamMessage[]): string {
 }
 
 describe('pet chat AI responder', () => {
+  it('reads fresh host memory at each send boundary and skips internal requests', async () => {
+    const requests: Parameters<AiTextStreamRunner>[0][] = [];
+    const makeMemory = (content: string) => ({ suiteId: 'pet-a', content, revision: 2, lastChangeId: 'c2', used: content.length, limit: 4000, canUndo: true, initialized: true });
+    const memoryClient = { read: vi.fn(async () => makeMemory('偏好茶')), write: vi.fn(), undo: vi.fn() };
+    const options = {
+      aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai-compatible', modelId: 'local-model' }),
+      credentialStore: createMemoryAiCredentialStore({ 'openai-compatible': 'key' }),
+      suiteId: 'pet-a', memoryClient,
+      runTextStream(request: Parameters<AiTextStreamRunner>[0]) { requests.push(request); return textDeltas('ok'); },
+    } as const;
+    const first = await createDefaultPetChatAiResponder(options);
+    memoryClient.read.mockResolvedValue(makeMemory('改为咖啡'));
+    await collectEvents(first({ messages: [{ role: 'user', content: '喜欢什么' }] }));
+    expect(systemPromptText(requests[0].messages)).toContain('偏好茶');
+    const second = await createDefaultPetChatAiResponder(options);
+    await collectEvents(second({ messages: [{ role: 'user', content: '新会话喜欢什么' }] }));
+    expect(systemPromptText(requests[1].messages)).toContain('改为咖啡');
+    expect(systemPromptText(requests[1].messages)).not.toContain('偏好茶');
+    await createDefaultPetChatAiResponder({ ...options, suppressPersona: true });
+    expect(memoryClient.read).toHaveBeenCalledTimes(2);
+    memoryClient.read.mockRejectedValue(new Error('disk'));
+    await expect(createDefaultPetChatAiResponder(options)).rejects.toThrow('私人记忆读取失败');
+    expect(requests).toHaveLength(2);
+    memoryClient.read.mockResolvedValue({ ...makeMemory('其他宠'), suiteId: 'pet-b' });
+    await expect(createDefaultPetChatAiResponder(options)).rejects.toThrow('归属不匹配');
+  });
+
+  it('retains maximum memory as a separate required block and refuses an oversized current request', async () => {
+    const requests: AiGatewayServiceTextChatInput[] = [];
+    const service: AiGatewayService = { streamTextChat(input) { requests.push(input); return collectableStream([]); }, testConnection() { throw Error('unused'); } };
+    const content = '🍵'.repeat(4000);
+    const responder = createPetChatAiResponder({ service, providerId: 'openai', modelId: 'test', suiteId: 'a', aiPersona: { schemaVersion: 1, identity: { name: '测试' }, soul: { personality: '' }, speechStyle: { tone: '' }, memorySummary: '旧摘要不注入' }, memorySnapshot: { suiteId: 'a', content, revision: 1, lastChangeId: 'c1', used: 4000, limit: 4000, canUndo: false, initialized: true } });
+    await collectEvents(responder({ messages: [{ role: 'user', content: '你好' }] }));
+    expect(requests[0].messages[1].content).toContain(content);
+    expect(systemPromptText(requests[0].messages)).not.toContain('旧摘要不注入');
+    const events = await collectEvents(responder({ messages: [{ role: 'user', content: '长'.repeat(20000) }] }));
+    expect(events[0]).toMatchObject({ type: 'chat-failed', error: 'context-over-limit' });
+    expect(requests).toHaveLength(1);
+  });
+
   it('counts persona and skill context in the total request budget while retaining the latest user turn', async () => {
     const requests: AiGatewayServiceTextChatInput[] = [];
     const service: AiGatewayService = {

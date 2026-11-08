@@ -14,6 +14,7 @@ import {
 	scanPiLiveSecrets,
 	snapshotIdentityDirectory,
 	validateAcceptanceKey,
+  parseArguments,
 } from "./run-pi-live-webview-e2e.mjs";
 
 const MODEL = "qwen3.8-flash";
@@ -192,4 +193,26 @@ describe("Pi live WebView acceptance runner", () => {
 			rmSync(root, { recursive: true, force: true });
 		}
 	});
+});
+
+
+describe("Pi memory live acceptance mode", () => {
+  it("requires explicit memory opt-in and keeps the default acceptance bounded", () => {
+    expect(parseArguments(["--exe", "/tmp/isolated-zpet"]).memory).toBe(false);
+    expect(parseArguments(["--exe", "/tmp/isolated-zpet", "--memory"]).memory).toBe(true);
+  });
+  it("uses the same recorded model for the expanded memory sample", () => {
+    const { directory, diagnostics } = liveDiagnostics();
+    try {
+      const expanded = {
+        ...diagnostics,
+        requests: [
+          ...diagnostics.requests,
+          ...Array.from({ length: 5 }, (_, index) => ({ ...diagnostics.requests[1], requestId: `memory-${index}` })),
+          { ...diagnostics.requests[2], requestId: "memory-second-title" },
+        ],
+      };
+      expect(createPiLiveDiagnosticChecks(expanded, { probe: 1, chat: 6, title: 2, model: MODEL }).every((entry) => entry.ok)).toBe(true);
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+  });
 });

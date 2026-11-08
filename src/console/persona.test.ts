@@ -112,7 +112,7 @@ describe("traits draft projection", () => {
 		);
 
 		expect(saved.identity.avatarSrc).toBe("data:image/webp;base64,AQID");
-		expect(saved.memorySummary).toBe("用户喜欢被叫队长。");
+		expect(saved).not.toHaveProperty("memorySummary");
 	});
 });
 

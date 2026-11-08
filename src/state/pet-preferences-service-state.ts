@@ -10,6 +10,8 @@ import { clonePetActionRoutesV1 } from '../suite/pet-action-routes';
 import { updatePetActionGroupState } from '../suite/pet-action-group-updates';
 import {
   clonePetAiPersona,
+  createPortablePetAiPersona,
+  type PetAiPersona,
 } from '../ai/pet-ai-persona';
 import { clonePetSuiteAvatar } from './pet-suite-avatar';
 import { clonePetChatStageProfile } from './pet-chat-stage-profile';
@@ -264,9 +266,16 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
     triggerBindings: clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(suite.galleryItems),
     ...(suite.avatar ? { avatar: clonePetSuiteAvatar(suite.avatar) } : {}),
-    ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
+    // A copy receives public character content, never the source's private legacy memory.
+    ...(suite.aiPersona ? { aiPersona: createPortablePetAiPersona(suite.aiPersona) } : {}),
     ...(suite.chatStage ? { chatStage: clonePetChatStageProfile(suite.chatStage) } : {}),
   };
+}
+
+/** Persona edits cannot create, replace, or resurrect the retired private field. */
+export function retainCanonicalLegacyMemory(persona: PetAiPersona, canonical?: PetAiPersona): PetAiPersona {
+  const { memorySummary: _ignored, ...publicPersona } = persona;
+  return { ...publicPersona, ...(canonical?.memorySummary !== undefined ? { memorySummary: canonical.memorySummary } : {}) };
 }
 
 export function addDefaultSuiteFromTemplateToPreferences(
@@ -307,6 +316,11 @@ export function resetSuiteFromTemplateInPreferences(
   }
 
   const resetSuite = template.createWorkingSuite({ id: suite.id });
+  // The synchronous/browser projection cannot migrate host files. Preserve the
+  // old input until the native reset preflight has safely migrated and retired it.
+  if (suite.aiPersona?.memorySummary !== undefined) {
+    resetSuite.aiPersona = retainCanonicalLegacyMemory(resetSuite.aiPersona ?? suite.aiPersona, suite.aiPersona);
+  }
   const suiteLibrary = {
     ...preferences.suiteLibrary,
     suites: preferences.suiteLibrary.suites.map((candidate) =>

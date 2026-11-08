@@ -1,3 +1,5 @@
+import { mountCompanionMemoryPanel } from "./companion-memory-panel";
+import type { CompanionMemoryClient } from "../assistant/companion-memory";
 import { createEmptyPetAiPersona, PET_AI_PERSONA_LIMITS } from "../ai/pet-ai-persona";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
@@ -33,6 +35,7 @@ import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 
 export interface MountTraitsPanelInteractionsOptions {
 	root: HTMLElement;
+	memoryClient?: CompanionMemoryClient | null;
 	preferencesService: PetPreferencesOperations;
 	applyLocalPreferenceUpdate: (
 		update: () => Promise<PetPreferencesSubmitOutcome>,
@@ -48,6 +51,7 @@ export interface MountTraitsPanelInteractionsOptions {
 
 export function mountTraitsPanelInteractions({
 	root,
+	memoryClient,
 	preferencesService,
 	applyLocalPreferenceUpdate,
 	getPreferences,
@@ -153,7 +157,6 @@ export function mountTraitsPanelInteractions({
 		["personality", personalityInput],
 		["relationshipToUser", relationshipInput],
 		["tone", toneInput],
-		["memorySummary", memorySummaryInput],
 	]);
 
 	for (const field of [...inputByField.keys(), "exampleLines" as const]) {
@@ -284,7 +287,6 @@ export function mountTraitsPanelInteractions({
 			{ field: "personality", value: traitsDraft.personality },
 			{ field: "relationshipToUser", value: traitsDraft.relationshipToUser },
 			{ field: "tone", value: traitsDraft.tone },
-			{ field: "memorySummary", value: traitsDraft.memorySummary },
 		];
 
 		for (const { field, value } of readValues) {
@@ -311,7 +313,6 @@ export function mountTraitsPanelInteractions({
 		{ field: "personality", input: personalityInput },
 		{ field: "relationshipToUser", input: relationshipInput },
 		{ field: "tone", input: toneInput },
-		{ field: "memorySummary", input: memorySummaryInput },
 	];
 	const fieldErrorElements = new Map<PetTraitsDraftField, HTMLElement>();
 	for (const field of [
@@ -1020,8 +1021,14 @@ export function mountTraitsPanelInteractions({
 	});
 	syncTraitsPanel();
 	syncActiveField();
+	const disposeMemory = mountCompanionMemoryPanel(root, getPreferences().suiteLibrary.activeSuiteId, () => getPreferences().suiteLibrary.activeSuiteId, memoryClient, () => {
+    if (!canLeaveActiveField()) { showDraftBlockedFeedback(); return false; }
+    finishActiveField(false);
+    return true;
+  });
 
 	return () => {
+		disposeMemory();
 		lifetime.abort();
 	};
 }

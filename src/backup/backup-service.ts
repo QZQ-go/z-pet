@@ -58,6 +58,11 @@ export interface BackupCredentials {
   restore(envelope: string, password: string, context: string, mappings: CredentialMapping[]): Promise<string>;
   finish(transactionId: string, rollback: boolean): Promise<void>;
 }
+export interface BackupMemoryStore {
+  read(input: { suiteId: string }): Promise<{ content: string; initialized: boolean }>;
+  /** Persist unpublished memory under the existing imports transaction before preferences CAS. */
+  stage(transactionId: string, entries: { suiteId: string; content: string }[]): Promise<void>;
+}
 export interface BackupService {
   credentialsSupported: boolean;
   getSummary(): Promise<{ suiteCount: number; connectionCount: number }>;
@@ -70,6 +75,7 @@ export interface BackupServiceOptions {
   aiSettingsStore: AiSettingsStore;
   assetDriver: AppDataAssetStoreDriver & PetSuitePackageExportDriver;
   credentials?: BackupCredentials;
+  memory?: BackupMemoryStore;
   open(): Promise<Uint8Array | null>;
   save(bytes: Uint8Array): Promise<"saved" | "cancelled">;
   installedAssetRegistry?: InstalledAssetRegistry;
@@ -93,12 +99,30 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
     if (!snapshot) throw new BackupError("偏好设置尚未就绪，请稍后重试。");
     return snapshot.preferences;
   }
+  async function memorySnapshots(snapshot: PetPreferences): Promise<Map<string, string>> {
+    const result = new Map<string, string>();
+    for (const suite of snapshot.suiteLibrary.suites) {
+      if (!options.memory) {
+        if (suite.aiPersona && "memorySummary" in suite.aiPersona) {
+          throw new BackupError("当前环境无法读取私人记忆，请在桌面应用中完成备份。");
+        }
+        continue;
+      }
+      try {
+        const memory = await options.memory.read({ suiteId: suite.id });
+        if (memory.initialized) result.set(suite.id, memory.content);
+      } catch { throw new BackupError("有桌宠的私人记忆无法读取，备份未完成。请重试恢复记忆存储后再导出。"); }
+    }
+    return result;
+  }
   return {
     credentialsSupported: Boolean(credentials),
     async getSummary() {
       return exclusive(async () => {
         await aiStore.refresh?.();
-        return { suiteCount: getBackupSuites(preferences()).length, connectionCount: aiStore.getConfigurations().length };
+        const snapshot = preferences();
+        const memories = await memorySnapshots(snapshot);
+        return { suiteCount: getBackupSuites(snapshot, new Set(memories.keys())).length, connectionCount: aiStore.getConfigurations().length };
       });
     },
     exportBackup({ includeCredentials, password = "" }) {
@@ -110,7 +134,8 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         const snapshot = preferences();
         const originalConnections = aiStore.getConfigurations();
         const ai = exportBackupAiSettings(aiStore);
-        const suites = getBackupSuites(snapshot);
+        const memories = await memorySnapshots(snapshot);
+        const suites = getBackupSuites(snapshot, new Set(memories.keys()));
         if (suites.length > BACKUP_MAX_OBJECTS) throw new BackupError("套组超过备份支持的 100 个上限。");
         const files: Record<string, Uint8Array> = {};
         const suiteEntries: BackupManifest["suites"] = [];
@@ -127,10 +152,14 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         }
         const activeSuiteIndex = suites.findIndex((suite) => suite.id === snapshot.suiteLibrary.activeSuiteId);
         const manifest: BackupManifest = {
-          format: "zpet-backup", version: 2, createdAt: new Date().toISOString(), suites: suiteEntries,
+          format: "zpet-backup", version: 3, createdAt: new Date().toISOString(), suites: suiteEntries,
           activeSuite: activeSuiteIndex < 0 ? null : activeSuiteIndex,
           preferences: { petScale: snapshot.petScale, performancePowerMode: snapshot.performancePowerMode },
           ai, credentials: includeCredentials ? "encrypted" : "none",
+          privateMemory: { version: 1, entries: await Promise.all(suites.flatMap((suite, suiteIndex) => {
+            const content = memories.get(suite.id);
+            return content === undefined ? [] : [hashBackupBytes(strToU8(content)).then((sha256) => ({ suiteIndex, content, sha256 }))];
+          })) },
         };
         files["manifest.json"] = strToU8(JSON.stringify(manifest));
         const envelope = includeCredentials ? await credentials!.seal(password, await backupContext(files),
@@ -146,7 +175,8 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         const bytes = await options.open();
         if (!bytes) return null;
         const parsed = await readBackupArchive(bytes);
-        const skippedSuites = await findBundledDefaultSuites(parsed.bundles);
+        const skippedSuites = await findBundledDefaultSuites(parsed.bundles,
+          new Set(parsed.manifest.privateMemory?.entries.map((entry) => entry.suiteIndex)));
         const preview: BackupPreview = { suiteCount: parsed.bundles.length - skippedSuites.size,
           connectionCount: parsed.manifest.ai.connections.length, hasCredentials: Boolean(parsed.envelope) };
         opened.set(preview, { parsed, skippedSuites });
@@ -160,6 +190,8 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         const { parsed: backup, skippedSuites } = openedBackup;
         if (backup.envelope && !credentials) throw new BackupError("请在桌面应用中导入包含 AI 凭据的备份。");
         if (!aiStore.replaceState) throw new BackupError("当前环境不支持备份恢复。");
+        const memories = backup.manifest.privateMemory?.entries ?? [];
+        if (memories.length && !options.memory) throw new BackupError("含私人记忆的备份请在桌面应用中导入。");
         const restoreId = `backup-${crypto.randomUUID()}`;
         const sourceAi = backup.manifest.ai;
         const idMap = new Map(sourceAi.connections.map((connection, index) => [connection.id, `${restoreId}-${index}`]));
@@ -183,14 +215,16 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         const journal = async (action: () => Promise<void>): Promise<void> => {
           try { await action(); } catch { /* journal 尽力而为 */ }
         };
-        await journal(() => beginImportTransaction({
+        const begin = () => beginImportTransaction({
           transactionId: restoreId,
           operationId: journalOperationId,
           kind: "backup-restore",
           // packageIds 在资产安装循环中才确定；journal 意图先于资产落盘，
           // 清单以 mark_assets_installed 的 assetIds 为准。
           packageIds: [],
-        }));
+        });
+        // Memory restoration relies on this journal for crash recovery; it cannot be best effort.
+        if (memories.length) await begin(); else await journal(begin);
         try {
           // Authenticate before installing any assets or publishing connections.
           if (backup.envelope) credentialTransaction = await credentials!.restore(backup.envelope, password, backup.context,
@@ -245,6 +279,9 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
             ...(pristine ? { ...backup.manifest.preferences,
               localAppState: { ...latest.localAppState, petScale: backup.manifest.preferences.petScale } } : {}),
           });
+          if (memories.length) await options.memory!.stage(restoreId, memories.map((entry) => ({
+            suiteId: `${restoreId}-suite-${entry.suiteIndex}`, content: entry.content,
+          })));
           await aiStore.replaceState(writtenAi, previousAi);
           // CAS commit: a concurrent change during import fails instead of overwriting.
           // expectedRevision 绑定候选读取时的 revision（ZP-2026-0151 R4）。
@@ -271,10 +308,21 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           credentialTransaction = undefined;
           if (options.installedAssetRegistry) Object.assign(options.installedAssetRegistry, registry);
           opened.delete(preview);
-          await journal(() => finishImportTransaction(restoreId));
+          // The host reconciles private memory ownership before removing the journal.
+          if (memories.length) await finishImportTransaction(restoreId);
+          else await journal(() => finishImportTransaction(restoreId));
         } catch (error) {
           let rollbackFailed = false;
           let canDeleteAssets = true;
+          // After publication private memory can already have a newer user edit
+          // without advancing preferences revision. Preserve its suite and all
+          // matching data on any finalization failure; startup reconciliation
+          // finishes the journal. A preference-only CAS cannot authorize removal.
+          const preservePublishedMemory = preferencesWritten && memories.length > 0;
+          if (preservePublishedMemory) {
+            rollbackFailed = true;
+            canDeleteAssets = false;
+          }
           if (preferencesOutcomeUnknown) {
             // The preferences write may already be canonical. Preserve its matching
             // AI state, credentials and assets, leaving the operation journal for
@@ -282,7 +330,7 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
             rollbackFailed = true;
             canDeleteAssets = false;
           }
-          if (preferencesWritten) {
+          if (preferencesWritten && !preservePublishedMemory) {
             // 补偿回滚绑定导入提交产生的 revision：外部提交后不覆盖其更改，
             // 保留资产并报告部分恢复。
             try {
@@ -301,7 +349,7 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
               }
             } catch { rollbackFailed = true; canDeleteAssets = false; }
           }
-          if (!preferencesOutcomeUnknown && previousAi && writtenAi) {
+          if (!preferencesOutcomeUnknown && !preservePublishedMemory && previousAi && writtenAi) {
             try {
               await aiStore.refresh?.();
               if (JSON.stringify(createStoredAiSettingsState(aiStore)) === JSON.stringify(writtenAi)) {
@@ -311,7 +359,7 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           }
           if (credentialTransaction) {
             try {
-              if (preferencesOutcomeUnknown) {
+              if (preferencesOutcomeUnknown || preservePublishedMemory) {
                 await credentials!.finish(credentialTransaction, false);
                 credentialTransaction = undefined;
               } else {
@@ -339,7 +387,9 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           } catch { rollbackFailed = true; }
           // 补偿完全成功时闭环 journal；部分恢复保留事务，由启动
           // reconciliation 以 operationId 回执或引用检查收尾。
-          if (!rollbackFailed) await journal(() => finishImportTransaction(restoreId));
+          if (!rollbackFailed) {
+            try { await finishImportTransaction(restoreId, true); } catch { rollbackFailed = true; }
+          }
           if (rollbackFailed) {
             throw new BackupError(preferencesOutcomeUnknown
               ? "偏好设置提交结果未知，本次导入数据已保留；请重新打开应用检查配置。"
@@ -382,6 +432,10 @@ export function createDefaultBackupService(options: {
       seal: (password, context, connections) => nativeInvoke("backup_seal_credentials", { password, context, connections }),
       restore: (envelope, password, context, mappings) => nativeInvoke("backup_restore_credentials", { envelope, password, context, mappings }),
       finish: (transactionId, rollback) => nativeInvoke("backup_finish_credentials", { transactionId, rollback }),
+    } : undefined,
+    memory: native ? {
+      read: (input) => nativeInvoke("assistant_memory_read", input),
+      stage: (transactionId, entries) => nativeInvoke("assistant_memory_restore_stage", { transactionId, entries }),
     } : undefined,
     async open() {
       if (!native) return openBrowserBackup();

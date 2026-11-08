@@ -1,3 +1,4 @@
+import type { CompanionMemoryClient } from "../assistant/companion-memory";
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
@@ -163,6 +164,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	installedAssetRegistry?: InstalledAssetRegistry;
 	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
+	memoryClient?: CompanionMemoryClient | null;
 	preferencesService: PetPreferencesOperations;
 	applyLocalPreferenceUpdate: (
 		update: () => Promise<PetPreferencesSubmitOutcome>,
@@ -281,6 +283,7 @@ export function mountActiveConsoleSectionInteractions({
 	bundledGalleryItems,
 	installedAssetRegistry,
 	appDataAssetStoreDriver,
+	memoryClient,
 	preferencesService,
 	applyLocalPreferenceUpdate,
 	getPreferences,
@@ -564,6 +567,7 @@ export function mountActiveConsoleSectionInteractions({
 			setTraitsDraft,
 			toastController,
 			appDataAssetStoreDriver,
+			memoryClient,
 			appearanceConfig,
 			installedAssetRegistry,
 		});
