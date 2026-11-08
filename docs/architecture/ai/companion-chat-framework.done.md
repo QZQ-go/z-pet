@@ -98,7 +98,7 @@ flowchart TD
 ## 状态与数据所有权
 
 - **ConversationStore**：用户可见的会话和消息事实，不保存 provider raw body、secret 或任意工具 payload。
-- **Suite persona**：可分享的人格事实；后端只消费当前请求的投影。当前会话已在创建、恢复和持久化路径携带可选 suiteId；套组切换会取消活动轮次并隔离非当前套组历史。每轮投影已有消息数和字符上限；responder 创建时已固定 persona 快照，request assembly trace 记录上下文字符数；套组可选的角色知识 Skill 与 Agent Skill 同样在发送边界固定快照并按轮装配（[Character Knowledge Skill](./character-knowledge-skill.done.md)）；统一预算覆盖 system、历史、附件和临时摘要，超限历史使用不落盘的有界摘要。作者手写 `memorySummary` 保留，自动长期记忆不做。
+- **Suite persona**：可分享的人格事实；后端只消费当前请求的投影。当前会话已在创建、恢复和持久化路径携带可选 suiteId；套组切换会取消活动轮次并隔离非当前套组历史。每轮投影已有消息数和字符上限；responder 创建时已固定 persona 快照，request assembly trace 记录上下文字符数；套组可选的角色知识 Skill 与 Agent Skill 同样在发送边界固定快照并按轮装配（[Character Knowledge Skill](./character-knowledge-skill.done.md)）；统一预算覆盖 system、历史、附件和临时摘要，超限历史使用不落盘的有界摘要。旧 `memorySummary` 仅作一次性迁移输入；私人 `MEMORY.md` 由独立宿主服务拥有，正常聊天前台工具可维护，发送时完整读取为必要块。后台提炼、每日台账与全历史自动扫描不在范围，见 [persona 架构](./ai-pet-persona.done.md#私人长期记忆zp-2026-0130)。
 - **Budget feedback**：[ZP-2026-0118.5](../../tasks/done/ZP-2026-0118.5-context-budget-user-feedback.md) 保持上述预算、摘要和请求内容。`assembleAiContextFromSession` / `assembleAiContextMessages` 返回 `full | summarized | trimmed`，以实际保留内容与临时摘要的身份判断，不靠 prompt 文本推断。reply controller 合并历史投影和 responder 最终装配结果，通过本地 `onContextBudget` 回调记录在用户消息 metadata；quick input 同样记录，回调受轮次 token / AbortSignal 约束。该字段不进入 provider request、lifecycle / presence 或模型消息。聊天 UI 读取最新有效用户消息的已存结果，只在受限时显示一次可展开 / 忽略提示，不按 delta 插入，也不在重开时按新 persona 重新计算。
 - **当前 bridge**：只约束一次被消费的事件流；run controller 和 native registry 分别负责 WebView 取消与窗口请求资源。
 - **轮次控制与恢复**：reply controller、suite 感知 coordinator 与 native registry 分别维护取消、suite 切换失效、运行中状态和资源清理；中断状态及显式重试由 [ZP-2026-0118.4](../../tasks/done/ZP-2026-0118.4-interrupted-chat-recovery.md) 承接，不自动恢复后台任务。
