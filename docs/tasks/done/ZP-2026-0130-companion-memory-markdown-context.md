@@ -174,7 +174,9 @@ Related: ZP-2026-0018, ZP-2026-0115, ZP-2026-0129, ZP-2026-0149, ZP-2026-0149.1,
 
 维护者要求本任务先不开 PR：取消已开的 PR，直接合入 `dev`，后续与其他工作一起提 PR。按该指令把 `dev` fast-forward 到 `6e39e133` 并推送（`de3249a3..6e39e133`），未操作 `main`、发布、权限或凭据。合入前复核 `npm run docs:check`、`npm run build`、`git diff --check` 通过；本次是已验收分支的 fast-forward，未重跑全量 `npm test`。
 
-远端存在 PR #31（head 等于本分支 tip `6e39e133`），按维护者要求取消；本机没有 Gitea 凭据，未由 Agent 关闭。合入后已删除远端 `codex/companion-memory`、`codex/companion-memory-complete` 分支，并清理 mac2 的本地分支与 companion-memory worktree；PR 是否已随 head 分支删除关闭以网页状态为准。
+远端存在 PR #31（head 等于本分支 tip `6e39e133`），按维护者要求取消；本机没有 Gitea 凭据，未由 Agent 关闭。合入后已删除远端 `codex/companion-memory`、`codex/companion-memory-complete` 分支，并清理 mac2 的本地分支与 companion-memory worktree。
+
+同日经 Gitea API 复核：PR #31 状态为 `closed`、`merged: false`，`closed_at` 为 2026-11-08 21:13，紧随 `delete_branch` 事件，即已随 head 分支删除关闭；仓库当前 open PR 数为 0，没有遗留待取消的 PR。
 
 ### 2026-11-02 规划与 ready 回执
 
