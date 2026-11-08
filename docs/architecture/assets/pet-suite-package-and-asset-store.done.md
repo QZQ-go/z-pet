@@ -302,7 +302,7 @@ my-pet/
 }
 ```
 
-当前新导出的 portable suite 应优先写入 `schedulerConfig` 与 action group 上的 `durationMs`，不再把 suite-level `restConfig` 当作新 schema 的主入口。`free-activity` 是唯一自由活动 visual slot；`rest-phone` 等名称仅是稳定 opaque action-group / asset ID。`restConfig` 仍允许出现在旧包或旧偏好数据中，导入时作为 migration / legacy compatibility：
+当前新导出的 portable suite 应优先写入 `schedulerConfig` 与 action group 上的 `durationMs`，不再把 suite-level `restConfig` 当作新 schema 的主入口。`free-activity` 是唯一自由活动 visual slot；`rest-phone` 等名称仅是稳定 opaque action-group / asset ID。一次性离线升级可读取旧包或旧偏好中的 `restConfig`；已转换的 v3 包仍可保留该配置供当前投影读取。普通 importer 只接受当前包契约，不在导入时转换旧包：
 
 - `schedulerConfig` 缺失时，可从旧 `restConfig.idleRestDelayMs` / `idleRestDelayJitterMs` 推导 free activity delay；
 - 旧包缺少显式 action group duration 时，`restConfig.restDurationMs` 可作为 legacy `rest-*` action-group ID 的 duration fallback；

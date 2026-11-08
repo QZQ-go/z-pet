@@ -1,6 +1,6 @@
 # 自由活动一次性升级：在用数据盘点与候选备份
 
-日期：2026-11-06。关联任务：[ZP-2026-0167](../../tasks/verifying/ZP-2026-0167-free-activity-semantic-decoupling.md)。升级与恢复原则见 [ADR 0009](../../KB/decisions/0009-no-legacy-data-compatibility.md)。
+日期：2026-11-06。关联任务：[ZP-2026-0167](../../tasks/done/ZP-2026-0167-free-activity-semantic-decoupling.md)。升级与恢复原则见 [ADR 0009](../../KB/decisions/0009-no-legacy-data-compatibility.md)。
 
 ## 本轮结论与边界
 
@@ -106,3 +106,8 @@
 4 个当前 v3 authoring 目录及 4 个逻辑成品的 5 份副本已正式写入，重构 canonical 与 97 素材字节独立验证通过。长期构包 helper 放在私人生产工具目录；相关旧角色入口限定退役，其他角色/配置保留，35 项生产入口与构包检查通过。源/producer 恢复集另外封存 12 个原文件并核对摘要，没有用重导入改安装态或升级退役历史包。
 
 日常开发实例已正常重启，原生启动到 `window-ready`，数分钟后仍是同一 revision 134 和 canonical 摘要。原生截图肉眼审阅与正式 GUI/实际 AI 联动仍未完成，任务保持 `verifying/`；启动和磁盘读回不能代替该部分。备份及私有完整回执继续保留，未上传公共存储。
+
+
+## 2026-11-08 最终验收补记
+
+原生视觉、五套角色播放、AI 联动与三档控制台验证已补齐，见[最终验收报告](./free-activity-native-acceptance-2026-11-08.md)。维护者明确接受正式 revision 134 的同字节副本作为最终验收依据，[ZP-2026-0167](../../tasks/done/ZP-2026-0167-free-activity-semantic-decoupling.md) 已进入 `done/`。上述 2026-11-06 的 `verifying` 结论保留为当日阶段记录；正式数据未重新迁移，恢复点继续保留。
