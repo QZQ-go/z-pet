@@ -15,6 +15,7 @@ import {
 	snapshotIdentityDirectory,
 	validateAcceptanceKey,
   parseArguments,
+  validatePiLiveAcceptanceTarget,
 } from "./run-pi-live-webview-e2e.mjs";
 
 const MODEL = "qwen3.8-flash";
@@ -62,6 +63,16 @@ function liveDiagnostics({ model = MODEL, backend = "pi", stages = CHAT_STAGES, 
 }
 
 describe("Pi live WebView acceptance runner", () => {
+	it('only enables the explicitly selected alternate endpoint for memory acceptance', () => {
+		const baseURL = 'https://memory-provider.example/v1';
+		expect(validatePiLiveAcceptanceTarget({ memory: true, baseURL })).toEqual({
+			servicePresetId: 'custom-openai-compatible', apiFormat: 'openai-chat-completions',
+		});
+		expect(() => validatePiLiveAcceptanceTarget({ memory: false, baseURL })).toThrow('explicitly supported endpoint');
+		for (const invalid of ['http://memory-provider.example/v1', 'https://user@memory-provider.example/v1', 'https://memory-provider.example/v1?key=secret', 'https://memory-provider.example/v1#fragment', 'malformed']) {
+			expect(() => validatePiLiveAcceptanceTarget({ memory: true, baseURL: invalid })).toThrow('explicitly supported endpoint');
+		}
+	});
 	it("writes the isolated credential file in the host credential format", () => {
 		const parsed = JSON.parse(createIsolatedCredentialsFile("ai-connection:pi-live-acceptance", KEY));
 		expect(parsed).toEqual({ version: 1, providers: { "ai-connection:pi-live-acceptance": { type: "apiKey", value: KEY } } });

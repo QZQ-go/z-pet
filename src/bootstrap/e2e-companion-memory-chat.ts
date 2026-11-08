@@ -37,7 +37,7 @@ export async function mountCompanionMemoryChatE2eObserver(root: HTMLElement, con
     if (!ok) throw new Error(`check:${id}`);
   };
   try {
-    validatePiLiveProfile(await appLocalDataDir()); validatePiLiveBaseURL(params.get('liveBase'));
+    validatePiLiveProfile(await appLocalDataDir()); validatePiLiveBaseURL(params.get('liveBase'), true);
     if (getCurrentWindow().label !== 'pet-chat' || !controller) throw new Error('isolated-chat-required');
     const context = await createDefaultPetBootstrapContext();
     const preferences = await bootstrapPetPreferences({ installedAssetRegistry: context.installedAssetRegistry });

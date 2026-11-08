@@ -44,6 +44,19 @@ export const PI_LIVE_WEBVIEW_ACTIONS = ["pi-live-save", "pi-live-run", "pi-live-
 /** 真实请求恰好三次：一次连接 probe（16-token）、一次聊天、一次自动标题。 */
 export const PI_LIVE_EXPECTED_REQUESTS = { probe: 1, chat: 1, title: 1 };
 
+export function validatePiLiveAcceptanceTarget(options) {
+	if (options.baseURL === DEFAULT_BASE_URL) return { servicePresetId: 'opencode-go', apiFormat: 'openai-chat-completions' };
+	if (options.memory) {
+		try {
+			const explicit = new URL(options.baseURL);
+			if (explicit.protocol === 'https:' && !explicit.username && !explicit.password && !explicit.search && !explicit.hash) {
+				return { servicePresetId: 'custom-openai-compatible', apiFormat: 'openai-chat-completions' };
+			}
+		} catch { /* Fail closed below. */ }
+	}
+	throw new Error('Pi live acceptance requires an explicitly supported endpoint');
+}
+
 function log(message) { console.log(`[pi-live-webview-e2e] ${message}`); }
 function check(id, ok, expected, actual) { return { id, ok, ...(expected === undefined ? {} : { expected }), ...(actual === undefined ? {} : { actual }) }; }
 function sha256(file) { return createHash("sha256").update(readFileSync(file)).digest("hex"); }
@@ -287,9 +300,7 @@ export async function main() {
 	if (!((platform() === "darwin" && arch() === "arm64") || (platform() === "win32" && arch() === "x64"))) {
 		throw new Error("Pi live WebView acceptance requires macOS Apple Silicon or Windows x64");
 	}
-	if (options.baseURL !== DEFAULT_BASE_URL) {
-		throw new Error(`Pi live acceptance only accepts the OpenCode Go subscription endpoint (${DEFAULT_BASE_URL})`);
-	}
+	const target = validatePiLiveAcceptanceTarget(options);
 	if (PRODUCTION_IDENTIFIERS.includes(options.identifier)) {
 		throw new Error("Pi live acceptance must not run against a production identity");
 	}
@@ -305,7 +316,7 @@ export async function main() {
 	const report = {
 		schema: "zpet-pi-live-webview-e2e/1",
 		meta: {
-			generatedAt: new Date().toISOString(), identifier: options.identifier, model: options.model, baseURL: options.baseURL,
+			generatedAt: new Date().toISOString(), identifier: options.identifier, model: options.model, baseURL: options.baseURL, ...target,
 			platform: platform(), arch: arch(), release: release(), node: process.version, renderer: "WebView", backend: "pi",
 			liveProvider: true, credentialSource: "pre-seeded isolated credential file",
 		},

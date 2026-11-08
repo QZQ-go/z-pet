@@ -44,9 +44,15 @@ export function validatePiLiveProfile(profile: string): string {
 	return profileName;
 }
 
-/** 真实 endpoint 白名单：精确等于 OpenCode Go 订阅预设地址（含旧地址归一）。 */
-export function validatePiLiveBaseURL(value: string | null): string {
+/** Go baseline keeps its endpoint; synthetic memory may explicitly select the private alternate service. */
+export function validatePiLiveBaseURL(value: string | null, memory = false): string {
 	const normalized = normalizeAiServiceBaseURL(value ?? '');
+	if (memory && value && normalized) {
+		try {
+			const explicit = new URL(value);
+			if (explicit.protocol === 'https:' && !explicit.username && !explicit.password && !explicit.search && !explicit.hash) return normalized;
+		} catch { /* Fail closed below. */ }
+	}
 	if (normalized !== OPENCODE_GO_SERVICE_PRESET_BASE_URL) {
 		throw new Error('Pi live acceptance requires the OpenCode Go subscription endpoint');
 	}
@@ -55,7 +61,7 @@ export function validatePiLiveBaseURL(value: string | null): string {
 
 /**
  * 验收模型：必须显式给出 Go 订阅目录中的模型 id，且不因失败自动换模型。
- * 16-token probe 需要模型能在该预算内产出助手文本（reasoning 模型会耗尽预算），
+	 * 16-token probe 需要模型能在该预算内产出助手文本（reasoning 模型会耗尽预算），
  * 因此验收模型由编排脚本显式选择并记录，而不是沿用目录默认项。
  */
 export function validatePiLiveModel(value: string | null): string {
@@ -121,7 +127,8 @@ export async function runPiLiveWebviewE2e(
 	let receipt: Receipt = { ok: false, checks };
 	try {
 		const profile = validatePiLiveProfile(await appLocalDataDir());
-		const baseURL = validatePiLiveBaseURL(params.get('liveBase'));
+		const baseURL = validatePiLiveBaseURL(params.get('liveBase'), params.get('liveMemory') === '1');
+		const servicePresetId = baseURL === OPENCODE_GO_SERVICE_PRESET_BASE_URL ? 'opencode-go' : 'custom-openai-compatible';
 		const model = validatePiLiveModel(params.get('liveModel'));
 		const credentialRef = validatePiLiveCredentialRef(params.get('liveCredentialRef'));
 		const persistence = await bootstrapAiPersistence().whenSettled();
@@ -138,13 +145,13 @@ export async function runPiLiveWebviewE2e(
 			appearance: context.appearance, aiSettingsStore: store, aiCredentialStore: credentials,
 			installedAssetRegistry: context.installedAssetRegistry, installedAssetStoreIndex: context.installedAssetStoreIndex,
 		});
-		receipt.facts = { profile, baseURL, model };
+		receipt.facts = { profile, baseURL, model, servicePresetId, apiFormat: 'openai-chat-completions' };
 
 		if (action === 'pi-live-save') {
 			equal('save:fresh-profile', 0, store.getConfigurations().length);
 			const saved = store.saveConfiguration({
 				providerId: 'openai-compatible',
-				servicePresetId: 'opencode-go',
+				servicePresetId,
 				authPolicy: 'required',
 				serviceName: SERVICE,
 				apiFormat: 'openai-chat-completions',
@@ -155,7 +162,7 @@ export async function runPiLiveWebviewE2e(
 				credentialRef: credentialRef as `ai-connection:${string}`,
 			});
 			await store.flush?.();
-			equal('save:preset-preserved', 'opencode-go', saved.servicePresetId ?? '');
+			equal('save:preset-preserved', servicePresetId, saved.servicePresetId ?? '');
 			equal('save:chat-completions-protocol', 'openai-chat-completions', saved.apiFormat ?? '');
 			equal('save:subscription-endpoint', baseURL, saved.baseURL ?? '');
 			equal('save:exact-model', model, saved.models.filter((entry) => entry.added ?? entry.enabled).map((entry) => entry.id).join(','));
@@ -165,7 +172,7 @@ export async function runPiLiveWebviewE2e(
 
 		const saved = savedService(store);
 		if (!saved) throw new Error('Saved live connection missing');
-		equal('saved:preset-preserved', 'opencode-go', saved.servicePresetId ?? '');
+		equal('saved:preset-preserved', servicePresetId, saved.servicePresetId ?? '');
 		equal('saved:subscription-endpoint', baseURL, saved.baseURL ?? '');
 		equal('saved:seeded-credential-ref-preserved', credentialRef, saved.credentialRef);
 		equal('saved:credential-configured', 'configured', credentials.getCredentialStatus(saved.credentialRef).status);

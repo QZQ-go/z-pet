@@ -34,6 +34,15 @@ describe('Pi live provider acceptance isolation', () => {
 		expect(validatePiLiveBaseURL('https://opencode.ai/zen/go/v1')).toBe(OPENCODE_GO_SERVICE_PRESET_BASE_URL);
 	});
 
+	it('accepts the explicitly selected alternate service only for synthetic memory acceptance', () => {
+		const explicit = 'https://memory-provider.example/v1';
+		expect(validatePiLiveBaseURL(explicit, true)).toBe(explicit);
+		expect(() => validatePiLiveBaseURL(explicit)).toThrow('OpenCode Go subscription endpoint');
+		for (const url of ['http://memory-provider.example/v1', 'https://user@memory-provider.example/v1', 'https://memory-provider.example/v1?key=secret', 'https://memory-provider.example/v1#fragment', 'malformed']) {
+			expect(() => validatePiLiveBaseURL(url, true)).toThrow('OpenCode Go subscription endpoint');
+		}
+	});
+
 	it.each([
 		'https://api.openai.com/v1',
 		'https://opencode.ai/zen/v1',
