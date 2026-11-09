@@ -1243,7 +1243,10 @@ function renderTaskStatus(
 	const packageResult = snapshot.packageResult
 		? `<span class="pet-ui-tag">${snapshot.packageResult.hasPreview ? "含预览" : "待生成预览"}</span>`
 		: "";
-	const retryAction = actions.includes("retry")
+	const resumeOnly = snapshot.retryActions.length > 0
+		&& snapshot.retryActions.every((action) => action.kind === "resume-submission");
+	const labRetryAvailable = actions.includes("retry") && !resumeOnly;
+	const retryAction = labRetryAvailable
 		? `<button class="pet-ui-button pet-ui-button--ghost" type="button" data-lab-retry-task ${pending ? "disabled" : ""}>重试</button>`
 		: "";
 	const runAction = canRunHatchPipeline(snapshot)

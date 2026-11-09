@@ -80,7 +80,7 @@ export interface AssistantHostRequest {
   generationPlan?: import('../hatch/hatch-generation-task').HatchGenerationPlan;
   hatchTaskId?: string;
   hatchSlotId?: string;
-  hatchRetryKind?: 'retry-slot' | 'rerun-qa' | 'repackage';
+  hatchRetryKind?: 'retry-slot' | 'resume-submission' | 'rerun-qa' | 'repackage';
   revision?: string;
   entrypoint?: string;
   skillArgs?: string[];

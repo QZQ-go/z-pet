@@ -586,6 +586,19 @@ describe('assistant app tool executor', () => {
 		expect(harness.resolved[0].result).toMatchObject({ ok: true, taskId: 'hatch-abc123', status: 'running' });
 	});
 
+	it('resumes an existing submitted hatch job through the same native pipeline path', async () => {
+		invokeMock.mockImplementation(async (command: string) => {
+			if (command === 'hatch_task_retry') return { taskId: 'hatch-abc123', status: 'queued' };
+			if (command === 'hatch_task_start_pipeline') return { taskId: 'hatch-abc123', status: 'running', phase: 'generate', petName: '小宠' };
+			throw new Error('unexpected command');
+		});
+		const harness = createHarness();
+		const request = hostRequest({ tool: 'pet_hatch_retry', kind: 'confirm', hatchTaskId: 'hatch-abc123', hatchSlotId: 'greet-main', hatchRetryKind: 'resume-submission' });
+		await harness.executor.runHatchRetry(request);
+		expect(invokeMock.mock.calls.map(([command]) => command)).toEqual(['hatch_task_retry', 'hatch_task_start_pipeline']);
+		expect(invokeMock.mock.calls[0][1]).toEqual({ taskId: 'hatch-abc123', slotId: 'greet-main', retryKind: 'resume-submission' });
+	});
+
 	it('keeps a retry budget rejection terminal without starting a provider', async () => {
 		invokeMock.mockRejectedValue('generation-budget-exhausted');
 		const harness = createHarness();

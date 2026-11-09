@@ -324,6 +324,18 @@ describe("pet lab app", () => {
 		expect(runner.cleanupTask).toHaveBeenCalledWith({ taskId: "hatch-abc123" });
 	});
 
+	it("does not expose the polling-only recovery action through the Lab fallback", async () => {
+		const root = document.createElement("div");
+		const cancelled = createTaskSnapshot({
+			status: "cancelled",
+			retryActions: [{ id: "resume-submission:rest:main", kind: "resume-submission", slotId: "rest:main" }],
+		});
+		const runner = createTaskRunner(cancelled);
+		await mountPetLabApp(root, { taskRunner: runner });
+		expect(root.querySelector("[data-lab-retry-task]")).toBeNull();
+		expect(root.textContent).not.toContain("继续已提交图片");
+	});
+
 	it("cancels a running hatch task by opaque task id", async () => {
 		const root = document.createElement("div");
 		const runningSnapshot = createTaskSnapshot({

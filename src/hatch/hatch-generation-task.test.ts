@@ -465,6 +465,7 @@ describe("hatch generation task contract", () => {
 			},
 			retryActions: [
 				{ id: "retry-slot:working", kind: "retry-slot", slotId: "working" },
+				{ id: "resume-submission:pending", kind: "resume-submission", slotId: "pending" },
 				{ id: "broken-slot", kind: "retry-slot" },
 			],
 			artifact: {
@@ -493,6 +494,7 @@ describe("hatch generation task contract", () => {
 		});
 		expect(result.snapshot.retryActions).toEqual([
 			{ id: "retry-slot:working", kind: "retry-slot", slotId: "working" },
+			{ id: "resume-submission:pending", kind: "resume-submission", slotId: "pending" },
 		]);
 		expect(resolveHatchGenerationTaskActions(result.snapshot)).toEqual([
 			"retry",

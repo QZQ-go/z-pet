@@ -126,10 +126,10 @@
     },
     {
       "path": "references/tools-app.md",
-      "sha256": "9c4e03b326b62f7b547da0d24925cc51fa26a07f6affc6f67140319ac1f1315a",
+      "sha256": "25a5cd689d1d2be2d484d4308304dd5287ec8ded23a437359c771c5a204168b9",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools-app.md",
-        "sha256": "9c4e03b326b62f7b547da0d24925cc51fa26a07f6affc6f67140319ac1f1315a"
+        "sha256": "25a5cd689d1d2be2d484d4308304dd5287ec8ded23a437359c771c5a204168b9"
       }
     },
     {
@@ -150,10 +150,10 @@
     },
     {
       "path": "scripts/assemble.py",
-      "sha256": "70b33f52e210b6ea5fec9b3418c4fd58c8a1566d98eab467d564ea1fefa7d29b",
+      "sha256": "488d51b3af8ed28295185cf52be36ed16f6857f2f7fdfb536d1081212814667b",
       "source": {
         "path": ".agents/skills/zpet-character-production/scripts/assemble.py",
-        "sha256": "70b33f52e210b6ea5fec9b3418c4fd58c8a1566d98eab467d564ea1fefa7d29b"
+        "sha256": "488d51b3af8ed28295185cf52be36ed16f6857f2f7fdfb536d1081212814667b"
       }
     },
     {

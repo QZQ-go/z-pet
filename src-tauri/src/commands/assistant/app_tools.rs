@@ -16,8 +16,8 @@ pub(crate) mod authoring_attach;
 pub(crate) mod hatch_start;
 pub(crate) mod skill_run;
 
-// v9 adds private suite-bound memory with operation-level read-only checks.
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 10;
+// v11 adds an explicit resume action for already-submitted Hatch provider jobs.
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 11;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_ARRAY_ITEMS: usize = 128;
@@ -473,7 +473,7 @@ impl ParsedAppTool {
         };
         let hatch_retry_kind = match args.get("retryKind") {
             None => None,
-            Some(Value::String(kind)) if matches!(kind.as_str(), "retry-slot" | "rerun-qa" | "repackage") => Some(kind.clone()),
+            Some(Value::String(kind)) if matches!(kind.as_str(), "retry-slot" | "resume-submission" | "rerun-qa" | "repackage") => Some(kind.clone()),
             _ => return Err("invalid-arguments"),
         };
         let skill_revision = match args.get("revision") {
@@ -696,7 +696,7 @@ impl ParsedAppTool {
             }
             "pet_hatch_retry" => {
                 if hatch_task_id.is_none() || hatch_retry_kind.is_none()
-                    || (hatch_retry_kind.as_deref() == Some("retry-slot")) != hatch_slot_id.is_some()
+                    || matches!(hatch_retry_kind.as_deref(), Some("retry-slot" | "resume-submission")) != hatch_slot_id.is_some()
                 {
                     return Err("invalid-arguments");
                 }
@@ -789,6 +789,43 @@ fn valid_available_hatch_images(value: &Value) -> bool {
             && image["sha256"].as_str().is_some_and(|hash| hash.len() == 64 && hash.chars().all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f')))
             && matches!(image["mediaType"].as_str(), Some("image/png" | "image/jpeg" | "image/webp"))
     }))
+}
+
+fn valid_hatch_retry_actions(value: &Value) -> bool {
+    value.as_array().is_some_and(|actions| {
+        actions.len() <= 16
+            && actions.iter().all(|action| {
+                action.as_object().is_some_and(|action| {
+                    let kind = action.get("kind").and_then(Value::as_str);
+                    let slot_id = action.get("slotId").and_then(Value::as_str);
+                    let id = action.get("id").and_then(Value::as_str);
+                    let has_slot = matches!(kind, Some("retry-slot" | "resume-submission"));
+                    let id_matches_target = match kind {
+                        Some("retry-slot") => slot_id
+                            .map(|slot| format!("retry-slot:{slot}"))
+                            .as_deref()
+                            == id,
+                        Some("resume-submission") => slot_id
+                            .map(|slot| format!("resume-submission:{slot}"))
+                            .as_deref()
+                            == id,
+                        Some("rerun-qa" | "repackage") => id == kind,
+                        _ => false,
+                    };
+                    action.len() == if has_slot { 3 } else { 2 }
+                        && id.is_some_and(|id| {
+                            !id.is_empty() && id.len() <= 256 && !id.chars().any(char::is_control)
+                        })
+                        && id_matches_target
+                        && if has_slot {
+                            slot_id.is_some_and(valid_hatch_slot_id)
+                        } else {
+                            slot_id.is_none()
+                                && matches!(kind, Some("rerun-qa" | "repackage"))
+                        }
+                })
+            })
+    })
 }
 
 fn valid_reference_path(path: &str) -> bool {
@@ -1134,6 +1171,7 @@ fn project_hatch_snapshot(snapshot: &Value) -> Value {
         "artifact": snapshot["artifact"],
         "availableImages": snapshot.get("availableImages").cloned().unwrap_or_else(|| json!([])),
         "availableImagesTruncated": snapshot["availableImagesTruncated"].as_bool().unwrap_or(false),
+        "retryActions": snapshot.get("retryActions").cloned().unwrap_or_else(|| json!([])),
     })
 }
 
@@ -1869,13 +1907,14 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 && bounded("petName", 80)
         }
         "pet_hatch_status" | "pet_hatch_cancel" => value["task"].as_object().is_some_and(|task| {
-            task.len() <= 10
-                && task.keys().all(|key| matches!(key.as_str(), "taskId" | "status" | "phase" | "petName" | "interaction" | "progress" | "failure" | "artifact" | "availableImages" | "availableImagesTruncated"))
+            task.len() <= 11
+                && task.keys().all(|key| matches!(key.as_str(), "taskId" | "status" | "phase" | "petName" | "interaction" | "progress" | "failure" | "artifact" | "availableImages" | "availableImagesTruncated" | "retryActions"))
                 && task.get("taskId").is_some_and(Value::is_string)
                 && task.get("status").is_some_and(Value::is_string)
                 && task.get("phase").is_some_and(Value::is_string)
                 && task.get("availableImages").map_or(true, valid_available_hatch_images)
                 && task.get("availableImagesTruncated").map_or(true, Value::is_boolean)
+                && task.get("retryActions").map_or(true, valid_hatch_retry_actions)
                 && (task.get("petName").is_none() || task["petName"].is_string())
                 && (task.get("interaction").map_or(true, |interaction| {
                     interaction.is_null()

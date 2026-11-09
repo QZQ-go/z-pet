@@ -57,6 +57,30 @@ fn authoring_hatch_component_fact_resolves_verified_locations() {
 }
 
 #[test]
+fn cancelled_submitted_job_projects_slot_only_resume_action() {
+    let provider_job_id = "private-provider-job-id";
+    let snapshot = snapshot::build_task_snapshot_with_status_override(
+        &json!({"taskId":"hatch-abc123","petName":"已提交任务","generationPlan":{"provider":{"id":"grsai"}}}),
+        &[
+            json!({"slot_id":"rest:main","status":"running","submission_state":"submitted","provider_job_id":provider_job_id}),
+        ],
+        None,
+        None,
+        false,
+        false,
+        None,
+        snapshot::CleanupSnapshotState::NotStarted,
+        Some(("cancelled", "cleanup")),
+        None,
+    );
+    assert_eq!(
+        snapshot["retryActions"],
+        json!([{"id":"resume-submission:rest:main","kind":"resume-submission","slotId":"rest:main"}])
+    );
+    assert!(!snapshot.to_string().contains(provider_job_id));
+}
+
+#[test]
 fn ipc_hatch_paths_are_bound_to_one_managed_task() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("hatch-tasks");

@@ -29,6 +29,8 @@ describe("app tool arguments", () => {
     const source = { hatchTaskId: "hatch-abc123", slotId: "idle:idle-image" };
     expect(validateAppToolArguments("authoring_attach_image", source)).toEqual(source);
     expect(validateAppToolArguments("pet_hatch_retry", { taskId: source.hatchTaskId, slotId: source.slotId, retryKind: "retry-slot" })).toMatchObject({ slotId: source.slotId });
+    expect(validateAppToolArguments("pet_hatch_retry", { taskId: source.hatchTaskId, slotId: source.slotId, retryKind: "resume-submission" })).toMatchObject({ retryKind: "resume-submission" });
+    expect(() => validateAppToolArguments("pet_hatch_retry", { taskId: source.hatchTaskId, retryKind: "resume-submission" })).toThrow("invalid-arguments");
     for (const invalid of [
       { hatchTaskId: "hatch-abc123" }, { slotId: "idle:idle-image" },
       { ...source, hatchTaskId: "/private/hatch-abc123" }, { ...source, hatchTaskId: "unknown" },
@@ -393,7 +395,9 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(10);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(11);
+    expect(tools.find((tool) => tool.name === "pet_hatch_retry").parameters.properties.retryKind.enum)
+      .toContain("resume-submission");
     expect(APP_CAPABILITY).toContain("proactively call skills_list and skills_load");
     expect(APP_CAPABILITY).toContain("skills_read_reference");
     expect(APP_CAPABILITY).toContain("a $name token is optional");

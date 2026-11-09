@@ -54,7 +54,7 @@ export type HatchGenerationTaskAction =
 	| "import"
 	| "cleanup";
 
-export type HatchGenerationRetryKind = "retry-slot" | "rerun-qa" | "repackage";
+export type HatchGenerationRetryKind = "retry-slot" | "resume-submission" | "rerun-qa" | "repackage";
 export type HatchGenerationTaskExecutionStage = "generate" | "bgremove" | "qa" | "package";
 
 export interface HatchGenerationReferenceSummary {
@@ -184,7 +184,7 @@ export interface HatchGenerationTaskRunner {
 	cancelTask(taskId: string): Promise<HatchGenerationTaskSnapshot>;
 	retryTask(
 		taskId: string,
-		options?: { slotId?: string },
+		options?: { slotId?: string; retryKind?: HatchGenerationRetryKind },
 	): Promise<HatchGenerationTaskSnapshot>;
 	cleanupTask(input: {
 		runDir?: string;
@@ -659,7 +659,7 @@ function parseToolRetryActions(value: unknown): readonly HatchGenerationRetryAct
 
 		const id = readString(item.id) || item.kind;
 		const slotId = readString(item.slotId);
-		if (item.kind === "retry-slot" && !slotId) {
+		if ((item.kind === "retry-slot" || item.kind === "resume-submission") && !slotId) {
 			return [];
 		}
 
@@ -758,5 +758,5 @@ function isHatchGenerationTaskStage(value: unknown): value is HatchGenerationTas
 }
 
 function isHatchGenerationRetryKind(value: unknown): value is HatchGenerationRetryKind {
-	return value === "retry-slot" || value === "rerun-qa" || value === "repackage";
+	return value === "retry-slot" || value === "resume-submission" || value === "rerun-qa" || value === "repackage";
 }

@@ -171,10 +171,21 @@ export async function runPiImagesWebviewE2e(action: string, fixture: string): Pr
           facts.activatedImageWidth = image?.naturalWidth ?? null;
           facts.activatedImageHeight = image?.naturalHeight ?? null;
           // Capture this native WebView while it still displays the installed
-          // pet. Two frames let WebKit present the loaded image before caching.
+          // pet. The harness starts with a hidden main window; WebKit does not
+          // snapshot its composited image until that window has been presented.
           if (navigator.userAgent.includes('Macintosh')) {
-            await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-            await invoke('e2e_report_result', { payload: JSON.stringify({ captureOnly: true, ownView: generated ? 'generated-pet' : 'activated-pet' }) });
+            const main = await WebviewWindow.getByLabel('main');
+            if (!main) throw new Error('capture-main-window-missing');
+            const wasVisible = await main.isVisible();
+            try {
+              await main.show();
+              await main.setFocus();
+              await until(() => document.visibilityState, (value) => value === 'visible', 'capture-main-window-visible');
+              await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+              await invoke('e2e_report_result', { payload: JSON.stringify({ captureOnly: true, ownView: generated ? 'generated-pet' : 'activated-pet' }) });
+            } finally {
+              if (!wasVisible) await main.hide();
+            }
           }
           await fetch(new URL(`/e2e-control/activated${generated ? '?generated=1' : ''}`, origin), { method: 'POST' }).catch(() => undefined);
           await preferences.operations.setActiveSuiteId(originalSuite);

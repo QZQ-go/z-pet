@@ -580,7 +580,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 			running.add(request.id);
 			const taskId = request.hatchTaskId;
 			const retryKind = request.hatchRetryKind;
-			if (!taskId || !retryKind || (retryKind === 'retry-slot') !== Boolean(request.hatchSlotId)) {
+			if (!taskId || !retryKind || (retryKind === 'retry-slot' || retryKind === 'resume-submission') !== Boolean(request.hatchSlotId)) {
 				await failTool(request, 'invalid-arguments'); return;
 			}
 			try {

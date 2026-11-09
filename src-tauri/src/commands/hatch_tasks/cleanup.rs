@@ -69,6 +69,13 @@ pub(super) fn retry_hatch_task_from_resolved_run(
         return Err("Hatch task package escaped its task directory".to_owned());
     }
     let retry_kind = resolve_retry_kind(request.retry_kind, request.slot_id)?;
+    if retry_kind == "resume-submission" {
+        let slot_id = request
+            .slot_id
+            .filter(|slot_id| is_safe_hatch_slot_id(slot_id))
+            .ok_or_else(|| "Hatch task retry slot id is invalid".to_string())?;
+        return resume_submitted_hatch_slot(&run_dir, task_dir, slot_id);
+    }
     // Persist a narrowed scope before touching outputs. A restart must never
     // broaden a QA/package-only confirmation into a paid generation pass.
     if retry_kind != "retry-slot" {
@@ -79,16 +86,18 @@ pub(super) fn retry_hatch_task_from_resolved_run(
             } else {
                 "package"
             },
+            None,
         )?;
     }
     match retry_kind {
+        "resume-submission" => return Err("Unsupported hatch task retry kind".to_owned()),
         "retry-slot" => {
             let slot_id = request
                 .slot_id
                 .filter(|slot_id| is_safe_hatch_slot_id(slot_id))
                 .ok_or_else(|| "Hatch task retry slot id is invalid".to_string())?;
             reset_hatch_slot_jobs(&run_dir, slot_id)?;
-            super::pipeline::set_pipeline_start_stage(&run_dir, "generate")?;
+            super::pipeline::set_pipeline_start_stage(&run_dir, "generate", Some(slot_id))?;
             remove_hatch_task_qa_outputs(&run_dir)?;
         }
         "rerun-qa" => {
@@ -126,9 +135,51 @@ fn resolve_retry_kind<'a>(
         "rerun-qa"
     });
     match retry_kind {
-        "retry-slot" | "rerun-qa" | "repackage" => Ok(retry_kind),
+        "retry-slot" | "resume-submission" | "rerun-qa" | "repackage" => Ok(retry_kind),
         _ => Err("Unsupported hatch task retry kind".to_string()),
     }
+}
+
+fn resume_submitted_hatch_slot(
+    run_dir: &Path,
+    task_dir: &Path,
+    slot_id: &str,
+) -> Result<Value, String> {
+    let request = read_required_run_json(run_dir, "zpet_request.json")?;
+    super::generation_plan::validate_run(run_dir, &request)?;
+    if request["generationPlan"]["provider"]["id"] != "grsai" {
+        return Err("hatch-generation-provider-unsupported".to_owned());
+    }
+    let manifest = read_required_run_json(run_dir, "jobs.json")?;
+    let matches: Vec<_> = manifest["jobs"]
+        .as_array()
+        .ok_or_else(|| "Hatch task jobs manifest is invalid".to_owned())?
+        .iter()
+        .filter(|job| job["slot_id"] == slot_id)
+        .collect();
+    let [job] = matches.as_slice() else {
+        return Err("hatch-generation-submission-unresolved".to_owned());
+    };
+    if job["submission_state"] != "submitted"
+        || job["status"] == "completed"
+        || !job["provider_job_id"].as_str().is_some_and(|id| {
+            !id.is_empty() && id.len() <= 256 && !id.chars().any(char::is_control)
+        })
+    {
+        return Err("hatch-generation-submission-unresolved".to_owned());
+    }
+
+    // Write the no-resubmit marker before lifting cancellation. The adapter
+    // will only poll this slot's persisted provider ID, including after a restart.
+    super::pipeline::set_pipeline_resume_submission(run_dir, slot_id)?;
+    for marker in [
+        HATCH_TASK_CANCEL_FILE_NAME,
+        HATCH_TASK_PIPELINE_STATE_FILE_NAME,
+        HATCH_TASK_PROGRESS_FILE_NAME,
+    ] {
+        remove_optional_run_file(task_dir, marker)?;
+    }
+    load_task_snapshot_from_run(run_dir, None, CleanupSnapshotState::NotStarted)
 }
 
 fn reset_hatch_slot_jobs(run_dir: &Path, slot_id: &str) -> Result<(), String> {

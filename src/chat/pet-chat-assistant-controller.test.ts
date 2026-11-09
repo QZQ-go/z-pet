@@ -964,6 +964,24 @@ describe('assistant application tool host requests', () => {
     await vi.waitFor(() => expect(runHatchRetry).toHaveBeenCalledWith(next.hostRequest));
   });
 
+  it('confirms resuming an existing image job as polling only', async () => {
+    const task = hostWaitingTask('pet_hatch_retry', {
+      hatchTaskId: 'hatch-abc123', hatchSlotId: 'greet-main', hatchRetryKind: 'resume-submission',
+    });
+    const runHatchRetry = vi.fn(async (_request: unknown) => {});
+    const { root, controller } = mountWithTools(
+      { observe: vi.fn(), isHandled: vi.fn(() => false), decline: vi.fn(), runHatchRetry },
+      task,
+    );
+    await controller.refresh();
+    expect(root.textContent).toContain('继续已提交的图片任务');
+    expect(root.textContent).toContain('只查询并下载同一任务中已提交图片的结果');
+    expect(root.textContent).not.toContain('会消耗图像服务额度');
+    expect(runHatchRetry).not.toHaveBeenCalled();
+    click(root, '[data-assistant-host-confirm-hatch-retry]');
+    await vi.waitFor(() => expect(runHatchRetry).toHaveBeenCalledWith(task.hostRequest));
+  });
+
   it('auto-executes an install host request without a confirmation card', async () => {
     const runInstall = vi.fn(async (_request: unknown, _options: unknown) => {});
     const observe = vi.fn();

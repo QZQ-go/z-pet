@@ -179,14 +179,24 @@ pub(super) async fn generate_with_key(
     run_dir: &Path,
     key: &str,
 ) -> Result<(), String> {
+    generate_with_key_at_endpoint(task_dir, run_dir, key, None, false).await
+}
+
+async fn generate_with_key_at_endpoint(
+    task_dir: &Path,
+    run_dir: &Path,
+    key: &str,
+    endpoint_override: Option<&str>,
+    allow_loopback_http_asset: bool,
+) -> Result<(), String> {
     let request = read_required_run_json(run_dir, "zpet_request.json")?;
     generation_plan::validate_run(run_dir, &request)?;
     let plan = &request["generationPlan"];
     if plan["provider"]["id"] != "grsai" {
         return Err(error("provider-unsupported"));
     }
-    let endpoint = plan["provider"]["endpoint"]
-        .as_str()
+    let endpoint = endpoint_override
+        .or_else(|| plan["provider"]["endpoint"].as_str())
         .ok_or_else(|| error("invalid-plan"))?
         .trim_end_matches('/');
     let client = reqwest::Client::builder()
@@ -195,11 +205,8 @@ pub(super) async fn generate_with_key(
         .build()
         .map_err(|_| error("client-failed"))?;
     let mut manifest = read_required_run_json(run_dir, "jobs.json")?;
-    let count = manifest["jobs"]
-        .as_array()
-        .ok_or_else(|| error("invalid-jobs"))?
-        .len();
-    for index in 0..count {
+    let resume_only = super::pipeline::is_resume_submission(run_dir)?;
+    for index in super::pipeline::generation_job_indices(run_dir, &manifest)? {
         if hatch_task_cancel_requested(task_dir)? {
             return Err(error("cancelled"));
         }
@@ -227,7 +234,18 @@ pub(super) async fn generate_with_key(
             .find(|output| output["groupId"] == group && output["materialId"] == material)
             .ok_or_else(|| error("invalid-plan"))?;
         let mut provider_id = job["provider_job_id"].as_str().map(str::to_owned);
+        if resume_only
+            && (job["submission_state"] != "submitted"
+                || !provider_id.as_deref().is_some_and(|id| {
+                    !id.is_empty() && id.len() <= 256 && !id.chars().any(char::is_control)
+                }))
+        {
+            return Err(error("resume-job-unavailable"));
+        }
         if provider_id.is_none() {
+            if resume_only {
+                return Err(error("resume-job-unavailable"));
+            }
             let consumed: u64 = manifest["jobs"]
                 .as_array()
                 .unwrap()
@@ -312,7 +330,10 @@ pub(super) async fn generate_with_key(
                         .or_else(|| first["imageUrl"].as_str())
                         .ok_or_else(|| error("invalid-result"))?;
                     let url = reqwest::Url::parse(url).map_err(|_| error("invalid-result"))?;
-                    if url.scheme() != "https"
+                    let loopback_http_asset = allow_loopback_http_asset
+                        && url.scheme() == "http"
+                        && matches!(url.host_str(), Some("127.0.0.1" | "[::1]" | "localhost"));
+                    if (url.scheme() != "https" && !loopback_http_asset)
                         || url.host_str().is_none()
                         || !url.username().is_empty()
                         || url.password().is_some()
@@ -375,6 +396,219 @@ pub(super) async fn generate_with_key(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{
+        io::{Read, Write},
+        net::{TcpListener, TcpStream},
+        path::{Path, PathBuf},
+        thread,
+    };
+
+    fn resumable_task(root: &Path) -> (PathBuf, PathBuf) {
+        let action = super::super::action_plan::neutral_minimal_plan();
+        let material = &action["groups"][0]["visual"]["materials"][0];
+        let plan = json!({"format":"z-pet-generation-plan","version":1,"packageVersion":"1.0.0","provider":{"id":"grsai","model":"gpt-image-2.5-sunburst","endpoint":"https://grsai.dakka.com.cn","credentialRef":"ai-connection:fixture"},"parameters":{"quality":"xhigh","dimensions":"2880x2880","background":"transparent","outputFormat":"png"},"references":[],"outputs":[{"groupId":action["groups"][0]["id"],"materialId":material["id"],"prompt":material["prompt"]}],"budget":{"maxRequests":1,"maxAttemptsPerOutput":1}});
+        let created = super::super::create_hatch_task_in_root(
+            root,
+            &json!({"petName":"已提交任务恢复","actionPlan":action,"generationPlan":plan}),
+        )
+        .unwrap();
+        let task = root
+            .join(created["taskId"].as_str().unwrap())
+            .canonicalize()
+            .unwrap();
+        let run = task.join("run");
+        (task, run)
+    }
+
+    fn png_fixture() -> Vec<u8> {
+        let mut png = Cursor::new(Vec::new());
+        image::DynamicImage::new_rgba8(16, 16)
+            .write_to(&mut png, ImageFormat::Png)
+            .unwrap();
+        png.into_inner()
+    }
+
+    fn serve_mock_gets(listener: TcpListener, png: Vec<u8>) -> thread::JoinHandle<Vec<String>> {
+        thread::spawn(move || {
+            let mut requests = Vec::new();
+            let address = listener.local_addr().unwrap();
+            let asset_url = format!("http://127.0.0.1:{}/image.png", address.port());
+            for _ in 0..2 {
+                let deadline = Instant::now() + Duration::from_secs(5);
+                let (mut stream, _) = loop {
+                    match listener.accept() {
+                        Ok(connection) => break connection,
+                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                            assert!(Instant::now() < deadline, "mock server timed out");
+                            thread::sleep(Duration::from_millis(5));
+                        }
+                        Err(error) => panic!("mock server accept failed: {error}"),
+                    }
+                };
+                let request = read_mock_request(&mut stream);
+                let first_line = request.lines().next().unwrap_or_default().to_owned();
+                requests.push(format!("{first_line}\n{request}"));
+                let body = if first_line.contains("/v1/api/result?") {
+                    serde_json::to_vec(&json!({"status":"succeeded","results":[{"url":asset_url}]}))
+                        .unwrap()
+                } else {
+                    png.clone()
+                };
+                let content_type = if first_line.contains("/v1/api/result?") {
+                    "application/json"
+                } else {
+                    "image/png"
+                };
+                write_mock_response(&mut stream, content_type, &body);
+            }
+            requests
+        })
+    }
+
+    fn read_mock_request(stream: &mut TcpStream) -> String {
+        let mut request = Vec::new();
+        let mut buffer = [0u8; 1024];
+        while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+            let count = stream.read(&mut buffer).unwrap();
+            assert!(count > 0, "mock request ended before headers");
+            request.extend_from_slice(&buffer[..count]);
+            assert!(request.len() <= 16 * 1024, "mock request header too large");
+        }
+        String::from_utf8(request).unwrap()
+    }
+
+    fn write_mock_response(stream: &mut TcpStream, content_type: &str, body: &[u8]) {
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        )
+        .unwrap();
+        stream.write_all(body).unwrap();
+    }
+
+    #[test]
+    fn cancelled_submitted_job_resumes_same_id_with_gets_only_at_exhausted_budget() {
+        let root = tempfile::tempdir().unwrap();
+        let (task, run) = resumable_task(root.path());
+        let slot_id;
+        let provider_job_id = "existing-provider-job-42";
+        let mut jobs = read_required_run_json(&run, "jobs.json").unwrap();
+        slot_id = jobs["jobs"][0]["slot_id"].as_str().unwrap().to_owned();
+        jobs["jobs"][0]["status"] = json!("running");
+        jobs["jobs"][0]["attempts"] = json!(1);
+        jobs["jobs"][0]["submission_state"] = json!("submitted");
+        jobs["jobs"][0]["provider_job_id"] = json!(provider_job_id);
+        write_hatch_run_json(&run.join("jobs.json"), &jobs).unwrap();
+        super::super::markers::write_hatch_task_cancel_marker(&task).unwrap();
+        assert!(super::super::markers::hatch_task_cancel_requested(&task).unwrap());
+
+        super::super::cleanup::retry_hatch_task_from_resolved_run(
+            &run,
+            super::super::cleanup::RetryHatchTaskRequest {
+                slot_id: Some(&slot_id),
+                retry_kind: Some("resume-submission"),
+                package_output: None,
+            },
+        )
+        .unwrap();
+        assert!(!super::super::markers::hatch_task_cancel_requested(&task).unwrap());
+        let pipeline_request = read_required_run_json(&run, "pipeline-request.json").unwrap();
+        assert_eq!(pipeline_request["startStage"], "generate");
+        assert_eq!(pipeline_request["slotId"], slot_id);
+        assert_eq!(pipeline_request["resumeOnly"], true);
+        assert!(pipeline_request.get("providerJobId").is_none());
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let endpoint = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let server = serve_mock_gets(listener, png_fixture());
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        runtime
+            .block_on(generate_with_key_at_endpoint(
+                &task,
+                &run,
+                "local-test-credential",
+                Some(&endpoint),
+                true,
+            ))
+            .unwrap();
+        let requests = server.join().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert!(requests[0].starts_with("GET /v1/api/result?id=existing-provider-job-42 HTTP/1.1"));
+        assert!(requests[1].starts_with("GET /image.png HTTP/1.1"));
+        assert!(requests.iter().all(|request| request.starts_with("GET ")));
+        assert!(!requests[1].to_ascii_lowercase().contains("authorization:"));
+
+        let resumed = read_required_run_json(&run, "jobs.json").unwrap();
+        assert_eq!(resumed["jobs"][0]["provider_job_id"], provider_job_id);
+        assert_eq!(resumed["jobs"][0]["attempts"], 1);
+        assert_eq!(resumed["jobs"][0]["status"], "completed");
+        assert_eq!(resumed["jobs"][0]["submission_state"], "succeeded");
+        assert!(run
+            .join(resumed["jobs"][0]["raw_output_path"].as_str().unwrap())
+            .is_file());
+    }
+
+    #[test]
+    fn uncertain_submission_without_id_keeps_cancel_and_resume_mode_never_connects() {
+        let root = tempfile::tempdir().unwrap();
+        let (task, run) = resumable_task(root.path());
+        let slot_id;
+        let mut jobs = read_required_run_json(&run, "jobs.json").unwrap();
+        slot_id = jobs["jobs"][0]["slot_id"].as_str().unwrap().to_owned();
+        jobs["jobs"][0]["status"] = json!("running");
+        jobs["jobs"][0]["attempts"] = json!(1);
+        jobs["jobs"][0]["submission_state"] = json!("uncertain");
+        write_hatch_run_json(&run.join("jobs.json"), &jobs).unwrap();
+        super::super::markers::write_hatch_task_cancel_marker(&task).unwrap();
+
+        assert_eq!(
+            super::super::cleanup::retry_hatch_task_from_resolved_run(
+                &run,
+                super::super::cleanup::RetryHatchTaskRequest {
+                    slot_id: Some(&slot_id),
+                    retry_kind: Some("resume-submission"),
+                    package_output: None,
+                },
+            )
+            .unwrap_err(),
+            "hatch-generation-submission-unresolved"
+        );
+        assert!(super::super::markers::hatch_task_cancel_requested(&task).unwrap());
+        assert!(read_required_run_json(&run, "pipeline-request.json").is_err());
+
+        // Even a corrupted/stale resume marker cannot turn a missing provider
+        // ID into a POST after restart.
+        fs::remove_file(task.join(super::super::constants::HATCH_TASK_CANCEL_FILE_NAME)).unwrap();
+        jobs["jobs"][0]["submission_state"] = json!("submitted");
+        write_hatch_run_json(&run.join("jobs.json"), &jobs).unwrap();
+        super::super::pipeline::set_pipeline_resume_submission(&run, &slot_id).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let endpoint = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        assert_eq!(
+            runtime
+                .block_on(generate_with_key_at_endpoint(
+                    &task,
+                    &run,
+                    "local-test-credential",
+                    Some(&endpoint),
+                    true,
+                ))
+                .unwrap_err(),
+            "hatch-image-resume-job-unavailable"
+        );
+        assert!(matches!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        ));
+        let after = read_required_run_json(&run, "jobs.json").unwrap();
+        assert_eq!(after["jobs"][0]["attempts"], 1);
+        assert!(after["jobs"][0].get("provider_job_id").is_none());
+    }
+
     #[test]
     fn interrupted_image_temporary_files_do_not_block_publication_or_replace_outputs() {
         let root = tempfile::tempdir().unwrap();
@@ -711,11 +945,7 @@ pub(super) fn normalize(task_dir: &Path, run_dir: &Path) -> Result<(), String> {
     let request = read_required_run_json(run_dir, "zpet_request.json")?;
     generation_plan::validate_run(run_dir, &request)?;
     let mut manifest = read_required_run_json(run_dir, "jobs.json")?;
-    let count = manifest["jobs"]
-        .as_array()
-        .ok_or_else(|| error("invalid-jobs"))?
-        .len();
-    for index in 0..count {
+    for index in super::pipeline::normalization_job_indices(run_dir, &manifest)? {
         let job = &mut manifest["jobs"][index];
         if hatch_task_cancel_requested(task_dir)? {
             return Err(error("cancelled"));

@@ -6,7 +6,7 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import shutil
 import stat
@@ -88,6 +88,19 @@ class AdapterError(Exception):
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
+
+
+def _extended_windows_absolute(value: str) -> str:
+    """Keep trusted native roots usable beyond MAX_PATH without changing scope."""
+    path = PureWindowsPath(value)
+    if not path.is_absolute():
+        raise AdapterError("authoring-root-unavailable")
+    normalized = str(path)
+    if normalized.startswith("\\\\?\\"):
+        return normalized
+    if normalized.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + normalized[2:]
+    return "\\\\?\\" + normalized
 
 
 def _write_public_report(path: Path, source: object, *, error_code: str | None = None) -> None:
@@ -223,6 +236,10 @@ def main() -> int:
         raise AdapterError("invalid-config")
 
     run_root = Path.cwd()
+    if os.name == "nt":
+        # The native snapshot root is already authorized. Only its filesystem
+        # representation changes; user image paths still pass the checks below.
+        run_root = Path(_extended_windows_absolute(str(run_root)))
     _validate_images(config, run_root)
     export_name = _project_export_name(config)
     component_root = _environment_path("ZPET_AUTHORING_COMPONENT_ROOT", directory=True)

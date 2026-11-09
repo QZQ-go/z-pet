@@ -360,12 +360,12 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       </section>`;
     }
     if (request.tool === 'pet_hatch_retry') {
-      const label = request.hatchRetryKind === 'retry-slot' ? '仅补这一张图' : request.hatchRetryKind === 'rerun-qa' ? '重新处理并检查素材' : '重新构包';
+      const label = request.hatchRetryKind === 'retry-slot' ? '仅补这一张图' : request.hatchRetryKind === 'resume-submission' ? '继续已提交的图片任务' : request.hatchRetryKind === 'rerun-qa' ? '重新处理并检查素材' : '重新构包';
       return `<section class="pet-chat-assistant__approval" data-assistant-host="${id}" aria-label="等待确认继续制作">
         <p class="pet-chat-assistant__target">${label}</p>
         <p class="pet-chat-assistant__path">制作任务：${escapeHtml(request.hatchTaskId ?? '')}</p>
         ${request.hatchSlotId ? `<p class="pet-chat-assistant__path">目标图片：${escapeHtml(request.hatchSlotId)}</p>` : ''}
-        <p class="pet-chat-assistant__notice">保留其他已完成素材，沿用已确认的生成计划与重试额度。补图会消耗图像服务额度；重新检查或构包沿用现有图片。</p>
+        <p class="pet-chat-assistant__notice">${request.hatchRetryKind === 'resume-submission' ? '只查询并下载同一任务中已提交图片的结果，不会再次提交生图请求。' : '保留其他已完成素材，沿用已确认的生成计划与重试额度。补图会消耗图像服务额度；重新检查或构包沿用现有图片。'}</p>
         <div class="pet-chat-assistant__actions">
           <button class="pet-ui-button pet-ui-button--primary" data-assistant-host-confirm-hatch-retry="${id}" data-assistant-focus="host-confirm-${id}" type="button"${pendingAction ? ' disabled' : ''}>确认继续</button>
           <button class="pet-ui-button pet-ui-button--ghost" data-assistant-host-decline="${id}" data-assistant-focus="host-decline-${id}" type="button"${pendingAction ? ' disabled' : ''}>取消</button>

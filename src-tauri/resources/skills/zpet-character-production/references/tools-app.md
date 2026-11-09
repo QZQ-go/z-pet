@@ -28,7 +28,7 @@ Hatch 不接受研究 sidecar、persona 或 lore 正文，当前 typed app tools
 
 将用户已明确的名字、外观、路线和互动选择提交给工具；只有实际缺项才询问，不重复要求已完成的创作确认。`pet_hatch_start` 仍由宿主显示生成确认卡，并消耗真实 provider 额度。成功只返回 opaque `taskId` 和初始快照。
 
-通过 `pet_hatch_status` 查看进度，在 `needs-review` 或失败时处理。`pet_hatch_retry(taskId, retryKind, slotId?)` 经新确认后续作：`retry-slot` 仅重做选定素材，`rerun-qa` 仅复检，`repackage` 仅重构包。成功素材和旧候选保留，重做不会清零已用生成次数；额度用尽或提交结果未明时不发新请求。失败报告阶段、原因、消息和可重试性；用户取消时用 `pet_hatch_cancel`。不得把任务已接受说成图片已生成。
+通过 `pet_hatch_status` 查看进度，在 `needs-review` 或失败时处理。`pet_hatch_retry(taskId, retryKind, slotId?)` 经新确认后续作：`retry-slot` 仅重做选定素材，`resume-submission` 仅继续同一任务中已提交图片的查询和下载，不新增生图请求或消耗生成次数（额度已用尽也可继续取回结果）；`rerun-qa` 仅复检，`repackage` 仅重构包。成功素材和旧候选保留，重做不会清零已用生成次数；额度用尽时不发新生成请求；提交结果未明且没有持久任务 ID 时不自动重发。失败报告阶段、原因、消息和可重试性；用户取消时用 `pet_hatch_cancel`。不得把任务已接受说成图片已生成。
 
 原生透明路线核验真实 alpha，保存未改动 raw，再规范化透明像素并导出至多 2K WebP；不透明或全透明结果需要审阅，不悄悄启动抠图模型。在可读的预览与返回字段中检查画风、角色表演和互动映射。`interaction`、`interactionOrigin`、`interactionRoutes` 表示实际应用结果，prompt 文字不是证明。宿主没有给出足够预览时，说明未能验证的项目。
 
