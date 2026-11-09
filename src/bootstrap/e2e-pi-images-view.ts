@@ -91,17 +91,18 @@ export async function runPiImagesWebviewE2e(action: string, fixture: string): Pr
     const origin = validatePiImagesFixture(await appLocalDataDir(), fixture);
     const persistence = await bootstrapAiPersistence().whenSettled();
     if (persistence.status !== 'ready') throw new Error('Isolated AI persistence unavailable');
+    const authoring = action.startsWith('pi-responses-images-authoring-');
+    const model = authoring ? TEXT_MODEL : VISION_MODEL;
     const saved = savedService(persistence.aiSettingsStore);
     const route = action.endsWith('-reopen')
       ? saved ? { id: saved.id, text: { configurationId: saved.id, modelId: TEXT_MODEL }, vision: { configurationId: saved.id, modelId: VISION_MODEL } } : undefined
-      : await configure(persistence.aiSettingsStore, persistence.aiCredentialStore, origin, VISION_MODEL);
+      : await configure(persistence.aiSettingsStore, persistence.aiCredentialStore, origin, model);
     if (!route) throw new Error('Saved Pi Images connection missing');
     check(checks, 'settings:loopback-chat-completions', savedService(persistence.aiSettingsStore)?.apiFormat === 'openai-chat-completions');
     check(checks, 'settings:vision-model-explicit', savedService(persistence.aiSettingsStore)?.models.find((model) => model.id === VISION_MODEL)?.supportsVision === true);
     check(checks, 'settings:text-model-explicitly-no-vision', savedService(persistence.aiSettingsStore)?.models.find((model) => model.id === TEXT_MODEL)?.supportsVision === false);
     facts.configurationId = route.id;
-    facts.model = VISION_MODEL;
-    const authoring = action.startsWith('pi-responses-images-authoring-');
+    facts.model = model;
     const generated = action.endsWith('-generated');
     const generatedMetadata: { id?: string; name?: string; version?: string } | undefined = generated
       ? await (await fetch(new URL('/e2e-control/generated-summary', origin))).json() : undefined;
@@ -140,10 +141,16 @@ export async function runPiImagesWebviewE2e(action: string, fixture: string): Pr
         const snapshot = preferences.service.getSnapshot();
         const jobs = await createTauriInstallJobClient().list();
         const committed = jobs.filter((job) => job.status === 'committed');
-        check(checks, generated ? 'generated:second-real-committed-job' : 'install:exactly-one-real-committed-job', jobs.length === (generated ? 2 : 1) && committed.length === jobs.length);
-        check(checks, action.endsWith('-new-pet') ? 'new-pet:authoring-keeps-new-pet-active' : 'install:original-author-remains-active', snapshot?.suiteLibrary.activeSuiteId === (action.endsWith('-new-pet') ? committed[0]?.result?.suiteId : originalSuite));
+        const expectedJobs = generated ? 3 : action.endsWith('-new-pet') ? 2 : 1;
+        check(checks, `install:${expectedJobs}-real-committed-jobs`, jobs.length === expectedJobs && committed.length === jobs.length);
+        const originalInstalled = snapshot?.suiteLibrary.suites.find((suite) => suite.packageMetadata?.id === 'authoring-acceptance');
+        check(checks, action.endsWith('-new-pet') ? 'new-pet:authoring-keeps-new-pet-active' : 'install:original-author-remains-active', snapshot?.suiteLibrary.activeSuiteId === (action.endsWith('-new-pet') ? originalInstalled?.id : originalSuite));
+        if (action.endsWith('-new-pet')) {
+          const independentlyInstalled = snapshot?.suiteLibrary.suites.find((suite) => suite.packageMetadata?.id === 'authoring-new-pet');
+          check(checks, 'new-pet:external-package-committed-as-distinct-suite', Boolean(independentlyInstalled && independentlyInstalled.id !== originalInstalled?.id && committed.some((job) => job.result?.suiteId === independentlyInstalled.id)));
+        }
         const installed = generated ? snapshot?.suiteLibrary.suites.find((suite) => suite.packageMetadata?.id === generatedMetadata?.id && suite.packageMetadata?.version === generatedMetadata?.version)
-          : snapshot?.suiteLibrary.suites.find((suite) => suite.id === committed[0]?.result?.suiteId);
+          : originalInstalled;
         check(checks, 'install:canonical-suite-exists', installed?.name === (generated ? generatedMetadata?.name : '验收小宠'));
         if (!generated) check(checks, 'install:persona-lore-and-explicit-route-retained', installed?.aiPersona?.identity.name === '验收小宠'
           && installed.knowledgeSkill?.text === '这是一只用于验证制作闭环的小宠。'

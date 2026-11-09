@@ -6,11 +6,11 @@ import { createConversationTauriSqliteDriver } from '../chat/conversation-tauri-
 import type { ConversationSession } from '../chat/conversation-store';
 
 type Check = { id: string; ok: boolean; expected?: unknown; actual?: unknown };
-type Snapshot = { suiteId: string; tasks: Array<{ status: string; approval?: { operation: string }; operations: Array<{ tool: string; ok: boolean; code: string }> }> };
+type Snapshot = { suiteId: string; workspacePath: string; tasks: Array<{ status: string; approval?: { operation: string }; operations: Array<{ tool: string; ok: boolean; code: string }> }> };
 const MESSAGE = 'ZP0158 authoring acceptance';
 const REPLY = '制作与安装已完成，原桌宠继续工作。';
 const NEW_MESSAGE = 'ZP0158 new pet external authoring';
-const NEW_REPLY = '新桌宠已读取授权外部图片并完成独立制作。';
+const NEW_REPLY = '新桌宠已用授权外部图片制作并安装独立套组。';
 const GENERATED_MESSAGE = 'ZP0158 generated package install';
 const GENERATED_REPLY = '真实生成的新版本已安装，等待单独激活。';
 const RESULT = 'z-pet://e2e/pi-images-result';
@@ -48,6 +48,11 @@ export async function mountAuthoringChatE2eObserver(root: HTMLElement, controlle
       if (!session) throw new Error('new-pet-session-missing');
     }
     const authorSuite = session.suiteId ?? suiteId;
+    if (newPet) {
+      const snapshot = await invoke<Snapshot>('assistant_snapshot', { suiteId: authorSuite });
+      const fixture = new URL(window.location.href).searchParams.get('fixture');
+      if (!fixture || !(await fetch(new URL('/e2e-control/new-pet-workspace', fixture), { method: 'POST', body: JSON.stringify({ workspacePath: snapshot.workspacePath }) })).ok) throw new Error('new-pet-workspace-registration-failed');
+    }
     if (action === 'pi-responses-images-authoring-reopen') {
       add('reopen:reply-persisted', session.messages.some((message) => message.role === 'assistant' && message.content === REPLY && message.metadata?.status === 'completed'));
       const snapshot = await invoke<Snapshot>('assistant_snapshot', { suiteId });
@@ -91,13 +96,13 @@ export async function mountAuthoringChatE2eObserver(root: HTMLElement, controlle
       const before = await invoke<Snapshot>('assistant_snapshot', { suiteId: authorSuite });
       add('skill:requires-confirmation-before-execution', !before.tasks.some((task) => task.operations.some((operation) => operation.tool === 'skill_run' && operation.ok)));
       confirm!.click();
-      if (!newPet) { const deliver = await until('inbox-confirmation', () => root.querySelector<HTMLButtonElement>('[data-assistant-host-deliver]'), Boolean); deliver!.click(); }
+      const deliver = await until('inbox-confirmation', () => root.querySelector<HTMLButtonElement>('[data-assistant-host-deliver]'), Boolean); deliver!.click();
       const completed = await until('completed-reply', read, (value) => Boolean(value?.messages.some((message) => message.role === 'assistant' && message.content === (newPet ? NEW_REPLY : REPLY) && message.metadata?.status === 'completed')));
       add('chat:success-from-committed-tool-result', Boolean(completed));
       const snapshot = await invoke<Snapshot>('assistant_snapshot', { suiteId: authorSuite });
       const task = snapshot.tasks.find((entry) => entry.operations.some((operation) => operation.tool === 'skill_run'));
       add('task:completed', task?.status === 'completed');
-      for (const tool of newPet ? ['authoring_check', 'authoring_attach_image', 'skill_run'] : ['authoring_check', 'authoring_attach_image', 'skill_run', 'suite_package_select', 'suite_package_inspect', 'suite_package_install', 'suite_package_status']) {
+      for (const tool of ['authoring_check', 'authoring_attach_image', 'skill_run', 'suite_package_select', 'suite_package_inspect', 'suite_package_install', 'suite_package_status']) {
         add(`native:${tool}-successful`, task?.operations.some((operation) => operation.tool === tool && operation.ok) === true);
       }
     }

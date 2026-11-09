@@ -7,7 +7,7 @@ import { PI_IMAGE_TOKEN } from './pi-image-webview-fixture.mjs';
 export const AUTHORING_MESSAGE = 'ZP0158 authoring acceptance';
 export const AUTHORING_REPLY = '制作与安装已完成，原桌宠继续工作。';
 export const AUTHORING_NEW_PET_MESSAGE = 'ZP0158 new pet external authoring';
-export const AUTHORING_NEW_PET_REPLY = '新桌宠已读取授权外部图片并完成独立制作。';
+export const AUTHORING_NEW_PET_REPLY = '新桌宠已用授权外部图片制作并安装独立套组。';
 export const AUTHORING_GENERATED_MESSAGE = 'ZP0158 generated package install';
 export const AUTHORING_GENERATED_REPLY = '真实生成的新版本已安装，等待单独激活。';
 
@@ -18,6 +18,7 @@ function stream(content, tool) {
 
 export async function startAuthoringWebviewFixture({ workspacePath, imagePath, externalPath, generatedPackage, onActivated }) {
   const observations = [];
+  let newPetWorkspacePath;
   const server = createServer(async (request, response) => {
     response.setHeader('access-control-allow-origin', '*');
     if (request.method === 'POST' && request.url.startsWith('/e2e-control/activated')) {
@@ -35,6 +36,12 @@ export async function startAuthoringWebviewFixture({ workspacePath, imagePath, e
     }
     if (request.method === 'GET' && request.url === '/e2e-control/generated-summary') {
       response.setHeader('content-type', 'application/json'); response.end(JSON.stringify(generatedPackage?.metadata ?? null)); return;
+    }
+    if (request.method === 'POST' && request.url === '/e2e-control/new-pet-workspace') {
+      let body = ''; for await (const chunk of request) { body += chunk; if (body.length > 8192) { response.writeHead(413); response.end(); return; } }
+      try { const path = JSON.parse(body).workspacePath; if (typeof path !== 'string' || path.length > 4096 || !/[\\/]workspace$/.test(path) || path.includes('\0')) throw new Error('invalid-workspace'); newPetWorkspacePath = path; response.writeHead(200); response.end('registered'); }
+      catch { response.writeHead(400); response.end('invalid-workspace'); }
+      return;
     }
     let bytes = 0; const chunks = [];
     for await (const chunk of request) {
@@ -97,12 +104,14 @@ export async function startAuthoringWebviewFixture({ workspacePath, imagePath, e
         return call('skill_run', { skillId: skill.skillId, revision: skill.fingerprint, entrypoint: 'scripts/assemble.py', runtime: 'python', inputs: [attachment.artifactPath], args: ['--config-chunk', JSON.stringify(config)] });
       }
       if (run.exitCode !== 0) throw new Error('assembly-failed');
-      if (newPet) { response.writeHead(200, { 'content-type': 'text/event-stream' }); response.end(stream(AUTHORING_NEW_PET_REPLY)); return; }
-      if (!selection) return call('suite_package_select', { path: `${workspacePath}/${run.runDirectory}/package.zpet` });
+      if (!selection) {
+        if (newPet && !newPetWorkspacePath) throw new Error('new-pet-workspace-missing');
+        return call('suite_package_select', { path: `${newPet ? newPetWorkspacePath : workspacePath}/${run.runDirectory}/package.zpet` });
+      }
       if (!results.some((result) => result.packageId)) return call('suite_package_inspect', { requestId: selection.requestId });
       if (!installed) return call('suite_package_install', { requestId: selection.requestId });
       if (!results.some((result) => result.errorCode === null && result.status === 'committed')) return call('suite_package_status', { operationId: installed.operationId });
-      response.writeHead(200, { 'content-type': 'text/event-stream' }); response.end(stream(AUTHORING_REPLY));
+      response.writeHead(200, { 'content-type': 'text/event-stream' }); response.end(stream(newPet ? AUTHORING_NEW_PET_REPLY : AUTHORING_REPLY));
     } catch (error) {
       observations.push({ error: error.message });
       response.writeHead(400, { 'content-type': 'application/json' }); response.end(JSON.stringify({ error: { message: error.message } }));
