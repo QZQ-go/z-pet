@@ -2,9 +2,9 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-05（ZP-2026-0167：v3 action plan Hatch 输入与中性默认）
+> 最后更新：2026-11-09（ZP-2026-0158：Skill 作者闭环与原生生成计划）
 > 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值；Hatch 输入与包契约变化
-> Verified: 2026-11-01
+> Verified: 2026-11-09
 > Code-Anchor: `src/hatch/hatch-generation-task.ts#parseHatchGenerationTaskSnapshot`
 > Code-Anchor: `src-tauri/src/commands/hatch_tasks.rs#hatch_task_get_status`
 > Code-Anchor: `src-tauri/src/commands/hatch_tasks/reference.rs#read_hatch_create_request`
@@ -34,7 +34,7 @@ prepare run
   -> 主应用通过既有 .zpet 导入链路消费
 ```
 
-它不属于主应用 runtime。当前 App 内生成入口由 Tauri native command 拥有任务目录、后台线程和 CLI 子进程 executor；主应用 renderer 只消费低敏 task snapshot、package review bytes 和已经生成并打包好的 `.zpet` portable suite package。
+它不属于主应用 runtime。当前 App 内生成入口由 Tauri native command 拥有任务目录和后台执行器：带 `generationPlan` 的任务走原生 Grsai，旧任务保留 CLI 子进程语义；主应用 renderer 只消费低敏 task snapshot、package review bytes 和已经生成并打包好的 `.zpet` portable suite package。
 
 ## 当前代码位置
 
@@ -300,7 +300,7 @@ Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch 
 
 ## 与 App 内入口的关系
 
-当前产品路径是聊天助理显式调用 bundled `zpet-character-production` Skill，通过 typed app tools 启动 native + CLI authoring pipeline，再经 Inbox 把成品提交给 app-owned 在线安装 job；合法包校验通过后自动加入套组库，不经过安装确认。控制台桌宠套组面板只提供 `.zpet` / `.zip` 桌宠包导入，Agent / CLI 仍可通过 Inbox 或底层安装服务交付合法包目录。App 内 Lab 是冻结的历史 fallback，不是当前生成产品入口；其完成包同样提交统一 job。
+当前产品路径是聊天助理显式调用 bundled `zpet-character-production` Skill，通过 typed app tools 与受管 Python 组装已有图片，或启动原生生成计划，再经 Inbox 把成品提交给 app-owned 在线安装 job；合法包校验通过后自动加入套组库，不经过安装确认。控制台桌宠套组面板只提供 `.zpet` / `.zip` 桌宠包导入，Agent / CLI 仍可通过 Inbox 或底层安装服务交付合法包目录。App 内 Lab 是冻结的历史 fallback，不是当前生成产品入口；其完成包同样提交统一 job。
 
 控制台安装入口通过既有 `PetSuitePackageImporter` / `.zpet` 导入链路消费 `zpet-hatch package` 产物。助理生成入口通过 native task facade 执行生成；两者的 renderer 都不读取 hatch run folder，也不直接调用 z-pet-tool 工具链。
 
@@ -317,7 +317,7 @@ select or deliver package
 
 历史 Lab 的“生成桌宠”表面曾可通过 `HatchGenerationTaskRunner` 创建 queued task、展示 task snapshot 摘要，并通过 opaque `taskId` 刷新、启动后台生成流程、cancel、retry 或 cleanup。该 UI 代码当前冻结保留为开发 fallback / 历史验证入口，不再作为产品入口继续开发；右键菜单、聊天态菜单和控制台侧边栏都不暴露 Lab。
 
-即使保留 fallback，Lab 也不直接理解 prompt 细节、背景移除算法、QA 规则、provider 私有协议或 run folder 结构；它只调用稳定 task runner interface，并只展示低敏 task snapshot / package summary。后续默认路线不再扩展 App 内 Lab，而是通过外部 Agent skill 调用独立仓库 z-pet-tool 的 `zpet-hatch` 生成 `.zpet`，再由控制台套组导入链路安装。路线取舍见 `docs/development/deferred/2026-06-10-hatch-skill-and-mcp-route.md`。
+即使保留 fallback，Lab 也不直接理解 prompt 细节、背景移除算法、QA 规则、provider 私有协议或 run folder 结构；它只调用稳定 task runner interface，并只展示低敏 task snapshot / package summary。App 内 Lab 继续冻结；当前聊天 Skill 路线见上方 native generation plan 与受管构包说明。外部 Agent 仍可调用独立工具链生成 `.zpet`。历史路线取舍见 `docs/development/deferred/2026-06-10-hatch-skill-and-mcp-route.md`。
 
 ## 制作知识与分发
 
@@ -346,7 +346,7 @@ select or deliver package
 
 ## 执行形态决策
 
-当前 App 内 Lab 产品入口已冻结。短期选择继续把 `zpet-hatch` CLI executor 作为外部 Agent skill / toolchain 的事实来源，而不是继续扩展 App 内任务 UI、长期驻留 sidecar 服务或 MCP 平台。
+当前 App 内 Lab 产品入口已冻结。独立 `zpet-hatch` CLI 仍是外部 Agent 工具链入口；App 对已有图使用随包作者组件，对新的 `generationPlan` 使用原生执行器。旧 run 保留原有 CLI 执行语义，不静默改写。当前不扩展 App 内 Lab 任务 UI、长期驻留 sidecar 服务或 MCP 平台。
 
 2026-09-27 起（ZP-2026-0081 Phase 4），"外部 Agent skill"工作流最初以内置 `hatch-pet` 落地；2026-10-31 按维护者要求合并为统一的 `zpet-character-production` Skill，随应用发布在 `src-tauri/resources/skills/zpet-character-production/SKILL.md`，不再保留旧独立入口。正文由公共制作核心生成，应用适配描述生成、QA、打包与安装工具工作流，默认 explicit 调用且不受外部全局 Skill 源开关影响。Skill 在生成前要求审阅角色化的点击、空闲与 AI 情绪含义，避免把性别、身体区域或“可爱”直接推导为摸头 / 害羞。对于已有 IP、角色或背景故事的桌宠，`zpet-character-production` 按需读取 `references/character-context.md`，把来源事实、适配决策、persona、lore 和 interaction profile 分开，产出可审阅的 context packet；当前 `pet_hatch_start` 只结构化接收 interaction profile，不能把任意 persona / lore 文本伪装成已写入包。项目操作与历史问题由另一个 bundled `zpet-guide` 入口按需读取其 `references/` 文档。桌宠助理经 typed app tools 消费现有 Tauri task facade，不让 Skill 直接读取应用私有状态：
 

@@ -46,17 +46,19 @@ pub(crate) async fn e2e_report_result(
     Ok(())
 }
 
-/// Renders only the invoking main WebView's own NSView tree. This is neither
-/// a desktop capture nor proof of window-server composition. E2E must inspect
-/// the actual PNG, since GPU-backed sublayers may be absent from this API.
+/// Asynchronously snapshots only the invoking main WKWebView's page content.
+/// This is neither a desktop capture nor proof of window-server composition.
 #[cfg(all(debug_assertions, target_os = "macos"))]
 async fn capture_own_view(
     window: &tauri::WebviewWindow,
     request: &serde_json::Value,
 ) -> Result<(), String> {
-    use objc2_app_kit::{NSBitmapImageFileType, NSView};
-    use objc2_foundation::NSDictionary;
-    use std::io::Write;
+    use block2::RcBlock;
+    use objc2::AnyThread;
+    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage};
+    use objc2_foundation::{NSDictionary, NSError};
+    use objc2_web_kit::WKWebView;
+    use std::{cell::RefCell, io::Write};
 
     if window.label() != "main"
         || std::env::var("ZPET_E2E_OWN_VIEW_CAPTURE").as_deref() != Ok("1")
@@ -83,51 +85,74 @@ async fn capture_own_view(
     let (sender, receiver) = tokio::sync::oneshot::channel();
     window
         .with_webview(move |platform| {
-            let result = (|| {
-                let pointer = platform.inner();
-                if pointer.is_null() {
-                    return Err("e2e-own-view-missing".to_owned());
+            let pointer = platform.inner();
+            if pointer.is_null() {
+                let _ = sender.send(Err("e2e-own-view-missing".to_owned()));
+                return;
+            }
+            // SAFETY: with_webview executes on its owning UI thread and the
+            // macOS inner handle is this invoking window's WKWebView.
+            let view: &WKWebView = unsafe { &*pointer.cast() };
+            let rect = view.bounds();
+            if !rect.size.width.is_finite()
+                || !rect.size.height.is_finite()
+                || rect.size.width <= 0.0
+                || rect.size.height <= 0.0
+                || rect.size.width > 4096.0
+                || rect.size.height > 4096.0
+            {
+                let _ = sender.send(Err("e2e-own-view-invalid-size".to_owned()));
+                return;
+            }
+            let sender = RefCell::new(Some(sender));
+            let completion = RcBlock::new(move |image: *mut NSImage, failure: *mut NSError| {
+                let Some(sender) = sender.borrow_mut().take() else {
+                    return;
+                };
+                if sender.is_closed() {
+                    return;
                 }
-                // SAFETY: with_webview executes on its owning UI thread; the
-                // macOS inner handle is this window's WKWebView, an NSView.
-                let view: &NSView = unsafe { &*pointer.cast() };
-                let rect = view.bounds();
-                if !rect.size.width.is_finite()
-                    || !rect.size.height.is_finite()
-                    || rect.size.width <= 0.0
-                    || rect.size.height <= 0.0
-                    || rect.size.width > 4096.0
-                    || rect.size.height > 4096.0
-                {
-                    return Err("e2e-own-view-invalid-size".to_owned());
-                }
-                view.displayIfNeeded();
-                let bitmap = view
-                    .bitmapImageRepForCachingDisplayInRect(rect)
-                    .ok_or_else(|| "e2e-own-view-bitmap-unavailable".to_owned())?;
-                view.cacheDisplayInRect_toBitmapImageRep(rect, &bitmap);
-                // SAFETY: the empty dictionary contains no mistyped encoding
-                // properties; AppKit retains the resulting immutable NSData.
-                let data = unsafe {
-                    bitmap.representationUsingType_properties(
-                        NSBitmapImageFileType::PNG,
-                        &NSDictionary::new(),
-                    )
-                }
-                .ok_or_else(|| "e2e-own-view-png-unavailable".to_owned())?;
-                if data.is_empty() || data.len() > 32 * 1024 * 1024 {
-                    return Err("e2e-own-view-invalid-png".to_owned());
-                }
-                let mut file = std::fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(directory.join(filename))
-                    .map_err(|_| "e2e-own-view-write-failed".to_owned())?;
-                file.write_all(&data.to_vec())
-                    .and_then(|_| file.sync_all())
-                    .map_err(|_| "e2e-own-view-write-failed".to_owned())
-            })();
-            let _ = sender.send(result);
+                let result = (|| {
+                    if !failure.is_null() || image.is_null() {
+                        return Err("e2e-own-view-snapshot-failed".to_owned());
+                    }
+                    // SAFETY: WebKit supplies a valid NSImage for the duration of
+                    // its completion block; TIFFRepresentation returns owned data.
+                    let snapshot = unsafe { &*image };
+                    let tiff = snapshot
+                        .TIFFRepresentation()
+                        .ok_or_else(|| "e2e-own-view-bitmap-unavailable".to_owned())?;
+                    let bitmap = NSBitmapImageRep::initWithData(NSBitmapImageRep::alloc(), &tiff)
+                        .ok_or_else(|| "e2e-own-view-bitmap-unavailable".to_owned())?;
+                    // SAFETY: the empty dictionary contains no mistyped encoding
+                    // properties; AppKit retains the resulting immutable NSData.
+                    let data = unsafe {
+                        bitmap.representationUsingType_properties(
+                            NSBitmapImageFileType::PNG,
+                            &NSDictionary::new(),
+                        )
+                    }
+                    .ok_or_else(|| "e2e-own-view-png-unavailable".to_owned())?;
+                    if data.is_empty() || data.len() > 32 * 1024 * 1024 {
+                        return Err("e2e-own-view-invalid-png".to_owned());
+                    }
+                    let mut file = std::fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(directory.join(filename))
+                        .map_err(|_| "e2e-own-view-write-failed".to_owned())?;
+                    file.write_all(&data.to_vec())
+                        .and_then(|_| file.sync_all())
+                        .map_err(|_| "e2e-own-view-write-failed".to_owned())
+                })();
+                let _ = sender.send(result);
+            });
+            // SAFETY: typed block has WebKit's exact callback signature and is
+            // heap allocated. WebKit copies this escaping block. None captures
+            // only this web view's bounds with its default screen-update wait.
+            unsafe {
+                view.takeSnapshotWithConfiguration_completionHandler(None, &completion);
+            }
         })
         .map_err(|_| "e2e-own-view-dispatch-failed".to_owned())?;
     tokio::time::timeout(std::time::Duration::from_secs(10), receiver)

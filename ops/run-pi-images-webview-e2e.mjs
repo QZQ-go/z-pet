@@ -392,12 +392,14 @@ export async function main({ authoring = false } = {}) {
     const reportScan = scanPiResponsesSecrets(reportDir, undefined, [], [PI_IMAGE_TOKEN]);
     report.reportSecretScan = reportScan;
     report.checks.push(check('secret:report-and-logs-fully-scanned', reportScan.complete, true), check('secret:absent-from-report-and-logs', reportScan.leakedPaths.length === 0, 0, reportScan.leakedPaths.length));
-    if (platform() === 'win32' && process.env.ZPET_E2E_KEEP_ISOLATED !== '1') {
+    const keepIsolated = process.env.ZPET_E2E_KEEP_ISOLATED === '1' || (authoring && report.outcome !== 'pass');
+    if (keepIsolated) report.meta.retainedIsolatedRoot = root;
+    if (platform() === 'win32' && !keepIsolated) {
       report.checks.push(check('storage:isolated-appdata-cleaned', removeWindowsImageProfile(identifier, knownFolders), true));
     }
     if (report.checks.some((entry) => !entry.ok)) report.outcome = 'fail';
     writeFileSync(join(reportDir, 'report.json'), `${redact(JSON.stringify(report, null, 2))}\n`);
-    if (process.env.ZPET_E2E_KEEP_ISOLATED !== '1') {
+    if (!keepIsolated) {
       try { rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); }
       catch { log(`isolated data could not be removed yet: ${root}`); }
     } else log(`isolated data kept at ${root}`);

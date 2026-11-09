@@ -59,7 +59,8 @@ export async function startAuthoringWebviewFixture({ workspacePath, imagePath, e
         return JSON.parse(text);
       });
       const latest = results.at(-1);
-      observations.push({ scenario: generated ? 'generated' : newPet ? 'new-pet' : 'default-pet', step: results.length, ok: latest?.ok ?? null, code: latest?.code ?? null, status: latest?.status ?? null, ...(latest?.payloadSha256 ? { payloadSha256: latest.payloadSha256 } : {}) });
+      observations.push({ scenario: generated ? 'generated' : newPet ? 'new-pet' : 'default-pet', step: results.length, ok: latest?.ok ?? null, code: latest?.code ?? null, status: latest?.status ?? null, ...(latest?.payloadSha256 ? { payloadSha256: latest.payloadSha256 } : {}),
+        ...(latest?.runDirectory ? { runDirectory: latest.runDirectory, exitCode: latest.exitCode, content: String(latest.content ?? '').slice(-4096), truncated: latest.truncated === true } : {}) });
       if (latest?.ok === false) throw new Error(`tool-${latest.code}`);
       const tools = body.tools.map((tool) => tool.function.name);
       const call = (name, args) => {

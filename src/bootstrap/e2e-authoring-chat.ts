@@ -29,12 +29,15 @@ async function until<T>(label: string, read: () => T | Promise<T>, ready: (value
 export async function mountAuthoringChatE2eObserver(root: HTMLElement, controller: PetChatAppController | undefined): Promise<void> {
   const checks: Check[] = [];
   const add = (id: string, ok: boolean) => checks.push({ id, ok });
+  let readSession: (() => Promise<ConversationSession | undefined>) | undefined;
+  let diagnosticSuite: string | undefined;
   try {
     if (!controller || !/com\.qzq\.zpet\.pi-responses-images-[A-Za-z0-9-]+\/?$/.test((await appLocalDataDir()).replace(/\\/g, '/'))) throw new Error('isolated-profile-required');
     const driver = createConversationTauriSqliteDriver(); await driver.initialize();
     const read = async (): Promise<ConversationSession | undefined> => {
       const id = await driver.getActiveSessionId(); return id ? driver.getSession({ sessionId: id }) : undefined;
     };
+    readSession = read;
     let session = await until('session', read, (value) => Boolean(value?.modelSelection));
     if (!session) throw new Error('session-missing');
     const suiteId = session.suiteId ?? 'default-suite';
@@ -53,6 +56,7 @@ export async function mountAuthoringChatE2eObserver(root: HTMLElement, controlle
       }
     }
     const authorSuite = session.suiteId ?? suiteId;
+    diagnosticSuite = authorSuite;
     if (newPet) {
       const snapshot = await invoke<Snapshot>('assistant_snapshot', { suiteId: authorSuite });
       const fixture = new URL(window.location.href).searchParams.get('fixture');
@@ -113,6 +117,11 @@ export async function mountAuthoringChatE2eObserver(root: HTMLElement, controlle
     }
     await emitTo('main', RESULT, { ok: checks.every((check) => check.ok), checks, facts: { suiteId: authorSuite } });
   } catch (error) {
-    await emitTo('main', RESULT, { ok: false, checks, error: error instanceof Error ? error.message.replace(/[^a-zA-Z0-9_.:-]/g, '').slice(0, 200) : 'authoring-failed' });
+    const session = await readSession?.().catch(() => undefined);
+    const snapshot = diagnosticSuite ? await invoke<Snapshot>('assistant_snapshot', { suiteId: diagnosticSuite }).catch(() => undefined) : undefined;
+    await emitTo('main', RESULT, { ok: false, checks, error: error instanceof Error ? error.message.replace(/[^a-zA-Z0-9_.:-]/g, '').slice(0, 200) : 'authoring-failed',
+      facts: { diagnostic: { sessionId: session?.id, suiteId: session?.suiteId,
+        messages: session?.messages.slice(-6).map((message) => ({ role: message.role, content: message.content.slice(-512), status: message.metadata?.status })),
+        tasks: snapshot?.tasks.slice(-4).map((task) => ({ status: task.status, operations: task.operations.map(({ tool, ok, code }) => ({ tool, ok, code })) })) } } });
   }
 }
