@@ -189,7 +189,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		return {
 			packageName: metadata.name,
 			packageId: `sha256-${facts.payloadSha256.slice(0, 32)}`,
-			author: metadata.author,
+			author: metadata.author || null,
 			version: metadata.version || null,
 			assetCount: Object.keys(bundle.assets).length,
 			routeCount,

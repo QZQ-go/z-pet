@@ -151,7 +151,9 @@ describe('assistant app tool executor', () => {
 	});
 
 	it('inspects a delivered archive and returns a low-sensitive summary', async () => {
-		const archive = await serializePetSuitePackageArchive(createBundle());
+		const bundle = createBundle();
+		bundle.manifest.metadata.author = '';
+		const archive = await serializePetSuitePackageArchive(bundle);
 		invokeMock.mockImplementation(async (command: string) => {
 			if (command === 'read_suite_package_file') return archive;
 			return undefined;
@@ -167,7 +169,7 @@ describe('assistant app tool executor', () => {
 		}));
 		await waitUntil(() => harness.resolved.length > 0);
 		const result = harness.resolved[0].result;
-		expect(result).toMatchObject({ ok: true, code: 'ok', requestId: 'req-test1', packageName: 'Inbox Pet', assetCount: 1, routeCount: 1 });
+		expect(result).toMatchObject({ ok: true, code: 'ok', requestId: 'req-test1', packageName: 'Inbox Pet', author: null, assetCount: 1, routeCount: 1 });
 		expect(String(result.personaSummary)).toBe('null');
 		expect(result.interactionOrigin).toBeNull();
 		expect(result.interactionRoutes).toEqual([{ token: 'pet-click.body', actionGroupId: 'idle' }]);
