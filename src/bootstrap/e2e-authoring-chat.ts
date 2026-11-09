@@ -43,6 +43,14 @@ export async function mountAuthoringChatE2eObserver(root: HTMLElement, controlle
     const suiteId = session.suiteId ?? 'default-suite';
     const action = new URL(window.location.href).searchParams.get('action');
     const newPet = action?.endsWith('-new-pet') === true;
+    if (action?.endsWith('-generated')) {
+      const next = root.querySelector<HTMLButtonElement>('[data-chat-titlebar-new-session], [data-chat-new-session]');
+      if (!next) throw new Error('generated-new-session-control-missing');
+      const prior = session.id;
+      next.click();
+      session = await until('generated-session', read, (value) => Boolean(value?.modelSelection && value.id !== prior));
+      if (!session) throw new Error('generated-session-missing');
+    }
     if (newPet) {
       // Switching suites may already open that suite's fresh empty session.
       // Reuse it; the production new-session action also reuses empty drafts.
