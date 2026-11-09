@@ -121,6 +121,7 @@ function buildEnvironment(home, fixtureOrigin, action, resultFile) {
     ...process.env, HOME: home, ZPET_AI_BACKEND: 'pi', ZPET_PI_NODE: '', ZPET_PI_FILE_TOOLS: '1',
     ZPET_AI_PERSISTENCE_E2E: '1', ZPET_AI_PERSISTENCE_E2E_ACTION: action, ZPET_AI_E2E_FIXTURE_BASE: fixtureOrigin,
     ZPET_E2E_EXIT: '1', ZPET_E2E_RESULT_FILE: resultFile, ZPET_CHAT_DIAGNOSTICS: 'detailed', ZPET_PI_PET_FEEDBACK: '',
+    ZPET_E2E_OWN_VIEW_CAPTURE: platform() === 'darwin' && action.startsWith('pi-responses-images-authoring') ? '1' : '',
     VITE_ZPET_NATIVE_SURFACE_SPIKE: '', VITE_ZPET_DCOMP_PERSIST: '', VITE_ZPET_DCOMP_FLIP_SMOKE: '',
     ZPET_DCOMP_SOLID_SMOKE: '', ZPET_DCOMP_FLIP_SMOKE: '', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
   };
@@ -228,7 +229,11 @@ export async function main({ authoring = false } = {}) {
   const identifier = `com.qzq.zpet.pi-responses-images-${stamp}`;
   // Native descriptor-pinned reads reject symlink ancestors. macOS temp roots
   // can start at /var; use their canonical /private/var identity everywhere.
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'zpet-pi-images-webview-')));
+  // CreateProcessW limits lpCurrentDirectory to MAX_PATH even for verbatim
+  // paths. Keep the isolated Windows HOME short enough for the real skill
+  // workspace nested under Known Folders + suite hash + snapshot directory.
+  const temporaryBase = platform() === 'win32' ? homedir() : tmpdir();
+  const root = realpathSync(mkdtempSync(join(temporaryBase, platform() === 'win32' ? '.zp-e2e-' : 'zpet-pi-images-webview-')));
   let runContext;
   try { runContext = prepareRunContext(root, stamp, identifier); }
   catch (error) {
@@ -279,8 +284,7 @@ export async function main({ authoring = false } = {}) {
         assets: Object.fromEntries(Object.entries(bundle.assets).map(([id, asset]) => [id, createHash('sha256').update(asset.bytes).digest('hex')])) };
     }
     fixture = authoring
-      ? await startAuthoringWebviewFixture({ workspacePath: fixtureImage.workspace, imagePath: join(REPO_ROOT, 'src/assets/pet-xiaoz-idle.webp'), externalPath: authoringExternalPath, generatedPackage, onActivated: platform() === 'darwin'
-        ? (generated) => execFileSync('/usr/sbin/screencapture', ['-x', join(reportDir, generated ? 'generated-pet.png' : 'activated-pet.png')], { timeout: 10_000 }) : undefined })
+      ? await startAuthoringWebviewFixture({ workspacePath: fixtureImage.workspace, imagePath: join(REPO_ROOT, 'src/assets/pet-xiaoz-idle.webp'), externalPath: authoringExternalPath, generatedPackage })
       : await startPiImageWebviewFixture({ externalPath, workspacePath: fixtureImage.workspace });
     for (const action of actions) {
       if (interrupted) throw new Error('runner-interrupted');

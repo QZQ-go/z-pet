@@ -41,11 +41,16 @@ export async function mountAuthoringChatE2eObserver(root: HTMLElement, controlle
     const action = new URL(window.location.href).searchParams.get('action');
     const newPet = action?.endsWith('-new-pet') === true;
     if (newPet) {
+      // Switching suites may already open that suite's fresh empty session.
+      // Reuse it; the production new-session action also reuses empty drafts.
+      const currentIsNewPet = session.suiteId && session.suiteId !== 'default-suite';
+      if (!currentIsNewPet) {
       const next = root.querySelector<HTMLButtonElement>('[data-chat-titlebar-new-session], [data-chat-new-session]');
       if (!next) throw new Error('new-session-control-missing');
       const prior = session.id; next.click();
       session = await until('new-pet-session', read, (value) => Boolean(value?.modelSelection && value.id !== prior && value.suiteId && value.suiteId !== 'default-suite'));
       if (!session) throw new Error('new-pet-session-missing');
+      }
     }
     const authorSuite = session.suiteId ?? suiteId;
     if (newPet) {
