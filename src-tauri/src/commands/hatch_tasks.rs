@@ -4,6 +4,7 @@ use serde_json::Value;
 use tauri::{Manager, WebviewWindow};
 
 pub(crate) mod action_plan;
+pub(crate) mod authoring_images;
 mod cleanup;
 mod constants;
 mod diagnostics;
@@ -460,7 +461,11 @@ pub(crate) fn hatch_task_root_for_app_data(app_data_root: &Path) -> std::path::P
 
 pub(crate) fn app_tool_hatch_status(task_root: &Path, task_id: &str) -> Result<Value, String> {
     let task_dir = task_root::resolve_hatch_task_dir_in_root(task_root, task_id)?;
-    get_hatch_task_status_from_resolved_task_dir(&task_dir)
+    let mut snapshot = get_hatch_task_status_from_resolved_task_dir(&task_dir)?;
+    let (images, truncated) = authoring_images::available(task_root, task_id).unwrap_or_default();
+    snapshot["availableImages"] = serde_json::json!(images);
+    snapshot["availableImagesTruncated"] = serde_json::json!(truncated);
+    Ok(snapshot)
 }
 
 pub(crate) fn app_tool_hatch_start_pipeline(task_root: &Path, task_id: &str) -> Result<Value, String> {

@@ -170,6 +170,12 @@ export async function runPiImagesWebviewE2e(action: string, fixture: string): Pr
           check(checks, 'activation:real-pet-renders-installed-image', Boolean(image));
           facts.activatedImageWidth = image?.naturalWidth ?? null;
           facts.activatedImageHeight = image?.naturalHeight ?? null;
+          // Capture this native WebView while it still displays the installed
+          // pet. Two frames let WebKit present the loaded image before caching.
+          if (navigator.userAgent.includes('Macintosh')) {
+            await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+            await invoke('e2e_report_result', { payload: JSON.stringify({ captureOnly: true, ownView: generated ? 'generated-pet' : 'activated-pet' }) });
+          }
           await fetch(new URL(`/e2e-control/activated${generated ? '?generated=1' : ''}`, origin), { method: 'POST' }).catch(() => undefined);
           await preferences.operations.setActiveSuiteId(originalSuite);
         }

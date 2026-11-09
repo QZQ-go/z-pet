@@ -147,6 +147,7 @@ pub(crate) enum LocalExecution {
     HatchPrepareInstall(String),
     AuthoringCheck { image_provider: Option<Value> },
     AuthoringAttachImage(authoring_attach::AttachRequest),
+    AuthoringHatchImage { task_id: String, slot_id: String },
     AuthoringExternalImage {
         path: String,
         authorization: Option<Box<super::PreparedFileOperation>>,
@@ -321,7 +322,7 @@ impl ParsedAppTool {
             | "skills_list" => &[],
             "authoring_check" => &["imageProvider"],
             "suite_package_status" => &["operationId"],
-            "authoring_attach_image" => &["attachmentId", "storageRef", "path"],
+            "authoring_attach_image" => &["attachmentId", "storageRef", "path", "hatchTaskId", "slotId"],
             "app_explain_workflow" => &["workflow"],
             "suite_package_select" => &["path"],
             "suite_package_inspect" | "suite_package_preview_install" => &["requestId"],
@@ -464,8 +465,12 @@ impl ParsedAppTool {
         let pet_name = bounded_hatch_text(args.get("petName"), 80)?;
         let hatch_description = bounded_hatch_text(args.get("description"), 500)?;
         let style = bounded_hatch_text(args.get("style"), 240)?;
-        let hatch_task_id = valid_hatch_task_id_arg(args.get("taskId"))?;
-        let hatch_slot_id = valid_id_arg(args.get("slotId"))?;
+        let hatch_task_id = valid_hatch_task_id_arg(args.get(if name == "authoring_attach_image" { "hatchTaskId" } else { "taskId" }))?;
+        let hatch_slot_id = match args.get("slotId") {
+            None => None,
+            Some(Value::String(slot)) if valid_hatch_slot_id(slot) => Some(slot.clone()),
+            _ => return Err("invalid-arguments"),
+        };
         let hatch_retry_kind = match args.get("retryKind") {
             None => None,
             Some(Value::String(kind)) if matches!(kind.as_str(), "retry-slot" | "rerun-qa" | "repackage") => Some(kind.clone()),
@@ -707,15 +712,19 @@ impl ParsedAppTool {
                 }
             }
             "authoring_attach_image" => {
+                if object.values().any(Value::is_null) { return Err("invalid-arguments"); }
                 let attachment = attachment_id.is_some()
                     && attachment_storage_ref.is_some()
-                    && payload_path.is_none();
+                    && payload_path.is_none() && hatch_task_id.is_none() && hatch_slot_id.is_none();
                 let external = attachment_id.is_none()
                     && attachment_storage_ref.is_none()
+                    && hatch_task_id.is_none() && hatch_slot_id.is_none()
                     && payload_path
                         .as_ref()
                         .is_some_and(|path| !path.chars().any(char::is_control));
-                if !attachment && !external {
+                let hatch = hatch_task_id.is_some() && hatch_slot_id.is_some()
+                    && attachment_id.is_none() && attachment_storage_ref.is_none() && payload_path.is_none();
+                if !attachment && !external && !hatch {
                     return Err("invalid-arguments");
                 }
             }
@@ -760,9 +769,26 @@ impl ParsedAppTool {
 /// Hatch task ids are opaque `hatch-<hex>` tokens shared by the parser and
 /// the result validator.
 fn valid_hatch_task_id(task_id: &str) -> bool {
-    task_id.len() <= 96
+    task_id.len() > 6 && task_id.len() <= 96
         && task_id.starts_with("hatch-")
         && task_id[6..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+fn valid_hatch_slot_id(slot_id: &str) -> bool {
+    !slot_id.is_empty() && slot_id.len() <= 161 && slot_id.as_bytes()[0].is_ascii_alphanumeric()
+        && slot_id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~' | ':'))
+}
+
+fn valid_available_hatch_images(value: &Value) -> bool {
+    value.as_array().is_some_and(|images| images.len() <= 16 && images.iter().all(|image| {
+        image.as_object().is_some_and(|entry| entry.len() == 5 && entry.keys().all(|key|
+            matches!(key.as_str(), "slotId" | "stage" | "bytes" | "sha256" | "mediaType")))
+            && image["slotId"].as_str().is_some_and(valid_hatch_slot_id)
+            && matches!(image["stage"].as_str(), Some("raw" | "final"))
+            && image["bytes"].as_u64().is_some_and(|n| n > 0 && n <= 8 * 1024 * 1024)
+            && image["sha256"].as_str().is_some_and(|hash| hash.len() == 64 && hash.chars().all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f')))
+            && matches!(image["mediaType"].as_str(), Some("image/png" | "image/jpeg" | "image/webp"))
+    }))
 }
 
 fn valid_reference_path(path: &str) -> bool {
@@ -1043,6 +1069,12 @@ pub(super) fn plan(
                 .ok_or_else(|| fail("invalid-arguments"))?,
         ))),
         "authoring_check" => Ok(AppToolPlan::Local(LocalExecution::AuthoringCheck { image_provider: parsed.image_provider.clone() })),
+        "authoring_attach_image" if parsed.hatch_task_id.is_some() => {
+            Ok(AppToolPlan::Local(LocalExecution::AuthoringHatchImage {
+                task_id: parsed.hatch_task_id.clone().ok_or_else(|| fail("invalid-arguments"))?,
+                slot_id: parsed.hatch_slot_id.clone().ok_or_else(|| fail("invalid-arguments"))?,
+            }))
+        }
         "authoring_attach_image" if parsed.payload_path.is_some() => {
             Ok(AppToolPlan::Local(LocalExecution::AuthoringExternalImage {
                 path: parsed
@@ -1100,6 +1132,8 @@ fn project_hatch_snapshot(snapshot: &Value) -> Value {
         "progress": snapshot["progress"],
         "failure": snapshot["failure"],
         "artifact": snapshot["artifact"],
+        "availableImages": snapshot.get("availableImages").cloned().unwrap_or_else(|| json!([])),
+        "availableImagesTruncated": snapshot["availableImagesTruncated"].as_bool().unwrap_or(false),
     })
 }
 
@@ -1297,6 +1331,9 @@ pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) 
             context.preferences_root.as_deref(),
             &context.workspace,
             request,
+        ),
+        LocalExecution::AuthoringHatchImage { task_id, slot_id } => authoring_attach::attach_hatch_image(
+            &context.workspace, context.hatch_root.as_deref(), task_id, slot_id,
         ),
         // Only TaskGuard can attach the scoped native read authorization.
         LocalExecution::AuthoringExternalImage {
@@ -1582,6 +1619,8 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "sha256",
             "bytes",
             "mediaType",
+            "slotId",
+            "stage",
         ],
         "suite_package_status" => &[
             "ok",
@@ -1610,7 +1649,10 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
         ],
         _ => return false,
     };
-    if keys.len() != allowed.len() || keys.iter().any(|key| !allowed.contains(key)) {
+    let expected_fields = if name == "authoring_attach_image" && value.get("slotId").is_none() && value.get("stage").is_none() {
+        allowed.len() - 2
+    } else { allowed.len() };
+    if keys.len() != expected_fields || keys.iter().any(|key| !allowed.contains(key)) {
         return false;
     }
     // Success payloads always use the shared ok code and bounded scalars.
@@ -1827,10 +1869,13 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 && bounded("petName", 80)
         }
         "pet_hatch_status" | "pet_hatch_cancel" => value["task"].as_object().is_some_and(|task| {
-            task.len() <= 8
+            task.len() <= 10
+                && task.keys().all(|key| matches!(key.as_str(), "taskId" | "status" | "phase" | "petName" | "interaction" | "progress" | "failure" | "artifact" | "availableImages" | "availableImagesTruncated"))
                 && task.get("taskId").is_some_and(Value::is_string)
                 && task.get("status").is_some_and(Value::is_string)
                 && task.get("phase").is_some_and(Value::is_string)
+                && task.get("availableImages").map_or(true, valid_available_hatch_images)
+                && task.get("availableImagesTruncated").map_or(true, Value::is_boolean)
                 && (task.get("petName").is_none() || task["petName"].is_string())
                 && (task.get("interaction").map_or(true, |interaction| {
                     interaction.is_null()
@@ -1881,6 +1926,12 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
         }
         "authoring_attach_image" => {
             value["attachmentId"].as_str().is_some_and(valid_id)
+                && match (value.get("slotId"), value.get("stage")) {
+                    (None, None) => true,
+                    (Some(slot), Some(stage)) => slot.as_str().is_some_and(valid_hatch_slot_id)
+                        && matches!(stage.as_str(), Some("raw" | "final")),
+                    _ => false,
+                }
                 && value["artifactPath"].as_str().is_some_and(|path| {
                     path.starts_with("authoring/inputs/")
                         && path.len() <= 512
@@ -1893,7 +1944,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                             .chars()
                             .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
                 })
-                && count("bytes")
+                && value["bytes"].as_u64().is_some_and(|n| n > 0 && n <= 8 * 1024 * 1024)
                 && matches!(
                     value["mediaType"].as_str(),
                     Some("image/png" | "image/jpeg" | "image/webp")

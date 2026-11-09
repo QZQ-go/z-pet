@@ -816,6 +816,79 @@ fn authoring_provider_probe_reports_presence_without_values() {
 use super::super::inbox;
 use serde_json::json;
 
+#[test]
+fn hatch_image_handoff_uses_safe_slots_and_preserves_reviewed_candidates() {
+    let root = tempfile::tempdir().unwrap();
+    let created = crate::commands::hatch_tasks::create_hatch_task_in_root(root.path(), &json!({"profileId":"neutral-minimal","petName":"候选"})).unwrap();
+    let task_id = created["taskId"].as_str().unwrap();
+    let run = root.path().join(task_id).join("run");
+    let mut jobs: serde_json::Value = serde_json::from_slice(&std::fs::read(run.join("jobs.json")).unwrap()).unwrap();
+    let slot_id = jobs["jobs"][0]["slot_id"].as_str().unwrap().to_owned();
+    let workspace = root.path().join("workspace");
+    std::fs::create_dir(&workspace).unwrap();
+    for args in [
+        json!({"hatchTaskId":task_id}), json!({"slotId":slot_id}),
+        json!({"hatchTaskId":"/private/hatch-abc","slotId":slot_id}),
+        json!({"hatchTaskId":task_id,"slotId":"../../private"}),
+        json!({"hatchTaskId":task_id,"slotId":slot_id,"path":"/private/a.png"}),
+        json!({"hatchTaskId":task_id,"slotId":slot_id,"path":null}),
+    ] { assert!(ParsedAppTool::new("authoring_attach_image", &args).is_err()); }
+    let parsed = ParsedAppTool::new("authoring_attach_image", &json!({"hatchTaskId":task_id,"slotId":slot_id})).unwrap();
+    let fixture = TaskFixture::new("hatch-handoff", "审阅候选");
+    let state = fixture.state();
+    let planned = plan(&mut state.lock().unwrap(), "hatch-handoff", 1, &parsed, Some(root.path())).unwrap();
+    assert!(matches!(planned, AppToolPlan::Local(LocalExecution::AuthoringHatchImage { .. })));
+    assert_eq!(authoring_attach::attach_hatch_image(&workspace, Some(root.path()), task_id, &slot_id)["code"], "hatch-image-not-ready");
+    let raw_path = run.join(jobs["jobs"][0]["raw_output_path"].as_str().unwrap());
+    jobs["jobs"][0]["status"] = json!("completed"); jobs["jobs"][0]["raw_exists"] = json!(true);
+    std::fs::write(run.join("jobs.json"), serde_json::to_vec(&jobs).unwrap()).unwrap();
+    let mut receipts = Vec::new();
+    for color in [40, 90] {
+        let image = image::RgbaImage::from_pixel(12, 10, image::Rgba([color, 60, 120, 255]));
+        image.save(&raw_path).unwrap();
+        let receipt = authoring_attach::attach_hatch_image(&workspace, Some(root.path()), task_id, &slot_id);
+        assert!(valid_result("authoring_attach_image", &receipt), "{receipt}");
+        assert_eq!(receipt["stage"], "raw"); assert_eq!(receipt["slotId"], slot_id);
+        let artifact = workspace.join(receipt["artifactPath"].as_str().unwrap()).canonicalize().unwrap();
+        let reviewed = super::super::images::read_image(&artifact, None).unwrap();
+        assert_eq!(reviewed.hash, receipt["sha256"]);
+        assert_eq!(authoring_attach::attach_hatch_image(&workspace, Some(root.path()), task_id, &slot_id), receipt);
+        receipts.push(receipt);
+    }
+    assert_ne!(receipts[0]["artifactPath"], receipts[1]["artifactPath"]);
+    assert!(workspace.join(receipts[0]["artifactPath"].as_str().unwrap()).is_file());
+    let available = crate::commands::hatch_tasks::app_tool_hatch_status(root.path(), task_id).unwrap();
+    let projected = json!({"ok":true,"code":"ok","task":project_hatch_snapshot(&available)});
+    assert!(valid_result("pet_hatch_status", &projected), "{projected}");
+    assert_eq!(projected["task"]["availableImages"][0]["sha256"], receipts[1]["sha256"]);
+    let mut leaked = projected;
+    leaked["task"]["availableImages"][0]["path"] = json!("/private/raw.png");
+    assert!(!valid_result("pet_hatch_status", &leaked));
+}
+
+#[test]
+#[ignore = "local existing-task acceptance only; no network or provider calls"]
+fn existing_paid_task_handoff_acceptance_without_network() {
+    let root = std::path::Path::new("/tmp/zp0158-image-acceptance/tasks");
+    let task_id = "hatch-5365019b40ba1d8b";
+    let jobs = root.join(task_id).join("run/jobs.json");
+    let before = std::fs::read(&jobs).unwrap();
+    let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../local/verify/zp0158-20261109/grsai/native-handoff");
+    std::fs::create_dir_all(&workspace).unwrap();
+    let status = crate::commands::hatch_tasks::app_tool_hatch_status(root, task_id).unwrap();
+    let projected = json!({"ok":true,"code":"ok","task":project_hatch_snapshot(&status)});
+    assert!(valid_result("pet_hatch_status", &projected));
+    let receipt = authoring_attach::attach_hatch_image(&workspace, Some(root), task_id, "idle:main");
+    assert!(valid_result("authoring_attach_image", &receipt), "{receipt}");
+    assert_eq!(receipt["sha256"], "60b27f3f850bc04fd108f517df4ecbad8f3ec4a0879732ac1d2b33e5d2db837e");
+    assert_eq!(receipt["stage"], "final"); assert_eq!(receipt["bytes"], 2366652);
+    let reviewed = super::super::images::read_image(&workspace.join(receipt["artifactPath"].as_str().unwrap()).canonicalize().unwrap(), None).unwrap();
+    assert_eq!(reviewed.hash, receipt["sha256"]);
+    assert_eq!(std::fs::read(&jobs).unwrap(), before);
+    assert_eq!(serde_json::from_slice::<Value>(&before).unwrap()["jobs"][0]["attempts"], 2);
+    std::fs::write(workspace.join("receipt.json"), serde_json::to_vec_pretty(&json!({"status":projected,"handoff":receipt,"sourceManifestUnchanged":true,"providerAttempts":2,"networkCalls":0})).unwrap()).unwrap();
+}
+
 // ---- Install job status query (ZP-2026-0158 D) ----
 
 fn install_job_fixture(

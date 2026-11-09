@@ -69,6 +69,18 @@ pub(super) fn retry_hatch_task_from_resolved_run(
         return Err("Hatch task package escaped its task directory".to_owned());
     }
     let retry_kind = resolve_retry_kind(request.retry_kind, request.slot_id)?;
+    // Persist a narrowed scope before touching outputs. A restart must never
+    // broaden a QA/package-only confirmation into a paid generation pass.
+    if retry_kind != "retry-slot" {
+        super::pipeline::set_pipeline_start_stage(
+            &run_dir,
+            if retry_kind == "rerun-qa" {
+                "qa"
+            } else {
+                "package"
+            },
+        )?;
+    }
     match retry_kind {
         "retry-slot" => {
             let slot_id = request
@@ -76,6 +88,7 @@ pub(super) fn retry_hatch_task_from_resolved_run(
                 .filter(|slot_id| is_safe_hatch_slot_id(slot_id))
                 .ok_or_else(|| "Hatch task retry slot id is invalid".to_string())?;
             reset_hatch_slot_jobs(&run_dir, slot_id)?;
+            super::pipeline::set_pipeline_start_stage(&run_dir, "generate")?;
             remove_hatch_task_qa_outputs(&run_dir)?;
         }
         "rerun-qa" => {

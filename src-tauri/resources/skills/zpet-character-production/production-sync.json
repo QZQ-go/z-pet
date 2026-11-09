@@ -126,10 +126,10 @@
     },
     {
       "path": "references/tools-app.md",
-      "sha256": "90caeb8ab8ee72277e926039025c1cd66194c087e424d5ba95d8f74862bf3954",
+      "sha256": "9c4e03b326b62f7b547da0d24925cc51fa26a07f6affc6f67140319ac1f1315a",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools-app.md",
-        "sha256": "90caeb8ab8ee72277e926039025c1cd66194c087e424d5ba95d8f74862bf3954"
+        "sha256": "9c4e03b326b62f7b547da0d24925cc51fa26a07f6affc6f67140319ac1f1315a"
       }
     },
     {

@@ -14,11 +14,11 @@ Related: docs/KB/decisions/0011-managed-python-distribution.md, docs/tasks/done/
 
 ## 当前交接摘要
 
-2026-11-09：M1 和 M2/M3 实现已补齐，进入实机验收。Skill 确认卡之前钉住实际脚本、资源与 inputs，确认前重验逐文件身份；每次新确认，不复用历史批准。官方资产同步与工程产物（planning / assets / picture / records / exports）已落地。附件与授权外部图片均走真实作者输入路径；外部图片复用单文件读取审批。当前组件是 0.3.0、固定 commit `a61c90105a6289315da131737739bce9c1d432e3`，消费 `zpet-authoring-config` v1，输出 canonical manifest v3；下文 v2 是历史实施基线。
+2026-11-09：M1 和 M2/M3 实现已补齐，进入最终实机验收。Skill 确认卡之前钉住实际脚本、资源与 inputs，确认前重验逐文件身份；每次新确认，不复用历史批准。官方资产同步与工程产物（planning / assets / picture / records / exports）已落地。附件与授权外部图片均走真实作者输入路径；外部图片复用单文件读取审批。当前组件是 0.3.0、固定 commit `a61c90105a6289315da131737739bce9c1d432e3`，消费 `zpet-authoring-config` v1，输出 canonical manifest v3；下文 v2 是历史实施基线。
 
 用户已选择个人 Grsai 路线，限制最多两张验收图。产品路线为原生 Grsai / `gpt-image-2.5-sunburst`，`z-pet-generation-plan` v1 保存完整 prompt、顺序参考图角色、显式参数及总提交/单图尝试上限；native 凭据只通过连接引用读取。生成确认前也钉住参考图片身份。真实两次生成、原生下载/透明归一化/QA/构包及一次单图续作已通过，第三次尝试按额度拒绝；下载中断后按已保存 job ID 恢复，没有重新提交。
 
-已完成浏览器生产聊天入口的 Skill / 生图确认卡三档窗口视觉检查。下一步是全量门禁后推送当前分支，在 macOS 隔离 WebView 验证附件→Skill→inbox→真实安装 committed、新宠外部文件输入、重开聊天与两种成品激活显示，再复核当前双平台发行包。证据与限制记录在 [本轮验收报告](../../material/reports/ZP-2026-0158-authoring-acceptance-2026-11-09.md)。正式更新渠道、Developer ID 公证和 DComp 不属于本次验收。
+已完成浏览器生产聊天入口的 Skill / 生图确认卡三档窗口视觉检查；全量前端 5,816 项、Rust 704 项通过（收费/人工入口默认忽略），build / docs / Skill 同步检查通过。实现已推送当前 `dev` 分支，在 macOS 隔离 WebView 继续验证附件→Skill→inbox→真实安装 committed、新宠外部文件输入、重开聊天与两种成品激活显示。现有双平台发行包已通过清洁 PATH 离线构包、许可/哈希检查和基线组件替换恢复；最终源码包和原生可见结果仍在核对。证据与限制记录在 [本轮验收报告](../../material/reports/ZP-2026-0158-authoring-acceptance-2026-11-09.md)。正式更新渠道、Developer ID 公证和 DComp 不属于本次验收。
 
 ## 历史推进记录
 

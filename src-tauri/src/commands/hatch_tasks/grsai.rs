@@ -85,28 +85,24 @@ fn atomic_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if path.symlink_metadata().is_ok() {
         return Err(error("output-exists"));
     }
-    super::task_root::reject_symlink_path(
-        path.parent().ok_or_else(|| error("invalid-job"))?,
-        "Hatch output parent must not be a symlink",
-    )?;
-    let temporary = path.with_extension("pending");
+    let parent = path.parent().ok_or_else(|| error("invalid-job"))?;
+    super::task_root::reject_symlink_path(parent, "Hatch output parent must not be a symlink")?;
+    // A previous process may have died before publication. Give each write
+    // its own same-directory temporary file so stale partials cannot block
+    // recovery, and publish without replacing a concurrently completed file.
+    let mut temporary = tempfile::Builder::new()
+        .prefix(".hatch-image-")
+        .suffix(".pending")
+        .tempfile_in(parent)
+        .map_err(|_| error("write-failed"))?;
     use std::io::Write;
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temporary)
-        .map_err(|_| error("output-exists"))?;
-    let result = file
+    temporary
         .write_all(bytes)
-        .and_then(|_| file.sync_all())
-        // Hard-link creation fails if an output appears concurrently. Both
-        // files live in the same managed directory/filesystem.
-        .and_then(|_| fs::hard_link(&temporary, path))
-        .and_then(|_| fs::remove_file(&temporary));
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
-        return Err(error("write-failed"));
-    }
+        .and_then(|_| temporary.as_file_mut().sync_all())
+        .map_err(|_| error("write-failed"))?;
+    temporary
+        .persist_noclobber(path)
+        .map_err(|_| error("write-failed"))?;
     Ok(())
 }
 // A crash may leave a fully written image before its manifest update. Reuse
@@ -379,6 +375,45 @@ pub(super) async fn generate_with_key(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn interrupted_image_temporary_files_do_not_block_publication_or_replace_outputs() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("raw.png");
+        let legacy_partial = path.with_extension("pending");
+        let random_partial = root.path().join(".hatch-image-interrupted.pending");
+        fs::write(&legacy_partial, b"partial legacy bytes").unwrap();
+        fs::write(&random_partial, b"partial current bytes").unwrap();
+        persist_image(&path, b"complete image").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"complete image");
+        assert_eq!(fs::read(&legacy_partial).unwrap(), b"partial legacy bytes");
+        assert_eq!(fs::read(&random_partial).unwrap(), b"partial current bytes");
+        persist_image(&path, b"complete image").unwrap();
+        assert!(persist_image(&path, b"different image").is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"complete image");
+
+        let concurrent = root.path().join("concurrent.png");
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let writes: Vec<_> = [b"first".to_vec(), b"second".to_vec()]
+            .into_iter()
+            .map(|bytes| {
+                let path = concurrent.clone();
+                let barrier = barrier.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    atomic_bytes(&path, &bytes)
+                })
+            })
+            .collect();
+        let succeeded = writes
+            .into_iter()
+            .map(|writer| writer.join().unwrap())
+            .filter(Result::is_ok)
+            .count();
+        assert_eq!(succeeded, 1);
+        assert!([b"first".to_vec(), b"second".to_vec()].contains(&fs::read(concurrent).unwrap()));
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 4);
+    }
+
     #[test]
     fn grsai_payload_keeps_exact_model_prompt_parameters_and_reference_order() {
         let root = tempfile::tempdir().unwrap();

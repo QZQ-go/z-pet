@@ -29,7 +29,13 @@
 | 第一候选 | `1-ddb32426-0c80-4aa9-8d4c-960becbec331` | `d01bce56077381fda96ac007c70d6dae952a29d7988325bf92b06cf82d78422c` |
 | 单图续作 | `12-33cec9b3-9e7f-475a-9297-6057bbf63892` | `c3bf37fe6bc6cadf9af4211b864ef4219231b35810d9c247801ae54afd862fab` |
 
-人工视觉观察：续作图保留青绿色陶瓷灯身、星形暖色面孔、黄铜提手、奶油围巾与双脚；完整居中，外轮廓可辨，没有肢体/提手裁切。透明边缘与最终桌面表现由下方原生显示验收继续核对。本轮结果的 Media trace 为 `e89b9705-6e8b-4e88-b23b-fdc8d921362e`；它只做前两次结果的追溯归档，没有新增网络生成，原始调用及中断由此前两条 trace 串联。
+人工视觉观察：两张图在浅色背景合成后轮廓清楚，未见残留矩形底或黑白边。续作图保留青绿色陶瓷灯身、星形暖色面孔、黄铜提手、奶油围巾与双脚；完整居中，没有肢体/提手裁切。续作 final 为 2048×2048 WebP，alpha 范围 0–255，阈值 8 下可见区域 `[430,94,1686,1918]`，四边保留空白。选定成品经随包 Skill 重新导出为 1.0.1，canonical 包 SHA-256 为 `bbb6f9780b016f0c0c8ab1034d21cf4ef08e54a72b6148e4416f55316d3aab94`；工程保留两张原图、独立 picture 成品和 1.0.0 / 1.0.1 历史包。
+
+实际图片、脱敏 receipt 和可续作工程保存在忽略目录 `local/verify/zp0158-20261109/grsai/`。本轮结果的 Media trace 为 `e89b9705-6e8b-4e88-b23b-fdc8d921362e`；它只做前两次结果的追溯归档，没有新增网络生成，原始调用及中断由此前两条 trace 串联。临时密钥及签名下载 URL 文件已删除。
+
+另以同一个真实已生成任务执行受支持的 `pet_hatch_status` → `authoring_attach_image(hatchTaskId, slotId)` → 原生 image decoder 链路，最终 WebP 的 SHA-256 保持 `60b27f3f850bc04fd108f517df4ecbad8f3ec4a0879732ac1d2b33e5d2db837e`，2,366,652 字节；源 jobs 文件逐字不变，attempts 仍为 2，新增网络调用为 0。回执在 `local/verify/zp0158-20261109/grsai/native-handoff/receipt.json`。这证明生成图能通过公开工具进入工程审阅，未用私有路径代替产品交接。
+
+新增回归专门验证：`rerun-qa` / `repackage` 的持久阶段范围不会执行 generate，未生成素材 attempts 保持 0；中断留下的 `.pending` 不阻塞恢复，并发写不能覆盖已有图片。
 
 ## 原生与发行验证
 
