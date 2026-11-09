@@ -68,6 +68,8 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("authoring_attach_image", {
       attachmentId: "attachment-1", storageRef: "chat/attachments/s1/attachment-1.png",
     })).toEqual({ attachmentId: "attachment-1", storageRef: "chat/attachments/s1/attachment-1.png" });
+    expect(validateAppToolArguments("authoring_attach_image", { path: "/tmp/授权 透明图.png" }))
+      .toEqual({ path: "/tmp/授权 透明图.png" });
     expect(validateAppToolArguments("skill_run", {
       skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs",
     })).toEqual({ skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs" });
@@ -159,6 +161,9 @@ describe("app tool arguments", () => {
     ["install status without operation", "suite_package_status", {}],
     ["install status with bad operation", "suite_package_status", { operationId: "op 1" }],
     ["attach without storage ref", "authoring_attach_image", { attachmentId: "attachment-1" }],
+    ["attach with mixed source modes", "authoring_attach_image", { path: "/tmp/image.png", attachmentId: "attachment-1", storageRef: "chat/attachments/s1/attachment-1.png" }],
+    ["attach with only storage ref", "authoring_attach_image", { storageRef: "chat/attachments/s1/attachment-1.png" }],
+    ["attach empty external path", "authoring_attach_image", { path: "" }],
     ["attach with control chars", "authoring_attach_image", { attachmentId: "attachment-1", storageRef: "chat/attachments/s1/a\u0000.png" }],
     ["skill run with escaping input", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", inputs: ["authoring/inputs/../x.png"] }],
     ["skill run with foreign input", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", inputs: ["assets/x.png"] }],
@@ -360,7 +365,7 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(9);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(10);
     expect(APP_CAPABILITY).toContain("proactively call skills_list and skills_load");
     expect(APP_CAPABILITY).toContain("skills_read_reference");
     expect(APP_CAPABILITY).toContain("a $name token is optional");

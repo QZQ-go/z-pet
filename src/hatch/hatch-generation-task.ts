@@ -88,9 +88,22 @@ export interface HatchGenerationTaskRequest {
 	actionPlan?: HatchActionPlan;
 }
 
+/** Native-only generation intent. Never copied into a public task snapshot. */
+export interface HatchGenerationPlan {
+	format: "z-pet-generation-plan";
+	version: 1;
+	packageVersion: string;
+	provider: { id: string; model: string; endpoint: string; credentialRef: string };
+	parameters: { quality: "auto" | "low" | "medium" | "high" | "xhigh" | "max"; dimensions: string; background: "transparent"; outputFormat: "png" };
+	references: { role: "identity" | "style" | "pose" | "composition" | "detail"; sourcePath: string }[];
+	outputs: { groupId: string; materialId: string; prompt: string }[];
+	budget: { maxRequests: number; maxAttemptsPerOutput: number };
+}
+
 export interface HatchGenerationTaskCreateRequest
 	extends Omit<HatchGenerationTaskRequest, "reference"> {
 	actionPlan?: HatchActionPlan;
+	generationPlan?: HatchGenerationPlan;
 	reference?: HatchGenerationReferenceInput;
 }
 
@@ -255,11 +268,13 @@ export function createDefaultHatchGenerationTaskRequest(
 		reference?: HatchGenerationReferenceSummary | HatchGenerationReferenceInput;
 		interaction?: HatchGenerationInteractionProfile;
 		actionPlan?: HatchActionPlan;
+		generationPlan?: HatchGenerationPlan;
 	},
 ): HatchGenerationTaskCreateRequest {
 	return {
 		...createHatchGenerationTaskRequestSummary(input),
 		...(input.actionPlan ? { actionPlan: input.actionPlan } : {}),
+		...(input.generationPlan ? { generationPlan: input.generationPlan } : {}),
 		reference: isReferenceInput(input.reference)
 			? {
 					...input.reference,

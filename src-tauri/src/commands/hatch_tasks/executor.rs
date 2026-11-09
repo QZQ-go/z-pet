@@ -58,6 +58,14 @@ impl CommandHatchTaskExecutor {
 
 impl HatchTaskExecutor for CommandHatchTaskExecutor {
     fn run_generate(&self, task_dir: &Path, run_dir: &Path) -> Result<(), String> {
+        // Legacy CLI releases do not promise to apply this model/reference/
+        // budget contract. Only a versioned provider adapter may execute it.
+        if super::read_required_run_json(run_dir, "zpet_request.json")?
+            .get("generationPlan")
+            .is_some()
+        {
+            return super::grsai::generate(task_dir, run_dir);
+        }
         let mut command = Command::new(&self.command);
         command
             .arg("generate")
@@ -82,12 +90,24 @@ impl HatchTaskExecutor for CommandHatchTaskExecutor {
     }
 
     fn run_qa(&self, run_dir: &Path) -> Result<(), String> {
+        if super::read_required_run_json(run_dir, "zpet_request.json")?
+            .get("generationPlan")
+            .is_some()
+        {
+            return super::grsai::qa(run_dir);
+        }
         let mut command = Command::new(&self.command);
         command.arg("qa").arg("--run-dir").arg(run_dir);
         run_hatch_command(command, run_dir.parent())
     }
 
     fn run_bgremove(&self, task_dir: &Path, run_dir: &Path) -> Result<(), String> {
+        if super::read_required_run_json(run_dir, "zpet_request.json")?
+            .get("generationPlan")
+            .is_some()
+        {
+            return super::grsai::normalize(task_dir, run_dir);
+        }
         let mut command = Command::new(&self.command);
         command
             .arg("bgremove")
@@ -102,6 +122,12 @@ impl HatchTaskExecutor for CommandHatchTaskExecutor {
     }
 
     fn run_package(&self, run_dir: &Path, package_output: &Path) -> Result<(), String> {
+        if super::read_required_run_json(run_dir, "zpet_request.json")?
+            .get("generationPlan")
+            .is_some()
+        {
+            return super::grsai::package(run_dir, package_output);
+        }
         let mut command = Command::new(&self.command);
         command
             .arg("package")

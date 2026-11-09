@@ -4,7 +4,8 @@
 //! revision-pinned snapshot of the registered skill's entrypoint and declared
 //! resources inside the pet's own authoring workspace, then executes it with
 //! an app-managed runtime. No bare PATH lookup, no inherited provider
-//! credentials, no write access to the registry source.
+//! credentials; the broker never writes the registry source. These are
+//! same-user working copies, not an OS filesystem sandbox.
 
 use std::path::{Path, PathBuf};
 
@@ -107,11 +108,117 @@ struct SnapshotFile {
 }
 
 #[derive(Debug)]
-pub(super) struct PreparedSnapshot {
+pub(crate) struct PreparedSnapshot {
+    source_directory: PathBuf,
     run_relative: String,
     run_directory: PathBuf,
     entrypoint_relative: String,
     files: Vec<SnapshotFile>,
+    manifest_sha256: String,
+}
+
+impl SkillRunRequest {
+    pub(crate) fn from_host(request: &super::HostRequest) -> Result<Self, &'static str> {
+        if request.tool != "skill_run" {
+            return Err("host-request-not-pending");
+        }
+        Ok(Self {
+            skill_id: request.skill_id.clone().ok_or("host-request-not-pending")?,
+            revision: request
+                .skill_revision
+                .clone()
+                .ok_or("host-request-not-pending")?,
+            entrypoint: request
+                .entrypoint
+                .clone()
+                .ok_or("host-request-not-pending")?,
+            args: request.skill_args.clone().unwrap_or_default(),
+            resources: request.resources.clone().unwrap_or_default(),
+            inputs: request.skill_inputs.clone().unwrap_or_default(),
+            runtime: request.skill_runtime.clone(),
+            timeout_secs: request.timeout_secs.unwrap_or(DEFAULT_TIMEOUT_SECS),
+        })
+    }
+}
+
+/// The run directory is an editable working copy under the same OS user,
+/// not a filesystem sandbox. Approval pins exactly the copied source bytes;
+/// recheck them immediately before spawning and never reuse this snapshot for
+/// another approval. A changed working copy needs a new invocation/card.
+pub(super) fn verify_snapshot(snapshot: &PreparedSnapshot) -> Result<(), &'static str> {
+    let metadata =
+        std::fs::symlink_metadata(&snapshot.run_directory).map_err(|_| "snapshot-changed")?;
+    if !metadata.is_dir()
+        || metadata.file_type().is_symlink()
+        || std::fs::canonicalize(&snapshot.run_directory).ok().as_ref()
+            != Some(&snapshot.run_directory)
+    {
+        return Err("snapshot-changed");
+    }
+    let manifest = read_regular_file(
+        &snapshot.run_directory.join("run-manifest.json"),
+        MAX_SINGLE_RESOURCE_BYTES,
+    )
+    .map_err(|_| "snapshot-changed")?;
+    if format!("{:x}", Sha256::digest(&manifest)) != snapshot.manifest_sha256 {
+        return Err("snapshot-changed");
+    }
+    for file in &snapshot.files {
+        let mut path = snapshot.run_directory.clone();
+        for component in file.relative.split('/') {
+            path.push(component);
+            let metadata = std::fs::symlink_metadata(&path).map_err(|_| "snapshot-changed")?;
+            if metadata.file_type().is_symlink() {
+                return Err("snapshot-changed");
+            }
+        }
+        let bytes =
+            read_regular_file(&path, MAX_SINGLE_RESOURCE_BYTES).map_err(|_| "snapshot-changed")?;
+        if bytes.len() as u64 != file.bytes
+            || format!("{:x}", Sha256::digest(&bytes)) != file.sha256
+        {
+            return Err("snapshot-changed");
+        }
+    }
+    // An extra sibling module can alter imports even when the entrypoint is
+    // unchanged. Reject additions as well as modified declared resources.
+    let allowed: std::collections::HashSet<&str> = snapshot
+        .files
+        .iter()
+        .map(|file| file.relative.as_str())
+        .chain(["run-manifest.json"])
+        .collect();
+    let mut stack = vec![(snapshot.run_directory.clone(), String::new())];
+    while let Some((directory, prefix)) = stack.pop() {
+        for entry in std::fs::read_dir(directory).map_err(|_| "snapshot-changed")? {
+            let entry = entry.map_err(|_| "snapshot-changed")?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let relative = if prefix.is_empty() {
+                name
+            } else {
+                format!("{prefix}/{name}")
+            };
+            let metadata =
+                std::fs::symlink_metadata(entry.path()).map_err(|_| "snapshot-changed")?;
+            if metadata.file_type().is_symlink() {
+                return Err("snapshot-changed");
+            }
+            if metadata.is_dir() {
+                // Empty unexpected directories are also outside the approved
+                // snapshot, and avoid unbounded traversal of added trees.
+                if !allowed
+                    .iter()
+                    .any(|path| path.starts_with(&(relative.clone() + "/")))
+                {
+                    return Err("snapshot-changed");
+                }
+                stack.push((entry.path(), relative));
+            } else if !metadata.is_file() || !allowed.contains(relative.as_str()) {
+                return Err("snapshot-changed");
+            }
+        }
+    }
+    Ok(())
 }
 
 pub(super) struct AuthoringRuntime {
@@ -147,6 +254,16 @@ fn copy_resource(
     budget_files: &mut usize,
     budget_bytes: &mut u64,
 ) -> Result<(), &'static str> {
+    // Inspect intermediate components too: testing only the leaf would allow
+    // `scripts/run.py` to cross a symlinked `scripts/` directory.
+    let mut checked = source_root.to_path_buf();
+    for component in relative.split('/') {
+        checked.push(component);
+        let metadata = std::fs::symlink_metadata(&checked).map_err(|_| "resource-not-found")?;
+        if metadata.file_type().is_symlink() {
+            return Err("resource-out-of-scope");
+        }
+    }
     let copy_file = |source: &Path,
                      relative: &str,
                      budget_bytes: &mut u64|
@@ -244,7 +361,7 @@ fn copy_handoff_input(
 /// workspace. The registry source is never written to; the SKILL.md revision
 /// is verified before and after the copy so a changed source cannot mix
 /// revisions with an approved run.
-pub(super) fn prepare_snapshot(
+pub(crate) fn prepare_snapshot(
     env: &crate::commands::skills::SkillsEnv,
     suite_id: Option<&str>,
     workspace: &Path,
@@ -281,6 +398,13 @@ pub(super) fn prepare_snapshot(
     let base = format!("{}-{}", slug.trim_matches('-'), &request.revision[..8]);
     let authoring = workspace.join("authoring");
     std::fs::create_dir_all(&authoring).map_err(|_| "workspace-unavailable")?;
+    let authoring_metadata =
+        std::fs::symlink_metadata(&authoring).map_err(|_| "workspace-unavailable")?;
+    let workspace_root = std::fs::canonicalize(workspace).map_err(|_| "workspace-unavailable")?;
+    let authoring_root = std::fs::canonicalize(&authoring).map_err(|_| "workspace-unavailable")?;
+    if authoring_metadata.file_type().is_symlink() || !authoring_root.starts_with(&workspace_root) {
+        return Err("workspace-unavailable");
+    }
     let mut counter = 0usize;
     let run_directory = loop {
         let candidate = authoring.join(if counter == 0 {
@@ -288,15 +412,16 @@ pub(super) fn prepare_snapshot(
         } else {
             format!("{base}-{counter}")
         });
-        if std::fs::symlink_metadata(&candidate).is_err() {
-            break candidate;
+        match std::fs::create_dir(&candidate) {
+            Ok(()) => break candidate,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => return Err("workspace-unavailable"),
         }
         counter += 1;
         if counter > 10_000 {
             return Err("workspace-unavailable");
         }
     };
-    std::fs::create_dir_all(&run_directory).map_err(|_| "workspace-unavailable")?;
     let mut files = Vec::new();
     let mut budget_files = MAX_SNAPSHOT_FILES;
     let mut budget_bytes = MAX_SNAPSHOT_BYTES;
@@ -380,21 +505,22 @@ pub(super) fn prepare_snapshot(
             .map(|file| json!({"path": file.relative, "sha256": file.sha256, "bytes": file.bytes}))
             .collect::<Vec<_>>(),
     });
-    std::fs::write(
-        run_directory.join("run-manifest.json"),
-        serde_json::to_vec(&manifest).map_err(|_| "snapshot-unavailable")?,
-    )
-    .map_err(|_| "snapshot-unavailable")?;
+    let manifest_bytes = serde_json::to_vec(&manifest).map_err(|_| "snapshot-unavailable")?;
+    let manifest_sha256 = format!("{:x}", Sha256::digest(&manifest_bytes));
+    std::fs::write(run_directory.join("run-manifest.json"), manifest_bytes)
+        .map_err(|_| "snapshot-unavailable")?;
     let run_relative = run_directory
         .strip_prefix(workspace)
         .map_err(|_| "workspace-unavailable")?
         .to_string_lossy()
         .replace('\\', "/");
     Ok(PreparedSnapshot {
+        source_directory: root,
         run_relative,
         entrypoint_relative: request.entrypoint.clone(),
         files,
-        run_directory,
+        run_directory: std::fs::canonicalize(run_directory).map_err(|_| "snapshot-unavailable")?,
+        manifest_sha256,
     })
 }
 
@@ -569,6 +695,7 @@ fn failure(code: &str) -> Value {
 /// run reports `ok` with its real `exitCode`: a non-zero exit is script
 /// failure data for the model, not a broker failure; cancellation, timeout
 /// and broker errors stay two-key failures.
+#[cfg(test)]
 pub(crate) async fn run(
     env: &crate::commands::skills::SkillsEnv,
     suite_id: Option<&str>,
@@ -620,6 +747,7 @@ async fn resolve_authoring_runtime() -> Option<AuthoringRuntime> {
 
 /// Execution pipeline with an already-resolved runtime executable, so tests
 /// can pin the binary without touching the global Pi resource state.
+#[cfg(test)]
 pub(super) async fn run_with_executable(
     runtime: &str,
     executable: &Path,
@@ -635,6 +763,7 @@ pub(super) async fn run_with_executable(
     .await
 }
 
+#[cfg(test)]
 pub(super) async fn run_with_executable_and_authoring(
     runtime: &str,
     executable: &Path,
@@ -649,6 +778,66 @@ pub(super) async fn run_with_executable_and_authoring(
         Ok(snapshot) => snapshot,
         Err(code) => return failure(code),
     };
+    run_prepared_with_executable(runtime, executable, snapshot, request, authoring, live).await
+}
+
+/// Executes the exact native-only snapshot prepared before the host card.
+pub(crate) async fn run_prepared(
+    env: &crate::commands::skills::SkillsEnv,
+    suite_id: Option<&str>,
+    snapshot: PreparedSnapshot,
+    request: &SkillRunRequest,
+    live: impl Fn() -> bool,
+) -> Value {
+    // Visibility and the entry revision remain live policy. The copied bytes
+    // stay pinned, but disabling a global source or changing SKILL.md cannot
+    // spend an earlier card's approval on a newly discovered revision.
+    match crate::commands::skills::authoring_skill_directory(env, suite_id, &request.skill_id) {
+        Ok((root, revision))
+            if root == snapshot.source_directory
+                && revision == request.revision
+                && entry_revision(&root).ok().as_deref() == Some(&request.revision) => {}
+        Ok(_) => return failure("skill-changed"),
+        Err(code) => return failure(code),
+    }
+    let runtime = match effective_runtime(request) {
+        Ok(runtime) => runtime,
+        Err(code) => return failure(code),
+    };
+    let executable = match runtime_executable(runtime).await {
+        Ok(executable) => executable,
+        Err(code) => return failure(code),
+    };
+    let authoring = if runtime == "python" {
+        resolve_authoring_runtime().await
+    } else {
+        None
+    };
+    run_prepared_with_executable(
+        runtime,
+        &executable,
+        snapshot,
+        request,
+        authoring.as_ref(),
+        live,
+    )
+    .await
+}
+
+pub(super) async fn run_prepared_with_executable(
+    runtime: &str,
+    executable: &Path,
+    snapshot: PreparedSnapshot,
+    request: &SkillRunRequest,
+    authoring: Option<&AuthoringRuntime>,
+    live: impl Fn() -> bool,
+) -> Value {
+    if !live() {
+        return failure("cancelled");
+    }
+    if let Err(code) = verify_snapshot(&snapshot) {
+        return failure(code);
+    }
     let child = match spawn_runtime(runtime, executable, &snapshot, request, authoring) {
         Ok(child) => child,
         Err(code) => return failure(code),

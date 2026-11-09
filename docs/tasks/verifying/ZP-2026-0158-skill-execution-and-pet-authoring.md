@@ -4,7 +4,7 @@ Priority: P1
 Title: Skill 脚本执行与桌宠自助创作闭环
 Owner: qzq
 Created: 2026-10-31
-Updated: 2026-11-04
+Updated: 2026-11-09
 Scope: skills, assistant-runtime, authoring, artifacts, packaging
 Source: 用户要求基于 Skill 执行与制作链调查形成下一步开发计划
 Depends-On: ZP-2026-0152 已交付的 v2 作者组件与契约（首个产品闭环）；ZP-2026-0153 已完成的在线安装服务
@@ -14,15 +14,11 @@ Related: docs/KB/decisions/0011-managed-python-distribution.md, docs/tasks/done/
 
 ## 当前交接摘要
 
-2026-11-02（主动看图依赖已交付）：通用本地 / 生成图片的工具读取与独立视觉模型分析由 [ZP-2026-0159](../done/ZP-2026-0159-agent-image-reading-and-vision-delegation.md) 承接，已完成真实 provider 与 macOS / Windows 隔离 WebView 验收。D 已交付图片 user parts 与工具共存、附件复制及 artifact / 脚本 inputs 交接；E 中授权外部图片、检查像素与复核生成图现在可消费 0159 的通用工具，0158 自身的生产闭环验收仍归本任务。0159 不等待本任务 F 生图服务，当前作者组件分发与安装范围不变。
+2026-11-09：M1 和 M2/M3 实现已补齐，进入实机验收。Skill 确认卡之前钉住实际脚本、资源与 inputs，确认前重验逐文件身份；每次新确认，不复用历史批准。官方资产同步与工程产物（planning / assets / picture / records / exports）已落地。附件与授权外部图片均走真实作者输入路径；外部图片复用单文件读取审批。当前组件是 0.3.0、固定 commit `a61c90105a6289315da131737739bce9c1d432e3`，消费 `zpet-authoring-config` v1，输出 canonical manifest v3；下文 v2 是历史实施基线。
 
-2026-11-01（B 收口）：受管 Python 已按 [ADR 0011](../../KB/decisions/0011-managed-python-distribution.md) 随包交付并真实执行。构建期由 `ops/authoring/python-runtime.lock.json`（PBS 3.12.16 / 20261026，双平台归档哈希已与上游 release 元数据核对）与 `ops/authoring/prepare-python-runtime.mjs`（`npm run build:python`）准备 `src-tauri/resources/authoring/python/`：校验归档哈希、只接受单一归档根、拒绝越界成员与越界链接、预装 Pillow 13.0.0 wheel（哈希锁定）、剔除 pip／ensurepip 与 debug symbols、生成本机可执行时的真实导入探针，并写出 `python-runtime.json` 组件清单。native 侧新增 `commands/python_runtime.rs`，`skill_run` 以绝对路径执行并追加 `-E -s -B -X utf8`（`-I` 不启用，保留脚本目录可导入）；缺失／损坏／版本不符分别返回 `managed-python-missing` / `managed-python-invalid` / `managed-python-version-mismatch`，从不回退系统解释器。readiness 合同升到 v3，`runtime-managed-python` 的 `ready` 由运行时清单与版本事实支持（`ready` 缺版本在校验层直接非法），Rust/worker/renderer 三层与 `contracts/authoring-readiness.v3.json` 同步。
+用户已选择个人 Grsai 路线，限制最多两张验收图。产品路线为原生 Grsai / `gpt-image-2.5-sunburst`，`z-pet-generation-plan` v1 保存完整 prompt、顺序参考图角色、显式参数及总提交/单图尝试上限；native 凭据只通过连接引用读取。生成确认前也钉住参考图片身份。真实两次生成、原生下载/透明归一化/QA/构包及一次单图续作已通过，第三次尝试按额度拒绝；下载中断后按已保存 job ID 恢复，没有重新提交。
 
-已完成：A/D 与 B 的既有执行基础；[ZP-2026-0152](../done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) 的 Python 构包组件与 canonical Node 校验适配；B 的运行时锁定、构建准备、随包定位与真实执行。
-
-2026-11-04：C 的作者组件闭环接入。用户确认将 `QZQ/z-pet-tool` 固定 commit `bccdefc849c0a939e1e384fc22efb9218cf10c81` 的四文件标准库 v2 assembler 按同一维护者自有代码继续接入；主仓以文件哈希锁定来源，`build:authoring` 同步到 Tauri 资源并清理过期镜像。新增原生 readiness 组件校验与 v4 合同、内置 `scripts/assemble.py`（只收快照 `inputs/` PNG/WebP、限制图片/配置体积、固定输出名、强制使用应用 canonical validator 与受管 Node），并将已 canonical 通过的 `package.zpet` 接入 `suite_package_select` 投递入口。新增 Rust 集成测试真实执行受管 Python `skill_run`：快照一张图片，运行内置 assembler，经过 canonical 校验产出 v2 包，并通过投递工具参数合同；聊天 controller 测试补齐 Skill 执行确认卡展示、确认才执行、取消及旧卡拒绝。当前 macOS app+DMG 已从本提交重建（ad-hoc 签名，明确关闭 updater artifacts 并跳过 notarization），嵌套签名校验通过，包内 Python 3.12.16 / Pillow 13.0.0 可在清洁 PATH 下加载；四个 assembler 文件哈希与 lock 一致，使用包内 Python/Node/组件在无系统运行时 PATH 下真实组装 v2 包并由 canonical validator 判定通过。app 为 279 MiB、DMG 为 112 MiB，缺少可比的同版本前态，体积增量尚未核实。E 仍需真实 UI 卡片视觉验收、确认卡→inbox 收据→真实安装 executor committed/status 的完整运行时闭环，以及 Windows NSIS 干净发行包验收；本次 Rust/TS 测试中的模拟 job 完成不等同真实安装验收。
-
-下一步：C 的构建、合同、运行时回归、受管组件组装冒烟、Skill 确认卡 controller 测试及 macOS app/DMG 包内离线组装验收已通过；由 E 完成真实 UI 卡片视觉、inbox/install executor 终态闭环、Windows NSIS 干净发行包与可比版本体积测量。工作副本与批准版本关系等 B 未勾选项继续保留。F 的图像服务选择可独立暂缓，不阻塞已有透明图制作新宠。
+已完成浏览器生产聊天入口的 Skill / 生图确认卡三档窗口视觉检查。下一步是全量门禁后推送当前分支，在 macOS 隔离 WebView 验证附件→Skill→inbox→真实安装 committed、新宠外部文件输入、重开聊天与两种成品激活显示，再复核当前双平台发行包。证据与限制记录在 [本轮验收报告](../../material/reports/ZP-2026-0158-authoring-acceptance-2026-11-09.md)。正式更新渠道、Developer ID 公证和 DComp 不属于本次验收。
 
 ## 历史推进记录
 
@@ -149,8 +145,8 @@ M1 是基础能力，M2 是首个产品交付目标；M3 完成后本任务才�
 - [x] 版本包含实际脚本及资源 hash；执行前复核身份，处理源文件变化、移除、路径逃逸、内部链接、Windows reparse point 和超大目录。合法顶层 link import 的语义保留（canonicalize 后的顶层目录身份）。
 - [x] 按 ADR 0011 准备各平台固定版本的受管 Python 随包资源，提交来源／版本／平台／归档哈希锁与构建准备脚本，接入绝对路径解析和真实执行；缺失／不兼容如实报错，不回退系统解释器。（实现：`ops/authoring/python-runtime.lock.json` 锁定 PBS 3.12.16/20261026 双平台归档哈希与 Pillow 13.0.0 wheel 哈希，来源与哈希经上游 release 元数据核对；`ops/authoring/prepare-python-runtime.mjs`（`npm run build:python`）产出 `src-tauri/resources/authoring/python/` 与 `python-runtime.json`，含归档/成员/链接校验、依赖预装、pip 与 debug symbols 剔除和本机真实导入探针；`commands/python_runtime.rs` 做只读清单解析与绝对路径执行，`skill_run` 以 `-E -s -B -X utf8` 隔离；`tauri.conf.json` 将 `resources/authoring/` 映射为 `authoring/` 资源。）
 - [x] 受管 Python 实际交付后再升级 readiness 合同与三层 fixture，使 ready 由已验证的运行时及版本事实支持；预检不安装依赖。（实现：`contracts/authoring-readiness.v3.json`，`ready` 必须携带清单版本，缺版本判非法；Rust `authoring_check` 探针改为读运行时清单，worker 与 renderer 校验同步，v1/v2 保留为历史。）
-- [ ] 明确可编辑工作副本与批准版本的关系，不宣称同用户 chmod 是隔离。支持运行时/脚本兼容诊断、有限审计、版本变化后不混用旧批准。（快照隔离与审计已实现；跨执行批准复用未做。）
-- [ ] 扩展同源同步与检查以支持官方选定脚本/资产，不复制私人适配或凭据；未知同名文件冲突仍拒绝静默接管。（2026-11-02：同步器已支持内置 Skill 的 `scripts/`（仅 .mjs/.js/.py，私有路径与大小校验、链接拒绝、drift 与未管理冲突沿用既有规则，core/app/personal 三目标同步）；资产目录与官方脚本内容本体待 C（构包器）交付后填充。）
+- [x] 明确可编辑工作副本与批准版本的关系，不宣称同用户 chmod 是隔离。确认前快照绑定实际文件 hash，执行前复核；同用户可编辑副本，修改后该次执行拒绝；每次新确认，不做跨执行批准复用。运行时清单、错误码与真实退出码提供诊断，审计只保留有界摘要。
+- [x] 扩展同源同步与检查以支持官方选定脚本/资产；`assets/` 使用有界扩展名白名单、文件/总量限制、链接拒绝与 hash drift 检查，不复制私人适配或凭据，未知同名文件仍拒绝接管。
 
 **验收**：受管 Python 执行合成作者 Skill，读取邻接 JSON/图片并生成实际产物；已有 JS 适配做同合同回归。copy 后移走原目录仍成功；builtin/import/global 与另一只桌宠都验证；取消、拒绝、资源变化、缺依赖和中文/空格路径覆盖。Windows 仍如实说明现有命令权限，不声称增加了 OS 文件沙箱。（既有记录原标注 2026-11-02：Windows x64 实测 `cargo test --lib skill_run` 8/8 通过，含中文/空格路径、超时/取消、inputs 与 attach 端到端；证据见 [报告](../../material/reports/skill-run-windows-verification-2026-11-02.md)。2026-11-01：受管 Python 一侧在 macOS arm64 完成真实验收——合成作者 Skill 读取中文资源、导入邻接 `helper.py`、经随包 Pillow 生成并回读 PNG、写出中文 JSON，`skill_run` 返回 `ok`/`exitCode 0`，资源计数与产物内容由 Rust 测试断言；缺失路径由 `python_runtime` 单测与无运行时环境下的条件断言覆盖。Windows x64 的受管 Python 真实执行已于 2026-11-01 在 magic 完成：`build:python` 产出 `x86_64-pc-windows-msvc` / 3.12.16 运行时（2577 文件 / 65.6 MB），`cargo test --lib skill_run` 9/9（含受管 Python 真实执行）、`python_runtime` 5/5、`authoring` 8/8，证据见 [Windows 受管 Python 报告](../../material/reports/managed-python-windows-verification-2026-11-01.md)。NSIS 安装包形态、包体增量与离线重跑仍归发行验收 E。）
 
@@ -189,8 +185,8 @@ M1 是基础能力，M2 是首个产品交付目标；M3 完成后本任务才�
 
 2026-11-04：已通过 controller DOM 测试验证 `skill_run` 确认卡展示 Skill/入口/参数/资源/runtime、点击确认后才执行、取消不执行且脱离请求的旧按钮无效（`src/chat/pet-chat-assistant-controller.test.ts`）。本机按发布清单显式 `npm run build:python` 后构建 macOS `.app` 与 DMG，关闭 updater artifact 以避免把签名密钥检查混入布局验收；Tauri ad-hoc 签名 `codesign --verify --deep --strict` 通过、未做 notarization。包内受管 Python target 为 `aarch64-apple-darwin`，CPython/Pillow 许可存在、隔离 PATH 导入成功；组件清单与四个锁定源码 SHA-256 一致。再从包内 Python、Node、组件与 canonical validator 在隔离 PATH 运行 `scripts/assemble.py`，输出 900-byte `.zpet`，receipt 与 canonical 结果均为 passed。包体 `.app` 279 MiB / DMG 112 MiB；缺少同版本基线，未报告增量。此证据仅是 macOS 资源包级验收，不代表安装后真实 UI/inbox/install committed 或正式 updater/notarization 验收；Windows NSIS 仍需 Windows 构建和隔离安装环境。
 
-- [ ] 将内置制作 Skill 的应用适配接到 B/C/D，只在 A 的阶段就绪时使用对应能力；创建符合工程规范的当前成品、历史素材与 exports，记录实际输入/输出及版本。
-- [ ] 用已授权透明图和合成角色资料运行完整路径：看图/设定 → 工程 → 动作与 persona/lore → v2 包 → parser → 安装 → committed。分别从图片附件和授权外部文件开始。
+- [x] 将内置制作 Skill 的应用适配接到 B/C/D，只在 A 的阶段就绪时使用对应能力；创建符合工程规范的当前成品、历史素材与 exports，记录实际输入/输出及版本。
+- [ ] 用已授权透明图和合成角色资料运行完整路径：看图/设定 → 工程 → 动作与 persona/lore → 当前 v3 包 → parser → 安装 → committed。分别从图片附件和授权外部文件开始。
 - [ ] 使用独立的预期断言检查图片对应、行为路由、persona/lore 清洗后字段和版本，再通过用户已请求的激活验证可见表现；不只依赖模型口头“成功”。（2026-11-02：验收工具 `ops/check-zpet-package.mjs` 已就绪——用 canonical parser 解析真实 `.zpet` 并对照显式期望文件做严格子集断言（身份/版本/素材数/appearanceRef/动作组/路由/gallery/persona/knowledge 存在性与字节数），失败给可读路径；真实包冒烟通过。激活后的可见表现验证仍需实机。）
 - [ ] 默认宠与新建宠分别验证，并证明安装新宠不会中断原创作者；重开聊天能够定位工程和既有安装结果。
 - [ ] macOS Apple Silicon 与 Windows x64 的发行形态验收：无 checkout、系统 Node/Python 或私人服务；无相关依赖的隔离环境不能用已配置开发机 PATH 冒充。
@@ -200,11 +196,11 @@ M1 是基础能力，M2 是首个产品交付目标；M3 完成后本任务才�
 
 ### F. 图像生成与局部续作（M3）
 
-- [ ] 首先选定一条普通用户能配置、支持目标画风输入的真实图像服务路线，固定 endpoint/auth/model 能力及依赖；不默认使用开发者 localhost 服务，不以聊天连接能用推导图片生成可用。provider 选择在实现前核对实际合同，当前不预定品牌或费用。
-- [ ] 定义版本化生成计划：完整 prompt、模型、按顺序及角色区分的参考图、选定动作/输出、预算与重试范围；正文由 Skill 编排，宿主验证后交给执行器。禁止只传槽位标题或 style 字符串即宣告母版生效。
-- [ ] 复用可恢复的 app-owned job/status/cancel；生成输出通过受支持 artifact 交接进入工程。适配已有 Hatch 生命周期时明确旧/新计划版本，旧 run 不静默改写。
-- [ ] 提供候选图审阅、选图和按目标图修复；图片处理依所选路线交付受支持组件，透明图片不重复抠图。只补单图、重做处理或重构包不触发整套重生。
-- [ ] 凭据留在 native 受控边界；确认/费用沿既有用户授权范围，能力增加或扩大重试范围不得借历史记录自动授权。
+- [x] 首先选定一条普通用户能配置、支持目标画风输入的真实图像服务路线，固定 endpoint/auth/model 能力及依赖；不默认使用开发者 localhost 服务，不以聊天连接能用推导图片生成可用。当前固定 Grsai 公开 HTTPS endpoint 和 sunburst 模型，个人凭据不随应用分发；用户按原生连接配置，预检只报告配置存在，不验证额度。
+- [x] 定义版本化生成计划：完整 prompt、模型、按顺序及角色区分的参考图、选定动作/输出、预算与重试范围；正文由 Skill 编排，宿主验证后交给执行器。禁止只传槽位标题或 style 字符串即宣告母版生效。
+- [x] 复用可恢复的 app-owned job/status/cancel；生成输出通过受支持 artifact 交接进入工程。适配已有 Hatch 生命周期时明确旧/新计划版本，旧 run 不静默改写。
+- [x] 提供候选图审阅、选图和按目标图修复；图片处理依所选路线交付受支持组件，透明图片不重复抠图。只补单图、重做处理或重构包不触发整套重生。
+- [x] 凭据留在 native 受控边界；确认/费用沿既有用户授权范围，能力增加或扩大重试范围不得借历史记录自动授权。
 
 **验收**：先用 fixture 验证实际发送的 prompt、参考顺序和模型，再在授权额度内做真实生成；完成图片审阅、构包、安装和一次局部续作。断网、取消、重启、部分成功后继续均保留成果与真实结果，不虚报取消能撤回 provider 已发生的消费。
 

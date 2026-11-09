@@ -8,7 +8,7 @@ Updated: 2026-11-02
 Scope: assistant-runtime, image-tools, ai-settings, chat-attachments, diagnostics
 Source: 用户认可主动看图方向，要求依据 OpenBitFun 对标结果形成开发计划
 Depends-On: 现有 Pi 图片输入、原生文件授权与模型池；复用 ZP-2026-0158 已交付的图片与工具共存能力，不等待其整体完成
-Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-01.md, docs/tasks/doing/ZP-2026-0158-skill-execution-and-pet-authoring.md, docs/KB/decisions/0006-agent-product-benchmark-baseline.md
+Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-01.md, docs/tasks/verifying/ZP-2026-0158-skill-execution-and-pet-authoring.md, docs/KB/decisions/0006-agent-product-benchmark-baseline.md
 
 # 桌宠主动看图与独立视觉模型分析
 
@@ -74,7 +74,7 @@ Related: docs/material/reports/agent-image-reading-openbitfun-research-2026-11-0
 | 设置与能力 | `src/ai/ai-settings-store.ts`、`src/ai/ai-model-routing.ts`、`src/ai/ai-gateway.ts` | 新视觉用途选择、用途级能力判断、原生可验证的调用配置 |
 | 设置界面 | `src/console/ai-settings-panel.ts`、`src/console/ai-settings-model-overview.ts`、`src/console/ai-settings-model-selector.ts` | 在现有“默认模型”分组增加“图像理解”设置行，复用候选控件与服务管理 |
 | 附件与消息 | `src/chat/pet-chat-attachment-flow.ts`、`src/chat/chat-attachment-storage.ts`、`src/chat/pet-chat-ai-message-projection.ts` | 支持非视觉主模型的受控附件引用、发送门控与失败恢复 |
-| 创作任务 | [0158](../doing/ZP-2026-0158-skill-execution-and-pet-authoring.md) 的 `authoring_attach_image` / `skill_run` / 安装闭环 | 0158 保留附件复制和脚本输入；本任务提供图片产物复查与授权外部路径看图，双方共享身份，不复制读取器或 writer |
+| 创作任务 | [0158](../verifying/ZP-2026-0158-skill-execution-and-pet-authoring.md) 的 `authoring_attach_image` / `skill_run` / 安装闭环 | 0158 保留附件复制和脚本输入；本任务提供图片产物复查与授权外部路径看图，双方共享身份，不复制读取器或 writer |
 | 指南与事实层 | bundled `zpet-guide`、公共 `zpet-character-production`、AI architecture / product 文档 | 实现后同步真实工具和能力说明，修正旧“图片轮次无助理工具”的总括 |
 
 本任务不依赖 0158 的联网生图 F、Python 作者组件发行收尾或整个任务转入 done。0158 E 中“授权外部文件开始并让模型看像素”的验收依赖本任务；已有附件 + 视觉主模型路线可继续独立验收。

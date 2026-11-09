@@ -72,6 +72,48 @@ describe('pet production skill distribution', () => {
       .toContainEqual(expect.stringContaining('scripts/tool.bin: unsupported script extension'));
   });
 
+  it('ships bounded public assets with hashes, preserves unknown files, and rejects collisions', async () => {
+    const options = fixture();
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64');
+    file(options.repoRoot, CORE_PATH + '/assets/example.png', png);
+    file(options.repoRoot, CORE_PATH + '/assets/config.json', '{"version":1}\n');
+    expect((await syncPetProductionSkill({ ...options, write: true })).failures).toEqual([]);
+    for (const target of [path.join(options.repoRoot, APP_PATH), options.personalDir]) {
+      expect(readFileSync(path.join(target, 'assets/example.png'))).toEqual(png);
+      expect(JSON.parse(read(target, RECEIPT_NAME)).files.find((item) => item.path === 'assets/example.png'))
+        .toMatchObject({ sha256: sha(png), source: { path: CORE_PATH + '/assets/example.png', sha256: sha(png) } });
+    }
+    file(options.personalDir, 'assets/private.json', '{"private":true}\n');
+    expect((await syncPetProductionSkill({ ...options, write: true })).failures).toEqual([]);
+    file(options.repoRoot, CORE_PATH + '/assets/private.json', '{"public":true}\n');
+    const collision = await syncPetProductionSkill({ ...options, write: true });
+    expect(collision.failures).toContainEqual(expect.stringContaining('refusing to overwrite unmanaged file assets/private.json'));
+    expect(collision.changed).toEqual([]);
+    expect(read(options.personalDir, 'assets/private.json')).toContain('"private":true');
+  });
+
+  it('rejects unsupported, malformed, private, oversized, and linked public assets before writing', async () => {
+    expect(validateBundle(new Map([['assets/tool.bin', Buffer.from('binary')]])))
+      .toContainEqual(expect.stringContaining('unsupported asset extension'));
+    expect(validateBundle(new Map([['assets/example.png', Buffer.from('not a PNG')]])))
+      .toContainEqual(expect.stringContaining('invalid image asset header'));
+    expect(validateBundle(new Map([['assets/config.json', '{broken']]))).
+      toContainEqual(expect.stringContaining('invalid JSON asset'));
+    expect(validateBundle(new Map([['assets/config.json', '{"source":"/Users/example/private/key"}']]))).
+      toContainEqual(expect.stringContaining('absolute personal path'));
+    expect(validateBundle(new Map([['assets/config.txt', Buffer.from([0xff])]]))).
+      toContainEqual(expect.stringContaining('asset text must be UTF-8'));
+    expect(validateBundle(new Map([['assets/oversized.webp', Buffer.alloc(8 * 1024 * 1024 + 1)]]))).
+      toContainEqual(expect.stringContaining('8388608 byte limit'));
+    const options = fixture();
+    const outside = file(options.toolDir, 'private.json', '{"private":true}');
+    file(options.repoRoot, CORE_PATH + '/assets/keep.json', '{}');
+    symlinkSync(outside, path.join(options.repoRoot, CORE_PATH, 'assets/linked.json'));
+    const linked = await syncPetProductionSkill({ ...options, write: true });
+    expect(linked.failures).toContainEqual(expect.stringContaining('symlink'));
+    expect(linked.changed).toEqual([]);
+  });
+
   it('uses one production skill identity across hosts while preserving context metadata and private overrides', async () => {
     const options = fixture();
     const local = read(options.personalDir, 'references/personal-environment.md');

@@ -273,9 +273,9 @@ export async function mountDefaultPetChatApp(
 	root: HTMLElement,
 	options: MountDefaultPetChatAppOptions = {},
 ): Promise<MountDefaultPetChatAppResult> {
-  if (import.meta.env.DEV && typeof window !== 'undefined' && ['approval', 'command-approval', 'search-approval', 'space', 'completed', 'records', 'running', 'failed', 'workflow', 'history', 'operation-details', 'status-notices'].includes(new URL(window.location.href).searchParams.get('assistantFixture') ?? '')) {
+  if (import.meta.env.DEV && typeof window !== 'undefined' && ['approval', 'command-approval', 'search-approval', 'skill-approval', 'generation-approval', 'space', 'completed', 'records', 'running', 'failed', 'workflow', 'history', 'operation-details', 'status-notices'].includes(new URL(window.location.href).searchParams.get('assistantFixture') ?? '')) {
     const { mountAssistantFixture } = await import('./pet-chat-assistant-fixture');
-    mountAssistantFixture(root, options.companionStageSnapshot);
+    await mountAssistantFixture(root, options.companionStageSnapshot);
     return { mode: 'ai', demoModeActive: false };
   }
 	// 主题先于 AI 持久化解析挂载（正式聊天此时尚未输出 markup）；注入的 service 复用。

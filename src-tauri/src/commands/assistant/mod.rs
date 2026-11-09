@@ -1,7 +1,7 @@
 //! Local assistant spaces, task-scoped approval and auditable text operations.
 pub(crate) mod app_tools;
-pub(crate) mod memory_backup;
 mod files;
+pub(crate) mod memory_backup;
 pub(crate) use files::PinnedTextResource;
 #[cfg(test)]
 mod attachment_tests;
@@ -255,6 +255,9 @@ struct Active {
     denials: Vec<Scope>,
     pending: Option<(String, oneshot::Sender<bool>)>,
     pending_host: Option<(String, oneshot::Sender<Value>)>,
+    /// One-use native snapshot pinned before the corresponding host card.
+    pending_skill_run: Option<(String, app_tools::skill_run::PreparedSnapshot)>,
+    pending_hatch_start: Option<(String, app_tools::hatch_start::PreparedHatchStart)>,
     attempts: usize,
     read_only: bool,
     cancelled: bool,
@@ -678,6 +681,8 @@ fn begin_task_at_with_chat_origin(
             denials: Vec::new(),
             pending: None,
             pending_host: None,
+            pending_skill_run: None,
+            pending_hatch_start: None,
             attempts: 0,
             read_only,
             cancelled: false,
@@ -1166,7 +1171,7 @@ impl TaskGuard {
             self.finish("cancelled");
             return Err(fail("cancelled"));
         }
-        let (plan, attempt, audit_context) = {
+        let (mut plan, attempt, audit_context) = {
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
             if self.preferences_root.as_deref().is_some_and(|root| {
                 suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
@@ -1204,6 +1209,49 @@ impl TaskGuard {
                 self.preferences_root.as_deref(),
             )?;
             if let AppToolPlan::Host { request, .. } = &plan {
+                if request.tool == "pet_hatch_start" && request.generation_plan.is_some() {
+                    let prepared = match app_tools::hatch_start::PreparedHatchStart::prepare(
+                        &state, request,
+                    ) {
+                        Ok(prepared) => prepared,
+                        Err(code) => {
+                            if let Some(active) = state.active.get_mut(&self.id) {
+                                active.pending_host = None;
+                            }
+                            return Err(fail(code));
+                        }
+                    };
+                    if let Some(active) = state.active.get_mut(&self.id) {
+                        active.pending_hatch_start = Some((request.id.clone(), prepared));
+                    }
+                }
+                if request.tool == "skill_run" {
+                    let invocation =
+                        app_tools::skill_run::SkillRunRequest::from_host(request).map_err(fail)?;
+                    let Some(env) = self.skills_env.as_ref() else {
+                        if let Some(active) = state.active.get_mut(&self.id) {
+                            active.pending_host = None;
+                        }
+                        return Err(fail("skill-unavailable"));
+                    };
+                    let snapshot = match app_tools::skill_run::prepare_snapshot(
+                        env,
+                        Some(&self.suite_id),
+                        &self.workspace,
+                        &invocation,
+                    ) {
+                        Ok(snapshot) => snapshot,
+                        Err(code) => {
+                            if let Some(active) = state.active.get_mut(&self.id) {
+                                active.pending_host = None;
+                            }
+                            return Err(fail(code));
+                        }
+                    };
+                    if let Some(active) = state.active.get_mut(&self.id) {
+                        active.pending_skill_run = Some((request.id.clone(), snapshot));
+                    }
+                }
                 let task = state.task_mut(&self.id).map_err(fail)?;
                 task.status = "waiting-host".into();
                 task.host_request = Some(request.clone());
@@ -1214,6 +1262,21 @@ impl TaskGuard {
         if *cancel.borrow() {
             self.finish("cancelled");
             return Err(fail("cancelled"));
+        }
+        if let AppToolPlan::Local(app_tools::LocalExecution::AuthoringExternalImage {
+            path,
+            authorization,
+        }) = &mut plan
+        {
+            // File-only scope, exactly the existing native read approval and
+            // denial path. A package/tool card never grants arbitrary reads.
+            match self
+                .authorize_inner("read", &json!({"path": path}), cancel)
+                .await?
+            {
+                PreparedOperation::File(operation) => *authorization = Some(Box::new(operation)),
+                PreparedOperation::History(_) => return Err(fail("invalid-arguments")),
+            }
         }
         Ok(PreparedAppOperation {
             state: self.state.clone(),
@@ -1492,6 +1555,31 @@ struct ExecutionContext {
     read_only: bool,
 }
 impl PreparedFileOperation {
+    fn copy_authoring_image(&self) -> Value {
+        let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+        if let Err(code) = self.ensure_suite_current() {
+            return fail(code);
+        }
+        let context = match self.prepare(&|| false) {
+            Ok(context) => context,
+            Err(code) => return fail(code),
+        };
+        let result = match files::read_expected_bytes(
+            &self.parsed.path,
+            self.target_identity.as_ref(),
+            8 * 1024 * 1024,
+        ) {
+            Ok((bytes, _)) => app_tools::authoring_attach::attach_external_bytes(
+                &context.workspace,
+                &self.parsed.path,
+                &bytes,
+            ),
+            Err(code) => fail(code),
+        };
+        // Record only identity/bytes, never binary data or a base64 payload.
+        drop(_lifecycle_guard);
+        self.record(&context, result)
+    }
     /// 已提交的套组移除必须在下一个工具边界生效：保留已产生成果，但不让
     /// 迟到结果继续作为活动宠写文件或启动命令。
     fn ensure_suite_current(&self) -> Result<(), &'static str> {
@@ -2150,9 +2238,125 @@ pub(crate) fn resolve_app_tool_for_test(
     resolve_app_tool(state, task_id, request_id, result, owner)
 }
 
+fn claim_hatch_start(
+    state: &mut Suite,
+    task_id: &str,
+    request_id: &str,
+) -> Result<app_tools::hatch_start::PreparedHatchStart, String> {
+    let active = state
+        .active
+        .get(task_id)
+        .filter(|active| !active.cancelled && active.owner == "pet-chat")
+        .ok_or("task-not-active".to_owned())?;
+    if active.pending_host.as_ref().map(|(id, _)| id.as_str()) != Some(request_id)
+        || !state.tasks.iter().any(|task| {
+            task.id == task_id
+                && task.host_request.as_ref().is_some_and(|host| {
+                    host.id == request_id
+                        && host.tool == "pet_hatch_start"
+                        && host.generation_plan.is_some()
+                })
+        })
+    {
+        return Err("host-request-not-pending".to_owned());
+    }
+    state
+        .active
+        .get_mut(task_id)
+        .and_then(|active| active.pending_hatch_start.take())
+        .filter(|(pending, _)| pending == request_id)
+        .map(|(_, prepared)| prepared)
+        .ok_or("host-request-not-pending".to_owned())
+}
+
+/// Confirmed versioned generation requests are claimed and executed natively.
+/// The renderer supplies identities only, never a replacement plan or paths.
+#[tauri::command]
+pub(crate) async fn assistant_hatch_start_execute(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    suite_id: String,
+    task_id: String,
+    request_id: String,
+) -> Result<Value, String> {
+    owner(&window)?;
+    if window.label() != "pet-chat" {
+        return Err("window-not-allowed".to_owned());
+    }
+    let state = suite(&app_root(&app)?, &suite_id)?;
+    let local_root = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|_| "app-data-unavailable".to_owned())?;
+    let result = {
+        let _lifecycle = crate::commands::suite_lifecycle::read_guard();
+        if suite_removed_after_commit(&local_root, &suite_id, &state, &task_id) {
+            return Err("suite-removed".to_owned());
+        }
+        let mut locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
+        let prepared = claim_hatch_start(&mut locked, &task_id, &request_id)?;
+        match prepared.create_verified(&local_root.join("hatch-tasks")) {
+            Ok(created) => {
+                let hatch_id = created["taskId"]
+                    .as_str()
+                    .ok_or("hatch-command-failed".to_owned())?;
+                match crate::commands::hatch_tasks::app_tool_hatch_start_pipeline(
+                    &local_root.join("hatch-tasks"),
+                    hatch_id,
+                ) {
+                    Ok(started) => {
+                        json!({"ok":true,"code":"ok","taskId":hatch_id,"status":started["status"],"phase":started["phase"],"petName":started["petName"]})
+                    }
+                    Err(code) => fail(&code),
+                }
+            }
+            Err(code) => fail(&code),
+        }
+    };
+    resolve_app_tool(&state, &task_id, &request_id, result.clone(), "pet-chat")?;
+    Ok(result)
+}
+
+fn claim_skill_run(
+    state: &mut Suite,
+    task_id: &str,
+    request_id: &str,
+) -> Result<
+    (
+        app_tools::skill_run::PreparedSnapshot,
+        app_tools::skill_run::SkillRunRequest,
+    ),
+    String,
+> {
+    let active = state
+        .active
+        .get(task_id)
+        .filter(|active| !active.cancelled && active.owner == "pet-chat")
+        .ok_or("task-not-active".to_owned())?;
+    if active.pending_host.as_ref().map(|(id, _)| id.as_str()) != Some(request_id) {
+        return Err("host-request-not-pending".to_owned());
+    }
+    let host = state
+        .tasks
+        .iter()
+        .find(|task| task.id == task_id)
+        .and_then(|task| task.host_request.as_ref())
+        .filter(|request| request.tool == "skill_run" && request.id == request_id)
+        .ok_or("host-request-not-pending".to_owned())?;
+    let request = app_tools::skill_run::SkillRunRequest::from_host(host).map_err(str::to_owned)?;
+    let snapshot = state
+        .active
+        .get_mut(task_id)
+        .and_then(|active| active.pending_skill_run.take())
+        .filter(|(pending, _)| pending == request_id)
+        .map(|(_, snapshot)| snapshot)
+        .ok_or("host-request-not-pending".to_owned())?;
+    Ok((snapshot, request))
+}
+
 /// Host-executed `skill_run` (ZP-2026-0158 B): after the user confirms the
 /// chat card, the chat window triggers this command. Native re-validates the
-/// pending request and task liveness, prepares the revision-pinned snapshot
+/// pending request and task liveness, claims the snapshot pinned before the card
 /// and supervises the managed runtime; the result flows back through the
 /// pending host channel so the normal recording path applies. The command
 /// returns only a bounded receipt for the card, never the full tool result.
@@ -2169,43 +2373,12 @@ pub(crate) async fn assistant_skill_run_execute(
         return Err("window-not-allowed".to_owned());
     }
     let state = suite(&app_root(&app)?, &suite_id)?;
-    let env = crate::commands::skills::SkillsEnv::from_app(&app).map_err(|error| error)?;
+    let env = crate::commands::skills::SkillsEnv::from_app(&app)?;
     // Pull the pending request facts under the lock, then execute without
     // holding it: the supervision loop polls liveness like the terminal tool.
-    let (workspace, request) = {
-        let locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
-        if !locked.live(&task_id) {
-            return Err("task-not-active".to_owned());
-        }
-        let host_request = locked
-            .tasks
-            .iter()
-            .find(|task| task.id == task_id)
-            .and_then(|task| task.host_request.clone())
-            .filter(|request| request.tool == "skill_run" && request.id == request_id)
-            .ok_or("host-request-not-pending".to_owned())?;
-        let Some(skill_id) = host_request.skill_id.clone() else {
-            return Err("host-request-not-pending".to_owned());
-        };
-        let request = app_tools::skill_run::SkillRunRequest {
-            skill_id,
-            revision: host_request
-                .skill_revision
-                .clone()
-                .ok_or("host-request-not-pending".to_owned())?,
-            entrypoint: host_request
-                .entrypoint
-                .clone()
-                .ok_or("host-request-not-pending".to_owned())?,
-            args: host_request.skill_args.clone().unwrap_or_default(),
-            resources: host_request.resources.clone().unwrap_or_default(),
-            inputs: host_request.skill_inputs.clone().unwrap_or_default(),
-            runtime: host_request.skill_runtime.clone(),
-            timeout_secs: host_request
-                .timeout_secs
-                .unwrap_or(app_tools::skill_run::DEFAULT_TIMEOUT_SECS),
-        };
-        (locked.workspace.clone(), request)
+    let (snapshot, request) = {
+        let mut locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
+        claim_skill_run(&mut locked, &task_id, &request_id)?
     };
     let live_state = state.clone();
     let live_task_id = task_id.clone();
@@ -2215,7 +2388,8 @@ pub(crate) async fn assistant_skill_run_execute(
             .map(|locked| locked.live(&live_task_id))
             .unwrap_or(false)
     };
-    let result = app_tools::skill_run::run(&env, Some(&suite_id), &workspace, &request, live).await;
+    let result =
+        app_tools::skill_run::run_prepared(&env, Some(&suite_id), snapshot, &request, live).await;
     // Deliver through the pending host channel; the waiting operation then
     // records the result under the shared validator.
     let receipt = json!({

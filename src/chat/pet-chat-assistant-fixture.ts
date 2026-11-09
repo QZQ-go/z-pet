@@ -1,4 +1,7 @@
-import type { AssistantClient, AssistantSnapshot } from '../assistant/assistant-client';
+import type { AssistantAppToolClient, AssistantSnapshot } from '../assistant/assistant-client';
+import { createBrowserSandboxPreferencesRepository } from '../state/pet-preferences-browser-sandbox-repository';
+import { createPetPreferencesRepositoryService } from '../state/pet-preferences-repository-service';
+import { createPetPreferencesOperations } from '../state/pet-preferences-service-operations';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { mountPetChatApp } from './pet-chat-app';
 import type { PetChatCompanionStageSnapshot } from './pet-chat-companion-stage';
@@ -6,12 +9,15 @@ import { createMemoryConversationStore } from './conversation-memory-store';
 import petAvatar from '../assets/pet-xiaoz-avatar.webp';
 
 /** Loaded only by an explicit Vite development URL; never executes native/file/model work. */
-export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?: PetChatCompanionStageSnapshot): void {
+export async function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?: PetChatCompanionStageSnapshot): Promise<void> {
   const suiteId = 'assistant-ui-fixture';
   const turnTime = Date.parse('2026-09-18T07:30:00Z');
   const scenario = new URL(window.location.href).searchParams.get('assistantFixture');
   const commandScenario = scenario === 'command-approval';
   const searchScenario = scenario === 'search-approval';
+  const skillScenario = scenario === 'skill-approval';
+  const generationScenario = scenario === 'generation-approval';
+  const hostScenario = skillScenario || generationScenario;
   // ZP-2026-0134：只检查状态提示落点——固定不可用能力、有效 route、带 contextBudget 的最近用户轮次。
   const statusNoticeScenario = scenario === 'status-notices';
   const previewQuery = 'Tauri 2 桌面应用 Web Search 开源实现：免 API Key、结果来源与权限审批';
@@ -25,7 +31,32 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
       approval: { id: 'preview-approval', taskId: 'preview-task', path: '/开发预览/Obsidian/运维记录-Windows/最近问题.md', scope: '/开发预览/Obsidian/运维记录-Windows', operation: 'read', directory: true, remoteContent: true },
     }],
   };
-  if (searchScenario) {
+  if (hostScenario) {
+    const task = state.tasks[0];
+    task.title = '开发预览 · 使用授权透明图制作新宠';
+    task.status = 'waiting-host';
+    task.approval = null;
+    task.hostRequest = {
+      id: 'preview-skill-run', taskId: task.id, tool: 'skill_run', kind: 'confirm', createdAt: turnTime,
+      skillId: 'builtin/zpet-character-production', revision: 'a'.repeat(64),
+      entrypoint: 'scripts/assemble.py', skillRuntime: 'python', timeoutSecs: 120,
+      skillArgs: ['--config-chunk', '{"format":"zpet-authoring-config","version":1,"metadata":{"name":"风铃镇的星灯","version":"1.0.0"},"images":{"idle":"inputs/授权透明图——完整角色立绘与动作参考.png"}}'],
+      resources: ['references/tools-app.md'],
+      skillInputs: ['authoring/inputs/授权透明图——完整角色立绘与动作参考.png'],
+    };
+    if (generationScenario) task.hostRequest = {
+      id: 'preview-generation', taskId: task.id, tool: 'pet_hatch_start', kind: 'confirm', createdAt: turnTime,
+      petName: '星灯', referencePath: '/授权图片/星灯参考.png',
+      generationPlan: {
+        format: 'z-pet-generation-plan', version: 1, packageVersion: '1.0.0',
+        provider: { id: 'grsai', model: 'gpt-image-2.5-sunburst', endpoint: 'https://grsai.dakka.com.cn', credentialRef: 'ai-connection:fixture' },
+        parameters: { quality: 'xhigh', dimensions: '2880x2880', background: 'transparent', outputFormat: 'png' },
+        references: [{ role: 'identity', sourcePath: '/授权图片/星灯参考.png' }, { role: 'style', sourcePath: '/授权图片/水彩风格参考.png' }],
+        outputs: [{ groupId: 'idle', materialId: 'main', prompt: '小巧友善的青绿色灯灵，暖琥珀色星形面孔，黄铜提手与奶油色围巾。完整身体居中，安静站姿，柔和手绘水彩与清晰轮廓，四周保留空白，透明背景。' }],
+        budget: { maxRequests: 2, maxAttemptsPerOutput: 2 },
+      },
+    };
+  } else if (searchScenario) {
     const task = state.tasks[0];
     task.title = '开发预览 · 调研联网搜索方案';
     task.approval = { id: 'preview-search-approval', taskId: task.id, path: 'https://mcp.exa.ai', scope: 'current-task-web-search', operation: 'search', query: previewQuery, directory: false, remoteContent: true };
@@ -85,7 +116,14 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
     { id: 'status-request', sessionId: 'preview-conversation', parentId: 'status-history-4-a', role: 'user' as const, content: '把这一周的记录整理成一份清单，方便我明天复盘。', includeInAiHistory: true, createdAt: new Date(turnTime).toISOString(), metadata: { contextBudget: 'summarized' as const } },
     { id: 'status-reply', sessionId: 'preview-conversation', parentId: 'status-request', role: 'assistant' as const, content: '整理好了：清单已经放在你的空间里，分记录、命令和问题排查三类。', includeInAiHistory: true, createdAt: new Date(turnTime + 20000).toISOString() },
   ];
-  const client: AssistantClient = {
+  const client: AssistantAppToolClient = {
+    resolveAppTool: async (_suite, _task, _request, result) => {
+      state.tasks[0].hostRequest = null;
+      state.tasks[0].status = result.code === 'user-declined' ? 'cancelled' : 'failed';
+      state.tasks[0].operations = [{ id: 'preview-host-result', tool: generationScenario ? 'pet_hatch_start' : 'skill_run', path: '', ok: false, code: String(result.code), at: turnTime + 2000, bytes: null, backupPath: null }];
+    },
+    deliverInboxPayload: unavailable,
+    writeInboxStatus: async () => {},
     snapshot: async () => {
       // Observe a running task first, as the production chat does during a turn.
       if (++reads > 2 && executionScenario && scenario !== 'running' && state.tasks[0].status === 'running') {
@@ -110,8 +148,19 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
     openWorkspace: unavailable, openResult: unavailable, revealResult: unavailable,
     chooseResource: async () => '/开发预览/待整理记录.md',
   };
+  // The host card uses the production executor, with isolated in-memory preferences.
+  // Browser confirmation cannot invoke native script execution; cancellation remains real UI behavior.
+  const values = new Map<string, string>();
+  const preferences = hostScenario ? createPetPreferencesRepositoryService({
+    repository: createBrowserSandboxPreferencesRepository({
+      storage: { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); }, removeItem: (key) => { values.delete(key); } },
+      eventTarget: null,
+    }),
+  }) : undefined;
+  await preferences?.mount();
   mountPetChatApp(root, {
     assistantClient: client,
+    ...(preferences ? { petPreferencesRepositoryService: preferences, petPreferencesOperations: createPetPreferencesOperations(preferences) } : {}),
     companionIdentity: { suiteId, name: '猫娘小 Z', avatarSrc: petAvatar },
     // 状态提示场景需要一条真实 route 才能走到能力检查；仍使用内存配置，不读本机设置。
     ...(statusNoticeScenario ? { aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'chat-model' }) } : {}),
@@ -120,7 +169,7 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
       sessions: [{
         id: 'preview-conversation', suiteId, title: '看看我的笔记库', titleSource: 'user-renamed', createdAt: '2026-09-18T07:30:00Z', updatedAt: '2026-09-18T07:30:00Z', currentMessageId: statusNoticeScenario ? 'status-reply' : scenario === 'history' ? 'history-reply' : executionScenario && scenario !== 'running' ? 'preview-reply' : 'preview-request',
         messages: statusNoticeScenario ? statusNoticeMessages : [
-          { id: 'preview-request', sessionId: 'preview-conversation', role: 'user', content: '帮我看看 Obsidian 笔记库，里面都有什么？', includeInAiHistory: true, createdAt: '2026-09-18T07:30:00Z' },
+          { id: 'preview-request', sessionId: 'preview-conversation', role: 'user', content: hostScenario ? '用我提供的参考制作风铃镇的星灯，保留角色设定，安装为新桌宠。' : '帮我看看 Obsidian 笔记库，里面都有什么？', includeInAiHistory: true, createdAt: '2026-09-18T07:30:00Z' },
           ...(executionScenario && scenario !== 'running' ? [{ id: 'preview-reply', sessionId: 'preview-conversation', parentId: 'preview-request', role: 'assistant' as const, content: '找到啦，你的笔记分得很清楚。\n\n- **工作记录**：项目进展、会议纪要和待办\n- **技术笔记**：开发经验、常用命令与问题回顾\n- **生活灵感**：旅行、阅读和随手记下的想法\n\n想先从哪一部分开始？我可以帮你整理最近的记录，也可以找一篇你想回顾的笔记。', includeInAiHistory: true, createdAt: '2026-09-18T07:30:20Z' }] : []),
           ...(scenario === 'history' ? [
             { id: 'history-question', sessionId: 'preview-conversation', parentId: 'preview-reply', role: 'user' as const, content: '先帮我整理技术笔记吧。', includeInAiHistory: true, createdAt: '2026-09-18T07:31:00Z' },

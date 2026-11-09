@@ -492,6 +492,34 @@ describe('assistant app tool executor', () => {
 		});
 	});
 
+	it('claims a versioned generation card natively using only pending request identities', async () => {
+		invokeMock.mockResolvedValue({ ok: true, taskId: 'hatch-native', status: 'running' });
+		const harness = createHarness();
+		const request = hostRequest({ tool: 'pet_hatch_start', kind: 'confirm', petName: '角色',
+			generationPlan: {
+				format: 'z-pet-generation-plan', version: 1, packageVersion: '1.0.0',
+				provider: { id: 'grsai', model: 'gpt-image-2.5-sunburst', endpoint: 'https://grsai.dakka.com.cn', credentialRef: 'ai-connection:images' },
+				parameters: { quality: 'xhigh', dimensions: '2880x2880', background: 'transparent', outputFormat: 'png' },
+				references: [{ role: 'identity', sourcePath: '/tmp/reference.png' }],
+				outputs: [{ groupId: 'idle', materialId: 'idle', prompt: '完整描述' }],
+				budget: { maxRequests: 1, maxAttemptsPerOutput: 1 },
+			},
+		});
+		await harness.executor.runHatchStart(request);
+		await harness.executor.runHatchStart(request);
+		expect(invokeMock.mock.calls).toEqual([['assistant_hatch_start_execute', { suiteId: 'pet-1', taskId: 'task-1', requestId: 'host-1' }]]);
+		expect(harness.resolved).toEqual([]);
+		expect(harness.executor.isHandled(request)).toBe(true);
+	});
+
+	it('reports changed generation references without starting a replacement task', async () => {
+		invokeMock.mockRejectedValue('resource-changed');
+		const harness = createHarness();
+		await harness.executor.runHatchStart(hostRequest({ tool: 'pet_hatch_start', kind: 'confirm', generationPlan: {} as never }));
+		expect(invokeMock).toHaveBeenCalledTimes(1);
+		expect(harness.resolved[0].result).toEqual({ ok: false, code: 'resource-changed' });
+	});
+
 	it('forwards the confirmed interaction profile into the hatch create request', async () => {
 		invokeMock.mockImplementation(async (command: string) => {
 			if (command === 'hatch_task_create') {
@@ -539,6 +567,29 @@ describe('assistant app tool executor', () => {
 				},
 			},
 		});
+	});
+
+	it('retries only the confirmed material and starts its existing task once', async () => {
+		invokeMock.mockImplementation(async (command: string) => {
+			if (command === 'hatch_task_retry') return { taskId: 'hatch-abc123', status: 'queued' };
+			if (command === 'hatch_task_start_pipeline') return { taskId: 'hatch-abc123', status: 'running', phase: 'generate', petName: '小宠' };
+			throw new Error('unexpected command');
+		});
+		const harness = createHarness();
+		const request = hostRequest({ tool: 'pet_hatch_retry', kind: 'confirm', hatchTaskId: 'hatch-abc123', hatchSlotId: 'greet-main', hatchRetryKind: 'retry-slot' });
+		await harness.executor.runHatchRetry(request);
+		await harness.executor.runHatchRetry(request);
+		expect(invokeMock.mock.calls.map(([command]) => command)).toEqual(['hatch_task_retry', 'hatch_task_start_pipeline']);
+		expect(invokeMock.mock.calls[0][1]).toEqual({ taskId: 'hatch-abc123', slotId: 'greet-main', retryKind: 'retry-slot' });
+		expect(harness.resolved[0].result).toMatchObject({ ok: true, taskId: 'hatch-abc123', status: 'running' });
+	});
+
+	it('keeps a retry budget rejection terminal without starting a provider', async () => {
+		invokeMock.mockRejectedValue('generation-budget-exhausted');
+		const harness = createHarness();
+		await harness.executor.runHatchRetry(hostRequest({ tool: 'pet_hatch_retry', kind: 'confirm', hatchTaskId: 'hatch-abc123', hatchSlotId: 'idle', hatchRetryKind: 'retry-slot' }));
+		expect(invokeMock).toHaveBeenCalledTimes(1);
+		expect(harness.resolved[0].result).toEqual({ ok: false, code: 'generation-budget-exhausted' });
 	});
 
 	it('reports a failed hatch start without inventing a task id', async () => {

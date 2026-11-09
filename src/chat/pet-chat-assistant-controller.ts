@@ -307,6 +307,13 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     }
     if (request.tool === 'pet_hatch_start') {
       const profile = request.interactionProfile;
+      const plan = request.generationPlan;
+      const generationDetails = plan ? `
+        <p class="pet-chat-assistant__path">图像服务：${escapeHtml(plan.provider.id)} · ${escapeHtml(plan.provider.model)}（${escapeHtml(plan.provider.endpoint)}）</p>
+        <p class="pet-chat-assistant__path">${escapeHtml(plan.parameters.quality)} · ${escapeHtml(plan.parameters.dimensions)} · 透明 PNG；包版本 ${escapeHtml(plan.packageVersion)}</p>
+        <p class="pet-chat-assistant__notice">本计划最多提交 ${plan.budget.maxRequests} 次，每张最多 ${plan.budget.maxAttemptsPerOutput} 次；取消不能撤回服务已产生的消费。</p>
+        ${plan.references.map((reference, index) => `<p class="pet-chat-assistant__path">参考图 ${index + 1}（${escapeHtml(reference.role)}）：${escapeHtml(reference.sourcePath)}</p>`).join('')}
+        <details class="pet-ui-disclosure"><summary>查看 ${plan.outputs.length} 张图片的完整生成描述</summary>${plan.outputs.map((output) => `<p class="pet-chat-assistant__path">${escapeHtml(output.groupId)} / ${escapeHtml(output.materialId)}：${escapeHtml(output.prompt)}</p>`).join('')}</details>` : '';
       const routeLabels: Record<string, string> = {
         greet: '打招呼',
         observe: '观察回应',
@@ -342,11 +349,25 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         <p class="pet-chat-assistant__target">开始生成新桌宠「${escapeHtml(request.petName ?? '')}」</p>
         ${request.description ? `<p class="pet-chat-assistant__path">描述：${escapeHtml(request.description)}</p>` : ''}
         ${request.style ? `<p class="pet-chat-assistant__path">风格：${escapeHtml(request.style)}</p>` : ''}
-        <p class="pet-chat-assistant__path">参考图：${escapeHtml(request.referencePath ?? '')}</p>
-        ${profileLines.length ? `<p class="pet-chat-assistant__path">互动设定（将写入生成包的动作路由）：</p>${profileLines.map((line) => `<p class="pet-chat-assistant__path">· ${escapeHtml(line)}</p>`).join('')}` : '<p class="pet-chat-assistant__notice">未提供互动设定时，生成包会沿用默认公式（上半身点击摸头、下半身点击害羞）；可在安装预览时检查实际路由。</p>'}
-        <p class="pet-chat-assistant__notice">生成会调用已配置的图像服务并消耗额度；完成后先进入包预览，安装为套组与切换当前桌宠都需要另行确认。</p>
+        ${request.referencePath ? `<p class="pet-chat-assistant__path">参考图：${escapeHtml(request.referencePath)}</p>` : ''}
+        ${generationDetails}
+        ${profileLines.length ? `<p class="pet-chat-assistant__path">互动设定（将写入生成包的动作路由）：</p>${profileLines.map((line) => `<p class="pet-chat-assistant__path">· ${escapeHtml(line)}</p>`).join('')}` : '<p class="pet-chat-assistant__notice">动作与点击路由按本次角色动作计划构包，可在安装前检查实际配置。</p>'}
+        <p class="pet-chat-assistant__notice">生成会调用已配置的图像服务并消耗额度。完成后可预览并安装为新套组；安装不切换当前桌宠，切换需另行确认。</p>
         <div class="pet-chat-assistant__actions">
           <button class="pet-ui-button pet-ui-button--primary" data-assistant-host-confirm-hatch-start="${id}" data-assistant-focus="host-confirm-${id}" type="button"${pendingAction ? ' disabled' : ''}>确认生成</button>
+          <button class="pet-ui-button pet-ui-button--ghost" data-assistant-host-decline="${id}" data-assistant-focus="host-decline-${id}" type="button"${pendingAction ? ' disabled' : ''}>取消</button>
+        </div>
+      </section>`;
+    }
+    if (request.tool === 'pet_hatch_retry') {
+      const label = request.hatchRetryKind === 'retry-slot' ? '仅补这一张图' : request.hatchRetryKind === 'rerun-qa' ? '重新处理并检查素材' : '重新构包';
+      return `<section class="pet-chat-assistant__approval" data-assistant-host="${id}" aria-label="等待确认继续制作">
+        <p class="pet-chat-assistant__target">${label}</p>
+        <p class="pet-chat-assistant__path">制作任务：${escapeHtml(request.hatchTaskId ?? '')}</p>
+        ${request.hatchSlotId ? `<p class="pet-chat-assistant__path">目标图片：${escapeHtml(request.hatchSlotId)}</p>` : ''}
+        <p class="pet-chat-assistant__notice">保留其他已完成素材，沿用已确认的生成计划与重试额度。补图会消耗图像服务额度；重新检查或构包沿用现有图片。</p>
+        <div class="pet-chat-assistant__actions">
+          <button class="pet-ui-button pet-ui-button--primary" data-assistant-host-confirm-hatch-retry="${id}" data-assistant-focus="host-confirm-${id}" type="button"${pendingAction ? ' disabled' : ''}>确认继续</button>
           <button class="pet-ui-button pet-ui-button--ghost" data-assistant-host-decline="${id}" data-assistant-focus="host-decline-${id}" type="button"${pendingAction ? ' disabled' : ''}>取消</button>
         </div>
       </section>`;
@@ -358,7 +379,9 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         <p class="pet-chat-assistant__path">Skill：${escapeHtml(request.skillId ?? '')}</p>
         ${request.skillArgs?.length ? `<p class="pet-chat-assistant__path">参数：${escapeHtml(request.skillArgs.join(' '))}</p>` : ''}
         ${resources ? `<p class="pet-chat-assistant__path">随行资源：${escapeHtml(resources)}</p>` : ''}
-        <p class="pet-chat-assistant__notice">脚本会在当前桌宠的制作工作区里以固定版本快照运行（运行时：${escapeHtml(request.skillRuntime ?? '按入口自动选择')}，最长 ${request.timeoutSecs ?? 120} 秒）；不会改动 Skill 原目录，输出保留在工作区。</p>
+        ${request.skillInputs?.length ? `<p class="pet-chat-assistant__path">输入文件：${escapeHtml(request.skillInputs.join('、'))}</p>` : ''}
+        <p class="pet-chat-assistant__notice">脚本使用本次确认的资源快照，在当前桌宠的制作工作区运行（运行时：${escapeHtml(request.skillRuntime ?? '按入口自动选择')}，最长 ${request.timeoutSecs ?? 120} 秒），输出保留在工作区。</p>
+        <p class="pet-chat-assistant__notice">脚本以当前系统用户身份运行，可访问工作区之外的文件与网络；快照不提供文件系统沙箱。</p>
         <div class="pet-chat-assistant__actions">
           <button class="pet-ui-button pet-ui-button--primary" data-assistant-host-confirm-skill-run="${id}" data-assistant-focus="host-confirm-${id}" type="button"${pendingAction ? ' disabled' : ''}>确认执行</button>
           <button class="pet-ui-button pet-ui-button--ghost" data-assistant-host-decline="${id}" data-assistant-focus="host-decline-${id}" type="button"${pendingAction ? ' disabled' : ''}>取消</button>
@@ -814,6 +837,11 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-confirm-hatch-start]').forEach((button) => {
       listen(button, 'click', () => {
         void handleHostAction(button.dataset.assistantHostConfirmHatchStart!, (request) => appTools!.runHatchStart(request), () => '生成任务未能启动，请重试或检查参考图与生成服务。');
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-confirm-hatch-retry]').forEach((button) => {
+      listen(button, 'click', () => {
+        void handleHostAction(button.dataset.assistantHostConfirmHatchRetry!, (request) => appTools!.runHatchRetry(request), () => '制作任务未能继续，请检查任务状态与剩余额度。');
       });
     });
     root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-confirm-skill-run]').forEach((button) => {

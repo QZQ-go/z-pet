@@ -470,6 +470,7 @@ pub fn run() {
                 assistant::assistant_choose_resource,
                 assistant::assistant_resolve_app_tool,
                 assistant::assistant_skill_run_execute,
+                assistant::assistant_hatch_start_execute,
                 assistant::assistant_deliver_inbox_payload,
                 assistant::assistant_write_inbox_status,
                 window::greet,

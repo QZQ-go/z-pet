@@ -113,6 +113,52 @@ pub(super) fn provider_probe_from_file(path: &std::path::Path) -> (&'static str,
     }
 }
 
+pub(super) fn validate_image_provider(value: &Value) -> Result<Value, String> {
+    let object = value.as_object().ok_or("invalid-image-provider")?;
+    if object.len() != 4
+        || object.keys().any(|key| {
+            !["providerId", "endpoint", "credentialRef", "model"].contains(&key.as_str())
+        })
+    {
+        return Err("invalid-image-provider".to_owned());
+    }
+    if value["providerId"] != "grsai"
+        || value["model"] != "gpt-image-2.5-sunburst"
+        || !matches!(
+            value["endpoint"].as_str(),
+            Some("https://grsai.dakka.com.cn" | "https://grsaiapi.com")
+        )
+    {
+        return Err("unsupported-image-provider".to_owned());
+    }
+    let credential = value["credentialRef"]
+        .as_str()
+        .ok_or("invalid-image-provider")?;
+    if !crate::commands::hatch_tasks::generation_plan::valid_credential_ref(credential) {
+        return Err("invalid-image-provider".to_owned());
+    }
+    Ok(value.clone())
+}
+
+pub(super) fn check_with_provider(context: &LocalContext, provider: Option<&Value>) -> Value {
+    let mut result = check(context);
+    if let Some(provider) = provider {
+        if validate_image_provider(provider).is_err() {
+            return super::fail("invalid-arguments");
+        }
+        let (status, present) = match crate::commands::ai::credentials::ai_credential_ref_present(
+            provider["credentialRef"].as_str().unwrap(),
+        ) {
+            Ok(true) => ("configured", true),
+            Ok(false) => ("not-configured", false),
+            Err(_) => ("unknown", false),
+        };
+        result["phases"][5] =
+            json!({"phase":"image-provider","status":status,"credentialPresent":present});
+    }
+    result
+}
+
 /// Assembles readiness v4. It adds the pinned authoring component (slice C);
 /// v3 made `runtime-managed-python` ready from its delivered manifest, and v2
 /// made `image-input` route-aware (slice D).
@@ -256,5 +302,28 @@ pub(super) fn valid_phase(expected: &str, phase: &Value) -> bool {
                 && phase["credentialPresent"].is_boolean()
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod provider_route_tests {
+    use super::*;
+    #[test]
+    fn image_provider_probe_accepts_only_the_reviewed_public_route() {
+        let route = json!({"providerId":"grsai","endpoint":"https://grsai.dakka.com.cn","model":"gpt-image-2.5-sunburst","credentialRef":"ai-connection:images"});
+        assert_eq!(validate_image_provider(&route).unwrap(), route);
+        for (field, value) in [
+            ("endpoint", "https://attacker.invalid"),
+            ("endpoint", "http://127.0.0.1"),
+            ("model", "other-model"),
+            ("credentialRef", "hatch-provider:password"),
+        ] {
+            let mut invalid = route.clone();
+            invalid[field] = json!(value);
+            assert!(validate_image_provider(&invalid).is_err());
+        }
+        let mut extra = route;
+        extra["apiKey"] = json!("secret");
+        assert!(validate_image_provider(&extra).is_err());
     }
 }

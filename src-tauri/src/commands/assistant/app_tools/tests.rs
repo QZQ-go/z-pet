@@ -19,6 +19,7 @@ fn arguments(name: &str) -> Value {
         "pet_hatch_status" | "pet_hatch_cancel" | "pet_hatch_prepare_install" => {
             json!({"taskId": "hatch-abc123"})
         }
+        "pet_hatch_retry" => json!({"taskId": "hatch-abc123", "retryKind": "retry-slot", "slotId": "idle"}),
         "skill_run" => {
             json!({"skillId": "builtin/zpet-character-production", "revision": "a".repeat(64), "entrypoint": "scripts/build.mjs"})
         }
@@ -98,6 +99,14 @@ fn parses_every_application_tool_strictly() {
     assert!(ParsedAppTool::new("pet_hatch_status", &json!({"taskId": "task-1"})).is_err());
     assert!(ParsedAppTool::new("pet_hatch_status", &json!({})).is_err());
     assert!(ParsedAppTool::new("pet_hatch_start", &json!({"petName": "x"})).is_err());
+    for invalid in [
+        json!({"taskId": "hatch-abc123", "retryKind": "retry-slot"}),
+        json!({"taskId": "hatch-abc123", "retryKind": "repackage", "slotId": "idle"}),
+        json!({"taskId": "hatch-abc123", "retryKind": "retry-slot", "slotId": "../idle"}),
+        json!({"taskId": "hatch-abc123", "retryKind": "retry-slot", "slotId": "idle", "budget": 10}),
+    ] {
+        assert!(ParsedAppTool::new("pet_hatch_retry", &invalid).is_err());
+    }
     assert!(ParsedAppTool::new(
         "pet_hatch_start",
         &json!({"petName": "x", "referencePath": "relative.png"})
@@ -360,6 +369,9 @@ fn classifies_side_effects_and_host_execution() {
     assert!(is_semantic_side_effect("suite_activate"));
     assert!(is_semantic_side_effect("skills_set_external_discovery"));
     assert!(is_semantic_side_effect("pet_hatch_start"));
+    assert!(is_semantic_side_effect("pet_hatch_retry"));
+    assert_eq!(host_kind("pet_hatch_retry"), "confirm");
+    assert!(is_host_tool("pet_hatch_retry"));
     assert!(is_semantic_side_effect("authoring_attach_image"));
     assert!(!is_semantic_side_effect("suite_package_select"));
     assert!(!is_semantic_side_effect("suite_package_inspect"));
@@ -444,7 +456,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert!(loaded.get("directoryPath").is_none());
     assert!(valid_result("skills_load", &loaded));
     let capabilities = execute_local(&LocalExecution::Capabilities, &context);
-    assert_eq!(capabilities["toolVersion"], json!(9));
+    assert_eq!(capabilities["toolVersion"], json!(10));
     assert!(capabilities["capabilities"]
         .as_array()
         .unwrap()
@@ -613,7 +625,7 @@ fn authoring_check_reports_staged_readiness() {
     assert_eq!(parsed.name, "authoring_check");
     assert!(!is_host_tool("authoring_check"));
     assert!(!is_semantic_side_effect("authoring_check"));
-    let result = execute_local(&LocalExecution::AuthoringCheck, &context);
+    let result = execute_local(&LocalExecution::AuthoringCheck { image_provider: None }, &context);
     assert_eq!(result["ok"], json!(true));
     assert_eq!(result["readinessVersion"], json!(4));
     let phases = result["phases"].as_array().expect("phases");
@@ -662,7 +674,7 @@ fn authoring_check_distinguishes_skill_phase_states() {
         app_version: "0.1.0",
         authoring: authoring_probes(),
     };
-    let result = execute_local(&LocalExecution::AuthoringCheck, &unknown);
+    let result = execute_local(&LocalExecution::AuthoringCheck { image_provider: None }, &unknown);
     assert_eq!(result["phases"][0]["status"], json!("unknown"));
     assert_eq!(result["phases"][0]["fingerprint"], json!(null));
     assert!(valid_result("authoring_check", &result));
@@ -673,7 +685,7 @@ fn authoring_check_distinguishes_skill_phase_states() {
         skills_env: Some(authoring_skills_env(&temp, None)),
         ..unknown.clone()
     };
-    let result = execute_local(&LocalExecution::AuthoringCheck, &missing);
+    let result = execute_local(&LocalExecution::AuthoringCheck { image_provider: None }, &missing);
     assert_eq!(result["phases"][0]["status"], json!("missing"));
     assert_eq!(result["phases"][0]["fingerprint"], json!(null));
     assert!(valid_result("authoring_check", &result));
@@ -688,7 +700,7 @@ fn authoring_check_distinguishes_skill_phase_states() {
         )),
         ..unknown
     };
-    let result = execute_local(&LocalExecution::AuthoringCheck, &not_ready);
+    let result = execute_local(&LocalExecution::AuthoringCheck { image_provider: None }, &not_ready);
     assert_eq!(result["phases"][0]["status"], json!("not-ready"));
     assert_eq!(result["phases"][0]["fingerprint"], json!(null));
     assert!(valid_result("authoring_check", &result));
@@ -796,7 +808,7 @@ fn authoring_provider_probe_reports_presence_without_values() {
             ..authoring_probes()
         },
     };
-    let result = execute_local(&LocalExecution::AuthoringCheck, &context);
+    let result = execute_local(&LocalExecution::AuthoringCheck { image_provider: None }, &context);
     let serialized = result.to_string();
     assert!(!serialized.contains("super-secret"));
 }
@@ -1028,6 +1040,98 @@ fn skill_run_request(
 }
 
 #[tokio::test]
+async fn external_authoring_image_requires_scoped_read_and_rejects_changed_files() {
+    let mut fixture = TaskFixture::new("external-authoring-image", "复制授权透明图");
+    let outside = tempfile::tempdir().unwrap();
+    let source = outside
+        .path()
+        .canonicalize()
+        .unwrap()
+        .join("授权 透明图.png");
+    std::fs::write(&source, b"PNG authorized image").unwrap();
+    let state = fixture.state();
+    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    let mut guard = fixture.guard.take().unwrap();
+    let request = json!({"path": source});
+    let pending = tokio::spawn(async move {
+        let result = guard
+            .authorize_app_tool("authoring_attach_image", &request, &mut cancel)
+            .await;
+        (guard, result, cancel)
+    });
+    let approval = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            if let Some(approval) = state
+                .lock()
+                .unwrap()
+                .tasks
+                .last()
+                .and_then(|task| task.approval.clone())
+            {
+                break approval;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(approval.operation, "read");
+    assert_eq!(approval.path, approval.scope);
+    super::super::resolve(
+        &state,
+        "external-authoring-image",
+        &approval.id,
+        true,
+        "pet-chat",
+    )
+    .unwrap();
+    let (mut guard, prepared, mut cancel) = pending.await.unwrap();
+    let first = prepared.unwrap().execute_async(&mut cancel).await;
+    assert_eq!(first["ok"], true, "{first}");
+    assert!(first["attachmentId"]
+        .as_str()
+        .unwrap()
+        .starts_with("external-"));
+    assert!(valid_result("authoring_attach_image", &first));
+    let target = guard
+        .workspace
+        .join(first["artifactPath"].as_str().unwrap());
+    assert_eq!(std::fs::read(target).unwrap(), b"PNG authorized image");
+    let next = guard
+        .authorize_app_tool(
+            "authoring_attach_image",
+            &json!({"path": source}),
+            &mut cancel,
+        )
+        .await
+        .unwrap();
+    std::fs::write(&source, b"changed after authorization").unwrap();
+    assert_eq!(
+        next.execute_async(&mut cancel).await["code"],
+        "resource-changed"
+    );
+    let private = guard.state.lock().unwrap().directory.join("state.json");
+    let denied = guard
+        .authorize_app_tool(
+            "authoring_attach_image",
+            &json!({"path": private}),
+            &mut cancel,
+        )
+        .await;
+    assert!(denied.is_err());
+    let next = guard
+        .authorize_app_tool(
+            "authoring_attach_image",
+            &json!({"path": source}),
+            &mut cancel,
+        )
+        .await
+        .unwrap();
+    guard.finish("cancelled");
+    assert_eq!(next.execute_async(&mut cancel).await["code"], "cancelled");
+}
+
+#[tokio::test]
 async fn skill_run_executes_a_synthetic_skill_with_the_managed_node() {
     let Some(node) = checkout_node() else {
         return;
@@ -1063,8 +1167,176 @@ async fn skill_run_executes_a_synthetic_skill_with_the_managed_node() {
 }
 
 #[tokio::test]
-async fn skill_run_rejects_stale_revisions_and_missing_resources() {
+async fn skill_run_pins_script_bytes_before_confirmation_and_claims_each_card_once() {
+    let Some(node) = checkout_node() else {
+        return;
+    };
+    let (temp, env, revision) = skill_run_fixture(None);
+    let mut guard = super::super::begin_task_at(
+        &temp.path().join("app"),
+        "pet-pinned",
+        "pinned-card",
+        "pet-chat",
+        "构包",
+    )
+    .unwrap();
+    guard.skills_env = Some(env);
+    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    let operation = guard
+        .authorize_app_tool(
+            "skill_run",
+            &json!({
+                "skillId": "builtin/zpet-character-production", "revision": revision,
+                "entrypoint": "scripts/build.mjs", "resources": ["assets"],
+            }),
+            &mut cancel,
+        )
+        .await
+        .unwrap();
+    let request_id = guard
+        .state
+        .lock()
+        .unwrap()
+        .tasks
+        .iter()
+        .find(|task| task.id == "pinned-card")
+        .unwrap()
+        .host_request
+        .as_ref()
+        .unwrap()
+        .id
+        .clone();
+    // Editing the registry after the card appears cannot replace the code
+    // represented by that card, even when SKILL.md itself stays unchanged.
+    std::fs::write(
+        temp.path()
+            .join("builtin/zpet-character-production/scripts/build.mjs"),
+        "console.log('UNAPPROVED replacement');",
+    )
+    .unwrap();
+    let (snapshot, request) = {
+        let mut state = guard.state.lock().unwrap();
+        assert!(super::super::claim_skill_run(&mut state, "pinned-card", "wrong-card").is_err());
+        let pinned = super::super::claim_skill_run(&mut state, "pinned-card", &request_id).unwrap();
+        assert_eq!(
+            super::super::claim_skill_run(&mut state, "pinned-card", &request_id).unwrap_err(),
+            "host-request-not-pending"
+        );
+        pinned
+    };
+    let result =
+        skill_run::run_prepared_with_executable("node", &node, snapshot, &request, None, || true)
+            .await;
+    assert_eq!(result["exitCode"], 0, "{result}");
+    assert!(result["content"]
+        .as_str()
+        .unwrap()
+        .contains("生成完成：小 宠"));
+    assert!(!result["content"].as_str().unwrap().contains("UNAPPROVED"));
+    super::super::resolve_app_tool_for_test(
+        &guard.state,
+        "pinned-card",
+        &request_id,
+        result,
+        "pet-chat",
+    )
+    .unwrap();
+    assert_eq!(operation.execute_async(&mut cancel).await["ok"], true);
+}
+
+#[test]
+fn skill_run_rejects_edited_working_copies_and_added_imports_before_spawn() {
     let (_temp, env, revision) = skill_run_fixture(None);
+    for mutation in ["script", "resource", "added-module", "manifest"] {
+        let workspace = tempfile::tempdir().unwrap();
+        let request = skill_run_request(&revision, "scripts/build.mjs", &["assets"]);
+        let snapshot = skill_run::prepare_snapshot(&env, None, workspace.path(), &request).unwrap();
+        assert!(skill_run::verify_snapshot(&snapshot).is_ok());
+        let run = std::fs::read_dir(workspace.path().join("authoring"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let target = match mutation {
+            "script" => "scripts/build.mjs",
+            "resource" => "assets/资料 数据.json",
+            "added-module" => "scripts/helper.mjs",
+            _ => "run-manifest.json",
+        };
+        std::fs::write(run.join(target), "changed after confirmation").unwrap();
+        assert_eq!(
+            skill_run::verify_snapshot(&snapshot).unwrap_err(),
+            "snapshot-changed",
+            "{mutation}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn hatch_start_pins_reference_bytes_before_card_and_cancel_drops_pending_claim() {
+    for scenario in ["unchanged", "changed", "cancelled"] {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("角色 图.png");
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgba8(2, 2).write_to(&mut png, image::ImageFormat::Png).unwrap();
+        std::fs::write(&source, png.get_ref()).unwrap();
+        let action = json!({"format":"z-pet-action-plan","version":1,"groups":[{
+            "id":"idle","display":{"name":"静息"},"behavior":{"stateGroupId":"idle"},
+            "visual":{"slotRef":"idle","materials":[{"id":"idle-image","promptTitle":"静息","prompt":"保留参考图形象与透明背景","required":true}]}
+        }],"routes":[]});
+        let plan = json!({"format":"z-pet-generation-plan","version":1,"packageVersion":"1.0.0",
+            "provider":{"id":"grsai","model":"gpt-image-2.5-sunburst","endpoint":"https://grsai.dakka.com.cn","credentialRef":"ai-connection:fixture"},
+            "parameters":{"quality":"xhigh","dimensions":"2880x2880","background":"transparent","outputFormat":"png"},
+            "references":[{"role":"identity","sourcePath":source}],
+            "outputs":[{"groupId":"idle","materialId":"idle-image","prompt":"保留参考图形象与透明背景"}],
+            "budget":{"maxRequests":1,"maxAttemptsPerOutput":1}});
+        let mut guard = super::super::begin_task_at(&root.path().join("app"), "author", "generation-card", "pet-chat", "制作角色").unwrap();
+        let (send, mut cancel) = tokio::sync::watch::channel(false);
+        let operation = guard.authorize_app_tool("pet_hatch_start", &json!({"petName":"角色", "referencePath":source, "actionPlan":action, "generationPlan":plan}), &mut cancel).await.unwrap();
+        let request_id = guard.state.lock().unwrap().tasks.iter().find(|task| task.id == "generation-card")
+            .unwrap().host_request.as_ref().unwrap().id.clone();
+        let task_root = root.path().join("hatch-tasks");
+        assert!(!task_root.exists());
+        if scenario == "cancelled" {
+            guard.finish("cancelled");
+            assert!(super::super::claim_hatch_start(&mut guard.state.lock().unwrap(), "generation-card", &request_id).is_err());
+            send.send(true).unwrap();
+            assert_eq!(operation.execute_async(&mut cancel).await["code"], "cancelled");
+            assert!(!task_root.exists());
+            continue;
+        }
+        if scenario == "changed" { std::fs::write(&source, b"replacement after card").unwrap(); }
+        let prepared = {
+            let mut state = guard.state.lock().unwrap();
+            assert!(super::super::claim_hatch_start(&mut state, "generation-card", "wrong-card").is_err());
+            let prepared = super::super::claim_hatch_start(&mut state, "generation-card", &request_id).unwrap();
+            assert!(super::super::claim_hatch_start(&mut state, "generation-card", &request_id).is_err());
+            prepared
+        };
+        let result = match prepared.create_verified(&task_root) {
+            Ok(created) => {
+                assert_eq!(scenario, "unchanged");
+                let stored: Value = serde_json::from_slice(&std::fs::read(task_root.join(created["taskId"].as_str().unwrap()).join("run/zpet_request.json")).unwrap()).unwrap();
+                assert_eq!(stored["generationPlan"]["references"][0]["sha256"], super::super::files::hash(png.get_ref()));
+                json!({"ok":true,"code":"ok","taskId":created["taskId"],"status":created["status"],"phase":created["phase"],"petName":created["petName"]})
+            }
+            Err(code) => {
+                assert_eq!(scenario, "changed");
+                assert_eq!(code, "resource-changed");
+                assert!(!task_root.exists());
+                fail(&code)
+            }
+        };
+        super::super::resolve_app_tool_for_test(&guard.state, "generation-card", &request_id, result, "pet-chat").unwrap();
+        assert_eq!(operation.execute_async(&mut cancel).await["ok"], scenario == "unchanged");
+        assert!(guard.state.lock().unwrap().active["generation-card"].pending_hatch_start.is_none());
+    }
+}
+
+#[tokio::test]
+async fn skill_run_rejects_stale_revisions_and_missing_resources() {
+    let (temp, env, revision) = skill_run_fixture(None);
     let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
     let stale = skill_run::SkillRunRequest {
         revision: "b".repeat(64),
@@ -1081,6 +1353,19 @@ async fn skill_run_rejects_stale_revisions_and_missing_resources() {
 
     let request = skill_run_request(&revision, "scripts/build.mjs", &["../SKILL.md"]);
     assert!(skill_run::prepare_snapshot(&env, None, workspace.path(), &request).is_err());
+
+    let request = skill_run_request(&revision, "scripts/build.mjs", &[]);
+    let snapshot = skill_run::prepare_snapshot(&env, None, workspace.path(), &request).unwrap();
+    std::fs::write(
+        temp.path()
+            .join("builtin/zpet-character-production/SKILL.md"),
+        "---\nname: zpet-character-production\ndescription: New revision.\n---\nChanged",
+    )
+    .unwrap();
+    assert_eq!(
+        skill_run::run_prepared(&env, None, snapshot, &request, || true).await["code"],
+        "skill-changed"
+    );
 }
 
 #[cfg(unix)]
@@ -1099,6 +1384,36 @@ async fn skill_run_rejects_symlinked_resources() {
     assert_eq!(
         skill_run::prepare_snapshot(&env, None, workspace.path(), &request).unwrap_err(),
         "resource-out-of-scope"
+    );
+    // A regular leaf under a symlinked ancestor must not bypass the check.
+    let entrypoint = skill_dir.join("scripts/build.mjs");
+    std::fs::remove_file(&entrypoint).unwrap();
+    std::fs::remove_dir(skill_dir.join("scripts")).unwrap();
+    std::fs::create_dir(temp.path().join("outside-scripts")).unwrap();
+    std::fs::write(
+        temp.path().join("outside-scripts/build.mjs"),
+        "console.log('outside');",
+    )
+    .unwrap();
+    symlink(
+        temp.path().join("outside-scripts"),
+        skill_dir.join("scripts"),
+    )
+    .unwrap();
+    let request = skill_run_request(&revision, "scripts/build.mjs", &[]);
+    assert_eq!(
+        skill_run::prepare_snapshot(&env, None, workspace.path(), &request).unwrap_err(),
+        "resource-out-of-scope"
+    );
+    std::fs::remove_dir_all(workspace.path().join("authoring")).unwrap();
+    symlink(
+        temp.path().join("outside-scripts"),
+        workspace.path().join("authoring"),
+    )
+    .unwrap();
+    assert_eq!(
+        skill_run::prepare_snapshot(&env, None, workspace.path(), &request).unwrap_err(),
+        "workspace-unavailable"
     );
 }
 
@@ -1175,6 +1490,14 @@ async fn skill_run_executes_global_sources_only_after_discovery_is_enabled() {
     assert!(result["content"]
         .as_str()
         .is_some_and(|content| content.contains("生成完成：小 宠")));
+
+    let snapshot = skill_run::prepare_snapshot(&env, None, workspace.path(), &request).unwrap();
+    state.policy.external_discovery = false;
+    state.save(&env.root).unwrap();
+    assert_eq!(
+        skill_run::run_prepared(&env, None, snapshot, &request, || true).await["code"],
+        "skill-not-found"
+    );
 }
 
 /// ZP-2026-0158 B acceptance matrix: a copy-imported skill keeps running from
@@ -1575,6 +1898,40 @@ async fn managed_authoring_skill_snapshots_image_and_builds_canonical_v3_package
     assert!(receipt["routeCount"].is_number());
     assert!(run_path.join("package.zpet").is_file());
     assert!(run_path.join("package.report.json").is_file());
+    assert_eq!(receipt["projectPath"], json!("project"));
+    let export = run_path.join(receipt["exportPath"].as_str().expect("versioned export"));
+    assert_eq!(
+        export.file_name().unwrap().to_string_lossy(),
+        "集成测试宠物-v1.0.0.zpet"
+    );
+    assert_eq!(
+        std::fs::read(export).unwrap(),
+        std::fs::read(run_path.join("package.zpet")).unwrap()
+    );
+    for path in [
+        "README.md",
+        "planning/README.md",
+        "records/制作记录.md",
+        "assets/source/idle.png",
+        "picture/idle.png",
+        "authoring.json",
+    ] {
+        assert!(run_path.join("project").join(path).is_file(), "{path}");
+    }
+    let current: Value =
+        serde_json::from_slice(&std::fs::read(run_path.join("project/authoring.json")).unwrap())
+            .unwrap();
+    assert_eq!(current["images"]["idle"], json!("picture/idle.png"));
+    let historical = std::fs::read(run_path.join("project/assets/source/idle.png")).unwrap();
+    std::fs::write(
+        run_path.join("project/picture/idle.png"),
+        b"edited current picture",
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read(run_path.join("project/assets/source/idle.png")).unwrap(),
+        historical
+    );
     assert!(run_path.join("run-manifest.json").is_file());
     assert!(!run_path.join(".zpet-authoring-config.json").exists());
     assert!(ParsedAppTool::new(
@@ -1583,6 +1940,89 @@ async fn managed_authoring_skill_snapshots_image_and_builds_canonical_v3_package
     )
     .is_ok());
     assert!(valid_result("skill_run", &result));
+}
+
+#[tokio::test]
+async fn managed_authoring_skill_exports_explicit_assets_and_rejects_external_asset_paths() {
+    use base64::Engine;
+
+    let Some(python) = checkout_python() else {
+        return;
+    };
+    let Some(node) = checkout_node() else {
+        return;
+    };
+    let components = crate::commands::authoring_component::root().expect("authoring components");
+    assert_eq!(crate::commands::authoring_component::fact().status, "ready");
+    let authoring = skill_run::AuthoringRuntime {
+        root: components,
+        canonical_validator: crate::commands::authoring_component::canonical_validator()
+            .expect("canonical validator"),
+        node,
+    };
+    let assembler = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../.agents/skills/zpet-character-production/scripts/assemble.py"
+    ));
+    let (temp, env, revision) = skill_run_fixture(Some(assembler));
+    let skill_root = temp.path().join("builtin/zpet-character-production");
+    std::fs::remove_file(skill_root.join("scripts/build.mjs")).unwrap();
+    std::fs::write(skill_root.join("scripts/assemble.py"), assembler).unwrap();
+    let workspace = tempfile::tempdir().unwrap();
+    let inputs = workspace.path().join("authoring/inputs");
+    std::fs::create_dir_all(&inputs).unwrap();
+    let png = base64::engine::general_purpose::STANDARD
+        .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/v6cAAAAASUVORK5CYII=")
+        .unwrap();
+    std::fs::write(inputs.join("idle.png"), &png).unwrap();
+    let external = temp.path().join("outside.png");
+    std::fs::write(&external, &png).unwrap();
+    let config = json!({
+        "format": "zpet-authoring-config", "version": 1,
+        "metadata": {"name": "显式素材测试", "version": "1.2.3"},
+        "assets": {"idle-source": "inputs/idle.png"},
+        "actionGroups": [{
+            "id": "idle", "display": {"name": "待机"},
+            "behavior": {"stateGroupId": "idle"},
+            "visual": {"slotRef": "idle", "materials": [{"id": "idle", "assetId": "idle-source"}]}
+        }]
+    });
+    let mut request = skill_run_request(&revision, "scripts/assemble.py", &[]);
+    request.runtime = Some("python".to_owned());
+    request.inputs = vec!["authoring/inputs/idle.png".to_owned()];
+    for asset_path in [
+        "inputs/idle.png".to_owned(),
+        external.to_string_lossy().into_owned(),
+        "inputs/../outside.png".to_owned(),
+        "../inputs/idle.png".to_owned(),
+    ] {
+        let mut config = config.clone();
+        config["assets"]["idle-source"] = json!(asset_path);
+        request.args = vec!["--config-chunk".to_owned(), config.to_string()];
+        let result = skill_run::run_with_executable_and_authoring(
+            "python", &python, &env, None, workspace.path(), &request, Some(&authoring), || true,
+        ).await;
+        assert_eq!(result["ok"], json!(true), "{result}");
+        let run = workspace.path().join(result["runDirectory"].as_str().unwrap());
+        let receipt: Value = serde_json::from_str(result["content"].as_str().unwrap().trim()).unwrap();
+        if asset_path == "inputs/idle.png" {
+            assert_eq!(result["exitCode"], json!(0), "{result}");
+            assert_eq!(receipt["canonicalValidation"], json!("passed"));
+            let current: Value = serde_json::from_slice(
+                &std::fs::read(run.join("project/authoring.json")).unwrap(),
+            ).unwrap();
+            assert_eq!(current["assets"]["idle-source"], json!("picture/idle.png"));
+            assert_eq!(std::fs::read(run.join("project/assets/source/idle.png")).unwrap(), png);
+            assert!(run.join("project/exports/显式素材测试-v1.2.3.zpet").is_file());
+        } else {
+            assert_eq!(result["exitCode"], json!(1), "{result}");
+            assert_eq!(receipt["code"], json!("image-path-out-of-scope"), "{receipt}");
+            assert!(!run.join("package.zpet").exists());
+            assert!(!run.join("project").exists());
+            assert!(!run.join(".zpet-authoring-config.json").exists());
+        }
+    }
+    assert_eq!(std::fs::read(external).unwrap(), png);
 }
 
 #[tokio::test]
@@ -1996,7 +2436,7 @@ fn successful_audit_result(tool: &str) -> Value {
             json!({"skillId": "builtin/zpet-guide", "path": "references/app-operations.md", "fingerprint": "a".repeat(64), "hash": "b".repeat(64), "content": "private-content-marker-界", "totalLines": 8, "nextOffset": 2, "truncated": true})
         }
         "skills_set_external_discovery" => json!({"externalDiscovery": true}),
-        "pet_hatch_start" => {
+        "pet_hatch_start" | "pet_hatch_retry" => {
             json!({"taskId": "hatch-abc123", "status": "queued", "phase": "prepare", "petName": "小宠"})
         }
         "pet_hatch_status" | "pet_hatch_cancel" => {
@@ -2053,6 +2493,7 @@ fn every_app_tool_persists_only_whitelisted_bounded_summary_facts() {
         json!({"target": "小宠", "status": "queued"}),
         json!({"target": "小宠", "status": "running"}),
         json!({"target": "小宠", "status": "cancelled"}),
+        json!({"target": "小宠", "status": "queued"}),
         json!({"target": "hatch-abc123", "sourceKind": "zpet"}),
         json!({"itemCount": 6}),
         json!({"target": "builtin/zpet-character-production", "itemCount": 2, "truncated": false, "status": "0"}),

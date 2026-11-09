@@ -52,7 +52,7 @@ prepare run
 - `ops/zpet-canonical-validate-core.mjs` + `ops/zpet-canonical-validate.mjs`：把 canonical parser（`parsePetSuitePackageArchive` / `createPetSuitePackageBundleFromEntries`）与 `diagnosePetSuitePackageManifest` 包装为版本化 JSON 结果（`contracts/zpet-canonical-validation.v1.json`：`ok` 为唯一判定，`issue` 为被拒原因分类，附低敏投影）。
 - `npm run build:authoring`：esbuild 产出自包含 `dist-authoring/zpet-canonical-validate.mjs`，校验并镜像上述四个 Python 源文件，生成含 canonical adapter 与 `zpet-v2-assembler` 的 SHA-256 组件清单，再同步至 `src-tauri/resources/authoring/components/`。`npm run build` 会执行此步骤，Tauri 将资源根映射为 `authoring/`；运行时无需 checkout、esbuild 或 npm install。native readiness 会核对组件版本和每个锁定文件，`skill_run` 只在 Python、Node 与作者组件均就绪时注入这些绝对资源路径。
 
-内置制作 Skill 的 `scripts/assemble.py` 是受管 Python 适配层：只接受本次脚本快照 `inputs/` 中的 PNG/WebP，限制配置与图片预算，固定写入 `package.zpet`，强制调用随包 canonical Node validator 并只在其 `passed` 后报告成功。成功后由 Agent 通过 `suite_package_select` 把该包交回既有 inbox / install job；适配层输出和报告不包含宿主绝对路径。详见 [ZP-2026-0158](../../tasks/doing/ZP-2026-0158-skill-execution-and-pet-authoring.md)。
+内置制作 Skill 的 `scripts/assemble.py` 是受管 Python 适配层：只接受本次脚本快照 `inputs/` 中的 PNG/WebP，限制配置与图片预算，固定写入 `package.zpet`，强制调用随包 canonical Node validator 并只在其 `passed` 后报告成功。成功后由 Agent 通过 `suite_package_select` 把该包交回既有 inbox / install job；适配层输出和报告不包含宿主绝对路径。详见 [ZP-2026-0158](../../tasks/verifying/ZP-2026-0158-skill-execution-and-pet-authoring.md)。
 
 主仓库中的对应消费边界仍然是：
 
@@ -112,6 +112,20 @@ Run folder 不保存 API key、token、账号密码、作者本机绝对路径�
 
 Generate 阶段只把低敏状态写回 `jobs.json`：job status、attempts、provider job / asset opaque id、raw 输出相对路径和最小 repair 建议。它不把账号密码、API token、prompt 原文、provider raw payload、参考图本机原路径或 run folder 绝对路径写入 jobs manifest。CLI 凭据来自命令参数或 `ZPET_API_EMAIL` / `ZPET_API_PASSWORD` 环境变量；HTTP provider 需要显式 `--allow-insecure-http` opt-in。
 
+## Native generation plan (ZP-2026-0158)
+
+`generationPlan` is an optional native create input with `format: z-pet-generation-plan`, version 1. Existing runs without it retain the legacy CLI semantics; the host does not synthesize a new plan for an old run. Plan v1 pins a public provider ID, HTTPS endpoint, native credential reference, model, package version, explicit quality / pixel dimensions / transparent background / PNG format, the exact prompt for every action-plan material, ordered role-tagged references, and total/per-output request caps. The first route supports Grsai `gpt-image-2.5-sunburst`; other models fail explicitly rather than silently changing parameters. The API contract was rechecked on 2026-11-09 against the [official generate specification](https://qmy27nhsd9.apifox.cn/452409160e0.md) and [result query specification](https://qmy27nhsd9.apifox.cn/452409577e0.md).
+
+For a chat generation-plan start, native code pins reference descriptors and SHA-256 before displaying the confirmation card. The one-use `assistant_hatch_start_execute` command accepts only the current suite/task/request identity; it rechecks source identity and hash, stages verified bytes, checks the resulting run hashes, then starts the managed pipeline. Changes or link replacement reject the approval; cancel, decline and restart discard pending references. The command is restricted to `pet-chat` by the shared IPC policy and native ownership checks. Legacy starts retain their existing contract.
+
+Native staging copies at most four bounded PNG/JPEG/WebP references into the managed run and persists their order, role, hash and size. Original source paths and secret credential values are not in the run plan or public status snapshot. The host fingerprints the plan and rechecks plan/material prompt/reference bytes at status and execution boundaries. These hashes detect drift; they are not an OS sandbox or publisher signature. The API receives the ordered image array and the exact reviewed output prompt; it has no independent role parameter, so reference roles must also be expressed in that prompt.
+
+Plan-aware runs use `hatch_tasks/grsai.rs` rather than the legacy PATH CLI. Native code reads the referenced credential, persists submission intent and attempt count before the single generation POST, and persists the opaque provider job ID before polling. A restart polls that ID; uncertain submissions without an ID are never automatically resubmitted. Cancellation stops local waiting and does not promise to cancel already consumed provider quota. Poll/download failures retain the job ID for recovery. No provider raw errors, signed download URLs or secret values enter public status.
+
+The transparent-PNG route validates the decoded alpha, normalizes near-transparent pixels and exports at most 2K WebP runtime assets while preserving the original raw image and recording actual decoded dimensions. Opaque or fully transparent output requires review; this route does not silently run a background-removal model. Each completed material is persisted before processing the next one. After interruption between image write and manifest update, only identical existing bytes may be reused. Native QA and the pinned managed Python/Node canonical assembler close packaging without a checkout, external Hatch CLI or model stack.
+
+Target retry archives only that target's raw/transparent/final files under private `history/`; unrelated completed materials stay active. Old packages are archived and not returned as the repaired result, and stale cancel/pipeline markers are cleared before continuation. Plan-aware attempts retain their spent budget, and retry cannot enlarge it. Reprocessing or repackaging completed materials does not submit generation requests; starting a completed, reviewable package returns its existing snapshot. Public task snapshots continue to expose only low-sensitive progress, failure and package availability; full plans remain private native authoring data.
+
 ## Background Removal
 
 `zpet-hatch bgremove --run-dir /path/to/run --resume` 读取 `jobs.json` 的 raw / transparent / final 相对路径，默认使用 `isnet-anime` 模型把 raw 图导出为 2K WebP transparent / final assets。
@@ -122,7 +136,7 @@ Bgremove 阶段会写回低敏 job 状态：`bgremove_attempts`、`transparent_e
 
 ## Generation Profile and Action Plan
 
-Tauri Hatch accepts one reference image and an optional bounded `z-pet-action-plan` version 1 object. Without a plan, the native host writes the built-in `neutral-minimal` plan containing one idle group. An explicit `actionPlan` uses run profile id `role-action-plan`; the legacy 18-slot human preset remains available only through the external CLI's explicit `--profile xiaoz-human` selection.
+The legacy Tauri Hatch route accepts one reference image and an optional bounded `z-pet-action-plan` version 1 object; native `generationPlan` references follow the ordered contract above. Without an action plan, the native host writes the built-in `neutral-minimal` plan containing one idle group. An explicit `actionPlan` uses run profile id `role-action-plan`; the legacy 18-slot human preset remains available only through the external CLI's explicit `--profile xiaoz-human` selection.
 
 The shared host DTO is bounded to a 48 KiB JSON object, 1-64 groups, 0-32 explicit routes, and at most 128 materials total (1-16 per group). It requires exactly one idle group with at least one required material. Group and material IDs are stable opaque identifiers. Each material supplies its own prompt, optional prompt title, and required flag. The plan carries group display name/description, behavior family, compatible visual slot, motion template, duration and return target. Unknown fields, duplicate identifiers, invalid family/slot pairs, unresolved route targets, and interaction profile references outside the plan are rejected before a run folder is created. TS, Pi worker, Rust host and the external Python tool use the same versioned structure; host input limits apply before the wider CLI parser.
 
@@ -311,6 +325,7 @@ select or deliver package
 - `npm run skills:check`：只读检查同源内容、引用、大小与来源回执；`docs:check` 同样执行。
 - 显式追加 `--personal-dir <skill目录>` 或 `--tool-dir <工具仓库>` 可同步/检查外部分发；个人 `references/personal-environment.md`、UI 元数据和未管理文件保留，私人位置不写入公共来源。
 - `production-sync.json` 保存版本、源相对路径和内容 hash。派生文件不手改；改源后重新同步。JSON route 是元数据主源，`route.md` 是供应用有界 reader 使用的生成视图。首次接入已有目录前先审阅并保存原文件，再明确采用公共版本；有回执后，新增管理路径若与未管理同名文件内容冲突会拒绝整批写入，未知文件不会被静默接管。
+- 同步范围包含官方 `scripts/`（`.mjs/.js/.py`）与可选 `assets/`：资源限 UTF-8 JSON/text/Markdown 和 PNG/WebP/JPEG，图片每文件最多 8 MiB，其他文件沿用 256 KiB 预算，资产总计最多 64 MiB。图片先核对格式头，文本资产检查私人绝对路径与 JSON 合法性；源及目标链接拒绝。app/personal 分发逐文件记录 hash、检查 drift 与未知同名冲突，外部 tool 目标仍只接收画风资料，不复制脚本、资产或私人环境。
 
 本地 Agent 读本地工具适配；应用 Agent 用 typed tools 和 `skills_read_reference`。单参考、多参考、可选模型、v1/v2 构包校验与 persona/lore 输入能力分别说明，不能以共用正文推导宿主能力相同。`--style` 记录不等于 prompt 母版已执行，现有 App Hatch 也不承诺执行每条归档画风。
 

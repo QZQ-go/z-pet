@@ -1595,7 +1595,7 @@ mod cleanup_package {
     }
 
     #[test]
-    fn hatch_task_retry_repackage_only_clears_package_preview() {
+    fn hatch_task_retry_repackage_preserves_history_without_returning_stale_package() {
         let root = create_test_root();
         let run_dir = root.join("run");
         let package_output = root.join("pet.zpet");
@@ -1626,12 +1626,19 @@ mod cleanup_package {
         )
         .expect("retry should return snapshot");
 
-        assert_eq!(snapshot["status"], "needs-review");
-        assert_eq!(snapshot["artifact"]["available"], true);
+        assert_eq!(snapshot["status"], "running");
+        assert_eq!(snapshot["phase"], "package");
+        assert_eq!(snapshot["artifact"]["available"], false);
         assert_eq!(snapshot["artifact"]["hasPreview"], false);
         assert!(run_dir.join("qa/run-summary.json").exists());
         assert!(!run_dir.join(PACKAGE_PREVIEW_RUN_PATH).exists());
-        assert!(package_output.exists());
+        assert!(!package_output.exists());
+        let histories: Vec<_> = fs::read_dir(run_dir.join("history")).unwrap().collect();
+        assert_eq!(histories.len(), 1);
+        assert_eq!(
+            fs::read(histories[0].as_ref().unwrap().path().join("package.zpet")).unwrap(),
+            b"package"
+        );
 
         let _ = fs::remove_dir_all(root);
     }

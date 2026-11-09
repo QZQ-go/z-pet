@@ -575,16 +575,45 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		 * Reuses the existing hatch task facade commands; the model only ever
 		 * sees the opaque taskId and the low-sensitive snapshot projection.
 		 */
+		async runHatchRetry(request: AssistantHostRequest): Promise<void> {
+			if (handled.has(request.id) || running.has(request.id)) return;
+			running.add(request.id);
+			const taskId = request.hatchTaskId;
+			const retryKind = request.hatchRetryKind;
+			if (!taskId || !retryKind || (retryKind === 'retry-slot') !== Boolean(request.hatchSlotId)) {
+				await failTool(request, 'invalid-arguments'); return;
+			}
+			try {
+				await invoke('hatch_task_retry', { taskId, retryKind, ...(request.hatchSlotId ? { slotId: request.hatchSlotId } : {}) });
+				const started = await invoke<Record<string, unknown>>('hatch_task_start_pipeline', { taskId });
+				await resolveTool(request, { ok: true, code: 'ok', taskId,
+					status: typeof started.status === 'string' ? started.status : 'unknown',
+					phase: typeof started.phase === 'string' ? started.phase : 'unknown',
+					petName: typeof started.petName === 'string' ? started.petName : '桌宠',
+				});
+			} catch (error) { await failTool(request, typeof error === 'string' ? error : 'hatch-command-failed'); }
+		},
 		async runHatchStart(request: AssistantHostRequest): Promise<void> {
 			if (handled.has(request.id)) return;
 			running.add(request.id);
+			if (request.generationPlan) {
+				const suiteId = options.getSuiteId();
+				if (!suiteId) { await failTool(request, 'host-unavailable'); return; }
+				try {
+					await invoke('assistant_hatch_start_execute', { suiteId, taskId: request.taskId, requestId: request.id });
+					handled.add(request.id);
+				} catch (error) {
+					await failTool(request, typeof error === 'string' ? error : 'hatch-command-failed');
+				}
+				return;
+			}
 			const petName = request.petName;
 			const referencePath = request.referencePath;
-			if (!petName || !referencePath) {
+			if (!petName || (!referencePath && !request.generationPlan)) {
 				await failTool(request, 'invalid-arguments');
 				return;
 			}
-			const displayName = referencePath.split(/[\\/]/).pop() ?? 'reference';
+			const displayName = referencePath?.split(/[\\/]/).pop() ?? 'reference';
 			try {
 				const createRequest = {
 					profileId: 'neutral-minimal',
@@ -593,11 +622,8 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 					...(request.style ? { style: request.style } : {}),
 					...(request.interactionProfile ? { interactionProfile: request.interactionProfile } : {}),
 					...(request.actionPlan ? { actionPlan: request.actionPlan } : {}),
-					reference: {
-						kind: 'image' as const,
-						sourcePath: referencePath,
-						displayName,
-					},
+					...(request.generationPlan ? { generationPlan: request.generationPlan } : {}),
+					...(referencePath ? { reference: { kind: 'image' as const, sourcePath: referencePath, displayName } } : {}),
 				};
 				const created = await invoke<Record<string, unknown>>('hatch_task_create', { request: createRequest });
 				const taskId = typeof created.taskId === 'string' ? created.taskId : undefined;

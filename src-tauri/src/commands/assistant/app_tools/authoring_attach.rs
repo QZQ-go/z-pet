@@ -21,7 +21,7 @@ const MEDIA_TYPES: &[(&str, &str)] = &[
 
 /// Parsed request identity. Both fields are validated by the tool argument
 /// parser; matching them against each other is done here.
-pub(super) struct AttachRequest {
+pub(crate) struct AttachRequest {
     pub attachment_id: String,
     pub storage_ref: String,
 }
@@ -67,6 +67,100 @@ fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", sha2::Sha256::digest(bytes))
 }
 
+/// Caller must hold a scoped native read authorization and descriptor-pinned
+/// bytes. No source absolute path is included in the public artifact receipt.
+pub(crate) fn attach_external_bytes(workspace: &Path, source: &Path, bytes: &[u8]) -> Value {
+    let Some(extension) = source
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(str::to_ascii_lowercase)
+    else {
+        return fail("unsupported-media-type");
+    };
+    let Some(media_type) = media_type_for(&extension) else {
+        return fail("unsupported-media-type");
+    };
+    if bytes.is_empty() || bytes.len() as u64 > MAX_ATTACHMENT_BYTES {
+        return fail("attachment-too-large");
+    }
+    let hash = sha256_hex(bytes);
+    let id = format!("external-{}", &hash[..32]);
+    let request = AttachRequest {
+        attachment_id: id,
+        storage_ref: String::new(),
+    };
+    write_artifact(workspace, &request, &extension, media_type, bytes, &hash)
+}
+
+fn write_artifact(
+    workspace: &Path,
+    request: &AttachRequest,
+    extension: &str,
+    media_type: &str,
+    bytes: &[u8],
+    sha256: &str,
+) -> Value {
+    use std::io::Write;
+    let file_name = format!("{}.{extension}", request.attachment_id);
+    let inputs = workspace.join(INPUTS_DIRECTORY);
+    if std::fs::create_dir_all(&inputs).is_err() {
+        return fail("artifact-write-failed");
+    }
+    let Ok(workspace_root) = std::fs::canonicalize(workspace) else {
+        return fail("artifact-write-failed");
+    };
+    let Ok(inputs_root) = std::fs::canonicalize(&inputs) else {
+        return fail("artifact-write-failed");
+    };
+    if inputs_root != workspace_root.join(INPUTS_DIRECTORY) {
+        return fail("artifact-write-failed");
+    }
+    let inputs = inputs_root;
+    let target = inputs.join(&file_name);
+    if let Ok(metadata) = std::fs::symlink_metadata(&target) {
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            return fail("artifact-conflict");
+        }
+        return match super::super::files::read_expected_bytes(
+            &target,
+            None,
+            MAX_ATTACHMENT_BYTES as usize,
+        ) {
+            Ok((existing, _)) if sha256_hex(&existing) == sha256 => {
+                attached(request, media_type, &file_name, bytes.len(), sha256)
+            }
+            _ => fail("artifact-conflict"),
+        };
+    }
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let temp = inputs.join(format!(
+        ".{}-{}-{}.tmp",
+        request.attachment_id,
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    let outcome = (|| -> std::io::Result<()> {
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        // Publish complete bytes without replacing a concurrently-created
+        // artifact. Hard links are local to the same managed directory.
+        std::fs::hard_link(&temp, &target)
+    })();
+    let _ = std::fs::remove_file(temp);
+    if let Err(error) = outcome {
+        return fail(if error.kind() == std::io::ErrorKind::AlreadyExists {
+            "artifact-conflict"
+        } else {
+            "artifact-write-failed"
+        });
+    }
+    attached(request, media_type, &file_name, bytes.len(), sha256)
+}
+
 /// Copies one authorized chat attachment into `<workspace>/authoring/inputs/`.
 /// Idempotent for identical content; a different file under the same name is
 /// reported as `artifact-conflict` instead of being overwritten.
@@ -101,25 +195,7 @@ pub(super) fn attach(
         _ => return fail("attachment-too-large"),
     };
     let sha256 = sha256_hex(&bytes);
-    let file_name = format!("{}.{extension}", request.attachment_id);
-    let inputs = workspace.join(INPUTS_DIRECTORY);
-    if std::fs::create_dir_all(&inputs).is_err() {
-        return fail("artifact-write-failed");
-    }
-    let target = inputs.join(&file_name);
-    if let Ok(existing) = std::fs::read(&target) {
-        if sha256_hex(&existing) == sha256 {
-            return attached(request, media_type, &file_name, bytes.len(), &sha256);
-        }
-        return fail("artifact-conflict");
-    }
-    // Atomic replace: write a bounded temp file beside the target, then rename.
-    let temp = inputs.join(format!(".{}.tmp", request.attachment_id));
-    if std::fs::write(&temp, &bytes).is_err() || std::fs::rename(&temp, &target).is_err() {
-        let _ = std::fs::remove_file(&temp);
-        return fail("artifact-write-failed");
-    }
-    attached(request, media_type, &file_name, bytes.len(), &sha256)
+    write_artifact(workspace, request, &extension, media_type, &bytes, &sha256)
 }
 
 fn attached(

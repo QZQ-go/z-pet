@@ -17,6 +17,15 @@ use super::{
 
 static HATCH_TASK_PIPELINES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
+pub(super) fn is_pipeline_active(task_id: &str) -> bool {
+    HATCH_TASK_PIPELINES.get().is_some_and(|registry| {
+        registry
+            .lock()
+            .map(|tasks| tasks.contains(task_id))
+            .unwrap_or(true)
+    })
+}
+
 pub(super) fn has_active_pipelines() -> bool {
     HATCH_TASK_PIPELINES
         .get()
@@ -48,6 +57,7 @@ pub(super) fn execute_hatch_task_from_resolved_task_dir(
         return Err("Hatch task run directory escaped the task directory".to_string());
     }
     let request = super::read_required_run_json(&run_dir, "zpet_request.json")?;
+    super::generation_plan::validate_run(&run_dir, &request)?;
     super::action_plan::validate_run_action_plan(&request)
         .map_err(|_| "Hatch task action plan is invalid".to_string())?;
     if let Some(profile) = request.get("pet").and_then(|pet| pet.get("interaction")) {
@@ -126,7 +136,10 @@ pub(super) fn start_hatch_task_pipeline_from_resolved_task_dir(
         return Err("Hatch task run directory escaped the task directory".to_string());
     }
 
-    load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)?;
+    let initial = super::get_hatch_task_status_from_resolved_task_dir(&task_dir)?;
+    if initial["status"] == "needs-review" && initial["artifact"]["available"] == true {
+        return Ok(initial);
+    }
     {
         let registry = HATCH_TASK_PIPELINES.get_or_init(|| Mutex::new(HashSet::new()));
         let mut pipelines = registry
