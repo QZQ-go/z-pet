@@ -136,12 +136,21 @@ async fn capture_own_view(
                     if data.is_empty() || data.len() > 32 * 1024 * 1024 {
                         return Err("e2e-own-view-invalid-png".to_owned());
                     }
+                    let png = data.to_vec();
+                    let decoded =
+                        image::load_from_memory_with_format(&png, image::ImageFormat::Png)
+                            .map_err(|_| "e2e-own-view-invalid-png".to_owned())?;
+                    if !decoded.to_rgba8().pixels().any(|pixel| pixel[3] > 8) {
+                        // WebKit may return an empty compositing frame just
+                        // after presenting/resizing. Do not publish it as proof.
+                        return Err("e2e-own-view-empty-snapshot".to_owned());
+                    }
                     let mut file = std::fs::OpenOptions::new()
                         .write(true)
                         .create_new(true)
                         .open(directory.join(filename))
                         .map_err(|_| "e2e-own-view-write-failed".to_owned())?;
-                    file.write_all(&data.to_vec())
+                    file.write_all(&png)
                         .and_then(|_| file.sync_all())
                         .map_err(|_| "e2e-own-view-write-failed".to_owned())
                 })();

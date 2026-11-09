@@ -170,6 +170,13 @@ export async function runPiImagesWebviewE2e(action: string, fixture: string): Pr
           check(checks, 'activation:real-pet-renders-installed-image', Boolean(image));
           facts.activatedImageWidth = image?.naturalWidth ?? null;
           facts.activatedImageHeight = image?.naturalHeight ?? null;
+          await image?.decode();
+          const imageStyle = image ? getComputedStyle(image) : undefined;
+          facts.activatedImagePresentation = {
+            imageRect: image?.getBoundingClientRect().toJSON(),
+            viewport: { width: innerWidth, height: innerHeight },
+            opacity: imageStyle?.opacity, visibility: imageStyle?.visibility, display: imageStyle?.display,
+          };
           // Capture this native WebView while it still displays the installed
           // pet. The harness starts with a hidden main window; WebKit does not
           // snapshot its composited image until that window has been presented.
@@ -181,8 +188,16 @@ export async function runPiImagesWebviewE2e(action: string, fixture: string): Pr
               await main.show();
               await main.setFocus();
               await until(() => document.visibilityState, (value) => value === 'visible', 'capture-main-window-visible');
-              await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-              await invoke('e2e_report_result', { payload: JSON.stringify({ captureOnly: true, ownView: generated ? 'generated-pet' : 'activated-pet' }) });
+              await until(async () => {
+                await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+                try {
+                  await invoke('e2e_report_result', { payload: JSON.stringify({ captureOnly: true, ownView: generated ? 'generated-pet' : 'activated-pet' }) });
+                  return true;
+                } catch (error) {
+                  if (typeof error === 'string' && error.includes('e2e-own-view-empty-snapshot')) return false;
+                  throw error;
+                }
+              }, Boolean, 'capture-nonempty-compositing-frame', 5_000);
             } finally {
               if (!wasVisible) await main.hide();
             }
@@ -200,6 +215,7 @@ export async function runPiImagesWebviewE2e(action: string, fixture: string): Pr
     }
     result.ok = checks.every((entry) => entry.ok);
   } catch (error) {
+    result.ok = false;
     const native = parseTauriCommandError(error);
     result.error = native ? `native:${native.code}:${native.stage}` : error instanceof Error ? error.message.replace(/[^a-zA-Z0-9_.: -]/g, '').slice(0, 240) : 'Pi Images acceptance failed';
   } finally {
@@ -209,5 +225,6 @@ export async function runPiImagesWebviewE2e(action: string, fixture: string): Pr
     stopExecutor?.();
     unmountPreferences?.();
   }
+  result.facts = { ...(result.facts ?? {}), ...facts };
   await invoke('e2e_report_result', { payload: JSON.stringify({ operation: action, ...result }) });
 }

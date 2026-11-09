@@ -46,6 +46,33 @@ fn verified_inbox_package_path_requires_managed_payload_and_matching_hash() {
     assert!(verify_inbox_package_path_in_root(&root, &payload).is_err());
 }
 
+#[cfg(windows)]
+#[test]
+fn verified_inbox_package_path_accepts_canonical_payload_under_ordinary_app_root() {
+    let fixture = Fixture::new();
+    let canonical_root = fixture.0.join("app").canonicalize().unwrap();
+    let spelling = canonical_root.to_str().unwrap();
+    let ordinary_root = PathBuf::from(if let Some(unc) = spelling.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc}")
+    } else {
+        spelling.strip_prefix(r"\\?\").unwrap().to_owned()
+    });
+    let state = suite(&ordinary_root, "pet-inbox-windows-root").unwrap();
+    let workspace = state.lock().unwrap().workspace.clone();
+    let source = fixture.0.join("source.zpet");
+    fs::write(&source, b"verified Windows package").unwrap();
+    let request = inbox::deliver(&workspace, &source).unwrap();
+    let payload = inbox::verify_payload(&workspace, &request)
+        .unwrap()
+        .canonicalize()
+        .unwrap();
+    assert!(verify_inbox_package_path_in_root(&ordinary_root, &payload).is_ok());
+    assert!(verify_inbox_package_path_in_root(&ordinary_root, &source).is_err());
+    assert!(verify_inbox_package_path_in_root(&ordinary_root, Path::new("relative.zpet")).is_err());
+    fs::write(&payload, b"tampered Windows package").unwrap();
+    assert!(verify_inbox_package_path_in_root(&ordinary_root, &payload).is_err());
+}
+
 #[cfg(unix)]
 #[test]
 fn verified_inbox_package_path_rejects_payload_and_workspace_symlinks() {

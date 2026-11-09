@@ -96,8 +96,8 @@ pub(super) fn retry_hatch_task_from_resolved_run(
                 .slot_id
                 .filter(|slot_id| is_safe_hatch_slot_id(slot_id))
                 .ok_or_else(|| "Hatch task retry slot id is invalid".to_string())?;
-            reset_hatch_slot_jobs(&run_dir, slot_id)?;
             super::pipeline::set_pipeline_start_stage(&run_dir, "generate", Some(slot_id))?;
+            reset_hatch_slot_jobs(&run_dir, slot_id)?;
             remove_hatch_task_qa_outputs(&run_dir)?;
         }
         "rerun-qa" => {
@@ -387,6 +387,55 @@ fn cleanup_hatch_task_intermediates(run_dir: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod continuation_tests {
     use super::*;
+
+    #[test]
+    fn slot_scope_write_failure_preserves_jobs_outputs_and_cancellation() {
+        let root = tempfile::tempdir().unwrap();
+        let created = super::super::create_hatch_task_in_root(
+            root.path(),
+            &json!({"petName":"中断范围测试"}),
+        )
+        .unwrap();
+        let task = root
+            .path()
+            .join(created["taskId"].as_str().unwrap())
+            .canonicalize()
+            .unwrap();
+        let run = task.join("run");
+        let mut jobs = read_required_run_json(&run, "jobs.json").unwrap();
+        let job = &mut jobs["jobs"][0];
+        let slot_id = job["slot_id"].as_str().unwrap().to_owned();
+        job["status"] = json!("completed");
+        job["final_exists"] = json!(true);
+        let raw = run.join(job["raw_output_path"].as_str().unwrap());
+        let final_path = run.join(job["final_output_path"].as_str().unwrap());
+        fs::write(&raw, b"previous raw candidate").unwrap();
+        fs::write(&final_path, b"previous final candidate").unwrap();
+        write_hatch_run_json(&run.join("jobs.json"), &jobs).unwrap();
+        fs::write(task.join("package.zpet"), b"previous package").unwrap();
+        super::super::markers::write_hatch_task_cancel_marker(&task).unwrap();
+        // Force the atomic selector publication to fail before any reset or
+        // archival can change the previously authorized run.
+        fs::create_dir(run.join("pipeline-request.json")).unwrap();
+        assert!(retry_hatch_task_from_resolved_run(
+            &run,
+            RetryHatchTaskRequest {
+                slot_id: Some(&slot_id),
+                retry_kind: Some("retry-slot"),
+                package_output: None,
+            },
+        )
+        .is_err());
+        assert_eq!(read_required_run_json(&run, "jobs.json").unwrap(), jobs);
+        assert_eq!(fs::read(raw).unwrap(), b"previous raw candidate");
+        assert_eq!(fs::read(final_path).unwrap(), b"previous final candidate");
+        assert_eq!(
+            fs::read(task.join("package.zpet")).unwrap(),
+            b"previous package"
+        );
+        assert!(super::super::markers::hatch_task_cancel_requested(&task).unwrap());
+        assert!(!run.join("history").exists());
+    }
 
     #[test]
     fn single_output_repair_archives_only_target_and_clears_terminal_markers() {

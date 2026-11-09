@@ -484,6 +484,21 @@ pub(crate) fn verify_inbox_package_path(app: &tauri::AppHandle, path: &Path) -> 
 }
 
 fn verify_inbox_package_path_in_root(root: &Path, path: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    let (root, path) = {
+        // App data may use an ordinary drive spelling while the workspace
+        // snapshot uses its canonical \\?\ spelling. The descriptor helpers
+        // reject links/reparse points before canonicalizing the candidate.
+        if !path.is_absolute() {
+            return Err("unsafe-path".to_owned());
+        }
+        let root = root.canonicalize().map_err(|_| "unsafe-path".to_owned())?;
+        let path =
+            files::absolute(path.to_str().ok_or("unsafe-path")?, &root).map_err(str::to_owned)?;
+        (root, path)
+    };
+    #[cfg(windows)]
+    let (root, path) = (root.as_path(), path.as_path());
     let relative = path
         .strip_prefix(root)
         .map_err(|_| "unsafe-path".to_owned())?;
