@@ -1129,8 +1129,15 @@ pub(super) fn package(run_dir: &Path, output: &Path) -> Result<(), String> {
         .ok_or_else(|| error("validator-missing"))?;
     let node = tauri::async_runtime::block_on(crate::commands::ai::authoring_node_executable())?;
     let source="import sys; from pathlib import Path; sys.path.insert(0,sys.argv[1]); from bgremove.zpet_v2 import AssembleOptions,assemble_run; assemble_run(AssembleOptions(config_path=Path(sys.argv[2]),output=Path(sys.argv[3]),canonical_validator=Path(sys.argv[4]),node=sys.argv[5]))";
-    let status = std::process::Command::new(python)
-        .env_clear()
+    let mut command = std::process::Command::new(python);
+    command.env_clear();
+    // Windows Node needs SystemRoot to initialize the OS cryptographic RNG.
+    // The canonical validator inherits this through the managed Python child.
+    #[cfg(windows)]
+    if let Some(system_root) = std::env::var_os("SystemRoot") {
+        command.env("SystemRoot", system_root);
+    }
+    let status = command
         .args(["-E", "-s", "-B", "-X", "utf8", "-c", source])
         .arg(component.join("python"))
         .arg(run_dir.join("authoring.json"))

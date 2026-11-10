@@ -895,9 +895,10 @@ pub(crate) fn install_job_submit(
     )?;
     let source = match (&input.path, &input.hatch_task_id) {
         (Some(path), _) => {
-            let path = Path::new(path);
-            authorize_install_source(&window, path)?;
-            path.to_owned()
+            let path = super::suite_package::normalize_package_path_separators(path.clone());
+            let path = PathBuf::from(path);
+            authorize_install_source(&window, &path)?;
+            path
         }
         (None, Some(task_id)) => {
             let local_data = app

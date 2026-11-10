@@ -2445,6 +2445,7 @@ pub(crate) fn assistant_deliver_inbox_payload(
     path: String,
 ) -> Result<inbox::InboxRequest, String> {
     owner(&window)?;
+    let path = super::suite_package::normalize_package_path_separators(path);
     let state = suite(&app_root(&app)?, &suite_id)?;
     let locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
     locked.validate_workspace().map_err(str::to_owned)?;

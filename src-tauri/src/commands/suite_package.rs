@@ -59,7 +59,7 @@ pub(crate) fn read_suite_package_file(
     window: WebviewWindow,
     path: String,
 ) -> Result<Response, String> {
-    let path = normalize_package_read_separators(path);
+    let path = normalize_package_path_separators(path);
     policy::require_window_label(
         &window,
         &[
@@ -91,7 +91,7 @@ pub(crate) fn read_suite_package_directory(
     window: WebviewWindow,
     path: String,
 ) -> Result<Vec<SuitePackageDirectoryEntry>, String> {
-    let path = normalize_package_read_separators(path);
+    let path = normalize_package_path_separators(path);
     policy::require_window_label(
         &window,
         &["main", "pet-console", "pet-chat"],
@@ -122,7 +122,7 @@ pub(crate) fn suite_package_source_kind(
     window: WebviewWindow,
     path: String,
 ) -> Result<String, String> {
-    let path = normalize_package_read_separators(path);
+    let path = normalize_package_path_separators(path);
     policy::require_window_label(
         &window,
         &["main", "pet-console", "pet-chat", "pet-lab"],
@@ -142,7 +142,7 @@ pub(crate) fn suite_package_source_kind(
     }
 }
 
-fn normalize_package_read_separators(path: String) -> String {
+pub(crate) fn normalize_package_path_separators(path: String) -> String {
     // Renderer joins use '/', including after a canonical Windows \\?\ root.
     // Verbatim paths require backslashes. Normalize before both authorization
     // and I/O so the same file still passes the existing scope/hash checks.
@@ -575,12 +575,12 @@ mod tests {
         let package = canonical.join("pet.zpet");
         fs::write(&package, b"scoped package").unwrap();
         let renderer_path = format!("{}/pet.zpet", canonical.to_str().unwrap());
-        let normalized = normalize_package_read_separators(renderer_path);
+        let normalized = normalize_package_path_separators(renderer_path);
         let resolved = resolve_suite_package_read_path(&normalized).unwrap();
         assert_eq!(resolved, package);
         assert_eq!(fs::read(resolved).unwrap(), b"scoped package");
         assert_eq!(
-            normalize_package_read_separators(
+            normalize_package_path_separators(
                 r"\\?\UNC\server\share/workspace/inbox/payload.zpet".to_owned()
             ),
             r"\\?\UNC\server\share\workspace\inbox\payload.zpet"
