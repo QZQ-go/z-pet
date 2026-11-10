@@ -52,7 +52,7 @@ prepare run
 - `ops/zpet-canonical-validate-core.mjs` + `ops/zpet-canonical-validate.mjs`：把 canonical parser（`parsePetSuitePackageArchive` / `createPetSuitePackageBundleFromEntries`）与 `diagnosePetSuitePackageManifest` 包装为版本化 JSON 结果（`contracts/zpet-canonical-validation.v1.json`：`ok` 为唯一判定，`issue` 为被拒原因分类，附低敏投影）。
 - `npm run build:authoring`：esbuild 产出自包含 `dist-authoring/zpet-canonical-validate.mjs`，校验并镜像上述四个 Python 源文件，生成含 canonical adapter 与 `zpet-v2-assembler` 的 SHA-256 组件清单，再同步至 `src-tauri/resources/authoring/components/`。`npm run build` 会执行此步骤，Tauri 将资源根映射为 `authoring/`；运行时无需 checkout、esbuild 或 npm install。native readiness 会核对组件版本和每个锁定文件，`skill_run` 只在 Python、Node 与作者组件均就绪时注入这些绝对资源路径。
 
-内置制作 Skill 的 `scripts/assemble.py` 是受管 Python 适配层：只接受本次脚本快照 `inputs/` 中的 PNG/WebP，限制配置与图片预算，固定写入 `package.zpet`，强制调用随包 canonical Node validator 并只在其 `passed` 后报告成功。成功后由 Agent 通过 `suite_package_select` 把该包交回既有 inbox / install job；适配层输出和报告不包含宿主绝对路径。详见 [ZP-2026-0158](../../tasks/verifying/ZP-2026-0158-skill-execution-and-pet-authoring.md)。
+内置制作 Skill 的 `scripts/assemble.py` 是受管 Python 适配层：只接受本次脚本快照 `inputs/` 中的 PNG/WebP，限制配置与图片预算，固定写入 `package.zpet`，强制调用随包 canonical Node validator 并只在其 `passed` 后报告成功。成功后由 Agent 通过 `suite_package_select` 把该包交回既有 inbox / install job；适配层输出和报告不包含宿主绝对路径。详见 [ZP-2026-0158](../../tasks/done/ZP-2026-0158-skill-execution-and-pet-authoring.md)。
 
 Windows 的包读取、inbox 投递和安装提交在授权前统一正规化路径分隔符，以兼容 canonical `\\?\` workspace 与 renderer 的 `/` 拼接；之后仍执行原有 scope、遍历/链接拒绝与载荷哈希检查。原生 Grsai 构包清空子进程环境时仅补回 Windows `SystemRoot`，供随包 Node 的系统随机数初始化使用；不依赖系统 Node/Python 或继承用户 provider 环境。
 

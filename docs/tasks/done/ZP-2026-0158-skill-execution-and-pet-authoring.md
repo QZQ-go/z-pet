@@ -18,9 +18,9 @@ Related: docs/KB/decisions/0011-managed-python-distribution.md, docs/tasks/done/
 
 用户已选择个人 Grsai 路线，限制最多两张验收图。产品路线为原生 Grsai / `gpt-image-2.5-sunburst`，`z-pet-generation-plan` v1 保存完整 prompt、顺序参考图角色、显式参数及总提交/单图尝试上限；native 凭据只通过连接引用读取。生成确认前也钉住参考图片身份。真实两次生成、原生下载/透明归一化/QA/构包及一次单图续作已通过，第三次尝试按额度拒绝；下载中断后按已保存 job ID 恢复，没有重新提交。
 
-浏览器生产聊天入口的生图确认卡现已在 1100×760、820×620、560×420 下复核凭据提示版本；窄屏消息区可滚到确认/取消，固定输入区未遮挡按钮，document 无横向溢出。Grsai 凭据引用绑定到唯一的本机 OpenAI-compatible 连接和指定 Grsai HTTPS 主机，并在确认卡准备、确认消费、执行前重验；含展示卡后切换为 Anthropic 的拒绝回归。macOS arm64 隔离 WebView 的默认宠、新宠外部文件、生成后安装激活与聊天重开四动作回执通过；另从当前源码重建并复制 `.app`，源包及副本的 ad-hoc 深度签名验证、清洁 PATH 离线 Python/Node 构包与 canonical parser 均通过。隔离 app bundle 当前包→无作者资源基线→当前包替换/回退模拟的签名与资源哈希验证也通过，但不代表正式 updater。聊天工作流回执使用 loopback fixture；真实聊天 Provider 已选定 DeepSeek 官方 `deepseek-flash`（原生多模态且支持 function calling），vendor 侧单次真实调用确认同一轮接受图片并返回 tool_call，应用内已在 mac1 隔离 WebView 显式启用视觉能力，真实图片→`authoring_check`→结果续答及冷启动正文显示均通过；仅一个逻辑聊天轮次，重开未新增请求。Windows x64 同版 WebView 的 `suite_package_install` 失败已定位为扩展路径混合分隔符并修复，四动作回执、NSIS 隔离安装与安装版激活通过，见下段。签名 release bundle 的组件/Python 缺失、损坏、版本错配及恢复共 9 项真实 readiness 全部通过，原包资源摘要与签名保持。任务继续处于 verifying。证据见[验收报告](../../material/reports/ZP-2026-0158-authoring-acceptance-2026-11-09.md)。Mac 范围已完成，新增证据见[Mac 最终增量报告](../../material/reports/ZP-2026-0158-mac-final-acceptance-2026-11-10.md)。正式 updater、公证和 DComp 不属于本次验收。
+浏览器生产聊天入口的生图确认卡现已在 1100×760、820×620、560×420 下复核凭据提示版本；窄屏消息区可滚到确认/取消，固定输入区未遮挡按钮，document 无横向溢出。Grsai 凭据引用绑定到唯一的本机 OpenAI-compatible 连接和指定 Grsai HTTPS 主机，并在确认卡准备、确认消费、执行前重验；含展示卡后切换为 Anthropic 的拒绝回归。macOS arm64 隔离 WebView 的默认宠、新宠外部文件、生成后安装激活与聊天重开四动作回执通过；另从当前源码重建并复制 `.app`，源包及副本的 ad-hoc 深度签名验证、清洁 PATH 离线 Python/Node 构包与 canonical parser 均通过。隔离 app bundle 当前包→无作者资源基线→当前包替换/回退模拟的签名与资源哈希验证也通过，但不代表正式 updater。聊天工作流回执使用 loopback fixture；真实聊天 Provider 已选定 DeepSeek 官方 `deepseek-flash`（原生多模态且支持 function calling），vendor 侧单次真实调用确认同一轮接受图片并返回 tool_call，应用内已在 mac1 隔离 WebView 显式启用视觉能力，真实图片→`authoring_check`→结果续答及冷启动正文显示均通过；仅一个逻辑聊天轮次，重开未新增请求。Windows x64 同版 WebView 的 `suite_package_install` 失败已定位为扩展路径混合分隔符并修复，四动作回执、NSIS 隔离安装与安装版激活通过，见下段。签名 release bundle 的组件/Python 缺失、损坏、版本错配及恢复共 9 项真实 readiness 全部通过，原包资源摘要与签名保持。任务验收完成并转入 done。证据见[验收报告](../../material/reports/ZP-2026-0158-authoring-acceptance-2026-11-09.md)；Mac 范围见[Mac 最终增量报告](../../material/reports/ZP-2026-0158-mac-final-acceptance-2026-11-10.md)。正式 updater、公证和 DComp 不属于本次验收。
 
-2026-11-10 Windows x64（Magic）续验：修复 inbox 投递及安装提交对扩展路径混合分隔符的处理，另补原生 Grsai 构包子进程所需的 Windows `SystemRoot`。隔离 WebView 四动作全部通过（默认宠附件制作、新宠外部图片独立制作、聊天重开、既有生成包安装与激活），三笔安装 job 均 committed，工程及包字段有独立断言。NSIS 隔离安装、无系统 Python/Node 的清洁 PATH 构包、checkout 外工作目录运行、真实安装版星灯包安装/显式激活与窗口显示通过。DeepSeek 生产 `stream_impl` 的真实图片 + `view_image` 同轮成功；补充委托路线有一次随机数字误识别，未重试、不记为三路线全过。Windows 剩余范围为正式 updater 与 Authenticode。证据与覆盖边界见[续验报告](../../material/reports/ZP-2026-0158-windows-acceptance-2026-11-10.md)。
+2026-11-10 Windows x64（Magic）续验：修复 inbox 投递及安装提交对扩展路径混合分隔符的处理，另补原生 Grsai 构包子进程所需的 Windows `SystemRoot`。隔离 WebView 四动作全部通过（默认宠附件制作、新宠外部图片独立制作、聊天重开、既有生成包安装与激活），三笔安装 job 均 committed，工程及包字段有独立断言。NSIS 隔离安装、无系统 Python/Node 的清洁 PATH 构包、checkout 外工作目录运行、真实安装版星灯包安装/显式激活与窗口显示通过。DeepSeek 生产 `stream_impl` 的真实图片 + `view_image` 同轮成功；补充委托路线有一次随机数字误识别，未重试、不记为三路线全过。正式 updater 与 Authenticode 签名不在本任务范围。证据与覆盖边界见[续验报告](../../material/reports/ZP-2026-0158-windows-acceptance-2026-11-10.md)。
 
 ## 历史推进记录
 
@@ -240,3 +240,12 @@ M2 不等待 OAuth 体系、桌宠管理 CLI 的删除/切换或官方独立更�
 官方 Skill/工具独立更新另行决策：需要可信来源、版本兼容、完整性校验、原子替换、回滚和审计；hash/production-sync.json 不等于发布者真实性。沿同一 Skill 身份解决 builtin 优先和受管理版本，不用任意同名全局 Skill 覆盖作为更新机制。更多语言、重型本地模型及广泛第三方依赖管理按真实需求扩展。
 
 实施时同步助理产品说明、工作空间/Pi 架构、authoring pipeline、制作 Skill 应用适配和分发检查；知识/权限边界变化按需要写 ADR。本计划完成以 M1/M2/M3 验收和长期事实回填为准，独立更新不混入当前完成标准。
+
+## 收尾记录
+
+2026-11-10 转入 done。M1（Skill 执行）、M2（已有图片制作并安装新宠）、M3（生成与局部续作）三个里程碑的判定终点均有实机证据；A–F 切片条目全部通过，macOS 与 Windows 的隔离发行形态分别验收。
+
+- 证据：[验收报告](../../material/reports/ZP-2026-0158-authoring-acceptance-2026-11-09.md)（浏览器复核、macOS 与 Windows 前轮过程）、[Mac 最终增量报告](../../material/reports/ZP-2026-0158-mac-final-acceptance-2026-11-10.md)（真实 Provider 正文、release bundle readiness 故障矩阵）、[Windows 续验报告](../../material/reports/ZP-2026-0158-windows-acceptance-2026-11-10.md)（四动作 WebView、NSIS、离线构包、真实 Provider 同轮）；分发取舍见 [ADR 0011](../../KB/decisions/0011-managed-python-distribution.md)。
+- 长期结论已回填 [authoring pipeline](../../architecture/assets/zpet-hatch-authoring-pipeline.done.md) 与[助理工作空间](../../architecture/ai/companion-assistant-workspace.done.md)；构包器实现仍由 [ZP-2026-0152](./ZP-2026-0152-zpet-v2-package-assembly-convergence.md) 持有，本任务不复制第二套 builder。
+- 非目标与后续：正式 updater、Authenticode 签名、macOS 公证、DComp 和交互式系统文件选择器未纳入验收；官方 Skill/工具独立更新与更多语言按“后续与长期文档回填”另行决策。委托视觉识别路线的一次 OCR 误识别归 [ZP-2026-0159](./ZP-2026-0159-agent-image-reading-and-vision-delegation.md) 范围，不回退本任务已成立的同轮结论。
+- 报告中的原始回执、构建日志与隔离包位于 `local/` 下并按报告注明期限保留，本任务只持久保存方法、结论与哈希，不声明临时数据可长期访问。

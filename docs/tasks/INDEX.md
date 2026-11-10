@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0158](./verifying/ZP-2026-0158-skill-execution-and-pet-authoring.md) | Skill 脚本执行与桌宠自助创作闭环 | 2026-11-10 |
 | [ZP-2026-0161](./verifying/ZP-2026-0161-gitea-first-release-distribution.md) | Gitea 首发与后续 GitHub 发行源接入 | 2026-11-03 |
 
 ## doing

@@ -22,7 +22,7 @@
 
 ## 当前草稿
 
-- [Skill 脚本执行与桌宠自助创作闭环调查](./skill-execution-and-pet-authoring-continuity.md)：2026-10-31 核对执行与交付断点；开发计划由 [ZP-2026-0158](../tasks/verifying/ZP-2026-0158-skill-execution-and-pet-authoring.md) 承接，当前实现与验收见任务。
+- [Skill 脚本执行与桌宠自助创作闭环调查](./skill-execution-and-pet-authoring-continuity.md)：2026-10-31 核对执行与交付断点；开发计划由 [ZP-2026-0158](../tasks/done/ZP-2026-0158-skill-execution-and-pet-authoring.md) 承接，当前实现与验收见任务。
 - [AI 可触发动作目录与动态 Tool Call 草案](./ai-callable-action-catalog-dynamic-tool-call.md)
 - [AI 动作 Sidecar 双流 Hook 草案](./ai-action-sidecar-dual-stream-hook.md)
 - [聊天窗口外置桌宠陪伴草案](./chat-window-external-pet-companion.md)
