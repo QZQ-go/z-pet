@@ -105,7 +105,12 @@ pub(crate) fn hatch_task_execute(
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, &task_id)?;
-        let executor = CommandHatchTaskExecutor::from_environment()?;
+        let ai_settings_path = app_handle
+            .path()
+            .app_data_dir()
+            .map_err(|_| "AI provider settings could not be resolved".to_owned())?
+            .join("ai-settings.json");
+        let executor = CommandHatchTaskExecutor::from_environment(Some(ai_settings_path))?;
         execute_hatch_task_from_resolved_task_dir(&task_dir, &stage, &executor)
     })();
 
@@ -126,7 +131,16 @@ pub(crate) fn hatch_task_start_pipeline(
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, &task_id)?;
-        start_hatch_task_pipeline_from_resolved_task_dir(&task_dir, &task_id)
+        let ai_settings_path = app_handle
+            .path()
+            .app_data_dir()
+            .map_err(|_| "AI provider settings could not be resolved".to_owned())?
+            .join("ai-settings.json");
+        start_hatch_task_pipeline_from_resolved_task_dir(
+            &task_dir,
+            &task_id,
+            Some(ai_settings_path),
+        )
     })();
 
     if let Err(error) = &result {
@@ -468,9 +482,17 @@ pub(crate) fn app_tool_hatch_status(task_root: &Path, task_id: &str) -> Result<V
     Ok(snapshot)
 }
 
-pub(crate) fn app_tool_hatch_start_pipeline(task_root: &Path, task_id: &str) -> Result<Value, String> {
+pub(crate) fn app_tool_hatch_start_pipeline(
+    task_root: &Path,
+    app_data_root: &Path,
+    task_id: &str,
+) -> Result<Value, String> {
     let task_dir = resolve_hatch_task_dir_in_root(task_root, task_id)?;
-    start_hatch_task_pipeline_from_resolved_task_dir(&task_dir, task_id)
+    start_hatch_task_pipeline_from_resolved_task_dir(
+        &task_dir,
+        task_id,
+        Some(app_data_root.join("ai-settings.json")),
+    )
 }
 
 pub(crate) fn app_tool_hatch_cancel(task_root: &Path, task_id: &str) -> Result<Value, String> {

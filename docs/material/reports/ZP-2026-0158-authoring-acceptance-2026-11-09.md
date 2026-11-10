@@ -1,10 +1,10 @@
-# ZP-2026-0158 作者闭环验收（2026-11-09）
+# ZP-2026-0158 作者闭环验收（2026-11-09，11-10 续验）
 
 本报告记录当前任务的增量验收，历史受管 Python 与 v2 组件报告仍是各自当时版本的证据。当前作者组件为 0.3.0、固定来源 `a61c90105a6289315da131737739bce9c1d432e3`，输出 canonical manifest v3。真实生图明确限制两次提交，未调用第三次生成。
 
 ## 浏览器视觉与交互
 
-使用 ego-browser 检查 Vite 生产聊天装配入口，参考当前 AI 连接列表的共享控件与聊天审批表面；没有另造布局。日期为 2026-11-09，DPR 为 1。
+使用 ego-browser 检查 Vite 生产聊天装配入口，参考当前 AI 连接列表的共享控件与聊天审批表面；没有另造布局。首轮日期为 2026-11-09；凭据提示变更后的续验日期为 2026-11-10，DPR 均为 1。
 
 入口：`http://127.0.0.1:1420/?view=chat&assistantFixture=skill-approval` 与 `assistantFixture=generation-approval`。这些是 DEV 状态夹具，挂载生产聊天/controller/executor；用于布局与交互，不能代替原生执行证据。
 
@@ -14,9 +14,9 @@
 | 820×620 | 820 / 820 | 493 / 493 | 内容在消息区纵向滚动，确认/取消可见，输入框保留 |
 | 560×420 | 560 / 560 | 536 / 536 | 侧栏收起，长路径折行；滚动可到卡片主操作，无横向溢出 |
 
-实际查看三档截图，未见导航叠压、空白图片或主操作截断。hover 正常，Tab 从确认进入取消且 `:focus-visible` 为 true，Enter 取消后卡片消失并显示停止状态；取消不调用 native。DOM 回归额外覆盖确认才执行、取消后的旧按钮无效、目标图补作与构包区别、完整描述 HTML 转义及连接凭据引用不显示。
+实际查看三档截图，未见导航叠压、空白图片或主操作截断。1100×760 下 hover、Tab 从确认进入取消、`:focus-visible` 和 Enter 取消均通过；取消后卡片消失并显示停止状态，不调用 native。560×420 下用消息区滚动到底部后，确认/取消按钮完整可见且可操作，固定输入区不遮挡按钮；document 宽度与 client 宽度均为 560。DOM 回归覆盖确认才执行、取消后的旧按钮无效、目标图补作与构包区别及完整描述 HTML 转义。凭据用途提示会展示本机连接引用，并明确确认后把凭据发送至 Grsai 地址。续验截图位于 `local/verify/zp0158-20261110/credential-binding-visual/`，包括三档截图与窄屏滚动后状态；忽略目录不提交 Git。
 
-截图保存在本机忽略目录 `local/verify/zp0158-20261109/browser/`，不提交 Git；这是本机证据，不承诺其他机器可长期取得原图。
+首轮截图保存在本机忽略目录 `local/verify/zp0158-20261109/browser/`，本次续验截图保存在 `local/verify/zp0158-20261110/credential-binding-visual/`，均不提交 Git；这是本机证据，不承诺其他机器可长期取得原图。
 
 ## 真实图像服务与续作
 
@@ -35,8 +35,31 @@
 
 另以同一个真实已生成任务执行受支持的 `pet_hatch_status` → `authoring_attach_image(hatchTaskId, slotId)` → 原生 image decoder 链路，最终 WebP 的 SHA-256 保持 `60b27f3f850bc04fd108f517df4ecbad8f3ec4a0879732ac1d2b33e5d2db837e`，2,366,652 字节；源 jobs 文件逐字不变，attempts 仍为 2，新增网络调用为 0。回执在 `local/verify/zp0158-20261109/grsai/native-handoff/receipt.json`。这证明生成图能通过公开工具进入工程审阅，未用私有路径代替产品交接。
 
-新增回归专门验证：`rerun-qa` / `repackage` 的持久阶段范围不会执行 generate，未生成素材 attempts 保持 0；中断留下的 `.pending` 不阻塞恢复，并发写不能覆盖已有图片。
+新增回归专门验证：`retry-slot` 持久保存目标槽位，其他 pending 槽位的 attempts 保持 0；`rerun-qa` / `repackage` 的持久阶段范围不会执行 generate；中断留下的 `.pending` 不阻塞恢复，并发写不能覆盖已有图片。
+
+取消后的恢复由独立 `resume-submission` 确认卡触发，native 从私有 jobs 取回已提交 ID，不对模型暴露该 ID。本地 HTTP mock 覆盖额度 1/1 已耗尽时恢复同一 ID：只发生 GET result 和 GET image，两次请求均为 GET，POST 为 0，attempts 仍为 1；图片下载不携带 provider Authorization。未知提交缺少 ID 时保留取消标记并拒绝恢复；即使存在旧 resumeOnly 标记也不会回退为 POST。测试 override 只由私有测试辅助函数传入，生产入口固定官方 HTTPS endpoint。
 
 ## 原生与发行验证
 
-本轮实机回执和最终门禁结果随任务收尾填入此节。macOS 使用隔离 WebView；Windows 使用隔离 identifier 的 NSIS 安装与清洁 PATH 组件运行，不触碰用户日常 profile。正式 updater、公证和 DComp 不在范围。
+2026-11-09 暂停时状态：macOS arm64 隔离 WebView 的四动作真实 inbox/安装/激活流程全部通过，receipt 为 `local/verify/zp0158-642f/report.json`，生成图与激活截图均已由原生 snapshot 解码并通过 alpha 非空校验。真实生成宠物截图为 `local/verify/zp0158-642f/generated-pet.png`，已安装并激活宠物截图为 `local/verify/zp0158-642f/activated-pet.png`。生成图是青绿色灯灵，激活图是新套组图片；截图对比可见实际图像正确展示。
+
+已补 Grsai 凭据路由绑定：引用必须唯一对应本机 AI 连接，连接 ID 匹配，provider 为 OpenAI-compatible，HTTPS base URL 主机为 `grsai.dakka.com.cn` 或 `grsaiapi.com`；展示确认卡前、消费确认时、加载密钥并生成前均重验。覆盖错误 provider、endpoint、preset、id、重复引用、缺失/损坏设置，以及展示卡后连接被改成 Anthropic 的拒绝路径。该绑定证明路由配置，不证明密钥有效或服务可用。真实聊天 Provider 与工具同轮闭环仍未完成；E2E 的 loopback fixture 不算真实路线证据。
+
+Windows x64 同版本 WebView 流程仍失败：`suite_package_select` 与 `suite_package_inspect` 成功，`suite_package_install` 返回 `install-failed`，但 runner 超时于完成回复。隔离 profile 保留在 `C:\Users\QZQ\.zp-e2e-BU0XAJ`。只读检查未发现 install-jobs 记录，私有 diagnostics 仅记录通用失败；失败发生在安装 job 持久化前，底层错误尚未定位。故本任务仍处于 verifying，不把 Windows 安装验收记为通过。
+
+2026-11-10 macOS Apple Silicon（mac2）侧从当前工作树重新构建隔离 `.app`（checkout HEAD `3fe5ef31832d5fc427a104bbee454ccda1b7b91b` 加当时工作树修改；关闭 updater artifacts，身份 `com.qzq.zpet.authoring-acceptance`，ad-hoc 签名），再以 `ditto` 复制到 `local/verify/zp0158-20261110/mac-current.app`。该次工作树为 dirty。源包与副本均通过 `codesign --verify --deep --strict`；副本和源包 `CodeResources` SHA-256 一致：`f71f5114bfe2e6d22e862aa1b35a56ccf67af79ea95b2b677ebc08adf41e45a8`。未做公证、updater 包或发布。
+
+副本大小为 290,442,945 bytes；其中 authoring 资源为 106,330,460 bytes。清洁 PATH（`/usr/bin:/bin`）下直接从副本运行受管 CPython 3.12.16 / Pillow 13.0.0、随包 Node v24.21.0、0.3.0 assembler（来源 commit `a61c90105a6289315da131737739bce9c1d432e3`）和 canonical validator，生成 306,346-byte `.zpet`；receipt 与 canonical v3 parser 均为 passed，包含 1 个图片资源、2 个动作组、1 条路由、2 个 gallery 条目，Python/Pillow 许可存在。包 SHA-256 为 `c4748becfb8de6a190bf7e8222a77d999249365a0149b4edc207322807b54994`。脱敏结果见 `local/verify/zp0158-20261110/mac-offline-receipt.json`；临时 app、产物和截图均留在忽略目录。
+
+同一当前工作树下构建仅省略 authoring 资源的基线包，并比较 app 与 DMG：基线 / 当前 `.app` 为 170,672,609 / 290,442,945 bytes，增量 119,770,336 bytes；基线 / 当前 `.dmg` 为 70,843,121 / 114,063,856 bytes，增量 43,220,735 bytes。比较前后恢复 authoring 资源，再次构建和签名当前包。回执为 `local/verify/zp0158-20261110/mac-size-comparison.json`。
+
+另以隔离副本执行当前包 → 无 authoring 资源基线 → 当前包的替换/回退模拟。每步 `ditto` 后的副本都通过深度签名验证；基线中 authoring/Python manifest 与 runtime 不存在，回到当前包后受管资源哈希与替换前相同，随后离线 canonical 构包再次通过。回执为 `local/verify/zp0158-20261110/mac-replacement-receipt.json`。这验证组件随 app bundle 整体替换和回退，不执行正式 updater、用户数据迁移或应用内升级 UI。
+
+当前包的资源缺失、错配拒绝逻辑由 `authoring_component` / readiness Rust 单测覆盖；本轮干净包报告组件为 ready，但未在签名 bundle 中注入资源损坏。隔离 app bundle 替换/回退和当前 DMG 增量已有本轮回执，正式 updater 与用户数据迁移不在本轮范围。macOS WebView 的四动作成功回执在 `local/verify/zp0158-642f/report.json`，使用 loopback chat fixture；真实 Provider 与工具同轮请求尚未验证。Windows x64 安装器与安装失败由用户在 Windows 侧收尾。
+
+
+2026-11-09 的源码候选记录为 `3f0c65095fe21dcf2f70f937b64879dd250424c4`，该候选已推送 `dev`。2026-11-10 当前工作树全量前端为 409 文件 / 5,819 passed / 2 skipped；`cargo test --lib` 为 715 passed / 16 ignored；`npm run build`、`npm run docs:check`、`npm run skills:check`、`git diff --check` 通过。`npm run docs:index` 按任务头更新重新生成索引。macOS app-only 构建和副本离线验收通过。当前变更尚未提交或推送。
+
+Windows 实机暴露并修复 MAX_PATH：普通 Python cwd 为 233 个 UTF-16 单位，复制后的图片路径为 293 个单位，`lstat` 返回 winerror 3；同一文件使用扩展绝对路径后可读。受管作者脚本现仅将宿主已授权 run root 转为扩展路径，用户输入仍必须是 `inputs/` 内的相对 PNG/WebP，保留链接拒绝和 8/64 MiB 预算。真实 Node canonical 探针可读取 280 单位的扩展路径包，版本和 hash 保持。对应回归运行真实 Python → assembler → Node validator，图片及 project 路径均超过 260 字符。
+
+最终实机与发行回执随下方验收结果记录。macOS 使用 mac1 的隔离 WebView，Windows 使用 magic 的当前登录桌面、隔离 identifier 和 NSIS 安装；清洁 PATH 组件运行不依赖 checkout 或系统 Node/Python。正式 updater、公证和 DComp 不在范围。

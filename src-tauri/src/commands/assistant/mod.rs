@@ -2298,7 +2298,8 @@ pub(crate) async fn assistant_hatch_start_execute(
     if window.label() != "pet-chat" {
         return Err("window-not-allowed".to_owned());
     }
-    let state = suite(&app_root(&app)?, &suite_id)?;
+    let app_data_root = app_root(&app)?;
+    let state = suite(&app_data_root, &suite_id)?;
     let local_root = app
         .path()
         .app_local_data_dir()
@@ -2317,6 +2318,7 @@ pub(crate) async fn assistant_hatch_start_execute(
                     .ok_or("hatch-command-failed".to_owned())?;
                 match crate::commands::hatch_tasks::app_tool_hatch_start_pipeline(
                     &local_root.join("hatch-tasks"),
+                    &app_data_root,
                     hatch_id,
                 ) {
                     Ok(started) => {

@@ -20,6 +20,7 @@ struct Reference {
 pub(crate) struct PreparedHatchStart {
     request: Value,
     references: Vec<Reference>,
+    settings_path: PathBuf,
 }
 
 impl PreparedHatchStart {
@@ -28,6 +29,18 @@ impl PreparedHatchStart {
         host: &HostRequest,
     ) -> Result<Self, &'static str> {
         let plan = host.generation_plan.as_ref().ok_or("invalid-arguments")?;
+        let credential_ref = plan["provider"]["credentialRef"]
+            .as_str()
+            .ok_or("invalid-arguments")?;
+        let settings_path = state.app_root.join("ai-settings.json");
+        crate::commands::hatch_tasks::generation_plan::validate_grsai_credential_binding(
+            &settings_path,
+            credential_ref,
+        )
+        .map_err(|code| match code.as_str() {
+            "hatch-image-credential-provider-mismatch" => "credential-provider-mismatch",
+            _ => "provider-settings-unavailable",
+        })?;
         let mut request = json!({
             "profileId": "neutral-minimal", "petName": host.pet_name,
             "generationPlan": plan,
@@ -87,12 +100,20 @@ impl PreparedHatchStart {
         Ok(Self {
             request,
             references,
+            settings_path,
         })
     }
 
     /// The source is checked again at confirmation. The fresh run consumes
     /// the checked bytes, so a later source edit cannot change the request.
     pub(crate) fn create_verified(mut self, task_root: &Path) -> Result<Value, String> {
+        let credential_ref = self.request["generationPlan"]["provider"]["credentialRef"]
+            .as_str()
+            .ok_or_else(|| "invalid-arguments".to_owned())?;
+        crate::commands::hatch_tasks::generation_plan::validate_grsai_credential_binding(
+            &self.settings_path,
+            credential_ref,
+        )?;
         let mut verified = Vec::new();
         for reference in &self.references {
             if fs::symlink_metadata(&reference.original)

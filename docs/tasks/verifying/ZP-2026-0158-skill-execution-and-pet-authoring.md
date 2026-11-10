@@ -4,7 +4,7 @@ Priority: P1
 Title: Skill 脚本执行与桌宠自助创作闭环
 Owner: qzq
 Created: 2026-10-31
-Updated: 2026-11-09
+Updated: 2026-11-10
 Scope: skills, assistant-runtime, authoring, artifacts, packaging
 Source: 用户要求基于 Skill 执行与制作链调查形成下一步开发计划
 Depends-On: ZP-2026-0152 已交付的 v2 作者组件与契约（首个产品闭环）；ZP-2026-0153 已完成的在线安装服务
@@ -18,7 +18,7 @@ Related: docs/KB/decisions/0011-managed-python-distribution.md, docs/tasks/done/
 
 用户已选择个人 Grsai 路线，限制最多两张验收图。产品路线为原生 Grsai / `gpt-image-2.5-sunburst`，`z-pet-generation-plan` v1 保存完整 prompt、顺序参考图角色、显式参数及总提交/单图尝试上限；native 凭据只通过连接引用读取。生成确认前也钉住参考图片身份。真实两次生成、原生下载/透明归一化/QA/构包及一次单图续作已通过，第三次尝试按额度拒绝；下载中断后按已保存 job ID 恢复，没有重新提交。
 
-已完成浏览器生产聊天入口的 Skill / 生图确认卡三档窗口视觉检查；全量前端 5,816 项、Rust 704 项通过（收费/人工入口默认忽略），build / docs / Skill 同步检查通过。实现已推送当前 `dev` 分支，在 macOS 隔离 WebView 继续验证附件→Skill→inbox→真实安装 committed、新宠外部文件输入、重开聊天与两种成品激活显示。现有双平台发行包已通过清洁 PATH 离线构包、许可/哈希检查和基线组件替换恢复；最终源码包和原生可见结果仍在核对。证据与限制记录在 [本轮验收报告](../../material/reports/ZP-2026-0158-authoring-acceptance-2026-11-09.md)。正式更新渠道、Developer ID 公证和 DComp 不属于本次验收。
+浏览器生产聊天入口的生图确认卡现已在 1100×760、820×620、560×420 下复核凭据提示版本；窄屏消息区可滚到确认/取消，固定输入区未遮挡按钮，document 无横向溢出。Grsai 凭据引用绑定到唯一的本机 OpenAI-compatible 连接和指定 Grsai HTTPS 主机，并在确认卡准备、确认消费、执行前重验；含展示卡后切换为 Anthropic 的拒绝回归。macOS arm64 隔离 WebView 的默认宠、新宠外部文件、生成后安装激活与聊天重开四动作回执通过；另从当前源码重建并复制 `.app`，源包及副本的 ad-hoc 深度签名验证、清洁 PATH 离线 Python/Node 构包与 canonical parser 均通过。隔离 app bundle 当前包→无作者资源基线→当前包替换/回退模拟的签名与资源哈希验证也通过，但不代表正式 updater。聊天工作流回执使用 loopback fixture，真实 Provider 与工具同轮仍未验证。Windows x64 同版 WebView 的 `suite_package_install` 失败由用户在 Windows 侧收尾，本轮不处理。签名 bundle 内破坏资源后的 readiness 启动诊断尚未实测；missing/invalid/version-mismatch 行为有 Rust 单测覆盖。任务继续处于 verifying。证据见[验收报告](../../material/reports/ZP-2026-0158-authoring-acceptance-2026-11-09.md)。正式 updater、公证和 DComp 不属于本次验收。
 
 ## 历史推进记录
 
@@ -186,11 +186,15 @@ M1 是基础能力，M2 是首个产品交付目标；M3 完成后本任务才�
 2026-11-04：已通过 controller DOM 测试验证 `skill_run` 确认卡展示 Skill/入口/参数/资源/runtime、点击确认后才执行、取消不执行且脱离请求的旧按钮无效（`src/chat/pet-chat-assistant-controller.test.ts`）。本机按发布清单显式 `npm run build:python` 后构建 macOS `.app` 与 DMG，关闭 updater artifact 以避免把签名密钥检查混入布局验收；Tauri ad-hoc 签名 `codesign --verify --deep --strict` 通过、未做 notarization。包内受管 Python target 为 `aarch64-apple-darwin`，CPython/Pillow 许可存在、隔离 PATH 导入成功；组件清单与四个锁定源码 SHA-256 一致。再从包内 Python、Node、组件与 canonical validator 在隔离 PATH 运行 `scripts/assemble.py`，输出 900-byte `.zpet`，receipt 与 canonical 结果均为 passed。包体 `.app` 279 MiB / DMG 112 MiB；缺少同版本基线，未报告增量。此证据仅是 macOS 资源包级验收，不代表安装后真实 UI/inbox/install committed 或正式 updater/notarization 验收；Windows NSIS 仍需 Windows 构建和隔离安装环境。
 
 - [x] 将内置制作 Skill 的应用适配接到 B/C/D，只在 A 的阶段就绪时使用对应能力；创建符合工程规范的当前成品、历史素材与 exports，记录实际输入/输出及版本。
-- [ ] 用已授权透明图和合成角色资料运行完整路径：看图/设定 → 工程 → 动作与 persona/lore → 当前 v3 包 → parser → 安装 → committed。分别从图片附件和授权外部文件开始。
-- [ ] 使用独立的预期断言检查图片对应、行为路由、persona/lore 清洗后字段和版本，再通过用户已请求的激活验证可见表现；不只依赖模型口头“成功”。（2026-11-02：验收工具 `ops/check-zpet-package.mjs` 已就绪——用 canonical parser 解析真实 `.zpet` 并对照显式期望文件做严格子集断言（身份/版本/素材数/appearanceRef/动作组/路由/gallery/persona/knowledge 存在性与字节数），失败给可读路径；真实包冒烟通过。激活后的可见表现验证仍需实机。）
-- [ ] 默认宠与新建宠分别验证，并证明安装新宠不会中断原创作者；重开聊天能够定位工程和既有安装结果。
-- [ ] macOS Apple Silicon 与 Windows x64 的发行形态验收：无 checkout、系统 Node/Python 或私人服务；无相关依赖的隔离环境不能用已配置开发机 PATH 冒充。
-- [ ] 按 ADR 0011 验证实际安装包中的运行时、依赖、组件版本和许可清单，按现有发行策略覆盖 macOS 签名及嵌套运行文件布局、Windows 运行文件布局（未来启用公证时再验证对应链路）；测量压缩包增量及安装后体积，并验证基础作者组件离线重跑、缺失／错配诊断及随应用升级／回滚后的组件一致性。
+- [x] 用已授权透明图和合成角色资料运行完整路径：看图/设定 → 工程 → 动作与 persona/lore → 当前 v3 包 → parser → 安装 → committed。分别从图片附件和授权外部文件开始。（macOS arm64 四动作 loopback WebView 回执通过，见 `local/verify/zp0158-642f/report.json`；不代表真实 Provider 请求。）
+- [x] 使用独立的预期断言检查图片对应、行为路由、persona/lore 清洗后字段和版本，再通过用户已请求的激活验证可见表现；不只依赖模型口头“成功”。（回执通过 canonical parser、source pixels、显式路由、persona/lore 与激活图片检查；验收工具 `ops/check-zpet-package.mjs` 另有独立包断言。）
+- [x] 默认宠与新建宠分别验证，并证明安装新宠不会中断原创作者；重开聊天能够定位工程和既有安装结果。（回执验证原作者仍 active、新套组独立 committed、新宠激活保持，以及聊天重开。）
+- [ ] 用真实聊天 Provider 验证图片输入与至少一次应用工具调用在同一轮成功；现有 macOS WebView 回执使用 loopback fixture，不作为此项通过证据。
+- [x] macOS Apple Silicon 当前源码 `.app` 的 ad-hoc 签名、副本签名复验、运行时/组件/许可及清洁 PATH 离线构包验收通过；结果见 `local/verify/zp0158-20261110/mac-offline-receipt.json`。
+- [ ] Windows x64 发行与安装验收（由用户在 Windows 侧收尾）：无 checkout、系统 Node/Python 或私人服务；验证 NSIS 安装与运行文件布局。
+- [x] macOS authoring/Python/Node/canonical validator 资源在隔离 app bundle 当前包 → 无资源基线 → 当前包替换/回退后保持精确哈希一致；各阶段副本的深度签名校验通过，恢复后再次离线 canonical 构包成功。（不等于正式 updater 或用户数据迁移验收。）
+- [x] 按当前 macOS Apple Silicon 工作树比较仅移除 authoring 资源的包体：`.app` 增量 119,770,336 bytes，`.dmg` 增量 43,220,735 bytes。
+- [ ] 对签名 macOS bundle 做资源缺失/损坏后的实际 readiness 故障注入；现有 missing/invalid/version-mismatch 行为有 Rust 单测覆盖。正式 updater/UI 和用户数据迁移不在本轮范围。
 
 **交付**：用户拿到应用及自己的聊天模型连接，用已有图就能制作并安装新宠。此时可以独立发布该阶段，但总任务仍保留 F，不能宣称已完成联网生图路线。
 

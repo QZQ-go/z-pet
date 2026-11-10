@@ -2,9 +2,9 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-09（ZP-2026-0158：Skill 作者闭环与原生生成计划）
+> 最后更新：2026-11-10（ZP-2026-0158：Grsai credentialRef 连接绑定与确认重验）
 > 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值；Hatch 输入与包契约变化
-> Verified: 2026-11-09
+> Verified: 2026-11-10
 > Code-Anchor: `src/hatch/hatch-generation-task.ts#parseHatchGenerationTaskSnapshot`
 > Code-Anchor: `src-tauri/src/commands/hatch_tasks.rs#hatch_task_get_status`
 > Code-Anchor: `src-tauri/src/commands/hatch_tasks/reference.rs#read_hatch_create_request`
@@ -116,7 +116,9 @@ Generate 阶段只把低敏状态写回 `jobs.json`：job status、attempts、pr
 
 `generationPlan` is an optional native create input with `format: z-pet-generation-plan`, version 1. Existing runs without it retain the legacy CLI semantics; the host does not synthesize a new plan for an old run. Plan v1 pins a public provider ID, HTTPS endpoint, native credential reference, model, package version, explicit quality / pixel dimensions / transparent background / PNG format, the exact prompt for every action-plan material, ordered role-tagged references, and total/per-output request caps. The first route supports Grsai `gpt-image-2.5-sunburst`; other models fail explicitly rather than silently changing parameters. The API contract was rechecked on 2026-11-09 against the [official generate specification](https://qmy27nhsd9.apifox.cn/452409160e0.md) and [result query specification](https://qmy27nhsd9.apifox.cn/452409577e0.md).
 
-For a chat generation-plan start, native code pins reference descriptors and SHA-256 before displaying the confirmation card. The one-use `assistant_hatch_start_execute` command accepts only the current suite/task/request identity; it rechecks source identity and hash, stages verified bytes, checks the resulting run hashes, then starts the managed pipeline. Changes or link replacement reject the approval; cancel, decline and restart discard pending references. The command is restricted to `pet-chat` by the shared IPC policy and native ownership checks. Legacy starts retain their existing contract.
+The plan's `credentialRef` must resolve to exactly one saved AI connection whose ID matches the reference and whose provider is OpenAI-compatible with an HTTPS base URL on `grsai.dakka.com.cn` or `grsaiapi.com`. Native code checks this binding before displaying the confirmation card, again when consuming approval, and immediately before loading the referenced local secret for generation. Missing, duplicate, changed, or cross-provider configurations fail closed. This proves connection routing only; it does not prove the secret is valid or that the service will accept it.
+
+For a chat generation-plan start, native code pins reference descriptors and SHA-256 before displaying the confirmation card. The one-use `assistant_hatch_start_execute` command accepts only the current suite/task/request identity; it rechecks connection binding, source identity and hash, stages verified bytes, checks the resulting run hashes, then starts the managed pipeline. Changes to the saved connection or reference, or link replacement, reject approval; cancel, decline and restart discard pending references. The command is restricted to `pet-chat` by the shared IPC policy and native ownership checks. Legacy starts retain their existing contract.
 
 Native staging copies at most four bounded PNG/JPEG/WebP references into the managed run and persists their order, role, hash and size. Original source paths and secret credential values are not in the run plan or public status snapshot. The host fingerprints the plan and rechecks plan/material prompt/reference bytes at status and execution boundaries. These hashes detect drift; they are not an OS sandbox or publisher signature. The API receives the ordered image array and the exact reviewed output prompt; it has no independent role parameter, so reference roles must also be expressed in that prompt.
 

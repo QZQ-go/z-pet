@@ -163,15 +163,33 @@ pub(super) fn payload(plan: &Value, output: &Value, run_dir: &Path) -> Result<Va
     Ok(payload)
 }
 
-pub(super) fn generate(task_dir: &Path, run_dir: &Path) -> Result<(), String> {
+pub(super) fn generate(
+    task_dir: &Path,
+    run_dir: &Path,
+    settings_path: Option<&Path>,
+) -> Result<(), String> {
     let request = read_required_run_json(run_dir, "zpet_request.json")?;
     let credential = request["generationPlan"]["provider"]["credentialRef"]
         .as_str()
         .ok_or_else(|| error("invalid-plan"))?;
-    let key = crate::commands::ai::credentials::ai_get_local_credential_by_ref(credential)?
-        .filter(|key| !key.trim().is_empty())
-        .ok_or_else(|| error("credential-unavailable"))?;
+    let settings_path = settings_path.ok_or_else(|| error("provider-settings-unavailable"))?;
+    let credentials_path = crate::commands::ai::credentials::local_credentials_file_path()?;
+    let key = credential_from_files(settings_path, &credentials_path, credential)?;
     tauri::async_runtime::block_on(generate_with_key(task_dir, run_dir, &key))
+}
+
+fn credential_from_files(
+    settings_path: &Path,
+    credentials_path: &Path,
+    credential_ref: &str,
+) -> Result<String, String> {
+    generation_plan::validate_grsai_credential_binding(settings_path, credential_ref)?;
+    crate::commands::ai::credentials::ai_get_local_credential_by_ref_from_file(
+        credentials_path,
+        credential_ref,
+    )?
+    .filter(|key| !key.trim().is_empty())
+    .ok_or_else(|| error("credential-unavailable"))
 }
 
 pub(super) async fn generate_with_key(
@@ -426,6 +444,34 @@ mod tests {
             .write_to(&mut png, ImageFormat::Png)
             .unwrap();
         png.into_inner()
+    }
+
+    #[test]
+    fn grsai_credential_lookup_rejects_other_providers_before_returning_a_key() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        let settings_path = root.join("ai-settings.json");
+        let credentials_path = root.join("credentials.json");
+        fs::write(
+            &settings_path,
+            br#"{"state":{"configurations":[{"id":"image-connection","credentialRef":"ai-connection:image-connection","providerId":"anthropic","servicePresetId":"anthropic","baseURL":"https://api.anthropic.com/v1"}]}}"#,
+        )
+        .unwrap();
+        fs::write(
+            &credentials_path,
+            br#"{"version":1,"providers":{"ai-connection:image-connection":{"type":"apiKey","value":"fixture-only"}}}"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            credential_from_files(
+                &settings_path,
+                &credentials_path,
+                "ai-connection:image-connection"
+            )
+            .unwrap_err(),
+            "hatch-image-credential-provider-mismatch"
+        );
     }
 
     fn serve_mock_gets(listener: TcpListener, png: Vec<u8>) -> thread::JoinHandle<Vec<String>> {
@@ -732,6 +778,7 @@ mod tests {
         let resumed = super::super::pipeline::start_hatch_task_pipeline_from_resolved_task_dir(
             &task,
             status["taskId"].as_str().unwrap(),
+            None,
         )
         .unwrap();
         assert_eq!(resumed["status"], "needs-review");

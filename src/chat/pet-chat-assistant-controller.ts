@@ -38,6 +38,7 @@ export interface PetChatAssistantControllerOptions {
   pollMs?: number;
   appTools?: AssistantAppToolExecutor;
   onWorkspacePath?: (path: string) => void;
+  credentialLabelForRef?: (credentialRef: string) => string | undefined;
 }
 
 /** Owns only assistant slots so polling never replaces the composer or message list. */
@@ -308,8 +309,15 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     if (request.tool === 'pet_hatch_start') {
       const profile = request.interactionProfile;
       const plan = request.generationPlan;
+      const credentialRef = plan?.provider.credentialRef ?? '';
+      const configuredCredentialLabel = credentialRef ? options.credentialLabelForRef?.(credentialRef) : undefined;
+      const credentialLabel = configuredCredentialLabel && configuredCredentialLabel !== credentialRef
+        ? `${configuredCredentialLabel} · ${credentialRef}`
+        : credentialRef;
       const generationDetails = plan ? `
         <p class="pet-chat-assistant__path">图像服务：${escapeHtml(plan.provider.id)} · ${escapeHtml(plan.provider.model)}（${escapeHtml(plan.provider.endpoint)}）</p>
+        <p class="pet-chat-assistant__path">本机凭据引用：${escapeHtml(credentialLabel)}</p>
+        <p class="pet-chat-assistant__notice">确认后会把这条本机凭据用于向上方 Grsai 地址发送生图请求。</p>
         <p class="pet-chat-assistant__path">${escapeHtml(plan.parameters.quality)} · ${escapeHtml(plan.parameters.dimensions)} · 透明 PNG；包版本 ${escapeHtml(plan.packageVersion)}</p>
         <p class="pet-chat-assistant__notice">本计划最多提交 ${plan.budget.maxRequests} 次，每张最多 ${plan.budget.maxAttemptsPerOutput} 次；取消不能撤回服务已产生的消费。</p>
         ${plan.references.map((reference, index) => `<p class="pet-chat-assistant__path">参考图 ${index + 1}（${escapeHtml(reference.role)}）：${escapeHtml(reference.sourcePath)}</p>`).join('')}

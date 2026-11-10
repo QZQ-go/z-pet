@@ -1452,7 +1452,12 @@ fn skill_run_rejects_edited_working_copies_and_added_imports_before_spawn() {
 
 #[tokio::test]
 async fn hatch_start_pins_reference_bytes_before_card_and_cancel_drops_pending_claim() {
-    for scenario in ["unchanged", "changed", "cancelled"] {
+    for scenario in [
+        "unchanged",
+        "changed",
+        "credential-changed",
+        "cancelled",
+    ] {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("角色 图.png");
         let mut png = std::io::Cursor::new(Vec::new());
@@ -1470,8 +1475,15 @@ async fn hatch_start_pins_reference_bytes_before_card_and_cancel_drops_pending_c
             "references":[{"role":"identity","sourcePath":source}],
             "outputs":[{"groupId":"idle","materialId":"idle-image","prompt":"保留参考图形象与透明背景"}],
             "budget":{"maxRequests":1,"maxAttemptsPerOutput":1}});
+        let app_root = root.path().join("app");
+        std::fs::create_dir_all(&app_root).unwrap();
+        std::fs::write(
+            app_root.join("ai-settings.json"),
+            br#"{"state":{"configurations":[{"id":"fixture","credentialRef":"ai-connection:fixture","providerId":"openai-compatible","servicePresetId":"custom-openai-compatible","baseURL":"https://grsai.dakka.com.cn/v1"}]}}"#,
+        )
+        .unwrap();
         let mut guard = super::super::begin_task_at(
-            &root.path().join("app"),
+            &app_root,
             "author",
             "generation-card",
             "pet-chat",
@@ -1514,6 +1526,13 @@ async fn hatch_start_pins_reference_bytes_before_card_and_cancel_drops_pending_c
         if scenario == "changed" {
             std::fs::write(&source, b"replacement after card").unwrap();
         }
+        if scenario == "credential-changed" {
+            std::fs::write(
+                app_root.join("ai-settings.json"),
+                br#"{"state":{"configurations":[{"id":"fixture","credentialRef":"ai-connection:fixture","providerId":"anthropic","servicePresetId":"anthropic","baseURL":"https://api.anthropic.com/v1"}]}}"#,
+            )
+            .unwrap();
+        }
         let prepared = {
             let mut state = guard.state.lock().unwrap();
             assert!(
@@ -1548,8 +1567,13 @@ async fn hatch_start_pins_reference_bytes_before_card_and_cancel_drops_pending_c
                 json!({"ok":true,"code":"ok","taskId":created["taskId"],"status":created["status"],"phase":created["phase"],"petName":created["petName"]})
             }
             Err(code) => {
-                assert_eq!(scenario, "changed");
-                assert_eq!(code, "resource-changed");
+                match scenario {
+                    "changed" => assert_eq!(code, "resource-changed"),
+                    "credential-changed" => {
+                        assert_eq!(code, "hatch-image-credential-provider-mismatch")
+                    }
+                    _ => panic!("unexpected create failure for {scenario}: {code}"),
+                }
                 assert!(!task_root.exists());
                 fail(&code)
             }

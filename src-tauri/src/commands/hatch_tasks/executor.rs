@@ -1,5 +1,5 @@
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, ExitStatus},
     thread,
     time::Duration,
@@ -31,6 +31,7 @@ pub(super) struct CommandHatchTaskExecutor {
     command: String,
     allow_insecure_http: bool,
     provider_credentials: HatchProviderCredentials,
+    ai_settings_path: Option<PathBuf>,
 }
 
 #[derive(Default)]
@@ -40,7 +41,7 @@ pub(super) struct HatchProviderCredentials {
 }
 
 impl CommandHatchTaskExecutor {
-    pub(super) fn from_environment() -> Result<Self, String> {
+    pub(super) fn from_environment(ai_settings_path: Option<PathBuf>) -> Result<Self, String> {
         Ok(Self {
             command: std::env::var("ZPET_HATCH_COMMAND")
                 .ok()
@@ -52,6 +53,7 @@ impl CommandHatchTaskExecutor {
                     matches!(value.as_str(), "1" | "true" | "TRUE" | "yes" | "YES")
                 }),
             provider_credentials: resolve_hatch_provider_credentials()?,
+            ai_settings_path,
         })
     }
 }
@@ -64,7 +66,7 @@ impl HatchTaskExecutor for CommandHatchTaskExecutor {
             .get("generationPlan")
             .is_some()
         {
-            return super::grsai::generate(task_dir, run_dir);
+            return super::grsai::generate(task_dir, run_dir, self.ai_settings_path.as_deref());
         }
         let mut command = Command::new(&self.command);
         command

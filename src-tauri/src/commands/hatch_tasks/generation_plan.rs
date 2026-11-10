@@ -45,6 +45,70 @@ pub(crate) fn valid_credential_ref(value: &str) -> bool {
     })
 }
 
+const MAX_AI_SETTINGS_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Grsai receives only a credential owned by an explicitly configured
+/// OpenAI-compatible connection targeting one of its supported HTTPS hosts.
+pub(crate) fn validate_grsai_credential_binding(
+    settings_path: &Path,
+    credential_ref: &str,
+) -> Result<(), String> {
+    let connection_id = credential_ref
+        .strip_prefix("ai-connection:")
+        .filter(|_| valid_credential_ref(credential_ref))
+        .ok_or_else(|| "hatch-image-credential-provider-mismatch".to_owned())?;
+    let parent = settings_path
+        .parent()
+        .ok_or_else(|| "hatch-image-provider-settings-unavailable".to_owned())?;
+    let name = settings_path
+        .file_name()
+        .ok_or_else(|| "hatch-image-provider-settings-unavailable".to_owned())?;
+    let pinned = crate::commands::assistant::PinnedTextResource::prepare(
+        parent,
+        Path::new(name),
+    )
+    .map_err(|_| "hatch-image-provider-settings-unavailable".to_owned())?;
+    let bytes = pinned
+        .read(MAX_AI_SETTINGS_BYTES)
+        .map_err(|_| "hatch-image-provider-settings-unavailable".to_owned())?;
+    let settings: Value = serde_json::from_slice(&bytes)
+        .map_err(|_| "hatch-image-provider-settings-unavailable".to_owned())?;
+    let configurations = settings["state"]["configurations"]
+        .as_array()
+        .ok_or_else(|| "hatch-image-provider-settings-unavailable".to_owned())?;
+    let matches = configurations
+        .iter()
+        .filter(|configuration| configuration["credentialRef"] == credential_ref)
+        .collect::<Vec<_>>();
+    if matches.len() != 1 {
+        return Err("hatch-image-credential-provider-mismatch".to_owned());
+    }
+    let configuration = matches[0];
+    if configuration["id"] != connection_id
+        || configuration["providerId"] != "openai-compatible"
+        || configuration
+            .get("servicePresetId")
+            .is_some_and(|preset| preset != "custom-openai-compatible")
+    {
+        return Err("hatch-image-credential-provider-mismatch".to_owned());
+    }
+    let base_url = configuration["baseURL"]
+        .as_str()
+        .ok_or_else(|| "hatch-image-credential-provider-mismatch".to_owned())?;
+    let url = reqwest::Url::parse(base_url)
+        .map_err(|_| "hatch-image-credential-provider-mismatch".to_owned())?;
+    if url.scheme() != "https"
+        || !matches!(url.host_str(), Some("grsai.dakka.com.cn" | "grsaiapi.com"))
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("hatch-image-credential-provider-mismatch".to_owned());
+    }
+    Ok(())
+}
+
 fn action_outputs(action_plan: &Value) -> Result<HashMap<String, String>, String> {
     let mut outputs = HashMap::new();
     for group in action_plan["groups"].as_array().ok_or_else(invalid)? {
@@ -359,6 +423,7 @@ pub(super) fn validate_run(run_dir: &Path, request: &Value) -> Result<(), String
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     fn plan(action: &Value) -> Value {
         let outputs: Vec<Value> = action["groups"]
@@ -372,6 +437,97 @@ mod tests {
             })
             .collect();
         json!({"format":"z-pet-generation-plan","version":1,"packageVersion":"1.0.0","provider":{"id":"grsai","model":"gpt-image-2.5-sunburst","endpoint":"https://grsai.dakka.com.cn","credentialRef":"ai-connection:acceptance-images"},"parameters":{"quality":"xhigh","dimensions":"2880x2880","background":"transparent","outputFormat":"png"},"references":[],"outputs":outputs,"budget":{"maxRequests":2,"maxAttemptsPerOutput":2}})
+    }
+
+    fn write_settings(root: &Path, configurations: Value) -> PathBuf {
+        let path = root.canonicalize().unwrap().join("ai-settings.json");
+        fs::write(
+            &path,
+            serde_json::to_vec(&json!({"state":{"configurations":configurations}})).unwrap(),
+        )
+        .unwrap();
+        path
+    }
+
+    fn grsai_connection() -> Value {
+        json!({
+            "id":"image-connection",
+            "credentialRef":"ai-connection:image-connection",
+            "providerId":"openai-compatible",
+            "servicePresetId":"custom-openai-compatible",
+            "baseURL":"https://grsai.dakka.com.cn/v1"
+        })
+    }
+
+    #[test]
+    fn grsai_credential_requires_a_unique_connection_pinned_to_a_supported_endpoint() {
+        let root = tempfile::tempdir().unwrap();
+        let settings = write_settings(root.path(), json!([grsai_connection()]));
+        assert!(validate_grsai_credential_binding(
+            &settings,
+            "ai-connection:image-connection"
+        )
+        .is_ok());
+
+        for configuration in [
+            {
+                let mut value = grsai_connection();
+                value["providerId"] = json!("anthropic");
+                value
+            },
+            {
+                let mut value = grsai_connection();
+                value["baseURL"] = json!("https://api.anthropic.com/v1");
+                value
+            },
+            {
+                let mut value = grsai_connection();
+                value["servicePresetId"] = json!("openai");
+                value
+            },
+            {
+                let mut value = grsai_connection();
+                value["id"] = json!("different-connection");
+                value
+            },
+        ] {
+            let settings = write_settings(root.path(), json!([configuration]));
+            assert_eq!(
+                validate_grsai_credential_binding(
+                    &settings,
+                    "ai-connection:image-connection"
+                )
+                .unwrap_err(),
+                "hatch-image-credential-provider-mismatch"
+            );
+        }
+
+        let settings = write_settings(
+            root.path(),
+            json!([grsai_connection(), grsai_connection()]),
+        );
+        assert_eq!(
+            validate_grsai_credential_binding(
+                &settings,
+                "ai-connection:image-connection"
+            )
+            .unwrap_err(),
+            "hatch-image-credential-provider-mismatch"
+        );
+        assert_eq!(
+            validate_grsai_credential_binding(&root.path().join("missing.json"), "ai-connection:image-connection")
+                .unwrap_err(),
+            "hatch-image-provider-settings-unavailable"
+        );
+        fs::write(root.path().join("ai-settings.json"), b"broken").unwrap();
+        assert_eq!(
+            validate_grsai_credential_binding(
+                &root.path().join("ai-settings.json"),
+                "ai-connection:image-connection"
+            )
+            .unwrap_err(),
+            "hatch-image-provider-settings-unavailable"
+        );
     }
 
     #[test]

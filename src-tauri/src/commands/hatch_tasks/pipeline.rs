@@ -239,6 +239,7 @@ fn load_failed_or_cancelled_snapshot_after_executor_error(
 pub(super) fn start_hatch_task_pipeline_from_resolved_task_dir(
     task_dir: &Path,
     task_id: &str,
+    ai_settings_path: Option<PathBuf>,
 ) -> Result<Value, String> {
     if crate::commands::update_quiesce::is_install_active() {
         return Err("update-busy: installation is preparing".to_string());
@@ -288,7 +289,12 @@ pub(super) fn start_hatch_task_pipeline_from_resolved_task_dir(
     let task_dir_for_thread = task_dir.clone();
     let task_id_for_thread = task_id.to_string();
     thread::spawn(move || {
-        run_hatch_task_pipeline_background(task_dir_for_thread, task_id_for_thread, stages);
+        run_hatch_task_pipeline_background(
+            task_dir_for_thread,
+            task_id_for_thread,
+            stages,
+            ai_settings_path,
+        );
     });
 
     load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
@@ -322,9 +328,10 @@ fn run_hatch_task_pipeline_background(
     task_dir: PathBuf,
     task_id: String,
     stages: &'static [&'static str],
+    ai_settings_path: Option<PathBuf>,
 ) {
     let result: Result<(), String> = (|| {
-        let executor = CommandHatchTaskExecutor::from_environment()?;
+        let executor = CommandHatchTaskExecutor::from_environment(ai_settings_path)?;
         run_hatch_task_pipeline_stages(&task_dir, stages, &executor)
     })();
 
@@ -486,7 +493,7 @@ mod retry_scope_tests {
         )
         .unwrap();
         assert_eq!(
-            start_hatch_task_pipeline_from_resolved_task_dir(&task, task_id).unwrap_err(),
+            start_hatch_task_pipeline_from_resolved_task_dir(&task, task_id, None).unwrap_err(),
             "Hatch task scoped retry unsupported for legacy executor"
         );
         assert!(!is_pipeline_active(task_id));

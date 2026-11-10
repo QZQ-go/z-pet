@@ -926,12 +926,13 @@ describe('assistant application tool host requests', () => {
     const { root, controller } = mountWithTools({ observe: vi.fn(), isHandled: vi.fn(() => false), decline: vi.fn(), runHatchStart }, task);
     await controller.refresh();
     expect(root.textContent).toContain('gpt-image-2.5-sunburst');
+    expect(root.textContent).toContain('本机凭据引用：ai-connection:private-reference');
+    expect(root.textContent).toContain('会把这条本机凭据用于向上方 Grsai 地址发送生图请求');
     expect(root.textContent).toContain('本计划最多提交 2 次，每张最多 2 次');
     expect(root.textContent).toContain('参考图 1（identity）：/授权/角色.png');
     expect(root.textContent).toContain('参考图 2（style）：/授权/风格.png');
     expect(root.querySelector('details')?.textContent).toContain(task.hostRequest!.generationPlan!.outputs[0].prompt);
     expect(root.querySelector('script')).toBeNull();
-    expect(root.textContent).not.toContain('private-reference');
     expect(runHatchStart).not.toHaveBeenCalled();
     click(root, '[data-assistant-host-confirm-hatch-start]');
     await vi.waitFor(() => expect(runHatchStart).toHaveBeenCalledWith(task.hostRequest));
