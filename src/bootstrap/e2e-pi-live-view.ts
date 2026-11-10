@@ -44,10 +44,10 @@ export function validatePiLiveProfile(profile: string): string {
 	return profileName;
 }
 
-/** Go baseline keeps its endpoint; synthetic memory may explicitly select the private alternate service. */
-export function validatePiLiveBaseURL(value: string | null, memory = false): string {
+/** Go baseline keeps its endpoint; opt-in synthetic acceptance may select an explicit HTTPS service. */
+export function validatePiLiveBaseURL(value: string | null, explicitService = false): string {
 	const normalized = normalizeAiServiceBaseURL(value ?? '');
-	if (memory && value && normalized) {
+	if (explicitService && value && normalized) {
 		try {
 			const explicit = new URL(value);
 			if (explicit.protocol === 'https:' && !explicit.username && !explicit.password && !explicit.search && !explicit.hash) return normalized;
@@ -126,8 +126,11 @@ export async function runPiLiveWebviewE2e(
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let receipt: Receipt = { ok: false, checks };
 	try {
+		const memory = params.get('liveMemory') === '1';
+		const authoring = params.get('liveAuthoring') === '1';
+		if (memory && authoring) throw new Error('Pi live acceptance modes must be exclusive');
 		const profile = validatePiLiveProfile(await appLocalDataDir());
-		const baseURL = validatePiLiveBaseURL(params.get('liveBase'), params.get('liveMemory') === '1');
+		const baseURL = validatePiLiveBaseURL(params.get('liveBase'), memory || authoring);
 		const servicePresetId = baseURL === OPENCODE_GO_SERVICE_PRESET_BASE_URL ? 'opencode-go' : 'custom-openai-compatible';
 		const model = validatePiLiveModel(params.get('liveModel'));
 		const credentialRef = validatePiLiveCredentialRef(params.get('liveCredentialRef'));
@@ -158,7 +161,7 @@ export async function runPiLiveWebviewE2e(
 				baseURL,
 				modelId: model,
 				modelIds: [model],
-				models: [{ id: model, enabled: true, source: 'manual', ...(params.get('liveMemory') === '1' ? { supportsToolCalls: true, supportsVision: true } : {}) }],
+				models: [{ id: model, enabled: true, source: 'manual', ...(memory || authoring ? { supportsToolCalls: true, supportsVision: true } : {}) }],
 				credentialRef: credentialRef as `ai-connection:${string}`,
 			});
 			await store.flush?.();
@@ -181,10 +184,11 @@ export async function runPiLiveWebviewE2e(
 		});
 		equal('saved:credential-present-in-native-store', true, nativePresent);
 		equal('saved:one-rendered-model', 1, root.querySelectorAll('[data-ai-model-row]').length);
+		if (authoring) equal('saved:vision-explicitly-enabled', true, saved.models.find((entry) => entry.id === model)?.supportsVision === true);
 
 		if (action === 'pi-live-run') {
 			equal('probe:still-unverified-before-run', 0, saved.modelTests?.length ?? 0);
-			if (params.get('liveMemory') !== '1') {
+			if (!memory && !authoring) {
 			click(root, '[data-ai-model-action="test"]');
 			const probed = await until(
 				() => savedService(store),
@@ -197,6 +201,11 @@ export async function runPiLiveWebviewE2e(
 			const defaultSelect = control<HTMLSelectElement>(root, '[data-ai-default-chat-model-select]');
 			defaultSelect.value = JSON.stringify({ configurationId: saved.id, modelId: model });
 			defaultSelect.dispatchEvent(new Event('change', { bubbles: true }));
+			if (authoring) {
+				store.setTitleTaskModel(null);
+				await store.flush?.();
+				equal('title:disabled-for-single-turn-authoring', true, store.getTitleTaskModel() === null);
+			} else {
 			const titleSelect = control<HTMLSelectElement>(root, '[data-ai-title-task-model-select]');
 			const option = [...titleSelect.options].find((candidate) => candidate.dataset.aiTitleTaskConfigurationId === saved.id
 				&& candidate.dataset.aiTitleTaskModelId === model);
@@ -205,16 +214,18 @@ export async function runPiLiveWebviewE2e(
 			titleSelect.dispatchEvent(new Event('change', { bubbles: true }));
 			await store.flush?.();
 			equal('title:explicit-model-selection', model, store.getTitleTaskModel()?.modelId ?? '');
+			}
 		} else if (action === 'pi-live-reopen') {
-			if (params.get('liveMemory') !== '1') equal('reopen:probe-record-persisted', true, saved.modelTests?.some((test) => test.modelId === model && test.ok) ?? false);
-			equal('reopen:title-model-persisted', model, store.getTitleTaskModel()?.modelId ?? '');
+			if (!memory && !authoring) equal('reopen:probe-record-persisted', true, saved.modelTests?.some((test) => test.modelId === model && test.ok) ?? false);
+			if (authoring) equal('reopen:title-disabled', true, store.getTitleTaskModel() === null);
+			else equal('reopen:title-model-persisted', model, store.getTitleTaskModel()?.modelId ?? '');
 		} else if (action !== 'pi-live-save') {
 			throw new Error('Unknown Pi live acceptance phase');
 		}
 
-		if (action === 'pi-live-run' || (action === 'pi-live-reopen' && params.get('liveMemory') === '1')) {
+		if (action === 'pi-live-run' || (action === 'pi-live-reopen' && (memory || authoring))) {
 			const result = new Promise<Receipt>((resolve, reject) => {
-				timer = setTimeout(() => reject(new Error('Pi live chat receipt timed out')), params.get('liveMemory') === '1' ? MEMORY_RECEIPT_TIMEOUT_MS : CHAT_RECEIPT_TIMEOUT_MS);
+				timer = setTimeout(() => reject(new Error('Pi live chat receipt timed out')), memory || authoring ? MEMORY_RECEIPT_TIMEOUT_MS : CHAT_RECEIPT_TIMEOUT_MS);
 				void listen<Receipt>(RESULT_EVENT, (event) => resolve(event.payload)).then((stop) => { unlisten = stop; });
 			});
 			void result.catch(() => {});
