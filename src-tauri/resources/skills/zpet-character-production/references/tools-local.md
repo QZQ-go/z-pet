@@ -15,6 +15,7 @@
 | 固定规格批量导出 | `bgremove-pet-export INPUT_DIR` → 同级 `INPUT_DIR-素材导出` | 仅接受一个目录；固定递归 rembg、WebP、最长边 2048、quality 90、空文件名后缀；需要不同规格时用上面的独立命令 |
 | 普通图片色键抠图 | Python `bgremove.chroma.process_image_chroma(Path)` → PIL RGBA 图片 | 无独立 chroma CLI；先核对纯色背景与角色颜色，不能给普通 `bgremove` 发明色键参数 |
 | 已透明图片只缩放/编码 | Python `bgremove.core.render_image(image, output_format=..., target_max=..., quality=..., lossless=...)` → bytes | 不再次执行 rembg；保存返回字节才产生文件；保持 alpha，按需选择无损导出 |
+| 已透明图片对齐套组画布 | `zpet normalize INPUT --output DIR`：按 alpha 外接框缩放到主体高度占比、水平居中、留固定上边距；支持 `--target`、`--height-ratio`、`--top-margin`、`--alpha-threshold`、`--format`、`--suffix`、`--recursive` | 只归一化，不抠图、不改画风；输入必须已经透明，带背景的图会把背景算进主体范围 |
 | 按动作计划生成 | `zpet-hatch` 的分阶段命令，见下一节 | 已有 Hatch run 的背景处理另支持 `--background-mode auto\|chroma\|rembg`；不等于普通图片命令也支持 |
 | 当前包作者工具 | `zpet assemble` / `validate`，见下节 | 当前输出 manifest v3；合法性一律交给 canonical 校验适配，不在 Python 重复判定 |
 | 工具就绪检查 | `zpet doctor [--canonical-validator PATH] [--json]` | 报告 Python/Pillow/node/适配与 rembg（可选 extra）；只读探测，不安装依赖 |

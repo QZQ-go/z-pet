@@ -134,18 +134,18 @@
     },
     {
       "path": "references/tools-local.md",
-      "sha256": "26dddfdff3d4531f663fdf631a48b6cb90f3ba79edde3cc364f7d886bb6278e2",
+      "sha256": "82b9385daff0664c080378bfabb51a3e4b9b22d74ffab5d7fd7b9e1b0e72a8f3",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools-local.md",
-        "sha256": "26dddfdff3d4531f663fdf631a48b6cb90f3ba79edde3cc364f7d886bb6278e2"
+        "sha256": "82b9385daff0664c080378bfabb51a3e4b9b22d74ffab5d7fd7b9e1b0e72a8f3"
       }
     },
     {
       "path": "references/tools.md",
-      "sha256": "bf36320a919dc31acba726909fa9e878cc86845828ce23f54dea544d1a4295f2",
+      "sha256": "76f65cc59ab669fc079761dae5f06da243acd6c13f765a58bad962b9fd2d4d06",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools.md",
-        "sha256": "bf36320a919dc31acba726909fa9e878cc86845828ce23f54dea544d1a4295f2"
+        "sha256": "76f65cc59ab669fc079761dae5f06da243acd6c13f765a58bad962b9fd2d4d06"
       }
     },
     {
