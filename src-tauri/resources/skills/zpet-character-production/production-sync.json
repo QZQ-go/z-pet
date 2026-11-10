@@ -86,10 +86,10 @@
     },
     {
       "path": "references/styles/README.md",
-      "sha256": "608b80c52187e87144aa4719436841b4bd573d89db6fcaeafa7b6e0cb747fc23",
+      "sha256": "cec243180f6db4c1799b115be6dab197b9924692ef92d8d1c3fcff2f9b230103",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/styles/README.md",
-        "sha256": "608b80c52187e87144aa4719436841b4bd573d89db6fcaeafa7b6e0cb747fc23"
+        "sha256": "cec243180f6db4c1799b115be6dab197b9924692ef92d8d1c3fcff2f9b230103"
       }
     },
     {
@@ -118,10 +118,10 @@
     },
     {
       "path": "references/tips.md",
-      "sha256": "113dca9c691608219f451c0d59e41fa871b638ad206e65e729f989d48aa4d8ac",
+      "sha256": "6a3398ee651bc5a4f97b8ffae12d62e6c9f772aff1335b162fb196aed3be7fb1",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tips.md",
-        "sha256": "113dca9c691608219f451c0d59e41fa871b638ad206e65e729f989d48aa4d8ac"
+        "sha256": "6a3398ee651bc5a4f97b8ffae12d62e6c9f772aff1335b162fb196aed3be7fb1"
       }
     },
     {
@@ -134,18 +134,18 @@
     },
     {
       "path": "references/tools-local.md",
-      "sha256": "33eae8f241c9779eedcdf6ebd72bfaa8da2915efbde56aa51f7f912a4db196e1",
+      "sha256": "26dddfdff3d4531f663fdf631a48b6cb90f3ba79edde3cc364f7d886bb6278e2",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools-local.md",
-        "sha256": "33eae8f241c9779eedcdf6ebd72bfaa8da2915efbde56aa51f7f912a4db196e1"
+        "sha256": "26dddfdff3d4531f663fdf631a48b6cb90f3ba79edde3cc364f7d886bb6278e2"
       }
     },
     {
       "path": "references/tools.md",
-      "sha256": "0f4c9e712899b85b84f61f791172708c6e841de45bd9b2708ed753ee8f4284ce",
+      "sha256": "bf36320a919dc31acba726909fa9e878cc86845828ce23f54dea544d1a4295f2",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools.md",
-        "sha256": "0f4c9e712899b85b84f61f791172708c6e841de45bd9b2708ed753ee8f4284ce"
+        "sha256": "bf36320a919dc31acba726909fa9e878cc86845828ce23f54dea544d1a4295f2"
       }
     },
     {

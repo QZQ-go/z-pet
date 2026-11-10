@@ -18,6 +18,7 @@
 | 按动作计划生成 | `zpet-hatch` 的分阶段命令，见下一节 | 已有 Hatch run 的背景处理另支持 `--background-mode auto\|chroma\|rembg`；不等于普通图片命令也支持 |
 | 当前包作者工具 | `zpet assemble` / `validate`，见下节 | 当前输出 manifest v3；合法性一律交给 canonical 校验适配，不在 Python 重复判定 |
 | 工具就绪检查 | `zpet doctor [--canonical-validator PATH] [--json]` | 报告 Python/Pillow/node/适配与 rembg（可选 extra）；只读探测，不安装依赖 |
+| GPT 生图去鳞纹（个人可选） | `gpt-anime-denoise` 一类第三方工具：单图或目录 → 同尺寸 PNG，默认 `esrgan60_l0`（Real-ESRGAN anime 6B 缩 60% 后回到原尺寸，再 L0 0.001） | 只清纹理，不修构图、身份或动作；细发丝合并、虹膜层次与柔和渐变有代价，按原尺寸逐张验收；工具、模型缓存与 venv 由个人环境提供，不随 skill 分发 |
 
 在工具箱环境中，按本轮需要选择命令；以下路径均为待替换示例，不是一套必须依次执行的流水线：
 
