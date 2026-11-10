@@ -1905,6 +1905,167 @@ async fn view_image_against_a_real_vision_provider() {
     fs::remove_dir_all(app).unwrap();
 }
 
+/// ZP-2026-0158 E: real image pixels and an application tool in one task.
+/// `view_image` is an image tool, so its success alone does not prove that the
+/// separately enabled application-tool contract survived the same model loop.
+#[tokio::test]
+#[ignore = "acceptance: real image + app tools; requires ZPET_0158_REAL_PROVIDER_KEY"]
+async fn authoring_check_and_image_share_a_real_provider_task() {
+    let key = std::env::var("ZPET_0158_REAL_PROVIDER_KEY")
+        .expect("ZPET_0158_REAL_PROVIDER_KEY is required for real-provider acceptance");
+    let model_id = "deepseek-flash";
+    pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"));
+
+    let home_root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+    let credential_dir = home_root.path().join(".zpet");
+    fs::create_dir_all(&credential_dir).unwrap();
+    let credential_path = credential_dir.join("credentials.json");
+    let credential_ref = "ai-connection:0158-real-provider";
+    fs::write(
+        &credential_path,
+        json!({"version": 1, "providers": {
+            credential_ref: {"type": "apiKey", "value": key}
+        }})
+        .to_string(),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&credential_dir, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(&credential_path, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+
+    let root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+    let app = root.path().canonicalize().unwrap();
+    let request_id = "real-provider-authoring-image-question";
+    let suite_id = "authoring-image-pet";
+    let mut guard = assistant::begin_task_at(
+        &app,
+        suite_id,
+        request_id,
+        "pet-chat",
+        "只读检查作者能力并查看验收图片",
+    )
+    .unwrap();
+    guard.set_test_skills_env(crate::commands::skills::SkillsEnv {
+        root: app.join("skills"),
+        builtin_root: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/skills")),
+        global_roots: Vec::new(),
+    });
+    let workspace_png = guard.workspace_path().join("验收 样本.png");
+    fs::create_dir_all(workspace_png.parent().unwrap()).unwrap();
+    let (image_bytes, expected_code) = make_real_provider_image();
+    fs::write(&workspace_png, &image_bytes).unwrap();
+
+    let (_sender, mut cancel) = watch::channel(false);
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let channel = Channel::new(move |body| {
+        let InvokeResponseBody::Json(body) = body else {
+            panic!("expected JSON");
+        };
+        sender.send(serde_json::from_str(&body).unwrap()).unwrap();
+        Ok(())
+    });
+    let home_override = HomeOverride::set(home_root.path());
+    let message = AiTextOnlyChatMessage {
+        role: "user".into(),
+        content: "这是只读验收任务。必须先调用应用工具 authoring_check，参数为空对象，不传图像供应商，不做生图；读取就绪检查结果后，再调用 view_image，path=验收 样本.png。两个工具各调用一次，不必列目录。收到实际图片像素后，用中文回答图片中央四位黑色数字、左上圆形和右下方形的颜色，并简短说明已执行作者就绪检查。不要调用其他工具或命令，不要联网搜索，不要制作或安装桌宠。".into(),
+        parts: vec![],
+    };
+    let trace_root = app.join("diagnostics");
+    let trace = crate::commands::ai::chat_diagnostics::ChatTrace::at_root(
+        Some(&trace_root),
+        request_id,
+        Default::default(),
+        Some(suite_id),
+        "openai-compatible",
+        model_id,
+    );
+    trace
+        .scope(tokio::time::timeout(
+            Duration::from_secs(120),
+            super::super::stream_impl(
+                &mut cancel,
+                &channel,
+                request_id,
+                "openai-compatible".into(),
+                model_id.into(),
+                Some("openai-chat-completions".into()),
+                Some(credential_ref.into()),
+                Some("required".into()),
+                Some("https://api.deepseek.com".into()),
+                false,
+                vec![message],
+                Some(&mut guard),
+                false,
+                true,
+                None,
+                Some(true),
+                false,
+            ),
+        ))
+        .await
+        .expect("real-provider authoring + image stream timed out")
+        .unwrap();
+    trace.finish(&Ok(()));
+    drop(home_override);
+    guard.finish("completed");
+
+    let requests = real_provider_requests(&trace_root);
+    assert!(
+        (2..=3).contains(&requests.len()),
+        "two tools require at most three model turns"
+    );
+    assert!(requests.iter().all(|body| body["model"] == model_id));
+    let declarations = requests[0]["tools"].to_string();
+    assert!(declarations.contains("authoring_check") && declarations.contains("view_image"));
+    assert!(!requests[0].to_string().contains("image-content"));
+    let final_request = requests.last().unwrap().to_string();
+    assert!(
+        final_request.contains("readinessVersion"),
+        "native app-tool result must reach the model"
+    );
+    assert!(
+        final_request.contains("image-content"),
+        "actual image projection must reach the same model task"
+    );
+
+    let mut answer = String::new();
+    while let Ok(event) = events.try_recv() {
+        if let Some(delta) = event["delta"].as_str() {
+            answer.push_str(delta);
+        }
+    }
+    assert!(
+        contains_image_code(&answer, &expected_code),
+        "answer must read image-only code (expected {expected_code}), got: {answer}"
+    );
+    assert!(
+        answer.contains("红") && answer.contains("蓝"),
+        "answer must identify image colors, got: {answer}"
+    );
+    assert_eq!(fs::read(&workspace_png).unwrap(), image_bytes);
+    let snapshot = serde_json::to_value(assistant::test_snapshot(&app, suite_id)).unwrap();
+    let task = &snapshot["tasks"][0];
+    assert_eq!(task["id"], request_id);
+    assert_eq!(task["status"], "completed");
+    assert!(task["approval"].is_null() && task["hostRequest"].is_null());
+    let operations = task["operations"].as_array().unwrap();
+    assert_eq!(operations.len(), 2);
+    assert_eq!(operations[0]["tool"], "authoring_check");
+    assert!(pi_transport::APP_TOOL_NAMES.contains(&operations[0]["tool"].as_str().unwrap()));
+    assert_eq!(operations[1]["tool"], "view_image");
+    assert!(operations.iter().all(|operation| operation["ok"] == true));
+    assert!(!snapshot.to_string().contains("base64"));
+    eprintln!(
+        "ZPET_0158_REAL_RECEIPT: {}",
+        json!({"model":model_id,"requestId":request_id,"providerRequests":requests.len(),"tools":["authoring_check","view_image"],"appToolCount":1,"imageProjection":true,"pixelFactsCorrect":true,"sourceImageUnchanged":true})
+    );
+    drop(guard);
+    fs::remove_dir_all(app).unwrap();
+}
+
 /// ZP-2026-0159 E: a text-only main model delegates the image to the
 /// configured vision route, then continues with the main model's answer.
 #[tokio::test]
