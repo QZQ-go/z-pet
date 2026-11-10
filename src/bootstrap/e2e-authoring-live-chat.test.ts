@@ -1,7 +1,9 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import type { AssistantTask } from '../assistant/assistant-client';
 import type { ConversationSession } from '../chat/conversation-store';
-import { AUTHORING_LIVE_MESSAGE, authoringLiveEvidenceChecks } from './e2e-authoring-live-chat';
+import { renderMessage } from '../chat/pet-chat-message-rendering';
+import { AUTHORING_LIVE_MESSAGE, authoringLiveEvidenceChecks, authoringLiveReplyDomMatches } from './e2e-authoring-live-chat';
 
 function fixture() {
   const session: ConversationSession = {
@@ -23,6 +25,19 @@ function fixture() {
 }
 
 describe('live authoring acceptance evidence', () => {
+  it.each([
+    '收到真实结果了喵～\n\n- 图片底部四位数字：**1562**\n- 从左到右：红色圆形 → 蓝色正方形\n- readinessVersion：**4**\n- image-provider 阶段原始状态：**not-configured**\n\n只调了一次 authoring_check，没生图、没构包、没改任何文件喵。主人放心～。',
+    '| 项目 | 真实结果 |\n| --- | --- |\n| 数字 | **1562** |\n| 就绪 | `not-configured` |\n\n**红色圆形**与`蓝色正方形`。',
+  ])('matches the persisted Markdown against its production rendering', (markdown) => {
+    const root = document.createElement('div');
+    root.innerHTML = renderMessage({ id: 'r1', role: 'pet', text: markdown, includeInAiHistory: true }, { name: '小Z', avatarSrc: '' });
+    expect(root.textContent?.replace(/\s/g, '').includes(markdown.replace(/\s/g, ''))).toBe(false);
+    expect(authoringLiveReplyDomMatches(root, 'r1', markdown)).toBe(true);
+    expect(authoringLiveReplyDomMatches(root, 'other-reply', markdown)).toBe(false);
+    expect(authoringLiveReplyDomMatches(root, 'r1', markdown.replace('1562', '7392'))).toBe(false);
+    expect(authoringLiveReplyDomMatches(root, 'r1', `${markdown}!`)).toBe(false);
+  });
+
   it('requires image facts, native success and final text on the same persisted turn', () => {
     const { session, task } = fixture();
     expect(authoringLiveEvidenceChecks(session, [task], '7392').every((check) => check.ok)).toBe(true);

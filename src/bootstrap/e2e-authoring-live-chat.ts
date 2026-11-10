@@ -8,6 +8,7 @@ import { AUTHORING_READINESS_VERSION } from '../assistant/authoring-readiness';
 import type { PetChatAppController } from '../chat/pet-chat-app';
 import type { ConversationSession } from '../chat/conversation-store';
 import { createConversationTauriSqliteDriver } from '../chat/conversation-tauri-sqlite-store';
+import { renderPetChatMessageContent } from '../chat/pet-chat-message-rendering';
 import { parseTauriCommandError } from '../shell/tauri-command-policy';
 import { validatePiLiveBaseURL, validatePiLiveProfile } from './e2e-pi-live-view';
 
@@ -17,6 +18,18 @@ export const AUTHORING_LIVE_MESSAGE = '这是 ZP0158 的一次真实图片与工
 type Check = { id: string; ok: boolean; actual?: unknown };
 type State = { sessionId: string; nonce: string; imageSha256: string };
 type EvidenceTask = Pick<AssistantTask, 'id' | 'conversationId' | 'messageId' | 'status' | 'operations'>;
+
+/** Compare the selected reply's rendered text using the production Markdown rules. */
+export function authoringLiveReplyDomMatches(root: HTMLElement, messageId: string, markdown: string): boolean {
+  const expected = document.createElement('div');
+  expected.innerHTML = renderPetChatMessageContent(markdown);
+  const message = [...root.querySelectorAll<HTMLElement>('article[data-chat-message="pet"][data-chat-message-id]')]
+    .find((element) => element.dataset.chatMessageId === messageId);
+  const actual = message?.querySelector('.pet-chat-message__content');
+  const normalized = (text: string): string => text.replace(/\s/g, '');
+  const expectedText = normalized(expected.textContent ?? '');
+  return Boolean(actual && expectedText && normalized(actual.textContent ?? '') === expectedText);
+}
 
 /** Exact turn association prevents an older successful task from passing this sample. */
 export function authoringLiveEvidenceChecks(session: ConversationSession, tasks: EvidenceTask[], nonce: string): Check[] {
@@ -155,15 +168,14 @@ export async function mountAuthoringLiveChatE2eObserver(root: HTMLElement, contr
         && ['completed', 'failed', 'cancelled', 'interrupted'].includes(task.status)), 15_000);
     checks.push(...authoringLiveEvidenceChecks(session, snapshot.tasks, state.nonce));
     const reply = session.messages.find((message) => message.role === 'assistant' && message.parentId === user?.id);
-    const replyText = (reply?.content ?? '').replace(/\s/g, '');
-    const rendered = await until('reply-visible', () => (root.querySelector('[data-chat-messages]')?.textContent ?? '').replace(/\s/g, ''),
-      (text) => Boolean(replyText && text.includes(replyText)), 10_000).catch(() => '');
-    check('authoring:final-reply-visible-in-production-dom', Boolean(replyText && rendered.includes(replyText)));
     const task = snapshot.tasks.find((entry) => entry.conversationId === session!.id && entry.messageId === user?.id);
     Object.assign(facts, { sessionId: session.id, suiteId, userMessageId: user?.id, assistantMessageId: reply?.id,
       taskId: task?.id, imageSha256: state.imageSha256, imageNonce: state.nonce, imageWidth: 640, imageHeight: 360,
       attachmentId: user?.attachments?.[0]?.id, replyChars: reply?.content.length ?? 0, reply: reply?.content,
       nativeOperations: task?.operations.map(({ tool, ok, code }) => ({ tool, ok, code })) });
+    const rendered = await until('reply-visible', () => Boolean(reply && authoringLiveReplyDomMatches(root, reply.id, reply.content)),
+      Boolean, 10_000).catch(() => false);
+    check('authoring:final-reply-visible-in-production-dom', rendered);
   } catch (error) {
     const native = parseTauriCommandError(error);
     const message = error instanceof Error ? error.message : '';
