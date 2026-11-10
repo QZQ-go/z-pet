@@ -39,11 +39,23 @@
 
 取消后的恢复由独立 `resume-submission` 确认卡触发，native 从私有 jobs 取回已提交 ID，不对模型暴露该 ID。本地 HTTP mock 覆盖额度 1/1 已耗尽时恢复同一 ID：只发生 GET result 和 GET image，两次请求均为 GET，POST 为 0，attempts 仍为 1；图片下载不携带 provider Authorization。未知提交缺少 ID 时保留取消标记并拒绝恢复；即使存在旧 resumeOnly 标记也不会回退为 POST。测试 override 只由私有测试辅助函数传入，生产入口固定官方 HTTPS endpoint。
 
+## 真实聊天 Provider 前置核对（DeepSeek 官方）
+
+2026-11-10 用户指定 DeepSeek 官方 API 承担 E 的真实聊天 Provider。供应商侧 `deepseek-flash` 为 DeepSeek-V4.1-Flash-1017，输入为 `text+image`（原生多模态）且支持 function calling；`deepseek-v4-pro` 输入仅 text，不适用于本项。本机 `com.qzq.zpet` 已存在该连接（preset `deepseek`、`openai-compatible`、`https://api.deepseek.com`、`openai-chat-completions`），模型 `deepseek-flash` 已启用且为默认聊天模型；凭据存放在本机受限文件，未进入仓库、renderer 或本文档。
+
+以 1 次真实 `chat/completions` 调用核对 vendor 能力，未做第二次：请求携带一张 768px JPEG 与 1 个 function 定义，HTTP 200；模型对图片的描述与 `local/verify/zp0158-642f/generated-pet.png` 的青绿色灯灵形象一致（瓜棱纹、金色星形花纹、黄铜提手、星形窗口内的小脸、奶油围巾）；`finish_reason` 为 `tool_calls`，返回 1 个 function 调用并给出可用的图片观察摘要；usage 为 618 输入 / 437 输出 tokens。这证明 vendor 在同一轮内同时接受图片与工具定义并返回 tool_call。
+
+同轮响应中 `content` 长度为 0，正文位于 `reasoning_content`（955 字符）。该表现在 tool_call 轮属正常，但仓库内没有 `reasoning_content` 的解析代码，只有 reasoning 档位传递；纯文本轮次的正文显示仍需端到端确认。
+
+z-pet 侧阻塞点为配置而非能力：`deepseek-flash` 的 `supportsVision` 当前为 `null`，而 `resolveAiModelRoute` 按 ZP-2026-0088 只承认显式 `true`，不从模型名推断。未设置时图片轮次会在 gateway-preflight 以 `route-vision-disabled` 失败。工具调用无需额外声明，原生协议路由固定 `toolCalls: true`。
+
+本节只构成 E-192 的前置核对：它不证明应用内图片轮次、工具结果回传、同一轮最终答复或正文显示。E-192 仍未通过，端到端由用户在把该模型视觉能力改为显式支持后自行执行。
+
 ## 原生与发行验证
 
 2026-11-09 暂停时状态：macOS arm64 隔离 WebView 的四动作真实 inbox/安装/激活流程全部通过，receipt 为 `local/verify/zp0158-642f/report.json`，生成图与激活截图均已由原生 snapshot 解码并通过 alpha 非空校验。真实生成宠物截图为 `local/verify/zp0158-642f/generated-pet.png`，已安装并激活宠物截图为 `local/verify/zp0158-642f/activated-pet.png`。生成图是青绿色灯灵，激活图是新套组图片；截图对比可见实际图像正确展示。
 
-已补 Grsai 凭据路由绑定：引用必须唯一对应本机 AI 连接，连接 ID 匹配，provider 为 OpenAI-compatible，HTTPS base URL 主机为 `grsai.dakka.com.cn` 或 `grsaiapi.com`；展示确认卡前、消费确认时、加载密钥并生成前均重验。覆盖错误 provider、endpoint、preset、id、重复引用、缺失/损坏设置，以及展示卡后连接被改成 Anthropic 的拒绝路径。该绑定证明路由配置，不证明密钥有效或服务可用。真实聊天 Provider 与工具同轮闭环仍未完成；E2E 的 loopback fixture 不算真实路线证据。
+已补 Grsai 凭据路由绑定：引用必须唯一对应本机 AI 连接，连接 ID 匹配，provider 为 OpenAI-compatible，HTTPS base URL 主机为 `grsai.dakka.com.cn` 或 `grsaiapi.com`；展示确认卡前、消费确认时、加载密钥并生成前均重验。覆盖错误 provider、endpoint、preset、id、重复引用、缺失/损坏设置，以及展示卡后连接被改成 Anthropic 的拒绝路径。该绑定证明路由配置，不证明密钥有效或服务可用。真实聊天 Provider 与工具同轮闭环仍未完成，vendor 能力核对见上节；E2E 的 loopback fixture 不算真实路线证据。
 
 Windows x64 同版本 WebView 流程仍失败：`suite_package_select` 与 `suite_package_inspect` 成功，`suite_package_install` 返回 `install-failed`，但 runner 超时于完成回复。隔离 profile 保留在 `C:\Users\QZQ\.zp-e2e-BU0XAJ`。只读检查未发现 install-jobs 记录，私有 diagnostics 仅记录通用失败；失败发生在安装 job 持久化前，底层错误尚未定位。故本任务仍处于 verifying，不把 Windows 安装验收记为通过。
 

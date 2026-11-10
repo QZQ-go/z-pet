@@ -18,11 +18,13 @@ Related: docs/KB/decisions/0011-managed-python-distribution.md, docs/tasks/done/
 
 用户已选择个人 Grsai 路线，限制最多两张验收图。产品路线为原生 Grsai / `gpt-image-2.5-sunburst`，`z-pet-generation-plan` v1 保存完整 prompt、顺序参考图角色、显式参数及总提交/单图尝试上限；native 凭据只通过连接引用读取。生成确认前也钉住参考图片身份。真实两次生成、原生下载/透明归一化/QA/构包及一次单图续作已通过，第三次尝试按额度拒绝；下载中断后按已保存 job ID 恢复，没有重新提交。
 
-浏览器生产聊天入口的生图确认卡现已在 1100×760、820×620、560×420 下复核凭据提示版本；窄屏消息区可滚到确认/取消，固定输入区未遮挡按钮，document 无横向溢出。Grsai 凭据引用绑定到唯一的本机 OpenAI-compatible 连接和指定 Grsai HTTPS 主机，并在确认卡准备、确认消费、执行前重验；含展示卡后切换为 Anthropic 的拒绝回归。macOS arm64 隔离 WebView 的默认宠、新宠外部文件、生成后安装激活与聊天重开四动作回执通过；另从当前源码重建并复制 `.app`，源包及副本的 ad-hoc 深度签名验证、清洁 PATH 离线 Python/Node 构包与 canonical parser 均通过。隔离 app bundle 当前包→无作者资源基线→当前包替换/回退模拟的签名与资源哈希验证也通过，但不代表正式 updater。聊天工作流回执使用 loopback fixture，真实 Provider 与工具同轮仍未验证。Windows x64 同版 WebView 的 `suite_package_install` 失败由用户在 Windows 侧收尾，本轮不处理。签名 bundle 内破坏资源后的 readiness 启动诊断尚未实测；missing/invalid/version-mismatch 行为有 Rust 单测覆盖。任务继续处于 verifying。证据见[验收报告](../../material/reports/ZP-2026-0158-authoring-acceptance-2026-11-09.md)。正式 updater、公证和 DComp 不属于本次验收。
+浏览器生产聊天入口的生图确认卡现已在 1100×760、820×620、560×420 下复核凭据提示版本；窄屏消息区可滚到确认/取消，固定输入区未遮挡按钮，document 无横向溢出。Grsai 凭据引用绑定到唯一的本机 OpenAI-compatible 连接和指定 Grsai HTTPS 主机，并在确认卡准备、确认消费、执行前重验；含展示卡后切换为 Anthropic 的拒绝回归。macOS arm64 隔离 WebView 的默认宠、新宠外部文件、生成后安装激活与聊天重开四动作回执通过；另从当前源码重建并复制 `.app`，源包及副本的 ad-hoc 深度签名验证、清洁 PATH 离线 Python/Node 构包与 canonical parser 均通过。隔离 app bundle 当前包→无作者资源基线→当前包替换/回退模拟的签名与资源哈希验证也通过，但不代表正式 updater。聊天工作流回执使用 loopback fixture；真实聊天 Provider 已选定 DeepSeek 官方 `deepseek-flash`（原生多模态且支持 function calling），vendor 侧单次真实调用确认同一轮接受图片并返回 tool_call，应用内端到端与 `supportsVision` 开关由用户执行。Windows x64 同版 WebView 的 `suite_package_install` 失败由用户在 Windows 侧收尾，本轮不处理。签名 bundle 内破坏资源后的 readiness 启动诊断尚未实测；missing/invalid/version-mismatch 行为有 Rust 单测覆盖。任务继续处于 verifying。证据见[验收报告](../../material/reports/ZP-2026-0158-authoring-acceptance-2026-11-09.md)。正式 updater、公证和 DComp 不属于本次验收。
 
 ## 历史推进记录
 
 > 日期口径：本轮决策与 Updated 使用会话日期 2026-11-01。以下既有记录及部分报告原标注为 2026-11-02，晚于本轮日期，保留原标注供追溯，实际时间待校核；不以这些日期推断先后，也不作为本轮新增实测。历史待决策和下一步描述由上方当前摘要及 ADR 0011 取代。
+
+2026-11-10（真实聊天 Provider 前置核对）：用户指定 DeepSeek 官方 API 作为 E 的真实聊天 Provider。供应商侧 `deepseek-flash` 为 V4.1-Flash-1017，输入 `text+image` 且支持 function calling；`deepseek-v4-pro` 是纯文本，不适用于本项。本机 `com.qzq.zpet` 已有该连接（preset `deepseek` / `openai-compatible` / `https://api.deepseek.com` / `openai-chat-completions`），凭据位于本机受限文件，默认聊天模型已指向 `deepseek-flash`。以 1 次真实 `chat/completions` 调用核对 vendor 能力：HTTP 200，模型准确描述参考图形象，`finish_reason` 为 `tool_calls` 并返回 1 个 function 调用，usage 618 输入 / 437 输出。同轮 `content` 为空、正文位于 `reasoning_content`，该表现在 tool_call 轮属正常；仓库无 `reasoning_content` 解析代码，纯文本轮正文显示仍需端到端确认。z-pet 侧阻塞点为 `deepseek-flash.supportsVision` 为 `null`：`resolveAiModelRoute` 只认显式 `true`（ZP-2026-0088），未设置时图片轮次在 gateway-preflight 以 `route-vision-disabled` 失败。该探针只证明 vendor 接受图片与工具定义并返回 tool_call，不证明应用内图片轮次、工具结果回传或正文显示；E-192 保持未完成，由用户改为显式支持后自行执行端到端。
 
 2026-11-01：[ZP-2026-0152](../done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md) 构包器与共享契约已落地并验收转入 done（主仓库 `7ab62987` canonical 校验适配 + `npm run build:authoring`；工具仓库 `df739ff`/`bccdefc` 的 `zpet assemble` / v2 validate / doctor / 可选 rembg），跨仓冒烟通过（含真实 canonical 判定与独立投影断言）。C 的组件与契约半边由此可用；C 剩余为主仓库随包分发接线、`skill_run` 官方脚本与资产本体，以及干净发行环境验收（E）。
 
@@ -189,7 +191,7 @@ M1 是基础能力，M2 是首个产品交付目标；M3 完成后本任务才�
 - [x] 用已授权透明图和合成角色资料运行完整路径：看图/设定 → 工程 → 动作与 persona/lore → 当前 v3 包 → parser → 安装 → committed。分别从图片附件和授权外部文件开始。（macOS arm64 四动作 loopback WebView 回执通过，见 `local/verify/zp0158-642f/report.json`；不代表真实 Provider 请求。）
 - [x] 使用独立的预期断言检查图片对应、行为路由、persona/lore 清洗后字段和版本，再通过用户已请求的激活验证可见表现；不只依赖模型口头“成功”。（回执通过 canonical parser、source pixels、显式路由、persona/lore 与激活图片检查；验收工具 `ops/check-zpet-package.mjs` 另有独立包断言。）
 - [x] 默认宠与新建宠分别验证，并证明安装新宠不会中断原创作者；重开聊天能够定位工程和既有安装结果。（回执验证原作者仍 active、新套组独立 committed、新宠激活保持，以及聊天重开。）
-- [ ] 用真实聊天 Provider 验证图片输入与至少一次应用工具调用在同一轮成功；现有 macOS WebView 回执使用 loopback fixture，不作为此项通过证据。
+- [ ] 用真实聊天 Provider 验证图片输入与至少一次应用工具调用在同一轮成功；现有 macOS WebView 回执使用 loopback fixture，不作为此项通过证据。（2026-11-10：已选定 DeepSeek 官方 `deepseek-flash`，vendor 侧单次真实调用确认同轮接受图片并返回 tool_call；应用内端到端由用户执行，当前 `supportsVision` 为 `null` 会先被 gateway-preflight 拒绝。）
 - [x] macOS Apple Silicon 当前源码 `.app` 的 ad-hoc 签名、副本签名复验、运行时/组件/许可及清洁 PATH 离线构包验收通过；结果见 `local/verify/zp0158-20261110/mac-offline-receipt.json`。
 - [ ] Windows x64 发行与安装验收（由用户在 Windows 侧收尾）：无 checkout、系统 Node/Python 或私人服务；验证 NSIS 安装与运行文件布局。
 - [x] macOS authoring/Python/Node/canonical validator 资源在隔离 app bundle 当前包 → 无资源基线 → 当前包替换/回退后保持精确哈希一致；各阶段副本的深度签名校验通过，恢复后再次离线 canonical 构包成功。（不等于正式 updater 或用户数据迁移验收。）
