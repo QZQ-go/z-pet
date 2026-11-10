@@ -129,6 +129,7 @@ fn ai_persistence_e2e_url() -> Url {
         ("ZPET_PI_LIVE_BASE_URL", "liveBase"),
         ("ZPET_PI_LIVE_MODEL", "liveModel"),
         ("ZPET_PI_LIVE_MEMORY", "liveMemory"),
+        ("ZPET_PI_LIVE_AUTHORING", "liveAuthoring"),
         ("ZPET_PI_LIVE_CREDENTIAL_REF", "liveCredentialRef"),
     ] {
         if let Ok(value) = std::env::var(name) {

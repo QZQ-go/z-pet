@@ -1,0 +1,1298 @@
+{
+  "schema": "zp0158-macos-acceptance/1",
+  "date": "2026-11-10",
+  "readiness": {
+    "binarySha256": "b474fcc71b76399c77897cd47e41470e041404af2cb4461aa3aa5600d4d21796",
+    "sourceSignatureValid": true,
+    "sourceResources": {
+      "sha256": "ba58eda512ac1194562ca2c51ff8202297ed9c9c013807db898a7f0b9a572013",
+      "files": 1405,
+      "bytes": 119694421
+    },
+    "sourceResourcesAfter": {
+      "sha256": "ba58eda512ac1194562ca2c51ff8202297ed9c9c013807db898a7f0b9a572013",
+      "files": 1405,
+      "bytes": 119694421
+    },
+    "sourceUnmodified": true,
+    "sourceSignatureAfter": true,
+    "outcome": "pass",
+    "cases": [
+      {
+        "id": "baseline",
+        "outcome": "pass",
+        "copiedSignatureValid": true,
+        "injectedSignatureValid": true,
+        "checks": [
+          {
+            "id": "copied-original-signature-valid",
+            "ok": true
+          },
+          {
+            "id": "resource-seal-matches-deliberate-injection",
+            "ok": true
+          },
+          {
+            "id": "native-process-clean-exit",
+            "ok": true
+          },
+          {
+            "id": "webview-native-operation-proven",
+            "ok": true
+          },
+          {
+            "id": "exactly-one-native-tool-result-roundtrip",
+            "ok": true
+          },
+          {
+            "id": "expected-fault-status",
+            "ok": true,
+            "expected": {
+              "status": "ready",
+              "version": "0.3.0"
+            },
+            "actual": {
+              "component": "zpet-v2-assembler",
+              "phase": "authoring-component",
+              "status": "ready",
+              "version": "0.3.0"
+            }
+          },
+          {
+            "id": "bundled-node-remains-ready",
+            "ok": true
+          },
+          {
+            "id": "unaffected-python-ready",
+            "ok": true
+          }
+        ],
+        "nativeReadiness": {
+          "code": "ok",
+          "ok": true,
+          "phases": [
+            {
+              "fingerprint": "3f435c04a4ab314ed9a59db4ab3d4a01c60b97575ba0620b5910bd19e79f8361",
+              "phase": "skill",
+              "skillId": "builtin/zpet-character-production",
+              "status": "ready"
+            },
+            {
+              "phase": "runtime-managed-python",
+              "status": "ready",
+              "version": "3.12.16"
+            },
+            {
+              "phase": "runtime-node",
+              "source": "bundled",
+              "status": "ready",
+              "version": "v24.21.0"
+            },
+            {
+              "component": "zpet-v2-assembler",
+              "phase": "authoring-component",
+              "status": "ready",
+              "version": "0.3.0"
+            },
+            {
+              "phase": "image-input",
+              "status": "ready"
+            },
+            {
+              "credentialPresent": false,
+              "phase": "image-provider",
+              "status": "not-configured"
+            }
+          ],
+          "readinessVersion": 4
+        },
+        "nativeOperations": [
+          {
+            "code": "ok",
+            "ok": true,
+            "tool": "authoring_check"
+          }
+        ],
+        "providerRequests": [
+          {
+            "request": 1,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 0
+          },
+          {
+            "request": 2,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 1
+          }
+        ]
+      },
+      {
+        "id": "component-manifest-missing",
+        "outcome": "pass",
+        "copiedSignatureValid": true,
+        "injectedSignatureValid": false,
+        "checks": [
+          {
+            "id": "copied-original-signature-valid",
+            "ok": true
+          },
+          {
+            "id": "resource-seal-matches-deliberate-injection",
+            "ok": true
+          },
+          {
+            "id": "native-process-clean-exit",
+            "ok": true
+          },
+          {
+            "id": "webview-native-operation-proven",
+            "ok": true
+          },
+          {
+            "id": "exactly-one-native-tool-result-roundtrip",
+            "ok": true
+          },
+          {
+            "id": "expected-fault-status",
+            "ok": true,
+            "expected": {
+              "status": "missing",
+              "version": null
+            },
+            "actual": {
+              "component": "zpet-v2-assembler",
+              "phase": "authoring-component",
+              "status": "missing",
+              "version": null
+            }
+          },
+          {
+            "id": "bundled-node-remains-ready",
+            "ok": true
+          },
+          {
+            "id": "unaffected-python-ready",
+            "ok": true
+          }
+        ],
+        "nativeReadiness": {
+          "code": "ok",
+          "ok": true,
+          "phases": [
+            {
+              "fingerprint": "3f435c04a4ab314ed9a59db4ab3d4a01c60b97575ba0620b5910bd19e79f8361",
+              "phase": "skill",
+              "skillId": "builtin/zpet-character-production",
+              "status": "ready"
+            },
+            {
+              "phase": "runtime-managed-python",
+              "status": "ready",
+              "version": "3.12.16"
+            },
+            {
+              "phase": "runtime-node",
+              "source": "bundled",
+              "status": "ready",
+              "version": "v24.21.0"
+            },
+            {
+              "component": "zpet-v2-assembler",
+              "phase": "authoring-component",
+              "status": "missing",
+              "version": null
+            },
+            {
+              "phase": "image-input",
+              "status": "ready"
+            },
+            {
+              "credentialPresent": false,
+              "phase": "image-provider",
+              "status": "not-configured"
+            }
+          ],
+          "readinessVersion": 4
+        },
+        "nativeOperations": [
+          {
+            "code": "ok",
+            "ok": true,
+            "tool": "authoring_check"
+          }
+        ],
+        "providerRequests": [
+          {
+            "request": 1,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 0
+          },
+          {
+            "request": 2,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 1
+          }
+        ]
+      },
+      {
+        "id": "component-source-corrupt",
+        "outcome": "pass",
+        "copiedSignatureValid": true,
+        "injectedSignatureValid": false,
+        "checks": [
+          {
+            "id": "copied-original-signature-valid",
+            "ok": true
+          },
+          {
+            "id": "resource-seal-matches-deliberate-injection",
+            "ok": true
+          },
+          {
+            "id": "native-process-clean-exit",
+            "ok": true
+          },
+          {
+            "id": "webview-native-operation-proven",
+            "ok": true
+          },
+          {
+            "id": "exactly-one-native-tool-result-roundtrip",
+            "ok": true
+          },
+          {
+            "id": "expected-fault-status",
+            "ok": true,
+            "expected": {
+              "status": "invalid",
+              "version": null
+            },
+            "actual": {
+              "component": "zpet-v2-assembler",
+              "phase": "authoring-component",
+              "status": "invalid",
+              "version": null
+            }
+          },
+          {
+            "id": "bundled-node-remains-ready",
+            "ok": true
+          },
+          {
+            "id": "unaffected-python-ready",
+            "ok": true
+          }
+        ],
+        "nativeReadiness": {
+          "code": "ok",
+          "ok": true,
+          "phases": [
+            {
+              "fingerprint": "3f435c04a4ab314ed9a59db4ab3d4a01c60b97575ba0620b5910bd19e79f8361",
+              "phase": "skill",
+              "skillId": "builtin/zpet-character-production",
+              "status": "ready"
+            },
+            {
+              "phase": "runtime-managed-python",
+              "status": "ready",
+              "version": "3.12.16"
+            },
+            {
+              "phase": "runtime-node",
+              "source": "bundled",
+              "status": "ready",
+              "version": "v24.21.0"
+            },
+            {
+              "component": "zpet-v2-assembler",
+              "phase": "authoring-component",
+              "status": "invalid",
+              "version": null
+            },
+            {
+              "phase": "image-input",
+              "status": "ready"
+            },
+            {
+              "credentialPresent": false,
+              "phase": "image-provider",
+              "status": "not-configured"
+            }
+          ],
+          "readinessVersion": 4
+        },
+        "nativeOperations": [
+          {
+            "code": "ok",
+            "ok": true,
+            "tool": "authoring_check"
+          }
+        ],
+        "providerRequests": [
+          {
+            "request": 1,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 0
+          },
+          {
+            "request": 2,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 1
+          }
+        ]
+      },
+      {
+        "id": "component-version-mismatch",
+        "outcome": "pass",
+        "copiedSignatureValid": true,
+        "injectedSignatureValid": false,
+        "checks": [
+          {
+            "id": "copied-original-signature-valid",
+            "ok": true
+          },
+          {
+            "id": "resource-seal-matches-deliberate-injection",
+            "ok": true
+          },
+          {
+            "id": "native-process-clean-exit",
+            "ok": true
+          },
+          {
+            "id": "webview-native-operation-proven",
+            "ok": true
+          },
+          {
+            "id": "exactly-one-native-tool-result-roundtrip",
+            "ok": true
+          },
+          {
+            "id": "expected-fault-status",
+            "ok": true,
+            "expected": {
+              "status": "version-mismatch",
+              "version": "0.0.0"
+            },
+            "actual": {
+              "component": "zpet-v2-assembler",
+              "phase": "authoring-component",
+              "status": "version-mismatch",
+              "version": "0.0.0"
+            }
+          },
+          {
+            "id": "bundled-node-remains-ready",
+            "ok": true
+          },
+          {
+            "id": "unaffected-python-ready",
+            "ok": true
+          }
+        ],
+        "nativeReadiness": {
+          "code": "ok",
+          "ok": true,
+          "phases": [
+            {
+              "fingerprint": "3f435c04a4ab314ed9a59db4ab3d4a01c60b97575ba0620b5910bd19e79f8361",
+              "phase": "skill",
+              "skillId": "builtin/zpet-character-production",
+              "status": "ready"
+            },
+            {
+              "phase": "runtime-managed-python",
+              "status": "ready",
+              "version": "3.12.16"
+            },
+            {
+              "phase": "runtime-node",
+              "source": "bundled",
+              "status": "ready",
+              "version": "v24.21.0"
+            },
+            {
+              "component": "zpet-v2-assembler",
+              "phase": "authoring-component",
+              "status": "version-mismatch",
+              "version": "0.0.0"
+            },
+            {
+              "phase": "image-input",
+              "status": "ready"
+            },
+            {
+              "credentialPresent": false,
+              "phase": "image-provider",
+              "status": "not-configured"
+            }
+          ],
+          "readinessVersion": 4
+        },
+        "nativeOperations": [
+          {
+            "code": "ok",
+            "ok": true,
+            "tool": "authoring_check"
+          }
+        ],
+        "providerRequests": [
+          {
+            "request": 1,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 0
+          },
+          {
+            "request": 2,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 1
+          }
+        ]
+      },
+      {
+        "id": "python-manifest-missing",
+        "outcome": "pass",
+        "copiedSignatureValid": true,
+        "injectedSignatureValid": false,
+        "checks": [
+          {
+            "id": "copied-original-signature-valid",
+            "ok": true
+          },
+          {
+            "id": "resource-seal-matches-deliberate-injection",
+            "ok": true
+          },
+          {
+            "id": "native-process-clean-exit",
+            "ok": true
+          },
+          {
+            "id": "webview-native-operation-proven",
+            "ok": true
+          },
+          {
+            "id": "exactly-one-native-tool-result-roundtrip",
+            "ok": true
+          },
+          {
+            "id": "expected-fault-status",
+            "ok": true,
+            "expected": {
+              "status": "missing",
+              "version": null
+            },
+            "actual": {
+              "phase": "runtime-managed-python",
+              "status": "missing",
+              "version": null
+            }
+          },
+          {
+            "id": "bundled-node-remains-ready",
+            "ok": true
+          }
+        ],
+        "nativeReadiness": {
+          "code": "ok",
+          "ok": true,
+          "phases": [
+            {
+              "fingerprint": "3f435c04a4ab314ed9a59db4ab3d4a01c60b97575ba0620b5910bd19e79f8361",
+              "phase": "skill",
+              "skillId": "builtin/zpet-character-production",
+              "status": "ready"
+            },
+            {
+              "phase": "runtime-managed-python",
+              "status": "missing",
+              "version": null
+            },
+            {
+              "phase": "runtime-node",
+              "source": "bundled",
+              "status": "ready",
+              "version": "v24.21.0"
+            },
+            {
+              "component": "zpet-v2-assembler",
+              "phase": "authoring-component",
+              "status": "ready",
+              "version": "0.3.0"
+            },
+            {
+              "phase": "image-input",
+              "status": "ready"
+            },
+            {
+              "credentialPresent": false,
+              "phase": "image-provider",
+              "status": "not-configured"
+            }
+          ],
+          "readinessVersion": 4
+        },
+        "nativeOperations": [
+          {
+            "code": "ok",
+            "ok": true,
+            "tool": "authoring_check"
+          }
+        ],
+        "providerRequests": [
+          {
+            "request": 1,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 0
+          },
+          {
+            "request": 2,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 1
+          }
+        ]
+      },
+      {
+        "id": "python-manifest-corrupt",
+        "outcome": "pass",
+        "copiedSignatureValid": true,
+        "injectedSignatureValid": false,
+        "checks": [
+          {
+            "id": "copied-original-signature-valid",
+            "ok": true
+          },
+          {
+            "id": "resource-seal-matches-deliberate-injection",
+            "ok": true
+          },
+          {
+            "id": "native-process-clean-exit",
+            "ok": true
+          },
+          {
+            "id": "webview-native-operation-proven",
+            "ok": true
+          },
+          {
+            "id": "exactly-one-native-tool-result-roundtrip",
+            "ok": true
+          },
+          {
+            "id": "expected-fault-status",
+            "ok": true,
+            "expected": {
+              "status": "unknown",
+              "version": null
+            },
+            "actual": {
+              "phase": "runtime-managed-python",
+              "status": "unknown",
+              "version": null
+            }
+          },
+          {
+            "id": "bundled-node-remains-ready",
+            "ok": true
+          }
+        ],
+        "nativeReadiness": {
+          "code": "ok",
+          "ok": true,
+          "phases": [
+            {
+              "fingerprint": "3f435c04a4ab314ed9a59db4ab3d4a01c60b97575ba0620b5910bd19e79f8361",
+              "phase": "skill",
+              "skillId": "builtin/zpet-character-production",
+              "status": "ready"
+            },
+            {
+              "phase": "runtime-managed-python",
+              "status": "unknown",
+              "version": null
+            },
+            {
+              "phase": "runtime-node",
+              "source": "bundled",
+              "status": "ready",
+              "version": "v24.21.0"
+            },
+            {
+              "component": "zpet-v2-assembler",
+              "phase": "authoring-component",
+              "status": "ready",
+              "version": "0.3.0"
+            },
+            {
+              "phase": "image-input",
+              "status": "ready"
+            },
+            {
+              "credentialPresent": false,
+              "phase": "image-provider",
+              "status": "not-configured"
+            }
+          ],
+          "readinessVersion": 4
+        },
+        "nativeOperations": [
+          {
+            "code": "ok",
+            "ok": true,
+            "tool": "authoring_check"
+          }
+        ],
+        "providerRequests": [
+          {
+            "request": 1,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 0
+          },
+          {
+            "request": 2,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 1
+          }
+        ]
+      },
+      {
+        "id": "python-version-mismatch",
+        "outcome": "pass",
+        "copiedSignatureValid": true,
+        "injectedSignatureValid": false,
+        "checks": [
+          {
+            "id": "copied-original-signature-valid",
+            "ok": true
+          },
+          {
+            "id": "resource-seal-matches-deliberate-injection",
+            "ok": true
+          },
+          {
+            "id": "native-process-clean-exit",
+            "ok": true
+          },
+          {
+            "id": "webview-native-operation-proven",
+            "ok": true
+          },
+          {
+            "id": "exactly-one-native-tool-result-roundtrip",
+            "ok": true
+          },
+          {
+            "id": "expected-fault-status",
+            "ok": true,
+            "expected": {
+              "status": "version-mismatch",
+              "version": "3.11.9"
+            },
+            "actual": {
+              "phase": "runtime-managed-python",
+              "status": "version-mismatch",
+              "version": "3.11.9"
+            }
+          },
+          {
+            "id": "bundled-node-remains-ready",
+            "ok": true
+          }
+        ],
+        "nativeReadiness": {
+          "code": "ok",
+          "ok": true,
+          "phases": [
+            {
+              "fingerprint": "3f435c04a4ab314ed9a59db4ab3d4a01c60b97575ba0620b5910bd19e79f8361",
+              "phase": "skill",
+              "skillId": "builtin/zpet-character-production",
+              "status": "ready"
+            },
+            {
+              "phase": "runtime-managed-python",
+              "status": "version-mismatch",
+              "version": "3.11.9"
+            },
+            {
+              "phase": "runtime-node",
+              "source": "bundled",
+              "status": "ready",
+              "version": "v24.21.0"
+            },
+            {
+              "component": "zpet-v2-assembler",
+              "phase": "authoring-component",
+              "status": "ready",
+              "version": "0.3.0"
+            },
+            {
+              "phase": "image-input",
+              "status": "ready"
+            },
+            {
+              "credentialPresent": false,
+              "phase": "image-provider",
+              "status": "not-configured"
+            }
+          ],
+          "readinessVersion": 4
+        },
+        "nativeOperations": [
+          {
+            "code": "ok",
+            "ok": true,
+            "tool": "authoring_check"
+          }
+        ],
+        "providerRequests": [
+          {
+            "request": 1,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 0
+          },
+          {
+            "request": 2,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 1
+          }
+        ]
+      },
+      {
+        "id": "python-executable-missing",
+        "outcome": "pass",
+        "copiedSignatureValid": true,
+        "injectedSignatureValid": false,
+        "checks": [
+          {
+            "id": "copied-original-signature-valid",
+            "ok": true
+          },
+          {
+            "id": "resource-seal-matches-deliberate-injection",
+            "ok": true
+          },
+          {
+            "id": "native-process-clean-exit",
+            "ok": true
+          },
+          {
+            "id": "webview-native-operation-proven",
+            "ok": true
+          },
+          {
+            "id": "exactly-one-native-tool-result-roundtrip",
+            "ok": true
+          },
+          {
+            "id": "expected-fault-status",
+            "ok": true,
+            "expected": {
+              "status": "missing",
+              "version": "3.12.16"
+            },
+            "actual": {
+              "phase": "runtime-managed-python",
+              "status": "missing",
+              "version": "3.12.16"
+            }
+          },
+          {
+            "id": "bundled-node-remains-ready",
+            "ok": true
+          }
+        ],
+        "nativeReadiness": {
+          "code": "ok",
+          "ok": true,
+          "phases": [
+            {
+              "fingerprint": "3f435c04a4ab314ed9a59db4ab3d4a01c60b97575ba0620b5910bd19e79f8361",
+              "phase": "skill",
+              "skillId": "builtin/zpet-character-production",
+              "status": "ready"
+            },
+            {
+              "phase": "runtime-managed-python",
+              "status": "missing",
+              "version": "3.12.16"
+            },
+            {
+              "phase": "runtime-node",
+              "source": "bundled",
+              "status": "ready",
+              "version": "v24.21.0"
+            },
+            {
+              "component": "zpet-v2-assembler",
+              "phase": "authoring-component",
+              "status": "ready",
+              "version": "0.3.0"
+            },
+            {
+              "phase": "image-input",
+              "status": "ready"
+            },
+            {
+              "credentialPresent": false,
+              "phase": "image-provider",
+              "status": "not-configured"
+            }
+          ],
+          "readinessVersion": 4
+        },
+        "nativeOperations": [
+          {
+            "code": "ok",
+            "ok": true,
+            "tool": "authoring_check"
+          }
+        ],
+        "providerRequests": [
+          {
+            "request": 1,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 0
+          },
+          {
+            "request": 2,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 1
+          }
+        ]
+      },
+      {
+        "id": "restored-copy",
+        "outcome": "pass",
+        "copiedSignatureValid": true,
+        "injectedSignatureValid": true,
+        "checks": [
+          {
+            "id": "copied-original-signature-valid",
+            "ok": true
+          },
+          {
+            "id": "resource-seal-matches-deliberate-injection",
+            "ok": true
+          },
+          {
+            "id": "native-process-clean-exit",
+            "ok": true
+          },
+          {
+            "id": "webview-native-operation-proven",
+            "ok": true
+          },
+          {
+            "id": "exactly-one-native-tool-result-roundtrip",
+            "ok": true
+          },
+          {
+            "id": "expected-fault-status",
+            "ok": true,
+            "expected": {
+              "status": "ready",
+              "version": "0.3.0"
+            },
+            "actual": {
+              "component": "zpet-v2-assembler",
+              "phase": "authoring-component",
+              "status": "ready",
+              "version": "0.3.0"
+            }
+          },
+          {
+            "id": "bundled-node-remains-ready",
+            "ok": true
+          },
+          {
+            "id": "unaffected-python-ready",
+            "ok": true
+          }
+        ],
+        "nativeReadiness": {
+          "code": "ok",
+          "ok": true,
+          "phases": [
+            {
+              "fingerprint": "3f435c04a4ab314ed9a59db4ab3d4a01c60b97575ba0620b5910bd19e79f8361",
+              "phase": "skill",
+              "skillId": "builtin/zpet-character-production",
+              "status": "ready"
+            },
+            {
+              "phase": "runtime-managed-python",
+              "status": "ready",
+              "version": "3.12.16"
+            },
+            {
+              "phase": "runtime-node",
+              "source": "bundled",
+              "status": "ready",
+              "version": "v24.21.0"
+            },
+            {
+              "component": "zpet-v2-assembler",
+              "phase": "authoring-component",
+              "status": "ready",
+              "version": "0.3.0"
+            },
+            {
+              "phase": "image-input",
+              "status": "ready"
+            },
+            {
+              "credentialPresent": false,
+              "phase": "image-provider",
+              "status": "not-configured"
+            }
+          ],
+          "readinessVersion": 4
+        },
+        "nativeOperations": [
+          {
+            "code": "ok",
+            "ok": true,
+            "tool": "authoring_check"
+          }
+        ],
+        "providerRequests": [
+          {
+            "request": 1,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 0
+          },
+          {
+            "request": 2,
+            "stream": true,
+            "model": "zp0158-readiness-fixture",
+            "authoringToolDeclared": true,
+            "toolResults": 1
+          }
+        ]
+      }
+    ],
+    "build": {
+      "schema": "zp0158-readiness-probe-build/1",
+      "generatedAt": "2026-11-10T13:12:05.748Z",
+      "commit": "c52399ad5519e232826362d920de1fed7d25adb5",
+      "workingTree": [
+        "M ops/run-pi-live-webview-e2e.mjs",
+        " M ops/run-pi-live-webview-e2e.test.mjs",
+        " M src-tauri/src/lib.rs",
+        " M src/bootstrap/chat-view.ts",
+        " M src/bootstrap/e2e-pi-live-view.test.ts",
+        " M src/bootstrap/e2e-pi-live-view.ts",
+        "?? src/bootstrap/e2e-authoring-live-chat.test.ts",
+        "?? src/bootstrap/e2e-authoring-live-chat.ts"
+      ],
+      "release": true,
+      "identifier": "com.qzq.zpet.ci",
+      "sourceUnmodifiedByBuildScript": true,
+      "frontendSha256": "60400dddf496db72714c9859644265b5beb88a5659a8dfe149459f18f27a99ca",
+      "binarySha256": "b474fcc71b76399c77897cd47e41470e041404af2cb4461aa3aa5600d4d21796",
+      "codeResourcesSha256": "319b9bf1fbbdebccb4df77d4ace48412428e7291349dce95eb81230ef243eaf9",
+      "signatureVerified": true,
+      "note": "Custom isolated frontend only; production native tool broker, runtime and component probes. This is not the shipping product UI."
+    }
+  },
+  "liveChat": {
+    "meta": {
+      "commit": "a300dc12cf943ed54876d66c9c9edb32e6510658",
+      "originalRequestCommit": "9b440386cbf90c557e375d03a1ed3fd23d2d2f87",
+      "binarySha256": "2938baeffd2a9331c8b5ad5da0729eb8351b8b2b171573fd7cfaf9952f54f37e",
+      "date": "2026-11-10T13:19:21.936Z"
+    },
+    "outcome": "pass",
+    "checks": [
+      {
+        "id": "process:clean-exit",
+        "ok": true
+      },
+      {
+        "id": "webview:all-checks",
+        "ok": true
+      },
+      {
+        "id": "reopen:no-new-request",
+        "ok": true
+      },
+      {
+        "id": "diagnostics:single-connection-probe",
+        "ok": true,
+        "expected": 0,
+        "actual": 0
+      },
+      {
+        "id": "diagnostics:connection-probe-succeeded",
+        "ok": true,
+        "expected": "success",
+        "actual": "missing:none"
+      },
+      {
+        "id": "diagnostics:connection-probe-preset-and-endpoint",
+        "ok": true,
+        "expected": true,
+        "actual": "missing:missing"
+      },
+      {
+        "id": "diagnostics:exact-probe-request-count",
+        "ok": true,
+        "expected": 0,
+        "actual": 0
+      },
+      {
+        "id": "diagnostics:exact-chat-request-count",
+        "ok": true,
+        "expected": 1,
+        "actual": 1
+      },
+      {
+        "id": "diagnostics:exact-title-request-count",
+        "ok": true,
+        "expected": 0,
+        "actual": 0
+      },
+      {
+        "id": "diagnostics:pi-only-backend",
+        "ok": true,
+        "expected": true,
+        "actual": "pi"
+      },
+      {
+        "id": "diagnostics:all-requests-completed-once",
+        "ok": true,
+        "expected": true,
+        "actual": "completed:1"
+      },
+      {
+        "id": "diagnostics:release-content-capture-disabled",
+        "ok": true,
+        "expected": false,
+        "actual": false
+      },
+      {
+        "id": "diagnostics:chat-request-identity",
+        "ok": true,
+        "expected": true,
+        "actual": "openai-compatible/deepseek-flash"
+      },
+      {
+        "id": "diagnostics:chat-worker-lifecycle",
+        "ok": true,
+        "expected": true,
+        "actual": "request-start>started>assistant-task-start>backend-selected>worker-started>chat-execution-started>chat-execution-ended>first-output>completed>request-end"
+      },
+      {
+        "id": "secret:scan-complete-and-no-leaks",
+        "ok": true
+      }
+    ],
+    "diagnostics": {
+      "requests": [
+        {
+          "requestId": "chat-a10901a3-b397-4954-a10d-34e0587e99b9",
+          "messageId": "message-8a751dd8-2c35-4322-be26-d4c763c72aff",
+          "providerId": "openai-compatible",
+          "modelId": "deepseek-flash",
+          "backends": [
+            "pi"
+          ],
+          "stages": [
+            "request-start",
+            "started",
+            "assistant-task-start",
+            "backend-selected",
+            "worker-started",
+            "chat-execution-started",
+            "chat-execution-ended",
+            "first-output",
+            "completed",
+            "request-end"
+          ],
+          "outcomes": [
+            "succeeded",
+            "completed"
+          ],
+          "terminalCount": 1,
+          "outcome": "completed"
+        }
+      ],
+      "connectionTests": [],
+      "contentCaptureEnabled": false
+    },
+    "secretScan": {
+      "scannedFiles": 15,
+      "scannedBytes": 252381,
+      "leakedPaths": [],
+      "unreadablePaths": [],
+      "platformArtifacts": [],
+      "complete": true
+    },
+    "webviewFacts": {
+      "profile": "com.qzq.zpet.pi-live-zp0158",
+      "baseURL": "https://api.deepseek.com",
+      "model": "deepseek-flash",
+      "servicePresetId": "custom-openai-compatible",
+      "apiFormat": "openai-chat-completions",
+      "assistantMessageId": "message-6eaa1c01-037e-4a19-b027-3eed0e47a6f6",
+      "attachmentId": "attachment-11503941-a467-4983-805b-2f46399abeb5",
+      "imageHeight": 360,
+      "imageNonce": "1562",
+      "imageSha256": "4fea8f4dba733383ba31d9f5be5caece8228fe5a7ad80ae28c24863f1c74a1b1",
+      "imageWidth": 640,
+      "nativeOperations": [
+        {
+          "code": "ok",
+          "ok": true,
+          "tool": "authoring_check"
+        }
+      ],
+      "realChatRequests": 0,
+      "reply": "收到真实结果了喵～\n\n- 图片底部四位数字：**1562**\n- 从左到右：红色圆形 → 蓝色正方形\n- readinessVersion：**4**\n- image-provider 阶段原始状态：**not-configured**\n\n只调了一次 authoring_check，没生图、没构包、没改任何文件喵。主人放心～",
+      "replyChars": 163,
+      "sessionId": "session-3ac5ff19-bb30-4193-9cfe-2db4d80f8ad7",
+      "suiteId": "default-suite",
+      "taskId": "chat-a10901a3-b397-4954-a10d-34e0587e99b9",
+      "userMessageId": "message-8a751dd8-2c35-4322-be26-d4c763c72aff"
+    },
+    "webviewChecks": [
+      {
+        "id": "saved:preset-preserved",
+        "ok": true,
+        "expected": "custom-openai-compatible",
+        "actual": "custom-openai-compatible"
+      },
+      {
+        "id": "saved:subscription-endpoint",
+        "ok": true,
+        "expected": "https://api.deepseek.com",
+        "actual": "https://api.deepseek.com"
+      },
+      {
+        "id": "saved:seeded-credential-ref-preserved",
+        "ok": true,
+        "expected": "ai-connection:pi-live-acceptance",
+        "actual": "ai-connection:pi-live-acceptance"
+      },
+      {
+        "id": "saved:credential-configured",
+        "ok": true,
+        "expected": "configured",
+        "actual": "configured"
+      },
+      {
+        "id": "saved:credential-present-in-native-store",
+        "ok": true,
+        "expected": true,
+        "actual": true
+      },
+      {
+        "id": "saved:one-rendered-model",
+        "ok": true,
+        "expected": 1,
+        "actual": 1
+      },
+      {
+        "id": "saved:vision-explicitly-enabled",
+        "ok": true,
+        "expected": true,
+        "actual": true
+      },
+      {
+        "id": "reopen:title-disabled",
+        "ok": true,
+        "expected": true,
+        "actual": true
+      },
+      {
+        "id": "authoring:explicit-live-vision-route",
+        "ok": true
+      },
+      {
+        "id": "authoring:automatic-title-disabled",
+        "ok": true
+      },
+      {
+        "id": "authoring:one-user-turn",
+        "ok": true
+      },
+      {
+        "id": "authoring:image-persisted-on-same-user-message",
+        "ok": true
+      },
+      {
+        "actual": "completed",
+        "id": "authoring:one-completed-nonempty-reply",
+        "ok": true
+      },
+      {
+        "id": "authoring:nonce-read-from-pixels",
+        "ok": true
+      },
+      {
+        "id": "authoring:colors-and-shapes-read-from-pixels",
+        "ok": true
+      },
+      {
+        "actual": [
+          {
+            "id": "chat-a10901a3-b397-4954-a10d-34e0587e99b9",
+            "status": "completed"
+          }
+        ],
+        "id": "authoring:exact-turn-native-tool-completed",
+        "ok": true
+      },
+      {
+        "id": "authoring:tool-result-reported-in-final-reply",
+        "ok": true
+      },
+      {
+        "id": "authoring:final-reply-visible-in-production-dom",
+        "ok": true
+      }
+    ],
+    "firstRun": {
+      "commit": "9b440386cbf90c557e375d03a1ed3fd23d2d2f87",
+      "outcome": "failed-display-assertion",
+      "allImageAndNativeToolChecksPassed": true,
+      "reason": "raw Markdown compared against rendered DOM text; corrected using production renderer, then cold-reopened without a new provider request"
+    }
+  }
+}

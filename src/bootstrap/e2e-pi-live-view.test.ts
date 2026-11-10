@@ -34,7 +34,7 @@ describe('Pi live provider acceptance isolation', () => {
 		expect(validatePiLiveBaseURL('https://opencode.ai/zen/go/v1')).toBe(OPENCODE_GO_SERVICE_PRESET_BASE_URL);
 	});
 
-	it('accepts the explicitly selected alternate service only for synthetic memory acceptance', () => {
+	it('accepts the explicitly selected alternate service only for opt-in synthetic acceptance', () => {
 		const explicit = 'https://memory-provider.example/v1';
 		expect(validatePiLiveBaseURL(explicit, true)).toBe(explicit);
 		expect(() => validatePiLiveBaseURL(explicit)).toThrow('OpenCode Go subscription endpoint');
