@@ -1,0 +1,32 @@
+{
+  "name": "look",
+  "from": "assets/pet-xiaoz-avatar.webp, assets/pet-gallery-qxiaowu-idle.webp",
+  "mood": "the product's own colours, measured from its screenshots",
+  "color": {
+    "ground": "#fcfcfc",
+    "deep": "#ededed",
+    "card": "#fcf4f4",
+    "line": "#d4ccd4",
+    "mute": "#9c8c9c",
+    "ink": "#040404",
+    "accent": "#d48494",
+    "accent2": "#e6bac3"
+  },
+  "type": {
+    "display": {
+      "face": "Instrument Serif",
+      "weight": 400,
+      "tracking": -0.01
+    },
+    "text": {
+      "face": "Inter",
+      "weight": 500,
+      "tracking": -0.02
+    },
+    "mono": {
+      "face": "Geist Mono",
+      "weight": 400,
+      "tracking": 0
+    }
+  }
+}

@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Z-Pet Promo - From One to Infinite v3 (Carry Fixed)</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: var(--ground);
+      font-family: var(--font-text);
+    }
+    .stage { position: absolute; width: 100%; height: 100%; }
+    .pet {
+      position: absolute;
+      width: 200px;
+      height: 280px;
+      background-size: contain;
+      background-repeat: no-repeat;
+      background-position: center;
+      transform-origin: 100px 140px;
+      will-change: transform, opacity;
+    }
+    #logo {
+      position: absolute;
+      font-family: var(--font-display);
+      font-size: 120px;
+      font-weight: 700;
+      color: var(--ink);
+      letter-spacing: -0.02em;
+      transform-origin: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage"></div>
+  <script src="./motion.js"></script>
+  <script src="./look.js"></script>
+  <script>
+    const DUR = 10.0;
+    const W = 1920, H = 1080;
+    const CX = W / 2, CY = H / 2;
+
+    const PETS = {
+      xiaoz: [
+        './assets/pet-xiaoz-avatar.webp',
+        './assets/pet-xiaoz-expression-starry-eyes.webp',
+        './assets/pet-xiaoz-expression-singing.webp',
+        './assets/pet-xiaoz-feedback-greeting.webp'
+      ],
+      qxiaowu: [
+        './assets/pet-gallery-qxiaowu-idle.webp',
+        './assets/pet-gallery-qxiaowu-expression-singing.webp',
+        './assets/pet-gallery-qxiaowu-expression-starry-eyes.webp',
+        './assets/pet-gallery-qxiaowu-expression-angry.webp'
+      ]
+    };
+
+    let stage = document.getElementById('stage');
+    let els = {};
+
+    // Burst target positions (relative to center)
+    const BURST_POS = [
+      { x: -300, y: -200 },
+      { x: 300, y: -200 },
+      { x: -400, y: 100 },
+      { x: 400, y: 100 },
+      { x: -150, y: 200 },
+      { x: 150, y: 200 }
+    ];
+
+    function init() {
+      // Create center pet
+      els.center = document.createElement('div');
+      els.center.className = 'pet';
+      els.center.id = 'center';
+      els.center.style.backgroundImage = `url(${PETS.xiaoz[0]})`;
+      stage.appendChild(els.center);
+
+      // Create burst pets - they exist from the start, just stacked at center
+      els.burst = [];
+      BURST_POS.forEach((pos, i) => {
+        let pet = document.createElement('div');
+        pet.className = 'pet';
+        pet.id = `burst${i}`;
+        pet.style.backgroundImage = `url(${i % 2 === 0 ? PETS.xiaoz[0] : PETS.qxiaowu[0]})`;
+        stage.appendChild(pet);
+        els.burst.push({ el: pet, targetPos: pos });
+      });
+
+      // Create logo container that morphs from center
+      els.logoBase = document.createElement('div');
+      els.logoBase.className = 'pet';
+      els.logoBase.id = 'logoBase';
+      stage.appendChild(els.logoBase);
+
+      // Create logo text
+      els.logo = document.createElement('div');
+      els.logo.id = 'logo';
+      els.logo.textContent = 'Z-Pet';
+      stage.appendChild(els.logo);
+    }
+
+    function render(t) {
+      // === Beat 0-4s: Center pet with stacked burst pets ===
+      let centerBase = { x: CX - 100, y: CY - 140 };
+
+      // Center pet pops in (0-2s)
+      let pop0 = OM.popIn(t, 0, { rise: 80, s0: 0.85 });
+      els.center.style.left = centerBase.x + 'px';
+      els.center.style.top = (centerBase.y + pop0.dy) + 'px';
+      els.center.style.opacity = Math.min(1, pop0.op);
+
+      // Center scale: pops in, then normal, then shrinks as bursts emerge
+      let centerScale = 1;
+      if (t < 2) {
+        centerScale = pop0.s;
+      } else if (t >= 4 && t < 6) {
+        // Shrink as burst pets emerge
+        centerScale = 1 - OM.tween(t, 4, 5.5, OM.ease.quintOut) * 0.4;
+      } else if (t >= 6) {
+        centerScale = 0.6;
+      }
+      els.center.style.transform = `scale(${centerScale})`;
+
+      // === Beat 2-4s: Center pet morphs between textures ===
+      if (t >= 2 && t < 4) {
+        let morphIndex = Math.floor((t - 2) / 0.6);
+        let petIndex = Math.min(morphIndex, PETS.xiaoz.length - 1);
+        els.center.style.backgroundImage = `url(${PETS.xiaoz[petIndex]})`;
+      }
+
+      // === Burst pets: always exist, transform from stacked to spread ===
+      els.burst.forEach((b, i) => {
+        let delay = i * 0.12;
+        let burstStart = 4 + delay;
+        let burstEnd = burstStart + 1.0;
+
+        // Before 4s: stacked at center, small and semi-transparent
+        // After 4s: hop to target position and scale up
+        if (t < burstStart) {
+          // Stacked at center, scaled down
+          let stackScale = 0.35 + Math.sin((t + i * 0.5) * 3) * 0.05;  // Subtle breathing
+          b.el.style.left = centerBase.x + 'px';
+          b.el.style.top = centerBase.y + 'px';
+          b.el.style.transform = `scale(${stackScale}) rotate(${i * 10}deg)`;
+          b.el.style.opacity = 0.4;
+        } else if (t < burstEnd) {
+          // Hopping outward
+          let tLocal = t - burstStart;
+          let from = { x: CX, y: CY };
+          let to = { x: CX + b.targetPos.x, y: CY + b.targetPos.y };
+          let hop = OM.hop(tLocal, 0, 0.7, from, to, { height: 60 });
+
+          // Scale from 0.35 to 0.75
+          let hopScale = 0.35 + OM.tween(tLocal, 0, 0.7, OM.ease.quintOut) * 0.4;
+          // Opacity from 0.4 to 1.0
+          let hopOp = 0.4 + OM.tween(tLocal, 0, 0.5, OM.ease.quintOut) * 0.6;
+
+          b.el.style.left = (hop.x - 100) + 'px';
+          b.el.style.top = (hop.y - 140) + 'px';
+          b.el.style.transform = `scale(${hopScale})`;
+          b.el.style.opacity = hopOp;
+        } else {
+          // Settled at target position
+          let to = { x: CX + b.targetPos.x, y: CY + b.targetPos.y };
+          b.el.style.left = (to.x - 100) + 'px';
+          b.el.style.top = (to.y - 140) + 'px';
+          b.el.style.transform = `scale(0.75)`;
+          b.el.style.opacity = 1;
+        }
+      });
+
+      // === Beat 6-8s: Expression changes (burst of textures) ===
+      if (t >= 6 && t < 8) {
+        // Fast expression switching
+        els.burst.forEach((b, i) => {
+          let petData = i % 2 === 0 ? PETS.xiaoz : PETS.qxiaowu;
+          let exprIndex = Math.floor((t - 6) * 5 + i * 0.7) % petData.length;
+          b.el.style.backgroundImage = `url(${petData[exprIndex]})`;
+        });
+        // Center also changes
+        let exprIndex = Math.floor((t - 6) * 5) % PETS.xiaoz.length;
+        els.center.style.backgroundImage = `url(${PETS.xiaoz[exprIndex]})`;
+      }
+
+      // === Beat 8-9s: Gather back to center, morph into logo base ===
+      if (t >= 8) {
+        let gatherT = Math.min(1, (t - 8) / 1.2);
+
+        // Burst pets gather back with fanned arcs
+        els.burst.forEach((b, i) => {
+          let from = { x: CX + b.targetPos.x, y: CY + b.targetPos.y };
+          let to = { x: CX, y: CY };
+          let gather = OM.gather(t - 8, 0, 1.0, i, els.burst.length, from, to, {
+            stagger: 0.06,
+            arc: -50,
+            spin: 180
+          });
+
+          b.el.style.left = (gather.x - 100) + 'px';
+          b.el.style.top = (gather.y - 140) + 'px';
+
+          // Scale down and fade as gathering
+          let gatherScale = 0.75 * (1 - OM.tween(gatherT, 0, 0.9, OM.ease.quintOut) * 0.9);
+          b.el.style.transform = `scale(${gatherScale}) rotate(${gather.rot}deg)`;
+          b.el.style.opacity = 1 - OM.tween(gatherT, 0.4, 1, OM.ease.quintOut);
+        });
+
+        // Center pet: shrinks but STAYS VISIBLE through logo appearance
+        // This maintains continuity across the 8-9s boundary
+        if (t < 9.5) {
+          let centerFade = 1 - OM.tween(gatherT, 0.3, 1, OM.ease.quintOut) * 0.7;
+          let centerShrink = 0.6 * (1 - OM.tween(gatherT, 0.5, 1, OM.ease.quintOut) * 0.8);
+          els.center.style.opacity = Math.max(0.15, centerFade);  // Stays at least 15% visible
+          els.center.style.transform = `scale(${Math.max(0.1, centerShrink)})`;
+        } else {
+          // After 9.5s, can fade out completely
+          els.center.style.opacity = 0;
+        }
+      }
+
+      // === Beat 9-10s: Logo emerges from the gathered cluster ===
+      if (t >= 9) {
+        // Logo base: a pet element that morphs into logo container
+        // This maintains box:div continuity across the 8-9s boundary
+        let logoMorph = OM.morphRect(t, 9, 10,
+          { x: centerBase.x, y: centerBase.y, w: 200, h: 280 },  // pet size
+          { x: CX - 200, y: CY - 60, w: 400, h: 120 }            // logo area
+        );
+        els.logoBase.style.left = logoMorph.x + 'px';
+        els.logoBase.style.top = logoMorph.y + 'px';
+        els.logoBase.style.width = logoMorph.w + 'px';
+        els.logoBase.style.height = logoMorph.h + 'px';
+        els.logoBase.style.opacity = 0.01;  // Nearly invisible but still tracked
+        els.logoBase.style.backgroundImage = 'none';
+
+        // Logo text pops from where pets gathered
+        let logoPop = OM.popIn(t, 9.1, { rise: 30, s0: 0.88 });
+        els.logo.style.left = (CX - 200) + 'px';
+        els.logo.style.top = (CY - 60 + logoPop.dy) + 'px';
+        els.logo.style.opacity = logoPop.op;
+        els.logo.style.transform = `scale(${logoPop.s})`;
+      } else {
+        els.logo.style.opacity = 0;
+        // Logo base stays at center during gather (8-9s)
+        if (t >= 8) {
+          els.logoBase.style.left = centerBase.x + 'px';
+          els.logoBase.style.top = centerBase.y + 'px';
+          els.logoBase.style.width = '200px';
+          els.logoBase.style.height = '280px';
+          els.logoBase.style.opacity = 0.01;
+        } else {
+          els.logoBase.style.opacity = 0;
+        }
+      }
+    }
+
+    window.__seek = function(t) {
+      render(Math.max(0, Math.min(t, DUR)));
+    };
+
+    window.__meta = {
+      duration: DUR,
+      fps: 30,
+      inFrame: {
+        '#logo': [9, 10, 'whole'],
+        '#center': [0, 9.5, 'whole']
+      }
+    };
+
+    function start() {
+      init();
+      window.__seek(0);
+
+      if (location.search.includes('play')) {
+        let start = Date.now();
+        function loop() {
+          let t = (Date.now() - start) / 1000;
+          if (t < DUR) {
+            window.__seek(t);
+            requestAnimationFrame(loop);
+          }
+        }
+        loop();
+      }
+    }
+
+    if (window.LOOK) {
+      LOOK.ready.then(start);
+    } else {
+      document.documentElement.style.setProperty('--ground', '#fcfcfc');
+      document.documentElement.style.setProperty('--ink', '#040404');
+      document.documentElement.style.setProperty('--font-text', 'system-ui, sans-serif');
+      document.documentElement.style.setProperty('--font-display', 'Georgia, serif');
+      start();
+    }
+  </script>
+</body>
+</html>

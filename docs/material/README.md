@@ -48,6 +48,8 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
+- [Z-Pet 宣传片重新立项调查](./reports/promo-relaunch-research-2026-11-10.md)：核对旧片需求偏差、真实功能证据与原始角色素材；旧项目清理清单及保留产物见 [ZP-2026-0168 归档](./evidence/zpet-promo-0168/README.md)，新企划由 [ZP-2026-0169](../tasks/doing/ZP-2026-0169-promo-relaunch.md) 承接。
+
 - [0036 范围与收尾调查](./reports/zp-0036-scope-reassessment-2026-11-03.md)：核对 ready / doing 时间线、0129 / 0085 已交付范围与后续产品取舍；维护者接受建议后归档旧组合目标，将明文 resolve IPC 清理独立为 0165，OAuth 与系统存储保留明确的重新立项条件。
 
 - [0150 验收成本与磁盘事故复核](./reports/zp-0150-acceptance-cost-investigation-2026-11-03.md)：追溯可得图形指标升级为硬门槛和约 300.8 GB ktrace 累积，区分已证实事故与未证实清理原因；建议以人工体验、生命周期断言与轻量资源对照收尾，维护者随后取消剩余重型验收并归档任务。
