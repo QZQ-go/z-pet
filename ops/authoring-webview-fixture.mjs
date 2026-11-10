@@ -10,6 +10,17 @@ export const AUTHORING_NEW_PET_MESSAGE = 'ZP0158 new pet external authoring';
 export const AUTHORING_NEW_PET_REPLY = '新桌宠已用授权外部图片制作并安装独立套组。';
 export const AUTHORING_GENERATED_MESSAGE = 'ZP0158 generated package install';
 export const AUTHORING_GENERATED_REPLY = '真实生成的新版本已安装，等待单独激活。';
+export const AUTHORING_FAILURE_REPLY = '验收已停止，原生工具返回失败。';
+
+function toolResult(message) {
+  const text = typeof message.content === 'string' ? message.content
+    : Array.isArray(message.content) ? message.content.map((part) => part.text ?? '').join('') : '';
+  let result;
+  try { result = JSON.parse(text); } catch { /* Native tool failures may be bare reason codes. */ }
+  if (result && typeof result === 'object' && !Array.isArray(result) && result.ok !== false) return result;
+  const code = result?.code ?? (typeof result === 'string' ? result : text);
+  return { ok: false, code: typeof code === 'string' && /^[a-z][a-z0-9-]{0,79}$/.test(code) ? code : 'invalid-tool-result' };
+}
 
 function stream(content, tool) {
   const delta = tool ? { tool_calls: [{ index: 0, id: `authoring-${tool.name}`, type: 'function', function: { name: tool.name, arguments: JSON.stringify(tool.args) } }] } : { content };
@@ -54,14 +65,14 @@ export async function startAuthoringWebviewFixture({ workspacePath, imagePath, e
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       const newPet = JSON.stringify(body.messages).includes(AUTHORING_NEW_PET_MESSAGE);
       const generated = JSON.stringify(body.messages).includes(AUTHORING_GENERATED_MESSAGE);
-      const results = body.messages.filter((message) => message.role === 'tool').map((message) => {
-        const text = typeof message.content === 'string' ? message.content : message.content.map((part) => part.text ?? '').join('');
-        return JSON.parse(text);
-      });
+      const results = body.messages.filter((message) => message.role === 'tool').map(toolResult);
       const latest = results.at(-1);
       observations.push({ scenario: generated ? 'generated' : newPet ? 'new-pet' : 'default-pet', step: results.length, ok: latest?.ok ?? null, code: latest?.code ?? null, status: latest?.status ?? null, ...(latest?.payloadSha256 ? { payloadSha256: latest.payloadSha256 } : {}),
         ...(latest?.runDirectory ? { runDirectory: latest.runDirectory, exitCode: latest.exitCode, content: String(latest.content ?? '').slice(-4096), truncated: latest.truncated === true } : {}) });
-      if (latest?.ok === false) throw new Error(`tool-${latest.code}`);
+      if (latest?.ok === false) {
+        observations.push({ error: `tool-${latest.code}` });
+        response.writeHead(200, { 'content-type': 'text/event-stream' }); response.end(stream(AUTHORING_FAILURE_REPLY)); return;
+      }
       const tools = body.tools.map((tool) => tool.function.name);
       const call = (name, args) => {
         if (!tools.includes(name)) throw new Error(`missing-tool-${name}`);
