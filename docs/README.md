@@ -33,6 +33,7 @@ Agent 在当前工作中同步代码位置、已验证行为和失效说明；�
 | [design/](./design/INDEX.md) | 视觉语言、布局与交互规则 |
 | [KB/](./KB/README.md) | 薄桥接层：承接全局 ADR 与跨域事实，不复制上述长期正文 |
 | [material/](./material/README.md) | 外部资料、报告与证据；稳定结论提升到长期事实层 |
+| [assets/](./assets/) | README 与文档的展示图；由已授权角色素材缩放拼接，不是运行时素材，也不放 QA 截图 |
 | [records/](./records/README.md) | 追加式事件账本；已有任务、提交或回执足够时不重复补记 |
 | [ops/](./ops/release-checklist.md) | 发行与运维检查清单；开源发行的硬门禁与报告要求 |
 | [draft/](./draft/README.md) | 尚未确认的协作草案；确认后注明提升去向 |

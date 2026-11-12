@@ -1,169 +1,113 @@
 # z-pet
 
-一个使用 Vanilla TypeScript 构建的 Tauri 桌面宠物原型项目。
+![小Z：待机、星星眼、得意、困到打哈欠](docs/assets/readme-hero.png)
 
-当前产品目标是桌面端桌宠体验，不把移动端浏览器或移动端壳层作为正式兼容范围；浏览器入口只用于前端预览、playground 和开发期排查。
+**一只住在桌面上的 AI 桌宠。**
 
-## 开发环境要求
+透明、无边框，也没有那种"我其实是个窗口"的自觉。戳一下会回应，跟它说话它会思考、会开心、会困，交代它做事它真的会去做；做得不够顺眼，你还能让它再给你造一只新的。
 
-- Node.js 22.19+（22.x）或 24.x
-- Rust 工具链
-- 当前平台所需的 Tauri 依赖环境
+不是那种只会原地扭两下的贴纸。
 
-macOS 版仅支持 Apple Silicon（M 系列芯片），要求 macOS 13.5 及以上，不支持 Intel Mac。安装包自带文件助理所需的私有 Node 24，普通用户无需安装 Node、npm 或 Homebrew。上述环境要求仅用于从源码开发和构建；平台决策见 [ADR 0005](docs/KB/decisions/0005-macos-apple-silicon-only.md)。
+macOS 13.5+（Apple Silicon）· Windows x64 · 安装包自带运行环境，不用装 Node
 
-## 安装依赖
+## 它平时都在干些什么
+
+### 站在桌面上，看起来是活的
+
+- 透明置顶的独立窗口，拖着走、调大小都随你
+- 点头、摸头、右键各有反应；不理它的时候，它会自己发呆、看手机、啃冰棍、踮脚晃
+- 太活泼也烦人？每个动作的时长和播放节奏都能在动作编辑里改
+
+### 说句话，它脸上会有反应
+
+- 聊天不会在旁边糊一个新窗口：桌宠会从桌面搬进聊天窗口的舞台里，坐在那儿陪你说话
+- 思考时托腮，开心时星星眼，被冷落会委屈，半夜会困——这不是随机播放动画，是对话状态真的在驱动表情
+- AI 回复里出现的 `😊` `😢` 会变成真的表情；但它不会把你敲的"我不开心"读成自己该难过
+- 不喜欢某个反应？在动作编辑里把它指向别的动作，或者干脆关掉
+- 全局快捷键随手唤出一条输入栏，答完在桌面上冒一个气泡，不打断你手头的事
+
+### 它记得自己是谁
+
+- 每只桌宠有自己的名字、性格、说话风格和角色知识；导入别人做的桌宠，人格跟着一起过来
+- 想找回几天前聊过的事，直接问它，它会去翻自己的聊天记录（只读，只翻自己的）
+- 换一只桌宠就是换一套人格和聊天记录，互不串味
+
+### 交代的事，真的会做
+
+![坐在桌前写东西](docs/assets/readme-working.png)
+
+- 每只桌宠自带一个工作空间，交给它的资料和做出来的成果默认放那儿，跨会话保留
+- 能读文件、改文件、搜目录、跑命令、联网查资料，做完把结果放回空间并给你打开入口
+- 默认「需审批」：第一次要碰空间外的目录，它会先问你——按"这次任务 + 这个范围 + 这类操作"问一次，而不是每一步都拦一手
+- 想把方向盘交出去就选「完全开放」，它按你说的直接干；两档都不会突破操作系统自己的权限边界
+- 干活的时候表情跟着走：思考、忙碌、等你批准、完成
+
+### 一只不够，就再养一只
+
+- 多只桌宠共存，外观、动作、图库、人格各自独立，随时切换
+- 导出 `.zpet` 发给朋友，对方导入后就是一只属于他的新桌宠；重名也不打架，自动挂个编号
+- 说一句"帮我做一只戴围巾的小狐狸"，它会调用生成服务，从描述和参考图生成素材、抠图、检查、打包、装好——默认先出一套静息动作，也可以指定要哪些动作组
+- 生成只是起点：不满意就换素材、调动作、改时长，工具和控制台都在
+
+## 装一只回家
+
+安装包在 **Gitea Releases**：<https://qzq.zone/gitea/QZQ/z-pet-releases/releases>
+
+- **macOS**：下载 `.dmg`（仅 Apple Silicon，macOS 13.5 及以上；Intel Mac 不支持）
+- **Windows**：下载 `setup.exe`
+- 装好之后，应用内会自己检查稳定版更新，不用手动追版本
+
+首次打开可能被系统拦一下，这不是安装包坏了：macOS 版本是 ad-hoc 签名，Windows 版本没有 Authenticode 签名，所以会出现"无法验证开发者"或 SmartScreen 提示，按系统提示放行即可。
+
+安装包自带文件助理所需的私有 Node 运行时，你不需要装 Node、npm 或 Homebrew。
+
+## 先配一个模型
+
+它不是本地假装聪明的纸片人：聊天、看图、生成素材都需要一个模型连接。
+
+- 打开控制台 → AI 设置 → 添加模型，填兼容 Chat Completions 的服务，云端或本机都行
+- 暂时没有 Key？可以先玩「演示模式」：本地确定性回复，不联网、不读凭据、不写真实聊天历史
+- 想让它自己造桌宠，还得配置生成服务；当前提供 Grsai 的 `gpt-image-2.5-sunburst` 路线
+- 没配模型时聊天窗口照样能打开、看历史、留草稿，只是发不出去——它不会偷偷降级成"假装在聊天"
+
+## 想自己捏一只？
+
+桌宠包是开放格式，不是应用私有的工程文件：
+
+- **目录**：`manifest.json` + `assets/`（可选 `thumbnails/preview.webp`）
+- **`.zip`**：同样结构的标准压缩包
+- **`.zpet`**：Z-Pet 品牌化的 zip 后缀，也是应用默认导出的形态
+
+三种载体进同一套 manifest、素材和预览校验，导入后就是一只普通本地桌宠，可以继续编辑、导出、再分享。生图、批量抠图、缩放和打包校验的工具链在独立仓库 `z-pet-tool`，不在运行时仓库里。
+
+格式心智见 [开放桌宠包格式](docs/product/开放桌宠包格式.md)。
+
+## 开发
 
 ```bash
 npm install
+npm run dev        # 只启 Vite，在浏览器里看前端
+npm run tauri dev  # 完整桌面应用
+npm test && npm run build
 ```
 
-桌宠素材生产工具链（生图调用、批量抠图、缩放、PNG/WebP 导出、`.zpet` 打包与校验等离线/作者期处理）维护在独立仓库 z-pet-tool 中，不随本仓库分发。它不是当前 Tauri 运行时依赖；主应用仍通过 asset store、套组图库和运行时图片解析边界消费已经安装好的素材。
+- 环境要求、隔离开发实例、本地打包、调试与验证命令：见 [AGENTS.md](AGENTS.md)
+- 发行门禁、签名与更新源：见 [发行检查清单](docs/ops/release-checklist.md)
+- 文档地图：从 [docs/README.md](docs/README.md) 开始
 
-## 开放桌宠包
+## 现在的边界
 
-主应用支持导入同一套开放桌宠包格式的三种载体：
+首发版本不是全能，先把话说清楚：
 
-- authoring directory：包含 `manifest.json`、`assets/` 和可选 `thumbnails/preview.webp` 的普通目录
-- `.zip`：上述目录结构的标准 zip 分发形态
-- `.zpet`：Z-Pet branded zip extension，也是主应用导出的默认后缀
-
-三种载体导入时都会进入同一套 manifest、素材、preview 和 ref 校验，并在确认后创建新的本地套组；当前桌宠不会自动切换。格式心智和长期边界见 `docs/product/开放桌宠包格式.md` 与 `docs/architecture/assets/pet-suite-package-and-asset-store.done.md`。
-
-运维侧可以把现有开放 `.zpet` / `.zip` 转成可检查的目录形态：
-
-```bash
-npm run ops:zpet-to-directory -- /path/Pet.zpet --output /path/Pet
-```
-
-旧 `format: "z-pet-suite"` / `version: 1` 包可转换成当前开放 v1 的三种载体：
-
-```bash
-npm run ops:convert-legacy-zpet -- /path/OldPet.zpet
-npm run ops:convert-legacy-zpet -- /path/OldPet.zpet --output-format zip --output /path/OldPet.v1.zip
-npm run ops:convert-legacy-zpet -- /path/OldPet.zpet --output-format directory --output /path/OldPet
-```
-
-`--output-format` 支持 `zpet`、`zip` 和 `directory`，默认是 `zpet`。
-
-## 运行项目
-
-### 仅预览前端页面
-
-当你只想在浏览器中查看 Vite 页面效果时，使用下面的命令：
-
-```bash
-npm run dev
-```
-
-注意：`npm run dev` **只会启动 Vite 开发服务器**，不会自动进入 playground。
-
-- 默认入口：`http://localhost:1420/`
-- Playground 入口：`http://localhost:1420/?view=playground`
-- 直达交互蓝图：`http://localhost:1420/?view=playground&demo=action-orchestration-workflow`
-
-UI 参考与组件状态检查台：`http://localhost:1420/?view=playground&demo=ui-governance&frame=standalone`。Agent 做 UI 优先使用 [当前参考页面](docs/design/ui-reference-surfaces.md)，不复制旧静态样板。
-
-可重复的真实页面场景也从 UI 参考页进入，例如 `http://localhost:1420/?view=console-smoke&scenario=suite-list`。套组长列表、AI 空态 / 多连接 / 编辑 / 模型管理使用隔离内存数据，刷新即可重置；AI 测试与模型获取使用本地结果。
-
-也就是说，看到 `VITE ready` 只代表浏览器开发服务已经启动；是否进入 playground 取决于你打开的 URL。
-
-### 运行 Tauri 桌面应用
-
-正常进行本地开发时，使用下面的命令：
-
-```bash
-npm run tauri dev
-```
-
-`npm run tauri dev` 用来查看**真实桌面应用形态**；它和 playground 不重复：
-
-- `npm run tauri dev`：看 Tauri 窗口、桌宠运行和壳层集成后的实际效果
-- `npm run dev` + `?view=playground`：看隔离的临时 UI demo / 样式 / 小交互
-
-当桌面应用由 Agent 或 QA 占用，而你仍要使用已安装的日常版时，使用隔离开发入口：
-
-```bash
-npm run dev:pet:agent
-```
-
-它会使用独立的 Tauri `identifier`（因此单实例锁和 AppLocalData 都独立），并从 `1421` 起选择空闲 Vite 端口；不会占用 `com.qzq.zpet` 的日常实例。DComp 验证使用 `npm run dev:pet:agent:dcomp`，Pi 路线使用 `npm run dev:pet:agent:pi`。同一工作区需要多个隔离 profile 时可设置 `ZPET_DEV_PROFILE=agent-2`；AI 凭据仍默认读取当前用户的 `~/.zpet/credentials.json`，需要完全隔离凭据时再额外提供隔离 `HOME`。
-
-### 文件助理与 Pi 执行器（macOS）
-
-普通 `npm run dev:pet` 会在受支持的聊天路线自动启用文件助理。开发启动 `npm run dev:pet:pi -- --open-chat` 可显式选择 Pi；两种方式默认均使用构建钩子准备的私有 Node。`ZPET_PI_NODE` 仅用于高级运行时覆盖。
-
-安装后的应用包含 Pi 执行资源和固定版本 Node 24.21.0；配置模型后，兼容 Chat Completions 的纯文本桌宠对话自动获得文件工具，外部文件按现有工作权限授权。无需创建运行时配置文件；高级覆盖和显式 native 回滚见 [Pi 配置说明](docs/architecture/ai/pi-execution-layer.done.md)。Windows / Linux 暂不启用 Pi。
-
-安装包可独立自检，不访问模型或凭据：
-
-```bash
-/Applications/z-pet.app/Contents/MacOS/z-pet --check-pi-runtime
-```
-
-Pi 第三方完整许可随包放在 `Contents/Resources/pi/licenses/`，清单见 [许可范围](ops/pi/third-party/README.md)。这份清单不替代项目自身和素材的许可决定，也不代表已经批准公开发行。
-
-## 本地打包
-
-当前仓库已经提供按平台执行的本地打包命令：
-
-### macOS
-
-在 macOS 上运行：
-
-```bash
-npm run tauri:build:macos
-```
-
-该命令会通过 Tauri 生成 macOS `.app` 与 `.dmg` 产物。
-
-首次构建从 Node 官方站下载锁定版本的 arm64 归档，校验后缓存到忽略的 `local/cache/node-runtime/`；后续构建可复用通过校验的缓存。Node 辅助程序和完整许可随应用分发，用户首次启动无需下载运行环境。macOS 唯一支持目标为 `aarch64-apple-darwin`；构建明确拒绝 Intel / Universal，不维护相应安装包或验收。
-
-### Windows
-
-在 Windows 上运行：
-
-```bash
-npm run tauri:build:windows
-```
-
-该命令会通过 Tauri 生成 NSIS `setup.exe` 安装包。
-
-### 当前范围说明
-
-- macOS 打包需要在 macOS 主机上执行。
-- Windows 打包需要在 Windows 主机上执行。
-- 当前这一步只落地本地打包入口，不包含 GitHub Actions。
-- 当前这一步也不包含代码签名、notarization 或正式发布流程。
-
-## 调试说明
-
-- 当前 `tauri.conf.json` 与测试约束的是**透明、无边框、置顶**的桌宠窗口（`transparent: true`、`decorations: false`、`alwaysOnTop: true`）。
-- 如果后续为了调试临时切换成可见窗口，需要同步更新对应配置与测试。
-- 如果应用窗口能够打开，但桌宠显示效果不对，建议先运行 `npm run dev`，在浏览器里确认前端页面正常，再继续排查 Tauri 壳层问题。
-
-## 验证命令
-
-```bash
-npm test
-npm run build
-```
+- **平台**：Linux 不在官方发行范围；macOS 只支持 Apple Silicon，Windows 为 x64
+- **签名**：macOS 用 ad-hoc，Windows 未做 Authenticode；更新包另有独立的签名校验，但它不等于系统级签名
+- **助理能力**限 macOS Apple Silicon 与 Windows x64 上兼容 Chat Completions 的纯文本路线；浏览器自动化、Office 文档解析还没接入
+- **渲染**：DComp 模式仍在实验轨道，不作为发行门禁
+- 这是早期版本，接口、数据和界面都会变；控制台提供备份与恢复，折腾前建议先存一份
 
 ## 许可证
 
-- 代码与文档：MIT，见 [LICENSE](LICENSE)。
-- 角色美术素材（`src/assets/` 下的小Z、Q小舞等 `pet-*.webp`）：CC BY-NC-SA 4.0，见 [src/assets/LICENSE.md](src/assets/LICENSE.md)。
+- 代码与文档：[MIT](LICENSE)
+- 角色美术素材（`src/assets/` 下的 `pet-*.webp`）：[CC BY-NC-SA 4.0](src/assets/LICENSE.md)；README 顶部的展示图由这些素材缩放拼接而来，同样适用
 
-决策记录见 [ADR 0002](docs/KB/decisions/0002-project-and-asset-licenses.md)。
-
-### 清理开发期旧聊天
-
-首次升级到聊天 schema v8 会一次性清空此前会话、聊天附件与旧迁移备份；新建会话随后正常保存，不再提供归档或旧版本入口。单独运维清理可用：
-
-```bash
-npm run ops:prune-old-chat-sessions
-npm run ops:prune-old-chat-sessions -- --apply
-npm run ops:prune-old-chat-sessions -- --db /path/to/chat/chat.sqlite --apply
-```
-
-需要 `sqlite3` 在 PATH 中。默认只输出删除范围和数量；`--apply` 执行前退出桌面应用。工具只删除 schema 8 之前的聊天历史，或完成已标记的中断清理；不删除正常 v8 新会话，不备份，不改桌宠素材、AI 设置、凭据或工作空间产物。指定数据库必须位于 `chat/chat.sqlite`，升级版本仍由应用处理。对应 [开发期历史重置记录](docs/tasks/done/ZP-2026-0055-chat-development-history-reset.md)。
+素材与代码的授权分别由 [ADR 0002](docs/KB/decisions/0002-project-and-asset-licenses.md) 记录；macOS 平台范围见 [ADR 0005](docs/KB/decisions/0005-macos-apple-silicon-only.md)。
