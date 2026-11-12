@@ -1,9 +1,8 @@
 # z-pet 角色素材授权（Character Art Assets License）
 
-本目录（含子目录）中的 z-pet 桌宠角色美术素材——包括小Z（XiaoZ）、
-Q小舞（QXiaoWu）等角色的形象设计、表情与动作帧（如 `pet-xiaoz-*.webp`、
-`pet-gallery-qxiaowu-*.webp`、`pet-feedback-greeting.webp` 等 `pet-*.webp`
-文件）——由维护者 qzq 以
+本目录（含子目录）中的 z-pet 桌宠角色美术素材——包括小Z（XiaoZ）
+等角色的形象设计、表情与动作帧（如 `pet-xiaoz-*.webp`、
+`pet-feedback-greeting.webp` 等 `pet-*.webp` 文件）——由维护者 qzq 以
 
 **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
 （CC BY-NC-SA 4.0）**

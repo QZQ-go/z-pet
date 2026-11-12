@@ -475,12 +475,12 @@ export function createHitTesterSpy(): PetHitTester & {
 
 export function createTestAppearance() {
 	return createDefaultPetAppearanceConfig({
-		idle: "/src/assets/pet-gallery-qxiaowu-idle.webp",
-		working: "/src/assets/pet-gallery-qxiaowu-working.webp",
-		"free-activity": "/src/assets/pet-gallery-qxiaowu-idle.webp",
-		"feedback-head-pat": "/src/assets/pet-gallery-qxiaowu-feedback-head-pat.webp",
-		"feedback-shy": "/src/assets/pet-gallery-qxiaowu-feedback-shy.webp",
-		"feedback-phone-call": "/src/assets/pet-gallery-qxiaowu-feedback-phone-call.webp",
+		idle: "/src/assets/pet-xiaoz-idle.webp",
+		working: "/src/assets/pet-xiaoz-working.webp",
+		"free-activity": "/src/assets/pet-xiaoz-idle.webp",
+		"feedback-head-pat": "/src/assets/pet-xiaoz-feedback-head-pat.webp",
+		"feedback-shy": "/src/assets/pet-xiaoz-feedback-shy.webp",
+		"feedback-phone-call": "/src/assets/pet-xiaoz-feedback-phone-call.webp",
 	});
 }
 
