@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  width: 1920px; height: 1080px; overflow: hidden;
+  background: #f5f6f7;
+  font-family: "SF Pro Display", "SF Pro Text", -apple-system, "PingFang SC", sans-serif;
+}
+
+/* 舞台光晕 */
+.ambient {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 1200px 600px at 960px 300px,
+      rgba(23,125,115,0.06) 0%, transparent 65%);
+}
+
+/* 金尘（确定性） */
+.dust { position: absolute; border-radius: 50%; pointer-events: none; }
+
+/* ── 左侧角色：小Z 挥手 ── */
+.pet-left {
+  position: absolute;
+  left: 200px; bottom: 0;
+  width: 420px; height: 540px; z-index: 10;
+}
+.pet-left img { width:100%;height:100%;object-fit:contain;object-position:bottom; }
+/* 挥手气泡 */
+.wave-bubble-l {
+  position: absolute; top: 60px; left: 300px;
+  background: #fff;
+  border: 1.5px solid rgba(35,38,42,0.09);
+  border-radius: 18px 18px 18px 4px;
+  padding: 10px 16px;
+  font-size: 20px; color: #24262a; white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.07);
+  font-family: "SF Pro Text","PingFang SC",sans-serif;
+}
+
+/* ── 右侧角色：猫猫 探头 ── */
+.pet-right {
+  position: absolute;
+  right: 160px; bottom: 0;
+  width: 380px; height: 460px; z-index: 10;
+  transform: scaleX(-1);
+}
+.pet-right img { width:100%;height:100%;object-fit:contain;object-position:bottom; }
+/* 猫猫气泡（镜像后文字要 scaleX 回来） */
+.wave-bubble-r {
+  position: absolute; top: 80px; left: 300px;
+  background: #fff;
+  border: 1.5px solid rgba(35,38,42,0.09);
+  border-radius: 18px 18px 4px 18px;
+  padding: 10px 16px;
+  font-size: 20px; color: #24262a; white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.07);
+  font-family: "SF Pro Text","PingFang SC",sans-serif;
+  transform: scaleX(-1); /* 反镜像，字正过来 */
+}
+
+/* ── 中心 lockup ── */
+.lockup {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -56%);
+  display: flex; flex-direction: column; align-items: center; gap: 20px;
+  z-index: 20;
+}
+
+/* 主 slogan — 感性、稍大 */
+.slogan {
+  font-size: 56px; font-weight: 700;
+  letter-spacing: -0.01em; line-height: 1.25;
+  color: #24262a; text-align: center;
+}
+.slogan .hl { color: #177d73; }   /* "真的" 高亮 */
+
+/* 分隔线 */
+.rule-row {
+  display: flex; align-items: center; gap: 16px;
+}
+.rule { width: 120px; height: 1px; background: linear-gradient(90deg, transparent, rgba(23,125,115,0.4)); }
+.rule.r { transform:scaleX(-1); }
+.brand-label {
+  font-size: 15px; font-weight: 600; letter-spacing: 0.22em;
+  color: rgba(36,38,42,0.36); text-transform: lowercase;
+}
+
+/* CTA 按钮 */
+.cta-btn {
+  display: flex; align-items: center; gap: 10px;
+  background: #177d73; color: #fff;
+  border-radius: 999px; padding: 16px 44px;
+  font-size: 18px; font-weight: 600; letter-spacing: 0.03em;
+  box-shadow: 0 6px 24px rgba(23,125,115,0.26);
+  font-family: "SF Pro Text","PingFang SC",sans-serif;
+}
+.cta-sub {
+  font-size: 12px; color: rgba(36,38,42,0.38);
+  font-family: "SFMono-Regular",Menlo,monospace; letter-spacing:0.05em;
+}
+
+/* 底部字幕 */
+.caption-bar {
+  position: absolute; bottom: 44px; left:50%; transform:translateX(-50%);
+  background: rgba(29,29,31,0.72); backdrop-filter: blur(12px);
+  border-radius: 10px; padding: 10px 28px;
+  font-size: 20px; color: #fff; white-space: nowrap; letter-spacing: 0.02em;
+  font-family: "SF Pro Text","PingFang SC",sans-serif;
+}
+.caption-bar span { color: #69c9b8; }
+
+.frame-label {
+  position: absolute; bottom: 14px; right: 24px;
+  font-size: 11px; font-family: "SFMono-Regular",Menlo,monospace;
+  color: rgba(36,38,42,0.26); letter-spacing:0.06em;
+}
+</style>
+</head>
+<body>
+
+<div class="ambient"></div>
+
+<!-- 金尘（确定性位置） -->
+<div class="dust" style="left:420px;top:200px;width:3.2px;height:3.2px;background:rgba(23,125,115,0.5);box-shadow:0 0 6px 2px rgba(23,125,115,0.25)"></div>
+<div class="dust" style="left:700px;top:140px;width:2.4px;height:2.4px;background:rgba(161,116,46,0.6);box-shadow:0 0 5px 2px rgba(161,116,46,0.22)"></div>
+<div class="dust" style="left:1120px;top:120px;width:3.8px;height:3.8px;background:rgba(23,125,115,0.45);box-shadow:0 0 8px 3px rgba(23,125,115,0.18)"></div>
+<div class="dust" style="left:1400px;top:180px;width:2.8px;height:2.8px;background:rgba(161,116,46,0.6)"></div>
+<div class="dust" style="left:580px;top:720px;width:2px;height:2px;background:rgba(23,125,115,0.35)"></div>
+<div class="dust" style="left:1340px;top:700px;width:2.4px;height:2.4px;background:rgba(161,116,46,0.4)"></div>
+<div class="dust" style="left:860px;top:820px;width:2.2px;height:2.2px;background:rgba(23,125,115,0.3)"></div>
+<div class="dust" style="left:1620px;top:280px;width:3.5px;height:3.5px;background:rgba(161,116,46,0.5);box-shadow:0 0 7px 2px rgba(161,116,46,0.2)"></div>
+<div class="dust" style="left:280px;top:360px;width:2px;height:2px;background:rgba(23,125,115,0.4)"></div>
+<div class="dust" style="left:960px;top:160px;width:3px;height:3px;background:rgba(161,116,46,0.55);box-shadow:0 0 6px 2px rgba(161,116,46,0.22)"></div>
+
+<!-- 左：小Z 挥手 -->
+<div class="pet-left">
+  <div class="wave-bubble-l">下次见喵～</div>
+  <img src="../../../../src/assets/pet-xiaoz-feedback-greeting.webp"
+       onerror="this.src='../../../../src/assets/pet-xiaoz-expression-happy.webp'">
+</div>
+
+<!-- 右：流萤（面朝中间） -->
+<div class="pet-right">
+  <div class="wave-bubble-r">开拓者，要记得我们的约定～</div>
+  <img src="real-assets/firefly/feedback-shy.webp"
+       onerror="this.style.opacity='0'">
+</div>
+
+<!-- 中心 lockup -->
+<div class="lockup">
+  <div class="slogan">让喜欢的角色，<br><span class="hl">真的</span>陪在身边</div>
+  <div class="rule-row">
+    <div class="rule"></div>
+    <div class="brand-label">z-pet</div>
+    <div class="rule r"></div>
+  </div>
+  <div class="cta-btn">⬇ 立即下载体验</div>
+  <div class="cta-sub">github.com/qzq1111/z-pet</div>
+</div>
+
+<!-- 字幕 -->
+<div class="caption-bar"><span>你喜欢的那只</span>，就在这里等你</div>
+
+<div class="frame-label">SF 3 v2 · outro-group-photo-launch · 告别互动 + slogan</div>
+</body>
+</html>

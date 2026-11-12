@@ -23,6 +23,7 @@ pub(super) struct HatchCreateRequest {
     pub(super) interaction: Option<Value>,
     pub(super) action_plan: Value,
     pub(super) profile_id: String,
+    generation_plan: Option<Value>,
     reference: Option<HatchCreateReference>,
 }
 
@@ -72,6 +73,15 @@ pub(super) fn read_hatch_create_request(value: &Value) -> Result<HatchCreateRequ
         super::action_plan::validate_plan_interaction(interaction, &action_plan)?;
     }
     let reference = read_hatch_create_reference(value.get("reference"))?;
+    let generation_plan = value
+        .get("generationPlan")
+        .map(|plan| super::generation_plan::validate(plan, &action_plan, false))
+        .transpose()?;
+    if let (Some(plan), Some(reference)) = (&generation_plan, &reference) {
+        if plan["references"][0]["sourcePath"].as_str() != reference.source_path.to_str() {
+            return Err("Generation plan must include the approved reference first".to_owned());
+        }
+    }
 
     Ok(HatchCreateRequest {
         pet_name,
@@ -80,6 +90,7 @@ pub(super) fn read_hatch_create_request(value: &Value) -> Result<HatchCreateRequ
         interaction,
         action_plan,
         profile_id: run_profile_id,
+        generation_plan,
         reference,
     })
 }
@@ -192,7 +203,7 @@ pub(super) fn write_prepared_hatch_run(
         }
     }
 
-    let request_manifest = json!({
+    let mut request_manifest = json!({
         "format": "z-pet-hatch-run",
         "version": TASK_SNAPSHOT_VERSION,
         "pet": pet_manifest,
@@ -218,6 +229,12 @@ pub(super) fn write_prepared_hatch_run(
         "created_by": "z-pet-app",
         "appTaskId": task_id,
     });
+    if let Some(plan) = &request.generation_plan {
+        let staged = super::generation_plan::stage(run_dir, plan)?;
+        request_manifest["generationPlanSha256"] =
+            json!(super::generation_plan::fingerprint(&staged)?);
+        request_manifest["generationPlan"] = staged;
+    }
     let jobs_manifest = json!({
         "format": "z-pet-hatch-jobs",
         "version": TASK_SNAPSHOT_VERSION,

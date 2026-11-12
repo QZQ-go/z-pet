@@ -2,7 +2,7 @@
 // Isolated macOS/Windows WebView acceptance for the production Pi image tools.
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { arch, homedir, platform, release, tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve, win32 } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createE2eCapabilityOverlay } from './e2e-capability-overlay.mjs';
 import { parsePiResponsesResult, scanPiResponsesSecrets } from './run-pi-responses-webview-e2e.mjs';
 import { createPiImageObservationChecks, PI_IMAGE_TOKEN, startPiImageWebviewFixture } from './pi-image-webview-fixture.mjs';
+import { startAuthoringWebviewFixture } from './authoring-webview-fixture.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ACTIONS = ['pi-responses-images-run', 'pi-responses-images-reopen'];
@@ -120,6 +121,7 @@ function buildEnvironment(home, fixtureOrigin, action, resultFile) {
     ...process.env, HOME: home, ZPET_AI_BACKEND: 'pi', ZPET_PI_NODE: '', ZPET_PI_FILE_TOOLS: '1',
     ZPET_AI_PERSISTENCE_E2E: '1', ZPET_AI_PERSISTENCE_E2E_ACTION: action, ZPET_AI_E2E_FIXTURE_BASE: fixtureOrigin,
     ZPET_E2E_EXIT: '1', ZPET_E2E_RESULT_FILE: resultFile, ZPET_CHAT_DIAGNOSTICS: 'detailed', ZPET_PI_PET_FEEDBACK: '',
+    ZPET_E2E_OWN_VIEW_CAPTURE: platform() === 'darwin' && action.startsWith('pi-responses-images-authoring') ? '1' : '',
     VITE_ZPET_NATIVE_SURFACE_SPIKE: '', VITE_ZPET_DCOMP_PERSIST: '', VITE_ZPET_DCOMP_FLIP_SMOKE: '',
     ZPET_DCOMP_SOLID_SMOKE: '', ZPET_DCOMP_FLIP_SMOKE: '', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
   };
@@ -217,15 +219,21 @@ export function createPiImageHashChecks(observations, imageSha256, attachmentSha
   });
 }
 
-export async function main() {
+export async function main({ authoring = false } = {}) {
   if (!((platform() === 'darwin' && arch() === 'arm64') || (platform() === 'win32' && arch() === 'x64'))) {
     throw new Error('Pi Images WebView acceptance requires macOS Apple Silicon or Windows x64');
   }
   const stamp = Date.now().toString();
+  const actions = authoring ? ['pi-responses-images-authoring-run', 'pi-responses-images-authoring-reopen', 'pi-responses-images-authoring-new-pet'] : ACTIONS;
+  if (authoring && process.env.ZPET_AUTHORING_GENERATED_PACKAGE) actions.push('pi-responses-images-authoring-generated');
   const identifier = `com.qzq.zpet.pi-responses-images-${stamp}`;
   // Native descriptor-pinned reads reject symlink ancestors. macOS temp roots
   // can start at /var; use their canonical /private/var identity everywhere.
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'zpet-pi-images-webview-')));
+  // CreateProcessW limits lpCurrentDirectory to MAX_PATH even for verbatim
+  // paths. Keep the isolated Windows HOME short enough for the real skill
+  // workspace nested under Known Folders + suite hash + snapshot directory.
+  const temporaryBase = platform() === 'win32' ? homedir() : tmpdir();
+  const root = realpathSync(mkdtempSync(join(temporaryBase, platform() === 'win32' ? '.zp-e2e-' : 'zpet-pi-images-webview-')));
   let runContext;
   try { runContext = prepareRunContext(root, stamp, identifier); }
   catch (error) {
@@ -234,7 +242,7 @@ export async function main() {
   }
   const { home, config, reportDir, appData, appLocalData, knownFolders, externalPath, fixtureImage, originalConfigHash, binary } = runContext;
   const report = {
-    schema: 'zpet-pi-images-webview-e2e/1',
+    schema: authoring ? 'zpet-authoring-webview-e2e/1' : 'zpet-pi-images-webview-e2e/1',
     meta: { generatedAt: new Date().toISOString(), identifier, platform: platform(), arch: arch(), release: release(), node: process.version, renderer: 'WebView', backend: 'pi', fixture: 'loopback-only', imageSha256: fixtureImage.imageSha256, attachmentImageSha256: ATTACHMENT_IMAGE_SHA256 },
     outcome: 'fail', actions: [], checks: [], fixtureObservations: [],
     coverage: { notCovered: ['Real provider accounts or paid requests', 'Interactive native file-picker dialog', 'Linux, DComp, installers and release default switching'] },
@@ -261,8 +269,24 @@ export async function main() {
     report.checks.push(check('build:isolated-debug-success', build.exitCode === 0 && !build.timedOut && !build.overflow && !build.spawnError, 0, build.exitCode));
     if (!report.checks.at(-1).ok) throw new Error('isolated-build-failed');
     report.meta.binarySha256 = sha256(binary); report.meta.packageLockSha256 = sha256(join(REPO_ROOT, 'package-lock.json'));
-    fixture = await startPiImageWebviewFixture({ externalPath, workspacePath: fixtureImage.workspace });
-    for (const action of ACTIONS) {
+    const authoringExternalPath = join(root, 'external', '授权 外部.webp');
+    if (authoring) writeFileSync(authoringExternalPath, readFileSync(join(REPO_ROOT, 'src/assets/pet-xiaoz-idle.webp')), { mode: 0o600 });
+    let generatedPackage;
+    if (authoring && process.env.ZPET_AUTHORING_GENERATED_PACKAGE) {
+      const bytes = readFileSync(realpathSync(process.env.ZPET_AUTHORING_GENERATED_PACKAGE));
+      if (bytes.length > 128 * 1024 * 1024) throw new Error('generated-package-too-large');
+      const { parsePetSuitePackageArchive } = await import('./load-zpet-import-api.mjs');
+      const bundle = await parsePetSuitePackageArchive(new Uint8Array(bytes));
+      if (!bundle) throw new Error('generated-package-not-canonical');
+      const path = join(root, 'external', 'generated-package.zpet'); writeFileSync(path, bytes, { mode: 0o600 });
+      generatedPackage = { path, metadata: bundle.manifest.metadata };
+      report.meta.generatedPackage = { ...bundle.manifest.metadata, sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length,
+        assets: Object.fromEntries(Object.entries(bundle.assets).map(([id, asset]) => [id, createHash('sha256').update(asset.bytes).digest('hex')])) };
+    }
+    fixture = authoring
+      ? await startAuthoringWebviewFixture({ workspacePath: fixtureImage.workspace, imagePath: join(REPO_ROOT, 'src/assets/pet-xiaoz-idle.webp'), externalPath: authoringExternalPath, generatedPackage })
+      : await startPiImageWebviewFixture({ externalPath, workspacePath: fixtureImage.workspace });
+    for (const action of actions) {
       if (interrupted) throw new Error('runner-interrupted');
       const before = fixture.getObservations().length;
       log(`running ${action}`);
@@ -274,7 +298,7 @@ export async function main() {
         check('process:complete-logs', !run.overflow, false, run.overflow),
         check('secret:absent-from-app-output', !run.stdout.includes(PI_IMAGE_TOKEN) && !run.stderr.includes(PI_IMAGE_TOKEN), true),
         ...parsed.checks,
-        ...createPiImageObservationChecks(action, fixture.getObservations().slice(before)),
+        ...(authoring ? [] : createPiImageObservationChecks(action, fixture.getObservations().slice(before))),
       ];
       writeFileSync(join(reportDir, `${action}.stdout.log`), redact(run.stdout)); writeFileSync(join(reportDir, `${action}.stderr.log`), redact(run.stderr));
       report.actions.push({ action, result: JSON.parse(redact(JSON.stringify(parsed.result))), checks: actionChecks });
@@ -283,7 +307,59 @@ export async function main() {
     }
     report.fixtureObservations = fixture.getObservations();
     report.checks.push(check('fixture:no-observation-overflow', fixture.getDroppedObservationCount() === 0, 0, fixture.getDroppedObservationCount()));
-    report.checks.push(...createPiImageHashChecks(report.fixtureObservations, fixtureImage.imageSha256));
+    if (!authoring) report.checks.push(...createPiImageHashChecks(report.fixtureObservations, fixtureImage.imageSha256));
+    if (authoring) {
+      report.checks.push(check('fixture:all-native-results-successful', !report.fixtureObservations.some((entry) => entry.error || entry.ok === false)));
+      report.checks.push(check('fixture:real-install-status-committed', report.fixtureObservations.some((entry) => entry.status === 'committed')));
+      if (platform() === 'darwin') {
+        report.checks.push(check('visual:activated-pet-screenshot-captured', existsSync(join(reportDir, 'activated-pet.png'))));
+        if (generatedPackage) report.checks.push(check('visual:generated-pet-screenshot-captured', existsSync(join(reportDir, 'generated-pet.png'))));
+      }
+      if (generatedPackage) report.checks.push(check('generated:delivered-package-byte-identity', report.fixtureObservations.some((entry) => entry.scenario === 'generated' && entry.payloadSha256 === report.meta.generatedPackage.sha256)));
+      const { parsePetSuitePackageArchive } = await import('./load-zpet-import-api.mjs');
+      const authoringDirectory = join(fixtureImage.workspace, 'authoring');
+      const packages = [];
+      const findPackages = (directory, depth = 0) => {
+        if (depth > 5 || !existsSync(directory)) return;
+        for (const entry of readdirSync(directory, { withFileTypes: true })) {
+          const target = join(directory, entry.name);
+          if (entry.isDirectory()) findPackages(target, depth + 1);
+          else if (entry.isFile() && entry.name === 'package.zpet') packages.push(target);
+        }
+      };
+      findPackages(authoringDirectory);
+      const newPetPackages = [];
+      const assistantRoot = join(appData, 'assistant');
+      for (const entry of readdirSync(assistantRoot, { withFileTypes: true })) {
+        if (!entry.isDirectory() || entry.name === createHash('sha256').update('default-suite').digest('hex')) continue;
+        const before = packages.length;
+        findPackages(join(assistantRoot, entry.name, 'workspace', 'authoring'));
+        newPetPackages.push(...packages.splice(before));
+      }
+      report.checks.push(check('package:one-script-output', packages.length === 1, 1, packages.length));
+      report.checks.push(check('new-pet:independent-workspace-package', newPetPackages.length === 1, 1, newPetPackages.length));
+      if (newPetPackages.length === 1) {
+        const bundle = await parsePetSuitePackageArchive(new Uint8Array(readFileSync(newPetPackages[0])));
+        report.checks.push(check('new-pet:external-pixels-and-identity', bundle?.manifest.metadata.id === 'authoring-new-pet'
+          && bundle?.assets.idle && createHash('sha256').update(bundle.assets.idle.bytes).digest('hex') === sha256(join(REPO_ROOT, 'src/assets/pet-xiaoz-idle.webp'))));
+      }
+      if (packages.length === 1) {
+        const bundle = await parsePetSuitePackageArchive(new Uint8Array(readFileSync(packages[0])));
+        const suite = bundle?.manifest.suite;
+        report.checks.push(check('package:canonical-parser-accepts', Boolean(bundle)));
+        report.checks.push(check('package:independent-identity-version', bundle?.manifest.metadata.id === 'authoring-acceptance' && bundle?.manifest.metadata.name === '验收小宠' && bundle?.manifest.metadata.version === '1.0.0'));
+        report.checks.push(check('package:source-pixels-identical', bundle?.assets.idle && createHash('sha256').update(bundle.assets.idle.bytes).digest('hex') === sha256(join(REPO_ROOT, 'src/assets/pet-xiaoz-idle.webp'))));
+        report.checks.push(check('package:explicit-action-groups', suite?.actionGroups.groups.map((group) => group.id).join(',') === 'idle,greet'));
+        report.checks.push(check('package:explicit-upper-click-route', suite?.actionRoutes.routes.some((route) => route.trigger.token === 'pet-click.head' && route.selection.type === 'pool' && route.selection.actionGroupIds.join(',') === 'greet') === true));
+        report.checks.push(check('package:persona-and-lore', suite?.aiPersona?.identity.name === '验收小宠' && suite?.knowledgeSkill?.text === '这是一只用于验证制作闭环的小宠。'));
+        const project = join(dirname(packages[0]), 'project');
+        report.checks.push(check('project:continuable-source-tree', ['README.md', 'authoring.json', 'assets', 'picture', 'exports'].every((name) => existsSync(join(project, name)))));
+        const exports = existsSync(join(project, 'exports')) ? readdirSync(join(project, 'exports')).filter((name) => name.endsWith('-v1.0.0.zpet')) : [];
+        report.checks.push(check('project:versioned-export-matches-package', exports.length === 1 && sha256(join(project, 'exports', exports[0])) === sha256(packages[0])));
+        report.meta.outputPackageSha256 = sha256(packages[0]);
+        report.meta.sourceImageSha256 = sha256(join(REPO_ROOT, 'src/assets/pet-xiaoz-idle.webp'));
+      }
+    }
     const seededRelativePath = relative(appData, fixtureImage.workspaceImage).split('\\').join('/');
     report.checks.push(check('workspace:seeded-chinese-space-image', /^assistant\/[a-f0-9]{64}\/workspace\/验收 样本\.png$/.test(seededRelativePath), true));
     const artifactPrefixes = platform() === 'win32' ? WINDOWS_PLATFORM_ARTIFACT_PREFIXES : [];
@@ -309,19 +385,21 @@ export async function main() {
     report.checks.push(check('fixture:source-files-unchanged', existsSync(fixtureImage.workspaceImage) && existsSync(externalPath)
       && sha256(fixtureImage.workspaceImage) === fixtureImage.imageSha256 && sha256(externalPath) === fixtureImage.imageSha256, true));
     report.checks.push(check('configuration:production-file-unchanged', sha256(join(REPO_ROOT, 'src-tauri', 'tauri.conf.json')) === originalConfigHash, true));
-    report.checks.push(check('actions:both-completed', report.actions.length === ACTIONS.length, ACTIONS.length, report.actions.length));
+    report.checks.push(check('actions:both-completed', report.actions.length === actions.length, actions.length, report.actions.length));
     report.checks.push(check('secret:absent-from-report', !JSON.stringify(report).includes(PI_IMAGE_TOKEN), true));
     report.outcome = report.checks.every((entry) => entry.ok) && report.actions.every((action) => action.checks.every((entry) => entry.ok)) ? 'pass' : 'fail';
     writeFileSync(join(reportDir, 'report.json'), `${redact(JSON.stringify(report, null, 2))}\n`);
     const reportScan = scanPiResponsesSecrets(reportDir, undefined, [], [PI_IMAGE_TOKEN]);
     report.reportSecretScan = reportScan;
     report.checks.push(check('secret:report-and-logs-fully-scanned', reportScan.complete, true), check('secret:absent-from-report-and-logs', reportScan.leakedPaths.length === 0, 0, reportScan.leakedPaths.length));
-    if (platform() === 'win32' && process.env.ZPET_E2E_KEEP_ISOLATED !== '1') {
+    const keepIsolated = process.env.ZPET_E2E_KEEP_ISOLATED === '1' || (authoring && report.outcome !== 'pass');
+    if (keepIsolated) report.meta.retainedIsolatedRoot = root;
+    if (platform() === 'win32' && !keepIsolated) {
       report.checks.push(check('storage:isolated-appdata-cleaned', removeWindowsImageProfile(identifier, knownFolders), true));
     }
     if (report.checks.some((entry) => !entry.ok)) report.outcome = 'fail';
     writeFileSync(join(reportDir, 'report.json'), `${redact(JSON.stringify(report, null, 2))}\n`);
-    if (process.env.ZPET_E2E_KEEP_ISOLATED !== '1') {
+    if (!keepIsolated) {
       try { rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); }
       catch { log(`isolated data could not be removed yet: ${root}`); }
     } else log(`isolated data kept at ${root}`);

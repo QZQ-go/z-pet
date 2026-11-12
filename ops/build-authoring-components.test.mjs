@@ -1,21 +1,26 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const outputs = [];
+afterEach(() => outputs.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })));
 
 describe('authoring component distribution build', () => {
 	it('mirrors the canonical validator and pinned v2 assembler into Tauri resources', () => {
-		execFileSync(process.execPath, ['ops/build-authoring-components.mjs'], {
+		const output = mkdtempSync(path.join(tmpdir(), 'zpet-authoring-components-test-'));
+		outputs.push(output);
+		execFileSync(process.execPath, ['ops/build-authoring-components.mjs', '--output-root', output], {
 			cwd: repoRoot,
 			stdio: 'pipe',
 		});
 
-		const distRoot = path.join(repoRoot, 'dist-authoring');
-		const resourceRoot = path.join(repoRoot, 'src-tauri/resources/authoring/components');
+		const distRoot = path.join(output, 'dist-authoring');
+		const resourceRoot = path.join(output, 'src-tauri/resources/authoring/components');
 		const distManifestBytes = readFileSync(path.join(distRoot, 'authoring-components.json'));
 		const resourceManifestBytes = readFileSync(path.join(resourceRoot, 'authoring-components.json'));
 		const manifest = JSON.parse(distManifestBytes.toString('utf8'));

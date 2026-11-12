@@ -46,6 +46,78 @@ fn verified_inbox_package_path_requires_managed_payload_and_matching_hash() {
     assert!(verify_inbox_package_path_in_root(&root, &payload).is_err());
 }
 
+#[cfg(windows)]
+#[test]
+fn verified_inbox_package_path_accepts_canonical_payload_under_ordinary_app_root() {
+    let fixture = Fixture::new();
+    let canonical_root = fixture.0.join("app").canonicalize().unwrap();
+    let spelling = canonical_root.to_str().unwrap();
+    let ordinary_root = PathBuf::from(if let Some(unc) = spelling.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc}")
+    } else {
+        spelling.strip_prefix(r"\\?\").unwrap().to_owned()
+    });
+    let state = suite(&ordinary_root, "pet-inbox-windows-root").unwrap();
+    let workspace = state.lock().unwrap().workspace.clone();
+    let source = fixture.0.join("source.zpet");
+    fs::write(&source, b"verified Windows package").unwrap();
+    let request = inbox::deliver(&workspace, &source).unwrap();
+    let payload = inbox::verify_payload(&workspace, &request)
+        .unwrap()
+        .canonicalize()
+        .unwrap();
+    assert!(verify_inbox_package_path_in_root(&ordinary_root, &payload).is_ok());
+    assert!(verify_inbox_package_path_in_root(&ordinary_root, &source).is_err());
+    assert!(verify_inbox_package_path_in_root(&ordinary_root, Path::new("relative.zpet")).is_err());
+    fs::write(&payload, b"tampered Windows package").unwrap();
+    assert!(verify_inbox_package_path_in_root(&ordinary_root, &payload).is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn renderer_inbox_path_can_be_verified_and_snapshotted_for_installation() {
+    use crate::commands::{install_jobs, suite_package::normalize_package_path_separators};
+
+    let fixture = Fixture::new();
+    let root = fixture.0.join("app");
+    let state = suite(&root, "pet-renderer-install").unwrap();
+    let workspace = state.lock().unwrap().workspace.clone();
+    let source = fixture.0.join("source.zpet");
+    fs::write(&source, b"verified Windows package").unwrap();
+    let renderer_source = format!("{}/source.zpet", fixture.0.display());
+    assert!(files::absolute(&renderer_source, &workspace).is_err());
+    let normalized_source = normalize_package_path_separators(renderer_source);
+    let checked_source = files::absolute(&normalized_source, &workspace).unwrap();
+    let request = inbox::deliver(&workspace, &checked_source).unwrap();
+    let renderer_path = format!(
+        "{}/inbox/{}/payload.zpet",
+        workspace.display(),
+        request.request_id
+    );
+    assert!(fs::metadata(&renderer_path).is_err());
+    let normalized = PathBuf::from(normalize_package_path_separators(renderer_path));
+    assert!(verify_inbox_package_path_in_root(&root, &normalized).is_ok());
+    let submitted = install_jobs::submit(
+        &install_jobs::job_root(&root),
+        install_jobs::SubmitRequest {
+            operation_id: "op-renderer-path",
+            planned_suite_id: "suite-renderer-path",
+            package_instance_id: "pkg-renderer-path",
+            origin: "assistant",
+            source: &normalized,
+        },
+    )
+    .unwrap();
+    assert!(submitted.created);
+    assert_eq!(submitted.job.status, "queued");
+    assert_eq!(submitted.job.payload_bytes, 24);
+
+    // Normalization must not bypass the inbox's identity or scope checks.
+    fs::write(&normalized, b"swapped Windows package").unwrap();
+    assert!(verify_inbox_package_path_in_root(&root, &normalized).is_err());
+    assert!(verify_inbox_package_path_in_root(&root, &source).is_err());
+}
+
 #[cfg(unix)]
 #[test]
 fn verified_inbox_package_path_rejects_payload_and_workspace_symlinks() {

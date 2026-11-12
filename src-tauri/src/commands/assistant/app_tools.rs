@@ -13,10 +13,11 @@ use tokio::sync::oneshot;
 
 pub(crate) mod authoring;
 pub(crate) mod authoring_attach;
+pub(crate) mod hatch_start;
 pub(crate) mod skill_run;
 
-// v9 adds private suite-bound memory with operation-level read-only checks.
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 9;
+// v11 adds an explicit resume action for already-submitted Hatch provider jobs.
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 11;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_ARRAY_ITEMS: usize = 128;
@@ -40,6 +41,7 @@ pub(crate) const APP_TOOL_NAMES: &[&str] = &[
     "pet_hatch_start",
     "pet_hatch_status",
     "pet_hatch_cancel",
+    "pet_hatch_retry",
     "pet_hatch_prepare_install",
     "authoring_check",
     "skill_run",
@@ -80,7 +82,13 @@ pub(crate) struct HostRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action_plan: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generation_plan: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hatch_task_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hatch_slot_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hatch_retry_kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill_revision: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -137,8 +145,13 @@ pub(crate) enum LocalExecution {
     HatchStatus(String),
     HatchCancel(String),
     HatchPrepareInstall(String),
-    AuthoringCheck,
+    AuthoringCheck { image_provider: Option<Value> },
     AuthoringAttachImage(authoring_attach::AttachRequest),
+    AuthoringHatchImage { task_id: String, slot_id: String },
+    AuthoringExternalImage {
+        path: String,
+        authorization: Option<Box<super::PreparedFileOperation>>,
+    },
     SuitePackageStatus(String),
     #[cfg(test)]
     TestGate {
@@ -223,7 +236,11 @@ pub(crate) struct ParsedAppTool {
     pub reference_expected_hash: Option<String>,
     pub interaction_profile: Option<Value>,
     pub action_plan: Option<Value>,
+    pub generation_plan: Option<Value>,
+    pub image_provider: Option<Value>,
     pub hatch_task_id: Option<String>,
+    pub hatch_slot_id: Option<String>,
+    pub hatch_retry_kind: Option<String>,
     pub skill_revision: Option<String>,
     pub entrypoint: Option<String>,
     pub script_args: Vec<String>,
@@ -302,10 +319,10 @@ impl ParsedAppTool {
             | "suite_list"
             | "ai_connection_list"
             | "inbox_status"
-            | "skills_list"
-            | "authoring_check" => &[],
+            | "skills_list" => &[],
+            "authoring_check" => &["imageProvider"],
             "suite_package_status" => &["operationId"],
-            "authoring_attach_image" => &["attachmentId", "storageRef"],
+            "authoring_attach_image" => &["attachmentId", "storageRef", "path", "hatchTaskId", "slotId"],
             "app_explain_workflow" => &["workflow"],
             "suite_package_select" => &["path"],
             "suite_package_inspect" | "suite_package_preview_install" => &["requestId"],
@@ -321,8 +338,10 @@ impl ParsedAppTool {
                 "referencePath",
                 "interactionProfile",
                 "actionPlan",
+                "generationPlan",
             ],
             "pet_hatch_status" | "pet_hatch_cancel" | "pet_hatch_prepare_install" => &["taskId"],
+            "pet_hatch_retry" => &["taskId", "slotId", "retryKind"],
             "skill_run" => &[
                 "skillId",
                 "revision",
@@ -446,7 +465,17 @@ impl ParsedAppTool {
         let pet_name = bounded_hatch_text(args.get("petName"), 80)?;
         let hatch_description = bounded_hatch_text(args.get("description"), 500)?;
         let style = bounded_hatch_text(args.get("style"), 240)?;
-        let hatch_task_id = valid_hatch_task_id_arg(args.get("taskId"))?;
+        let hatch_task_id = valid_hatch_task_id_arg(args.get(if name == "authoring_attach_image" { "hatchTaskId" } else { "taskId" }))?;
+        let hatch_slot_id = match args.get("slotId") {
+            None => None,
+            Some(Value::String(slot)) if valid_hatch_slot_id(slot) => Some(slot.clone()),
+            _ => return Err("invalid-arguments"),
+        };
+        let hatch_retry_kind = match args.get("retryKind") {
+            None => None,
+            Some(Value::String(kind)) if matches!(kind.as_str(), "retry-slot" | "resume-submission" | "rerun-qa" | "repackage") => Some(kind.clone()),
+            _ => return Err("invalid-arguments"),
+        };
         let skill_revision = match args.get("revision") {
             None | Some(Value::Null) => None,
             Some(Value::String(value))
@@ -583,6 +612,21 @@ impl ParsedAppTool {
                 Some(normalized)
             }
         };
+        let image_provider = match args.get("imageProvider") {
+            None => None,
+            Some(provider) => Some(authoring::validate_image_provider(provider).map_err(|_| "invalid-arguments")?),
+        };
+        let generation_plan = match args.get("generationPlan") {
+            None | Some(Value::Null) => None,
+            Some(plan) => Some(
+                crate::commands::hatch_tasks::generation_plan::validate(
+                    plan,
+                    action_plan.as_ref().ok_or("invalid-arguments")?,
+                    false,
+                )
+                .map_err(|_| "invalid-arguments")?,
+            ),
+        };
         if action_plan.is_none()
             && interaction_profile
                 .as_ref()
@@ -641,12 +685,19 @@ impl ParsedAppTool {
                 }
             }
             "pet_hatch_start" => {
-                if pet_name.is_none() || reference_path.is_none() {
+                if pet_name.is_none() || (reference_path.is_none() && generation_plan.is_none()) {
                     return Err("invalid-arguments");
                 }
             }
             "pet_hatch_status" | "pet_hatch_cancel" | "pet_hatch_prepare_install" => {
                 if hatch_task_id.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "pet_hatch_retry" => {
+                if hatch_task_id.is_none() || hatch_retry_kind.is_none()
+                    || matches!(hatch_retry_kind.as_deref(), Some("retry-slot" | "resume-submission")) != hatch_slot_id.is_some()
+                {
                     return Err("invalid-arguments");
                 }
             }
@@ -661,7 +712,19 @@ impl ParsedAppTool {
                 }
             }
             "authoring_attach_image" => {
-                if attachment_id.is_none() || attachment_storage_ref.is_none() {
+                if object.values().any(Value::is_null) { return Err("invalid-arguments"); }
+                let attachment = attachment_id.is_some()
+                    && attachment_storage_ref.is_some()
+                    && payload_path.is_none() && hatch_task_id.is_none() && hatch_slot_id.is_none();
+                let external = attachment_id.is_none()
+                    && attachment_storage_ref.is_none()
+                    && hatch_task_id.is_none() && hatch_slot_id.is_none()
+                    && payload_path
+                        .as_ref()
+                        .is_some_and(|path| !path.chars().any(char::is_control));
+                let hatch = hatch_task_id.is_some() && hatch_slot_id.is_some()
+                    && attachment_id.is_none() && attachment_storage_ref.is_none() && payload_path.is_none();
+                if !attachment && !external && !hatch {
                     return Err("invalid-arguments");
                 }
             }
@@ -685,7 +748,11 @@ impl ParsedAppTool {
             reference_expected_hash,
             interaction_profile,
             action_plan,
+            generation_plan,
+            image_provider,
             hatch_task_id,
+            hatch_slot_id,
+            hatch_retry_kind,
             skill_revision,
             entrypoint,
             script_args,
@@ -702,9 +769,63 @@ impl ParsedAppTool {
 /// Hatch task ids are opaque `hatch-<hex>` tokens shared by the parser and
 /// the result validator.
 fn valid_hatch_task_id(task_id: &str) -> bool {
-    task_id.len() <= 96
+    task_id.len() > 6 && task_id.len() <= 96
         && task_id.starts_with("hatch-")
         && task_id[6..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+fn valid_hatch_slot_id(slot_id: &str) -> bool {
+    !slot_id.is_empty() && slot_id.len() <= 161 && slot_id.as_bytes()[0].is_ascii_alphanumeric()
+        && slot_id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~' | ':'))
+}
+
+fn valid_available_hatch_images(value: &Value) -> bool {
+    value.as_array().is_some_and(|images| images.len() <= 16 && images.iter().all(|image| {
+        image.as_object().is_some_and(|entry| entry.len() == 5 && entry.keys().all(|key|
+            matches!(key.as_str(), "slotId" | "stage" | "bytes" | "sha256" | "mediaType")))
+            && image["slotId"].as_str().is_some_and(valid_hatch_slot_id)
+            && matches!(image["stage"].as_str(), Some("raw" | "final"))
+            && image["bytes"].as_u64().is_some_and(|n| n > 0 && n <= 8 * 1024 * 1024)
+            && image["sha256"].as_str().is_some_and(|hash| hash.len() == 64 && hash.chars().all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f')))
+            && matches!(image["mediaType"].as_str(), Some("image/png" | "image/jpeg" | "image/webp"))
+    }))
+}
+
+fn valid_hatch_retry_actions(value: &Value) -> bool {
+    value.as_array().is_some_and(|actions| {
+        actions.len() <= 16
+            && actions.iter().all(|action| {
+                action.as_object().is_some_and(|action| {
+                    let kind = action.get("kind").and_then(Value::as_str);
+                    let slot_id = action.get("slotId").and_then(Value::as_str);
+                    let id = action.get("id").and_then(Value::as_str);
+                    let has_slot = matches!(kind, Some("retry-slot" | "resume-submission"));
+                    let id_matches_target = match kind {
+                        Some("retry-slot") => slot_id
+                            .map(|slot| format!("retry-slot:{slot}"))
+                            .as_deref()
+                            == id,
+                        Some("resume-submission") => slot_id
+                            .map(|slot| format!("resume-submission:{slot}"))
+                            .as_deref()
+                            == id,
+                        Some("rerun-qa" | "repackage") => id == kind,
+                        _ => false,
+                    };
+                    action.len() == if has_slot { 3 } else { 2 }
+                        && id.is_some_and(|id| {
+                            !id.is_empty() && id.len() <= 256 && !id.chars().any(char::is_control)
+                        })
+                        && id_matches_target
+                        && if has_slot {
+                            slot_id.is_some_and(valid_hatch_slot_id)
+                        } else {
+                            slot_id.is_none()
+                                && matches!(kind, Some("rerun-qa" | "repackage"))
+                        }
+                })
+            })
+    })
 }
 
 fn valid_reference_path(path: &str) -> bool {
@@ -742,6 +863,7 @@ pub(crate) fn is_semantic_side_effect(name: &str) -> bool {
             | "suite_activate"
             | "skills_set_external_discovery"
             | "pet_hatch_start"
+            | "pet_hatch_retry"
             | "skill_run"
             | "authoring_attach_image"
     )
@@ -759,6 +881,7 @@ pub(crate) fn is_host_tool(name: &str) -> bool {
             | "suite_activate"
             | "skills_set_external_discovery"
             | "pet_hatch_start"
+            | "pet_hatch_retry"
             | "skill_run"
     )
 }
@@ -771,6 +894,7 @@ pub(crate) fn host_kind(name: &str) -> &'static str {
         | "suite_activate"
         | "skills_set_external_discovery"
         | "pet_hatch_start"
+        | "pet_hatch_retry"
         | "skill_run" => "confirm",
         _ => "auto",
     }
@@ -825,7 +949,10 @@ fn host_request(
         reference_path: parsed.reference_path.clone(),
         interaction_profile: parsed.interaction_profile.clone(),
         action_plan: parsed.action_plan.clone(),
+        generation_plan: parsed.generation_plan.clone(),
         hatch_task_id: parsed.hatch_task_id.clone(),
+        hatch_slot_id: parsed.hatch_slot_id.clone(),
+        hatch_retry_kind: parsed.hatch_retry_kind.clone(),
         skill_revision: parsed.skill_revision.clone(),
         entrypoint: parsed.entrypoint.clone(),
         skill_args: (!parsed.script_args.is_empty()).then(|| parsed.script_args.clone()),
@@ -940,9 +1067,13 @@ pub(super) fn plan(
             Ok(AppToolPlan::Host { request, receiver })
         }
         "pet_hatch_start" => {
-            if parsed.pet_name.is_none() || parsed.reference_path.is_none() {
+            if parsed.pet_name.is_none() || (parsed.reference_path.is_none() && parsed.generation_plan.is_none()) {
                 return Err(fail("invalid-arguments"));
             }
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            Ok(AppToolPlan::Host { request, receiver })
+        }
+        "pet_hatch_retry" => {
             let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
             Ok(AppToolPlan::Host { request, receiver })
         }
@@ -974,7 +1105,22 @@ pub(super) fn plan(
                 .clone()
                 .ok_or_else(|| fail("invalid-arguments"))?,
         ))),
-        "authoring_check" => Ok(AppToolPlan::Local(LocalExecution::AuthoringCheck)),
+        "authoring_check" => Ok(AppToolPlan::Local(LocalExecution::AuthoringCheck { image_provider: parsed.image_provider.clone() })),
+        "authoring_attach_image" if parsed.hatch_task_id.is_some() => {
+            Ok(AppToolPlan::Local(LocalExecution::AuthoringHatchImage {
+                task_id: parsed.hatch_task_id.clone().ok_or_else(|| fail("invalid-arguments"))?,
+                slot_id: parsed.hatch_slot_id.clone().ok_or_else(|| fail("invalid-arguments"))?,
+            }))
+        }
+        "authoring_attach_image" if parsed.payload_path.is_some() => {
+            Ok(AppToolPlan::Local(LocalExecution::AuthoringExternalImage {
+                path: parsed
+                    .payload_path
+                    .clone()
+                    .ok_or_else(|| fail("invalid-arguments"))?,
+                authorization: None,
+            }))
+        }
         "authoring_attach_image" => Ok(AppToolPlan::Local(LocalExecution::AuthoringAttachImage(
             authoring_attach::AttachRequest {
                 attachment_id: parsed
@@ -1023,6 +1169,9 @@ fn project_hatch_snapshot(snapshot: &Value) -> Value {
         "progress": snapshot["progress"],
         "failure": snapshot["failure"],
         "artifact": snapshot["artifact"],
+        "availableImages": snapshot.get("availableImages").cloned().unwrap_or_else(|| json!([])),
+        "availableImagesTruncated": snapshot["availableImagesTruncated"].as_bool().unwrap_or(false),
+        "retryActions": snapshot.get("retryActions").cloned().unwrap_or_else(|| json!([])),
     })
 }
 
@@ -1215,12 +1364,21 @@ pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) 
         LocalExecution::HatchStatus(_)
         | LocalExecution::HatchCancel(_)
         | LocalExecution::HatchPrepareInstall(_) => execute_hatch_local(execution, context),
-        LocalExecution::AuthoringCheck => authoring::check(context),
+        LocalExecution::AuthoringCheck { image_provider } => authoring::check_with_provider(context, image_provider.as_ref()),
         LocalExecution::AuthoringAttachImage(request) => authoring_attach::attach(
             context.preferences_root.as_deref(),
             &context.workspace,
             request,
         ),
+        LocalExecution::AuthoringHatchImage { task_id, slot_id } => authoring_attach::attach_hatch_image(
+            &context.workspace, context.hatch_root.as_deref(), task_id, slot_id,
+        ),
+        // Only TaskGuard can attach the scoped native read authorization.
+        LocalExecution::AuthoringExternalImage {
+            authorization: Some(operation),
+            ..
+        } => operation.copy_authoring_image(),
+        LocalExecution::AuthoringExternalImage { .. } => fail("permission-denied"),
         LocalExecution::SuitePackageStatus(operation_id) => {
             let Some(install_root) = context.install_root.as_deref() else {
                 return fail("install-jobs-unavailable");
@@ -1310,6 +1468,7 @@ fn capability_manifest() -> Vec<Value> {
             false,
         ),
         capability_entry("pet_hatch_status", "none", "none", false, true),
+        capability_entry("pet_hatch_retry", "approval", "retry-generation-task", true, false),
         capability_entry(
             "pet_hatch_cancel",
             "none",
@@ -1479,7 +1638,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "truncated",
         ],
         "skills_set_external_discovery" => &["ok", "code", "externalDiscovery"],
-        "pet_hatch_start" => &["ok", "code", "taskId", "status", "phase", "petName"],
+        "pet_hatch_start" | "pet_hatch_retry" => &["ok", "code", "taskId", "status", "phase", "petName"],
         "pet_hatch_status" | "pet_hatch_cancel" => &["ok", "code", "task"],
         "pet_hatch_prepare_install" => &[
             "ok",
@@ -1498,6 +1657,8 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "sha256",
             "bytes",
             "mediaType",
+            "slotId",
+            "stage",
         ],
         "suite_package_status" => &[
             "ok",
@@ -1526,7 +1687,10 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
         ],
         _ => return false,
     };
-    if keys.len() != allowed.len() || keys.iter().any(|key| !allowed.contains(key)) {
+    let expected_fields = if name == "authoring_attach_image" && value.get("slotId").is_none() && value.get("stage").is_none() {
+        allowed.len() - 2
+    } else { allowed.len() };
+    if keys.len() != expected_fields || keys.iter().any(|key| !allowed.contains(key)) {
         return false;
     }
     // Success payloads always use the shared ok code and bounded scalars.
@@ -1734,7 +1898,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 }
         }
         "skills_set_external_discovery" => value["externalDiscovery"].is_boolean(),
-        "pet_hatch_start" => {
+        "pet_hatch_start" | "pet_hatch_retry" => {
             value["taskId"]
                 .as_str()
                 .is_some_and(|task_id| valid_hatch_task_id(task_id))
@@ -1743,10 +1907,14 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 && bounded("petName", 80)
         }
         "pet_hatch_status" | "pet_hatch_cancel" => value["task"].as_object().is_some_and(|task| {
-            task.len() <= 8
+            task.len() <= 11
+                && task.keys().all(|key| matches!(key.as_str(), "taskId" | "status" | "phase" | "petName" | "interaction" | "progress" | "failure" | "artifact" | "availableImages" | "availableImagesTruncated" | "retryActions"))
                 && task.get("taskId").is_some_and(Value::is_string)
                 && task.get("status").is_some_and(Value::is_string)
                 && task.get("phase").is_some_and(Value::is_string)
+                && task.get("availableImages").map_or(true, valid_available_hatch_images)
+                && task.get("availableImagesTruncated").map_or(true, Value::is_boolean)
+                && task.get("retryActions").map_or(true, valid_hatch_retry_actions)
                 && (task.get("petName").is_none() || task["petName"].is_string())
                 && (task.get("interaction").map_or(true, |interaction| {
                     interaction.is_null()
@@ -1797,6 +1965,12 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
         }
         "authoring_attach_image" => {
             value["attachmentId"].as_str().is_some_and(valid_id)
+                && match (value.get("slotId"), value.get("stage")) {
+                    (None, None) => true,
+                    (Some(slot), Some(stage)) => slot.as_str().is_some_and(valid_hatch_slot_id)
+                        && matches!(stage.as_str(), Some("raw" | "final")),
+                    _ => false,
+                }
                 && value["artifactPath"].as_str().is_some_and(|path| {
                     path.starts_with("authoring/inputs/")
                         && path.len() <= 512
@@ -1809,7 +1983,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                             .chars()
                             .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
                 })
-                && count("bytes")
+                && value["bytes"].as_u64().is_some_and(|n| n > 0 && n <= 8 * 1024 * 1024)
                 && matches!(
                     value["mediaType"].as_str(),
                     Some("image/png" | "image/jpeg" | "image/webp")
@@ -2008,7 +2182,7 @@ fn app_operation_summary(
         "skills_set_external_discovery" => {
             summary.external_discovery = result["externalDiscovery"].as_bool();
         }
-        "pet_hatch_start" => {
+        "pet_hatch_start" | "pet_hatch_retry" => {
             summary.target = label("petName").or(summary.target);
             summary.status = hatch_status(&result["status"]);
         }
@@ -2187,6 +2361,8 @@ impl PreparedAppOperation {
                 if let Ok(mut locked) = state.lock() {
                     if let Some(active) = locked.active.get_mut(&task_id) {
                         active.pending_host = None;
+                        active.pending_skill_run = None;
+                        active.pending_hatch_start = None;
                     }
                     if let Ok(task) = locked.task_mut(&task_id) {
                         task.host_request = None;

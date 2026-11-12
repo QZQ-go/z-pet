@@ -63,6 +63,7 @@ export function createTauriHatchGenerationTaskRunner(
 				invoke,
 				taskId,
 				slotId: options?.slotId,
+				retryKind: options?.retryKind,
 			});
 		},
 		async cleanupTask(cleanupInput) {
@@ -146,7 +147,7 @@ export async function retryHatchTask({
 	invoke: HatchTauriTaskInvoker;
 	taskId: string;
 	slotId?: string;
-	retryKind?: "retry-slot" | "rerun-qa" | "repackage";
+	retryKind?: "retry-slot" | "resume-submission" | "rerun-qa" | "repackage";
 	packageOutput?: string;
 }): Promise<HatchGenerationTaskSnapshot> {
 	const resolvedRetryKind = retryKind ?? (slotId ? "retry-slot" : "rerun-qa");

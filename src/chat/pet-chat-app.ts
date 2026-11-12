@@ -834,6 +834,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       }
     },
     appTools: appToolsExecutor,
+    credentialLabelForRef: (credentialRef) => {
+      const configuration = aiSettingsStore?.getConfigurations().find((item) => item.credentialRef === credentialRef);
+      return configuration ? `${configuration.serviceName} · ${configuration.providerId}` : undefined;
+    },
     onWorkspacePath: (path) => { assistantWorkspacePath = path; },
     onStatusChange: (status) => {
       const typing = root.querySelector('[data-chat-typing] .pet-chat-message__bubble');

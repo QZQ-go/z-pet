@@ -25,6 +25,36 @@ describe("hatch interaction cross-language fixture v2", () => {
 });
 
 describe("app tool arguments", () => {
+  it("hands off an existing native slot without accepting private paths or mixed sources", () => {
+    const source = { hatchTaskId: "hatch-abc123", slotId: "idle:idle-image" };
+    expect(validateAppToolArguments("authoring_attach_image", source)).toEqual(source);
+    expect(validateAppToolArguments("pet_hatch_retry", { taskId: source.hatchTaskId, slotId: source.slotId, retryKind: "retry-slot" })).toMatchObject({ slotId: source.slotId });
+    expect(validateAppToolArguments("pet_hatch_retry", { taskId: source.hatchTaskId, slotId: source.slotId, retryKind: "resume-submission" })).toMatchObject({ retryKind: "resume-submission" });
+    expect(() => validateAppToolArguments("pet_hatch_retry", { taskId: source.hatchTaskId, retryKind: "resume-submission" })).toThrow("invalid-arguments");
+    for (const invalid of [
+      { hatchTaskId: "hatch-abc123" }, { slotId: "idle:idle-image" },
+      { ...source, hatchTaskId: "/private/hatch-abc123" }, { ...source, hatchTaskId: "unknown" },
+      { ...source, slotId: "../../credentials" }, { ...source, path: "/private/a.png" },
+      { ...source, attachmentId: "a", storageRef: "chat/attachments/s/a.png" },
+      { ...source, storageRef: "chat/attachments/s/a.png" }, { ...source, path: null },
+    ]) expect(() => validateAppToolArguments("authoring_attach_image", invalid)).toThrow("invalid-arguments");
+  });
+
+  it("bounds native availableImages and generated artifact identities", () => {
+    const image = { slotId: "idle:idle-image", stage: "raw", bytes: 123, sha256: HEX64, mediaType: "image/png" };
+    const result = { ok: true, code: "ok", task: { taskId: "hatch-abc123", status: "needs-review", phase: "bgremove", availableImages: [image] } };
+    expect(validateAppToolResult("pet_hatch_status", result)).toEqual(result);
+    for (const invalid of [
+      { ...image, path: "/private/run/raw/image.png" }, { ...image, url: "https://provider/raw" },
+      { ...image, slotId: "../private" }, { ...image, bytes: 8 * 1024 * 1024 + 1 },
+      { ...image, sha256: "bad" }, { ...image, stage: "submitting" },
+    ]) expect(() => validateAppToolResult("pet_hatch_status", { ...result, task: { ...result.task, availableImages: [invalid] } })).toThrow("invalid-tool-result");
+    expect(() => validateAppToolResult("pet_hatch_status", { ...result, task: { ...result.task, availableImages: Array(17).fill(image) } })).toThrow("invalid-tool-result");
+    const artifact = { ok: true, code: "ok", attachmentId: `hatch-${HEX64.slice(0, 32)}`, artifactPath: `authoring/inputs/hatch-${HEX64.slice(0, 32)}.png`, ...image };
+    expect(validateAppToolResult("authoring_attach_image", artifact)).toEqual(artifact);
+    expect(() => validateAppToolResult("authoring_attach_image", { ...artifact, stage: undefined })).toThrow("invalid-tool-result");
+  });
+
   it("accepts the documented shapes for every tool", () => {
     expect(validateAppToolArguments("app_list_capabilities", {})).toEqual({});
     expect(validateAppToolArguments("app_explain_workflow", { workflow: "import-pet-package" })).toEqual({ workflow: "import-pet-package" });
@@ -68,6 +98,8 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("authoring_attach_image", {
       attachmentId: "attachment-1", storageRef: "chat/attachments/s1/attachment-1.png",
     })).toEqual({ attachmentId: "attachment-1", storageRef: "chat/attachments/s1/attachment-1.png" });
+    expect(validateAppToolArguments("authoring_attach_image", { path: "/tmp/授权 透明图.png" }))
+      .toEqual({ path: "/tmp/授权 透明图.png" });
     expect(validateAppToolArguments("skill_run", {
       skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs",
     })).toEqual({ skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs" });
@@ -159,6 +191,9 @@ describe("app tool arguments", () => {
     ["install status without operation", "suite_package_status", {}],
     ["install status with bad operation", "suite_package_status", { operationId: "op 1" }],
     ["attach without storage ref", "authoring_attach_image", { attachmentId: "attachment-1" }],
+    ["attach with mixed source modes", "authoring_attach_image", { path: "/tmp/image.png", attachmentId: "attachment-1", storageRef: "chat/attachments/s1/attachment-1.png" }],
+    ["attach with only storage ref", "authoring_attach_image", { storageRef: "chat/attachments/s1/attachment-1.png" }],
+    ["attach empty external path", "authoring_attach_image", { path: "" }],
     ["attach with control chars", "authoring_attach_image", { attachmentId: "attachment-1", storageRef: "chat/attachments/s1/a\u0000.png" }],
     ["skill run with escaping input", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", inputs: ["authoring/inputs/../x.png"] }],
     ["skill run with foreign input", "skill_run", { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/build.mjs", inputs: ["assets/x.png"] }],
@@ -360,7 +395,9 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(9);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(11);
+    expect(tools.find((tool) => tool.name === "pet_hatch_retry").parameters.properties.retryKind.enum)
+      .toContain("resume-submission");
     expect(APP_CAPABILITY).toContain("proactively call skills_list and skills_load");
     expect(APP_CAPABILITY).toContain("skills_read_reference");
     expect(APP_CAPABILITY).toContain("a $name token is optional");

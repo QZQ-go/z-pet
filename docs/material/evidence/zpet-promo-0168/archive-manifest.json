@@ -1,0 +1,2195 @@
+{
+  "task": "ZP-2026-0168",
+  "created": "2026-11-10",
+  "sourceDirectory": "docs/tasks/doing/ZP-2026-0168-promo-video",
+  "entries": [
+    {
+      "originalPath": "PLAN-v2-70s.md",
+      "archivePath": "legacy-docs/PLAN-v2-70s.md.txt",
+      "action": "archived-redacted-copy",
+      "reason": "machine-local absolute paths redacted and trailing whitespace normalized in the shared copy",
+      "bytes": 10246,
+      "sha256": "93c873e3675bede58d932cabb82c5974e7aee9aa1c93c68231ef6b1762554d0c",
+      "archiveSha256": "3999b07ce9290f5773bb85c651d602f12eba8e6958b46b2727678ab728b07537",
+      "localOriginalPath": "local/promo/archive-0168/source-private/PLAN-v2-70s.md.txt"
+    },
+    {
+      "originalPath": "README.md",
+      "archivePath": "legacy-docs/README.md.txt",
+      "action": "archived-redacted-copy",
+      "reason": "machine-local absolute paths redacted and trailing whitespace normalized in the shared copy",
+      "bytes": 6747,
+      "sha256": "560417e30dda5f54669f11506f8195bac9dbb375d4e3b78ce08a6975c9ce12f7",
+      "archiveSha256": "841af4b3a24e29c61ca7b073ebb2f2bde5645764ff70123b1adebf2d26c724f8",
+      "localOriginalPath": "local/promo/archive-0168/source-private/README.md.txt"
+    },
+    {
+      "originalPath": "TECH-ROUTE.md",
+      "archivePath": "legacy-docs/TECH-ROUTE.md.txt",
+      "action": "archived-redacted-copy",
+      "reason": "machine-local absolute paths redacted and trailing whitespace normalized in the shared copy",
+      "bytes": 7791,
+      "sha256": "f887622e89897bb87afff0e4cfc16acc792ad97cddb4e37a2218b2092e74dce3",
+      "archiveSha256": "51c06155a0faf2936204e7014faadaa6e9ca848ec0d1bb87c65958b17991fc9a",
+      "localOriginalPath": "local/promo/archive-0168/source-private/TECH-ROUTE.md.txt"
+    },
+    {
+      "originalPath": "assets/pet-gallery-qxiaowu-expression-angry-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 298646,
+      "sha256": "8d53165a726622a633403983c9e165a6ec118f9a3b41971451bb939354dc0316"
+    },
+    {
+      "originalPath": "assets/pet-gallery-qxiaowu-expression-angry.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 323634,
+      "sha256": "2d12baccd9522b330a63de122a04cbc2a1afdaade773aee14acfaeb0bf0f2fe3"
+    },
+    {
+      "originalPath": "assets/pet-gallery-qxiaowu-expression-crying.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 292048,
+      "sha256": "261dcb5cf5c71a26538f688e80877202232b3c95a8d33d68f76adc4f937f0975"
+    },
+    {
+      "originalPath": "assets/pet-gallery-qxiaowu-expression-singing.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 286376,
+      "sha256": "9ec05adf798d0632306bc73fd2c6dcf6231a01d9b1209f3c4d81a157eaba4126"
+    },
+    {
+      "originalPath": "assets/pet-gallery-qxiaowu-expression-starry-eyes.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 288724,
+      "sha256": "6cbe5475329df4a8b5a21317ba4dda6b401690b80b6b86f69039660f1b9685be"
+    },
+    {
+      "originalPath": "assets/pet-gallery-qxiaowu-feedback-head-pat.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 302328,
+      "sha256": "a90feb91dc1aa3d824162aad5b8d4b09ae438b543a2203cbbc5f22498108d557"
+    },
+    {
+      "originalPath": "assets/pet-gallery-qxiaowu-feedback-phone-call.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 331116,
+      "sha256": "8ec88a9d2aad4bb74a42ecb01f03263b3d40351efc648a8e14c00e25c6fc5940"
+    },
+    {
+      "originalPath": "assets/pet-gallery-qxiaowu-feedback-shy.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 279484,
+      "sha256": "49bfd83e4837a13871979b0835d04afb69469c841999a7d1d5e356920d25b195"
+    },
+    {
+      "originalPath": "assets/pet-gallery-qxiaowu-idle.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 309288,
+      "sha256": "e8a132c5e16b1cf6a32b5ad2f7f8bd5483d07dafd5570ad8a546d97e4fd45bca"
+    },
+    {
+      "originalPath": "assets/pet-gallery-qxiaowu-rest-looking.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 284688,
+      "sha256": "6463eac01d287454a57a0be543dac8a03194ab901fad254a44e5164731eb38a5"
+    },
+    {
+      "originalPath": "assets/pet-gallery-qxiaowu-rest-phone.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 218724,
+      "sha256": "8ecaefa7a6540fb12755abdc07f05cbe725ba121719febd2e35bc5c48f381b29"
+    },
+    {
+      "originalPath": "assets/pet-gallery-qxiaowu-rest-popsicle.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 303454,
+      "sha256": "6177867e188dd1403d3942ae9a47d1201e00a0f31a3aeba364e42451c6d79d7e"
+    },
+    {
+      "originalPath": "assets/pet-gallery-qxiaowu-rest-tiptoe.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 303824,
+      "sha256": "d5db8a15e0aecb3d541dd7222b765f16c5e1156f756f1aee75a63256e7ba1f1b"
+    },
+    {
+      "originalPath": "assets/pet-gallery-qxiaowu-working.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 337242,
+      "sha256": "b5bd9034f95167c3e692c2144b8da50bd14d5b8070a1ac2e8a078b87d2388868"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-avatar.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 245734,
+      "sha256": "487f9d860746faafc59626ef9ef33486e1d4079a96f1fc2452af43e6f741c008"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-angry-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 316136,
+      "sha256": "6510c9c37d12667ff89c265301e39723ae09de0e33ccafc46d50dfc322091389"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-angry-3.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 315290,
+      "sha256": "285c6fc94e906621f520326307a166f19adb90b388364920d0aec02c395407e1"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-angry.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 320330,
+      "sha256": "76f3e3b0d85a654fd660ded592fd605191c2d4368b5127a77b84a7e51641ec98"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-confused-tilt-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 309996,
+      "sha256": "95c73ddcd8a1104e0a79133c61c7cea0a2c952a4ce26d4a2db8a214696eb0d6c"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-confused-tilt-3.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 310638,
+      "sha256": "df28b1df1690be9268f2368ceda1716b78f7a386ab803e288609dba114338364"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-confused-tilt.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 306364,
+      "sha256": "3f20534a108fa56028605a10fdaa8132825e5284b25398f9169a6ac068628880"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-crying-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 293778,
+      "sha256": "df7929c38747e09b034ec43bbf8da1847c32d892ca16119cb069759e4af614f3"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-crying.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 354402,
+      "sha256": "84246d7ddd1f6b85454a9f70c931a4f82d5f8d0dcb364b5d47d49960358828f4"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-happy-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 302006,
+      "sha256": "4f679c4ecaa369ef986d55882597dcec1af9b4e992b1ee84115eabda3bbfbc3d"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-happy.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 315790,
+      "sha256": "d5158c65f143874b7ed16c487197fb49e64cb44acfd1d65230649725133fba3a"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-singing-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 295500,
+      "sha256": "ca192eb875a26f758623169bb25627b144d0db97ca4b6dcf7bdf93bac7cfea6e"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-singing.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 294492,
+      "sha256": "01e125fe0d2e4234b9432e54253060f6764b35f230a4aa0c591611346624d50f"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-sleepy-yawn-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 305026,
+      "sha256": "8fb5c6138ffe48510987e89e2cb9544b85e66a660225427a7f9cf2f733263764"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-sleepy-yawn-3.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 304886,
+      "sha256": "b704859faa1daab29de73ca8a523f7ab6a01eb7c601b33c12ccc4ae87514788d"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-sleepy-yawn.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 307978,
+      "sha256": "99319c55e16ad86489288af6d74bd3b9ddf0c57de135fae1f9b1d188daeee529"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-smug-akimbo-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 308382,
+      "sha256": "6dae732732c0523388a91431c6eaa1e5fa8423d30f569ba06e3003df9cd183b3"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-smug-akimbo-3.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 308186,
+      "sha256": "f0161230becafa4e35a809b6958ba141e4aeddb99c22ee29dafa107518db53c9"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-smug-akimbo.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 305932,
+      "sha256": "0b53da954bec168bf006fe0b6c1b23f0db0a0312bac988fa8819c0277137df98"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-starry-eyes-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 300260,
+      "sha256": "d0c23677477b771f56cf5e76ea306cec044b05eba66d22332c58dd664a636aee"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-starry-eyes-3.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 308706,
+      "sha256": "eab6af65884574706fb788929a9dd9e4b4a1d0b0e1d92de726859ce7fdbbbff4"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-expression-starry-eyes.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 299612,
+      "sha256": "aa9396982091ee2bc3120263ce6a48d00db33e88cc29885f5bdc25f2666013ca"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-greeting-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 303172,
+      "sha256": "27239b7272ca83cc6004bc61e27463ad94d14036fc2350b0300d66d7c215b23c"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-greeting-3.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 305830,
+      "sha256": "06b1c55936ee75f52398ced2c8f23ebbf3018033308d4dc5c74dc5bbf86c8d52"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-greeting.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 310180,
+      "sha256": "702e0d943545a6d3fd9f9a8f4a7371821951a30d9a86c09196e67334edfed0b5"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-head-pat-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 314696,
+      "sha256": "dd49bdaedb2175fb8bb8db9bfca1d699ab77ce182ed0530b91cc89a308224c41"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-head-pat.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 319838,
+      "sha256": "c18f15e21942dc3a84dfb5462dc8494e686de2620eb1dddb5631f2e835a93887"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-narrating-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 275240,
+      "sha256": "d947a84632e6e464daa5da12ff0e8f58c4d7e1cbda53a2cfeffbb1112ab18350"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-narrating.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 270502,
+      "sha256": "39a964d8f1e15f43e05acb98e6d93d5e3f6d97a5ad66b40f2f50ed925df1a658"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-phone-call-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 355656,
+      "sha256": "78acb3a6126e71b82a5e4dde8901e184b5b32134576db0e9b9e3267a034533e7"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-phone-call-3.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 340686,
+      "sha256": "c2ead449ad3a22bf8db836ee48d35ff192de004c304cd8c990c20f5e4149c309"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-phone-call.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 345116,
+      "sha256": "c89ced1111ebca810477beaf758a65c79a32c1bc95a6ba5a5a02701b8f2f8ab7"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-reminder-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 312232,
+      "sha256": "4a34ca7495452e31ba0c51fe869a272212cafdfded279a4e00f4300b61e8dedc"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-reminder-3.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 309262,
+      "sha256": "b50f21d24a2242bec65eb0471b3bb1c3f513e5164dfa96d934259c44cca65b7f"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-reminder.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 315400,
+      "sha256": "e66a09e85f668618e1e93cf2e86e6a15b2fcda40dad03a03f0091e324790cdc0"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-shy-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 294812,
+      "sha256": "0f4a15ef7bb1ca48f55b18911ec9019c0b2677938e2534fee514765a2568be30"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-shy-3.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 297934,
+      "sha256": "be8a4e37a2c7f3b91f5009fd6d0e0664bb6827a76d882cc57398ebecfb539798"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-shy.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 293848,
+      "sha256": "dcaaea12483af68ac95fc5d3c71a4ba99cdd0ea9019c804a9ded6b0b0449e929"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-thinking-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 270174,
+      "sha256": "e112af1ed7868752a05cf89c8a724256c54b53c3e56004260034cbdf9aa1e0e3"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-feedback-thinking.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 283526,
+      "sha256": "e9bb8d3fe079d018545f76e933e1b161061a509e6712e5be27da83148ec88108"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-idle.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 307790,
+      "sha256": "76bfb22d019290f15e06b489625e405339555c09464a7eac5b4b9a851a627365"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-rest-looking.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 301008,
+      "sha256": "78a966cfc26e216350e272deb6461d253c6f83c35574d9a234c2fbb9b85a9047"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-rest-phone-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 496978,
+      "sha256": "bdc0254ce703707abef823a6f68d1e02f7692066721d4941d292f9cea06b823b"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-rest-phone-3.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 481818,
+      "sha256": "77e1a654143b84c147b2769bcb6c57c0e8733a21f96c5cae7c6b6addb629028a"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-rest-phone.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 344464,
+      "sha256": "6f93762d644cb826ab8810d2427301165f1725555e7cc99535333cb03b013834"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-rest-popsicle-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 308924,
+      "sha256": "16fd2bfe7d5b64e02ea852d37d71d63975b2e7de046f08895cc51b925d2e282c"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-rest-popsicle.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 314712,
+      "sha256": "3abf578a578c23624d3335c471350d779425becc3c8b0833264c47392e00a200"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-rest-tiptoe.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 295438,
+      "sha256": "44c54cc2bc948e6c13b274c06f413942f8f68f391411de0136710279700c0ee5"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-working-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 370064,
+      "sha256": "8ce909bb56740c92da18f9905a6ee21a0286006170bae0ef8b6c5caa50bf0873"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-working-3.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 358966,
+      "sha256": "574e20ca6025ba68e1b5cf51e4641dc229e56c015c96c4dfc1e75fff33fbcf51"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-working-research-2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 367858,
+      "sha256": "d28a026a7d473e8787113bf092625500bf74fb944344a88ffa9fde1015bc00e9"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-working-research-3.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 359410,
+      "sha256": "03b02f1b252b582ebad82e5370125566dc6e352b1506d47224ca6a2a6757f987"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-working-research.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 353222,
+      "sha256": "5bc011f787bf2f8ab7a56045faa5fdd83c3f6a9c14fa2b9beeb9ff24467bbe0f"
+    },
+    {
+      "originalPath": "assets/pet-xiaoz-working.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 370774,
+      "sha256": "b4d0bb7aa870e16efdf721569ef06f137d736f17f76815b822cac9d79f73a3b8"
+    },
+    {
+      "originalPath": "chat-playground.png",
+      "action": "delete-intermediate-image",
+      "reason": "intermediate screenshot, obsolete styleframe, or unselected contact sheet",
+      "bytes": 140522,
+      "sha256": "c05055c6c145a17977e34d4e2a87d679acfd444a92f71998a74b492fb2472aff"
+    },
+    {
+      "originalPath": "chat-ui-screenshot.png",
+      "action": "delete-intermediate-image",
+      "reason": "intermediate screenshot, obsolete styleframe, or unselected contact sheet",
+      "bytes": 116995,
+      "sha256": "92965132472b5784232ae1898b43dedd929eb69c188cb64180cd793c0bc20c8e"
+    },
+    {
+      "originalPath": "chat-ui-screenshot2.png",
+      "action": "delete-intermediate-image",
+      "reason": "intermediate screenshot, obsolete styleframe, or unselected contact sheet",
+      "bytes": 116995,
+      "sha256": "92965132472b5784232ae1898b43dedd929eb69c188cb64180cd793c0bc20c8e"
+    },
+    {
+      "originalPath": "comp-v2.html",
+      "action": "delete-superseded-composition",
+      "reason": "older composition revisions; v3 is preserved",
+      "bytes": 7172,
+      "sha256": "1b299ea9699bab535bb24042dc5801cdacea4a35a53d08e756644e6cf6777a02"
+    },
+    {
+      "originalPath": "comp-v3.html",
+      "archivePath": "legacy-source/comp-v3.html",
+      "action": "archived",
+      "reason": "historical source or selected output",
+      "bytes": 10809,
+      "sha256": "368db80882ef0057cf10b6ebc62c0515ea1b204b1ef39f1e5505e1730958a1e8",
+      "archiveSha256": "368db80882ef0057cf10b6ebc62c0515ea1b204b1ef39f1e5505e1730958a1e8"
+    },
+    {
+      "originalPath": "comp.html",
+      "action": "delete-superseded-composition",
+      "reason": "older composition revisions; v3 is preserved",
+      "bytes": 8896,
+      "sha256": "bd6606baf6b9f0c855e83e38fc70e838e7d82f307dc1c1a5d7815e97bdcfba64"
+    },
+    {
+      "originalPath": "concept.md",
+      "archivePath": "legacy-docs/concept.md.txt",
+      "action": "archived-normalized-copy",
+      "reason": "trailing whitespace normalized in the shared copy",
+      "bytes": 7958,
+      "sha256": "340299a0455d8c0acfe7a878f2cdd77f9a9dbdd9ed19fab1c50a31b818b76797",
+      "archiveSha256": "271d5116f2da885376553940cd27a0aa577acd840255ade6172ab266736c2bcc",
+      "localOriginalPath": "local/promo/archive-0168/source-private/legacy-docs/concept.md.txt"
+    },
+    {
+      "originalPath": "design-spec.md",
+      "archivePath": "legacy-docs/design-spec.md.txt",
+      "action": "archived-normalized-copy",
+      "reason": "trailing whitespace normalized in the shared copy",
+      "bytes": 9411,
+      "sha256": "487ca8df80b46c1d8bdc7128bb34302c0626bb8f3ec66809e5a28f13c0d09a8b",
+      "archiveSha256": "4dedd50f31f9adf8e229b7d670ffa4d1e02386d303dd90046e079c03ddd162c0",
+      "localOriginalPath": "local/promo/archive-0168/source-private/legacy-docs/design-spec.md.txt"
+    },
+    {
+      "originalPath": "draft-v2.mp4",
+      "action": "delete-superseded-render",
+      "reason": "intermediate draft superseded by the preserved final or segment v2",
+      "bytes": 1030068,
+      "sha256": "5392d9436e6047dabfeec9b94531733b11f1dd208cc8829e405f7c376dd15bab"
+    },
+    {
+      "originalPath": "draft-v2.render.json",
+      "action": "delete-intermediate-render-metadata",
+      "reason": "render metadata for an unarchived intermediate output",
+      "bytes": 309,
+      "sha256": "4137e25ad68a7c539dee6898c475bd0c3aaaa7782934e65daed4fbb0afb6c1a8"
+    },
+    {
+      "originalPath": "draft-v3.mp4",
+      "action": "delete-superseded-render",
+      "reason": "intermediate draft superseded by the preserved final or segment v2",
+      "bytes": 920005,
+      "sha256": "916cab148ae0234c59ca9a78a31c1f1562f1057ef10007d62469236ed8ac9693"
+    },
+    {
+      "originalPath": "draft-v3.render.json",
+      "action": "delete-intermediate-render-metadata",
+      "reason": "render metadata for an unarchived intermediate output",
+      "bytes": 309,
+      "sha256": "6580994c26f2b332894b1f3982daa4304afde22436c5237dc0eccbc746e36dd4"
+    },
+    {
+      "originalPath": "draft.mp4",
+      "action": "delete-superseded-render",
+      "reason": "intermediate draft superseded by the preserved final or segment v2",
+      "bytes": 793707,
+      "sha256": "a5b5099db9918504789bffa7d8a218f3aed9193567a505a63b0513f12dfb38dc"
+    },
+    {
+      "originalPath": "draft.render.json",
+      "action": "delete-intermediate-render-metadata",
+      "reason": "render metadata for an unarchived intermediate output",
+      "bytes": 306,
+      "sha256": "70699cf30c8730c2745164cd46605a2c99e523108a1eaef018db04491b6a6ba1"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-00.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 123053,
+      "sha256": "950fb5ae0b9cfae9caf5710f35b253a6bd5e21d7745c175d6e85d272572450a7"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-01.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 123731,
+      "sha256": "b61e7ebbd69815ce4d08b29e7b3f24f2726f7568242ff564c0fed91fdc6bb83b"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-02.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 119962,
+      "sha256": "96a93f7e7e9b21c1c2e244bfc1e11ee5c18ced943f24720090e400b305899299"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-03.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 117965,
+      "sha256": "194202f9a060cb2cf0bb41406abaae7d9ea39de4f24923eb196dbf9661193675"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-04.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 116999,
+      "sha256": "9d97a5edbd4c05e79ef814b44685ca0486c5df44565a738ef50c46668686cfad"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-05.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 117025,
+      "sha256": "982503fb6eb5cecb40ef1ff27fa1495421348189560b56fc5bc144aaccf4ed6f"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-06.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 117724,
+      "sha256": "0626a397e5f637bec0052ffa6dc332e091597d75f724fb918b963326ed9f45d8"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-07.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 122417,
+      "sha256": "5b779150725cc8cc0abc6d93a8548286b8969869438578652848f54edbb8a22d"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-08.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 120274,
+      "sha256": "500d69ecc7cd5d5c616dbb058900e282835797d4534b0587e516b286ca0ab90b"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-09.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 119823,
+      "sha256": "0c761ac8aba2d43afe5561edee1f020ce7fbed62d8b5301e91513fc0c977d44f"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-10.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 114445,
+      "sha256": "f0405c9c70fcf80ebd29fd603c1fdd32675cc54e5845c9bdd18effc1af564b6e"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-11.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 120662,
+      "sha256": "bdf2e901d26752eb10a7632b71e09f0b43a6ffd41abba784dc7123a4b223c10a"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-12.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 117778,
+      "sha256": "f469a2cae138f92810c295d7c621117c83eb1ef7c2c1094c5088a6afc96f3bad"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-13.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 114238,
+      "sha256": "7d9ca972c28a2cab000d1e11a46af87ad2b58f6de208caf1db776ca38deeaa77"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-14.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 118614,
+      "sha256": "67c1066f49c8e2ef8c04471c10705e40d74b32315af9baa45d3c7643670ee877"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-15.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 112142,
+      "sha256": "a07f13fb14326491ccd14e3c87e40ff67ed87ea6360c507838e3cbdc532d1ad3"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-16.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 112997,
+      "sha256": "718f617226e9b825475f27cf4152fbb0122caf9fde4d99409c17dd02a722472f"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-17.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 116926,
+      "sha256": "c9a5cdec340d1c0707db8db6cf663a8eb3d66fe3f4dcc47be12b8964b6107ebc"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-18.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 120888,
+      "sha256": "9fe68c5a922be0ba2d96672e4b4f310e4de3fbd75a0e4891ce86426ef84a6d14"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-19.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 116436,
+      "sha256": "14e234b08aa2ce414362d1f6dbeccfcc21587a389599fc3c384cb6645f871a0a"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-20.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 111813,
+      "sha256": "19ce15197b25f10bcd006f53b4e817a26b92747e1e1396b3e5e3e3f50151a528"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-21.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 114769,
+      "sha256": "ad640339b4bd88ff3b6ce782d203f40223d20fe7c14d94eb9514d0f59637c44b"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-22.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 114052,
+      "sha256": "c83db3a28d7549cc42b8ccb4743d46e1b9a7cdf7f3e74fc7e5920a411ee8843d"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-23.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 114020,
+      "sha256": "d1f8c532b503d872ac2f5fa34b835fb55691aac7caefca9f8d527cf2f09eee87"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-24.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 118484,
+      "sha256": "40eda0522cd6df64199e140d67b56ba3d3526169d0739d189e17791aaea670be"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-25.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 115405,
+      "sha256": "e2d52b62e2f553b21be6e2be696edf23b3e0884e40bdb0c23af18189c2b1822a"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-26.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 119901,
+      "sha256": "a7d5faf578b64d70023c48cbeaee1541b184811c10f72a49dba47ce237dbffc0"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-27.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 116949,
+      "sha256": "ca0d450261b942d2f30c6523acd178ffb6e1cfab4a529490edbbd64d43966817"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-28.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 121273,
+      "sha256": "9a46aed43cbc062c83eab3df821b76df5301e7336b49ec9a929da99456ffcb4e"
+    },
+    {
+      "originalPath": "frames/frame-xiaoz-29.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 117166,
+      "sha256": "412a96f716f6de8c693ea07df37cb6fbefd29ff057e567558a39c9801268f299"
+    },
+    {
+      "originalPath": "frames/pet-cat-${String(i).padStart(2,\"0\")}.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 115232,
+      "sha256": "007086316d7fe0fc74147bb094902aa95f01a8aa194ffafced0cca671c02a827"
+    },
+    {
+      "originalPath": "frames/pet-cat-00.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 120999,
+      "sha256": "696da6e4f857c6d0b623206bf2f3437ebaef78a8189b7d22f1b3b1d0b5d95102"
+    },
+    {
+      "originalPath": "frames/pet-cat-01.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 112878,
+      "sha256": "3335b17a2d9dcdf728467c12921ad5d1e7d8b8d1babbaae1b62debe8bcdfd1b8"
+    },
+    {
+      "originalPath": "frames/pet-cat-02.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 115545,
+      "sha256": "22dbb8a0ec6593589dea3a00c9cfb1a4e0e570739490313144706b4c6929534d"
+    },
+    {
+      "originalPath": "frames/pet-cat-03.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 114640,
+      "sha256": "5dbba81731967bbb3f46ae0876bcfea6cc8cd153a9c8812a83eb3f8a3a4ed405"
+    },
+    {
+      "originalPath": "frames/pet-cat-04.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 110215,
+      "sha256": "58e2e1daeafe1721b43c0a4ee122a444ad46e7dc78c4261c3aec87b612ae02da"
+    },
+    {
+      "originalPath": "frames/pet-cat-05.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 117921,
+      "sha256": "968a54549ec666c1463d75cc0e68c34519e442377733e9e9d2d6564e1ebdf348"
+    },
+    {
+      "originalPath": "frames/pet-cat-06.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 114831,
+      "sha256": "7ffa6bd540d538c28c34c7bc588df35e8426ea5e07046a3bb773aca4384848be"
+    },
+    {
+      "originalPath": "frames/pet-cat-07.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 120070,
+      "sha256": "17c9a087ac970abd6df38428e4edeb2465f0748490578b8122ed28a1f30ca59f"
+    },
+    {
+      "originalPath": "frames/pet-firefly-${String(i).padStart(2,\"0\")}.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 113502,
+      "sha256": "d3fc952ea894891ff6772a3406f036acda3225546ae062f0bc91f5acd5834fab"
+    },
+    {
+      "originalPath": "frames/pet-firefly-00.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 114942,
+      "sha256": "066dded57202d09a282b2945b03930ba4587a11914ce2fb18381ccf6ff943aa7"
+    },
+    {
+      "originalPath": "frames/pet-firefly-01.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 112279,
+      "sha256": "2e6222fb568a37308d25be6f8bdab355a82be72ee39c1a30bf2c1979dd1cb09c"
+    },
+    {
+      "originalPath": "frames/pet-firefly-02.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 120794,
+      "sha256": "9861e8c7e6769e304508236c0d6be00108d0127be4dc2281b612f866d7dcccf4"
+    },
+    {
+      "originalPath": "frames/pet-firefly-03.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 117335,
+      "sha256": "3ec59524088c995f1e8ee9cceb761ec1f914b00a6334df956cfb1b9228837ad6"
+    },
+    {
+      "originalPath": "frames/pet-firefly-04.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 112992,
+      "sha256": "ae470f1a23079090970b660c58255a4278e1f03747220f22f8bffed5e01a90ce"
+    },
+    {
+      "originalPath": "frames/pet-firefly-05.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 111953,
+      "sha256": "a5ef0a523db97fb784be5a4183e8279be218353c5b398146f38bac671f0494ac"
+    },
+    {
+      "originalPath": "frames/pet-firefly-06.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 110591,
+      "sha256": "b8d87504f96468e2814f4e950b2bfcc41983afb8a80c2c6b409a5b847e4bfc9c"
+    },
+    {
+      "originalPath": "frames/pet-firefly-07.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 113861,
+      "sha256": "1b5e02f8fffae30caea20458bed7c270b08eabda02e59c07770b60e893eda3e2"
+    },
+    {
+      "originalPath": "frames/pet-ganyu-${String(i).padStart(2,\"0\")}.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 117283,
+      "sha256": "5af5560d7bafea056516aea9741f8cbb6d438f9d59427cc95bcaa0fe3b13d44f"
+    },
+    {
+      "originalPath": "frames/pet-ganyu-00.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 115557,
+      "sha256": "110354b9d94242b8797d213f46212e913b323e0775d5be42f0906b587b49a74c"
+    },
+    {
+      "originalPath": "frames/pet-ganyu-01.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 116920,
+      "sha256": "65c498e22d309eeb9d6ec6c4125b20a9f5f82a46b72cf5b533b630c1b661f6a4"
+    },
+    {
+      "originalPath": "frames/pet-ganyu-02.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 121233,
+      "sha256": "f9b776dc14b1b3f393df4c582d752a25c99613d23bba78868178b5dd70822758"
+    },
+    {
+      "originalPath": "frames/pet-ganyu-03.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 116932,
+      "sha256": "2d643c5df9cc8f1872b6a21986759aa1c6371e9c2f0047d978f8c4809541e64c"
+    },
+    {
+      "originalPath": "frames/pet-ganyu-04.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 115860,
+      "sha256": "6f53321a45f54431db2f0b109a1063ac520536724f1b1a4133f9b53c66097547"
+    },
+    {
+      "originalPath": "frames/pet-ganyu-05.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 114817,
+      "sha256": "d198d09f2ba6505f52fddd0ce84d20c69b3b4517964498849d9ec0464c104b6e"
+    },
+    {
+      "originalPath": "frames/pet-ganyu-06.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 117778,
+      "sha256": "043de8cb22c829b893e57f91ff6f8cff8a25769e66a872a152a25ea7771b6920"
+    },
+    {
+      "originalPath": "frames/pet-ganyu-07.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 110477,
+      "sha256": "9b656630181a2d02ae2e991a10538125d3077b4726a7b8771d0e5ff5e603d52d"
+    },
+    {
+      "originalPath": "frames/pet-kanami-${String(i).padStart(2,\"0\")}.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 116898,
+      "sha256": "76a6414736c33351ddaa17250735dc0aa864e88964c8cd28afaa5af4590389e3"
+    },
+    {
+      "originalPath": "frames/pet-kanami-00.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 116792,
+      "sha256": "a0585fcc2d7687a5f2ca1e65bd8c1a46c8e468ecfd5b8f8977f1659749aca76d"
+    },
+    {
+      "originalPath": "frames/pet-kanami-01.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 113404,
+      "sha256": "7ec7a569a901a952da51d78d18a917fc9a9aa149defdddb40becab130fb1fe7a"
+    },
+    {
+      "originalPath": "frames/pet-kanami-02.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 116943,
+      "sha256": "2c0cfef73c3aaeb95139cada4a5813762a216a078131b47e3fd6927cf060eb87"
+    },
+    {
+      "originalPath": "frames/pet-kanami-03.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 116040,
+      "sha256": "10435d2bc7e35d96ebf03bbf33b4286358cd3145cbb904d5557c190f3743e28e"
+    },
+    {
+      "originalPath": "frames/pet-kanami-04.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 115061,
+      "sha256": "a1758d490fbf333d217ef240abc00ec2a74627eaf6b3b65309e12d46adf0d7cd"
+    },
+    {
+      "originalPath": "frames/pet-kanami-05.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 113975,
+      "sha256": "91fe531d266ac7f028af05b1a0fbdb547ac1b6baf2b220b2c1b99d11c8a8de44"
+    },
+    {
+      "originalPath": "frames/pet-kanami-06.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 117564,
+      "sha256": "af2b1d4a903674f5d353ed29853375d98ceb8279d3c6cf90c6528270571d8b27"
+    },
+    {
+      "originalPath": "frames/pet-kanami-07.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 118410,
+      "sha256": "589f7fdccaad6da04f4d9a505cf29af96a9ff17434d1975cbc0a5371c4ff534b"
+    },
+    {
+      "originalPath": "frames/pet-whale-${String(i).padStart(2,\"0\")}.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 116013,
+      "sha256": "bab37e70aeadb47266dc2cec6517604d51f4989a4beee49462ff82ac4be5c8b6"
+    },
+    {
+      "originalPath": "frames/pet-whale-00.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 121134,
+      "sha256": "afbacd0d91b476afc2c684060f144946fa4c0b1304e1e94cb913389fa13959ef"
+    },
+    {
+      "originalPath": "frames/pet-whale-01.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 121338,
+      "sha256": "df0d1ea569f359fba40d3c94533be49553c327d5dc22894d6c0a1bd20e8f8353"
+    },
+    {
+      "originalPath": "frames/pet-whale-02.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 112860,
+      "sha256": "ae3159531ede83ee7e011e42a724d094953a70bc60046d9375d050781e1c7a68"
+    },
+    {
+      "originalPath": "frames/pet-whale-03.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 119036,
+      "sha256": "5c2bbe09f3eda39aca18f7384697f761dc447116ea0e3b4e80d7386a284adfdb"
+    },
+    {
+      "originalPath": "frames/pet-whale-04.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 114021,
+      "sha256": "e81be415c092627fdd95b01087e522e58a82a7aea15d7df290085f2bb217d3e8"
+    },
+    {
+      "originalPath": "frames/pet-whale-05.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 113804,
+      "sha256": "3a1cc9008bd8400c36c7eb22420af4859008b2e7580d997bf59f1b08068b5ef4"
+    },
+    {
+      "originalPath": "frames/pet-whale-06.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 114473,
+      "sha256": "1f6a73c12f0f01df87467aea13bd7ade4c8c09d211aa37190e8aa7c2a006079c"
+    },
+    {
+      "originalPath": "frames/pet-whale-07.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 115179,
+      "sha256": "a7a12ebef1ce23ee7e7d7c4339d243db2a195f214d4ac99534eae76d12e88e40"
+    },
+    {
+      "originalPath": "frames/pet-xiaoz-${String(i).padStart(2,\"0\")}.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 116674,
+      "sha256": "187db91344671d224b06cce3b72932144bb6b5ad9e6197c78109bd03d70d3c20"
+    },
+    {
+      "originalPath": "frames/pet-xiaoz-00.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 117916,
+      "sha256": "e586a10d3e79bfa5942596d4ea06122e7b272bd08548e51fee7e857ea02e6a99"
+    },
+    {
+      "originalPath": "frames/pet-xiaoz-01.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 115382,
+      "sha256": "95e05629e3b106b917c303b4270cb5d106f2ab4f0302c89e0d8f51b289fb8d7b"
+    },
+    {
+      "originalPath": "frames/pet-xiaoz-02.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 116409,
+      "sha256": "f2cb6c7ca372715bf6da33fa5ca1028bcad476d37190e08c647a3bf2a79fc927"
+    },
+    {
+      "originalPath": "frames/pet-xiaoz-03.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 117393,
+      "sha256": "d410d26be90ac43cd57ee3a8b6ca182d429e1114d8a8f64acd924e0f7e930098"
+    },
+    {
+      "originalPath": "frames/pet-xiaoz-04.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 117270,
+      "sha256": "6d01589a3b92b2da10c3608d264ac1439f727bbf38ddc501f3da0aa49d768aad"
+    },
+    {
+      "originalPath": "frames/pet-xiaoz-05.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 112607,
+      "sha256": "e45f28b1f695756557ab24e34acbd7c1714ce00f0f49c4a9176a616937e94ea4"
+    },
+    {
+      "originalPath": "frames/pet-xiaoz-06.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 115221,
+      "sha256": "82dc7b55a6dc7dc5e9228c5a12db26751f5c9a6312d618ca9297218c3efeb5db"
+    },
+    {
+      "originalPath": "frames/pet-xiaoz-07.png",
+      "action": "delete-render-cache",
+      "reason": "per-frame render cache, not an authored source or accepted deliverable",
+      "bytes": 110478,
+      "sha256": "8cbc321cf920658e93e00b0374026db0aa69637f203909b8d7bc8e421e885014"
+    },
+    {
+      "originalPath": "look.js",
+      "archivePath": "legacy-source/look.js",
+      "action": "archived-redacted-copy",
+      "reason": "machine-local absolute paths redacted and trailing whitespace normalized in the shared copy",
+      "bytes": 111933,
+      "sha256": "d6d2c1cdfafcddf3c810d338a41ca29a5f12a16bb149d3f192fff162a75d8835",
+      "archiveSha256": "804f5b99eba76a51283c7eada62338e0d4054477eb7bf186cd0c2d34f7084ff9",
+      "localOriginalPath": "local/promo/archive-0168/source-private/look.js"
+    },
+    {
+      "originalPath": "look.json",
+      "archivePath": "legacy-source/look.json",
+      "action": "archived-redacted-copy",
+      "reason": "machine-local absolute paths redacted and trailing whitespace normalized in the shared copy",
+      "bytes": 810,
+      "sha256": "b72985edb07626d3304851e37d44cb37a7553c9bd277d6724be22e49e882d416",
+      "archiveSha256": "046ca577d9435378db5093801c5e43fac31ba81c72c9180c264985d81134d08a",
+      "localOriginalPath": "local/promo/archive-0168/source-private/look.json"
+    },
+    {
+      "originalPath": "motion.js",
+      "archivePath": "legacy-source/motion.js",
+      "action": "archived-normalized-copy",
+      "reason": "trailing whitespace normalized in the shared copy",
+      "bytes": 33868,
+      "sha256": "64697ab4df78496ea95999135fe098a9b24bff10d687273fbec193b6cfd1d27e",
+      "archiveSha256": "bf0385dd966260ed7595060282038d4ccf5e731702b32f95600c4e4f2a65120d",
+      "localOriginalPath": "local/promo/archive-0168/source-private/legacy-source/motion.js"
+    },
+    {
+      "originalPath": "product-brief.md",
+      "archivePath": "legacy-docs/product-brief.md.txt",
+      "action": "archived-normalized-copy",
+      "reason": "trailing whitespace normalized in the shared copy",
+      "bytes": 5007,
+      "sha256": "eeed1f2dc25c3ac38cf9f231ebacd375ba1b5b053b96c45a2016eafbe3cf872e",
+      "archiveSha256": "ed636605a4db5a8ef5c96b26e8efd581b6e6a1485d7ae0b0c5c64b1d813524fb",
+      "localOriginalPath": "local/promo/archive-0168/source-private/legacy-docs/product-brief.md.txt"
+    },
+    {
+      "originalPath": "progress.md",
+      "archivePath": "legacy-docs/progress.md.txt",
+      "action": "archived-normalized-copy",
+      "reason": "trailing whitespace normalized in the shared copy",
+      "bytes": 3206,
+      "sha256": "4d8e6e8e5c2ba02be34234df7a486b80f732fd13d2df3afde7491a248150800a",
+      "archiveSha256": "3b6e5c486904e59775da857a87277950a7b5e0053c3b7a87c014489f42b69c4c",
+      "localOriginalPath": "local/promo/archive-0168/source-private/legacy-docs/progress.md.txt"
+    },
+    {
+      "originalPath": "real-assets/cat/grooming-grooming-image-1.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 75444,
+      "sha256": "f13025e27fcc7f9bd3b304a914b79752618b8e360697da71b34984da3fcbd83d"
+    },
+    {
+      "originalPath": "real-assets/cat/idle-cat-idle-image-1.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 71362,
+      "sha256": "3ace42b731e1afb5c11a0738f1426fb6e194286fd14b2f656a3334528a8dd835"
+    },
+    {
+      "originalPath": "real-assets/cat/rolling-rolling-image-1.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 74514,
+      "sha256": "e271fa33090e06b021ac382e1cf2b107fdeade6b8ef56ff36eaf8e8e8038f926"
+    },
+    {
+      "originalPath": "real-assets/cat/stretching-stretching-image-1.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 74180,
+      "sha256": "e141c7a7f5c66abc8995d0c7552ed6c34a02d2bc0e0f6ca129c5913baece1a0e"
+    },
+    {
+      "originalPath": "real-assets/cat/tail-swish-tail-swish-image-1.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 70490,
+      "sha256": "325f5afd0b7142f908e5f136753e63feadc2d0f4fdcd250a5a7aa1b1f2d81bd1"
+    },
+    {
+      "originalPath": "real-assets/firefly/expression-angry.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 265508,
+      "sha256": "4fb9eb65a2f7914b222deb3d2af5e813fe6228b2820e62ddebc44903742bc34e"
+    },
+    {
+      "originalPath": "real-assets/firefly/expression-crying.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 289238,
+      "sha256": "f670126886a4d604ab74e0ceacc64db34c33f29c203f3269eee72ce47b6e4dfb"
+    },
+    {
+      "originalPath": "real-assets/firefly/expression-singing.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 253914,
+      "sha256": "bd5cade5a75248a6c9cb16a44a4d15339a7eb4cb0e7be35942f91f7ff06bed2c"
+    },
+    {
+      "originalPath": "real-assets/firefly/expression.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 257730,
+      "sha256": "0f9faa46a1df57e0eb176dd67120e1c47e3654635328131034345b4208f62f6b"
+    },
+    {
+      "originalPath": "real-assets/firefly/feedback-head-pat.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 265142,
+      "sha256": "ccfa483083a51932c5d22d1a59777c7f8aece77815d071d23cdce3f45dda60b3"
+    },
+    {
+      "originalPath": "real-assets/firefly/feedback-phone-call.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 284234,
+      "sha256": "14f6044356fe807d6feb1ebf691306fe27977ff2a3a12e3aeaf7a4fe6b56af21"
+    },
+    {
+      "originalPath": "real-assets/firefly/feedback-shy.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 252348,
+      "sha256": "3eab9c41d46781aefeae1b3eede7c374141769380da857779aae3b2c7f9ade0a"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-1jx5ngm.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 263456,
+      "sha256": "7ba1cfd15389a2ed0657eee927ffec3e417b7e39fd0b42874c3badcc52ee2bef"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-1nlft49.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 256594,
+      "sha256": "87af7308e71288810eaead79944a8ce623926146ce3776b2dd17f7acfb77fa14"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-2-1czetkw.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 258172,
+      "sha256": "15f2e316629e083ceca1cdd29cd072cb5238f6cb851d52c500cfa04510cb8102"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-2-1mb4bgu.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 253742,
+      "sha256": "12541453d3b8ecb5fcad93b0cfbdbcdc11f83a22200e2daadbedec8de3631452"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-2-1t90tby.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 288358,
+      "sha256": "a55c27f428103b21e513940e8737cb3c9eccf27fcaf409720d7e9859051eabc4"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-2-7mi08b.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 260674,
+      "sha256": "fbc225b10e8a4d1cbe95b72f1ebbd6b565813bfb71bb2e6dffaf24e691966d17"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-2-9jeoih.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 260132,
+      "sha256": "257f34f27a559596164c85dc8665fdf5f5aff84a19bfe37d06de218c619f161b"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-2-ail9za.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 284668,
+      "sha256": "01c79f793d179ea5a0416d572f52694e62334ff25110bd538b9ef1e7a5458ee7"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-2-cjnkwl.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 262786,
+      "sha256": "949540ddab028204e0efa4b8228a809b268c312fa2d125338bc93c6a91401402"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-2-e0stwi.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 273084,
+      "sha256": "9f3bc5efba75c7b18a53e36d3364621da28e37630386ecfbd17e069bd2f24df7"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-2-v3fqgz.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 253912,
+      "sha256": "e0420f9394d107d7b697e99ff93f5b280ec78e0c157652bf5139301994f228fd"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-3-1egfcf.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 266778,
+      "sha256": "5534d19000f75e60786e0f6a8cc2b704ae52295d20cd3144147df82f12ef6d99"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-3-1hegci4.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 260276,
+      "sha256": "8d2422cc2fa15a9a5a3dd7e8d6f59965335dd9f607c22291ff294c2aae94e281"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-3-1pbf8oc.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 259814,
+      "sha256": "2518a99db0b9f782991e1c41a5ee75acce7a30473503c75a462551ebfa4d3b62"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-3-1yejpr.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 258130,
+      "sha256": "b3b243a8efad8db92622eb8784b090414ed5c67f534ea477e6af6113a623518c"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-3-mawagc.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 258800,
+      "sha256": "96bf89560cb824b46f4de0981d3b509329edfed27303a7cfdf83a29400cd9fcc"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-3-sp744j.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 270918,
+      "sha256": "5c409b48b4716902035674e7ef93cb508188cb7fbe03818bebf37d36170687e9"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-3-w95iuv.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 257968,
+      "sha256": "d3663c5bffdb924bc4eb6339c7c048a48a4a8881d7bc8d557ef07a6a55e6353a"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-cjzvi3.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 258262,
+      "sha256": "8c4b1acc27fea91ad8f7fe51c85c43486ffcc4aa88491f2dd24f3630c56e5347"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-e0i7as.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 257988,
+      "sha256": "859976361adf385cff15252cc02f9545e879e968a876087642483dc87976c843"
+    },
+    {
+      "originalPath": "real-assets/firefly/gallery-q-pl2xuj.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 260130,
+      "sha256": "c413071a7c73a021ac32aea68da9ecb84ffb6c5d4ff272c88f5e2f851003aa5b"
+    },
+    {
+      "originalPath": "real-assets/firefly/idle.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 258726,
+      "sha256": "421febacfacd635fce6ef4914a979f64bab1f3fb46fc76dafbbbfb718ef5beae"
+    },
+    {
+      "originalPath": "real-assets/firefly/rest-looking.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 264122,
+      "sha256": "2db66c2154dc7ebff265d3618f92a71e35ff3fd1995bacff6cf2c1128e88d227"
+    },
+    {
+      "originalPath": "real-assets/firefly/rest-phone.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 282126,
+      "sha256": "cd221b6f60c4b4971770de2183689f73a7a18961dcada082f6c81f63019525a9"
+    },
+    {
+      "originalPath": "real-assets/firefly/rest-popsicle.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 267302,
+      "sha256": "a86653d3fc337c6f6f53b41e4d5af13a66ef9c979e0e9898ab45dfeba4f18ac0"
+    },
+    {
+      "originalPath": "real-assets/firefly/rest-tiptoe.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 255586,
+      "sha256": "f879e266b7b9dbc769f10229eac314e733be730dc9f2bd3a953c29955905399a"
+    },
+    {
+      "originalPath": "real-assets/firefly/working.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 278770,
+      "sha256": "f394a83a25aac213bef43258f35c45b409ab13cf79a04a0d7ec051ea55bb4557"
+    },
+    {
+      "originalPath": "real-assets/ganyu/expression-angry.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 264844,
+      "sha256": "666f4a28f464a9ab2096279a0757c3055d7acb15eaa5442155f293a2edb238c8"
+    },
+    {
+      "originalPath": "real-assets/ganyu/expression-crying.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 288760,
+      "sha256": "e6c2c42510649c997f00c0f5d42c7c0a4f3e69276c9436cb90772f5199705c18"
+    },
+    {
+      "originalPath": "real-assets/ganyu/expression-singing.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 249300,
+      "sha256": "5093cf2004855ef53f4acafb37905a34206b72b4032f477c3837040f2a057ace"
+    },
+    {
+      "originalPath": "real-assets/ganyu/expression.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 255186,
+      "sha256": "1d51233cb85ea8d834886ecd2537c77584fbc5829ed072891a3bf24986463287"
+    },
+    {
+      "originalPath": "real-assets/ganyu/feedback-head-pat.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 260054,
+      "sha256": "89396a6f1070b04b04b7a9a3a2522056fdca5800721740d92aa9fd216a6ea923"
+    },
+    {
+      "originalPath": "real-assets/ganyu/feedback-phone-call.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 299384,
+      "sha256": "74d235406a10074d048bba6eebfeef4beebfdab32e02374f146b109d10f9133a"
+    },
+    {
+      "originalPath": "real-assets/ganyu/feedback-shy.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 255938,
+      "sha256": "05a1da0279a532ddfe3968300351b9f8619e3f87b2cb981b46b48fa95dae3acd"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-16dt665.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 274868,
+      "sha256": "9ee92ffcc4244a72c4c664aeb621126c6a1cc349ef8e6b5dc9f24f89f3ac4f0d"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-1guw7pd.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 256938,
+      "sha256": "e5e32617410d00ed52ff111375efe2a5e5968790af0a078919362d7985e9232e"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-1py0vx5.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 258274,
+      "sha256": "f17868293cb944965159156bc8a41ab8f5b7b47cdf0d68e260e950e17f1550fa"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-2-161h3cr.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 254450,
+      "sha256": "928a0c2bc0fd65efecef7bccc0e919977ea4ff1a98574e75b7e8830618909f94"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-2-17a6dfi.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 257608,
+      "sha256": "e467889af25cd94189490f1f3e574101c9c84a167dd01da2c5a2568e72fefd37"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-2-19me0hk.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 266660,
+      "sha256": "9a84bbda01411f323f3ff34a34ac3f29813f1732abd8e7e45750e70271793635"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-2-19mk8k3.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 249970,
+      "sha256": "13e5db3feb9286dd836d9dd39d1e63563d63aa1eb47a8dc0d787db1514458409"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-2-1vv2j4y.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 276674,
+      "sha256": "e79aae8d731b4a8fc34c1c3fd28ce61dfe7ae2892f3c0297e161e759a3327170"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-2-p9w9qz.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 252650,
+      "sha256": "453dfe51dcd4eb8a48b45300abcf97d6a8d3212c0822ca12412e59d264c7edaf"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-3-13yajz0.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 250700,
+      "sha256": "4548f58d59a8d0391fd8dd43e88fd0d716c51aa65a8e47024fb306aacdc9d4bf"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-3-1eb2dxu.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 314838,
+      "sha256": "84a6eebc7d7b5b61764160b025af3dc7ab2de722cf273d6a85a4ce1c4d5402fb"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-3-1kpvdks.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 256426,
+      "sha256": "1e4c46c8b750deb81e7f0515944b97496c588266230c515bffd62b682a9024f3"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-3-1ky9mx6.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 249488,
+      "sha256": "c199be21c3450f2fec1f5abb1e3a6f5bb1aceb68e3789b881e12d0bbc16c79e4"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-3-1lyknnj.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 258026,
+      "sha256": "b73c187164353c30a073d652260187734751006f7e21f8ff4a00901f1a8e204b"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-3-1oasapl.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 257820,
+      "sha256": "71ce496c3b82401cde2edd2771721415f628ee855f308631cb701f463fd4e2af"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-3-1oayis4.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 259980,
+      "sha256": "d41003e7c59f75b548eda331b4a14665ebec518d0c8c25d4ad4ae888716866dd"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-3-1q7oyzr.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 246522,
+      "sha256": "178daedeb6cfa10887b720b3bf1b3ef2f804ae78310d6bcc745a3faa5b5d559d"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-3-1xx23n4.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 254636,
+      "sha256": "a30cb987e50d218d86fc2969b8274687326917c93ed672d869541b66a7150bc6"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-3-6e2ui2.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 294796,
+      "sha256": "46adfa8357d08232c6f83e2d0366c299257255a4be47dd53627c5a310767440c"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-3-bicrdv.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 265860,
+      "sha256": "750e52d81e9d8440bff6207ce0877bae81f6f5945c2833f077f52bff3768b11f"
+    },
+    {
+      "originalPath": "real-assets/ganyu/gallery-q-3-kd8as9.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 254208,
+      "sha256": "94b771435a463cb0172d42a2d5ae4f2b38febc5386020178d5b1f30f817189ed"
+    },
+    {
+      "originalPath": "real-assets/ganyu/idle.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 260128,
+      "sha256": "fe6d82127616648912cee79e0434fe84c46b61fd7fa43574a3f02fde024ad743"
+    },
+    {
+      "originalPath": "real-assets/ganyu/rest-looking.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 260100,
+      "sha256": "5ddf7e5f94a7fd33f6baf3b690af3aaf84559ace3f0dffcfb3cf9125b8eb9ba6"
+    },
+    {
+      "originalPath": "real-assets/ganyu/rest-phone.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 260680,
+      "sha256": "db167bcf63a3f716d56d0393536ea8ff8d7547d35f3653093c6aa96a371e711f"
+    },
+    {
+      "originalPath": "real-assets/ganyu/rest-popsicle.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 256732,
+      "sha256": "7dc904c03e322c2d533a5a3ce54218f165eaaa23a6ad163cba8eb223016df28b"
+    },
+    {
+      "originalPath": "real-assets/ganyu/rest-tiptoe.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 254314,
+      "sha256": "dee19a0f65959fb07078cd082747118ebff3d5a8afb73aa5c48bf8ddfe858477"
+    },
+    {
+      "originalPath": "real-assets/ganyu/working.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 272338,
+      "sha256": "1c50dd4d636916f53fac60dc4169e372f6f424a0ab10a3480d707921cd8a278a"
+    },
+    {
+      "originalPath": "real-assets/kanami/expression-happy.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 125252,
+      "sha256": "edaf5e4a623c47b7cb3abecb5c53d61cb6a5aa47c47a16a1ff159a4eee9852b4"
+    },
+    {
+      "originalPath": "real-assets/kanami/expression.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 135200,
+      "sha256": "2445c9e2615b33360de85915c380a58663bde21eaeaf91da1ad2e2b3dc13e27b"
+    },
+    {
+      "originalPath": "real-assets/kanami/feedback-head-pat.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 121374,
+      "sha256": "57fcc977dc0770e33e0f26f0cbf3768828e34420d562c297a4e60652ce25c4f3"
+    },
+    {
+      "originalPath": "real-assets/kanami/idle.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 139300,
+      "sha256": "b34244a87c7a707081e86a96bb7dbee2a1ae958eaf2c8f9304cdb1c4a27bbcb0"
+    },
+    {
+      "originalPath": "real-assets/kanami/rest-looking.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 121010,
+      "sha256": "56e1eb2773dae3e28b90b344f4ecb03cad507a08653091b0f8f5b68be1700551"
+    },
+    {
+      "originalPath": "real-assets/kanami/rest-phone.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 133014,
+      "sha256": "3d393750545fbf6203315efb7a55e0316a37e16dbd701926d01db74de3ab1688"
+    },
+    {
+      "originalPath": "real-assets/kanami/working.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 129144,
+      "sha256": "421869c7c2a6e9f9ed604daf94d9d0692b8d6f9f944d88209a3a7d4ac7c61ab5"
+    },
+    {
+      "originalPath": "real-assets/whale/expression-angry.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 101090,
+      "sha256": "72636fd1ba89fcf157856b8135ced5667911f3015c35cfea8bbc1a1319b33ee1"
+    },
+    {
+      "originalPath": "real-assets/whale/expression-confused.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 107482,
+      "sha256": "2ec84398f836842e34521875b53fb5f072063142d1b9ddad7ec99d27bc7a145d"
+    },
+    {
+      "originalPath": "real-assets/whale/expression-crying.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 105196,
+      "sha256": "935ee81d07519dbd17df633e1907a669bcf539eabae2ac7e161e0e013da44a3e"
+    },
+    {
+      "originalPath": "real-assets/whale/expression-happy.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 97870,
+      "sha256": "fa1c219da70ca41db6674b36018ac4d4b043a05947c53f4b9b7248b215faba25"
+    },
+    {
+      "originalPath": "real-assets/whale/expression-singing.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 102474,
+      "sha256": "e5e537d83962f1ff09849e33c324ef436faa5cbf57cc8c5a1bf16ac22538f1b9"
+    },
+    {
+      "originalPath": "real-assets/whale/expression-sleepy.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 96310,
+      "sha256": "424a380d7d172cc8f6974a6afe3bc03c9bfaf8c9bb5d65ece7d29b93b246ac98"
+    },
+    {
+      "originalPath": "real-assets/whale/expression-smug.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 93170,
+      "sha256": "dfdd905ca7aaa1ba7a842e50ae5d87f811179bba5c526f448b2d0d128d00b329"
+    },
+    {
+      "originalPath": "real-assets/whale/expression.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 105330,
+      "sha256": "0899e22af1bf44af2855228bff46fa02d22481c42efd35d8f191d91524de36b0"
+    },
+    {
+      "originalPath": "real-assets/whale/feedback-head-pat.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 99738,
+      "sha256": "5751474b1ad28bf0785a563e7d9bb2a3afdba710062ee1673853ff8a2e7df6d3"
+    },
+    {
+      "originalPath": "real-assets/whale/feedback-phone-call.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 99484,
+      "sha256": "3464002fca663dc1d967f3fdfe56be28f3a628150137e6b739cc4a0bc0978789"
+    },
+    {
+      "originalPath": "real-assets/whale/feedback-shy.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 97180,
+      "sha256": "7863b33a5a1cfeaee3ef847f963f3c60accf4cab12b73557eb08a402b16653df"
+    },
+    {
+      "originalPath": "real-assets/whale/gallery-working-research.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 106772,
+      "sha256": "71cabcadeb20f5871a1c764af97ca60406361556b0349a5e8ef0ed699c035ebf"
+    },
+    {
+      "originalPath": "real-assets/whale/idle.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 108944,
+      "sha256": "08e6126d32b51ce2ea14e21bcd4132ad6140beab053c26a8705677398cf6609e"
+    },
+    {
+      "originalPath": "real-assets/whale/rest-looking.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 103128,
+      "sha256": "965accb01a25421260b7d8ef13908953e1c2032b2cbe3ea755e81397c11a315c"
+    },
+    {
+      "originalPath": "real-assets/whale/rest-phone.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 102952,
+      "sha256": "4f5d8d9b9a37aa62b6ef32107093e8879ae9992775a08dda59ffbf5a49286b59"
+    },
+    {
+      "originalPath": "real-assets/whale/rest-popsicle.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 103664,
+      "sha256": "694ce3493ca6f231c2ef8c1e8931a121cf68fa28b8d4d135e9f214117e1aa5e7"
+    },
+    {
+      "originalPath": "real-assets/whale/rest-tiptoe.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 108756,
+      "sha256": "c5b8ed744342b1148e3258fab6bce5a4072a9e92e367464c65a8766d2c544fc9"
+    },
+    {
+      "originalPath": "real-assets/whale/working-b.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 105146,
+      "sha256": "419c5919652a97ae72c1cae56b7253eabca95d064b5a98299339f6bd96c172ab"
+    },
+    {
+      "originalPath": "real-assets/whale/working-c.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 112304,
+      "sha256": "9b7f068f6e22132b06665009ddfc6a7a68b5fcc89587df4916ca4f9af334a931"
+    },
+    {
+      "originalPath": "real-assets/whale/working-d.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 109570,
+      "sha256": "a7543dacd11f7c29dc942a55540e4aa60496d00df81f1cda6bfe83328e45a2c9"
+    },
+    {
+      "originalPath": "real-assets/whale/working.webp",
+      "action": "delete-verified-duplicate",
+      "reason": "SHA-256 matches exact original image in src/assets or a .zpet package; full mapping is in the local asset-source-map.json",
+      "bytes": 113116,
+      "sha256": "f51d7b3d0543bc1d4866265dd1df4e8b8d8f234d751a9ab90f18ed5438fdf7ba"
+    },
+    {
+      "originalPath": "record-ui.mjs",
+      "action": "archived",
+      "reason": "historical capture script retained as evidence of unfinished UI actions",
+      "bytes": 6121,
+      "archivePath": "legacy-source/record-ui.mjs",
+      "sha256": "ce31f2f2d422e2c53aaf3a05401ff1ba56b58aeb31a191b68a2ab7024460b44a",
+      "archiveSha256": "ce31f2f2d422e2c53aaf3a05401ff1ba56b58aeb31a191b68a2ab7024460b44a"
+    },
+    {
+      "originalPath": "score.py",
+      "archivePath": "legacy-source/score.py",
+      "action": "archived",
+      "reason": "historical source or selected output",
+      "bytes": 3165,
+      "sha256": "f327192390df302d7aa5b0f3ebe63f2f253f214a8f30152730e527629bf7c621",
+      "archiveSha256": "f327192390df302d7aa5b0f3ebe63f2f253f214a8f30152730e527629bf7c621"
+    },
+    {
+      "originalPath": "screen-init.png",
+      "action": "delete-intermediate-image",
+      "reason": "intermediate screenshot, obsolete styleframe, or unselected contact sheet",
+      "bytes": 120887,
+      "sha256": "7f3f9988438a5457aab81f5e20da5acb1372096ee18d7426634d6da400b31cb7"
+    },
+    {
+      "originalPath": "screen-toggled.png",
+      "action": "delete-intermediate-image",
+      "reason": "intermediate screenshot, obsolete styleframe, or unselected contact sheet",
+      "bytes": 115718,
+      "sha256": "06b654c1072e550bd0e76857607de52f31f2c5ee46361dcf42495886678b225b"
+    },
+    {
+      "originalPath": "seg1-assembly-README.md",
+      "archivePath": "legacy-docs/seg1-assembly-README.md.txt",
+      "action": "archived-normalized-copy",
+      "reason": "trailing whitespace normalized in the shared copy",
+      "bytes": 1855,
+      "sha256": "4327ec5ad19034b80d63d3b30f179bf33f4d2dd36c1e59b80361417faa0566cd",
+      "archiveSha256": "6d117907bf26893593aedcc2ef41fde9c05d57a90be6600a16d73a5077bb7db6",
+      "localOriginalPath": "local/promo/archive-0168/source-private/legacy-docs/seg1-assembly-README.md.txt"
+    },
+    {
+      "originalPath": "seg1-assembly.html",
+      "archivePath": "legacy-source/seg1-assembly.html",
+      "action": "archived",
+      "reason": "historical source or selected output",
+      "bytes": 4675,
+      "sha256": "81fd2be0c6599f0680b36b4860d39cb0da367c6cce4f594a9f669b0b20dd73f2",
+      "archiveSha256": "81fd2be0c6599f0680b36b4860d39cb0da367c6cce4f594a9f669b0b20dd73f2"
+    },
+    {
+      "originalPath": "seg1-draft-v2.mp4",
+      "action": "archived-local-only",
+      "reason": "legacy video or visual review asset retained in the ignored local archive; not tracked in Git",
+      "bytes": 704148,
+      "sha256": "d1597d6dabfc962a85e4679e38d18d2d3770e33bdb9cdb377d69356f95b7caa2",
+      "localArchivePath": "local/promo/archive-0168/media/seg1-draft-v2.mp4"
+    },
+    {
+      "originalPath": "seg1-draft-v2.render.json",
+      "archivePath": "legacy-source/seg1-draft-v2.render.json",
+      "action": "archived-redacted-copy",
+      "reason": "machine-local absolute paths redacted and trailing whitespace normalized in the shared copy",
+      "bytes": 315,
+      "sha256": "596093e30e67423b4ab79959a41908b5d00dcd7c295366299912da22d8ad9d68",
+      "archiveSha256": "b5e5f86f6d9d15666b3aea785fd1f85e8c7d6bf9657792872fd73058d0e063ba",
+      "localOriginalPath": "local/promo/archive-0168/source-private/seg1-draft-v2.render.json"
+    },
+    {
+      "originalPath": "seg1-draft.mp4",
+      "action": "delete-superseded-render",
+      "reason": "intermediate draft superseded by the preserved final or segment v2",
+      "bytes": 609222,
+      "sha256": "c83e69a290a80df62ae2b7b33b0b52102aa964be09de8b27b2b495930719189c"
+    },
+    {
+      "originalPath": "seg1-draft.render.json",
+      "action": "delete-intermediate-render-metadata",
+      "reason": "render metadata for an unarchived intermediate output",
+      "bytes": 315,
+      "sha256": "b84bbbc46d3fe5b183dfebd4ce48ea4de250da6c83a73f2b6c8a9ea53baf454a"
+    },
+    {
+      "originalPath": "seg1-stills-v2.png",
+      "action": "archived-local-only",
+      "reason": "legacy video or visual review asset retained in the ignored local archive; not tracked in Git",
+      "bytes": 44923,
+      "sha256": "596e029cdba35d238a07c58bddf2c7a571a77a8f0b099db2c4aea1073e6c84d1",
+      "localArchivePath": "local/promo/archive-0168/media/seg1-stills-v2.png"
+    },
+    {
+      "originalPath": "seg1-stills.png",
+      "action": "delete-intermediate-image",
+      "reason": "intermediate screenshot, obsolete styleframe, or unselected contact sheet",
+      "bytes": 41306,
+      "sha256": "a3b68d4d2c5e1fb5b98694677ce9f1ff5e021b5690a015ef10d0cbc877cf1653"
+    },
+    {
+      "originalPath": "sf1-open-v2.png",
+      "action": "archived-local-only",
+      "reason": "legacy video or visual review asset retained in the ignored local archive; not tracked in Git",
+      "bytes": 469504,
+      "sha256": "bcb610de708ad219f1b3d8b30fcda6e440dae4649f833e556859775148ca9b34",
+      "localArchivePath": "local/promo/archive-0168/media/sf1-open-v2.png"
+    },
+    {
+      "originalPath": "sf1-open.png",
+      "action": "delete-intermediate-image",
+      "reason": "intermediate screenshot, obsolete styleframe, or unselected contact sheet",
+      "bytes": 24526,
+      "sha256": "9d2abd70bc8964da60664d3c8d11873d04360a80e2e82fe8aad814ebe631cd6b"
+    },
+    {
+      "originalPath": "sf2-feature.png",
+      "action": "archived-local-only",
+      "reason": "legacy video or visual review asset retained in the ignored local archive; not tracked in Git",
+      "bytes": 105077,
+      "sha256": "67e0b336fab75104f293de255f8e774e75b51fa5643a2d13664fe3c562b87fb9",
+      "localArchivePath": "local/promo/archive-0168/media/sf2-feature.png"
+    },
+    {
+      "originalPath": "sf3-outro-v2.png",
+      "action": "archived-local-only",
+      "reason": "legacy video or visual review asset retained in the ignored local archive; not tracked in Git",
+      "bytes": 306805,
+      "sha256": "5092c25168a548a611f85475c6c32e5873271456c17ac455db5938fa89602344",
+      "localArchivePath": "local/promo/archive-0168/media/sf3-outro-v2.png"
+    },
+    {
+      "originalPath": "sf3-outro.png",
+      "action": "delete-intermediate-image",
+      "reason": "intermediate screenshot, obsolete styleframe, or unselected contact sheet",
+      "bytes": 211735,
+      "sha256": "f984334b25ea5040fef84f8fec9cc4b7264320d74c0abee006d1a9ecbf69db2d"
+    },
+    {
+      "originalPath": "sfx.wav",
+      "action": "delete-standalone-audio",
+      "reason": "development sound preview/mix; final video already contains its audio",
+      "bytes": 960044,
+      "sha256": "ce8d9dbcf446d80952baeca06ef8125c75c4e693bc548a9d97222156895b905b"
+    },
+    {
+      "originalPath": "sfx_demo.wav",
+      "action": "delete-standalone-audio",
+      "reason": "development sound preview/mix; final video already contains its audio",
+      "bytes": 1728044,
+      "sha256": "788439d97f105330a095a67f010a2e33edfe4ff9073a838f3b53abc23a6bb16b"
+    },
+    {
+      "originalPath": "stills-v2.png",
+      "action": "delete-intermediate-image",
+      "reason": "intermediate screenshot, obsolete styleframe, or unselected contact sheet",
+      "bytes": 114936,
+      "sha256": "60d867dc93c9f71502b2426e3d0f02a3678bbd5091bbc22e8ba3cfb2ae79656f"
+    },
+    {
+      "originalPath": "stills-v3.png",
+      "action": "archived-local-only",
+      "reason": "legacy video or visual review asset retained in the ignored local archive; not tracked in Git",
+      "bytes": 84351,
+      "sha256": "4e72c3e546b317f21d2ec57ba7824ac92f8d87b38603c862798255bdc752e1fa",
+      "localArchivePath": "local/promo/archive-0168/media/stills-v3.png"
+    },
+    {
+      "originalPath": "stills.png",
+      "action": "delete-intermediate-image",
+      "reason": "intermediate screenshot, obsolete styleframe, or unselected contact sheet",
+      "bytes": 84653,
+      "sha256": "e09c5684219361138e3a9861e53da392c4b963e986d3e7e62e9e311ce3c5048f"
+    },
+    {
+      "originalPath": "styleframe-01-open.html",
+      "archivePath": "legacy-source/styleframe-01-open.html",
+      "action": "archived",
+      "reason": "historical source or selected output",
+      "bytes": 4969,
+      "sha256": "0c9f675e528c08fab5add31b001589321cfdcf7a53020cf3f36bfca5d1aed293",
+      "archiveSha256": "0c9f675e528c08fab5add31b001589321cfdcf7a53020cf3f36bfca5d1aed293"
+    },
+    {
+      "originalPath": "styleframe-02-feature.html",
+      "archivePath": "legacy-source/styleframe-02-feature.html",
+      "action": "archived",
+      "reason": "historical source or selected output",
+      "bytes": 8568,
+      "sha256": "595822bdf49690e475967bb2f9534b4abaee621b4f15b09508789315d1595b1f",
+      "archiveSha256": "595822bdf49690e475967bb2f9534b4abaee621b4f15b09508789315d1595b1f"
+    },
+    {
+      "originalPath": "styleframe-03-outro.html",
+      "archivePath": "legacy-source/styleframe-03-outro.html",
+      "action": "archived",
+      "reason": "historical source or selected output",
+      "bytes": 6242,
+      "sha256": "81bc2f521126590b2bb2421cce1101a2d74d92ce930246cdbba630824fc887f1",
+      "archiveSha256": "81bc2f521126590b2bb2421cce1101a2d74d92ce930246cdbba630824fc887f1"
+    },
+    {
+      "originalPath": "suite-list.png",
+      "action": "delete-intermediate-image",
+      "reason": "intermediate screenshot, obsolete styleframe, or unselected contact sheet",
+      "bytes": 296635,
+      "sha256": "13f29eeb3b3853638959607b2a99e436266af14536994f434f5d05c4ce9ddccc"
+    },
+    {
+      "originalPath": "ui-reference-screenshot.png",
+      "action": "delete-intermediate-image",
+      "reason": "intermediate screenshot, obsolete styleframe, or unselected contact sheet",
+      "bytes": 97369,
+      "sha256": "87362dd638ae7f6a2e82684d3d9f6f4ae411661c2886d43c43198b212a82aef3"
+    },
+    {
+      "originalPath": "zpet-promo-final.mp4",
+      "action": "archived-local-only",
+      "reason": "legacy video or visual review asset retained in the ignored local archive; not tracked in Git",
+      "bytes": 3096498,
+      "sha256": "f9ef39d197aeac95a88622003ff644f2403f4ad285d6860a6a64cebbd66ef9ea",
+      "localArchivePath": "local/promo/archive-0168/media/zpet-promo-final.mp4"
+    },
+    {
+      "originalPath": "zpet-promo-final.render.json",
+      "archivePath": "legacy-source/zpet-promo-final.render.json",
+      "action": "archived-redacted-copy",
+      "reason": "machine-local absolute paths redacted and trailing whitespace normalized in the shared copy",
+      "bytes": 309,
+      "sha256": "425dbccf2ea0a7817e0ba2c00b55f22362357854660933370d86ce6446b15dc7",
+      "archiveSha256": "f35373a36fca7ff676e538a06d97251f2d0d63e64aa78e4cb534ba95b1e8b92c",
+      "localOriginalPath": "local/promo/archive-0168/source-private/zpet-promo-final.render.json"
+    }
+  ]
+}

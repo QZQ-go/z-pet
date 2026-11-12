@@ -3,7 +3,7 @@
 > 日期：2026-11-02
 > 环境：macOS arm64（mymac，直连）；Windows x64（QZQ-BRO，Ryzen 7 9800X3D / Windows 11，经 SSH 执行）
 > 性质：独立分发的最小验证记录，不是产品预检，也不代表任何分发方案已被采用。
-> 关联：[ZP-2026-0158](../../tasks/doing/ZP-2026-0158-skill-execution-and-pet-authoring.md) 运行环境取舍一节要求先做双平台试验再固定组件方案。
+> 关联：[ZP-2026-0158](../../tasks/done/ZP-2026-0158-skill-execution-and-pet-authoring.md) 运行环境取舍一节要求先做双平台试验再固定组件方案。
 
 ## 目的
 

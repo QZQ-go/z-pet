@@ -7,6 +7,7 @@ import {
 	resolveHatchGenerationTaskActions,
 	summarizeHatchGenerationTask,
 	type HatchGenerationTaskSnapshot,
+	type HatchGenerationPlan,
 } from "./hatch-generation-task";
 
 function createTaskSnapshot(
@@ -30,6 +31,19 @@ function createTaskSnapshot(
 }
 
 describe("hatch generation task contract", () => {
+	it("preserves the exact native generation intent without rewriting prompts or reference order", () => {
+		const plan: HatchGenerationPlan = {
+			format: "z-pet-generation-plan", version: 1, packageVersion: "1.0.0",
+			provider: { id: "grsai", model: "gpt-image-2.5-sunburst", endpoint: "https://grsai.dakka.com.cn", credentialRef: "ai-connection:acceptance-images" },
+			parameters: { quality: "xhigh", dimensions: "2880x2880", background: "transparent", outputFormat: "png" },
+			references: [{ role: "identity", sourcePath: "/input/identity.png" }, { role: "style", sourcePath: "/input/style.png" }],
+			outputs: [{ groupId: "idle", materialId: "rest", prompt: "Full prompt\nPreserve this second line." }],
+			budget: { maxRequests: 2, maxAttemptsPerOutput: 2 },
+		};
+		const request = createDefaultHatchGenerationTaskRequest({ petName: "续作", generationPlan: plan });
+		expect(request.generationPlan).toEqual(plan);
+	});
+
 	it("uses one neutral idle image when no role action plan is supplied", () => {
 		expect(HATCH_NEUTRAL_MINIMAL_REQUIRED_APPEARANCE_SLOTS).toEqual(["idle"]);
 	});
@@ -451,6 +465,7 @@ describe("hatch generation task contract", () => {
 			},
 			retryActions: [
 				{ id: "retry-slot:working", kind: "retry-slot", slotId: "working" },
+				{ id: "resume-submission:pending", kind: "resume-submission", slotId: "pending" },
 				{ id: "broken-slot", kind: "retry-slot" },
 			],
 			artifact: {
@@ -479,6 +494,7 @@ describe("hatch generation task contract", () => {
 		});
 		expect(result.snapshot.retryActions).toEqual([
 			{ id: "retry-slot:working", kind: "retry-slot", slotId: "working" },
+			{ id: "resume-submission:pending", kind: "resume-submission", slotId: "pending" },
 		]);
 		expect(resolveHatchGenerationTaskActions(result.snapshot)).toEqual([
 			"retry",

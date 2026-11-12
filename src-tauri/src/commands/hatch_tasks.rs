@@ -4,10 +4,13 @@ use serde_json::Value;
 use tauri::{Manager, WebviewWindow};
 
 pub(crate) mod action_plan;
+pub(crate) mod authoring_images;
 mod cleanup;
 mod constants;
 mod diagnostics;
 mod executor;
+pub(crate) mod generation_plan;
+mod grsai;
 pub(crate) mod interaction;
 mod markers;
 mod package;
@@ -102,7 +105,12 @@ pub(crate) fn hatch_task_execute(
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, &task_id)?;
-        let executor = CommandHatchTaskExecutor::from_environment()?;
+        let ai_settings_path = app_handle
+            .path()
+            .app_data_dir()
+            .map_err(|_| "AI provider settings could not be resolved".to_owned())?
+            .join("ai-settings.json");
+        let executor = CommandHatchTaskExecutor::from_environment(Some(ai_settings_path))?;
         execute_hatch_task_from_resolved_task_dir(&task_dir, &stage, &executor)
     })();
 
@@ -123,7 +131,16 @@ pub(crate) fn hatch_task_start_pipeline(
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, &task_id)?;
-        start_hatch_task_pipeline_from_resolved_task_dir(&task_dir, &task_id)
+        let ai_settings_path = app_handle
+            .path()
+            .app_data_dir()
+            .map_err(|_| "AI provider settings could not be resolved".to_owned())?
+            .join("ai-settings.json");
+        start_hatch_task_pipeline_from_resolved_task_dir(
+            &task_dir,
+            &task_id,
+            Some(ai_settings_path),
+        )
     })();
 
     if let Err(error) = &result {
@@ -225,7 +242,7 @@ pub(crate) fn hatch_task_cancel(window: WebviewWindow, task_id: String) -> Resul
     result
 }
 
-fn create_hatch_task_in_root(root: &Path, request: &Value) -> Result<Value, String> {
+pub(crate) fn create_hatch_task_in_root(root: &Path, request: &Value) -> Result<Value, String> {
     let create_request = read_hatch_create_request(request)?;
     fs::create_dir_all(root).map_err(|_| "Hatch task root could not be created".to_string())?;
     reject_symlink_path(root, "Hatch task root must not be a symlink")?;
@@ -320,8 +337,23 @@ fn write_hatch_run_json(path: &Path, value: &Value) -> Result<(), String> {
     fs::create_dir_all(parent).map_err(|_| "Hatch task file could not be written".to_string())?;
     let text = serde_json::to_string_pretty(value)
         .map_err(|_| "Hatch task JSON could not be serialized".to_string())?;
-    fs::write(path, format!("{text}\n"))
-        .map_err(|_| "Hatch task file could not be written".to_string())
+    // Persist a full replacement before making it visible. In particular,
+    // provider job IDs must survive interruption without turning a submitted
+    // request into an apparently fresh pending job.
+    reject_symlink_path(parent, "Hatch task parent must not be a symlink")?;
+    reject_symlink_path(path, "Hatch task file must not be a symlink")?;
+    static WRITE_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let sequence = WRITE_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let temporary = parent.join(format!(".hatch-json-{}-{sequence}.tmp", std::process::id()));
+    use std::io::Write;
+    let result = (|| {
+        let mut file = fs::OpenOptions::new().create_new(true).write(true).open(&temporary)?;
+        file.write_all(format!("{text}\n").as_bytes())?;
+        file.sync_all()?;
+        fs::rename(&temporary, path)
+    })();
+    if result.is_err() { let _ = fs::remove_file(&temporary); }
+    result.map_err(|_| "Hatch task file could not be written".to_string())
 }
 
 fn load_task_snapshot_from_run(
@@ -338,6 +370,7 @@ fn load_task_snapshot_from_run(
     let package_available = package_output.is_some();
     let package_id = package_output.and_then(package_artifact_id);
     let request = read_required_run_json(&run_dir, "zpet_request.json")?;
+    generation_plan::validate_run(&run_dir, &request)?;
     action_plan::validate_run_action_plan(&request)
         .map_err(|_| "Hatch task action plan is invalid".to_string())?;
     if let Some(profile) = request.get("pet").and_then(|pet| pet.get("interaction")) {
@@ -442,7 +475,24 @@ pub(crate) fn hatch_task_root_for_app_data(app_data_root: &Path) -> std::path::P
 
 pub(crate) fn app_tool_hatch_status(task_root: &Path, task_id: &str) -> Result<Value, String> {
     let task_dir = task_root::resolve_hatch_task_dir_in_root(task_root, task_id)?;
-    get_hatch_task_status_from_resolved_task_dir(&task_dir)
+    let mut snapshot = get_hatch_task_status_from_resolved_task_dir(&task_dir)?;
+    let (images, truncated) = authoring_images::available(task_root, task_id).unwrap_or_default();
+    snapshot["availableImages"] = serde_json::json!(images);
+    snapshot["availableImagesTruncated"] = serde_json::json!(truncated);
+    Ok(snapshot)
+}
+
+pub(crate) fn app_tool_hatch_start_pipeline(
+    task_root: &Path,
+    app_data_root: &Path,
+    task_id: &str,
+) -> Result<Value, String> {
+    let task_dir = resolve_hatch_task_dir_in_root(task_root, task_id)?;
+    start_hatch_task_pipeline_from_resolved_task_dir(
+        &task_dir,
+        task_id,
+        Some(app_data_root.join("ai-settings.json")),
+    )
 }
 
 pub(crate) fn app_tool_hatch_cancel(task_root: &Path, task_id: &str) -> Result<Value, String> {

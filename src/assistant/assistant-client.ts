@@ -77,11 +77,15 @@ export interface AssistantHostRequest {
   referencePath?: string;
   interactionProfile?: AssistantHatchInteractionProfile;
   actionPlan?: HatchActionPlan;
+  generationPlan?: import('../hatch/hatch-generation-task').HatchGenerationPlan;
   hatchTaskId?: string;
+  hatchSlotId?: string;
+  hatchRetryKind?: 'retry-slot' | 'resume-submission' | 'rerun-qa' | 'repackage';
   revision?: string;
   entrypoint?: string;
   skillArgs?: string[];
   resources?: string[];
+  skillInputs?: string[];
   skillRuntime?: string;
   timeoutSecs?: number;
   inbox?: AssistantInboxFacts;
@@ -149,6 +153,7 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   'skills_set_external_discovery': '调整外部 Skill 源',
   'pet_hatch_start': '开始生成桌宠', 'pet_hatch_status': '查看生成任务',
   'pet_hatch_cancel': '取消生成任务', 'pet_hatch_prepare_install': '投递生成包',
+  'pet_hatch_retry': '继续制作任务',
   'authoring_check': '检查制作就绪', 'authoring_attach_image': '交接图片附件',
   'skill_run': '执行 Skill 脚本',
   'suite_package_status': '查询安装任务',
@@ -211,6 +216,10 @@ const OPERATION_FAILURE_MESSAGES: Record<string, string> = {
   'skill-unavailable': '无法读取该 Skill。',
   'skills-unavailable': 'Skill 列表暂时不可用。',
   'skill-changed': 'Skill 内容已变化，请重新查看列表后读取。',
+  'snapshot-changed': '脚本工作副本已变化，请重新发起运行并确认。',
+  'managed-python-missing': '应用受管 Python 缺失，无法运行脚本。',
+  'managed-python-invalid': '应用受管 Python 已损坏，无法运行脚本。',
+  'managed-python-version-mismatch': '应用受管 Python 版本不兼容，无法运行脚本。',
   'skill-invalid-content': 'Skill 内容格式无效。',
   'invalid-reference-path': '参考资料路径无效。',
   'reference-not-found': '未找到该参考资料。',

@@ -13,8 +13,15 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..');
-const outDir = path.resolve(repoRoot, 'dist-authoring');
-const resourceDir = path.resolve(repoRoot, 'src-tauri/resources/authoring/components');
+// Tests/build consumers can supply an isolated output root without mutating
+// the live app's resources while another build reads them.
+const outputRootIndex = process.argv.indexOf('--output-root');
+if (process.argv.length > 2 && (outputRootIndex !== 2 || process.argv.length !== 4 || !process.argv[3])) {
+  throw new Error('Usage: build-authoring-components.mjs [--output-root <directory>]');
+}
+const outputRoot = outputRootIndex === -1 ? repoRoot : path.resolve(process.argv[3]);
+const outDir = path.resolve(outputRoot, 'dist-authoring');
+const resourceDir = path.resolve(outputRoot, 'src-tauri/resources/authoring/components');
 const vendorLockPath = path.join(repoRoot, 'ops/authoring/zpet-tool-v2.lock.json');
 
 const pkg = JSON.parse(await readFile(path.join(repoRoot, 'package.json'), 'utf8'));

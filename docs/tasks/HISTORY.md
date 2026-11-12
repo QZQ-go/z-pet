@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0158](./done/ZP-2026-0158-skill-execution-and-pet-authoring.md) | Skill 脚本执行与桌宠自助创作闭环 | 2026-11-10 |
 | [ZP-2026-0130](./done/ZP-2026-0130-companion-memory-markdown-context.md) | 桌宠长期记忆与 Markdown 管理闭环 | 2026-11-08 |
 | [ZP-2026-0167](./done/ZP-2026-0167-free-activity-semantic-decoupling.md) | 自由活动动作组中性化与角色语义解耦 | 2026-11-08 |
 | [ZP-2026-0119](./done/ZP-2026-0119-gallery-batch-operations.md) | 图片库资产管理重设计与批量操作 | 2026-11-04 |
@@ -185,6 +186,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0168](./invalid/ZP-2026-0168-promo-video.md) | Z-Pet 宣传片旧企划与未达标成片 | 2026-11-10 |
 | [ZP-2026-0012](./invalid/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策 | 2026-11-04 |
 | [ZP-2026-0036](./invalid/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-11-03 |
 | [ZP-2026-0150](./invalid/ZP-2026-0150-suite-card-idle-motion-preview.md) | 桌宠套组卡片静息动画预览 | 2026-11-03 |

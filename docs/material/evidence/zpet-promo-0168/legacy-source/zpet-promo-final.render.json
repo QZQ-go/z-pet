@@ -1,0 +1,18 @@
+{
+ "comp": "comp-v3.html",
+ "fps": 60,
+ "scale": 2,
+ "size": [
+  3840,
+  2160
+ ],
+ "shutter": 180.0,
+ "samples": 8,
+ "workers": 6,
+ "frames": 900,
+ "still_frames": 447,
+ "cut_frames": 67,
+ "captures": 4518,
+ "seconds": 135.1,
+ "final": true
+}

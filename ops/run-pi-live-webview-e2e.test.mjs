@@ -74,6 +74,14 @@ describe("Pi live WebView acceptance runner", () => {
 			expect(() => validatePiLiveAcceptanceTarget({ memory: true, baseURL: invalid })).toThrow('explicitly supported endpoint');
 		}
 	});
+	it('accepts explicit authoring HTTPS and verifies one chat without title or probe', () => {
+        expect(validatePiLiveAcceptanceTarget({ authoring: true, baseURL: 'https://api.deepseek.com' })).toEqual({ servicePresetId: 'custom-openai-compatible', apiFormat: 'openai-chat-completions' });
+        expect(() => validatePiLiveAcceptanceTarget({ authoring: true, baseURL: 'http://api.deepseek.com' })).toThrow();
+        const diagnostics = { connectionTests: [], contentCaptureEnabled: false, requests: [{ requestId: 'image-turn', messageId: 'image-message', providerId: 'openai-compatible', modelId: 'deepseek-flash', backends: ['pi'], stages: CHAT_STAGES, outcome: 'completed', terminalCount: 1 }] };
+        expect(createPiLiveDiagnosticChecks(diagnostics, { probe: 0, chat: 1, title: 0, model: 'deepseek-flash' }).every((check) => check.ok)).toBe(true);
+        diagnostics.requests.push({ ...diagnostics.requests[0], requestId: 'unexpected-title', messageId: 'title-task' });
+        expect(createPiLiveDiagnosticChecks(diagnostics, { probe: 0, chat: 1, title: 0, model: 'deepseek-flash' }).some((check) => !check.ok)).toBe(true);
+    });
 	it("writes the isolated credential file in the host credential format", () => {
 		const parsed = JSON.parse(createIsolatedCredentialsFile("ai-connection:pi-live-acceptance", KEY));
 		expect(parsed).toEqual({ version: 1, providers: { "ai-connection:pi-live-acceptance": { type: "apiKey", value: KEY } } });

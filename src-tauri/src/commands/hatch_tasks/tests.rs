@@ -57,6 +57,30 @@ fn authoring_hatch_component_fact_resolves_verified_locations() {
 }
 
 #[test]
+fn cancelled_submitted_job_projects_slot_only_resume_action() {
+    let provider_job_id = "private-provider-job-id";
+    let snapshot = snapshot::build_task_snapshot_with_status_override(
+        &json!({"taskId":"hatch-abc123","petName":"已提交任务","generationPlan":{"provider":{"id":"grsai"}}}),
+        &[
+            json!({"slot_id":"rest:main","status":"running","submission_state":"submitted","provider_job_id":provider_job_id}),
+        ],
+        None,
+        None,
+        false,
+        false,
+        None,
+        snapshot::CleanupSnapshotState::NotStarted,
+        Some(("cancelled", "cleanup")),
+        None,
+    );
+    assert_eq!(
+        snapshot["retryActions"],
+        json!([{"id":"resume-submission:rest:main","kind":"resume-submission","slotId":"rest:main"}])
+    );
+    assert!(!snapshot.to_string().contains(provider_job_id));
+}
+
+#[test]
 fn ipc_hatch_paths_are_bound_to_one_managed_task() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("hatch-tasks");
@@ -1595,7 +1619,7 @@ mod cleanup_package {
     }
 
     #[test]
-    fn hatch_task_retry_repackage_only_clears_package_preview() {
+    fn hatch_task_retry_repackage_preserves_history_without_returning_stale_package() {
         let root = create_test_root();
         let run_dir = root.join("run");
         let package_output = root.join("pet.zpet");
@@ -1626,12 +1650,19 @@ mod cleanup_package {
         )
         .expect("retry should return snapshot");
 
-        assert_eq!(snapshot["status"], "needs-review");
-        assert_eq!(snapshot["artifact"]["available"], true);
+        assert_eq!(snapshot["status"], "running");
+        assert_eq!(snapshot["phase"], "package");
+        assert_eq!(snapshot["artifact"]["available"], false);
         assert_eq!(snapshot["artifact"]["hasPreview"], false);
         assert!(run_dir.join("qa/run-summary.json").exists());
         assert!(!run_dir.join(PACKAGE_PREVIEW_RUN_PATH).exists());
-        assert!(package_output.exists());
+        assert!(!package_output.exists());
+        let histories: Vec<_> = fs::read_dir(run_dir.join("history")).unwrap().collect();
+        assert_eq!(histories.len(), 1);
+        assert_eq!(
+            fs::read(histories[0].as_ref().unwrap().path().join("package.zpet")).unwrap(),
+            b"package"
+        );
 
         let _ = fs::remove_dir_all(root);
     }

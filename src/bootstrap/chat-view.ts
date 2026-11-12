@@ -254,7 +254,14 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 		const { mountPiImagesChatE2eObserver } = await import("./e2e-pi-images-chat");
 		await mountPiImagesChatE2eObserver(root, mounted.controller);
 	}
-	if (chatUrl.searchParams.get("liveMemory") === "1" && ["pi-live-run", "pi-live-reopen"].includes(chatUrl.searchParams.get("action") ?? "")) {
+	if (["pi-responses-images-authoring-run", "pi-responses-images-authoring-reopen", "pi-responses-images-authoring-new-pet", "pi-responses-images-authoring-generated"].includes(chatUrl.searchParams.get("action") ?? "") && chatUrl.searchParams.has("fixture")) {
+		const { mountAuthoringChatE2eObserver } = await import("./e2e-authoring-chat");
+		await mountAuthoringChatE2eObserver(root, mounted.controller);
+	}
+	if (chatUrl.searchParams.get("liveAuthoring") === "1" && ["pi-live-run", "pi-live-reopen"].includes(chatUrl.searchParams.get("action") ?? "")) {
+		const { mountAuthoringLiveChatE2eObserver } = await import("./e2e-authoring-live-chat");
+		await mountAuthoringLiveChatE2eObserver(root, mounted.controller);
+	} else if (chatUrl.searchParams.get("liveMemory") === "1" && ["pi-live-run", "pi-live-reopen"].includes(chatUrl.searchParams.get("action") ?? "")) {
     const { mountCompanionMemoryChatE2eObserver } = await import("./e2e-companion-memory-chat");
     await mountCompanionMemoryChatE2eObserver(root, mounted.controller);
   } else if (chatUrl.searchParams.get("action") === "pi-live-run" && chatUrl.searchParams.has("liveModel")) {

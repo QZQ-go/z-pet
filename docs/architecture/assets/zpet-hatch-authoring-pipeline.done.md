@@ -2,9 +2,9 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-05（ZP-2026-0167：v3 action plan Hatch 输入与中性默认）
+> 最后更新：2026-11-10（ZP-2026-0158：Grsai 凭据绑定、Windows 路径与受管构包验收）
 > 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值；Hatch 输入与包契约变化
-> Verified: 2026-11-01
+> Verified: 2026-11-10
 > Code-Anchor: `src/hatch/hatch-generation-task.ts#parseHatchGenerationTaskSnapshot`
 > Code-Anchor: `src-tauri/src/commands/hatch_tasks.rs#hatch_task_get_status`
 > Code-Anchor: `src-tauri/src/commands/hatch_tasks/reference.rs#read_hatch_create_request`
@@ -34,7 +34,7 @@ prepare run
   -> 主应用通过既有 .zpet 导入链路消费
 ```
 
-它不属于主应用 runtime。当前 App 内生成入口由 Tauri native command 拥有任务目录、后台线程和 CLI 子进程 executor；主应用 renderer 只消费低敏 task snapshot、package review bytes 和已经生成并打包好的 `.zpet` portable suite package。
+它不属于主应用 runtime。当前 App 内生成入口由 Tauri native command 拥有任务目录和后台执行器：带 `generationPlan` 的任务走原生 Grsai，旧任务保留 CLI 子进程语义；主应用 renderer 只消费低敏 task snapshot、package review bytes 和已经生成并打包好的 `.zpet` portable suite package。
 
 ## 当前代码位置
 
@@ -52,7 +52,9 @@ prepare run
 - `ops/zpet-canonical-validate-core.mjs` + `ops/zpet-canonical-validate.mjs`：把 canonical parser（`parsePetSuitePackageArchive` / `createPetSuitePackageBundleFromEntries`）与 `diagnosePetSuitePackageManifest` 包装为版本化 JSON 结果（`contracts/zpet-canonical-validation.v1.json`：`ok` 为唯一判定，`issue` 为被拒原因分类，附低敏投影）。
 - `npm run build:authoring`：esbuild 产出自包含 `dist-authoring/zpet-canonical-validate.mjs`，校验并镜像上述四个 Python 源文件，生成含 canonical adapter 与 `zpet-v2-assembler` 的 SHA-256 组件清单，再同步至 `src-tauri/resources/authoring/components/`。`npm run build` 会执行此步骤，Tauri 将资源根映射为 `authoring/`；运行时无需 checkout、esbuild 或 npm install。native readiness 会核对组件版本和每个锁定文件，`skill_run` 只在 Python、Node 与作者组件均就绪时注入这些绝对资源路径。
 
-内置制作 Skill 的 `scripts/assemble.py` 是受管 Python 适配层：只接受本次脚本快照 `inputs/` 中的 PNG/WebP，限制配置与图片预算，固定写入 `package.zpet`，强制调用随包 canonical Node validator 并只在其 `passed` 后报告成功。成功后由 Agent 通过 `suite_package_select` 把该包交回既有 inbox / install job；适配层输出和报告不包含宿主绝对路径。详见 [ZP-2026-0158](../../tasks/doing/ZP-2026-0158-skill-execution-and-pet-authoring.md)。
+内置制作 Skill 的 `scripts/assemble.py` 是受管 Python 适配层：只接受本次脚本快照 `inputs/` 中的 PNG/WebP，限制配置与图片预算，固定写入 `package.zpet`，强制调用随包 canonical Node validator 并只在其 `passed` 后报告成功。成功后由 Agent 通过 `suite_package_select` 把该包交回既有 inbox / install job；适配层输出和报告不包含宿主绝对路径。详见 [ZP-2026-0158](../../tasks/done/ZP-2026-0158-skill-execution-and-pet-authoring.md)。
+
+Windows 的包读取、inbox 投递和安装提交在授权前统一正规化路径分隔符，以兼容 canonical `\\?\` workspace 与 renderer 的 `/` 拼接；之后仍执行原有 scope、遍历/链接拒绝与载荷哈希检查。原生 Grsai 构包清空子进程环境时仅补回 Windows `SystemRoot`，供随包 Node 的系统随机数初始化使用；不依赖系统 Node/Python 或继承用户 provider 环境。
 
 主仓库中的对应消费边界仍然是：
 
@@ -112,6 +114,24 @@ Run folder 不保存 API key、token、账号密码、作者本机绝对路径�
 
 Generate 阶段只把低敏状态写回 `jobs.json`：job status、attempts、provider job / asset opaque id、raw 输出相对路径和最小 repair 建议。它不把账号密码、API token、prompt 原文、provider raw payload、参考图本机原路径或 run folder 绝对路径写入 jobs manifest。CLI 凭据来自命令参数或 `ZPET_API_EMAIL` / `ZPET_API_PASSWORD` 环境变量；HTTP provider 需要显式 `--allow-insecure-http` opt-in。
 
+## Native generation plan (ZP-2026-0158)
+
+`generationPlan` is an optional native create input with `format: z-pet-generation-plan`, version 1. Existing runs without it retain the legacy CLI semantics; the host does not synthesize a new plan for an old run. Plan v1 pins a public provider ID, HTTPS endpoint, native credential reference, model, package version, explicit quality / pixel dimensions / transparent background / PNG format, the exact prompt for every action-plan material, ordered role-tagged references, and total/per-output request caps. The first route supports Grsai `gpt-image-2.5-sunburst`; other models fail explicitly rather than silently changing parameters. The API contract was rechecked on 2026-11-09 against the [official generate specification](https://qmy27nhsd9.apifox.cn/452409160e0.md) and [result query specification](https://qmy27nhsd9.apifox.cn/452409577e0.md).
+
+The plan's `credentialRef` must resolve to exactly one saved AI connection whose ID matches the reference and whose provider is OpenAI-compatible with an HTTPS base URL on `grsai.dakka.com.cn` or `grsaiapi.com`. Native code checks this binding before displaying the confirmation card, again when consuming approval, and immediately before loading the referenced local secret for generation. Missing, duplicate, changed, or cross-provider configurations fail closed. This proves connection routing only; it does not prove the secret is valid or that the service will accept it.
+
+For a chat generation-plan start, native code pins reference descriptors and SHA-256 before displaying the confirmation card. The one-use `assistant_hatch_start_execute` command accepts only the current suite/task/request identity; it rechecks connection binding, source identity and hash, stages verified bytes, checks the resulting run hashes, then starts the managed pipeline. Changes to the saved connection or reference, or link replacement, reject approval; cancel, decline and restart discard pending references. The command is restricted to `pet-chat` by the shared IPC policy and native ownership checks. Legacy starts retain their existing contract.
+
+Native staging copies at most four bounded PNG/JPEG/WebP references into the managed run and persists their order, role, hash and size. Original source paths and secret credential values are not in the run plan or public status snapshot. The host fingerprints the plan and rechecks plan/material prompt/reference bytes at status and execution boundaries. These hashes detect drift; they are not an OS sandbox or publisher signature. The API receives the ordered image array and the exact reviewed output prompt; it has no independent role parameter, so reference roles must also be expressed in that prompt.
+
+Plan-aware runs use `hatch_tasks/grsai.rs` rather than the legacy PATH CLI. Native code reads the referenced credential, persists submission intent and attempt count before the single generation POST, and persists the opaque provider job ID before polling. A restart polls that ID; uncertain submissions without an ID are never automatically resubmitted. Cancellation stops local waiting and does not promise to cancel already consumed provider quota. Poll/download failures retain the job ID for recovery. After cancellation, a separate confirmed `resume-submission` action validates the submitted ID inside native storage and durably pins `resumeOnly` plus the target slot before clearing cancellation. It can only query/download that existing job, even at an exhausted generation budget; a missing or uncertain ID is rejected without clearing cancellation. Provider IDs remain private. No provider raw errors, signed download URLs or secret values enter public status.
+
+The transparent-PNG route validates the decoded alpha, normalizes near-transparent pixels and exports at most 2K WebP runtime assets while preserving the original raw image and recording actual decoded dimensions. Opaque or fully transparent output requires review; this route does not silently run a background-removal model. Each completed material is persisted before processing the next one. After interruption between image write and manifest update, only identical existing bytes may be reused. Native QA and the pinned managed Python/Node canonical assembler close packaging without a checkout, external Hatch CLI or model stack.
+
+Target retry archives only that target's raw/transparent/final files under private `history/`; unrelated completed materials stay active. Old packages are archived and not returned as the repaired result, and stale cancel/pipeline markers are cleared before continuation. Plan-aware attempts retain their spent budget, and retry cannot enlarge it. A durable private pipeline request pins the target slot and retry starting stage; the native generator only visits that slot, including after restart. A legacy CLI with no slot-selection contract refuses scoped generation locally. Stage-only retries remain bounded: `rerun-qa` executes only QA and packaging, and `repackage` executes only packaging; missing images fail locally without falling back to generation, including after restart. Reprocessing or repackaging completed materials does not submit generation requests; starting a completed, reviewable package returns its existing snapshot. Public task snapshots continue to expose only low-sensitive progress, failure and package availability; full plans remain private native authoring data.
+
+For candidate review, `pet_hatch_status.task.availableImages` returns only declared slot IDs, raw/final stage, SHA-256, bytes and media type (at most 16 images / 64 MiB checked per poll, with an explicit truncation flag). `authoring_attach_image({hatchTaskId, slotId})` resolves only an existing decoded native output, prefers final, and atomically copies it into the current author workspace with a content-addressed name. It never starts generation. This artifact can be read by the existing image tools and passed to `skill_run`; previous candidate copies survive targeted repair. Private task paths, provider URLs and arbitrary jobs paths are not accepted.
+
 ## Background Removal
 
 `zpet-hatch bgremove --run-dir /path/to/run --resume` 读取 `jobs.json` 的 raw / transparent / final 相对路径，默认使用 `isnet-anime` 模型把 raw 图导出为 2K WebP transparent / final assets。
@@ -122,7 +142,7 @@ Bgremove 阶段会写回低敏 job 状态：`bgremove_attempts`、`transparent_e
 
 ## Generation Profile and Action Plan
 
-Tauri Hatch accepts one reference image and an optional bounded `z-pet-action-plan` version 1 object. Without a plan, the native host writes the built-in `neutral-minimal` plan containing one idle group. An explicit `actionPlan` uses run profile id `role-action-plan`; the legacy 18-slot human preset remains available only through the external CLI's explicit `--profile xiaoz-human` selection.
+The legacy Tauri Hatch route accepts one reference image and an optional bounded `z-pet-action-plan` version 1 object; native `generationPlan` references follow the ordered contract above. Without an action plan, the native host writes the built-in `neutral-minimal` plan containing one idle group. An explicit `actionPlan` uses run profile id `role-action-plan`; the legacy 18-slot human preset remains available only through the external CLI's explicit `--profile xiaoz-human` selection.
 
 The shared host DTO is bounded to a 48 KiB JSON object, 1-64 groups, 0-32 explicit routes, and at most 128 materials total (1-16 per group). It requires exactly one idle group with at least one required material. Group and material IDs are stable opaque identifiers. Each material supplies its own prompt, optional prompt title, and required flag. The plan carries group display name/description, behavior family, compatible visual slot, motion template, duration and return target. Unknown fields, duplicate identifiers, invalid family/slot pairs, unresolved route targets, and interaction profile references outside the plan are rejected before a run folder is created. TS, Pi worker, Rust host and the external Python tool use the same versioned structure; host input limits apply before the wider CLI parser.
 
@@ -284,7 +304,7 @@ Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch 
 
 ## 与 App 内入口的关系
 
-当前产品路径是聊天助理显式调用 bundled `zpet-character-production` Skill，通过 typed app tools 启动 native + CLI authoring pipeline，再经 Inbox 把成品提交给 app-owned 在线安装 job；合法包校验通过后自动加入套组库，不经过安装确认。控制台桌宠套组面板只提供 `.zpet` / `.zip` 桌宠包导入，Agent / CLI 仍可通过 Inbox 或底层安装服务交付合法包目录。App 内 Lab 是冻结的历史 fallback，不是当前生成产品入口；其完成包同样提交统一 job。
+当前产品路径是聊天助理显式调用 bundled `zpet-character-production` Skill，通过 typed app tools 与受管 Python 组装已有图片，或启动原生生成计划，再经 Inbox 把成品提交给 app-owned 在线安装 job；合法包校验通过后自动加入套组库，不经过安装确认。控制台桌宠套组面板只提供 `.zpet` / `.zip` 桌宠包导入，Agent / CLI 仍可通过 Inbox 或底层安装服务交付合法包目录。App 内 Lab 是冻结的历史 fallback，不是当前生成产品入口；其完成包同样提交统一 job。
 
 控制台安装入口通过既有 `PetSuitePackageImporter` / `.zpet` 导入链路消费 `zpet-hatch package` 产物。助理生成入口通过 native task facade 执行生成；两者的 renderer 都不读取 hatch run folder，也不直接调用 z-pet-tool 工具链。
 
@@ -301,7 +321,7 @@ select or deliver package
 
 历史 Lab 的“生成桌宠”表面曾可通过 `HatchGenerationTaskRunner` 创建 queued task、展示 task snapshot 摘要，并通过 opaque `taskId` 刷新、启动后台生成流程、cancel、retry 或 cleanup。该 UI 代码当前冻结保留为开发 fallback / 历史验证入口，不再作为产品入口继续开发；右键菜单、聊天态菜单和控制台侧边栏都不暴露 Lab。
 
-即使保留 fallback，Lab 也不直接理解 prompt 细节、背景移除算法、QA 规则、provider 私有协议或 run folder 结构；它只调用稳定 task runner interface，并只展示低敏 task snapshot / package summary。后续默认路线不再扩展 App 内 Lab，而是通过外部 Agent skill 调用独立仓库 z-pet-tool 的 `zpet-hatch` 生成 `.zpet`，再由控制台套组导入链路安装。路线取舍见 `docs/development/deferred/2026-06-10-hatch-skill-and-mcp-route.md`。
+即使保留 fallback，Lab 也不直接理解 prompt 细节、背景移除算法、QA 规则、provider 私有协议或 run folder 结构；它只调用稳定 task runner interface，并只展示低敏 task snapshot / package summary。App 内 Lab 继续冻结；当前聊天 Skill 路线见上方 native generation plan 与受管构包说明。外部 Agent 仍可调用独立工具链生成 `.zpet`。历史路线取舍见 `docs/development/deferred/2026-06-10-hatch-skill-and-mcp-route.md`。
 
 ## 制作知识与分发
 
@@ -311,6 +331,7 @@ select or deliver package
 - `npm run skills:check`：只读检查同源内容、引用、大小与来源回执；`docs:check` 同样执行。
 - 显式追加 `--personal-dir <skill目录>` 或 `--tool-dir <工具仓库>` 可同步/检查外部分发；个人 `references/personal-environment.md`、UI 元数据和未管理文件保留，私人位置不写入公共来源。
 - `production-sync.json` 保存版本、源相对路径和内容 hash。派生文件不手改；改源后重新同步。JSON route 是元数据主源，`route.md` 是供应用有界 reader 使用的生成视图。首次接入已有目录前先审阅并保存原文件，再明确采用公共版本；有回执后，新增管理路径若与未管理同名文件内容冲突会拒绝整批写入，未知文件不会被静默接管。
+- 同步范围包含官方 `scripts/`（`.mjs/.js/.py`）与可选 `assets/`：资源限 UTF-8 JSON/text/Markdown 和 PNG/WebP/JPEG，图片每文件最多 8 MiB，其他文件沿用 256 KiB 预算，资产总计最多 64 MiB。图片先核对格式头，文本资产检查私人绝对路径与 JSON 合法性；源及目标链接拒绝。app/personal 分发逐文件记录 hash、检查 drift 与未知同名冲突，外部 tool 目标仍只接收画风资料，不复制脚本、资产或私人环境。
 
 本地 Agent 读本地工具适配；应用 Agent 用 typed tools 和 `skills_read_reference`。单参考、多参考、可选模型、v1/v2 构包校验与 persona/lore 输入能力分别说明，不能以共用正文推导宿主能力相同。`--style` 记录不等于 prompt 母版已执行，现有 App Hatch 也不承诺执行每条归档画风。
 
@@ -329,7 +350,7 @@ select or deliver package
 
 ## 执行形态决策
 
-当前 App 内 Lab 产品入口已冻结。短期选择继续把 `zpet-hatch` CLI executor 作为外部 Agent skill / toolchain 的事实来源，而不是继续扩展 App 内任务 UI、长期驻留 sidecar 服务或 MCP 平台。
+当前 App 内 Lab 产品入口已冻结。独立 `zpet-hatch` CLI 仍是外部 Agent 工具链入口；App 对已有图使用随包作者组件，对新的 `generationPlan` 使用原生执行器。旧 run 保留原有 CLI 执行语义，不静默改写。当前不扩展 App 内 Lab 任务 UI、长期驻留 sidecar 服务或 MCP 平台。
 
 2026-09-27 起（ZP-2026-0081 Phase 4），"外部 Agent skill"工作流最初以内置 `hatch-pet` 落地；2026-10-31 按维护者要求合并为统一的 `zpet-character-production` Skill，随应用发布在 `src-tauri/resources/skills/zpet-character-production/SKILL.md`，不再保留旧独立入口。正文由公共制作核心生成，应用适配描述生成、QA、打包与安装工具工作流，默认 explicit 调用且不受外部全局 Skill 源开关影响。Skill 在生成前要求审阅角色化的点击、空闲与 AI 情绪含义，避免把性别、身体区域或“可爱”直接推导为摸头 / 害羞。对于已有 IP、角色或背景故事的桌宠，`zpet-character-production` 按需读取 `references/character-context.md`，把来源事实、适配决策、persona、lore 和 interaction profile 分开，产出可审阅的 context packet；当前 `pet_hatch_start` 只结构化接收 interaction profile，不能把任意 persona / lore 文本伪装成已写入包。项目操作与历史问题由另一个 bundled `zpet-guide` 入口按需读取其 `references/` 文档。桌宠助理经 typed app tools 消费现有 Tauri task facade，不让 Skill 直接读取应用私有状态：
 

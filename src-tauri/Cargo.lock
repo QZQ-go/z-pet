@@ -5868,6 +5868,7 @@ name = "z-pet"
 version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
+ "block2",
  "chrono",
  "core-graphics",
  "image",
@@ -5876,6 +5877,7 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "objc2-web-kit",
  "regex",
  "reqwest 0.12.28",
  "ring",

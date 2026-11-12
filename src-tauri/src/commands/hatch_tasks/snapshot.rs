@@ -33,7 +33,27 @@ pub(super) fn build_task_snapshot_with_status_override(
     } else {
         None
     };
-    let retry_actions = build_task_retry_actions(failure.as_ref());
+    let mut retry_actions = build_task_retry_actions(failure.as_ref());
+    if matches!(status, "failed" | "cancelled")
+        && request["generationPlan"]["provider"]["id"] == "grsai"
+    {
+        retry_actions.extend(jobs.iter().filter_map(|job| {
+            let slot_id = job["slot_id"].as_str()?;
+            (job["submission_state"] == "submitted"
+                && job["status"] != "completed"
+                && job["provider_job_id"]
+                    .as_str()
+                    .is_some_and(|id| !id.is_empty() && id.len() <= 256 && !id.chars().any(char::is_control))
+                && super::task_root::is_safe_hatch_slot_id(slot_id))
+            .then(|| {
+                json!({
+                    "id": format!("resume-submission:{slot_id}"),
+                    "kind": "resume-submission",
+                    "slotId": slot_id,
+                })
+            })
+        }));
+    }
     let mut snapshot = Map::new();
     snapshot.insert("format".to_string(), json!(TASK_SNAPSHOT_FORMAT));
     snapshot.insert("version".to_string(), json!(TASK_SNAPSHOT_VERSION));

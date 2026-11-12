@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  width: 1920px; height: 1080px; overflow: hidden;
+  background: #f5f6f7;
+  font-family: "SF Pro Text", -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif;
+}
+
+/* ── 左侧：控制台面板 2.5D 视角 ── */
+.console-stage {
+  position: absolute;
+  left: 80px; top: 80px;
+  width: 1120px; height: 920px;
+  perspective: 1800px;
+}
+
+.console-panel {
+  width: 100%; height: 100%;
+  background: #fff;
+  border-radius: 18px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 24px 60px rgba(0,0,0,0.13);
+  overflow: hidden;
+  transform: rotateY(-8deg) rotateX(3deg);
+  transform-origin: left center;
+  display: flex;
+}
+
+/* 侧边栏 */
+.sidebar {
+  width: 220px;
+  background: #fafbfb;
+  border-right: 1px solid rgba(35,38,42,0.09);
+  padding: 20px 0;
+  flex-shrink: 0;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.sidebar-logo {
+  padding: 0 20px 20px;
+  border-bottom: 1px solid rgba(35,38,42,0.09);
+  margin-bottom: 10px;
+}
+.sidebar-logo .brand { font-size: 15px; font-weight: 600; color: #24262a; }
+.sidebar-logo .sub { font-size: 11px; color: rgba(36,38,42,0.46); margin-top: 2px; }
+.sidebar-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 20px; border-radius: 8px; margin: 0 8px;
+  font-size: 13px; color: rgba(36,38,42,0.66);
+}
+.sidebar-item.active {
+  background: color-mix(in srgb, #177d73 10%, #fff);
+  color: #126f66; font-weight: 500;
+}
+.sidebar-icon { font-size: 14px; opacity: 0.7; }
+.sidebar-section {
+  font-size: 10px; font-weight: 600; letter-spacing: 0.08em;
+  color: rgba(36,38,42,0.36); padding: 14px 20px 4px; text-transform: uppercase;
+}
+
+/* 主内容区 — 聊天界面 */
+.main-content {
+  flex: 1; display: flex; flex-direction: column;
+  background: #f5f6f7;
+}
+.titlebar {
+  height: 52px; background: rgba(245,246,247,0.92);
+  border-bottom: 1px solid rgba(35,38,42,0.09);
+  display: flex; align-items: center; padding: 0 24px; gap: 12px;
+  font-size: 14px; font-weight: 500; color: #24262a;
+}
+.chat-area {
+  flex: 1; padding: 24px; display: flex; flex-direction: column; gap: 16px;
+  overflow: hidden;
+}
+
+/* 聊天气泡 */
+.msg { display: flex; gap: 10px; align-items: flex-end; }
+.msg.user { flex-direction: row-reverse; }
+
+.bubble {
+  max-width: 520px; padding: 12px 16px;
+  border-radius: 18px; font-size: 14px; line-height: 1.6;
+}
+.bubble.pet {
+  background: #fff;
+  color: #24262a;
+  border-radius: 4px 18px 18px 18px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+}
+.bubble.user-msg {
+  background: #177d73; color: #fff;
+  border-radius: 18px 4px 18px 18px;
+}
+.avatar {
+  width: 32px; height: 32px; border-radius: 50%; overflow: hidden;
+  background: #eceef0; flex-shrink: 0;
+}
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+/* 输入框 */
+.input-row {
+  padding: 16px 24px;
+  border-top: 1px solid rgba(35,38,42,0.09);
+  background: #fff;
+}
+.input-box {
+  background: #f5f6f7;
+  border: 1px solid rgba(35,38,42,0.09);
+  border-radius: 999px;
+  padding: 10px 20px;
+  font-size: 14px; color: rgba(36,38,42,0.46);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.send-btn {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: #177d73; display: flex; align-items: center; justify-content: center;
+  color: white; font-size: 12px;
+}
+
+/* 打字光标（激活态） */
+.cursor {
+  display: inline-block; width: 2px; height: 1em;
+  background: #177d73; vertical-align: middle; margin-left: 1px;
+  opacity: 0.9;
+}
+
+/* ── 右侧：浮动的桌宠 ── */
+.pet-float {
+  position: absolute;
+  right: 40px; bottom: 60px;
+  width: 420px; height: 560px;
+  display: flex; flex-direction: column; align-items: center;
+}
+.pet-shadow {
+  width: 200px; height: 24px;
+  background: radial-gradient(ellipse, rgba(0,0,0,0.12) 0%, transparent 70%);
+  margin-top: auto;
+  position: absolute; bottom: -8px;
+}
+.pet-img { width: 420px; height: 540px; object-fit: contain; object-position: bottom; }
+
+/* 气泡提示 */
+.pet-speech {
+  position: absolute; top: 20px; right: 10px;
+  background: #fff;
+  border: 1px solid rgba(35,38,42,0.09);
+  border-radius: 18px 18px 4px 18px;
+  padding: 12px 18px;
+  font-size: 15px; color: #24262a; line-height: 1.5;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+  max-width: 280px;
+}
+.pet-speech::after {
+  content: '';
+  position: absolute; bottom: -1px; right: 24px;
+  width: 12px; height: 12px;
+  background: #fff; border-right: 1px solid rgba(35,38,42,0.09); border-bottom: 1px solid rgba(35,38,42,0.09);
+  transform: rotate(45deg); transform-origin: bottom right;
+}
+
+/* 字幕条 */
+.caption-bar {
+  position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%);
+  background: rgba(29,29,31,0.78); backdrop-filter: blur(12px);
+  border-radius: 10px; padding: 10px 24px;
+  font-size: 20px; color: #fff; white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+.caption-bar span { color: #69c9b8; }
+
+.frame-label {
+  position: absolute; bottom: 14px; right: 24px;
+  font-size: 11px; font-family: "SFMono-Regular", Menlo, monospace;
+  color: rgba(36,38,42,0.28); letter-spacing: 0.06em;
+}
+</style>
+</head>
+<body>
+
+<!-- 控制台面板 -->
+<div class="console-stage">
+  <div class="console-panel">
+    <!-- 侧边栏 -->
+    <div class="sidebar">
+      <div class="sidebar-logo">
+        <div class="brand">z-pet</div>
+        <div class="sub">控制台</div>
+      </div>
+      <div class="sidebar-item active"><span class="sidebar-icon">💬</span>AI 对话</div>
+      <div class="sidebar-item"><span class="sidebar-icon">🐾</span>桌宠属性</div>
+      <div class="sidebar-item"><span class="sidebar-icon">📦</span>桌宠套组</div>
+      <div class="sidebar-item"><span class="sidebar-icon">⚙️</span>AI 设置</div>
+      <div class="sidebar-section">动作创作</div>
+      <div class="sidebar-item"><span class="sidebar-icon">🎬</span>动作模板</div>
+      <div class="sidebar-item"><span class="sidebar-icon">🔗</span>交互蓝图</div>
+    </div>
+    <!-- 聊天区 -->
+    <div class="main-content">
+      <div class="titlebar">
+        <div style="width:28px;height:28px;border-radius:50%;background:#eceef0;overflow:hidden;flex-shrink:0;">
+          <img src="../../../../src/assets/pet-xiaoz-avatar.webp" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display='none'">
+        </div>
+        猫娘小Z
+        <span style="font-size:12px;color:#177d73;font-weight:400;margin-left:4px;">● 在线</span>
+      </div>
+      <div class="chat-area">
+        <div class="msg user">
+          <div class="bubble user-msg">你好！今天天气怎么样？</div>
+          <div class="avatar"></div>
+        </div>
+        <div class="msg">
+          <div class="avatar">
+            <img src="../../../../src/assets/pet-xiaoz-avatar.webp" onerror="this.style.display='none'">
+          </div>
+          <div class="bubble pet">喵～主人！今天晴转多云，气温 18–24℃，要带把伞出门哦～</div>
+        </div>
+        <div class="msg user">
+          <div class="bubble user-msg">帮我写一首关于秋天的小诗</div>
+          <div class="avatar"></div>
+        </div>
+        <div class="msg">
+          <div class="avatar">
+            <img src="../../../../src/assets/pet-xiaoz-avatar.webp" onerror="this.style.display='none'">
+          </div>
+          <div class="bubble pet">
+            好啊！主人稍等嗯～<br><br>
+            <em style="color:#177d73;font-style:normal;">
+            落叶铺满石板路，<br>
+            风来轻轻翻了页。<br>
+            秋是一本写完的书，<br>
+            等主人来翻第二遍。
+            </em>
+            <span class="cursor"></span>
+          </div>
+        </div>
+      </div>
+      <div class="input-row">
+        <div class="input-box">
+          <span>和小Z聊点什么…</span>
+          <div class="send-btn">↑</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 浮动桌宠 -->
+<div class="pet-float">
+  <div class="pet-speech">要带伞哦主人～<br>喵喵也想一起去！</div>
+  <img class="pet-img"
+    src="../../../../src/assets/pet-xiaoz-expression-happy.webp"
+    onerror="this.style.background:'#eee';this.style.borderRadius='20px'">
+  <div class="pet-shadow"></div>
+</div>
+
+<!-- 字幕 -->
+<div class="caption-bar">她了解<span>自己的每一段故事</span>，并记得与你的对话</div>
+
+<div class="frame-label">SF 2 · glass-pill-dictation-typing + PageCam · 片段 3 AI对话</div>
+</body>
+</html>

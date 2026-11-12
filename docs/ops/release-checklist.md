@@ -84,7 +84,7 @@ CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文
 - 维护者人工选择待发布的版本、commit 和 stable 渠道；提交、合并和 tag 不得自动创建正式 Release、上传正式资产或推进更新清单。
 - 在受控环境按固定 commit 完成 macOS Apple Silicon 与 Windows x64 构建，并保留构建日志、版本、架构和产物文件名。Windows 构建不依赖已下线的 CI runner。
 - 首版官方渠道为 macOS `.app` / `.dmg` 与 Windows NSIS `.exe`；不上传 MSI，不承诺 Linux 官方更新。macOS 使用 ad-hoc 签名，Windows 不做 Authenticode 签名；这些平台签名边界不能替代 updater `.sig` 硬门禁。
-- 每个平台都必须有安装包、updater artifact 与非空 `.sig`。确认 updater 公钥与当前应用配置一致；私钥、密码和上传凭据只能从 qzq 控制的 CI secret 或受控发布环境取用，工作区、构建产物和发布说明不得出现私钥或密码。当前受控环境为 qzq 本机 `~/.config/z-pet-release/updater/`（仓库外，目录 0700、密钥与密码 0600）；NAS 权限副本位于 `/home/qzq/backups/z-pet-release/`（目录 0700、文件 0600，`MANIFEST.sha256` 校验，2026-10-26 完成恢复演练）。该副本与私钥同目录保存口令，信任边界即 Mac 与 NAS 两台机器；不要把该目录纳入云同步或对外分享。CI secret 未配置，手工发布流程不依赖 CI 签名。
+- 每个平台都必须有安装包、updater artifact 与非空 `.sig`。确认 updater 公钥与当前应用配置一致；私钥、密码和上传凭据只能从 qzq 控制的 CI secret 或受控发布环境取用，工作区、构建产物和发布说明不得出现私钥或密码。当前受控环境为 qzq 本机 `~/.config/z-pet-release/updater/`（仓库外，目录 0700、密钥与密码 0600）；NAS 权限副本位于 `/home/qzq/Work/z-pet/z-pet-release/`（目录 0700、文件 0600，`MANIFEST.sha256` 校验，2026-10-26 完成恢复演练；2026-11-09 从 `/home/qzq/backups/z-pet-release/` 迁移到项目目录并重新校验通过）。该副本与私钥同目录保存口令，信任边界即 Mac 与 NAS 两台机器；不要把该目录纳入云同步或对外分享。CI secret 未配置，手工发布流程不依赖 CI 签名。
 - 资产目录必须能被发布计划直接消费：`z-pet_<version>_aarch64.app.tar.gz` 与 `.sig`、`z-pet_<version>_aarch64.dmg`、`z-pet_<version>_x64-setup.exe` 与 `.sig`。缺一个平台、缺签名、混入其它版本文件名或 MSI 时 `publish-release.mjs` 在联网前就失败。
 - 需要单独生成清单（例如只做本地核对或预演）时用：`npm run release:manifests -- --version <version> --artifact-dir <dir> --channel stable --source gitea:gitea:<asset-base-url> --output-dir <manifest-dir>`。冻结的首发只启用一个来源；未启用的来源不需要仓库、URL、凭据或网络。
 

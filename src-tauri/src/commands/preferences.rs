@@ -738,7 +738,12 @@ pub(crate) async fn preferences_imports_finish(
         authorize_load(&label)?;
 
         let store = import_transaction_store(&app_handle)?;
-        super::assistant::memory_backup::finish(&app_handle, &store, &transaction_id, rollback.unwrap_or(false))
+        super::assistant::memory_backup::finish(
+            &app_handle,
+            &store,
+            &transaction_id,
+            rollback.unwrap_or(false),
+        )
     })();
 
     if let Err(error) = &result {

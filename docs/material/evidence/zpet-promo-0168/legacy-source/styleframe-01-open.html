@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  width: 1920px; height: 1080px; overflow: hidden;
+  background: #16181a;
+  font-family: "SF Pro Display", "PingFang SC", "Hiragino Sans GB", sans-serif;
+}
+
+/* 暗背景上的光晕 — 营造"屏幕前独处"感 */
+.ambient {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 1100px 700px at 960px 540px,
+      rgba(23,125,115,0.09) 0%, transparent 60%),
+    radial-gradient(ellipse 600px 400px at 320px 760px,
+      rgba(255,255,255,0.03) 0%, transparent 50%),
+    radial-gradient(ellipse 500px 350px at 1600px 300px,
+      rgba(255,255,255,0.03) 0%, transparent 50%);
+}
+
+/* ── 中心大问句 ── */
+.question {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -68%);
+  display: flex; flex-direction: column; align-items: center; gap: 0;
+  z-index: 10;
+  text-align: center;
+}
+
+.q-line1 {
+  font-size: 112px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  /* 白色渐变文字 — 中间亮、两端稍哑 */
+  background: linear-gradient(180deg, #ffffff 0%, rgba(255,255,255,0.82) 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+/* "？" 用青绿突出 — 强调"你来选" */
+.q-mark {
+  -webkit-text-fill-color: #69c9b8;
+}
+
+/* z-pet 小字 — 在问句下方，低调 */
+.brand-sm {
+  margin-top: 24px;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  color: rgba(255,255,255,0.32);
+  text-transform: lowercase;
+}
+.brand-dot {
+  display: inline-block;
+  width: 5px; height: 5px;
+  background: #69c9b8;
+  border-radius: 50%;
+  vertical-align: middle;
+  margin: 0 8px 3px;
+}
+
+/* ── 左侧 — 流萤（主推，左边主角位，稍大） ── */
+.pet-firefly {
+  position: absolute;
+  left: 100px; bottom: 0;
+  width: 460px; height: 600px;
+  z-index: 20;
+}
+.pet-firefly img {
+  width: 100%; height: 100%;
+  object-fit: contain; object-position: bottom;
+  -webkit-mask-image: linear-gradient(to top, transparent 0%, black 14%);
+  mask-image: linear-gradient(to top, transparent 0%, black 14%);
+}
+
+/* ── 中间左 — 小Z（默认主角，最大，正面） ── */
+.pet-xiaoz {
+  position: absolute;
+  left: 50%; bottom: 0;
+  transform: translateX(-60%);
+  width: 500px; height: 650px;
+  z-index: 25;
+}
+.pet-xiaoz img {
+  width: 100%; height: 100%;
+  object-fit: contain; object-position: bottom;
+  -webkit-mask-image: linear-gradient(to top, transparent 0%, black 12%);
+  mask-image: linear-gradient(to top, transparent 0%, black 12%);
+}
+
+/* ── 中间右 — 甘雨（次近） ── */
+.pet-ganyu {
+  position: absolute;
+  right: 320px; bottom: 0;
+  width: 420px; height: 540px;
+  z-index: 14;
+  opacity: 0.9;
+}
+.pet-ganyu img {
+  width: 100%; height: 100%;
+  object-fit: contain; object-position: bottom;
+  -webkit-mask-image: linear-gradient(to top, transparent 0%, black 16%);
+  mask-image: linear-gradient(to top, transparent 0%, black 16%);
+}
+
+/* ── 右侧 — 香奈美（最远，轻虚化） ── */
+.pet-kanami {
+  position: absolute;
+  right: 60px; bottom: 0;
+  width: 310px; height: 400px;
+  z-index: 11;
+  opacity: 0.5;
+  filter: blur(1.5px);
+}
+.pet-kanami img {
+  width: 100%; height: 100%;
+  object-fit: contain; object-position: bottom;
+  -webkit-mask-image: linear-gradient(to top, transparent 0%, black 20%);
+  mask-image: linear-gradient(to top, transparent 0%, black 20%);
+}
+
+/* 底部横线 */
+.bottom-rule {
+  position: absolute;
+  bottom: 50px; left: 50%; transform: translateX(-50%);
+  width: 240px; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(105,201,184,0.4) 50%, transparent);
+}
+
+.frame-label {
+  position: absolute; bottom: 14px; right: 24px;
+  font-size: 11px; font-family: "SFMono-Regular", Menlo, monospace;
+  color: rgba(255,255,255,0.18); letter-spacing: 0.06em;
+}
+</style>
+</head>
+<body>
+
+<div class="ambient"></div>
+
+<!-- 中心大问句 -->
+<div class="question">
+  <div class="q-line1">今天让谁陪你<span class="q-mark">？</span></div>
+  <div class="brand-sm">z<span class="brand-dot"></span>pet</div>
+</div>
+
+<!-- 左：流萤 -->
+<div class="pet-firefly">
+  <img src="real-assets/firefly/idle.webp"
+       onerror="this.style.opacity='0'">
+</div>
+
+<!-- 中间左：小Z（主角，最大） -->
+<div class="pet-xiaoz">
+  <img src="../../../../src/assets/pet-xiaoz-idle.webp"
+       onerror="this.src='../../../../src/assets/pet-xiaoz-expression-happy.webp'">
+</div>
+
+<!-- 中间右：甘雨 -->
+<div class="pet-ganyu">
+  <img src="real-assets/ganyu/idle.webp"
+       onerror="this.style.opacity='0'">
+</div>
+
+<!-- 右侧远景：香奈美（景深感） -->
+<div class="pet-kanami">
+  <img src="real-assets/kanami/expression.webp"
+       onerror="this.style.opacity='0'">
+</div>
+
+<div class="bottom-rule"></div>
+
+<div class="frame-label">SF 1 · 方向C 角色先出 · 「今天让谁陪你？」</div>
+</body>
+</html>

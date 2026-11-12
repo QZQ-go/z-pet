@@ -87,7 +87,14 @@ async function respondToQuery(managementRoot, responseFactory, { epochGuard = 5 
     }
     if (entries.length > 0) {
       const requestId = entries[0];
-      const requestBytes = await fsp.readFile(path.join(inbox, requestId, "request.json"));
+      let requestBytes;
+      try {
+        requestBytes = await fsp.readFile(path.join(inbox, requestId, "request.json"));
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        continue;
+      }
       const request = JSON.parse(requestBytes.toString("utf8"));
       if (request.runEpoch !== epochGuard) throw new Error("epoch mismatch in request");
       const response = responseFactory(request);
@@ -291,7 +298,16 @@ argvWithBase(["suites", "activate", "suite-x", "--instance", INSTANCE_ID, "--ope
           entries = [];
         }
         if (entries.includes("op-act")) {
-          const requestBytes = await fsp.readFile(path.join(inbox, "op-act", "request.json"));
+          // The operation directory can appear before its ready marker. Wait
+          // for request.json instead of rejecting the responder promise early.
+          let requestBytes;
+          try {
+            requestBytes = await fsp.readFile(path.join(inbox, "op-act", "request.json"));
+          } catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            continue;
+          }
           const request = JSON.parse(requestBytes.toString("utf8"));
           const receipts = path.join(managementRoot, "receipts");
           await fsp.writeFile(path.join(receipts, "op-act.json"), JSON.stringify({
@@ -317,10 +333,12 @@ argvWithBase(["suites", "activate", "suite-x", "--instance", INSTANCE_ID, "--ope
       throw new Error("write request never arrived");
     })();
 
-    const report = await runCommand(argvWithBase([
+    const command = runCommand(argvWithBase([
       "suites", "activate", "suite-x", "--instance", INSTANCE_ID, "--operation-id", "op-act",
     ]), createDeps());
-    const request = await responding;
+    // Attach both promises immediately so a responder error cannot go
+    // unhandled while the command waits for a receipt that will never arrive.
+    const [report, request] = await Promise.all([command, responding]);
 
     expect(request).toMatchObject({
       schemaVersion: 1,

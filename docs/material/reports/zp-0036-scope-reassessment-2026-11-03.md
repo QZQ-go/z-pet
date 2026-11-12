@@ -33,7 +33,7 @@
 | [0127](../../tasks/done/ZP-2026-0127-ai-settings-openbitfun-adoption.md)确认 AI 设置不是差异化投入点，采用成熟模型池流程，复用凭据基础；OAuth / 订阅账号平台和重建 vault 不在范围 | 不应把设置产品化继续扩张成通用认证平台建设 |
 | [0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md)完成受支持路线统一 Pi，并删除旧执行器 | 0036 已完成部分不必重新开发或重新做全套 provider 验收 |
 | [0085](../../tasks/done/ZP-2026-0085-ai-credential-ipc-and-lifecycle-hardening.md#维护者安全裁决与平台实测2026-10-26)接受默认文件后端、Windows 风险文案和 pet-lab 写入边界 | “先 OS secure backend，再 OAuth”已不能作为默认开工顺序；系统后端未来可单独评估，并非永久禁止 |
-| [0158](../../tasks/doing/ZP-2026-0158-skill-execution-and-pet-authoring.md)明确图像连接 / 创作和 M2 不等待整个 OAuth / secure backend 体系 | 当前创作主线不存在必须完成整包 0036 的前置关系 |
+| [0158](../../tasks/done/ZP-2026-0158-skill-execution-and-pet-authoring.md)明确图像连接 / 创作和 M2 不等待整个 OAuth / secure backend 体系 | 当前创作主线不存在必须完成整包 0036 的前置关系 |
 
 当前产品文档与开放任务未选定首个 OAuth provider、具体订阅账号权益或登录场景。0129 仅保留“实际需要的订阅登录”条件；API key / optional / keyless 连接已经覆盖当前明确的主路径。该结论来自本仓库范围检查，不断言外部用户永远不需要 OAuth。
 

@@ -17,6 +17,7 @@
 //   node ops/run-pi-live-webview-e2e.mjs --bundle-dir <nsis dir> --key-file <path>
 //   node ops/run-pi-live-webview-e2e.mjs --exe <installed exe> --key-file <path>
 //   Get-Content key.txt -Raw | node ops/run-pi-live-webview-e2e.mjs --exe <exe>
+//   node ops/run-pi-live-webview-e2e.mjs --authoring --exe <exe> --key-file <path> --model <vision+tools model> --base-url <HTTPS endpoint>
 
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -45,8 +46,9 @@ export const PI_LIVE_WEBVIEW_ACTIONS = ["pi-live-save", "pi-live-run", "pi-live-
 export const PI_LIVE_EXPECTED_REQUESTS = { probe: 1, chat: 1, title: 1 };
 
 export function validatePiLiveAcceptanceTarget(options) {
+	if (options.memory && options.authoring) throw new Error("choose memory or authoring acceptance");
 	if (options.baseURL === DEFAULT_BASE_URL) return { servicePresetId: 'opencode-go', apiFormat: 'openai-chat-completions' };
-	if (options.memory) {
+	if (options.memory || options.authoring) {
 		try {
 			const explicit = new URL(options.baseURL);
 			if (explicit.protocol === 'https:' && !explicit.username && !explicit.password && !explicit.search && !explicit.hash) {
@@ -161,7 +163,7 @@ export function createPiLiveDiagnosticChecks(diagnostics, expected) {
 		["chat", chatRequests, ["request-start", "backend-selected", "worker-started", "completed", "request-end"]],
 		["title", titleRequests, ["request-start", "backend-selected", "worker-started", "completed", "request-end"]],
 	]) {
-    if (label === "probe" && expected.probe === 0) continue;
+    if (requests.length === 0 && expected[label] === 0) continue;
 		checks.push(check(`diagnostics:${label}-request-identity`, requests.length > 0 && requests.every((request) =>
 			request.modelId === expected.model && request.providerId === "openai-compatible"), true,
 		requests.map((request) => `${request.providerId ?? "missing"}/${request.modelId ?? "missing"}`).join(",")));
@@ -260,10 +262,11 @@ async function readStdin() {
 }
 
 export function parseArguments(argv) {
-	const options = { identifier: DEFAULT_IDENTIFIER, model: DEFAULT_MODEL, baseURL: DEFAULT_BASE_URL, keepIsolated: false, memory: false };
+	const options = { identifier: DEFAULT_IDENTIFIER, model: DEFAULT_MODEL, baseURL: DEFAULT_BASE_URL, keepIsolated: false, memory: false, authoring: false };
 	for (let index = 0; index < argv.length; index += 1) {
 		const name = argv[index];
 		if (name === "--memory") { options.memory = true; continue; }
+		if (name === "--authoring") { options.authoring = true; continue; }
 		if (name === "--keep-isolated") { options.keepIsolated = true; continue; }
 		const value = argv[index + 1];
 		if (!value) throw new Error(`missing value for ${name}`);
@@ -277,6 +280,7 @@ export function parseArguments(argv) {
 		else if (name === "--base-url") options.baseURL = value;
 		else throw new Error(`unknown argument ${name}`);
 	}
+	if (options.memory && options.authoring) throw new Error("choose memory or authoring acceptance");
 	if (!options.exe && !options.bundleDir && !options.emitConfig) throw new Error("--exe, --bundle-dir or --emit-config is required");
 	return options;
 }
@@ -360,7 +364,7 @@ export async function main() {
 		}));
 		const credentialsFile = join(home, ".zpet", "credentials.json");
 		mkdirSync(dirname(credentialsFile), { recursive: true });
-		writeFileSync(credentialsFile, createIsolatedCredentialsFile(ACCEPTANCE_CREDENTIAL_REF, key));
+		writeFileSync(credentialsFile, createIsolatedCredentialsFile(ACCEPTANCE_CREDENTIAL_REF, key), { mode: 0o600 });
 		// macOS 的隔离 HOME 没有第二候选路径，因此额外用运行前后的状态快照证明
 		// 真实用户数据目录没有被这次验收写入。
 		const productionIdentities = platform() === "darwin"
@@ -373,7 +377,7 @@ export async function main() {
 			const resultFile = join(reportDir, `${action}.result.json`);
 			const run = await runProcess(exe, [], {
 				env: buildEnvironment(home, action, resultFile, options, key),
-				timeoutMs: options.memory ? MEMORY_RUN_TIMEOUT_MS : RUN_TIMEOUT_MS,
+				timeoutMs: options.memory || options.authoring ? MEMORY_RUN_TIMEOUT_MS : RUN_TIMEOUT_MS,
 				cwd: root,
 			});
 			const parsed = parsePiResponsesResult(run.stdout, action, resultFile);
@@ -383,8 +387,8 @@ export async function main() {
 				check("secret:absent-from-app-output", !run.stdout.includes(key) && !run.stderr.includes(key), true),
 				...parsed.checks,
 			];
-			writeFileSync(join(reportDir, `${action}.stdout.log`), run.stdout);
-			writeFileSync(join(reportDir, `${action}.stderr.log`), run.stderr);
+			writeFileSync(join(reportDir, `${action}.stdout.log`), run.stdout.replaceAll(key, "[redacted]"));
+			writeFileSync(join(reportDir, `${action}.stderr.log`), run.stderr.replaceAll(key, "[redacted]"));
 			report.actions.push({ action, result: parsed.result, checks: actionChecks });
 			log(`${action}: ${actionChecks.every((entry) => entry.ok) ? "pass" : "fail"}`);
 			if (actionChecks.some((entry) => !entry.ok)) break;
@@ -407,7 +411,7 @@ export async function main() {
 		const diagnosticsDatabase = join(appData.local, "diagnostics", "diagnostics.sqlite");
 		report.checks.push(check("storage:low-sensitivity-diagnostics-present", existsSync(diagnosticsDatabase), true));
 		report.diagnostics = readLiveAcceptanceDiagnostics(diagnosticsDatabase);
-		report.checks.push(...createPiLiveDiagnosticChecks(report.diagnostics, { ...(options.memory ? { probe: 0, chat: 8, title: 2 } : PI_LIVE_EXPECTED_REQUESTS), model: options.model }));
+		report.checks.push(...createPiLiveDiagnosticChecks(report.diagnostics, { ...(options.authoring ? { probe: 0, chat: 1, title: 0 } : options.memory ? { probe: 0, chat: 8, title: 2 } : PI_LIVE_EXPECTED_REQUESTS), model: options.model }));
         if (options.memory) {
             const suiteId = report.actions.find((entry) => entry.action === "pi-live-run")?.result?.facts?.suiteId;
             const contentPath = typeof suiteId === "string" ? join(appData.roaming, "assistant", createHash("sha256").update(suiteId).digest("hex"), "context", "MEMORY.md") : "";
@@ -461,8 +465,9 @@ function buildEnvironment(home, action, resultFile, options, key) {
 		ZPET_PI_LIVE_ACCEPTANCE: "1", ZPET_PI_LIVE_BASE_URL: options.baseURL, ZPET_PI_LIVE_MODEL: options.model,
 		ZPET_PI_LIVE_CREDENTIAL_REF: ACCEPTANCE_CREDENTIAL_REF,
 		ZPET_PI_LIVE_MEMORY: options.memory ? "1" : "",
-		ZPET_E2E_EXIT: "1", ZPET_E2E_RESULT_FILE: resultFile, ZPET_CHAT_DIAGNOSTICS: options.memory ? "off" : "detailed",
-		ZPET_PI_PET_FEEDBACK: "", ZPET_PI_FILE_TOOLS: options.memory ? "1" : "",
+		ZPET_PI_LIVE_AUTHORING: options.authoring ? "1" : "",
+		ZPET_E2E_EXIT: "1", ZPET_E2E_RESULT_FILE: resultFile, ZPET_CHAT_DIAGNOSTICS: options.memory || options.authoring ? "off" : "detailed",
+		ZPET_PI_PET_FEEDBACK: "", ZPET_PI_FILE_TOOLS: options.memory || options.authoring ? "1" : "",
 		VITE_ZPET_NATIVE_SURFACE_SPIKE: "", VITE_ZPET_DCOMP_PERSIST: "", VITE_ZPET_DCOMP_FLIP_SMOKE: "",
 		ZPET_DCOMP_SOLID_SMOKE: "", ZPET_DCOMP_FLIP_SMOKE: "",
 	};

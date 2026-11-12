@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-11-01
 - Deciders: 仓库维护者（本轮明确确认采用推荐方案并回填文档）
-- Sources: [ZP-2026-0158](../../tasks/doing/ZP-2026-0158-skill-execution-and-pet-authoring.md)、[ZP-2026-0152](../../tasks/done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md)、本轮关于开源项目 Python 接入形式的讨论
+- Sources: [ZP-2026-0158](../../tasks/done/ZP-2026-0158-skill-execution-and-pet-authoring.md)、[ZP-2026-0152](../../tasks/done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md)、本轮关于开源项目 Python 接入形式的讨论
 
 ## Context
 

@@ -12,6 +12,8 @@ export const SYNC_FORMAT = 'zpet-production-skill-sync';
 export const SYNC_VERSION = 1;
 const ENTRY_LIMIT = 16_384;
 const REFERENCE_LIMIT = 256 * 1024;
+const IMAGE_ASSET_LIMIT = 8 * 1024 * 1024;
+const ASSET_BUNDLE_LIMIT = 64 * 1024 * 1024;
 const markdown = new MarkdownIt();
 const hash = (content) => createHash('sha256').update(content).digest('hex');
 const utf8 = (value) => Buffer.from(value, 'utf8');
@@ -71,9 +73,9 @@ async function collectReferences(root, relative = 'references') {
 /// they travel with the app and run through skill_run. Only source scripts
 /// are accepted; binaries and unknown extensions fail the check. The
 /// directory is optional so skills without scripts keep synchronizing.
-async function collectScripts(root) {
+async function collectOptional(root, directory) {
   try {
-    return await collectReferences(root, 'scripts');
+    return await collectReferences(root, directory);
   } catch (error) {
     if (error.code === 'ENOENT') return [];
     throw error;
@@ -137,14 +139,34 @@ function markdownTargets(text) {
 
 export function validateBundle(files, { privateFiles = new Set() } = {}) {
   const failures = [];
+  let assetBytes = 0;
   for (const [name, value] of files) {
     try { relativePath(name); } catch (error) { failures.push(error.message); continue; }
     if (privateFiles.has(name)) continue;
     const bytes = Buffer.isBuffer(value) ? value : utf8(value);
-    const text = bytes.toString('utf8');
-    const limit = name === 'SKILL.md' ? ENTRY_LIMIT : REFERENCE_LIMIT;
+    const imageAsset = name.startsWith('assets/') && /\.(?:png|webp|jpg|jpeg)$/.test(name);
+    const text = imageAsset ? '' : bytes.toString('utf8');
+    const limit = imageAsset ? IMAGE_ASSET_LIMIT : name === 'SKILL.md' ? ENTRY_LIMIT : REFERENCE_LIMIT;
     if (bytes.length > limit) failures.push(name + ': exceeds ' + limit + ' byte limit');
     if (name.startsWith('scripts/') && !/\.(?:mjs|js|py)$/.test(name)) failures.push(name + ': unsupported script extension');
+    if (name.startsWith('assets/')) {
+      assetBytes += bytes.length;
+      if (!/\.(?:json|txt|md|png|webp|jpg|jpeg)$/.test(name)) failures.push(name + ': unsupported asset extension');
+      if (imageAsset) {
+        const extension = path.posix.extname(name);
+        const validHeader = extension === '.png'
+          ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+          : extension === '.webp'
+            ? bytes.subarray(0, 4).toString('ascii') === 'RIFF' && bytes.subarray(8, 12).toString('ascii') === 'WEBP'
+            : bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+        if (!validHeader) failures.push(name + ': invalid image asset header');
+      } else {
+        if (!utf8(text).equals(bytes)) failures.push(name + ': asset text must be UTF-8');
+        if (name.endsWith('.json')) {
+          try { JSON.parse(text); } catch { failures.push(name + ': invalid JSON asset'); }
+        }
+      }
+    }
     if (privatePath.test(text)) failures.push(name + ': contains an absolute personal path');
     if (name.endsWith('/route.json')) {
       try {
@@ -171,6 +193,7 @@ export function validateBundle(files, { privateFiles = new Set() } = {}) {
       } catch (error) { failures.push(name + ': ' + error.message + ': ' + raw); }
     }
   }
+  if (assetBytes > ASSET_BUNDLE_LIMIT) failures.push('assets/: exceeds ' + ASSET_BUNDLE_LIMIT + ' byte bundle limit');
   return failures;
 }
 
@@ -198,7 +221,7 @@ function managedPath(name, target) {
   relativePath(name);
   if (target === 'core') return name === 'references/project-structure.md' || /^references\/styles\/[^/]+\/route\.md$/.test(name);
   if (target === 'tool') return name !== RECEIPT_NAME && name !== 'AGENTS.md' && name !== 'SKILL.md';
-  return (name === 'SKILL.md' || name.startsWith('references/') || name.startsWith('scripts/')) && name !== 'references/personal-environment.md';
+  return (name === 'SKILL.md' || name.startsWith('references/') || name.startsWith('scripts/') || name.startsWith('assets/')) && name !== 'references/personal-environment.md';
 }
 
 async function planTarget(root, target, version, records) {
@@ -268,9 +291,23 @@ export async function syncPetProductionSkill({ repoRoot, write = false, personal
       }
     }
     refs.push(...generated);
-    for (const relative of await collectScripts(coreRoot)) {
-      const content = await readFile(await safePath(coreRoot, relative));
-      refs.push(record(relative, content, sourceRecord(CORE_PATH + '/' + relative, content)));
+    for (const directory of ['scripts', 'assets']) {
+      const names = await collectOptional(coreRoot, directory);
+      if (directory === 'assets' && names.length > 512) throw new Error('assets/: exceeds 512 file limit');
+      let totalAssetBytes = 0;
+      for (const relative of names) {
+        const source = await safePath(coreRoot, relative);
+        const info = await lstat(source);
+        const limit = directory === 'assets' && /\.(?:png|webp|jpg|jpeg)$/.test(relative)
+          ? IMAGE_ASSET_LIMIT : REFERENCE_LIMIT;
+        if (info.size > limit) throw new Error(relative + ': exceeds ' + limit + ' byte limit');
+        if (directory === 'assets') {
+          totalAssetBytes += info.size;
+          if (totalAssetBytes > ASSET_BUNDLE_LIMIT) throw new Error('assets/: exceeds ' + ASSET_BUNDLE_LIMIT + ' byte bundle limit');
+        }
+        const content = await readFile(source);
+        refs.push(record(relative, content, sourceRecord(CORE_PATH + '/' + relative, content)));
+      }
     }
     refs.sort((a, b) => a.relative.localeCompare(b.relative, 'en'));
     const coreFiles = new Map([['SKILL.md', entry], ...refs.map((item) => [item.relative, item.content])]);

@@ -864,6 +864,7 @@ describe('assistant application tool host requests', () => {
       entrypoint: 'scripts/assemble.py',
       skillArgs: ['--config', 'config.json'],
       resources: ['references/guide.md'],
+      skillInputs: ['authoring/inputs/授权透明图.png'],
       skillRuntime: 'managed-python 3.12.16',
       timeoutSecs: 120,
     });
@@ -879,6 +880,8 @@ describe('assistant application tool host requests', () => {
     expect(root.textContent).toContain('Skill：zpet-character-production');
     expect(root.textContent).toContain('参数：--config config.json');
     expect(root.textContent).toContain('随行资源：references/guide.md');
+    expect(root.textContent).toContain('输入文件：authoring/inputs/授权透明图.png');
+    expect(root.textContent).toContain('快照不提供文件系统沙箱');
     expect(root.textContent).toContain('managed-python 3.12.16');
     expect(root.querySelector('[data-assistant-host-confirm-skill-run]')?.textContent).toContain('确认执行');
     expect(observe).toHaveBeenCalledTimes(1);
@@ -905,6 +908,79 @@ describe('assistant application tool host requests', () => {
     await controller.refresh();
     staleConfirm.click();
     expect(runSkillRun).not.toHaveBeenCalled();
+  });
+
+  it('exposes the exact image plan and quota before allowing a generation request', async () => {
+    const task = hostWaitingTask('pet_hatch_start', {
+      petName: '星灯',
+      generationPlan: {
+        format: 'z-pet-generation-plan', version: 1, packageVersion: '1.0.0',
+        provider: { id: 'grsai', model: 'gpt-image-2.5-sunburst', endpoint: 'https://grsai.dakka.com.cn', credentialRef: 'ai-connection:private-reference' },
+        parameters: { quality: 'xhigh', dimensions: '2880x2880', background: 'transparent', outputFormat: 'png' },
+        references: [{ role: 'identity', sourcePath: '/授权/角色.png' }, { role: 'style', sourcePath: '/授权/风格.png' }],
+        outputs: [{ groupId: 'idle', materialId: 'main', prompt: '保留星形面孔，完整身体居中。<script>unsafe</script>' }],
+        budget: { maxRequests: 2, maxAttemptsPerOutput: 2 },
+      },
+    });
+    const runHatchStart = vi.fn(async (_request: unknown) => {});
+    const { root, controller } = mountWithTools({ observe: vi.fn(), isHandled: vi.fn(() => false), decline: vi.fn(), runHatchStart }, task);
+    await controller.refresh();
+    expect(root.textContent).toContain('gpt-image-2.5-sunburst');
+    expect(root.textContent).toContain('本机凭据引用：ai-connection:private-reference');
+    expect(root.textContent).toContain('会把这条本机凭据用于向上方 Grsai 地址发送生图请求');
+    expect(root.textContent).toContain('本计划最多提交 2 次，每张最多 2 次');
+    expect(root.textContent).toContain('参考图 1（identity）：/授权/角色.png');
+    expect(root.textContent).toContain('参考图 2（style）：/授权/风格.png');
+    expect(root.querySelector('details')?.textContent).toContain(task.hostRequest!.generationPlan!.outputs[0].prompt);
+    expect(root.querySelector('script')).toBeNull();
+    expect(runHatchStart).not.toHaveBeenCalled();
+    click(root, '[data-assistant-host-confirm-hatch-start]');
+    await vi.waitFor(() => expect(runHatchStart).toHaveBeenCalledWith(task.hostRequest));
+  });
+
+  it('keeps a targeted retry behind confirmation and rejects a stale card after cancellation', async () => {
+    const task = hostWaitingTask('pet_hatch_retry', { hatchTaskId: 'hatch-abc123', hatchSlotId: 'greet-main', hatchRetryKind: 'retry-slot' });
+    const runHatchRetry = vi.fn(async (_request: unknown) => {});
+    const decline = vi.fn(async () => {});
+    const { root, controller, set } = mountWithTools({ observe: vi.fn(), isHandled: vi.fn(() => false), decline, runHatchRetry }, task);
+    await controller.refresh();
+    expect(root.textContent).toContain('仅补这一张图');
+    expect(root.textContent).toContain('hatch-abc123');
+    expect(root.textContent).toContain('greet-main');
+    expect(root.textContent).toContain('沿用已确认的生成计划与重试额度');
+    expect(root.textContent).toContain('补图会消耗图像服务额度');
+    expect(runHatchRetry).not.toHaveBeenCalled();
+    const staleConfirm = root.querySelector<HTMLButtonElement>('[data-assistant-host-confirm-hatch-retry]')!;
+    click(root, '[data-assistant-host-decline]');
+    await vi.waitFor(() => expect(decline).toHaveBeenCalledWith(task.hostRequest));
+    set(fixture('pet-a', [{ ...task, status: 'running', hostRequest: null }]));
+    await controller.refresh();
+    staleConfirm.click();
+    expect(runHatchRetry).not.toHaveBeenCalled();
+    const next = hostWaitingTask('pet_hatch_retry', { hatchTaskId: 'hatch-abc123', hatchRetryKind: 'repackage' });
+    set(fixture('pet-a', [next]));
+    await controller.refresh();
+    expect(root.textContent).toContain('重新构包');
+    click(root, '[data-assistant-host-confirm-hatch-retry]');
+    await vi.waitFor(() => expect(runHatchRetry).toHaveBeenCalledWith(next.hostRequest));
+  });
+
+  it('confirms resuming an existing image job as polling only', async () => {
+    const task = hostWaitingTask('pet_hatch_retry', {
+      hatchTaskId: 'hatch-abc123', hatchSlotId: 'greet-main', hatchRetryKind: 'resume-submission',
+    });
+    const runHatchRetry = vi.fn(async (_request: unknown) => {});
+    const { root, controller } = mountWithTools(
+      { observe: vi.fn(), isHandled: vi.fn(() => false), decline: vi.fn(), runHatchRetry },
+      task,
+    );
+    await controller.refresh();
+    expect(root.textContent).toContain('继续已提交的图片任务');
+    expect(root.textContent).toContain('只查询并下载同一任务中已提交图片的结果');
+    expect(root.textContent).not.toContain('会消耗图像服务额度');
+    expect(runHatchRetry).not.toHaveBeenCalled();
+    click(root, '[data-assistant-host-confirm-hatch-retry]');
+    await vi.waitFor(() => expect(runHatchRetry).toHaveBeenCalledWith(task.hostRequest));
   });
 
   it('auto-executes an install host request without a confirmation card', async () => {
