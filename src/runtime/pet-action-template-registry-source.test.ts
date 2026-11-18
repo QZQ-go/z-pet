@@ -9,13 +9,21 @@ describe('action template registry source boundary', () => {
 		const entries = getBuiltInPetActionTemplateEntries();
 		expect(entries).toHaveLength(14);
 		expect(PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE).toHaveLength(12);
-		expect(entries.filter((entry) => entry.runtimeRegistered)).toHaveLength(9);
-		expect(entries.filter((entry) => !entry.runtimeRegistered && !entry.isFallbackAnchor)).toHaveLength(4);
-		expect(entries.filter((entry) => entry.isFallbackAnchor)).toHaveLength(1);
+		expect(entries.filter((entry) => entry.runtimeRegistered)).toHaveLength(13);
+		expect(entries.filter((entry) => !entry.runtimeRegistered)).toEqual([
+			expect.objectContaining({
+				definition: expect.objectContaining({ id: 'idle-baseline' }),
+				isFallbackAnchor: true,
+			}),
+		]);
 		for (const expected of PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE) {
 			const entry = entries.find((candidate) => candidate.definition.id === expected.id);
 			expect(entry).toBeDefined();
 			if (!entry) continue;
+			// The fixture freezes definition and lifecycle metadata from before the
+			// V1 source switch; runtime registration is a separate, evolving fact
+			// asserted by the expected id list below.
+			const { runtimeRegistered: _frozenRuntimeRegistered, ...frozenFacts } = expected;
 			expect({
 				id: entry.definition.id,
 				label: entry.definition.display.label,
@@ -24,12 +32,24 @@ describe('action template registry source boundary', () => {
 				effectPresets: entry.definition.motion.effectPresets,
 				playbackType: entry.definition.motion.playbackType,
 				motionCycleMs: entry.definition.motion.motionCycleMs,
-				...entry.metadata,
-				runtimeRegistered: entry.runtimeRegistered,
+				role: entry.metadata?.role,
+				group: entry.metadata?.group,
+				requiresNewArt: entry.metadata?.requiresNewArt,
 				deletable: entry.deletable,
 				isFallbackAnchor: entry.isFallbackAnchor,
-			}).toMatchObject(expected);
+			}).toMatchObject(frozenFacts);
 		}
+		expect(
+			entries
+				.filter((entry) => entry.runtimeRegistered)
+				.map((entry) => entry.definition.id)
+				.sort(),
+		).toEqual([
+			'expression-angry-pop', 'expression-pop', 'expression-singing-pop',
+			'happy-sway', 'loading-sway', 'notice-loop', 'shy-hide',
+			'sleepy-float', 'slow-blink', 'smug-tilt', 'soft-breath',
+			'thinking-tilt', 'tiny-wave',
+		]);
 		expect(entries.find((entry) => entry.definition.id === 'happy-sway')).toMatchObject({
 			definition: {
 				id: 'happy-sway',

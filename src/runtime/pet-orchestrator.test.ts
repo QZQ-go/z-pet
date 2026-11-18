@@ -239,6 +239,20 @@ describe('createPetOrchestrator', () => {
 			animateFlip: true,
 			returnTo: 'idle',
 			appliedAction: expect.objectContaining({
+				reviewActionId: 'slow-blink',
+				label: '慢眨眼',
+			}),
+		});
+
+		expect(orchestrator.handleIntent({ type: 'scheduler-return' }).appliedAction).toBeNull();
+
+		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-shy' })).toEqual({
+			from: 'idle',
+			to: 'feedback-shy',
+			visualSlot: 'feedback-shy',
+			animateFlip: true,
+			returnTo: 'idle',
+			appliedAction: expect.objectContaining({
 				reviewActionId: 'expression-angry-pop',
 				label: '强力回弹',
 			}),

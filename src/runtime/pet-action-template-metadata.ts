@@ -20,10 +20,22 @@ export interface PetActionTemplateBuiltinMetadata {
 	readonly isFallbackAnchor: boolean;
 }
 
+/**
+ * Every authored builtin template is playable at runtime; only the system
+ * baseline (`idle-baseline`) stays catalog-only.
+ *
+ * `slow-blink`, `shy-hide`, `tiny-wave` and `loading-sway` used to live in the
+ * definition catalog without being listed here. Their presets and CSS layers
+ * already existed and action plans kept selecting them, so a suite's saved
+ * choice silently fell back at runtime and the blueprint could only report
+ * "not registered for runtime playback". Since 2026-11-14 the definition
+ * catalog is the single source: no builtin may be definable but unplayable.
+ */
 const runtimeRegistered = new Set([
-	'soft-breath', 'sleepy-float', 'happy-sway', 'notice-loop',
+	'soft-breath', 'slow-blink', 'sleepy-float', 'happy-sway', 'notice-loop',
 	'expression-pop', 'expression-singing-pop',
-	'expression-angry-pop', 'smug-tilt', 'thinking-tilt',
+	'expression-angry-pop', 'smug-tilt', 'shy-hide', 'tiny-wave',
+	'thinking-tilt', 'loading-sway',
 ]);
 
 const groups: Record<PetActionTemplateBuiltinId, PetActionTemplateBuiltinGroup> = {

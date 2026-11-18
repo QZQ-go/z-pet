@@ -31,7 +31,11 @@ function findGroup(viewModel: ReturnType<typeof createViewModelFromInput>, actio
 	return group;
 }
 
-const UNREGISTERED_TEMPLATE_IDS = ["slow-blink", "shy-hide", "tiny-wave", "loading-sway"];
+const PLAYABLE_TEMPLATE_IDS = [
+	"soft-breath", "slow-blink", "sleepy-float", "happy-sway", "notice-loop",
+	"expression-pop", "expression-singing-pop", "expression-angry-pop",
+	"smug-tilt", "shy-hide", "tiny-wave", "thinking-tilt", "loading-sway",
+];
 
 function createAggregationEditorModel() {
 	return createDesktopPetActionEditorModel({
@@ -282,15 +286,18 @@ describe("action-templates-view-model", () => {
 			expect.arrayContaining(["idle-baseline", "soft-breath", "slow-blink", "expression-angry-pop"]),
 		);
 
-		expect(viewModel.exhibitTemplates).toHaveLength(9);
+		expect(viewModel.exhibitTemplates).toHaveLength(13);
 		expect(viewModel.exhibitTemplates.every((template) => template.runtime.registered)).toBe(true);
 		expect(
 			viewModel.exhibitTemplates.every(
 				(template) => template.runtime.availability.status === "available",
 			),
 		).toBe(true);
+		expect(viewModel.exhibitTemplates.map((template) => template.id)).toEqual(
+			expect.arrayContaining(PLAYABLE_TEMPLATE_IDS),
+		);
 		expect(viewModel.exhibitTemplates.map((template) => template.id)).not.toEqual(
-			expect.arrayContaining(UNREGISTERED_TEMPLATE_IDS),
+			expect.arrayContaining(["idle-baseline"]),
 		);
 		expect(viewModel.allTemplates.map((template) => template.id)).not.toEqual(
 			expect.arrayContaining(["double-take", "notice-pop"]),
@@ -307,7 +314,7 @@ describe("action-templates-view-model", () => {
 		}
 	});
 
-	it("explains why canonical templates missing from the runtime catalog are unavailable", () => {
+	it("keeps the system baseline unavailable while authored templates stay playable", () => {
 		const viewModel = createViewModelFromInput({
 			appearanceSources: {},
 			actionGroupSettings: {},
@@ -316,14 +323,12 @@ describe("action-templates-view-model", () => {
 		const idleBaseline = findTemplate(viewModel, "idle-baseline");
 
 		expect(slowBlink.runtime).toMatchObject({
-			registered: false,
+			registered: true,
 			availability: {
-				status: "unavailable",
-				reasonCode: "not-runtime-registered",
+				status: "available",
+				reasonCode: null,
 			},
 		});
-		expect(slowBlink.runtime.availability.message).toContain("slow-blink");
-		expect(slowBlink.runtime.availability.repairDirection).toContain("改选已注册模板");
 		expect(slowBlink.playback).toMatchObject({
 			playbackType: "loop",
 			label: "循环播放",
@@ -333,6 +338,8 @@ describe("action-templates-view-model", () => {
 
 		expect(idleBaseline.canonicalRole).toBe("system-baseline");
 		expect(idleBaseline.runtime.availability.reasonCode).toBe("not-runtime-registered");
+		expect(idleBaseline.runtime.availability.message).toContain("idle-baseline");
+		expect(idleBaseline.runtime.availability.repairDirection).toContain("改选已注册模板");
 	});
 
 	it("keeps the template motion cycle separate from the action group stay duration", () => {

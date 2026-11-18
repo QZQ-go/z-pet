@@ -652,7 +652,7 @@ describe("action-templates-page", () => {
 	});
 
 	it("disables unavailable initial templates without blocking later available selections", () => {
-		const { host } = mountPage({ initialTemplateId: "slow-blink", initialViewMode: "all" });
+		const { host } = mountPage({ initialTemplateId: "idle-baseline", initialViewMode: "all" });
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(true);
 		expect(host.querySelector<HTMLElement>("[data-action-templates-detail]")?.textContent).toContain("改选已注册模板");
 		clickTemplateCard(host, "expression-angry-pop");
