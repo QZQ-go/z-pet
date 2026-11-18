@@ -44,8 +44,6 @@ import type { PetPreferences } from '../state/pet-preferences';
 import type { PetStageViewportLayout } from '../runtime/pet-stage-viewport';
 import {
 	DEFAULT_PET_CHAT_STAGE_PROFILE,
-	clonePetChatStageProfile,
-	isDefaultPetChatStageProfile,
 	sanitizePetChatStageProfile,
 	type PetChatStageProfile,
 } from '../state/pet-chat-stage-profile';
@@ -364,24 +362,10 @@ function renderCompanionContextMenu(position: PetChatContextMenuPosition | undef
 	`.trim();
 }
 
-function resolveCompanionStageProfile(snapshot: PetChatCompanionStageSnapshot | undefined): PetChatStageProfile {
-	const preferences = snapshot?.preferences;
-	const activeSuite = preferences
-		? preferences.suiteLibrary.suites.find(
-			(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
-		) ?? preferences.suiteLibrary.suites[0]
-		: undefined;
-	return clonePetChatStageProfile(activeSuite?.chatStage ?? DEFAULT_PET_CHAT_STAGE_PROFILE);
-}
-
-function resolveSuiteStageProfile(
-	snapshot: PetChatCompanionStageSnapshot | undefined,
-	suiteId: string | undefined,
-): PetChatStageProfile {
-	const suite = suiteId
-		? snapshot?.preferences.suiteLibrary.suites.find((candidate) => candidate.id === suiteId)
-		: undefined;
-	return clonePetChatStageProfile(suite?.chatStage ?? DEFAULT_PET_CHAT_STAGE_PROFILE);
+function resolveCompanionStageProfile(snapshot: PetChatCompanionStageSnapshot | undefined): PetChatStageProfile | undefined {
+	const library = snapshot?.preferences.suiteLibrary;
+	const suite = library?.suites.find((candidate) => candidate.id === library.activeSuiteId) ?? library?.suites[0];
+	return suite?.chatStage;
 }
 
 function renderCompanionStageAdjustmentPanel(
@@ -396,10 +380,15 @@ function renderCompanionStageAdjustmentPanel(
 				<span>当前套组</span>
 			</header>
 			<label class="pet-chat-stage-adjustment__scale">
-				<span>大小 <output data-chat-stage-scale-output>${Math.round(profile.scaleMultiplier * 100)}%</output></span>
-				<input data-chat-stage-scale type="range" min="0.5" max="2" step="0.01" value="${profile.scaleMultiplier}" aria-label="聊天舞台大小">
+				<span>大小 <output data-chat-stage-scale-output aria-live="polite">${Math.round(profile.scaleMultiplier * 100)}%</output></span>
+				<input data-chat-stage-scale type="range" min="0.5" max="2" step="0.01" value="${profile.scaleMultiplier}" aria-label="聊天舞台大小" aria-describedby="chat-stage-scale-range">
 			</label>
+			<p class="pet-chat-stage-adjustment__hint" id="chat-stage-scale-range"></p>
 			<p class="pet-chat-stage-adjustment__hint">拖动桌宠调整位置 · 方向键微调</p>
+			<div class="pet-chat-stage-adjustment__actions">
+				<button class="pet-resize-action" data-chat-stage-recommend type="button" disabled aria-describedby="chat-stage-recommendation-hint">预览推荐位置</button>
+				<span class="pet-chat-stage-adjustment__hint" id="chat-stage-recommendation-hint"></span>
+			</div>
 			<div class="pet-chat-stage-adjustment__actions">
 				<button class="pet-resize-action pet-chat-stage-adjustment__reset" data-chat-stage-reset type="button"${isSaving ? ' disabled' : ''}>恢复默认</button>
 				<span class="pet-chat-stage-adjustment__spacer"></span>
@@ -520,7 +509,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let chatStageEditingSuiteId: string | undefined;
 	let chatStageEditGeneration = 0;
 	let chatStageSavedProfile = resolveCompanionStageProfile(options.companionStageSnapshot);
-	let chatStageDraftProfile = clonePetChatStageProfile(chatStageSavedProfile);
+	let chatStageDraftProfile = chatStageSavedProfile;
 	let chatStageDrag: {
 		startX: number;
 		startY: number;
@@ -870,16 +859,24 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		stageRequestListen: options.companionStageRequestListen,
 		presenceCommandListen: options.presenceCommandListen,
 		getIsPresenceFolded: () => isCompanionPresenceFolded,
+		onLayoutChange: syncCompanionStageAdjustmentPanel,
 		onPresenceFoldedChange(nextFolded) {
 			isCompanionPresenceFolded = nextFolded;
 			syncCompanionPresenceFoldedState();
 		},
 	});
 
+	function displayedChatStageDraft(): PetChatStageProfile {
+		return chatStageDraftProfile ?? {
+			...DEFAULT_PET_CHAT_STAGE_PROFILE,
+			offsetY: companionStageLifecycle.getRecommendedOffsetY() ?? 0,
+		};
+	}
+
 	function setChatStageDraft(next: Partial<PetChatStageProfile>): void {
 		if (isChatStageSaving) return;
 		const sanitized = sanitizePetChatStageProfile({
-			...chatStageDraftProfile,
+			...displayedChatStageDraft(),
 			...next,
 			schemaVersion: 1,
 		});
@@ -899,9 +896,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			panel?.remove();
 			return;
 		}
+		const draft = displayedChatStageDraft();
 		if (!panel) {
 			root.querySelector('.pet-chat-shell')?.insertAdjacentHTML('beforeend', renderCompanionStageAdjustmentPanel(
-				chatStageDraftProfile,
+				draft,
 				isChatStageSaving,
 				chatStageAdjustmentNotice,
 			));
@@ -910,10 +908,36 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const scale = panel?.querySelector<HTMLInputElement>('[data-chat-stage-scale]');
 		const output = panel?.querySelector<HTMLOutputElement>('[data-chat-stage-scale-output]');
 		if (scale) {
-			scale.value = String(chatStageDraftProfile.scaleMultiplier);
+			scale.value = String(draft.scaleMultiplier);
 			scale.disabled = isChatStageSaving;
 		}
-		if (output) output.value = `${Math.round(chatStageDraftProfile.scaleMultiplier * 100)}%`;
+		const fit = companionStageLifecycle.getLayout()?.profileFit;
+		const sizeRange = panel?.querySelector<HTMLElement>('#chat-stage-scale-range');
+		if (sizeRange && fit) {
+			const min = Math.round(Math.min(2, Math.max(0.5, fit.minMultiplier)) * 100);
+			const max = Math.round(Math.min(2, Math.max(0.5, fit.maxMultiplier)) * 100);
+			sizeRange.textContent = `当前有效范围 ${min}%–${max}%`;
+		} else if (sizeRange) {
+			sizeRange.textContent = '';
+		}
+		if (output) {
+			const requested = Math.round(draft.scaleMultiplier * 100);
+			const effective = fit ? Math.round(fit.effectiveMultiplier * 100) : requested;
+			const reason = fit?.limit === 'width' ? '宽度已用满'
+				: fit?.limit === 'height' ? '高度已用满'
+				: fit?.limit === 'visibility' ? '已达可见下限' : '';
+			const multiplier = requested === effective ? `${requested}%` : `请求 ${requested}% · 实际 ${effective}%`;
+			const feedback = [multiplier, reason].filter(Boolean).join(' · ');
+			if (output.value !== feedback) output.value = feedback;
+		}
+		companionStageLifecycle.prepareRecommendation();
+		const recommendation = companionStageLifecycle.getRecommendedOffsetY();
+		const recommend = panel?.querySelector<HTMLButtonElement>('[data-chat-stage-recommend]');
+		const recommendationHint = panel?.querySelector<HTMLElement>('#chat-stage-recommendation-hint');
+		const atRecommendation = recommendation !== undefined && Math.abs(recommendation - draft.offsetY) < 0.0001;
+		if (recommend) recommend.disabled = isChatStageSaving || recommendation === undefined;
+		if (recommendationHint) recommendationHint.textContent = recommendation === undefined
+			? '当前暂无推荐' : atRecommendation ? '已在推荐位置' : '';
 		const status = panel?.querySelector<HTMLElement>('[data-chat-stage-adjustment-status]');
 		if (status) status.textContent = chatStageAdjustmentNotice ?? '';
 		panel?.querySelectorAll<HTMLButtonElement>('[data-chat-stage-reset], [data-chat-stage-cancel], [data-chat-stage-save]').forEach((button) => {
@@ -930,8 +954,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		isCompanionPresenceFolded = false;
 		const suiteId = snapshot?.preferences.suiteLibrary.activeSuiteId;
 		chatStageEditingSuiteId = suiteId;
-		chatStageSavedProfile = resolveSuiteStageProfile(snapshot, suiteId);
-		chatStageDraftProfile = clonePetChatStageProfile(chatStageSavedProfile);
+		chatStageSavedProfile = resolveCompanionStageProfile(snapshot);
+		chatStageDraftProfile = chatStageSavedProfile;
 		chatStageAdjustmentNotice = undefined;
 		isChatStageSaving = false;
 		isChatStageAdjusting = true;
@@ -943,7 +967,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	function cancelChatStageAdjustment(): void {
 		if (!isChatStageAdjusting || isChatStageSaving) return;
-		chatStageDraftProfile = clonePetChatStageProfile(chatStageSavedProfile);
+		chatStageDraftProfile = chatStageSavedProfile;
 		companionStageLifecycle.setChatStageProfile(chatStageDraftProfile);
 		isChatStageAdjusting = false;
 		chatStageAdjustmentNotice = undefined;
@@ -955,7 +979,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	function resetChatStageAdjustment(): void {
 		if (isChatStageSaving) return;
-		setChatStageDraft(clonePetChatStageProfile(DEFAULT_PET_CHAT_STAGE_PROFILE));
+		chatStageDraftProfile = undefined;
+		companionStageLifecycle.setChatStageProfile(undefined);
+		syncCompanionStageAdjustmentPanel();
 	}
 
 	async function saveChatStageAdjustment(): Promise<void> {
@@ -972,15 +998,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		chatStageAdjustmentNotice = '正在保存…';
 		syncCompanionStageAdjustmentPanel();
 		try {
-			const profile = isDefaultPetChatStageProfile(chatStageDraftProfile)
-				? undefined
-				: clonePetChatStageProfile(chatStageDraftProfile);
-			const outcome = await operation(profile, editingSuiteId);
+			const outcome = await operation(chatStageDraftProfile, editingSuiteId);
 			if (editGeneration !== chatStageEditGeneration || readinessDisposed) return;
 			if (outcome.status === 'committed' || outcome.status === 'unchanged') {
 				if (options.companionStageSnapshot) options.companionStageSnapshot.preferences = outcome.snapshot;
-				chatStageSavedProfile = resolveSuiteStageProfile(options.companionStageSnapshot, chatStageEditingSuiteId);
-				chatStageDraftProfile = clonePetChatStageProfile(chatStageSavedProfile);
+				chatStageSavedProfile = resolveCompanionStageProfile(options.companionStageSnapshot);
+				chatStageDraftProfile = chatStageSavedProfile;
 				isChatStageAdjusting = false;
 				chatStageAdjustmentNotice = undefined;
 				chatStageEditingSuiteId = undefined;
@@ -1003,15 +1026,19 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
 	}
 
-	function moveChatStage(layout: PetStageViewportLayout, dx: number, dy: number): void {
+	function moveChatStage(layout: PetStageViewportLayout, dx: number | undefined, dy: number | undefined): void {
 		const { availableRect: available, visualRect: visual } = layout;
 		if (available.width <= 0 || available.height <= 0) return;
-		const x = Math.min(Math.max(visual.x + dx, available.x), available.x + available.width - visual.width);
-		const y = Math.min(Math.max(visual.y + dy, available.y), available.y + available.height - visual.height);
-		setChatStageDraft({
-			offsetX: (x - (available.x + (available.width - visual.width) / 2)) / available.width,
-			offsetY: (y - (available.y + available.height - visual.height)) / available.height,
-		});
+		const next: Partial<PetChatStageProfile> = {};
+		if (dx !== undefined) {
+			const x = Math.min(Math.max(visual.x + dx, available.x), available.x + available.width - visual.width);
+			next.offsetX = (x - (available.x + (available.width - visual.width) / 2)) / available.width;
+		}
+		if (dy !== undefined) {
+			const y = Math.min(Math.max(visual.y + dy, available.y), available.y + available.height - visual.height);
+			next.offsetY = (y - (available.y + available.height - visual.height)) / available.height;
+		}
+		setChatStageDraft(next);
 	}
 	const sidebarResize = createPetChatSidebarResizeController({
 		root,
@@ -2448,12 +2475,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			if (!layout || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
 			event.preventDefault();
 			const step = event.shiftKey ? 20 : 4;
-			moveChatStage(layout, event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0,
-				event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0);
+			moveChatStage(layout, event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : undefined,
+				event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : undefined);
 		}, { signal: persistentLayoutBindings?.signal });
 
 		root.querySelector<HTMLInputElement>('[data-chat-stage-scale]')?.addEventListener('input', (event) => {
 			setChatStageDraft({ scaleMultiplier: Number((event.currentTarget as HTMLInputElement).value) });
+		}, { signal: persistentLayoutBindings?.signal });
+		root.querySelector<HTMLButtonElement>('[data-chat-stage-recommend]')?.addEventListener('click', () => {
+			const offsetY = companionStageLifecycle.getRecommendedOffsetY();
+			if (chatStageDraftProfile && offsetY !== undefined) setChatStageDraft({ offsetY });
 		}, { signal: persistentLayoutBindings?.signal });
 		root.querySelector<HTMLButtonElement>('[data-chat-stage-reset]')?.addEventListener('click', resetChatStageAdjustment, { signal: persistentLayoutBindings?.signal });
 		root.querySelector<HTMLButtonElement>('[data-chat-stage-cancel]')?.addEventListener('click', cancelChatStageAdjustment, { signal: persistentLayoutBindings?.signal });
@@ -3880,10 +3911,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         chatStageEditingSuiteId = undefined;
       }
       if (!isChatStageAdjusting) {
-        chatStageDraftProfile = clonePetChatStageProfile(chatStageSavedProfile);
+        chatStageDraftProfile = chatStageSavedProfile;
         companionStageLifecycle.setChatStageProfile(chatStageDraftProfile);
       }
       render();
+      void snapshot.refreshInstalledAssetRegistry?.().then((changed) => {
+        if (changed && !readinessDisposed) render();
+      }).catch(() => {});
     },
     setCompanionIdentity(nextCompanionIdentity) {
       const nextIdentity = resolveCompanionIdentity(nextCompanionIdentity);

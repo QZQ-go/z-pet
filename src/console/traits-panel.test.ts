@@ -451,7 +451,7 @@ describe("traits-panel", () => {
 		openTraitsPanel(root);
 		root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]")?.click();
 		expect(openCrop).toHaveBeenCalled();
-		await flushMicrotasks(16);
+		await openCrop.mock.results[0]?.value;
 
 		const mergedAssetIds = Object.keys(registry).filter((assetId) =>
 			assetId.startsWith("user:upload/avatar-"),

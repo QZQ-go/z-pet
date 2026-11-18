@@ -1,4 +1,6 @@
 import type { PetStageVisualSnapshot } from "../asset-store/pet-appearance";
+import type { PetAssetGeometryStatus } from "../asset-store/pet-asset-geometry";
+import type { PetVisualGeometry } from "../asset-store/pet-geometry";
 import type {
 	ResizeEditorLogicalSize,
 	ResizeEditorOverlayMetrics,
@@ -35,12 +37,9 @@ export interface PetResizeEditorMainWindowPayload {
 	scaleFactor: number;
 }
 
-export interface PetResizeEditorVisualGeometryPayload {
-	left: number;
-	top: number;
-	right: number;
-	bottom: number;
-}
+export type PetResizeEditorVisualGeometryPayload =
+	| { status: "ready"; geometry: PetVisualGeometry }
+	| { status: Exclude<PetAssetGeometryStatus, "ready"> };
 
 export interface PetResizeEditorInitPayload {
 	handoffId: string;
@@ -50,7 +49,7 @@ export interface PetResizeEditorInitPayload {
 	suiteName?: string;
 	mainWindow: PetResizeEditorMainWindowPayload;
 	overlay: ResizeEditorOverlayMetrics;
-	visualGeometryLogicalPx?: PetResizeEditorVisualGeometryPayload;
+	visualGeometry: PetResizeEditorVisualGeometryPayload;
 }
 
 export interface PetResizeEditorReadyPayload {

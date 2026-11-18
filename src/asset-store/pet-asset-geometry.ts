@@ -1,7 +1,8 @@
-import type {
-  PetImageSize,
-  PetVisualBounds,
-  PetVisualGeometry,
+import {
+  PET_VISUAL_GEOMETRY_ALGORITHM_VERSION,
+  type PetImageSize,
+  type PetVisualBounds,
+  type PetVisualGeometry,
 } from './pet-geometry';
 
 export type PetAssetGeometryStatus = 'ready' | 'fallback' | 'pending' | 'failed';
@@ -14,7 +15,7 @@ export type PetAssetGeometrySource =
   | 'full-frame-fallback'
   | 'default-fallback';
 
-export const PET_ASSET_GEOMETRY_ALGORITHM_VERSION = 1;
+export const PET_ASSET_GEOMETRY_ALGORITHM_VERSION = PET_VISUAL_GEOMETRY_ALGORITHM_VERSION;
 export const PET_ASSET_TRANSPARENT_BOUNDS_ALPHA_THRESHOLD = 96;
 
 export interface PetAssetTransparentBoundsMetadata {
@@ -25,8 +26,18 @@ export interface PetAssetTransparentBoundsMetadata {
 }
 
 export interface PetAssetGeometryMetadata {
+  assetIdentity?: PetAssetGeometryIdentity;
   imageSize?: PetImageSize;
   transparentBounds?: PetAssetTransparentBoundsMetadata;
+}
+
+export interface PetAssetGeometryIdentity {
+  assetId: string;
+  indexedSrc: string;
+  installedPath?: string;
+  sha256?: string;
+  /** Legacy entries can reuse a URL, so distinguish index revisions. */
+  revision?: number;
 }
 
 export interface PetAssetGeometrySnapshot {
@@ -52,21 +63,25 @@ export interface ComputedPetAssetGeometryEvent {
   imageUrl: string;
   alphaThreshold: number;
   geometry: PetVisualGeometry;
+  assetIdentity?: PetAssetGeometryIdentity;
 }
 
 export type LoadPetVisualGeometry = (
   imageUrl: string,
   alphaThreshold: number,
+  contentKey?: string,
 ) => Promise<PetVisualGeometry | null>;
 
 function createPetAssetGeometryCacheKey({
   imageUrl,
   alphaThreshold,
-}: Pick<ResolvePetAssetGeometryOptions, 'imageUrl' | 'alphaThreshold'>): string {
+  metadata,
+}: ResolvePetAssetGeometryOptions): string {
   return JSON.stringify({
     algorithmVersion: PET_ASSET_GEOMETRY_ALGORITHM_VERSION,
     alphaThreshold,
     imageUrl,
+    assetIdentity: metadata?.assetIdentity,
   });
 }
 
@@ -128,6 +143,8 @@ function resolveMetadataTransparentBoundsGeometry(
     || transparentBounds.alphaThreshold !== alphaThreshold
     || transparentBounds.algorithmVersion !== PET_ASSET_GEOMETRY_ALGORITHM_VERSION
     || !isValidSha256(transparentBounds.imageSha256)
+    || (metadata?.assetIdentity !== undefined
+      && metadata.assetIdentity.sha256 !== transparentBounds.imageSha256)
     || !isValidPetVisualBounds(transparentBounds.bounds)
   ) {
     return null;
@@ -186,16 +203,30 @@ export function createPendingPetAssetGeometrySnapshot({
 
 export function createPetAssetGeometryResolver({
   loadVisualGeometry,
+  loadInstalledVisualGeometry,
   onComputedGeometry,
 }: {
   loadVisualGeometry: LoadPetVisualGeometry;
+  loadInstalledVisualGeometry?: (
+    identity: PetAssetGeometryIdentity,
+    alphaThreshold: number,
+  ) => Promise<PetVisualGeometry | null>;
   onComputedGeometry?: (event: ComputedPetAssetGeometryEvent) => void;
 }): PetAssetGeometryResolver {
   const readyGeometryCache = new Map<string, PetVisualGeometry>();
+  const pendingGeometryByKey = new Map<string, Promise<PetVisualGeometry | null>>();
+  const latestKeyByRequest = new Map<string, string>();
 
   return {
     async resolve(options) {
       const cacheKey = createPetAssetGeometryCacheKey(options);
+      const assetIdentity = options.metadata?.assetIdentity;
+      const requestKey = JSON.stringify([options.imageUrl, options.alphaThreshold]);
+      const previousKey = latestKeyByRequest.get(requestKey);
+      if (previousKey && previousKey !== cacheKey) {
+        readyGeometryCache.delete(previousKey);
+      }
+      latestKeyByRequest.set(requestKey, cacheKey);
       const cachedGeometry = readyGeometryCache.get(cacheKey);
 
       if (cachedGeometry) {
@@ -221,7 +252,21 @@ export function createPetAssetGeometryResolver({
         };
       }
 
-      const geometry = await loadVisualGeometry(options.imageUrl, options.alphaThreshold).catch(() => null);
+      let pendingGeometry = pendingGeometryByKey.get(cacheKey);
+      if (!pendingGeometry) {
+        pendingGeometry = Promise.resolve().then(() => assetIdentity
+          ? loadInstalledVisualGeometry?.(assetIdentity, options.alphaThreshold)
+            ?? loadVisualGeometry(options.imageUrl, options.alphaThreshold, cacheKey)
+          : loadVisualGeometry(options.imageUrl, options.alphaThreshold))
+          .catch(() => null)
+          .finally(() => pendingGeometryByKey.delete(cacheKey));
+        pendingGeometryByKey.set(cacheKey, pendingGeometry);
+      }
+      const geometry = await pendingGeometry;
+
+      if (latestKeyByRequest.get(requestKey) !== cacheKey) {
+        return createFullFramePetAssetGeometrySnapshot(options);
+      }
 
       if (!geometry) {
         const metadataImageSize = resolveMetadataImageSize(options.metadata);
@@ -232,12 +277,15 @@ export function createPetAssetGeometryResolver({
         return createFullFramePetAssetGeometrySnapshot(options);
       }
 
-      readyGeometryCache.set(cacheKey, geometry);
-      onComputedGeometry?.({
-        imageUrl: options.imageUrl,
-        alphaThreshold: options.alphaThreshold,
-        geometry,
-      });
+      if (!readyGeometryCache.has(cacheKey)) {
+        readyGeometryCache.set(cacheKey, geometry);
+        onComputedGeometry?.({
+          imageUrl: options.imageUrl,
+          alphaThreshold: options.alphaThreshold,
+          geometry,
+          ...(assetIdentity ? { assetIdentity } : {}),
+        });
+      }
 
       return {
         status: 'ready',

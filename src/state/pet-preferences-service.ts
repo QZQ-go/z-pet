@@ -710,8 +710,7 @@ export function createPetPreferencesService({
       return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, { avatar }));
     },
     setActiveSuiteChatStage(chatStage) {
-      // Undefined clears the override so the suite falls back to the
-      // identity default instead of persisting an explicit identity value.
+      // Clearing the override restores the automatic chat-stage position.
       return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
         ...(chatStage ? { chatStage } : { chatStage: undefined }),
       }));

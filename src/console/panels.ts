@@ -4,6 +4,7 @@ import {
 	type PetVisualSlot,
 	resolveAssetForSlot,
 } from "../asset-store/pet-appearance";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import {
 	resolveBundledSystemGalleryItemAssetId,
 	type BundledSystemGalleryItem,
@@ -506,10 +507,12 @@ export function renderSuiteDeleteConfirmation({
 export function renderPetSuitePanel({
 	suiteLibrary,
 	installedAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
+	installedAssetRegistry,
 	openMenuId,
 }: {
 	suiteLibrary: PetSuiteLibrary;
 	installedAssetStoreIndex?: InstalledAssetStoreIndex;
+	installedAssetRegistry?: InstalledAssetRegistry;
 	openMenuId: string | null;
 }): string {
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
@@ -529,6 +532,7 @@ export function renderPetSuitePanel({
 								suite,
 								activeSuiteId: activeSuite.id,
 								installedAssetStoreIndex,
+								installedAssetRegistry,
 							});
 							const suiteId = escapeHtml(suite.id);
 							const suiteName = escapeHtml(suite.name);

@@ -63,6 +63,8 @@ import {
 } from "./panels";
 import { mountSuitePanelInteractions } from "./suite-panel";
 import { mountSuitePreviewMotion } from "./suite-preview-lifecycle";
+import { createAppDataAssetGeometryResolver } from "../asset-store/pet-app-data-asset-geometry";
+import { PET_ASSET_TRANSPARENT_BOUNDS_ALPHA_THRESHOLD } from "../asset-store/pet-asset-geometry";
 import type {
 	PetSuitePackageExporter,
 	PetSuitePackageImporter,
@@ -749,11 +751,21 @@ export function mountActiveConsoleSectionInteractions({
 			installedAssetRegistry,
 			appDataAssetStoreDriver,
 		});
+		const geometryResolver = createAppDataAssetGeometryResolver(appDataAssetStoreDriver);
+		const previewMetadataBySrc = new Map(
+			Object.values(installedAssetRegistry ?? {}).map((entry) => [entry.src, entry.geometryMetadata]),
+		);
 		mountSuitePreviewMotion({
 			root,
 			signal: mounted.suiteRootEventsController.signal,
 			performancePowerMode: getPreferences().performancePowerMode,
 			idleAnimationPolicy: getPerformanceProfile().idleAnimation,
+			resolveGeometry: (imageUrl, stageBaseSize) => geometryResolver.resolve({
+				imageUrl,
+				stageBaseSize,
+				alphaThreshold: PET_ASSET_TRANSPARENT_BOUNDS_ALPHA_THRESHOLD,
+				metadata: previewMetadataBySrc.get(imageUrl),
+			}),
 		});
 	}
 

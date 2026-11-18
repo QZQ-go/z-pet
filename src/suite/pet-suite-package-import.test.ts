@@ -10,7 +10,12 @@ vi.mock('../state/pet-suite-local-id', () => ({
     return `suite-${index}`;
   },
 }));
-import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
+import { createHash } from "node:crypto";
+import { inflateSync } from "node:zlib";
+import { loadAppDataAssetStoreIndex, type AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
+import { createAppDataAssetGeometryResolver, precomputeAppDataAssetTransparentBounds } from "../asset-store/pet-app-data-asset-geometry";
+import { resolvePetVisualBoundsFromImageData } from "../asset-store/pet-geometry";
+import { buildInstalledUserAssetRegistry } from "../asset-store/pet-installed-asset-store";
 import { sanitizePetPreferences, loadPetPreferences, savePetPreferences, exportActivePetSuitePackage } from "../state/pet-preferences";
 import { createPetRuntimeProjectionFromPreferences } from "../pet-app/runtime-projection";
 import { createPetPreferencesService } from "../state/pet-preferences-service";
@@ -798,9 +803,67 @@ describe("pet-suite-package-import", () => {
 		});
 
 		expect(precomputeTransparentBounds).toHaveBeenCalledWith(driver, {
-			assetId: "user:imported/pkg-1/idle",
-			src: `asset://local/${driver.assetWrites[0]!.path}`,
+			asset: expect.objectContaining({
+				assetId: "user:imported/pkg-1/idle",
+				src: `asset://local/${driver.assetWrites[0]!.path}`,
+			}),
+			bytes: createWebpBytes(),
 		});
+	});
+
+	it("reopens a transparent PNG imported through the normal package path with cached geometry", async () => {
+		// 4×3 RGBA PNG, with two opaque pixels in the middle row and transparent margins.
+		const bytes = Uint8Array.from(Buffer.from(
+			"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAF0lEQVR4nGO4EZjHgIxhjP9QzMCArgIAJSEVE621HtsAAAAASUVORK5CYII=",
+			"base64",
+		));
+		const bundle = createBundle();
+		const assetFile = { path: "assets/idle.png", mime: "image/png" as const, size: bytes.byteLength };
+		bundle.manifest.assets.idle = assetFile;
+		bundle.assets.idle = { ...assetFile, bytes };
+		const archiveBytes = await serializePetSuitePackageArchive(bundle);
+		const driver = createDriver();
+
+		// Vitest's Node environment supplies decoded RGBA at the browser Canvas boundary.
+		const loadGeometry = vi.fn(async (input: Uint8Array, _mime: string, alphaThreshold: number) => {
+			const imageSize = { width: 4, height: 3 };
+			const png = Buffer.from(input);
+			const scanlines = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
+			const rgba = new Uint8ClampedArray(48);
+			for (let row = 0; row < imageSize.height; row += 1) {
+				rgba.set(scanlines.subarray(row * 17 + 1, (row + 1) * 17), row * 16);
+			}
+			const bounds = resolvePetVisualBoundsFromImageData(rgba, imageSize.width, imageSize.height, alphaThreshold);
+			return bounds ? { imageSize, bounds } : null;
+		});
+		const imported = await importPetSuitePackageArchiveWithResult(sanitizePetPreferences({}), archiveBytes, driver, {
+			...withPackageInstanceId("pkg-1"),
+			precomputeTransparentBounds: (store, request) =>
+				precomputeAppDataAssetTransparentBounds(store, request, loadGeometry),
+		});
+		expect(imported.status).toBe("imported");
+
+		const index = await loadAppDataAssetStoreIndex(driver);
+		const [asset] = index.assets;
+		const sha256 = createHash("sha256").update(bytes).digest("hex");
+		const geometry = {
+			imageSize: { width: 4, height: 3 },
+			bounds: { left: 0.25, top: 1 / 3, right: 0.75, bottom: 2 / 3 },
+		};
+		expect(asset).toMatchObject({
+			sha256,
+			imageSize: geometry.imageSize,
+			transparentBounds: { imageSha256: sha256, alphaThreshold: 96, algorithmVersion: 1, bounds: geometry.bounds },
+		});
+
+		const registry = buildInstalledUserAssetRegistry(index);
+		await expect(createAppDataAssetGeometryResolver(driver, loadGeometry).resolve({
+			imageUrl: asset.src,
+			metadata: registry[asset.assetId].geometryMetadata,
+			alphaThreshold: 96,
+			stageBaseSize: { width: 320, height: 440 },
+		})).resolves.toMatchObject({ status: "ready", source: "metadata-cache", geometry });
+		expect(loadGeometry).toHaveBeenCalledTimes(1);
 	});
 
 	it("keeps package import successful when transparent bounds precompute fails", async () => {

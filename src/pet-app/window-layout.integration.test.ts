@@ -2,6 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountPetApp, resolvePetLayoutContract } from "../pet-app";
+import type { PetAssetGeometryResolver } from "../asset-store/pet-asset-geometry";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import {
 	DEFAULT_PET_REST_CONFIG,
 	PET_IDLE_REST_DELAY_JITTER_MS,
@@ -20,12 +22,15 @@ import {
 	readSandboxPreferences,
 	seedSandboxPreferences,
 } from "./test-helpers";
-import type {
-	PetResizeEditorApplyPayload,
-	PetResizeEditorCancelPayload,
-	PetResizeEditorReadyPayload,
+import {
+	PET_RESIZE_EDITOR_CANCEL_EVENT,
+	type PetResizeEditorApplyPayload,
+	type PetResizeEditorCancelPayload,
+	type PetResizeEditorInitPayload,
+	type PetResizeEditorReadyPayload,
 } from "../resize-editor/events";
 import type { OpenPetResizeEditorWindowOptions } from "../shell/pet-resize-editor-window";
+import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 
 const {
 	listenMock,
@@ -422,6 +427,106 @@ describe("pet-app window layout", () => {
 			x: 320,
 			y: 240,
 		});
+	});
+
+	it("freezes each isolated handoff to the active idle source and geometry revision", async () => {
+		vi.stubGlobal("__TAURI_INTERNALS__", {});
+		vi.spyOn(window.navigator, "platform", "get").mockReturnValue("MacIntel");
+		let cancelListener: ((event: { payload: PetResizeEditorCancelPayload }) => void) | undefined;
+		setListenMockImplementation(async (eventName, handler) => {
+			if (eventName === PET_RESIZE_EDITOR_CANCEL_EVENT) {
+				cancelListener = handler as typeof cancelListener;
+			}
+			return vi.fn();
+		});
+		const idleSrc = "asset://local/idle.webp";
+		const assetId = "user:upload/idle";
+		const revision = (value: number) => ({ assetId, indexedSrc: idleSrc, revision: value });
+		const registry: InstalledAssetRegistry = {
+			[assetId]: {
+				type: "user",
+				assetId,
+				src: idleSrc,
+				hitTestSrc: idleSrc,
+				geometryMetadata: { assetIdentity: revision(1) },
+			},
+		};
+		const resolve = vi.fn<PetAssetGeometryResolver["resolve"]>(async ({ imageUrl, alphaThreshold, metadata }) => ({
+			status: "ready",
+			source: "computed",
+			imageUrl,
+			alphaThreshold,
+			geometry: {
+				imageSize: { width: 1500, height: 2000 },
+				bounds: {
+					left: metadata?.assetIdentity?.revision === 1 ? 0.1 : 0.3,
+					top: 0.4,
+					right: 0.8,
+					bottom: 0.95,
+				},
+			},
+		}));
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const defaults = createDefaultPetPreferences();
+		const originalSuite = defaults.suiteLibrary.suites[0];
+		const otherSuite = {
+			...originalSuite,
+			id: "suite-other-pet",
+			name: "Other pet",
+			appearanceRefs: {},
+			appearanceSources: {},
+		};
+		await seedSandboxPreferences(storage, {
+			...defaults,
+			appearanceRefs: { idle: { type: "user", assetId } },
+			suiteLibrary: {
+				activeSuiteId: originalSuite.id,
+				suites: [{ ...originalSuite, appearanceRefs: { idle: { type: "user", assetId } } }, otherSuite],
+			},
+			installedAssetRegistry: registry,
+		});
+		const root = document.createElement("div");
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			installedAssetRegistry: registry,
+			assetGeometryResolver: { resolve },
+			hitTester: createHitTesterSpy(),
+			storage,
+			windowController: createWindowControllerSpy(),
+		});
+		const openEditor = async (openCount: number) => {
+			enterResizeMode(root);
+			await vi.waitFor(() => expect(openPetResizeEditorWindowMock).toHaveBeenCalledTimes(openCount));
+			const calls = openPetResizeEditorWindowMock.mock.calls as unknown as [OpenPetResizeEditorWindowOptions][];
+			const options = calls[calls.length - 1]?.[0];
+			if (!options?.initPayload) throw new Error("Expected resize editor handoff payload");
+			return options.initPayload as PetResizeEditorInitPayload;
+		};
+		const initial = await openEditor(1);
+		expect(initial).toMatchObject({
+			visualSnapshot: { mode: "idle", frontAssetSrc: idleSrc },
+			visualGeometry: { status: "ready", geometry: { bounds: { left: 0.1 } } },
+		});
+		registry[assetId].geometryMetadata = { assetIdentity: revision(2) };
+		cancelListener?.({ payload: { handoffId: initial.handoffId } });
+		await flushMicrotasks(8);
+		const replaced = await openEditor(2);
+		expect(replaced).toMatchObject({
+			visualSnapshot: { frontAssetSrc: idleSrc },
+			visualGeometry: { status: "ready", geometry: { bounds: { left: 0.3 } } },
+		});
+		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+			...preferences,
+			appearanceRefs: otherSuite.appearanceRefs,
+			appearanceSources: otherSuite.appearanceSources,
+			suiteLibrary: { ...preferences.suiteLibrary, activeSuiteId: otherSuite.id },
+		}));
+		cancelListener?.({ payload: { handoffId: replaced.handoffId } });
+		await flushMicrotasks(8);
+		const switched = await openEditor(3);
+		expect(switched.visualSnapshot.frontAssetSrc).toBe("/src/assets/pet-xiaoz-idle.webp");
+		expect(initial.visualGeometry).toMatchObject({ status: "ready", geometry: { bounds: { left: 0.1 } } });
 	});
 
 	it.each([false, true])("temporarily moves the pet into the isolated resize editor safe area and restores it on cancel (save fails: %s)", async (writeFails) => {

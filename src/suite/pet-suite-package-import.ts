@@ -241,10 +241,11 @@ export async function importPetSuitePackageBundleWithResult(
 	const installedAssets: Record<string, { assetId: string; src: string }> = {};
 
 	for (const [packageAssetId, payload] of Object.entries(bundle.assets)) {
+		const bytes = payload.bytes.slice();
 		const installedAsset = await tryInstallImportedAsset(driver, {
 			packageId: packageInstanceId,
 			packageAssetId,
-			bytes: payload.bytes,
+			bytes,
 			mime: payload.mime,
 		});
 
@@ -259,8 +260,8 @@ export async function importPetSuitePackageBundleWithResult(
 		};
 
 		await tryPrecomputeTransparentBounds(precomputeTransparentBounds, driver, {
-			assetId: installedAsset.assetId,
-			src: installedAsset.src,
+			asset: installedAsset,
+			bytes,
 		});
 	}
 

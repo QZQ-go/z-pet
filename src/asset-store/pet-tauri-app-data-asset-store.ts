@@ -3,7 +3,8 @@ import type { AppDataAssetStoreDriver } from './pet-app-data-asset-store';
 import { resolveInstalledUserAssetPath, type InstalledUserAssetEntry } from './pet-installed-asset-store';
 import type { PetSuitePackageExportDriver } from '../suite/pet-suite-package-export';
 
-export interface TauriAppDataAssetStoreDriver extends AppDataAssetStoreDriver, PetSuitePackageExportDriver {
+export interface TauriAppDataAssetStoreDriver
+  extends Omit<AppDataAssetStoreDriver, 'readAssetBytes'>, PetSuitePackageExportDriver {
   createAssetStagingDirectory(): Promise<string>;
   writeStagedAssetFile(stagingId: string, path: string, bytes: Uint8Array): Promise<void>;
   commitStagedAssetFile(stagingId: string, path: string): Promise<string>;

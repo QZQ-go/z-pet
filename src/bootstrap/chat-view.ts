@@ -28,6 +28,8 @@ import type { PetPreferencesRepositoryService } from "../state/pet-preferences-r
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import { createAppDataAssetGeometryResolver } from "../asset-store/pet-app-data-asset-geometry";
+import { refreshInstalledAssetRegistry } from "../asset-store/pet-app-data-asset-store";
 
 export async function mountChatView(root: HTMLElement): Promise<void> {
 	const chatUrl = new URL(window.location.href);
@@ -107,6 +109,11 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 					appearance: context.appearance,
 					preferences,
 					installedAssetRegistry: context.installedAssetRegistry,
+					assetGeometryResolver: createAppDataAssetGeometryResolver(context.appDataAssetStoreDriver),
+					refreshInstalledAssetRegistry: () => refreshInstalledAssetRegistry(
+						context.installedAssetRegistry,
+						context.appDataAssetStoreDriver,
+					),
 				};
 			}
 		} else {

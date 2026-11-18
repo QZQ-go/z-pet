@@ -28,6 +28,20 @@ function createSuite(overrides: Partial<PetSuite> = {}): PetSuite {
 }
 
 describe("projectPetSuiteCardSummary", () => {
+	it("shows legacy idle before other slots with installed refs", () => {
+		const idleSrc = "data:image/png;base64,idle";
+		const summary = projectPetSuiteCardSummary({
+			suite: createSuite({
+				appearanceRefs: {
+					working: { type: "system", assetId: "default-pet/working" },
+				},
+				appearanceSources: { idle: idleSrc },
+			}),
+			activeSuiteId: "suite-default",
+		});
+		expect(summary.primaryPreviewSrc).toBe(idleSrc);
+	});
+
 	it("formats a local suite import timestamp for the card summary", () => {
 		expect(formatSuiteImportedAt("2026-09-25T14:01:00.000Z")).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
 		expect(formatSuiteImportedAt(undefined)).toBeNull();

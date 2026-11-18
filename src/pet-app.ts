@@ -1,6 +1,6 @@
 import type { PetAppearanceConfig } from "./asset-store/pet-appearance";
 import { invoke } from "@tauri-apps/api/core";
-import type { ComputedPetAssetGeometryEvent } from "./asset-store/pet-asset-geometry";
+import type { PetAssetGeometryResolver } from "./asset-store/pet-asset-geometry";
 import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
 import { recordRendererDiagnostic } from "./diagnostics/local-diagnostic-producer";
 import { attachPetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
@@ -72,6 +72,7 @@ import {
 	type PetResizeEditorCancelPayload,
 	type PetResizeEditorInitPayload,
 	type PetResizeEditorReadyPayload,
+	type PetResizeEditorVisualGeometryPayload,
 } from "./resize-editor/events";
 
 interface MountPetAppOptions {
@@ -80,12 +81,8 @@ interface MountPetAppOptions {
 	windowController?: PetWindowController;
 	storage?: Storage;
 	installedAssetRegistry?: InstalledAssetRegistry;
+	assetGeometryResolver?: PetAssetGeometryResolver;
 	performancePowerModeOverride?: PetPerformancePowerMode;
-	persistComputedAssetGeometry?: (event: {
-		assetId: string;
-		alphaThreshold: number;
-		geometry: ComputedPetAssetGeometryEvent["geometry"];
-	}) => Promise<void> | void;
 	interactiveOverlays?: Set<HTMLElement>;
 }
 
@@ -116,8 +113,8 @@ export async function mountPetApp(
 		appearance,
 		hitTester,
 		installedAssetRegistry,
+		assetGeometryResolver,
 		performancePowerModeOverride: providedPerformancePowerModeOverride,
-		persistComputedAssetGeometry,
 		interactiveOverlays: providedInteractiveOverlays,
 		windowController = createPetWindowController(),
 		storage,
@@ -209,7 +206,7 @@ export async function mountPetApp(
 		elements: mountedElements,
 		imageManager: activeImageManager,
 		installedAssetRegistry,
-		persistComputedAssetGeometry,
+		assetGeometryResolver,
 	});
 
 	function applyPetScale(
@@ -409,7 +406,13 @@ export async function mountPetApp(
 		};
 		const handoffId = createResizeEditorHandoffId();
 		const idleAsset = activeImageManager.resolveSnapshot("idle");
-		const workingAsset = activeImageManager.resolveSnapshot("working");
+		let idleGeometry: PetResizeEditorVisualGeometryPayload = { status: "pending" };
+		void visualGeometryController.resolvePreviewGeometry(idleAsset.src).then(
+			({ status, geometry }) => {
+				idleGeometry = status === "ready" ? { status, geometry } : { status };
+			},
+			() => { idleGeometry = { status: "failed" }; },
+		);
 		const editorSizeLogicalPx = resolvePetResizeEditorSliderWindowLayout(
 			Math.max(currentEffectivePetScale, maxPetScale),
 		);
@@ -516,13 +519,13 @@ export async function mountPetApp(
 			visualSnapshot: {
 				mode: "idle",
 				frontAssetSrc: idleAsset.src,
-				backAssetSrc: workingAsset.src,
+				backAssetSrc: idleAsset.src,
 			},
 			mainWindow: {
 				...visibleMainWindow,
 			},
 			overlay,
-			visualGeometryLogicalPx: visualGeometryController.getMeasuredVisualGeometry() ?? undefined,
+			visualGeometry: idleGeometry,
 		};
 		let restored = false;
 		const restoreMainWindow = async (): Promise<void> => {

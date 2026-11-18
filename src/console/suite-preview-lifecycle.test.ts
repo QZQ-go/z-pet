@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PetAssetGeometrySnapshot } from "../asset-store/pet-asset-geometry";
 import { DEFAULT_PET_IDLE_ANIMATION_POLICY } from "../runtime/pet-performance-profile";
 import { renderConsolePetPreviewStage } from "./pet-preview-stage";
 import {
@@ -7,6 +8,7 @@ import {
 	resolveSuitePreviewPhase,
 	SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE,
 	SUITE_PREVIEW_STAGE_ATTRIBUTE,
+	type SuitePreviewMotionOptions,
 } from "./suite-preview-lifecycle";
 
 const mountedControllers: Array<{ disconnect: () => void }> = [];
@@ -150,7 +152,7 @@ function setDocumentVisibility(next: DocumentVisibilityState): void {
 
 function mountDefault(
 	root: HTMLElement,
-	options: { performancePowerMode?: "default" | "low-power" } = {},
+	options: Partial<Pick<SuitePreviewMotionOptions, "performancePowerMode" | "resolveGeometry">> = {},
 ) {
 	const controller = new AbortController();
 	const mounted = mountSuitePreviewMotion({
@@ -158,6 +160,7 @@ function mountDefault(
 		signal: controller.signal,
 		performancePowerMode: options.performancePowerMode ?? "default",
 		idleAnimationPolicy: DEFAULT_PET_IDLE_ANIMATION_POLICY,
+		resolveGeometry: options.resolveGeometry,
 	});
 	mountedControllers.push(mounted);
 	return { abort: () => controller.abort(), ...mounted };
@@ -369,6 +372,45 @@ describe("mountSuitePreviewMotion", () => {
 		image.dispatchEvent(new Event("load"));
 
 		expect(isPlaying(stage)).toBe(true);
+	});
+
+	it("centers the displayed image in reduced motion and ignores results after remount", async () => {
+		stubReducedMotionQuery(true);
+		const root = mountSuiteCards(["suite-a"]);
+		const stage = getStage(root, "suite-a");
+		const image = markImageReady(stage, 150);
+		Object.defineProperty(image, "naturalHeight", { value: 200 });
+		Object.defineProperty(stage, "clientWidth", { value: 310 });
+		Object.defineProperty(stage, "clientHeight", { value: 260 });
+		const imageUrl = image.getAttribute("src")!;
+		const snapshot: PetAssetGeometrySnapshot = {
+			status: "ready",
+			imageUrl,
+			alphaThreshold: 96,
+			source: "computed",
+			geometry: {
+				imageSize: { width: 150, height: 200 },
+				bounds: { left: 0.14, right: 0.86, top: 0.46, bottom: 0.935 },
+			},
+		};
+		let completeFirst!: (geometry: PetAssetGeometrySnapshot) => void;
+		const firstMeasurement = new Promise<PetAssetGeometrySnapshot>((resolve) => { completeFirst = resolve; });
+		const first = mountDefault(root, { resolveGeometry: () => firstMeasurement });
+		currentObserver().emit(stage, true);
+		first.abort();
+
+		const resolveGeometry = vi.fn().mockResolvedValue(snapshot);
+		mountDefault(root, { resolveGeometry });
+		expect(resolveGeometry).not.toHaveBeenCalled();
+		completeFirst(snapshot);
+		await firstMeasurement;
+		expect(image.style.getPropertyValue("--pet-suite-preview-width")).toBe("");
+
+		currentObserver().emit(stage, true);
+		await vi.waitFor(() => expect(image.style.getPropertyValue("--pet-suite-preview-width")).not.toBe(""));
+		expect(resolveGeometry).toHaveBeenCalledWith(imageUrl, { width: 150, height: 200 });
+		expect(isPlaying(stage)).toBe(false);
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).toBe("");
 	});
 
 	it("releases observers, listeners and playback state on unmount", () => {

@@ -324,6 +324,7 @@
 .pet-console-suite-card__preview-stage {
   width: 100%;
   height: 100%;
+  overflow: clip;
 }
 
 .pet-console-suite-card__preview-stage .pet-motion-frame,
@@ -339,9 +340,12 @@
 }
 
 .pet-console-suite-card__preview-image {
+  position: absolute;
+  left: var(--pet-suite-preview-x, 0);
+  top: var(--pet-suite-preview-y, 0);
   display: block;
-  width: 100%;
-  height: 100%;
+  width: var(--pet-suite-preview-width, 100%);
+  height: var(--pet-suite-preview-height, 100%);
   object-fit: contain;
   object-position: center;
 }

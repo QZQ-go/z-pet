@@ -144,6 +144,12 @@ function collectPreviewSources(
 		}
 	};
 
+	// A legacy inline idle still takes precedence over other configured slots.
+	pushPreview(
+		resolveAppearanceRefSource(suite.appearanceRefs.idle, installedAssetRegistry)
+			?? suite.appearanceSources.idle,
+	);
+
 	for (const slot of PET_SUITE_CARD_CORE_APPEARANCE_SLOTS) {
 		pushPreview(resolveAppearanceRefSource(suite.appearanceRefs[slot], installedAssetRegistry));
 	}

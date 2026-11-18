@@ -995,6 +995,12 @@ describe("suite-panel", () => {
 			assetId: "user:imported/pkg-1/avatar-1",
 			src: "asset://resolved/abs/imported/pkg-1/avatar-1.png",
 			hitTestSrc: "asset://resolved/abs/imported/pkg-1/avatar-1.png",
+			geometryMetadata: {
+				assetIdentity: {
+					assetId: "user:imported/pkg-1/avatar-1",
+					indexedSrc: "asset://localhost/imported/pkg-1/avatar-1.png",
+				},
+			},
 		});
 	});
 

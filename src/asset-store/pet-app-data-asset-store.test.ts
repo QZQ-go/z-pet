@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   type AppDataAssetStoreDriver,
@@ -13,7 +14,7 @@ import {
 } from './pet-app-data-asset-store';
 import { PET_ASSET_GEOMETRY_ALGORITHM_VERSION } from './pet-asset-geometry';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
-import { resolveInstalledUserAssetPath, type InstalledUserAssetEntry } from './pet-installed-asset-store';
+import { buildInstalledUserAssetRegistry, createInstalledAssetGeometryIdentity, resolveInstalledUserAssetPath, type InstalledUserAssetEntry } from './pet-installed-asset-store';
 
 function createDriver(initialIndexJson: string | null = null): AppDataAssetStoreDriver & {
   assetWrites: { path: string; bytes: Uint8Array }[];
@@ -333,12 +334,12 @@ describe('pet-app-data-asset-store', () => {
     const driver = createDriver();
     const bytes = createWebpBytes(320, 240);
 
+    const imageSha256 = createHash('sha256').update(bytes).digest('hex');
     const installed = await installUploadedAppDataAsset(driver, {
       assetId: 'user:upload/idle',
       bytes,
       mime: 'image/webp',
       originalName: ' Idle Pet.webp ',
-      sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
     });
     const path = driver.assetWrites[0]!.path;
     expect(path).toMatch(/^uploads\/idle\.[a-f0-9]{32}\.webp$/);
@@ -350,7 +351,7 @@ describe('pet-app-data-asset-store', () => {
       mime: 'image/webp',
       size: bytes.byteLength,
       imageSize: { width: 320, height: 240 },
-      sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+      sha256: imageSha256,
       source: 'upload',
     });
 
@@ -368,7 +369,7 @@ describe('pet-app-data-asset-store', () => {
           mime: 'image/webp',
           size: bytes.byteLength,
           imageSize: { width: 320, height: 240 },
-          sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+          sha256: imageSha256,
           source: 'upload',
         },
       ],
@@ -390,12 +391,12 @@ describe('pet-app-data-asset-store', () => {
     }));
     const bytes = createPngBytes(192, 256);
 
+    const imageSha256 = createHash('sha256').update(bytes).digest('hex');
     const installed = await installImportedAppDataAsset(driver, {
       packageId: 'pkg-1',
       packageAssetId: 'rest-phone',
       bytes,
       mime: 'image/png',
-      sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     });
     const path = driver.assetWrites[0]!.path;
     expect(path).toMatch(/^imported\/pkg-1\/rest-phone\.[a-f0-9]{32}\.png$/);
@@ -406,7 +407,7 @@ describe('pet-app-data-asset-store', () => {
       mime: 'image/png',
       size: bytes.byteLength,
       imageSize: { width: 192, height: 256 },
-      sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      sha256: imageSha256,
       source: 'imported',
       packageId: 'pkg-1',
     });
@@ -431,7 +432,7 @@ describe('pet-app-data-asset-store', () => {
           mime: 'image/png',
           size: bytes.byteLength,
           imageSize: { width: 192, height: 256 },
-          sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+          sha256: imageSha256,
           source: 'imported',
           packageId: 'pkg-1',
         },
@@ -455,14 +456,14 @@ describe('pet-app-data-asset-store', () => {
       ],
     }));
 
+    const [asset] = (await loadAppDataAssetStoreIndex(driver)).assets;
     await expect(persistAppDataAssetTransparentBounds(driver, {
-      assetId: 'user:upload/idle',
+      assetIdentity: createInstalledAssetGeometryIdentity(asset),
+      imageSha256: asset.sha256!,
       alphaThreshold: 96,
-      bounds: {
-        left: 0.1,
-        top: 0.2,
-        right: 0.9,
-        bottom: 0.8,
+      geometry: {
+        imageSize: { width: 320, height: 240 },
+        bounds: { left: 0.1, top: 0.2, right: 0.9, bottom: 0.8 },
       },
     })).resolves.toBe(true);
 
@@ -493,32 +494,57 @@ describe('pet-app-data-asset-store', () => {
     });
   });
 
-  it('skips transparent bounds persistence when the installed asset has no sha256', async () => {
-    const driver = createDriver(JSON.stringify({
-      version: 1,
-      assets: [
-        {
-          assetId: 'user:upload/idle',
-          src: 'asset://local/uploads/idle.webp',
-          mime: 'image/webp',
-          size: 4,
-          source: 'upload',
-        },
-      ],
+  it('persists concurrent geometry backfills for different legacy assets', async () => {
+    const assets = ['idle', 'working'].map((name): InstalledUserAssetEntry => ({
+      assetId: `user:upload/${name}`, src: `asset://local/uploads/${name}.webp`,
+      mime: 'image/webp', size: 30, source: 'upload',
     }));
+    const { driver } = createCasMemoryStore(assets);
+    const bytes = createWebpBytes(320, 240);
+    driver.readAssetBytes = async () => bytes;
+    const imageSha256 = createHash('sha256').update(bytes).digest('hex');
+    const geometry = {
+      imageSize: { width: 320, height: 240 },
+      bounds: { left: 0.1, top: 0.2, right: 0.9, bottom: 0.8 },
+    };
+    const results = await Promise.all(assets.map((asset) =>
+      persistAppDataAssetTransparentBounds(driver, {
+        assetIdentity: createInstalledAssetGeometryIdentity(asset, 0),
+        imageSha256, geometry, alphaThreshold: 96,
+      })));
+
+    expect(results).toEqual([true, true]);
+    const index = await loadAppDataAssetStoreIndex(driver);
+    expect(index.revision).toBe(2);
+    for (const asset of index.assets) {
+      expect(asset).toMatchObject({
+        sha256: imageSha256, imageSize: geometry.imageSize,
+        transparentBounds: { imageSha256, bounds: geometry.bounds },
+      });
+    }
+  });
+
+  it('rejects a late measurement after the same asset ID is replaced', async () => {
+    const { driver } = createCasMemoryStore();
+    const install = (width: number) => installUploadedAppDataAsset(driver, {
+      assetId: 'user:upload/idle',
+      bytes: createWebpBytes(width, 240),
+      mime: 'image/webp',
+    });
+    const old = (await install(320))!;
+    const replacement = (await install(640))!;
 
     await expect(persistAppDataAssetTransparentBounds(driver, {
-      assetId: 'user:upload/idle',
+      assetIdentity: createInstalledAssetGeometryIdentity(old),
+      imageSha256: old.sha256!,
       alphaThreshold: 96,
-      bounds: {
-        left: 0.1,
-        top: 0.2,
-        right: 0.9,
-        bottom: 0.8,
+      geometry: {
+        imageSize: { width: 320, height: 240 },
+        bounds: { left: 0.1, top: 0.2, right: 0.9, bottom: 0.8 },
       },
     })).resolves.toBe(false);
-
-    expect(driver.indexWrites).toEqual([]);
+    const index = await loadAppDataAssetStoreIndex(driver);
+    expect(index.assets).toEqual([replacement]);
   });
 
   it('rejects unsafe app data asset install requests before writing files', async () => {
@@ -638,6 +664,7 @@ describe('pet-app-data-asset-store', () => {
       mime: 'image/webp',
       size: bytes.byteLength,
       imageSize: { width: 1, height: 1 },
+      sha256: createHash('sha256').update(bytes).digest('hex'),
       source: 'imported',
       packageId: 'pkg-1',
     });
@@ -932,6 +959,44 @@ describe('pet-app-data-asset-store', () => {
 });
 
 describe('refreshInstalledAssetRegistry', () => {
+  it('keeps the newer legacy asset identity when same-URL refreshes complete out of order', async () => {
+    const asset = {
+      assetId: 'user:upload/idle',
+      src: 'asset://local/uploads/idle.webp',
+      mime: 'image/webp' as const,
+      size: 30,
+      source: 'upload' as const,
+    };
+    const registry = buildInstalledUserAssetRegistry({ version: 1, revision: 1, assets: [asset] });
+    let revision = 2;
+    let finishOldRefresh!: (path: string) => void;
+    const oldPath = new Promise<string>((resolve) => { finishOldRefresh = resolve; });
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    const refreshDriver = {
+      async readIndexJson() {
+        return JSON.stringify({ version: 1, revision, assets: [asset] });
+      },
+      async resolveAssetFilePath(path: string) {
+        if (revision === 2) {
+          markStarted();
+          return oldPath;
+        }
+        return path;
+      },
+      assetPathToSrc: (path: string) => `asset://local/${path}`,
+    };
+
+    const staleRefresh = refreshInstalledAssetRegistry(registry, refreshDriver);
+    await started;
+    revision = 3;
+    await expect(refreshInstalledAssetRegistry(registry, refreshDriver)).resolves.toBe(1);
+    finishOldRefresh('uploads/idle.webp');
+    await expect(staleRefresh).resolves.toBe(0);
+    expect(registry[asset.assetId].src).toBe(asset.src);
+    expect(registry[asset.assetId].geometryMetadata?.assetIdentity?.revision).toBe(3);
+  });
+
   it('refreshes an existing identity after another window installs a new file version', async () => {
     const path = `uploads/idle.${'a'.repeat(32)}.webp`;
     const registry = {
@@ -1000,25 +1065,17 @@ describe('refreshInstalledAssetRegistry', () => {
       ],
     }));
     const driver = extend();
-    const registry: Record<string, {
-      type: 'user';
-      assetId: string;
-      src: string;
-      hitTestSrc: string;
-    }> = {
-      'user:upload/avatar-1': {
-        type: 'user',
-        assetId: 'user:upload/avatar-1',
-        src: 'asset://cached/avatar-1.png',
-        hitTestSrc: 'asset://cached/avatar-1.png',
-      },
-    };
+    const index = await loadAppDataAssetStoreIndex(driver);
+    const registry = buildInstalledUserAssetRegistry({
+      ...index,
+      assets: index.assets.filter(({ assetId }) => assetId === 'user:upload/avatar-1'),
+    }, { resolveAssetSrc: () => 'asset://cached/avatar-1.png' });
 
     const mergedCount = await refreshInstalledAssetRegistry(registry, driver);
 
     expect(mergedCount).toBe(1);
     expect(registry['user:upload/avatar-1']?.src).toBe('asset://cached/avatar-1.png');
-    expect(registry['user:imported/pkg-1/idle']).toEqual({
+    expect(registry['user:imported/pkg-1/idle']).toMatchObject({
       type: 'user',
       assetId: 'user:imported/pkg-1/idle',
       src: 'asset://resolved/abs/imported/pkg-1/idle.webp',
@@ -1039,16 +1096,10 @@ describe('refreshInstalledAssetRegistry', () => {
         },
       ],
     }));
-    const registry = {
-      'user:upload/idle': {
-        type: 'user' as const,
-        assetId: 'user:upload/idle',
-        src: 'asset://local/uploads/idle.webp',
-        hitTestSrc: 'asset://local/uploads/idle.webp',
-      },
-    };
+    const driver = extend();
+    const registry = buildInstalledUserAssetRegistry(await loadAppDataAssetStoreIndex(driver));
 
-    await expect(refreshInstalledAssetRegistry(registry, extend())).resolves.toBe(0);
+    await expect(refreshInstalledAssetRegistry(registry, driver)).resolves.toBe(0);
     expect(resolvedPaths).toEqual([]);
     expect(Object.keys(registry)).toEqual(['user:upload/idle']);
   });

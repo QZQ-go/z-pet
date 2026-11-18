@@ -19,7 +19,7 @@ export interface PetChatStageProfile {
 
 export const PET_CHAT_STAGE_PROFILE_SCHEMA_VERSION = 1;
 
-/** Identity profile: keep the automatic fit untouched. */
+/** Explicit 100% scale at the bottom anchor. An absent override follows the recommended position. */
 export const DEFAULT_PET_CHAT_STAGE_PROFILE: PetChatStageProfile = {
   schemaVersion: PET_CHAT_STAGE_PROFILE_SCHEMA_VERSION,
   scaleMultiplier: 1,
@@ -44,7 +44,7 @@ function clampFiniteNumber(value: unknown, min: number, max: number, fallback: n
  * Sanitize a persisted or imported chat stage profile.
  *
  * Structural mismatches (wrong shape or schema version) reject the whole
- * profile so callers fall back to the identity default. Numeric fields are
+ * profile so callers fall back to the automatic position. Numeric fields are
  * clamped into the safe range instead of being dropped, because a shareable
  * presentation preference should survive minor authoring mistakes.
  */
@@ -106,7 +106,7 @@ export function arePetChatStageProfilesEqual(
   left: PetChatStageProfile | undefined,
   right: PetChatStageProfile | undefined,
 ): boolean {
-  if (isDefaultPetChatStageProfile(left) && isDefaultPetChatStageProfile(right)) {
+  if (left === right) {
     return true;
   }
 
