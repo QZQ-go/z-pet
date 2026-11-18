@@ -22,10 +22,10 @@
     },
     {
       "path": "references/styles/sticker-emote/route.md",
-      "sha256": "3e4bcfb0a8f357f827caa6d61d612078caafa09c9731f690d451b353af4ff402",
+      "sha256": "d52b6ff301357355faa4d3eb1b415299eb90e71a9b52fe025241f4f20bb0d3cb",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/styles/sticker-emote/route.json",
-        "sha256": "a20c27a404c34c1791441dcd9a5bf3c3f900e89a0290a6a276de246a5998d390"
+        "sha256": "1b22d41477f72a03711f370a0959670652764b20809abdb0d98ff85d991e1edb"
       }
     }
   ]
