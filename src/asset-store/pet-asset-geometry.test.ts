@@ -317,6 +317,59 @@ describe('pet-asset-geometry', () => {
     });
   });
 
+  it('uses a new cache identity for replacement bytes served at the same URL', async () => {
+    const oldGeometry = {
+      imageSize: { width: 160, height: 240 },
+      bounds: { left: 0.1, top: 0.2, right: 0.9, bottom: 0.8 },
+    };
+    const newGeometry = {
+      imageSize: { width: 320, height: 240 },
+      bounds: { left: 0.2, top: 0.3, right: 0.8, bottom: 0.7 },
+    };
+    let finishOldMeasurement!: (value: PetVisualGeometry) => void;
+    const oldMeasurement = new Promise<PetVisualGeometry>((resolve) => { finishOldMeasurement = resolve; });
+    const loadVisualGeometry = vi.fn<LoadPetVisualGeometry>()
+      .mockReturnValueOnce(oldMeasurement)
+      .mockResolvedValueOnce(newGeometry);
+    const onComputedGeometry = vi.fn();
+    const resolver = createPetAssetGeometryResolver({ loadVisualGeometry, onComputedGeometry });
+    const imageUrl = '/same-url-replacement.webp';
+    const options = { imageUrl, alphaThreshold: 96, stageBaseSize: { width: 320, height: 440 } };
+    const oldIdentity = { assetId: 'user:upload/idle', indexedSrc: imageUrl, revision: 1 };
+    const newIdentity = { ...oldIdentity, revision: 2 };
+
+    const staleResult = resolver.resolve({ ...options, metadata: { assetIdentity: oldIdentity } });
+    const replacementRequest = { ...options, metadata: { assetIdentity: newIdentity } };
+    await expect(resolver.resolve(replacementRequest)).resolves.toMatchObject({ geometry: newGeometry });
+    finishOldMeasurement(oldGeometry);
+    await expect(staleResult).resolves.toMatchObject({ status: 'fallback' });
+    await expect(resolver.resolve(replacementRequest)).resolves.toMatchObject({ source: 'cached', geometry: newGeometry });
+    expect(loadVisualGeometry.mock.calls[0]?.[2]).not.toBe(loadVisualGeometry.mock.calls[1]?.[2]);
+    expect(onComputedGeometry).toHaveBeenCalledExactlyOnceWith({
+      imageUrl, alphaThreshold: 96, geometry: newGeometry, assetIdentity: newIdentity,
+    });
+  });
+
+  it('ignores bounds metadata from a different asset hash', async () => {
+    const resolver = createPetAssetGeometryResolver({ loadVisualGeometry: vi.fn(async () => null) });
+    const imageUrl = '/wrong-hash.webp';
+    await expect(resolver.resolve({
+      imageUrl,
+      alphaThreshold: 96,
+      stageBaseSize: { width: 320, height: 440 },
+      metadata: {
+        assetIdentity: { assetId: 'user:upload/idle', indexedSrc: imageUrl, sha256: 'a'.repeat(64) },
+        imageSize: { width: 640, height: 320 },
+        transparentBounds: {
+          imageSha256: 'b'.repeat(64),
+          alphaThreshold: 96,
+          algorithmVersion: PET_ASSET_GEOMETRY_ALGORITHM_VERSION,
+          bounds: { left: 0.1, top: 0.2, right: 0.9, bottom: 0.8 },
+        },
+      },
+    })).resolves.toMatchObject({ status: 'fallback', source: 'metadata-fallback' });
+  });
+
   it('uses asset image size metadata for fallback geometry when runtime decoding fails', async () => {
     const loadVisualGeometry = vi.fn(async () => null);
     const resolver = createPetAssetGeometryResolver({ loadVisualGeometry });

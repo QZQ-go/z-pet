@@ -19,7 +19,8 @@ import {
 } from "./events";
 import {
   isPointInsideEditorInteractiveRegion,
-  resolveVisualGeometryForScale,
+  resolvePreviewVisualRect,
+  type ResizeEditorLogicalRect,
 } from "./interactivity";
 import type { ResizeEditorInteractionMode } from "./modes";
 import {
@@ -125,6 +126,7 @@ export async function mountPetResizeEditorApp(
   root: HTMLElement,
 ): Promise<void> {
   let activePayload: PetResizeEditorInitPayload | null = null;
+  let visualRect: ResizeEditorLogicalRect | null = null;
   let draftScale = 1;
   let hasSentTerminalEvent = false;
   let isScaleInputEditing = false;
@@ -199,7 +201,7 @@ export async function mountPetResizeEditorApp(
         return;
       }
 
-      if (!activePayload) {
+      if (!activePayload || !visualRect) {
         await setEditorInteractive(false);
         return;
       }
@@ -233,9 +235,7 @@ export async function mountPetResizeEditorApp(
           root,
           interactionMode,
           point: viewportPoint,
-          payload: activePayload,
-          draftScale,
-          readSubjectPosition,
+          visualRect,
         }),
       );
     } finally {
@@ -249,7 +249,7 @@ export async function mountPetResizeEditorApp(
 
   function syncSliderControlsPosition(
     payload: PetResizeEditorInitPayload,
-    subjectPosition: LogicalPoint,
+    previewRect: ResizeEditorLogicalRect,
   ): void {
     if (interactionMode !== "slider") {
       return;
@@ -263,7 +263,6 @@ export async function mountPetResizeEditorApp(
       return;
     }
 
-    const visualGeometry = resolveVisualGeometryForScale(payload, draftScale);
     const controlsSafeAreaLogicalPx = resolveSliderControlsSafeAreaLogicalPx();
     const visibleOverlaySize = resolveVisibleOverlaySizeLogicalPx(payload);
     const measuredControlsWidth = controls.getBoundingClientRect().width;
@@ -274,9 +273,7 @@ export async function mountPetResizeEditorApp(
         visibleOverlaySize.width - controlsSafeAreaLogicalPx.horizontalInset * 2,
       ),
     );
-    const visualCenterX =
-      subjectPosition.x + (visualGeometry.left + visualGeometry.right) / 2;
-    const visualBottomY = subjectPosition.y + visualGeometry.bottom;
+    const visualCenterX = (previewRect.left + previewRect.right) / 2;
     const maxLeft =
       visibleOverlaySize.width -
       controlsSafeAreaLogicalPx.horizontalInset -
@@ -292,7 +289,7 @@ export async function mountPetResizeEditorApp(
         ? clamp(visualCenterX, minLeft, maxLeft)
         : visibleOverlaySize.width / 2;
     const nextTop = clamp(
-      visualBottomY + controlsSafeAreaLogicalPx.topOffset,
+      previewRect.bottom + controlsSafeAreaLogicalPx.topOffset,
       0,
       maxTop,
     );
@@ -340,7 +337,7 @@ export async function mountPetResizeEditorApp(
   }
 
   function syncResizeLayoutDebug(payload: PetResizeEditorInitPayload): void {
-    if (debugMode !== "layout") {
+    if (debugMode !== "layout" || !visualRect) {
       return;
     }
 
@@ -356,18 +353,13 @@ export async function mountPetResizeEditorApp(
       return;
     }
 
-    const subjectPosition = readSubjectPosition(subject);
-    const visualGeometry = resolveVisualGeometryForScale(payload, draftScale);
     const visibleOverlaySize = resolveVisibleOverlaySizeLogicalPx(payload);
     const subjectRect = subject.getBoundingClientRect();
     const controlsRect = controls?.getBoundingClientRect() ?? null;
-    const visualRect = {
-      left: subjectPosition.x + visualGeometry.left,
-      top: subjectPosition.y + visualGeometry.top,
-      width: Math.max(0, visualGeometry.right - visualGeometry.left),
-      height: Math.max(0, visualGeometry.bottom - visualGeometry.top),
-      right: subjectPosition.x + visualGeometry.right,
-      bottom: subjectPosition.y + visualGeometry.bottom,
+    const visualDebugRect = {
+      ...visualRect,
+      width: visualRect.right - visualRect.left,
+      height: visualRect.bottom - visualRect.top,
     };
     const windowRect = {
       left: 0,
@@ -389,7 +381,7 @@ export async function mountPetResizeEditorApp(
       : null;
 
     syncDebugBox("subject", subjectRect);
-    syncDebugBox("visual", visualRect);
+    syncDebugBox("visual", visualDebugRect);
     syncDebugBox("controls", controlsRect);
 
     panel.textContent = [
@@ -402,7 +394,7 @@ export async function mountPetResizeEditorApp(
       `scale draft=${formatDebugNumber(draftScale)} pet=${formatDebugNumber(payload.petScale)} max=${formatDebugNumber(payload.maxPetScale)} effectiveMax=${formatDebugNumber(effectiveMaxScale)}`,
       `controls safe h=${controlsSafeAreaLogicalPx.height} bottom=${controlsSafeAreaLogicalPx.bottomInset} gap=${controlsSafeAreaLogicalPx.topOffset}`,
       `subject ${formatDebugRect(subjectRect)}`,
-      `visual ${formatDebugRect(visualRect)}`,
+      `visual ${payload.visualGeometry.status} ${formatDebugRect(visualDebugRect)}`,
       `controls ${formatDebugRect(controlsRect)}`,
       controlsOverflow
         ? `controls overflow l=${formatDebugNumber(controlsOverflow.left)} t=${formatDebugNumber(controlsOverflow.top)} r=${formatDebugNumber(controlsOverflow.right)} b=${formatDebugNumber(controlsOverflow.bottom)}`
@@ -477,6 +469,11 @@ export async function mountPetResizeEditorApp(
         effectiveSubjectHeight: effectiveMaxLayout.subjectFrameSize.height,
         maxSubjectWidth: maxLayout.subjectFrameSize.width,
         maxSubjectHeight: maxLayout.subjectFrameSize.height,
+        visualGeometryStatus: payload.visualGeometry.status,
+        visualLeft: visualRect?.left ?? null,
+        visualTop: visualRect?.top ?? null,
+        visualRight: visualRect?.right ?? null,
+        visualBottom: visualRect?.bottom ?? null,
       },
     });
   }
@@ -507,6 +504,7 @@ export async function mountPetResizeEditorApp(
   function syncSubjectPosition(
     subject: HTMLElement,
     payload: PetResizeEditorInitPayload,
+    visualRectInSubject: ResizeEditorLogicalRect,
     anchor: LogicalPoint | null = null,
   ): void {
     const initialAnchor = anchor ?? resolveInitialBottomCenterAnchor(payload);
@@ -547,11 +545,18 @@ export async function mountPetResizeEditorApp(
 
     subject.style.left = `${clampedPosition.x}px`;
     subject.style.top = `${clampedPosition.y}px`;
-    syncSliderControlsPosition(payload, clampedPosition);
-    syncResizeLayoutDebug(payload);
     if (interactionMode === "corner-handles" && !activeResizeSession) {
       clampSubjectDecorationsIntoOverlay(subject, payload);
     }
+    const subjectPosition = readSubjectPosition(subject);
+    visualRect = {
+      left: subjectPosition.x + visualRectInSubject.left,
+      top: subjectPosition.y + visualRectInSubject.top,
+      right: subjectPosition.x + visualRectInSubject.right,
+      bottom: subjectPosition.y + visualRectInSubject.bottom,
+    };
+    syncSliderControlsPosition(payload, visualRect);
+    syncResizeLayoutDebug(payload);
   }
 
   function clampSubjectDecorationsIntoOverlay(
@@ -692,6 +697,14 @@ export async function mountPetResizeEditorApp(
       "--pet-subject-frame-height",
       `${layout.subjectFrameSize.height}px`,
     );
+    const visualRectInSubject = resolvePreviewVisualRect(
+      activePayload.visualGeometry,
+      layout.subjectFrameSize,
+    );
+    subject.style.setProperty("--pet-visual-left-px", `${visualRectInSubject.left}px`);
+    subject.style.setProperty("--pet-visual-top-px", `${visualRectInSubject.top}px`);
+    subject.style.setProperty("--pet-visual-right-px", `${visualRectInSubject.right}px`);
+    subject.style.setProperty("--pet-visual-bottom-px", `${visualRectInSubject.bottom}px`);
     if (!isScaleInputEditing) {
       scaleLabel.textContent = formatScaleLabel(
         draftScale,
@@ -709,6 +722,7 @@ export async function mountPetResizeEditorApp(
     syncSubjectPosition(
       subject,
       activePayload,
+      visualRectInSubject,
       activeResizeSession?.anchor ?? null,
     );
   }
@@ -949,6 +963,9 @@ export async function mountPetResizeEditorApp(
   }
 
   function render(payload: PetResizeEditorInitPayload): void {
+    if (activePayload?.handoffId === payload.handoffId) {
+      return;
+    }
     activePayload = payload;
     draftScale = clampPetScale(payload.petScale, {
       max: resolveEffectiveScaleMax(payload),
@@ -1083,12 +1100,13 @@ export async function mountPetResizeEditorApp(
         void startWindowDrag(event);
       });
     syncScaleUi();
-    syncResizeLayoutDebug(payload);
     recordResizeEditorGeometryDiagnostic(payload);
     void syncEditorInteractivityFromCursor();
     requestAnimationFrame(() => {
+      if (activePayload !== payload) {
+        return;
+      }
       syncScaleUi();
-      syncResizeLayoutDebug(payload);
       emitReady("preview", payload.handoffId);
     });
   }
@@ -1102,10 +1120,7 @@ export async function mountPetResizeEditorApp(
     cancelEditor();
   });
   window.addEventListener("resize", () => {
-    if (activePayload) {
-      syncScaleUi();
-      syncResizeLayoutDebug(activePayload);
-    }
+    syncScaleUi();
   });
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {

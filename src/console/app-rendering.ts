@@ -852,6 +852,7 @@ export function renderConsoleMarkup({
 			? renderPetSuitePanel({
 					suiteLibrary,
 					installedAssetStoreIndex,
+					installedAssetRegistry,
 					openMenuId: openSuiteMenuId,
 				})
 			: activeSection === "traits"

@@ -16,7 +16,7 @@ export interface PetVisualGeometry {
 }
 
 const DEFAULT_ALPHA_THRESHOLD = 8;
-const PET_VISUAL_GEOMETRY_ALGORITHM_VERSION = 1;
+export const PET_VISUAL_GEOMETRY_ALGORITHM_VERSION = 1;
 
 export const DEFAULT_PET_VISUAL_BOUNDS: PetVisualBounds = {
   left: 316 / 1529,
@@ -37,11 +37,12 @@ export const DEFAULT_PET_VISUAL_GEOMETRY: PetVisualGeometry = {
 
 const geometryCache = new Map<string, Promise<PetVisualGeometry | null>>();
 
-function createPetVisualGeometryCacheKey(imageUrl: string, alphaThreshold: number): string {
+function createPetVisualGeometryCacheKey(imageUrl: string, alphaThreshold: number, contentKey?: string): string {
   return JSON.stringify({
     algorithmVersion: PET_VISUAL_GEOMETRY_ALGORITHM_VERSION,
     alphaThreshold,
     imageUrl,
+    contentKey,
   });
 }
 
@@ -65,8 +66,9 @@ export async function loadPetVisualBounds(
 export async function loadPetVisualGeometry(
   imageUrl: string,
   alphaThreshold: number,
+  contentKey?: string,
 ): Promise<PetVisualGeometry | null> {
-  const cacheKey = createPetVisualGeometryCacheKey(imageUrl, alphaThreshold);
+  const cacheKey = createPetVisualGeometryCacheKey(imageUrl, alphaThreshold, contentKey);
   const cachedGeometry = geometryCache.get(cacheKey);
 
   if (cachedGeometry) {
@@ -75,7 +77,26 @@ export async function loadPetVisualGeometry(
 
   const geometryPromise = computePetVisualGeometry(imageUrl, alphaThreshold).catch(() => null);
   geometryCache.set(cacheKey, geometryPromise);
+  if (!await geometryPromise) {
+    geometryCache.delete(cacheKey);
+  }
   return geometryPromise;
+}
+
+export async function loadPetVisualGeometryFromBytes(
+  bytes: Uint8Array,
+  mime: string,
+  alphaThreshold: number,
+): Promise<PetVisualGeometry | null> {
+  if (typeof window === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return null;
+  }
+  const imageUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+  try {
+    return await computePetVisualGeometry(imageUrl, alphaThreshold);
+  } finally {
+    URL.revokeObjectURL(imageUrl);
+  }
 }
 
 export function resolveContainedImageRect(

@@ -63,7 +63,7 @@
 
 ### Avatar-derived Gallery Members
 
-套组头像的成品图与裁切源图仍作为 user gallery membership 写入套组（`setActiveSuiteAvatar()`），因此参与引用统计、复制、导出和备份。展示层由 `createSuiteScopedGalleryItems()` 按本套组当前 `avatar.assetRef` 与 `avatar.source.assetRef` 过滤，图库与动作编辑器素材选择器共用同一规则。过滤只影响展示，不删除 membership，也只隐藏归属套组的当前头像衍生成员，其他套组中的同名成员不会被掩盖。
+套组头像的成品图与裁切源图仍作为 user gallery membership 写入套组（`setActiveSuiteAvatar()`），因此参与引用统计、复制、导出和备份。展示层由 `createSuiteScopedGalleryItems()` 按本套组当前 `avatar.assetRef` 与 `avatar.source.assetRef` 过滤头像成品与头像专用裁切源，同时保留用作裁切源的外观与动作素材。图库与动作编辑器素材选择器共用同一规则。过滤只影响展示，不删除 membership，也只隐藏归属套组的当前头像衍生成员，其他套组中的同名成员不会被掩盖。
 
 ### System Gallery Asset
 
@@ -195,7 +195,7 @@ Runtime、orchestrator、scheduler、image manager 和 renderer 不理解 suite 
 - `src/state/pet-suite-gallery-contamination-repair.ts`：已确认证据的残留修复规划、疑似诊断与提交身份；`src/state/pet-preferences-bootstrap.ts` 在 `convergeSuiteGalleryCatalog()` 之前用 raw repository 快照规划并经 CAS 提交，提交回读确认后才发布成功诊断。
 - `src/gallery/pet-gallery-upload.ts`：桌面上传先串行安装到 app data asset store，保存 `user:upload/` 引用与本机图片 URL；非 PNG / WebP 图片先解码为 PNG。浏览器预览保留 Data URL fallback。同批失败会回滚已安装素材，重叠上传通过队列避免覆盖素材索引。
 - `src/console/gallery-panel.ts`：上传开始时固定目标 suite id，完成后通过 `prependSuiteGalleryItems()` 把新图片按本批顺序置于该套组最新图库的首位；用户期间切换套组不会把图片写入另一只桌宠。其他需要保留历史顺序的合并路径继续使用 `appendSuiteGalleryItems()`。
-- `src/console/panels.ts`：`createSuiteScopedGalleryItems()` 生成套组范围图库列表，并过滤本套组当前头像的成品 / 裁切源成员；图库与动作编辑器素材选择器共用该入口。
+- `src/console/panels.ts`：`createSuiteScopedGalleryItems()` 生成套组范围图库列表，并过滤本套组当前头像的成品与专用裁切源；图库与动作编辑器素材选择器共用该入口。
 - `src/console/surface-state.ts`：`gallerySourceFilter` 初始值为 `all`；选择只存在于当前控制台会话，不写入偏好。
 - `src/suite/pet-suite-package-manifest.ts`：当前 portable manifest 已包含 suite gallery membership，并会把 gallery item 中的 user refs 重写为 package refs。
 - `src/suite/pet-suite-package-export.ts`：当前 export 服务会收集 active suite gallery space 中的 user/imported assets，并把 appearance refs、动作组 refs 与图库 refs 统一打包为 portable package assets。
@@ -222,7 +222,7 @@ Runtime、orchestrator、scheduler、image manager 和 renderer 不理解 suite 
 - 只有 pre-suite-library 旧数据允许把无主图库条目迁移进默认套组。
 - 历史污染的删除必须依据逐条证据；形状匹配只产生诊断。
 - Suite gallery space 可以包含未被动作组使用、但作者明确放入作为可替换候选的素材。
-- 当前头像的成品与裁切源仍属于套组图库 membership，只在展示层按本套组头像引用隐藏。
+- 当前头像的成品与裁切源仍属于套组图库 membership，展示层隐藏头像成品与专用裁切源。
 - `.zpet` export 应包含当前 suite gallery space 中所有非系统素材。
 - `.zpet` import 应创建新 suite gallery space，不污染已有 suite。
 - System assets 通过 system asset id 恢复，不复制进每个 package。

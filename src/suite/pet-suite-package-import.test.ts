@@ -10,7 +10,12 @@ vi.mock('../state/pet-suite-local-id', () => ({
     return `suite-${index}`;
   },
 }));
-import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
+import { createHash } from "node:crypto";
+import { inflateSync } from "node:zlib";
+import { loadAppDataAssetStoreIndex, type AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
+import { createAppDataAssetGeometryResolver, precomputeAppDataAssetTransparentBounds } from "../asset-store/pet-app-data-asset-geometry";
+import { resolvePetVisualBoundsFromImageData } from "../asset-store/pet-geometry";
+import { buildInstalledUserAssetRegistry } from "../asset-store/pet-installed-asset-store";
 import { sanitizePetPreferences, loadPetPreferences, savePetPreferences, exportActivePetSuitePackage } from "../state/pet-preferences";
 import { createPetRuntimeProjectionFromPreferences } from "../pet-app/runtime-projection";
 import { createPetPreferencesService } from "../state/pet-preferences-service";
@@ -272,6 +277,65 @@ function createPartiallyInvalidBundle(): PetSuitePackageBundle {
 }
 
 describe("pet-suite-package-import", () => {
+	const examplePng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=";
+	const exampleCrop = { x: 0.2, y: 0.1, width: 0.4, height: 0.4 };
+
+	it("installs the generated avatar in the package transaction and preserves its editable source on export", async () => {
+		const driver = createDriver();
+		const generate = vi.fn(async () => ({ dataUrl: examplePng, crop: exampleCrop }));
+		const bundle = createBundle();
+		// An author may already use the preferred derived asset name.
+		bundle.assets["auto-avatar"] = { ...bundle.assets.idle, path: "assets/auto-avatar.webp" };
+		bundle.manifest.assets["auto-avatar"] = { ...bundle.manifest.assets.idle, path: "assets/auto-avatar.webp" };
+		bundle.manifest.suite.appearanceRefs.working = { type: "package", assetId: "auto-avatar" };
+		const archive = await serializePetSuitePackageArchive(bundle);
+		const result = await importPetSuitePackageArchiveWithResult(sanitizePetPreferences({}), archive, driver, {
+			...withPackageInstanceId("generated"), generateMissingAvatar: generate,
+		});
+		if (result.status !== "imported") throw new Error("Expected the package to install");
+		const suite = result.preferences.suiteLibrary.suites.find((candidate) => candidate.id === result.importedSuiteId)!;
+		const assetId = "user:imported/generated/auto-avatar-2";
+		expect(generate).toHaveBeenCalledWith(suite.appearanceSources.idle);
+		expect(suite.avatar).toEqual({
+			schemaVersion: 1, assetRef: { type: "user", assetId },
+			source: { assetRef: suite.appearanceRefs.idle, crop: exampleCrop },
+		});
+		expect(suite.galleryItems.map((item) => item.assetId)).toContain(assetId);
+		expect(JSON.parse((await driver.readIndexJson())!).assets).toContainEqual(expect.objectContaining({
+			assetId, packageId: "generated", mime: "image/png",
+		}));
+
+		const exported = await exportActivePetSuitePackageArchive(result.preferences, {
+			readIndexJson: driver.readIndexJson,
+			async readAssetBytes(entry) {
+				return driver.assetWrites.find((write) => write.path === entry.installedPath)?.bytes ?? null;
+			},
+		}, suite.id);
+		expect(exported).not.toBeNull();
+		const again = await importPetSuitePackageArchiveWithResult(sanitizePetPreferences({}), exported!, createDriver(), {
+			...withPackageInstanceId("again"), generateMissingAvatar: generate,
+		});
+		if (again.status !== "imported") throw new Error("Expected the re-export to install");
+		const reimported = again.preferences.suiteLibrary.suites.find((candidate) => candidate.id === again.importedSuiteId)!;
+		expect(reimported.avatar?.source).toEqual({ assetRef: reimported.appearanceRefs.idle, crop: exampleCrop });
+		expect(generate).toHaveBeenCalledTimes(1);
+	});
+
+	it("preserves a missing avatar for bundle restores and completes new installs when the crop cannot be generated", async () => {
+		const generate = vi.fn(async () => { throw new Error("unreadable image"); });
+		for (const options of [{}, { generateMissingAvatar: generate }]) {
+			const driver = createDriver();
+			const result = await importPetSuitePackageBundleWithResult(sanitizePetPreferences({}), createBundle(), driver, {
+				...withPackageInstanceId("missing"), ...options,
+			});
+			if (result.status !== "imported") throw new Error("Expected the package to install");
+			const suite = result.preferences.suiteLibrary.suites.find((candidate) => candidate.id === result.importedSuiteId)!;
+			expect(suite.avatar).toBeUndefined();
+			expect(driver.assetWrites).toHaveLength(1);
+		}
+		expect(generate).toHaveBeenCalledTimes(1);
+	});
+
 	it("installs package assets and imports the suite without changing the active suite", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();
@@ -798,9 +862,67 @@ describe("pet-suite-package-import", () => {
 		});
 
 		expect(precomputeTransparentBounds).toHaveBeenCalledWith(driver, {
-			assetId: "user:imported/pkg-1/idle",
-			src: `asset://local/${driver.assetWrites[0]!.path}`,
+			asset: expect.objectContaining({
+				assetId: "user:imported/pkg-1/idle",
+				src: `asset://local/${driver.assetWrites[0]!.path}`,
+			}),
+			bytes: createWebpBytes(),
 		});
+	});
+
+	it("reopens a transparent PNG imported through the normal package path with cached geometry", async () => {
+		// 4×3 RGBA PNG, with two opaque pixels in the middle row and transparent margins.
+		const bytes = Uint8Array.from(Buffer.from(
+			"iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAF0lEQVR4nGO4EZjHgIxhjP9QzMCArgIAJSEVE621HtsAAAAASUVORK5CYII=",
+			"base64",
+		));
+		const bundle = createBundle();
+		const assetFile = { path: "assets/idle.png", mime: "image/png" as const, size: bytes.byteLength };
+		bundle.manifest.assets.idle = assetFile;
+		bundle.assets.idle = { ...assetFile, bytes };
+		const archiveBytes = await serializePetSuitePackageArchive(bundle);
+		const driver = createDriver();
+
+		// Vitest's Node environment supplies decoded RGBA at the browser Canvas boundary.
+		const loadGeometry = vi.fn(async (input: Uint8Array, _mime: string, alphaThreshold: number) => {
+			const imageSize = { width: 4, height: 3 };
+			const png = Buffer.from(input);
+			const scanlines = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
+			const rgba = new Uint8ClampedArray(48);
+			for (let row = 0; row < imageSize.height; row += 1) {
+				rgba.set(scanlines.subarray(row * 17 + 1, (row + 1) * 17), row * 16);
+			}
+			const bounds = resolvePetVisualBoundsFromImageData(rgba, imageSize.width, imageSize.height, alphaThreshold);
+			return bounds ? { imageSize, bounds } : null;
+		});
+		const imported = await importPetSuitePackageArchiveWithResult(sanitizePetPreferences({}), archiveBytes, driver, {
+			...withPackageInstanceId("pkg-1"),
+			precomputeTransparentBounds: (store, request) =>
+				precomputeAppDataAssetTransparentBounds(store, request, loadGeometry),
+		});
+		expect(imported.status).toBe("imported");
+
+		const index = await loadAppDataAssetStoreIndex(driver);
+		const [asset] = index.assets;
+		const sha256 = createHash("sha256").update(bytes).digest("hex");
+		const geometry = {
+			imageSize: { width: 4, height: 3 },
+			bounds: { left: 0.25, top: 1 / 3, right: 0.75, bottom: 2 / 3 },
+		};
+		expect(asset).toMatchObject({
+			sha256,
+			imageSize: geometry.imageSize,
+			transparentBounds: { imageSha256: sha256, alphaThreshold: 96, algorithmVersion: 1, bounds: geometry.bounds },
+		});
+
+		const registry = buildInstalledUserAssetRegistry(index);
+		await expect(createAppDataAssetGeometryResolver(driver, loadGeometry).resolve({
+			imageUrl: asset.src,
+			metadata: registry[asset.assetId].geometryMetadata,
+			alphaThreshold: 96,
+			stageBaseSize: { width: 320, height: 440 },
+		})).resolves.toMatchObject({ status: "ready", source: "metadata-cache", geometry });
+		expect(loadGeometry).toHaveBeenCalledTimes(1);
 	});
 
 	it("keeps package import successful when transparent bounds precompute fails", async () => {

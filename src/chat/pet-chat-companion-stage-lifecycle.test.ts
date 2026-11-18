@@ -6,6 +6,7 @@ import { loadPetPreferences } from "../state/pet-preferences";
 import { PET_CHAT_COMPANION_STAGE_READY_EVENT } from "../shell/pet-chat-handoff";
 import { createAiChatTraceStore } from "./pet-chat-observability";
 import { createPetChatCompanionStageLifecycleController } from "./pet-chat-companion-stage-lifecycle";
+import type { PetChatCompanionStageSnapshot } from "./pet-chat-companion-stage";
 
 function createTestAppearance() {
 	return createDefaultPetAppearanceConfig({
@@ -47,6 +48,33 @@ function createSnapshot(handoffId = "handoff-1") {
 }
 
 describe("pet-chat-companion-stage-lifecycle", () => {
+	it("refits an idle replacement with the same URL and retains the current draft", async () => {
+		const root = createRoot();
+		const host = root.querySelector<HTMLElement>('[data-chat-companion-stage-runtime]')!;
+		vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 500));
+		const controller = createPetChatCompanionStageLifecycleController({
+			root, traceStore: createAiChatTraceStore(), emit: vi.fn(async () => undefined),
+			getIsPresenceFolded: () => false, onPresenceFoldedChange: vi.fn(),
+		});
+		const src = '/pet-idle.webp';
+		const entry = (revision: number) => ({
+			type: 'user' as const, assetId: 'user:idle', src, hitTestSrc: src,
+			geometryMetadata: { assetIdentity: { assetId: 'user:idle', indexedSrc: src, revision } },
+		});
+		const snapshot: PetChatCompanionStageSnapshot = {
+			...createSnapshot(), installedAssetRegistry: { 'user:idle': entry(1) },
+		};
+		snapshot.preferences.suiteLibrary.suites[0].appearanceRefs.idle = { type: 'user', assetId: 'user:idle' };
+		await controller.sync(snapshot, controller.getMountKey(snapshot));
+		const oldRuntime = host.querySelector('.pet-stage');
+		controller.setChatStageProfile({ schemaVersion: 1, scaleMultiplier: 0.7, offsetX: 0, offsetY: -0.1 });
+		snapshot.installedAssetRegistry!['user:idle'] = entry(2);
+		await controller.sync(snapshot, controller.getMountKey(snapshot));
+		expect(host.querySelector('.pet-stage')).not.toBe(oldRuntime);
+		expect(controller.getLayout()?.profileFit?.requestedMultiplier).toBe(0.7);
+		controller.dispose();
+	});
+
 	it("keeps a mounted stage available when initial readiness precedes handoff registration", async () => {
 		const root = createRoot();
 		const controller = createPetChatCompanionStageLifecycleController({

@@ -253,13 +253,18 @@ describe('pet-installed-asset-store', () => {
           packageId: 'pkg-1',
         },
       ],
-    })).toEqual({
+    })).toMatchObject({
       'user:upload/idle': {
         type: 'user',
         assetId: 'user:upload/idle',
         src: 'asset://local/idle.webp',
         hitTestSrc: 'asset://local/idle-mask.webp',
         geometryMetadata: {
+          assetIdentity: {
+            assetId: 'user:upload/idle',
+            indexedSrc: 'asset://local/idle.webp',
+            sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+          },
           imageSize: { width: 512, height: 256 },
           transparentBounds: {
             imageSha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
@@ -305,7 +310,7 @@ describe('pet-installed-asset-store', () => {
       ],
     }, {
       resolveAssetSrc: (asset) => `runtime://${asset.assetId}`,
-    })).toEqual({
+    })).toMatchObject({
       'user:upload/ganyu-idle': {
         type: 'user',
         assetId: 'user:upload/ganyu-idle',

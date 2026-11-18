@@ -23,6 +23,20 @@ function createSmokeGalleryImageSrc(hue: number): string {
 	return `data:image/svg+xml;base64,${btoa(svg)}`;
 }
 
+const SMOKE_SUITE_PREVIEW_SHAPES = [
+	{ width: 150, height: 200, x: 21, y: 92, subjectWidth: 108, subjectHeight: 95, hue: 28 },
+	{ width: 150, height: 200, x: 46, y: 17, subjectWidth: 58, subjectHeight: 178, hue: 145 },
+	null, // No preview.
+	{ width: 150, height: 200, x: 7, y: 112, subjectWidth: 136, subjectHeight: 59, hue: 208 },
+	{ width: 338, height: 130, x: 221, y: 10, subjectWidth: 108, subjectHeight: 95, hue: 28 },
+] as const;
+
+function createSmokeSuitePreview(shape: NonNullable<(typeof SMOKE_SUITE_PREVIEW_SHAPES)[number]>): string {
+	const { width, height, x, y, subjectWidth, subjectHeight, hue } = shape;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><ellipse cx="${x + subjectWidth / 2}" cy="${y + subjectHeight / 2}" rx="${subjectWidth / 2}" ry="${subjectHeight / 2}" fill="hsl(${hue} 56% 66%)"/></svg>`;
+	return `data:image/svg+xml;base64,${btoa(svg)}`;
+}
+
 function createSmokeGalleryUserItems(suiteId: string): PetGalleryItem[] {
 	const candidates: {
 		id: string;
@@ -191,7 +205,14 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 			},
 		} : {}),
 	}));
-	if (scenario === "suite-list") preferences.suiteLibrary.suites.push(...suites);
+	if (scenario === "suite-list") {
+		SMOKE_SUITE_PREVIEW_SHAPES.forEach((shape, index) => {
+			if (!shape) return;
+			delete suites[index].appearanceRefs.idle;
+			suites[index].appearanceSources.idle = createSmokeSuitePreview(shape);
+		});
+		preferences.suiteLibrary.suites.push(...suites);
+	}
 	if (scenario === "space-management") {
 		for (const [id, name] of [["smoke-suite-space", "夜间陪伴"], ["smoke-suite-absent", "周末散步"]] as const) {
 			preferences.suiteLibrary.suites.push({

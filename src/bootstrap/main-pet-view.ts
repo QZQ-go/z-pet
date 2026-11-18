@@ -1,6 +1,6 @@
 import {
-	persistAppDataAssetTransparentBounds,
-} from "../asset-store/pet-app-data-asset-store";
+	createAppDataAssetGeometryResolver,
+} from "../asset-store/pet-app-data-asset-geometry";
 import { mountPetApp } from "../pet-app";
 import { attachDesktopReplyBubbleSurface } from "../pet-app/desktop-reply-bubble-surface";
 import { openPetChatWindow } from "../shell/pet-chat-window";
@@ -19,13 +19,7 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 		installedAssetRegistry: context.installedAssetRegistry,
 		performancePowerModeOverride,
 		interactiveOverlays,
-		persistComputedAssetGeometry(event) {
-			return persistAppDataAssetTransparentBounds(context.appDataAssetStoreDriver, {
-				assetId: event.assetId,
-				alphaThreshold: event.alphaThreshold,
-				bounds: event.geometry.bounds,
-			}).then(() => undefined);
-		},
+		assetGeometryResolver: createAppDataAssetGeometryResolver(context.appDataAssetStoreDriver),
 	});
 
 	// ZP-2026-0076 Wave 3: desktop reply bubble consumes settled quick turns

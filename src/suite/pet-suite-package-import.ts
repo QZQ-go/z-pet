@@ -7,6 +7,11 @@ import {
 	precomputeAppDataAssetTransparentBounds,
 	type PrecomputeAppDataAssetTransparentBounds,
 } from "../asset-store/pet-app-data-asset-geometry";
+import { generateSuiteAvatarImage } from "../asset-store/suite-avatar-image";
+import { readPetImageDataUrl } from "../asset-store/pet-image-data-url";
+import { resolveSuiteAvatarIdleSource } from "../state/resolve-suite-avatar-src";
+import type { PetSuite, PetSuiteAvatar } from "../state/pet-preferences-types";
+import { createUniquePackageAssetId, ZPET_PACKAGE_LIMITS } from "./pet-suite-package-format";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import {
@@ -36,6 +41,8 @@ import {
 export interface ImportPetSuitePackageBundleOptions {
 	createPackageInstanceId?: () => string;
 	precomputeTransparentBounds?: PrecomputeAppDataAssetTransparentBounds;
+	/** New installations opt in. Restoring a backup preserves its saved avatar state. */
+	generateMissingAvatar?: typeof generateSuiteAvatarImage;
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
 	sourceKind?: "zpet" | "zip" | "directory";
 	/**
@@ -129,7 +136,7 @@ export async function importPetSuitePackageArchiveWithResult(
 		preferences,
 		bundle,
 		driver,
-		options,
+		{ generateMissingAvatar: generateSuiteAvatarImage, ...options },
 	);
 }
 
@@ -241,10 +248,11 @@ export async function importPetSuitePackageBundleWithResult(
 	const installedAssets: Record<string, { assetId: string; src: string }> = {};
 
 	for (const [packageAssetId, payload] of Object.entries(bundle.assets)) {
+		const bytes = payload.bytes.slice();
 		const installedAsset = await tryInstallImportedAsset(driver, {
 			packageId: packageInstanceId,
 			packageAssetId,
-			bytes: payload.bytes,
+			bytes,
 			mime: payload.mime,
 		});
 
@@ -259,12 +267,13 @@ export async function importPetSuitePackageBundleWithResult(
 		};
 
 		await tryPrecomputeTransparentBounds(precomputeTransparentBounds, driver, {
-			assetId: installedAsset.assetId,
-			src: installedAsset.src,
+			asset: installedAsset,
+			bytes,
 		});
 	}
 
 	const installedAssetIds = createInstalledAssetIdMap(installedAssets);
+	const registry = createImportedInstalledAssetRegistry(installedAssets);
 	const importedPreferences = importPetSuitePackage(
 		preferences,
 		{
@@ -315,8 +324,7 @@ export async function importPetSuitePackageBundleWithResult(
 			},
 		},
 		{
-			installedAssetRegistry:
-				createImportedInstalledAssetRegistry(installedAssets),
+			installedAssetRegistry: registry,
 			trustImportedPersona: options.trustImportedPersona,
 			trustImportedKnowledgeSkill: options.trustImportedKnowledgeSkill,
 			...(options.suiteId ? { suiteId: options.suiteId } : {}),
@@ -339,6 +347,19 @@ export async function importPetSuitePackageBundleWithResult(
 		suiteId: importedSuite.id,
 	});
 
+	let generatedAvatar: PetSuiteAvatar | undefined;
+	if (!bundle.manifest.suite.avatar && options.generateMissingAvatar) {
+		const generated = await installMissingSuiteAvatar({
+			suite: importedSuite, bundle, registry, driver, packageInstanceId, generate: options.generateMissingAvatar,
+		});
+		if (generated) {
+			generatedAvatar = generated.avatar;
+			importedGalleryItems.push(generated.item);
+			const { assetId, src } = generated.asset;
+			registry[assetId] = { type: "user", assetId, src, hitTestSrc: src };
+		}
+	}
+
 	return {
 		status: "imported",
 		importedSuiteId: importedSuite.id,
@@ -352,17 +373,56 @@ export async function importPetSuitePackageBundleWithResult(
 		}),
 		preferences: sanitizePetPreferences({
 			...importedPreferences,
-			installedAssetRegistry: createImportedInstalledAssetRegistry(installedAssets),
+			installedAssetRegistry: registry,
 			suiteLibrary: {
 				...importedPreferences.suiteLibrary,
 				suites: importedPreferences.suiteLibrary.suites.map((suite) =>
 					suite.id === importedSuite.id
-						? { ...suite, galleryItems: importedGalleryItems }
+						? { ...suite, ...(generatedAvatar ? { avatar: generatedAvatar } : {}), galleryItems: importedGalleryItems }
 						: suite,
 				),
 			},
 		}),
 	};
+}
+
+async function installMissingSuiteAvatar({
+	suite, bundle, registry, driver, packageInstanceId, generate,
+}: {
+	suite: PetSuite;
+	bundle: PetSuitePackageBundle;
+	registry: InstalledAssetRegistry;
+	driver: AppDataAssetStoreDriver;
+	packageInstanceId: string;
+	generate: typeof generateSuiteAvatarImage;
+}) {
+	// A generated asset must still fit in a re-export of this suite.
+	const assets = Object.values(bundle.assets);
+	if (assets.length >= ZPET_PACKAGE_LIMITS.assetMaxCount) return;
+	const source = resolveSuiteAvatarIdleSource(suite, registry);
+	if (!source?.assetRef) return;
+	const result = await generate(source.src).catch(() => null);
+	if (!result) return;
+	const payload = await readPetImageDataUrl(result.dataUrl);
+	if (!payload || payload.mime !== "image/png") return;
+	const packageBytes = assets.reduce((total, asset) => total + asset.size, 0);
+	if (packageBytes + payload.bytes.length > ZPET_PACKAGE_LIMITS.totalAssetMaxBytes) return;
+
+	// Keep the derived image inside the same package journal and retry identity.
+	const packageAssetId = createUniquePackageAssetId("auto-avatar", bundle.manifest.assets);
+	const asset = await tryInstallImportedAsset(driver, {
+		packageId: packageInstanceId, packageAssetId, ...payload, originalName: "avatar.png",
+	});
+	if (!asset) return;
+	const assetRef = { type: "user" as const, assetId: asset.assetId };
+	const avatar: PetSuiteAvatar = {
+		schemaVersion: 1, assetRef, source: { assetRef: source.assetRef, crop: result.crop },
+	};
+	const item: PetGalleryItem = {
+		id: asset.assetId, assetId: asset.assetId, assetRef, suiteId: suite.id, src: asset.src,
+		name: "Avatar", originalImageName: "avatar.png", userImageName: "",
+	};
+	return { avatar, item, asset };
 }
 
 function hasRequiredPackageAppearanceSlots(

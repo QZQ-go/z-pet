@@ -7,10 +7,11 @@ export type AvatarCropCorner = "nw" | "ne" | "sw" | "se";
 
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
 
-export function createAvatarCrop(size: AvatarImageSize, saved?: PetSuiteAvatarCrop): AvatarCropRect {
-	if (saved && isPetSuiteAvatarCropSquare(saved, size)) {
-		const side = Math.min(saved.width * size.width, saved.height * size.height);
-		return moveAvatarCrop({ x: saved.x * size.width, y: saved.y * size.height, size: side }, size, 0, 0);
+export function createAvatarCrop(size: AvatarImageSize, saved?: PetSuiteAvatarCrop, recommended?: PetSuiteAvatarCrop): AvatarCropRect {
+	const preferred = saved && isPetSuiteAvatarCropSquare(saved, size) ? saved : recommended;
+	if (preferred) {
+		const side = Math.min(preferred.width * size.width, preferred.height * size.height);
+		return moveAvatarCrop({ x: preferred.x * size.width, y: preferred.y * size.height, size: side }, size, 0, 0);
 	}
 	const side = Math.min(size.width, size.height);
 	return { x: (size.width - side) / 2, y: (size.height - side) / 2, size: side };

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-24
-> 更新触发：PetStageViewport 开始消费 visual bounds / geometry status，聊天 rail-stage 接入 idle 素材真实几何与 suite chatStage profile 变换
+> 最后更新：2026-11-18
+> 更新触发：ZP-2026-0170 将导入、旧素材补测与运行时几何缓存绑定到同一份素材内容
 
 ## 职责
 
@@ -127,10 +127,10 @@ interface PetAssetGeometrySnapshot {
 Geometry resolver 的输入应至少包含：
 
 ```text
-imageUrl + alphaThreshold + stageBaseSize + geometryAlgorithmVersion
+imageUrl + assetIdentity + alphaThreshold + stageBaseSize + geometryAlgorithmVersion
 ```
 
-缓存 key 必须包含 image URL、alpha threshold 和 geometry algorithm version，避免同一图片在不同阈值或算法版本下复用错误结果。当前 resolver 已拥有显式 ready geometry 内存 cache：首次成功解析返回 `source: 'computed'`，同 key 后续命中返回 `source: 'cached'`；fallback snapshot 不进入 ready cache，避免临时 decode 失败污染后续恢复。
+resolver 与浏览器测量层的缓存按 image URL、阈值、算法版本与可用的素材身份区分。已安装素材身份包含稳定资产 ID、索引源地址和内容 SHA-256，使用现行不可变文件路径或旧条目的索引 revision 区分安装版本。写入新版本仍沿用原 ID。同 URL 请求出现更新身份时，旧测量的迟到结果回退。解码失败不会占据成功缓存，下次解析可以重试。
 
 installed asset store 已为新安装 asset 持久化 `imageSize`，并已支持可信 transparent bounds metadata：
 
@@ -143,7 +143,9 @@ interface InstalledAssetTransparentBounds {
 }
 ```
 
-resolver 只在 `alphaThreshold` 与当前请求一致、`algorithmVersion` 与当前 resolver 算法版本一致、`imageSha256` 为合法 hash 且 registry 投影来自同一 asset hash 时消费该 metadata，并返回 `source: 'metadata-cache'`。当 runtime loader 成功计算出 `computed` geometry 时，resolver 会发出 computed event；`src/pet-app.ts` 根据当前 `hitTestSrc` 映射 installed asset id，`src/asset-store/pet-app-data-asset-store.ts` 再以现有 asset `sha256` 写回 transparent bounds metadata。安装/导入流程也会通过 `src/asset-store/pet-app-data-asset-geometry.ts` 预生成 bounds，减少首次运行时计算。
+resolver 在 metadata 的阈值、算法版本和内容 SHA-256 匹配时返回 `metadata-cache`。安装时存入从实际 bytes 计算的 SHA-256 与图像尺寸。常规套组导入在安装后通过 Blob 解码同一份 bytes，将可见边界写入同一索引。桌宠、套组预览与聊天舞台共用 `createAppDataAssetGeometryResolver()`。没有可信 bounds 时从已安装文件读取实际 bytes，再以解码得到的尺寸、bounds 和 hash 回填旧条目。
+
+回写前核对当前安装身份和 hash，并使用索引 revision CAS 提交。旧路径的 revision 已变动时，回写前重新比较当前文件的 SHA-256。索引冲突后保留原索引，后续解析可再尝试。显示图片与命中遮罩分别使用各自图源的几何，索引的内容身份关联实际安装图。
 
 geometry metadata 不应直接成为 portable suite fact，除非它随 asset hash 和算法版本一起校验。否则跨设备导入后可能因为图片内容变化或算法升级产生失真。
 
@@ -237,13 +239,9 @@ installed asset store 先保存并消费 `imageSize` 与可信 `transparentBound
 
 - `src/asset-store/pet-installed-asset-store.ts` 会把合法 `imageSize` 投影成 `AssetRegistryEntry.geometryMetadata.imageSize`。
 - `src/asset-store/pet-installed-asset-store.ts` 会清洗并保留与 asset `sha256` 匹配的 `transparentBounds`，并投影成 `AssetRegistryEntry.geometryMetadata.transparentBounds`。
-- `src/pet-app.ts` 在刷新当前 slot 几何时，根据 resolved `hitTestSrc` 从 installed asset registry 查找 metadata 并传给 resolver。
-- `src/asset-store/pet-asset-geometry.ts` 在 metadata 的 `alphaThreshold` / `algorithmVersion` 匹配当前请求时，使用 persisted transparent bounds 生成 `metadata-cache` ready snapshot；在 runtime decode 失败或返回 `null` 时，使用 `imageSize` metadata 生成 `metadata-fallback` snapshot，bounds 仍是完整 frame；在 runtime 成功计算 bounds 时，通过 computed event 触发 app-data index 回写。
-- `src/asset-store/pet-app-data-asset-store.ts` 提供 `persistAppDataAssetTransparentBounds()`，只为存在合法 `sha256` 的 installed user asset 写入 bounds；asset 缺失、缺少 hash、bounds 非法或写盘失败时安全 no-op。
-- `src/asset-store/pet-app-data-asset-geometry.ts` 负责在安装/导入阶段调用 browser 几何 loader，并把成功结果回写到 app-data index。
-- `src/suite/pet-suite-package-import.ts` 已在安装流程中接入预计算，优先在素材导入落盘时生成 transparent bounds。（历史：`pet-ganyu-suite-import.ts` / `pet-firefly-suite-import.ts` 两条临时导入链路也曾接入，随 ZP-2026-0111 退役删除。）
-
-安装/导入时自动预生成 transparent bounds 已完成；`.zpet` 导入仍然只信任 package 内 manifest / asset 对应关系，不直接携带外部几何事实。
+- `src/asset-store/pet-asset-geometry.ts` 优先使用可信 metadata。解码失败时可用 `imageSize` 形成完整图框的 `metadata-fallback`，也可使用完整 subject frame。
+- `src/asset-store/pet-app-data-asset-store.ts` 负责安装时的 SHA-256 与尺寸记录，以及校验素材身份后写回边界。
+- `src/asset-store/pet-app-data-asset-geometry.ts` 负责 Blob 解码、安装阶段预计算、运行时按需补测和持久化接线。套组从 `.zpet`、ZIP 或目录统一走 `src/suite/pet-suite-package-import.ts`。
 
 ### Phase 5：导入数据完整性单独收口
 

@@ -92,9 +92,9 @@ describe("chat stage profile helpers", () => {
 		expect(isDefaultPetChatStageProfile({ schemaVersion: 1, scaleMultiplier: 1.1, offsetX: 0, offsetY: 0 })).toBe(false);
 	});
 
-	it("compares profiles by value and treats missing as identity", () => {
+	it("compares explicit profiles by value and distinguishes automatic placement from an explicit bottom anchor", () => {
 		expect(arePetChatStageProfilesEqual(undefined, undefined)).toBe(true);
-		expect(arePetChatStageProfilesEqual(undefined, DEFAULT_PET_CHAT_STAGE_PROFILE)).toBe(true);
+		expect(arePetChatStageProfilesEqual(undefined, DEFAULT_PET_CHAT_STAGE_PROFILE)).toBe(false);
 		expect(arePetChatStageProfilesEqual(
 			{ schemaVersion: 1, scaleMultiplier: 1.2, offsetX: 0.1, offsetY: 0 },
 			{ schemaVersion: 1, scaleMultiplier: 1.2, offsetX: 0.1, offsetY: 0 },
