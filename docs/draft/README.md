@@ -22,7 +22,6 @@
 
 ## 当前草稿
 
-- [山团团引出的桌宠几何与舞台构图调查](./pet-shape-geometry-and-stage-composition-audit.md)：区分素材画布、可见主体、动作安全范围与表面构图，记录缩放框、套组卡片及聊天舞台的实测原因与分阶段建议；尚未确认为实施范围。
 - [Skill 脚本执行与桌宠自助创作闭环调查](./skill-execution-and-pet-authoring-continuity.md)：2026-10-31 核对执行与交付断点；开发计划由 [ZP-2026-0158](../tasks/done/ZP-2026-0158-skill-execution-and-pet-authoring.md) 承接，当前实现与验收见任务。
 - [AI 可触发动作目录与动态 Tool Call 草案](./ai-callable-action-catalog-dynamic-tool-call.md)
 - [AI 动作 Sidecar 双流 Hook 草案](./ai-action-sidecar-dual-stream-hook.md)
@@ -31,6 +30,7 @@
 
 ## 已提升的方案
 
+- [山团团引出的桌宠几何与舞台构图调查](./pet-shape-geometry-and-stage-composition-audit.md) 保留素材测量与复现记录。缩放框、资产缓存、套组预览及聊天舞台推荐位置由 [ZP-2026-0170](../tasks/ready/ZP-2026-0170-pet-geometry-and-stage-composition.md) 承接。
 - [自由活动动作组的语义固化调查与改造建议](./free-activity-role-semantics-audit.md)：2026-11-03 调查完成，实施由 [ZP-2026-0167](../tasks/done/ZP-2026-0167-free-activity-semantic-decoupling.md) 承接并已验收完成；覆盖编辑器、runtime、AI、跨仓制作与在用数据一次性升级，调查正文保留实施前快照。
 - [桌宠创作工程与演进溯源草案](./pet-authoring-project-provenance.md)：2026-10-31 工程约定提升为[桌宠创作工程规范](../product/桌宠创作工程规范.md)，制作 skill 同源治理由 ZP-2026-0156 承接；旧素材迁移和试点仍按需执行。
 
