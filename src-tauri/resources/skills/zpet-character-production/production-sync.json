@@ -94,26 +94,26 @@
     },
     {
       "path": "references/styles/sticker-emote/prompt-master.md",
-      "sha256": "fa20059e1ae661c0f65a94d68c34012ef4e266f558e6511aa8a7814d2f47cdef",
+      "sha256": "ceb0befef9ba1a9c00627f036caaa5d96587ab87d663f5bfb2d183bb336d05a7",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/styles/sticker-emote/prompt-master.md",
-        "sha256": "fa20059e1ae661c0f65a94d68c34012ef4e266f558e6511aa8a7814d2f47cdef"
+        "sha256": "ceb0befef9ba1a9c00627f036caaa5d96587ab87d663f5bfb2d183bb336d05a7"
       }
     },
     {
       "path": "references/styles/sticker-emote/route.json",
-      "sha256": "62837f2c34012d964f4d4d05a928629dc62c75a39ebd71a57ff88b6bf0a375d1",
+      "sha256": "2de50b443823dc5edeb4befd97dc058d32befe23396dd51c116adfbe4b5c386f",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/styles/sticker-emote/route.json",
-        "sha256": "62837f2c34012d964f4d4d05a928629dc62c75a39ebd71a57ff88b6bf0a375d1"
+        "sha256": "2de50b443823dc5edeb4befd97dc058d32befe23396dd51c116adfbe4b5c386f"
       }
     },
     {
       "path": "references/styles/sticker-emote/route.md",
-      "sha256": "2defaa41a373ea82031d4ae20a8e4322cf86b0944c28b2ddb4186a93ff009bd1",
+      "sha256": "4610af970064f7ceb4516344e70348435e033ecfaa86f71721dcaf136490b954",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/styles/sticker-emote/route.json",
-        "sha256": "62837f2c34012d964f4d4d05a928629dc62c75a39ebd71a57ff88b6bf0a375d1"
+        "sha256": "2de50b443823dc5edeb4befd97dc058d32befe23396dd51c116adfbe4b5c386f"
       }
     },
     {
