@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { generateSuiteAvatarImage } from '../asset-store/suite-avatar-image';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import {
@@ -541,6 +542,7 @@ export function createPackageInstallService(
 
 		const importResult = await importPetSuitePackageBundleWithResult(snapshot, bundle, assetDriver, {
 			sourceKind: job.sourceKind,
+			generateMissingAvatar: generateSuiteAvatarImage,
 			suiteId: job.plannedSuiteId,
 			createPackageInstanceId: () => job.packageInstanceId,
 			// ADR 0010: one content policy for every online entry point.

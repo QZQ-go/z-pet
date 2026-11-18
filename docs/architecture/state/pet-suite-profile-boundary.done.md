@@ -91,7 +91,7 @@
 
 这些数据共同定义一只桌宠的身份和表现，应被视为套组事实。
 
-头像归属属于 suite-scoped。当前实现使用独立的 `PetSuite.avatar` 资产引用和 crop 元数据；空头像保持缺失，不回退为默认小 Z。头像成品与 source 随套组复制、分享包、备份和 GC 生命周期处理，旧 `aiPersona.identity.avatarSrc` 只作为可重试迁移输入。实现记录见 [ZP-2026-0071](../../tasks/done/ZP-2026-0071-suite-avatar-crop-and-portability.md)。
+头像归属属于 suite-scoped。当前实现使用独立的 `PetSuite.avatar` 资产引用和 crop 元数据；新安装的包缺少头像时，从套组自己的待机素材生成一次。已安装套组只显示自己的头像，手动清除和备份恢复均保留空态。头像成品与 source 随套组复制、分享包、备份和 GC 生命周期处理，旧 `aiPersona.identity.avatarSrc` 只作为可重试迁移输入。实现记录见 [ZP-2026-0071](../../tasks/done/ZP-2026-0071-suite-avatar-crop-and-portability.md)。
 
 ### App-scoped Data
 

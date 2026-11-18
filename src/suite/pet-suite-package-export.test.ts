@@ -859,6 +859,11 @@ describe('pet-suite-package-export suite gallery contamination boundary (ZP-2026
     expect(createSuiteScopedGalleryItems(ownerSuite).map((item) => item.id)).toEqual([
       REPAIR_HISTORY_REF.assetId,
     ]);
+    const withIdleSource = { ...ownerSuite, appearanceRefs: { idle: REPAIR_SOURCE_REF } };
+    expect(createSuiteScopedGalleryItems(withIdleSource).map((item) => item.id)).toEqual([
+      REPAIR_SOURCE_REF.assetId,
+      REPAIR_HISTORY_REF.assetId,
+    ]);
   });
 });
 

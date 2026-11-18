@@ -570,7 +570,6 @@ export function mountActiveConsoleSectionInteractions({
 			toastController,
 			appDataAssetStoreDriver,
 			memoryClient,
-			appearanceConfig,
 			installedAssetRegistry,
 		});
 	}

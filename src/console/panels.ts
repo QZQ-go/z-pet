@@ -34,6 +34,7 @@ import {
 	BUILT_IN_ASSET_REGISTRY,
 } from "../asset-store/pet-asset-registry";
 import { getPetActionEditorActionGroupDefinition } from "../suite/pet-action-editor-model";
+import { collectSuiteAssetRefs } from "../state/pet-suite-asset-catalog";
 import { filterPetActionEffectPresets, PET_ACTION_EFFECT_PRESET_SEMANTICS, type PetActionEffectPreset } from "../runtime/pet-motion-contract";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import { escapeHtml } from "./rendering";
@@ -1023,13 +1024,17 @@ export function shouldHideUserGalleryDuplicateSystemItem({
 export function createSuiteScopedGalleryItems(
 	activeSuite: PetSuite,
 ): PetGalleryItem[] {
-	const avatarDerivedAssetIds = new Set(
-		[
-			activeSuite.avatar?.assetRef,
-			activeSuite.avatar?.source?.assetRef,
-		]
-			.flatMap((ref) => (ref?.type === "user" ? [ref.assetId] : [])),
-	);
+	const avatarRef = activeSuite.avatar?.assetRef;
+	const sourceRef = activeSuite.avatar?.source?.assetRef;
+	const avatarDerivedAssetIds = new Set<string>();
+	if (avatarRef?.type === "user") avatarDerivedAssetIds.add(avatarRef.assetId);
+	if (sourceRef?.type === "user") {
+		// A crop can reference the original idle or action material directly.
+		const visualUsages = collectSuiteAssetRefs({ ...activeSuite, avatar: undefined, galleryItems: [] });
+		if (!visualUsages.some(({ ref }) => ref?.type === "user" && ref.assetId === sourceRef.assetId)) {
+			avatarDerivedAssetIds.add(sourceRef.assetId);
+		}
+	}
 	return activeSuite.galleryItems
 		.filter((item) => !isSystemSuiteGalleryItem(item))
 		.filter((item) => !item.assetId || !avatarDerivedAssetIds.has(item.assetId))
