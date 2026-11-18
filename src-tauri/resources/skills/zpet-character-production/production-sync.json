@@ -94,26 +94,26 @@
     },
     {
       "path": "references/styles/sticker-emote/prompt-master.md",
-      "sha256": "c164add0bae3c6fc02454dee364e781153a6a6a144e42924f9809fdf47009019",
+      "sha256": "fa20059e1ae661c0f65a94d68c34012ef4e266f558e6511aa8a7814d2f47cdef",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/styles/sticker-emote/prompt-master.md",
-        "sha256": "c164add0bae3c6fc02454dee364e781153a6a6a144e42924f9809fdf47009019"
+        "sha256": "fa20059e1ae661c0f65a94d68c34012ef4e266f558e6511aa8a7814d2f47cdef"
       }
     },
     {
       "path": "references/styles/sticker-emote/route.json",
-      "sha256": "3794ea122634d2e7c826d0122c255f125adb80fdca9c855ed15669359dfc52fa",
+      "sha256": "62837f2c34012d964f4d4d05a928629dc62c75a39ebd71a57ff88b6bf0a375d1",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/styles/sticker-emote/route.json",
-        "sha256": "3794ea122634d2e7c826d0122c255f125adb80fdca9c855ed15669359dfc52fa"
+        "sha256": "62837f2c34012d964f4d4d05a928629dc62c75a39ebd71a57ff88b6bf0a375d1"
       }
     },
     {
       "path": "references/styles/sticker-emote/route.md",
-      "sha256": "9d39cf01238c7caa89b6c0c53ee543511eedf5d71658f273eb62a139cc0bf717",
+      "sha256": "2defaa41a373ea82031d4ae20a8e4322cf86b0944c28b2ddb4186a93ff009bd1",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/styles/sticker-emote/route.json",
-        "sha256": "3794ea122634d2e7c826d0122c255f125adb80fdca9c855ed15669359dfc52fa"
+        "sha256": "62837f2c34012d964f4d4d05a928629dc62c75a39ebd71a57ff88b6bf0a375d1"
       }
     },
     {
@@ -142,10 +142,10 @@
     },
     {
       "path": "references/tools.md",
-      "sha256": "76f65cc59ab669fc079761dae5f06da243acd6c13f765a58bad962b9fd2d4d06",
+      "sha256": "adecdaa546db1be1b5ba3648e3f366cd5a50f94286714f28000aa7a0322fa590",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools.md",
-        "sha256": "76f65cc59ab669fc079761dae5f06da243acd6c13f765a58bad962b9fd2d4d06"
+        "sha256": "adecdaa546db1be1b5ba3648e3f366cd5a50f94286714f28000aa7a0322fa590"
       }
     },
     {
