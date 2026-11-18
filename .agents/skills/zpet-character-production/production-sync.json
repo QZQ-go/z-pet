@@ -14,18 +14,18 @@
     },
     {
       "path": "references/styles/q-chibi-cel/route.md",
-      "sha256": "8980a85903feaa6bae96d0870111bc6c9425491ff111ca47494a78e1bbc9ac99",
+      "sha256": "f8009f58099b637697c8546ec3df10ae653ccce464ea69b4b5c60ee111a7997f",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/styles/q-chibi-cel/route.json",
-        "sha256": "5413b01c37d8190ecd92f04341b918d4448bf91ab39eb73446957b57937fac7c"
+        "sha256": "f5afd3ea9eaf82e6e62af3d8fc58d71b65d1d136f415595b99dd24f12a664c77"
       }
     },
     {
       "path": "references/styles/sticker-emote/route.md",
-      "sha256": "05a84711231bc2d50e492b0c9e654e3b3c73c9cf969fb5604baaa8af2ea91fff",
+      "sha256": "fc4e2e191b0d61284b2257979f186c05bbd2141a810cd6181d19c73f7ad330e5",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/styles/sticker-emote/route.json",
-        "sha256": "f082058dfaa5a53938110f11bee76e86ffe94d1efbce9fb6512eec9b1678ee96"
+        "sha256": "8086a03f1908aafc139bad1767631f71d6023e9612600e6bd6f623830482dc82"
       }
     }
   ]

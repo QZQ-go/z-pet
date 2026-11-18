@@ -23,7 +23,7 @@ x-zpet-display-description-zh-CN: 按需整理角色、设计交互，或按选�
 | 是否具备当前阶段所需工具，选哪个执行环境 | [必要能力与条件](references/prerequisites.md) |
 | 桌宠由什么组成，性格怎样落实为表现与上下文，如何验收 | [完整桌宠结构](references/pet-structure.md) |
 | 建立或接手工程，整理素材、当前成品和版本包 | [创作工程结构](references/project-structure.md) |
-| 选择、复现或扩展一种画风 | [画风制作方法](references/art-style-routes.md) |
+| 选择画风、复现 idle 或扩展同套动作 | [画风路线](references/art-style-routes.md) · [idle 参考图与提示词](references/styles/idle-style-reproduction.md) |
 | 实际生成、处理图片、构包、校验或安装 | [制作工具与宿主适配](references/tools.md) |
 | 排查比例、透明边缘或整套一致性问题 | [制作经验](references/tips.md) |
 
