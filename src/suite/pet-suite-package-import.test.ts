@@ -277,6 +277,65 @@ function createPartiallyInvalidBundle(): PetSuitePackageBundle {
 }
 
 describe("pet-suite-package-import", () => {
+	const examplePng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=";
+	const exampleCrop = { x: 0.2, y: 0.1, width: 0.4, height: 0.4 };
+
+	it("installs the generated avatar in the package transaction and preserves its editable source on export", async () => {
+		const driver = createDriver();
+		const generate = vi.fn(async () => ({ dataUrl: examplePng, crop: exampleCrop }));
+		const bundle = createBundle();
+		// An author may already use the preferred derived asset name.
+		bundle.assets["auto-avatar"] = { ...bundle.assets.idle, path: "assets/auto-avatar.webp" };
+		bundle.manifest.assets["auto-avatar"] = { ...bundle.manifest.assets.idle, path: "assets/auto-avatar.webp" };
+		bundle.manifest.suite.appearanceRefs.working = { type: "package", assetId: "auto-avatar" };
+		const archive = await serializePetSuitePackageArchive(bundle);
+		const result = await importPetSuitePackageArchiveWithResult(sanitizePetPreferences({}), archive, driver, {
+			...withPackageInstanceId("generated"), generateMissingAvatar: generate,
+		});
+		if (result.status !== "imported") throw new Error("Expected the package to install");
+		const suite = result.preferences.suiteLibrary.suites.find((candidate) => candidate.id === result.importedSuiteId)!;
+		const assetId = "user:imported/generated/auto-avatar-2";
+		expect(generate).toHaveBeenCalledWith(suite.appearanceSources.idle);
+		expect(suite.avatar).toEqual({
+			schemaVersion: 1, assetRef: { type: "user", assetId },
+			source: { assetRef: suite.appearanceRefs.idle, crop: exampleCrop },
+		});
+		expect(suite.galleryItems.map((item) => item.assetId)).toContain(assetId);
+		expect(JSON.parse((await driver.readIndexJson())!).assets).toContainEqual(expect.objectContaining({
+			assetId, packageId: "generated", mime: "image/png",
+		}));
+
+		const exported = await exportActivePetSuitePackageArchive(result.preferences, {
+			readIndexJson: driver.readIndexJson,
+			async readAssetBytes(entry) {
+				return driver.assetWrites.find((write) => write.path === entry.installedPath)?.bytes ?? null;
+			},
+		}, suite.id);
+		expect(exported).not.toBeNull();
+		const again = await importPetSuitePackageArchiveWithResult(sanitizePetPreferences({}), exported!, createDriver(), {
+			...withPackageInstanceId("again"), generateMissingAvatar: generate,
+		});
+		if (again.status !== "imported") throw new Error("Expected the re-export to install");
+		const reimported = again.preferences.suiteLibrary.suites.find((candidate) => candidate.id === again.importedSuiteId)!;
+		expect(reimported.avatar?.source).toEqual({ assetRef: reimported.appearanceRefs.idle, crop: exampleCrop });
+		expect(generate).toHaveBeenCalledTimes(1);
+	});
+
+	it("preserves a missing avatar for bundle restores and completes new installs when the crop cannot be generated", async () => {
+		const generate = vi.fn(async () => { throw new Error("unreadable image"); });
+		for (const options of [{}, { generateMissingAvatar: generate }]) {
+			const driver = createDriver();
+			const result = await importPetSuitePackageBundleWithResult(sanitizePetPreferences({}), createBundle(), driver, {
+				...withPackageInstanceId("missing"), ...options,
+			});
+			if (result.status !== "imported") throw new Error("Expected the package to install");
+			const suite = result.preferences.suiteLibrary.suites.find((candidate) => candidate.id === result.importedSuiteId)!;
+			expect(suite.avatar).toBeUndefined();
+			expect(driver.assetWrites).toHaveLength(1);
+		}
+		expect(generate).toHaveBeenCalledTimes(1);
+	});
+
 	it("installs package assets and imports the suite without changing the active suite", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();

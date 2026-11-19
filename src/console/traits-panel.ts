@@ -28,10 +28,10 @@ import {
 } from "../asset-store/pet-app-data-asset-store";
 import { readPetImageDataUrl } from "../asset-store/pet-image-data-url";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
-import { resolveAssetForSlot, type PetAppearanceConfig } from "../asset-store/pet-appearance";
+import { resolveSuiteAssetRef } from "../suite/pet-suite-asset-resolver";
+import { resolveSuiteAvatarIdleSource } from "../state/resolve-suite-avatar-src";
 import type { PetGalleryItem, PetSuiteAvatar } from "../state/pet-preferences";
 import { openAvatarCropDialog, type AvatarCropResult } from "./avatar-crop-dialog";
-import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 
 export interface MountTraitsPanelInteractionsOptions {
 	root: HTMLElement;
@@ -45,7 +45,6 @@ export interface MountTraitsPanelInteractionsOptions {
 	setTraitsDraft: (traitsDraft: PetTraitsDraft) => void;
 	toastController: PetConsoleToastController;
 	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
-	appearanceConfig: PetAppearanceConfig;
 	installedAssetRegistry?: InstalledAssetRegistry;
 }
 
@@ -59,7 +58,6 @@ export function mountTraitsPanelInteractions({
 	setTraitsDraft,
 	toastController,
 	appDataAssetStoreDriver,
-	appearanceConfig,
 	installedAssetRegistry,
 }: MountTraitsPanelInteractionsOptions): () => void {
 	let traitsDraft = initialTraitsDraft;
@@ -1005,19 +1003,17 @@ export function mountTraitsPanelInteractions({
 	};
 	avatarEdit?.addEventListener("click", () => {
 		const suite = getActiveSuite();
-		let source = "";
-		try {
-			source = resolveAssetForSlot(appearanceConfig, "idle").src;
-		} catch {
-			// The dialog reports a missing source without substituting another pet.
+		if (!suite) return;
+		const saved = suite.avatar?.source;
+		const savedSrc = resolveSuiteAssetRef(saved?.assetRef, installedAssetRegistry)?.src;
+		if (saved && savedSrc) {
+			void editAvatar(savedSrc, saved.assetRef, saved.crop);
+			return;
 		}
-		const builtInSource = Object.values(BUILT_IN_ASSET_REGISTRY).find((entry) => entry.src === source);
-		const sourceRef = suite?.appearanceRefs.idle
-			?? (builtInSource ? { type: "system" as const, assetId: builtInSource.assetId } : undefined);
-		const savedSource = suite?.avatar?.source;
-		const crop = sourceRef && savedSource?.assetRef.type === sourceRef.type
-			&& savedSource.assetRef.assetId === sourceRef.assetId ? savedSource.crop : undefined;
-		void editAvatar(source, sourceRef, crop);
+		const idle = resolveSuiteAvatarIdleSource(suite, installedAssetRegistry);
+		const sameSource = saved && idle?.assetRef?.type === saved.assetRef.type
+			&& idle.assetRef.assetId === saved.assetRef.assetId;
+		void editAvatar(idle?.src ?? "", idle?.assetRef, sameSource ? saved.crop : undefined);
 	});
 	syncTraitsPanel();
 	syncActiveField();

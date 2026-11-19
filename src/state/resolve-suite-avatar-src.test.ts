@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_ASSET_REGISTRY } from '../asset-store/pet-asset-registry';
-import { resolveSuiteAvatarSrc } from './resolve-suite-avatar-src';
+import { createDefaultTemplateSeededSuite } from './pet-system-suite-template';
+import { resolveSuiteAvatarIdleSource, resolveSuiteAvatarSrc } from './resolve-suite-avatar-src';
 
 describe('resolveSuiteAvatarSrc', () => {
   it('resolves a built-in suite avatar ref', () => {
@@ -23,6 +24,44 @@ describe('resolveSuiteAvatarSrc', () => {
     expect(resolveSuiteAvatarSrc({
       avatar: { schemaVersion: 1, assetRef: { type: 'user', assetId: 'user:avatar/missing' } },
     })).toBe('');
+  });
+});
+
+describe('resolveSuiteAvatarIdleSource', () => {
+  it('uses an explicit idle slot before V2 materials and never supplies an unowned default', () => {
+    const suite = createDefaultTemplateSeededSuite();
+    const source = '/my-idle.webp';
+    expect(resolveSuiteAvatarIdleSource({ ...suite, appearanceRefs: {}, appearanceSources: { idle: source } })?.src).toBe(source);
+    const builtIn = BUILT_IN_ASSET_REGISTRY['default-pet/idle'];
+    expect(resolveSuiteAvatarIdleSource({ appearanceRefs: {}, appearanceSources: { idle: builtIn.src } })).toEqual({
+      src: builtIn.src, assetRef: { type: 'system', assetId: builtIn.assetId },
+    });
+    expect(resolveSuiteAvatarIdleSource({ appearanceRefs: {}, appearanceSources: {} })).toBeUndefined();
+  });
+
+  it('uses the active idle group cover and skips disabled or unavailable materials', () => {
+    const suite = createDefaultTemplateSeededSuite();
+    const idleGroup = suite.actionGroupsV2!.groups.find((group) => group.behavior.stateGroupId === 'idle')!;
+    const first = { type: 'user', assetId: 'first' } as const;
+    const cover = { type: 'user', assetId: 'cover' } as const;
+    const registry = {
+      first: { ...first, src: '/first.png', hitTestSrc: '/first.png' },
+      cover: { ...cover, src: '/cover.png', hitTestSrc: '/cover.png' },
+    };
+    const pool = { coverMaterialId: 'cover', materials: [
+      { id: 'first', assetRef: first, enabled: true },
+      { id: 'cover', assetRef: cover, enabled: true },
+    ] };
+    const group = { ...idleGroup, id: 'custom-idle', visual: { ...idleGroup.visual, materialPool: pool } };
+    const candidate = { appearanceRefs: {}, appearanceSources: {}, actionGroupsV2: {
+      version: 2 as const, groups: [group],
+    } };
+    expect(resolveSuiteAvatarIdleSource(candidate, registry)).toEqual({ src: '/cover.png', assetRef: cover });
+    expect(resolveSuiteAvatarIdleSource(candidate, { first: registry.first })).toEqual({ src: '/first.png', assetRef: first });
+    pool.materials[1].enabled = false;
+    expect(resolveSuiteAvatarIdleSource(candidate, registry)).toEqual({ src: '/first.png', assetRef: first });
+    group.lifecycle = { state: 'removed' };
+    expect(resolveSuiteAvatarIdleSource(candidate, registry)).toBeUndefined();
   });
 });
 

@@ -21,6 +21,7 @@ import {
   type PetActionRoutesV1,
 } from './pet-action-routes';
 import { serializePetSuitePackageArchive } from './pet-suite-package-archive';
+import { createUniquePackageAssetId } from './pet-suite-package-format';
 import { createPortablePetAiPersona } from '../ai/pet-ai-persona';
 import {
   createPetSuitePackageBundle,
@@ -530,22 +531,6 @@ function createPackageAssetIdFromUserAssetId(assetId: string): string {
   const assetIdParts = assetId.split('/');
   const rawAssetId = assetIdParts[assetIdParts.length - 1] ?? 'asset';
   return rawAssetId.replace(/[^A-Za-z0-9._~-]/g, '-').replace(/^-+/, '') || 'asset';
-}
-
-function createUniquePackageAssetId(
-  preferredAssetId: string,
-  manifestAssets: PetSuitePackageManifestAssets,
-): string {
-  if (!manifestAssets[preferredAssetId]) {
-    return preferredAssetId;
-  }
-
-  for (let index = 2; ; index += 1) {
-    const candidate = `${preferredAssetId}-${index}`;
-    if (!manifestAssets[candidate]) {
-      return candidate;
-    }
-  }
 }
 
 function extensionForMime(mime: InstalledUserAssetEntry['mime']): 'png' | 'webp' {
