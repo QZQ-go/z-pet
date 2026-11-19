@@ -2,6 +2,7 @@ import {
 	listAiServicePresets,
 	type AiCredentialPolicy,
 	type AiServicePresetDescriptor,
+	type AiServicePresetId,
 } from "../ai/ai-service-preset-catalog";
 import { escapeHtml } from "./rendering";
 import { renderPetUiSearchFieldIcon } from "./search-field";
@@ -9,26 +10,32 @@ import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import type { AiSettingsConfiguration } from "../ai/ai-settings-store";
 import { redactAiConnectionBaseURL } from "../ai/ai-connection-diagnostic";
 
-const LOCAL_PRESET_IDS = new Set(["ollama", "lm-studio", "llama-cpp", "vllm"]);
-
-/**
- * ZP-2026-0091：服务商选择首屏只保留少量推荐路径。
- * 完整目录通过搜索或“更多服务”进入；推荐列表是产品选择，不是能力开关。
- */
-export const AI_PROVIDER_PICKER_RECOMMENDED_PRESET_IDS = [
-	"openai",
-	"anthropic",
-	"gemini",
+const RECOMMENDED_PRESET_IDS: readonly AiServicePresetId[] = [
 	"deepseek",
 	"zhipu-glm",
-	"ollama",
-] as const;
+	"qwen-dashscope",
+	"moonshot-kimi",
+	"volcengine-doubao",
+	"minimax",
+];
+const DOMESTIC_PRESET_IDS = new Set<AiServicePresetId>([
+	...RECOMMENDED_PRESET_IDS,
+	"siliconflow",
+	"zhipu-glm-coding",
+	"baidu-qianfan",
+	"tencent-hunyuan",
+]);
+const LOCAL_PRESET_IDS = new Set<AiServicePresetId>(["ollama", "lm-studio", "llama-cpp", "vllm"]);
+const PRESET_GROUP_LABELS = ["国内服务", "海外服务", "本地模型", "自定义服务"] as const;
 
-function getAiServicePresetGroupLabel(presetId: string): string {
+function getAiServicePresetGroupLabel(presetId: AiServicePresetId): (typeof PRESET_GROUP_LABELS)[number] {
 	if (presetId === "custom-openai-compatible") {
 		return "自定义服务";
 	}
-	return LOCAL_PRESET_IDS.has(presetId) ? "本地模型" : "云端服务";
+	if (LOCAL_PRESET_IDS.has(presetId)) {
+		return "本地模型";
+	}
+	return DOMESTIC_PRESET_IDS.has(presetId) ? "国内服务" : "海外服务";
 }
 
 function formatAiCredentialPolicySearchLabel(policy: AiCredentialPolicy): string {
@@ -49,9 +56,11 @@ function formatAiCredentialPolicySearchLabel(policy: AiCredentialPolicy): string
 export function buildAiServicePresetSearchText(
 	preset: AiServicePresetDescriptor,
 ): string {
+	const group = getAiServicePresetGroupLabel(preset.id);
 	return [
 		preset.displayName,
-		getAiServicePresetGroupLabel(preset.id),
+		group,
+		group === "国内服务" || group === "海外服务" ? "云端服务" : "",
 		formatAiCredentialPolicySearchLabel(preset.credentialPolicy),
 		preset.defaultModelId,
 		...preset.recommendedModelIds,
@@ -61,14 +70,15 @@ export function buildAiServicePresetSearchText(
 		.toLowerCase();
 }
 
-function renderAiServicePresetCard(
-	preset: AiServicePresetDescriptor,
-	searchText: string,
-): string {
+function renderAiServicePresetCard(preset: AiServicePresetDescriptor): string {
+	const searchText = buildAiServicePresetSearchText(preset);
+	const recommendation = preset.id === "deepseek"
+		? `<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-ai-service-preset-card__recommendation" title="推荐">荐</span>`
+		: "";
 	return `
 		<button class="pet-ai-service-preset-card" type="button" data-ai-service-preset-choose="${escapeHtml(preset.id)}" data-ai-service-preset-search-text="${escapeHtml(searchText)}">
 			<span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(preset.displayName.slice(0, 1).toUpperCase())}</span>
-			<span>${escapeHtml(preset.displayName)}</span>
+			<span>${escapeHtml(preset.displayName)}${recommendation}</span>
 			<span class="pet-ai-service-preset-card__arrow" aria-hidden="true">›</span>
 		</button>
 	`;
@@ -76,18 +86,18 @@ function renderAiServicePresetCard(
 
 export function renderAiServicePresetChooser(configurations: readonly AiSettingsConfiguration[] = []): string {
 	const presets = listAiServicePresets();
-	const recommendedIds = new Set<string>(AI_PROVIDER_PICKER_RECOMMENDED_PRESET_IDS);
+	const recommendedIds = new Set(RECOMMENDED_PRESET_IDS);
 	// 展开列表只包含推荐以外的服务，保证“更多服务（N）”的 N 与实际新增项数一致；
 	// 搜索跨推荐组 + 展开列表过滤，任一服务只会出现一次。
-	const groups = [
-		{ label: "云端服务", presets: presets.filter((preset) => !LOCAL_PRESET_IDS.has(preset.id) && preset.id !== "custom-openai-compatible" && !recommendedIds.has(preset.id)) },
-		{ label: "本地模型", presets: presets.filter((preset) => LOCAL_PRESET_IDS.has(preset.id) && !recommendedIds.has(preset.id)) },
-		{ label: "自定义服务", presets: presets.filter((preset) => preset.id === "custom-openai-compatible") },
-	];
-	const recommendedPresets = AI_PROVIDER_PICKER_RECOMMENDED_PRESET_IDS
+	const remainingPresets = presets.filter((preset) => !recommendedIds.has(preset.id));
+	const groups = PRESET_GROUP_LABELS.map((label) => ({
+		label,
+		presets: remainingPresets.filter((preset) => getAiServicePresetGroupLabel(preset.id) === label),
+	})).filter((group) => group.presets.length > 0);
+	const recommendedPresets = RECOMMENDED_PRESET_IDS
 		.map((presetId) => presets.find((preset) => preset.id === presetId))
 		.filter((preset): preset is AiServicePresetDescriptor => Boolean(preset));
-	const remainingCount = presets.length - recommendedPresets.length;
+	const remainingCount = remainingPresets.length;
 	return `
 		<section class="pet-ai-provider-picker" data-ai-service-preset-chooser>
 			<label class="${PET_CONSOLE_UI_CLASSES.searchField}">${renderPetUiSearchFieldIcon()}<input class="${PET_CONSOLE_UI_CLASSES.searchInput}" type="search" data-ai-service-preset-search aria-label="搜索服务商" placeholder="搜索服务、模型或认证方式…" autocomplete="off" /></label>
@@ -101,7 +111,7 @@ export function renderAiServicePresetChooser(configurations: readonly AiSettings
 			<section class="pet-ai-provider-picker__group pet-ai-provider-picker__group--recommended" data-ai-service-preset-group data-ai-service-preset-recommended-group aria-label="推荐服务">
 				<h4>推荐服务</h4>
 				<div class="pet-ai-service-preset-grid">
-					${recommendedPresets.map((preset) => renderAiServicePresetCard(preset, buildAiServicePresetSearchText(preset))).join("")}
+					${recommendedPresets.map(renderAiServicePresetCard).join("")}
 				</div>
 			</section>
 			<button class="pet-ui-link-action pet-ai-provider-picker__more" type="button" data-ai-service-preset-more aria-expanded="false">
@@ -112,7 +122,7 @@ export function renderAiServicePresetChooser(configurations: readonly AiSettings
 					<section class="pet-ai-provider-picker__group" data-ai-service-preset-group aria-label="${group.label}">
 						<h4>${group.label}</h4>
 						<div class="pet-ai-service-preset-grid">
-							${group.presets.map((preset) => renderAiServicePresetCard(preset, buildAiServicePresetSearchText(preset))).join("")}
+							${group.presets.map(renderAiServicePresetCard).join("")}
 						</div>
 					</section>
 				`).join("")}
