@@ -129,6 +129,9 @@ describe('console styles contract', () => {
 			/white-space:\s*nowrap;/,
 			/text-align:\s*center;/,
 		]);
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card__metrics', [
+			/text-align:\s*center;/,
+		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-details-modal[hidden]', [
 			/display:\s*none;/,
 		]);

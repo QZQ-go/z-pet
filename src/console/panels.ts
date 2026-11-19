@@ -392,7 +392,7 @@ function renderSuitePreview(
 function renderSuiteMetadata(summary: PetSuiteCardSummary): string {
 	return `
 		<p class="pet-console-suite-card__metrics" aria-label="${escapeHtml(summary.name)} 套组摘要">
-			${escapeHtml(summary.provenanceLabel)} · ${summary.imageCount} 张图片 · ${summary.actionGroupCount} 个动作组
+			${summary.imageCount} 张图片 · ${summary.actionGroupCount} 个动作组
 		</p>
 	`.trim();
 }

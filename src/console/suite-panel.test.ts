@@ -1551,7 +1551,8 @@ describe("suite-panel", () => {
 		).toBe("data:image/png;base64,bunny-idle");
 		expect(bunnyCard.querySelector(".pet-console-suite-card__status")?.textContent).toBe("当前使用");
 		const bunnyContent = bunnyCard.querySelector<HTMLElement>(".pet-console-suite-card__content");
-		expect(bunnyContent?.textContent).toContain("本地创建 · 3 张图片 · 18 个动作组");
+		expect(bunnyContent?.textContent).toContain("3 张图片 · 18 个动作组");
+		expect(bunnyContent?.textContent).not.toContain("本地创建");
 		expect(bunnyContent?.textContent).not.toContain("核心状态");
 		expect(bunnyContent?.textContent).not.toContain("图库 1 项");
 		expect(bunnyCard.querySelector(".pet-console-suite-card__coverage")).toBeNull();
@@ -1575,7 +1576,8 @@ describe("suite-panel", () => {
 		root.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 		expect(detailsDialog?.hidden).toBe(true);
 		const foxContent = foxCard.querySelector<HTMLElement>(".pet-console-suite-card__content");
-		expect(foxContent?.textContent).toContain("导入包 · 2 张图片 · 17 个动作组");
+		expect(foxContent?.textContent).toContain("2 张图片 · 17 个动作组");
+		expect(foxContent?.textContent).not.toContain("导入包");
 		expect(foxContent?.textContent).not.toContain("图库 1 项");
 		expect(foxContent?.textContent).not.toContain("WebP");
 		const foxDetailsDialog = foxCard.querySelector<HTMLElement>("[data-suite-details-dialog]");

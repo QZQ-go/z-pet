@@ -406,6 +406,7 @@
   margin: 0;
   min-width: 0;
   overflow: hidden;
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--pet-ui-text-muted);
