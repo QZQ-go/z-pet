@@ -79,6 +79,7 @@ describe("suite-panel", () => {
 		vi.unstubAllGlobals();
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerShowMock.mockClear();
+		openPetAssistantSpaceWindowMock.mockClear();
 		window.history.replaceState({}, "", "http://localhost:3000/");
 		document.body.replaceChildren();
 	});

@@ -58,7 +58,7 @@ describe('pet chat action events', () => {
 			callback: (event: { payload: PetChatTransportAck }) => void,
 		): Promise<() => void> => {
 			ackCallback = callback;
-			return vi.fn();
+			return vi.fn<() => void>(() => {});
 		});
 
 		const result = await emitPetChatActionSuggested(actionEvent, {
@@ -154,7 +154,7 @@ describe('pet chat action events', () => {
 			callback: (event: { payload: PetChatTransportAck }) => void,
 		): Promise<() => void> => {
 			ackCallback = callback;
-			return vi.fn();
+			return vi.fn<() => void>(() => {});
 		});
 		const receiveListen = vi.fn(async (
 			_eventName: string,
@@ -238,7 +238,7 @@ describe('pet chat action events', () => {
 	it('rejects emit when the main-window ack times out', async () => {
 		vi.useFakeTimers();
 		const emit = vi.fn(async () => {});
-		const listen = vi.fn(async (): Promise<() => void> => vi.fn());
+		const listen = vi.fn(async (): Promise<() => void> => vi.fn<() => void>(() => {}));
 
 		const emitPromise = emitPetChatActionSuggested(actionEvent, {
 			emit,
