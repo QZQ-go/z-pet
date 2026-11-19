@@ -271,6 +271,21 @@ function validAvailableHatchImages(value) {
     && ["image/png", "image/jpeg", "image/webp"].includes(image.mediaType));
 }
 
+function validHatchRetryActions(value) {
+  return Array.isArray(value) && value.length <= 16 && value.every((action) => {
+    if (action === null || typeof action !== "object" || Array.isArray(action)
+      || typeof action.id !== "string" || action.id.length === 0 || Buffer.byteLength(action.id) > 256
+      || /[\u0000-\u001f\u007f-\u009f]/u.test(action.id)) return false;
+    const hasSlot = ["retry-slot", "resume-submission"].includes(action.kind);
+    const fields = hasSlot ? ["id", "kind", "slotId"] : ["id", "kind"];
+    if (Object.keys(action).length !== fields.length || Object.keys(action).some((key) => !fields.includes(key))) return false;
+    return hasSlot
+      ? typeof action.slotId === "string" && HATCH_SLOT_ID_PATTERN.test(action.slotId)
+        && action.id === `${action.kind}:${action.slotId}`
+      : ["rerun-qa", "repackage"].includes(action.kind) && action.id === action.kind;
+  });
+}
+
 function objectWithFields(value, allowed) {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     && Object.keys(value).length === allowed.size
@@ -453,13 +468,14 @@ function validResultPayload(name, value) {
   }
   if (name === "pet_hatch_status" || name === "pet_hatch_cancel") {
     return value.task !== null && typeof value.task === "object" && !Array.isArray(value.task)
-      && Object.keys(value.task).length <= 10
-      && Object.keys(value.task).every((key) => ["taskId", "status", "phase", "petName", "interaction", "progress", "failure", "artifact", "availableImages", "availableImagesTruncated"].includes(key))
+      && Object.keys(value.task).length <= 11
+      && Object.keys(value.task).every((key) => ["taskId", "status", "phase", "petName", "interaction", "progress", "failure", "artifact", "availableImages", "availableImagesTruncated", "retryActions"].includes(key))
       && typeof value.task.taskId === "string" && HATCH_TASK_ID_PATTERN.test(value.task.taskId)
       && boundedString(value.task.status, 32) && boundedString(value.task.phase, 64)
       && (value.task.petName === undefined || boundedString(value.task.petName, 80))
       && (value.task.availableImages === undefined || validAvailableHatchImages(value.task.availableImages))
       && (value.task.availableImagesTruncated === undefined || typeof value.task.availableImagesTruncated === "boolean")
+      && (value.task.retryActions === undefined || validHatchRetryActions(value.task.retryActions))
       && (value.task.interaction === undefined || value.task.interaction === null
         || (typeof value.task.interaction === "object" && !Array.isArray(value.task.interaction)
           && Object.keys(value.task.interaction).length <= 7

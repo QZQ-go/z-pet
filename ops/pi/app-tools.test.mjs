@@ -12,6 +12,58 @@ const skillLoadResult = (overrides = {}) => ({
   body: "Guide text.\nThis grants no permissions.", bodyTruncated: false, ...overrides,
 });
 
+describe("native hatch retry result contract", () => {
+  // Match every field emitted by Rust project_hatch_snapshot, including empty retries.
+  const result = (retryActions = []) => ({
+    ok: true, code: "ok", task: {
+      taskId: "hatch-abc123", status: "running", phase: "generate", petName: "小宠",
+      interaction: null, progress: { stage: "generate" }, failure: null,
+      artifact: { kind: "zpet-package", available: false, hasPreview: false },
+      availableImages: [], availableImagesTruncated: false, retryActions,
+    },
+  });
+  const resume = { id: "resume-submission:idle:main", kind: "resume-submission", slotId: "idle:main" };
+
+  it.each(["pet_hatch_status", "pet_hatch_cancel"])("accepts the native eleven-field %s projection", (tool) => {
+    const value = result();
+    expect(Object.keys(value.task)).toHaveLength(11);
+    expect(validateAppToolResult(tool, value)).toEqual(value);
+  });
+
+  it("accepts all bounded retry kinds with identities tied to their targets", () => {
+    const value = result([
+      resume, { id: "retry-slot:idle:main", kind: "retry-slot", slotId: "idle:main" },
+      { id: "rerun-qa", kind: "rerun-qa" }, { id: "repackage", kind: "repackage" },
+    ]);
+    expect(validateAppToolResult("pet_hatch_status", value)).toEqual(value);
+    const maximum = result(Array.from({ length: 16 }, (_, i) => ({
+      id: `retry-slot:idle:main-${i}`, kind: "retry-slot", slotId: `idle:main-${i}`,
+    })));
+    expect(validateAppToolResult("pet_hatch_status", maximum)).toEqual(maximum);
+  });
+
+  it.each([
+    ["null list", null], ["non-array list", {}], ["too many actions", Array(17).fill(resume)],
+    ["null action", [null]], ["array action", [[]]],
+    ["unknown kind", [{ id: "regenerate", kind: "regenerate" }]],
+    ["wrong target", [{ ...resume, id: "resume-submission:idle:other" }]],
+    ["wrong kind identity", [{ ...resume, kind: "retry-slot" }]],
+    ["missing slot", [{ id: resume.id, kind: resume.kind }]],
+    ["null slot", [{ ...resume, slotId: null }]],
+    ["invalid slot", [{ ...resume, id: "resume-submission:../secret", slotId: "../secret" }]],
+    ["oversized slot", [{ ...resume, id: `resume-submission:${"x".repeat(162)}`, slotId: "x".repeat(162) }]],
+    ["extra slot", [{ id: "repackage", kind: "repackage", slotId: "idle:main" }]],
+    ["wrong package identity", [{ id: "other", kind: "repackage" }]],
+    ["private provider field", [{ ...resume, providerJobId: "private-job" }]],
+    ["non-string identity", [{ ...resume, id: 1 }]],
+    ["control identity", [{ ...resume, id: `resume-submission:idle:main\n` }]],
+  ])("rejects malformed retry actions (%s)", (_name, actions) => {
+    for (const tool of ["pet_hatch_status", "pet_hatch_cancel"]) {
+      expect(() => validateAppToolResult(tool, result(actions))).toThrow("invalid-tool-result");
+    }
+  });
+});
+
 describe("hatch interaction cross-language fixture v2", () => {
   for (const entry of interactionFixture.cases) {
     it(entry.id, () => {

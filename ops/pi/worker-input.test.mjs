@@ -25,6 +25,47 @@ const channel = () => {
 };
 
 describe("Pi private tool RPC input", () => {
+  it("keeps the worker alive after native hatch status returns all eleven fields", async () => {
+    const { input, controller, events, reader } = channel();
+    send(input, { ...request(false), appTools: true });
+    await reader.readRequest();
+    const task = {
+      taskId: "hatch-abc123", status: "running", phase: "generate", petName: "小宠",
+      interaction: null, progress: { stage: "generate" }, failure: null,
+      artifact: { kind: "zpet-package", available: false, hasPreview: false },
+      availableImages: [], availableImagesTruncated: false, retryActions: [],
+    };
+    const status = { ok: true, code: "ok", task };
+    const pending = reader.executeTool("pet_hatch_status", { taskId: task.taskId }, controller.signal);
+    send(input, reply("tool-1", status));
+    await expect(pending).resolves.toEqual(status);
+    expect(controller.signal.aborted).toBe(false);
+
+    const cancelled = { ok: true, code: "ok", task: { ...task, status: "cancelled", phase: "cleanup",
+      retryActions: [{ id: "resume-submission:idle:main", kind: "resume-submission", slotId: "idle:main" }],
+    } };
+    const next = reader.executeTool("pet_hatch_cancel", { taskId: task.taskId }, controller.signal);
+    send(input, reply("tool-2", cancelled));
+    await expect(next).resolves.toEqual(cancelled);
+    expect(controller.signal.aborted).toBe(false);
+    expect(events.map((event) => event.name)).toEqual(["pet_hatch_status", "pet_hatch_cancel"]);
+    reader.dispose();
+  });
+
+  it("still closes the worker on a hatch retry result leaking provider fields", async () => {
+    const { input, controller, reader } = channel();
+    send(input, { ...request(false), appTools: true });
+    await reader.readRequest();
+    const pending = reader.executeTool("pet_hatch_status", { taskId: "hatch-abc123" }, controller.signal);
+    send(input, reply("tool-1", { ok: true, code: "ok", task: {
+      taskId: "hatch-abc123", status: "cancelled", phase: "cleanup",
+      retryActions: [{ id: "resume-submission:idle:main", kind: "resume-submission", slotId: "idle:main", providerJobId: "private-job" }],
+    } }));
+    await expect(pending).rejects.toThrow("tool-unavailable");
+    expect(controller.signal.aborted).toBe(true);
+    reader.dispose();
+  });
+
   it("returns allowlisted image failures without pixels and accepts only matching successful pixel frames", async () => {
     const { input, controller, reader } = channel();
     send(input, { ...request(), imageTools: true });
