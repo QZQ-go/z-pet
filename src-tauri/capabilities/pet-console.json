@@ -28,6 +28,10 @@
     "dialog:allow-open",
     "dialog:allow-save",
     "opener:allow-reveal-item-in-dir",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://*" }]
+    },
     "store:allow-load",
     "store:allow-reload",
     "store:allow-get",

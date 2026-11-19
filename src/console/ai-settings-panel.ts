@@ -252,6 +252,23 @@ export function mountAiSettingsPanelInteractions({
 			scrollTop: root.querySelector<HTMLElement>("[data-console-main-scroll]")?.scrollTop ?? 0,
 		});
 	};
+	root.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const link = target.closest<HTMLAnchorElement>("[data-ai-service-documentation-link]");
+		if (!link || !root.contains(link)) return;
+		if (!("__TAURI_INTERNALS__" in window || "__TAURI__" in window)) return;
+
+		const url = new URL(link.href);
+		event.preventDefault();
+		if (url.protocol !== "https:") return;
+		void import("@tauri-apps/plugin-opener")
+			.then(({ openUrl }) => openUrl(url))
+			.catch(() => toastController.show({
+				title: "无法打开服务文档",
+				message: "请检查系统默认浏览器后重试。",
+			}));
+	}, signal ? { signal } : undefined);
 	const restoreDialogOrigin = (): void => {
 		aiModelEditorBaselines.delete(root);
 		const origin = aiSettingsDialogOrigins.get(root);

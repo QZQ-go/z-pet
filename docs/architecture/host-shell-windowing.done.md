@@ -92,7 +92,7 @@ Windows 的 `main` 与 `pet-resize-editor` 是按原生逻辑像素布局的画�
 | 窗口 | Capability | 当前权限消费者 |
 | --- | --- | --- |
 | `main` | `default.json` | 桌宠 click-through、置顶、移动 / 尺寸、拖拽 / resize、窗口查询与工具窗口创建；不授予 store、dialog 或 opener |
-| `pet-console` | `pet-console.json` | AI settings / 首启记录的 store load/reload/get/set/save；suite / backup open/save dialogs；许可证文件 reveal 与资源路径解析；聊天 / 图库窗口创建及既有窗口 title/min-size 调整 |
+| `pet-console` | `pet-console.json` | AI settings / 首启记录的 store load/reload/get/set/save；suite / backup open/save dialogs；许可证文件 reveal、AI 服务文档的 https open-url（scope 限 `https://*`）与资源路径解析；聊天 / 图库窗口创建及既有窗口 title/min-size 调整 |
 | `pet-chat` | `pet-chat.json` | AI settings store、附件 / app-tool open dialog、聊天 handoff、空间 / 控制台 launcher 与空间 unminimize；不授予 save dialog 或 opener |
 | `pet-quick-input` | `pet-quick-input.json` | AI settings / 首启记录 store、快速输入 show/hide/focus、聊天 / 控制台 launcher 与 handoff；不授予 dialog/opener |
 | `pet-resize-editor` | `pet-resize-editor.json` | resize handoff 的 event 生命周期、overlay outer-position / click-through / drag / close；不授予创建窗口、store、dialog/opener |
@@ -105,7 +105,9 @@ AI store 消费窗口（pet-console / pet-chat / pet-quick-input / pet-story）�
 
 事件订阅同时保留 `core:event:allow-listen` 和 `allow-unlisten`；跨窗口 `.emit()` 使用 `allow-emit-to`。`WebviewWindow.getByLabel()` 经 `window|get_all_windows`，因此 launcher 保留 `allow-get-all-windows`。旧 `pet-assets` event-only capability 已合并到各自 profile；空间 launcher 的 unminimize 已归并到 chat profile。AI store 仍有真实消费者，只有图库 / Lab 的死权限移除；stock store 插件没有 path scope schema，本轮按调用窗口收窄而未迁移 AI settings repository。
 
-`withGlobalTauri` 已关闭。前端 API 均经 `@tauri-apps/*` package imports 使用；运行环境检测依赖始终注入的 `__TAURI_INTERNALS__`，遗留 `__TAURI__` presence fallback 不调用该 namespace 的方法。`src/tauri-capabilities.test.ts` 校验正式窗口覆盖、未知窗口拒绝、live store 消费者、dialog / reveal 隔离、event 清理和 Windows chrome 组合权限。
+`opener:allow-open-url` 与 `reveal-item-in-dir` 的授权方式不同：插件对 `open_url` 命令校验 URL scope，只声明命令而不给匹配 scope 会在运行期返回 `ForbiddenUrl`。控制台因此用 `{ "identifier": "opener:allow-open-url", "allow": [{ "url": "https://*" }] }` 限定，只允许 https 文档链接经系统浏览器打开，不放开 `http:`、`mailto:` 或 `tel:`。
+
+`withGlobalTauri` 已关闭。前端 API 均经 `@tauri-apps/*` package imports 使用；运行环境检测依赖始终注入的 `__TAURI_INTERNALS__`，遗留 `__TAURI__` presence fallback 不调用该 namespace 的方法。`src/tauri-capabilities.test.ts` 校验正式窗口覆盖、未知窗口拒绝、live store 消费者、dialog / reveal 隔离、open-url 的 https scope、event 清理和 Windows chrome 组合权限。
 
 `ops:ai-persistence-e2e` / `ops:ai-release-e2e` 把 AI fixture 挂在 `main`，通过临时 `--config` overlay 为该标签添加仅测试的 store load/reload/get/set/save；正式 profile 不添加这些权限，也不修改 `tauri.conf.json`。`ops:ipc-policy-e2e` 使用独立 identifier / HOME 和 `ZPET_IPC_POLICY_E2E` 导航，真实创建全部正式工具标签与未授权标签，验证 presence show/menu、chat 定向认证交接、未选中 suite 路径及未知窗口 exit/window/store 拒绝。fixture overlay 仅为明确列出的探针标签添加 `event:emit-to` 报告通道，没有 wildcard 或应用 command 授权。
 

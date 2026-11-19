@@ -27,7 +27,7 @@ import {
 	openAiSettingsFormForPreset,
 } from "./test-helpers";
 
-const { createPetConsoleToastControllerMock, toastControllerShowMock, openPetChatWindowMock } =
+const { createPetConsoleToastControllerMock, toastControllerShowMock, openPetChatWindowMock, openExternalUrlMock } =
 	vi.hoisted(() => {
 		const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
 
@@ -40,6 +40,7 @@ const { createPetConsoleToastControllerMock, toastControllerShowMock, openPetCha
 			})),
 			toastControllerShowMock,
 			openPetChatWindowMock: vi.fn(() => Promise.resolve()),
+			openExternalUrlMock: vi.fn(() => Promise.resolve()),
 		};
 	});
 
@@ -98,6 +99,11 @@ vi.mock("../shell/pet-chat-window", () => ({
 	openPetChatWindow: openPetChatWindowMock,
 }));
 
+vi.mock("@tauri-apps/plugin-opener", () => ({
+	openUrl: openExternalUrlMock,
+	revealItemInDir: vi.fn(),
+}));
+
 const consoleMounts = createTrackedMountRegistry();
 
 /**
@@ -144,6 +150,7 @@ describe("ai-settings-panel", () => {
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerShowMock.mockClear();
 		openPetChatWindowMock.mockClear();
+		openExternalUrlMock.mockClear();
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
@@ -1923,6 +1930,25 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("POST /chat/completions");
+	});
+
+	it("opens the DeepSeek platform link in the desktop browser", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountApp(root, { appearance: createTestAppearance(), storage });
+
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "deepseek");
+		const link = root.querySelector<HTMLAnchorElement>("[data-ai-service-documentation-link]");
+		expect(link?.href).toBe("https://platform.deepseek.com/");
+		vi.stubGlobal("__TAURI_INTERNALS__", {});
+
+		const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+		link?.dispatchEvent(click);
+
+		expect(click.defaultPrevented).toBe(true);
+		await waitForUi(() => expect(openExternalUrlMock).toHaveBeenCalledWith(new URL("https://platform.deepseek.com/")));
 	});
 
 	it("renders Gemini GenerateContent as the default Gemini request format", async () => {
