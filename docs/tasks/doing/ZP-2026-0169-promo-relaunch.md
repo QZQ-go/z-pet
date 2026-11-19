@@ -3,7 +3,7 @@ Kind: research
 Title: Z-Pet 长篇宣传片重新立项与证据调查
 Owner: qzq
 Created: 2026-11-10
-Updated: 2026-11-10
+Updated: 2026-11-19
 Scope: promo-research, creative-brief, feature-evidence
 Source: 用户要求新开企划，先调查；时长 60 秒以上并完整表现四项核心能力
 Related: docs/material/reports/promo-relaunch-research-2026-11-10.md, ZP-2026-0158
@@ -12,7 +12,7 @@ Related: docs/material/reports/promo-relaunch-research-2026-11-10.md, ZP-2026-01
 
 ## 当前交接摘要
 
-2026-11-10：本轮调查完成，结论见 `docs/material/reports/promo-relaunch-research-2026-11-10.md`。旧 0168 已结束，精选资料和输出归档于 `docs/material/evidence/zpet-promo-0168/`；原目录的重复角色图、渲染缓存和中间产物已清理。新工作目录为本机忽略目录 `local/promo/20261110-relaunch/`。
+2026-11-10：本轮调查完成，结论见 `docs/material/reports/promo-relaunch-research-2026-11-10.md`。旧 0168 已结束，精选资料和输出归档于 `docs/material/evidence/zpet-promo-0168/`；原目录的重复角色图、渲染缓存和中间产物已清理。新工作目录原为本机忽略目录 `local/promo/20261110-relaunch/`，2026-11-19 已整体迁至 mac2 的独立项目目录 `~/Project/z-pet-video/`。
 
 已核实旧目录最终片实际仅 10 秒；四项需求被简化为换图、气泡、拖动或切宠。已找到至少 7 个原始角色/主体；已核对产品实现和当前 UI。调查当时角色知识资料不足、创作闭环只有部分验收，0158 当时处于 verifying；此处为历史调查状态，暂停时的新代码线索见下文。
 
@@ -76,10 +76,12 @@ Related: docs/material/reports/promo-relaunch-research-2026-11-10.md, ZP-2026-01
 
 ## 文件与检查
 
-共享调查报告不记录用户私有角色包的绝对路径；新企划本机源路径位于 `local/promo/20261110-relaunch/source-assets.json`。旧企划与源码快照归档于 `docs/material/evidence/zpet-promo-0168/`，旧媒体本机归档于忽略目录 `local/promo/archive-0168/media/`，完整逐文件清理与哈希清单在 `archive-manifest.json`，私有素材源路径映射保存在 `local/promo/archive-0168/asset-source-map.json`。未改业务代码，未推送。
+共享调查报告不记录用户私有角色包的绝对路径；新企划本机源清单位于 `~/Project/z-pet-video/source-assets-mac1.json`。旧企划与源码快照归档于 `docs/material/evidence/zpet-promo-0168/`，旧媒体本机归档于忽略目录 `local/promo/archive-0168/media/`，完整逐文件清理与哈希清单在 `archive-manifest.json`，私有素材源路径映射保存在 `local/promo/archive-0168/asset-source-map.json`。未改业务代码，未推送。
 
 清理前文档检查因旧目录层级及 Finder 元数据失败。当时清理后运行索引生成、`docs:check` 和 `git diff --check`，结果附于原工作机调查报告；不代表迁移后当前检查结果。未改业务代码、未提交或推送。
 
-本轮分镜位于 mac1 忽略目录 `local/promo/20261110-relaunch/storyboard.md` / `storyboard.json`，审阅页为 `styleframes/storyboard.html`。22 镜包含每镜页面状态、素材、实际操作、字幕、阅读停留、转场承接和音效安排；不预写模型成功回复。开场第三位使用已盘点的橘白猫。音乐记录在 `music-candidates.md`，用户已选定曲目且原音频已按官方页面下载。分镜页已检查桌面与窄屏布局、章节筛选和镜头展开；17:17 桌面 / 手机截图早于 17:21 的分镜修订，正式复核时应从 HTML 重新导出。任务和最新验收记录位于 mac1 当前 `dev` 主工作区。
+本轮分镜位于独立视频工程 `~/Project/z-pet-video/storyboard.md` / `storyboard.json`，审阅页为 `styleframes/storyboard.html`。22 镜包含每镜页面状态、素材、实际操作、字幕、阅读停留、转场承接和音效安排；不预写模型成功回复。开场第三位使用已盘点的橘白猫。音乐记录在 `music-candidates.md`，用户已选定曲目且原音频已按官方页面下载。分镜页已检查桌面与窄屏布局、章节筛选和镜头展开；17:17 桌面 / 手机截图早于 17:21 的分镜修订，正式复核时应从 HTML 重新导出。任务和最新验收记录位于 mac2 当前 `dev` 主工作区。
+
+2026-11-19：视频制作工程已独立迁至 `~/Project/z-pet-video/`，不包含 z-pet 源码仓库。提交 `06198e8a` 的 Pi worker 结果契约修复与测试，以及本任务和创作管道文档更新，已合入 `dev`；对应本地与远端主题分支随后清理。
 
 暂停收尾检查：当前 `git diff --check` 通过；新增 / 忽略的交接文档另做回读及空白检查。`npm run docs:check` 未通过：本机存在 Finder 元数据、任务所指历史调查 / 归档未随迁移到当前工作区、任务索引尚未更新。此次只记录迁移文档欠项，未重建历史材料或修改共享索引；恢复时再统一整理。
