@@ -30,18 +30,18 @@
     },
     {
       "path": "references/interaction-design.md",
-      "sha256": "26dac5c3d4bd95b1600e61af7b67c188cc35c4ebd67c33f9379d333cc6e4b617",
+      "sha256": "8e99214e0ceb66c537eed0f14e42cc39d63cb924f9c0e01945a2d13cf9008f7c",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/interaction-design.md",
-        "sha256": "26dac5c3d4bd95b1600e61af7b67c188cc35c4ebd67c33f9379d333cc6e4b617"
+        "sha256": "8e99214e0ceb66c537eed0f14e42cc39d63cb924f9c0e01945a2d13cf9008f7c"
       }
     },
     {
       "path": "references/pet-structure.md",
-      "sha256": "40066b2e1cb3ae3fc486488b88aec4046129da9dc6450be6b9d08d22340230d3",
+      "sha256": "d4bbdf8fe99e7037be482a6cfc506757fcc5ff9a32de3690757519ff98dd6040",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/pet-structure.md",
-        "sha256": "40066b2e1cb3ae3fc486488b88aec4046129da9dc6450be6b9d08d22340230d3"
+        "sha256": "d4bbdf8fe99e7037be482a6cfc506757fcc5ff9a32de3690757519ff98dd6040"
       }
     },
     {
@@ -166,10 +166,10 @@
     },
     {
       "path": "SKILL.md",
-      "sha256": "160bcbe4450220571b8708a3e3d653ce368c9eb5c4a83e56a2144ac0b7a4d183",
+      "sha256": "9ccb676880216077749756cddab9a312b5796af1ad71cfd9ebb62a69328dbeac",
       "source": {
         "path": ".agents/skills/zpet-character-production/SKILL.md",
-        "sha256": "272aeb6c364840b51690c03ef9bcd3d55719eef8cdc3c20438e92042ede465ed"
+        "sha256": "d7076bcc5ec1cb7b955ee4fbae12c28e515ba5865df1603c7a061502c317afea"
       }
     }
   ]

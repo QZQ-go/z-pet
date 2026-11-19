@@ -27,7 +27,7 @@ x-zpet-display-description-zh-CN: 按需整理角色、设计交互，或按选�
 | 实际生成、处理图片、构包、校验或安装 | [制作工具与宿主适配](references/tools.md) |
 | 排查比例、透明边缘或整套一致性问题 | [制作经验](references/tips.md) |
 
-角色性格、关系和背景是动作与聊天设计的依据，属于核心制作流程。设计点击、空闲或 AI 状态时读 [互动设计](references/interaction-design.md)；整理已有角色资料、persona 或 lore 时读 [角色上下文](references/character-context.md)。原创角色可直接从用户想法出发，无需为了填模板进行 IP 调研。
+设计整套动作时，从角色习惯和触发频率出发，给反复发生的点击和聊天配轻回应，把有鲜明姿态和道具的活动穿插在日常里。选姿态、配路由或调整已有套组的节奏时读[互动设计](references/interaction-design.md)。整理已有角色资料、persona 或 lore 时读[角色上下文](references/character-context.md)。原创角色可直接从用户想法出发，无需为了填模板进行 IP 调研。
 
 ## 从当前任务继续
 
