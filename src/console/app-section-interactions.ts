@@ -11,10 +11,13 @@ import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {
 	DEFAULT_PET_TRIGGER_BINDINGS,
+	clampIdleRestDelayMs,
 	clampRestDurationMs,
+	MAX_IDLE_REST_DELAY_MS,
 	type PetPreferences,
 	type PetTriggerToken,
 } from "../state/pet-preferences";
+import { DEFAULT_PET_SCHEDULER_CONFIG } from "../runtime/pet-runtime-contract";
 import { updateSuiteById } from "../state/pet-preferences-service-state";
 import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
@@ -43,9 +46,11 @@ import {
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
 	ACTION_WORKFLOW_DELETE_EVENT,
 	ACTION_WORKFLOW_NAVIGATE_EVENT,
+	ACTION_WORKFLOW_SCHEDULER_EVENT,
 	ACTION_WORKFLOW_TRIGGER_EVENT,
 	mountActionWorkflowWorkspace,
 	type ActionWorkflowBehaviorUpdateDetail,
+	type ActionWorkflowSchedulerUpdateDetail,
 	type ActionWorkflowTriggerUpdateDetail,
 } from "../playground/pet-playground-action-orchestration-workflow-demo";
 import type {
@@ -1092,6 +1097,40 @@ export function mountActiveConsoleSectionInteractions({
 					}
 				});
 			};
+			const restoreActivityFrequencyControl = (): void => {
+				const currentConfig = getPreferences().schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG;
+				const slider = blueprintRoot.querySelector<HTMLInputElement>("[data-action-workflow-frequency-slider]");
+				const value = blueprintRoot.querySelector<HTMLOutputElement>("[data-action-workflow-frequency-value]");
+				if (!slider || !value) return;
+				slider.value = String(Math.round((MAX_IDLE_REST_DELAY_MS - currentConfig.freeActivityDelayMs) / 1_000));
+				const delayLabel = `${Math.round(currentConfig.freeActivityDelayMs / 1_000)} 秒`;
+				value.value = delayLabel;
+				slider.setAttribute("aria-valuetext", `静息约 ${delayLabel}后开始自由活动`);
+			};
+			const handleSchedulerUpdate = (event: Event): void => {
+				const detail = (event as CustomEvent<ActionWorkflowSchedulerUpdateDetail>).detail;
+				if (!detail || !Number.isFinite(detail.freeActivityDelayMs)) return;
+				const currentConfig = getPreferences().schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG;
+				const freeActivityDelayMs = clampIdleRestDelayMs(detail.freeActivityDelayMs);
+				void applyLocalPreferenceUpdate(() => preferencesService.setSchedulerConfig({
+					...currentConfig,
+					freeActivityDelayMs,
+				})).then((outcome) => {
+					if (outcome.status === "committed" || outcome.status === "unchanged") {
+						toastController.show({
+							title: "自由活动频率已保存",
+							message: `静息约 ${Math.round(freeActivityDelayMs / 1_000)} 秒后开始活动`,
+							tone: "success",
+						});
+						return;
+					}
+					restoreActivityFrequencyControl();
+					toastController.show({ title: "保存失败", message: "自由活动频率未更改，请重试。" });
+				}).catch(() => {
+					restoreActivityFrequencyControl();
+					toastController.show({ title: "保存失败", message: "自由活动频率未更改，请重试。" });
+				});
+			};
 			const handleDelete = (event: Event): void => {
 				const id = (event as CustomEvent<{ actionGroupId: string }>).detail?.actionGroupId;
 				const suite = resolveActivePetSuite(getPreferences().suiteLibrary);
@@ -1117,12 +1156,14 @@ export function mountActiveConsoleSectionInteractions({
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
+			blueprintRoot.addEventListener(ACTION_WORKFLOW_SCHEDULER_EVENT, handleSchedulerUpdate);
 			const previousCleanup = mounted.actionBlueprintCleanup;
 			mounted.actionBlueprintCleanup = () => {
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
+				blueprintRoot.removeEventListener(ACTION_WORKFLOW_SCHEDULER_EVENT, handleSchedulerUpdate);
 				previousCleanup?.();
 			};
 		}

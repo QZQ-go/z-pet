@@ -17,7 +17,11 @@ import {
 	seedTwoSuitePreferences,
 } from "./test-helpers";
 import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
-import { DEFAULT_PET_REST_CONFIG, PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
+import {
+	DEFAULT_PET_REST_CONFIG,
+	DEFAULT_PET_SCHEDULER_CONFIG,
+	PET_FLIP_TRANSITION_MS,
+} from "../runtime/pet-runtime-contract";
 import * as runtimeEnvironment from "../pet-app/runtime-environment";
 
 const {
@@ -1027,6 +1031,42 @@ describe("console app", () => {
 			(route) => route.trigger.token === "pet-click.head",
 		)?.completion).toEqual({ type: "return", target: "previous" });
 
+		cleanup();
+	});
+
+	it("shows and saves the activity frequency slider only in the free-activity state group", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		const slider = root.querySelector<HTMLInputElement>("[data-action-workflow-frequency-slider]")!;
+		const control = root.querySelector<HTMLElement>("[data-action-workflow-frequency-control]")!;
+		expect(control.hidden).toBe(true);
+
+		const stateSelect = root.querySelector<HTMLSelectElement>("[data-action-workflow-state-select]")!;
+		stateSelect.value = "free-activity";
+		stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(control.hidden).toBe(false);
+		slider.value = "50";
+		slider.dispatchEvent(new Event("input", { bubbles: true }));
+		slider.dispatchEvent(new Event("change", { bubbles: true }));
+		await flushMicrotasks(12);
+
+		const savedPreferences = readSandboxPreferences(storage);
+		const savedSuite = resolveActivePetSuite(savedPreferences.suiteLibrary);
+		expect(savedPreferences.schedulerConfig).toEqual({
+			...DEFAULT_PET_SCHEDULER_CONFIG,
+			freeActivityDelayMs: 10_000,
+		});
+		expect(savedSuite.schedulerConfig).toEqual(savedPreferences.schedulerConfig);
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "自由活动频率已保存" }),
+		);
 		cleanup();
 	});
 
