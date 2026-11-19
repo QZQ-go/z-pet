@@ -125,9 +125,9 @@ describe('console styles contract', () => {
 			/align-content:\s*start;/,
 			/min-width:\s*0;/,
 		]);
-		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card__title-row h3', [
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card__content > h3', [
 			/white-space:\s*nowrap;/,
-			/text-align:\s*left;/,
+			/text-align:\s*center;/,
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-details-modal[hidden]', [
 			/display:\s*none;/,
