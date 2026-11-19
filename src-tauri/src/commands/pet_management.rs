@@ -482,9 +482,9 @@ fn accept_inbox_entry(
         ),
         ValidatedRequest::Write {
             command,
-            operation_id,
             suite_id,
             expected_revision,
+            ..
         } => (
             "write",
             RequestCore {
@@ -507,14 +507,13 @@ fn accept_inbox_entry(
 
     // 写命令身份对账：既有回执或既有受理记录必须与本次请求完全一致，
     // 不一致按 operation-identity-mismatch 拒绝，不覆盖原始记录。
-    if is_write {
-        let operation_id = request.operation_id.clone().unwrap_or_default();
+    if let ValidatedRequest::Write { operation_id, .. } = &validated {
         let identity_matches = |core: &RequestCore| {
             core.suite_id == request_core.suite_id
                 && core.expected_revision == request_core.expected_revision
         };
 
-        if let Some(receipt) = read_receipt(root, &operation_id) {
+        if let Some(receipt) = read_receipt(root, operation_id) {
             let receipt_request = receipt.get("request").cloned().unwrap_or(Value::Null);
             let matches = receipt_request.get("suiteId").and_then(Value::as_str)
                 == request_core.suite_id.as_deref()
@@ -538,7 +537,7 @@ fn accept_inbox_entry(
             return Ok(false);
         }
 
-        if is_valid_id(&operation_id) {
+        if is_valid_id(operation_id) {
             if let Ok(bytes) =
                 fs::read(pending_directory(root).join(format!("{operation_id}.json")))
             {
