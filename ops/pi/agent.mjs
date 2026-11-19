@@ -335,7 +335,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   // A fixed-budget probe must not opt into stronger reasoning accidentally.
   // Keep the catalog's unsupported-off truth and use the provider default.
   // The Anthropic adapter additionally turns any explicit "off" into a NaN
-  // thinking budget (Pi 1.3.0); omitting it disables thinking deterministically.
+  // thinking budget; omitting it disables thinking deterministically.
   const useProviderReasoningDefault = reasoning === "off"
     && (route.api === "anthropic-messages" || model.thinkingLevelMap?.off === null);
   if (useProviderReasoningDefault) diagnose("agent.reasoning", { requested: "off", applied: "provider-default", reason: "unsupported-off" });

@@ -27,7 +27,7 @@ const request = (overrides = {}) => ({
 
 describe("Pi probe operation", () => {
   it("defines a versioned ready handshake", () => {
-    expect(PROBE_READY_FRAME).toMatchObject({ version: 7, event: { type: "ready", sdk: "1.3.0" } });
+    expect(PROBE_READY_FRAME).toMatchObject({ version: 7, event: { type: "ready", sdk: "1.5.2" } });
   });
 
   it("accepts only the fixed profile input and rejects external messages/tools", () => {
@@ -207,7 +207,7 @@ describe("Pi probe operation", () => {
     await running;
     const frames = Buffer.concat(chunks).toString("utf8").trim().split("\n").map(JSON.parse);
     expect(frames).toHaveLength(2);
-    expect(frames[0]).toMatchObject({ version: 7, event: { type: "ready", sdk: "1.3.0" } });
+    expect(frames[0]).toMatchObject({ version: 7, event: { type: "ready", sdk: "1.5.2" } });
     expect(frames[1]).toMatchObject({
       version: 7,
       event: {

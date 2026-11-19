@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildRuntime } from "./build-runtime.mjs";
 import { responsesTextStream } from "./responses-fixture.mjs";
+import { PI_SDK_VERSION } from "./sdk-version.mjs";
 
 const fixture = `import assert from "node:assert/strict";
 let calls = 0;
@@ -123,7 +124,7 @@ describe("Pi resource distribution", () => {
     // ZP-2026-0160：确定性验证必须是两次真正独立的完整构建，不得复用 bundle 工件。
     const second = await buildRuntime({ outputDirectory: path.join(directory, "second") });
     expect(second.manifest).toEqual(built.manifest);
-    expect(built.manifest).toMatchObject({ schemaVersion: 1, sdkVersion: "1.3.0", protocolVersion: PROTOCOL_VERSION,
+    expect(built.manifest).toMatchObject({ schemaVersion: 1, sdkVersion: PI_SDK_VERSION, protocolVersion: PROTOCOL_VERSION,
       catalogProtocolVersion: 7, operationProtocolVersion: 7, entrypoint: "worker.mjs", platform: process.platform,
       node: { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false } });
     expect(built.manifest.files["model-catalog-worker.mjs"]).toBeDefined();
@@ -132,7 +133,8 @@ describe("Pi resource distribution", () => {
     expect(built.manifest.packages.map(({ name, version }) => `${name}@${version}`)).toEqual([
       // The Anthropic / Gemini text slice adds the Pi public Messages and
       // GenerateContent adapters plus their transitive dependency trees.
-      "@anthropic-ai/sdk@0.129.0", "@earendil-works/pi-agent-core@1.3.0", "@earendil-works/pi-ai@1.3.0",
+      "@anthropic-ai/sdk@0.129.0", "@earendil-works/pi-agent-core@1.5.2", "@earendil-works/pi-ai@1.5.2",
+      "@earendil-works/pi-schema@1.5.2", "@earendil-works/pi-telemetry@1.5.2",
       "@google/genai@2.21.0", "@stablelib/base64@1.0.1", "agent-base@7.1.4", "base64-js@1.5.1",
       "bignumber.js@9.3.1", "buffer-equal-constant-time@1.0.1", "data-uri-to-buffer@4.0.1",
       "debug@4.4.3", "ecdsa-sig-formatter@1.0.11", "extend@3.0.2", "fast-sha256@1.3.0",
@@ -140,7 +142,7 @@ describe("Pi resource distribution", () => {
       "google-auth-library@10.9.1", "google-logging-utils@1.1.3", "https-proxy-agent@7.0.6",
       "json-bigint@1.0.0", "jwa@2.0.1", "jws@4.0.1", "ms@2.1.3", "node-domexception@1.0.0",
       "node-fetch@3.3.2", "openai@7.19.0", "p-retry@4.6.2", "partial-json@0.1.7",
-      "retry@0.13.1", "safe-buffer@5.2.1", "standardwebhooks@1.1.1", "typebox@1.3.27",
+      "retry@0.13.1", "safe-buffer@5.2.1", "standardwebhooks@1.1.1",
       "web-streams-polyfill@3.3.3", "ws@8.21.0",
     ]);
     for (const [filename, record] of Object.entries(built.manifest.files)) {
@@ -161,7 +163,7 @@ describe("Pi resource distribution", () => {
       name: "partial-json", within: "openai@7.19.0", version: "0.1.7; vendored and modified by OpenAI",
       licenseFile: "licenses/openai@7.19.0/src/_vendor/partial-json-parser/LICENSE",
     }));
-    const piLicense = await readFile(path.join(built.directory, "licenses/@earendil-works__pi-ai@1.3.0/LICENSE"));
+    const piLicense = await readFile(path.join(built.directory, `licenses/@earendil-works__pi-ai@${PI_SDK_VERSION}/LICENSE`));
     expect(piLicense.toString()).toContain("Copyright (c) 2025 Mario Zechner");
     expect(createHash("sha256").update(piLicense).digest("hex")).toBe("0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48");
     expect(await readdir(built.directory)).not.toContain("node_modules");
@@ -171,7 +173,7 @@ describe("Pi resource distribution", () => {
     const result = await runWorker(directory, fileTools);
     expect(result.code, JSON.stringify(result)).toBe(0);
     expect(result.buffer).toBe("");
-    expect(result.frames[0]).toEqual({ version: PROTOCOL_VERSION, event: { type: "ready", sdk: "1.3.0", node: process.versions.node } });
+    expect(result.frames[0]).toEqual({ version: PROTOCOL_VERSION, event: { type: "ready", sdk: PI_SDK_VERSION, node: process.versions.node } });
     expect(result.frames.at(-1)).toEqual({ version: PROTOCOL_VERSION, event: { type: "completed" } });
     expect(result.frames.filter((frame) => frame.event.type === "text-delta").map((frame) => frame.event.delta).join("")).toBe("standalone response");
     expect(result.frames.filter((frame) => frame.event.type === "tool-call")).toHaveLength(fileTools ? 1 : 0);
@@ -191,13 +193,15 @@ describe("Pi resource distribution", () => {
     expect(result.code, JSON.stringify(result)).toBe(0);
     expect(result.stderr).toBe("");
     const frames = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
-    expect(frames[0]).toMatchObject({ version: 7, event: { type: "ready", sdk: "1.3.0" } });
+    expect(frames[0]).toMatchObject({ version: 7, event: { type: "ready", sdk: PI_SDK_VERSION } });
     expect(frames[1]).toMatchObject({
       version: 7,
       event: { type: "operation-result", requestId: "catalog-build-test", operation: "catalog-list" },
     });
     expect(frames).toHaveLength(2);
     expect(frames[1].event.result.models.length).toBeGreaterThan(0);
+    expect(frames[1].event.result.models.map((model) => model.id)).toContain("gpt-6.1-terra");
+    expect(frames[1].event.result.generatedAt).toBe("2026-11-10T12:05:37.628Z");
   });
 
   it("runs the packaged Responses chat and probe outside the checkout", async () => {

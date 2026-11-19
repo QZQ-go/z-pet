@@ -1,0 +1,1 @@
+export const PI_SDK_VERSION = "1.5.2";

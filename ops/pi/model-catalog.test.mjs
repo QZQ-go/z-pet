@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATALOG_PAGE_SIZE, listPiModelCatalogPage, toCatalogModel } from "./model-catalog.mjs";
+import { CATALOG_PAGE_SIZE, createPiModelCatalog, listPiModelCatalogPage, toCatalogModel } from "./model-catalog.mjs";
 import { getBuiltinCatalogData } from "./model-catalog-dev.mjs";
 import {
   CATALOG_READY_FRAME,
@@ -24,6 +24,16 @@ describe("Pi model catalog", () => {
     });
     expect(JSON.stringify(page)).not.toMatch(/"(?:apiKey|authorization|secret)"/i);
     expect(page.models[0]).not.toHaveProperty("cost");
+  });
+
+  it("includes the recent models from the Pi 1.5.2 provider snapshot", () => {
+    expect(catalogData.generatedAt).toBe("2026-11-10T12:05:37.628Z");
+    const openaiModels = catalogData.providers.openai.map((model) => model.id);
+    const openrouterModels = catalogData.providers.openrouter.map((model) => model.id);
+    expect(openaiModels).toContain("gpt-6.1-terra");
+    expect(openrouterModels).toContain("anthropic/claude-fable-5.2");
+    expect(openrouterModels).toContain("minimax/minimax-m3.1-flash");
+    expect(openrouterModels).toContain("moonshotai/kimi-k3.1-pro");
   });
 
   it("binds pagination cursors to the exact catalog filter and route identity", () => {
@@ -60,6 +70,15 @@ describe("Pi model catalog", () => {
       compat: { supportsStrictMode: true },
     })).toMatchObject({ supportsToolCalls: true });
     expect(toCatalogModel({ id: "model", provider: " " })).toBeUndefined();
+  });
+
+  it("preserves the upstream Chat Completions tool-history compatibility flag", () => {
+    const model = { id: "gateway-model", type: "chat", provider: "openrouter", compat: { requiresToolsWithToolHistory: true } };
+    expect(toCatalogModel(model)?.compat).toEqual({ requiresToolsWithToolHistory: true });
+    expect(createPiModelCatalog({ providerId: "openrouter", servicePresetId: "openrouter" }, {
+      generatedAt: Date.now(),
+      providers: { openrouter: [model] },
+    }).models[0].compat).toEqual({ requiresToolsWithToolHistory: true });
   });
 
   it("projects only bounded execution metadata", () => {
@@ -107,7 +126,7 @@ describe("catalog-list worker operation", () => {
   it("defines a versioned ready handshake before the operation result", () => {
     expect(CATALOG_READY_FRAME).toMatchObject({
       version: CATALOG_PROTOCOL_VERSION,
-      event: { type: "ready", sdk: "1.3.0" },
+      event: { type: "ready", sdk: "1.5.2" },
     });
   });
 

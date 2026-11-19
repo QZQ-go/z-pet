@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-02（ZP-2026-0159：图片工具与 worker v7 事实同步）
+> 最后更新：2026-11-19（ZP-2026-0171：Pi 1.5.2 的工具参数与 Chat Completions 请求事实）
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议、emoji 情绪路由或工具调用能力变化
 
 ## 职责
@@ -70,7 +70,7 @@ macOS Apple Silicon / Windows x64 的全部受支持聊天、标题、图片、�
 
 OpenAI 官方默认 Responses、OpenRouter 默认 Chat、显式模型级 Chat 覆盖与 openai-compatible 单模型 A/G 协议覆盖均按各自 `apiFormat` 进入同一 Pi transport。聊天、标题、auth-status 与固定 16-token probe 共用连接 resolver 与临时凭据 store。模型 ID、协议和规整后的显式 endpoint 保真；Responses 执行元数据另要求精确 catalog endpoint 匹配，不能让同名代理模型继承官方 compat / reasoning 策略。`required` / `optional` / `none` 沿用连接策略，无密钥请求不发送 Authorization，也不读取环境凭据。
 
-Pi 使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 1.3.0，Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置、不保存额外会话。图片经 v7 worker 契约以 user 消息 `parts` 携带（全部受支持格式），由 Pi 适配器转为各家图片 payload。assistant emoji 仍进入 Gateway 的受控表情反馈；结构化 `suggest_pet_action` 保留 debug、当前桌宠窗口与 `ZPET_PI_PET_FEEDBACK=1` 门控、参数校验与一次调用预算。请求失败不会自动重放到其他后端。标题等非流式请求收集同一 Pi 流，标题与 probe 均关闭文件、搜索、应用和桌宠动作工具。
+Pi 使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 1.5.2，Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置、不保存额外会话。图片经 v7 worker 契约以 user 消息 `parts` 携带（全部受支持格式），由 Pi 适配器转为各家图片 payload。assistant emoji 仍进入 Gateway 的受控表情反馈；结构化 `suggest_pet_action` 保留 debug、当前桌宠窗口与 `ZPET_PI_PET_FEEDBACK=1` 门控、参数校验与一次调用预算。Pi 工具参数 schema 使用 JSON Schema 与 pi-schema coercion；z-pet 在 Pi 解析后继续逐项比较原始 JSON 并运行 host 白名单校验。Pi 1.5.1 在含工具调用历史的无工具轮次省略 Chat Completions 空 `tools` 字段；可受理旧网关要求空列表的模型级兼容元数据。请求失败不会自动重放到其他后端。标题等非流式请求收集同一 Pi 流，标题与 probe 均关闭文件、搜索、应用和桌宠动作工具。
 
 当前正式文件 / 终端工具由 native assistant broker 负责作用域、审批、取消与记录，协议 v7 同时承载搜索、应用工具、图片工具及独立桌宠建议预算；旧 `--pi-file-tools` 和固定测试目录实验已经被替代。现行权限与工具契约见 [助理工作空间架构](./companion-assistant-workspace.done.md) 与 [Pi 执行层](./pi-execution-layer.done.md)；[ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md) 仅保存早期实验历史。
 

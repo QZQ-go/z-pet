@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { getBuiltinModelDataGeneratedAt, getBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const DEFAULT_LOCK = path.join(ROOT, "ops/pi/upstream-lock.json");
@@ -204,11 +205,16 @@ export async function readRepositorySnapshot(root = ROOT) {
     };
   });
   const sdkVersion = packages.find((entry) => entry.name === "@earendil-works/pi-ai")?.version ?? null;
+  const providerIds = getBuiltinProviders();
+  const generatedAt = getBuiltinModelDataGeneratedAt();
+  const chatModelCount = providerIds.reduce((count, providerId) =>
+    count + getBuiltinModels(providerId).filter((model) => model?.type === "chat").length, 0);
   return normalizeSnapshot({
     versions: { sdkVersion, packageLockVersion: packageLock.lockfileVersion, packages },
     catalog: {
-      source: "Pi generated catalog (local lock baseline)", sdkVersion,
-      generatedAt: "2026-10-15T19:00:55.287Z", providerCount: 42, chatModelCount: 1614,
+      source: "Pi generated built-in catalog", sdkVersion,
+      generatedAt: generatedAt === undefined ? null : new Date(generatedAt).toISOString(),
+      providerCount: providerIds.length, chatModelCount,
     },
     apis: [{ id: "openai-completions", owner: "Pi", support: "compatible-text" }],
     endpoints: [{ id: "connection-supplied", profile: "custom-compatible", authPolicy: "connection-scoped-api-key-or-keyless" }],

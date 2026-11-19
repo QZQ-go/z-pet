@@ -10,7 +10,7 @@ use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
 static RESOURCE_DIRECTORY: OnceLock<PathBuf> = OnceLock::new();
-pub(super) const SDK_VERSION: &str = "1.3.0";
+pub(super) const SDK_VERSION: &str = "1.5.2";
 pub(super) const OPERATION_PROTOCOL_VERSION: u8 = 7;
 
 fn bundled_target() -> Option<(&'static str, &'static str)> {

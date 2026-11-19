@@ -7,12 +7,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build, version as esbuildVersion } from "esbuild";
 import { PROTOCOL_VERSION } from "./agent.mjs";
 import { NODE_TARGETS, prepareNodeRuntime } from "./prepare-node-runtime.mjs";
+import { PI_SDK_VERSION } from "./sdk-version.mjs";
 import { getBuiltinCatalogData } from "./model-catalog-dev.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SOURCE = fileURLToPath(new URL("./third-party/", import.meta.url));
 export const DEFAULT_OUTPUT = path.join(ROOT, "src-tauri/resources/pi");
-const SDK_VERSION = "1.3.0";
+const SDK_VERSION = PI_SDK_VERSION;
 const sha256 = (content) => createHash("sha256").update(content).digest("hex");
 const json = async (filename) => JSON.parse(await readFile(filename, "utf8"));
 const portable = (filename) => filename.split(path.sep).join("/");

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { resolveModelRoute } from "./model-resolver.mjs";
+import { PI_SDK_VERSION } from "./sdk-version.mjs";
 
 export const CATALOG_SCHEMA_VERSION = 1;
 export const CATALOG_PAGE_SIZE = 100;
@@ -27,7 +28,7 @@ export function createPiModelCatalog(input = {}, options = {}) {
   const revision = createCatalogRevision(route, models, generatedAt);
   return {
     schemaVersion: CATALOG_SCHEMA_VERSION,
-    sdkVersion: "1.3.0",
+    sdkVersion: PI_SDK_VERSION,
     catalogRevision: revision,
     ...(generatedAt ? { generatedAt: new Date(generatedAt).toISOString() } : {}),
     profileId: route.endpointProfile,
@@ -96,7 +97,7 @@ export function toCatalogModel(model) {
 const COMPAT_BOOLEAN_KEYS = [
   "supportsStore", "supportsDeveloperRole", "supportsReasoningEffort",
   "supportsStrictMode", "supportsMidConvoSystemMessages",
-  "requiresReasoningContentOnAssistantMessages",
+  "requiresReasoningContentOnAssistantMessages", "requiresToolsWithToolHistory",
 ];
 const COMPAT_STRING_KEYS = ["maxTokensField", "thinkingFormat"];
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -128,9 +129,9 @@ function toolCapability(model) {
 
 function createCatalogRevision(route, models, generatedAt) {
   const hash = createHash("sha256");
-  hash.update(JSON.stringify({ sdkVersion: "1.3.0", generatedAt: generatedAt ?? null,
+  hash.update(JSON.stringify({ sdkVersion: PI_SDK_VERSION, generatedAt: generatedAt ?? null,
     profileId: route.endpointProfile, provider: route.catalogProviderId ?? null, models }));
-  return `pi:1.3.0:${hash.digest("hex").slice(0, 16)}`;
+  return `pi:${PI_SDK_VERSION}:${hash.digest("hex").slice(0, 16)}`;
 }
 
 function writeCursor(value) {
