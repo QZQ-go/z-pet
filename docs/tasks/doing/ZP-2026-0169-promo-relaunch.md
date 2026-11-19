@@ -3,7 +3,7 @@ Kind: research
 Title: Z-Pet 长篇宣传片重新立项与证据调查
 Owner: qzq
 Created: 2026-11-10
-Updated: 2026-11-19
+Updated: 2026-11-20
 Scope: promo-research, creative-brief, feature-evidence
 Source: 用户要求新开企划，先调查；时长 60 秒以上并完整表现四项核心能力
 Related: docs/material/reports/promo-relaunch-research-2026-11-10.md, ZP-2026-0158
@@ -97,6 +97,6 @@ Related: docs/material/reports/promo-relaunch-research-2026-11-10.md, ZP-2026-01
 
 本轮分镜位于独立视频工程 `~/Project/z-pet-video/storyboard.md` / `storyboard.json`，审阅页为 `styleframes/storyboard.html`。22 镜包含每镜页面状态、素材、实际操作、字幕、阅读停留、转场承接和音效安排；不预写模型成功回复。开场第三位使用已盘点的橘白猫。音乐记录在 `music-candidates.md`，用户已选定曲目且原音频已按官方页面下载。分镜页已检查桌面与窄屏布局、章节筛选和镜头展开；17:17 桌面 / 手机截图早于 17:21 的分镜修订，正式复核时应从 HTML 重新导出。任务和最新验收记录位于 mac2 当前 `dev` 主工作区。
 
-2026-11-19：视频制作工程已独立迁至 `~/Project/z-pet-video/`，不包含 z-pet 源码仓库。提交 `06198e8a` 的 Pi worker 结果契约修复与测试，以及本任务和创作管道文档更新，已合入 `dev`；对应本地与远端主题分支随后清理。
+2026-11-20：视频制作工程保存在独立目录 `~/Project/z-pet-video/`，不包含 z-pet 源码仓库。提交 `06198e8a` 的 Pi worker 结果契约修复与测试，以及本任务和创作管道文档更新，已合入 `dev`；对应本地与远端主题分支随后清理。
 
 2026-11-10 暂停收尾检查（历史，恢复后的通过结果见顶部）：当时 `git diff --check` 通过；新增 / 忽略的交接文档另做回读及空白检查。`npm run docs:check` 未通过：本机存在 Finder 元数据、任务所指历史调查 / 归档未随迁移到当前工作区、任务索引尚未更新。此次只记录迁移文档欠项，未重建历史材料或修改共享索引；恢复时再统一整理。
