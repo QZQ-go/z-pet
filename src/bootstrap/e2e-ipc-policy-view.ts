@@ -4,6 +4,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { load } from '@tauri-apps/plugin-store';
 import { parseTauriCommandError } from '../shell/tauri-command-policy';
+import { emitPetChatPresenceFeedback, listenToPetChatPresenceFeedback } from '../chat/pet-chat-action-events';
+import type { AiChatPresenceFeedbackSignal } from '../chat/pet-chat-presence-feedback-router';
 
 const REPORT_EVENT = 'z-pet://e2e/ipc-policy/report';
 const REQUEST_EVENT = 'z-pet://chat/companion-stage-requested';
@@ -150,7 +152,14 @@ async function runProbe(root: HTMLElement): Promise<void> {
 		await commandDenied(checks, `${label}:suite-read-denied`, PACKAGE_READ_LABELS.has(label) ? 'path-not-authorized' : 'caller-window-not-allowed', 'read_suite_package_file', { path: forbiddenPath });
 		await commandDenied(checks, `${label}:suite-write-denied`, label === 'pet-console' ? 'path-not-authorized' : 'caller-window-not-allowed', 'write_suite_package_file', { path: forbiddenPath, bytes: [1, 2, 3] });
 		await checkStore(checks, label);
-		if (label === 'pet-quick-input') await allowed(checks, `${label}:asset-index-read`, () => invoke('read_app_data_asset_index'));
+		if (label === 'pet-quick-input') {
+			await allowed(checks, `${label}:asset-index-read`, () => invoke('read_app_data_asset_index'));
+			for (const slot of ['thinking', 'working'] as const) {
+				const signal = { type: 'presence-started', slot, conversationId: 'ipc-e2e', messageId: 'quick-turn' } as const;
+				const { ack } = await emitPetChatPresenceFeedback(signal, { sourceWindow: label });
+				checks.push({ id: `${label}:${slot}-ack`, ok: ack?.status === 'received' && ack.targetWindow === label });
+			}
+		}
 		if (label === 'pet-chat') await installChatResponder(checks);
 		if (label === 'pet-resize-editor') await installResizeResponder(checks);
 	} catch (cause) { error = errorText(cause); }
@@ -178,7 +187,15 @@ export async function mountIpcPolicyE2eView(root: HTMLElement): Promise<void> {
 	const windows: WebviewWindow[] = [];
 	const labels: string[] = [];
 	let error: string | undefined;
+	const quickInputSlots: string[] = [];
+	let stopPresenceListener: (() => void) | undefined;
 	try {
+		stopPresenceListener = await listenToPetChatPresenceFeedback((event) => {
+			const signal = event as AiChatPresenceFeedbackSignal;
+			if (signal.conversationId === 'ipc-e2e' && signal.messageId === 'quick-turn' && signal.type === 'presence-started') {
+				quickInputSlots.push(signal.slot);
+			}
+		});
 		await allowed(checks, 'main:window-show', () => getCurrentWindow().show());
 		await allowed(checks, 'main:preferences-read', () => invoke('preferences_load'));
 		await checkPresence(checks, 'main');
@@ -193,6 +210,7 @@ export async function mountIpcPolicyE2eView(root: HTMLElement): Promise<void> {
 			checks.push(...probe.checks);
 			if (probe.error) throw new Error(`${label}: ${probe.error}`);
 		}
+		checks.push({ id: 'main:quick-input-presence', ok: quickInputSlots.join(',') === 'thinking,working' });
 		const handoffId = `ipc-e2e-${Date.now()}`;
 		const token = await invoke<string>('read_chat_event_relay_token');
 		const ready = waitFor<RelayPayload>(READY_EVENT, (payload) => payload.handoffId === handoffId);
@@ -220,6 +238,7 @@ export async function mountIpcPolicyE2eView(root: HTMLElement): Promise<void> {
 		checks.push({ id: 'main:resize-apply-verification-replay-denied', ok: await invoke<boolean>('verify_chat_runtime_event', { eventName: RESIZE_APPLY_EVENT, payload: applyPayload }) === false });
 		checks.push(...(await resizeReport).checks);
 	} catch (cause) { error = errorText(cause); }
+	stopPresenceListener?.();
 	for (const secondary of windows) {
 		try { await secondary.close(); } catch { /* The isolated process exits after reporting. */ }
 	}

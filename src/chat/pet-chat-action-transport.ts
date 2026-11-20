@@ -71,7 +71,7 @@ export interface ListenToPetChatTransportEventOptions<TPayload> {
 	emit?: PetChatTransportEmit;
 	listen?: PetChatTransportListen;
 	currentWindow?: PetChatTransportWindowLabel;
-	sourceWindow?: PetChatTransportWindowLabel;
+	sourceWindows: readonly PetChatTransportWindowLabel[];
 	seenTransportIdLimit?: number;
 	now?: () => Date;
 	onReceipt?: (receipt: PetChatTransportReceipt<TPayload>) => void;
@@ -279,7 +279,7 @@ export async function listenToPetChatTransportEvent<TPayload>({
 	emit = emitAuthenticatedChatEvent,
 	listen = listenAuthenticatedChatEvent,
 	currentWindow = PET_CHAT_MAIN_WINDOW_LABEL,
-	sourceWindow = PET_CHAT_WINDOW_LABEL,
+	sourceWindows,
 	seenTransportIdLimit = 200,
 	now = () => new Date(),
 	onReceipt,
@@ -315,7 +315,7 @@ export async function listenToPetChatTransportEvent<TPayload>({
 			});
 			return;
 		}
-		if (maybeEnvelope.sourceWindow !== sourceWindow) {
+		if (!sourceWindows.includes(maybeEnvelope.sourceWindow)) {
 			onReceipt?.({ ...receiptBase, status: "source-mismatch", reason: "transport-source-mismatch" });
 			return;
 		}

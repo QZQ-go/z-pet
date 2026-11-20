@@ -1,8 +1,10 @@
+import { PET_QUICK_INPUT_WINDOW_LABEL } from '../shell/pet-quick-input-window';
 import type { AiPetActionSuggestedEvent } from '../ai/ai-chat-events';
 import type { AiChatPresenceFeedbackSignal } from './pet-chat-presence-feedback-router';
 import {
 	emitPetChatTransportEvent,
 	listenToPetChatTransportEvent,
+	PET_CHAT_WINDOW_LABEL,
 	type PetChatTransportEmit,
 	type PetChatTransportEmitResult,
 	type PetChatTransportListen,
@@ -92,6 +94,7 @@ export function listenToPetChatActionSuggestions(
 	return listenToPetChatTransportEvent<AiPetActionSuggestedEvent>({
 		eventName: PET_CHAT_ACTION_SUGGESTED_EVENT,
 		ackEventName: PET_CHAT_ACTION_SUGGESTED_ACK_EVENT,
+		sourceWindows: [PET_CHAT_WINDOW_LABEL],
 		handler,
 		emit: options.emit,
 		listen: options.listen,
@@ -107,6 +110,7 @@ export function listenToPetChatPresenceFeedback(
 	return listenToPetChatTransportEvent<AiChatPresenceFeedbackSignal>({
 		eventName: PET_CHAT_PRESENCE_FEEDBACK_EVENT,
 		ackEventName: PET_CHAT_PRESENCE_FEEDBACK_ACK_EVENT,
+		sourceWindows: [PET_CHAT_WINDOW_LABEL, PET_QUICK_INPUT_WINDOW_LABEL],
 		handler,
 		emit: options.emit,
 		listen: options.listen,
