@@ -4,7 +4,7 @@ const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "ma
 const COMPAT_BOOLEAN_KEYS = [
   "supportsStore", "supportsDeveloperRole", "supportsReasoningEffort",
   "supportsStrictMode", "supportsMidConvoSystemMessages",
-  "requiresReasoningContentOnAssistantMessages",
+  "requiresReasoningContentOnAssistantMessages", "requiresToolsWithToolHistory",
 ];
 
 // The full provider registry is a build/development dependency only. Production

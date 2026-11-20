@@ -1766,6 +1766,65 @@ button.pet-action-workflow__node:focus-visible {
 	gap: 8px;
 }
 
+.pet-action-workflow__activity-frequency {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 246px;
+	height: 30px;
+	padding: 0 9px;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+	box-shadow: var(--pet-ui-shadow-floating);
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	white-space: nowrap;
+}
+
+.pet-action-workflow__activity-frequency[hidden] {
+	display: none;
+}
+
+.pet-action-workflow__activity-frequency-label {
+	flex: none;
+	color: var(--pet-ui-text);
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.pet-action-workflow__activity-frequency-label-compact {
+	display: none;
+}
+
+.pet-action-workflow__activity-frequency-endpoint {
+	flex: none;
+	font-size: 10px;
+}
+
+.pet-action-workflow__activity-frequency input[type="range"] {
+	width: 78px;
+	min-width: 54px;
+	height: 20px;
+	margin: 0;
+	accent-color: var(--pet-ui-accent);
+	cursor: pointer;
+}
+
+.pet-action-workflow__activity-frequency input[type="range"]:focus-visible {
+	outline: 2px solid var(--pet-ui-accent);
+	outline-offset: 2px;
+	border-radius: 999px;
+}
+
+.pet-action-workflow__activity-frequency-value {
+	min-width: 32px;
+	color: var(--pet-ui-text);
+	font-size: 11px;
+	text-align: right;
+}
+
 .pet-action-workflow__workspace-menu--end .pet-action-workflow__menu {
 	right: 0;
 	left: auto;
@@ -2241,6 +2300,22 @@ button.pet-action-workflow__node:focus-visible {
 	.pet-action-workflow__canvas-toolbar { top: 8px; right: 8px; }
 	.pet-action-workflow__state-menu-trigger { --pet-ui-menu-trigger-size: 28px; }
 	.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger { --pet-ui-menu-trigger-size: 28px; }
+	.pet-action-workflow__activity-frequency {
+		width: 164px;
+		min-width: 164px;
+		gap: 3px;
+		padding: 0 6px;
+	}
+	.pet-action-workflow__activity-frequency-label-full { display: none; }
+	.pet-action-workflow__activity-frequency-label-compact { display: inline; }
+	.pet-action-workflow__activity-frequency input[type="range"] { width: 40px; min-width: 34px; }
+	.pet-action-workflow__activity-frequency-value { min-width: 30px; font-size: 10px; }
+}
+
+@container (max-width: 680px) {
+	.pet-action-workflow__workspace[data-action-workflow-frequency-active="true"] .pet-action-workflow__live-preview {
+		inset: 46px auto auto 8px;
+	}
 }
 
 /* The shell owns the only titlebar; overlays never consume a canvas column. */

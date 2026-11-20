@@ -437,7 +437,7 @@ describe("pet-app window layout", () => {
 			if (eventName === PET_RESIZE_EDITOR_CANCEL_EVENT) {
 				cancelListener = handler as typeof cancelListener;
 			}
-			return vi.fn();
+			return vi.fn<() => void>(() => {});
 		});
 		const idleSrc = "asset://local/idle.webp";
 		const assetId = "user:upload/idle";
@@ -559,7 +559,7 @@ describe("pet-app window layout", () => {
 					) => void;
 				}
 
-				return vi.fn();
+				return vi.fn<() => void>(() => {});
 			},
 		);
 
@@ -733,7 +733,7 @@ describe("pet-app window layout", () => {
 					) => void;
 				}
 
-				return vi.fn();
+				return vi.fn<() => void>(() => {});
 			},
 		);
 

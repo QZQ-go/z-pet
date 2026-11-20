@@ -2,13 +2,13 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；全部受支持 AI 路线的唯一默认执行层）
 > 维护人：qzq
-> 最后更新：2026-11-03（ZP-2026-0163：图片结果与交付编码边界）
+> 最后更新：2026-11-19（ZP-2026-0171：Pi SDK 1.5.2 与模型目录）
 
 ## 所有权与支持范围
 
-Pi AI / Agent Core 1.3.0 承担一次请求内的模型 HTTP / SSE 调用和 Agent loop。z-pet 拥有会话、人格与上下文、凭据、请求身份与取消、工具授权和桌宠表现，不加载完整 coding-agent、Pi 配置、技能或外部会话。
+Pi AI / Agent Core 1.5.2 承担一次请求内的模型 HTTP / SSE 调用和 Agent loop。z-pet 拥有会话、人格与上下文、凭据、请求身份与取消、工具授权和桌宠表现，不加载完整 coding-agent、Pi 配置、技能或外部会话。
 
-1.3.0 的 stream function 接收 `TranscriptContext`：system prompt 与工具声明位于 `messages` 内。这些 system 消息由 WebView 的 persona / lore / Skill 块与按能力开关追加的 `FILE_CAPABILITY`、`assistantContext`、`WEB_SEARCH_CAPABILITY`、`PET_ACTION_CAPABILITY`、`APP_CAPABILITY` 依次拼接；通用工具诚实性叙述只在 persona 侧保留一份，能力块只描述各自工具清单、参数、授权与运行环境（ZP-2026-0149.1）。预算过滤使用 Pi 的 `getCurrentTools` 解析当前声明，再添加仅本次请求可见的 system `toolsRemoved` delta；不会丢失人格、历史或其他未耗尽工具，也不向持久历史累积预算提示。旧 `shouldStopAfterTurn` 已迁移为 `finishTurn`，正常停止返回 `{ action: "end" }`；错误和取消继续硬退出。generic Chat Completions 不默认发送 `function.strict`，因此原始参数 JSON 完整性、业务白名单与 SDK schema 校验仍全部保留。
+Pi 1.5.2 的 stream function 接收 `TranscriptContext`：system prompt 与工具声明位于 `messages` 内。这些 system 消息由 WebView 的 persona / lore / Skill 块与按能力开关追加的 `FILE_CAPABILITY`、`assistantContext`、`WEB_SEARCH_CAPABILITY`、`PET_ACTION_CAPABILITY`、`APP_CAPABILITY` 依次拼接；通用工具诚实性叙述只在 persona 侧保留一份，能力块只描述各自工具清单、参数、授权与运行环境（ZP-2026-0149.1）。预算过滤使用 Pi 的 `getCurrentTools` 解析当前声明，再添加仅本次请求可见的 system `toolsRemoved` delta；不会丢失人格、历史或其他未耗尽工具，也不向持久历史累积预算提示。Pi 的 `@earendil-works/pi-schema` 校验器支持工具参数 coercion；适配器比较原始流式 JSON 与 Pi 解析参数，各工具再经严格 `prepareArguments` 与 host 校验后才执行。Pi 1.5.1 对带工具历史且本轮无可用工具的 Chat Completions 请求省略空 `tools` 字段。旧版兼容网关若拒绝此请求形状，可通过模型级 `requiresToolsWithToolHistory` 兼容元数据启用旧格式。`finishTurn` 继续负责完成后的停止决策，错误和取消继续硬退出。generic Chat Completions 不默认发送 `function.strict`。
 
 当前支持 macOS 13.5 及以上的 Apple Silicon 与 Windows x64。[ADR 0005](../../KB/decisions/0005-macos-apple-silicon-only.md) 约束 macOS 的芯片范围，不排除 Windows；Linux 与 Windows ARM64 尚不选择 Pi。SDK 内包含其他供应商不代表 z-pet 已经支持或验证它们。自 ZP-2026-0129（2026-10-22）起，Pi 是全部受支持 AI 路线的唯一默认执行层：普通聊天、标题、图片、连接测试 / probe 与 auth-status 在 Node 与资源自检通过后统一进入 Pi worker，`ZPET_AI_BACKEND` 环境变量与 pi-runtime.json 的 `backend` 回滚开关已删除（旧配置中的 backend 字段被忽略）。某路线出现问题时通过回退整个已验收应用 / worker 版本处理，不再支持按请求切回旧执行器；已开始执行后的失败不会重放到其他执行器。
 
@@ -66,7 +66,7 @@ Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetc
 
 第三方清单声明 Pi 执行资源与随包 Node，包含 Node 官方完整 LICENSE 中的依赖声明；其他既有前端 / Rust 依赖与角色素材不因此获得许可确认。公开发行前的维护者审阅已于 2026-09-26 通过，见 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)。
 
-1.3.0 资源实际分发五个 npm 包：Pi AI、Pi Agent Core、OpenAI 7.19.0、partial-json 0.1.7 和 typebox 1.3.27。Pi Telemetry 虽是安装依赖但不贡献 bundle 字节，Chord / ignore / yaml 也不再分发。构建比对已核验的版本、许可和 npm integrity 清单；Pi npm 包缺少 LICENSE 的部分由官方 v1.3.0 标签的完整 MIT 文本补齐。资源 manifest、worker ready 与 native SDK 版本检查必须一起升级，旧 0.85.1 资源和握手被拒绝。此次代码验收不替代新安装包的 Windows 实机、正式签名与发布验收。
+Pi 1.5.2 运行时 manifest 精确记录构建时实际参与 bundle 的 37 个 npm 包，含 Pi AI、Pi Agent Core、pi-schema、Pi Telemetry、OpenAI 7.19.0、Anthropic / Google adapter 依赖与 partial-json 0.1.7；TypeBox 不再进入 worker。Pi npm 包缺少 LICENSE 的部分由官方 v1.5.2 标签 MIT 文本补齐。目录构建快照生成于 2026-11-10，当前 43 个上游 provider 共 1,643 个聊天模型；z-pet 绑定的 provider 子集通过独立 catalog worker 提供 550 个候选。资源 manifest、worker ready 与 native SDK 版本检查一起锁定 1.5.2，混用版本会被拒绝。该资源验收不替代新安装包的 Windows 实机、正式签名与发布验收。
 
 ## 请求与进程生命周期
 

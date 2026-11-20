@@ -6,26 +6,26 @@
   "files": [
     {
       "path": "references/project-structure.md",
-      "sha256": "d24f6747e3431efc0f86c27642c9fe28f308172ec030bef2c4893a5195dc85ae",
+      "sha256": "9596962c16ec863dbdc6af809e7bc1ddaa10c7f1aad54d9a310801bb6c9d7191",
       "source": {
         "path": "docs/product/桌宠创作工程规范.md",
-        "sha256": "ef683cb8cdc8716997b0b47900b963ead70e224d04d08753bce783f9c7b84a65"
+        "sha256": "95362aa6c184a922f556a88cdd09cb3f6560e313a9bf1cc9bcfecaeb7e1875bb"
       }
     },
     {
       "path": "references/styles/q-chibi-cel/route.md",
-      "sha256": "8980a85903feaa6bae96d0870111bc6c9425491ff111ca47494a78e1bbc9ac99",
+      "sha256": "f8009f58099b637697c8546ec3df10ae653ccce464ea69b4b5c60ee111a7997f",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/styles/q-chibi-cel/route.json",
-        "sha256": "5413b01c37d8190ecd92f04341b918d4448bf91ab39eb73446957b57937fac7c"
+        "sha256": "f5afd3ea9eaf82e6e62af3d8fc58d71b65d1d136f415595b99dd24f12a664c77"
       }
     },
     {
       "path": "references/styles/sticker-emote/route.md",
-      "sha256": "05a84711231bc2d50e492b0c9e654e3b3c73c9cf969fb5604baaa8af2ea91fff",
+      "sha256": "fc4e2e191b0d61284b2257979f186c05bbd2141a810cd6181d19c73f7ad330e5",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/styles/sticker-emote/route.json",
-        "sha256": "f082058dfaa5a53938110f11bee76e86ffe94d1efbce9fb6512eec9b1678ee96"
+        "sha256": "8086a03f1908aafc139bad1767631f71d6023e9612600e6bd6f623830482dc82"
       }
     }
   ]

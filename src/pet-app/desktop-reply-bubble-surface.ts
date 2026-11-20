@@ -15,11 +15,12 @@ import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-produc
  *
  * The controller owns dedup / expiry / summary rules; this surface only
  * projects the active bubble into a minimal DOM host and routes clicks to the
- * full chat window with a locate target. The visual placement (interactive
- * overlay layout, window bounds) is the follow-up UI pass.
+ * full chat window with a locate target. Window layout is notified after the
+ * content is mounted so it can position the measured bubble beside the pet.
  */
 export interface AttachDesktopReplyBubbleSurfaceOptions {
 	openChat?: (target: { sessionId: string; messageId: string | undefined }) => void;
+	onBubbleVisibilityChange?: (host: HTMLElement | null) => void;
 	onInteractiveOverlayChange?: (element: HTMLElement | null) => void;
 	listen?: (handler: (payload: unknown) => void) => Promise<() => void>;
 	createController?: () => PetDesktopReplyBubbleController;
@@ -30,6 +31,7 @@ const BUBBLE_HOST_CLASS = "pet-reply-bubble-host";
 
 export function attachDesktopReplyBubbleSurface({
 	openChat,
+	onBubbleVisibilityChange,
 	onInteractiveOverlayChange,
 	listen = (handler) => listenToPetQuickTurnSettled((payload) => handler(payload)),
 	createController,
@@ -45,14 +47,31 @@ export function attachDesktopReplyBubbleSurface({
 	host.setAttribute("aria-live", "polite");
 	host.hidden = true;
 
+	function show(bubble: PetDesktopReplyBubble): void {
+		renderBubble(host, bubble);
+		onBubbleVisibilityChange?.(host);
+	}
+
 	const controller = createController
 		? createController()
 		: createPetDesktopReplyBubbleController({
-				onBubbleShown: (bubble) => renderBubble(host, bubble),
-				onBubbleReplaced: (bubble) => renderBubble(host, bubble),
-				onBubbleDismissed: () => renderBubble(host, undefined),
+				onBubbleShown: show,
+				onBubbleReplaced: show,
+				onBubbleDismissed: (_bubble, reason) => {
+					if (reason === "superseded") return;
+					renderBubble(host, undefined);
+					onBubbleVisibilityChange?.(null);
+				},
 				onOpenChat: (target) => openChat?.(target),
 			});
+
+	host.addEventListener("keydown", (event) => {
+		if (event.key === "Escape") {
+			event.preventDefault();
+			event.stopPropagation();
+			controller.dismiss();
+		}
+	});
 
 	host.addEventListener("click", (event) => {
 		const bubble = controller.getActive();
@@ -111,9 +130,6 @@ function renderBubble(host: HTMLElement, bubble: PetDesktopReplyBubble | undefin
 
 	host.hidden = false;
 	host.dataset.petReplyBubbleOutcome = bubble.outcome;
-	const status = host.ownerDocument.createElement("span");
-	status.className = "pet-reply-bubble__status";
-	status.textContent = bubble.statusLabel;
 	const text = host.ownerDocument.createElement("span");
 	text.className = "pet-reply-bubble__text";
 	text.textContent = bubble.summary || "打开聊天查看完整内容。";
@@ -121,8 +137,14 @@ function renderBubble(host: HTMLElement, bubble: PetDesktopReplyBubble | undefin
 	open.type = "button";
 	open.className = "pet-reply-bubble__open";
 	open.dataset.petReplyBubbleOpen = "true";
-	open.setAttribute("aria-label", "打开聊天查看这条回复");
-	open.append(status, text);
+	open.setAttribute("aria-description", "打开聊天查看这条回复");
+	if (bubble.outcome !== "completed") {
+		const status = host.ownerDocument.createElement("span");
+		status.className = "pet-reply-bubble__status";
+		status.textContent = bubble.statusLabel;
+		open.append(status);
+	}
+	open.append(text);
 	const close = host.ownerDocument.createElement("button");
 	close.type = "button";
 	close.className = "pet-reply-bubble__close";

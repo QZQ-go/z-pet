@@ -333,10 +333,45 @@ describe("Pi executor", () => {
     const executeTool = vi.fn(async () => ({ ok: true, code: "created", bytes: 5 }));
     const fetchImpl = vi.fn(async (_url, init) => {
       if (fetchImpl.mock.calls.length <= MAX_TOOL_CALLS) return toolResponse();
-      expect(JSON.parse(init.body).tools ?? []).toEqual([]);
+      const request = JSON.parse(init.body);
+      expect(request.messages.some((message) => message.role === "tool")).toBe(true);
+      expect(request.messages.some((message) => Array.isArray(message.tool_calls))).toBe(true);
+      // Pi 1.5.1 omits tools for a tool-history request once this request's
+      // native tool budget is exhausted. Older compatible gateways may need
+      // their model-specific requiresToolsWithToolHistory setting.
+      expect(request.tools).toBeUndefined();
       return response(delta("Finished the bounded files.") + done);
     });
     expect((await runTurn(toolInput(), () => {}, { fetchImpl, executeTool })).type).toBe("completed");
+    expect(fetchImpl).toHaveBeenCalledTimes(MAX_TOOL_CALLS + 1);
+    expect(executeTool).toHaveBeenCalledTimes(MAX_TOOL_CALLS);
+  });
+
+  it("honors model metadata for gateways that require an empty tools list after tool history", async () => {
+    const executeTool = vi.fn(async () => ({ ok: true, code: "created", bytes: 5 }));
+    const catalogData = {
+      generatedAt: "2026-11-10T12:05:37.628Z",
+      providers: { openrouter: [{
+        id: "openrouter/compat-fixture", type: "chat", provider: "openrouter",
+        api: "openai-completions", baseUrl: "https://openrouter.ai/api/v1",
+        input: ["text"], reasoning: false,
+        compat: { requiresToolsWithToolHistory: true },
+      }] },
+    };
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const request = JSON.parse(init.body);
+      if (fetchImpl.mock.calls.length <= MAX_TOOL_CALLS) return toolResponse();
+      expect(request.messages.some((message) => message.role === "tool")).toBe(true);
+      expect(request.messages.some((message) => Array.isArray(message.tool_calls))).toBe(true);
+      expect(request.tools).toEqual([]);
+      return response(delta("Finished the bounded files.") + done);
+    });
+    const request = {
+      ...toolInput(), providerId: "openrouter", servicePresetId: "openrouter",
+      apiFormat: "openai-chat-completions", model: "openrouter/compat-fixture",
+      baseUrl: "https://openrouter.ai/api/v1",
+    };
+    expect(await runTurn(request, () => {}, { fetchImpl, executeTool, catalogData })).toEqual({ type: "completed" });
     expect(fetchImpl).toHaveBeenCalledTimes(MAX_TOOL_CALLS + 1);
     expect(executeTool).toHaveBeenCalledTimes(MAX_TOOL_CALLS);
   });

@@ -8,8 +8,7 @@ import { truncateQuickTurnSummary, type PetQuickTurnSettledPayload } from './pet
  * already-settled quick turns (never live streams), dedups by stable message
  * identity, keeps a bounded readable summary, expires automatically and
  * remembers nothing across restarts — the chat history stays the only
- * durable record. Visual placement / interactive surface integration is the
- * follow-up UI pass.
+ * durable record. The main window owns visual placement and hit testing.
  */
 export const PET_REPLY_BUBBLE_TTL_MS = 45_000;
 export const PET_REPLY_BUBBLE_SHOWN_HISTORY_LIMIT = 32;

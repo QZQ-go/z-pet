@@ -355,12 +355,12 @@ export function formatSuiteCardMeta(suite: PetSuite): string {
 
 function renderSuitePreview(
 	summary: PetSuiteCardSummary,
-	menuMarkup: string,
+	previewControlsMarkup: string,
 ): string {
 	if (summary.primaryPreviewSrc) {
 		return `
 			<div class="pet-console-image-preview pet-console-suite-card__preview" data-suite-preview>
-				${menuMarkup}
+				${previewControlsMarkup}
 				${renderConsolePetPreviewStage({
 					slot: "idle",
 					name: `${summary.name} 静息状态预览`,
@@ -383,7 +383,7 @@ function renderSuitePreview(
 
 	return `
 		<div class="pet-console-image-preview pet-console-suite-card__preview pet-console-suite-card__preview--empty" data-suite-preview>
-			${menuMarkup}
+			${previewControlsMarkup}
 			<span>无预览</span>
 		</div>
 	`.trim();
@@ -392,7 +392,7 @@ function renderSuitePreview(
 function renderSuiteMetadata(summary: PetSuiteCardSummary): string {
 	return `
 		<p class="pet-console-suite-card__metrics" aria-label="${escapeHtml(summary.name)} 套组摘要">
-			${escapeHtml(summary.provenanceLabel)} · ${summary.imageCount} 张图片 · ${summary.actionGroupCount} 个动作组
+			${summary.imageCount} 张图片 · ${summary.actionGroupCount} 个动作组
 		</p>
 	`.trim();
 }
@@ -544,18 +544,21 @@ export function renderPetSuitePanel({
 							const suitePolicy = projectPetSuitePolicy(suite, suiteLibrary);
 							const canResetSuite = isActiveSuite && suitePolicy.canResetFromTemplate;
 							const isMenuOpen = openMenuId === suite.id;
-							const menuMarkup = `
-								<button
-									class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-image-preview__menu-trigger pet-console-suite-menu-trigger"
-									type="button"
-									data-suite-menu-trigger="${suiteId}"
-									aria-haspopup="menu"
-									aria-controls="suite-menu-${suiteId}"
-									aria-expanded="${isMenuOpen ? "true" : "false"}"
-									aria-label="更多操作"
-								>
-									⋯
-								</button>
+							const previewControlsMarkup = `
+								<div class="pet-console-suite-card__toolbar">
+									${isActiveSuite ? `<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-ui-tag--selected pet-console-suite-card__status">当前使用</span>` : ""}
+									<button
+										class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-suite-menu-trigger"
+										type="button"
+										data-suite-menu-trigger="${suiteId}"
+										aria-haspopup="menu"
+										aria-controls="suite-menu-${suiteId}"
+										aria-expanded="${isMenuOpen ? "true" : "false"}"
+										aria-label="更多操作"
+									>
+										⋯
+									</button>
+								</div>
 								<div
 									class="${PET_CONSOLE_UI_CLASSES.menu} pet-console-suite-menu"
 									id="suite-menu-${suiteId}"
@@ -617,12 +620,9 @@ export function renderPetSuitePanel({
 
 							return `
 								<article class="${PET_CONSOLE_UI_CLASSES.surfaceCard} pet-ui-surface-card--selectable pet-console-suite-card" data-suite-card="${suiteId}" data-suite-active="${isActiveSuite ? "true" : "false"}" aria-current="${isActiveSuite ? "true" : "false"}">
-									${renderSuitePreview(summary, menuMarkup)}
+									${renderSuitePreview(summary, previewControlsMarkup)}
 									<div class="pet-console-suite-card__content">
-										<div class="pet-console-suite-card__title-row">
-											<h3 title="${suiteName}" ${isActiveSuite ? "data-suite-active-name" : ""}>${suiteName}</h3>
-											${isActiveSuite ? `<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-ui-tag--selected pet-console-suite-card__status">当前使用</span>` : ""}
-										</div>
+										<h3 title="${suiteName}" ${isActiveSuite ? "data-suite-active-name" : ""}>${suiteName}</h3>
 										${renderSuiteMetadata(summary)}
 									</div>
 									<div class="pet-console-suite-card__actions">

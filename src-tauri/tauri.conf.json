@@ -20,6 +20,7 @@
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,
+        "acceptFirstMouse": true,
         "resizable": true,
         "visible": false,
         "shadow": false

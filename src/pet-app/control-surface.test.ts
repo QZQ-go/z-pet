@@ -12,6 +12,8 @@ import type { PetWindowController } from '../shell/pet-window';
 import { resolvePetLayoutContract } from './layout';
 import { createPetWindowLayoutSyncController } from './window-layout-sync';
 import { applyPetScaleStyle } from './scale-style';
+import type { ReplyBubbleLayoutHost } from './reply-bubble-placement';
+import { fitPetOverlayInWindow } from './control-surface-menu';
 
 /**
  * 控制台面测试用的同步偏好桩：提供 repository service 的读取/订阅切片与
@@ -436,6 +438,48 @@ describe('pet-control-surface', () => {
     expect(physicalSize).toEqual(initial.windowSize);
     expect(origin).toEqual(savedOrigin);
     expect(commands).not.toContainEqual({ type: 'open-context-menu-pose' });
+  });
+
+  it('lets the menu take over an expanded reply and restores the idle subject before reopening the reply', async () => {
+    const elements = createElements();
+    const idle = resolvePetLayoutContract(1, false);
+    const reply = fitPetOverlayInWindow({ x: -210, y: 60 }, { width: 250, height: 80 }, idle, 1).layout;
+    const origin = { x: 450, y: 110 };
+    let layout = idle;
+    let replyHost!: ReplyBubbleLayoutHost;
+    const surface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(),
+      configureReplyBubbleLayout(host) { replyHost = host; },
+      windowController: { ...createWindowControllerSpy(),
+        getScaleFactor: async () => 1, getWindowOuterPosition: async () => origin,
+        getWorkAreaAt: async () => ({ position: { x: 0, y: 0 }, size: { width: 1600, height: 1000 } }),
+      },
+      applyPetScale() {}, dispatchRuntimeCommand() {},
+      syncWindowLayout(options) {
+        const next = options.layoutContract ?? resolvePetLayoutContract(1, options.isEditing, options.layoutMode);
+        origin.x += layout.subjectFrameOffset.x - next.subjectFrameOffset.x;
+        origin.y += layout.subjectFrameOffset.y - next.subjectFrameOffset.y;
+        layout = next;
+        vi.stubGlobal('innerWidth', layout.windowSize.width);
+        vi.stubGlobal('innerHeight', layout.windowSize.height);
+      },
+    });
+    surface.attach();
+    await replyHost.applyLayout(reply);
+    expect(origin.x + layout.subjectFrameOffset.x).toBe(450 + idle.subjectFrameOffset.x);
+    surface.openContextMenuAt({ x: 260, y: 280 });
+    expect(replyHost.blocked()).toBe(true);
+    await vi.advanceTimersByTimeAsync(32);
+    expect(surface.hasReplyBubbleLayout?.()).toBe(false);
+    expect(origin.x + layout.subjectFrameOffset.x).toBe(450 + idle.subjectFrameOffset.x);
+    surface.closeContextMenu();
+    await vi.advanceTimersByTimeAsync(32);
+    expect(replyHost.blocked()).toBe(false);
+    expect(layout).toEqual(idle);
+    await replyHost.applyLayout(reply);
+    await replyHost.applyLayout();
+    expect(origin).toEqual({ x: 450, y: 110 });
+    expect(layout).toEqual(idle);
   });
 
   it('cancels a pending menu open before it can resize or reveal a stale menu', async () => {

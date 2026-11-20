@@ -514,47 +514,5 @@ pub(crate) fn app_tool_hatch_package_path(
     Ok(package)
 }
 
-// ---- Authoring readiness probe (ZP-2026-0158 A) ----
-// Read-only location facts for the external hatch executor: verified file
-// existence only. The CLI is never executed here — running `--version` of an
-// arbitrary PATH program is not a side-effect-free read.
-
-/// Readiness status of the hatch authoring component: `ready` when
-/// `ZPET_HATCH_COMMAND` (or the default command name) resolves to an existing
-/// file, `missing` when declared but absent, `unknown` without a PATH.
-pub(crate) fn authoring_hatch_component_fact() -> &'static str {
-    let env_command = std::env::var_os("ZPET_HATCH_COMMAND")
-        .filter(|value| !value.to_string_lossy().trim().is_empty());
-    hatch_component_fact_from(env_command.as_deref(), std::env::var_os("PATH").as_deref())
-}
-
-fn hatch_component_fact_from(
-    env_command: Option<&std::ffi::OsStr>,
-    path: Option<&std::ffi::OsStr>,
-) -> &'static str {
-    let Some(path) = path else {
-        return "unknown";
-    };
-    let located = |command: &std::ffi::OsStr| -> bool {
-        let command_path = Path::new(command);
-        if command_path.is_absolute() || command_path.components().count() > 1 {
-            command_path.is_file()
-        } else {
-            let name = command_path.to_string_lossy();
-            std::env::split_paths(path).any(|directory| {
-                directory.join(Path::new(command)).is_file()
-                    || (cfg!(windows)
-                        && directory.join(Path::new(&*format!("{name}.exe"))).is_file())
-            })
-        }
-    };
-    match env_command {
-        Some(command) if located(command) => "ready",
-        Some(_) => "missing",
-        None if located(std::ffi::OsStr::new(DEFAULT_HATCH_EXECUTOR_COMMAND)) => "ready",
-        None => "missing",
-    }
-}
-
 #[cfg(test)]
 mod tests;

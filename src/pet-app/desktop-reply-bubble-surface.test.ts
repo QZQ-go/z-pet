@@ -15,6 +15,32 @@ const payload: PetQuickTurnSettledPayload = {
 };
 
 describe("desktop reply bubble surface", () => {
+	it("measures the rendered dialogue once per reply and collapses only on dismissal", async () => {
+		let receive!: (value: unknown) => void;
+		const seen: (string | null)[] = [];
+		const detach = attachDesktopReplyBubbleSurface({
+			listen: async (handler) => {
+				receive = handler;
+				return () => {};
+			},
+			onBubbleVisibilityChange: (host) => seen.push(host?.dataset.petReplyBubbleOutcome ?? null),
+		});
+		await Promise.resolve();
+		const current = { ...payload, settledAt: Date.now() };
+		receive(current);
+		const host = document.querySelector<HTMLElement>("[data-pet-reply-bubble-host]")!;
+		expect(host.querySelector(".pet-reply-bubble__status")).toBeNull();
+		expect(host.querySelector("[data-pet-reply-bubble-open]")?.textContent).toBe(current.summaryText);
+
+		receive({ ...current, assistantMessageId: "failed-2", outcome: "failed" });
+		expect(host.querySelector(".pet-reply-bubble__status")?.textContent).toBe("没答上来");
+		expect(seen).toEqual(["completed", "failed"]);
+		host.querySelector("button")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(host.hidden).toBe(true);
+		expect(seen).toEqual(["completed", "failed", null]);
+		detach();
+	});
+
 	it("registers an interactive overlay and keeps close separate from opening chat", async () => {
 		let receive: ((value: unknown) => void) | undefined;
 		const openChat = vi.fn();

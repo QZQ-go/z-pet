@@ -27,7 +27,7 @@ import {
 	openAiSettingsFormForPreset,
 } from "./test-helpers";
 
-const { createPetConsoleToastControllerMock, toastControllerShowMock, openPetChatWindowMock } =
+const { createPetConsoleToastControllerMock, toastControllerShowMock, openPetChatWindowMock, openExternalUrlMock } =
 	vi.hoisted(() => {
 		const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
 
@@ -40,6 +40,7 @@ const { createPetConsoleToastControllerMock, toastControllerShowMock, openPetCha
 			})),
 			toastControllerShowMock,
 			openPetChatWindowMock: vi.fn(() => Promise.resolve()),
+			openExternalUrlMock: vi.fn(() => Promise.resolve()),
 		};
 	});
 
@@ -98,6 +99,11 @@ vi.mock("../shell/pet-chat-window", () => ({
 	openPetChatWindow: openPetChatWindowMock,
 }));
 
+vi.mock("@tauri-apps/plugin-opener", () => ({
+	openUrl: openExternalUrlMock,
+	revealItemInDir: vi.fn(),
+}));
+
 const consoleMounts = createTrackedMountRegistry();
 
 /**
@@ -144,6 +150,7 @@ describe("ai-settings-panel", () => {
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerShowMock.mockClear();
 		openPetChatWindowMock.mockClear();
+		openExternalUrlMock.mockClear();
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
@@ -210,7 +217,7 @@ describe("ai-settings-panel", () => {
 		cleanup();
 	});
 
-	it("starts new AI connections from a short recommended list with the full catalog behind more and search (ZP-2026-0091)", async () => {
+	it("recommends DeepSeek first and lists domestic services before overseas services", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
@@ -240,13 +247,17 @@ describe("ai-settings-panel", () => {
 			.filter((button) => !button.hidden)
 			.map((button) => button.dataset.aiServicePresetChoose);
 		expect(visibleProviderIds()).toEqual([
-			"openai",
-			"anthropic",
-			"gemini",
 			"deepseek",
 			"zhipu-glm",
-			"ollama",
+			"qwen-dashscope",
+			"moonshot-kimi",
+			"volcengine-doubao",
+			"minimax",
 		]);
+		const badges = chooser?.querySelectorAll(".pet-ai-service-preset-card__recommendation");
+		expect(badges).toHaveLength(1);
+		expect(badges?.[0]?.textContent).toBe("荐");
+		expect(badges?.[0]?.closest("[data-ai-service-preset-choose]")?.getAttribute("data-ai-service-preset-choose")).toBe("deepseek");
 		expect(root.querySelector<HTMLElement>("[data-ai-service-preset-full-list]")?.hidden).toBe(true);
 		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
 		expect(root.querySelector("[data-ai-settings-advanced-section]")).toBeNull();
@@ -266,6 +277,11 @@ describe("ai-settings-panel", () => {
 
 		const expandedProviderIds = visibleProviderIds();
 		expect(expandedProviderIds).toHaveLength(collapsedProviderIds.length + moreLabelCount);
+		const groupLabels = Array.from(root.querySelectorAll("[data-ai-service-preset-full-list] [data-ai-service-preset-group]"))
+			.map((group) => group.getAttribute("aria-label"));
+		expect(groupLabels).toEqual(["国内服务", "海外服务", "本地模型", "自定义服务"]);
+		expect(expandedProviderIds.indexOf("tencent-hunyuan")).toBeLessThan(expandedProviderIds.indexOf("openai"));
+		expect(expandedProviderIds.slice(-1)).toEqual(["custom-openai-compatible"]);
 		for (const presetId of [
 			"openai",
 			"openrouter",
@@ -308,14 +324,7 @@ describe("ai-settings-panel", () => {
 		root.querySelector<HTMLButtonElement>("[data-ai-service-preset-back]")?.click();
 		expect(root.querySelector("[data-ai-service-preset-chooser]")).not.toBeNull();
 		// 返回选择器回到收起的推荐首屏。
-		expect(visibleProviderIds()).toEqual([
-			"openai",
-			"anthropic",
-			"gemini",
-			"deepseek",
-			"zhipu-glm",
-			"ollama",
-		]);
+		expect(visibleProviderIds()).toEqual(collapsedProviderIds);
 		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
 	});
 
@@ -373,14 +382,7 @@ describe("ai-settings-panel", () => {
 			.filter((button) => !button.hidden)
 			.map((button) => button.dataset.aiServicePresetChoose);
 		const recommendedChoices = visibleProviderIds();
-		expect(recommendedChoices).toEqual([
-			"openai",
-			"anthropic",
-			"gemini",
-			"deepseek",
-			"zhipu-glm",
-			"ollama",
-		]);
+		expect(recommendedChoices[0]).toBe("deepseek");
 
 		search.value = "no-such-ai-provider";
 		search.dispatchEvent(new Event("input", { bubbles: true }));
@@ -424,15 +426,15 @@ describe("ai-settings-panel", () => {
 		};
 
 		// 模型：推荐 / 默认模型 ID 命中对应服务。
-		expect(searchProviderIds("glm-5.3")).toEqual(expect.arrayContaining([
+		expect(searchProviderIds("glm-5.3").slice(0, 4)).toEqual([
 			"zhipu-glm",
 			"zhipu-glm-coding",
 			"zai-glm",
 			"zai-glm-coding",
-		]));
+		]);
 		expect(searchProviderIds("kimi-k2.6")).toContain("moonshot-kimi");
 		expect(searchProviderIds("sonar-pro")).toContain("perplexity");
-		// 审核收口：推荐服务由推荐组承载，搜索仍能命中（完整目录覆盖推荐 + 其余）。
+		// 搜索同时覆盖推荐服务和展开目录中的服务。
 		expect(searchProviderIds("gemini-2.5-pro")).toEqual(["gemini"]);
 		expect(searchProviderIds("claude-haiku-4-5")).toEqual(["anthropic"]);
 		expect(searchProviderIds("ollama")).toEqual(["ollama"]);
@@ -445,6 +447,10 @@ describe("ai-settings-panel", () => {
 		]));
 		expect(searchProviderIds("可选")).toContain("vllm");
 		// 本地 / 云端标签。
+		expect(searchProviderIds("云端")[0]).toBe("deepseek");
+		expect(searchProviderIds("云端")).toContain("openai");
+		expect(searchProviderIds("国内服务")).toContain("zhipu-glm-coding");
+		expect(searchProviderIds("海外服务")).toContain("zai-glm-coding");
 		expect(searchProviderIds("本地")).toEqual(expect.arrayContaining([
 			"ollama",
 			"lm-studio",
@@ -1924,6 +1930,25 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("POST /chat/completions");
+	});
+
+	it("opens the DeepSeek platform link in the desktop browser", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountApp(root, { appearance: createTestAppearance(), storage });
+
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "deepseek");
+		const link = root.querySelector<HTMLAnchorElement>("[data-ai-service-documentation-link]");
+		expect(link?.href).toBe("https://platform.deepseek.com/");
+		vi.stubGlobal("__TAURI_INTERNALS__", {});
+
+		const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+		link?.dispatchEvent(click);
+
+		expect(click.defaultPrevented).toBe(true);
+		await waitForUi(() => expect(openExternalUrlMock).toHaveBeenCalledWith(new URL("https://platform.deepseek.com/")));
 	});
 
 	it("renders Gemini GenerateContent as the default Gemini request format", async () => {

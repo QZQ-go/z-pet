@@ -2,6 +2,7 @@ import { PROTOCOL_VERSION, runTurn } from "./agent.mjs";
 import { createWorkerInput } from "./worker-input.mjs";
 import { createDiagnosticWriter } from "./diagnostics.mjs";
 import { MAX_TOOL_CALL_FRAME_BYTES } from "./file-tools.mjs";
+import { PI_SDK_VERSION } from "./sdk-version.mjs";
 
 export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs = 1000 } = {}) {
   const controller = new AbortController();
@@ -40,7 +41,7 @@ export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs
   const deadline = createActiveDeadline(abort, deadlineMs);
   const input = createWorkerInput(process.stdin, controller, emit, (pending) => pending ? deadline.pause() : deadline.resume());
   try {
-    await emit({ type: "ready", sdk: "1.3.0", node: process.versions.node });
+    await emit({ type: "ready", sdk: PI_SDK_VERSION, node: process.versions.node });
     const request = await input.readRequest();
     diagnostic.registerSecret(request.apiKey);
     const imagePartCount = request.messages.reduce((count, message) =>

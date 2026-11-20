@@ -364,6 +364,8 @@ describe("AI service preset catalog", () => {
         modelDiscovery: { type: "openai-models" },
       },
     })
+
+    expect(getAiServicePreset("deepseek").helpURL).toBe("https://platform.deepseek.com")
   })
 
   test("infers branded OpenAI-compatible presets from their default API roots", () => {

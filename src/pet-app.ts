@@ -5,6 +5,7 @@ import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
 import { recordRendererDiagnostic } from "./diagnostics/local-diagnostic-producer";
 import { attachPetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
 import { mountPetTheme } from "./pet-theme";
+import { createReplyBubblePlacement } from "./pet-app/reply-bubble-placement";
 import { createMountedPetControlSurface } from "./pet-app/control-surface";
 import { createPetAppInitialMountState, PetAppPreferencesBootstrapError, type PetAppInitialMountState } from "./pet-app/initial-mount-state";
 import { startMainInstallExecutor } from "./pet-app/install-executor";
@@ -18,6 +19,8 @@ import { persistPetHostPreferenceCommit } from './pet-app/preferences-persistenc
 import { createMountedPetRuntime } from "./pet-app/runtime";
 import { attachPetWindowListeners } from "./pet-app/window-listeners";
 import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-sync";
+import { getActiveSuite } from "./state/pet-preferences-service-state";
+import { setPetSpeechAvatarSource } from "./pet-app/pet-speech-anchor";
 import { createPetAppVisualGeometryController } from "./pet-app/visual-geometry";
 import { applyPetScaleStyle } from "./pet-app/scale-style";
 import { resolvePlatformOs } from "./pet-app/runtime-environment";
@@ -76,6 +79,7 @@ import {
 } from "./resize-editor/events";
 
 interface MountPetAppOptions {
+	onReplyBubblePlacementReady?: (setBubble: (bubble: HTMLElement | null) => void) => void;
 	appearance: PetAppearanceConfig;
 	hitTester?: PetHitTester;
 	windowController?: PetWindowController;
@@ -116,6 +120,7 @@ export async function mountPetApp(
 		assetGeometryResolver,
 		performancePowerModeOverride: providedPerformancePowerModeOverride,
 		interactiveOverlays: providedInteractiveOverlays,
+		onReplyBubblePlacementReady,
 		windowController = createPetWindowController(),
 		storage,
 	}: MountPetAppOptions,
@@ -191,6 +196,7 @@ export async function mountPetApp(
 	});
 
 	const mountedElements = collectMountedPetAppElements(root);
+	setPetSpeechAvatarSource(root, getActiveSuite(initialPreferences)?.avatar, installedAssetRegistry);
 	mountedElements.stage.dataset.os = performanceProfile.platform;
 	mountedElements.stage.dataset.petPerformancePowerMode =
 		performanceProfile.powerMode;
@@ -718,6 +724,7 @@ export async function mountPetApp(
 		},
 	});
 
+	let reflowReplyScale: (() => boolean) | undefined;
 	const preferencesSnapshotController =
 		createPetAppPreferencesSnapshotController({
 			baseAppearance: appearance,
@@ -740,12 +747,18 @@ export async function mountPetApp(
 			getCurrentEffectivePetScale: () => currentEffectivePetScale,
 			getCurrentMode: () => currentMode,
 			isResizeEditing: () => controlSurface.isResizeEditing(),
-			applyPetScale,
+			onPetScaleChange(scale) {
+				if (controlSurface.hasReplyBubbleLayout?.() && reflowReplyScale?.()) return;
+				applyPetScale(scale);
+				void windowLayoutSync.syncWindowLayout({
+					petScale: scale, isEditing: false, wasEditing: false, activeResizeCorner: null,
+				});
+			},
 			refreshVisualBounds,
-			syncWindowLayout: windowLayoutSync.syncWindowLayout,
 		});
 
 	preferencesService.subscribe((nextPreferences) => {
+		setPetSpeechAvatarSource(root, getActiveSuite(nextPreferences)?.avatar, installedAssetRegistry);
 		preferencesSnapshotController.applySnapshot(nextPreferences);
 	});
 
@@ -795,7 +808,17 @@ export async function mountPetApp(
 			defaultPetChatHandoffController.getState() === "chatDocked",
 	});
 
+	let refreshBubblePlacement: (() => void) | undefined;
 	controlSurface = createMountedPetControlSurface({
+		configureReplyBubbleLayout: onReplyBubblePlacementReady && ((host) => {
+			const placement = createReplyBubblePlacement(root, windowController, {
+				...host,
+				blocked: () => host.blocked() || resizeEditorSession.isActive(),
+			});
+			refreshBubblePlacement = placement.schedule;
+			reflowReplyScale = placement.reflowScale;
+			onReplyBubblePlacementReady(placement.setBubble);
+		}),
 		elements: mountedElements,
 		configuredPetScale,
 		maxPetScale,
@@ -817,6 +840,7 @@ export async function mountPetApp(
 
 	void dispatchRuntimeCommand({ type: "set-interactive", interactive: false });
 	attachPetWindowListeners({
+		onWindowGeometryChange: refreshBubblePlacement,
 		windowController,
 		runtime,
 		controlSurface,

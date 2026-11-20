@@ -2,6 +2,7 @@ import { createDefaultPetAppearanceConfig } from '../asset-store/pet-appearance'
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../asset-store/pet-bundled-assets';
 import { createPetRuntimeProjection } from '../pet-app/runtime-projection';
 import { createActionPreviewSession, type ActionPreviewRequest } from '../runtime/action-preview-session';
+import { DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 import type { PetPerformanceProfile } from '../runtime/pet-performance-profile';
 import { applySavedAppearanceSources } from '../state/pet-appearance-preferences';
 import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../state/pet-system-suite-template';
@@ -47,6 +48,7 @@ export function createActionWorkflowPreviewData(
 	});
 	return {
 		performanceProfile,
+		schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
 		appearance: applySavedAppearanceSources(createDefaultPetAppearanceConfig(DEFAULT_BUNDLED_PET_ASSET_SOURCES), appearanceSources),
 		projection: createPetRuntimeProjection(inputs),
 		viewModel: createPetActionOrchestrationWorkflowViewModel({ suiteName: suite.name, model, triggerBindings }),

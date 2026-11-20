@@ -3,8 +3,8 @@ import { projectAiModelCatalog, toAiCatalogModel, type AiModelCatalogDto } from 
 
 const catalog: AiModelCatalogDto = {
   schemaVersion: 1,
-  sdkVersion: "1.3.0",
-  catalogRevision: "pi:1.3.0:test",
+  sdkVersion: "1.5.2",
+  catalogRevision: "pi:1.5.2:test",
   profileId: "openai-api",
   upstreamProviderId: "openai",
   models: [{
@@ -37,7 +37,7 @@ describe("Pi model catalog projection (ZP-2026-0129 P1)", () => {
       upstreamProviderId: "openai",
       catalogProviderId: "openai",
     }, existing)
-    expect(candidates[0]).toMatchObject({ source: "user", catalogRevision: "pi:1.3.0:test" })
+    expect(candidates[0]).toMatchObject({ source: "user", catalogRevision: "pi:1.5.2:test" })
     expect(candidates[0].model).toEqual(existing[0])
   })
 

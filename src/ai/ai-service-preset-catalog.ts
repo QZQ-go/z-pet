@@ -160,7 +160,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     defaultBaseURL: DEEPSEEK_SERVICE_PRESET_BASE_URL,
     modelDiscovery: { type: "none", reason: "DeepSeek documents current model IDs directly; use built-in recommendations or add models manually." },
     baseURLPlaceholder: DEEPSEEK_SERVICE_PRESET_BASE_URL,
-    helpURL: "https://api-docs.deepseek.com/",
+    helpURL: "https://platform.deepseek.com",
   },
   "qwen-dashscope": {
     id: "qwen-dashscope",

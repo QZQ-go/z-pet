@@ -3,6 +3,7 @@ import { resolveModelRoute } from "./model-resolver.mjs";
 import { createModels, createProvider } from "@earendil-works/pi-ai/models";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
+import { PI_SDK_VERSION } from "./sdk-version.mjs";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { googleGenerativeAIApi } from "@earendil-works/pi-ai/api/google-generative-ai.lazy";
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
@@ -31,7 +32,7 @@ const REQUEST_KEYS = new Set([
 
 export const AUTH_STATUS_READY_FRAME = {
   version: AUTH_STATUS_PROTOCOL_VERSION,
-  event: { type: "ready", sdk: "1.3.0" },
+  event: { type: "ready", sdk: PI_SDK_VERSION },
 };
 
 export function validateAuthStatusRequest(value) {

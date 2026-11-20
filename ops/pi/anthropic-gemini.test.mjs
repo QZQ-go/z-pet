@@ -113,8 +113,7 @@ describe("Pi Anthropic / Gemini text slice", () => {
       const body = JSON.parse(init.body);
       expect(body.max_tokens).toBe(16);
       expect(body.messages).toEqual([{ role: "user", content: [{ type: "text", text: "Reply with a short confirmation.", cache_control: { type: "ephemeral" } }] }]);
-      // An explicit "off" would become a NaN thinking budget in Pi 1.3.0;
-      // the probe omits it so thinking stays deterministically disabled.
+      // The fixed-budget probe omits Anthropic thinking configuration.
       expect(body.thinking).toBeUndefined();
     }, anthropicTextStream("ok")],
     ["gemini", probeRequest({ providerId: "gemini", servicePresetId: "gemini", apiFormat: "gemini-generate-content", baseURL: GEMINI_BASE, apiKey: "goog-fixture-key" }), (init) => {

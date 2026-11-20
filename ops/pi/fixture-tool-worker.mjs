@@ -5,7 +5,7 @@ import { PROTOCOL_VERSION } from "./agent.mjs";
 
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const emit = (event) => process.stdout.write(`${JSON.stringify({ version: PROTOCOL_VERSION, event })}\n`);
-emit({ type: "ready", sdk: "1.3.0", node: "24.0.0" });
+emit({ type: "ready", sdk: "1.5.2", node: "24.0.0" });
 const { mode, args, question } = JSON.parse((await lines.next()).value);
 if (mode === "skills-list-then-load") {
   if (typeof question !== "string" || question.includes("$")) process.exit(1);

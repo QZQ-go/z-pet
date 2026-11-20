@@ -3,13 +3,19 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import tauriConfig from '../src-tauri/tauri.conf.json';
 
+interface TauriCapabilityPermission {
+  identifier: string;
+  allow?: unknown[];
+  deny?: unknown[];
+}
+
 interface TauriCapabilityConfig {
   identifier: string;
   local?: boolean;
   remote?: unknown;
   windows: string[];
   platforms?: string[];
-  permissions: string[];
+  permissions: (string | TauriCapabilityPermission)[];
 }
 
 const capabilityProfiles: TauriCapabilityConfig[] = readdirSync(resolve('src-tauri/capabilities'))
@@ -21,10 +27,15 @@ const formalWindows = [
   'pet-story', 'pet-gallery-preview', 'pet-lab', 'pet-assistant-space',
 ];
 
+function permissionIdentifiers(profile: TauriCapabilityConfig): string[] {
+  return profile.permissions.map((permission) =>
+    typeof permission === 'string' ? permission : permission.identifier);
+}
+
 function permissionsFor(label: string, platform = 'macOS'): Set<string> {
   return new Set(capabilityProfiles
     .filter((profile) => profile.windows.includes(label) && (!profile.platforms || profile.platforms.includes(platform)))
-    .flatMap((profile) => profile.permissions));
+    .flatMap(permissionIdentifiers));
 }
 
 const aiStorePermissions = ['store:allow-load', 'store:allow-reload', 'store:allow-get', 'store:allow-set', 'store:allow-save'];
@@ -40,7 +51,7 @@ describe('tauri capability isolation', () => {
       expect(profile.local, profile.identifier).toBe(true);
       expect(profile.remote, profile.identifier).toBeUndefined();
       expect(profile.windows.some((label) => label.includes('*')), profile.identifier).toBe(false);
-      expect(profile.permissions.some((permission) => permission.endsWith(':default')), profile.identifier).toBe(false);
+      expect(permissionIdentifiers(profile).some((permission) => permission.endsWith(':default')), profile.identifier).toBe(false);
     }
     expect(permissionsFor('untrusted-test-window').size).toBe(0);
     expect(capabilityProfiles.map((profile) => profile.identifier)).not.toContain('pet-assets');
@@ -78,6 +89,7 @@ describe('tauri capability isolation', () => {
     expect(permissionsFor('pet-console').has('dialog:allow-open')).toBe(true);
     expect(permissionsFor('pet-console').has('dialog:allow-save')).toBe(true);
     expect(permissionsFor('pet-console').has('opener:allow-reveal-item-in-dir')).toBe(true);
+    expect(permissionsFor('pet-console').has('opener:allow-open-url')).toBe(true);
     expect(permissionsFor('pet-console').has('core:path:allow-resolve-directory')).toBe(true);
     expect(permissionsFor('pet-console').has('core:window:allow-set-title')).toBe(true);
     expect(permissionsFor('pet-console').has('core:window:allow-set-min-size')).toBe(true);
@@ -91,6 +103,15 @@ describe('tauri capability isolation', () => {
     for (const label of ['pet-gallery-preview', 'pet-resize-editor', 'pet-quick-input', 'pet-story', 'pet-assistant-space']) {
       expect([...permissionsFor(label)].some((permission) => permission.startsWith('dialog:')), label).toBe(false);
     }
+  });
+
+  it('scopes console external URL opening to https documentation links', () => {
+    // openUrl is scope-checked by the plugin: declaring the command without a
+    // matching allowed URL fails at runtime with ForbiddenUrl.
+    const profile = capabilityProfiles.find((entry) => entry.identifier === 'pet-console');
+    const openUrl = profile?.permissions.find((permission) =>
+      typeof permission !== 'string' && permission.identifier === 'opener:allow-open-url');
+    expect(openUrl).toEqual({ identifier: 'opener:allow-open-url', allow: [{ url: 'https://*' }] });
   });
 
   it('keeps targeted window messaging and event cleanup available to launchers', () => {

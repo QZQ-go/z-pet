@@ -49,7 +49,7 @@ type BindingJson = {
 
 const rawBindings = bindingsDocument.bindings as Record<string, BindingJson>
 
-if (bindingsDocument.schemaVersion !== 1 || bindingsDocument.sdkVersion !== "1.3.0") {
+if (bindingsDocument.schemaVersion !== 1 || bindingsDocument.sdkVersion !== "1.5.2") {
   throw new Error("Unsupported AI provider binding document")
 }
 
