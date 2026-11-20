@@ -95,7 +95,7 @@ export async function loadSuiteAvatarSource(src: string): Promise<HTMLImageEleme
 	return image;
 }
 
-export function scanSuiteAvatarCrop(image: HTMLImageElement): PetSuiteAvatarCrop | null {
+export function samplePetPortrait(image: HTMLImageElement): ImageData {
 	const size = { width: image.naturalWidth, height: image.naturalHeight };
 	const scale = Math.min(1, SCAN_SIZE / Math.max(size.width, size.height));
 	const canvas = document.createElement("canvas");
@@ -104,7 +104,11 @@ export function scanSuiteAvatarCrop(image: HTMLImageElement): PetSuiteAvatarCrop
 	const context = canvas.getContext("2d");
 	if (!context) throw new Error("当前环境无法读取头像，请重新打开窗口。");
 	context.drawImage(image, 0, 0, canvas.width, canvas.height);
-	return recommendSuiteAvatarCrop(context.getImageData(0, 0, canvas.width, canvas.height), size);
+	return context.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+export function scanSuiteAvatarCrop(image: HTMLImageElement): PetSuiteAvatarCrop | null {
+	return recommendSuiteAvatarCrop(samplePetPortrait(image), { width: image.naturalWidth, height: image.naturalHeight });
 }
 
 export function drawSuiteAvatarCrop(canvas: HTMLCanvasElement, image: HTMLImageElement, crop: PetSuiteAvatarCrop): void {

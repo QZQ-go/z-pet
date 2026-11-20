@@ -34,25 +34,34 @@ export function resolveContextMenuWindowLayout({
     x: placeMenuAxis(pointer.x, menuSize.width, workArea.x, workArea.width),
     y: placeMenuAxis(pointer.y, menuSize.height, workArea.y, workArea.height),
   };
+  return fitPetOverlayInWindow(menuOrigin, menuSize, currentLayout, petScale);
+}
+
+/** Grow only the canvas edges the overlay needs, keeping the subject's screen point fixed. */
+export function fitPetOverlayInWindow(
+  origin: LogicalPointValue,
+  size: LogicalSizeValue,
+  currentLayout: Pick<PetLayoutContract, "subjectFrameOffset">,
+  petScale: number,
+): { layout: PetLayoutContract; position: LogicalPointValue } {
   const idle = resolvePetLayoutContract(petScale, false, 'idle');
   const idleOrigin = {
     x: currentLayout.subjectFrameOffset.x - idle.subjectFrameOffset.x,
     y: currentLayout.subjectFrameOffset.y - idle.subjectFrameOffset.y,
   };
-  // Rebuild from the idle canvas on every open, so repeated right clicks never
-  // accumulate padding. Only the directions needed by this menu grow.
-  const left = Math.floor(Math.min(idleOrigin.x, menuOrigin.x - CONTEXT_MENU_SHADOW_SAFE_INSET_PX));
-  const top = Math.floor(Math.min(idleOrigin.y, menuOrigin.y - CONTEXT_MENU_SHADOW_SAFE_INSET_PX));
+  // Rebuild from the idle canvas so repeated placements never accumulate padding.
+  const left = Math.floor(Math.min(idleOrigin.x, origin.x - CONTEXT_MENU_SHADOW_SAFE_INSET_PX));
+  const top = Math.floor(Math.min(idleOrigin.y, origin.y - CONTEXT_MENU_SHADOW_SAFE_INSET_PX));
   const right = Math.ceil(Math.max(idleOrigin.x + idle.windowSize.width,
-    menuOrigin.x + menuSize.width + CONTEXT_MENU_SHADOW_SAFE_INSET_PX));
+    origin.x + size.width + CONTEXT_MENU_SHADOW_SAFE_INSET_PX));
   const bottom = Math.ceil(Math.max(idleOrigin.y + idle.windowSize.height,
-    menuOrigin.y + menuSize.height + CONTEXT_MENU_SHADOW_SAFE_INSET_PX));
+    origin.y + size.height + CONTEXT_MENU_SHADOW_SAFE_INSET_PX));
   const subjectFrameOffset = {
     x: currentLayout.subjectFrameOffset.x - left,
     y: currentLayout.subjectFrameOffset.y - top,
   };
   return {
-    position: { x: menuOrigin.x - left, y: menuOrigin.y - top },
+    position: { x: origin.x - left, y: origin.y - top },
     layout: {
       ...idle,
       windowSize: { width: right - left, height: bottom - top },

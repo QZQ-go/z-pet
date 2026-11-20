@@ -14,6 +14,7 @@ import {
   type PetLayoutContract,
   type PetWindowLayoutMode,
 } from "./layout";
+import type { ReplyBubbleLayoutHost } from "./reply-bubble-placement";
 import { clampContextMenuAxis, resolveContextMenuWindowLayout } from "./control-surface-menu";
 import {
   clampConfiguredScaleForResizeEditing,
@@ -61,6 +62,7 @@ interface PetControlSurfaceElements {
 }
 
 interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
+  configureReplyBubbleLayout?: (host: ReplyBubbleLayoutHost) => void;
   configuredPetScale: number;
   maxPetScale?: number;
   preferencesService: PetPreferencesRepositoryService;
@@ -99,6 +101,9 @@ export interface PetControlSurface {
   hasActivePointerGesture(): boolean;
   isContextMenuOpen(): boolean;
   isContextMenuLayoutActive(): boolean;
+  isReplyBubbleWindowTransitioning?(): boolean;
+  getReplyBubbleLayoutVersion?(): number;
+  hasReplyBubbleLayout?(): boolean;
   closeContextMenu(): void;
   openContextMenuAt(position: { x: number; y: number }): void;
   onContextMenuVisibilityChange(listener: (isOpen: boolean) => void): () => void;
@@ -143,6 +148,7 @@ export function createPetControlSurface({
   saveResizeAction,
   cancelResizeAction,
   resizeHandles,
+  configureReplyBubbleLayout,
   configuredPetScale,
   maxPetScale,
   preferencesService,
@@ -168,6 +174,9 @@ export function createPetControlSurface({
   let contextMenuRequestId = 0;
   let isContextMenuPositioning = false;
   let menuWindowTransition: Promise<void> | null = null;
+  let replyLayout: PetLayoutContract | undefined;
+  let replyTransitioning = false;
+  let replyLayoutVersion = 0;
   let appliedLayout: PetLayoutContract | undefined;
   let uiSyncVersion = 0;
   const canExpandMenuWindow = Boolean(windowController.getWorkAreaAt && windowController.getWindowOuterPosition && windowController.getScaleFactor && syncWindowLayout);
@@ -396,8 +405,8 @@ export function createPetControlSurface({
     const resizeLayoutActive = isResizeLayoutActive();
     const layoutMode = getWindowLayoutMode();
     const syncVersion = ++uiSyncVersion;
-    const targetMenuLayout = contextMenuLayout;
-    const transitionFrom = canExpandMenuWindow && (targetMenuLayout || menuWindowTransition)
+    const targetMenuLayout = contextMenuLayout ?? (isContextMenuOpen || resizeLayoutActive ? undefined : replyLayout);
+    const transitionFrom = canExpandMenuWindow && (targetMenuLayout || menuWindowTransition || replyTransitioning)
       ? appliedLayout : undefined;
     appliedLayout = targetMenuLayout ?? resolvePetLayoutContract(nextScale, resizeLayoutActive, layoutMode);
     applyPetScale(nextScale, {
@@ -439,17 +448,19 @@ export function createPetControlSurface({
       });
       // Native command completion does not acknowledge a WebView resize.
       // Keep the stage pinned until the actual viewport reaches the target.
-      if ((transitionFrom || targetMenuLayout) && syncVersion === uiSyncVersion) {
+      // Preferences can change the requested scale while the native frame settles.
+      const isCurrentLayout = () => syncVersion === uiSyncVersion && nextScale === getActiveScale();
+      if ((transitionFrom || targetMenuLayout) && isCurrentLayout()) {
         const target = targetMenuLayout ?? resolvePetLayoutContract(nextScale, resizeLayoutActive, layoutMode);
         const deadline = Date.now() + 250;
-        while (syncVersion === uiSyncVersion &&
+        while (isCurrentLayout() &&
           (Math.abs(window.innerWidth - target.windowSize.width) > 1 ||
            Math.abs(window.innerHeight - target.windowSize.height) > 1)) {
           if (Date.now() >= deadline) throw new Error('Menu viewport did not reach the requested size');
           await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
         }
       }
-      if (transitionFrom && syncVersion === uiSyncVersion) {
+      if (transitionFrom && isCurrentLayout()) {
         applyPetScale(nextScale, { resizeLayoutActive, layoutMode, layoutContract: targetMenuLayout });
       }
     }
@@ -612,7 +623,9 @@ export function createPetControlSurface({
     // cancels the request immediately and queues restoration after that write.
     if (isContextMenuPositioning || (canExpandMenuWindow && menuWindowTransition)) return;
     const previousState = captureUiState();
-    const currentLayout = contextMenuLayout ?? resolvePetLayoutContract(getActiveScale(), false, previousState.layoutMode);
+    const currentLayout = replyLayout ?? contextMenuLayout ?? resolvePetLayoutContract(getActiveScale(), false, previousState.layoutMode);
+    if (replyLayout) ++replyLayoutVersion;
+    replyLayout = undefined;
     const requestId = ++contextMenuRequestId;
     cancelScheduledContextMenuClose();
     contextMenuPosition = { ...position };
@@ -1157,6 +1170,27 @@ export function createPetControlSurface({
     });
   }
 
+  configureReplyBubbleLayout?.({
+    currentLayout: () => appliedLayout ?? resolvePetLayoutContract(getActiveScale(), false),
+    petScale: getActiveScale,
+    blocked: () => isContextMenuOpen || Boolean(menuWindowTransition) || isResizeLayoutActive(),
+    async applyLayout(next) {
+      if (!replyLayout && !next) return;
+      if (next && replyLayout && appliedLayout === replyLayout &&
+        next.windowSize.width === replyLayout.windowSize.width && next.windowSize.height === replyLayout.windowSize.height &&
+        next.subjectFrameOffset.x === replyLayout.subjectFrameOffset.x && next.subjectFrameOffset.y === replyLayout.subjectFrameOffset.y &&
+        next.subjectFrameSize.width === replyLayout.subjectFrameSize.width && next.subjectFrameSize.height === replyLayout.subjectFrameSize.height) return;
+      ++replyLayoutVersion;
+      replyLayout = next;
+      if (isContextMenuOpen || isResizeLayoutActive()) return;
+      replyTransitioning = true;
+      try {
+        await syncUi();
+      } finally {
+        replyTransitioning = false;
+      }
+    },
+  });
   syncUi();
 
   return {
@@ -1221,6 +1255,9 @@ export function createPetControlSurface({
     isContextMenuOpen(): boolean {
       return isContextMenuOpen;
     },
+    isReplyBubbleWindowTransitioning: () => replyTransitioning,
+    getReplyBubbleLayoutVersion: () => replyLayoutVersion,
+    hasReplyBubbleLayout: () => Boolean(replyLayout),
     isContextMenuLayoutActive: () => Boolean(contextMenuLayout || (canExpandMenuWindow && menuWindowTransition)),
     closeContextMenu,
     openContextMenuAt,
@@ -1279,6 +1316,7 @@ export function createPetControlSurface({
 }
 
 interface CreateMountedPetControlSurfaceOptions {
+	configureReplyBubbleLayout?: (host: ReplyBubbleLayoutHost) => void;
 	elements: MountedPetAppElements;
 	configuredPetScale: number;
 	maxPetScale: number;
@@ -1303,6 +1341,7 @@ interface CreateMountedPetControlSurfaceOptions {
 }
 
 export function createMountedPetControlSurface({
+	configureReplyBubbleLayout,
 	elements,
 	configuredPetScale,
 	maxPetScale,
@@ -1317,6 +1356,7 @@ export function createMountedPetControlSurface({
 	const defaultWindowActions = createDefaultControlSurfaceWindowActions();
 
 	return createPetControlSurface({
+		configureReplyBubbleLayout,
 		card: elements.card,
 		contextMenu: elements.contextMenu,
 		chatAction: elements.chatAction,

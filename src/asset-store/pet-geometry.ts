@@ -184,7 +184,7 @@ async function computePetVisualGeometry(
     return null;
   }
 
-  const image = await loadImage(imageUrl);
+  const image = await loadPetImageForCanvas(imageUrl);
   const width = image.naturalWidth;
   const height = image.naturalHeight;
 
@@ -220,7 +220,7 @@ async function computePetVisualGeometry(
   };
 }
 
-async function loadImage(imageUrl: string): Promise<HTMLImageElement> {
+export async function loadPetImageForCanvas(imageUrl: string): Promise<HTMLImageElement> {
   const image = new Image();
   // 导入套组素材经 asset protocol（asset://localhost）提供时必须以 anonymous
   // 加载，否则 canvas 被跨域污染，getImageData 计算透明边界时抛 SecurityError

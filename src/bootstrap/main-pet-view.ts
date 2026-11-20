@@ -14,7 +14,9 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 		readPerformancePowerModeOverride(),
 	]);
 
+	let setReplyBubble: ((bubble: HTMLElement | null) => void) | undefined;
 	await mountPetApp(root, {
+		onReplyBubblePlacementReady(set) { setReplyBubble = set; },
 		appearance: context.appearance,
 		installedAssetRegistry: context.installedAssetRegistry,
 		performancePowerModeOverride,
@@ -25,6 +27,7 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 	// ZP-2026-0076 Wave 3: desktop reply bubble consumes settled quick turns
 	// and opens the full chat window at the persisted message.
 	attachDesktopReplyBubbleSurface({
+		onBubbleVisibilityChange: setReplyBubble,
 		onInteractiveOverlayChange(element) {
 			if (element) interactiveOverlays.add(element);
 			else {

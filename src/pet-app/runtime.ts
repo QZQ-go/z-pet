@@ -63,13 +63,20 @@ export function createMountedPetRuntime({
 				getControlSurface().isResizeInteractiveAt(pointer),
 			syncPointerProtection: (pointer) =>
 				getControlSurface().syncPointerProtection(pointer),
-			isInteractiveOverlayAt: (point) =>
-				(getInteractiveOverlays?.() ?? []).some((element) => {
-					if (element.hidden || element.getAttribute("aria-hidden") === "true") return false;
-					const rect = element.getBoundingClientRect();
-					return point.x >= rect.left && point.x <= rect.right
+			isInteractiveOverlayAt(point) {
+				let insideOverlay = false;
+				for (const element of getInteractiveOverlays?.() ?? []) {
+					const visible = !element.hidden && element.style.visibility !== "hidden"
+						&& element.getAttribute("aria-hidden") !== "true";
+					const rect = visible ? element.getBoundingClientRect() : null;
+					const inside = rect !== null && point.x >= rect.left && point.x <= rect.right
 						&& point.y >= rect.top && point.y <= rect.bottom;
-				}),
+					// A background macOS WebView may not receive DOM hover events.
+					element.toggleAttribute("data-pet-overlay-hover", inside);
+					insideOverlay ||= inside;
+				}
+				return insideOverlay;
+			},
 		},
 		hitTester: {
 			isInteractiveAt(args) {
