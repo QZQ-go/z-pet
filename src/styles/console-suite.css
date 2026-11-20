@@ -3,6 +3,49 @@
   z-index: 46;
 }
 
+.pet-console-workspace[data-console-workspace="suite"] .pet-console-workspace__header {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.pet-console-workspace[data-console-workspace="suite"] .pet-console-workspace__heading {
+  flex: 1 1 340px;
+}
+
+.pet-console-workspace[data-console-workspace="suite"] .pet-console-workspace-actions {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.pet-console-workspace__heading-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.pet-console-suite-repository-group {
+  display: flex;
+  align-items: baseline;
+  flex: 0 0 auto;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.pet-console-suite-repository {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.pet-console-suite-repository-copy {
+  color: var(--pet-ui-text-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
 .pet-console-suite-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

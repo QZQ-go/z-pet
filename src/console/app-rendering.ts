@@ -629,7 +629,15 @@ function renderConsoleWorkspace({
 		<section class="pet-console-workspace${isImmersiveWorkspace ? " pet-console-workspace--immersive" : ""}${workspaceDensityClass}" data-console-workspace="${sectionMeta.id}"${isImmersiveWorkspace ? ' data-console-workspace-mode="immersive"' : ""} aria-labelledby="pet-console-workspace-title">
 			<header class="pet-console-workspace__header" data-console-workspace-header>
 				<div class="pet-console-workspace__heading">
-					<h1 id="pet-console-workspace-title">${escapeHtml(workspaceMeta.title)}</h1>
+					${activeSection === "suite" ? `
+						<div class="pet-console-workspace__heading-row">
+							<h1 id="pet-console-workspace-title">${escapeHtml(workspaceMeta.title)}</h1>
+							<div class="pet-console-suite-repository-group">
+								<a class="pet-ui-link-action pet-console-suite-repository" href="https://pet.qzq.zone/" target="_blank" rel="noopener noreferrer" aria-label="打开桌宠套组仓库 pet.qzq.zone" data-suite-repository-link>pet.qzq.zone ↗</a>
+								<span class="pet-console-suite-repository-copy" data-suite-repository-copy>前往桌宠仓库，遇见更多桌宠吧！</span>
+							</div>
+						</div>
+					` : `<h1 id="pet-console-workspace-title">${escapeHtml(workspaceMeta.title)}</h1>`}
 				</div>
 				${headerActions}
 			</header>

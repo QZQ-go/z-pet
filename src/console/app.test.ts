@@ -175,6 +175,13 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-workspace="suite"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-nav="suite"]')?.getAttribute("aria-current")).toBe("page");
 		expect(root.querySelector("[data-console-workspace-body] [data-console-panel='suite']")).not.toBeNull();
+		const suiteRepositoryLink = root.querySelector<HTMLAnchorElement>("[data-suite-repository-link]");
+		expect(suiteRepositoryLink?.getAttribute("href")).toBe("https://pet.qzq.zone/");
+		expect(suiteRepositoryLink?.getAttribute("target")).toBe("_blank");
+		expect(suiteRepositoryLink?.getAttribute("rel")).toBe("noopener noreferrer");
+		const suiteRepositoryCopy = root.querySelector("[data-suite-repository-copy]");
+		expect(suiteRepositoryCopy?.textContent).toBe("前往桌宠仓库，遇见更多桌宠吧！");
+		expect(suiteRepositoryLink?.parentElement).toBe(suiteRepositoryCopy?.parentElement);
 		const suiteImportTrigger = root.querySelector<HTMLButtonElement>(
 			"[data-console-workspace-header] [data-suite-import]",
 		);
@@ -189,6 +196,7 @@ describe("console app", () => {
 		root
 			.querySelector<HTMLElement>("[data-console-nav='traits']")
 			?.click();
+		expect(root.querySelector("[data-suite-repository-link]")).toBeNull();
 		expect(
 			root.querySelector("[data-console-workspace-header] .pet-console-traits-actions.pet-console-workspace-actions"),
 		).not.toBeNull();
