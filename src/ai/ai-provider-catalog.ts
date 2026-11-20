@@ -53,6 +53,9 @@ const PHASE_ONE_TEXT_STREAMING_WITH_NATIVE_TOOLS: AiProviderPhaseOneCapabilities
   reasoning: false,
 }
 
+export const ANTHROPIC_RECOMMENDED_MODELS = ["claude-sonnet-4-6", "claude-haiku-4-5"] as const
+export const GEMINI_RECOMMENDED_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"] as const
+
 const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescriptor> = {
   openai: {
     id: "openai",
@@ -71,8 +74,8 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     credentialEnvVars: ["ANTHROPIC_API_KEY"],
     requiresBaseUrl: true,
     defaultBaseURL: "https://api.anthropic.com/v1",
-    defaultModelId: "claude-sonnet-4-5",
-    recommendedModelIds: ["claude-sonnet-4-5", "claude-haiku-4-5"],
+    defaultModelId: ANTHROPIC_RECOMMENDED_MODELS[0],
+    recommendedModelIds: ANTHROPIC_RECOMMENDED_MODELS,
     defaultApiFormat: "anthropic-messages",
     supportedApiFormats: ["anthropic-messages"],
     phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_NATIVE_TOOLS,
@@ -82,8 +85,8 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     displayName: "Google Gemini",
     credentialEnvVars: ["GOOGLE_GENERATIVE_AI_API_KEY", "GEMINI_API_KEY"],
     requiresBaseUrl: false,
-    defaultModelId: "gemini-2.5-flash",
-    recommendedModelIds: ["gemini-2.5-flash", "gemini-2.5-pro"],
+    defaultModelId: GEMINI_RECOMMENDED_MODELS[0],
+    recommendedModelIds: GEMINI_RECOMMENDED_MODELS,
     defaultApiFormat: "gemini-generate-content",
     supportedApiFormats: ["gemini-generate-content"],
     phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_NATIVE_TOOLS,

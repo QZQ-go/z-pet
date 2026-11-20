@@ -23,6 +23,7 @@ const response = (body) => new Response(body, { headers: { "content-type": "text
 describe("Pi Responses text slice", () => {
   it.each([
     ["openai", "openai", "https://api.openai.com/v1"],
+    ["openrouter", "openrouter", "https://openrouter.ai/api/v1"],
     ["openai-compatible", "custom-openai-compatible", "https://custom.example/exact/v1"],
     ["openai-compatible", "xai", "https://api.x.ai/v1"],
   ])("runs %s/%s through the real Responses API with exact connection identity", async (providerId, servicePresetId, baseUrl) => {

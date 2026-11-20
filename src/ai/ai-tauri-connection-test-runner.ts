@@ -60,12 +60,12 @@ export function createTauriAiConnectionTestRunner(
 
   return async function runTauriConnectionTest(request) {
     try {
-      const diagnostic = await invoke(
-        AI_TAURI_TEST_CONNECTION_COMMAND,
-        createTauriConnectionTestCommandArgs(request),
-      ) as AiConnectionDiagnostic
+      const args = createTauriConnectionTestCommandArgs(request)
+      const diagnostic = await invoke(AI_TAURI_TEST_CONNECTION_COMMAND, args) as AiConnectionDiagnostic
       return {
         ...diagnostic,
+        // The native probe echoes the upstream ID. Settings own the local model ID.
+        modelId: diagnostic.modelId === args.modelId ? request.modelId : diagnostic.modelId,
         apiFormat: diagnostic.apiFormat ?? getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat, request.model),
       }
     } catch (error) {

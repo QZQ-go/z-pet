@@ -1,7 +1,8 @@
 import { createDiagnosticWriter } from "./diagnostics.mjs";
 import { PI_SDK_VERSION } from "./sdk-version.mjs";
+import { OPERATION_PROTOCOL_VERSION } from "./protocol-versions.mjs";
 
-export const OPERATION_PROTOCOL_VERSION = 7;
+export { OPERATION_PROTOCOL_VERSION };
 export { PI_SDK_VERSION };
 export const MAX_OPERATION_REQUEST_BYTES = 64 * 1024;
 export const MAX_OPERATION_FRAME_BYTES = 64 * 1024;

@@ -261,6 +261,8 @@ fn select_credentials(
             .credential_ref
             .as_deref()
             .is_some_and(|reference| reference.starts_with("ai-connection:backup-"));
+        // A present, cleared connection entry suppresses provider fallback.
+        // Filter empty entries only after resolving the exact reference.
         let value = connection
             .credential_ref
             .as_ref()
@@ -669,6 +671,7 @@ mod tests {
             ("openai".into(), "legacy-fixture".into()),
             ("opencode-go".into(), "go-fixture".into()),
             ("ai-connection:other".into(), "unselected-fixture".into()),
+            ("ai-connection:cleared".into(), String::new()),
             ("hatch-provider:password".into(), "hatch-fixture".into()),
         ]);
         let mut go = connection("go", "openai-compatible");
@@ -680,6 +683,7 @@ mod tests {
                 aliased,
                 connection("selected", "openai"),
                 connection("legacy", "openai"),
+                connection("cleared", "openai"),
                 go,
                 connection("missing", "gemini"),
                 connection("backup-missing", "openai"),

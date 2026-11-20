@@ -64,7 +64,7 @@ cannot borrow resources or sidecars from the original checkout.
 
 ## Manifest Contract
 
-`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 6`,
+`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 7`,
 `sdkVersion: "1.5.2"`, `entrypoint: "worker.mjs"`, `platform: "darwin"` or `"win32"`, and
 `node` contains the override compatibility range (`minVersion: "22.19.0"`,
 `supportedMajors: [22, 24]`) and on supported builds `bundled: true`, exact `version`, Rust
@@ -170,7 +170,7 @@ accepted app/worker version. OpenAI's official default resolves to
 `openai-responses`; OpenRouter's default stays Chat, and an explicit model-level Chat
 override stays Chat. All supported API formats, including openai-compatible
 single-model anthropic / gemini overrides, resolve through the shared Pi transport.
-Every image-capable route carries image parts through the same v6 worker contract: user
+Every image-capable route carries image parts through the v7 worker contract: user
 messages may include bounded `parts` (up to four base64 images of 8 MiB each; the text
 frame keeps its 512 KiB budget with image data elided), the worker maps them to Pi image
 content, and worker diagnostics omit provider wire image payloads.
@@ -285,7 +285,7 @@ handshake, then returns one `operation-result` page with a revision-bound cursor
 and non-secret binding summary. The build reads Pi's full provider registry only during catalog
 generation; the packaged command consumes `model-catalog-data.json`, so the
 chat worker does not carry the `providers/all` factory bundle. It remains a
-separate narrow command while the chat worker continues to use protocol 6.
+separate narrow command while the chat worker uses protocol 7.
 
 `auth-status-worker.mjs` and `probe-worker.mjs` use the same single-request
 protocol 7 envelope. The host checks ready, request/operation identity, one

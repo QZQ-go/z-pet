@@ -80,7 +80,7 @@ export function createAiSettingsConfigurationSaveFlowController({
 			const saved = aiSettingsStore.saveConfiguration({ ...draft, id, credentialRef: editingConfigurationId ? draft.credentialRef : createAiConnectionCredentialRef(id) }, { invalidateTests: Boolean(apiKey) || draft.clearStoredCredential });
 			try {
 				if (apiKey) await aiCredentialStore.setCredential(saved.credentialRef, apiKey);
-				else if (draft.clearStoredCredential) await aiCredentialStore.deleteCredential(saved.credentialRef, saved.providerId);
+				else if (draft.clearStoredCredential) await aiCredentialStore.deleteCredential(saved.credentialRef, "block-legacy-fallback");
 			} catch (error) {
 				const current = aiSettingsStore.getConfigurations().find((configuration) => configuration.id === saved.id);
 				if (current?.testRevision !== saved.testRevision) throw new Error("配置冲突：凭据写入失败期间服务已被其他窗口修改或删除，请刷新后重新编辑。");

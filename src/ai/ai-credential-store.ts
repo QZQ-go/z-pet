@@ -5,6 +5,8 @@ export type AiProviderEnvCredentialRef = `provider-env:${AiTextStreamProviderId}
 export type HatchProviderCredentialRef = "hatch-provider:email" | "hatch-provider:password"
 export type AiCredentialRef = AiTextStreamProviderId | AiConnectionCredentialRef | AiProviderEnvCredentialRef | HatchProviderCredentialRef
 export type AiCredentialStoreRef = AiTextStreamProviderId | AiConnectionCredentialRef | HatchProviderCredentialRef
+export type AiListedCredentialRef = AiCredentialStoreRef | { cleared: AiConnectionCredentialRef }
+export type AiCredentialDeletionScope = AiTextStreamProviderId | "block-legacy-fallback"
 
 export type AiCredentialStoreStatus = {
   providerId?: AiTextStreamProviderId
@@ -18,7 +20,7 @@ export type AiCredentialStore = {
   getCredential: (credentialRef: AiCredentialRef, legacyProviderId?: AiTextStreamProviderId) => string | undefined
   setCredential: (credentialRef: AiCredentialStoreRef, key: string) => void | Promise<void>
   /** ZP-2026-0085：删除连接级 ref 时可一并清理旧 provider id fallback key。 */
-  deleteCredential: (credentialRef: AiCredentialStoreRef, legacyProviderId?: AiTextStreamProviderId) => void | Promise<void>
+  deleteCredential: (credentialRef: AiCredentialStoreRef, scope?: AiCredentialDeletionScope) => void | Promise<void>
   getCredentialStatus: (credentialRef: AiCredentialRef, legacyProviderId?: AiTextStreamProviderId) => AiCredentialStoreStatus
   /** 只反映"哪些 ref 已配置"；intent store 永不通过它暴露明文值。 */
   getSnapshot: () => AiMemoryCredentialStoreSeed
@@ -33,9 +35,9 @@ export type AiMemoryCredentialStoreSeed = Record<string, string | undefined>
  * 需要凭据的请求由原生侧直接读取凭据文件。
  */
 export type AiCredentialIntentDriver = {
-  listRefs: () => Promise<readonly AiCredentialStoreRef[]>
+  listRefs: () => Promise<readonly AiListedCredentialRef[]>
   saveCredential: (credentialRef: AiCredentialStoreRef, key: string) => Promise<void>
-  deleteCredential: (credentialRef: AiCredentialStoreRef, legacyProviderId?: AiTextStreamProviderId) => Promise<void>
+  deleteCredential: (credentialRef: AiCredentialStoreRef, scope?: AiCredentialDeletionScope) => Promise<void>
 }
 
 function normalizeCredential(value: string | undefined): string | undefined {
@@ -109,8 +111,8 @@ export function createMemoryAiCredentialStore(seed: AiMemoryCredentialStoreSeed 
       const storageRef = normalizeCredentialRef(credentialRef)
       const storedCredential = storageRef ? credentials.get(storageRef) : undefined
 
-      if (storedCredential || !legacyProviderId || storageRef === legacyProviderId || isBackupAiCredentialRef(storageRef)) {
-        return storedCredential
+      if (storedCredential !== undefined || !legacyProviderId || storageRef === legacyProviderId || isBackupAiCredentialRef(storageRef)) {
+        return storedCredential || undefined
       }
 
       return credentials.get(legacyProviderId)
@@ -125,17 +127,23 @@ export function createMemoryAiCredentialStore(seed: AiMemoryCredentialStoreSeed 
 
       credentials.set(credentialRef, normalized)
     },
-    deleteCredential(credentialRef, legacyProviderId) {
+    deleteCredential(credentialRef, scope) {
+      if (scope === "block-legacy-fallback") {
+        if (!isAiConnectionCredentialRef(credentialRef)) throw new Error("Expected a connection credential ref")
+        credentials.set(credentialRef, "")
+        return
+      }
       credentials.delete(credentialRef)
-      if (legacyProviderId && legacyProviderId !== credentialRef) {
-        credentials.delete(legacyProviderId)
+      if (scope && scope !== credentialRef) {
+        credentials.delete(scope)
       }
     },
     getCredentialStatus(credentialRef, legacyProviderId) {
       const storageRef = normalizeCredentialRef(credentialRef)
-      const isConfigured = storageRef ? credentials.has(storageRef) : false
+      const isConfigured = storageRef ? Boolean(credentials.get(storageRef)) : false
       const hasLegacyCredential = Boolean(
-        legacyProviderId && storageRef !== legacyProviderId && !isBackupAiCredentialRef(storageRef) && credentials.has(legacyProviderId),
+        legacyProviderId && storageRef !== legacyProviderId && (!storageRef || !credentials.has(storageRef))
+          && !isBackupAiCredentialRef(storageRef) && credentials.has(legacyProviderId),
       )
 
       if (isAiProviderCredentialRef(credentialRef)) {
@@ -152,7 +160,7 @@ export function createMemoryAiCredentialStore(seed: AiMemoryCredentialStoreSeed 
       }
     },
     getSnapshot() {
-      return Object.fromEntries(credentials.entries())
+      return Object.fromEntries([...credentials].filter(([, key]) => key))
     },
   }
 }
@@ -186,31 +194,23 @@ function isCredentialWindowBoundaryRejection(error: unknown): boolean {
 export async function createIntentAiCredentialStore(
   driver: AiCredentialIntentDriver,
 ): Promise<AiCredentialStore> {
-  const configuredRefs = new Set<AiCredentialStoreRef>()
-  try {
-    for (const ref of await driver.listRefs()) {
-      configuredRefs.add(ref)
-    }
-  } catch (error) {
-    if (!isCredentialWindowBoundaryRejection(error)) {
-      throw error
+  const refs = new Map<AiCredentialStoreRef, "configured" | "cleared">()
+  async function refresh() {
+    try {
+      const entries = await driver.listRefs()
+      refs.clear()
+      for (const entry of entries) {
+        if (typeof entry === "string") refs.set(entry, "configured")
+        else refs.set(entry.cleared, "cleared")
+      }
+    } catch (error) {
+      if (!isCredentialWindowBoundaryRejection(error)) throw error
     }
   }
+  await refresh()
 
   return {
-    async refresh() {
-      try {
-        const refs = await driver.listRefs()
-        configuredRefs.clear()
-        for (const ref of refs) {
-          configuredRefs.add(ref)
-        }
-      } catch (error) {
-        if (!isCredentialWindowBoundaryRejection(error)) {
-          throw error
-        }
-      }
-    },
+    refresh,
     getCredential() {
       // 意图 store 不持有明文；同步接口仅供接口兼容，恒为 undefined。
       return undefined
@@ -219,28 +219,31 @@ export async function createIntentAiCredentialStore(
       const normalized = normalizeCredential(key)
       if (!normalized) {
         await driver.deleteCredential(credentialRef)
-        configuredRefs.delete(credentialRef)
+        refs.delete(credentialRef)
         return
       }
 
       await driver.saveCredential(credentialRef, normalized)
-      configuredRefs.add(credentialRef)
+      refs.set(credentialRef, "configured")
     },
-    async deleteCredential(credentialRef, legacyProviderId) {
-      await driver.deleteCredential(credentialRef, legacyProviderId)
-      configuredRefs.delete(credentialRef)
-      if (legacyProviderId && legacyProviderId !== credentialRef) {
-        configuredRefs.delete(legacyProviderId)
+    async deleteCredential(credentialRef, scope) {
+      await driver.deleteCredential(credentialRef, scope)
+      if (scope === "block-legacy-fallback") {
+        refs.set(credentialRef, "cleared")
+      } else {
+        refs.delete(credentialRef)
+        if (scope) refs.delete(scope)
       }
     },
     getCredentialStatus(credentialRef, legacyProviderId) {
-      const isConfigured = isAiCredentialStoreRef(credentialRef)
-        && configuredRefs.has(credentialRef)
+      const state = isAiCredentialStoreRef(credentialRef) ? refs.get(credentialRef) : undefined
+      const isConfigured = state === "configured"
       const hasLegacyCredential = Boolean(
         legacyProviderId
           && credentialRef !== legacyProviderId
           && !isBackupAiCredentialRef(credentialRef)
-          && configuredRefs.has(legacyProviderId),
+          && state !== "cleared"
+          && refs.has(legacyProviderId),
       )
 
       if (isAiProviderCredentialRef(credentialRef)) {
@@ -258,7 +261,7 @@ export async function createIntentAiCredentialStore(
     },
     getSnapshot() {
       // 只暴露 ref 存在性，值恒为 undefined，防止明文进入诊断 / 导出。
-      return Object.fromEntries([...configuredRefs].map((ref) => [ref, undefined]))
+      return Object.fromEntries([...refs].filter(([, status]) => status === "configured").map(([ref]) => [ref, undefined]))
     },
   }
 }

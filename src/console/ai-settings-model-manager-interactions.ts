@@ -1,10 +1,12 @@
 import type { AiConnectionModel } from "../ai/ai-settings-store";
+import type { AiDiscoveredModel } from "../ai/ai-model-discovery";
 import {
 	isAiApiFormat,
 	parseAiModelListInput,
 } from "./ai-settings-form-draft";
 
 export interface AiSettingsModelManagerController {
+	mergeDiscoveredModels: (models: readonly AiDiscoveredModel[], lastSeenAt?: string) => void;
 	ensureModelMetadata: (
 		modelId: string,
 		metadata?: Partial<AiConnectionModel>,
@@ -93,6 +95,33 @@ export function createAiSettingsModelManagerController({
 				model.id === modelId ? { ...model, enabled: false, added: false } : model,
 			),
 		);
+	};
+
+	const mergeDiscoveredModels = (models: readonly AiDiscoveredModel[], lastSeenAt?: string): void => {
+		const byId = new Map(getModelMetadata().map((model) => [model.id, model]));
+		for (const model of models) {
+			if (!model.id) continue;
+			const existing = byId.get(model.id);
+			const member = existing?.added ?? existing?.enabled ?? false;
+			// Members may have user edits, including explicit false capabilities. Discovery
+			// fills their unknown fields; candidates track the latest reported values.
+			const primary = member ? existing : model;
+			const fallback = member ? model : existing;
+			byId.set(model.id, {
+				...existing,
+				id: model.id,
+				source: "remote",
+				enabled: existing?.enabled ?? false,
+				added: member,
+				displayName: primary?.displayName ?? fallback?.displayName,
+				supportsToolCalls: primary?.supportsToolCalls ?? fallback?.supportsToolCalls,
+				supportsVision: primary?.supportsVision ?? fallback?.supportsVision,
+				contextWindowTokens: primary?.contextWindowTokens ?? fallback?.contextWindowTokens,
+				maxOutputTokens: primary?.maxOutputTokens ?? fallback?.maxOutputTokens,
+				lastSeenAt: lastSeenAt ?? existing?.lastSeenAt,
+			});
+		}
+		setModelMetadata([...byId.values()]);
 	};
 
 	const updateModelApiFormat = (modelId: string, apiFormat: string): void => {
@@ -215,6 +244,7 @@ export function createAiSettingsModelManagerController({
 
 	return {
 		ensureModelMetadata,
+		mergeDiscoveredModels,
 		disableModelMetadata,
 		updateModelApiFormat,
 		addDraftModels,

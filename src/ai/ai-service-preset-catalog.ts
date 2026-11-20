@@ -1,3 +1,4 @@
+import { ANTHROPIC_RECOMMENDED_MODELS, GEMINI_RECOMMENDED_MODELS } from "./ai-provider-catalog"
 import type { AiApiFormat } from "./ai-model-routing"
 import type { AiModelDiscoveryConfig } from "./ai-model-discovery"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
@@ -40,7 +41,7 @@ export type AiCredentialPolicy = "required" | "optional" | "none"
  * 更新于 ZP-2026-0090（智谱套餐拆分）和 ZP-2026-0129（OpenCode Go endpoint / 推荐模型调整）；
  * 2026-10-23 更正 DeepSeek 官方 flash 条目：官方 `/models` 实测只有 `deepseek-flash` / `deepseek-v4-pro`。
  */
-export const AI_RECOMMENDED_MODEL_CATALOG_REVISION = "2026-10-23.1"
+export const AI_RECOMMENDED_MODEL_CATALOG_REVISION = "2026-11-20.1"
 
 export function getAiRecommendedModelCatalogRevision(): string {
   return AI_RECOMMENDED_MODEL_CATALOG_REVISION
@@ -119,23 +120,27 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     displayName: "Anthropic",
     providerId: "anthropic",
     credentialPolicy: "required",
-    defaultModelId: "claude-sonnet-4-5",
-    recommendedModelIds: ["claude-sonnet-4-5", "claude-haiku-4-5"],
+    defaultModelId: ANTHROPIC_RECOMMENDED_MODELS[0],
+    recommendedModelIds: ANTHROPIC_RECOMMENDED_MODELS,
     defaultApiFormat: "anthropic-messages",
     supportedApiFormats: ["anthropic-messages"],
     defaultBaseURL: "https://api.anthropic.com/v1",
     modelDiscovery: { type: "none", reason: "Anthropic models are managed manually for now." },
+    helpURL: "https://platform.claude.com/docs/en/about-claude/model-deprecations",
+    note: "Anthropic 将于 2026 年 11 月 30 日停用 claude-sonnet-4-5。使用该模型的会话可添加 claude-sonnet-4-6，再到聊天窗口切换。",
   },
   gemini: {
     id: "gemini",
     displayName: "Google Gemini",
     providerId: "gemini",
     credentialPolicy: "required",
-    defaultModelId: "gemini-2.5-flash",
-    recommendedModelIds: ["gemini-2.5-flash", "gemini-2.5-pro"],
+    defaultModelId: GEMINI_RECOMMENDED_MODELS[0],
+    recommendedModelIds: GEMINI_RECOMMENDED_MODELS,
     defaultApiFormat: "gemini-generate-content",
     supportedApiFormats: ["gemini-generate-content"],
     modelDiscovery: { type: "none", reason: "Gemini models are managed manually for now." },
+    helpURL: "https://aistudio.google.com/docs/deprecations",
+    note: "Gemini 2.5 Flash 和 Pro 仅供此前使用过相应模型的账号访问。2026 年 12 月 1 日起，Google 会分别转到 3.5 Flash-Lite 和 3.8 Flash，并按新模型计费。可添加替代模型，再到聊天窗口切换。",
   },
   openrouter: {
     id: "openrouter",

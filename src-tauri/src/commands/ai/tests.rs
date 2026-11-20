@@ -330,7 +330,7 @@ fn openai_models_response_parser_dedupes_and_keeps_safe_metadata() {
     })
     .to_string();
 
-    let models = parse_openai_models_response(&body);
+    let models = parse_openai_models_response(&body).unwrap();
 
     assert_eq!(models.len(), 2);
     assert_eq!(models[0].id, "openai/gpt-4o-mini");
@@ -469,6 +469,61 @@ fn openai_model_discovery_without_key_omits_authorization_header() {
     assert_eq!(request.path, "/v1/models");
     assert!(!request.headers.contains("authorization: bearer"));
     server.join().expect("test server should finish");
+}
+
+#[test]
+fn model_discovery_distinguishes_invalid_http_200_from_an_empty_catalog() {
+    for (body, valid) in [
+        ("<html>Sign in</html>", false),
+        (r#"{"error":{"message":"sign in"}}"#, false),
+        (r#"{"data":[{"name":"missing ID"}]}"#, false),
+        (r#"{"data":[]}"#, true),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let (sender, _receiver) = mpsc::channel();
+        let server = thread::spawn(move || respond_to_get_request(&listener, 200, body, &sender));
+        let result = tauri::async_runtime::block_on(discover_openai_models(
+            String::new(),
+            "openai-compatible".to_string(),
+            "openai-chat-completions".to_string(),
+            Some(base_url),
+            "/models".to_string(),
+        ));
+        server.join().unwrap();
+        assert_eq!(result.ok, valid);
+        assert_eq!(result.last_seen_at.is_some(), valid);
+        assert_eq!(result.status_code, Some(200));
+        assert_eq!(
+            result.error_kind.as_deref(),
+            (!valid).then_some("unsupported-capability")
+        );
+        assert!(result.models.is_empty());
+    }
+}
+
+#[test]
+fn official_openrouter_chat_and_probe_share_the_discovery_root() {
+    for format in [
+        None,
+        Some("openai-chat-completions"),
+        Some("openai-responses"),
+    ] {
+        let (provider, requested, base, _) = normalize_legacy_ai_provider_input(
+            "openrouter".to_string(),
+            format.map(str::to_string),
+            None,
+        );
+        assert_eq!(base.as_deref(), Some("https://openrouter.ai/api/v1"));
+        let wire_format = resolve_native_ai_api_format(&provider, requested);
+        assert_eq!(wire_format, format.unwrap_or("openai-chat-completions"));
+        assert!(pi_transport::supports_route(
+            &provider,
+            "example/model",
+            &wire_format,
+            base.as_deref()
+        ));
+    }
 }
 
 #[test]
@@ -788,18 +843,62 @@ fn credential_intent_list_refs_returns_sorted_refs_without_values() {
     )
     .expect("credentials should be written");
 
-    let refs = ai_list_local_credential_refs_from_file(&path).expect("refs should be listed");
+    let refs =
+        ai_list_local_credential_refs_from_file(&path, false).expect("refs should be listed");
 
     assert_eq!(
-        refs,
-        vec![
-            "ai-connection:work".to_string(),
-            "anthropic".to_string(),
-            "openai".to_string(),
-        ]
+        serde_json::to_value(refs).unwrap(),
+        serde_json::json!(["ai-connection:work", "anthropic", "openai"])
     );
 
     let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn explicitly_cleared_connection_remains_missing_while_others_use_shared_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(AI_LOCAL_CREDENTIALS_FILE);
+    let reference = "ai-connection:account-a";
+    let provider = "openai-compatible";
+    let lookup = |reference: &str| {
+        ai_get_local_credential_for_ref_from_file(
+            &path,
+            Some(reference.into()),
+            provider.into(),
+            None,
+        )
+        .unwrap()
+    };
+    ai_save_local_credential_to_file(&path, provider, "shared-fixture").unwrap();
+    ai_save_local_credential_to_file(&path, reference, "old-fixture").unwrap();
+    ai_clear_connection_credential_from_file(&path, reference).unwrap();
+    ai_save_local_credential_to_file(&path, "anthropic", "unrelated-fixture").unwrap();
+    assert_eq!(lookup(reference), None);
+    assert_eq!(
+        lookup("ai-connection:account-b").as_deref(),
+        Some("shared-fixture")
+    );
+    assert_eq!(
+        ai_get_local_credential_by_ref_from_file(&path, reference).unwrap(),
+        None
+    );
+    assert_eq!(
+        serde_json::to_value(ai_list_local_credential_refs_from_file(&path, true).unwrap())
+            .unwrap(),
+        serde_json::json!([{ "cleared": reference }, "anthropic", provider])
+    );
+    assert_eq!(
+        serde_json::to_value(ai_list_local_credential_refs_from_file(&path, false).unwrap())
+            .unwrap(),
+        serde_json::json!(["anthropic", provider])
+    );
+    ai_save_local_credential_to_file(&path, reference, "replacement").unwrap();
+    assert_eq!(lookup(reference).as_deref(), Some("replacement"));
+    ai_clear_connection_credential_from_file(&path, reference).unwrap();
+    ai_delete_local_credential_from_file(&path, reference, None).unwrap();
+    assert!(!read_local_credentials_file(&path)
+        .unwrap()
+        .contains_key(reference));
 }
 
 #[test]

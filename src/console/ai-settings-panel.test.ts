@@ -435,7 +435,7 @@ describe("ai-settings-panel", () => {
 		expect(searchProviderIds("kimi-k2.6")).toContain("moonshot-kimi");
 		expect(searchProviderIds("sonar-pro")).toContain("perplexity");
 		// 搜索同时覆盖推荐服务和展开目录中的服务。
-		expect(searchProviderIds("gemini-2.5-pro")).toEqual(["gemini"]);
+		expect(searchProviderIds("gemini-3.8-flash")).toEqual(["gemini"]);
 		expect(searchProviderIds("claude-haiku-4-5")).toEqual(["anthropic"]);
 		expect(searchProviderIds("ollama")).toEqual(["ollama"]);
 		expect(searchProviderIds("deepseek-v4-pro")).toEqual(["deepseek", "opencode-go"]);
@@ -789,8 +789,8 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("使用 Anthropic 默认 API 地址：https://api.anthropic.com/v1");
-		modelInput.value = "claude-sonnet-4-5";
-		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]')?.value).toBe("claude-sonnet-4-6");
+		expect(root.querySelector("[data-ai-settings-advanced-section]")?.textContent).toContain("停用 claude-sonnet-4-5");
 
 		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "openai-compatible",
@@ -810,7 +810,7 @@ describe("ai-settings-panel", () => {
 			providerId: "anthropic",
 			servicePresetId: "anthropic",
 			apiFormat: "anthropic-messages",
-			modelId: "claude-sonnet-4-5",
+			modelId: "claude-sonnet-4-6",
 			baseURL: "https://api.anthropic.com/v1",
 		});
 		expect(aiSettingsStore.getSnapshot().providerId).toBe("openai-compatible");
@@ -823,7 +823,7 @@ describe("ai-settings-panel", () => {
 		expect(configurationCards[1]?.textContent).toContain("密钥已保存");
 		expect(configurationCards[0]?.dataset.aiConfigurationActive).toBeUndefined();
 
-		expect(root.textContent).toContain("claude-sonnet-4-5");
+		expect(root.textContent).toContain("claude-sonnet-4-6");
 	});
 
 	it("shows saved connection models without a chat model switch", async () => {
@@ -1984,7 +1984,10 @@ describe("ai-settings-panel", () => {
 		}
 
 		expect(providerSelect.value).toBe("gemini");
-		expect(modelInput.value).toBe("gemini-2.5-flash");
+		expect(modelInput.value).toBe("gemini-3.5-flash-lite");
+		expect(getAiModelOptionValues(root)).toEqual(["gemini-3.5-flash-lite", "gemini-3.8-flash"]);
+		expect(aiSettingsStore.getSnapshot().modelId).toBe("gemini-2.5-flash");
+		expect(root.querySelector("[data-ai-settings-advanced-section]")?.textContent).toContain("按新模型计费");
 		expect(apiFormatSelect.value).toBe("gemini-generate-content");
 		expect(Array.from(apiFormatSelect.options).map((option) => option.value)).toEqual([
 			"gemini-generate-content",
@@ -2203,7 +2206,7 @@ describe("ai-settings-panel", () => {
 
 		expect(calls).toEqual([]);
 		expect(getAiModelOptionValues(root)).toEqual([
-			"claude-sonnet-4-5",
+			"claude-sonnet-4-6",
 			"claude-haiku-4-5",
 		]);
 		expect(root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.disabled).toBe(true);
@@ -2400,7 +2403,7 @@ describe("ai-settings-panel", () => {
 		expect(Array.from(nextApiFormatSelect.options).map((option) => option.value)).toEqual([
 			"anthropic-messages",
 		]);
-		expect(getAiModelOptionValues(root)).toEqual(["claude-sonnet-4-5", "claude-haiku-4-5"]);
+		expect(getAiModelOptionValues(root)).toEqual(["claude-sonnet-4-6", "claude-haiku-4-5"]);
 	});
 
 	it("updates OpenAI-compatible model recommendations when request format changes", async () => {
@@ -4985,6 +4988,11 @@ describe("ai-settings-panel", () => {
 			modelId: "manual-model",
 			modelIds: ["manual-model"],
 			baseURL: "https://api.example.com/v1",
+			discovery: {
+				lastSeenAt: "2026-10-23T00:00:00.000Z",
+				modelCount: 3,
+				catalogVersion: "catalog:3:example",
+			},
 		});
 
 		await mountApp(root, {
@@ -5025,7 +5033,11 @@ describe("ai-settings-panel", () => {
 		});
 		// 失败刷新不产生成功事实，也不删除手动模型。
 		const saved = withoutCredentialRefs(aiSettingsStore.getConfigurations()[0]);
-		expect(saved.discovery?.lastSeenAt).toBeUndefined();
+		expect(saved.discovery).toMatchObject({
+			lastSeenAt: "2026-10-23T00:00:00.000Z",
+			modelCount: 3,
+			catalogVersion: "catalog:3:example",
+		});
 		expect(saved.modelIds).toEqual(["manual-model"]);
 	});
 });

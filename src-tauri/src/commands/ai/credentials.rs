@@ -87,7 +87,9 @@ pub(crate) fn ai_get_local_credential_by_ref_from_file(
 ) -> Result<Option<String>, String> {
     let credential_ref = validate_ai_credential_ref(credential_ref)?.to_string();
     let mut credentials = read_local_credentials_file(path)?;
-    Ok(credentials.remove(&credential_ref))
+    Ok(credentials
+        .remove(&credential_ref)
+        .filter(|key| !key.is_empty()))
 }
 
 /// Read-only credential presence check for the authoring readiness probe
@@ -273,7 +275,7 @@ pub(crate) fn sanitize_ai_local_credentials(
         let provider_id = validate_ai_credential_ref(&provider_id)?.to_string();
         let credential = credential.trim().to_string();
 
-        if !credential.is_empty() {
+        if !credential.is_empty() || provider_id.starts_with("ai-connection:") {
             sanitized.insert(provider_id, credential);
         }
     }
@@ -302,16 +304,16 @@ pub(crate) fn read_local_credentials_file(path: &Path) -> Result<HashMap<String,
     let mut credentials = HashMap::new();
 
     for (provider_id, entry) in parsed.providers {
-        if entry.credential_type != "apiKey" {
-            continue;
-        }
-
         if validate_ai_credential_ref(&provider_id).is_err() {
             continue;
         }
 
         let value = entry.value.trim().to_string();
-        if !value.is_empty() {
+        // In the native map an empty connection entry represents an explicit
+        // clear. A missing entry still permits migration from provider keys.
+        if entry.credential_type == "cleared" && provider_id.starts_with("ai-connection:") {
+            credentials.insert(provider_id, String::new());
+        } else if entry.credential_type == "apiKey" && !value.is_empty() {
             credentials.insert(provider_id, value);
         }
     }
@@ -363,7 +365,12 @@ fn write_local_credentials_file_unlocked(
             (
                 provider_id,
                 AiLocalCredentialEntry {
-                    credential_type: "apiKey".to_string(),
+                    credential_type: if value.is_empty() {
+                        "cleared"
+                    } else {
+                        "apiKey"
+                    }
+                    .to_string(),
                     value,
                 },
             )
@@ -431,13 +438,47 @@ pub(crate) fn ai_delete_local_credential_from_file(
     })
 }
 
-/// ZP-2026-0085：只返回已配置的 credential ref 列表，不返回任何明文值，
-/// 供设置表面渲染"已配置 / 缺少"状态。
-pub(crate) fn ai_list_local_credential_refs_from_file(path: &Path) -> Result<Vec<String>, String> {
-    let mut refs = read_local_credentials_file(path)?
-        .into_keys()
-        .collect::<Vec<_>>();
-    refs.sort();
+pub(crate) fn ai_clear_connection_credential_from_file(
+    path: &Path,
+    reference: &str,
+) -> Result<(), String> {
+    validate_ai_credential_ref(reference)?;
+    if !reference.starts_with("ai-connection:") {
+        return Err("Expected a connection credential ref".into());
+    }
+    mutate_local_credentials_file(path, |credentials| {
+        credentials.insert(reference.to_owned(), String::new());
+        Ok(())
+    })
+}
+
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(untagged)]
+pub(crate) enum AiCredentialRefStatus {
+    Configured(String),
+    Cleared { cleared: String },
+}
+
+/// Existing IPC callers receive only configured refs. Settings may request
+/// the explicitly cleared refs in the same atomic snapshot, without values.
+pub(crate) fn ai_list_local_credential_refs_from_file(
+    path: &Path,
+    include_cleared: bool,
+) -> Result<Vec<AiCredentialRefStatus>, String> {
+    let mut entries: Vec<_> = read_local_credentials_file(path)?.into_iter().collect();
+    entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    let refs = entries
+        .into_iter()
+        .filter_map(|(reference, key)| {
+            if !key.is_empty() {
+                Some(AiCredentialRefStatus::Configured(reference))
+            } else if include_cleared {
+                Some(AiCredentialRefStatus::Cleared { cleared: reference })
+            } else {
+                None
+            }
+        })
+        .collect();
     Ok(refs)
 }
 
@@ -474,7 +515,7 @@ pub(crate) fn ai_get_local_credential_for_ref_from_file(
         let credential_ref = validate_ai_credential_ref(&credential_ref)?.to_string();
 
         if let Some(credential) = credentials.remove(&credential_ref) {
-            return Ok(Some(credential));
+            return Ok((!credential.is_empty()).then_some(credential));
         }
         // A backup can contain an arbitrary endpoint. Its new connection must
         // only use an explicitly restored or entered key, never a local fallback.

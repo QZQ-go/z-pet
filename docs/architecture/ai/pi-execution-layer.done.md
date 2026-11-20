@@ -15,7 +15,7 @@ Pi 1.5.2 的 stream function 接收 `TranscriptContext`：system prompt 与工�
 | 能力 | 执行归属 |
 | --- | --- |
 | 兼容 Chat Completions 纯文本聊天 | Pi worker（含桌宠助理 auto 路线） |
-| OpenAI / xAI / 自定义兼容连接的 Responses 路线 | Pi `openAIResponsesApi`；OpenAI 官方默认即为 Responses，OpenRouter 官方默认仍为 Chat |
+| OpenAI / OpenRouter / xAI / 自定义兼容连接的 Responses 路线 | Pi `openAIResponsesApi`；OpenAI 官方默认即为 Responses，OpenRouter 官方默认仍为 Chat |
 | Anthropic / Gemini 预设的纯文本聊天（2026-10-21） | `anthropic-messages` / `gemini-generate-content` 走 Pi 公开 Messages / GenerateContent SDK；官方 profile 支持隐式默认根，anthropic `/v1` 端点形态精确转换；openai-compatible 单模型 A/G 覆盖（2026-10-22 起同样经 Pi 执行，仍要求显式根地址） |
 | 上述路由的非流式标题 | 收集同一 Pi 流；文件、搜索、应用和桌宠动作工具全部关闭 |
 | 图片聊天（全部受支持格式，2026-10-22） | 同一 worker 契约以 user 消息 `parts` 携带有界图片（≤4 张、base64 ≤8 MiB/张，文本帧仍 512 KiB）；Pi 适配器转为 openai `input_image` / anthropic base64 source / gemini inlineData；模型 input 显式带 `image`，禁止 SDK 静默降级为占位文本 |

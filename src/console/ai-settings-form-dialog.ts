@@ -843,6 +843,9 @@ export function renderAiSettingsFormDialog({
 			`
 			: "";
 	const apiFormatOptions = getAiApiFormatOptions(aiSettings.providerId, servicePreset);
+	const connectionApiFormat = aiSettings.apiFormat && apiFormatOptions.includes(aiSettings.apiFormat)
+		? aiSettings.apiFormat
+		: servicePreset.defaultApiFormat;
 	const apiFormatSelectDisabled = apiFormatOptions.length <= 1;
 	const dialogTitle =
 		aiSettingsFormMode === "edit"
@@ -1014,7 +1017,7 @@ export function renderAiSettingsFormDialog({
 									id: "console-ai-request-format",
 									field: "apiFormat",
 									options: apiFormatOptions.map((format) => ({ value: format, label: formatAiApiFormatLabel(format) })),
-									currentValue: route.apiFormat,
+									currentValue: connectionApiFormat,
 									ariaLabel: "兼容模式",
 									ariaDescribedby: "console-ai-request-format-help",
 									disabled: apiFormatSelectDisabled,

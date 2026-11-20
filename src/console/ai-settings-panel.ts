@@ -1109,6 +1109,7 @@ export function mountAiSettingsPanelInteractions({
 
 	const {
 		ensureModelMetadata,
+		mergeDiscoveredModels,
 		disableModelMetadata,
 		updateModelApiFormat,
 		addDraftModels,
@@ -1155,11 +1156,20 @@ export function mountAiSettingsPanelInteractions({
 		getDraftApiKey: readDraftApiKey,
 		getModelInput: () => modelInput,
 		getModelItems: () => modelItems,
-		ensureModelMetadata,
+		mergeDiscoveredModels,
 		// ZP-2026-0088：连接级发现记录由面板持有并随草稿透传；undefined 清除。
 		setDiscoveryRecord: (record) => {
 			if (record) {
-				aiSettingsFormDraft = { ...aiSettingsFormDraft, discovery: record };
+				const previous = aiSettingsFormDraft.discovery;
+				// A failed refresh updates the attempt, but the last successful catalog
+				// remains meaningful until the user changes the connection.
+				const discovery = record.lastSeenAt || !previous ? record : {
+					lastSeenAt: previous.lastSeenAt,
+					modelCount: previous.modelCount,
+					catalogVersion: previous.catalogVersion,
+					...record,
+				};
+				aiSettingsFormDraft = { ...aiSettingsFormDraft, discovery };
 			} else {
 				const { discovery: _cleared, ...restDraft } = aiSettingsFormDraft;
 				aiSettingsFormDraft = restDraft;
@@ -1767,6 +1777,7 @@ export function mountAiSettingsPanelInteractions({
 			// ZP-2026-0087：切换服务预设即切换服务——旧连接的 credentialRef 与
 			// 已输入的 Key 不复用到新服务；编辑态分离为新建连接，原连接保持不变。
 			if (nextPreset.id !== previousPreset?.id) {
+				aiSettingsFormDraft = { ...aiSettingsFormDraft, modelDiscovery: nextPreset.modelDiscovery, clearStoredCredential: false };
 				modelInput.dataset.aiCredentialRef = "";
 				if (apiKeyInput) {
 					apiKeyInput.value = "";

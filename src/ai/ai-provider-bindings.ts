@@ -178,7 +178,7 @@ function isSupportedApiFormat(
   // offers the single-model A/G protocol overrides per model, the connection
   // carries an explicit user root, and the host route gate allows the same set.
   if (providerId === "openai-compatible") return true
-  if (["openai", "xai", "custom-openai-compatible"].includes(binding.servicePresetId)
+  if (["openai", "openrouter", "xai", "custom-openai-compatible"].includes(binding.servicePresetId)
     && ["openai-responses", "openai-chat-completions"].includes(apiFormat)
     && ["openai-responses", "openai-completions"].includes(binding.api)) return true
   return (apiFormat === "openai-responses" && binding.api === "openai-responses")

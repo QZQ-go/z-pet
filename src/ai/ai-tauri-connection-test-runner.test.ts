@@ -75,6 +75,28 @@ describe("Tauri AI connection test runner", () => {
     })
   })
 
+  test.each([true, false])("records an upstream model probe against the local model ID (ok=%s)", async (ok) => {
+    const runner = createTauriAiConnectionTestRunner({
+      async invoke(_command, args) {
+        expect(args?.modelId).toBe("provider/model-v2")
+        return {
+          ok,
+          providerId: "openai-compatible",
+          modelId: args?.modelId,
+          apiFormat: "openai-chat-completions",
+          endpointKind: "chat-completions",
+          credentialSource: "not-required",
+          ...(!ok ? { errorKind: "model-unavailable" } : {}),
+        }
+      },
+    })
+    await expect(runner({
+      providerId: "openai-compatible",
+      modelId: "local-model",
+      model: { upstreamModelId: "provider/model-v2" },
+    })).resolves.toMatchObject({ ok, modelId: "local-model" })
+  })
+
   test("passes explicit chat-completions format without passing API keys", async () => {
     const calls: unknown[] = []
     const runner = createTauriAiConnectionTestRunner({

@@ -5,11 +5,11 @@ import {
 import {
 	createAiConnectionDiscoveryRecordFromResult,
 	formatSafeAiModelDiscoveryEndpointPath,
+	type AiDiscoveredModel,
 	type AiModelDiscoveryResult,
 } from "../ai/ai-model-discovery";
 import type {
 	AiConnectionDiscoveryRecord,
-	AiConnectionModel,
 	AiSettingsSnapshot,
 } from "../ai/ai-settings-store";
 import {
@@ -31,7 +31,7 @@ export function createAiSettingsModelDiscoveryController({
 	getDraftApiKey,
 	getModelInput,
 	getModelItems,
-	ensureModelMetadata,
+	mergeDiscoveredModels,
 	setDiscoveryRecord,
 	updateFormDraft,
 	setAiModelDiscoveryResult,
@@ -51,10 +51,7 @@ export function createAiSettingsModelDiscoveryController({
 	getDraftApiKey: () => string | undefined;
 	getModelInput: () => HTMLInputElement | null;
 	getModelItems: () => string[];
-	ensureModelMetadata: (
-		modelId: string,
-		metadata?: Partial<AiConnectionModel>,
-	) => void;
+	mergeDiscoveredModels: (models: readonly AiDiscoveredModel[], lastSeenAt?: string) => void;
 	/** ZP-2026-0088：把连接级发现状态写进表单草稿，随保存持久化；undefined 表示清除。 */
 	setDiscoveryRecord: (record: AiConnectionDiscoveryRecord | undefined) => void;
 	updateFormDraft: () => void;
@@ -150,35 +147,13 @@ export function createAiSettingsModelDiscoveryController({
 					return;
 				}
 
-				const previousModelCount = getModelItems().length;
-				let updatedModelMetadata = false;
-				result.models.forEach((model) => {
-					if (!model.id) {
-						return;
-					}
-
-					// ZP-2026-0088：远端结果一律先成为候选——不加入启用列表，
-					// enabled 保持既有状态（新模型为未启用），由用户勾选或批量启用。
-					updatedModelMetadata = true;
-					ensureModelMetadata(model.id, {
-						displayName: model.displayName,
-						enabled: getModelItems().includes(model.id),
-						source: "remote",
-						contextWindowTokens: model.contextWindowTokens,
-						maxOutputTokens: model.maxOutputTokens,
-						supportsToolCalls: model.supportsToolCalls,
-						supportsVision: model.supportsVision,
-						lastSeenAt: result.lastSeenAt,
-					});
-				});
+				mergeDiscoveredModels(result.models, result.lastSeenAt);
 
 				if (!modelInput.value.trim()) {
 					modelInput.value = getModelItems()[0] ?? "";
 				}
 
-				if (updatedModelMetadata || getModelItems().length !== previousModelCount) {
-					updateFormDraft();
-				}
+				updateFormDraft();
 			})
 			.catch(() => {
 				if (revision !== requestRevision || requestScope !== getRequestScope() || requestIdentity !== getRequestIdentity() || !isCurrentForm()) return;

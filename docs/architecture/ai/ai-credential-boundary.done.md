@@ -77,7 +77,7 @@ Tauri 侧本机凭据能力只通过 intent 命令暴露，全部经参数校验
 | 命令 | 语义 | 允许窗口 |
 | --- | --- | --- |
 | `ai_save_local_credential` | 单项保存（空白值等价删除该 ref） | pet-console、main（E2E 验收视图）、pet-lab（hatch provider 账号凭据维护；不可解析明文） |
-| `ai_delete_local_credential` | 删除连接级 ref，可同时清理旧 provider id fallback key | 同上 |
+| `ai_delete_local_credential` | 编辑时可仅清除当前连接并阻止旧 Key 回退，删除服务时可同时清理旧 provider id fallback key | 同上 |
 | `ai_list_local_credential_refs` | 列出已配置 ref，永不返回明文值 | 同上 |
 | `ai_has_chat_credential` | 存在性 boolean 预检 | 所有窗口 |
 | `ai_get_credential_storage_health` | 只读存储策略 / Unix 权限位检查 / 风险提示 key，无 secret；Windows 不检测 ACL | 所有窗口 |
@@ -109,7 +109,7 @@ settings store 与 credential store 的解析统一由 `src/ai/ai-persistence-bo
 
 Tauri 侧本机文件凭据能力封装在上一节的 intent 命令后面。前端模块只应调用“保存 / 删除 / 列出 ref / 检查连接状态 / 发起聊天”这类意图接口，不应长期持有明文 key；legacy keychain command 已随 ZP-2026-0085 移除（见“存储策略与系统钥匙串评估”）。
 
-当前聊天与连接测试由 Tauri 宿主解析连接级 credential ref，从 `~/.zpet/credentials.json` 读取 key，再经私有 stdin 请求交给 Pi worker。连接级 key 缺失时兼容旧 provider id key；应用备份导入的独立 ref 缺失时禁止借用本机 fallback。Pi worker 只接收当前连接的临时 API-key store / auth adapter，不持久化凭据；宿主清空继承环境，仅保留启动所需变量，不向 worker 传入 provider 环境变量或其他工具的 auth store。旧 Rust/genai provider wire 与 WebView SDK 执行路径已经退役，协议级认证由当前 Pi 执行层承接，详见 [Pi 执行层](./pi-execution-layer.done.md)。
+当前聊天与连接测试由 Tauri 宿主解析连接级 credential ref，从 `~/.zpet/credentials.json` 读取 key，再经私有 stdin 请求交给 Pi worker。未设置过独立 key 的历史连接兼容旧 provider id key。点击“保存时清除 Key”后，原生凭据文件为该连接保存无密钥的 `type: "cleared"` 条目。此连接重启后仍显示缺少密钥，聊天、连接测试、模型发现与备份导出均跳过旧 provider key，其他连接仍可使用原共享密钥。重新输入 Key 会替换清除标记。备份导入的独立 ref 只使用显式恢复或录入的密钥。Pi worker 只接收当前连接的临时 API-key store / auth adapter，不持久化凭据；宿主清空继承环境，仅保留启动所需变量，不向 worker 传入 provider 环境变量或其他工具的 auth store。旧 Rust/genai provider wire 与 WebView SDK 执行路径已经退役，协议级认证由当前 Pi 执行层承接，详见 [Pi 执行层](./pi-execution-layer.done.md)。
 
 该调用链不把 key 回传 Chat UI、Control Surface 或 Pet Runtime，也不得写入日志、套组导出或普通 preferences。连接诊断和聊天失败诊断只返回脱敏 origin、`apiFormat`、endpoint kind、credential source、HTTP status、错误类别和失败阶段；provider 原始 body、Authorization header、API key 和完整请求 payload 不能进入 UI、聊天历史或诊断导出。后续 secure backend 的实施仍需遵守相同外部契约与独立安全验收。
 
@@ -151,7 +151,7 @@ provider catalog 与 TypeScript `resolveAiCredential` helper 仍保留环境变�
 
 这不是当前桌面聊天的隐式凭据来源。原生宿主的 `ai_get_local_credential_for_ref` 只查本机凭据文件，Pi worker 的启动环境也不继承上述变量；不能把 helper 或测试中注入 `env` 的结果写成桌面请求可从系统环境自动取 key。任何显式注入的环境凭据仍属于 credential source，不得写入套组、导出包、日志或普通 preferences。
 
-当前桌面请求的查找顺序为：`ai-connection:<connectionId>` 显式保存的凭据 → 旧 provider id key / 已知 legacy provider id key → missing credential；无 Key / optional 服务遵守各自凭据策略。备份导入的独立 ref 不使用旧 provider fallback。OpenCode 的本机 auth store 不属于 z-pet credential boundary；如果未来需要参考 OpenCode 配置，也只能作为用户显式触发的一次性导入。
+当前桌面请求的查找顺序为：`ai-connection:<connectionId>` 显式保存的凭据 → 旧 provider id key / 已知 legacy provider id key → missing credential；无 Key / optional 服务遵守各自凭据策略。已显式清除和备份导入的连接跳过旧 provider fallback。OpenCode 的本机 auth store 不属于 z-pet credential boundary；如果未来需要参考 OpenCode 配置，也只能作为用户显式触发的一次性导入。
 
 真实 API key 不得明文出现在源码、测试、桌宠套组、导出包、日志或文档中。示例、fixture 和截图也只能展示变量名或脱敏状态，不能包含看起来像真实密钥的占位字符串。用户显式选择的加密应用备份例外见下节。
 

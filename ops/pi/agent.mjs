@@ -10,12 +10,9 @@ import { diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, diagnost
 import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-catalog-runtime.mjs";
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
 import { piBaseUrlForRoute, providerIdForPreset, resolveModelRoute } from "./model-resolver.mjs";
+import { PROTOCOL_VERSION } from "./protocol-versions.mjs";
 
-// v7: adds the optional request flags imageTools / imageAnalysis and the
-// tool-result frame's dedicated image channel (ZP-2026-0159 A/C). Both ends
-// pin the version; a mismatch fails the request instead of downgrading
-// silently.
-export const PROTOCOL_VERSION = 7;
+export { PROTOCOL_VERSION };
 export const MAX_REQUEST_BYTES = 512 * 1024;
 // Image parts are bounded separately from the text frame so the 512 KiB text
 // budget keeps its exact meaning for text-only requests. The per-image cap
