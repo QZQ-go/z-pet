@@ -80,6 +80,25 @@ describe("continuous AI model editor", () => {
 		} finally { cleanup(); }
 	});
 
+	it("closes a new service form without confirmation when only preset defaults are present", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const store = createMemoryAiSettingsStore();
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore: store });
+		try {
+			openAiPanel(root, "models");
+			openAiSettingsFormForPreset(root, "custom-openai-compatible");
+			expect(root.querySelector<HTMLInputElement>('[data-ai-setting="serviceName"]')?.value).toBe("自定义 OpenAI 兼容服务");
+
+			root.querySelector<HTMLButtonElement>("[data-ai-settings-form-cancel]")!.click();
+
+			expect(root.querySelector("[data-ai-settings-choice-dialog]")).toBeNull();
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+			expect(root.querySelector("[data-ai-retained-draft]")).toBeNull();
+			expect(store.getConfigurations()).toHaveLength(0);
+		} finally { cleanup(); }
+	});
+
 	it("keeps a secret draft only in this console and supports resume and discard", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);

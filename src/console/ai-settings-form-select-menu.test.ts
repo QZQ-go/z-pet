@@ -249,8 +249,8 @@ describe("AI connection form select menus", () => {
 		expect(root.querySelector("[data-ai-settings-dialog]")).not.toBeNull();
 
 		pressKey(trigger, "Escape");
-		requireElement<HTMLButtonElement>(root, '[data-ai-settings-choice="discard"]').click();
 		await Promise.resolve();
+		expect(root.querySelector("[data-ai-settings-choice-dialog]")).toBeNull();
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 	});
 

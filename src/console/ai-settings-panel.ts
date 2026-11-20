@@ -498,6 +498,8 @@ export function mountAiSettingsPanelInteractions({
 		setAiConnectionDiagnostic(null);
 		setAiSettingsFormHasDraftApiKey(false);
 		setAiModelDiscoveryResult(null);
+		// Preset defaults are the starting state of a new form, not user edits.
+		aiFormDraftBaselines.delete(root);
 		syncMarkup();
 		focusFormEntry();
 	};
@@ -1633,6 +1635,8 @@ export function mountAiSettingsPanelInteractions({
 			setAiConnectionDiagnostic(null);
 			setAiSettingsFormHasDraftApiKey(false);
 			setAiModelDiscoveryResult(null);
+			// The selected preset's defaults are the new form baseline.
+			aiFormDraftBaselines.delete(root);
 			syncMarkup();
 			focusFormEntry();
 		});
