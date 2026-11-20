@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0172](./verifying/ZP-2026-0172-pet-speech-bubble.md) | 快捷回复随角色头部显示对话气泡 | 2026-11-20 |
 | [ZP-2026-0161](./verifying/ZP-2026-0161-gitea-first-release-distribution.md) | Gitea 首发与后续 GitHub 发行源接入 | 2026-11-03 |
 
 ## doing
