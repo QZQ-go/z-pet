@@ -305,15 +305,42 @@ describe("mountQuickInputView", () => {
 		expect(second.hidden).toHaveLength(1);
 	});
 
-	it("wires close, submit and the composer onto shared UI primitives (ZP-2026-0097.5)", async () => {
+	it("sends the draft to a new chat once and continues there on Enter", async () => {
 		const harness = await mountView();
-		expect(harness.root.querySelector("[data-quick-input-surface]")?.querySelector(".quick-input-surface__header")?.getAttribute("data-tauri-drag-region")).toBe("deep");
-		expect(harness.root.querySelector("[data-quick-input-close]")?.getAttribute("data-tauri-drag-region")).toBe("false");
-		expect(harness.controller.getInput()?.getAttribute("aria-labelledby")).toBe("quick-input-label");
-		expect(harness.root.querySelector("#quick-input-label")?.tagName).toBe("SPAN");
+		const input = harness.controller.getInput()!;
+		input.value = "原来的话题";
+		pressKey(input, "Enter");
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+		const originalId = harness.submitted[0].sessionId;
+
+		const newChat = harness.root.querySelector<HTMLButtonElement>("[data-quick-input-new]")!;
+		input.value = "换个话题";
+		newChat.click();
+		newChat.click();
+		pressKey(input, "Enter");
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(2));
+		const newId = harness.submitted[1].sessionId;
+		expect(newId).not.toBe(originalId);
+		expect(input.value).toBe("");
+
+		input.value = "接着说";
+		pressKey(input, "Enter");
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(3));
+		expect(harness.submitted[2].sessionId).toBe(newId);
+		expect((await harness.store.getSession({ sessionId: newId }))?.messages.filter(
+			(message) => message.role === "user",
+		).map((message) => message.content)).toEqual(["换个话题", "接着说"]);
+	});
+
+	it("keeps the composer labelled and its actions outside the draggable portrait", async () => {
+		const harness = await mountView();
+		expect(harness.root.querySelector("[data-quick-input-avatar]")?.closest("[data-tauri-drag-region]")).toBeTruthy();
+		expect(harness.root.querySelector("[data-quick-input-close]")?.closest('[data-tauri-drag-region="deep"]')).toBeNull();
+		expect(harness.controller.getInput()?.getAttribute("aria-label")).toBe("给当前桌宠发消息");
 		expect(harness.root.querySelector("[data-quick-input-close]")?.classList.contains("pet-ui-icon-button")).toBe(true);
 		expect(harness.root.querySelector("[data-quick-input-submit]")?.classList.contains("pet-ui-button--primary")).toBe(true);
-		expect(harness.controller.getInput()?.classList.contains("pet-ui-textarea--quiet")).toBe(true);
+		expect(harness.root.querySelector("[data-quick-input-new]")?.classList.contains("pet-ui-button--ghost")).toBe(true);
+		expect(harness.controller.getInput()?.classList.contains("pet-ui-borderless-textarea")).toBe(true);
 	});
 
 	it("does not submit an empty draft or a Shift+Enter newline", async () => {
@@ -432,7 +459,7 @@ describe("mountQuickInputView", () => {
 		await vi.waitFor(() => expect(harness.submitted).toHaveLength(1));
 	});
 
-	it("renders the current companion name and updates it from the canonical preference subscription", async () => {
+	it("updates the portrait and accessible recipient when the active suite changes", async () => {
 		const preferences = createDefaultPetPreferences();
 		preferences.suiteLibrary.suites[0]!.aiPersona = {
 			...preferences.suiteLibrary.suites[0]!.aiPersona!,
@@ -450,14 +477,19 @@ describe("mountQuickInputView", () => {
 			hideWindow: vi.fn(),
 		});
 
-		expect(root.querySelector(".quick-input-surface__label")?.textContent).toBe("初始桌宠");
+		const avatar = root.querySelector<HTMLImageElement>("[data-quick-input-avatar]")!;
+		expect(avatar.getAttribute("src")).toBeTruthy();
+		expect(view.getInput()?.getAttribute("aria-label")).toBe("给初始桌宠发消息");
 		const next = createDefaultPetPreferences();
 		next.suiteLibrary.suites[0]!.aiPersona = {
 			...next.suiteLibrary.suites[0]!.aiPersona!,
 			identity: { ...next.suiteLibrary.suites[0]!.aiPersona!.identity, name: "切换后的桌宠" },
 		};
+		delete next.suiteLibrary.suites[0]!.avatar;
 		harness.publish(next);
-		expect(root.querySelector(".quick-input-surface__label")?.textContent).toBe("切换后的桌宠");
+		expect(avatar.hasAttribute("src")).toBe(false);
+		expect(avatar.hidden).toBe(true);
+		expect(view.getInput()?.getAttribute("aria-label")).toBe("给切换后的桌宠发消息");
 		// ZP-2026-0097.4：身份订阅 + 主题 helper 订阅；dispose 后全部拆除。
 		expect(harness.listenerCount()).toBe(2);
 		view.dispose();

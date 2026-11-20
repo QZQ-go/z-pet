@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_ASSET_REGISTRY } from '../asset-store/pet-asset-registry';
+import { createDefaultPetPreferences } from './pet-preferences-defaults';
+import { resolveActiveSuiteCompanionIdentity } from './pet-suite-companion-identity';
 import { createDefaultTemplateSeededSuite } from './pet-system-suite-template';
 import { resolveSuiteAvatarIdleSource, resolveSuiteAvatarSrc } from './resolve-suite-avatar-src';
 
@@ -24,6 +26,24 @@ describe('resolveSuiteAvatarSrc', () => {
     expect(resolveSuiteAvatarSrc({
       avatar: { schemaVersion: 1, assetRef: { type: 'user', assetId: 'user:avatar/missing' } },
     })).toBe('');
+  });
+
+  it('includes the active imported avatar in the companion identity without an AI persona', () => {
+    const preferences = createDefaultPetPreferences();
+    const imported = {
+      ...preferences.suiteLibrary.suites[0],
+      id: 'imported-suite',
+      name: 'Imported pet',
+      provenance: { type: 'imported' } as const,
+      aiPersona: undefined,
+      avatar: { schemaVersion: 1, assetRef: { type: 'user', assetId: 'avatar' } } as const,
+    };
+    preferences.suiteLibrary.suites.push(imported);
+    preferences.suiteLibrary.activeSuiteId = imported.id;
+    const registry = { avatar: { ...imported.avatar.assetRef, src: 'asset://avatar', hitTestSrc: 'asset://avatar' } };
+    const identity = resolveActiveSuiteCompanionIdentity(preferences, registry);
+    expect(identity.avatarSrc).toBe('asset://avatar');
+    expect(identity.aiPersona).toBeUndefined();
   });
 });
 
