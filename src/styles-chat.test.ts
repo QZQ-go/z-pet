@@ -742,9 +742,9 @@ describe('chat styles contract', () => {
 
     expect(petReplyBubbleStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
     expectRuleContainsFrom(petReplyBubbleStyles, '.pet-reply-bubble-host', [
-      /--pet-reply-fill: var\(--pet-ui-surface-raised\);/,
+      /--pet-reply-fill:[^;]*var\(--pet-ui-surface-raised\)/,
       /color: var\(--pet-ui-content-primary\);/,
-      /box-shadow: var\(--pet-ui-shadow-floating\);/,
+      /filter:[^;]*var\(--pet-ui-scrim\)/,
     ]);
   });
 

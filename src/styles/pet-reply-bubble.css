@@ -1,58 +1,58 @@
 .pet-reply-bubble-host {
-  --pet-reply-fill: var(--pet-ui-surface-raised);
-  --pet-reply-stroke: var(--pet-ui-border-strong);
+  --pet-reply-fill: color-mix(in srgb, var(--pet-ui-surface-raised) 91%, var(--pet-ui-accent));
+  --pet-reply-glint: color-mix(in srgb, var(--pet-ui-surface-raised) 96%, var(--pet-ui-on-action));
+  --pet-reply-ink: color-mix(in srgb, var(--pet-ui-accent) 62%, var(--pet-reply-fill));
   position: fixed;
   top: 16px;
   left: 16px;
   z-index: 40;
   width: max-content;
-  max-width: min(340px, var(--pet-reply-max-width, 340px));
+  max-width: min(348px, var(--pet-reply-max-width, 348px));
   box-sizing: border-box;
-  border: 1px solid var(--pet-reply-stroke);
   border-radius: 18px;
   background: var(--pet-reply-fill);
-  box-shadow: var(--pet-ui-shadow-floating);
+  /* Cast one shadow around the body and the curved tail, including their join. */
+  filter: drop-shadow(0 0 1px var(--pet-ui-border-strong))
+    drop-shadow(0 3px 5px var(--pet-ui-scrim));
   color: var(--pet-ui-content-primary);
   font: 400 17px/1.5 var(--pet-ui-font-system);
 }
 
-/* The tip stays at the speaking height when the panel shifts at a screen edge. */
-.pet-reply-bubble-host::before,
-.pet-reply-bubble-host::after {
+/* The inset highlight fades before either edge so the tail shares its base color. */
+.pet-reply-bubble-host::before {
   content: "";
   position: absolute;
-  right: 100%;
-  top: clamp(14px, var(--pet-reply-tail-y, 50%), calc(100% - 14px));
-  width: 15px;
-  height: 16px;
-  transform: translateY(-50%);
-  clip-path: polygon(100% 0, 100% 100%, 0 87%);
-  background: var(--pet-reply-stroke);
+  inset: 1px;
+  border-radius: inherit;
+  background: radial-gradient(ellipse at 50% 0%, var(--pet-reply-glint), transparent 76%);
   pointer-events: none;
 }
 
 .pet-reply-bubble-host::after {
-  margin-right: -1.5px;
-  width: 14px;
-  height: 13px;
+  content: "";
+  position: absolute;
+  right: calc(100% - 1px);
+  top: clamp(16px, var(--pet-reply-tail-y, 50%), calc(100% - 16px));
+  width: 15px;
+  height: 18px;
   background: var(--pet-reply-fill);
+  clip-path: path("M15 0 C14 6 9 10 1 13 Q-1 14 2 15 C7 16 12 15 15 14 Z");
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
-.pet-reply-bubble-host[data-pet-reply-bubble-side="left"]::before,
 .pet-reply-bubble-host[data-pet-reply-bubble-side="left"]::after {
-  left: 100%;
+  left: calc(100% - 1px);
   right: auto;
   transform: translateY(-50%) scaleX(-1);
 }
 
-.pet-reply-bubble-host[data-pet-reply-bubble-side="left"]::after {
-  margin-left: -1.5px;
-}
-
 .pet-reply-bubble__open {
+  position: relative;
   display: block;
+  box-sizing: border-box;
   width: 100%;
-  padding: 12px 29px 12px 16px;
+  padding: 11px 28px 12px 16px;
   border: 0;
   border-radius: inherit;
   background: transparent;
@@ -60,6 +60,19 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+
+.pet-reply-bubble-host[data-pet-reply-bubble-outcome="completed"] .pet-reply-bubble__open {
+  padding-left: 33px;
+}
+
+.pet-reply-bubble-host[data-pet-reply-bubble-outcome="completed"] .pet-reply-bubble__open::before {
+  content: "“" / "";
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  color: var(--pet-reply-ink);
+  font: 700 26px/1 Georgia, serif;
 }
 
 .pet-reply-bubble__text {
@@ -73,7 +86,7 @@
 
 .pet-reply-bubble__status {
   display: block;
-  margin-bottom: 3px;
+  margin-bottom: 4px;
   color: var(--pet-ui-content-secondary);
   font-size: 13px;
   font-weight: 600;
@@ -85,8 +98,8 @@
 
 .pet-reply-bubble__close {
   position: absolute;
-  top: 5px;
-  right: 4px;
+  top: 4px;
+  right: 3px;
   width: 24px;
   height: 24px;
   padding: 0;
@@ -106,12 +119,13 @@
 }
 
 .pet-reply-bubble__close:hover {
-  background: var(--pet-ui-surface-hover);
+  background: var(--pet-ui-action-quiet-hover);
+  color: var(--pet-ui-content-primary);
 }
 
 .pet-reply-bubble__open:focus-visible,
 .pet-reply-bubble__close:focus-visible {
-  outline: 2px solid var(--pet-ui-accent);
+  outline: var(--pet-ui-focus-outline);
   outline-offset: -3px;
 }
 
