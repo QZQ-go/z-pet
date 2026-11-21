@@ -5,9 +5,13 @@ import {
 } from "../asset-store/pet-geometry";
 import type { PetIdleAnimationPolicy } from "../runtime/pet-performance-profile";
 
+export const SUITE_PREVIEW_MAX_VISIBLE_PIXEL_RATIO = 0.06;
+export const SUITE_PREVIEW_DENSE_MASCOT_MIN_ASPECT_RATIO = 0.85;
+export const SUITE_PREVIEW_MAX_COMPOSITION_OFFSET_RATIO = 0.08;
+
 export function resolveSuitePreviewImageRect(
 	stageSize: PetImageSize,
-	{ imageSize, bounds }: PetVisualGeometry,
+	{ imageSize, bounds, visiblePixelRatio }: PetVisualGeometry,
 	idle: PetIdleAnimationPolicy,
 ): ReturnType<typeof resolveContainedImageRect> | null {
 	const visualWidth = (bounds.right - bounds.left) * imageSize.width;
@@ -30,12 +34,38 @@ export function resolveSuitePreviewImageRect(
 		return null;
 	}
 
-	const imageScale = visibleRect.width / visualWidth;
+	const containScale = visibleRect.width / visualWidth;
+	const compactMascotAspectRatio = visualWidth / visualHeight;
+	const projectedVisiblePixelRatio = compactMascotAspectRatio >= SUITE_PREVIEW_DENSE_MASCOT_MIN_ASPECT_RATIO
+		&& visiblePixelRatio !== undefined
+		&& Number.isFinite(visiblePixelRatio)
+		&& visiblePixelRatio >= 0
+		&& stageSize.width > 0
+		&& stageSize.height > 0
+		? visiblePixelRatio
+			* visibleRect.width
+			* visibleRect.height
+			/ (stageSize.width * stageSize.height)
+		: 0;
+	const areaScale = projectedVisiblePixelRatio > SUITE_PREVIEW_MAX_VISIBLE_PIXEL_RATIO
+		? Math.sqrt(SUITE_PREVIEW_MAX_VISIBLE_PIXEL_RATIO / projectedVisiblePixelRatio)
+		: 1;
+	const imageScale = containScale * areaScale;
 	const width = imageSize.width * imageScale;
 	const height = imageSize.height * imageScale;
+	const canvasCompositionOffsetY = areaScale < 1
+		? ((bounds.top + bounds.bottom) / 2 - 0.5) * height
+		: 0;
+	const maxCompositionOffsetY = stageSize.height * SUITE_PREVIEW_MAX_COMPOSITION_OFFSET_RATIO;
+	const compositionOffsetY = Math.max(
+		-maxCompositionOffsetY,
+		Math.min(maxCompositionOffsetY, canvasCompositionOffsetY),
+	);
+	const visibleCenterX = insetX + visibleRect.left + visibleRect.width / 2;
+	const visibleCenterY = insetY + visibleRect.top + visibleRect.height / 2 + compositionOffsetY;
 	return {
-		left: insetX + visibleRect.left - bounds.left * width,
-		top: insetY + visibleRect.top - bounds.top * height,
+		left: visibleCenterX - bounds.left * width - visualWidth * imageScale / 2,
+		top: visibleCenterY - bounds.top * height - visualHeight * imageScale / 2,
 		width,
 		height,
 	};

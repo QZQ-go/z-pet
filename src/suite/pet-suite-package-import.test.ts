@@ -14,7 +14,11 @@ import { createHash } from "node:crypto";
 import { inflateSync } from "node:zlib";
 import { loadAppDataAssetStoreIndex, type AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import { createAppDataAssetGeometryResolver, precomputeAppDataAssetTransparentBounds } from "../asset-store/pet-app-data-asset-geometry";
-import { resolvePetVisualBoundsFromImageData } from "../asset-store/pet-geometry";
+import { PET_ASSET_GEOMETRY_ALGORITHM_VERSION } from "../asset-store/pet-asset-geometry";
+import {
+	resolvePetVisiblePixelRatioFromImageData,
+	resolvePetVisualBoundsFromImageData,
+} from "../asset-store/pet-geometry";
 import { buildInstalledUserAssetRegistry } from "../asset-store/pet-installed-asset-store";
 import { sanitizePetPreferences, loadPetPreferences, savePetPreferences, exportActivePetSuitePackage } from "../state/pet-preferences";
 import { createPetRuntimeProjectionFromPreferences } from "../pet-app/runtime-projection";
@@ -893,7 +897,8 @@ describe("pet-suite-package-import", () => {
 				rgba.set(scanlines.subarray(row * 17 + 1, (row + 1) * 17), row * 16);
 			}
 			const bounds = resolvePetVisualBoundsFromImageData(rgba, imageSize.width, imageSize.height, alphaThreshold);
-			return bounds ? { imageSize, bounds } : null;
+			const visiblePixelRatio = resolvePetVisiblePixelRatioFromImageData(rgba, imageSize.width, imageSize.height, alphaThreshold);
+			return bounds && visiblePixelRatio !== null ? { imageSize, bounds, visiblePixelRatio } : null;
 		});
 		const imported = await importPetSuitePackageArchiveWithResult(sanitizePetPreferences({}), archiveBytes, driver, {
 			...withPackageInstanceId("pkg-1"),
@@ -908,11 +913,18 @@ describe("pet-suite-package-import", () => {
 		const geometry = {
 			imageSize: { width: 4, height: 3 },
 			bounds: { left: 0.25, top: 1 / 3, right: 0.75, bottom: 2 / 3 },
+			visiblePixelRatio: 1,
 		};
 		expect(asset).toMatchObject({
 			sha256,
 			imageSize: geometry.imageSize,
-			transparentBounds: { imageSha256: sha256, alphaThreshold: 96, algorithmVersion: 1, bounds: geometry.bounds },
+			transparentBounds: {
+				imageSha256: sha256,
+				alphaThreshold: 96,
+				algorithmVersion: PET_ASSET_GEOMETRY_ALGORITHM_VERSION,
+				bounds: geometry.bounds,
+				visiblePixelRatio: geometry.visiblePixelRatio,
+			},
 		});
 
 		const registry = buildInstalledUserAssetRegistry(index);

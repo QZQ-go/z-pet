@@ -23,6 +23,7 @@ export interface PetAssetTransparentBoundsMetadata {
   alphaThreshold: number;
   algorithmVersion: number;
   bounds: PetVisualBounds;
+  visiblePixelRatio?: number;
 }
 
 export interface PetAssetGeometryMetadata {
@@ -155,7 +156,14 @@ function resolveMetadataTransparentBoundsGeometry(
     bounds: {
       ...transparentBounds.bounds,
     },
+    ...(isValidVisiblePixelRatio(transparentBounds.visiblePixelRatio)
+      ? { visiblePixelRatio: transparentBounds.visiblePixelRatio }
+      : {}),
   };
+}
+
+function isValidVisiblePixelRatio(value: number | undefined): value is number {
+  return value !== undefined && Number.isFinite(value) && value >= 0 && value <= 1;
 }
 
 function isValidPetVisualBounds(bounds: PetVisualBounds): boolean {

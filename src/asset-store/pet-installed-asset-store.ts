@@ -20,6 +20,7 @@ export interface InstalledAssetTransparentBounds {
     right: number;
     bottom: number;
   };
+  visiblePixelRatio?: number;
 }
 
 export interface InstalledUserAssetEntry {
@@ -249,6 +250,12 @@ function sanitizeInstalledAssetTransparentBounds(
       alphaThreshold,
       algorithmVersion,
       bounds,
+      ...(typeof candidate.visiblePixelRatio === 'number'
+        && Number.isFinite(candidate.visiblePixelRatio)
+        && candidate.visiblePixelRatio >= 0
+        && candidate.visiblePixelRatio <= 1
+        ? { visiblePixelRatio: candidate.visiblePixelRatio }
+        : {}),
     },
   };
 }

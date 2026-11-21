@@ -464,6 +464,7 @@ describe('pet-app-data-asset-store', () => {
       geometry: {
         imageSize: { width: 320, height: 240 },
         bounds: { left: 0.1, top: 0.2, right: 0.9, bottom: 0.8 },
+        visiblePixelRatio: 0.42,
       },
     })).resolves.toBe(true);
 
@@ -486,6 +487,7 @@ describe('pet-app-data-asset-store', () => {
               right: 0.9,
               bottom: 0.8,
             },
+            visiblePixelRatio: 0.42,
           },
           sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
           source: 'upload',

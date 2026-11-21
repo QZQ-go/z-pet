@@ -291,6 +291,7 @@ export async function persistAppDataAssetTransparentBounds(
       imageSha256,
       alphaThreshold,
       bounds: geometry.bounds,
+      visiblePixelRatio: geometry.visiblePixelRatio,
     });
 
     const { width, height } = geometry.imageSize;
@@ -353,10 +354,12 @@ function createInstalledAssetTransparentBounds({
   imageSha256,
   alphaThreshold,
   bounds,
+  visiblePixelRatio,
 }: {
   imageSha256: string;
   alphaThreshold: number;
   bounds: PetVisualGeometry['bounds'];
+  visiblePixelRatio?: number;
 }): InstalledAssetTransparentBounds | null {
   if (
     !Number.isFinite(alphaThreshold)
@@ -372,6 +375,8 @@ function createInstalledAssetTransparentBounds({
     || bounds.bottom > 1
     || bounds.right <= bounds.left
     || bounds.bottom <= bounds.top
+    || (visiblePixelRatio !== undefined
+      && (!Number.isFinite(visiblePixelRatio) || visiblePixelRatio < 0 || visiblePixelRatio > 1))
   ) {
     return null;
   }
@@ -386,6 +391,7 @@ function createInstalledAssetTransparentBounds({
       right: bounds.right,
       bottom: bounds.bottom,
     },
+    ...(visiblePixelRatio !== undefined ? { visiblePixelRatio } : {}),
   };
 }
 
