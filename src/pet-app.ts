@@ -6,6 +6,7 @@ import { garbageCollectAppDataAssetStore, refreshInstalledAssetRegistry, resolve
 import { createTauriAppDataAssetStoreDriver } from "./asset-store/pet-tauri-app-data-asset-store";
 import { recordRendererDiagnostic } from "./diagnostics/local-diagnostic-producer";
 import { attachPetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
+import type { PetQuickReplyExpressionLifecycle } from "./pet-app/quick-reply-expression-lifecycle";
 import { mountPetTheme } from "./pet-theme";
 import { createReplyBubblePlacement } from "./pet-app/reply-bubble-placement";
 import { createMountedPetControlSurface } from "./pet-app/control-surface";
@@ -91,6 +92,7 @@ interface MountPetAppOptions {
 	assetGeometryResolver?: PetAssetGeometryResolver;
 	performancePowerModeOverride?: PetPerformancePowerMode;
 	interactiveOverlays?: Set<HTMLElement>;
+	quickReplyExpressionLifecycle?: PetQuickReplyExpressionLifecycle;
 }
 
 export { resolvePetLayoutContract } from "./pet-app/layout";
@@ -123,6 +125,7 @@ export async function mountPetApp(
 		assetGeometryResolver,
 		performancePowerModeOverride: providedPerformancePowerModeOverride,
 		interactiveOverlays: providedInteractiveOverlays,
+		quickReplyExpressionLifecycle,
 		onReplyBubblePlacementReady,
 		onPreferencesReady,
 		windowController = createPetWindowController(),
@@ -823,6 +826,7 @@ export async function mountPetApp(
 		},
 		isChatStageActive: () =>
 			defaultPetChatHandoffController.getState() === "chatDocked",
+		quickReplyExpressionLifecycle,
 	});
 
 	let refreshBubblePlacement: (() => void) | undefined;

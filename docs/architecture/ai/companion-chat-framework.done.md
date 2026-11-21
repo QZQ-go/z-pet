@@ -57,10 +57,11 @@ flowchart TD
 | `src/chat/companion-turn-coordinator.ts` | headless 轮次协调器（ZP-2026-0076）：套组感知活动会话解析、用户消息写入、回复启动、workRequestId 关联、标题任务与终态事件，复用 reply controller / persistence / presence router / observability 模块；普通聊天保留 UI 专属装配，快捷入口使用 headless coordinator；单活动任务冲突（本地轮、提交在途、原生工作任务探测）不排队不合并；无终态流防御性兜底 settle；`entryPoint: quick-input` 只进 `turn-submitted` 低敏 trace，不进消息 schema |
 | `src/chat/pet-quick-turn-events.ts`、`src/chat/pet-desktop-reply-bubble.ts` | 快捷轮终态低敏投影（120 字摘要上限）经既有 transport 发主窗口；桌面气泡控制器按 `sessionId+messageId` 去重、Markdown 摘要清洗，并按应用偏好 3–15 秒（默认 5 秒）过期。时长从高级设置写入并由主窗口偏好快照读取；气泡仅为内存态，不跨重启，只消费已落盘终态，不建第二份消息记录 |
 | `src/bootstrap/quick-input-view.ts`、`src/pet-app/desktop-reply-bubble-surface.ts` | 快捷输入浮层在发送边界刷新 suite/persona/knowledge 快照，使用 Enter/Esc/按钮交互；主窗口气泡宿主接线到透明层命中测试，点击经 `openPetChatWindow({ focusTarget })` 定位到会话与消息；聊天窗口支持 `focusSessionId`/`focusMessageId` 与 `locate-message` 事件 |
+| `src/pet-app/quick-reply-expression-lifecycle.ts`、`src/pet-app/chat-action-bridge.ts` | 主窗以已验证 transport 来源区分快捷输入建议，按 suite/session/user-message identity 将动作建议与仍可见的成功气泡配对；单次或循环动作通过回复专属 `presenceLeaseId` 保持，气泡关闭、替换、到期、套组切换、下一轮开始和卸载按已播放目标释放，迟到回执按 lease 隔离。快捷回复生命周期只在主窗内存；完整聊天继续走表现队列 |
 | `src/pet-app/pet-speech-anchor.ts`、`src/pet-app/reply-bubble-placement.ts` | 主窗根据可见立绘定位脸侧，按工作区空间布局气泡并临时扩展透明窗口。位置随角色动作、拖动与比例更新，回复状态继续由聊天控制器管理。见[桌宠 UI](../../design/desktop-pet-ui-design.md#9-快捷回复气泡) |
 | `src/chat/conversation-store.ts` | 会话、可见消息、分支、附件、标题和脱敏动作建议摘要的 typed 存储边界 |
 
-快捷输入与聊天窗口共用表现队列。快捷轮成功后，协调器转发路由选出的表情建议，经签名事件送达桌宠主窗口并按当前套组绑定播放。历史写入和气泡展示独立于表现队列，失败或取消的回合丢弃排队中的表情。
+快捷输入与聊天窗口复用动作路由与套组绑定，但呈现生命周期不同。快捷轮成功后，协调器转发路由选出的表情建议，经签名事件送达桌面主窗口；桌面以终态气泡和动作建议共有的 suite/session/user-message identity 配对，在气泡仍显示时才按绑定播放。气泡到期、手动收起、替换、切宠、下一轮开始或主窗卸载都释放对应 lease 并开始回翻；正在进行的翻牌可以自然播完。同一动作被新轮接管时，旧 lease 的迟到 stop 不会停止新动作。文字落盘与展示不等待动作，失败或取消不播放成功表情；完整聊天窗口继续由自己的表现队列管理。
 
 ## 最小 Contract
 

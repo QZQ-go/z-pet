@@ -5,10 +5,11 @@ import type { AiChatPresenceFeedbackSignal } from "../chat/pet-chat-presence-fee
 import { PET_CHAT_THINKING_MIN_VISIBLE_MS } from "../chat/pet-chat-thinking-presence-visibility";
 import type { PetRuntimeTriggerBindings } from "../runtime/pet-runtime-contract";
 import { attachPetChatActionRuntimeBridge } from "./chat-action-bridge";
+import { createPetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
 
 const eventListeners = vi.hoisted(() => ({
-  actionHandler: undefined as ((event: unknown) => void) | undefined,
-  presenceHandler: undefined as ((event: unknown) => void) | undefined,
+  actionHandler: undefined as ((event: unknown, receipt?: { status: string; sourceWindow?: string }) => void) | undefined,
+  presenceHandler: undefined as ((event: unknown, receipt?: { status: string; sourceWindow?: string }) => void) | undefined,
   listenToPetChatActionSuggestions: vi.fn(),
   listenToPetChatPresenceFeedback: vi.fn(),
 }));
@@ -59,6 +60,57 @@ describe("pet chat action bridge", () => {
     eventListeners.presenceHandler = undefined;
     eventListeners.listenToPetChatActionSuggestions.mockReset();
     eventListeners.listenToPetChatPresenceFeedback.mockReset();
+  });
+
+  it("routes only transport-confirmed quick input actions through the bubble lifecycle", async () => {
+    eventListeners.listenToPetChatActionSuggestions.mockImplementation(async (handler: (event: unknown, receipt?: { status: string; sourceWindow?: string }) => void) => {
+      eventListeners.actionHandler = handler;
+      return () => {};
+    });
+    eventListeners.listenToPetChatPresenceFeedback.mockImplementation(async (handler: (event: unknown, receipt?: { status: string; sourceWindow?: string }) => void) => {
+      eventListeners.presenceHandler = handler;
+      return () => {};
+    });
+    const lifecycle = createPetQuickReplyExpressionLifecycle();
+    const onActionSuggested = vi.spyOn(lifecycle, "onActionSuggested");
+    const onQuickTurnStarted = vi.spyOn(lifecycle, "onQuickTurnStarted");
+    const dispatchRuntimeCommand = vi.fn(async () => undefined);
+    const bindings = createTriggerBindings({
+      "ai.action.expression-singing": { actionGroupId: "expression-singing", actionToken: "expression-singing" },
+    });
+    attachPetChatActionRuntimeBridge({
+      getAvailableActionTokens: () => ["expression-singing", "feedback-thinking"],
+      getActiveSuiteId: () => "suite-1",
+      getTriggerBindings: () => bindings,
+      dispatchRuntimeCommand,
+      quickReplyExpressionLifecycle: lifecycle,
+      traceStore: createTraceStore(),
+    });
+    await vi.waitFor(() => expect(eventListeners.presenceHandler).toBeTypeOf("function"));
+
+    const event = {
+      type: "pet-action-suggested",
+      conversationId: "conversation-1",
+      messageId: "message-1",
+      intent: { schemaVersion: 1, conversationId: "conversation-1", suiteId: "suite-1", source: "assistant-emoji", reason: "assistant-reply", actionToken: "expression-singing" },
+    };
+    eventListeners.actionHandler?.(event, { status: "received", sourceWindow: "pet-quick-input" });
+    expect(onActionSuggested).toHaveBeenCalledOnce();
+    expect(dispatchRuntimeCommand).not.toHaveBeenCalled();
+
+    eventListeners.actionHandler?.(event, { status: "received", sourceWindow: "pet-chat" });
+    await vi.waitFor(() => expect(dispatchRuntimeCommand).toHaveBeenCalledWith({
+      type: "play-action-group", actionGroupId: "expression-singing", actionToken: "expression-singing",
+    }));
+    expect(onActionSuggested).toHaveBeenCalledOnce();
+
+    eventListeners.presenceHandler?.({
+      type: "presence-started", slot: "thinking", conversationId: "conversation-1", messageId: "message-2",
+    }, { status: "received", sourceWindow: "pet-quick-input" });
+    expect(onQuickTurnStarted).toHaveBeenCalledWith({
+      suiteId: "suite-1", sessionId: "conversation-1", userMessageId: "message-2",
+    });
+    lifecycle.dispose();
   });
 
   it("renews the original main-window lease after bindings change and drops renewal after end", async () => {

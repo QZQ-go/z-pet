@@ -27,6 +27,8 @@ import type {
 	PetRuntimeTriggerBindingTarget,
 	PetRuntimeTriggerBindings,
 } from "../runtime/pet-runtime-contract";
+import { PET_QUICK_INPUT_WINDOW_LABEL } from "../shell/pet-quick-input-window";
+import type { PetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
 
 const ASSISTANT_EMOJI_ACTION_COOLDOWN_MS = 3_000;
 
@@ -50,6 +52,7 @@ interface AttachPetChatActionRuntimeBridgeOptions {
 		command: PresenceActionGroupCommand,
 	): Promise<void | PetRuntimeCommandResult>;
 	isChatStageActive?: () => boolean;
+	quickReplyExpressionLifecycle?: PetQuickReplyExpressionLifecycle;
 	traceStore?: AiChatTraceStore;
 }
 
@@ -59,6 +62,7 @@ export function attachPetChatActionRuntimeBridge({
 	getTriggerBindings,
 	dispatchRuntimeCommand,
 	isChatStageActive = () => false,
+	quickReplyExpressionLifecycle,
 	traceStore = defaultAiChatTraceStore,
 }: AttachPetChatActionRuntimeBridgeOptions): void {
 	let lastAssistantEmojiActionAtMs: number | undefined;
@@ -342,10 +346,9 @@ export function attachPetChatActionRuntimeBridge({
 		},
 	});
 
-	void listenToPetChatActionSuggestions((event) => {
+	void listenToPetChatActionSuggestions((event, receipt) => {
 		const summary = summarizeActionEvent(event);
 		const traceId = createAiChatRoundTraceId(summary.conversationId, summary.messageId);
-		let runtimeResult: PetRuntimeCommandResult | undefined;
 		appendLegacyListenTraceIfNeeded(event, summary);
 		if (isChatStageActive()) {
 			appendTrace({
@@ -362,24 +365,30 @@ export function attachPetChatActionRuntimeBridge({
 			});
 			return;
 		}
-		void dispatchPetChatActionSuggestedToRuntime(event, {
-			availableActionTokens: getAvailableActionTokens(),
-			activeSuiteId: getActiveSuiteId?.(),
-			triggerBindings: getTriggerBindings(),
-			assistantEmojiCooldownMs: ASSISTANT_EMOJI_ACTION_COOLDOWN_MS,
-			getLastAssistantEmojiActionAtMs: () => lastAssistantEmojiActionAtMs,
-			setLastAssistantEmojiActionAtMs: (value) => {
-				lastAssistantEmojiActionAtMs = value;
-			},
-			async dispatchRuntimeCommand(command) {
-				const result = await dispatchRuntimeCommand(command);
-				if (isRuntimeCommandResult(result)) {
-					runtimeResult = result;
-				}
-				return result;
-			},
-		})
-			.then((result) => {
+		const dispatchAction = async (
+			actionEvent: unknown,
+			presenceLeaseId?: string,
+		) => {
+			let runtimeResult: PetRuntimeCommandResult | undefined;
+			let playCommand: PlayActionGroupCommand | undefined;
+			try {
+				const result = await dispatchPetChatActionSuggestedToRuntime(actionEvent, {
+					availableActionTokens: getAvailableActionTokens(),
+					activeSuiteId: getActiveSuiteId?.(),
+					triggerBindings: getTriggerBindings(),
+					assistantEmojiCooldownMs: ASSISTANT_EMOJI_ACTION_COOLDOWN_MS,
+					...(presenceLeaseId ? { presenceLeaseId } : {}),
+					getLastAssistantEmojiActionAtMs: () => lastAssistantEmojiActionAtMs,
+					setLastAssistantEmojiActionAtMs: (value) => {
+						lastAssistantEmojiActionAtMs = value;
+					},
+					async dispatchRuntimeCommand(command) {
+						if (command.type === "play-action-group") playCommand = command;
+						const commandResult = await dispatchRuntimeCommand(command);
+						if (isRuntimeCommandResult(commandResult)) runtimeResult = commandResult;
+						return commandResult;
+					},
+				});
 				appendTrace({
 					traceId,
 					step: "adapter-dispatch",
@@ -398,8 +407,23 @@ export function attachPetChatActionRuntimeBridge({
 					messageId: summary.messageId,
 					runtimeResult,
 				});
-			})
-			.catch((error) => {
+				const target = runtimeResult?.status === "accepted" && playCommand
+					? {
+						actionToken: runtimeResult.actionToken ?? playCommand.actionToken,
+						...(runtimeResult.actionGroupId ?? playCommand.actionGroupId
+							? { actionGroupId: runtimeResult.actionGroupId ?? playCommand.actionGroupId }
+							: {}),
+					}
+					: undefined;
+				return {
+					accepted: Boolean(target),
+					target,
+					async stop() {
+						if (!target || !presenceLeaseId) return;
+						await dispatchRuntimeCommand({ type: "stop-action-group", ...target, presenceLeaseId });
+					},
+				};
+			} catch (error) {
 				appendTrace({
 					traceId,
 					step: "adapter-dispatch",
@@ -409,7 +433,20 @@ export function attachPetChatActionRuntimeBridge({
 					result: "failed",
 					reason: error instanceof Error ? error.message : "action-dispatch-failed",
 				});
-			});
+				return { accepted: false, async stop() {} };
+			}
+		};
+
+		if (
+			quickReplyExpressionLifecycle
+			&& receipt?.status === "received"
+			&& receipt.sourceWindow === PET_QUICK_INPUT_WINDOW_LABEL
+		) {
+			quickReplyExpressionLifecycle.onActionSuggested(event, (quickEvent, presenceLeaseId) =>
+				dispatchAction(quickEvent, presenceLeaseId));
+			return;
+		}
+		void dispatchAction(event);
 	}, {
 		onReceipt(receipt) {
 			appendTransportReceiptTrace(receipt, summarizeActionEvent(receipt.payload));
@@ -426,12 +463,28 @@ export function attachPetChatActionRuntimeBridge({
 		});
 	});
 
-	void listenToPetChatPresenceFeedback((event) => {
+	void listenToPetChatPresenceFeedback((event, receipt) => {
 		const summary = summarizePresenceSignal(event);
 		const traceId = createAiChatRoundTraceId(summary.conversationId, summary.messageId);
 		let runtimeResult: PetRuntimeCommandResult | undefined;
 		appendLegacyListenTraceIfNeeded(event, summary);
 		const presenceEvent = event as AiChatPresenceFeedbackSignal;
+		if (
+			quickReplyExpressionLifecycle
+			&& receipt?.status === "received"
+			&& receipt.sourceWindow === PET_QUICK_INPUT_WINDOW_LABEL
+			&& presenceEvent.type === "presence-started"
+			&& presenceEvent.slot === "thinking"
+		) {
+			const suiteId = getActiveSuiteId?.();
+			if (suiteId) {
+				quickReplyExpressionLifecycle.onQuickTurnStarted({
+					suiteId,
+					sessionId: presenceEvent.conversationId,
+					userMessageId: presenceEvent.messageId,
+				});
+			}
+		}
 		const ownsPresenceLease = presenceLeases.has(getPresenceLeaseKey(presenceEvent));
 		if (isChatStageActive() && !ownsPresenceLease) {
 			appendTrace({

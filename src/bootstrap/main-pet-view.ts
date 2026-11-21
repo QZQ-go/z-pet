@@ -3,6 +3,7 @@ import {
 } from "../asset-store/pet-app-data-asset-geometry";
 import { mountPetApp } from "../pet-app";
 import { attachDesktopReplyBubbleSurface } from "../pet-app/desktop-reply-bubble-surface";
+import { createPetQuickReplyExpressionLifecycle } from "../pet-app/quick-reply-expression-lifecycle";
 import { openPetChatWindow } from "../shell/pet-chat-window";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import { createDefaultPetBootstrapContext } from "./default-pet-context";
@@ -17,6 +18,7 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 
 	let setReplyBubble: ((bubble: HTMLElement | null) => void) | undefined;
 	let preferencesService: PetPreferencesRepositoryService | undefined;
+	const quickReplyExpressionLifecycle = createPetQuickReplyExpressionLifecycle();
 	await mountPetApp(root, {
 		onReplyBubblePlacementReady(set) { setReplyBubble = set; },
 		onPreferencesReady(service) { preferencesService = service; },
@@ -24,6 +26,7 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 		installedAssetRegistry: context.installedAssetRegistry,
 		performancePowerModeOverride,
 		interactiveOverlays,
+		quickReplyExpressionLifecycle,
 		assetGeometryResolver: createAppDataAssetGeometryResolver(context.appDataAssetStoreDriver),
 	});
 	if (!preferencesService) return;
@@ -32,6 +35,7 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 	// and opens the full chat window at the persisted message.
 	const detachReplyBubble = attachDesktopReplyBubbleSurface({
 		preferencesService,
+		quickReplyExpressionLifecycle,
 		onBubbleVisibilityChange: setReplyBubble,
 		onInteractiveOverlayChange(element) {
 			if (element) interactiveOverlays.add(element);

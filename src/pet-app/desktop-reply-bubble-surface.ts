@@ -10,6 +10,7 @@ import {
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import { DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS } from "../state/pet-preferences-types";
+import type { PetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
 
 /**
  * ZP-2026-0076 Wave 3: main-window wiring for the desktop reply bubble.
@@ -26,6 +27,7 @@ export interface AttachDesktopReplyBubbleSurfaceOptions {
 	onInteractiveOverlayChange?: (element: HTMLElement | null) => void;
 	listen?: (handler: (payload: unknown) => void) => Promise<() => void>;
 	createController?: () => PetDesktopReplyBubbleController;
+	quickReplyExpressionLifecycle?: PetQuickReplyExpressionLifecycle;
 	ownerDocument?: Document;
 }
 
@@ -38,6 +40,7 @@ export function attachDesktopReplyBubbleSurface({
 	onInteractiveOverlayChange,
 	listen = (handler) => listenToPetQuickTurnSettled((payload) => handler(payload)),
 	createController,
+	quickReplyExpressionLifecycle,
 	ownerDocument = document,
 }: AttachDesktopReplyBubbleSurfaceOptions): () => void {
 	let detached = false;
@@ -52,6 +55,7 @@ export function attachDesktopReplyBubbleSurface({
 
 	function show(bubble: PetDesktopReplyBubble): void {
 		renderBubble(host, bubble);
+		quickReplyExpressionLifecycle?.onBubbleShown(bubble);
 		onBubbleVisibilityChange?.(host);
 	}
 
@@ -63,18 +67,21 @@ export function attachDesktopReplyBubbleSurface({
 				onBubbleShown: show,
 				onBubbleReplaced: show,
 				onBubbleDismissed: (_bubble, reason) => {
+					quickReplyExpressionLifecycle?.onBubbleDismissed(_bubble);
 					if (reason === "superseded") return;
 					renderBubble(host, undefined);
 					onBubbleVisibilityChange?.(null);
 				},
 				onOpenChat: (target) => openChat?.(target),
 			});
+	const unbindBubbleDismiss = quickReplyExpressionLifecycle?.bindBubbleDismiss(() => controller.dismiss());
 
 	let activeSuiteId = preferencesService.getSnapshot()?.suiteLibrary.activeSuiteId;
 	const unsubscribePreferences = preferencesService.subscribe(({ suiteLibrary }) => {
 		if (suiteLibrary.activeSuiteId === activeSuiteId) return;
 		activeSuiteId = suiteLibrary.activeSuiteId;
 		controller.dismiss();
+		quickReplyExpressionLifecycle?.onSuiteChanged(activeSuiteId);
 	});
 
 	host.addEventListener("keydown", (event) => {
@@ -101,6 +108,7 @@ export function attachDesktopReplyBubbleSurface({
 		if (detached || !activeSuiteId || !isPetQuickTurnSettledPayload(payload) || payload.suiteId !== activeSuiteId) {
 			return;
 		}
+		if (quickReplyExpressionLifecycle && !quickReplyExpressionLifecycle.canOfferBubble(payload)) return;
 		controller.offer(payload);
 	}
 
@@ -128,6 +136,8 @@ export function attachDesktopReplyBubbleSurface({
 		unsubscribePreferences();
 		unlisten?.();
 		controller.dispose();
+		unbindBubbleDismiss?.();
+		quickReplyExpressionLifecycle?.dispose();
 		onInteractiveOverlayChange?.(null);
 		host.remove();
 	};

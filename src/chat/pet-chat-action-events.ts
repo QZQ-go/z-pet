@@ -44,6 +44,16 @@ export interface ListenToPetChatActionSuggestionsOptions {
 	onReceipt?: (receipt: PetChatTransportReceipt<AiPetActionSuggestedEvent>) => void;
 }
 
+export type PetChatActionSuggestionHandler = (
+	event: AiPetActionSuggestedEvent | unknown,
+	receipt?: PetChatTransportReceipt<AiPetActionSuggestedEvent>,
+) => void;
+
+export type PetChatPresenceFeedbackHandler = (
+	event: AiChatPresenceFeedbackSignal | unknown,
+	receipt?: PetChatTransportReceipt<AiChatPresenceFeedbackSignal>,
+) => void;
+
 export interface ListenToPetChatPresenceFeedbackOptions {
 	emit?: PetChatTransportEmit;
 	listen?: PetChatTransportListen;
@@ -88,7 +98,7 @@ export function emitPetChatPresenceFeedback(
 }
 
 export function listenToPetChatActionSuggestions(
-	handler: (event: AiPetActionSuggestedEvent | unknown) => void,
+	handler: PetChatActionSuggestionHandler,
 	options: ListenToPetChatActionSuggestionsOptions = {},
 ): Promise<() => void> {
 	return listenToPetChatTransportEvent<AiPetActionSuggestedEvent>({
@@ -104,7 +114,7 @@ export function listenToPetChatActionSuggestions(
 }
 
 export function listenToPetChatPresenceFeedback(
-	handler: (event: AiChatPresenceFeedbackSignal | unknown) => void,
+	handler: PetChatPresenceFeedbackHandler,
 	options: ListenToPetChatPresenceFeedbackOptions = {},
 ): Promise<() => void> {
 	return listenToPetChatTransportEvent<AiChatPresenceFeedbackSignal>({

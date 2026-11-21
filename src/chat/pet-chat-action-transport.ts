@@ -67,7 +67,7 @@ export interface EmitPetChatTransportEventOptions<TPayload> {
 export interface ListenToPetChatTransportEventOptions<TPayload> {
 	eventName: string;
 	ackEventName: string;
-	handler: (payload: TPayload) => void;
+	handler: (payload: TPayload, receipt: PetChatTransportReceipt<TPayload>) => void;
 	emit?: PetChatTransportEmit;
 	listen?: PetChatTransportListen;
 	currentWindow?: PetChatTransportWindowLabel;
@@ -342,16 +342,17 @@ export async function listenToPetChatTransportEvent<TPayload>({
 			});
 		});
 
-		onReceipt?.({
+		const receipt: PetChatTransportReceipt<TPayload> = {
 			...receiptBase,
 			status: isNewTransportId ? "received" : "duplicate",
 			reason: isNewTransportId ? undefined : "duplicate-transport-event",
-		});
+		};
+		onReceipt?.(receipt);
 
 		if (!isNewTransportId) {
 			return;
 		}
 
-		handler(maybeEnvelope.payload);
+		handler(maybeEnvelope.payload, receipt);
 	});
 }

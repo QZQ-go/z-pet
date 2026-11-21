@@ -5,6 +5,7 @@ import { attachDesktopReplyBubbleSurface } from "./desktop-reply-bubble-surface"
 import type { PetQuickTurnSettledPayload } from "../chat/pet-quick-turn-events";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import type { PetPreferences } from "../state/pet-preferences";
+import { createPetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
 
 const payload: PetQuickTurnSettledPayload = {
 	sessionId: "session-1",
@@ -130,5 +131,37 @@ describe("desktop reply bubble surface", () => {
 		expect(openChat).toHaveBeenCalledWith({ sessionId: "session-1", messageId: "message-assistant-2" });
 		detach();
 		expect(overlayChanges[overlayChanges.length - 1]).toBeNull();
+	});
+
+	it("releases the matched expression when the visible bubble is closed", async () => {
+		let receive!: (value: unknown) => void;
+		const lifecycle = createPetQuickReplyExpressionLifecycle();
+		const stop = vi.fn(async () => {});
+		const dispatch = vi.fn(async () => ({
+			accepted: true,
+			target: { actionToken: "expression-happy" as const },
+			stop,
+		}));
+		const detach = attachDesktopReplyBubbleSurface({
+			preferencesService: createPreferencesFixture(),
+			quickReplyExpressionLifecycle: lifecycle,
+			listen: async (handler) => {
+				receive = handler;
+				return () => {};
+			},
+		});
+		await Promise.resolve();
+		receive({ ...payload, settledAt: Date.now() });
+		lifecycle.onActionSuggested({
+			type: "pet-action-suggested",
+			conversationId: payload.sessionId,
+			messageId: payload.userMessageId,
+			intent: { schemaVersion: 1, suiteId: payload.suiteId, conversationId: payload.sessionId },
+		}, dispatch);
+		await vi.waitFor(() => expect(dispatch).toHaveBeenCalledOnce());
+
+		document.querySelector<HTMLButtonElement>("[data-pet-reply-bubble-close]")?.click();
+		await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce());
+		detach();
 	});
 });

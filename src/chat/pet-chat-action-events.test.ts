@@ -116,7 +116,7 @@ describe('pet chat action events', () => {
 			sourceWindow: 'main',
 			targetWindow: sourceWindow,
 		}));
-		expect(handler).toHaveBeenCalledWith(actionEvent);
+		expect(handler).toHaveBeenCalledWith(actionEvent, expect.objectContaining({ sourceWindow, status: 'received' }));
 
 		stopListening();
 
@@ -142,7 +142,7 @@ describe('pet chat action events', () => {
 		const stopListening = await listenToPetChatPresenceFeedback(handler, { listen, emit });
 		const result = await emitPetChatPresenceFeedback(presenceSignal, { sourceWindow, listen, emit });
 
-		expect(handler).toHaveBeenCalledExactlyOnceWith(presenceSignal);
+		expect(handler).toHaveBeenCalledExactlyOnceWith(presenceSignal, expect.objectContaining({ sourceWindow, status: 'received' }));
 		expect(result.ack).toMatchObject({
 			eventName: PET_CHAT_PRESENCE_FEEDBACK_EVENT,
 			transportId: result.transportId,
