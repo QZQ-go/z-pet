@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-20
-> 更新触发：快捷输入思考与工作状态的跨窗口传递
+> 最后更新：2026-11-21
+> 更新触发：快捷输入表情建议的跨窗口传递
 
 ## 职责
 
@@ -15,7 +15,7 @@ suite / backup / Skill import 接受原生 dialog 增加的 asset protocol scope
 
 chat action / presence / quick-turn、companion handoff 和 resize editor 经 native 定向 relay，调用窗口决定 source，目标由有限事件矩阵决定。事件由仅存于 native 的随机 key 做 HMAC 签名，签名绑定 event name、实际 receiver 和完整 payload；TS 收件端调用 native verifier，并按窗口订阅，原生 tray listener 也核验签名。这样即使 Tauri 的 `Any` listener 观察到 payload，也不能修改字段冒充另一个事件。handoff / transport ID 与 verifier 有重放检查；取消 / 销毁按 owner 清理活动 handoff。TS 按 event 合并底层订阅，一次验证后向活动 consumer 分发，避免并发 ACK listener 互相消耗验证 receipt；单个 consumer 的异常不阻断其他 consumer。授权和 relay 错误采用 `{ code, stage, retryable, message }`；TS `invokeTauriCommand` 同时接收 Rust object 和 JSON-string 形式，保留结构化字段供调用方处理。既有业务错误仍由原 domain 负责，不在本轮重写。
 
-`pet-quick-input` 与 `pet-chat` 都可以向 `main` 发送 `presence-feedback`，传递本轮的思考和工作状态。主窗口把 `presence-feedback-ack` 定向发回实际发送窗口。
+`pet-quick-input` 与 `pet-chat` 都可以向 `main` 定向发送 `presence-feedback` 和 `pet-action-suggested`，传递思考与工作状态以及受控表情建议。主窗口把对应的接收回执定向发回实际发送窗口。
 
 Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及前端可以通过哪些受控接口使用桌面窗口和原生能力”。
 

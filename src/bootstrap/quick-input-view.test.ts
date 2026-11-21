@@ -5,10 +5,12 @@ import type { AiChatEvent } from "../ai/ai-chat-events";
 import { deferAiFirstRunSetup } from "../ai/ai-first-run-setup";
 import { createMemoryAiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import { bootstrapAiPersistence } from "../ai/ai-persistence-bootstrap";
+import { streamAiTextChat } from "../ai/ai-gateway";
 import { createMemoryAiCredentialStore, type AiCredentialStore } from "../ai/ai-credential-store";
 import { createMemoryAiSettingsStore, type AiSettingsStore } from "../ai/ai-settings-store";
 import { createMemoryConversationStore } from "../chat/conversation-memory-store";
 import type { ConversationStore } from "../chat/conversation-store";
+import * as petChatActionEvents from "../chat/pet-chat-action-events";
 import type { PetChatResponderInput } from "../chat/pet-chat-reply-controller";
 import type { CompanionTurnDescriptor, CompanionTurnSettledEvent } from "../chat/companion-turn-coordinator";
 import { buildPetQuickInputUrl, PET_QUICK_INPUT_VIEW, PET_QUICK_INPUT_WINDOW_LABEL } from "../shell/pet-quick-input-window";
@@ -290,6 +292,54 @@ describe("mountQuickInputView", () => {
 			["user", "帮我看一下桌面上的新文件"],
 			["assistant", "好的，交给我。"],
 		]);
+	});
+
+	it("sends the happy expression from a quick reply after its presence ends", async () => {
+		const reply = "你好呀。今天过得怎么样？ 😊";
+		const emitAction = vi.spyOn(petChatActionEvents, "emitPetChatActionSuggested").mockResolvedValue({
+			transportId: "quick-action",
+			targetWindow: "main",
+			ack: null,
+		});
+		let releasePresenceEnd!: () => void;
+		const presenceEnded = new Promise<void>((resolve) => { releasePresenceEnd = resolve; });
+		const harness = await mountView({
+			createResponder: async () => (input) => streamAiTextChat({
+				conversationId: input.conversationId ?? "",
+				messageId: input.messageId ?? "",
+				suiteId: "suite-a",
+				providerId: "openai",
+				modelId: "gpt-4.1-mini",
+				credential: { status: "available", source: "stored", key: "fixture-key" },
+				messages: input.messages,
+			}, async function* () { yield reply; }),
+			onPresenceSignal: async (signal) => {
+				if (signal.type === "presence-ended") await presenceEnded;
+			},
+		});
+		try {
+			harness.controller.getInput()!.value = "你好";
+			await harness.controller.submitCurrentDraft();
+			await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+			const { turn, assistantText } = harness.settled[0]!;
+			expect(assistantText).toBe(reply);
+			expect(emitAction).not.toHaveBeenCalled();
+
+			releasePresenceEnd();
+			await vi.waitFor(() => expect(emitAction).toHaveBeenCalledExactlyOnceWith(
+				expect.objectContaining({
+					type: "pet-action-suggested",
+					conversationId: turn.sessionId,
+					messageId: turn.userMessageId,
+					intent: expect.objectContaining({ suiteId: "suite-a", actionToken: "expression-happy", source: "assistant-emoji" }),
+				}),
+				{ sourceWindow: PET_QUICK_INPUT_WINDOW_LABEL },
+			));
+		} finally {
+			releasePresenceEnd();
+			harness.controller.dispose();
+			emitAction.mockRestore();
+		}
 	});
 
 	it("supports visible send and collapse buttons alongside keyboard shortcuts", async () => {

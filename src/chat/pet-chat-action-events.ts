@@ -94,7 +94,7 @@ export function listenToPetChatActionSuggestions(
 	return listenToPetChatTransportEvent<AiPetActionSuggestedEvent>({
 		eventName: PET_CHAT_ACTION_SUGGESTED_EVENT,
 		ackEventName: PET_CHAT_ACTION_SUGGESTED_ACK_EVENT,
-		sourceWindows: [PET_CHAT_WINDOW_LABEL],
+		sourceWindows: [PET_CHAT_WINDOW_LABEL, PET_QUICK_INPUT_WINDOW_LABEL],
 		handler,
 		emit: options.emit,
 		listen: options.listen,

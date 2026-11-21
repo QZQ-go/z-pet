@@ -84,7 +84,7 @@ describe('pet chat action events', () => {
 		});
 	});
 
-	it('listens for chat action suggestions, acks receipt, and returns the transport unlisten function', async () => {
+	it.each(['pet-chat', 'pet-quick-input'])('receives action suggestions from %s and acks the sender', async (sourceWindow) => {
 		const unlisten = vi.fn();
 		const handler = vi.fn();
 		const emit = vi.fn(async () => {});
@@ -98,7 +98,7 @@ describe('pet chat action events', () => {
 					version: 1,
 					eventName: PET_CHAT_ACTION_SUGGESTED_EVENT,
 					transportId: 'transport-1',
-					sourceWindow: 'pet-chat',
+					sourceWindow,
 					targetWindow: 'main',
 					createdAt: '2026-06-01T00:00:00.000Z',
 					payload: actionEvent,
@@ -114,7 +114,7 @@ describe('pet chat action events', () => {
 			transportId: 'transport-1',
 			status: 'received',
 			sourceWindow: 'main',
-			targetWindow: 'pet-chat',
+			targetWindow: sourceWindow,
 		}));
 		expect(handler).toHaveBeenCalledWith(actionEvent);
 
@@ -231,7 +231,7 @@ describe('pet chat action events', () => {
 	});
 
 	it.each([
-		['pet-quick-input', PET_CHAT_ACTION_SUGGESTED_EVENT, listenToPetChatActionSuggestions],
+		['main', PET_CHAT_ACTION_SUGGESTED_EVENT, listenToPetChatActionSuggestions],
 		['pet-console', PET_CHAT_ACTION_SUGGESTED_EVENT, listenToPetChatActionSuggestions],
 		['pet-console', PET_CHAT_PRESENCE_FEEDBACK_EVENT, listenToPetChatPresenceFeedback],
 	] as const)('rejects events from %s on %s', async (sourceWindow, eventName, subscribe) => {

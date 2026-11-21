@@ -2,7 +2,7 @@
 
 > 状态：done（自有轮次、上下文与表现边界已落地；受支持桌面路线统一由 Pi 执行）
 > 维护人：qzq
-> 最后更新：2026-11-20（快捷回复的头侧气泡）
+> 最后更新：2026-11-21（快捷回复的桌宠表情）
 
 ## 方向与事实源
 
@@ -59,6 +59,8 @@ flowchart TD
 | `src/bootstrap/quick-input-view.ts`、`src/pet-app/desktop-reply-bubble-surface.ts` | 快捷输入浮层在发送边界刷新 suite/persona/knowledge 快照，使用 Enter/Esc/按钮交互；主窗口气泡宿主接线到透明层命中测试，点击经 `openPetChatWindow({ focusTarget })` 定位到会话与消息；聊天窗口支持 `focusSessionId`/`focusMessageId` 与 `locate-message` 事件 |
 | `src/pet-app/pet-speech-anchor.ts`、`src/pet-app/reply-bubble-placement.ts` | 主窗根据可见立绘定位脸侧，按工作区空间布局气泡并临时扩展透明窗口。位置随角色动作、拖动与比例更新，回复状态继续由聊天控制器管理。见[桌宠 UI](../../design/desktop-pet-ui-design.md#9-快捷回复气泡) |
 | `src/chat/conversation-store.ts` | 会话、可见消息、分支、附件、标题和脱敏动作建议摘要的 typed 存储边界 |
+
+快捷输入与聊天窗口共用表现队列。快捷轮成功后，协调器转发路由选出的表情建议，经签名事件送达桌宠主窗口并按当前套组绑定播放。历史写入和气泡展示独立于表现队列，失败或取消的回合丢弃排队中的表情。
 
 ## 最小 Contract
 

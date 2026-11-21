@@ -180,10 +180,12 @@ fn expected_direction(event: &str) -> Option<(&'static [&'static str], &'static 
         "z-pet://chat/companion-stage-ready"
         | "z-pet://chat/companion-stage-failed"
         | "z-pet://chat/companion-stage-closing" => Some((&["pet-chat"], &["main"])),
-        "z-pet://chat/pet-action-suggested" => Some((&["pet-chat"], &["main"])),
-        "z-pet://chat/pet-action-suggested-ack" => Some((&["main"], &["pet-chat"])),
-        "z-pet://chat/presence-feedback" => Some((&["pet-chat", "pet-quick-input"], &["main"])),
-        "z-pet://chat/presence-feedback-ack" => Some((&["main"], &["pet-chat", "pet-quick-input"])),
+        "z-pet://chat/pet-action-suggested" | "z-pet://chat/presence-feedback" => {
+            Some((&["pet-chat", "pet-quick-input"], &["main"]))
+        }
+        "z-pet://chat/pet-action-suggested-ack" | "z-pet://chat/presence-feedback-ack" => {
+            Some((&["main"], &["pet-chat", "pet-quick-input"]))
+        }
         "z-pet://chat/quick-turn-settled" => Some((&["pet-quick-input"], &["main"])),
         "z-pet://chat/quick-turn-settled-ack" => Some((&["main"], &["pet-quick-input"])),
         "pet-resize-editor:init" => Some((&["main"], &["pet-resize-editor"])),
@@ -546,40 +548,52 @@ mod tests {
     }
 
     #[test]
-    fn chat_and_quick_input_relay_presence_to_main_and_receive_signed_acks() {
+    fn chat_and_quick_input_relay_feedback_to_main_and_receive_signed_acks() {
         let mut relay = RelayState::default();
-        let presence = "z-pet://chat/presence-feedback";
-        let ack = "z-pet://chat/presence-feedback-ack";
-        for sender in ["pet-chat", "pet-quick-input"] {
-            let request =
-                json!({"transportId":sender, "sourceWindow":sender, "targetWindow":"main"});
-            let (target, signal) = prepare_event(sender, presence, request, &mut relay).unwrap();
-            assert_eq!(target, "main");
-            assert_eq!(signal["sourceWindow"], sender);
-            assert!(verify_event_once(presence, "main", &signal, &mut relay));
+        for (feedback, ack) in [
+            (
+                "z-pet://chat/presence-feedback",
+                "z-pet://chat/presence-feedback-ack",
+            ),
+            (
+                "z-pet://chat/pet-action-suggested",
+                "z-pet://chat/pet-action-suggested-ack",
+            ),
+        ] {
+            for sender in ["pet-chat", "pet-quick-input"] {
+                let request =
+                    json!({"transportId":sender, "sourceWindow":sender, "targetWindow":"main"});
+                let (target, signal) =
+                    prepare_event(sender, feedback, request, &mut relay).unwrap();
+                assert_eq!(target, "main");
+                assert_eq!(signal["sourceWindow"], sender);
+                assert!(verify_event_once(feedback, "main", &signal, &mut relay));
 
-            let reply = json!({"transportId":sender, "sourceWindow":"main", "targetWindow":sender});
-            let (target, receipt) = prepare_event("main", ack, reply, &mut relay).unwrap();
-            assert_eq!(target, sender);
-            assert!(verify_event_once(ack, sender, &receipt, &mut relay));
+                let reply =
+                    json!({"transportId":sender, "sourceWindow":"main", "targetWindow":sender});
+                let (target, receipt) = prepare_event("main", ack, reply, &mut relay).unwrap();
+                assert_eq!(target, sender);
+                assert!(verify_event_once(ack, sender, &receipt, &mut relay));
+            }
         }
     }
 
     #[test]
-    fn presence_route_does_not_grant_other_windows_or_quick_action_suggestions() {
+    fn feedback_routes_deny_unlisted_sources_and_targets() {
         let mut relay = RelayState::default();
         for (source, event, target) in [
             ("pet-console", "z-pet://chat/presence-feedback", "main"),
             ("main", "z-pet://chat/presence-feedback-ack", "pet-console"),
-            (
-                "pet-quick-input",
-                "z-pet://chat/pet-action-suggested",
-                "main",
-            ),
+            ("pet-console", "z-pet://chat/pet-action-suggested", "main"),
             (
                 "main",
                 "z-pet://chat/pet-action-suggested-ack",
+                "pet-console",
+            ),
+            (
                 "pet-quick-input",
+                "z-pet://chat/pet-action-suggested",
+                "pet-chat",
             ),
         ] {
             let payload =

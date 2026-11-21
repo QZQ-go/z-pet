@@ -8,7 +8,7 @@ import {
 } from "../ai/ai-persistence-bootstrap";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
 import { createTauriAssistantClient, isAssistantDesktopAvailable, isAssistantTaskActive, type AssistantClient } from "../assistant/assistant-client";
-import { emitPetChatPresenceFeedback } from "../chat/pet-chat-action-events";
+import { emitPetChatActionSuggested, emitPetChatPresenceFeedback } from "../chat/pet-chat-action-events";
 import { emitPetQuickTurnSettled } from "../chat/pet-quick-turn-events";
 import {
 	createCompanionTurnCoordinator,
@@ -49,7 +49,7 @@ export interface MountQuickInputViewOptions {
 	assistantClient?: AssistantClient;
 	onSubmitted?: (turn: CompanionTurnDescriptor) => void;
 	onTurnSettled?: (event: CompanionTurnSettledEvent) => void;
-	onPresenceSignal?: (signal: AiChatPresenceFeedbackSignal, turn: CompanionTurnDescriptor) => void | Promise<void>;
+	onPresenceSignal?: (signal: AiChatPresenceFeedbackSignal) => void | Promise<void>;
 	onOpenChat?: () => void;
 	/** ZP-2026-0086：演示模式入口（缺省以 demo 参数打开聊天窗口；测试注入）。 */
 	onOpenDemoChat?: () => void;
@@ -238,16 +238,6 @@ export async function mountQuickInputView(
 	const firstRunSetupRecordStore = options.firstRunSetupRecordStore
 		?? await createDefaultAiFirstRunSetupRecordStore().catch(() => undefined);
 
-	function defaultOnPresenceSignal(signal: AiChatPresenceFeedbackSignal): void {
-		try {
-			void emitPetChatPresenceFeedback(signal, { sourceWindow: PET_QUICK_INPUT_WINDOW_LABEL }).catch(() => {
-				// Presence delivery is best effort; the turn itself continues.
-			});
-		} catch {
-			// A missing Tauri runtime (tests, browser fallback) must not break the turn.
-		}
-	}
-
 	function defaultOnTurnSettled(event: CompanionTurnSettledEvent): void {
 		// The desktop reply bubble consumes this low-sensitivity projection;
 		// delivery is best effort and never duplicates the chat record.
@@ -293,7 +283,12 @@ export async function mountQuickInputView(
 						}
 					}
 				: undefined,
-			onPresenceSignal: options.onPresenceSignal ?? ((signal) => defaultOnPresenceSignal(signal)),
+			onPresenceSignal: options.onPresenceSignal ?? (async (signal) => {
+				await emitPetChatPresenceFeedback(signal, { sourceWindow: PET_QUICK_INPUT_WINDOW_LABEL });
+			}),
+			async onPetActionSuggested(event) {
+				await emitPetChatActionSuggested(event, { sourceWindow: PET_QUICK_INPUT_WINDOW_LABEL });
+			},
 			onTurnSettled: options.onTurnSettled ?? defaultOnTurnSettled,
 		});
 	}

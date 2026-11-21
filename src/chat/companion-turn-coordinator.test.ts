@@ -309,6 +309,42 @@ describe("createCompanionTurnCoordinator", () => {
 		expect(settled.assistantMessageId).toBeTypeOf("string");
 	});
 
+	it.each(["failed", "cancelled"] as const)("ends quick-turn presence once when the turn is %s", async (outcome) => {
+		const presenceSignals: AiChatPresenceFeedbackSignal[] = [];
+		let releaseStartedDispatch!: () => void;
+		const startedDispatchGate = new Promise<void>((resolve) => { releaseStartedDispatch = resolve; });
+		let reportStarted!: () => void;
+		const startedReported = new Promise<void>((resolve) => { reportStarted = resolve; });
+		const harness = createCoordinatorHarness({
+			onPresenceSignal: async (signal) => {
+				presenceSignals.push(signal);
+				if (signal.type === "presence-started") {
+					reportStarted();
+					await startedDispatchGate;
+				}
+			},
+			respond: (input) => (async function* () {
+				const ids = { conversationId: input.conversationId ?? "", messageId: input.messageId ?? "" };
+				yield { type: "chat-started", ...ids, suiteId: "suite-a", providerId: "mock", modelId: "mock" };
+				await startedReported;
+				releaseStartedDispatch();
+				await new Promise((resolve) => setTimeout(resolve, 0));
+				if (outcome === "failed") {
+					yield { type: "chat-failed", ...ids, error: "provider-unavailable", recoverable: true };
+				} else {
+					yield { type: "chat-cancelled", ...ids, reason: "user-stop" };
+				}
+			})(),
+		});
+
+		await harness.coordinator.submit({ text: "结束快捷回复" });
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+		await vi.waitFor(() => expect(presenceSignals.some((signal) => signal.type === "presence-ended")).toBe(true));
+		const endedSignals = presenceSignals.filter((signal) => signal.type === "presence-ended");
+		expect(endedSignals).toHaveLength(1);
+		expect(endedSignals[0]).toMatchObject({ reason: outcome });
+	});
+
 	it("settles a turn as failed when the responder stream ends without a terminal event", async () => {
 		const harness = createCoordinatorHarness({
 			respond: (input) => (async function* () {

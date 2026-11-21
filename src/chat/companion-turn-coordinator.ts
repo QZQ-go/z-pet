@@ -1,7 +1,8 @@
-import type { AiChatEvent } from '../ai/ai-chat-events';
+import type { AiChatEvent, AiPetActionSuggestedEvent } from '../ai/ai-chat-events';
 import type { AiSettingsSnapshot } from '../ai/ai-settings-store';
 import type { ConversationModelSelection, ConversationStore } from './conversation-store';
 import type { ConversationTitleGenerator } from './conversation-title-generator';
+import { createPetChatFeedbackPresentation } from './pet-chat-feedback-presentation';
 import {
 	createChatLifecycleTraceInput,
 	createLocalThinkingStartedEvent,
@@ -107,8 +108,9 @@ export interface CreateCompanionTurnCoordinatorOptions {
 	isActiveWorkTask?: () => Promise<boolean>;
 	onTurnStarted?: (turn: CompanionTurnDescriptor) => void;
 	onTurnSettled?: (event: CompanionTurnSettledEvent) => void;
-	/** Presence signals for the desktop pet (thinking / working), already reduced by the shared router. */
-	onPresenceSignal?: (signal: AiChatPresenceFeedbackSignal, turn: CompanionTurnDescriptor) => void | Promise<void>;
+	/** Desktop pet feedback for the current quick turn, reduced by the shared router. */
+	onPresenceSignal?: (signal: AiChatPresenceFeedbackSignal) => void | Promise<void>;
+	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void | Promise<void>;
 	createSessionId?: () => string;
 	createMessageId?: () => string;
 	createTurnId?: () => string;
@@ -169,6 +171,7 @@ export function createCompanionTurnCoordinator({
 	onTurnStarted,
 	onTurnSettled,
 	onPresenceSignal,
+	onPetActionSuggested,
 	createSessionId = createDefaultIdFactory('session'),
 	createMessageId = createDefaultIdFactory('message'),
 	createTurnId = createDefaultIdFactory('turn'),
@@ -203,13 +206,10 @@ export function createCompanionTurnCoordinator({
 		}
 	}
 
-	function findActiveTurnEntryByConversation(
-		conversationId: string | undefined,
-		includeTerminal = false,
-	): ActiveTurnEntry | undefined {
+	function findActiveTurnEntryByConversation(conversationId: string | undefined): ActiveTurnEntry | undefined {
 		if (!conversationId) return undefined;
 		for (const entry of activeTurns.values()) {
-			if ((includeTerminal || entry.terminal === undefined) && entry.turn.sessionId === conversationId) {
+			if (entry.terminal === undefined && entry.turn.sessionId === conversationId) {
 				return entry;
 			}
 		}
@@ -241,28 +241,52 @@ export function createCompanionTurnCoordinator({
 		}
 	}
 
+	const feedbackPresentation = createPetChatFeedbackPresentation({
+		async dispatchPresence(signal) {
+			await onPresenceSignal?.(signal);
+		},
+		async dispatchAction(event) {
+			try {
+				await onPetActionSuggested?.(event);
+			} catch (error) {
+				appendTrace({
+					...createChatLifecycleTraceInput(event),
+					step: 'event-emit',
+					sourceWindow: 'quick-input',
+					result: 'failed',
+					reason: error instanceof Error ? error.message : 'pet-action-emit-failed',
+				});
+			}
+		},
+		onPresenceError: (signal, error) => appendTrace(createPresenceFeedbackFailedTraceInput(signal, error)),
+		onActionError: () => {},
+	});
+
 	function routePresenceFeedback(event: AiChatEvent): void {
-		const isTerminal = event.type === 'chat-completed'
-			|| event.type === 'chat-failed'
-			|| event.type === 'chat-cancelled';
-		const turn = findActiveTurnEntryByConversation(event.conversationId, isTerminal)?.turn;
 		const result = routeAiChatPresenceFeedbackEvent(event, presenceFeedbackState);
+		const interruption = result.state === presenceFeedbackState
+			? undefined
+			: event.type === 'chat-started'
+				? 'superseded'
+				: event.type === 'chat-failed'
+					? 'failed'
+					: event.type === 'chat-cancelled'
+						? 'cancelled'
+						: undefined;
+		if (interruption) feedbackPresentation.interrupt(interruption);
 		presenceFeedbackState = result.state;
 
-		if (result.signals.length === 0 && event.type !== 'chat-text-delta') {
+		if (result.signals.length === 0 && result.actionSuggestions.length === 0 && event.type !== 'chat-text-delta') {
 			appendTrace(createPresenceFeedbackIgnoredTraceInput(event));
 		}
 
 		for (const signal of result.signals) {
 			appendTrace(createPresenceFeedbackSignalTraceInput(event, signal));
-			if (!turn) continue;
-			try {
-				void Promise.resolve(onPresenceSignal?.(signal, turn)).catch((error) => {
-					appendTrace(createPresenceFeedbackFailedTraceInput(signal, error));
-				});
-			} catch (error) {
-				appendTrace(createPresenceFeedbackFailedTraceInput(signal, error));
-			}
+			if (interruption && signal.type === 'presence-ended') continue;
+			feedbackPresentation.enqueuePresence(signal);
+		}
+		for (const action of result.actionSuggestions) {
+			feedbackPresentation.enqueueAction(action);
 		}
 	}
 
@@ -549,6 +573,7 @@ export function createCompanionTurnCoordinator({
 		if (disposed) return;
 		disposed = true;
 		replyController.dispose();
+		feedbackPresentation.dispose();
 		activeTurns.clear();
 	}
 
