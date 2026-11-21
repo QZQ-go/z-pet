@@ -4,9 +4,9 @@ import {
 import { mountPetApp } from "../pet-app";
 import { attachDesktopReplyBubbleSurface } from "../pet-app/desktop-reply-bubble-surface";
 import { openPetChatWindow } from "../shell/pet-chat-window";
+import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import { createDefaultPetBootstrapContext } from "./default-pet-context";
 import { readPerformancePowerModeOverride } from "./performance-power-mode-override";
-import { DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS } from "../state/pet-preferences-types";
 
 export async function mountMainPetView(root: HTMLElement): Promise<void> {
 	const interactiveOverlays = new Set<HTMLElement>();
@@ -16,24 +16,22 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 	]);
 
 	let setReplyBubble: ((bubble: HTMLElement | null) => void) | undefined;
-	let getReplyBubbleTtlMs = () => DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS * 1_000;
+	let preferencesService: PetPreferencesRepositoryService | undefined;
 	await mountPetApp(root, {
 		onReplyBubblePlacementReady(set) { setReplyBubble = set; },
-		onPreferencesReady(service) {
-			getReplyBubbleTtlMs = () =>
-				(service.getSnapshot()?.replyBubbleDurationSeconds ?? DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS) * 1_000;
-		},
+		onPreferencesReady(service) { preferencesService = service; },
 		appearance: context.appearance,
 		installedAssetRegistry: context.installedAssetRegistry,
 		performancePowerModeOverride,
 		interactiveOverlays,
 		assetGeometryResolver: createAppDataAssetGeometryResolver(context.appDataAssetStoreDriver),
 	});
+	if (!preferencesService) return;
 
 	// ZP-2026-0076 Wave 3: desktop reply bubble consumes settled quick turns
 	// and opens the full chat window at the persisted message.
-	attachDesktopReplyBubbleSurface({
-		getTtlMs: () => getReplyBubbleTtlMs(),
+	const detachReplyBubble = attachDesktopReplyBubbleSurface({
+		preferencesService,
 		onBubbleVisibilityChange: setReplyBubble,
 		onInteractiveOverlayChange(element) {
 			if (element) interactiveOverlays.add(element);
@@ -45,4 +43,5 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 			void openPetChatWindow({ focusTarget: target });
 		},
 	});
+	window.addEventListener("beforeunload", detachReplyBubble, { once: true });
 }

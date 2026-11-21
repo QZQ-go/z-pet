@@ -1,7 +1,6 @@
 import {
 	isPetQuickTurnSettledPayload,
 	listenToPetQuickTurnSettled,
-	type PetQuickTurnSettledPayload,
 } from "../chat/pet-quick-turn-events";
 import {
 	createPetDesktopReplyBubbleController,
@@ -9,6 +8,8 @@ import {
 	type PetDesktopReplyBubbleController,
 } from "../chat/pet-desktop-reply-bubble";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
+import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
+import { DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS } from "../state/pet-preferences-types";
 
 /**
  * ZP-2026-0076 Wave 3: main-window wiring for the desktop reply bubble.
@@ -19,8 +20,8 @@ import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-produc
  * content is mounted so it can position the measured bubble beside the pet.
  */
 export interface AttachDesktopReplyBubbleSurfaceOptions {
+	preferencesService: Pick<PetPreferencesRepositoryService, "getSnapshot" | "subscribe">;
 	openChat?: (target: { sessionId: string; messageId: string | undefined }) => void;
-	getTtlMs?: () => number;
 	onBubbleVisibilityChange?: (host: HTMLElement | null) => void;
 	onInteractiveOverlayChange?: (element: HTMLElement | null) => void;
 	listen?: (handler: (payload: unknown) => void) => Promise<() => void>;
@@ -31,14 +32,14 @@ export interface AttachDesktopReplyBubbleSurfaceOptions {
 const BUBBLE_HOST_CLASS = "pet-reply-bubble-host";
 
 export function attachDesktopReplyBubbleSurface({
+	preferencesService,
 	openChat,
-	getTtlMs,
 	onBubbleVisibilityChange,
 	onInteractiveOverlayChange,
 	listen = (handler) => listenToPetQuickTurnSettled((payload) => handler(payload)),
 	createController,
 	ownerDocument = document,
-}: AttachDesktopReplyBubbleSurfaceOptions = {}): () => void {
+}: AttachDesktopReplyBubbleSurfaceOptions): () => void {
 	let detached = false;
 	let unlisten: (() => void) | undefined;
 
@@ -57,7 +58,8 @@ export function attachDesktopReplyBubbleSurface({
 	const controller = createController
 		? createController()
 		: createPetDesktopReplyBubbleController({
-				getTtlMs,
+				getTtlMs: () =>
+					(preferencesService.getSnapshot()?.replyBubbleDurationSeconds ?? DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS) * 1_000,
 				onBubbleShown: show,
 				onBubbleReplaced: show,
 				onBubbleDismissed: (_bubble, reason) => {
@@ -67,6 +69,13 @@ export function attachDesktopReplyBubbleSurface({
 				},
 				onOpenChat: (target) => openChat?.(target),
 			});
+
+	let activeSuiteId = preferencesService.getSnapshot()?.suiteLibrary.activeSuiteId;
+	const unsubscribePreferences = preferencesService.subscribe(({ suiteLibrary }) => {
+		if (suiteLibrary.activeSuiteId === activeSuiteId) return;
+		activeSuiteId = suiteLibrary.activeSuiteId;
+		controller.dismiss();
+	});
 
 	host.addEventListener("keydown", (event) => {
 		if (event.key === "Escape") {
@@ -89,10 +98,10 @@ export function attachDesktopReplyBubbleSurface({
 	});
 
 	function handleSettled(payload: unknown): void {
-		if (detached || !isPetQuickTurnSettledPayload(payload)) {
+		if (detached || !activeSuiteId || !isPetQuickTurnSettledPayload(payload) || payload.suiteId !== activeSuiteId) {
 			return;
 		}
-		controller.offer(payload as PetQuickTurnSettledPayload);
+		controller.offer(payload);
 	}
 
 	void listen(handleSettled).then((stop) => {
@@ -116,6 +125,7 @@ export function attachDesktopReplyBubbleSurface({
 
 	return () => {
 		detached = true;
+		unsubscribePreferences();
 		unlisten?.();
 		controller.dispose();
 		onInteractiveOverlayChange?.(null);

@@ -3,6 +3,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { attachDesktopReplyBubbleSurface } from "./desktop-reply-bubble-surface";
 import type { PetQuickTurnSettledPayload } from "../chat/pet-quick-turn-events";
+import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import type { PetPreferences } from "../state/pet-preferences";
 
 const payload: PetQuickTurnSettledPayload = {
 	sessionId: "session-1",
@@ -14,11 +16,31 @@ const payload: PetQuickTurnSettledPayload = {
 	settledAt: 1,
 };
 
+function createPreferencesFixture() {
+	const preferences = createDefaultPetPreferences();
+	preferences.suiteLibrary.activeSuiteId = "suite-a";
+	let onChange: ((next: PetPreferences) => void) | undefined;
+	const unsubscribe = vi.fn(() => { onChange = undefined; });
+	return {
+		getSnapshot: () => preferences,
+		subscribe(listener: (next: PetPreferences) => void) {
+			onChange = listener;
+			return unsubscribe;
+		},
+		publish(activeSuiteId: string) {
+			preferences.suiteLibrary.activeSuiteId = activeSuiteId;
+			onChange?.(preferences);
+		},
+		unsubscribe,
+	};
+}
+
 describe("desktop reply bubble surface", () => {
 	it("measures the rendered dialogue once per reply and collapses only on dismissal", async () => {
 		let receive!: (value: unknown) => void;
 		const seen: (string | null)[] = [];
 		const detach = attachDesktopReplyBubbleSurface({
+			preferencesService: createPreferencesFixture(),
 			listen: async (handler) => {
 				receive = handler;
 				return () => {};
@@ -41,11 +63,51 @@ describe("desktop reply bubble surface", () => {
 		detach();
 	});
 
+	it("closes the previous suite's bubble and ignores late replies while another suite is active", () => {
+		let receive!: (value: unknown) => void;
+		const preferencesService = createPreferencesFixture();
+		const onBubbleVisibilityChange = vi.fn();
+		const detach = attachDesktopReplyBubbleSurface({
+			preferencesService,
+			listen: async (handler) => {
+				receive = handler;
+				return () => {};
+			},
+			onBubbleVisibilityChange,
+		});
+		try {
+			const current = { ...payload, settledAt: Date.now() };
+			receive(current);
+			const host = document.querySelector<HTMLElement>("[data-pet-reply-bubble-host]")!;
+			expect(host.hidden).toBe(false);
+
+			preferencesService.publish("suite-a");
+			expect(host.hidden).toBe(false);
+			preferencesService.publish("suite-b");
+			expect(host.hidden).toBe(true);
+			expect(onBubbleVisibilityChange).toHaveBeenLastCalledWith(null);
+
+			receive({ ...current, assistantMessageId: "late-a" });
+			receive({ ...current, assistantMessageId: "unknown-suite", suiteId: undefined });
+			expect(host.hidden).toBe(true);
+
+			receive({ ...current, assistantMessageId: "reply-b", suiteId: "suite-b", summaryText: "我是第二只桌宠。" });
+			expect(host.hidden).toBe(false);
+			expect(host.querySelector(".pet-reply-bubble__text")?.textContent).toBe("我是第二只桌宠。");
+			receive({ ...current, assistantMessageId: "later-a" });
+			expect(host.querySelector(".pet-reply-bubble__text")?.textContent).toBe("我是第二只桌宠。");
+		} finally {
+			detach();
+		}
+		expect(preferencesService.unsubscribe).toHaveBeenCalledOnce();
+	});
+
 	it("registers an interactive overlay and keeps close separate from opening chat", async () => {
 		let receive: ((value: unknown) => void) | undefined;
 		const openChat = vi.fn();
 		const overlayChanges: Array<HTMLElement | null> = [];
 		const detach = attachDesktopReplyBubbleSurface({
+			preferencesService: createPreferencesFixture(),
 			listen: async (handler) => {
 				receive = handler;
 				return () => { receive = undefined; };
