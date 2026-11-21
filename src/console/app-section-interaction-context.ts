@@ -22,6 +22,7 @@ import type {
 import type { MountActiveConsoleSectionInteractionsOptions } from "./app-section-interactions";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import type { AssistantSpaceAdminClient } from "../assistant/assistant-space-client";
+import type { PetSkillRegistryClient } from "../skills/pet-skill-registry-client";
 import type { ConsolePreferencesStateController } from "./preferences-state";
 import type { ConsoleSurfaceStateController } from "./surface-state";
 import { resolvePlatformOs } from "../pet-app/runtime-environment";
@@ -63,6 +64,7 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 	actionEditorOncePreviewLifecycle: ActionEditorOncePreviewLifecycleController;
 	toastController: PetConsoleToastController;
 	spaceAdminClient?: AssistantSpaceAdminClient;
+	skillRegistryClient?: PetSkillRegistryClient | null;
 	refreshSpaceManagement?: () => void;
 }
 
@@ -93,6 +95,7 @@ export function createConsoleSectionInteractionMountOptions({
 	actionEditorOncePreviewLifecycle,
 	toastController,
 	spaceAdminClient,
+	skillRegistryClient,
 	refreshSpaceManagement,
 }: CreateConsoleSectionInteractionMountOptionsOptions): MountActiveConsoleSectionInteractionsOptions {
 	const aiState = aiSettingsState.getSnapshot();
@@ -200,6 +203,7 @@ export function createConsoleSectionInteractionMountOptions({
 			surfaceState.getSnapshot().pendingDeleteSpaceProbe,
 		setPendingDeleteSpaceProbe: surfaceState.setPendingDeleteSpaceProbe,
 		spaceAdminClient,
+		skillRegistryClient,
 		refreshSpaceManagement,
 		setActiveSection: surfaceState.setActiveSection,
 		getRecentlyImportedSuiteId: () =>

@@ -6,68 +6,24 @@
   min-width: 0;
 }
 
-.pet-assistant-skills__lead {
-  min-height: 20px;
-}
-
-.pet-assistant-skills__lead-copy {
-  margin: 0;
-  color: var(--pet-ui-content-secondary);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
 .pet-assistant-skills__body {
   display: grid;
   gap: 20px;
   min-width: 0;
 }
 
-.pet-assistant-skills__status-strip {
+.pet-assistant-skills__header-count {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  min-width: 0;
-  padding: 13px 16px;
-  border: 1px solid var(--pet-ui-border);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--pet-ui-surface-raised) 86%, transparent);
-}
-
-.pet-assistant-skills__status-copy {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 7px;
-  min-width: 0;
-}
-
-.pet-assistant-skills__status-copy > span {
-  color: var(--pet-ui-content-low);
-  font-size: 11px;
-}
-
-.pet-assistant-skills__status-copy strong {
-  color: var(--pet-ui-content-primary);
-  font-family: var(--pet-ui-font-display);
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.pet-assistant-skills__status-copy small {
-  flex-basis: 100%;
-  color: var(--pet-ui-content-secondary);
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.pet-assistant-skills__status-count {
-  flex: 0 0 auto;
+  min-height: 32px;
   color: var(--pet-ui-content-low);
   font-family: var(--pet-ui-font-mono);
   font-size: 11px;
   white-space: nowrap;
+}
+
+.pet-assistant-skills__header-count:empty {
+  display: none;
 }
 
 .pet-assistant-skills__section-heading {
@@ -186,13 +142,6 @@
 .pet-assistant-skills__source-actions .pet-console-button,
 .pet-assistant-skills__setting-row > .pet-console-button {
   white-space: nowrap;
-}
-
-.pet-assistant-skills__notice {
-  margin: -9px 0 0;
-  color: var(--pet-ui-content-low);
-  font-size: 11px;
-  line-height: 1.45;
 }
 
 .pet-assistant-skills__registry-heading {
@@ -408,14 +357,9 @@
     gap: 16px;
   }
 
-  .pet-assistant-skills__status-strip,
   .pet-assistant-skills__section-heading {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .pet-assistant-skills__status-count {
-    white-space: normal;
   }
 
   .pet-assistant-skills__setting-row {

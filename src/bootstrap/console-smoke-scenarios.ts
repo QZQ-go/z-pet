@@ -6,6 +6,7 @@ export const CONSOLE_SMOKE_SCENARIOS = [
 	{ id: "gallery-pages", section: "gallery", label: "图库分页", description: "三页用户资产，检查分页控件状态与页码跳转" },
 	{ id: "action-templates", section: "action-templates", label: "动作模板素材浏览", description: "跨插槽聚合、长名称、多素材与停用素材预览" },
 	{ id: "blueprint-notices", section: "blueprint", label: "蓝图待处理事项", description: "未绑定触发、动作提醒与右下角详情弹层" },
+	{ id: "assistant-skills", section: "assistant-skills", label: "助理 Skill", description: "标题右侧计数、来源开关、导入操作与 39 行长列表" },
 	{ id: "ai-empty", section: "ai", label: "AI 空模型池", description: "零模型，从常驻添加入口新建" },
 	{ id: "ai-single", section: "ai", label: "AI 单模型", description: "唯一 DeepSeek，可停用、删除和重新添加" },
 	{ id: "ai-accounts", section: "ai", label: "AI 同名多账号", description: "相同模型在不同服务账号下独立维护" },
