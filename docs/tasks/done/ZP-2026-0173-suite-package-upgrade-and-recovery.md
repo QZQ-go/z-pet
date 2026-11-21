@@ -7,15 +7,15 @@ Updated: 2026-11-21
 Scope: suite-package-upgrade, recoverable-version, console, external-agent
 Source: 用户发现升级桌宠包后还需另行删除旧套组，确认整包替换并保留一份可恢复版本，同时要求同步外部 Agent 接入能力
 Depends-On: ZP-2026-0153, ZP-2026-0155
-Related: docs/product/桌宠套组产品说明.md, docs/product/开放桌宠包格式.md, docs/architecture/assets/pet-suite-package-and-asset-store.done.md, docs/architecture/ai/companion-assistant-workspace.done.md, docs/design/control-console-ui-design.md, docs/KB/decisions/0010-live-zpet-install-without-confirmation.md
+Related: docs/product/桌宠套组产品说明.md, docs/product/开放桌宠包格式.md, docs/architecture/assets/pet-suite-package-and-asset-store.done.md, docs/architecture/ai/companion-assistant-workspace.done.md, docs/design/control-console-ui-design.md, docs/KB/decisions/0010-live-zpet-install-without-confirmation.md, docs/KB/decisions/0012-suite-package-upgrade-recovery.md
 
 # 桌宠包整包升级与单版本恢复
 
 ## 当前交接摘要
 
-2026-11-21：用户确认新增独立的“升级桌宠”能力，升级采用新包整包替换，并为每只桌宠保留一份可恢复版本，以应对升级失败或升级后无法使用；外部 Agent 接入服务也要能够执行升级。当前为 ready，可按本文实现，无需重新裁决普通导入是否覆盖、替换范围或恢复版本数量。
+2026-11-21：完成本机单槽 recovery slot、升级/恢复 CAS 与 assets GC 引用保护，统一接入 app-owned jobs / evidence / journal；控制台按 suiteId 确认整包升级与恢复，Pi tools v12、外部 management `suite-restore`、外部 install CLI 显式 upgrade 及内置 Skill 指引均已同步。升级确认绑定对话框目标 revision 与包预览 SHA-256；pending 操作会禁用同 suite 的版本菜单项。普通导入仍新增套组。全仓 TS / Rust 测试、build、docs / skill 检查和三档浏览器布局验收通过。
 
-当前控制台与在线安装服务只支持追加新套组；外部 `pet-control` 管理协议支持查询、切换和删除，Pi typed app tools 支持包投递、检查、安装与安装状态查询。所有现有安装路径都保持“新增套组”语义。本任务增加独立升级与恢复语义，不能让普通安装因包 ID、名称或版本相同而改为覆盖。
+开工基线曾仅支持新增套组：外部 `pet-control` 只能查询、切换和删除，Pi app tools 只提供包投递、安装与状态查询。以上为历史事实，不代表当前实现。长期事实已回填到本任务关联的 product、package / preferences / assistant architecture 与 console design 文档。
 
 ## 目标
 
@@ -38,13 +38,13 @@ Related: docs/product/桌宠套组产品说明.md, docs/product/开放桌宠包�
 | 领域 | 当前事实 | 相关代码 / 文档 |
 | --- | --- | --- |
 | 产品导入语义 | 导入默认新增，同名追加编号，重复导入继续创建副本；`metadata.id` 不参与本机覆盖或去重 | `docs/product/桌宠套组产品说明.md`、`docs/product/开放桌宠包格式.md` |
-| 包实例化 | importer 生成新 suite ID、安装新的 package asset refs，并追加 suite | `src/state/pet-preferences-suite-package.ts#importPetSuitePackage`、`src/suite/pet-suite-package-import.ts` |
-| 在线安装 | 控制台、桌宠助理与外部投递使用 app-owned 安装 job，现有 commit 仅追加新 suite | `src/suite/pet-suite-package-install-service.ts#createPackageInstallService`、`src/pet-app/install-executor.ts`、`src-tauri/src/commands/install_jobs.rs` |
-| 控制台 | 套组页头提供「导入桌宠包」，单卡提供切换、详情和低频菜单，无升级或恢复入口 | `src/console/app-rendering.ts`、`src/console/suite-panel.ts`、`src/console/panels.ts` |
+| 包实例化 | 普通 importer 生成新 suite ID 并追加；显式 `replaceSuiteId` 才保留目标 ID 替换，不读写恢复字段到 portable package | `src/state/pet-preferences-suite-package.ts#importPetSuitePackage`、`src/suite/pet-suite-package-import.ts` |
+| 在线事务 | 新增、升级与恢复共用 app-owned jobs；升级绑定 target / package SHA-256 / expected revision，恢复绑定 target / revision，由 main executor CAS 提交并用 evidence / journal 对账 | `src/suite/pet-suite-package-install-service.ts#createPackageInstallService`、`src/pet-app/install-executor.ts`、`src-tauri/src/commands/install_jobs.rs` |
+| 控制台 | 页头「导入桌宠包」只新增；单卡菜单支持包摘要、整包升级、恢复上一版本、损坏槽及 pending 状态 | `src/console/panels.ts#renderPetSuitePanel`、`src/console/suite-panel.ts#mountSuitePanelInteractions` |
 | 本机资产 | installed asset store 使用 CAS 与 staging；孤儿回收按 suite library 引用统计 | `src/asset-store/pet-app-data-asset-store.ts`、`src/state/pet-preferences-bootstrap.ts` |
-| 外部管理协议 | `ops:pet-control` 通过窄 management protocol 查询 / 切换 / 删除；安装复用 `ops:install-zpet` | `src/suite/pet-management-contract.ts`、`src/state/pet-suite-management.ts`、`src-tauri/src/commands/pet_management.rs`、`src/pet-app/management-executor.ts`、`ops/pet-control.mjs`、`ops/install-zpet.mjs` |
-| 内置 Agent 工具 | Rust typed app-tools 合同与 Pi worker mirror 声明 `suite_package_install` 为新增套组，当前合同 v11 | `src-tauri/src/commands/assistant/app_tools.rs`、`src/assistant/assistant-app-tools.ts`、`ops/pi/app-tools.mjs` |
-| Agent 操作指引 | 制作 Skill 与 zpet-guide 说明当前安装会创建新套组 | `.agents/skills/zpet-character-production/references/tools-app.md`、`src-tauri/resources/skills/zpet-character-production/references/tools-app.md`、`src-tauri/resources/skills/zpet-guide/references/app-operations.md` |
+| 外部管理协议 | `ops:pet-control` 增加显式 `suites restore <suiteId>`；`suites upgrade` 经 package-operation capability 提交 app-owned job；旧实例返回 unsupported | `src/suite/pet-management-contract.ts`、`src/state/pet-suite-management.ts`、`src-tauri/src/commands/pet_management.rs`、`ops/pet-control.mjs`、`ops/install-zpet.mjs` |
+| 内置 Agent 工具 | Pi typed app-tools 合同 v12；install 仍新增，upgrade / restore 是显式 suiteId 操作，status 返回 operationKind | `src-tauri/src/commands/assistant/app_tools.rs`、`src/assistant/assistant-app-tools.ts`、`ops/pi/app-tools.mjs` |
+| Agent 操作指引 | canonical 制作 Skill 与 zpet-guide 区分导入新增、升级整包替换和恢复槽交换 | `.agents/skills/zpet-character-production/references/tools-app.md`、`src-tauri/resources/skills/zpet-character-production/references/tools-app.md`、`src-tauri/resources/skills/zpet-guide/references/app-operations.md` |
 
 包的 `metadata.version` 当前只是作者填写的字符串，没有排序规则；升级目标由用户显式选择的本机 suite ID 决定，版本号只用于结果展示，不作为比较或冲突裁决条件。
 
@@ -79,18 +79,18 @@ Related: docs/product/桌宠套组产品说明.md, docs/product/开放桌宠包�
 
 ## 验收标准
 
-- [ ] 普通导入同名或同 `metadata.id` 的包仍创建新 suite，不覆盖现有套组。
-- [ ] 对明确目标升级时，新包全部包管理字段生效，目标 suite ID 保持不变，活动套组保持不变。
-- [ ] 用户在本机编辑过的包管理字段按已确认整包替换语义被替换；聊天历史、助理空间、凭据和应用级状态未被包或 recovery snapshot 覆盖。
-- [ ] 每个目标最多有一份持久可恢复版本；连续成功升级只保留最近一次成功替换前的版本，不增长历史数量。
-- [ ] 升级前校验失败、staging 失败、CAS/revision 冲突和提交失败均保留当前桌宠与既有恢复版本；无未引用半安装资产。
-- [ ] commit outcome unknown、主窗口中断、应用重启和同 operationId 重试均可对账，既不丢失目标套组，也不发生重复替换或恢复槽误轮换。
-- [ ] 恢复成功将上一版本完整恢复到同一 suite ID，并把恢复前 current 放入唯一 recovery slot；恢复失败保留 current 与可恢复版本。
-- [ ] 不再被 current 或 recovery 引用的旧资产仅在 commit 确认后经安全 GC 回收；其他套组共享或引用的资产保留。
-- [ ] 控制台能够区分新增、升级与恢复的阶段 / 终态，能查看并执行最近版本恢复。
-- [ ] Pi typed app tools、worker mirror 和 `ops:pet-control` 均可显式升级和恢复；参数校验、capability discovery、幂等重试、状态查询和错误终态一致。旧 `install` 命令仍按新增语义工作。
-- [ ] Skill 与 CLI 指引不再把升级描述为普通新增安装，亦不声称 metadata ID / version 会自动挑选覆盖目标。
-- [ ] 聚焦替换 / 恢复 / 并发 / 崩溃恢复与外部协议测试通过，并通过仓库 `npm test`、`npm run build`、`npm run docs:check`；涉及 UI 的实现按 UI 工作流完成真实浏览器验收。
+- [x] 普通导入同名或同 `metadata.id` 的包仍创建新 suite，不覆盖现有套组。
+- [x] 对明确目标升级时，新包全部包管理字段生效，目标 suite ID 保持不变，活动套组保持不变。
+- [x] 用户本机包管理字段按整包替换语义被替换；聊天历史、助理空间、凭据和应用级状态不在 portable package 或 recovery snapshot 内。
+- [x] 每个目标最多一份持久可恢复版本；连续成功升级覆盖为最近一次前版；restore 后 current 与 slot 互换。
+- [x] 校验 / 写资产 / CAS / revision 失败保留 current 与已有 slot；journal cleanup 只回收未被已提交快照引用的 operation assets。
+- [x] commit outcome unknown、主窗口重载 / 应用重启和同 operationId 重试使用 repository receipt、install evidence 与 journal 对账，不重复替换或轮换。
+- [x] 恢复成功写回同一 suite ID 并将恢复前 current 放入唯一 slot；损坏快照有独立状态且拒绝执行。
+- [x] 资产 GC 统计 current 与 recovery snapshots，并保留其他套组仍引用的共享资源。
+- [x] 控制台区分新增、升级与恢复阶段 / 终态，显示包名称、作者、版本、整包替换含义、可恢复与损坏状态；pending 同 suite 作业禁用重复版本操作。
+- [x] Pi typed app tools / worker mirror 与 `ops:pet-control` 支持显式升级和恢复、严格白名单、capability discovery、幂等状态查询和识别错误；旧 install 继续新增。
+- [x] Skill 与 CLI 指引区分导入新增、整包升级和上一版本恢复，不按 metadata ID / version 猜目标。
+- [x] `npm test`、`npm run build`、`cargo test`、`npm run docs:check`、`npm run skills:check` 与真实控制台三档浏览器验收均通过。
 
 ## 非目标
 
@@ -101,13 +101,20 @@ Related: docs/product/桌宠套组产品说明.md, docs/product/开放桌宠包�
 - 不实现在线市场、自动检查更新、自动下载或后台无用户意图更新。
 - 不实现跨设备恢复或无限历史备份。
 
-## 计划分步交付
+## 完成的交付
 
-1. 明确 recovery slot 的持久化与资产引用模型、CAS / journal / 对账状态机；以协议与状态转移测试先覆盖失败和重启路径。
-2. 实现共享 package upgrade / restore 服务，并把替换、恢复、资产回收与现有导入 job / repository 边界正确组合。
-3. 将控制台升级与恢复入口接入共享 job，补卡片 / 详情状态、失败恢复和键盘交互。
-4. 扩展外部 management protocol / `ops:pet-control` 与 typed app tools / Pi worker。更新内置 Skill 源文档并生成应用资源副本。
-5. 同步产品、架构、设计文档与导航；完成聚焦检查、全仓测试、构建、文档检查及真实入口验收。
+- Recovery slot 随本机 preferences 持久化；CAS / journal / evidence 与资产 GC 引用保护覆盖 upgrade / restore。
+- 共享在线 job executor 支持 create-new、explicit upgrade、restore swap，并绑定目标、revision 与升级预览 SHA-256。
+- 控制台对象菜单、包摘要确认、单槽恢复、损坏提示、pending 禁用、失败反馈与键盘焦点恢复已接入。
+- Management restore、外部 CLI upgrade、Pi typed tools v12 / worker mirror 和生成后的 Skill 资源同步。
+- 产品、package / preferences / assistant architecture、控制台设计与任务导航均已回填。
+
+## 验收与证据
+
+- 2026-11-21 `npm test`：416 files，5960 passed、1 skipped；覆盖普通导入、连续套槽轮换 / 恢复 / CAS 冲突、资产引用 GC、控制台、Agent 合同与外部 CLI。
+- 2026-11-21 `cargo test`：722 passed、0 failed、17 ignored；编译输出另有既存 `private_interfaces` 和 `dead_code` warning。
+- 2026-11-21 `npm run build`、`npm run docs:check`、`npm run skills:check` 均通过。Vite 有 app chunk 超过 500 kB 的既存建议；Docs check 仅报告无关任务 ZP-2026-0161 的更新时间提醒。
+- 浏览器入口 `http://127.0.0.1:1422/?view=console-smoke&scenario=suite-list&section=suite`，DPR 1，viewport `1100x760`、`820x620`、`560x420`：document scrollWidth 均等于 viewport width，suite main 无横向溢出。窄窗菜单 rect `[389,249]-[531,399]` 完全位于 560x420 视口；打开后焦点进入 menuitem，Escape 后返回原 trigger。确认对话框元数据、覆盖说明、焦点与 Tab 回环由控制台单测覆盖；截图仅为临时浏览器产物，不入 Git。
 
 ## 风险与回滚
 
@@ -119,4 +126,4 @@ Related: docs/product/桌宠套组产品说明.md, docs/product/开放桌宠包�
 
 ## 长期结论回填
 
-实现验收通过后更新 `docs/product/桌宠套组产品说明.md` 与 `docs/product/开放桌宠包格式.md` 的升级心智；更新 `docs/architecture/assets/pet-suite-package-and-asset-store.done.md` 的 replacement / recovery、资产引用与事务边界；更新 `docs/architecture/ai/companion-assistant-workspace.done.md`、外部 management / preferences 架构文档以及 `docs/design/control-console-ui-design.md` 的实际能力和入口。若跨文件提交与恢复事务形成新的长期决策，增加 ADR 并在本文关联，不以任务计划冒充已落地事实。
+长期结论已回填到产品、package / preferences / assistant architecture 与 console design；跨文件恢复槽、CAS 与 GC 边界记录在 [ADR 0012](../../KB/decisions/0012-suite-package-upgrade-recovery.md)。

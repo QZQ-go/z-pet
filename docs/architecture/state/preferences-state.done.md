@@ -2,11 +2,12 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-04（ZP-2026-0163：整库候选 revision 绑定与 reload 追平）
+> 最后更新：2026-11-21（ZP-2026-0173：本机单槽套组恢复快照与 CAS 交换）
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化
-> Verified: 2026-11-04
+> Verified: 2026-11-21
 > Code-Anchor: src/state/pet-preferences-repository-service.ts#createPetPreferencesRepositoryService
 > Code-Anchor: src/state/pet-preferences-bootstrap.ts#convergeInlineImages
+> Code-Anchor: src/state/pet-preferences-service-operations.ts#createPetPreferencesOperations
 
 ## 职责
 
@@ -26,6 +27,7 @@
 - canonical 文件位于 Tauri `AppLocalData/state/preferences.json`（版本化 envelope：schemaVersion、revision、revisionWatermark、receipts、migration markers）；同一应用标识的 Tauri debug 与 packaged release 读写同一文件，WebView origin 变化不再产生第二份桌面事实。
 - 写入走 revision / CAS + operationId 幂等回执 + 原子写 + 最近有效备份（`preferences.last-good.json`）；`preferences-revision-changed` 事件只携带新 revision，其他窗口记录最高已观察 revision，并以有界 reload 追平。reload 失败保留最后成功快照，卸载后完成的读取不再发布。
 - 套组追加（`suite-import`）在 `committed` / `already-committed` 后额外落一份安装证据 `AppLocalData/install-jobs/evidence/<operationId>.json`（operationId → 实际 suiteId + committed revision）。滚动回执只有 256 条，安装结果的持久对账以这份证据为准；写证据失败只记诊断，不否定已成立的提交。
+- 显式整包升级与恢复使用独立 `suite-package-upgrade` / `suite-package-restore` mutation，绑定 `targetSuiteId` 和 expected revision；成功提交后同一 preferences CAS 交换 current 与唯一 `suiteRecoverySlots` 快照。损坏快照仅由 `suiteRecoveryCorruptSuiteIds` 标记，不伪装为可恢复版本；快照不导出到开放桌宠包。
 - **套组移除身份保全（ZP-2026-0155 交付的 0154-A 切片）**：native commit 在同一串行写锁内、CAS 通过后、canonical 替换之前对比旧 / 新套组集合，为被移除且已有助理空间的套组在 `AppData/assistant/<sha256(suiteId)>/space.json` 写入版本化身份 sidecar（原 suiteId、最后已知名称、登记时间、来源 `delete-preservation`）。已有同身份 sidecar 幂等跳过；符号链接、非目录、损坏或身份不符的 sidecar 拒绝覆盖；保全失败时提交按可重试 storage-failure 中止、canonical 不变。无套组移除的提交不做任何额外 I/O。`restore_backup()`（旧 canonical 已损坏、旧集合不可读）不在该切片覆盖范围，空间目录发现与归属待确认由 ZP-2026-0154 承接。实现：`src-tauri/src/commands/preferences/space_preservation.rs`。
 - **提交证据查询（ZP-2026-0155）**：`preferences_operation_evidence`（仅 `main` 窗口）以三态（confirmed / absent / unknown）+ 原提交 revision 回答某 operationId 是否已提交，供外部管理通道的崩溃恢复门控；unknown 不得解释为未提交。
 - TS 侧经 `PetPreferencesRepository` 边界（`load` / `initializeDefault` / `commit` / `loadAndSubscribe`）访问；`src/state/pet-preferences-tauri-repository.ts` 是 Tauri 实现，`pet-preferences-repository-engine.ts` 是纯函数语义基线（fake / browser sandbox 共用）。

@@ -53,7 +53,16 @@ export interface PetPreferences {
   rendererPreference: PetRendererPreference;
   themePreference: PetThemePreference;
   suiteLibrary: PetSuiteLibrary;
+  /** One local, non-exported recovery snapshot per suite. */
+  suiteRecoverySlots: Record<string, PetSuiteRecoverySlot>;
+  /** Target suite ids whose persisted recovery slot failed structural validation. */
+  suiteRecoveryCorruptSuiteIds: string[];
   localAppState: PetLocalAppState;
+}
+
+export interface PetSuiteRecoverySlot {
+	suite: PetSuite;
+	savedAt: string;
 }
 
 export interface PetSuite {
@@ -217,7 +226,7 @@ export interface PetGalleryItem {
   suiteId?: string;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'actionTemplates' | 'actionRoutes' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'avatar' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'themePreference' | 'suiteLibrary' | 'localAppState'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'actionTemplates' | 'actionRoutes' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'avatar' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'themePreference' | 'suiteLibrary' | 'suiteRecoverySlots' | 'suiteRecoveryCorruptSuiteIds' | 'localAppState'> & {
   schedulerConfig?: PetSchedulerConfig;
   restConfig?: PetRuntimeRestConfig;
   appearanceRefs?: SuiteAppearanceRefs;
@@ -242,6 +251,8 @@ export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'rest
   rendererPreference?: PetRendererPreference;
   themePreference?: PetThemePreference;
   suiteLibrary?: PetSuiteLibrary;
+  suiteRecoverySlots?: Record<string, PetSuiteRecoverySlot>;
+  suiteRecoveryCorruptSuiteIds?: string[];
   localAppState?: PetLocalAppState;
   installedAssetRegistry?: InstalledAssetRegistry;
 };
@@ -275,6 +286,8 @@ export interface ImportPetSuitePackageOptions {
    * jobs persist it so retries and recovery never invent a new identity.
    */
   suiteId?: string;
+  /** Explicitly replace this suite; plain imports never use this path. */
+  replaceSuiteId?: string;
 }
 
 export const DEFAULT_PET_SCALE = 1;

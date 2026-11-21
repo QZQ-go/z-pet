@@ -36,6 +36,31 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 			}
 		});
 	};
+	// 模型服务组头的凭据存储说明弹层：与行内更多菜单同一套开合与关闭规则。
+	const credentialInfoTrigger = root.querySelector<HTMLButtonElement>("[data-ai-credential-info-trigger]");
+	const credentialInfoPopover = root.querySelector<HTMLElement>("[data-ai-credential-info-popover]");
+	const closeCredentialInfo = (restoreFocus = false): void => {
+		if (!credentialInfoPopover || credentialInfoPopover.hidden) return;
+		credentialInfoPopover.hidden = true;
+		credentialInfoTrigger?.setAttribute("aria-expanded", "false");
+		if (restoreFocus) credentialInfoTrigger?.focus();
+	};
+	if (credentialInfoTrigger && credentialInfoPopover) {
+		credentialInfoTrigger.addEventListener("click", () => {
+			const opening = credentialInfoPopover.hidden;
+			closeModelMenus();
+			credentialInfoPopover.hidden = !opening;
+			credentialInfoTrigger.setAttribute("aria-expanded", String(opening));
+			if (opening) {
+				const anchor = credentialInfoTrigger.getBoundingClientRect();
+				const bounds = credentialInfoPopover.getBoundingClientRect();
+				credentialInfoPopover.style.position = "fixed";
+				credentialInfoPopover.style.left = `${Math.max(8, Math.min(anchor.right - bounds.width, window.innerWidth - bounds.width - 8))}px`;
+				credentialInfoPopover.style.top = `${anchor.bottom + bounds.height + 8 <= window.innerHeight ? anchor.bottom + 4 : Math.max(8, anchor.top - bounds.height - 4)}px`;
+				credentialInfoPopover.style.right = "auto";
+			}
+		}, { signal });
+	}
 	root.querySelectorAll<HTMLButtonElement>("[data-ai-model-more]").forEach((button) => {
 		button.addEventListener("keydown", (event) => {
 			if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -48,6 +73,7 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 			if (!menu) return;
 			const opening = menu.hidden;
 			closeModelMenus();
+			closeCredentialInfo();
 			menu.hidden = !opening;
 			button.setAttribute("aria-expanded", String(opening));
 			if (opening) {
@@ -64,13 +90,16 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 	root.addEventListener("keydown", (event) => {
 		if (event.key === "Escape" && root.querySelector('[data-ai-model-more][aria-expanded="true"]')) {
 			event.preventDefault(); closeModelMenus(true);
+		} else if (event.key === "Escape" && credentialInfoPopover && !credentialInfoPopover.hidden) {
+			event.preventDefault(); closeCredentialInfo(true);
 		}
-		if (event.key === "Tab") closeModelMenus();
+		if (event.key === "Tab") { closeModelMenus(); closeCredentialInfo(); }
 	}, { signal });
 	root.ownerDocument.addEventListener("pointerdown", (event) => {
 		if (event.target instanceof Element && !event.target.closest(".pet-ai-model-more")) closeModelMenus();
+		if (event.target instanceof Element && !event.target.closest("[data-ai-credential-info]")) closeCredentialInfo();
 	}, { signal });
-	root.querySelector("[data-console-main-scroll]")?.addEventListener("scroll", () => closeModelMenus(), { signal });
+	root.querySelector("[data-console-main-scroll]")?.addEventListener("scroll", () => { closeModelMenus(); closeCredentialInfo(); }, { signal });
 	const closeServices = (): void => {
 		setAiSettingsPage("models"); syncMarkup();
 		root.querySelector<HTMLButtonElement>("[data-ai-manage-services]")?.focus();

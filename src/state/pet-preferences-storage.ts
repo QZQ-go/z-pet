@@ -47,6 +47,8 @@ interface StoredPetPreferencesValue {
   rendererPreference?: unknown;
   themePreference?: unknown;
   suiteLibrary?: unknown;
+  suiteRecoverySlots?: unknown;
+  suiteRecoveryCorruptSuiteIds?: unknown;
   localAppState?: unknown;
 }
 
@@ -85,6 +87,8 @@ export function parseStoredPetPreferencesCandidate(
       rendererPreference: parsed.rendererPreference,
       themePreference: parsed.themePreference,
       suiteLibrary: parsed.suiteLibrary,
+      suiteRecoverySlots: parsed.suiteRecoverySlots,
+      suiteRecoveryCorruptSuiteIds: parsed.suiteRecoveryCorruptSuiteIds,
       localAppState: parsed.localAppState,
       installedAssetRegistry: options.installedAssetRegistry,
     };

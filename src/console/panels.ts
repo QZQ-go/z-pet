@@ -507,11 +507,15 @@ export function renderSuiteDeleteConfirmation({
 
 export function renderPetSuitePanel({
 	suiteLibrary,
+	suiteRecoverySlots = {},
+	suiteRecoveryCorruptSuiteIds = [],
 	installedAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 	installedAssetRegistry,
 	openMenuId,
 }: {
 	suiteLibrary: PetSuiteLibrary;
+	suiteRecoverySlots?: PetPreferences["suiteRecoverySlots"];
+	suiteRecoveryCorruptSuiteIds?: readonly string[];
 	installedAssetStoreIndex?: InstalledAssetStoreIndex;
 	installedAssetRegistry?: InstalledAssetRegistry;
 	openMenuId: string | null;
@@ -543,6 +547,8 @@ export function renderPetSuitePanel({
 							);
 							const suitePolicy = projectPetSuitePolicy(suite, suiteLibrary);
 							const canResetSuite = isActiveSuite && suitePolicy.canResetFromTemplate;
+							const recoverySuite = suiteRecoverySlots[suite.id]?.suite;
+							const recoveryCorrupt = suiteRecoveryCorruptSuiteIds.includes(suite.id);
 							const isMenuOpen = openMenuId === suite.id;
 							const previewControlsMarkup = `
 								<div class="pet-console-suite-card__toolbar">
@@ -566,6 +572,33 @@ export function renderPetSuitePanel({
 									role="menu"
 									${isMenuOpen ? "" : "hidden"}
 								>
+									<button
+										class="${PET_CONSOLE_UI_CLASSES.menuItem}"
+										type="button"
+										data-suite-action="upgrade"
+										data-suite-id="${suiteId}"
+										role="menuitem"
+									>
+										升级桌宠
+									</button>
+									${recoverySuite ? `
+										<button
+											class="${PET_CONSOLE_UI_CLASSES.menuItem}"
+											type="button"
+											data-suite-action="restore-package"
+											data-suite-id="${suiteId}"
+											data-suite-recovery-corrupt="false"
+											role="menuitem"
+											title="${escapeHtml(recoverySuite.name)}${recoverySuite.packageMetadata?.version ? ` ${escapeHtml(recoverySuite.packageMetadata.version)}` : ""}"
+										>
+											恢复上一版本
+										</button>
+									`.trim() : ""}
+									${!recoverySuite && recoveryCorrupt ? `
+										<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" disabled data-suite-recovery-corrupt="true" data-suite-id="${suiteId}" data-suite-action="restore-package" title="恢复快照无法读取">
+											上一版本损坏
+										</button>
+									`.trim() : ""}
 									${
 										canResetSuite
 											? `

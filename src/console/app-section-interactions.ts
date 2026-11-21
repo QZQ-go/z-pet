@@ -719,6 +719,7 @@ export function mountActiveConsoleSectionInteractions({
 			deleteConfirmAction,
 			deleteDialog,
 			preferencesService,
+			preferencesRepositoryService,
 			applyLocalPreferenceUpdate,
 			getPreferences,
 			getOpenSuiteMenuId,

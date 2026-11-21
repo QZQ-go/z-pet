@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -22,7 +22,7 @@ afterEach(async () => {
 const RUNNING_PID = 999999;
 const INSTANCE_ID = "instance-test1234";
 
-async function createInstance({ withManagement = true, managementCommands } = {}) {
+async function createInstance({ withManagement = true, managementCommands, packageOperations = ["install", "upgrade", "restore"] } = {}) {
   const root = path.join(baseDirectory, "com.qzq.zpet");
   const jobsDirectory = path.join(root, "install-jobs");
   const managementRoot = path.join(root, "management");
@@ -43,6 +43,7 @@ async function createInstance({ withManagement = true, managementCommands } = {}
     execPath: "/usr/local/bin/z-pet",
     dropDirectory: path.join(jobsDirectory, "drop"),
     jobsDirectory: path.join(jobsDirectory, "jobs"),
+    packageOperations,
     updatedAt: Date.now(),
     ...(withManagement
       ? {
@@ -126,6 +127,17 @@ describe("parseArgs", () => {
       "suites", "activate", "suite-x", "--instance", INSTANCE_ID, "--operation-id", "op-2",
     ]);
     expect(activate).toMatchObject({ subcommand: "activate", operationId: "op-2" });
+
+    const upgrade = parseArgs([
+      "suites", "upgrade", "suite-x", "--package", "/tmp/new.zpet", "--instance", INSTANCE_ID,
+      "--apply", "--expected-revision", "14", "--operation-id", "op-up", "--wait",
+    ]);
+    expect(upgrade).toMatchObject({ subcommand: "upgrade", target: "suite-x", packagePath: "/tmp/new.zpet", expectedRevision: 14, operationId: "op-up" });
+    const restore = parseArgs([
+      "suites", "restore", "suite-x", "--instance", INSTANCE_ID,
+      "--apply", "--expected-revision", "15", "--operation-id", "op-restore",
+    ]);
+    expect(restore).toMatchObject({ subcommand: "restore", target: "suite-x", expectedRevision: 15, operationId: "op-restore" });
   });
 
   it("rejects malformed invocations with invalid-arguments", () => {
@@ -135,6 +147,7 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["suites", "delete", "suite x", "--instance", INSTANCE_ID])).toThrow("invalid-arguments");
     expect(() => parseArgs(["suites", "activate", "suite-x", "--instance", INSTANCE_ID])).toThrow("invalid-arguments");
     expect(() => parseArgs(["suites", "delete", "suite-x", "--instance", INSTANCE_ID, "--apply"])).toThrow("invalid-arguments");
+    expect(() => parseArgs(["suites", "upgrade", "suite-x", "--instance", INSTANCE_ID, "--apply", "--expected-revision", "2", "--operation-id", "op-1"])).toThrow("invalid-arguments");
     expect(() => parseArgs(["status", "op-1", "--instance", INSTANCE_ID])).toThrow("invalid-arguments");
     expect(() => parseArgs(["status", "op-1", "--kind", "other", "--instance", INSTANCE_ID])).toThrow("invalid-arguments");
     expect(() => parseArgs(["suites", "list", "--instance", INSTANCE_ID, "--unknown"])).toThrow("invalid-arguments");
@@ -173,6 +186,33 @@ describe("runCommand instances", () => {
       exitCode: 1,
     });
   });
+});
+
+describe("runCommand external upgrade", () => {
+	it("routes an explicit target upgrade into the app-owned install job protocol", async () => {
+		await createInstance({ withManagement: false });
+		const installCommand = vi.fn(async (argv) => ({
+			ok: true,
+			code: "ok",
+			exitCode: 0,
+			operationId: "op-upgrade",
+			status: "pending",
+			operationKind: "upgrade",
+		}));
+		const report = await runCommand(argvWithBase([
+			"suites", "upgrade", "suite-target", "--package", "/tmp/replacement.zpet",
+			"--instance", INSTANCE_ID, "--apply", "--expected-revision", "17", "--operation-id", "op-upgrade",
+		]), createDeps({ installCommand }));
+		expect(installCommand).toHaveBeenCalledWith(expect.arrayContaining([
+			"install", "/tmp/replacement.zpet", "--suite-id", "suite-target", "--expected-revision", "17",
+		]), expect.objectContaining({ base: baseDirectory }));
+		expect(report).toMatchObject({
+			command: "suites upgrade",
+			operationKind: "upgrade",
+			suiteId: "suite-target",
+			install: { status: "pending" },
+		});
+	});
 });
 
 describe("runCommand queries", () => {
@@ -359,6 +399,45 @@ argvWithBase(["suites", "activate", "suite-x", "--instance", INSTANCE_ID, "--ope
       committedRevision: 11,
       previousSuiteId: "suite-old",
     });
+  });
+
+  it("submits a suite restore through the management inbox with a pinned revision", async () => {
+    const { managementRoot } = await createInstance({
+      managementCommands: ["suite-list", "suite-show", "suite-delete-preview", "suite-activate", "suite-delete", "suite-restore"],
+    });
+    const responding = (async () => {
+      const inbox = path.join(managementRoot, "inbox");
+      for (let attempt = 0; attempt < 500; attempt += 1) {
+        const entries = await fsp.readdir(inbox).catch(() => []);
+        if (entries.length > 0) {
+          const requestId = entries[0];
+          const request = JSON.parse(await fsp.readFile(path.join(inbox, requestId, "request.json"), "utf8"));
+          await fsp.writeFile(path.join(managementRoot, "receipts", "op-restore.json"), JSON.stringify({
+            schemaVersion: 1,
+            instanceId: INSTANCE_ID,
+            command: "suite-restore",
+            operationId: "op-restore",
+            request: { suiteId: request.suiteId, expectedRevision: request.expectedRevision },
+            status: "committed",
+            result: { committedRevision: 16, activeSuiteId: "suite-x", restoredName: "Earlier", restoredVersion: "1.0" },
+            receivedAt: "2026-11-21T00:00:00Z",
+            updatedAt: "2026-11-21T00:00:01Z",
+            completedAt: "2026-11-21T00:00:01Z",
+          }));
+          return request;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      throw new Error("restore request never arrived");
+    })();
+
+    const command = runCommand(argvWithBase([
+      "suites", "restore", "suite-x", "--instance", INSTANCE_ID,
+      "--apply", "--expected-revision", "15", "--operation-id", "op-restore",
+    ]), createDeps());
+    const [report, request] = await Promise.all([command, responding]);
+    expect(request).toMatchObject({ command: "suite-restore", suiteId: "suite-x", expectedRevision: 15, operationId: "op-restore" });
+    expect(report).toMatchObject({ ok: true, exitCode: 0, operationId: "op-restore", receipt: { result: { restoredName: "Earlier" } } });
   });
 
   it("returns pending exit code 3 on write timeout with the stable operation id", async () => {

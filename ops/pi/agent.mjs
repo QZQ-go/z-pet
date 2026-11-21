@@ -1,6 +1,6 @@
 import { FILE_TOOL_NAMES, IMAGE_TOOL_NAMES, MAX_IMAGE_TOOL_CALLS, MAX_TOOL_CALLS, FILE_CAPABILITY, fileTools, validateFileArguments, validateFileResult, validateImageResult } from "./file-tools.mjs";
 import { WEB_SEARCH_TOOL_NAME, MAX_SEARCH_CALLS, WEB_SEARCH_CAPABILITY, webSearchTool, validateSearchArguments, validateSearchResult } from "./web-tools.mjs";
-import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, APP_CAPABILITY, appTools, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
+import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, APP_CAPABILITY, APP_PACKAGE_UPGRADE_CAPABILITY, appTools, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
 import { Agent } from "@earendil-works/pi-agent-core";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
@@ -396,7 +396,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         ...(request.fileTools ? [FILE_CAPABILITY, request.assistantContext] : []),
         ...(request.webSearch ? [WEB_SEARCH_CAPABILITY] : []),
         ...(request.petFeedback ? [PET_ACTION_CAPABILITY] : []),
-        ...(request.appTools ? [APP_CAPABILITY] : [])].join("\n\n"),
+        ...(request.appTools ? [APP_CAPABILITY, APP_PACKAGE_UPGRADE_CAPABILITY] : [])].join("\n\n"),
       model, messages: messages.slice(0, -1), tools: [
         ...(request.fileTools ? fileTools(async (name, args, toolSignal) => {
           if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS

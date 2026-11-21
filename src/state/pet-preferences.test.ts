@@ -873,6 +873,34 @@ describe("pet-preferences", () => {
 		expect(importedSuite?.chatStage).toEqual(exported.suite.chatStage);
 		// The import creates a new suite; the original one keeps its profile too.
 		expect(imported?.suiteLibrary.suites[0]?.chatStage).toEqual(exported.suite.chatStage);
+
+		const replacementPackage = {
+			...exported,
+			metadata: { ...exported.metadata, name: 'Replacement package', version: '2.0' },
+			suite: { ...exported.suite, name: 'Replacement package' },
+		};
+		const replaced = importPetSuitePackage(preferences, replacementPackage, { replaceSuiteId: 'suite-stage' });
+		expect(replaced?.suiteLibrary.suites).toHaveLength(1);
+		expect(replaced?.suiteLibrary.activeSuiteId).toBe('suite-stage');
+		expect(replaced?.suiteLibrary.suites[0]).toMatchObject({ id: 'suite-stage', name: 'Replacement package' });
+		expect(replaced?.suiteRecoverySlots).toEqual({});
+		expect(JSON.stringify(replacementPackage)).not.toContain('suiteRecoverySlots');
+	});
+
+	it("retains a corrupt recovery-slot marker without exposing an invalid snapshot", () => {
+		const base = sanitizePetPreferences({});
+		const suiteId = base.suiteLibrary.activeSuiteId;
+		const preferences = sanitizePetPreferences({
+			...base,
+			suiteRecoverySlots: {
+				[suiteId]: {
+					suite: { id: "different-suite", name: "Damaged" },
+					savedAt: "not-a-date",
+				},
+			},
+		});
+		expect(preferences.suiteRecoverySlots).toEqual({});
+		expect(preferences.suiteRecoveryCorruptSuiteIds).toEqual([suiteId]);
 	});
 
 	it("leaves user suites without explicit AI persona empty instead of falling back to the default persona", () => {

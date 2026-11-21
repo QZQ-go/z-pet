@@ -31,6 +31,8 @@ const PREFERENCES_MUTATION_KINDS: &[&str] = &[
     "suite-field",
     "suite-create",
     "suite-import",
+    "suite-package-upgrade",
+    "suite-package-restore",
     "library-restore",
     "legacy-initialize",
 ];

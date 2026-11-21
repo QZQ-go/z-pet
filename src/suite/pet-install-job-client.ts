@@ -33,12 +33,15 @@ export interface InstallJobSummary {
 	requestId: string;
 	instanceId: string;
 	origin: string;
-	sourceKind: 'zpet' | 'zip' | 'directory';
+	sourceKind: 'zpet' | 'zip' | 'directory' | 'recovery';
 	payloadSha256: string;
 	payloadBytes: number;
 	contentPolicyVersion: number;
 	plannedSuiteId: string;
 	packageInstanceId: string;
+	operationKind?: 'install' | 'upgrade' | 'restore';
+	expectedRevision?: number;
+	expectedPayloadSha256?: string;
 	status: InstallJobStatus;
 	attempt: number;
 	result?: InstallJobResult;
@@ -59,6 +62,9 @@ export interface InstallJobSubmitInput {
 	operationId: string;
 	plannedSuiteId: string;
 	packageInstanceId: string;
+	operationKind?: 'install' | 'upgrade' | 'restore';
+	expectedRevision?: number;
+	expectedPayloadSha256?: string;
 	origin: InstallJobOrigin;
 }
 

@@ -222,6 +222,38 @@ describe("suite-panel", () => {
 		).toBe("删除套组");
 	});
 
+	it("offers one valid recovery snapshot and disables a corrupt one", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage);
+		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => {
+			const bunny = preferences.suiteLibrary.suites.find((suite) => suite.id === "suite-bunny")!;
+			return {
+				...preferences,
+				suiteRecoverySlots: {
+					["suite-bunny"]: {
+						suite: { ...bunny, name: "棉花兔旧版", packageMetadata: { id: "bunny", name: "棉花兔旧版", author: "Author", version: "1.0", description: "" } },
+						savedAt: "2026-11-21T00:00:00.000Z",
+					},
+				},
+				suiteRecoveryCorruptSuiteIds: ["default-suite"],
+			};
+		});
+
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openSuitePanel(root);
+		root.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')?.click();
+		const restore = root.querySelector<HTMLButtonElement>('[data-suite-action="restore-package"][data-suite-id="suite-bunny"]');
+		expect(restore?.disabled).toBe(false);
+		expect(restore?.title).toContain("棉花兔旧版");
+
+		root.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="default-suite"]')?.click();
+		const corrupt = root.querySelector<HTMLButtonElement>('[data-suite-action="restore-package"][data-suite-id="default-suite"]');
+		expect(corrupt?.disabled).toBe(true);
+		expect(corrupt?.textContent).toContain("上一版本损坏");
+	});
+
 	it("positions suite card menus inside the viewport", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -917,6 +949,78 @@ describe("suite-panel", () => {
 			message: "已导入：导入的桌宠。当前桌宠未切换。",
 			tone: "success",
 		});
+	});
+
+	it("confirms package replacement against an explicit suite and captured revision", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage);
+		const prepareSuitePackageUpgrade = vi.fn(async () => ({
+			status: "prepared" as const,
+			token: "review-token",
+			payloadSha256: "c".repeat(64),
+			summary: {
+				packageName: "棉花兔",
+				suiteName: "棉花兔新版",
+				author: "Author",
+				version: "2.0",
+				assetCount: 4,
+				galleryItemCount: 4,
+				routeCount: 2,
+				hasPreview: false,
+			},
+		}));
+		const confirmSuitePackageUpgrade = vi.fn(async (_preferences, suiteId: string) => ({
+			status: "imported" as const,
+			importedSuiteId: suiteId,
+			preferences: readSandboxPreferences(storage),
+		}));
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: {
+				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
+				prepareSuitePackageUpgrade,
+				confirmSuitePackageUpgrade,
+			},
+		});
+		openSuitePanel(root);
+		root.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-suite-action="upgrade"][data-suite-id="suite-bunny"]')?.click();
+		await flushMicrotasks(20);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(prepareSuitePackageUpgrade).toHaveBeenCalled();
+		let dialog = root.querySelector<HTMLElement>("[data-suite-package-confirm-modal] [role='dialog']");
+		expect(dialog?.textContent).toContain("作者");
+		expect(dialog?.textContent).toContain("Author");
+		expect(dialog?.textContent).toContain("2.0");
+		expect(dialog?.textContent).toContain("本机对这些内容的编辑会被覆盖");
+		expect(prepareSuitePackageUpgrade).toHaveBeenCalledWith(
+			expect.objectContaining({ suiteLibrary: expect.objectContaining({ activeSuiteId: "default-suite" }) }),
+			"suite-bunny",
+		);
+		const cancel = dialog?.querySelector<HTMLButtonElement>("button");
+		expect(document.activeElement).toBe(cancel);
+		const confirmAction = dialog?.querySelector<HTMLButtonElement>(".pet-ui-button--primary");
+		confirmAction?.focus();
+		window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+		expect(document.activeElement).toBe(cancel);
+		confirmAction?.click();
+		await flushMicrotasks(20);
+		expect(confirmSuitePackageUpgrade).toHaveBeenCalledWith(
+			expect.any(Object),
+			"suite-bunny",
+			"review-token",
+			expect.any(Number),
+			"c".repeat(64),
+			expect.objectContaining({ refreshPreferences: expect.any(Function) }),
+		);
+		expect(readSandboxPreferences(storage).suiteLibrary.activeSuiteId).toBe("default-suite");
+		expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ title: "桌宠升级已完成" }));
 	});
 
 	it("merges imported suite assets into the runtime registry so avatars resolve after import", async () => {

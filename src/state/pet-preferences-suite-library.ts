@@ -133,6 +133,8 @@ export interface PetPreferencesCandidate {
   rendererPreference?: unknown;
   themePreference?: unknown;
   suiteLibrary?: unknown;
+  suiteRecoverySlots?: unknown;
+  suiteRecoveryCorruptSuiteIds?: unknown;
   localAppState?: unknown;
   installedAssetRegistry?: InstalledAssetRegistry;
 }

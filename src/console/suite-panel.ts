@@ -14,6 +14,7 @@ import {
 import type { PetPreferences, PetSuite } from "../state/pet-preferences";
 import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
+import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
 import { clearFloatingMenuPosition, positionFloatingMenu } from "./floating-menu";
@@ -27,6 +28,7 @@ import type {
 	PetSuitePackageExporter,
 	PetSuitePackageImporter,
 } from "./suite-package-actions";
+import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 interface SuitePackageImportCopy {
 	failedTitle: string;
@@ -64,6 +66,7 @@ export interface MountSuitePanelInteractionsOptions {
 	deleteConfirmAction: HTMLButtonElement | null;
 	deleteDialog: HTMLElement | null;
 	preferencesService: PetPreferencesOperations;
+	preferencesRepositoryService?: Pick<PetPreferencesRepositoryService, "readSnapshot">;
 	applyLocalPreferenceUpdate: (
 		update: () => Promise<PetPreferencesSubmitOutcome>,
 	) => Promise<PetPreferencesSubmitOutcome>;
@@ -110,6 +113,7 @@ export function mountSuitePanelInteractions({
 	deleteConfirmAction,
 	deleteDialog,
 	preferencesService,
+	preferencesRepositoryService,
 	applyLocalPreferenceUpdate,
 	getPreferences,
 	getOpenSuiteMenuId,
@@ -146,6 +150,18 @@ export function mountSuitePanelInteractions({
 	let isPollingInstallJobs = false;
 
 	const renderInstallJobStatus = (): void => {
+		const busySuiteIds = new Set([...activeInstallJobs.values()]
+			.filter((job) => job.operationKind === "upgrade" || job.operationKind === "restore")
+			.map((job) => job.plannedSuiteId));
+		root.querySelectorAll<HTMLButtonElement>("[data-suite-action='upgrade'], [data-suite-action='restore-package']")
+			.forEach((action) => {
+				const busy = action.dataset.suiteId ? busySuiteIds.has(action.dataset.suiteId) : false;
+				const corrupt = action.dataset.suiteRecoveryCorrupt === "true";
+				action.disabled = busy || corrupt;
+				if (busy) action.title = "该桌宠有版本操作正在进行";
+				else if (corrupt) action.title = "恢复快照无法读取";
+				else action.removeAttribute("title");
+			});
 		const status = root.querySelector<HTMLElement>(
 			'[data-console-workspace="suite"] [data-console-workspace-status]',
 		);
@@ -172,10 +188,10 @@ export function mountSuitePanelInteractions({
 			row.dataset.suiteInstallStatus = job.operationId;
 			const label = document.createElement("span");
 			label.className = "pet-ui-status-strip__label";
-			label.textContent = installOriginLabel(job.origin);
+			label.textContent = installOriginLabel(job.origin, job.operationKind);
 			const meta = document.createElement("span");
 			meta.className = "pet-ui-status-strip__meta";
-			meta.textContent = installJobStatusLabel(job.status);
+			meta.textContent = installJobStatusLabel(job.status, job.operationKind);
 			row.append(label, meta);
 			list.append(row);
 		}
@@ -186,6 +202,19 @@ export function mountSuitePanelInteractions({
 		if (handledInstallJobs.has(job.operationId)) return;
 		handledInstallJobs.add(job.operationId);
 		if (job.status === "committed") {
+			if (job.operationKind === "upgrade" || job.operationKind === "restore") {
+				try {
+					await refreshSuiteAfterPackageReplacement();
+				} catch {
+					// The persisted job remains authoritative if the view refresh lags.
+				}
+				toastController.show({
+					title: job.operationKind === "upgrade" ? "桌宠升级已完成" : "上一版本已恢复",
+					message: job.result?.suiteName ?? "当前套组已更新。",
+					tone: "success",
+				});
+				return;
+			}
 			try {
 				await refreshPreferences();
 				await refreshPreferences();
@@ -212,8 +241,10 @@ export function mountSuitePanelInteractions({
 		}
 
 		toastController.show({
-			title: job.origin === "hatch" ? "Hatch 安装失败" : "套组导入失败",
-			message: resolveInstallJobFailureMessage(job.errorCode),
+			title: job.operationKind === "upgrade" ? "桌宠升级失败"
+				: job.operationKind === "restore" ? "版本恢复失败"
+					: job.origin === "hatch" ? "Hatch 安装失败" : "套组导入失败",
+			message: resolveInstallJobFailureMessage(job.errorCode, job.operationKind),
 		});
 	};
 
@@ -868,6 +899,156 @@ export function mountSuitePanelInteractions({
 		}
 	};
 
+	const refreshSuiteAfterPackageReplacement = async (): Promise<void> => {
+		await refreshPreferences();
+		await refreshPreferences();
+		const refreshDriver = resolveInstalledAssetRegistryRefreshDriver(appDataAssetStoreDriver);
+		if (installedAssetRegistry && refreshDriver) {
+			await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver).catch(() => 0);
+		}
+		syncMarkup();
+	};
+
+	const showPackageReplacementOutcome = async (
+		result: Awaited<ReturnType<NonNullable<PetSuitePackageImporter["confirmSuitePackageUpgrade"]>>>,
+		successTitle: string,
+	): Promise<void> => {
+		if (result.status === "pending") {
+			trackInstallJob(result.job);
+			return;
+		}
+		if (result.status === "failed") {
+			toastController.show({ title: "桌宠版本操作失败", message: resolveInstallJobFailureMessage(result.reason) });
+			return;
+		}
+		if (result.status !== "imported") return;
+		await refreshSuiteAfterPackageReplacement();
+		toastController.show({
+			title: successTitle,
+			message: result.importedSuiteId ? getPreferences().suiteLibrary.suites.find((suite) => suite.id === result.importedSuiteId)?.name ?? "当前套组" : "当前套组",
+			tone: "success",
+		});
+	};
+
+	const runSuitePackageUpgrade = async (suiteId: string): Promise<void> => {
+		if (getIsImportingSuitePackage()) return;
+		if ([...activeInstallJobs.values()].some((job) => job.plannedSuiteId === suiteId &&
+			(job.operationKind === "upgrade" || job.operationKind === "restore"))) {
+			toastController.show({ title: "版本操作进行中", message: "请等待这只桌宠当前的版本操作完成。" });
+			return;
+		}
+		const importer = suitePackageImporter;
+		if (!importer.prepareSuitePackageUpgrade || !importer.confirmSuitePackageUpgrade || !preferencesRepositoryService) {
+			toastController.show({ title: "无法升级", message: "当前环境不支持桌宠包升级。" });
+			return;
+		}
+		setIsImportingSuitePackage(true);
+		try {
+			const initial = preferencesRepositoryService.readSnapshot();
+			let target = initial?.preferences.suiteLibrary.suites.find((suite) => suite.id === suiteId);
+			if (!initial || !target || !projectPetSuitePolicy(target, initial.preferences.suiteLibrary).canEdit) {
+				toastController.show({ title: "无法升级", message: "目标桌宠已变化，请刷新后重试。" });
+				return;
+			}
+			const prepared = await importer.prepareSuitePackageUpgrade(initial.preferences, suiteId);
+			if (prepared.status === "cancelled") return;
+			if (prepared.status === "failed") {
+				toastController.show({
+					title: "无法读取桌宠包",
+					message: prepared.reason === "required-appearance-missing"
+						? "桌宠包缺少必需素材槽位。"
+						: "桌宠包内容无效或暂时无法读取。",
+				});
+				return;
+			}
+			const reviewed = preferencesRepositoryService.readSnapshot();
+			const reviewedTarget = reviewed?.preferences.suiteLibrary.suites.find((suite) => suite.id === suiteId);
+			if (!reviewed || !reviewedTarget || !projectPetSuitePolicy(reviewedTarget, reviewed.preferences.suiteLibrary).canEdit) {
+				importer.discardPreparedSuitePackageUpgrade?.(prepared.token);
+				toastController.show({ title: "升级未提交", message: "目标桌宠已变化，请重新读取后再试。" });
+				return;
+			}
+			target = reviewedTarget;
+			const metadata = prepared.summary;
+			const accepted = await showSuitePackageConfirmation({
+				root,
+				signal,
+				title: `将「${target.name}」升级为「${metadata.suiteName || metadata.packageName || "新桌宠版本"}」？`,
+				facts: [
+					["包名称", metadata.packageName || metadata.suiteName || "未填写"],
+					["作者", metadata.author || "未填写"],
+					["版本", metadata.version || "未填写"],
+				],
+				description: "升级会整包替换外观、动作、图库、人设与其他包管理内容；本机对这些内容的编辑会被覆盖。套组 ID 和当前使用状态保持不变，并保留一份可恢复版本。",
+				confirmLabel: "升级桌宠",
+			});
+			if (!accepted) {
+				importer.discardPreparedSuitePackageUpgrade?.(prepared.token);
+				const afterCancel = preferencesRepositoryService.readSnapshot();
+				if (afterCancel && afterCancel.revision !== reviewed.revision) {
+					toastController.show({ title: "升级未提交", message: "目标桌宠状态已变化，请重新读取后再试。" });
+				}
+				return;
+			}
+			const latest = preferencesRepositoryService.readSnapshot();
+			const latestTarget = latest?.preferences.suiteLibrary.suites.find((suite) => suite.id === suiteId);
+			if (!latest || latest.revision !== reviewed.revision || !latestTarget || !projectPetSuitePolicy(latestTarget, latest.preferences.suiteLibrary).canEdit) {
+				importer.discardPreparedSuitePackageUpgrade?.(prepared.token);
+				toastController.show({ title: "升级未提交", message: "目标桌宠已变化，请重新读取后再试。" });
+				return;
+			}
+			const result = await importer.confirmSuitePackageUpgrade(latest.preferences, suiteId, prepared.token, reviewed.revision, prepared.payloadSha256, { refreshPreferences });
+			await showPackageReplacementOutcome(result, "桌宠升级已完成");
+		} catch {
+			toastController.show({ title: "升级失败", message: "桌宠包未替换，请稍后重试。" });
+		} finally {
+			setIsImportingSuitePackage(false);
+		}
+	};
+
+	const runSuitePackageRestore = async (suiteId: string): Promise<void> => {
+		const importer = suitePackageImporter;
+		if ([...activeInstallJobs.values()].some((job) => job.plannedSuiteId === suiteId &&
+			(job.operationKind === "upgrade" || job.operationKind === "restore"))) {
+			toastController.show({ title: "版本操作进行中", message: "请等待这只桌宠当前的版本操作完成。" });
+			return;
+		}
+		const snapshot = preferencesRepositoryService?.readSnapshot();
+		const target = snapshot?.preferences.suiteLibrary.suites.find((suite) => suite.id === suiteId);
+		const recovery = snapshot?.preferences.suiteRecoverySlots[suiteId]?.suite;
+		if (!snapshot || !target || !recovery || !importer.restorePreviousSuitePackage) {
+			toastController.show({ title: "无法恢复", message: "没有可用的上一版本。" });
+			return;
+		}
+		const version = recovery.packageMetadata?.version;
+		const accepted = await showSuitePackageConfirmation({
+			root,
+			signal,
+			title: `将「${target.name}」恢复为「${recovery.name}」？`,
+			facts: [["恢复版本", version ? `${recovery.name} · ${version}` : recovery.name]],
+			description: "当前版本会进入唯一恢复槽，可再次切换回来。套组 ID 和当前使用状态保持不变。",
+			confirmLabel: "恢复上一版本",
+		});
+		if (!accepted) {
+			const afterCancel = preferencesRepositoryService?.readSnapshot();
+			if (afterCancel && afterCancel.revision !== snapshot.revision) {
+				toastController.show({ title: "恢复未提交", message: "目标桌宠状态已变化，请重新读取后再试。" });
+			}
+			return;
+		}
+		const latest = preferencesRepositoryService?.readSnapshot();
+		if (!latest || latest.revision !== snapshot.revision || !latest.preferences.suiteRecoverySlots[suiteId]) {
+			toastController.show({ title: "恢复未提交", message: "恢复版本已变化，请重新读取后再试。" });
+			return;
+		}
+		try {
+			const result = await importer.restorePreviousSuitePackage(latest.preferences, suiteId, latest.revision);
+			await showPackageReplacementOutcome(result, "上一版本已恢复");
+		} catch {
+			toastController.show({ title: "恢复失败", message: "桌宠未改变，请稍后重试。" });
+		}
+	};
+
 	switchActions.forEach((action) => {
 		action.addEventListener("click", () => {
 			const suiteId = action.dataset.suiteSwitch;
@@ -938,6 +1119,22 @@ export function mountSuitePanelInteractions({
 			);
 
 			if (!suite) {
+				return;
+			}
+
+			if (actionType === "upgrade") {
+				setOpenSuiteMenuId(null);
+				syncSuiteMenuState();
+				focusSuiteMenuTrigger(suiteId);
+				void runSuitePackageUpgrade(suiteId);
+				return;
+			}
+
+			if (actionType === "restore-package") {
+				setOpenSuiteMenuId(null);
+				syncSuiteMenuState();
+				focusSuiteMenuTrigger(suiteId);
+				void runSuitePackageRestore(suiteId);
 				return;
 			}
 
@@ -1194,31 +1391,155 @@ function clearSuiteMenuPosition(menu: HTMLElement): void {
 	clearFloatingMenuPosition(menu);
 }
 
+function showSuitePackageConfirmation({
+	root,
+	signal,
+	title,
+	facts,
+	description,
+	confirmLabel,
+}: {
+	root: HTMLElement;
+	signal: AbortSignal;
+	title: string;
+	facts: readonly [string, string][];
+	description: string;
+	confirmLabel: string;
+}): Promise<boolean> {
+	if (signal.aborted) return Promise.resolve(false);
+	return new Promise((resolve) => {
+		const restoreFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		const modal = document.createElement("div");
+		modal.className = "pet-ui-modal pet-console-suite-package-confirm";
+		modal.dataset.suitePackageConfirmModal = "";
+		const scrim = document.createElement("div");
+		scrim.className = "pet-ui-modal__scrim";
+		const panel = document.createElement("section");
+		panel.className = "pet-ui-dialog pet-console-suite-package-confirm__dialog";
+		panel.setAttribute("role", "dialog");
+		panel.setAttribute("aria-modal", "true");
+		panel.setAttribute("aria-labelledby", "suite-package-confirm-title");
+		panel.tabIndex = -1;
+		const copy = document.createElement("div");
+		copy.className = "pet-ui-dialog__copy";
+		const eyebrow = document.createElement("p");
+		eyebrow.className = "pet-ui-dialog__eyebrow";
+		eyebrow.textContent = "桌宠包更新";
+		const heading = document.createElement("h3");
+		heading.className = "pet-ui-dialog__title";
+		heading.id = "suite-package-confirm-title";
+		heading.textContent = title;
+		const details = document.createElement("dl");
+		details.className = "pet-ui-description-list";
+		for (const [label, value] of facts) {
+			const row = document.createElement("div");
+			const term = document.createElement("dt");
+			term.textContent = label;
+			const definition = document.createElement("dd");
+			definition.textContent = value;
+			row.append(term, definition);
+			details.append(row);
+		}
+		const descriptionText = document.createElement("p");
+		descriptionText.className = "pet-ui-dialog__body";
+		descriptionText.textContent = description;
+		copy.append(eyebrow, heading, details, descriptionText);
+		const actions = document.createElement("div");
+		actions.className = "pet-ui-dialog__actions pet-ui-dialog__actions--comfortable";
+		const cancel = document.createElement("button");
+		cancel.type = "button";
+		cancel.className = PET_CONSOLE_UI_CLASSES.buttonGhost;
+		cancel.textContent = "取消";
+		const confirm = document.createElement("button");
+		confirm.type = "button";
+		confirm.className = PET_CONSOLE_UI_CLASSES.buttonPrimary;
+		confirm.textContent = confirmLabel;
+		actions.append(cancel, confirm);
+		panel.append(copy, actions);
+		modal.append(scrim, panel);
+		root.append(modal);
+
+		let settled = false;
+		const finish = (accepted: boolean): void => {
+			if (settled) return;
+			settled = true;
+			modal.remove();
+			signal.removeEventListener("abort", onAbort);
+			window.removeEventListener("keydown", onKeyDown, true);
+			if (restoreFocus && root.contains(restoreFocus)) restoreFocus.focus();
+			resolve(accepted);
+		};
+		const onAbort = (): void => finish(false);
+		const onKeyDown = (event: KeyboardEvent): void => {
+			if (event.key === "Escape") {
+				event.preventDefault();
+				finish(false);
+				return;
+			}
+			if (event.key !== "Tab") return;
+			const controls = [cancel, confirm].filter((control) => !control.disabled);
+			if (event.shiftKey && document.activeElement === controls[0]) {
+				event.preventDefault();
+				controls[controls.length - 1]?.focus();
+			} else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) {
+				event.preventDefault();
+				controls[0]?.focus();
+			}
+		};
+		cancel.addEventListener("click", () => finish(false));
+		confirm.addEventListener("click", () => finish(true));
+		scrim.addEventListener("click", () => finish(false));
+		window.addEventListener("keydown", onKeyDown, true);
+		signal.addEventListener("abort", onAbort, { once: true });
+		cancel.focus();
+	});
+}
+
 function positionSuiteMenu(trigger: HTMLElement, menu: HTMLElement): void {
 	positionFloatingMenu(trigger, menu);
 }
 
-function installOriginLabel(origin: string): string {
-	if (origin === "hatch") return "Hatch 桌宠安装";
-	if (origin === "assistant") return "助理桌宠安装";
-	if (origin === "external") return "外部桌宠安装";
-	return "桌宠包导入";
+function installOriginLabel(origin: string, operationKind?: InstallJobSummary["operationKind"]): string {
+	if (!operationKind || operationKind === "install") {
+		if (origin === "hatch") return "Hatch 桌宠安装";
+		if (origin === "assistant") return "助理桌宠安装";
+		if (origin === "external") return "外部桌宠安装";
+		return "桌宠包导入";
+	}
+	if (operationKind === "upgrade") return "桌宠包升级";
+	if (operationKind === "restore") return "上一版本恢复";
+	return "桌宠包操作";
 }
 
-function installJobStatusLabel(status: string): string {
+function installJobStatusLabel(status: string, operationKind?: InstallJobSummary["operationKind"]): string {
+	if (!operationKind || operationKind === "install") {
+		if (status === "received") return "已接收，等待处理";
+		if (status === "validating") return "正在校验桌宠包";
+		if (status === "queued") return "校验完成，等待安装";
+		if (status === "installing") return "正在安装素材并加入套组";
+		return "正在处理安装任务";
+	}
+	const action = operationKind === "upgrade" ? "升级" : operationKind === "restore" ? "恢复" : "导入";
 	if (status === "received") return "已接收，等待处理";
-	if (status === "validating") return "正在校验桌宠包";
-	if (status === "queued") return "校验完成，等待安装";
-	if (status === "installing") return "正在安装素材并加入套组";
-	return "正在处理安装任务";
+	if (status === "validating") return operationKind === "restore" ? "正在检查恢复版本" : "正在校验桌宠包";
+	if (status === "queued") return `已校验，等待${action}`;
+	if (status === "installing") return operationKind === "restore" ? "正在提交版本交换" : `正在${action}桌宠并安装素材`;
+	return `正在处理${action}任务`;
 }
 
-function resolveInstallJobFailureMessage(code: string | undefined): string {
+function resolveInstallJobFailureMessage(code: string | undefined, operationKind?: InstallJobSummary["operationKind"]): string {
+	if (code === "payload-hash-mismatch") return "确认后的桌宠包内容发生变化，没有提交操作；请重新选择并确认。";
+	if (code === "recovery-slot-corrupt") return "上一版本恢复数据损坏，当前桌宠保持不变。";
+	if (code === "recovery-slot-unavailable") return "没有可用的上一版本，当前桌宠保持不变。";
 	if (code === "invalid-manifest" || code === "required-appearance-missing") {
-		return "桌宠包内容无法识别或缺少必需素材，未加入套组。";
+		return operationKind === "upgrade"
+			? "桌宠包内容无法识别或缺少必需素材，当前桌宠未改变。"
+			: "桌宠包内容无法识别或缺少必需素材，未加入套组。";
 	}
 	if (code === "revision-conflict") {
-		return "本机设置刚有更新，安装未完成；请重新提交。";
+		return operationKind === "restore" ? "套组状态已变化，恢复未提交；请重新读取后重试。"
+			: operationKind === "upgrade" ? "套组状态已变化，升级未提交；请重新读取后重试。"
+				: "本机设置刚有更新，安装未完成；请重新提交。";
 	}
 	if (code === "storage-failure") {
 		return "本机数据保存失败，安装未完成。";
@@ -1226,7 +1547,10 @@ function resolveInstallJobFailureMessage(code: string | undefined): string {
 	if (code === "install-queue-full") {
 		return "安装队列已满，请稍后重试。";
 	}
-	return "桌宠包安装失败，当前桌宠未切换。";
+	if (code === "suite-not-found") return "目标桌宠已不存在，当前数据未改变。";
+	return operationKind === "restore" ? "版本恢复失败，当前桌宠未改变。"
+		: operationKind === "upgrade" ? "桌宠升级失败，当前桌宠未改变。"
+			: "桌宠包安装失败，当前桌宠未切换。";
 }
 
 function resolveImportedPetSuite(

@@ -27,7 +27,10 @@ import {
   type PetPreferencesRepositoryService,
   type PetPreferencesSubmitOutcome,
 } from './pet-preferences-repository-service';
-import type { PreferencesMutationKind } from './pet-preferences-repository';
+import {
+  stableStringifyForPreferencesFingerprint,
+  type PreferencesMutationKind,
+} from './pet-preferences-repository';
 import {
   addDefaultSuiteFromTemplateToPreferences,
   canDeleteSuite,
@@ -51,6 +54,7 @@ import type {
   PetRendererPreference,
   PetSuite,
   PetSuiteAvatar,
+  PetSuiteRecoverySlot,
   PetThemePreference,
 } from './pet-preferences-types';
 import type { PetChatStageProfile } from './pet-chat-stage-profile';
@@ -84,6 +88,16 @@ export interface PetPreferencesOperations {
     options: { expectedRevision: number; operationId?: string },
   ): Promise<PetPreferencesSubmitOutcome>;
   appendImportedSuite(suite: PetSuite, options?: { operationId?: string; suiteId?: string }): Promise<PetPreferencesSubmitOutcome>;
+  replaceSuitePackage(
+    suiteId: string,
+    replacement: PetSuite,
+    options: {
+      operationId: string;
+      expectedRevision: number;
+      kind: 'suite-package-upgrade' | 'suite-package-restore';
+      recoverySuiteId?: string;
+    },
+  ): Promise<PetPreferencesSubmitOutcome>;
   setActiveSuiteId(suiteId: string): Promise<PetPreferencesSubmitOutcome>;
   createSuite(name: string): Promise<PetPreferencesSubmitOutcome>;
   addDefaultSuiteFromTemplate(): Promise<PetPreferencesSubmitOutcome>;
@@ -304,6 +318,59 @@ export function createPetPreferencesOperations(
                 },
               ],
             },
+          };
+        },
+      });
+    },
+
+    replaceSuitePackage(suiteId, replacement, options) {
+      const kind = options.kind;
+      let bound = false;
+      return submit({
+        kind,
+        operationId: options.operationId,
+        targetSuiteId: suiteId,
+        expectedRevision: options.expectedRevision,
+        fingerprintSource: {
+          operation: kind,
+          suiteId,
+          replacementName: replacement.name,
+          replacementPackageId: replacement.packageMetadata?.id ?? null,
+          replacement,
+          recoverySuiteId: options.recoverySuiteId ?? null,
+        },
+        recompute(current) {
+          if (bound) throw new PetPreferencesMutationConflictError('revision-conflict');
+          bound = true;
+          const index = current.suiteLibrary.suites.findIndex((suite) => suite.id === suiteId);
+          if (index < 0) throw new PetPreferencesMutationConflictError('target-suite-missing');
+          const currentSuite = current.suiteLibrary.suites[index];
+          if (kind === 'suite-package-restore') {
+            const recovery = current.suiteRecoverySlots[suiteId];
+            if (!recovery || recovery.suite.id !== suiteId ||
+              stableStringifyForPreferencesFingerprint(recovery.suite) !== stableStringifyForPreferencesFingerprint(replacement)) {
+              throw new PetPreferencesMutationConflictError('recovery-slot-unavailable');
+            }
+          }
+          const normalizedReplacement: PetSuite = {
+            ...replacement,
+            id: suiteId,
+            galleryItems: replacement.galleryItems.map((item) => ({ ...item, suiteId })),
+          };
+          const suiteRecoverySlots: PetPreferences['suiteRecoverySlots'] = {
+            ...current.suiteRecoverySlots,
+            [suiteId]: { suite: currentSuite, savedAt: new Date().toISOString() } satisfies PetSuiteRecoverySlot,
+          };
+          return {
+            ...current,
+            suiteLibrary: {
+              ...current.suiteLibrary,
+              suites: current.suiteLibrary.suites.map((suite, candidateIndex) =>
+                candidateIndex === index ? normalizedReplacement : suite,
+              ),
+            },
+            suiteRecoverySlots,
+            suiteRecoveryCorruptSuiteIds: current.suiteRecoveryCorruptSuiteIds.filter((id) => id !== suiteId),
           };
         },
       });

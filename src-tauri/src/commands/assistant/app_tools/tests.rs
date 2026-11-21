@@ -7,6 +7,8 @@ fn arguments(name: &str) -> Value {
         "suite_package_select" => json!({}),
         "suite_package_inspect" | "suite_package_preview_install" => json!({"requestId": "req-1"}),
         "suite_package_install" => json!({"requestId": "req-1"}),
+        "suite_package_upgrade" => json!({"requestId": "req-1", "suiteId": "suite-1"}),
+        "suite_package_restore" => json!({"suiteId": "suite-1"}),
         "suite_activate" => json!({"suiteId": "firefly"}),
         "skills_load" => json!({"skillId": "builtin/zpet-guide"}),
         "skills_read_reference" => {
@@ -47,6 +49,10 @@ fn parses_every_application_tool_strictly() {
     assert!(ParsedAppTool::new("suite_activate", &json!({})).is_err());
     assert!(ParsedAppTool::new("suite_package_install", &json!({})).is_err());
     assert!(ParsedAppTool::new("suite_package_install", &json!({"path": "/tmp/pet.zpet"})).is_ok());
+    assert!(ParsedAppTool::new("suite_package_upgrade", &json!({"requestId": "req-1", "suiteId": "suite-1"})).is_ok());
+    assert!(ParsedAppTool::new("suite_package_upgrade", &json!({"requestId": "req-1"})).is_err());
+    assert!(ParsedAppTool::new("suite_package_restore", &json!({"suiteId": "suite-1"})).is_ok());
+    assert!(ParsedAppTool::new("suite_package_restore", &json!({})).is_err());
     assert!(ParsedAppTool::new(
         "suite_package_install",
         &json!({"requestId": "req-1", "previewFingerprint": "a".repeat(64)})
@@ -463,7 +469,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert!(loaded.get("directoryPath").is_none());
     assert!(valid_result("skills_load", &loaded));
     let capabilities = execute_local(&LocalExecution::Capabilities, &context);
-    assert_eq!(capabilities["toolVersion"], json!(11));
+    assert_eq!(capabilities["toolVersion"], json!(12));
     assert!(capabilities["capabilities"]
         .as_array()
         .unwrap()
@@ -1017,6 +1023,8 @@ fn install_job_fixture(
         content_policy_version: 1,
         planned_suite_id: "suite-1".to_owned(),
         package_instance_id: "pkg-1".to_owned(),
+        operation_kind: "install".to_owned(),
+        expected_revision: None,
         status: status.to_owned(),
         attempt: 1,
         executor_id: None,
@@ -2777,6 +2785,9 @@ fn successful_audit_result(tool: &str) -> Value {
         "suite_package_install" => {
             json!({"operationId": "op-1", "requestId": "req-1", "status": "committed", "suiteId": "suite-1", "suiteName": "小宠", "assetCount": 2})
         }
+        "suite_package_upgrade" | "suite_package_restore" => {
+            json!({"operationId": "op-1", "operationKind": if tool == "suite_package_upgrade" { "upgrade" } else { "restore" }, "requestId": if tool == "suite_package_restore" { Value::Null } else { json!("req-1") }, "status": "committed", "suiteId": "suite-1", "suiteName": "小宠", "assetCount": 2})
+        }
         "suite_activate" => json!({"suiteId": "firefly", "previousSuiteId": "old-suite-marker"}),
         "skills_list" => {
             json!({"externalDiscovery": false, "skills": [{"skillId": "builtin/guide", "name": "guide", "description": "private-description-marker", "sourceKind": "builtin", "diagnostic": "ready", "hasScripts": false}], "sources": [{"path": "/private/source-marker"}]})
@@ -2837,6 +2848,8 @@ fn every_app_tool_persists_only_whitelisted_bounded_summary_facts() {
         json!({"target": "小宠", "assetCount": 2, "routeCount": 3}),
         json!({"target": "小宠", "assetCount": 2, "routeCount": 3}),
         json!({"target": "小宠", "assetCount": 2, "status": "committed"}),
+        json!({"target": "小宠", "assetCount": 2, "status": "committed"}),
+        json!({"target": "小宠", "assetCount": 2, "status": "committed"}),
         json!({"target": "firefly"}),
         json!({"itemCount": 1, "externalDiscovery": false}),
         json!({"target": "zpet-guide", "sourceKind": "builtin", "truncated": true}),
@@ -2883,8 +2896,8 @@ fn every_app_tool_persists_only_whitelisted_bounded_summary_facts() {
             "private path leaked: {tool}"
         );
     }
-    assert_eq!(operations[11]["bytes"], "private-body-marker-界".len());
-    assert_eq!(operations[12]["bytes"], "private-content-marker-界".len());
+    assert_eq!(operations[13]["bytes"], "private-body-marker-界".len());
+    assert_eq!(operations[14]["bytes"], "private-content-marker-界".len());
     let directory = fixture.state().lock().unwrap().directory.clone();
     super::super::registry().lock().unwrap().remove(&directory);
     let reopened = fixture.snapshot_value();

@@ -33,15 +33,16 @@ const MAX_PENDING_QUERIES: usize = 16;
 const RESPONSES_RETAINED: usize = 32;
 
 /// 当前受理的命令白名单（阶段 C 起包含写命令；写命令必须携带 operationId，
-/// 删除还需 expectedRevision，详见 `validate_inbox_request`）。
-const SUPPORTED_COMMANDS: [&str; 5] = [
+/// 删除和恢复还需 expectedRevision，详见 `validate_inbox_request`）。
+const SUPPORTED_COMMANDS: [&str; 6] = [
     "suite-list",
     "suite-show",
     "suite-delete-preview",
     "suite-activate",
     "suite-delete",
+    "suite-restore",
 ];
-const WRITE_COMMANDS: [&str; 2] = ["suite-activate", "suite-delete"];
+const WRITE_COMMANDS: [&str; 3] = ["suite-activate", "suite-delete", "suite-restore"];
 
 const MANAGEMENT_PENDING_EVENT: &str = "management-pending";
 
@@ -265,7 +266,7 @@ fn validate_inbox_request(request: &ManagementInboxRequest) -> Result<ValidatedR
                 expected_revision: None,
             })
         }
-        "suite-delete" => {
+        "suite-delete" | "suite-restore" => {
             let operation_id = request
                 .operation_id
                 .clone()
@@ -1073,7 +1074,7 @@ mod tests {
             operation_id: Some("op-2".to_owned()),
             suite_id: Some("suite-x".to_owned()),
             expected_revision: Some(7),
-            ..base
+            ..base.clone()
         };
         assert_eq!(
             validate_inbox_request(&delete).unwrap(),
@@ -1082,6 +1083,30 @@ mod tests {
                 operation_id: "op-2".to_owned(),
                 suite_id: "suite-x".to_owned(),
                 expected_revision: Some(7),
+            }
+        );
+
+        let restore_without_revision = ManagementInboxRequest {
+            command: "suite-restore".to_owned(),
+            operation_id: Some("op-restore".to_owned()),
+            suite_id: Some("suite-x".to_owned()),
+            ..base.clone()
+        };
+        assert_eq!(validate_inbox_request(&restore_without_revision).unwrap_err(), "invalid-arguments");
+        let restore = ManagementInboxRequest {
+            command: "suite-restore".to_owned(),
+            operation_id: Some("op-restore".to_owned()),
+            suite_id: Some("suite-x".to_owned()),
+            expected_revision: Some(9),
+            ..base
+        };
+        assert_eq!(
+            validate_inbox_request(&restore).unwrap(),
+            ValidatedRequest::Write {
+                command: "suite-restore".to_owned(),
+                operation_id: "op-restore".to_owned(),
+                suite_id: "suite-x".to_owned(),
+                expected_revision: Some(9),
             }
         );
     }

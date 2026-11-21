@@ -2,6 +2,8 @@ import type { PetAppearanceConfig } from "./asset-store/pet-appearance";
 import { invoke } from "@tauri-apps/api/core";
 import type { PetAssetGeometryResolver } from "./asset-store/pet-asset-geometry";
 import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
+import { garbageCollectAppDataAssetStore, refreshInstalledAssetRegistry, resolveInstalledAssetRegistryRefreshDriver } from "./asset-store/pet-app-data-asset-store";
+import { createTauriAppDataAssetStoreDriver } from "./asset-store/pet-tauri-app-data-asset-store";
 import { recordRendererDiagnostic } from "./diagnostics/local-diagnostic-producer";
 import { attachPetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
 import { mountPetTheme } from "./pet-theme";
@@ -778,6 +780,18 @@ export async function mountPetApp(
 		createPetSuiteManagementFacade({
 			service: preferencesService,
 			operations: preferencesOperations,
+			afterSuiteRestoreCommitted: async (preferences) => {
+				const driver = createTauriAppDataAssetStoreDriver();
+				await garbageCollectAppDataAssetStore(
+					driver,
+					preferences.suiteLibrary,
+					Object.values(preferences.suiteRecoverySlots).map((slot) => slot.suite),
+				);
+				if (installedAssetRegistry) {
+					const refreshDriver = resolveInstalledAssetRegistryRefreshDriver(driver);
+					if (refreshDriver) await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver);
+				}
+			},
 			probeAssistantSpace: async (suiteId: string) => {
 				try {
 					const probe = await managementClient.spaceProbe(suiteId);

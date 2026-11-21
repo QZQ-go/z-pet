@@ -74,7 +74,7 @@ pub(crate) fn store_revision(app_data_root: &std::path::Path) -> Option<u64> {
     }
 }
 
-fn suite_entry(suite: &Value, active_suite_id: &str) -> Value {
+fn suite_entry(suite: &Value, active_suite_id: &str, recovery_suite: Option<&Value>, recovery_corrupt: bool) -> Value {
     let id = suite["id"].as_str().unwrap_or_default();
     let asset_count = suite["appearanceSources"]
         .as_object()
@@ -85,12 +85,18 @@ fn suite_entry(suite: &Value, active_suite_id: &str) -> Value {
                 .count()
         })
         .unwrap_or(0);
+    let recovery = recovery_suite.filter(|suite| suite.is_object());
     json!({
         "suiteId": id,
         "name": suite["name"].as_str().unwrap_or(id),
         "active": id == active_suite_id,
         "source": if suite["importedAt"].is_string() { "imported" } else { "builtin" },
         "assetCount": asset_count,
+        "recoveryState": if recovery.is_some() { "available" } else if recovery_corrupt { "corrupt" } else { "none" },
+        "recoveryVersion": recovery.map(|suite| json!({
+            "name": suite["name"].as_str().unwrap_or("Recovered suite"),
+            "version": suite["packageMetadata"]["version"].as_str(),
+        })),
     })
 }
 
@@ -101,13 +107,22 @@ pub(crate) fn suite_library(app_data_root: &std::path::Path) -> Option<Value> {
     };
     let library = &preferences["suiteLibrary"];
     let active_suite_id = library["activeSuiteId"].as_str().unwrap_or_default();
+    let recovery_slots = preferences["suiteRecoverySlots"].as_object();
+    let corrupt_slots = preferences["suiteRecoveryCorruptSuiteIds"].as_array();
     let suites = library["suites"]
         .as_array()
         .map(|suites| {
             suites
                 .iter()
                 .take(128)
-                .map(|suite| suite_entry(suite, active_suite_id))
+                .map(|suite| {
+                    let id = suite["id"].as_str().unwrap_or_default();
+                    let recovery = recovery_slots
+                        .and_then(|slots| slots.get(id))
+                        .and_then(|slot| slot.get("suite"));
+                    let corrupt = corrupt_slots.is_some_and(|ids| ids.iter().any(|candidate| candidate.as_str() == Some(id)));
+                    suite_entry(suite, active_suite_id, recovery, corrupt)
+                })
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
@@ -152,7 +167,10 @@ fn preferences_store_for(app_handle: &AppHandle) -> Result<PreferencesStore, Str
 /// 与安装生命周期同寿的证据（operationId → suiteId + committedRevision），
 /// 不随 envelope 的 256 条滚动回执淘汰，供安装 job 在终态写失败后对账。
 fn record_install_evidence(root: &std::path::Path, receipt: &store::PreferencesEnvelopeReceipt) {
-    if receipt.mutation.kind != "suite-import" {
+    if !matches!(
+        receipt.mutation.kind.as_str(),
+        "suite-import" | "suite-package-upgrade" | "suite-package-restore"
+    ) {
         return;
     }
     let Some(suite_id) = receipt.mutation.target_suite_id.as_deref() else {
