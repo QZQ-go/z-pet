@@ -275,7 +275,13 @@ function renderAiServicesGroup({
 				<h2>模型服务${summaries.length ? ` <span>${summaries.length}</span>` : ""}</h2>
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-settings-page-open="connections" data-ai-manage-services title="单独编辑或删除服务商配置">管理服务商${summaries.length ? ` · ${summaries.length}` : ""}</button>
 			</div>
-			<div class="pet-ai-group__card pet-ai-services-card">${body}</div>
+			<div class="pet-ai-group__card pet-ai-services-card">
+				${body}
+				<details class="pet-ai-credential-storage-disclosure" data-ai-credential-storage-disclosure>
+					<summary>凭据存储说明</summary>
+					<p data-ai-credential-storage-notice-text>正在读取本机存储策略…</p>
+				</details>
+			</div>
 		</section>
 	`.trim();
 }
@@ -367,20 +373,6 @@ export function renderAiSettingsPanel({
 		aiCredentialStore, aiConnectionDiagnostic,
 		hasDraftApiKey: aiSettingsFormHasDraftApiKey, editingApiAddress: aiSettingsFormEditingApiAddress,
 	});
-	const moreSettings = `
-			<details class="pet-ai-group pet-ai-more-settings" data-ai-more-settings ${aiSettingsPage === "advanced" ? "open" : ""}>
-				<summary class="pet-ai-more-settings__summary"><h2>更多设置</h2></summary>
-				<div class="pet-ai-group__card pet-ai-more-settings__card">
-					<section class="pet-ai-advanced-section" data-ai-credential-storage-notice aria-labelledby="ai-credential-storage-heading">
-						<div class="pet-ui-settings-row pet-ai-advanced-setting-row">
-							<div class="pet-ai-advanced-setting-row__copy">
-								<label id="ai-credential-storage-heading">本机凭据存储</label>
-								<p data-ai-credential-storage-notice-text>正在读取本机存储策略…</p>
-							</div>
-						</div>
-					</section>
-				</div>
-			</details>`;
 	const services = aiSettingsPage === "connections" && aiSettingsFormMode === "closed" && !aiConfigurationOverviewId && !pendingDeleteAiConfigurationId ? `
 		<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-ai-config-modal" data-ai-services-dialog>
 			<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim}" type="button" data-ai-services-close aria-label="关闭管理服务商"></button>
@@ -405,7 +397,7 @@ export function renderAiSettingsPanel({
 					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel, imageUnderstandingModel, part: "image-understanding" })}
 				</div>
 			</section>
-			${moreSettings}${services}
+			${services}
 			${renderAiConfigurationOverviewDialog({
 				configurationId: aiConfigurationOverviewId,
 				aiConfigurations,

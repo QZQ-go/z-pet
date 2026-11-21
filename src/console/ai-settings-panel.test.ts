@@ -729,7 +729,7 @@ describe("ai-settings-panel", () => {
 			root.querySelector('[data-console-workspace-header] [data-ai-settings-form-open="create"]'),
 		).not.toBeNull();
 		expect(root.querySelector('nav[aria-label="AI 设置页面"]')).toBeNull();
-		expect(root.querySelector("[data-ai-more-settings]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-credential-storage-disclosure]")).not.toBeNull();
 		expect(root.querySelector("[data-ai-model-overview]")).not.toBeNull();
 		expect(root.querySelector("[data-ai-provider-list]")).toBeNull();
 		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
@@ -1320,8 +1320,7 @@ describe("ai-settings-panel", () => {
 		expect(formRisk?.textContent).toContain("限流");
 	});
 
-	// ZP-2026-0131：更多设置改为手动展开即填充凭据存储说明，不再依赖 page=advanced。
-	it("fills the credential storage notice when more settings is expanded manually", async () => {
+	it("keeps credential storage details in a collapsed model services disclosure", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
@@ -1337,12 +1336,10 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 
 		const notice = () => root.querySelector<HTMLElement>("[data-ai-credential-storage-notice-text]")?.textContent ?? "";
-		expect(notice()).toContain("正在读取");
-
-		const moreSettings = root.querySelector<HTMLDetailsElement>("[data-ai-more-settings]");
-		expect(moreSettings).not.toBeNull();
-		moreSettings!.open = true;
-		moreSettings!.dispatchEvent(new Event("toggle"));
+		const disclosure = root.querySelector<HTMLDetailsElement>("[data-ai-credential-storage-disclosure]");
+		expect(disclosure).not.toBeNull();
+		expect(disclosure?.open).toBe(false);
+		expect(root.querySelector("[data-ai-more-settings]")).toBeNull();
 
 		await waitForUi(() => {
 			expect(notice()).not.toContain("正在读取");
@@ -1434,9 +1431,8 @@ describe("ai-settings-panel", () => {
 
 		openAiPanel(root);
 
-		const moreSettings = root.querySelector<HTMLDetailsElement>("[data-ai-more-settings]");
-		expect(moreSettings).not.toBeNull();
-		if (moreSettings) moreSettings.open = true;
+		expect(root.querySelector("[data-ai-more-settings]")).toBeNull();
+		expect(root.querySelector("[data-ai-credential-storage-disclosure]")).not.toBeNull();
 		expect(root.querySelector('label[for="console-ai-title-task-model-trigger"]')?.textContent).toBe("自动命名");
 		// AI 高级设置沿用共享设置行，页面分区保持紧凑。
 		const advancedSettingRows = root.querySelectorAll<HTMLElement>(".pet-ai-advanced-setting-row");

@@ -33,21 +33,18 @@ describe("AI credential storage notice panel", () => {
 		return root.querySelector("[data-ai-credential-storage-notice-text]")?.textContent ?? null;
 	}
 
-	it("loads browser storage policy on the default model page and after a redraw", async () => {
+	it("loads browser storage policy in a compact collapsed disclosure", async () => {
 		const { root, cleanup } = await mountPanel();
 		try {
 			openAiPanel(root, "models");
-			const moreSettings = root.querySelector<HTMLDetailsElement>("[data-ai-more-settings]")!;
-			expect(moreSettings.open).toBe(false);
-			moreSettings.querySelector("summary")?.click();
-			expect(moreSettings.open).toBe(true);
+			const disclosure = root.querySelector<HTMLDetailsElement>("[data-ai-credential-storage-disclosure]");
+			expect(disclosure).not.toBeNull();
+			expect(disclosure?.open).toBe(false);
+			expect(root.querySelector("[data-ai-more-settings]")).toBeNull();
 			await vi.waitFor(() => expect(storageNotice(root)).toContain("浏览器沙箱"));
 			expect(invokeMock).not.toHaveBeenCalled();
-
-			root.querySelector<HTMLButtonElement>("[data-ai-manage-services]")?.click();
-			root.querySelector<HTMLButtonElement>("[data-ai-services-close]")?.click();
-			root.querySelector<HTMLDetailsElement>("[data-ai-more-settings]")!.open = true;
-			await vi.waitFor(() => expect(storageNotice(root)).toContain("浏览器沙箱"));
+			disclosure!.open = true;
+			expect(disclosure!.textContent).toContain("浏览器沙箱");
 		} finally {
 			cleanup();
 		}
@@ -63,7 +60,7 @@ describe("AI credential storage notice panel", () => {
 			});
 			vi.stubGlobal("__TAURI_INTERNALS__", {});
 			openAiPanel(root, "models");
-			root.querySelector<HTMLDetailsElement>("[data-ai-more-settings]")!.open = true;
+			root.querySelector<HTMLDetailsElement>("[data-ai-credential-storage-disclosure]")!.open = true;
 			await vi.waitFor(() => expect(storageNotice(root)).toContain("目录 0700 / 文件 0600"));
 			expect(invokeMock).toHaveBeenCalledWith("ai_get_credential_storage_health", undefined);
 			expect(storageNotice(root)).not.toContain("正在读取");
@@ -78,7 +75,7 @@ describe("AI credential storage notice panel", () => {
 			invokeMock.mockRejectedValue(new Error("storage health unavailable"));
 			vi.stubGlobal("__TAURI_INTERNALS__", {});
 			openAiPanel(root, "models");
-			root.querySelector<HTMLDetailsElement>("[data-ai-more-settings]")!.open = true;
+			root.querySelector<HTMLDetailsElement>("[data-ai-credential-storage-disclosure]")!.open = true;
 			await vi.waitFor(() => expect(storageNotice(root)).toContain("暂时无法读取本机存储策略"));
 			expect(storageNotice(root)).not.toContain("正在读取");
 		} finally {

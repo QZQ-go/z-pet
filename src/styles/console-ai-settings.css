@@ -170,6 +170,34 @@
   padding: 12px 14px;
 }
 
+.pet-ai-credential-storage-disclosure {
+  min-width: 0;
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--pet-ui-border);
+}
+
+.pet-ai-credential-storage-disclosure > summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.pet-ai-credential-storage-disclosure > summary:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
+}
+
+.pet-ai-credential-storage-disclosure > p {
+  margin: 6px 0 0;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .pet-ai-service-chip-list {
   display: flex;
   flex-wrap: wrap;
@@ -260,51 +288,6 @@
 
 .pet-ai-draft-notice > span {
   flex: 1 1 auto;
-}
-
-/* 更多设置：与分组标题同构的折叠入口。 */
-.pet-ai-more-settings__summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 2px;
-  border-radius: 6px;
-  color: var(--pet-ui-content-primary);
-  list-style: none;
-  cursor: pointer;
-}
-
-.pet-ai-more-settings__summary::-webkit-details-marker {
-  display: none;
-}
-
-.pet-ai-more-settings__summary::before {
-  content: "";
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-right: 1.5px solid var(--pet-ui-content-secondary);
-  border-bottom: 1.5px solid var(--pet-ui-content-secondary);
-  transform: rotate(-45deg);
-  transition: transform 120ms;
-}
-
-.pet-ai-more-settings[open] > .pet-ai-more-settings__summary::before {
-  transform: rotate(45deg);
-}
-
-.pet-ai-more-settings__summary:focus-visible {
-  outline: var(--pet-ui-focus-outline);
-  outline-offset: 2px;
-}
-
-.pet-ai-more-settings .pet-ai-more-settings__summary h2 {
-  margin: 0;
-  font-family: var(--pet-ui-font-display);
-  font-size: 13px;
-  font-weight: 650;
-  line-height: 1.4;
 }
 
 .pet-ai-services-panel {

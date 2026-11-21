@@ -339,6 +339,9 @@ export function mountAiSettingsPanelInteractions({
 		const scrollLeft = dialogBody?.scrollLeft;
 		const advancedOpen = root.querySelector<HTMLDetailsElement>("[data-ai-settings-advanced-section]")?.open;
 		const modelManagementOpen = root.querySelector<HTMLDetailsElement>("details[data-ai-model-management-section]")?.open;
+		const credentialStorageDisclosureOpen = root.querySelector<HTMLDetailsElement>(
+			"[data-ai-credential-storage-disclosure]",
+		)?.open;
 		const focusedTrigger = root.querySelector<HTMLElement>("[data-select-menu-trigger]:focus, [data-ai-select-menu-trigger]:focus");
 		const focusedTriggerId = focusedTrigger?.id;
 		// Keep an unsaved key only in the input across model/discovery redraws.
@@ -355,6 +358,14 @@ export function mountAiSettingsPanelInteractions({
 		const nextModelManagement = root.querySelector<HTMLDetailsElement>("details[data-ai-model-management-section]");
 		if (nextModelManagement && modelManagementOpen !== undefined) {
 			nextModelManagement.open = modelManagementOpen;
+		}
+		const nextCredentialStorageDisclosure = root.querySelector<HTMLDetailsElement>("[data-ai-credential-storage-disclosure]");
+		if (nextCredentialStorageDisclosure && credentialStorageDisclosureOpen !== undefined) {
+			nextCredentialStorageDisclosure.open = credentialStorageDisclosureOpen;
+		}
+		const nextCredentialStorageNotice = root.querySelector<HTMLElement>("[data-ai-credential-storage-notice-text]");
+		if (nextCredentialStorageNotice && credentialStorageNoticeText !== undefined) {
+			nextCredentialStorageNotice.textContent = credentialStorageNoticeText;
 		}
 		if (activeAttributes.length > 0) {
 			Array.from(root.querySelectorAll<HTMLElement>("button, input, textarea, select"))
@@ -2325,14 +2336,6 @@ export function mountAiSettingsPanelInteractions({
 			}).finally(() => { action.disabled = false; });
 		});
 	});
-
-	// ZP-2026-0131：更多设置是原生 details，用户手动展开时也要填充凭据存储说明；
-	// 挂载时先填充当前节点，避免展开后停留在「正在读取…」。
-	root.querySelector<HTMLDetailsElement>("[data-ai-more-settings]")?.addEventListener("toggle", (event) => {
-		if ((event.currentTarget as HTMLDetailsElement).open) {
-			fillCredentialStorageNotice();
-		}
-	}, { signal });
 
 	fillCredentialStorageNotice();
 }
