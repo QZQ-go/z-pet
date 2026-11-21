@@ -79,7 +79,7 @@ import { createDefaultBackupService } from "../backup/backup-service";
 import { mountBackupPanelInteractions } from "./backup-panel";
 import { mountLegacyRecoveryPanelInteractions } from "./legacy-recovery-panel";
 import { mountAssistantSkillsPanelInteractions } from "./assistant-skills-panel";
-import { createTauriSkillRegistryClient } from "../skills/pet-skill-registry-client";
+import { createTauriSkillRegistryClient, type PetSkillRegistryClient } from "../skills/pet-skill-registry-client";
 import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import { hasAddedAiChatModel } from "../ai/ai-first-run-setup";
 import type { PetConsoleAiAuthStatusRunner } from "./ai-settings-wiring";
@@ -161,6 +161,10 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.backupPanelCleanup = null;
 	mounted.legacyRecoveryCleanup = null;
 	mounted.assistantSkillsCleanup = null;
+}
+
+function hasTauriRuntime(): boolean {
+	return typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window);
 }
 
 export interface MountActiveConsoleSectionInteractionsOptions {
@@ -265,6 +269,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	getPendingDeleteSpaceProbe: () => SuiteSpaceProbeState | null;
 	setPendingDeleteSpaceProbe: (probe: SuiteSpaceProbeState | null) => void;
 	spaceAdminClient?: AssistantSpaceAdminClient;
+	skillRegistryClient?: PetSkillRegistryClient | null;
 	refreshSpaceManagement?: () => void;
 	setActiveSection: (section: PetConsoleSection) => void;
 	getRecentlyImportedSuiteId: () => string | null;
@@ -367,6 +372,7 @@ export function mountActiveConsoleSectionInteractions({
 	getPendingDeleteSpaceProbe,
 	setPendingDeleteSpaceProbe,
 	spaceAdminClient,
+	skillRegistryClient,
 	refreshSpaceManagement,
 	setActiveSection,
 	getRecentlyImportedSuiteId,
@@ -388,19 +394,13 @@ export function mountActiveConsoleSectionInteractions({
 	if (activeSection === "assistant-skills") {
 		mounted.assistantSkillsCleanup = mountAssistantSkillsPanelInteractions({
 			root,
-			client: createTauriSkillRegistryClient(),
+			client: skillRegistryClient ?? (hasTauriRuntime() ? createTauriSkillRegistryClient() : null),
 			toastController,
 			getActiveSuiteId: () => {
 				const preferences = getPreferences();
 				return preferences.suiteLibrary.suites.find(
 					(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
 				)?.id;
-			},
-			getActiveSuiteName: () => {
-				const preferences = getPreferences();
-				return preferences.suiteLibrary.suites.find(
-					(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
-				)?.name;
 			},
 		});
 	}

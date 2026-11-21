@@ -12,6 +12,8 @@ import { type PetGalleryItem, type PetSuite } from "../state/pet-preferences";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import type { PetSuiteActionGroupV2 } from "../suite/pet-action-group-v2";
 import type { AssistantSpaceAdminClient } from "../assistant/assistant-space-client";
+import type { PetSkillRegistryClient } from "../skills/pet-skill-registry-client";
+import type { PetSkillRegistrySkill, PetSkillRegistrySnapshot, PetSkillSourceStatus } from "../skills/pet-skill-contract";
 import type { ConsoleSmokeScenarioId } from "./console-smoke-scenarios";
 
 /** 图库 smoke：被默认套组外观引用，用于展示「使用中」锁定态的用户资产。 */
@@ -295,11 +297,174 @@ function createSmokeSpaceAdminClient(): AssistantSpaceAdminClient {
 	};
 }
 
+/**
+ * 助理 Skill smoke：39 个 Skill（内置 2 + 导入 1 含诊断失败 + 全局 36），
+ * 页头计数与列表行布局对应真实桌面形态；开关切换会实时改变来源与计数。
+ */
+function createSmokeSkillRegistryClient(): PetSkillRegistryClient {
+	let externalDiscovery = true;
+
+	const builtinSkills: PetSkillRegistrySkill[] = [
+		{
+			descriptor: {
+				skillId: "builtin/zpet-character-production",
+				name: "zpet-character-production",
+				description: "Design, make and maintain a desktop pet.",
+				sourceKind: "builtin",
+				sourceLabel: "builtin",
+				directoryPath: "/app/skills/zpet-character-production",
+				fingerprint: "a".repeat(64),
+				entryBytes: 100,
+				updatedAt: 1,
+				hasScripts: true,
+				unknownFrontmatter: {
+					"x-zpet-display-name-zh-CN": "制作桌宠",
+					"x-zpet-display-description-zh-CN": "按需整理角色、设计交互，或按选定画风生成、质检并安装桌宠。",
+				},
+			},
+			diagnostic: "ready",
+		},
+		{
+			descriptor: {
+				skillId: "builtin/zpet-guide",
+				name: "zpet-guide",
+				description: "Route z-pet operations and references.",
+				sourceKind: "builtin",
+				sourceLabel: "builtin",
+				directoryPath: "/app/skills/zpet-guide",
+				fingerprint: "b".repeat(64),
+				entryBytes: 120,
+				updatedAt: 1,
+				hasScripts: false,
+				unknownFrontmatter: {
+					"x-zpet-display-name-zh-CN": "z-pet 使用指南",
+					"x-zpet-display-description-zh-CN": "解释 z-pet 的常用操作、Skill 可见性、数据边界，并按需查找旧会话。",
+				},
+			},
+			diagnostic: "ready",
+		},
+	];
+
+	const importSkills: PetSkillRegistrySkill[] = [
+		{
+			descriptor: {
+				skillId: "import/banana-image-gen",
+				name: "banana-image-gen",
+				description: "Generate images with the banana pipeline.",
+				sourceKind: "import",
+				sourceLabel: "import",
+				directoryPath: "/app/skills/imported/banana-image-gen",
+				fingerprint: "c".repeat(64),
+				entryBytes: 200,
+				updatedAt: 2,
+				hasScripts: true,
+				unknownFrontmatter: {
+					"x-zpet-display-name-zh-CN": "香蕉生图",
+					"x-zpet-display-description-zh-CN": "按提示词批量生成图片，输出到当前桌宠空间。描述较长时用于检查列表两行截断与省略展示效果。",
+				},
+			},
+			diagnostic: "missing-dependency",
+		},
+	];
+
+	const GLOBAL_SKILL_NAMES: readonly { name: string; zh?: string; description: string }[] = [
+		{ name: "ego-browser", zh: "浏览器操作", description: "打开网页、填表、截图与提取页面数据。" },
+		{ name: "dreamina-ops", zh: "即梦画布", description: "操作即梦画布生成与续作图片。" },
+		{ name: "nas", zh: "家庭 NAS", description: "运维家庭 NAS 的存储、下载与分享。" },
+		{ name: "network-proxy-7890", description: "Route blocked overseas traffic through the local proxy." },
+		{ name: "personal-devices", zh: "个人设备", description: "清点个人设备资产与跨机连接方式。" },
+		{ name: "qzq-mail-api", zh: "邮件发送", description: "通过内部 API 发送与缓存文本邮件。" },
+		{ name: "server-ops", zh: "服务器运维", description: "确认服务器角色并选择部署目标。" },
+		{ name: "skill-router", zh: "技能路由", description: "按领域定位全局目录之外的专业技能。" },
+		{ name: "resource-keeper-personal-ops", zh: "资源保管", description: "检索、下载与归档网络资源。" },
+		{ name: "travel-clock-personal-ops", zh: "旅行时钟", description: "旅行时钟个人实例的部署与运维。" },
+		{ name: "aigc-platform-ops", description: "Operate the personal AIGC platform deployment." },
+		{ name: "pivhub-platform-ops", description: "Operate the personal Pivhub platform deployment." },
+		{ name: "zpet-personal-ops", zh: "zpet 个人运维", description: "个人桌宠素材库与制作环境维护。" },
+		{ name: "obsidian-sync", zh: "Obsidian 同步", description: "同步与整理 Obsidian 笔记库。" },
+		{ name: "baidu-netdisk", zh: "度盘管理", description: "百度网盘的上传、下载与目录管理。" },
+		{ name: "comic-tagging", zh: "漫画标注结算", description: "标注项目的结算文书与对账。" },
+		{ name: "video-transcribe", description: "Transcribe long videos into timestamped notes." },
+		{ name: "wallpaper-weekly", zh: "每周壁纸", description: "按周收集与替换桌面壁纸。" },
+		{ name: "podcast-digest", description: "Digest new podcast episodes into short briefs." },
+		{ name: "rss-daily", zh: "RSS 日报", description: "汇总订阅源更新为每日简报。" },
+		{ name: "photo-dedupe", description: "Find and merge duplicate photos across libraries." },
+		{ name: "invoice-filing", zh: "发票归档", description: "按月归档电子发票并生成清单。" },
+		{ name: "font-backup", description: "Back up licensed font files with their receipts." },
+		{ name: "docker-lab", description: "Spin up throwaway containers for quick experiments." },
+		{ name: "home-assistant-bridge", zh: "家居桥接", description: "查询与控制家庭自动化设备。" },
+		{ name: "reading-notes", zh: "读书笔记", description: "整理划线与想法为结构化笔记。" },
+		{ name: "git-morning-report", zh: "仓库晨报", description: "汇总多个仓库前一天的提交与待办。" },
+		{ name: "desktop-tidy", zh: "桌面整理", description: "按规则归置桌面与下载目录文件。" },
+		{ name: "screenshot-rename", description: "Rename screenshots by content and date." },
+		{ name: "music-library-tag", description: "Fix tags across the local music library." },
+		{ name: "backup-verify", zh: "备份抽检", description: "定期抽检备份可读性并记录结果。" },
+		{ name: "wifi-diagnostics", description: "Diagnose home network latency and drops." },
+		{ name: "clipboard-history", zh: "剪贴板历史", description: "检索近期剪贴板文本片段。" },
+		{ name: "meeting-notes-polish", zh: "会议纪要润色", description: "把速记整理为可发送的会议纪要。" },
+		{ name: "code-review-weekly", description: "Collect weekly diffs worth a second look." },
+		{ name: "a-very-long-skill-name-for-checking-row-truncation", zh: "超长名称截断检查", description: "名称与描述都很长时，列表应保持单行省略而不撑开行高。" },
+	];
+
+	const globalSkills: PetSkillRegistrySkill[] = GLOBAL_SKILL_NAMES.map((entry, index) => {
+		const ecosystem = index % 2 === 0 ? "agents" : "codex";
+		const unknownFrontmatter: Readonly<Record<string, string>> = entry.zh
+			? { "x-zpet-display-name-zh-CN": entry.zh, "x-zpet-display-description-zh-CN": entry.description }
+			: {};
+		return {
+			descriptor: {
+				skillId: `global:${ecosystem}/${entry.name}`,
+				name: entry.name,
+				description: entry.description,
+				sourceKind: "global" as const,
+				sourceLabel: ecosystem,
+				directoryPath: `/Users/smoke/.${ecosystem}/skills/${entry.name}`,
+				fingerprint: (index + 1).toString(16).padStart(2, "0").repeat(32),
+				entryBytes: 100 + index,
+				updatedAt: 3 + index,
+				hasScripts: false,
+				unknownFrontmatter,
+			},
+			diagnostic: "ready" as const,
+		};
+	});
+
+	const snapshot = (): PetSkillRegistrySnapshot => {
+		const sources: PetSkillSourceStatus[] = [
+			{ sourceId: "builtin", label: "builtin", kind: "builtin", path: "", enabled: true, state: "ready" },
+			{ sourceId: "import", label: "import", kind: "import", path: "/app/skills/imported", enabled: true, state: "ready" },
+			{ sourceId: "global:agents", label: "agents", kind: "global", path: "/Users/smoke/.agents/skills", enabled: externalDiscovery, state: externalDiscovery ? "ready" : "disabled" },
+			{ sourceId: "global:codex", label: "codex", kind: "global", path: "/Users/smoke/.codex/skills", enabled: externalDiscovery, state: externalDiscovery ? "ready" : "disabled" },
+		];
+		return {
+			format: "z-pet-skills-registry",
+			version: 1,
+			policy: { externalDiscovery },
+			sources,
+			skills: [...builtinSkills, ...importSkills, ...(externalDiscovery ? globalSkills : [])],
+			imports: [
+				{ skillId: "import/banana-image-gen", name: "banana-image-gen", originPath: "/Users/smoke/.agents/skills/banana-image-gen", mode: "copy", importedAt: 5 },
+			],
+			scannedAt: 5,
+		};
+	};
+
+	return {
+		registrySnapshot: async () => snapshot(),
+		refresh: async () => snapshot(),
+		setExternalDiscovery: async (enabled) => {
+			externalDiscovery = enabled;
+			return { externalDiscovery };
+		},
+		chatSnapshot: async () => undefined,
+	};
+}
+
 export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenarioId, dark = false) {
 	const storage = createConsoleSmokeStorage();
 	// 套组、图库、动作模板和蓝图场景、dark 主题，以及无 scenario 的默认
 	// smoke 视图都走种子数据；?view=console-smoke&section=gallery 依赖这条路径拿到用户图库条目。
-	if (scenario === undefined || scenario === "suite-list" || scenario === "space-management" || scenario === "gallery-assets" || scenario === "gallery-pages" || scenario === "action-templates" || scenario === "blueprint-notices" || dark) {
+	if (scenario === undefined || scenario === "suite-list" || scenario === "space-management" || scenario === "gallery-assets" || scenario === "gallery-pages" || scenario === "action-templates" || scenario === "blueprint-notices" || scenario === "assistant-skills" || dark) {
 		await seedPreferences(storage, scenario, dark);
 	}
 	const aiCredentialStore = createMemoryAiCredentialStore();
@@ -376,6 +541,9 @@ export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenario
 	return {
 		...(scenario === "space-management"
 			? { spaceAdminClient: createSmokeSpaceAdminClient() }
+			: {}),
+		...(scenario === "assistant-skills"
+			? { skillRegistryClient: createSmokeSkillRegistryClient() }
 			: {}),
 		appearance: createDefaultPetAppearanceConfig({ ...DEFAULT_BUNDLED_PET_ASSET_SOURCES }),
 		storage, aiCredentialStore, aiSettingsStore, aiConnectionTester, aiModelDiscoverer,

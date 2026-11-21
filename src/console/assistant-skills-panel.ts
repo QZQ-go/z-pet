@@ -34,12 +34,17 @@ const SOURCE_FILTER_OPTIONS: readonly { value: SkillSourceFilter; label: string 
 export function renderAssistantSkillsPanel(): string {
 	return `
 		<div class="pet-assistant-skills" data-assistant-skills-root>
-			<div class="pet-assistant-skills__lead">
-				<p class="pet-assistant-skills__lead-copy">管理助理可以发现、调用和执行的工作流。每个 Skill 都沿用现有的权限与审批流程。</p>
-			</div>
 			<div class="pet-assistant-skills__body" data-assistant-skills-body>
 				<p class="pet-backup-note">正在读取 Skill 注册表…</p>
 			</div>
+		</div>
+	`.trim();
+}
+
+export function renderAssistantSkillsHeaderStatus(): string {
+	return `
+		<div class="pet-console-workspace-actions pet-assistant-skills__header-actions" data-console-workspace-actions>
+			<span class="pet-assistant-skills__header-count" data-skills-header-count role="status" aria-live="polite" aria-atomic="true"></span>
 		</div>
 	`.trim();
 }
@@ -56,22 +61,16 @@ const SOURCE_LABELS: Record<string, string> = {
 	global: '全局',
 };
 
-function hasTauriRuntime(): boolean {
-	return typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI__' in window);
-}
-
 export function mountAssistantSkillsPanelInteractions({
 	root,
 	client,
 	toastController,
 	getActiveSuiteId,
-	getActiveSuiteName,
 }: {
 	root: HTMLElement;
-	client: PetSkillRegistryClient;
+	client: PetSkillRegistryClient | null;
 	toastController: Pick<PetConsoleToastController, 'show'>;
 	getActiveSuiteId: () => string | undefined;
-	getActiveSuiteName: () => string | undefined;
 }): () => void {
 	const controller = new AbortController();
 	let disposed = false;
@@ -87,11 +86,32 @@ export function mountAssistantSkillsPanelInteractions({
 
 	const body = (): HTMLElement | null => root.querySelector<HTMLElement>('[data-assistant-skills-body]');
 
+	if (!client) {
+		const container = body();
+		if (container) {
+			container.innerHTML = '<p class="pet-backup-note">Skill 管理需要桌面运行环境。</p>';
+		}
+		return () => controller.abort();
+	}
+	const registryClient = client;
+
+	const updateHeaderCount = (): void => {
+		const target = root.querySelector<HTMLElement>('[data-skills-header-count]');
+		if (!target) return;
+		const snapshot = state.snapshot;
+		if (!snapshot || state.loadError) {
+			target.textContent = '';
+			return;
+		}
+		const readyCount = snapshot.skills.filter((skill) => skill.diagnostic === 'ready').length;
+		target.textContent = `${snapshot.skills.length} 个 Skill · ${readyCount} 个可用`;
+	};
+
 	const reload = async (): Promise<void> => {
 		if (disposed) return;
 		const suiteId = getActiveSuiteId();
 		try {
-			const snapshot = await client.registrySnapshot(suiteId);
+			const snapshot = await registryClient.registrySnapshot(suiteId);
 			if (disposed) return;
 			state.snapshot = snapshot ?? null;
 			state.loadError = snapshot ? null : 'skills-registry-unavailable';
@@ -137,10 +157,8 @@ export function mountAssistantSkillsPanelInteractions({
 		if (!container) return;
 		sourceFilterController?.dispose();
 		sourceFilterController = null;
-		container.innerHTML = renderBody(state, {
-			activeSuiteName: getActiveSuiteName(),
-			hasSuite: Boolean(getActiveSuiteId()),
-		});
+		container.innerHTML = renderBody(state);
+		updateHeaderCount();
 		bindEvents(container);
 	}
 
@@ -186,7 +204,7 @@ export function mountAssistantSkillsPanelInteractions({
 			() => {
 				const next = !(state.snapshot?.policy.externalDiscovery ?? false);
 				void runBusy(async () => {
-					const ack = await client.setExternalDiscovery(next);
+					const ack = await registryClient.setExternalDiscovery(next);
 					if (!ack) throw new Error('设置未生效');
 				});
 			},
@@ -197,7 +215,7 @@ export function mountAssistantSkillsPanelInteractions({
 			'click',
 			() => {
 				void runBusy(async () => {
-					const snapshot = await client.refresh();
+					const snapshot = await registryClient.refresh();
 					if (!snapshot) throw new Error('刷新失败');
 				});
 			},
@@ -250,14 +268,6 @@ export function mountAssistantSkillsPanelInteractions({
 		});
 	}
 
-	if (!hasTauriRuntime()) {
-		const container = body();
-		if (container) {
-			container.innerHTML = '<p class="pet-backup-note">Skill 管理需要桌面运行环境。</p>';
-		}
-		return () => controller.abort();
-	}
-
 	void reload();
 	return () => {
 		disposed = true;
@@ -298,10 +308,7 @@ async function invokeSkillRemove(skillId: string): Promise<void> {
 	await invoke('skills_remove_import', { skillId });
 }
 
-function renderBody(
-	state: AssistantSkillsPanelState,
-	context: { activeSuiteName: string | undefined; hasSuite: boolean },
-): string {
+function renderBody(state: AssistantSkillsPanelState): string {
 	if (state.loadError) {
 		return `<p class="pet-backup-note">Skill 注册表不可用（${escapeHtml(state.loadError)}）。</p>`;
 	}
@@ -310,18 +317,8 @@ function renderBody(
 	}
 	const snapshot = state.snapshot;
 	const external = snapshot.policy.externalDiscovery;
-	const readyCount = snapshot.skills.filter((skill) => skill.diagnostic === 'ready').length;
-	const activeSuiteName = context.activeSuiteName ? `「${escapeHtml(context.activeSuiteName)}」` : '未找到当前桌宠套组';
-	const suiteHint = context.hasSuite ? '来源开关对所有桌宠生效，Skill 会在当前对话中按需加载' : '未找到当前桌宠套组，聊天上下文暂不可用；来源设置对所有桌宠生效';
 
 	return `
-		<div class="pet-assistant-skills__status-strip">
-			<div class="pet-assistant-skills__status-copy">
-				<span>当前桌宠</span><strong>${activeSuiteName}</strong><small>${suiteHint}；来源设置对所有桌宠生效。</small>
-			</div>
-			<div class="pet-assistant-skills__status-count">${snapshot.skills.length} 个 Skill · ${readyCount} 个可用</div>
-		</div>
-
 		<div class="pet-assistant-skills__section-heading">
 			<h2>来源</h2>
 			<button class="${ui.buttonGhost}" type="button" data-skills-refresh ${state.busy ? 'disabled' : ''}>重新扫描</button>
@@ -345,7 +342,6 @@ function renderBody(
 				</div>
 			</div>
 		</div>
-		<p class="pet-assistant-skills__notice">原生 Skill 不是隔离环境，工作流仍受现有助理权限与审批控制。</p>
 
 		<div class="pet-assistant-skills__section-heading pet-assistant-skills__registry-heading">
 			<h2>已注册 Skill <span>${snapshot.skills.length}</span></h2>

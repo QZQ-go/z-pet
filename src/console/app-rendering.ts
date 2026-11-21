@@ -66,7 +66,7 @@ import {
 	describeAppUpdateSettings,
 } from "./app-update-settings";
 import { renderAiPersistenceFailureSurface, renderAiSettingsPanel } from "./ai-settings";
-import { renderAssistantSkillsPanel } from "./assistant-skills-panel";
+import { renderAssistantSkillsHeaderStatus, renderAssistantSkillsPanel } from "./assistant-skills-panel";
 import { renderBackupSettingsGroup } from "./backup-panel";
 import { renderDividerSettingsGroup } from "./divider-panel";
 import { renderLegacyRecoverySettingsGroup } from "./legacy-recovery-panel";
@@ -711,6 +711,10 @@ function renderConsoleWorkspaceHeaderActions({
 			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-gallery-selection-action="enter">批量选择</button>
 			<button class="pet-ui-button pet-ui-button--primary pet-ui-button--header-pill pet-console-button pet-console-button--primary pet-console-workspace-actions__button" type="button" data-gallery-upload-trigger>上传图片</button>
 		</div>`;
+	}
+
+	if (activeSection === "assistant-skills") {
+		return renderAssistantSkillsHeaderStatus();
 	}
 
 	if (activeSection !== "suite") {

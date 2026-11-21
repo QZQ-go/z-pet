@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn(async () => ({ ok: true, code: 'ok' })) }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: invokeMock }));
 
-import { mountAssistantSkillsPanelInteractions, renderAssistantSkillsPanel } from './assistant-skills-panel';
+import { mountAssistantSkillsPanelInteractions, renderAssistantSkillsHeaderStatus, renderAssistantSkillsPanel } from './assistant-skills-panel';
 import type { PetSkillRegistryClient } from '../skills/pet-skill-registry-client';
 import { createTauriSkillRegistryClient } from '../skills/pet-skill-registry-client';
 import type { PetSkillRegistrySnapshot } from '../skills/pet-skill-contract';
@@ -109,7 +109,6 @@ async function mountPanel(client: PetSkillRegistryClient) {
 		client,
 		toastController: createToast(),
 		getActiveSuiteId: () => 'suite-1',
-		getActiveSuiteName: () => '风铃',
 	});
 	await vi.waitFor(() => {
 		expect(root.querySelector('[data-skills-list]')).not.toBeNull();
@@ -127,6 +126,19 @@ describe('assistant skills console panel', () => {
 		(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = { mock: true };
 	});
 
+	it('explains that Skill management requires the desktop runtime when no client is available', () => {
+		const root = document.createElement('div');
+		root.innerHTML = renderAssistantSkillsPanel();
+		const cleanup = mountAssistantSkillsPanelInteractions({
+			root,
+			client: null,
+			toastController: createToast(),
+			getActiveSuiteId: () => 'suite-1',
+		});
+		expect(root.textContent).toContain('Skill 管理需要桌面运行环境');
+		cleanup();
+	});
+
 	it('renders the registry snapshot with source metadata and import controls', async () => {
 		const { root, cleanup } = await mountPanel(createMockClient(snapshot()));
 		expect(root.querySelectorAll('[data-skill-invocation]')).toHaveLength(0);
@@ -140,6 +152,23 @@ describe('assistant skills console panel', () => {
 		expect(root.textContent).toContain('全局目录当前关闭');
 		expect(root.querySelector('.pet-assistant-skills__skill-list')).not.toBeNull();
 		expect(root.textContent).not.toContain('/Users/x/.agents/skills/banana-image-gen');
+		cleanup();
+	});
+
+	it('publishes the registry count into the workspace header status', async () => {
+		const snap = snapshot();
+		snap.skills[0].diagnostic = 'missing-dependency';
+		const root = document.createElement('div');
+		root.innerHTML = `${renderAssistantSkillsHeaderStatus()}${renderAssistantSkillsPanel()}`;
+		const cleanup = mountAssistantSkillsPanelInteractions({
+			root,
+			client: createMockClient(snap),
+			toastController: createToast(),
+			getActiveSuiteId: () => 'suite-1',
+		});
+		await vi.waitFor(() => {
+			expect(root.querySelector('[data-skills-header-count]')?.textContent).toBe('3 个 Skill · 2 个可用');
+		});
 		cleanup();
 	});
 
@@ -262,7 +291,6 @@ describe('assistant skills console panel', () => {
 			client,
 			toastController: toast,
 			getActiveSuiteId: () => 'suite-1',
-			getActiveSuiteName: () => '风铃',
 		});
 		await vi.waitFor(() => {
 			expect(root.querySelector('[data-skill-remove]')).not.toBeNull();

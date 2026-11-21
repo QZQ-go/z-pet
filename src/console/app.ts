@@ -29,6 +29,7 @@ import {
 	createTauriSpaceAdminClient,
 	type AssistantSpaceAdminClient,
 } from "../assistant/assistant-space-client";
+import type { PetSkillRegistryClient } from "../skills/pet-skill-registry-client";
 import {
 	createConsoleSpaceManagementState,
 	mountSpaceManagementInteractions,
@@ -141,6 +142,8 @@ interface MountPetConsoleAppOptions {
 	appUpdateService?: AppUpdateService;
 	/** 空间管理客户端；桌面默认走原生，smoke / 测试可注入隔离实现。 */
 	spaceAdminClient?: AssistantSpaceAdminClient;
+	/** Skill 注册表客户端；桌面默认走原生，smoke / 测试可注入隔离实现。 */
+	skillRegistryClient?: PetSkillRegistryClient | null;
 }
 
 async function revealBundledLicenseNotices(): Promise<void> {
@@ -193,6 +196,7 @@ export async function mountPetConsoleApp(
 		licenseNoticesRevealer = revealBundledLicenseNotices,
 		appUpdateService: appUpdateServiceOption,
 		spaceAdminClient: spaceAdminClientOption,
+		skillRegistryClient,
 	}: MountPetConsoleAppOptions,
 ): Promise<() => void> {
 	const url = new URL(window.location.href);
@@ -577,6 +581,7 @@ export async function mountPetConsoleApp(
 				actionEditorOncePreviewLifecycle,
 				toastController,
 				spaceAdminClient,
+				skillRegistryClient,
 				refreshSpaceManagement: () => refreshSpaceManagement?.(),
 			}),
 		);

@@ -888,8 +888,9 @@ describe('console styles contract', () => {
 		// alias 逐项替换为 --pet-ui-* canonical / semantic token，页面不再经
 		// console 外壳 alias 取色。
 		expect(consoleAssistantSkillsStyles).not.toMatch(/--pet-console-/);
-		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__lead-copy', [
-			/color:\s*var\(--pet-ui-content-secondary\);/,
+		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__header-count', [
+			/color:\s*var\(--pet-ui-content-low\);/,
+			/font-family:\s*var\(--pet-ui-font-mono\);/,
 		]);
 		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__settings-block,\n.pet-assistant-skills__skill-list', [
 			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
@@ -903,9 +904,6 @@ describe('console styles contract', () => {
 			/border-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+24%,\s*var\(--pet-ui-border\)\);/,
 			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s+10%,\s*var\(--pet-ui-surface-raised\)\);/,
 			/color:\s*var\(--pet-ui-accent-hover\);/,
-		]);
-		expectRuleContainsFrom(consoleAssistantSkillsStyles, '.pet-assistant-skills__status-copy strong', [
-			/font-family:\s*var\(--pet-ui-font-display\);/,
 		]);
 	});
 });
