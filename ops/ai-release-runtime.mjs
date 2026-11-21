@@ -3,7 +3,15 @@ import { createHash } from "node:crypto";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import { CATALOG_PROTOCOL_VERSION, OPERATION_PROTOCOL_VERSION, PROTOCOL_VERSION } from "./pi/protocol-versions.mjs";
+
+/**
+ * The worker protocol the shipped bundle must speak. Kept in step with
+ * `ops/pi/agent.mjs` PROTOCOL_VERSION and `pi_transport.rs`
+ * WORKER_PROTOCOL_VERSION; a gate pinned to an older value rejects every
+ * current build, and one pinned to a newer value would accept a bundle the
+ * client refuses to talk to.
+ */
+export const BUNDLED_RUNTIME_PROTOCOL_VERSION = 7;
 
 const WORKERS = ["worker.mjs", "model-catalog-worker.mjs", "probe-worker.mjs", "auth-status-worker.mjs"];
 const TARGETS = {
@@ -116,8 +124,8 @@ export async function inspectAiReleaseRuntime({
     nodeLock = JSON.parse(await readFile(new URL("./pi/node-runtime.lock.json", import.meta.url), "utf8"));
   } catch { fail("manifest-invalid"); }
   const sdkVersion = packageInfo.devDependencies?.["@earendil-works/pi-ai"];
-  if (!object(manifest) || manifest.schemaVersion !== 1 || manifest.protocolVersion !== PROTOCOL_VERSION
-    || manifest.catalogProtocolVersion !== CATALOG_PROTOCOL_VERSION || manifest.operationProtocolVersion !== OPERATION_PROTOCOL_VERSION
+  if (!object(manifest) || manifest.schemaVersion !== 1 || manifest.protocolVersion !== BUNDLED_RUNTIME_PROTOCOL_VERSION
+    || manifest.catalogProtocolVersion !== 7 || manifest.operationProtocolVersion !== 7
     || manifest.entrypoint !== "worker.mjs" || manifest.sdkVersion !== sdkVersion
     || packageInfo.devDependencies?.["@earendil-works/pi-agent-core"] !== sdkVersion
     || manifest.platform !== platform) fail("manifest-contract-mismatch");
