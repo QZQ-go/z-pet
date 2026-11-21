@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APP_TOOL_NAMES, APP_TOOL_CONTRACT_VERSION, APP_CAPABILITY, MAX_APP_TOOL_CALLS, MAX_SKILL_BODY_BYTES, appTools, validateAppToolArguments, validateAppToolResult, validateHatchInteractionProfile } from "./app-tools.mjs";
+import { APP_TOOL_NAMES, APP_TOOL_CONTRACT_VERSION, APP_CAPABILITY, APP_PACKAGE_UPGRADE_CAPABILITY, MAX_APP_TOOL_CALLS, MAX_SKILL_BODY_BYTES, appTools, validateAppToolArguments, validateAppToolResult, validateHatchInteractionProfile } from "./app-tools.mjs";
 import interactionFixture from "../../contracts/hatch-interaction-parity.v2.json" with { type: "json" };
 import actionPlanFixture from "../../contracts/hatch-action-plan-parity.v1.json" with { type: "json" };
 import { validateHatchActionPlan } from "./hatch-action-plan.mjs";
@@ -119,6 +119,9 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("suite_package_preview_install", { requestId: "req-1" })).toEqual({ requestId: "req-1" });
     expect(validateAppToolArguments("suite_package_install", { requestId: "req-1" })).toEqual({ requestId: "req-1" });
     expect(validateAppToolArguments("suite_package_install", { path: "/Downloads/foo.zpet" })).toEqual({ path: "/Downloads/foo.zpet" });
+    expect(validateAppToolArguments("suite_package_upgrade", { requestId: "req-1", suiteId: "suite-1" })).toEqual({ requestId: "req-1", suiteId: "suite-1" });
+    expect(validateAppToolArguments("suite_package_restore", { suiteId: "suite-1" })).toEqual({ suiteId: "suite-1" });
+    expect(APP_PACKAGE_UPGRADE_CAPABILITY).toContain("suite_package_install, which always creates a new suite");
     expect(validateAppToolArguments("suite_activate", { suiteId: "firefly" })).toEqual({ suiteId: "firefly" });
     expect(validateAppToolArguments("skills_list", {})).toEqual({});
     expect(validateAppToolArguments("skills_load", { skillId: "builtin/zpet-guide" })).toEqual({ skillId: "builtin/zpet-guide" });
@@ -275,6 +278,14 @@ describe("app tool results", () => {
       ok: true, code: "ok", operationId: "op-1", requestId: null, status: "pending",
       suiteId: null, suiteName: null, assetCount: null,
     })).toMatchObject({ status: "pending" });
+    expect(validateAppToolResult("suite_package_upgrade", {
+      ok: true, code: "ok", operationId: "op-up", operationKind: "upgrade", requestId: "req-1", status: "pending",
+      suiteId: null, suiteName: null, assetCount: null,
+    })).toMatchObject({ operationKind: "upgrade", status: "pending" });
+    expect(validateAppToolResult("suite_package_restore", {
+      ok: true, code: "ok", operationId: "op-restore", operationKind: "restore", requestId: null, status: "committed",
+      suiteId: "suite-1", suiteName: "Pet", assetCount: 0,
+    })).toMatchObject({ operationKind: "restore", status: "committed" });
     expect(validateAppToolResult("suite_package_inspect", {
       ok: true, code: "ok", requestId: "req-1", packageName: "Firefly", packageId: "sha256-abc", author: "Z-Pet Hatch", version: null,
       assetCount: 17, routeCount: 14, personaSummary: null, interactionOrigin: "hatch-default", interactionRoutes: [], warnings: [],
@@ -447,7 +458,7 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(11);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(12);
     expect(tools.find((tool) => tool.name === "pet_hatch_retry").parameters.properties.retryKind.enum)
       .toContain("resume-submission");
     expect(APP_CAPABILITY).toContain("proactively call skills_list and skills_load");

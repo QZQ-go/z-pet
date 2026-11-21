@@ -30,6 +30,7 @@ import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets
 import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
 import type {
 	PetActionGroupMaterialPool,
+	PetPreferences,
 	PetSuite,
 	PetSuiteLibrary,
 	PetThemePreference,
@@ -151,6 +152,8 @@ export interface RenderConsoleMarkupOptions {
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	gallerySystemItemNames: Record<string, string>;
 	suiteLibrary: PetSuiteLibrary;
+	suiteRecoverySlots: PetPreferences["suiteRecoverySlots"];
+	suiteRecoveryCorruptSuiteIds: PetPreferences["suiteRecoveryCorruptSuiteIds"];
 	installedAssetStoreIndex: InstalledAssetStoreIndex;
 	installedAssetRegistry?: InstalledAssetRegistry;
 	traitsDraft: PetTraitsDraft;
@@ -761,6 +764,8 @@ export function renderConsoleMarkup({
 	bundledGalleryItems,
 	gallerySystemItemNames,
 	suiteLibrary,
+	suiteRecoverySlots,
+	suiteRecoveryCorruptSuiteIds,
 	installedAssetStoreIndex,
 	installedAssetRegistry,
 	traitsDraft,
@@ -859,6 +864,8 @@ export function renderConsoleMarkup({
 		activeSection === "suite"
 			? renderPetSuitePanel({
 					suiteLibrary,
+					suiteRecoverySlots,
+					suiteRecoveryCorruptSuiteIds,
 					installedAssetStoreIndex,
 					installedAssetRegistry,
 					openMenuId: openSuiteMenuId,

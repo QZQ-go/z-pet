@@ -32,7 +32,7 @@ function createFakeClient(options: {
 				protocolVersion: options.protocolVersion ?? 1,
 				instanceId: INSTANCE_ID,
 				runEpoch: 5,
-				commands: ['suite-list', 'suite-show', 'suite-delete-preview', 'suite-activate', 'suite-delete'],
+				commands: ['suite-list', 'suite-show', 'suite-delete-preview', 'suite-activate', 'suite-delete', 'suite-restore'],
 			};
 		},
 		async scan() {
@@ -73,12 +73,12 @@ function createFakeFacade() {
 			status: 'ready' as const,
 			revision: 7,
 			coverage: 'full' as const,
-			suites: [{ suiteId: 'suite-a', name: 'A', active: true, source: 'builtin' as const, assetCount: 1 }],
+			suites: [{ suiteId: 'suite-a', name: 'A', active: true, source: 'builtin' as const, assetCount: 1, recoveryState: 'none' as const }],
 		})),
 		showSuite: vi.fn((suiteId: string) =>
 			suiteId === 'ghost'
 				? { status: 'suite-not-found' as const, revision: 7 }
-				: { status: 'ready' as const, revision: 7, suite: { suiteId, name: 'A', active: true, source: 'builtin' as const, assetCount: 1 } },
+				: { status: 'ready' as const, revision: 7, suite: { suiteId, name: 'A', active: true, source: 'builtin' as const, assetCount: 1, recoveryState: 'none' as const } },
 		),
 		previewDeleteSuite: vi.fn(async (suiteId: string) =>
 			suiteId === 'ghost'
@@ -95,6 +95,7 @@ function createFakeFacade() {
 		),
 		activateSuite: vi.fn(),
 		deleteSuite: vi.fn(),
+		restoreSuite: vi.fn(),
 	} satisfies PetSuiteManagementFacade;
 }
 
@@ -310,6 +311,43 @@ describe('startMainPetManagementExecutor', () => {
 			committedRevision: 21,
 			fallbackSuiteId: 'suite-b',
 			retention: { assets: 'preserved', chats: 'preserved', assistantSpace: 'exists' },
+		});
+	});
+
+	it('executes suite restore through the shared facade and returns version facts', async () => {
+		const facade = createFakeFacade();
+		facade.restoreSuite.mockResolvedValue({
+			status: 'committed',
+			command: 'suite-restore',
+			committedRevision: 31,
+			activeSuiteId: 'suite-a',
+			restoredName: 'Earlier',
+			restoredVersion: '1.0',
+			retainedName: 'Current',
+			retainedVersion: '2.0',
+		});
+		const { client, calls } = createFakeClient({
+			claims: [{
+				requestId: 'op-restore-1',
+				kind: 'write',
+				command: 'suite-restore',
+				operationId: 'op-restore-1',
+				suiteId: 'suite-a',
+				expectedRevision: 30,
+				executionEpoch: 1,
+			}],
+		});
+		const handle = await startMainPetManagementExecutor({ client, facade, scanIntervalMs: 60_000 });
+		await drainOnce(handle!);
+		handle?.stop();
+		expect(facade.restoreSuite).toHaveBeenCalledWith({
+			suiteId: 'suite-a',
+			operationId: await managementNativeOperationId('op-restore-1'),
+			expectedRevision: 30,
+		});
+		expect(calls.completions[0].receipt).toMatchObject({
+			status: 'committed',
+			result: { committedRevision: 31, restoredName: 'Earlier', retainedName: 'Current' },
 		});
 	});
 

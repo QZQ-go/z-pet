@@ -102,6 +102,8 @@ export function projectPreferencesFromSuiteLibrary(
     rendererPreference: DEFAULT_PET_RENDERER_PREFERENCE,
     themePreference: DEFAULT_PET_THEME_PREFERENCE,
     suiteLibrary,
+    suiteRecoverySlots: {},
+    suiteRecoveryCorruptSuiteIds: [],
     localAppState: projectedLocalAppState,
   };
 }

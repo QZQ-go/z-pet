@@ -17,7 +17,7 @@ pub(crate) mod hatch_start;
 pub(crate) mod skill_run;
 
 // v11 adds an explicit resume action for already-submitted Hatch provider jobs.
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 11;
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 12;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_ARRAY_ITEMS: usize = 128;
@@ -33,6 +33,8 @@ pub(crate) const APP_TOOL_NAMES: &[&str] = &[
     "suite_package_inspect",
     "suite_package_preview_install",
     "suite_package_install",
+    "suite_package_upgrade",
+    "suite_package_restore",
     "suite_activate",
     "skills_list",
     "skills_load",
@@ -327,6 +329,8 @@ impl ParsedAppTool {
             "suite_package_select" => &["path"],
             "suite_package_inspect" | "suite_package_preview_install" => &["requestId"],
             "suite_package_install" => &["requestId", "path"],
+            "suite_package_upgrade" => &["requestId", "path", "suiteId"],
+            "suite_package_restore" => &["suiteId"],
             "suite_activate" => &["suiteId"],
             "skills_load" => &["skillId"],
             "skills_read_reference" => &["skillId", "path", "offset", "limit", "expectedHash"],
@@ -644,6 +648,7 @@ impl ParsedAppTool {
         let workflow = match name {
             "app_explain_workflow" => match args.get("workflow").and_then(Value::as_str) {
                 Some("import-pet-package") => Some("import-pet-package"),
+                Some("upgrade-pet-package") => Some("upgrade-pet-package"),
                 Some("activate-suite") => Some("activate-suite"),
                 _ => return Err("invalid-arguments"),
             },
@@ -661,6 +666,16 @@ impl ParsedAppTool {
                 // Either an already delivered inbox request or a user-approved
                 // absolute path; the host delivers paths through the inbox.
                 if request_id.is_none() && payload_path.is_none() {
+                    return Err("invalid-arguments");
+                }
+            }
+            "suite_package_upgrade" => {
+                if suite_id.is_none() || (request_id.is_none() && payload_path.is_none()) {
+                    return Err("invalid-arguments");
+                }
+            }
+            "suite_package_restore" => {
+                if suite_id.is_none() {
                     return Err("invalid-arguments");
                 }
             }
@@ -859,7 +874,7 @@ fn now_ms() -> u64 {
 pub(crate) fn is_semantic_side_effect(name: &str) -> bool {
     matches!(
         name,
-        "suite_package_install"
+        "suite_package_install" | "suite_package_upgrade" | "suite_package_restore"
             | "suite_activate"
             | "skills_set_external_discovery"
             | "pet_hatch_start"
@@ -878,6 +893,8 @@ pub(crate) fn is_host_tool(name: &str) -> bool {
             | "suite_package_inspect"
             | "suite_package_preview_install"
             | "suite_package_install"
+            | "suite_package_upgrade"
+            | "suite_package_restore"
             | "suite_activate"
             | "skills_set_external_discovery"
             | "pet_hatch_start"
@@ -1036,14 +1053,37 @@ pub(super) fn plan(
             let (request, receiver) = host_request(state, task_id, attempt, parsed, Some(facts));
             Ok(AppToolPlan::Host { request, receiver })
         }
-        "suite_package_install" => {
+        "suite_package_install" | "suite_package_upgrade" => {
             // Verifies the delivered payload before the host submits the job;
             // a bare path is delivered by the host through the same inbox.
             let facts = match parsed.request_id.as_deref() {
-                Some(request_id) => Some(inbox_facts(state, request_id, true, preferences_root)?),
+                Some(request_id) => Some(inbox_facts(
+                    state,
+                    request_id,
+                    true,
+                    (parsed.name == "suite_package_upgrade").then_some(preferences_root).flatten(),
+                )?),
                 None => None,
             };
+            if parsed.name == "suite_package_upgrade" {
+                let suite_id = parsed.suite_id.as_deref().ok_or_else(|| fail("invalid-arguments"))?;
+                if let Some(root) = preferences_root {
+                    if !crate::commands::preferences::suite_exists(root, suite_id) {
+                        return Err(fail("suite-not-found"));
+                    }
+                }
+            }
             let (request, receiver) = host_request(state, task_id, attempt, parsed, facts);
+            Ok(AppToolPlan::Host { request, receiver })
+        }
+        "suite_package_restore" => {
+            let suite_id = parsed.suite_id.as_deref().ok_or_else(|| fail("invalid-arguments"))?;
+            if let Some(root) = preferences_root {
+                if !crate::commands::preferences::suite_exists(root, suite_id) {
+                    return Err(fail("suite-not-found"));
+                }
+            }
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite_activate" => {
@@ -1389,6 +1429,7 @@ pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) 
                     json!({
                         "ok": true, "code": "ok",
                         "operationId": job.operation_id,
+                        "operationKind": job.operation_kind,
                         "status": job.status,
                         "suiteId": result.map(|result| result.suite_id.clone()),
                         "suiteName": result.map(|result| result.suite_name.clone()),
@@ -1443,6 +1484,8 @@ fn capability_manifest() -> Vec<Value> {
             false,
             true,
         ),
+        capability_entry("suite_package_upgrade", "none", "replace-suite-package", false, true),
+        capability_entry("suite_package_restore", "none", "restore-suite-package", false, true),
         capability_entry(
             "suite_activate",
             "approval",
@@ -1505,6 +1548,12 @@ fn workflow_steps(workflow: &str) -> Vec<Value> {
             json!({"name": "list", "description": "Call suite_list to show installed suites and identify the target suiteId.", "userAction": null}),
             json!({"name": "confirm", "description": "Call suite_activate with that suiteId; the host shows a switch confirmation card.", "userAction": "Confirm the active pet switch in the chat card."}),
             json!({"name": "report", "description": "Report the new active suite from the tool result; a declined confirmation is user-declined.", "userAction": null}),
+        ],
+        "upgrade-pet-package" => vec![
+            json!({"name": "target", "description": "Call suite_list, then choose an explicit suiteId. Package metadata and names never choose a target.", "userAction": null}),
+            json!({"name": "select", "description": "Call suite_package_select or provide an approved path, then inspect the package summary.", "userAction": "Choose or approve the replacement package."}),
+            json!({"name": "upgrade", "description": "Call suite_package_upgrade with the requestId and explicit suiteId. It replaces all package-managed fields and keeps the suite identity and active selection.", "userAction": null}),
+            json!({"name": "status", "description": "If pending, query suite_package_status with the returned operationId. Restore the previous package with suite_package_restore if the new version is not usable.", "userAction": null}),
         ],
         _ => vec![
             json!({"name": "select", "description": "Call suite_package_select; the user picks a .zpet/.zip file or package directory in a host dialog, or approves a supplied path.", "userAction": "Pick or approve the package file."}),
@@ -1610,6 +1659,9 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "suiteName",
             "assetCount",
         ],
+        "suite_package_upgrade" | "suite_package_restore" => &[
+            "ok", "code", "operationId", "operationKind", "requestId", "status", "suiteId", "suiteName", "assetCount",
+        ],
         "suite_activate" => &["ok", "code", "suiteId", "previousSuiteId"],
         "memory" => &["ok", "code", "content", "revision", "used", "limit"],
         "skills_list" => &["ok", "code", "externalDiscovery", "skills", "sources"],
@@ -1664,6 +1716,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "ok",
             "code",
             "operationId",
+            "operationKind",
             "status",
             "suiteId",
             "suiteName",
@@ -1687,8 +1740,13 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
         ],
         _ => return false,
     };
+    let optional_operation_kind = allowed.contains(&"operationKind")
+        && matches!(name, "suite_package_install" | "suite_package_status")
+        && value.get("operationKind").is_none();
     let expected_fields = if name == "authoring_attach_image" && value.get("slotId").is_none() && value.get("stage").is_none() {
         allowed.len() - 2
+    } else if optional_operation_kind {
+        allowed.len() - 1
     } else { allowed.len() };
     if keys.len() != expected_fields || keys.iter().any(|key| !allowed.contains(key)) {
         return false;
@@ -1781,12 +1839,18 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 )
                 && array("risks", 16)
         }
-        "suite_package_install" => {
+        "suite_package_install" | "suite_package_upgrade" | "suite_package_restore" => {
             // `committed` carries the real suite facts; `pending` only carries
             // the accepted operation identity and must never be reported as a
             // finished install.
             value["operationId"].as_str().is_some_and(valid_id)
                 && (value["requestId"].is_null() || value["requestId"].is_string())
+                && (value.get("operationKind").is_none()
+                    || value["operationKind"].as_str() == Some(match name {
+                        "suite_package_install" => "install",
+                        "suite_package_upgrade" => "upgrade",
+                        _ => "restore",
+                    }))
                 && match value["status"].as_str() {
                     Some("committed") => {
                         value["suiteId"].as_str().is_some_and(valid_id)
@@ -1992,6 +2056,8 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
         "suite_package_status" => {
             let status = value["status"].as_str();
             value["operationId"].as_str().is_some_and(valid_id)
+                && (value.get("operationKind").is_none()
+                    || matches!(value["operationKind"].as_str(), Some("install" | "upgrade" | "restore")))
                 && matches!(
                     status,
                     Some(
@@ -2152,7 +2218,7 @@ fn app_operation_summary(
             summary.asset_count = result["assetCount"].as_u64();
             summary.route_count = result["routeCount"].as_u64();
         }
-        "suite_package_preview_install" | "suite_package_install" => {
+        "suite_package_preview_install" | "suite_package_install" | "suite_package_upgrade" | "suite_package_restore" => {
             summary.target = label("suiteName")
                 .or_else(|| identifier("suiteId"))
                 .or_else(|| identifier("operationId"))
@@ -2161,7 +2227,7 @@ fn app_operation_summary(
             if tool == "suite_package_preview_install" {
                 summary.route_count = result["routeCount"].as_u64();
             }
-            if tool == "suite_package_install" {
+            if matches!(tool, "suite_package_install" | "suite_package_upgrade" | "suite_package_restore") {
                 summary.status = result["status"]
                     .as_str()
                     .filter(|status| matches!(*status, "committed" | "pending"))

@@ -64,7 +64,11 @@ export function importPetSuitePackage(
   }
 
   const { aiPersona, knowledgeSkill, ...portableSuiteWithoutPersona } = portableSuite;
-  const importedSuiteId = options.suiteId ?? createNextImportedSuiteId(preferences.suiteLibrary.suites);
+  const replacementIndex = options.replaceSuiteId
+    ? preferences.suiteLibrary.suites.findIndex((suite) => suite.id === options.replaceSuiteId)
+    : -1;
+  if (options.replaceSuiteId && replacementIndex < 0) return null;
+  const importedSuiteId = options.replaceSuiteId ?? options.suiteId ?? createNextImportedSuiteId(preferences.suiteLibrary.suites);
   const importedSuite: PetSuite = {
     id: importedSuiteId,
     ...portableSuiteWithoutPersona,
@@ -72,10 +76,9 @@ export function importPetSuitePackage(
     ...(sanitizePackageMetadata((suitePackage as { metadata?: unknown }).metadata)
       ? { packageMetadata: sanitizePackageMetadata((suitePackage as { metadata?: unknown }).metadata)! }
       : {}),
-    name: resolveImportedSuiteName(
-      portableSuiteWithoutPersona.name,
-      preferences.suiteLibrary.suites,
-    ),
+    name: options.replaceSuiteId
+      ? portableSuiteWithoutPersona.name
+      : resolveImportedSuiteName(portableSuiteWithoutPersona.name, preferences.suiteLibrary.suites),
     provenance: { type: 'imported' },
     // Canonical V2 groups and routes survive the import unchanged; the
     // legacy-field projection is only a fallback for suites that never
@@ -105,10 +108,9 @@ export function importPetSuitePackage(
     installedAssetRegistry: options.installedAssetRegistry,
     suiteLibrary: {
       activeSuiteId: preferences.suiteLibrary.activeSuiteId,
-      suites: [
-        ...preferences.suiteLibrary.suites,
-        importedSuite,
-      ],
+      suites: replacementIndex >= 0
+        ? preferences.suiteLibrary.suites.map((suite, index) => index === replacementIndex ? importedSuite : suite)
+        : [...preferences.suiteLibrary.suites, importedSuite],
     },
     localAppState: preferences.localAppState,
   });

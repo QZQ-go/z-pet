@@ -32,12 +32,13 @@ const TERMINAL_STATUSES = new Set(["committed", "failed"]);
 export const USAGE = `Usage:
   npm run ops:install-zpet -- instances --json
   npm run ops:install-zpet -- install <path> --instance <instance-id> [--operation-id <id>] [--wait] --json
+  npm run ops:install-zpet -- install <path> --instance <instance-id> --suite-id <suiteId> --expected-revision <n> [--operation-id <id>] [--wait] --json
   npm run ops:install-zpet -- status <operation-id> --instance <instance-id> --json
 
 Commands:
   instances   List verified running instances of this app profile family.
-  install     Publish one .zpet/.zip/directory package to a verified instance.
-  status      Read one previously accepted install job.
+  install     Create a new suite from a package; with --suite-id and --expected-revision, explicitly upgrade that suite.
+  status      Read one previously accepted install or upgrade job.
 
 Options:
   --instance <id>        Target instance id from "instances". Required; there is
@@ -66,6 +67,7 @@ export function defaultDataBase(platform = process.platform, home = os.homedir()
 export function parseArgs(argv) {
   const options = {
     command: undefined, target: undefined, instanceId: undefined, operationId: undefined,
+    suiteId: undefined, expectedRevision: undefined,
     wait: false, timeoutSeconds: 120, json: false, help: false, base: undefined,
   };
   const positional = [];
@@ -74,15 +76,19 @@ export function parseArgs(argv) {
     if (arg === "--json") options.json = true;
     else if (arg === "--wait") options.wait = true;
     else if (arg === "--help" || arg === "-h") options.help = true;
-    else if (arg === "--instance" || arg === "--operation-id" || arg === "--timeout" || arg === "--base") {
+    else if (["--instance", "--operation-id", "--timeout", "--base", "--suite-id", "--expected-revision"].includes(arg)) {
       const value = argv[++index];
       if (!value || value.startsWith("--")) throw new Error("invalid-arguments");
       if (arg === "--instance") options.instanceId = value;
       else if (arg === "--operation-id") options.operationId = value;
+      else if (arg === "--suite-id") options.suiteId = value;
       else if (arg === "--base") options.base = path.resolve(value);
       else {
-        if (!/^\d{1,6}$/.test(value)) throw new Error("invalid-arguments");
-        options.timeoutSeconds = Number(value);
+        if (!/^\d{1,19}$/.test(value)) throw new Error("invalid-arguments");
+        const numeric = Number(value);
+        if (!Number.isSafeInteger(numeric) || numeric < 0) throw new Error("invalid-arguments");
+        if (arg === "--expected-revision") options.expectedRevision = numeric;
+        else options.timeoutSeconds = numeric;
       }
     } else if (arg.startsWith("--")) throw new Error("invalid-arguments");
     else positional.push(arg);
@@ -91,6 +97,9 @@ export function parseArgs(argv) {
   [options.command, options.target] = positional;
   if (positional.length > 2 || !["instances", "install", "status"].includes(options.command)) throw new Error("invalid-arguments");
   if (options.command === "install" && !options.target) throw new Error("invalid-arguments");
+  if (options.suiteId !== undefined && !/^[A-Za-z0-9_.-]{1,160}$/.test(options.suiteId)) throw new Error("invalid-arguments");
+  if ((options.suiteId === undefined) !== (options.expectedRevision === undefined)) throw new Error("invalid-arguments");
+  if (options.command !== "install" && (options.suiteId !== undefined || options.expectedRevision !== undefined)) throw new Error("invalid-arguments");
   if (options.command === "status" && (!options.target || !OPERATION_ID_PATTERN.test(options.target))) throw new Error("invalid-arguments");
   if (options.operationId !== undefined && !OPERATION_ID_PATTERN.test(options.operationId)) throw new Error("invalid-arguments");
   if (options.command === "status" && options.operationId !== undefined) throw new Error("invalid-arguments");
@@ -182,6 +191,9 @@ export async function scanInstances(options = {}) {
       dropDirectory: descriptor.dropDirectory,
       jobsDirectory: descriptor.jobsDirectory,
       management: validateManagementCapability(descriptor.management, root),
+      packageOperations: Array.isArray(descriptor.packageOperations)
+        ? descriptor.packageOperations.filter((value) => ["install", "upgrade", "restore"].includes(value))
+        : [],
     });
   }
   instances.sort((left, right) => left.identifier.localeCompare(right.identifier) || left.instanceId.localeCompare(right.instanceId));
@@ -218,11 +230,11 @@ export function newOperationId(now = Date.now()) {
  * operation identity so a retry reuses the same planned suite instead of
  * tripping the native identity mismatch.
  */
-export function plannedIdentity(operationId) {
+export function plannedIdentity(operationId, { operationKind = "install", suiteId } = {}) {
   const digest = crypto.createHash("sha256").update(operationId).digest("hex");
   return {
-    plannedSuiteId: `ext-${digest.slice(0, 16)}`,
-    packageInstanceId: `install-ext-${digest.slice(16, 28)}`,
+    plannedSuiteId: operationKind === "upgrade" ? suiteId : `ext-${digest.slice(0, 16)}`,
+    packageInstanceId: `${operationKind}-ext-${digest.slice(16, 28)}`,
   };
 }
 
@@ -315,12 +327,15 @@ async function writeJsonAtomic(target, value) {
  * last. An interrupted delivery therefore never queues an install, and the
  * native side re-hashes whatever really landed.
  */
-export async function publishDrop({ instance, payloadPath, operationId, now = Date.now(), spawn = nodeSpawn } = {}) {
+export async function publishDrop({ instance, payloadPath, operationId, operationKind = "install", suiteId, expectedRevision, now = Date.now(), spawn = nodeSpawn } = {}) {
   if (!instance || !boundedString(instance.dropDirectory)) throw new Error("instance-unavailable");
   if (!OPERATION_ID_PATTERN.test(operationId ?? "")) throw new Error("invalid-operation-id");
   const source = await hashSource(payloadPath);
   if (source.bytes === 0) throw new Error("invalid-payload");
-  const { plannedSuiteId, packageInstanceId } = plannedIdentity(operationId);
+  if (!new Set(["install", "upgrade"]).has(operationKind)
+    || (operationKind === "upgrade" && (!boundedString(suiteId, 160) || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0))
+    || (operationKind === "install" && (suiteId !== undefined || expectedRevision !== undefined))) throw new Error("invalid-arguments");
+  const { plannedSuiteId, packageInstanceId } = plannedIdentity(operationId, { operationKind, suiteId });
   const directory = path.join(instance.dropDirectory, operationId);
   const requestPath = path.join(directory, "request.json");
   const existingRequest = await fs.readFile(requestPath, "utf8").catch((error) => {
@@ -338,7 +353,9 @@ export async function publishDrop({ instance, payloadPath, operationId, now = Da
       || existing.plannedSuiteId !== plannedSuiteId
       || existing.packageInstanceId !== packageInstanceId
       || existing.payloadSha256 !== source.hash
-      || existing.payloadBytes !== source.bytes) {
+      || existing.payloadBytes !== source.bytes
+      || (existing.operationKind ?? "install") !== operationKind
+      || existing.expectedRevision !== expectedRevision) {
       throw new Error("operation-identity-mismatch");
     }
   }
@@ -385,6 +402,7 @@ export async function publishDrop({ instance, payloadPath, operationId, now = Da
     operationId,
     plannedSuiteId,
     packageInstanceId,
+    ...(operationKind !== "install" ? { operationKind, expectedRevision } : {}),
     payload: payloadName,
     payloadSha256: source.hash,
     payloadBytes: source.bytes,
@@ -445,6 +463,8 @@ export function summarizeJob(job) {
     attempt: job.attempt ?? 0,
     plannedSuiteId: job.plannedSuiteId ?? null,
     packageInstanceId: job.packageInstanceId ?? null,
+    operationKind: job.operationKind ?? "install",
+    expectedRevision: job.expectedRevision ?? null,
     sourceKind: job.sourceKind ?? null,
     payloadSha256: HEX64_PATTERN.test(job.payloadSha256 ?? "") ? job.payloadSha256 : null,
     payloadBytes: Number.isSafeInteger(job.payloadBytes) ? job.payloadBytes : null,
@@ -482,6 +502,7 @@ function instanceReport(instance) {
     appVersion: instance.appVersion,
     pid: instance.pid,
     running: instance.running,
+    packageOperations: instance.packageOperations ?? [],
   };
 }
 
@@ -567,19 +588,27 @@ export async function runCommand(argv, deps = {}) {
     } catch (error) {
       return { ok: false, code: error?.message || "install-failed", exitCode: 1 };
     }
-    const { plannedSuiteId, packageInstanceId } = plannedIdentity(operationId);
+    const { plannedSuiteId, packageInstanceId } = plannedIdentity(operationId, {
+      operationKind: options.suiteId ? "upgrade" : "install",
+      suiteId: options.suiteId,
+    });
     if (existingJob.sourceKind !== source.sourceKind
       || existingJob.payloadSha256 !== source.hash
       || existingJob.payloadBytes !== source.bytes
       || existingJob.plannedSuiteId !== plannedSuiteId
-      || existingJob.packageInstanceId !== packageInstanceId) {
+      || existingJob.packageInstanceId !== packageInstanceId
+      || (existingJob.operationKind ?? "install") !== (options.suiteId ? "upgrade" : "install")
+      || existingJob.expectedRevision !== options.expectedRevision) {
       return { ok: false, code: "operation-identity-mismatch", exitCode: 1 };
     }
   }
   let published;
   try {
     if (existingJob) {
-      const { plannedSuiteId, packageInstanceId } = plannedIdentity(operationId);
+      const { plannedSuiteId, packageInstanceId } = plannedIdentity(operationId, {
+        operationKind: options.suiteId ? "upgrade" : "install",
+        suiteId: options.suiteId,
+      });
       published = {
         operationId,
         plannedSuiteId,
@@ -594,6 +623,7 @@ export async function runCommand(argv, deps = {}) {
     } else {
       published = await publishDrop({
         instance, payloadPath: path.resolve(options.target), operationId, spawn: deps.spawn,
+        ...(options.suiteId ? { operationKind: "upgrade", suiteId: options.suiteId, expectedRevision: options.expectedRevision } : {}),
       });
     }
   } catch (error) {

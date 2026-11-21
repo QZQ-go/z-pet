@@ -836,13 +836,22 @@ describe('pet-app-data-asset-store', () => {
           source: 'upload',
         },
       ],
-    });
+    }, [{
+      id: 'suite-1',
+      name: 'Recovery Pet',
+      appearanceSources: {},
+      appearanceRefs: { idle: { type: 'user', assetId: 'user:imported/pkg-recovery/idle' } },
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      galleryItems: [],
+    }]);
 
     expect(referenceCounts.byAssetId).toEqual({
       'user:upload/idle': 1,
       'user:upload/legacy-working': 1,
       'user:imported/pkg-1/expression': 1,
       'user:imported/pkg-1/candidate': 1,
+      'user:imported/pkg-recovery/idle': 1,
       'user:upload/orphan': 0,
     });
   });

@@ -11,7 +11,7 @@ import { invoke } from '@tauri-apps/api/core';
  * - `recovery-required` → 保留现场并记低敏诊断，不得清理。
  */
 
-export type ImportTransactionKind = 'backup-restore' | 'suite-import' | 'legacy-inline-image';
+export type ImportTransactionKind = 'backup-restore' | 'suite-import' | 'suite-package-upgrade' | 'suite-package-restore' | 'legacy-inline-image';
 
 export type ImportReconciliationOutcome =
   | { outcome: 'committed'; transactionId: string; operationId: string }

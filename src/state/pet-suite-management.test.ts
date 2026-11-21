@@ -434,6 +434,74 @@ describe('createPetSuiteManagementFacade deleteSuite', () => {
   });
 });
 
+describe('createPetSuiteManagementFacade restoreSuite', () => {
+  it('restores the retained snapshot with a pinned revision and rotates the slot', async () => {
+    const harness = await mountManagement();
+    const suiteId = harness.suiteIds[2];
+    const current = harness.service.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === suiteId)!;
+    const previous = {
+      ...current,
+      name: 'Earlier Pet',
+      packageMetadata: { id: 'earlier', name: 'Earlier Pet', author: 'Author', version: '1.0', description: '' },
+    };
+    await harness.service.submit({
+      kind: 'library-restore',
+      fingerprintSource: 'seed-recovery-slot',
+      recompute: (preferences) => ({
+        ...preferences,
+        suiteRecoverySlots: {
+          ...preferences.suiteRecoverySlots,
+          [suiteId]: { suite: previous, savedAt: '2026-11-21T00:00:00.000Z' },
+        },
+      }),
+    });
+    const expectedRevision = harness.revision();
+    const outcome = await harness.facade.restoreSuite({ suiteId, operationId: 'mgmt-restore-1', expectedRevision });
+
+    expect(outcome).toMatchObject({
+      status: 'committed',
+      command: 'suite-restore',
+      committedRevision: expectedRevision + 1,
+      restoredName: 'Earlier Pet',
+      restoredVersion: '1.0',
+      retainedName: current.name,
+    });
+    const result = harness.service.getSnapshot()!;
+    expect(result.suiteLibrary.suites.find((suite) => suite.id === suiteId)?.name).toBe('Earlier Pet');
+    expect(result.suiteRecoverySlots[suiteId]?.suite.name).toBe(current.name);
+  });
+
+  it('rejects missing recovery slots and stale revisions without changing the suite', async () => {
+    const harness = await mountManagement();
+    const suiteId = harness.suiteIds[2];
+    const missing = await harness.facade.restoreSuite({ suiteId, operationId: 'mgmt-restore-missing', expectedRevision: harness.revision() });
+    expect(missing).toMatchObject({ status: 'failed', code: 'recovery-slot-unavailable' });
+
+    const current = harness.service.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === suiteId)!;
+    await harness.service.submit({
+      kind: 'library-restore',
+      fingerprintSource: 'seed-stale-recovery-slot',
+      recompute: (preferences) => ({
+        ...preferences,
+        suiteRecoverySlots: {
+          ...preferences.suiteRecoverySlots,
+          [suiteId]: { suite: { ...current, name: 'Earlier Pet' }, savedAt: '2026-11-21T00:00:00.000Z' },
+        },
+      }),
+    });
+    const pinnedRevision = harness.revision();
+    await harness.service.submit({
+      kind: 'app-field',
+      fingerprintSource: 'concurrent-change',
+      recompute: (preferences) => ({ ...preferences, dividerPercent: 64 }),
+    });
+    const stale = await harness.facade.restoreSuite({ suiteId, operationId: 'mgmt-restore-stale', expectedRevision: pinnedRevision });
+    expect(stale).toMatchObject({ status: 'failed', command: 'suite-restore', code: 'revision-conflict' });
+    expect(harness.service.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === suiteId)?.name).toBe(current.name);
+    expect(harness.service.getSnapshot()!.suiteRecoverySlots[suiteId]?.suite.name).toBe('Earlier Pet');
+  });
+});
+
 describe('projectPetManagementSuiteSummary', () => {
   it('mirrors the native suite_entry projection semantics', () => {
     const suite = {
@@ -452,6 +520,7 @@ describe('projectPetManagementSuiteSummary', () => {
       active: false,
       source: 'imported',
       assetCount: 2,
+      recoveryState: 'none',
     });
     expect(projectPetManagementSuiteSummary(suite, 'suite-x').source).toBe('builtin');
     expect(projectPetManagementSuiteSummary(suite, 'suite-x').active).toBe(true);

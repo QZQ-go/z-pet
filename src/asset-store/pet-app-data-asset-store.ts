@@ -18,7 +18,7 @@ import {
 } from './pet-asset-geometry';
 import type { PetVisualGeometry } from './pet-geometry';
 import { sha256Hex } from './pet-sha256';
-import type { PetSuiteLibrary } from '../state/pet-preferences';
+import type { PetSuite, PetSuiteLibrary } from '../state/pet-preferences';
 
 export interface AppDataAssetStoreDriver {
   readIndexJson(): Promise<string | null>;
@@ -392,6 +392,7 @@ function createInstalledAssetTransparentBounds({
 export function collectAppDataAssetReferenceCounts(
   suiteLibrary: PetSuiteLibrary,
   installedIndex: InstalledAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
+  recoverySuites: readonly PetSuite[] = [],
 ): AppDataAssetReferenceCounts {
   const sanitizedIndex = sanitizeInstalledAssetStoreIndex(installedIndex);
   const byAssetId = sanitizedIndex.assets.reduce<Record<string, number>>((counts, asset) => {
@@ -400,7 +401,7 @@ export function collectAppDataAssetReferenceCounts(
   }, {});
   const assetIdBySrc = createAssetIdBySrcMap(sanitizedIndex);
 
-  for (const suite of suiteLibrary.suites) {
+  for (const suite of [...suiteLibrary.suites, ...recoverySuites]) {
     for (const ref of [suite.avatar?.assetRef, suite.avatar?.source?.assetRef]) {
       if (ref?.type === 'user') {
         incrementAssetReference(byAssetId, ref.assetId);
@@ -477,9 +478,10 @@ export function collectAppDataAssetReferenceCounts(
 export async function garbageCollectAppDataAssetStore(
   driver: AppDataAssetStoreDriver,
   suiteLibrary: PetSuiteLibrary,
+  recoverySuites: readonly PetSuite[] = [],
 ): Promise<AppDataAssetGarbageCollectionResult> {
   const currentIndex = await loadAppDataAssetStoreIndex(driver);
-  const referenceCounts = collectAppDataAssetReferenceCounts(suiteLibrary, currentIndex);
+  const referenceCounts = collectAppDataAssetReferenceCounts(suiteLibrary, currentIndex, recoverySuites);
   const deletedAssets: InstalledUserAssetEntry[] = [];
   const failedAssets: AppDataAssetDeletionFailure[] = [];
 

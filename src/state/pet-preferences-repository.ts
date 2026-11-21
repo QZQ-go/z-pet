@@ -93,6 +93,8 @@ export type PreferencesMutationKind =
   | 'suite-field'
   | 'suite-create'
   | 'suite-import'
+  | 'suite-package-upgrade'
+  | 'suite-package-restore'
   | 'library-restore'
   | 'legacy-initialize';
 
@@ -265,6 +267,8 @@ const PREFERENCES_MUTATION_KINDS: readonly PreferencesMutationKind[] = [
   'suite-field',
   'suite-create',
   'suite-import',
+  'suite-package-upgrade',
+  'suite-package-restore',
   'library-restore',
   'legacy-initialize',
 ];

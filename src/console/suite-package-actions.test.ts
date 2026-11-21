@@ -401,6 +401,68 @@ describe("suite-package-actions", () => {
 		expect(result).toEqual({ status: "pending", job: createJobSummary({ status: "installing", operationId: "op-42" }) });
 	});
 
+	it("previews upgrade metadata and submits against an explicit suite revision", async () => {
+		const preferences = createDefaultPetPreferences();
+		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "opened",
+			path: "/Downloads/replacement.zpet",
+			bytes: new Uint8Array([1, 2, 3]),
+			packageId: "upgrade-review-1",
+			sourceKind: "zpet",
+		});
+		parsePetSuitePackageArchiveMock.mockResolvedValue(createParsedReviewBundle());
+		const service = createInstallService({ status: "pending", job: createJobSummary({ operationKind: "upgrade" }) });
+		const importer = createDefaultSuitePackageImporter({ installService: service as never });
+
+		const prepared = await importer.prepareSuitePackageUpgrade?.(preferences, preferences.suiteLibrary.activeSuiteId);
+		expect(prepared).toMatchObject({
+			status: "prepared",
+			token: "upgrade-review-1",
+			payloadSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+			summary: { packageName: "Hatch 小Z", author: "Z-Pet", version: "1.0.0" },
+		});
+		if (prepared?.status !== "prepared") throw new Error("Expected reviewed package");
+		const submitted = await importer.confirmSuitePackageUpgrade?.(
+			preferences,
+			preferences.suiteLibrary.activeSuiteId,
+			"upgrade-review-1",
+			12,
+			prepared.payloadSha256,
+		);
+		expect(service.submit).toHaveBeenCalledWith(
+			{ path: "/Downloads/replacement.zpet" },
+			{
+				origin: "console",
+				operationKind: "upgrade",
+				suiteId: preferences.suiteLibrary.activeSuiteId,
+				expectedRevision: 12,
+				expectedPayloadSha256: prepared.payloadSha256,
+				waitMs: 0,
+				requiredAppearanceSlots: undefined,
+			},
+		);
+		expect(submitted).toMatchObject({ status: "pending", job: { operationKind: "upgrade" } });
+	});
+
+	it("submits restore jobs with the captured target and revision", async () => {
+		const preferences = createDefaultPetPreferences();
+		const service = createInstallService({ status: "pending", job: createJobSummary({ operationKind: "restore", sourceKind: "recovery" }) });
+		const importer = createDefaultSuitePackageImporter({ installService: service as never });
+		const result = await importer.restorePreviousSuitePackage?.(
+			preferences,
+			preferences.suiteLibrary.activeSuiteId,
+			21,
+		);
+		expect(service.submit).toHaveBeenCalledWith({}, {
+			origin: "console",
+			operationKind: "restore",
+			suiteId: preferences.suiteLibrary.activeSuiteId,
+			expectedRevision: 21,
+			waitMs: 0,
+		});
+		expect(result).toMatchObject({ status: "pending", job: { operationKind: "restore" } });
+	});
+
 	it("maps install failures to bounded reasons", async () => {
 		openPetSuitePackageArchiveMock.mockResolvedValue({
 			status: "opened",

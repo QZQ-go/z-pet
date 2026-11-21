@@ -87,6 +87,8 @@ export function createConsoleRenderModel({
 		appearanceSources: preferences.appearanceSources,
 		gallerySystemItemNames: preferences.gallerySystemItemNames,
 		suiteLibrary: preferences.suiteLibrary,
+		suiteRecoverySlots: preferences.suiteRecoverySlots,
+		suiteRecoveryCorruptSuiteIds: preferences.suiteRecoveryCorruptSuiteIds,
 		installedAssetStoreIndex,
 		installedAssetRegistry,
 		actionEditorActionGroupSettings:

@@ -8,7 +8,11 @@ Right-click the desktop pet to open its shared menu. Use the chat entry for conv
 
 ## Packages and suites
 
-Use the console's import file/directory path or the chat sequence `suite_package_select`, then `suite_package_install`; `suite_package_inspect` and `suite_package_preview_install` are optional read-only summaries. Installation creates a new suite without a final confirmation and does not switch the active pet. Treat `committed` as installed and `pending` as accepted-but-still-running, keeping its `operationId`. `suite_activate` is a separate explicit confirmation.
+Use the console's import file/directory path or the chat sequence `suite_package_select`, then `suite_package_install`; this always creates a new suite, even when its name or package ID matches an installed pet. For an explicit replacement, first use `suite_list` to select the target `suiteId`, inspect the delivered package with `suite_package_inspect`, and call `suite_package_upgrade({requestId, suiteId})` only after the user asks to replace that suite. Upgrade replaces all package-managed content, including local edits to those fields, while keeping the same suite identity and active selection; it does not replace chat history, assistant workspace, credentials or app settings. Package name, package ID and version never select the target.
+
+To return to the most recently replaced package, call `suite_package_restore({suiteId})` for that same suite. Each suite has one persistent recovery slot; restore swaps the current package with that slot, so the two versions remain interchangeable without building a history list. Missing recovery data or a failed job is not a successful restore.
+
+`suite_package_install`, `suite_package_upgrade` and `suite_package_restore` use app-owned jobs. Report completion only for `status: committed`. If the result is `pending`, keep its `operationId` and query `suite_package_status({operationId})` until a terminal result; do not resubmit the operation. `suite_package_inspect` and `suite_package_preview_install` are read-only summaries. `suite_activate` is a separate explicit confirmation.
 
 Backups use `.zpetbackup` and exclude chat history, diagnostics and assistant workspaces. Credential inclusion is optional and requires the user's explicit selection and backup password.
 

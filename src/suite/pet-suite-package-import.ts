@@ -54,6 +54,8 @@ export interface ImportPetSuitePackageBundleOptions {
 	trustImportedKnowledgeSkill?: boolean;
 	/** Stable suite identity planned before side effects; retries reuse it. */
 	suiteId?: string;
+	/** Explicit replacement target; ordinary imports always append a new suite. */
+	replaceSuiteId?: string;
 }
 
 export interface ImportPetSuitePackageArchiveOptions extends ImportPetSuitePackageBundleOptions {}
@@ -328,6 +330,7 @@ export async function importPetSuitePackageBundleWithResult(
 			trustImportedPersona: options.trustImportedPersona,
 			trustImportedKnowledgeSkill: options.trustImportedKnowledgeSkill,
 			...(options.suiteId ? { suiteId: options.suiteId } : {}),
+			...(options.replaceSuiteId ? { replaceSuiteId: options.replaceSuiteId } : {}),
 		},
 	);
 
@@ -336,10 +339,13 @@ export async function importPetSuitePackageBundleWithResult(
 		return { status: "failed" };
 	}
 
-	const importedSuite =
-		importedPreferences.suiteLibrary.suites[
-			importedPreferences.suiteLibrary.suites.length - 1
-		];
+	const importedSuite = importedPreferences.suiteLibrary.suites.find(
+		(suite) => suite.id === (options.replaceSuiteId ?? importedPreferences.suiteLibrary.suites[importedPreferences.suiteLibrary.suites.length - 1]?.id),
+	);
+	if (!importedSuite) {
+		await rollbackImportedAssets(driver, installedAssets);
+		return { status: "failed" };
+	}
 	const importedGalleryItems = createImportedSuiteGalleryItems({
 		installedAssets,
 		manifestGalleryItems: bundle.manifest.suite.galleryItems,
