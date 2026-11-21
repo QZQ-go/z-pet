@@ -1,6 +1,5 @@
-import { Pencil, Ellipsis, FlaskConical, Plus, Sparkles } from "lucide";
+import { Pencil, Ellipsis, FlaskConical, Info, Plus, Sparkles } from "lucide";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
-import { describeAiConnectionTestRisk } from "../ai/ai-connection-test-semantics";
 import { getAiCredentialPolicyForSettings, getAiServicePreset } from "../ai/ai-service-preset-catalog";
 import type { AiConnectionModel, AiModelSelection, AiSettingsConfiguration } from "../ai/ai-settings-store";
 import { getAiProviderDisplayName } from "./ai-settings-render-utils";
@@ -130,8 +129,8 @@ export function filterAiModelOverviewRows(rows: readonly AiModelOverviewRow[], f
 		&& (!query || [row.label, row.modelId, row.connectionName, row.serviceName].some((value) => value.toLocaleLowerCase().includes(query))));
 }
 
-export function renderAiSettingsIcon(name: "Pencil" | "Ellipsis" | "FlaskConical" | "Plus" | "Sparkles"): string {
-	const nodes = { Pencil, Ellipsis, FlaskConical, Plus, Sparkles }[name];
+export function renderAiSettingsIcon(name: "Pencil" | "Ellipsis" | "FlaskConical" | "Info" | "Plus" | "Sparkles"): string {
+	const nodes = { Pencil, Ellipsis, FlaskConical, Info, Plus, Sparkles }[name];
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${nodes.map(([tag, attributes]) => `<${tag} ${Object.entries(attributes).map(([key, value]) => `${key}="${escapeHtml(String(value))}"`).join(" ")} />`).join("")}</svg>`;
 }
 
@@ -180,7 +179,6 @@ export function renderAiModelOverview({ configurations, credentialStore, filters
 			<div class="pet-ai-model-toolbar"><label class="${PET_CONSOLE_UI_CLASSES.searchField} pet-ai-model-search">${renderPetUiSearchFieldIcon()}<input class="${PET_CONSOLE_UI_CLASSES.searchInput}" type="search" data-ai-model-search aria-label="搜索模型" placeholder="搜索模型" value="${escapeHtml(effective.query)}" /></label>
 				${services.length > 1 ? renderFilter("service", "供应商", [{ value: "", label: "全部供应商" }, ...services], effective.service ?? "") : ""}
 			</div><div class="pet-ai-model-list" data-ai-model-list aria-label="已添加模型">${list}</div>
-			<p class="pet-ai-model-test-risk">${escapeHtml(describeAiConnectionTestRisk().summary)}</p>
 		</div>
 	</section>`;
 }
