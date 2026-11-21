@@ -70,7 +70,6 @@ import { renderAiPersistenceFailureSurface, renderAiSettingsPanel } from "./ai-s
 import { renderAssistantSkillsHeaderStatus, renderAssistantSkillsPanel } from "./assistant-skills-panel";
 import { renderBackupSettingsGroup } from "./backup-panel";
 import { renderDividerSettingsGroup } from "./divider-panel";
-import { renderLegacyRecoverySettingsGroup } from "./legacy-recovery-panel";
 import {
 	createSuiteScopedGalleryItems,
 	createSystemGalleryItems,
@@ -517,7 +516,6 @@ function renderAdvancedWorkspace(
 						</div>
 					</section>
 					${renderBackupSettingsGroup()}
-					${renderLegacyRecoverySettingsGroup()}
 					<section class="pet-ui-settings-group pet-console-advanced-group" data-diagnostics-workspace>
 						<div class="pet-ui-settings-group__header pet-console-advanced-group__header" data-diagnostics-export>
 							<h2>诊断</h2>

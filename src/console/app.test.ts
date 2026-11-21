@@ -1414,7 +1414,8 @@ describe("console app", () => {
 			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-block")).toHaveLength(8);
 			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row")).toHaveLength(13);
 			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row--standalone")).toHaveLength(0);
-			// 设置行操作按钮（含备份 / 旧设置入口）消费 ghost + compact 具名变体。
+			expect(advancedWorkspace?.querySelector("[data-legacy-recovery-workspace]")).toBeNull();
+			// 设置行操作按钮消费 ghost + compact 具名变体。
 			const advancedActions = Array.from(
 				advancedWorkspace?.querySelectorAll<HTMLButtonElement>(
 					".pet-console-advanced-row__actions > button.pet-console-button",

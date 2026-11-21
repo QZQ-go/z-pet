@@ -77,7 +77,6 @@ import type {
 import { mountTraitsPanelInteractions } from "./traits-panel";
 import { createDefaultBackupService } from "../backup/backup-service";
 import { mountBackupPanelInteractions } from "./backup-panel";
-import { mountLegacyRecoveryPanelInteractions } from "./legacy-recovery-panel";
 import { mountAssistantSkillsPanelInteractions } from "./assistant-skills-panel";
 import { createTauriSkillRegistryClient, type PetSkillRegistryClient } from "../skills/pet-skill-registry-client";
 import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
@@ -109,7 +108,6 @@ export interface MountedConsoleSectionInteractions {
 	actionBlueprintCleanup: (() => void) | null;
 	actionTemplatesCleanup: (() => void) | null;
 	backupPanelCleanup: (() => void) | null;
-	legacyRecoveryCleanup: (() => void) | null;
 	assistantSkillsCleanup: (() => void) | null;
 }
 
@@ -126,7 +124,6 @@ export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSe
 		actionBlueprintCleanup: null,
 		actionTemplatesCleanup: null,
 		backupPanelCleanup: null,
-		legacyRecoveryCleanup: null,
 		assistantSkillsCleanup: null,
 	};
 }
@@ -145,7 +142,6 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.actionBlueprintCleanup?.();
 	mounted.actionTemplatesCleanup?.();
 	mounted.backupPanelCleanup?.();
-	mounted.legacyRecoveryCleanup?.();
 	mounted.assistantSkillsCleanup?.();
 
 	mounted.aiRootEventsController = null;
@@ -159,7 +155,6 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.actionBlueprintCleanup = null;
 	mounted.actionTemplatesCleanup = null;
 	mounted.backupPanelCleanup = null;
-	mounted.legacyRecoveryCleanup = null;
 	mounted.assistantSkillsCleanup = null;
 }
 
@@ -427,18 +422,6 @@ export function mountActiveConsoleSectionInteractions({
 				void refreshPreferences().then(() => {
 					syncMarkup();
 					root.querySelector<HTMLElement>("[data-backup-import]")?.focus();
-				});
-			},
-		});
-		mounted.legacyRecoveryCleanup = mountLegacyRecoveryPanelInteractions({
-			root,
-			toastController,
-			operations: preferencesService,
-			readSnapshot: () => preferencesRepositoryService?.readSnapshot() ?? null,
-			onRestored: () => {
-				void refreshPreferences().then(() => {
-					syncMarkup();
-					root.querySelector<HTMLElement>("[data-legacy-recovery-open]")?.focus();
 				});
 			},
 		});
