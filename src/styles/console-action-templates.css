@@ -452,6 +452,11 @@
   background: var(--pet-ui-text-subtle);
 }
 
+/* 常规待命时 HUD 无文字，圆点一并隐去（visibility 保持布局不抖动）。 */
+.console-action-templates__hud.is-empty .console-action-templates__hud-dot {
+  visibility: hidden;
+}
+
 .console-action-templates[data-action-templates-phase="action"] .console-action-templates__hud-dot,
 .console-action-templates[data-action-templates-phase="hold"] .console-action-templates__hud-dot {
   background: var(--pet-ui-accent);
@@ -472,8 +477,9 @@
   min-width: 64px;
 }
 
-/* 注解区锁定「备注 1 行 + 元信息 2 行」的占位高度：动作组归属移入标题行后
-   元信息多数一行放下，预留第二行避免长回落 / 素材名换行时舞台高度抖动。 */
+/* 注解区锁定「备注 1 行 + 元信息 1 行」的占位高度：常规态只有一条备注，
+   元信息仅在模板不可用、无可预览动作组或临时替换素材时出现，预留第二行
+   避免异常提示出现时舞台高度抖动。 */
 .console-action-templates__note {
   display: grid;
   flex: 0 0 auto;
@@ -508,9 +514,11 @@
 }
 
 /* 使用场景：查看器标题行内的当前动作组上下文，贴右端与对象身份（标题 +
-   播放语义）分区。多 usage 为标签 + 共享紧凑选择菜单，单 usage 为同位静态
-   文本，两者同高；模板库视图保持为空锚点。槽位不收缩（flex: 0 0 auto），
-   空间不足时由标题截断吸收，避免压缩选择菜单导致内容溢出标题行。 */
+   播放语义）分区。多 usage 直接呈现共享紧凑选择菜单（隐藏原生 select 只
+   承接值与 change 链路，使用数量由左列卡片承接，不再加前缀标签），单 usage
+   为同位静态文本，两者同高；模板库视图保持为空锚点。槽位不收缩
+   （flex: 0 0 auto），空间不足时由标题截断吸收，避免压缩选择菜单导致内容
+   溢出标题行。 */
 .console-action-templates__usage {
   display: flex;
   position: relative;
@@ -523,14 +531,6 @@
 
 .console-action-templates__usage:empty {
   display: none;
-}
-
-.console-action-templates__usage-label {
-  flex: 0 0 auto;
-  color: var(--pet-ui-text-subtle);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 /* 单 usage 的静态当前动作组：与选择菜单同位同截断，但不伪装成可操作控件。 */

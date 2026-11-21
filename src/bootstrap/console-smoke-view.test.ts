@@ -99,7 +99,8 @@ describe("console smoke scenarios", () => {
 			usage.value = "smoke-disabled-only";
 			usage.dispatchEvent(new Event("change", { bubbles: true }));
 			expect(root.querySelectorAll("[data-action-templates-current-material]")).toHaveLength(0);
-			expect(root.querySelector("[data-action-templates-detail]")?.textContent).toContain("已停用 / 仅预览");
+			// 停用素材的「仅预览」注脚不再常驻注解区，常规态无元信息行。
+			expect(root.querySelector("[data-action-templates-detail] .console-action-templates__note-meta")).toBeNull();
 		} else if (scenario.id === "blueprint-notices") {
 			root.querySelector<HTMLButtonElement>("[data-action-workflow-notices-trigger]")!.click();
 			const panel = root.querySelector<HTMLElement>("[data-action-workflow-notices-panel]")!;
