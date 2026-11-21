@@ -1,0 +1,62 @@
+.pet-playground-motion-reel {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  align-items: center;
+  gap: 32px;
+  justify-content: center;
+  /* 舞台与说明作为一组居中，避免宽窗口下被拉到两端。 */
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 20px;
+  box-sizing: border-box;
+}
+
+.pet-playground-motion-reel__stage-host {
+  /* 舞台由运行时按宿主尺寸缩放；这里给足高度并保持透明底，抓帧只留角色本身。 */
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  height: clamp(360px, 64vh, 480px);
+  background: transparent;
+}
+
+.pet-playground-motion-reel__copy {
+  display: grid;
+  gap: 8px;
+  align-content: center;
+  max-width: 44ch;
+}
+
+.pet-playground-motion-reel__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pet-ui-content-primary, #1f2328);
+}
+
+.pet-playground-motion-reel__hint,
+.pet-playground-motion-reel__meta {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--pet-ui-content-secondary, #57606a);
+}
+
+.pet-playground-motion-reel__phase {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pet-ui-accent, #0969da);
+}
+
+.pet-playground-motion-reel__meta {
+  font-variant-numeric: tabular-nums;
+  color: var(--pet-ui-content-low, #6e7781);
+}
+
+@media (max-width: 720px) {
+  .pet-playground-motion-reel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
