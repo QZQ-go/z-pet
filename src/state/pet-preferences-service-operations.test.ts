@@ -202,6 +202,27 @@ describe('createPetPreferencesOperations', () => {
     expect(repository.readDecodedEnvelope()?.revision).toBe(0);
   });
 
+  it('persists the reply bubble duration as an app preference across suite switches', async () => {
+    const { repository, operations, service } = await createMountedOperations();
+    await operations.submitPlan({
+      kind: 'library-restore',
+      fingerprintSource: 'seed-reply-duration-suite',
+      recompute: addSecondSuite,
+    });
+
+    const outcome = await operations.setReplyBubbleDurationSeconds(12);
+
+    expect(outcome.status).toBe('committed');
+    expect(service.getSnapshot()!.replyBubbleDurationSeconds).toBe(12);
+    expect(repository.readDecodedEnvelope()!.preferences.replyBubbleDurationSeconds).toBe(12);
+    expect(repository.readDecodedEnvelope()!.preferences.suiteLibrary.suites[0]).not.toHaveProperty('replyBubbleDurationSeconds');
+
+    const switched = await operations.setActiveSuiteId('second-suite');
+    expect(switched.status).toBe('committed');
+    expect(service.getSnapshot()!.replyBubbleDurationSeconds).toBe(12);
+    service.unmount();
+  });
+
   it('keeps the last committed theme preference when the commit fails', async () => {
     const { repository, operations, service } = await createMountedOperations();
     await operations.setThemePreference('dark');

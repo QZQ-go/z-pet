@@ -6,6 +6,7 @@ import { attachDesktopReplyBubbleSurface } from "../pet-app/desktop-reply-bubble
 import { openPetChatWindow } from "../shell/pet-chat-window";
 import { createDefaultPetBootstrapContext } from "./default-pet-context";
 import { readPerformancePowerModeOverride } from "./performance-power-mode-override";
+import { DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS } from "../state/pet-preferences-types";
 
 export async function mountMainPetView(root: HTMLElement): Promise<void> {
 	const interactiveOverlays = new Set<HTMLElement>();
@@ -15,8 +16,13 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 	]);
 
 	let setReplyBubble: ((bubble: HTMLElement | null) => void) | undefined;
+	let getReplyBubbleTtlMs = () => DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS * 1_000;
 	await mountPetApp(root, {
 		onReplyBubblePlacementReady(set) { setReplyBubble = set; },
+		onPreferencesReady(service) {
+			getReplyBubbleTtlMs = () =>
+				(service.getSnapshot()?.replyBubbleDurationSeconds ?? DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS) * 1_000;
+		},
 		appearance: context.appearance,
 		installedAssetRegistry: context.installedAssetRegistry,
 		performancePowerModeOverride,
@@ -27,6 +33,7 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 	// ZP-2026-0076 Wave 3: desktop reply bubble consumes settled quick turns
 	// and opens the full chat window at the persisted message.
 	attachDesktopReplyBubbleSurface({
+		getTtlMs: () => getReplyBubbleTtlMs(),
 		onBubbleVisibilityChange: setReplyBubble,
 		onInteractiveOverlayChange(element) {
 			if (element) interactiveOverlays.add(element);

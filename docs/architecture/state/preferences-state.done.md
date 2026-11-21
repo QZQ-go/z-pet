@@ -59,6 +59,7 @@
 - `performancePowerMode`
 - `rendererPreference`
 - `themePreference`（应用级 `light | dark`，默认 light；缺失 / 非法旧值经 sanitize 回落 light）
+- `replyBubbleDurationSeconds`（应用级桌面快捷回复气泡时长，默认 5 秒，sanitize 限制为 3–15 秒；不随套组导出）
 - `localAppState.petWindowPosition`（旧版主桌宠窗口位置兼容字段；新事实源在 Host Shell 的 app local data `pet-window-state.json`，该字段仅作为迁移来源，不随套组导出）
 
 其中 `PetPreferences.petScale` 表示用户明确保存的目标大小，也就是 `configuredPetScale`。它不是当前屏幕下实际显示出来的大小，也不是 resize 编辑态最大画布大小。`PetLocalAppState.petScale` 作为当前 active suite 的本机投影 / 兼容字段时同样只承接 configured scale，不能承接屏幕 clamp、窗口 resize echo 或编辑画布推导出来的 effective scale。存储 schema 仍兼容历史上大于 `100%` 的 scale 值，但主窗口 resize 当前只允许用户在 `50%` 到 `100%` 范围内编辑；历史较大值进入主窗口时会被临时投影到当前可编辑 / 可显示上限，只有用户明确保存 resize 才会把配置收敛到该范围。
@@ -94,6 +95,8 @@
 `performancePowerMode` 和 `rendererPreference` 都是 app-scoped 本机体验偏好，不属于 suite-scoped data，也不随 `.zpet` 套组导出。`performancePowerMode` 只表达当前 WebView / runtime profile 的默认或低功耗视觉策略；`rendererPreference` 只表达用户是否选择 Windows experimental native layered renderer。二者不能互相推导：保存 `low-power` 不应自动切换 renderer，保存 experimental native renderer 也不应改写套组、动作组、素材、缩放或位置事实。native renderer 初始化失败时仍必须由 Host Shell / renderer controller fallback 到 WebView，而不是由 preferences 层清空用户设置。
 
 `themePreference` 同样是顶层 app-scoped 偏好，独立于以上模式，不属于 `localAppState` 或套组。控制台「高级 → 外观」通过 `setThemePreference` 的 `app-field` mutation 提交；只有 confirmed snapshot 才驱动主题，失败保持旧值并提示。窗口 UI 层的 `src/pet-theme.ts` 复用已有 repository service，在首帧业务 markup 前读取快照、订阅 revision 更新，并在 focus / visible 时 reload 追平漏事件；不新增主题存储键、IPC 协议或 Rust 权限。透明宿主与视觉验收边界见 [0097.4](../../tasks/done/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md)，最终报告见 [UI 架构收敛验收报告](../../material/reports/ui-architecture-acceptance-2026-10-13.md)。
+
+`replyBubbleDurationSeconds` 也是顶层 app-scoped 偏好，不属于 `localAppState` 或套组。控制台「高级 → 快捷聊天」通过 `setReplyBubbleDurationSeconds` 的 `app-field` mutation 保存；缺失旧值回落为 5 秒，其他值四舍五入并限制在 3–15 秒。主窗口从已有 preferences service 的当前快照读取，每条新气泡据此计算到期时间，正在显示的气泡不因设置变更而重置；不新增 IPC 协议或 Rust 权限。
 
 ## 当前代码位置
 

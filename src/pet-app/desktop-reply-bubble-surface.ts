@@ -20,6 +20,7 @@ import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-produc
  */
 export interface AttachDesktopReplyBubbleSurfaceOptions {
 	openChat?: (target: { sessionId: string; messageId: string | undefined }) => void;
+	getTtlMs?: () => number;
 	onBubbleVisibilityChange?: (host: HTMLElement | null) => void;
 	onInteractiveOverlayChange?: (element: HTMLElement | null) => void;
 	listen?: (handler: (payload: unknown) => void) => Promise<() => void>;
@@ -31,6 +32,7 @@ const BUBBLE_HOST_CLASS = "pet-reply-bubble-host";
 
 export function attachDesktopReplyBubbleSurface({
 	openChat,
+	getTtlMs,
 	onBubbleVisibilityChange,
 	onInteractiveOverlayChange,
 	listen = (handler) => listenToPetQuickTurnSettled((payload) => handler(payload)),
@@ -55,6 +57,7 @@ export function attachDesktopReplyBubbleSurface({
 	const controller = createController
 		? createController()
 		: createPetDesktopReplyBubbleController({
+				getTtlMs,
 				onBubbleShown: show,
 				onBubbleReplaced: show,
 				onBubbleDismissed: (_bubble, reason) => {

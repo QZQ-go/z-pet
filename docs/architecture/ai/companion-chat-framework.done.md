@@ -55,7 +55,7 @@ flowchart TD
 | `src/chat/pet-chat-feedback-presentation.ts` | 串行安排 working 与工具后 thinking 的翻面 + 700 ms 稳定画面预算，再派发表情；不阻塞文本或工具事实；取消、失败、换轮、套组切换和关闭立即释放等待并清理已展示 presence |
 | `src/chat/pet-chat-reply-controller.ts` | 把事件转为 UI、持久化、presence 和标题任务效果；AbortController 守住取消与迟到事件 |
 | `src/chat/companion-turn-coordinator.ts` | headless 轮次协调器（ZP-2026-0076）：套组感知活动会话解析、用户消息写入、回复启动、workRequestId 关联、标题任务与终态事件，复用 reply controller / persistence / presence router / observability 模块；普通聊天保留 UI 专属装配，快捷入口使用 headless coordinator；单活动任务冲突（本地轮、提交在途、原生工作任务探测）不排队不合并；无终态流防御性兜底 settle；`entryPoint: quick-input` 只进 `turn-submitted` 低敏 trace，不进消息 schema |
-| `src/chat/pet-quick-turn-events.ts`、`src/chat/pet-desktop-reply-bubble.ts` | 快捷轮终态低敏投影（120 字摘要上限）经既有 transport 发主窗口；桌面气泡控制器按 `sessionId+messageId` 去重、Markdown 摘要清洗、45 秒过期、内存态不跨重启，只消费已落盘终态，不建第二份消息记录 |
+| `src/chat/pet-quick-turn-events.ts`、`src/chat/pet-desktop-reply-bubble.ts` | 快捷轮终态低敏投影（120 字摘要上限）经既有 transport 发主窗口；桌面气泡控制器按 `sessionId+messageId` 去重、Markdown 摘要清洗，并按应用偏好 3–15 秒（默认 5 秒）过期。时长从高级设置写入并由主窗口偏好快照读取；气泡仅为内存态，不跨重启，只消费已落盘终态，不建第二份消息记录 |
 | `src/bootstrap/quick-input-view.ts`、`src/pet-app/desktop-reply-bubble-surface.ts` | 快捷输入浮层在发送边界刷新 suite/persona/knowledge 快照，使用 Enter/Esc/按钮交互；主窗口气泡宿主接线到透明层命中测试，点击经 `openPetChatWindow({ focusTarget })` 定位到会话与消息；聊天窗口支持 `focusSessionId`/`focusMessageId` 与 `locate-message` 事件 |
 | `src/pet-app/pet-speech-anchor.ts`、`src/pet-app/reply-bubble-placement.ts` | 主窗根据可见立绘定位脸侧，按工作区空间布局气泡并临时扩展透明窗口。位置随角色动作、拖动与比例更新，回复状态继续由聊天控制器管理。见[桌宠 UI](../../design/desktop-pet-ui-design.md#9-快捷回复气泡) |
 | `src/chat/conversation-store.ts` | 会话、可见消息、分支、附件、标题和脱敏动作建议摘要的 typed 存储边界 |

@@ -359,6 +359,14 @@ describe("pet-preferences", () => {
 		const loaded = loadPetPreferences(storage);
 
 		expect(loaded.themePreference).toBe("light");
+		expect(loaded.replyBubbleDurationSeconds).toBe(5);
+	});
+
+	it("normalizes the quick reply bubble duration to a whole number from 3 to 15 seconds", () => {
+		expect(sanitizePetPreferences({ replyBubbleDurationSeconds: 2 }).replyBubbleDurationSeconds).toBe(3);
+		expect(sanitizePetPreferences({ replyBubbleDurationSeconds: 16 }).replyBubbleDurationSeconds).toBe(15);
+		expect(sanitizePetPreferences({ replyBubbleDurationSeconds: 7.6 }).replyBubbleDurationSeconds).toBe(8);
+		expect(sanitizePetPreferences({ replyBubbleDurationSeconds: "8" }).replyBubbleDurationSeconds).toBe(5);
 	});
 
 	it("normalizes invalid stored theme preference values back to light", () => {
@@ -398,13 +406,20 @@ describe("pet-preferences", () => {
 		expect(stored.localAppState).not.toHaveProperty("themePreference");
 	});
 
-	it("keeps portable suite package exports free of the app-scoped theme preference", () => {
-		const preferences = sanitizePetPreferences({ themePreference: "dark" });
+	it("keeps app-scoped preferences out of portable suite packages", () => {
+		const preferences = sanitizePetPreferences({
+			themePreference: "dark",
+			replyBubbleDurationSeconds: 10,
+		});
 
 		expect(preferences.themePreference).toBe("dark");
+		expect(preferences.replyBubbleDurationSeconds).toBe(10);
 		expect(
 			JSON.stringify(exportActivePetSuitePackage(preferences)),
 		).not.toContain("themePreference");
+		expect(
+			JSON.stringify(exportActivePetSuitePackage(preferences)),
+		).not.toContain("replyBubbleDurationSeconds");
 	});
 
 	it("keeps the theme preference when sanitizing a suite-library projection", () => {

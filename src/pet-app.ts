@@ -82,6 +82,7 @@ import {
 
 interface MountPetAppOptions {
 	onReplyBubblePlacementReady?: (setBubble: (bubble: HTMLElement | null) => void) => void;
+	onPreferencesReady?: (service: PetAppInitialMountState["preferencesService"]) => void;
 	appearance: PetAppearanceConfig;
 	hitTester?: PetHitTester;
 	windowController?: PetWindowController;
@@ -123,6 +124,7 @@ export async function mountPetApp(
 		performancePowerModeOverride: providedPerformancePowerModeOverride,
 		interactiveOverlays: providedInteractiveOverlays,
 		onReplyBubblePlacementReady,
+		onPreferencesReady,
 		windowController = createPetWindowController(),
 		storage,
 	}: MountPetAppOptions,
@@ -168,6 +170,7 @@ export async function mountPetApp(
 		savedWindowPosition,
 		initialAsset,
 	} = initialMountState;
+	onPreferencesReady?.(preferencesService);
 
 	// ZP-2026-0097.4：主题只写 data-pet-theme，透明宿主背景不由 helper 负责。
 	const unmountPetTheme = mountPetTheme(preferencesService);

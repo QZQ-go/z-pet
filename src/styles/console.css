@@ -694,6 +694,19 @@
   min-width: 100%;
 }
 
+.pet-console-advanced__duration-field {
+  gap: 8px;
+  color: var(--pet-ui-text-muted);
+  font-size: 13px;
+}
+
+.pet-console-advanced__duration-input {
+  width: 72px;
+  min-height: 34px;
+  padding: 0 8px;
+  text-align: center;
+}
+
 /* 外观块内只有主题菜单这一个浮层控件；共享 settings-block 默认 overflow:hidden
    会把弹层裁掉，本块放行溢出（行均为透明底，圆角与 hairline 不受影响）。 */
 .pet-console-advanced-block--allow-overlay {

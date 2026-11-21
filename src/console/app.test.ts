@@ -1784,6 +1784,40 @@ describe("console app", () => {
 		});
 	});
 
+	describe("advanced quick reply bubble duration", () => {
+		it("persists a whole-second duration within the supported range", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+
+			const input = root.querySelector<HTMLInputElement>("[data-reply-bubble-duration]");
+			expect(input?.value).toBe("5");
+			expect(input?.min).toBe("3");
+			expect(input?.max).toBe("15");
+			expect(input?.step).toBe("1");
+
+			input!.value = "11";
+			input!.dispatchEvent(new Event("change", { bubbles: true }));
+			await vi.waitFor(() => {
+				expect(readSandboxPreferences(storage).replyBubbleDurationSeconds).toBe(11);
+			});
+
+			const currentInput = root.querySelector<HTMLInputElement>("[data-reply-bubble-duration]");
+			if (currentInput) {
+				currentInput.value = "16";
+				currentInput.dispatchEvent(new Event("change", { bubbles: true }));
+				expect(currentInput.value).toBe("11");
+			}
+			expect(readSandboxPreferences(storage).replyBubbleDurationSeconds).toBe(11);
+			cleanup();
+		});
+	});
+
 	describe("advanced appearance theme preference (ZP-2026-0097.4)", () => {
 		function getThemePreferenceSelect(root: HTMLElement): HTMLSelectElement {
 			const select = root.querySelector<HTMLSelectElement>(

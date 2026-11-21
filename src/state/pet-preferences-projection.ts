@@ -30,6 +30,7 @@ import {
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 import {
   DEFAULT_PET_RENDERER_PREFERENCE,
+  DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS,
   DEFAULT_PET_THEME_PREFERENCE,
   DEFAULT_PERFORMANCE_POWER_MODE,
 } from './pet-preferences-types';
@@ -101,6 +102,7 @@ export function projectPreferencesFromSuiteLibrary(
     performancePowerMode: DEFAULT_PERFORMANCE_POWER_MODE,
     rendererPreference: DEFAULT_PET_RENDERER_PREFERENCE,
     themePreference: DEFAULT_PET_THEME_PREFERENCE,
+    replyBubbleDurationSeconds: DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS,
     suiteLibrary,
     suiteRecoverySlots: {},
     suiteRecoveryCorruptSuiteIds: [],

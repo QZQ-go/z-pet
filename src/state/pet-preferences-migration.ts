@@ -1,6 +1,7 @@
 import {
   clampDividerPercent,
   clampPetScale,
+  clampReplyBubbleDurationSeconds,
   sanitizeGalleryItems,
   sanitizeGallerySystemItemNames,
   sanitizePerformancePowerMode,
@@ -92,6 +93,7 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
     performancePowerMode: sanitizePerformancePowerMode(preferences.performancePowerMode),
     rendererPreference: sanitizeRendererPreference(preferences.rendererPreference),
     themePreference: sanitizeThemePreference(preferences.themePreference),
+    replyBubbleDurationSeconds: clampReplyBubbleDurationSeconds(preferences.replyBubbleDurationSeconds),
   };
 }
 

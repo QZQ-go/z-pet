@@ -22,6 +22,10 @@ import { updateSuiteById } from "../state/pet-preferences-service-state";
 import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
+import {
+	MAX_PET_REPLY_BUBBLE_DURATION_SECONDS,
+	MIN_PET_REPLY_BUBBLE_DURATION_SECONDS,
+} from "../state/pet-preferences-types";
 import type { ActionEditorOncePreviewLifecycleController } from "./action-editor";
 import { createDesktopPetActionEditorModel } from "../suite/pet-action-editor-model";
 import { mountActionTemplatesPage } from "./action-templates-page";
@@ -462,6 +466,48 @@ export function mountActiveConsoleSectionInteractions({
 				syncMarkup();
 			});
 		});
+		mounted.advancedRootEventsController = new AbortController();
+
+		const replyBubbleDurationInput = root.querySelector<HTMLInputElement>(
+			"[data-reply-bubble-duration]",
+		);
+		if (!replyBubbleDurationInput) {
+			throw new Error("Console reply bubble duration control failed to mount");
+		}
+		replyBubbleDurationInput.addEventListener("change", () => {
+			void (async () => {
+				const nextDuration = replyBubbleDurationInput.valueAsNumber;
+				if (
+					!Number.isInteger(nextDuration) ||
+					nextDuration < MIN_PET_REPLY_BUBBLE_DURATION_SECONDS ||
+					nextDuration > MAX_PET_REPLY_BUBBLE_DURATION_SECONDS
+				) {
+					replyBubbleDurationInput.value = String(getPreferences().replyBubbleDurationSeconds);
+					return;
+				}
+
+				replyBubbleDurationInput.disabled = true;
+				let saveFailed = false;
+				try {
+					const outcome = await applyLocalPreferenceUpdate(() =>
+						preferencesService.setReplyBubbleDurationSeconds(nextDuration),
+					);
+					saveFailed = outcome.status !== "committed" && outcome.status !== "unchanged";
+				} catch {
+					saveFailed = true;
+				}
+
+				if (!root.contains(replyBubbleDurationInput) || !replyBubbleDurationInput.isConnected) return;
+				replyBubbleDurationInput.value = String(getPreferences().replyBubbleDurationSeconds);
+				replyBubbleDurationInput.disabled = false;
+				if (saveFailed) {
+					toastController.show({
+						title: "保存失败",
+						message: "回复气泡时长未更改，请重试。",
+					});
+				}
+			})();
+		}, { signal: mounted.advancedRootEventsController.signal });
 
 		// 主题选择只经 confirmed commit 生效，失败不乐观切换。
 		// 原生 select 是隐藏状态代理；可见交互与可访问名称由共享紧凑菜单触发器承担。
@@ -475,7 +521,6 @@ export function mountActiveConsoleSectionInteractions({
 			throw new Error("Console advanced controls failed to mount");
 		}
 
-		mounted.advancedRootEventsController = new AbortController();
 		const themeSelectMenuController = createSelectMenuController({
 			menus: [themePreferenceMenu],
 			signal: mounted.advancedRootEventsController.signal,

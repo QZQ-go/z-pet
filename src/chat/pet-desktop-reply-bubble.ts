@@ -10,7 +10,7 @@ import { truncateQuickTurnSummary, type PetQuickTurnSettledPayload } from './pet
  * remembers nothing across restarts — the chat history stays the only
  * durable record. The main window owns visual placement and hit testing.
  */
-export const PET_REPLY_BUBBLE_TTL_MS = 45_000;
+export const PET_REPLY_BUBBLE_TTL_MS = 5_000;
 export const PET_REPLY_BUBBLE_SHOWN_HISTORY_LIMIT = 32;
 
 const OUTCOME_STATUS_LABELS: Record<CompanionTurnOutcome, string> = {
@@ -33,6 +33,7 @@ export interface PetDesktopReplyBubble {
 
 export interface CreatePetDesktopReplyBubbleControllerOptions {
 	ttlMs?: number;
+	getTtlMs?: () => number;
 	shownHistoryLimit?: number;
 	now?: () => number;
 	setTimeout?: (handler: () => void, timeout: number) => unknown;
@@ -80,6 +81,7 @@ export function summarizeReplyBubbleText(raw: string | undefined): string | unde
 
 export function createPetDesktopReplyBubbleController({
 	ttlMs = PET_REPLY_BUBBLE_TTL_MS,
+	getTtlMs,
 	shownHistoryLimit = PET_REPLY_BUBBLE_SHOWN_HISTORY_LIMIT,
 	now = Date.now,
 	setTimeout: scheduleTimeout = (handler, timeout) => window.setTimeout(handler, timeout),
@@ -139,7 +141,7 @@ export function createPetDesktopReplyBubbleController({
 			summary: summary ?? '',
 			suiteId: payload.suiteId,
 			settledAt: payload.settledAt,
-			expiresAt: payload.settledAt + ttlMs,
+			expiresAt: payload.settledAt + resolveTtlMs(),
 		};
 		active = bubble;
 
@@ -156,6 +158,13 @@ export function createPetDesktopReplyBubbleController({
 			onBubbleShown?.(bubble);
 		}
 		return bubble;
+	}
+
+	function resolveTtlMs(): number {
+		const candidate = getTtlMs?.() ?? ttlMs;
+		return Number.isFinite(candidate) && candidate >= 0
+			? candidate
+			: PET_REPLY_BUBBLE_TTL_MS;
 	}
 
 	return {

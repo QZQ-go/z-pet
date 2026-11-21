@@ -108,6 +108,7 @@ export interface PetPreferencesOperations {
   setPerformancePowerMode(powerMode: PetPerformancePowerMode): Promise<PetPreferencesSubmitOutcome>;
   setRendererPreference(rendererPreference: PetRendererPreference): Promise<PetPreferencesSubmitOutcome>;
   setThemePreference(themePreference: PetThemePreference): Promise<PetPreferencesSubmitOutcome>;
+  setReplyBubbleDurationSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
   setSchedulerConfig(schedulerConfig: PetSchedulerConfig): Promise<PetPreferencesSubmitOutcome>;
   setRestConfig(restConfig: PetRuntimeRestConfig): Promise<PetPreferencesSubmitOutcome>;
   setAppearanceSource(slot: PetVisualSlot, source: string): Promise<PetPreferencesSubmitOutcome>;
@@ -539,6 +540,16 @@ export function createPetPreferencesOperations(
               ...current,
               themePreference,
             },
+      });
+    },
+
+    setReplyBubbleDurationSeconds(seconds) {
+      return submit({
+        kind: 'app-field',
+        fingerprintSource: { operation: 'set-reply-bubble-duration', seconds },
+        recompute: (current) => current.replyBubbleDurationSeconds === seconds
+          ? current
+          : { ...current, replyBubbleDurationSeconds: seconds },
       });
     },
 
