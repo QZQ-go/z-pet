@@ -16,7 +16,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0169](./doing/ZP-2026-0169-promo-relaunch.md) | Z-Pet 长篇宣传片重新立项与证据调查 | 2026-11-22 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-10-25 |
 
 ## ready
