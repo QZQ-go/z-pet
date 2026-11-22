@@ -158,21 +158,21 @@ describe('pet-app', () => {
     expect(windowController.setInteractiveCalls).toEqual([false]);
     expect(stage?.className).toBe('pet-stage pet--idle');
     expect(root.querySelectorAll('.pet-image')).toHaveLength(2);
-    expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-gallery-qxiaowu-idle.webp');
-    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-gallery-qxiaowu-idle.webp');
+    expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-xiaoz-idle.webp');
+    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-xiaoz-idle.webp');
 
     card?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 10 }));
 
     expect(root.querySelector('.pet-stage')).toBe(stage);
     expect(stage?.className).toBe('pet-stage pet--feedback-head-pat');
     expect(card?.classList.contains('pet-card--back-visible')).toBe(true);
-    expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-gallery-qxiaowu-idle.webp');
-    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-gallery-qxiaowu-feedback-head-pat.webp');
+    expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-xiaoz-idle.webp');
+    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-xiaoz-feedback-head-pat.webp');
 
     await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
-    expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-gallery-qxiaowu-feedback-head-pat.webp');
-    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-gallery-qxiaowu-feedback-head-pat.webp');
+    expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-xiaoz-feedback-head-pat.webp');
+    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-xiaoz-feedback-head-pat.webp');
 
     expect(windowController.setInteractiveCalls).toEqual([false]);
   });

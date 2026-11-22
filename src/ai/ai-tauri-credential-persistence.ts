@@ -1,8 +1,7 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core"
 
-import type { AiCredentialIntentDriver, AiCredentialStoreRef } from "./ai-credential-store"
-import { isAiCredentialStoreRef } from "./ai-credential-store"
-import type { AiTextStreamProviderId } from "./ai-provider-registry"
+import type { AiCredentialIntentDriver, AiCredentialStoreRef, AiListedCredentialRef } from "./ai-credential-store"
+import { isAiConnectionCredentialRef, isAiCredentialStoreRef } from "./ai-credential-store"
 
 /**
  * ZP-2026-0085：凭据 IPC 只保留 intent 命令——保存 / 删除单个 ref、列出
@@ -23,8 +22,12 @@ export type CreateTauriCredentialIntentDriverInput = {
 	invoke?: AiTauriCredentialInvoker
 }
 
-function sanitizeRef(value: unknown): AiCredentialStoreRef | undefined {
-	return typeof value === "string" && isAiCredentialStoreRef(value) ? value : undefined
+function sanitizeRef(value: unknown): AiListedCredentialRef | undefined {
+	if (isAiCredentialStoreRef(value)) return value
+	if (value && typeof value === "object" && "cleared" in value && isAiConnectionCredentialRef(value.cleared)) {
+		return { cleared: value.cleared }
+	}
+	return undefined
 }
 
 function isCredentialRefEnumerationBoundaryError(error: unknown): boolean {
@@ -58,7 +61,7 @@ export function createTauriLocalFileAiCredentialIntentDriver(
 		async listRefs() {
 			let value: unknown
 			try {
-				value = await invoke(AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND)
+				value = await invoke(AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND, { includeCleared: true })
 			} catch (error) {
 				// Chat windows intentionally cannot enumerate refs. The central IPC
 				// policy reports that boundary before the Rust handler can translate it.
@@ -73,7 +76,7 @@ export function createTauriLocalFileAiCredentialIntentDriver(
 
 			return value
 				.map(sanitizeRef)
-				.filter((ref): ref is AiCredentialStoreRef => Boolean(ref))
+				.filter((ref): ref is AiListedCredentialRef => Boolean(ref))
 		},
 		async saveCredential(credentialRef: AiCredentialStoreRef, key: string) {
 			await invoke(AI_SAVE_LOCAL_CREDENTIAL_COMMAND, {
@@ -81,15 +84,11 @@ export function createTauriLocalFileAiCredentialIntentDriver(
 				credential: key,
 			})
 		},
-		async deleteCredential(
-			credentialRef: AiCredentialStoreRef,
-			legacyProviderId?: AiTextStreamProviderId,
-		) {
+		async deleteCredential(credentialRef, scope) {
 			await invoke(AI_DELETE_LOCAL_CREDENTIAL_COMMAND, {
 				credentialRef,
-				...(legacyProviderId && legacyProviderId !== credentialRef
-					? { legacyProviderId }
-					: {}),
+				...(scope === "block-legacy-fallback" ? { blockLegacyFallback: true }
+					: scope && scope !== credentialRef ? { legacyProviderId: scope } : {}),
 			})
 		},
 	}

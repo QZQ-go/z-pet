@@ -6,6 +6,9 @@ import type {
 	PetIdleAnimationPolicy,
 	PetPerformancePowerMode,
 } from "../runtime/pet-performance-profile";
+import type { PetAssetGeometrySnapshot } from "../asset-store/pet-asset-geometry";
+import type { PetImageSize, PetVisualGeometry } from "../asset-store/pet-geometry";
+import { resolveSuitePreviewImageRect } from "./suite-preview-projection";
 
 /** 套组卡片预览舞台；值是该卡片的稳定套组身份。 */
 export const SUITE_PREVIEW_STAGE_ATTRIBUTE = "data-suite-preview-stage";
@@ -33,6 +36,7 @@ export interface SuitePreviewMotionOptions {
 	performancePowerMode: PetPerformancePowerMode;
 	idleAnimationPolicy: PetIdleAnimationPolicy;
 	documentRef?: VisibilityDocument;
+	resolveGeometry?: (src: string, imageSize: PetImageSize) => Promise<PetAssetGeometrySnapshot>;
 }
 
 export interface SuitePreviewMotionController {
@@ -41,8 +45,11 @@ export interface SuitePreviewMotionController {
 
 interface SuitePreviewStageState {
 	stage: HTMLElement;
+	image: HTMLImageElement | null;
 	driver: PetIdleAnimationDriver;
 	imageReady: boolean;
+	geometryRequested: boolean;
+	geometry: PetVisualGeometry | null;
 	intersecting: boolean;
 	playing: boolean;
 }
@@ -101,6 +108,7 @@ function createStageState(
 	stage: HTMLElement,
 	requestSync: () => void,
 	idleAnimationPolicy: PetIdleAnimationPolicy,
+	signal: AbortSignal,
 ): SuitePreviewStageState | null {
 	const suiteId = stage.getAttribute(SUITE_PREVIEW_STAGE_ATTRIBUTE);
 	if (!suiteId) {
@@ -115,14 +123,17 @@ function createStageState(
 
 	const state: SuitePreviewStageState = {
 		stage,
+		image: stage.querySelector("img"),
 		driver,
 		imageReady: false,
+		geometryRequested: false,
+		geometry: null,
 		intersecting: false,
 		playing: false,
 	};
 
 	// 图片尚未可用时不播放：加载失败保持空态静止，也不阻塞其他套组操作。
-	const image = stage.querySelector("img");
+	const { image } = state;
 	state.imageReady = Boolean(image?.complete && image.naturalWidth > 0);
 	if (image && !image.complete) {
 		image.addEventListener(
@@ -131,7 +142,7 @@ function createStageState(
 				state.imageReady = image.naturalWidth > 0;
 				requestSync();
 			},
-			{ once: true },
+			{ once: true, signal },
 		);
 		image.addEventListener(
 			"error",
@@ -139,7 +150,7 @@ function createStageState(
 				state.imageReady = false;
 				requestSync();
 			},
-			{ once: true },
+			{ once: true, signal },
 		);
 	}
 
@@ -157,14 +168,58 @@ export function mountSuitePreviewMotion({
 	performancePowerMode,
 	idleAnimationPolicy,
 	documentRef = typeof document === "undefined" ? undefined : document,
+	resolveGeometry,
 }: SuitePreviewMotionOptions): SuitePreviewMotionController {
 	const states: SuitePreviewStageState[] = [];
 	let observer: PreviewObserver | null = null;
+	let resizeObserver: ResizeObserver | null = null;
 	let disposed = signal.aborted;
 	const motionQuery =
 		typeof window !== "undefined" && typeof window.matchMedia === "function"
 			? window.matchMedia(REDUCED_MOTION_QUERY)
 			: null;
+
+	function applyProjection({ stage, image, geometry }: SuitePreviewStageState): void {
+		if (disposed || !stage.isConnected || !image || !geometry) {
+			return;
+		}
+		const rect = resolveSuitePreviewImageRect(
+			// Layout dimensions stay in logical pixels even during idle motion.
+			{ width: stage.clientWidth, height: stage.clientHeight },
+			geometry,
+			idleAnimationPolicy,
+		);
+		if (rect) {
+			image.style.setProperty("--pet-suite-preview-x", `${rect.left}px`);
+			image.style.setProperty("--pet-suite-preview-y", `${rect.top}px`);
+			image.style.setProperty("--pet-suite-preview-width", `${rect.width}px`);
+			image.style.setProperty("--pet-suite-preview-height", `${rect.height}px`);
+		}
+	}
+
+	function requestGeometry(state: SuitePreviewStageState): void {
+		const { stage, image } = state;
+		const imageSrc = image?.getAttribute("src");
+		if (!resolveGeometry || !image || !imageSrc || !state.imageReady || state.geometryRequested) {
+			return;
+		}
+		state.geometryRequested = true;
+		void resolveGeometry(imageSrc, { width: image.naturalWidth, height: image.naturalHeight })
+			.then((snapshot) => {
+				if (
+					disposed || !stage.isConnected || image.getAttribute("src") !== imageSrc
+					|| snapshot.status !== "ready" || snapshot.imageUrl !== imageSrc
+				) {
+					return;
+				}
+				state.geometry = snapshot.geometry;
+				applyProjection(state);
+				resizeObserver?.observe(stage);
+			})
+			.catch(() => {
+				// Keep the original contained preview if geometry can't be measured.
+			});
+	}
 
 	const sync = (): void => {
 		if (disposed) {
@@ -177,6 +232,9 @@ export function mountSuitePreviewMotion({
 			documentRef?.visibilityState === "hidden";
 
 		states.forEach((state) => {
+			if (state.intersecting || !observer) {
+				requestGeometry(state);
+			}
 			const shouldPlay =
 				!globallyPaused &&
 				state.imageReady &&
@@ -209,6 +267,8 @@ export function mountSuitePreviewMotion({
 		disposed = true;
 		observer?.disconnect();
 		observer = null;
+		resizeObserver?.disconnect();
+		resizeObserver = null;
 		documentRef?.removeEventListener("visibilitychange", sync);
 		motionQuery?.removeEventListener?.("change", handleMotionPreferenceChange);
 		states.forEach((state) => {
@@ -227,7 +287,7 @@ export function mountSuitePreviewMotion({
 	Array.from(
 		root.querySelectorAll<HTMLElement>(`[${SUITE_PREVIEW_STAGE_ATTRIBUTE}]`),
 	).forEach((stage) => {
-		const state = createStageState(stage, sync, idleAnimationPolicy);
+		const state = createStageState(stage, sync, idleAnimationPolicy, signal);
 		if (state) {
 			states.push(state);
 		}
@@ -235,6 +295,15 @@ export function mountSuitePreviewMotion({
 
 	if (states.length === 0) {
 		return { disconnect: () => undefined };
+	}
+
+	if (resolveGeometry && typeof ResizeObserver === "function") {
+		resizeObserver = new ResizeObserver((entries) => {
+			entries.forEach(({ target }) => {
+				const state = states.find(({ stage }) => stage === target);
+				if (state) applyProjection(state);
+			});
+		});
 	}
 
 	signal.addEventListener("abort", disconnect, { once: true });
@@ -255,10 +324,6 @@ export function mountSuitePreviewMotion({
 	states.forEach((state) => {
 		state.stage.setAttribute(SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE, PAUSED_STATE);
 	});
-
-	if (!observer) {
-		return { disconnect };
-	}
 
 	states.forEach((state) => observer?.observe(state.stage));
 	sync();

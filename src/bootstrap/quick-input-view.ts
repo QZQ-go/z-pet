@@ -8,7 +8,7 @@ import {
 } from "../ai/ai-persistence-bootstrap";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
 import { createTauriAssistantClient, isAssistantDesktopAvailable, isAssistantTaskActive, type AssistantClient } from "../assistant/assistant-client";
-import { emitPetChatPresenceFeedback } from "../chat/pet-chat-action-events";
+import { emitPetChatActionSuggested, emitPetChatPresenceFeedback } from "../chat/pet-chat-action-events";
 import { emitPetQuickTurnSettled } from "../chat/pet-quick-turn-events";
 import {
 	createCompanionTurnCoordinator,
@@ -19,7 +19,7 @@ import {
 import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from "../chat/conversation-tauri-sqlite-store";
 import type { ConversationStore } from "../chat/conversation-store";
 import type { PetChatResponderFactory, PetChatResponderTurnContext } from "../chat/pet-chat-reply-controller";
-import { resolveCurrentAiSettings } from "../chat/pet-chat-ai-routing-state";
+import { getInitialChatModelSelection, resolveCurrentAiSettings } from "../chat/pet-chat-ai-routing-state";
 import type { AiChatPresenceFeedbackSignal } from "../chat/pet-chat-presence-feedback-router";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { openPetConsoleWindow } from "../shell/pet-console-window";
@@ -32,7 +32,7 @@ import type { PetPreferencesRepositoryService } from "../state/pet-preferences-r
 import { resolveActiveSuiteCompanionIdentity } from "../state/pet-suite-companion-identity";
 import type { PetPreferences } from "../state/pet-preferences-types";
 
-const EMPTY_PLACEHOLDER = "想说什么，或者交给它一件小事…";
+const EMPTY_PLACEHOLDER = "聊点什么，或是交给我一件小事…";
 const BUSY_MESSAGE = "当前正在处理上一件事";
 const BLOCKED_MESSAGE = "暂时无法发送，请稍后再试";
 
@@ -49,7 +49,7 @@ export interface MountQuickInputViewOptions {
 	assistantClient?: AssistantClient;
 	onSubmitted?: (turn: CompanionTurnDescriptor) => void;
 	onTurnSettled?: (event: CompanionTurnSettledEvent) => void;
-	onPresenceSignal?: (signal: AiChatPresenceFeedbackSignal, turn: CompanionTurnDescriptor) => void | Promise<void>;
+	onPresenceSignal?: (signal: AiChatPresenceFeedbackSignal) => void | Promise<void>;
 	onOpenChat?: () => void;
 	/** ZP-2026-0086：演示模式入口（缺省以 demo 参数打开聊天窗口；测试注入）。 */
 	onOpenDemoChat?: () => void;
@@ -99,6 +99,7 @@ async function resolveDefaultAiPersistence(
 interface QuickInputSuiteIdentity {
 	suiteId?: string;
 	companionName?: string;
+	avatarSrc?: string;
 	aiPersona?: ReturnType<typeof resolveActiveSuiteCompanionIdentity>["aiPersona"];
 	knowledgeSkill?: ReturnType<typeof resolveActiveSuiteCompanionIdentity>["knowledgeSkill"];
 	petPreferencesSnapshot?: PetPreferences;
@@ -143,6 +144,7 @@ function resolveSuiteIdentity(
 	return {
 		suiteId: identity.suiteId,
 		companionName: identity.name,
+		avatarSrc: identity.avatarSrc,
 		aiPersona: identity.aiPersona,
 		knowledgeSkill: identity.knowledgeSkill,
 		petPreferencesSnapshot: JSON.parse(JSON.stringify(preferences)) as PetPreferences,
@@ -236,16 +238,6 @@ export async function mountQuickInputView(
 	const firstRunSetupRecordStore = options.firstRunSetupRecordStore
 		?? await createDefaultAiFirstRunSetupRecordStore().catch(() => undefined);
 
-	function defaultOnPresenceSignal(signal: AiChatPresenceFeedbackSignal): void {
-		try {
-			void emitPetChatPresenceFeedback(signal, { sourceWindow: PET_QUICK_INPUT_WINDOW_LABEL }).catch(() => {
-				// Presence delivery is best effort; the turn itself continues.
-			});
-		} catch {
-			// A missing Tauri runtime (tests, browser fallback) must not break the turn.
-		}
-	}
-
 	function defaultOnTurnSettled(event: CompanionTurnSettledEvent): void {
 		// The desktop reply bubble consumes this low-sensitivity projection;
 		// delivery is best effort and never duplicates the chat record.
@@ -276,6 +268,7 @@ export async function mountQuickInputView(
 		coordinator = createCompanionTurnCoordinator({
 			conversationStore,
 			getSuiteId: () => currentIdentity.suiteId,
+			getNewSessionModelSelection: () => getInitialChatModelSelection(aiSettingsStore),
 			createResponder: lazyCreateResponder,
 			getAiSettings: (session) => resolveCurrentAiSettings(aiSettingsStore, session?.modelSelection),
 			isActiveWorkTask: assistantClient
@@ -290,7 +283,12 @@ export async function mountQuickInputView(
 						}
 					}
 				: undefined,
-			onPresenceSignal: options.onPresenceSignal ?? ((signal) => defaultOnPresenceSignal(signal)),
+			onPresenceSignal: options.onPresenceSignal ?? (async (signal) => {
+				await emitPetChatPresenceFeedback(signal, { sourceWindow: PET_QUICK_INPUT_WINDOW_LABEL });
+			}),
+			async onPetActionSuggested(event) {
+				await emitPetChatActionSuggested(event, { sourceWindow: PET_QUICK_INPUT_WINDOW_LABEL });
+			},
 			onTurnSettled: options.onTurnSettled ?? defaultOnTurnSettled,
 		});
 	}
@@ -298,37 +296,57 @@ export async function mountQuickInputView(
 
 	root.innerHTML = `
 		<div class="quick-input-surface" data-quick-input-surface>
-			<header class="quick-input-surface__header" data-tauri-drag-region="deep">
-				<div class="quick-input-surface__identity">
-					<span class="quick-input-surface__eyebrow">快速陪伴</span>
-					<span id="quick-input-label" class="quick-input-surface__label"></span>
+			<div class="quick-input-surface__composer" data-tauri-drag-region>
+				<textarea id="quick-input-text" class="pet-ui-borderless-textarea quick-input-surface__textarea" data-quick-input-text
+					rows="2" placeholder="${EMPTY_PLACEHOLDER}"></textarea>
+				<div class="quick-input-surface__portrait" data-tauri-drag-region="deep">
+					<span data-quick-input-initial aria-hidden="true"></span>
+					<img data-quick-input-avatar alt="" draggable="false" hidden>
 				</div>
-					<button class="pet-ui-icon-button quick-input-surface__close" type="button" data-quick-input-close data-tauri-drag-region="false" aria-label="收起快速输入" title="收起">×</button>
-			</header>
-			<textarea id="quick-input-text" class="pet-ui-textarea pet-ui-textarea--quiet quick-input-surface__textarea" data-quick-input-text
-				rows="2" aria-labelledby="quick-input-label" placeholder="${EMPTY_PLACEHOLDER}"></textarea>
-			<div class="quick-input-surface__footer">
-				<span class="quick-input-surface__status" data-quick-input-status role="status" aria-live="polite"></span>
+				<button class="pet-ui-icon-button quick-input-surface__close" type="button" data-quick-input-close aria-label="收起快速输入" title="收起 (Esc)">×</button>
+			</div>
+			<div class="quick-input-surface__status" data-quick-input-status role="status" aria-live="polite"></div>
+			<div class="quick-input-surface__footer" data-tauri-drag-region>
+				<span class="quick-input-surface__hint">Shift+Enter 换行</span>
 				<div class="quick-input-surface__actions">
-					<span class="quick-input-surface__hint">Enter 发送 · Shift+Enter 换行 · Esc 关闭</span>
-					<button class="pet-ui-button pet-ui-button--primary quick-input-surface__submit" type="button" data-quick-input-submit>发送</button>
+					<button class="pet-ui-button pet-ui-button--ghost quick-input-surface__new" type="button" data-quick-input-new title="在新聊天中发送这条消息">新建会话发送</button>
+					<button class="pet-ui-button pet-ui-button--primary quick-input-surface__submit" type="button" data-quick-input-submit title="发送 (Enter)">发送<span class="quick-input-surface__return" aria-hidden="true">↵</span></button>
 				</div>
 			</div>
 		</div>
 	`;
 	const input = root.querySelector<HTMLTextAreaElement>("[data-quick-input-text]")!;
 	const statusElement = root.querySelector<HTMLElement>("[data-quick-input-status]")!;
-	const labelElement = root.querySelector<HTMLElement>(".quick-input-surface__label")!;
+	const avatar = root.querySelector<HTMLImageElement>("[data-quick-input-avatar]")!;
+	const initial = root.querySelector<HTMLElement>("[data-quick-input-initial]")!;
 	const submitButton = root.querySelector<HTMLButtonElement>("[data-quick-input-submit]")!;
+	const newChatButton = root.querySelector<HTMLButtonElement>("[data-quick-input-new]")!;
 	const closeButton = root.querySelector<HTMLButtonElement>("[data-quick-input-close]")!;
-	labelElement.textContent = currentIdentity.companionName ?? "当前桌宠";
+
+	function renderCompanion(): void {
+		const name = currentIdentity.companionName ?? "当前桌宠";
+		input.setAttribute("aria-label", `给${name}发消息`);
+		avatar.parentElement!.title = name;
+		initial.textContent = currentIdentity.companionName && currentIdentity.companionName !== "当前桌宠"
+			? Array.from(currentIdentity.companionName)[0]
+			: "伴";
+		const src = currentIdentity.avatarSrc || null;
+		if (avatar.getAttribute("src") === src) return;
+		avatar.hidden = true;
+		if (src) avatar.src = src;
+		else avatar.removeAttribute("src");
+	}
+
+	avatar.addEventListener("load", () => { avatar.hidden = !avatar.naturalWidth; });
+	avatar.addEventListener("error", () => { avatar.hidden = true; });
+	renderCompanion();
 
 	function applyPreferencesSnapshot(preferences: PetPreferences): void {
 		if (suiteIdOverride !== undefined) {
 			return;
 		}
 		currentIdentity = resolveSuiteIdentity(preferences, installedAssetRegistry);
-		labelElement.textContent = currentIdentity.companionName ?? "当前桌宠";
+		renderCompanion();
 	}
 
 	let disposed = false;
@@ -347,9 +365,10 @@ export async function mountQuickInputView(
 		statusElement.dataset.state = state;
 		statusElement.replaceChildren();
 		if (message) {
-			statusElement.append(document.createTextNode(message));
+			const copy = document.createElement("span");
+			copy.textContent = message;
+			statusElement.append(copy);
 		}
-		statusElement.querySelectorAll("[data-quick-input-action]").forEach((element) => element.remove());
 		for (const entry of [action, secondaryAction]) {
 			if (!entry) {
 				continue;
@@ -453,7 +472,7 @@ export async function mountQuickInputView(
 		return true;
 	}
 
-	async function submitCurrentDraft(): Promise<void> {
+	async function submitCurrentDraft(newSession = false): Promise<void> {
 		if (disposed || submitting) {
 			return;
 		}
@@ -483,15 +502,17 @@ export async function mountQuickInputView(
 
 		submitting = true;
 		submitButton.disabled = true;
+		newChatButton.disabled = true;
 		input.setAttribute("aria-busy", "true");
 		let submission: CompanionTurnSubmission;
 		try {
-			submission = await coordinator!.submit({ text, entryPoint: "quick-input", responderContext: responderTurnContext });
+			submission = await coordinator!.submit({ text, newSession, entryPoint: "quick-input", responderContext: responderTurnContext });
 		} catch {
 			submission = { status: "blocked", reason: "store-unavailable" };
 		} finally {
 			submitting = false;
 			submitButton.disabled = false;
+			newChatButton.disabled = false;
 			input.removeAttribute("aria-busy");
 		}
 
@@ -521,14 +542,15 @@ export async function mountQuickInputView(
 			hide();
 			return;
 		}
-		if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) {
+		if (event.target !== input || event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) {
 			return;
 		}
 		event.preventDefault();
 		void submitCurrentDraft();
 	}
 
-	input.addEventListener("keydown", onKeyDown);
+	root.addEventListener("keydown", onKeyDown);
+	newChatButton.addEventListener("click", () => { void submitCurrentDraft(true); });
 	submitButton.addEventListener("click", () => { void submitCurrentDraft(); });
 	closeButton.addEventListener("click", hide);
 	// ZP-2026-0097.4：preferences reload 由 mountPetTheme 统一承接（含 suiteOverride）。
@@ -555,6 +577,7 @@ export async function mountQuickInputView(
 		hide,
 		dispose() {
 			disposed = true;
+			root.removeEventListener("keydown", onKeyDown);
 			window.removeEventListener("focus", focusListener);
 			document.removeEventListener("visibilitychange", visibilityListener);
 			unsubscribePreferences?.();

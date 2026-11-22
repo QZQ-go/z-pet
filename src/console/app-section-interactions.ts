@@ -11,14 +11,21 @@ import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {
 	DEFAULT_PET_TRIGGER_BINDINGS,
+	clampIdleRestDelayMs,
 	clampRestDurationMs,
+	MAX_IDLE_REST_DELAY_MS,
 	type PetPreferences,
 	type PetTriggerToken,
 } from "../state/pet-preferences";
+import { DEFAULT_PET_SCHEDULER_CONFIG } from "../runtime/pet-runtime-contract";
 import { updateSuiteById } from "../state/pet-preferences-service-state";
 import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
+import {
+	MAX_PET_REPLY_BUBBLE_DURATION_SECONDS,
+	MIN_PET_REPLY_BUBBLE_DURATION_SECONDS,
+} from "../state/pet-preferences-types";
 import type { ActionEditorOncePreviewLifecycleController } from "./action-editor";
 import { createDesktopPetActionEditorModel } from "../suite/pet-action-editor-model";
 import { mountActionTemplatesPage } from "./action-templates-page";
@@ -43,9 +50,11 @@ import {
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
 	ACTION_WORKFLOW_DELETE_EVENT,
 	ACTION_WORKFLOW_NAVIGATE_EVENT,
+	ACTION_WORKFLOW_SCHEDULER_EVENT,
 	ACTION_WORKFLOW_TRIGGER_EVENT,
 	mountActionWorkflowWorkspace,
 	type ActionWorkflowBehaviorUpdateDetail,
+	type ActionWorkflowSchedulerUpdateDetail,
 	type ActionWorkflowTriggerUpdateDetail,
 } from "../playground/pet-playground-action-orchestration-workflow-demo";
 import type {
@@ -63,6 +72,8 @@ import {
 } from "./panels";
 import { mountSuitePanelInteractions } from "./suite-panel";
 import { mountSuitePreviewMotion } from "./suite-preview-lifecycle";
+import { createAppDataAssetGeometryResolver } from "../asset-store/pet-app-data-asset-geometry";
+import { PET_ASSET_TRANSPARENT_BOUNDS_ALPHA_THRESHOLD } from "../asset-store/pet-asset-geometry";
 import type {
 	PetSuitePackageExporter,
 	PetSuitePackageImporter,
@@ -70,9 +81,8 @@ import type {
 import { mountTraitsPanelInteractions } from "./traits-panel";
 import { createDefaultBackupService } from "../backup/backup-service";
 import { mountBackupPanelInteractions } from "./backup-panel";
-import { mountLegacyRecoveryPanelInteractions } from "./legacy-recovery-panel";
 import { mountAssistantSkillsPanelInteractions } from "./assistant-skills-panel";
-import { createTauriSkillRegistryClient } from "../skills/pet-skill-registry-client";
+import { createTauriSkillRegistryClient, type PetSkillRegistryClient } from "../skills/pet-skill-registry-client";
 import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import { hasAddedAiChatModel } from "../ai/ai-first-run-setup";
 import type { PetConsoleAiAuthStatusRunner } from "./ai-settings-wiring";
@@ -102,7 +112,6 @@ export interface MountedConsoleSectionInteractions {
 	actionBlueprintCleanup: (() => void) | null;
 	actionTemplatesCleanup: (() => void) | null;
 	backupPanelCleanup: (() => void) | null;
-	legacyRecoveryCleanup: (() => void) | null;
 	assistantSkillsCleanup: (() => void) | null;
 }
 
@@ -119,7 +128,6 @@ export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSe
 		actionBlueprintCleanup: null,
 		actionTemplatesCleanup: null,
 		backupPanelCleanup: null,
-		legacyRecoveryCleanup: null,
 		assistantSkillsCleanup: null,
 	};
 }
@@ -138,7 +146,6 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.actionBlueprintCleanup?.();
 	mounted.actionTemplatesCleanup?.();
 	mounted.backupPanelCleanup?.();
-	mounted.legacyRecoveryCleanup?.();
 	mounted.assistantSkillsCleanup?.();
 
 	mounted.aiRootEventsController = null;
@@ -152,8 +159,11 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.actionBlueprintCleanup = null;
 	mounted.actionTemplatesCleanup = null;
 	mounted.backupPanelCleanup = null;
-	mounted.legacyRecoveryCleanup = null;
 	mounted.assistantSkillsCleanup = null;
+}
+
+function hasTauriRuntime(): boolean {
+	return typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window);
 }
 
 export interface MountActiveConsoleSectionInteractionsOptions {
@@ -258,6 +268,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	getPendingDeleteSpaceProbe: () => SuiteSpaceProbeState | null;
 	setPendingDeleteSpaceProbe: (probe: SuiteSpaceProbeState | null) => void;
 	spaceAdminClient?: AssistantSpaceAdminClient;
+	skillRegistryClient?: PetSkillRegistryClient | null;
 	refreshSpaceManagement?: () => void;
 	setActiveSection: (section: PetConsoleSection) => void;
 	getRecentlyImportedSuiteId: () => string | null;
@@ -360,6 +371,7 @@ export function mountActiveConsoleSectionInteractions({
 	getPendingDeleteSpaceProbe,
 	setPendingDeleteSpaceProbe,
 	spaceAdminClient,
+	skillRegistryClient,
 	refreshSpaceManagement,
 	setActiveSection,
 	getRecentlyImportedSuiteId,
@@ -381,19 +393,13 @@ export function mountActiveConsoleSectionInteractions({
 	if (activeSection === "assistant-skills") {
 		mounted.assistantSkillsCleanup = mountAssistantSkillsPanelInteractions({
 			root,
-			client: createTauriSkillRegistryClient(),
+			client: skillRegistryClient ?? (hasTauriRuntime() ? createTauriSkillRegistryClient() : null),
 			toastController,
 			getActiveSuiteId: () => {
 				const preferences = getPreferences();
 				return preferences.suiteLibrary.suites.find(
 					(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
 				)?.id;
-			},
-			getActiveSuiteName: () => {
-				const preferences = getPreferences();
-				return preferences.suiteLibrary.suites.find(
-					(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
-				)?.name;
 			},
 		});
 	}
@@ -420,18 +426,6 @@ export function mountActiveConsoleSectionInteractions({
 				void refreshPreferences().then(() => {
 					syncMarkup();
 					root.querySelector<HTMLElement>("[data-backup-import]")?.focus();
-				});
-			},
-		});
-		mounted.legacyRecoveryCleanup = mountLegacyRecoveryPanelInteractions({
-			root,
-			toastController,
-			operations: preferencesService,
-			readSnapshot: () => preferencesRepositoryService?.readSnapshot() ?? null,
-			onRestored: () => {
-				void refreshPreferences().then(() => {
-					syncMarkup();
-					root.querySelector<HTMLElement>("[data-legacy-recovery-open]")?.focus();
 				});
 			},
 		});
@@ -472,6 +466,48 @@ export function mountActiveConsoleSectionInteractions({
 				syncMarkup();
 			});
 		});
+		mounted.advancedRootEventsController = new AbortController();
+
+		const replyBubbleDurationInput = root.querySelector<HTMLInputElement>(
+			"[data-reply-bubble-duration]",
+		);
+		if (!replyBubbleDurationInput) {
+			throw new Error("Console reply bubble duration control failed to mount");
+		}
+		replyBubbleDurationInput.addEventListener("change", () => {
+			void (async () => {
+				const nextDuration = replyBubbleDurationInput.valueAsNumber;
+				if (
+					!Number.isInteger(nextDuration) ||
+					nextDuration < MIN_PET_REPLY_BUBBLE_DURATION_SECONDS ||
+					nextDuration > MAX_PET_REPLY_BUBBLE_DURATION_SECONDS
+				) {
+					replyBubbleDurationInput.value = String(getPreferences().replyBubbleDurationSeconds);
+					return;
+				}
+
+				replyBubbleDurationInput.disabled = true;
+				let saveFailed = false;
+				try {
+					const outcome = await applyLocalPreferenceUpdate(() =>
+						preferencesService.setReplyBubbleDurationSeconds(nextDuration),
+					);
+					saveFailed = outcome.status !== "committed" && outcome.status !== "unchanged";
+				} catch {
+					saveFailed = true;
+				}
+
+				if (!root.contains(replyBubbleDurationInput) || !replyBubbleDurationInput.isConnected) return;
+				replyBubbleDurationInput.value = String(getPreferences().replyBubbleDurationSeconds);
+				replyBubbleDurationInput.disabled = false;
+				if (saveFailed) {
+					toastController.show({
+						title: "保存失败",
+						message: "回复气泡时长未更改，请重试。",
+					});
+				}
+			})();
+		}, { signal: mounted.advancedRootEventsController.signal });
 
 		// 主题选择只经 confirmed commit 生效，失败不乐观切换。
 		// 原生 select 是隐藏状态代理；可见交互与可访问名称由共享紧凑菜单触发器承担。
@@ -485,7 +521,6 @@ export function mountActiveConsoleSectionInteractions({
 			throw new Error("Console advanced controls failed to mount");
 		}
 
-		mounted.advancedRootEventsController = new AbortController();
 		const themeSelectMenuController = createSelectMenuController({
 			menus: [themePreferenceMenu],
 			signal: mounted.advancedRootEventsController.signal,
@@ -568,7 +603,6 @@ export function mountActiveConsoleSectionInteractions({
 			toastController,
 			appDataAssetStoreDriver,
 			memoryClient,
-			appearanceConfig,
 			installedAssetRegistry,
 		});
 	}
@@ -713,6 +747,7 @@ export function mountActiveConsoleSectionInteractions({
 			deleteConfirmAction,
 			deleteDialog,
 			preferencesService,
+			preferencesRepositoryService,
 			applyLocalPreferenceUpdate,
 			getPreferences,
 			getOpenSuiteMenuId,
@@ -749,11 +784,21 @@ export function mountActiveConsoleSectionInteractions({
 			installedAssetRegistry,
 			appDataAssetStoreDriver,
 		});
+		const geometryResolver = createAppDataAssetGeometryResolver(appDataAssetStoreDriver);
+		const previewMetadataBySrc = new Map(
+			Object.values(installedAssetRegistry ?? {}).map((entry) => [entry.src, entry.geometryMetadata]),
+		);
 		mountSuitePreviewMotion({
 			root,
 			signal: mounted.suiteRootEventsController.signal,
 			performancePowerMode: getPreferences().performancePowerMode,
 			idleAnimationPolicy: getPerformanceProfile().idleAnimation,
+			resolveGeometry: (imageUrl, stageBaseSize) => geometryResolver.resolve({
+				imageUrl,
+				stageBaseSize,
+				alphaThreshold: PET_ASSET_TRANSPARENT_BOUNDS_ALPHA_THRESHOLD,
+				metadata: previewMetadataBySrc.get(imageUrl),
+			}),
 		});
 	}
 
@@ -1081,6 +1126,40 @@ export function mountActiveConsoleSectionInteractions({
 					}
 				});
 			};
+			const restoreActivityFrequencyControl = (): void => {
+				const currentConfig = getPreferences().schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG;
+				const slider = blueprintRoot.querySelector<HTMLInputElement>("[data-action-workflow-frequency-slider]");
+				const value = blueprintRoot.querySelector<HTMLOutputElement>("[data-action-workflow-frequency-value]");
+				if (!slider || !value) return;
+				slider.value = String(Math.round((MAX_IDLE_REST_DELAY_MS - currentConfig.freeActivityDelayMs) / 1_000));
+				const delayLabel = `${Math.round(currentConfig.freeActivityDelayMs / 1_000)} 秒`;
+				value.value = delayLabel;
+				slider.setAttribute("aria-valuetext", `静息约 ${delayLabel}后开始自由活动`);
+			};
+			const handleSchedulerUpdate = (event: Event): void => {
+				const detail = (event as CustomEvent<ActionWorkflowSchedulerUpdateDetail>).detail;
+				if (!detail || !Number.isFinite(detail.freeActivityDelayMs)) return;
+				const currentConfig = getPreferences().schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG;
+				const freeActivityDelayMs = clampIdleRestDelayMs(detail.freeActivityDelayMs);
+				void applyLocalPreferenceUpdate(() => preferencesService.setSchedulerConfig({
+					...currentConfig,
+					freeActivityDelayMs,
+				})).then((outcome) => {
+					if (outcome.status === "committed" || outcome.status === "unchanged") {
+						toastController.show({
+							title: "自由活动频率已保存",
+							message: `静息约 ${Math.round(freeActivityDelayMs / 1_000)} 秒后开始活动`,
+							tone: "success",
+						});
+						return;
+					}
+					restoreActivityFrequencyControl();
+					toastController.show({ title: "保存失败", message: "自由活动频率未更改，请重试。" });
+				}).catch(() => {
+					restoreActivityFrequencyControl();
+					toastController.show({ title: "保存失败", message: "自由活动频率未更改，请重试。" });
+				});
+			};
 			const handleDelete = (event: Event): void => {
 				const id = (event as CustomEvent<{ actionGroupId: string }>).detail?.actionGroupId;
 				const suite = resolveActivePetSuite(getPreferences().suiteLibrary);
@@ -1106,12 +1185,14 @@ export function mountActiveConsoleSectionInteractions({
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
+			blueprintRoot.addEventListener(ACTION_WORKFLOW_SCHEDULER_EVENT, handleSchedulerUpdate);
 			const previousCleanup = mounted.actionBlueprintCleanup;
 			mounted.actionBlueprintCleanup = () => {
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
+				blueprintRoot.removeEventListener(ACTION_WORKFLOW_SCHEDULER_EVENT, handleSchedulerUpdate);
 				previousCleanup?.();
 			};
 		}

@@ -172,46 +172,37 @@ pub(crate) async fn discover_openai_models(
 
     let status = response.status();
     let status_code = Some(status.as_u16());
-    let body = super::response_budget::read_bounded_response_body(response)
-        .await
-        .unwrap_or_default();
-
-    if !status.is_success() {
-        return AiModelDiscoveryResult {
-            ok: false,
-            provider_id,
-            base_url: redacted_base_url,
-            api_format,
-            endpoint_path,
-            models: Vec::new(),
-            last_seen_at: None,
-            status_code,
-            error_kind: Some(map_ai_http_status(status, &body)),
-        };
-    }
-
-    let models = parse_openai_models_response(&body);
+    let body = super::response_budget::read_bounded_response_body(response).await;
+    let result = match body {
+        body if !status.is_success() => Err(map_ai_http_status(status, &body.unwrap_or_default())),
+        Ok(body) => {
+            parse_openai_models_response(&body).ok_or_else(|| "unsupported-capability".to_string())
+        }
+        Err(error) if error.kind == "request-timeout" => Err(error.kind),
+        Err(_) => Err("provider-unavailable".to_string()),
+    };
+    let ok = result.is_ok();
+    let (models, error_kind) = match result {
+        Ok(models) => (models, None),
+        Err(kind) => (Vec::new(), Some(kind)),
+    };
 
     AiModelDiscoveryResult {
-        ok: true,
+        ok,
         provider_id,
         base_url: redacted_base_url,
         api_format,
         endpoint_path,
         models,
-        last_seen_at: Some(current_timestamp_string()),
+        last_seen_at: ok.then(current_timestamp_string),
         status_code,
-        error_kind: None,
+        error_kind,
     }
 }
 
-pub(crate) fn parse_openai_models_response(body: &str) -> Vec<AiDiscoveredModel> {
-    let Ok(value) = serde_json::from_str::<Value>(body) else {
-        return Vec::new();
-    };
-    let Some(data) = value.get("data").and_then(Value::as_array) else {
-        return Vec::new();
-    };
+pub(crate) fn parse_openai_models_response(body: &str) -> Option<Vec<AiDiscoveredModel>> {
+    let value = serde_json::from_str::<Value>(body).ok()?;
+    let data = value.get("data")?.as_array()?;
     let mut models: Vec<AiDiscoveredModel> = Vec::new();
 
     for item in data {
@@ -256,7 +247,7 @@ pub(crate) fn parse_openai_models_response(body: &str) -> Vec<AiDiscoveredModel>
         });
     }
 
-    models
+    (data.is_empty() || !models.is_empty()).then_some(models)
 }
 
 pub(crate) fn parse_openai_model_supported_parameter(

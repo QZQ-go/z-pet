@@ -8,6 +8,10 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0173](./done/ZP-2026-0173-suite-package-upgrade-and-recovery.md) | 桌宠包整包升级与单版本恢复 | 2026-11-21 |
+| [ZP-2026-0172](./done/ZP-2026-0172-pet-speech-bubble.md) | 快捷回复随角色头部显示对话气泡 | 2026-11-20 |
+| [ZP-2026-0171](./done/ZP-2026-0171-pi-sdk-upgrade-to-1-5-2.md) | Pi SDK 升级至 1.5.2 并刷新桌宠模型目录 | 2026-11-19 |
+| [ZP-2026-0170](./done/ZP-2026-0170-pet-geometry-and-stage-composition.md) | 桌宠可见轮廓、套组预览与聊天舞台推荐位置 | 2026-11-18 |
 | [ZP-2026-0158](./done/ZP-2026-0158-skill-execution-and-pet-authoring.md) | Skill 脚本执行与桌宠自助创作闭环 | 2026-11-10 |
 | [ZP-2026-0130](./done/ZP-2026-0130-companion-memory-markdown-context.md) | 桌宠长期记忆与 Markdown 管理闭环 | 2026-11-08 |
 | [ZP-2026-0167](./done/ZP-2026-0167-free-activity-semantic-decoupling.md) | 自由活动动作组中性化与角色语义解耦 | 2026-11-08 |

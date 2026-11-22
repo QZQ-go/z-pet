@@ -170,6 +170,53 @@
   padding: 12px 14px;
 }
 
+/* 组头右侧：凭据存储说明信息入口 + 管理服务商。 */
+.pet-ai-group__header-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pet-ai-credential-info {
+  position: relative;
+  display: inline-flex;
+}
+
+.pet-ai-credential-info__trigger {
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+}
+
+/* 弹层外壳与共享 .pet-ui-menu 同语言；打开时由 JS 改为 fixed 定位贴住触发器。 */
+.pet-ai-credential-info__popover {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  padding: 10px 12px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 12px;
+  background: var(--pet-ui-overlay-surface);
+  box-shadow: var(--pet-ui-shadow-floating);
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+}
+
+.pet-ai-credential-info__popover[hidden] {
+  display: none;
+}
+
+.pet-ai-credential-info__popover > p {
+  margin: 0;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .pet-ai-service-chip-list {
   display: flex;
   flex-wrap: wrap;
@@ -260,51 +307,6 @@
 
 .pet-ai-draft-notice > span {
   flex: 1 1 auto;
-}
-
-/* 更多设置：与分组标题同构的折叠入口。 */
-.pet-ai-more-settings__summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 2px;
-  border-radius: 6px;
-  color: var(--pet-ui-content-primary);
-  list-style: none;
-  cursor: pointer;
-}
-
-.pet-ai-more-settings__summary::-webkit-details-marker {
-  display: none;
-}
-
-.pet-ai-more-settings__summary::before {
-  content: "";
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-right: 1.5px solid var(--pet-ui-content-secondary);
-  border-bottom: 1.5px solid var(--pet-ui-content-secondary);
-  transform: rotate(-45deg);
-  transition: transform 120ms;
-}
-
-.pet-ai-more-settings[open] > .pet-ai-more-settings__summary::before {
-  transform: rotate(45deg);
-}
-
-.pet-ai-more-settings__summary:focus-visible {
-  outline: var(--pet-ui-focus-outline);
-  outline-offset: 2px;
-}
-
-.pet-ai-more-settings .pet-ai-more-settings__summary h2 {
-  margin: 0;
-  font-family: var(--pet-ui-font-display);
-  font-size: 13px;
-  font-weight: 650;
-  line-height: 1.4;
 }
 
 .pet-ai-services-panel {
@@ -519,8 +521,7 @@
 
 .pet-ai-model-row__source,
 .pet-ai-model-row__id,
-.pet-ai-model-row__status,
-.pet-ai-model-test-risk {
+.pet-ai-model-row__status {
   color: var(--pet-ui-content-secondary);
   font-size: 12px;
   line-height: 1.5;
@@ -584,13 +585,6 @@
   width: 30px;
   height: 30px;
   flex: 0 0 30px;
-}
-
-.pet-ai-model-test-risk {
-  margin: 0;
-  max-width: 760px;
-  padding: 10px 14px;
-  border-top: 1px solid var(--pet-ui-border);
 }
 
 @media (max-width: 940px) {
@@ -1045,6 +1039,15 @@ details.pet-ai-config-form-section > summary::-webkit-details-marker {
 .pet-ai-service-preset-card:hover {
   border-color: var(--pet-ui-border-strong);
   background: var(--pet-ui-surface-strong);
+}
+
+.pet-ai-service-preset-card__recommendation {
+  --pet-ui-tag-bg: var(--pet-ui-action-selected-bg);
+  --pet-ui-tag-color: var(--pet-ui-action-selected-text);
+  --pet-ui-tag-letter-spacing: 0;
+  margin-inline-start: 6px;
+  padding: 1px 5px;
+  vertical-align: middle;
 }
 
 .pet-ai-service-preset-card__arrow {

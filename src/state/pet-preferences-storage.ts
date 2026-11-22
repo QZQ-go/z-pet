@@ -46,7 +46,10 @@ interface StoredPetPreferencesValue {
   performancePowerMode?: unknown;
   rendererPreference?: unknown;
   themePreference?: unknown;
+  replyBubbleDurationSeconds?: unknown;
   suiteLibrary?: unknown;
+  suiteRecoverySlots?: unknown;
+  suiteRecoveryCorruptSuiteIds?: unknown;
   localAppState?: unknown;
 }
 
@@ -84,7 +87,10 @@ export function parseStoredPetPreferencesCandidate(
       performancePowerMode: parsed.performancePowerMode,
       rendererPreference: parsed.rendererPreference,
       themePreference: parsed.themePreference,
+      replyBubbleDurationSeconds: parsed.replyBubbleDurationSeconds,
       suiteLibrary: parsed.suiteLibrary,
+      suiteRecoverySlots: parsed.suiteRecoverySlots,
+      suiteRecoveryCorruptSuiteIds: parsed.suiteRecoveryCorruptSuiteIds,
       localAppState: parsed.localAppState,
       installedAssetRegistry: options.installedAssetRegistry,
     };
@@ -199,6 +205,7 @@ export function createPetPreferencesSaveCandidate(
     performancePowerMode: preferences.performancePowerMode ?? currentPreferences.performancePowerMode,
     rendererPreference: preferences.rendererPreference ?? currentPreferences.rendererPreference,
     themePreference: preferences.themePreference ?? currentPreferences.themePreference,
+    replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds ?? currentPreferences.replyBubbleDurationSeconds,
     ...actionState,
   };
 

@@ -9,7 +9,7 @@ describe("Tauri Pi model catalog runner", () => {
         received = args
         return {
           schemaVersion: 1,
-          sdkVersion: "1.3.0",
+          sdkVersion: "1.5.2",
           catalogRevision: "pi:test",
           profileId: "openai-api",
           upstreamProviderId: "openai",

@@ -1,7 +1,6 @@
 import {
 	isPetQuickTurnSettledPayload,
 	listenToPetQuickTurnSettled,
-	type PetQuickTurnSettledPayload,
 } from "../chat/pet-quick-turn-events";
 import {
 	createPetDesktopReplyBubbleController,
@@ -9,32 +8,41 @@ import {
 	type PetDesktopReplyBubbleController,
 } from "../chat/pet-desktop-reply-bubble";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
+import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
+import { DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS } from "../state/pet-preferences-types";
+import type { PetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
 
 /**
  * ZP-2026-0076 Wave 3: main-window wiring for the desktop reply bubble.
  *
  * The controller owns dedup / expiry / summary rules; this surface only
  * projects the active bubble into a minimal DOM host and routes clicks to the
- * full chat window with a locate target. The visual placement (interactive
- * overlay layout, window bounds) is the follow-up UI pass.
+ * full chat window with a locate target. Window layout is notified after the
+ * content is mounted so it can position the measured bubble beside the pet.
  */
 export interface AttachDesktopReplyBubbleSurfaceOptions {
+	preferencesService: Pick<PetPreferencesRepositoryService, "getSnapshot" | "subscribe">;
 	openChat?: (target: { sessionId: string; messageId: string | undefined }) => void;
+	onBubbleVisibilityChange?: (host: HTMLElement | null) => void;
 	onInteractiveOverlayChange?: (element: HTMLElement | null) => void;
 	listen?: (handler: (payload: unknown) => void) => Promise<() => void>;
 	createController?: () => PetDesktopReplyBubbleController;
+	quickReplyExpressionLifecycle?: PetQuickReplyExpressionLifecycle;
 	ownerDocument?: Document;
 }
 
 const BUBBLE_HOST_CLASS = "pet-reply-bubble-host";
 
 export function attachDesktopReplyBubbleSurface({
+	preferencesService,
 	openChat,
+	onBubbleVisibilityChange,
 	onInteractiveOverlayChange,
 	listen = (handler) => listenToPetQuickTurnSettled((payload) => handler(payload)),
 	createController,
+	quickReplyExpressionLifecycle,
 	ownerDocument = document,
-}: AttachDesktopReplyBubbleSurfaceOptions = {}): () => void {
+}: AttachDesktopReplyBubbleSurfaceOptions): () => void {
 	let detached = false;
 	let unlisten: (() => void) | undefined;
 
@@ -45,14 +53,44 @@ export function attachDesktopReplyBubbleSurface({
 	host.setAttribute("aria-live", "polite");
 	host.hidden = true;
 
+	function show(bubble: PetDesktopReplyBubble): void {
+		renderBubble(host, bubble);
+		quickReplyExpressionLifecycle?.onBubbleShown(bubble);
+		onBubbleVisibilityChange?.(host);
+	}
+
 	const controller = createController
 		? createController()
 		: createPetDesktopReplyBubbleController({
-				onBubbleShown: (bubble) => renderBubble(host, bubble),
-				onBubbleReplaced: (bubble) => renderBubble(host, bubble),
-				onBubbleDismissed: () => renderBubble(host, undefined),
+				getTtlMs: () =>
+					(preferencesService.getSnapshot()?.replyBubbleDurationSeconds ?? DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS) * 1_000,
+				onBubbleShown: show,
+				onBubbleReplaced: show,
+				onBubbleDismissed: (_bubble, reason) => {
+					quickReplyExpressionLifecycle?.onBubbleDismissed(_bubble);
+					if (reason === "superseded") return;
+					renderBubble(host, undefined);
+					onBubbleVisibilityChange?.(null);
+				},
 				onOpenChat: (target) => openChat?.(target),
 			});
+	const unbindBubbleDismiss = quickReplyExpressionLifecycle?.bindBubbleDismiss(() => controller.dismiss());
+
+	let activeSuiteId = preferencesService.getSnapshot()?.suiteLibrary.activeSuiteId;
+	const unsubscribePreferences = preferencesService.subscribe(({ suiteLibrary }) => {
+		if (suiteLibrary.activeSuiteId === activeSuiteId) return;
+		activeSuiteId = suiteLibrary.activeSuiteId;
+		controller.dismiss();
+		quickReplyExpressionLifecycle?.onSuiteChanged(activeSuiteId);
+	});
+
+	host.addEventListener("keydown", (event) => {
+		if (event.key === "Escape") {
+			event.preventDefault();
+			event.stopPropagation();
+			controller.dismiss();
+		}
+	});
 
 	host.addEventListener("click", (event) => {
 		const bubble = controller.getActive();
@@ -67,10 +105,11 @@ export function attachDesktopReplyBubbleSurface({
 	});
 
 	function handleSettled(payload: unknown): void {
-		if (detached || !isPetQuickTurnSettledPayload(payload)) {
+		if (detached || !activeSuiteId || !isPetQuickTurnSettledPayload(payload) || payload.suiteId !== activeSuiteId) {
 			return;
 		}
-		controller.offer(payload as PetQuickTurnSettledPayload);
+		if (quickReplyExpressionLifecycle && !quickReplyExpressionLifecycle.canOfferBubble(payload)) return;
+		controller.offer(payload);
 	}
 
 	void listen(handleSettled).then((stop) => {
@@ -94,8 +133,11 @@ export function attachDesktopReplyBubbleSurface({
 
 	return () => {
 		detached = true;
+		unsubscribePreferences();
 		unlisten?.();
 		controller.dispose();
+		unbindBubbleDismiss?.();
+		quickReplyExpressionLifecycle?.dispose();
 		onInteractiveOverlayChange?.(null);
 		host.remove();
 	};
@@ -111,9 +153,6 @@ function renderBubble(host: HTMLElement, bubble: PetDesktopReplyBubble | undefin
 
 	host.hidden = false;
 	host.dataset.petReplyBubbleOutcome = bubble.outcome;
-	const status = host.ownerDocument.createElement("span");
-	status.className = "pet-reply-bubble__status";
-	status.textContent = bubble.statusLabel;
 	const text = host.ownerDocument.createElement("span");
 	text.className = "pet-reply-bubble__text";
 	text.textContent = bubble.summary || "打开聊天查看完整内容。";
@@ -121,8 +160,14 @@ function renderBubble(host: HTMLElement, bubble: PetDesktopReplyBubble | undefin
 	open.type = "button";
 	open.className = "pet-reply-bubble__open";
 	open.dataset.petReplyBubbleOpen = "true";
-	open.setAttribute("aria-label", "打开聊天查看这条回复");
-	open.append(status, text);
+	open.setAttribute("aria-description", "打开聊天查看这条回复");
+	if (bubble.outcome !== "completed") {
+		const status = host.ownerDocument.createElement("span");
+		status.className = "pet-reply-bubble__status";
+		status.textContent = bubble.statusLabel;
+		open.append(status);
+	}
+	open.append(text);
 	const close = host.ownerDocument.createElement("button");
 	close.type = "button";
 	close.className = "pet-reply-bubble__close";

@@ -53,8 +53,10 @@ export type AiConnectionTestRiskDisclosure = {
 }
 
 /**
- * 触发前可见的费用 / 限流 / 真实请求风险披露。
- * 设置表面必须在发起连接测试前展示 summary。
+ * 费用 / 限流 / 真实请求风险披露（ZP-2026-0089）。
+ * summary 在连接表单页脚常驻展示，并作为服务商卡片测试按钮 tooltip 与
+ * 触发时 toast 文案重复出现；模型池底部曾有的常驻脚注已于 2026-11-21
+ * 由维护者决定移除，测试语义不再占用页面。
  */
 export function describeAiConnectionTestRisk(): AiConnectionTestRiskDisclosure {
   return {

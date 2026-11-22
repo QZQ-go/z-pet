@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-17
+> 最后更新：2026-11-14
 > 更新触发：`src/runtime/pet-motion-contract.ts` 中的 motion contract 变化、`src/runtime/pet-action-template-builtin.ts` / `src/runtime/pet-action-template-registry.ts` 中的 V1 动作模板变化、`src/runtime/pet-applied-actions.ts` 的 runtime label 投影变化、`src/suite/pet-action-editor-model.ts` / `src/console/app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化；内置模板收敛、默认候选或退休 ID 失效边界变化
 
 ## 职责
@@ -236,7 +236,7 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 | Technical action ID | Chinese label | Human-readable English name | Motion preset tokens | Motion Chinese labels | Meaning note |
 | --- | --- | --- | --- | --- | --- |
 | `soft-breath` | 轻呼吸 | soft breath | `translate-y-bob`, `micro-tilt` | 上下轻晃，细小歪头 | 低存在感呼吸感，当前绑定 `idle`，运行时别名是 `静息` |
-| `slow-blink` | 慢眨眼 | slow blink | `soft-opacity-breath`, `freeze-then-release` | 呼吸明暗，停顿后释放 | 安静放松的 authoring 候选，当前未注册到 runtime 模板库，也没有动作组默认绑定 |
+| `slow-blink` | 慢眨眼 | slow blink | `soft-opacity-breath`, `freeze-then-release` | 呼吸明暗，停顿后释放 | 安静放松的柔和姿态，基础姿态是 `feedback-shy`，可作为害羞类动作组的循环候选 |
 | `sleepy-float` | 昏昏漂浮 | sleepy float | `translate-y-bob`, `soft-opacity-breath` | 上下轻晃，呼吸明暗 | 半睡半醒的漂浮感，当前绑定 `rest-popsicle` |
 | `happy-sway` | 快乐摇摆 | happy sway | `peek-hide-reveal`, `micro-tilt` | 探头显隐，细小歪头 | 明确 loop，左右往返摇摆；`feedback-head-pat` 的默认模板 |
 | `expression-pop` | 弹起回落 | pop and settle | `alert-pop`, `scale-pulse` | 警觉弹起，轻微缩放 | 通用单次弹起回落，当前绑定 `expression`、`expression-happy`、`rest-tiptoe`、`feedback-phone-call`，并作为 `feedback-head-pat` 的共享单次候选 |
@@ -247,7 +247,7 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 | `shy-hide` | 害羞躲闪 | shy hide | `peek-hide-reveal`, `soft-opacity-breath` | 探头显隐，呼吸明暗 | 被看见后轻轻缩回去，当前绑定 `feedback-shy` |
 | `tiny-wave` | 小小挥手 | tiny wave | `scale-pulse`, `micro-tilt` | 轻微缩放，细小歪头 | 小幅友好挥手，当前绑定 `feedback-phone-call` |
 | `thinking-tilt` | 思考歪头 | thinking tilt | `micro-tilt`, `soft-opacity-breath` | 细小歪头，呼吸明暗 | 工作边上的轻微思考感，当前绑定 `feedback-thinking` |
-| `loading-sway` | 加载摇摆 | loading sway | `translate-y-bob`, `soft-opacity-breath` | 上下轻晃，呼吸明暗 | 低优先级等待中的小动作，当前绑定 `idle` |
+| `loading-sway` | 加载摇摆 | loading sway | `translate-y-bob`, `soft-opacity-breath` | 上下轻晃，呼吸明暗 | 低优先级等待中的小动作，基础姿态是 `working`；`idle` 槽位仍只保留单一静息模板 |
 
 当前表情默认模板为：`expression-crying → smug-tilt`（大哭使用轻轻歪头）、`expression-sleepy → sleepy-float`（困倦使用昏昏漂浮）、`expression-confused → smug-tilt`（疑惑使用轻轻歪头）。已退役的 `expression-crying-pop` 只作为旧配置中的不可用显式引用保留，不建立 alias、自动替换或兼容副本。
 
@@ -307,6 +307,15 @@ ID 在套组内唯一，内置 ID 保留。作者入口建议使用 `user/` 前�
 深拷贝定义，切换套组同时替换模板投影。包导入在写入素材前拒绝重复 ID、
 内置 ID 冲突、未知版本和非法 motion 定义，本地损坏数据恢复可以过滤非法
 定义，但保留动作组的显式引用用于诊断。
+
+内置模板的 definition 目录就是可播放目录：除系统基线 `idle-baseline` 外，
+`src/runtime/pet-action-template-metadata.ts` 的注册集合覆盖全部内置定义。
+2026-11-14 之前 `slow-blink` / `shy-hide` / `tiny-wave` / `loading-sway`
+只存在于 definition 目录而未注册，动作计划按 definition 选到它们之后，
+套组里保存的有效选择会在 runtime 被静默回退，蓝图只能报「未注册到 runtime
+播放」。现在“能定义却不可播放”的内置模板不再允许存在；不再需要的模板应像
+`double-take` / `notice-pop` 一样从 definition 目录退休，而不是留在目录里
+不可执行。
 
 `baseSlot` 记录创作的基础姿态，不限制在其他有效视觉槽位使用该模板。用户
 模板的周期是 500–60000ms 的整数，并需满足各 preset 的最短运动时长；同一

@@ -1,4 +1,5 @@
 import { petPlaygroundActionOrchestrationWorkflowDemo } from './pet-playground-action-orchestration-workflow-demo';
+import { petPlaygroundMotionReelDemo } from './pet-playground-motion-reel-demo';
 import { petPlaygroundUiGovernanceDemo } from './pet-playground-ui-governance-demo';
 
 export interface PetPlaygroundDemoDefinition {
@@ -14,6 +15,7 @@ export const PET_PLAYGROUND_DEFAULT_DEMO_ID = 'action-orchestration-workflow';
 export const PET_PLAYGROUND_DEMOS: PetPlaygroundDemoDefinition[] = [
 	petPlaygroundUiGovernanceDemo,
 	petPlaygroundActionOrchestrationWorkflowDemo,
+	petPlaygroundMotionReelDemo,
 ];
 
 export function getPetPlaygroundDemoById(id: string | null): PetPlaygroundDemoDefinition | undefined {

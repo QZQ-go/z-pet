@@ -22,7 +22,7 @@
 
 Hatch 不接受研究 sidecar、persona 或 lore 正文，当前 typed app tools 也没有编辑已安装桌宠的图片、行为或角色上下文的入口。persona 可由用户在控制台的角色编辑面板保存；随包分享的 persona/lore 则通过授权作者路径写入现有 v3 包字段，再走正常导入。只有对话产物时交付待保存的设定及字段映射，不声称已更新当前桌宠。
 
-只在需要时使用辅助入口：`suite_list` 核对已安装套组；`ai_connection_list` 查看连接配置摘要，但 `credentialPresent`/`available` 不证明凭据有效或生图 provider 已就绪；`suite_package_status` 按 `operationId` 查询安装 job 终态；`app_explain_workflow` 当前只支持 `import-pet-package` 与 `activate-suite`，不提供完整制作计划或工程工具。
+只在需要时使用辅助入口：`suite_list` 核对已安装套组；`ai_connection_list` 查看连接配置摘要，但 `credentialPresent`/`available` 不证明凭据有效或生图 provider 已就绪；`suite_package_status` 按 `operationId` 查询新增、升级或恢复 job 终态；`app_explain_workflow` 支持 `import-pet-package`、`upgrade-pet-package` 与 `activate-suite`，不提供完整制作计划或工程工具。
 
 ## 生成与查看结果
 
@@ -35,8 +35,10 @@ Hatch 不接受研究 sidecar、persona 或 lore 正文，当前 typed app tools
 ## 投递、安装与激活
 
 - Hatch 成品通过 `pet_hatch_prepare_install(taskId)` 投递到 inbox，得到 `requestId` 与 SHA-256。已有成品可用 `suite_package_select` 按宿主文件选择或路径投递流程进入 inbox。
-- 用户请求安装时，对该 `requestId` 调用 `suite_package_install`。它提交 app-owned 在线安装 job，校验后创建新套组，**没有最终安装确认卡**，不切换 active pet。
-- 只有返回 `status: committed` 才报告安装完成。`pending` 表示已接受，保留同一 `operationId`，用 `suite_package_status(operationId)` 查询终态（`received`/`validating`/`queued`/`installing` 为非终态，`committed`/`failed` 为终态）；查询之间保持间隔，不要把查询当作空转轮询，也不要改 payload 重复提交。聊天结束或重启后仍可按 `operationId` 查询；`failed` 按返回的 `errorCode` 处理。工具不可用时如实报告“已提交，尚未确认完成”。
+- 普通导入始终调用 `suite_package_install({requestId})`：它提交 app-owned 在线 job，校验后**创建新套组**，不按名称或 `metadata.id` 覆盖现有套组；没有最终安装确认卡，也不切换 active pet。
+- 用户明确要求替换某只已安装桌宠时，先用 `suite_list` 取得目标 `suiteId`，再用 `suite_package_inspect({requestId})` 向用户核对包名称、作者、版本和摘要；随后调用 `suite_package_upgrade({requestId, suiteId})`。升级目标必须是明确的本机 `suiteId`，不得从包 ID、名称或版本推断。升级会整体替换该套组的包管理内容（包括外观、动作、图库成员、头像和随包角色数据），本机对此类字段所做的编辑也会被替换；保留本机 `suiteId` 和当前 active 状态。聊天历史、助理空间、凭据及应用设置不属于包内容。
+- 用户明确请求回到最近版本时，对同一个 `suiteId` 调用 `suite_package_restore({suiteId})`。恢复使用该套组唯一的持久恢复槽并与当前包整包交换；成功后当前版本进入同一恢复槽，因此两个版本可互换，不形成历史列表。没有可用恢复槽或操作失败时按返回错误报告，不声称恢复成功。
+- `suite_package_install`、`suite_package_upgrade` 与 `suite_package_restore` 都由 app-owned 在线 job 执行。只有返回 `status: committed` 才报告完成；`pending` 表示已接受，保留同一 `operationId`，用 `suite_package_status({operationId})` 查询终态。`received`/`validating`/`queued`/`installing` 为非终态，`committed`/`failed` 为终态；查询之间保持间隔，不重复提交或改变 payload。聊天结束或重启后仍可按 `operationId` 查询；`failed` 按返回的 `errorCode` 处理。工具不可用时如实报告“已提交，尚未确认完成”。
 - `suite_package_inspect` 和 `suite_package_preview_install` 是可选只读摘要，不是安装审批门禁。统一在线内容策略导入经过清洗的 persona/lore；不要重新发明逐字段信任卡。
 - 切换当前桌宠是独立动作：只有用户请求时调用 `suite_activate`，它仍要求宿主确认。
 

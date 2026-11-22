@@ -58,3 +58,7 @@ Related: docs/material/reports/action-template-runtime-consistency-investigation
 - `npm run build`：`tsc` 与 Vite 生产构建通过。
 - `npm run docs:index` 后 `npm run docs:check`：文档索引生成，健康检查通过；`git diff --check` 通过。
 - ego-browser TaskSpace 16 的动作模板页在 1100×760、820×620、560×420 均无横向溢出（`scrollWidth === clientWidth`）；1100×760 可打开“警觉歪头弹出”详情并看到单次播放、预置节奏和动作组上下文。
+
+## 追注
+
+- 2026-11-14：上文「未注册的 `loading-sway`、`slow-blink`、`shy-hide`、`tiny-wave` 不属于当前展览页可执行模板」已不是现状。这四个模板现已全部注册为可播放模板，`loading-sway` 的基础姿态同时由 `idle` 改为 `working`，内置模板目录改为“除系统基线 `idle-baseline` 外，能定义就能播放”。这条状态变化不推翻上面 2026-10-04 的范围决定，模板库是否冗余仍按本文口径另行评估；事实见 [2026-11-14 记录](../../records/2026/2026-11/2026-11-14.md)。

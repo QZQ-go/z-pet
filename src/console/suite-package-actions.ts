@@ -20,6 +20,7 @@ import { savePetSuitePackageArchive } from "../suite/pet-suite-package-save";
 import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
 import {
 	createPackageInstallService,
+	type PackageInstallOutcome,
 	type PackageInstallService,
 } from "../suite/pet-suite-package-install-service";
 import {
@@ -29,6 +30,7 @@ import {
 	type InstallJobSummary,
 } from "../suite/pet-install-job-client";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
+import { sha256Hex } from "../asset-store/pet-sha256";
 
 export type PetSuitePackageExportResult =
 	| { status: "saved"; path: string }
@@ -49,7 +51,11 @@ export type PetSuitePackageImportFailureReason =
 	| "install-failed"
 	| "invalid-extension"
 	| "unsupported-file-type"
-	| "payload-too-large";
+	| "payload-too-large"
+	| "revision-conflict"
+	| "suite-not-found"
+	| "recovery-slot-unavailable"
+	| "operation-identity-mismatch";
 
 export interface PetSuitePackageExporter {
 	exportSuite(
@@ -112,6 +118,7 @@ export type PetSuitePackageOpenForReviewResult =
 export interface OpenedPetSuitePackageArchive {
 	packageId: string;
 	bytes: Uint8Array;
+	path?: string;
 	sourceKind?: "zpet" | "zip";
 }
 
@@ -124,6 +131,25 @@ export interface PetSuitePackageImporter {
 	importSuitePackage(
 		preferences: PetPreferences,
 		context?: PetSuitePackageImportContext,
+	): Promise<PetSuitePackageImportResult>;
+	prepareSuitePackageUpgrade?(
+		preferences: PetPreferences,
+		suiteId: string,
+		context?: PetSuitePackageImportContext,
+		): Promise<{ status: "prepared"; token: string; payloadSha256: string; summary: OpenedPetSuitePackageReview["summary"] } | { status: "cancelled" } | { status: "failed"; reason?: PetSuitePackageImportFailureReason }>;
+	confirmSuitePackageUpgrade?(
+		preferences: PetPreferences,
+		suiteId: string,
+		token: string,
+		expectedRevision: number,
+		expectedPayloadSha256: string,
+		context?: PetSuitePackageImportContext,
+	): Promise<PetSuitePackageImportResult>;
+	discardPreparedSuitePackageUpgrade?(token: string): void;
+	restorePreviousSuitePackage?(
+		preferences: PetPreferences,
+		suiteId: string,
+		expectedRevision: number,
 	): Promise<PetSuitePackageImportResult>;
 	/** Hatch lab: install a finished hatch task through the same app-owned job. */
 	installHatchTask?(
@@ -218,6 +244,7 @@ export function createDefaultSuitePackageImporter(
 ): PetSuitePackageImporter {
 	const client = options.client ?? createTauriInstallJobClient();
 	let currentPreferences: PetPreferences | null = null;
+	const preparedUpgrades = new Map<string, { path: string; payloadSha256: string }>();
 	const installService = options.installService ?? createPackageInstallService({
 		client,
 		preferences: {
@@ -287,7 +314,7 @@ export function createDefaultSuitePackageImporter(
 				suiteName: outcome.suiteName,
 				assetCount: outcome.assetCount,
 				galleryItemCount: outcome.assetCount,
-				sourceKind: outcome.job.sourceKind,
+				...(outcome.job.sourceKind !== "recovery" ? { sourceKind: outcome.job.sourceKind } : {}),
 				hasPreview: false,
 			},
 		};
@@ -305,6 +332,51 @@ export function createDefaultSuitePackageImporter(
 		},
 		async listenForInstallJobChanges(listener) {
 			return client.onChanged(listener);
+		},
+		async prepareSuitePackageUpgrade(preferences, suiteId, context) {
+			currentPreferences = preferences;
+			if (!preferences.suiteLibrary.suites.some((suite) => suite.id === suiteId)) {
+				return { status: "failed", reason: "suite-not-found" };
+			}
+			const opened = await openPetSuitePackageArchiveForImport();
+			if (opened.status !== "opened") return opened;
+			const review = await createOpenedPetSuitePackageReviewFromArchive(opened, context);
+			if (review.status !== "opened") return review;
+			if (!opened.path) return { status: "failed", reason: "open-failed" };
+			const payloadSha256 = await sha256Hex(opened.bytes);
+			if (!payloadSha256) return { status: "failed", reason: "open-failed" };
+			preparedUpgrades.set(review.package.packageId, { path: opened.path, payloadSha256 });
+			return { status: "prepared", token: review.package.packageId, payloadSha256, summary: review.package.summary };
+		},
+		async confirmSuitePackageUpgrade(preferences, suiteId, token, expectedRevision, expectedPayloadSha256, context) {
+			currentPreferences = preferences;
+			const prepared = preparedUpgrades.get(token);
+			preparedUpgrades.delete(token);
+			if (!prepared || prepared.payloadSha256 !== expectedPayloadSha256) return { status: "failed", reason: "operation-identity-mismatch" };
+			const outcome = await installService.submit({ path: prepared.path }, {
+				origin: "console",
+				operationKind: "upgrade",
+				suiteId,
+				expectedRevision,
+				expectedPayloadSha256,
+				waitMs: 0,
+				requiredAppearanceSlots: context?.requiredAppearanceSlots,
+			});
+			return packageInstallOutcomeToImportResult(outcome, preferences, context);
+		},
+		discardPreparedSuitePackageUpgrade(token) {
+			preparedUpgrades.delete(token);
+		},
+		async restorePreviousSuitePackage(preferences, suiteId, expectedRevision) {
+			currentPreferences = preferences;
+			const outcome = await installService.submit({}, {
+				origin: "console",
+				operationKind: "restore",
+				suiteId,
+				expectedRevision,
+				waitMs: 0,
+			});
+			return packageInstallOutcomeToImportResult(outcome, preferences);
 		},
 		async importSuitePackage(preferences, context) {
 			const openedPackage = await openPetSuitePackageArchiveForImport();
@@ -368,6 +440,30 @@ export function createDefaultSuitePackageImporter(
 		};
 	}
 
+}
+
+async function packageInstallOutcomeToImportResult(
+	outcome: PackageInstallOutcome,
+	preferences: PetPreferences,
+	context?: PetSuitePackageImportContext,
+): Promise<PetSuitePackageImportResult> {
+	if (outcome.status === "failed") {
+		return { status: "failed", reason: resolvePackageImportFailureReason(outcome.reason) };
+	}
+	if (outcome.status === "pending") return { status: "pending", job: outcome.job };
+	const refreshed = (await context?.refreshPreferences?.()) ?? preferences;
+	return {
+		status: "imported",
+		importedSuiteId: outcome.suiteId,
+		preferences: refreshed,
+		summary: {
+			suiteName: outcome.suiteName,
+			assetCount: outcome.assetCount,
+			galleryItemCount: outcome.assetCount,
+			...(outcome.job.sourceKind !== "recovery" ? { sourceKind: outcome.job.sourceKind } : {}),
+			hasPreview: false,
+		},
+	};
 }
 
 export async function createOpenedPetSuitePackageReviewFromArchive(

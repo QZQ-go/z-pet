@@ -243,7 +243,7 @@ describe("action-templates-page", () => {
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		const originalStage = stage(host);
 		expectStageMaterial(host, "/first-phone.webp");
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("6s");
+		expect(host.querySelector("[data-action-templates-usage-menu] [data-select-menu-trigger]")?.textContent).toContain("第一手机组");
 
 		const usage = selectUsage(host, "feedback");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
@@ -256,7 +256,6 @@ describe("action-templates-page", () => {
 		expectStageMaterial(host, "/feedback.webp");
 		const usageTrigger = host.querySelector("[data-action-templates-usage-menu] [data-select-menu-trigger]");
 		expect(usageTrigger?.textContent).toContain("摸头回应");
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("3.5s");
 		expect(usageTrigger?.textContent).not.toContain("第一手机组");
 
 		selectUsage(host, "phone-second");
@@ -264,7 +263,6 @@ describe("action-templates-page", () => {
 		expect(stage(host).classList.contains("pet--free-activity")).toBe(true);
 		expectStageMaterial(host, "/second-phone.webp");
 		expect(host.querySelector("[data-action-templates-usage-menu] [data-select-menu-trigger]")?.textContent).toContain("第二手机组");
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("9s");
 		clickReplay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
 		expectStageMaterial(host, "/second-phone.webp");
@@ -309,7 +307,8 @@ describe("action-templates-page", () => {
 		expect(host.querySelectorAll("[data-action-templates-current-template]")).toHaveLength(1);
 		expect(host.querySelector("[data-action-templates-usage]")).toBeNull();
 		expect(host.querySelector("[data-action-templates-current-material]")).toBeNull();
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("仅预览");
+		// 停用素材的「仅预览」注脚不再常驻注解区，常规态无元信息行。
+		expect(host.querySelector("[data-action-templates-detail] .console-action-templates__note-meta")).toBeNull();
 		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(phase(host)).toBe("action");
@@ -471,7 +470,7 @@ describe("action-templates-page", () => {
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
 		const defaultSrc = viewModel.templateLibraryItems.find((entry) => entry.id === "expression-angry-pop")!.templateLibraryPreviewAsset.src;
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === defaultSrc)).toBe(true);
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("默认桌宠素材");
+		expect(host.querySelector("[data-action-templates-detail]")?.textContent).not.toContain("临时素材");
 		expect(previewData).toEqual(hostSnapshot);
 		expect(catalog).toEqual(catalogSnapshot);
 	});
@@ -626,7 +625,7 @@ describe("action-templates-page", () => {
 		expect(host.querySelector(".pet-stage")).toBeNull();
 		host.remove();
 		const remounted = mountPage({ initialTemplateId: "expression-angry-pop", initialViewMode: "all" });
-		expect(remounted.host.querySelector("[data-action-templates-detail]")?.textContent).toContain("默认桌宠素材");
+		expect(remounted.host.querySelector("[data-action-templates-detail]")?.textContent).not.toContain("临时素材");
 		expect(remounted.host.querySelector<HTMLButtonElement>("[data-action-templates-material-reset]")?.disabled).toBe(true);
 		clickPlay(remounted.host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
@@ -652,7 +651,7 @@ describe("action-templates-page", () => {
 	});
 
 	it("disables unavailable initial templates without blocking later available selections", () => {
-		const { host } = mountPage({ initialTemplateId: "slow-blink", initialViewMode: "all" });
+		const { host } = mountPage({ initialTemplateId: "idle-baseline", initialViewMode: "all" });
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(true);
 		expect(host.querySelector<HTMLElement>("[data-action-templates-detail]")?.textContent).toContain("改选已注册模板");
 		clickTemplateCard(host, "expression-angry-pop");
@@ -676,7 +675,9 @@ describe("action-templates-page", () => {
 			initialViewMode: "all",
 		});
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(false);
-		expect(host.querySelector("[data-action-templates-hud-detail]")?.textContent).toBe("选择模板后自动播放");
+		// 常规待命 HUD 留白，不再呈现教学性文案。
+		expect(host.querySelector("[data-action-templates-hud-detail]")?.textContent).toBe("");
+		expect(host.querySelector("[data-action-templates-preview-hud]")?.classList.contains("is-empty")).toBe(true);
 		expect(host.querySelector("[data-action-templates-viewer-tags]")?.textContent).toContain("循环播放");
 		clickPlay(host);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
@@ -797,9 +798,7 @@ describe("action-templates-page", () => {
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === material.src)).toBe(true);
 		const detail = host.querySelector("[data-action-templates-detail]")!;
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("8s");
 		expect(detail.textContent).not.toContain("当前动作组");
-		expect(detail.textContent).toContain("8s");
 		expect(detail.querySelector("[data-action-templates-playback-difference]")).toBeNull();
 		vi.advanceTimersByTime(5000);
 		expect(phase(host)).toBe("hold");
@@ -812,7 +811,8 @@ describe("action-templates-page", () => {
 		expect(stage(host).getAttribute("data-pet-applied-action-id")).toBe("expression-singing-pop");
 		expect(stage(host).getAttribute("data-pet-playback-mode")).toBe("once");
 		expect(host.querySelector<HTMLButtonElement>("[data-action-templates-play]")?.disabled).toBe(false);
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("默认桌宠素材");
+		// 默认素材的模板库常规态不再产出元信息行。
+		expect(host.querySelector("[data-action-templates-detail] .console-action-templates__note-meta")).toBeNull();
 		expect(host.querySelector("[data-action-templates-detail]")?.textContent).not.toContain("当前动作组 · 玩手机");
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === viewModel.templateLibraryItems.find((template) => template.id === "expression-singing-pop")?.templateLibraryPreviewAsset.src)).toBe(true);
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === "/target-phone.webp")).toBe(false);
@@ -939,29 +939,8 @@ describe("action-templates-page", () => {
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(Array.from(stage(host).querySelectorAll("img")).some((image) => image.getAttribute("src") === "/first-phone.webp")).toBe(true);
 		expect(host.querySelector("[data-action-templates-usage-browser]")?.textContent).toContain("第一手机组");
-		expect(host.querySelector("[data-action-templates-detail]")?.textContent).toContain("6s");
-	});
-
-	it("displays actual preset cadence without presenting the legacy budget as a shared cycle", () => {
-		const { host } = mountPage({ initialTemplateId: "happy-sway", initialViewMode: "all" });
-		const detail = host.querySelector("[data-action-templates-detail]")!;
-		expect(detail.textContent).toContain("预置节奏");
-		expect(detail.textContent).not.toContain("1.8s");
-		expect(detail.querySelector("[data-action-templates-preset-timing]")).toBeNull();
-	});
-
-	it("shows the once completion budget separately from preset timing", () => {
-		const { host } = mountPage({ initialTemplateId: "expression-singing-pop", initialViewMode: "all" });
-		const detail = host.querySelector("[data-action-templates-detail]")!;
-		expect(detail.textContent).toContain("预置节奏");
-		expect(detail.querySelector("[data-action-templates-motion-duration]")?.textContent).toContain("动作完成约 1.2s");
-		expect(detail.querySelector("[data-action-templates-preset-timing]")).toBeNull();
-	});
-
-	it("displays working completion from runtime layer duration instead of the nominal budget", () => {
-		const { host } = mountPage({ initialTemplateId: "expression-angry-pop", initialViewMode: "all" });
-		expect(host.querySelector("[data-action-templates-motion-duration]")?.textContent).toContain("1.2s");
-		expect(host.querySelector("[data-action-templates-motion-duration]")?.textContent).not.toContain("1.7s");
+		// 停留 / 回落等行为注脚不再常驻注解区。
+		expect(host.querySelector("[data-action-templates-detail]")?.textContent).not.toContain("停留");
 	});
 
 	it("previews through sample assets when the slot has no suite group", () => {
@@ -1028,7 +1007,7 @@ describe("action-templates-page", () => {
 		});
 		clickTemplateCard(host, SUITE_LESS_TEMPLATE_ID);
 		const detail = host.querySelector<HTMLElement>("[data-action-templates-detail]")!;
-		expect(detail.textContent).toContain("默认桌宠素材");
+		expect(detail.querySelector(".console-action-templates__note-meta")).toBeNull();
 		expect(detail.textContent).not.toContain("当前动作组");
 	});
 

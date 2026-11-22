@@ -54,7 +54,7 @@ interface PetSchedulerConfig {
 }
 ```
 
-它可以属于当前 active suite，因为不同桌宠可以有不同活跃程度。但它不是动作编辑里当前稳定开放的动作组表现字段，也不应该重新变成控制台的一等 authoring section。
+它属于当前 active suite，因为不同桌宠可以有不同活跃程度。控制台蓝图在“自由活动”状态组显示单一频率滑块，映射到 `freeActivityDelayMs`；延迟范围沿用 5–60 秒，`freeActivityDelayJitterMs` 保持内部随机浮动。界面设置的是调度倾向，不是动作组表现字段，也不修改动作组停留时长。
 
 ### Action Group Duration
 
@@ -91,9 +91,7 @@ interface PetActionEditorSuiteActionGroupInput {
 
 ## 非目标
 
-这份已落地的边界不要求重新开放“节奏控制” UI。
-
-如果未来需要让用户调整桌宠活跃程度，应优先设计成更高层、更低复杂度的产品能力，例如“安静 / 均衡 / 活跃”这类 suite-scoped 行为倾向，再投影成 scheduler config。不要直接把 delay、duration、jitter 三个底层字段重新暴露给用户。
+控制台只提供一个易理解的自由活动频率滑块。它调节套组级自由活动等待间隔，不将 delay、duration、jitter 拆成多个底层字段暴露给用户。
 
 ## 维护检查点
 

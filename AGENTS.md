@@ -1,14 +1,23 @@
 # 仓库指南
 
+## 开发环境
+- Node.js 22.19+（22.x）或 24.x、Rust 工具链、当前平台所需的 Tauri 依赖。以上只用于从源码开发与构建；普通用户安装发行包不需要 Node、npm 或 Homebrew。
+- macOS 仅支持 Apple Silicon（M 系列），要求 macOS 13.5 及以上，不支持 Intel Mac（[ADR 0005](docs/KB/decisions/0005-macos-apple-silicon-only.md)）；Windows 为 x64。
+- 安装包自带文件助理所需的私有 Node 24，可用 `--check-pi-runtime` 自检。首次 macOS 构建从 Node 官方站下载锁定版本 arm64 归档，校验后缓存到被忽略的 `local/cache/node-runtime/`，后续构建复用。
+
 ## 常用命令
 - 安装依赖：`npm install`
 - 仅在浏览器中启动前端开发：`npm run dev`
 - 启动完整桌面应用开发环境：`npm run tauri dev`（普通手工开发；Agent 与日常版并行时使用下面的隔离入口）
-- 按桌宠渲染模式启动开发实例：`npm run dev:pet`（WebView 默认）、`npm run dev:pet:dcomp`（DComp 渲染，宿主窗口保留承载菜单与运行时）；另有 `dev:pet:dcomp:solid` / `dev:pet:dcomp:flip` 两个 DComp 子模式。需要与用户日常安装版并行时，Agent 使用对应的 `dev:pet:agent*` 隔离入口（包括 `agent`、`agent:pi`、`agent:dcomp`、`agent:dcomp:solid`、`agent:dcomp:flip`）；它使用独立 identifier / AppLocalData 和 `1421+` 空闲端口。
+- 按桌宠渲染模式启动开发实例：`npm run dev:pet`（WebView 默认）、`npm run dev:pet:dcomp`（DComp 渲染，宿主窗口保留承载菜单与运行时）；另有 `dev:pet:dcomp:solid` / `dev:pet:dcomp:flip` 两个 DComp 子模式。需要与用户日常安装版并行时，Agent 使用对应的 `dev:pet:agent*` 隔离入口（包括 `agent`、`agent:pi`、`agent:dcomp`、`agent:dcomp:solid`、`agent:dcomp:flip`）；它使用独立 identifier / AppLocalData 和 `1421+` 空闲端口。同一工作区需要多个隔离 profile 时可设置 `ZPET_DEV_PROFILE=agent-2`；AI 凭据仍默认读取当前用户的 `~/.zpet/credentials.json`，需要完全隔离凭据时再额外提供隔离 `HOME`。
 - 运行完整测试：`npm test`
 - 运行单个测试文件：`npx vitest run src/tauri-config.test.ts`
 - 测试并发：`vitest.config.ts` 将本地 `npm test` 的 worker 上限设为 10（低核宿主随可用并行能力收敛，CI 保持 runner 感知默认），`npm test -- --maxWorkers=N` 可临时覆盖。多个 Agent 同机工作时协调串行跑全量门禁，避免互相争用 CPU 使测量与超时失真。
 - 生产构建前端：`npm run build`
+- 本地打包：只能在对应主机执行。`npm run tauri:build:macos` 生成 `.app` / `.dmg`，唯一目标是 `aarch64-apple-darwin`，明确拒绝 Intel / Universal；`npm run tauri:build:windows` 生成 NSIS `setup.exe`。签名、门禁、资产清单与更新源以 [发行检查清单](docs/ops/release-checklist.md) 为唯一事实源；本地打包入口本身不含代码签名、notarization 或正式发布流程，也不含 GitHub Actions。
+- 桌宠包运维：把开放 `.zpet` / `.zip` 转成可检查目录 `npm run ops:zpet-to-directory -- /path/Pet.zpet --output /path/Pet`；把旧 `format: "z-pet-suite"` / `version: 1` 包转成当前 v1 载体 `npm run ops:convert-legacy-zpet -- /path/Old.zpet [--output-format zpet|zip|directory]`（默认 `zpet`）。
+- 清理开发期旧聊天（仅 schema 8 之前的历史）：`npm run ops:prune-old-chat-sessions`，加 `-- --apply` 才会执行；执行前退出桌面应用，工具不备份，也不改桌宠素材、AI 设置、凭据或工作空间产物。日志只读；`--db` 指定的数据库必须位于 `chat/chat.sqlite`，需要 `sqlite3` 在 PATH 中。背景见 [开发期历史重置记录](docs/tasks/done/ZP-2026-0055-chat-development-history-reset.md)。
+- 安装包自检 Pi 运行时（不访问模型或凭据）：`/Applications/z-pet.app/Contents/MacOS/z-pet --check-pi-runtime`。
 
 ## 仓库结构
 - 这是一个单包仓库，根目录只有一个 `package.json`，没有 workspace 或 monorepo 配置。
@@ -16,6 +25,13 @@
 - 桌宠素材生产工具链是独立外部仓库 z-pet-tool（Gitea `QZQ/z-pet-tool`，2026-10 起不再以子模块挂载在本仓库），承接生图、批量抠图、缩放、PNG/WebP 导出和 `.zpet` 打包等 authoring 期流程。它不是当前 Tauri 运行时依赖，`src/` 运行时代码不得直接依赖它；主应用只消费其产出的 `.zpet` 包。
 - 前端入口链路是 `index.html` -> `src/main.ts`。
 - 其他代码结构请按需查阅 docs/architecture
+
+## 浏览器预览与 playground
+- `npm run dev` 只启动 Vite 开发服务器，不会自动进入 playground；看到 `VITE ready` 只代表服务起来了，进不进 playground 取决于打开的 URL。
+- 入口：默认 `http://localhost:1420/`；playground `http://localhost:1420/?view=playground`；直达交互蓝图 `?view=playground&demo=action-orchestration-workflow`；UI 参考与组件状态检查台 `?view=playground&demo=ui-governance&frame=standalone`。
+- Agent 做 UI 优先使用 [当前参考页面](docs/design/ui-reference-surfaces.md)，不复制旧静态样板。
+- 可重复的真实页面场景也从 UI 参考页进入，例如 `?view=console-smoke&scenario=suite-list`；套组长列表、AI 空态 / 多连接 / 编辑 / 模型管理使用隔离内存数据，刷新即可重置。
+- 两者不重复：`npm run tauri dev` 看壳层集成后的真实桌面形态，`npm run dev` + `?view=playground` 看隔离的临时 UI demo / 样式 / 小交互。
 
 ## Worktree 约定
 - 仓库统一使用根目录下的 `.worktrees/` 作为本地 worktree 容器，不在项目外部单独散放 worktree。
@@ -31,7 +47,13 @@
 ## Tauri 与配置注意事项
 - `src-tauri/tauri.conf.json` 是 shell 行为的最终事实来源。当前它会从 `../dist` 读取前端构建产物，在 Tauri 钩子中运行 `npm run dev` / `npm run build`，并把开发地址指向 `http://127.0.0.1:1420`（显式 IPv4 回环；Node 把 `localhost` 解析为 `::1` 会导致 Tauri CLI 探测挂起）。
 - `vite.config.ts` 将开发服务器固定在 `1420` 端口，默认监听 `127.0.0.1`，启用了严格端口模式，并忽略 `src-tauri/**` 的文件监听。
-- `README.md` 中关于“使用可见调试窗口”的说明已经过时；当前提交中的 Tauri 配置以及 `src/tauri-config.test.ts` 实际要求的是无边框、透明、置顶窗口。
+- `README.md` 只讲用户视角的产品与安装，不再重复 shell 行为约束；窗口事实来源是 `src-tauri/tauri.conf.json` 与 `src/tauri-config.test.ts`，当前要求无边框、透明、置顶。若为调试临时切换成可见窗口，必须同步更新配置与测试。
+- 应用窗口能打开但桌宠显示不对时，先用 `npm run dev` 在浏览器确认前端正常，再继续排查 Tauri 壳层。
+
+## 文件助理与 Pi（macOS）
+- 普通 `npm run dev:pet` 会在受支持的聊天路线自动启用文件助理；`npm run dev:pet:pi -- --open-chat` 可显式选择 Pi。两者默认使用构建钩子准备的私有 Node，`ZPET_PI_NODE` 只用于高级运行时覆盖。
+- 安装包包含 Pi 执行资源与固定版本 Node 24.21.0；配置模型后，兼容 Chat Completions 的纯文本桌宠对话自动获得文件工具，外部文件按现有工作权限授权。Windows / Linux 暂不启用 Pi。高级覆盖与显式 native 回滚见 [Pi 配置说明](docs/architecture/ai/pi-execution-layer.done.md)。
+- Pi 第三方完整许可随包放在 `Contents/Resources/pi/licenses/`，清单见 [许可范围](ops/pi/third-party/README.md)；该清单不替代项目自身与素材的许可决定，也不代表已经批准公开发行。
 
 ## 聊天故障排查
 - 开发环境聊天失败先运行 `npm run ops:chat-diagnostics -- --latest`，读取最近失败尝试的 requestId、阶段与覆盖范围；再用 `npm run ops:chat-diagnostics -- --request <requestId> --details` 查看该次私有请求 / 响应证据。需要机器可读结果时用 `node ops/read-chat-diagnostics.mjs --request <requestId> --details --json`。

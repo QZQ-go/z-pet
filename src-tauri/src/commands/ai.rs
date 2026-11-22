@@ -572,6 +572,7 @@ pub(crate) fn ai_delete_local_credential(
     window: tauri::Window,
     credential_ref: String,
     legacy_provider_id: Option<String>,
+    block_legacy_fallback: Option<bool>,
 ) -> Result<(), String> {
     let started_at = Instant::now();
     let payload = serde_json::json!({
@@ -581,6 +582,12 @@ pub(crate) fn ai_delete_local_credential(
     let result = (|| {
         credentials::authorize_ai_credential_mutation(window.label())?;
         let path = credentials::local_credentials_file_path()?;
+        if block_legacy_fallback == Some(true) {
+            if legacy_provider_id.is_some() {
+                return Err("Conflicting credential deletion options".to_string());
+            }
+            return credentials::ai_clear_connection_credential_from_file(&path, &credential_ref);
+        }
         credentials::ai_delete_local_credential_from_file(
             &path,
             &credential_ref,
@@ -603,12 +610,18 @@ pub(crate) fn ai_delete_local_credential(
 
 /// ZP-2026-0085：列出已配置的 credential ref；永不返回明文值。
 #[tauri::command]
-pub(crate) fn ai_list_local_credential_refs(window: tauri::Window) -> Result<Vec<String>, String> {
+pub(crate) fn ai_list_local_credential_refs(
+    window: tauri::Window,
+    include_cleared: Option<bool>,
+) -> Result<Vec<credentials::AiCredentialRefStatus>, String> {
     let started_at = Instant::now();
     let result = (|| {
         credentials::authorize_ai_credential_mutation(window.label())?;
         let path = credentials::local_credentials_file_path()?;
-        credentials::ai_list_local_credential_refs_from_file(&path)
+        credentials::ai_list_local_credential_refs_from_file(
+            &path,
+            include_cleared.unwrap_or(false),
+        )
     })();
 
     if let Err(error) = &result {

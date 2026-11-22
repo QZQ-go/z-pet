@@ -118,6 +118,18 @@ describe('external install client arguments and paths', () => {
     expect(first.plannedSuiteId).toMatch(/^ext-[a-f0-9]{16}$/);
     expect(first.packageInstanceId).toMatch(/^install-ext-[a-f0-9]{12}$/);
     expect(plannedIdentity('op-other').plannedSuiteId).not.toBe(first.plannedSuiteId);
+    expect(plannedIdentity(operationId, { operationKind: 'upgrade', suiteId: 'suite-picked' })).toEqual({
+      plannedSuiteId: 'suite-picked',
+      packageInstanceId: plannedIdentity(operationId, { operationKind: 'upgrade', suiteId: 'suite-picked' }).packageInstanceId,
+    });
+    expect(plannedIdentity(operationId, { operationKind: 'upgrade', suiteId: 'suite-picked' }).packageInstanceId).toMatch(/^upgrade-ext-[a-f0-9]{12}$/);
+  });
+
+  test('requires explicit target and revision for an external upgrade job', () => {
+    expect(parseArgs(['install', '/tmp/a.zpet', '--instance', 'instance-1', '--suite-id', 'suite-1', '--expected-revision', '8']))
+      .toMatchObject({ suiteId: 'suite-1', expectedRevision: 8 });
+    expect(() => parseArgs(['install', '/tmp/a.zpet', '--instance', 'instance-1', '--suite-id', 'suite-1']))
+      .toThrow('invalid-arguments');
   });
 });
 
@@ -177,6 +189,30 @@ describe('drop delivery', () => {
       payloadSha256: published.payloadSha256,
       payloadBytes: 13,
       createdAt: 1_700_000_000_000,
+    });
+  });
+
+  test('binds external upgrade drop identity to suite, revision and payload hash', async () => {
+    const { dir, base } = await workspace();
+    const fixture = await instanceFixture(base);
+    const file = await packageFixture(dir);
+    const [instance] = await scanInstances({ base, platform: 'linux', home: '/home/test', env: {} });
+    const published = await publishDrop({
+      instance,
+      payloadPath: file,
+      operationId: 'op-upgrade',
+      operationKind: 'upgrade',
+      suiteId: 'suite-picked',
+      expectedRevision: 42,
+      spawn: () => undefined,
+    });
+    const request = JSON.parse(await fs.readFile(path.join(published.dropDirectory, 'request.json'), 'utf8'));
+    expect(request).toMatchObject({
+      operationId: 'op-upgrade',
+      operationKind: 'upgrade',
+      plannedSuiteId: 'suite-picked',
+      expectedRevision: 42,
+      payloadSha256: published.payloadSha256,
     });
   });
 
@@ -404,6 +440,7 @@ describe('command line process', () => {
       appVersion: '0.2.0',
       pid: process.pid,
       running: true,
+      packageOperations: [],
     }]);
   });
 

@@ -2,11 +2,13 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CATALOG_OPERATION, listPiModelCatalogPage } from "./model-catalog-core.mjs";
+import { PI_SDK_VERSION } from "./sdk-version.mjs";
+import { CATALOG_PROTOCOL_VERSION } from "./protocol-versions.mjs";
 
-export const CATALOG_PROTOCOL_VERSION = 7;
+export { CATALOG_PROTOCOL_VERSION };
 export const CATALOG_READY_FRAME = {
   version: CATALOG_PROTOCOL_VERSION,
-  event: { type: "ready", sdk: "1.3.0", node: process.versions.node },
+  event: { type: "ready", sdk: PI_SDK_VERSION, node: process.versions.node },
 };
 
 const API_FORMATS = new Set([

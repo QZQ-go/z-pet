@@ -7,20 +7,24 @@ import {
   buildInstalledUserAssetRegistry,
   isSupportedInstalledAssetMime,
   isUserAssetId,
+  projectInstalledAssetGeometryMetadata,
   resolveInstalledUserAssetPath,
   sanitizeInstalledAssetStoreIndex,
 } from './pet-installed-asset-store';
 import type { InstalledAssetRegistry } from './pet-asset-registry';
 import {
   PET_ASSET_GEOMETRY_ALGORITHM_VERSION,
-  type ComputedPetAssetGeometryEvent,
+  type PetAssetGeometryIdentity,
 } from './pet-asset-geometry';
-import type { PetSuiteLibrary } from '../state/pet-preferences';
+import type { PetVisualGeometry } from './pet-geometry';
+import { sha256Hex } from './pet-sha256';
+import type { PetSuite, PetSuiteLibrary } from '../state/pet-preferences';
 
 export interface AppDataAssetStoreDriver {
   readIndexJson(): Promise<string | null>;
   writeIndexJson(json: string, expectedRevision?: number): Promise<void>;
   writeAssetFile(path: string, bytes: Uint8Array): Promise<string>;
+  readAssetBytes?(asset: InstalledUserAssetEntry): Promise<Uint8Array | null>;
   createAssetStagingDirectory?(): Promise<string>;
   writeStagedAssetFile?(stagingId: string, path: string, bytes: Uint8Array): Promise<void>;
   commitStagedAssetFile?(stagingId: string, path: string): Promise<string>;
@@ -41,7 +45,6 @@ export interface InstallUploadedAppDataAssetRequest {
   bytes: Uint8Array;
   mime: InstalledAssetMime;
   originalName?: string;
-  sha256?: string;
 }
 
 export interface InstallImportedAppDataAssetRequest {
@@ -50,7 +53,6 @@ export interface InstallImportedAppDataAssetRequest {
   bytes: Uint8Array;
   mime: InstalledAssetMime;
   originalName?: string;
-  sha256?: string;
 }
 
 export interface AppDataAssetReferenceCounts {
@@ -70,9 +72,10 @@ export interface AppDataAssetGarbageCollectionResult {
 }
 
 export interface PersistAppDataAssetTransparentBoundsRequest {
-  assetId: string;
+  assetIdentity: PetAssetGeometryIdentity;
+  imageSha256: string;
   alphaThreshold: number;
-  bounds: ComputedPetAssetGeometryEvent['geometry']['bounds'];
+  geometry: PetVisualGeometry;
 }
 
 const USER_UPLOAD_PREFIX = 'user:upload/';
@@ -114,6 +117,8 @@ export interface InstalledAssetRegistryRefreshDriver {
   assetPathToSrc(path: string): string;
 }
 
+const latestRegistryRefreshRevision = new WeakMap<InstalledAssetRegistry, number>();
+
 /**
  * Narrow an app data asset store driver to the registry refresh shape.
  * Only the Tauri driver can resolve absolute file paths; plain in-memory
@@ -152,8 +157,16 @@ export async function refreshInstalledAssetRegistry(
   } catch {
     return 0;
   }
-  const changedAssets = index.assets.filter((asset) => !registry[asset.assetId]
-    || (asset.installedPath !== undefined && registry[asset.assetId].src !== asset.src));
+  const revision = index.revision;
+  if (revision !== undefined) {
+    if ((latestRegistryRefreshRevision.get(registry) ?? 0) > revision) {
+      return 0;
+    }
+    latestRegistryRefreshRevision.set(registry, revision);
+  }
+  const changedAssets = index.assets.filter((asset) =>
+    JSON.stringify(registry[asset.assetId]?.geometryMetadata)
+    !== JSON.stringify(projectInstalledAssetGeometryMetadata(asset, index.revision)));
   if (changedAssets.length === 0) {
     return 0;
   }
@@ -176,9 +189,12 @@ export async function refreshInstalledAssetRegistry(
   );
 
   const mergedEntries = buildInstalledUserAssetRegistry(
-    { version: index.version, assets: changedAssets },
+    { ...index, assets: changedAssets },
     { resolveAssetSrc: (asset) => runtimeSrcByAssetId.get(asset.assetId) },
   );
+  if (revision !== undefined && latestRegistryRefreshRevision.get(registry) !== revision) {
+    return 0;
+  }
   Object.assign(registry, mergedEntries);
   return changedAssets.length;
 }
@@ -202,7 +218,6 @@ export async function installUploadedAppDataAsset(
     mime: request.mime,
     source: 'upload',
     originalName: request.originalName,
-    sha256: request.sha256,
   });
 }
 
@@ -230,7 +245,6 @@ export async function installImportedAppDataAsset(
     source: 'imported',
     packageId: request.packageId,
     originalName: request.originalName,
-    sha256: request.sha256,
   });
 }
 
@@ -268,55 +282,84 @@ export async function deleteAppDataAsset(
 }
 
 export async function persistAppDataAssetTransparentBounds(
-  driver: Pick<AppDataAssetStoreDriver, 'readIndexJson' | 'writeIndexJson'>,
+  driver: Pick<AppDataAssetStoreDriver, 'readIndexJson' | 'writeIndexJson' | 'readAssetBytes'>,
   request: PersistAppDataAssetTransparentBoundsRequest,
 ): Promise<boolean> {
   try {
-    if (!isUserAssetId(request.assetId)) {
-      return false;
-    }
-
-    const currentIndex = await loadAppDataAssetStoreIndex(driver);
-    const asset = currentIndex.assets.find((entry) => entry.assetId === request.assetId);
-
-    if (!asset?.sha256 || !SHA256_PATTERN.test(asset.sha256)) {
-      return false;
-    }
-
+    const { assetIdentity, imageSha256, geometry, alphaThreshold } = request;
     const transparentBounds = createInstalledAssetTransparentBounds({
-      imageSha256: asset.sha256,
-      alphaThreshold: request.alphaThreshold,
-      bounds: request.bounds,
+      imageSha256,
+      alphaThreshold,
+      bounds: geometry.bounds,
+      visiblePixelRatio: geometry.visiblePixelRatio,
     });
 
-    if (!transparentBounds) {
+    const { width, height } = geometry.imageSize;
+    if (!transparentBounds
+      || !Number.isInteger(width) || width <= 0 || width > MAX_INSTALLABLE_IMAGE_DIMENSION
+      || !Number.isInteger(height) || height <= 0 || height > MAX_INSTALLABLE_IMAGE_DIMENSION) {
       return false;
     }
 
-    const nextIndex: InstalledAssetStoreIndex = {
-      version: 1,
-      assets: currentIndex.assets.map((entry) =>
-        entry.assetId === request.assetId
-          ? { ...entry, transparentBounds }
-          : entry,
-      ),
-    };
+    // Visible previews can backfill multiple assets against the same index revision.
+    for (let attempt = 0; attempt < 16; attempt += 1) {
+      const currentIndex = await loadAppDataAssetStoreIndex(driver);
+      const asset = findCurrentInstalledAsset(currentIndex, assetIdentity);
+      if (!asset || !SHA256_PATTERN.test(imageSha256) || (asset.sha256 && asset.sha256 !== imageSha256)) {
+        return false;
+      }
+      if (!asset.installedPath && currentIndex.revision !== assetIdentity.revision) {
+        const bytes = await driver.readAssetBytes?.(asset);
+        if (!bytes || await sha256Hex(bytes) !== imageSha256) {
+          return false;
+        }
+      }
 
-    await driver.writeIndexJson(JSON.stringify(nextIndex, null, 2), currentIndex.revision ?? 0);
-    return true;
+      const nextIndex: InstalledAssetStoreIndex = {
+        version: 1,
+        assets: currentIndex.assets.map((entry) =>
+          entry === asset
+            ? { ...entry, sha256: imageSha256, imageSize: geometry.imageSize, transparentBounds }
+            : entry,
+        ),
+      };
+
+      try {
+        await driver.writeIndexJson(JSON.stringify(nextIndex, null, 2), currentIndex.revision ?? 0);
+        return true;
+      } catch (error) {
+        // Only revision conflicts can be fixed by merging into a newer index.
+        if (!String(error).includes('revision conflict')) return false;
+      }
+    }
+    return false;
   } catch {
     return false;
   }
+}
+
+export function findCurrentInstalledAsset(
+  index: InstalledAssetStoreIndex,
+  expected: PetAssetGeometryIdentity,
+): InstalledUserAssetEntry | undefined {
+  const asset = index.assets.find((entry) => entry.assetId === expected.assetId);
+  return asset?.src === expected.indexedSrc
+    && asset.installedPath === expected.installedPath
+    && (expected.sha256 === undefined || asset.sha256 === expected.sha256)
+    ? asset
+    : undefined;
 }
 
 function createInstalledAssetTransparentBounds({
   imageSha256,
   alphaThreshold,
   bounds,
+  visiblePixelRatio,
 }: {
   imageSha256: string;
   alphaThreshold: number;
-  bounds: PersistAppDataAssetTransparentBoundsRequest['bounds'];
+  bounds: PetVisualGeometry['bounds'];
+  visiblePixelRatio?: number;
 }): InstalledAssetTransparentBounds | null {
   if (
     !Number.isFinite(alphaThreshold)
@@ -332,6 +375,8 @@ function createInstalledAssetTransparentBounds({
     || bounds.bottom > 1
     || bounds.right <= bounds.left
     || bounds.bottom <= bounds.top
+    || (visiblePixelRatio !== undefined
+      && (!Number.isFinite(visiblePixelRatio) || visiblePixelRatio < 0 || visiblePixelRatio > 1))
   ) {
     return null;
   }
@@ -346,12 +391,14 @@ function createInstalledAssetTransparentBounds({
       right: bounds.right,
       bottom: bounds.bottom,
     },
+    ...(visiblePixelRatio !== undefined ? { visiblePixelRatio } : {}),
   };
 }
 
 export function collectAppDataAssetReferenceCounts(
   suiteLibrary: PetSuiteLibrary,
   installedIndex: InstalledAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
+  recoverySuites: readonly PetSuite[] = [],
 ): AppDataAssetReferenceCounts {
   const sanitizedIndex = sanitizeInstalledAssetStoreIndex(installedIndex);
   const byAssetId = sanitizedIndex.assets.reduce<Record<string, number>>((counts, asset) => {
@@ -360,7 +407,7 @@ export function collectAppDataAssetReferenceCounts(
   }, {});
   const assetIdBySrc = createAssetIdBySrcMap(sanitizedIndex);
 
-  for (const suite of suiteLibrary.suites) {
+  for (const suite of [...suiteLibrary.suites, ...recoverySuites]) {
     for (const ref of [suite.avatar?.assetRef, suite.avatar?.source?.assetRef]) {
       if (ref?.type === 'user') {
         incrementAssetReference(byAssetId, ref.assetId);
@@ -437,9 +484,10 @@ export function collectAppDataAssetReferenceCounts(
 export async function garbageCollectAppDataAssetStore(
   driver: AppDataAssetStoreDriver,
   suiteLibrary: PetSuiteLibrary,
+  recoverySuites: readonly PetSuite[] = [],
 ): Promise<AppDataAssetGarbageCollectionResult> {
   const currentIndex = await loadAppDataAssetStoreIndex(driver);
-  const referenceCounts = collectAppDataAssetReferenceCounts(suiteLibrary, currentIndex);
+  const referenceCounts = collectAppDataAssetReferenceCounts(suiteLibrary, currentIndex, recoverySuites);
   const deletedAssets: InstalledUserAssetEntry[] = [];
   const failedAssets: AppDataAssetDeletionFailure[] = [];
 
@@ -537,8 +585,9 @@ async function writeAssetAndIndex(
   driver: AppDataAssetStoreDriver,
   path: string,
   bytes: Uint8Array,
-  entryInput: Omit<Parameters<typeof createInstalledAssetEntry>[0], 'installedPath' | 'relativePath' | 'bytes' | 'driver'>,
+  entryInput: Omit<Parameters<typeof createInstalledAssetEntry>[0], 'installedPath' | 'relativePath' | 'bytes' | 'driver' | 'sha256'>,
 ): Promise<InstalledUserAssetEntry> {
+  const sha256 = await sha256Hex(bytes);
   const currentIndex = await loadAppDataAssetStoreIndex(driver);
   let didWriteAsset = false;
   let stagingDriver: StagedAppDataAssetStoreDriver | null = null;
@@ -558,6 +607,7 @@ async function writeAssetAndIndex(
       ...entryInput,
       installedPath,
       relativePath: path,
+      sha256: sha256 ?? undefined,
       bytes,
       driver,
     });

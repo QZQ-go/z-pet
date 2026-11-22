@@ -27,7 +27,7 @@ describe("Pi auth-status operation", () => {
   it("uses a stable v7 ready handshake", () => {
     expect(AUTH_STATUS_READY_FRAME).toMatchObject({
       version: AUTH_STATUS_PROTOCOL_VERSION,
-      event: { type: "ready", sdk: "1.3.0" },
+      event: { type: "ready", sdk: "1.5.2" },
     });
   });
 
@@ -135,7 +135,7 @@ describe("Pi auth-status operation", () => {
     await running;
     const frames = Buffer.concat(chunks).toString("utf8").trim().split("\n").map(JSON.parse);
     expect(frames).toHaveLength(2);
-    expect(frames[0]).toMatchObject({ version: 7, event: { type: "ready", sdk: "1.3.0" } });
+    expect(frames[0]).toMatchObject({ version: 7, event: { type: "ready", sdk: "1.5.2" } });
     expect(frames[1]).toMatchObject({
       version: 7,
       event: {

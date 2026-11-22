@@ -67,6 +67,14 @@ function normalizeTauriBytes(bytes: ArrayBuffer | number[]): Uint8Array {
 	return bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : Uint8Array.from(bytes);
 }
 
+function stablePackageOperationId(prefix: string, value: string): string {
+	let hash = 0xcbf29ce484222325n;
+	for (const byte of new TextEncoder().encode(value)) {
+		hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+	}
+	return `${prefix}-${hash.toString(16).padStart(16, '0')}`;
+}
+
 export function createAssistantAppToolExecutor(options: AssistantAppToolExecutorOptions) {
 	const { client } = options;
 	const sha256Hex = options.sha256Hex ?? webcryptoSha256Hex;
@@ -304,6 +312,14 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 				await runInstall(request);
 				return;
 			}
+			if (request.tool === 'suite_package_upgrade') {
+				await runInstall(request, 'upgrade');
+				return;
+			}
+			if (request.tool === 'suite_package_restore') {
+				await runRestore(request);
+				return;
+			}
 			await failTool(request, 'unsupported-tool');
 		} catch (error) {
 			await failTool(request, error instanceof Error && error.message === 'cancelled' ? 'cancelled' : 'host-error');
@@ -336,7 +352,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		return installService;
 	}
 
-	async function runInstall(request: AssistantHostRequest): Promise<void> {
+	async function runInstall(request: AssistantHostRequest, operationKind: 'install' | 'upgrade' = 'install'): Promise<void> {
 		if (handled.has(request.id)) {
 			return;
 		}
@@ -348,6 +364,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		}
 
 		let operationId = request.inbox?.operationId;
+		let expectedPackageSha256 = request.inbox?.payloadSha256;
 		let path = payloadPath(request);
 		if (!path) {
 			const requestedPath = request.payloadPath;
@@ -362,20 +379,33 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 				// the delivery step, not an install confirmation.
 				const delivery = await client.deliverInboxPayload(suiteId, requestedPath);
 				operationId = delivery.operationId;
+				expectedPackageSha256 = delivery.payloadSha256;
 				path = `${workspace}/inbox/${delivery.requestId}/${delivery.payload}`;
 			} catch (error) {
 				await failTool(request, typeof error === 'string' ? error : 'deliver-failed');
 				return;
 			}
 		}
+		if (operationKind === 'upgrade') {
+			operationId = stablePackageOperationId('upgrade', request.id);
+		}
 
 		let outcome: PackageInstallOutcome;
+		const expectedRevision = operationKind === 'upgrade'
+			? request.inbox?.preferencesRevision ?? options.preferencesService?.getRevision() ?? undefined
+			: undefined;
+		if (operationKind === 'upgrade' && (!request.suiteId || expectedRevision === undefined || !/^[a-f0-9]{64}$/u.test(expectedPackageSha256 ?? ''))) {
+			await failTool(request, 'invalid-arguments', true);
+			return;
+		}
 		try {
 			outcome = await service.submit(
 				{ path },
 				{
 					origin: 'assistant',
 					...(operationId ? { operationId } : {}),
+					...(operationKind === 'upgrade' ? { operationKind, suiteId: request.suiteId!, expectedRevision: expectedRevision! } : {}),
+				...(operationKind === 'upgrade' ? { expectedPayloadSha256: expectedPackageSha256 } : {}),
 					waitMs: 15_000,
 				},
 			);
@@ -405,7 +435,49 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 			ok: true,
 			code: 'ok',
 			operationId: outcome.job.operationId,
+			...(operationKind !== 'install' ? { operationKind } : {}),
 			requestId: request.requestId ?? null,
+			status: committed ? 'committed' : 'pending',
+			suiteId: committed ? committed.suiteId : null,
+			suiteName: committed ? committed.suiteName : null,
+			assetCount: committed ? committed.assetCount : null,
+		});
+	}
+
+	async function runRestore(request: AssistantHostRequest): Promise<void> {
+		if (handled.has(request.id)) return;
+		running.add(request.id);
+		const service = resolveInstallService();
+		const suiteId = request.suiteId;
+		const snapshot = options.preferencesService?.readSnapshot();
+		if (!service || !suiteId || !snapshot) {
+			await failTool(request, 'host-unavailable');
+			return;
+		}
+		if (!snapshot.preferences.suiteRecoverySlots[suiteId]) {
+			await failTool(request, snapshot.preferences.suiteRecoveryCorruptSuiteIds.includes(suiteId)
+				? 'recovery-slot-corrupt' : 'recovery-slot-unavailable');
+			return;
+		}
+		const outcome = await service.submit({}, {
+			origin: 'assistant',
+			operationId: stablePackageOperationId('restore', request.id),
+			operationKind: 'restore',
+			suiteId,
+			expectedRevision: snapshot.revision,
+			waitMs: 15_000,
+		});
+		if (outcome.status === 'failed') {
+			await failTool(request, outcome.reason);
+			return;
+		}
+		const committed = outcome.status === 'committed' ? outcome : null;
+		await resolveTool(request, {
+			ok: true,
+			code: 'ok',
+			operationId: outcome.job.operationId,
+			operationKind: 'restore',
+			requestId: null,
 			status: committed ? 'committed' : 'pending',
 			suiteId: committed ? committed.suiteId : null,
 			suiteName: committed ? committed.suiteName : null,

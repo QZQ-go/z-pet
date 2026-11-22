@@ -31,7 +31,7 @@ describe('pet-applied-actions', () => {
 	it('keeps every runtime builtin copy on the same preset cadence and completion rules', () => {
 		const definitions = getBuiltInPetActionTemplateDefinitions();
 		const runtimeTemplates = getRuntimeActionTemplateCatalog();
-		expect(runtimeTemplates).toHaveLength(9);
+		expect(runtimeTemplates).toHaveLength(13);
 		for (const original of runtimeTemplates) {
 			const source = definitions.find((definition) => definition.id === original.reviewActionId)!;
 			const copied = copyPetActionTemplateDefinition(source, { id: `user/${source.id}-copy` })!;
@@ -95,6 +95,7 @@ describe('pet-applied-actions', () => {
 		]);
 		expect(getAppliedPetActionsForMode('feedback-phone-call').map((action) => action.reviewActionId)).toEqual([
 			'expression-pop',
+			'tiny-wave',
 			'soft-breath',
 		]);
 		expect(getAppliedPetActionsForMode('feedback-thinking').map((action) => action.reviewActionId)).toEqual([
@@ -103,11 +104,14 @@ describe('pet-applied-actions', () => {
 		]);
 		expect(getAppliedPetActionsForMode('feedback-shy').map((action) => action.reviewActionId)).toEqual([
 			'smug-tilt',
+			'slow-blink',
 			'expression-angry-pop',
+			'shy-hide',
 			'soft-breath',
 		]);
 		expect(getAppliedPetActionsForMode('working').map((action) => action.reviewActionId)).toEqual([
 			'expression-angry-pop',
+			'loading-sway',
 			'soft-breath',
 		]);
 		expect(getAppliedPetActionsForMode('expression').map((action) => action.reviewActionId)).toEqual([
@@ -245,8 +249,11 @@ describe('pet-applied-actions', () => {
 		expect(catalog.filter((entry) => entry.reviewActionId === USER_TEMPLATE.id)).toHaveLength(1);
 		expect(catalog.find((entry) => entry.reviewActionId === USER_TEMPLATE.id)?.label).toBe('小小欢呼');
 		expect(adaptAppliedPetActionForMode('soft-breath', 'working', templates)).toMatchObject({ label: '静息', definition: { baseSlot: 'idle' } });
+		// A user template that reuses a builtin id never replaces the builtin
+		// definition; the builtin stays playable under its own identity.
 		expect(adaptAppliedPetActionForModeResult('slow-blink', 'working', templates)).toMatchObject({
-			ok: false, reasonCode: 'not-runtime-registered',
+			ok: true,
+			adaptedAction: { reviewActionId: 'slow-blink', label: '慢眨眼' },
 		});
 	});
 

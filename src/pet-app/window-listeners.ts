@@ -30,6 +30,7 @@ function recordWindowListenerDiagnostic(
 }
 
 interface AttachPetWindowListenersOptions {
+	onWindowGeometryChange?: () => void;
 	windowController: PetWindowController;
 	runtime: PetRuntime;
 	controlSurface: PetControlSurface;
@@ -61,29 +62,45 @@ export function attachPetWindowListeners({
 	applyPetScale,
 	refreshVisualBounds,
 	shouldPersistWindowPosition = () => true,
+	onWindowGeometryChange,
 }: AttachPetWindowListenersOptions): void {
 	void windowController.onFocusChanged(() => {});
 	void windowController.onVisibilityChanged?.((visible) => {
 		if (!visible) controlSurface.closeContextMenu?.();
 		runtime.setRenderingActive(visible);
 	});
-	void windowController.onMoved?.((position) => {
+	let moveSequence = 0;
+	void windowController.onMoved?.(async (position) => {
+		const sequence = ++moveSequence;
+		onWindowGeometryChange?.();
 		// Menu frames are temporary; only user positioning should be persisted.
 		// 窗口位置事实源是 Host Shell 的 pet-window-state.json；
 		// preferences 中的旧字段只作为只读 legacy 迁移来源，不再回写。
-		if (!shouldPersistWindowPosition() || controlSurface.isContextMenuLayoutActive?.()) return;
+		if (!shouldPersistWindowPosition() || controlSurface.isContextMenuLayoutActive?.() || controlSurface.isReplyBubbleWindowTransitioning?.()) return;
+		const version = controlSurface.getReplyBubbleLayoutVersion?.() ?? 0;
+		if (version > 0) {
+			// A move notification from a previous frame can arrive after restoration.
+			// Pair each accepted origin with the layout that produced that frame.
+			const actual = await windowController.getWindowOuterPosition();
+			if (sequence !== moveSequence || version !== controlSurface.getReplyBubbleLayoutVersion?.()
+				|| controlSurface.isContextMenuLayoutActive?.() || controlSurface.isReplyBubbleWindowTransitioning?.()
+				|| actual?.x !== position.x || actual.y !== position.y) return;
+		}
 		void windowController.saveWindowOuterPosition?.(position);
 	});
 	void windowController.onScaleChanged?.(() => {
+		onWindowGeometryChange?.();
 		if (controlSurface.isContextMenuLayoutActive?.()) {
 			controlSurface.closeContextMenu();
 			return;
 		}
 		const currentMode = getCurrentMode();
-		applyPetScale(getCurrentEffectivePetScale(), {
-			resizeLayoutActive: controlSurface.isResizeEditing(),
-			layoutMode: controlSurface.getWindowLayoutMode(),
-		});
+		if (!controlSurface.hasReplyBubbleLayout?.()) {
+			applyPetScale(getCurrentEffectivePetScale(), {
+				resizeLayoutActive: controlSurface.isResizeEditing(),
+				layoutMode: controlSurface.getWindowLayoutMode(),
+			});
+		}
 		refreshVisualBounds(currentMode);
 		window.dispatchEvent(new Event("resize"));
 	});

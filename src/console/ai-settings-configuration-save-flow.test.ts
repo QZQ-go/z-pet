@@ -64,6 +64,21 @@ describe("AI settings save flow", () => {
 		expect(tester).not.toHaveBeenCalled();
 	});
 
+	it("clears only the edited account when another account depends on the legacy key", async () => {
+		const original = createMemoryAiSettingsStore().saveConfiguration({ providerId: "openai", modelId: "first" });
+		const { controller, store, credentials, setDraft, setApiKey } = setup(original);
+		const other = store.saveConfiguration({ providerId: "openai", serviceName: "Other", modelId: "other" });
+		await credentials.setCredential("openai", "shared-fixture");
+		setDraft({ ...createDraftFromConfiguration(original), clearStoredCredential: true });
+		expect(await controller.saveConfiguration({ closeForm: true, showToast: false })).not.toBeNull();
+		expect(credentials.getCredentialStatus(original.credentialRef, "openai").status).toBe("missing");
+		expect(credentials.getCredentialStatus(other.credentialRef, "openai").status).toBe("configured");
+		setApiKey("replacement-fixture");
+		expect(await controller.saveConfiguration({ closeForm: true, showToast: false })).not.toBeNull();
+		expect(credentials.getCredential(original.credentialRef, "openai")).toBe("replacement-fixture");
+		expect(credentials.getCredential(other.credentialRef, "openai")).toBe("shared-fixture");
+	});
+
 	it("creates a distinct account even when provider, name and endpoint match", async () => {
 		const { controller, store } = setup();
 		const first = store.saveConfiguration({ providerId: "openai-compatible", servicePresetId: "custom-openai-compatible", modelId: "first", authPolicy: "none", baseURL: "http://127.0.0.1:9999/v1" });

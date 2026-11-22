@@ -1,8 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
+import { generateSuiteAvatarImage } from '../asset-store/suite-avatar-image';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import {
 	deleteAppDataAsset,
+	garbageCollectAppDataAssetStore,
 	loadAppDataAssetStoreIndex,
 	type AppDataAssetStoreDriver,
 } from '../asset-store/pet-app-data-asset-store';
@@ -56,6 +58,11 @@ export type PackageInstallFailureReason =
 	| 'payload-too-large'
 	| 'install-queue-full'
 	| 'preferences-unavailable'
+	| 'suite-not-found'
+	| 'recovery-slot-unavailable'
+	| 'recovery-slot-corrupt'
+	| 'operation-identity-mismatch'
+	| 'payload-hash-mismatch'
 	| 'required-appearance-missing'
 	| 'legacy-package-version'
 	| 'missing-action-routes'
@@ -92,6 +99,10 @@ export type PackageInstallOutcome =
 export interface PackageInstallSubmitOptions {
 	origin?: InstallJobOrigin;
 	operationId?: string;
+	operationKind?: 'install' | 'upgrade' | 'restore';
+	suiteId?: string;
+	expectedRevision?: number;
+	expectedPayloadSha256?: string;
 	/**
 	 * How long this caller waits for a terminal result before returning
 	 * `pending`. The job stays accepted and keeps running either way.
@@ -114,7 +125,7 @@ export interface PackageInstallServiceOptions {
 	client: InstallJobClient;
 	preferences: PackageInstallPreferencesPort;
 	/** Required only by the `main` executor; submit-only callers omit them. */
-	operations?: Pick<PetPreferencesOperations, 'appendImportedSuite'>;
+	operations?: Pick<PetPreferencesOperations, 'appendImportedSuite'> & Partial<Pick<PetPreferencesOperations, 'replaceSuitePackage'>>;
 	driver?: AppDataAssetStoreDriver;
 	installedAssetRegistry?: InstalledAssetRegistry;
 	/** Present only in the `main` webview: the single writer allowed to execute. */
@@ -160,6 +171,16 @@ function defaultOperationId(): string {
 	return `op-${Date.now().toString(36)}${random}`;
 }
 
+
+function packageInstanceIdFor(operationKind: 'install' | 'upgrade' | 'restore', operationId: string): string {
+	if (operationKind === 'install') return `install-${operationId}`;
+	let hash = 0xcbf29ce484222325n;
+	for (const byte of new TextEncoder().encode(operationId)) {
+		hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+	}
+	return `${operationKind}-${hash.toString(16).padStart(16, '0')}`;
+}
+
 function normalizeBytes(bytes: ArrayBuffer | number[]): Uint8Array {
 	return bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : Uint8Array.from(bytes);
 }
@@ -174,6 +195,11 @@ function failureReasonFromCode(code: string | undefined): PackageInstallFailureR
 		'payload-too-large',
 		'install-queue-full',
 		'preferences-unavailable',
+		'suite-not-found',
+		'recovery-slot-unavailable',
+		'recovery-slot-corrupt',
+		'operation-identity-mismatch',
+		'payload-hash-mismatch',
 		'required-appearance-missing',
 		'legacy-package-version',
 		'missing-action-routes',
@@ -277,7 +303,7 @@ export function createPackageInstallService(
 	 * window (e.g. "prepare install" followed by "install") reuses the planned
 	 * suite identity instead of tripping the native identity check.
 	 */
-	const plannedIdentities = new Map<string, { suiteId: string; packageInstanceId: string }>();
+	const plannedIdentities = new Map<string, { suiteId: string; packageInstanceId: string; operationKind: 'install' | 'upgrade' | 'restore'; expectedRevision?: number; expectedPayloadSha256?: string }>();
 	let draining = false;
 	let drainRequested = false;
 	let unlistenChanged: (() => void) | undefined;
@@ -362,7 +388,8 @@ export function createPackageInstallService(
 		input: { path?: string; hatchTaskId?: string },
 		submitOptions: PackageInstallSubmitOptions = {},
 	): Promise<PackageInstallOutcome> {
-		if (!input.path && !input.hatchTaskId) {
+		const operationKind = submitOptions.operationKind ?? 'install';
+		if (operationKind === 'restore' ? (input.path || input.hatchTaskId) : (!input.path && !input.hatchTaskId)) {
 			return { status: 'failed', reason: 'invalid-arguments' };
 		}
 		const snapshot = preferences.getSnapshot();
@@ -383,10 +410,32 @@ export function createPackageInstallService(
 		}
 
 		const operationId = submitOptions.operationId ?? createOperationId();
+		if (operationKind === 'upgrade' || operationKind === 'restore') {
+			if ((operationKind === 'upgrade' && (!input.path || !/^[a-f0-9]{64}$/u.test(submitOptions.expectedPayloadSha256 ?? '')))
+				|| !submitOptions.suiteId || !Number.isInteger(submitOptions.expectedRevision) || submitOptions.expectedRevision! < 0) {
+				return { status: 'failed', reason: 'invalid-arguments', plan };
+			}
+			if (!snapshot.suiteLibrary.suites.some((suite) => suite.id === submitOptions.suiteId)) {
+				return { status: 'failed', reason: 'suite-not-found', plan };
+			}
+			if (operationKind === 'restore' && !snapshot.suiteRecoverySlots[submitOptions.suiteId]) {
+				return { status: 'failed', reason: snapshot.suiteRecoveryCorruptSuiteIds.includes(submitOptions.suiteId)
+					? 'recovery-slot-corrupt' : 'recovery-slot-unavailable', plan };
+			}
+		}
 		const knownIdentity = plannedIdentities.get(operationId);
-		const plannedSuiteId = knownIdentity?.suiteId ?? createSuiteId(snapshot);
-		const packageInstanceId = knownIdentity?.packageInstanceId ?? `install-${operationId}`;
-		plannedIdentities.set(operationId, { suiteId: plannedSuiteId, packageInstanceId });
+		const plannedSuiteId = knownIdentity?.suiteId ?? (operationKind !== 'install' ? submitOptions.suiteId! : createSuiteId(snapshot));
+		const packageInstanceId = knownIdentity?.packageInstanceId ?? packageInstanceIdFor(operationKind, operationId);
+		if (knownIdentity && (knownIdentity.operationKind !== operationKind
+			|| knownIdentity.expectedRevision !== submitOptions.expectedRevision
+			|| knownIdentity.expectedPayloadSha256 !== submitOptions.expectedPayloadSha256
+			|| knownIdentity.suiteId !== plannedSuiteId)) {
+			return { status: 'failed', reason: 'operation-identity-mismatch', plan };
+		}
+		plannedIdentities.set(operationId, { suiteId: plannedSuiteId, packageInstanceId, operationKind,
+			...(submitOptions.expectedRevision !== undefined ? { expectedRevision: submitOptions.expectedRevision } : {}),
+			...(submitOptions.expectedPayloadSha256 ? { expectedPayloadSha256: submitOptions.expectedPayloadSha256 } : {}),
+		});
 		let job: InstallJobSummary;
 		try {
 			job = await client.submit({
@@ -395,6 +444,9 @@ export function createPackageInstallService(
 				operationId,
 				plannedSuiteId,
 				packageInstanceId,
+				...(operationKind !== 'install' ? { operationKind } : {}),
+				...(submitOptions.expectedRevision !== undefined ? { expectedRevision: submitOptions.expectedRevision } : {}),
+				...(submitOptions.expectedPayloadSha256 ? { expectedPayloadSha256: submitOptions.expectedPayloadSha256 } : {}),
 				origin: submitOptions.origin ?? 'console',
 			});
 		} catch (error) {
@@ -493,6 +545,10 @@ export function createPackageInstallService(
 		if (!executor || !operations || !driver) {
 			return;
 		}
+		if ((job.operationKind ?? 'install') === 'upgrade' && !operations.replaceSuitePackage) {
+			await fail('install-failed');
+			return;
+		}
 		const assetDriver = driver;
 		try {
 			await client.markInstalling(job.operationId, executor.id);
@@ -524,6 +580,58 @@ export function createPackageInstallService(
 			await fail('preferences-unavailable');
 			return;
 		}
+		const operationKind = job.operationKind ?? 'install';
+		if (operationKind === 'upgrade' || operationKind === 'restore') {
+			if (job.expectedRevision === undefined || job.expectedRevision !== preferences.getRevision()) {
+				await fail('revision-conflict');
+				return;
+			}
+			if (!snapshot.suiteLibrary.suites.some((suite) => suite.id === job.plannedSuiteId)) {
+				await fail('suite-not-found');
+				return;
+			}
+		}
+		if (operationKind === 'restore') {
+			const recovery = snapshot.suiteRecoverySlots[job.plannedSuiteId];
+			if (!recovery || recovery.suite.id !== job.plannedSuiteId) {
+				await fail(snapshot.suiteRecoveryCorruptSuiteIds.includes(job.plannedSuiteId)
+					? 'recovery-slot-corrupt' : 'recovery-slot-unavailable');
+				return;
+			}
+			try {
+				await beginImportTransaction({ transactionId, operationId: job.operationId, kind: 'suite-package-restore' });
+			} catch {
+				await fail('storage-failure');
+				return;
+			}
+			const outcome = await operations.replaceSuitePackage?.(job.plannedSuiteId, recovery.suite, {
+				operationId: job.operationId,
+				expectedRevision: job.expectedRevision!,
+				kind: 'suite-package-restore',
+			});
+			if (!outcome || (outcome.status !== 'committed' && outcome.status !== 'unchanged')) {
+				if (outcome?.status === 'commit-outcome-unknown') return;
+				await finishJournal(transactionId);
+				await fail(outcome?.status === 'conflict' ? 'revision-conflict' : 'storage-failure');
+				return;
+			}
+			await markImportPreferencesCommitted(transactionId).catch(() => undefined);
+			await finishJournal(transactionId);
+			await preferences.reload().catch(() => undefined);
+			const committed = preferences.getSnapshot();
+			if (committed) {
+				await garbageCollectAppDataAssetStore(assetDriver, committed.suiteLibrary, Object.values(committed.suiteRecoverySlots).map((slot) => slot.suite)).catch(() => undefined);
+			}
+			await refreshInstalledAssets();
+			const summary = await completeCommitted(job, {
+				suiteId: job.plannedSuiteId,
+				suiteName: recovery.suite.name,
+				assetCount: 0,
+				committedRevision: preferences.getRevision() ?? 0,
+			});
+			emit({ operationId: job.operationId, status: summary?.status ?? 'committed', job: summary });
+			return;
+		}
 
 		try {
 			// Journal is required before the first side effect: a lost intent
@@ -531,7 +639,7 @@ export function createPackageInstallService(
 			await beginImportTransaction({
 				transactionId,
 				operationId: job.operationId,
-				kind: 'suite-import',
+				kind: operationKind === 'upgrade' ? 'suite-package-upgrade' : 'suite-import',
 				packageIds: [job.packageInstanceId],
 			});
 		} catch {
@@ -540,9 +648,11 @@ export function createPackageInstallService(
 		}
 
 		const importResult = await importPetSuitePackageBundleWithResult(snapshot, bundle, assetDriver, {
-			sourceKind: job.sourceKind,
+			sourceKind: job.sourceKind === 'recovery' ? undefined : job.sourceKind,
+			generateMissingAvatar: generateSuiteAvatarImage,
 			suiteId: job.plannedSuiteId,
 			createPackageInstanceId: () => job.packageInstanceId,
+			...(operationKind === 'upgrade' ? { replaceSuiteId: job.plannedSuiteId } : {}),
 			// ADR 0010: one content policy for every online entry point.
 			trustImportedPersona: CONTENT_POLICY_PERSONA_IMPORTED,
 			trustImportedKnowledgeSkill: CONTENT_POLICY_PERSONA_IMPORTED,
@@ -573,12 +683,22 @@ export function createPackageInstallService(
 			return;
 		}
 
-		const outcome = await operations.appendImportedSuite(importedSuite, {
-			operationId: job.operationId,
-			suiteId: job.plannedSuiteId,
-		});
+		const outcome = operationKind === 'upgrade'
+			? await operations.replaceSuitePackage!(job.plannedSuiteId, importedSuite, {
+				operationId: job.operationId,
+				expectedRevision: job.expectedRevision!,
+				kind: 'suite-package-upgrade',
+			})
+			: await operations.appendImportedSuite(importedSuite, {
+				operationId: job.operationId,
+				suiteId: job.plannedSuiteId,
+			});
 
 		if (outcome.status !== 'committed' && outcome.status !== 'unchanged') {
+			if (outcome.status === 'commit-outcome-unknown') {
+				// Keep the journal and operation-owned assets for startup reconciliation.
+				return;
+			}
 			await cleanupOwnedAssets(job.packageInstanceId);
 			await finishJournal(transactionId);
 			await fail(outcome.status === 'conflict' ? 'revision-conflict' : 'storage-failure');
@@ -589,6 +709,17 @@ export function createPackageInstallService(
 		await markImportPreferencesCommitted(transactionId).catch(() => undefined);
 		await finishJournal(transactionId);
 		await refreshInstalledAssets();
+		if (operationKind === 'upgrade') {
+			const committed = preferences.getSnapshot();
+			if (committed) {
+				await garbageCollectAppDataAssetStore(
+					assetDriver,
+					committed.suiteLibrary,
+					Object.values(committed.suiteRecoverySlots).map((slot) => slot.suite),
+				).catch(() => undefined);
+				await refreshInstalledAssets();
+			}
+		}
 		const committedRevision = preferences.getRevision() ?? 0;
 		const summary = await completeCommitted(job, {
 			suiteId: importedSuite.id,

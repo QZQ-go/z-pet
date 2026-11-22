@@ -1,5 +1,5 @@
-import { resolvePetLayoutContract } from "../pet-app/layout";
-import type { PetResizeEditorInitPayload } from "./events";
+import { resolveContainedImageRect, type PetImageSize } from "../asset-store/pet-geometry";
+import type { PetResizeEditorVisualGeometryPayload } from "./events";
 import type { ResizeEditorInteractionMode } from "./modes";
 import type { LogicalPoint } from "./scale";
 
@@ -7,33 +7,28 @@ export const RESIZE_EDITOR_INTERACTIVE_REGION_GRACE_PX = 10;
 export const RESIZE_EDITOR_CONTROL_COLUMN_HORIZONTAL_GRACE_PX = 18;
 export const RESIZE_EDITOR_CONTROL_COLUMN_VERTICAL_GRACE_PX = 44;
 
-export function resolveVisualGeometryForScale(
-  payload: PetResizeEditorInitPayload,
-  scale: number,
-): { left: number; top: number; right: number; bottom: number } {
-  const layout = resolvePetLayoutContract(scale, false);
-  const source = payload.visualGeometryLogicalPx;
+export type ResizeEditorLogicalRect = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
 
-  if (!source || payload.petScale <= 0) {
+export function resolvePreviewVisualRect(
+  snapshot: PetResizeEditorVisualGeometryPayload,
+  subjectFrameSize: PetImageSize,
+): ResizeEditorLogicalRect {
+  if (snapshot.status !== "ready") {
     return {
       left: 0,
       top: 0,
-      right: layout.subjectFrameSize.width,
-      bottom: layout.subjectFrameSize.height,
+      right: subjectFrameSize.width,
+      bottom: subjectFrameSize.height,
     };
   }
 
-  const scaleRatio = scale / payload.petScale;
-  const clampHorizontal = (value: number): number =>
-    clamp(value * scaleRatio, 0, layout.subjectFrameSize.width);
-  const clampVertical = (value: number): number =>
-    clamp(value * scaleRatio, 0, layout.subjectFrameSize.height);
-
+  const { imageSize, bounds } = snapshot.geometry;
+  const image = resolveContainedImageRect(subjectFrameSize, imageSize);
   return {
-    left: clampHorizontal(source.left),
-    top: clampVertical(source.top),
-    right: clampHorizontal(source.right),
-    bottom: clampVertical(source.bottom),
+    left: image.left + image.width * bounds.left,
+    top: image.top + image.height * bounds.top,
+    right: image.left + image.width * bounds.right,
+    bottom: image.top + image.height * bounds.bottom,
   };
 }
 
@@ -49,14 +44,6 @@ export function isPointInsideDomRect(
     point.y >= rect.top - paddingY &&
     point.y <= rect.bottom + paddingY
   );
-}
-
-function clamp(value: number, min: number, max: number): number {
-  if (max < min) {
-    return min;
-  }
-
-  return Math.min(max, Math.max(min, value));
 }
 
 function isVisibleElement(
@@ -205,65 +192,19 @@ function isPointInsideEditorControls({
   });
 }
 
-function isPointInsidePreviewVisual({
-  root,
-  point,
-  payload,
-  draftScale,
-  readSubjectPosition,
-}: {
-  root: HTMLElement;
-  point: LogicalPoint;
-  payload: PetResizeEditorInitPayload;
-  draftScale: number;
-  readSubjectPosition: (subject: HTMLElement) => LogicalPoint;
-}): boolean {
-  const subject = root.querySelector<HTMLElement>(
-    "[data-resize-editor-subject]",
-  );
-
-  if (!subject) {
-    return false;
-  }
-
-  const subjectPosition = readSubjectPosition(subject);
-  const visualGeometry = resolveVisualGeometryForScale(payload, draftScale);
-
-  return isPointInsideDomRect(
-    point,
-    {
-      left: subjectPosition.x + visualGeometry.left,
-      top: subjectPosition.y + visualGeometry.top,
-      right: subjectPosition.x + visualGeometry.right,
-      bottom: subjectPosition.y + visualGeometry.bottom,
-    },
-    4,
-  );
-}
-
 export function isPointInsideEditorInteractiveRegion({
   root,
   interactionMode,
   point,
-  payload,
-  draftScale,
-  readSubjectPosition,
+  visualRect,
 }: {
   root: HTMLElement;
   interactionMode: ResizeEditorInteractionMode;
   point: LogicalPoint;
-  payload: PetResizeEditorInitPayload;
-  draftScale: number;
-  readSubjectPosition: (subject: HTMLElement) => LogicalPoint;
+  visualRect: ResizeEditorLogicalRect;
 }): boolean {
   return (
     isPointInsideEditorControls({ root, interactionMode, point }) ||
-    isPointInsidePreviewVisual({
-      root,
-      point,
-      payload,
-      draftScale,
-      readSubjectPosition,
-    })
+    isPointInsideDomRect(point, visualRect, 4)
   );
 }

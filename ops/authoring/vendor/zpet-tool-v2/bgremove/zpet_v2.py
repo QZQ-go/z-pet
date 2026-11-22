@@ -50,6 +50,7 @@ PACKAGE_SUPPORTED_ACTION_GROUP_SLOTS = {
     "feedback-head-pat": "user-feedback",
     "feedback-shy": "user-feedback",
     "feedback-phone-call": "user-feedback",
+    "feedback-thinking": "user-feedback",
     "expression": "expression",
     "expression-singing": "expression",
     "expression-crying": "expression",
@@ -625,7 +626,7 @@ _ACTION_GROUP_SLOTS = {
     "idle": {"idle"},
     "free-activity": {"free-activity"},
     "working": {"working"},
-    "user-feedback": {"feedback-head-pat", "feedback-shy", "feedback-phone-call"},
+    "user-feedback": {"feedback-head-pat", "feedback-shy", "feedback-phone-call", "feedback-thinking"},
     "expression": {
         "expression", "expression-singing", "expression-crying", "expression-angry",
         "expression-happy", "expression-sleepy", "expression-smug", "expression-confused",

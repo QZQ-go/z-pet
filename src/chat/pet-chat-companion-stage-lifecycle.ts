@@ -12,6 +12,7 @@ import {
 } from '../shell/pet-presence-command';
 import {
 	mountPetChatCompanionStage,
+	resolveChatStageAppearance,
 	type PetChatCompanionStageController,
 	type PetChatCompanionStageSnapshot,
 } from './pet-chat-companion-stage';
@@ -21,7 +22,9 @@ import {
 } from './pet-chat-companion-stage-runtime-bridge';
 import type { AiChatTraceStore } from './pet-chat-observability';
 import type { PetChatStageProfile } from '../state/pet-chat-stage-profile';
-import type { PetStageViewportLayout } from '../runtime/pet-stage-viewport';
+import { resolveInstalledAssetGeometryMetadata } from "../pet-app/visual-geometry";
+import { resolveAssetForSlot } from "../asset-store/pet-appearance";
+import type { PetStageViewportProfileLayout } from '../runtime/pet-stage-viewport';
 
 export interface PetChatCompanionStageLifecycleController {
 	getMountKey(snapshot: PetChatCompanionStageSnapshot | undefined): string;
@@ -29,9 +32,11 @@ export interface PetChatCompanionStageLifecycleController {
 	sync(snapshot: PetChatCompanionStageSnapshot | undefined, mountKey: string): Promise<void>;
 	waitForMount(): Promise<void>;
 	getRuntimeBridge(): PetChatCompanionRuntimeBridge | null;
-	setChatStageProfile(profile: PetChatStageProfile): void;
+	setChatStageProfile(profile: PetChatStageProfile | undefined): void;
 	refreshLayout(): void;
-	getLayout(): PetStageViewportLayout | undefined;
+	getLayout(): PetStageViewportProfileLayout | undefined;
+	prepareRecommendation(): void;
+	getRecommendedOffsetY(): number | undefined;
 	dispose(): void;
 	ensureStageRequestListener(snapshot: PetChatCompanionStageSnapshot | undefined): void;
 	ensurePresenceCommandListener(snapshot: PetChatCompanionStageSnapshot | undefined): void;
@@ -45,6 +50,7 @@ export interface CreatePetChatCompanionStageLifecycleControllerOptions {
 	presenceCommandListen?: PetChatHandoffListen;
 	getIsPresenceFolded: () => boolean;
 	onPresenceFoldedChange: (isFolded: boolean) => void;
+	onLayoutChange?: () => void;
 }
 
 export function createPetChatCompanionStageLifecycleController({
@@ -55,10 +61,11 @@ export function createPetChatCompanionStageLifecycleController({
 	presenceCommandListen,
 	getIsPresenceFolded,
 	onPresenceFoldedChange,
+	onLayoutChange,
 }: CreatePetChatCompanionStageLifecycleControllerOptions): PetChatCompanionStageLifecycleController {
 	let stageController: PetChatCompanionStageController | null = null;
 	let disposed = false;
-	let previewProfile: PetChatStageProfile | undefined;
+	let previewProfile: { profile: PetChatStageProfile | undefined } | undefined;
 	let runtimeBridge: PetChatCompanionRuntimeBridge | null = null;
 	let mountKey = '';
 	let stageHost: HTMLElement | null = null;
@@ -119,6 +126,9 @@ export function createPetChatCompanionStageLifecycleController({
 		const nextMountPromise = mountPetChatCompanionStage(runtimeHost, {
 			snapshot,
 			emit,
+			onLayoutChange() {
+				if (!disposed && mountKey === nextMountKey && stageHost === host) onLayoutChange?.();
+			},
 		});
 		mountInFlightPromise = nextMountPromise;
 		mountInFlightKey = nextMountKey;
@@ -140,7 +150,8 @@ export function createPetChatCompanionStageLifecycleController({
 		mountInFlightKey = '';
 		mountInFlightHost = null;
 		stageController = mountedController;
-		if (previewProfile) stageController?.setChatStageProfile(previewProfile);
+		if (previewProfile) stageController?.setChatStageProfile(previewProfile.profile);
+		onLayoutChange?.();
 		runtimeBridge = stageController
 			? createPetChatCompanionRuntimeBridge({
 					getAvailableActionTokens: () => stageController?.getAvailableActionTokens() ?? [],
@@ -174,15 +185,21 @@ export function createPetChatCompanionStageLifecycleController({
 			presenceCommandUnlisten?.();
 		},
 		getMountKey(snapshot) {
-			return snapshot ? `${snapshot.handoffId ?? 'static-companion-stage'}:${snapshot.preferences.suiteLibrary.activeSuiteId}` : '';
+			if (!snapshot) return '';
+			const idle = resolveAssetForSlot(resolveChatStageAppearance(snapshot), 'idle');
+			const identity = resolveInstalledAssetGeometryMetadata(idle.src, snapshot.installedAssetRegistry)?.assetIdentity;
+			return JSON.stringify([snapshot.handoffId, snapshot.preferences.suiteLibrary.activeSuiteId,
+				idle.src, identity?.assetId, identity?.sha256 ?? identity?.revision]);
 		},
 
 		setChatStageProfile(profile) {
-			previewProfile = { ...profile };
-			stageController?.setChatStageProfile(previewProfile);
+			previewProfile = { profile };
+			stageController?.setChatStageProfile(profile);
 		},
 		refreshLayout() { stageController?.refreshLayout(); },
 		getLayout() { return stageController?.getLayout(); },
+		prepareRecommendation() { stageController?.prepareRecommendation(); },
+		getRecommendedOffsetY() { return stageController?.getRecommendedOffsetY(); },
 
 		getPreservedHost(snapshot, nextMountKey) {
 			return snapshot && stageHost && mountKey === nextMountKey

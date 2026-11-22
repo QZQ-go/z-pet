@@ -185,6 +185,42 @@ describe("createCompanionTurnCoordinator", () => {
 		expect(otherSuite?.messages).toHaveLength(1);
 	});
 
+	it("sends a new topic to a fresh active session with the new-chat model", async () => {
+		const conversationStore = await seedStoreFromSessions([
+			createSuiteSession({
+				id: "previous", suiteId: "suite-a",
+				modelSelection: { configurationId: "previous-route", modelId: "previous-model" },
+				messages: [{ id: "original", role: "user", text: "旧话题", includeInAiHistory: true, createdAt: 0 }],
+			}),
+		], "previous");
+		const defaultModel = { configurationId: "default-route", modelId: "new-chat-model" };
+		const harness = createCoordinatorHarness({ conversationStore, getNewSessionModelSelection: () => defaultModel });
+		const submission = await harness.coordinator.submit({ text: "新话题", newSession: true });
+		expect(submission.status).toBe("submitted");
+		if (submission.status !== "submitted") return;
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+		const sessionId = submission.turn.sessionId;
+		expect(await conversationStore.getActiveSessionId()).toBe(sessionId);
+		const created = await conversationStore.getSession({ sessionId });
+		expect(created).toMatchObject({ suiteId: "suite-a", modelSelection: defaultModel });
+		expect(created?.messages.map((message) => message.content)).toEqual(["新话题", "快捷回复"]);
+		const previous = await conversationStore.getSession({ sessionId: "previous" });
+		expect(previous?.messages.map((message) => message.content)).toEqual(["旧话题"]);
+	});
+
+	it("keeps the previous chat active and allows retry when the first send fails", async () => {
+		const conversationStore = await seedStoreFromSessions([createSuiteSession({ id: "previous", suiteId: "suite-a" })], "previous");
+		vi.spyOn(conversationStore, "appendMessage").mockRejectedValueOnce(new Error("write failed"));
+		const harness = createCoordinatorHarness({ conversationStore });
+		const draft = { text: "新话题", newSession: true };
+		expect(await harness.coordinator.submit(draft)).toEqual({ status: "blocked", reason: "append-failed" });
+		expect(await conversationStore.getActiveSessionId()).toBe("previous");
+		expect((await conversationStore.listSessions()).map((session) => session.id)).toEqual(["previous"]);
+		expect((await harness.coordinator.submit(draft)).status).toBe("submitted");
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+		expect(await conversationStore.listSessions()).toHaveLength(2);
+	});
+
 	it("rejects an empty quick submission without touching the store", async () => {
 		const conversationStore = createMemoryConversationStore();
 		const harness = createCoordinatorHarness({ conversationStore });
@@ -271,6 +307,42 @@ describe("createCompanionTurnCoordinator", () => {
 		expect(settled.outcome).toBe("failed");
 		expect(settled.errorKind).toBe("provider-unavailable");
 		expect(settled.assistantMessageId).toBeTypeOf("string");
+	});
+
+	it.each(["failed", "cancelled"] as const)("ends quick-turn presence once when the turn is %s", async (outcome) => {
+		const presenceSignals: AiChatPresenceFeedbackSignal[] = [];
+		let releaseStartedDispatch!: () => void;
+		const startedDispatchGate = new Promise<void>((resolve) => { releaseStartedDispatch = resolve; });
+		let reportStarted!: () => void;
+		const startedReported = new Promise<void>((resolve) => { reportStarted = resolve; });
+		const harness = createCoordinatorHarness({
+			onPresenceSignal: async (signal) => {
+				presenceSignals.push(signal);
+				if (signal.type === "presence-started") {
+					reportStarted();
+					await startedDispatchGate;
+				}
+			},
+			respond: (input) => (async function* () {
+				const ids = { conversationId: input.conversationId ?? "", messageId: input.messageId ?? "" };
+				yield { type: "chat-started", ...ids, suiteId: "suite-a", providerId: "mock", modelId: "mock" };
+				await startedReported;
+				releaseStartedDispatch();
+				await new Promise((resolve) => setTimeout(resolve, 0));
+				if (outcome === "failed") {
+					yield { type: "chat-failed", ...ids, error: "provider-unavailable", recoverable: true };
+				} else {
+					yield { type: "chat-cancelled", ...ids, reason: "user-stop" };
+				}
+			})(),
+		});
+
+		await harness.coordinator.submit({ text: "结束快捷回复" });
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+		await vi.waitFor(() => expect(presenceSignals.some((signal) => signal.type === "presence-ended")).toBe(true));
+		const endedSignals = presenceSignals.filter((signal) => signal.type === "presence-ended");
+		expect(endedSignals).toHaveLength(1);
+		expect(endedSignals[0]).toMatchObject({ reason: outcome });
 	});
 
 	it("settles a turn as failed when the responder stream ends without a terminal event", async () => {

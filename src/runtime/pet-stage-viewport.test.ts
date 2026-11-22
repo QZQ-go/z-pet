@@ -281,11 +281,12 @@ describe("resolvePetStageViewportProfileLayout", () => {
 		});
 	}
 
-	it("returns the auto layout untouched for an identity profile", () => {
+	it("preserves the auto layout and reports limits for an identity profile", () => {
 		const auto = resolveLayout();
-		const profiled = resolveProfileLayout(identityProfile);
+		const { profileFit, ...profiled } = resolveProfileLayout(identityProfile);
 
 		expect(profiled).toEqual(auto);
+		expect(profileFit).toMatchObject({ requestedMultiplier: 1, effectiveMultiplier: 1, maxMultiplier: 1, limit: "height" });
 	});
 
 	it("scales the subject by the multiplier and keeps it inside the stage", () => {
@@ -317,6 +318,7 @@ describe("resolvePetStageViewportProfileLayout", () => {
 
 		expect(containScale).toBeGreaterThan(baseInput.maxScale);
 		expect(profiled.scale).toBeCloseTo(containScale, 6);
+		expect(profiled.profileFit).toMatchObject({ requestedMultiplier: 8, limit: "height" });
 		expect(profiled.fits).toBe(true);
 		expect(profiled.visualRect.height).toBeCloseTo(profiled.availableRect.height, 6);
 	});

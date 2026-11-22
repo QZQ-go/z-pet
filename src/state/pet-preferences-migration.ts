@@ -1,6 +1,7 @@
 import {
   clampDividerPercent,
   clampPetScale,
+  clampReplyBubbleDurationSeconds,
   sanitizeGalleryItems,
   sanitizeGallerySystemItemNames,
   sanitizePerformancePowerMode,
@@ -71,11 +72,64 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
       return normalized.changed ? { ...suite, galleryItems: normalized.galleryItems } : suite;
     }),
   };
+  const recoveryState = sanitizeSuiteRecoverySlots(
+    preferences.suiteRecoverySlots,
+    suiteLibrary.suites,
+    preferences.installedAssetRegistry,
+  );
+  const suiteRecoveryCorruptSuiteIds = [
+    ...new Set([
+      ...recoveryState.corruptSuiteIds,
+      ...(Array.isArray(preferences.suiteRecoveryCorruptSuiteIds)
+        ? preferences.suiteRecoveryCorruptSuiteIds.filter((id): id is string => typeof id === 'string' && id.length <= 160)
+        : []),
+    ]),
+  ].filter((id) => suiteLibrary.suites.some((suite) => suite.id === id)).slice(0, 500);
 
   return {
     ...projectPreferencesFromSuiteLibrary(suiteLibrary, localAppState),
+    suiteRecoverySlots: recoveryState.slots,
+    suiteRecoveryCorruptSuiteIds,
     performancePowerMode: sanitizePerformancePowerMode(preferences.performancePowerMode),
     rendererPreference: sanitizeRendererPreference(preferences.rendererPreference),
     themePreference: sanitizeThemePreference(preferences.themePreference),
+    replyBubbleDurationSeconds: clampReplyBubbleDurationSeconds(preferences.replyBubbleDurationSeconds),
   };
+}
+
+function sanitizeSuiteRecoverySlots(
+  value: unknown,
+  currentSuites: PetPreferences['suiteLibrary']['suites'],
+  installedAssetRegistry?: PetPreferencesCandidate['installedAssetRegistry'],
+): { slots: PetPreferences['suiteRecoverySlots']; corruptSuiteIds: string[] } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { slots: {}, corruptSuiteIds: [] };
+  const source = value as Record<string, unknown>;
+  const result: PetPreferences['suiteRecoverySlots'] = {};
+  const corruptSuiteIds: string[] = [];
+  for (const [suiteId, rawSlot] of Object.entries(source).slice(0, 500)) {
+    if (!suiteId || suiteId.length > 160) continue;
+    const currentSuite = currentSuites.find((suite) => suite.id === suiteId);
+    if (!currentSuite) continue;
+    if (!rawSlot || typeof rawSlot !== 'object' || Array.isArray(rawSlot)) {
+      corruptSuiteIds.push(suiteId);
+      continue;
+    }
+    const slot = rawSlot as { suite?: unknown; savedAt?: unknown };
+    if (typeof slot.savedAt !== 'string' || slot.savedAt.length > 64
+      || !slot.suite || typeof slot.suite !== 'object' || (slot.suite as { id?: unknown }).id !== suiteId) {
+      corruptSuiteIds.push(suiteId);
+      continue;
+    }
+    const normalized = sanitizeSuiteLibrary(
+      { activeSuiteId: suiteId, suites: [slot.suite] },
+      currentSuite,
+      installedAssetRegistry,
+    ).suites[0];
+    if (!normalized || normalized.id !== suiteId) {
+      corruptSuiteIds.push(suiteId);
+      continue;
+    }
+    result[suiteId] = { suite: normalized, savedAt: slot.savedAt };
+  }
+  return { slots: result, corruptSuiteIds };
 }

@@ -26,8 +26,6 @@ import {
 	type ActionTemplatesViewModel,
 } from "./action-templates-view-model";
 import {
-	createPetActionDurationPresentation,
-	formatPetActionDurationText,
 	getPetActionPlaybackSemantics,
 } from "./action-effect-presentation";
 import {
@@ -259,13 +257,14 @@ function renderTemplateList(
 
 /**
  * 模板库素材操作并入查看器控制条：整组只在模板库视图显示，当前桌宠动作
- * 视图隐藏；当前素材名由舞台下方注解行承接，不再铺设独立卡片。
+ * 视图隐藏；临时素材名由舞台下方注解行的元信息承接，不再铺设独立卡片。
  */
 /**
  * 使用场景上下文并入查看器标题行：隐藏原生 select 承接值与 change 链路，
  * 可见交互复用共享紧凑选择菜单（与状态组筛选同一语言），避免原生弹层与
- * 全宽行把标题和舞台撑开。单 usage 同位渲染静态当前动作组文本，标题行
- * 高度与舞台画幅在模板切换间保持一致，注解行不再重复这段上下文。
+ * 全宽行把标题和舞台撑开。使用数量已由左侧卡片承接，不再铺设前缀标签；
+ * 单 usage 同位渲染静态当前动作组文本，标题行高度与舞台画幅在模板切换间
+ * 保持一致。
  */
 function renderUsageBrowser(viewModel: ActionTemplatesViewModel, state: ActionTemplatesPageState): string {
 	if (state.viewMode !== "current-suite") return "";
@@ -276,7 +275,6 @@ function renderUsageBrowser(viewModel: ActionTemplatesViewModel, state: ActionTe
 	if (entry.usages.length === 1) {
 		const label = usageLabel(entry.usages[0]!);
 		return `
-			<span class="console-action-templates__usage-label">使用场景</span>
 			<span class="console-action-templates__usage-static" data-action-templates-usage-static title="${escapeHtml(label)}">${escapeHtml(label)}</span>
 		`.trim();
 	}
@@ -285,7 +283,6 @@ function renderUsageBrowser(viewModel: ActionTemplatesViewModel, state: ActionTe
 		label: usageLabel(usage),
 	}));
 	return `
-		<span class="console-action-templates__usage-label">使用场景 ${entry.usageCount}</span>
 		<span class="console-action-templates__usage-select">
 			<select class="pet-ui-select pet-ui-select--compact pet-ui-native-select-proxy" data-action-templates-usage aria-label="动作组使用场景" aria-hidden="true" tabindex="-1">${options.map((option) =>
 				`<option value="${escapeHtml(option.value)}"${option.value === state.selectedActionGroupId ? " selected" : ""}>${escapeHtml(option.label)}</option>`).join("")}</select>
@@ -334,54 +331,33 @@ function renderViewerTags(
 }
 
 /**
- * 舞台下方的一行注解：一条备注加零散的浏览上下文（节奏、停留、回落、
- * 素材来源、不可用原因与修复方向）。当前动作组归属由标题行使用场景槽位
- * 承接，此处不重复；技术事实（action id、motion token、required duration）
- * 由蓝图 Inspector 的 disclosure 承接，不进入本页。
+ * 舞台下方注解：常规态只保留一条动作组 / 模板备注，没有备注就不占位。
+ * 节奏、停留、回落与素材归属不再常驻——行为由预览直接呈现，技术事实
+ * （action id、motion token、required duration）由蓝图 Inspector 的
+ * disclosure 承接，不进入本页。元信息行只在非常规状态出现：模板不可用
+ * （原因 + 修复方向）、当前筛选没有可预览动作组、模板库临时替换素材。
  */
 function renderViewerNote(
 	viewModel: ActionTemplatesViewModel,
-	state: Pick<ActionTemplatesPageState, "viewMode" | "selectedTemplateId" | "selectedActionGroupId" | "selectedMaterialId" | "libraryMaterialOverride">,
+	state: Pick<ActionTemplatesPageState, "viewMode" | "selectedTemplateId" | "selectedActionGroupId" | "libraryMaterialOverride">,
 ): string {
 	const template = resolveTemplate(viewModel, state.selectedTemplateId);
 	const currentGroup = state.viewMode === "current-suite"
 		? resolveCurrentGroup(viewModel, template.id, state.selectedActionGroupId)
 		: null;
-	const targetSlot = resolvePreviewTargetSlot(template, currentGroup);
-	const missingTemplate = template.runtime.availability.reasonCode === "missing-template";
-	const idleUnavailable = isIdlePreview(template, currentGroup, state.viewMode);
-	const playbackType = resolvePreviewPlaybackType(template, targetSlot);
-	const usesPresetTiming = template.timingPolicy === "preset";
-	const motionDurationMs = template.runtime.motionDurationBySlot[targetSlot as PetVisualSlot] ?? template.templateMotionCycleMs;
-	const duration = createPetActionDurationPresentation({
-		templateMotionCycleMs: template.templateMotionCycleMs,
-		actionGroupStayMs: currentGroup?.duration.actionGroupStayMs,
-	});
-	const description = currentGroup?.description.trim() || template.description.trim() || template.notes.trim() || "暂无备注";
+	const description = currentGroup?.description.trim() || template.description.trim() || template.notes.trim();
 	const meta: string[] = [];
-	if (!missingTemplate && !idleUnavailable) {
-		meta.push(usesPresetTiming ? "预置节奏" : `运动周期约 ${escapeHtml(duration.templateMotionCycleText)}`);
-		if (usesPresetTiming && playbackType === "once") {
-			meta.push(`<span data-action-templates-motion-duration>动作完成约 ${escapeHtml(formatPetActionDurationText(motionDurationMs))}</span>`);
-		}
-	}
 	if (state.viewMode === "all") {
 		const override = state.libraryMaterialOverride;
-		const overrideLabel = override?.label ? `「${escapeHtml(override.label)}」` : "";
-		meta.push(override ? `临时素材${overrideLabel} · 仅用于本次预览` : "默认桌宠素材 · 仅用于预览");
-	} else if (currentGroup && state.selectedActionGroupId) {
-		if (duration.actionGroupStayText) meta.push(`停留 ${escapeHtml(duration.actionGroupStayText)}`);
-		if (currentGroup.returnTargetLabel) meta.push(`回落 ${escapeHtml(currentGroup.returnTargetLabel)}`);
-		const material = currentGroup.materials.find((candidate) => candidate.id === state.selectedMaterialId);
-		if (material) meta.push(`素材「${escapeHtml(material.label ?? "未命名素材")}」${material.previewOnly ? " · 已停用 / 仅预览" : ""}`);
-	} else {
+		if (override) meta.push(`临时素材${override.label ? `「${escapeHtml(override.label)}」` : ""} · 仅用于本次预览`);
+	} else if (!currentGroup || !state.selectedActionGroupId) {
 		meta.push("当前筛选下没有可预览的动作组");
 	}
 	if (template.runtime.availability.status === "unavailable") {
 		meta.push(`${escapeHtml(template.runtime.availability.message)} · 修复：${escapeHtml(template.runtime.availability.repairDirection)}`);
 	}
 	return `
-		<p class="console-action-templates__note-text">${escapeHtml(description)}</p>
+		${description ? `<p class="console-action-templates__note-text">${escapeHtml(description)}</p>` : ""}
 		${meta.length > 0 ? `<p class="console-action-templates__note-meta">${meta.join(`<span class="console-action-templates__note-separator" aria-hidden="true">·</span>`)}</p>` : ""}
 	`.trim();
 }
@@ -396,6 +372,14 @@ function renderPageShell(
 		? resolveCurrentGroup(viewModel, template.id, state.selectedActionGroupId)
 		: null;
 	const canPlay = template.runtime.availability.status === "available" && (!isCurrentSuite || Boolean(currentGroup && state.selectedActionGroupId)) && !isIdlePreview(template, currentGroup, state.viewMode);
+	// HUD 初始态与 updatePhaseUi 的 idle 分支保持一致：常规待命留白，
+	// 只有不可播放 / 不可试演这类异常才在首次渲染时呈现文字。
+	const hudUnavailable = template.runtime.availability.status === "unavailable" || (isCurrentSuite && !currentGroup);
+	const hudIdleUnavailable = isIdlePreview(template, currentGroup, state.viewMode);
+	const hudTitle = hudUnavailable || hudIdleUnavailable ? "无法播放" : "";
+	const hudDetail = hudUnavailable
+		? template.runtime.availability.message ?? "当前筛选下没有可预览的动作组"
+		: hudIdleUnavailable ? "待机模板暂不支持试演" : "";
 	return `
 		<section class="console-action-templates" data-action-templates-page data-action-templates-phase="${escapeHtml(state.preview.phase)}">
 			<aside class="console-action-templates__browser" aria-label="动作模板浏览">
@@ -423,7 +407,7 @@ function renderPageShell(
 				</header>
 				<div class="console-action-templates__stage" data-action-templates-preview-host aria-label="动作模板实时预览"></div>
 				<div class="console-action-templates__bar">
-					<div class="console-action-templates__hud" data-action-templates-preview-hud role="status" aria-live="polite" aria-atomic="true"><span class="console-action-templates__hud-dot" aria-hidden="true"></span><strong data-action-templates-hud-title>${state.preview.phase === "idle" ? "准备播放" : escapeHtml(template.displayLabel)}</strong><span data-action-templates-hud-detail>${state.preview.phase === "idle" ? "选择模板后自动播放一次" : escapeHtml(template.playback.label)}</span></div>
+					<div class="console-action-templates__hud${hudTitle === "" && hudDetail === "" ? " is-empty" : ""}" data-action-templates-preview-hud role="status" aria-live="polite" aria-atomic="true"><span class="console-action-templates__hud-dot" aria-hidden="true"></span><strong data-action-templates-hud-title>${escapeHtml(hudTitle)}</strong><span data-action-templates-hud-detail>${escapeHtml(hudDetail)}</span></div>
 					<div class="console-action-templates__controls" role="toolbar" aria-label="舞台与素材控制"><button class="pet-ui-button pet-ui-button--primary" type="button" data-action-templates-play${canPlay ? "" : " disabled"}>播放</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-replay disabled>重播</button><button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-templates-stop disabled>停止</button>${renderLibraryMaterialControls(state)}</div>
 				</div>
 				<div class="console-action-templates__note" data-action-templates-detail>${renderViewerNote(viewModel, state)}</div>
@@ -624,6 +608,8 @@ function updatePhaseUi(
 ): void {
 	// 预览阶段并入 HUD：圆点随 phase 变色，文字以前缀拼进 detail，
 	// 标题行只保留对象身份与浏览上下文，不再单独承接实时状态。
+	// 常规待命（idle）保持空白并隐藏圆点，HUD 只在播放中、不可播放
+	// 与试演失败时说话；DOM 常驻以保住 aria-live 通告。
 	const phaseLabel: Record<ActionPreviewSessionState["phase"], string> = {
 		idle: "待命", trigger: "翻牌入场", action: "动作执行", hold: "姿态保持", fallback: "回到基础状态", error: "试演失败",
 	};
@@ -649,14 +635,16 @@ function updatePhaseUi(
 	if (title) title.textContent = state.phase === "error"
 		? previewFailure?.title ?? template.displayLabel
 		: unavailable || idleUnavailable ? "无法播放"
-		: state.phase === "idle" ? "准备播放"
+		: state.phase === "idle" ? ""
 		: template.displayLabel;
 	const detail = root.querySelector<HTMLElement>("[data-action-templates-hud-detail]");
 	if (detail) detail.textContent = state.phase === "error"
 		? previewFailure?.detail ?? state.message ?? template.playback.label
 		: unavailable ? template.runtime.availability.message ?? "当前筛选下没有可预览的动作组"
 		: idleUnavailable ? "待机模板暂不支持试演"
-		: state.message ?? (state.phase === "idle" ? "选择模板后自动播放" : `${phaseLabel[state.phase]} · ${playback.label}`);
+		: state.message ?? (state.phase === "idle" ? "" : `${phaseLabel[state.phase]} · ${playback.label}`);
+	const hud = root.querySelector<HTMLElement>("[data-action-templates-preview-hud]");
+	hud?.classList.toggle("is-empty", (title?.textContent ?? "") === "" && (detail?.textContent ?? "") === "");
 	root.querySelector<HTMLButtonElement>("[data-action-templates-play]")!.disabled = unavailable || idleUnavailable;
 	root.querySelector<HTMLButtonElement>("[data-action-templates-stop]")!.disabled = state.request === null;
 	root.querySelector<HTMLButtonElement>("[data-action-templates-replay]")!.disabled = state.lastRequest === null || unavailable || idleUnavailable;

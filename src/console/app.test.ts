@@ -17,7 +17,11 @@ import {
 	seedTwoSuitePreferences,
 } from "./test-helpers";
 import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
-import { DEFAULT_PET_REST_CONFIG, PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
+import {
+	DEFAULT_PET_REST_CONFIG,
+	DEFAULT_PET_SCHEDULER_CONFIG,
+	PET_FLIP_TRANSITION_MS,
+} from "../runtime/pet-runtime-contract";
 import * as runtimeEnvironment from "../pet-app/runtime-environment";
 
 const {
@@ -171,6 +175,13 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-workspace="suite"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-nav="suite"]')?.getAttribute("aria-current")).toBe("page");
 		expect(root.querySelector("[data-console-workspace-body] [data-console-panel='suite']")).not.toBeNull();
+		const suiteRepositoryLink = root.querySelector<HTMLAnchorElement>("[data-suite-repository-link]");
+		expect(suiteRepositoryLink?.getAttribute("href")).toBe("https://pet.qzq.zone/");
+		expect(suiteRepositoryLink?.getAttribute("target")).toBe("_blank");
+		expect(suiteRepositoryLink?.getAttribute("rel")).toBe("noopener noreferrer");
+		const suiteRepositoryCopy = root.querySelector("[data-suite-repository-copy]");
+		expect(suiteRepositoryCopy?.textContent).toBe("前往桌宠仓库，遇见更多桌宠吧！");
+		expect(suiteRepositoryLink?.parentElement).toBe(suiteRepositoryCopy?.parentElement);
 		const suiteImportTrigger = root.querySelector<HTMLButtonElement>(
 			"[data-console-workspace-header] [data-suite-import]",
 		);
@@ -185,6 +196,7 @@ describe("console app", () => {
 		root
 			.querySelector<HTMLElement>("[data-console-nav='traits']")
 			?.click();
+		expect(root.querySelector("[data-suite-repository-link]")).toBeNull();
 		expect(
 			root.querySelector("[data-console-workspace-header] .pet-console-traits-actions.pet-console-workspace-actions"),
 		).not.toBeNull();
@@ -1030,6 +1042,42 @@ describe("console app", () => {
 		cleanup();
 	});
 
+	it("shows and saves the activity frequency slider only in the free-activity state group", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		const slider = root.querySelector<HTMLInputElement>("[data-action-workflow-frequency-slider]")!;
+		const control = root.querySelector<HTMLElement>("[data-action-workflow-frequency-control]")!;
+		expect(control.hidden).toBe(true);
+
+		const stateSelect = root.querySelector<HTMLSelectElement>("[data-action-workflow-state-select]")!;
+		stateSelect.value = "free-activity";
+		stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(control.hidden).toBe(false);
+		slider.value = "50";
+		slider.dispatchEvent(new Event("input", { bubbles: true }));
+		slider.dispatchEvent(new Event("change", { bubbles: true }));
+		await flushMicrotasks(12);
+
+		const savedPreferences = readSandboxPreferences(storage);
+		const savedSuite = resolveActivePetSuite(savedPreferences.suiteLibrary);
+		expect(savedPreferences.schedulerConfig).toEqual({
+			...DEFAULT_PET_SCHEDULER_CONFIG,
+			freeActivityDelayMs: 10_000,
+		});
+		expect(savedSuite.schedulerConfig).toEqual(savedPreferences.schedulerConfig);
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "自由活动频率已保存" }),
+		);
+		cleanup();
+	});
+
 	it("persists removal of the random activity pool from the blueprint inspector", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -1366,7 +1414,8 @@ describe("console app", () => {
 			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-block")).toHaveLength(8);
 			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row")).toHaveLength(13);
 			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row--standalone")).toHaveLength(0);
-			// 设置行操作按钮（含备份 / 旧设置入口）消费 ghost + compact 具名变体。
+			expect(advancedWorkspace?.querySelector("[data-legacy-recovery-workspace]")).toBeNull();
+			// 设置行操作按钮消费 ghost + compact 具名变体。
 			const advancedActions = Array.from(
 				advancedWorkspace?.querySelectorAll<HTMLButtonElement>(
 					".pet-console-advanced-row__actions > button.pet-console-button",
@@ -1731,6 +1780,40 @@ describe("console app", () => {
 			).toBe("可更新至 0.2.2");
 			expect(root.querySelector("[data-app-update-download]")).not.toBeNull();
 
+			cleanup();
+		});
+	});
+
+	describe("advanced quick reply bubble duration", () => {
+		it("persists a whole-second duration within the supported range", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+
+			const input = root.querySelector<HTMLInputElement>("[data-reply-bubble-duration]");
+			expect(input?.value).toBe("5");
+			expect(input?.min).toBe("3");
+			expect(input?.max).toBe("15");
+			expect(input?.step).toBe("1");
+
+			input!.value = "11";
+			input!.dispatchEvent(new Event("change", { bubbles: true }));
+			await vi.waitFor(() => {
+				expect(readSandboxPreferences(storage).replyBubbleDurationSeconds).toBe(11);
+			});
+
+			const currentInput = root.querySelector<HTMLInputElement>("[data-reply-bubble-duration]");
+			if (currentInput) {
+				currentInput.value = "16";
+				currentInput.dispatchEvent(new Event("change", { bubbles: true }));
+				expect(currentInput.value).toBe("11");
+			}
+			expect(readSandboxPreferences(storage).replyBubbleDurationSeconds).toBe(11);
 			cleanup();
 		});
 	});

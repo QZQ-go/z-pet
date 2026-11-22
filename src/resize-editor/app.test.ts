@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PET_RESIZE_EDITOR_APPLY_EVENT,
   PET_RESIZE_EDITOR_CANCEL_EVENT,
@@ -127,6 +127,7 @@ function createInitPayload(): PetResizeEditorInitPayload {
       frontAssetSrc: "/idle.webp",
       backAssetSrc: "/working.webp",
     },
+    visualGeometry: { status: "pending" },
     mainWindow: {
       outerPositionPhysicalPx: { x: 200, y: 300 },
       outerSizePhysicalPx: { width: 464, height: 584 },
@@ -146,11 +147,12 @@ function createInitPayload(): PetResizeEditorInitPayload {
 function createVisualGeometryInitPayload(): PetResizeEditorInitPayload {
   return {
     ...createInitPayload(),
-    visualGeometryLogicalPx: {
-      left: 32,
-      top: 124,
-      right: 288,
-      bottom: 316,
+    visualGeometry: {
+      status: "ready",
+      geometry: {
+        imageSize: { width: 320, height: 440 },
+        bounds: { left: 32 / 320, top: 124 / 440, right: 288 / 320, bottom: 316 / 440 },
+      },
     },
   };
 }
@@ -195,6 +197,8 @@ function createBottomClampedSliderInitPayload(): PetResizeEditorInitPayload {
 }
 
 describe("pet resize editor app", () => {
+  let cleanupWindowListeners: () => void;
+
   beforeEach(() => {
     vi.clearAllMocks();
     listenersByEvent.clear();
@@ -214,6 +218,75 @@ describe("pet resize editor app", () => {
       callback(0);
       return 1;
     });
+    const windowListeners = vi.spyOn(window, "addEventListener");
+    const cursorPolls = vi.spyOn(window, "setInterval");
+    const pointerReleaseTimers = vi.spyOn(window, "setTimeout");
+    cleanupWindowListeners = () => {
+      for (const [type, listener, options] of windowListeners.mock.calls) {
+        window.removeEventListener(type, listener, options);
+      }
+      for (const result of cursorPolls.mock.results) {
+        if (result.type === "return") window.clearInterval(result.value);
+      }
+      for (const result of pointerReleaseTimers.mock.results) {
+        if (result.type === "return") window.clearTimeout(result.value);
+      }
+      windowListeners.mockRestore();
+      cursorPolls.mockRestore();
+      pointerReleaseTimers.mockRestore();
+    };
+  });
+
+  afterEach(() => cleanupWindowListeners());
+
+  it.each([1, 2])("uses the same projected square outline for the frame and native cursor at DPR %i", async (scaleFactor) => {
+    enableTauriRuntime();
+    const initial = createInitPayload();
+    const payload: PetResizeEditorInitPayload = {
+      ...initial,
+      petScale: 0.71,
+      mainWindow: {
+        ...initial.mainWindow,
+        outerPositionPhysicalPx: { x: 200 * scaleFactor, y: 300 * scaleFactor },
+        scaleFactor,
+      },
+      overlay: { ...initial.overlay, scaleFactor },
+      visualGeometry: {
+        status: "ready",
+        geometry: {
+          imageSize: { width: 1500, height: 2000 },
+          bounds: {
+            left: 212 / 1500,
+            top: 920 / 2000,
+            right: 1291 / 1500,
+            bottom: 1872 / 2000,
+          },
+        },
+      },
+    };
+    let cursor = { x: 370 * scaleFactor, y: 520 * scaleFactor };
+    invokeMock.mockImplementation(async (command: string) => command === "cursor_position" ? cursor : null);
+    const root = document.createElement("div");
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, payload);
+
+    const subject = root.querySelector<HTMLElement>("[data-resize-editor-subject]")!;
+    const controls = root.querySelector<HTMLElement>("[data-resize-editor-controls]")!;
+    const slider = root.querySelector<HTMLInputElement>("[data-resize-editor-slider]")!;
+    const edge = (name: string) => Number.parseFloat(subject.style.getPropertyValue(`--pet-visual-${name}-px`));
+    expect(edge("right") - edge("left") + 20).toBeCloseTo(183.2887, 3);
+    expect(edge("bottom") - edge("top") + 20).toBeCloseTo(164.0693, 3);
+    expect(Number.parseFloat(controls.style.top)).toBe(Math.round(Number.parseFloat(subject.style.top) + edge("bottom") + 12));
+    await vi.waitFor(() => expect(setIgnoreCursorEventsMock).toHaveBeenLastCalledWith(false));
+
+    cursor = { x: 370 * scaleFactor, y: 400 * scaleFactor };
+    window.dispatchEvent(new MouseEvent("mousemove"));
+    await vi.waitFor(() => expect(setIgnoreCursorEventsMock).toHaveBeenLastCalledWith(true));
+
+    slider.value = "86";
+    slider.dispatchEvent(new Event("input"));
+    expect(edge("right") - edge("left") + 20).toBeCloseTo(217.8167, 3);
+    expect(edge("bottom") - edge("top") + 20).toBeCloseTo(194.5333, 3);
   });
 
   it("announces boot readiness, renders the idle preview, then announces preview readiness", async () => {
@@ -525,6 +598,24 @@ describe("pet resize editor app", () => {
     expect(toolbar.parentElement).toBe(controls);
     expect(toolbar.classList.contains("pet-resize-actions")).toBe(false);
     expect(slider.nextElementSibling).toBe(toolbar);
+  });
+
+  it.each(["pending", "failed"] as const)("uses a full-frame %s fallback and can close the editor", async (status) => {
+    const root = document.createElement("div");
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, { ...createInitPayload(), visualGeometry: { status } });
+    const subject = root.querySelector<HTMLElement>("[data-resize-editor-subject]")!;
+    expect(subject.style.getPropertyValue("--pet-visual-left-px")).toBe("0px");
+    expect(subject.style.getPropertyValue("--pet-visual-top-px")).toBe("0px");
+    expect(subject.style.getPropertyValue("--pet-visual-right-px")).toBe("320px");
+    expect(subject.style.getPropertyValue("--pet-visual-bottom-px")).toBe("440px");
+
+    const action = status === "failed" ? "cancel" : "apply";
+    root.querySelector<HTMLButtonElement>(`[data-resize-editor-action='${action}']`)!.click();
+    await vi.waitFor(() => expect(emitMock).toHaveBeenCalledWith(
+      action === "cancel" ? PET_RESIZE_EDITOR_CANCEL_EVENT : PET_RESIZE_EDITOR_APPLY_EVENT,
+      expect.objectContaining({ handoffId: "handoff-1" }),
+    ));
   });
 
   it("keeps the initial slider scale when the bottom anchor is clamped above controls", async () => {

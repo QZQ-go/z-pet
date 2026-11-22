@@ -2,7 +2,10 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-01（ZP-2026-0152：外部工具的 canonical 判定适配）
+> 最后更新：2026-11-21（ZP-2026-0173：显式整包替换、恢复槽与资产引用保护）
+> Verified: 2026-11-21
+> Code-Anchor: src/state/pet-preferences-service-operations.ts#createPetPreferencesOperations
+> Code-Anchor: src/suite/pet-suite-package-install-service.ts#createPackageInstallService
 > 更新触发：开放桌宠包格式、资产引用与回收、套组头像或外部创作工具读写边界变化；动作模板 package migration 与显式选择兼容边界变化
 
 ## 职责
@@ -380,6 +383,14 @@ AppLocalData/
 - 每个 operation 独占 `packageInstanceId`，资产仍落在 `user:imported/<package-instance-id>/…`；commit 前失败只回收本 operation 未被引用的资产，commit 后只补写回执。
 - 提交证据 `install-jobs/evidence/<operationId>.json` 记录 operationId、实际 suiteId 与 committed revision，使 256 条滚动 mutation 回执淘汰后仍能对账“已提交但 job/回执未更新”。
 
+### 显式包替换与恢复（ZP-2026-0173）
+
+普通 `suite-import` 仍只追加新 suite。升级和恢复使用独立 `suite-package-upgrade` / `suite-package-restore` mutation，目标绑定明确 suite ID 与读取时 revision；升级 job 另绑定 payload SHA-256。包导入器只有在显式传入 replacement target 时才重用现有 suite ID，不按公开 metadata 推断目标。
+
+每个 suite 的 preferences 本机字段 `suiteRecoverySlots[suiteId]` 最多存一份 `PetSuite` 快照和时间戳，且不属于 `PetPortableSuite`，不会写入 `.zpet`。恢复快照的 user asset refs 与当前套组一起交给 `collectAppDataAssetReferenceCounts`，因此升级交换提交前旧资源受当前引用保护，提交确认后 GC 仅删除 current、恢复槽及其他 suite 都不引用的资源。`suiteRecoveryCorruptSuiteIds` 记录无法结构化读取的槽位，恢复拒绝并保留当前套组。
+
+升级与恢复复用 `install-jobs` 持久队列、单一 main executor、preferences CAS 和 `state/imports/` journal。升级先验证不可变 payload 并写本 operation 拥有的新资源，再单次 CAS 替换 suite 与旋转槽位。恢复不接受包 payload，按 suite ID 和 expected revision 单次 CAS 交换 current 与 slot。只有 commit 确认后才完成 job 并做资产 GC；提交结果未知时依赖 canonical commit evidence / journal 对账，不提前清理。
+
 ### Asset ID
 
 导入后的 user asset 应生成本机稳定 ID，例如：
@@ -605,7 +616,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - `src/suite/pet-suite-package-manifest.ts`：portable suite package manifest 的最小纯数据边界，负责创建、解析、序列化和清洗 open package manifest，校验 package asset refs / assets / suite metadata / suite gallery membership，并把可分享套组包与本机 installed asset registry 的边界固定下来。
 - `src/suite/pet-suite-package-bundle.ts`：portable suite package bundle 的纯 TypeScript 校验层，负责在 zip、Tauri filesystem 或 UI 介入前，把已清洗的 manifest 与内存中的 package asset payload 对齐，校验 package refs、metadata 与 payload 一致性，并可保留可选 package preview payload，返回确定性的 bundle 结果或 `null`；它不读取文件、不计算 hash、不安装素材，也不触碰 suite library 状态。
 - `src/suite/pet-suite-package-archive.ts`：portable `.zpet` archive 的纯 TypeScript zip reader / writer，负责把 `PetSuitePackageBundle` 序列化为包含 `manifest.json`、`assets/*` 与可选 `thumbnails/preview.webp` 的 archive bytes，并从 archive bytes 读回 manifest、asset payload 与 preview payload 后复用 manifest / bundle 层校验；它不负责文件选择、Tauri 文件系统、导入 staging、hash 计算或安装到 app data asset store。
-- `src/suite/pet-suite-package-import.ts`：portable `.zpet` import staging 的最小编排边界，负责解析 archive bundle，为本次导入生成新的 package instance id，把 manifest 中的 `package` asset refs 安装为 `user:imported/<package-instance-id>/<asset-id>`，把 appearance refs、动作组 refs、动作组素材池与 gallery items 重写成本机 user refs，再追加为新的本地 suite。导入后的 suite 会生成 `actionGroupsV2`，但公开 v1 manifest 仍保持兼容字段。当前已保证无效 archive 或安装异常会返回 `null`，不会改变 active suite；若导入过程中后续 asset 安装失败，会清理本次已经写入的 imported asset。重复导入同内容包会继续追加新的本地副本。
+- `src/suite/pet-suite-package-import.ts`：portable `.zpet` import staging 的最小编排边界，负责解析 archive bundle，为本次导入生成新的 package instance id，把 manifest 中的 `package` asset refs 安装为 `user:imported/<package-instance-id>/<asset-id>`，把 appearance refs、动作组 refs、动作组素材池与 gallery items 重写成本机 user refs，再追加为新的本地 suite。只有显式 `replaceSuiteId` 才替换指定本机 suite；普通导入仍追加新副本。导入后的 suite 会生成 `actionGroupsV2`，但公开 v1 manifest 仍保持兼容字段。当前已保证无效 archive 或安装异常会返回 `null`，不会改变 active suite；若导入过程中后续 asset 安装失败，会清理本次已经写入的 imported asset。
 - `src/suite/pet-suite-package-export.ts`：portable `.zpet` export 的最小服务边界，负责从 active suite 的 appearance refs、动作组 refs 与 suite gallery space 收集 user/imported asset refs，通过注入的 export driver 读取 installed asset bytes，整理 size / mime，生成 manifest assets 与 package asset payload，并复用 archive writer 输出 `.zpet` bytes。
 - `src/asset-store/pet-app-data-asset-store.ts`：app data asset store 的文件层编排边界，负责通过注入的 app data driver 读取 / 清洗 installed asset index。每次安装使用独立 UUID 文件名，把相对路径保存在 version-1 index 的可选 `installedPath`；旧条目继续由 asset id / mime 推导原路径，无需迁移目录。安装前校验 PNG / WebP 文件头与图片尺寸，并写入 `imageSize`；支持 staging 的 driver 先写 staging 再 commit，随后用已读 `revision` CAS 更新 index。CAS 失败时按文件路径复查最新 index，只清理本次未被提交的文件；成功替换后尽力清理旧版本。删除先 CAS 移除条目，再删除捕获的文件版本，失败恢复保留最新同身份条目，避免覆盖另一窗口重装结果。Tauri index 写回使用 8 MiB 上限、单调 `revision` CAS、同目录临时文件同步后原子替换；symlink、坏 JSON 和未知 schema 拒绝写回。该模块同时提供按 `PetSuiteLibrary` 统计 user asset 引用、按 asset id 删除文件与 index 记录、以及清理未被 suite appearance / gallery membership / 旧 src 字段引用的孤儿 asset 的 GC 入口。`refreshInstalledAssetRegistry()` 把磁盘 index 中窗口内存 registry 快照缺失的资产就地合并进运行时 registry；preferences 读取路径在每次 load / revision reload 时同样执行，覆盖其他窗口。
 - `src/asset-store/pet-tauri-app-data-asset-store.ts` 与 `src-tauri/src/commands/app_data_assets.rs`：当前 Tauri app data driver 与 Rust command 边界，负责把 asset store 相对路径写入 `AppLocalData/pet-images/`，返回绝对文件路径，并通过 Tauri v2 `assetProtocol` / `convertFileSrc()` 生成 webview 可加载 URL；Tauri 文件层支持 `pet-images/.staging/<staging-id>/...` 临时写入、同根 `rename` commit、staging 清理，并继续拒绝路径逃逸与 symlink。index、image 与 staging 的访问统一检查整个托管根目录，根目录本身为 symlink 时拒绝读 / 写 / 删除；Unix 首次 image 安装或 staging 创建即以 0700 创建根目录，临时原子写入的 image / index 文件为 0600。`src-tauri/tauri.conf.json` 的 asset protocol scope 允许 `$APPLOCALDATA/pet-images/**` 和独立的 `$APPLOCALDATA/chat/attachments/**`，不允许聊天数据库或整个应用数据目录。

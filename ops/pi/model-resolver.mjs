@@ -142,7 +142,7 @@ function isApiCompatible(apiFormat, api, servicePresetId, providerId) {
   if (providerId === "openai-compatible") return true;
   // An explicit model override changes only the API, never its connection,
   // credential scope, model id or endpoint. Other protocols stay outside P2b.
-  if (["openai", "xai", "custom-openai-compatible"].includes(servicePresetId)
+  if (["openai", "openrouter", "xai", "custom-openai-compatible"].includes(servicePresetId)
     && ["openai-responses", "openai-chat-completions"].includes(apiFormat)
     && ["openai-responses", "openai-completions"].includes(api)) return true;
   return (apiFormat === "openai-responses" && api === "openai-responses")

@@ -739,6 +739,7 @@ describe("pet chat action runtime adapter", () => {
             actionToken: "feedback-head-pat",
           },
         },
+        presenceLeaseId: "quick-reply-expression:message-1",
         dispatchRuntimeCommand: dispatch,
       },
     );
@@ -748,6 +749,7 @@ describe("pet chat action runtime adapter", () => {
       type: "play-action-group",
       actionGroupId: "feedback-head-pat",
       actionToken: "feedback-head-pat",
+      presenceLeaseId: "quick-reply-expression:message-1",
     });
   });
 

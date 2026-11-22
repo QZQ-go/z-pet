@@ -26,7 +26,7 @@ describe("createPetRuntimeProjection", () => {
 		expect(getAppliedPetActionForMode('idle', projection.selectedAppliedActionIds.idle)).toBeNull();
 	});
 
-	it.each(['', 'missing-template', 'slow-blink'])("disables an action group whose explicit template %s cannot run", (selectedAppliedActionId) => {
+	it.each(['', 'missing-template', 'notice-pop'])("disables an action group whose explicit template %s cannot run", (selectedAppliedActionId) => {
 		const projection = createPetRuntimeProjection({
 			appearanceSources: { 'free-activity': '/phone.webp' },
 			actionEditorActionGroupSettings: { 'free-activity': { durationMs: 5_000, selectedAppliedActionId } },

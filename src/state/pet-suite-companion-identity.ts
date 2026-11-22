@@ -40,12 +40,13 @@ export function resolveActiveSuiteCompanionIdentity(
   const knowledgeSkillPatch = knowledgeSkill
     ? { knowledgeSkill: clonePetKnowledgeSkill(knowledgeSkill) }
     : {};
+  const avatarSrc = resolveSuiteAvatarSrc(activeSuite, installedAssetRegistry);
 
   const explicitPersona = resolveExplicitSuitePersona(activeSuite);
   if (explicitPersona) {
     return {
       name: explicitPersona.identity.name || activeSuite.name || fallbackPersona.identity.name,
-      avatarSrc: resolveSuiteAvatarSrc(activeSuite, installedAssetRegistry),
+      avatarSrc,
       aiPersona: explicitPersona,
       ...knowledgeSkillPatch,
       suiteId: activeSuite.id,
@@ -55,7 +56,7 @@ export function resolveActiveSuiteCompanionIdentity(
   if (isTemplateSeededSuite(activeSuite)) {
     return {
       name: fallbackPersona.identity.name,
-      avatarSrc: resolveSuiteAvatarSrc(activeSuite, installedAssetRegistry),
+      avatarSrc,
       aiPersona: fallbackPersona,
       ...knowledgeSkillPatch,
       suiteId: activeSuite.id,
@@ -66,7 +67,7 @@ export function resolveActiveSuiteCompanionIdentity(
 
   return {
     name: suiteName,
-    avatarSrc: '',
+    avatarSrc,
     ...knowledgeSkillPatch,
     suiteId: activeSuite.id,
   };

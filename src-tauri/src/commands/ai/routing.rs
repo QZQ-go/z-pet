@@ -17,25 +17,21 @@ pub(crate) fn normalize_legacy_ai_provider_input(
     api_format: Option<String>,
     base_url: Option<String>,
 ) -> (String, Option<String>, Option<String>, Option<String>) {
-    // Explicit official OpenAI protocol overrides keep the same root that its
-    // prior SDK route used. Custom compatible profiles still require a root.
-    if provider_id == "openai"
-        && matches!(
-            api_format.as_deref(),
-            Some("openai-chat-completions" | "openai-responses")
-        )
-        && base_url
-            .as_deref()
-            .map_or(true, |value| value.trim().is_empty())
-    {
-        return (
-            provider_id,
-            api_format,
-            Some("https://api.openai.com/v1".to_string()),
-            None,
-        );
-    }
     if provider_id != "opencode-go" {
+        // OpenRouter's official preset (including existing saved connections)
+        // has no editable root. Use the same endpoint as model discovery.
+        let uses_official_root = provider_id == "openrouter"
+            || (provider_id == "openai"
+                && matches!(
+                    api_format.as_deref(),
+                    Some("openai-chat-completions" | "openai-responses")
+                ));
+        let base_url = if uses_official_root && base_url.as_deref().unwrap_or("").trim().is_empty()
+        {
+            resolve_ai_models_base_url(&provider_id, None)
+        } else {
+            base_url
+        };
         return (provider_id, api_format, base_url, None);
     }
 

@@ -40,7 +40,7 @@ async function worker(mode, fileTools = false) {
   const lines = createInterface({ input: child.stdout });
   lines.on("line", (line) => frames.push(JSON.parse(line).event));
   child.once("close", () => { children.delete(child); lines.close(); });
-  await vi.waitFor(() => expect(frames[0]).toMatchObject({ type: "ready", sdk: "1.3.0", node: process.versions.node }), { timeout: 10_000 });
+  await vi.waitFor(() => expect(frames[0]).toMatchObject({ type: "ready", sdk: "1.5.2", node: process.versions.node }), { timeout: 10_000 });
   child.stdin.write(`${JSON.stringify(request(fileTools))}\n`);
   await vi.waitFor(() => expect(frames[1]).toEqual({ type: "text-delta", delta: "started" }), { timeout: 10_000 });
   return { child, exited, frames, stderr: () => stderr };

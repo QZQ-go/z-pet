@@ -742,11 +742,9 @@ describe('chat styles contract', () => {
 
     expect(petReplyBubbleStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
     expectRuleContainsFrom(petReplyBubbleStyles, '.pet-reply-bubble-host', [
-      /background:color-mix\(in srgb,var\(--pet-ui-surface-raised\) 96%,var\(--pet-ui-accent\) 4%\);/,
-      /right:20px;/,
-      /bottom:20px;/,
-      /width:min\(340px,calc\(100vw - 40px\)\);/,
-      /box-shadow:var\(--pet-ui-shadow-floating\);/,
+      /--pet-reply-fill:[^;]*var\(--pet-ui-surface-raised\)/,
+      /color: var\(--pet-ui-content-primary\);/,
+      /filter:[^;]*var\(--pet-ui-scrim\)/,
     ]);
   });
 

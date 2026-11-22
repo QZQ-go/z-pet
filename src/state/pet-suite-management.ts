@@ -36,6 +36,8 @@ export interface PetSuiteManagementFacadeDeps {
    * 不猜测。实现不得创建目录或读写 state.json。
    */
   probeAssistantSpace?: (suiteId: string) => Promise<PetManagementSpaceProbe | null>;
+  /** Post-commit asset cleanup for a restore slot rotation. */
+  afterSuiteRestoreCommitted?: (preferences: PetPreferences) => Promise<void>;
 }
 
 export type PetSuiteManagementListOutcome =
@@ -72,6 +74,8 @@ export type PetSuiteManagementDeletePreviewOutcome =
 export type PetSuiteManagementWriteFailureCode =
   | 'suite-not-found'
   | 'last-suite'
+  | 'recovery-slot-unavailable'
+  | 'recovery-slot-corrupt'
   | 'revision-conflict'
   | 'preferences-unavailable'
   | 'storage-failure'
@@ -81,13 +85,17 @@ export type PetSuiteManagementWriteFailureCode =
 export type PetSuiteManagementWriteOutcome =
   | {
     status: 'committed';
-    command: 'suite-activate' | 'suite-delete';
+    command: 'suite-activate' | 'suite-delete' | 'suite-restore';
     committedRevision: number;
     activeSuiteId: string;
     /** suite-activate：成功提交那一次变换之前的活动套组。 */
     previousSuiteId?: string | null;
     /** suite-delete：删除当前宠后的回落套组。 */
     fallbackSuiteId?: string | null;
+    restoredName?: string;
+    restoredVersion?: string | null;
+    retainedName?: string;
+    retainedVersion?: string | null;
   }
   | {
     status: 'unchanged';
@@ -98,7 +106,7 @@ export type PetSuiteManagementWriteOutcome =
   }
   | {
     status: 'failed';
-    command: 'suite-activate' | 'suite-delete';
+    command: 'suite-activate' | 'suite-delete' | 'suite-restore';
     code: PetSuiteManagementWriteFailureCode;
     /** storage-failure / preferences-unavailable 可安全重试（同 operationId）。 */
     retryable: boolean;
@@ -114,12 +122,15 @@ export interface PetSuiteManagementFacade {
     operationId: string;
     expectedRevision: number;
   }): Promise<PetSuiteManagementWriteOutcome>;
+  restoreSuite(input: { suiteId: string; operationId: string; expectedRevision: number }): Promise<PetSuiteManagementWriteOutcome>;
 }
 
 /** 套组摘要投影：与原生 `suite_entry` 同语义（importedAt → imported；appearanceSources 非空计数）。 */
 export function projectPetManagementSuiteSummary(
   suite: PetSuite,
   activeSuiteId: string,
+  recoverySuite?: PetSuite,
+  recoveryCorrupt = false,
 ): PetManagementSuiteSummary {
   const appearanceSources = suite.appearanceSources ?? {};
   const assetCount = Object.values(appearanceSources).filter(
@@ -132,11 +143,18 @@ export function projectPetManagementSuiteSummary(
     active: suite.id === activeSuiteId,
     source: typeof suite.importedAt === 'string' ? 'imported' : 'builtin',
     assetCount,
+    ...(recoverySuite ? {
+      recoveryVersion: {
+        name: recoverySuite.name,
+        ...(recoverySuite.packageMetadata?.version ? { version: recoverySuite.packageMetadata.version } : {}),
+      },
+    } : {}),
+    recoveryState: recoverySuite ? 'available' : recoveryCorrupt ? 'corrupt' : 'none',
   };
 }
 
 function mapSubmitFailure(
-  command: 'suite-activate' | 'suite-delete',
+  command: 'suite-activate' | 'suite-delete' | 'suite-restore',
   outcome: Extract<PetPreferencesSubmitOutcome, { status: 'conflict' | 'commit-outcome-unknown' | 'storage-failure' | 'not-ready' }>,
 ): PetSuiteManagementWriteOutcome {
   if (outcome.status === 'not-ready') {
@@ -152,6 +170,10 @@ function mapSubmitFailure(
       return { status: 'failed', command, code: 'suite-not-found', retryable: false };
     case 'last-suite':
       return { status: 'failed', command, code: 'last-suite', retryable: false };
+    case 'recovery-slot-unavailable':
+      return { status: 'failed', command, code: 'recovery-slot-unavailable', retryable: false };
+    case 'recovery-slot-corrupt':
+      return { status: 'failed', command, code: 'recovery-slot-corrupt', retryable: false };
     case 'revision-conflict':
       return { status: 'failed', command, code: 'revision-conflict', retryable: false };
     default:
@@ -162,7 +184,7 @@ function mapSubmitFailure(
 export function createPetSuiteManagementFacade(
   deps: PetSuiteManagementFacadeDeps,
 ): PetSuiteManagementFacade {
-  const { service, operations, probeAssistantSpace } = deps;
+  const { service, operations, probeAssistantSpace, afterSuiteRestoreCommitted } = deps;
 
   function readSnapshot(): { preferences: PetPreferences; revision: number } | null {
     return service.readSnapshot();
@@ -183,7 +205,12 @@ export function createPetSuiteManagementFacade(
         revision,
         coverage: 'full',
         suites: preferences.suiteLibrary.suites.map((suite) =>
-          projectPetManagementSuiteSummary(suite, activeSuiteId),
+          projectPetManagementSuiteSummary(
+            suite,
+            activeSuiteId,
+            preferences.suiteRecoverySlots[suite.id]?.suite,
+            preferences.suiteRecoveryCorruptSuiteIds.includes(suite.id),
+          ),
         ),
       };
     },
@@ -204,7 +231,12 @@ export function createPetSuiteManagementFacade(
       return {
         status: 'ready',
         revision,
-        suite: projectPetManagementSuiteSummary(suite, preferences.suiteLibrary.activeSuiteId),
+        suite: projectPetManagementSuiteSummary(
+          suite,
+          preferences.suiteLibrary.activeSuiteId,
+          preferences.suiteRecoverySlots[suite.id]?.suite,
+          preferences.suiteRecoveryCorruptSuiteIds.includes(suite.id),
+        ),
       };
     },
 
@@ -357,6 +389,44 @@ export function createPetSuiteManagementFacade(
       }
 
       return mapSubmitFailure('suite-delete', outcome);
+    },
+
+    async restoreSuite({ suiteId, operationId, expectedRevision }) {
+      const snapshot = readSnapshot();
+      if (!snapshot) return { status: 'failed', command: 'suite-restore', code: 'preferences-unavailable', retryable: true };
+      const suite = snapshot.preferences.suiteLibrary.suites.find((candidate) => candidate.id === suiteId);
+      if (!suite) return { status: 'failed', command: 'suite-restore', code: 'suite-not-found', retryable: false };
+      const recovery = snapshot.preferences.suiteRecoverySlots[suiteId]?.suite;
+      if (!recovery) return {
+        status: 'failed', command: 'suite-restore',
+        code: snapshot.preferences.suiteRecoveryCorruptSuiteIds.includes(suiteId) ? 'recovery-slot-corrupt' : 'recovery-slot-unavailable',
+        retryable: false,
+      };
+      if (!projectPetSuitePolicy(suite, snapshot.preferences.suiteLibrary).canEdit) {
+        return { status: 'failed', command: 'suite-restore', code: 'invalid-request', retryable: false };
+      }
+      const outcome = await operations.replaceSuitePackage(suiteId, recovery, {
+        operationId,
+        expectedRevision,
+        kind: 'suite-package-restore',
+      });
+      if (outcome.status === 'committed') {
+        if (afterSuiteRestoreCommitted) await afterSuiteRestoreCommitted(outcome.snapshot).catch(() => undefined);
+        return {
+          status: 'committed',
+          command: 'suite-restore',
+          committedRevision: outcome.committedRevision,
+          activeSuiteId: outcome.snapshot.suiteLibrary.activeSuiteId,
+          restoredName: recovery.name,
+          restoredVersion: recovery.packageMetadata?.version ?? null,
+          retainedName: suite.name,
+          retainedVersion: suite.packageMetadata?.version ?? null,
+        };
+      }
+      if (outcome.status === 'unchanged') {
+        return { status: 'failed', command: 'suite-restore', code: 'internal-error', retryable: false };
+      }
+      return mapSubmitFailure('suite-restore', outcome);
     },
   };
 }

@@ -5,6 +5,7 @@ import {
   operationWorkerIsMain,
   runOperationWorker,
 } from "./operation-worker.mjs";
+import { PI_SDK_VERSION } from "./sdk-version.mjs";
 
 export const PROBE_OPERATION = "probe";
 export const PROBE_PROTOCOL_VERSION = OPERATION_PROTOCOL_VERSION;
@@ -12,7 +13,7 @@ export const PROBE_MAX_OUTPUT_TOKENS = 16;
 export const PROBE_PROMPT = "Reply with a short confirmation.";
 export const PROBE_READY_FRAME = {
   version: PROBE_PROTOCOL_VERSION,
-  event: { type: "ready", sdk: "1.3.0" },
+  event: { type: "ready", sdk: PI_SDK_VERSION },
 };
 
 const API_FORMATS = new Set(["openai-responses", "openai-chat-completions", "anthropic-messages", "gemini-generate-content"]);

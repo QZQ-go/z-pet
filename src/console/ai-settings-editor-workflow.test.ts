@@ -9,6 +9,88 @@ import { createStorageStub, createTestAppearance, openAiPanel, openAiSettingsFor
 describe("continuous AI model editor", () => {
 	afterEach(() => { document.body.replaceChildren(); });
 
+	it("keeps the service protocol when saving a service with a model override", async () => {
+		const root = document.createElement("div");
+		const store = createMemoryAiSettingsStore();
+		store.saveConfiguration({
+			providerId: "openai-compatible", servicePresetId: "custom-openai-compatible",
+			baseURL: "https://example.test/v1", apiFormat: "openai-chat-completions", modelId: "overridden",
+			models: [
+				{ id: "overridden", enabled: true, source: "manual", apiFormat: "openai-responses" },
+				{ id: "inherited", enabled: true, source: "manual" },
+			],
+		});
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore: store });
+		try {
+			openAiPanel(root);
+			root.querySelector<HTMLButtonElement>("[data-ai-configuration-edit]")!.click();
+			expect(root.querySelector<HTMLSelectElement>('[data-ai-setting="apiFormat"]')?.value).toBe("openai-chat-completions");
+			root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")!.click();
+			await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
+			expect(store.getConfigurations()[0]).toMatchObject({
+				apiFormat: "openai-chat-completions",
+				models: [{ id: "overridden", apiFormat: "openai-responses" }, { id: "inherited" }],
+			});
+			expect(store.getConfigurations()[0].models[1].apiFormat).toBeUndefined();
+		} finally { cleanup(); }
+	});
+
+	it("fills unknown metadata on refresh and preserves saved capability choices and image understanding", async () => {
+		const root = document.createElement("div");
+		const store = createMemoryAiSettingsStore();
+		const config = store.saveConfiguration({
+			providerId: "openai", modelId: "vision",
+			models: [
+				{ id: "vision", enabled: true, source: "remote", displayName: "自用视觉", supportsVision: true, supportsToolCalls: false, maxOutputTokens: 1000 },
+				{ id: "candidate", added: false, enabled: false, source: "remote", displayName: "Old" },
+			],
+		});
+		const imageSelection = { configurationId: config.id, modelId: "vision" };
+		store.setImageUnderstandingModel(imageSelection);
+		const cleanup = await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore: store,
+			aiModelDiscoverer: async () => ({
+				ok: true, providerId: "openai", apiFormat: "openai-responses",
+				models: [
+					{ id: "vision", source: "remote", displayName: "Provider name", supportsToolCalls: true, contextWindowTokens: 2000 },
+					{ id: "candidate", source: "remote", displayName: "New" },
+				],
+			}),
+		});
+		try {
+			openAiPanel(root);
+			root.querySelector<HTMLButtonElement>("[data-ai-configuration-edit]")!.click();
+			root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")!.click();
+			await vi.waitFor(() => expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain("New"));
+			root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")!.click();
+			await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
+			expect(store.getConfigurations()[0].models).toMatchObject([
+				{ id: "vision", displayName: "自用视觉", supportsVision: true, supportsToolCalls: false, contextWindowTokens: 2000, maxOutputTokens: 1000 },
+				{ id: "candidate", displayName: "New", added: false, enabled: false },
+			]);
+			expect(store.getImageUnderstandingModel()).toEqual(imageSelection);
+		} finally { cleanup(); }
+	});
+
+	it("uses the destination preset's model discovery after changing providers", async () => {
+		const root = document.createElement("div");
+		const store = createMemoryAiSettingsStore();
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore: store });
+		try {
+			openAiPanel(root, "models");
+			openAiSettingsFormForPreset(root, "deepseek");
+			const preset = root.querySelector<HTMLSelectElement>('[data-ai-setting="servicePresetId"]')!;
+			preset.value = "moonshot-kimi";
+			preset.dispatchEvent(new Event("change", { bubbles: true }));
+			expect(root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.disabled).toBe(false);
+			root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")!.click();
+			await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
+			expect(store.getConfigurations()[0]).toMatchObject({
+				servicePresetId: "moonshot-kimi", modelDiscovery: { type: "openai-models" },
+			});
+		} finally { cleanup(); }
+	});
+
 	it("keeps associated models expanded and restores the active candidate after redraw", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
@@ -77,6 +159,25 @@ describe("continuous AI model editor", () => {
 			expect(expected).toBeDefined();
 			expect(document.activeElement).toBe(expected);
 			expect(document.activeElement?.closest("[data-ai-services-dialog]")).not.toBeNull();
+		} finally { cleanup(); }
+	});
+
+	it("closes a new service form without confirmation when only preset defaults are present", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const store = createMemoryAiSettingsStore();
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore: store });
+		try {
+			openAiPanel(root, "models");
+			openAiSettingsFormForPreset(root, "custom-openai-compatible");
+			expect(root.querySelector<HTMLInputElement>('[data-ai-setting="serviceName"]')?.value).toBe("自定义 OpenAI 兼容服务");
+
+			root.querySelector<HTMLButtonElement>("[data-ai-settings-form-cancel]")!.click();
+
+			expect(root.querySelector("[data-ai-settings-choice-dialog]")).toBeNull();
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+			expect(root.querySelector("[data-ai-retained-draft]")).toBeNull();
+			expect(store.getConfigurations()).toHaveLength(0);
 		} finally { cleanup(); }
 	});
 

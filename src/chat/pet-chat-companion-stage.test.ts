@@ -7,6 +7,7 @@ import { createPetStageDiagnosticsStore } from "../runtime/pet-stage-diagnostics
 import {
 	mountPetChatCompanionStage,
 	resolvePetChatCompanionStageFit,
+	resolvePetChatStageRecommendedOffsetY,
 	resolvePetChatStageVisualBounds,
 } from "./pet-chat-companion-stage";
 import { PET_CHAT_COMPANION_STAGE_READY_EVENT } from "../shell/pet-chat-handoff";
@@ -33,6 +34,46 @@ function createTestAppearance() {
 }
 
 describe("pet-chat-companion-stage", () => {
+	const mountainIdle = resolvePetChatStageVisualBounds({
+		imageSize: { width: 1500, height: 2000 },
+		bounds: { left: 212 / 1500, top: 920 / 2000, right: 1291 / 1500, bottom: 1872 / 2000 },
+	});
+
+	function fitMountain(scaleMultiplier: number, containerWidth = 260, containerHeight = 430) {
+		return resolvePetChatCompanionStageFit({
+			containerWidth, containerHeight,
+			visualBounds: mountainIdle,
+			visualGeometryStatus: "ready",
+			chatStage: { schemaVersion: 1, scaleMultiplier, offsetX: 0, offsetY: 0 },
+		})!;
+	}
+
+	it("reports identical width across clamped requests and restores the requested scale in a larger stage", () => {
+		for (const requestedMultiplier of [1, 1.5, 2]) {
+			const fit = fitMountain(requestedMultiplier);
+			expect(fit.layout.visualRect.width).toBeCloseTo(234);
+			expect(fit.layout.profileFit).toMatchObject({ requestedMultiplier, effectiveMultiplier: 1, limit: "width" });
+			expect(fit.layout.profileFit?.allowedOffsetX.max).toBeCloseTo(0);
+		}
+		expect(fitMountain(2, 1200, 1400).layout.profileFit?.effectiveMultiplier).toBe(2);
+		expect(fitMountain(0.5, 260, 430).layout.visualRect.width).toBeCloseTo(117);
+		const compact = fitMountain(0.5, 110, 420);
+		expect(compact.scale).toBeCloseTo(0.36);
+		expect(compact.layout.profileFit?.limit).toBe("visibility");
+	});
+
+	it("uses 40% of vertical slack and reduces travel for a tall action", () => {
+		const fit = fitMountain(1);
+		const recommended = resolvePetChatStageRecommendedOffsetY(fit, mountainIdle, mountainIdle.top)!;
+		expect(recommended).toBeCloseTo(-0.184, 3);
+		const limited = resolvePetChatStageRecommendedOffsetY(fit, mountainIdle, 0.28)!;
+		expect(limited).toBeGreaterThan(recommended);
+		expect(limited).toBeLessThanOrEqual(0);
+		expect(resolvePetChatStageRecommendedOffsetY(fit, mountainIdle, 0.1)).toBe(0);
+		const hidden = fitMountain(1, 50, 50);
+		expect(resolvePetChatStageRecommendedOffsetY(hidden, mountainIdle, 0.28)).toBeUndefined();
+	});
+
 	it('keeps the original fallback fit if transparent bounds cannot be resolved', async () => {
 		const load = vi.spyOn(petGeometry, 'loadPetVisualGeometry').mockResolvedValue(null);
 		const host = document.createElement('div');
@@ -170,7 +211,7 @@ describe("pet-chat-companion-stage", () => {
 		// The multiplier may exceed the auto maxScale, but the stage available
 		// rect remains the hard constraint.
 		expect(profiledFit?.scale).toBeGreaterThan(autoFit?.scale ?? 0);
-		expect(profiledFit?.layout.isConstrainedBy).toBe("profile");
+		expect(profiledFit?.layout.profileFit?.limit).toBe("height");
 		expect(profiledFit?.layout.fits).toBe(true);
 		expect(profiledFit?.layout.visualRect.width).toBeLessThanOrEqual(
 			profiledFit?.layout.availableRect.width ?? 0,

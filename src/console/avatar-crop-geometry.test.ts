@@ -31,6 +31,16 @@ describe("avatar crop geometry", () => {
 		expect(crop).toEqual({ x: 200, y: 200, size: 400 });
 	});
 
+	it("uses the recommendation for an empty or stale crop, and preserves a valid manual framing", () => {
+		const image = { width: 800, height: 1200 };
+		const recommended = { x: 0.125, y: 0, width: 0.75, height: 0.5 };
+		const saved = { x: 0.25, y: 1 / 6, width: 0.5, height: 1 / 3 };
+		const invalid = { ...saved, height: 0.5 };
+		expect(createAvatarCrop(image, undefined, recommended)).toEqual({ x: 100, y: 0, size: 600 });
+		expect(createAvatarCrop(image, invalid, recommended)).toEqual(createAvatarCrop(image, recommended));
+		expect(createAvatarCrop(image, saved, recommended)).toEqual({ x: 200, y: 200, size: 400 });
+	});
+
 	it("moves and clamps the frame to the source image", () => {
 		const image = { width: 1000, height: 700 };
 		const crop = { x: 250, y: 100, size: 500 };

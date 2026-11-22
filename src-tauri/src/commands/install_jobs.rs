@@ -57,6 +57,10 @@ pub(crate) struct InstallJob {
     pub content_policy_version: u64,
     pub planned_suite_id: String,
     pub package_instance_id: String,
+    #[serde(default = "default_operation_kind")]
+    pub operation_kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_revision: Option<u64>,
     /// `received` → `validating` → `queued` → `installing` → `committed` | `failed`.
     pub status: String,
     pub attempt: u32,
@@ -85,6 +89,9 @@ pub(crate) struct InstallJobSummary {
     pub content_policy_version: u64,
     pub planned_suite_id: String,
     pub package_instance_id: String,
+    pub operation_kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_revision: Option<u64>,
     pub status: String,
     pub attempt: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -138,6 +145,9 @@ struct InstanceDescriptor {
     drop_directory: String,
     jobs_directory: String,
     updated_at: u64,
+    /// Optional package operation capabilities; absence means install-new only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    package_operations: Option<Vec<String>>,
     /// ZP-2026-0155：可选管理能力扩展（协议版本、运行代次、命令白名单与投递目录）。
     /// 缺省时描述保持安装 v1 形状，旧客户端不受影响。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -166,6 +176,10 @@ fn now_ms() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
+}
+
+fn default_operation_kind() -> String {
+    "install".to_owned()
 }
 
 fn now_rfc3339() -> String {
@@ -206,7 +220,7 @@ fn evidence_path(root: &Path, operation_id: &str) -> Option<PathBuf> {
 
 pub(crate) fn is_valid_id(value: &str) -> bool {
     !value.is_empty()
-        && value.len() <= 128
+        && value.len() <= 160
         && value
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
@@ -302,6 +316,8 @@ fn summary_of(job: &InstallJob) -> InstallJobSummary {
         content_policy_version: job.content_policy_version,
         planned_suite_id: job.planned_suite_id.clone(),
         package_instance_id: job.package_instance_id.clone(),
+        operation_kind: job.operation_kind.clone(),
+        expected_revision: job.expected_revision,
         status: job.status.clone(),
         attempt: job.attempt,
         result: job.result.clone(),
@@ -423,6 +439,7 @@ pub(crate) fn publish_instance_descriptor(
         drop_directory: drop_directory(root).to_string_lossy().into_owned(),
         jobs_directory: jobs_directory(root).to_string_lossy().into_owned(),
         updated_at: now_ms(),
+        package_operations: Some(vec!["install".to_owned(), "upgrade".to_owned(), "restore".to_owned()]),
         management: descriptor_management_extension(),
     };
     write_json_atomic(&root.join("instance.json"), &descriptor)
@@ -434,10 +451,14 @@ pub(crate) struct SubmittedJob {
     pub created: bool,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct SubmitRequest<'a> {
     pub operation_id: &'a str,
     pub planned_suite_id: &'a str,
     pub package_instance_id: &'a str,
+    pub operation_kind: &'a str,
+    pub expected_revision: Option<u64>,
+    pub expected_payload_sha256: Option<&'a str>,
     pub origin: &'a str,
     pub source: &'a Path,
 }
@@ -454,16 +475,26 @@ pub(crate) fn submit(root: &Path, request: SubmitRequest<'_>) -> Result<Submitte
     if !valid_package_instance_id(request.package_instance_id) {
         return Err("invalid-package-instance-id".to_owned());
     }
+    if !matches!(request.operation_kind, "install" | "upgrade")
+        || (request.operation_kind == "upgrade" && request.expected_revision.is_none())
+        || (request.operation_kind == "upgrade" && request.expected_payload_sha256.is_none())
+        || (request.operation_kind == "install" && (request.expected_revision.is_some() || request.expected_payload_sha256.is_some()))
+    {
+        return Err("invalid-arguments".to_owned());
+    }
 
     if let Some(existing) = read_job(root, request.operation_id) {
         // Same operation identity: reuse it only when the input really matches.
         let (source_kind, payload_sha256, payload_bytes) = hash_source(request.source)?;
         if existing.payload_sha256 != payload_sha256
+            || request.expected_payload_sha256.is_some_and(|hash| hash != payload_sha256)
             || existing.payload_bytes != payload_bytes
             || existing.source_kind != source_kind
             || existing.content_policy_version != CONTENT_POLICY_VERSION
             || existing.planned_suite_id != request.planned_suite_id
             || existing.package_instance_id != request.package_instance_id
+            || existing.operation_kind != request.operation_kind
+            || existing.expected_revision != request.expected_revision
         {
             return Err("operation-identity-mismatch".to_owned());
         }
@@ -485,6 +516,9 @@ pub(crate) fn submit(root: &Path, request: SubmitRequest<'_>) -> Result<Submitte
     }
 
     let (source_kind, expected_hash, expected_bytes) = hash_source(request.source)?;
+    if request.expected_payload_sha256.is_some_and(|hash| hash != expected_hash) {
+        return Err("payload-hash-mismatch".to_owned());
+    }
     let directory = payload_directory(root, request.operation_id);
     let _ = fs::remove_dir_all(&directory);
     fs::create_dir_all(&directory).map_err(|_| "io-error".to_owned())?;
@@ -534,6 +568,69 @@ pub(crate) fn submit(root: &Path, request: SubmitRequest<'_>) -> Result<Submitte
         content_policy_version: CONTENT_POLICY_VERSION,
         planned_suite_id: request.planned_suite_id.to_owned(),
         package_instance_id: request.package_instance_id.to_owned(),
+        operation_kind: request.operation_kind.to_owned(),
+        expected_revision: request.expected_revision,
+        status: "queued".to_owned(),
+        attempt: 0,
+        executor_id: None,
+        execution_epoch: None,
+        result: None,
+        error_code: None,
+        created_at: now,
+        updated_at: now,
+    };
+    write_job(root, &job)?;
+    Ok(SubmittedJob { job, created: true })
+}
+
+fn submit_restore(
+    root: &Path,
+    operation_id: &str,
+    suite_id: &str,
+    package_instance_id: &str,
+    origin: &str,
+    expected_revision: Option<u64>,
+) -> Result<SubmittedJob, String> {
+    if !is_valid_id(operation_id) || !valid_suite_id(suite_id) || !valid_package_instance_id(package_instance_id) {
+        return Err("invalid-arguments".to_owned());
+    }
+    let expected_revision = expected_revision.ok_or_else(|| "invalid-arguments".to_owned())?;
+    if let Some(existing) = read_job(root, operation_id) {
+        if existing.operation_kind != "restore"
+            || existing.planned_suite_id != suite_id
+            || existing.package_instance_id != package_instance_id
+            || existing.expected_revision != Some(expected_revision)
+        {
+            return Err("operation-identity-mismatch".to_owned());
+        }
+        let mut job = existing;
+        if let Some(evidence) = read_evidence(root, operation_id) {
+            if !is_terminal(&job.status) {
+                apply_evidence(&mut job, &evidence);
+                write_job(root, &job)?;
+            }
+        }
+        return Ok(SubmittedJob { job, created: false });
+    }
+    if pending_count(root) >= MAX_PENDING_JOBS {
+        return Err("install-queue-full".to_owned());
+    }
+    let now = now_ms();
+    let job = InstallJob {
+        schema_version: INSTALL_JOB_SCHEMA_VERSION,
+        operation_id: operation_id.to_owned(),
+        request_id: format!("restore-{operation_id}"),
+        instance_id: read_instance_id(root),
+        origin: origin.to_owned(),
+        source_kind: "recovery".to_owned(),
+        payload_sha256: String::new(),
+        payload_bytes: 0,
+        payload: String::new(),
+        content_policy_version: CONTENT_POLICY_VERSION,
+        planned_suite_id: suite_id.to_owned(),
+        package_instance_id: package_instance_id.to_owned(),
+        operation_kind: "restore".to_owned(),
+        expected_revision: Some(expected_revision),
         status: "queued".to_owned(),
         attempt: 0,
         executor_id: None,
@@ -647,13 +744,15 @@ pub(crate) fn claim(root: &Path, executor_id: &str) -> Result<Option<InstallJobS
             continue;
         }
         let payload = payload_directory(root, &job.operation_id).join(&job.payload);
-        if let Err(code) = verify_payload(&payload, &job) {
-            job.status = "failed".to_owned();
-            job.error_code = Some(code);
-            job.updated_at = now_ms();
-            let _ = write_job(root, &job);
-            remove_payload(root, &job.operation_id);
-            continue;
+        if job.operation_kind != "restore" {
+            if let Err(code) = verify_payload(&payload, &job) {
+                job.status = "failed".to_owned();
+                job.error_code = Some(code);
+                job.updated_at = now_ms();
+                let _ = write_job(root, &job);
+                remove_payload(root, &job.operation_id);
+                continue;
+            }
         }
         job.status = "validating".to_owned();
         job.attempt += 1;
@@ -664,7 +763,7 @@ pub(crate) fn claim(root: &Path, executor_id: &str) -> Result<Option<InstallJobS
         write_job(root, &job)?;
         return Ok(Some(InstallJobSnapshot {
             summary: summary_of(&job),
-            payload_path: payload.to_string_lossy().into_owned(),
+            payload_path: if job.operation_kind == "restore" { String::new() } else { payload.to_string_lossy().into_owned() },
             execution_epoch: registration.epoch,
         }));
     }
@@ -856,6 +955,12 @@ pub(crate) struct InstallJobSubmitInput {
     pub planned_suite_id: String,
     pub package_instance_id: String,
     #[serde(default)]
+    pub operation_kind: Option<String>,
+    #[serde(default)]
+    pub expected_revision: Option<u64>,
+    #[serde(default)]
+    pub expected_payload_sha256: Option<String>,
+    #[serde(default)]
     pub origin: Option<String>,
 }
 
@@ -893,7 +998,14 @@ pub(crate) fn install_job_submit(
         &["main", "pet-console", "pet-chat", "pet-lab"],
         "install_job_submit",
     )?;
-    let source = match (&input.path, &input.hatch_task_id) {
+    let operation_kind = input.operation_kind.as_deref().unwrap_or("install");
+    let source = if operation_kind == "restore" {
+        if input.path.is_some() || input.hatch_task_id.is_some() {
+            return Err("invalid-arguments".to_owned());
+        }
+        None
+    } else {
+        Some(match (&input.path, &input.hatch_task_id) {
         (Some(path), _) => {
             let path = super::suite_package::normalize_package_path_separators(path.clone());
             let path = PathBuf::from(path);
@@ -918,6 +1030,7 @@ pub(crate) fn install_job_submit(
             })?
         }
         (None, None) => return Err("invalid-arguments".to_owned()),
+        })
     };
     let origin = input.origin.unwrap_or_else(|| "console".to_owned());
     if !matches!(
@@ -927,14 +1040,31 @@ pub(crate) fn install_job_submit(
         return Err("invalid-arguments".to_owned());
     }
     let root = install_root(&app)?;
+    if operation_kind == "restore" {
+        let submitted = submit_restore(
+            &root,
+            &input.operation_id,
+            &input.planned_suite_id,
+            &input.package_instance_id,
+            &origin,
+            input.expected_revision,
+        )?;
+        if submitted.created {
+            emit_changed(&app, &submitted.job);
+        }
+        return Ok(summary_of(&submitted.job));
+    }
     let submitted = submit(
         &root,
         SubmitRequest {
             operation_id: &input.operation_id,
             planned_suite_id: &input.planned_suite_id,
             package_instance_id: &input.package_instance_id,
+            operation_kind,
+            expected_revision: input.expected_revision,
+            expected_payload_sha256: input.expected_payload_sha256.as_deref(),
             origin: &origin,
-            source: &source,
+            source: source.as_deref().ok_or_else(|| "invalid-arguments".to_owned())?,
         },
     )?;
     if submitted.created {
@@ -1153,6 +1283,10 @@ struct DropRequest {
     operation_id: String,
     planned_suite_id: String,
     package_instance_id: String,
+    #[serde(default)]
+    operation_kind: Option<String>,
+    #[serde(default)]
+    expected_revision: Option<u64>,
     payload: String,
     payload_sha256: String,
     payload_bytes: u64,
@@ -1174,6 +1308,9 @@ fn accept_drop(root: &Path, directory: &Path) -> Result<(), String> {
         || !is_valid_id(&request.operation_id)
         || !valid_suite_id(&request.planned_suite_id)
         || !valid_package_instance_id(&request.package_instance_id)
+        || !matches!(request.operation_kind.as_deref().unwrap_or("install"), "install" | "upgrade")
+        || (request.operation_kind.as_deref() == Some("upgrade") && request.expected_revision.is_none())
+        || (request.operation_kind.as_deref().unwrap_or("install") == "install" && request.expected_revision.is_some())
         || request.payload.contains("..")
         || request.payload.contains('/')
         || request.payload.contains('\\')
@@ -1198,6 +1335,13 @@ fn accept_drop(root: &Path, directory: &Path) -> Result<(), String> {
             operation_id: &request.operation_id,
             planned_suite_id: &request.planned_suite_id,
             package_instance_id: &request.package_instance_id,
+            operation_kind: request.operation_kind.as_deref().unwrap_or("install"),
+            expected_revision: request.expected_revision,
+            expected_payload_sha256: if request.operation_kind.as_deref() == Some("upgrade") {
+                Some(request.payload_sha256.as_str())
+            } else {
+                None
+            },
             origin: "external",
             source: &payload,
         },
@@ -1246,6 +1390,9 @@ mod tests {
                 operation_id,
                 planned_suite_id: "suite-planned",
                 package_instance_id: "pkg-1",
+                operation_kind: "install",
+                expected_revision: None,
+                expected_payload_sha256: None,
                 origin: "console",
                 source,
             },
@@ -1285,6 +1432,9 @@ mod tests {
                 operation_id: "op-1",
                 planned_suite_id: "suite-planned",
                 package_instance_id: "pkg-1",
+                operation_kind: "install",
+                expected_revision: None,
+                expected_payload_sha256: None,
                 origin: "console",
                 source: &other,
             },
@@ -1293,6 +1443,60 @@ mod tests {
             mismatch.err().as_deref(),
             Some("operation-identity-mismatch")
         );
+    }
+
+    #[test]
+    fn upgrade_job_identity_binds_target_and_expected_revision() {
+        let root = test_root("upgrade-identity");
+        let source = write_package(&root, "pet.zpet", b"package-v2");
+        let payload_hash = inbox::hash_file(&source).expect("payload hash");
+        let request = SubmitRequest {
+            operation_id: "op-upgrade-1",
+            planned_suite_id: "suite-target",
+            package_instance_id: "upgrade-identity-1",
+            operation_kind: "upgrade",
+            expected_revision: Some(17),
+            expected_payload_sha256: Some(&payload_hash),
+            origin: "console",
+            source: &source,
+        };
+        let created = submit(&root, request).expect("submit upgrade").job;
+        assert_eq!(created.operation_kind, "upgrade");
+        assert_eq!(created.expected_revision, Some(17));
+        assert_eq!(
+            submit(&root, request).expect("same retry").job.payload_sha256,
+            created.payload_sha256
+        );
+
+        let other_target = SubmitRequest { planned_suite_id: "suite-other", ..request };
+        assert_eq!(submit(&root, other_target).err().as_deref(), Some("operation-identity-mismatch"));
+        let other_revision = SubmitRequest { expected_revision: Some(18), ..request };
+        assert_eq!(submit(&root, other_revision).err().as_deref(), Some("operation-identity-mismatch"));
+        let mismatched_hash = "b".repeat(64);
+        let other_hash = SubmitRequest { expected_payload_sha256: Some(&mismatched_hash), ..request };
+        assert_eq!(submit(&root, other_hash).err().as_deref(), Some("operation-identity-mismatch"));
+    }
+
+    #[test]
+    fn restore_job_is_persisted_without_payload_and_reuses_its_identity() {
+        let root = test_root("restore-job");
+        let created = submit_restore(&root, "op-restore-1", "suite-target", "restore-abc", "console", Some(9))
+            .expect("submit restore");
+        assert_eq!(created.job.operation_kind, "restore");
+        assert_eq!(created.job.source_kind, "recovery");
+        assert!(created.job.payload.is_empty());
+        assert_eq!(created.job.expected_revision, Some(9));
+        assert!(created.job.payload_sha256.is_empty());
+        assert!(!submit_restore(&root, "op-restore-1", "suite-target", "restore-abc", "console", Some(9))
+            .expect("same retry").created);
+        assert_eq!(
+            submit_restore(&root, "op-restore-1", "suite-target", "restore-abc", "console", Some(10))
+                .err().as_deref(),
+            Some("operation-identity-mismatch")
+        );
+        register_executor(&root, "executor-restore").expect("register executor");
+        let claimed = claim(&root, "executor-restore").expect("claim restore").expect("restore job");
+        assert!(claimed.payload_path.is_empty());
     }
 
     #[test]
@@ -1308,6 +1512,9 @@ mod tests {
                 operation_id: "op-overflow",
                 planned_suite_id: "suite-planned",
                 package_instance_id: "pkg-1",
+                operation_kind: "install",
+                expected_revision: None,
+                expected_payload_sha256: None,
                 origin: "console",
                 source: &source,
             },
@@ -1323,6 +1530,9 @@ mod tests {
                 operation_id: "op-after-terminal",
                 planned_suite_id: "suite-planned",
                 package_instance_id: "pkg-1",
+                operation_kind: "install",
+                expected_revision: None,
+                expected_payload_sha256: None,
                 origin: "console",
                 source: &source,
             },
@@ -1471,6 +1681,34 @@ mod tests {
         accept_drop(&root, &drop).expect("accept");
         assert_eq!(read_job(&root, "op-drop").expect("job").origin, "external");
         assert!(!drop.exists());
+    }
+
+    #[test]
+    fn external_upgrade_drop_preserves_explicit_target_and_revision() {
+        let root = test_root("upgrade-drop");
+        let drop = drop_directory(&root).join("req-upgrade");
+        fs::create_dir_all(&drop).expect("drop dir");
+        fs::write(drop.join("payload.zpet"), b"upgrade").expect("payload");
+        let hash = inbox::hash_file(&drop.join("payload.zpet")).expect("hash");
+        let request = json!({
+            "schemaVersion": INSTALL_JOB_SCHEMA_VERSION,
+            "operationId": "op-upgrade-drop",
+            "plannedSuiteId": "suite-target",
+            "packageInstanceId": "upgrade-package-1",
+            "operationKind": "upgrade",
+            "expectedRevision": 19,
+            "payload": "payload.zpet",
+            "payloadSha256": hash,
+            "payloadBytes": 7,
+            "createdAt": now_ms(),
+        });
+        fs::write(drop.join("request.json"), request.to_string()).expect("marker");
+
+        accept_drop(&root, &drop).expect("accept upgrade");
+        let job = read_job(&root, "op-upgrade-drop").expect("upgrade job");
+        assert_eq!(job.operation_kind, "upgrade");
+        assert_eq!(job.planned_suite_id, "suite-target");
+        assert_eq!(job.expected_revision, Some(19));
     }
 
     #[test]

@@ -24,6 +24,7 @@ export function assertIpcPolicyResult(result) {
 	for (const id of [
 		"main:window-show", "main:refresh_system_presence_menu", "main:store-denied", "main:suite-read-denied", "main:handoff-authenticated",
 		"main:handoff-signature-verified", "main:handoff-forged-denied", "main:handoff-verification-replay-denied",
+		"main:quick-input-presence", "pet-quick-input:thinking-ack", "pet-quick-input:working-ack",
 		"pet-chat:handoff-authenticated", "pet-chat:handoff-signature-verified", "pet-chat:handoff-forged-denied", "pet-chat:handoff-verification-replay-denied", "pet-chat:handoff-replay-denied", "pet-console:show_main_pet_from_presence", "pet-quick-input:asset-index-read",
 		"main:resize-apply-source-denied", "main:resize-ready-signature-verified", "main:resize-apply-signature-verified", "main:resize-apply-forged-denied", "main:resize-apply-verification-replay-denied",
 		"pet-resize-editor:init-signature-verified", "pet-resize-editor:init-forged-denied", "pet-resize-editor:init-verification-replay-denied", "pet-resize-editor:apply-source-mismatch-denied", "pet-resize-editor:init-source-denied", "pet-resize-editor:ready-replay-denied", "pet-resize-editor:apply-replay-denied",

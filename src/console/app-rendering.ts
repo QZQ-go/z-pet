@@ -30,10 +30,15 @@ import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets
 import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
 import type {
 	PetActionGroupMaterialPool,
+	PetPreferences,
 	PetSuite,
 	PetSuiteLibrary,
 	PetThemePreference,
 } from "../state/pet-preferences";
+import {
+	MAX_PET_REPLY_BUBBLE_DURATION_SECONDS,
+	MIN_PET_REPLY_BUBBLE_DURATION_SECONDS,
+} from "../state/pet-preferences-types";
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
@@ -66,10 +71,9 @@ import {
 	describeAppUpdateSettings,
 } from "./app-update-settings";
 import { renderAiPersistenceFailureSurface, renderAiSettingsPanel } from "./ai-settings";
-import { renderAssistantSkillsPanel } from "./assistant-skills-panel";
+import { renderAssistantSkillsHeaderStatus, renderAssistantSkillsPanel } from "./assistant-skills-panel";
 import { renderBackupSettingsGroup } from "./backup-panel";
 import { renderDividerSettingsGroup } from "./divider-panel";
-import { renderLegacyRecoverySettingsGroup } from "./legacy-recovery-panel";
 import {
 	createSuiteScopedGalleryItems,
 	createSystemGalleryItems,
@@ -104,6 +108,7 @@ export interface RenderConsoleMarkupOptions {
 	dividerPercent: number;
 	performancePowerMode: PetPerformancePowerMode;
 	themePreference: PetThemePreference;
+	replyBubbleDurationSeconds: number;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	actionEditorActionGroupSettings: Partial<
@@ -151,6 +156,8 @@ export interface RenderConsoleMarkupOptions {
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	gallerySystemItemNames: Record<string, string>;
 	suiteLibrary: PetSuiteLibrary;
+	suiteRecoverySlots: PetPreferences["suiteRecoverySlots"];
+	suiteRecoveryCorruptSuiteIds: PetPreferences["suiteRecoveryCorruptSuiteIds"];
 	installedAssetStoreIndex: InstalledAssetStoreIndex;
 	installedAssetRegistry?: InstalledAssetRegistry;
 	traitsDraft: PetTraitsDraft;
@@ -414,6 +421,7 @@ function renderActionTemplatesPanelMarkup({
 function renderAdvancedWorkspace(
 	performancePowerMode: PetPerformancePowerMode,
 	themePreference: PetThemePreference,
+	replyBubbleDurationSeconds: number,
 	dividerPercent: number,
 	appUpdateSnapshot?: AppUpdateSnapshot,
 ): string {
@@ -460,6 +468,23 @@ function renderAdvancedWorkspace(
 											className: "pet-console-advanced__theme-menu",
 										})}
 									</span>
+								</div>
+							</div>
+						</div>
+					</section>
+					<section class="pet-ui-settings-group pet-console-advanced-group" data-reply-bubble-settings>
+						<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
+							<h2>快捷聊天</h2>
+						</div>
+						<div class="pet-ui-settings-block pet-console-advanced-block">
+							<div class="pet-ui-settings-row pet-console-advanced-row">
+								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
+									<label for="pet-console-reply-bubble-duration"><strong>回复气泡时长</strong></label>
+									<span>快捷聊天回复在桌面显示的时间</span>
+								</div>
+								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions pet-console-advanced__duration-field">
+									<input id="pet-console-reply-bubble-duration" class="${PET_CONSOLE_UI_CLASSES.textInput} pet-console-advanced__duration-input" type="number" min="${MIN_PET_REPLY_BUBBLE_DURATION_SECONDS}" max="${MAX_PET_REPLY_BUBBLE_DURATION_SECONDS}" step="1" inputmode="numeric" value="${replyBubbleDurationSeconds}" data-reply-bubble-duration aria-label="回复气泡时长（秒）">
+									<span aria-hidden="true">秒</span>
 								</div>
 							</div>
 						</div>
@@ -514,7 +539,6 @@ function renderAdvancedWorkspace(
 						</div>
 					</section>
 					${renderBackupSettingsGroup()}
-					${renderLegacyRecoverySettingsGroup()}
 					<section class="pet-ui-settings-group pet-console-advanced-group" data-diagnostics-workspace>
 						<div class="pet-ui-settings-group__header pet-console-advanced-group__header" data-diagnostics-export>
 							<h2>诊断</h2>
@@ -629,7 +653,15 @@ function renderConsoleWorkspace({
 		<section class="pet-console-workspace${isImmersiveWorkspace ? " pet-console-workspace--immersive" : ""}${workspaceDensityClass}" data-console-workspace="${sectionMeta.id}"${isImmersiveWorkspace ? ' data-console-workspace-mode="immersive"' : ""} aria-labelledby="pet-console-workspace-title">
 			<header class="pet-console-workspace__header" data-console-workspace-header>
 				<div class="pet-console-workspace__heading">
-					<h1 id="pet-console-workspace-title">${escapeHtml(workspaceMeta.title)}</h1>
+					${activeSection === "suite" ? `
+						<div class="pet-console-workspace__heading-row">
+							<h1 id="pet-console-workspace-title">${escapeHtml(workspaceMeta.title)}</h1>
+							<div class="pet-console-suite-repository-group">
+								<a class="pet-ui-link-action pet-console-suite-repository" href="https://pet.qzq.zone/" target="_blank" rel="noopener noreferrer" aria-label="打开桌宠套组仓库 pet.qzq.zone" data-suite-repository-link>pet.qzq.zone ↗</a>
+								<span class="pet-console-suite-repository-copy" data-suite-repository-copy>前往桌宠仓库，遇见更多桌宠吧！</span>
+							</div>
+						</div>
+					` : `<h1 id="pet-console-workspace-title">${escapeHtml(workspaceMeta.title)}</h1>`}
 				</div>
 				${headerActions}
 			</header>
@@ -705,6 +737,10 @@ function renderConsoleWorkspaceHeaderActions({
 		</div>`;
 	}
 
+	if (activeSection === "assistant-skills") {
+		return renderAssistantSkillsHeaderStatus();
+	}
+
 	if (activeSection !== "suite") {
 		return "";
 	}
@@ -741,6 +777,7 @@ export function renderConsoleMarkup({
 	dividerPercent,
 	performancePowerMode,
 	themePreference,
+	replyBubbleDurationSeconds,
 	appearance,
 	appearanceSources,
 	actionEditorActionGroupSettings,
@@ -753,6 +790,8 @@ export function renderConsoleMarkup({
 	bundledGalleryItems,
 	gallerySystemItemNames,
 	suiteLibrary,
+	suiteRecoverySlots,
+	suiteRecoveryCorruptSuiteIds,
 	installedAssetStoreIndex,
 	installedAssetRegistry,
 	traitsDraft,
@@ -851,7 +890,10 @@ export function renderConsoleMarkup({
 		activeSection === "suite"
 			? renderPetSuitePanel({
 					suiteLibrary,
+					suiteRecoverySlots,
+					suiteRecoveryCorruptSuiteIds,
 					installedAssetStoreIndex,
+					installedAssetRegistry,
 					openMenuId: openSuiteMenuId,
 				})
 			: activeSection === "traits"
@@ -957,7 +999,7 @@ export function renderConsoleMarkup({
 										preferencesSnapshot: { gallerySystemItemNames },
 								})
 							: activeSection === "advanced"
-										? renderAdvancedWorkspace(performancePowerMode, themePreference, dividerPercent, appUpdateSnapshot)
+										? renderAdvancedWorkspace(performancePowerMode, themePreference, replyBubbleDurationSeconds, dividerPercent, appUpdateSnapshot)
 								: "";
 	const materialManagerModalMarkup =
 		activeSection === "blueprint" &&

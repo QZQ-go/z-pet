@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getRuntimeActionTemplateCatalog } from "../runtime/pet-applied-actions";
 import {
 	createDesktopPetActionEditorModel,
 	getPetActionEditorActionGroupDefinition,
@@ -532,6 +533,32 @@ describe("pet-action-editor-model", () => {
 		});
 	});
 
+	it("keeps authored builtin selections playable instead of falling back", () => {
+		const selections = [
+			["feedback-shy", "shy-hide"],
+			["feedback-shy", "slow-blink"],
+			["feedback-phone-call", "tiny-wave"],
+			["working", "loading-sway"],
+		] as const;
+
+		for (const [slot, templateId] of selections) {
+			const group = getActionGroupById(slot, {
+				[slot]: { durationMs: 6000, selectedAppliedActionId: templateId },
+			});
+
+			expect(group.summary).toMatchObject({
+				selectedAppliedActionId: templateId,
+				runtimeSelectedAppliedActionId: templateId,
+				selectedTemplateCompatibility: "compatible",
+				selectedTemplateFailureReason: null,
+			});
+			expect(
+				group.summary.templateCatalogEntries.find((entry) => entry.id === templateId),
+				`${templateId} should be an offerable template for ${slot}`,
+			).toMatchObject({ id: templateId, compatible: true });
+		}
+	});
+
 	it("keeps invalid stored selected ids unavailable without a silent fallback", () => {
 		const group = getActionGroupById("feedback-shy", {
 			"feedback-shy": {
@@ -781,71 +808,23 @@ describe("pet-action-editor-model", () => {
 			id: "expression-angry-pop",
 			label: "强力回弹",
 		});
-		expect(restPhone?.summary.templateCandidateGroups).toEqual([
+		expect(restPhone?.summary.templateCandidateGroups.map((group) => group.scope)).toEqual([
+			"slot-local",
+			"shared-representative",
+			"cross-slot",
+		]);
+		expect(restPhone?.summary.templateCandidateGroups[0].options).toEqual([
 			{
-				scope: "slot-local",
-				label: "当前动作组模板",
-				options: [
-					{
-						id: "sleepy-float",
-						label: "昏昏漂浮",
-						baseSlot: "free-activity",
-					},
-				],
-			},
-			{
-				scope: "shared-representative",
-				label: "共享代表模板",
-				options: [
-					{
-						id: "expression-pop",
-						label: "弹起回落",
-						baseSlot: "expression",
-					},
-					{
-						id: "expression-singing-pop",
-						label: "探头显现",
-						baseSlot: "expression-singing",
-					},
-					{
-						id: "expression-angry-pop",
-						label: "强力回弹",
-						baseSlot: "expression-angry",
-					},
-				],
-			},
-			{
-				scope: "cross-slot",
-				label: "其他动作组模板",
-				options: [
-					{
-						id: "soft-breath",
-						label: "静息",
-						baseSlot: "idle",
-					},
-					{
-						id: "happy-sway",
-						label: "快乐摇摆",
-						baseSlot: "feedback-head-pat",
-					},
-					{
-						id: "smug-tilt",
-						label: "轻轻歪头",
-						baseSlot: "feedback-shy",
-					},
-					{
-						id: "notice-loop",
-						label: "轻快回应",
-						baseSlot: "feedback-head-pat",
-					},
-					{
-						id: "thinking-tilt",
-						label: "思考歪头",
-						baseSlot: "feedback-thinking",
-					},
-				],
+				id: "sleepy-float",
+				label: "昏昏漂浮",
+				baseSlot: "free-activity",
 			},
 		]);
+		expect(
+			restPhone?.summary.templateCandidateGroups
+				.flatMap((group) => group.options.map((option) => option.id))
+				.sort(),
+		).toEqual(getRuntimeActionTemplateCatalog().map((action) => action.reviewActionId).sort());
 
 		expect(working).toMatchObject({
 			editable: {
@@ -865,30 +844,30 @@ describe("pet-action-editor-model", () => {
 			id: "expression-angry-pop",
 			label: "强力回弹",
 		});
-		expect(working?.summary.templateCandidateGroups).toEqual([
+		expect(working?.summary.templateCandidateGroups.map((group) => group.scope)).toEqual([
+			"slot-local",
+			"shared-representative",
+			"cross-slot",
+		]);
+		expect(working?.summary.templateCandidateGroups[0].options).toEqual([
 			{
-				scope: "shared-representative",
-				label: "共享代表模板",
-				options: [
-					{
-						id: "expression-angry-pop",
-						label: "强力回弹",
-						baseSlot: "expression-angry",
-					},
-				],
-			},
-			{
-				scope: "cross-slot",
-				label: "其他动作组模板",
-				options: expect.arrayContaining([
-					{
-						id: "soft-breath",
-						label: "静息",
-						baseSlot: "idle",
-					},
-				]),
+				id: "loading-sway",
+				label: "加载摇摆",
+				baseSlot: "working",
 			},
 		]);
+		expect(working?.summary.templateCandidateGroups[1].options).toEqual([
+			{
+				id: "expression-angry-pop",
+				label: "强力回弹",
+				baseSlot: "expression-angry",
+			},
+		]);
+		expect(working?.summary.templateCandidateGroups[2].options).toContainEqual({
+			id: "soft-breath",
+			label: "静息",
+			baseSlot: "idle",
+		});
 	});
 
 	it("exposes basic LLM-controlled expression action templates", () => {

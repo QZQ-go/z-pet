@@ -292,95 +292,83 @@ export interface PetStageViewportProfileLayoutInput extends PetStageViewportInpu
 	minProfileScale?: number;
 }
 
-function isIdentityProfileTransform(profile: PetStageViewportProfileTransform): boolean {
-	return profile.scaleMultiplier === 1
-		&& profile.offsetX === 0
-		&& profile.offsetY === 0;
+export interface PetStageViewportProfileFit {
+	requestedMultiplier: number;
+	effectiveMultiplier: number;
+	minMultiplier: number;
+	maxMultiplier: number;
+	limit: "width" | "height" | "visibility" | undefined;
+	allowedOffsetX: { min: number; max: number };
+	allowedOffsetY: { min: number; max: number };
 }
 
-/**
- * Resolve the automatic fit first, then apply the suite profile transform:
- *
- *   real visual bounds -> auto fit -> profile scale / normalized offset
- *     -> final visual rect clamped to the available rect.
- *
- * The stage's available rect stays the hard constraint: the final visible
- * subject can never outgrow it, and a free offset can never push the subject
- * out of the stage. An unfit base layout is returned untouched — a
- * presentation profile must not rescue an unusable viewport.
- */
+export interface PetStageViewportProfileLayout extends PetStageViewportLayout {
+	profileFit?: PetStageViewportProfileFit;
+}
+
+/** Apply a suite profile while preserving the automatic fit as the multiplier baseline. */
 export function resolvePetStageViewportProfileLayout(
 	input: PetStageViewportProfileLayoutInput,
-): PetStageViewportLayout {
+): PetStageViewportProfileLayout {
 	const { profile, minProfileScale, ...baseInput } = input;
 	const autoLayout = resolvePetStageViewportLayout(baseInput);
-
-	if (autoLayout.unfitReason || isIdentityProfileTransform(profile)) {
-		return autoLayout;
-	}
+	if (autoLayout.unfitReason) return autoLayout;
 
 	const { availableRect } = autoLayout;
-	const visualBaseWidth = baseInput.subjectBaseWidth
-		* (baseInput.visualBounds.right - baseInput.visualBounds.left);
-	const visualBaseHeight = baseInput.subjectBaseHeight
-		* (baseInput.visualBounds.bottom - baseInput.visualBounds.top);
-	const containVisualScale = Math.min(
-		availableRect.width / visualBaseWidth,
-		availableRect.height / visualBaseHeight,
-	);
-	const profileFloorScale = minProfileScale !== undefined && isPositiveFinite(minProfileScale)
-		? minProfileScale
+	const visualBaseWidth = autoLayout.visualRect.width / autoLayout.scale;
+	const visualBaseHeight = autoLayout.visualRect.height / autoLayout.scale;
+	const widthScale = availableRect.width / visualBaseWidth;
+	const heightScale = availableRect.height / visualBaseHeight;
+	const containScale = Math.min(widthScale, heightScale);
+	const floorScale = minProfileScale !== undefined && isPositiveFinite(minProfileScale)
+		? Math.min(minProfileScale, containScale)
 		: 0;
 	const desiredScale = autoLayout.scale * profile.scaleMultiplier;
-	const scale = Math.min(containVisualScale, Math.max(profileFloorScale, desiredScale));
-
-	const subjectFrameWidth = baseInput.subjectBaseWidth * scale;
-	const subjectFrameHeight = baseInput.subjectBaseHeight * scale;
+	const scale = Math.min(containScale, Math.max(floorScale, desiredScale));
 	const visualWidth = visualBaseWidth * scale;
 	const visualHeight = visualBaseHeight * scale;
-	const visualOffsetX = baseInput.visualBounds.left * subjectFrameWidth;
-	const visualOffsetY = baseInput.visualBounds.top * subjectFrameHeight;
-	const anchoredVisualX = availableRect.x + (availableRect.width / 2) - (visualWidth / 2);
-	const anchoredVisualY = baseInput.anchor === "bottom-center"
-		? availableRect.y + availableRect.height - visualHeight
-		: availableRect.y + (availableRect.height / 2) - (visualHeight / 2);
-	const shiftedVisualX = anchoredVisualX + profile.offsetX * availableRect.width;
-	const shiftedVisualY = anchoredVisualY + profile.offsetY * availableRect.height;
-	const visualX = Math.min(
-		Math.max(shiftedVisualX, availableRect.x),
-		availableRect.x + availableRect.width - visualWidth,
-	);
-	const visualY = Math.min(
-		Math.max(shiftedVisualY, availableRect.y),
-		availableRect.y + availableRect.height - visualHeight,
-	);
-	const offsetX = visualX - visualOffsetX;
-	const offsetY = visualY - visualOffsetY;
-	const visualRect = {
-		x: offsetX + visualOffsetX,
-		y: offsetY + visualOffsetY,
-		width: visualWidth,
-		height: visualHeight,
+	const slackX = Math.max(0, availableRect.width - visualWidth) / availableRect.width;
+	const slackY = Math.max(0, availableRect.height - visualHeight) / availableRect.height;
+	const verticalAnchor = input.anchor === "bottom-center" ? 1 : 0.5;
+	const allowedOffsetX = { min: -slackX / 2, max: slackX / 2 };
+	const allowedOffsetY = { min: -slackY * verticalAnchor, max: slackY * (1 - verticalAnchor) };
+	const limit = desiredScale >= containScale - PET_STAGE_VIEWPORT_OVERFLOW_EPSILON
+		? (widthScale <= heightScale ? "width" : "height")
+		: desiredScale < floorScale ? "visibility" : undefined;
+	const profileFit: PetStageViewportProfileFit = {
+		requestedMultiplier: profile.scaleMultiplier,
+		effectiveMultiplier: scale / autoLayout.scale,
+		minMultiplier: floorScale / autoLayout.scale,
+		maxMultiplier: containScale / autoLayout.scale,
+		limit,
+		allowedOffsetX,
+		allowedOffsetY,
 	};
-	const overflow = {
-		x: visualRect.x < availableRect.x - PET_STAGE_VIEWPORT_OVERFLOW_EPSILON
-			|| visualRect.x + visualRect.width > availableRect.x + availableRect.width + PET_STAGE_VIEWPORT_OVERFLOW_EPSILON,
-		y: visualRect.y < availableRect.y - PET_STAGE_VIEWPORT_OVERFLOW_EPSILON
-			|| visualRect.y + visualRect.height > availableRect.y + availableRect.height + PET_STAGE_VIEWPORT_OVERFLOW_EPSILON,
-	};
+
+	if (scale === autoLayout.scale && profile.offsetX === 0 && profile.offsetY === 0) {
+		return { ...autoLayout, profileFit };
+	}
+
+	const subjectFrameWidth = input.subjectBaseWidth * scale;
+	const subjectFrameHeight = input.subjectBaseHeight * scale;
+	const visualX = availableRect.x + availableRect.width
+		* (allowedOffsetX.max + Math.min(allowedOffsetX.max, Math.max(allowedOffsetX.min, profile.offsetX)));
+	const visualY = availableRect.y + availableRect.height
+		* (-allowedOffsetY.min + Math.min(allowedOffsetY.max, Math.max(allowedOffsetY.min, profile.offsetY)));
 
 	return {
 		availableRect,
 		scale,
 		subjectFrameWidth,
 		subjectFrameHeight,
-		offsetX,
-		offsetY,
-		visualRect,
-		fits: !overflow.x && !overflow.y,
-		overflow,
-		isConstrainedBy: "profile",
+		offsetX: visualX - input.visualBounds.left * subjectFrameWidth,
+		offsetY: visualY - input.visualBounds.top * subjectFrameHeight,
+		visualRect: { x: visualX, y: visualY, width: visualWidth, height: visualHeight },
+		fits: true,
+		overflow: { x: false, y: false },
+		isConstrainedBy: limit === "width" || limit === "height" ? limit : "profile",
 		visualGeometryStatus: input.visualGeometryStatus,
 		isBelowMinScale: scale < baseInput.minScale,
+		profileFit,
 	};
 }

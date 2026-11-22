@@ -1,10 +1,14 @@
 import type { PetAppearanceConfig } from "./asset-store/pet-appearance";
 import { invoke } from "@tauri-apps/api/core";
-import type { ComputedPetAssetGeometryEvent } from "./asset-store/pet-asset-geometry";
+import type { PetAssetGeometryResolver } from "./asset-store/pet-asset-geometry";
 import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
+import { garbageCollectAppDataAssetStore, refreshInstalledAssetRegistry, resolveInstalledAssetRegistryRefreshDriver } from "./asset-store/pet-app-data-asset-store";
+import { createTauriAppDataAssetStoreDriver } from "./asset-store/pet-tauri-app-data-asset-store";
 import { recordRendererDiagnostic } from "./diagnostics/local-diagnostic-producer";
 import { attachPetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
+import type { PetQuickReplyExpressionLifecycle } from "./pet-app/quick-reply-expression-lifecycle";
 import { mountPetTheme } from "./pet-theme";
+import { createReplyBubblePlacement } from "./pet-app/reply-bubble-placement";
 import { createMountedPetControlSurface } from "./pet-app/control-surface";
 import { createPetAppInitialMountState, PetAppPreferencesBootstrapError, type PetAppInitialMountState } from "./pet-app/initial-mount-state";
 import { startMainInstallExecutor } from "./pet-app/install-executor";
@@ -18,6 +22,8 @@ import { persistPetHostPreferenceCommit } from './pet-app/preferences-persistenc
 import { createMountedPetRuntime } from "./pet-app/runtime";
 import { attachPetWindowListeners } from "./pet-app/window-listeners";
 import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-sync";
+import { getActiveSuite } from "./state/pet-preferences-service-state";
+import { setPetSpeechAvatarSource } from "./pet-app/pet-speech-anchor";
 import { createPetAppVisualGeometryController } from "./pet-app/visual-geometry";
 import { applyPetScaleStyle } from "./pet-app/scale-style";
 import { resolvePlatformOs } from "./pet-app/runtime-environment";
@@ -72,21 +78,21 @@ import {
 	type PetResizeEditorCancelPayload,
 	type PetResizeEditorInitPayload,
 	type PetResizeEditorReadyPayload,
+	type PetResizeEditorVisualGeometryPayload,
 } from "./resize-editor/events";
 
 interface MountPetAppOptions {
+	onReplyBubblePlacementReady?: (setBubble: (bubble: HTMLElement | null) => void) => void;
+	onPreferencesReady?: (service: PetAppInitialMountState["preferencesService"]) => void;
 	appearance: PetAppearanceConfig;
 	hitTester?: PetHitTester;
 	windowController?: PetWindowController;
 	storage?: Storage;
 	installedAssetRegistry?: InstalledAssetRegistry;
+	assetGeometryResolver?: PetAssetGeometryResolver;
 	performancePowerModeOverride?: PetPerformancePowerMode;
-	persistComputedAssetGeometry?: (event: {
-		assetId: string;
-		alphaThreshold: number;
-		geometry: ComputedPetAssetGeometryEvent["geometry"];
-	}) => Promise<void> | void;
 	interactiveOverlays?: Set<HTMLElement>;
+	quickReplyExpressionLifecycle?: PetQuickReplyExpressionLifecycle;
 }
 
 export { resolvePetLayoutContract } from "./pet-app/layout";
@@ -116,9 +122,12 @@ export async function mountPetApp(
 		appearance,
 		hitTester,
 		installedAssetRegistry,
+		assetGeometryResolver,
 		performancePowerModeOverride: providedPerformancePowerModeOverride,
-		persistComputedAssetGeometry,
 		interactiveOverlays: providedInteractiveOverlays,
+		quickReplyExpressionLifecycle,
+		onReplyBubblePlacementReady,
+		onPreferencesReady,
 		windowController = createPetWindowController(),
 		storage,
 	}: MountPetAppOptions,
@@ -164,6 +173,7 @@ export async function mountPetApp(
 		savedWindowPosition,
 		initialAsset,
 	} = initialMountState;
+	onPreferencesReady?.(preferencesService);
 
 	// ZP-2026-0097.4：主题只写 data-pet-theme，透明宿主背景不由 helper 负责。
 	const unmountPetTheme = mountPetTheme(preferencesService);
@@ -194,6 +204,7 @@ export async function mountPetApp(
 	});
 
 	const mountedElements = collectMountedPetAppElements(root);
+	setPetSpeechAvatarSource(root, getActiveSuite(initialPreferences)?.avatar, installedAssetRegistry);
 	mountedElements.stage.dataset.os = performanceProfile.platform;
 	mountedElements.stage.dataset.petPerformancePowerMode =
 		performanceProfile.powerMode;
@@ -209,7 +220,7 @@ export async function mountPetApp(
 		elements: mountedElements,
 		imageManager: activeImageManager,
 		installedAssetRegistry,
-		persistComputedAssetGeometry,
+		assetGeometryResolver,
 	});
 
 	function applyPetScale(
@@ -409,7 +420,13 @@ export async function mountPetApp(
 		};
 		const handoffId = createResizeEditorHandoffId();
 		const idleAsset = activeImageManager.resolveSnapshot("idle");
-		const workingAsset = activeImageManager.resolveSnapshot("working");
+		let idleGeometry: PetResizeEditorVisualGeometryPayload = { status: "pending" };
+		void visualGeometryController.resolvePreviewGeometry(idleAsset.src).then(
+			({ status, geometry }) => {
+				idleGeometry = status === "ready" ? { status, geometry } : { status };
+			},
+			() => { idleGeometry = { status: "failed" }; },
+		);
 		const editorSizeLogicalPx = resolvePetResizeEditorSliderWindowLayout(
 			Math.max(currentEffectivePetScale, maxPetScale),
 		);
@@ -516,13 +533,13 @@ export async function mountPetApp(
 			visualSnapshot: {
 				mode: "idle",
 				frontAssetSrc: idleAsset.src,
-				backAssetSrc: workingAsset.src,
+				backAssetSrc: idleAsset.src,
 			},
 			mainWindow: {
 				...visibleMainWindow,
 			},
 			overlay,
-			visualGeometryLogicalPx: visualGeometryController.getMeasuredVisualGeometry() ?? undefined,
+			visualGeometry: idleGeometry,
 		};
 		let restored = false;
 		const restoreMainWindow = async (): Promise<void> => {
@@ -715,6 +732,7 @@ export async function mountPetApp(
 		},
 	});
 
+	let reflowReplyScale: (() => boolean) | undefined;
 	const preferencesSnapshotController =
 		createPetAppPreferencesSnapshotController({
 			baseAppearance: appearance,
@@ -737,12 +755,18 @@ export async function mountPetApp(
 			getCurrentEffectivePetScale: () => currentEffectivePetScale,
 			getCurrentMode: () => currentMode,
 			isResizeEditing: () => controlSurface.isResizeEditing(),
-			applyPetScale,
+			onPetScaleChange(scale) {
+				if (controlSurface.hasReplyBubbleLayout?.() && reflowReplyScale?.()) return;
+				applyPetScale(scale);
+				void windowLayoutSync.syncWindowLayout({
+					petScale: scale, isEditing: false, wasEditing: false, activeResizeCorner: null,
+				});
+			},
 			refreshVisualBounds,
-			syncWindowLayout: windowLayoutSync.syncWindowLayout,
 		});
 
 	preferencesService.subscribe((nextPreferences) => {
+		setPetSpeechAvatarSource(root, getActiveSuite(nextPreferences)?.avatar, installedAssetRegistry);
 		preferencesSnapshotController.applySnapshot(nextPreferences);
 	});
 
@@ -762,6 +786,18 @@ export async function mountPetApp(
 		createPetSuiteManagementFacade({
 			service: preferencesService,
 			operations: preferencesOperations,
+			afterSuiteRestoreCommitted: async (preferences) => {
+				const driver = createTauriAppDataAssetStoreDriver();
+				await garbageCollectAppDataAssetStore(
+					driver,
+					preferences.suiteLibrary,
+					Object.values(preferences.suiteRecoverySlots).map((slot) => slot.suite),
+				);
+				if (installedAssetRegistry) {
+					const refreshDriver = resolveInstalledAssetRegistryRefreshDriver(driver);
+					if (refreshDriver) await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver);
+				}
+			},
 			probeAssistantSpace: async (suiteId: string) => {
 				try {
 					const probe = await managementClient.spaceProbe(suiteId);
@@ -790,9 +826,20 @@ export async function mountPetApp(
 		},
 		isChatStageActive: () =>
 			defaultPetChatHandoffController.getState() === "chatDocked",
+		quickReplyExpressionLifecycle,
 	});
 
+	let refreshBubblePlacement: (() => void) | undefined;
 	controlSurface = createMountedPetControlSurface({
+		configureReplyBubbleLayout: onReplyBubblePlacementReady && ((host) => {
+			const placement = createReplyBubblePlacement(root, windowController, {
+				...host,
+				blocked: () => host.blocked() || resizeEditorSession.isActive(),
+			});
+			refreshBubblePlacement = placement.schedule;
+			reflowReplyScale = placement.reflowScale;
+			onReplyBubblePlacementReady(placement.setBubble);
+		}),
 		elements: mountedElements,
 		configuredPetScale,
 		maxPetScale,
@@ -814,6 +861,7 @@ export async function mountPetApp(
 
 	void dispatchRuntimeCommand({ type: "set-interactive", interactive: false });
 	attachPetWindowListeners({
+		onWindowGeometryChange: refreshBubblePlacement,
 		windowController,
 		runtime,
 		controlSurface,

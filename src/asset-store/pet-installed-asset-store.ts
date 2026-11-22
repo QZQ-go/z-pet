@@ -1,4 +1,5 @@
 import type { InstalledAssetRegistry } from './pet-asset-registry';
+import type { PetAssetGeometryIdentity, PetAssetGeometryMetadata } from './pet-asset-geometry';
 
 export type InstalledAssetStoreVersion = 1;
 export type InstalledAssetMime = 'image/png' | 'image/webp';
@@ -19,6 +20,7 @@ export interface InstalledAssetTransparentBounds {
     right: number;
     bottom: number;
   };
+  visiblePixelRatio?: number;
 }
 
 export interface InstalledUserAssetEntry {
@@ -248,6 +250,12 @@ function sanitizeInstalledAssetTransparentBounds(
       alphaThreshold,
       algorithmVersion,
       bounds,
+      ...(typeof candidate.visiblePixelRatio === 'number'
+        && Number.isFinite(candidate.visiblePixelRatio)
+        && candidate.visiblePixelRatio >= 0
+        && candidate.visiblePixelRatio <= 1
+        ? { visiblePixelRatio: candidate.visiblePixelRatio }
+        : {}),
     },
   };
 }
@@ -308,27 +316,41 @@ export function buildInstalledUserAssetRegistry(
   index: InstalledAssetStoreIndex,
   options: InstalledUserAssetRegistryOptions = {},
 ): InstalledAssetRegistry {
-  return sanitizeInstalledAssetStoreIndex(index).assets.reduce<InstalledAssetRegistry>((registry, asset) => {
+  const sanitizedIndex = sanitizeInstalledAssetStoreIndex(index);
+  return sanitizedIndex.assets.reduce<InstalledAssetRegistry>((registry, asset) => {
     const runtimeSrc = options.resolveAssetSrc?.(asset) ?? asset.src;
-    const geometryMetadata = resolveInstalledAssetGeometryMetadata(asset);
+    const geometryMetadata = projectInstalledAssetGeometryMetadata(asset, sanitizedIndex.revision);
     registry[asset.assetId] = {
       type: 'user',
       assetId: asset.assetId,
       src: runtimeSrc,
       hitTestSrc: asset.hitTestSrc ? (options.resolveAssetSrc?.(asset) ?? asset.hitTestSrc) : runtimeSrc,
-      ...(geometryMetadata ? { geometryMetadata } : {}),
+      geometryMetadata,
     };
 
     return registry;
   }, {});
 }
 
-function resolveInstalledAssetGeometryMetadata(asset: InstalledUserAssetEntry): InstalledAssetRegistry[string]['geometryMetadata'] {
-  if (!asset.imageSize && !asset.transparentBounds) {
-    return undefined;
-  }
-
+export function createInstalledAssetGeometryIdentity(
+  asset: InstalledUserAssetEntry,
+  revision?: number,
+): PetAssetGeometryIdentity {
   return {
+    assetId: asset.assetId,
+    indexedSrc: asset.src,
+    installedPath: asset.installedPath,
+    sha256: asset.sha256,
+    revision: asset.installedPath ? undefined : revision,
+  };
+}
+
+export function projectInstalledAssetGeometryMetadata(
+  asset: InstalledUserAssetEntry,
+  revision?: number,
+): PetAssetGeometryMetadata {
+  return {
+    assetIdentity: createInstalledAssetGeometryIdentity(asset, revision),
     ...(asset.imageSize ? { imageSize: { ...asset.imageSize } } : {}),
     ...(asset.transparentBounds ? {
       transparentBounds: {

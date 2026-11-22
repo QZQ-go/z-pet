@@ -1,6 +1,6 @@
 import { FILE_TOOL_NAMES, IMAGE_TOOL_NAMES, MAX_IMAGE_TOOL_CALLS, MAX_TOOL_CALLS, FILE_CAPABILITY, fileTools, validateFileArguments, validateFileResult, validateImageResult } from "./file-tools.mjs";
 import { WEB_SEARCH_TOOL_NAME, MAX_SEARCH_CALLS, WEB_SEARCH_CAPABILITY, webSearchTool, validateSearchArguments, validateSearchResult } from "./web-tools.mjs";
-import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, APP_CAPABILITY, appTools, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
+import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, APP_CAPABILITY, APP_PACKAGE_UPGRADE_CAPABILITY, appTools, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
 import { Agent } from "@earendil-works/pi-agent-core";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
@@ -10,12 +10,9 @@ import { diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, diagnost
 import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-catalog-runtime.mjs";
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
 import { piBaseUrlForRoute, providerIdForPreset, resolveModelRoute } from "./model-resolver.mjs";
+import { PROTOCOL_VERSION } from "./protocol-versions.mjs";
 
-// v7: adds the optional request flags imageTools / imageAnalysis and the
-// tool-result frame's dedicated image channel (ZP-2026-0159 A/C). Both ends
-// pin the version; a mismatch fails the request instead of downgrading
-// silently.
-export const PROTOCOL_VERSION = 7;
+export { PROTOCOL_VERSION };
 export const MAX_REQUEST_BYTES = 512 * 1024;
 // Image parts are bounded separately from the text frame so the 512 KiB text
 // budget keeps its exact meaning for text-only requests. The per-image cap
@@ -335,7 +332,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   // A fixed-budget probe must not opt into stronger reasoning accidentally.
   // Keep the catalog's unsupported-off truth and use the provider default.
   // The Anthropic adapter additionally turns any explicit "off" into a NaN
-  // thinking budget (Pi 1.3.0); omitting it disables thinking deterministically.
+  // thinking budget; omitting it disables thinking deterministically.
   const useProviderReasoningDefault = reasoning === "off"
     && (route.api === "anthropic-messages" || model.thinkingLevelMap?.off === null);
   if (useProviderReasoningDefault) diagnose("agent.reasoning", { requested: "off", applied: "provider-default", reason: "unsupported-off" });
@@ -399,7 +396,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         ...(request.fileTools ? [FILE_CAPABILITY, request.assistantContext] : []),
         ...(request.webSearch ? [WEB_SEARCH_CAPABILITY] : []),
         ...(request.petFeedback ? [PET_ACTION_CAPABILITY] : []),
-        ...(request.appTools ? [APP_CAPABILITY] : [])].join("\n\n"),
+        ...(request.appTools ? [APP_CAPABILITY, APP_PACKAGE_UPGRADE_CAPABILITY] : [])].join("\n\n"),
       model, messages: messages.slice(0, -1), tools: [
         ...(request.fileTools ? fileTools(async (name, args, toolSignal) => {
           if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS

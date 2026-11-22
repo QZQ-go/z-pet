@@ -51,10 +51,6 @@ fn suite_entries(preferences: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
-fn space_directory(app_data_root: &Path, suite_id: &str) -> PathBuf {
-    app_data_root.join("assistant").join(suite_hash(suite_id))
-}
-
 fn is_link_or_reparse(metadata: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -224,6 +220,10 @@ pub(crate) fn create_suite_removal_preserver(app_data_root: PathBuf) -> SuiteRem
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn space_directory(app_data_root: &Path, suite_id: &str) -> PathBuf {
+        app_data_root.join("assistant").join(suite_hash(suite_id))
+    }
 
     fn base_preferences(ids: &[(&str, &str)]) -> Value {
         json!({

@@ -137,6 +137,26 @@ describe("AI credential store", () => {
     expect(JSON.stringify(store.getSnapshot())).not.toContain("key")
   })
 
+  test("intent refresh restores per-account clear decisions without exposing any keys", async () => {
+    const driver = createRecordingDriver(["openai"])
+    const reference = "ai-connection:cleared"
+    const listRefs = vi.fn<AiCredentialIntentDriver["listRefs"]>()
+      .mockResolvedValue(["openai", { cleared: reference }])
+    const store = await createIntentAiCredentialStore({ ...driver, listRefs })
+    const status = () => store.getCredentialStatus(reference, "openai").status
+    expect(status()).toBe("missing")
+    expect(store.getCredentialStatus("ai-connection:other", "openai").status).toBe("configured")
+    expect(store.getSnapshot()).toEqual({ openai: undefined })
+    await store.setCredential(reference, "replacement-fixture")
+    expect(status()).toBe("configured")
+    await store.deleteCredential(reference, "block-legacy-fallback")
+    expect(status()).toBe("missing")
+    listRefs.mockResolvedValue(["openai", reference])
+    await store.refresh!()
+    expect(status()).toBe("configured")
+    expect(store.getCredential(reference, "openai")).toBeUndefined()
+  })
+
   test("intent store saves and deletes single refs through the driver", async () => {
     const driver = createRecordingDriver(["openai"])
     const store = await createIntentAiCredentialStore(driver)

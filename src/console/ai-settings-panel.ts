@@ -252,6 +252,23 @@ export function mountAiSettingsPanelInteractions({
 			scrollTop: root.querySelector<HTMLElement>("[data-console-main-scroll]")?.scrollTop ?? 0,
 		});
 	};
+	root.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const link = target.closest<HTMLAnchorElement>("[data-ai-service-documentation-link]");
+		if (!link || !root.contains(link)) return;
+		if (!("__TAURI_INTERNALS__" in window || "__TAURI__" in window)) return;
+
+		const url = new URL(link.href);
+		event.preventDefault();
+		if (url.protocol !== "https:") return;
+		void import("@tauri-apps/plugin-opener")
+			.then(({ openUrl }) => openUrl(url))
+			.catch(() => toastController.show({
+				title: "无法打开服务文档",
+				message: "请检查系统默认浏览器后重试。",
+			}));
+	}, signal ? { signal } : undefined);
 	const restoreDialogOrigin = (): void => {
 		aiModelEditorBaselines.delete(root);
 		const origin = aiSettingsDialogOrigins.get(root);
@@ -338,6 +355,10 @@ export function mountAiSettingsPanelInteractions({
 		const nextModelManagement = root.querySelector<HTMLDetailsElement>("details[data-ai-model-management-section]");
 		if (nextModelManagement && modelManagementOpen !== undefined) {
 			nextModelManagement.open = modelManagementOpen;
+		}
+		const nextCredentialStorageNotice = root.querySelector<HTMLElement>("[data-ai-credential-storage-notice-text]");
+		if (nextCredentialStorageNotice && credentialStorageNoticeText !== undefined) {
+			nextCredentialStorageNotice.textContent = credentialStorageNoticeText;
 		}
 		if (activeAttributes.length > 0) {
 			Array.from(root.querySelectorAll<HTMLElement>("button, input, textarea, select"))
@@ -481,6 +502,8 @@ export function mountAiSettingsPanelInteractions({
 		setAiConnectionDiagnostic(null);
 		setAiSettingsFormHasDraftApiKey(false);
 		setAiModelDiscoveryResult(null);
+		// Preset defaults are the starting state of a new form, not user edits.
+		aiFormDraftBaselines.delete(root);
 		syncMarkup();
 		focusFormEntry();
 	};
@@ -1090,6 +1113,7 @@ export function mountAiSettingsPanelInteractions({
 
 	const {
 		ensureModelMetadata,
+		mergeDiscoveredModels,
 		disableModelMetadata,
 		updateModelApiFormat,
 		addDraftModels,
@@ -1136,11 +1160,20 @@ export function mountAiSettingsPanelInteractions({
 		getDraftApiKey: readDraftApiKey,
 		getModelInput: () => modelInput,
 		getModelItems: () => modelItems,
-		ensureModelMetadata,
+		mergeDiscoveredModels,
 		// ZP-2026-0088：连接级发现记录由面板持有并随草稿透传；undefined 清除。
 		setDiscoveryRecord: (record) => {
 			if (record) {
-				aiSettingsFormDraft = { ...aiSettingsFormDraft, discovery: record };
+				const previous = aiSettingsFormDraft.discovery;
+				// A failed refresh updates the attempt, but the last successful catalog
+				// remains meaningful until the user changes the connection.
+				const discovery = record.lastSeenAt || !previous ? record : {
+					lastSeenAt: previous.lastSeenAt,
+					modelCount: previous.modelCount,
+					catalogVersion: previous.catalogVersion,
+					...record,
+				};
+				aiSettingsFormDraft = { ...aiSettingsFormDraft, discovery };
 			} else {
 				const { discovery: _cleared, ...restDraft } = aiSettingsFormDraft;
 				aiSettingsFormDraft = restDraft;
@@ -1616,6 +1649,8 @@ export function mountAiSettingsPanelInteractions({
 			setAiConnectionDiagnostic(null);
 			setAiSettingsFormHasDraftApiKey(false);
 			setAiModelDiscoveryResult(null);
+			// The selected preset's defaults are the new form baseline.
+			aiFormDraftBaselines.delete(root);
 			syncMarkup();
 			focusFormEntry();
 		});
@@ -1746,6 +1781,7 @@ export function mountAiSettingsPanelInteractions({
 			// ZP-2026-0087：切换服务预设即切换服务——旧连接的 credentialRef 与
 			// 已输入的 Key 不复用到新服务；编辑态分离为新建连接，原连接保持不变。
 			if (nextPreset.id !== previousPreset?.id) {
+				aiSettingsFormDraft = { ...aiSettingsFormDraft, modelDiscovery: nextPreset.modelDiscovery, clearStoredCredential: false };
 				modelInput.dataset.aiCredentialRef = "";
 				if (apiKeyInput) {
 					apiKeyInput.value = "";
@@ -2293,14 +2329,6 @@ export function mountAiSettingsPanelInteractions({
 			}).finally(() => { action.disabled = false; });
 		});
 	});
-
-	// ZP-2026-0131：更多设置是原生 details，用户手动展开时也要填充凭据存储说明；
-	// 挂载时先填充当前节点，避免展开后停留在「正在读取…」。
-	root.querySelector<HTMLDetailsElement>("[data-ai-more-settings]")?.addEventListener("toggle", (event) => {
-		if ((event.currentTarget as HTMLDetailsElement).open) {
-			fillCredentialStorageNotice();
-		}
-	}, { signal });
 
 	fillCredentialStorageNotice();
 }

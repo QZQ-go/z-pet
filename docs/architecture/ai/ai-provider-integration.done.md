@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-02（ZP-2026-0159：图片工具与 worker v7 事实同步）
+> 最后更新：2026-11-19（ZP-2026-0171：Pi 1.5.2 的工具参数与 Chat Completions 请求事实）
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议、emoji 情绪路由或工具调用能力变化
 
 ## 职责
@@ -70,7 +70,7 @@ macOS Apple Silicon / Windows x64 的全部受支持聊天、标题、图片、�
 
 OpenAI 官方默认 Responses、OpenRouter 默认 Chat、显式模型级 Chat 覆盖与 openai-compatible 单模型 A/G 协议覆盖均按各自 `apiFormat` 进入同一 Pi transport。聊天、标题、auth-status 与固定 16-token probe 共用连接 resolver 与临时凭据 store。模型 ID、协议和规整后的显式 endpoint 保真；Responses 执行元数据另要求精确 catalog endpoint 匹配，不能让同名代理模型继承官方 compat / reasoning 策略。`required` / `optional` / `none` 沿用连接策略，无密钥请求不发送 Authorization，也不读取环境凭据。
 
-Pi 使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 1.3.0，Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置、不保存额外会话。图片经 v7 worker 契约以 user 消息 `parts` 携带（全部受支持格式），由 Pi 适配器转为各家图片 payload。assistant emoji 仍进入 Gateway 的受控表情反馈；结构化 `suggest_pet_action` 保留 debug、当前桌宠窗口与 `ZPET_PI_PET_FEEDBACK=1` 门控、参数校验与一次调用预算。请求失败不会自动重放到其他后端。标题等非流式请求收集同一 Pi 流，标题与 probe 均关闭文件、搜索、应用和桌宠动作工具。
+Pi 使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 1.5.2，Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置、不保存额外会话。图片经 v7 worker 契约以 user 消息 `parts` 携带（全部受支持格式），由 Pi 适配器转为各家图片 payload。assistant emoji 仍进入 Gateway 的受控表情反馈；结构化 `suggest_pet_action` 保留 debug、当前桌宠窗口与 `ZPET_PI_PET_FEEDBACK=1` 门控、参数校验与一次调用预算。Pi 工具参数 schema 使用 JSON Schema 与 pi-schema coercion；z-pet 在 Pi 解析后继续逐项比较原始 JSON 并运行 host 白名单校验。Pi 1.5.1 在含工具调用历史的无工具轮次省略 Chat Completions 空 `tools` 字段；可受理旧网关要求空列表的模型级兼容元数据。请求失败不会自动重放到其他后端。标题等非流式请求收集同一 Pi 流，标题与 probe 均关闭文件、搜索、应用和桌宠动作工具。
 
 当前正式文件 / 终端工具由 native assistant broker 负责作用域、审批、取消与记录，协议 v7 同时承载搜索、应用工具、图片工具及独立桌宠建议预算；旧 `--pi-file-tools` 和固定测试目录实验已经被替代。现行权限与工具契约见 [助理工作空间架构](./companion-assistant-workspace.done.md) 与 [Pi 执行层](./pi-execution-layer.done.md)；[ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md) 仅保存早期实验历史。
 
@@ -130,7 +130,7 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 
 桌宠聊天第一阶段以 text streaming 为基础能力；图片输入由 `resolveAiModelRoute(...).vision` 和连接 / 模型 metadata 中的 `supportsVision` 显式控制。OpenAI-compatible endpoint 不能只因为协议兼容就默认支持图片；只有当前 route 拥有 native image-part transform 且当前 model 明确 `supportsVision: true` 时，Gateway 才会允许 image parts 进入 native adapter。OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 的低风险动作建议 tool calling 作为 advanced 能力切片保留，但由 `src/ai/ai-pet-action-tool-call-policy.ts` 控制，MVP 前默认 disabled。Provider-level metadata 只能表达 provider 默认路线的大致能力；用户可见的动作能力和 endpoint path 摘要必须同时区分 `resolveAiModelRoute(...).toolCalls` 能力与当前 product runtime policy，因为同一个 provider 可能同时提供 native tools 路线、`ai-sdk-adapter-fallback` 仅文本路线，或 OpenAI-compatible 下的模型级请求格式覆盖路线。
 
-当前模型发现已经作为连接级能力进入 provider integration 边界：`src/ai/ai-tauri-model-discovery-runner.ts` 调用 Tauri `ai_discover_models` command，Rust 侧经 `src-tauri/src/commands/ai.rs` 命令入口进入 `src-tauri/src/commands/ai/discovery.rs`，使用当前连接的 provider、base URL、`apiFormat`、credential ref 和 credential policy 发起最小 `/models` 请求。第一阶段支持 OpenAI、OpenAI-compatible 和 OpenRouter；本地 OpenAI-compatible 服务在 credential policy 允许时可以无 key 发现模型，Anthropic 与 Gemini 仍依赖内置推荐与手动模型，后续按各自 API 能力补齐。Discovery 输出统一的 `AiDiscoveredModel[]`，只包含模型 ID、展示名和少量脱敏能力字段，不把 provider 原始响应、Authorization header 或包含 key 的 URL 返回给 UI。设置层会把这些脱敏字段合并进连接级 `AiConnectionModel[]` metadata，同时继续保留 `modelIds` 作为兼容模型 ID 列表；远端 `supportsToolCalls` / `supportsVision` 只表达发现结果，不能覆盖 route-level 动作能力判定。`AiConnectionModel.apiFormat` 是用户手动维护的运行路线覆盖，远端刷新不能删除或静默覆盖该字段。
+当前模型发现已经作为连接级能力进入 provider integration 边界：`src/ai/ai-tauri-model-discovery-runner.ts` 调用 Tauri `ai_discover_models` command，Rust 侧经 `src-tauri/src/commands/ai.rs` 命令入口进入 `src-tauri/src/commands/ai/discovery.rs`，使用当前连接的 provider、base URL、`apiFormat`、credential ref 和 credential policy 发起最小 `/models` 请求。第一阶段支持 OpenAI、OpenAI-compatible 和 OpenRouter；本地 OpenAI-compatible 服务在 credential policy 允许时可以无 key 发现模型，Anthropic 与 Gemini 仍依赖内置推荐与手动模型，后续按各自 API 能力补齐。HTTP 2xx 且正文包含可解析的 `data` 模型列表时才更新成功时间。合法空列表返回零个模型，HTML、错误 JSON 或整表缺少可用模型 ID 时报告接口不兼容。Discovery 输出统一的 `AiDiscoveredModel[]`，只包含模型 ID、展示名和少量脱敏能力字段，不把 provider 原始响应、Authorization header 或包含 key 的 URL 返回给 UI。设置层会把这些脱敏字段合并进连接级 `AiConnectionModel[]` metadata，同时继续保留 `modelIds` 作为兼容模型 ID 列表；远端 `supportsToolCalls` / `supportsVision` 只表达发现结果，不能覆盖 route-level 动作能力判定。`AiConnectionModel.apiFormat` 是用户手动维护的运行路线覆盖，远端刷新不能删除或静默覆盖该字段。
 
 公共 Pi 目录是另一条无凭据候选来源：`ops/pi/model-catalog-dev.mjs` 在构建期从已注册 provider factory 生成有界 `model-catalog-data.json`，生产只打包该快照和 `model-catalog-worker.mjs`，不把 `providers/all` 导入运行时。`src-tauri/src/commands/ai.rs` 的 `ai_get_model_catalog` 通过 `src-tauri/src/commands/ai/pi_transport.rs` 的 protocol 7 `catalog-list` 请求读取该快照；`src/ai/ai-tauri-model-catalog-runner.ts` 和 `src/ai/ai-model-catalog.ts` 校验并投影 `profileId`、`upstreamProviderId`、`catalogRevision`、binding 摘要、模型能力和分页 cursor。投影结果只作为 `source: "catalog"` 候选，保留用户已有成员，不能改写 added / enabled / default / 手工 apiFormat，也不能替代连接级 `/models`、连接测试或真实账号权限判断。
 
@@ -151,7 +151,7 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 
 `apiFormat` 是运行时协议选择依据；provider id 继续表达服务商或兼容入口，不能单独承担请求格式判断。
 
-当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts`、`src/ai/ai-model-routing.ts`、`src/ai/ai-pet-action-tool-call-policy.ts`、`src-tauri/src/commands/ai.rs` 和 `src-tauri/src/commands/ai/`。runner 根据 `resolveAiModelRoute` 返回的 `apiFormat` 构造 Tauri 请求；Rust 侧按 `apiFormat` 解析 Pi provider / API 与端点 profile（openai → openai-responses、openrouter → openai-chat-completions、A/G legacy fallback 归一为各家协议），openai 家族路线没有隐式默认 endpoint，未配置根地址的请求在路由前以 `missing-base-url` 显式失败。provider-neutral text / image parts 经 v7 worker 契约投影进 Pi；模型 HTTP / SSE、图片 payload 转换（openai `input_image` / anthropic base64 source / gemini inlineData）与 tool-call 解析由 Pi SDK 完成，`suggest_pet_action` tool 仅在 `enablePetActionTools` 显式为 true 且 product runtime policy 允许时注入，合法 tool-call 被规范化为内部动作建议 chunk。
+当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts`、`src/ai/ai-model-routing.ts`、`src/ai/ai-pet-action-tool-call-policy.ts`、`src-tauri/src/commands/ai.rs` 和 `src-tauri/src/commands/ai/`。runner 根据 `resolveAiModelRoute` 返回的 `apiFormat` 构造 Tauri 请求；Rust 侧按 `apiFormat` 解析 Pi provider / API 与端点 profile（openai → openai-responses、openrouter → openai-chat-completions、A/G legacy fallback 归一为各家协议），OpenRouter 官方预设的模型发现、连接测试和聊天均使用 `https://openrouter.ai/api/v1`，支持默认 Chat Completions 和显式 Responses。自定义 OpenAI-compatible 连接缺少根地址时，宿主在路由前返回 `missing-base-url`。provider-neutral text / image parts 经 v7 worker 契约投影进 Pi；模型 HTTP / SSE、图片 payload 转换（openai `input_image` / anthropic base64 source / gemini inlineData）与 tool-call 解析由 Pi SDK 完成，`suggest_pet_action` tool 仅在 `enablePetActionTools` 显式为 true 且 product runtime policy 允许时注入，合法 tool-call 被规范化为内部动作建议 chunk。
 
 ### Tool Schema Adapter and Action Capability
 

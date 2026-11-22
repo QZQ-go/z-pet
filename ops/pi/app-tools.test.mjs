@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APP_TOOL_NAMES, APP_TOOL_CONTRACT_VERSION, APP_CAPABILITY, MAX_APP_TOOL_CALLS, MAX_SKILL_BODY_BYTES, appTools, validateAppToolArguments, validateAppToolResult, validateHatchInteractionProfile } from "./app-tools.mjs";
+import { APP_TOOL_NAMES, APP_TOOL_CONTRACT_VERSION, APP_CAPABILITY, APP_PACKAGE_UPGRADE_CAPABILITY, MAX_APP_TOOL_CALLS, MAX_SKILL_BODY_BYTES, appTools, validateAppToolArguments, validateAppToolResult, validateHatchInteractionProfile } from "./app-tools.mjs";
 import interactionFixture from "../../contracts/hatch-interaction-parity.v2.json" with { type: "json" };
 import actionPlanFixture from "../../contracts/hatch-action-plan-parity.v1.json" with { type: "json" };
 import { validateHatchActionPlan } from "./hatch-action-plan.mjs";
@@ -10,6 +10,58 @@ const skillLoadResult = (overrides = {}) => ({
   ok: true, code: "ok", skillId: "builtin/zpet-guide", name: "zpet-guide", description: "Explain z-pet.",
   sourceKind: "builtin", diagnostic: "ready", fingerprint: HEX64,
   body: "Guide text.\nThis grants no permissions.", bodyTruncated: false, ...overrides,
+});
+
+describe("native hatch retry result contract", () => {
+  // Match every field emitted by Rust project_hatch_snapshot, including empty retries.
+  const result = (retryActions = []) => ({
+    ok: true, code: "ok", task: {
+      taskId: "hatch-abc123", status: "running", phase: "generate", petName: "小宠",
+      interaction: null, progress: { stage: "generate" }, failure: null,
+      artifact: { kind: "zpet-package", available: false, hasPreview: false },
+      availableImages: [], availableImagesTruncated: false, retryActions,
+    },
+  });
+  const resume = { id: "resume-submission:idle:main", kind: "resume-submission", slotId: "idle:main" };
+
+  it.each(["pet_hatch_status", "pet_hatch_cancel"])("accepts the native eleven-field %s projection", (tool) => {
+    const value = result();
+    expect(Object.keys(value.task)).toHaveLength(11);
+    expect(validateAppToolResult(tool, value)).toEqual(value);
+  });
+
+  it("accepts all bounded retry kinds with identities tied to their targets", () => {
+    const value = result([
+      resume, { id: "retry-slot:idle:main", kind: "retry-slot", slotId: "idle:main" },
+      { id: "rerun-qa", kind: "rerun-qa" }, { id: "repackage", kind: "repackage" },
+    ]);
+    expect(validateAppToolResult("pet_hatch_status", value)).toEqual(value);
+    const maximum = result(Array.from({ length: 16 }, (_, i) => ({
+      id: `retry-slot:idle:main-${i}`, kind: "retry-slot", slotId: `idle:main-${i}`,
+    })));
+    expect(validateAppToolResult("pet_hatch_status", maximum)).toEqual(maximum);
+  });
+
+  it.each([
+    ["null list", null], ["non-array list", {}], ["too many actions", Array(17).fill(resume)],
+    ["null action", [null]], ["array action", [[]]],
+    ["unknown kind", [{ id: "regenerate", kind: "regenerate" }]],
+    ["wrong target", [{ ...resume, id: "resume-submission:idle:other" }]],
+    ["wrong kind identity", [{ ...resume, kind: "retry-slot" }]],
+    ["missing slot", [{ id: resume.id, kind: resume.kind }]],
+    ["null slot", [{ ...resume, slotId: null }]],
+    ["invalid slot", [{ ...resume, id: "resume-submission:../secret", slotId: "../secret" }]],
+    ["oversized slot", [{ ...resume, id: `resume-submission:${"x".repeat(162)}`, slotId: "x".repeat(162) }]],
+    ["extra slot", [{ id: "repackage", kind: "repackage", slotId: "idle:main" }]],
+    ["wrong package identity", [{ id: "other", kind: "repackage" }]],
+    ["private provider field", [{ ...resume, providerJobId: "private-job" }]],
+    ["non-string identity", [{ ...resume, id: 1 }]],
+    ["control identity", [{ ...resume, id: `resume-submission:idle:main\n` }]],
+  ])("rejects malformed retry actions (%s)", (_name, actions) => {
+    for (const tool of ["pet_hatch_status", "pet_hatch_cancel"]) {
+      expect(() => validateAppToolResult(tool, result(actions))).toThrow("invalid-tool-result");
+    }
+  });
 });
 
 describe("hatch interaction cross-language fixture v2", () => {
@@ -67,6 +119,9 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("suite_package_preview_install", { requestId: "req-1" })).toEqual({ requestId: "req-1" });
     expect(validateAppToolArguments("suite_package_install", { requestId: "req-1" })).toEqual({ requestId: "req-1" });
     expect(validateAppToolArguments("suite_package_install", { path: "/Downloads/foo.zpet" })).toEqual({ path: "/Downloads/foo.zpet" });
+    expect(validateAppToolArguments("suite_package_upgrade", { requestId: "req-1", suiteId: "suite-1" })).toEqual({ requestId: "req-1", suiteId: "suite-1" });
+    expect(validateAppToolArguments("suite_package_restore", { suiteId: "suite-1" })).toEqual({ suiteId: "suite-1" });
+    expect(APP_PACKAGE_UPGRADE_CAPABILITY).toContain("suite_package_install, which always creates a new suite");
     expect(validateAppToolArguments("suite_activate", { suiteId: "firefly" })).toEqual({ suiteId: "firefly" });
     expect(validateAppToolArguments("skills_list", {})).toEqual({});
     expect(validateAppToolArguments("skills_load", { skillId: "builtin/zpet-guide" })).toEqual({ skillId: "builtin/zpet-guide" });
@@ -223,6 +278,14 @@ describe("app tool results", () => {
       ok: true, code: "ok", operationId: "op-1", requestId: null, status: "pending",
       suiteId: null, suiteName: null, assetCount: null,
     })).toMatchObject({ status: "pending" });
+    expect(validateAppToolResult("suite_package_upgrade", {
+      ok: true, code: "ok", operationId: "op-up", operationKind: "upgrade", requestId: "req-1", status: "pending",
+      suiteId: null, suiteName: null, assetCount: null,
+    })).toMatchObject({ operationKind: "upgrade", status: "pending" });
+    expect(validateAppToolResult("suite_package_restore", {
+      ok: true, code: "ok", operationId: "op-restore", operationKind: "restore", requestId: null, status: "committed",
+      suiteId: "suite-1", suiteName: "Pet", assetCount: 0,
+    })).toMatchObject({ operationKind: "restore", status: "committed" });
     expect(validateAppToolResult("suite_package_inspect", {
       ok: true, code: "ok", requestId: "req-1", packageName: "Firefly", packageId: "sha256-abc", author: "Z-Pet Hatch", version: null,
       assetCount: 17, routeCount: 14, personaSummary: null, interactionOrigin: "hatch-default", interactionRoutes: [], warnings: [],
@@ -395,7 +458,7 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(11);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(12);
     expect(tools.find((tool) => tool.name === "pet_hatch_retry").parameters.properties.retryKind.enum)
       .toContain("resume-submission");
     expect(APP_CAPABILITY).toContain("proactively call skills_list and skills_load");

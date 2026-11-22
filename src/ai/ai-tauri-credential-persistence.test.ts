@@ -13,7 +13,7 @@ describe("Tauri AI credential intent driver (ZP-2026-0085)", () => {
 		const driver = createTauriLocalFileAiCredentialIntentDriver({
 			async invoke(command, args) {
 				calls.push([command, args])
-				return ["openai", "ai-connection:icu", "hatch-provider:email", "unknown-ref"]
+				return ["openai", "ai-connection:icu", "hatch-provider:email", { cleared: "ai-connection:removed" }, "unknown-ref"]
 			},
 		})
 
@@ -21,8 +21,9 @@ describe("Tauri AI credential intent driver (ZP-2026-0085)", () => {
 			"openai",
 			"ai-connection:icu",
 			"hatch-provider:email",
+			{ cleared: "ai-connection:removed" },
 		])
-		expect(calls).toEqual([[AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND, undefined]])
+		expect(calls).toEqual([[AI_LIST_LOCAL_CREDENTIAL_REFS_COMMAND, { includeCleared: true }]])
 	})
 
 	test("rejects malformed credential ref lists", async () => {
@@ -105,6 +106,7 @@ describe("Tauri AI credential intent driver (ZP-2026-0085)", () => {
 
 		await driver.deleteCredential("ai-connection:icu", "openai-compatible")
 		await driver.deleteCredential("openai")
+		await driver.deleteCredential("ai-connection:icu", "block-legacy-fallback")
 
 		expect(calls).toEqual([
 			[AI_DELETE_LOCAL_CREDENTIAL_COMMAND, {
@@ -112,6 +114,7 @@ describe("Tauri AI credential intent driver (ZP-2026-0085)", () => {
 				legacyProviderId: "openai-compatible",
 			}],
 			[AI_DELETE_LOCAL_CREDENTIAL_COMMAND, { credentialRef: "openai" }],
+			[AI_DELETE_LOCAL_CREDENTIAL_COMMAND, { credentialRef: "ai-connection:icu", blockLegacyFallback: true }],
 		])
 	})
 })

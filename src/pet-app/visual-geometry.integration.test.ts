@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig } from '../asset-store/pet-appearance';
+import type { PetAssetGeometryResolver } from '../asset-store/pet-asset-geometry';
 import type { PetVisualGeometry } from '../asset-store/pet-geometry';
 import { createHitTesterSpy, seedSandboxPreferences } from './test-helpers';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
@@ -182,10 +183,9 @@ describe('pet-app visual geometry', () => {
         height: 100,
       },
     });
-    await flushMicrotasks();
-
-    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
-    expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('124.000000px');    expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('288.000000px');
+    await vi.waitFor(() => expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px'));
+    expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('124.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('288.000000px');
     expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('316.000000px');
   });
 
@@ -226,11 +226,10 @@ describe('pet-app visual geometry', () => {
         height: 100,
       },
     });
-    await flushMicrotasks();
-    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
+    await vi.waitFor(() => expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px'));
 
     card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await flushMicrotasks();
+    await vi.waitFor(() => expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px'));
 
     expect(card.classList.contains('pet-card--back-visible')).toBe(true);
     expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
@@ -276,8 +275,7 @@ describe('pet-app visual geometry', () => {
         height: 100,
       },
     });
-    await flushMicrotasks();
-    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
+    await vi.waitFor(() => expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px'));
 
     enterResizeMode(root);
     await flushMicrotasks();
@@ -341,8 +339,7 @@ describe('pet-app visual geometry', () => {
     vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(createRect(100, 200, 320, 440));
 
     idleGeometryDeferred.resolve(idleGeometry);
-    await flushMicrotasks();
-    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
+    await vi.waitFor(() => expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px'));
 
     card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 10 }));
     await flushMicrotasks();
@@ -444,10 +441,15 @@ describe('pet-app visual geometry', () => {
     expect(root.style.getPropertyValue('--pet-visual-bottom-ratio')).toBe('0.681818');
   });
 
-  it('persists computed transparent bounds for installed user assets', async () => {
+  it('resolves installed asset geometry using the identity from the primary source', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
-    const persistComputedAssetGeometry = vi.fn(async () => {});
+    const assetIdentity = {
+      assetId: 'user:upload/idle',
+      indexedSrc: 'asset://local/idle.webp',
+      installedPath: 'uploads/idle.webp',
+      sha256: '1'.repeat(64),
+    };
     const installedAssetRegistry = {
       'user:upload/idle': {
         type: 'user' as const,
@@ -455,6 +457,7 @@ describe('pet-app visual geometry', () => {
         src: 'asset://local/idle.webp',
         hitTestSrc: 'asset://local/idle.webp',
         geometryMetadata: {
+          assetIdentity,
           imageSize: {
             width: 640,
             height: 320,
@@ -486,23 +489,29 @@ describe('pet-app visual geometry', () => {
       dividerPercent: 50,
       installedAssetRegistry,
     });
-    loadPetVisualGeometryMock.mockResolvedValue(geometry);
+    const resolve = vi.fn<PetAssetGeometryResolver['resolve']>(async (options) => ({
+      status: 'ready',
+      source: 'computed',
+      imageUrl: options.imageUrl,
+      alphaThreshold: options.alphaThreshold,
+      geometry,
+    }));
 
     await mountPetApp(root, {
       hitTester: createHitTesterSpy(),
       appearance: createTestAppearance(),
       installedAssetRegistry,
-      persistComputedAssetGeometry,
+      assetGeometryResolver: { resolve },
       storage,
       windowController: createWindowControllerStub(),
     });
 
     await flushMicrotasks();
 
-    expect(persistComputedAssetGeometry).toHaveBeenCalledWith({
-      assetId: 'user:upload/idle',
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({
+      imageUrl: 'asset://local/idle.webp',
       alphaThreshold: PET_VISUAL_FRAME_ALPHA_THRESHOLD,
-      geometry,
-    });
+      metadata: expect.objectContaining({ assetIdentity }),
+    }));
   });
 });

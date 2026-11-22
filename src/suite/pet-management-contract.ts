@@ -1,5 +1,5 @@
 /**
- * 外部桌宠管理通道契约（ZP-2026-0155 阶段 A 冻结）。
+ * 外部桌宠管理通道契约（ZP-2026-0155；恢复命令为兼容扩展）。
  *
  * 本模块是管理协议的 TS 权威定义：命令白名单、结果状态、错误分型、退出码与上限。
  * CLI（`ops/pet-control.mjs`）与原生模块（`src-tauri/src/commands/pet_management.rs`）
@@ -27,6 +27,7 @@ export const PET_MANAGEMENT_COMMANDS = [
   'suite-delete-preview',
   'suite-activate',
   'suite-delete',
+  'suite-restore',
 ] as const;
 
 export type PetManagementCommand = (typeof PET_MANAGEMENT_COMMANDS)[number];
@@ -38,10 +39,11 @@ export const PET_MANAGEMENT_QUERY_COMMANDS: readonly PetManagementCommand[] = [
   'suite-delete-preview',
 ];
 
-/** 写命令（必须携带稳定 operationId；删除还需 expectedRevision）。 */
+/** 写命令（必须携带稳定 operationId；删除和恢复还需 expectedRevision）。 */
 export const PET_MANAGEMENT_WRITE_COMMANDS: readonly PetManagementCommand[] = [
   'suite-activate',
   'suite-delete',
+  'suite-restore',
 ];
 
 export function isPetManagementWriteCommand(command: PetManagementCommand): boolean {
@@ -83,6 +85,8 @@ export const PET_MANAGEMENT_ERROR_CODES = [
   'preferences-unavailable',
   'suite-not-found',
   'last-suite',
+  'recovery-slot-unavailable',
+  'recovery-slot-corrupt',
   'revision-conflict',
   'space-preservation-failed',
   'task-convergence-unavailable',
@@ -127,6 +131,8 @@ export interface PetManagementSuiteSummary {
   active: boolean;
   source: 'imported' | 'builtin';
   assetCount: number;
+  recoveryVersion?: { name: string; version?: string };
+  recoveryState: 'available' | 'corrupt' | 'none';
 }
 
 /** 删除前空间探测结果；`unknown` 不得伪装成 `absent`。 */
@@ -154,7 +160,7 @@ export interface PetManagementWriteReceipt {
   /** 不可变请求身份；同 operationId 不同请求按 identity-mismatch 拒绝。 */
   request: {
     suiteId: string;
-    /** suite-delete 必填；suite-activate 不携带。 */
+    /** suite-delete / suite-restore 必填；suite-activate 不携带。 */
     expectedRevision?: number;
   };
   status: PetManagementWriteStatus;
@@ -165,6 +171,10 @@ export interface PetManagementWriteReceipt {
     previousSuiteId?: string | null;
     /** suite-delete：删除当前宠后的回落套组。 */
     fallbackSuiteId?: string | null;
+    restoredName?: string;
+    restoredVersion?: string | null;
+    retainedName?: string;
+    retainedVersion?: string | null;
     /** 操作后的活动套组。 */
     activeSuiteId?: string | null;
     /** unchanged（already-active）时的观察 revision。 */
@@ -186,7 +196,7 @@ export interface PetManagementWriteReceipt {
 }
 
 /** 写命令标识（避免与查询命令混用）。 */
-export type PetManagementWriteCommandOf = 'suite-activate' | 'suite-delete';
+export type PetManagementWriteCommandOf = 'suite-activate' | 'suite-delete' | 'suite-restore';
 
 /** 管理请求投递（inbox request.json）的公共形状。 */
 export interface PetManagementRequestPayload {

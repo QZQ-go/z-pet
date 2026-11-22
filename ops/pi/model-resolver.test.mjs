@@ -112,6 +112,7 @@ describe("Pi model resolver", () => {
 
   it.each([
     ["openai", "openai", "openai-chat-completions", "openai-completions"],
+    ["openrouter", "openrouter", "openai-responses", "openai-responses"],
     ["xai", "openai-compatible", "openai-chat-completions", "openai-completions"],
     ["custom-openai-compatible", "openai-compatible", "openai-responses", "openai-responses"],
   ])("preserves an explicit %s model protocol override", (servicePresetId, providerId, apiFormat, api) => {

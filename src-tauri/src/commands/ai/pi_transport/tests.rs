@@ -1651,7 +1651,7 @@ async fn search_fixture(arguments: Value, enabled: bool) -> (TextStream, std::pa
 import {createInterface} from 'node:readline';
 const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]();
 const emit=event=>process.stdout.write(JSON.stringify({version:__WPV__,event})+'\n');
-emit({type:'ready',sdk:'1.3.0',node:'24.0.0'});
+emit({type:'ready',sdk:'1.5.2',node:'24.0.0'});
 const args=JSON.parse((await lines.next()).value);
 for(let i=1;i<=9;i++){
   emit({type:'tool-call',id:`tool-${i}`,name:'web_search',arguments:args});
@@ -1843,7 +1843,7 @@ fn operation_fixture(mode: &str) -> (tempfile::TempDir, std::path::PathBuf) {
 import { writeFileSync } from 'node:fs';
 writeFileSync(new URL('./pid', import.meta.url), String(process.pid));
 const mode = MODE;
-const ready = { version: 7, event: { type:'ready', sdk:'1.3.0', node:'24.21.0' } };
+const ready = { version: 7, event: { type:'ready', sdk:'1.5.2', node:'24.21.0' } };
 const emit = value => process.stdout.write(JSON.stringify(value)+'\n');
 if (mode === 'no-ready') { setInterval(()=>{},1000); }
 else {

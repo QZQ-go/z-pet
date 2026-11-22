@@ -70,6 +70,7 @@ describe("createPetDesktopReplyBubbleController", () => {
 
 		expect(bubble?.statusLabel).toBe("回复");
 		expect(bubble?.summary).toContain("重点有三条");
+		expect(bubble?.expiresAt).toBe(6_000);
 		expect(harness.shown).toHaveLength(1);
 		expect(harness.controller.getActive()).toBeDefined();
 	});
@@ -89,6 +90,20 @@ describe("createPetDesktopReplyBubbleController", () => {
 		harness.timers[0]!();
 		expect(harness.controller.getActive()).toBeUndefined();
 		expect(harness.dismissed.map((entry) => entry.reason)).toContain("expired");
+	});
+
+	it("reads the configured lifetime for each new bubble", () => {
+		let ttlMs = 3_000;
+		const harness = createHarness({ getTtlMs: () => ttlMs });
+		const first = harness.controller.offer(settledPayload());
+		ttlMs = 12_000;
+		const second = harness.controller.offer(settledPayload({
+			assistantMessageId: "message-assistant-2",
+			settledAt: 2_000,
+		}));
+
+		expect(first?.expiresAt).toBe(4_000);
+		expect(second?.expiresAt).toBe(14_000);
 	});
 
 	it("supersedes the previous bubble when a new turn settles", () => {

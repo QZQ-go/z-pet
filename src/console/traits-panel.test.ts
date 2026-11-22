@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDefaultPetAiPersona, PET_AI_PERSONA_LIMITS } from "../ai/pet-ai-persona";
+import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 import { mountPetConsoleApp } from "./app";
 import * as avatarCropDialog from "./avatar-crop-dialog";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
@@ -393,6 +394,25 @@ describe("traits-panel", () => {
 		expect(openCrop).toHaveBeenCalledWith(expect.objectContaining({ src: "/ganyu-idle.webp" }));
 	});
 
+	it("reopens the saved avatar source and crop after the suite idle changes", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const openCrop = vi.spyOn(avatarCropDialog, "openAvatarCropDialog").mockResolvedValue();
+		const crop = { x: 0.1, y: 0.2, width: 0.4, height: 0.4 };
+		const original = { type: "system" as const, assetId: "default-pet/idle" };
+		await seedSandboxPreferences(storage, {
+			petScale: 1, appearanceSources: { idle: "/changed-idle.webp" }, dividerPercent: 50,
+			avatar: { schemaVersion: 1, assetRef: { type: "user", assetId: "user:upload/avatar" }, source: { assetRef: original, crop } },
+		});
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openTraitsPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]")?.click();
+		expect(openCrop).toHaveBeenCalledWith(expect.objectContaining({
+			src: BUILT_IN_ASSET_REGISTRY[original.assetId].src, initialCrop: crop,
+		}));
+	});
+
 	it("merges newly installed avatar assets into the runtime registry after saving a crop", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -451,7 +471,7 @@ describe("traits-panel", () => {
 		openTraitsPanel(root);
 		root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]")?.click();
 		expect(openCrop).toHaveBeenCalled();
-		await flushMicrotasks(16);
+		await openCrop.mock.results[0]?.value;
 
 		const mergedAssetIds = Object.keys(registry).filter((assetId) =>
 			assetId.startsWith("user:upload/avatar-"),

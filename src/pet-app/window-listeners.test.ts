@@ -44,6 +44,40 @@ describe("pet window listeners", () => {
 		expect(windowController.saveWindowOuterPositionCalls).toEqual([{ x: 300, y: 400 }]);
 	});
 
+	it("saves drag positions in the expanded reply layout and ignores stale native events after restoration", async () => {
+		const windowController = createWindowControllerSpy();
+		let expanded = true;
+		let transitioning = true;
+		let version = 1;
+		const current = vi.spyOn(windowController, "getWindowOuterPosition");
+		attachPetWindowListeners({
+			windowController,
+			runtime: {} as PetRuntime,
+			controlSurface: {
+				hasReplyBubbleLayout: () => expanded,
+				getReplyBubbleLayoutVersion: () => version,
+				isReplyBubbleWindowTransitioning: () => transitioning,
+			} as PetControlSurface,
+			maxPetScale: 1, shouldDeferNativeResizeCorrection: false,
+			getCurrentEffectivePetScale: () => 1, getCurrentMode: () => 'idle',
+			setLastAppliedWindowLayout: vi.fn(), applyPetScale: vi.fn(), refreshVisualBounds: vi.fn(),
+		});
+		await windowController.triggerMove({ x: 120, y: 200 });
+		expect(windowController.saveWindowOuterPositionCalls).toEqual([]);
+		transitioning = false;
+		current.mockResolvedValue({ x: 155, y: 210 });
+		await windowController.triggerMove({ x: 155, y: 210 });
+		expect(windowController.saveWindowOuterPositionCalls).toEqual([{ x: 155, y: 210 }]);
+		expanded = false;
+		++version;
+		current.mockResolvedValue({ x: 367, y: 210 });
+		await windowController.triggerMove({ x: 155, y: 210 });
+		expect(windowController.saveWindowOuterPositionCalls).toHaveLength(1);
+		await windowController.triggerMove({ x: 367, y: 210 });
+		await windowController.triggerMove({ x: 155, y: 210 });
+		expect(windowController.saveWindowOuterPositionCalls).toEqual([{ x: 155, y: 210 }, { x: 367, y: 210 }]);
+	});
+
 	it("records a low-sensitivity diagnostic when resize correction fails", async () => {
 		const windowController = createWindowControllerSpy();
 		windowController.syncWindowSizeKeepingCenter = vi.fn(async () => {

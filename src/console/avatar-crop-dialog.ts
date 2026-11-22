@@ -1,15 +1,15 @@
 import type { PetSuiteAvatarCrop } from "../state/pet-preferences-types";
-import { readPetImageDataUrl } from "../asset-store/pet-image-data-url";
+import {
+	drawSuiteAvatarCrop, exportSuiteAvatarImage, loadSuiteAvatarSource, scanSuiteAvatarCrop,
+	SUITE_AVATAR_SIZE, type SuiteAvatarImage,
+} from "../asset-store/suite-avatar-image";
 import { PET_CONSOLE_UI_CLASSES as ui } from "./ui-classes";
 import {
 	createAvatarCrop, moveAvatarCrop, normalizeAvatarCrop, resizeAvatarCrop, scaleAvatarCrop,
 	type AvatarCropCorner, type AvatarCropRect, type AvatarImageSize,
 } from "./avatar-crop-geometry";
 
-export interface AvatarCropResult {
-	dataUrl: string;
-	crop: PetSuiteAvatarCrop;
-}
+export type AvatarCropResult = SuiteAvatarImage;
 
 export function openAvatarCropDialog({ src, initialCrop, signal, onSave, onClear }: {
 	src: string;
@@ -47,7 +47,7 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave, onClear
 						</div>
 						<aside class="pet-console-avatar-crop-preview">
 							<span>头像预览</span>
-							<canvas width="256" height="256" data-avatar-crop-canvas role="img" aria-label="裁切后的头像预览"></canvas>
+							<canvas width="${SUITE_AVATAR_SIZE}" height="${SUITE_AVATAR_SIZE}" data-avatar-crop-canvas role="img" aria-label="裁切后的头像预览"></canvas>
 							<label class="pet-console-avatar-crop-range">裁切范围<input type="range" min="1" max="100" step="0.1" value="100" data-avatar-crop-size /></label>
 							<button class="${ui.buttonGhost}" type="button" data-avatar-crop-reset>重置裁切</button>
 						</aside>
@@ -84,6 +84,7 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave, onClear
 		let image: HTMLImageElement | null = null;
 		let imageSize: AvatarImageSize = { width: 1, height: 1 };
 		let crop: AvatarCropRect = { x: 0, y: 0, size: 1 };
+		let recommendedCrop: PetSuiteAvatarCrop | undefined;
 		let drag: { x: number; y: number; crop: AvatarCropRect; corner?: AvatarCropCorner; scale: number; pointerId: number } | null = null;
 		const events = new AbortController();
 		const setError = (message: string): void => { error.textContent = message; error.hidden = !message; };
@@ -112,10 +113,7 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave, onClear
 			selection.style.height = `${normalized.height * 100}%`;
 			sizeInput.value = String(crop.size / Math.min(imageSize.width, imageSize.height) * 100);
 			sizeInput.setAttribute("aria-valuetext", `${Math.round(Number(sizeInput.value))}%`);
-			const context = canvas.getContext("2d");
-			if (!context) throw new Error("当前环境无法生成头像，请重新打开窗口。");
-			context.clearRect(0, 0, 256, 256);
-			context.drawImage(image, crop.x, crop.y, crop.size, crop.size, 0, 0, 256, 256);
+			drawSuiteAvatarCrop(canvas, image, normalized);
 		};
 		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(layoutImage);
 		observer?.observe(stage);
@@ -140,29 +138,16 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave, onClear
 			imageFrame.hidden = true;
 			loading.hidden = false;
 			loading.textContent = "正在读取图片…";
-			canvas.getContext("2d")?.clearRect(0, 0, 256, 256);
+			canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
 			setError("");
 			syncControls();
 			try {
-				if (!source) {
-					throw new Error("默认桌宠图片不可用，请稍后重试。");
-				}
+				const decoded = await loadSuiteAvatarSource(source);
 				if (closed || version !== generation) return;
-				const decoded = await new Promise<HTMLImageElement>((done, fail) => {
-					const candidate = new Image();
-					// 导入套组素材经 asset protocol（asset://localhost）提供时必须以
-					// anonymous 加载，否则绘制后的 canvas 会被跨域污染，保存时的
-					// toDataURL 直接抛 SecurityError（"The operation is insecure"）。
-					candidate.crossOrigin = "anonymous";
-					candidate.onload = () => done(candidate);
-					candidate.onerror = () => fail(new Error("默认桌宠图片无法读取，请稍后重试。"));
-					candidate.src = source;
-				});
-				if (closed || version !== generation) return;
-				if (!decoded.naturalWidth || !decoded.naturalHeight || decoded.naturalWidth > 4096 || decoded.naturalHeight > 4096) throw new Error("请使用宽高均不超过 4096 像素的图片。");
 				image = decoded;
 				imageSize = { width: decoded.naturalWidth, height: decoded.naturalHeight };
-				crop = createAvatarCrop(imageSize, saved);
+				recommendedCrop = scanSuiteAvatarCrop(decoded) ?? undefined;
+				crop = createAvatarCrop(imageSize, saved, recommendedCrop);
 				sizeInput.min = String(Math.min(1, crop.size) / Math.min(imageSize.width, imageSize.height) * 100);
 				sourceImage.src = source;
 				imageFrame.hidden = false;
@@ -206,7 +191,7 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave, onClear
 			crop = scaleAvatarCrop(crop, imageSize, Number(sizeInput.value) / 100 * Math.min(imageSize.width, imageSize.height));
 			draw();
 		});
-		reset.addEventListener("click", () => { if (image && !saving && !clearing) { crop = createAvatarCrop(imageSize); draw(); } });
+		reset.addEventListener("click", () => { if (image && !saving && !clearing) { crop = createAvatarCrop(imageSize, recommendedCrop); draw(); } });
 		selection.addEventListener("pointerdown", (event) => {
 			if (!image || saving || clearing || event.button !== 0) return;
 			event.preventDefault();
@@ -249,8 +234,7 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave, onClear
 			setError("");
 			void (async () => {
 				try {
-					const dataUrl = canvas.toDataURL("image/png");
-					if (!await readPetImageDataUrl(dataUrl)) throw new Error("无法生成头像，请重试。");
+					const dataUrl = await exportSuiteAvatarImage(canvas);
 					if (closed) return;
 					await onSave({ dataUrl, crop: normalizeAvatarCrop(crop, imageSize) });
 					close();

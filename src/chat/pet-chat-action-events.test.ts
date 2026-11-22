@@ -58,7 +58,7 @@ describe('pet chat action events', () => {
 			callback: (event: { payload: PetChatTransportAck }) => void,
 		): Promise<() => void> => {
 			ackCallback = callback;
-			return vi.fn();
+			return vi.fn<() => void>(() => {});
 		});
 
 		const result = await emitPetChatActionSuggested(actionEvent, {
@@ -84,7 +84,7 @@ describe('pet chat action events', () => {
 		});
 	});
 
-	it('listens for chat action suggestions, acks receipt, and returns the transport unlisten function', async () => {
+	it.each(['pet-chat', 'pet-quick-input'])('receives action suggestions from %s and acks the sender', async (sourceWindow) => {
 		const unlisten = vi.fn();
 		const handler = vi.fn();
 		const emit = vi.fn(async () => {});
@@ -98,7 +98,7 @@ describe('pet chat action events', () => {
 					version: 1,
 					eventName: PET_CHAT_ACTION_SUGGESTED_EVENT,
 					transportId: 'transport-1',
-					sourceWindow: 'pet-chat',
+					sourceWindow,
 					targetWindow: 'main',
 					createdAt: '2026-06-01T00:00:00.000Z',
 					payload: actionEvent,
@@ -114,87 +114,45 @@ describe('pet chat action events', () => {
 			transportId: 'transport-1',
 			status: 'received',
 			sourceWindow: 'main',
-			targetWindow: 'pet-chat',
+			targetWindow: sourceWindow,
 		}));
-		expect(handler).toHaveBeenCalledWith(actionEvent);
+		expect(handler).toHaveBeenCalledWith(actionEvent, expect.objectContaining({ sourceWindow, status: 'received' }));
 
 		stopListening();
 
 		expect(unlisten).toHaveBeenCalledTimes(1);
 	});
 
-	it('emits and listens for chat presence feedback on the shared app event name', async () => {
+	it.each(['pet-quick-input', 'pet-chat'])('delivers thinking from %s and returns its main-window ack', async (sourceWindow) => {
 		const presenceSignal: AiChatPresenceFeedbackSignal = {
 			type: 'presence-started',
 			slot: 'thinking',
 			conversationId: 'conversation-1',
 			messageId: 'reply-1',
-		} as const;
-		let ackCallback: ((event: { payload: PetChatTransportAck }) => void) | undefined;
-		const emit = vi.fn(async (eventName: string, payload: unknown): Promise<void> => {
-			if (eventName === PET_CHAT_PRESENCE_FEEDBACK_EVENT) {
-				ackCallback?.({
-					payload: {
-						kind: 'pet-chat-action-transport-ack',
-						version: 1,
-						eventName: PET_CHAT_PRESENCE_FEEDBACK_EVENT,
-						transportId: (payload as { transportId: string }).transportId,
-						sourceWindow: 'main',
-						targetWindow: 'pet-chat',
-						status: 'received',
-						receivedAt: '2026-06-01T00:00:00.000Z',
-					},
-				});
-			}
+		};
+		const listeners = new Map<string, (event: { payload: unknown }) => void>();
+		const listen = async (eventName: string, callback: (event: { payload: unknown }) => void) => {
+			listeners.set(eventName, callback);
+			return () => { listeners.delete(eventName); };
+		};
+		const emit = vi.fn(async (eventName: string, payload: unknown) => {
+			listeners.get(eventName)?.({ payload });
 		});
-		const unlisten = vi.fn();
 		const handler = vi.fn();
-		const emitListen = vi.fn(async (
-			_eventName: string,
-			callback: (event: { payload: PetChatTransportAck }) => void,
-		): Promise<() => void> => {
-			ackCallback = callback;
-			return vi.fn();
-		});
-		const receiveListen = vi.fn(async (
-			_eventName: string,
-			callback: (event: { payload: unknown }) => void,
-		): Promise<() => void> => {
-			callback({
-				payload: {
-					kind: 'pet-chat-action-transport',
-					version: 1,
-					eventName: PET_CHAT_PRESENCE_FEEDBACK_EVENT,
-					transportId: 'transport-1',
-					sourceWindow: 'pet-chat',
-					targetWindow: 'main',
-					createdAt: '2026-06-01T00:00:00.000Z',
-					payload: presenceSignal,
-				},
-			});
-			return unlisten;
-		});
+		const stopListening = await listenToPetChatPresenceFeedback(handler, { listen, emit });
+		const result = await emitPetChatPresenceFeedback(presenceSignal, { sourceWindow, listen, emit });
 
-		await emitPetChatPresenceFeedback(presenceSignal, {
-			emit,
-			listen: emitListen,
-			createTransportId: () => 'transport-1',
+		expect(handler).toHaveBeenCalledExactlyOnceWith(presenceSignal, expect.objectContaining({ sourceWindow, status: 'received' }));
+		expect(result.ack).toMatchObject({
+			eventName: PET_CHAT_PRESENCE_FEEDBACK_EVENT,
+			transportId: result.transportId,
+			sourceWindow: 'main',
+			targetWindow: sourceWindow,
+			status: 'received',
 		});
-		const stopListening = await listenToPetChatPresenceFeedback(handler, {
-			emit,
-			listen: receiveListen,
-		});
-
-		expect(emit).toHaveBeenCalledWith(PET_CHAT_PRESENCE_FEEDBACK_EVENT, expect.objectContaining({
-			payload: presenceSignal,
-		}));
-		expect(emitListen).toHaveBeenCalledWith(PET_CHAT_PRESENCE_FEEDBACK_ACK_EVENT, expect.any(Function));
-		expect(receiveListen).toHaveBeenCalledWith(PET_CHAT_PRESENCE_FEEDBACK_EVENT, expect.any(Function));
-		expect(handler).toHaveBeenCalledWith(presenceSignal);
-
+		expect(emit).toHaveBeenCalledWith(PET_CHAT_PRESENCE_FEEDBACK_ACK_EVENT, result.ack);
 		stopListening();
-
-		expect(unlisten).toHaveBeenCalledTimes(1);
+		expect(listeners.size).toBe(0);
 	});
 
 	it('dedupes repeated transport envelopes while still acking duplicates', async () => {
@@ -238,7 +196,7 @@ describe('pet chat action events', () => {
 	it('rejects emit when the main-window ack times out', async () => {
 		vi.useFakeTimers();
 		const emit = vi.fn(async () => {});
-		const listen = vi.fn(async (): Promise<() => void> => vi.fn());
+		const listen = vi.fn(async (): Promise<() => void> => vi.fn<() => void>(() => {}));
 
 		const emitPromise = emitPetChatActionSuggested(actionEvent, {
 			emit,
@@ -272,15 +230,19 @@ describe('pet chat action events', () => {
 		expect(handler).not.toHaveBeenCalled();
 	});
 
-	it('rejects action envelopes from the wrong source window', async () => {
+	it.each([
+		['main', PET_CHAT_ACTION_SUGGESTED_EVENT, listenToPetChatActionSuggestions],
+		['pet-console', PET_CHAT_ACTION_SUGGESTED_EVENT, listenToPetChatActionSuggestions],
+		['pet-console', PET_CHAT_PRESENCE_FEEDBACK_EVENT, listenToPetChatPresenceFeedback],
+	] as const)('rejects events from %s on %s', async (sourceWindow, eventName, subscribe) => {
 		const handler = vi.fn();
 		const emit = vi.fn(async () => {});
-		await listenToPetChatActionSuggestions(handler, {
+		await subscribe(handler, {
 			emit,
 			listen: async (_name, callback) => {
 				callback({ payload: { kind: 'pet-chat-action-transport', version: 1,
-					eventName: PET_CHAT_ACTION_SUGGESTED_EVENT, transportId: 'spoofed',
-					sourceWindow: 'pet-console', targetWindow: 'main', createdAt: '2026-06-01', payload: actionEvent } });
+					eventName, transportId: 'spoofed',
+					sourceWindow, targetWindow: 'main', createdAt: '2026-06-01', payload: actionEvent } });
 				return () => {};
 			},
 		});

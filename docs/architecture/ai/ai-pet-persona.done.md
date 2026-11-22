@@ -127,7 +127,7 @@ type PetAiPersona = {
 
 当前权威头像字段是 `PetSuite.avatar`，由 suite-owned 成品 asset ref、可选 source ref 和归一化 crop 组成；`identity.avatarSrc` 仅作为旧数据迁移输入，新的编辑、展示和导出不再写入它。头像不会进入 prompt，`trustImportedPersona` 只约束人格文本是否成为可信 system prompt，不能阻止已通过图片校验的头像资产导入。
 
-旧 data URL 会在 canonical 迁移边界安装为用户资产并写入 suite avatar；成功后清除 legacy 字段，失败保留可恢复值。头像成品与裁切源会随套组分享包和备份迁移，普通套组缺失头像时保持空态，默认模板通过稳定 system ref 显式拥有内置头像。非模板套组若残留 `system:default-pet/avatar`，sanitize 会将其视为旧投影并清除；默认模板的显式引用仍保留。实现记录见 [ZP-2026-0071](../../tasks/done/ZP-2026-0071-suite-avatar-crop-and-portability.md)。
+旧 data URL 会在 canonical 迁移边界安装为用户资产并写入 suite avatar；成功后清除 legacy 字段，失败保留可恢复值。头像成品与裁切源会随套组分享包和备份迁移，新安装的套组可由自己的待机图初始化头像，手动清除后保持空态，默认模板通过稳定 system ref 显式拥有内置头像。非模板套组若残留 `system:default-pet/avatar`，sanitize 会将其视为旧投影并清除；默认模板的显式引用仍保留。实现记录见 [ZP-2026-0071](../../tasks/done/ZP-2026-0071-suite-avatar-crop-and-portability.md)。
 
 ## Prompt Assembly Boundary
 

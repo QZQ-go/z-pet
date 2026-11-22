@@ -4,24 +4,24 @@ This inventory applies only to the generated Pi runtime resource directory.
 It is not a license declaration for z-pet or an audit of the whole application.
 
 `runtime-dependencies.json` is the reviewed version, license and archive-integrity allowlist for
-packages that actually contribute to `worker.mjs`. esbuild's output contribution
-map determines the delivered package set. The Pi 1.3.0 set contains Pi AI 1.3.0,
-Pi Agent Core 1.3.0, OpenAI 7.19.0, partial-json 0.1.7, and typebox 1.3.27.
-Pi Telemetry 1.3.0 remains an installed dependency but contributes no output bytes;
-it, Chord, ignore and yaml are not redistributed by this worker.
+packages that actually contribute to the worker resources. esbuild's output
+contribution map determines the delivered package set. The Pi 1.5.2 set contains
+Pi AI, Agent Core, pi-schema and Pi Telemetry 1.5.2, OpenAI 7.19.0 and the
+transitive packages listed in `runtime-dependencies.json`. TypeBox is no longer
+a runtime dependency. Chord, ignore and yaml are not redistributed by this worker.
 Provider packages not present in the worker are not redistributed by this
 resource build. Dependencies may remain in development dependencies because they
 are installed and transformed at build time; npm is not used after installation.
 
-The Pi 1.3.0 npm packages omit their license files. `pi-1.3.0.LICENSE` preserves
+The Pi 1.5.2 npm packages omit their license files. `pi-1.5.2.LICENSE` preserves
 the full MIT text and Mario Zechner copyright notice from the
-[official v1.3.0 license](https://github.com/earendil-works/pi/blob/v1.3.0/LICENSE),
-retrieved through the official GitHub contents API and verified on 2026-10-18.
-All 1,069 bytes are preserved, including its absent final newline. The Git blob
-SHA-1 is `b0a8e9b81083294360c69b4ec45d3d39a2b28197` and SHA-256 is
+[official v1.5.2 license](https://github.com/earendil-works/pi/blob/v1.5.2/LICENSE),
+retrieved from the official repository and verified against the bundled Pi
+packages. Its SHA-256 is
 `0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48`.
-Both delivered Pi package metadata records point to that repository and declare
-MIT. Each generated Pi package entry receives a separate copy of this full text.
+Pi AI, Agent Core, pi-schema and Pi Telemetry metadata records declare MIT and
+point to that repository. Each generated Pi package entry receives a separate
+copy of the full text.
 
 Other license files are copied verbatim from the installed, locked packages.
 The collector includes nested LICENSE, COPYING and NOTICE files, not only
@@ -38,14 +38,11 @@ independent version; the containing OpenAI version and exact contributing source
 hashes provide its reproducible identity. OpenAI's ISC zod-to-json-schema license is copied
 conservatively even though those modules contribute no code to this worker.
 
-On 2026-10-18 all five delivered npm archives were downloaded from the exact
-registry URLs in `package-lock.json`, verified against their SHA-512 integrity,
-and every archive file was compared byte-for-byte with its installed copy. No mismatches
-were found. The reviewed integrity values are recorded in the allowlist and
-must match the lockfile at build time; installing a different archive requires
-renewed review. The build manifest also records hashes of every contributing
-source and delivered license file. This audit covers delivered runtime packages,
-not every package installed for development.
+Each delivered npm archive is pinned by its exact registry URL and SHA-512
+integrity in `package-lock.json`; the reviewed integrity values are repeated in
+the allowlist and enforced at build time. The build manifest records hashes of
+every contributing source and delivered license file. This audit covers
+delivered runtime packages, not every package installed for development.
 
 The generated `THIRD-PARTY-NOTICES.txt` points to complete texts in `licenses/`.
 The bundle banner records the combination/transformation by esbuild, and its

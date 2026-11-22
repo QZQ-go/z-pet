@@ -771,6 +771,25 @@ async function runConfigureAction(
 			await credentialStore.deleteCredential(deleted.credentialRef);
 		}
 
+		// Clearing a connection must survive reloading both stores even when a
+		// second account on the same provider still uses the legacy shared key.
+		const clearedRef = 'ai-connection:e2e-release-clear';
+		const siblingRef = 'ai-connection:e2e-release-sibling';
+		await credentialStore.setCredential('openrouter', E2E_FIXTURE_TOKEN);
+		try {
+			await credentialStore.setCredential(clearedRef, E2E_FIXTURE_TOKEN);
+			await credentialStore.deleteCredential(clearedRef, 'block-legacy-fallback');
+			await credentialStore.refresh?.();
+			recorder.equal('credentials:clear-stays-missing-after-refresh', 'missing',
+				credentialStore.getCredentialStatus(clearedRef, 'openrouter').status);
+			recorder.equal('credentials:clear-native-presence', false, await nativeCredentialPresent('openrouter', clearedRef));
+			recorder.equal('credentials:clear-keeps-sibling-fallback', true, await nativeCredentialPresent('openrouter', siblingRef));
+			await credentialStore.setCredential(clearedRef, E2E_FIXTURE_TOKEN);
+			recorder.equal('credentials:reenter-key-restores-presence', true, await nativeCredentialPresent('openrouter', clearedRef));
+		} finally {
+			await credentialStore.deleteCredential(clearedRef, 'openrouter');
+		}
+
 		// --- 无 Key 本地服务（Ollama 形态：无鉴权兼容端点） ----------------
 		const localSaved = store.saveConfiguration({
 			providerId: 'openai-compatible',

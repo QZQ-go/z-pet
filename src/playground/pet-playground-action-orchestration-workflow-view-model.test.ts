@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from 'vitest';
+import { getRuntimeActionTemplateCatalog } from '../runtime/pet-applied-actions';
 import { createDesktopPetActionEditorModel } from '../suite/pet-action-editor-model';
 import {
 	DEFAULT_PET_TRIGGER_BINDINGS,
@@ -209,55 +210,21 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 		const freeActivity = viewModel.stateGroups.find((group) => group.id === 'free-activity');
 		const phone = freeActivity?.actions.find((action) => action.id === 'rest-phone');
 
-		expect(phone?.templateOptionGroups).toEqual([
+		expect(phone?.templateOptionGroups.map(({ scope, label }) => ({ scope, label }))).toEqual([
+			{ scope: 'slot-local', label: '当前动作组模板' },
+			{ scope: 'shared-representative', label: '共享代表模板' },
+			{ scope: 'cross-slot', label: '其他动作组模板' },
+		]);
+		expect(phone?.templateOptionGroups[0].options).toEqual([
 			{
-				scope: 'slot-local',
-				label: '当前动作组模板',
-				options: [
-					{
-						id: 'sleepy-float',
-						label: '昏昏漂浮',
-						baseSlot: 'free-activity',
-					},
-				],
-			},
-			{
-				scope: 'shared-representative',
-				label: '共享代表模板',
-				options: [
-					{
-						id: 'expression-pop',
-						label: '弹起回落',
-						baseSlot: 'expression',
-					},
-					{
-						id: 'expression-singing-pop',
-						label: '探头显现',
-						baseSlot: 'expression-singing',
-					},
-					{
-						id: 'expression-angry-pop',
-						label: '强力回弹',
-						baseSlot: 'expression-angry',
-					},
-				],
-			},
-			{
-				scope: 'cross-slot',
-				label: '其他动作组模板',
-				options: [
-					{
-						id: 'soft-breath',
-						label: '静息',
-						baseSlot: 'idle',
-					},
-					{ id: 'happy-sway', label: '快乐摇摆', baseSlot: 'feedback-head-pat' },
-					{ id: 'smug-tilt', label: '轻轻歪头', baseSlot: 'feedback-shy' },
-					{ id: 'notice-loop', label: '轻快回应', baseSlot: 'feedback-head-pat' },
-					{ id: 'thinking-tilt', label: '思考歪头', baseSlot: 'feedback-thinking' },
-				],
+				id: 'sleepy-float',
+				label: '昏昏漂浮',
+				baseSlot: 'free-activity',
 			},
 		]);
+		expect(
+			phone?.templateOptionGroups.flatMap((group) => group.options.map((option) => option.id)).sort(),
+		).toEqual(getRuntimeActionTemplateCatalog().map((action) => action.reviewActionId).sort());
 	});
 
 	it('exposes expression-pop as the shared representative for head-pat templates', () => {

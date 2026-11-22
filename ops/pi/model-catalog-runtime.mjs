@@ -38,7 +38,7 @@ export function resolveCatalogModelMetadata(request, catalogData = {}) {
 const COMPAT_BOOLEAN_KEYS = [
   "supportsStore", "supportsDeveloperRole", "supportsReasoningEffort",
   "supportsStrictMode", "supportsMidConvoSystemMessages",
-  "requiresReasoningContentOnAssistantMessages",
+  "requiresReasoningContentOnAssistantMessages", "requiresToolsWithToolHistory",
 ];
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 

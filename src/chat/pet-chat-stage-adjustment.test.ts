@@ -7,6 +7,23 @@ import { createFakePreferencesRepository } from '../state/pet-preferences-reposi
 import { createPetPreferencesRepositoryService } from '../state/pet-preferences-repository-service';
 import { createPetPreferencesOperations } from '../state/pet-preferences-service-operations';
 import { mountPetChatApp } from './pet-chat-app';
+import { createPetAssetGeometryResolver } from '../asset-store/pet-asset-geometry';
+import { DEFAULT_PET_CHAT_STAGE_PROFILE } from '../state/pet-chat-stage-profile';
+import { resolvePetChatCompanionStageFit, resolvePetChatStageRecommendedOffsetY, resolvePetChatStageVisualBounds } from './pet-chat-companion-stage';
+
+const mountainGeometry = {
+  imageSize: { width: 1500, height: 2000 },
+  bounds: { left: 0.14, top: 0.46, right: 0.86, bottom: 0.936 },
+};
+
+function expectedStageOffsets(containerHeight: number) {
+  const visualBounds = resolvePetChatStageVisualBounds(mountainGeometry);
+  const input = { containerWidth: 300, containerHeight, visualBounds, visualGeometryStatus: 'ready' as const };
+  const bottom = resolvePetChatCompanionStageFit({ ...input, chatStage: DEFAULT_PET_CHAT_STAGE_PROFILE })!;
+  const offsetY = resolvePetChatStageRecommendedOffsetY(bottom, visualBounds, visualBounds.top)!;
+  const recommended = resolvePetChatCompanionStageFit({ ...input, chatStage: { ...DEFAULT_PET_CHAT_STAGE_PROFILE, offsetY } })!;
+  return { bottom: bottom.layout.offsetY, recommended: recommended.layout.offsetY };
+}
 
 const cleanups: Array<() => void> = [];
 beforeEach(() => {
@@ -18,7 +35,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function setup() {
+async function setup(withGeometry = false) {
   const repository = createFakePreferencesRepository();
   const service = createPetPreferencesRepositoryService({ repository });
   await service.mount();
@@ -31,6 +48,11 @@ async function setup() {
     companionStageSnapshot: {
       appearance: createDefaultPetAppearanceConfig(DEFAULT_BUNDLED_PET_ASSET_SOURCES),
       preferences: service.getSnapshot()!,
+      ...(withGeometry ? {
+        assetGeometryResolver: createPetAssetGeometryResolver({
+          loadVisualGeometry: async () => mountainGeometry,
+        }),
+      } : {}),
     },
     petPreferencesOperations: operations,
   });
@@ -50,10 +72,82 @@ async function setup() {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   };
   const profile = () => service.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === service.getSnapshot()!.suiteLibrary.activeSuiteId)?.chatStage;
-  return { repository, service, operations, save, root, controller, stage, click, open, scale, profile };
+  const offsetY = () => parseFloat(root.querySelector<HTMLElement>('.pet-stage')!.style.getPropertyValue('--pet-stage-offset-y'));
+  return { repository, service, operations, save, root, controller, stage, click, open, scale, profile, offsetY };
 }
 
 describe('chat stage adjustment', () => {
+  it('automatically positions an unconfigured suite on mount and resize without saving an override', async () => {
+    const t = await setup(true);
+    const tall = expectedStageOffsets(500);
+    expect(tall.recommended).toBeLessThan(tall.bottom);
+    await vi.waitFor(() => expect(t.offsetY()).toBeCloseTo(tall.recommended, 2));
+    const host = t.root.querySelector<HTMLElement>('[data-chat-companion-stage-runtime]')!;
+    vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 380));
+    window.dispatchEvent(new Event('resize'));
+    const shorter = expectedStageOffsets(380);
+    expect(t.offsetY()).toBeCloseTo(shorter.recommended, 2);
+    await t.open();
+    expect(t.offsetY()).toBeCloseTo(shorter.recommended, 2);
+    t.stage().dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowUp' }));
+    expect(t.offsetY()).toBeCloseTo(shorter.recommended - 4, 2);
+    t.click('cancel');
+    expect(t.offsetY()).toBeCloseTo(shorter.recommended, 2);
+    expect(t.save).not.toHaveBeenCalled();
+    await t.open();
+    t.click('save');
+    await vi.waitFor(() => expect(t.root.querySelector('[data-chat-stage-adjustment]')).toBeNull());
+    expect(t.profile()).toBeUndefined();
+    expect(t.offsetY()).toBeCloseTo(shorter.recommended, 2);
+  });
+
+  it('respects a saved bottom position and previews automatic placement on restore-default', async () => {
+    const t = await setup(true);
+    await t.operations.setActiveSuiteChatStage(DEFAULT_PET_CHAT_STAGE_PROFILE);
+    const expected = expectedStageOffsets(500);
+    await vi.waitFor(() => expect(t.offsetY()).toBeCloseTo(expected.bottom, 2));
+    await t.open();
+    t.click('reset');
+    await vi.waitFor(() => expect(t.offsetY()).toBeCloseTo(expected.recommended, 2));
+    expect(t.profile()).toEqual(DEFAULT_PET_CHAT_STAGE_PROFILE);
+    t.click('cancel');
+    expect(t.offsetY()).toBeCloseTo(expected.bottom, 2);
+    await t.open();
+    t.click('reset');
+    t.click('save');
+    await vi.waitFor(() => expect(t.profile()).toBeUndefined());
+    expect(t.offsetY()).toBeCloseTo(expected.recommended, 2);
+  });
+
+  it('preserves a manual profile until asked to preview the recommendation and saves the visible result', async () => {
+    const t = await setup(true);
+    const original = { schemaVersion: 1 as const, scaleMultiplier: 1.5, offsetX: 0.2, offsetY: -0.04 };
+    await vi.waitFor(() => expect(t.stage().dataset.petStageVisualGeometryStatus).toBe('ready'));
+    await t.operations.setActiveSuiteChatStage(original);
+    const position = () => (t.root.querySelector('.pet-stage') as HTMLElement).style.getPropertyValue('--pet-stage-offset-y');
+    const originalPosition = position();
+    await t.open();
+    const recommend = () => t.root.querySelector<HTMLButtonElement>('[data-chat-stage-recommend]')!;
+    await vi.waitFor(() => expect(recommend().disabled).toBe(false));
+    expect(position()).toBe(originalPosition);
+    expect(t.root.querySelector<HTMLOutputElement>('[data-chat-stage-scale-output]')?.value).toBe('请求 150% · 实际 100% · 宽度已用满');
+    recommend().click();
+    const preview = position();
+    expect(preview).not.toBe(originalPosition);
+    recommend().click();
+    expect(position()).toBe(preview);
+    expect(t.profile()).toEqual(original);
+    t.click('cancel');
+    expect(position()).toBe(originalPosition);
+    await t.open();
+    recommend().click();
+    t.click('save');
+    await vi.waitFor(() => expect(t.root.querySelector('[data-chat-stage-adjustment]')).toBeNull());
+    expect(t.profile()).toMatchObject({ scaleMultiplier: 1.5, offsetX: 0.2 });
+    expect(t.profile()!.offsetY).toBeLessThan(original.offsetY);
+    expect(position()).toBe(preview);
+  });
+
   it('previews in place, supports keyboard movement, and cancels without a commit', async () => {
     const t = await setup();
     const runtime = t.root.querySelector('.pet-stage')!;

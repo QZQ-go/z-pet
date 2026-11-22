@@ -42,6 +42,7 @@ export interface DispatchPetChatActionSuggestedToRuntimeOptions {
   activeSuiteId?: string;
   triggerBindings?: PetRuntimeTriggerBindings;
   assistantEmojiCooldownMs?: number;
+  presenceLeaseId?: string;
   getNowMs?: () => number;
   getLastAssistantEmojiActionAtMs?: () => number | undefined;
   setLastAssistantEmojiActionAtMs?: (value: number) => void;
@@ -404,6 +405,7 @@ export async function dispatchPetChatActionSuggestedToRuntime(
         ? { actionGroupId: triggerBoundTarget.actionGroupId }
         : {}),
       ...(triggerBoundTarget?.completion ? { completion: triggerBoundTarget.completion } : {}),
+      ...(options.presenceLeaseId ? { presenceLeaseId: options.presenceLeaseId } : {}),
     });
     didDispatchRuntimeCommand = true;
     }
@@ -431,6 +433,7 @@ export async function dispatchPetChatActionSuggestedToRuntime(
           ? { actionGroupId: triggerBoundTarget.actionGroupId }
           : {}),
         ...(triggerBoundTarget?.completion ? { completion: triggerBoundTarget.completion } : {}),
+        ...(options.presenceLeaseId ? { presenceLeaseId: options.presenceLeaseId } : {}),
       });
       didDispatchRuntimeCommand = true;
     }

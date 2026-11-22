@@ -25,11 +25,14 @@ import {
   DEFAULT_PERFORMANCE_POWER_MODE,
   DEFAULT_PET_SCALE,
   DEFAULT_PET_THEME_PREFERENCE,
+  DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS,
   MAX_DIVIDER_PERCENT,
+  MAX_PET_REPLY_BUBBLE_DURATION_SECONDS,
   MAX_IDLE_REST_DELAY_MS,
   MAX_PET_SCALE,
   MAX_REST_DURATION_MS,
   MIN_DIVIDER_PERCENT,
+  MIN_PET_REPLY_BUBBLE_DURATION_SECONDS,
   MIN_IDLE_REST_DELAY_MS,
   MIN_PET_SCALE,
   MIN_REST_DURATION_MS,
@@ -113,6 +116,17 @@ export function sanitizeRendererPreference(_value: unknown): PetRendererPreferen
 /** 非法 / 缺失的主题偏好回落浅色（app-scoped，不随套组迁移）。 */
 export function sanitizeThemePreference(value: unknown): PetThemePreference {
   return value === 'dark' ? 'dark' : DEFAULT_PET_THEME_PREFERENCE;
+}
+
+export function clampReplyBubbleDurationSeconds(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS;
+  }
+
+  return Math.min(
+    MAX_PET_REPLY_BUBBLE_DURATION_SECONDS,
+    Math.max(MIN_PET_REPLY_BUBBLE_DURATION_SECONDS, Math.round(value)),
+  );
 }
 
 export function sanitizePetWindowPosition(value: unknown): PetWindowPosition | undefined {

@@ -359,6 +359,14 @@ describe("pet-preferences", () => {
 		const loaded = loadPetPreferences(storage);
 
 		expect(loaded.themePreference).toBe("light");
+		expect(loaded.replyBubbleDurationSeconds).toBe(5);
+	});
+
+	it("normalizes the quick reply bubble duration to a whole number from 3 to 15 seconds", () => {
+		expect(sanitizePetPreferences({ replyBubbleDurationSeconds: 2 }).replyBubbleDurationSeconds).toBe(3);
+		expect(sanitizePetPreferences({ replyBubbleDurationSeconds: 16 }).replyBubbleDurationSeconds).toBe(15);
+		expect(sanitizePetPreferences({ replyBubbleDurationSeconds: 7.6 }).replyBubbleDurationSeconds).toBe(8);
+		expect(sanitizePetPreferences({ replyBubbleDurationSeconds: "8" }).replyBubbleDurationSeconds).toBe(5);
 	});
 
 	it("normalizes invalid stored theme preference values back to light", () => {
@@ -398,13 +406,20 @@ describe("pet-preferences", () => {
 		expect(stored.localAppState).not.toHaveProperty("themePreference");
 	});
 
-	it("keeps portable suite package exports free of the app-scoped theme preference", () => {
-		const preferences = sanitizePetPreferences({ themePreference: "dark" });
+	it("keeps app-scoped preferences out of portable suite packages", () => {
+		const preferences = sanitizePetPreferences({
+			themePreference: "dark",
+			replyBubbleDurationSeconds: 10,
+		});
 
 		expect(preferences.themePreference).toBe("dark");
+		expect(preferences.replyBubbleDurationSeconds).toBe(10);
 		expect(
 			JSON.stringify(exportActivePetSuitePackage(preferences)),
 		).not.toContain("themePreference");
+		expect(
+			JSON.stringify(exportActivePetSuitePackage(preferences)),
+		).not.toContain("replyBubbleDurationSeconds");
 	});
 
 	it("keeps the theme preference when sanitizing a suite-library projection", () => {
@@ -873,6 +888,34 @@ describe("pet-preferences", () => {
 		expect(importedSuite?.chatStage).toEqual(exported.suite.chatStage);
 		// The import creates a new suite; the original one keeps its profile too.
 		expect(imported?.suiteLibrary.suites[0]?.chatStage).toEqual(exported.suite.chatStage);
+
+		const replacementPackage = {
+			...exported,
+			metadata: { ...exported.metadata, name: 'Replacement package', version: '2.0' },
+			suite: { ...exported.suite, name: 'Replacement package' },
+		};
+		const replaced = importPetSuitePackage(preferences, replacementPackage, { replaceSuiteId: 'suite-stage' });
+		expect(replaced?.suiteLibrary.suites).toHaveLength(1);
+		expect(replaced?.suiteLibrary.activeSuiteId).toBe('suite-stage');
+		expect(replaced?.suiteLibrary.suites[0]).toMatchObject({ id: 'suite-stage', name: 'Replacement package' });
+		expect(replaced?.suiteRecoverySlots).toEqual({});
+		expect(JSON.stringify(replacementPackage)).not.toContain('suiteRecoverySlots');
+	});
+
+	it("retains a corrupt recovery-slot marker without exposing an invalid snapshot", () => {
+		const base = sanitizePetPreferences({});
+		const suiteId = base.suiteLibrary.activeSuiteId;
+		const preferences = sanitizePetPreferences({
+			...base,
+			suiteRecoverySlots: {
+				[suiteId]: {
+					suite: { id: "different-suite", name: "Damaged" },
+					savedAt: "not-a-date",
+				},
+			},
+		});
+		expect(preferences.suiteRecoverySlots).toEqual({});
+		expect(preferences.suiteRecoveryCorruptSuiteIds).toEqual([suiteId]);
 	});
 
 	it("leaves user suites without explicit AI persona empty instead of falling back to the default persona", () => {

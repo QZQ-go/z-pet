@@ -1,0 +1,215 @@
+import type { PetWindowController } from "../shell/pet-window";
+import { fitPetOverlayInWindow, type ContextMenuWorkArea } from "./control-surface-menu";
+import { resolvePetLayoutContract, type PetLayoutContract } from "./layout";
+import { readPetSpeechAnchor } from "./pet-speech-anchor";
+import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
+
+const EDGE = 18;
+const TAIL_GAP = 18;
+
+type Anchor = NonNullable<ReturnType<typeof readPetSpeechAnchor>>;
+
+function clamp(value: number, min: number, max: number): number {
+	return Math.max(min, Math.min(value, max));
+}
+
+export function resolveBubbleSide(anchor: Anchor, work: ContextMenuWorkArea, preferredWidth: number) {
+	const right = work.x + work.width - EDGE - anchor.right - TAIL_GAP;
+	const left = anchor.left - TAIL_GAP - work.x - EDGE;
+	const side = right >= preferredWidth || right >= left ? "right" : "left";
+	const room = Math.max(left, right);
+	// Very narrow desktops may require some overlap; keep enough room for a readable line.
+	const maxWidth = Math.max(1, Math.min(work.width - EDGE * 2, Math.max(150, room)));
+	return { side, maxWidth } as const;
+}
+
+export function resolveBubblePosition(
+	anchor: Anchor, work: ContextMenuWorkArea, side: "left" | "right",
+	width: number, height: number,
+) {
+	const x = side === "right" ? anchor.right + TAIL_GAP : anchor.left - TAIL_GAP - width;
+	const y = clamp(anchor.y - height * 0.65, work.y + EDGE, work.y + work.height - EDGE - height);
+	return {
+		x: clamp(x, work.x + EDGE, work.x + work.width - EDGE - width),
+		y,
+		tailY: clamp(anchor.y - y, 16, height - 16),
+	};
+}
+
+export interface ReplyBubbleLayoutHost {
+	currentLayout(): PetLayoutContract;
+	petScale(): number;
+	blocked(): boolean;
+	applyLayout(layout?: PetLayoutContract): Promise<void>;
+}
+
+export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowController, host: ReplyBubbleLayoutHost) {
+	let element: HTMLElement | null = null;
+	let dirty = false;
+	let running = false;
+	let frame = 0;
+	let retry = 0;
+	let shownAt = 0;
+	let revision = 0;
+	let constrainedWidth: number | undefined;
+	let scaleChangePending = false;
+
+	const mutations = new MutationObserver(schedule);
+	const sizes = new ResizeObserver(schedule);
+
+	async function place() {
+		const bubble = element;
+		const version = revision;
+		if (!bubble) {
+			await host.applyLayout();
+			return;
+		}
+		if (host.blocked()) {
+			bubble.style.visibility = "hidden";
+			retryLater();
+			return;
+		}
+		let work = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+		let expand = false;
+		const petScale = host.petScale();
+		const frame = root.querySelector("[data-pet-subject-frame]")?.getBoundingClientRect();
+		let anchor = readPetSpeechAnchor(root);
+		if (scaleChangePending && anchor && frame?.width && frame.height) {
+			// An external scale change arrives before the expanded frame is resized.
+			// Project the measured face into the requested frame around its pinned origin.
+			const target = resolvePetLayoutContract(petScale, false).subjectFrameSize;
+			anchor = {
+				left: frame.left + (anchor.left - frame.left) * target.width / frame.width,
+				right: frame.left + (anchor.right - frame.left) * target.width / frame.width,
+				y: frame.top + (anchor.y - frame.top) * target.height / frame.height,
+			};
+		}
+		if (!anchor) {
+			// Leave the last valid placement alone during a flip. A missing sprite
+			// must still allow the first reply to be read and opened.
+			if (bubble.style.visibility !== "hidden" && !scaleChangePending) return;
+			if (Date.now() - shownAt < 360) {
+				retryLater();
+				return;
+			}
+			anchor = frame?.width
+				? { left: frame.left, right: frame.right, y: frame.top + frame.height / 2 }
+				: { left: work.width / 2, right: work.width / 2, y: work.height / 2 };
+		}
+		if (shell.getWorkAreaAt) {
+			const [origin, scale] = await Promise.all([shell.getWindowOuterPosition(), shell.getScaleFactor()]);
+			if (origin && scale > 0) {
+				const monitor = await shell.getWorkAreaAt({
+					x: origin.x + (anchor.left + anchor.right) * 0.5 * scale,
+					y: origin.y + anchor.y * scale,
+				});
+				if (monitor) {
+					work = { x: (monitor.position.x - origin.x) / scale, y: (monitor.position.y - origin.y) / scale,
+						width: monitor.size.width / scale, height: monitor.size.height / scale };
+					expand = true;
+				}
+			}
+		}
+		if (version !== revision || host.blocked()) return;
+		// Measure unconstrained content before choosing a side (a short reply can fit on either).
+		if (constrainedWidth !== undefined) bubble.style.removeProperty("--pet-reply-max-width");
+		const naturalWidth = bubble.getBoundingClientRect().width;
+		const { side, maxWidth } = resolveBubbleSide(anchor, work, naturalWidth);
+		constrainedWidth = naturalWidth > maxWidth ? Math.floor(maxWidth) : undefined;
+		if (constrainedWidth !== undefined) bubble.style.setProperty("--pet-reply-max-width", constrainedWidth + "px");
+		const { width, height } = bubble.getBoundingClientRect();
+		const position = resolveBubblePosition(anchor, work, side, width, height);
+		let point: { x: number; y: number } = position;
+		if (expand) {
+			const currentLayout = frame?.width
+				? { subjectFrameOffset: { x: frame.left, y: frame.top } }
+				: host.currentLayout();
+			const plan = fitPetOverlayInWindow(position, { width, height }, currentLayout, petScale);
+			point = plan.position;
+			await host.applyLayout(plan.layout);
+		} else if (scaleChangePending) {
+			// A disconnected monitor can invalidate the former expanded canvas.
+			await host.applyLayout();
+		}
+		if (version !== revision || host.blocked()) return;
+		scaleChangePending = false;
+		bubble.dataset.petReplyBubbleSide = side;
+		bubble.style.left = point.x + "px";
+		bubble.style.top = point.y + "px";
+		bubble.style.setProperty("--pet-reply-tail-y", position.tailY + "px");
+		bubble.style.visibility = "";
+	}
+
+	async function drain() {
+		frame = 0;
+		running = true;
+		try {
+			while (dirty) {
+				dirty = false;
+				await place();
+			}
+		} catch (error) {
+			recordRendererDiagnostic({ surface: "main", category: "reply-bubble-placement",
+				severity: "warn", message: "failed to place desktop reply bubble", error });
+			// A native move may fail during a display change. Keep the reply accessible within the viewport.
+			if (element && !host.blocked()) {
+				element.style.left = EDGE + "px";
+				element.style.top = EDGE + "px";
+				element.style.visibility = "";
+			}
+		} finally {
+			running = false;
+		}
+	}
+
+	function queue() {
+		dirty = true;
+		if (!frame && !running) frame = window.requestAnimationFrame(() => { void drain(); });
+	}
+
+	function schedule() {
+		if (element) queue();
+	}
+
+	function retryLater() {
+		window.clearTimeout(retry);
+		retry = window.setTimeout(schedule, 120);
+	}
+
+	function setBubble(next: HTMLElement | null) {
+		++revision;
+		window.clearTimeout(retry);
+		window.removeEventListener("resize", schedule);
+		root.removeEventListener("pet-speech-anchor-change", schedule);
+		root.removeEventListener("load", schedule, true);
+		mutations.disconnect();
+		sizes.disconnect();
+		if (element) element.style.removeProperty("--pet-reply-max-width");
+		element = next;
+		scaleChangePending = false;
+		constrainedWidth = undefined;
+		if (next) {
+			next.style.visibility = "hidden";
+			shownAt = Date.now();
+			root.addEventListener("pet-speech-anchor-change", schedule);
+			root.addEventListener("load", schedule, true);
+			window.addEventListener("resize", schedule);
+			mutations.observe(root, { attributes: true, attributeFilter: ["style"] });
+			const card = root.querySelector(".pet-card");
+			if (card) mutations.observe(card, { attributes: true, attributeFilter: ["class"] });
+			sizes.observe(next);
+		}
+		queue();
+	}
+	function reflowScale(): boolean {
+		if (!element) return false;
+		// Discard any monitor measurement for the previous scale. The preferences
+		// listener updates host.petScale() before the next animation frame.
+		++revision;
+		scaleChangePending = true;
+		queue();
+		return true;
+	}
+
+	return { setBubble, schedule, reflowScale };
+}

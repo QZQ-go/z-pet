@@ -2,10 +2,9 @@
 /**
  * 外部桌宠管理 CLI（ZP-2026-0155）。
  *
- * 在不停应用的前提下完成：发现实例 → 查询套组 → 复用在线安装 → 切换 →
- * 删除预览 / 执行 → 查询真实结果。查询与写命令走独立窄管理通道（inbox /
- * responses / receipts 交换文件）；安装完全委托 `ops:install-zpet` 的既有
- * 协议，行为与退出码保持兼容。
+ * 在不停应用的前提下完成：发现实例 → 查询套组 → 新增安装 / 显式升级 → 切换 →
+ * 删除预览 / 执行 / 恢复 → 查询真实结果。升级仍走 app-owned install job；
+ * 恢复与其他管理写命令走窄 management inbox。
  *
  * 退出码：0 已确认结果或预览成功；1 明确失败；2 参数错误；3 pending /
  * outcome-unknown（包含稳定 operationId，客户端据此继续查询）。
@@ -54,15 +53,18 @@ const USAGE = `Usage:
   npm run ops:pet-control -- suites delete <suiteId> --instance <id> --json
   npm run ops:pet-control -- suites activate <suiteId> --instance <id> --operation-id <id> --json
   npm run ops:pet-control -- suites delete <suiteId> --instance <id> --apply --expected-revision <n> --operation-id <id> --json
+  npm run ops:pet-control -- suites upgrade <suiteId> --package <path> --instance <id> --apply --expected-revision <n> --operation-id <id> --wait --json
+  npm run ops:pet-control -- suites restore <suiteId> --instance <id> --apply --expected-revision <n> --operation-id <id> --json
   npm run ops:pet-control -- install <path> --instance <id> [--operation-id <id>] [--wait] --json
   npm run ops:pet-control -- status <operationId> --kind install|management --instance <id> --json
 
 Options:
   --instance <id>        目标实例（除 instances 外必填，不按名称或顺序猜测）
   --operation-id <id>    写操作的稳定身份；同一次请求的重试复用同一 ID
-  --expected-revision <n> 删除执行绑定的预览 revision
-  --apply                删除默认只预览；携带后才提交
-  --wait                 安装命令等待终态（沿用安装协议语义）
+  --expected-revision <n> 删除 / 升级 / 恢复绑定的 suite revision
+  --package <path>        显式升级的 .zpet / .zip / package directory
+  --apply                删除默认只预览；升级 / 恢复必须携带才提交
+  --wait                 安装 / 升级命令等待终态
   --kind <kind>          status 查询的类型：install 或 management
   --timeout <seconds>    响应等待上限（查询默认 30s，写默认 120s）
   --base <path>          覆盖应用数据基目录
@@ -80,6 +82,7 @@ export function parseArgs(argv) {
     command: null,
     subcommand: null,
     target: null,
+    packagePath: null,
     instanceId: null,
     operationId: null,
     expectedRevision: null,
@@ -107,6 +110,7 @@ export function parseArgs(argv) {
     else if (token === "--instance") options.instanceId = next();
     else if (token === "--operation-id") options.operationId = next();
     else if (token === "--expected-revision") options.expectedRevision = next();
+    else if (token === "--package") options.packagePath = next();
     else if (token === "--kind") options.kind = next();
     else if (token === "--timeout") options.timeoutSeconds = next();
     else if (token === "--base") options.base = next();
@@ -124,7 +128,7 @@ export function parseArgs(argv) {
   if (!["instances", "suites", "install", "status"].includes(command)) {
     throw new Error("invalid-arguments");
   }
-  if (command === "suites" && !["list", "show", "activate", "delete"].includes(options.subcommand)) {
+  if (command === "suites" && !["list", "show", "activate", "delete", "upgrade", "restore"].includes(options.subcommand)) {
     throw new Error("invalid-arguments");
   }
 
@@ -139,6 +143,7 @@ export function parseArgs(argv) {
   if (options.expectedRevision !== null) {
     if (!/^\d{1,19}$/.test(options.expectedRevision)) throw new Error("invalid-arguments");
     options.expectedRevision = Number(options.expectedRevision);
+    if (!Number.isSafeInteger(options.expectedRevision)) throw new Error("invalid-arguments");
   }
   if (options.kind !== null && !["install", "management"].includes(options.kind)) {
     throw new Error("invalid-arguments");
@@ -159,17 +164,24 @@ export function parseArgs(argv) {
     if (options.subcommand === "activate" && (options.apply || options.expectedRevision !== null)) {
       throw new Error("invalid-arguments");
     }
+    if (options.subcommand === "delete" && !options.apply
+      && (options.operationId || options.expectedRevision !== null)) throw new Error("invalid-arguments");
     if (options.apply && options.subcommand === "delete") {
       if (!options.operationId) throw new Error("invalid-arguments");
       if (options.expectedRevision === null) throw new Error("invalid-arguments");
     }
+    if (["upgrade", "restore"].includes(options.subcommand)) {
+      if (!options.apply || !options.operationId || options.expectedRevision === null) throw new Error("invalid-arguments");
+      if (options.subcommand === "upgrade" && !options.packagePath) throw new Error("invalid-arguments");
+      if (options.subcommand === "restore" && options.packagePath !== null) throw new Error("invalid-arguments");
+    } else if (options.packagePath !== null) throw new Error("invalid-arguments");
   }
 
-  if (command === "install" && !options.target) throw new Error("invalid-arguments");
+  if (command === "install" && (!options.target || options.packagePath !== null || options.expectedRevision !== null)) throw new Error("invalid-arguments");
   if (command === "status") {
     if (!options.target || !OPERATION_ID_PATTERN.test(options.target)) throw new Error("invalid-arguments");
     if (!options.kind) throw new Error("invalid-arguments");
-    if (options.apply || options.wait) throw new Error("invalid-arguments");
+    if (options.apply || options.wait || options.expectedRevision !== null || options.packagePath !== null) throw new Error("invalid-arguments");
   }
 
   return options;
@@ -297,7 +309,8 @@ async function runQuery(options, instance, management, deps) {
 /** 管理写传输：投递 inbox/<operationId> 并轮询回执 / 受理反馈。 */
 async function runWrite(options, instance, management, deps) {
   const commandLabel = `suites ${options.subcommand}`;
-  const writeCommand = options.subcommand === "activate" ? "suite-activate" : "suite-delete";
+  const writeCommand = options.subcommand === "activate" ? "suite-activate"
+    : options.subcommand === "restore" ? "suite-restore" : "suite-delete";
   if (!management.commands.includes(writeCommand)) {
     return {
       ok: false,
@@ -318,7 +331,7 @@ async function runWrite(options, instance, management, deps) {
     runEpoch: management.runEpoch,
     operationId,
     suiteId: options.target,
-    ...(options.subcommand === "delete" ? { expectedRevision: options.expectedRevision } : {}),
+    ...(["delete", "restore"].includes(options.subcommand) ? { expectedRevision: options.expectedRevision } : {}),
     createdAt: Date.now(),
   };
   await writeJsonAtomic(path.join(requestDirectory, "request.json"), request);
@@ -492,6 +505,33 @@ async function runInstall(options, deps) {
   };
 }
 
+async function runSuiteUpgrade(options, deps, instance) {
+  if (!instance.packageOperations?.includes("upgrade")) {
+    return { ok: false, code: "unsupported-command", exitCode: 1, command: "suites upgrade", instanceId: options.instanceId };
+  }
+  const argv = [
+    "install", options.packagePath,
+    "--instance", options.instanceId,
+    "--operation-id", options.operationId,
+    "--suite-id", options.target,
+    "--expected-revision", String(options.expectedRevision),
+    ...(options.wait ? ["--wait"] : []),
+    ...(options.timeoutSeconds ? ["--timeout", String(options.timeoutSeconds)] : []),
+    ...(options.base ? ["--base", options.base] : []),
+  ];
+  const install = await deps.installCommand(argv, { isRunning: deps.isRunning, base: options.base });
+  return {
+    ok: install.ok,
+    code: install.code,
+    exitCode: install.exitCode,
+    command: "suites upgrade",
+    instanceId: options.instanceId,
+    suiteId: options.target,
+    operationKind: "upgrade",
+    install,
+  };
+}
+
 function formatReport(report) {
   const lines = [];
   if (report.command === "instances") {
@@ -499,8 +539,9 @@ function formatReport(report) {
       const management = instance.management
         ? ` management=v${instance.management.protocolVersion} epoch=${instance.management.runEpoch} commands=${instance.management.commands.join(",")}`
         : " management=unsupported";
+      const packageOperations = ` packageOperations=${(instance.packageOperations ?? []).join(",") || "install-only"}`;
       lines.push(
-        `${instance.identifier}  ${instance.instanceId}  v${instance.appVersion}  pid=${instance.pid}  running=${instance.running}${management}`,
+        `${instance.identifier}  ${instance.instanceId}  v${instance.appVersion}  pid=${instance.pid}  running=${instance.running}${management}${packageOperations}`,
       );
     }
     if ((report.instances ?? []).length === 0) lines.push("no instances");
@@ -554,6 +595,7 @@ export async function runCommand(argv, deps = {}) {
         appVersion: instance.appVersion,
         pid: instance.pid,
         running: instance.running,
+        packageOperations: instance.packageOperations ?? [],
         management: instance.management
           ? {
             protocolVersion: instance.management.protocolVersion,
@@ -587,11 +629,16 @@ export async function runCommand(argv, deps = {}) {
       instanceId: instance.instanceId,
     };
   }
+  if (options.subcommand === "upgrade") return await runSuiteUpgrade(options, {
+    installCommand: deps.installCommand ?? runInstallCommand,
+    isRunning: resolvedDeps.isRunning,
+  }, instance);
+
   const capability = requireManagementCapability(instance, `suites ${options.subcommand}`);
   if (capability.error) return capability.error;
   const { management } = capability;
 
-  if (options.subcommand === "activate" || (options.subcommand === "delete" && options.apply)) {
+  if (options.subcommand === "activate" || (["delete", "restore"].includes(options.subcommand) && options.apply)) {
     return await runWrite(options, instance, management, resolvedDeps);
   }
 

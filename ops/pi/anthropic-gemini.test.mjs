@@ -109,12 +109,42 @@ describe("Pi Anthropic / Gemini text slice", () => {
   });
 
   it.each([
+    ["claude-sonnet-4-6", "anthropic", "disabled"],
+    ["claude-haiku-4-5", "anthropic", "disabled"],
+    ["gemini-3.5-flash-lite", "gemini", "MINIMAL"],
+    ["gemini-3.8-flash", "gemini", "LOW"],
+  ])("sends the recommended %s on its provider route for verification and chat", async (model, provider, thinking) => {
+    const isGemini = provider === "gemini";
+    const input = isGemini ? geminiInput({ model }) : anthropicInput({ model });
+    const catalogData = getBuiltinCatalogData([isGemini ? "google" : "anthropic"]);
+    const budgets = [];
+    const fetchImpl = vi.fn(async (url, init) => {
+      const body = JSON.parse(init.body);
+      if (isGemini) {
+        expect(String(url)).toBe(`${GEMINI_BASE}/models/${model}:streamGenerateContent?alt=sse`);
+        expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: thinking });
+        budgets.push(body.generationConfig.maxOutputTokens);
+        return response(geminiTextStream("ok"));
+      }
+      expect(String(url)).toBe("https://api.anthropic.com/v1/messages?beta=true");
+      expect(body.model).toBe(model);
+      expect(body.thinking).toEqual({ type: thinking });
+      budgets.push(body.max_tokens);
+      return response(anthropicTextStream("ok"));
+    });
+    const request = probeRequest({ providerId: provider, servicePresetId: provider, model,
+      apiFormat: input.apiFormat, apiKey: input.apiKey, baseURL: input.baseUrl });
+    await expect(runProbe(request, { fetchImpl, catalogData })).resolves.toMatchObject({ hasAssistantText: true });
+    await expect(runTurn(input, () => {}, { fetchImpl, catalogData })).resolves.toEqual({ type: "completed" });
+    expect(budgets).toEqual([16, 8192]);
+  });
+
+  it.each([
     ["anthropic", probeRequest(), (init) => {
       const body = JSON.parse(init.body);
       expect(body.max_tokens).toBe(16);
       expect(body.messages).toEqual([{ role: "user", content: [{ type: "text", text: "Reply with a short confirmation.", cache_control: { type: "ephemeral" } }] }]);
-      // An explicit "off" would become a NaN thinking budget in Pi 1.3.0;
-      // the probe omits it so thinking stays deterministically disabled.
+      // The fixed-budget probe omits Anthropic thinking configuration.
       expect(body.thinking).toBeUndefined();
     }, anthropicTextStream("ok")],
     ["gemini", probeRequest({ providerId: "gemini", servicePresetId: "gemini", apiFormat: "gemini-generate-content", baseURL: GEMINI_BASE, apiKey: "goog-fixture-key" }), (init) => {

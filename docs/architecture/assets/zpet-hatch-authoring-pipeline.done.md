@@ -38,7 +38,7 @@ prepare run
 
 ## 当前代码位置
 
-创作工具链的维护源位于独立仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`；2026-10 起移出主仓库，不再以子模块挂载）。主应用发行包仅内置标准库 v2 构包核心的四个白名单文件（组件版本 `0.3.0`，固定 commit `a61c90105a6289315da131737739bce9c1d432e3`，输出 manifest v3 并含 interaction profile 合同 v2），由 `ops/authoring/zpet-tool-v2.lock.json` 逐文件锁定字节数和 SHA-256；上游 repo 保持独立维护。
+创作工具链的维护源位于独立仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`；2026-10 起移出主仓库，不再以子模块挂载）。主应用发行包仅内置标准库 v2 构包核心的四个白名单文件（组件版本 `0.3.1`，固定 commit `77b44f872c17986dc0de6984c73196256474c230`，输出 manifest v3 并含 interaction profile 合同 v2）；显式组装支持 `feedback-thinking` 作为 `user-feedback` 组的专用视觉槽。文件字节数和 SHA-256 由 `ops/authoring/zpet-tool-v2.lock.json` 锁定，上游 repo 保持独立维护。
 
 - `bgremove/zpet_v2.py`：v2 构包共享核心——有界 interaction profile、trigger 绑定 / 路由推导、portable action group、确定性 archive writer（hatch 与通用装配器共用同一实现），以及 `zpet assemble` 的 authoring-config 装配器（ZP-2026-0152）。
 - `bgremove/hatch.py`：`zpet-hatch` run folder、QA、package builder、task snapshot 的核心数据和文件编排；v2 构建块从 `zpet_v2.py` 导入，并支持 `prepare --package-version` 写入包内 `metadata.version`。
@@ -355,7 +355,7 @@ select or deliver package
 2026-09-27 起（ZP-2026-0081 Phase 4），"外部 Agent skill"工作流最初以内置 `hatch-pet` 落地；2026-10-31 按维护者要求合并为统一的 `zpet-character-production` Skill，随应用发布在 `src-tauri/resources/skills/zpet-character-production/SKILL.md`，不再保留旧独立入口。正文由公共制作核心生成，应用适配描述生成、QA、打包与安装工具工作流，默认 explicit 调用且不受外部全局 Skill 源开关影响。Skill 在生成前要求审阅角色化的点击、空闲与 AI 情绪含义，避免把性别、身体区域或“可爱”直接推导为摸头 / 害羞。对于已有 IP、角色或背景故事的桌宠，`zpet-character-production` 按需读取 `references/character-context.md`，把来源事实、适配决策、persona、lore 和 interaction profile 分开，产出可审阅的 context packet；当前 `pet_hatch_start` 只结构化接收 interaction profile，不能把任意 persona / lore 文本伪装成已写入包。项目操作与历史问题由另一个 bundled `zpet-guide` 入口按需读取其 `references/` 文档。桌宠助理经 typed app tools 消费现有 Tauri task facade，不让 Skill 直接读取应用私有状态：
 
 - `pet_hatch_start`：宿主确认卡（名称 / 描述 / 风格 / 参考图绝对路径 / 可选互动设定摘要与额度提示）→ pet-chat 前端执行器调用既有 `hatch_task_create` + `hatch_task_start_pipeline`，只向模型回 opaque `taskId` 与初始状态；2026-09-28 起（ZP-2026-0083）接受有界 `interactionProfile`（关系摘要、上下半身点击路由、空闲行为池、禁用 AI 状态），三层同词表校验后由 create adapter 持久化进 run manifest；
-- `pet_hatch_status` / `pet_hatch_cancel`：Rust 本地执行，经 root-explicit 桥接助手（`hatch_tasks.rs` 的 `app_tool_*`，任务目录解析含逃逸防护）返回低敏 snapshot 投影（taskId / status / phase / petName / interaction / progress / failure / artifact），不带 run dir、prompt 或 provider payload；
+- `pet_hatch_status` / `pet_hatch_cancel`：Rust 本地执行，经 root-explicit 桥接助手（`hatch_tasks.rs` 的 `app_tool_*`，任务目录解析含逃逸防护）返回低敏 snapshot 投影（taskId / status / phase / petName / interaction / progress / failure / artifact / availableImages / availableImagesTruncated / retryActions），不带 run dir、prompt 或 provider payload。native 与 Pi worker 同步接收完整十一字段；`retryActions` 最多 16 条，仅允许 `retry-slot` / `resume-submission` / `rerun-qa` / `repackage`。前两类仅含 id、kind、slotId，id 必须为 `kind:slotId`；后两类仅含 id、kind，id 必须等于 kind；未知字段和 provider job ID 均拒绝。列表只描述可用续作入口，不授权或启动重试；
 - `pet_hatch_prepare_install`：校验任务 `package.zpet` 后经 assistant inbox 投递，返回 requestId / SHA-256；后续 `suite_package_install` 将成品提交 app-owned job，校验成功即自动加入套组库。`suite_package_inspect` / `suite_package_preview_install` 如保留，只提供可选只读摘要；不再要求 preview fingerprint 或安装确认。安装与切换 active 保持分离。
 
 `character-context.md` / `.json` 作为研究与编写阶段 sidecar 保留，不存在应用内 parser/compiler，也不随 `.zpet` 导入。persona / lore 由作者映射到既有字段并采用 ADR 0010 的统一在线导入策略；不引入作者资料、私人记忆、凭据或权限。此 sidecar 指研究证据，不是下文讨论的长驻 executor 服务，契约见 [Character Context 架构](../ai/character-context-sidecar.done.md) 与 [ADR 0008](../../KB/decisions/0008-character-context-research-sidecar.md)。

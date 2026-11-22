@@ -15,3 +15,18 @@ export const ZPET_PACKAGE_LIMITS = {
   metadataDescriptionMaxLength: 1000,
 } as const;
 
+export function createUniquePackageAssetId(
+  preferredAssetId: string,
+  manifestAssets: Readonly<Record<string, unknown>>,
+): string {
+  if (!manifestAssets[preferredAssetId]) {
+    return preferredAssetId;
+  }
+
+  for (let index = 2; ; index += 1) {
+    const candidate = `${preferredAssetId}-${index}`;
+    if (!manifestAssets[candidate]) {
+      return candidate;
+    }
+  }
+}

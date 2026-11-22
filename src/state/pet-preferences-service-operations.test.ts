@@ -202,6 +202,27 @@ describe('createPetPreferencesOperations', () => {
     expect(repository.readDecodedEnvelope()?.revision).toBe(0);
   });
 
+  it('persists the reply bubble duration as an app preference across suite switches', async () => {
+    const { repository, operations, service } = await createMountedOperations();
+    await operations.submitPlan({
+      kind: 'library-restore',
+      fingerprintSource: 'seed-reply-duration-suite',
+      recompute: addSecondSuite,
+    });
+
+    const outcome = await operations.setReplyBubbleDurationSeconds(12);
+
+    expect(outcome.status).toBe('committed');
+    expect(service.getSnapshot()!.replyBubbleDurationSeconds).toBe(12);
+    expect(repository.readDecodedEnvelope()!.preferences.replyBubbleDurationSeconds).toBe(12);
+    expect(repository.readDecodedEnvelope()!.preferences.suiteLibrary.suites[0]).not.toHaveProperty('replyBubbleDurationSeconds');
+
+    const switched = await operations.setActiveSuiteId('second-suite');
+    expect(switched.status).toBe('committed');
+    expect(service.getSnapshot()!.replyBubbleDurationSeconds).toBe(12);
+    service.unmount();
+  });
+
   it('keeps the last committed theme preference when the commit fails', async () => {
     const { repository, operations, service } = await createMountedOperations();
     await operations.setThemePreference('dark');
@@ -722,6 +743,72 @@ describe('createPetPreferencesOperations', () => {
     expect(commitSpy).toHaveBeenCalledWith(expect.objectContaining({
       operationId: 'install-forwarded-operation',
     }));
+  });
+
+  it('upgrades a target suite and swaps the single recovery slot on restore', async () => {
+    const { operations, service, repository } = await createMountedOperations();
+    const initial = service.getSnapshot()!;
+    const target = initial.suiteLibrary.suites[0];
+    const upgraded: PetSuite = {
+      ...target,
+      name: 'Upgraded Pet',
+      packageMetadata: { id: 'new-package', name: 'Upgraded Pet', author: 'Author', version: '2.0', description: '' },
+      galleryItems: [],
+    };
+
+    const first = await operations.replaceSuitePackage(target.id, upgraded, {
+      operationId: 'upgrade-operation-1',
+      expectedRevision: service.getRevision()!,
+      kind: 'suite-package-upgrade',
+    });
+    expect(first.status).toBe('committed');
+    if (first.status !== 'committed') return;
+    expect(first.snapshot.suiteLibrary.activeSuiteId).toBe(initial.suiteLibrary.activeSuiteId);
+    expect(first.snapshot.localAppState).toEqual(initial.localAppState);
+    expect(first.snapshot.suiteLibrary.suites[0]).toMatchObject({ id: target.id, name: 'Upgraded Pet' });
+    expect(first.snapshot.suiteRecoverySlots[target.id]?.suite).toMatchObject({ id: target.id, name: target.name });
+
+    const secondReplacement: PetSuite = {
+      ...upgraded,
+      name: 'Upgraded Pet 3',
+      packageMetadata: { id: 'new-package', name: 'Upgraded Pet 3', author: 'Author', version: '3.0', description: '' },
+    };
+    const second = await operations.replaceSuitePackage(target.id, secondReplacement, {
+      operationId: 'upgrade-operation-2',
+      expectedRevision: service.getRevision()!,
+      kind: 'suite-package-upgrade',
+    });
+    expect(second.status).toBe('committed');
+    if (second.status !== 'committed') return;
+    expect(second.snapshot.suiteRecoverySlots[target.id]?.suite).toMatchObject({ id: target.id, name: 'Upgraded Pet' });
+
+    const restoreTarget = second.snapshot.suiteRecoverySlots[target.id]!.suite;
+    const restored = await operations.replaceSuitePackage(target.id, restoreTarget, {
+      operationId: 'restore-operation-1',
+      expectedRevision: service.getRevision()!,
+      kind: 'suite-package-restore',
+    });
+    expect(restored.status).toBe('committed');
+    if (restored.status !== 'committed') return;
+    expect(restored.snapshot.suiteLibrary.suites[0]).toMatchObject({ id: target.id, name: 'Upgraded Pet' });
+    expect(restored.snapshot.suiteRecoverySlots[target.id]?.suite).toMatchObject({ id: target.id, name: 'Upgraded Pet 3' });
+    expect(repository.readDecodedEnvelope()?.preferences.suiteRecoverySlots[target.id]?.suite.name).toBe('Upgraded Pet 3');
+  });
+
+  it('rejects suite package replacement on a stale revision without changing current or recovery state', async () => {
+    const { operations, service } = await createMountedOperations();
+    const initial = service.getSnapshot()!;
+    const target = initial.suiteLibrary.suites[0];
+    await operations.setThemePreference('dark');
+    const outcome = await operations.replaceSuitePackage(target.id, { ...target, name: 'Stale Update' }, {
+      operationId: 'upgrade-stale-revision',
+      expectedRevision: 0,
+      kind: 'suite-package-upgrade',
+    });
+    expect(outcome.status).toBe('conflict');
+    if (outcome.status === 'conflict') expect(outcome.reason).toBe('revision-conflict');
+    expect(service.getSnapshot()?.suiteLibrary.suites[0]?.name).toBe(target.name);
+    expect(service.getSnapshot()?.suiteRecoverySlots[target.id]).toBeUndefined();
   });
 
   it('keeps state unchanged when deleting the last remaining suite', async () => {

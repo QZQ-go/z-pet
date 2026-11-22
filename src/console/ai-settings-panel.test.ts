@@ -27,7 +27,7 @@ import {
 	openAiSettingsFormForPreset,
 } from "./test-helpers";
 
-const { createPetConsoleToastControllerMock, toastControllerShowMock, openPetChatWindowMock } =
+const { createPetConsoleToastControllerMock, toastControllerShowMock, openPetChatWindowMock, openExternalUrlMock } =
 	vi.hoisted(() => {
 		const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
 
@@ -40,6 +40,7 @@ const { createPetConsoleToastControllerMock, toastControllerShowMock, openPetCha
 			})),
 			toastControllerShowMock,
 			openPetChatWindowMock: vi.fn(() => Promise.resolve()),
+			openExternalUrlMock: vi.fn(() => Promise.resolve()),
 		};
 	});
 
@@ -98,6 +99,11 @@ vi.mock("../shell/pet-chat-window", () => ({
 	openPetChatWindow: openPetChatWindowMock,
 }));
 
+vi.mock("@tauri-apps/plugin-opener", () => ({
+	openUrl: openExternalUrlMock,
+	revealItemInDir: vi.fn(),
+}));
+
 const consoleMounts = createTrackedMountRegistry();
 
 /**
@@ -144,6 +150,7 @@ describe("ai-settings-panel", () => {
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerShowMock.mockClear();
 		openPetChatWindowMock.mockClear();
+		openExternalUrlMock.mockClear();
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
@@ -210,7 +217,7 @@ describe("ai-settings-panel", () => {
 		cleanup();
 	});
 
-	it("starts new AI connections from a short recommended list with the full catalog behind more and search (ZP-2026-0091)", async () => {
+	it("recommends DeepSeek first and lists domestic services before overseas services", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
@@ -240,13 +247,17 @@ describe("ai-settings-panel", () => {
 			.filter((button) => !button.hidden)
 			.map((button) => button.dataset.aiServicePresetChoose);
 		expect(visibleProviderIds()).toEqual([
-			"openai",
-			"anthropic",
-			"gemini",
 			"deepseek",
 			"zhipu-glm",
-			"ollama",
+			"qwen-dashscope",
+			"moonshot-kimi",
+			"volcengine-doubao",
+			"minimax",
 		]);
+		const badges = chooser?.querySelectorAll(".pet-ai-service-preset-card__recommendation");
+		expect(badges).toHaveLength(1);
+		expect(badges?.[0]?.textContent).toBe("荐");
+		expect(badges?.[0]?.closest("[data-ai-service-preset-choose]")?.getAttribute("data-ai-service-preset-choose")).toBe("deepseek");
 		expect(root.querySelector<HTMLElement>("[data-ai-service-preset-full-list]")?.hidden).toBe(true);
 		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
 		expect(root.querySelector("[data-ai-settings-advanced-section]")).toBeNull();
@@ -266,6 +277,11 @@ describe("ai-settings-panel", () => {
 
 		const expandedProviderIds = visibleProviderIds();
 		expect(expandedProviderIds).toHaveLength(collapsedProviderIds.length + moreLabelCount);
+		const groupLabels = Array.from(root.querySelectorAll("[data-ai-service-preset-full-list] [data-ai-service-preset-group]"))
+			.map((group) => group.getAttribute("aria-label"));
+		expect(groupLabels).toEqual(["国内服务", "海外服务", "本地模型", "自定义服务"]);
+		expect(expandedProviderIds.indexOf("tencent-hunyuan")).toBeLessThan(expandedProviderIds.indexOf("openai"));
+		expect(expandedProviderIds.slice(-1)).toEqual(["custom-openai-compatible"]);
 		for (const presetId of [
 			"openai",
 			"openrouter",
@@ -308,14 +324,7 @@ describe("ai-settings-panel", () => {
 		root.querySelector<HTMLButtonElement>("[data-ai-service-preset-back]")?.click();
 		expect(root.querySelector("[data-ai-service-preset-chooser]")).not.toBeNull();
 		// 返回选择器回到收起的推荐首屏。
-		expect(visibleProviderIds()).toEqual([
-			"openai",
-			"anthropic",
-			"gemini",
-			"deepseek",
-			"zhipu-glm",
-			"ollama",
-		]);
+		expect(visibleProviderIds()).toEqual(collapsedProviderIds);
 		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
 	});
 
@@ -373,14 +382,7 @@ describe("ai-settings-panel", () => {
 			.filter((button) => !button.hidden)
 			.map((button) => button.dataset.aiServicePresetChoose);
 		const recommendedChoices = visibleProviderIds();
-		expect(recommendedChoices).toEqual([
-			"openai",
-			"anthropic",
-			"gemini",
-			"deepseek",
-			"zhipu-glm",
-			"ollama",
-		]);
+		expect(recommendedChoices[0]).toBe("deepseek");
 
 		search.value = "no-such-ai-provider";
 		search.dispatchEvent(new Event("input", { bubbles: true }));
@@ -424,16 +426,16 @@ describe("ai-settings-panel", () => {
 		};
 
 		// 模型：推荐 / 默认模型 ID 命中对应服务。
-		expect(searchProviderIds("glm-5.3")).toEqual(expect.arrayContaining([
+		expect(searchProviderIds("glm-5.3").slice(0, 4)).toEqual([
 			"zhipu-glm",
 			"zhipu-glm-coding",
 			"zai-glm",
 			"zai-glm-coding",
-		]));
+		]);
 		expect(searchProviderIds("kimi-k2.6")).toContain("moonshot-kimi");
 		expect(searchProviderIds("sonar-pro")).toContain("perplexity");
-		// 审核收口：推荐服务由推荐组承载，搜索仍能命中（完整目录覆盖推荐 + 其余）。
-		expect(searchProviderIds("gemini-2.5-pro")).toEqual(["gemini"]);
+		// 搜索同时覆盖推荐服务和展开目录中的服务。
+		expect(searchProviderIds("gemini-3.8-flash")).toEqual(["gemini"]);
 		expect(searchProviderIds("claude-haiku-4-5")).toEqual(["anthropic"]);
 		expect(searchProviderIds("ollama")).toEqual(["ollama"]);
 		expect(searchProviderIds("deepseek-v4-pro")).toEqual(["deepseek", "opencode-go"]);
@@ -445,6 +447,10 @@ describe("ai-settings-panel", () => {
 		]));
 		expect(searchProviderIds("可选")).toContain("vllm");
 		// 本地 / 云端标签。
+		expect(searchProviderIds("云端")[0]).toBe("deepseek");
+		expect(searchProviderIds("云端")).toContain("openai");
+		expect(searchProviderIds("国内服务")).toContain("zhipu-glm-coding");
+		expect(searchProviderIds("海外服务")).toContain("zai-glm-coding");
 		expect(searchProviderIds("本地")).toEqual(expect.arrayContaining([
 			"ollama",
 			"lm-studio",
@@ -723,7 +729,7 @@ describe("ai-settings-panel", () => {
 			root.querySelector('[data-console-workspace-header] [data-ai-settings-form-open="create"]'),
 		).not.toBeNull();
 		expect(root.querySelector('nav[aria-label="AI 设置页面"]')).toBeNull();
-		expect(root.querySelector("[data-ai-more-settings]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-credential-info-trigger]")).not.toBeNull();
 		expect(root.querySelector("[data-ai-model-overview]")).not.toBeNull();
 		expect(root.querySelector("[data-ai-provider-list]")).toBeNull();
 		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
@@ -783,8 +789,8 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("使用 Anthropic 默认 API 地址：https://api.anthropic.com/v1");
-		modelInput.value = "claude-sonnet-4-5";
-		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]')?.value).toBe("claude-sonnet-4-6");
+		expect(root.querySelector("[data-ai-settings-advanced-section]")?.textContent).toContain("停用 claude-sonnet-4-5");
 
 		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "openai-compatible",
@@ -804,7 +810,7 @@ describe("ai-settings-panel", () => {
 			providerId: "anthropic",
 			servicePresetId: "anthropic",
 			apiFormat: "anthropic-messages",
-			modelId: "claude-sonnet-4-5",
+			modelId: "claude-sonnet-4-6",
 			baseURL: "https://api.anthropic.com/v1",
 		});
 		expect(aiSettingsStore.getSnapshot().providerId).toBe("openai-compatible");
@@ -817,7 +823,7 @@ describe("ai-settings-panel", () => {
 		expect(configurationCards[1]?.textContent).toContain("密钥已保存");
 		expect(configurationCards[0]?.dataset.aiConfigurationActive).toBeUndefined();
 
-		expect(root.textContent).toContain("claude-sonnet-4-5");
+		expect(root.textContent).toContain("claude-sonnet-4-6");
 	});
 
 	it("shows saved connection models without a chat model switch", async () => {
@@ -1314,8 +1320,7 @@ describe("ai-settings-panel", () => {
 		expect(formRisk?.textContent).toContain("限流");
 	});
 
-	// ZP-2026-0131：更多设置改为手动展开即填充凭据存储说明，不再依赖 page=advanced。
-	it("fills the credential storage notice when more settings is expanded manually", async () => {
+	it("keeps credential storage details behind a collapsed services header popover", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
@@ -1331,12 +1336,11 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 
 		const notice = () => root.querySelector<HTMLElement>("[data-ai-credential-storage-notice-text]")?.textContent ?? "";
-		expect(notice()).toContain("正在读取");
-
-		const moreSettings = root.querySelector<HTMLDetailsElement>("[data-ai-more-settings]");
-		expect(moreSettings).not.toBeNull();
-		moreSettings!.open = true;
-		moreSettings!.dispatchEvent(new Event("toggle"));
+		const trigger = root.querySelector<HTMLButtonElement>("[data-ai-credential-info-trigger]");
+		const popover = root.querySelector<HTMLElement>("[data-ai-credential-info-popover]");
+		expect(trigger).not.toBeNull();
+		expect(popover?.hidden).toBe(true);
+		expect(root.querySelector("[data-ai-more-settings]")).toBeNull();
 
 		await waitForUi(() => {
 			expect(notice()).not.toContain("正在读取");
@@ -1428,9 +1432,8 @@ describe("ai-settings-panel", () => {
 
 		openAiPanel(root);
 
-		const moreSettings = root.querySelector<HTMLDetailsElement>("[data-ai-more-settings]");
-		expect(moreSettings).not.toBeNull();
-		if (moreSettings) moreSettings.open = true;
+		expect(root.querySelector("[data-ai-more-settings]")).toBeNull();
+		expect(root.querySelector("[data-ai-credential-info-trigger]")).not.toBeNull();
 		expect(root.querySelector('label[for="console-ai-title-task-model-trigger"]')?.textContent).toBe("自动命名");
 		// AI 高级设置沿用共享设置行，页面分区保持紧凑。
 		const advancedSettingRows = root.querySelectorAll<HTMLElement>(".pet-ai-advanced-setting-row");
@@ -1926,6 +1929,25 @@ describe("ai-settings-panel", () => {
 		).toContain("POST /chat/completions");
 	});
 
+	it("opens the DeepSeek platform link in the desktop browser", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountApp(root, { appearance: createTestAppearance(), storage });
+
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "deepseek");
+		const link = root.querySelector<HTMLAnchorElement>("[data-ai-service-documentation-link]");
+		expect(link?.href).toBe("https://platform.deepseek.com/");
+		vi.stubGlobal("__TAURI_INTERNALS__", {});
+
+		const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+		link?.dispatchEvent(click);
+
+		expect(click.defaultPrevented).toBe(true);
+		await waitForUi(() => expect(openExternalUrlMock).toHaveBeenCalledWith(new URL("https://platform.deepseek.com/")));
+	});
+
 	it("renders Gemini GenerateContent as the default Gemini request format", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -1959,7 +1981,10 @@ describe("ai-settings-panel", () => {
 		}
 
 		expect(providerSelect.value).toBe("gemini");
-		expect(modelInput.value).toBe("gemini-2.5-flash");
+		expect(modelInput.value).toBe("gemini-3.5-flash-lite");
+		expect(getAiModelOptionValues(root)).toEqual(["gemini-3.5-flash-lite", "gemini-3.8-flash"]);
+		expect(aiSettingsStore.getSnapshot().modelId).toBe("gemini-2.5-flash");
+		expect(root.querySelector("[data-ai-settings-advanced-section]")?.textContent).toContain("按新模型计费");
 		expect(apiFormatSelect.value).toBe("gemini-generate-content");
 		expect(Array.from(apiFormatSelect.options).map((option) => option.value)).toEqual([
 			"gemini-generate-content",
@@ -2178,7 +2203,7 @@ describe("ai-settings-panel", () => {
 
 		expect(calls).toEqual([]);
 		expect(getAiModelOptionValues(root)).toEqual([
-			"claude-sonnet-4-5",
+			"claude-sonnet-4-6",
 			"claude-haiku-4-5",
 		]);
 		expect(root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.disabled).toBe(true);
@@ -2375,7 +2400,7 @@ describe("ai-settings-panel", () => {
 		expect(Array.from(nextApiFormatSelect.options).map((option) => option.value)).toEqual([
 			"anthropic-messages",
 		]);
-		expect(getAiModelOptionValues(root)).toEqual(["claude-sonnet-4-5", "claude-haiku-4-5"]);
+		expect(getAiModelOptionValues(root)).toEqual(["claude-sonnet-4-6", "claude-haiku-4-5"]);
 	});
 
 	it("updates OpenAI-compatible model recommendations when request format changes", async () => {
@@ -4960,6 +4985,11 @@ describe("ai-settings-panel", () => {
 			modelId: "manual-model",
 			modelIds: ["manual-model"],
 			baseURL: "https://api.example.com/v1",
+			discovery: {
+				lastSeenAt: "2026-10-23T00:00:00.000Z",
+				modelCount: 3,
+				catalogVersion: "catalog:3:example",
+			},
 		});
 
 		await mountApp(root, {
@@ -5000,7 +5030,11 @@ describe("ai-settings-panel", () => {
 		});
 		// 失败刷新不产生成功事实，也不删除手动模型。
 		const saved = withoutCredentialRefs(aiSettingsStore.getConfigurations()[0]);
-		expect(saved.discovery?.lastSeenAt).toBeUndefined();
+		expect(saved.discovery).toMatchObject({
+			lastSeenAt: "2026-10-23T00:00:00.000Z",
+			modelCount: 3,
+			catalogVersion: "catalog:3:example",
+		});
 		expect(saved.modelIds).toEqual(["manual-model"]);
 	});
 });

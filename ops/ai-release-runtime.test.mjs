@@ -3,7 +3,8 @@ import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { inspectAiReleaseRuntime } from "./ai-release-runtime.mjs";
+import { BUNDLED_RUNTIME_PROTOCOL_VERSION, inspectAiReleaseRuntime } from "./ai-release-runtime.mjs";
+import { PROTOCOL_VERSION as PI_WORKER_PROTOCOL_VERSION } from "./pi/agent.mjs";
 
 const directories = [];
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -38,7 +39,7 @@ async function fixture(platform = "darwin") {
     files[name] = { bytes: bytes.length, sha256: digest(bytes) };
   }
   const manifest = {
-    schemaVersion: 1, protocolVersion: 6, catalogProtocolVersion: 7, operationProtocolVersion: 7,
+    schemaVersion: 1, protocolVersion: BUNDLED_RUNTIME_PROTOCOL_VERSION, catalogProtocolVersion: 7, operationProtocolVersion: 7,
     sdkVersion, entrypoint: "worker.mjs", platform,
     node: { bundled: true, version: nodeLock.version, target, executable, archiveSha256: nodeLock.targets[target].sha256, licenseFile: "licenses/node/LICENSE" },
     files, packages: ["@earendil-works/pi-ai", "@earendil-works/pi-agent-core"].map((name) => ({ name, version: sdkVersion })),
@@ -53,13 +54,17 @@ async function fixture(platform = "darwin") {
 afterEach(async () => { await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true }))); });
 
 describe("AI release bundled runtime proof", () => {
+  it("pins the worker protocol version the shipped bundle actually speaks", () => {
+    expect(BUNDLED_RUNTIME_PROTOCOL_VERSION).toBe(PI_WORKER_PROTOCOL_VERSION);
+  });
+
   it.each(["darwin", "win32"])("checks the complete %s artifact and returns only low-sensitivity evidence", async (platform) => {
     const f = await fixture(platform);
     f.options.env.NODE_OPTIONS = "--require private-runtime-override";
     f.options.env.ZPET_PI_NODE = "";
     f.options.env.ZPET_AI_BACKEND = "native";
     const result = await f.inspect();
-    expect(result).toMatchObject({ platform, backend: "pi", sdkVersion, protocolVersion: 6, catalogProtocolVersion: 7, operationProtocolVersion: 7, node: { bundled: true, version: nodeLock.version }, manifest: { fileCount: 6 }, selfCheck: successReceipt });
+    expect(result).toMatchObject({ platform, backend: "pi", sdkVersion, protocolVersion: BUNDLED_RUNTIME_PROTOCOL_VERSION, catalogProtocolVersion: 7, operationProtocolVersion: 7, node: { bundled: true, version: nodeLock.version }, manifest: { fileCount: 6 }, selfCheck: successReceipt });
     expect(Object.keys(result.workers)).toHaveLength(4);
     expect(result.workers["worker.mjs"].sha256).toBe(f.manifest.files["worker.mjs"].sha256);
     expect(result.binarySha256).toBe(digest(await readFile(f.binary)));

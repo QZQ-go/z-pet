@@ -12,7 +12,6 @@ import {
 	type PetRuntimeProjection,
 } from "./runtime-projection";
 import { syncPetRuntimePreferences } from "./runtime-preferences";
-import type { SyncPetWindowLayoutOptions } from "./window-layout-sync";
 import { createPetAppAppearanceSnapshotFromPreferences } from "./appearance-snapshot";
 
 type PetImageManager = ReturnType<typeof createPetImageManager>;
@@ -29,9 +28,8 @@ interface CreatePetAppPreferencesSnapshotControllerOptions {
 	getCurrentEffectivePetScale: () => number;
 	getCurrentMode: () => PetMode;
 	isResizeEditing: () => boolean;
-	applyPetScale: (scale: number, options?: { resizeLayoutActive?: boolean }) => void;
+	onPetScaleChange: (scale: number) => void;
 	refreshVisualBounds: (mode?: PetMode) => void;
-	syncWindowLayout: (options: SyncPetWindowLayoutOptions) => void;
 }
 
 export interface PetAppPreferencesSnapshotController {
@@ -53,9 +51,8 @@ export function createPetAppPreferencesSnapshotController({
 	getCurrentEffectivePetScale,
 	getCurrentMode,
 	isResizeEditing,
-	applyPetScale,
+	onPetScaleChange,
 	refreshVisualBounds,
-	syncWindowLayout,
 }: CreatePetAppPreferencesSnapshotControllerOptions): PetAppPreferencesSnapshotController {
 	let activeRuntimeProjection =
 		createPetRuntimeProjectionFromPreferences(initialPreferences);
@@ -114,13 +111,7 @@ export function createPetAppPreferencesSnapshotController({
 		}
 
 		if (Math.abs(nextEffectivePetScale - getCurrentEffectivePetScale()) > 0.0001) {
-			applyPetScale(nextEffectivePetScale);
-			syncWindowLayout({
-				petScale: nextEffectivePetScale,
-				isEditing: false,
-				wasEditing: false,
-				activeResizeCorner: null,
-			});
+			onPetScaleChange(nextEffectivePetScale);
 		}
 	}
 

@@ -7,9 +7,14 @@ import {
 } from "./ai-provider-bindings"
 
 describe("Pi provider bindings (ZP-2026-0129 P1)", () => {
-  test.each(["openai", "xai", "custom-openai-compatible"] as const)("keeps explicit Chat/Responses override identity for %s", (servicePresetId) => {
+  test.each([
+    ["openai", "openai"],
+    ["openrouter", "openrouter"],
+    ["xai", "openai-compatible"],
+    ["custom-openai-compatible", "openai-compatible"],
+  ] as const)("keeps explicit Chat/Responses override identity for %s", (servicePresetId, providerId) => {
     for (const apiFormat of ["openai-responses", "openai-chat-completions"] as const) {
-      const result = resolveAiProviderBinding({ servicePresetId, providerId: servicePresetId === "openai" ? "openai" : "openai-compatible", modelId: "exact/model", apiFormat, baseURL: "https://custom.example.test/v1" })
+      const result = resolveAiProviderBinding({ servicePresetId, providerId, modelId: "exact/model", apiFormat, baseURL: "https://custom.example.test/v1" })
       expect(result.reason).toBeUndefined()
       expect(result).toMatchObject({
         servicePresetId,

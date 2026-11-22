@@ -2,11 +2,12 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-04（ZP-2026-0163：整库候选 revision 绑定与 reload 追平）
+> 最后更新：2026-11-21（ZP-2026-0173：本机单槽套组恢复快照与 CAS 交换）
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化
-> Verified: 2026-11-04
+> Verified: 2026-11-21
 > Code-Anchor: src/state/pet-preferences-repository-service.ts#createPetPreferencesRepositoryService
 > Code-Anchor: src/state/pet-preferences-bootstrap.ts#convergeInlineImages
+> Code-Anchor: src/state/pet-preferences-service-operations.ts#createPetPreferencesOperations
 
 ## 职责
 
@@ -26,12 +27,13 @@
 - canonical 文件位于 Tauri `AppLocalData/state/preferences.json`（版本化 envelope：schemaVersion、revision、revisionWatermark、receipts、migration markers）；同一应用标识的 Tauri debug 与 packaged release 读写同一文件，WebView origin 变化不再产生第二份桌面事实。
 - 写入走 revision / CAS + operationId 幂等回执 + 原子写 + 最近有效备份（`preferences.last-good.json`）；`preferences-revision-changed` 事件只携带新 revision，其他窗口记录最高已观察 revision，并以有界 reload 追平。reload 失败保留最后成功快照，卸载后完成的读取不再发布。
 - 套组追加（`suite-import`）在 `committed` / `already-committed` 后额外落一份安装证据 `AppLocalData/install-jobs/evidence/<operationId>.json`（operationId → 实际 suiteId + committed revision）。滚动回执只有 256 条，安装结果的持久对账以这份证据为准；写证据失败只记诊断，不否定已成立的提交。
+- 显式整包升级与恢复使用独立 `suite-package-upgrade` / `suite-package-restore` mutation，绑定 `targetSuiteId` 和 expected revision；成功提交后同一 preferences CAS 交换 current 与唯一 `suiteRecoverySlots` 快照。损坏快照仅由 `suiteRecoveryCorruptSuiteIds` 标记，不伪装为可恢复版本；快照不导出到开放桌宠包。
 - **套组移除身份保全（ZP-2026-0155 交付的 0154-A 切片）**：native commit 在同一串行写锁内、CAS 通过后、canonical 替换之前对比旧 / 新套组集合，为被移除且已有助理空间的套组在 `AppData/assistant/<sha256(suiteId)>/space.json` 写入版本化身份 sidecar（原 suiteId、最后已知名称、登记时间、来源 `delete-preservation`）。已有同身份 sidecar 幂等跳过；符号链接、非目录、损坏或身份不符的 sidecar 拒绝覆盖；保全失败时提交按可重试 storage-failure 中止、canonical 不变。无套组移除的提交不做任何额外 I/O。`restore_backup()`（旧 canonical 已损坏、旧集合不可读）不在该切片覆盖范围，空间目录发现与归属待确认由 ZP-2026-0154 承接。实现：`src-tauri/src/commands/preferences/space_preservation.rs`。
 - **提交证据查询（ZP-2026-0155）**：`preferences_operation_evidence`（仅 `main` 窗口）以三态（confirmed / absent / unknown）+ 原提交 revision 回答某 operationId 是否已提交，供外部管理通道的崩溃恢复门控；unknown 不得解释为未提交。
 - TS 侧经 `PetPreferencesRepository` 边界（`load` / `initializeDefault` / `commit` / `loadAndSubscribe`）访问；`src/state/pet-preferences-tauri-repository.ts` 是 Tauri 实现，`pet-preferences-repository-engine.ts` 是纯函数语义基线（fake / browser sandbox 共用）。
 - 各窗口统一经 `bootstrapPetPreferences()`（`pet-preferences-bootstrap.ts`）完成 loadAndSubscribe（canonical 未建立时以默认值初始化，revision 0），再挂载消费者；bootstrap 失败渲染只读失败表面，不静默退回 localStorage。
 - 纯浏览器开发页面使用显式标记的 browser sandbox repository（独立 `z-pet:preferences:sandbox*` key），不宣称写入桌面事实。
-- legacy `z-pet:preferences` localStorage **不再被自动采集**（ZP-2026-0070）：canonical 未建立时直接初始化默认值，没有 needs-selection 状态机。存量 legacy 数据经手动运维通道迁移：控制台「高级 → 旧设置」的候选文件导入（`preferences_import_legacy_candidate` 登记 `state/legacy/` 留档）、当前 origin 单 key 导出 helper 与显式恢复（sanitize + CAS 整库替换）；canonical 已存在时新登记候选只留档并记录 `legacy-preferences-conflict`。恢复入口在 `src/console/legacy-recovery-panel.ts` + `src/state/pet-preferences-legacy-recovery.ts`。
+- legacy `z-pet:preferences` localStorage **不再被自动采集**（ZP-2026-0070）：canonical 未建立时直接初始化默认值，没有 needs-selection 状态机。存量 legacy 数据可通过保留的候选文件导入（`preferences_import_legacy_candidate` 登记 `state/legacy/` 留档）、当前 origin 单 key 导出 helper 与显式恢复逻辑（sanitize + CAS 整库替换）迁移；canonical 已存在时新登记候选只留档并记录 `legacy-preferences-conflict`。候选恢复代码位于 `src/console/legacy-recovery-panel.ts` + `src/state/pet-preferences-legacy-recovery.ts`，当前控制台不挂载该面板。
 - 静态边界检查（`src/state/preferences-legacy-boundary.test.ts`）保证桌面 runtime（非测试）不再 import Storage 版 `loadPetPreferences` / `savePetPreferences` / `PREFERENCES_KEY`（白名单仅 `src/state/` codec/adapter 与测试）。
 - **Node 侧离线写方（ZP-2026-0148）**：`ops/import-zpet.mjs` 对同一个 canonical 文件按同一语义做离线写入，供套组恢复与跨机搬运使用。它复用 `PreferencesRepositoryEngine`（TS 语义基线）加文件 slot，因此仍是 last-good 先写 → canonical 原子替换 → revision watermark → operationId 回执，不直接改 JSON；前提是**应用未运行**（避免与运行期 CAS 竞争后被静默覆盖），写入前必须备份 `state/` 与 `pet-images/installed-assets.json`。该写方只做套组追加（kind `suite-import`），不切 active suite、不动 AI 设置与凭据。
 
@@ -57,6 +59,7 @@
 - `performancePowerMode`
 - `rendererPreference`
 - `themePreference`（应用级 `light | dark`，默认 light；缺失 / 非法旧值经 sanitize 回落 light）
+- `replyBubbleDurationSeconds`（应用级桌面快捷回复气泡时长，默认 5 秒，sanitize 限制为 3–15 秒；不随套组导出）
 - `localAppState.petWindowPosition`（旧版主桌宠窗口位置兼容字段；新事实源在 Host Shell 的 app local data `pet-window-state.json`，该字段仅作为迁移来源，不随套组导出）
 
 其中 `PetPreferences.petScale` 表示用户明确保存的目标大小，也就是 `configuredPetScale`。它不是当前屏幕下实际显示出来的大小，也不是 resize 编辑态最大画布大小。`PetLocalAppState.petScale` 作为当前 active suite 的本机投影 / 兼容字段时同样只承接 configured scale，不能承接屏幕 clamp、窗口 resize echo 或编辑画布推导出来的 effective scale。存储 schema 仍兼容历史上大于 `100%` 的 scale 值，但主窗口 resize 当前只允许用户在 `50%` 到 `100%` 范围内编辑；历史较大值进入主窗口时会被临时投影到当前可编辑 / 可显示上限，只有用户明确保存 resize 才会把配置收敛到该范围。
@@ -92,6 +95,8 @@
 `performancePowerMode` 和 `rendererPreference` 都是 app-scoped 本机体验偏好，不属于 suite-scoped data，也不随 `.zpet` 套组导出。`performancePowerMode` 只表达当前 WebView / runtime profile 的默认或低功耗视觉策略；`rendererPreference` 只表达用户是否选择 Windows experimental native layered renderer。二者不能互相推导：保存 `low-power` 不应自动切换 renderer，保存 experimental native renderer 也不应改写套组、动作组、素材、缩放或位置事实。native renderer 初始化失败时仍必须由 Host Shell / renderer controller fallback 到 WebView，而不是由 preferences 层清空用户设置。
 
 `themePreference` 同样是顶层 app-scoped 偏好，独立于以上模式，不属于 `localAppState` 或套组。控制台「高级 → 外观」通过 `setThemePreference` 的 `app-field` mutation 提交；只有 confirmed snapshot 才驱动主题，失败保持旧值并提示。窗口 UI 层的 `src/pet-theme.ts` 复用已有 repository service，在首帧业务 markup 前读取快照、订阅 revision 更新，并在 focus / visible 时 reload 追平漏事件；不新增主题存储键、IPC 协议或 Rust 权限。透明宿主与视觉验收边界见 [0097.4](../../tasks/done/ZP-2026-0097.4-theme-runtime-and-cross-window-sync.md)，最终报告见 [UI 架构收敛验收报告](../../material/reports/ui-architecture-acceptance-2026-10-13.md)。
+
+`replyBubbleDurationSeconds` 也是顶层 app-scoped 偏好，不属于 `localAppState` 或套组。控制台「高级 → 快捷聊天」通过 `setReplyBubbleDurationSeconds` 的 `app-field` mutation 保存；缺失旧值回落为 5 秒，其他值四舍五入并限制在 3–15 秒。主窗口从已有 preferences service 的当前快照读取，每条新气泡据此计算到期时间，正在显示的气泡不因设置变更而重置；不新增 IPC 协议或 Rust 权限。
 
 ## 当前代码位置
 

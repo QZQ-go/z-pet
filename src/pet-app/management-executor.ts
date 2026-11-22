@@ -166,6 +166,8 @@ export async function startMainPetManagementExecutor(
 			case 'suite-not-found':
 			case 'last-suite':
 			case 'revision-conflict':
+			case 'recovery-slot-unavailable':
+			case 'recovery-slot-corrupt':
 			case 'preferences-unavailable':
 			case 'storage-failure':
 			case 'internal-error':
@@ -321,6 +323,53 @@ export async function startMainPetManagementExecutor(
 				return;
 			}
 
+			await client.complete(rawOperationId, executorId, {
+				...baseReceipt,
+				status: 'failed',
+				code: failureCodeOf(outcome.code),
+				result: { retryable: outcome.retryable },
+				receivedAt: now(),
+				updatedAt: now(),
+				completedAt: now(),
+			});
+			return;
+		}
+
+		if (claimed.command === 'suite-restore') {
+			const outcome = await facade.restoreSuite({
+				suiteId: claimed.suiteId ?? '',
+				operationId: nativeOperationId,
+				expectedRevision: claimed.expectedRevision ?? 0,
+			});
+			if (outcome.status === 'committed') {
+				await client.complete(rawOperationId, executorId, {
+					...baseReceipt,
+					status: 'committed',
+					result: {
+						committedRevision: outcome.committedRevision,
+						activeSuiteId: outcome.activeSuiteId,
+						restoredName: outcome.restoredName ?? null,
+						restoredVersion: outcome.restoredVersion ?? null,
+						retainedName: outcome.retainedName ?? null,
+						retainedVersion: outcome.retainedVersion ?? null,
+					},
+					receivedAt: now(),
+					updatedAt: now(),
+					completedAt: now(),
+				});
+				return;
+			}
+			if (outcome.status === 'unchanged') {
+				await client.complete(rawOperationId, executorId, {
+					...baseReceipt,
+					status: 'failed',
+					code: 'internal-error',
+					receivedAt: now(),
+					updatedAt: now(),
+					completedAt: now(),
+				});
+				return;
+			}
 			await client.complete(rawOperationId, executorId, {
 				...baseReceipt,
 				status: 'failed',

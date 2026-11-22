@@ -3,12 +3,47 @@
   z-index: 46;
 }
 
-.pet-console-suite-card h3 {
-  margin: 0;
-  font-family: var(--pet-ui-font-display);
-  line-height: 1.12;
-  letter-spacing: 0;
-  font-weight: 600;
+.pet-console-workspace[data-console-workspace="suite"] .pet-console-workspace__header {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.pet-console-workspace[data-console-workspace="suite"] .pet-console-workspace__heading {
+  flex: 1 1 340px;
+}
+
+.pet-console-workspace[data-console-workspace="suite"] .pet-console-workspace-actions {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.pet-console-workspace__heading-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.pet-console-suite-repository-group {
+  display: flex;
+  align-items: baseline;
+  flex: 0 0 auto;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.pet-console-suite-repository {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.pet-console-suite-repository-copy {
+  color: var(--pet-ui-text-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: nowrap;
 }
 
 .pet-console-suite-workspace {
@@ -321,9 +356,25 @@
   border: 0;
 }
 
+.pet-console-suite-card__toolbar {
+  position: absolute;
+  inset: var(--pet-console-image-preview-inset) var(--pet-console-image-preview-inset) auto;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+}
+
+.pet-console-suite-card__toolbar > .pet-ui-menu-trigger {
+  --pet-ui-menu-trigger-size: 32px;
+  margin-inline-start: auto;
+  font-size: 20px;
+  line-height: 1;
+}
+
 .pet-console-suite-card__preview-stage {
   width: 100%;
   height: 100%;
+  overflow: clip;
 }
 
 .pet-console-suite-card__preview-stage .pet-motion-frame,
@@ -339,9 +390,12 @@
 }
 
 .pet-console-suite-card__preview-image {
+  position: absolute;
+  left: var(--pet-suite-preview-x, 0);
+  top: var(--pet-suite-preview-y, 0);
   display: block;
-  width: 100%;
-  height: 100%;
+  width: var(--pet-suite-preview-width, 100%);
+  height: var(--pet-suite-preview-height, 100%);
   object-fit: contain;
   object-position: center;
 }
@@ -351,7 +405,7 @@
   will-change: transform;
 }
 
-.pet-console-suite-card__preview--empty span {
+.pet-console-suite-card__preview--empty > span {
   color: var(--pet-ui-text-muted);
   font-family: var(--pet-ui-font-body);
   font-size: 12px;
@@ -369,22 +423,19 @@
   border-top: 1px solid var(--pet-ui-border);
 }
 
-.pet-console-suite-card__title-row {
+.pet-console-suite-card__content > h3 {
+  margin: 0;
+  min-width: 0;
   min-height: 24px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.pet-console-suite-card__title-row h3 {
-  min-width: 0;
   overflow: hidden;
+  font-family: var(--pet-ui-font-display);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.3;
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
-  line-height: 1.3;
-  text-align: left;
 }
 
 /* 选中底色 / 文字由共享 pet-ui-tag--selected 提供；本页只保留字距与排布。 */
@@ -398,6 +449,7 @@
   margin: 0;
   min-width: 0;
   overflow: hidden;
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--pet-ui-text-muted);
@@ -450,10 +502,6 @@
   left: 0;
   z-index: 45;
   max-width: calc(100vw - 16px);
-}
-
-.pet-console-suite-card h3 {
-  font-size: 18px;
 }
 
 /* 空间管理（ZP-2026-0154）：共享二级窗口内只有一条全宽行列表滚动域。 */

@@ -12,6 +12,7 @@ interface TauriWindowConfig {
   decorations: boolean;
   transparent: boolean;
   alwaysOnTop: boolean;
+  acceptFirstMouse: boolean;
   resizable: boolean;
   shadow: boolean;
   visible: boolean;
@@ -44,6 +45,7 @@ describe('tauri window config', () => {
       decorations: false,
       transparent: true,
       alwaysOnTop: true,
+      acceptFirstMouse: true,
       resizable: true,
       shadow: false,
       visible: false,

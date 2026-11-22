@@ -5,14 +5,15 @@ import { builtinModules } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build, version as esbuildVersion } from "esbuild";
-import { PROTOCOL_VERSION } from "./agent.mjs";
+import { CATALOG_PROTOCOL_VERSION, OPERATION_PROTOCOL_VERSION, PROTOCOL_VERSION } from "./protocol-versions.mjs";
 import { NODE_TARGETS, prepareNodeRuntime } from "./prepare-node-runtime.mjs";
+import { PI_SDK_VERSION } from "./sdk-version.mjs";
 import { getBuiltinCatalogData } from "./model-catalog-dev.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SOURCE = fileURLToPath(new URL("./third-party/", import.meta.url));
 export const DEFAULT_OUTPUT = path.join(ROOT, "src-tauri/resources/pi");
-const SDK_VERSION = "1.3.0";
+const SDK_VERSION = PI_SDK_VERSION;
 const sha256 = (content) => createHash("sha256").update(content).digest("hex");
 const json = async (filename) => JSON.parse(await readFile(filename, "utf8"));
 const portable = (filename) => filename.split(path.sep).join("/");
@@ -220,7 +221,7 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
   ].join("\n");
   content.set("THIRD-PARTY-NOTICES.txt", Buffer.from(notice));
   const manifest = {
-    schemaVersion: 1, protocolVersion: PROTOCOL_VERSION, catalogProtocolVersion: 7, operationProtocolVersion: 7, sdkVersion: SDK_VERSION, entrypoint: "worker.mjs",
+    schemaVersion: 1, protocolVersion: PROTOCOL_VERSION, catalogProtocolVersion: CATALOG_PROTOCOL_VERSION, operationProtocolVersion: OPERATION_PROTOCOL_VERSION, sdkVersion: SDK_VERSION, entrypoint: "worker.mjs",
     platform: preparedNode ? NODE_TARGETS[preparedNode.target].platform : process.platform, node,
     build: { tool: "esbuild", version: esbuildVersion, packageLockSha256: sha256(inputs.lockBytes), sourceSha256: artifact.sourceHashes },
     packages: artifact.packages, vendoredComponents: artifact.vendoredComponents,

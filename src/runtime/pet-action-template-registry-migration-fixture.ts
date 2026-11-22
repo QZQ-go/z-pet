@@ -1,7 +1,11 @@
 import type { PetActionEffectPreset } from './pet-motion-contract';
 import type { PetVisualSlot } from '../asset-store/pet-visual-slots';
 
-/** Frozen pre-migration facts used to prove the V1 source switch is equivalent. */
+/**
+ * Frozen definition facts used to prove the V1 source switch is equivalent.
+ * `runtimeRegistered` is recorded but not enforced here: registration is a
+ * lifecycle fact that can change without touching a definition.
+ */
 export interface PetActionTemplateMigrationFixtureItem {
 	readonly id: string;
 	readonly label: string;
@@ -32,7 +36,7 @@ const FIXTURE_ROWS: readonly FixtureTuple[] = [
 	['shy-hide', '害羞躲闪', 'shy hide', 'feedback-shy', ['peek-hide-reveal', 'soft-opacity-breath'], 'loop', 1400, 'action-template', 'interaction', false, false, true, false],
 	['tiny-wave', '小小挥手', 'tiny wave', 'feedback-phone-call', ['scale-pulse', 'micro-tilt'], 'once', 1300, 'action-template', 'interaction', true, false, true, false],
 	['thinking-tilt', '思考歪头', 'thinking tilt', 'feedback-thinking', ['micro-tilt', 'soft-opacity-breath'], 'loop', 1800, 'action-template', 'interaction', false, true, true, false],
-	['loading-sway', '加载摇摆', 'loading sway', 'idle', ['translate-y-bob', 'soft-opacity-breath'], 'loop', 2100, 'action-template', 'work-interruption', false, false, true, false],
+	['loading-sway', '加载摇摆', 'loading sway', 'working', ['translate-y-bob', 'soft-opacity-breath'], 'loop', 2100, 'action-template', 'work-interruption', false, false, true, false],
 ];
 
 export const PET_ACTION_TEMPLATE_PRE_MIGRATION_FIXTURE: readonly PetActionTemplateMigrationFixtureItem[] = FIXTURE_ROWS.map(([id, label, englishName, baseSlot, effectPresets, playbackType, motionCycleMs, role, group, requiresNewArt, runtimeRegistered, deletable, isFallbackAnchor]) => ({

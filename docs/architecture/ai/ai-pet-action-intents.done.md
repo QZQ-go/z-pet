@@ -274,7 +274,7 @@ AI 可触发能力应按风险分层：
 - `src/ai/pet-action-dispatcher.ts` 对动作意图做 allowlist、fallback 和 reject 裁决，并在回调前净化为 canonical intent；
 - `src/chat/pet-chat-presence-feedback-router.ts` 把 chat 与 execution lifecycle 整理成 round-scoped thinking / working signal 和唯一 queued expression；
 - `src/chat/pet-chat-app.ts` / `src/chat/pet-chat-bootstrap.ts` 只透传动作建议和 presence feedback 回调，不直接执行动作；聊天 UI 会把真实 `pet-emotion-suggested` / `pet-action-suggested` 保存为脱敏 action event 摘要，但不保存完整 `PetActionIntent` 或 provider raw payload；
-- `src/chat/pet-chat-action-events.ts` 把 chat window 中的 `pet-action-suggested` 和 thinking presence signal 广播为应用级事件；
+- `src/chat/pet-chat-action-events.ts` 把聊天与快捷输入窗口的 `pet-action-suggested` 和 presence feedback 通过签名事件定向传到桌宠主窗口；
 - `src/chat/pet-chat-action-runtime-adapter.ts` 把 accepted action token 转成 `play-action-group`；thinking / working 查询各自 presence trigger，start 捕获精确 action group / token，end 对同一目标发 `stop-action-group`；
 - `src/runtime/pet-runtime.ts` 通过 `play-action-group` command 播放受控动作组或表情动作组，并在短暂表现后回到主线状态。
 

@@ -1,8 +1,10 @@
+import { PET_QUICK_INPUT_WINDOW_LABEL } from '../shell/pet-quick-input-window';
 import type { AiPetActionSuggestedEvent } from '../ai/ai-chat-events';
 import type { AiChatPresenceFeedbackSignal } from './pet-chat-presence-feedback-router';
 import {
 	emitPetChatTransportEvent,
 	listenToPetChatTransportEvent,
+	PET_CHAT_WINDOW_LABEL,
 	type PetChatTransportEmit,
 	type PetChatTransportEmitResult,
 	type PetChatTransportListen,
@@ -41,6 +43,16 @@ export interface ListenToPetChatActionSuggestionsOptions {
 	now?: () => Date;
 	onReceipt?: (receipt: PetChatTransportReceipt<AiPetActionSuggestedEvent>) => void;
 }
+
+export type PetChatActionSuggestionHandler = (
+	event: AiPetActionSuggestedEvent | unknown,
+	receipt?: PetChatTransportReceipt<AiPetActionSuggestedEvent>,
+) => void;
+
+export type PetChatPresenceFeedbackHandler = (
+	event: AiChatPresenceFeedbackSignal | unknown,
+	receipt?: PetChatTransportReceipt<AiChatPresenceFeedbackSignal>,
+) => void;
 
 export interface ListenToPetChatPresenceFeedbackOptions {
 	emit?: PetChatTransportEmit;
@@ -86,12 +98,13 @@ export function emitPetChatPresenceFeedback(
 }
 
 export function listenToPetChatActionSuggestions(
-	handler: (event: AiPetActionSuggestedEvent | unknown) => void,
+	handler: PetChatActionSuggestionHandler,
 	options: ListenToPetChatActionSuggestionsOptions = {},
 ): Promise<() => void> {
 	return listenToPetChatTransportEvent<AiPetActionSuggestedEvent>({
 		eventName: PET_CHAT_ACTION_SUGGESTED_EVENT,
 		ackEventName: PET_CHAT_ACTION_SUGGESTED_ACK_EVENT,
+		sourceWindows: [PET_CHAT_WINDOW_LABEL, PET_QUICK_INPUT_WINDOW_LABEL],
 		handler,
 		emit: options.emit,
 		listen: options.listen,
@@ -101,12 +114,13 @@ export function listenToPetChatActionSuggestions(
 }
 
 export function listenToPetChatPresenceFeedback(
-	handler: (event: AiChatPresenceFeedbackSignal | unknown) => void,
+	handler: PetChatPresenceFeedbackHandler,
 	options: ListenToPetChatPresenceFeedbackOptions = {},
 ): Promise<() => void> {
 	return listenToPetChatTransportEvent<AiChatPresenceFeedbackSignal>({
 		eventName: PET_CHAT_PRESENCE_FEEDBACK_EVENT,
 		ackEventName: PET_CHAT_PRESENCE_FEEDBACK_ACK_EVENT,
+		sourceWindows: [PET_CHAT_WINDOW_LABEL, PET_QUICK_INPUT_WINDOW_LABEL],
 		handler,
 		emit: options.emit,
 		listen: options.listen,

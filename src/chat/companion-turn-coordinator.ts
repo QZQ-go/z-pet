@@ -1,7 +1,8 @@
-import type { AiChatEvent } from '../ai/ai-chat-events';
+import type { AiChatEvent, AiPetActionSuggestedEvent } from '../ai/ai-chat-events';
 import type { AiSettingsSnapshot } from '../ai/ai-settings-store';
-import type { ConversationStore } from './conversation-store';
+import type { ConversationModelSelection, ConversationStore } from './conversation-store';
 import type { ConversationTitleGenerator } from './conversation-title-generator';
+import { createPetChatFeedbackPresentation } from './pet-chat-feedback-presentation';
 import {
 	createChatLifecycleTraceInput,
 	createLocalThinkingStartedEvent,
@@ -80,6 +81,7 @@ export type CompanionTurnSubmission =
 
 export interface SubmitCompanionTurnInput {
 	text: string;
+	newSession?: boolean;
 	entryPoint?: CompanionTurnEntryPoint;
 	/**
 	 * Immutable identity context captured at the submit boundary (suite /
@@ -99,14 +101,16 @@ export interface CreateCompanionTurnCoordinatorOptions {
 	respond?: PetChatResponder;
 	createResponder?: PetChatResponderFactory;
 	getAiSettings: (session: PetChatSession | undefined) => AiSettingsSnapshot | undefined;
+	getNewSessionModelSelection?: () => ConversationModelSelection | undefined;
 	titleGenerator?: ConversationTitleGenerator;
 	traceStore?: AiChatTraceStore;
 	/** Optional native work task probe so a running task from any window blocks a new quick turn. */
 	isActiveWorkTask?: () => Promise<boolean>;
 	onTurnStarted?: (turn: CompanionTurnDescriptor) => void;
 	onTurnSettled?: (event: CompanionTurnSettledEvent) => void;
-	/** Presence signals for the desktop pet (thinking / working), already reduced by the shared router. */
-	onPresenceSignal?: (signal: AiChatPresenceFeedbackSignal, turn: CompanionTurnDescriptor) => void | Promise<void>;
+	/** Desktop pet feedback for the current quick turn, reduced by the shared router. */
+	onPresenceSignal?: (signal: AiChatPresenceFeedbackSignal) => void | Promise<void>;
+	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void | Promise<void>;
 	createSessionId?: () => string;
 	createMessageId?: () => string;
 	createTurnId?: () => string;
@@ -160,12 +164,14 @@ export function createCompanionTurnCoordinator({
 	respond,
 	createResponder,
 	getAiSettings,
+	getNewSessionModelSelection,
 	titleGenerator,
 	traceStore = defaultAiChatTraceStore,
 	isActiveWorkTask,
 	onTurnStarted,
 	onTurnSettled,
 	onPresenceSignal,
+	onPetActionSuggested,
 	createSessionId = createDefaultIdFactory('session'),
 	createMessageId = createDefaultIdFactory('message'),
 	createTurnId = createDefaultIdFactory('turn'),
@@ -200,13 +206,10 @@ export function createCompanionTurnCoordinator({
 		}
 	}
 
-	function findActiveTurnEntryByConversation(
-		conversationId: string | undefined,
-		includeTerminal = false,
-	): ActiveTurnEntry | undefined {
+	function findActiveTurnEntryByConversation(conversationId: string | undefined): ActiveTurnEntry | undefined {
 		if (!conversationId) return undefined;
 		for (const entry of activeTurns.values()) {
-			if ((includeTerminal || entry.terminal === undefined) && entry.turn.sessionId === conversationId) {
+			if (entry.terminal === undefined && entry.turn.sessionId === conversationId) {
 				return entry;
 			}
 		}
@@ -238,28 +241,52 @@ export function createCompanionTurnCoordinator({
 		}
 	}
 
+	const feedbackPresentation = createPetChatFeedbackPresentation({
+		async dispatchPresence(signal) {
+			await onPresenceSignal?.(signal);
+		},
+		async dispatchAction(event) {
+			try {
+				await onPetActionSuggested?.(event);
+			} catch (error) {
+				appendTrace({
+					...createChatLifecycleTraceInput(event),
+					step: 'event-emit',
+					sourceWindow: 'quick-input',
+					result: 'failed',
+					reason: error instanceof Error ? error.message : 'pet-action-emit-failed',
+				});
+			}
+		},
+		onPresenceError: (signal, error) => appendTrace(createPresenceFeedbackFailedTraceInput(signal, error)),
+		onActionError: () => {},
+	});
+
 	function routePresenceFeedback(event: AiChatEvent): void {
-		const isTerminal = event.type === 'chat-completed'
-			|| event.type === 'chat-failed'
-			|| event.type === 'chat-cancelled';
-		const turn = findActiveTurnEntryByConversation(event.conversationId, isTerminal)?.turn;
 		const result = routeAiChatPresenceFeedbackEvent(event, presenceFeedbackState);
+		const interruption = result.state === presenceFeedbackState
+			? undefined
+			: event.type === 'chat-started'
+				? 'superseded'
+				: event.type === 'chat-failed'
+					? 'failed'
+					: event.type === 'chat-cancelled'
+						? 'cancelled'
+						: undefined;
+		if (interruption) feedbackPresentation.interrupt(interruption);
 		presenceFeedbackState = result.state;
 
-		if (result.signals.length === 0 && event.type !== 'chat-text-delta') {
+		if (result.signals.length === 0 && result.actionSuggestions.length === 0 && event.type !== 'chat-text-delta') {
 			appendTrace(createPresenceFeedbackIgnoredTraceInput(event));
 		}
 
 		for (const signal of result.signals) {
 			appendTrace(createPresenceFeedbackSignalTraceInput(event, signal));
-			if (!turn) continue;
-			try {
-				void Promise.resolve(onPresenceSignal?.(signal, turn)).catch((error) => {
-					appendTrace(createPresenceFeedbackFailedTraceInput(signal, error));
-				});
-			} catch (error) {
-				appendTrace(createPresenceFeedbackFailedTraceInput(signal, error));
-			}
+			if (interruption && signal.type === 'presence-ended') continue;
+			feedbackPresentation.enqueuePresence(signal);
+		}
+		for (const action of result.actionSuggestions) {
+			feedbackPresentation.enqueueAction(action);
 		}
 	}
 
@@ -393,11 +420,11 @@ export function createCompanionTurnCoordinator({
 		});
 	}
 
-	async function resolveSessionForSuite(suiteId: string | undefined): Promise<
+	async function resolveSessionForSuite(suiteId: string | undefined, newSession: boolean): Promise<
 		{ status: 'ok'; session: PetChatSession; created: boolean } | { status: 'store-unavailable' }
 	> {
 		try {
-			const activeSessionId = await conversationStore.getActiveSessionId();
+			const activeSessionId = newSession ? undefined : await conversationStore.getActiveSessionId();
 			const existing = activeSessionId
 				? await conversationStore.getSession({ sessionId: activeSessionId })
 				: undefined;
@@ -417,9 +444,8 @@ export function createCompanionTurnCoordinator({
 				id: createSessionId(),
 				titleSource: 'default',
 				suiteId,
-				modelSelection: existing?.modelSelection ? { ...existing.modelSelection } : undefined,
+				modelSelection: newSession ? getNewSessionModelSelection?.() : existing?.modelSelection,
 			});
-			await conversationStore.setActiveSession({ sessionId: created.id });
 			const session = hydrateConversationSession(created);
 			persistence.markSessionPersisted(session.id);
 			sessions.set(session.id, session);
@@ -429,7 +455,7 @@ export function createCompanionTurnCoordinator({
 		}
 	}
 
-	async function submit({ text, entryPoint, responderContext }: SubmitCompanionTurnInput): Promise<CompanionTurnSubmission> {
+	async function submit({ text, entryPoint, responderContext, newSession = false }: SubmitCompanionTurnInput): Promise<CompanionTurnSubmission> {
 		const trimmed = text.trim();
 		if (!trimmed) {
 			return { status: 'blocked', reason: 'empty-text' };
@@ -452,20 +478,19 @@ export function createCompanionTurnCoordinator({
 		if (activeEntry && activeEntry.terminal === undefined) {
 			return { status: 'busy', source: 'coordinator-turn', activeTurn: activeEntry.turn };
 		}
-		if (isActiveWorkTask) {
-			try {
-				if (await isActiveWorkTask()) {
-					return { status: 'busy', source: 'work-task', activeTurn: activeEntry?.turn };
-				}
-			} catch {
-				// A failed probe mirrors the chat window's snapshot errors: the
-				// turn is still allowed, native guards remain in force.
-			}
-		}
-
 		submitInFlight = true;
 		try {
-			const resolved = await resolveSessionForSuite(suiteId);
+			if (isActiveWorkTask) {
+				try {
+					if (await isActiveWorkTask()) {
+						return { status: 'busy', source: 'work-task', activeTurn: activeEntry?.turn };
+					}
+				} catch {
+					// A failed probe mirrors the chat window's snapshot errors: the
+					// turn is still allowed, native guards remain in force.
+				}
+			}
+			const resolved = await resolveSessionForSuite(suiteId, newSession);
 			if (resolved.status === 'store-unavailable') {
 				return { status: 'blocked', reason: 'store-unavailable' };
 			}
@@ -482,7 +507,14 @@ export function createCompanionTurnCoordinator({
 
 			try {
 				await persistence.appendUserMessage(session, message);
+				if (resolved.created) await conversationStore.setActiveSession({ sessionId: session.id });
 			} catch {
+				// A failed first send can be retried without leaving an empty
+				// thread or moving the user's active conversation to it.
+				if (resolved.created) {
+					await conversationStore.deleteSession({ sessionId: session.id }).catch(() => undefined);
+					sessions.delete(session.id);
+				}
 				return { status: 'blocked', reason: 'append-failed' };
 			}
 			session.messages.push(message);
@@ -541,6 +573,7 @@ export function createCompanionTurnCoordinator({
 		if (disposed) return;
 		disposed = true;
 		replyController.dispose();
+		feedbackPresentation.dispose();
 		activeTurns.clear();
 	}
 
