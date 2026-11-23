@@ -229,7 +229,7 @@ npm run docs:check
 
 ### macOS 发行验收
 
-- Mac2 release worktree 在 commit `1af1c052cdd42247e25a58759510cbca71967491` 上通过 `ops:ai-release-e2e`，报告复制到 `local/e2e/ai-release-e2e/macos-0.2.3/report.md` 与 `report.json`。完整动作覆盖 fresh、model pool、configure、restart、cross-window、backup、connection-entry、四类故障注入与 cleanup。
+- Mac2 release worktree 在 commit `1af1c052cdd42247e25a58759510cbca71967491` 上通过 `ops:ai-release-e2e`，本轮报告见 `local/e2e/ai-release-e2e/2026-11-22T15-56-27-687Z/report.{md,json}`。完整动作覆盖 fresh、model pool、configure、restart、cross-window、backup、connection-entry、四类故障注入与 cleanup。
 - `ops:ai-persistence-e2e` 通过保存、冷启动读回、credential ref、model、configuration、native credential lookup 和隔离 `ai-settings.json` 检查。`ops:preferences-e2e` 通过 packaged read/write、revision CAS、cross-window propagation、dev-origin readback 和隔离 AppLocalData 检查。
 - 公开 `0.2.2` DMG 挂载后包内版本为 `0.2.2`。临时隔离安装从 stable feed 检查、下载、验签并安装 `0.2.3`，更新后的 bundle `CFBundleShortVersionString` 为 `0.2.3`，`app-update-installed.json` 为 `0.2.3`，预置数据哨兵逐字节保持一致，`codesign --verify --deep --strict` 通过。
 
@@ -251,6 +251,15 @@ Magic 的 Windows x64 交互桌面通过控制台「高级 → 关于 → 应用
 - 已关闭测试进程与代理，移除临时信任根和叶证书私钥，恢复原 profile。Local 的 1,782 个文件和 Roaming 的 3 个文件均逐文件 SHA-256 一致。正式 feed 和公开发行资产在本轮仅被读取。
 - 附带观察：关闭自动检查后，已安装版的初始空闲状态显示「浏览器预览不提供应用内更新」，仍提供可用的「检查更新」按钮。首次手动检查后，状态行会按实际结果刷新。
 - 本机脱敏原始证据在 `local/e2e/0161-windows-faults/proxy-trace.jsonl` 与 `local/e2e/0161-windows-faults/desktop-MCSXt7/report.json`；原始文件留作本轮复核，持久证据为上文记录。代理事件使用 UTC，正式实测连接 ID 为 3–11。
+
+## mac2 复验（2026-11-23）
+
+- 当前 mac2 为 macOS 27.2 arm64。`npm run ops:ai-release-e2e` 在当前 checkout `c86063bb94db8cd33495a1ec7d420ea84b527173` 通过，16 个动作和 443 项检查全部通过，包含模型池、跨窗口、备份、四类故障注入、清理和完整 secret scan。报告为 `local/e2e/ai-release-e2e/2026-11-22T15-56-27-687Z/report.{json,md}`。
+- `npm run ops:ai-persistence-e2e` 通过保存、冷启动读回、credential ref、model、configuration、native credential lookup 和隔离 `ai-settings.json` 检查。`npm run ops:preferences-e2e` 通过 packaged read/write、CAS revision、cross-window propagation、dev-origin readback 和隔离 AppLocalData 清理。
+- 当前 stable feed 匿名回读为 `0.2.3`，只含 `darwin-aarch64` 与 `windows-x86_64`，两个包 URL 均为公开 Gitea 固定 tag 地址。`v0.2.3` Release 为公开、非 draft、非 prerelease，API 返回五个附件。
+- 公开 macOS updater 包下载 72,899,128 bytes，SHA-256 为 `3bf38572f602d427154ad238b85eb673cc54766f41d76e93955c89056a782b3a`。使用当前 updater 公钥验签通过，算法 `ED`，key id `c8e60a3a127e4ada`。公开 DMG 下载 73,035,628 bytes，SHA-256 为 `c3c63e6df7dc564c78c61ef4123a1ea8eec986221913096e2d27923e882f5748`。
+- DMG 在 mac2 只读挂载后，包内 `CFBundleShortVersionString=0.2.3`、identifier `com.qzq.zpet`、主可执行文件为 arm64；`codesign --verify --deep --strict` 通过，签名为 ad-hoc，Sealed Resources 为 93 个文件。验收结束后已卸载 DMG。
+- 本轮通用门禁为 `npm test` 5,988 passed / 2 skipped（418 files）、`npm run build`、`npm run docs:check`、`npm run release:verify-feed:fixture` 和 `cargo test --lib --manifest-path src-tauri/Cargo.toml app_update` 28 passed / 0 failed。仅出现既有 Rust 可见性 / dead_code 警告和 Vite 大 chunk 警告。
 
 ## 风险、回滚与文档收尾
 
