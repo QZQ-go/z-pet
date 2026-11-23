@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0161](./done/ZP-2026-0161-gitea-first-release-distribution.md) | Gitea 首发与后续 GitHub 发行源接入 | 2026-11-23 |
 | [ZP-2026-0169](./done/ZP-2026-0169-promo-relaunch.md) | Z-Pet 长篇宣传片重新立项与证据调查 | 2026-11-22 |
 | [ZP-2026-0173](./done/ZP-2026-0173-suite-package-upgrade-and-recovery.md) | 桌宠包整包升级与单版本恢复 | 2026-11-21 |
 | [ZP-2026-0172](./done/ZP-2026-0172-pet-speech-bubble.md) | 快捷回复随角色头部显示对话气泡 | 2026-11-20 |

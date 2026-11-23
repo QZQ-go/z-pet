@@ -1,12 +1,13 @@
 # 开源发行 Release Checklist
 
 > 维护人：qzq
-> 最后更新：2026-11-02（ZP-2026-0161：首发改为单一自有 stable endpoint + 公开 Gitea 版本资产；新增发布计划、资产 inventory 与 Gitea 发布适配）
+> 最后更新：2026-11-23（ZP-2026-0161 首发验收归档）
+> 上次更新：2026-11-02（ZP-2026-0161：首发采用单一自有 stable endpoint 与公开 Gitea 版本资产，新增发布计划、资产 inventory 和 Gitea 发布适配）
 > 上次更新：2026-10-30（更新源改为 GitHub Release + qzq.zone 静态目录；新增受控测试通道，见 [update-test-channel.md](./update-test-channel.md)）
 > 上次更新：2026-10-26（ZP-2026-0093 已验收：Pi 随包运行时 + 16 动作完整门禁，macOS arm64 / Windows x64 双平台通过；Linux 与安装器链路为不覆盖项）
 > 适用范围：任何面向公开渠道的 z-pet 发行（tag、安装包、Release 发布）
 
-> 2026-11-02 状态：Gitea 单源发布链路（发布计划 → 资产 inventory → Gitea Release → 匿名验收 → 静态 feed 原子推进 → 公网回读）已在 `ops/release/` 实现并有本地与隔离测试覆盖；**尚未执行过真实发行**。公开发行仓、正式 Release 与 stable 清单推进仍由维护者决定。2026-11-03 已将 GitHub 镜像与双源接入独立规划为 [ZP-2026-0166](../tasks/ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)，当前尚未实施。
+> Gitea 单源首发已通过真实发布与桌面验收。双平台正式包升级、Windows 正式包错误与重试验收、公开回读和发行回执见 [ZP-2026-0161](../tasks/done/ZP-2026-0161-gitea-first-release-distribution.md)。GitHub 镜像与双源接入由 [ZP-2026-0166](../tasks/ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 跟踪。
 
 ## 桌面 updater 发行门禁（ZP-2026-0161）
 

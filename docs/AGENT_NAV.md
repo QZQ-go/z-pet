@@ -49,7 +49,7 @@
 | Hatch / 桌宠生成路线、`.zpet` 生成后自动安装 | [architecture/assets/zpet-hatch-authoring-pipeline.done.md](./architecture/assets/zpet-hatch-authoring-pipeline.done.md)、[development/deferred/2026-06-10-hatch-skill-and-mcp-route.md](./development/deferred/2026-06-10-hatch-skill-and-mcp-route.md)、[design/hatch-generation-ui-design.md](./design/hatch-generation-ui-design.md) | 外部仓库 `QZQ/z-pet-tool`、[src/console/suite-panel.ts](../src/console/suite-panel.ts)、[src/suite/](../src/suite/)；`src/lab/` 仅保留为冻结的开发 fallback |
 | 右键菜单、缩放编辑入口 | [design/context-menu-ui-design.md](./design/context-menu-ui-design.md)、[design/resize-bottom-toolbar-design.md](./design/resize-bottom-toolbar-design.md)、[architecture/state/control-surface.done.md](./architecture/state/control-surface.done.md) | [src/pet-app/control-surface.ts](../src/pet-app/control-surface.ts)、[src/styles/pet-stage.css](../src/styles/pet-stage.css) |
 | Tauri 窗口、权限、原生命令、asset protocol | [architecture/host-shell-windowing.done.md](./architecture/host-shell-windowing.done.md) | [src/shell/](../src/shell/)、[src-tauri/tauri.conf.json](../src-tauri/tauri.conf.json)、[src-tauri/src/commands/](../src-tauri/src/commands/) |
-| 桌面发行、Gitea 首发、GitHub 后续接入、应用内更新 | [ZP-2026-0161 开发计划](./tasks/verifying/ZP-2026-0161-gitea-first-release-distribution.md)、[发行门禁](./ops/release-checklist.md)、[受控更新通道](./ops/update-test-channel.md) | `ops/release/`、`src-tauri/tauri.conf.json`、`src-tauri/src/commands/app_update.rs`；计划目标与已实现配置分开阅读 |
+| 桌面发行、Gitea 首发、GitHub 后续接入、应用内更新 | [ZP-2026-0161 首发验收](./tasks/done/ZP-2026-0161-gitea-first-release-distribution.md)、[发行门禁](./ops/release-checklist.md)、[受控更新通道](./ops/update-test-channel.md) | `ops/release/`、`src-tauri/tauri.conf.json`、`src-tauri/src/commands/app_update.rs` |
 
 ## 避免误读
 
