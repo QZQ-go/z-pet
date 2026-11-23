@@ -17,6 +17,18 @@ jobs:
   checks:
     runs-on: z-pet-linux-container
     timeout-minutes: 15
+    # Pin the job image by digest instead of the floating `ubuntu-latest` tag.
+    # On 2026-11-22 the tag moved to this digest and the runner host could not
+    # finish downloading the new layers from docker.gitea.com (repeated
+    # `unexpected EOF` on large blobs), so every checks job sat in `docker pull`
+    # until the 15-minute timeout. The digest is the same manifest Docker Hub
+    # serves as `gitea/runner-images:ubuntu-latest` (amd64 manifest
+    # sha256:5b2160ca...), so the job image is unchanged in content.
+    # To upgrade: pre-pull the new digest on the runner host, then bump this line
+    # in a PR. Fallback source if docker.gitea.com cannot serve the layers:
+    # docker.m.daocloud.io/gitea/runner-images@<same digest>.
+    container:
+      image: docker.gitea.com/runner-images@sha256:433d703e6214e93234583ecc9cbec0b30fb5691259b0581597aaede21b031f8b
     steps:
       - name: Refuse untrusted fork pull request
         if: ${{ gitea.event_name == 'pull_request_target' && gitea.event.pull_request.head.repo.full_name != env.TRUSTED_REPOSITORY }}
