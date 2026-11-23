@@ -9,25 +9,25 @@
 
 只要把你创作的桌宠图片安放在给定槽位，锵锵，一只桌宠就会跃然出现在你桌面！换状态的时候，整张卡会真的绕 Y 轴翻过去，露出另一副样子。
 
-![左边是图片库：每张图对应一个动作槽位；右边是交互蓝图：把摸头、点击身体、AI 情绪这些触发接到动作组](docs/assets/readme-structure.webp)
+![把佩丽卡的原画放进动作槽位，再把「摸头」连到「眯眼回应」动作组](docs/assets/readme-structure.webp)
 
-![佩丽卡：静息时轻轻呼吸，被摸头会眯眼回应；开始干活时翻牌到工作中，干完再翻回静息](docs/assets/readme-pet-motion.webp)
+![佩丽卡的三种姿态：静息时轻轻呼吸，被摸头时眯起眼，工作时垂眼专注](docs/assets/readme-pet-motion.webp)
 
 ## 每个角色都活灵活现！
 每个桌宠可以定制上下文与自己的角色知识，让你喜欢的角色仿佛真的和你对话！
 
-![桌宠在聊天里用自己的语气回话](docs/assets/readme-chat.webp)
+![问鲸鱼娘：“我想摸鱼🤤…可以摸摸你吗🤔” 她回：“😚好哦～不过只许摸头，不能摸尾巴！”](docs/assets/readme-chat.webp)
 
 ## 轻量的桌面装饰+助理
 陪伴在桌面的角落，不打扰你的工作～
 
-使用快捷回复，让桌宠处理些小事情！按 `⌘⇧Space`（Windows 是 `Ctrl+Shift+Space`）说一句：
+用快捷回复问个问题，也可以把一件小事交给桌宠做快捷工作。按 `⌘⇧Space`（Windows 用 `Ctrl+Shift+Space`）唤起快捷输入。比如冲咖啡时问一句：“15 克粉，粉水比 1:16，要多少水？”
 
-![Command+Shift+Space 唤起的快捷输入浮层](docs/assets/readme-quick-input.webp)
+![手冲笔记上方弹出快捷输入，里面填着咖啡粉用量和粉水比，按回车即可发送](docs/assets/readme-quick-input.webp)
 
-桌宠直接回快捷回复或者快捷工作，不会打扰到你～
+小 Z 在桌角的气泡里回你：“用 240 克水。” 想换个分量？点气泡就能回到这次对话，接着问。
 
-![桌宠站在桌面壁纸上，回答时在脸侧浮出气泡](docs/assets/readme-desktop.webp)
+![小 Z 在手冲笔记旁笑着回答，脸侧气泡里写着「用 240 克水，15 × 16，刚刚好。」](docs/assets/readme-desktop.webp)
 
 ## 交流QQ群
 任何问题，加入Q群戳群主！QQ群 534600883

@@ -153,6 +153,22 @@ describe('release asset inventory', () => {
     ]);
   });
 
+  it('passes the updater identity into the macOS disk image check', () => {
+    let payload;
+    collectReleaseAssets({
+      plan: planFor(artifacts()),
+      inspectMacDmg: (_path, identity) => {
+        payload = identity;
+        return { level: 'ok', message: 'matched' };
+      },
+    });
+    expect(payload).toMatchObject({
+      version: '0.2.2',
+      identifier: 'com.qzq.zpet',
+    });
+    expect(payload.executableSha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
   it('blocks packages whose embedded identity disagrees with the plan', () => {
     expect(() => collectReleaseAssets({ plan: planFor(artifacts({ macVersion: '0.2.1' })) }))
       .toThrow(/macOS Apple Silicon package reports version 0\.2\.1/);

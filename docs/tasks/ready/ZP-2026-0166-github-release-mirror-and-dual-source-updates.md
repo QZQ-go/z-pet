@@ -14,7 +14,7 @@ Related: ZP-2026-0112, docs/ops/release-checklist.md, docs/ops/update-test-chann
 
 ## 当前交接摘要（2026-11-03）
 
-本任务承接 [ZP-2026-0161](../verifying/ZP-2026-0161-gitea-first-release-distribution.md) 的后续 GitHub 接入范围。用户希望保留 Gitea 发行渠道，同时利用 GitHub Releases 分发安装包；本轮只建立并提交计划，不实施发布适配、创建外部仓库、配置凭据或执行正式发布。目标与验收已明确，进入 `ready/`，尚无上线日期；实际开工时移动原文件到 `doing/`。
+本任务承接 [ZP-2026-0161](../done/ZP-2026-0161-gitea-first-release-distribution.md) 的后续 GitHub 接入范围。用户希望保留 Gitea 发行渠道，同时利用 GitHub Releases 分发安装包；本轮只建立并提交计划，不实施发布适配、创建外部仓库、配置凭据或执行正式发布。目标与验收已明确，进入 `ready/`，尚无上线日期；实际开工时移动原文件到 `doing/`。
 
 交付分三段：先提供 GitHub 人工下载入口，再补统一发布自动化，最后接入应用内双源更新与旧客户端过渡。源码同步与 GitHub Actions 构建不作为前置条件；现有受控环境构建、签名一次，两站分发同一批产物。
 

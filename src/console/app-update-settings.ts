@@ -43,6 +43,9 @@ export function describeAppUpdateSettings(
 
 	let statusLabel: string;
 	switch (status) {
+		case "idle":
+			statusLabel = "尚未检查更新";
+			break;
 		case "available":
 			statusLabel = `可更新至 ${versionLabel}`;
 			break;

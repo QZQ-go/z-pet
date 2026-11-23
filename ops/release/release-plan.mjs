@@ -617,7 +617,11 @@ export function collectReleaseAssets({
         fail(`${platform.label} package is built for ${identity.arch}, the plan targets ${platform.arch}`);
       }
       if (report.installer && inspectMacDmg && platform.key === 'darwin-aarch64') {
-        const dmg = inspectMacDmg(report.installer.path, report.updater);
+        const dmg = inspectMacDmg(report.installer.path, {
+          version: identity.version,
+          identifier: identity.identifier,
+          executableSha256: identity.executableSha256,
+        });
         report.installerIdentity = dmg;
         if (dmg.level === 'error') fail(`macOS disk image does not match the signed package: ${dmg.message}`);
         if (dmg.level === 'warning') findings.push({ level: 'warning', code: dmg.code, message: dmg.message });
