@@ -6,7 +6,7 @@ Created: 2026-11-10
 Updated: 2026-11-10
 Scope: promo-video-legacy
 Source: 用户决定放弃旧宣传片方案，重新立项
-Related: docs/tasks/doing/ZP-2026-0169-promo-relaunch.md, docs/material/reports/promo-relaunch-research-2026-11-10.md
+Related: docs/tasks/done/ZP-2026-0169-promo-relaunch.md, docs/material/reports/promo-relaunch-research-2026-11-10.md
 
 # Z-Pet 宣传片旧企划与未达标成片
 
