@@ -1702,6 +1702,8 @@ describe("console app", () => {
 			const updateRow = root.querySelector<HTMLElement>("[data-app-update-workspace]")!;
 			const autoCheckAction = root.querySelector<HTMLButtonElement>("[data-app-update-auto-check]")!;
 			main.scrollTop = 480;
+			expect(updateRow.querySelector("[data-app-update-status]")?.textContent).toBe("尚未检查更新");
+			expect(root.querySelector("[data-app-update-check]")?.textContent).toBe("检查更新");
 
 			root.querySelector<HTMLButtonElement>("[data-app-update-check]")!.click();
 			expect(harness.service.getSnapshot().status).toBe("checking");

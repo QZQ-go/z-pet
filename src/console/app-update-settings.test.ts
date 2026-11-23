@@ -14,6 +14,18 @@ function snapshot(patch: Partial<AppUpdateSnapshot>): AppUpdateSnapshot {
 }
 
 describe("describeAppUpdateSettings", () => {
+	it("describes an installed app that has not checked for updates yet", () => {
+		const model = describeAppUpdateSettings(
+			snapshot({ status: "idle", autoCheckEnabled: false }),
+		);
+
+		expect(model.statusLabel).toBe("尚未检查更新");
+		expect(model.actionKind).toBe("check");
+		expect(model.actionLabel).toBe("检查更新");
+		expect(model.autoCheckDisabled).toBe(false);
+		expect(model.autoCheckLabel).toBe("已关闭");
+	});
+
 	it("describes the checking state without an action", () => {
 		const model = describeAppUpdateSettings(snapshot({ status: "checking" }));
 
