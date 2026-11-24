@@ -34,17 +34,19 @@ export function resolveContextMenuWindowLayout({
     x: placeMenuAxis(pointer.x, menuSize.width, workArea.x, workArea.width),
     y: placeMenuAxis(pointer.y, menuSize.height, workArea.y, workArea.height),
   };
-  return fitPetOverlayInWindow(menuOrigin, menuSize, currentLayout, petScale);
+  return fitPetOverlayInWindow(menuOrigin, menuSize, currentLayout, petScale, currentLayout.visualCalibration);
 }
 
 /** Grow only the canvas edges the overlay needs, keeping the subject's screen point fixed. */
 export function fitPetOverlayInWindow(
   origin: LogicalPointValue,
   size: LogicalSizeValue,
-  currentLayout: Pick<PetLayoutContract, "subjectFrameOffset">,
+	currentLayout: Pick<PetLayoutContract, "subjectFrameOffset" | "visualCalibration">,
   petScale: number,
+	visualCalibration?: PetLayoutContract["visualCalibration"],
 ): { layout: PetLayoutContract; position: LogicalPointValue } {
-  const idle = resolvePetLayoutContract(petScale, false, 'idle');
+	const calibration = visualCalibration ?? currentLayout.visualCalibration;
+	const idle = resolvePetLayoutContract(petScale, false, 'idle', calibration);
   const idleOrigin = {
     x: currentLayout.subjectFrameOffset.x - idle.subjectFrameOffset.x,
     y: currentLayout.subjectFrameOffset.y - idle.subjectFrameOffset.y,

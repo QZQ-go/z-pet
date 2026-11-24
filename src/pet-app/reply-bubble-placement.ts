@@ -122,7 +122,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		let point: { x: number; y: number } = position;
 		if (expand) {
 			const currentLayout = frame?.width
-				? { subjectFrameOffset: { x: frame.left, y: frame.top } }
+				? { ...host.currentLayout(), subjectFrameOffset: { x: frame.left, y: frame.top } }
 				: host.currentLayout();
 			const plan = fitPetOverlayInWindow(position, { width, height }, currentLayout, petScale);
 			point = plan.position;

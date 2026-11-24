@@ -91,6 +91,8 @@ export async function createPetAppInitialMountState({
 	const state = createPetState();
 	const maxPetScale = resolveMaxPetScaleForScreenHeight(
 		window.screen?.availHeight ?? 0,
+		undefined,
+		window.screen?.availWidth,
 	);
 	const shouldDeferNativeResizeCorrection = isWindowsTauriRuntime();
 	const configuredPetScale = initialPreferences.petScale;

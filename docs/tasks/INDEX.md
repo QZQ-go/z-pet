@@ -10,6 +10,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0176](./verifying/ZP-2026-0176-windows-nsis-in-place-install.md) | Windows NSIS 原位安装与升级体验 | 2026-11-24 |
+| [ZP-2026-0177](./verifying/ZP-2026-0177-visible-pet-scale-normalization.md) | 按可见主体统一桌宠缩放 | 2026-11-24 |
 | [ZP-2026-0174](./verifying/ZP-2026-0174-quick-reply-expression-lifetime.md) | 让桌面快捷回复的表情随气泡收起 | 2026-11-21 |
 
 ## doing

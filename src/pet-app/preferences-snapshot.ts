@@ -30,6 +30,7 @@ interface CreatePetAppPreferencesSnapshotControllerOptions {
 	isResizeEditing: () => boolean;
 	onPetScaleChange: (scale: number) => void;
 	refreshVisualBounds: (mode?: PetMode) => void;
+	refreshVisualCalibration?: () => void;
 }
 
 export interface PetAppPreferencesSnapshotController {
@@ -53,6 +54,7 @@ export function createPetAppPreferencesSnapshotController({
 	isResizeEditing,
 	onPetScaleChange,
 	refreshVisualBounds,
+	refreshVisualCalibration,
 }: CreatePetAppPreferencesSnapshotControllerOptions): PetAppPreferencesSnapshotController {
 	let activeRuntimeProjection =
 		createPetRuntimeProjectionFromPreferences(initialPreferences);
@@ -86,6 +88,7 @@ export function createPetAppPreferencesSnapshotController({
 		}).appearance;
 
 		imageManager.updateAppearance(nextAppearance);
+		refreshVisualCalibration?.();
 		refreshHitTester();
 
 		if (nextPerformanceProfile.powerMode !== activePerformanceProfile.powerMode) {

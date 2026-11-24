@@ -18,6 +18,11 @@ import {
 	PET_STAGE_BASE_HEIGHT_PX,
 	PET_STAGE_BASE_WIDTH_PX,
 } from "./layout";
+import {
+	resolvePetVisualCalibration,
+	resolvePetVisualScale,
+	type PetVisualCalibration,
+} from "../asset-store/pet-visual-scaling";
 import type { PetMode } from "../runtime/pet-state";
 import type { MountedPetAppElements } from "./mounted-elements";
 
@@ -52,9 +57,16 @@ interface CreatePetAppVisualGeometryControllerOptions {
 
 export interface PetAppVisualGeometryController {
 	applyMeasuredVisualFrame(): void;
+	setVisualCalibrationPending(pending: boolean): void;
+	setVisualScale(scale: number): void;
 	applyDefaultVisualGeometry(): void;
 	refreshVisualBounds(mode: PetMode): void;
 	resolvePreviewGeometry(imageUrl: string): Promise<PetAssetGeometrySnapshot>;
+	resolvePreviewScale(imageUrl: string): Promise<{
+		scale: number;
+		calibration?: PetVisualCalibration;
+		snapshot: PetAssetGeometrySnapshot;
+	}>;
 }
 
 export function resolveInstalledAssetGeometryMetadata(
@@ -100,6 +112,12 @@ export function createPetAppVisualGeometryController({
 		applyMeasuredVisualFrame() {
 			visualFrameController.applyMeasuredVisualFrame();
 		},
+		setVisualCalibrationPending(pending) {
+			visualFrameController.setVisualCalibrationPending(pending);
+		},
+		setVisualScale(scale) {
+			visualFrameController.setVisualScale(scale);
+		},
 		applyDefaultVisualGeometry() {
 			visualFrameController.applyVisualGeometry(DEFAULT_PET_VISUAL_GEOMETRY, stageBaseSize);
 		},
@@ -110,6 +128,24 @@ export function createPetAppVisualGeometryController({
 				alphaThreshold: PET_VISUAL_FRAME_ALPHA_THRESHOLD,
 				stageBaseSize,
 			});
+		},
+		async resolvePreviewScale(imageUrl) {
+			const snapshot = await assetGeometryResolver.resolve({
+				imageUrl,
+				metadata: resolveInstalledAssetGeometryMetadata(
+					imageUrl,
+					installedAssetRegistry,
+				),
+				alphaThreshold: PET_VISUAL_FRAME_ALPHA_THRESHOLD,
+				stageBaseSize,
+			});
+			return snapshot.status === "ready"
+				? {
+					scale: resolvePetVisualScale(snapshot.geometry, stageBaseSize),
+					calibration: resolvePetVisualCalibration(snapshot.geometry, stageBaseSize),
+					snapshot,
+				}
+				: { scale: 1, snapshot };
 		},
 		refreshVisualBounds(mode) {
 			visualFrameController.refreshVisualBounds({

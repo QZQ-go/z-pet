@@ -1,5 +1,6 @@
 import { resolvePetLayoutContract } from "../pet-app/layout";
 import { MIN_PET_SCALE, clampPetScale } from "../state/pet-preferences";
+import type { PetVisualCalibration } from "../asset-store/pet-visual-scaling";
 import type { PetResizeEditorInitPayload } from "./events";
 import {
   resolveResizeEditableMaxScale,
@@ -63,12 +64,14 @@ export function resolveSubjectPositionFromAnchor({
   anchor,
   corner,
   scale,
+  visualCalibration,
 }: {
   anchor: LogicalPoint;
   corner: ResizeCorner;
   scale: number;
+  visualCalibration?: PetVisualCalibration;
 }): LogicalPoint {
-  const layout = resolvePetLayoutContract(scale, false);
+  const layout = resolvePetLayoutContract(scale, false, undefined, visualCalibration);
 
   return {
     x: anchor.x - (corner.endsWith("left") ? layout.subjectFrameSize.width : 0),
@@ -89,9 +92,14 @@ function canFitAnchoredSubjectScale({
   payload: PetResizeEditorInitPayload;
   scale: number;
 }): boolean {
-  const layout = resolvePetLayoutContract(scale, false);
-  const editingLayout = resolvePetLayoutContract(scale, true);
-  const position = resolveSubjectPositionFromAnchor({ anchor, corner, scale });
+  const layout = resolvePetLayoutContract(scale, false, undefined, payload.visualCalibration);
+  const editingLayout = resolvePetLayoutContract(scale, true, undefined, payload.visualCalibration);
+  const position = resolveSubjectPositionFromAnchor({
+    anchor,
+    corner,
+    scale,
+    visualCalibration: payload.visualCalibration,
+  });
   const subjectRight = position.x + layout.subjectFrameSize.width;
   const subjectBottom = position.y + layout.subjectFrameSize.height;
   const controlBottom = subjectBottom + editingLayout.controlAllowance.height;
@@ -156,8 +164,9 @@ export function resolveSubjectAnchorPoint(
   subjectPosition: LogicalPoint,
   scale: number,
   corner: ResizeCorner,
+  visualCalibration?: PetVisualCalibration,
 ): LogicalPoint {
-  const layout = resolvePetLayoutContract(scale, false);
+  const layout = resolvePetLayoutContract(scale, false, undefined, visualCalibration);
   const oppositeCorner = {
     "top-left": "bottom-right",
     "top-right": "bottom-left",

@@ -1,6 +1,7 @@
 import type { PetStageVisualSnapshot } from "../asset-store/pet-appearance";
 import type { PetAssetGeometryStatus } from "../asset-store/pet-asset-geometry";
 import type { PetVisualGeometry } from "../asset-store/pet-geometry";
+import type { PetVisualCalibration } from "../asset-store/pet-visual-scaling";
 import type {
 	ResizeEditorLogicalSize,
 	ResizeEditorOverlayMetrics,
@@ -39,11 +40,14 @@ export interface PetResizeEditorMainWindowPayload {
 
 export type PetResizeEditorVisualGeometryPayload =
 	| { status: "ready"; geometry: PetVisualGeometry }
-	| { status: Exclude<PetAssetGeometryStatus, "ready"> };
+	| { status: "fallback"; geometry?: PetVisualGeometry }
+	| { status: Exclude<PetAssetGeometryStatus, "ready" | "fallback"> };
 
 export interface PetResizeEditorInitPayload {
 	handoffId: string;
 	petScale: number;
+	visualScale?: number;
+	visualCalibration?: PetVisualCalibration;
 	maxPetScale: number;
 	visualSnapshot: PetStageVisualSnapshot;
 	suiteName?: string;

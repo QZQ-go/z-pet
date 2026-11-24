@@ -1,4 +1,8 @@
-import { resolveContainedImageRect, type PetImageSize } from "../asset-store/pet-geometry";
+import type { PetImageSize } from "../asset-store/pet-geometry";
+import {
+	resolvePetLegacyVisualRect,
+	resolvePetVisualRect,
+} from "../asset-store/pet-visual-scaling";
 import type { PetResizeEditorVisualGeometryPayload } from "./events";
 import type { ResizeEditorInteractionMode } from "./modes";
 import type { LogicalPoint } from "./scale";
@@ -12,8 +16,12 @@ export type ResizeEditorLogicalRect = Pick<DOMRect, "left" | "top" | "right" | "
 export function resolvePreviewVisualRect(
   snapshot: PetResizeEditorVisualGeometryPayload,
   subjectFrameSize: PetImageSize,
+  visualScale = 1,
 ): ResizeEditorLogicalRect {
-  if (snapshot.status !== "ready") {
+  const geometry = snapshot.status === "ready" || snapshot.status === "fallback"
+    ? snapshot.geometry
+    : undefined;
+  if (!geometry) {
     return {
       left: 0,
       top: 0,
@@ -22,13 +30,14 @@ export function resolvePreviewVisualRect(
     };
   }
 
-  const { imageSize, bounds } = snapshot.geometry;
-  const image = resolveContainedImageRect(subjectFrameSize, imageSize);
+  const visualRect = snapshot.status === "ready"
+    ? resolvePetVisualRect(geometry, subjectFrameSize, visualScale)
+    : resolvePetLegacyVisualRect(geometry, subjectFrameSize);
   return {
-    left: image.left + image.width * bounds.left,
-    top: image.top + image.height * bounds.top,
-    right: image.left + image.width * bounds.right,
-    bottom: image.top + image.height * bounds.bottom,
+    left: visualRect.left,
+    top: visualRect.top,
+    right: visualRect.right,
+    bottom: visualRect.bottom,
   };
 }
 

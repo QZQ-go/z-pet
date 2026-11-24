@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-20
-> 更新触发：移除主窗口内嵌设置面板残留路径
+> 最后更新：2026-11-24
+> 更新触发：移除主窗口内嵌设置面板残留路径；主桌宠和 resize editor 共用套组基准 idle 的可见高度校准几何
 
 ## 职责
 
@@ -47,6 +47,7 @@
 - `src/resize-editor/scale.ts`：resize editor 共享的 scale clamp、百分比 label 与输入解析 helper
 - `src/resize-editor/slider-layout.ts`：独立 resize editor 默认 slider 模式的底部中心锚点、可见 overlay 尺寸、controls safe area 与 effective max scale 计算
 - `src/resize-editor/interactivity.ts`：独立 resize editor 透明 overlay 的控件 / 预览命中判断、DOMRect 合并和点击穿透交互区域计算
+- `src/asset-store/pet-visual-scaling.ts`：提供 resize editor 与主桌宠共用的可见主体校准、包络和脚底锚定几何
 - `src/resize-editor/corner-handles-experiment.ts`：保留的四角拉伸实验模式 helper，承接角点列表、拖拽 session、对角锚点与 anchored max scale 计算
 - （2026-08-28 剔除批次）native-renderer-controller 与 layered native surface 文件已移除；控制面右键由 DComp 原生菜单 + WebView 菜单按钮复用承接
 - `src-tauri/src/platform/native_pet_dcomp_surface.rs`（layered spike 已随 2026-08-28 剔除批次移除）：Windows layered native surface 的本体输入入口，首版右键只打开 / 聚焦独立控制台
@@ -65,6 +66,7 @@
 - 缩放控件按下后应短暂锁住可交互状态，直到 mouseup 后的 click 可以完成派发，再恢复按命中区域决定是否点击穿透
 - 主窗口四角拉伸实验态使用 `draftPetScale` 表示用户保存前的临时草稿，进入 resize 时从 `configuredPetScale` 在当前用户可编辑范围内的投影初始化；编辑态窗口布局跟随当前草稿 scale，角点拖拽按对角锚点保持图片向拖拽方向生长；只有保存动作才通过 configured scale 写入入口更新 `PetPreferences.petScale`
 - Tauri 运行时默认缩放入口不进入主窗口角点编辑态，而是打开独立 `pet-resize-editor` 窗口；打开前如果当前桌宠位置会让预览或底部控件贴近屏幕可用区域边缘，主窗口会先临时移动到安全位置；该独立编辑器承接 slider 预览、底部中心对齐和最终 scale 提交，主窗口负责发起 handoff，并在取消 / 打开失败时恢复原位置，在保存时按编辑器返回的最终底部中心落位
+- 独立编辑器预览使用当前套组 idle 的 alpha bounds 推导校准倍率；窗口宽高包络、slider 可用上限、预览坐标、保存返回的底部中心和主窗口最终定位都消费同一校准几何。基准 geometry pending / failed 时使用旧 contain 布局，不将未校准预览保存为校准坐标
 - 分发隐藏桌宠、关闭窗口、打开控制台等动作
 - 主窗口角点编辑和独立缩放编辑器完成缩放时，存储失败不撤销已经显示的本次缩放，也不阻断编辑退出、原生窗口显示或位置恢复。偏好 service 仍保留最后一次成功配置；主窗口以 `pet-host-preferences-save-failed` 诊断明确记录本次缩放尚未保存，不发布保存成功。旧窗口位置兼容字段写入失败同样不能阻断 Host Shell 的原生位置保存或恢复；这些边界只捕获 `PetPreferencesPersistenceError`，其他异常保持可见。
 - 控制台高级页承接低频 `省电模式` 开关；它只更新全局 `PetPreferences.performancePowerMode`，由应用状态层重新解析 performance profile，运行时只消费整理后的 profile。主桌宠右键菜单不再暴露该入口。

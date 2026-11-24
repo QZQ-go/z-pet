@@ -76,15 +76,20 @@ function canFitBottomCenterSliderScale({
   scale: number;
   controlsSafeAreaLogicalPx: SliderControlsSafeAreaLogicalPx;
 }): boolean {
-  const layout = resolvePetLayoutContract(scale, false);
+  const layout = resolvePetLayoutContract(scale, false, undefined, payload.visualCalibration);
   const layoutAnchor = resolveBottomCenterSliderLayoutAnchor({
     payload,
     anchor,
     controlsSafeAreaLogicalPx,
   });
-  const subjectLeft = layoutAnchor.x - layout.subjectFrameSize.width / 2;
-  const subjectRight = layoutAnchor.x + layout.subjectFrameSize.width / 2;
-  const subjectTop = layoutAnchor.y - layout.subjectFrameSize.height;
+  const visibleWidth = payload.visualCalibration?.visibleWidth
+    ? payload.visualCalibration.visibleWidth * scale
+    : layout.subjectFrameSize.width;
+  const visibleHeight = payload.visualCalibration?.visibleHeight
+    ? payload.visualCalibration.visibleHeight * scale
+    : layout.subjectFrameSize.height;
+  const visibleLeft = layoutAnchor.x - visibleWidth / 2;
+  const visibleTop = layoutAnchor.y - visibleHeight;
   const visibleOverlaySize = resolveVisibleOverlaySizeLogicalPx(payload);
   const safeControlsTop =
     visibleOverlaySize.height -
@@ -93,10 +98,10 @@ function canFitBottomCenterSliderScale({
     controlsSafeAreaLogicalPx.topOffset;
 
   return (
-    subjectLeft >= controlsSafeAreaLogicalPx.horizontalInset &&
-    subjectRight <=
+    visibleLeft >= controlsSafeAreaLogicalPx.horizontalInset &&
+    visibleLeft + visibleWidth <=
       visibleOverlaySize.width - controlsSafeAreaLogicalPx.horizontalInset &&
-    subjectTop >= 0 &&
+    visibleTop >= 0 &&
     layoutAnchor.y <= safeControlsTop
   );
 }

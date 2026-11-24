@@ -10,6 +10,7 @@ import type { PetRuntime } from "../runtime/pet-runtime";
 import type { PetMode } from "../runtime/pet-state";
 import type { LogicalSizeValue, PetWindowController } from "../shell/pet-window";
 import { resolveResizeAnchorFromActiveCorner } from "./window-layout";
+import type { PetVisualCalibration } from "../asset-store/pet-visual-scaling";
 
 const CURSOR_POLL_INTERVAL_MS = 100;
 
@@ -35,6 +36,7 @@ interface AttachPetWindowListenersOptions {
 	runtime: PetRuntime;
 	controlSurface: PetControlSurface;
 	maxPetScale: number;
+	getVisualCalibration?: () => PetVisualCalibration | undefined;
 	shouldDeferNativeResizeCorrection: boolean;
 	getCurrentEffectivePetScale: () => number;
 	getCurrentMode: () => PetMode;
@@ -55,6 +57,7 @@ export function attachPetWindowListeners({
 	runtime,
 	controlSurface,
 	maxPetScale,
+	getVisualCalibration = () => undefined,
 	shouldDeferNativeResizeCorrection,
 	getCurrentEffectivePetScale,
 	getCurrentMode,
@@ -119,6 +122,7 @@ export function attachPetWindowListeners({
 			currentEffectivePetScale,
 			false,
 			"idle",
+			getVisualCalibration(),
 		);
 		if (!activeResizeCorner && areLogicalSizesEqual(size, staleRuntimeLayout)) {
 			return;
@@ -133,6 +137,7 @@ export function attachPetWindowListeners({
 			maxPetScale,
 			true,
 			"resize-editing",
+			getVisualCalibration(),
 		);
 		controlSurface.syncResizePreviewScale(observedDraftPetScale);
 
@@ -140,6 +145,7 @@ export function attachPetWindowListeners({
 			observedDraftPetScale,
 			true,
 			"resize-editing",
+			getVisualCalibration(),
 		);
 		if (areLogicalSizesEqual(size, expectedLayout)) {
 			setLastAppliedWindowLayout(expectedLayout);

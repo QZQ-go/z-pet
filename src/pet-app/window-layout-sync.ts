@@ -7,6 +7,7 @@ import {
 	resolvePetWindowLayoutMode,
 } from "./layout";
 import { MIN_PET_SCALE } from "../state/pet-preferences";
+import type { PetVisualCalibration } from "../asset-store/pet-visual-scaling";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import type {
 	LogicalSizeValue,
@@ -61,12 +62,14 @@ interface CreatePetWindowLayoutSyncControllerOptions {
 	windowController: PetWindowController;
 	initialWindowPosition?: PhysicalPoint;
 	suppressInitialWindowReveal?: boolean;
+	getVisualCalibration?: () => PetVisualCalibration | undefined;
 }
 
 export function createPetWindowLayoutSyncController({
 	windowController,
 	initialWindowPosition,
 	suppressInitialWindowReveal = false,
+	getVisualCalibration = () => undefined,
 }: CreatePetWindowLayoutSyncControllerOptions): PetWindowLayoutSyncController {
 	let lastAppliedWindowLayout: LogicalSizeValue | null = null;
 	let lastAppliedContract: PetLayoutContract | null = null;
@@ -142,7 +145,8 @@ export function createPetWindowLayoutSyncController({
 		layoutContract,
 	}: SyncPetWindowLayoutOptions): Promise<void> {
 		const previousScale = previousPetScale ?? petScale;
-		const nextContract = layoutContract ?? resolvePetLayoutContract(petScale, isEditing, layoutMode);
+		const calibration = getVisualCalibration();
+		const nextContract = layoutContract ?? resolvePetLayoutContract(petScale, isEditing, layoutMode, calibration);
 		const nextLayout = nextContract.windowSize;
 		windowController.setWindowPlacementLayout?.(nextContract);
 		// Snapshot the saved placement before native layout writes emit move events.
@@ -173,6 +177,7 @@ export function createPetWindowLayoutSyncController({
 							MIN_PET_SCALE,
 							true,
 							"resize-editing",
+							calibration,
 						)
 					: null,
 			);
@@ -244,12 +249,14 @@ export function createPetWindowLayoutSyncController({
 							true,
 							resolveResizeAnchorFromActiveCorner(activeResizeCorner),
 							"resize-editing",
+							calibration,
 						),
 						next: resolveSubjectFrameAnchorPoint(
 							petScale,
 							false,
 							resolveResizeAnchorFromActiveCorner(activeResizeCorner),
 							layoutMode,
+							calibration,
 						),
 				})
 				: isEditing !== wasEditing &&
@@ -261,12 +268,14 @@ export function createPetWindowLayoutSyncController({
 							wasEditing,
 							"top-left",
 							previousLayoutMode,
+							calibration,
 						),
 						next: resolveSubjectFrameAnchorPoint(
 							petScale,
 							isEditing,
 							"top-left",
 							layoutMode,
+							calibration,
 						),
 					})
 				: isEditing &&
@@ -279,12 +288,14 @@ export function createPetWindowLayoutSyncController({
 							true,
 							resolveResizeAnchorFromActiveCorner(activeResizeCorner),
 							"resize-editing",
+							calibration,
 						),
 						next: resolveSubjectFrameAnchorPoint(
 							petScale,
 							isEditing,
 							resolveResizeAnchorFromActiveCorner(activeResizeCorner),
 							layoutMode,
+							calibration,
 						),
 					})
 				: isEditing &&
