@@ -22,6 +22,8 @@ Related: docs/ops/release-checklist.md
 
 `npm test`、`npm run build`、`npm run docs:check` 均通过。NSIS `.exe` 已生成，构建命令最后因本机没有 updater 私钥而在签名步骤退出。应用内更新的已签名发行包路径、旧 MSI 迁移和升级前后 app local data 哈希仍需按发行清单复验。
 
+2026-11-24 起 `windows/installer.nsi` 另叠加了欢迎 / 目录 / 完成页的小Z口吻文案（见 [当日记录](../../records/2026/2026-11/2026-11-24.md)），不触及本任务的跳页逻辑。上述 NSIS 构建结论早于该改动，Windows 复验以当前模板为准，并顺带确认英文 / 简中两种安装语言下页面文案完整显示。
+
 ## 目标
 
 用户手动运行 Windows 安装包时，已有相同或更旧版本的 z-pet 能直接原位安装，不再经过“卸载或保留”维护页。降级仍显示现有确认和保护行为。

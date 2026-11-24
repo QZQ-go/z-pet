@@ -1,6 +1,7 @@
 import { createFilter } from 'vite';
 import { describe, expect, it } from 'vitest';
 import tauriConfig from '../src-tauri/tauri.conf.json';
+import tauriWindowsConfig from '../src-tauri/tauri.windows.conf.json';
 import packageMetadata from '../package.json';
 import { resolvePetWindowLayout } from './pet-app/layout';
 import { existsSync, readFileSync } from 'node:fs';
@@ -113,6 +114,36 @@ describe('tauri Windows installer config', () => {
     );
     expect(templateSource).toContain('${ElseIf} $R0 = -1');
     expect(templateSource).toContain('$(newerVersionInstalled)');
+  });
+
+  it('gives every installer language the 猫娘小Z voice strings the wizard pages reference', () => {
+    const languages = tauriWindowsConfig.bundle.windows.nsis.languages;
+    const templateSource = readFileSync(resolve('src-tauri/windows/installer.nsi'), 'utf8');
+
+    // 欢迎页标题是小Z口吻的入口；页面 define 只能写在 MUI_PAGE_* 宏之前才生效。
+    expect(templateSource.indexOf('!define MUI_WELCOMEPAGE_TITLE "$(zpetWelcomeTitle)"'))
+      .toBeLessThan(templateSource.indexOf('!insertmacro MUI_PAGE_WELCOME'));
+
+    const referenced = new Set(Array.from(templateSource.matchAll(/\$\((zpet\w+)\)/g), (match) => match[1]));
+    const definedLanguages = new Map<string, Set<string>>();
+    for (const match of templateSource.matchAll(/^LangString (zpet\w+) \$\{LANG_(\w+)\} "/gm)) {
+      const languageSet = definedLanguages.get(match[1]) ?? new Set<string>();
+      languageSet.add(match[2]);
+      definedLanguages.set(match[1], languageSet);
+    }
+
+    // NSIS 对某语言缺一条 LangString 只告警并渲染成空白，所以按安装语言逐条核对。
+    for (const name of referenced) {
+      for (const language of languages) {
+        expect(definedLanguages.get(name), `${name} missing for installer language ${language}`)
+          .toContain(language.toUpperCase());
+      }
+    }
+    // 没有任何页面引用的文案是死字符串。
+    expect([...definedLanguages.keys()].filter((name) => !referenced.has(name))).toEqual([]);
+    // ${LANG_*} 常量在 !insertmacro MUI_LANGUAGE 之后才存在，文案块必须排在其后。
+    expect(templateSource.search(/^LangString zpet/m))
+      .toBeGreaterThan(templateSource.indexOf('!insertmacro MUI_LANGUAGE'));
   });
 });
 

@@ -1,6 +1,8 @@
 ; Based on Tauri CLI 2.10.1 / tauri-bundler 2.8.1 NSIS template.
 ; Upstream: https://github.com/tauri-apps/tauri/blob/tauri-cli-v2.10.1/crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi
 ; Local change: interactive same-version installs and upgrades use the existing in-place update path.
+; Local change: welcome / directory / finish pages speak as 猫娘小Z through the `zpet*` LangStrings
+; defined after the language includes; every installer language needs each of them (missing ones show empty).
 Unicode true
 ManifestDPIAware true
 ; Add in `dpiAwareness` `PerMonitorV2` to manifest for Windows 10 1607+ (note this should not affect lower versions since they should be able to ignore this and pick up `dpiAware` `true` set by `ManifestDPIAware true`)
@@ -146,6 +148,8 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 ; Installer pages, must be ordered as they appear
 ; 1. Welcome Page
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+!define MUI_WELCOMEPAGE_TITLE "$(zpetWelcomeTitle)"
+!define MUI_WELCOMEPAGE_TEXT "$(zpetWelcomeText)"
 !insertmacro MUI_PAGE_WELCOME
 
 ; 2. License Page (if defined)
@@ -374,6 +378,7 @@ FunctionEnd
 
 ; 5. Choose install directory page
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+!define MUI_DIRECTORYPAGE_TEXT_TOP "$(zpetDirectoryText)"
 !insertmacro MUI_PAGE_DIRECTORY
 
 ; 6. Start menu shortcut page
@@ -400,7 +405,10 @@ Var AppStartMenuFolder
 !define MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateOrUpdateDesktopShortcut
 ; Show run app after installation.
 !define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_TEXT "$(zpetFinishRunText)"
 !define MUI_FINISHPAGE_RUN_FUNCTION RunMainBinary
+!define MUI_FINISHPAGE_TITLE "$(zpetFinishTitle)"
+!define MUI_FINISHPAGE_TEXT "$(zpetFinishText)"
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_FINISH
 
@@ -461,6 +469,25 @@ FunctionEnd
 {{#each language_files}}
   !include "{{this}}"
 {{/each}}
+
+; z-pet wizard voice. The welcome, directory and finish pages are hosted by the bundled
+; companion 猫娘小Z (persona in src/ai/pet-ai-persona.ts: calls the user 主人, "喵" catchphrase,
+; "～" when lively). Maintenance, downgrade, WebView2 and uninstall messages keep Tauri's
+; neutral wording on purpose. NSIS only warns about a language missing one of these and
+; renders it empty, so keep every language in tauri.windows.conf.json covered here;
+; src/tauri-config.test.ts checks the pairing.
+LangString zpetWelcomeTitle ${LANG_ENGLISH} "Welcome to the z-pet Setup Wizard, meow~"
+LangString zpetWelcomeTitle ${LANG_SIMPCHINESE} "欢迎使用 z-pet 安装向导喵～"
+LangString zpetWelcomeText ${LANG_ENGLISH} "Hi, I'm Xiao Z! I'll be right here on your desktop keeping you company, meow~$\r$\n$\r$\nLet me walk you through installing z-pet. Before we start, it's best to close other running apps so you won't need to restart afterwards.$\r$\n$\r$\n$_CLICK"
+LangString zpetWelcomeText ${LANG_SIMPCHINESE} "主人好呀，我是小Z，以后会一直待在主人的桌角陪着喵～$\r$\n$\r$\n接下来由我带主人把 z-pet 装好。开始前建议先关掉其他正在运行的程序，这样装完就不用重启电脑啦。$\r$\n$\r$\n$_CLICK"
+LangString zpetDirectoryText ${LANG_ENGLISH} "z-pet will be installed into the folder below, meow. To use a different folder, click Browse and pick one. Click Install when you're ready and leave the rest to me~"
+LangString zpetDirectoryText ${LANG_SIMPCHINESE} "z-pet 会装进下面这个文件夹喵。想放到别的地方，点“浏览(B)”选一个就好；确定后点“安装(I)”，剩下的交给我～"
+LangString zpetFinishTitle ${LANG_ENGLISH} "All set, meow~"
+LangString zpetFinishTitle ${LANG_SIMPCHINESE} "主人，装好了喵～"
+LangString zpetFinishText ${LANG_ENGLISH} "Xiao Z is ready to report for duty on your desktop, meow~ Tick the options below to launch z-pet now or create a desktop shortcut."
+LangString zpetFinishText ${LANG_SIMPCHINESE} "小Z已经准备好到主人桌上报到了喵～想现在就启动 z-pet 或创建桌面快捷方式，勾选下面的选项就好。"
+LangString zpetFinishRunText ${LANG_ENGLISH} "&Launch z-pet"
+LangString zpetFinishRunText ${LANG_SIMPCHINESE} "启动 z-pet(&R)"
 
 Function .onInit
   ${GetOptions} $CMDLINE "/P" $PassiveMode
