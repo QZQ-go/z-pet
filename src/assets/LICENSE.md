@@ -25,7 +25,7 @@
 - `tauri.svg`、`typescript.svg`、`vite.svg` 等第三方技术图标不是角色
   素材，保留其各自上游项目的授权条款。
 - 随 z-pet 应用安装包分发的角色素材，对最终用户同样按本许可授权。
-- Windows 安装向导侧栏图 `src-tauri/windows/installer/sidebar.bmp` 同样按本许可授权。侧栏图由 qzq / z-pet 的小Z素材 `pet-xiaoz-idle.webp` 裁切、缩放并与背景合成。
+- Windows 安装向导侧栏图 `src-tauri/windows/installer/sidebar.bmp` 同样按本许可授权：它由小Z素材 `pet-xiaoz-idle.webp` 缩放并与背景合成，合成设计源为 `src-tauri/windows/installer/artwork.html`，可用 `npm run ops:build-installer-artwork` 重出。页眉图 `header.bmp` 只含应用图标与文字，不属于本许可覆盖的角色素材。
 
 ---
 
