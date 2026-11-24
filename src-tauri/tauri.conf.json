@@ -45,6 +45,11 @@
     "macOS": {
       "signingIdentity": "-"
     },
+    "windows": {
+      "nsis": {
+        "template": "windows/installer.nsi"
+      }
+    },
     "resources": {
       "resources/pi/": "pi/",
       "resources/skills/": "skills/",

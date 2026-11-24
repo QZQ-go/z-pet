@@ -98,6 +98,24 @@ describe('tauri updater config', () => {
   });
 });
 
+describe('tauri Windows installer config', () => {
+  it('uses the maintained NSIS template for in-place manual upgrades', () => {
+    const config = tauriConfig as {
+      bundle: { windows?: { nsis?: { template?: string } } };
+    };
+    const templatePath = config.bundle.windows?.nsis?.template;
+    const templateSource = readFileSync(resolve('src-tauri', templatePath ?? ''), 'utf8');
+
+    expect(templatePath).toBe('windows/installer.nsi');
+    expect(existsSync(resolve('src-tauri', templatePath ?? ''))).toBe(true);
+    expect(templateSource).toMatch(
+      /\$\{If\} \$PassiveMode = 0\s+\$\{AndIf\} \$WixMode = 0\s+\$\{AndIf\} \$R0 >= 0\s+Abort/,
+    );
+    expect(templateSource).toContain('${ElseIf} $R0 = -1');
+    expect(templateSource).toContain('$(newerVersionInstalled)');
+  });
+});
+
 describe('Pi runtime resource config', () => {
   it('builds and maps the complete worker, skills and authoring directory into app resources', () => {
     expect(packageMetadata.scripts['build:pi']).toBe('node ops/pi/build-runtime.mjs');
