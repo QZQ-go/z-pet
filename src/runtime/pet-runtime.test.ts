@@ -865,6 +865,60 @@ describe("pet-runtime", () => {
     expect(harness.stage.className).toBe("pet-stage pet--idle");
   });
 
+  it("returns a head-click route targeting a thinking group after its group duration", async () => {
+    const harness = createRuntimeHarness();
+    const actionGroups = createDesktopPetActionEditorModel({
+      appearanceSources: {},
+      actionGroupSettings: {},
+      createdActionGroups: [{
+        id: "feedback-acknowledgement",
+        name: "短暂停顿回应",
+        stateGroupId: "user-feedback",
+        visualSlot: "feedback-thinking",
+        imageSrc: "/thinking.webp",
+        durationMs: 2_800,
+        selectedAppliedActionId: null,
+      }],
+    }).actionGroups;
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      actionGroups,
+      triggerBindings: createTestTriggerBindings({
+        "pet-click.head": {
+          actionGroupId: "feedback-acknowledgement",
+          actionToken: "feedback-thinking",
+          completion: { type: "return", target: "previous" },
+        },
+      }),
+    });
+
+    runtime.attach();
+    harness.card.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, clientY: 40 }),
+    );
+
+    expect(harness.stage.className).toBe("pet-stage pet--feedback-thinking");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("thinking-tilt");
+    expect(harness.stage.dataset.petPlaybackMode).toBe("loop");
+
+    await vi.advanceTimersByTimeAsync(2_799);
+    expect(harness.stage.className).toBe("pet-stage pet--feedback-thinking");
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe("pet-stage pet--idle");
+    runtime.detach();
+  });
+
   it.each([
     ["expression-singing-pop", "feedback-head-pat", "once"],
     ["expression-singing-pop", "expression-crying", "once"],

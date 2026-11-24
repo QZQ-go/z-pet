@@ -1309,6 +1309,8 @@ export function createPetRuntime({
     applyTriggeredActionGroup(target);
     if (isClickFeedbackMode(target.actionToken)) {
       scheduleClickFeedbackReturn(target.actionToken);
+    } else if (isTemporaryMode(target.actionToken)) {
+      scheduleActionGroupReturn(activeRuntimeActionGroup?.editable.durationMs);
     }
     scheduler.refresh();
     return createAcceptedCommandResult({

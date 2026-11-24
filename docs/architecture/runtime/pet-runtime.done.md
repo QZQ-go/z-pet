@@ -2,8 +2,10 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-24
-> 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准
+> 最后更新：2026-11-25
+> 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；卡片点击路由到任意临时动作组时按组时长回落
+> Verified: 2026-11-25
+> Code-Anchor: `src/runtime/pet-runtime.ts#dispatchClickAtPoint`
 
 ## 职责
 
@@ -148,6 +150,8 @@ alpha 图片在设置 `src` 前使用 anonymous CORS。decode、加载超时、�
 其中 `free-activity`、`feedback-*` 与 `expression-*` 都属于临时态，结束后回到主线 `idle`；`working` 是可切换展示态，但当前 `getMainlineMode()` 仍把所有状态的主线回退锚点收敛到 `idle`。动作组 ID 与 runtime state 分离：同一 `free-activity` state group 可以承载多个稳定 action-group ID。
 
 `feedback-phone-call` 当前是右键菜单触发的电话反馈姿态，也属于 runtime 的 click feedback mode 类型；但从 preferences/action editor 投影生成的 feedback duration override 当前只覆盖 `feedback-head-pat` 与 `feedback-shy`，电话反馈更多受右键菜单打开/关闭命令和 `PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS` 约束。
+
+卡片点击路由可以指向任意 runtime 激活动作组。目标属于固定 click feedback mode 时，runtime 使用对应 click-feedback 计时规则；其他临时态目标（例如槽位为 `feedback-thinking` 的摸头回应组）使用目标动作组的 `editable.durationMs` 安排回落。动作模板的 `loop` 只决定 motion layer 持续循环，不会取消动作组结束计时。
 
 运行时与偏好设置之间的正确关系应是：
 
