@@ -48,7 +48,7 @@ pub(super) fn is_image_tool(name: &str) -> bool {
     IMAGE_TOOL_NAMES.contains(&name)
 }
 
-fn sniff_format(bytes: &[u8]) -> Option<ImageFormat> {
+pub(super) fn sniff_format(bytes: &[u8]) -> Option<ImageFormat> {
     if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]) {
         Some(ImageFormat::Png)
     } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
@@ -92,12 +92,16 @@ fn deliver(
     decoded: &DynamicImage,
     source: &[u8],
     source_mime_type: &'static str,
+    orientation: image::metadata::Orientation,
 ) -> Result<DeliveredImage, &'static str> {
     let (width, height) = decoded.dimensions();
     let long_edge = width.max(height);
     // Undersized-and-undamaged files pass through byte-identical: no quality
     // loss and the delivered dimensions equal the source dimensions.
-    if long_edge <= LONG_EDGE_LIMIT && source.len() <= MAX_DELIVERED_IMAGE_BYTES {
+    if orientation == image::metadata::Orientation::NoTransforms
+        && long_edge <= LONG_EDGE_LIMIT
+        && source.len() <= MAX_DELIVERED_IMAGE_BYTES
+    {
         return Ok(DeliveredImage {
             mime_type: source_mime_type,
             bytes: source.to_vec(),
@@ -163,6 +167,13 @@ fn decode_image(
     Ok((decoded, orientation))
 }
 
+pub(super) fn decode_source(
+    bytes: &[u8],
+    format: ImageFormat,
+) -> Result<(DynamicImage, image::metadata::Orientation), &'static str> {
+    decode_image(bytes, format, MAX_IMAGE_PIXELS, MAX_IMAGE_DECODE_BYTES)
+}
+
 pub(super) fn read_image(
     path: &Path,
     expected: Option<&Identity>,
@@ -177,12 +188,11 @@ pub(super) fn read_image(
     };
     // EXIF orientation applies before any sizing decision so delivered pixels
     // match what a viewer would show.
-    let (decoded, orientation) =
-        decode_image(&bytes, format, MAX_IMAGE_PIXELS, MAX_IMAGE_DECODE_BYTES)?;
+    let (decoded, orientation) = decode_source(&bytes, format)?;
     let mut decoded = decoded;
     decoded.apply_orientation(orientation);
     let (source_width, source_height) = decoded.dimensions();
-    let delivered = deliver(&decoded, &bytes, mime_type)?;
+    let delivered = deliver(&decoded, &bytes, mime_type, orientation)?;
     if delivered.bytes.len() > MAX_DELIVERED_IMAGE_BYTES {
         return Err("image-too-large");
     }

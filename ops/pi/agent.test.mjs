@@ -645,6 +645,29 @@ it("honors a chat request auth policy override without sending a key", async () 
 });
 
 
+describe("daily tools capability", () => {
+  const dailyNames = ["web_fetch", "exec_start", "write_stdin", "image_import", "image_crop"];
+
+  it.each([
+    ["full chat", { fileTools: true, webSearch: true, appTools: true, dailyTools: true }, true],
+    ["quick input", { fileTools: true, webSearch: true }, false],
+    ["title", {}, false],
+  ])("only declares the runtime capability available to %s", async (_entry, flags, enabled) => {
+    const executeTool = vi.fn();
+    const fetchImpl = async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const declared = (body.tools ?? []).map((tool) => tool.function.name);
+      const system = body.messages.filter((message) => message.role === "system").map((message) => message.content).join("\n");
+      expect(declared.filter((name) => dailyNames.includes(name)).sort()).toEqual(enabled ? [...dailyNames].sort() : []);
+      if (enabled) expect(system).toContain("absolute timeout");
+      else expect(system).not.toMatch(/web_fetch|exec_start|write_stdin|image_import|image_crop|view_image|analyze_image/);
+      return response(delta("OK") + done);
+    };
+    expect(await runTurn({ ...input(), ...flags }, () => {}, { executeTool, fetchImpl })).toEqual({ type: "completed" });
+    expect(executeTool).not.toHaveBeenCalled();
+  });
+});
+
 describe("Pi web search loop", () => {
   const searchInput = () => ({ ...input(), webSearch: true });
   const result = () => ({ ok: true, code: "ok", provider: "exa", query: "Tauri 2", content: "Untrusted page excerpt", sources: [{ title: "Tauri", url: "https://v2.tauri.app/" }], truncated: false, retrievedAt: 1 });

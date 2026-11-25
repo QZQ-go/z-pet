@@ -5871,6 +5871,7 @@ dependencies = [
  "block2",
  "chrono",
  "core-graphics",
+ "dom_query",
  "image",
  "libc",
  "minisign-verify",

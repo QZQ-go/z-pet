@@ -17,6 +17,11 @@ use std::{
 };
 use tauri::ipc::InvokeResponseBody;
 
+#[cfg(any(target_os = "macos", windows))]
+mod daily_tools;
+#[cfg(any(target_os = "macos", windows))]
+mod process_sessions;
+
 #[tokio::test]
 async fn natural_language_project_question_lists_then_loads_bundled_guide() {
     let root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();

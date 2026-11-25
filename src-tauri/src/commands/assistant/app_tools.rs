@@ -1462,6 +1462,17 @@ fn capability_manifest() -> Vec<Value> {
     vec![
         capability_entry("file-tools", "approval", "workspace-write", true, true),
         capability_entry("web_search", "approval", "none", true, true),
+        capability_entry("web_fetch", "approval", "none", true, true),
+        capability_entry("exec_start", "approval", "foreground-process", true, false),
+        capability_entry(
+            "write_stdin",
+            "task-process-session",
+            "foreground-process",
+            false,
+            false,
+        ),
+        capability_entry("image_import", "approval", "workspace-write", true, true),
+        capability_entry("image_crop", "approval", "workspace-write", true, true),
         capability_entry("app_list_capabilities", "none", "none", false, true),
         capability_entry("app_explain_workflow", "none", "none", false, true),
         capability_entry("suite_list", "none", "none", false, true),

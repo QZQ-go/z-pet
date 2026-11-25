@@ -27,7 +27,7 @@ pub(super) fn validate(name: &str, args: &Value) -> files::Result<()> {
         "ls" | "grep" | "find" => {
             integer(args, "limit", 200, 1000)?;
         }
-        "bash" => {
+        "bash" | "exec_start" => {
             let command = args["command"].as_str().ok_or("invalid-arguments")?;
             if command.is_empty() || command.len() > 32 * 1024 || command.contains('\0') {
                 return Err("invalid-arguments");
