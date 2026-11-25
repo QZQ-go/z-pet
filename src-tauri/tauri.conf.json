@@ -23,7 +23,8 @@
         "acceptFirstMouse": true,
         "resizable": true,
         "visible": false,
-        "shadow": false
+        "shadow": false,
+        "skipTaskbar": true
       }
     ],
     "security": {

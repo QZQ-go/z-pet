@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-21
-> 更新触发：快捷输入表情建议的跨窗口传递
+> 最后更新：2026-11-25
+> 更新触发：Windows 主桌宠窗口隐藏任务栏图标
 
 ## 职责
 
@@ -53,6 +53,7 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - `resizable: true`
 - `shadow: false`
 - `visible: false`
+- `skipTaskbar: true`（Windows / Linux 隐藏主桌宠窗口的任务栏图标；系统托盘仍提供恢复和退出入口）
 - `width: 360`
 - `height: 480`
 

@@ -17,6 +17,7 @@ interface TauriWindowConfig {
   resizable: boolean;
   shadow: boolean;
   visible: boolean;
+  skipTaskbar: boolean;
 }
 
 interface TauriBundleConfig {
@@ -50,6 +51,7 @@ describe('tauri window config', () => {
       resizable: true,
       shadow: false,
       visible: false,
+      skipTaskbar: true,
     });
 
     expect(config.bundle.active).toBe(true);
