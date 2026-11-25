@@ -18,8 +18,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/KB/decisions/0004-compan
 
 ## 当前交接摘要
 
-已实现完整聊天的公开网页读取、前台命令交互、公开图片导入与区域裁切，复用原生授权、停止和操作记录。下面的能力矩阵、受控验收与权限审阅说明记录本轮交付。实现与门禁已完成，PR #38 已推送至 dev，等待仓库维护者审阅。Windows 实机验收仍待补。
-
+已实现完整聊天的公开网页读取、前台命令交互、公开图片导入与区域裁切，复用原生授权、停止和操作记录。macOS Apple Silicon 与 Windows x64 均通过三条 Pi 回环及原生定向验收。本地门禁已通过，[PR #38](https://qzq.zone/gitea/QZQ/z-pet/pulls/38) 等待 CI 与维护者审阅。
 
 ## 目标
 
@@ -81,7 +80,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/KB/decisions/0004-compan
 - 先运行 `npm run build:pi`、`npm run build:authoring` 与 `npm run build:python` 准备随包资源。在 macOS 上运行 `cargo test --locked --manifest-path src-tauri/Cargo.toml bundled_worker_daily_ -- --ignored --test-threads=1` 和 `cargo test --locked --manifest-path src-tauri/Cargo.toml bundled_worker_foreground_process_round_trip -- --ignored`，从两个独立的 HTTP fixture 与真实 Node worker 驱动三条用户任务链。
 - 资料回环以 fixture 搜索结果发起网页读取，跟随重定向后将实际正文与最终来源 URL 落盘。图片回环经过请求授权，以原生导入回执驱动两次视觉读取、区域裁切、受管 Skill 审阅与执行。验证器检查实际组包文件的 canonical 报告及 SHA-256；合成素材和 HTTP fixture 隔离，验收未使用商业生成额度。
 - 浏览器连接本机 Vite 生产聊天 renderer 的开发数据入口 `?view=chat&assistantFixture=fetch-approval` 与 `?view=chat&assistantFixture=image-import-approval`，2026-11-25 检查 `1100×760`、`820×620`、`560×420`，DPR 1。documentElement 的 clientWidth/scrollWidth 均等于视口宽。消息区 clientWidth/scrollWidth 分别是 749/749、493/493、536/536 px，审批卡分别是 727/727、471/471、514/514 px。核对 URL 展示、拒绝后的失败记录、键盘确认及图片成果操作。浏览器 fixture 只验证界面。
-- Windows PowerShell 交互实现沿用 Job Object，Windows 实机回环待补验。
+- Windows x64 使用同一组 Pi 回环测试，覆盖 PowerShell 5.1 与 Job Object。按 Windows 目标重新生成随包 Node、Python 和作者组件。
 
 ## 验收证据
 
@@ -89,7 +88,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/KB/decisions/0004-compan
 - Pi worker 真实回环验收使用隔离 HTTP fixture：公开资料链 1 项通过，检查 Exa 来源、重定向后的实际 URL、正文和持久摘要；作者链 1 项通过，检查候选来源、分别授权、下载字节、查看哈希、裁切像素、来源 sidecar 与 canonical-valid `.zpet`；持续命令链 1 项通过，检查统一命令授权、Unicode stdin、真实退出码、文件输出及持久操作记录。
 - Rust 原生图片 / WebFetch / 命令边界测试包含拒绝、只读、取消、错误 MIME、无效裁切、来源核对、预算与回收。其中特定网络 HTTP fixture 曾在完整套件并发运行时连接过早关闭，现用确定关闭与超时的 fixture 修复，12 轮并发子套件共 120 次通过，完整 Rust 套件随后通过。
 - UI 使用 `http://127.0.0.1:1420/?view=chat&assistantFixture=fetch-approval` 与 `assistantFixture=image-import-approval`。2026-11-25、DPR 1，在 1100×760、820×620、560×420 核对公开 URL 目标、当前单请求审批、拒绝结果、键盘确认、文件打开/定位动作和宽度溢出；文档与滚动容器均无非预期横向溢出。浏览器开发数据不执行真实网络或文件写入。
-- Windows GNU cross-target `cargo check --lib --locked` 已通过。该检查临时设置 `TAURI_CONFIG='{"bundle":{"externalBin":[]}}'` 排除当前 Mac 主机不存在的 Windows sidecar；这是类型检查证据，不是 Windows 实机验收。
+- Windows 11 x64 实机在提交 `7ebcc900` 上运行 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib commands::assistant:: -- --test-threads=1`，183 通过、2 跳过。另各自通过持续命令、公开资料与桌宠组包三个 Pi 回环。为恢复 Windows 测试编译，补全了既有安装测试的请求字段。
 - 新工具网络和文件资源范围、统一权限、拒绝后不经 shell 绕行、取消与任务回收、审计及版本化 worker 契约已写入产品、架构、作者 skill 和本任务。运行回滚点为随应用整体回退至上一已验收版本；回滚不删除作者 workspace、来源记录或已有成果。
 
 ## 实施注意
