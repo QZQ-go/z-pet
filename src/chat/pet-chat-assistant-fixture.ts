@@ -15,6 +15,7 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
   const scenario = new URL(window.location.href).searchParams.get('assistantFixture');
   const commandScenario = scenario === 'command-approval';
   const searchScenario = scenario === 'search-approval';
+  const webOperation = scenario === 'fetch-approval' ? 'fetch' : scenario === 'image-import-approval' ? 'import-image' : undefined;
   const skillScenario = scenario === 'skill-approval';
   const generationScenario = scenario === 'generation-approval';
   const hostScenario = skillScenario || generationScenario;
@@ -56,6 +57,13 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
         budget: { maxRequests: 2, maxAttemptsPerOutput: 2 },
       },
     };
+  } else if (webOperation) {
+    const task = state.tasks[0];
+    task.title = '开发预览 · 查找参考立绘';
+    const path = webOperation === 'fetch'
+      ? 'https://example.com/characters/starlight/reference-images-and-character-design/references/original-art'
+      : 'https://example.com/characters/starlight/reference-images-and-character-design/references/original-art/portrait.png';
+    task.approval = { id: 'preview-web-approval', taskId: task.id, path, scope: 'current-operation-public-web', operation: webOperation, directory: false, remoteContent: true };
   } else if (searchScenario) {
     const task = state.tasks[0];
     task.title = '开发预览 · 调研联网搜索方案';
@@ -143,6 +151,14 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
         state.tasks[0].operations = [{ id: 'preview-search', tool: 'web_search', path: 'https://mcp.exa.ai', query: previewQuery, ok: allow, code: allow ? 'ok' : 'permission-denied', at: 1, bytes: null, backupPath: null }];
       }
       if (commandScenario && allow) state.tasks[0].operations = [{ id: 'preview-command', tool: 'bash', path: state.workspacePath, command: previewCommand, exitCode: 0, outputPath: '/开发预览/小 Z 的空间/命令输出.txt', ok: true, code: 'ok', at: 1, bytes: 512, backupPath: null }];
+      if (webOperation) {
+        const tool = webOperation === 'fetch' ? 'web_fetch' : 'image_import';
+        state.tasks[0].operations = [{
+          id: 'preview-web', tool, path: 'https://example.com', ok: allow,
+          code: allow ? 'ok' : 'permission-denied', at: turnTime + 2000, bytes: null, backupPath: null,
+          ...(allow && tool === 'image_import' ? { outputPath: `${state.workspacePath}/authoring/inputs/星灯.png` } : {}),
+        }];
+      }
     },
     stopTask: async () => { state.tasks[0].approval = null; state.tasks[0].status = 'cancelled'; },
     openWorkspace: unavailable, openResult: unavailable, revealResult: unavailable,
@@ -169,7 +185,7 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
       sessions: [{
         id: 'preview-conversation', suiteId, title: '看看我的笔记库', titleSource: 'user-renamed', createdAt: '2026-09-18T07:30:00Z', updatedAt: '2026-09-18T07:30:00Z', currentMessageId: statusNoticeScenario ? 'status-reply' : scenario === 'history' ? 'history-reply' : executionScenario && scenario !== 'running' ? 'preview-reply' : 'preview-request',
         messages: statusNoticeScenario ? statusNoticeMessages : [
-          { id: 'preview-request', sessionId: 'preview-conversation', role: 'user', content: hostScenario ? '用我提供的参考制作风铃镇的星灯，保留角色设定，安装为新桌宠。' : '帮我看看 Obsidian 笔记库，里面都有什么？', includeInAiHistory: true, createdAt: '2026-09-18T07:30:00Z' },
+          { id: 'preview-request', sessionId: 'preview-conversation', role: 'user', content: hostScenario ? '用我提供的参考制作风铃镇的星灯，保留角色设定，安装为新桌宠。' : webOperation ? '查找风铃镇星灯的公开立绘，保存一张参考图。' : '帮我看看 Obsidian 笔记库，里面都有什么？', includeInAiHistory: true, createdAt: '2026-09-18T07:30:00Z' },
           ...(executionScenario && scenario !== 'running' ? [{ id: 'preview-reply', sessionId: 'preview-conversation', parentId: 'preview-request', role: 'assistant' as const, content: '找到啦，你的笔记分得很清楚。\n\n- **工作记录**：项目进展、会议纪要和待办\n- **技术笔记**：开发经验、常用命令与问题回顾\n- **生活灵感**：旅行、阅读和随手记下的想法\n\n想先从哪一部分开始？我可以帮你整理最近的记录，也可以找一篇你想回顾的笔记。', includeInAiHistory: true, createdAt: '2026-09-18T07:30:20Z' }] : []),
           ...(scenario === 'history' ? [
             { id: 'history-question', sessionId: 'preview-conversation', parentId: 'preview-reply', role: 'user' as const, content: '先帮我整理技术笔记吧。', includeInAiHistory: true, createdAt: '2026-09-18T07:31:00Z' },

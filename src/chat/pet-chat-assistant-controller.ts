@@ -1,4 +1,4 @@
-import { type AssistantApproval, type AssistantCapability, type AssistantClient, type AssistantHostRequest, type AssistantOperation, type AssistantRoute, type AssistantSnapshot, type AssistantTask, type AssistantTaskStatus, ASSISTANT_TOOL_LABELS, assistantOperationResultPath, isAssistantOperationFailure, isAssistantTaskActive } from '../assistant/assistant-client';
+import { type AssistantApproval, type AssistantCapability, type AssistantClient, type AssistantHostRequest, type AssistantOperation, type AssistantRoute, type AssistantSnapshot, type AssistantTask, type AssistantTaskStatus, ASSISTANT_TOOL_LABELS, assistantOperationResultPath, isAssistantCommandOperation, isAssistantOperationFailure, isAssistantTaskActive } from '../assistant/assistant-client';
 import { presentAssistantOperation } from '../assistant/assistant-operation-presentation';
 import type { AssistantAppToolExecutor } from '../assistant/assistant-app-tools';
 import { escapeHtml } from './chat-html';
@@ -228,6 +228,16 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   }
 
   function approvalHtml(task: AssistantTask, approval: AssistantApproval): string {
+    if (approval.operation === 'fetch' || approval.operation === 'import-image') {
+      const importing = approval.operation === 'import-image';
+      const action = importing ? '导入公开参考图片' : '读取公开网页';
+      return `<section class="pet-chat-assistant__approval" data-assistant-approval="${escapeHtml(approval.id)}" aria-label="等待${action}授权">
+        <p class="pet-chat-assistant__target">允许${action}</p>
+        <p class="pet-chat-assistant__path">${escapeHtml(approval.path)}</p>
+        <p class="pet-chat-assistant__notice">${importing ? '图片和来源记录会保存到这只桌宠的创作空间。' : '网页正文与来源会发送给当前模型。'}本次授权只覆盖此请求。</p>
+        <div class="pet-chat-assistant__actions"><button class="pet-ui-button pet-ui-button--primary" data-assistant-approve="${escapeHtml(task.id)}" data-approval-id="${escapeHtml(approval.id)}" data-assistant-focus="allow-${escapeHtml(approval.id)}" type="button"${pendingAction || !approval.path.trim() ? ' disabled' : ''}>允许此请求</button><button class="pet-ui-button pet-ui-button--ghost" data-assistant-deny="${escapeHtml(task.id)}" data-approval-id="${escapeHtml(approval.id)}" data-assistant-focus="deny-${escapeHtml(approval.id)}" type="button"${pendingAction ? ' disabled' : ''}>拒绝</button></div>
+      </section>`;
+    }
     if (approval.operation === 'search') {
       return `<section class="pet-chat-assistant__approval" data-assistant-approval="${escapeHtml(approval.id)}" aria-label="等待联网搜索授权">
         <p class="pet-chat-assistant__target">允许本次任务联网搜索</p>
@@ -430,8 +440,10 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
 
   function executionSummary(task: AssistantTask): string {
     const tools = [...new Set(task.operations.map((operation) => TOOL_LABELS[operation.tool] ?? '工具操作'))];
+    const approvalLabel = { execute: '命令执行', search: '联网搜索', fetch: '读取网页', 'import-image': '导入参考图片' };
+    const operation = task.approval?.operation;
     const summary = tools.length === 1 ? `${tools[0]}${task.operations.length > 1 ? ` · ${task.operations.length} 次` : ''}`
-      : task.operations.length ? `${task.operations.length} 次操作` : task.approval?.operation === 'execute' ? '命令执行' : task.approval?.operation === 'search' ? '联网搜索' : task.hostRequest ? TOOL_LABELS[task.hostRequest.tool] ?? '应用操作' : '文件访问';
+      : task.operations.length ? `${task.operations.length} 次操作` : operation && operation in approvalLabel ? approvalLabel[operation as keyof typeof approvalLabel] : task.hostRequest ? TOOL_LABELS[task.hostRequest.tool] ?? '应用操作' : '文件访问';
     const failures = task.operations.filter(isAssistantOperationFailure).length;
     return failures ? `${summary} · ${failures} 项失败` : summary;
   }
@@ -439,7 +451,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   function taskHtml(task: AssistantTask, readOnly = false): string {
     const outputs = task.operations.flatMap((operation) => {
       const path = assistantOperationResultPath(operation);
-      return path && operation.tool !== 'bash' ? [{ path }] : [];
+      return path && !isAssistantCommandOperation(operation) ? [{ path }] : [];
     });
     const uniqueOutputs = [...new Map(outputs.map((output) => [output.path, output])).values()];
     const id = `task-${task.id}`;

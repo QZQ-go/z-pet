@@ -200,6 +200,27 @@ describe('assistant chat state and authorization', () => {
     await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
   });
 
+  it.each([
+    ['fetch', '等待读取公开网页授权', '网页正文与来源会发送给当前模型。', true],
+    ['import-image', '等待导入公开参考图片授权', '图片和来源记录会保存到这只桌宠的创作空间。', false],
+  ] as const)('shows the target and resolves the request-scoped %s approval', async (operation, label, notice, allow) => {
+    const task = waitingTask();
+    const url = 'https://example.com/character?title=<img>';
+    task.approval = { ...task.approval!, operation, path: url };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    const card = root.querySelector('[data-assistant-approval]')!;
+    expect(card.getAttribute('aria-label')).toBe(label);
+    expect(card.textContent).toContain(url);
+    expect(card.textContent).toContain(notice);
+    expect(card.textContent).toContain('本次授权只覆盖此请求。');
+    expect(card.querySelector('img, a')).toBeNull();
+    click(root, allow ? '[data-assistant-approve]' : '[data-assistant-deny]');
+    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', allow));
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
+  });
+
   it.each([undefined, '   '])('keeps rejection available when search query %s cannot be reviewed', async (query) => {
     const task = waitingTask();
     task.approval = { ...task.approval!, operation: 'search', query };

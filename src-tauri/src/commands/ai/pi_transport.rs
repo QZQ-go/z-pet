@@ -14,9 +14,8 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 
-// Worker protocol v7 (ZP-2026-0159 A): optional imageTools request flag and
-// the tool-result frame's dedicated bounded image channel.
-pub(super) const WORKER_PROTOCOL_VERSION: u8 = 7;
+// v8 adds the full-chat dailyTools capability and its work-tool receipts.
+pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 8;
 const MAX_REQUEST_BYTES: usize = 512 * 1024;
 const MAX_FRAME_BYTES: u64 = 64 * 1024;
 // Tool arguments can contain 256 KiB of text; JSON escaping expands it up to sixfold.
@@ -748,6 +747,9 @@ pub(super) const FILE_TOOL_NAMES: &[&str] = &[
 ];
 
 pub(super) const APP_TOOL_NAMES: &[&str] = crate::commands::assistant::app_tools::APP_TOOL_NAMES;
+const PROCESS_TOOL_NAMES: &[&str] = &["exec_start", "write_stdin"];
+const IMAGE_MATERIAL_TOOL_NAMES: &[&str] = &["image_import", "image_crop"];
+const WEB_FETCH_TOOL_NAME: &str = "web_fetch";
 const MAX_APP_CALLS: usize = 16;
 
 fn unavailable() -> AiNativeChatError {
@@ -935,7 +937,7 @@ fn request_with_route(
         return Err(unavailable());
     };
     let mut payload = json!({
-        "version": WORKER_PROTOCOL_VERSION, "providerId": provider_id, "apiFormat": api_format, "model": model, "baseUrl": base_url, "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "webSearch": file_tools, "petFeedback": pet_feedback, "appTools": app_tools, "imageTools": image_tools, "imageAnalysis": image_analysis,
+        "version": WORKER_PROTOCOL_VERSION, "providerId": provider_id, "apiFormat": api_format, "model": model, "baseUrl": base_url, "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "webSearch": file_tools, "petFeedback": pet_feedback, "appTools": app_tools, "imageTools": image_tools, "imageAnalysis": image_analysis, "dailyTools": file_tools && app_tools,
     });
     if let Some(service_preset_id) = service_preset_id.filter(|value| !value.trim().is_empty()) {
         payload["servicePresetId"] = json!(service_preset_id);
@@ -998,6 +1000,11 @@ pub(super) enum StreamItem {
     },
     SearchToolCall {
         id: String,
+        arguments: Value,
+    },
+    DailyToolCall {
+        id: String,
+        name: String,
         arguments: Value,
     },
     PetActionToolCall {
@@ -1259,6 +1266,15 @@ fn valid_tool_result(kind: &PendingToolKind, name: &str, value: &Value) -> bool 
             // The image frame is validated alongside this result in reply_tool.
             valid_image_tool_result(name, value)
         }
+        PendingToolKind::Work if name == WEB_FETCH_TOOL_NAME => {
+            crate::commands::assistant::web_fetch::valid_result(value)
+        }
+        PendingToolKind::Work if IMAGE_MATERIAL_TOOL_NAMES.contains(&name) => {
+            crate::commands::assistant::image_material::valid_result(name, value)
+        }
+        PendingToolKind::Work if PROCESS_TOOL_NAMES.contains(&name) => {
+            crate::commands::assistant::shell::valid_process_result(value)
+        }
         PendingToolKind::Work => {
             value["ok"].is_boolean()
                 && value["code"]
@@ -1321,6 +1337,7 @@ pub(super) struct TextStream {
     file_tool_count: usize,
     pet_action_tool_count: usize,
     search_tool_count: usize,
+    web_fetch_count: usize,
     app_tool_count: usize,
     pending_tool: Option<PendingTool>,
     has_text: bool,
@@ -1395,6 +1412,7 @@ impl TextStream {
             file_tool_count: 0,
             pet_action_tool_count: 0,
             search_tool_count: 0,
+            web_fetch_count: 0,
             app_tool_count: 0,
             pending_tool: None,
             has_text: false,
@@ -1491,7 +1509,8 @@ impl TextStream {
                 name,
                 arguments,
             } if id == format!("tool-{}", self.tool_count + 1)
-                && FILE_TOOL_NAMES.contains(&name.as_str())
+                && (FILE_TOOL_NAMES.contains(&name.as_str())
+                    || (self.app_tools && PROCESS_TOOL_NAMES.contains(&name.as_str())))
                 && self.file_tools
                 && self.file_tool_count + self.search_tool_count < MAX_WORK_CALLS =>
             {
@@ -1503,6 +1522,33 @@ impl TextStream {
                     kind: PendingToolKind::Work,
                 });
                 Ok(Some(StreamItem::WorkToolCall {
+                    id,
+                    name,
+                    arguments,
+                }))
+            }
+            Event::ToolCall {
+                id,
+                name,
+                arguments,
+            } if id == format!("tool-{}", self.tool_count + 1)
+                && self.file_tools
+                && self.app_tools
+                && self.file_tool_count + self.search_tool_count < MAX_WORK_CALLS
+                && (IMAGE_MATERIAL_TOOL_NAMES.contains(&name.as_str())
+                    || (name == WEB_FETCH_TOOL_NAME
+                        && self.web_fetch_count
+                            < crate::commands::assistant::web_fetch::MAX_WEB_FETCH_CALLS)) =>
+            {
+                self.tool_count += 1;
+                self.file_tool_count += 1;
+                self.web_fetch_count += usize::from(name == WEB_FETCH_TOOL_NAME);
+                self.pending_tool = Some(PendingTool {
+                    id: id.clone(),
+                    name: name.clone(),
+                    kind: PendingToolKind::Work,
+                });
+                Ok(Some(StreamItem::DailyToolCall {
                     id,
                     name,
                     arguments,

@@ -205,6 +205,40 @@ impl Directory {
         }
         result
     }
+
+    /// Publish a complete file under a new name inside this pinned directory.
+    pub(super) fn publish(
+        &self,
+        name: &str,
+        bytes: &[u8],
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<()> {
+        use ring::rand::{SecureRandom, SystemRandom};
+        self.validate()?;
+        if cancel() {
+            return Err("cancelled");
+        }
+        let mut nonce = [0u8; 16];
+        SystemRandom::new()
+            .fill(&mut nonce)
+            .map_err(|_| "io-error")?;
+        let temporary = format!(".material-{}.tmp", u128::from_le_bytes(nonce));
+        let mut file = platform::open_file(&self.file, &self.path, &temporary, true, true)?;
+        let result = (|| {
+            file.write_all(bytes)
+                .and_then(|_| file.sync_all())
+                .map_err(|_| "io-error")?;
+            self.validate()?;
+            if cancel() {
+                return Err("cancelled");
+            }
+            platform::publish(&self.file, &self.path, &file, &temporary, name)
+        })();
+        if result.is_err() {
+            platform::remove_created(&self.file, &self.path, &temporary, &file);
+        }
+        result
+    }
 }
 
 pub(super) fn inspect(path: &Path) -> Result<Identity> {
@@ -584,6 +618,58 @@ mod platform {
         }
         Ok(())
     }
+    pub(super) fn publish(
+        parent: &File,
+        _path: &Path,
+        file: &File,
+        source: &str,
+        target: &str,
+    ) -> Result<()> {
+        if target.is_empty() || target == "." || target == ".." || target.contains('/') {
+            return Err("invalid-path");
+        }
+        let current = open_file(parent, Path::new(""), source, false, false)?;
+        let original = file.metadata().map_err(|_| "io-error")?;
+        let actual = current.metadata().map_err(|_| "io-error")?;
+        if (original.dev(), original.ino()) != (actual.dev(), actual.ino()) {
+            return Err("resource-changed");
+        }
+        let parent = parent.as_raw_fd();
+        let source = cstr(source.as_bytes())?;
+        let target = cstr(target.as_bytes())?;
+        #[cfg(target_os = "macos")]
+        let renamed = unsafe {
+            libc::renameatx_np(
+                parent,
+                source.as_ptr(),
+                parent,
+                target.as_ptr(),
+                libc::RENAME_EXCL,
+            )
+        };
+        #[cfg(target_os = "linux")]
+        let renamed = unsafe {
+            libc::renameat2(
+                parent,
+                source.as_ptr(),
+                parent,
+                target.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        let renamed = unsafe {
+            let linked = libc::linkat(parent, source.as_ptr(), parent, target.as_ptr(), 0);
+            if linked == 0 {
+                libc::unlinkat(parent, source.as_ptr(), 0);
+            }
+            linked
+        };
+        if renamed != 0 {
+            return Err(map_error());
+        }
+        Ok(())
+    }
     pub(super) fn names(file: &File, _path: &Path) -> Result<Vec<String>> {
         let fd = unsafe {
             libc::openat(
@@ -822,6 +908,63 @@ mod platform {
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
             Err(error) => Err(map_error(error)),
         }
+    }
+
+    #[cfg(windows)]
+    pub(super) fn publish(
+        _parent: &File,
+        path: &Path,
+        file: &File,
+        _source: &str,
+        target: &str,
+    ) -> Result<()> {
+        use std::os::windows::ffi::OsStrExt;
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FileRenameInfo, SetFileInformationByHandle, FILE_RENAME_INFO,
+        };
+        validate_name(std::ffi::OsStr::new(target))?;
+        // Rename the opened file, with no replacement, while the directory
+        // handles (opened without FILE_SHARE_DELETE) pin the absolute target.
+        let wide = path
+            .join(target)
+            .as_os_str()
+            .encode_wide()
+            .collect::<Vec<_>>();
+        let bytes = std::mem::offset_of!(FILE_RENAME_INFO, FileName) + wide.len() * 2;
+        let mut storage = vec![0usize; bytes.div_ceil(std::mem::size_of::<usize>())];
+        let info = storage.as_mut_ptr().cast::<FILE_RENAME_INFO>();
+        unsafe {
+            (*info).FileNameLength = (wide.len() * 2) as u32;
+            std::ptr::copy_nonoverlapping(
+                wide.as_ptr(),
+                std::ptr::addr_of_mut!((*info).FileName).cast::<u16>(),
+                wide.len(),
+            );
+            if SetFileInformationByHandle(
+                file.as_raw_handle(),
+                FileRenameInfo,
+                info.cast(),
+                bytes as u32,
+            ) == 0
+            {
+                return Err(map_error(std::io::Error::last_os_error()));
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(not(windows))]
+    pub(super) fn publish(
+        _parent: &File,
+        path: &Path,
+        _file: &File,
+        source: &str,
+        target: &str,
+    ) -> Result<()> {
+        let source = path.join(source);
+        fs::hard_link(&source, path.join(target)).map_err(map_error)?;
+        fs::remove_file(source).map_err(map_error)
     }
     pub(super) fn open_directory(path: &Path) -> Result<File> {
         validate(path)?;

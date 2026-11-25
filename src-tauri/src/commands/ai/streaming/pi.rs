@@ -2,7 +2,7 @@ use super::super::{pi_transport, types::AiTextOnlyChatMessage};
 use super::{send, AiStreamEvent, StreamError};
 use crate::commands::assistant::TaskGuard;
 use crate::commands::diagnostics::append_native_diagnostic_event_with_payload;
-use serde_json::json;
+use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 use tokio::sync::watch;
@@ -72,10 +72,20 @@ async fn forward_stream(
     channel: &Channel<AiStreamEvent>,
     request_id: &str,
     mut stream: pi_transport::TextStream,
-    task: Option<&mut TaskGuard>,
+    mut task: Option<&mut TaskGuard>,
 ) -> Result<(), StreamError> {
-    let result = forward_items(cancel, channel, request_id, &mut stream, task).await;
+    let result = forward_items(
+        cancel,
+        channel,
+        request_id,
+        &mut stream,
+        task.as_deref_mut(),
+    )
+    .await;
     if result.is_err() {
+        if let Some(task) = task {
+            task.close_process_sessions().await;
+        }
         stream.cancel().await;
     }
     result
@@ -170,6 +180,56 @@ async fn forward_items(
                     return Err(StreamError::Cancelled);
                 }
                 reply(cancel, stream, &id, result, outcome.image.as_ref()).await?;
+                continue;
+            }
+            Some(pi_transport::StreamItem::DailyToolCall {
+                id,
+                name,
+                arguments,
+            }) => {
+                let Some(task) = task.as_deref_mut() else {
+                    reply(
+                        cancel,
+                        stream,
+                        &id,
+                        json!({"ok":false,"code":"unsupported-capability"}),
+                        None,
+                    )
+                    .await?;
+                    continue;
+                };
+                let prepared = if name == "web_fetch" {
+                    task.authorize_web_fetch(&arguments, cancel)
+                        .await
+                        .map(DailyOperation::Fetch)
+                } else {
+                    task.authorize_image_material(&name, &arguments, cancel)
+                        .await
+                        .map(DailyOperation::Image)
+                };
+                if *cancel.borrow() {
+                    return Err(StreamError::Cancelled);
+                }
+                let result = match prepared {
+                    Ok(prepared) => {
+                        execution_sequence += 1;
+                        let execution_id = format!("execution-{execution_sequence}");
+                        daily_execution(channel, request_id, &execution_id, None)?;
+                        let result = prepared.execute(cancel).await;
+                        let outcome = match (result["ok"].as_bool(), result["code"].as_str()) {
+                            (Some(true), _) => "succeeded",
+                            (_, Some("cancelled")) => "cancelled",
+                            _ => "failed",
+                        };
+                        daily_execution(channel, request_id, &execution_id, Some(outcome))?;
+                        result
+                    }
+                    Err(result) => result,
+                };
+                if result["code"] == "cancelled" {
+                    return Err(StreamError::Cancelled);
+                }
+                reply(cancel, stream, &id, result, None).await?;
                 continue;
             }
             Some(pi_transport::StreamItem::SearchToolCall { id, arguments }) => {
@@ -339,6 +399,11 @@ async fn forward_items(
             None => None,
         };
         let finished = result.is_none();
+        if finished {
+            if let Some(task) = task.as_deref_mut() {
+                task.close_process_sessions().await;
+            }
+        }
         send(
             channel,
             AiStreamEvent {
@@ -357,6 +422,49 @@ async fn forward_items(
             return Ok(());
         }
     }
+}
+
+enum DailyOperation {
+    Fetch(crate::commands::assistant::web_fetch::PreparedPublicRequest),
+    Image(crate::commands::assistant::image_material::PreparedImageMaterial),
+}
+
+impl DailyOperation {
+    async fn execute(self, cancel: &mut watch::Receiver<bool>) -> Value {
+        match self {
+            Self::Fetch(operation) => operation.execute(cancel).await,
+            Self::Image(operation) => operation.execute(cancel).await,
+        }
+    }
+}
+
+fn daily_execution(
+    channel: &Channel<AiStreamEvent>,
+    request_id: &str,
+    id: &str,
+    outcome: Option<&str>,
+) -> Result<(), StreamError> {
+    let (event_type, state) = if outcome.is_some() {
+        ("chat-execution-ended", "ended")
+    } else {
+        ("chat-execution-started", "started")
+    };
+    send(
+        channel,
+        AiStreamEvent {
+            request_id: request_id.into(),
+            event_type: event_type.into(),
+            delta: None,
+            intent: None,
+            execution_id: Some(id.into()),
+            category: Some("work".into()),
+            outcome: outcome.map(str::to_owned),
+            source: None,
+        },
+    )
+    .map_err(|_| StreamError::Channel)?;
+    trace_execution(id, state, outcome);
+    Ok(())
 }
 
 async fn reply(

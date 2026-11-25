@@ -31,8 +31,17 @@ $zpetUtf8 = New-Object System.Text.UTF8Encoding($false)
 [Console]::InputEncoding = $zpetUtf8
 [Console]::OutputEncoding = $zpetUtf8
 $OutputEncoding = $zpetUtf8
-$zpetPayload = [Console]::ReadLine()
-if ($null -eq $zpetPayload) { exit 125 }
+$zpetStdin = [Console]::OpenStandardInput(0)
+$zpetPayloadBuffer = New-Object System.IO.MemoryStream
+while ($zpetPayloadBuffer.Length -le 43692) {
+    $zpetByte = $zpetStdin.ReadByte()
+    if ($zpetByte -eq 10) { break }
+    if ($zpetByte -lt 0) { exit 125 }
+    $zpetPayloadBuffer.WriteByte($zpetByte)
+}
+if ($zpetByte -ne 10) { exit 125 }
+$zpetPayload = [Text.Encoding]::ASCII.GetString($zpetPayloadBuffer.ToArray())
+$zpetPayloadBuffer.Dispose()
 try {
     $zpetCommand = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($zpetPayload))
     $global:LASTEXITCODE = 0
@@ -159,15 +168,19 @@ pub(super) fn spawn(parsed: &Parsed, context: &ExecutionContext) -> files::Resul
 }
 
 pub(super) async fn release(mut stdin: ChildStdin, script: &str) -> files::Result<()> {
+    send_script(&mut stdin, script).await?;
+    // EOF makes Read-Host / native stdin consumers fail or return, not hang waiting
+    // for an interactive session. Cancellation during write drops stdin and Job.
+    stdin.shutdown().await.map_err(|_| "shell-spawn-failed")
+}
+
+pub(super) async fn send_script(stdin: &mut ChildStdin, script: &str) -> files::Result<()> {
     let mut payload = STANDARD.encode(script.as_bytes());
     payload.push('\n');
     stdin
         .write_all(payload.as_bytes())
         .await
-        .map_err(|_| "shell-spawn-failed")?;
-    // EOF makes Read-Host / native stdin consumers fail or return, not hang waiting
-    // for an interactive session. Cancellation during write drops stdin and Job.
-    stdin.shutdown().await.map_err(|_| "shell-spawn-failed")
+        .map_err(|_| "shell-spawn-failed")
 }
 
 #[cfg(test)]

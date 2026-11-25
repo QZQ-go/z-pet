@@ -1,5 +1,13 @@
-import { FILE_TOOL_NAMES, IMAGE_TOOL_NAMES, MAX_IMAGE_TOOL_CALLS, MAX_TOOL_CALLS, FILE_CAPABILITY, fileTools, validateFileArguments, validateFileResult, validateImageResult } from "./file-tools.mjs";
+import { FILE_TOOL_NAMES, PROCESS_TOOL_NAMES, IMAGE_TOOL_NAMES, MAX_IMAGE_TOOL_CALLS, MAX_TOOL_CALLS, FILE_CAPABILITY, PROCESS_CAPABILITY, imageCapabilities, fileTools, validateFileArguments, validateFileResult, validateImageResult } from "./file-tools.mjs";
 import { WEB_SEARCH_TOOL_NAME, MAX_SEARCH_CALLS, WEB_SEARCH_CAPABILITY, webSearchTool, validateSearchArguments, validateSearchResult } from "./web-tools.mjs";
+import {
+  WEB_FETCH_TOOL_NAME, MAX_WEB_FETCH_CALLS, WEB_FETCH_CAPABILITY,
+  webFetchTool, validateWebFetchArguments, validateWebFetchResult,
+} from "./web-tools.mjs";
+import {
+  IMAGE_MATERIAL_TOOL_NAMES, IMAGE_MATERIAL_CAPABILITY, imageMaterialTools,
+  validateImageMaterialArguments, validateImageMaterialResult,
+} from "./image-material-tools.mjs";
 import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, APP_CAPABILITY, APP_PACKAGE_UPGRADE_CAPABILITY, appTools, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
 import { Agent } from "@earendil-works/pi-agent-core";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
@@ -29,7 +37,7 @@ export const FILE_TOOL_NAME = "create_text_file";
 export const PET_ACTION_TOOL_NAME = "suggest_pet_action";
 export const TOOL_NAME = FILE_TOOL_NAME;
 const REQUEST_KEYS = new Set([
-  "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools", "imageTools", "imageAnalysis",
+  "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools", "imageTools", "imageAnalysis", "dailyTools",
   "model", "apiKey", "baseUrl", "messages", "providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens",
 ]);
 
@@ -147,12 +155,14 @@ export function validateRequest(value) {
     || typeof value.fileTools !== "boolean"
     || (value.imageTools !== undefined && typeof value.imageTools !== "boolean")
     || (value.imageAnalysis !== undefined && typeof value.imageAnalysis !== "boolean")
+    || (value.dailyTools !== undefined && typeof value.dailyTools !== "boolean")
+    || (value.dailyTools === true && (!value.fileTools || !value.webSearch || !value.appTools))
     || typeof value.webSearch !== "boolean"
     || typeof value.petFeedback !== "boolean"
     || typeof value.appTools !== "boolean"
     || !value || typeof value !== "object" || Array.isArray(value)
     || Object.keys(value).some((key) => !REQUEST_KEYS.has(key))
-    || (Object.keys(value).length < 10 || Object.keys(value).length > 17)
+    || (Object.keys(value).length < 10 || Object.keys(value).length > REQUEST_KEYS.size)
     || ["providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens"].some((key) => Object.hasOwn(value, key) && value[key] === undefined)
     || (value.providerId !== undefined && !["openai", "openai-compatible", "openrouter", "anthropic", "gemini"].includes(value.providerId))
     || (value.apiFormat !== undefined && !["openai-responses", "openai-chat-completions", "anthropic-messages", "gemini-generate-content"].includes(value.apiFormat))
@@ -253,6 +263,10 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   let bytes = 0;
   let workToolCalls = 0;
   let searchToolCalls = 0;
+  let webFetchCalls = 0;
+  const isMaterialTool = (name) => IMAGE_MATERIAL_TOOL_NAMES.includes(name);
+  const isDailyTool = (name) => PROCESS_TOOL_NAMES.includes(name) || name === WEB_FETCH_TOOL_NAME || isMaterialTool(name);
+  const isWorkTool = (name) => FILE_TOOL_NAMES.includes(name) || isDailyTool(name) || name === WEB_SEARCH_TOOL_NAME;
   let petActionToolCalls = 0;
   let appToolCalls = 0;
   let imageToolCalls = 0;
@@ -260,7 +274,8 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   let emittedText = false;
   let separateText = false;
   const rawArguments = new Map();
-  const hasTools = request.fileTools || request.webSearch || request.petFeedback || request.appTools;
+  const hasTools = request.fileTools || request.webSearch || request.dailyTools
+    || request.petFeedback || request.appTools;
   if (hasTools && typeof executeTool !== "function") {
     diagnose("agent.guard", { reason: "tool-unavailable" });
     throw new Error("tool-unavailable");
@@ -390,11 +405,29 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     globalThis.fetch = providerFetch;
     restoreGlobalFetch = () => { globalThis.fetch = previousFetch; };
   }
+  const executeDaily = async (name, args, toolSignal) => {
+    const fetch = name === WEB_FETCH_TOOL_NAME;
+    if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS
+      || (fetch && webFetchCalls >= MAX_WEB_FETCH_CALLS)) throw new Error("tool-cancelled");
+    workToolCalls++;
+    if (fetch) webFetchCalls++;
+    let result;
+    try {
+      const value = await executeTool(name, args, toolSignal);
+      result = fetch ? validateWebFetchResult(value) : validateImageMaterialResult(name, value);
+    } catch (error) {
+      diagnose("tool.exception", { name, error });
+      throw new Error("tool-unavailable");
+    }
+    if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
+    return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+  };
   const agent = new Agent({
     initialState: {
       systemPrompt: [...request.messages.filter((message) => message.role === "system").map((message) => message.content),
-        ...(request.fileTools ? [FILE_CAPABILITY, request.assistantContext] : []),
+        ...(request.fileTools ? [FILE_CAPABILITY, request.assistantContext, ...imageCapabilities(request)] : []),
         ...(request.webSearch ? [WEB_SEARCH_CAPABILITY] : []),
+        ...(request.dailyTools ? [WEB_FETCH_CAPABILITY, IMAGE_MATERIAL_CAPABILITY, PROCESS_CAPABILITY] : []),
         ...(request.petFeedback ? [PET_ACTION_CAPABILITY] : []),
         ...(request.appTools ? [APP_CAPABILITY, APP_PACKAGE_UPGRADE_CAPABILITY] : [])].join("\n\n"),
       model, messages: messages.slice(0, -1), tools: [
@@ -416,14 +449,14 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
               hasImage: image !== undefined,
               imageMimeType: image?.mimeType,
             })
-            : validateToolResult(outcome);
+            : validateToolResult(outcome, name);
           if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
           // Failed shell commands still carry stderr, exit status and partial output the model needs.
           if (!result.ok && !IMAGE_TOOL_NAMES.includes(name)) throw new Error(Object.hasOwn(result, "exitCode") ? JSON.stringify(result) : result.code);
           const content = [{ type: "text", text: JSON.stringify(result) }];
           if (image) content.push({ type: "image", mimeType: image.mimeType, data: image.data });
           return { content, details: result };
-        }, { imageTools: request.imageTools === true, imageAnalysis: request.imageAnalysis === true }) : []),
+        }, { imageTools: request.imageTools === true, imageAnalysis: request.imageAnalysis === true, processTools: request.dailyTools === true }) : []),
       ...(request.webSearch ? [webSearchTool(async (name, args, toolSignal) => {
         if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS || searchToolCalls >= MAX_SEARCH_CALLS) throw new Error("tool-cancelled");
         workToolCalls++;
@@ -435,6 +468,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         if (!result.ok) throw new Error(result.code);
         return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
       })] : []),
+      ...(request.dailyTools ? [webFetchTool(executeDaily), ...imageMaterialTools(executeDaily)] : []),
       ...(request.petFeedback ? [{
         name: PET_ACTION_TOOL_NAME, label: "Suggest pet action", executionMode: "sequential", replay: "never",
         description: "Suggest one allowlisted visible pet reaction or a neutral free-activity request resolved by the active suite. This does not execute external work.",
@@ -480,9 +514,10 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       const declaredTools = getCurrentTools(context.messages);
       const availableTools = declaredTools.filter((tool) =>
         modelTurns < MAX_MODEL_TURNS
-        && !((FILE_TOOL_NAMES.includes(tool.name) || tool.name === WEB_SEARCH_TOOL_NAME) && workToolCalls >= MAX_TOOL_CALLS)
+        && !(isWorkTool(tool.name) && workToolCalls >= MAX_TOOL_CALLS)
         && !(IMAGE_TOOL_NAMES.includes(tool.name) && imageToolCalls >= MAX_IMAGE_TOOL_CALLS)
         && !(tool.name === WEB_SEARCH_TOOL_NAME && searchToolCalls >= MAX_SEARCH_CALLS)
+        && !(tool.name === WEB_FETCH_TOOL_NAME && webFetchCalls >= MAX_WEB_FETCH_CALLS)
         && !(tool.name === PET_ACTION_TOOL_NAME && petActionToolCalls >= 1)
         && !(APP_TOOL_NAMES.includes(tool.name) && appToolCalls >= MAX_APP_TOOL_CALLS));
       // Pi 1.x streams carry prompts and declarations in system messages. A
@@ -533,13 +568,16 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     },
     toolExecution: "sequential",
     beforeToolCall: ({ toolCall }) => failed || signal?.aborted
-      || (FILE_TOOL_NAMES.includes(toolCall.name) && (!request.fileTools || workToolCalls >= MAX_TOOL_CALLS))
+      || (isWorkTool(toolCall.name) && workToolCalls >= MAX_TOOL_CALLS)
+      || (FILE_TOOL_NAMES.includes(toolCall.name) && !request.fileTools)
+      || (isDailyTool(toolCall.name) && !request.dailyTools)
+      || (toolCall.name === WEB_FETCH_TOOL_NAME && webFetchCalls >= MAX_WEB_FETCH_CALLS)
       || (toolCall.name === "view_image" && (request.imageTools !== true || imageToolCalls >= MAX_IMAGE_TOOL_CALLS))
       || (toolCall.name === "analyze_image" && (request.imageAnalysis !== true || imageToolCalls >= MAX_IMAGE_TOOL_CALLS))
       || (toolCall.name === WEB_SEARCH_TOOL_NAME && (!request.webSearch || workToolCalls >= MAX_TOOL_CALLS || searchToolCalls >= MAX_SEARCH_CALLS))
       || (toolCall.name === PET_ACTION_TOOL_NAME && (!request.petFeedback || petActionToolCalls >= 1))
       || (APP_TOOL_NAMES.includes(toolCall.name) && (!request.appTools || appToolCalls >= MAX_APP_TOOL_CALLS))
-      || ![...FILE_TOOL_NAMES, WEB_SEARCH_TOOL_NAME, PET_ACTION_TOOL_NAME, ...APP_TOOL_NAMES].includes(toolCall.name)
+      || !(isWorkTool(toolCall.name) || toolCall.name === PET_ACTION_TOOL_NAME || APP_TOOL_NAMES.includes(toolCall.name))
       ? { block: true, reason: "Tool execution is unavailable.", terminate: true } : undefined,
     finishTurn: ({ message }) => {
       // Pi hard-exits errors/aborts; preserve the old normal-turn-only stop hook.
@@ -589,18 +627,20 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       }
       const calls = event.message.content.filter((part) => part.type === "toolCall");
       if (calls.length) {
-        const fileCalls = calls.filter((part) => FILE_TOOL_NAMES.includes(part.name)).length;
+        const workCalls = calls.filter((part) => isWorkTool(part.name)).length;
+        const fetchCalls = calls.filter((part) => part.name === WEB_FETCH_TOOL_NAME).length;
         const searchCalls = calls.filter((part) => part.name === WEB_SEARCH_TOOL_NAME).length;
         const actionCalls = calls.filter((part) => part.name === PET_ACTION_TOOL_NAME).length;
         const appCalls = calls.filter((part) => APP_TOOL_NAMES.includes(part.name)).length;
         const imageCalls = calls.filter((part) => IMAGE_TOOL_NAMES.includes(part.name)).length;
         failed ||= event.message.stopReason !== "toolUse"
-          || workToolCalls + fileCalls + searchCalls > MAX_TOOL_CALLS
+          || workToolCalls + workCalls > MAX_TOOL_CALLS
           || imageToolCalls + imageCalls > MAX_IMAGE_TOOL_CALLS
           || searchToolCalls + searchCalls > MAX_SEARCH_CALLS
+          || webFetchCalls + fetchCalls > MAX_WEB_FETCH_CALLS
           || petActionToolCalls + actionCalls > 1
           || appToolCalls + appCalls > MAX_APP_TOOL_CALLS
-          || fileCalls + searchCalls + actionCalls + appCalls !== calls.length
+          || workCalls + actionCalls + appCalls !== calls.length
           || modelTurns >= MAX_MODEL_TURNS;
         if (failed) failureReason ??= "invalid-tool-call-or-budget";
         // Pi salvages incomplete JSON while streaming. Never execute a salvaged call.
@@ -608,15 +648,20 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           if (part.type !== "toolCall") continue;
           try {
             const parsedArguments = JSON.parse(rawArguments.get(index));
-            const completeArguments = FILE_TOOL_NAMES.includes(part.name)
-              ? validateFileArguments(part.name, parsedArguments)
-              : part.name === WEB_SEARCH_TOOL_NAME
-                ? validateSearchArguments(parsedArguments)
-                : part.name === PET_ACTION_TOOL_NAME
-                  ? validatePetActionArguments(parsedArguments)
-                  : APP_TOOL_NAMES.includes(part.name)
-                    ? validateAppToolArguments(part.name, parsedArguments)
-                    : undefined;
+            let completeArguments;
+            if (FILE_TOOL_NAMES.includes(part.name) || PROCESS_TOOL_NAMES.includes(part.name)) {
+              completeArguments = validateFileArguments(part.name, parsedArguments);
+            } else if (part.name === WEB_SEARCH_TOOL_NAME) {
+              completeArguments = validateSearchArguments(parsedArguments);
+            } else if (part.name === WEB_FETCH_TOOL_NAME) {
+              completeArguments = validateWebFetchArguments(parsedArguments);
+            } else if (isMaterialTool(part.name)) {
+              completeArguments = validateImageMaterialArguments(part.name, parsedArguments);
+            } else if (part.name === PET_ACTION_TOOL_NAME) {
+              completeArguments = validatePetActionArguments(parsedArguments);
+            } else if (APP_TOOL_NAMES.includes(part.name)) {
+              completeArguments = validateAppToolArguments(part.name, parsedArguments);
+            }
             failed ||= completeArguments === undefined || JSON.stringify(completeArguments) !== JSON.stringify(part.arguments);
           } catch (error) { failed = true; failureReason = "invalid-tool-arguments"; diagnose("agent.guard", { reason: failureReason, modelTurn: modelTurns, error }); }
         }
@@ -640,7 +685,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       diagnose("agent.failed", { reason: signal?.aborted ? "cancelled" : failureReason ?? (agent.state.errorMessage ? "sdk-error" : "missing-final-text"), modelTurns, status, errorMessage: agent.state.errorMessage });
       return { type: "error", kind: responseFailureKind ?? errorKind(status), ...(status >= 400 ? { status } : {}) };
     }
-    diagnose("agent.completed", { modelTurns, workToolCalls, searchToolCalls, petActionToolCalls, appToolCalls, imageToolCalls });
+    diagnose("agent.completed", { modelTurns, workToolCalls, searchToolCalls, webFetchCalls, petActionToolCalls, appToolCalls, imageToolCalls });
     return { type: "completed" };
   } catch (error) {
     diagnose("agent.exception", { modelTurns, status, error });

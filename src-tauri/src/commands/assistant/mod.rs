@@ -10,22 +10,24 @@ mod history;
 mod history_integration_tests;
 #[cfg(test)]
 mod history_tests;
+pub(crate) mod image_material;
 mod images;
 pub(crate) use images::ImagePayload;
 pub(crate) mod inbox;
 pub(crate) mod memory;
 mod native;
-mod shell;
+pub(crate) mod shell;
 pub(crate) mod spaces;
 #[cfg(test)]
 mod tests;
+pub(crate) mod web_fetch;
 pub(crate) mod web_search;
 use app_tools::{AppToolPlan, HostRequest, LocalContext, ParsedAppTool, PreparedAppOperation};
 use files::{Directory, Identity};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
@@ -268,6 +270,10 @@ struct Active {
     search_denied: bool,
     search_attempts: usize,
     search_permission_revision: u64,
+    web_fetch_attempts: usize,
+    image_import_attempts: usize,
+    public_image_candidates: HashSet<(String, String)>,
+    public_request_denials: HashSet<String>,
     app_tool_calls: usize,
     history_queries: usize,
     history_chars: usize,
@@ -566,7 +572,7 @@ fn reader(window: &WebviewWindow) -> Result<(), String> {
 /// The host resolves ownership; the reference never widens into arbitrary
 /// file access.
 fn attachment_target(name: &str, args: &Value) -> Option<(String, String)> {
-    if !images::is_image_tool(name) {
+    if !images::is_image_tool(name) && name != "image_crop" {
         return None;
     }
     let path = args["path"].as_str()?;
@@ -591,10 +597,12 @@ fn attachment_target(name: &str, args: &Value) -> Option<(String, String)> {
 }
 
 pub(crate) struct TaskGuard {
+    process_sessions: shell::ProcessSessions,
     state: Shared,
     id: String,
     suite_id: String,
     workspace: PathBuf,
+    image_import_user_urls: Vec<reqwest::Url>,
     preferences_root: Option<PathBuf>,
     skills_env: Option<crate::commands::skills::SkillsEnv>,
     history_database: Option<PathBuf>,
@@ -604,6 +612,8 @@ pub(crate) struct TaskGuard {
     image_analysis: Option<crate::commands::ai::ImageAnalysisRoute>,
     #[cfg(test)]
     search_endpoint: Option<String>,
+    #[cfg(test)]
+    public_endpoint: Option<std::net::SocketAddr>,
     finished: bool,
 }
 pub(crate) fn begin_task(
@@ -708,6 +718,10 @@ fn begin_task_at_with_chat_origin(
             search_denied: false,
             search_attempts: 0,
             search_permission_revision: 0,
+            web_fetch_attempts: 0,
+            image_import_attempts: 0,
+            public_image_candidates: HashSet::new(),
+            public_request_denials: HashSet::new(),
             app_tool_calls: 0,
             history_queries: 0,
             history_chars: 0,
@@ -739,10 +753,16 @@ fn begin_task_at_with_chat_origin(
     };
     drop(locked);
     Ok(TaskGuard {
+        process_sessions: shell::ProcessSessions::default(),
         state,
         id: id.into(),
         suite_id: suite_id.into(),
         workspace,
+        image_import_user_urls: if owner == "pet-chat" {
+            image_material::user_urls(request)
+        } else {
+            Vec::new()
+        },
         preferences_root,
         skills_env,
         history_database: None,
@@ -751,6 +771,8 @@ fn begin_task_at_with_chat_origin(
         image_analysis: None,
         #[cfg(test)]
         search_endpoint: None,
+        #[cfg(test)]
+        public_endpoint: None,
         finished: false,
     })
 }
@@ -803,10 +825,15 @@ impl TaskGuard {
         }
         context
     }
+    pub(crate) async fn close_process_sessions(&self) {
+        self.process_sessions.close_and_wait().await;
+    }
+
     pub(crate) fn finish(&mut self, outcome: &str) {
         if self.finished {
             return;
         }
+        self.process_sessions.close();
         let mut outcome = match outcome {
             "completed" | "failed" | "cancelled" => outcome,
             _ => "interrupted",
@@ -901,12 +928,38 @@ impl TaskGuard {
                 .filter(|a| !a.cancelled)
                 .ok_or_else(|| fail("cancelled"))?;
             let history_target = history::is_target(args);
-            if cfg!(windows) && active.read_only && name == "bash" && !history_target {
+            if name == "image_crop" {
+                if active.owner != "pet-chat" || history_target {
+                    return Err(fail("unsupported-capability"));
+                }
+                if active.read_only {
+                    return Err(fail("user-read-only"));
+                }
+                if !image_material::arguments(name, args) {
+                    return Err(fail("invalid-arguments"));
+                }
+            }
+            if matches!(name, "exec_start" | "write_stdin") && active.owner != "pet-chat" {
+                return Err(fail("unsupported-capability"));
+            }
+            if cfg!(windows)
+                && active.read_only
+                && matches!(name, "bash" | "exec_start")
+                && !history_target
+            {
                 return Err(fail("user-read-only"));
             }
             active.attempts += 1;
             if active.attempts > MAX_OPERATIONS {
                 return Err(fail("tool-budget-exceeded"));
+            }
+            if name == "write_stdin" {
+                drop(state);
+                return self
+                    .process_sessions
+                    .prepare_write(self.state.clone(), &self.id, args)
+                    .map(PreparedOperation::Stdin)
+                    .map_err(fail);
             }
             if history_target {
                 drop(state);
@@ -977,7 +1030,10 @@ impl TaskGuard {
                 return Err(fail("user-read-only"));
             }
             if (parsed.operation == "execute"
-                && (active.shell_denied || active.search_denied || !active.denials.is_empty()))
+                && (active.shell_denied
+                    || active.search_denied
+                    || !active.denials.is_empty()
+                    || !active.public_request_denials.is_empty()))
                 || active.denials.iter().any(|denied| {
                     within(&parsed.path, &denied.path, &denied.identity)
                         || within(&parsed.scope, &denied.path, &denied.identity)
@@ -1068,6 +1124,7 @@ impl TaskGuard {
             return Err(fail("suite-removed"));
         }
         Ok(PreparedOperation::File(PreparedFileOperation {
+            process_sessions: self.process_sessions.clone(),
             state: self.state.clone(),
             task_id: self.id.clone(),
             parsed,
@@ -1118,6 +1175,7 @@ impl TaskGuard {
             return Err(fail("cancelled"));
         }
         Ok(PreparedOperation::File(PreparedFileOperation {
+            process_sessions: self.process_sessions.clone(),
             state: self.state.clone(),
             task_id: self.id.clone(),
             parsed,
@@ -1290,7 +1348,9 @@ impl TaskGuard {
                 .await?
             {
                 PreparedOperation::File(operation) => *authorization = Some(Box::new(operation)),
-                PreparedOperation::History(_) => return Err(fail("invalid-arguments")),
+                PreparedOperation::History(_) | PreparedOperation::Stdin(_) => {
+                    return Err(fail("invalid-arguments"))
+                }
             }
         }
         Ok(PreparedAppOperation {
@@ -1356,7 +1416,7 @@ impl Parsed {
             "read" => &["path", "offset", "limit", "scope", "reason"][..],
             "write" => &["path", "content", "scope", "reason"][..],
             "edit" => &["path", "edits", "scope", "reason"][..],
-            "bash" => &["command", "cwd", "timeout", "reason"][..],
+            "bash" | "exec_start" => &["command", "cwd", "timeout", "reason"][..],
             "grep" => &[
                 "pattern",
                 "path",
@@ -1382,19 +1442,20 @@ impl Parsed {
             ][..],
             "view_image" => &["path", "scope", "reason"][..],
             "analyze_image" => &["path", "prompt", "scope", "reason"][..],
+            "image_crop" => image_material::CROP_FIELDS,
             _ => return Err("unsupported-tool"),
         };
         if object.keys().any(|k| !fields.contains(&k.as_str())) {
             return Err("invalid-arguments");
         }
-        let path_value = if name == "bash" {
+        let path_value = if matches!(name, "bash" | "exec_start") {
             args.get("cwd")
         } else {
             args.get("path")
         };
         let path_str = match path_value {
             Some(Value::String(v)) => v.as_str(),
-            None if matches!(name, "bash" | "grep" | "find" | "ls") => ".",
+            None if matches!(name, "bash" | "exec_start" | "grep" | "find" | "ls") => ".",
             _ => return Err("invalid-arguments"),
         };
         let path = files::absolute(path_str, workspace)?;
@@ -1406,7 +1467,7 @@ impl Parsed {
             },
             "create_text_file" => "create",
             "edit" | "update_text_file" => "update",
-            "bash" => "execute",
+            "bash" | "exec_start" => "execute",
             _ => "read",
         };
         if matches!(
@@ -1501,7 +1562,7 @@ impl Parsed {
         reference: &str,
         path: PathBuf,
     ) -> Result<Self, &'static str> {
-        if !matches!(name, "view_image" | "analyze_image") {
+        if !matches!(name, "view_image" | "analyze_image" | "image_crop") {
             return Err("invalid-arguments");
         }
         native::validate(name, args)?;
@@ -1528,6 +1589,7 @@ impl Parsed {
 pub(crate) enum PreparedOperation {
     File(PreparedFileOperation),
     History(history::PreparedHistoryOperation),
+    Stdin(shell::PreparedStdin),
 }
 impl PreparedOperation {
     #[cfg_attr(not(test), allow(dead_code))]
@@ -1535,16 +1597,19 @@ impl PreparedOperation {
         match self {
             Self::File(operation) => operation.execute(cancelled),
             Self::History(operation) => ToolOutcome::plain(operation.execute(cancelled)),
+            Self::Stdin(_) => ToolOutcome::plain(fail("async-execution-required")),
         }
     }
     pub(crate) async fn execute_async(self, cancel: &mut watch::Receiver<bool>) -> ToolOutcome {
         match self {
             Self::File(operation) => operation.execute_async(cancel).await,
             Self::History(operation) => ToolOutcome::plain(operation.execute(|| *cancel.borrow())),
+            Self::Stdin(operation) => ToolOutcome::plain(operation.execute(cancel).await),
         }
     }
 }
 pub(crate) struct PreparedFileOperation {
+    process_sessions: shell::ProcessSessions,
     state: Shared,
     task_id: String,
     parsed: Parsed,
@@ -1568,6 +1633,7 @@ struct ExecutionContext {
     private_roots: Vec<PrivateRoot>,
     denials: Vec<Scope>,
     read_only: bool,
+    permission_revision: u64,
 }
 impl PreparedFileOperation {
     fn copy_authoring_image(&self) -> Value {
@@ -1626,7 +1692,11 @@ impl PreparedFileOperation {
         }
         let own = self.parsed.path.starts_with(&state.workspace)
             && self.parsed.scope.starts_with(&state.workspace);
-        if (shell && (active.shell_denied || active.search_denied))
+        if (shell
+            && (active.shell_denied
+                || active.search_denied
+                || !active.public_request_denials.is_empty()
+                || !active.denials.is_empty()))
             || active.denials.iter().any(|d| {
                 within(&self.parsed.path, &d.path, &d.identity)
                     || within(&self.parsed.scope, &d.path, &d.identity)
@@ -1678,6 +1748,7 @@ impl PreparedFileOperation {
             private_roots: state.private_roots.clone(),
             denials: active.denials.clone(),
             read_only: active.read_only,
+            permission_revision: active.search_permission_revision,
         };
         state.task_mut(&self.task_id)?.operations.push(Operation {
             id: operation_id,
@@ -1733,6 +1804,11 @@ impl PreparedFileOperation {
             private_roots: state.private_roots.clone(),
             denials: Vec::new(),
             read_only: false,
+            permission_revision: state
+                .active
+                .get(&self.task_id)
+                .ok_or("cancelled")?
+                .search_permission_revision,
         };
         state.task_mut(&self.task_id)?.operations.push(Operation {
             id: operation_id,
@@ -1793,12 +1869,19 @@ impl PreparedFileOperation {
             command: self.parsed.args["command"].as_str().map(str::to_owned),
             query: None,
             exit_code: result["exitCode"].as_i64().map(|v| v as i32),
-            output_path: result["outputPath"].as_str().map(str::to_owned),
+            output_path: if self.parsed.tool == "image_crop" {
+                result["artifactPath"]
+                    .as_str()
+                    .map(|path| context.workspace.join(path).to_string_lossy().into_owned())
+            } else {
+                result["outputPath"].as_str().map(str::to_owned)
+            },
             skill_id: None,
             reference_path: None,
             fingerprint: None,
-            hash: None,
-            summary: None,
+            hash: result["sha256"].as_str().map(str::to_owned),
+            summary: (self.parsed.tool == "image_crop" && result["ok"] == true)
+                .then(|| image_material::audit_summary(&result)),
         };
         if let Ok(task) = state.task_mut(&self.task_id) {
             if let Some(pending) = task.operations.iter_mut().find(|o| o.id == operation.id) {
@@ -1862,10 +1945,13 @@ impl PreparedFileOperation {
         }
     }
     pub(crate) async fn execute_async(self, cancel: &mut watch::Receiver<bool>) -> ToolOutcome {
+        if self.parsed.tool == "image_crop" {
+            return ToolOutcome::plain(image_material::execute_crop(self, cancel));
+        }
         if self.parsed.tool == "analyze_image" {
             return self.execute_analysis(cancel).await;
         }
-        if self.parsed.tool != "bash" {
+        if !matches!(self.parsed.tool.as_str(), "bash" | "exec_start") {
             return self.execute(|| *cancel.borrow());
         }
         let context = {
@@ -1878,6 +1964,21 @@ impl PreparedFileOperation {
                 Err(e) => return ToolOutcome::plain(fail(e)),
             }
         };
+        if self.parsed.tool == "exec_start" {
+            let result = self.process_sessions.start(
+                &self.parsed,
+                &context,
+                self.state.clone(),
+                &self.task_id,
+                self.preferences_root.clone(),
+                &self.suite_id,
+                cancel,
+            );
+            return ToolOutcome::plain(match result {
+                Ok(value) => value,
+                Err(code) => self.record(&context, fail(code)),
+            });
+        }
         let result = shell::execute(
             &self.parsed,
             &context,
@@ -2391,14 +2492,24 @@ pub(crate) async fn assistant_skill_run_execute(
     }
     let state = suite(&app_root(&app)?, &suite_id)?;
     let env = crate::commands::skills::SkillsEnv::from_app(&app)?;
+    execute_pending_skill(&state, &env, &suite_id, &task_id, &request_id).await
+}
+
+async fn execute_pending_skill(
+    state: &Shared,
+    env: &crate::commands::skills::SkillsEnv,
+    suite_id: &str,
+    task_id: &str,
+    request_id: &str,
+) -> Result<Value, String> {
     // Pull the pending request facts under the lock, then execute without
     // holding it: the supervision loop polls liveness like the terminal tool.
     let (snapshot, request) = {
         let mut locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
-        claim_skill_run(&mut locked, &task_id, &request_id)?
+        claim_skill_run(&mut locked, task_id, request_id)?
     };
     let live_state = state.clone();
-    let live_task_id = task_id.clone();
+    let live_task_id = task_id.to_owned();
     let live = move || {
         live_state
             .lock()
@@ -2406,7 +2517,7 @@ pub(crate) async fn assistant_skill_run_execute(
             .unwrap_or(false)
     };
     let result =
-        app_tools::skill_run::run_prepared(&env, Some(&suite_id), snapshot, &request, live).await;
+        app_tools::skill_run::run_prepared(env, Some(suite_id), snapshot, &request, live).await;
     // Deliver through the pending host channel; the waiting operation then
     // records the result under the shared validator.
     let receipt = json!({
@@ -2419,7 +2530,7 @@ pub(crate) async fn assistant_skill_run_execute(
         let mut locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
         locked
             .active
-            .get_mut(&task_id)
+            .get_mut(task_id)
             .and_then(|active| active.pending_host.take())
             .filter(|(pending, _)| pending.as_str() == request_id)
             .map(|(_, sender)| sender)
@@ -2433,6 +2544,17 @@ pub(crate) async fn assistant_skill_run_execute(
         }
     }
     Ok(receipt)
+}
+
+#[cfg(test)]
+pub(crate) async fn test_execute_pending_skill(
+    root: &Path,
+    env: &crate::commands::skills::SkillsEnv,
+    suite_id: &str,
+    task_id: &str,
+    request_id: &str,
+) -> Result<Value, String> {
+    execute_pending_skill(&suite(root, suite_id)?, env, suite_id, task_id, request_id).await
 }
 
 /// Copies a user-approved package file or directory into the pet inbox and

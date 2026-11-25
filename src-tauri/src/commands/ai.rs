@@ -8,6 +8,8 @@ mod loopback_tests;
 mod messages;
 mod pi_runtime;
 mod pi_transport;
+#[cfg(test)]
+pub(super) use pi_transport::WORKER_PROTOCOL_VERSION;
 mod response_budget;
 mod routing;
 mod streaming;

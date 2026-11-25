@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0179](./done/ZP-2026-0179-single-agent-daily-tools-baseline.md) | 桌宠独立处理日常事务的 Agent 工具基线 | 2026-11-25 |
 | [ZP-2026-0161](./done/ZP-2026-0161-gitea-first-release-distribution.md) | Gitea 首发与后续 GitHub 发行源接入 | 2026-11-23 |
 | [ZP-2026-0169](./done/ZP-2026-0169-promo-relaunch.md) | Z-Pet 长篇宣传片重新立项与证据调查 | 2026-11-22 |
 | [ZP-2026-0173](./done/ZP-2026-0173-suite-package-upgrade-and-recovery.md) | 桌宠包整包升级与单版本恢复 | 2026-11-21 |

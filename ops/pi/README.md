@@ -64,7 +64,7 @@ cannot borrow resources or sidecars from the original checkout.
 
 ## Manifest Contract
 
-`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 7`,
+`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 8`,
 `sdkVersion: "1.5.2"`, `entrypoint: "worker.mjs"`, `platform: "darwin"` or `"win32"`, and
 `node` contains the override compatibility range (`minVersion: "22.19.0"`,
 `supportedMajors: [22, 24]`) and on supported builds `bundled: true`, exact `version`, Rust
@@ -285,7 +285,7 @@ handshake, then returns one `operation-result` page with a revision-bound cursor
 and non-secret binding summary. The build reads Pi's full provider registry only during catalog
 generation; the packaged command consumes `model-catalog-data.json`, so the
 chat worker does not carry the `providers/all` factory bundle. It remains a
-separate narrow command while the chat worker uses protocol 7.
+separate narrow command while the chat worker uses protocol 8.
 
 `auth-status-worker.mjs` and `probe-worker.mjs` use the same single-request
 protocol 7 envelope. The host checks ready, request/operation identity, one
