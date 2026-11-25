@@ -18,7 +18,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/KB/decisions/0004-compan
 
 ## 当前交接摘要
 
-已实现完整聊天的公开网页读取、前台命令交互、公开图片导入与区域裁切，复用原生授权、停止和操作记录。下面的能力矩阵、受控验收与权限审阅说明记录本轮交付。权限变更等仓库维护者审阅后收尾。
+已实现完整聊天的公开网页读取、前台命令交互、公开图片导入与区域裁切，复用原生授权、停止和操作记录。下面的能力矩阵、受控验收与权限审阅说明记录本轮交付。实现与门禁已完成，PR #38 已推送至 dev，等待仓库维护者审阅。Windows 实机验收仍待补。
 
 
 ## 目标
@@ -80,7 +80,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/KB/decisions/0004-compan
 
 - 先运行 `npm run build:pi`、`npm run build:authoring` 与 `npm run build:python` 准备随包资源。在 macOS 上运行 `cargo test --locked --manifest-path src-tauri/Cargo.toml bundled_worker_daily_ -- --ignored --test-threads=1` 和 `cargo test --locked --manifest-path src-tauri/Cargo.toml bundled_worker_foreground_process_round_trip -- --ignored`，从两个独立的 HTTP fixture 与真实 Node worker 驱动三条用户任务链。
 - 资料回环以 fixture 搜索结果发起网页读取，跟随重定向后将实际正文与最终来源 URL 落盘。图片回环经过请求授权，以原生导入回执驱动两次视觉读取、区域裁切、受管 Skill 审阅与执行。验证器检查实际组包文件的 canonical 报告及 SHA-256；合成素材和 HTTP fixture 隔离，验收未使用商业生成额度。
-- 浏览器连接本机 Vite 生产聊天 renderer 的开发数据入口 `?view=chat&assistantFixture=fetch-approval` 与 `?view=chat&assistantFixture=image-import-approval`，2026-11-25 检查 `1100×760`、`820×620`、`560×420`，DPR 1。文档客户宽与滚动宽均为视口宽，消息区分别为 749、493、536 px，审批卡分别为 727、471、514 px，两者对应的客户宽与滚动宽一致。核对 URL 展示、拒绝后的失败记录、键盘确认及图片成果操作。浏览器 fixture 只验证界面。
+- 浏览器连接本机 Vite 生产聊天 renderer 的开发数据入口 `?view=chat&assistantFixture=fetch-approval` 与 `?view=chat&assistantFixture=image-import-approval`，2026-11-25 检查 `1100×760`、`820×620`、`560×420`，DPR 1。documentElement 的 clientWidth/scrollWidth 均等于视口宽。消息区 clientWidth/scrollWidth 分别是 749/749、493/493、536/536 px，审批卡分别是 727/727、471/471、514/514 px。核对 URL 展示、拒绝后的失败记录、键盘确认及图片成果操作。浏览器 fixture 只验证界面。
 - Windows PowerShell 交互实现沿用 Job Object，Windows 实机回环待补验。
 
 ## 验收证据
@@ -94,8 +94,8 @@ Related: docs/product/桌宠助理产品说明.md, docs/KB/decisions/0004-compan
 
 ## 实施注意
 
-本任务包含工具执行、网络和文件权限边界变化。实施切片应在 PR 中明确每项权限影响、数据流、资源上限、取消/恢复契约、测试证据和回滚条件，并等待仓库维护者人工 review；本任务单不替代该 review。
+本任务包含工具执行、网络和文件权限边界变化。PR #38 已列出每项权限影响、数据流、资源上限、取消/回收契约、测试证据和整包回滚条件。合入前需仓库维护者人工审阅，本任务单不替代该 review。
 
 ## 长期结论回填
 
-将实际交付的通用工具及入口映射更新到桌宠助理产品说明和 Pi 执行层架构文档；作者图片搜索/导入/裁切及桌宠制作闭环更新到 Hatch authoring pipeline 文档。未纳入本轮实现的能力留在能力矩阵中标记后续优先级，不写成当前支持事实。
+已更新桌宠助理产品说明、Pi 执行层和助理工作空间架构、Hatch authoring pipeline 与应用版制作 Skill。未实现的 Office 原生解析与格式保真仍标为后续评估。
