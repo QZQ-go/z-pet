@@ -18,7 +18,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/KB/decisions/0004-compan
 
 ## 当前交接摘要
 
-已实现完整聊天的公开网页读取、前台命令交互、公开图片导入与区域裁切，复用原生授权、停止和操作记录。macOS Apple Silicon 与 Windows x64 均通过三条 Pi 回环及原生定向验收。本地门禁已通过，[PR #38](https://qzq.zone/gitea/QZQ/z-pet/pulls/38) 等待 CI 与维护者审阅。
+已实现完整聊天的公开网页读取、前台命令交互、公开图片导入与区域裁切，复用原生授权、停止和操作记录。macOS Apple Silicon 与 Windows x64 均通过三条 Pi 回环及原生定向验收。本地门禁和 PR #38 的 Linux/macOS CI 均已通过，等待仓库维护者审阅。
 
 ## 目标
 
@@ -89,6 +89,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/KB/decisions/0004-compan
 - Rust 原生图片 / WebFetch / 命令边界测试包含拒绝、只读、取消、错误 MIME、无效裁切、来源核对、预算与回收。其中特定网络 HTTP fixture 曾在完整套件并发运行时连接过早关闭，现用确定关闭与超时的 fixture 修复，12 轮并发子套件共 120 次通过，完整 Rust 套件随后通过。
 - UI 使用 `http://127.0.0.1:1420/?view=chat&assistantFixture=fetch-approval` 与 `assistantFixture=image-import-approval`。2026-11-25、DPR 1，在 1100×760、820×620、560×420 核对公开 URL 目标、当前单请求审批、拒绝结果、键盘确认、文件打开/定位动作和宽度溢出；文档与滚动容器均无非预期横向溢出。浏览器开发数据不执行真实网络或文件写入。
 - Windows 11 x64 实机在提交 `7ebcc900` 上运行 `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib commands::assistant:: -- --test-threads=1`，183 通过、2 跳过。另各自通过持续命令、公开资料与桌宠组包三个 Pi 回环。为恢复 Windows 测试编译，补全了既有安装测试的请求字段。
+- PR #38 提交 `7ebcc900` 的 checks 与 macOS standalone app build/runtime 自检均通过。随后只为记录 Windows 实机证据增加文档提交，当前 PR CI 正在对最新 head 复跑。
 - 新工具网络和文件资源范围、统一权限、拒绝后不经 shell 绕行、取消与任务回收、审计及版本化 worker 契约已写入产品、架构、作者 skill 和本任务。运行回滚点为随应用整体回退至上一已验收版本；回滚不删除作者 workspace、来源记录或已有成果。
 
 ## 实施注意
