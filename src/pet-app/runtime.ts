@@ -16,6 +16,42 @@ import {
 
 type PetImageManager = ReturnType<typeof createPetImageManager>;
 
+const PET_OVERLAY_HIT_EXTEND_SELECTOR = "[data-pet-overlay-hit-extend]";
+
+/**
+ * Geometry hit test for registered interactive overlays. Marked descendants
+ * (data-pet-overlay-hit-extend) join the host's own rect — the reply bubble's
+ * close badge rides the bubble's outer corner outside the host box but must
+ * stay clickable instead of letting the transparent window click through.
+ */
+export function createInteractiveOverlayHitTest(
+	getInteractiveOverlays?: () => readonly HTMLElement[],
+): (point: { x: number; y: number }) => boolean {
+	return (point) => {
+		let insideOverlay = false;
+		for (const element of getInteractiveOverlays?.() ?? []) {
+			const visible = !element.hidden && element.style.visibility !== "hidden"
+				&& element.getAttribute("aria-hidden") !== "true";
+			let inside = false;
+			if (visible) {
+				const regions = [element, ...element.querySelectorAll<HTMLElement>(PET_OVERLAY_HIT_EXTEND_SELECTOR)];
+				for (const region of regions) {
+					const rect = region.getBoundingClientRect();
+					if (point.x >= rect.left && point.x <= rect.right
+						&& point.y >= rect.top && point.y <= rect.bottom) {
+						inside = true;
+						break;
+					}
+				}
+			}
+			// A background macOS WebView may not receive DOM hover events.
+			element.toggleAttribute("data-pet-overlay-hover", inside);
+			insideOverlay ||= inside;
+		}
+		return insideOverlay;
+	};
+}
+
 interface CreateMountedPetRuntimeOptions {
 	elements: Pick<
 		MountedPetAppElements,
@@ -63,20 +99,7 @@ export function createMountedPetRuntime({
 				getControlSurface().isResizeInteractiveAt(pointer),
 			syncPointerProtection: (pointer) =>
 				getControlSurface().syncPointerProtection(pointer),
-			isInteractiveOverlayAt(point) {
-				let insideOverlay = false;
-				for (const element of getInteractiveOverlays?.() ?? []) {
-					const visible = !element.hidden && element.style.visibility !== "hidden"
-						&& element.getAttribute("aria-hidden") !== "true";
-					const rect = visible ? element.getBoundingClientRect() : null;
-					const inside = rect !== null && point.x >= rect.left && point.x <= rect.right
-						&& point.y >= rect.top && point.y <= rect.bottom;
-					// A background macOS WebView may not receive DOM hover events.
-					element.toggleAttribute("data-pet-overlay-hover", inside);
-					insideOverlay ||= inside;
-				}
-				return insideOverlay;
-			},
+			isInteractiveOverlayAt: createInteractiveOverlayHitTest(getInteractiveOverlays),
 		},
 		hitTester: {
 			isInteractiveAt(args) {

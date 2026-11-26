@@ -1,7 +1,6 @@
 .pet-reply-bubble-host {
   --pet-reply-fill: color-mix(in srgb, var(--pet-ui-surface-raised) 91%, var(--pet-ui-accent));
   --pet-reply-glint: color-mix(in srgb, var(--pet-ui-surface-raised) 96%, var(--pet-ui-on-action));
-  --pet-reply-ink: color-mix(in srgb, var(--pet-ui-accent) 62%, var(--pet-reply-fill));
   --pet-speech-bubble-fill: var(--pet-reply-fill);
   --pet-speech-bubble-radius: 18px;
   --pet-speech-bubble-tail-top: clamp(16px, var(--pet-reply-tail-y, 50%), calc(100% - 16px));
@@ -31,11 +30,12 @@
 }
 
 .pet-reply-bubble__open {
+  /* 保持定位：宿主 ::before 柔光层同为定位元素时按 DOM 序压在正文上方。 */
   position: relative;
   display: block;
   box-sizing: border-box;
   width: 100%;
-  padding: 11px 28px 12px 16px;
+  padding: 11px 16px 12px;
   border: 0;
   border-radius: inherit;
   background: transparent;
@@ -43,19 +43,6 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
-}
-
-.pet-reply-bubble-host[data-pet-reply-bubble-outcome="completed"] .pet-reply-bubble__open {
-  padding-left: 33px;
-}
-
-.pet-reply-bubble-host[data-pet-reply-bubble-outcome="completed"] .pet-reply-bubble__open::before {
-  content: "“" / "";
-  position: absolute;
-  top: 8px;
-  left: 12px;
-  color: var(--pet-reply-ink);
-  font: 700 26px/1 Georgia, serif;
 }
 
 .pet-reply-bubble__text {
@@ -79,26 +66,44 @@
   color: var(--pet-ui-status-danger);
 }
 
-.pet-reply-bubble__close {
+/* 悬停 / 焦点进入时，气泡下沿浮现操作行（当前只有关闭，后续可扩展快捷操作），
+   对齐远离角色的一端。操作行凸出宿主盒，容器以 data-pet-overlay-hit-extend
+   扩展 overlay 命中区；padding-top 覆盖气泡与按钮之间的缝隙，移入过程 hover
+   不中断。按钮沿用宿主的 drop-shadow 获得描边与浮层软影。 */
+.pet-reply-bubble__actions {
   position: absolute;
-  top: 4px;
-  right: 3px;
+  top: 100%;
+  right: 0;
+  display: flex;
+  gap: 6px;
+  padding-top: 6px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.pet-reply-bubble-host[data-pet-speech-bubble-side="right"] .pet-reply-bubble__actions {
+  right: auto;
+  left: 0;
+}
+
+.pet-reply-bubble-host[data-pet-overlay-hover] .pet-reply-bubble__actions,
+.pet-reply-bubble-host:hover .pet-reply-bubble__actions,
+.pet-reply-bubble-host:focus-within .pet-reply-bubble__actions {
+  opacity: 1;
+}
+
+.pet-reply-bubble__close {
   width: 24px;
   height: 24px;
+  display: grid;
+  place-items: center;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: transparent;
+  background: var(--pet-reply-fill);
   color: var(--pet-ui-content-secondary);
-  font: 400 17px/1 var(--pet-ui-font-system);
-  opacity: 0;
+  font: 400 15px/1 var(--pet-ui-font-system);
   cursor: pointer;
-}
-
-.pet-reply-bubble-host[data-pet-overlay-hover] .pet-reply-bubble__close,
-.pet-reply-bubble-host:hover .pet-reply-bubble__close,
-.pet-reply-bubble-host:focus-within .pet-reply-bubble__close {
-  opacity: 1;
 }
 
 .pet-reply-bubble__close:hover {
@@ -106,12 +111,16 @@
   color: var(--pet-ui-content-primary);
 }
 
-.pet-reply-bubble__open:focus-visible,
-.pet-reply-bubble__close:focus-visible {
+.pet-reply-bubble__open:focus-visible {
   outline: var(--pet-ui-focus-outline);
   outline-offset: -3px;
 }
 
+.pet-reply-bubble__close:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
+}
+
 @media (hover: none) {
-  .pet-reply-bubble__close { opacity: 1; }
+  .pet-reply-bubble__actions { opacity: 1; }
 }

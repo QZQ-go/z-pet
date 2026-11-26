@@ -174,5 +174,9 @@ function renderBubble(host: HTMLElement, bubble: PetDesktopReplyBubble | undefin
 	close.setAttribute("aria-label", "关闭气泡");
 	close.dataset.petReplyBubbleClose = "true";
 	close.textContent = "×";
-	host.replaceChildren(open, close);
+	const actions = host.ownerDocument.createElement("div");
+	actions.className = "pet-reply-bubble__actions";
+	actions.dataset.petOverlayHitExtend = "true";
+	actions.append(close);
+	host.replaceChildren(open, actions);
 }
