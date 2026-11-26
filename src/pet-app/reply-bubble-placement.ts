@@ -134,6 +134,8 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		if (version !== revision || host.blocked()) return;
 		scaleChangePending = false;
 		bubble.dataset.petReplyBubbleSide = side;
+		// 共享气泡外壳以尾巴所在边缘描述方向：气泡在桌宠右侧时尾巴朝左。
+		bubble.dataset.petSpeechBubbleSide = side === "right" ? "left" : "right";
 		bubble.style.left = point.x + "px";
 		bubble.style.top = point.y + "px";
 		bubble.style.setProperty("--pet-reply-tail-y", position.tailY + "px");

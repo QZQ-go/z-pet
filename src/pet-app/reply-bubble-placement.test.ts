@@ -74,6 +74,7 @@ describe("pet speech bubble placement", () => {
 		placement.setBubble(bubble);
 		await vi.advanceTimersByTimeAsync(32);
 		expect(bubble.dataset.petReplyBubbleSide).toBe("right");
+		expect(bubble.dataset.petSpeechBubbleSide).toBe("left");
 		const previousFrame = frameRect();
 		applyLayout.mockClear();
 		scale = 0.5;

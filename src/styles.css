@@ -3,6 +3,7 @@
 @import "./styles/app-shell.css";
 @import "./styles/ui-primitives.css";
 @import "./styles/ui-primitive-adapters.css";
+@import "./styles/pet-speech-bubble.css";
 @import "./styles/pet-stage.css";
 @import "./styles/console.css";
 @import "./styles/console-ai-settings.css";

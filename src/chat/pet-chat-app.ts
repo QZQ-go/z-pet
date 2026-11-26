@@ -2105,7 +2105,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 					return rendered + userSuffix + renderRegenerationNotice(message.id);
 			}).join(''),
 				typingMessageHtml: isThinking
-					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing aria-label="${escapeHtml(companionName)}正在回复"><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">${assistant.getStatus() === 'waiting-approval' ? '正在等你授权…' : assistant.getStatus() === 'running' ? '正在处理你的任务…' : '正在想怎么回答…'}</div></article>`
+					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing aria-label="${escapeHtml(companionName)}正在回复"><div class="pet-chat-message__bubble pet-chat-message__bubble--typing pet-speech-bubble" data-pet-speech-bubble-side="left">${assistant.getStatus() === 'waiting-approval' ? '正在等你授权…' : assistant.getStatus() === 'running' ? '正在处理你的任务…' : '正在想怎么回答…'}</div></article>`
 					: '',
 				readinessMessage: readiness.status === 'ready' ? undefined : readiness.message,
 				isReadinessBlocked: readiness.status === 'blocked',

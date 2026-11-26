@@ -38,6 +38,7 @@ tokens.css
 app-shell.css
 ui-primitives.css
 ui-primitive-adapters.css
+pet-speech-bubble.css
 pet-stage.css
 console / authoring / playground / chat view styles
 responsive.css
@@ -197,7 +198,7 @@ http://localhost:1420/?view=playground&demo=ui-governance&frame=standalone
 
 这些真实控制台 section 都应进入统一 workspace scaffold：workspace header 表达当前对象和主操作，status anchor 承接持续状态或空锚点，body 承接 section 自己的业务结构。Scaffold 统一不等于版式统一；各 section 不应重新发明 shell 级 padding、scroll owner、窄窗口导航或大块 summary card，也不应为了套用 lane 把自然的全宽列表或表单硬拆成两栏。
 
-聊天窗口可以复用 sidebar、row、search input、menu、route chip、composer surface、dialog、pill action 和 branch button，但消息气泡、Markdown、代码块、typing / error 状态、消息时间线和 companion opening empty state 仍由 `chat-window-ui-design.md` 约束。
+聊天窗口可以复用 sidebar、row、search input、menu、route chip、composer surface、dialog、pill action 和 branch button，但消息气泡、Markdown、代码块、typing / error 状态、消息时间线和 companion opening empty state 仍由 `chat-window-ui-design.md` 约束。消息气泡的外壳铬（填充、圆角、弧形尾巴与合并剪影描边）自 2026-11 起由 `pet-speech-bubble.css` 共享层与桌面回复气泡同源承接，页面侧只通过 `--pet-speech-bubble-*` 变量表达用户 / 桌宠 / 错误 / 编辑变体。
 
 Lab / Hatch authoring surface 应复用 shared primitive 的基础外壳，例如 button、field、input、textarea、select、empty state、surface card、tag、list row、status strip、disclosure、dialog、toast 和 menu。Lab 页面 CSS 只保留 authoring 领域布局与特殊状态，例如 task summary、persona preview、stage progress、slot coverage、package review、credential section、canvas / inspector 分区和窄窗口 fallback。App 内 Lab 当前冻结，不要求迁移旧蓝图；未来重启须先重新确认产品范围。
 

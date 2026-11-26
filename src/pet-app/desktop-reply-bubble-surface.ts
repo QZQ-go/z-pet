@@ -31,7 +31,7 @@ export interface AttachDesktopReplyBubbleSurfaceOptions {
 	ownerDocument?: Document;
 }
 
-const BUBBLE_HOST_CLASS = "pet-reply-bubble-host";
+const BUBBLE_HOST_CLASS = "pet-reply-bubble-host pet-speech-bubble";
 
 export function attachDesktopReplyBubbleSurface({
 	preferencesService,

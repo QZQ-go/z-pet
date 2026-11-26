@@ -161,7 +161,7 @@ export function renderMessage(
   return `
     <article class="pet-chat-message pet-chat-message--${message.role}${message.errorKind ? ' pet-chat-message--error' : ''}${editing ? ' pet-chat-message--editing' : ''}" data-chat-message="${message.role}" data-chat-message-id="${escapedMessageId}" aria-label="${message.role === 'user' ? '你的消息' : `${escapeHtml(companionIdentity.name)}的消息`}"${message.errorKind ? ` data-chat-message-error="${escapeHtml(message.errorKind)}"` : ''}>
       <div class="pet-chat-message__stack">
-        <div class="pet-chat-message__bubble">
+        <div class="pet-chat-message__bubble pet-speech-bubble" data-pet-speech-bubble-side="${message.role === 'user' ? 'right' : 'left'}">
           ${renderMessageAttachments(message.attachments)}
           ${editing ? renderMessageEditor(editing) : `<div class="pet-chat-message__content">${renderPetChatMessageContent(message.text || (message.errorKind ? getPetChatErrorMessage(message.errorKind) : ''))}</div>${renderMessageTerminalStatus(message.metadata)}`}
         </div>

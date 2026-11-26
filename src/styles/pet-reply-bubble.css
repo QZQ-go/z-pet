@@ -2,6 +2,9 @@
   --pet-reply-fill: color-mix(in srgb, var(--pet-ui-surface-raised) 91%, var(--pet-ui-accent));
   --pet-reply-glint: color-mix(in srgb, var(--pet-ui-surface-raised) 96%, var(--pet-ui-on-action));
   --pet-reply-ink: color-mix(in srgb, var(--pet-ui-accent) 62%, var(--pet-reply-fill));
+  --pet-speech-bubble-fill: var(--pet-reply-fill);
+  --pet-speech-bubble-radius: 18px;
+  --pet-speech-bubble-tail-top: clamp(16px, var(--pet-reply-tail-y, 50%), calc(100% - 16px));
   position: fixed;
   top: 16px;
   left: 16px;
@@ -9,10 +12,9 @@
   width: max-content;
   max-width: min(348px, var(--pet-reply-max-width, 348px));
   box-sizing: border-box;
-  border-radius: 18px;
-  background: var(--pet-reply-fill);
-  /* Cast one shadow around the body and the curved tail, including their join. */
-  filter: drop-shadow(0 0 1px var(--pet-ui-border-strong))
+  /* 气泡铬（圆角 / 填充 / 尾巴）由共享 pet-speech-bubble 承担；这里在
+     hairline 描边之外追加浮层软影，轮廓始终包裹主体与尾巴的合并剪影。 */
+  filter: drop-shadow(0 0 1px var(--pet-speech-bubble-outline))
     drop-shadow(0 3px 5px var(--pet-ui-scrim));
   color: var(--pet-ui-content-primary);
   font: 400 17px/1.5 var(--pet-ui-font-system);
@@ -26,25 +28,6 @@
   border-radius: inherit;
   background: radial-gradient(ellipse at 50% 0%, var(--pet-reply-glint), transparent 76%);
   pointer-events: none;
-}
-
-.pet-reply-bubble-host::after {
-  content: "";
-  position: absolute;
-  right: calc(100% - 1px);
-  top: clamp(16px, var(--pet-reply-tail-y, 50%), calc(100% - 16px));
-  width: 15px;
-  height: 18px;
-  background: var(--pet-reply-fill);
-  clip-path: path("M15 0 C14 6 9 10 1 13 Q-1 14 2 15 C7 16 12 15 15 14 Z");
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.pet-reply-bubble-host[data-pet-reply-bubble-side="left"]::after {
-  left: calc(100% - 1px);
-  right: auto;
-  transform: translateY(-50%) scaleX(-1);
 }
 
 .pet-reply-bubble__open {

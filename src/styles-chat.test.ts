@@ -6,6 +6,7 @@ import {
 	chatStoryStyles,
 	windowChromeStyles,
 	petReplyBubbleStyles,
+	speechBubbleStyles,
 	appShellStyles,
 	expectRuleContainsFrom,
 	expectRuleContains,
@@ -327,23 +328,42 @@ describe('chat styles contract', () => {
     expectNoRule('.pet-chat-suggestion:hover');
     expectRuleContains('.pet-chat-message--user .pet-chat-message__bubble', [
       /justify-self:\s*end;/,
-      /background:\s*color-mix\(in srgb, var\(--pet-ui-accent\) 14%, var\(--pet-ui-surface\)\);/,
-      /color:\s*var\(--pet-ui-text\);/,
-      /border-bottom-right-radius:\s*4px;/,
+      /--pet-speech-bubble-fill:\s*color-mix\(in srgb, var\(--pet-ui-accent\) 14%, var\(--pet-ui-surface\)\);/,
+      /--pet-speech-bubble-outline:\s*transparent;/,
     ]);
     expectRuleContains('.pet-chat-message--pet .pet-chat-message__bubble', [
       /justify-self:\s*start;/,
     ]);
-    expectRuleContains('.pet-chat-message--pet:not(.pet-chat-message--error) .pet-chat-message__bubble', [
-      /border-color:\s*var\(--pet-ui-border\);/,
-      /background:\s*var\(--pet-ui-surface\);/,
-      /border-bottom-left-radius:\s*4px;/,
+    expectRuleContains('.pet-chat-message__bubble', [
+      /--pet-speech-bubble-tail-top:\s*calc\(100% - var\(--pet-speech-bubble-radius\) - 16px\);/,
+      /--pet-speech-bubble-tail-shift:\s*none;/,
     ]);
-    expectRuleContains('.pet-chat-message--pet .pet-chat-message__bubble::after', [
-      /clip-path:\s*polygon\(100% 0, 100% 100%, 0 100%\);/,
+    expectRuleContains('.pet-chat-message--editing .pet-chat-message__bubble::after', [
+      /content:\s*none;/,
     ]);
-    expectRuleContains('.pet-chat-message--user .pet-chat-message__bubble::after', [
-      /clip-path:\s*polygon\(0 0, 0 100%, 100% 100%\);/,
+    expectNoRuleIn(chatStyles, '.pet-chat-message--pet:not(.pet-chat-message--error) .pet-chat-message__bubble');
+    expectNoRuleIn(chatStyles, '.pet-chat-message--pet .pet-chat-message__bubble::after');
+    expectRuleContainsFrom(speechBubbleStyles, '.pet-speech-bubble', [
+      /--pet-speech-bubble-fill:\s*var\(--pet-ui-surface\);/,
+      /--pet-speech-bubble-outline:\s*var\(--pet-ui-border-strong\);/,
+      /--pet-speech-bubble-radius:\s*12px;/,
+      /border:\s*0;/,
+      /border-radius:\s*var\(--pet-speech-bubble-radius\);/,
+      /background:\s*var\(--pet-speech-bubble-fill\);/,
+      /filter:\s*drop-shadow\(0 0 1px var\(--pet-speech-bubble-outline\)\);/,
+    ]);
+    expectRuleContainsFrom(speechBubbleStyles, '.pet-speech-bubble::after', [
+      /right:\s*calc\(100% - 1px\);/,
+      /top:\s*var\(--pet-speech-bubble-tail-top\);/,
+      /width:\s*15px;/,
+      /height:\s*18px;/,
+      /background:\s*var\(--pet-speech-bubble-fill\);/,
+      /clip-path:\s*path\("M15 0 C14 6 9 10 1 13 Q-1 14 2 15 C7 16 12 15 15 14 Z"\);/,
+      /transform:\s*var\(--pet-speech-bubble-tail-shift\);/,
+    ]);
+    expectRuleContainsFrom(speechBubbleStyles, '.pet-speech-bubble[data-pet-speech-bubble-side="right"]::after', [
+      /left:\s*calc\(100% - 1px\);/,
+      /scale:\s*-1 1;/,
     ]);
     expectRuleContains('.pet-chat-message__stack', [
       /display:\s*grid;/,
@@ -354,8 +374,8 @@ describe('chat styles contract', () => {
       /justify-self:\s*stretch;/,
     ]);
     expectRuleContains('.pet-chat-message--error .pet-chat-message__bubble', [
-      /border-color:\s*color-mix\(in srgb,\s*var\(--pet-ui-danger\)\s*18%,\s*transparent\);/,
-      /background:\s*color-mix\(in srgb,\s*var\(--pet-ui-danger\)\s*8%,\s*transparent\);/,
+      /--pet-speech-bubble-fill:\s*color-mix\(in srgb,\s*var\(--pet-ui-danger\)\s*8%,\s*var\(--pet-ui-surface\)\);/,
+      /--pet-speech-bubble-outline:\s*var\(--pet-ui-danger-border-strong\);/,
     ]);
     expectRuleContains('.pet-chat-message__content', [
       /display:\s*grid;/,
@@ -743,6 +763,8 @@ describe('chat styles contract', () => {
     expect(petReplyBubbleStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
     expectRuleContainsFrom(petReplyBubbleStyles, '.pet-reply-bubble-host', [
       /--pet-reply-fill:[^;]*var\(--pet-ui-surface-raised\)/,
+      /--pet-speech-bubble-fill:\s*var\(--pet-reply-fill\);/,
+      /--pet-speech-bubble-radius:\s*18px;/,
       /color: var\(--pet-ui-content-primary\);/,
       /filter:[^;]*var\(--pet-ui-scrim\)/,
     ]);
