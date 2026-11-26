@@ -69,7 +69,7 @@
 /* 悬停 / 焦点进入时，气泡下沿浮现操作行（当前只有关闭，后续可扩展快捷操作），
    对齐远离角色的一端。操作行凸出宿主盒，容器以 data-pet-overlay-hit-extend
    扩展 overlay 命中区；padding-top 覆盖气泡与按钮之间的缝隙，移入过程 hover
-   不中断。按钮沿用宿主的 drop-shadow 获得描边与浮层软影。 */
+   不中断。 */
 .pet-reply-bubble__actions {
   position: absolute;
   top: 100%;
@@ -92,6 +92,9 @@
   opacity: 1;
 }
 
+/* 关闭是卡通贴纸式纯图标：白字形压在深色粗描边上（on-action 与 action-solid
+   的既有配对），锐利描边在深浅壁纸上都干净，不加圆底、不用模糊光晕；
+   hover 提亮并轻微放大。 */
 .pet-reply-bubble__close {
   width: 24px;
   height: 24px;
@@ -100,15 +103,34 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--pet-reply-fill);
-  color: var(--pet-ui-content-secondary);
-  font: 400 15px/1 var(--pet-ui-font-system);
+  background: transparent;
   cursor: pointer;
+  opacity: 0.85;
+  transition: opacity 0.12s ease, transform 0.12s ease;
 }
 
 .pet-reply-bubble__close:hover {
-  background: var(--pet-ui-action-quiet-hover);
-  color: var(--pet-ui-content-primary);
+  opacity: 1;
+  transform: scale(1.15);
+}
+
+.pet-reply-bubble__close svg {
+  display: block;
+}
+
+.pet-reply-bubble__close path {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.pet-reply-bubble__close-outline {
+  stroke: var(--pet-ui-action-solid);
+  stroke-width: 6.5;
+}
+
+.pet-reply-bubble__close-glyph {
+  stroke: var(--pet-ui-on-action);
+  stroke-width: 3.5;
 }
 
 .pet-reply-bubble__open:focus-visible {
