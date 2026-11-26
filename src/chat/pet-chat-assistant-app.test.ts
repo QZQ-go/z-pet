@@ -228,4 +228,41 @@ describe('assistant integration in the chat app', () => {
     finishWork();
     await vi.advanceTimersByTimeAsync(3000);
   });
+
+  it('keeps the work process under the user message and lists output files below the reply bubble', async () => {
+    const { client } = clientFixture();
+    const root = document.createElement('div'); document.body.append(root);
+    let finish!: () => void;
+    const finishing = new Promise<void>((resolve) => { finish = resolve; });
+    const respond: PetChatResponder = async function* (input) {
+      const ids = { conversationId: input.conversationId!, messageId: input.messageId! };
+      await finishing;
+      yield { type: 'chat-text-delta', ...ids, delta: '整理好了。' };
+      yield { type: 'chat-completed', ...ids };
+    };
+    controllers.push(mountPetChatApp(root, { assistantClient: client, respond, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
+    submit(root);
+    // 答复产生前：工作过程与成果槽位依次跟在用户消息后面（中间隔着常驻的上下文预算槽）。
+    await vi.waitFor(() => {
+      const pendingUser = [...root.querySelectorAll<HTMLElement>('article[data-chat-message="user"]')].pop()!;
+      const budgetSlot = pendingUser.nextElementSibling;
+      expect(budgetSlot?.getAttribute('data-chat-context-budget-slot')).toBe(pendingUser.dataset.chatMessageId);
+      expect(budgetSlot?.nextElementSibling?.getAttribute('data-chat-assistant-activity')).toBe(pendingUser.dataset.chatMessageId);
+      expect(budgetSlot?.nextElementSibling?.nextElementSibling?.getAttribute('data-chat-assistant-outputs')).toBe(pendingUser.dataset.chatMessageId);
+    });
+    finish();
+    await vi.waitFor(() => expect(root.textContent).toContain('整理好了。'));
+    const user = [...root.querySelectorAll<HTMLElement>('article[data-chat-message="user"]')].pop()!;
+    const activity = user.nextElementSibling?.nextElementSibling;
+    expect(user.nextElementSibling?.getAttribute('data-chat-context-budget-slot')).toBe(user.dataset.chatMessageId);
+    expect(activity?.getAttribute('data-chat-assistant-activity')).toBe(user.dataset.chatMessageId);
+    const reply = activity?.nextElementSibling;
+    expect(reply?.getAttribute('data-chat-message')).toBe('pet');
+    expect(reply?.textContent).toContain('整理好了。');
+    // 成果槽位附属在回复消息内：位于气泡与消息操作行之间。
+    const outputs = reply?.querySelector('[data-chat-assistant-outputs]');
+    expect(outputs?.getAttribute('data-chat-assistant-outputs')).toBe(user.dataset.chatMessageId);
+    expect(outputs?.previousElementSibling?.classList.contains('pet-chat-message__bubble')).toBe(true);
+    expect(outputs?.nextElementSibling?.classList.contains('pet-chat-message__actions')).toBe(true);
+  });
 });

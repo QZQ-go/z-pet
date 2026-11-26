@@ -492,12 +492,17 @@ describe('assistant chat state and authorization', () => {
     const detail = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="task-task-pet-a"]')!;
     expect(detail.open).toBe(true);
     expect(root.querySelector('[data-assistant-open]')!.closest('details')).toBeNull();
-    expect(root.querySelectorAll('[data-assistant-open]')).toHaveLength(1);
+    // 分割按钮：主按钮直接打开，「定位」收进箭头菜单。
+    expect(root.querySelectorAll('.pet-chat-assistant__file-open')).toHaveLength(1);
     click(root, '[data-assistant-open]');
     await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledWith('pet-a', path));
     await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-assistant-permission]')!.disabled).toBe(false));
+    expect(root.querySelector<HTMLElement>('.pet-chat-assistant__file-menu')!.hidden).toBe(true);
+    click(root, '[data-assistant-file-menu]');
+    expect(root.querySelector<HTMLElement>('.pet-chat-assistant__file-menu')!.hidden).toBe(false);
     click(root, '[data-assistant-reveal]');
     await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledWith('pet-a', path));
+    expect(root.querySelector<HTMLElement>('.pet-chat-assistant__file-menu')!.hidden).toBe(true);
     const record = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-op-write"]')!;
     expect(record.open).toBe(false);
     expect(record.textContent).toContain(backupPath);
@@ -516,7 +521,7 @@ describe('assistant chat state and authorization', () => {
     const { client } = createClient(fixture('pet-a', [task]));
     const { root, controller } = mount(client);
     await controller.refresh();
-    expect([...root.querySelectorAll<HTMLElement>('[data-assistant-open]')].map(button => button.dataset.assistantOpen)).toEqual(['/local/failed-command.log', '/local/result.md']);
+    expect([...root.querySelectorAll<HTMLElement>('.pet-chat-assistant__file-open')].map(button => button.dataset.assistantOpen)).toEqual(['/local/failed-command.log', '/local/result.md']);
     expect(root.querySelector('[data-assistant-open="/local/failed-command.log"]')!.closest('li')!.textContent).toContain('命令输出');
     const record = root.querySelector('[data-assistant-disclosure="operation-op-bash-error"]')!;
     expect(record.querySelector('code')!.textContent).toBe(command);
@@ -526,6 +531,60 @@ describe('assistant chat state and authorization', () => {
     expect(record.querySelector('result')).toBeNull();
     click(root, '[data-assistant-open="/local/failed-command.log"]');
     await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledWith('pet-a', '/local/failed-command.log'));
+  });
+
+  it('labels output files with their basic type and full path tooltip', async () => {
+    const operation = (id: string, path: string) => ({ id, tool: 'create_text_file', path, code: 'created', ok: true, at: 1, bytes: 10, backupPath: null });
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      operation('op-image', '/local/cover.webp'),
+      operation('op-text', '/local/notes.md'),
+      operation('op-archive', '/local/pet.zpet'),
+      operation('op-plain', '/local/LICENSE'),
+    ] };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    const rows = [...root.querySelectorAll<HTMLElement>('.pet-chat-assistant__files > li')];
+    expect(rows.map((row) => row.querySelector('.pet-chat-assistant__file-kind')?.textContent)).toEqual(['图片', '文本', '压缩包', '文件']);
+    expect(rows.map((row) => row.querySelector('.pet-chat-assistant__file-icon')?.getAttribute('data-kind'))).toEqual(['image', 'text', 'archive', 'file']);
+    expect(rows[0]!.querySelector('.pet-chat-assistant__filename')?.getAttribute('title')).toBe('/local/cover.webp');
+    expect(root.querySelector('[data-assistant-file-menu]')?.getAttribute('aria-haspopup')).toBe('menu');
+  });
+
+  it('keeps the file action menu open across polling re-renders and dismisses it predictably', async () => {
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { id: 'op-1', tool: 'create_text_file', path: '/local/result.md', code: 'created', ok: true, at: 1, bytes: 10, backupPath: null },
+    ] };
+    const f = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    const menu = () => root.querySelector<HTMLElement>('.pet-chat-assistant__file-menu')!;
+    const caret = () => root.querySelector<HTMLButtonElement>('[data-assistant-file-menu]')!;
+    const key = (value: string) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true }));
+
+    caret().click();
+    expect(menu().hidden).toBe(false);
+    expect(caret().getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(menu().querySelector('[data-assistant-open]'));
+    // 快照变化触发整卡重渲染，菜单保持打开且焦点落在等价项上。
+    f.set(fixture('pet-a', [{ ...task, status: 'completed', finishedAt: 2 }]));
+    await controller.refresh();
+    expect(menu().hidden).toBe(false);
+    expect(caret().getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(menu().querySelector('[data-assistant-open]'));
+
+    key('Escape');
+    expect(menu().hidden).toBe(true);
+    expect(caret().getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(caret());
+
+    caret().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+    expect(menu().hidden).toBe(false);
+    expect(document.activeElement).toBe(menu().querySelector('[data-assistant-reveal]'));
+    key('ArrowDown');
+    expect(document.activeElement).toBe(menu().querySelector('[data-assistant-open]'));
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect(menu().hidden).toBe(true);
   });
 
   it.each(['failed', 'cancelled', 'interrupted'] as const)('preserves %s status and failed operation details in the compact trace', async (status) => {

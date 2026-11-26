@@ -101,6 +101,16 @@
   display: none;
 }
 
+.pet-chat-assistant__outputs {
+  display: grid;
+  min-width: 0;
+  width: 100%;
+}
+
+.pet-chat-assistant__outputs:empty {
+  display: none;
+}
+
 .pet-chat-assistant__task {
   display: grid;
   min-width: 0;
@@ -209,7 +219,7 @@ summary.pet-chat-assistant__execution-summary:hover {
 .pet-chat-assistant__scope,
 .pet-chat-assistant__notice,
 .pet-chat-assistant__path,
-.pet-chat-assistant__file-size {
+.pet-chat-assistant__file-kind {
   font-size: 12px;
   color: var(--pet-ui-text-muted);
 }
@@ -247,18 +257,62 @@ summary.pet-chat-assistant__execution-summary:hover {
   overflow-wrap: anywhere;
 }
 
-.pet-chat-assistant__actions,
-.pet-chat-assistant__file-actions {
+.pet-chat-assistant__actions {
   display: flex;
   flex: 0 0 auto;
   flex-wrap: wrap;
   gap: 4px;
 }
 
-.pet-chat-assistant__file-actions .pet-ui-button {
+/* 成果操作是分割按钮 + 绝对定位菜单的宿主。 */
+.pet-chat-assistant__file-actions {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+.pet-chat-assistant__file-split {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.pet-chat-assistant__file-split .pet-ui-button {
   min-height: 28px;
-  padding: 3px 6px;
+  padding: 3px 10px;
   font-size: 12px;
+}
+
+.pet-chat-assistant__file-open {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.pet-chat-assistant__file-more {
+  margin-left: -1px;
+  padding-right: 5px;
+  padding-left: 5px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.pet-chat-assistant__file-more:hover:not(:disabled),
+.pet-chat-assistant__file-more:focus-visible,
+.pet-chat-assistant__file-more[aria-expanded="true"] {
+  z-index: 1;
+}
+
+.pet-chat-assistant__file-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 12;
+  min-width: 112px;
+}
+
+.pet-chat-assistant__file-menu--up {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 
 .pet-chat-assistant__files,
@@ -269,6 +323,21 @@ summary.pet-chat-assistant__execution-summary:hover {
   padding: 0;
   min-width: 0;
   list-style: none;
+}
+
+/* 成果卡片与回复气泡同栏：左缘对齐、最大宽度一致，多张卡片等宽。 */
+.pet-chat-assistant__files {
+  width: min(680px, 88%);
+  max-width: 100%;
+}
+
+/* 附属在回复消息内时，栏宽由消息堆栈提供；带成果卡片的消息堆栈撑满气泡栏。 */
+.pet-chat-message__stack .pet-chat-assistant__files {
+  width: 100%;
+}
+
+.pet-chat-message__stack:has(.pet-chat-assistant__outputs:not(:empty)) {
+  width: 100%;
 }
 
 .pet-chat-assistant__files > li,
@@ -330,23 +399,40 @@ summary.pet-chat-assistant__record-line:hover { background: var(--pet-ui-surface
 
 .pet-chat-assistant__files > li {
   justify-content: flex-start;
-  padding: 5px 9px;
+  gap: 9px;
+  padding: 6px 9px;
   border: 1px solid var(--pet-ui-border);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--pet-ui-surface);
 }
-.pet-chat-assistant__files .pet-chat-assistant__filename { flex: 1; }
+.pet-chat-assistant__files .pet-chat-assistant__file-description { flex: 1; }
+
+.pet-chat-assistant__file-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 7px;
+  background: var(--pet-ui-surface-soft);
+  color: var(--pet-ui-text-muted);
+}
 
 .pet-chat-assistant__file-description {
   display: grid;
   min-width: 0;
-  gap: 2px;
+  gap: 1px;
 }
 
 .pet-chat-assistant__filename {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
+.pet-chat-assistant__file-kind { line-height: 1.3; }
 
 .pet-chat-assistant__error {
   display: flex;

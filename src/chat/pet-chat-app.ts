@@ -2094,7 +2094,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				assistantActivityHtml: assistant.activityHtml(),
 				assistantPermissionHtml: assistant.permissionHtml(),
 				shouldShowIntro,
-				messagesHtml: renderHistoryNotice(activeSession) + activeMessages.map((message) => renderMessage(message, companionIdentity, { editing: messageEditing, canRetry: Boolean(getChatRecoveryTarget(activeSession, message.id)), busy: Boolean(thinkingSessionId || messageEditing || isCheckingSubmission || historyMutation || pendingConnectionIntent) }) + (message.role === 'user' ? contextBudgetSlotHtml(activeSession, message) + assistant.activityHtml(message.id) : '') + renderRegenerationNotice(message.id)).join(''),
+				messagesHtml: renderHistoryNotice(activeSession) + activeMessages.map((message, index) => {
+					// 成果文件附属在回复消息上（气泡与消息操作之间）；答复产生前暂跟在用户消息后面。
+					// 工作过程本身的位置不变，始终留在用户消息下。
+					const isVisibleReply = (candidate: PetChatMessage | undefined) => candidate?.role === 'pet' && (candidate.metadata?.status !== 'streaming' || Boolean(candidate.text.trim()));
+					const previous = activeMessages[index - 1];
+					const workOwnerId = message.role === 'pet' && isVisibleReply(message) && previous?.role === 'user' ? previous.id : undefined;
+					const rendered = renderMessage(message, companionIdentity, { editing: messageEditing, canRetry: Boolean(getChatRecoveryTarget(activeSession, message.id)), busy: Boolean(thinkingSessionId || messageEditing || isCheckingSubmission || historyMutation || pendingConnectionIntent), afterBubbleHtml: workOwnerId ? assistant.outputsSlotHtml(workOwnerId) : undefined });
+					const userSuffix = message.role === 'user' ? contextBudgetSlotHtml(activeSession, message) + assistant.activityHtml(message.id) + (isVisibleReply(activeMessages[index + 1]) ? '' : assistant.outputsSlotHtml(message.id)) : '';
+					return rendered + userSuffix + renderRegenerationNotice(message.id);
+			}).join(''),
 				typingMessageHtml: isThinking
 					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing aria-label="${escapeHtml(companionName)}正在回复"><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">${assistant.getStatus() === 'waiting-approval' ? '正在等你授权…' : assistant.getStatus() === 'running' ? '正在处理你的任务…' : '正在想怎么回答…'}</div></article>`
 					: '',

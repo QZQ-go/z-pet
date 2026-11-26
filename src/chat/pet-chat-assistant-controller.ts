@@ -27,6 +27,47 @@ function pathName(path: string): string {
   return path.split(/[\\/]/u).filter(Boolean).pop() ?? path;
 }
 
+const FILE_KIND_LABELS = {
+  image: '图片', video: '视频', audio: '音频', text: '文本', document: '文档',
+  spreadsheet: '表格', presentation: '演示', archive: '压缩包', code: '代码', file: '文件',
+} as const;
+type FileKind = keyof typeof FILE_KIND_LABELS;
+const FILE_KIND_EXTENSIONS: Record<FileKind, readonly string[]> = {
+  image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp', 'heic', 'heif', 'ico'],
+  video: ['mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v', 'flv'],
+  audio: ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'oga', 'opus', 'wma'],
+  text: ['txt', 'md', 'markdown', 'rtf', 'log'],
+  document: ['pdf', 'doc', 'docx', 'pages', 'odt'],
+  spreadsheet: ['xls', 'xlsx', 'csv', 'tsv', 'numbers', 'ods'],
+  presentation: ['ppt', 'pptx', 'key', 'odp'],
+  archive: ['zip', 'zpet', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar'],
+  code: ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts', 'json', 'jsonc', 'css', 'scss', 'less', 'html', 'htm', 'vue', 'svelte', 'py', 'rs', 'swift', 'go', 'java', 'kt', 'c', 'cc', 'cpp', 'h', 'hpp', 'sh', 'yml', 'yaml', 'toml', 'xml', 'sql', 'lua', 'rb', 'php'],
+  file: [],
+};
+
+function fileKindOf(path: string): FileKind {
+  const name = pathName(path);
+  const dot = name.lastIndexOf('.');
+  const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+  for (const [kind, extensions] of Object.entries(FILE_KIND_EXTENSIONS) as [FileKind, readonly string[]][]) {
+    if (extensions.includes(extension)) return kind;
+  }
+  return 'file';
+}
+
+const FILE_KIND_ICONS: Record<FileKind, string> = {
+  image: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><rect x="3.4" y="4.4" width="13.2" height="11.2" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="7.4" cy="8.3" r="1.15" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="m5 14.8 3.1-3.1 2.2 2.2 2.6-2.6 2.2 2.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
+  video: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><rect x="3.4" y="5" width="13.2" height="10" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8.5 8v4l3.4-2Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>',
+  audio: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><path d="M8.2 13.6V5.5l5.4-1.3v8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="6.3" cy="13.8" r="1.8" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="11.7" cy="12.4" r="1.8" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
+  text: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><path d="M5.4 2.8h9.2v14.4H5.4Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M7.6 7h4.8m-4.8 3h4.8m-4.8 3h3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
+  document: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><path d="M5.4 2.8h5.6l3.6 3.6v10.8H5.4Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M10.8 2.8v3.8h3.8M7.8 10.6h4.4m-4.4 2.8h4.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
+  spreadsheet: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><rect x="3.4" y="4.4" width="13.2" height="11.2" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M3.4 8.2h13.2M3.4 12h13.2M8 8.2v7.4M12 8.2v7.4" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>',
+  presentation: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><rect x="3" y="3.8" width="14" height="9.4" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10 13.2v2m-2.8 1.4 2.8-1.4 2.8 1.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  archive: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><path d="M4 7.4h12v8a1.2 1.2 0 0 1-1.2 1.2H5.2A1.2 1.2 0 0 1 4 15.4Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="m4 7.4 1.2-3h9.6l1.2 3M8 10.2h4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  code: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><path d="m7.2 6.8-3.2 3.2 3.2 3.2m5.6-6.4 3.2 3.2-3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  file: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><path d="M5.4 2.8h5.6l3.6 3.6v10.8H5.4Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M10.8 2.8v3.8h3.8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>',
+};
+
 export interface PetChatAssistantControllerOptions {
   client?: AssistantClient;
   suiteId?: string;
@@ -75,9 +116,13 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   let observedWorkTaskIds = new Set<string>();
   let lastToolbarHtml = '';
   let lastActivityKey = '';
-  const boundControls = new WeakSet<Element>();
+  const boundControls = new WeakMap<Element, Set<string>>();
   let permissionDismiss: AbortController | undefined;
   let permissionDismissDocument: Document | undefined;
+  let openFileMenuKey: string | undefined;
+  let openFileMenuUp = false;
+  let fileMenuDismiss: AbortController | undefined;
+  let fileMenuDismissDocument: Document | undefined;
   const disclosures = new Map<string, boolean>();
   const appTools = options.appTools;
 
@@ -268,8 +313,21 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     </section>`;
   }
 
+  /** 成果操作是 zcode 式分割按钮：主区直接打开，箭头展开「打开 / 定位」菜单。 */
   function resultButtons(path: string, scope: string): string {
-    return `<div class="pet-chat-assistant__file-actions"><button class="pet-ui-button pet-ui-button--ghost" data-assistant-open="${escapeHtml(path)}" data-assistant-focus="open-${escapeHtml(scope)}-${escapeHtml(path)}" type="button" aria-label="打开 ${escapeHtml(pathName(path))}">打开</button><button class="pet-ui-button pet-ui-button--ghost" data-assistant-reveal="${escapeHtml(path)}" data-assistant-focus="reveal-${escapeHtml(scope)}-${escapeHtml(path)}" type="button" aria-label="定位 ${escapeHtml(pathName(path))}">定位</button></div>`;
+    const name = pathName(path);
+    const key = `${scope}:${path}`;
+    const menuOpen = openFileMenuKey === key;
+    return `<div class="pet-chat-assistant__file-actions" data-assistant-file-actions="${escapeHtml(key)}">
+      <div class="pet-chat-assistant__file-split">
+        <button class="pet-ui-button pet-ui-button--ghost pet-chat-assistant__file-open" data-assistant-open="${escapeHtml(path)}" data-assistant-focus="open-${escapeHtml(scope)}-${escapeHtml(path)}" type="button" aria-label="打开 ${escapeHtml(name)}">打开</button>
+        <button class="pet-ui-button pet-ui-button--ghost pet-chat-assistant__file-more" data-assistant-file-menu="${escapeHtml(key)}" data-assistant-focus="menu-${escapeHtml(scope)}-${escapeHtml(path)}" type="button" aria-haspopup="menu" aria-expanded="${menuOpen}" aria-label="${escapeHtml(name)} 的更多操作"><svg viewBox="0 0 20 20" width="12" height="12" aria-hidden="true" focusable="false"><path d="m6 8.2 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="pet-ui-menu pet-chat-assistant__file-menu${menuOpen && openFileMenuUp ? ' pet-chat-assistant__file-menu--up' : ''}" role="menu" aria-label="文件操作"${menuOpen ? '' : ' hidden'}>
+        <button class="pet-ui-menu__item" data-assistant-open="${escapeHtml(path)}" data-assistant-focus="menu-open-${escapeHtml(scope)}-${escapeHtml(path)}" type="button" role="menuitem">打开</button>
+        <button class="pet-ui-menu__item" data-assistant-reveal="${escapeHtml(path)}" data-assistant-focus="menu-reveal-${escapeHtml(scope)}-${escapeHtml(path)}" type="button" role="menuitem">定位</button>
+      </div>
+    </div>`;
   }
 
   function hostRequestHtml(request: AssistantHostRequest): string {
@@ -449,11 +507,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   }
 
   function taskHtml(task: AssistantTask, readOnly = false): string {
-    const outputs = task.operations.flatMap((operation) => {
-      const path = assistantOperationResultPath(operation);
-      return path && !isAssistantCommandOperation(operation) ? [{ path }] : [];
-    });
-    const uniqueOutputs = [...new Map(outputs.map((output) => [output.path, output])).values()];
     const id = `task-${task.id}`;
     const body = `${operationsHtml(task.operations, task.status)}${task.status === 'cancelled' || task.status === 'interrupted' ? '<p class="pet-chat-assistant__notice">已完成的修改与成果保留；不会自动继续。</p>' : ''}`;
     const heading = `${executionIcon(task.status)}<span class="pet-chat-assistant__execution-label" role="status">${STATUS_LABELS[task.status]}</span><span class="pet-chat-assistant__execution-meta">${escapeHtml(executionSummary(task))}</span>${task.finishedAt && task.finishedAt >= task.startedAt ? `<span class="pet-chat-assistant__duration">${formatDuration(task.finishedAt - task.startedAt)}</span>` : ''}`;
@@ -464,8 +517,25 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       <div class="pet-chat-assistant__execution-row">${execution}${!readOnly && isAssistantTaskActive(task) ? `<button class="pet-ui-button pet-ui-button--ghost pet-chat-assistant__stop" data-assistant-stop="${escapeHtml(task.id)}" data-assistant-focus="stop-${escapeHtml(task.id)}" type="button"${pendingAction ? ' disabled' : ''}>停止</button>` : ''}</div>
       ${!readOnly && task.approval && task.status === 'waiting-approval' ? approvalHtml(task, task.approval) : ''}
       ${!readOnly && task.hostRequest && task.status === 'waiting-host' && appTools ? hostRequestHtml(task.hostRequest) : ''}
-      ${uniqueOutputs.length ? `<ul class="pet-chat-assistant__files" aria-label="本次成果">${uniqueOutputs.map((output) => `<li><span class="pet-chat-assistant__filename">${escapeHtml(pathName(output.path))}</span>${resultButtons(output.path, task.id)}</li>`).join('')}</ul>` : ''}
     </section>`;
+  }
+
+  /** 成果文件独立成槽：工作过程留在用户消息下，文件卡片收在回复气泡下方。 */
+  function outputsHtml(task: AssistantTask): string {
+    const outputs = task.operations.flatMap((operation) => {
+      const path = assistantOperationResultPath(operation);
+      return path && !isAssistantCommandOperation(operation) ? [{ path }] : [];
+    });
+    const uniqueOutputs = [...new Map(outputs.map((output) => [output.path, output])).values()];
+    return uniqueOutputs.length ? `<ul class="pet-chat-assistant__files" aria-label="本次成果">${uniqueOutputs.map((output) => {
+      const kind = fileKindOf(output.path);
+      return `<li><span class="pet-chat-assistant__file-icon" data-kind="${kind}" aria-hidden="true">${FILE_KIND_ICONS[kind]}</span><span class="pet-chat-assistant__file-description"><span class="pet-chat-assistant__filename" title="${escapeHtml(output.path)}">${escapeHtml(pathName(output.path))}</span><span class="pet-chat-assistant__file-kind">${FILE_KIND_LABELS[kind]}</span></span>${resultButtons(output.path, task.id)}</li>`;
+    }).join('')}</ul>` : '';
+  }
+
+  function outputsSlotHtml(messageId: string): string {
+    const task = taskForMessage(messageId);
+    return `<div class="pet-chat-assistant__outputs" data-chat-assistant-outputs="${escapeHtml(messageId)}">${task ? outputsHtml(task) : ''}</div>`;
   }
 
   function formatDuration(ms: number): string {
@@ -475,7 +545,8 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
 
   function activityHtml(messageId?: string): string {
     const task = messageId ? taskForMessage(messageId) : currentTask();
-    return `<div class="pet-chat-assistant__activity" data-chat-assistant-activity="${escapeHtml(messageId ?? '')}">${!messageId && error ? `<div class="pet-chat-assistant__error" role="status"><span>${escapeHtml(error)}</span><button class="pet-ui-button pet-ui-button--ghost" data-assistant-retry data-assistant-focus="retry" type="button">重试</button></div>` : ''}${task ? taskHtml(task, Boolean(messageId && messages?.find((message) => message.id === messageId)?.origin && task.conversationId !== conversationId)) : ''}</div>`;
+    // 无消息锚点的独立槽（旧任务回退）没有回复气泡可跟随，成果文件直接跟在区块内。
+    return `<div class="pet-chat-assistant__activity" data-chat-assistant-activity="${escapeHtml(messageId ?? '')}">${!messageId && error ? `<div class="pet-chat-assistant__error" role="status"><span>${escapeHtml(error)}</span><button class="pet-ui-button pet-ui-button--ghost" data-assistant-retry data-assistant-focus="retry" type="button">重试</button></div>` : ''}${task ? taskHtml(task, Boolean(messageId && messages?.find((message) => message.id === messageId)?.origin && task.conversationId !== conversationId)) : ''}${!messageId && task ? outputsHtml(task) : ''}</div>`;
   }
 
   function activityKey(): string {
@@ -499,6 +570,11 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       const follow = scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
       root.querySelectorAll<HTMLElement>('[data-chat-assistant-activity]').forEach((slot) => {
         const html = activityHtml(slot.dataset.chatAssistantActivity || undefined);
+        const next = fragment(html).firstElementChild!;
+        if (slot.outerHTML !== next.outerHTML) replaceSlotElement(slot, next);
+      });
+      root.querySelectorAll<HTMLElement>('[data-chat-assistant-outputs]').forEach((slot) => {
+        const html = outputsSlotHtml(slot.dataset.chatAssistantOutputs ?? '');
         const next = fragment(html).firstElementChild!;
         if (slot.outerHTML !== next.outerHTML) replaceSlotElement(slot, next);
       });
@@ -804,13 +880,128 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     }
   }
 
+  function fileMenuHosts(): HTMLElement[] {
+    return root ? [...root.querySelectorAll<HTMLElement>('[data-assistant-file-actions]')] : [];
+  }
+
+  /** 开合状态同时驱动手工 DOM 同步与下一次整卡渲染，保证轮询的 outerHTML 比对不会闪关菜单。 */
+  function syncFileMenuDom(focusItem?: 'first' | 'last'): void {
+    for (const host of fileMenuHosts()) {
+      const open = Boolean(openFileMenuKey) && host.dataset.assistantFileActions === openFileMenuKey;
+      const trigger = host.querySelector<HTMLButtonElement>('[data-assistant-file-menu]');
+      const menu = host.querySelector<HTMLElement>('.pet-chat-assistant__file-menu');
+      if (!trigger || !menu) continue;
+      trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      menu.hidden = !open;
+      menu.classList.toggle('pet-chat-assistant__file-menu--up', open && openFileMenuUp);
+      if (open && focusItem) {
+        const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+        (focusItem === 'last' ? items[items.length - 1] : items[0])?.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  function setFileMenuOpen(key: string | undefined, focusItem?: 'first' | 'last'): void {
+    openFileMenuKey = key;
+    if (!key) openFileMenuUp = false;
+    syncFileMenuDom(focusItem);
+  }
+
+  function openFileMenu(host: HTMLElement, focusItem?: 'first' | 'last'): void {
+    const key = host.dataset.assistantFileActions;
+    if (!key) return;
+    const menu = host.querySelector<HTMLElement>('.pet-chat-assistant__file-menu');
+    openFileMenuKey = key;
+    openFileMenuUp = false;
+    if (menu) {
+      menu.hidden = false;
+      openFileMenuUp = fileMenuOpensUp(host, menu);
+    }
+    syncFileMenuDom(focusItem);
+  }
+
+  /** 消息区会裁剪溢出：靠近滚动容器底部时菜单向上展开。 */
+  function fileMenuOpensUp(host: HTMLElement, menu: HTMLElement): boolean {
+    const scroller = host.closest<HTMLElement>('[data-chat-messages]');
+    if (!scroller) return false;
+    const bounds = scroller.getBoundingClientRect();
+    const hostBounds = host.getBoundingClientRect();
+    const height = menu.offsetHeight || 72;
+    const below = bounds.bottom - hostBounds.bottom;
+    const above = hostBounds.top - bounds.top;
+    return below < height + 8 && above > below;
+  }
+
+  function listen(element: Element | null, event: string, handler: EventListener): void {
+    if (!element) return;
+    const events = boundControls.get(element) ?? new Set<string>();
+    if (events.has(event)) return;
+    events.add(event);
+    boundControls.set(element, events);
+    element.addEventListener(event, handler);
+  }
+
+  function bindFileMenus(): void {
+    root!.querySelectorAll<HTMLElement>('[data-assistant-file-actions]').forEach((host) => {      const trigger = host.querySelector<HTMLButtonElement>('[data-assistant-file-menu]');
+      listen(trigger, 'click', () => {
+        if (openFileMenuKey === host.dataset.assistantFileActions) setFileMenuOpen(undefined);
+        else openFileMenu(host, 'first');
+      });
+      listen(trigger, 'keydown', (event) => {
+        const key = (event as KeyboardEvent).key;
+        if (key !== 'ArrowDown' && key !== 'ArrowUp') return;
+        event.preventDefault();
+        event.stopPropagation();
+        openFileMenu(host, key === 'ArrowUp' ? 'last' : 'first');
+      });
+      listen(host, 'click', (event) => {
+        if (event.target instanceof Element && event.target.closest('[role="menuitem"]')) setFileMenuOpen(undefined);
+      });
+      listen(host, 'keydown', (event) => {
+        if (openFileMenuKey !== host.dataset.assistantFileActions) return;
+        const key = (event as KeyboardEvent).key;
+        if (key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          setFileMenuOpen(undefined);
+          host.querySelector<HTMLButtonElement>('[data-assistant-file-menu]')?.focus({ preventScroll: true });
+          return;
+        }
+        if (key === 'Tab') { setFileMenuOpen(undefined); return; }
+        const items = [...host.querySelectorAll<HTMLButtonElement>('.pet-chat-assistant__file-menu [role="menuitem"]')];
+        const index = items.indexOf(root!.ownerDocument.activeElement as HTMLButtonElement);
+        if (index < 0) return;
+        let next: number | undefined;
+        if (key === 'ArrowDown') next = (index + 1) % items.length;
+        else if (key === 'ArrowUp') next = (index <= 0 ? items.length : index) - 1;
+        else if (key === 'Home') next = 0;
+        else if (key === 'End') next = items.length - 1;
+        if (next === undefined) return;
+        event.preventDefault();
+        items[next]?.focus({ preventScroll: true });
+      });
+    });
+    // 外部点击与滚动撤销挂在文档上：跨整卡重渲染保持有效，且与权限菜单的撤销互不干扰。
+    const doc = root!.ownerDocument;
+    if (fileMenuDismissDocument !== doc) {
+      fileMenuDismiss?.abort();
+      fileMenuDismissDocument = doc;
+      fileMenuDismiss = new AbortController();
+      const { signal } = fileMenuDismiss;
+      doc.addEventListener('pointerdown', (event) => {
+        if (!openFileMenuKey) return;
+        const target = event.target;
+        if (target instanceof Node && fileMenuHosts().some((host) => host.contains(target))) return;
+        setFileMenuOpen(undefined);
+      }, { signal });
+      doc.addEventListener('wheel', () => {
+        if (openFileMenuKey) setFileMenuOpen(undefined);
+      }, { signal, passive: true });
+    }
+  }
+
   function bindSlots(): void {
     if (!root) return;
-    function listen(element: Element | null, event: string, handler: EventListener): void {
-      if (!element || boundControls.has(element)) return;
-      boundControls.add(element);
-      element.addEventListener(event, handler);
-    }
     listen(root.querySelector('[data-assistant-space]'), 'click', () => { void openSpace(); });
     root.querySelectorAll<HTMLElement>('[data-assistant-disclosure]').forEach((element) => {
       listen(element, 'toggle', () => {
@@ -880,6 +1071,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     root.querySelectorAll<HTMLButtonElement>('[data-assistant-open], [data-assistant-reveal]').forEach((button) => {
       listen(button, 'click', () => { void action((id) => button.dataset.assistantOpen ? client!.openResult(id, button.dataset.assistantOpen) : client!.revealResult(id, button.dataset.assistantReveal!), '文件未能打开，可能已移动或删除。'); });
     });
+    bindFileMenus();
   }
 
   async function stopSuite(id: string, knownSnapshot?: AssistantSnapshot): Promise<void> {
@@ -902,6 +1094,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     toolbarHtml,
     capabilityHtml,
     activityHtml,
+    outputsSlotHtml,
     permissionHtml,
     canChooseResource: () => Boolean(client && suiteId && !disposed && !pendingAction),
     chooseResource(kind: 'file' | 'directory') {
@@ -967,6 +1160,8 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         readRevision += 1;
         clearTimeout(pollTimer);
         closePermissionMenu();
+        openFileMenuKey = undefined;
+        openFileMenuUp = false;
         suiteId = next.suiteId;
         snapshot = undefined;
         visibleTaskId = undefined;
@@ -991,6 +1186,10 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       focusWindow?.removeEventListener('focus', restoreSpaceFocus);
       permissionDismiss?.abort();
       permissionDismissDocument = undefined;
+      fileMenuDismiss?.abort();
+      fileMenuDismissDocument = undefined;
+      openFileMenuKey = undefined;
+      openFileMenuUp = false;
       generation += 1;
       clearTimeout(pollTimer);
       if (suiteId) void stopSuite(suiteId, snapshot).catch(() => { /* Native window close interrupts any remaining owner tasks. */ });
