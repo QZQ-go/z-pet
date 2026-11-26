@@ -282,7 +282,7 @@ describe('assistant integration in the chat app', () => {
     expect(root.querySelector('[data-chat-typing], [data-chat-stop]')).toBeNull();
   });
 
-  it('keeps the work process under the user message and lists output files below the reply bubble', async () => {
+  it('keeps the live work process under the user message without auto-listing created files as deliverables', async () => {
     const { client } = clientFixture();
     const root = document.createElement('div'); document.body.append(root);
     let finish!: () => void;
@@ -295,13 +295,13 @@ describe('assistant integration in the chat app', () => {
     };
     controllers.push(mountPetChatApp(root, { assistantClient: client, respond, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
     submit(root);
-    // 答复产生前：工作过程与成果槽位依次跟在用户消息后面（中间隔着常驻的上下文预算槽）。
+    // 答复产生前：工作过程跟在用户消息后面（中间隔着常驻的上下文预算槽）。
     await vi.waitFor(() => {
       const pendingUser = [...root.querySelectorAll<HTMLElement>('article[data-chat-message="user"]')].pop()!;
       const budgetSlot = pendingUser.nextElementSibling;
       expect(budgetSlot?.getAttribute('data-chat-context-budget-slot')).toBe(pendingUser.dataset.chatMessageId);
       expect(budgetSlot?.nextElementSibling?.getAttribute('data-chat-assistant-activity')).toBe(pendingUser.dataset.chatMessageId);
-      expect(budgetSlot?.nextElementSibling?.nextElementSibling?.getAttribute('data-chat-assistant-outputs')).toBe(pendingUser.dataset.chatMessageId);
+      expect(root.querySelector('[data-chat-assistant-outputs]')).toBeNull();
     });
     finish();
     await vi.waitFor(() => expect(root.textContent).toContain('整理好了。'));
@@ -312,10 +312,39 @@ describe('assistant integration in the chat app', () => {
     const reply = activity?.nextElementSibling;
     expect(reply?.getAttribute('data-chat-message')).toBe('pet');
     expect(reply?.textContent).toContain('整理好了。');
-    // 成果槽位附属在回复消息内：位于气泡与消息操作行之间。
-    const outputs = reply?.querySelector('[data-chat-assistant-outputs]');
-    expect(outputs?.getAttribute('data-chat-assistant-outputs')).toBe(user.dataset.chatMessageId);
-    expect(outputs?.previousElementSibling?.classList.contains('pet-chat-message__bubble')).toBe(true);
-    expect(outputs?.nextElementSibling?.classList.contains('pet-chat-message__actions')).toBe(true);
+    expect(reply?.querySelector('[data-chat-assistant-outputs]')).toBeNull();
+  });
+
+  it('opens assistant file links and exposes the file actions from the native context menu', async () => {
+    const { client } = clientFixture();
+    const root = document.createElement('div'); document.body.append(root);
+    const respond: PetChatResponder = async function* (input) {
+      const ids = { conversationId: input.conversationId!, messageId: input.messageId! };
+      yield { type: 'chat-text-delta', ...ids, delta: '[报告](file:///local/pet-a/report%20final.pdf)' };
+      yield { type: 'chat-completed', ...ids };
+    };
+    controllers.push(mountPetChatApp(root, { assistantClient: client, respond, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
+    submit(root);
+
+    const link = await vi.waitFor(() => {
+      const rendered = root.querySelector<HTMLAnchorElement>('a[data-chat-file-link]');
+      expect(rendered).not.toBeNull();
+      return rendered!;
+    });
+    const path = '/local/pet-a/report final.pdf';
+    link.click();
+    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledExactlyOnceWith('pet-a', path));
+    await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-assistant-permission]')?.disabled).toBe(false));
+
+    const contextMenuEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 80 });
+    link.dispatchEvent(contextMenuEvent);
+    expect(contextMenuEvent.defaultPrevented).toBe(true);
+    const menu = document.querySelector<HTMLElement>('.pet-chat-file-link-menu')!;
+    expect([...menu.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual([
+      '打开文件', '在资源管理器中打开', '复制文件路径',
+    ]);
+    menu.querySelector<HTMLButtonElement>('[role="menuitem"]:nth-child(2)')!.click();
+    await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledExactlyOnceWith('pet-a', path));
+    expect(document.querySelector('.pet-chat-file-link-menu')).toBeNull();
   });
 });

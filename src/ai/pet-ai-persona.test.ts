@@ -19,6 +19,8 @@ describe('pet AI persona', () => {
     expect(execution).toContain('let each tool result determine the next step');
     expect(execution).toContain('Distinguish completed, partially completed, waiting for user input or host approval, unavailable, denied, and failed work');
     expect(execution).toContain('Earlier requests are not a queue');
+    expect(execution).toContain('include Markdown links only for the final files the user needs');
+    expect(execution).toContain('file:///absolute/path/report.pdf');
     expect(persona).not.toContain('determine the requested outcome');
     expect(persona).toContain('You are the current desktop pet in z-pet');
   });

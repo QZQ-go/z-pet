@@ -77,7 +77,7 @@ describe('assistant chat state and authorization', () => {
     },
   );
 
-  it.each(['running', 'completed'] as const)('shows file work and hides its card when a later ordinary chat is %s', async (status) => {
+  it.each(['running', 'completed'] as const)('shows file work without auto-listing its file when a later ordinary chat is %s', async (status) => {
     const chat = { ...waitingTask(), status: 'running' as const, approval: null };
     const f = createClient(fixture('pet-a', [chat]));
     const { root, controller } = mount(f.client);
@@ -86,7 +86,8 @@ describe('assistant chat state and authorization', () => {
     const work = { ...chat, operations: [{ id: 'op-1', tool: 'create_text_file', path: '/local/result.md', code: 'created', ok: true, at: 1, bytes: 10, backupPath: null }] };
     f.set(fixture('pet-a', [work]));
     await controller.refresh();
-    expect(root.querySelector('[data-assistant-open]')?.getAttribute('data-assistant-open')).toBe('/local/result.md');
+    expect(root.querySelector('[data-assistant-operation="op-1"]')).not.toBeNull();
+    expect(root.querySelector('[data-assistant-open]')).toBeNull();
     f.set(fixture('pet-a', [{ ...work, status: 'completed' }]));
     await controller.refresh();
     expect(root.querySelector('[data-assistant-task-status="completed"]')).not.toBeNull();
@@ -480,34 +481,6 @@ describe('assistant chat state and authorization', () => {
     expect(nextDetail.open).toBe(false);
   });
 
-  it('keeps outputs actionable while records and backup paths are folded', async () => {
-    const path = '/local/assistant/pet-a/summary.md';
-    const backupPath = '/local/assistant/pet-a/backups/summary-original.md';
-    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
-      { id: 'op-write', tool: 'update_text_file', path, code: 'updated', ok: true, at: 1, bytes: 20, backupPath },
-    ] };
-    const { client } = createClient(fixture('pet-a', [task]));
-    const { root, controller } = mount(client);
-    await controller.refresh();
-    const detail = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="task-task-pet-a"]')!;
-    expect(detail.open).toBe(true);
-    expect(root.querySelector('[data-assistant-open]')!.closest('details')).toBeNull();
-    // 分割按钮：主按钮直接打开，「定位」收进箭头菜单。
-    expect(root.querySelectorAll('.pet-chat-assistant__file-open')).toHaveLength(1);
-    click(root, '[data-assistant-open]');
-    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledWith('pet-a', path));
-    await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-assistant-permission]')!.disabled).toBe(false));
-    expect(root.querySelector<HTMLElement>('.pet-chat-assistant__file-menu')!.hidden).toBe(true);
-    click(root, '[data-assistant-file-menu]');
-    expect(root.querySelector<HTMLElement>('.pet-chat-assistant__file-menu')!.hidden).toBe(false);
-    click(root, '[data-assistant-reveal]');
-    await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledWith('pet-a', path));
-    expect(root.querySelector<HTMLElement>('.pet-chat-assistant__file-menu')!.hidden).toBe(true);
-    const record = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-op-write"]')!;
-    expect(record.open).toBe(false);
-    expect(record.textContent).toContain(backupPath);
-  });
-
   it('maps Pi file results and command logs without treating command working directories as files', async () => {
     const command = `printf '%s\\n' '<result> & "quoted"'\nexit 2`;
     const operation = { id: 'op-write', tool: 'write', path: '/local/result.md', code: 'ok', ok: true, at: 1, bytes: 20, backupPath: null };
@@ -521,7 +494,7 @@ describe('assistant chat state and authorization', () => {
     const { client } = createClient(fixture('pet-a', [task]));
     const { root, controller } = mount(client);
     await controller.refresh();
-    expect([...root.querySelectorAll<HTMLElement>('.pet-chat-assistant__file-open')].map(button => button.dataset.assistantOpen)).toEqual(['/local/failed-command.log', '/local/result.md']);
+    expect([...root.querySelectorAll<HTMLElement>('.pet-chat-assistant__file-open')].map(button => button.dataset.assistantOpen)).toEqual(['/local/failed-command.log']);
     expect(root.querySelector('[data-assistant-open="/local/failed-command.log"]')!.closest('li')!.textContent).toContain('命令输出');
     const record = root.querySelector('[data-assistant-disclosure="operation-op-bash-error"]')!;
     expect(record.querySelector('code')!.textContent).toBe(command);
@@ -533,7 +506,7 @@ describe('assistant chat state and authorization', () => {
     await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledWith('pet-a', '/local/failed-command.log'));
   });
 
-  it('labels output files with their basic type and full path tooltip', async () => {
+  it('keeps successful file operations in the work timeline without adding automatic deliverable cards', async () => {
     const operation = (id: string, path: string) => ({ id, tool: 'create_text_file', path, code: 'created', ok: true, at: 1, bytes: 10, backupPath: null });
     const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
       operation('op-image', '/local/cover.webp'),
@@ -544,16 +517,14 @@ describe('assistant chat state and authorization', () => {
     const { client } = createClient(fixture('pet-a', [task]));
     const { root, controller } = mount(client);
     await controller.refresh();
-    const rows = [...root.querySelectorAll<HTMLElement>('.pet-chat-assistant__files > li')];
-    expect(rows.map((row) => row.querySelector('.pet-chat-assistant__file-kind')?.textContent)).toEqual(['图片', '文本', '压缩包', '文件']);
-    expect(rows.map((row) => row.querySelector('.pet-chat-assistant__file-icon')?.getAttribute('data-kind'))).toEqual(['image', 'text', 'archive', 'file']);
-    expect(rows[0]!.querySelector('.pet-chat-assistant__filename')?.getAttribute('title')).toBe('/local/cover.webp');
-    expect(root.querySelector('[data-assistant-file-menu]')?.getAttribute('aria-haspopup')).toBe('menu');
+    expect(root.querySelector('.pet-chat-assistant__files')).toBeNull();
+    expect(root.querySelector('[data-assistant-operation="op-image"]')).not.toBeNull();
+    expect(root.querySelector('[data-assistant-file-menu]')).toBeNull();
   });
 
   it('keeps the file action menu open across polling re-renders and dismisses it predictably', async () => {
     const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
-      { id: 'op-1', tool: 'create_text_file', path: '/local/result.md', code: 'created', ok: true, at: 1, bytes: 10, backupPath: null },
+      { id: 'op-1', tool: 'bash', path: '/local', command: 'cat report.md', code: 'completed', ok: true, at: 1, bytes: 10, backupPath: null, exitCode: 0, outputPath: '/local/result.md' },
     ] };
     const f = createClient(fixture('pet-a', [task]));
     const { root, controller } = mount(f.client);
@@ -567,7 +538,7 @@ describe('assistant chat state and authorization', () => {
     expect(caret().getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(menu().querySelector('[data-assistant-open]'));
     // 快照变化触发整卡重渲染，菜单保持打开且焦点落在等价项上。
-    f.set(fixture('pet-a', [{ ...task, status: 'completed', finishedAt: 2 }]));
+    f.set(fixture('pet-a', [{ ...task, operations: [{ ...task.operations[0]!, bytes: 11, at: 2 }] }]));
     await controller.refresh();
     expect(menu().hidden).toBe(false);
     expect(caret().getAttribute('aria-expanded')).toBe('true');

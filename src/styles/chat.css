@@ -431,6 +431,12 @@
   outline: none;
 }
 
+.pet-chat-file-link-menu {
+  position: fixed;
+  z-index: 48;
+  min-width: 224px;
+}
+
 /* Always-visible entry to the shared chat-docked pet menu. The classic layout
    shares its top-right corner with the window presence toolbar, so it starts
    below the titlebar safe area; the rail layout owns that corner itself.
@@ -907,6 +913,15 @@
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.pet-chat-message__content a[data-chat-file-link] {
+  cursor: pointer;
+}
+
+.pet-chat-message__content a[aria-disabled="true"] {
+  cursor: default;
+  text-decoration-style: dotted;
 }
 
 .pet-chat-message__content table {

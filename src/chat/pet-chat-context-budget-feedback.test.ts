@@ -71,7 +71,7 @@ describe('context budget feedback', () => {
     await send(root);
     const notice = root.querySelector('[data-chat-context-budget-notice]')!;
     expect(root.querySelectorAll('[data-chat-context-budget-notice]')).toHaveLength(1);
-    // 提示跟随最近有效用户轮次，落在用户消息与工作过程之间，且不在 composer；成果文件收在回复气泡下方。
+    // 提示跟随最近有效用户轮次，落在用户消息与工作过程之间，且不在 composer。
     const messages = root.querySelector<HTMLElement>('[data-chat-messages]')!;
     const slot = notice.closest<HTMLElement>('[data-chat-context-budget-slot]')!;
     expect(messages.contains(slot)).toBe(true);
@@ -83,7 +83,7 @@ describe('context budget feedback', () => {
     expect(activity?.getAttribute('data-chat-assistant-activity')).toBe(lastUser.dataset.chatMessageId);
     const reply = activity?.nextElementSibling;
     expect(reply?.getAttribute('data-chat-message')).toBe('pet');
-    expect(reply?.querySelector('[data-chat-assistant-outputs]')?.getAttribute('data-chat-assistant-outputs')).toBe(lastUser.dataset.chatMessageId);
+    expect(reply?.querySelector('[data-chat-assistant-outputs]')).toBeNull();
     expect(root.querySelector('[data-chat-input]')).toBe(document.activeElement);
     Object.defineProperties(messages, { scrollHeight: { value: 1000 }, clientHeight: { value: 200 } });
     messages.scrollTop = 37;

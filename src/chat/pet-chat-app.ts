@@ -52,8 +52,9 @@ import type { PetPreferencesRepositoryService } from '../state/pet-preferences-r
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import type { ConversationTitleGenerator } from './conversation-title-generator';
 import { escapeHtml } from './chat-html';
-import { createMessageCopyFeedback } from './pet-chat-message-actions';
+import { createMessageCopyFeedback, writeClipboardText } from './pet-chat-message-actions';
 import { openPetChatTextMenu, type PetChatTextMenuHandle } from './pet-chat-text-menu';
+import { openPetChatFileLinkMenu, type PetChatFileLinkMenuHandle } from './pet-chat-file-link-menu';
 import { getChatRecoveryTarget, isRecoverableChatMessage } from './pet-chat-recovery';
 import { createTauriAssistantClient, isAssistantDesktopAvailable, type AssistantAppToolClient, type AssistantClient } from '../assistant/assistant-client';
 import { createAssistantAppToolExecutor } from '../assistant/assistant-app-tools';
@@ -1916,6 +1917,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   let persistentLayoutBindings: AbortController | undefined;
 	/** 消息区右键菜单是命令式节点，跨 render 存活会指向旧消息，渲染前先关掉。 */
 	let openTextMenu: PetChatTextMenuHandle | undefined;
+	let openFileLinkMenu: PetChatFileLinkMenuHandle | undefined;
 	let pendingStreamingMessage: { session: PetChatSession; message: PetChatMessage } | undefined;
 	let streamingRenderTimer: unknown;
 
@@ -1939,7 +1941,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				render();
 				return;
 			}
-			content.innerHTML = renderPetChatMessageContent(message.text);
+			content.innerHTML = renderPetChatMessageContent(message.text, { renderLocalFileLinks: message.role === 'pet' && message.metadata?.status !== 'streaming' });
 			bindCodeCopyActions(content);
 		} else {
 			const template = root.ownerDocument.createElement('template');
@@ -1992,6 +1994,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	function render(renderOptions: { preserveMessageScroll?: boolean } = {}): void {
     if (readinessDisposed) return;
     openTextMenu?.close();
+		openFileLinkMenu?.close();
     const previousMessages = root.querySelector<HTMLElement>('[data-chat-messages]');
     if (previousMessages?.dataset.conversationId === activeSessionId) captureCurrentDraftText();
     const previousMessageScroll = previousMessages?.scrollTop ?? 0;
@@ -2094,14 +2097,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				assistantActivityHtml: assistant.activityHtml(),
 				assistantPermissionHtml: assistant.permissionHtml(),
 				shouldShowIntro,
-				messagesHtml: renderHistoryNotice(activeSession) + activeMessages.map((message, index) => {
-					// 成果文件附属在回复消息上（气泡与消息操作之间）；答复产生前暂跟在用户消息后面。
-					// 工作过程本身的位置不变，始终留在用户消息下。
-					const isVisibleReply = (candidate: PetChatMessage | undefined) => candidate?.role === 'pet' && (candidate.metadata?.status !== 'streaming' || Boolean(candidate.text.trim()));
-					const previous = activeMessages[index - 1];
-					const workOwnerId = message.role === 'pet' && isVisibleReply(message) && previous?.role === 'user' ? previous.id : undefined;
-					const rendered = renderMessage(message, companionIdentity, { editing: messageEditing, canRetry: Boolean(getChatRecoveryTarget(activeSession, message.id)), busy: Boolean(thinkingSessionId || messageEditing || isCheckingSubmission || historyMutation || pendingConnectionIntent), afterBubbleHtml: workOwnerId ? assistant.outputsSlotHtml(workOwnerId) : undefined });
-					const userSuffix = message.role === 'user' ? contextBudgetSlotHtml(activeSession, message) + assistant.activityHtml(message.id) + (isVisibleReply(activeMessages[index + 1]) ? '' : assistant.outputsSlotHtml(message.id)) : '';
+				messagesHtml: renderHistoryNotice(activeSession) + activeMessages.map((message) => {
+					const rendered = renderMessage(message, companionIdentity, { editing: messageEditing, canRetry: Boolean(getChatRecoveryTarget(activeSession, message.id)), busy: Boolean(thinkingSessionId || messageEditing || isCheckingSubmission || historyMutation || pendingConnectionIntent) });
+					const userSuffix = message.role === 'user' ? contextBudgetSlotHtml(activeSession, message) + assistant.activityHtml(message.id) : '';
 					return rendered + userSuffix + renderRegenerationNotice(message.id);
 			}).join(''),
 				typingMessageHtml: isThinking
@@ -2685,6 +2683,41 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	function bindTextContextMenu(): void {
 		const shell = root.querySelector<HTMLElement>('.pet-chat-shell');
 		if (!shell) return;
+		const fileLinkFromTarget = (target: EventTarget | null): HTMLAnchorElement | undefined =>
+			target instanceof Element ? target.closest<HTMLAnchorElement>('a[data-chat-file-link]') ?? undefined : undefined;
+		const openFileLinkMenuAt = (link: HTMLAnchorElement, x: number, y: number): void => {
+			const path = link.dataset.chatFileLink;
+			if (!path) return;
+			openTextMenu?.close();
+			openFileLinkMenu?.close();
+			let handle: PetChatFileLinkMenuHandle | undefined;
+			handle = openPetChatFileLinkMenu({
+				ownerDocument: root.ownerDocument,
+				x,
+				y,
+				path,
+				returnFocusTo: link,
+				onOpen: (filePath) => assistant.openFileResult(filePath),
+				onReveal: (filePath) => assistant.revealFileResult(filePath),
+				copyText: writeClipboardText,
+				onClose: () => { if (openFileLinkMenu === handle) openFileLinkMenu = undefined; },
+			});
+			openFileLinkMenu = handle;
+		};
+
+		shell.addEventListener('click', (event) => {
+			if (event.target instanceof Element && event.target.closest('a[data-chat-disabled-file-link]')) {
+				event.preventDefault();
+				return;
+			}
+			const link = fileLinkFromTarget(event.target);
+			if (!link) return;
+			event.preventDefault();
+			if (link.dataset.chatFileLink) void assistant.openFileResult(link.dataset.chatFileLink);
+		}, { signal: persistentLayoutBindings?.signal });
+		shell.addEventListener('auxclick', (event) => {
+			if (fileLinkFromTarget(event.target)) event.preventDefault();
+		}, { signal: persistentLayoutBindings?.signal });
 
 		// WKWebView 的右键 mousedown 默认会清掉消息里已经选好的文字，高亮在菜单出现
 		// 前就消失。只在真的有选区时阻止默认，保住用户刚选中的段落；菜单仍由随后的
@@ -2701,8 +2734,15 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			if (event.defaultPrevented) return;
 			const target = event.target;
 			if (!(target instanceof Element) || !target.closest('[data-chat-messages]')) return;
+			const fileLink = fileLinkFromTarget(target);
+			if (fileLink) {
+				openFileLinkMenuAt(fileLink, event.clientX, event.clientY);
+				event.preventDefault();
+				return;
+			}
 
 			openTextMenu?.close();
+			openFileLinkMenu?.close();
 			let handle: PetChatTextMenuHandle | undefined;
 			handle = openPetChatTextMenu({
 				ownerDocument: root.ownerDocument,
@@ -2715,6 +2755,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			openTextMenu = handle;
 			// 消息区里即使没有可复制内容，也不退回 WebView 原生浏览器菜单。
 			event.preventDefault();
+		}, { signal: persistentLayoutBindings?.signal });
+
+		shell.addEventListener('keydown', (event) => {
+			if (!((event as KeyboardEvent).shiftKey && event.key === 'F10') && event.key !== 'ContextMenu') return;
+			const link = fileLinkFromTarget(event.target);
+			if (!link) return;
+			event.preventDefault();
+			event.stopPropagation();
+			const bounds = link.getBoundingClientRect();
+			openFileLinkMenuAt(link, bounds.left, bounds.bottom);
 		}, { signal: persistentLayoutBindings?.signal });
 	}
 
@@ -3871,6 +3921,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     companionStageLifecycle.dispose();
     persistentLayoutBindings?.abort();
 		openTextMenu?.close();
+		openFileLinkMenu?.close();
 		cancelScheduledStreamingRender();
     readinessDisposed = true;
     invalidateChatOperationIdentity();

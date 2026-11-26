@@ -1,4 +1,4 @@
-import { type AssistantApproval, type AssistantCapability, type AssistantClient, type AssistantHostRequest, type AssistantOperation, type AssistantRoute, type AssistantSnapshot, type AssistantTask, type AssistantTaskStatus, ASSISTANT_TOOL_LABELS, assistantOperationResultPath, isAssistantCommandOperation, isAssistantOperationFailure, isAssistantTaskActive } from '../assistant/assistant-client';
+import { type AssistantApproval, type AssistantCapability, type AssistantClient, type AssistantHostRequest, type AssistantOperation, type AssistantRoute, type AssistantSnapshot, type AssistantTask, type AssistantTaskStatus, ASSISTANT_TOOL_LABELS, isAssistantOperationFailure, isAssistantTaskActive } from '../assistant/assistant-client';
 import { presentAssistantOperation } from '../assistant/assistant-operation-presentation';
 import type { AssistantAppToolExecutor } from '../assistant/assistant-app-tools';
 import { escapeHtml } from './chat-html';
@@ -26,47 +26,6 @@ const CAPABILITY_MESSAGES: Record<string, string> = {
 function pathName(path: string): string {
   return path.split(/[\\/]/u).filter(Boolean).pop() ?? path;
 }
-
-const FILE_KIND_LABELS = {
-  image: '图片', video: '视频', audio: '音频', text: '文本', document: '文档',
-  spreadsheet: '表格', presentation: '演示', archive: '压缩包', code: '代码', file: '文件',
-} as const;
-type FileKind = keyof typeof FILE_KIND_LABELS;
-const FILE_KIND_EXTENSIONS: Record<FileKind, readonly string[]> = {
-  image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp', 'heic', 'heif', 'ico'],
-  video: ['mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v', 'flv'],
-  audio: ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'oga', 'opus', 'wma'],
-  text: ['txt', 'md', 'markdown', 'rtf', 'log'],
-  document: ['pdf', 'doc', 'docx', 'pages', 'odt'],
-  spreadsheet: ['xls', 'xlsx', 'csv', 'tsv', 'numbers', 'ods'],
-  presentation: ['ppt', 'pptx', 'key', 'odp'],
-  archive: ['zip', 'zpet', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar'],
-  code: ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts', 'json', 'jsonc', 'css', 'scss', 'less', 'html', 'htm', 'vue', 'svelte', 'py', 'rs', 'swift', 'go', 'java', 'kt', 'c', 'cc', 'cpp', 'h', 'hpp', 'sh', 'yml', 'yaml', 'toml', 'xml', 'sql', 'lua', 'rb', 'php'],
-  file: [],
-};
-
-function fileKindOf(path: string): FileKind {
-  const name = pathName(path);
-  const dot = name.lastIndexOf('.');
-  const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-  for (const [kind, extensions] of Object.entries(FILE_KIND_EXTENSIONS) as [FileKind, readonly string[]][]) {
-    if (extensions.includes(extension)) return kind;
-  }
-  return 'file';
-}
-
-const FILE_KIND_ICONS: Record<FileKind, string> = {
-  image: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><rect x="3.4" y="4.4" width="13.2" height="11.2" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="7.4" cy="8.3" r="1.15" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="m5 14.8 3.1-3.1 2.2 2.2 2.6-2.6 2.2 2.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
-  video: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><rect x="3.4" y="5" width="13.2" height="10" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8.5 8v4l3.4-2Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>',
-  audio: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><path d="M8.2 13.6V5.5l5.4-1.3v8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="6.3" cy="13.8" r="1.8" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="11.7" cy="12.4" r="1.8" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
-  text: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><path d="M5.4 2.8h9.2v14.4H5.4Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M7.6 7h4.8m-4.8 3h4.8m-4.8 3h3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
-  document: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><path d="M5.4 2.8h5.6l3.6 3.6v10.8H5.4Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M10.8 2.8v3.8h3.8M7.8 10.6h4.4m-4.4 2.8h4.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
-  spreadsheet: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><rect x="3.4" y="4.4" width="13.2" height="11.2" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M3.4 8.2h13.2M3.4 12h13.2M8 8.2v7.4M12 8.2v7.4" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>',
-  presentation: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><rect x="3" y="3.8" width="14" height="9.4" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10 13.2v2m-2.8 1.4 2.8-1.4 2.8 1.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  archive: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><path d="M4 7.4h12v8a1.2 1.2 0 0 1-1.2 1.2H5.2A1.2 1.2 0 0 1 4 15.4Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="m4 7.4 1.2-3h9.6l1.2 3M8 10.2h4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  code: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><path d="m7.2 6.8-3.2 3.2 3.2 3.2m5.6-6.4 3.2 3.2-3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  file: '<svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" focusable="false"><path d="M5.4 2.8h5.6l3.6 3.6v10.8H5.4Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M10.8 2.8v3.8h3.8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>',
-};
 
 export interface PetChatAssistantControllerOptions {
   client?: AssistantClient;
@@ -522,24 +481,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     </section>`;
   }
 
-  /** 成果文件独立成槽：工作过程留在用户消息下，文件卡片收在回复气泡下方。 */
-  function outputsHtml(task: AssistantTask): string {
-    const outputs = task.operations.flatMap((operation) => {
-      const path = assistantOperationResultPath(operation);
-      return path && !isAssistantCommandOperation(operation) ? [{ path }] : [];
-    });
-    const uniqueOutputs = [...new Map(outputs.map((output) => [output.path, output])).values()];
-    return uniqueOutputs.length ? `<ul class="pet-chat-assistant__files" aria-label="本次成果">${uniqueOutputs.map((output) => {
-      const kind = fileKindOf(output.path);
-      return `<li><span class="pet-chat-assistant__file-icon" data-kind="${kind}" aria-hidden="true">${FILE_KIND_ICONS[kind]}</span><span class="pet-chat-assistant__file-description"><span class="pet-chat-assistant__filename" title="${escapeHtml(output.path)}">${escapeHtml(pathName(output.path))}</span><span class="pet-chat-assistant__file-kind">${FILE_KIND_LABELS[kind]}</span></span>${resultButtons(output.path, task.id)}</li>`;
-    }).join('')}</ul>` : '';
-  }
-
-  function outputsSlotHtml(messageId: string): string {
-    const task = taskForMessage(messageId);
-    return `<div class="pet-chat-assistant__outputs" data-chat-assistant-outputs="${escapeHtml(messageId)}">${task ? outputsHtml(task) : ''}</div>`;
-  }
-
   function formatDuration(ms: number): string {
     const seconds = Math.max(1, Math.round(ms / 1000));
     return seconds < 60 ? `${seconds} 秒` : `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
@@ -547,8 +488,8 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
 
   function activityHtml(messageId?: string): string {
     const task = messageId ? taskForMessage(messageId) : currentTask();
-    // 无消息锚点的独立槽（旧任务回退）没有回复气泡可跟随，成果文件直接跟在区块内。
-    return `<div class="pet-chat-assistant__activity" data-chat-assistant-activity="${escapeHtml(messageId ?? '')}">${!messageId && error ? `<div class="pet-chat-assistant__error" role="status"><span>${escapeHtml(error)}</span><button class="pet-ui-button pet-ui-button--ghost" data-assistant-retry data-assistant-focus="retry" type="button">重试</button></div>` : ''}${task ? taskHtml(task, Boolean(messageId && messages?.find((message) => message.id === messageId)?.origin && task.conversationId !== conversationId)) : ''}${!messageId && task ? outputsHtml(task) : ''}</div>`;
+    // 无消息锚点的独立槽只保留错误恢复和工作过程，不猜测旧任务的回复归属。
+    return `<div class="pet-chat-assistant__activity" data-chat-assistant-activity="${escapeHtml(messageId ?? '')}">${!messageId && error ? `<div class="pet-chat-assistant__error" role="status"><span>${escapeHtml(error)}</span><button class="pet-ui-button pet-ui-button--ghost" data-assistant-retry data-assistant-focus="retry" type="button">重试</button></div>` : ''}${task ? taskHtml(task, Boolean(messageId && messages?.find((message) => message.id === messageId)?.origin && task.conversationId !== conversationId)) : ''}</div>`;
   }
 
   function activityKey(): string {
@@ -572,11 +513,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       const follow = scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
       root.querySelectorAll<HTMLElement>('[data-chat-assistant-activity]').forEach((slot) => {
         const html = activityHtml(slot.dataset.chatAssistantActivity || undefined);
-        const next = fragment(html).firstElementChild!;
-        if (slot.outerHTML !== next.outerHTML) replaceSlotElement(slot, next);
-      });
-      root.querySelectorAll<HTMLElement>('[data-chat-assistant-outputs]').forEach((slot) => {
-        const html = outputsSlotHtml(slot.dataset.chatAssistantOutputs ?? '');
         const next = fragment(html).firstElementChild!;
         if (slot.outerHTML !== next.outerHTML) replaceSlotElement(slot, next);
       });
@@ -1096,7 +1032,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     toolbarHtml,
     capabilityHtml,
     activityHtml,
-    outputsSlotHtml,
     permissionHtml,
     canChooseResource: () => Boolean(client && suiteId && !disposed && !pendingAction),
     chooseResource(kind: 'file' | 'directory') {
@@ -1122,6 +1057,12 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     refresh,
     rememberDisclosures,
     hasWork(messageId: string) { return Boolean(taskForMessage(messageId)); },
+    openFileResult(path: string) {
+      return action((id) => client!.openResult(id, path), '文件未能打开，可能已移动或删除。');
+    },
+    revealFileResult(path: string) {
+      return action((id) => client!.revealResult(id, path), '文件未能定位，可能已移动或删除。');
+    },
     beginAttempt(messageId: string) {
       pendingAttempts.set(`${conversationId}/${messageId}`, null);
       renderSlots();
