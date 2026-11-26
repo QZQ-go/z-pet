@@ -3,14 +3,14 @@
 // An isolated identifier + HOME and a loopback fixture keep user data untouched.
 import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { arch, homedir, platform, release, tmpdir } from "node:os";
 import { delimiter, dirname, join, relative, resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createE2eCapabilityOverlay } from "./e2e-capability-overlay.mjs";
 import { readChatDiagnostics } from "./read-chat-diagnostics.mjs";
-import { classifyPiResponsesRequest, PI_RESPONSES_FIXTURE_MODEL, PI_RESPONSES_FIXTURE_TOKEN, startPiResponsesWebviewFixture } from "./pi-responses-webview-fixture.mjs";
+import { classifyPiResponsesRequest, PI_RESPONSES_FIXTURE_CHAT_OUTPUT_TOKENS, PI_RESPONSES_FIXTURE_MODEL, PI_RESPONSES_FIXTURE_TOKEN, startPiResponsesWebviewFixture } from "./pi-responses-webview-fixture.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const RESULT_PREFIX = "ZPET_E2E_RESULT:";
@@ -93,9 +93,10 @@ export function createPiResponsesObservationChecks(action, observations) {
     const entry = entries[0];
     if (!entry) continue;
     const expectedTermination = scenario === "cancel" ? "client-aborted" : scenario === "failure" ? "http-error" : "completed";
+    const expectedOutputTokens = scenario === "probe" ? 16 : PI_RESPONSES_FIXTURE_CHAT_OUTPUT_TOKENS;
     checks.push(
       check(`fixture:${scenario}-wire-contract`, entry.modelId === PI_RESPONSES_FIXTURE_MODEL && entry.authorization === "present" && entry.authorizationValid === true
-        && entry.stream === true && entry.store === false && Number.isSafeInteger(entry.maxOutputTokens) && entry.maxOutputTokens >= 16 && entry.maxOutputTokens <= 8192, true),
+        && entry.stream === true && entry.store === false && entry.maxOutputTokens === expectedOutputTokens, true),
       check(`fixture:${scenario}-status`, entry.status === (scenario === "failure" ? 503 : 200), scenario === "failure" ? 503 : 200, entry.status),
       check(`fixture:${scenario}-termination`, entry.termination === expectedTermination && entry.aborted === (scenario === "cancel"), expectedTermination, entry.termination),
     );
@@ -269,7 +270,8 @@ export async function main() {
   }
   const stamp = Date.now().toString();
   const identifier = `com.qzq.zpet.pi-responses-${stamp}`;
-  const root = mkdtempSync(join(tmpdir(), "zpet-pi-responses-webview-"));
+  // The private memory store rejects symlinks in ancestors, including macOS /var.
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "zpet-pi-responses-webview-")));
   const home = join(root, "home"); mkdirSync(home);
   const config = join(root, "tauri.e2e.json");
   const reportDir = join(REPO_ROOT, "local", "e2e", "pi-responses-webview", stamp); mkdirSync(reportDir, { recursive: true });

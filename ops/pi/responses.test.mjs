@@ -55,7 +55,7 @@ describe("Pi Responses text slice", () => {
     const fetchImpl = vi.fn(async (_url, init) => {
       const body = JSON.parse(init.body);
       expect(body.reasoning).toBeUndefined();
-      expect(body.max_output_tokens).toBe(8192);
+      expect(body.max_output_tokens).toBe(128000);
       return response(responsesTextStream("Auto response."));
     });
 

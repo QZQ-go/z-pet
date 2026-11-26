@@ -27,6 +27,10 @@ export function resolveCatalogModelMetadata(request, catalogData = {}) {
   // provider-scoped APIs require the converted base to match the catalog root.
   if (api !== "openai-completions" && model.baseUrl !== request.baseUrl) return undefined;
   const metadata = {};
+  if (typeof model.baseUrl === "string" && model.baseUrl === request.baseUrl) {
+    if (Number.isSafeInteger(model.contextWindow) && model.contextWindow > 0) metadata.contextWindow = model.contextWindow;
+    if (Number.isSafeInteger(model.maxTokens) && model.maxTokens > 0) metadata.maxTokens = model.maxTokens;
+  }
   if (typeof model.reasoning === "boolean") metadata.reasoning = model.reasoning;
   const compat = boundedCompat(model.compat);
   const thinkingLevelMap = boundedThinkingLevelMap(model.thinkingLevelMap);

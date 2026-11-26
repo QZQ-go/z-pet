@@ -2,7 +2,8 @@ use super::chat_diagnostics;
 use super::messages::{ai_chat_message_parts, ai_chat_message_text_content};
 use super::routing::normalize_openai_compatible_base_url;
 use super::types::{
-    AiChatMessagePart, AiNativeChatError, AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
+    AiChatMessagePart, AiModelBudget, AiNativeChatError, AiTextOnlyChatMessage,
+    OpenAiCompatibleChatResult,
 };
 use crate::commands::assistant::ImagePayload;
 use base64::Engine;
@@ -14,8 +15,8 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 
-// v8 adds the full-chat dailyTools capability and its work-tool receipts.
-pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 8;
+// v9 adds optional model context and output limits to the worker request.
+pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 9;
 const MAX_REQUEST_BYTES: usize = 512 * 1024;
 const MAX_FRAME_BYTES: u64 = 64 * 1024;
 // Tool arguments can contain 256 KiB of text; JSON escaping expands it up to sixfold.
@@ -26,7 +27,8 @@ const MAX_TOOL_IMAGE_FRAME_BYTES: usize = 8 * 1024 * 1024 + 4096;
 const MAX_IMAGE_RESULT_NUMBER: u64 = 512 * 1024 * 1024;
 const MAX_WORK_CALLS: usize = 64;
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
-const MAX_FRAMES: usize = 32768;
+// Also bound the number of small frames in slow streams and tool-heavy turns.
+const MAX_FRAMES: usize = 65536;
 const CATALOG_PROTOCOL_VERSION: u8 = 7;
 const MAX_CATALOG_RESPONSE_BYTES: usize = 1024 * 1024;
 const OPERATION_PROTOCOL_VERSION: u8 = super::pi_runtime::OPERATION_PROTOCOL_VERSION;
@@ -814,6 +816,7 @@ fn request_with_policy(
         credential_policy,
         "openai-compatible",
         "openai-chat-completions",
+        AiModelBudget::default(),
     )
 }
 
@@ -834,6 +837,7 @@ fn request_with_route(
     credential_policy: Option<&str>,
     provider_id: &str,
     api_format: &str,
+    model_budget: AiModelBudget,
 ) -> Result<Vec<u8>, AiNativeChatError> {
     if !supports_route(provider_id, model, api_format, base) {
         return Err(AiNativeChatError::with_stage(
@@ -941,6 +945,12 @@ fn request_with_route(
     });
     if let Some(service_preset_id) = service_preset_id.filter(|value| !value.trim().is_empty()) {
         payload["servicePresetId"] = json!(service_preset_id);
+    }
+    if let Some(context_window) = model_budget.context_window.filter(|value| *value > 0) {
+        payload["modelContextWindow"] = json!(context_window);
+    }
+    if let Some(max_output_tokens) = model_budget.max_output_tokens.filter(|value| *value > 0) {
+        payload["modelMaxOutputTokens"] = json!(max_output_tokens);
     }
     if let Some(credential_policy) = credential_policy.filter(|value| !value.trim().is_empty()) {
         if !["required", "optional", "none"].contains(&credential_policy) {
@@ -1835,6 +1845,7 @@ pub(super) async fn analyze_image_with_route(
             route.credential_policy.as_deref(),
             &route.provider_id,
             &route.api_format,
+            AiModelBudget::default(),
         )
         .await?;
         let mut text = String::new();
@@ -1888,6 +1899,7 @@ pub(super) async fn start_stream_with_route(
     credential_policy: Option<&str>,
     provider_id: &str,
     api_format: &str,
+    model_budget: AiModelBudget,
 ) -> Result<TextStream, AiNativeChatError> {
     let bytes = request_with_route(
         model,
@@ -1905,6 +1917,7 @@ pub(super) async fn start_stream_with_route(
         credential_policy,
         provider_id,
         api_format,
+        model_budget,
     )?;
     let (node, script) = super::pi_runtime::resolve().await?;
     TextStream::spawn(&node, &script, &bytes, file_tools, pet_feedback, app_tools).await
@@ -1942,6 +1955,7 @@ pub(super) async fn complete_text_chat_with_route(
             credential_policy,
             provider_id,
             api_format,
+            AiModelBudget::default(),
         )
         .await?;
         let mut text = String::new();

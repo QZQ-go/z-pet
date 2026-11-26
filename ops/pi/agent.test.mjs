@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { boundedResponse, MAX_MODEL_TURNS, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, PROTOCOL_VERSION, runTurn, validatePetActionArguments, validateRequest } from "./agent.mjs";
 import { createDiagnosticWriter } from "./diagnostics.mjs";
+import { getBuiltinCatalogData } from "./model-catalog-dev.mjs";
+import { responsesTextStream } from "./responses-fixture.mjs";
 
 const input = () => ({
   version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space; permission: approval", fileTools: false, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
@@ -197,6 +199,136 @@ describe("Pi executor", () => {
     expect(() => validateRequest({ ...input(), maxOutputTokens: 8193 })).toThrow("invalid-request");
   });
 
+  const deepseekRequest = {
+    providerId: "openai-compatible", servicePresetId: "deepseek", apiFormat: "openai-chat-completions",
+    model: "deepseek-flash", baseUrl: "https://api.deepseek.com",
+  };
+
+  it("raises the official DeepSeek output budget for tools and the follow-up reply", async () => {
+    const budgets = [];
+    const diagnostics = [];
+    const executeTool = vi.fn(async () => ({ ok: true, code: "created", bytes: 5 }));
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      budgets.push(body.max_tokens);
+      expect(body.thinking).toBeUndefined();
+      expect(body.reasoning_effort).toBeUndefined();
+      if (fetchImpl.mock.calls.length === 1) return toolResponse();
+      expect(body.messages.at(-1).role).toBe("tool");
+      const usage = 'data: {"choices":[],"usage":{"prompt_tokens":200,"completion_tokens":9,"total_tokens":209,"prompt_cache_hit_tokens":100,"completion_tokens_details":{"reasoning_tokens":0}}}\n\n';
+      return response(delta("Finished.") + done.replace("data: [DONE]", `${usage}data: [DONE]`));
+    });
+    expect(await runTurn({ ...toolInput(), ...deepseekRequest }, () => {}, {
+      catalogData: getBuiltinCatalogData(["deepseek"]), fetchImpl, executeTool,
+      diagnostic: (stage, detail) => diagnostics.push({ stage, detail }),
+    })).toEqual({ type: "completed" });
+    expect(budgets).toEqual([384000, 384000]);
+    expect(diagnostics).toContainEqual({
+      stage: "provider.request", detail: expect.objectContaining({
+        contextWindow: 1000000, outputBudget: 384000, wireOutputBudget: 384000, modelTurn: 2,
+      }),
+    });
+    expect(diagnostics).toContainEqual({
+      stage: "agent.message_end", detail: expect.objectContaining({ modelTurn: 2, usage: { input: 200, output: 9, total: 209, cacheRead: 100, reasoning: 0 } }),
+    });
+  });
+
+  it.each([
+    [{ fileTools: false }, 384000],
+    [{ fileTools: false, petFeedback: true }, 384000],
+    [{ baseUrl: "https://proxy.example/v1" }, 32000],
+    [{ model: "unknown-model" }, 32000],
+    [{ model: "unknown-model", modelContextWindow: 399999 }, 32000],
+    [{ model: "unknown-model", modelContextWindow: 400000 }, 64000],
+    [{ model: "unknown-model", modelContextWindow: 96000 }, 24000],
+    [{ model: "unknown-model", modelContextWindow: 64000 }, 16000],
+    [{ model: "unknown-model", modelContextWindow: 32000 }, 8000],
+    [{ modelContextWindow: 128000, modelMaxOutputTokens: 51200 }, 51200],
+    [{ modelContextWindow: 128000, modelMaxOutputTokens: 51201 }, 32000],
+    [{ modelContextWindow: 4000000, modelMaxOutputTokens: 395000 }, 384000],
+    [{ maxOutputTokens: 16 }, 16],
+  ])("resolves the output budget for %j", async (patch, budget) => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      expect(JSON.parse(init.body).max_tokens).toBe(budget);
+      return response(delta("Finished.") + done);
+    });
+    expect(await runTurn({ ...toolInput(), ...deepseekRequest, ...patch }, () => {}, {
+      catalogData: getBuiltinCatalogData(["deepseek"]), fetchImpl, executeTool: vi.fn(),
+    })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([{}, { modelMaxOutputTokens: 16000 }])("respects the model's known output ceiling for %j", async (patch) => {
+    const catalogData = { providers: { deepseek: [{
+      id: deepseekRequest.model, provider: "deepseek", api: "openai-completions", baseUrl: deepseekRequest.baseUrl,
+      contextWindow: 65536, maxTokens: 12288,
+    }] } };
+    const fetchImpl = vi.fn(async (_url, init) => {
+      expect(JSON.parse(init.body).max_tokens).toBe(12288);
+      return response(delta("Finished.") + done);
+    });
+    expect(await runTurn({ ...toolInput(), ...deepseekRequest, ...patch }, () => {}, {
+      catalogData, fetchImpl, executeTool: vi.fn(),
+    })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("reserves room for the context when accumulated tool-turn input grows", async () => {
+    const budgets = [];
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      budgets.push(body.max_tokens);
+      if (fetchImpl.mock.calls.length === 1) return toolResponse();
+      return response(delta("Finished.") + done);
+    });
+    const executeTool = vi.fn(async () => ({ ok: true, code: "read", content: "Some source text. ".repeat(2400) }));
+    const toolCall = [{ name: "read", arguments: JSON.stringify({ path: "/notes" }) }];
+    fetchImpl.mockImplementationOnce(async (_url, init) => {
+      budgets.push(JSON.parse(init.body).max_tokens);
+      return toolResponse(toolCall);
+    });
+    expect(await runTurn({
+      ...toolInput(), model: "unknown-model", modelContextWindow: 32000, modelMaxOutputTokens: 12000,
+    }, () => {}, { fetchImpl, executeTool })).toEqual({ type: "completed" });
+    expect(budgets[0]).toBe(12000);
+    expect(budgets[1]).toBeGreaterThan(1);
+    expect(budgets[1]).toBeLessThan(12000);
+  });
+
+  it("uses the same expanded ceiling for the Responses payload guard", async () => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      expect(JSON.parse(init.body).max_output_tokens).toBe(32768);
+      return response(responsesTextStream("Finished."));
+    });
+    expect(await runTurn({
+      ...toolInput(), providerId: "openai", servicePresetId: "openai", apiFormat: "openai-responses",
+      model: "gpt-4.1", baseUrl: "https://api.openai.com/v1", apiKey: "sk-test-key",
+    }, () => {}, {
+      catalogData: getBuiltinCatalogData(["openai"]), fetchImpl, executeTool: vi.fn(),
+    })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts Agent output whose SSE framing exceeds the previous raw-body limit", async () => {
+    const chunk = {
+      id: "chatcmpl-fixture",
+      object: "chat.completion.chunk",
+      created: 1795658200,
+      model: deepseekRequest.model,
+      system_fingerprint: "fixture-fingerprint",
+      choices: [{ index: 0, delta: { content: "x" }, logprobs: null, finish_reason: null }],
+    };
+    const frame = `data: ${JSON.stringify(chunk)}\n\n`;
+    const frameCount = Math.floor(MAX_RESPONSE_BYTES / Buffer.byteLength(frame)) + 1;
+    const fetchImpl = async () => response(frame.repeat(frameCount) + done);
+    let length = 0;
+    const result = await runTurn({ ...toolInput(), ...deepseekRequest }, (event) => { length += event.delta.length; }, {
+      catalogData: getBuiltinCatalogData(["deepseek"]), fetchImpl, executeTool: vi.fn(),
+    });
+    expect(result).toEqual({ type: "completed" });
+    expect(length).toBe(frameCount);
+  });
+
   it("does not silently accept Chat wire from a Responses preset", async () => {
     const fetchImpl = vi.fn(async (url) => {
       expect(String(url)).toBe(`${input().baseUrl}/responses`);
@@ -357,6 +489,7 @@ describe("Pi executor", () => {
 
   it("rejects unsupported protocols, endpoints, images, roles and request budgets", () => {
     for (const patch of [{ version: 2 }, { version: 5 }, { fileTools: undefined }, { webSearch: undefined }, { petFeedback: undefined }, { appTools: undefined }, { extra: true }, { model: "" }, { baseUrl: "file:///private" }, { apiKey: null },
+      { modelContextWindow: 0 }, { modelContextWindow: "128128" }, { modelContextWindow: undefined }, { modelMaxOutputTokens: null }, { modelMaxOutputTokens: 1.5 },
       { messages: [{ role: "tool", content: "result" }] }, { messages: [{ role: "user", content: [{ type: "image" }] }] },
       { messages: [{ role: "user", content: "x".repeat(512 * 1024) }] }]) {
       expect(() => validateRequest({ ...input(), ...patch })).toThrow("invalid-request");

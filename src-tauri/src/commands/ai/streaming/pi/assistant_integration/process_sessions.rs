@@ -95,6 +95,7 @@ async fn bundled_worker_foreground_process_round_trip() {
             Some("required"),
             "openai-compatible",
             "openai-chat-completions",
+            Default::default(),
         )
         .await;
         done.store(true, Ordering::SeqCst);

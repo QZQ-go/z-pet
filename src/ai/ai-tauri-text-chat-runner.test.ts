@@ -303,6 +303,30 @@ describe("Tauri AI text chat runner", () => {
     expect(dispatch).toHaveBeenCalledOnce()
   })
 
+  test("passes valid model token limits and omits out-of-range settings on native streams", async () => {
+    const channel = installNativeChannelHarness()
+    const dispatch = vi.fn(async (_command: string, _args?: Record<string, unknown>) => {
+      channel.emit(0, { type: "completed" })
+    })
+    const runner = createTauriAiTextStreamRunner({ streamInvoke: dispatch })
+
+    await collectText(runner({
+      ...baseRequest,
+      model: { contextWindowTokens: 1_000_000, maxOutputTokens: 384_000 },
+    }))
+    expect(dispatch).toHaveBeenLastCalledWith(AI_TAURI_STREAM_TEXT_CHAT_COMMAND, expect.objectContaining({
+      modelContextWindow: 1_000_000,
+      modelMaxOutputTokens: 384_000,
+    }))
+
+    await collectText(runner({
+      ...baseRequest,
+      model: { contextWindowTokens: 0x1_0000_0000, maxOutputTokens: 15.5 },
+    }))
+    expect(dispatch.mock.lastCall?.[1]).not.toHaveProperty("modelContextWindow")
+    expect(dispatch.mock.lastCall?.[1]).not.toHaveProperty("modelMaxOutputTokens")
+  })
+
   test("uses assistant-safe task IDs and gives a retry a fresh task", async () => {
     const channel = installNativeChannelHarness()
     const requestIds: string[] = []

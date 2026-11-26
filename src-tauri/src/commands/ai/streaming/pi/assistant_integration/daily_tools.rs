@@ -100,6 +100,7 @@ async fn drive(
             Some("required"),
             "openai-compatible",
             "openai-chat-completions",
+            Default::default(),
         )
         .await;
         done.store(true, Ordering::SeqCst);

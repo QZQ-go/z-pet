@@ -31,6 +31,8 @@ export type AiModelRouteModelMetadata = {
   apiFormat?: AiApiFormat
   upstreamModelId?: string
   supportsVision?: boolean
+  contextWindowTokens?: number
+  maxOutputTokens?: number
 }
 
 export type AiModelRouteInput = {
@@ -153,6 +155,8 @@ export function resolveAiTitleTaskModelRoute(input: {
         apiFormat: configuredModel.apiFormat,
         upstreamModelId: configuredModel.upstreamModelId,
         supportsVision: configuredModel.supportsVision,
+        contextWindowTokens: configuredModel.contextWindowTokens,
+        maxOutputTokens: configuredModel.maxOutputTokens,
       }
     : undefined
   const route = resolveAiModelRoute({

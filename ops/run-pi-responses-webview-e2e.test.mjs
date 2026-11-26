@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PI_RESPONSES_FIXTURE_MODEL, PI_RESPONSES_FIXTURE_TOKEN } from "./pi-responses-webview-fixture.mjs";
+import { PI_RESPONSES_FIXTURE_CHAT_OUTPUT_TOKENS, PI_RESPONSES_FIXTURE_MODEL, PI_RESPONSES_FIXTURE_TOKEN } from "./pi-responses-webview-fixture.mjs";
 import { PI_RESPONSES_WEBVIEW_ACTIONS, createPiResponsesWebviewOverlay, parsePiResponsesResult, createPiResponsesObservationChecks, projectPiResponsesDiagnostics, createPiResponsesDiagnosticChecks, scanPiResponsesSecrets } from "./run-pi-responses-webview-e2e.mjs";
 
 function observations() {
@@ -10,7 +10,7 @@ function observations() {
     requestStartOrder: scenario === "failure" ? 6 : index + 1, requestStartedAtMs: 1000 + index * 100,
     ...(scenario === "cancel" ? { abortOrder: 5, abortedAtMs: 1350 } : {}),
     scenario, method: "POST", path: "/v1/responses", queryPresent: false, modelId: PI_RESPONSES_FIXTURE_MODEL, authorization: "present", authorizationValid: true,
-    stream: true, store: false, maxOutputTokens: scenario === "probe" ? 16 : 128, toolCount: 0, inputCount: 1, minimalProbeInput: scenario === "probe",
+    stream: true, store: false, maxOutputTokens: scenario === "probe" ? 16 : PI_RESPONSES_FIXTURE_CHAT_OUTPUT_TOKENS, toolCount: 0, inputCount: 1, minimalProbeInput: scenario === "probe",
     status: scenario === "failure" ? 503 : 200, termination: scenario === "cancel" ? "client-aborted" : scenario === "failure" ? "http-error" : "completed", aborted: scenario === "cancel",
   }));
 }
@@ -31,6 +31,7 @@ describe("Pi Responses WebView runner gates", () => {
       (entries) => { entries[1].path = "/v1/chat/completions"; },
       (entries) => { entries[1].authorizationValid = false; },
       (entries) => { entries[0].maxOutputTokens = 8192; },
+      (entries) => { entries[1].maxOutputTokens = 8192; },
       (entries) => { entries[2].toolCount = 1; },
       (entries) => { entries[3].aborted = false; },
     ]) { const entries = observations(); mutate(entries); expect(createPiResponsesObservationChecks("pi-responses-run", entries).every((entry) => entry.ok)).toBe(false); }

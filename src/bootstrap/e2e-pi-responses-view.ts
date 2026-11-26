@@ -220,9 +220,21 @@ export async function runPiResponsesWebviewE2e(root: HTMLElement, action: string
       equal('reopen:title-model', MODEL, store.getTitleTaskModel()?.modelId ?? '');
     } else if (action !== 'pi-responses-save') throw new Error('Unknown Pi Responses acceptance phase');
     if (action === 'pi-responses-run' || action === 'pi-responses-reopen') {
+      let earlyChatReceipt: Receipt | undefined;
+      const recordChatReceipt = (chatReceipt: Receipt): void => {
+        checks.push(...chatReceipt.checks);
+        receipt.facts = { ...receipt.facts, ...chatReceipt.facts };
+        if (!chatReceipt.ok) {
+          const failure = chatReceipt.checks.find(check => !check.ok);
+          throw new Error(chatReceipt.error ?? `Pi Responses chat check failed: ${failure?.id ?? 'unknown'}`);
+        }
+      };
       const result = new Promise<Receipt>((resolve, reject) => {
         timer = setTimeout(() => reject(new Error('Pi Responses chat receipt timed out')), 150_000);
-        void listen<Receipt>(RESULT_EVENT, event => resolve(event.payload)).then(stop => { unlisten = stop; });
+        void listen<Receipt>(RESULT_EVENT, event => {
+          earlyChatReceipt = event.payload;
+          resolve(event.payload);
+        }).then(stop => { unlisten = stop; });
       });
       void result.catch(() => {});
       await until(() => Boolean(unlisten), Boolean, 'result listener');
@@ -244,7 +256,15 @@ export async function runPiResponsesWebviewE2e(root: HTMLElement, action: string
       chat = await until(() => WebviewWindow.getByLabel('pet-chat'), Boolean, 'native chat window') ?? undefined;
       if (action === 'pi-responses-run') {
         if (!suiteSwitchFixture) throw new Error('Pi Responses suite fixture missing');
-        const ready = await until(() => suiteSwitchReady, Boolean, 'chat suite switch readiness');
+        const { ready, earlyReceipt } = await until(
+          () => ({ ready: suiteSwitchReady, earlyReceipt: earlyChatReceipt }),
+          state => Boolean(state.ready || state.earlyReceipt),
+          'chat suite switch readiness',
+        );
+        if (earlyReceipt) {
+          recordChatReceipt(earlyReceipt);
+          throw new Error('Pi Responses chat completed before suite switching');
+        }
         if (!ready) throw new Error('Pi Responses chat suite switch state missing');
         const sourceObserved = ready.suiteId === suiteSwitchFixture.sourceSuiteId
           && ready.sessionSuiteId === suiteSwitchFixture.sourceSuiteId && Boolean(ready.companionName) && Boolean(ready.sessionId);
@@ -293,10 +313,7 @@ export async function runPiResponsesWebviewE2e(root: HTMLElement, action: string
         }
         receipt.facts = { suiteSwitchFixture, suiteSwitchSourceName: ready.companionName };
       }
-      const chatReceipt = await result;
-      checks.push(...chatReceipt.checks);
-      receipt.facts = { ...receipt.facts, ...chatReceipt.facts };
-      if (!chatReceipt.ok) throw new Error(chatReceipt.error ?? 'Pi Responses chat checks failed');
+      recordChatReceipt(await result);
     }
     receipt.ok = checks.every(check => check.ok);
   } catch (error) {

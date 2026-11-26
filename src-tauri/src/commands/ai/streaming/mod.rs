@@ -8,8 +8,8 @@ use super::routing::{
     resolve_native_ai_api_format, validate_ai_provider_id,
 };
 use super::types::{
-    is_ai_credential_required, AiChatCommandError, AiNativeChatError, AiTextOnlyChatMessage,
-    OpenAiPetActionSuggestion,
+    is_ai_credential_required, AiChatCommandError, AiModelBudget, AiNativeChatError,
+    AiTextOnlyChatMessage, OpenAiPetActionSuggestion,
 };
 use crate::commands::assistant::{self, TaskGuard};
 use serde::Serialize;
@@ -117,6 +117,7 @@ pub(crate) async fn stream_chat(
     service_preset_id: Option<String>,
     model_supports_images: Option<bool>,
     image_analysis: Option<ImageAnalysisRouteArgs>,
+    model_budget: AiModelBudget,
 ) -> Result<(), AiChatCommandError> {
     let owner = window.label().to_string();
     // Native owns workspace, grants and execution identity. Chat origin IDs only locate the UI turn.
@@ -252,6 +253,7 @@ pub(crate) async fn stream_chat(
         service_preset_id,
         model_supports_images,
         image_analysis_ready,
+        model_budget,
     );
     // Pi applies an active-time deadline around worker IO. Approval waits must not expire a user task.
     let result = if has_task {
@@ -365,6 +367,7 @@ async fn stream_impl(
     service_preset_id: Option<String>,
     model_supports_images: Option<bool>,
     image_analysis_ready: bool,
+    model_budget: AiModelBudget,
 ) -> Result<(), StreamError> {
     let (provider_id, fmt, base_url, legacy) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
@@ -420,6 +423,7 @@ async fn stream_impl(
             credential_policy.as_deref(),
             image_tools,
             image_analysis_ready,
+            model_budget,
         )
         .await;
     }
@@ -449,6 +453,7 @@ async fn stream_impl(
             credential_policy.as_deref(),
             image_tools,
             image_analysis_ready,
+            model_budget,
         )
         .await
         {
@@ -485,6 +490,7 @@ async fn stream_request_with_policy(
     credential_policy: Option<&str>,
     image_tools: bool,
     image_analysis_ready: bool,
+    model_budget: AiModelBudget,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
         return Err(StreamError::Cancelled);
@@ -525,6 +531,7 @@ async fn stream_request_with_policy(
             credential_policy,
             provider,
             format,
+            model_budget,
         )
         .await;
     }

@@ -5,6 +5,7 @@ import { responsesTextStream } from "./pi/responses-fixture.mjs";
 
 export const PI_RESPONSES_FIXTURE_TOKEN = "zpet-pi-responses-e2e-token";
 export const PI_RESPONSES_FIXTURE_MODEL = "pi-responses-model";
+export const PI_RESPONSES_FIXTURE_CHAT_OUTPUT_TOKENS = 32000;
 export const PI_RESPONSES_FIXTURE_MESSAGES = Object.freeze({
   chat: "Pi Responses WebView hello",
   cancel: "Pi Responses WebView cancel",
@@ -90,10 +91,9 @@ export async function startPiResponsesWebviewFixture() {
       observation.minimalProbeInput = observation.scenario === "probe" && observation.inputCount === 1;
       if (!observation.authorizationValid) { finishJson(401, "invalid-credential"); return; }
       if (observation.modelId !== PI_RESPONSES_FIXTURE_MODEL || observation.stream !== true || observation.store !== false
-        || !Number.isSafeInteger(observation.maxOutputTokens) || observation.maxOutputTokens < 16 || observation.maxOutputTokens > 8192
+        || observation.maxOutputTokens !== (observation.scenario === "probe" ? 16 : PI_RESPONSES_FIXTURE_CHAT_OUTPUT_TOKENS)
         || observation.scenario === "unknown"
-        || (["probe", "title"].includes(observation.scenario) && observation.toolCount !== 0)
-        || (observation.scenario === "probe" && observation.maxOutputTokens !== 16)) {
+        || (["probe", "title"].includes(observation.scenario) && observation.toolCount !== 0)) {
         finishJson(400, "unexpected-request-contract"); return;
       }
       if (observation.scenario === "failure") { finishJson(503, "provider-unavailable"); return; }

@@ -404,6 +404,12 @@ function readExecutionId(value: unknown): string | undefined {
   return executionId.length > 0 && executionId.length <= 128 ? executionId : undefined
 }
 
+function readModelTokenLimit(value: number | undefined): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 0xffff_ffff
+    ? value
+    : undefined
+}
+
 async function* streamNativeChatChannel(
   invoke: AiTauriTextChatInvoker,
   request: AiTextStreamRequest,
@@ -454,8 +460,12 @@ async function* streamNativeChatChannel(
   }
   request.signal?.addEventListener("abort", cancel, { once: true })
   const command = createTauriTextChatCommandArgs(request)
+  const modelContextWindow = readModelTokenLimit(request.model?.contextWindowTokens)
+  const modelMaxOutputTokens = readModelTokenLimit(request.model?.maxOutputTokens)
   const pending = invoke(AI_TAURI_STREAM_TEXT_CHAT_COMMAND, {
     ...command,
+    ...(modelContextWindow === undefined ? {} : { modelContextWindow }),
+    ...(modelMaxOutputTokens === undefined ? {} : { modelMaxOutputTokens }),
     requestId,
     ...(request.trace ? { diagnosticContext: {
       traceId: request.trace.traceId,

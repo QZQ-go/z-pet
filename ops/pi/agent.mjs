@@ -15,6 +15,7 @@ import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.l
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { googleGenerativeAIApi } from "@earendil-works/pi-ai/api/google-generative-ai.lazy";
 import { clampMaxTokensToContext } from "@earendil-works/pi-ai/api/simple-options";
+import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, diagnosticResponsePreview } from "./diagnostics.mjs";
 import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-catalog-runtime.mjs";
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
@@ -32,6 +33,11 @@ export const MAX_MESSAGE_PARTS = 16;
 // The host request line may carry bounded image data on top of the text frame.
 export const MAX_REQUEST_LINE_BYTES = MAX_REQUEST_BYTES + MAX_IMAGE_PARTS * (MAX_IMAGE_DATA_CHARS + 4096);
 export const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+const MAX_EXPLICIT_OUTPUT_TOKENS = 8192;
+const DEFAULT_MODEL_CONTEXT_WINDOW = 128128;
+const CONTEXT_SAFETY_RESERVE = 10000;
+const MAX_PROVIDER_RESPONSE_BYTES = 256 * 1024 * 1024;
+const PROVIDER_BYTES_PER_OUTPUT_TOKEN = 512;
 export { MAX_TOOL_CALLS } from "./file-tools.mjs";
 export const MAX_MODEL_TURNS = MAX_TOOL_CALLS + 2;
 export const FILE_TOOL_NAME = "create_text_file";
@@ -40,7 +46,26 @@ export const TOOL_NAME = FILE_TOOL_NAME;
 const REQUEST_KEYS = new Set([
   "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools", "imageTools", "imageAnalysis", "dailyTools",
   "model", "apiKey", "baseUrl", "messages", "providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens",
+  "modelContextWindow", "modelMaxOutputTokens",
 ]);
+
+function isPositiveSafeInteger(value) {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+function automaticOutputBudget(contextWindow) {
+  const quarterContext = Math.max(1, Math.floor(contextWindow / 4));
+  const tiers = contextWindow >= 400000 ? [64000, 32000, 24000, 16000, 8000] : [32000, 24000, 16000, 8000];
+  return tiers.find((tier) => tier <= quarterContext) ?? quarterContext;
+}
+
+function resolveOutputBudget(request, contextWindow, modelOutputLimit) {
+  if (request.maxOutputTokens !== undefined) return request.maxOutputTokens;
+  const configured = request.modelMaxOutputTokens ?? modelOutputLimit;
+  const validConfiguredLimit = configured !== undefined && configured <= Math.floor(contextWindow * 0.4);
+  const budget = validConfiguredLimit ? configured : automaticOutputBudget(contextWindow);
+  return Math.min(budget, modelOutputLimit ?? budget);
+}
 
 // A cancelled turn can leave consecutive user messages in the projected
 // history. Some OpenAI-compatible gateways accept that sequence but return a
@@ -164,12 +189,14 @@ export function validateRequest(value) {
     || !value || typeof value !== "object" || Array.isArray(value)
     || Object.keys(value).some((key) => !REQUEST_KEYS.has(key))
     || (Object.keys(value).length < 10 || Object.keys(value).length > REQUEST_KEYS.size)
-    || ["providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens"].some((key) => Object.hasOwn(value, key) && value[key] === undefined)
+    || ["providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens", "modelContextWindow", "modelMaxOutputTokens"].some((key) => Object.hasOwn(value, key) && value[key] === undefined)
     || (value.providerId !== undefined && !["openai", "openai-compatible", "openrouter", "anthropic", "gemini"].includes(value.providerId))
     || (value.apiFormat !== undefined && !["openai-responses", "openai-chat-completions", "anthropic-messages", "gemini-generate-content"].includes(value.apiFormat))
     || (value.servicePresetId !== undefined && (typeof value.servicePresetId !== "string" || !/^[a-z0-9-]{1,96}$/.test(value.servicePresetId)))
     || (value.credentialPolicy !== undefined && (typeof value.credentialPolicy !== "string" || !["required", "optional", "none"].includes(value.credentialPolicy)))
-    || (value.maxOutputTokens !== undefined && (!Number.isInteger(value.maxOutputTokens) || value.maxOutputTokens < 1 || value.maxOutputTokens > 8192))
+    || (value.maxOutputTokens !== undefined && (!isPositiveSafeInteger(value.maxOutputTokens) || value.maxOutputTokens > MAX_EXPLICIT_OUTPUT_TOKENS))
+    || (value.modelContextWindow !== undefined && !isPositiveSafeInteger(value.modelContextWindow))
+    || (value.modelMaxOutputTokens !== undefined && !isPositiveSafeInteger(value.modelMaxOutputTokens))
     || typeof value.model !== "string" || !value.model.trim() || value.model.length > 256
     || typeof value.apiKey !== "string"
     || !Array.isArray(value.messages) || value.messages.length === 0 || value.messages.length > 128
@@ -258,6 +285,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   const request = validateRequest(input);
   let status;
   let responseFailureKind;
+  let wireOutputBudget;
   let finalText = false;
   let failed = false;
   let failureReason;
@@ -275,8 +303,8 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   let emittedText = false;
   let separateText = false;
   const rawArguments = new Map();
-  const hasTools = request.fileTools || request.webSearch || request.dailyTools
-    || request.petFeedback || request.appTools;
+  const hasWorkTools = request.fileTools || request.webSearch || request.dailyTools || request.appTools;
+  const hasTools = hasWorkTools || request.petFeedback;
   if (hasTools && typeof executeTool !== "function") {
     diagnose("agent.guard", { reason: "tool-unavailable" });
     throw new Error("tool-unavailable");
@@ -310,9 +338,19 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   }
   const connectionApiKey = route.authPolicy === "none" ? "" : request.apiKey;
   const modelBaseUrl = piBaseUrlForRoute(route) ?? request.baseUrl;
-  const catalogModel = request.servicePresetId
-    ? resolveCatalogModelMetadata({ ...request, baseUrl: modelBaseUrl, model: route.wireModelId, api: route.api }, catalogData ?? await readBundledCatalogData())
+  const catalogModel = route.servicePresetId
+    ? resolveCatalogModelMetadata({ servicePresetId: route.servicePresetId, baseUrl: modelBaseUrl, model: route.wireModelId, api: route.api }, catalogData ?? await readBundledCatalogData())
     : undefined;
+  const { contextWindow: catalogContextWindow, maxTokens: modelOutputLimit, ...catalogCompatibility } = catalogModel ?? {};
+  const contextWindow = Math.min(
+    request.modelContextWindow ?? catalogContextWindow ?? DEFAULT_MODEL_CONTEXT_WINDOW,
+    catalogContextWindow ?? Infinity,
+  );
+  const outputBudget = resolveOutputBudget(request, contextWindow, modelOutputLimit);
+  // Token-sized SSE events carry framing overhead independent of the decoded output.
+  const providerResponseLimit = Math.min(
+    MAX_PROVIDER_RESPONSE_BYTES, Math.max(MAX_RESPONSE_BYTES, outputBudget * PROVIDER_BYTES_PER_OUTPUT_TOKEN),
+  );
   // The host gates image parts on explicit vision metadata. Declaring the input
   // modality keeps Pi's downgradeUnsupportedImages from silently swapping user
   // images or tool-result images for a placeholder text block. An image-capable
@@ -324,11 +362,11 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     id: route.wireModelId, name: route.wireModelId, provider: route.upstreamProviderId, api: route.api,
     baseUrl: modelBaseUrl, reasoning: false,
     input: hasRequestImages ? ["text", "image"] : ["text"],
-    // Local request limits, not advertised model capacities or subscription prices.
-    contextWindow: 32768, maxTokens: 8192,
+    contextWindow,
+    maxTokens: outputBudget,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     ...(route.api === "openai-completions" ? { compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" } } : {}),
-    ...(catalogModel ?? {}),
+    ...catalogCompatibility,
   };
   const useAutoReasoning = reasoning === undefined;
   const useChatThinkingToggle = useAutoReasoning && model.reasoning && route.api === "openai-completions"
@@ -385,13 +423,21 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     if (!connectionApiKey) headers.delete("authorization");
     const turn = modelTurns;
     const started = performance.now();
-    if (capture) diagnose("provider.request", { modelTurn: turn, endpoint: diagnosticEndpoint(url), method: init?.method ?? "POST", body: diagnosticBody(init?.body) });
+    if (capture) diagnose("provider.request", {
+      modelTurn: turn,
+      endpoint: diagnosticEndpoint(url),
+      method: init?.method ?? "POST",
+      contextWindow,
+      outputBudget,
+      ...(isPositiveSafeInteger(wireOutputBudget) ? { wireOutputBudget } : {}),
+      body: diagnosticBody(init?.body),
+    });
     try {
       const response = await fetchImpl(url, { ...init, headers, redirect: "error" });
       status = response.status;
       responseFailureKind = undefined;
       diagnose("provider.response", { modelTurn: turn, status, elapsedMs: Math.round(performance.now() - started) });
-      return boundedResponse(response, MAX_RESPONSE_BYTES, !response.ok
+      return boundedResponse(response, response.ok ? providerResponseLimit : MAX_RESPONSE_BYTES, !response.ok
         ? (detail) => {
           // Reuse the 8 KiB stream tap; never clone or accumulate a second body.
           // Partial/cancelled/oversized evidence cannot refine the public kind.
@@ -541,10 +587,20 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           toolsRemoved: declaredTools.filter((tool) => !availableNames.has(tool.name)).map((tool) => ({ name: tool.name })),
           timestamp: Date.now(),
         }] };
+      const availableOutputBudget = hasWorkTools && request.maxOutputTokens === undefined && contextWindow > CONTEXT_SAFETY_RESERVE
+        ? Math.min(outputBudget, Math.max(1, contextWindow - estimateContextTokens(availableContext).tokens - CONTEXT_SAFETY_RESERVE))
+        : outputBudget;
+      wireOutputBudget = undefined;
       let responsesTerminalSeen = false;
-      const maxTokens = request.maxOutputTokens ?? 8192;
+      const maxTokens = availableOutputBudget;
       const streamOptions = {
         ...options, env: {}, maxTokens, maxRetries: 0, timeoutMs: 120000,
+        onPayload: (payload) => {
+          wireOutputBudget = payload?.max_output_tokens ?? payload?.max_completion_tokens ?? payload?.max_tokens ?? payload?.config?.maxOutputTokens;
+          // SDK auth heuristics can omit max_output_tokens on Responses.
+          if (route.api === "openai-responses" && (!isPositiveSafeInteger(wireOutputBudget)
+            || wireOutputBudget > availableOutputBudget)) throw new Error("response-budget-contract");
+        },
         headers: { ...(model.provider === "opencode-go" || request.baseUrl?.startsWith("https://opencode.ai/")
           // The Go gateway requires a session header on every endpoint family,
           // including the native-protocol inference routes used by A/G bases.
@@ -569,11 +625,6 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
               if (!hasAssistantText) throw new Error("invalid-responses-assistant-text");
             }
           }
-        }, onPayload: (payload) => {
-          // Public SDK hook protects the request ceiling, including SDK auth
-          // heuristics that would otherwise omit max_output_tokens.
-          if (!Number.isInteger(payload.max_output_tokens) || payload.max_output_tokens < 1
-            || payload.max_output_tokens > (request.maxOutputTokens ?? 8192)) throw new Error("response-budget-contract");
         } } : {}),
         fetch: providerFetch,
       };
@@ -651,7 +702,23 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       }
     }
     if (event.type === "message_end" && event.message.role === "assistant") {
-      diagnose("agent.message_end", { modelTurn: modelTurns, stopReason: event.message.stopReason, rawStopReason: event.message.rawStopReason, hasAssistantText: event.message.content.some((part) => part.type === "text" && part.text.trim()), reasoningApplied: useProviderReasoningDefault ? "provider-default" : reasoning ?? "auto" });
+      const usage = event.message.usage;
+      const hasUsage = [usage?.input, usage?.output, usage?.cacheRead, usage?.cacheWrite, usage?.totalTokens].some(isPositiveSafeInteger);
+      diagnose("agent.message_end", {
+        modelTurn: modelTurns,
+        stopReason: event.message.stopReason,
+        rawStopReason: event.message.rawStopReason,
+        hasAssistantText: event.message.content.some((part) => part.type === "text" && part.text.trim()),
+        reasoningApplied: useProviderReasoningDefault ? "provider-default" : reasoning ?? "auto",
+        ...(hasUsage ? { usage: {
+          input: usage.input + usage.cacheRead + usage.cacheWrite,
+          output: usage.output,
+          total: usage.totalTokens,
+          ...(isPositiveSafeInteger(usage.cacheRead) ? { cacheRead: usage.cacheRead } : {}),
+          ...(isPositiveSafeInteger(usage.cacheWrite) ? { cacheWrite: usage.cacheWrite } : {}),
+          ...(Number.isSafeInteger(usage.reasoning) ? { reasoning: usage.reasoning } : {}),
+        } } : {}),
+      });
       // Pi 1.3 maps missing/queued/in_progress Responses status to stop. The
       // desktop contract accepts only a completed response or budget truncation.
       if (route.api === "openai-responses"
