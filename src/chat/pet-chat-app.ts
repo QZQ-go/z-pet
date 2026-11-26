@@ -3296,7 +3296,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const operationIdentity = captureChatOperationIdentity(session.id);
     const message = getEditableUserMessage(session, editing.messageId);
     if (!message) return;
-    if (editing.text.trim() === message.text.trim()) { cancelMessageEditing(); return; }
     editing.submitting = true;
     editing.notice = undefined;
     const submittedSettings = settingsKey();

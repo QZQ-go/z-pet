@@ -43,6 +43,19 @@ function edit(root: HTMLElement) {
 }
 
 describe('inline message editing', () => {
+  it('resends the original text when the user leaves the edit unchanged', async () => {
+    const { root, respond, conversationStore } = await setup();
+    edit(root);
+
+    root.querySelector<HTMLButtonElement>('[data-chat-edit-save]')!.click();
+
+    await vi.waitFor(() => expect(respond).toHaveBeenCalledOnce());
+    const session = (await conversationStore.getSession({ sessionId: 'session' }))!;
+    expect(session.messages.map((message) => message.content)).toEqual(['旧问题', '新回复']);
+    expect(session.messages[0]!.id).not.toBe('question');
+    expect(respond.mock.calls[0]![0].messages).toEqual([{ role: 'user', content: '旧问题' }]);
+  });
+
   it('keeps the composer draft and scroll, restores focus on cancel, and discards only the edit draft', async () => {
     const { root, respond, conversationStore } = await setup();
     type(root, '[data-chat-input]', '未发送的草稿');
