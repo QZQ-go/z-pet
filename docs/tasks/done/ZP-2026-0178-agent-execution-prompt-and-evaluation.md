@@ -16,6 +16,26 @@ Related: src/ai/pet-ai-persona.ts, docs/architecture/ai/ai-pet-persona.done.md, 
 
 # 桌宠人格与 Agent 执行提示分层及评测
 
+## 当前交接摘要
+
+- 已完成：新增独立宿主执行提示 `createAgentExecutionPrompt()`，在完整聊天和快捷输入中作为必保留 system 块置于桌宠陪伴 / persona 块之前；内部 `suppressPersona` 请求不注入。执行提示覆盖当前目标、仅用本轮可用工具、工具结果驱动续步、范围内恢复、验证和明确终态。
+- 已完成：更新 persona 与 Pi 执行架构正文，明确最终组合顺序、预算归属和提示内容不授予能力 / 权限的边界；补充 responder、Pi 合并顺序与故事回复测试。定向 Vitest 136 项通过。
+- 已完成：实际 Tauri WebView 到 `zpet-character-production` Skill、authoring / suite 工具和 committed 安装状态闭环通过；Rust bundled worker 九轮工具链 acceptance 通过。可复现的结果与 fixture 限制记录在[评测报告](../../material/reports/agent-execution-prompt-and-evaluation-2026-11-25.md)。
+- 已完成：Node 24.21.0 下全量测试 6,024 项通过、1 项跳过；`npm run build`、`npm run docs:check` 与 `git diff --check` 通过。状态移至 `done/` 并重新生成任务索引。
+
+## 实施与评测记录
+
+执行规则位于 `src/ai/agent-execution-prompt.ts`，与 `src/ai/pet-ai-persona.ts` 中的角色表达规则及描述数据分开。`src/chat/pet-chat-ai-responder.ts` 将二者作为独立、必保留 system 块装配；Pi 将前端 system 块按顺序合并后，再追加当前已启用工具的能力说明和动态宿主上下文。完整聊天与快捷输入共享执行提示，工具差异仍由入口能力开关决定。
+
+确定性评测使用固定 provider / worker fixture，不据此声称模型自主工具选择率。`ops/pi/agent.test.mjs` 覆盖模型工具请求、实际执行、结果回传和后续回答，以及拒绝、错误、预算和禁用能力路径；`src/chat/pet-chat-ai-responder.test.ts` 覆盖前端最终请求块与预算；Rust ignored acceptance 和隔离 WebView acceptance 验证桌宠制作 Skill 与宿主工具的端到端往返。评测报告标明 fixture 模型与工具集合，并把执行链路完整性和模型自主规划能力分开呈现。
+
+## 收尾记录（2026-11-25）
+
+- 验收结论：宿主 Agent 执行契约与桌宠陪伴 / persona 分层进入必保留 system 上下文；最终 Pi 请求顺序、入口能力差异、预算保留与工具往返有测试覆盖。
+- 桌宠制作验收：Node 24.21.0、macOS Apple Silicon、Tauri debug WebView、Pi 1.5.2、固定 loopback 模型 `pi-image-main`。3 个制作 / 恢复操作通过，`skill_run` 成功、canonical validation 通过，套组安装状态为 committed。Rust bundled worker 的 9 轮 fixture authoring 验收也通过。具体哈希、工具清单、观察轴和重放方式见[评测报告](../../material/reports/agent-execution-prompt-and-evaluation-2026-11-25.md)。
+- 评测边界：WebView 与 Rust provider fixture 预置工具调用序列，证明实际 WebView、Pi、原生工具、Skill 和安装闭环，不作为真实模型自主工具选择率或角色措辞质量结论；报告逐项列出当前观测与未测项。
+- 工程门禁：`npm test`（6,024 passed / 1 skipped）、`npm run build`、`npm run docs:check`、`git diff --check` 均通过。
+
 ## 目标
 
 保留桌宠的身份、关系、性格和表达方式，同时让模型清楚地按 Agent 方式完成用户当前交付的任务。将稳定的宿主执行准则与桌宠可分享人格、角色 lore、用户工作流 Skill 分开组装，并通过真实工具往返评测其效果。

@@ -8,8 +8,20 @@ import {
   PET_AI_PERSONA_LIMITS,
   sanitizePetAiPersona,
 } from './pet-ai-persona';
+import { createAgentExecutionPrompt } from './agent-execution-prompt';
 
 describe('pet AI persona', () => {
+  it('keeps the host execution contract separate from descriptive persona data', () => {
+    const execution = createAgentExecutionPrompt();
+    const persona = createPetAiPersonaSystemPrompt(createDefaultPetAiPersona());
+
+    expect(execution).toContain('determine the requested outcome');
+    expect(execution).toContain('let each tool result determine the next step');
+    expect(execution).toContain('Distinguish completed, partially completed, waiting for user input or host approval, unavailable, denied, and failed work');
+    expect(execution).toContain('Earlier requests are not a queue');
+    expect(persona).not.toContain('determine the requested outcome');
+    expect(persona).toContain('You are the current desktop pet in z-pet');
+  });
   it('sanitizes identity, personality, style, and memory without accepting secrets', () => {
     expect(sanitizePetAiPersona({
       identity: {

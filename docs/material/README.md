@@ -48,6 +48,8 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
+- [Agent 执行提示分层与工具往返评测](./reports/agent-execution-prompt-and-evaluation-2026-11-25.md)：ZP-2026-0178 的宿主提示与 persona 分层、固定 fixture 行为矩阵，以及实际 WebView 到桌宠制作 Skill / 工具 / 安装状态往返；明确不把预置 tool calls 当作模型自主规划评测。
+
 - [Z-Pet 宣传片重新立项调查](./reports/promo-relaunch-research-2026-11-10.md)：核对旧片需求偏差、真实功能证据与原始角色素材；旧项目清理清单及保留产物见 [ZP-2026-0168 归档](./evidence/zpet-promo-0168/README.md)，新企划由 [ZP-2026-0169](../tasks/done/ZP-2026-0169-promo-relaunch.md) 承接。
 
 - [0036 范围与收尾调查](./reports/zp-0036-scope-reassessment-2026-11-03.md)：核对 ready / doing 时间线、0129 / 0085 已交付范围与后续产品取舍；维护者接受建议后归档旧组合目标，将明文 resolve IPC 清理独立为 0165，OAuth 与系统存储保留明确的重新立项条件。

@@ -84,6 +84,7 @@ describe("Pi executor", () => {
       const prompt = systemMessages[0].content;
       // ZP-2026-0149.1: each retained block keeps its own boundary and order;
       // capability text still follows the WebView's persona and Skill blocks.
+      expect(prompt.indexOf("Host execution contract block")).toBeLessThan(prompt.indexOf("Persona block"));
       expect(prompt.indexOf("Persona block")).toBeLessThan(prompt.indexOf("Skill guide block"));
       expect(prompt.indexOf("Skill guide block")).toBeLessThan(prompt.indexOf("The host provides read, write, edit"));
       expect(prompt).toContain("END Z-PET SKILL GUIDE");
@@ -94,6 +95,7 @@ describe("Pi executor", () => {
     const result = await runTurn({
       ...toolInput(),
       messages: [
+        { role: "system", content: "Host execution contract block" },
         { role: "system", content: "Persona block" },
         { role: "system", content: "BEGIN Z-PET SKILL GUIDE\nSkill guide block\nEND Z-PET SKILL GUIDE" },
         { role: "user", content: "Earlier" },
