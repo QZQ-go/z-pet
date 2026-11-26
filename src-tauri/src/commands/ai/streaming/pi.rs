@@ -1,6 +1,6 @@
 use super::super::{
     pi_transport,
-    types::{AiModelBudget, AiTextOnlyChatMessage},
+    types::{AiModelRequestOptions, AiTextOnlyChatMessage},
 };
 use super::{send, AiStreamEvent, StreamError};
 use crate::commands::assistant::TaskGuard;
@@ -52,7 +52,7 @@ pub(super) async fn stream_request_with_preset(
     credential_policy: Option<&str>,
     provider_id: &str,
     api_format: &str,
-    model_budget: AiModelBudget,
+    model_request_options: AiModelRequestOptions,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
         return Err(StreamError::Cancelled);
@@ -66,7 +66,7 @@ pub(super) async fn stream_request_with_preset(
         _ = cancel.changed() => return Err(StreamError::Cancelled),
         // ZP-2026-0159 B: the host gates image tools on explicit route vision
         // metadata before the worker ever declares them to the model.
-        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream_with_route(model, key, messages, tools, task.is_some(), pet_feedback, app_tools, image_tools, image_analysis_ready, base, &context, service_preset_id, credential_policy, provider_id, api_format, model_budget)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
+        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream_with_route(model, key, messages, tools, task.is_some(), pet_feedback, app_tools, image_tools, image_analysis_ready, base, &context, service_preset_id, credential_policy, provider_id, api_format, model_request_options)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
     };
     forward_stream(cancel, channel, request_id, stream, task).await
 }

@@ -2,7 +2,7 @@ use super::chat_diagnostics;
 use super::messages::{ai_chat_message_parts, ai_chat_message_text_content};
 use super::routing::normalize_openai_compatible_base_url;
 use super::types::{
-    AiChatMessagePart, AiModelBudget, AiNativeChatError, AiTextOnlyChatMessage,
+    AiChatMessagePart, AiModelRequestOptions, AiNativeChatError, AiTextOnlyChatMessage,
     OpenAiCompatibleChatResult,
 };
 use crate::commands::assistant::ImagePayload;
@@ -816,7 +816,7 @@ fn request_with_policy(
         credential_policy,
         "openai-compatible",
         "openai-chat-completions",
-        AiModelBudget::default(),
+        AiModelRequestOptions::default(),
     )
 }
 
@@ -837,7 +837,7 @@ fn request_with_route(
     credential_policy: Option<&str>,
     provider_id: &str,
     api_format: &str,
-    model_budget: AiModelBudget,
+    model_request_options: AiModelRequestOptions,
 ) -> Result<Vec<u8>, AiNativeChatError> {
     if !supports_route(provider_id, model, api_format, base) {
         return Err(AiNativeChatError::with_stage(
@@ -946,11 +946,20 @@ fn request_with_route(
     if let Some(service_preset_id) = service_preset_id.filter(|value| !value.trim().is_empty()) {
         payload["servicePresetId"] = json!(service_preset_id);
     }
-    if let Some(context_window) = model_budget.context_window.filter(|value| *value > 0) {
+    if let Some(context_window) = model_request_options.context_window.filter(|value| *value > 0) {
         payload["modelContextWindow"] = json!(context_window);
     }
-    if let Some(max_output_tokens) = model_budget.max_output_tokens.filter(|value| *value > 0) {
+    if let Some(max_output_tokens) = model_request_options.max_output_tokens.filter(|value| *value > 0) {
         payload["modelMaxOutputTokens"] = json!(max_output_tokens);
+    }
+    if let Some(reasoning) = model_request_options.reasoning.as_deref() {
+        if !["off", "low", "high", "max"].contains(&reasoning) {
+            return Err(AiNativeChatError::with_stage(
+                "unsupported-capability",
+                "request-build",
+            ));
+        }
+        payload["reasoning"] = json!(reasoning);
     }
     if let Some(credential_policy) = credential_policy.filter(|value| !value.trim().is_empty()) {
         if !["required", "optional", "none"].contains(&credential_policy) {
@@ -1845,7 +1854,7 @@ pub(super) async fn analyze_image_with_route(
             route.credential_policy.as_deref(),
             &route.provider_id,
             &route.api_format,
-            AiModelBudget::default(),
+            AiModelRequestOptions::default(),
         )
         .await?;
         let mut text = String::new();
@@ -1899,7 +1908,7 @@ pub(super) async fn start_stream_with_route(
     credential_policy: Option<&str>,
     provider_id: &str,
     api_format: &str,
-    model_budget: AiModelBudget,
+    model_request_options: AiModelRequestOptions,
 ) -> Result<TextStream, AiNativeChatError> {
     let bytes = request_with_route(
         model,
@@ -1917,7 +1926,7 @@ pub(super) async fn start_stream_with_route(
         credential_policy,
         provider_id,
         api_format,
-        model_budget,
+        model_request_options,
     )?;
     let (node, script) = super::pi_runtime::resolve().await?;
     TextStream::spawn(&node, &script, &bytes, file_tools, pet_feedback, app_tools).await
@@ -1955,7 +1964,7 @@ pub(super) async fn complete_text_chat_with_route(
             credential_policy,
             provider_id,
             api_format,
-            AiModelBudget::default(),
+            AiModelRequestOptions::default(),
         )
         .await?;
         let mut text = String::new();

@@ -530,6 +530,54 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
     )
     .unwrap();
     assert_eq!(policy_value["credentialPolicy"], "none");
+    let reasoning_value: Value = serde_json::from_slice(
+        &request_with_route(
+            "deepseek-flash",
+            "test-key".into(),
+            vec![message("reasoning")],
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            Some("https://api.deepseek.com"),
+            "",
+            Some("deepseek"),
+            Some("required"),
+            "openai-compatible",
+            "openai-chat-completions",
+            AiModelRequestOptions {
+                reasoning: Some("low".into()),
+                ..AiModelRequestOptions::default()
+            },
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(reasoning_value["reasoning"], "low");
+    assert!(request_with_route(
+        "deepseek-flash",
+        "test-key".into(),
+        vec![message("invalid reasoning")],
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        Some("https://api.deepseek.com"),
+        "",
+        Some("deepseek"),
+        Some("required"),
+        "openai-compatible",
+        "openai-chat-completions",
+        AiModelRequestOptions {
+            reasoning: Some("auto".into()),
+            ..AiModelRequestOptions::default()
+        },
+    )
+    .is_err());
     assert!(request_with_policy(
         "kimi-k3",
         "test-key".into(),
@@ -2142,9 +2190,10 @@ async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
         Some("required"),
         "openai-compatible",
         "openai-responses",
-        AiModelBudget {
+        AiModelRequestOptions {
             context_window: Some(400_000),
             max_output_tokens: Some(48_000),
+            reasoning: None,
         },
     )
     .await

@@ -478,11 +478,13 @@ export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenario
 		baseURL: "http://localhost:11434/v1",
 	});
 	if (focusedAiScenario && scenario !== "ai-empty") {
+		const exampleModelId = scenario === "ai-single" ? "deepseek-flash" : "deepseek-chat";
+		const exampleModelName = scenario === "ai-single" ? "DeepSeek Flash" : "DeepSeek Chat";
 		const saved = aiSettingsStore.saveConfiguration({
 			providerId: "openai-compatible", servicePresetId: "deepseek", serviceName: "DeepSeek · 个人账号",
-			modelId: "deepseek-chat", baseURL: "https://api.deepseek.com/v1",
+			modelId: exampleModelId, apiFormat: "openai-chat-completions", baseURL: "https://api.deepseek.com",
 			models: scenario === "ai-zero-service" ? [] : [
-				{ id: "deepseek-chat", displayName: "DeepSeek Chat", enabled: scenario !== "ai-disabled", added: true, source: "manual" },
+				{ id: exampleModelId, displayName: exampleModelName, enabled: scenario !== "ai-disabled", added: true, source: "recommended" },
 				...(scenario === "ai-disabled" ? [
 					{ id: "deepseek-reasoner", enabled: true, added: true, source: "manual" },
 					{ id: "catalog-only", enabled: false, added: false, source: "remote" },

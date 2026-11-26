@@ -133,6 +133,42 @@ describe("Pi executor", () => {
   });
 
   it.each([
+    ["low", "low"],
+    ["high", "high"],
+    ["max", "max"],
+  ])("applies the selected DeepSeek %s reasoning intensity", async (reasoning, expectedEffort) => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.thinking).toEqual({ type: "enabled" });
+      expect(body.reasoning_effort).toBe(expectedEffort);
+      return response(delta("Reasoning configured.") + done);
+    });
+
+    expect(await runTurn(deepSeekInput(), () => {}, {
+      fetchImpl,
+      catalogData: deepSeekCatalogData,
+      reasoning,
+    })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("sends DeepSeek Off as an explicit disabled thinking mode", async () => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.thinking).toEqual({ type: "disabled" });
+      expect(body.reasoning_effort).toBeUndefined();
+      return response(delta("Thinking is disabled.") + done);
+    });
+
+    expect(await runTurn(deepSeekInput(), () => {}, {
+      fetchImpl,
+      catalogData: deepSeekCatalogData,
+      reasoning: "off",
+    })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it.each([
     ["zai", { thinking: { type: "enabled", clear_thinking: false } }],
     ["qwen", { enable_thinking: true }],
     ["qwen-chat-template", { chat_template_kwargs: { enable_thinking: true, preserve_thinking: true } }],
@@ -197,6 +233,8 @@ describe("Pi executor", () => {
       .toEqual({ type: "completed" });
     expect(() => validateRequest({ ...input(), maxOutputTokens: 0 })).toThrow("invalid-request");
     expect(() => validateRequest({ ...input(), maxOutputTokens: 8193 })).toThrow("invalid-request");
+    expect(() => validateRequest({ ...input(), reasoning: "auto" })).toThrow("invalid-request");
+    expect(() => validateRequest({ ...input(), reasoning: "medium" })).toThrow("invalid-request");
   });
 
   const deepseekRequest = {

@@ -1,7 +1,7 @@
 import type { AiConnectionEndpointKind } from "./ai-connection-diagnostic"
 import type { AiTextStreamProviderId } from "./ai-provider-catalog"
 import type { AiServicePresetId } from "./ai-service-preset-catalog"
-import type { AiSettingsConfiguration, AiTitleTaskModelConfig } from "./ai-settings-store"
+import type { AiModelThinkingIntensity, AiSettingsConfiguration, AiTitleTaskModelConfig } from "./ai-settings-store"
 
 export type AiProviderTransport =
   | "native-openai-responses"
@@ -33,6 +33,7 @@ export type AiModelRouteModelMetadata = {
   supportsVision?: boolean
   contextWindowTokens?: number
   maxOutputTokens?: number
+  thinkingIntensity?: AiModelThinkingIntensity
 }
 
 export type AiModelRouteInput = {
@@ -157,6 +158,7 @@ export function resolveAiTitleTaskModelRoute(input: {
         supportsVision: configuredModel.supportsVision,
         contextWindowTokens: configuredModel.contextWindowTokens,
         maxOutputTokens: configuredModel.maxOutputTokens,
+        thinkingIntensity: configuredModel.thinkingIntensity,
       }
     : undefined
   const route = resolveAiModelRoute({

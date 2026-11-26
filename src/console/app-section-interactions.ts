@@ -679,7 +679,7 @@ export function mountActiveConsoleSectionInteractions({
 				toastController,
 			});
 			mountAiModelOverviewInteractions({ root, signal: mounted.aiRootEventsController.signal,
-				syncMarkup, toastController, setAiSettingsPage, setAiModelSearchQuery, setAiModelServiceFilter, setAiModelConfigurationFilter });
+				syncMarkup, toastController, aiSettingsStore, setAiSettingsPage, setAiModelSearchQuery, setAiModelServiceFilter, setAiModelConfigurationFilter });
 		}
 	}
 

@@ -587,6 +587,34 @@
   flex: 0 0 30px;
 }
 
+.pet-ai-model-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.pet-ai-model-thinking__label {
+  color: var(--pet-ui-content-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pet-ai-model-thinking-menu .pet-ui-select-menu__trigger {
+  width: 68px;
+  min-height: 30px;
+  padding-inline: 9px 7px;
+}
+
+.pet-ai-model-thinking-menu .pet-ui-select-menu__trigger span {
+  font-size: 12px;
+}
+
+.pet-ai-model-thinking-menu.is-opening-up .pet-ui-select-menu__list {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
 @media (max-width: 940px) {
   .pet-ai-model-row {
     grid-template-columns: minmax(0, 1fr) auto;

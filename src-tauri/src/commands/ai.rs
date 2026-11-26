@@ -151,6 +151,7 @@ pub(crate) async fn ai_stream_text_chat(
     image_analysis: Option<streaming::ImageAnalysisRouteArgs>,
     model_context_window: Option<u32>,
     model_max_output_tokens: Option<u32>,
+    reasoning: Option<String>,
 ) -> Result<(), AiChatCommandError> {
     let diagnostic_context = diagnostic_context.unwrap_or_default();
     let conversation_id = diagnostic_context.conversation_id.clone();
@@ -183,9 +184,10 @@ pub(crate) async fn ai_stream_text_chat(
             service_preset_id,
             model_supports_images,
             image_analysis,
-            types::AiModelBudget {
+            types::AiModelRequestOptions {
                 context_window: model_context_window,
                 max_output_tokens: model_max_output_tokens,
+                reasoning,
             },
         ))
         .await;

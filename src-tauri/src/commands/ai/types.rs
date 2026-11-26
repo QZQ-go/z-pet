@@ -40,10 +40,11 @@ pub(crate) fn is_ai_credential_required(credential_policy: Option<&str>) -> bool
     !matches!(credential_policy, Some("none" | "optional"))
 }
 
-#[derive(Clone, Copy, Default)]
-pub(super) struct AiModelBudget {
+#[derive(Clone, Default)]
+pub(super) struct AiModelRequestOptions {
     pub(super) context_window: Option<u32>,
     pub(super) max_output_tokens: Option<u32>,
+    pub(super) reasoning: Option<String>,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]

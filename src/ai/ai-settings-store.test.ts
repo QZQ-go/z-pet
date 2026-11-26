@@ -758,6 +758,7 @@ describe("AI settings store", () => {
         enabled: true,
         source: "manual",
         apiFormat: "anthropic-messages",
+        thinkingIntensity: "off",
         modelAlias: "local",
         upstreamModelId: "provider-local-model",
       },
@@ -789,6 +790,7 @@ describe("AI settings store", () => {
           enabled: true,
           source: "manual",
           apiFormat: "anthropic-messages",
+          thinkingIntensity: "off",
           modelAlias: "local",
           upstreamModelId: "provider-local-model",
         },
@@ -799,6 +801,27 @@ describe("AI settings store", () => {
         source: "remote",
       },
     ])
+  })
+
+  test("accepts only the supported thinking intensity settings", () => {
+    const store = createMemoryAiSettingsStore()
+    const valid = store.saveConfiguration({
+      providerId: "openai-compatible",
+      servicePresetId: "deepseek",
+      modelId: "deepseek-flash",
+      apiFormat: "openai-chat-completions",
+      models: [{ id: "deepseek-flash", enabled: true, source: "recommended", thinkingIntensity: "light" }],
+    })
+    expect(valid.models[0].thinkingIntensity).toBe("light")
+
+    const invalid = store.saveConfiguration({
+      ...valid,
+      id: "invalid-thinking-intensity",
+      credentialRef: "ai-connection:invalid-thinking-intensity",
+      serviceName: "Invalid thinking intensity",
+      models: [{ ...valid.models[0], thinkingIntensity: "medium" as never }],
+    })
+    expect(invalid.models[0].thinkingIntensity).toBeUndefined()
   })
 
   test("preserves model-level API format overrides in active snapshots", () => {

@@ -98,6 +98,29 @@ describe("Tauri AI text chat runner", () => {
     expect(JSON.stringify(calls)).not.toContain("secret-wecode-key")
   })
 
+  test.each([
+    ["off", "off"],
+    ["light", "low"],
+    ["high", "high"],
+    ["max", "max"],
+  ] as const)("passes the %s per-model reasoning choice through the native boundary", async (thinkingIntensity, reasoning) => {
+    const invoke = vi.fn().mockResolvedValue("你好")
+    const runner = createTauriAiTextStreamRunner({ invoke })
+    await expect(collectText(runner({
+      ...baseRequest,
+      servicePresetId: "deepseek",
+      model: { thinkingIntensity },
+    }))).resolves.toEqual(["你好"])
+    expect(invoke).toHaveBeenCalledWith(AI_TAURI_TEXT_CHAT_COMMAND, expect.objectContaining({ reasoning }))
+  })
+
+  test("leaves the native reasoning field unset for Auto", async () => {
+    const invoke = vi.fn().mockResolvedValue("你好")
+    const runner = createTauriAiTextStreamRunner({ invoke })
+    await collectText(runner({ ...baseRequest, model: { thinkingIntensity: "auto" } }))
+    expect(invoke.mock.calls[0][1]).not.toHaveProperty("reasoning")
+  })
+
   test("forwards the frozen image-understanding route snapshot to native chat args", async () => {
     const calls: unknown[] = []
     const runner = createTauriAiTextStreamRunner({

@@ -70,6 +70,34 @@ function diagnostic(input: AiSettingsSnapshot): AiConnectionDiagnostic {
 }
 
 describe("AI model overview actions", () => {
+	it("saves DeepSeek thinking intensity from the model row and restores its focus", async () => {
+		const { root, store } = await mountModelPage();
+		const deepseek = store.saveConfiguration({
+			providerId: "openai-compatible",
+			servicePresetId: "deepseek",
+			serviceName: "DeepSeek",
+			modelId: "deepseek-flash",
+			apiFormat: "openai-chat-completions",
+			baseURL: "https://api.deepseek.com",
+			models: [{ id: "deepseek-flash", enabled: true, source: "recommended" }],
+		});
+		await flushMicrotasks(12);
+		const thinkingControl = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-thinking]"))
+			.find((element) => element.dataset.configurationId === deepseek.id && element.dataset.modelId === "deepseek-flash");
+		expect(thinkingControl).toBeDefined();
+		const trigger = thinkingControl!.querySelector<HTMLButtonElement>("[data-select-menu-trigger]")!;
+		trigger.click();
+		thinkingControl!.querySelector<HTMLButtonElement>('[data-select-menu-value="off"]')!.click();
+		await flushMicrotasks(12);
+		await store.flush?.();
+
+		expect(store.getConfigurations().find((item) => item.id === deepseek.id)?.models[0].thinkingIntensity).toBe("off");
+		const updatedControl = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-thinking]"))
+			.find((element) => element.dataset.configurationId === deepseek.id && element.dataset.modelId === "deepseek-flash");
+		expect(updatedControl?.querySelector(".pet-ui-select-menu__trigger span")?.textContent).toBe("关闭");
+		expect(document.activeElement).toBe(updatedControl?.querySelector("[data-select-menu-trigger]"));
+	});
+
 	it("tests the clicked non-default model with its account and metadata without changing selections", async () => {
 		let resolveTest!: (result: AiConnectionDiagnostic) => void;
 		const tester = vi.fn<(input: AiSettingsSnapshot) => Promise<AiConnectionDiagnostic>>(() => new Promise((resolve) => { resolveTest = resolve; }));

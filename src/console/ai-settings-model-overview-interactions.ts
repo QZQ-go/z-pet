@@ -1,14 +1,16 @@
 import { openPetChatWindow } from "../shell/pet-chat-window";
 import type { ConsoleAiSettingsStateController, ConsoleAiSettingsPage } from "./ai-settings-state";
 import type { PetConsoleToastController } from "./pet-console-toast";
+import type { AiModelThinkingIntensity, AiSettingsStore } from "../ai/ai-settings-store";
 import { createSelectMenuController } from "./select-menu";
 import { fitSelectMenuWithinContainer } from "./select-menu-fit";
 import { bindComposingTextInput, restoreTextInputSelection } from "../text-input";
 
 export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toastController, setAiSettingsPage,
-	setAiModelSearchQuery, setAiModelServiceFilter, setAiModelConfigurationFilter }: {
+	setAiModelSearchQuery, setAiModelServiceFilter, setAiModelConfigurationFilter, aiSettingsStore }: {
 	root: HTMLElement;
 	signal: AbortSignal;
+	aiSettingsStore?: AiSettingsStore;
 	syncMarkup: () => void;
 	toastController: PetConsoleToastController;
 	setAiSettingsPage: ConsoleAiSettingsStateController["setAiSettingsPage"];
@@ -138,9 +140,10 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 		syncMarkup();
 		root.querySelector<HTMLInputElement>("[data-ai-model-search]")?.focus({ preventScroll: true });
 	}, { signal });
-	const menus = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-filter-menu]"));
-	const controller = createSelectMenuController({ menus, signal, dismissOnOutsidePointerDown: true, dismissOnScroll: true });
-	for (const menu of menus) {
+	const filterMenus = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-filter-menu]"));
+	const thinkingMenus = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-thinking-menu]"));
+	const controller = createSelectMenuController({ menus: [...filterMenus, ...thinkingMenus], signal, dismissOnOutsidePointerDown: true, dismissOnScroll: true });
+	for (const menu of filterMenus) {
 		const name = menu.dataset.aiModelFilterMenu;
 		const select = root.querySelector<HTMLSelectElement>(`[data-ai-model-filter="${name}"]`);
 		controller.mountSelectMenu({
@@ -153,6 +156,33 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 			if (name === "service") setAiModelServiceFilter(select.value || null);
 			else if (name === "connection") setAiModelConfigurationFilter(select.value || null);
 			syncMarkup();
+		}, { signal });
+	}
+	for (const menu of thinkingMenus) {
+		const select = menu.parentElement?.querySelector<HTMLSelectElement>("[data-ai-model-thinking-select]") ?? null;
+		controller.mountSelectMenu({
+			menu,
+			select,
+			onBeforeOpen: () => fitSelectMenuWithinContainer(menu, menu.closest<HTMLElement>("[data-console-main-scroll]")),
+		});
+		select?.addEventListener("change", () => {
+			const selected = select.value;
+			if (!isAiModelThinkingIntensity(selected) || !aiSettingsStore) return;
+			const row = menu.closest<HTMLElement>("[data-ai-model-thinking]");
+			const configurationId = row?.dataset.configurationId;
+			const modelId = row?.dataset.modelId;
+			const configuration = configurationId
+				? aiSettingsStore.getConfigurations().find((candidate) => candidate.id === configurationId)
+				: undefined;
+			if (!configuration || !modelId || !configuration.models.some((model) => model.id === modelId && (model.added ?? model.enabled))) return;
+			aiSettingsStore.saveConfiguration({
+				...configuration,
+				models: configuration.models.map((model) => model.id === modelId ? { ...model, thinkingIntensity: selected } : model),
+			});
+			void Promise.resolve(aiSettingsStore.flush?.()).catch(() => toastController.show({
+				title: "思考强度未能保存",
+				message: "本机设置写入失败，请检查存储后重试。",
+			}));
 		}, { signal });
 	}
 	root.querySelectorAll<HTMLButtonElement>('[data-ai-model-action="chat"]').forEach((button) => {
@@ -168,9 +198,13 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 	});
 }
 
+function isAiModelThinkingIntensity(value: string): value is AiModelThinkingIntensity {
+	return value === "auto" || value === "off" || value === "light" || value === "high" || value === "max";
+}
+
 interface AiOverviewUiPosition {
 	scrollTop: number;
-	focus: { kind: "search" | "filter" | "add" | "action" | "page"; value?: string; configurationId?: string; modelId?: string; start?: number | null; end?: number | null } | null;
+	focus: { kind: "search" | "filter" | "thinking" | "add" | "action" | "page"; value?: string; configurationId?: string; modelId?: string; start?: number | null; end?: number | null } | null;
 }
 
 export function captureAiOverviewUiPosition(root: HTMLElement): AiOverviewUiPosition | null {
@@ -182,9 +216,16 @@ export function captureAiOverviewUiPosition(root: HTMLElement): AiOverviewUiPosi
 	} else if (active instanceof HTMLElement) {
 		const filter = active.closest<HTMLElement>("[data-ai-model-filter-menu]");
 		if (filter) focus = { kind: "filter", value: filter.dataset.aiModelFilterMenu };
-		else if (active.closest("[data-ai-add-model], [data-ai-model-add]")) focus = { kind: "add" };
-		else if (active.dataset.aiModelAction) focus = { kind: "action", value: active.dataset.aiModelAction, configurationId: active.dataset.configurationId, modelId: active.dataset.modelId };
-		else if (active.dataset.aiSettingsPageOpen) focus = { kind: "page", value: active.dataset.aiSettingsPageOpen };
+		else {
+			const thinkingMenu = active.closest<HTMLElement>("[data-ai-model-thinking-menu]");
+			const thinkingRow = thinkingMenu?.closest<HTMLElement>("[data-ai-model-thinking]");
+			if (thinkingRow?.dataset.configurationId && thinkingRow.dataset.modelId) {
+				focus = { kind: "thinking", configurationId: thinkingRow.dataset.configurationId, modelId: thinkingRow.dataset.modelId };
+			}
+		}
+		if (!focus && active.closest("[data-ai-add-model], [data-ai-model-add]")) focus = { kind: "add" };
+		else if (!focus && active.dataset.aiModelAction) focus = { kind: "action", value: active.dataset.aiModelAction, configurationId: active.dataset.configurationId, modelId: active.dataset.modelId };
+		else if (!focus && active.dataset.aiSettingsPageOpen) focus = { kind: "page", value: active.dataset.aiSettingsPageOpen };
 	}
 	return { scrollTop: root.querySelector<HTMLElement>("[data-console-main-scroll]")?.scrollTop ?? 0, focus };
 }
@@ -199,6 +240,10 @@ export function restoreAiOverviewUiPosition(root: HTMLElement, position: AiOverv
 	let target = candidates.find((candidate) => {
 		if (focus.kind === "search") return candidate.hasAttribute("data-ai-model-search");
 		if (focus.kind === "filter") return candidate.closest<HTMLElement>("[data-ai-model-filter-menu]")?.dataset.aiModelFilterMenu === focus.value;
+		if (focus.kind === "thinking") {
+			const row = candidate.closest<HTMLElement>("[data-ai-model-thinking]");
+			return row !== null && row.dataset.configurationId === focus.configurationId && row.dataset.modelId === focus.modelId;
+		}
 		if (focus.kind === "add") return candidate.hasAttribute("data-ai-add-model") || (candidate.hasAttribute("data-ai-model-add") && !candidate.hidden);
 		if (focus.kind === "page") return candidate.dataset.aiSettingsPageOpen === focus.value;
 		return candidate.dataset.aiModelAction === focus.value && candidate.dataset.configurationId === focus.configurationId && candidate.dataset.modelId === focus.modelId;

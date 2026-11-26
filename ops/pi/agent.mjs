@@ -46,7 +46,7 @@ export const TOOL_NAME = FILE_TOOL_NAME;
 const REQUEST_KEYS = new Set([
   "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools", "imageTools", "imageAnalysis", "dailyTools",
   "model", "apiKey", "baseUrl", "messages", "providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens",
-  "modelContextWindow", "modelMaxOutputTokens",
+  "modelContextWindow", "modelMaxOutputTokens", "reasoning",
 ]);
 
 function isPositiveSafeInteger(value) {
@@ -189,7 +189,7 @@ export function validateRequest(value) {
     || !value || typeof value !== "object" || Array.isArray(value)
     || Object.keys(value).some((key) => !REQUEST_KEYS.has(key))
     || (Object.keys(value).length < 10 || Object.keys(value).length > REQUEST_KEYS.size)
-    || ["providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens", "modelContextWindow", "modelMaxOutputTokens"].some((key) => Object.hasOwn(value, key) && value[key] === undefined)
+    || ["providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens", "modelContextWindow", "modelMaxOutputTokens", "reasoning"].some((key) => Object.hasOwn(value, key) && value[key] === undefined)
     || (value.providerId !== undefined && !["openai", "openai-compatible", "openrouter", "anthropic", "gemini"].includes(value.providerId))
     || (value.apiFormat !== undefined && !["openai-responses", "openai-chat-completions", "anthropic-messages", "gemini-generate-content"].includes(value.apiFormat))
     || (value.servicePresetId !== undefined && (typeof value.servicePresetId !== "string" || !/^[a-z0-9-]{1,96}$/.test(value.servicePresetId)))
@@ -197,6 +197,7 @@ export function validateRequest(value) {
     || (value.maxOutputTokens !== undefined && (!isPositiveSafeInteger(value.maxOutputTokens) || value.maxOutputTokens > MAX_EXPLICIT_OUTPUT_TOKENS))
     || (value.modelContextWindow !== undefined && !isPositiveSafeInteger(value.modelContextWindow))
     || (value.modelMaxOutputTokens !== undefined && !isPositiveSafeInteger(value.modelMaxOutputTokens))
+    || (value.reasoning !== undefined && !["off", "low", "high", "max"].includes(value.reasoning))
     || typeof value.model !== "string" || !value.model.trim() || value.model.length > 256
     || typeof value.apiKey !== "string"
     || !Array.isArray(value.messages) || value.messages.length === 0 || value.messages.length > 128
@@ -418,6 +419,19 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     };
   });
   const providerFetch = async (url, init) => {
+    let requestInit = init;
+    if (reasoning === "off" && model.compat?.thinkingFormat === "deepseek" && typeof init?.body === "string") {
+      try {
+        const body = JSON.parse(init.body);
+        if (body && typeof body === "object" && !Array.isArray(body)) {
+          body.thinking = { type: "disabled" };
+          delete body.reasoning_effort;
+          requestInit = { ...init, body: JSON.stringify(body) };
+        }
+      } catch {
+        // Preserve the SDK's request if its serialized body is not JSON.
+      }
+    }
     const headers = new Headers(init?.headers);
     // Pi requires a value internally; keyless connections still send no auth header.
     if (!connectionApiKey) headers.delete("authorization");
@@ -430,10 +444,10 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       contextWindow,
       outputBudget,
       ...(isPositiveSafeInteger(wireOutputBudget) ? { wireOutputBudget } : {}),
-      body: diagnosticBody(init?.body),
+      body: diagnosticBody(requestInit?.body),
     });
     try {
-      const response = await fetchImpl(url, { ...init, headers, redirect: "error" });
+      const response = await fetchImpl(url, { ...requestInit, headers, redirect: "error" });
       status = response.status;
       responseFailureKind = undefined;
       diagnose("provider.response", { modelTurn: turn, status, elapsedMs: Math.round(performance.now() - started) });

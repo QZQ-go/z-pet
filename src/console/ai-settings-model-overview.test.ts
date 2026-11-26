@@ -9,6 +9,7 @@ import {
 	getAddedAiConfigurationModels,
 	getEnabledAiConfigurationModels,
 	normalizeAiModelOverviewFilters,
+	renderAiModelOverview,
 } from "./ai-settings-model-overview";
 
 function configuration(id: string, overrides: Partial<AiSettingsConfiguration> = {}): AiSettingsConfiguration {
@@ -85,6 +86,38 @@ describe("AI model overview rows", () => {
 		expect(getAiModelOverviewService(kimi)).toEqual({ key: "moonshot-kimi", name: "Moonshot / Kimi" });
 		const rows = createAiModelOverviewRows([deepseek, secondDeepseek, kimi], createMemoryAiCredentialStore());
 		expect(filterAiModelOverviewRows(rows, { query: "", service: "deepseek", configurationId: null }).map((row) => row.configurationId)).toEqual(["deepseek-personal", "deepseek-work"]);
+	});
+
+	it("shows a per-model thinking intensity selector only on DeepSeek chat-completions models", () => {
+		const deepseek = configuration("deepseek", {
+			servicePresetId: "deepseek",
+			apiFormat: "openai-chat-completions",
+			modelId: "deepseek-flash",
+			models: [{ id: "deepseek-flash", enabled: true, source: "recommended", thinkingIntensity: "high" }],
+		});
+		const responseOverride = configuration("deepseek-responses", {
+			servicePresetId: "deepseek",
+			apiFormat: "openai-responses",
+			modelId: "deepseek-flash",
+			models: [{ id: "deepseek-flash", enabled: true, source: "manual" }],
+		});
+		const custom = configuration("custom", {
+			serviceName: "DeepSeek",
+			baseURL: "https://api.deepseek.com",
+			apiFormat: "openai-chat-completions",
+		});
+		const rows = createAiModelOverviewRows([deepseek, responseOverride, custom], createMemoryAiCredentialStore());
+		expect(rows.map((row) => row.canAdjustThinkingIntensity)).toEqual([true, false, false]);
+		expect(rows[0].thinkingIntensity).toBe("high");
+		const markup = renderAiModelOverview({
+			configurations: [deepseek], credentialStore: createMemoryAiCredentialStore(),
+			filters: { query: "", service: null, configurationId: null }, pending: null, testing: false,
+		});
+		expect(markup).toContain("思考强度");
+		expect(markup).toContain('option value="auto"');
+		expect(markup).toContain('option value="off"');
+		expect(markup).toContain('option value="light"');
+		expect(markup).toContain('option value="max"');
 	});
 
 	it("keeps custom sources distinct and does not infer branding from endpoint or name", () => {

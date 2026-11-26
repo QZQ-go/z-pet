@@ -80,7 +80,12 @@ export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs
     const imagePartCount = request.messages.reduce((count, message) =>
       count + (Array.isArray(message.parts) ? message.parts.filter((part) => part?.type === "image").length : 0), 0);
     diagnostic("worker.request", { model: request.model, servicePresetId: request.servicePresetId, messageCount: request.messages.length, imagePartCount, fileTools: request.fileTools, webSearch: request.webSearch, petFeedback: request.petFeedback, appTools: request.appTools, dailyTools: request.dailyTools === true });
-    await emit(await run(request, emit, { signal: controller.signal, executeTool: input.executeTool, diagnostic }));
+    await emit(await run(request, emit, {
+      signal: controller.signal,
+      executeTool: input.executeTool,
+      diagnostic,
+      ...(request.reasoning === undefined ? {} : { reasoning: request.reasoning }),
+    }));
   } catch (error) {
     diagnostic("worker.exception", { error });
     await emit({ type: "error", kind: "provider-unavailable" }).catch(() => {});

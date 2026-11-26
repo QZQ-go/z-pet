@@ -8,6 +8,8 @@
 
 2026-11-21，维护者确认 AI 设置两条常驻提示的收纳：「凭据存储说明」从模型服务卡底 disclosure 改为组头 ⓘ 信息弹层；模型池底部的连接测试风险常驻脚注移除，披露继续由连接表单页脚、服务商卡片测试按钮 tooltip 与触发时 toast 承担。
 
+2026-11-26，维护者选择参考 OpenBitFun 的模型池行内下拉，将模型思考开关与强度合并为「思考强度」，选项为自动、关闭、轻、高、最大；当前落地于 DeepSeek Chat Completions 模型行。
+
 同日，维护者确认蓝图改造方向：顶部领域工具融入窗口控件行，画布铺满，预览卡固定于视口，属性卡仅按选择出现。设计契约见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)，实施和实际验收状态见 [ZP-2026-0037](../tasks/done/ZP-2026-0037-blueprint-canvas-workspace.md)；方向认可不替代真实页面验收。
 
 随后确认将右上角新增动作收进“交互蓝图 ▾”标题菜单，顶部继续只有一行，状态组选择器保持直接可见；菜单不恢复已移除的鼠标 / 触控板选择。见 [0011](./action-orchestration-workspace/decisions/0011-blueprint-title-menu.md)。

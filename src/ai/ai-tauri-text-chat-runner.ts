@@ -43,6 +43,7 @@ type TauriTextChatCommandArgs = {
   providerId: AiTextStreamRequest["providerId"]
   servicePresetId?: AiTextStreamRequest["servicePresetId"]
   modelId: string
+  reasoning?: "off" | "low" | "high" | "max"
   apiFormat?: AiTextStreamRequest["apiFormat"]
   credentialRef?: AiTextStreamRequest["credentialRef"]
   credentialPolicy?: AiTextStreamRequest["credentialPolicy"]
@@ -240,6 +241,9 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     providerId: request.providerId,
     ...(request.servicePresetId ? { servicePresetId: request.servicePresetId } : {}),
     modelId: route.modelId,
+    ...(request.model?.thinkingIntensity && request.model.thinkingIntensity !== "auto"
+      ? { reasoning: request.model.thinkingIntensity === "light" ? "low" : request.model.thinkingIntensity }
+      : {}),
     ...(request.suiteId ? { suiteId: request.suiteId } : {}),
     apiFormat: request.apiFormat || request.model?.apiFormat ? route.apiFormat : undefined,
     ...(request.credentialRef ? { credentialRef: request.credentialRef } : {}),

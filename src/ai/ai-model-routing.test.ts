@@ -248,6 +248,7 @@ describe("AI model routing", () => {
           supportsVision: false,
           contextWindowTokens: 204_800,
           maxOutputTokens: 32_000,
+          thinkingIntensity: "high" as const,
         },
       ],
     }
@@ -271,6 +272,7 @@ describe("AI model routing", () => {
         supportsVision: false,
         contextWindowTokens: 204_800,
         maxOutputTokens: 32_000,
+        thinkingIntensity: "high",
       },
       route: {
         providerId: "openai-compatible",
