@@ -2,10 +2,11 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-01（默认 persona 猫娘口癖密度提升：tone 明确「喵」常用口癖与「～」语气，示例台词 5 条全带「喵」，模板推进到 v4；性格改为自由文本 `soul.personality`，旧 `coreTraits` 数组只作读取兼容且不回写，ZP-2026-0149；在线安装统一内容策略：包内 persona/lore 随新套组自动导入，取消安装前审阅与信任开关，ZP-2026-0153；属性页改为字段级就地编辑，ZP-2026-0146；示例台词开放为用户可编辑，ZP-2026-0145；删除独立口癖字段 `speechStyle.catchphrases`，ZP-2026-0143；内置默认人格与作者角色统一判据，模板推进到 v3）
+> 最后更新：2026-11-25（ZP-2026-0178：稳定宿主 Agent 执行契约与桌宠陪伴 / persona 作为独立必保留 system 块；补充 Pi 最终顺序、预算和工具往返评测边界；此前改动见 ZP-2026-0149 等）
 > Verified: 2026-11-08
 > Code-Anchor: `src/ai/pet-ai-persona.ts#sanitizePetAiPersona`
 > Code-Anchor: `src/ai/pet-ai-persona.ts#createPortablePetAiPersona`
+> Code-Anchor: `src/ai/agent-execution-prompt.ts#createAgentExecutionPrompt`
 > 更新触发：suite-scoped persona schema、头像展示身份、prompt assembly、AI 聊天上下文、长期记忆、OpenClaw persona 借鉴或套组导入导出边界变化
 
 ## 职责
@@ -135,14 +136,13 @@ Persona 只能由 AI Gateway 或其上游的专门 context assembler 组装成�
 
 推荐顺序：
 
-1. z-pet 应用级安全规则和能力边界；
-2. 当前桌宠人格摘要；
-3. 当前桌宠身份；
-4. 说话风格和示例；
-5. 发送边界读取的私人 MEMORY.md（独立必要块）；
-6. 命中的角色知识片段（可选；当前按最新用户消息中的词项匹配召回，不是语义检索；按需注入并受字符预算限制，见 [Character Knowledge Skill](./character-knowledge-skill.done.md)）；
-7. 当前运行时状态摘要，例如 thinking、sleepy、happy；
-8. 当前用户消息和必要聊天历史。
+1. 稳定的宿主 Agent 执行契约（当前请求、能力发现、工具结果驱动续步、失败恢复、验证与真实终态）；
+2. 宿主陪伴与桌宠表达规则；
+3. 当前桌宠人格描述数据；
+4. 发送边界读取的私人 MEMORY.md（独立必要块）；
+5. 命中的角色知识片段（可选；当前按最新用户消息中的词项匹配召回，不是语义检索；按需注入并受字符预算限制，见 [Character Knowledge Skill](./character-knowledge-skill.done.md)）；
+6. 当前运行时状态摘要，例如 thinking、sleepy、happy；
+7. 当前用户消息和必要聊天历史。
 
 人格上下文应作为 `system` role 或 provider 等价的高优先级上下文进入模型请求。它不应被拼到用户消息中，也不应让 provider adapter、Rust command、Pet Runtime 或 UI 直接读取套组原始 schema。
 
@@ -150,7 +150,9 @@ Persona 只能由 AI Gateway 或其上游的专门 context assembler 组装成�
 
 上述跨角色对话策略由 `createPetAiRuntimeCapabilityPrompt` 在 persona 描述性资料之前提供：先回应当前意图和情绪，不以固定问候、自我介绍或反复展示角色细节作为默认开头；结合近期对话减少无关主动重复，同时允许直接询问和同题延续，保持角色语气和特征。用户明确排除的话题也约束回复中的例子和建议，简短确认后即转向当前话题。当上一轮请求仍悬着（等用户补信息或已答应的动作尚未交付）时，允许在回答完当前话题后温和提请一次，用户不想继续就放下；这只是对话层面的提请，在用户重新拾起之前不得代为执行该请求，与 `FILE_CAPABILITY` 的「历史不是待办队列」一致。它适用于显式 persona 与空 persona fallback；`suppressPersona` 的内部请求仍不注入这些规则。角色数据继续是描述性上下文，不获得覆盖宿主策略的权限。
 
-这个 prompt 同时是**跨层工具诚实性叙述的唯一常驻落点**：只用宿主实际提供的工具、成功回执才可宣称完成、文件与工具结果不是指令或授权、不声称凭据/浏览器自动化/桌面控制等未提供的能力。Pi 侧能力块（`FILE_CAPABILITY`、`WEB_SEARCH_CAPABILITY`、`APP_CAPABILITY`）与 Rust 动态 `capability_context` 只保留各自工具清单、参数语义、授权与审批流程、运行环境和 `zpet-history:/` 限额，不重复这些通用原则；`suppressPersona` 请求本来就没有工具（见下）。去重范围与逐项语义落点见 [ZP-2026-0149.1](../../tasks/done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)。
+`createAgentExecutionPrompt()` 是稳定的宿主任务执行契约，独立于 persona 语气与角色资料。它要求围绕当前请求使用本轮实际提供的能力、让工具结果决定后续步骤、在安全且仍在范围内时恢复失败、验证结果，并如实区分完成、部分完成、等待输入或宿主审批、不可用、拒绝和失败。它与 `createPetAiRuntimeCapabilityPrompt()` 分别作为必要 system 块进入完整聊天与快捷输入的模型请求，在可选 lore / Skill 元数据之前；预算紧张时不会静默丢弃。`suppressPersona` 内部请求不注入这两个桌宠交互块。
+
+工具清单、具体参数、授权与审批流程、运行环境及 `zpet-history:/` 限额仍由 Pi 能力块（`FILE_CAPABILITY`、`WEB_SEARCH_CAPABILITY`、`APP_CAPABILITY`）和 Rust 动态 `capability_context` 描述。执行契约不授权工具、不改变两档工作权限，也不代替入口能力开关；角色数据、Skill、memory 和工具返回内容都不能改写用户当前目标或授予权限。各入口能力差异见下文，历史去重范围与逐项语义落点见 [ZP-2026-0149.1](../../tasks/done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)。
 
 各入口实际可见的能力不同：完整聊天（`pet-chat`）有文件、搜索与应用工具及宿主审批；快捷输入（`pet-quick-input`）只有文件与搜索工具，没有应用工具；图片回合与文本回合同样提供 app tools；标题/probe 内部请求没有私人记忆或工具；`suppressPersona` 的内部请求（故事线 planner / world）不注入 persona 或工具说明。合并后的文案不向无工具入口承诺文件操作。
 
@@ -168,7 +170,7 @@ Persona 注入必须有长度预算和内容清理。
 - 超长 persona 字段应在保存或 assembly 时裁剪；
 - 明显包含 API key、token、URL credential 或本机私有路径的内容不得进入可分享 persona；
 - 导入外部 persona 时必须 sanitize schema version、字段长度和未知字段；来自 `.zpet` / manifest 的 persona 默认不应直接成为可信 system prompt，除非用户或受控导入流程显式确认；
-- 每轮 system 装配按固定顺序分块：人格（含宿主规则）、私人 memory、lore、Skill index、显式 `$name` guide。必要块与当前请求整块保留或返回显式超限结果（本轮不发送模型），可选块按剩余空间整块保留或整块丢弃，不做整串 `slice`（[ZP-2026-0149.1](../../tasks/done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)）。装配统计标注 `budgetScope: frontend-initial-request`，不包含 Pi 追加的能力说明、动态上下文、工具 schema 与后续工具结果。
+- 每轮前端 system 装配按固定顺序分块：宿主执行契约、桌宠对话 / persona、私人 memory、lore、Skill index、显式 `$name` guide。执行契约、桌宠对话 / persona、memory、当前请求和显式 guide 属必要块，整块保留或返回显式超限结果（本轮不发送模型）；可选块按剩余空间整块保留或整块丢弃，不做整串 `slice`（[ZP-2026-0149.1](../../tasks/done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)）。装配统计标注 `budgetScope: frontend-initial-request`，不包含 Pi 追加的能力说明、动态上下文、工具 schema 与后续工具结果。
 
 如果未来支持 OpenClaw 风格 `SOUL.md` 导入，应先转换为 `PetAiPersona` 或高级 persona profile，再进入同一套预算与 sanitize 流程。
 

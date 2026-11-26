@@ -23,6 +23,7 @@ import {
   hasPetAiPersonaContext,
   type PetAiPersona,
 } from '../ai/pet-ai-persona';
+import { createAgentExecutionPrompt } from '../ai/agent-execution-prompt';
 import {
   clonePetKnowledgeSkill,
   type PetKnowledgeSkill,
@@ -136,8 +137,9 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
     const messageId = responderInput.messageId ?? createId();
     const traceId = responderInput.traceId ?? `chat:${conversationId}:${messageId}`;
     const appendTrace = responderInput.appendTrace;
-    // Fixed-order system blocks. The persona block carries the host rules and is
-    // retained whole for this turn; lore excerpts and Skill metadata are optional
+    // Fixed-order system blocks. The host execution contract and companion
+    // prompt are separate required blocks retained whole for this turn; lore
+    // excerpts and Skill metadata are optional
     // and keep their boundaries only while recent conversation still fits. An
     // explicitly invoked guide is required for this turn and is shortened with a
     // visible marker before history gives way.
@@ -145,6 +147,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
     // Internal non-character requests supply their own instructions and never
     // receive the pet conversation rules.
     if (!input.suppressPersona) {
+      systemBlocks.push(createSystemAiChatMessage(createAgentExecutionPrompt()));
       const personaPrompt = personaSnapshot && hasPetAiPersonaContext(personaSnapshot)
         ? createPetAiPersonaSystemPrompt(personaSnapshot)
         : createPetAiRuntimeCapabilityPrompt();
@@ -153,7 +156,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
     if (!input.suppressPersona && memorySnapshot) {
       systemBlocks.push(createSystemAiChatMessage(createCompanionMemoryPrompt(memorySnapshot)));
     }
-    const personaBlockChars = systemBlocks.reduce((sum, block) => sum + getAiMessageSize(block), 0);
+    const fixedSystemBlockChars = systemBlocks.reduce((sum, block) => sum + getAiMessageSize(block), 0);
     const optionalBlockIndices: number[] = [];
     const latestUserQuery = input.suppressPersona ? undefined : findLatestUserMessageText(responderInput.messages);
     let loreBlockIndex: number | undefined;
@@ -202,7 +205,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       // everything the persona block and the current request leave free; older
       // history and the optional blocks give way first.
       const guideBudgetChars = MAX_AI_CONTEXT_CHARS
-        - personaBlockChars
+        - fixedSystemBlockChars
         - resolveCurrentTurnCharCount(responderInput.messages);
       invocationAssembly = assemblePetSkillInvocationSection(invocationMatch, { maxChars: guideBudgetChars });
       if (invocationAssembly) {
