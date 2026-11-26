@@ -45,6 +45,7 @@ export const APP_TOOL_CONTRACT_VERSION = 12;
 export const MAX_APP_TOOL_RESULT_BYTES = 64 * 1024;
 export const MAX_SKILL_BODY_BYTES = 16 * 1024;
 
+const MAX_CAPABILITY_ENTRIES = 64;
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/;
 // Skill ids carry source prefixes (`builtin/`, `import/`, `global:<eco>/`).
 const SKILL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9/:_-]{0,191}$/;
@@ -363,7 +364,7 @@ function validResultPayload(name, value) {
   if (name === "app_list_capabilities") {
     return Number.isSafeInteger(value.toolVersion) && value.toolVersion > 0
       && boundedString(value.appVersion, 64) && boundedString(value.platform, 32)
-      && boundedArray(value.capabilities, 32) && value.capabilities.every((entry) => objectWithFields(entry, CAPABILITY_ENTRY)
+      && boundedArray(value.capabilities, MAX_CAPABILITY_ENTRIES) && value.capabilities.every((entry) => objectWithFields(entry, CAPABILITY_ENTRY)
         && boundedString(entry.name, 64) && typeof entry.available === "boolean"
         && (entry.reason === null || boundedString(entry.reason, 64))
         && boundedString(entry.permissions, 32) && boundedString(entry.sideEffects, 32)

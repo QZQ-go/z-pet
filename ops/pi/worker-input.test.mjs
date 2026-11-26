@@ -295,7 +295,13 @@ describe("search tool RPC", () => {
 });
 
 describe("app tool RPC", () => {
-  const capabilities = { ok: true, code: "ok", toolVersion: 2, appVersion: "0.1.0", platform: "darwin", capabilities: [] };
+  const capabilities = {
+    ok: true, code: "ok", toolVersion: 12, appVersion: "0.2.4", platform: "darwin",
+    capabilities: Array.from({ length: 64 }, (_, index) => ({
+      name: `capability_${index}`, permissions: "read-only", sideEffects: "none",
+      available: true, reason: null, userChoice: false, reversible: true,
+    })),
+  };
 
   it("routes app tool RPCs with their own result contract and budget", async () => {
     const { input, controller, reader } = channel();
@@ -306,6 +312,19 @@ describe("app tool RPC", () => {
     expect(await pending).toEqual(capabilities);
     // File tools stay disabled for an app-only request.
     await expect(reader.executeTool("create_text_file", args, controller.signal)).rejects.toThrow("tool-unavailable");
+    reader.dispose();
+  });
+
+  it("rejects capability lists that exceed the manifest entry limit", async () => {
+    const { input, controller, reader } = channel();
+    send(input, { ...request(false), appTools: true });
+    await reader.readRequest();
+    const pending = reader.executeTool("app_list_capabilities", {}, controller.signal);
+    send(input, reply("tool-1", { ...capabilities, capabilities: [...capabilities.capabilities, {
+      ...capabilities.capabilities[0], name: "capability_over_limit",
+    }] }));
+    await expect(pending).rejects.toThrow("tool-unavailable");
+    expect(controller.signal.aborted).toBe(true);
     reader.dispose();
   });
 

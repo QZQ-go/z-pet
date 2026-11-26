@@ -20,6 +20,7 @@ pub(crate) mod skill_run;
 pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 12;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
+const MAX_CAPABILITY_ENTRIES: usize = 64;
 const MAX_ARRAY_ITEMS: usize = 128;
 const MAX_INBOX_TOOL_CALLS: usize = 16;
 
@@ -1795,7 +1796,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
         "app_list_capabilities" => {
             value["toolVersion"].as_u64().is_some_and(|v| v > 0)
                 && value["capabilities"].as_array().is_some_and(|items| {
-                    items.len() <= 32
+                    items.len() <= MAX_CAPABILITY_ENTRIES
                         && items.iter().all(|entry| {
                             entry["name"].is_string()
                                 && entry["available"].is_boolean()

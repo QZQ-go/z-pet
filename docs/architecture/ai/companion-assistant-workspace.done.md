@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-11-03（ZP-2026-0163：图片结果形状与解码预算）
+> 最后更新：2026-11-26（应用能力清单回传上限）
 
 ## 所有权与入口
 
@@ -96,6 +96,8 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 ## 应用工具与桌宠包导入
 
 > 2026-10-27 已实施：按 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)移除安装最终确认，安装由 app-owned job 承载并由 `main` 唯一执行（[ZP-2026-0153](../../tasks/done/ZP-2026-0153-live-zpet-install-service.md)）。本节以下文字已按实现更新；preview 指纹、信任勾选与聊天生命周期依赖不再是契约。
+
+`app_list_capabilities` 返回宿主的完整能力清单，当前有 33 项。宿主和 Pi worker 都接受最多 64 项，应用工具结果仍受 64 KiB 字节上限约束。原生集成测试使用实际清单和打包 worker，确认模型收到工具结果后能继续完成回复。
 
 聊天协议 v9 独立声明 `fileTools`、`webSearch`、`assistantContext`、`petFeedback`、`appTools`、`imageTools`、`imageAnalysis` 与 `dailyTools`；仅 `pet-chat` 活动任务可开启 dailyTools，标题与 quick-input 不注册这些日常工具。`ops/pi/app-tools.mjs` 拥有二十六个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`skills_load`、`skills_read_reference`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install`、`authoring_check`、`suite_package_status` 为只读或宿主内执行，`authoring_attach_image` 把授权聊天附件原子交接为作者 workspace artifact；`suite_package_install`、`suite_package_upgrade`、`suite_package_restore`、`suite_package_select`、`pet_hatch_start`、`pet_hatch_retry`、`skills_set_external_discovery`、`skill_run` 由宿主执行并产生副作用；`suite_package_inspect`、`suite_package_preview_install` 是只读摘要；`suite_activate` 仍需用户确认。`memory` 按操作分类：read 只读，add/patch/remove 由宿主直接维护当前宠的私人记忆。应用工具契约 `toolVersion` 为 v12（v12 增加显式桌宠包升级与上一版本恢复），聊天 worker 传输协议为 v9。工具名只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。
 

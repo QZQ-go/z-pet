@@ -227,12 +227,20 @@ fn parses_and_validates_hatch_interaction_profiles() {
 
 #[test]
 fn validates_success_and_failure_result_contracts() {
-    let capabilities = json!({
+    let mut capabilities = json!({
         "ok": true, "code": "ok", "toolVersion": 5, "appVersion": "0.1.0", "platform": "darwin",
         "capabilities": [{"name": "suite_list", "available": true, "reason": null, "permissions": "none", "sideEffects": "none", "userChoice": false, "reversible": true}],
     });
     assert!(valid_result("app_list_capabilities", &capabilities));
     assert!(!valid_result("suite_list", &capabilities));
+    let entry = capabilities["capabilities"][0].clone();
+    capabilities["capabilities"] = json!(vec![entry.clone(); MAX_CAPABILITY_ENTRIES]);
+    assert!(valid_result("app_list_capabilities", &capabilities));
+    capabilities["capabilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(entry);
+    assert!(!valid_result("app_list_capabilities", &capabilities));
     assert!(valid_result(
         "suite_list",
         &json!({"ok": false, "code": "user-read-only"})
@@ -469,6 +477,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert!(loaded.get("directoryPath").is_none());
     assert!(valid_result("skills_load", &loaded));
     let capabilities = execute_local(&LocalExecution::Capabilities, &context);
+    assert!(valid_result("app_list_capabilities", &capabilities));
     assert_eq!(capabilities["toolVersion"], json!(12));
     assert!(capabilities["capabilities"]
         .as_array()

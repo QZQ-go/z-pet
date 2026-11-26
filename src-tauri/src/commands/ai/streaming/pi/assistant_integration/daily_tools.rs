@@ -48,6 +48,72 @@ fn tool_results(body: &Value) -> Vec<Value> {
         .collect()
 }
 
+#[tokio::test]
+async fn bundled_worker_app_capabilities_round_trip() {
+    pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"));
+    let provider = serve_requests_with_body(2, |turn, request, socket| {
+        if turn == 0 {
+            assert!(request["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|tool| tool["function"]["name"] == "app_list_capabilities"));
+            send_model_response(socket, turn, Some(("app_list_capabilities", json!({}))));
+        } else {
+            let results = tool_results(request);
+            assert_eq!(results.len(), 1);
+            assert_eq!(results[0]["ok"], true);
+            assert!(results[0]["capabilities"].as_array().unwrap().len() > 32);
+            send_model_response(socket, turn, None);
+        }
+    });
+    let root = tempfile::tempdir().unwrap();
+    let app = root.path().canonicalize().unwrap();
+    let question = "查询应用能力";
+    let mut guard =
+        assistant::begin_task_at(&app, "test-pet", "capability-task", "pet-chat", question).unwrap();
+    let (_sender, mut cancel) = watch::channel(false);
+    let (event_tx, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let channel = Channel::new(move |body| {
+        let InvokeResponseBody::Json(body) = body else {
+            panic!("expected JSON")
+        };
+        event_tx.send(serde_json::from_str(&body).unwrap()).unwrap();
+        Ok(())
+    });
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        stream_request_with_preset(
+            &mut cancel,
+            &channel,
+            "capability-task",
+            "fixture-model",
+            "fixture-key".into(),
+            vec![message(question)],
+            false,
+            Some(&mut guard),
+            false,
+            true,
+            false,
+            false,
+            Some(&provider.url),
+            None,
+            Some("required"),
+            "openai-compatible",
+            "openai-chat-completions",
+            Default::default(),
+        ),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    guard.finish("completed");
+    let events: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
+    assert!(events.iter().any(|event| event["delta"] == "受控验收完成。"));
+    assert_eq!(events.last().unwrap()["type"], "completed");
+    provider.finish().await;
+}
+
 async fn drive(
     app: &Path,
     fixture: &Server,
