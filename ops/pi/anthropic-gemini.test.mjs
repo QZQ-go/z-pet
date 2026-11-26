@@ -109,26 +109,29 @@ describe("Pi Anthropic / Gemini text slice", () => {
   });
 
   it.each([
-    ["claude-sonnet-4-6", "anthropic", "disabled"],
-    ["claude-haiku-4-5", "anthropic", "disabled"],
-    ["gemini-3.5-flash-lite", "gemini", "MINIMAL"],
-    ["gemini-3.8-flash", "gemini", "LOW"],
-  ])("sends the recommended %s on its provider route for verification and chat", async (model, provider, thinking) => {
+    ["claude-sonnet-4-6", "anthropic", { type: "disabled" }, { type: "adaptive", display: "summarized" }],
+    ["claude-haiku-4-5", "anthropic", { type: "disabled" }, { type: "enabled", budget_tokens: 1024, display: "summarized" }],
+    ["claude-fable-5", "anthropic", undefined, { type: "adaptive", display: "summarized" }],
+    ["gemini-3.5-flash-lite", "gemini", { thinkingLevel: "MINIMAL" }, { includeThoughts: true }],
+    ["gemini-3.8-flash", "gemini", { thinkingLevel: "LOW" }, { includeThoughts: true }],
+  ])("uses the fixed probe profile and Auto chat default for %s", async (model, provider, probeThinking, chatThinking) => {
     const isGemini = provider === "gemini";
     const input = isGemini ? geminiInput({ model }) : anthropicInput({ model });
     const catalogData = getBuiltinCatalogData([isGemini ? "google" : "anthropic"]);
     const budgets = [];
     const fetchImpl = vi.fn(async (url, init) => {
       const body = JSON.parse(init.body);
+      const expectedThinking = budgets.length === 0 ? probeThinking : chatThinking;
       if (isGemini) {
         expect(String(url)).toBe(`${GEMINI_BASE}/models/${model}:streamGenerateContent?alt=sse`);
-        expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: thinking });
+        expect(body.generationConfig.thinkingConfig).toEqual(expectedThinking);
         budgets.push(body.generationConfig.maxOutputTokens);
         return response(geminiTextStream("ok"));
       }
       expect(String(url)).toBe("https://api.anthropic.com/v1/messages?beta=true");
       expect(body.model).toBe(model);
-      expect(body.thinking).toEqual({ type: thinking });
+      expect(body.thinking).toEqual(expectedThinking);
+      expect(body.output_config).toBeUndefined();
       budgets.push(body.max_tokens);
       return response(anthropicTextStream("ok"));
     });

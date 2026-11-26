@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；全部受支持 AI 路线的唯一默认执行层）
 > 维护人：qzq
-> 最后更新：2026-11-25（ZP-2026-0178：WebView 宿主执行契约与桌宠 persona system 块顺序）
+> 最后更新：2026-11-26（Pi 思考档位默认 Auto）
 
 ## 所有权与支持范围
 
@@ -84,9 +84,11 @@ auth-status 接收宿主压缩后的 `configured` / `missing` / `unavailable`，
 
 Responses 由 Pi 公开 `openAIResponsesApi` 执行；公开 SDK hook 校验最终 payload 仍含有界 `max_output_tokens`，不自行拼接 wire。仅接受事件类型与 status 一致的 `completed`，或 `incomplete_details.reason == "max_output_tokens"` 的 `incomplete`；重复终态、终态后事件、缺失 / 非终态 status、provider error 均失败。probe 还要求 assistant `output_text`，拒绝 refusal-only、reasoning-only 和 user echo。显式模型 Chat 覆盖仍走 Chat；Responses 可执行目录元数据还要求快照 endpoint 精确匹配，不把官方 reasoning / compat 自动带到自定义代理。
 
-Anthropic / Gemini 文本由 Pi 公开 `anthropicMessagesApi` / `googleGenerativeAIApi` 执行（2026-10-21）。两处锁定版本 SDK 边界有防御：anthropic 适配器把显式 `reasoning: "off"` 算成 NaN thinking 预算，probe 对 anthropic-messages 一律省略显式 reasoning（provider default 即禁用思考）；google 适配器拒绝 per-call fetch，单请求 worker 在 turn 期间以同一引用替换模块级 `globalThis.fetch` 并在 agent idle 后恢复。端点 profile：z-pet 保存的 anthropic 官方 `/v1` 形态被精确剥去 `/v1` 交给 SDK 根（最终 `.../v1/messages`，SDK 附加 `?beta=true` 属同端点），其余代理形态原样转发不猜测；Gemini base 携带版本路径原样使用。A/G 目录元数据合并同样要求转换后 base 与目录根精确相等。认证分别走 `x-api-key` 与 `x-goog-api-key`，均不发送 `Authorization`；opencode.ai 域全部端点族附加必需的 `x-opencode-session`。openai-compatible 单模型 A/G 覆盖自 2026-10-22 起同样经 Pi 执行（仍要求显式根地址），不再保留 native 路线。
+Anthropic / Gemini 文本由 Pi 公开 `anthropicMessagesApi` / `googleGenerativeAIApi` 执行（2026-10-21）。两处锁定版本 SDK 边界有防御：anthropic 适配器把显式 `reasoning: "off"` 算成 NaN thinking 预算，probe 对 anthropic-messages 一律省略显式 reasoning，由适配器按模型是否支持关闭来决定请求形态；google 适配器拒绝 per-call fetch，单请求 worker 在 turn 期间以同一引用替换模块级 `globalThis.fetch` 并在 agent idle 后恢复。端点 profile：z-pet 保存的 anthropic 官方 `/v1` 形态被精确剥去 `/v1` 交给 SDK 根（最终 `.../v1/messages`，SDK 附加 `?beta=true` 属同端点），其余代理形态原样转发不猜测；Gemini base 携带版本路径原样使用。A/G 目录元数据合并同样要求转换后 base 与目录根精确相等。认证分别走 `x-api-key` 与 `x-goog-api-key`，均不发送 `Authorization`；opencode.ai 域全部端点族附加必需的 `x-opencode-session`。openai-compatible 单模型 A/G 覆盖自 2026-10-22 起同样经 Pi 执行（仍要求显式根地址），不再保留 native 路线。
 
-固定 probe 请求 reasoning off；若精确模型目录声明 `thinkingLevelMap.off == null`，省略显式 reasoning 并记录 `provider-default`，避免 Pi 把 off 自动升级为 low / max。该处理不冒充服务端已关闭推理，不增加预算，不接受空文本；推理模型仍可能耗尽 16 token。详细诊断已连接 operation stderr，但实现与 fixture 通过不等于所有 provider / 平台的 P2a/P2b 闭环。
+普通聊天和 Agent 的思考档位默认 Auto。对目录已声明支持推理的模型，`runTurn` 使用 Pi 原生 `stream`，保留上下文输出预算裁剪。Auto 请求临时使用 `thinkingLevelMap.off: null`，让 DeepSeek、OpenRouter 和 Responses 等适配器省略自动生成的关闭参数。DeepSeek Chat Completions 省略 `thinking` 后沿用官方默认开启。对需要启用开关的兼容协议，Auto 只发送开关，档位交给服务端。Gemini 请求返回思考内容并沿用 API 默认强度。Claude 按目录的 `forceAdaptiveThinking` 启用自适应思考，旧版模式在输出预算允许时使用 Pi 默认的 1024-token 思考预算。
+
+固定 probe 使用 `streamSimple` 并请求 `off`。若精确模型目录声明 `thinkingLevelMap.off: null`，或协议是 Anthropic Messages，则省略显式 `reasoning` 并记录 `provider-default`，避免自动升档或无效的思考预算。探测仍要求在 16-token 预算内返回可见文本，推理模型仍可能耗尽该预算。详细诊断通过 operation stderr 采集。
 
 2026-10-21 在已安装 Windows x64 验收包内实测：OpenCode Go 路线的 16-token probe 对推理型模型（含该预设默认 `kimi-k3`）必然失败——网关 HTTP 200，但整个预算消耗在 `reasoning_tokens`、没有助手文本，probe 以 `missing-final-text` 归一为 `provider-unavailable`。处置候选与官方 Gemini 3.x probe 限制一致：放宽该类模型的 probe 预算，或等上游适配器修复；下一次 Pi SDK 升级 PR 复核。该事实不改变 probe 的 16-token / 非空文本语义，也不把 reasoning-only 响应当作成功，证据见 [Windows x64 live 验收报告](../../material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md)。
 

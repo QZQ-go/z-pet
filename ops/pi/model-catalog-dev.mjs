@@ -5,6 +5,7 @@ const COMPAT_BOOLEAN_KEYS = [
   "supportsStore", "supportsDeveloperRole", "supportsReasoningEffort",
   "supportsStrictMode", "supportsMidConvoSystemMessages",
   "requiresReasoningContentOnAssistantMessages", "requiresToolsWithToolHistory",
+  "forceAdaptiveThinking",
 ];
 
 // The full provider registry is a build/development dependency only. Production

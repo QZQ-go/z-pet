@@ -11,6 +11,19 @@ const delta = (text) => `data: ${JSON.stringify({ choices: [{ delta: { content: 
 const done = 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
 const response = (body) => new Response(body, { headers: { "content-type": "text/event-stream" } });
 const toolInput = () => ({ ...input(), fileTools: true });
+const deepSeekCatalogData = {
+  providers: { deepseek: [{
+    id: "deepseek-flash", type: "chat", provider: "deepseek", name: "DeepSeek V4.1 Flash",
+    api: "openai-completions", baseUrl: "https://api.deepseek.com", reasoning: true,
+    compat: { thinkingFormat: "deepseek", requiresReasoningContentOnAssistantMessages: true },
+    thinkingLevelMap: { minimal: null, low: "low", medium: null, high: "high", max: "max" },
+  }] },
+};
+const deepSeekInput = (overrides = {}) => ({
+  ...input(), providerId: "openai-compatible", servicePresetId: "deepseek",
+  apiFormat: "openai-chat-completions", model: "deepseek-flash", baseUrl: "https://api.deepseek.com",
+  ...overrides,
+});
 const toolResponse = (calls = [{ name: "create_text_file", arguments: JSON.stringify({ path: "hello.txt", content: "hello" }) }], finish = "tool_calls") => {
   const tool_calls = calls.map((call, index) => ({ index, id: `provider-call-${index}`, type: "function", function: call }));
   return response(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls }, finish_reason: null }] })}\n\n`
@@ -73,6 +86,71 @@ describe("Pi executor", () => {
     });
     expect(await runTurn({ ...input(), servicePresetId: "opencode-go" }, (event) => events.push(event), { fetchImpl })).toEqual({ type: "completed" });
     expect(events).toEqual([{ type: "text-delta", delta: "hello" }, { type: "text-delta", delta: "hello" }]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the catalog-supported DeepSeek thinking default to Auto for ordinary chat", async () => {
+    const diagnostics = [];
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.thinking).toBeUndefined();
+      expect(body.reasoning_effort).toBeUndefined();
+      return response(delta("Thinking is enabled.") + done);
+    });
+
+    expect(await runTurn(deepSeekInput(), () => {}, {
+      fetchImpl,
+      catalogData: deepSeekCatalogData,
+      diagnostic: (stage, detail) => diagnostics.push({ stage, detail }),
+    }))
+      .toEqual({ type: "completed" });
+    expect(diagnostics.find((entry) => entry.stage === "agent.message_end")?.detail.reasoningApplied).toBe("auto");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps DeepSeek Auto and replays reasoning through Agent tool rounds", async () => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.thinking).toBeUndefined();
+      expect(body.reasoning_effort).toBeUndefined();
+      if (fetchImpl.mock.calls.length === 1) {
+        const thinking = 'data: {"choices":[{"delta":{"reasoning_content":"Plan the file write."},"finish_reason":null}]}\n\n';
+        return response(thinking + await toolResponse().text());
+      }
+      expect(body.messages.at(-2)).toMatchObject({ role: "assistant", reasoning_content: "Plan the file write." });
+      expect(body.messages.at(-1).role).toBe("tool");
+      return response(delta("Finished after the tool.") + done);
+    });
+
+    expect(await runTurn(deepSeekInput({ fileTools: true }), () => {}, {
+      fetchImpl,
+      catalogData: deepSeekCatalogData,
+      executeTool: async () => ({ ok: true, code: "created", bytes: 5 }),
+    })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["zai", { thinking: { type: "enabled", clear_thinking: false } }],
+    ["qwen", { enable_thinking: true }],
+    ["qwen-chat-template", { chat_template_kwargs: { enable_thinking: true, preserve_thinking: true } }],
+    ["together", { reasoning: { enabled: true } }],
+  ])("uses Auto without disabling %s-format reasoning", async (thinkingFormat, expected) => {
+    const catalogData = {
+      providers: { deepseek: [{
+        ...deepSeekCatalogData.providers.deepseek[0],
+        compat: { thinkingFormat, supportsReasoningEffort: true },
+      }] },
+    };
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body).toMatchObject(expected);
+      expect(body.reasoning_effort).toBeUndefined();
+      return response(delta("Auto thinking is enabled.") + done);
+    });
+
+    expect(await runTurn(deepSeekInput(), () => {}, { fetchImpl, catalogData }))
+      .toEqual({ type: "completed" });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 

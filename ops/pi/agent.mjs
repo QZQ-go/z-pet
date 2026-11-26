@@ -14,6 +14,7 @@ import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completio
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { googleGenerativeAIApi } from "@earendil-works/pi-ai/api/google-generative-ai.lazy";
+import { clampMaxTokensToContext } from "@earendil-works/pi-ai/api/simple-options";
 import { diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, diagnosticResponsePreview } from "./diagnostics.mjs";
 import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-catalog-runtime.mjs";
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
@@ -329,6 +330,16 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     ...(route.api === "openai-completions" ? { compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" } } : {}),
     ...(catalogModel ?? {}),
   };
+  const useAutoReasoning = reasoning === undefined;
+  const useChatThinkingToggle = useAutoReasoning && model.reasoning && route.api === "openai-completions"
+    && ["zai", "qwen", "qwen-chat-template", "together"].includes(model.compat?.thinkingFormat);
+  // Scope the off mapping and toggle-only compatibility to Auto requests.
+  // The probe still needs the catalog's actual off support.
+  const autoModel = useAutoReasoning && model.reasoning ? {
+    ...model,
+    thinkingLevelMap: { ...(model.thinkingLevelMap ?? {}), off: null },
+    ...(useChatThinkingToggle ? { compat: { ...model.compat, supportsReasoningEffort: false } } : {}),
+  } : model;
   const { createModels, createProvider, getCurrentTools } = await import("@earendil-works/pi-ai");
   const credentials = createConnectionCredentialStore(model.provider, connectionApiKey);
   const models = createModels({
@@ -531,8 +542,9 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           timestamp: Date.now(),
         }] };
       let responsesTerminalSeen = false;
-      return models.streamSimple(selected, availableContext, {
-        ...options, ...(reasoning ? { reasoning: useProviderReasoningDefault ? undefined : reasoning } : {}), env: {}, maxTokens: request.maxOutputTokens ?? 8192, maxRetries: 0, timeoutMs: 120000,
+      const maxTokens = request.maxOutputTokens ?? 8192;
+      const streamOptions = {
+        ...options, env: {}, maxTokens, maxRetries: 0, timeoutMs: 120000,
         headers: { ...(model.provider === "opencode-go" || request.baseUrl?.startsWith("https://opencode.ai/")
           // The Go gateway requires a session header on every endpoint family,
           // including the native-protocol inference routes used by A/G bases.
@@ -564,7 +576,29 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
             || payload.max_output_tokens > (request.maxOutputTokens ?? 8192)) throw new Error("response-budget-contract");
         } } : {}),
         fetch: providerFetch,
-      });
+      };
+      if (!useAutoReasoning || !model.reasoning) {
+        return models.streamSimple(selected, availableContext, {
+          ...streamOptions, reasoning: useProviderReasoningDefault ? undefined : reasoning,
+        });
+      }
+      // Use the native API to preserve defaults that streamSimple treats as off.
+      streamOptions.maxTokens = clampMaxTokensToContext(autoModel, availableContext, maxTokens);
+      // Older Claude models require the SDK's default 1024-token thinking
+      // budget to fit below the request's output cap.
+      if (route.api === "anthropic-messages"
+        && (autoModel.compat?.forceAdaptiveThinking === true || streamOptions.maxTokens > 1024)) {
+        streamOptions.thinkingEnabled = true;
+      }
+      if (route.api === "google-generative-ai") {
+        streamOptions.thinking = { enabled: true };
+      }
+      if (useChatThinkingToggle) {
+        // Pi uses effort presence to activate these toggles. The Auto model
+        // view disables effort serialization, so only the toggle goes on wire.
+        streamOptions.reasoningEffort = "low";
+      }
+      return models.stream(autoModel, availableContext, streamOptions);
     },
     toolExecution: "sequential",
     beforeToolCall: ({ toolCall }) => failed || signal?.aborted
@@ -617,7 +651,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       }
     }
     if (event.type === "message_end" && event.message.role === "assistant") {
-      diagnose("agent.message_end", { modelTurn: modelTurns, stopReason: event.message.stopReason, rawStopReason: event.message.rawStopReason, hasAssistantText: event.message.content.some((part) => part.type === "text" && part.text.trim()), reasoningApplied: useProviderReasoningDefault ? "provider-default" : reasoning ?? "agent-default" });
+      diagnose("agent.message_end", { modelTurn: modelTurns, stopReason: event.message.stopReason, rawStopReason: event.message.rawStopReason, hasAssistantText: event.message.content.some((part) => part.type === "text" && part.text.trim()), reasoningApplied: useProviderReasoningDefault ? "provider-default" : reasoning ?? "auto" });
       // Pi 1.3 maps missing/queued/in_progress Responses status to stop. The
       // desktop contract accepts only a completed response or budget truncation.
       if (route.api === "openai-responses"
