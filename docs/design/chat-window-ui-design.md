@@ -202,6 +202,8 @@
 
 实现位于 `src/chat/pet-chat-assistant-controller.ts`、`src/chat/pet-chat-app.ts` 与 `src/styles/chat-assistant.css`。新回复优先用 `workRequestId` 关联本次尝试，重生成开始后即排除上次尝试。编辑消息使用新 ID；分支中的历史工作标注“来源对话的工作记录”，不复制审批和停止权限。无会话关联的旧任务不能猜测插入历史，从独立空间继续回看。研究证据见 [OpenBitFun 工作流程调研](../material/reports/openbitfun-work-timeline-research-2026-09-19.md)。
 
+流式回复期间使用当前派发的原生请求关联工作过程。编辑后重新发送时，即使回复尚无正文，已观察到的操作和审批也展示在本轮用户消息下方。回复进入终态后，历史记录使用回复保存的 `workRequestId`。
+
 ## Composer
 
 Composer 是发送消息和查看当前聊天链路的底部表面，不承担 provider 配置表单。

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import type { AssistantClient, AssistantSnapshot } from '../assistant/assistant-client';
+import { createMemoryConversationStore } from './conversation-memory-store';
 import { mountPetChatApp, type PetChatAppController, type PetChatResponder } from './pet-chat-app';
 import type { AiChatPresenceFeedbackSignal } from './pet-chat-presence-feedback-router';
 
@@ -227,6 +228,58 @@ describe('assistant integration in the chat app', () => {
     expect(onPresenceFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'presence-started', slot: 'working' }));
     finishWork();
     await vi.advanceTimersByTimeAsync(3000);
+  });
+
+  it('shows work during an edited resend before the reply has text and keeps it after stopping', async () => {
+    vi.useFakeTimers();
+    const { client, snapshot } = clientFixture();
+    const root = document.createElement('div');
+    document.body.append(root);
+    const date = '2026-11-26T04:00:00.000Z';
+    const conversationStore = createMemoryConversationStore({ activeSessionId: 'session', sessions: [{
+      id: 'session', suiteId: 'pet-a', title: '整理笔记', titleSource: 'user-renamed', createdAt: date, updatedAt: date,
+      currentMessageId: 'old-reply', messages: [
+        { id: 'old-question', sessionId: 'session', role: 'user', content: '帮我整理笔记', includeInAiHistory: true, createdAt: date },
+        { id: 'old-reply', sessionId: 'session', role: 'assistant', content: '旧回复', parentId: 'old-question', includeInAiHistory: true, createdAt: date },
+      ],
+    }] });
+    client.stopTask = vi.fn(async () => {
+      snapshot.tasks[0].status = 'cancelled';
+      snapshot.tasks[0].finishedAt = Date.now();
+    });
+    const respond: PetChatResponder = async function* (input) {
+      const ids = { conversationId: input.conversationId!, messageId: input.messageId! };
+      input.appendTrace?.({ ...ids, traceId: 'edited-work', step: 'runner-dispatch', result: 'ok', payloadSummary: { requestId: 'work-task' } });
+      snapshot.tasks = [{
+        id: 'work-task', suiteId: 'pet-a', ...ids, title: '整理笔记', status: 'running', startedAt: Date.now(), finishedAt: null, approval: null,
+        operations: [{
+          id: 'command', tool: 'bash', command: 'pwd', path: '/local/pet-a', code: 'started',
+          ok: false, at: Date.now(), bytes: null, backupPath: null,
+        }],
+      }];
+      yield { type: 'chat-execution-started', ...ids, executionId: 'command', category: 'work' };
+      await new Promise<void>((resolve) => input.signal?.addEventListener('abort', () => resolve(), { once: true }));
+    };
+    controllers.push(mountPetChatApp(root, { assistantClient: client, conversationStore, respond, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
+    await vi.advanceTimersByTimeAsync(0);
+    root.querySelector<HTMLButtonElement>('[data-chat-edit-message]')!.click();
+    root.querySelector<HTMLButtonElement>('[data-chat-edit-save]')!.click();
+
+    await vi.advanceTimersByTimeAsync(800);
+    const messageId = snapshot.tasks[0]?.messageId;
+    expect(messageId).toBeTruthy();
+    expect(messageId).not.toBe('old-question');
+    expect((await conversationStore.getSession({ sessionId: 'session' }))?.historyRevision).toBe(1);
+    const work = () => root.querySelector(`[data-chat-assistant-activity="${messageId}"] [data-assistant-task="work-task"]`);
+    expect(work()?.getAttribute('data-assistant-task-status')).toBe('running');
+    expect(work()?.querySelector('[data-assistant-operation="command"]')?.textContent).toContain('pwd');
+    expect(root.querySelector('[data-chat-typing]')?.textContent).toContain('正在处理你的任务');
+    root.querySelector<HTMLButtonElement>('[data-chat-stop]')!.click();
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(work()?.getAttribute('data-assistant-task-status')).toBe('cancelled');
+    expect(work()?.querySelector('[data-assistant-operation="command"]')?.textContent).toContain('pwd');
+    expect(root.querySelector('[data-chat-typing], [data-chat-stop]')).toBeNull();
   });
 
   it('keeps the work process under the user message and lists output files below the reply bubble', async () => {

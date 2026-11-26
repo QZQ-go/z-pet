@@ -150,7 +150,9 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     const message = index >= 0 ? messages?.[index] : undefined;
     const reply = index >= 0 ? messages?.[index + 1] : undefined;
     const pending = pendingAttempts.get(`${conversationId}/${messageId}`);
-    const requestId = reply?.role === 'pet' ? reply.metadata?.workRequestId : pending;
+    // The streaming placeholder can be persisted before the native request ID is assigned.
+    const usePendingAttempt = pending !== undefined && (reply?.role !== 'pet' || reply.metadata?.status === 'streaming');
+    const requestId = usePendingAttempt ? pending : reply?.role === 'pet' ? reply.metadata?.workRequestId : undefined;
     if (requestId !== undefined) {
       return requestId ? snapshot?.tasks.find((task) => task.id === requestId && observedWorkTaskIds.has(task.id)) : undefined;
     }
