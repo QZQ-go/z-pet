@@ -803,7 +803,7 @@ export function mountAiSettingsPanelInteractions({
 		try {
 			await aiSettingsStore.flush?.();
 		} catch {
-			toastController.show({ title: "服务删除未能写入磁盘", message: "本机 Key 尚未清理。当前会话中的删除可能在重启后丢失，请检查存储后重试。" });
+			toastController.show({ title: "服务商删除未能写入磁盘", message: "本机 Key 尚未清理。当前会话中的删除可能在重启后丢失，请检查存储后重试。" });
 			return;
 		}
 
@@ -825,22 +825,22 @@ export function mountAiSettingsPanelInteractions({
 			return preserveSharedCredential;
 		};
 		const credentialCleanupMessage = (preservedSharedCredential: boolean): string => preservedSharedCredential
-			? `已删除「${serviceName}」并清理此配置独立保存的 API Key；其他配置及旧版共享 Key 保留。`
+			? `已删除「${serviceName}」并清理此服务商独立保存的 API Key；其他服务商及旧版共享 Key 保留。`
 			: `「${serviceName}」与本机保存的 API Key 已一并删除，该服务商的旧版共享 Key 也已清理。`;
-		// 连接已删除；凭据清理失败时仍完成删除，但必须把残留 key 明确告知用户。
+		// 服务商已删除；凭据清理失败时仍完成删除，但必须把残留 key 明确告知用户。
 		if (shouldDeleteCredential) {
 			void clearConfigurationCredential()
 				.then((preservedSharedCredential) => {
 					toastController.show({
-						title: "AI 连接已删除",
+						title: "服务商已删除",
 						message: credentialCleanupMessage(preservedSharedCredential),
 						tone: "success",
 					});
 				})
 				.catch(() => {
 					toastController.show({
-						title: "连接已删除，本机 Key 清理失败",
-						message: "此配置的本机 Key 未能清理；请检查凭据存储权限后重试。",
+						title: "服务商已删除，本机 Key 清理失败",
+						message: "此服务商的本机 Key 未能清理；请检查凭据存储权限后重试。",
 						action: { label: "重试清理 Key", onClick: () => {
 							void clearConfigurationCredential()
 								.then((preservedSharedCredential) => toastController.show({ title: "本机 Key 已清理", message: credentialCleanupMessage(preservedSharedCredential), tone: "success" }))
@@ -850,10 +850,10 @@ export function mountAiSettingsPanelInteractions({
 				});
 		} else {
 			toastController.show({
-				title: "AI 连接已删除",
+				title: "服务商已删除",
 				message: credentialDeleteOption
-					? "按你的选择保留了本机 API Key；现有凭据仍存储在本机凭据文件中，独立 Key 不会自动分配给其他配置。"
-					: "已删除此连接配置；没有需要清理的已保存本机 API Key。",
+					? "按你的选择保留了本机 API Key；现有凭据仍存储在本机凭据文件中，独立 Key 不会自动分配给其他服务商。"
+					: "已删除此服务商；没有需要清理的已保存本机 API Key。",
 			});
 		}
 
@@ -1584,7 +1584,7 @@ export function mountAiSettingsPanelInteractions({
 					}
 					toastController.show({
 						title: "已切换服务商",
-						message: "将保存为新的 AI 连接；原连接与已保存的 API Key 保持不变，请重新填写新服务的 Key。",
+						message: "将保存为新的服务商；原服务商与已保存的 API Key 保持不变，请重新填写新服务商的 Key。",
 					});
 				}
 			}

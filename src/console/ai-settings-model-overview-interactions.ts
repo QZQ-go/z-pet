@@ -107,7 +107,7 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 		controller.mountSelectMenu({
 			menu,
 			select,
-			// 供应商 / 来源筛选位于主滚动域顶部：不拟合时列表会越出视口底部，而滚动又会收起菜单。
+			// 服务商 / 来源筛选位于主滚动域顶部：不拟合时列表会越出视口底部，而滚动又会收起菜单。
 			onBeforeOpen: () => fitSelectMenuWithinContainer(menu, menu.closest<HTMLElement>("[data-console-main-scroll]")),
 		});
 		select?.addEventListener("change", () => {

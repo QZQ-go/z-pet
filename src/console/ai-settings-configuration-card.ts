@@ -148,7 +148,7 @@ export function renderAiConfigurationDeleteDialog({
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-delete-cancel>取消</button>
 				</div>
 				<div class="pet-ui-dialog__body">
-					<p>此操作会从本机移除「${escapedServiceName}」的连接配置（${escapeHtml(providerName)}）。</p>
+					<p>此操作会从本机移除「${escapedServiceName}」的服务商配置（${escapeHtml(providerName)}）。</p>
 					<p data-ai-configuration-delete-models>${models.length > 0 ? `同时删除该服务商下的 ${models.length} 个模型：${escapeHtml(modelSummary)}。` : "该服务商当前有 0 个模型（暂无模型）。"}其他服务商配置和聊天历史保留。</p>
 					${
 						hasStoredCredential
@@ -159,7 +159,7 @@ export function renderAiConfigurationDeleteDialog({
 						</label>
 						<p class="pet-ai-config-delete-credential-note" data-ai-configuration-delete-note>${hasOtherProviderConfigurations ? "其他账号的独立 Key 和可能仍在使用的旧版共享 Key 会保留；最后一个同服务商账号删除时，才可一并清理旧版共享 Key。" : "这是该服务商的最后一个账号，勾选后会一并清理旧版共享 Key。"}不勾选时，本机凭据文件中的 Key 会保留。</p>
 						`
-							: `<p>该连接没有已保存的本机 API Key。</p>`
+							: `<p>该服务商没有已保存的本机 API Key。</p>`
 					}
 				</div>
 				<div class="pet-ai-config-delete-actions">

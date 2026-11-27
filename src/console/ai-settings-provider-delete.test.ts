@@ -75,7 +75,7 @@ describe("individual AI provider configuration deletion", () => {
 		expect(settings.getDefaultChatModel()).toBeNull();
 		expect(settings.getTitleTaskModel()).toBeNull();
 		expect(settings.getLastUsedModel()).toEqual(survivingSelection);
-		expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("其他配置及旧版共享 Key 保留") }));
+		expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("其他服务商及旧版共享 Key 保留") }));
 	});
 
 	it("clears the legacy fallback with the final provider account and preserves unrelated references", async () => {
@@ -99,7 +99,7 @@ describe("individual AI provider configuration deletion", () => {
 		const { settings, credentials, removed, remaining, deleteCredential, confirmDelete } = await mountAccounts(true);
 		deleteCredential.mockImplementationOnce(() => Promise.reject(new Error("fixture write failure")));
 		confirmDelete();
-		await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: "连接已删除，本机 Key 清理失败" })));
+		await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: "服务商已删除，本机 Key 清理失败" })));
 		settings.deleteConfiguration(remaining.id);
 		const retry = showToast.mock.calls.find(([toast]) => toast.action)?.[0].action;
 		expect(retry?.label).toBe("重试清理 Key");
@@ -115,7 +115,7 @@ describe("individual AI provider configuration deletion", () => {
 		const { settings, credentials, removed, deleteCredential, confirmDelete } = await mountAccounts(false);
 		deleteCredential.mockImplementationOnce(() => Promise.reject(new Error("fixture write failure")));
 		confirmDelete();
-		await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: "连接已删除，本机 Key 清理失败" })));
+		await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: "服务商已删除，本机 Key 清理失败" })));
 		settings.saveConfiguration({ id: "new-account", credentialRef: "ai-connection:new-account", providerId: removed.providerId, modelId: "shared-model" });
 		showToast.mock.calls.find(([toast]) => toast.action)![0].action!.onClick();
 		await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: "本机 Key 已清理" })));
@@ -126,7 +126,7 @@ describe("individual AI provider configuration deletion", () => {
 	it("retains the independent key by explicit choice without claiming another account can reuse it", async () => {
 		const { credentials, removed, deleteCredential, confirmDelete } = await mountAccounts(true);
 		confirmDelete(false);
-		await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("不会自动分配给其他配置") })));
+		await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("不会自动分配给其他服务商") })));
 		expect(deleteCredential).not.toHaveBeenCalled();
 		expect(credentials.getCredential(removed.credentialRef)).toBe("personal-fixture-key");
 		expect(credentials.getCredential("openai-compatible")).toBe("legacy-fixture-key");

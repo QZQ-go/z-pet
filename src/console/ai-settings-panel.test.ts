@@ -2728,7 +2728,7 @@ describe("ai-settings-panel", () => {
 		}
 
 		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
-		expect(root.textContent).toContain("无需 API 密钥");
+		expect(root.textContent).toContain("无需 API Key");
 		expect(testSaveAction.disabled).toBe(false);
 		testSaveAction.click();
 
@@ -3077,8 +3077,8 @@ describe("ai-settings-panel", () => {
 			throw new Error("Expected edit connection controls to mount");
 		}
 
-		// 编辑态下已保存的 Key 显示“留空保留原密钥”。
-		expect(apiKeyInput.placeholder).toContain("已保存，留空保留原密钥");
+		// 编辑态下已保存的 Key 显示“留空保留原 API Key”。
+		expect(apiKeyInput.placeholder).toContain("已保存，留空保留原 API Key");
 		expect(root.querySelector("[data-ai-settings-dialog]")?.textContent).toContain("编辑服务");
 
 		servicePresetSelect.value = "moonshot-kimi";
@@ -4185,7 +4185,7 @@ describe("ai-settings-panel", () => {
 		expect(aiSettingsStore.getConfigurations().map((configuration) => configuration.id)).not.toContain(removedConnection.id);
 		expect(aiCredentialStore.getCredential(removedConnection.credentialRef)).toBe("removed-key");
 		await waitForUi(() => expect(toastControllerShowMock).toHaveBeenCalledWith(
-			expect.objectContaining({ title: "AI 连接已删除", message: expect.stringContaining("保留了本机 API Key") }),
+			expect.objectContaining({ title: "服务商已删除", message: expect.stringContaining("保留了本机 API Key") }),
 		));
 
 		// 清理凭据：保持勾选确认，连接级 ref 与旧 provider id key 一并删除。

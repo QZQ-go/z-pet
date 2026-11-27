@@ -259,7 +259,7 @@ function renderAiServicesGroup({
 }): string {
 	const summaries = createAiServiceSummaries(aiConfigurations, aiCredentialStore);
 	const chips = summaries.map((summary) => {
-		const stateLabel = summary.missingCredential ? "，待填写密钥" : "";
+		const stateLabel = summary.missingCredential ? "，待填写 API Key" : "";
 		return `<button class="pet-ai-service-chip" type="button" data-ai-service-chip data-ai-configuration-edit="${escapeHtml(summary.configurationId)}"${summary.missingCredential ? " data-ai-credential-missing=\"true\"" : ""} title="编辑 ${escapeHtml(summary.name)} 的认证、地址与模型" aria-label="${escapeHtml(`编辑服务 ${summary.name}，${summary.modelCount} 个模型${stateLabel}`)}">${summary.missingCredential ? '<span class="pet-ai-service-chip__dot" aria-hidden="true"></span>' : ""}<span class="pet-ai-service-chip__name">${escapeHtml(summary.name)}</span><span class="pet-ai-service-chip__count">${summary.modelCount}</span></button>`;
 	}).join("");
 	const body = summaries.length

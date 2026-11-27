@@ -123,7 +123,7 @@ export function createAiModelOverviewRows(
 				label: model.displayName?.trim() || model.id,
 				connectionName,
 				serviceKey: service.key, serviceName: service.name,
-				credentialLabel: required ? missing ? "待填写密钥" : null : "无需密钥",
+				credentialLabel: required ? missing ? "待填写 API Key" : null : "无需 API Key",
 				missingCredential: missing,
 				status,
 				statusLabel: !model.enabled ? "已停用" : testing ? "测试中" : result ? result.ok ? "已验证" : "测试失败" : "未测试",
@@ -203,7 +203,7 @@ export function renderAiModelOverview({ configurations, credentialStore, filters
 		<div class="pet-ai-group__header"><h2>模型池 <span>${rows.length}</span></h2></div>
 		<div class="pet-ai-group__card pet-ai-model-card">
 			<div class="pet-ai-model-toolbar"><label class="${PET_CONSOLE_UI_CLASSES.searchField} pet-ai-model-search">${renderPetUiSearchFieldIcon()}<input class="${PET_CONSOLE_UI_CLASSES.searchInput}" type="search" data-ai-model-search aria-label="搜索模型" placeholder="搜索模型" value="${escapeHtml(effective.query)}" /></label>
-				${services.length > 1 ? renderFilter("service", "供应商", [{ value: "", label: "全部供应商" }, ...services], effective.service ?? "") : ""}
+				${services.length > 1 ? renderFilter("service", "服务商", [{ value: "", label: "全部服务商" }, ...services], effective.service ?? "") : ""}
 			</div><div class="pet-ai-model-list" data-ai-model-list aria-label="已添加模型">${list}</div>
 		</div>
 	</section>`;
