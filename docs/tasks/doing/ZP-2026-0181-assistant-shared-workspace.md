@@ -11,6 +11,43 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 
 # 桌宠助理共享工作区与用户数据分离
 
+## 当前交接摘要（2026-11-27）
+
+**已完成：切片 1（profile root resolver）。**
+
+- `src-tauri/src/profile.rs` 是用户 profile 的唯一路径入口：`Profile::detect()` 解析 `<home>`（默认 `~/.zpet`，`ZPET_PROFILE_HOME` 覆盖）与凭据文件（默认 `<home>/credentials.json`，`ZPET_CREDENTIALS_FILE` 覆盖），两个覆盖都必须是绝对路径、彼此独立。专属工作区目录名为 `workspace-<sha256(suiteId) 前 12 位>`，只取决于本机 suite ID。
+- `profile::app_support` 是全仓库唯一允许直接调用 Tauri `app_data_dir()` / `app_local_data_dir()` 的位置；`tauri_data_roots_are_resolved_only_through_app_support` 以逐文件计数的方式登记尚未迁移的调用点（`PENDING_MIGRATION`），迁移一处删除一条。
+- 本机凭据路径改经 resolver；健康检查与原子写临时文件按“凭据文件自身”推导，不再假设固定文件名。
+- `dev:pet:agent*`（`ops/launch-dev-pet.mjs --isolated`）现在同时隔离用户 profile 根：`ZPET_PROFILE_HOME` 默认落在该隔离 identifier 自己的 application support 下的 `profile/`，与 identifier 同生命周期；显式环境变量优先。
+- 其余 store 仍写在 Tauri data root，尚未迁移——以下是实施中的合同，不是已落地行为。
+
+**路径合同（实施中）**
+
+```text
+<home>/workspace/                 默认共享工作区            ← 待迁移（切片 2b）
+<home>/workspace-<short-id>/      单宠专属工作区            ← 待迁移
+<home>/data/settings/             ai-settings.json          ← 待迁移（切片 2a）
+<home>/data/suite-library/        preferences canonical      ← 待迁移
+<home>/data/conversations/        chat.sqlite 与附件         ← 待迁移
+<home>/data/assistant-private/    每宠 state / context / backups ← 待迁移
+<home>/data/assets/               pet-images                 ← 待迁移
+<home>/data/skills/               Skill 注册表与导入         ← 待迁移
+<home>/data/backups/              profile 导出               ← 切片 7
+<home>/credentials.json           本机凭据                  ← 已接 resolver
+```
+
+留在 application support（可重建运行状态，不迁移）：`diagnostics/`、`runtime/`、`management/`（外部管理通道）、`install-jobs/`（含外部投递 `drop/`，ops CLI 的稳定入口）、`hatch-tasks/`（聊天发起的生成在切片 5 改落 `projects/`）、`pet-window-state.json`、`app-update-*.json`，以及新的 `temp/`（Agent 临时目录，替代“TMPDIR = 工作区”）。
+
+**需要维护者知情 / 裁决**
+
+1. **不做旧数据迁移的后果**：按「非目标与边界」，首次以新构建打开日常 profile 时，套组库、聊天记录、素材与每宠空间会以空状态开始，旧数据原样留在 `Application Support/com.qzq.zpet/` 下不删除、不覆盖。现有桌宠需要重新导入 `.zpet`。如果希望保留现有套组与聊天，需要另立一次性「采用旧库」工具。
+2. **隔离入口的凭据默认值**：验收条写的是 `dev:pet:agent*` 的 credentials profile「相互隔离」，而 AGENTS.md 的既有约定是隔离实例默认继续读取当前用户的 `~/.zpet/credentials.json`。本实现保留 AGENTS.md 的默认值，并提供 `ZPET_DEV_ISOLATED_CREDENTIALS=1`（或隔离 `HOME`、显式 `ZPET_CREDENTIALS_FILE`）取得完全隔离，三根各自可独立覆盖并有合同测试。是否翻转默认值待维护者裁决。
+3. **preferences 不拆文件**：`preferences.json` 同时保存套组库与应用级偏好，是一个 revision / CAS 信封（备份导入、旧设置恢复依赖整库替换）。首版整文件落在 `data/suite-library/`，不在本任务里把它拆成两个文件。
+
+**下一步**：切片 2a（preferences / chat / skills / assets / ai-settings 迁入 `data/`，asset protocol scope 与 ops 脚本同步）→ 切片 2b + 3（助理私有目录拆分、共享工作区与专属绑定、私有根精确拒绝）。
+
+**工作方式**：同一主工作区有其他会话并行修改时，本任务在 `.worktrees/zp-0181` 推进，每个阶段通过门禁后以 `git merge --ff-only` 快进落到 `dev`。
+
 ## 目标
 
 将桌宠助理的默认文件工作区改为所有桌宠可用的本机共享工作区，并允许用户把某只桌宠绑定到自己的专属工作区。桌宠创作任务创建的完整创作工程、过程素材和交付包默认保存在当前工作区，使桌宠切换后用户仍能在同一位置找到并继续未完成工作。

@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-pub(crate) const AI_LOCAL_CREDENTIALS_DIRECTORY: &str = ".zpet";
-pub(crate) const AI_LOCAL_CREDENTIALS_FILE: &str = "credentials.json";
-pub(crate) const AI_LOCAL_CREDENTIALS_TEMP_FILE: &str = "credentials.json.tmp";
+pub(crate) use crate::profile::CREDENTIALS_FILE_NAME as AI_LOCAL_CREDENTIALS_FILE;
+pub(crate) use crate::profile::PROFILE_DIR_NAME as AI_LOCAL_CREDENTIALS_DIRECTORY;
+/// 凭据文件的原子写入临时文件：同目录、原文件名加 `.tmp`。
+pub(crate) const AI_LOCAL_CREDENTIALS_TEMP_SUFFIX: &str = ".tmp";
 pub(crate) const MAX_AI_LOCAL_CREDENTIALS_FILE_BYTES: u64 = 64 * 1024;
 pub(crate) const AI_HTTP_USER_AGENT: &str = "z-pet/0.1.0";
 pub(crate) const AI_PROVIDER_IDS: [&str; 6] = [

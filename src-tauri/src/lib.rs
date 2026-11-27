@@ -1,5 +1,6 @@
 mod commands;
 mod platform;
+pub(crate) mod profile;
 pub mod runtime_lifecycle;
 
 use commands::{

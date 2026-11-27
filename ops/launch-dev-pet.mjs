@@ -4,8 +4,8 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { isAbsolute, resolve } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import net from "node:net";
 
@@ -105,6 +105,30 @@ export function createIsolatedTauriConfig(port, { profile, cwd = process.cwd() }
   };
 }
 
+const isEnabled = (value) => value === "1" || value === "true";
+
+// ZP-2026-0181：--isolated 同时隔离用户 profile 根（共享工作区与 canonical user data），
+// 默认落在该隔离 identifier 自己的 application support 目录下，与 identifier 同生命周期；
+// 显式 ZPET_PROFILE_HOME 优先。凭据沿用 AGENTS.md 约定：默认继续读取当前用户的
+// ~/.zpet/credentials.json，ZPET_DEV_ISOLATED_CREDENTIALS=1 时才使用隔离 profile 自己的
+// 凭据文件；显式 ZPET_CREDENTIALS_FILE 始终优先。
+export function isolatedProfileEnv({ identifier = isolatedIdentifier(), env = process.env, platform = process.platform, home = homedir() } = {}) {
+  const support = platform === "win32"
+    ? env.APPDATA || join(home, "AppData", "Roaming")
+    : platform === "darwin"
+      ? join(home, "Library", "Application Support")
+      : env.XDG_DATA_HOME || join(home, ".local", "share");
+  const profileHome = env.ZPET_PROFILE_HOME?.trim()
+    ? env.ZPET_PROFILE_HOME
+    : join(support, identifier, "profile");
+  const credentialsFile = env.ZPET_CREDENTIALS_FILE?.trim()
+    ? env.ZPET_CREDENTIALS_FILE
+    : isEnabled(env.ZPET_DEV_ISOLATED_CREDENTIALS)
+      ? join(profileHome, "credentials.json")
+      : join(home, ".zpet", "credentials.json");
+  return { ZPET_PROFILE_HOME: profileHome, ZPET_CREDENTIALS_FILE: credentialsFile };
+}
+
 export function createTauriDevInvocation(configPath) {
   const args = [resolve("node_modules/@tauri-apps/cli/tauri.js"), "dev"];
   if (configPath) args.push("--config", configPath);
@@ -145,6 +169,7 @@ async function main() {
     ZPET_PI_PET_FEEDBACK: piPetFeedback ? "1" : "",
     ZPET_DEV_OPEN_CHAT: openChat ? "1" : "",
   };
+  if (isolated) Object.assign(resolvedEnv, isolatedProfileEnv());
   // ZP-2026-0129 default switch: Pi is the default and only AI executor, so
   // the --ai-backend flag is gone. A custom node override still gets checked.
   {
