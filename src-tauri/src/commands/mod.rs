@@ -16,6 +16,7 @@ pub mod native_pet_surface;
 pub(crate) mod pet_management;
 pub mod policy;
 pub mod preferences;
+pub(crate) mod profile_backup;
 pub mod presence;
 pub(crate) mod python_runtime;
 pub mod skills;

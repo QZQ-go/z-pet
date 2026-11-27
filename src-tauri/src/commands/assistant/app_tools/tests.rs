@@ -1654,7 +1654,6 @@ async fn hatch_start_pins_reference_bytes_before_card_and_cancel_drops_pending_c
 struct HatchPlanFixture {
     root: tempfile::TempDir,
     app_root: PathBuf,
-    source: PathBuf,
     request: Value,
 }
 
@@ -1686,7 +1685,6 @@ fn hatch_plan_fixture() -> HatchPlanFixture {
     HatchPlanFixture {
         request: json!({"petName":"角色", "referencePath":source, "actionPlan":action, "generationPlan":plan}),
         app_root,
-        source,
         root,
     }
 }

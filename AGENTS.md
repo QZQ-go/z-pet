@@ -18,6 +18,7 @@
 - 桌宠包运维：把开放 `.zpet` / `.zip` 转成可检查目录 `npm run ops:zpet-to-directory -- /path/Pet.zpet --output /path/Pet`；把旧 `format: "z-pet-suite"` / `version: 1` 包转成当前 v1 载体 `npm run ops:convert-legacy-zpet -- /path/Old.zpet [--output-format zpet|zip|directory]`（默认 `zpet`）。
 - 清理开发期旧聊天（仅 schema 8 之前的历史）：`npm run ops:prune-old-chat-sessions`，加 `-- --apply` 才会执行；执行前退出桌面应用，工具不备份，也不改桌宠素材、AI 设置、凭据或工作空间产物。日志只读；`--db` 指定的数据库必须位于 `chat/chat.sqlite`，需要 `sqlite3` 在 PATH 中。背景见 [开发期历史重置记录](docs/tasks/done/ZP-2026-0055-chat-development-history-reset.md)。
 - 安装包自检 Pi 运行时（不访问模型或凭据）：`/Applications/z-pet.app/Contents/MacOS/z-pet --check-pi-runtime`。
+- 停机导出 / 恢复用户 profile（先退出桌面应用）：`z-pet --export-profile [--with-credentials] [--to <父目录>]` 与 `z-pet --restore-profile <导出目录> [--with-credentials] [--parts settings,suite-library,conversations,assets,skills,assistant-private,workspace,data-other,credentials]`。导出落在 `~/.zpet/data/backups/`（版本化清单 + 回执，聊天库取 SQLite 一致快照），恢复前整份校验、被替换的原件保留在 `pre-restore-*`；凭据默认不导出，导出与恢复都要显式 `--with-credentials`。回执以 JSON 打印到标准输出，`ZPET_PROFILE_HOME` 可指向别的 profile。
 
 ## 仓库结构
 - 这是一个单包仓库，根目录只有一个 `package.json`，没有 workspace 或 monorepo 配置。

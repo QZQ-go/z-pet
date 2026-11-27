@@ -518,7 +518,7 @@ pub(crate) fn prepare_snapshot(
 }
 
 /// 工程路线（ZP-2026-0181）：按当前任务的授权解析工程，输入可以引用工程内的文件。
-pub(crate) fn prepare_project_snapshot(
+pub(in crate::commands::assistant) fn prepare_project_snapshot(
     env: &crate::commands::skills::SkillsEnv,
     suite_id: Option<&str>,
     state: &super::super::Suite,

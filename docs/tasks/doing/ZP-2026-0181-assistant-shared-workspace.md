@@ -13,7 +13,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 
 ## 当前交接摘要（2026-11-28）
 
-**已完成：切片 1（profile root resolver）、切片 2a（canonical user data 迁入 `~/.zpet/data`）、切片 2b + 3（助理私有目录拆分、共享工作区与单宠专属绑定、精确私有根）及其前端投影、切片 6（工作区标准入口与指导文件）、切片 5（创作工程：生成任务落点、`skill_run` 与组包脚本就地写工程、作者 Skill）、切片 8（命令环境、父目录访问、失败分类、外部路径别名）。** 长期事实见[用户 profile 存储](../../architecture/state/user-profile-storage.doing.md)（任务完成后改为 `done`）。
+**已完成：切片 1（profile root resolver）、切片 2a（canonical user data 迁入 `~/.zpet/data`）、切片 2b + 3（助理私有目录拆分、共享工作区与单宠专属绑定、精确私有根）及其前端投影、切片 6（工作区标准入口与指导文件）、切片 5（创作工程：生成任务落点、`skill_run` 与组包脚本就地写工程、作者 Skill）、切片 8（命令环境、父目录访问、失败分类、外部路径别名）、切片 7（profile 导出 / 恢复）。** 长期事实见[用户 profile 存储](../../architecture/state/user-profile-storage.doing.md)（任务完成后改为 `done`）。
 
 **路径合同（已落地部分）**
 
@@ -26,7 +26,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 <home>/data/assistant-private/    每宠 state / context / backups / 绑定 ← 已迁移
 <home>/data/assets/               用户素材                     ← 已迁移
 <home>/data/skills/               Skill 注册表与导入           ← 已迁移
-<home>/data/backups/              profile 导出                 ← 切片 7
+<home>/data/backups/              profile 导出与恢复回执       ← 已迁移：停机命令 --export-profile / --restore-profile
 <home>/credentials.json           本机凭据                     ← 已接 resolver
 ```
 
@@ -59,6 +59,13 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 - 工作区之外的绝对路径在 `Parsed::new` 里先解析符号链接祖先，审批卡与授权按真实路径记录；工作区内的路径不变、符号链接仍被拒绝；Windows 不做别名解析。
 - 待维护者知情：Windows 分支（`TEMP` / `TMP` 指向 `.tmp/`）本机无法运行 Windows 测试，只做了代码审阅；`.tmp/` 目前会出现在聊天空间窗的文件列表里（隐藏目录未被过滤），属于后续 UI 打磨。
 
+**切片 7 的实现要点**
+
+- `src-tauri/src/commands/profile_backup.rs`：停机导出 / 恢复，入口是可执行文件的 `--export-profile` 与 `--restore-profile`（先于 Tauri 启动，不走单实例握手；恢复前退出应用）。分区即单独恢复的单位，默认导出除凭据外的全部，凭据在导出与恢复两端都要显式选择。
+- 导出先在临时目录完整生成再原子改名：`manifest.json`（v1，逐文件字节数与 SHA-256、跳过的链接）+ `receipt.json`（事务回执，最后写入）+ 与 profile 根同构的 `data/`。聊天库用 `VACUUM INTO` 取一致快照，不复制在线 WAL / journal。
+- 恢复先校验整份导出，再复制到暂存目录逐个核对，然后按单元一次改名整体替换；原件进 `pre-restore-*`，替换后复核，失败回滚；单元名必须是宿主生成的形式。单测 9 项 + 对隔离 profile 的真实命令端到端（恢复到空 profile、按分区恢复、凭据 opt-in、篡改拒绝）均通过。
+- 待维护者知情：目前只有命令行入口，控制台里没有导出 / 恢复界面；application support 与 WebView profile 不进入导出。
+
 **切片 5b 的实现要点**
 
 - `skill_run` 新增 `project`（`projects/` 下已有工程的目录名，或用户指定位置，授权规则同 `pet_hatch_start`）。构建快照仍留在工作区 `authoring/`，宿主只注入按授权解析的 `ZPET_AUTHORING_PROJECT_ROOT`；`inputs` 额外允许目标工程里的普通文件。
@@ -73,7 +80,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 4. **切换工作区的入口只在聊天空间窗**：绑定切换是 `pet-chat` 窗口的能力（`assistant_set_workspace_binding`，已列入 IPC 策略 `assistant-owner` 组）；控制台空间管理保持只读。
 5. **旧 `assistant/<hash>` 目录与 `space.json` 不再被发现**：空间管理只按新布局列举，旧目录按第 1 条原样保留。
 
-**下一步**：切片 7（profile 导出 / 恢复）→ 切片 9（文档回填、验收矩阵、ADR）。
+**下一步**：切片 9（文档回填、验收矩阵、ADR）。
 
 **工作方式**：同一主工作区有其他会话并行修改时，本任务在 `.worktrees/zp-0181` 推进，每个阶段通过门禁后以 `git merge --ff-only` 快进落到 `dev`。
 

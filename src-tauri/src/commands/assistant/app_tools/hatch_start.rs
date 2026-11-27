@@ -148,7 +148,7 @@ impl PreparedHatchStart {
 
     /// The source is checked again at confirmation. The fresh run consumes
     /// the checked bytes, so a later source edit cannot change the request.
-    pub(crate) fn create_verified(mut self, state: &Suite, task_id: &str) -> Result<StartedHatch, String> {
+    pub(in crate::commands::assistant) fn create_verified(mut self, state: &Suite, task_id: &str) -> Result<StartedHatch, String> {
         let credential_ref = self.request["generationPlan"]["provider"]["credentialRef"]
             .as_str()
             .ok_or_else(|| "invalid-arguments".to_owned())?;

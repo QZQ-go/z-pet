@@ -86,7 +86,7 @@ Windows 的 `main` 与 `pet-resize-editor` 是按原生逻辑像素布局的画�
 
 应用在 `src-tauri/src/lib.rs` 把 `tauri-plugin-single-instance` 注册为第一个插件，重复启动通过既有 `ShowPet` 恢复当前 Presence：桌面态显示主窗口，聊天停靠态展开并聚焦聊天窗口，第二进程退出。插件按应用 identifier 区分实例；开发版与安装版使用相同 identifier 时也互斥。Windows 的 `platform/single_instance.rs` 额外用启动 mutex 串行化 `Builder::build()`，关闭插件 2.4.5 在 mutex 已存在、IPC 窗口尚未创建时放行第二实例的竞争窗口；持锁进程退出后允许恢复，超时或 API 失败时拒绝继续启动。Ready 前收到的激活请求先合并排队，状态初始化完成后再分派，后续请求回到主线程执行。
 
-`--check-pi-runtime` 在 `main.rs` 中先于 Tauri 启动处理，可在主应用运行时独立执行。Windows CI 用 `ops/pi/tauri.windows-ci.conf.json` 只覆盖产品名、主程序名与 identifier，继承生产资源、sidecar 和 NSIS 设置；安装检查使用独立的 `com.qzq.zpet.ci` Known Folders、注册表与进程范围，不能用 APPDATA 环境变量冒充 Windows 数据隔离。构建与验收入口见 [runner 说明](../../ops/gitea-runner/README.md)。
+`--check-pi-runtime` 在 `main.rs` 中先于 Tauri 启动处理，可在主应用运行时独立执行。`--export-profile` / `--restore-profile`（ZP-2026-0181）同样先于 Tauri 启动处理、不走单实例握手：导出可在运行时读取，恢复必须在应用退出后进行。Windows CI 用 `ops/pi/tauri.windows-ci.conf.json` 只覆盖产品名、主程序名与 identifier，继承生产资源、sidecar 和 NSIS 设置；安装检查使用独立的 `com.qzq.zpet.ci` Known Folders、注册表与进程范围，不能用 APPDATA 环境变量冒充 Windows 数据隔离。构建与验收入口见 [runner 说明](../../ops/gitea-runner/README.md)。
 
 ### 2. Capability 权限
 

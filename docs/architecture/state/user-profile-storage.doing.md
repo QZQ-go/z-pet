@@ -21,7 +21,7 @@
 
 定义用户拥有的持久数据放在哪里、由谁写入，以及它们与应用程序包和可重建的 application support 如何分离。来源是 [ZP-2026-0181](../../tasks/doing/ZP-2026-0181-assistant-shared-workspace.md)：安装、更新、重装或卸载程序包不得覆盖或删除用户数据；`~/.zpet` 整体不是可被模型访问的工作区。
 
-任务仍在推进。本文只把已经落地并经测试的部分写成当前事实，标注“实施中”的分区以后续切片为准；全部完成后再改为 `done`。profile 导出 / 恢复尚未实施。
+任务仍在推进。本文只把已经落地并经测试的部分写成当前事实；全部完成后再改为 `done`。
 
 ## 路径合同
 
@@ -52,7 +52,7 @@
 | `data/assistant-private/<sha256(suiteId)>/` | `state.json`（权限模式与最近任务）、`workspace.json`（工作区绑定）、`context/`（私人 MEMORY）、`backups/`（结构化写入前的原件）、移除时的 `space.json` | native assistant 模块；`memory` 专用接口是 MEMORY 的唯一出入口 |
 | `workspace` | 所有未绑定专属的桌宠共用的默认工作区：`AGENTS.md`、`PROJECTS.md`、`projects/`、`work/`、`deliverables/` 与按需创建的 `inbox/` | native assistant 在首次解析 suite 时创建并补齐标准入口；之后的内容归用户与桌宠 |
 | `workspace-<sha256(suiteId) 前 12 位>` | 用户为单只桌宠绑定的专属工作区，标准入口同上 | 同上；绑定切换只影响后续新任务 |
-| `data/backups/` | 实施中：版本化 profile 导出与恢复记录 | 切片 7 |
+| `data/backups/` | `z-pet-profile-<UTC 时间>-<随机>/` 导出（`manifest.json`、`receipt.json`、`data/`）、`pre-restore-<时间>-<随机>/` 恢复时被替换的原件、`restore-receipt-<时间>-<随机>.json` | `commands/profile_backup.rs` 的离线命令 `--export-profile` / `--restore-profile`；自身不进入导出 |
 
 应用偏好（主题、缩放、渲染偏好等）与套组库同在 `preferences.json`：整库 CAS 是备份导入、旧设置恢复和内联图片迁移的提交语义，首版不把它拆成两个文件。
 
@@ -69,6 +69,17 @@
 - 已存在的条目一律不动，包括符号链接；用户删掉的入口不会被重建。只有早于这份约定的工作区（标准入口一项都没有）会在下一次解析时补齐。空间列表本身仍不初始化任何目录。
 - 指导文件只说明约定，不是权限来源：宿主不从工作区读取权限或人格，文件工具与 shell 的授权始终来自当前 suite 的权限模式和本轮用户要求。每轮上下文（`capability_context`）告知模型当前工作区路径、这两个文件的用途和这一条边界。
 - 空间投影按工作区而非按桌宠：共享工作区固定为 `shared`、只占一条并列出绑定到它的桌宠；专属工作区以 12 位短 ID 为键，按 canonical 判定 attached / preserved / unconfirmed。套组移除只为“绑定专属且目录已存在”的 suite 写身份 sidecar，共享工作区不产生保留项。
+
+## 导出与恢复
+
+`src-tauri/src/commands/profile_backup.rs` 提供停机导出与恢复，入口是可执行文件的 `--export-profile` 与 `--restore-profile`（在 Tauri 启动之前处理，不走单实例握手；恢复前必须退出应用）。
+
+- 分区（也是单独恢复的单位）：`settings`、`suite-library`、`conversations`、`assets`、`skills`、`assistant-private`、`workspace`（共享与全部专属工作区）、`data-other`（`data/` 下尚未归类的其他条目）、`credentials`。默认导出除凭据外的全部；凭据在导出与恢复两端都要显式选择。
+- 导出目录 `data/backups/z-pet-profile-<UTC 时间>-<随机>/`：`manifest.json`（`z-pet-profile-export` v1：分区、逐文件字节数与 SHA-256、跳过的链接）、`receipt.json`（事务回执：清单哈希与计数，最后写入）和与 profile 根同构的 `data/`。先在 `.exporting-*` 临时目录里完整生成，再原子改名；失败不留半份导出。符号链接不跟随，只记入清单。
+- 聊天库用 `VACUUM INTO` 取一致快照（包含已提交的 WAL 内容，本身是单文件库），在线的 `-wal` / `-shm` / `-journal` 不复制；清单用 `sqlite: true` 标记，校验时跑 `PRAGMA quick_check`。
+- 恢复：先校验整份导出（格式与版本、回执里的清单哈希、每个文件的大小与哈希、没有清单外的文件或链接、SQLite 快照可用），再把要恢复的文件复制到暂存目录逐个核对，然后按单元（分区目录、单个工作区、`data/` 下其他条目或凭据文件）用一次改名整体替换；被替换的原件移到 `pre-restore-<时间>-<随机>/`，替换后逐文件复核，失败按相反顺序回滚。只替换导出里有的单元，当前 profile 里导出中没有的目录保持不动；单元名必须是宿主生成的形式（专属工作区按目录名形式校验），不能借恢复写出任意目录。
+- 回执：导出回执随目录落位；恢复回执写入 `data/backups/restore-receipt-<时间>-<随机>.json`，列出分区、单元、文件数、字节数、清单哈希、原件位置与校验结果。命令行成功时把回执（附 `ok` / `code`）以 JSON 打印到标准输出，失败时把错误码打印到标准错误（`export-not-found`、`export-invalid`、`export-incomplete`、`integrity-mismatch`、`part-not-in-export`、`credentials-opt-in-required`、`restore-failed`、`backup-unavailable`）。
+- application support（诊断、运行状态、安装 job、Hatch 任务）与 WebView profile 是可重建的运行状态，不进入导出。
 
 ## application support
 

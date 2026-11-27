@@ -15,6 +15,12 @@ pub fn check_pi_runtime() -> bool {
     ai::check_pi_runtime()
 }
 
+/// `--export-profile` / `--restore-profile`：停机导出与恢复用户 profile（ZP-2026-0181），
+/// 回执以 JSON 打印到标准输出。
+pub fn profile_backup_cli(args: &[String]) -> i32 {
+    commands::profile_backup::run_cli(args)
+}
+
 /// ZP-2026-0181：启动时只准备 canonical user data 的设置目录。plugin-store 在首次
 /// 保存前不会自建父目录；缺失 / 无效的设置仍交给 renderer 的严格 bootstrap 处理，
 /// 启动失败保持可恢复。
