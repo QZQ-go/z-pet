@@ -17,7 +17,7 @@ pub(crate) mod hatch_start;
 pub(crate) mod skill_run;
 
 // v11 adds an explicit resume action for already-submitted Hatch provider jobs.
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 12;
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 13;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_CAPABILITY_ENTRIES: usize = 64;
@@ -92,6 +92,11 @@ pub(crate) struct HostRequest {
     pub hatch_slot_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hatch_retry_kind: Option<String>,
+    /// 创作工程（ZP-2026-0181）：续做的工程 ID，或用户指定的工程位置；二者只取其一。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill_revision: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -244,6 +249,8 @@ pub(crate) struct ParsedAppTool {
     pub hatch_task_id: Option<String>,
     pub hatch_slot_id: Option<String>,
     pub hatch_retry_kind: Option<String>,
+    pub project_id: Option<String>,
+    pub project_path: Option<String>,
     pub skill_revision: Option<String>,
     pub entrypoint: Option<String>,
     pub script_args: Vec<String>,
@@ -344,6 +351,8 @@ impl ParsedAppTool {
                 "interactionProfile",
                 "actionPlan",
                 "generationPlan",
+                "projectId",
+                "projectPath",
             ],
             "pet_hatch_status" | "pet_hatch_cancel" | "pet_hatch_prepare_install" => &["taskId"],
             "pet_hatch_retry" => &["taskId", "slotId", "retryKind"],
@@ -468,6 +477,25 @@ impl ParsedAppTool {
             _ => return Err("invalid-arguments"),
         };
         let pet_name = bounded_hatch_text(args.get("petName"), 80)?;
+        let project_id = match args.get("projectId") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value)) if super::projects::is_safe_component(value) => {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let project_path = match args.get("projectPath") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value))
+                if !value.is_empty()
+                    && value.len() <= 4096
+                    && !value.contains('\0')
+                    && !value.chars().any(char::is_control) =>
+            {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
         let hatch_description = bounded_hatch_text(args.get("description"), 500)?;
         let style = bounded_hatch_text(args.get("style"), 240)?;
         let hatch_task_id = valid_hatch_task_id_arg(args.get(if name == "authoring_attach_image" { "hatchTaskId" } else { "taskId" }))?;
@@ -701,7 +729,10 @@ impl ParsedAppTool {
                 }
             }
             "pet_hatch_start" => {
-                if pet_name.is_none() || (reference_path.is_none() && generation_plan.is_none()) {
+                if pet_name.is_none()
+                    || (reference_path.is_none() && generation_plan.is_none())
+                    || (project_id.is_some() && project_path.is_some())
+                {
                     return Err("invalid-arguments");
                 }
             }
@@ -769,6 +800,8 @@ impl ParsedAppTool {
             hatch_task_id,
             hatch_slot_id,
             hatch_retry_kind,
+            project_id,
+            project_path,
             skill_revision,
             entrypoint,
             script_args,
@@ -788,6 +821,22 @@ fn valid_hatch_task_id(task_id: &str) -> bool {
     task_id.len() > 6 && task_id.len() <= 96
         && task_id.starts_with("hatch-")
         && task_id[6..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// 工程结果字段成对出现：ID 是目录名，位置是工作区相对路径或绝对路径，并以同一个
+/// 目录名结尾。
+fn valid_project_location(id: &Value, path: &Value) -> bool {
+    let (Some(id), Some(path)) = (id.as_str(), path.as_str()) else {
+        return false;
+    };
+    super::projects::is_safe_component(id)
+        && path.len() <= 4096
+        && !path.contains('\\')
+        && !path.chars().any(char::is_control)
+        && !path.strip_prefix('/').unwrap_or(path)
+            .split('/')
+            .any(|segment| segment.is_empty() || segment == "..")
+        && path.rsplit('/').next() == Some(id)
 }
 
 fn valid_hatch_slot_id(slot_id: &str) -> bool {
@@ -971,6 +1020,8 @@ fn host_request(
         hatch_task_id: parsed.hatch_task_id.clone(),
         hatch_slot_id: parsed.hatch_slot_id.clone(),
         hatch_retry_kind: parsed.hatch_retry_kind.clone(),
+        project_id: parsed.project_id.clone(),
+        project_path: parsed.project_path.clone(),
         skill_revision: parsed.skill_revision.clone(),
         entrypoint: parsed.entrypoint.clone(),
         skill_args: (!parsed.script_args.is_empty()).then(|| parsed.script_args.clone()),
@@ -1221,38 +1272,68 @@ fn project_hatch_snapshot(snapshot: &Value) -> Value {
     })
 }
 
+/// 生成任务所在的任务根：先看 application support 里由控制台启动的任务，再看当前
+/// 工作区里承接它的创作工程（ZP-2026-0181）。两处都没有时沿用 application support
+/// 的根，让门面报出统一的“任务不存在”。
+fn hatch_task_root(context: &LocalContext, task_id: &str) -> Result<PathBuf, &'static str> {
+    if let Some(root) = context
+        .hatch_root
+        .as_deref()
+        .filter(|root| crate::commands::hatch_tasks::hatch_task_exists(root, task_id))
+    {
+        return Ok(root.to_path_buf());
+    }
+    if !context.workspace.as_os_str().is_empty() {
+        if let Some(root) = super::projects::hatch_root_for_task(&context.workspace, task_id) {
+            return Ok(root);
+        }
+    }
+    context.hatch_root.clone().ok_or("hatch-unavailable")
+}
+
 fn execute_hatch_local(execution: &LocalExecution, context: &LocalContext) -> Value {
-    let Some(hatch_root) = context.hatch_root.as_deref() else {
-        return fail("hatch-unavailable");
-    };
     let task_id = match execution {
         LocalExecution::HatchStatus(task_id)
         | LocalExecution::HatchCancel(task_id)
         | LocalExecution::HatchPrepareInstall(task_id) => task_id,
         _ => return fail("invalid-arguments"),
     };
+    let hatch_root = match hatch_task_root(context, task_id) {
+        Ok(root) => root,
+        Err(code) => return fail(code),
+    };
+    // 状态变化写回工程记录与索引；纯尽力而为，不影响工具结果。
+    let observe = |snapshot: &Value| {
+        super::projects::observe_hatch_status(&context.workspace, task_id, snapshot);
+    };
     match execution {
         LocalExecution::HatchStatus(_) => {
-            match crate::commands::hatch_tasks::app_tool_hatch_status(hatch_root, task_id) {
-                Ok(snapshot) => json!({
-                    "ok": true, "code": "ok",
-                    "task": project_hatch_snapshot(&snapshot),
-                }),
+            match crate::commands::hatch_tasks::app_tool_hatch_status(&hatch_root, task_id) {
+                Ok(snapshot) => {
+                    observe(&snapshot);
+                    json!({
+                        "ok": true, "code": "ok",
+                        "task": project_hatch_snapshot(&snapshot),
+                    })
+                }
                 Err(error) => fail(&hatch_error_code(&error)),
             }
         }
         LocalExecution::HatchCancel(_) => {
-            match crate::commands::hatch_tasks::app_tool_hatch_cancel(hatch_root, task_id) {
-                Ok(snapshot) => json!({
-                    "ok": true, "code": "ok",
-                    "task": project_hatch_snapshot(&snapshot),
-                }),
+            match crate::commands::hatch_tasks::app_tool_hatch_cancel(&hatch_root, task_id) {
+                Ok(snapshot) => {
+                    observe(&snapshot);
+                    json!({
+                        "ok": true, "code": "ok",
+                        "task": project_hatch_snapshot(&snapshot),
+                    })
+                }
                 Err(error) => fail(&hatch_error_code(&error)),
             }
         }
         LocalExecution::HatchPrepareInstall(_) => {
             let package = match crate::commands::hatch_tasks::app_tool_hatch_package_path(
-                hatch_root, task_id,
+                &hatch_root, task_id,
             ) {
                 Ok(package) => package,
                 Err(error) => return fail(&hatch_error_code(&error)),
@@ -1416,9 +1497,17 @@ pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) 
             &context.workspace,
             request,
         ),
-        LocalExecution::AuthoringHatchImage { task_id, slot_id } => authoring_attach::attach_hatch_image(
-            &context.workspace, context.hatch_root.as_deref(), task_id, slot_id,
-        ),
+        LocalExecution::AuthoringHatchImage { task_id, slot_id } => {
+            match hatch_task_root(context, task_id) {
+                Ok(root) => authoring_attach::attach_hatch_image(
+                    &context.workspace,
+                    Some(root.as_path()),
+                    task_id,
+                    slot_id,
+                ),
+                Err(code) => fail(code),
+            }
+        }
         // Only TaskGuard can attach the scoped native read authorization.
         LocalExecution::AuthoringExternalImage {
             authorization: Some(operation),
@@ -1707,7 +1796,17 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "truncated",
         ],
         "skills_set_external_discovery" => &["ok", "code", "externalDiscovery"],
-        "pet_hatch_start" | "pet_hatch_retry" => &["ok", "code", "taskId", "status", "phase", "petName"],
+        "pet_hatch_start" => &[
+            "ok",
+            "code",
+            "taskId",
+            "status",
+            "phase",
+            "petName",
+            "projectId",
+            "projectPath",
+        ],
+        "pet_hatch_retry" => &["ok", "code", "taskId", "status", "phase", "petName"],
         "pet_hatch_status" | "pet_hatch_cancel" => &["ok", "code", "task"],
         "pet_hatch_prepare_install" => &[
             "ok",
@@ -1760,7 +1859,13 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
     let optional_operation_kind = allowed.contains(&"operationKind")
         && matches!(name, "suite_package_install" | "suite_package_status")
         && value.get("operationKind").is_none();
+    // 经由旧版宿主路线启动的生成任务没有工程字段；有工程时两个字段成对出现。
+    let optional_project = name == "pet_hatch_start"
+        && value.get("projectId").is_none()
+        && value.get("projectPath").is_none();
     let expected_fields = if name == "authoring_attach_image" && value.get("slotId").is_none() && value.get("stage").is_none() {
+        allowed.len() - 2
+    } else if optional_project {
         allowed.len() - 2
     } else if optional_operation_kind {
         allowed.len() - 1
@@ -1986,6 +2091,9 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 && bounded("status", 32)
                 && bounded("phase", 64)
                 && bounded("petName", 80)
+                && (name != "pet_hatch_start"
+                    || (value["projectId"].is_null() && value["projectPath"].is_null())
+                    || valid_project_location(&value["projectId"], &value["projectPath"]))
         }
         "pet_hatch_status" | "pet_hatch_cancel" => value["task"].as_object().is_some_and(|task| {
             task.len() <= 11

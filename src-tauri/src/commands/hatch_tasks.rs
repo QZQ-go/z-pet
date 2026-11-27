@@ -494,6 +494,11 @@ pub(crate) fn app_tool_hatch_start_pipeline(
     )
 }
 
+/// 任务根下是否已有这个任务目录（不是符号链接、没有越出任务根）。
+pub(crate) fn hatch_task_exists(task_root: &Path, task_id: &str) -> bool {
+    task_root::resolve_hatch_task_dir_in_root(task_root, task_id).is_ok()
+}
+
 pub(crate) fn app_tool_hatch_cancel(task_root: &Path, task_id: &str) -> Result<Value, String> {
     let task_dir = task_root::resolve_hatch_task_dir_in_root(task_root, task_id)?;
     cancel_hatch_task_from_resolved_task_dir(&task_dir)

@@ -982,11 +982,25 @@ describe('assistant application tool host requests', () => {
     expect(root.textContent).toContain('本计划最多提交 2 次，每张最多 2 次');
     expect(root.textContent).toContain('参考图 1（identity）：/授权/角色.png');
     expect(root.textContent).toContain('参考图 2（style）：/授权/风格.png');
+    expect(root.textContent).toContain('工程位置：当前工作区的 projects/ 下新建');
     expect(root.querySelector('details')?.textContent).toContain(task.hostRequest!.generationPlan!.outputs[0].prompt);
     expect(root.querySelector('script')).toBeNull();
     expect(runHatchStart).not.toHaveBeenCalled();
     click(root, '[data-assistant-host-confirm-hatch-start]');
     await vi.waitFor(() => expect(runHatchStart).toHaveBeenCalledWith(task.hostRequest));
+  });
+
+  it('names the creative project location on the generation card', async () => {
+    const cases: [Record<string, string>, string][] = [
+      [{ projectId: '星灯-3f9a2c' }, '工程位置：projects/星灯-3f9a2c（续做已有工程）'],
+      [{ projectPath: '/示例/文档/星灯' }, '工程位置：/示例/文档/星灯'],
+    ];
+    for (const [fields, expected] of cases) {
+      const task = hostWaitingTask('pet_hatch_start', { petName: '星灯', referencePath: '/授权/角色.png', ...fields });
+      const { root, controller } = mountWithTools({ observe: vi.fn(), isHandled: vi.fn(() => false), decline: vi.fn(), runHatchStart: vi.fn() }, task);
+      await controller.refresh();
+      expect(root.textContent).toContain(expected);
+    }
   });
 
   it('keeps a targeted retry behind confirmation and rejects a stale card after cancellation', async () => {

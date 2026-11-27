@@ -75,6 +75,9 @@ export interface AssistantHostRequest {
   description?: string;
   style?: string;
   referencePath?: string;
+  /** 续做的创作工程目录名（工作区 projects/ 下），或用户指定的工程位置（ZP-2026-0181）。 */
+  projectId?: string;
+  projectPath?: string;
   interactionProfile?: AssistantHatchInteractionProfile;
   actionPlan?: HatchActionPlan;
   generationPlan?: import('../hatch/hatch-generation-task').HatchGenerationPlan;

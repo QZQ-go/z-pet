@@ -15,6 +15,7 @@ mod images;
 pub(crate) use images::ImagePayload;
 pub(crate) mod inbox;
 pub(crate) mod layout;
+mod projects;
 pub(crate) mod memory;
 mod native;
 pub(crate) mod shell;
@@ -2588,13 +2589,11 @@ pub(crate) async fn assistant_hatch_start_execute(
     if window.label() != "pet-chat" {
         return Err("window-not-allowed".to_owned());
     }
-    // ZP-2026-0181：canonical preferences 在 profile 的 data 根，Hatch 任务与用户 AI
-    // 设置分别位于 application support 的本地数据根和 profile 的 settings 分区。
+    // ZP-2026-0181：canonical preferences 在 profile 的 data 根，用户 AI 设置在
+    // profile 的 settings 分区；生成任务由当前工作区里的创作工程承接。
     let profile = crate::profile::Profile::detect()?;
     let state = app_suite(&app, &suite_id)?;
-    let local_root = crate::profile::app_support::local_data_dir(&app)?;
     let data_root = profile.data_root();
-    let hatch_root = local_root.join("hatch-tasks");
     let result = {
         let _lifecycle = crate::commands::suite_lifecycle::read_guard();
         if suite_removed_after_commit(&data_root, &suite_id, &state, &task_id) {
@@ -2602,18 +2601,22 @@ pub(crate) async fn assistant_hatch_start_execute(
         }
         let mut locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
         let prepared = claim_hatch_start(&mut locked, &task_id, &request_id)?;
-        match prepared.create_verified(&hatch_root) {
-            Ok(created) => {
-                let hatch_id = created["taskId"]
-                    .as_str()
-                    .ok_or("hatch-command-failed".to_owned())?;
+        match prepared.create_verified(&locked, &task_id) {
+            Ok(started) => {
+                let hatch_id = started.task_id.clone();
                 match crate::commands::hatch_tasks::app_tool_hatch_start_pipeline(
-                    &hatch_root,
+                    &started.hatch_root,
                     Some(&profile.settings_store_file()),
-                    hatch_id,
+                    &hatch_id,
                 ) {
-                    Ok(started) => {
-                        json!({"ok":true,"code":"ok","taskId":hatch_id,"status":started["status"],"phase":started["phase"],"petName":started["petName"]})
+                    Ok(snapshot) => {
+                        projects::observe_hatch_status(&locked.workspace, &hatch_id, &snapshot);
+                        json!({
+                            "ok":true,"code":"ok","taskId":hatch_id,
+                            "status":snapshot["status"],"phase":snapshot["phase"],
+                            "petName":snapshot["petName"],
+                            "projectId":started.project_id,"projectPath":started.project_path,
+                        })
                     }
                     Err(code) => fail(&code),
                 }

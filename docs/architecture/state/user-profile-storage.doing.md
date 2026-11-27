@@ -72,7 +72,7 @@
 
 ## application support
 
-Tauri 的 AppData / AppLocalData 只承载可重建的运行状态，不再是任何 canonical user data 的落点：`diagnostics/`（诊断库与聊天 trace）、`diagnostics/runtime/`（运行证据）、`management/`（外部管理通道）、`install-jobs/`（含外部投递 `drop/` 与提交证据 `evidence/`）、`hatch-tasks/`、`pet-window-state.json`、`app-update-*.json`。
+Tauri 的 AppData / AppLocalData 只承载可重建的运行状态，不再是任何 canonical user data 的落点：`diagnostics/`（诊断库与聊天 trace）、`diagnostics/runtime/`（运行证据）、`management/`（外部管理通道）、`install-jobs/`（含外部投递 `drop/` 与提交证据 `evidence/`）、`hatch-tasks/`（控制台启动的生成任务；助理经 `pet_hatch_start` 启动的任务由工作区里的创作工程 `projects/<id>/hatch/<taskId>/` 承接）、`pet-window-state.json`、`app-update-*.json`。
 
 全仓库只有 `profile::app_support` 直接调用 Tauri 的 data root 解析；`tauri_data_roots_are_resolved_only_through_app_support` 扫描源码，任何新的直接调用都会让测试失败。`app_local_data_dir()` 同时是 Windows / Linux 的 WebView 数据目录，不改变它的解析结果。
 
