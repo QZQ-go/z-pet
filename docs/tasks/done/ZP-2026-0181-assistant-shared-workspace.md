@@ -72,7 +72,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 - 新增 [ADR 0013](../../KB/decisions/0013-shared-workspace-and-profile-partitions.md) 记录共享工作区、专属绑定与 profile 分区的取舍。
 - 关闭时按验收条把 `dev:pet:agent*` 的凭据默认值翻转为完全隔离（`ops/launch-dev-pet.mjs` 的 `isolatedProfileEnv`）：默认使用隔离 profile 自己的 `credentials.json`，`ZPET_DEV_SHARED_CREDENTIALS=1` 才沿用日常凭据，显式 `ZPET_CREDENTIALS_FILE` 始终优先。
 - 关闭后补上 `ai-settings.json` 的原子提交：新增原生命令 `user_profile_write_settings` 与 `src/ai/ai-settings-store-loader.ts`，两个设置存储的默认加载器都经它落盘。测试：`commands::user_profile::tests::settings_are_committed_as_one_complete_file_without_leaving_a_temporary`、`content_that_is_not_one_json_object_is_refused_before_touching_the_file`、`user_profile_write_settings_shares_the_settings_consumers_of_the_path_command`，以及 `src/ai/ai-settings-store-loader.test.ts`（适配器与两个存储的默认加载路径）。
-- Windows 实机验证在关闭时仍做不了：仓库的 Windows CI runner 已于 2026-09-22 退役（`windows-manual.yml` 只能手动触发，且要求代码先在远端）；文档指定的 Windows 构建与验收主机 `magic` 在 2026-11-28 核对时不在线（组网地址全丢包）。代码到达远端后应在 `magic` 或手动工作流上跑 `cargo test --lib` 与 `npm test`。
+- Windows 实机验证在关闭时仍做不了：仓库的 Windows CI runner 已于 2026-09-22 退役（`windows-manual.yml` 只能手动触发，且要求代码先在远端）；文档指定的 Windows 构建与验收主机 `magic` 在 2026-11-28 核对时不在线（组网地址全丢包）。分支已推到远端（PR #39），`magic` 上线后在它上面跑 `cargo test --lib` 与 `npm test`。
 - 补写了各 store 的格式 / 版本、提交方式与删除语义，以及三种清理操作的范围。核对时发现 `ai-settings.json` 由前端 plugin-store 整文件覆盖写入（`fs::write`），不是原子提交也没有 last-good：这是既有行为，不是本任务引入，但与“canonical store 各自有原子提交”的目标不符，关闭后已按第 6 项补上原子提交。
 - Windows 分支做过静态核对：`tests_windows_files.rs` 不依赖工作区条目数或 `TEMP`，别名解析在 Windows 上不启用。交叉 `cargo check` 在本机走不通（`ring` 的构建脚本需要 Windows 的 C 工具链），仍需 CI 或 Windows 实机。
 
@@ -91,7 +91,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 5. **旧 `assistant/<hash>` 目录与 `space.json` 不再被发现**：空间管理只按新布局列举，旧目录按第 1 条原样保留。
 6. **`ai-settings.json` 改为原子提交（关闭后补）**：此前前端 plugin-store 的 `save()` 直接整文件覆盖，写入中断会留下空文件或半份文件。现在 AI 连接与首启记录两个存储都经原生命令 `user_profile_write_settings` 落盘（独占临时文件 → fsync → 改名），plugin-store 只保留读取、缓存与跨窗口通知；IPC 策略新增 `user-profile-write` 组，窗口范围与读取路径的命令一致。
 
-**状态**：已完成并关闭（2026-11-28）。验收矩阵里标为未覆盖的后续项（统一的数据清理入口、控制台导出 / 恢复界面、Windows 实机验证、macOS 13 的 WebView 分库）不在本任务范围。提交都在本地 `dev`，未推送。
+**状态**：已完成并关闭（2026-11-28）。验收矩阵里标为未覆盖的后续项（统一的数据清理入口、控制台导出 / 恢复界面、Windows 实机验证、macOS 13 的 WebView 分库）不在本任务范围。改动在任务分支 `zp-0181`，经 Pull Request #39（目标 `dev`）等待维护者确认后合并；分支已并入远端 `dev` 的最新提交，四项门禁在合并结果上通过。
 
 **工作方式**：同一主工作区有其他会话并行修改时，本任务在 `.worktrees/zp-0181` 推进，每个阶段通过门禁后以 `git merge --ff-only` 快进落到 `dev`；worktree 已在收尾时移除。
 
