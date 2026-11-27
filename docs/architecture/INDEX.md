@@ -106,7 +106,7 @@
 
 | 问题 | 文档 |
 | --- | --- |
-| 用户数据放在哪里、如何与应用及 application support 分离？ | [user-profile-storage.doing.md](./state/user-profile-storage.doing.md) |
+| 用户数据放在哪里、如何与应用及 application support 分离？ | [user-profile-storage.done.md](./state/user-profile-storage.done.md) |
 | 偏好设置如何保存并跨窗口共享？ | [preferences-state.done.md](./state/preferences-state.done.md) |
 | 套组、本机应用状态与凭据如何分层？ | [pet-suite-profile-boundary.done.md](./state/pet-suite-profile-boundary.done.md) |
 | 系统默认模板与用户工作副本如何演进？ | [default-suite-template-and-working-copy.done.md](./state/default-suite-template-and-working-copy.done.md) |

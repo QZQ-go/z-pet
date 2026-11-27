@@ -24,7 +24,7 @@
 
 桌面端唯一持久化所有者是 **native preferences repository**：
 
-- canonical 文件位于用户 profile 的 `~/.zpet/data/suite-library/preferences.json`（版本化 envelope：schemaVersion、revision、revisionWatermark、receipts、migration markers）；同一 profile 的 Tauri debug 与 packaged release 读写同一文件，WebView origin 变化不再产生第二份桌面事实。路径由 `src-tauri/src/profile.rs` 解析，Tauri 的 AppData / AppLocalData 只剩 application support；分区合同与隔离规则见[用户 profile 存储](./user-profile-storage.doing.md)。
+- canonical 文件位于用户 profile 的 `~/.zpet/data/suite-library/preferences.json`（版本化 envelope：schemaVersion、revision、revisionWatermark、receipts、migration markers）；同一 profile 的 Tauri debug 与 packaged release 读写同一文件，WebView origin 变化不再产生第二份桌面事实。路径由 `src-tauri/src/profile.rs` 解析，Tauri 的 AppData / AppLocalData 只剩 application support；分区合同与隔离规则见[用户 profile 存储](./user-profile-storage.done.md)。
 - 写入走 revision / CAS + operationId 幂等回执 + 原子写 + 最近有效备份（`preferences.last-good.json`）；`preferences-revision-changed` 事件只携带新 revision，其他窗口记录最高已观察 revision，并以有界 reload 追平。reload 失败保留最后成功快照，卸载后完成的读取不再发布。
 - 套组追加（`suite-import`）在 `committed` / `already-committed` 后额外落一份安装证据 `install-jobs/evidence/<operationId>.json`（application support，Tauri AppLocalData）（operationId → 实际 suiteId + committed revision）。滚动回执只有 256 条，安装结果的持久对账以这份证据为准；写证据失败只记诊断，不否定已成立的提交。
 - 显式整包升级与恢复使用独立 `suite-package-upgrade` / `suite-package-restore` mutation，绑定 `targetSuiteId` 和 expected revision；成功提交后同一 preferences CAS 交换 current 与唯一 `suiteRecoverySlots` 快照。损坏快照仅由 `suiteRecoveryCorruptSuiteIds` 标记，不伪装为可恢复版本；快照不导出到开放桌宠包。

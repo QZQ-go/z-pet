@@ -17,7 +17,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0181](./doing/ZP-2026-0181-assistant-shared-workspace.md) | 桌宠助理共享工作区与用户数据分离 | 2026-11-28 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-11-25 |
 
 ## ready

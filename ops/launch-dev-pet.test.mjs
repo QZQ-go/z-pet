@@ -68,19 +68,28 @@ describe("development AI backend selection", () => {
     const darwin = isolatedProfileEnv({ identifier, platform: "darwin", home: "/users/example", env: {} });
     expect(darwin.ZPET_PROFILE_HOME).toBe(path.join("/users/example", "Library", "Application Support", identifier, "profile"));
     expect(darwin.ZPET_PROFILE_HOME).not.toContain(path.join("/users/example", ".zpet"));
-    // AGENTS.md 约定：隔离实例默认仍读取当前用户的 ~/.zpet/credentials.json。
-    expect(darwin.ZPET_CREDENTIALS_FILE).toBe(path.join("/users/example", ".zpet", "credentials.json"));
+    // ZP-2026-0181 验收条：隔离入口的 credentials profile 与日常 profile、安装版相互隔离，
+    // 默认使用隔离 profile 自己的凭据文件。
+    expect(darwin.ZPET_CREDENTIALS_FILE).toBe(path.join(darwin.ZPET_PROFILE_HOME, "credentials.json"));
     const windows = isolatedProfileEnv({ identifier, platform: "win32", home: "C:\\Users\\example", env: { APPDATA: "C:\\Users\\example\\AppData\\Roaming" } });
     expect(windows.ZPET_PROFILE_HOME).toBe(path.join("C:\\Users\\example\\AppData\\Roaming", identifier, "profile"));
     const windowsWithoutAppData = isolatedProfileEnv({ identifier, platform: "win32", home: "C:\\Users\\example", env: {} });
     expect(windowsWithoutAppData.ZPET_PROFILE_HOME).toBe(path.join("C:\\Users\\example", "AppData", "Roaming", identifier, "profile"));
     const linux = isolatedProfileEnv({ identifier, platform: "linux", home: "/users/example", env: {} });
     expect(linux.ZPET_PROFILE_HOME).toBe(path.join("/users/example", ".local", "share", identifier, "profile"));
+    for (const isolated of [windows, windowsWithoutAppData, linux]) {
+      expect(isolated.ZPET_CREDENTIALS_FILE).toBe(path.join(isolated.ZPET_PROFILE_HOME, "credentials.json"));
+    }
+    // 人工联调可以显式沿用日常凭据；同时声明隔离时仍以隔离为准。
+    const shared = isolatedProfileEnv({ identifier, platform: "darwin", home: "/users/example", env: { ZPET_DEV_SHARED_CREDENTIALS: "1" } });
+    expect(shared.ZPET_CREDENTIALS_FILE).toBe(path.join("/users/example", ".zpet", "credentials.json"));
+    const both = isolatedProfileEnv({ identifier, platform: "darwin", home: "/users/example", env: { ZPET_DEV_SHARED_CREDENTIALS: "1", ZPET_DEV_ISOLATED_CREDENTIALS: "1" } });
+    expect(both.ZPET_CREDENTIALS_FILE).toBe(path.join(both.ZPET_PROFILE_HOME, "credentials.json"));
   });
   it("honours explicit profile and credential overrides over the isolated defaults", () => {
     const identifier = isolatedIdentifier("agent-2", "/tmp/z-pet-worktree");
-    const isolatedCredentials = isolatedProfileEnv({ identifier, platform: "darwin", home: "/users/example", env: { ZPET_DEV_ISOLATED_CREDENTIALS: "1" } });
-    expect(isolatedCredentials.ZPET_CREDENTIALS_FILE).toBe(isolatedCredentials.ZPET_PROFILE_HOME + "/credentials.json");
+    const isolatedCredentials = isolatedProfileEnv({ identifier, platform: "darwin", home: "/users/example", env: { ZPET_DEV_SHARED_CREDENTIALS: "1", ZPET_DEV_ISOLATED_CREDENTIALS: "1" } });
+    expect(isolatedCredentials.ZPET_CREDENTIALS_FILE).toBe(path.join(isolatedCredentials.ZPET_PROFILE_HOME, "credentials.json"));
     const explicit = isolatedProfileEnv({
       identifier,
       platform: "darwin",

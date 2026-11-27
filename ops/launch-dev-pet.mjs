@@ -110,9 +110,10 @@ const isEnabled = (value) => value === "1" || value === "true";
 
 // ZP-2026-0181：--isolated 同时隔离用户 profile 根（共享工作区与 canonical user data），
 // 默认落在该隔离 identifier 自己的 application support 目录下，与 identifier 同生命周期；
-// 显式 ZPET_PROFILE_HOME 优先。凭据沿用 AGENTS.md 约定：默认继续读取当前用户的
-// ~/.zpet/credentials.json，ZPET_DEV_ISOLATED_CREDENTIALS=1 时才使用隔离 profile 自己的
-// 凭据文件；显式 ZPET_CREDENTIALS_FILE 始终优先。
+// 显式 ZPET_PROFILE_HOME 优先。凭据按 ZP-2026-0181 的验收条默认完全隔离：隔离入口使用
+// 隔离 profile 自己的 credentials.json，与日常 profile、安装版互不相通，隔离实例里改 AI
+// 设置也不会写回日常凭据。需要沿用日常凭据做人工联调时显式设
+// ZPET_DEV_SHARED_CREDENTIALS=1；显式 ZPET_CREDENTIALS_FILE 始终优先。
 export function isolatedProfileEnv({ identifier = isolatedIdentifier(), env = process.env, platform = process.platform, home = homedir() } = {}) {
   // 与壳层的 identifier 隔离规则同一位置（`src-tauri/src/profile.rs`）；这里显式导出，
   // 让 dry-run 展示的路径就是实例实际使用的路径。
@@ -120,11 +121,13 @@ export function isolatedProfileEnv({ identifier = isolatedIdentifier(), env = pr
   const profileHome = env.ZPET_PROFILE_HOME?.trim()
     ? env.ZPET_PROFILE_HOME
     : join(support, "profile");
+  // 隔离已是默认；ZPET_DEV_ISOLATED_CREDENTIALS 只是再次声明，并且压过共享开关。
+  const shared = isEnabled(env.ZPET_DEV_SHARED_CREDENTIALS) && !isEnabled(env.ZPET_DEV_ISOLATED_CREDENTIALS);
   const credentialsFile = env.ZPET_CREDENTIALS_FILE?.trim()
     ? env.ZPET_CREDENTIALS_FILE
-    : isEnabled(env.ZPET_DEV_ISOLATED_CREDENTIALS)
-      ? join(profileHome, "credentials.json")
-      : join(home, ".zpet", "credentials.json");
+    : shared
+      ? join(home, ".zpet", "credentials.json")
+      : join(profileHome, "credentials.json");
   return { ZPET_PROFILE_HOME: profileHome, ZPET_CREDENTIALS_FILE: credentialsFile };
 }
 

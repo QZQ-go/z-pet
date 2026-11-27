@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-11-28
 - Deciders: qzq
-- Sources: 用户在发布前调试中确认共享默认工作区、单宠专属绑定与创作成果落入工作区，并确认共享工作区与用户持久数据物理分离的方向：[ZP-2026-0181](../../tasks/doing/ZP-2026-0181-assistant-shared-workspace.md)；产品口径见[桌宠助理产品说明](../../product/桌宠助理产品说明.md)，路径合同见[用户 profile 存储](../../architecture/state/user-profile-storage.doing.md)。本决策承接 [ADR 0004](./0004-companion-assistant-workspace-and-permissions.md) 的“自有空间”，把“每只桌宠一个私有空间”修订为“默认共享、可切专属”。
+- Sources: 用户在发布前调试中确认共享默认工作区、单宠专属绑定与创作成果落入工作区，并确认共享工作区与用户持久数据物理分离的方向：[ZP-2026-0181](../../tasks/done/ZP-2026-0181-assistant-shared-workspace.md)；产品口径见[桌宠助理产品说明](../../product/桌宠助理产品说明.md)，路径合同见[用户 profile 存储](../../architecture/state/user-profile-storage.done.md)。本决策承接 [ADR 0004](./0004-companion-assistant-workspace-and-permissions.md) 的“自有空间”，把“每只桌宠一个私有空间”修订为“默认共享、可切专属”。
 
 ## Context
 
@@ -43,6 +43,7 @@ ADR 0004 让每只桌宠自动拥有自己的空间。实际使用里，桌宠�
 
 ## Implementation follow-up
 
-- 实现与验收矩阵见 [ZP-2026-0181](../../tasks/doing/ZP-2026-0181-assistant-shared-workspace.md)。
-- 待维护者裁决、不影响其余部分的两项：新构建打开日常 profile 时从空开始是否需要“采用旧库”工具；`dev:pet:agent*` 隔离入口的凭据默认继续读取日常 `~/.zpet/credentials.json`（可用 `ZPET_DEV_ISOLATED_CREDENTIALS=1` 完全隔离），是否翻转为默认隔离。
+- 实现与验收矩阵见 [ZP-2026-0181](../../tasks/done/ZP-2026-0181-assistant-shared-workspace.md)。
+- 凭据按验收条默认隔离：`dev:pet:agent*` 使用隔离 profile 自己的凭据文件，`ZPET_DEV_SHARED_CREDENTIALS=1` 才沿用日常凭据。
+- 不做旧数据迁移是本决策的一部分；新构建第一次打开日常 profile 时从空开始（旧数据原样保留），是否另立“采用旧库”工具是独立的后续决定。
 - 导出 / 恢复目前只有命令行入口；控制台界面、清缓存 / 重置配置 / 清除全部资料的统一入口属于后续任务。
