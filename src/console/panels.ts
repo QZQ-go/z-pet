@@ -460,19 +460,26 @@ export function renderSuiteDeleteConfirmation({
 	const isDeletingActiveSuite = pendingSuite.id === suiteLibrary.activeSuiteId;
 	const probe =
 		spaceProbe && spaceProbe.suiteId === pendingSuite.id ? spaceProbe : null;
+	// ZP-2026-0181：工作区默认共享。共享工作区不属于任何一只桌宠，删除桌宠不影响它；
+	// 只有专属工作区会在桌宠删除后成为保留项。
+	const usesSharedWorkspace = probe?.binding === "shared";
 	const spaceMessage =
 		probe?.status === "exists"
-			? "助理空间文件会保留在本机，可在「空间管理 → 已保留」查看。"
+			? usesSharedWorkspace
+				? "这只桌宠使用共享工作区，其中的文件会保留并继续供其他桌宠使用。"
+				: "这只桌宠的专属工作区会保留在本机，可在「空间管理 → 已保留」查看。"
 			: probe?.status === "absent"
-				? "这只桌宠还没有助理空间，不会产生保留项。"
+				? usesSharedWorkspace
+					? "还没有共享工作区，不会产生保留项。"
+					: "这只桌宠还没有专属工作区，不会产生保留项。"
 				: probe?.status === "unknown"
-					? "暂时无法确认助理空间状态；可在空间管理中查看是否仍有资料。"
+					? "暂时无法确认助理工作区状态；可在空间管理中查看是否仍有资料。"
 					: probe?.status === "loading" || !probe
-						? "正在确认助理空间状态…"
+						? "正在确认助理工作区状态…"
 						: "";
 	const secondaryActions = [
 		probe?.status === "exists"
-			? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-suite-open-workspace="${escapeHtml(pendingSuite.id)}" data-suite-space-action="view">查看空间</button>`
+			? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-suite-open-workspace="${escapeHtml(pendingSuite.id)}" data-suite-space-action="view">${usesSharedWorkspace ? "查看共享工作区" : "查看空间"}</button>`
 			: "",
 		probe?.status === "unknown"
 			? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-suite-space-action="retry">重新确认</button>`

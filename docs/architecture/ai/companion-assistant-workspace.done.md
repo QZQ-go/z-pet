@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-11-27（聊天协议版本号更正为 v10；此前为交付文件改为 Agent 回复文件链接）
+> 最后更新：2026-11-28（ZP-2026-0181：共享工作区、单宠专属绑定与助理私有目录迁入用户 profile；此前为聊天协议版本号更正为 v10）
 
 ## 所有权与入口
 
@@ -12,21 +12,21 @@
 
 ## 本机空间与身份
 
-每只桌宠存储在 Tauri app data 下 `assistant/<SHA-256(suiteId)>/`：
+每只桌宠的私有数据存储在用户 profile 的 `data/assistant-private/<SHA-256(suiteId)>/`，工作区按绑定落在 `<profile>/workspace` 或 `<profile>/workspace-<短 ID>`（ZP-2026-0181，分区合同见[用户 profile 存储](../state/user-profile-storage.doing.md)）：
 
-- `workspace/`：用户托管材料和默认新成果，自动创建、跨会话保留。
-- `backups/`：更新前原件，与操作记录关联。
+- `workspace`：默认是所有桌宠共用的共享工作区，收纳用户托管材料和默认新成果；用户可在聊天空间窗把单只桌宠切换为专属工作区 `workspace-<sha256(suiteId) 前 12 位>`。绑定保存在该 suite 私有目录的 `workspace.json`，只取决于本机 suite ID，改名不影响，切换只影响后续新任务且不搬运文件；活动任务进行中时原生拒绝切换（`task-active`）。
+- `backups/`：结构化写入与编辑前的原件，与操作记录关联，随 suite 私有数据保存而不进入共享工作区。
 - `state.json`：版本 1，权限模式与最近 100 个任务；记录目标、工具、结果、字节数、时间及备份路径；命令另记 command / exitCode / outputPath，不存储读取正文。新增审计字段可选，旧状态仍可读。任务另保存可选 conversationId / messageId，来自请求上下文，随任务创建原子持久化，用于恢复聊天轮次归属；诊断关闭不影响这些字段。
 
-新建、默认模板副本、复制及导入分配 `suite-<UUID>`，现有本机 ID 不迁移。重命名保留 ID；删除不删除私人 assistant 目录。删除确认按原生探测结果说明文件是否保留，保留项可在控制台空间管理的“已保留”中继续查看。后续新宠不会复用旧 ID。工作空间、权限和任务均不进入 preferences suite 或 `.zpet`；结构化文件工具拒绝读取应用私有元数据、备份或其他桌宠空间。用户可通过明确的原生结果入口查看自己的备份。Windows 已授权终端具有当前用户的实际文件权限，不能用该结构化工具保护宣称任意 PowerShell 脚本也受文件隔离。
+新建、默认模板副本、复制及导入分配 `suite-<UUID>`，现有本机 ID 不迁移。重命名保留 ID；删除不删除 suite 私有目录，也不删除任何工作区。删除确认按原生探测结果区分：使用共享工作区的桌宠删除后文件继续供其他桌宠使用，绑定专属的桌宠删除后其专属目录成为保留项，可在控制台空间管理的“已保留”中继续打开。后续新宠不会复用旧 ID。工作区绑定、工作权限、任务记录和私人记忆均不进入 preferences suite 或 `.zpet`；结构化文件工具只把当前绑定的工作区当作自有空间，profile 根下其余子树（`data/`、凭据、其他桌宠的专属工作区）、application support 与凭据文件一律私有。
 
 ## 空间管理只读投影（ZP-2026-0154）
 
 控制台套组页的“空间管理”不复用聊天 owner 能力，而是通过 `src-tauri/src/commands/assistant/spaces.rs` 的独立只读投影读取空间摘要与文件视图：
 
 - `assistant_spaces_list`（仅 `pet-console`）列举摘要；`assistant_suite_space_probe` 返回 exists / absent / unknown 与可复制位置；`assistant_space_snapshot`（仅 `pet-assistant-space`）按已验证的空间标识读取文件；`assistant_space_open_folder` 供控制台 / 空间窗打开验证后的空间目录，`assistant_space_open_result` 与 `assistant_space_reveal_result` 仅由空间窗打开通过路径身份校验的目标。六个命令均在共享 IPC policy 中有对应窗口范围。
-- 归属由完整 canonical 快照、`assistant/<SHA-256(suiteId)>/` 目录键、`space.json` 与任务记录中的 suiteId 共同派生：canonical 中存在即 attached；canonical 可读且套组已移除才是 preserved；canonical 不可读、sidecar 损坏、目录身份不符或路径不安全一律 unconfirmed 并带原因，绝不把失败当作已删除。
-- sidecar 只保存曾登记名称与登记时间，不能推翻当前 canonical 名称；无 sidecar 的旧目录（包括 `restore_backup()` 直接替换 canonical 后留下的目录）显示为“未命名空间”，不补造删除时间或宠物名称。
+- 归属按工作区派生（ZP-2026-0181）：共享工作区固定为 `shared`，只占一条并列出当前绑定到它的桌宠；专属工作区以 12 位短 ID 为键，canonical 短 ID 命中即 attached；canonical 可读且该 suite 已移除，而 `space.json` 或任务记录能验证原 suite 才是 preserved；canonical 不可读、记录损坏、目录身份不符或路径不安全一律 unconfirmed 并带原因，绝不把失败当作已删除。
+- sidecar 只保存曾登记名称与登记时间，不能推翻当前 canonical 名称；无 sidecar 的专属工作区（包括 `restore_backup()` 直接替换 canonical 后留下的目录）显示为“未命名空间”，不补造删除时间或宠物名称。套组移除只为绑定专属且目录已存在的 suite 写 sidecar；使用共享工作区的 suite 删除后不产生保留项。
 - 列表默认不初始化目录、不写任务状态：`space_snapshot` 只读 workspace 与 state，坏 state 仍返回文件。扫描有 `MAX_SPACES` 预算与 `truncated` / `unreadable_count`，不追随符号链接或 Windows reparse point，不接受越界路径。
 - 删除与任务收敛共用归属事实：`begin_task_at_with_chat_origin` 在 canonical 确认套组已移除时拒绝新任务（`suite-removed`），`PreparedFileOperation` 与 `PreparedAppOperation` 在下一个工具边界复查同一条件并取消，canonical 不可读不阻断任务。浏览器预览没有原生投影，空间窗只显示“请在桌面应用中查看这个空间的文件”，不伪装文件操作可用。
 
@@ -196,4 +196,4 @@ Windows 验收见 [ZP-2026-0061](../../tasks/done/ZP-2026-0061-windows-pi-assist
 
 ## 私人 MEMORY.md（ZP-2026-0130）
 
-`assistant/<suite-hash>/context/` 是宿主管理的私人上下文，与 workspace 分开；通用文件工具权限不扩大。窄 app tool `memory`（app-tool contract v10，wire 仍 v7）按操作分类副作用，read 可用于只读任务，add/patch/remove 绑定当前任务 suite、版本与取消/切宠检查并直接由宿主执行，无通用确认卡。面板 read/write/undo 只向真实消费窗口授最小能力，undo 只供 pet-console。普通审计仅保存操作、revision、计数和结果，debug 内容诊断沿用既有门控。存储、迁移和撤销见 [persona 架构](./ai-pet-persona.done.md#私人长期记忆zp-2026-0130)。
+`<profile>/data/assistant-private/<suite-hash>/context/` 是宿主管理的私人上下文，与 workspace 分开；通用文件工具权限不扩大。窄 app tool `memory`（app-tool contract v10，wire 仍 v7）按操作分类副作用，read 可用于只读任务，add/patch/remove 绑定当前任务 suite、版本与取消/切宠检查并直接由宿主执行，无通用确认卡。面板 read/write/undo 只向真实消费窗口授最小能力，undo 只供 pet-console。普通审计仅保存操作、revision、计数和结果，debug 内容诊断沿用既有门控。存储、迁移和撤销见 [persona 架构](./ai-pet-persona.done.md#私人长期记忆zp-2026-0130)。

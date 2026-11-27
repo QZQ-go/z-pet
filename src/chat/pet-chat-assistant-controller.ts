@@ -1,4 +1,4 @@
-import { type AssistantApproval, type AssistantCapability, type AssistantClient, type AssistantHostRequest, type AssistantOperation, type AssistantRoute, type AssistantSnapshot, type AssistantTask, type AssistantTaskStatus, ASSISTANT_TOOL_LABELS, isAssistantOperationFailure, isAssistantTaskActive } from '../assistant/assistant-client';
+import { type AssistantApproval, type AssistantCapability, type AssistantClient, type AssistantHostRequest, type AssistantOperation, type AssistantRoute, type AssistantSnapshot, type AssistantTask, type AssistantTaskStatus, type AssistantWorkspaceBinding, ASSISTANT_TOOL_LABELS, isAssistantOperationFailure, isAssistantTaskActive } from '../assistant/assistant-client';
 import { presentAssistantOperation } from '../assistant/assistant-operation-presentation';
 import type { AssistantAppToolExecutor } from '../assistant/assistant-app-tools';
 import { escapeHtml } from './chat-html';
@@ -31,7 +31,7 @@ export interface PetChatAssistantControllerOptions {
   client?: AssistantClient;
   suiteId?: string;
   companionName: string;
-  onOpenSpace: (identity: { suiteId: string; companionName: string }) => Promise<void>;
+  onOpenSpace: (identity: { suiteId: string; companionName: string; binding?: AssistantWorkspaceBinding }) => Promise<void>;
   onResourceSelected: (path: string) => void;
   onStatusChange?: (status: AssistantTaskStatus | undefined) => void;
   pollMs?: number;
@@ -714,7 +714,11 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     const button = root?.querySelector('[data-assistant-space]');
     button?.setAttribute('aria-busy', 'true');
     try {
-      await options.onOpenSpace({ suiteId, companionName });
+      await options.onOpenSpace({
+        suiteId,
+        companionName,
+        ...(snapshot?.workspaceBinding ? { binding: snapshot.workspaceBinding } : {}),
+      });
       if (!disposed && epoch === generation && spaceOpenFailed) {
         error = ''; actionError = false; spaceOpenFailed = false; renderSlots();
       }

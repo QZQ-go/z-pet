@@ -19,10 +19,6 @@
 //! `<home>` 整体不是工作区：通用文件工具只把当前绑定的工作区子树当作自有空间，
 //! 其余子树均为私有。OS 管理的 application support（Tauri AppData / AppLocalData）
 //! 不经过本模块，只承载可重建的运行状态，统一经 [`app_support`] 解析。
-// 切片 2a 只接入 settings / suite-library / conversations / assets / skills；
-// workspace、assistant-private、backups 与 temp 访问器由切片 2b 起接入生产路径，
-// 接入后删除此属性。
-#![cfg_attr(not(test), allow(dead_code))]
 use sha2::{Digest, Sha256};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -46,10 +42,7 @@ const CONVERSATIONS_DIR_NAME: &str = "conversations";
 const ASSISTANT_PRIVATE_DIR_NAME: &str = "assistant-private";
 const ASSETS_DIR_NAME: &str = "assets";
 const SKILLS_DIR_NAME: &str = "skills";
-const BACKUPS_DIR_NAME: &str = "backups";
 const CHAT_ATTACHMENT_DIR_NAME: &str = "attachments";
-const SHARED_WORKSPACE_DIR_NAME: &str = "workspace";
-const DEDICATED_WORKSPACE_DIR_PREFIX: &str = "workspace-";
 /// 专属工作区目录名里的稳定短 ID 长度：12 位十六进制。
 const WORKSPACE_SHORT_ID_LENGTH: usize = 12;
 
@@ -72,6 +65,16 @@ pub(crate) fn register_isolated_home(path: PathBuf) -> bool {
     ISOLATED_HOME.set(path).is_ok()
 }
 
+/// 用户 profile 根下的 data 目录。
+pub(crate) fn data_directory(profile_home: &Path) -> PathBuf {
+    profile_home.join(DATA_DIR_NAME)
+}
+
+/// 用户 data 根下的助理私有目录：每只 suite 一个 `assistant-private/<sha256(suiteId)>/`。
+pub(crate) fn assistant_private_directory(data_root: &Path) -> PathBuf {
+    data_root.join(ASSISTANT_PRIVATE_DIR_NAME)
+}
+
 /// 用户 data 根下的套组库目录：preferences canonical（整份 revision / CAS 信封）
 /// 与导入 journal 都在这里。`data_root` 是 `Profile::data_root` 的结果。
 pub(crate) fn suite_library_directory(data_root: &Path) -> PathBuf {
@@ -83,6 +86,9 @@ pub(crate) fn suite_library_directory(data_root: &Path) -> PathBuf {
 pub(crate) struct Profile {
     home: PathBuf,
     credentials_file: PathBuf,
+    /// 用户目录下的 `.zpet`：日常 profile 的位置。按 identifier 隐式隔离的实例里它
+    /// 不等于 `home`，此时整个日常 profile 对该实例私有。
+    user_dir: PathBuf,
 }
 
 impl Profile {
@@ -90,10 +96,26 @@ impl Profile {
         Self {
             home,
             credentials_file,
+            user_dir: PathBuf::new(),
         }
+        .with_user_dir_default()
+    }
+
+    fn with_user_dir_default(self) -> Self {
+        let home = self.home.clone();
+        let user_dir = if self.credentials_file.starts_with(&home) {
+            home
+        } else {
+            self.credentials_file
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_default()
+        };
+        Self { user_dir, ..self }
     }
 
     /// 凭据文件位于 `<home>/credentials.json` 的 profile，供隔离 fixture 使用。
+    #[cfg(test)]
     pub(crate) fn at(home: impl Into<PathBuf>) -> Self {
         let home = home.into();
         Self::new(home.clone(), home.join(CREDENTIALS_FILE_NAME))
@@ -137,7 +159,7 @@ impl Profile {
                     resolve_aliases(user_profile_dir.join(CREDENTIALS_FILE_NAME)),
                 ),
                 None => {
-                    let home = resolve_aliases(user_profile_dir);
+                    let home = resolve_aliases(user_profile_dir.clone());
                     let credentials = home.join(CREDENTIALS_FILE_NAME);
                     (home, credentials)
                 }
@@ -147,7 +169,10 @@ impl Profile {
             Some(file) => resolve_aliases(file),
             None => default_credentials,
         };
-        Ok(Self::new(home, credentials_file))
+        Ok(Self {
+            user_dir: resolve_aliases(user_profile_dir),
+            ..Self::new(home, credentials_file)
+        })
     }
 
     /// profile 根。除当前绑定的工作区外，整棵子树对文件工具私有。
@@ -157,6 +182,11 @@ impl Profile {
 
     pub(crate) fn credentials_file(&self) -> &Path {
         &self.credentials_file
+    }
+
+    /// 用户目录下的 `.zpet`。隔离实例的 `home` 与它不同，日常 profile 因此可被整体设为私有。
+    pub(crate) fn user_dir(&self) -> &Path {
+        &self.user_dir
     }
 
     /// `data/`：用户拥有、随备份导出与恢复的 canonical data。
@@ -173,10 +203,6 @@ impl Profile {
         self.settings_root().join(AI_SETTINGS_FILE_NAME)
     }
 
-    pub(crate) fn suite_library_root(&self) -> PathBuf {
-        suite_library_directory(&self.data_root())
-    }
-
     pub(crate) fn conversations_root(&self) -> PathBuf {
         self.data_root().join(CONVERSATIONS_DIR_NAME)
     }
@@ -186,10 +212,6 @@ impl Profile {
         self.conversations_root().join(CHAT_ATTACHMENT_DIR_NAME)
     }
 
-    pub(crate) fn assistant_private_root(&self) -> PathBuf {
-        self.data_root().join(ASSISTANT_PRIVATE_DIR_NAME)
-    }
-
     pub(crate) fn assets_root(&self) -> PathBuf {
         self.data_root().join(ASSETS_DIR_NAME)
     }
@@ -197,54 +219,28 @@ impl Profile {
     pub(crate) fn skills_root(&self) -> PathBuf {
         self.data_root().join(SKILLS_DIR_NAME)
     }
-
-    pub(crate) fn backups_root(&self) -> PathBuf {
-        self.data_root().join(BACKUPS_DIR_NAME)
-    }
-
-    /// 默认共享工作区；所有未绑定专属工作区的桌宠都解析到这里。
-    pub(crate) fn shared_workspace(&self) -> PathBuf {
-        self.home.join(SHARED_WORKSPACE_DIR_NAME)
-    }
-
-    /// `<home>/workspace-<short-id>`：绑定只取决于本机 suite ID，改名不影响。
-    pub(crate) fn dedicated_workspace(&self, suite_id: &str) -> PathBuf {
-        self.home.join(format!(
-            "{DEDICATED_WORKSPACE_DIR_PREFIX}{}",
-            workspace_short_id(suite_id)
-        ))
-    }
-
-    /// 词法判断：`path` 是否为 profile 根自身或其子树（不解析链接或别名）。
-    pub(crate) fn contains(&self, path: &Path) -> bool {
-        path.starts_with(&self.home)
-    }
 }
 
-/// 解析路径的符号链接别名：已存在则规范化，尚不存在时规范化最近的已存在祖先再
-/// 接回余下分量。`/var` → `/private/var` 这类别名不会让固定描述符读取、路径身份
-/// 比较或 asset scope 匹配落空。找不到任何已存在的祖先时保留原路径。
-pub(crate) fn resolve_aliases(path: PathBuf) -> PathBuf {
-    let mut missing = Vec::new();
-    let mut current = path.clone();
-    while !current.exists() {
-        let Some(name) = current.file_name().map(std::ffi::OsStr::to_owned) else {
-            break;
-        };
-        let Some(parent) = current.parent().filter(|p| !p.as_os_str().is_empty()) else {
-            break;
-        };
-        missing.push(name);
-        current = parent.to_path_buf();
-    }
-    let Ok(mut resolved) = current.canonicalize() else {
-        return path;
-    };
-    for name in missing.into_iter().rev() {
-        resolved.push(name);
-    }
-    resolved
+/// 默认共享工作区；所有未绑定专属工作区的桌宠都解析到这里。
+pub(crate) fn shared_workspace_directory(profile_home: &Path) -> PathBuf {
+    profile_home.join(SHARED_WORKSPACE_DIR_NAME)
 }
+
+/// `<home>/workspace-<short-id>`：绑定只取决于本机 suite ID，改名不影响。
+pub(crate) fn dedicated_workspace_directory(profile_home: &Path, suite_id: &str) -> PathBuf {
+    dedicated_workspace_directory_for_short_id(profile_home, &workspace_short_id(suite_id))
+}
+
+/// 已知短 ID 的专属工作区目录（空间投影按目录名反查时使用）。
+pub(crate) fn dedicated_workspace_directory_for_short_id(
+    profile_home: &Path,
+    short_id: &str,
+) -> PathBuf {
+    profile_home.join(format!("{DEDICATED_WORKSPACE_DIR_PREFIX}{short_id}"))
+}
+
+const SHARED_WORKSPACE_DIR_NAME: &str = "workspace";
+const DEDICATED_WORKSPACE_DIR_PREFIX: &str = "workspace-";
 
 fn override_path(get: EnvLookup<'_>, name: &'static str) -> Result<Option<PathBuf>, &'static str> {
     let Some(value) = get(name).filter(|value| !value.to_string_lossy().trim().is_empty()) else {
@@ -280,14 +276,37 @@ pub(crate) fn is_dedicated_workspace_name(name: &str) -> bool {
     })
 }
 
+/// 解析路径的符号链接别名：已存在则规范化，尚不存在时规范化最近的已存在祖先再
+/// 接回余下分量。`/var` → `/private/var` 这类别名不会让固定描述符读取、路径身份
+/// 比较或 asset scope 匹配落空。找不到任何已存在的祖先时保留原路径。
+pub(crate) fn resolve_aliases(path: PathBuf) -> PathBuf {
+    let mut missing = Vec::new();
+    let mut current = path.clone();
+    while !current.exists() {
+        let Some(name) = current.file_name().map(std::ffi::OsStr::to_owned) else {
+            break;
+        };
+        let Some(parent) = current.parent().filter(|p| !p.as_os_str().is_empty()) else {
+            break;
+        };
+        missing.push(name);
+        current = parent.to_path_buf();
+    }
+    let Ok(mut resolved) = current.canonicalize() else {
+        return path;
+    };
+    for name in missing.into_iter().rev() {
+        resolved.push(name);
+    }
+    resolved
+}
+
 /// OS 管理的 application support。Tauri 的 AppData / AppLocalData 只承载可重建的
 /// 运行状态（诊断、队列、窗口状态、WebView profile、临时文件），不得用于 canonical
 /// 用户数据；全仓库只有本模块直接调用 Tauri 的 data root 解析。
 pub(crate) mod app_support {
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
     use tauri::{Manager, Runtime};
-
-    const TEMP_DIR_NAME: &str = "temp";
 
     pub(crate) fn data_dir<R: Runtime, M: Manager<R>>(app: &M) -> Result<PathBuf, String> {
         app.path()
@@ -301,10 +320,6 @@ pub(crate) mod app_support {
             .map_err(|_| "app-support-dir-unavailable".to_owned())
     }
 
-    /// 可重建的临时目录根；每个 suite 在其下取得自己的子目录。
-    pub(crate) fn temp_root(local_data_dir: &Path) -> PathBuf {
-        local_data_dir.join(TEMP_DIR_NAME)
-    }
 }
 
 #[cfg(test)]
@@ -400,14 +415,13 @@ mod tests {
         );
         // 显式覆盖同样解析别名；不同拼写的入口得到同一个 profile。
         let alias_profile_home = alias.join(".zpet").to_string_lossy().into_owned();
-        let explicit = lookup(&|name| {
-            match name {
-                "HOME" => Some(OsString::from("/nonexistent-home")),
-                PROFILE_HOME_ENV => Some(OsString::from(&alias_profile_home)),
-                _ => None,
-            }
+        let explicit = lookup(&|name| match name {
+            "HOME" => Some(OsString::from(&alias_home)),
+            PROFILE_HOME_ENV => Some(OsString::from(&alias_profile_home)),
+            _ => None,
         });
-        assert_eq!(explicit, profile);
+        assert_eq!(explicit.home(), profile.home());
+        assert_eq!(explicit.credentials_file(), profile.credentials_file());
     }
 
     #[test]
@@ -415,21 +429,23 @@ mod tests {
         let profile = Profile::at("/nonexistent/users/example/.zpet");
         let data = [
             profile.settings_root(),
-            profile.suite_library_root(),
+            suite_library_directory(&profile.data_root()),
             profile.conversations_root(),
-            profile.assistant_private_root(),
+            assistant_private_directory(&profile.data_root()),
             profile.assets_root(),
             profile.skills_root(),
-            profile.backups_root(),
         ];
         for path in &data {
             assert_eq!(path.parent(), Some(profile.data_root().as_path()));
-            assert!(profile.contains(path));
+            assert!(path.starts_with(profile.home()));
         }
-        let shared = profile.shared_workspace();
-        assert_eq!(shared, Path::new("/nonexistent/users/example/.zpet/workspace"));
+        let shared = shared_workspace_directory(profile.home());
+        assert_eq!(
+            shared,
+            PathBuf::from("/nonexistent/users/example/.zpet/workspace")
+        );
         assert_eq!(shared.parent(), Some(profile.home()));
-        assert!(!profile.contains(Path::new("/nonexistent/users/example/other")));
+        assert!(!Path::new("/nonexistent/users/example/other").starts_with(profile.home()));
         let private: Vec<&Path> = data
             .iter()
             .map(PathBuf::as_path)
@@ -450,7 +466,7 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(profile.home(), Path::new("/nonexistent/agent-profile"));
-        assert_eq!(profile.shared_workspace(), Path::new("/nonexistent/agent-profile/workspace"));
+        assert_eq!(shared_workspace_directory(profile.home()), Path::new("/nonexistent/agent-profile/workspace"));
         assert_eq!(profile.data_root(), Path::new("/nonexistent/agent-profile/data"));
         assert_eq!(profile.credentials_file(), Path::new("/nonexistent/secrets/credentials.json"));
 
@@ -489,15 +505,21 @@ mod tests {
             (PROFILE_HOME_ENV, "/nonexistent/agent-2"),
         ])
         .unwrap();
-        for root in [agent.shared_workspace(), agent.data_root()] {
-            assert!(!daily.contains(&root));
-            assert!(!other.contains(&root));
+        for root in [
+            shared_workspace_directory(agent.home()),
+            agent.data_root(),
+        ] {
+            assert!(!root.starts_with(daily.home()));
+            assert!(!root.starts_with(other.home()));
         }
-        assert_ne!(agent.shared_workspace(), other.shared_workspace());
+        assert_ne!(
+            shared_workspace_directory(agent.home()),
+            shared_workspace_directory(other.home())
+        );
         assert_ne!(agent.data_root(), other.data_root());
         // 用户数据根隔离后，凭据文件可以按需继续指向日常 profile。
         assert_eq!(agent.credentials_file(), daily.credentials_file());
-        assert!(!other.contains(agent.credentials_file()));
+        assert!(!agent.credentials_file().starts_with(other.home()));
     }
 
     fn detect_isolated(
@@ -545,9 +567,9 @@ mod tests {
 
         assert_eq!(profile.home(), isolated);
         assert_eq!(profile.data_root(), isolated.join("data"));
-        assert_eq!(profile.shared_workspace(), isolated.join("workspace"));
-        for root in [profile.data_root(), profile.shared_workspace()] {
-            assert!(!daily.contains(&root), "{}", root.display());
+        assert_eq!(shared_workspace_directory(profile.home()), isolated.join("workspace"));
+        for root in [profile.data_root(), shared_workspace_directory(profile.home())] {
+            assert!(!root.starts_with(daily.home()), "{}", root.display());
         }
         // 隐式隔离只隔离用户数据：凭据留在用户目录下的 .zpet。
         assert_eq!(profile.credentials_file(), daily.credentials_file());
@@ -627,15 +649,15 @@ mod tests {
         let profile = Profile::at("/nonexistent/users/example/.zpet");
         let suite_id = "suite-550e8400-e29b-41d4-a716-446655440000";
         assert_eq!(workspace_short_id(suite_id), "01c550b5d112");
-        let dedicated = profile.dedicated_workspace(suite_id);
+        let dedicated = dedicated_workspace_directory(profile.home(), suite_id);
         assert_eq!(dedicated, Path::new("/nonexistent/users/example/.zpet/workspace-01c550b5d112"));
-        assert_eq!(dedicated.parent(), profile.shared_workspace().parent());
-        assert!(!dedicated.starts_with(profile.shared_workspace()));
+        assert_eq!(dedicated.parent(), shared_workspace_directory(profile.home()).parent());
+        assert!(!dedicated.starts_with(shared_workspace_directory(profile.home())));
         assert!(!dedicated.starts_with(profile.data_root()));
         // 绑定只取决于 suite ID：改名不产生新目录，不同 suite 不共用目录。
-        assert_eq!(profile.dedicated_workspace(suite_id), dedicated);
+        assert_eq!(dedicated_workspace_directory(profile.home(), suite_id), dedicated);
         assert_ne!(
-            profile.dedicated_workspace("suite-550e8400-e29b-41d4-a716-446655440001"),
+            dedicated_workspace_directory(profile.home(), "suite-550e8400-e29b-41d4-a716-446655440001"),
             dedicated
         );
         assert!(is_dedicated_workspace_name("workspace-01c550b5d112"));
@@ -650,15 +672,6 @@ mod tests {
         ] {
             assert!(!is_dedicated_workspace_name(rejected), "{rejected}");
         }
-    }
-
-    #[test]
-    fn app_support_temp_root_is_a_child_of_the_local_data_root() {
-        let local = Path::new("/support/com.qzq.zpet");
-        assert_eq!(
-            app_support::temp_root(local),
-            Path::new("/support/com.qzq.zpet/temp")
-        );
     }
 
     #[test]

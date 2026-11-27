@@ -1,6 +1,7 @@
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { currentMonitor, getCurrentWindow } from '@tauri-apps/api/window';
 import type { AssistantSpaceOwnership } from '../assistant/assistant-space-client';
+import type { AssistantWorkspaceBinding } from '../assistant/assistant-client';
 import { resolveNativeToolWindowChrome } from './window-chrome-policy';
 
 export const PET_ASSISTANT_SPACE_WINDOW_LABEL = 'pet-assistant-space';
@@ -15,15 +16,21 @@ export interface PetAssistantSpaceIdentity {
   spaceId?: string;
   companionName: string;
   ownership?: AssistantSpaceOwnership;
+  /** 聊天入口已知的当前绑定（ZP-2026-0181）；空间窗读到快照后以快照为准。 */
+  binding?: AssistantWorkspaceBinding;
 }
 
 export type OpenPetAssistantSpaceWindowOptions = PetAssistantSpaceIdentity;
 
-/** 保留 / 待确认空间使用中性标题，不把展示名伪装成仍存在的桌宠名称。 */
+/**
+ * 保留 / 待确认空间使用中性标题，不把展示名伪装成仍存在的桌宠名称。
+ * 共享工作区对所有桌宠相同，标题不带桌宠名；专属工作区标明归属。
+ */
 export function assistantSpaceWindowTitle(identity: PetAssistantSpaceIdentity): string {
-  return identity.ownership && identity.ownership !== 'attached'
-    ? identity.companionName
-    : `${identity.companionName}的空间`;
+  if (identity.ownership && identity.ownership !== 'attached') return identity.companionName;
+  if (identity.binding === 'shared') return '共享工作区';
+  if (identity.binding === 'dedicated') return `${identity.companionName}的专属工作区`;
+  return `${identity.companionName}的空间`;
 }
 
 const DEFAULT_WIDTH = 560;
@@ -45,6 +52,7 @@ export function buildPetAssistantSpaceUrl(options: OpenPetAssistantSpaceWindowOp
   if (options.suiteId) url.searchParams.set('suiteId', options.suiteId);
   if (options.spaceId) url.searchParams.set('spaceId', options.spaceId);
   if (options.ownership) url.searchParams.set('ownership', options.ownership);
+  if (options.binding) url.searchParams.set('binding', options.binding);
   url.searchParams.set('companionName', options.companionName);
   return url.toString();
 }
@@ -56,6 +64,7 @@ function publishIdentity(options: OpenPetAssistantSpaceWindowOptions): void {
     ...(options.suiteId ? { suiteId: options.suiteId } : {}),
     ...(options.spaceId ? { spaceId: options.spaceId } : {}),
     ...(options.ownership ? { ownership: options.ownership } : {}),
+    ...(options.binding ? { binding: options.binding } : {}),
   };
   localStorage.setItem(PET_ASSISTANT_SPACE_IDENTITY_STORAGE_KEY, JSON.stringify(identity));
 }

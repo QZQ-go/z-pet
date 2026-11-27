@@ -108,14 +108,9 @@ pub(crate) fn validate_content(content: &str) -> Result<String, String> {
     }
     Ok(content)
 }
+/// `root` 是用户 profile 根；私人记忆在 suite 私有目录的 `context/`（ZP-2026-0181）。
 fn directory(root: &Path, suite_id: &str) -> Result<PathBuf, String> {
-    if !super::valid_id(suite_id) {
-        return Err("invalid-suite-id".into());
-    }
-    Ok(root
-        .join("assistant")
-        .join(files::hash(suite_id.as_bytes()))
-        .join("context"))
+    super::layout::context_directory(root, suite_id)
 }
 fn exists(path: &Path) -> Result<bool, String> {
     match fs::symlink_metadata(path) {
@@ -128,15 +123,16 @@ fn exists(path: &Path) -> Result<bool, String> {
     }
 }
 fn ensure_directory(root: &Path, suite_id: &str) -> Result<PathBuf, String> {
-    files::create_parents(&root.join(".memory-root-anchor"), || false).map_err(str::to_owned)?;
-    files::private_directory(root).map_err(str::to_owned)?;
-    sync_directory(root.parent().ok_or("memory-invalid-path")?)?;
+    // 根身份锚与私有目录都在 profile 的 data 分区下，不落在任何工作区里。
+    let data_root = crate::profile::data_directory(root);
+    let private_root = crate::profile::assistant_private_directory(&data_root);
+    files::create_parents(&data_root, || false).map_err(str::to_owned)?;
+    files::create_parents(&private_root.join(".memory-root-anchor"), || false)
+        .map_err(str::to_owned)?;
+    files::private_directory(&private_root).map_err(str::to_owned)?;
+    sync_directory(private_root.parent().ok_or("memory-invalid-path")?)?;
     let dir = directory(root, suite_id)?;
-    for path in [
-        root.join("assistant"),
-        dir.parent().unwrap().to_path_buf(),
-        dir.clone(),
-    ] {
+    for path in [dir.parent().unwrap().to_path_buf(), dir.clone()] {
         files::private_directory(&path).map_err(str::to_owned)?;
         sync_directory(path.parent().ok_or("memory-invalid-path")?)?;
     }
@@ -747,19 +743,14 @@ pub(crate) fn remove_unpublished(
     sync_directory(parent)
 }
 
-/// (assistant 私有目录所在的 application support 根, canonical preferences 所在的
-/// 用户 data 根)。自 ZP-2026-0181 起两者不再同处 Tauri 的 data root。
-fn root_paths(app: &tauri::AppHandle) -> Result<(PathBuf, PathBuf), String> {
-    let assistant_root = crate::profile::app_support::data_dir(app)
+/// (用户 profile 根, canonical preferences 所在的 data 根)。
+fn root_paths() -> Result<(PathBuf, PathBuf), String> {
+    let profile = crate::profile::Profile::detect()
         .map_err(|_| "memory-data-dir-unavailable".to_owned())?;
-    let data_root = crate::profile::Profile::detect()
-        .map(|profile| profile.data_root())
-        .map_err(|_| "memory-data-dir-unavailable".to_owned())?;
-    Ok((assistant_root, data_root))
+    Ok((profile.home().to_path_buf(), profile.data_root()))
 }
 #[tauri::command]
 pub(crate) fn assistant_memory_read(
-    app: tauri::AppHandle,
     window: WebviewWindow,
     suite_id: String,
 ) -> Result<MemorySnapshot, String> {
@@ -769,12 +760,11 @@ pub(crate) fn assistant_memory_read(
     ) {
         return Err("caller-window-not-allowed".into());
     }
-    let (root, local) = root_paths(&app)?;
+    let (root, local) = root_paths()?;
     read_for_suite(&root, &local, &suite_id)
 }
 #[tauri::command]
 pub(crate) fn assistant_memory_write(
-    app: tauri::AppHandle,
     window: WebviewWindow,
     suite_id: String,
     content: String,
@@ -783,7 +773,7 @@ pub(crate) fn assistant_memory_write(
     if window.label() != "pet-console" {
         return Err("caller-window-not-allowed".into());
     }
-    let (root, local) = root_paths(&app)?;
+    let (root, local) = root_paths()?;
     apply_for_suite(
         &root,
         &local,
@@ -795,7 +785,6 @@ pub(crate) fn assistant_memory_write(
 }
 #[tauri::command]
 pub(crate) fn assistant_memory_undo(
-    app: tauri::AppHandle,
     window: WebviewWindow,
     suite_id: String,
     expected_revision: u64,
@@ -804,7 +793,7 @@ pub(crate) fn assistant_memory_undo(
     if window.label() != "pet-console" {
         return Err("caller-window-not-allowed".into());
     }
-    let (root, local) = root_paths(&app)?;
+    let (root, local) = root_paths()?;
     undo_for_suite(&root, &local, &suite_id, expected_revision, &last_change_id)
 }
 

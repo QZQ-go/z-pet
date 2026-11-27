@@ -119,7 +119,7 @@ fn quoted(path: &Path) -> files::Result<String> {
 }
 #[cfg(target_os = "macos")]
 fn profile(context: &ExecutionContext) -> files::Result<String> {
-    let private = quoted(&context.app_root)?;
+    let private = quoted(&context.home)?;
     let workspace = quoted(&context.workspace)?;
     let mut profile = format!("(version 1)\n(allow default)\n(deny file-read* file-write* (require-all (subpath {private}) (require-not (subpath {workspace}))))\n(deny appleevent-send)\n");
     for root in &context.private_roots {

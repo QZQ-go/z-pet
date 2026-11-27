@@ -12,13 +12,16 @@
 > Code-Anchor: src-tauri/src/lib.rs#register_user_data_asset_scope
 > Code-Anchor: src-tauri/src/commands/user_profile.rs#user_profile_paths
 > Code-Anchor: src/ai/ai-settings-persistence.ts#resolveAiSettingsStorePath
+> Code-Anchor: src-tauri/src/commands/assistant/layout.rs#WorkspaceBinding
+> Code-Anchor: src-tauri/src/commands/assistant/layout.rs#read_binding
+> Code-Anchor: src-tauri/src/commands/assistant/spaces.rs#list_spaces
 > Code-Anchor: ops/profile-paths.mjs#resolveProfilePaths
 
 ## 职责
 
 定义用户拥有的持久数据放在哪里、由谁写入，以及它们与应用程序包和可重建的 application support 如何分离。来源是 [ZP-2026-0181](../../tasks/doing/ZP-2026-0181-assistant-shared-workspace.md)：安装、更新、重装或卸载程序包不得覆盖或删除用户数据；`~/.zpet` 整体不是可被模型访问的工作区。
 
-任务仍在推进。本文只把已经落地并经测试的部分写成当前事实，标注“实施中”的分区以后续切片为准；全部完成后再改为 `done`。
+任务仍在推进。本文只把已经落地并经测试的部分写成当前事实，标注“实施中”的分区以后续切片为准；全部完成后再改为 `done`。创作工程落到 `projects/`、profile 导出 / 恢复与命令环境尚未实施。
 
 ## 路径合同
 
@@ -46,11 +49,23 @@
 | `data/assets/` | `installed-assets.json`、`imported/`、`uploads/`、`.staging/` | native `app_data_assets` 命令 |
 | `data/skills/` | `registry.json`、`imported/` | native skills registry 命令 |
 | `credentials.json` | provider 凭据 | 原生凭据命令；权限位在每次读写前收紧 |
-| `data/assistant-private/` | 实施中：每宠 MEMORY、权限选择、操作审计与备份 | 切片 2b |
-| `workspace`、`workspace-<id>` | 实施中：共享工作区与单宠专属工作区 | 切片 2b |
+| `data/assistant-private/<sha256(suiteId)>/` | `state.json`（权限模式与最近任务）、`workspace.json`（工作区绑定）、`context/`（私人 MEMORY）、`backups/`（结构化写入前的原件）、移除时的 `space.json` | native assistant 模块；`memory` 专用接口是 MEMORY 的唯一出入口 |
+| `workspace` | 所有未绑定专属的桌宠共用的默认工作区，含 `inbox/` | native assistant 在首次任务时创建；通用文件工具把它当作自有空间 |
+| `workspace-<sha256(suiteId) 前 12 位>` | 用户为单只桌宠绑定的专属工作区 | 同上；绑定切换只影响后续新任务 |
 | `data/backups/` | 实施中：版本化 profile 导出与恢复记录 | 切片 7 |
 
 应用偏好（主题、缩放、渲染偏好等）与套组库同在 `preferences.json`：整库 CAS 是备份导入、旧设置恢复和内联图片迁移的提交语义，首版不把它拆成两个文件。
+
+## 助理工作区与私有目录
+
+`src-tauri/src/commands/assistant/layout.rs` 是助理目录布局的唯一入口：
+
+- 所有桌宠默认解析到 `<home>/workspace`。用户在聊天空间窗把一只桌宠切换为专属后，它的后续任务解析到 `<home>/workspace-<短 ID>`；绑定原子保存在该 suite 私有目录的 `workspace.json`，文件不存在即共享，损坏按错误处理而不猜测落点。
+- 绑定只影响后续新任务：活动任务进行中时原生拒绝切换（`task-active`），空闲后的下一次解析才切换工作区；切换不搬运文件。
+- 每只 suite 的私有数据在 `<home>/data/assistant-private/<sha256(suiteId)>/`，与工作区分开：`state.json`（权限模式与最近任务）、`context/`（私人 MEMORY）、`backups/`、`workspace.json`，以及套组移除时写入的 `space.json`。
+- 文件工具的私有边界是“profile 根下除当前工作区外全部私有”，再精确登记 profile 之外的私有位置：application support 两个根、凭据文件及其原子写临时文件；按 identifier 隔离的实例另把用户目录下的整个日常 profile 设为私有。凭据保护精确到文件本身，不扩大到所在目录。macOS 的 shell 沙箱使用同一组路径：profile 根除当前工作区外拒绝读写，其余私有根整体拒绝。
+- 收件箱路径只在 `<home>/workspace/inbox/<requestId>/<payload>` 或 `<home>/workspace-<短 ID>/inbox/…` 下有效，逐级拒绝链接并核对请求记录中的负载哈希。
+- 空间投影按工作区而非按桌宠：共享工作区固定为 `shared`、只占一条并列出绑定到它的桌宠；专属工作区以 12 位短 ID 为键，按 canonical 判定 attached / preserved / unconfirmed。套组移除只为“绑定专属且目录已存在”的 suite 写身份 sidecar，共享工作区不产生保留项。
 
 ## application support
 
@@ -74,6 +89,10 @@ Tauri 的 AppData / AppLocalData 只承载可重建的运行状态，不再是�
 
 - `src-tauri/src/profile.rs`：分区互不嵌套、覆盖项校验、别名解析、identifier 隔离与凭据默认值、Tauri data root 静态扫描。
 - `src-tauri/src/lib.rs`：启动只准备设置目录、asset scope 只登记两棵子树。
+- `src-tauri/src/commands/assistant/layout.rs`：绑定的读写、损坏拒绝、短 ID 与私有目录反查。
+- `src-tauri/src/commands/assistant/spaces.rs`：共享工作区只占一条、专属工作区归属、canonical 不可读不冒充已删除、链接目录拒绝、只读不创建、越界路径拒绝、列表有界。
+- `src-tauri/src/commands/assistant/tests.rs`：共享工作区对当前桌宠可读写而私有数据与另一只桌宠的专属工作区被拒、工作区之外的凭据被精确保护、收件箱只在合法工作区有效、shell 沙箱读不到 profile 数据；`commands/preferences/space_preservation.rs`：共享绑定不产生保留项。
+- 前端：`src/assistant/assistant-space-app.test.ts`（绑定切换与标题）、`src/console/space-management.test.ts`（共享工作区行）、`src/console/suite-panel.test.ts`（删除确认按共享 / 专属区分）。
 - `src-tauri/src/commands/user_profile.rs`：只暴露设置文件路径及其窗口范围。
 - `src/ai/user-profile-paths.test.ts`：设置 store 在原生解析的路径打开，原生失败时不回退旧位置。
 - `src/tauri-config.test.ts`：静态 asset scope 为空。

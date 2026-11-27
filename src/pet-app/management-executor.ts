@@ -10,6 +10,7 @@ import {
 	PET_MANAGEMENT_SCHEMA_VERSION,
 	type PetManagementCommand,
 	type PetManagementErrorCode,
+	petManagementWorkspaceBinding,
 } from '../suite/pet-management-contract';
 import type { PetSuiteManagementFacade } from '../state/pet-suite-management';
 import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
@@ -299,6 +300,9 @@ export async function startMainPetManagementExecutor(
 							assets: 'preserved',
 							chats: 'preserved',
 							assistantSpace: probe.status,
+							...(petManagementWorkspaceBinding(probe)
+								? { assistantWorkspace: petManagementWorkspaceBinding(probe) }
+								: {}),
 						},
 					},
 					receivedAt: now(),

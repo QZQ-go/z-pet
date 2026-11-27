@@ -146,7 +146,7 @@ async fn separate_app_local_data_root_stays_private_to_real_file_tools() {
     task.state
         .lock()
         .unwrap()
-        .protect_app_local_data(fixture.root.path().join("local-data"));
+        .protect_private_root(fixture.root.path().join("local-data"));
     assert_eq!(
         query(&mut task, "read", json!({"path":fixture.database})).await["code"],
         "private-app-data"
@@ -169,12 +169,12 @@ async fn same_app_local_data_root_preserves_workspace_and_protects_raw_history()
     {
         let mut state = task.state.lock().unwrap();
         let private_count = state.private_roots.len();
-        state.protect_app_local_data(app_root.clone());
+        state.protect_private_root(app_root.clone());
         #[cfg(unix)]
         {
             let alias = root.path().join("local-data-alias");
             std::os::unix::fs::symlink(&app_root, &alias).unwrap();
-            state.protect_app_local_data(alias);
+            state.protect_private_root(alias);
         }
         assert_eq!(state.private_roots.len(), private_count);
         state.permission = "full".into();

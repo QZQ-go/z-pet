@@ -266,14 +266,16 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 
 /** 空间管理 smoke：只服务布局与状态检查，不连接任何真实本机空间。 */
 function createSmokeSpaceAdminClient(): AssistantSpaceAdminClient {
-	const spaceId = (seed: string): string => seed.repeat(64).slice(0, 64);
+	// 专属工作区用 12 位短 ID；共享工作区固定为 `shared`，所有桌宠共用、只占一条（ZP-2026-0181）。
+	const spaceId = (seed: string): string => seed.repeat(12).slice(0, 12);
+	const shared = "shared";
 	const attached = spaceId("a");
 	const preserved = spaceId("b");
 	const unconfirmed = spaceId("c");
 	const unsafe = spaceId("d");
 	const at = Date.UTC(2026, 9, 31, 12, 30);
 	const location = (id: string): string =>
-		`/Users/qzq/Library/Application Support/z-pet/assistant/${id}/workspace`;
+		id === shared ? "/Users/qzq/.zpet/workspace" : `/Users/qzq/.zpet/workspace-${id}`;
 	return {
 		listSpaces: async () => ({
 			canonical: "ready",
@@ -281,15 +283,16 @@ function createSmokeSpaceAdminClient(): AssistantSpaceAdminClient {
 			truncated: false,
 			unreadableCount: 1,
 			spaces: [
-				{ spaceId: attached, shortId: attached.slice(0, 8), suiteId: "default-suite", name: "猫娘小Z", ownership: "attached", reason: null, workspacePath: location(attached), lastActivityAt: at, activityCoverage: "exact", registeredAt: null, viewable: true },
-				{ spaceId: preserved, shortId: preserved.slice(0, 8), suiteId: "suite-gone", name: "陪伴与创作专用套组——用于检查名称在窄窗口中的省略与菜单", ownership: "preserved", reason: null, workspacePath: location(preserved), lastActivityAt: at - 86_400_000, activityCoverage: "partial", registeredAt: at - 172_800_000, viewable: true },
-				{ spaceId: unconfirmed, shortId: unconfirmed.slice(0, 8), suiteId: null, name: null, ownership: "unconfirmed", reason: "metadata-corrupt", workspacePath: location(unconfirmed), lastActivityAt: null, activityCoverage: "unknown", registeredAt: null, viewable: true },
-				{ spaceId: unsafe, shortId: unsafe.slice(0, 8), suiteId: null, name: null, ownership: "unconfirmed", reason: "unsafe-space", workspacePath: null, lastActivityAt: null, activityCoverage: "unknown", registeredAt: null, viewable: false },
+				{ spaceId: shared, binding: "shared", shortId: shared, suiteId: null, name: null, suites: [{ suiteId: "smoke-suite-space", name: "陪伴与创作专用套组——用于检查名称在窄窗口中的省略与菜单" }], ownership: "shared", reason: null, workspacePath: location(shared), lastActivityAt: at, activityCoverage: "exact", registeredAt: null, viewable: true },
+				{ spaceId: attached, binding: "dedicated", suites: [], shortId: attached.slice(0, 8), suiteId: "default-suite", name: "猫娘小Z", ownership: "attached", reason: null, workspacePath: location(attached), lastActivityAt: at, activityCoverage: "exact", registeredAt: null, viewable: true },
+				{ spaceId: preserved, binding: "dedicated", suites: [], shortId: preserved.slice(0, 8), suiteId: "suite-gone", name: "陪伴与创作专用套组——用于检查名称在窄窗口中的省略与菜单", ownership: "preserved", reason: null, workspacePath: location(preserved), lastActivityAt: at - 86_400_000, activityCoverage: "partial", registeredAt: at - 7 * 86_400_000, viewable: true },
+				{ spaceId: unconfirmed, binding: "dedicated", suites: [], shortId: unconfirmed.slice(0, 8), suiteId: null, name: null, ownership: "unconfirmed", reason: "metadata-corrupt", workspacePath: location(unconfirmed), lastActivityAt: null, activityCoverage: "unknown", registeredAt: null, viewable: true },
+				{ spaceId: unsafe, binding: "dedicated", suites: [], shortId: unsafe.slice(0, 8), suiteId: null, name: null, ownership: "unconfirmed", reason: "unsafe-space", workspacePath: null, lastActivityAt: null, activityCoverage: "unknown", registeredAt: null, viewable: false },
 			],
 		}),
 		probeSuiteSpace: async (suiteId) => suiteId === "smoke-suite-space"
-			? { status: "exists", spaceId: attached, location: location(attached) }
-			: { status: "absent", spaceId: spaceId("0"), location: null },
+			? { status: "exists", binding: "shared", spaceId: shared, location: location(shared) }
+			: { status: "absent", binding: "dedicated", spaceId: spaceId("0"), location: null },
 		spaceSnapshot: async () => { throw new Error("fixture-read-only"); },
 		openSpaceFolder: async () => { throw new Error("desktop-required"); },
 		openSpaceResult: async () => { throw new Error("desktop-required"); },

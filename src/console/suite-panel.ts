@@ -445,9 +445,10 @@ export function mountSuitePanelInteractions({
 			setPendingDeleteSpaceProbe({
 				suiteId,
 				status: "unknown",
+				binding: null,
 				spaceId: null,
 				location: null,
-				error: "浏览器预览无法确认本机空间状态。",
+				error: "浏览器预览无法确认本机工作区状态。",
 			});
 			syncMarkup();
 			return;
@@ -455,6 +456,7 @@ export function mountSuitePanelInteractions({
 		setPendingDeleteSpaceProbe({
 			suiteId,
 			status: "loading",
+			binding: null,
 			spaceId: null,
 			location: null,
 			error: null,
@@ -466,6 +468,7 @@ export function mountSuitePanelInteractions({
 				setPendingDeleteSpaceProbe({
 					suiteId,
 					status: probe.status,
+					binding: probe.binding,
 					spaceId: probe.spaceId,
 					location: probe.location,
 					error: null,
@@ -477,9 +480,10 @@ export function mountSuitePanelInteractions({
 				setPendingDeleteSpaceProbe({
 					suiteId,
 					status: "unknown",
+					binding: null,
 					spaceId: null,
 					location: null,
-					error: "空间状态确认失败，可在空间管理中查看。",
+					error: "工作区状态确认失败，可在空间管理中查看。",
 				});
 				syncMarkup();
 			},
@@ -497,6 +501,7 @@ export function mountSuitePanelInteractions({
 			spaceId: probe.spaceId,
 			companionName: suite?.name ?? "桌宠",
 			ownership: "attached",
+			...(probe.binding ? { binding: probe.binding } : {}),
 		}).catch(() => {
 			setPendingDeleteSpaceProbe({
 				...probe,
@@ -1188,7 +1193,8 @@ export function mountSuitePanelInteractions({
 							void openPetAssistantSpaceWindow({
 								spaceId: probe.spaceId,
 								companionName: suite.name,
-								ownership: "attached",
+								ownership: probe.binding === "shared" ? "shared" : "attached",
+								...(probe.binding ? { binding: probe.binding } : {}),
 							}).catch(() => {
 								toastController.show({
 									title: "空间未打开",
@@ -1332,22 +1338,25 @@ export function mountSuitePanelInteractions({
 						?.focus();
 				}
 				if (retained.status === "exists" && retained.spaceId) {
+					// 共享工作区不属于被删除的桌宠：如实说明它不受影响，而不是报告“资料已保留”。
+					const shared = retained.binding === "shared";
 					toastController.show({
-						title: "桌宠已删除，资料已保留",
-						message: suite.name,
+						title: shared ? "桌宠已删除，共享工作区不受影响" : "桌宠已删除，资料已保留",
+						message: shared ? "其中的文件继续供其他桌宠使用。" : suite.name,
 						tone: "success",
 						durationMs: 6000,
 						action: {
-							label: "查看保留空间",
+							label: shared ? "查看共享工作区" : "查看保留空间",
 							onClick: () => {
 								void openPetAssistantSpaceWindow({
 									spaceId: retained.spaceId!,
 									companionName: suite.name,
-									ownership: "preserved",
+									ownership: shared ? "shared" : "preserved",
+									binding: shared ? "shared" : "dedicated",
 								}).catch(() => {
 									toastController.show({
 										title: "空间未打开",
-										message: "可在空间管理的已保留列表查看。",
+										message: shared ? "可在空间管理的共享工作区分组查看。" : "可在空间管理的已保留列表查看。",
 									});
 								});
 							},
@@ -1379,6 +1388,7 @@ export function mountSuitePanelInteractions({
 		const probe = getPendingDeleteSpaceProbe();
 		return {
 			status: probe?.suiteId === suiteId ? probe.status : "unknown",
+			binding: probe?.suiteId === suiteId ? probe.binding : null,
 			spaceId: probe?.suiteId === suiteId ? probe.spaceId : null,
 			location: probe?.location ?? null,
 		} as SuiteSpaceProbe;

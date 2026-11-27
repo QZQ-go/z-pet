@@ -14,6 +14,7 @@ pub(crate) mod image_material;
 mod images;
 pub(crate) use images::ImagePayload;
 pub(crate) mod inbox;
+pub(crate) mod layout;
 pub(crate) mod memory;
 mod native;
 pub(crate) mod shell;
@@ -36,6 +37,8 @@ use std::{
 use tauri::WebviewWindow;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::{oneshot, watch};
+
+use crate::profile;
 
 const MAX_OPERATIONS: usize = 64;
 
@@ -172,6 +175,8 @@ pub(crate) struct WorkspaceFile {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Snapshot {
     suite_id: String,
+    /// 当前绑定的工作区：`shared`（所有桌宠共用）或 `dedicated`（这只 suite 专属）。
+    workspace_binding: &'static str,
     workspace_path: String,
     permission: String,
     tasks: Vec<Task>,
@@ -278,12 +283,19 @@ struct Active {
     history_queries: usize,
     history_chars: usize,
 }
+/// 一只 suite 的助理状态。
+///
+/// ZP-2026-0181：`home` 是用户 profile 根，除当前绑定的工作区外整棵子树对文件工具
+/// 私有；`directory` 是 suite 私有目录（`data/assistant-private/<hash>`）；`workspace`
+/// 是共享或专属工作区。`private_roots` 精确登记 profile 之外的其他私有位置：
+/// application support、凭据文件及其临时文件，以及隔离实例眼中用户目录下的日常 profile。
 struct Suite {
     id: String,
-    app_root: PathBuf,
-    app_root_identity: Identity,
+    home: PathBuf,
+    home_identity: Identity,
     private_roots: Vec<PrivateRoot>,
     directory: PathBuf,
+    binding: layout::WorkspaceBinding,
     workspace: PathBuf,
     workspace_identity: Identity,
     permission: String,
@@ -291,15 +303,17 @@ struct Suite {
     active: HashMap<String, Active>,
 }
 impl Suite {
-    fn protect_app_local_data(&mut self, local_root: PathBuf) {
-        let roots = PrivateRoot::paths(local_root);
-        // AppData already protects this directory while allowing the pet's workspace.
+    /// 登记一个对文件工具整体私有的根（含其规范化别名）。
+    fn protect_private_root(&mut self, root: PathBuf) {
+        let roots = PrivateRoot::paths(root);
+        // profile 根自身不登记：它的工作区例外由 `permitted_path` 单独处理，
+        // 指向同一对象的别名也不能把这一例外盖掉。
         if roots.iter().any(|root| {
-            root.path == self.app_root
+            root.path == self.home
                 || root
                     .identity
                     .as_ref()
-                    .is_some_and(|identity| identity.same_object(&self.app_root_identity))
+                    .is_some_and(|identity| identity.same_object(&self.home_identity))
         }) {
             return;
         }
@@ -311,6 +325,28 @@ impl Suite {
             {
                 self.private_roots.push(root);
             }
+        }
+    }
+    /// 凭据文件与它的原子写临时文件精确到文件本身，不扩大到所在目录；profile 根不在
+    /// 用户目录的 `.zpet` 下时（按 identifier 隔离的实例），整个日常 profile 另行设为私有。
+    fn protect_credentials(&mut self, profile: &crate::profile::Profile) {
+        let file = profile.credentials_file();
+        for path in [
+            file.to_path_buf(),
+            crate::commands::ai::credentials::local_credentials_temp_path(file),
+        ] {
+            for root in PrivateRoot::paths(path) {
+                if !self
+                    .private_roots
+                    .iter()
+                    .any(|existing| existing.path == root.path)
+                {
+                    self.private_roots.push(root);
+                }
+            }
+        }
+        if profile.user_dir() != profile.home() {
+            self.protect_private_root(profile.user_dir().to_path_buf());
         }
     }
     fn persist(&self) -> Result<(), String> {
@@ -384,7 +420,7 @@ impl Suite {
             return Err("private-app-data");
         }
         // Never expose another pet's materials, app credentials, task metadata or backups.
-        if within(path, &self.app_root, &self.app_root_identity)
+        if within(path, &self.home, &self.home_identity)
             && !within(path, &self.workspace, &self.workspace_identity)
         {
             return Err("private-app-data");
@@ -413,22 +449,41 @@ fn registry() -> &'static Mutex<HashMap<PathBuf, Shared>> {
     static REGISTRY: OnceLock<Mutex<HashMap<PathBuf, Shared>>> = OnceLock::new();
     REGISTRY.get_or_init(Default::default)
 }
-fn suite(root: &Path, id: &str) -> Result<Shared, String> {
+/// 解析（必要时初始化）一只 suite 的助理状态。`profile_home` 是用户 profile 根：
+/// 私有目录在 `data/assistant-private/<sha256(id)>`，工作区按绑定落在 `workspace`
+/// 或 `workspace-<id>`。绑定文件只在本 suite 空闲时重新解析，因此切换绑定不影响
+/// 进行中的任务。
+fn suite(profile_home: &Path, id: &str) -> Result<Shared, String> {
     if !valid_id(id) {
         return Err("invalid-suite-id".into());
     }
-    fs::create_dir_all(root).map_err(|_| "workspace-unavailable")?;
-    let root = root.canonicalize().map_err(|_| "workspace-unavailable")?;
-    let directory = root.join("assistant").join(files::hash(id.as_bytes()));
+    fs::create_dir_all(profile_home).map_err(|_| "workspace-unavailable")?;
+    let home = profile_home.canonicalize().map_err(|_| "workspace-unavailable")?;
+    let directory = layout::suite_directory(&home, id)?;
+    let cached = registry()
+        .lock()
+        .map_err(|_| "state-unavailable")?
+        .get(&directory)
+        .cloned();
+    if let Some(state) = cached {
+        refresh_workspace(&state, &home, id)?;
+        return Ok(state);
+    }
     let mut registry = registry().lock().map_err(|_| "state-unavailable")?;
     if let Some(value) = registry.get(&directory) {
         return Ok(value.clone());
     }
-    files::private_directory(&root.join("assistant")).map_err(str::to_owned)?;
-    files::private_directory(&directory).map_err(str::to_owned)?;
-    let workspace = directory.join("workspace");
+    for path in [
+        crate::profile::data_directory(&home),
+        layout::private_root(&home),
+        directory.clone(),
+        directory.join("backups"),
+    ] {
+        files::private_directory(&path).map_err(str::to_owned)?;
+    }
+    let binding = layout::read_binding(&home, id)?;
+    let workspace = layout::workspace_for(&home, id, binding)?;
     files::private_directory(&workspace).map_err(str::to_owned)?;
-    files::private_directory(&directory.join("backups")).map_err(str::to_owned)?;
     let mut stored = if directory.join("state.json").exists() {
         let path = directory.join("state.json");
         let identity = files::inspect(&path).map_err(str::to_owned)?;
@@ -460,12 +515,12 @@ fn suite(root: &Path, id: &str) -> Result<Shared, String> {
     }
     let state = Suite {
         id: id.to_owned(),
-        app_root_identity: Directory::open(&root).map_err(str::to_owned)?.identity(),
-        app_root: root,
-        private_roots: PrivateRoot::paths(
-            crate::commands::ai::credentials::local_credentials_root_path()?,
-        ),
+        home_identity: Directory::open(&home).map_err(str::to_owned)?.identity(),
+        home,
+        // 生产环境由 `app_suite` 登记 application support 与凭据；测试按需直接设置。
+        private_roots: Vec::new(),
         directory: directory.clone(),
+        binding,
         workspace: workspace.clone(),
         workspace_identity: Directory::open(&workspace)
             .map_err(str::to_owned)?
@@ -479,33 +534,74 @@ fn suite(root: &Path, id: &str) -> Result<Shared, String> {
     registry.insert(directory, state.clone());
     Ok(state)
 }
-fn app_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    crate::profile::app_support::data_dir(app)
+
+/// 空闲时按绑定文件重新解析工作区：切换绑定只影响后续新任务，活动任务继续使用原目录。
+fn refresh_workspace(state: &Shared, home: &Path, id: &str) -> Result<(), String> {
+    let binding = layout::read_binding(home, id)?;
+    let workspace = layout::workspace_for(home, id, binding)?;
+    let mut locked = state.lock().map_err(|_| "state-unavailable")?;
+    if !locked.active.is_empty() || locked.workspace == workspace {
+        return Ok(());
+    }
+    files::private_directory(&workspace).map_err(str::to_owned)?;
+    locked.workspace_identity = Directory::open(&workspace)
+        .map_err(str::to_owned)?
+        .identity();
+    locked.workspace = workspace;
+    locked.binding = binding;
+    Ok(())
+}
+
+/// 用户 profile 根：助理的私有目录与工作区都从这里派生。
+fn profile_home() -> Result<PathBuf, String> {
+    crate::profile::Profile::detect()
+        .map(|profile| profile.home().to_path_buf())
         .map_err(|_| "workspace-unavailable".into())
 }
 
-pub(crate) fn verify_inbox_package_path(app: &tauri::AppHandle, path: &Path) -> Result<(), String> {
-    verify_inbox_package_path_in_root(&app_root(app)?, path)
+/// 生产入口：解析 suite 并登记 application support 与凭据的私有根。
+fn app_suite(app: &tauri::AppHandle, suite_id: &str) -> Result<Shared, String> {
+    let profile = crate::profile::Profile::detect()?;
+    let state = suite(profile.home(), suite_id)?;
+    {
+        let mut locked = state.lock().map_err(|_| "state-unavailable")?;
+        for root in [
+            crate::profile::app_support::data_dir(app).ok(),
+            crate::profile::app_support::local_data_dir(app).ok(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            locked.protect_private_root(root);
+        }
+        locked.protect_credentials(&profile);
+    }
+    Ok(state)
 }
 
-fn verify_inbox_package_path_in_root(root: &Path, path: &Path) -> Result<(), String> {
+pub(crate) fn verify_inbox_package_path(path: &Path) -> Result<(), String> {
+    verify_inbox_package_path_in_root(&profile_home()?, path)
+}
+
+/// `path` 必须是 `<home>/<workspace|workspace-<id>>/inbox/<requestId>/<payload>`：
+/// 共享或任一专属工作区的收件箱，逐级不是链接，且与请求记录中的负载哈希一致。
+fn verify_inbox_package_path_in_root(home: &Path, path: &Path) -> Result<(), String> {
     #[cfg(windows)]
-    let (root, path) = {
-        // App data may use an ordinary drive spelling while the workspace
-        // snapshot uses its canonical \\?\ spelling. The descriptor helpers
-        // reject links/reparse points before canonicalizing the candidate.
+    let (home, path) = {
+        // profile 根可以是普通盘符写法，而工作区快照使用规范化的 `\\?\` 写法。
+        // 描述符助手在规范化候选之前拒绝链接 / reparse point。
         if !path.is_absolute() {
             return Err("unsafe-path".to_owned());
         }
-        let root = root.canonicalize().map_err(|_| "unsafe-path".to_owned())?;
+        let home = home.canonicalize().map_err(|_| "unsafe-path".to_owned())?;
         let path =
-            files::absolute(path.to_str().ok_or("unsafe-path")?, &root).map_err(str::to_owned)?;
-        (root, path)
+            files::absolute(path.to_str().ok_or("unsafe-path")?, &home).map_err(str::to_owned)?;
+        (home, path)
     };
     #[cfg(windows)]
-    let (root, path) = (root.as_path(), path.as_path());
+    let (home, path) = (home.as_path(), path.as_path());
     let relative = path
-        .strip_prefix(root)
+        .strip_prefix(home)
         .map_err(|_| "unsafe-path".to_owned())?;
     let parts: Vec<_> = relative
         .components()
@@ -515,16 +611,12 @@ fn verify_inbox_package_path_in_root(root: &Path, path: &Path) -> Result<(), Str
         })
         .collect::<Result<_, _>>()
         .map_err(str::to_owned)?;
-    if parts.len() != 6
-        || parts[0] != "assistant"
-        || parts[2] != "workspace"
-        || parts[3] != "inbox"
-        || parts[1].len() != 64
-        || !parts[1].bytes().all(|byte| byte.is_ascii_hexdigit())
-    {
+    let is_workspace_dir = parts[0] == "workspace"
+        || profile::is_dedicated_workspace_name(parts[0]);
+    if parts.len() != 4 || !is_workspace_dir || parts[1] != "inbox" {
         return Err("unsafe-path".to_owned());
     }
-    let mut ancestor = root.to_path_buf();
+    let mut ancestor = home.to_path_buf();
     for part in &parts {
         ancestor.push(part);
         if fs::symlink_metadata(&ancestor)
@@ -535,14 +627,15 @@ fn verify_inbox_package_path_in_root(root: &Path, path: &Path) -> Result<(), Str
             return Err("unsafe-path".to_owned());
         }
     }
-    let workspace = root.join("assistant").join(parts[1]).join("workspace");
-    let request = inbox::read_request(&workspace, parts[4])?;
+    let workspace = home.join(parts[0]);
+    let request = inbox::read_request(&workspace, parts[2])?;
     let verified = inbox::verify_payload(&workspace, &request)?;
     if verified != path {
         return Err("unsafe-path".to_owned());
     }
     Ok(())
 }
+
 pub(crate) fn is_quick_input_owner(owner: &str) -> bool {
     owner == "pet-quick-input"
 }
@@ -631,12 +724,12 @@ pub(crate) fn begin_task(
     conversation_id: Option<&str>,
     message_id: Option<&str>,
 ) -> Result<TaskGuard, String> {
-    // ZP-2026-0181：canonical 用户数据在 profile 的 data 根，application support
-    // （Hatch / 安装 job / 诊断）仍在 Tauri 的本地数据根，两者不再同一个目录。
+    // ZP-2026-0181：助理的私有目录与工作区在用户 profile；Hatch / 安装 job / 诊断
+    // 仍在 application support，canonical preferences 在 profile 的 data 根。
     let profile = crate::profile::Profile::detect()?;
     let local_root = crate::profile::app_support::local_data_dir(app).ok();
     let mut task = begin_task_at_with_chat_origin(
-        &app_root(app)?,
+        profile.home(),
         suite_id,
         request_id,
         owner,
@@ -648,12 +741,23 @@ pub(crate) fn begin_task(
     )?;
     task.conversations_root = Some(profile.conversations_root());
     task.settings_path = Some(profile.settings_store_file());
+    {
+        // AppData 与 AppLocalData 在 Windows 下不同根；两者与凭据都对文件工具私有。
+        let mut state = task.state.lock().map_err(|_| "state-unavailable")?;
+        for root in [
+            crate::profile::app_support::data_dir(app).ok(),
+            local_root.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            state.protect_private_root(root);
+        }
+        state.protect_credentials(&profile);
+    }
     if let Some(local) = local_root {
         task.history_database = crate::commands::chat_database::history_database_path().ok();
-        task.local_data_root = Some(local.clone());
-        // AppLocalData differs from AppData on Windows. Both are private to file tools.
-        let mut state = task.state.lock().map_err(|_| "state-unavailable")?;
-        state.protect_app_local_data(local);
+        task.local_data_root = Some(local);
     }
     Ok(task)
 }
@@ -834,7 +938,17 @@ impl TaskGuard {
         } else {
             "The operating system is macOS. bash runs /bin/bash without profiles under the host's private-data sandbox. Read-only tasks cannot write through shell."
         };
-        let mut context = format!("This pet's persistent workspace is {}. Relative tool paths resolve here. Use read/write/edit/bash/grep/find/ls. read supports UTF-8 files up to 4 MiB with 1-based line pagination; write creates parents and backs up overwrites; edit applies unique exact replacements atomically after validation. {shell} cwd is not an access boundary. External file and task-wide system-command approvals are enforced by the host ({} mode); never claim approval yourself.",self.workspace.display(),self.permission_mode());
+        // 如实告诉模型工作区是共享还是专属：共享工作区里有其他桌宠的成果，
+        // 专属工作区与每只桌宠的私有数据不对其他桌宠开放。
+        let workspace_kind = self
+            .state
+            .lock()
+            .map(|state| match state.binding {
+                layout::WorkspaceBinding::Shared => "shared by all desktop pets",
+                layout::WorkspaceBinding::Dedicated => "dedicated to this pet",
+            })
+            .unwrap_or("shared by all desktop pets");
+        let mut context = format!("This pet's current workspace is {} ({workspace_kind}). Relative tool paths resolve here. Use read/write/edit/bash/grep/find/ls. read supports UTF-8 files up to 4 MiB with 1-based line pagination; write creates parents and backs up overwrites; edit applies unique exact replacements atomically after validation. {shell} cwd is not an access boundary. External file and task-wide system-command approvals are enforced by the host ({} mode); never claim approval yourself.",self.workspace.display(),self.permission_mode());
         if self.state.lock().is_ok_and(|state| {
             state
                 .active
@@ -1385,6 +1499,7 @@ impl TaskGuard {
             local: Some(LocalContext {
                 workspace: self.workspace.clone(),
                 preferences_root: self.preferences_root.clone(),
+                profile_home: self.state.lock().ok().map(|state| state.home.clone()),
                 chat_root: self.conversations_root.clone(),
                 skills_env: self.skills_env.clone(),
                 suite_id: Some(self.suite_id.clone()),
@@ -1650,8 +1765,8 @@ struct ExecutionContext {
     operation_id: String,
     backup: PathBuf,
     workspace: PathBuf,
-    app_root: PathBuf,
-    app_root_identity: Identity,
+    home: PathBuf,
+    home_identity: Identity,
     workspace_identity: Identity,
     private_roots: Vec<PrivateRoot>,
     denials: Vec<Scope>,
@@ -1765,8 +1880,8 @@ impl PreparedFileOperation {
             operation_id: operation_id.clone(),
             backup: backup.clone(),
             workspace: state.workspace.clone(),
-            app_root: state.app_root.clone(),
-            app_root_identity: state.app_root_identity.clone(),
+            home: state.home.clone(),
+            home_identity: state.home_identity.clone(),
             workspace_identity: state.workspace_identity.clone(),
             private_roots: state.private_roots.clone(),
             denials: active.denials.clone(),
@@ -1821,8 +1936,8 @@ impl PreparedFileOperation {
             operation_id: operation_id.clone(),
             backup: backup.clone(),
             workspace: state.workspace.clone(),
-            app_root: state.app_root.clone(),
-            app_root_identity: state.app_root_identity.clone(),
+            home: state.home.clone(),
+            home_identity: state.home_identity.clone(),
             workspace_identity: state.workspace_identity.clone(),
             private_roots: state.private_roots.clone(),
             denials: Vec::new(),
@@ -2090,6 +2205,7 @@ fn snapshot_of(state: &Suite) -> Snapshot {
     files.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));
     Snapshot {
         suite_id: state.id.clone(),
+        workspace_binding: state.binding.as_str(),
         workspace_path: state.workspace.to_string_lossy().into_owned(),
         permission: state.permission.clone(),
         tasks: state.tasks.iter().rev().cloned().collect(),
@@ -2103,7 +2219,7 @@ pub(crate) fn assistant_snapshot(
     suite_id: String,
 ) -> Result<Snapshot, String> {
     reader(&window)?;
-    let state = suite(&app_root(&app)?, &suite_id)?;
+    let state = app_suite(&app, &suite_id)?;
     let state = state.lock().map_err(|_| "state-unavailable")?;
     state.validate_workspace().map_err(str::to_owned)?;
     Ok(snapshot_of(&state))
@@ -2119,11 +2235,61 @@ pub(crate) fn assistant_set_permission(
     if !matches!(permission.as_str(), "approval" | "full") {
         return Err("invalid-permission".into());
     }
-    let state = suite(&app_root(&app)?, &suite_id)?;
+    let state = app_suite(&app, &suite_id)?;
     let mut state = state.lock().map_err(|_| "state-unavailable")?;
     set_permission(&mut state, &permission)?;
     Ok(snapshot_of(&state))
 }
+/// 把一只 suite 切换为共享或专属工作区（ZP-2026-0181）。绑定是本机设置，原子保存在
+/// suite 私有目录，不进入套组包，改名不影响；切换只影响后续新任务，不搬运任何文件。
+#[tauri::command]
+pub(crate) fn assistant_set_workspace_binding(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    suite_id: String,
+    binding: String,
+) -> Result<Snapshot, String> {
+    owner(&window)?;
+    let binding = match binding.as_str() {
+        "shared" => layout::WorkspaceBinding::Shared,
+        "dedicated" => layout::WorkspaceBinding::Dedicated,
+        _ => return Err("invalid-binding".into()),
+    };
+    let profile = crate::profile::Profile::detect()?;
+    let state = app_suite(&app, &suite_id)?;
+    set_workspace_binding(&state, &profile.data_root(), &suite_id, binding)
+}
+
+fn set_workspace_binding(
+    state: &Shared,
+    data_root: &Path,
+    suite_id: &str,
+    binding: layout::WorkspaceBinding,
+) -> Result<Snapshot, String> {
+    if spaces::suite_removed(data_root, suite_id) {
+        return Err("suite-removed".into());
+    }
+    {
+        // 活动任务期间不切换，避免同一任务前后落在两个工作区。
+        let locked = state.lock().map_err(|_| "state-unavailable")?;
+        if !locked.active.is_empty() {
+            return Err("task-active".into());
+        }
+        layout::write_binding(&locked.home, suite_id, binding)?;
+    }
+    // 重新解析：空闲状态下按新绑定建立并切换工作区。锁守卫是语句级临时值，
+    // 必须先取出 home 再调用 `suite()`，否则它内部的刷新会等在同一把非重入锁上。
+    let home = state
+        .lock()
+        .map_err(|_| "state-unavailable")?
+        .home
+        .clone();
+    let state = suite(&home, suite_id)?;
+    let locked = state.lock().map_err(|_| "state-unavailable")?;
+    locked.validate_workspace().map_err(str::to_owned)?;
+    Ok(snapshot_of(&locked))
+}
+
 fn set_permission(state: &mut Suite, permission: &str) -> Result<(), String> {
     let previous = state.permission.clone();
     state.permission = permission.to_owned();
@@ -2175,7 +2341,7 @@ pub(crate) fn assistant_resolve_approval(
 ) -> Result<(), String> {
     owner(&window)?;
     resolve(
-        &suite(&app_root(&app)?, &suite_id)?,
+        &app_suite(&app, &suite_id)?,
         &task_id,
         &approval_id,
         allow,
@@ -2190,7 +2356,7 @@ pub(crate) fn assistant_stop_task(
     task_id: String,
 ) -> Result<(), String> {
     owner(&window)?;
-    let state = suite(&app_root(&app)?, &suite_id)?;
+    let state = app_suite(&app, &suite_id)?;
     let mut state = state.lock().map_err(|_| "state-unavailable")?;
     if !state
         .active
@@ -2213,7 +2379,7 @@ pub(crate) fn assistant_open_workspace(
     if window.label() != "pet-console" && check_assistant_window(window.label(), true).is_err() {
         return Err("assistant-window-not-allowed".into());
     }
-    let state = suite(&app_root(&app)?, &suite_id)?;
+    let state = app_suite(&app, &suite_id)?;
     let state = state.lock().map_err(|_| "state-unavailable")?;
     state.validate_workspace().map_err(str::to_owned)?;
     app.opener()
@@ -2228,7 +2394,7 @@ pub(crate) fn assistant_open_result(
     path: String,
 ) -> Result<(), String> {
     reader(&window)?;
-    let state = suite(&app_root(&app)?, &suite_id)?;
+    let state = app_suite(&app, &suite_id)?;
     let state = state.lock().map_err(|_| "state-unavailable")?;
     let path = checked_result_path(&state, &path)?;
     app.opener()
@@ -2243,7 +2409,7 @@ pub(crate) fn assistant_reveal_result(
     path: String,
 ) -> Result<(), String> {
     reader(&window)?;
-    let state = suite(&app_root(&app)?, &suite_id)?;
+    let state = app_suite(&app, &suite_id)?;
     let state = state.lock().map_err(|_| "state-unavailable")?;
     let path = checked_result_path(&state, &path)?;
     app.opener()
@@ -2318,7 +2484,7 @@ pub(crate) fn assistant_resolve_app_tool(
 ) -> Result<(), String> {
     owner(&window)?;
     resolve_app_tool(
-        &suite(&app_root(&app)?, &suite_id)?,
+        &app_suite(&app, &suite_id)?,
         &task_id,
         &request_id,
         result,
@@ -2425,8 +2591,7 @@ pub(crate) async fn assistant_hatch_start_execute(
     // ZP-2026-0181：canonical preferences 在 profile 的 data 根，Hatch 任务与用户 AI
     // 设置分别位于 application support 的本地数据根和 profile 的 settings 分区。
     let profile = crate::profile::Profile::detect()?;
-    let app_data_root = app_root(&app)?;
-    let state = suite(&app_data_root, &suite_id)?;
+    let state = app_suite(&app, &suite_id)?;
     let local_root = crate::profile::app_support::local_data_dir(&app)?;
     let data_root = profile.data_root();
     let hatch_root = local_root.join("hatch-tasks");
@@ -2515,7 +2680,7 @@ pub(crate) async fn assistant_skill_run_execute(
     if window.label() != "pet-chat" {
         return Err("window-not-allowed".to_owned());
     }
-    let state = suite(&app_root(&app)?, &suite_id)?;
+    let state = app_suite(&app, &suite_id)?;
     let env = crate::commands::skills::SkillsEnv::from_app(&app)?;
     execute_pending_skill(&state, &env, &suite_id, &task_id, &request_id).await
 }
@@ -2593,7 +2758,7 @@ pub(crate) fn assistant_deliver_inbox_payload(
 ) -> Result<inbox::InboxRequest, String> {
     owner(&window)?;
     let path = super::suite_package::normalize_package_path_separators(path);
-    let state = suite(&app_root(&app)?, &suite_id)?;
+    let state = app_suite(&app, &suite_id)?;
     let locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
     locked.validate_workspace().map_err(str::to_owned)?;
     let source = files::absolute(&path, &locked.workspace).map_err(str::to_owned)?;
@@ -2621,7 +2786,7 @@ pub(crate) fn assistant_write_inbox_status(
     ) {
         return Err("invalid-status".to_owned());
     }
-    let state = suite(&app_root(&app)?, &suite_id)?;
+    let state = app_suite(&app, &suite_id)?;
     let locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
     inbox::write_receipt(
         &locked.workspace,

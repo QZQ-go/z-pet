@@ -12,7 +12,7 @@ function waitingTask(suiteId = 'pet-a'): AssistantTask {
 }
 
 function fixture(suiteId = 'pet-a', tasks = [waitingTask(suiteId)]): AssistantSnapshot {
-  return { suiteId, workspacePath: `/local/assistant/${suiteId}`, permission: 'approval', tasks, files: [] };
+  return { suiteId, workspaceBinding: 'shared', workspacePath: `/local/assistant/${suiteId}`, permission: 'approval', tasks, files: [] };
 }
 
 function createClient(initial = fixture()) {
@@ -641,7 +641,8 @@ describe('assistant chat state and authorization', () => {
     const activity = root.querySelector('[data-chat-assistant-activity]');
     root.scrollTop = 80;
     click(root, '[data-assistant-space]');
-    await vi.waitFor(() => expect(openSpace).toHaveBeenCalledWith({ suiteId: 'pet-a', companionName: '小 Z' }));
+    // 空间窗拿到当前绑定（ZP-2026-0181），据此决定标题；它不改变桌宠身份。
+    await vi.waitFor(() => expect(openSpace).toHaveBeenCalledWith({ suiteId: 'pet-a', companionName: '小 Z', binding: 'shared' }));
     expect(root.querySelector('[data-user-draft]')).toBe(draft);
     expect(draft.value).toBe('继续整理');
     expect(root.querySelector('[data-chat-assistant-activity]')).toBe(activity);

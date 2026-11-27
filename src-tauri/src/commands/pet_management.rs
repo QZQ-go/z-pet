@@ -10,7 +10,6 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, WebviewWindow};
@@ -709,12 +708,12 @@ pub(crate) fn management_info(app: AppHandle, window: WebviewWindow) -> Result<V
     }))
 }
 
-/// 只读探测目标套组是否已有助理空间（ZP-2026-0155 删除保留范围与预览用）。
-/// 只检查 `app_data_dir()/assistant/<sha256(suiteId)>` 的目录事实与可选
-/// `space.json` 身份摘要；不创建目录、不读取 state.json 的权限 / 任务正文。
+/// 只读探测目标 suite 绑定的工作区（ZP-2026-0155 删除保留范围与预览用）。
+/// `binding` 为 `shared` 时该 suite 使用共享工作区：删除桌宠不影响其中的文件，也不产生
+/// 保留项；`dedicated` 时专属目录在删除后保留。只读目录事实与可选 `space.json` 身份
+/// 摘要，不创建目录、不读取 state.json 的权限 / 任务正文。
 #[tauri::command]
 pub(crate) fn management_space_probe(
-    app: AppHandle,
     window: WebviewWindow,
     suite_id: String,
 ) -> Result<Value, String> {
@@ -722,27 +721,26 @@ pub(crate) fn management_space_probe(
     if !valid_suite_id(&suite_id) {
         return Err("invalid-arguments".to_owned());
     }
-    let app_data_root = crate::profile::app_support::data_dir(&app)
+    let profile = crate::profile::Profile::detect()
         .map_err(|_| "management-root-unavailable".to_owned())?;
-    let space_id = format!("{:x}", Sha256::digest(suite_id.as_bytes()));
-    let directory = app_data_root.join("assistant").join(&space_id);
+    let probe = crate::commands::assistant::spaces::probe_suite_space(profile.home(), &suite_id)
+        .map_err(|code| format!("management-space-probe-failed:{code}"))?;
 
-    let metadata = match fs::symlink_metadata(&directory) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(json!({ "status": "absent", "spaceId": space_id }));
-        }
-        Err(_) => {
-            return Ok(json!({ "status": "unknown", "spaceId": space_id }));
-        }
-    };
-    if !metadata.is_dir() || metadata.file_type().is_symlink() {
-        return Ok(json!({ "status": "unknown", "spaceId": space_id }));
+    let mut result = json!({
+        "status": probe.status,
+        "binding": probe.binding,
+        "spaceId": probe.space_id,
+    });
+    if let Some(location) = probe.location {
+        result["location"] = json!(location);
     }
-
-    let mut result = json!({ "status": "exists", "spaceId": space_id });
-    if let Some(archive) = read_space_archive_summary(&directory) {
-        result["archived"] = archive;
+    if probe.binding == "dedicated" && probe.status == "exists" {
+        let space_id = crate::profile::suite_directory_id(&suite_id);
+        let directory = crate::profile::assistant_private_directory(&profile.data_root())
+            .join(&space_id);
+        if let Some(archive) = read_space_archive_summary(&directory) {
+            result["archived"] = archive;
+        }
     }
     Ok(result)
 }

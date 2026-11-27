@@ -13,40 +13,41 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 
 ## 当前交接摘要（2026-11-28）
 
-**已完成：切片 1（profile root resolver）与切片 2a（canonical user data 迁入 `~/.zpet/data`）。** 长期事实见[用户 profile 存储](../../architecture/state/user-profile-storage.doing.md)（任务完成后改为 `done`）。
+**已完成：切片 1（profile root resolver）、切片 2a（canonical user data 迁入 `~/.zpet/data`）、切片 2b + 3（助理私有目录拆分、共享工作区与单宠专属绑定、精确私有根）及其前端投影。** 长期事实见[用户 profile 存储](../../architecture/state/user-profile-storage.doing.md)（任务完成后改为 `done`）。
 
-- `src-tauri/src/profile.rs` 是用户 profile 的唯一路径入口。`Profile::detect()` 解析 profile 根（默认用户目录下的 `.zpet`，`ZPET_PROFILE_HOME` 覆盖）与凭据文件（默认用户目录下的 `.zpet/credentials.json`，`ZPET_CREDENTIALS_FILE` 覆盖）；路径都解析了符号链接别名。专属工作区目录名为 `workspace-<sha256(suiteId) 前 12 位>`，只取决于本机 suite ID。
-- **隔离规则**：只有日常 identifier `com.qzq.zpet` 共用用户目录下的 `.zpet`；其余 identifier（`dev:pet:agent*`、E2E 验收身份、QA 构建）由壳层在启动最前面登记隔离根，profile 位于该 identifier 自己的 application support 下的 `profile/`，无论用什么 HOME 启动都不会把用户数据写进日常 profile。这条规则源于核对 E2E 编排时的发现：`run-preferences-e2e`、`run-chat-history-e2e`、`run-chat-recovery-e2e` 只靠唯一 identifier 隔离、使用真实 HOME，若仅靠环境变量约定，它们的偏好读写会落到日常 profile。
-- **已迁移到 profile 的 store**：`data/settings/ai-settings.json`（前端 plugin-store 以 `user_profile_paths` 返回的绝对路径打开）、`data/suite-library/`（preferences canonical 与导入 journal）、`data/conversations/`（聊天库与附件）、`data/assets/`（原 `pet-images/`）、`data/skills/`。本机凭据路径同样经 resolver。
-- Tauri 的 AppData / AppLocalData 只剩 application support（诊断、运行证据、管理通道、安装 job、Hatch 任务、窗口与更新状态）。`profile::app_support` 是全仓库唯一允许直接调用 Tauri data root 的位置，`tauri_data_roots_are_resolved_only_through_app_support` 扫描源码守护；待迁移清单已归零。
-- asset protocol 的静态 scope 为空，壳层启动时只按当前 profile 登记素材与聊天附件两棵子树；隔离 profile 无法经 `asset://` 触达日常 profile，会话库、WAL、备份、偏好、设置与凭据都不可读。
-- ops 侧：`ops/profile-paths.mjs`（`npm run ops:profile-paths`）是与 Rust 同一合同的 Node 入口；`ops/import-zpet.mjs` 改为 `--data-root <profile>/data`；E2E 编排按新位置断言设置文件。
-
-**路径合同**
+**路径合同（已落地部分）**
 
 ```text
-<home>/workspace/                 默认共享工作区              ← 待迁移（切片 2b）
-<home>/workspace-<short-id>/      单宠专属工作区              ← 待迁移
+<home>/workspace/                 默认共享工作区              ← 已迁移：所有桌宠默认共用
+<home>/workspace-<short-id>/      单宠专属工作区              ← 已迁移：用户在聊天空间窗切换
 <home>/data/settings/             ai-settings.json            ← 已迁移
 <home>/data/suite-library/        preferences canonical        ← 已迁移
 <home>/data/conversations/        chat.sqlite 与附件           ← 已迁移
-<home>/data/assistant-private/    每宠 state / context / backups ← 待迁移（切片 2b，暂在 application support 的 assistant/）
+<home>/data/assistant-private/    每宠 state / context / backups / 绑定 ← 已迁移
 <home>/data/assets/               用户素材                     ← 已迁移
 <home>/data/skills/               Skill 注册表与导入           ← 已迁移
 <home>/data/backups/              profile 导出                 ← 切片 7
 <home>/credentials.json           本机凭据                     ← 已接 resolver
 ```
 
-留在 application support（可重建运行状态，不迁移）：`diagnostics/`、`runtime/`、`management/`（外部管理通道）、`install-jobs/`（含外部投递 `drop/`，ops CLI 的稳定入口）、`hatch-tasks/`（聊天发起的生成在切片 5 改落 `projects/`）、`pet-window-state.json`、`app-update-*.json`，以及新的 `temp/`（Agent 临时目录，替代“TMPDIR = 工作区”）。
+**切片 2b + 3 的实现要点**
+
+- `src-tauri/src/commands/assistant/layout.rs` 是助理目录布局的唯一入口。绑定原子保存在 suite 私有目录的 `workspace.json`：文件不存在即共享，损坏按错误处理而不猜测落点；切换只影响后续新任务，活动任务进行中时原生拒绝（`task-active`），不搬运文件。
+- 私有边界改为“profile 根下除当前工作区外全部私有”，再精确登记 profile 之外的私有位置：application support 两个根、凭据文件及其原子写临时文件；按 identifier 隔离的实例另把用户目录下的整个日常 profile 设为私有。macOS shell 沙箱使用同一组路径。
+- 空间投影按工作区而非按桌宠：共享工作区固定为 `shared`、只占一条并列出绑定到它的桌宠；专属工作区以 12 位短 ID 为键判定 attached / preserved / unconfirmed。套组移除只为“绑定专属且目录已存在”的 suite 写身份 sidecar，共享工作区不产生保留项。
+- 收件箱路径只在共享或任一专属工作区的 `inbox/<requestId>/<payload>` 下有效。
+- 前端：聊天空间窗标题标明共享 / 专属，选项菜单可切换；控制台空间管理新增“共享工作区”分组；删除确认与删除后提示按共享 / 专属区分（共享：文件继续供其他桌宠使用；专属：保留项）；管理通道回执增加可选 `retention.assistantWorkspace`。模型侧工具说明与内置说明书已改为“当前工作区（共享 / 专属）”。
+- 仍在 application support 的助理相关内容：无（`assistant/` 目录已全部迁入 profile）。Hatch 任务目录与安装 job 继续留在 application support。
 
 **需要维护者知情 / 裁决**
 
-1. **不做旧数据迁移的后果（切片 2a 起生效）**：按「非目标与边界」，以新构建打开日常 profile 时，套组库、聊天记录、素材、导入的 Skill 与 AI 设置都从空状态开始，旧数据原样留在 `Application Support/com.qzq.zpet/` 下不删除、不覆盖，新构建不再读取。现有桌宠需要重新导入 `.zpet`，AI 连接需要重新配置（凭据文件仍在 `~/.zpet/credentials.json`）。如果希望保留现有套组与聊天，需要另立一次性「采用旧库」工具。
-2. **隔离入口的凭据默认值**：验收条写的是 `dev:pet:agent*` 的 credentials profile「相互隔离」，而 AGENTS.md 的既有约定是隔离实例默认继续读取当前用户的 `~/.zpet/credentials.json`。实现保留 AGENTS.md 的默认值（显式迁移 profile 根时凭据随 profile 走；按 identifier 隐式隔离时凭据留在用户目录），并提供 `ZPET_DEV_ISOLATED_CREDENTIALS=1`（或显式 `ZPET_CREDENTIALS_FILE`）取得完全隔离，三根各自可独立覆盖并有合同测试。是否翻转默认值待维护者裁决。
-3. **preferences 不拆文件**：`preferences.json` 同时保存套组库与应用级偏好，是一个 revision / CAS 信封（备份导入、旧设置恢复依赖整库替换）。首版整文件落在 `data/suite-library/`，不在本任务里把它拆成两个文件。
-4. **`src-tauri/src/profile.rs` 顶部有一条临时的 `#![cfg_attr(not(test), allow(dead_code))]`**：工作区、assistant-private、backups 与 temp 访问器要等切片 2b 起才接入生产路径。接入后删除，切片 9 的收尾清单里有一项专门核对。
+1. **不做旧数据迁移的后果（切片 2a 起生效）**：按「非目标与边界」，以新构建打开日常 profile 时，套组库、聊天记录、素材、导入的 Skill、AI 设置与每宠助理数据都从空状态开始，旧数据原样留在 `Application Support/com.qzq.zpet/` 下不删除、不覆盖，新构建不再读取。现有桌宠需要重新导入 `.zpet`，AI 连接需要重新配置（凭据文件仍在 `~/.zpet/credentials.json`）。如果希望保留现有套组与聊天，需要另立一次性「采用旧库」工具。
+2. **隔离入口的凭据默认值**：验收条写的是 `dev:pet:agent*` 的 credentials profile「相互隔离」，而 AGENTS.md 的既有约定是隔离实例默认继续读取当前用户的 `~/.zpet/credentials.json`。实现保留 AGENTS.md 的默认值，并提供 `ZPET_DEV_ISOLATED_CREDENTIALS=1` 取得完全隔离。是否翻转默认值待维护者裁决。
+3. **preferences 不拆文件**：`preferences.json` 同时保存套组库与应用级偏好，是一个 revision / CAS 信封。首版整文件落在 `data/suite-library/`。
+4. **切换工作区的入口只在聊天空间窗**：绑定切换是 `pet-chat` 窗口的能力（`assistant_set_workspace_binding`，已列入 IPC 策略 `assistant-owner` 组）；控制台空间管理保持只读。
+5. **旧 `assistant/<hash>` 目录与 `space.json` 不再被发现**：空间管理只按新布局列举，旧目录按第 1 条原样保留。
 
-**下一步**：切片 2b + 3（助理私有目录迁入 `data/assistant-private/`、共享工作区与专属绑定、私有根精确拒绝、inbox 路径校验、空间投影与删除保全）。
+**下一步**：切片 5（创作工程落到 `workspace/projects/`：`pet_hatch_start`、`authoring_attach_image`、`skill_run` 与内置 Skill）→ 切片 6（workspace 指导文件与 `PROJECTS.md`）→ 切片 8（macOS PATH / TMPDIR / 父目录访问 / 失败分类）→ 切片 7（profile 导出 / 恢复）→ 切片 9（文档回填、验收矩阵、ADR）。
 
 **工作方式**：同一主工作区有其他会话并行修改时，本任务在 `.worktrees/zp-0181` 推进，每个阶段通过门禁后以 `git merge --ff-only` 快进落到 `dev`。
 

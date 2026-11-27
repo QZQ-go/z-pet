@@ -1189,6 +1189,8 @@ pub(crate) struct LocalContext {
     pub workspace: std::path::PathBuf,
     /// 用户 profile 的 data 根（canonical preferences）。
     pub preferences_root: Option<PathBuf>,
+    /// 用户 profile 根：助理私有目录（含私人记忆）从这里派生，不从工作区路径反推。
+    pub profile_home: Option<PathBuf>,
     /// 用户 profile 的 conversations 根：受控的聊天附件交接读取。
     pub chat_root: Option<PathBuf>,
     pub skills_env: Option<crate::commands::skills::SkillsEnv>,
@@ -1295,9 +1297,9 @@ fn execute_memory(
     let Some(suite_id) = context.suite_id.as_deref() else {
         return fail("suite-not-found");
     };
-    // workspace is captured by the native suite resolver, not model input:
-    // <app-data>/assistant/<suite-hash>/workspace.
-    let Some(root) = context.workspace.ancestors().nth(3) else {
+    // profile home is captured by the native suite resolver, not model input;
+    // private memory lives under data/assistant-private/<suite-hash>/context.
+    let Some(root) = context.profile_home.as_deref() else {
         return fail("memory-unavailable");
     };
     let result = if request.operation == "read" {
@@ -2375,6 +2377,7 @@ impl PreparedAppOperation {
                 let context = local.unwrap_or(LocalContext {
                     workspace: std::path::PathBuf::new(),
                     preferences_root: None,
+                    profile_home: None,
                     chat_root: None,
                     skills_env: None,
                     suite_id: None,

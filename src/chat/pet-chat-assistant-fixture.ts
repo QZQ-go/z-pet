@@ -25,7 +25,7 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
   const previewCommand = `mv -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/未命名 "配置".md' '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'\nls -l -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'`;
   const executionScenario = ['completed', 'records', 'running', 'failed', 'workflow', 'history', 'operation-details'].includes(scenario ?? '');
   const state: AssistantSnapshot = {
-    suiteId, workspacePath: '/开发预览/小 Z 的空间', permission: 'approval',
+    suiteId, workspaceBinding: 'dedicated', workspacePath: '/开发预览/小 Z 的空间', permission: 'approval',
     files: [{ path: '/开发预览/小 Z 的空间/上周问题清单.md', name: '上周问题清单.md', bytes: 2048, modifiedAt: 1 }],
     tasks: [{
       id: 'preview-task', suiteId, conversationId: 'preview-conversation', messageId: 'preview-request', title: '开发预览 · 总结 Windows 运维记录', status: 'waiting-approval', startedAt: turnTime + 1000, finishedAt: null, operations: [],

@@ -1749,7 +1749,7 @@ describe("suite-panel", () => {
 	});
 
 
-	const SPACE_ID = "a".repeat(64);
+	const SPACE_ID = "a".repeat(12);
 
 	function createSpaceAdminClient(
 		overrides: Partial<AssistantSpaceAdminClient> = {},
@@ -1764,6 +1764,7 @@ describe("suite-panel", () => {
 			})),
 			probeSuiteSpace: vi.fn(async () => ({
 				status: "absent" as const,
+				binding: "dedicated" as const,
 				spaceId: SPACE_ID,
 				location: null,
 			})),
@@ -1807,6 +1808,7 @@ describe("suite-panel", () => {
 		const spaceAdminClient = createSpaceAdminClient({
 			probeSuiteSpace: vi.fn(async () => ({
 				status: "exists" as const,
+				binding: "dedicated" as const,
 				spaceId: SPACE_ID,
 				location: "/spaces/a/workspace",
 			})),
@@ -1822,9 +1824,9 @@ describe("suite-panel", () => {
 		await flushMicrotasks(6);
 		const dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
 		if (!dialog) throw new Error("Expected suite delete confirmation dialog to mount");
-		expect(dialog.textContent).toContain("助理空间文件会保留在本机");
+		expect(dialog.textContent).toContain("这只桌宠的专属工作区会保留在本机");
 		expect(dialog.textContent).toContain("可在「空间管理 → 已保留」查看");
-		expect(dialog.textContent).not.toContain("还没有助理空间");
+		expect(dialog.textContent).not.toContain("还没有专属工作区");
 		expect(dialog.textContent).not.toContain("确认助理空间状态");
 		expect(spaceAdminClient.probeSuiteSpace).toHaveBeenCalledWith("suite-bunny");
 		expect(dialog.querySelector("[data-suite-space-action='copy']")).not.toBeNull();
@@ -1835,6 +1837,7 @@ describe("suite-panel", () => {
 			spaceId: SPACE_ID,
 			companionName: "棉花兔",
 			ownership: "attached",
+			binding: "dedicated",
 		});
 
 		root.querySelector<HTMLButtonElement>("[data-suite-delete-confirm]")?.click();
@@ -1850,6 +1853,54 @@ describe("suite-panel", () => {
 			spaceId: SPACE_ID,
 			companionName: "棉花兔",
 			ownership: "preserved",
+			binding: "dedicated",
+		});
+	});
+
+	it("reports a shared workspace as untouched instead of retained for the deleted pet", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage, "suite-bunny");
+		const spaceAdminClient = createSpaceAdminClient({
+			probeSuiteSpace: vi.fn(async () => ({
+				status: "exists" as const,
+				binding: "shared" as const,
+				spaceId: "shared",
+				location: "/users/example/.zpet/workspace",
+			})),
+		});
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			spaceAdminClient,
+		});
+		openSuitePanel(root);
+
+		openSuiteDeleteDialog(root);
+		await flushMicrotasks(6);
+		const dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
+		if (!dialog) throw new Error("Expected suite delete confirmation dialog to mount");
+		// 共享工作区不属于任何一只桌宠：删除确认不承诺“已保留”，也不说没有工作区。
+		expect(dialog.textContent).toContain("这只桌宠使用共享工作区");
+		expect(dialog.textContent).not.toContain("已保留");
+		expect(dialog.textContent).not.toContain("专属工作区");
+		expect(dialog.textContent).not.toContain("还没有共享工作区");
+		expect(dialog.querySelector("[data-suite-open-workspace]")?.textContent).toBe("查看共享工作区");
+
+		root.querySelector<HTMLButtonElement>("[data-suite-delete-confirm]")?.click();
+		await flushMicrotasks(18);
+		const toast = toastCalls().find((call) => call.title === "桌宠已删除，共享工作区不受影响");
+		expect(toast).toMatchObject({ message: "其中的文件继续供其他桌宠使用。", tone: "success" });
+		expect(toastCalls().some((call) => call.title === "桌宠已删除，资料已保留")).toBe(false);
+		expect(typeof toast?.action?.onClick).toBe("function");
+		toast?.action?.onClick();
+		await flushMicrotasks(3);
+		expect(openPetAssistantSpaceWindowMock).toHaveBeenLastCalledWith({
+			spaceId: "shared",
+			companionName: "棉花兔",
+			ownership: "shared",
+			binding: "shared",
 		});
 	});
 
@@ -1870,7 +1921,7 @@ describe("suite-panel", () => {
 		await flushMicrotasks(6);
 		const dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
 		if (!dialog) throw new Error("Expected suite delete confirmation dialog to mount");
-		expect(dialog.textContent).toContain("还没有助理空间");
+		expect(dialog.textContent).toContain("还没有专属工作区");
 		expect(dialog.textContent).not.toContain("资料会保留");
 		expect(dialog.querySelector("[data-suite-open-workspace]")).toBeNull();
 
@@ -1895,7 +1946,9 @@ describe("suite-panel", () => {
 			revision: ownership === "attached" ? 1 : 2,
 			spaces: [{
 				spaceId,
+				binding: "dedicated",
 				shortId: spaceId.slice(0, 8),
+				suites: [],
 				suiteId: ownership === "attached" ? "suite-bunny" : null,
 				name: "棉花兔",
 				ownership,
@@ -1915,6 +1968,7 @@ describe("suite-panel", () => {
 			listSpaces,
 			probeSuiteSpace: vi.fn(async () => ({
 				status: "exists" as const,
+				binding: "dedicated" as const,
 				spaceId,
 				location: "/spaces/a/workspace",
 			})),
@@ -1950,6 +2004,7 @@ describe("suite-panel", () => {
 			.mockRejectedValueOnce(new Error("native unavailable"))
 			.mockResolvedValue({
 				status: "absent",
+				binding: "dedicated" as const,
 				spaceId: SPACE_ID,
 				location: null,
 			});
@@ -1964,8 +2019,8 @@ describe("suite-panel", () => {
 		await flushMicrotasks(6);
 		let dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
 		if (!dialog) throw new Error("Expected suite delete confirmation dialog to mount");
-		expect(dialog.textContent).toContain("暂时无法确认助理空间状态");
-		expect(dialog.textContent).toContain("空间状态确认失败");
+		expect(dialog.textContent).toContain("暂时无法确认助理工作区状态");
+		expect(dialog.textContent).toContain("工作区状态确认失败");
 		expect(dialog.querySelector("[data-suite-open-workspace]")).toBeNull();
 		expect(dialog.querySelector("[data-suite-space-action='copy']")).toBeNull();
 		const retry = dialog.querySelector<HTMLButtonElement>(
@@ -1976,8 +2031,8 @@ describe("suite-panel", () => {
 		retry?.click();
 		await flushMicrotasks(8);
 		dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
-		expect(dialog?.textContent).toContain("还没有助理空间");
-		expect(dialog?.textContent).not.toContain("空间状态确认失败");
+		expect(dialog?.textContent).toContain("还没有专属工作区");
+		expect(dialog?.textContent).not.toContain("工作区状态确认失败");
 	});
 
 	it("opens the selected suite space from its card menu without switching pets", async () => {
@@ -1991,6 +2046,7 @@ describe("suite-panel", () => {
 			spaceAdminClient: createSpaceAdminClient({
 				probeSuiteSpace: vi.fn(async () => ({
 					status: "exists" as const,
+					binding: "dedicated" as const,
 					spaceId: SPACE_ID,
 					location: "/spaces/a/workspace",
 				})),
@@ -2013,6 +2069,7 @@ describe("suite-panel", () => {
 			spaceId: SPACE_ID,
 			companionName: "棉花兔",
 			ownership: "attached",
+			binding: "dedicated",
 		});
 		expect(readSandboxPreferences(storage).suiteLibrary.activeSuiteId).toBe(
 			activeBefore,

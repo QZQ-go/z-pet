@@ -634,7 +634,12 @@ fn missing_context_below_link_is_a_read_error_not_empty_memory() {
     let f = Fixture::new(None);
     let outside = f.root().join("outside");
     fs::create_dir(&outside).unwrap();
-    std::os::unix::fs::symlink(&outside, f.root().join("assistant")).unwrap();
+    fs::create_dir_all(crate::profile::data_directory(f.root())).unwrap();
+    std::os::unix::fs::symlink(
+        &outside,
+        crate::profile::assistant_private_directory(&crate::profile::data_directory(f.root())),
+    )
+    .unwrap();
     assert!(read_for_suite(f.root(), f.root(), "suite-memory").is_err());
 }
 

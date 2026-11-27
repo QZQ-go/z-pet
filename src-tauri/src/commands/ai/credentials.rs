@@ -136,16 +136,8 @@ pub(crate) fn local_credentials_file_path() -> Result<PathBuf, String> {
         .to_path_buf())
 }
 
-/// 凭据文件所在的目录；只用于目录级权限收紧与健康检查。
-pub(crate) fn local_credentials_root_path() -> Result<PathBuf, String> {
-    Ok(local_credentials_file_path()?
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_default())
-}
-
-/// 与凭据文件同目录的原子写入临时文件。
-fn local_credentials_temp_path(file: &Path) -> PathBuf {
+/// 与凭据文件同目录的原子写入临时文件；助理的私有根登记同样使用这一精确路径。
+pub(in crate::commands) fn local_credentials_temp_path(file: &Path) -> PathBuf {
     let mut name = file
         .file_name()
         .map(|name| name.to_os_string())

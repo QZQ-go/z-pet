@@ -507,6 +507,7 @@ pub fn run() {
                 assistant::memory::assistant_memory_write,
                 assistant::memory::assistant_memory_undo,
                 assistant::assistant_set_permission,
+                assistant::assistant_set_workspace_binding,
                 assistant::assistant_resolve_approval,
                 assistant::assistant_stop_task,
                 assistant::assistant_open_workspace,
@@ -763,8 +764,9 @@ mod user_data_directory_tests {
             profile.data_root().join("assets-backup/private.png"),
             profile.data_root().join("suite-library/preferences.json"),
             profile.settings_store_file(),
-            profile.assistant_private_root().join("suite/state.json"),
-            profile.shared_workspace(),
+            crate::profile::assistant_private_directory(&profile.data_root())
+                .join("suite/state.json"),
+            crate::profile::shared_workspace_directory(profile.home()),
             profile.credentials_file().to_path_buf(),
         ]
         .into_iter()

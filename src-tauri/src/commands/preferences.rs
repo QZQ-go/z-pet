@@ -151,15 +151,15 @@ fn preferences_data_root() -> Result<PathBuf, String> {
 }
 
 /// ZP-2026-0155（0154-A 切片）：canonical 提交边界的套组移除身份保全。
-/// 助理空间目前仍位于 application support（AppData），与 canonical 不同根；
-/// 显式取得 app data 根，不从 profile 推算。
-fn preferences_store_for(app_handle: &AppHandle) -> Result<PreferencesStore, String> {
+/// 助理的私有目录与专属工作区都在用户 profile 根下，与 canonical 同源。
+fn preferences_store_for() -> Result<PreferencesStore, String> {
     let root = preferences_data_root()?;
     let mut store = PreferencesStore::new(&root);
-    if let Ok(app_data_root) = crate::profile::app_support::data_dir(app_handle) {
-        store = store.with_suite_removal_preserver(
-            space_preservation::create_suite_removal_preserver(app_data_root),
-        );
+    if let Ok(home) = crate::profile::Profile::detect()
+        .map(|profile| profile.home().to_path_buf())
+    {
+        store = store
+            .with_suite_removal_preserver(space_preservation::create_suite_removal_preserver(home));
     }
     Ok(store)
 }
@@ -338,7 +338,7 @@ pub(crate) async fn preferences_commit(
             });
         }
 
-        let store = preferences_store_for(&app_handle)?;
+        let store = preferences_store_for()?;
         let request = CommitRequest {
             expected_revision: input.expected_revision as u64,
             operation_id: &input.operation_id,
@@ -397,7 +397,6 @@ pub(crate) enum PreferencesOperationEvidenceOutcome {
 #[tauri::command]
 pub(crate) async fn preferences_operation_evidence(
     window: WebviewWindow,
-    app_handle: AppHandle,
     operation_id: String,
 ) -> Result<PreferencesOperationEvidenceOutcome, String> {
     let started_at = Instant::now();
@@ -410,7 +409,7 @@ pub(crate) async fn preferences_operation_evidence(
             return Err("invalid-arguments".to_string());
         }
 
-        let store = preferences_store_for(&app_handle)?;
+        let store = preferences_store_for()?;
         Ok(match store.committed_operation_evidence(&operation_id) {
             (store::CanonicalEvidence::Confirmed, Some(revision)) => {
                 PreferencesOperationEvidenceOutcome::Confirmed {
@@ -743,7 +742,6 @@ pub(crate) async fn preferences_imports_mark_preferences_committed(
 #[tauri::command]
 pub(crate) async fn preferences_imports_finish(
     window: WebviewWindow,
-    app_handle: AppHandle,
     transaction_id: String,
     rollback: Option<bool>,
 ) -> Result<(), String> {
@@ -754,7 +752,6 @@ pub(crate) async fn preferences_imports_finish(
 
         let store = import_transaction_store()?;
         super::assistant::memory_backup::finish(
-            &app_handle,
             &store,
             &transaction_id,
             rollback.unwrap_or(false),

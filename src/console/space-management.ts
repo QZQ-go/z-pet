@@ -1,8 +1,10 @@
-import type {
-	AssistantSpaceAdminClient,
-	AssistantSpaceList,
-	AssistantSpaceOwnership,
-	AssistantSpaceSummary,
+import {
+	type AssistantSpaceAdminClient,
+	type AssistantSpaceList,
+	type AssistantSpaceOwnership,
+	type AssistantSpaceSummary,
+	SHARED_SPACE_ID,
+	sharedSpacePetsLabel,
 } from "../assistant/assistant-space-client";
 import type { PetAssistantSpaceIdentity } from "../shell/pet-assistant-space-window";
 import { escapeHtml } from "../chat/chat-html";
@@ -75,12 +77,17 @@ export function createConsoleSpaceManagementState(): ConsoleSpaceManagementContr
 	};
 }
 
+/**
+ * 一个空间就是一个工作区（ZP-2026-0181）：共享工作区所有桌宠共用、只占一条；
+ * 其余是各桌宠的专属工作区，按归属分组。
+ */
 const OWNERSHIP_GROUPS: ReadonlyArray<{
 	ownership: AssistantSpaceOwnership;
 	title: string;
 	emptyLabel: string;
 }> = [
-	{ ownership: "attached", title: "关联桌宠", emptyLabel: "没有关联桌宠的空间" },
+	{ ownership: "shared", title: "共享工作区", emptyLabel: "还没有共享工作区" },
+	{ ownership: "attached", title: "关联桌宠的专属工作区", emptyLabel: "没有桌宠使用专属工作区" },
 	{ ownership: "preserved", title: "已保留", emptyLabel: "没有已保留的空间" },
 	{ ownership: "unconfirmed", title: "归属待确认", emptyLabel: "没有待确认的空间" },
 ];
@@ -111,6 +118,7 @@ export function spaceReasonLabel(reason: string | null): string {
 }
 
 export function spaceRowName(space: AssistantSpaceSummary): string {
+	if (space.binding === "shared") return "共享工作区";
 	if (space.name?.trim()) return space.name.trim();
 	return space.ownership === "unconfirmed" ? "未确认归属的空间" : "未命名空间";
 }
@@ -134,7 +142,12 @@ export function spaceActivityLabel(space: AssistantSpaceSummary): string {
 function spaceMetaLabel(space: AssistantSpaceSummary): string {
 	if (space.ownership === "unconfirmed") {
 		const reason = spaceReasonLabel(space.reason);
-		return [reason, `#${space.shortId}`].filter(Boolean).join(" · ");
+		return [reason, space.binding === "shared" ? "" : `#${space.shortId}`].filter(Boolean).join(" · ");
+	}
+	if (space.binding === "shared") {
+		// 偏好不可读时不能声称哪些桌宠在用共享工作区，只说明原因与活动时间。
+		if (space.reason) return [spaceReasonLabel(space.reason), spaceActivityLabel(space)].join(" · ");
+		return [sharedSpacePetsLabel(space.suites), spaceActivityLabel(space)].join(" · ");
 	}
 	if (space.name?.trim()) return spaceActivityLabel(space);
 	return [`无名称记录`, `#${space.shortId}`, spaceActivityLabel(space)].join(" · ");
@@ -283,7 +296,7 @@ function renderBody(
 		),
 	).join("");
 	if (list.spaces.length === 0) {
-		return `<div class="pet-console-space-empty" data-space-management-empty><p>还没有空间资料</p><span>桌宠第一次实际工作后，会在这里出现它的空间。</span></div>`;
+		return `<div class="pet-console-space-empty" data-space-management-empty><p>还没有空间资料</p><span>桌宠第一次实际工作后，会在这里出现共享工作区。</span></div>`;
 	}
 	return `${renderNotes(list)}${groups}`;
 }
@@ -488,6 +501,7 @@ export function mountSpaceManagementInteractions({
 				spaceId: space.spaceId,
 				companionName: spaceRowName(space),
 				ownership: space.ownership,
+				...(space.spaceId === SHARED_SPACE_ID ? { binding: "shared" as const } : { binding: "dedicated" as const }),
 			});
 		} catch (error) {
 			showFailure("空间未打开", error);

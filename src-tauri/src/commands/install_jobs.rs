@@ -966,7 +966,7 @@ fn authorize_install_source(window: &WebviewWindow, source: &Path) -> Result<(),
         return Ok(());
     }
     if window.label() == "pet-chat"
-        && super::assistant::verify_inbox_package_path(window.app_handle(), source).is_ok()
+        && super::assistant::verify_inbox_package_path(source).is_ok()
     {
         return Ok(());
     }
