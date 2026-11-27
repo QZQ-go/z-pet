@@ -56,8 +56,6 @@ async function mountModelPage(aiConnectionTester?: (input: AiSettingsSnapshot) =
 		service!.click();
 	};
 	const remove = async (configurationId = a.id, modelId = "shared") => {
-		const row = action("delete", configurationId, modelId).closest<HTMLElement>("[data-ai-model-row]")!;
-		row.querySelector<HTMLButtonElement>("[data-ai-model-more]")!.click();
 		action("delete", configurationId, modelId).click();
 		root.querySelector<HTMLButtonElement>('[data-ai-settings-choice="delete"]')!.click();
 		await flushMicrotasks(6);

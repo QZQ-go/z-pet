@@ -1,4 +1,4 @@
-import { Pencil, Ellipsis, FlaskConical, Info, Plus, Sparkles } from "lucide";
+import { Pencil, FlaskConical, Info, Plus, Sparkles, Trash2 } from "lucide";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { getAiCredentialPolicyForSettings, getAiServicePreset } from "../ai/ai-service-preset-catalog";
 import type { AiConnectionModel, AiModelSelection, AiModelThinkingIntensity, AiSettingsConfiguration } from "../ai/ai-settings-store";
@@ -21,7 +21,7 @@ export interface AiModelOverviewRow extends AiModelSelection {
 	connectionName: string;
 	serviceKey: string;
 	serviceName: string;
-	credentialLabel: string;
+	credentialLabel: string | null;
 	missingCredential: boolean;
 	status: "untested" | "success" | "failure" | "pending";
 	statusLabel: string;
@@ -123,7 +123,7 @@ export function createAiModelOverviewRows(
 				label: model.displayName?.trim() || model.id,
 				connectionName,
 				serviceKey: service.key, serviceName: service.name,
-				credentialLabel: required ? missing ? "待填写密钥" : "密钥已保存" : "无需密钥",
+				credentialLabel: required ? missing ? "待填写密钥" : null : "无需密钥",
 				missingCredential: missing,
 				status,
 				statusLabel: !model.enabled ? "已停用" : testing ? "测试中" : result ? result.ok ? "已验证" : "测试失败" : "未测试",
@@ -152,8 +152,8 @@ export function filterAiModelOverviewRows(rows: readonly AiModelOverviewRow[], f
 		&& (!query || [row.label, row.modelId, row.connectionName, row.serviceName].some((value) => value.toLocaleLowerCase().includes(query))));
 }
 
-export function renderAiSettingsIcon(name: "Pencil" | "Ellipsis" | "FlaskConical" | "Info" | "Plus" | "Sparkles"): string {
-	const nodes = { Pencil, Ellipsis, FlaskConical, Info, Plus, Sparkles }[name];
+export function renderAiSettingsIcon(name: "Pencil" | "FlaskConical" | "Info" | "Plus" | "Sparkles" | "Trash2"): string {
+	const nodes = { Pencil, FlaskConical, Info, Plus, Sparkles, Trash2 }[name];
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${nodes.map(([tag, attributes]) => `<${tag} ${Object.entries(attributes).map(([key, value]) => `${key}="${escapeHtml(String(value))}"`).join(" ")} />`).join("")}</svg>`;
 }
 
@@ -186,16 +186,16 @@ export function renderAiModelOverview({ configurations, credentialStore, filters
 	const services = Array.from(new Map(rows.map((row) => [row.serviceKey, { value: row.serviceKey, label: row.serviceName }])).values());
 	const list = visible.length ? visible.map((row) => {
 		const identity = `data-configuration-id="${escapeHtml(row.configurationId)}" data-model-id="${escapeHtml(row.modelId)}"`;
-		const tool = (action: string, label: string, icon: "Pencil" | "FlaskConical", disabled = false) => `<button class="pet-ui-icon-button pet-ai-model-tool" type="button" data-ai-model-action="${action}" ${identity} aria-label="${escapeHtml(`${label} ${row.label}`)}" title="${escapeHtml(label)}" ${disabled ? "disabled" : ""}>${renderAiSettingsIcon(icon)}</button>`;
+		const separator = '<span class="pet-ai-model-row__sep" aria-hidden="true">·</span>';
+		const tool = (action: string, label: string, icon: "Pencil" | "FlaskConical" | "Trash2", disabled = false, danger = false) => `<button class="pet-ui-icon-button pet-ai-model-tool${danger ? " pet-ui-icon-button--danger" : ""}" type="button" data-ai-model-action="${action}" ${identity} aria-label="${escapeHtml(`${label} ${row.label}`)}" title="${escapeHtml(label)}" ${disabled ? "disabled" : ""}>${renderAiSettingsIcon(icon)}</button>`;
 		const thinkingIntensity = row.canAdjustThinkingIntensity ? `<div class="pet-ai-model-thinking" data-ai-model-thinking ${identity}><span class="pet-ai-model-thinking__label">思考强度</span>
 			<select hidden data-ai-model-thinking-select aria-label="${escapeHtml(`${row.label} 思考强度`)}">${AI_MODEL_THINKING_INTENSITY_OPTIONS.map((option) => `<option value="${option.value}" ${option.value === row.thinkingIntensity ? "selected" : ""}>${option.label}</option>`).join("")}</select>
 			${renderSelectMenu({ options: AI_MODEL_THINKING_INTENSITY_OPTIONS, currentValue: row.thinkingIntensity ?? "auto", ariaLabel: `${row.label} 思考强度`, menuAttribute: "data-ai-model-thinking-menu", className: "pet-ai-model-thinking-menu" })}</div>` : "";
 		return `<div class="pet-ai-model-row" data-ai-model-row data-enabled="${row.enabled}" ${identity}>
-			<div class="pet-ai-model-row__identity"><strong title="${escapeHtml(row.modelId)}">${escapeHtml(row.label)}</strong>${row.label !== row.modelId ? `<span class="pet-ai-model-row__id">${escapeHtml(row.modelId)}</span>` : ""}<button class="pet-ui-link-action pet-ai-model-row__source" type="button" data-ai-configuration-edit="${escapeHtml(row.configurationId)}" data-ai-model-source="${escapeHtml(row.modelId)}" aria-label="${escapeHtml(`编辑服务商 ${row.connectionName}（${row.label}）`)}" title="编辑服务商的名称、API Key 和地址">${escapeHtml(row.connectionName)}${row.connectionName !== row.serviceName ? ` · ${escapeHtml(row.serviceName)}` : ""}</button></div>
-			<div class="pet-ai-model-row__status"><span data-ai-model-status="${row.status}" role="status">${escapeHtml(row.statusLabel)}</span><span${row.missingCredential ? ' class="pet-ai-model-row__missing-key"' : ""}>${escapeHtml(row.credentialLabel)}</span></div>
-			<div class="pet-ai-model-row__actions">${thinkingIntensity}<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-model-action="chat" ${identity} ${row.missingCredential || !row.enabled ? "disabled" : ""} title="${!row.enabled ? "先启用模型" : row.missingCredential ? "请编辑模型填写密钥" : "开始聊天"}">开始聊天</button>${tool("test", row.enabled ? "测试" : "先启用模型后测试", "FlaskConical", testing || !row.enabled)}${tool("edit", "编辑", "Pencil")}
+			<div class="pet-ai-model-row__identity"><strong title="${escapeHtml(row.modelId)}">${escapeHtml(row.label)}</strong>${row.label !== row.modelId ? `${separator}<span class="pet-ai-model-row__id">${escapeHtml(row.modelId)}</span>` : ""}${separator}<button class="pet-ui-link-action pet-ai-model-row__source" type="button" data-ai-configuration-edit="${escapeHtml(row.configurationId)}" data-ai-model-source="${escapeHtml(row.modelId)}" aria-label="${escapeHtml(`编辑服务商 ${row.connectionName}（${row.label}）`)}" title="编辑服务商的名称、API Key 和地址">${escapeHtml(row.connectionName)}${row.connectionName !== row.serviceName ? ` · ${escapeHtml(row.serviceName)}` : ""}</button></div>
+			<div class="pet-ai-model-row__status"><span data-ai-model-status="${row.status}" role="status">${escapeHtml(row.statusLabel)}</span>${row.credentialLabel ? `<span${row.missingCredential ? ' class="pet-ai-model-row__missing-key"' : ""}>${escapeHtml(row.credentialLabel)}</span>` : ""}</div>
+			<div class="pet-ai-model-row__actions">${thinkingIntensity}${tool("edit", "编辑", "Pencil")}${tool("test", row.enabled ? "测试" : "先启用模型后测试", "FlaskConical", testing || !row.enabled)}${tool("delete", "删除模型", "Trash2", false, true)}
 				<button class="pet-ai-model-toggle" type="button" role="switch" aria-checked="${row.enabled}" aria-label="${escapeHtml(`${row.enabled ? "停用" : "启用"} ${row.label}`)}" title="${row.enabled ? "停用模型" : "启用模型"}" data-ai-model-action="toggle" ${identity}><span></span></button>
-				<div class="pet-ai-model-more"><button class="pet-ui-icon-button pet-ai-model-tool" type="button" data-ai-model-more ${identity} aria-label="${escapeHtml(`更多操作 ${row.label}`)}" title="更多操作" aria-haspopup="menu" aria-expanded="false">${renderAiSettingsIcon("Ellipsis")}</button><div class="${PET_CONSOLE_UI_CLASSES.menu} pet-ai-model-more__menu" role="menu" hidden><button class="${PET_CONSOLE_UI_CLASSES.menuItem} pet-ui-menu__item--danger" role="menuitem" type="button" data-ai-model-action="delete" ${identity}>删除模型</button></div></div>
 			</div>
 		</div>`;
 	}).join("") : renderAiModelEmpty(rows.length > 0);

@@ -1591,11 +1591,8 @@ async function runConnectionEntryAction(
 			appearance: context.appearance, aiSettingsStore: store, aiCredentialStore: credentials,
 			installedAssetRegistry: context.installedAssetRegistry, installedAssetStoreIndex: context.installedAssetStoreIndex,
 		});
-		const clickModel = (configurationId: string, modelId: string): void => {
-			const button = [...root.querySelectorAll<HTMLButtonElement>('[data-ai-model-action="chat"]')]
-				.find((entry) => entry.dataset.configurationId === configurationId && entry.dataset.modelId === modelId);
-			if (!button) throw new Error(`real model row chat button is missing for ${modelId}`);
-			button.click();
+		const openModelChat = async (configurationId: string, modelId: string): Promise<void> => {
+			await openPetChatWindow({ configurationId, modelId });
 		};
 		let sequence = 0;
 		const command = async (input: Omit<ConnectionEntryCommand, 'id'>): Promise<ConnectionEntrySnapshot> => {
@@ -1607,7 +1604,7 @@ async function runConnectionEntryAction(
 			return result;
 		};
 		const ready = waitForEvent(CONNECTION_ENTRY_READY_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
-		clickModel(accountA.id, CONNECTION_ENTRY_MODEL);
+		await openModelChat(accountA.id, CONNECTION_ENTRY_MODEL);
 		await ready;
 		secondary = await WebviewWindow.getByLabel('pet-chat') ?? undefined;
 		recorder.equal('entry:cold-pool-model-created-real-chat-window', true, secondary !== undefined);
@@ -1620,7 +1617,7 @@ async function runConnectionEntryAction(
 		recorder.equal('entry:real-composer-A-persisted-user-and-reply', 2, sentA.messageCount);
 		store.setDefaultChatModel({ configurationId: accountA.id, modelId: CONNECTION_ENTRY_MODEL });
 		await store.flush?.();
-		clickModel(accountB.id, CONNECTION_ENTRY_MODEL);
+		await openModelChat(accountB.id, CONNECTION_ENTRY_MODEL);
 		const selectedB = await command({ action: 'snapshot', configurationId: accountB.id, modelId: CONNECTION_ENTRY_MODEL, inspectSessionId: sentA.sessionId });
 		recorder.equal('entry:existing-window-exact-B-model-without-picker', false, selectedB.menuOpen);
 		recorder.equal('entry:B-created-empty-session', 0, selectedB.messageCount);
@@ -1644,14 +1641,14 @@ async function runConnectionEntryAction(
 		});
 		await store.flush?.();
 		recorder.equal('model-entry:overview-fixture-model-row-count', 4,
-			[...root.querySelectorAll<HTMLElement>('[data-ai-model-action="chat"]')]
+			[...root.querySelectorAll<HTMLElement>('[data-ai-model-row]')]
 				.filter((entry) => entry.dataset.configurationId === accountA.id || entry.dataset.configurationId === accountB.id).length);
 		recorder.equal('model-entry:A-connection-test-model-is-A1', CONNECTION_ENTRY_MODEL, multiModelA.modelId);
 		await closeSecondaryWindow(secondary);
 		secondary = undefined;
 		await waitForConnectionEntry(() => WebviewWindow.getByLabel('pet-chat'), (value) => value === null);
 		const modelReady = waitForEvent(CONNECTION_ENTRY_READY_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
-		clickModel(accountA.id, CONNECTION_ENTRY_ALTERNATE_MODEL);
+		await openModelChat(accountA.id, CONNECTION_ENTRY_ALTERNATE_MODEL);
 		await modelReady;
 		secondary = await WebviewWindow.getByLabel('pet-chat') ?? undefined;
 		const alternateA = await command({ action: 'snapshot', configurationId: accountA.id, modelId: CONNECTION_ENTRY_ALTERNATE_MODEL, inspectSessionId: sentA.sessionId });
@@ -1666,14 +1663,14 @@ async function runConnectionEntryAction(
 		recorder.equal('model-entry:A2-did-not-change-connection-test-model', CONNECTION_ENTRY_MODEL, store.getConfigurations().find((entry) => entry.id === accountA.id)?.modelId ?? 'none');
 		recorder.equal('model-entry:A2-did-not-change-fixed-default', CONNECTION_ENTRY_MODEL, store.getDefaultChatModel()?.modelId ?? 'none');
 
-		clickModel(accountA.id, CONNECTION_ENTRY_MODEL);
+		await openModelChat(accountA.id, CONNECTION_ENTRY_MODEL);
 		const sameNameA = await command({ action: 'snapshot', configurationId: accountA.id, modelId: CONNECTION_ENTRY_MODEL });
 		recorder.equal('model-entry:existing-A1-selected-without-picker', false, sameNameA.menuOpen);
 		recorder.equal('model-entry:same-name-A-endpoint', accountA.baseURL ?? 'none', sameNameA.baseURL);
 		recorder.equal('model-entry:same-name-A-credential-ref', accountA.credentialRef ?? 'none', sameNameA.credentialRef);
 		const sentSameNameA = await command({ action: 'send', configurationId: accountA.id, modelId: CONNECTION_ENTRY_MODEL });
 		recorder.equal('model-entry:real-composer-same-name-A-persisted-user-and-reply', 2, sentSameNameA.messageCount);
-		clickModel(accountB.id, CONNECTION_ENTRY_MODEL);
+		await openModelChat(accountB.id, CONNECTION_ENTRY_MODEL);
 		const sameNameB = await command({ action: 'snapshot', configurationId: accountB.id, modelId: CONNECTION_ENTRY_MODEL, inspectSessionId: sentSameNameA.sessionId });
 		recorder.equal('model-entry:existing-B1-selected-without-picker', false, sameNameB.menuOpen);
 		recorder.equal('model-entry:same-name-B-endpoint', accountB.baseURL ?? 'none', sameNameB.baseURL);

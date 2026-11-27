@@ -249,7 +249,7 @@ export async function runPiResponsesWebviewE2e(root: HTMLElement, action: string
         });
         [unlistenSuiteSwitchReady, unlistenSuiteSwitchResult] = await Promise.all([ready, switched]);
       }
-      if (action === 'pi-responses-run') click(root, '[data-ai-model-action="chat"]');
+      if (action === 'pi-responses-run') await openPetChatWindow({ configurationId: saved.id, modelId: MODEL });
       // Reopen the saved active session without a connection intent, which could
       // legitimately create a new session when the restored draft is non-empty.
       else await openPetChatWindow();

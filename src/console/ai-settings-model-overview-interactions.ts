@@ -1,4 +1,3 @@
-import { openPetChatWindow } from "../shell/pet-chat-window";
 import type { ConsoleAiSettingsStateController, ConsoleAiSettingsPage } from "./ai-settings-state";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import type { AiModelThinkingIntensity, AiSettingsStore } from "../ai/ai-settings-store";
@@ -27,18 +26,7 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 			}
 		}, { signal });
 	});
-	const closeModelMenus = (restoreFocus = false): void => {
-		root.querySelectorAll<HTMLElement>(".pet-ai-model-more").forEach((container) => {
-			const trigger = container.querySelector<HTMLButtonElement>("[data-ai-model-more]");
-			const menu = container.querySelector<HTMLElement>('[role="menu"]');
-			if (menu && !menu.hidden) {
-				menu.hidden = true;
-				trigger?.setAttribute("aria-expanded", "false");
-				if (restoreFocus) trigger?.focus();
-			}
-		});
-	};
-	// 模型服务组头的凭据存储说明弹层：与行内更多菜单同一套开合与关闭规则。
+	// 模型服务组头的凭据存储说明弹层：开合、Escape / Tab 关闭、外点与滚动收起。
 	const credentialInfoTrigger = root.querySelector<HTMLButtonElement>("[data-ai-credential-info-trigger]");
 	const credentialInfoPopover = root.querySelector<HTMLElement>("[data-ai-credential-info-popover]");
 	const closeCredentialInfo = (restoreFocus = false): void => {
@@ -50,7 +38,6 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 	if (credentialInfoTrigger && credentialInfoPopover) {
 		credentialInfoTrigger.addEventListener("click", () => {
 			const opening = credentialInfoPopover.hidden;
-			closeModelMenus();
 			credentialInfoPopover.hidden = !opening;
 			credentialInfoTrigger.setAttribute("aria-expanded", String(opening));
 			if (opening) {
@@ -63,45 +50,16 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 			}
 		}, { signal });
 	}
-	root.querySelectorAll<HTMLButtonElement>("[data-ai-model-more]").forEach((button) => {
-		button.addEventListener("keydown", (event) => {
-			if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-				event.preventDefault();
-				if (button.getAttribute("aria-expanded") !== "true") button.click();
-			}
-		}, { signal });
-		button.addEventListener("click", () => {
-			const menu = button.parentElement?.querySelector<HTMLElement>('[role="menu"]');
-			if (!menu) return;
-			const opening = menu.hidden;
-			closeModelMenus();
-			closeCredentialInfo();
-			menu.hidden = !opening;
-			button.setAttribute("aria-expanded", String(opening));
-			if (opening) {
-				const anchor = button.getBoundingClientRect();
-				const bounds = menu.getBoundingClientRect();
-				menu.style.position = "fixed";
-				menu.style.left = `${Math.max(8, Math.min(anchor.right - bounds.width, window.innerWidth - bounds.width - 8))}px`;
-				menu.style.top = `${anchor.bottom + bounds.height + 8 <= window.innerHeight ? anchor.bottom + 4 : Math.max(8, anchor.top - bounds.height - 4)}px`;
-				menu.style.right = "auto";
-				menu.querySelector<HTMLButtonElement>("button")?.focus();
-			}
-		}, { signal });
-	});
 	root.addEventListener("keydown", (event) => {
-		if (event.key === "Escape" && root.querySelector('[data-ai-model-more][aria-expanded="true"]')) {
-			event.preventDefault(); closeModelMenus(true);
-		} else if (event.key === "Escape" && credentialInfoPopover && !credentialInfoPopover.hidden) {
+		if (event.key === "Escape" && credentialInfoPopover && !credentialInfoPopover.hidden) {
 			event.preventDefault(); closeCredentialInfo(true);
 		}
-		if (event.key === "Tab") { closeModelMenus(); closeCredentialInfo(); }
+		if (event.key === "Tab") closeCredentialInfo();
 	}, { signal });
 	root.ownerDocument.addEventListener("pointerdown", (event) => {
-		if (event.target instanceof Element && !event.target.closest(".pet-ai-model-more")) closeModelMenus();
 		if (event.target instanceof Element && !event.target.closest("[data-ai-credential-info]")) closeCredentialInfo();
 	}, { signal });
-	root.querySelector("[data-console-main-scroll]")?.addEventListener("scroll", () => { closeModelMenus(); closeCredentialInfo(); }, { signal });
+	root.querySelector("[data-console-main-scroll]")?.addEventListener("scroll", () => closeCredentialInfo(), { signal });
 	const closeServices = (): void => {
 		setAiSettingsPage("models"); syncMarkup();
 		root.querySelector<HTMLButtonElement>("[data-ai-manage-services]")?.focus();
@@ -185,17 +143,6 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 			}));
 		}, { signal });
 	}
-	root.querySelectorAll<HTMLButtonElement>('[data-ai-model-action="chat"]').forEach((button) => {
-		button.addEventListener("click", () => {
-			void openPetChatWindow({ configurationId: button.dataset.configurationId, modelId: button.dataset.modelId }).catch(() => {
-				if (signal.aborted) return;
-				toastController.show({
-					title: "聊天入口未能送达",
-					message: "请重新点击模型开始聊天，并确认聊天窗口中的模型。",
-				});
-			});
-		}, { signal });
-	});
 }
 
 function isAiModelThinkingIntensity(value: string): value is AiModelThinkingIntensity {

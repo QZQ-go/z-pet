@@ -217,10 +217,6 @@ export async function runAiModelPoolE2e(
 			equal('pool:restart-keeps-both-members', [PRIMARY, SECONDARY].sort().join(','), members(saved).join(','));
 			equal('pool:restart-keeps-model-verification', true, saved.modelTests?.some((record) => record.modelId === PRIMARY && record.ok) ?? false);
 			for (const modelId of [PRIMARY, SECONDARY]) {
-				const more = [...root.querySelectorAll<HTMLButtonElement>('[data-ai-model-more]')]
-					.find((button) => button.dataset.configurationId === saved.id && button.dataset.modelId === modelId);
-				if (!more) throw new Error(`real model more menu is missing: ${modelId}`);
-				more.click();
 				modelAction(root, saved.id, modelId, 'delete');
 				click(root, '[data-ai-model-delete-confirm]');
 				await waitFor(() => [...root.querySelectorAll<HTMLElement>('[data-ai-model-row]')]
