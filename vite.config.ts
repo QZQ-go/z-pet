@@ -57,6 +57,13 @@ export function resolveTauriViteServerConfig(host: string | undefined) {
 export default defineConfig(async () => ({
 	clearScreen: false,
 	server: resolveTauriViteServerConfig(process.env.TAURI_DEV_HOST),
+	// 单入口 app chunk 稳定在 ~565 kB（gzip ~154 kB），Vite 默认 500 kB 阈值
+	// 会让每次 `npm run build` 都输出一条大 chunk 提示。架构健康审计
+	// （2026-10-24 与 2026-11-02）已确认它不是性能故障，只是单入口应用的
+	// 自然结果；阈值提到 1 MiB，屏蔽日常噪音，仍对翻倍级回归保留报警。
+	build: {
+		chunkSizeWarningLimit: 1024,
+	},
 	// Tauri's long-lived secondary windows can request optimized dependencies
 	// after source changes. Rebuild the cache on each dev-server start so an
 	// outdated dep cannot leave chat or console with an empty WebView.

@@ -59,4 +59,12 @@ describe('vite tauri dev server config', () => {
 			]),
 		);
 	});
+
+	it('keeps the 500 kB chunk warning silent above the audited app chunk size', async () => {
+		const config = await resolveConfig({}, 'build');
+
+		// app chunk ~565 kB 不是性能故障（架构健康审计 2026-10-24 / 2026-11-02）；
+		// chunkSizeWarningLimit 提到 1 MiB 屏蔽日常噪音，翻倍级回归仍会报警。
+		expect(config.build.chunkSizeWarningLimit).toBe(1024);
+	});
 });
