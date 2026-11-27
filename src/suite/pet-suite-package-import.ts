@@ -287,6 +287,7 @@ export async function importPetSuitePackageBundleWithResult(
 				...(bundle.manifest.suite.interactionProfile ? { interactionProfile: bundle.manifest.suite.interactionProfile } : {}),
 				...(bundle.manifest.suite.provenance ? { provenance: bundle.manifest.suite.provenance } : {}),
 				schedulerConfig: bundle.manifest.suite.schedulerConfig,
+				...(bundle.manifest.suite.idleMotionStyle ? { idleMotionStyle: bundle.manifest.suite.idleMotionStyle } : {}),
 				...(bundle.manifest.suite.actionTemplatePlaybackVersion === 2 ? { actionTemplatePlaybackVersion: 2 as const } : {}),
 				appearanceSources: {},
 				appearanceRefs: Object.fromEntries(

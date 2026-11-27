@@ -7,6 +7,7 @@ import type { PetChatStageProfile } from './pet-chat-stage-profile';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import type { PetRuntimeRestConfig, PetSchedulerConfig } from '../runtime/pet-runtime-contract';
+import type { PetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import type { PetTriggerBindings } from './pet-trigger-bindings';
 import type { PetActionTemplateDefinitionV1 } from '../runtime/pet-action-template-registry';
@@ -79,6 +80,7 @@ export interface PetSuite {
   interactionProfile?: PetSuitePackageInteractionProfile;
   provenance?: PetSuiteProvenance;
   schedulerConfig?: PetSchedulerConfig;
+  idleMotionStyle?: PetIdleMotionStyle;
   restConfig?: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   appearanceRefs: SuiteAppearanceRefs;
@@ -194,6 +196,7 @@ export interface PetPortableSuite {
   interactionProfile?: PetSuitePackageInteractionProfile;
   provenance?: PetSuiteProvenance;
   schedulerConfig?: PetSchedulerConfig;
+  idleMotionStyle?: PetIdleMotionStyle;
   restConfig?: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   appearanceRefs: SuiteAppearanceRefs;

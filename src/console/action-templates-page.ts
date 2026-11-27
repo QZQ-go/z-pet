@@ -1,6 +1,7 @@
 import { createDefaultPetAppearanceConfig, type PetAppearanceConfig, type PetVisualSlot } from "../asset-store/pet-appearance";
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import type { PetRuntimeProjection } from "../pet-app/runtime-projection";
+import type { PetIdleMotionStyle } from "../runtime/pet-idle-motion-style";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { ActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
@@ -41,6 +42,7 @@ export interface ActionTemplatesPagePreviewData {
 	appearance: PetAppearanceConfig;
 	projection: PetRuntimeProjection;
 	performanceProfile?: PetPerformanceProfile;
+	idleMotionStyle?: PetIdleMotionStyle;
 }
 
 export interface ActionTemplatesPageRenderOptions {
@@ -772,13 +774,16 @@ export function mountActionTemplatesPage(
 		return appearance;
 	};
 	const updatePreviewAppearance = (): void => {
-		preview.updateAppearance(state.viewMode === "current-suite" ? options.previewData.appearance : createLibraryAppearance());
+		const isCurrentSuite = state.viewMode === "current-suite";
+		preview.updateAppearance(isCurrentSuite ? options.previewData.appearance : createLibraryAppearance());
+		preview.setIdleMotionStyle(isCurrentSuite ? options.previewData.idleMotionStyle : undefined);
 	};
 	const preview = createActionPreviewSession<ActionTemplatePreviewRequest>({
 		host: previewHost,
 		appearance: options.previewData.appearance,
 		projection: previewRuntime.projection,
 		performanceProfile: options.previewData.performanceProfile,
+		idleMotionStyle: state.viewMode === "current-suite" ? options.previewData.idleMotionStyle : undefined,
 		label: `${getTemplate().displayLabel}预览`,
 		isRequestPlayable: (request, group) =>
 			(request.source === "template-library" || group.slot !== "idle")

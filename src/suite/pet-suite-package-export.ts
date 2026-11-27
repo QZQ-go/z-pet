@@ -165,6 +165,7 @@ export async function exportActivePetSuitePackageArchive(
       ...(suitePackage.suite.interactionProfile ? { interactionProfile: suitePackage.suite.interactionProfile } : {}),
       ...(suitePackage.suite.provenance ? { provenance: suitePackage.suite.provenance } : {}),
       schedulerConfig: suitePackage.suite.schedulerConfig,
+      ...(suitePackage.suite.idleMotionStyle ? { idleMotionStyle: suitePackage.suite.idleMotionStyle } : {}),
       actionTemplatePlaybackVersion: suitePackage.suite.actionTemplatePlaybackVersion,
       appearanceRefs,
       actionGroups: portableActionGroups,

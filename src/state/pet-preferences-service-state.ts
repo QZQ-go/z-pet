@@ -251,6 +251,7 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
     } } : {}),
     provenance: { type: 'user' },
     schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
+    ...(suite.idleMotionStyle ? { idleMotionStyle: suite.idleMotionStyle } : {}),
     restConfig: { ...(suite.restConfig ?? DEFAULT_PET_REST_CONFIG) },
     appearanceSources: { ...suite.appearanceSources },
     appearanceRefs: { ...suite.appearanceRefs },

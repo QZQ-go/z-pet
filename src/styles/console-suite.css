@@ -502,6 +502,26 @@
   left: 0;
   z-index: 45;
   max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+}
+
+.pet-console-suite-menu__idle-motion {
+  margin-block: 3px;
+  padding-block: 3px;
+  border-block: 1px solid var(--pet-ui-border);
+}
+
+.pet-console-suite-menu__group-label {
+  padding: 4px 10px;
+  color: var(--pet-ui-text-subtle);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pet-console-suite-menu__check {
+  margin-inline-start: auto;
+  color: var(--pet-ui-accent);
 }
 
 /* 空间管理（ZP-2026-0154）：共享二级窗口内只有一条全宽行列表滚动域。 */

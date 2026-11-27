@@ -3,6 +3,7 @@ import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetVisualSlot } from "../asset-store/pet-visual-slots";
 import type { PetTriggerToken } from "../state/pet-trigger-bindings";
 import type { PetMode } from "./pet-state";
+import type { PetIdleMotionStyle } from "./pet-idle-motion-style";
 
 export const PET_IDLE_REST_DELAY_MS = 20_000;
 export const PET_IDLE_REST_DELAY_JITTER_MS = 2_000;
@@ -166,6 +167,7 @@ export type PetRuntimeTriggerBindings = Record<
 /** Atomically committed runtime preferences, produced by the projection adapter. */
 export interface PetRuntimeSnapshot {
   generation: number;
+  idleMotionStyle?: PetIdleMotionStyle;
   schedulerConfig: PetSchedulerConfig;
   restDurationOverrides: PetRuntimeFreeActivityDurationOverrides;
   feedbackDurationOverrides: PetRuntimeClickFeedbackDurationOverrides;

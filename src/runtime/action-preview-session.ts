@@ -5,6 +5,7 @@ import type { PetRuntimeProjection } from '../pet-app/runtime-projection';
 import type { PetRuntimeActionGroup } from './pet-runtime-contract';
 import { createPetRuntime } from './pet-runtime';
 import type { PetPerformanceProfile } from './pet-performance-profile';
+import type { PetIdleMotionStyle } from './pet-idle-motion-style';
 import {
 	PET_PRESENCE_HEARTBEAT_INTERVAL_MS,
 	type PetRuntimeActionGroupMode,
@@ -63,6 +64,7 @@ export interface ActionPreviewSessionOptions<TRequest extends ActionPreviewReque
 	appearance: PetAppearanceConfig;
 	projection: PetRuntimeProjection;
 	performanceProfile?: PetPerformanceProfile;
+	idleMotionStyle?: PetIdleMotionStyle;
 	label?: string;
 	/**
 	 * Host gate evaluated before the runtime play command. Return false to fail
@@ -89,6 +91,7 @@ export interface ActionPreviewSession<TRequest extends ActionPreviewRequest = Ac
 	replay(): void;
 	/** Update the isolated preview appearance without changing host state. */
 	updateAppearance(appearance: PetAppearanceConfig): void;
+	setIdleMotionStyle(style: PetIdleMotionStyle | undefined): void;
 	destroy(): void;
 	getState(): ActionPreviewSessionState<TRequest>;
 }
@@ -127,6 +130,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 	appearance,
 	projection,
 	performanceProfile,
+	idleMotionStyle,
 	label,
 	isRequestPlayable: requestGate,
 	resolveActionGroup,
@@ -233,6 +237,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		actionGroups: previewActionGroups,
 		freeActivityActionGroups: previewFreeActivityActionGroups,
 		performanceProfile,
+		idleMotionStyle,
 		templateDefinitions: projection.actionTemplates,
 		triggerBindings: { ...projection.triggerBindings, 'scheduler.free-activity': null },
 		enableCardClickFeedback: false,
@@ -438,6 +443,9 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		updateAppearance(nextAppearance: PetAppearanceConfig) {
 			if (disposed) return;
 			void runtime.dispatch({ type: 'update-appearance', appearance: nextAppearance });
+		},
+		setIdleMotionStyle(style) {
+			if (!disposed) runtime.setIdleMotionStyle(style);
 		},
 		destroy() {
 			disposed = true;

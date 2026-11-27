@@ -34,6 +34,7 @@ import {
 } from '../ai/pet-knowledge-skill';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
+import { normalizePetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import {
   DEFAULT_PET_REST_CONFIG,
   DEFAULT_PET_SCHEDULER_CONFIG,
@@ -726,6 +727,7 @@ function sanitizeSuite(
     ? fallback.chatStage
     : undefined;
   const nextChatStage = sanitizePetChatStageProfile(candidate.chatStage ?? fallbackChatStage);
+  const idleMotionStyle = normalizePetIdleMotionStyle(candidate.idleMotionStyle);
   const fallbackAvatar = candidate.avatar === undefined && fallback.id === id
     ? fallback.avatar
     : undefined;
@@ -820,6 +822,7 @@ function sanitizeSuite(
       dropDefaultPersona: provenance.type !== 'template-seeded',
     }),
     ...(nextChatStage ? { chatStage: nextChatStage } : {}),
+    ...(idleMotionStyle === 'vertical' ? { idleMotionStyle } : {}),
     ...(nextKnowledgeSkill ? { knowledgeSkill: nextKnowledgeSkill } : {}),
   }));
   return canonicalSuite;
@@ -960,6 +963,7 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
     ...(suite.interactionProfile ? { interactionProfile: sanitizePetSuiteInteractionProfile(suite.interactionProfile) } : {}),
     provenance: suite.provenance ? { ...suite.provenance } : undefined,
     schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
+    ...(suite.idleMotionStyle === 'vertical' ? { idleMotionStyle: suite.idleMotionStyle } : {}),
     appearanceSources: { ...suite.appearanceSources },
     appearanceRefs: cloneSuiteAssetRefs(suite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),

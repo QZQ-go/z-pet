@@ -711,6 +711,47 @@ describe("pet-runtime", () => {
     expect(harness.stage.dataset.petPlaybackMode).toBe("loop");
   });
 
+  it("applies the suite idle style on snapshot changes and keeps it through power profile changes", async () => {
+    const harness = createRuntimeHarness();
+    const appearance = createTestAppearance();
+    const runtime = createPetRuntime({ ...harness, appearance, idleMotionStyle: "vertical" });
+    const transform = () => harness.stage.style.getPropertyValue("--pet-idle-transform");
+    const snapshot: PetRuntimeSnapshot = {
+      generation: 1,
+      idleMotionStyle: "vertical",
+      schedulerConfig: { freeActivityDelayMs: 20_000, freeActivityDelayJitterMs: 0 },
+      restDurationOverrides: {},
+      feedbackDurationOverrides: {},
+      selectedAppliedActionIds: {},
+      templateDefinitions: [],
+      triggerBindings: createTestTriggerBindings(),
+      capabilityDiagnostics: [],
+      actionGroups: [],
+      freeActivityActionGroups: [],
+      availableActionGroupModes: ["idle"],
+      availableActionCapabilities: [],
+      dividerPercent: 50,
+      appearance,
+    };
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(128);
+    expect(transform()).toMatch(/^translateY\(-[\d.]+px\) rotate\(0deg\) scale\(1\.\d+\)$/);
+
+    runtime.setPerformanceProfile(createPetPerformanceProfile("mac", { powerMode: "low-power" }));
+    await vi.advanceTimersByTimeAsync(128);
+    expect(transform()).toMatch(/^translateY\(-[\d.]+px\) rotate\(0deg\) scale\(1\.\d+\)$/);
+
+    await runtime.dispatch({ type: "commit-snapshot", snapshot: { ...snapshot, idleMotionStyle: undefined } });
+    await vi.advanceTimersByTimeAsync(128);
+    expect(transform()).not.toContain("rotate(0deg)");
+
+    await runtime.dispatch({ type: "commit-snapshot", snapshot: { ...snapshot, generation: 2 } });
+    await vi.advanceTimersByTimeAsync(128);
+    expect(transform()).toMatch(/^translateY\(-[\d.]+px\) rotate\(0deg\) scale\(1\.\d+\)$/);
+    runtime.detach();
+  });
+
   it("does not rerender the current stage when selected applied actions update mid-mode", async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({

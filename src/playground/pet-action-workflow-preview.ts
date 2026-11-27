@@ -48,6 +48,7 @@ export function createActionWorkflowPreviewData(
 	});
 	return {
 		performanceProfile,
+		idleMotionStyle: suite.idleMotionStyle,
 		schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
 		appearance: applySavedAppearanceSources(createDefaultPetAppearanceConfig(DEFAULT_BUNDLED_PET_ASSET_SOURCES), appearanceSources),
 		projection: createPetRuntimeProjection(inputs),
@@ -82,6 +83,7 @@ export function mountActionWorkflowPreview(
 		appearance: data.appearance,
 		projection: data.projection,
 		performanceProfile: data.performanceProfile,
+		idleMotionStyle: data.idleMotionStyle,
 		label: `${data.viewModel.suiteName}试演`,
 		isRequestPlayable: (request) => request.chain.trigger.bound || Boolean(request.chain.previewOnly),
 		messages: {

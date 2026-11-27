@@ -5,6 +5,7 @@ import { DEFAULT_PET_SCHEDULER_CONFIG } from "../runtime/pet-runtime-contract";
 import { createPetState } from "../runtime/pet-state";
 import { renderPetSubjectStage } from "../runtime/pet-stage";
 import type { PetPreferences } from "../state/pet-preferences";
+import { getActiveSuite } from "../state/pet-preferences-service-state";
 import {
 	DEFAULT_PET_CHAT_STAGE_PROFILE,
 	type PetChatStageProfile,
@@ -539,18 +540,9 @@ async function emitStageFailed(
 	}, { emit }).catch(() => {});
 }
 
-function resolveActiveSuiteChatStage(preferences: PetPreferences): PetChatStageProfile | undefined {
-	const suiteLibrary = preferences.suiteLibrary;
-	const activeSuite = suiteLibrary?.suites.find((suite) => suite.id === suiteLibrary.activeSuiteId)
-		?? suiteLibrary?.suites[0];
-
-	return activeSuite?.chatStage;
-}
-
 export function resolveChatStageAppearance(snapshot: PetChatCompanionStageSnapshot): PetAppearanceConfig {
 	const { preferences } = snapshot;
-	const { suites, activeSuiteId } = preferences.suiteLibrary;
-	const suite = suites.find((candidate) => candidate.id === activeSuiteId) ?? suites[0];
+	const suite = getActiveSuite(preferences);
 	const appearanceSources = suite && snapshot.installedAssetRegistry
 		? resolveSuiteAppearanceSources({
 			appearanceSources: preferences.appearanceSources,
@@ -610,6 +602,7 @@ export async function mountPetChatCompanionStage(
 	}
 
 	try {
+		const activeSuite = getActiveSuite(snapshot.preferences);
 		const appearance = resolveChatStageAppearance(snapshot);
 		const state = createPetState();
 		const imageManager = createPetImageManager({ appearance });
@@ -637,7 +630,7 @@ export async function mountPetChatCompanionStage(
 			throw new Error("embedded-stage-dom-missing");
 		}
 
-		const savedProfile = resolveActiveSuiteChatStage(snapshot.preferences);
+		const savedProfile = activeSuite?.chatStage;
 		const fitController = createCompanionStageFitController(host, stage, {
 			chatStage: savedProfile,
 			traceStore: stageDiagnosticsStore,
@@ -707,6 +700,7 @@ export async function mountPetChatCompanionStage(
 			windowController: createNoopWindowController(),
 			state,
 			imageManager,
+			idleMotionStyle: activeSuite?.idleMotionStyle,
 			schedulerConfig: snapshot.preferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG,
 			restDurationOverrides: resolveRestDurationOverrides(
 				snapshot.preferences.actionEditorActionGroupSettings,

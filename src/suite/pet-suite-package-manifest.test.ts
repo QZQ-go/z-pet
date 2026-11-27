@@ -265,6 +265,17 @@ describe('pet-suite-package-manifest', () => {
     expect(manifest?.suite).not.toHaveProperty('chatStage');
   });
 
+  it.each([undefined, 'sway', 'future-style'])('uses default idle motion for a manifest style of %s', (idleMotionStyle) => {
+    const fixture = createPetSuitePackageManifestFixture();
+    const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
+      ...fixture,
+      suite: { ...fixture.suite, idleMotionStyle },
+    }));
+
+    expect(manifest).not.toBeNull();
+    expect(manifest?.suite).not.toHaveProperty('idleMotionStyle');
+  });
+
   it('clamps out-of-range chat stage numbers instead of refusing the package', () => {
     const manifest = parsePetSuitePackageManifestJson(JSON.stringify(
       createPetSuitePackageManifestFixture({

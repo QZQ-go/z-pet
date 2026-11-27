@@ -22,6 +22,8 @@ import {
 } from './pet-chat-companion-stage-runtime-bridge';
 import type { AiChatTraceStore } from './pet-chat-observability';
 import type { PetChatStageProfile } from '../state/pet-chat-stage-profile';
+import { getActiveSuite } from '../state/pet-preferences-service-state';
+import type { PetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import { resolveInstalledAssetGeometryMetadata } from "../pet-app/visual-geometry";
 import { resolveAssetForSlot } from "../asset-store/pet-appearance";
 import type { PetStageViewportProfileLayout } from '../runtime/pet-stage-viewport';
@@ -66,6 +68,7 @@ export function createPetChatCompanionStageLifecycleController({
 	let stageController: PetChatCompanionStageController | null = null;
 	let disposed = false;
 	let previewProfile: { profile: PetChatStageProfile | undefined } | undefined;
+	let requestedIdleMotionStyle: PetIdleMotionStyle | undefined;
 	let runtimeBridge: PetChatCompanionRuntimeBridge | null = null;
 	let mountKey = '';
 	let stageHost: HTMLElement | null = null;
@@ -106,7 +109,9 @@ export function createPetChatCompanionStageLifecycleController({
 			return;
 		}
 
+		requestedIdleMotionStyle = getActiveSuite(snapshot.preferences)?.idleMotionStyle;
 		if (stageController && mountKey === nextMountKey && stageHost === host) {
+			stageController.runtime.setIdleMotionStyle(requestedIdleMotionStyle);
 			return;
 		}
 
@@ -150,6 +155,7 @@ export function createPetChatCompanionStageLifecycleController({
 		mountInFlightKey = '';
 		mountInFlightHost = null;
 		stageController = mountedController;
+		stageController?.runtime.setIdleMotionStyle(requestedIdleMotionStyle);
 		if (previewProfile) stageController?.setChatStageProfile(previewProfile.profile);
 		onLayoutChange?.();
 		runtimeBridge = stageController

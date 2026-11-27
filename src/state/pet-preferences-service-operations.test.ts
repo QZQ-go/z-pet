@@ -137,6 +137,36 @@ describe('createPetPreferencesOperations', () => {
     service.unmount();
   });
 
+  it('persists idle motion on the specified suite across switching, reloading and copying', async () => {
+    const { repository, operations, service } = await createMountedOperations();
+    const suiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    await operations.submitPlan({ kind: 'library-restore', fingerprintSource: 'seed-idle-motion', recompute: addSecondSuite });
+    await operations.setActiveSuiteId('second-suite');
+
+    expect((await operations.setSuiteIdleMotionStyle(suiteId, 'vertical')).status).toBe('committed');
+    expect((await operations.setSuiteIdleMotionStyle(suiteId, 'vertical')).status).toBe('unchanged');
+    const stored = repository.readDecodedEnvelope()!.preferences;
+    expect(stored).not.toHaveProperty('idleMotionStyle');
+    expect(stored.suiteLibrary.activeSuiteId).toBe('second-suite');
+    expect(stored.suiteLibrary.suites.find((suite) => suite.id === 'second-suite')?.idleMotionStyle).toBeUndefined();
+
+    const reloaded = createPetPreferencesRepositoryService({ repository });
+    await reloaded.mount();
+    expect(reloaded.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === suiteId)?.idleMotionStyle).toBe('vertical');
+    reloaded.unmount();
+
+    await operations.setActiveSuiteId(suiteId);
+    const copy = await operations.duplicateActiveSuite('复制静息设置');
+    expect(copy.status).toBe('committed');
+    const copied = service.getSnapshot()!.suiteLibrary;
+    expect(copied.suites.find((suite) => suite.id === copied.activeSuiteId)?.idleMotionStyle).toBe('vertical');
+    expect((await operations.setSuiteIdleMotionStyle(suiteId, 'sway')).status).toBe('committed');
+    const reset = repository.readDecodedEnvelope()!.preferences.suiteLibrary;
+    expect(reset.suites.find((suite) => suite.id === suiteId)?.idleMotionStyle).toBeUndefined();
+    expect(reset.suites.find((suite) => suite.id === copied.activeSuiteId)?.idleMotionStyle).toBe('vertical');
+    service.unmount();
+  });
+
   it('commits app-field mutations and strips legacy restConfig from the stored value', async () => {
     const { repository, operations } = await createMountedOperations();
 
