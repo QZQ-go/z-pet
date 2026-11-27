@@ -1,0 +1,171 @@
+ID: ZP-2026-0181
+Kind: feature
+Priority: P1
+Title: 桌宠助理共享工作区与用户数据分离
+Owner: qzq
+Created: 2026-11-27
+Updated: 2026-11-27
+Scope: assistant-workspace, pet-authoring, user-data-storage
+Source: 用户在发布前调试中确认共享默认工作区、单宠专属绑定与创作成果落入 workspace
+Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companion-assistant-workspace.done.md, docs/architecture/ai/ai-pet-persona.done.md, docs/product/桌宠创作工程规范.md, docs/material/reports/assistant-workspace-permission-product-research-2026-09-15.md, docs/tasks/done/ZP-2026-0158-skill-execution-and-pet-authoring.md
+
+# 桌宠助理共享工作区与用户数据分离
+
+## 目标
+
+将桌宠助理的默认文件工作区改为所有桌宠可用的本机共享工作区，并允许用户把某只桌宠绑定到自己的专属工作区。桌宠创作任务创建的完整创作工程、过程素材和交付包默认保存在当前工作区，使桌宠切换后用户仍能在同一位置找到并继续未完成工作。
+
+本任务同时收敛助理执行中反复遇到的本机命令环境问题，让 Agent 能复用已经确认的工具路径和 workspace 约定，并能从中断留下的工程记录继续工作。
+
+## 已确认方案
+
+- 默认共享根目录为 `~/.zpet/workspace`。
+- 用户可将单只桌宠切换为专属工作区，目录形式为 `~/.zpet/workspace-<稳定短 ID>`。桌宠改名不改变绑定；设置按本机 suite ID 保存，不进入桌宠包。
+- 桌面应用安装目录只包含程序、运行资源和不可变默认模板。用户持有的持久数据独立位于用户 profile `~/.zpet/`，更新、重装或卸载程序包不能默默覆盖或删除这些数据。
+- `~/.zpet/` 不是可被模型整体访问的 workspace。workspace、canonical user data、凭据和可重建 application support 各自分区，通用文件工具只把当前绑定 workspace 子树当作默认自有空间。
+- 新的桌宠创作工程默认建在工作区的 `projects/` 下。项目的设定、参考素材、生成候选、处理结果、当前成品、工作记录和带版本号 `.zpet` 都由同一工程承接。独立工作成果放入工作区中可定位的交付目录。除非用户明确指定其他路径，Pictures 等外部目录不作为新建工程或默认交付目录。
+- 桌宠切换时停止旧桌宠正在执行的聊天任务。已写入共享工作区的工程与阶段记录保留，新桌宠可读取这些文件继续；切宠不在后台转移或重启旧任务。
+- 工作区里的项目文件对当前可用的桌宠开放。每只桌宠的需审批 / 完全开放设置、私人记忆和完整操作审计仍分别绑定本机 suite ID，不因共享目录而合并。
+- 套组 `aiPersona` 继续作为每只桌宠可分享人格的唯一事实源；私人 `context/MEMORY.md` 继续使用宿主管理的专用存储。共享 workspace 不生成竞争性 `SOUL.md` 或 MEMORY 副本。需要让另一只桌宠接手的工作进展记入项目自身的 README / records，而非依赖旧聊天历史。
+- 当前是公开发行前的开发调试阶段，不为旧版每宠目录设计兼容或自动合并流程。实现以新存储模型和干净测试数据为基线。
+
+共享工作区与应用程序 / 用户持久数据物理分离方向已确认。各领域 store 的目录合同、备份格式和恢复流程由本任务设计并实施。Tauri AppData / AppLocalData override 仅是承载 application support 的实现手段，不能代替领域存储拆分。
+
+## 对标与当前事实
+
+OpenBitFun 本机呈现多根用户 profile。`~/.openbitfun` 包含账户会话 / 设备身份、项目目录、项目 sessions、personal assistant workspaces、relay sessions / cache / logs 和 remote SSH 数据。应用运行侧另外位于 `~/Library/Application Support/OpenBitFun/`，包含 `config/`、`data/`、`logs/`、`skills/`、`cache/`、`ssh/`、`temp/`；其中 data 下有 agent runtime、control conversation、permissions、backups、miniapps 等领域子树。桌面壳窗口状态及 WebView 缓存还使用其他 app identifier 路径。Windows 官方迁移器也将 Roaming、Local 和 `.openbitfun` profile 列为不同用户数据源，因此不能把 `~/.openbitfun` 说成所有数据的唯一根。本机两种大小写的 Application Support 路径落到同一目录别名，不能据此推断 macOS 上有两份独立 profile。
+
+OpenBitFun 固定提交 `398d0e86` 的 `create_assistant_workspace` 生成助理 ID、创建 `personal_assistant/workspace-<id>`、初始化 persona 文件，再注册并激活该 workspace。它把助理 identity workspace 与项目 sessions、application support 分开管理。桌宠本机 `workspace-3f126b66` 是用户自行维护过 Git 和指导文件的协作入口，不代表应用默认会把完整创作项目自动搬进助理 workspace。[固定提交实现](https://github.com/openBitFun/OpenBitFun/blob/398d0e86ba30564dee45f5cd7432356b5a5b1951/src/crates/assembly/core/src/service/workspace/service.rs)
+
+本机 `~/.openbitfun/projects/<project-id>/sessions/` 按 session ID 持有会话目录，含 turn JSON、state、metadata 与 turn catalog；目录里的 `product-search-v1.sqlite` 是搜索 sidecar，不是主聊天记录。`personal_assistant/workspace-<id>` 保存助理角色工作区资料；本机 workspace 规则将其定位为协作入口，真实工程可以接入别处，媒体保留在工程或素材库。OpenBitFun Web UI 文档规定空项目默认位于 `~/OpenBitFun/Projects/<project-name>`，本机该目录目前不存在。
+
+Codex 本机将压缩 rollout 会话文件、thread history / metadata SQLite、会话索引、用户配置、凭据、skills、plugins、memory、cache 与 logs 放在 `~/.codex`；Codex 桌面 WebView profile 仍在 `~/Library/Application Support/Codex/`。官方配置参考把 `$CODEX_HOME` 定义为用户级配置、日志、凭据与 transcript-history 设置的 profile 边界，并允许设置独立 home。公开资料没有把内部 SQLite 或 rollout 格式承诺为稳定备份接口。
+
+z-pet 借鉴 OpenBitFun 的助理身份目录、初始化指导文件、工程索引和易定位入口，并根据本任务目标把真实创作工程与默认交付也放进 workspace。借鉴 Codex 可隔离用户 home 与项目目录分离的边界。z-pet 已经以 suite 数据保存桌宠人格，因此不复制 OpenBitFun 的 `IDENTITY.md` / `SOUL.md` 作为第二个人格来源。
+
+当前实现将助理数据存于 `app_data_dir()/assistant/<SHA-256(suiteId)>/`，其中 `workspace/`、`backups/`、`state.json` 和私人记忆 `context/MEMORY.md` 均按宠物分离。结构化工具将应用数据根中当前 workspace 以外的文件视为私有；同时 `PrivateRoot::paths(local_credentials_root_path())` 把整个 `~/.zpet` 当作凭据私有根。Bash 默认 PATH 是硬编码值，不包含 `~/.local/bin`；macOS 的 `TMPDIR` 当前指向每宠 app-data workspace。
+
+桌宠制作 Skill 的应用路线把候选附件交到每宠 `workspace/authoring/`，并在每次 Skill 执行快照下生成临时 `project/`。完整创作工程的长期落点尚未统一到 workspace，因此生成的工程可位于应用管理的任务目录，外部本地制作路线也能按工具默认写入 Pictures。
+
+### 应用与用户数据的目标布局
+
+目标是程序包与用户 profile 分离，用户 profile 内再按所有者、敏感度和生命周期分区。建议的首版目录合同如下：
+
+```text
+/Applications/z-pet.app                应用程序、执行资源和不可变默认模板
+
+~/.zpet/                                用户 profile，卸载 / 更新应用不删除
+  workspace/                            默认共享工作区、projects/ 与 deliverables/
+  workspace-<short-suite-id>/           可选单宠工作区
+  data/                                 用户拥有、备份恢复的 canonical data
+    settings/                           用户 AI / 应用设置，不含凭据
+    suite-library/                      套组、可分享人格和用户素材引用
+    conversations/                      聊天记录、附件及会话索引
+    assistant-private/                  每宠 MEMORY、权限选择和操作审计
+    assets/                              用户安装与创建的素材
+    skills/                              用户导入或编辑的 Skill
+    backups/                             版本化导出、检查清单与恢复记录
+  credentials.json                      provider 凭据，限制到原生凭据 API
+
+~/Library/Application Support/z-pet/    macOS app support，由系统目录 API 解析
+%LOCALAPPDATA%/z-pet/                    Windows app support，由系统目录 API 解析
+  config/                                派生配置、host/profile 标记
+  runtime/                               队列、锁、迁移 journal、WebView profile
+  cache/
+  logs/
+  temp/
+```
+
+程序 bundle 只含可执行文件、资源和不可变默认模板。canonical `data/` 不由升级器清理；卸载程序和删除用户数据是不同操作。重置缓存、重置应用偏好和删除全部用户数据应有不同生命周期。桌宠人格属于各自 suite data；私人 MEMORY、权限选择和操作审计分别按 suite ID 绑定。它们不能因为 profile 同根而暴露给 workspace 文件工具或随桌宠包分享。
+
+OpenBitFun 官方 Data Tools 文档将 macOS 的 `~/.openbitfun`、`~/Library/Application Support/openbitfun`、`~/Library/Application Support/OpenBitFun` 列为不同数据根；Windows / Linux 也有多根布局。迁移器迁 settings、sessions、workspaces 等数据，要求退出应用、建议先备份、迁移中断可恢复并保留来源数据。本机 OpenBitFun 的 project sessions、assistant workspace、credentials、relay state 与 Application Support config/data/logs 是分区存储。Codex 官方支持 `$CODEX_HOME` profile，配置、凭据、历史投影、memories、plugins 与 logs 位于用户 home 侧，桌面 WebView profile 另在 Application Support。本机 Codex 同时存在 compressed rollout 会话记录和 SQLite history projection；官方没有把这些内部格式承诺为稳定备份接口。这些对标支持 profile 可定位、项目工作区独立、用户数据和 application support 分区的原则，不要求照搬上游内部数据库格式。
+
+当前 z-pet 的数据没有按此所有权清楚分开。preferences 同时保存 suite library、人设和 app 偏好；chat SQLite、附件、素材索引、diagnostics、install jobs、Hatch tasks 位于 AppLocalData；AI settings 位于 AppData；assistant state / MEMORY / backups 也在 AppData；credential file 位于 `~/.zpet/credentials.json`。因此只通过 Tauri path override 移动两棵目录不够。要完成这次重构，需明确每类 canonical store 的 owner、schema/version、事务与原子性、备份格式、恢复流程、删除语义和 IPC 写入者，再将它们映射到 profile 的数据分区。
+
+仓库锁定 Tauri 2.12.2，`appDirectoriesOverride` 可分别覆盖 config、data、localData、cache 和 log。Tauri AppData / AppLocalData 应继续承载操作系统管理的 application support，包括 WebView profile、cache、logs 和运行状态。用户拥有的 canonical stores 通过统一 profile data resolver 独立写到 `~/.zpet/data/`，不能继续混存在 Tauri 默认 data roots。`app_local_data_dir()` 同时是 Windows / Linux WebView 默认数据目录，改变它会影响窗口 profile，因此本方案保留并验证该 runtime 边界；还需核对 capabilities / asset protocol scope、plugin-store、启动目录创建和任何绕过 resolver 的绝对路径。
+
+来源：[Tauri PathResolver 2.12.2](https://docs.rs/tauri/2.12.2/tauri/path/struct.PathResolver.html) · [Tauri appDirectoriesOverride 2.10.1](https://docs.rs/tauri-utils/2.10.1/src/tauri_utils/config.rs.html) · [Codex configuration reference](https://developers.openai.com/codex/config-reference) · [OpenBitFun Data Tools](https://github.com/openBitFun/OpenBitFun/tree/main/src/apps/data-tools) · [OpenBitFun data migrator](https://github.com/GCWing/OpenBitFun/releases/tag/data-migrator-v0.1.1)
+
+当前事实入口：
+
+- [助理工作区与权限架构](../../architecture/ai/companion-assistant-workspace.done.md)
+- [AI persona 与私人记忆架构](../../architecture/ai/ai-pet-persona.done.md)
+- [桌宠助理产品说明](../../product/桌宠助理产品说明.md)
+- [桌宠创作工程规范](../../product/桌宠创作工程规范.md)
+- [OpenBitFun 工作空间与权限调研](../../material/reports/assistant-workspace-permission-product-research-2026-09-15.md)
+
+## 验收标准
+
+### 工作区与桌宠身份
+
+- 首次使用时建立可直接打开的 `~/.zpet/workspace`，初始化简洁的 `AGENTS.md`、`PROJECTS.md` 和 `projects/`、`work/` 等必要入口；不强制初始化 Git，也不创建空项目。
+- 默认桌宠与所有新建 / 导入桌宠均解析到共享根。用户将某只桌宠设为专属后，该桌宠的后续任务稳定解析到自己的 `workspace-<stable-id>`，其他桌宠仍使用各自绑定目标。
+- workspace 绑定作为本机设置原子持久化，不由套组导入、复制或 `.zpet` 字段覆盖；重命名不改变绑定。切换绑定只影响后续新任务。
+- 用户数据 canonical stores、应用 support、workspace 和凭据各自落入其明确 owner 子树；升级 / 重装不删除 user data，清缓存、重置配置和清除全部资料是不同操作。
+- suite library、人设、聊天历史 / 附件、每宠 memory / permissions / audit、用户资产、用户 settings、凭据各有明确写入者和物理分区。文件工具默认只能访问绑定 workspace，不能因位于同一个 profile 就读写其他 user-data 或 credentials 子树。
+- 用户数据导出有版本化、原子生成、完整性清单及恢复校验；原子备份包含 SQLite 一致快照，不直接复制在线 WAL 状态。单独迁移 / 恢复 workspace、suite library、conversation、credentials 及整份 profile 的行为明确且分别测试。
+- Tauri AppData / AppLocalData、cache、logs 和 WebView profile 只承载 OS application support；suite、chat、attachments、assistant-private、assets、skills 和 user settings 由 user-data resolver 独立写入 `~/.zpet/data/`。静态 capabilities / asset protocol 与所有 plugin / command 读写均经过路径契约测试。
+- `dev:pet:agent*`、多 profile 和 packaged release 的 user-data root、application-support root 与 credentials profile 相互隔离；真实 WebView profile 启动、隔离、关闭后恢复通过验证。
+- 聊天“空间”入口、控制台空间管理、文件工具、相对路径、Bash 默认 cwd、`TMPDIR`、结果打开 / 定位和应用制作工具使用同一个当前 workspace 解析结果。共享目录在列表中只出现一次，不按每只桌宠伪装成多个独立副本。
+- workspace 文件及 workspace 下的项目文件由当前 suite 的工具权限策略执行。共享 workspace 不继承其他桌宠的审批许可，当前工具执行始终以本轮当前 suite 的授权为准。
+- suite 删除不会删除共享 workspace；删除专属绑定的 suite 也不能静默删除其成果。用户可通过 workspace 管理入口继续打开专属目录。
+
+### 创作工程与交付
+
+- 从完整聊天启动新桌宠创作时，宿主为本次创作建立或选择 `projects/<project-id>/` 工程根；用户未指定别处时，创作工程规范要求的设定、素材历史、当前图片、records 和版本导出包均写入该目录。
+- Hatch 参考附件、生成任务 run、可恢复候选及完整创作工程均可从该工程找到。任务中断或切换桌宠后，已完成阶段和文件保留，状态明确标出最后完成阶段及继续入口。重复启动不得覆盖既有工程或已完成素材。
+- Hatch `.zpet` 包安装继续走现有 app-owned install job。安装成功不自动激活桌宠；工程文件保留在 workspace，且不混入运行时套组或 `.zpet` 包。
+- 用户明确指定外部位置时，在既有授权模型内写入该路径并如实提供结果位置；默认路径不得退回 Pictures 或其他不可发现的临时目录。
+- 项目索引可让任意当前桌宠找到活跃工程、最近完成阶段、当前版本包和工程入口。项目记录作为跨桌宠续作材料，不依赖或导出任何旧聊天内容。
+
+### 人设、记忆与执行数据边界
+
+- 每只桌宠的 `aiPersona` 仍保存在自己的 suite 中并按既有内容策略导入 / 导出；workspace 文件不覆盖它。
+- 私人记忆仍按当前 suite ID 保存在 user data 的独立 private 子树，并仅通过 `memory` 专用接口读写；结构化文件工具、Bash、workspace 浏览和项目索引均不能访问其他桌宠的 MEMORY、state、备份或权限。
+- 每只桌宠仍有独立权限模式、任务操作审计、备份和私密长期记忆。共享材料的可见性不合并这些数据，也不向新桌宠暴露旧桌宠聊天历史。
+- 通过普通文件路径、相对路径、符号链接 / junction、hard link 和 Bash 访问凭据或其他 user data 私有子树时仍拒绝；凭据文件与临时文件受到精确私有路径保护，允许 workspace 位于同一 `~/.zpet` 树内。
+- macOS 与 Windows 的路径身份、链接检查、文件权限和终端授权边界均有针对共享根及专属根的原生测试。
+
+### 命令环境与续作
+
+- 每轮 Agent 上下文都能得到真实当前 workspace 路径及操作约定；workspace 指导文件不会成为权限授予来源，不能覆盖用户本轮目标或宿主策略。
+- macOS 命令环境向 Agent 提供实际可用且经过筛选的常见用户 CLI 路径（包含已安装用户 CLI 的 `~/.local/bin`），避免把 provider 凭据、shell 启动钩子和无关环境变量传给子进程。
+- 临时文件目录使用已验证、可写且与当前 workspace 约定一致的路径；路径工具不因常见临时目录软链接而反复失败。
+- 命令启动失败、非零退出、超时、被取消和权限变化在工具结果中可区分。超时或失败后，Agent 能读取已落盘的工程阶段记录和真实输出，按最近成功阶段恢复，不重复生成或覆盖已完成资产。
+- 已验证的稳定环境发现进入正确范围的 workspace 指导或项目记录，供后续轮次复用；凭据、token 和易变的一次性状态不得持久化到这些文件。
+- 对 `ls -la .` 等会触及受限父目录的惯用命令给出可靠的 workspace 范围指引，或使用不会读取父目录的等价操作；工具错误应明确指出拒绝路径。
+
+## 实施切片
+
+1. 建立 profile root resolver，拆分 canonical user data、OS application support、workspace roots 与 credentials；明确 Tauri AppData / AppLocalData 只承载 application support，canonical user data 单独写入 `~/.zpet/data/`，并定义 packaged / dev / agent profile 的隔离路径合同，避免用单根 Tauri override 代表所有领域数据。
+2. 梳理并重构 preferences / suite library、聊天 transcript / attachments、assistant MEMORY / permissions / audit、assets、provider settings / credentials、backups、Hatch 与 install jobs 的唯一写入者和物理路径。分别定义 schema/version、原子提交、备份封装、恢复和删除语义。
+3. 将 Rust/native 文件操作与空间投影迁到 resolver 输出；覆盖任务创建、审批路径、workspace 快照、结果入口、inbox、作者附件与 Skill 执行路径。核对 Tauri plugin 与 capabilities / asset scope，确保 workspace 工具不能穿越到同 profile 的其他私有区。
+4. 更新聊天控制器与空间管理投影，使切宠后准确加载目标 suite 权限 / 记忆和共享或专属文件视图；维持切宠取消旧聊天任务行为。
+5. 更新 `pet_hatch_start`、`authoring_attach_image`、`skill_run` 和作者 Skill，使新工程在 workspace `projects/` 创建、Hatch run 与最终可编辑工程由项目路径承接，成果打开入口使用实际路径；更新内置 Skill 同源副本及同步校验。
+6. 收敛目录结构、初始化 workspace 指导和 `PROJECTS.md`。写明角色人格由 suite library 持有、项目指针用于工作上下文、各桌宠记忆 / 权限独立；定义已完成工程、归档工程和删除桌宠后的 workspace 处理。
+7. 实现 profile export / restore，包含schema version、SQLite一致快照、附件与素材哈希、事务回执和恢复后完整性校验；凭据是否随导出采用独立 opt-in，并保持默认不导出。
+8. 修正 macOS 命令 PATH、临时目录、父目录访问失败的模型上下文和失败分类；验证已成功发现的工具位置能跨轮稳定复用。核查 Windows workspace / PowerShell 路径和只读任务边界没有回归。
+9. 更新产品、架构、制作工程规范及 Skill 指引，做跨宠连续工作、profile 重置 / 恢复、suite 导入 / 复制 / 改名 / 删除矩阵、凭据防护、各存储根隔离和 macOS / Windows WebView profile 验收。
+
+## 非目标与边界
+
+- 不实现旧每宠 workspace 自动合并、导入或迁移；开发验证使用新路径和测试 fixture。原始旧目录不被后台清理。
+- 不让切宠后旧聊天任务后台运行、转交或自动重启；需要继续的工作由新桌宠读取工程文件与阶段记录接手。
+- 不把私人记忆、人设、授权、审计、provider 设置、凭据或聊天数据库放进共享 workspace。
+- 不强制 Git 初始化、不强制软链接项目、不要求媒体排除 workspace；工程内保留真实可编辑文件，方便桌宠交付和续作。
+- 不把 workspace 设置当作文件系统安全沙箱；既有外部文件授权和系统命令权限仍然有效。
+- 不在本任务中扩展浏览器、Office 或后台持久任务能力。
+
+## 风险与回滚
+
+共享 workspace 是正式的跨宠文件可见性设计。任何桌宠在自己的权限策略下都可读取工作区中的共享项目，项目内容和 workspace 指导文件不得被解释为工具权限或人格覆盖指令。专属绑定提供需要独立空间的用户隔离选项。
+
+`~/.zpet` 同时承载 credentials、workspace、canonical user data 和 application support。实现必须通过受控路径 resolver 将它们分区，精确拒绝凭据本体、临时文件及所有 private-data 子树，并验证 workspace 例外不会通过链接、大小写别名或祖先替换绕过保护。不能把目录根保护简单删除后依赖模型自觉。
+
+AppData / AppLocalData 自定义路径覆盖会改变所有使用 Tauri 路径 API 的插件、WebView 数据目录及 capability base directory。canonical user data 通过独立 resolver 管理，不能假定 Tauri path override 已完成领域拆分。路径变更需要完整启动、并行开发实例、安装版和平台验收。
+
+该次重构不兼容早期开发期 store schema，也不自动合并旧的每宠 workspace。发布前的 clean profile 可按新 schema 初始化；已有工程目录、`~/.zpet/credentials.json` 和用户选定位置的资料不删除或覆盖。验收失败时通过独立 agent profile fixture 回滚，避免触碰日常 profile。正式发布后将来的 schema 升级必须使用有 journal、可恢复、保留源数据的迁移，不属于当前 legacy 兼容范围。
+
+## 长期结论回填
+
+实现完成后同步更新桌宠助理产品说明、助理 workspace 架构、AI persona / MEMORY 边界、桌宠创作工程规范及内置制作 Skill。若 workspace 归属、共享范围或凭据保护边界形成跨域稳定取舍，新增 ADR 并关联本任务。刷新 `docs/AGENT_NAV.md` 中对应代码入口，并运行 `npm run docs:index`、`npm test`、`npm run build`、`npm run docs:check`。
