@@ -4,7 +4,7 @@ import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import { mountPetConsoleApp } from "./app";
-import { createStorageStub, createTestAppearance, openAiPanel, openAiSettingsFormForPreset } from "./test-helpers";
+import { chooseAiServicePreset, createStorageStub, createTestAppearance, openAiPanel, openAiProviderSelection, openAiSettingsFormForPreset } from "./test-helpers";
 
 describe("continuous AI model editor", () => {
 	afterEach(() => { document.body.replaceChildren(); });
@@ -216,6 +216,59 @@ describe("continuous AI model editor", () => {
 		expect(store.getConfigurations()).toHaveLength(0);
 		expect(credentials.getSnapshot()).toEqual({});
 		cleanup();
+	});
+
+	// ZP-2026-0182：管理窗口标题栏的「添加模型」沿用既有保留草稿提示，不破坏表单生命周期。
+	it("routes the services window add-model entry through the retained draft prompt", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const store = createMemoryAiSettingsStore();
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore: store });
+		try {
+			openAiPanel(root, "models");
+			// 先造一个保留草稿：改动服务商名称后选择「保留并关闭」。
+			openAiProviderSelection(root);
+			chooseAiServicePreset(root, "custom-openai-compatible");
+			const name = root.querySelector<HTMLInputElement>('[data-ai-setting="serviceName"]')!;
+			name.value = "Draft account";
+			name.dispatchEvent(new Event("input", { bubbles: true }));
+			root.querySelector<HTMLButtonElement>("[data-ai-settings-form-cancel]")!.click();
+			root.querySelector<HTMLButtonElement>('[data-ai-settings-choice="preserve"]')!.click();
+			await Promise.resolve();
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+
+			// 取消：草稿提示叠在管理窗口上，窗口原样保留。
+			root.querySelector<HTMLButtonElement>('[data-ai-settings-page-open="connections"]')!.click();
+			expect(root.querySelector("[data-ai-services-dialog]")).not.toBeNull();
+			root.querySelector<HTMLButtonElement>("[data-ai-services-add-model]")!.click();
+			expect(root.querySelector('[data-ai-settings-choice-dialog]')?.textContent).toContain("已有未保存的草稿");
+			root.querySelector<HTMLButtonElement>('[data-ai-settings-choice="continue"]')!.click();
+			await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-choice-dialog]")).toBeNull());
+			expect(root.querySelector("[data-ai-services-dialog]")).not.toBeNull();
+
+			// 继续编辑：恢复保留的草稿，管理窗口退出，关闭表单后回到主页而不是窗口。
+			root.querySelector<HTMLButtonElement>("[data-ai-services-add-model]")!.click();
+			root.querySelector<HTMLButtonElement>('[data-ai-settings-choice="resume"]')!.click();
+			await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).not.toBeNull());
+			expect(root.querySelector("[data-ai-services-dialog]")).toBeNull();
+			expect(root.querySelector<HTMLInputElement>('[data-ai-setting="serviceName"]')?.value).toBe("Draft account");
+			root.querySelector<HTMLButtonElement>("[data-ai-settings-form-cancel]")!.click();
+			root.querySelector<HTMLButtonElement>('[data-ai-settings-choice="preserve"]')!.click();
+			await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
+			expect(root.querySelector("[data-ai-services-dialog]")).toBeNull();
+
+			// 放弃草稿并添加：退出管理窗口，进入新的服务商选择；取消后落回「管理服务商」。
+			root.querySelector<HTMLButtonElement>('[data-ai-settings-page-open="connections"]')!.click();
+			root.querySelector<HTMLButtonElement>("[data-ai-services-add-model]")!.click();
+			root.querySelector<HTMLButtonElement>('[data-ai-settings-choice="discard"]')!.click();
+			await vi.waitFor(() => expect(root.querySelector("[data-ai-service-preset-chooser]")).not.toBeNull());
+			expect(root.querySelector("[data-ai-services-dialog]")).toBeNull();
+			expect(root.querySelector("[data-ai-retained-draft]")).toBeNull();
+			root.querySelector<HTMLButtonElement>("[data-ai-settings-form-cancel]")!.click();
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+			expect(document.activeElement?.hasAttribute("data-ai-manage-services")).toBe(true);
+			expect(store.getConfigurations()).toHaveLength(0);
+		} finally { cleanup(); root.remove(); }
 	});
 
 	it("discards discovery results from an earlier credential version", async () => {

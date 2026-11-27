@@ -116,7 +116,7 @@ Related: ZP-2026-0029, ZP-2026-0089, ZP-2026-0091, ZP-2026-0114, ZP-2026-0127, d
 
 自动化门禁：
 
-- `npm test`：423 个测试文件、6086 个用例通过，2 个跳过。
+- `npm test`：423 个测试文件、6087 个用例通过，2 个跳过（含 `ops/pi/auth-status.test.mjs` 14 个、`src/ai/ai-tauri-auth-status-runner.test.ts` 2 个）。
 - `npm run build`（`build:pi`、`build:authoring`、`tsc`、`vite build`）通过。
 - `npm run docs:check` 通过。
 
@@ -127,9 +127,9 @@ Related: ZP-2026-0029, ZP-2026-0089, ZP-2026-0091, ZP-2026-0114, ZP-2026-0127, d
 | 每项只呈现名称、模型数、必要的「待填写 API Key」与编辑 / 删除两个动作，无更多菜单 | `ai-settings-configuration-card.test.ts`「renders one compact row…」；面板测试「no longer renders service-level…」断言每行按钮恰为 `["编辑", "删除服务商"]` |
 | 不再出现服务商级开始聊天 / 测试 / 检查认证 / 查看概览 / 管理模型 / 状态驱动修复 | 面板测试「no longer renders service-level chat, repair, auth check or overview entry points」逐个选择器断言为空，且全程 `openPetChatWindow` 未被调用；原卡片修复 / 聊天 / 认证用例已改写为模型池行等价保障 |
 | 无必填 Key 的服务不提示；缺失时提示可见，编辑可打开表单并聚焦可修复字段 | 卡片测试对 `authPolicy: none`、`optional`、沿用旧版共享 Key 三种情形断言无提示；面板测试与真实页面均确认缺 Key 行点「编辑」后焦点落在 API Key 输入 |
-| 「添加模型」沿用连续流程；打开 / 取消 / 保存后窗口与焦点一致，无嵌套窗口或丢失返回路径 | 面板测试「opens the add-model flow…」「leaves the services window…」「returns to AI settings after saving…」「returns focus to the page header add-model entry…」；真实页面任一时刻只有一层 `aria-modal="true"` |
+| 「添加模型」沿用连续流程；打开 / 取消 / 保存后窗口与焦点一致，无嵌套窗口或丢失返回路径 | 面板测试「opens the add-model flow…」「leaves the services window…」「returns to AI settings after saving…」「returns focus to the page header add-model entry…」；`ai-settings-editor-workflow.test.ts`「routes the services window add-model entry through the retained draft prompt」覆盖保留草稿的取消 / 继续编辑 / 放弃并添加三个分支；真实页面任一时刻只有一层 `aria-modal="true"` |
 | 删除确认仍列出模型并保持凭据清理、账号隔离与会话引用语义 | `ai-settings-provider-delete.test.ts` 5 个用例未改语义（仅去掉菜单点击与同步 toast 文案）；卡片测试「describes deleted model members…」；真实页面确认文案列出 10 个模型 |
-| 设置 UI 不再触发认证检查；Pi 认证调用、原生 command、worker、随包资源与测试 / 清单仍可构建验证 | 源码中 `aiAuthStatusRunner` / `setAiAuthStatus` 无残留；`src/ai/ai-tauri-auth-status-runner.test.ts` 与 `ops/pi/auth-status.test.mjs` 在 `npm test` 中通过；`src-tauri/src/lib.rs` 的 `ai_get_auth_status` 注册、`ops/pi/*` 与发行清单未改动，`build:pi` 通过 |
+| 设置 UI 不再触发认证检查；Pi 认证调用、原生 command、worker、随包资源与测试 / 清单仍可构建验证 | 源码中 `aiAuthStatusRunner` / `setAiAuthStatus` 无残留；`git diff e5e15add..HEAD -- src/ai src-tauri ops` 为空；`src/ai/ai-tauri-auth-status-runner.test.ts` 与 `ops/pi/auth-status.test.mjs` 在 `npm test` 中通过；`src-tauri/src/lib.rs` 的 `ai_get_auth_status` 注册、`ops/pi/*` 与发行清单未改动，`build:pi` 通过 |
 | 文案统一为「服务商」与「API Key」 | AI 设置界面源文件中「供应商」「密钥」已清零；相关断言已同步。边界见下 |
 | 三档视口下检查窗口、删除确认与添加 / 编辑表单，无横向溢出、主操作截断或焦点丢失 | 见下方真实页面观察 |
 | 受影响测试与三项门禁通过 | 见上方自动化门禁 |
