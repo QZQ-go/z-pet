@@ -85,10 +85,16 @@ async fn history_namespace_never_falls_through_to_disk_or_writes() {
             "{result}"
         );
     }
-    assert!(fs::read_dir(task.workspace_path())
+    // 被拒绝的调用没有落到磁盘：工作区里只剩宿主初始化的标准入口。
+    let mut written: Vec<String> = fs::read_dir(task.workspace_path())
         .unwrap()
-        .next()
-        .is_none());
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    written.sort();
+    assert_eq!(
+        written,
+        ["AGENTS.md", "PROJECTS.md", "deliverables", "projects", "work"]
+    );
     assert!(task.state.lock().unwrap().tasks[0].approval.is_none());
 }
 

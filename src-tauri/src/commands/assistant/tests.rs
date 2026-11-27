@@ -409,7 +409,11 @@ async fn workspace_persists_and_is_shared_until_a_pet_is_bound_to_its_own() {
     assert_eq!(snapshot.workspace_binding, "dedicated");
     let dedicated = PathBuf::from(snapshot.workspace_path);
     assert_ne!(dedicated, shared);
-    assert_eq!(fs::read_dir(&dedicated).unwrap().count(), 0);
+    // 新建的专属工作区只有宿主初始化的标准入口，没有从共享工作区搬来的文件。
+    assert_eq!(fs::read_dir(&dedicated).unwrap().count(), 5);
+    assert!(dedicated.join("AGENTS.md").is_file());
+    assert!(dedicated.join(layout::PROJECTS_DIRECTORY).is_dir());
+    assert!(!dedicated.join("总结.md").exists());
     assert!(shared.join("总结.md").is_file());
     let own = begin_task_at(&home, "pet-2", "task-5", "pet-chat", "notes").unwrap();
     assert_eq!(own.workspace_path(), dedicated);

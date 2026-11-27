@@ -64,7 +64,7 @@
 ## 生成与输出目录
 - `dist/` 是前端构建产物目录。
 - `src-tauri/target` 和 `src-tauri/gen/schemas` 是 Rust/Tauri 生成的产物，不应手动修改。
-- 用户数据在用户 profile `~/.zpet`：`data/` 下按 settings / suite-library / conversations / assets / skills 分区，凭据是同级的 `credentials.json`；安装、更新与卸载应用不删除也不覆盖。Tauri 的 AppData / AppLocalData 只承载可重建的 application support。路径只经 `src-tauri/src/profile.rs` 解析（`npm run ops:profile-paths` 打印当前环境的解析结果），`ZPET_PROFILE_HOME` / `ZPET_CREDENTIALS_FILE` 可分别覆盖；非默认 identifier 的实例自动使用各自 application support 下的隔离 profile，不写日常 profile。合同见 [用户 profile 存储](docs/architecture/state/user-profile-storage.doing.md)。
+- 用户数据在用户 profile `~/.zpet`：`data/` 下按 settings / suite-library / conversations / assets / skills 分区，凭据是同级的 `credentials.json`；安装、更新与卸载应用不删除也不覆盖。Tauri 的 AppData / AppLocalData 只承载可重建的 application support。路径只经 `src-tauri/src/profile.rs` 解析（`npm run ops:profile-paths` 打印当前环境的解析结果），`ZPET_PROFILE_HOME` / `ZPET_CREDENTIALS_FILE` 可分别覆盖；非默认 identifier 的实例自动使用各自 application support 下的隔离 profile，不写日常 profile。合同见 [用户 profile 存储](docs/architecture/state/user-profile-storage.doing.md)。`workspace/` 在首次解析助理时建立，自带 `AGENTS.md`、`PROJECTS.md` 与 `projects/`、`work/`、`deliverables/` 入口（模板在 `src-tauri/resources/workspace/`，随二进制编译，不覆盖已有文件）。
 
 ## 工作流规范
 - 在写代码前都需要阅读 docs/README.md 文件，然后根据指示或者需要先阅读需要的材料再进行实际代码工作

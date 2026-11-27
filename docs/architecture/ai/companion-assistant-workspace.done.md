@@ -15,6 +15,7 @@
 每只桌宠的私有数据存储在用户 profile 的 `data/assistant-private/<SHA-256(suiteId)>/`，工作区按绑定落在 `<profile>/workspace` 或 `<profile>/workspace-<短 ID>`（ZP-2026-0181，分区合同见[用户 profile 存储](../state/user-profile-storage.doing.md)）：
 
 - `workspace`：默认是所有桌宠共用的共享工作区，收纳用户托管材料和默认新成果；用户可在聊天空间窗把单只桌宠切换为专属工作区 `workspace-<sha256(suiteId) 前 12 位>`。绑定保存在该 suite 私有目录的 `workspace.json`，只取决于本机 suite ID，改名不影响，切换只影响后续新任务且不搬运文件；活动任务进行中时原生拒绝切换（`task-active`）。
+- 工作区首次建立时写入标准入口（ZP-2026-0181 切片 6）：`AGENTS.md` 说明目录与约定，`PROJECTS.md` 是工程索引（每个创作工程一行：入口、状态、当前版本、最近完成的阶段），另有 `projects/`、`work/`、`deliverables/` 三个空目录；不初始化 Git，也不建空工程。模板随二进制编译，已存在的条目（含符号链接）一律不覆盖，用户删掉的入口不重建。指导文件写明人格由 suite library 持有、各宠记忆 / 权限独立、工程生命周期（在制 / 现役 / 退役 / 搁置）和删除桌宠后的处理，并且自己不是权限来源：宿主不从工作区读取权限，授权始终来自当前 suite 与本轮用户要求；每轮上下文向模型点明这一点。
 - `backups/`：结构化写入与编辑前的原件，与操作记录关联，随 suite 私有数据保存而不进入共享工作区。
 - `state.json`：版本 1，权限模式与最近 100 个任务；记录目标、工具、结果、字节数、时间及备份路径；命令另记 command / exitCode / outputPath，不存储读取正文。新增审计字段可选，旧状态仍可读。任务另保存可选 conversationId / messageId，来自请求上下文，随任务创建原子持久化，用于恢复聊天轮次归属；诊断关闭不影响这些字段。
 

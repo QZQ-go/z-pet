@@ -50,8 +50,8 @@
 | `data/skills/` | `registry.json`、`imported/` | native skills registry 命令 |
 | `credentials.json` | provider 凭据 | 原生凭据命令；权限位在每次读写前收紧 |
 | `data/assistant-private/<sha256(suiteId)>/` | `state.json`（权限模式与最近任务）、`workspace.json`（工作区绑定）、`context/`（私人 MEMORY）、`backups/`（结构化写入前的原件）、移除时的 `space.json` | native assistant 模块；`memory` 专用接口是 MEMORY 的唯一出入口 |
-| `workspace` | 所有未绑定专属的桌宠共用的默认工作区，含 `inbox/` | native assistant 在首次任务时创建；通用文件工具把它当作自有空间 |
-| `workspace-<sha256(suiteId) 前 12 位>` | 用户为单只桌宠绑定的专属工作区 | 同上；绑定切换只影响后续新任务 |
+| `workspace` | 所有未绑定专属的桌宠共用的默认工作区：`AGENTS.md`、`PROJECTS.md`、`projects/`、`work/`、`deliverables/` 与按需创建的 `inbox/` | native assistant 在首次解析 suite 时创建并补齐标准入口；之后的内容归用户与桌宠 |
+| `workspace-<sha256(suiteId) 前 12 位>` | 用户为单只桌宠绑定的专属工作区，标准入口同上 | 同上；绑定切换只影响后续新任务 |
 | `data/backups/` | 实施中：版本化 profile 导出与恢复记录 | 切片 7 |
 
 应用偏好（主题、缩放、渲染偏好等）与套组库同在 `preferences.json`：整库 CAS 是备份导入、旧设置恢复和内联图片迁移的提交语义，首版不把它拆成两个文件。
@@ -65,11 +65,14 @@
 - 每只 suite 的私有数据在 `<home>/data/assistant-private/<sha256(suiteId)>/`，与工作区分开：`state.json`（权限模式与最近任务）、`context/`（私人 MEMORY）、`backups/`、`workspace.json`，以及套组移除时写入的 `space.json`。
 - 文件工具的私有边界是“profile 根下除当前工作区外全部私有”，再精确登记 profile 之外的私有位置：application support 两个根、凭据文件及其原子写临时文件；按 identifier 隔离的实例另把用户目录下的整个日常 profile 设为私有。凭据保护精确到文件本身，不扩大到所在目录。macOS 的 shell 沙箱使用同一组路径：profile 根除当前工作区外拒绝读写，其余私有根整体拒绝。
 - 收件箱路径只在 `<home>/workspace/inbox/<requestId>/<payload>` 或 `<home>/workspace-<短 ID>/inbox/…` 下有效，逐级拒绝链接并核对请求记录中的负载哈希。
+- 工作区首次建立时由宿主写入标准入口：`AGENTS.md`（目录与约定）、`PROJECTS.md`（工程索引，每个创作工程一行：入口、状态、当前版本、最近完成的阶段）与 `projects/`、`work/`、`deliverables/` 三个空目录；`inbox/` 由投递按需创建。模板随二进制编译（`src-tauri/resources/workspace/`），共享与专属工作区各得一份，措辞只差一句说明工作区是否共用。不初始化 Git，也不建空工程。
+- 已存在的条目一律不动，包括符号链接；用户删掉的入口不会被重建。只有早于这份约定的工作区（标准入口一项都没有）会在下一次解析时补齐。空间列表本身仍不初始化任何目录。
+- 指导文件只说明约定，不是权限来源：宿主不从工作区读取权限或人格，文件工具与 shell 的授权始终来自当前 suite 的权限模式和本轮用户要求。每轮上下文（`capability_context`）告知模型当前工作区路径、这两个文件的用途和这一条边界。
 - 空间投影按工作区而非按桌宠：共享工作区固定为 `shared`、只占一条并列出绑定到它的桌宠；专属工作区以 12 位短 ID 为键，按 canonical 判定 attached / preserved / unconfirmed。套组移除只为“绑定专属且目录已存在”的 suite 写身份 sidecar，共享工作区不产生保留项。
 
 ## application support
 
-Tauri 的 AppData / AppLocalData 只承载可重建的运行状态，不再是任何 canonical user data 的落点：`diagnostics/`（诊断库与聊天 trace）、`diagnostics/runtime/`（运行证据）、`management/`（外部管理通道）、`install-jobs/`（含外部投递 `drop/` 与提交证据 `evidence/`）、`hatch-tasks/`、`pet-window-state.json`、`app-update-*.json`，以及暂留在此处的 `assistant/`（切片 2b 迁入 profile）。
+Tauri 的 AppData / AppLocalData 只承载可重建的运行状态，不再是任何 canonical user data 的落点：`diagnostics/`（诊断库与聊天 trace）、`diagnostics/runtime/`（运行证据）、`management/`（外部管理通道）、`install-jobs/`（含外部投递 `drop/` 与提交证据 `evidence/`）、`hatch-tasks/`、`pet-window-state.json`、`app-update-*.json`。
 
 全仓库只有 `profile::app_support` 直接调用 Tauri 的 data root 解析；`tauri_data_roots_are_resolved_only_through_app_support` 扫描源码，任何新的直接调用都会让测试失败。`app_local_data_dir()` 同时是 Windows / Linux 的 WebView 数据目录，不改变它的解析结果。
 
