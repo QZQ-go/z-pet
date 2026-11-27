@@ -139,7 +139,33 @@ fn profile(context: &ExecutionContext) -> files::Result<String> {
             quoted(&denied.path)?
         ));
     }
+    // `ls -la .` 这类惯用命令会 stat `..`：只放行工作区父目录自身的元数据，列出或读取
+    // 其中的内容仍然拒绝。Seatbelt 里后出现的规则优先，所以放在最后。
+    if let Some(parent) = context.workspace.parent() {
+        profile.push_str(&format!(
+            "(allow file-read-metadata (literal {}))\n",
+            quoted(parent)?
+        ));
+    }
     Ok(profile)
+}
+
+/// 进程的退出码：正常退出用真实退出码，被信号终止时按 shell 惯例报 `128 + 信号`，
+/// 让“没启动起来”“非零退出”“被杀掉”在结果里可区分。
+pub(super) fn exit_code(status: Option<&std::process::ExitStatus>) -> Option<i32> {
+    status.and_then(|status| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ExitStatusExt;
+            return status
+                .code()
+                .or_else(|| status.signal().map(|signal| 128 + signal));
+        }
+        #[cfg(not(unix))]
+        {
+            status.code()
+        }
+    })
 }
 #[cfg(target_os = "macos")]
 fn spawn_mac(
@@ -161,11 +187,9 @@ fn spawn_mac(
         .arg(parsed.args["command"].as_str().ok_or("invalid-arguments")?);
     command.current_dir(&parsed.path).env_clear();
     // Keep provider tokens, shell initialization hooks and loader variables out of the child.
+    // PATH 只来自筛选过的真实目录（ZP-2026-0181 切片 8）。
     command
-        .env(
-            "PATH",
-            "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
-        )
+        .env("PATH", &super::environment::current().path)
         .env("LANG", "en_US.UTF-8")
         .env("LC_ALL", "en_US.UTF-8");
     if let Some(home) = std::env::var_os("HOME") {
@@ -174,8 +198,12 @@ fn spawn_mac(
     if let Some(user) = std::env::var_os("USER") {
         command.env("USER", user);
     }
+    // 临时文件落在工作区自己的隐藏目录：既在工作区约定内，也不再把临时文件直接
+    // 混进工作区根；共享工作区与其他桌宠共用这一个临时目录。
+    let temporary = context.workspace.join(super::layout::TEMP_DIRECTORY);
+    let _ = std::fs::create_dir(&temporary);
     command
-        .env("TMPDIR", &context.workspace)
+        .env("TMPDIR", &temporary)
         .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -369,7 +397,7 @@ pub(super) async fn execute(
         } else {
             "command-failed"
         };
-        let mut result = json!({"ok":code == "executed","code":code,"path":parsed.path,"content":content,"exitCode":status.and_then(|s| s.code()),"timedOut":timed_out,"truncated":truncated});
+        let mut result = json!({"ok":code == "executed","code":code,"path":parsed.path,"content":content,"exitCode":exit_code(status.as_ref()),"timedOut":timed_out,"truncated":truncated});
         if let Some(path) = output_path {
             result["outputPath"] = json!(path);
         }

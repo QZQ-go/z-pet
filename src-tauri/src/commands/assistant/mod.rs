@@ -1,5 +1,6 @@
 //! Local assistant spaces, task-scoped approval and auditable text operations.
 pub(crate) mod app_tools;
+mod environment;
 mod files;
 pub(crate) mod memory_backup;
 pub(crate) use files::PinnedTextResource;
@@ -485,6 +486,7 @@ fn suite(profile_home: &Path, id: &str) -> Result<Shared, String> {
     let binding = layout::read_binding(&home, id)?;
     let workspace = layout::workspace_for(&home, id, binding)?;
     layout::prepare_workspace(&workspace, binding)?;
+    layout::synchronize_environment(&workspace)?;
     let mut stored = if directory.join("state.json").exists() {
         let path = directory.join("state.json");
         let identity = files::inspect(&path).map_err(str::to_owned)?;
@@ -935,9 +937,13 @@ impl TaskGuard {
     }
     pub(crate) fn capability_context(&self) -> String {
         let shell = if cfg!(windows) {
-            "The operating system is Windows. The bash tool runs Windows PowerShell 5.1, NOT Bash: use PowerShell syntax (Get-Content, Move-Item -LiteralPath, Test-Path), single-quoted literal paths and semicolons, not Unix commands or &&. PowerShell runs as the current user with task approval and a supervised foreground process tree; it is NOT a filesystem sandbox. Never access z-pet private data, credentials or another pet's space through shell. Read-only tasks cannot use shell; use the structured read/ls/find/grep tools and write new summaries in your workspace. Do not start detached programs, scheduled tasks, services or WMI-launched processes."
+            "The operating system is Windows. The bash tool runs Windows PowerShell 5.1, NOT Bash: use PowerShell syntax (Get-Content, Move-Item -LiteralPath, Test-Path), single-quoted literal paths and semicolons, not Unix commands or &&. PowerShell runs as the current user with task approval and a supervised foreground process tree; it is NOT a filesystem sandbox. Never access z-pet private data, credentials or another pet's space through shell. Read-only tasks cannot use shell; use the structured read/ls/find/grep tools and write new summaries in your workspace. Do not start detached programs, scheduled tasks, services or WMI-launched processes.".to_owned()
         } else {
-            "The operating system is macOS. bash runs /bin/bash without profiles under the host's private-data sandbox. Read-only tasks cannot write through shell."
+            format!(
+                "The operating system is macOS. bash runs /bin/bash without profiles under the host's private-data sandbox with PATH={} and TMPDIR={} (inside the workspace; scratch files there can be discarded). Only HOME, USER and locale are inherited from the app; provider credentials and shell startup hooks never reach commands. Tool locations are listed in ENVIRONMENT.md in the workspace. The workspace's parent directory is private: `ls -la` in the workspace works, but listing or reading anything above the workspace is denied and reports `Operation not permitted` — use paths inside the workspace or ask for access to an external directory. exitCode 127 means the command was not found, 126 not executable, 128+N killed by signal N. Read-only tasks cannot write through shell.",
+                environment::current().path,
+                self.workspace.join(layout::TEMP_DIRECTORY).display()
+            )
         };
         // 如实告诉模型工作区是共享还是专属：共享工作区里有其他桌宠的成果，
         // 专属工作区与每只桌宠的私有数据不对其他桌宠开放。
@@ -1559,6 +1565,18 @@ struct Parsed {
     expected: String,
     args: Value,
 }
+/// 工作区之外的绝对路径按真实路径使用（ZP-2026-0181 切片 8）：macOS 的 `/tmp`、`/var`
+/// 等常见位置带符号链接祖先，而固定描述符不跟随链接，先把别名解析掉。工作区内的路径
+/// 保持原样，符号链接仍被拒绝；别名若落进 profile 私有区域，由 `permitted_path` 拒绝。
+fn resolve_external(path: PathBuf, workspace: &Path) -> PathBuf {
+    // Windows 在规范化前拒绝 reparse point（含 junction），不做别名解析。
+    if !cfg!(windows) && path.is_absolute() && !path.starts_with(workspace) {
+        crate::profile::resolve_aliases(path)
+    } else {
+        path
+    }
+}
+
 impl Parsed {
     fn new(name: &str, args: &Value, workspace: &Path) -> Result<Self, &'static str> {
         let object = args.as_object().ok_or("invalid-arguments")?;
@@ -1608,7 +1626,7 @@ impl Parsed {
             None if matches!(name, "bash" | "exec_start" | "grep" | "find" | "ls") => ".",
             _ => return Err("invalid-arguments"),
         };
-        let path = files::absolute(path_str, workspace)?;
+        let path = resolve_external(files::absolute(path_str, workspace)?, workspace);
         let operation = match name {
             "write" => match files::inspect(&path) {
                 Ok(_) => "update",
@@ -1628,7 +1646,7 @@ impl Parsed {
             return Err("unsupported-file-type");
         }
         let scope = match args.get("scope") {
-            Some(Value::String(v)) => files::absolute(v, workspace)?,
+            Some(Value::String(v)) => resolve_external(files::absolute(v, workspace)?, workspace),
             Some(_) => return Err("invalid-arguments"),
             None if operation == "create" => {
                 files::existing_ancestor(path.parent().ok_or("invalid-path")?)?

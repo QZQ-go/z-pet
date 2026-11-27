@@ -21,7 +21,7 @@
 
 定义用户拥有的持久数据放在哪里、由谁写入，以及它们与应用程序包和可重建的 application support 如何分离。来源是 [ZP-2026-0181](../../tasks/doing/ZP-2026-0181-assistant-shared-workspace.md)：安装、更新、重装或卸载程序包不得覆盖或删除用户数据；`~/.zpet` 整体不是可被模型访问的工作区。
 
-任务仍在推进。本文只把已经落地并经测试的部分写成当前事实，标注“实施中”的分区以后续切片为准；全部完成后再改为 `done`。profile 导出 / 恢复与命令环境尚未实施。
+任务仍在推进。本文只把已经落地并经测试的部分写成当前事实，标注“实施中”的分区以后续切片为准；全部完成后再改为 `done`。profile 导出 / 恢复尚未实施。
 
 ## 路径合同
 
@@ -65,7 +65,7 @@
 - 每只 suite 的私有数据在 `<home>/data/assistant-private/<sha256(suiteId)>/`，与工作区分开：`state.json`（权限模式与最近任务）、`context/`（私人 MEMORY）、`backups/`、`workspace.json`，以及套组移除时写入的 `space.json`。
 - 文件工具的私有边界是“profile 根下除当前工作区外全部私有”，再精确登记 profile 之外的私有位置：application support 两个根、凭据文件及其原子写临时文件；按 identifier 隔离的实例另把用户目录下的整个日常 profile 设为私有。凭据保护精确到文件本身，不扩大到所在目录。macOS 的 shell 沙箱使用同一组路径：profile 根除当前工作区外拒绝读写，其余私有根整体拒绝。
 - 收件箱路径只在 `<home>/workspace/inbox/<requestId>/<payload>` 或 `<home>/workspace-<短 ID>/inbox/…` 下有效，逐级拒绝链接并核对请求记录中的负载哈希。
-- 工作区首次建立时由宿主写入标准入口：`AGENTS.md`（目录与约定）、`PROJECTS.md`（工程索引，每个创作工程一行：入口、状态、当前版本、最近完成的阶段）与 `projects/`、`work/`、`deliverables/` 三个空目录；`inbox/` 由投递按需创建。模板随二进制编译（`src-tauri/resources/workspace/`），共享与专属工作区各得一份，措辞只差一句说明工作区是否共用。不初始化 Git，也不建空工程。
+- 工作区首次建立时由宿主写入标准入口：`AGENTS.md`（目录与约定）、`PROJECTS.md`（工程索引，每个创作工程一行：入口、状态、当前版本、最近完成的阶段）与 `projects/`、`work/`、`deliverables/` 三个空目录；`inbox/` 由投递按需创建。宿主维护的两个入口始终存在：`.tmp/`（命令的 `TMPDIR`）与 `ENVIRONMENT.md`（命令环境：PATH、临时目录、常用工具位置，只有路径；内容变化时原子更新）。模板随二进制编译（`src-tauri/resources/workspace/`），共享与专属工作区各得一份，措辞只差一句说明工作区是否共用。不初始化 Git，也不建空工程。
 - 已存在的条目一律不动，包括符号链接；用户删掉的入口不会被重建。只有早于这份约定的工作区（标准入口一项都没有）会在下一次解析时补齐。空间列表本身仍不初始化任何目录。
 - 指导文件只说明约定，不是权限来源：宿主不从工作区读取权限或人格，文件工具与 shell 的授权始终来自当前 suite 的权限模式和本轮用户要求。每轮上下文（`capability_context`）告知模型当前工作区路径、这两个文件的用途和这一条边界。
 - 空间投影按工作区而非按桌宠：共享工作区固定为 `shared`、只占一条并列出绑定到它的桌宠；专属工作区以 12 位短 ID 为键，按 canonical 判定 attached / preserved / unconfirmed。套组移除只为“绑定专属且目录已存在”的 suite 写身份 sidecar，共享工作区不产生保留项。

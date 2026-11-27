@@ -198,7 +198,7 @@ export function imageCapabilities({ imageTools, imageAnalysis }) {
   return instruction;
 }
 
-export const PROCESS_CAPABILITY = "For a foreground command that needs multiple interactions, use exec_start then write_stdin with the returned sessionId. Send exact text, optionally close stdin, and poll until the real exit status is available. At most one process may run per task. The host ends it at the absolute timeout, task stop, or task end. Avoid detached processes and report any incomplete work.";
+export const PROCESS_CAPABILITY = "For a foreground command that needs multiple interactions, use exec_start then write_stdin with the returned sessionId. Send exact text, optionally close stdin, and poll until the real exit status is available. At most one process may run per task. The host ends it at the absolute timeout, task stop, or task end. Avoid detached processes and report any incomplete work. For bash results, the codes separate non-zero exit (command-failed with the real exitCode), timeout (command-timeout), cancellation (cancelled), a permission change (permission-changed) and a host that could not start the sandbox (shell-sandbox-unavailable); exitCode 127 means the command was not found, 126 not executable, 128+N killed by signal N. After a timeout or failure, read the project's records and any command output already on disk before retrying, and continue from the last completed stage instead of regenerating finished assets.";
 
 export function fileTools(execute, { imageTools = false, imageAnalysis = false, processTools = false } = {}) {
   // Image tools stay undeclared until the host confirms the route accepts

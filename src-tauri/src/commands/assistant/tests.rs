@@ -410,7 +410,7 @@ async fn workspace_persists_and_is_shared_until_a_pet_is_bound_to_its_own() {
     let dedicated = PathBuf::from(snapshot.workspace_path);
     assert_ne!(dedicated, shared);
     // 新建的专属工作区只有宿主初始化的标准入口，没有从共享工作区搬来的文件。
-    assert_eq!(fs::read_dir(&dedicated).unwrap().count(), 5);
+    assert_eq!(fs::read_dir(&dedicated).unwrap().count(), 7);
     assert!(dedicated.join("AGENTS.md").is_file());
     assert!(dedicated.join(layout::PROJECTS_DIRECTORY).is_dir());
     assert!(!dedicated.join("总结.md").exists());
@@ -1067,6 +1067,120 @@ async fn pi_grep_find_and_large_utf8_reads_are_bounded() {
         execute(&mut task, "read", json!({"path":"data/blob.bin"})).await["code"],
         "not-utf8-text"
     );
+}
+
+/// 命令环境（ZP-2026-0181 切片 8）：PATH 来自筛选过的目录，临时文件落在工作区的
+/// `.tmp/`，只继承少数环境变量；工作区父目录只放行元数据，`ls -la .` 可用而读取
+/// 其中内容仍被拒绝；未找到、不可执行与被信号终止在退出码里可区分。
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn shell_environment_is_curated_and_the_workspace_parent_is_only_statable() {
+    let f = Fixture::new();
+    let task = f.task("shell-environment");
+    let state = task.state.clone();
+    let (_send, mut cancel) = watch::channel(false);
+    let pending_task = tokio::spawn(async move {
+        let mut task = task;
+        let operation = task
+            .authorize("bash", &json!({"command":"true"}), &mut cancel)
+            .await
+            .unwrap();
+        let result = operation.execute_async(&mut cancel).await;
+        (task, result)
+    });
+    let approval = pending(&state).await;
+    resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
+    let (mut task, granted) = pending_task.await.unwrap();
+    assert_eq!(granted.result["code"], "executed");
+
+    // 临时目录与 PATH；子进程只拿到少数环境变量。
+    let environment = bash(
+        &mut task,
+        json!({"command":"printf 'x' > \"$TMPDIR/probe\"; printf '%s\\n%s\\n' \"$TMPDIR\" \"$PATH\"; env | cut -d= -f1 | sort | tr '\\n' ' '"}),
+    )
+    .await;
+    assert_eq!(environment["code"], "executed", "{environment}");
+    let mut lines = environment["content"].as_str().unwrap().lines();
+    assert_eq!(
+        PathBuf::from(lines.next().unwrap()),
+        task.workspace_path().join(".tmp")
+    );
+    assert!(task.workspace_path().join(".tmp/probe").is_file());
+    assert_eq!(
+        lines.next().unwrap(),
+        crate::commands::assistant::environment::current().path
+    );
+    let names: Vec<&str> = lines.next().unwrap().split_whitespace().collect();
+    assert!(!names.is_empty());
+    for name in &names {
+        assert!(
+            ["HOME", "USER", "LANG", "LC_ALL", "PATH", "TMPDIR", "SHLVL", "_", "PWD"]
+                .contains(&name),
+            "{names:?}"
+        );
+    }
+    assert!(names.contains(&"HOME"));
+
+    // 工作区父目录：`ls -la .` 会 stat `..`，现在可以；列出或读取其中内容仍然拒绝。
+    let listed = bash(&mut task, json!({"command":"ls -la . > /dev/null; printf '%s' \"$?\""})).await;
+    assert_eq!(listed["content"], "0", "{listed}");
+    for denied in ["ls ..", "cat ../credentials.json", "ls ../data"] {
+        let result = bash(
+            &mut task,
+            json!({"command": format!("{denied} > /dev/null 2>&1; printf '%s' \"$?\"")}),
+        )
+        .await;
+        assert_ne!(result["content"], "0", "{denied}");
+    }
+
+    // 退出码可区分：未找到 127，被信号终止 128 + 信号。
+    let missing = bash(&mut task, json!({"command":"definitely-not-a-command-0181"})).await;
+    assert_eq!(missing["code"], "command-failed");
+    assert_eq!(missing["exitCode"], 127);
+    let signaled = bash(&mut task, json!({"command":"kill -TERM $$"})).await;
+    assert_eq!(signaled["code"], "command-failed");
+    assert_eq!(signaled["exitCode"], 143, "{signaled}");
+}
+
+/// 工作区之外的路径按真实路径使用：带符号链接祖先的外部位置不再反复失败，审批卡
+/// 显示的也是真实路径；工作区内的路径保持原样，符号链接仍被拒绝。
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn external_paths_resolve_symlinked_ancestors_before_use() {
+    let f = Fixture::new();
+    let task = f.task("external-alias");
+    let real = f.notes();
+    fs::write(real.join("资料.md"), "别名下面的内容").unwrap();
+    let alias = f.0.parent().unwrap().join(format!(
+        "zpet-alias-{}-{}",
+        std::process::id(),
+        now()
+    ));
+    std::os::unix::fs::symlink(&real, &alias).unwrap();
+    let aliased = alias.join("资料.md");
+    let parsed = super::Parsed::new("read", &json!({"path": aliased}), task.workspace_path())
+        .unwrap();
+    assert_eq!(parsed.path, real.join("资料.md"));
+    let inside = task.workspace_path().join("链接.md");
+    std::os::unix::fs::symlink(real.join("资料.md"), &inside).unwrap();
+    let parsed = super::Parsed::new("read", &json!({"path": "链接.md"}), task.workspace_path())
+        .unwrap();
+    assert_eq!(parsed.path, inside);
+
+    let state = task.state.clone();
+    let (_send, mut cancel) = watch::channel(false);
+    let pending_task = tokio::spawn(async move {
+        let mut task = task;
+        let operation = task.authorize("read", &json!({"path": aliased}), &mut cancel).await.unwrap();
+        let result = operation.execute_async(&mut cancel).await;
+        (task, result)
+    });
+    let approval = pending(&state).await;
+    assert_eq!(approval.path, real.join("资料.md").to_string_lossy());
+    resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
+    let (_task, result) = pending_task.await.unwrap();
+    assert_eq!(result.result["content"], "别名下面的内容");
+    let _ = fs::remove_file(&alias);
 }
 
 #[cfg(target_os = "macos")]

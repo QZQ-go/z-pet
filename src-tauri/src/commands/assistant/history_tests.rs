@@ -93,7 +93,15 @@ async fn history_namespace_never_falls_through_to_disk_or_writes() {
     written.sort();
     assert_eq!(
         written,
-        ["AGENTS.md", "PROJECTS.md", "deliverables", "projects", "work"]
+        [
+            ".tmp",
+            "AGENTS.md",
+            "ENVIRONMENT.md",
+            "PROJECTS.md",
+            "deliverables",
+            "projects",
+            "work"
+        ]
     );
     assert!(task.state.lock().unwrap().tasks[0].approval.is_none());
 }

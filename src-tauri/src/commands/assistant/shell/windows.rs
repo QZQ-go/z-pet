@@ -143,12 +143,17 @@ fn command(context: &ExecutionContext) -> files::Result<Command> {
             command.env(key, value);
         }
     }
+    // 临时文件落在工作区的隐藏临时目录，与 macOS 的 TMPDIR 是同一约定。
+    let temporary = context
+        .workspace
+        .join(crate::commands::assistant::layout::TEMP_DIRECTORY);
+    let _ = std::fs::create_dir(&temporary);
     command
         .env("SystemRoot", &system_root)
         .env("WINDIR", &system_root)
         .env("ComSpec", system_root.join("System32/cmd.exe"))
-        .env("TEMP", &context.workspace)
-        .env("TMP", &context.workspace)
+        .env("TEMP", &temporary)
+        .env("TMP", &temporary)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

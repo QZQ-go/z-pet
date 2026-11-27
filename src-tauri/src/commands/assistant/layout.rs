@@ -9,7 +9,8 @@
 //! <profile home>/workspace/                               默认共享工作区
 //!   AGENTS.md        目录与约定；不是权限来源
 //!   PROJECTS.md      工程索引，每个创作工程一行
-//!   projects/ work/ deliverables/   工程与其他成果的入口；inbox/ 由投递按需创建
+//!   ENVIRONMENT.md   本机命令环境（PATH、临时目录、常用工具位置）；宿主维护
+//!   projects/ work/ deliverables/ .tmp/   工程与其他成果的入口；inbox/ 由投递按需创建
 //! <profile home>/workspace-<sha256(suiteId) 前 12 位>/     单宠专属工作区
 //! ```
 //!
@@ -31,6 +32,8 @@ pub(crate) const PROJECTS_INDEX_FILE: &str = "PROJECTS.md";
 pub(crate) const PROJECTS_DIRECTORY: &str = "projects";
 const WORK_DIRECTORY: &str = "work";
 const DELIVERABLES_DIRECTORY: &str = "deliverables";
+/// 命令的 `TMPDIR`：隐藏的临时目录，里面的内容可以随时清空。
+pub(crate) const TEMP_DIRECTORY: &str = ".tmp";
 const WORKSPACE_DIRECTORIES: [&str; 3] = [
     PROJECTS_DIRECTORY,
     WORK_DIRECTORY,
@@ -119,15 +122,35 @@ pub(crate) fn prepare_workspace(
     initialize_workspace(workspace, created, binding)
 }
 
-/// 写入工作区的标准入口：`AGENTS.md`、`PROJECTS.md` 与三个入口目录。只在目录刚建立，
-/// 或目录早于这份约定（标准入口一项都没有）时补缺；已存在的条目一律不动，包括
-/// 符号链接。不初始化 Git，也不建空工程。指导文件只说明约定，宿主不从其中读取权限。
+/// 写入工作区的标准入口。宿主维护的两个入口始终存在：命令临时目录 `.tmp/` 与本机命令
+/// 环境 `ENVIRONMENT.md`。用户可改的入口（`AGENTS.md`、`PROJECTS.md` 与三个目录）只在
+/// 目录刚建立，或目录早于这份约定（它们一项都没有）时补缺；已存在的条目一律不动，
+/// 包括符号链接。不初始化 Git，也不建空工程。指导文件只说明约定，宿主不从其中读取权限。
 pub(crate) fn initialize_workspace(
     workspace: &Path,
     created: bool,
     binding: WorkspaceBinding,
 ) -> Result<(), String> {
     let present = |name: &str| fs::symlink_metadata(workspace.join(name)).is_ok();
+    let directory = files::Directory::open(workspace).map_err(str::to_owned)?;
+    for name in [TEMP_DIRECTORY] {
+        if !present(name) {
+            match directory.create_directory(name) {
+                Ok(()) | Err("already-exists") => {}
+                Err(error) => return Err(error.to_owned()),
+            }
+        }
+    }
+    if !present(super::environment::DOCUMENT_FILE) {
+        match directory.create(
+            super::environment::DOCUMENT_FILE,
+            super::environment::document().as_bytes(),
+            || false,
+        ) {
+            Ok(()) | Err("already-exists") => {}
+            Err(error) => return Err(error.to_owned()),
+        }
+    }
     if !(created
         || (WORKSPACE_DIRECTORIES
             .iter()
@@ -137,7 +160,6 @@ pub(crate) fn initialize_workspace(
     {
         return Ok(());
     }
-    let directory = files::Directory::open(workspace).map_err(str::to_owned)?;
     for name in WORKSPACE_DIRECTORIES {
         if !present(name) {
             match directory.create_directory(name) {
@@ -161,6 +183,40 @@ pub(crate) fn initialize_workspace(
                 Err(error) => return Err(error.to_owned()),
             }
         }
+    }
+    Ok(())
+}
+
+/// 让 `ENVIRONMENT.md` 跟上当前命令环境：内容变化时原子替换；被改成链接或不是普通
+/// 文件时不碰。
+pub(crate) fn synchronize_environment(workspace: &Path) -> Result<(), String> {
+    let path = workspace.join(super::environment::DOCUMENT_FILE);
+    let identity = match files::inspect(&path) {
+        Ok(identity) if !identity.directory && identity.len <= 64 * 1024 => identity,
+        Ok(_) => return Err("workspace-unavailable".into()),
+        Err("not-found") => return Ok(()),
+        Err(error) => return Err(error.to_owned()),
+    };
+    let (existing, _) = files::read_expected(&path, Some(&identity))?;
+    let document = super::environment::document();
+    if existing == document {
+        return Ok(());
+    }
+    // 与工程记录相同的提交方式：固定目录描述符内独占创建临时文件，再原子改名。
+    let name = format!(
+        ".{}.tmp-{}-{}",
+        super::environment::DOCUMENT_FILE,
+        std::process::id(),
+        now_millis()
+    );
+    files::Directory::open(workspace)
+        .map_err(str::to_owned)?
+        .create(&name, document.as_bytes(), || false)
+        .map_err(str::to_owned)?;
+    let temporary = workspace.join(&name);
+    if fs::rename(&temporary, &path).is_err() {
+        let _ = fs::remove_file(&temporary);
+        return Err("workspace-unavailable".into());
     }
     Ok(())
 }
@@ -398,7 +454,15 @@ mod tests {
         prepare_workspace(&workspace, WorkspaceBinding::Shared).unwrap();
         assert_eq!(
             names(&workspace),
-            ["AGENTS.md", "PROJECTS.md", "deliverables", "projects", "work"]
+            [
+                ".tmp",
+                "AGENTS.md",
+                "ENVIRONMENT.md",
+                "PROJECTS.md",
+                "deliverables",
+                "projects",
+                "work"
+            ]
         );
         let guide = fs::read_to_string(workspace.join(WORKSPACE_GUIDE_FILE)).unwrap();
         assert_eq!(
@@ -412,6 +476,17 @@ mod tests {
         assert_eq!(
             fs::read_to_string(workspace.join(PROJECTS_INDEX_FILE)).unwrap(),
             PROJECTS_TEMPLATE
+        );
+        // 命令环境说明由宿主维护：内容变化时更新，被删掉后在下次解析时重建。
+        assert_eq!(
+            fs::read_to_string(workspace.join(super::super::environment::DOCUMENT_FILE)).unwrap(),
+            super::super::environment::document()
+        );
+        fs::write(workspace.join(super::super::environment::DOCUMENT_FILE), "旧内容").unwrap();
+        synchronize_environment(&workspace).unwrap();
+        assert_eq!(
+            fs::read_to_string(workspace.join(super::super::environment::DOCUMENT_FILE)).unwrap(),
+            super::super::environment::document()
         );
         // 不初始化 Git，也不建空工程；入口目录以私有权限建立。
         for name in WORKSPACE_DIRECTORIES {
@@ -469,6 +544,12 @@ mod tests {
             .contains("| 鲸鱼娘 | 在制 |"));
         assert!(!workspace.join("work").exists());
         assert!(workspace.join("笔记.md").is_file());
+        // 宿主维护的两个入口不受这条约束：删掉后仍在下次解析时补齐。
+        fs::remove_dir_all(workspace.join(TEMP_DIRECTORY)).unwrap();
+        fs::remove_file(workspace.join(super::super::environment::DOCUMENT_FILE)).unwrap();
+        prepare_workspace(&workspace, WorkspaceBinding::Shared).unwrap();
+        assert!(workspace.join(TEMP_DIRECTORY).is_dir());
+        assert!(workspace.join(super::super::environment::DOCUMENT_FILE).is_file());
     }
 
     #[test]
@@ -483,8 +564,16 @@ mod tests {
         let mut entries = names(&workspace);
         let mut expected = vec!["旅行".to_owned()];
         expected.extend(
-            ["AGENTS.md", "PROJECTS.md", "deliverables", "projects", "work"]
-                .map(str::to_owned),
+            [
+                ".tmp",
+                "AGENTS.md",
+                "ENVIRONMENT.md",
+                "PROJECTS.md",
+                "deliverables",
+                "projects",
+                "work",
+            ]
+            .map(str::to_owned),
         );
         entries.sort();
         expected.sort();
@@ -538,6 +627,8 @@ mod tests {
             "PROJECTS.md",
             "projects/",
             "docs/records/",
+            "ENVIRONMENT.md",
+            ".tmp/",
         ] {
             assert!(GUIDE_TEMPLATE.contains(required), "{required}");
         }
