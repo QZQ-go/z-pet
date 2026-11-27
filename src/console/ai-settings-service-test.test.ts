@@ -8,7 +8,7 @@ import type { PetConsoleToastOptions } from "./pet-console-toast";
 import { createStorageStub, createTestAppearance, openAiPanel } from "./test-helpers";
 
 const { showToast } = vi.hoisted(() => ({
-	showToast: vi.fn((_options: PetConsoleToastOptions) => "service-test-toast"),
+	showToast: vi.fn((_options: PetConsoleToastOptions) => "model-test-toast"),
 }));
 vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: () => ({ show: showToast, dismiss: vi.fn(), clear: vi.fn(), destroy: vi.fn() }),
@@ -34,62 +34,68 @@ async function mountService(models: AiConnectionModel[], modelId = "previous-mod
 		aiCredentialStore: createMemoryAiCredentialStore(), aiConnectionTester: tester,
 	}));
 	openAiPanel(root);
-	const action = root.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")!;
-	return { settings, configuration, tester, action };
+	// ZP-2026-0182：服务商级测试已下线，测试动作只挂在模型池的对应模型行上。
+	expect(root.querySelector("[data-ai-configuration-test]")).toBeNull();
+	const action = (model: string): HTMLButtonElement => {
+		const button = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-ai-model-action="test"]'))
+			.find((candidate) => candidate.dataset.configurationId === configuration.id && candidate.dataset.modelId === model);
+		if (!button) throw new Error(`Expected the ${model} test action to mount`);
+		return button;
+	};
+	return { root, settings, configuration, tester, action };
 }
 
-describe("service connection test model selection", () => {
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("model row test targeting", () => {
 	afterEach(() => {
 		cleanups.splice(0).forEach((cleanup) => cleanup());
 		document.body.replaceChildren();
 		showToast.mockClear();
 	});
 
-	it("uses the first enabled added member when the saved test model was disabled", async () => {
+	it("tests the clicked member, records the result against it and keeps the saved test model", async () => {
 		const { settings, configuration, tester, action } = await mountService([
 			{ id: "previous-model", added: true, enabled: false, source: "manual" },
 			{ id: "available-model", added: true, enabled: true, source: "manual" },
 		]);
 		expect(configuration.modelId).toBe("previous-model");
-		action.click();
+		// 停用成员仍留在池内，但不可测试。
+		expect(action("previous-model").disabled).toBe(true);
+		action("available-model").click();
 		await vi.waitFor(() => expect(settings.getConfigurations()[0].modelTests).toEqual([expect.objectContaining({ modelId: "available-model", ok: true })]));
 		expect(tester).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ modelId: "available-model", credentialRef: configuration.credentialRef }));
-		expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: "正在测试 AI 连接", message: expect.stringContaining("/ available-model ·") }));
+		expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: "正在测试模型", message: expect.stringContaining("available-model ·") }));
 		expect(settings.getConfigurations()[0].modelId).toBe("previous-model");
 	});
 
-	it("retains an eligible current test model even when another enabled member comes first", async () => {
-		const { settings, tester, action } = await mountService([
-			{ id: "another-model", added: true, enabled: true, source: "manual" },
-			{ id: "previous-model", added: true, enabled: true, source: "manual" },
-		]);
-		action.click();
-		await vi.waitFor(() => expect(settings.getConfigurations()[0].modelTests).toEqual([expect.objectContaining({ modelId: "previous-model", ok: true })]));
-		expect(tester).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ modelId: "previous-model" }));
-	});
-
-	it("records a thrown probe failure against the same eligible model that was requested", async () => {
+	it("records a thrown probe failure against the same model that was requested", async () => {
 		const { settings, tester, action } = await mountService([
 			{ id: "previous-model", added: true, enabled: false, source: "manual" },
 			{ id: "available-model", added: true, enabled: true, source: "manual" },
 		]);
 		tester.mockRejectedValueOnce(new Error("fixture unavailable"));
-		action.click();
+		action("available-model").click();
 		await vi.waitFor(() => expect(settings.getConfigurations()[0].modelTests).toEqual([expect.objectContaining({ modelId: "available-model", ok: false, errorKind: "provider-unavailable" })]));
 		expect(tester).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ modelId: "available-model" }));
-		expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: "正在测试 AI 连接", message: expect.stringContaining("/ available-model ·") }));
+		expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: "正在测试模型", message: expect.stringContaining("available-model ·") }));
 	});
 
 	it.each([
 		["empty", []],
 		["disabled", [{ id: "previous-model", added: true, enabled: false, source: "manual" }]],
 	] as const)("does not probe a service whose model membership is %s", async (_state, models) => {
-		const { settings, tester, action } = await mountService([...models]);
-		// A dispatched event also verifies the handler guard independently of disabled markup.
-		action.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-		await Promise.resolve();
+		const { root, settings, tester, action } = await mountService([...models]);
+		if (models.length === 0) {
+			// 空池没有可测成员：模型池不渲染任何测试按钮。
+			expect(root.querySelector('[data-ai-model-action="test"]')).toBeNull();
+		} else {
+			// A dispatched event also verifies the handler guard independently of disabled markup.
+			action(models[0].id).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		}
+		await settle();
 		expect(tester).not.toHaveBeenCalled();
-		expect(showToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "正在测试 AI 连接" }));
+		expect(showToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "正在测试模型" }));
 		expect(settings.getConfigurations()[0].modelTests).toBeUndefined();
 	});
 });

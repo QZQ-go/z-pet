@@ -23,8 +23,6 @@ describe("console AI settings state", () => {
 			aiSettingsEditingModelId: null,
 			pendingAiModelTest: null,
 			aiFirstRunSetupView: null,
-			openAiConfigurationMenuId: null,
-			aiConfigurationOverviewId: null,
 			pendingDeleteAiConfigurationId: null,
 			aiSettingsEditingConfigurationId: null,
 			aiSettingsFormHasDraftApiKey: false,
@@ -32,7 +30,6 @@ describe("console AI settings state", () => {
 			aiConnectionDiagnostic: null,
 			aiFailureDiagnostics: null,
 			aiModelDiscoveryResult: null,
-			aiAuthStatuses: {},
 			isTestingAiConnection: false,
 			isDiscoveringAiModels: false,
 		});
@@ -95,8 +92,6 @@ describe("console AI settings state", () => {
 			aiSettingsEditingModelId: null,
 			pendingAiModelTest: null,
 			aiFirstRunSetupView: null,
-			openAiConfigurationMenuId: null,
-			aiConfigurationOverviewId: null,
 			pendingDeleteAiConfigurationId: null,
 			aiSettingsEditingConfigurationId: "configuration-1",
 			aiSettingsFormHasDraftApiKey: true,
@@ -110,7 +105,6 @@ describe("console AI settings state", () => {
 				},
 			],
 			aiModelDiscoveryResult: null,
-			aiAuthStatuses: {},
 			isTestingAiConnection: true,
 			isDiscoveringAiModels: false,
 		});
@@ -125,29 +119,14 @@ describe("console AI settings state", () => {
 			aiSettingsFormEditingApiAddress: false,
 		});
 
-		controller.setOpenAiConfigurationMenuId("configuration-1");
-		expect(controller.getSnapshot()).toMatchObject({
-			openAiConfigurationMenuId: "configuration-1",
-			aiConfigurationOverviewId: null,
-		});
-
-		controller.setAiConfigurationOverviewId("configuration-1");
-		expect(controller.getSnapshot()).toMatchObject({
-			openAiConfigurationMenuId: null,
-			aiConfigurationOverviewId: "configuration-1",
-		});
-
 		controller.setPendingDeleteAiConfigurationId("configuration-1");
 		expect(controller.getSnapshot()).toMatchObject({
-			openAiConfigurationMenuId: null,
 			pendingDeleteAiConfigurationId: "configuration-1",
 		});
 
 		controller.setAiSettingsPage("connections");
 		expect(controller.getSnapshot()).toMatchObject({
 			aiSettingsPage: "connections",
-			openAiConfigurationMenuId: null,
-			aiConfigurationOverviewId: null,
 			pendingDeleteAiConfigurationId: null,
 		});
 	});

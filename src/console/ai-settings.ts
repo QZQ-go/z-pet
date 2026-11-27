@@ -1,5 +1,4 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
-import type { AiAuthStatusValue } from "../ai/ai-auth-status";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type {
@@ -21,7 +20,6 @@ import {
 	groupAiConfigurations,
 	renderAiConfigurationCard,
 	renderAiConfigurationDeleteDialog,
-	renderAiConfigurationOverviewDialog,
 } from "./ai-settings-configuration-card";
 import { renderAiSettingsFormDialog } from "./ai-settings-form-dialog";
 import { createAiServiceSummaries, getEnabledAiConfigurationModels, renderAiModelOverview, renderAiSettingsIcon } from "./ai-settings-model-overview";
@@ -301,8 +299,6 @@ export function renderAiSettingsPanel({
 	aiModelConfigurationFilter = null,
 	aiSettingsEditingModelId = null,
 	pendingAiModelTest = null,
-	openAiConfigurationMenuId,
-	aiConfigurationOverviewId,
 	pendingDeleteAiConfigurationId,
 	aiSettingsEditingConfigurationId,
 	aiSettingsFormHasDraftApiKey,
@@ -313,7 +309,6 @@ export function renderAiSettingsPanel({
 	titleTaskModel,
 	imageUnderstandingModel,
 	aiCredentialStore,
-	aiAuthStatuses = {},
 	aiConnectionDiagnostic,
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
@@ -329,8 +324,6 @@ export function renderAiSettingsPanel({
 	aiSettingsEditingModelId?: string | null;
 	pendingAiModelTest?: AiModelSelection | null;
 	aiFirstRunSetupView: ConsoleAiFirstRunSetupView | null;
-	openAiConfigurationMenuId: string | null;
-	aiConfigurationOverviewId: string | null;
 	pendingDeleteAiConfigurationId: string | null;
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
@@ -342,30 +335,22 @@ export function renderAiSettingsPanel({
 	/** ZP-2026-0159 C：图像理解用途选择；未配置为 null。 */
 	imageUnderstandingModel: AiModelSelection | null;
 	aiCredentialStore: AiCredentialStore;
-	aiAuthStatuses?: Readonly<Record<string, AiAuthStatusValue>>;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
 }): string {
 	const configurationGroups = groupAiConfigurations(aiConfigurations);
+	// ZP-2026-0182：管理窗口按配置逐行显示，每个服务商配置独立一行。
 	const configurationCards =
 		aiConfigurations.length > 0
 			? configurationGroups
-					.map((group) =>
-						renderAiConfigurationCard({
-							group,
-							isTestingAiConnection,
-							aiCredentialStore,
-							aiAuthStatus: aiAuthStatuses[group.configurations[0].id],
-							openMenuId: openAiConfigurationMenuId,
-						}),
-					)
+					.map((group) => renderAiConfigurationCard({ group, aiCredentialStore }))
 					.join("")
 			: `
 			<div class="pet-ui-empty pet-ai-config-empty" data-ai-configuration-empty>
-				<p><strong>添加第一个 AI 连接</strong></p>
-				<p>连接云端服务或本地模型，开始和桌宠聊天。</p>
+				<p><strong>还没有服务商</strong></p>
+				<p>添加模型时可以新建服务商，或复用已保存的服务商。</p>
 			</div>
 		`.trim();
 
@@ -378,11 +363,18 @@ export function renderAiSettingsPanel({
 		aiCredentialStore, aiConnectionDiagnostic,
 		hasDraftApiKey: aiSettingsFormHasDraftApiKey, editingApiAddress: aiSettingsFormEditingApiAddress,
 	});
-	const services = aiSettingsPage === "connections" && aiSettingsFormMode === "closed" && !aiConfigurationOverviewId && !pendingDeleteAiConfigurationId ? `
+	// 删除确认打开时管理窗口让位，避免叠放两层模态；确认或取消后窗口回到原位。
+	const services = aiSettingsPage === "connections" && aiSettingsFormMode === "closed" && !pendingDeleteAiConfigurationId ? `
 		<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-ai-config-modal" data-ai-services-dialog>
 			<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim}" type="button" data-ai-services-close aria-label="关闭管理服务商"></button>
 			<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindow} pet-ai-services-panel" role="dialog" aria-modal="true" aria-labelledby="ai-services-title" tabindex="-1">
-				<header class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader}"><h2 id="ai-services-title" class="${PET_CONSOLE_UI_CLASSES.secondaryWindowTitle}">管理服务商</h2><button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-services-close>关闭</button></header>
+				<header class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader}">
+					<h2 id="ai-services-title" class="${PET_CONSOLE_UI_CLASSES.secondaryWindowTitle}">管理服务商</h2>
+					<div class="pet-ai-services-panel__actions">
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-services-add-model>${renderAiSettingsIcon("Plus")}添加模型</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-ai-services-close>关闭</button>
+					</div>
+				</header>
 				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowBody} pet-ai-config-list" data-ai-configuration-list aria-label="服务商配置">
 					${configurationCards}
 				</div>
@@ -403,11 +395,6 @@ export function renderAiSettingsPanel({
 				</div>
 			</section>
 			${services}
-			${renderAiConfigurationOverviewDialog({
-				configurationId: aiConfigurationOverviewId,
-				aiConfigurations,
-				aiCredentialStore,
-			})}
 			${renderAiConfigurationDeleteDialog({
 				configurationId: pendingDeleteAiConfigurationId,
 				aiConfigurations,

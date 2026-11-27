@@ -190,13 +190,18 @@ describe("AI model overview console interactions", () => {
 		expect(menu.style.getPropertyValue("--pet-ui-select-menu-list-max-height")).toBe("220px");
 	});
 
-	it("opens a saved service directly in the same add-model flow", async () => {
+	it("reopens a saved service in the add-model flow from the services window header", async () => {
 		const { root, configured } = await mountOverview();
 		chooseFilter(root, "service", "ollama");
 		typeSearch(root, "local");
 		page(root, "connections").click();
-		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-add-model]"))
-			.find((button) => button.dataset.aiConfigurationAddModel === configured.id)!.click();
+		// ZP-2026-0182：服务商行不再有「管理模型」链接，追加模型走标题栏「添加模型」。
+		expect(root.querySelector("[data-ai-configuration-add-model]")).toBeNull();
+		root.querySelector<HTMLButtonElement>("[data-ai-services-add-model]")!.click();
+		// 打开表单前管理窗口已退出，不叠放二级窗口。
+		expect(root.querySelector("[data-ai-services-dialog]")).toBeNull();
+		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-saved-service-choose]"))
+			.find((button) => button.dataset.aiSavedServiceChoose === configured.id)!.click();
 		expect(root.querySelector("[data-ai-services-dialog]")).toBeNull();
 		expect(root.querySelector<HTMLElement>("[data-ai-settings-dialog]")?.dataset.aiEditingConfiguration).toBe(configured.id);
 		expect(root.querySelector<HTMLElement>("[data-ai-settings-dialog]")?.dataset.aiSettingsFormMode).toBe("add-model");
@@ -207,11 +212,9 @@ describe("AI model overview console interactions", () => {
 		chooseFilter(root, "service", "openai");
 		typeSearch(root, "companion");
 		page(root, "connections").click();
-		const card = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"))
+		const row = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"))
 			.find((candidate) => candidate.dataset.aiConfigurationCard === configured.id)!;
-		card.querySelector<HTMLButtonElement>("[data-ai-configuration-menu]")!.click();
-		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-delete]"))
-			.find((button) => button.dataset.aiConfigurationDelete === configured.id)!.click();
+		row.querySelector<HTMLButtonElement>("[data-ai-configuration-delete]")!.click();
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-delete-confirm]")!.click();
 		await flushMicrotasks(12);
 		expect(fixture.aiSettingsStore.getConfigurations()).toHaveLength(1);

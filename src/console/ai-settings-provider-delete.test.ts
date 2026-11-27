@@ -41,9 +41,8 @@ async function mountAccounts(sameProvider: boolean) {
 	}));
 	openAiPanel(root);
 	const confirmDelete = (clearCredential = true) => {
-		const card = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"))
-			.find((element) => element.dataset.aiConfigurationCard === removed.id)!;
-		card.querySelector<HTMLButtonElement>("[data-ai-configuration-menu-trigger]")?.click();
+		expect(Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"))
+			.some((element) => element.dataset.aiConfigurationCard === removed.id)).toBe(true);
 		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-delete]"))
 			.find((button) => button.dataset.aiConfigurationDelete === removed.id)!.click();
 		root.querySelector<HTMLInputElement>("[data-ai-configuration-delete-credential]")!.checked = clearCredential;

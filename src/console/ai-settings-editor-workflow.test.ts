@@ -119,7 +119,7 @@ describe("continuous AI model editor", () => {
 		} finally { cleanup(); }
 	});
 
-	it("opens associated models and focuses model search when repairing a model failure", async () => {
+	it("keeps a model failure on the pool row instead of a service-row repair action", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		const store = createMemoryAiSettingsStore({ providerId: "openai", modelId: "saved-model" });
@@ -128,10 +128,14 @@ describe("continuous AI model editor", () => {
 		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore: store });
 		try {
 			openAiPanel(root);
-			root.querySelector<HTMLButtonElement>('[data-ai-configuration-repair-field="modelId"]')!.click();
-			expect(root.querySelector<HTMLDetailsElement>("details[data-ai-model-management-section]")?.open).toBe(true);
-			expect(root.querySelector<HTMLDetailsElement>("details[data-ai-model-sources]")?.open).toBe(true);
-			expect(document.activeElement).toBe(root.querySelector("[data-ai-model-candidate-search]"));
+			// ZP-2026-0182：服务商行不再提供修复动作；失败状态留在模型池行，修复经「编辑」进入表单。
+			expect(root.querySelector("[data-ai-configuration-repair]")).toBeNull();
+			expect(root.querySelector("[data-ai-connection-repair-hint]")).toBeNull();
+			expect(root.querySelector('[data-ai-model-row] [data-ai-model-status="failure"]')).not.toBeNull();
+			root.querySelector<HTMLButtonElement>('[data-ai-services-dialog] [data-ai-service-edit]')!.click();
+			expect(root.querySelector<HTMLElement>("[data-ai-settings-dialog]")?.dataset.aiEditingConfiguration).toBe(configuration.id);
+			// 关联模型默认折叠，由用户按需展开。
+			expect(root.querySelector<HTMLDetailsElement>("details[data-ai-model-management-section]")?.open).toBe(false);
 		} finally { cleanup(); }
 	});
 

@@ -11,6 +11,22 @@ Related: ZP-2026-0029, ZP-2026-0089, ZP-2026-0091, ZP-2026-0114, ZP-2026-0127, d
 
 # AI 设置服务商管理界面精简
 
+## 当前交接摘要
+
+已完成（2026-11-27，阶段 1）：
+
+- 「管理服务商」窗口改为逐配置紧凑行：名称 · 模型数（含已停用成员）· 仅缺必填 Key 时的「待填写 API Key」，行上只留「编辑」与「删除服务商」。状态驱动主动作、卡片测试、检查认证、认证 / 测试 / 修复提示状态行、「查看概览」对话框、更多菜单与「管理模型」链接均已移除。
+- 标题栏加入「添加模型」：打开表单前退出管理窗口，复用现有连续添加流程（含保留草稿提示）；取消或保存后回到 AI 设置主页并把焦点落回「管理服务商」，可再次打开窗口。从行上「编辑」进入后取消则回到窗口原行。
+- 随 UI 下线一并删除仅为其服务的状态与管线：`openAiConfigurationMenuId`、`aiConfigurationOverviewId`、`aiAuthStatuses` 及对应 setter，贯穿 `app.ts` → `app-rendering` → `app-section-interactions` → 面板；控制台 wiring 不再构造认证 runner。`src/ai/ai-tauri-auth-status-runner.ts`、Rust command、Pi worker 与随包清单未改动。
+- 冒烟场景 `ai-models` 改走标题栏入口 → 复用已保存服务。
+
+剩余：
+
+- 阶段 2：AI 设置用户可见术语统一（「供应商」→「服务商」，「密钥 / API 密钥」→「API Key」，删除确认与相关 toast 的实体称呼）。
+- 阶段 3：三档视口完整视觉验收（窗口、删除确认、添加 / 编辑表单）、长期文档回填与收尾。
+
+当前事实入口：`src/console/ai-settings-configuration-card.ts`（行与删除确认）、`src/console/ai-settings.ts`（窗口骨架）、`src/console/ai-settings-panel.ts`（标题栏入口与返回路径）。
+
 ## 目标
 
 精简 AI 设置中的「管理服务商」二级窗口，使它专注于服务商配置维护。模型池继续承接逐模型测试和模型操作；服务商窗口减少重复状态和入口，并统一用户可见术语。

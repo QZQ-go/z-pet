@@ -1,5 +1,4 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
-import type { AiAuthStatusValue } from "../ai/ai-auth-status";
 import { renderAiSettingsIcon } from "./ai-settings-model-overview";
 import packageMetadata from "../../package.json";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
@@ -171,8 +170,6 @@ export interface RenderConsoleMarkupOptions {
 	aiSettingsEditingModelId?: string | null;
 	pendingAiModelTest?: import("../ai/ai-settings-store").AiModelSelection | null;
 	aiFirstRunSetupView: ConsoleAiFirstRunSetupView | null;
-	openAiConfigurationMenuId: string | null;
-	aiConfigurationOverviewId: string | null;
 	pendingDeleteAiConfigurationId: string | null;
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
@@ -184,7 +181,6 @@ export interface RenderConsoleMarkupOptions {
 	/** ZP-2026-0159 C：图像理解用途选择；仅显式 supportsVision 的启用模型。 */
 	imageUnderstandingModel: AiModelSelection | null;
 	aiCredentialStore: AiCredentialStore;
-	aiAuthStatuses?: Readonly<Record<string, AiAuthStatusValue>>;
 	/** AI 持久化 degraded（ZP-2026-0084）：AI 面板替换为只读失败表面。 */
 	aiPersistenceFailureReason?: string;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
@@ -805,8 +801,6 @@ export function renderConsoleMarkup({
 	aiModelConfigurationFilter,
 	aiSettingsEditingModelId,
 	pendingAiModelTest,
-	openAiConfigurationMenuId,
-	aiConfigurationOverviewId,
 	pendingDeleteAiConfigurationId,
 	aiSettingsEditingConfigurationId,
 	aiSettingsFormHasDraftApiKey,
@@ -817,7 +811,6 @@ export function renderConsoleMarkup({
 	titleTaskModel,
 	imageUnderstandingModel,
 	aiCredentialStore,
-	aiAuthStatuses = {},
 	aiPersistenceFailureReason,
 	aiConnectionDiagnostic,
 	aiModelDiscoveryResult,
@@ -916,8 +909,6 @@ export function renderConsoleMarkup({
 							aiSettingsEditingModelId,
 							pendingAiModelTest,
 							aiFirstRunSetupView,
-							openAiConfigurationMenuId,
-							aiConfigurationOverviewId,
 							pendingDeleteAiConfigurationId,
 							aiSettingsEditingConfigurationId,
 							aiSettingsFormHasDraftApiKey,
@@ -928,7 +919,6 @@ export function renderConsoleMarkup({
 							titleTaskModel,
 							imageUnderstandingModel,
 							aiCredentialStore,
-							aiAuthStatuses,
 							aiConnectionDiagnostic,
 							aiModelDiscoveryResult,
 							isTestingAiConnection,
