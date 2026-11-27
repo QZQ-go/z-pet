@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-11-28
-> Verified: 2026-11-28
+> Verified: 2026-11-27
 > 更新触发：profile 分区、隔离规则、各 store 的物理路径或备份 / 恢复边界变化
 > Code-Anchor: src-tauri/src/profile.rs#Profile
 > Code-Anchor: src-tauri/src/profile.rs#resolve_aliases
