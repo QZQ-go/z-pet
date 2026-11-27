@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-04（ZP-2026-0165：退役单项明文解析 IPC、命令策略分组与前端转发层）
+> 最后更新：2026-11-28（ZP-2026-0181：AI 设置迁入用户 profile；此前为 ZP-2026-0165 退役单项明文解析 IPC）
 > 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / local credentials file / keychain / auth store 方案变化
 
 ## 职责
@@ -103,7 +103,7 @@ Windows 风险文案、pet-lab mutation 白名单及默认存储选择均已按 
 
 ### Bootstrap 与降级语义（ZP-2026-0084）
 
-settings store 与 credential store 的解析统一由 `src/ai/ai-persistence-bootstrap.ts` 承接：Tauri 桌面读取 `AppData/ai-settings.json`（plugin-store 的相对路径根）与 `~/.zpet/credentials.json`；Windows 的 AI 设置位于 roaming AppData，区别于聊天和偏好设置的 AppLocalData。历史 `origin: "app-local-data"` 是桌面持久化模式标签，不代表所有 store 的目录。加载失败或超时进入显式 degraded（`timeout` / `load-failed`），各消费表面（控制台 AI 设置、聊天就绪、故事就绪、备份的 AI 部分）显示只读 / 可重试状态，不得静默回退 WebView localStorage 或内存实现伪装可用；超时后的晚到成功结果会恢复 ready 并通知订阅者。纯浏览器 demo 走显式 browser-local（localStorage 设置 + 内存凭据，易失），不是桌面事实源。生产代码路径禁止隐式创建内存 credential store，由 `src/ai/ai-persistence-boundary.test.ts` 静态边界检查守护。窗口内各消费者通过 `getDefaultAiPersistenceBootstrap()` 共享同一组已解析的 store，不再各自创建第二份持久化实例。
+settings store 与 credential store 的解析统一由 `src/ai/ai-persistence-bootstrap.ts` 承接：Tauri 桌面读取 `<profile>/data/settings/ai-settings.json` 与本机凭据文件：设置文件的绝对路径由原生 `user_profile_paths` 命令按用户 profile 解析后交给 plugin-store（ZP-2026-0181），各平台位置一致，不再落在 Tauri 的 AppData；凭据文件跟随用户目录下的 `.zpet`。分区合同见[用户 profile 存储](../state/user-profile-storage.doing.md)。历史 `origin: "app-local-data"` 是桌面持久化模式标签，不代表所有 store 的目录。加载失败或超时进入显式 degraded（`timeout` / `load-failed`），各消费表面（控制台 AI 设置、聊天就绪、故事就绪、备份的 AI 部分）显示只读 / 可重试状态，不得静默回退 WebView localStorage 或内存实现伪装可用；超时后的晚到成功结果会恢复 ready 并通知订阅者。纯浏览器 demo 走显式 browser-local（localStorage 设置 + 内存凭据，易失），不是桌面事实源。生产代码路径禁止隐式创建内存 credential store，由 `src/ai/ai-persistence-boundary.test.ts` 静态边界检查守护。窗口内各消费者通过 `getDefaultAiPersistenceBootstrap()` 共享同一组已解析的 store，不再各自创建第二份持久化实例。
 
 非设置窗口（pet-chat / pet-quick-input / pet-story）按窗口边界拿不到 `ai_list_local_credential_refs` 枚举（该命令只允许设置表面窗口）；ZP-2026-0093 起 intent store 的构造与 refresh 只把这一边界拒绝（`ai-credential-window-not-allowed`）当作预期结果容忍（本地 refs 集合为空），其他枚举失败（如凭据文件不可读）仍然抛出并触发 0084 的显性降级。这些窗口的聊天就绪凭据检查走原生 `ai_has_chat_credential`，实际请求再由原生宿主读 key，不依赖本地 refs 集合，也没有因此扩大任何 credential IPC 权限；此前无条件 await 枚举会让真实聊天窗口以 `load-failed` 降级（发行 E2E 捕获）。
 

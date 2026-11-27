@@ -1,7 +1,10 @@
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+/// 凭据目录与文件名的事实源是 `profile`；这里只为 fixture 测试保留旧别名。
+#[cfg(test)]
 pub(crate) use crate::profile::CREDENTIALS_FILE_NAME as AI_LOCAL_CREDENTIALS_FILE;
+#[cfg(test)]
 pub(crate) use crate::profile::PROFILE_DIR_NAME as AI_LOCAL_CREDENTIALS_DIRECTORY;
 /// 凭据文件的原子写入临时文件：同目录、原文件名加 `.tmp`。
 pub(crate) const AI_LOCAL_CREDENTIALS_TEMP_SUFFIX: &str = ".tmp";

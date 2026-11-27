@@ -19,9 +19,14 @@
 //! `<home>` 整体不是工作区：通用文件工具只把当前绑定的工作区子树当作自有空间，
 //! 其余子树均为私有。OS 管理的 application support（Tauri AppData / AppLocalData）
 //! 不经过本模块，只承载可重建的运行状态，统一经 [`app_support`] 解析。
+// 切片 2a 只接入 settings / suite-library / conversations / assets / skills；
+// workspace、assistant-private、backups 与 temp 访问器由切片 2b 起接入生产路径，
+// 接入后删除此属性。
+#![cfg_attr(not(test), allow(dead_code))]
 use sha2::{Digest, Sha256};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 pub(crate) const PROFILE_DIR_NAME: &str = ".zpet";
 /// 覆盖整个 profile 根；必须是绝对路径，空值等同未设置。
@@ -29,23 +34,51 @@ pub(crate) const PROFILE_HOME_ENV: &str = "ZPET_PROFILE_HOME";
 /// 单独覆盖凭据文件；必须是绝对路径，空值等同未设置。
 pub(crate) const CREDENTIALS_FILE_ENV: &str = "ZPET_CREDENTIALS_FILE";
 pub(crate) const CREDENTIALS_FILE_NAME: &str = "credentials.json";
+/// 日常 identifier：只有它与安装版共用用户目录下的 `.zpet`。其余 identifier
+/// （`dev:pet:agent*`、E2E 验收身份、QA 构建）一律使用各自的隔离 profile。
+pub(crate) const DEFAULT_IDENTIFIER: &str = "com.qzq.zpet";
+const ISOLATED_PROFILE_DIR_NAME: &str = "profile";
 
 const DATA_DIR_NAME: &str = "data";
 const SETTINGS_DIR_NAME: &str = "settings";
-const SUITE_LIBRARY_DIR_NAME: &str = "suite-library";
+pub(crate) const SUITE_LIBRARY_DIR_NAME: &str = "suite-library";
 const CONVERSATIONS_DIR_NAME: &str = "conversations";
 const ASSISTANT_PRIVATE_DIR_NAME: &str = "assistant-private";
 const ASSETS_DIR_NAME: &str = "assets";
 const SKILLS_DIR_NAME: &str = "skills";
 const BACKUPS_DIR_NAME: &str = "backups";
+const CHAT_ATTACHMENT_DIR_NAME: &str = "attachments";
 const SHARED_WORKSPACE_DIR_NAME: &str = "workspace";
 const DEDICATED_WORKSPACE_DIR_PREFIX: &str = "workspace-";
 /// 专属工作区目录名里的稳定短 ID 长度：12 位十六进制。
 const WORKSPACE_SHORT_ID_LENGTH: usize = 12;
 
+/// AI / 应用设置文件名：前端 plugin-store 与原生读取共用同一个文件。
+pub(crate) const AI_SETTINGS_FILE_NAME: &str = "ai-settings.json";
+
 type EnvLookup<'a> = &'a dyn Fn(&str) -> Option<OsString>;
 
-/// 已解析的用户 profile。路径保持词法形式，对象身份由使用方按需固定。
+/// 由壳层在启动最前面登记的隔离 profile 根；日常 identifier 或显式
+/// `ZPET_PROFILE_HOME` 存在时不登记。进程生命周期内只登记一次。
+static ISOLATED_HOME: OnceLock<PathBuf> = OnceLock::new();
+
+/// 非默认 identifier 的 profile 根：该 identifier 自己的 application support 下的
+/// `profile/`，与 application support 同生命周期。日常 identifier 返回 `None`。
+pub(crate) fn isolated_home_for(identifier: &str, app_data_dir: PathBuf) -> Option<PathBuf> {
+    (identifier != DEFAULT_IDENTIFIER).then(|| app_data_dir.join(ISOLATED_PROFILE_DIR_NAME))
+}
+
+pub(crate) fn register_isolated_home(path: PathBuf) -> bool {
+    ISOLATED_HOME.set(path).is_ok()
+}
+
+/// 用户 data 根下的套组库目录：preferences canonical（整份 revision / CAS 信封）
+/// 与导入 journal 都在这里。`data_root` 是 `Profile::data_root` 的结果。
+pub(crate) fn suite_library_directory(data_root: &Path) -> PathBuf {
+    data_root.join(SUITE_LIBRARY_DIR_NAME)
+}
+
+/// 已解析的用户 profile。路径已解析别名；执行时的对象身份仍由使用方固定。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Profile {
     home: PathBuf,
@@ -66,25 +99,53 @@ impl Profile {
         Self::new(home.clone(), home.join(CREDENTIALS_FILE_NAME))
     }
 
-    /// 按进程环境解析：显式覆盖优先，否则为用户目录下的 `.zpet`。
+    /// 按进程环境解析：显式覆盖优先，其次是壳层为非默认 identifier 登记的隔离根，
+    /// 否则是用户目录下的 `.zpet`。返回的路径已解析符号链接别名（见
+    /// [`resolve_aliases`]），各 store 因此只有一种真实拼写。
     pub(crate) fn detect() -> Result<Self, &'static str> {
         Self::detect_with(&|name| std::env::var_os(name))
     }
 
     fn detect_with(get: EnvLookup<'_>) -> Result<Self, &'static str> {
-        let home = match override_path(get, PROFILE_HOME_ENV)? {
-            Some(home) => home,
-            None => {
-                let base = get("HOME")
-                    .or_else(|| get("USERPROFILE"))
-                    .filter(|value| !value.is_empty())
-                    .ok_or("profile-home-unavailable")?;
-                PathBuf::from(base).join(PROFILE_DIR_NAME)
+        Self::detect_in(get, ISOLATED_HOME.get().map(PathBuf::as_path))
+    }
+
+    /// profile 根：显式 `ZPET_PROFILE_HOME` > 壳层登记的隔离根 > `<用户目录>/.zpet`。
+    ///
+    /// 凭据文件的默认值分两种情况：显式迁移 profile 根时凭据随整个 profile 移动；
+    /// 按 identifier 隐式隔离时只隔离用户数据，凭据留在用户目录下的 `.zpet`——QA
+    /// 构建与 E2E 沿用真实凭据的既有行为不变，需要完全隔离时显式提供
+    /// `ZPET_CREDENTIALS_FILE`。返回的路径已解析符号链接别名（见
+    /// [`resolve_aliases`]），各 store 因此只有一种真实拼写。
+    fn detect_in(get: EnvLookup<'_>, isolated_home: Option<&Path>) -> Result<Self, &'static str> {
+        let user_profile_dir = {
+            let base = get("HOME")
+                .or_else(|| get("USERPROFILE"))
+                .filter(|value| !value.is_empty())
+                .ok_or("profile-home-unavailable")?;
+            PathBuf::from(base).join(PROFILE_DIR_NAME)
+        };
+        let (home, default_credentials) = match override_path(get, PROFILE_HOME_ENV)? {
+            Some(home) => {
+                let home = resolve_aliases(home);
+                let credentials = home.join(CREDENTIALS_FILE_NAME);
+                (home, credentials)
             }
+            None => match isolated_home {
+                Some(home) => (
+                    resolve_aliases(home.to_path_buf()),
+                    resolve_aliases(user_profile_dir.join(CREDENTIALS_FILE_NAME)),
+                ),
+                None => {
+                    let home = resolve_aliases(user_profile_dir);
+                    let credentials = home.join(CREDENTIALS_FILE_NAME);
+                    (home, credentials)
+                }
+            },
         };
         let credentials_file = match override_path(get, CREDENTIALS_FILE_ENV)? {
-            Some(file) => file,
-            None => home.join(CREDENTIALS_FILE_NAME),
+            Some(file) => resolve_aliases(file),
+            None => default_credentials,
         };
         Ok(Self::new(home, credentials_file))
     }
@@ -107,12 +168,22 @@ impl Profile {
         self.data_root().join(SETTINGS_DIR_NAME)
     }
 
+    /// `<home>/data/settings/ai-settings.json`：用户 AI / 应用设置，不含凭据。
+    pub(crate) fn settings_store_file(&self) -> PathBuf {
+        self.settings_root().join(AI_SETTINGS_FILE_NAME)
+    }
+
     pub(crate) fn suite_library_root(&self) -> PathBuf {
-        self.data_root().join(SUITE_LIBRARY_DIR_NAME)
+        suite_library_directory(&self.data_root())
     }
 
     pub(crate) fn conversations_root(&self) -> PathBuf {
         self.data_root().join(CONVERSATIONS_DIR_NAME)
+    }
+
+    /// 聊天附件目录：asset protocol 对会话数据唯一需要放行的子树。
+    pub(crate) fn chat_attachments_root(&self) -> PathBuf {
+        self.conversations_root().join(CHAT_ATTACHMENT_DIR_NAME)
     }
 
     pub(crate) fn assistant_private_root(&self) -> PathBuf {
@@ -148,6 +219,31 @@ impl Profile {
     pub(crate) fn contains(&self, path: &Path) -> bool {
         path.starts_with(&self.home)
     }
+}
+
+/// 解析路径的符号链接别名：已存在则规范化，尚不存在时规范化最近的已存在祖先再
+/// 接回余下分量。`/var` → `/private/var` 这类别名不会让固定描述符读取、路径身份
+/// 比较或 asset scope 匹配落空。找不到任何已存在的祖先时保留原路径。
+pub(crate) fn resolve_aliases(path: PathBuf) -> PathBuf {
+    let mut missing = Vec::new();
+    let mut current = path.clone();
+    while !current.exists() {
+        let Some(name) = current.file_name().map(std::ffi::OsStr::to_owned) else {
+            break;
+        };
+        let Some(parent) = current.parent().filter(|p| !p.as_os_str().is_empty()) else {
+            break;
+        };
+        missing.push(name);
+        current = parent.to_path_buf();
+    }
+    let Ok(mut resolved) = current.canonicalize() else {
+        return path;
+    };
+    for name in missing.into_iter().rev() {
+        resolved.push(name);
+    }
+    resolved
 }
 
 fn override_path(get: EnvLookup<'_>, name: &'static str) -> Result<Option<PathBuf>, &'static str> {
@@ -214,9 +310,10 @@ pub(crate) mod app_support {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
     use std::fs;
 
+    // 夹具路径一律放在 /nonexistent 下：大小写不敏感或带符号链接的宿主上，
+    // “看起来不存在”的路径仍可能解析到真实位置。
     fn detect(pairs: &[(&'static str, &'static str)]) -> Result<Profile, &'static str> {
         Profile::detect_with(&|name| {
             pairs
@@ -228,24 +325,24 @@ mod tests {
 
     #[test]
     fn default_profile_is_a_dot_directory_in_the_user_home() {
-        let profile = detect(&[("HOME", "/users/example")]).unwrap();
-        assert_eq!(profile.home(), Path::new("/users/example/.zpet"));
-        assert_eq!(profile, Profile::at("/users/example/.zpet"));
+        let profile = detect(&[("HOME", "/nonexistent/users/example")]).unwrap();
+        assert_eq!(profile.home(), Path::new("/nonexistent/users/example/.zpet"));
+        assert_eq!(profile, Profile::at("/nonexistent/users/example/.zpet"));
         assert_eq!(
             profile.credentials_file(),
-            Path::new("/users/example/.zpet/credentials.json")
+            Path::new("/nonexistent/users/example/.zpet/credentials.json")
         );
     }
 
     #[test]
     fn user_profile_directory_falls_back_when_home_is_unset() {
-        let profile = detect(&[("USERPROFILE", "/users/example")]).unwrap();
-        assert_eq!(profile.home(), Path::new("/users/example/.zpet"));
+        let profile = detect(&[("USERPROFILE", "/nonexistent/users/example")]).unwrap();
+        assert_eq!(profile.home(), Path::new("/nonexistent/users/example/.zpet"));
         assert_eq!(
-            detect(&[("HOME", "/users/first"), ("USERPROFILE", "/users/second")])
+            detect(&[("HOME", "/nonexistent/users/first"), ("USERPROFILE", "/nonexistent/users/second")])
                 .unwrap()
                 .home(),
-            Path::new("/users/first/.zpet")
+            Path::new("/nonexistent/users/first/.zpet")
         );
         #[cfg(windows)]
         {
@@ -257,9 +354,65 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn resolve_aliases_uses_the_real_spelling_even_when_the_leaf_does_not_exist_yet() {
+        let temporary = tempfile::tempdir().unwrap();
+        let real = temporary.path().join("real-home");
+        std::fs::create_dir(&real).unwrap();
+        let alias = temporary.path().join("alias-home");
+        std::os::unix::fs::symlink(&real, &alias).unwrap();
+
+        // 已存在的目录：规范化为真实拼写。
+        assert_eq!(
+            super::resolve_aliases(alias.clone()),
+            real.canonicalize().unwrap()
+        );
+        // 尚不存在的末级：规范化最近的已存在祖先，再接回余下分量，不丢弃任何一级。
+        let missing = alias.join(".zpet").join("data").join("settings");
+        let resolved = super::resolve_aliases(missing);
+        let mut expected = real.canonicalize().unwrap();
+        expected.push(".zpet");
+        expected.push("data");
+        expected.push("settings");
+        assert_eq!(resolved, expected);
+        assert!(!resolved.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn detect_returns_one_real_spelling_for_every_profile_root() {
+        let temporary = tempfile::tempdir().unwrap();
+        let base = temporary.path().canonicalize().unwrap();
+        let real = base.join("home");
+        std::fs::create_dir(&real).unwrap();
+        let alias = base.join("home-link");
+        std::os::unix::fs::symlink(&real, &alias).unwrap();
+        let lookup = |get: &dyn Fn(&str) -> Option<OsString>| Profile::detect_with(get).unwrap();
+
+        // HOME 经符号链接别名给出：所有根都落到真实拼写。
+        let alias_home = alias.to_string_lossy().into_owned();
+        let profile = lookup(&|name| (name == "HOME").then(|| OsString::from(&alias_home)));
+        assert_eq!(profile.home(), real.join(".zpet"));
+        assert_eq!(
+            profile.credentials_file(),
+            real.join(".zpet").join("credentials.json")
+        );
+        // 显式覆盖同样解析别名；不同拼写的入口得到同一个 profile。
+        let alias_profile_home = alias.join(".zpet").to_string_lossy().into_owned();
+        let explicit = lookup(&|name| {
+            match name {
+                "HOME" => Some(OsString::from("/nonexistent-home")),
+                PROFILE_HOME_ENV => Some(OsString::from(&alias_profile_home)),
+                _ => None,
+            }
+        });
+        assert_eq!(explicit, profile);
+    }
+
     #[test]
     fn canonical_data_workspaces_and_credentials_are_disjoint_partitions() {
-        let profile = Profile::at("/users/example/.zpet");
+        let profile = Profile::at("/nonexistent/users/example/.zpet");
         let data = [
             profile.settings_root(),
             profile.suite_library_root(),
@@ -274,9 +427,9 @@ mod tests {
             assert!(profile.contains(path));
         }
         let shared = profile.shared_workspace();
-        assert_eq!(shared, Path::new("/users/example/.zpet/workspace"));
+        assert_eq!(shared, Path::new("/nonexistent/users/example/.zpet/workspace"));
         assert_eq!(shared.parent(), Some(profile.home()));
-        assert!(!profile.contains(Path::new("/users/example/other")));
+        assert!(!profile.contains(Path::new("/nonexistent/users/example/other")));
         let private: Vec<&Path> = data
             .iter()
             .map(PathBuf::as_path)
@@ -291,49 +444,49 @@ mod tests {
     #[test]
     fn profile_home_and_credential_overrides_are_absolute_and_independent() {
         let profile = detect(&[
-            ("HOME", "/users/example"),
-            (PROFILE_HOME_ENV, "/tmp/agent-profile"),
-            (CREDENTIALS_FILE_ENV, "/secrets/credentials.json"),
+            ("HOME", "/nonexistent/users/example"),
+            (PROFILE_HOME_ENV, "/nonexistent/agent-profile"),
+            (CREDENTIALS_FILE_ENV, "/nonexistent/secrets/credentials.json"),
         ])
         .unwrap();
-        assert_eq!(profile.home(), Path::new("/tmp/agent-profile"));
-        assert_eq!(profile.shared_workspace(), Path::new("/tmp/agent-profile/workspace"));
-        assert_eq!(profile.data_root(), Path::new("/tmp/agent-profile/data"));
-        assert_eq!(profile.credentials_file(), Path::new("/secrets/credentials.json"));
+        assert_eq!(profile.home(), Path::new("/nonexistent/agent-profile"));
+        assert_eq!(profile.shared_workspace(), Path::new("/nonexistent/agent-profile/workspace"));
+        assert_eq!(profile.data_root(), Path::new("/nonexistent/agent-profile/data"));
+        assert_eq!(profile.credentials_file(), Path::new("/nonexistent/secrets/credentials.json"));
 
         let home_only = detect(&[
-            ("HOME", "/users/example"),
-            (PROFILE_HOME_ENV, "/tmp/agent-profile"),
+            ("HOME", "/nonexistent/users/example"),
+            (PROFILE_HOME_ENV, "/nonexistent/agent-profile"),
         ])
         .unwrap();
         assert_eq!(
             home_only.credentials_file(),
-            Path::new("/tmp/agent-profile/credentials.json")
+            Path::new("/nonexistent/agent-profile/credentials.json")
         );
 
         let credentials_only = detect(&[
-            ("HOME", "/users/example"),
-            (CREDENTIALS_FILE_ENV, "/secrets/credentials.json"),
+            ("HOME", "/nonexistent/users/example"),
+            (CREDENTIALS_FILE_ENV, "/nonexistent/secrets/credentials.json"),
         ])
         .unwrap();
-        assert_eq!(credentials_only.home(), Path::new("/users/example/.zpet"));
+        assert_eq!(credentials_only.home(), Path::new("/nonexistent/users/example/.zpet"));
     }
 
     #[test]
     fn isolated_profiles_never_share_a_root_with_the_daily_profile() {
-        let daily = detect(&[("HOME", "/users/example")]).unwrap();
+        let daily = detect(&[("HOME", "/nonexistent/users/example")]).unwrap();
         let agent = detect(&[
-            ("HOME", "/users/example"),
+            ("HOME", "/nonexistent/users/example"),
             (
                 PROFILE_HOME_ENV,
-                "/users/example/Library/Application Support/com.qzq.zpet.agent.x/profile",
+                "/nonexistent/users/example/Library/Application Support/com.qzq.zpet.agent.x/profile",
             ),
-            (CREDENTIALS_FILE_ENV, "/users/example/.zpet/credentials.json"),
+            (CREDENTIALS_FILE_ENV, "/nonexistent/users/example/.zpet/credentials.json"),
         ])
         .unwrap();
         let other = detect(&[
-            ("HOME", "/users/example"),
-            (PROFILE_HOME_ENV, "/tmp/agent-2"),
+            ("HOME", "/nonexistent/users/example"),
+            (PROFILE_HOME_ENV, "/nonexistent/agent-2"),
         ])
         .unwrap();
         for root in [agent.shared_workspace(), agent.data_root()] {
@@ -347,28 +500,112 @@ mod tests {
         assert!(!other.contains(agent.credentials_file()));
     }
 
+    fn detect_isolated(
+        pairs: &[(&'static str, &'static str)],
+        isolated_home: &Path,
+    ) -> Result<Profile, &'static str> {
+        Profile::detect_in(
+            &|name| {
+                pairs
+                    .iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| OsString::from(value))
+            },
+            Some(isolated_home),
+        )
+    }
+
+    #[test]
+    fn only_the_daily_identifier_shares_the_user_profile() {
+        let app_data = PathBuf::from("/nonexistent/support/com.qzq.zpet.agent.x");
+        assert_eq!(super::isolated_home_for(super::DEFAULT_IDENTIFIER, app_data.clone()), None);
+        assert_eq!(
+            super::isolated_home_for("com.qzq.zpet.agent.x", app_data.clone()),
+            Some(app_data.join("profile"))
+        );
+        // 任何非默认 identifier 都隔离，包括 QA / E2E 的一次性身份。
+        for identifier in [
+            "com.qzq.zpet.ci",
+            "com.qzq.zpet.history-1732",
+            "com.qzq.zpet.promo-20261110.53441d718b",
+        ] {
+            assert!(
+                super::isolated_home_for(identifier, app_data.clone())
+                    .is_some_and(|home| home == app_data.join("profile")),
+                "{identifier}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_isolated_identifier_never_writes_user_data_into_the_daily_profile() {
+        let isolated = Path::new("/nonexistent/support/com.qzq.zpet.agent.x/profile");
+        let profile = detect_isolated(&[("HOME", "/nonexistent/users/example")], isolated).unwrap();
+        let daily = detect(&[("HOME", "/nonexistent/users/example")]).unwrap();
+
+        assert_eq!(profile.home(), isolated);
+        assert_eq!(profile.data_root(), isolated.join("data"));
+        assert_eq!(profile.shared_workspace(), isolated.join("workspace"));
+        for root in [profile.data_root(), profile.shared_workspace()] {
+            assert!(!daily.contains(&root), "{}", root.display());
+        }
+        // 隐式隔离只隔离用户数据：凭据留在用户目录下的 .zpet。
+        assert_eq!(profile.credentials_file(), daily.credentials_file());
+    }
+
+    #[test]
+    fn an_explicit_profile_home_wins_over_identifier_isolation_and_takes_credentials_along() {
+        let isolated = Path::new("/nonexistent/support/com.qzq.zpet.agent.x/profile");
+        let explicit = detect_isolated(
+            &[
+                ("HOME", "/nonexistent/users/example"),
+                (PROFILE_HOME_ENV, "/nonexistent/relocated-profile"),
+            ],
+            isolated,
+        )
+        .unwrap();
+        assert_eq!(explicit.home(), Path::new("/nonexistent/relocated-profile"));
+        assert_eq!(
+            explicit.credentials_file(),
+            Path::new("/nonexistent/relocated-profile/credentials.json")
+        );
+        let credentials_override = detect_isolated(
+            &[
+                ("HOME", "/nonexistent/users/example"),
+                (CREDENTIALS_FILE_ENV, "/nonexistent/secrets/credentials.json"),
+            ],
+            isolated,
+        )
+        .unwrap();
+        assert_eq!(credentials_override.home(), isolated);
+        assert_eq!(
+            credentials_override.credentials_file(),
+            Path::new("/nonexistent/secrets/credentials.json")
+        );
+    }
+
     #[test]
     fn blank_overrides_fall_back_and_invalid_ones_are_rejected() {
         assert_eq!(
-            detect(&[("HOME", "/users/example"), (PROFILE_HOME_ENV, "   ")])
+            detect(&[("HOME", "/nonexistent/users/example"), (PROFILE_HOME_ENV, "   ")])
                 .unwrap()
                 .home(),
-            Path::new("/users/example/.zpet")
+            Path::new("/nonexistent/users/example/.zpet")
         );
         assert_eq!(
             detect(&[
-                ("HOME", "/users/example"),
+                ("HOME", "/nonexistent/users/example"),
                 (PROFILE_HOME_ENV, "relative/profile"),
             ]),
             Err("profile-home-override-invalid")
         );
         assert_eq!(
-            detect(&[("HOME", "/users/example"), (PROFILE_HOME_ENV, "/")]),
+            detect(&[("HOME", "/nonexistent/users/example"), (PROFILE_HOME_ENV, "/")]),
             Err("profile-home-override-invalid")
         );
         assert_eq!(
             detect(&[
-                ("HOME", "/users/example"),
+                ("HOME", "/nonexistent/users/example"),
                 (CREDENTIALS_FILE_ENV, "credentials.json"),
             ]),
             Err("credentials-file-override-invalid")
@@ -387,11 +624,11 @@ mod tests {
 
     #[test]
     fn dedicated_workspace_is_a_stable_sibling_named_by_a_short_hash() {
-        let profile = Profile::at("/users/example/.zpet");
+        let profile = Profile::at("/nonexistent/users/example/.zpet");
         let suite_id = "suite-550e8400-e29b-41d4-a716-446655440000";
         assert_eq!(workspace_short_id(suite_id), "01c550b5d112");
         let dedicated = profile.dedicated_workspace(suite_id);
-        assert_eq!(dedicated, Path::new("/users/example/.zpet/workspace-01c550b5d112"));
+        assert_eq!(dedicated, Path::new("/nonexistent/users/example/.zpet/workspace-01c550b5d112"));
         assert_eq!(dedicated.parent(), profile.shared_workspace().parent());
         assert!(!dedicated.starts_with(profile.shared_workspace()));
         assert!(!dedicated.starts_with(profile.data_root()));
@@ -424,28 +661,6 @@ mod tests {
         );
     }
 
-    /// 尚未迁移到 resolver 的调用点逐文件登记在这里（文件, local, data）；迁移一处
-    /// 就删除一条，新代码不得直接调用 Tauri data root。最终只剩本模块。
-    const PENDING_MIGRATION: &[(&str, usize, usize)] = &[
-        ("lib.rs", 1, 1),
-        ("commands/ai/chat_diagnostics.rs", 1, 0),
-        ("commands/app_data_assets.rs", 1, 0),
-        ("commands/app_update.rs", 2, 0),
-        ("commands/assistant/memory.rs", 1, 1),
-        ("commands/assistant/memory_backup.rs", 2, 2),
-        ("commands/assistant/spaces.rs", 2, 0),
-        ("commands/chat_database/connection.rs", 1, 0),
-        ("commands/diagnostics_database/connection.rs", 1, 0),
-        ("commands/hatch_tasks.rs", 0, 2),
-        ("commands/hatch_tasks/task_root.rs", 1, 0),
-        ("commands/install_jobs.rs", 4, 0),
-        ("commands/pet_management.rs", 4, 1),
-        ("commands/skills.rs", 1, 0),
-        ("commands/window.rs", 1, 0),
-        ("commands/preferences.rs", 1, 1),
-        ("commands/assistant/mod.rs", 3, 1),
-    ];
-
     #[test]
     fn tauri_data_roots_are_resolved_only_through_app_support() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -453,7 +668,7 @@ mod tests {
         collect_rust_sources(&root, &mut sources);
         assert!(sources.len() > 100, "source scan looked incomplete");
 
-        let mut actual: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+        let mut offenders: Vec<String> = Vec::new();
         for source in sources {
             let relative = source
                 .strip_prefix(&root)
@@ -465,24 +680,21 @@ mod tests {
             }
             let text = fs::read_to_string(&source).unwrap();
             // 只数方法调用（带前导 `.`），文档里的字面提及不算。
-            let local = text.matches(".app_local_data_dir(").count();
-            let data = text.matches(".app_data_dir(").count();
-            let other = [".app_config_dir(", ".app_cache_dir(", ".app_log_dir("]
-                .iter()
-                .map(|call| text.matches(call).count())
-                .sum::<usize>();
-            assert_eq!(other, 0, "{relative} resolves a Tauri root outside app_support");
-            if local > 0 || data > 0 {
-                actual.insert(relative, (local, data));
+            for call in [
+                ".app_local_data_dir(",
+                ".app_data_dir(",
+                ".app_config_dir(",
+                ".app_cache_dir(",
+                ".app_log_dir(",
+            ] {
+                if text.contains(call) {
+                    offenders.push(format!("{relative}: {call}"));
+                }
             }
         }
-        let expected: BTreeMap<String, (usize, usize)> = PENDING_MIGRATION
-            .iter()
-            .map(|(file, local, data)| ((*file).to_owned(), (*local, *data)))
-            .collect();
-        assert_eq!(
-            actual, expected,
-            "Tauri data root call sites changed: migrate through profile::app_support and update PENDING_MIGRATION"
+        assert!(
+            offenders.is_empty(),
+            "Tauri data roots must be resolved through profile::app_support: {offenders:#?}"
         );
     }
 

@@ -9,7 +9,7 @@ use crate::commands::preferences::{
 };
 use serde::Deserialize;
 use std::{collections::HashSet, path::Path};
-use tauri::{Manager, WebviewWindow};
+use tauri::WebviewWindow;
 // Journal intent + all staged bodies form one process-local critical section.
 static RESTORE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -146,14 +146,12 @@ pub(crate) fn finish(
     transaction_id: &str,
     rollback: bool,
 ) -> Result<(), String> {
-    let root = app
-        .path()
-        .app_data_dir()
-        .map_err(|_| "memory-data-dir-unavailable")?;
-    let local_root = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|_| "memory-data-dir-unavailable")?;
+    let root = crate::profile::app_support::data_dir(app)
+        .map_err(|_| "memory-data-dir-unavailable".to_owned())?;
+    // canonical preferences 在用户 profile 的 data 根。
+    let local_root = crate::profile::Profile::detect()
+        .map(|profile| profile.data_root())
+        .map_err(|_| "memory-data-dir-unavailable".to_owned())?;
     finish_at(&root, &local_root, store, transaction_id, rollback)
 }
 
@@ -167,14 +165,12 @@ pub(crate) fn assistant_memory_restore_stage(
     if window.label() != "pet-console" {
         return Err("assistant-window-not-allowed".into());
     }
-    let root = app
-        .path()
-        .app_data_dir()
-        .map_err(|_| "memory-data-dir-unavailable")?;
-    let local_root = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|_| "memory-data-dir-unavailable")?;
+    let root = crate::profile::app_support::data_dir(&app)
+        .map_err(|_| "memory-data-dir-unavailable".to_owned())?;
+    // canonical preferences 在用户 profile 的 data 根。
+    let local_root = crate::profile::Profile::detect()
+        .map(|profile| profile.data_root())
+        .map_err(|_| "memory-data-dir-unavailable".to_owned())?;
     stage(&root, &local_root, &transaction_id, entries)
 }
 
@@ -282,7 +278,7 @@ mod tests {
         let root = directory.path().canonicalize().unwrap();
         let imports = setup(&root);
         write(&root, "保全");
-        std::fs::write(&root.join("state/preferences.json"), "broken").unwrap();
+        std::fs::write(&root.join("suite-library/preferences.json"), "broken").unwrap();
         assert!(finish_at(&root, &root, &imports, TXN, false).is_err());
         assert!(imports.find(TXN).is_some());
         assert_eq!(memory::read_snapshot(&root, OWNER).unwrap().content, "保全");
@@ -403,7 +399,7 @@ mod tests {
             if published {
                 publish(&root)
             }
-            let path = root.join(format!("state/imports/{TXN}.json"));
+            let path = root.join(format!("suite-library/imports/{TXN}.json"));
             let original = std::fs::read(&path).unwrap();
             std::fs::write(&path, b"broken journal").unwrap();
             assert_eq!(

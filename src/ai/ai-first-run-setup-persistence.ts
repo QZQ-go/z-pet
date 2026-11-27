@@ -6,6 +6,7 @@ import {
 } from "./ai-first-run-setup"
 import { isTauriRuntime } from "../pet-app/runtime-environment"
 import { withAiSettingsFileLock } from "./ai-settings-file-lock"
+import { resolveAiSettingsStorePath } from "./ai-settings-persistence"
 
 /**
  * ZP-2026-0086：首启向导记录的持久化。
@@ -16,6 +17,7 @@ import { withAiSettingsFileLock } from "./ai-settings-file-lock"
  * browser-local storage，不是桌面事实源。
  */
 
+/** 设置文件名；桌面运行时的实际位置由原生按用户 profile 解析（ZP-2026-0181）。 */
 export const AI_FIRST_RUN_SETUP_APP_STORE_PATH = "ai-settings.json"
 export const AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY = "firstRunSetup"
 export const AI_FIRST_RUN_SETUP_BROWSER_STORAGE_KEY = "z-pet.ai-first-run-setup.v1"
@@ -79,10 +81,13 @@ function createRecordStoreApi(
 
 export async function createTauriAppScopedAiFirstRunSetupRecordStore({
 	loadStore = loadDefaultTauriStore,
+	resolveStorePath = resolveAiSettingsStorePath,
 }: {
 	loadStore?: AiFirstRunSetupAppStoreLoader
+	/** ZP-2026-0181：设置文件路径由原生按用户 profile 解析；测试可注入。 */
+	resolveStorePath?: () => Promise<string>
 } = {}): Promise<AiFirstRunSetupRecordStore> {
-	const appStore = await loadStore(AI_FIRST_RUN_SETUP_APP_STORE_PATH, {
+	const appStore = await loadStore(await resolveStorePath(), {
 		defaults: {},
 		autoSave: false,
 	})
@@ -175,13 +180,17 @@ export function createMemoryAiFirstRunSetupRecordStore(
 export async function createDefaultAiFirstRunSetupRecordStore(options: {
 	isTauri?: () => boolean
 	loadStore?: AiFirstRunSetupAppStoreLoader
+	resolveStorePath?: () => Promise<string>
 	browserStorage?: Pick<Storage, "getItem" | "setItem">
 } = {}): Promise<AiFirstRunSetupRecordStore> {
 	const isTauri = options.isTauri ?? isTauriRuntime
 
 	try {
 		if (isTauri()) {
-			return await createTauriAppScopedAiFirstRunSetupRecordStore({ loadStore: options.loadStore })
+			return await createTauriAppScopedAiFirstRunSetupRecordStore({
+				loadStore: options.loadStore,
+				resolveStorePath: options.resolveStorePath,
+			})
 		}
 	} catch {
 		// 桌面 app store 加载失败 → fail-open 内存记录。

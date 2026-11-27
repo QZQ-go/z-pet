@@ -1187,7 +1187,10 @@ pub(super) fn plan(
 #[derive(Clone)]
 pub(crate) struct LocalContext {
     pub workspace: std::path::PathBuf,
+    /// 用户 profile 的 data 根（canonical preferences）。
     pub preferences_root: Option<PathBuf>,
+    /// 用户 profile 的 conversations 根：受控的聊天附件交接读取。
+    pub chat_root: Option<PathBuf>,
     pub skills_env: Option<crate::commands::skills::SkillsEnv>,
     pub suite_id: Option<String>,
     pub hatch_root: Option<PathBuf>,
@@ -1407,7 +1410,7 @@ pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) 
         | LocalExecution::HatchPrepareInstall(_) => execute_hatch_local(execution, context),
         LocalExecution::AuthoringCheck { image_provider } => authoring::check_with_provider(context, image_provider.as_ref()),
         LocalExecution::AuthoringAttachImage(request) => authoring_attach::attach(
-            context.preferences_root.as_deref(),
+            context.chat_root.as_deref(),
             &context.workspace,
             request,
         ),
@@ -2372,6 +2375,7 @@ impl PreparedAppOperation {
                 let context = local.unwrap_or(LocalContext {
                     workspace: std::path::PathBuf::new(),
                     preferences_root: None,
+                    chat_root: None,
                     skills_env: None,
                     suite_id: None,
                     hatch_root: None,

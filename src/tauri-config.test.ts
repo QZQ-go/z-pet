@@ -1,4 +1,3 @@
-import { createFilter } from 'vite';
 import { describe, expect, it } from 'vitest';
 import tauriConfig from '../src-tauri/tauri.conf.json';
 import tauriWindowsConfig from '../src-tauri/tauri.windows.conf.json';
@@ -188,43 +187,23 @@ describe('Pi runtime resource config', () => {
 });
 
 describe('tauri asset protocol config', () => {
-  const isAllowedAssetPath = createFilter(
-    tauriConfig.app.security.assetProtocol.scope.allow,
-    undefined,
-    { resolve: false },
-  );
-
-  it('exposes only app-local pet images and chat attachments through the built-in asset protocol', () => {
+  // ZP-2026-0181：用户素材与聊天附件是用户 profile 里的 canonical user data
+  // （`~/.zpet/data/assets`、`~/.zpet/data/conversations/attachments`），不再位于
+  // Tauri 的 AppLocalData。静态 scope 必须为空：原生启动时只按当前 profile 的解析
+  // 结果登记这两棵子树，隔离 profile 因此无法经 `asset://` 触达日常 profile，
+  // 会话库、其 WAL、备份、偏好、凭据与工作区也都不在放行范围内。运行时登记的
+  // 目录由 `src-tauri/src/lib.rs` 的
+  // `only_user_assets_and_chat_attachments_are_registered_for_the_asset_protocol` 固定。
+  it('ships an empty static scope so only the runtime-registered profile directories are readable', () => {
     const config = tauriConfig as {
       app: { security: TauriSecurityConfig };
     };
 
     expect(config.app.security.assetProtocol).toEqual({
       enable: true,
-      scope: {
-        allow: ['$APPLOCALDATA/pet-images/**', '$APPLOCALDATA/chat/attachments/**'],
-      },
+      scope: { allow: [] },
     });
     expect(config.app.security.csp['img-src']).toContain('asset:');
     expect(config.app.security.csp['img-src']).toContain('http://asset.localhost');
-  });
-
-  it.each([
-    '$APPLOCALDATA/pet-images/user/uploaded/image.webp',
-    '$APPLOCALDATA/chat/attachments/session-1/attachment-1.png',
-  ])('allows persisted image path %s', (path) => {
-    expect(isAllowedAssetPath(path)).toBe(true);
-  });
-
-  it.each([
-    '$APPLOCALDATA/chat/chat.sqlite',
-    '$APPLOCALDATA/chat/chat.sqlite-wal',
-    '$APPLOCALDATA/chat/chat.sqlite-shm',
-    '$APPLOCALDATA/chat/attachments-backup/private.png',
-    '$APPLOCALDATA/pet-images-backup/private.png',
-    '$APPLOCALDATA/preferences.json',
-    '$HOME/.zpet/credentials.json',
-  ])('does not expose private data path %s', (path) => {
-    expect(isAllowedAssetPath(path)).toBe(false);
   });
 });

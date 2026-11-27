@@ -2,16 +2,16 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-25
+> 最后更新：2026-11-28
 > 更新触发：Windows 主桌宠窗口隐藏任务栏图标
 
 ## 职责
 
-ZP-2026-0109.6 的 IPC 边界由 `contracts/tauri-command-policy.v1.json` 与 `commands/policy.rs` 共同定义。每个应用 command 有明确 domain、caller labels、读写和路径范围；dispatch 先校验 bundled origin 或精确匹配的开发 origin，再校验 command / caller，未知 command 默认拒绝。保留的 AppHandle-only 实现列入 `dispatchGuardedAppHandleCommands` 白名单并同样经过 dispatch 校验，注册表与白名单都有完整覆盖回归。
+ZP-2026-0109.6 的 IPC 边界由 `contracts/tauri-command-policy.v1.json` 与 `commands/policy.rs` 共同定义。每个应用 command 有明确 domain、caller labels、读写和路径范围；dispatch 先校验 bundled origin 或精确匹配的开发 origin，再校验 command / caller，未知 command 默认拒绝。保留的 AppHandle-only 实现列入 `dispatchGuardedAppHandleCommands` 白名单并同样经过 dispatch 校验，注册表与白名单都有完整覆盖回归；ZP-2026-0181 起聊天库与偏好命令不再需要 AppHandle，白名单只剩诊断命令。用户数据的路径只经 `src-tauri/src/profile.rs` 解析（`profile::app_support` 是唯一允许调用 Tauri data root 的位置，由静态测试守护），渲染端通过 `user_profile_paths` 取得 AI 设置文件路径。
 
 宿主写入和退出仅 main / tray；console / chat / quick-input 的 presence 恢复及 handoff 操作按真实消费者显式开放。资产、Skills、聊天附件沿用各自托管 root / staging / session 路径检查。Hatch IPC 的旧 runDir 只能指向 `<hatch-root>/<taskId>/run`，packageOutput 只能留在该任务目录；内部 authoring helper 不承担 IPC 授权。
 
-suite / backup / Skill import 接受原生 dialog 增加的 asset protocol scope。该 scope 是进程内共享的路径授权集合，不是持久化授权或按窗口独立的 grant；caller policy 与扩展名 / symlink / 大小限制仍须同时满足。chat 读取 assistant inbox 的例外只允许托管 request 的 payload，并重新核对记录的 hash / size；workspace 中其他文件不能借此读取。
+asset protocol 的静态 scope 为空，壳层启动时只登记当前 profile 的素材与聊天附件目录。suite / backup / Skill import 接受原生 dialog 增加的 asset protocol scope。该 scope 是进程内共享的路径授权集合，不是持久化授权或按窗口独立的 grant；caller policy 与扩展名 / symlink / 大小限制仍须同时满足。chat 读取 assistant inbox 的例外只允许托管 request 的 payload，并重新核对记录的 hash / size；workspace 中其他文件不能借此读取。
 
 chat action / presence / quick-turn、companion handoff 和 resize editor 经 native 定向 relay，调用窗口决定 source，目标由有限事件矩阵决定。事件由仅存于 native 的随机 key 做 HMAC 签名，签名绑定 event name、实际 receiver 和完整 payload；TS 收件端调用 native verifier，并按窗口订阅，原生 tray listener 也核验签名。这样即使 Tauri 的 `Any` listener 观察到 payload，也不能修改字段冒充另一个事件。handoff / transport ID 与 verifier 有重放检查；取消 / 销毁按 owner 清理活动 handoff。TS 按 event 合并底层订阅，一次验证后向活动 consumer 分发，避免并发 ACK listener 互相消耗验证 receipt；单个 consumer 的异常不阻断其他 consumer。授权和 relay 错误采用 `{ code, stage, retryable, message }`；TS `invokeTauriCommand` 同时接收 Rust object 和 JSON-string 形式，保留结构化字段供调用方处理。既有业务错误仍由原 domain 负责，不在本轮重写。
 

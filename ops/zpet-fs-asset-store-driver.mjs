@@ -29,7 +29,6 @@ import {
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, sep } from 'node:path';
 
-const ASSET_ROOT_DIRECTORY = 'pet-images';
 const INDEX_FILE_NAME = 'installed-assets.json';
 const MAX_INDEX_BYTES = 8 * 1024 * 1024;
 const MAX_ASSET_FILE_BYTES = 25 * 1024 * 1024;
@@ -37,11 +36,6 @@ const PRIVATE_DIRECTORY_MODE = 0o700;
 const PRIVATE_FILE_MODE = 0o600;
 
 let temporaryFileCounter = 0;
-
-/** Resolve the app-data asset root the app uses (`<AppLocalData>/pet-images`). */
-export function resolveAppDataAssetRoot(appDataRoot) {
-  return join(appDataRoot, ASSET_ROOT_DIRECTORY);
-}
 
 /**
  * Actual `convertFileSrc` semantics from the Tauri runtime: the whole absolute
@@ -58,12 +52,15 @@ export function appDataAssetPathToSrc(absolutePath, platform = process.platform)
     : `asset://localhost/${encoded}`;
 }
 
-export function createFsAppDataAssetStoreDriver({ appDataRoot, platform = process.platform }) {
-  if (typeof appDataRoot !== 'string' || appDataRoot.length === 0) {
-    throw new Error('App data root is required');
+/**
+ * File-system driver over an explicit asset root (the profile's
+ * `<data>/assets`, ZP-2026-0181); the index advances through its revision CAS.
+ */
+export function createFsAppDataAssetStoreDriver({ assetRoot, platform = process.platform }) {
+  if (typeof assetRoot !== 'string' || assetRoot.length === 0) {
+    throw new Error('Asset root is required');
   }
 
-  const assetRoot = resolveAppDataAssetRoot(appDataRoot);
   const indexPath = join(assetRoot, INDEX_FILE_NAME);
 
   return {

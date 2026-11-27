@@ -5,11 +5,10 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::ipc::Response;
-use tauri::{Manager, WebviewWindow};
+use tauri::WebviewWindow;
 
 use super::{diagnostics, policy};
 
-const APP_DATA_ASSET_ROOT_DIRECTORY: &str = "pet-images";
 const APP_DATA_ASSET_INDEX_FILE: &str = "installed-assets.json";
 const APP_DATA_ASSET_STAGING_DIRECTORY: &str = ".staging";
 
@@ -24,10 +23,9 @@ fn asset_store_owner(window: &WebviewWindow, command: &str) -> Result<(), String
 #[tauri::command]
 pub(crate) fn read_app_data_asset_index(window: WebviewWindow) -> Result<Option<String>, String> {
     asset_store_owner(&window, "read_app_data_asset_index")?;
-    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let result: Result<Option<String>, String> =
-        (|| read_asset_index(&app_data_asset_root(app_handle)?))();
+        (|| read_asset_index(&app_data_asset_root()?))();
 
     if let Err(error) = &result {
         record_app_data_asset_command_diagnostic(
@@ -48,11 +46,10 @@ pub(crate) fn write_app_data_asset_index(
     expected_revision: Option<u64>,
 ) -> Result<(), String> {
     asset_store_owner(&window, "write_app_data_asset_index")?;
-    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let json_len = json.len();
     let result: Result<(), String> =
-        (|| write_asset_index(&app_data_asset_root(app_handle)?, &json, expected_revision))();
+        (|| write_asset_index(&app_data_asset_root()?, &json, expected_revision))();
 
     if let Err(error) = &result {
         record_app_data_asset_command_diagnostic(
@@ -204,7 +201,6 @@ pub(crate) fn write_app_data_asset_file(
     bytes: Vec<u8>,
 ) -> Result<String, String> {
     asset_store_owner(&window, "write_app_data_asset_file")?;
-    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let byte_len = bytes.len();
     let result: Result<String, String> = (|| {
@@ -215,7 +211,7 @@ pub(crate) fn write_app_data_asset_file(
             return Err("Invalid app data asset path or empty asset payload".to_string());
         }
 
-        let root = app_data_asset_root(&app_handle)?;
+        let root = app_data_asset_root()?;
         let asset_path = resolve_app_data_asset_write_path(&root, &path)?;
         let parent = asset_path
             .parent()
@@ -244,10 +240,9 @@ pub(crate) fn create_app_data_asset_staging_directory(
     window: WebviewWindow,
 ) -> Result<String, String> {
     asset_store_owner(&window, "create_app_data_asset_staging_directory")?;
-    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let result: Result<String, String> = (|| {
-        let root = app_data_asset_root(&app_handle)?;
+        let root = app_data_asset_root()?;
         let staging_parent = ensure_app_data_asset_staging_parent(&root)?;
 
         for attempt in 0..100 {
@@ -284,7 +279,6 @@ pub(crate) fn write_app_data_staged_asset_file(
     bytes: Vec<u8>,
 ) -> Result<(), String> {
     asset_store_owner(&window, "write_app_data_staged_asset_file")?;
-    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let byte_len = bytes.len();
     let result: Result<(), String> = (|| {
@@ -296,7 +290,7 @@ pub(crate) fn write_app_data_staged_asset_file(
             return Err("Invalid app data staged asset path or empty asset payload".to_string());
         }
 
-        let root = app_data_asset_root(&app_handle)?;
+        let root = app_data_asset_root()?;
         let staged_path = resolve_app_data_staged_asset_write_path(&root, &staging_id, &path)?;
         fs::write(&staged_path, bytes).map_err(|error| error.to_string())
     })();
@@ -320,14 +314,13 @@ pub(crate) fn commit_app_data_staged_asset_file(
     path: String,
 ) -> Result<String, String> {
     asset_store_owner(&window, "commit_app_data_staged_asset_file")?;
-    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let result: Result<String, String> = (|| {
         if !is_safe_app_data_asset_path(&path) || !is_safe_app_data_asset_staging_id(&staging_id) {
             return Err("Invalid app data staged asset path".to_string());
         }
 
-        let root = app_data_asset_root(&app_handle)?;
+        let root = app_data_asset_root()?;
         let asset_path = commit_app_data_staged_asset_path(&root, &staging_id, &path)?;
 
         Ok(asset_path.to_string_lossy().into_owned())
@@ -351,14 +344,13 @@ pub(crate) fn delete_app_data_asset_staging_directory(
     staging_id: String,
 ) -> Result<(), String> {
     asset_store_owner(&window, "delete_app_data_asset_staging_directory")?;
-    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let result: Result<(), String> = (|| {
         if !is_safe_app_data_asset_staging_id(&staging_id) {
             return Err("Invalid app data asset staging id".to_string());
         }
 
-        let root = app_data_asset_root(&app_handle)?;
+        let root = app_data_asset_root()?;
         let staging_path = root
             .join(APP_DATA_ASSET_STAGING_DIRECTORY)
             .join(&staging_id);
@@ -398,14 +390,13 @@ pub(crate) fn delete_app_data_asset_file(
     path: String,
 ) -> Result<(), String> {
     asset_store_owner(&window, "delete_app_data_asset_file")?;
-    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let result: Result<(), String> = (|| {
         if !is_safe_app_data_asset_path(&path) {
             return Err("Invalid app data asset path".to_string());
         }
 
-        let root = app_data_asset_root(&app_handle)?;
+        let root = app_data_asset_root()?;
         let asset_path = resolve_app_data_asset_delete_path(&root, &path)?;
 
         if let Some(asset_path) = asset_path {
@@ -434,14 +425,13 @@ pub(crate) fn read_app_data_asset_file(
     path: String,
 ) -> Result<Response, String> {
     asset_store_owner(&window, "read_app_data_asset_file")?;
-    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let result: Result<Response, String> = (|| {
         if !is_safe_app_data_asset_path(&path) {
             return Err("Invalid app data asset path".to_string());
         }
 
-        let root = app_data_asset_root(&app_handle)?;
+        let root = app_data_asset_root()?;
         let asset_path = resolve_app_data_asset_read_path(&root, &path)?;
 
         let bytes = fs::read(asset_path).map_err(|error| error.to_string())?;
@@ -466,14 +456,13 @@ pub(crate) fn resolve_app_data_asset_file_path(
     path: String,
 ) -> Result<String, String> {
     asset_store_owner(&window, "resolve_app_data_asset_file_path")?;
-    let app_handle = window.app_handle();
     let started_at = Instant::now();
     let result: Result<String, String> = (|| {
         if !is_safe_app_data_asset_path(&path) {
             return Err("Invalid app data asset path".to_string());
         }
 
-        let root = app_data_asset_root(&app_handle)?;
+        let root = app_data_asset_root()?;
         let asset_path = resolve_app_data_asset_read_path(&root, &path)?;
         Ok(asset_path.to_string_lossy().into_owned())
     })();
@@ -527,12 +516,12 @@ fn classify_app_data_asset_error(error: &str) -> &'static str {
     }
 }
 
-fn app_data_asset_root(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(app_handle
-        .path()
-        .app_local_data_dir()
-        .map_err(|error| error.to_string())?
-        .join(APP_DATA_ASSET_ROOT_DIRECTORY))
+/// 用户安装与创建的素材属于 profile 的 canonical data（`<profile>/data/assets`，
+/// ZP-2026-0181），不再是 Tauri application support 的子目录。
+fn app_data_asset_root() -> Result<PathBuf, String> {
+    crate::profile::Profile::detect()
+        .map(|profile| profile.assets_root())
+        .map_err(str::to_owned)
 }
 
 fn is_safe_app_data_asset_path(path: &str) -> bool {

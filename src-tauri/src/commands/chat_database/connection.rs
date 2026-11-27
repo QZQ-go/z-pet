@@ -4,25 +4,22 @@ use std::{
 };
 
 use rusqlite::Connection;
-use tauri::Manager;
 
 use super::{
     schema::{read_chat_database_schema_version, run_chat_database_migrations},
-    ChatDatabaseStatus, CHAT_DATABASE_DIRECTORY, CHAT_DATABASE_FILE,
+    ChatDatabaseStatus, CHAT_DATABASE_FILE,
 };
 
-pub(super) fn chat_database_path(
-    app_handle: &tauri::AppHandle,
-) -> Result<std::path::PathBuf, String> {
-    Ok(chat_data_root(app_handle)?.join(CHAT_DATABASE_FILE))
+pub(super) fn chat_database_path() -> Result<std::path::PathBuf, String> {
+    Ok(chat_data_root()?.join(CHAT_DATABASE_FILE))
 }
 
-pub(super) fn chat_data_root(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(app_handle
-        .path()
-        .app_local_data_dir()
-        .map_err(|error| error.to_string())?
-        .join(CHAT_DATABASE_DIRECTORY))
+/// 聊天记录与附件是用户拥有的 canonical data（`<profile>/data/conversations`，
+/// ZP-2026-0181），不再落在 Tauri 的 application support。
+pub(super) fn chat_data_root() -> Result<PathBuf, String> {
+    crate::profile::Profile::detect()
+        .map(|profile| profile.conversations_root())
+        .map_err(str::to_owned)
 }
 
 pub(super) fn initialize_chat_database_at_path(
@@ -50,10 +47,8 @@ pub(super) fn initialize_chat_database_at_path(
     })
 }
 
-pub(super) fn open_chat_database_connection(
-    app_handle: &tauri::AppHandle,
-) -> Result<Connection, String> {
-    let database_path = chat_database_path(app_handle)?;
+pub(super) fn open_chat_database_connection() -> Result<Connection, String> {
+    let database_path = chat_database_path()?;
     let parent = database_path
         .parent()
         .ok_or_else(|| "Invalid chat database parent".to_string())?;

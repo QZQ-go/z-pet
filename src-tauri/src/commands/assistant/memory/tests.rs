@@ -525,7 +525,7 @@ fn migration_backup_retry_after_preferences_change_and_cleanup_failure() {
         CommitOutcome::Committed { .. }
     ));
     // Fail legacy cleanup's last-good write, after the new memory commits.
-    let last_good = f.root().join("state/preferences.last-good.json");
+    let last_good = f.root().join("suite-library/preferences.last-good.json");
     fs::remove_file(&last_good).unwrap();
     fs::create_dir(&last_good).unwrap();
     assert_eq!(

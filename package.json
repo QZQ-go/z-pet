@@ -59,6 +59,7 @@
     "release:publish-channel": "node ops/release/publish-update-channel.mjs",
     "release:verify-feed:fixture": "node ops/release/verify-updater-feed.mjs --github-dir ops/release/fixtures/updater/valid/github --gitea-dir ops/release/fixtures/updater/valid/gitea --current-version 0.1.0",
     "ops:prune-old-chat-sessions": "node ops/prune-old-chat-sessions.mjs",
+    "ops:profile-paths": "node ops/profile-paths.mjs",
     "test": "vitest run"
   },
   "dependencies": {

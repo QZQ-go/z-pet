@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { applicationSupportDataDir } from "./profile-paths.mjs";
 import net from "node:net";
 
 const DEFAULT_DEV_SERVER_PORT = 1420;
@@ -113,14 +114,12 @@ const isEnabled = (value) => value === "1" || value === "true";
 // ~/.zpet/credentials.json，ZPET_DEV_ISOLATED_CREDENTIALS=1 时才使用隔离 profile 自己的
 // 凭据文件；显式 ZPET_CREDENTIALS_FILE 始终优先。
 export function isolatedProfileEnv({ identifier = isolatedIdentifier(), env = process.env, platform = process.platform, home = homedir() } = {}) {
-  const support = platform === "win32"
-    ? env.APPDATA || join(home, "AppData", "Roaming")
-    : platform === "darwin"
-      ? join(home, "Library", "Application Support")
-      : env.XDG_DATA_HOME || join(home, ".local", "share");
+  // 与壳层的 identifier 隔离规则同一位置（`src-tauri/src/profile.rs`）；这里显式导出，
+  // 让 dry-run 展示的路径就是实例实际使用的路径。
+  const support = applicationSupportDataDir(identifier, { ...env, HOME: home, USERPROFILE: home }, platform);
   const profileHome = env.ZPET_PROFILE_HOME?.trim()
     ? env.ZPET_PROFILE_HOME
-    : join(support, identifier, "profile");
+    : join(support, "profile");
   const credentialsFile = env.ZPET_CREDENTIALS_FILE?.trim()
     ? env.ZPET_CREDENTIALS_FILE
     : isEnabled(env.ZPET_DEV_ISOLATED_CREDENTIALS)

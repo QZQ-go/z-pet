@@ -1,12 +1,11 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { resolveProfilePaths } from './profile-paths.mjs';
+
 
 const execFileAsync = promisify(execFile);
-const APP_IDENTIFIER = 'com.qzq.zpet';
-const CHAT_DATABASE_RELATIVE_PATH = path.join('chat', 'chat.sqlite');
 
 function printUsage() {
   console.log(`Usage:
@@ -55,22 +54,10 @@ function parseArgs(argv) {
   return options;
 }
 
-function defaultAppLocalDataDir() {
-  if (process.platform === 'darwin') {
-    return path.join(os.homedir(), 'Library', 'Application Support', APP_IDENTIFIER);
-  }
-
-  if (process.platform === 'win32') {
-    const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-    return path.join(localAppData, APP_IDENTIFIER);
-  }
-
-  const xdgDataHome = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
-  return path.join(xdgDataHome, APP_IDENTIFIER);
-}
-
+// 聊天记录是用户 profile 里的 canonical data（`<profile>/data/conversations`，
+// ZP-2026-0181）；`ZPET_PROFILE_HOME` 指向其他 profile 时随之切换。
 function defaultChatDatabasePath() {
-  return path.join(defaultAppLocalDataDir(), CHAT_DATABASE_RELATIVE_PATH);
+  return resolveProfilePaths().chatDatabasePath;
 }
 
 async function runSqlite(dbPath, sql, options = {}) {

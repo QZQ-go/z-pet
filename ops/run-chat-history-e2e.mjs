@@ -15,7 +15,7 @@ if (!args.includes("--connection") || process.platform !== "darwin") {
   throw new Error("Usage on macOS: node ops/run-chat-history-e2e.mjs --connection <saved service name> [--model <id>] [--settings <file>]");
 }
 const settingsPath = args.includes("--settings") ? option("--settings")
-  : join(homedir(), "Library/Application Support/com.qzq.zpet/ai-settings.json");
+  : join(homedir(), ".zpet", "data", "settings", "ai-settings.json");
 const allowed = ["id", "providerId", "servicePresetId", "serviceName", "modelId", "apiFormat", "baseURL", "authPolicy", "credentialRef", "modelIds", "models"];
 function findConnection(value) {
   if (!value || typeof value !== "object") return undefined;

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::Instant;
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, WebviewWindow};
 
 use super::diagnostics;
 
@@ -142,20 +142,21 @@ pub(crate) fn suite_exists(app_data_root: &std::path::Path, suite_id: &str) -> b
     }
 }
 
-fn preferences_store_root(app_handle: &AppHandle) -> Result<PathBuf, String> {
-    app_handle
-        .path()
-        .app_local_data_dir()
-        .map_err(|_| "preferences-data-dir-unavailable".to_string())
+/// canonical preferences 所在的用户数据根（`<profile>/data`，ZP-2026-0181）。
+/// 套组库与应用偏好是用户拥有的数据，不再写进 Tauri 的 application support。
+fn preferences_data_root() -> Result<PathBuf, String> {
+    crate::profile::Profile::detect()
+        .map(|profile| profile.data_root())
+        .map_err(str::to_owned)
 }
 
 /// ZP-2026-0155（0154-A 切片）：canonical 提交边界的套组移除身份保全。
-/// 助理空间位于 `app_data_dir()`，canonical 位于 `app_local_data_dir()`，
-/// Windows 下两者不同根；显式取得 app data 根，不从 local data 推算。
+/// 助理空间目前仍位于 application support（AppData），与 canonical 不同根；
+/// 显式取得 app data 根，不从 profile 推算。
 fn preferences_store_for(app_handle: &AppHandle) -> Result<PreferencesStore, String> {
-    let root = preferences_store_root(app_handle)?;
+    let root = preferences_data_root()?;
     let mut store = PreferencesStore::new(&root);
-    if let Ok(app_data_root) = app_handle.path().app_data_dir() {
+    if let Ok(app_data_root) = crate::profile::app_support::data_dir(app_handle) {
         store = store.with_suite_removal_preserver(
             space_preservation::create_suite_removal_preserver(app_data_root),
         );
@@ -166,7 +167,11 @@ fn preferences_store_for(app_handle: &AppHandle) -> Result<PreferencesStore, Str
 /// ZP-2026-0153：canonical 提交就是安装完成事实。套组导入提交成功后写一份
 /// 与安装生命周期同寿的证据（operationId → suiteId + committedRevision），
 /// 不随 envelope 的 256 条滚动回执淘汰，供安装 job 在终态写失败后对账。
-fn record_install_evidence(root: &std::path::Path, receipt: &store::PreferencesEnvelopeReceipt) {
+/// 安装 job 属于 application support，与 canonical preferences 不同根。
+fn record_install_evidence(
+    app_handle: &AppHandle,
+    receipt: &store::PreferencesEnvelopeReceipt,
+) {
     if !matches!(
         receipt.mutation.kind.as_str(),
         "suite-import" | "suite-package-upgrade" | "suite-package-restore"
@@ -176,7 +181,10 @@ fn record_install_evidence(root: &std::path::Path, receipt: &store::PreferencesE
     let Some(suite_id) = receipt.mutation.target_suite_id.as_deref() else {
         return;
     };
-    let job_root = super::install_jobs::job_root(root);
+    let Ok(local_data) = crate::profile::app_support::local_data_dir(app_handle) else {
+        return;
+    };
+    let job_root = super::install_jobs::job_root(&local_data);
     let instance_id = super::install_jobs::read_instance_id(&job_root);
     if let Err(error) = super::install_jobs::write_evidence(
         &job_root,
@@ -295,14 +303,13 @@ fn record_preferences_failure(command: &str, started_at: Instant, reason: &str) 
 #[tauri::command]
 pub(crate) async fn preferences_load(
     window: WebviewWindow,
-    app_handle: AppHandle,
 ) -> Result<PreferencesLoadOutcome, String> {
     let started_at = Instant::now();
     let label = window.label().to_string();
     let result: Result<PreferencesLoadOutcome, String> = (|| {
         authorize_load(&label)?;
 
-        let root = preferences_store_root(&app_handle)?;
+        let root = preferences_data_root()?;
         let store = PreferencesStore::new(&root);
         Ok(store.load().into())
     })();
@@ -331,7 +338,6 @@ pub(crate) async fn preferences_commit(
             });
         }
 
-        let root = preferences_store_root(&app_handle)?;
         let store = preferences_store_for(&app_handle)?;
         let request = CommitRequest {
             expected_revision: input.expected_revision as u64,
@@ -342,12 +348,12 @@ pub(crate) async fn preferences_commit(
 
         Ok(match store.commit(&request) {
             CommitOutcome::Committed { receipt, revision } => {
-                record_install_evidence(&root, &receipt);
+                record_install_evidence(&app_handle, &receipt);
                 emit_revision_changed(&app_handle, "preferences_commit", revision);
                 PreferencesCommitOutcomeDto::Committed { receipt, revision }
             }
             CommitOutcome::AlreadyCommitted { receipt, revision } => {
-                record_install_evidence(&root, &receipt);
+                record_install_evidence(&app_handle, &receipt);
                 PreferencesCommitOutcomeDto::AlreadyCommitted { receipt, revision }
             }
             CommitOutcome::RevisionConflict { current_revision } => {
@@ -447,7 +453,7 @@ pub(crate) async fn preferences_initialize_default(
     let result: Result<PreferencesInitializeDefaultOutcomeDto, String> = (|| {
         authorize_load(&label)?;
 
-        let root = preferences_store_root(&app_handle)?;
+        let root = preferences_data_root()?;
         let store = PreferencesStore::new(&root);
 
         let request = InitializeDefaultRequest {
@@ -480,14 +486,13 @@ pub(crate) async fn preferences_initialize_default(
 #[tauri::command]
 pub(crate) async fn preferences_list_legacy_candidates(
     window: WebviewWindow,
-    app_handle: AppHandle,
 ) -> Result<Vec<store::LegacyCandidateSummary>, String> {
     let started_at = Instant::now();
     let label = window.label().to_string();
     let result: Result<Vec<store::LegacyCandidateSummary>, String> = (|| {
         authorize_console(&label)?;
 
-        let root = preferences_store_root(&app_handle)?;
+        let root = preferences_data_root()?;
         let store = PreferencesStore::new(&root);
         Ok(store.list_legacy_candidates())
     })();
@@ -502,7 +507,6 @@ pub(crate) async fn preferences_list_legacy_candidates(
 #[tauri::command]
 pub(crate) async fn preferences_read_legacy_candidate(
     window: WebviewWindow,
-    app_handle: AppHandle,
     candidate_id: String,
 ) -> Result<Option<String>, String> {
     let started_at = Instant::now();
@@ -510,7 +514,7 @@ pub(crate) async fn preferences_read_legacy_candidate(
     let result: Result<Option<String>, String> = (|| {
         authorize_console(&label)?;
 
-        let root = preferences_store_root(&app_handle)?;
+        let root = preferences_data_root()?;
         let store = PreferencesStore::new(&root);
         Ok(store.read_legacy_candidate_raw(&candidate_id))
     })();
@@ -549,7 +553,6 @@ pub(crate) enum PreferencesImportLegacyCandidateOutcomeDto {
 #[tauri::command]
 pub(crate) async fn preferences_import_legacy_candidate(
     window: WebviewWindow,
-    app_handle: AppHandle,
     input: PreferencesImportLegacyCandidateInput,
 ) -> Result<PreferencesImportLegacyCandidateOutcomeDto, String> {
     let started_at = Instant::now();
@@ -562,7 +565,7 @@ pub(crate) async fn preferences_import_legacy_candidate(
     let result: Result<PreferencesImportLegacyCandidateOutcomeDto, String> = (|| {
         authorize_console(&label)?;
 
-        let root = preferences_store_root(&app_handle)?;
+        let root = preferences_data_root()?;
         let store = PreferencesStore::new(&root);
 
         Ok(
@@ -607,7 +610,7 @@ pub(crate) async fn preferences_restore_backup(
     let result: Result<PreferencesLoadOutcome, String> = (|| {
         authorize_console(&label)?;
 
-        let root = preferences_store_root(&app_handle)?;
+        let root = preferences_data_root()?;
         let store = PreferencesStore::new(&root);
         let status = store.restore_backup();
 
@@ -630,11 +633,8 @@ pub(crate) async fn preferences_restore_backup(
 // 窗口（bootstrap / 控制台导入），reconciliation 结果由调用方执行清理。
 // ---------------------------------------------------------------------------
 
-fn import_transaction_store(
-    app_handle: &AppHandle,
-) -> Result<imports::ImportTransactionStore, String> {
-    let root = preferences_store_root(app_handle)?;
-    Ok(imports::ImportTransactionStore::new(&root))
+fn import_transaction_store() -> Result<imports::ImportTransactionStore, String> {
+    Ok(imports::ImportTransactionStore::new(&preferences_data_root()?))
 }
 
 #[derive(Deserialize)]
@@ -650,7 +650,6 @@ pub(crate) struct PreferencesImportsBeginInput {
 #[tauri::command]
 pub(crate) async fn preferences_imports_begin(
     window: WebviewWindow,
-    app_handle: AppHandle,
     input: PreferencesImportsBeginInput,
 ) -> Result<(), String> {
     let started_at = Instant::now();
@@ -662,7 +661,7 @@ pub(crate) async fn preferences_imports_begin(
             return Err("preferences-imports-invalid-kind".to_string());
         }
 
-        let store = import_transaction_store(&app_handle)?;
+        let store = import_transaction_store()?;
         store
             .begin(imports::ImportTransaction {
                 transaction_id: input.transaction_id,
@@ -689,7 +688,6 @@ pub(crate) async fn preferences_imports_begin(
 #[tauri::command]
 pub(crate) async fn preferences_imports_mark_assets_installed(
     window: WebviewWindow,
-    app_handle: AppHandle,
     transaction_id: String,
     asset_ids: Vec<String>,
 ) -> Result<(), String> {
@@ -698,7 +696,7 @@ pub(crate) async fn preferences_imports_mark_assets_installed(
     let result: Result<(), String> = (|| {
         authorize_load(&label)?;
 
-        let store = import_transaction_store(&app_handle)?;
+        let store = import_transaction_store()?;
         store
             .mark_assets_installed(&transaction_id, asset_ids)
             .map_err(|_| "preferences-imports-storage-failure".to_string())
@@ -718,7 +716,6 @@ pub(crate) async fn preferences_imports_mark_assets_installed(
 #[tauri::command]
 pub(crate) async fn preferences_imports_mark_preferences_committed(
     window: WebviewWindow,
-    app_handle: AppHandle,
     transaction_id: String,
 ) -> Result<(), String> {
     let started_at = Instant::now();
@@ -726,7 +723,7 @@ pub(crate) async fn preferences_imports_mark_preferences_committed(
     let result: Result<(), String> = (|| {
         authorize_load(&label)?;
 
-        let store = import_transaction_store(&app_handle)?;
+        let store = import_transaction_store()?;
         store
             .mark_preferences_committed(&transaction_id)
             .map_err(|_| "preferences-imports-storage-failure".to_string())
@@ -755,7 +752,7 @@ pub(crate) async fn preferences_imports_finish(
     let result: Result<(), String> = (|| {
         authorize_load(&label)?;
 
-        let store = import_transaction_store(&app_handle)?;
+        let store = import_transaction_store()?;
         super::assistant::memory_backup::finish(
             &app_handle,
             &store,
@@ -774,14 +771,13 @@ pub(crate) async fn preferences_imports_finish(
 #[tauri::command]
 pub(crate) async fn preferences_imports_reconcile(
     window: WebviewWindow,
-    app_handle: AppHandle,
 ) -> Result<Vec<imports::ImportReconciliationResult>, String> {
     let started_at = Instant::now();
     let label = window.label().to_string();
     let result: Result<Vec<imports::ImportReconciliationResult>, String> = (|| {
         authorize_load(&label)?;
 
-        let store = import_transaction_store(&app_handle)?;
+        let store = import_transaction_store()?;
         Ok(store.reconcile())
     })();
 

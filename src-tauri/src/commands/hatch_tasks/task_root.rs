@@ -5,7 +5,6 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-use tauri::Manager;
 
 use super::constants::{HATCH_TASK_PACKAGE_FILE_NAME, HATCH_TASK_ROOT_DIRECTORY};
 
@@ -31,9 +30,7 @@ pub(super) fn create_hatch_task_id(
 }
 
 pub(super) fn hatch_task_root(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(app_handle
-        .path()
-        .app_local_data_dir()
+    Ok(crate::profile::app_support::local_data_dir(app_handle)
         .map_err(|_| "Hatch task app data directory could not be resolved".to_string())?
         .join(HATCH_TASK_ROOT_DIRECTORY))
 }

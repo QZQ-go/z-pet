@@ -12,14 +12,14 @@ use crate::commands::diagnostics;
 ///
 /// 语义与 TS 侧 `pet-preferences-repository-engine.ts` 保持同一基线：
 /// revision / CAS、operationId 幂等回执、最近有效备份、损坏恢复、revision 高水位、
-/// legacy 候选留档与 needs-selection。生产路径只由 `app_local_data_dir()` 加固定
-/// 相对路径构造；测试通过显式 root（tempdir）注入。
+/// legacy 候选留档与 needs-selection。生产路径由用户 profile 的 data 根
+/// （`<profile>/data`，ZP-2026-0181）加固定的 `suite-library/` 构造；测试通过显式
+/// root（tempdir）注入。
 pub(crate) const PREFERENCES_EVENT_REVISION_CHANGED: &str = "preferences-revision-changed";
 
 pub(crate) const PREFERENCES_SCHEMA_VERSION: u64 = 1;
 pub(crate) const PREFERENCES_LEGACY_MIGRATION_VERSION: u64 = 1;
 
-const STATE_DIRECTORY: &str = "state";
 const CANONICAL_FILE_NAME: &str = "preferences.json";
 const LAST_GOOD_FILE_NAME: &str = "preferences.last-good.json";
 const WATERMARK_FILE_NAME: &str = "preferences.revision-watermark";
@@ -292,9 +292,10 @@ fn write_file_atomically(path: &Path, contents: &str) -> Result<(), ()> {
 }
 
 impl PreferencesStore {
-    pub(crate) fn new(app_data_root: &Path) -> Self {
+    /// `data_root` 是用户 profile 的 data 根；store 自身位于其 `suite-library/` 下。
+    pub(crate) fn new(data_root: &Path) -> Self {
         Self {
-            state_dir: app_data_root.join(STATE_DIRECTORY),
+            state_dir: crate::profile::suite_library_directory(data_root),
             limits: PreferencesLimits::default(),
             suite_removal_preserver: None,
         }

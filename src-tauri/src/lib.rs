@@ -6,7 +6,7 @@ pub mod runtime_lifecycle;
 use commands::{
     ai, app_data_assets, app_update, assistant, backup, chat_database, diagnostics,
     diagnostics_database, e2e, hatch_tasks, install_jobs, native_pet_surface, pet_management,
-    preferences, presence, skills, suite_package, window,
+    preferences, presence, skills, suite_package, user_profile, window,
 };
 use std::sync::Arc;
 use tauri::{Manager, Url};
@@ -15,11 +15,38 @@ pub fn check_pi_runtime() -> bool {
     ai::check_pi_runtime()
 }
 
-fn prepare_app_data_directory(path: &std::path::Path) -> Result<(), &'static str> {
+/// ZP-2026-0181：启动时只准备 canonical user data 的设置目录。plugin-store 在首次
+/// 保存前不会自建父目录；缺失 / 无效的设置仍交给 renderer 的严格 bootstrap 处理，
+/// 启动失败保持可恢复。
+fn prepare_user_data_directory(path: &std::path::Path) -> Result<(), &'static str> {
     std::fs::create_dir_all(path).map_err(|error| match error.kind() {
-        std::io::ErrorKind::PermissionDenied => "app-data-directory-permission-denied",
-        _ => "app-data-directory-create-failed",
+        std::io::ErrorKind::PermissionDenied => "user-data-directory-permission-denied",
+        _ => "user-data-directory-create-failed",
     })
+}
+
+/// asset protocol 只放行当前 profile 的用户素材与聊天附件目录。静态 scope 为空：
+/// 隔离 profile（`ZPET_PROFILE_HOME`）因此只能读取自己的文件，不会经 `asset://`
+/// 触达日常 profile。setup 钩子在主线程同步执行并先于任何 IPC 分发，窗口页面的
+/// 首个素材请求一定晚于这里的登记。
+fn register_user_data_asset_scope(app: &tauri::App) -> Result<(), String> {
+    let resolved = profile::Profile::detect().map_err(str::to_owned)?;
+    let scope = app.asset_protocol_scope();
+    for directory in user_data_asset_directories(&resolved) {
+        scope
+            .allow_directory(directory, true)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+/// asset protocol 可读取的用户数据子树：只有用户素材与聊天附件。会话库及其 WAL、
+/// 历史备份、套组库、AI 设置、凭据、助理私有数据与工作区都不在其中。
+fn user_data_asset_directories(resolved: &profile::Profile) -> [std::path::PathBuf; 2] {
+    [
+        resolved.assets_root(),
+        resolved.chat_attachments_root(),
+    ]
 }
 
 fn should_run_chat_transport_smoke() -> bool {
@@ -243,15 +270,30 @@ pub fn run() {
             platform::windowing::handle_window_event(window, event);
         })
         .setup(|app| {
-            // plugin-store reads AppData before its first save. On Windows this
-            // is Roaming, separate from the diagnostics/WebView LocalData root.
-            // Create only our directory; leave missing/invalid settings to the
-            // renderer's strict bootstrap and keep a failed startup recoverable.
-            let app_data_directory_result = app
-                .path()
-                .app_data_dir()
-                .map_err(|_| "app-data-directory-path-unavailable")
-                .and_then(|path| prepare_app_data_directory(&path));
+            // ZP-2026-0181：非默认 identifier 的实例（`dev:pet:agent*`、E2E 验收身份、
+            // QA 构建）永远不把用户数据写到日常 profile。显式 `ZPET_PROFILE_HOME` 优先；
+            // 否则 profile 根位于该 identifier 自己的 application support 下。必须先于
+            // 任何 `Profile::detect()` 调用登记，所以放在 setup 的最前面。
+            let explicit_profile_home = std::env::var_os(profile::PROFILE_HOME_ENV)
+                .is_some_and(|value| !value.to_string_lossy().trim().is_empty());
+            if !explicit_profile_home {
+                if let Ok(app_data) = profile::app_support::data_dir(app) {
+                    if let Some(home) =
+                        profile::isolated_home_for(&app.config().identifier, app_data)
+                    {
+                        profile::register_isolated_home(home);
+                    }
+                }
+            }
+            // canonical user data 在用户 profile（`~/.zpet/data`），Tauri 的 AppData /
+            // AppLocalData 只剩 application support。这里只准备设置目录并按解析结果
+            // 放行素材读取；失败不阻塞启动，由下方事件如实记录。
+            let user_data_directory_result = profile::Profile::detect()
+                .map_err(str::to_owned)
+                .and_then(|resolved| {
+                    prepare_user_data_directory(&resolved.settings_root()).map_err(str::to_owned)
+                });
+            let asset_scope_result = register_user_data_asset_scope(app);
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
@@ -267,7 +309,7 @@ pub fn run() {
             }
             // ZP-2026-0162：run-state 与上次运行分类先于业务初始化落位；
             // 任何 IO 失败只降级为 coverage，不阻塞启动。
-            if let Some(local_data) = app.path().app_local_data_dir().ok() {
+            if let Ok(local_data) = profile::app_support::local_data_dir(app) {
                 let runtime_root = local_data.join("diagnostics").join("runtime");
                 match runtime_lifecycle::initialize_runtime_root(runtime_root.clone()) {
                     Ok(()) => {
@@ -318,13 +360,21 @@ pub fn run() {
             }
             tauri::async_runtime::block_on(app_update::initialize(app.handle()));
             ai::initialize_pi_runtime(app);
-            if let Err(code) = app_data_directory_result {
+            if let Err(code) = user_data_directory_result {
                 diagnostics::append_native_diagnostic_event(
-                    "startup-app-data-directory",
+                    "startup-user-data-directory",
                     "warn",
-                    code,
+                    &code,
                 );
-                eprintln!("Failed to initialize application data directory: {code}");
+                eprintln!("Failed to initialize user data directory: {code}");
+            }
+            if let Err(error) = asset_scope_result {
+                diagnostics::append_native_diagnostic_event(
+                    "startup-user-data-asset-scope",
+                    "warn",
+                    &error,
+                );
+                eprintln!("Failed to allow user data asset scope: {error}");
             }
             platform::windowing::init_visibility_state(app);
             // ZP-2026-0155：先递增管理运行代次并把管理能力并入实例描述，
@@ -596,6 +646,7 @@ pub fn run() {
                 chat_database::chat_write_image_attachment_file,
                 chat_database::chat_resolve_attachment_file_path,
                 chat_database::chat_delete_session_attachment_files,
+                user_profile::user_profile_paths,
                 ai::ai_assistant_capability,
                 ai::ai_save_local_credential,
                 ai::ai_delete_local_credential,
@@ -638,26 +689,26 @@ pub fn run() {
 }
 
 #[cfg(test)]
-mod app_data_directory_tests {
-    use super::prepare_app_data_directory;
+mod user_data_directory_tests {
+    use super::{prepare_user_data_directory, user_data_asset_directories};
+    use std::path::{Path, PathBuf};
 
     #[test]
-    fn creates_the_separate_app_data_root_without_creating_settings() {
+    fn creates_the_profile_settings_root_without_creating_the_store() {
         let temporary = tempfile::tempdir().unwrap();
-        let local_data = temporary.path().join("Local").join("com.example.test");
-        std::fs::create_dir_all(&local_data).unwrap();
-        let app_data = temporary.path().join("Roaming").join("com.example.test");
+        let profile = crate::profile::Profile::at(temporary.path().join(".zpet"));
+        let settings_root = profile.settings_root();
 
-        prepare_app_data_directory(&app_data).unwrap();
+        prepare_user_data_directory(&settings_root).unwrap();
 
-        assert!(app_data.is_dir());
-        assert!(local_data.is_dir());
-        assert!(!app_data.join("ai-settings.json").exists());
-        let settings = app_data.join("ai-settings.json");
+        assert!(settings_root.is_dir());
+        assert_eq!(settings_root, profile.data_root().join("settings"));
+        let settings = profile.settings_store_file();
+        assert!(!settings.exists());
         std::fs::write(&settings, b"preserve existing settings bytes").unwrap();
-        prepare_app_data_directory(&app_data).unwrap();
+        prepare_user_data_directory(&settings_root).unwrap();
         assert_eq!(
-            std::fs::read(settings).unwrap(),
+            std::fs::read(&settings).unwrap(),
             b"preserve existing settings bytes"
         );
     }
@@ -665,21 +716,61 @@ mod app_data_directory_tests {
     #[test]
     fn reports_an_obstruction_without_disclosing_paths_and_can_retry_after_repair() {
         let temporary = tempfile::tempdir().unwrap();
-        let app_data = temporary
-            .path()
-            .join("private-profile")
-            .join("com.example.test");
-        std::fs::create_dir_all(app_data.parent().unwrap()).unwrap();
-        std::fs::write(&app_data, b"keep obstruction").unwrap();
+        let settings_root = temporary.path().join("private-profile").join("settings");
+        std::fs::create_dir_all(settings_root.parent().unwrap()).unwrap();
+        std::fs::write(&settings_root, b"keep obstruction").unwrap();
 
         assert_eq!(
-            prepare_app_data_directory(&app_data),
-            Err("app-data-directory-create-failed"),
+            prepare_user_data_directory(&settings_root),
+            Err("user-data-directory-create-failed"),
         );
-        assert_eq!(std::fs::read(&app_data).unwrap(), b"keep obstruction");
-        std::fs::remove_file(&app_data).unwrap();
-        prepare_app_data_directory(&app_data).unwrap();
-        assert!(app_data.is_dir());
-        assert!(!app_data.join("ai-settings.json").exists());
+        assert_eq!(std::fs::read(&settings_root).unwrap(), b"keep obstruction");
+        std::fs::remove_file(&settings_root).unwrap();
+        prepare_user_data_directory(&settings_root).unwrap();
+        assert!(settings_root.is_dir());
+        assert!(!settings_root.join("ai-settings.json").exists());
+    }
+
+    #[test]
+    fn only_user_assets_and_chat_attachments_are_registered_for_the_asset_protocol() {
+        let profile = crate::profile::Profile::at("/nonexistent/users/example/.zpet");
+        let directories = user_data_asset_directories(&profile);
+        assert_eq!(
+            directories,
+            [
+                profile.assets_root(),
+                profile.chat_attachments_root(),
+            ]
+        );
+        let is_registered = |path: &Path| {
+            directories
+                .iter()
+                .any(|directory| path.starts_with(directory))
+        };
+        for readable in [
+            profile.assets_root().join("user/uploaded/image.webp"),
+            profile.chat_attachments_root().join("session-1/attachment-1.png"),
+        ] {
+            assert!(is_registered(&readable), "{}", readable.display());
+        }
+        let private: Vec<PathBuf> = [
+            profile.conversations_root().join("chat.sqlite"),
+            profile.conversations_root().join("chat.sqlite-wal"),
+            profile.conversations_root().join("chat.sqlite-shm"),
+            profile
+                .conversations_root()
+                .join("attachments-backup/private.png"),
+            profile.data_root().join("assets-backup/private.png"),
+            profile.data_root().join("suite-library/preferences.json"),
+            profile.settings_store_file(),
+            profile.assistant_private_root().join("suite/state.json"),
+            profile.shared_workspace(),
+            profile.credentials_file().to_path_buf(),
+        ]
+        .into_iter()
+        .collect();
+        for path in &private {
+            assert!(!is_registered(path), "{}", path.display());
+        }
     }
 }

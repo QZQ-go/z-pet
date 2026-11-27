@@ -33,7 +33,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
     time::{SystemTime, UNIX_EPOCH},
 };
-use tauri::{Manager, WebviewWindow};
+use tauri::WebviewWindow;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::{oneshot, watch};
 
@@ -480,8 +480,7 @@ fn suite(root: &Path, id: &str) -> Result<Shared, String> {
     Ok(state)
 }
 fn app_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_data_dir()
+    crate::profile::app_support::data_dir(app)
         .map_err(|_| "workspace-unavailable".into())
 }
 
@@ -603,7 +602,14 @@ pub(crate) struct TaskGuard {
     suite_id: String,
     workspace: PathBuf,
     image_import_user_urls: Vec<reqwest::Url>,
+    /// 用户 profile 的 data 根：canonical preferences 所在（套组移除判断与只读投影）。
     preferences_root: Option<PathBuf>,
+    /// application support 的本地数据根：Hatch 任务与安装 job 所在，对文件工具整体私有。
+    local_data_root: Option<PathBuf>,
+    /// 用户 profile 的 conversations 根：受控的聊天附件交接读取。
+    conversations_root: Option<PathBuf>,
+    /// 用户 AI 设置文件；生图路线校验从这里读取连接绑定，不接触凭据值。
+    settings_path: Option<PathBuf>,
     skills_env: Option<crate::commands::skills::SkillsEnv>,
     history_database: Option<PathBuf>,
     history_context: crate::commands::chat_database::history_view::Context,
@@ -625,6 +631,10 @@ pub(crate) fn begin_task(
     conversation_id: Option<&str>,
     message_id: Option<&str>,
 ) -> Result<TaskGuard, String> {
+    // ZP-2026-0181：canonical 用户数据在 profile 的 data 根，application support
+    // （Hatch / 安装 job / 诊断）仍在 Tauri 的本地数据根，两者不再同一个目录。
+    let profile = crate::profile::Profile::detect()?;
+    let local_root = crate::profile::app_support::local_data_dir(app).ok();
     let mut task = begin_task_at_with_chat_origin(
         &app_root(app)?,
         suite_id,
@@ -633,14 +643,17 @@ pub(crate) fn begin_task(
         user_request,
         conversation_id,
         message_id,
-        app.path().app_local_data_dir().ok(),
+        Some(profile.data_root()),
         crate::commands::skills::SkillsEnv::from_app(app).ok(),
     )?;
-    if let Ok(local_root) = app.path().app_local_data_dir() {
-        task.history_database = crate::commands::chat_database::history_database_path(app).ok();
+    task.conversations_root = Some(profile.conversations_root());
+    task.settings_path = Some(profile.settings_store_file());
+    if let Some(local) = local_root {
+        task.history_database = crate::commands::chat_database::history_database_path().ok();
+        task.local_data_root = Some(local.clone());
         // AppLocalData differs from AppData on Windows. Both are private to file tools.
         let mut state = task.state.lock().map_err(|_| "state-unavailable")?;
-        state.protect_app_local_data(local_root);
+        state.protect_app_local_data(local);
     }
     Ok(task)
 }
@@ -764,6 +777,9 @@ fn begin_task_at_with_chat_origin(
             Vec::new()
         },
         preferences_root,
+        local_data_root: None,
+        conversations_root: None,
+        settings_path: None,
         skills_env,
         history_database: None,
         history_context: crate::commands::chat_database::history_view::Context::capture(),
@@ -784,6 +800,10 @@ impl TaskGuard {
     #[cfg(test)]
     pub(crate) fn set_test_skills_env(&mut self, env: crate::commands::skills::SkillsEnv) {
         self.skills_env = Some(env);
+    }
+    #[cfg(test)]
+    pub(crate) fn set_test_settings_path(&mut self, path: PathBuf) {
+        self.settings_path = Some(path);
     }
     #[cfg(test)]
     pub(crate) fn set_test_history(
@@ -1284,7 +1304,9 @@ impl TaskGuard {
             if let AppToolPlan::Host { request, .. } = &plan {
                 if request.tool == "pet_hatch_start" && request.generation_plan.is_some() {
                     let prepared = match app_tools::hatch_start::PreparedHatchStart::prepare(
-                        &state, request,
+                        &state,
+                        request,
+                        self.settings_path.as_deref(),
                     ) {
                         Ok(prepared) => prepared,
                         Err(code) => {
@@ -1363,14 +1385,15 @@ impl TaskGuard {
             local: Some(LocalContext {
                 workspace: self.workspace.clone(),
                 preferences_root: self.preferences_root.clone(),
+                chat_root: self.conversations_root.clone(),
                 skills_env: self.skills_env.clone(),
                 suite_id: Some(self.suite_id.clone()),
                 hatch_root: self
-                    .preferences_root
+                    .local_data_root
                     .as_deref()
                     .map(crate::commands::hatch_tasks::hatch_task_root_for_app_data),
                 install_root: self
-                    .preferences_root
+                    .local_data_root
                     .as_deref()
                     .map(crate::commands::install_jobs::job_root),
                 platform: if cfg!(windows) {
@@ -2399,27 +2422,29 @@ pub(crate) async fn assistant_hatch_start_execute(
     if window.label() != "pet-chat" {
         return Err("window-not-allowed".to_owned());
     }
+    // ZP-2026-0181：canonical preferences 在 profile 的 data 根，Hatch 任务与用户 AI
+    // 设置分别位于 application support 的本地数据根和 profile 的 settings 分区。
+    let profile = crate::profile::Profile::detect()?;
     let app_data_root = app_root(&app)?;
     let state = suite(&app_data_root, &suite_id)?;
-    let local_root = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|_| "app-data-unavailable".to_owned())?;
+    let local_root = crate::profile::app_support::local_data_dir(&app)?;
+    let data_root = profile.data_root();
+    let hatch_root = local_root.join("hatch-tasks");
     let result = {
         let _lifecycle = crate::commands::suite_lifecycle::read_guard();
-        if suite_removed_after_commit(&local_root, &suite_id, &state, &task_id) {
+        if suite_removed_after_commit(&data_root, &suite_id, &state, &task_id) {
             return Err("suite-removed".to_owned());
         }
         let mut locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
         let prepared = claim_hatch_start(&mut locked, &task_id, &request_id)?;
-        match prepared.create_verified(&local_root.join("hatch-tasks")) {
+        match prepared.create_verified(&hatch_root) {
             Ok(created) => {
                 let hatch_id = created["taskId"]
                     .as_str()
                     .ok_or("hatch-command-failed".to_owned())?;
                 match crate::commands::hatch_tasks::app_tool_hatch_start_pipeline(
-                    &local_root.join("hatch-tasks"),
-                    &app_data_root,
+                    &hatch_root,
+                    Some(&profile.settings_store_file()),
                     hatch_id,
                 ) {
                     Ok(started) => {

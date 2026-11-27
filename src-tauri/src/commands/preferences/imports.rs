@@ -89,10 +89,12 @@ pub(crate) struct ImportTransactionStore {
 }
 
 impl ImportTransactionStore {
-    pub(crate) fn new(app_data_root: &std::path::Path) -> Self {
+    /// 导入 journal 与 canonical 同在 `<data>/suite-library/` 下。
+    pub(crate) fn new(data_root: &std::path::Path) -> Self {
         Self {
-            directory: app_data_root.join("state").join(IMPORTS_DIRECTORY_NAME),
-            preferences: PreferencesStore::new(app_data_root),
+            directory: crate::profile::suite_library_directory(data_root)
+                .join(IMPORTS_DIRECTORY_NAME),
+            preferences: PreferencesStore::new(data_root),
         }
     }
 

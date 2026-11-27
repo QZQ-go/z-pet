@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-07
+> 最后更新：2026-11-28
 > 更新触发：核对正式 / 辅助 / 冻结入口、native 持久化与窗口权限边界
 > Verified: 2026-10-07
 > Code-Anchor: `src/main.ts#loadViewBootstrap`
@@ -58,7 +58,7 @@
 当前主要代码位置：
 
 - `src/state/pet-preferences.ts`
-- `src/state/pet-preferences-repository.ts`（repository / revision / CAS 契约）与 `pet-preferences-tauri-repository.ts`（AppLocalData 实现）、`pet-preferences-repository-service.ts`（异步 service）+ `pet-preferences-service-operations.ts`（局部 mutation 层）、`pet-preferences-bootstrap.ts`（各窗口统一 bootstrap）
+- `src/state/pet-preferences-repository.ts`（repository / revision / CAS 契约）与 `pet-preferences-tauri-repository.ts`（用户 profile 数据实现）、`pet-preferences-repository-service.ts`（异步 service）+ `pet-preferences-service-operations.ts`（局部 mutation 层）、`pet-preferences-bootstrap.ts`（各窗口统一 bootstrap）
 - `src/state/pet-preferences-legacy-recovery.ts` 与 `src/console/legacy-recovery-panel.ts`（legacy 候选留档与控制台恢复入口）
 - `src/state/pet-preferences-inline-image-migration.ts`（data URL 内联图片迁移到 asset store）
 - `src-tauri/src/commands/preferences.rs`（native repository 命令）
@@ -201,7 +201,7 @@ AI Gateway 采用 provider registry + provider transform 路线；provider 私�
 - `src/state/pet-preferences.ts`：public re-export 聚合入口；类型、默认值、sanitize、migration、service state、suite library、package facade、projection 与 storage helper 已下沉到 `src/state/`
 - `src/state/pet-preferences-repository.ts`：repository 接口与 revision / CAS / operationId / legacy 候选契约
 - `src/state/pet-preferences-repository-engine.ts`：repository 语义纯函数基线（fake / browser sandbox 共用）
-- `src/state/pet-preferences-tauri-repository.ts`：Tauri AppLocalData canonical 实现（`AppLocalData/state/preferences.json`，invoke `preferences_*` 命令）
+- `src/state/pet-preferences-tauri-repository.ts`：Tauri 用户 profile 数据实现（`~/.zpet/data/suite-library/preferences.json`，由 `src-tauri/src/profile.rs` 解析，invoke `preferences_*` 命令）
 - `src/state/pet-preferences-browser-sandbox-repository.ts`：纯浏览器开发页的隔离 sandbox（独立 localStorage key，不是桌面事实源）
 - `src/state/pet-preferences-repository-service.ts`：异步 repository service——保存成功后才发布内存快照；提供 snapshot / revision / subscribe / submit
 - `src/state/pet-preferences-service-operations.ts`：结构化局部 mutation（目标套组固定、registry sanitize、冲突重算）

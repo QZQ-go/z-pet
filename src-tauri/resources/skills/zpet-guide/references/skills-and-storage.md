@@ -10,22 +10,24 @@ The assistant workspace, imported Skill payloads, registry state, chat database,
 
 ## Logical data map
 
+User-owned data lives in the user profile, `~/.zpet` (`$HOME/.zpet`, or `%USERPROFILE%\.zpet` on Windows). Updating, reinstalling or uninstalling the app never rewrites or deletes it.
+
 | Location | Purpose | Boundary |
 | --- | --- | --- |
-| `AppLocalData/state/preferences.json` | preferences, suite library and revision receipts | native canonical state |
-| `AppData/ai-settings.json` | AI connection metadata without credential values | app-owned configuration |
-| `AppLocalData/chat/chat.sqlite` | saved conversations | private user data; use `zpet-history:/` only |
-| `AppLocalData/chat/attachments/` | chat attachments | separately scoped asset protocol |
-| `AppLocalData/pet-images/` | installed user pet images and asset index | native asset store |
-| `AppLocalData/skills/registry.json` | source policy, import records and discovery cache | native registry state |
-| `AppLocalData/skills/imported/` | user-selected Skill payloads | imported Skill content |
-| `AppLocalData/diagnostics/` | low-sensitivity diagnostics and development evidence | private troubleshooting data |
-| `AppData/assistant/<suite-hash>/` | per-pet workspace, inbox and backups | private per-pet space |
+| `~/.zpet/data/suite-library/preferences.json` | preferences, suite library and revision receipts | user-owned canonical state |
+| `~/.zpet/data/settings/ai-settings.json` | AI connection metadata without credential values | user-owned settings |
+| `~/.zpet/data/conversations/chat.sqlite` | saved conversations | private user data; use `zpet-history:/` only |
+| `~/.zpet/data/conversations/attachments/` | chat attachments | separately scoped asset protocol |
+| `~/.zpet/data/assets/` | installed user pet images and asset index | native asset store |
+| `~/.zpet/data/skills/registry.json` | source policy, import records and discovery cache | native registry state |
+| `~/.zpet/data/skills/imported/` | user-selected Skill payloads | imported Skill content |
 | `~/.zpet/credentials.json` | AI credentials | sensitive; never read or display |
+| application support `diagnostics/` | low-sensitivity diagnostics and development evidence | private troubleshooting data |
+| application support `assistant/<suite-hash>/` | per-pet workspace, inbox and backups | private per-pet space |
 
 ## Platform templates and private space
 
-Use logical locations and purposes in ordinary answers. For standard `com.qzq.zpet`, `AppLocalData` normally means `~/Library/Application Support/com.qzq.zpet` on macOS, `%LOCALAPPDATA%/com.qzq.zpet` on Windows or `${XDG_DATA_HOME:-~/.local/share}/com.qzq.zpet` on Linux. `AppData` uses the same location on macOS/Linux and `%APPDATA%/com.qzq.zpet` on Windows. Development profiles and custom identifiers use other roots. These are templates, not evidence that a path exists; never substitute a guessed username.
+Use logical locations and purposes in ordinary answers. These are templates, not evidence that a path exists; never substitute a guessed username. The rest of the profile (`workspace` roots, per-pet private assistant data) is described by the same profile root. Application support holds only rebuildable runtime state (diagnostics, install jobs, the external management channel, window state and Hatch task directories); for the standard identifier `com.qzq.zpet` it is `~/Library/Application Support/com.qzq.zpet` on macOS, `%LOCALAPPDATA%\com.qzq.zpet` on Windows or `${XDG_DATA_HOME:-~/.local/share}/com.qzq.zpet` on Linux. `ZPET_PROFILE_HOME` points the app at another profile root; development, QA and acceptance builds with a non-default identifier always use their own profile under their application support directory, never the daily one.
 
 Each pet has a private assistant workspace, task backups and package inbox. Renaming keeps its space; deleting a pet retains it. The workspace is excluded from `.zpet` sharing. Hatch task directories are temporary execution state, not a supported user workspace or general file target. The inbox is a delivery queue, not a second source of preferences, history, credentials or asset registry state.
 

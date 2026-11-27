@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use tauri::{Manager, WebviewWindow};
+use tauri::WebviewWindow;
 use tauri_plugin_opener::OpenerExt;
 
 use super::files::{self, Directory};
@@ -753,9 +753,9 @@ pub(crate) fn assistant_spaces_list(
         return Err("assistant-window-not-allowed".into());
     }
     let app_data_root = app_root(&app)?;
-    let local_root = app
-        .path()
-        .app_local_data_dir()
+    // canonical preferences 在用户 profile 的 data 根（ZP-2026-0181）。
+    let local_root = crate::profile::Profile::detect()
+        .map(|profile| profile.data_root())
         .map_err(|_| "preferences-unavailable".to_owned())?;
     list_spaces(&app_data_root, &local_root)
 }
@@ -783,9 +783,9 @@ pub(crate) fn assistant_space_snapshot(
 ) -> Result<SpaceSnapshot, String> {
     reader(&window)?;
     let app_data_root = app_root(&app)?;
-    let local_root = app
-        .path()
-        .app_local_data_dir()
+    // canonical preferences 在用户 profile 的 data 根（ZP-2026-0181）。
+    let local_root = crate::profile::Profile::detect()
+        .map(|profile| profile.data_root())
         .map_err(|_| "preferences-unavailable".to_owned())?;
     space_snapshot(&app_data_root, &local_root, &space_id)
 }
@@ -1123,7 +1123,7 @@ mod tests {
         let unknown_hash = super::super::files::hash(b"suite-without-evidence");
         fixture.raw_space(&unknown_hash);
 
-        std::fs::write(fixture.local.join("state/preferences.json"), "{ broken").unwrap();
+        std::fs::write(fixture.local.join("suite-library/preferences.json"), "{ broken").unwrap();
         let unavailable = fixture.list();
         assert_eq!(unavailable.canonical, "unavailable");
         assert_eq!(

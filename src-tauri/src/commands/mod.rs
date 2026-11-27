@@ -22,4 +22,5 @@ pub mod skills;
 pub(crate) mod suite_lifecycle;
 pub mod suite_package;
 pub(crate) mod update_quiesce;
+pub(crate) mod user_profile;
 pub mod window;

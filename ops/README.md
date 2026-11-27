@@ -72,14 +72,14 @@ Use the offline importer below only when no instance can run: restoring onto a s
 
 ## Headless Zpet Import (ZP-2026-0148)
 
-Install `.zpet` suites into a **stopped** instance's AppLocalData without the native file dialog: suite restore, cross-machine moves, and seeding an isolated dev or E2E instance.
+Install `.zpet` suites into a **stopped** instance's user data root (`<profile>/data`, ZP-2026-0181) without the native file dialog: suite restore, cross-machine moves, and seeding an isolated dev or E2E instance. Run `npm run ops:profile-paths` to print the resolved locations for the current environment (`ZPET_PROFILE_HOME` honoured); isolated identifiers keep their profile under `<application support>/<identifier>/profile`.
 
 ```bash
 # preflight only (default): package facts, persona/lore summary, importability
-npm run ops:import-zpet -- --app-data "<AppLocalData>" local/zpet-restore-1.1.2/*.zpet
+npm run ops:import-zpet -- --data-root "<profile>/data" local/zpet-restore-1.1.2/*.zpet
 
-# write: backup state/ + installed-assets.json first, then install
-npm run ops:import-zpet -- --app-data "<AppLocalData>" --apply local/zpet-restore-1.1.2/*.zpet
+# write: backup suite-library/ + assets/installed-assets.json first, then install
+npm run ops:import-zpet -- --data-root "<profile>/data" --apply local/zpet-restore-1.1.2/*.zpet
 ```
 
 This is an ops channel, not a product one: the console import and the in-app assistant inbox stay the only user-facing entry points. It refuses to run while a z-pet process is detected (`--force` overrides), refuses paths marked `do-not-import` unless `--allow-archived-content` is given, and never switches the active suite or touches AI settings, credentials, or chat data.

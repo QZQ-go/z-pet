@@ -21,7 +21,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
 };
-use tauri::{Manager, WebviewWindow};
+use tauri::WebviewWindow;
 
 pub(crate) const LIMIT: usize = 4000;
 const MAX_RECORD: usize = 96 * 1024;
@@ -747,15 +747,15 @@ pub(crate) fn remove_unpublished(
     sync_directory(parent)
 }
 
+/// (assistant 私有目录所在的 application support 根, canonical preferences 所在的
+/// 用户 data 根)。自 ZP-2026-0181 起两者不再同处 Tauri 的 data root。
 fn root_paths(app: &tauri::AppHandle) -> Result<(PathBuf, PathBuf), String> {
-    Ok((
-        app.path()
-            .app_data_dir()
-            .map_err(|_| "memory-data-dir-unavailable")?,
-        app.path()
-            .app_local_data_dir()
-            .map_err(|_| "memory-data-dir-unavailable")?,
-    ))
+    let assistant_root = crate::profile::app_support::data_dir(app)
+        .map_err(|_| "memory-data-dir-unavailable".to_owned())?;
+    let data_root = crate::profile::Profile::detect()
+        .map(|profile| profile.data_root())
+        .map_err(|_| "memory-data-dir-unavailable".to_owned())?;
+    Ok((assistant_root, data_root))
 }
 #[tauri::command]
 pub(crate) fn assistant_memory_read(

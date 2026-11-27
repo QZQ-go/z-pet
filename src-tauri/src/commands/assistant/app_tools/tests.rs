@@ -440,6 +440,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     let context = LocalContext {
         workspace: PathBuf::new(),
         preferences_root: None,
+        chat_root: None,
         skills_env: Some(env),
         suite_id: Some("pet-1".to_owned()),
         hatch_root: None,
@@ -492,6 +493,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     let unavailable = LocalContext {
         workspace: PathBuf::new(),
         preferences_root: None,
+        chat_root: None,
         skills_env: None,
         suite_id: None,
         hatch_root: None,
@@ -523,6 +525,7 @@ fn hatch_local_tools_report_status_and_deliver_packages() {
     let context = LocalContext {
         workspace,
         preferences_root: None,
+        chat_root: None,
         skills_env: None,
         suite_id: Some("pet-1".to_owned()),
         hatch_root: Some(hatch_root),
@@ -572,6 +575,7 @@ fn hatch_local_tools_without_root_fail_closed() {
     let context = LocalContext {
         workspace: PathBuf::new(),
         preferences_root: None,
+        chat_root: None,
         skills_env: None,
         suite_id: None,
         hatch_root: None,
@@ -635,6 +639,7 @@ fn authoring_check_reports_staged_readiness() {
     let context = LocalContext {
         workspace: PathBuf::new(),
         preferences_root: None,
+        chat_root: None,
         skills_env: Some(authoring_skills_env(&temp, Some(READY_SKILL_BODY))),
         suite_id: Some("pet-1".to_owned()),
         hatch_root: None,
@@ -693,6 +698,7 @@ fn authoring_check_distinguishes_skill_phase_states() {
     let unknown = LocalContext {
         workspace: PathBuf::new(),
         preferences_root: None,
+        chat_root: None,
         skills_env: None,
         suite_id: None,
         hatch_root: None,
@@ -838,6 +844,7 @@ fn authoring_provider_probe_reports_presence_without_values() {
     let context = LocalContext {
         workspace: PathBuf::new(),
         preferences_root: None,
+        chat_root: None,
         skills_env: None,
         suite_id: None,
         hatch_root: None,
@@ -1078,6 +1085,7 @@ fn suite_package_status_reads_the_app_owned_install_job() {
     let context = LocalContext {
         workspace: PathBuf::new(),
         preferences_root: None,
+        chat_root: None,
         skills_env: None,
         suite_id: Some("pet-1".to_owned()),
         hatch_root: None,
@@ -1507,6 +1515,9 @@ async fn hatch_start_pins_reference_bytes_before_card_and_cancel_drops_pending_c
             "制作角色",
         )
         .unwrap();
+        // 用户 AI 设置文件不再从 assistant 的 app data 根推导，由任务显式携带。
+        // 固定描述符读取不允许父路径含符号链接：与生产路径一样使用真实拼写。
+        guard.set_test_settings_path(app_root.canonicalize().unwrap().join("ai-settings.json"));
         let (send, mut cancel) = tokio::sync::watch::channel(false);
         let operation = guard.authorize_app_tool("pet_hatch_start", &json!({"petName":"角色", "referencePath":source, "actionPlan":action, "generationPlan":plan}), &mut cancel).await.unwrap();
         let request_id = guard
@@ -1875,7 +1886,9 @@ async fn attached_chat_image_feeds_the_managed_skill_run() {
     std::fs::create_dir_all(&workspace).expect("workspace");
     let context = LocalContext {
         workspace: workspace.clone(),
-        preferences_root: Some(local_root),
+        preferences_root: None,
+        // 聊天附件从 profile 的 conversations 根解析；`chat/` 是存储引用的逻辑前缀。
+        chat_root: Some(local_root.join("chat")),
         skills_env: Some(env.clone()),
         suite_id: Some("pet-1".to_owned()),
         hatch_root: None,

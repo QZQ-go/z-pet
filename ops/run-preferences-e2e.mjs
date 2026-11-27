@@ -339,7 +339,11 @@ async function main() {
 		assert(devRead.activeSuiteId === thirdRead.activeSuiteId, "dev origin reads same active suite");
 
 		// 7. 隔离 profile 只含 e2e identifier 数据。
-		assert(existsSync(join(E2E_APP_DATA, "state", "preferences.json")), "canonical exists in isolated AppLocalData");
+		// 非默认 identifier 的实例由壳层隔离到自己 application support 下的 profile（ZP-2026-0181）。
+		assert(
+			existsSync(join(E2E_APP_DATA, "profile", "data", "suite-library", "preferences.json")),
+			"canonical exists in the isolated profile",
+		);
 
 		log("ALL CHECKS PASSED");
 	} finally {

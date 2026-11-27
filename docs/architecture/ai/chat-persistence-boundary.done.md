@@ -17,7 +17,7 @@
 
 | 场景 | 事实源 | 失败策略 |
 | --- | --- | --- |
-| Tauri 正常聊天 | AppLocalData 下 `chat/chat.sqlite`，由 native commands 访问 | 初始化失败阻断发送、重试回复和重生成；保留草稿，显式重试同一 SQLite |
+| Tauri 正常聊天 | 用户 profile 的 `~/.zpet/data/conversations/chat.sqlite`，由 native commands 访问 | 初始化失败阻断发送、重试回复和重生成；保留草稿，显式重试同一 SQLite |
 | browser-only 开发 / 预览 | 当前 origin 的 `z-pet.chat-history.v2`，通过 history adapter | 初始化或读取 I/O 失败显式不可用；写失败拒绝提交并显示未保存状态 |
 | 离线演示 | 单窗口内存消息 | 明确演示模式，退出演示不迁移消息到真实 store |
 | 测试 / 宿主明确注入 | 调用者提供的 `ConversationStore` | 由调用者决定持久性；`injected` 不代表已落盘 |
@@ -58,7 +58,7 @@ browser adapter 在同一 backing history store 上串行提交完整快照，�
 
 ## 只读历史查询
 
-ZP-2026-0115 的 `zpet-history:/` 视图即时读取上述同一个 AppLocalData `chat/chat.sqlite`，不是第二份存储，也不把完整历史导出到工作空间。受支持 Pi 助理路线在 `pet-chat` 使用现有 `ls/read/grep` 查询，图片附件与图片工具不再排除同轮历史查询；宿主任务固定当前 suite、本地日期 / 时区与 canonical 库位置，普通文件路径仍不能访问原始数据库。
+ZP-2026-0115 的 `zpet-history:/` 视图即时读取上述同一个 profile `data/conversations/chat.sqlite`，不是第二份存储，也不把完整历史导出到工作空间。受支持 Pi 助理路线在 `pet-chat` 使用现有 `ls/read/grep` 查询，图片附件与图片工具不再排除同轮历史查询；宿主任务固定当前 suite、本地日期 / 时区与 canonical 库位置，普通文件路径仍不能访问原始数据库。
 
 `chat_database/history_view` 用独立的 read-only connection 与纯 SELECT，只接受已就绪 schema，不调用 `connection.rs` 的目录创建、初始化、迁移或恢复 helper。缺库和不可用直接失败，不新建空库或降级 browser / memory；查询前后聊天历史、activeSession 与聊天附件均不改变，助理仍记录有限调用审计。
 

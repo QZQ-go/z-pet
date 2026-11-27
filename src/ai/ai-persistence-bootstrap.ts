@@ -16,7 +16,8 @@ import { isTauriRuntime } from "../pet-app/runtime-environment";
  * AI 配置持久化统一 bootstrap（ZP-2026-0084）。
  *
  * 控制台与聊天窗口通过同一状态机解析 settings / credential store：
- * - Tauri 桌面 → AppData/ai-settings.json 与本机凭据文件，
+ * - Tauri 桌面 → `<profile>/data/settings/ai-settings.json` 与本机凭据文件（路径由原生
+ *   按用户 profile 解析，ZP-2026-0181），
  *   加载失败或超时进入 degraded，不允许静默回退 localStorage / 内存实现；
  * - 纯浏览器（npm run dev demo）→ 显式 browser-local（localStorage 设置 +
  *   内存凭据，标记 volatile），它不是桌面事实源；

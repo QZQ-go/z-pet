@@ -2,8 +2,8 @@
 /**
  * Headless `.zpet` importer for a stopped app instance (ZP-2026-0148).
  *
- * Installs `.zpet` suites into an AppLocalData directory that is not in use:
- * payloads land under `pet-images/`, the asset index advances through its
+ * Installs `.zpet` suites into a user data root (`<profile>/data`, ZP-2026-0181)
+ * that is not in use: payloads land under `assets/`, the asset index advances through its
  * revision CAS, and the imported suite is appended to the canonical preferences
  * through the same pipeline the app uses (`createPetPreferencesSaveCandidate` →
  * `sanitizePetPreferences` → `createStoredPetPreferencesValue` →
@@ -20,12 +20,14 @@
  * re-read canonical / asset index / disk consistency check.
  *
  * Usage:
- *   node ops/import-zpet.mjs --app-data <dir> <package.zpet> [more.zpet ...]
- *   node ops/import-zpet.mjs --app-data <dir> --apply <package.zpet>
- *   npm run ops:import-zpet -- --app-data <dir> --apply <package.zpet>
+ *   node ops/import-zpet.mjs --data-root <dir> <package.zpet> [more.zpet ...]
+ *   node ops/import-zpet.mjs --data-root <dir> --apply <package.zpet>
+ *   npm run ops:import-zpet -- --data-root <dir> --apply <package.zpet>
  *
  * Options:
- *   --app-data <dir>           Required. Stopped instance AppLocalData root.
+ *   --data-root <dir>          Required. Canonical user data root of the stopped
+ *                              instance: ~/.zpet/data for the daily profile, or
+ *                              <ZPET_PROFILE_HOME>/data for an isolated instance.
  *   --apply                    Write changes. Without it the command only reports.
  *   --instance-id <id>         Override the content-derived asset namespace.
  *   --operation-id <id>        Override the content-derived idempotency key.
@@ -58,9 +60,9 @@ import {
   createFsAppDataAssetStoreDriver,
   writePrivateFileAtomically,
 } from './zpet-fs-asset-store-driver.mjs';
+import { ASSETS_DIRECTORY_NAME, SUITE_LIBRARY_DIRECTORY_NAME } from './profile-paths.mjs';
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const ASSET_ROOT_DIRECTORY = 'pet-images';
 const INDEX_FILE_NAME = 'installed-assets.json';
 const CANONICAL_FILE_NAME = 'preferences.json';
 const LAST_GOOD_FILE_NAME = 'preferences.last-good.json';
@@ -84,11 +86,14 @@ function buildUsage() {
   return `Headless .zpet importer for a stopped app instance (ZP-2026-0148)
 
 Usage:
-  node ops/import-zpet.mjs --app-data <dir> <package.zpet> [more.zpet ...]
-  node ops/import-zpet.mjs --app-data <dir> --apply <package.zpet>
+  node ops/import-zpet.mjs --data-root <dir> <package.zpet> [more.zpet ...]
+  node ops/import-zpet.mjs --data-root <dir> --apply <package.zpet>
 
 Options:
-  --app-data <dir>           Required. Stopped instance AppLocalData root.
+  --data-root <dir>          Required. Canonical user data root of the stopped
+                             instance (<profile>/data): ~/.zpet/data for the daily
+                             profile, or <ZPET_PROFILE_HOME>/data for an isolated
+                             dev instance.
   --apply                    Write changes. Without it the command only reports.
   --instance-id <id>         Override the content-derived asset namespace.
   --operation-id <id>        Override the content-derived idempotency key.
@@ -112,7 +117,7 @@ export function parseImporterArgs(argv) {
     allowArchivedContent: false,
     trustPersona: true,
     trustLore: false,
-    appDataRoot: undefined,
+    dataRoot: undefined,
     instanceId: undefined,
     operationId: undefined,
     backupDirectory: undefined,
@@ -147,8 +152,8 @@ export function parseImporterArgs(argv) {
       options.trustLore = true;
     } else if (token === '--no-trust-lore') {
       options.trustLore = false;
-    } else if (token === '--app-data') {
-      options.appDataRoot = takeValue(token, index);
+    } else if (token === '--data-root') {
+      options.dataRoot = takeValue(token, index);
       index += 1;
     } else if (token === '--instance-id') {
       options.instanceId = takeValue(token, index);
@@ -349,15 +354,16 @@ async function collectPackageFacts(api, packagePath, options) {
   return { ...facts, status: 'importable', bytes, bundle, summary: summarizePackageBundle(bundle) };
 }
 
-function assertAppDataRoot(appDataRoot) {
-  if (!existsSync(appDataRoot) || !statSync(appDataRoot).isDirectory()) {
-    throw new Error(`app-data directory does not exist: ${appDataRoot}`);
+function assertDataRoot(dataRoot) {
+  if (!existsSync(dataRoot) || !statSync(dataRoot).isDirectory()) {
+    throw new Error(`data root does not exist: ${dataRoot}`);
   }
 
-  const canonicalPath = join(appDataRoot, 'state', CANONICAL_FILE_NAME);
+  const canonicalPath = join(dataRoot, SUITE_LIBRARY_DIRECTORY_NAME, CANONICAL_FILE_NAME);
   if (!existsSync(canonicalPath)) {
     throw new Error(
-      `app-data directory does not look like a z-pet AppLocalData root (missing state/${CANONICAL_FILE_NAME}): ${appDataRoot}`,
+      `data root does not look like a z-pet user data root `
+      + `(missing ${SUITE_LIBRARY_DIRECTORY_NAME}/${CANONICAL_FILE_NAME}): ${dataRoot}`,
     );
   }
 }
@@ -391,10 +397,10 @@ function resolveDefaultBackupDirectory({ backupRoot, now }) {
 }
 
 /** Copy the state files and the asset index the importer is about to rewrite. */
-function createBackupInDirectory({ appDataRoot, directory }) {
+function createBackupInDirectory({ dataRoot, directory }) {
   mkdirSync(directory, { recursive: true });
 
-  const stateDirectory = join(appDataRoot, 'state');
+  const stateDirectory = join(dataRoot, SUITE_LIBRARY_DIRECTORY_NAME);
   const sources = [];
   for (const entry of readdirSync(stateDirectory, { withFileTypes: true })) {
     if (entry.isFile()) {
@@ -405,7 +411,7 @@ function createBackupInDirectory({ appDataRoot, directory }) {
     }
   }
 
-  const indexPath = join(appDataRoot, ASSET_ROOT_DIRECTORY, INDEX_FILE_NAME);
+  const indexPath = join(dataRoot, ASSETS_DIRECTORY_NAME, INDEX_FILE_NAME);
   if (existsSync(indexPath)) {
     sources.push({ absolutePath: indexPath, backupName: INDEX_FILE_NAME });
   }
@@ -798,15 +804,15 @@ export async function runImportZpet(argv, runtime = {}) {
     return { exitCode: 0 };
   }
 
-  if (!options.appDataRoot) {
-    throw new Error(`--app-data is required\n\n${buildUsage()}`);
+  if (!options.dataRoot) {
+    throw new Error(`--data-root is required\n\n${buildUsage()}`);
   }
   if (options.packages.length === 0) {
     throw new Error(`at least one package path is required\n\n${buildUsage()}`);
   }
 
-  const appDataRoot = resolve(options.appDataRoot);
-  assertAppDataRoot(appDataRoot);
+  const dataRoot = resolve(options.dataRoot);
+  assertDataRoot(dataRoot);
   for (const packagePath of options.packages) {
     assertPathPolicy(packagePath, options.allowArchivedContent);
   }
@@ -826,12 +832,12 @@ export async function runImportZpet(argv, runtime = {}) {
   }
 
   const api = await loadImportApi();
-  const driver = createFsAppDataAssetStoreDriver({ appDataRoot });
+  const driver = createFsAppDataAssetStoreDriver({ assetRoot: join(dataRoot, ASSETS_DIRECTORY_NAME) });
   const engine = new api.PreferencesRepositoryEngine({
     kind: 'tauri-app-data',
-    slot: createFileEnvelopeSlot(join(appDataRoot, 'state')),
+    slot: createFileEnvelopeSlot(join(dataRoot, SUITE_LIBRARY_DIRECTORY_NAME)),
   });
-  const canonicalPath = join(appDataRoot, 'state', CANONICAL_FILE_NAME);
+  const canonicalPath = join(dataRoot, SUITE_LIBRARY_DIRECTORY_NAME, CANONICAL_FILE_NAME);
 
   const bootstrap = await engine.load();
   if (bootstrap.status !== 'ready') {
@@ -877,7 +883,7 @@ export async function runImportZpet(argv, runtime = {}) {
 
   const receipt = {
     mode: options.apply ? 'apply' : 'dry-run',
-    appDataRoot,
+    dataRoot,
     canonicalRevisionBefore: bootstrap.snapshot.revision,
     assetIndexRevisionBefore: preRunIndex.revision ?? 0,
     trust: { persona: options.trustPersona, lore: options.trustLore },
@@ -921,9 +927,9 @@ export async function runImportZpet(argv, runtime = {}) {
   }
 
   const backup = explicitBackupDirectory
-    ? createBackupInDirectory({ appDataRoot, directory: resolve(explicitBackupDirectory) })
+    ? createBackupInDirectory({ dataRoot, directory: resolve(explicitBackupDirectory) })
     : createBackupInDirectory({
-      appDataRoot,
+      dataRoot,
       directory: resolveDefaultBackupDirectory({ backupRoot, now }),
     });
   receipt.backupDirectory = backup.directory;
@@ -1083,7 +1089,7 @@ function emitReceipt(log, options, receipt, { title, notes = [] }) {
   }
 
   log(`[import-zpet] ${title}`);
-  log(`[import-zpet] app-data: ${receipt.appDataRoot} (canonical revision ${receipt.canonicalRevisionBefore}, asset index revision ${receipt.assetIndexRevisionBefore})`);
+  log(`[import-zpet] data-root: ${receipt.dataRoot} (canonical revision ${receipt.canonicalRevisionBefore}, asset index revision ${receipt.assetIndexRevisionBefore})`);
   for (const entry of receipt.packages) {
     const detail = entry.status === 'imported'
       ? `suite ${entry.suiteId}, revision ${entry.committedRevision}`

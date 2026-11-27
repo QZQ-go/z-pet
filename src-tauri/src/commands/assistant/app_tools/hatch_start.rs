@@ -27,14 +27,16 @@ impl PreparedHatchStart {
     pub(in crate::commands::assistant) fn prepare(
         state: &Suite,
         host: &HostRequest,
+        settings_path: Option<&Path>,
     ) -> Result<Self, &'static str> {
         let plan = host.generation_plan.as_ref().ok_or("invalid-arguments")?;
         let credential_ref = plan["provider"]["credentialRef"]
             .as_str()
             .ok_or("invalid-arguments")?;
-        let settings_path = state.app_root.join("ai-settings.json");
+        // 用户 AI 设置属于 profile 的 canonical data，不在 application support 里。
+        let settings_path = settings_path.ok_or("provider-settings-unavailable")?;
         crate::commands::hatch_tasks::generation_plan::validate_grsai_credential_binding(
-            &settings_path,
+            settings_path,
             credential_ref,
         )
         .map_err(|code| match code.as_str() {
@@ -100,7 +102,7 @@ impl PreparedHatchStart {
         Ok(Self {
             request,
             references,
-            settings_path,
+            settings_path: settings_path.to_path_buf(),
         })
     }
 

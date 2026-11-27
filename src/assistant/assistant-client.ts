@@ -236,6 +236,7 @@ const OPERATION_FAILURE_MESSAGES: Record<string, string> = {
   'reference-invalid-content': '参考资料内容格式无效。',
   'suite-not-found': '未找到该桌宠套组。',
   'preferences-unavailable': '应用设置暂时不可用。',
+  'chat-unavailable': '聊天记录暂时不可用。',
   'host-unavailable': '应用操作暂时不可用。',
   'state-unavailable': '操作记录暂时不可用。',
   'result-too-large': '操作结果超过记录大小限制。',

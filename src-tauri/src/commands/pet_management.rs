@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, WebviewWindow};
 
 use super::install_jobs::{is_valid_id, job_root, read_instance_id};
 use super::policy;
@@ -54,8 +54,7 @@ fn now_ms() -> u64 {
 }
 
 fn management_root(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_local_data_dir()
+    crate::profile::app_support::local_data_dir(app)
         .map(|path| path.join(MANAGEMENT_DIRECTORY))
         .map_err(|_| "management-root-unavailable".to_owned())
 }
@@ -586,8 +585,7 @@ fn accept_inbox_entry(
 /// 扫描 inbox 并受理投递；返回本次新增 pending 数。由 main 执行器周期调用。
 fn scan_inbox(app: &AppHandle, root: &Path) -> Result<usize, String> {
     let instance_id = read_instance_id(&job_root(
-        &app.path()
-            .app_local_data_dir()
+        &crate::profile::app_support::local_data_dir(app)
             .map_err(|_| "management-root-unavailable".to_owned())?,
     ));
     let current_epoch = read_run_epoch(root);
@@ -639,8 +637,7 @@ pub(crate) fn startup_prepare(app: &AppHandle) -> Result<(), String> {
     )?;
 
     let instance_id = read_instance_id(&job_root(
-        &app.path()
-            .app_local_data_dir()
+        &crate::profile::app_support::local_data_dir(app)
             .map_err(|_| "management-root-unavailable".to_owned())?,
     ));
     let extension = json!({
@@ -700,8 +697,7 @@ pub(crate) fn management_info(app: AppHandle, window: WebviewWindow) -> Result<V
     policy::require_window_label(&window, &["main"], "management_info")?;
     let root = management_root(&app)?;
     let instance_id = read_instance_id(&job_root(
-        &app.path()
-            .app_local_data_dir()
+        &crate::profile::app_support::local_data_dir(&app)
             .map_err(|_| "management-root-unavailable".to_owned())?,
     ));
     Ok(json!({
@@ -726,9 +722,7 @@ pub(crate) fn management_space_probe(
     if !valid_suite_id(&suite_id) {
         return Err("invalid-arguments".to_owned());
     }
-    let app_data_root = app
-        .path()
-        .app_data_dir()
+    let app_data_root = crate::profile::app_support::data_dir(&app)
         .map_err(|_| "management-root-unavailable".to_owned())?;
     let space_id = format!("{:x}", Sha256::digest(suite_id.as_bytes()));
     let directory = app_data_root.join("assistant").join(&space_id);

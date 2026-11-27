@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-25（ZP-2026-0178：稳定宿主 Agent 执行契约与桌宠陪伴 / persona 作为独立必保留 system 块；补充 Pi 最终顺序、预算和工具往返评测边界；此前改动见 ZP-2026-0149 等）
+> 最后更新：2026-11-28（ZP-2026-0181：canonical preferences 与聊天记录迁入用户 profile；此前为 ZP-2026-0178：稳定宿主 Agent 执行契约与桌宠陪伴 / persona 作为独立必保留 system 块；补充 Pi 最终顺序、预算和工具往返评测边界；此前改动见 ZP-2026-0149 等）
 > Verified: 2026-11-08
 > Code-Anchor: `src/ai/pet-ai-persona.ts#sanitizePetAiPersona`
 > Code-Anchor: `src/ai/pet-ai-persona.ts#createPortablePetAiPersona`
@@ -284,7 +284,7 @@ PetAiPersona
 
 ## 私人长期记忆（ZP-2026-0130）
 
-`src-tauri/src/commands/assistant/memory.rs` 管理 `<app_data_dir>/assistant/<suite-hash>/context/MEMORY.md`。正文唯一真源与 workspace 分离，通用文件工具不得访问。存储最多 4,000 Unicode code points，保留 Markdown 与空行、统一 CRLF；非法编码、secret、超限拒绝，绝不截断。preferences/chat 在 `app_local_data_dir`，Windows 不从 assistant 根推测其位置。
+`src-tauri/src/commands/assistant/memory.rs` 管理 `<app_data_dir>/assistant/<suite-hash>/context/MEMORY.md`。正文唯一真源与 workspace 分离，通用文件工具不得访问。存储最多 4,000 Unicode code points，保留 Markdown 与空行、统一 CRLF；非法编码、secret、超限拒绝，绝不截断。preferences 与聊天记录在用户 profile 的 `~/.zpet/data`（ZP-2026-0181），不从 assistant 根推测它们的位置。
 
 正文、单调 revision、唯一 changeId、迁移标记和一次撤销前像通过有界 redo intent 恢复。intent 原子持久化为提交点，依次替换正文与元数据后删除 intent；读取先完成恢复，未知/不完整状态报错。旧摘要迁移先原子备份 canonical preferences 并读回核对，独立正文提交后才通过正常版本化 preferences 提交退役旧字段（包括顶层镜像）。清理失败明确报错并可重试，新存储始终优先，清空不复活旧值。旧摘要缺失时持久化 `memory-absent.json` 标记，仍返回 initialized=false，阻止过期 preferences 重新引入旧摘要，同时不把从未保存过记忆的默认宠纳入私有备份。回退旧应用不会读新正文，须先保全文件与已验证备份，不双写旧格式。
 

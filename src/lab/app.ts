@@ -385,7 +385,7 @@ export async function mountPetLabApp(
 	let preferences = options.preferences;
 
 	if (!preferences) {
-		// 与其他窗口一致：Tauri → AppLocalData canonical；纯浏览器 → sandbox。
+		// 与其他窗口一致：Tauri → 用户 profile 的 canonical 数据；纯浏览器 → sandbox。
 		const bootstrap = await bootstrapPetPreferences();
 
 		if (bootstrap.status !== "ready") {
