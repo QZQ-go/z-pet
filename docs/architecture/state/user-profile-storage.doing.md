@@ -81,6 +81,28 @@
 - 回执：导出回执随目录落位；恢复回执写入 `data/backups/restore-receipt-<时间>-<随机>.json`，列出分区、单元、文件数、字节数、清单哈希、原件位置与校验结果。命令行成功时把回执（附 `ok` / `code`）以 JSON 打印到标准输出，失败时把错误码打印到标准错误（`export-not-found`、`export-invalid`、`export-incomplete`、`integrity-mismatch`、`part-not-in-export`、`credentials-opt-in-required`、`restore-failed`、`backup-unavailable`）。
 - application support（诊断、运行状态、安装 job、Hatch 任务）与 WebView profile 是可重建的运行状态，不进入导出。
 
+## 各 store 的提交与删除语义
+
+| store | 格式 / 版本 | 提交方式 | 删除语义 |
+| --- | --- | --- | --- |
+| `data/settings/ai-settings.json` | 前端 plugin-store 保存的 JSON，本任务没有为它引入版本字段 | plugin-store 的 `save()` 整文件覆盖，不是原子提交：写入中断可能留下空文件或半份文件，也没有 last-good。这是既有行为，见任务文档的待知情项 | 删除 AI 连接时移除对应配置；重置范围见下文 |
+| `data/suite-library/preferences.json` | 版本化 envelope，`schema_version = 1` | 整库 CAS（revision）；last-good、revision watermark、损坏留档、`legacy/`、`imports/` | 删除套组走 CAS；套组删除不删 suite 私有目录，也不删任何工作区 |
+| `data/conversations/` | `chat.sqlite`，迁移与 schema version | SQLite 事务 | 重置聊天历史有独立的入口与版本标记，只动聊天文件；附件随会话，`pending-history-files/` 与 `history-backups/` 是过程与备份 |
+| `data/assistant-private/<hash>/` | `state.json` v1、`workspace.json` v1 | 独占创建临时文件再改名；MEMORY 另有 revision CAS 与撤销副本 | 套组删除后目录保留；绑定专属的 suite 其工作区成为保留项 |
+| `data/assets/` | 索引 `{"version":1, …}` 带 revision | CAS + 原子写；`.staging/` 是暂存 | 用户删除素材走素材命令；不支持的索引版本按损坏处理 |
+| `data/skills/` | `registry.json`（`z-pet-skills-registry` v1）与 state（`z-pet-skills-registry-state` v1） | 临时文件 + fsync + 改名；不支持的 schema 被隔离并拒绝覆盖 | 导入的 Skill 经注册表命令增删；损坏或不支持版本时不覆盖原文件 |
+| `credentials.json` | 本机凭据文件，存储策略按平台固定 | 同目录临时文件 + fsync + 改名；目录 0700 / 文件 0600 | 删除连接的凭据意图；导出默认不含它 |
+| 工作区 | 用户文件；宿主维护 `project.json` v1、`ENVIRONMENT.md` 与 `PROJECTS.md` | 宿主写入只用独占创建或原子改名，不覆盖已有文件 | 应用不删除工作区 |
+| `data/backups/` | `z-pet-profile-export` v1 等 | 临时目录 + 改名 | 由用户自行清理；不进入导出 |
+
+## 三种清理操作
+
+这三者是不同的操作，范围互不重叠；应用内目前没有统一的入口，现有入口（聊天记录重置、素材删除、Skill 导入等）各自独立。
+
+- **清缓存**只针对 application support 里可重建的运行状态（诊断、运行证据、安装 job 记录）以及 WebView 缓存；删掉后应用自动重建，不触及 profile。控制台启动的 Hatch 任务目录也在 application support，但其中的候选图不会自动重建，清掉前先确认不再需要；从聊天启动的生成任务在工程的 `hatch/` 里，属于 profile。
+- **重置应用偏好**：应用级偏好在 `preferences.json` 里，与套组库是同一个 CAS 信封，没有只重置偏好的操作。恢复一份导出的 `settings` 与 `suite-library` 分区（`--restore-profile <导出> --parts settings,suite-library`）会让 AI 设置和套组库一起回到导出时的状态。
+- **清除全部资料**是删除整个 profile 根（默认 `~/.zpet`）。它与卸载应用是两件事：卸载、更新、重装都不删 profile。执行前先导出。
+
 ## application support
 
 Tauri 的 AppData / AppLocalData 只承载可重建的运行状态，不再是任何 canonical user data 的落点：`diagnostics/`（诊断库与聊天 trace）、`diagnostics/runtime/`（运行证据）、`management/`（外部管理通道）、`install-jobs/`（含外部投递 `drop/` 与提交证据 `evidence/`）、`hatch-tasks/`（控制台启动的生成任务；助理经 `pet_hatch_start` 启动的任务由工作区里的创作工程 `projects/<id>/hatch/<taskId>/` 承接）、`pet-window-state.json`、`app-update-*.json`。

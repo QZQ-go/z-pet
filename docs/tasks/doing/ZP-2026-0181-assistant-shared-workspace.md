@@ -70,6 +70,8 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 
 - 真实启动核对发现未打包的开发可执行文件在 macOS 上按可执行文件名存放 WebView 数据，不同 identifier 的开发实例共用 `~/Library/WebKit/z-pet`。桌宠主窗口改为 `create: false`，由 `platform::windowing::create_deferred_windows` 在 setup 最前面按配置建立；非默认 identifier 时它和运行时建立的其他窗口都附加按 identifier 派生的数据存储标识（`profile::webview_data_store_identifier`）。修复后隔离实例使用 `WebsiteDataStore/<UUID>`，默认库不再被写入；默认 identifier 与安装版的数据位置不变。
 - 新增 [ADR 0013](../../KB/decisions/0013-shared-workspace-and-profile-partitions.md) 记录共享工作区、专属绑定与 profile 分区的取舍。
+- 补写了各 store 的格式 / 版本、提交方式与删除语义，以及三种清理操作的范围。核对时发现 `ai-settings.json` 由前端 plugin-store 整文件覆盖写入（`fs::write`），不是原子提交也没有 last-good：这是既有行为，不是本任务引入，但与“canonical store 各自有原子提交”的目标不符，列为待知情项。
+- Windows 分支做过静态核对：`tests_windows_files.rs` 不依赖工作区条目数或 `TEMP`，别名解析在 Windows 上不启用。交叉 `cargo check` 在本机走不通（`ring` 的构建脚本需要 Windows 的 C 工具链），仍需 CI 或 Windows 实机。
 
 **切片 5b 的实现要点**
 
@@ -84,6 +86,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 3. **preferences 不拆文件**：`preferences.json` 同时保存套组库与应用级偏好，是一个 revision / CAS 信封。首版整文件落在 `data/suite-library/`。
 4. **切换工作区的入口只在聊天空间窗**：绑定切换是 `pet-chat` 窗口的能力（`assistant_set_workspace_binding`，已列入 IPC 策略 `assistant-owner` 组）；控制台空间管理保持只读。
 5. **旧 `assistant/<hash>` 目录与 `space.json` 不再被发现**：空间管理只按新布局列举，旧目录按第 1 条原样保留。
+6. **`ai-settings.json` 不是原子提交**：前端 plugin-store 的 `save()` 直接整文件覆盖，写入中断会留下空文件或半份文件。修法是改由原生命令做临时文件 + 改名，或给 settings 加 last-good；涉及新的 IPC 面，留待你决定是否另立任务。
 
 **状态**：实现与验收矩阵已完成（见文末）。任务关闭前只等“需要维护者知情 / 裁决”的第 1、2 项；验收矩阵里如实标为未覆盖的后续项（统一的数据清理入口、控制台导出 / 恢复界面、Windows 实机验证）不在本任务范围。
 
@@ -257,7 +260,7 @@ AppData / AppLocalData 自定义路径覆盖会改变所有使用 Tauri 路径 A
 | 首次使用建立 `~/.zpet/workspace` 与简洁的 `AGENTS.md`、`PROJECTS.md`、`projects/`、`work/`；不强制 Git、不建空项目 | `layout::tests::a_new_workspace_gets_the_standard_entries_and_nothing_else`、`existing_entries_are_never_overwritten_or_resurrected`、`a_workspace_from_before_the_guide_gets_only_the_missing_entries` | 通过 |
 | 默认桌宠与新建 / 导入桌宠解析到共享根；专属绑定后稳定解析，其他桌宠不受影响 | `layout::tests::a_suite_without_a_binding_file_uses_the_shared_workspace`、`bindings_are_stable_per_suite_and_private_to_the_profile`；`tests::workspace_persists_and_is_shared_until_a_pet_is_bound_to_its_own`；`spaces::tests::switching_a_pet_to_dedicated_moves_it_out_of_the_shared_list_without_moving_files` | 通过 |
 | 绑定本机原子持久化，不随套组导入 / 复制 / `.zpet` 覆盖，改名不变，只影响新任务 | 绑定按 suite ID 存于 `data/assistant-private/<hash>/workspace.json`，独占临时文件 + 改名提交；`tests::set_workspace_binding_rejects_removed_suites_and_invalid_bindings`（`task-active`） | 通过 |
-| canonical stores、application support、workspace、凭据各归其子树；升级 / 重装不删 user data；清缓存、重置配置、清除全部资料是不同操作 | `profile.rs` 测试与路径合同；静态棘轮 `tauri_data_roots_are_resolved_only_through_app_support`。应用内目前没有统一的“清缓存 / 重置配置 / 清除全部资料”入口 | 部分：分区已定，统一入口未做 |
+| canonical stores、application support、workspace、凭据各归其子树；升级 / 重装不删 user data；清缓存、重置配置、清除全部资料是不同操作 | `profile.rs` 测试与路径合同；静态棘轮 `tauri_data_roots_are_resolved_only_through_app_support`。三种操作的范围与做法已在[用户 profile 存储](../../architecture/state/user-profile-storage.doing.md)定义：清缓存只碰 application support 的可重建部分；应用偏好与套组库同在一个文件，没有只重置偏好的操作；清除全部资料是删除 profile 根，卸载不删。应用内没有统一入口 | 部分：范围已定义，统一入口未做 |
 | 各 store 有唯一写入者与物理分区；文件工具默认只能访问绑定 workspace | `tests::shared_workspace_is_common_while_private_data_and_other_pets_workspaces_stay_private`、`credential_roots_are_private_for_every_file_tool_and_recursive_walk`、`credentials_outside_the_profile_root_are_protected_exactly_without_hiding_their_directory` | 通过 |
 | 导出版本化、原子生成、完整性清单与恢复校验；SQLite 一致快照；workspace、suite library、conversation、credentials 与整份 profile 分别测试 | `profile_backup::tests::*`（10 项）与对隔离 profile 的真实命令端到端（切片 7） | 通过（仅命令行入口） |
 | AppData / AppLocalData 只承载 application support；静态 capabilities / asset protocol 经路径契约测试 | 静态棘轮测试；`src/tauri-config.test.ts`（asset scope 为空，运行时按 profile 登记） | 通过 |
