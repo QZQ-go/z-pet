@@ -291,6 +291,9 @@ pub fn run() {
                     }
                 }
             }
+            // `create: false` 的配置窗口（桌宠主窗口）在这里建立：隔离实例的 WebView 数据
+            // 按 identifier 分库，必须先于任何按标签取窗口的逻辑。
+            platform::windowing::create_deferred_windows(app)?;
             // canonical user data 在用户 profile（`~/.zpet/data`），Tauri 的 AppData /
             // AppLocalData 只剩 application support。这里只准备设置目录并按解析结果
             // 放行素材读取；失败不阻塞启动，由下方事件如实记录。

@@ -7,13 +7,13 @@ Created: 2026-11-27
 Updated: 2026-11-28
 Scope: assistant-workspace, pet-authoring, user-data-storage
 Source: 用户在发布前调试中确认共享默认工作区、单宠专属绑定与创作成果落入 workspace
-Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companion-assistant-workspace.done.md, docs/architecture/ai/ai-pet-persona.done.md, docs/product/桌宠创作工程规范.md, docs/material/reports/assistant-workspace-permission-product-research-2026-09-15.md, docs/tasks/done/ZP-2026-0158-skill-execution-and-pet-authoring.md
+Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companion-assistant-workspace.done.md, docs/KB/decisions/0013-shared-workspace-and-profile-partitions.md, docs/architecture/ai/ai-pet-persona.done.md, docs/product/桌宠创作工程规范.md, docs/material/reports/assistant-workspace-permission-product-research-2026-09-15.md, docs/tasks/done/ZP-2026-0158-skill-execution-and-pet-authoring.md
 
 # 桌宠助理共享工作区与用户数据分离
 
 ## 当前交接摘要（2026-11-28）
 
-**已完成：切片 1（profile root resolver）、切片 2a（canonical user data 迁入 `~/.zpet/data`）、切片 2b + 3（助理私有目录拆分、共享工作区与单宠专属绑定、精确私有根）及其前端投影、切片 6（工作区标准入口与指导文件）、切片 5（创作工程：生成任务落点、`skill_run` 与组包脚本就地写工程、作者 Skill）、切片 8（命令环境、父目录访问、失败分类、外部路径别名）、切片 7（profile 导出 / 恢复）。** 长期事实见[用户 profile 存储](../../architecture/state/user-profile-storage.doing.md)（任务完成后改为 `done`）。
+**已完成：切片 1（profile root resolver）、切片 2a（canonical user data 迁入 `~/.zpet/data`）、切片 2b + 3（助理私有目录拆分、共享工作区与单宠专属绑定、精确私有根）及其前端投影、切片 6（工作区标准入口与指导文件）、切片 5（创作工程：生成任务落点、`skill_run` 与组包脚本就地写工程、作者 Skill）、切片 8（命令环境、父目录访问、失败分类、外部路径别名）、切片 7（profile 导出 / 恢复）、切片 9（验收矩阵、ADR 0013、WebView 数据按 identifier 分库）。九个切片均已实现并通过门禁；任务停在 `doing` 等下面两项裁决后再关闭。** 长期事实见[用户 profile 存储](../../architecture/state/user-profile-storage.doing.md)（任务完成后改为 `done`）。
 
 **路径合同（已落地部分）**
 
@@ -66,6 +66,11 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 - 恢复先校验整份导出，再复制到暂存目录逐个核对，然后按单元一次改名整体替换；原件进 `pre-restore-*`，替换后复核，失败回滚；单元名必须是宿主生成的形式。单测 9 项 + 对隔离 profile 的真实命令端到端（恢复到空 profile、按分区恢复、凭据 opt-in、篡改拒绝）均通过。
 - 待维护者知情：目前只有命令行入口，控制台里没有导出 / 恢复界面；application support 与 WebView profile 不进入导出。
 
+**切片 9 的补充修复**
+
+- 真实启动核对发现未打包的开发可执行文件在 macOS 上按可执行文件名存放 WebView 数据，不同 identifier 的开发实例共用 `~/Library/WebKit/z-pet`。桌宠主窗口改为 `create: false`，由 `platform::windowing::create_deferred_windows` 在 setup 最前面按配置建立；非默认 identifier 时它和运行时建立的其他窗口都附加按 identifier 派生的数据存储标识（`profile::webview_data_store_identifier`）。修复后隔离实例使用 `WebsiteDataStore/<UUID>`，默认库不再被写入；默认 identifier 与安装版的数据位置不变。
+- 新增 [ADR 0013](../../KB/decisions/0013-shared-workspace-and-profile-partitions.md) 记录共享工作区、专属绑定与 profile 分区的取舍。
+
 **切片 5b 的实现要点**
 
 - `skill_run` 新增 `project`（`projects/` 下已有工程的目录名，或用户指定位置，授权规则同 `pet_hatch_start`）。构建快照仍留在工作区 `authoring/`，宿主只注入按授权解析的 `ZPET_AUTHORING_PROJECT_ROOT`；`inputs` 额外允许目标工程里的普通文件。
@@ -80,7 +85,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 4. **切换工作区的入口只在聊天空间窗**：绑定切换是 `pet-chat` 窗口的能力（`assistant_set_workspace_binding`，已列入 IPC 策略 `assistant-owner` 组）；控制台空间管理保持只读。
 5. **旧 `assistant/<hash>` 目录与 `space.json` 不再被发现**：空间管理只按新布局列举，旧目录按第 1 条原样保留。
 
-**下一步**：切片 9（文档回填、验收矩阵、ADR）。
+**状态**：实现与验收矩阵已完成（见文末）。任务关闭前只等“需要维护者知情 / 裁决”的第 1、2 项；验收矩阵里如实标为未覆盖的后续项（统一的数据清理入口、控制台导出 / 恢复界面、Windows 实机验证）不在本任务范围。
 
 **工作方式**：同一主工作区有其他会话并行修改时，本任务在 `.worktrees/zp-0181` 推进，每个阶段通过门禁后以 `git merge --ff-only` 快进落到 `dev`。
 
@@ -242,3 +247,37 @@ AppData / AppLocalData 自定义路径覆盖会改变所有使用 Tauri 路径 A
 ## 长期结论回填
 
 实现完成后同步更新桌宠助理产品说明、助理 workspace 架构、AI persona / MEMORY 边界、桌宠创作工程规范及内置制作 Skill。若 workspace 归属、共享范围或凭据保护边界形成跨域稳定取舍，新增 ADR 并关联本任务。刷新 `docs/AGENT_NAV.md` 中对应代码入口，并运行 `npm run docs:index`、`npm test`、`npm run build`、`npm run docs:check`。
+
+## 验收矩阵（2026-11-28）
+
+逐条对照验收标准。测试名可在 `cargo test --lib` 与 `npm test` 中直接检索；“部分”与“待验证”如实保留，不计为完成。
+
+| 验收条 | 证据 | 状态 |
+| --- | --- | --- |
+| 首次使用建立 `~/.zpet/workspace` 与简洁的 `AGENTS.md`、`PROJECTS.md`、`projects/`、`work/`；不强制 Git、不建空项目 | `layout::tests::a_new_workspace_gets_the_standard_entries_and_nothing_else`、`existing_entries_are_never_overwritten_or_resurrected`、`a_workspace_from_before_the_guide_gets_only_the_missing_entries` | 通过 |
+| 默认桌宠与新建 / 导入桌宠解析到共享根；专属绑定后稳定解析，其他桌宠不受影响 | `layout::tests::a_suite_without_a_binding_file_uses_the_shared_workspace`、`bindings_are_stable_per_suite_and_private_to_the_profile`；`tests::workspace_persists_and_is_shared_until_a_pet_is_bound_to_its_own`；`spaces::tests::switching_a_pet_to_dedicated_moves_it_out_of_the_shared_list_without_moving_files` | 通过 |
+| 绑定本机原子持久化，不随套组导入 / 复制 / `.zpet` 覆盖，改名不变，只影响新任务 | 绑定按 suite ID 存于 `data/assistant-private/<hash>/workspace.json`，独占临时文件 + 改名提交；`tests::set_workspace_binding_rejects_removed_suites_and_invalid_bindings`（`task-active`） | 通过 |
+| canonical stores、application support、workspace、凭据各归其子树；升级 / 重装不删 user data；清缓存、重置配置、清除全部资料是不同操作 | `profile.rs` 测试与路径合同；静态棘轮 `tauri_data_roots_are_resolved_only_through_app_support`。应用内目前没有统一的“清缓存 / 重置配置 / 清除全部资料”入口 | 部分：分区已定，统一入口未做 |
+| 各 store 有唯一写入者与物理分区；文件工具默认只能访问绑定 workspace | `tests::shared_workspace_is_common_while_private_data_and_other_pets_workspaces_stay_private`、`credential_roots_are_private_for_every_file_tool_and_recursive_walk`、`credentials_outside_the_profile_root_are_protected_exactly_without_hiding_their_directory` | 通过 |
+| 导出版本化、原子生成、完整性清单与恢复校验；SQLite 一致快照；workspace、suite library、conversation、credentials 与整份 profile 分别测试 | `profile_backup::tests::*`（10 项）与对隔离 profile 的真实命令端到端（切片 7） | 通过（仅命令行入口） |
+| AppData / AppLocalData 只承载 application support；静态 capabilities / asset protocol 经路径契约测试 | 静态棘轮测试；`src/tauri-config.test.ts`（asset scope 为空，运行时按 profile 登记） | 通过 |
+| `dev:pet:agent*`、多 profile、packaged release 的数据根 / application support / credentials profile 相互隔离；真实 WebView profile 启动、隔离、关闭后恢复 | `profile.rs` 隔离测试（含 `isolated_instances_get_their_own_webview_data_store`）、`ops/launch-dev-pet.test.mjs`、`ops/profile-paths.test.mjs`；真实启动核对：一次性 profile `agent-0181` 的用户数据与 application support 落在自己的 identifier 目录，WebView 数据落在按 identifier 派生的 `WebsiteDataStore/<UUID>`，关闭再启动沿用同一存储，日常 `~/.zpet`、日常 WebKit 库与默认库未被写入。凭据默认值与验收字面不同；macOS 13 没有自定义数据存储 | 部分：凭据默认值待裁决；macOS 13 上 WebView 仍共用默认库 |
+| 空间入口、空间管理、文件工具、相对路径、Bash cwd、`TMPDIR`、结果打开与制作工具使用同一工作区解析；共享目录只出现一次 | `spaces::tests::lists_the_shared_workspace_once_and_dedicated_ownership_from_canonical`、`shared_snapshot_scopes_tasks_to_the_requesting_suite_or_merges_them`；切片 2b+3 的视觉核对；切片 8 的 `TMPDIR` | 通过 |
+| 工作区与工程文件按当前 suite 权限执行，不继承其他桌宠的审批 | 授权按任务保存在各 suite 的状态里（`Active.grants`）；`tests::shell_task_grant_is_explicit_reused_and_renames_real_files` | 通过（沿用既有模型） |
+| suite 删除不删共享 workspace；专属成果不静默删除，可从空间管理打开 | `spaces::tests::removed_suite_cannot_start_new_tasks_but_unknown_canonical_does_not_block`、`restored_canonical_confirms_preserved_spaces_without_inventing_metadata` | 通过 |
+| 从聊天启动创作为本次建立 / 选择 `projects/<project-id>/`；设定、素材历史、当前图片、records、导出包写入该目录 | `tests::hatch_start_places_each_task_in_a_creative_project`、`managed_authoring_skill_builds_into_the_creative_project_in_place` | 通过 |
+| Hatch 参考附件、run、可恢复候选与完整工程可从工程找到；中断 / 切宠后文件保留、标出最后阶段与继续入口；重复启动不覆盖 | 同上；`project.json` 的 `lastStage` / `nextStep` 随状态更新（`tests::project_hatch_tasks_are_found_by_status_attach_and_install`）；`projects::tests::repeated_starts_and_slugs_never_reuse_or_overwrite_a_project` | 通过 |
+| Hatch 包安装走 app-owned install job，不自动激活；工程文件不混入套组或 `.zpet` | `pet_hatch_prepare_install` 从工程的 `hatch/<taskId>/` 经收件箱投递（同上测试）；安装链路未改 | 通过 |
+| 用户指定外部位置时在既有授权内写入并如实回报；默认不退回 Pictures 或临时目录 | `hatch_start_places_each_task_in_a_creative_project`：工作区内位置、工作区外需已有写入授权、私有位置拒绝 | 通过 |
+| 项目索引可让任意桌宠找到活跃工程、最近阶段、当前版本包与入口 | `projects::tests::a_new_project_gets_a_record_a_readme_and_an_index_row`、`the_index_row_is_replaced_in_place_or_appended_to_the_table`；导出后索引更新（工程模式测试） | 通过 |
+| `aiPersona` 仍在套组；私人记忆按 suite ID 在私有子树且仅经 `memory` 接口；权限、审计、备份、记忆每宠独立 | 相关存储未改动；`memory::tests::*`、`tests::shared_workspace_is_common_while_private_data_…` | 通过 |
+| 普通路径、相对路径、符号链接 / junction、hard link 与 Bash 访问凭据或其他私有子树仍被拒绝；凭据与临时文件精确保护，允许 workspace 位于同一 `~/.zpet` 树内 | `tests::credential_roots_are_private…`、`credentials_outside_the_profile_root…`、`shell_protects_fake_credentials_through_direct_case_and_symlink_paths`、`case_aliases_cannot_bypass_denial_or_private_app_data`、`rejects_traversal_links_and_replaced_workspace`、`memory::tests::symlink_and_hardlink_private_state_are_refused`、`external_paths_resolve_symlinked_ancestors_before_use` | macOS 通过 |
+| macOS 与 Windows 的路径身份、链接检查、权限与终端边界均有共享根 / 专属根的原生测试 | macOS 见上；`tests_windows_files.rs` 需在 Windows 上运行 | Windows 待验证 |
+| 每轮上下文有真实工作区路径与操作约定；指导文件不是权限来源 | `capability_context`（切片 6、8）；`layout::tests::the_guide_states_the_boundaries_the_host_relies_on` | 通过 |
+| macOS 提供筛选过的常见 CLI 路径（含 `~/.local/bin`），不传凭据、启动钩子与无关变量 | `tests::shell_environment_is_curated_and_the_workspace_parent_is_only_statable`、`environment::tests::*` | 通过 |
+| 临时目录可写且与工作区约定一致；路径工具不因常见临时目录软链接反复失败 | 同上（`TMPDIR` = 工作区 `.tmp/`）；`external_paths_resolve_symlinked_ancestors_before_use` | 通过 |
+| 启动失败、非零退出、超时、取消、权限变化可区分；失败后能读已落盘记录按最近成功阶段恢复 | `command-failed` / `command-timeout` / `cancelled` / `permission-changed` / `shell-sandbox-unavailable` / `shell-spawn-failed`，退出码 127 / 126 / 128+N；截断输出落盘 `command-output-*.txt`；工程记录 `lastStage` | 通过 |
+| 稳定的环境发现进入工作区指导供复用；不持久化凭据或 token | 工作区 `ENVIRONMENT.md`；`environment::tests::the_document_lists_tool_locations_and_nothing_sensitive` | 通过 |
+| 对 `ls -la .` 给出可靠指引或等价操作；错误明确指出拒绝路径 | 沙箱只放行工作区父目录的元数据（`ls -la .` 退出 0，`ls ..`、读 `../credentials.json` 被拒）；上下文说明；结构化工具错误带路径 | 通过 |
+
+未覆盖的部分均为如实状态：统一的“清缓存 / 重置配置 / 清除全部资料”入口、控制台里的导出 / 恢复界面、Windows 实机验证，以及上面两项待裁决。

@@ -301,6 +301,26 @@ pub(crate) fn resolve_aliases(path: PathBuf) -> PathBuf {
     resolved
 }
 
+/// 未打包的开发可执行文件在 macOS 上按可执行文件名存放 WebView 数据（例如
+/// `~/Library/WebKit/z-pet`），与 identifier 无关：不同 identifier 的开发实例会共用同一份
+/// WebKit 存储。非默认 identifier 的实例因此使用按 identifier 派生的数据存储标识
+/// （macOS 14+ 的自定义 `WKWebsiteDataStore`）；默认 identifier 沿用系统默认库，安装版的
+/// 数据位置不变。
+pub(crate) fn webview_data_store_identifier(identifier: &str) -> [u8; 16] {
+    let digest = Sha256::digest(identifier.as_bytes());
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    // RFC 4122 的版本与变体位：只是形式合法的 UUID，不引入随机性。
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    bytes
+}
+
+/// 隔离实例的 WebView 数据存储标识；日常 identifier 返回 `None`。
+pub(crate) fn isolated_webview_data_store(identifier: &str) -> Option<[u8; 16]> {
+    (identifier != DEFAULT_IDENTIFIER).then(|| webview_data_store_identifier(identifier))
+}
+
 /// OS 管理的 application support。Tauri 的 AppData / AppLocalData 只承载可重建的
 /// 运行状态（诊断、队列、窗口状态、WebView profile、临时文件），不得用于 canonical
 /// 用户数据；全仓库只有本模块直接调用 Tauri 的 data root 解析。
@@ -724,5 +744,24 @@ mod tests {
                 out.push(child);
             }
         }
+    }
+
+    #[test]
+    fn isolated_instances_get_their_own_webview_data_store() {
+        // 日常 identifier 沿用系统默认库；其余按 identifier 派生，稳定且互不相同。
+        assert_eq!(isolated_webview_data_store(DEFAULT_IDENTIFIER), None);
+        let first = webview_data_store_identifier("com.qzq.zpet.agent.0749495a79");
+        let second = webview_data_store_identifier("com.qzq.zpet.agent.27695dbf49");
+        assert_ne!(first, second);
+        assert_eq!(
+            first,
+            webview_data_store_identifier("com.qzq.zpet.agent.0749495a79")
+        );
+        assert_eq!(first[6] >> 4, 4, "UUID 版本位");
+        assert_eq!(first[8] & 0xc0, 0x80, "UUID 变体位");
+        assert_eq!(
+            isolated_webview_data_store("com.qzq.zpet.agent.0749495a79"),
+            Some(first)
+        );
     }
 }

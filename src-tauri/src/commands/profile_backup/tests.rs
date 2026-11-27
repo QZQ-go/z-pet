@@ -473,6 +473,50 @@ fn parts_restore_into_a_profile_that_never_had_them() {
     assert!(!victim.home().join("data/settings").exists());
 }
 
+/// 验收要求单独迁移 / 恢复 workspace、suite library、conversation 等分区：每个分区都能
+/// 单独恢复，且只落下自己的单元。
+#[test]
+fn every_part_restores_on_its_own() {
+    let (root, profile) = fixture();
+    seed(&profile);
+    let source = export_directory(&export(&profile, &ExportOptions::default()).unwrap());
+    let cases: [(Part, &[&str], &[&str]); 8] = [
+        (Part::Settings, &["data/settings"], &["data/settings/ai-settings.json"]),
+        (Part::SuiteLibrary, &["data/suite-library"], &["data/suite-library/preferences.json"]),
+        (Part::Conversations, &["data/conversations"], &["data/conversations/attachments/a.png"]),
+        (Part::Assets, &["data/assets"], &["data/assets/installed-assets.json"]),
+        (Part::Skills, &["data/skills"], &["data/skills/registry.json"]),
+        (Part::AssistantPrivate, &["data/assistant-private"], &["data/assistant-private/abc/state.json"]),
+        (
+            Part::Workspace,
+            &["workspace-01c550b5d112", "workspace"],
+            &["workspace-01c550b5d112/笔记.md", "workspace/projects/鲸鱼娘/README.md"],
+        ),
+        (Part::DataOther, &["data/other-store"], &["data/other-store/x.json"]),
+    ];
+    for (index, (part, units, files)) in cases.iter().enumerate() {
+        fs::create_dir_all(root.path().join(format!("part-{index}"))).unwrap();
+        let target = second_profile(&root.path().join(format!("part-{index}")));
+        let receipt = restore(
+            &source,
+            &target,
+            &RestoreOptions {
+                parts: Some(vec![*part]),
+                include_credentials: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(receipt.parts, [part.as_str()], "{part:?}");
+        assert_eq!(receipt.units, *units, "{part:?}");
+        assert_eq!(receipt.file_count, files.len(), "{part:?}");
+        let mut present: Vec<String> = Vec::new();
+        collect(target.home(), "", &mut Vec::new(), &mut present).unwrap();
+        present.retain(|path| !path.starts_with("data/backups/"));
+        present.sort();
+        assert_eq!(present, *files, "{part:?}");
+    }
+}
+
 #[test]
 fn tampered_exports_are_refused_before_anything_changes() {
     let (root, profile) = fixture();

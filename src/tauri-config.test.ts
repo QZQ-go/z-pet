@@ -17,6 +17,8 @@ interface TauriWindowConfig {
   shadow: boolean;
   visible: boolean;
   skipTaskbar: boolean;
+  /** 由壳层在 setup 里建立：隔离实例的 WebView 数据按 identifier 分库（ZP-2026-0181）。 */
+  create: boolean;
 }
 
 interface TauriBundleConfig {
@@ -51,6 +53,7 @@ describe('tauri window config', () => {
       shadow: false,
       visible: false,
       skipTaskbar: true,
+      create: false,
     });
 
     expect(config.bundle.active).toBe(true);

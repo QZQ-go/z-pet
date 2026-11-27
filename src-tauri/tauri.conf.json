@@ -24,7 +24,8 @@
         "resizable": true,
         "visible": false,
         "shadow": false,
-        "skipTaskbar": true
+        "skipTaskbar": true,
+        "create": false
       }
     ],
     "security": {
