@@ -274,6 +274,9 @@ describe('assistant integration in the chat app', () => {
     expect(work()?.getAttribute('data-assistant-task-status')).toBe('running');
     expect(work()?.querySelector('[data-assistant-operation="command"]')?.textContent).toContain('pwd');
     expect(root.querySelector('[data-chat-typing]')?.textContent).toContain('正在处理你的任务');
+    // 停止入口只有 composer 一处：工作过程不自带停止按钮，由它同时取消回复并停止任务。
+    expect(root.querySelectorAll('[data-chat-stop]')).toHaveLength(1);
+    expect(work()?.querySelector('button')).toBeNull();
     root.querySelector<HTMLButtonElement>('[data-chat-stop]')!.click();
 
     await vi.advanceTimersByTimeAsync(0);

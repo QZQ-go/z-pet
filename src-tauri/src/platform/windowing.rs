@@ -43,12 +43,13 @@ pub(crate) fn handle_page_load<R: Runtime>(
     webview: &tauri::Webview<R>,
     payload: &tauri::webview::PageLoadPayload<'_>,
 ) {
-    #[cfg(target_os = "windows")]
     if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+        // 驱动本轮回复的前端运行随旧页面一起消失，重载后的页面无法再接管它。与窗口销毁一致：
+        // 拥有者换了页面就取消它遗留的请求，不留下没有界面可以停止的任务。
+        crate::commands::ai::cancel_streams_for_window(webview.label());
+        #[cfg(target_os = "windows")]
         super::windows_webview::sync_pet_canvas_scale(webview);
     }
-    #[cfg(not(target_os = "windows"))]
-    let _ = (webview, payload);
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]

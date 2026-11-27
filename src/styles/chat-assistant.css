@@ -115,14 +115,11 @@
   gap: 8px;
 }
 
-.pet-chat-assistant__execution-row { align-items: flex-start; }
-
 .pet-chat-assistant__execution {
   --pet-ui-disclosure-border: transparent;
   --pet-ui-disclosure-bg: transparent;
   --pet-ui-disclosure-summary-min-height: 30px;
   --pet-ui-disclosure-summary-padding: 4px 6px;
-  flex: 1;
   min-width: 0;
   border-radius: 6px;
 }
@@ -169,12 +166,6 @@ summary.pet-chat-assistant__execution-summary:hover {
 .pet-chat-assistant__execution-body {
   padding: 2px 6px 4px 12px;
   min-width: 0;
-}
-
-.pet-chat-assistant__stop {
-  min-height: 28px;
-  padding: 3px 6px;
-  font-size: 12px;
 }
 
 [data-assistant-task-status="waiting-approval"] .pet-chat-assistant__execution-label,

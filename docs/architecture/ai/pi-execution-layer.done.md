@@ -100,7 +100,7 @@ Anthropic / Gemini 文本由 Pi 公开 `anthropicMessagesApi` / `googleGenerativ
 
 受控文件 / 终端 / 搜索工具调用在 native streaming 边界转换为 provider-neutral `chat-execution-started` / `chat-execution-ended`，一轮内使用短 execution ID 配对。聊天事件仅携带 `category: "work"` 与 `succeeded | failed | cancelled`；审批和文件路径通过当前 suite 的独立 assistant 快照展示。授权通过后才发送 started，拒绝与等待不冒充正在工作。每个已开始的调用在 broker 返回或取消后先发唯一 ended，再把脱敏结果送回 worker。`suggest_pet_action` 不产生 working lifecycle；合法参数被净化为带 `source: "pi-pet-feedback"` 的内部 stream chunk，Gateway 再补齐 conversation、message 和 suite identity。
 
-停止、Channel 断开和流错误显式杀死并等待子进程；future 超时或丢弃由 kill-on-drop 兜底。窗口销毁取消该窗口 registry；宿主退出取消所有 registry 请求。worker 收到 stdin EOF / close 或终止信号会取消 Agent，异常收尾设置短退出上限，防止宿主退出后请求继续运行。套组切换沿用前端 AbortController 和 turn / suite 身份过滤，不允许迟到文本和新工具执行。
+停止、Channel 断开和流错误显式杀死并等待子进程；future 超时或丢弃由 kill-on-drop 兜底。窗口销毁或该窗口页面重新加载取消该窗口 registry（重载后的页面无法接管旧页面的前端运行，入口在 `platform/windowing.rs` 的 `handle_page_load`）；宿主退出取消所有 registry 请求。worker 收到 stdin EOF / close 或终止信号会取消 Agent，异常收尾设置短退出上限，防止宿主退出后请求继续运行。套组切换沿用前端 AbortController 和 turn / suite 身份过滤，不允许迟到文本和新工具执行。
 
 正式文件 broker 由 `commands/assistant/` 拥有，取代固定测试目录实验。七种通用工具 read/write/edit/bash/grep/find/ls 与旧五种文本工具共享每任务 64 次调用、每循环 66 次模型请求。通用读取上限 4 MiB，写入/替换参数 256 KiB，正文预览 48 KiB、序列化工具结果 64 KiB；结果协议帧另预留 1 KiB envelope。旧文本接口保留 24 KiB 限制；搜索另有限制遍历和累计读取预算。相对路径进入该桌宠持久空间，外部范围由任务审批或完全开放策略决定。旧 update 需要读取 hash；新 write/edit 在原生执行时固定原件并保留备份。bash 由异步 native 执行、取消及任务范围 execute 授权控制，失败命令输出和退出码作为失败工具结果回到模型。空间、授权、取消和私人记录边界见 [助理文件工作架构](./companion-assistant-workspace.done.md)。桌宠建议仍有独立一次调用预算，未知字段与非法动作值 fail closed。
 

@@ -810,7 +810,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     suiteId: companionIdentity.suiteId,
     companionName: companionIdentity.name,
     onOpenSpace: options.onOpenAssistantSpace ?? openPetAssistantSpaceWindow,
-    onStopReply: () => { replyController.cancelReply(); feedbackPresentation.interrupt('cancelled'); },
     onResourceSelected: (path) => {
       const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
 			const draft = currentDraft();

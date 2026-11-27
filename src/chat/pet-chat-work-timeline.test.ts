@@ -19,7 +19,7 @@ function setup(tasks: AssistantTask[]) {
     resolveApproval: vi.fn(async () => {}), stopTask: vi.fn(async () => {}), openWorkspace: vi.fn(async () => {}),
     openResult: vi.fn(async () => {}), revealResult: vi.fn(async () => {}), chooseResource: async () => null };
   const root = document.createElement('div'); document.body.append(root);
-  const controller = createPetChatAssistantController({ client, suiteId: 'pet', companionName: '小 Z', onOpenSpace: async () => {}, onStopReply: () => {}, onResourceSelected: () => {} });
+  const controller = createPetChatAssistantController({ client, suiteId: 'pet', companionName: '小 Z', onOpenSpace: async () => {}, onResourceSelected: () => {} });
   cleanup.push(() => controller.dispose());
   function render(messages: PetChatMessage[], conversationId = 'chat-a') {
     controller.rememberDisclosures();
@@ -54,7 +54,7 @@ describe('work in the conversation timeline', () => {
     f.render([user, { ...message('copy-answer', 'pet', 30), metadata: { workRequestId: 'original' } }], 'branch');
     await f.controller.refresh();
     expect(f.root.textContent).toContain('来源对话的工作记录');
-    expect(f.root.querySelector('[data-assistant-stop], [data-assistant-approve]')).toBeNull();
+    expect(f.root.querySelector('[data-assistant-approve]')).toBeNull();
     f.render([user], 'branch');
     expect(f.root.querySelector('[data-assistant-task]')).toBeNull();
   });

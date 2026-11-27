@@ -32,7 +32,6 @@ export interface PetChatAssistantControllerOptions {
   suiteId?: string;
   companionName: string;
   onOpenSpace: (identity: { suiteId: string; companionName: string }) => Promise<void>;
-  onStopReply: () => void;
   onResourceSelected: (path: string) => void;
   onStatusChange?: (status: AssistantTaskStatus | undefined) => void;
   pollMs?: number;
@@ -474,8 +473,9 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     const execution = body
       ? `<details class="pet-ui-disclosure pet-chat-assistant__execution" ${disclosureAttributes(id, isAssistantTaskActive(task) || task.status === 'failed')}><summary class="pet-ui-disclosure__summary pet-chat-assistant__execution-summary" data-assistant-focus="${escapeHtml(id)}">${heading}</summary><div class="pet-chat-assistant__execution-body">${body}</div></details>`
       : `<div class="pet-chat-assistant__execution pet-chat-assistant__execution-summary pet-chat-assistant__execution-summary--static" data-assistant-focus="${escapeHtml(id)}" tabindex="-1">${heading}</div>`;
+    // 停止统一由 composer 的停止按钮负责（取消回复并停止任务），工作过程不单独放停止。
     return `<section class="pet-chat-assistant__task" data-assistant-task="${escapeHtml(task.id)}" data-assistant-task-status="${task.status}" aria-label="工作过程">${readOnly ? '<p class="pet-chat-assistant__notice">来源对话的工作记录</p>' : ''}
-      <div class="pet-chat-assistant__execution-row">${execution}${!readOnly && isAssistantTaskActive(task) ? `<button class="pet-ui-button pet-ui-button--ghost pet-chat-assistant__stop" data-assistant-stop="${escapeHtml(task.id)}" data-assistant-focus="stop-${escapeHtml(task.id)}" type="button"${pendingAction ? ' disabled' : ''}>停止</button>` : ''}</div>
+      ${execution}
       ${!readOnly && task.approval && task.status === 'waiting-approval' ? approvalHtml(task, task.approval) : ''}
       ${!readOnly && task.hostRequest && task.status === 'waiting-host' && appTools ? hostRequestHtml(task.hostRequest) : ''}
     </section>`;
@@ -963,7 +963,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         void action(async (id) => { await client!.resolveApproval(id, taskId, approvalId, allow); }, '授权未能处理，任务仍在等待，请重试。');
       });
     });
-    listen(root.querySelector('[data-assistant-stop]'), 'click', () => { options.onStopReply(); void stopActive(); });
     root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-pick-file]').forEach((button) => {
       listen(button, 'click', () => { void handleHostAction(button.dataset.assistantHostPickFile!, (request) => appTools!.selectWithPicker(request, 'file')); });
     });

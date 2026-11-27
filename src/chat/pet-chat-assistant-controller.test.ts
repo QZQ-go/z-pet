@@ -36,10 +36,9 @@ afterEach(() => { cleanups.splice(0).forEach((cleanup) => cleanup()); vi.useReal
 function mount(client?: AssistantClient, options: { isMenuOpen?: boolean } = {}) {
   const root = document.createElement('div');
   document.body.append(root);
-  const stop = vi.fn();
   const selected = vi.fn();
   const openSpace = vi.fn(async () => {});
-  const controller = createPetChatAssistantController({ client, suiteId: 'pet-a', companionName: '小 Z', onOpenSpace: openSpace, onStopReply: stop, onResourceSelected: selected });
+  const controller = createPetChatAssistantController({ client, suiteId: 'pet-a', companionName: '小 Z', onOpenSpace: openSpace, onResourceSelected: selected });
   // `+` 菜单壳与生产 layout 同构：能力原因和重检项落在"添加图片"与"选择文本文件"之间。
   root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}${controller.permissionHtml()}
     <button data-chat-attach type="button"></button>
@@ -52,7 +51,7 @@ function mount(client?: AssistantClient, options: { isMenuOpen?: boolean } = {})
     <textarea data-user-draft></textarea>`;
   controller.bind(root);
   cleanups.push(() => controller.dispose());
-  return { root, controller, stop, selected, openSpace };
+  return { root, controller, selected, openSpace };
 }
 
 function click(root: HTMLElement, selector: string) {
@@ -882,7 +881,7 @@ describe('assistant application tool host requests', () => {
     document.body.append(root);
     const controller = createPetChatAssistantController({
       client: f.client, suiteId: 'pet-a', companionName: '小 Z',
-      onOpenSpace: vi.fn(async () => {}), onStopReply: vi.fn(), onResourceSelected: vi.fn(),
+      onOpenSpace: vi.fn(async () => {}), onResourceSelected: vi.fn(),
       appTools: appTools as never,
     });
     root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}${controller.permissionHtml()}`;
@@ -1084,7 +1083,7 @@ describe('assistant application tool host requests', () => {
     document.body.append(root2);
     const controller2 = createPetChatAssistantController({
       client: f2.client, suiteId: 'pet-a', companionName: '小 Z',
-      onOpenSpace: vi.fn(async () => {}), onStopReply: vi.fn(), onResourceSelected: vi.fn(),
+      onOpenSpace: vi.fn(async () => {}), onResourceSelected: vi.fn(),
       appTools: appTools as never,
     });
     root2.innerHTML = `${controller2.toolbarHtml()}${controller2.activityHtml()}`;
