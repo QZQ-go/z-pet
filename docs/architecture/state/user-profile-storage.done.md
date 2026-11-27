@@ -10,7 +10,7 @@
 > Code-Anchor: src-tauri/src/profile.rs#isolated_home_for
 > Code-Anchor: src-tauri/src/profile.rs#suite_library_directory
 > Code-Anchor: src-tauri/src/lib.rs#register_user_data_asset_scope
-> Code-Anchor: src-tauri/src/commands/user_profile.rs#user_profile_paths
+> Code-Anchor: src-tauri/src/commands/user_profile.rs#user_profile_paths src-tauri/src/commands/user_profile.rs#user_profile_write_settings
 > Code-Anchor: src/ai/ai-settings-persistence.ts#resolveAiSettingsStorePath
 > Code-Anchor: src-tauri/src/commands/assistant/layout.rs#WorkspaceBinding
 > Code-Anchor: src-tauri/src/commands/assistant/layout.rs#read_binding
@@ -43,7 +43,7 @@ ZP-2026-0181 已完成；本文只记录已落地并经测试的事实。
 
 | 分区 | 内容 | 唯一写入者 |
 | --- | --- | --- |
-| `data/settings/ai-settings.json` | 连接、模型选择、首启向导记录；不含凭据值 | 前端 plugin-store，文件路径由 `user_profile_paths` 命令给出；原生只读（Hatch 执行器与生图路线的连接绑定校验） |
+| `data/settings/ai-settings.json` | 连接、模型选择、首启向导记录；不含凭据值 | 前端 plugin-store 负责读取、缓存与跨窗口通知，路径由 `user_profile_paths` 命令给出，落盘经 `user_profile_write_settings` 原子提交；原生其余读取方只读（Hatch 执行器与生图路线的连接绑定校验） |
 | `data/suite-library/` | `preferences.json` 版本化 envelope（套组库与应用偏好是同一个 revision / CAS 信封）、last-good、revision watermark、corrupt 留档、`legacy/`、`imports/` | native preferences repository（`preferences_*` 命令）；停机离线写方 `ops/import-zpet.mjs` |
 | `data/conversations/` | `chat.sqlite`、`attachments/`、`pending-history-files/`、`history-backups/` | native `chat_database` 命令 |
 | `data/assets/` | `installed-assets.json`、`imported/`、`uploads/`、`.staging/` | native `app_data_assets` 命令 |
@@ -85,7 +85,7 @@ ZP-2026-0181 已完成；本文只记录已落地并经测试的事实。
 
 | store | 格式 / 版本 | 提交方式 | 删除语义 |
 | --- | --- | --- | --- |
-| `data/settings/ai-settings.json` | 前端 plugin-store 保存的 JSON，本任务没有为它引入版本字段 | plugin-store 的 `save()` 整文件覆盖，不是原子提交：写入中断可能留下空文件或半份文件，也没有 last-good。这是既有行为，见任务文档的待知情项 | 删除 AI 连接时移除对应配置；重置范围见下文 |
+| `data/settings/ai-settings.json` | 一个 JSON 对象：`state`（AI 连接与模型选择）与 `firstRunSetup`（首启向导记录）；本任务没有为它引入版本字段 | 两个存储都经 `src/ai/ai-settings-store-loader.ts` 落盘：plugin-store 的 `save()` 是整文件覆盖、不原子，所以改为由原生命令 `user_profile_write_settings` 把整个缓存以“同目录独占创建临时文件 → fsync → 改名”提交，任何时刻磁盘上都是一份完整文件。写入前仍按 ZP-2026-0139 重读并做三方合并 | 删除 AI 连接时移除对应配置；重置范围见下文 |
 | `data/suite-library/preferences.json` | 版本化 envelope，`schema_version = 1` | 整库 CAS（revision）；last-good、revision watermark、损坏留档、`legacy/`、`imports/` | 删除套组走 CAS；套组删除不删 suite 私有目录，也不删任何工作区 |
 | `data/conversations/` | `chat.sqlite`，迁移与 schema version | SQLite 事务 | 重置聊天历史有独立的入口与版本标记，只动聊天文件；附件随会话，`pending-history-files/` 与 `history-backups/` 是过程与备份 |
 | `data/assistant-private/<hash>/` | `state.json` v1、`workspace.json` v1 | 独占创建临时文件再改名；MEMORY 另有 revision CAS 与撤销副本 | 套组删除后目录保留；绑定专属的 suite 其工作区成为保留项 |

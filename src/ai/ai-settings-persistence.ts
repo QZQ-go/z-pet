@@ -8,6 +8,7 @@ import {
 import { withAiSettingsFileLock } from "./ai-settings-file-lock";
 import { isTauriRuntime } from "../pet-app/runtime-environment";
 import { loadUserProfilePaths } from "./user-profile-paths";
+import { withAtomicSettingsWrite } from "./ai-settings-store-loader";
 
 /**
  * 设置文件名。桌面运行时的实际位置由原生按用户 profile 解析
@@ -166,7 +167,9 @@ async function loadDefaultTauriStore(
 ): Promise<AiSettingsAppStoreLike> {
 	const { load } = await import("@tauri-apps/plugin-store");
 
-	return load(path, options);
+	// plugin-store 的 save() 整文件覆盖且不原子；读取、缓存与跨窗口通知照旧，
+	// 落盘交给宿主原子提交（ZP-2026-0181）。
+	return withAtomicSettingsWrite(await load(path, options));
 }
 
 /** plugin-store 2.4 serializes native IO errors as strings, not error objects. */

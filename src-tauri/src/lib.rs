@@ -657,6 +657,7 @@ pub fn run() {
                 chat_database::chat_resolve_attachment_file_path,
                 chat_database::chat_delete_session_attachment_files,
                 user_profile::user_profile_paths,
+                user_profile::user_profile_write_settings,
                 ai::ai_assistant_capability,
                 ai::ai_save_local_credential,
                 ai::ai_delete_local_credential,

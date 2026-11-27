@@ -7,6 +7,7 @@ import {
 import { isTauriRuntime } from "../pet-app/runtime-environment"
 import { withAiSettingsFileLock } from "./ai-settings-file-lock"
 import { resolveAiSettingsStorePath } from "./ai-settings-persistence"
+import { withAtomicSettingsWrite } from "./ai-settings-store-loader"
 
 /**
  * ZP-2026-0086：首启向导记录的持久化。
@@ -49,7 +50,9 @@ async function loadDefaultTauriStore(
 ): Promise<AiFirstRunSetupAppStoreLike> {
 	const { load } = await import("@tauri-apps/plugin-store")
 
-	return load(path, options)
+	// 与 AI 连接同一份文件：plugin-store 的 save() 整文件覆盖且不原子，落盘交给宿主
+	// 原子提交（ZP-2026-0181），读取与跨窗口通知照旧。
+	return withAtomicSettingsWrite(await load(path, options))
 }
 
 function isMissingNativeStoreFile(error: unknown): boolean {
@@ -123,8 +126,8 @@ export async function createTauriAppScopedAiFirstRunSetupRecordStore({
 		(next) => {
 			record = sanitizeAiFirstRunSetupRecord(next)
 			void withAiSettingsFileLock(async () => {
-				// ZP-2026-0139：先重读再写。plugin-store 的 save() 用整个内存缓存
-				// 覆盖文件，缓存里没有的 key（例如 Agent 刚写入的 `state`）会被抹掉；
+				// ZP-2026-0139：先重读再写。落盘写入的是整个内存缓存（ZP-2026-0181 起经
+				// 宿主原子提交），缓存里没有的 key（例如 Agent 刚写入的 `state`）会被抹掉；
 				// 重读让本模块只改动自己负责的 key。
 				await reloadCanonical()
 				await appStore.set(AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY, record)

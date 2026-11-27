@@ -13,7 +13,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 
 ## 完成摘要（2026-11-28）
 
-**九个切片均已实现、通过门禁并分阶段提交到 `dev`：`818eb361` 切片 1（profile root resolver）、`713acd62` 切片 2a（canonical user data 迁入 `~/.zpet/data`）、`a0132ece` 切片 2b + 3（共享工作区、单宠专属绑定、精确私有根与前端投影）、`5a3c6b5d` 切片 6（工作区标准入口与指导文件）、`3c50da20` 切片 5a（生成任务落点）、`27ee9285` 切片 5b（`skill_run` 与组包脚本就地写工程）、`421d2c2d` 切片 8（命令环境）、`7b122e84` 切片 7（profile 导出 / 恢复）、`33427ba4` + `1848c301` 切片 9（验收矩阵、ADR 0013、WebView 数据按 identifier 分库）、`33feb582`（各 store 的提交与删除语义），以及关闭时把 `dev:pet:agent*` 的凭据默认值按验收条翻转为完全隔离。长期事实见[用户 profile 存储](../../architecture/state/user-profile-storage.done.md)，取舍见 [ADR 0013](../../KB/decisions/0013-shared-workspace-and-profile-partitions.md)。**
+**九个切片均已实现、通过门禁并分阶段提交到 `dev`：`818eb361` 切片 1（profile root resolver）、`713acd62` 切片 2a（canonical user data 迁入 `~/.zpet/data`）、`a0132ece` 切片 2b + 3（共享工作区、单宠专属绑定、精确私有根与前端投影）、`5a3c6b5d` 切片 6（工作区标准入口与指导文件）、`3c50da20` 切片 5a（生成任务落点）、`27ee9285` 切片 5b（`skill_run` 与组包脚本就地写工程）、`421d2c2d` 切片 8（命令环境）、`7b122e84` 切片 7（profile 导出 / 恢复）、`33427ba4` + `1848c301` 切片 9（验收矩阵、ADR 0013、WebView 数据按 identifier 分库）、`33feb582`（各 store 的提交与删除语义）、`fbbd8d78`（关闭任务并把 `dev:pet:agent*` 的凭据默认值按验收条翻转为完全隔离），以及关闭后补上的 `ai-settings.json` 原子提交。长期事实见[用户 profile 存储](../../architecture/state/user-profile-storage.done.md)，取舍见 [ADR 0013](../../KB/decisions/0013-shared-workspace-and-profile-partitions.md)。**
 
 **路径合同（已落地部分）**
 
@@ -71,7 +71,9 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 - 真实启动核对发现未打包的开发可执行文件在 macOS 上按可执行文件名存放 WebView 数据，不同 identifier 的开发实例共用 `~/Library/WebKit/z-pet`。桌宠主窗口改为 `create: false`，由 `platform::windowing::create_deferred_windows` 在 setup 最前面按配置建立；非默认 identifier 时它和运行时建立的其他窗口都附加按 identifier 派生的数据存储标识（`profile::webview_data_store_identifier`）。修复后隔离实例使用 `WebsiteDataStore/<UUID>`，默认库不再被写入；默认 identifier 与安装版的数据位置不变。
 - 新增 [ADR 0013](../../KB/decisions/0013-shared-workspace-and-profile-partitions.md) 记录共享工作区、专属绑定与 profile 分区的取舍。
 - 关闭时按验收条把 `dev:pet:agent*` 的凭据默认值翻转为完全隔离（`ops/launch-dev-pet.mjs` 的 `isolatedProfileEnv`）：默认使用隔离 profile 自己的 `credentials.json`，`ZPET_DEV_SHARED_CREDENTIALS=1` 才沿用日常凭据，显式 `ZPET_CREDENTIALS_FILE` 始终优先。
-- 补写了各 store 的格式 / 版本、提交方式与删除语义，以及三种清理操作的范围。核对时发现 `ai-settings.json` 由前端 plugin-store 整文件覆盖写入（`fs::write`），不是原子提交也没有 last-good：这是既有行为，不是本任务引入，但与“canonical store 各自有原子提交”的目标不符，列为待知情项。
+- 关闭后补上 `ai-settings.json` 的原子提交：新增原生命令 `user_profile_write_settings` 与 `src/ai/ai-settings-store-loader.ts`，两个设置存储的默认加载器都经它落盘。测试：`commands::user_profile::tests::settings_are_committed_as_one_complete_file_without_leaving_a_temporary`、`content_that_is_not_one_json_object_is_refused_before_touching_the_file`、`user_profile_write_settings_shares_the_settings_consumers_of_the_path_command`，以及 `src/ai/ai-settings-store-loader.test.ts`（适配器与两个存储的默认加载路径）。
+- Windows 实机验证在关闭时仍做不了：仓库的 Windows CI runner 已于 2026-09-22 退役（`windows-manual.yml` 只能手动触发，且要求代码先在远端）；文档指定的 Windows 构建与验收主机 `magic` 在 2026-11-28 核对时不在线（组网地址全丢包）。代码到达远端后应在 `magic` 或手动工作流上跑 `cargo test --lib` 与 `npm test`。
+- 补写了各 store 的格式 / 版本、提交方式与删除语义，以及三种清理操作的范围。核对时发现 `ai-settings.json` 由前端 plugin-store 整文件覆盖写入（`fs::write`），不是原子提交也没有 last-good：这是既有行为，不是本任务引入，但与“canonical store 各自有原子提交”的目标不符，关闭后已按第 6 项补上原子提交。
 - Windows 分支做过静态核对：`tests_windows_files.rs` 不依赖工作区条目数或 `TEMP`，别名解析在 Windows 上不启用。交叉 `cargo check` 在本机走不通（`ring` 的构建脚本需要 Windows 的 C 工具链），仍需 CI 或 Windows 实机。
 
 **切片 5b 的实现要点**
@@ -87,9 +89,9 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 3. **preferences 不拆文件**：`preferences.json` 同时保存套组库与应用级偏好，是一个 revision / CAS 信封。首版整文件落在 `data/suite-library/`。
 4. **切换工作区的入口只在聊天空间窗**：绑定切换是 `pet-chat` 窗口的能力（`assistant_set_workspace_binding`，已列入 IPC 策略 `assistant-owner` 组）；控制台空间管理保持只读。
 5. **旧 `assistant/<hash>` 目录与 `space.json` 不再被发现**：空间管理只按新布局列举，旧目录按第 1 条原样保留。
-6. **`ai-settings.json` 不是原子提交**：前端 plugin-store 的 `save()` 直接整文件覆盖，写入中断会留下空文件或半份文件。修法是改由原生命令做临时文件 + 改名，或给 settings 加 last-good；涉及新的 IPC 面，留待你决定是否另立任务。
+6. **`ai-settings.json` 改为原子提交（关闭后补）**：此前前端 plugin-store 的 `save()` 直接整文件覆盖，写入中断会留下空文件或半份文件。现在 AI 连接与首启记录两个存储都经原生命令 `user_profile_write_settings` 落盘（独占临时文件 → fsync → 改名），plugin-store 只保留读取、缓存与跨窗口通知；IPC 策略新增 `user-profile-write` 组，窗口范围与读取路径的命令一致。
 
-**状态**：已完成并关闭（2026-11-28）。验收矩阵里标为未覆盖的后续项（统一的数据清理入口、控制台导出 / 恢复界面、Windows 实机验证、macOS 13 的 WebView 分库、`ai-settings.json` 的原子提交）不在本任务范围。提交都在本地 `dev`，未推送。
+**状态**：已完成并关闭（2026-11-28）。验收矩阵里标为未覆盖的后续项（统一的数据清理入口、控制台导出 / 恢复界面、Windows 实机验证、macOS 13 的 WebView 分库）不在本任务范围。提交都在本地 `dev`，未推送。
 
 **工作方式**：同一主工作区有其他会话并行修改时，本任务在 `.worktrees/zp-0181` 推进，每个阶段通过门禁后以 `git merge --ff-only` 快进落到 `dev`；worktree 已在收尾时移除。
 
@@ -262,7 +264,7 @@ AppData / AppLocalData 自定义路径覆盖会改变所有使用 Tauri 路径 A
 | 默认桌宠与新建 / 导入桌宠解析到共享根；专属绑定后稳定解析，其他桌宠不受影响 | `layout::tests::a_suite_without_a_binding_file_uses_the_shared_workspace`、`bindings_are_stable_per_suite_and_private_to_the_profile`；`tests::workspace_persists_and_is_shared_until_a_pet_is_bound_to_its_own`；`spaces::tests::switching_a_pet_to_dedicated_moves_it_out_of_the_shared_list_without_moving_files` | 通过 |
 | 绑定本机原子持久化，不随套组导入 / 复制 / `.zpet` 覆盖，改名不变，只影响新任务 | 绑定按 suite ID 存于 `data/assistant-private/<hash>/workspace.json`，独占临时文件 + 改名提交；`tests::set_workspace_binding_rejects_removed_suites_and_invalid_bindings`（`task-active`） | 通过 |
 | canonical stores、application support、workspace、凭据各归其子树；升级 / 重装不删 user data；清缓存、重置配置、清除全部资料是不同操作 | `profile.rs` 测试与路径合同；静态棘轮 `tauri_data_roots_are_resolved_only_through_app_support`。三种操作的范围与做法已在[用户 profile 存储](../../architecture/state/user-profile-storage.done.md)定义：清缓存只碰 application support 的可重建部分；应用偏好与套组库同在一个文件，没有只重置偏好的操作；清除全部资料是删除 profile 根，卸载不删。应用内没有统一入口 | 部分：范围已定义，统一入口未做 |
-| 各 store 有唯一写入者与物理分区；文件工具默认只能访问绑定 workspace | `tests::shared_workspace_is_common_while_private_data_and_other_pets_workspaces_stay_private`、`credential_roots_are_private_for_every_file_tool_and_recursive_walk`、`credentials_outside_the_profile_root_are_protected_exactly_without_hiding_their_directory` | 通过 |
+| 各 store 有唯一写入者与物理分区；文件工具默认只能访问绑定 workspace | `tests::shared_workspace_is_common_while_private_data_and_other_pets_workspaces_stay_private`、`credential_roots_are_private_for_every_file_tool_and_recursive_walk`、`credentials_outside_the_profile_root_are_protected_exactly_without_hiding_their_directory`；设置文件的原子提交见 `commands::user_profile::tests::*` 与 `src/ai/ai-settings-store-loader.test.ts` | 通过 |
 | 导出版本化、原子生成、完整性清单与恢复校验；SQLite 一致快照；workspace、suite library、conversation、credentials 与整份 profile 分别测试 | `profile_backup::tests::*`（10 项）与对隔离 profile 的真实命令端到端（切片 7） | 通过（仅命令行入口） |
 | AppData / AppLocalData 只承载 application support；静态 capabilities / asset protocol 经路径契约测试 | 静态棘轮测试；`src/tauri-config.test.ts`（asset scope 为空，运行时按 profile 登记） | 通过 |
 | `dev:pet:agent*`、多 profile、packaged release 的数据根 / application support / credentials profile 相互隔离；真实 WebView profile 启动、隔离、关闭后恢复 | `profile.rs` 隔离测试（含 `isolated_instances_get_their_own_webview_data_store`）、`ops/launch-dev-pet.test.mjs`（凭据默认使用隔离 profile 自己的文件）、`ops/profile-paths.test.mjs`；真实启动核对：一次性 profile `agent-0181` 的用户数据与 application support 落在自己的 identifier 目录，WebView 数据落在按 identifier 派生的 `WebsiteDataStore/<UUID>`，关闭再启动沿用同一存储，日常 `~/.zpet`、日常 WebKit 库与默认库未被写入。macOS 13 没有自定义数据存储 | 通过；macOS 13 上 WebView 仍共用默认库 |
@@ -276,7 +278,7 @@ AppData / AppLocalData 自定义路径覆盖会改变所有使用 Tauri 路径 A
 | 项目索引可让任意桌宠找到活跃工程、最近阶段、当前版本包与入口 | `projects::tests::a_new_project_gets_a_record_a_readme_and_an_index_row`、`the_index_row_is_replaced_in_place_or_appended_to_the_table`；导出后索引更新（工程模式测试） | 通过 |
 | `aiPersona` 仍在套组；私人记忆按 suite ID 在私有子树且仅经 `memory` 接口；权限、审计、备份、记忆每宠独立 | 相关存储未改动；`memory::tests::*`、`tests::shared_workspace_is_common_while_private_data_…` | 通过 |
 | 普通路径、相对路径、符号链接 / junction、hard link 与 Bash 访问凭据或其他私有子树仍被拒绝；凭据与临时文件精确保护，允许 workspace 位于同一 `~/.zpet` 树内 | `tests::credential_roots_are_private…`、`credentials_outside_the_profile_root…`、`shell_protects_fake_credentials_through_direct_case_and_symlink_paths`、`case_aliases_cannot_bypass_denial_or_private_app_data`、`rejects_traversal_links_and_replaced_workspace`、`memory::tests::symlink_and_hardlink_private_state_are_refused`、`external_paths_resolve_symlinked_ancestors_before_use` | macOS 通过 |
-| macOS 与 Windows 的路径身份、链接检查、权限与终端边界均有共享根 / 专属根的原生测试 | macOS 见上；`tests_windows_files.rs` 需在 Windows 上运行 | Windows 待验证 |
+| macOS 与 Windows 的路径身份、链接检查、权限与终端边界均有共享根 / 专属根的原生测试 | macOS 见上；`tests_windows_files.rs` 需在 Windows 上运行。Windows CI runner 已退役、手动工作流要求代码先到远端，`magic` 在 2026-11-28 核对时不在线 | Windows 待验证（代码到远端后在 `magic` 或手动工作流上补跑） |
 | 每轮上下文有真实工作区路径与操作约定；指导文件不是权限来源 | `capability_context`（切片 6、8）；`layout::tests::the_guide_states_the_boundaries_the_host_relies_on` | 通过 |
 | macOS 提供筛选过的常见 CLI 路径（含 `~/.local/bin`），不传凭据、启动钩子与无关变量 | `tests::shell_environment_is_curated_and_the_workspace_parent_is_only_statable`、`environment::tests::*` | 通过 |
 | 临时目录可写且与工作区约定一致；路径工具不因常见临时目录软链接反复失败 | 同上（`TMPDIR` = 工作区 `.tmp/`）；`external_paths_resolve_symlinked_ancestors_before_use` | 通过 |
@@ -284,4 +286,4 @@ AppData / AppLocalData 自定义路径覆盖会改变所有使用 Tauri 路径 A
 | 稳定的环境发现进入工作区指导供复用；不持久化凭据或 token | 工作区 `ENVIRONMENT.md`；`environment::tests::the_document_lists_tool_locations_and_nothing_sensitive` | 通过 |
 | 对 `ls -la .` 给出可靠指引或等价操作；错误明确指出拒绝路径 | 沙箱只放行工作区父目录的元数据（`ls -la .` 退出 0，`ls ..`、读 `../credentials.json` 被拒）；上下文说明；结构化工具错误带路径 | 通过 |
 
-未覆盖的部分均为如实状态，不在本任务范围：统一的“清缓存 / 重置配置 / 清除全部资料”入口（三者的范围已在架构文档定义）、控制台里的导出 / 恢复界面、Windows 实机验证、macOS 13 上隔离实例的 WebView 分库，以及 `ai-settings.json` 的原子提交（既有缺口）。
+未覆盖的部分均为如实状态，不在本任务范围：统一的“清缓存 / 重置配置 / 清除全部资料”入口（三者的范围已在架构文档定义）、控制台里的导出 / 恢复界面、Windows 实机验证、macOS 13 上隔离实例的 WebView 分库。
