@@ -13,7 +13,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 
 ## 当前交接摘要（2026-11-28）
 
-**已完成：切片 1（profile root resolver）、切片 2a（canonical user data 迁入 `~/.zpet/data`）、切片 2b + 3（助理私有目录拆分、共享工作区与单宠专属绑定、精确私有根）及其前端投影、切片 6（工作区标准入口与指导文件）、切片 5a（创作工程与生成任务落点）。** 长期事实见[用户 profile 存储](../../architecture/state/user-profile-storage.doing.md)（任务完成后改为 `done`）。
+**已完成：切片 1（profile root resolver）、切片 2a（canonical user data 迁入 `~/.zpet/data`）、切片 2b + 3（助理私有目录拆分、共享工作区与单宠专属绑定、精确私有根）及其前端投影、切片 6（工作区标准入口与指导文件）、切片 5（创作工程：生成任务落点、`skill_run` 与组包脚本就地写工程、作者 Skill）。** 长期事实见[用户 profile 存储](../../architecture/state/user-profile-storage.doing.md)（任务完成后改为 `done`）。
 
 **路径合同（已落地部分）**
 
@@ -52,6 +52,12 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 - `pet_hatch_status` / `pet_hatch_cancel` / `pet_hatch_prepare_install` / `authoring_attach_image` 先查 application support 的任务根，再按当前工作区 `projects/*/project.json` 的登记找到工程；状态变化写回工程记录与 `PROJECTS.md`（尽力而为，不影响工具结果）。
 - 已知边界：外部位置按用户给出的写法回报，文件落在真实路径；文件工具目前无法打开带符号链接祖先的外部路径（macOS 的 `/tmp`、`/var`），这类位置在取得授权前就会被挡住，留给切片 8 的路径别名处理。
 
+**切片 5b 的实现要点**
+
+- `skill_run` 新增 `project`（`projects/` 下已有工程的目录名，或用户指定位置，授权规则同 `pet_hatch_start`）。构建快照仍留在工作区 `authoring/`，宿主只注入按授权解析的 `ZPET_AUTHORING_PROJECT_ROOT`；`inputs` 额外允许目标工程里的普通文件。
+- `assemble.py` 工程模式就地写 `authoring.json` / `picture` / `assets/source` / `records` / `exports`：已有 `README.md`、`planning/` 与历史素材不动，同一版本只导出一次，配置以工程里已有的一份为准。端到端测试覆盖首次构建、同版本拒绝、配置冲突与从工程配置续作（`managed_authoring_skill_builds_into_the_creative_project_in_place`）。
+- 宿主在成功后把导出登记进 `project.json` 与 `PROJECTS.md`，结果带 `projectPath`；确认卡显示“写入工程”。作者 Skill 的 `tools-app.md` 与同源副本、随包工作区 `AGENTS.md` 模板和 zpet-guide 已同步。
+
 **需要维护者知情 / 裁决**
 
 1. **不做旧数据迁移的后果（切片 2a 起生效）**：按「非目标与边界」，以新构建打开日常 profile 时，套组库、聊天记录、素材、导入的 Skill、AI 设置与每宠助理数据都从空状态开始，旧数据原样留在 `Application Support/com.qzq.zpet/` 下不删除、不覆盖，新构建不再读取。现有桌宠需要重新导入 `.zpet`，AI 连接需要重新配置（凭据文件仍在 `~/.zpet/credentials.json`）。如果希望保留现有套组与聊天，需要另立一次性「采用旧库」工具。
@@ -60,7 +66,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 4. **切换工作区的入口只在聊天空间窗**：绑定切换是 `pet-chat` 窗口的能力（`assistant_set_workspace_binding`，已列入 IPC 策略 `assistant-owner` 组）；控制台空间管理保持只读。
 5. **旧 `assistant/<hash>` 目录与 `space.json` 不再被发现**：空间管理只按新布局列举，旧目录按第 1 条原样保留。
 
-**下一步**：切片 5b（`skill_run` 与组包脚本落到工程：`project` 参数、工程内 `authoring.json` / `picture` / `assets` / `records` / `exports`、`builds/` 快照、作者 Skill 与同步校验）→ 切片 8（macOS PATH / TMPDIR / 父目录访问 / 失败分类）→ 切片 7（profile 导出 / 恢复）→ 切片 9（文档回填、验收矩阵、ADR）。
+**下一步**：切片 8（macOS PATH / TMPDIR / 父目录访问 / 失败分类）（macOS PATH / TMPDIR / 父目录访问 / 失败分类）→ 切片 7（profile 导出 / 恢复）→ 切片 9（文档回填、验收矩阵、ADR）。
 
 **工作方式**：同一主工作区有其他会话并行修改时，本任务在 `.worktrees/zp-0181` 推进，每个阶段通过门禁后以 `git merge --ff-only` 快进落到 `dev`。
 

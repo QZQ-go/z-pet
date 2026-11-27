@@ -365,6 +365,7 @@ impl ParsedAppTool {
                 "runtime",
                 "timeout",
                 "inputs",
+                "project",
             ],
             _ => return Err("unsupported-tool"),
         };
@@ -560,8 +561,21 @@ impl ParsedAppTool {
             }
             _ => return Err("invalid-arguments"),
         };
-        // Workspace inputs handed to the script: only artifacts under the
-        // pet's own authoring/inputs handoff directory (ZP-2026-0158 D).
+        // 工程模式（ZP-2026-0181）：skill_run 的 `project` 指向创作工程；pet_hatch_start
+        // 用 `projectId` / `projectPath`（二者互斥）。
+        let project_path = match name {
+            "skill_run" => match args.get("project") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(value)) if skill_run::valid_project_reference(value) => {
+                    Some(value.clone())
+                }
+                _ => return Err("invalid-arguments"),
+            },
+            _ => project_path,
+        };
+        // Workspace inputs handed to the script: artifacts under the pet's own
+        // authoring/inputs handoff directory (ZP-2026-0158 D) or, in project
+        // mode, regular files inside the target project.
         let inputs = match args.get("inputs") {
             None | Some(Value::Null) => Vec::new(),
             Some(Value::Array(items)) if items.len() <= skill_run::MAX_INPUT_ARGS => {
@@ -570,7 +584,16 @@ impl ParsedAppTool {
                     let Some(value) = item.as_str() else {
                         return Err("invalid-arguments");
                     };
-                    if !skill_run::valid_input_path(value) {
+                    let inside_external_project = project_path
+                        .as_deref()
+                        .filter(|project| Path::new(project).is_absolute())
+                        .is_some_and(|project| {
+                            value.strip_prefix(project).is_some_and(|rest| rest.starts_with('/'))
+                        });
+                    if !(skill_run::valid_input_path(value)
+                        || skill_run::valid_project_input_path(value)
+                        || inside_external_project)
+                    {
                         return Err("invalid-arguments");
                     }
                     parsed.push(value.to_owned());
@@ -821,6 +844,20 @@ fn valid_hatch_task_id(task_id: &str) -> bool {
     task_id.len() > 6 && task_id.len() <= 96
         && task_id.starts_with("hatch-")
         && task_id[6..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// 工程位置：工作区相对路径（`/` 分隔，不含 `..` 或空段）或绝对路径。
+fn valid_project_path(path: &str) -> bool {
+    !path.is_empty()
+        && path.len() <= 4096
+        && !path.contains('\\')
+        && !path.chars().any(char::is_control)
+        && !path
+            .strip_prefix('/')
+            .unwrap_or(path)
+            .split('/')
+            .any(|segment| segment.is_empty() || segment == "..")
+        && (Path::new(path).is_absolute() || skill_run::valid_relative_path(path))
 }
 
 /// 工程结果字段成对出现：ID 是目录名，位置是工作区相对路径或绝对路径，并以同一个
@@ -1853,6 +1890,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "content",
             "truncated",
             "resourceCount",
+            "projectPath",
         ],
         _ => return false,
     };
@@ -1863,8 +1901,12 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
     let optional_project = name == "pet_hatch_start"
         && value.get("projectId").is_none()
         && value.get("projectPath").is_none();
+    // 工程模式下的 skill_run 带工程位置；旧路线没有。
+    let optional_run_project = name == "skill_run" && value.get("projectPath").is_none();
     let expected_fields = if name == "authoring_attach_image" && value.get("slotId").is_none() && value.get("stage").is_none() {
         allowed.len() - 2
+    } else if optional_run_project {
+        allowed.len() - 1
     } else if optional_project {
         allowed.len() - 2
     } else if optional_operation_kind {
@@ -2241,6 +2283,8 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                         && !directory.contains('\\')
                         && !directory.chars().any(char::is_control)
                 })
+                && (value["projectPath"].is_null()
+                    || value["projectPath"].as_str().is_some_and(valid_project_path))
                 && (value["exitCode"].is_null()
                     || value["exitCode"]
                         .as_i64()

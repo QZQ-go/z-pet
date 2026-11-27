@@ -6,10 +6,10 @@
   "files": [
     {
       "path": "references/project-structure.md",
-      "sha256": "c9518302278c00c9bb8854163d88eaec4c5d59a9ca44b0a5fb769035e2e4f253",
+      "sha256": "d9a61464da072614910e925bd2ed308228f9d19a17d8b8c1fa8d4021e4b4a58b",
       "source": {
         "path": "docs/product/桌宠创作工程规范.md",
-        "sha256": "7ade1045785d72cecc10a82f792b02387edac59b68c934702e190f1488d3a106"
+        "sha256": "483a2d9b0e38c512b8ab618d1c349d44e39a4a025af02f1b3b72fee7f4cebd16"
       }
     },
     {

@@ -1246,6 +1246,7 @@ fn skill_run_request(
         inputs: Vec::new(),
         runtime: None,
         timeout_secs: 60,
+        project: None,
     }
 }
 
@@ -2574,6 +2575,213 @@ async fn managed_authoring_skill_snapshots_image_and_builds_canonical_v3_package
     )
     .is_ok());
     assert!(valid_result("skill_run", &result));
+}
+
+/// 工程模式（ZP-2026-0181）：组包脚本把可编辑工程就地写进创作工程，已有文件不覆盖，
+/// 同一版本只导出一次；续作直接读工程里的配置与当前图片。
+#[tokio::test]
+async fn managed_authoring_skill_builds_into_the_creative_project_in_place() {
+    use base64::Engine;
+
+    let Some(python) = checkout_python() else {
+        return;
+    };
+    let Some(node) = checkout_node() else {
+        return;
+    };
+    let components = crate::commands::authoring_component::root().expect("authoring components");
+    assert_eq!(crate::commands::authoring_component::fact().status, "ready");
+    let canonical_validator =
+        crate::commands::authoring_component::canonical_validator().expect("canonical validator");
+    let assembler = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../.agents/skills/zpet-character-production/scripts/assemble.py"
+    ));
+    let (temp, env, revision) = skill_run_fixture(Some(assembler));
+    let skill_root = temp.path().join("builtin/zpet-character-production");
+    std::fs::remove_file(skill_root.join("scripts/build.mjs")).expect("old entrypoint");
+    std::fs::write(skill_root.join("scripts/assemble.py"), assembler)
+        .expect("assembler entrypoint");
+
+    let fixture = TaskFixture::new("project-run", "组包");
+    let workspace = fixture.state().lock().unwrap().workspace.clone();
+    super::super::layout::prepare_workspace(
+        &workspace,
+        super::super::layout::WorkspaceBinding::Shared,
+    )
+    .unwrap();
+    let project_id = "集成测试宠物-ab12cd";
+    let project = workspace.join("projects").join(project_id);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("README.md"), "手写入口").unwrap();
+    let png = base64::engine::general_purpose::STANDARD
+        .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/v6cAAAAASUVORK5CYII=")
+        .expect("test PNG");
+    std::fs::create_dir_all(workspace.join("authoring/inputs")).unwrap();
+    std::fs::write(workspace.join("authoring/inputs/参考.png"), &png).unwrap();
+    let authoring = skill_run::AuthoringRuntime {
+        root: components,
+        canonical_validator,
+        node,
+    };
+
+    async fn build(
+        env: &crate::commands::skills::SkillsEnv,
+        python: &Path,
+        authoring: &skill_run::AuthoringRuntime,
+        state: &super::super::Shared,
+        request: &skill_run::SkillRunRequest,
+    ) -> Value {
+        let snapshot = skill_run::prepare_project_snapshot(
+            env,
+            None,
+            &state.lock().unwrap(),
+            "project-run",
+            request,
+        )
+        .unwrap();
+        skill_run::run_prepared_with_executable(
+            "python",
+            python,
+            snapshot,
+            request,
+            Some(authoring),
+            || true,
+        )
+        .await
+    }
+    let record = |relative: &str| -> Value {
+        serde_json::from_slice(&std::fs::read(project.join(relative)).unwrap()).unwrap()
+    };
+
+    // 首次：配置以分块给出，交接图作为输入。
+    let config = json!({
+        "format": "zpet-authoring-config",
+        "version": 1,
+        "metadata": {"name": "集成测试宠物", "version": "1.0.0"},
+        "images": {"idle": "inputs/参考.png"}
+    })
+    .to_string();
+    let mut first = skill_run_request(&revision, "scripts/assemble.py", &[]);
+    first.runtime = Some("python".to_owned());
+    first.project = Some(project_id.to_owned());
+    first.inputs = vec!["authoring/inputs/参考.png".to_owned()];
+    first.args = vec!["--config-chunk".to_owned(), config.clone()];
+    let result = build(&env, &python, &authoring, &fixture.state(), &first).await;
+    assert_eq!(result["ok"], json!(true), "{result}");
+    assert_eq!(result["exitCode"], json!(0), "{result}");
+    assert_eq!(result["projectPath"], format!("projects/{project_id}"));
+    assert!(valid_result("skill_run", &result), "{result}");
+    for path in [
+        "authoring.json",
+        "picture/参考.png",
+        "assets/source/参考.png",
+        "records/制作记录.md",
+        "planning/README.md",
+        "exports/集成测试宠物-v1.0.0.zpet",
+        "exports/集成测试宠物-v1.0.0.zpet.report.json",
+    ] {
+        assert!(project.join(path).is_file(), "{path}");
+    }
+    // 手写的入口不被覆盖；工程记录与索引登记这次导出。
+    assert_eq!(
+        std::fs::read_to_string(project.join("README.md")).unwrap(),
+        "手写入口"
+    );
+    let stored = record("authoring.json");
+    assert_eq!(stored["images"]["idle"], json!("picture/参考.png"));
+    let state = record("project.json");
+    assert_eq!(state["currentVersion"], json!("1.0.0"));
+    assert_eq!(state["status"], json!("现役"));
+    assert_eq!(state["lastStage"], json!("已导出 v1.0.0"));
+    assert_eq!(state["exports"][0]["path"], json!("exports/集成测试宠物-v1.0.0.zpet"));
+    let index = std::fs::read_to_string(workspace.join("PROJECTS.md")).unwrap();
+    assert!(
+        index.contains(&format!("| 集成测试宠物 | 现役 | v1.0.0 | 已导出 v1.0.0 | projects/{project_id}/README.md |")),
+        "{index}"
+    );
+    let receipt: Value =
+        serde_json::from_str(result["content"].as_str().unwrap().trim()).unwrap();
+    assert_eq!(
+        receipt["exportPath"],
+        json!(format!("../../projects/{project_id}/exports/集成测试宠物-v1.0.0.zpet"))
+    );
+    let exported = std::fs::read(project.join("exports/集成测试宠物-v1.0.0.zpet")).unwrap();
+
+    // 同一版本再跑：拒绝，不覆盖已有导出。
+    let again = build(&env, &python, &authoring, &fixture.state(), &first).await;
+    assert_eq!(again["exitCode"], json!(1), "{again}");
+    assert!(again["content"].as_str().unwrap().contains("output-exists"));
+    assert!(valid_result("skill_run", &again));
+    assert_eq!(
+        std::fs::read(project.join("exports/集成测试宠物-v1.0.0.zpet")).unwrap(),
+        exported
+    );
+    // 与工程配置不一致的分块：冲突，不猜测以谁为准。
+    let mut conflict = first.clone();
+    conflict.args = vec![
+        "--config-chunk".to_owned(),
+        config.replace("\"1.0.0\"", "\"2.0.0\""),
+    ];
+    let conflicted = build(&env, &python, &authoring, &fixture.state(), &conflict).await;
+    assert!(conflicted["content"].as_str().unwrap().contains("project-config-conflict"), "{conflicted}");
+
+    // 续作：改工程里的版本号，输入直接引用工程里的当前图片，不再传配置。
+    std::fs::write(
+        project.join("authoring.json"),
+        serde_json::to_vec_pretty(&json!({
+            "format": "zpet-authoring-config", "version": 1,
+            "metadata": {"name": "集成测试宠物", "version": "1.1.0"},
+            "images": {"idle": "picture/参考.png"}
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let mut next = skill_run_request(&revision, "scripts/assemble.py", &[]);
+    next.runtime = Some("python".to_owned());
+    next.project = Some(project_id.to_owned());
+    next.inputs = vec![format!("projects/{project_id}/picture/参考.png")];
+    let result = build(&env, &python, &authoring, &fixture.state(), &next).await;
+    assert_eq!(result["exitCode"], json!(0), "{result}");
+    assert!(project.join("exports/集成测试宠物-v1.1.0.zpet").is_file());
+    assert_eq!(
+        std::fs::read(project.join("exports/集成测试宠物-v1.0.0.zpet")).unwrap(),
+        exported
+    );
+    let state = record("project.json");
+    assert_eq!(state["currentVersion"], json!("1.1.0"));
+    assert_eq!(state["exports"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        std::fs::read_to_string(project.join("records/制作记录.md"))
+            .unwrap()
+            .matches("导出 集成测试宠物-v")
+            .count(),
+        2
+    );
+    // 工程之外的工作区文件仍然不能作为输入。
+    std::fs::write(workspace.join("笔记.md"), "not an input").unwrap();
+    assert!(ParsedAppTool::new(
+        "skill_run",
+        &json!({"skillId":"builtin/x","revision":"a".repeat(64),"entrypoint":"scripts/a.py","inputs":["笔记.md"],"project":project_id})
+    )
+    .is_err());
+    assert!(ParsedAppTool::new(
+        "skill_run",
+        &json!({"skillId":"builtin/x","revision":"a".repeat(64),"entrypoint":"scripts/a.py","inputs":["projects/别的工程/picture/a.png"],"project":project_id})
+    )
+    .is_ok());
+    let escaped = skill_run::prepare_project_snapshot(
+        &env,
+        None,
+        &fixture.state().lock().unwrap(),
+        "project-run",
+        &skill_run::SkillRunRequest {
+            inputs: vec!["projects/别的工程/picture/a.png".to_owned()],
+            ..next.clone()
+        },
+    )
+    .err();
+    assert_eq!(escaped.as_deref(), Some("input-not-found"));
 }
 
 #[tokio::test]

@@ -5,7 +5,7 @@
 //! `projectId` 续做已有工程，`projectPath` 用用户指定的位置（工作区之外要求本任务已经
 //! 取得覆盖它的写入授权）。任务目录落在工程的 `hatch/<taskId>/`，参考图、候选图和
 //! `package.zpet` 都从工程里找到。
-use super::super::{files, within, Suite};
+use super::super::{files, Suite};
 use super::HostRequest;
 use crate::commands::assistant::projects::{self, Project};
 use serde_json::{json, Value};
@@ -75,10 +75,10 @@ impl PreparedHatchStart {
             (None, None) => ProjectTarget::New { name },
             (Some(_), Some(_)) => return Err("invalid-arguments"),
             (Some(id), None) => ProjectTarget::Existing(
-                projects::Project::open(&state.workspace, id).map_err(project_code)?,
+                projects::Project::open(&state.workspace, id).map_err(projects::code)?,
             ),
             (None, Some(reference)) => ProjectTarget::At {
-                root: resolve_location(state, &host.task_id, reference).map_err(project_code)?,
+                root: projects::resolve_location(state, &host.task_id, reference).map_err(projects::code)?,
                 name,
             },
         };
@@ -209,7 +209,7 @@ impl PreparedHatchStart {
             }
             ProjectTarget::At { root, name } => {
                 let reference = root.to_string_lossy().into_owned();
-                let root = resolve_location(state, task_id, &reference)?;
+                let root = projects::resolve_location(state, task_id, &reference)?;
                 match fs::symlink_metadata(&root) {
                     Ok(metadata) if !metadata.file_type().is_symlink() && metadata.is_dir() => {}
                     Ok(_) => return Err("project-invalid".to_owned()),
@@ -269,70 +269,3 @@ impl PreparedHatchStart {
     }
 }
 
-/// 用户指定的工程位置，按当前任务的授权解析。工作区内（按真实路径判断）的目录直接
-/// 可用；工作区之外，包括经符号链接指到工作区外的目录，要求完全开放，或本任务已经
-/// 取得覆盖它的写入授权。
-fn resolve_location(state: &Suite, task_id: &str, reference: &str) -> Result<PathBuf, String> {
-    let path =
-        files::absolute(reference, &state.workspace).map_err(|_| "project-invalid".to_owned())?;
-    state.permitted_path(&path).map_err(str::to_owned)?;
-    let existing = match fs::symlink_metadata(&path) {
-        Ok(metadata) => {
-            if metadata.file_type().is_symlink() || !metadata.is_dir() {
-                return Err("project-invalid".to_owned());
-            }
-            Some(path.clone())
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(_) => return Err("project-unavailable".to_owned()),
-    };
-    // 目录已存在看它的真实路径；尚不存在时由最近的已存在祖先决定落点。祖先可以用
-    // 普通元数据逐级向上找：用户给出的路径常带符号链接前缀（/tmp、/var）。
-    let anchor = existing.as_deref().unwrap_or(&path);
-    let anchor = nearest_existing(anchor).ok_or_else(|| "project-unavailable".to_owned())?;
-    let alias = anchor.join(
-        path.strip_prefix(existing.as_deref().unwrap_or(&path))
-            .map_err(|_| "project-unavailable".to_owned())?,
-    );
-    // 别名写法再按真实路径查一次私有边界，符号链接祖先不能把 profile 内部伪装成外部位置。
-    state.permitted_path(&alias).map_err(str::to_owned)?;
-    if within(&anchor, &state.workspace, &state.workspace_identity) {
-        return Ok(path);
-    }
-    let active = state
-        .active
-        .get(task_id)
-        .ok_or_else(|| "task-not-active".to_owned())?;
-    let covers = |scope: &super::super::Scope| {
-        within(&anchor, &scope.path, &scope.identity) || anchor.starts_with(&scope.path)
-    };
-    let denied = active.denials.iter().any(covers);
-    let granted = state.permission == "full"
-        || active.grants.iter().any(|scope| {
-            matches!(scope.operation.as_str(), "create" | "update") && covers(scope)
-        });
-    if denied || !granted {
-        return Err("external-write-authorization-required".to_owned());
-    }
-    Ok(path)
-}
-
-fn nearest_existing(path: &Path) -> Option<PathBuf> {
-    let mut current = path;
-    loop {
-        if fs::symlink_metadata(current).is_ok() {
-            return current.canonicalize().ok();
-        }
-        current = current.parent()?;
-    }
-}
-
-fn project_code(code: String) -> &'static str {
-    match code.as_str() {
-        "project-not-found" => "project-not-found",
-        "project-invalid" => "project-invalid",
-        "external-write-authorization-required" => "external-write-authorization-required",
-        "private-app-data" => "private-app-data",
-        _ => "project-unavailable",
-    }
-}

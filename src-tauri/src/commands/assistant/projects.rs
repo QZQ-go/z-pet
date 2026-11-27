@@ -18,7 +18,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::{files, layout};
+use super::{files, layout, within, Suite};
 
 pub(crate) const RECORD_FILE: &str = "project.json";
 pub(crate) const HATCH_DIRECTORY: &str = "hatch";
@@ -30,6 +30,7 @@ const MAX_SCANNED_PROJECTS: usize = 2000;
 const MAX_SLUG_CHARS: usize = 24;
 /// 生命周期与《桌宠创作工程规范》一致。
 const STATUS_IN_PROGRESS: &str = "在制";
+const STATUS_ACTIVE: &str = "现役";
 const INDEX_HEADER: &str =
     "| 工程 | 状态 | 当前版本 | 最近完成的阶段 | 入口 |\n| --- | --- | --- | --- | --- |";
 
@@ -323,6 +324,147 @@ fn replace_file(directory: &Path, name: &str, bytes: &[u8]) -> Result<(), String
             let _ = fs::remove_file(directory.join(&temporary));
             Err("project-unavailable".into())
         }
+    }
+}
+
+/// 工具结果使用的稳定错误码。
+pub(crate) fn code(code: String) -> &'static str {
+    match code.as_str() {
+        "project-not-found" => "project-not-found",
+        "project-invalid" => "project-invalid",
+        "external-write-authorization-required" => "external-write-authorization-required",
+        "private-app-data" => "private-app-data",
+        _ => "project-unavailable",
+    }
+}
+
+/// 解析模型给出的工程引用：单独的目录名是 `projects/` 下已有的工程；带分隔符或
+/// 绝对路径是用户指定的位置，必须已经存在。
+pub(crate) fn resolve_target(
+    state: &super::Suite,
+    task_id: &str,
+    reference: &str,
+) -> Result<PathBuf, String> {
+    if !reference.contains('/') && !Path::new(reference).is_absolute() {
+        return Project::open(&state.workspace, reference).map(|project| project.root().to_path_buf());
+    }
+    let path = resolve_location(state, task_id, reference)?;
+    match fs::symlink_metadata(&path) {
+        Ok(metadata) if !metadata.file_type().is_symlink() && metadata.is_dir() => path
+            .canonicalize()
+            .map_err(|_| "project-unavailable".to_owned()),
+        Ok(_) => Err("project-invalid".into()),
+        Err(_) => Err("project-not-found".into()),
+    }
+}
+
+pub(crate) fn resolve_location(state: &Suite, task_id: &str, reference: &str) -> Result<PathBuf, String> {
+    let path =
+        files::absolute(reference, &state.workspace).map_err(|_| "project-invalid".to_owned())?;
+    state.permitted_path(&path).map_err(str::to_owned)?;
+    let existing = match fs::symlink_metadata(&path) {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink() || !metadata.is_dir() {
+                return Err("project-invalid".to_owned());
+            }
+            Some(path.clone())
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(_) => return Err("project-unavailable".to_owned()),
+    };
+    // 目录已存在看它的真实路径；尚不存在时由最近的已存在祖先决定落点。祖先可以用
+    // 普通元数据逐级向上找：用户给出的路径常带符号链接前缀（/tmp、/var）。
+    let anchor = existing.as_deref().unwrap_or(&path);
+    let anchor = nearest_existing(anchor).ok_or_else(|| "project-unavailable".to_owned())?;
+    let alias = anchor.join(
+        path.strip_prefix(existing.as_deref().unwrap_or(&path))
+            .map_err(|_| "project-unavailable".to_owned())?,
+    );
+    // 别名写法再按真实路径查一次私有边界，符号链接祖先不能把 profile 内部伪装成外部位置。
+    state.permitted_path(&alias).map_err(str::to_owned)?;
+    if within(&anchor, &state.workspace, &state.workspace_identity) {
+        return Ok(path);
+    }
+    let active = state
+        .active
+        .get(task_id)
+        .ok_or_else(|| "task-not-active".to_owned())?;
+    let covers = |scope: &super::Scope| {
+        within(&anchor, &scope.path, &scope.identity) || anchor.starts_with(&scope.path)
+    };
+    let denied = active.denials.iter().any(covers);
+    let granted = state.permission == "full"
+        || active.grants.iter().any(|scope| {
+            matches!(scope.operation.as_str(), "create" | "update") && covers(scope)
+        });
+    if denied || !granted {
+        return Err("external-write-authorization-required".to_owned());
+    }
+    Ok(path)
+}
+
+fn nearest_existing(path: &Path) -> Option<PathBuf> {
+    let mut current = path;
+    loop {
+        if fs::symlink_metadata(current).is_ok() {
+            return current.canonicalize().ok();
+        }
+        current = current.parent()?;
+    }
+}
+
+/// 组包脚本在工程模式下成功后：把导出登记进工程记录与索引。`report` 是运行目录里的
+/// 公开报告，`exportPath` 由脚本给出；纯尽力而为。
+pub(crate) fn record_export(workspace: &Path, project_root: &Path, report: &Value) {
+    let Some(id) = project_root.file_name().and_then(|value| value.to_str()) else {
+        return;
+    };
+    let (Some(path), Some(version)) = (
+        report["exportPath"].as_str(),
+        report["metadata"]["version"].as_str(),
+    ) else {
+        return;
+    };
+    if !path.starts_with("exports/")
+        || !path.ends_with(".zpet")
+        || path.contains("..")
+        || path.contains('\\')
+    {
+        return;
+    }
+    let Ok(mut project) = Project::adopt(project_root, id) else {
+        return;
+    };
+    // 手建的工程目录以目录名登记；第一次导出后用包里的名字作为工程名。
+    if let Some(name) = report["metadata"]["name"].as_str().filter(|name| {
+        !name.is_empty() && name.len() <= 80 && !name.chars().any(char::is_control)
+    }) {
+        if project.name() == project.id {
+            project.record["name"] = json!(name);
+        }
+    }
+    let exports = project.record["exports"].as_array_mut();
+    let Some(exports) = exports else {
+        return;
+    };
+    if exports.iter().any(|entry| entry["path"].as_str() == Some(path)) {
+        return;
+    }
+    exports.push(json!({
+        "path": path,
+        "version": version,
+        "sha256": report["sha256"],
+        "bytes": report["bytes"],
+        "at": now(),
+    }));
+    project.record["currentVersion"] = json!(version);
+    project.record["status"] = json!(STATUS_ACTIVE);
+    project.record["lastStage"] = json!(format!("已导出 v{version}"));
+    project.record["nextStep"] =
+        json!("用 suite_package_select 交付 exports 里的包并 suite_package_install 安装；修改后导出新版本");
+    project.record["updatedAt"] = json!(now());
+    if project.save().is_ok() {
+        let _ = update_index(workspace, &project);
     }
 }
 

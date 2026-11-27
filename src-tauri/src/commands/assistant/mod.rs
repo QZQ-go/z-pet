@@ -1444,12 +1444,23 @@ impl TaskGuard {
                         }
                         return Err(fail("skill-unavailable"));
                     };
-                    let snapshot = match app_tools::skill_run::prepare_snapshot(
-                        env,
-                        Some(&self.suite_id),
-                        &self.workspace,
-                        &invocation,
-                    ) {
+                    let snapshot = match if invocation.project.is_some() {
+                        // 工程模式：工程位置与工程内输入按当前任务的授权解析。
+                        app_tools::skill_run::prepare_project_snapshot(
+                            env,
+                            Some(&self.suite_id),
+                            &state,
+                            &self.id,
+                            &invocation,
+                        )
+                    } else {
+                        app_tools::skill_run::prepare_snapshot(
+                            env,
+                            Some(&self.suite_id),
+                            &self.workspace,
+                            &invocation,
+                        )
+                    } {
                         Ok(snapshot) => snapshot,
                         Err(code) => {
                             if let Some(active) = state.active.get_mut(&self.id) {

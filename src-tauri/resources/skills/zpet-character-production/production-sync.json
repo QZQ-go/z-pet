@@ -54,10 +54,10 @@
     },
     {
       "path": "references/project-structure.md",
-      "sha256": "c9518302278c00c9bb8854163d88eaec4c5d59a9ca44b0a5fb769035e2e4f253",
+      "sha256": "d9a61464da072614910e925bd2ed308228f9d19a17d8b8c1fa8d4021e4b4a58b",
       "source": {
         "path": "docs/product/桌宠创作工程规范.md",
-        "sha256": "7ade1045785d72cecc10a82f792b02387edac59b68c934702e190f1488d3a106"
+        "sha256": "483a2d9b0e38c512b8ab618d1c349d44e39a4a025af02f1b3b72fee7f4cebd16"
       }
     },
     {
@@ -134,10 +134,10 @@
     },
     {
       "path": "references/tools-app.md",
-      "sha256": "a303a22ff1f405fc32e88a21f212be4fbba6d1abcc235bc5c4ec787080c0088d",
+      "sha256": "ab28fd610d193974d0b7e53ca51a8cb44b9a513f37c860538ec037d2af313e33",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools-app.md",
-        "sha256": "a303a22ff1f405fc32e88a21f212be4fbba6d1abcc235bc5c4ec787080c0088d"
+        "sha256": "ab28fd610d193974d0b7e53ca51a8cb44b9a513f37c860538ec037d2af313e33"
       }
     },
     {
@@ -158,10 +158,10 @@
     },
     {
       "path": "scripts/assemble.py",
-      "sha256": "488d51b3af8ed28295185cf52be36ed16f6857f2f7fdfb536d1081212814667b",
+      "sha256": "f447a14d9d88f95442e1e36f2c9044a74c42f25ffc6a817c02429596576db8ed",
       "source": {
         "path": ".agents/skills/zpet-character-production/scripts/assemble.py",
-        "sha256": "488d51b3af8ed28295185cf52be36ed16f6857f2f7fdfb536d1081212814667b"
+        "sha256": "f447a14d9d88f95442e1e36f2c9044a74c42f25ffc6a817c02429596576db8ed"
       }
     },
     {

@@ -916,6 +916,7 @@ describe('assistant application tool host requests', () => {
       skillArgs: ['--config', 'config.json'],
       resources: ['references/guide.md'],
       skillInputs: ['authoring/inputs/授权透明图.png'],
+      projectPath: 'projects/鲸鱼娘-3f9a2c',
       skillRuntime: 'managed-python 3.12.16',
       timeoutSecs: 120,
     });
@@ -932,6 +933,7 @@ describe('assistant application tool host requests', () => {
     expect(root.textContent).toContain('参数：--config config.json');
     expect(root.textContent).toContain('随行资源：references/guide.md');
     expect(root.textContent).toContain('输入文件：authoring/inputs/授权透明图.png');
+    expect(root.textContent).toContain('写入工程：projects/鲸鱼娘-3f9a2c');
     expect(root.textContent).toContain('快照不提供文件系统沙箱');
     expect(root.textContent).toContain('managed-python 3.12.16');
     expect(root.querySelector('[data-assistant-host-confirm-skill-run]')?.textContent).toContain('确认执行');
