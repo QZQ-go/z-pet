@@ -227,9 +227,13 @@ export function mountAiSettingsPanelInteractions({
 	let aiSettingsFormDraft = initialAiSettingsFormDraft;
 	let aiSettingsFormStage = initialAiSettingsFormStage;
 	let pendingAiModelTest = initialPendingAiModelTest;
-	const rememberDialogOrigin = (trigger: HTMLElement): void => {
+	// 新表单会话开始：丢弃上一会话的草稿基线，避免刚打开的表单被判定为有未保存修改。
+	const resetFormSession = (): void => {
 		aiFormDraftBaselines.delete(root);
 		aiSettingsFormSessions.set(root, Symbol("ai-settings-form"));
+	};
+	const rememberDialogOrigin = (trigger: HTMLElement): void => {
+		resetFormSession();
 		const actualTrigger = trigger.hidden
 			? root.querySelector<HTMLElement>("[data-ai-add-model], [data-ai-settings-form-open]") ?? trigger
 			: trigger;
@@ -380,15 +384,18 @@ export function mountAiSettingsPanelInteractions({
 	};
 
 	const focusFormEntry = (): void => {
+		// 折叠分组里的控件拿不到焦点：跳过后继续找下一个落点，避免焦点留在 body 上。
+		const revealed = <T extends HTMLElement>(element: T | null): T | null =>
+			element?.closest("details:not([open])") ? null : element;
 		const credentialInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
 		const missingRequiredCredential = getCredentialPolicyForSnapshot(aiSettingsFormDraft) === "required"
 			&& aiCredentialStore.getCredentialStatus(aiSettingsFormDraft.credentialRef ?? aiSettingsFormDraft.providerId, aiSettingsFormDraft.providerId).status === "missing";
-		const target = root.querySelector<HTMLElement>("[data-ai-service-preset-search]")
-			?? root.querySelector<HTMLElement>('[data-ai-settings-form-mode="edit-model"] [data-ai-model-display-name]')
-			?? (missingRequiredCredential ? credentialInput : null)
-			?? root.querySelector<HTMLElement>('[data-ai-setting="serviceName"]:not([type="hidden"])')
-			?? root.querySelector<HTMLElement>("[data-ai-model-sources] input, [data-ai-model-list-input]")
-			?? root.querySelector<HTMLElement>('[data-ai-settings-dialog] [role="dialog"] button');
+		const target = revealed(root.querySelector<HTMLElement>("[data-ai-service-preset-search]"))
+			?? revealed(root.querySelector<HTMLElement>('[data-ai-settings-form-mode="edit-model"] [data-ai-model-display-name]'))
+			?? (missingRequiredCredential ? revealed(credentialInput) : null)
+			?? revealed(root.querySelector<HTMLElement>('[data-ai-setting="serviceName"]:not([type="hidden"])'))
+			?? revealed(root.querySelector<HTMLElement>("[data-ai-model-sources] input, [data-ai-model-list-input]"))
+			?? revealed(root.querySelector<HTMLElement>('[data-ai-settings-dialog] [role="dialog"] button'));
 		target?.focus();
 	};
 
@@ -1228,7 +1235,7 @@ export function mountAiSettingsPanelInteractions({
 		setAiSettingsFormHasDraftApiKey(false);
 		setAiModelDiscoveryResult(null);
 		syncMarkup();
-		// 缺必填 API Key 的服务商机直接落到 Key 输入，其余情况落到表单默认入口。
+		// 缺必填 API Key 的服务商直接落到 Key 输入，其余情况落到表单默认入口。
 		focusFormEntry();
 	};
 
@@ -1245,7 +1252,13 @@ export function mountAiSettingsPanelInteractions({
 		if (deferForRetainedDraft(() => openModelEditor(action, editingModelId))) return;
 		const configuration = readConfigurationById({ aiSettingsStore, configurationId: action.dataset.configurationId });
 		if (!configuration || (editingModelId && !configuration.models.some((model) => model.id === editingModelId && (model.added ?? model.enabled)))) return;
-		rememberDialogOrigin(action);
+		// 从服务商选择器复用已保存服务时，选择器会随表单关闭而消失：保留已记录的流程入口
+		// （页头「添加模型」或管理窗口入口）作为关闭表单后的焦点落点，只重置表单会话。
+		if (action.hasAttribute("data-ai-saved-service-choose") && aiSettingsDialogOrigins.has(root)) {
+			resetFormSession();
+		} else {
+			rememberDialogOrigin(action);
+		}
 		aiModelEditorBaselines.set(root, [...configuration.modelIds]);
 		aiConfigurationEditorBaselines.set(root, JSON.stringify(configuration));
 		collapseApiAddressEditing();

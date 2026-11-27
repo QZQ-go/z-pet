@@ -355,7 +355,7 @@ function formatAiCredentialPolicyHelp(
 	policy: AiCredentialPolicy,
 ): string {
 	if (policy === "none") {
-		return "无需 API Key。";
+		return "该服务未启用鉴权，不需要填写。";
 	}
 
 	if (policy === "optional") {

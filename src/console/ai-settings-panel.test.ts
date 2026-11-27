@@ -954,6 +954,18 @@ describe("ai-settings-panel", () => {
 			expect(root.querySelector("[data-ai-services-dialog]")).toBeNull();
 			expect(document.activeElement?.hasAttribute("data-ai-manage-services")).toBe(true);
 
+			// 复用已保存服务进入追加模型表单后取消：选择器已随表单关闭，焦点仍落回「管理服务商」。
+			root.querySelector<HTMLButtonElement>("[data-ai-manage-services]")!.click();
+			root.querySelector<HTMLButtonElement>("[data-ai-services-add-model]")!.click();
+			root.querySelector<HTMLButtonElement>("[data-ai-saved-service-choose]")!.click();
+			expect(root.querySelector<HTMLElement>("[data-ai-settings-dialog]")?.dataset.aiSettingsFormMode).toBe("add-model");
+			// 焦点进入表单内部，不留在 body 上。
+			expect(document.activeElement?.closest("[data-ai-settings-form]")).not.toBeNull();
+			root.querySelector<HTMLButtonElement>("[data-ai-settings-form-cancel]")!.click();
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+			expect(root.querySelector("[data-ai-services-dialog]")).toBeNull();
+			expect(document.activeElement?.hasAttribute("data-ai-manage-services")).toBe(true);
+
 			// 从服务商行进入编辑后取消：管理窗口回到原位，焦点落回该行的编辑按钮。
 			root.querySelector<HTMLButtonElement>("[data-ai-manage-services]")!.click();
 			const edit = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-edit]"))
@@ -1011,6 +1023,38 @@ describe("ai-settings-panel", () => {
 			root.querySelector<HTMLButtonElement>("[data-ai-manage-services]")!.click();
 			expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(2);
 			expect(root.querySelector("[data-ai-configuration-list]")?.textContent).toContain("Ollama");
+		} finally {
+			cleanup();
+			root.remove();
+		}
+	});
+
+	it("returns focus to the page header add-model entry after cancelling a saved-service form", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		aiSettingsStore.saveConfiguration({ providerId: "openai-compatible", servicePresetId: "ollama", serviceName: "本地模型", modelId: "llama3.2" });
+
+		const cleanup = await mountApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		try {
+			root.querySelector<HTMLElement>('[data-console-nav="ai"]')!.click();
+			root.querySelector<HTMLButtonElement>('[data-ai-settings-form-open="create"]')!.click();
+			root.querySelector<HTMLButtonElement>("[data-ai-saved-service-choose]")!.click();
+			expect(root.querySelector<HTMLElement>("[data-ai-settings-dialog]")?.dataset.aiSettingsFormMode).toBe("add-model");
+			// 服务商名称位于折叠分组里，焦点顺延到模型候选搜索而不是丢失。
+			expect(document.activeElement?.closest("[data-ai-settings-form]")).not.toBeNull();
+
+			// 关闭表单后选择器已不存在，焦点回到本次流程的入口而不是池内某个操作。
+			root.querySelector<HTMLButtonElement>("[data-ai-settings-form-cancel]")!.click();
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+			expect(document.activeElement?.hasAttribute("data-ai-add-model")).toBe(true);
 		} finally {
 			cleanup();
 			root.remove();

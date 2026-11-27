@@ -4,7 +4,7 @@ Priority: P2
 Title: AI 设置服务商管理界面精简
 Owner: qzq
 Created: 2026-11-27
-Updated: 2026-11-27
+Updated: 2026-11-28
 Scope: console, ai-settings, ui-copy
 Source: docs/material/reports/ai-settings-hierarchy-simplification-research-2026-11-27.md
 Related: ZP-2026-0029, ZP-2026-0089, ZP-2026-0091, ZP-2026-0114, ZP-2026-0127, docs/design/control-console-ui-design.md, docs/architecture/ai/ai-provider-configuration.done.md, docs/product/AI桌宠聊天产品说明.md
@@ -13,19 +13,10 @@ Related: ZP-2026-0029, ZP-2026-0089, ZP-2026-0091, ZP-2026-0114, ZP-2026-0127, d
 
 ## 当前交接摘要
 
-已完成（2026-11-27，阶段 1）：
-
-- 「管理服务商」窗口改为逐配置紧凑行：名称 · 模型数（含已停用成员）· 仅缺必填 Key 时的「待填写 API Key」，行上只留「编辑」与「删除服务商」。状态驱动主动作、卡片测试、检查认证、认证 / 测试 / 修复提示状态行、「查看概览」对话框、更多菜单与「管理模型」链接均已移除。
-- 标题栏加入「添加模型」：打开表单前退出管理窗口，复用现有连续添加流程（含保留草稿提示）；取消或保存后回到 AI 设置主页并把焦点落回「管理服务商」，可再次打开窗口。从行上「编辑」进入后取消则回到窗口原行。
-- 随 UI 下线一并删除仅为其服务的状态与管线：`openAiConfigurationMenuId`、`aiConfigurationOverviewId`、`aiAuthStatuses` 及对应 setter，贯穿 `app.ts` → `app-rendering` → `app-section-interactions` → 面板；控制台 wiring 不再构造认证 runner。`src/ai/ai-tauri-auth-status-runner.ts`、Rust command、Pi worker 与随包清单未改动。
-- 冒烟场景 `ai-models` 改走标题栏入口 → 复用已保存服务。
-
-剩余：
-
-- 阶段 2：AI 设置用户可见术语统一（「供应商」→「服务商」，「密钥 / API 密钥」→「API Key」，删除确认与相关 toast 的实体称呼）。
-- 阶段 3：三档视口完整视觉验收（窗口、删除确认、添加 / 编辑表单）、长期文档回填与收尾。
-
-当前事实入口：`src/console/ai-settings-configuration-card.ts`（行与删除确认）、`src/console/ai-settings.ts`（窗口骨架）、`src/console/ai-settings-panel.ts`（标题栏入口与返回路径）。
+- 已完成（2026-11-28）：三个阶段均已提交到 `dev`——窗口精简与标题栏「添加模型」入口（`30e7651f`）、用户可见术语统一（`628fe31b`）、焦点返回修正与长期文档回填（第三次提交）。自动化门禁与三档浏览器观察见「验收记录」。
+- 剩余：维护者在真实 Tauri 窗口确认观感并合入；通过后移入 `done/`。
+- 已知边界（不阻塞，见「验收记录」末尾）：`src/ai` 下与聊天共用的建议文案仍写「该连接」；调查报告列出的既有死代码不在本任务范围。
+- 当前事实入口：`src/console/ai-settings-configuration-card.ts`（服务商行与删除确认）、`src/console/ai-settings.ts`（窗口骨架）、`src/console/ai-settings-panel.ts`（标题栏入口、返回路径与表单焦点）。
 
 ## 目标
 
@@ -118,3 +109,46 @@ Related: ZP-2026-0029, ZP-2026-0089, ZP-2026-0091, ZP-2026-0114, ZP-2026-0127, d
 - [AI 桌宠聊天产品说明](../../product/AI桌宠聊天产品说明.md)
 
 完成时在本任务记录测试、构建、文档门禁和三档真实页面观察，再按任务规则进入 `verifying/` 或 `done/`。
+
+## 验收记录
+
+验证时间 2026-11-28，`dev` 分支提交 `30e7651f`（窗口精简与标题栏入口）、`628fe31b`（术语统一）及其后的焦点修正。范围为本机前端单测、构建与浏览器真实页面；未运行 Tauri 实机、DComp 模式与 WebView 发行 E2E。Rust 侧无改动，未重跑 cargo 测试。
+
+自动化门禁：
+
+- `npm test`：423 个测试文件、6086 个用例通过，2 个跳过。
+- `npm run build`（`build:pi`、`build:authoring`、`tsc`、`vite build`）通过。
+- `npm run docs:check` 通过。
+
+验收标准逐条对应：
+
+| 验收标准 | 证据 |
+| --- | --- |
+| 每项只呈现名称、模型数、必要的「待填写 API Key」与编辑 / 删除两个动作，无更多菜单 | `ai-settings-configuration-card.test.ts`「renders one compact row…」；面板测试「no longer renders service-level…」断言每行按钮恰为 `["编辑", "删除服务商"]` |
+| 不再出现服务商级开始聊天 / 测试 / 检查认证 / 查看概览 / 管理模型 / 状态驱动修复 | 面板测试「no longer renders service-level chat, repair, auth check or overview entry points」逐个选择器断言为空，且全程 `openPetChatWindow` 未被调用；原卡片修复 / 聊天 / 认证用例已改写为模型池行等价保障 |
+| 无必填 Key 的服务不提示；缺失时提示可见，编辑可打开表单并聚焦可修复字段 | 卡片测试对 `authPolicy: none`、`optional`、沿用旧版共享 Key 三种情形断言无提示；面板测试与真实页面均确认缺 Key 行点「编辑」后焦点落在 API Key 输入 |
+| 「添加模型」沿用连续流程；打开 / 取消 / 保存后窗口与焦点一致，无嵌套窗口或丢失返回路径 | 面板测试「opens the add-model flow…」「leaves the services window…」「returns to AI settings after saving…」「returns focus to the page header add-model entry…」；真实页面任一时刻只有一层 `aria-modal="true"` |
+| 删除确认仍列出模型并保持凭据清理、账号隔离与会话引用语义 | `ai-settings-provider-delete.test.ts` 5 个用例未改语义（仅去掉菜单点击与同步 toast 文案）；卡片测试「describes deleted model members…」；真实页面确认文案列出 10 个模型 |
+| 设置 UI 不再触发认证检查；Pi 认证调用、原生 command、worker、随包资源与测试 / 清单仍可构建验证 | 源码中 `aiAuthStatusRunner` / `setAiAuthStatus` 无残留；`src/ai/ai-tauri-auth-status-runner.test.ts` 与 `ops/pi/auth-status.test.mjs` 在 `npm test` 中通过；`src-tauri/src/lib.rs` 的 `ai_get_auth_status` 注册、`ops/pi/*` 与发行清单未改动，`build:pi` 通过 |
+| 文案统一为「服务商」与「API Key」 | AI 设置界面源文件中「供应商」「密钥」已清零；相关断言已同步。边界见下 |
+| 三档视口下检查窗口、删除确认与添加 / 编辑表单，无横向溢出、主操作截断或焦点丢失 | 见下方真实页面观察 |
+| 受影响测试与三项门禁通过 | 见上方自动化门禁 |
+
+真实页面观察：入口 `http://localhost:1420/?view=console-smoke&scenario=ai-list`（三个服务：无需 Key 的本地服务、已保存 Key 的 10 模型服务、缺 Key 的备用服务），点击「管理服务商」进入窗口。Chromium，DPR 2，2026-11-28。截图只保存在本机临时目录 `/tmp/zp0182/`，未入 Git，不保证长期可访问。
+
+| 视口 | 管理服务商窗口 | 服务商选择 | 追加模型 / 编辑表单 | 删除确认 |
+| --- | --- | --- | --- | --- |
+| 1100×760 | 800×327，行高 54px，body 无滚动 | 720×541 | 720×527～698；页脚取消 / 仅保存 / 添加模型（或保存修改）在视口内 | 420×560，body 纵向滚动 71px；取消 / 确认删除可见 |
+| 820×620 | 772×335，body 无滚动；长名称的模型数换到第二行 | 720×541 | 720×527～572，body 纵向滚动 0～126px | 420×560，同上 |
+| 560×420 | 512×388，body 纵向滚动 48px；操作换到摘要下方，长名称折两行 | 512×388，body 纵向滚动 305px | 512×388，body 纵向滚动 254～358px；页脚按钮在视口内 | 420×372，body 纵向滚动 259px；取消 / 确认删除可见 |
+
+- 三档下 document 与各窗口 body 的横向溢出均为 0。
+- 焦点进入：窗口打开落在「关闭」；标题栏「添加模型」→ 服务商搜索；复用已保存服务 → 模型候选搜索（此前停在 `body`，本次修正）；缺 Key 行「编辑」→ API Key 输入；其余行「编辑」→ 服务名称；删除确认打开时焦点在对话框。
+- 焦点圈定与恢复：Tab / Shift+Tab 在窗口内循环（首项 Shift+Tab 到末行删除，末项 Tab 回标题栏添加）。编辑取消 → 窗口原行「编辑」；删除确认取消 → 原行「删除服务商」（本次新增）；标题栏添加后在选择器阶段或表单阶段取消 → 主页「管理服务商」且管理窗口保持关闭；窗口 Escape → 「管理服务商」。
+- 视觉：行为「名称 · 模型数」，仅缺必填 Key 的服务追加红色「待填写 API Key」，右侧为「编辑」与危险色「删除服务商」；无需 Key 的本地服务没有任何状态提示。820 与 560 下长名称未截断主操作。
+
+已知边界：
+
+- `src/ai/ai-zhipu-route.ts` 与 `src/ai/ai-connection-test-semantics.ts` 的建议文案仍写「该连接…」：它们是聊天失败摘要与 E2E 共用的测试契约，属本任务非目标，未改动。备份面板与快速输入（非 AI 设置表面）的「AI 连接」措辞同样未动。
+- 调查报告 2.5 节列出的既有死代码（`ai-settings-model-selector.ts`、`ai-settings-diagnostics.ts` 未调用的渲染函数、`ConsoleAiSettingsPage` 的 `advanced` 值）不是本任务引入，也未处理。
+- 设置 UI 不再调用 `openPetChatWindow({ configurationId })` 与 `resolveAiConnectionVerification`；二者由 E2E 场景视图与单测继续覆盖，运行时协议未改。
