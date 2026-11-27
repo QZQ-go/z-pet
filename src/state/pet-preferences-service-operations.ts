@@ -17,6 +17,7 @@ import {
   type PetRuntimeRestConfig,
   type PetSchedulerConfig,
 } from '../runtime/pet-runtime-contract';
+import { normalizePetIdleMotionStyle, type PetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import { sanitizePetPreferences } from './pet-preferences-migration';
 import { createPetPreferencesSaveCandidate, createStoredPetPreferencesValue } from './pet-preferences-storage';
@@ -110,6 +111,7 @@ export interface PetPreferencesOperations {
   setThemePreference(themePreference: PetThemePreference): Promise<PetPreferencesSubmitOutcome>;
   setReplyBubbleDurationSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
   setSchedulerConfig(schedulerConfig: PetSchedulerConfig): Promise<PetPreferencesSubmitOutcome>;
+  setSuiteIdleMotionStyle(suiteId: string, style: PetIdleMotionStyle): Promise<PetPreferencesSubmitOutcome>;
   setRestConfig(restConfig: PetRuntimeRestConfig): Promise<PetPreferencesSubmitOutcome>;
   setAppearanceSource(slot: PetVisualSlot, source: string): Promise<PetPreferencesSubmitOutcome>;
   resetAppearanceSource(slot: PetVisualSlot): Promise<PetPreferencesSubmitOutcome>;
@@ -947,6 +949,25 @@ export function createPetPreferencesOperations(
         recompute(current) {
           requireSuiteById(current, suiteId);
           return updateSuiteById(current, suiteId, { chatStage: profile });
+        },
+      });
+    },
+
+    setSuiteIdleMotionStyle(suiteId, style) {
+      const idleMotionStyle = normalizePetIdleMotionStyle(style);
+      return submit({
+        kind: 'suite-field',
+        targetSuiteId: suiteId,
+        fingerprintSource: { operation: 'set-suite-idle-motion-style', suiteId, idleMotionStyle },
+        recompute(current) {
+          const suite = requireSuiteById(current, suiteId);
+          if (normalizePetIdleMotionStyle(suite.idleMotionStyle) === idleMotionStyle) {
+            return current;
+          }
+
+          return updateSuiteById(current, suiteId, {
+            idleMotionStyle: idleMotionStyle === 'vertical' ? idleMotionStyle : undefined,
+          });
         },
       });
     },

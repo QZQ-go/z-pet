@@ -37,10 +37,12 @@ import { getPetActionEditorActionGroupDefinition } from "../suite/pet-action-edi
 import { collectSuiteAssetRefs } from "../state/pet-suite-asset-catalog";
 import { filterPetActionEffectPresets, PET_ACTION_EFFECT_PRESET_SEMANTICS, type PetActionEffectPreset } from "../runtime/pet-motion-contract";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
+import { normalizePetIdleMotionStyle, type PetIdleMotionStyle } from "../runtime/pet-idle-motion-style";
 import { escapeHtml } from "./rendering";
 import { renderPetUiSearchFieldIcon } from "./search-field";
 import {
 	SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE,
+	SUITE_PREVIEW_MOTION_STYLE_ATTRIBUTE,
 } from "./suite-preview-lifecycle";
 import {
 	formatSuiteSizeLabel,
@@ -356,6 +358,7 @@ export function formatSuiteCardMeta(suite: PetSuite): string {
 function renderSuitePreview(
 	summary: PetSuiteCardSummary,
 	previewControlsMarkup: string,
+	idleMotionStyle: PetIdleMotionStyle,
 ): string {
 	if (summary.primaryPreviewSrc) {
 		return `
@@ -368,6 +371,7 @@ function renderSuitePreview(
 					stageClassName: "pet-console-suite-card__preview-stage",
 					stageAttributes: {
 						"data-suite-preview-stage": summary.suiteId,
+						[SUITE_PREVIEW_MOTION_STYLE_ATTRIBUTE]: idleMotionStyle,
 						// 默认静止：只有 controller 判定可见后才启用基础静息驱动。
 						[SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE]: "paused",
 					},
@@ -385,6 +389,25 @@ function renderSuitePreview(
 		<div class="pet-console-image-preview pet-console-suite-card__preview pet-console-suite-card__preview--empty" data-suite-preview>
 			${previewControlsMarkup}
 			<span>无预览</span>
+		</div>
+	`.trim();
+}
+
+const SUITE_IDLE_MOTION_OPTIONS = [
+	{ value: "sway", label: "呼吸轻摆" },
+	{ value: "vertical", label: "上下呼吸" },
+] as const;
+
+function renderSuiteIdleMotionMenu(suiteId: string, style: PetIdleMotionStyle): string {
+	return `
+		<div class="pet-console-suite-menu__idle-motion" role="group" aria-label="静息动效">
+			<div class="pet-console-suite-menu__group-label" aria-hidden="true">静息动效</div>
+			${SUITE_IDLE_MOTION_OPTIONS.map(({ value, label }) => `
+				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitemradio" aria-checked="${style === value}" data-suite-action="idle-motion-style" data-suite-id="${suiteId}" data-suite-idle-motion-style="${value}">
+					${label}
+					${style === value ? '<span class="pet-console-suite-menu__check" aria-hidden="true">✓</span>' : ""}
+				</button>
+			`).join("")}
 		</div>
 	`.trim();
 }
@@ -557,6 +580,7 @@ export function renderPetSuitePanel({
 							const recoverySuite = suiteRecoverySlots[suite.id]?.suite;
 							const recoveryCorrupt = suiteRecoveryCorruptSuiteIds.includes(suite.id);
 							const isMenuOpen = openMenuId === suite.id;
+							const idleMotionStyle = normalizePetIdleMotionStyle(suite.idleMotionStyle);
 							const previewControlsMarkup = `
 								<div class="pet-console-suite-card__toolbar">
 									${isActiveSuite ? `<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-ui-tag--selected pet-console-suite-card__status">当前使用</span>` : ""}
@@ -639,6 +663,7 @@ export function renderPetSuitePanel({
 									>
 										导出套组
 									</button>
+									${renderSuiteIdleMotionMenu(suiteId, idleMotionStyle)}
 									${
 										canDeleteSuite
 											? `
@@ -660,7 +685,7 @@ export function renderPetSuitePanel({
 
 							return `
 								<article class="${PET_CONSOLE_UI_CLASSES.surfaceCard} pet-ui-surface-card--selectable pet-console-suite-card" data-suite-card="${suiteId}" data-suite-active="${isActiveSuite ? "true" : "false"}" aria-current="${isActiveSuite ? "true" : "false"}">
-									${renderSuitePreview(summary, previewControlsMarkup)}
+									${renderSuitePreview(summary, previewControlsMarkup, idleMotionStyle)}
 									<div class="pet-console-suite-card__content">
 										<h3 title="${suiteName}" ${isActiveSuite ? "data-suite-active-name" : ""}>${suiteName}</h3>
 										${renderSuiteMetadata(summary)}

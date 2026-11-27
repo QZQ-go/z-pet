@@ -76,6 +76,8 @@
 
 同样，长期事实源不应再是 suite-level `restConfig`。自动自由活动触发时机归 `PetSuite.schedulerConfig`；动作停留时长归动作组 `durationMs`；`PetPreferences.restConfig` 仅作为旧控制面桥接、旧存储和旧包读取的兼容投影。
 
+静息动效选择保存在 `PetSuite.idleMotionStyle`。只有「上下呼吸」写入 `vertical`，缺失和未知值回到「呼吸轻摆」。本地复制、`.zpet` v3 导入导出和备份恢复使用这一可选字段。
+
 动作组的 suite-scoped 事实源是 `actionGroupsV2`，触发关系的事实源是同一 suite 的 `actionRoutes`。存在有效 V2 / routes 时，读取直接从它们派生动作组、用户组、移除列表、素材池和旧触发绑定兼容投影；旧字段不能覆盖 canonical 数据。当前 UI 的旧字段编辑命令统一经过 `updatePetActionGroupState` 更新 V2 + routes，再刷新消费投影；直接保存 preferences 时只把发生变化的旧字段作为兼容命令，显式 V2 / routes 更新优先。无关设置保存和新增动作不会重建已有素材身份、描述、权重、标签或 route completion。切换套组使用目标套组自身的数据作为更新基准。
 
 `createdActionGroups`、`actionEditorActionGroupSettings`、`removedActionEditorActionGroupIds`、`appearanceRefs` 和 `actionGroupMaterialPools` 仍会被读取和保存，用于旧 preferences、旧包迁移和当前消费接口。公开 `.zpet` manifest 当前使用 v2 `actionGroups` + `actionRoutes`；只有缺少 V2 的旧本机数据才从兼容字段构造动作组模型，已经存在的 V2 素材池不会被系统默认素材自动补全。仅有 URL 的旧单图仍通过 `appearanceSources` / `imageSrc` 兼容解析；运行时继续优先消费 V2 adapter 产生的统一投影。

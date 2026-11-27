@@ -5,6 +5,7 @@ import type {
 	SuiteSpaceProbeState,
 } from "../assistant/assistant-space-client";
 import { openPetAssistantSpaceWindow } from "../shell/pet-assistant-space-window";
+import type { PetIdleMotionStyle } from "../runtime/pet-idle-motion-style";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import {
 	type AppDataAssetStoreDriver,
@@ -29,6 +30,8 @@ import type {
 	PetSuitePackageImporter,
 } from "./suite-package-actions";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
+
+const FOCUSABLE_SUITE_MENU_ITEMS = ':is([role="menuitem"], [role="menuitemradio"]):not(:disabled)';
 
 interface SuitePackageImportCopy {
 	failedTitle: string;
@@ -348,7 +351,7 @@ export function mountSuitePanelInteractions({
 	};
 
 	const focusSuiteMenuItem = (menu: HTMLElement): void => {
-		menu.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+		menu.querySelector<HTMLElement>(FOCUSABLE_SUITE_MENU_ITEMS)?.focus();
 	};
 
 	const focusSuiteMenuTrigger = (suiteId: string | null): void => {
@@ -359,7 +362,7 @@ export function mountSuitePanelInteractions({
 
 		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-suite-menu-trigger]"))
 			.find((candidate) => candidate.dataset.suiteMenuTrigger === suiteId)
-			?.focus();
+			?.focus({ preventScroll: true });
 	};
 
 	const syncSuiteMenuState = (): void => {
@@ -682,7 +685,7 @@ export function mountSuitePanelInteractions({
 			}
 
 			const items = Array.from(
-				menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'),
+				menu.querySelectorAll<HTMLElement>(FOCUSABLE_SUITE_MENU_ITEMS),
 			);
 			if (items.length === 0) {
 				return;
@@ -1054,6 +1057,29 @@ export function mountSuitePanelInteractions({
 		}
 	};
 
+	const saveSuiteIdleMotionStyle = async (suiteId: string, style: PetIdleMotionStyle): Promise<void> => {
+		const motionOptions = suiteMenuActions.filter((action) => action.dataset.suiteAction === "idle-motion-style");
+		motionOptions.forEach((option) => { option.disabled = true; });
+		try {
+			const outcome = await applyLocalPreferenceUpdate(() => preferencesService.setSuiteIdleMotionStyle(suiteId, style));
+			if (outcome.status === "committed" || outcome.status === "unchanged") {
+				const focusedTrigger = document.activeElement instanceof HTMLElement &&
+					document.activeElement.dataset.suiteMenuTrigger === suiteId;
+				const scrollTop = root.querySelector<HTMLElement>("[data-console-main-scroll]")?.scrollTop;
+				syncMarkup();
+				const main = root.querySelector<HTMLElement>("[data-console-main-scroll]");
+				if (main && scrollTop !== undefined) main.scrollTop = scrollTop;
+				if (focusedTrigger) focusSuiteMenuTrigger(suiteId);
+				return;
+			}
+		} catch {
+			// The confirmed preference remains selected when a write fails.
+		} finally {
+			motionOptions.forEach((option) => { option.disabled = false; });
+		}
+		toastController.show({ title: "保存失败", message: "静息动效未更改，请重试。" });
+	};
+
 	switchActions.forEach((action) => {
 		action.addEventListener("click", () => {
 			const suiteId = action.dataset.suiteSwitch;
@@ -1124,6 +1150,16 @@ export function mountSuitePanelInteractions({
 			);
 
 			if (!suite) {
+				return;
+			}
+
+			if (actionType === "idle-motion-style") {
+				const style = action.dataset.suiteIdleMotionStyle;
+				if (action.disabled || (style !== "sway" && style !== "vertical")) return;
+				setOpenSuiteMenuId(null);
+				syncSuiteMenuState();
+				focusSuiteMenuTrigger(suiteId);
+				if (action.getAttribute("aria-checked") !== "true") void saveSuiteIdleMotionStyle(suiteId, style);
 				return;
 			}
 

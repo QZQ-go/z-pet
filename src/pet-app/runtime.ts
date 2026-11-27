@@ -6,6 +6,7 @@ import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import { DEFAULT_PET_SCHEDULER_CONFIG } from "../runtime/pet-runtime-contract";
 import type { PetMode, PetState } from "../runtime/pet-state";
 import type { PetPreferences } from "../state/pet-preferences";
+import { getActiveSuite } from "../state/pet-preferences-service-state";
 import type { PetWindowController } from "../shell/pet-window";
 import type { MountedPetAppElements } from "./mounted-elements";
 import type { PetRuntimeProjection } from "./runtime-projection";
@@ -136,6 +137,7 @@ export function createMountedPetRuntime({
 			initialRuntimeProjection.availableActionCapabilities,
 		dividerPercent: initialPreferences.dividerPercent,
 		performanceProfile,
+		idleMotionStyle: getActiveSuite(initialPreferences).idleMotionStyle,
 		onModeChanged,
 		onAnimationProjectionChanged,
 	});

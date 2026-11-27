@@ -9,6 +9,7 @@ import type {
 } from './pet-action-group-v2';
 import { sanitizePetAiPersona } from '../ai/pet-ai-persona';
 import { sanitizeOptionalPetKnowledgeSkill } from '../ai/pet-knowledge-skill';
+import { normalizePetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import { sanitizePetChatStageProfile } from '../state/pet-chat-stage-profile';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import {
@@ -415,6 +416,7 @@ function sanitizeManifestSuite(
   // identity default instead of refusing the package: it is a shareable
   // presentation preference, not package lore.
   const chatStage = sanitizePetChatStageProfile(candidate.chatStage);
+  const idleMotionStyle = normalizePetIdleMotionStyle(candidate.idleMotionStyle);
 
   return {
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
@@ -424,6 +426,7 @@ function sanitizeManifestSuite(
       ? {}
       : { provenance: sanitizePetSuiteProvenance(candidate.provenance, 'portable-suite') }),
     schedulerConfig: sanitizeSchedulerConfig(candidate.schedulerConfig),
+    ...(idleMotionStyle === 'vertical' ? { idleMotionStyle } : {}),
     ...(candidate.actionTemplatePlaybackVersion === 2 ? { actionTemplatePlaybackVersion: 2 as const } : {}),
     appearanceRefs,
     actionGroups,
