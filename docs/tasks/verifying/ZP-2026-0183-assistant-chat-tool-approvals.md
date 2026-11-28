@@ -46,3 +46,12 @@ Related: ZP-2026-0153, ZP-2026-0158
 
 - 2026-11-28 阶段 1 完成（契约 v15）：`host_kind` 只保留 `pet_hatch_start` / `pet_hatch_retry` / `skill_run` 为 confirm；`suite_activate` 与 `skills_set_external_discovery` 改为 auto，由聊天窗口执行器在观察请求时直接执行（能力清单与 activate-suite 工作流说明同步更新，模型描述改为主 named 唯一目标时直接切换、同名时普通聊天澄清、只安装不切换、明确指令直接应用 Skill 源设置）。`ops/pi/app-tools.mjs` 的 `APP_CAPABILITY` 与两工具描述同步。未知 confirm 工具在执行器 `observe` 时立即以 `unsupported-tool` 失败收尾；控制器移除切换卡、Skill 源卡与“等待应用操作”占位卡（`hostRequestHtml` 现只渲染 Hatch 与脚本卡，阶段 2/3 继续迁移）。安装回执语义未动。验证：`npm test`（6131 通过）、`cargo test --lib`（805 通过，含 app_tools 契约 58 项）、`ops/pi/app-tools.test.mjs` 更新为 v15。
 - 2026-11-28 阶段 2 完成（契约 v16）：Hatch 计划授权改为范围制。原生新增 `ApprovedGenerationPlan`（仅内存，重启保守失效）：成功的 `pet_hatch_start`（含 generationPlan）在 `resolve_app_tool` 登记花费范围身份（服务+凭据接收方+参考图+额度哈希）与对话锚点，成功的 `pet_hatch_retry` 把目标任务登记进已同意范围。`plan()` 对三个花费工具动态定 kind：已同意计划覆盖同对话相同计划 start 与已登记任务的续作（retry-slot / resume-submission / rerun-qa / repackage，额度由任务预算强制，超预算零外部调用），否则保持 confirm；内置 Skill 脚本经随包 `production-sync.json` 校验入口脚本 sha256 后免卡直接执行，外部/导入脚本与身份不可验证脚本保持每次确认。执行器修复 `runHatchRetry` 的 `running.has` 守卫缺陷（此前 observe 先行标记会让确认按钮静默失效），并把三个执行体提到工厂作用域供 auto 派发。控制器对非 confirm 请求一律不渲染卡。Pi 工具描述与随包 Skill（tools-app.md 经 `npm run skills:sync` 重签）同步新语义。验证：`npm test`（6133 通过）、`npx tsc --noEmit`、`cargo test --lib`（808 通过，新增计划范围 / 续作 / 内置身份 3 项契约测试）。
+- 2026-11-28 阶段 3 完成（提交 be917929）：统一宿主授权入口接入 composer 表面（readiness 之后、textarea 之前），文件 / 命令 / 搜索授权与仍需授权的生成计划、脚本共用同一入口；时间线任务槽不再渲染任何授权卡。授权归属发起工作的对话（其他对话与分支溯源不提供控制入口），就地同步替换卡片，撤销后清空、焦点回落任务工作行；高卡片入口内部滚动（`min(40vh, 320px)`）保证三档窗口输入框可用。控制器新增撤销 / 替换 / 会话切换与统一入口测试（80 项）。
+- 2026-11-28 视觉验收（本机隔离 fixture，`?view=chat&assistantFixture=…`，未提交截图）：`approval` / `command-approval` / `skill-approval` / `generation-approval` 在 1100×760、820×620、560×420 三档观察。时间线只剩状态行（如「等待授权 · 文件访问」）；授权卡位于输入框上方，按钮为原生可聚焦控件（Tab + Enter 即可允许 / 拒绝）；生成卡在窄窗口内部滚动，输入框始终可用。560×420 的左侧白色遮挡为既有 headless 渲染产物（`assistantFixture=completed` 基线同样存在），与本次改动无关；实机三档验收由维护者按惯例复核。
+
+## 权限与凭据接收边界（供 PR 复核）
+
+- 直接执行（无卡）：`suite_activate`（唯一目标）、`skills_set_external_discovery`（明确指令）、`suite_package_install` / `upgrade` / `restore`（既有 ADR 0010 行为）、已同意生成计划覆盖范围内的 `pet_hatch_start` / `pet_hatch_retry`、随包清单可验证的内置组包脚本 `skill_run`。
+- 仍需授权（统一入口）：新计划或花费范围变化（换服务 / 凭据接收方 / 参考图 / 扩大额度）的生成 start；未登记任务的续作；外部 / 导入 Skill 脚本与身份不可验证脚本；外部文件、命令与联网的两档审批。
+- 凭据边界：授权记录与界面只保存凭据标识（`credentialRef`），凭据内容留在原生端；计划花费范围身份哈希不含凭据内容，只含接收方标识。执行前重新校验凭据绑定（`validate_grsai_credential_binding`）。
+- 已知回滚点：三段提交 7945d7ee（阶段1）、b80c3992（阶段2）、be917929（阶段3）可独立回退；安装无卡行为与回执语义未动。
