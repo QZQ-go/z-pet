@@ -1054,7 +1054,6 @@ describe('assistant application tool host requests', () => {
       runInstall,
       suiteNameOf: vi.fn(() => 'Firefly'),
       activeSuiteId: vi.fn(() => 'pet-a'),
-      runActivate: vi.fn(),
     };
     const installTask = hostWaitingTask('suite_package_install', { requestId: 'req-1', kind: 'auto' });
     const { root, controller } = mountWithTools(appTools, installTask);
@@ -1068,13 +1067,12 @@ describe('assistant application tool host requests', () => {
     expect(runInstall).not.toHaveBeenCalled();
   });
 
-  it('auto-executes auto host requests once per request id and renders an activate card', async () => {
+  it('auto-executes auto host requests once per request id without a tool card', async () => {
     const observe = vi.fn();
     const appTools = {
       observe,
       isHandled: vi.fn(() => false),
       decline: vi.fn(),
-      runActivate: vi.fn(async () => {}),
       suiteNameOf: vi.fn(() => 'Firefly'),
       activeSuiteId: vi.fn(() => 'pet-a'),
     };
@@ -1086,8 +1084,9 @@ describe('assistant application tool host requests', () => {
     expect(observe).toHaveBeenCalledTimes(1);
     await controller.refresh();
     expect(observe).toHaveBeenCalledTimes(1);
-    // Confirm cards replace the generic placeholder once a confirm request arrives.
-    const activate = hostWaitingTask('suite_activate', { suiteId: 'suite-2' });
+    // ZP-2026-0183：切换与外部 Skill 源按明确指令直接执行；时间线不再渲染
+    // 切换卡、Skill 源卡或“等待应用操作”占位卡。
+    const activate = hostWaitingTask('suite_activate', { kind: 'auto', suiteId: 'suite-2' });
     const f2 = { client: createClient(fixture('pet-a', [activate])).client };
     controller.dispose();
     const root2 = document.createElement('div');
@@ -1101,9 +1100,9 @@ describe('assistant application tool host requests', () => {
     controller2.bind(root2);
     cleanups.push(() => controller2.dispose());
     await controller2.refresh();
-    expect(root2.textContent).toContain('确认切换');
-    expect(root2.textContent).toContain('Firefly');
-    click(root2, '[data-assistant-host-confirm]');
-    await vi.waitFor(() => expect(appTools.runActivate).toHaveBeenCalledTimes(1));
+    // 状态行保留“等待应用操作”，但没有任何带确认按钮或占位正文的工具卡。
+    expect(root2.querySelector('[data-assistant-host]')).toBeNull();
+    expect(root2.textContent).not.toContain('确认切换');
+    expect(root2.querySelector('[data-assistant-host-confirm]')).toBeNull();
   });
 });

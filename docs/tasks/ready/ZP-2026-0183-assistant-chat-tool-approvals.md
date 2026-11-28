@@ -41,3 +41,7 @@ Related: ZP-2026-0153, ZP-2026-0158
 - 内置组包与外部同名脚本分别验证。文件、命令和联网在两档模式下覆盖允许、拒绝、取消、已授范围复用与扩大范围；拒绝后不通过其他工具继续同一操作。
 - 统一入口可用键盘完成允许或拒绝。隔离 WebView 中覆盖刷新、重复事件、取消和切换会话，确认授权对象正确、无重复执行、没有悬挂请求。三档聊天窗口均能使用输入框并读到工作结果。
 - 提交前运行 `npm test`、`npm run build`、`npm run docs:check` 和本次涉及的 Rust 契约测试。PR 中列出权限及凭据接收边界，由维护者复核。若出现误授权、重复扣费或已拒绝操作仍执行，回退受影响切片并重验；保留已经验收的安装无卡行为。
+
+## 进度
+
+- 2026-11-28 阶段 1 完成（契约 v15）：`host_kind` 只保留 `pet_hatch_start` / `pet_hatch_retry` / `skill_run` 为 confirm；`suite_activate` 与 `skills_set_external_discovery` 改为 auto，由聊天窗口执行器在观察请求时直接执行（能力清单与 activate-suite 工作流说明同步更新，模型描述改为主 named 唯一目标时直接切换、同名时普通聊天澄清、只安装不切换、明确指令直接应用 Skill 源设置）。`ops/pi/app-tools.mjs` 的 `APP_CAPABILITY` 与两工具描述同步。未知 confirm 工具在执行器 `observe` 时立即以 `unsupported-tool` 失败收尾；控制器移除切换卡、Skill 源卡与“等待应用操作”占位卡（`hostRequestHtml` 现只渲染 Hatch 与脚本卡，阶段 2/3 继续迁移）。安装回执语义未动。验证：`npm test`（6131 通过）、`cargo test --lib`（805 通过，含 app_tools 契约 58 项）、`ops/pi/app-tools.test.mjs` 更新为 v15。

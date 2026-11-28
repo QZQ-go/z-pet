@@ -455,16 +455,25 @@ describe('assistant app tool executor', () => {
 		expect(harness.receipts[0]).toMatchObject({ status: 'rejected' });
 	});
 
-	it('activates a suite after confirmation and reports the previous suite', async () => {
+	it('activates a suite directly on an explicit instruction and reports the previous suite', async () => {
 		const harness = createHarness();
-		await harness.executor.runActivate(hostRequest({
+		harness.executor.observe(hostRequest({
 			tool: 'suite_activate',
-			kind: 'confirm',
+			kind: 'auto',
+			requestId: undefined,
 			suiteId: harness.snapshot.suiteLibrary.activeSuiteId,
 		}));
+		await waitUntil(() => harness.resolved.length > 0);
 		expect(harness.setActiveSuiteId).toHaveBeenCalledTimes(1);
 		expect(harness.resolved[harness.resolved.length - 1].result).toMatchObject({ ok: true, code: 'ok' });
 		expect(harness.resolved[harness.resolved.length - 1].result.previousSuiteId).toBe(harness.snapshot.suiteLibrary.activeSuiteId);
+	});
+
+	it('fails an unknown confirm host request immediately instead of waiting', async () => {
+		const harness = createHarness();
+		harness.executor.observe(hostRequest({ kind: 'confirm', tool: 'suite_activate_v2', requestId: undefined }));
+		await waitUntil(() => harness.resolved.length > 0);
+		expect(harness.resolved[0].result).toEqual({ ok: false, code: 'unsupported-tool' });
 	});
 
 	it('lists AI connections without exposing credential material', async () => {
@@ -488,7 +497,7 @@ describe('assistant app tool executor', () => {
 		expect(JSON.stringify(result)).not.toContain('ai-connection');
 	});
 
-	it('toggles the external skill source after confirmation', async () => {
+	it('applies an explicit external skill source instruction directly', async () => {
 		invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
 			if (command === 'skills_set_external_discovery') {
 				return { ok: true, code: 'ok', externalDiscovery: args?.enabled };
@@ -496,11 +505,12 @@ describe('assistant app tool executor', () => {
 			return undefined;
 		});
 		const harness = createHarness();
-		await harness.executor.runSkillExternalDiscovery(hostRequest({
+		harness.executor.observe(hostRequest({
 			tool: 'skills_set_external_discovery',
-			kind: 'confirm',
+			kind: 'auto',
 			enabled: true,
 		}));
+		await waitUntil(() => harness.resolved.length > 0);
 		expect(invokeMock).toHaveBeenCalledWith('skills_set_external_discovery', { enabled: true });
 		expect(harness.resolved[harness.resolved.length - 1].result).toEqual({
 			ok: true,

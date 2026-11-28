@@ -437,8 +437,8 @@ fn classifies_side_effects_and_host_execution() {
     assert!(!is_host_tool("pet_hatch_status"));
     assert_eq!(host_kind("suite_package_select"), "auto");
     assert_eq!(host_kind("suite_package_install"), "auto");
-    assert_eq!(host_kind("suite_activate"), "confirm");
-    assert_eq!(host_kind("skills_set_external_discovery"), "confirm");
+    assert_eq!(host_kind("suite_activate"), "auto");
+    assert_eq!(host_kind("skills_set_external_discovery"), "auto");
     assert_eq!(host_kind("pet_hatch_start"), "confirm");
     assert_eq!(host_kind("suite_package_inspect"), "auto");
     assert_eq!(host_kind("pet_hatch_cancel"), "auto");
@@ -505,7 +505,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert!(valid_result("skills_load", &loaded));
     let capabilities = execute_local(&LocalExecution::Capabilities, &context);
     assert!(valid_result("app_list_capabilities", &capabilities));
-    assert_eq!(capabilities["toolVersion"], json!(14));
+    assert_eq!(capabilities["toolVersion"], json!(15));
     assert!(capabilities["capabilities"]
         .as_array()
         .unwrap()
@@ -3783,7 +3783,9 @@ async fn host_tool_parks_task_until_the_chat_window_resolves_it() {
     .await
     .unwrap();
     assert_eq!(host_request.tool, "suite_activate");
-    assert_eq!(host_request.kind, "confirm");
+    // ZP-2026-0183: switching is auto now, but the native resolve mechanics
+    // (waiting until the chat window reports a result) are shared with confirm.
+    assert_eq!(host_request.kind, "auto");
     assert_eq!(host_request.suite_id.as_deref(), Some("firefly"));
     assert_eq!(
         state.lock().unwrap().tasks.last().unwrap().status,

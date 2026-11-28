@@ -82,6 +82,9 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 	const bundles = new Map<string, PetSuitePackageBundle>();
 	const handled = new Set<string>();
 	const running = new Set<string>();
+	// Confirm requests this host build can still operate (ZP-2026-0183);
+	// anything else fails immediately so the waiting turn can finish.
+	const CONFIRM_TOOLS = new Set(['pet_hatch_start', 'pet_hatch_retry', 'skill_run']);
 
 	function preferences(): PetPreferences | null {
 		return options.preferencesService?.getSnapshot() ?? null;
@@ -226,6 +229,14 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 						reason: null,
 					})),
 				});
+				return;
+			}
+			if (request.tool === 'suite_activate') {
+				await activateSuite(request);
+				return;
+			}
+			if (request.tool === 'skills_set_external_discovery') {
+				await setExternalDiscovery(request);
 				return;
 			}
 			if (request.tool === 'suite_package_select') {
@@ -528,12 +539,72 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		}
 	}
 
+	/**
+	 * Switches the active suite on an explicit chat instruction (ZP-2026-0183).
+	 * The model activates only a uniquely named suite; the card is gone, so the
+	 * host executes directly and reports the real outcome.
+	 */
+	async function activateSuite(request: AssistantHostRequest): Promise<void> {
+		if (handled.has(request.id)) return;
+		running.add(request.id);
+		const target = request.suiteId;
+		if (!target || !options.preferencesOperations) {
+			await failTool(request, 'host-unavailable');
+			return;
+		}
+		const snapshot = preferences();
+		if (!snapshot?.suiteLibrary.suites.some((suite) => suite.id === target)) {
+			await failTool(request, 'suite-not-found');
+			return;
+		}
+		const previousSuiteId = snapshot.suiteLibrary.activeSuiteId;
+		const outcome = await options.preferencesOperations.setActiveSuiteId(target);
+		if (outcome.status === 'committed' || outcome.status === 'unchanged') {
+			await resolveTool(request, {
+				ok: true,
+				code: 'ok',
+				suiteId: target,
+				previousSuiteId,
+			});
+			return;
+		}
+		await failTool(request, outcome.status === 'conflict' ? 'revision-conflict' : 'activate-failed');
+	}
+
+	/** Applies an explicit external-skill-source instruction directly (ZP-2026-0183). */
+	async function setExternalDiscovery(request: AssistantHostRequest): Promise<void> {
+		if (handled.has(request.id)) return;
+		running.add(request.id);
+		const enabled = request.enabled;
+		if (typeof enabled !== 'boolean') {
+			await failTool(request, 'invalid-arguments');
+			return;
+		}
+		try {
+			const ack = await skillsClient.setExternalDiscovery(enabled);
+			if (!ack) {
+				await failTool(request, 'skill-set-failed');
+				return;
+			}
+			await resolveTool(request, { ok: true, code: 'ok', externalDiscovery: ack.externalDiscovery });
+		} catch (error) {
+			const code = typeof error === 'string' ? error : 'skill-set-failed';
+			await failTool(request, code);
+		}
+	}
+
 	return {
 		/** Marks a host request as observed; auto requests execute immediately. */
 		observe(request: AssistantHostRequest): void {
 			if (handled.has(request.id) || running.has(request.id)) return;
 			running.add(request.id);
-			if (request.kind === 'auto') void runAuto(request);
+			if (request.kind === 'auto') {
+				void runAuto(request);
+				return;
+			}
+			// A confirm request this build cannot operate fails immediately, so
+			// the turn ends with a readable reason instead of a dead placeholder.
+			if (!CONFIRM_TOOLS.has(request.tool)) void failTool(request, 'unsupported-tool');
 		},
 		isHandled(request: AssistantHostRequest): boolean {
 			return handled.has(request.id);
@@ -587,54 +658,6 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		},
 		/** Unified online install; see runInstall above. */
 		runInstall,
-		/** Switches the active suite after the user confirmed the host card. */
-		async runActivate(request: AssistantHostRequest): Promise<void> {
-			if (handled.has(request.id)) return;
-			running.add(request.id);
-			const target = request.suiteId;
-			if (!target || !options.preferencesOperations) {
-				await failTool(request, 'host-unavailable');
-				return;
-			}
-			const snapshot = preferences();
-			if (!snapshot?.suiteLibrary.suites.some((suite) => suite.id === target)) {
-				await failTool(request, 'suite-not-found');
-				return;
-			}
-			const previousSuiteId = snapshot.suiteLibrary.activeSuiteId;
-			const outcome = await options.preferencesOperations.setActiveSuiteId(target);
-			if (outcome.status === 'committed' || outcome.status === 'unchanged') {
-				await resolveTool(request, {
-					ok: true,
-					code: 'ok',
-					suiteId: target,
-					previousSuiteId,
-				});
-				return;
-			}
-			await failTool(request, outcome.status === 'conflict' ? 'revision-conflict' : 'activate-failed');
-		},
-		/** Toggles the external skill source policy after the user confirmed the card. */
-		async runSkillExternalDiscovery(request: AssistantHostRequest): Promise<void> {
-			if (handled.has(request.id)) return;
-			running.add(request.id);
-			const enabled = request.enabled;
-			if (typeof enabled !== 'boolean') {
-				await failTool(request, 'invalid-arguments');
-				return;
-			}
-			try {
-				const ack = await skillsClient.setExternalDiscovery(enabled);
-				if (!ack) {
-					await failTool(request, 'skill-set-failed');
-					return;
-				}
-				await resolveTool(request, { ok: true, code: 'ok', externalDiscovery: ack.externalDiscovery });
-			} catch (error) {
-				const code = typeof error === 'string' ? error : 'skill-set-failed';
-				await failTool(request, code);
-			}
-		},
 		/**
 		 * Starts a hatch generation task after the user confirmed the card.
 		 * Reuses the existing hatch task facade commands; the model only ever

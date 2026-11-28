@@ -16,8 +16,10 @@ pub(crate) mod authoring_attach;
 pub(crate) mod hatch_start;
 pub(crate) mod skill_run;
 
-// v11 adds an explicit resume action for already-submitted Hatch provider jobs.
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 14;
+// v15 removes the host confirmation card for suite_activate and
+// skills_set_external_discovery (ZP-2026-0183): explicit chat intent executes
+// directly, and unknown host tools fail immediately instead of waiting.
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 15;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_CAPABILITY_ENTRIES: usize = 64;
@@ -1012,13 +1014,12 @@ pub(crate) fn is_host_tool(name: &str) -> bool {
     )
 }
 
+/// ZP-2026-0183: only paid generation and skill scripts still wait for a
+/// host authorization; explicit switch and skill-source instructions run
+/// directly, and anything unknown fails closed.
 pub(crate) fn host_kind(name: &str) -> &'static str {
     match name {
-        "suite_activate"
-        | "skills_set_external_discovery"
-        | "pet_hatch_start"
-        | "pet_hatch_retry"
-        | "skill_run" => "confirm",
+        "pet_hatch_start" | "pet_hatch_retry" | "skill_run" => "confirm",
         _ => "auto",
     }
 }
@@ -1640,9 +1641,9 @@ fn capability_manifest() -> Vec<Value> {
         capability_entry("suite_package_restore", "none", "restore-suite-package", false, true),
         capability_entry(
             "suite_activate",
-            "approval",
+            "none",
             "switch-active-suite",
-            true,
+            false,
             true,
         ),
         capability_entry("skills_list", "none", "none", false, true),
@@ -1650,9 +1651,9 @@ fn capability_manifest() -> Vec<Value> {
         capability_entry("skills_read_reference", "none", "none", false, true),
         capability_entry(
             "skills_set_external_discovery",
-            "approval",
+            "none",
             "change-skill-setting",
-            true,
+            false,
             true,
         ),
         capability_entry(
@@ -1697,9 +1698,9 @@ fn capability_manifest() -> Vec<Value> {
 fn workflow_steps(workflow: &str) -> Vec<Value> {
     match workflow {
         "activate-suite" => vec![
-            json!({"name": "list", "description": "Call suite_list to show installed suites and identify the target suiteId.", "userAction": null}),
-            json!({"name": "confirm", "description": "Call suite_activate with that suiteId; the host shows a switch confirmation card.", "userAction": "Confirm the active pet switch in the chat card."}),
-            json!({"name": "report", "description": "Report the new active suite from the tool result; a declined confirmation is user-declined.", "userAction": null}),
+            json!({"name": "list", "description": "Call suite_list to show installed suites and identify the target suiteId. When several suites share the requested name or the target is unclear, ask in ordinary chat instead of activating.", "userAction": null}),
+            json!({"name": "activate", "description": "Call suite_activate with that suiteId when the request unambiguously names one installed suite; the host switches directly and the tool result reports the outcome.", "userAction": null}),
+            json!({"name": "report", "description": "Report the new active suite from the tool result; an activation failure carries its reason.", "userAction": null}),
         ],
         "upgrade-pet-package" => vec![
             json!({"name": "target", "description": "Call suite_list, then choose an explicit suiteId. Package metadata and names never choose a target.", "userAction": null}),

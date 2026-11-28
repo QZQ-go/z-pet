@@ -509,7 +509,7 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(14);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(15);
     expect(tools.find((tool) => tool.name === "suite_package_select").parameters.properties.sourceKind.enum)
       .toEqual(["file", "directory"]);
     expect(tools.find((tool) => tool.name === "pet_hatch_retry").parameters.properties.retryKind.enum)
@@ -519,6 +519,11 @@ describe("app tool declarations", () => {
     expect(APP_CAPABILITY).toContain("a $name token is optional");
     expect(APP_CAPABILITY).toContain("authoring_check");
     expect(APP_CAPABILITY).toContain("pinned v2 assembler and canonical validator");
+    // v15：切换与外部 Skill 源不再有确认卡，按明确指令直接执行（ZP-2026-0183）。
+    expect(APP_CAPABILITY).toContain("suite_activate switches the active pet directly");
+    expect(APP_CAPABILITY).toContain("skills_set_external_discovery applies an explicit owner instruction");
+    expect(tools.find((tool) => tool.name === "suite_activate").description).not.toContain("confirmation");
+    expect(tools.find((tool) => tool.name === "skills_set_external_discovery").description).not.toContain("host card");
   });
 });
 

@@ -290,35 +290,11 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     </div>`;
   }
 
+  /** ZP-2026-0183：时间线只承载对话、工作状态与真实结果。切换与 Skill 源设置
+   *  按明确聊天指令直接执行，未知或不支持的宿主工具即时失败，因此不再渲染
+   *  切换卡、Skill 源卡或“等待应用操作”占位卡。 */
   function hostRequestHtml(request: AssistantHostRequest): string {
     const id = escapeHtml(request.id);
-    if (request.kind === 'auto' && request.tool.startsWith('suite_package_')) return '';
-    if (request.tool === 'suite_activate') {
-      const target = appTools?.suiteNameOf(request.suiteId) ?? request.suiteId ?? '目标套组';
-      const current = appTools?.activeSuiteId();
-      const currentName = current ? appTools?.suiteNameOf(current) ?? current : null;
-      return `<section class="pet-chat-assistant__approval" data-assistant-host="${id}" aria-label="等待确认切换当前桌宠">
-        <p class="pet-chat-assistant__target">把当前桌宠切换为「${escapeHtml(target)}」</p>
-        ${currentName ? `<p class="pet-chat-assistant__path">当前桌宠：${escapeHtml(currentName)}</p>` : ''}
-        <p class="pet-chat-assistant__notice">切换只改变当前桌宠；已安装套组保持不变。</p>
-        <div class="pet-chat-assistant__actions">
-          <button class="pet-ui-button pet-ui-button--primary" data-assistant-host-confirm="${id}" data-assistant-focus="host-confirm-${id}" type="button"${pendingAction ? ' disabled' : ''}>确认切换</button>
-          <button class="pet-ui-button pet-ui-button--ghost" data-assistant-host-decline="${id}" data-assistant-focus="host-decline-${id}" type="button"${pendingAction ? ' disabled' : ''}>取消</button>
-        </div>
-      </section>`;
-    }
-    if (request.tool === 'skills_set_external_discovery') {
-      return `<section class="pet-chat-assistant__approval" data-assistant-host="${id}" aria-label="等待确认修改外部 Skill 源">
-        <p class="pet-chat-assistant__target">${request.enabled ? '开启' : '关闭'}外部全局 Skill 源</p>
-        <p class="pet-chat-assistant__notice">${request.enabled
-          ? '开启后会扫描 ~/.agents、~/.codex、~/.zcode、~/.openclaw、~/.claude 的 skills 目录，并把发现的 Skill 描述提供给桌宠；需要时可使用 $skill-name。'
-          : '关闭后不再扫描外部目录，也不会把外部 Skill 元数据放入上下文；已导入内容保留。'}</p>
-        <div class="pet-chat-assistant__actions">
-          <button class="pet-ui-button pet-ui-button--primary" data-assistant-host-confirm-skill-discovery="${id}" data-assistant-focus="host-confirm-${id}" type="button"${pendingAction ? ' disabled' : ''}>确认修改</button>
-          <button class="pet-ui-button pet-ui-button--ghost" data-assistant-host-decline="${id}" data-assistant-focus="host-decline-${id}" type="button"${pendingAction ? ' disabled' : ''}>取消</button>
-        </div>
-      </section>`;
-    }
     if (request.tool === 'pet_hatch_start') {
       const profile = request.interactionProfile;
       const plan = request.generationPlan;
@@ -411,9 +387,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         </div>
       </section>`;
     }
-    return `<section class="pet-chat-assistant__approval" data-assistant-host="${id}" aria-label="等待应用操作">
-      <p class="pet-chat-assistant__target">${escapeHtml(TOOL_LABELS[request.tool] ?? '应用操作')}执行中</p>
-    </section>`;
+    return '';
   }
 
   function commandHtml(command: string, focusKey: string): string {
@@ -952,16 +926,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         const approval = snapshot?.tasks.find((task) => task.id === taskId)?.approval;
         if (!approval || approval.id !== approvalId) return;
         void action(async (id) => { await client!.resolveApproval(id, taskId, approvalId, allow); }, '授权未能处理，任务仍在等待，请重试。');
-      });
-    });
-    root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-confirm]').forEach((button) => {
-      listen(button, 'click', () => {
-        void handleHostAction(button.dataset.assistantHostConfirm!, (request) => appTools!.runActivate(request), () => '切换未能完成，请重试。');
-      });
-    });
-    root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-confirm-skill-discovery]').forEach((button) => {
-      listen(button, 'click', () => {
-        void handleHostAction(button.dataset.assistantHostConfirmSkillDiscovery!, (request) => appTools!.runSkillExternalDiscovery(request), () => '外部 Skill 源设置未能修改，请重试或在控制台调整。');
       });
     });
     root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-confirm-hatch-start]').forEach((button) => {
