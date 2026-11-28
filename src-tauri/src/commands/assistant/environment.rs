@@ -34,7 +34,6 @@ pub(crate) struct Environment {
     /// 子进程实际使用的 `PATH`。
     pub path: String,
     directories: Vec<PathBuf>,
-    home: Option<PathBuf>,
 }
 
 pub(crate) fn current() -> &'static Environment {
@@ -67,7 +66,6 @@ fn discover() -> Environment {
     Environment {
         path,
         directories,
-        home,
     }
 }
 
@@ -165,7 +163,10 @@ mod tests {
         }
         // 系统工具目录一定在候选表里；用户目录只有真实存在时才出现。
         assert!(environment.directories.iter().any(|d| d == Path::new("/usr/bin")));
-        if let Some(home) = &environment.home {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|home| home.is_absolute());
+        if let Some(home) = &home {
             let local = home.join(".local/bin");
             assert_eq!(environment.directories.contains(&local), local.is_dir());
         }

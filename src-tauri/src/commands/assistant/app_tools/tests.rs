@@ -1618,7 +1618,8 @@ async fn hatch_start_pins_reference_bytes_before_card_and_cancel_drops_pending_c
                     .unwrap()
                     .contains(&format!("projects/{}/README.md", started.project_id)));
                 assert!(!root.path().join("hatch-tasks").exists());
-                json!({"ok":true,"code":"ok","taskId":started.task_id,"status":started.status,"phase":started.phase,"petName":"角色","projectId":started.project_id,"projectPath":started.project_path})
+                // status/phase 的权威值在管道启动后的 snapshot 里，这里只校验结果形状。
+                json!({"ok":true,"code":"ok","taskId":started.task_id,"status":"pending","phase":"pending","petName":"角色","projectId":started.project_id,"projectPath":started.project_path})
             }
             Err(code) => {
                 match scenario {
@@ -1733,7 +1734,8 @@ async fn hatch_start_places_each_task_in_a_creative_project() {
             .find(|entry| entry.id == task).unwrap().host_request.as_ref().unwrap().id.clone();
         let prepared = claim_hatch_start(&mut guard.state.lock().unwrap(), task, &request_id).unwrap();
         let started = prepared.create_verified(&guard.state.lock().unwrap(), task).unwrap();
-        let result = json!({"ok":true,"code":"ok","taskId":started.task_id,"status":started.status,"phase":started.phase,"petName":"角色",
+        // 生产路径的 status/phase 取管道启动后的 snapshot，这里只校验结果形状，用占位值。
+        let result = json!({"ok":true,"code":"ok","taskId":started.task_id,"status":"pending","phase":"pending","petName":"角色",
             "projectId":started.project_id,"projectPath":started.project_path});
         assert!(valid_result("pet_hatch_start", &result), "{result}");
         super::super::resolve_app_tool_for_test(&guard.state, task, &request_id, result, "pet-chat").unwrap();

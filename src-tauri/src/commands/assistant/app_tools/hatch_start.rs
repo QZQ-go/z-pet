@@ -43,8 +43,6 @@ pub(crate) struct PreparedHatchStart {
 
 pub(crate) struct StartedHatch {
     pub task_id: String,
-    pub status: String,
-    pub phase: String,
     pub hatch_root: PathBuf,
     pub project_id: String,
     pub project_path: String,
@@ -259,8 +257,6 @@ impl PreparedHatchStart {
             return Err("project-unavailable".to_owned());
         }
         Ok(StartedHatch {
-            status: created["status"].as_str().unwrap_or("unknown").to_owned(),
-            phase: created["phase"].as_str().unwrap_or("unknown").to_owned(),
             project_path: project.path(&state.workspace),
             project_id: project.id,
             hatch_root,

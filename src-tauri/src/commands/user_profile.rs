@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::fs;
 use std::io::Write;
 use std::time::{SystemTime, UNIX_EPOCH};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use tauri::WebviewWindow;
 
 use super::policy;
@@ -106,6 +106,7 @@ fn user_profile_paths_for(profile: &crate::profile::Profile) -> UserProfilePaths
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn exposes_only_the_settings_file_under_the_profile_data_partition() {
