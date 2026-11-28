@@ -352,7 +352,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         <p class="pet-chat-assistant__path">工程位置：${escapeHtml(request.projectId ? `projects/${request.projectId}（续做已有工程）` : request.projectPath ?? '当前工作区的 projects/ 下新建')}</p>
         ${generationDetails}
         ${profileLines.length ? `<p class="pet-chat-assistant__path">互动设定（将写入生成包的动作路由）：</p>${profileLines.map((line) => `<p class="pet-chat-assistant__path">· ${escapeHtml(line)}</p>`).join('')}` : '<p class="pet-chat-assistant__notice">动作与点击路由按本次角色动作计划构包，可在安装前检查实际配置。</p>'}
-        <p class="pet-chat-assistant__notice">生成会调用已配置的图像服务并消耗额度。完成后可预览并安装为新套组；安装不切换当前桌宠，切换需另行确认。</p>
+        <p class="pet-chat-assistant__notice">生成会调用已配置的图像服务并消耗额度。完成后可预览并安装为新套组；安装不切换当前桌宠，需要切换时会按你的明确指令处理。</p>
         <div class="pet-chat-assistant__actions">
           <button class="pet-ui-button pet-ui-button--primary" data-assistant-host-confirm-hatch-start="${id}" data-assistant-focus="host-confirm-${id}" type="button"${pendingAction ? ' disabled' : ''}>确认生成</button>
           <button class="pet-ui-button pet-ui-button--ghost" data-assistant-host-decline="${id}" data-assistant-focus="host-decline-${id}" type="button"${pendingAction ? ' disabled' : ''}>取消</button>

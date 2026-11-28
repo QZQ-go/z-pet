@@ -480,17 +480,7 @@ mod tests {
             let address = listener.local_addr().unwrap();
             let asset_url = format!("http://127.0.0.1:{}/image.png", address.port());
             for _ in 0..2 {
-                let deadline = Instant::now() + Duration::from_secs(5);
-                let (mut stream, _) = loop {
-                    match listener.accept() {
-                        Ok(connection) => break connection,
-                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                            assert!(Instant::now() < deadline, "mock server timed out");
-                            thread::sleep(Duration::from_millis(5));
-                        }
-                        Err(error) => panic!("mock server accept failed: {error}"),
-                    }
-                };
+                let mut stream = accept_mock_connection(&listener);
                 let request = read_mock_request(&mut stream);
                 let first_line = request.lines().next().unwrap_or_default().to_owned();
                 requests.push(format!("{first_line}\n{request}"));
@@ -511,14 +501,83 @@ mod tests {
         })
     }
 
+    fn serve_mock_generation(
+        listener: TcpListener,
+        png: Vec<u8>,
+    ) -> thread::JoinHandle<Vec<String>> {
+        thread::spawn(move || {
+            let address = listener.local_addr().unwrap();
+            let asset_url = format!("http://127.0.0.1:{}/image.png", address.port());
+            let mut requests = Vec::new();
+            for _ in 0..3 {
+                let mut stream = accept_mock_connection(&listener);
+                let request = read_mock_request(&mut stream);
+                let first_line = request.lines().next().unwrap_or_default().to_owned();
+                let (content_type, body) = if first_line.starts_with("POST /v1/api/generate ") {
+                    ("application/json", br#"{"id":"fixture-job-1"}"#.to_vec())
+                } else if first_line.starts_with("GET /v1/api/result?") {
+                    (
+                        "application/json",
+                        serde_json::to_vec(&json!({
+                            "status": "succeeded",
+                            "results": [{"url": asset_url}],
+                        }))
+                        .unwrap(),
+                    )
+                } else if first_line.starts_with("GET /image.png ") {
+                    ("image/png", png.clone())
+                } else {
+                    panic!("unexpected mock request: {first_line}");
+                };
+                requests.push(request);
+                write_mock_response(&mut stream, content_type, &body);
+            }
+            requests
+        })
+    }
+
+    fn accept_mock_connection(listener: &TcpListener) -> TcpStream {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match listener.accept() {
+                Ok((stream, _)) => return stream,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    assert!(Instant::now() < deadline, "mock server timed out");
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Err(error) => panic!("mock server accept failed: {error}"),
+            }
+        }
+    }
+
     fn read_mock_request(stream: &mut TcpStream) -> String {
         let mut request = Vec::new();
         let mut buffer = [0u8; 1024];
-        while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+        let expected_length = loop {
+            if let Some(header_end) = request.windows(4).position(|window| window == b"\r\n\r\n") {
+                let header_end = header_end + 4;
+                let headers = String::from_utf8_lossy(&request[..header_end]);
+                let content_length = headers
+                    .lines()
+                    .find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        name.eq_ignore_ascii_case("content-length")
+                            .then(|| value.trim().parse::<usize>().ok())
+                            .flatten()
+                    })
+                    .unwrap_or(0);
+                break header_end + content_length;
+            }
             let count = stream.read(&mut buffer).unwrap();
             assert!(count > 0, "mock request ended before headers");
             request.extend_from_slice(&buffer[..count]);
             assert!(request.len() <= 16 * 1024, "mock request header too large");
+        };
+        while request.len() < expected_length {
+            let count = stream.read(&mut buffer).unwrap();
+            assert!(count > 0, "mock request ended before its body");
+            request.extend_from_slice(&buffer[..count]);
+            assert!(request.len() <= 128 * 1024, "mock request body too large");
         }
         String::from_utf8(request).unwrap()
     }
@@ -531,6 +590,60 @@ mod tests {
         )
         .unwrap();
         stream.write_all(body).unwrap();
+    }
+
+    #[test]
+    fn approved_generation_plan_sends_one_request_to_the_selected_mock_recipient() {
+        let root = tempfile::tempdir().unwrap();
+        let (task, run) = resumable_task(root.path());
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let endpoint_port = listener.local_addr().unwrap().port();
+        let endpoint = format!("http://127.0.0.1:{endpoint_port}");
+        let server = serve_mock_generation(listener, png_fixture());
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        runtime
+            .block_on(generate_with_key_at_endpoint(
+                &task,
+                &run,
+                "fixture-only-key",
+                Some(&endpoint),
+                true,
+            ))
+            .unwrap();
+
+        let requests = server.join().unwrap();
+        let posts: Vec<_> = requests
+            .iter()
+            .filter(|request| request.starts_with("POST /v1/api/generate "))
+            .collect();
+        let polls: Vec<_> = requests
+            .iter()
+            .filter(|request| request.starts_with("GET /v1/api/result?"))
+            .collect();
+        let downloads: Vec<_> = requests
+            .iter()
+            .filter(|request| request.starts_with("GET /image.png "))
+            .collect();
+        assert_eq!(posts.len(), 1);
+        assert_eq!(polls.len(), 1);
+        assert_eq!(downloads.len(), 1);
+        assert!(posts[0]
+            .to_ascii_lowercase()
+            .contains(&format!("host: 127.0.0.1:{endpoint_port}")));
+        assert!(posts[0]
+            .to_ascii_lowercase()
+            .contains("authorization: bearer fixture-only-key"));
+        let body = posts[0].split_once("\r\n\r\n").unwrap().1;
+        let payload: Value = serde_json::from_str(body).unwrap();
+        assert_eq!(payload["model"], "gpt-image-2.5-sunburst");
+        let request = read_required_run_json(&run, "zpet_request.json").unwrap();
+        assert_eq!(
+            payload["prompt"],
+            request["generationPlan"]["outputs"][0]["prompt"]
+        );
+        assert!(payload.get("credentialRef").is_none());
+        assert!(!body.contains("fixture-only-key"));
     }
 
     #[test]
