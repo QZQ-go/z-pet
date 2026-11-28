@@ -891,22 +891,16 @@ describe('assistant application tool host requests', () => {
     return { root, controller, client: f.client, set: f.set };
   }
 
-  it('renders a select card with picker and path actions and forwards declines', async () => {
-    const decline = vi.fn(async () => {
-      // The native side clears the host request after resolve.
-    });
-    const appTools = { observe: vi.fn(), isHandled: vi.fn(() => false), decline };
-    const { root, controller, set } = mountWithTools(appTools, hostWaitingTask('suite_package_select', { payloadPath: '/Downloads/foo.zpet' }));
+  it.each([{}, { payloadPath: '/Downloads/foo.zpet' }, { sourceKind: 'directory' }])('observes package selection without rendering a host card', async (source) => {
+    const appTools = { observe: vi.fn() };
+    const task = hostWaitingTask('suite_package_select', { kind: 'auto', ...source });
+    const { root, controller } = mountWithTools(appTools, task);
     await controller.refresh();
-    expect(root.textContent).toContain('选择要导入的桌宠包');
-    expect(root.textContent).toContain('/Downloads/foo.zpet');
-    // Confirm requests are observed once (registration only); the card waits for the user.
+    await controller.refresh();
     expect(appTools.observe).toHaveBeenCalledTimes(1);
-    click(root, '[data-assistant-host-decline]');
-    await vi.waitFor(() => expect(decline).toHaveBeenCalledTimes(1));
-    set(fixture('pet-a', [{ ...hostWaitingTask('suite_package_select'), status: 'running', hostRequest: null }]));
-    await controller.refresh();
+    expect(appTools.observe).toHaveBeenCalledWith(task.hostRequest);
     expect(root.querySelector('[data-assistant-host]')).toBeNull();
+    expect(root.textContent).not.toContain('/Downloads/foo.zpet');
   });
 
   it('shows the skill execution details and runs only after explicit confirmation', async () => {
@@ -1068,7 +1062,7 @@ describe('assistant application tool host requests', () => {
     // The app layer owns the job, so the chat only observes the request once.
     expect(observe).toHaveBeenCalledTimes(1);
     expect(observe).toHaveBeenCalledWith(installTask.hostRequest);
-    expect(root.textContent).not.toContain('确认安装桌宠包');
+    expect(root.querySelector('[data-assistant-host]')).toBeNull();
     expect(root.querySelector('[data-assistant-host-confirm]')).toBeNull();
     expect(root.querySelector('[data-assistant-host-trust-persona]')).toBeNull();
     expect(runInstall).not.toHaveBeenCalled();

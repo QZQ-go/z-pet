@@ -47,8 +47,8 @@ Hatch 不接受研究 sidecar、persona 或 lore 正文，当前 typed app tools
 
 ## 投递、安装与激活
 
-- Hatch 成品通过 `pet_hatch_prepare_install(taskId)` 投递到 inbox，得到 `requestId` 与 SHA-256。助手自己组装出的包在用户要求安装时，直接调用 `suite_package_install({path})`；宿主会先把包交接到 inbox，再提交 app-owned 在线 job，不经过包选择卡。
-- 用户从已有文件或目录导入时，使用 `suite_package_select` 打开宿主选择器；不要用它交接助手刚组装出的包。普通安装校验后**创建新套组**，不按名称或 `metadata.id` 覆盖现有套组；没有最终安装确认卡，也不切换 active pet。
+- 用户说“安装这个包”或“制作并安装”就已同意这次安装。有包文件或包目录的路径时，直接调用 `suite_package_install({path})`，宿主会投递到 inbox 并提交在线 job。有投递回执时，直接调用 `suite_package_install({requestId})`。Hatch 成品用 `pet_hatch_prepare_install(taskId)` 取得该回执。即使旧工程的 `nextStep` 提示先选包，也沿用已知的成品路径或回执。
+- 只要求制作、交付文件或检查时，完成该项就停止。是否要安装仍不明确时，用普通聊天询问，等用户答复。已经明确要安装、但缺少包的路径和回执时，调用 `suite_package_select({})` 打开系统文件选择器；需要选择包目录时用 `suite_package_select({sourceKind: "directory"})`。用户取消就停止，选好后用返回的 `requestId` 安装。普通安装校验后**创建新套组**，当前桌宠保持活动。
 - 用户明确要求替换某只已安装桌宠时，先用 `suite_list` 取得目标 `suiteId`，再用 `suite_package_inspect({requestId})` 向用户核对包名称、作者、版本和摘要；随后调用 `suite_package_upgrade({requestId, suiteId})`。升级目标必须是明确的本机 `suiteId`，不得从包 ID、名称或版本推断。升级会整体替换该套组的包管理内容（包括外观、动作、图库成员、头像和随包角色数据），本机对此类字段所做的编辑也会被替换；保留本机 `suiteId` 和当前 active 状态。聊天历史、助理空间、凭据及应用设置不属于包内容。
 - 用户明确请求回到最近版本时，对同一个 `suiteId` 调用 `suite_package_restore({suiteId})`。恢复使用该套组唯一的持久恢复槽并与当前包整包交换；成功后当前版本进入同一恢复槽，因此两个版本可互换，不形成历史列表。没有可用恢复槽或操作失败时按返回错误报告，不声称恢复成功。
 - `suite_package_install`、`suite_package_upgrade` 与 `suite_package_restore` 都由 app-owned 在线 job 执行。只有返回 `status: committed` 才报告完成；`pending` 表示已接受，保留同一 `operationId`，用 `suite_package_status({operationId})` 查询终态。`received`/`validating`/`queued`/`installing` 为非终态，`committed`/`failed` 为终态；查询之间保持间隔，不重复提交或改变 payload。聊天结束或重启后仍可按 `operationId` 查询；`failed` 按返回的 `errorCode` 处理。工具不可用时如实报告“已提交，尚未确认完成”。

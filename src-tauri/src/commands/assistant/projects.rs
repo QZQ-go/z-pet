@@ -250,7 +250,7 @@ impl Project {
         }));
         self.record["lastStage"] = json!("生成任务已创建");
         self.record["nextStep"] = json!(
-            "用 pet_hatch_status 查询生成进度；完成后用 pet_hatch_prepare_install 投递安装，或继续完善工程"
+            "用 pet_hatch_status 查询生成进度，完成后按用户要求交付成品或安装"
         );
         self.record["updatedAt"] = json!(now());
     }
@@ -279,7 +279,7 @@ impl Project {
         let (stage, next) = match status {
             "completed" => (
                 "生成完成，package.zpet 已就绪".to_owned(),
-                "pet_hatch_prepare_install 投递安装，或用 skill_run 继续组包与导出".to_owned(),
+                "交付成品。用户明确要求安装时，用 pet_hatch_prepare_install 取得 requestId，再调用 suite_package_install({requestId})".to_owned(),
             ),
             "failed" => (
                 "生成失败，已完成的图片保留".to_owned(),
@@ -460,8 +460,9 @@ pub(crate) fn record_export(workspace: &Path, project_root: &Path, report: &Valu
     project.record["currentVersion"] = json!(version);
     project.record["status"] = json!(STATUS_ACTIVE);
     project.record["lastStage"] = json!(format!("已导出 v{version}"));
-    project.record["nextStep"] =
-        json!("用 suite_package_select 交付 exports 里的包并 suite_package_install 安装；修改后导出新版本");
+    project.record["nextStep"] = json!(
+        "交付 exports 里的版本包。用户明确要求安装时，用导出包路径直接调用 suite_package_install({path})"
+    );
     project.record["updatedAt"] = json!(now());
     if project.save().is_ok() {
         let _ = update_index(workspace, &project);

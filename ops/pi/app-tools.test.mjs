@@ -159,6 +159,9 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("ai_connection_list", {})).toEqual({});
     expect(validateAppToolArguments("inbox_status", {})).toEqual({});
     expect(validateAppToolArguments("suite_package_select", {})).toEqual({});
+    for (const sourceKind of ["file", "directory"]) {
+      expect(validateAppToolArguments("suite_package_select", { sourceKind })).toEqual({ sourceKind });
+    }
     expect(validateAppToolArguments("suite_package_select", { path: "/Downloads/foo.zpet" })).toEqual({ path: "/Downloads/foo.zpet" });
     expect(validateAppToolArguments("suite_package_inspect", { requestId: "req-1" })).toEqual({ requestId: "req-1" });
     expect(validateAppToolArguments("suite_package_preview_install", { requestId: "req-1" })).toEqual({ requestId: "req-1" });
@@ -240,6 +243,9 @@ describe("app tool arguments", () => {
     ["install with neither request nor path", "suite_package_install", {}],
     ["install with empty path", "suite_package_install", { path: "  " }],
     ["empty path", "suite_package_select", { path: "  " }],
+    ["select with both path and picker type", "suite_package_select", { path: "/tmp/Pet.zpet", sourceKind: "file" }],
+    ["unknown picker type", "suite_package_select", { sourceKind: "zip" }],
+    ["null picker type", "suite_package_select", { sourceKind: null }],
     ["nul in path", "suite_package_select", { path: "/tmp/\0.zpet" }],
     ["null args", "suite_list", null],
     ["array args", "suite_list", []],
@@ -503,7 +509,9 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(13);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(14);
+    expect(tools.find((tool) => tool.name === "suite_package_select").parameters.properties.sourceKind.enum)
+      .toEqual(["file", "directory"]);
     expect(tools.find((tool) => tool.name === "pet_hatch_retry").parameters.properties.retryKind.enum)
       .toContain("resume-submission");
     expect(APP_CAPABILITY).toContain("proactively call skills_list and skills_load");

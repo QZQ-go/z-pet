@@ -129,11 +129,6 @@ export async function mountAuthoringChatE2eObserver(root: HTMLElement, controlle
         return readValue();
       }, ready);
     }
-    if (newPet) {
-      const snapshot = await invoke<Snapshot>('assistant_snapshot', { suiteId: authorSuite });
-      const fixture = new URL(window.location.href).searchParams.get('fixture');
-      if (!fixture || !(await fetch(new URL('/e2e-control/new-pet-workspace', fixture), { method: 'POST', body: JSON.stringify({ workspacePath: snapshot.workspacePath }) })).ok) throw new Error('new-pet-workspace-registration-failed');
-    }
     if (action === 'pi-responses-images-authoring-reopen') {
       session = await until('reopen-session', read, Boolean);
       if (!session) throw new Error('reopen-session-missing');
@@ -145,7 +140,6 @@ export async function mountAuthoringChatE2eObserver(root: HTMLElement, controlle
       if (!input) throw new Error('composer-missing');
       input.value = GENERATED_MESSAGE; input.dispatchEvent(new Event('input', { bubbles: true }));
       const send = await until('send', () => root.querySelector<HTMLButtonElement>('[data-chat-send]'), (value) => Boolean(value && !value.disabled)); send!.click();
-      const deliver = await untilRun('generated-inbox-confirmation', () => root.querySelector<HTMLButtonElement>('[data-assistant-host-deliver]'), Boolean); deliver!.click();
       await untilRun('generated-completed-reply', read, (value) => isAuthoringReplyComplete(value?.messages, requestMessage, expectedReply));
       const snapshot = await invoke<Snapshot>('assistant_snapshot', { suiteId: authorSuite });
       const task = snapshot.tasks.find((entry) => entry.status === 'completed' && entry.operations.some((operation) => operation.tool === 'suite_package_status' && operation.ok) && !entry.operations.some((operation) => operation.tool === 'skill_run'));
@@ -179,13 +173,13 @@ export async function mountAuthoringChatE2eObserver(root: HTMLElement, controlle
       const before = await invoke<Snapshot>('assistant_snapshot', { suiteId: authorSuite });
       add('skill:requires-confirmation-before-execution', !before.tasks.some((task) => task.operations.some((operation) => operation.tool === 'skill_run' && operation.ok)));
       confirm!.click();
-      const deliver = await untilRun('inbox-confirmation', () => root.querySelector<HTMLButtonElement>('[data-assistant-host-deliver]'), Boolean); deliver!.click();
       const completed = await untilRun('completed-reply', read, (value) => isAuthoringReplyComplete(value?.messages, requestMessage, expectedReply));
       add('chat:success-from-committed-tool-result', Boolean(completed));
       const snapshot = await invoke<Snapshot>('assistant_snapshot', { suiteId: authorSuite });
       const task = snapshot.tasks.find((entry) => entry.operations.some((operation) => operation.tool === 'skill_run'));
       add('task:completed', task?.status === 'completed');
-      for (const tool of ['authoring_check', 'authoring_attach_image', 'skill_run', 'suite_package_select', 'suite_package_inspect', 'suite_package_install', 'suite_package_status']) {
+      add('install:uses-export-without-picking-again', task?.operations.some((operation) => operation.tool === 'suite_package_select') === false);
+      for (const tool of ['authoring_check', 'authoring_attach_image', 'skill_run', 'suite_package_install', 'suite_package_status']) {
         add(`native:${tool}-successful`, task?.operations.some((operation) => operation.tool === tool && operation.ok) === true);
       }
     }

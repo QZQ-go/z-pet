@@ -292,22 +292,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
 
   function hostRequestHtml(request: AssistantHostRequest): string {
     const id = escapeHtml(request.id);
-    if (request.tool === 'suite_package_select') {
-      const pathLine = request.payloadPath
-        ? `<p class="pet-chat-assistant__path">包路径：${escapeHtml(request.payloadPath)}</p>`
-        : '';
-      return `<section class="pet-chat-assistant__approval" data-assistant-host="${id}" aria-label="等待选择桌宠包">
-        <p class="pet-chat-assistant__target">选择要导入的桌宠包</p>
-        <p class="pet-chat-assistant__notice">包会先投递到当前桌宠的收件箱，经检查与预览、且你确认安装后才会导入为新套组；不会自动切换当前桌宠。</p>
-        ${pathLine}
-        <div class="pet-chat-assistant__actions">
-          <button class="pet-ui-button pet-ui-button--primary" data-assistant-host-pick-file="${id}" data-assistant-focus="host-file-${id}" type="button"${pendingAction ? ' disabled' : ''}>选择包文件…</button>
-          <button class="pet-ui-button pet-ui-button--ghost" data-assistant-host-pick-directory="${id}" data-assistant-focus="host-dir-${id}" type="button"${pendingAction ? ' disabled' : ''}>选择包目录…</button>
-          ${request.payloadPath ? `<button class="pet-ui-button pet-ui-button--ghost" data-assistant-host-deliver="${id}" data-assistant-focus="host-deliver-${id}" type="button"${pendingAction ? ' disabled' : ''}>投递上面的路径</button>` : ''}
-          <button class="pet-ui-button pet-ui-button--ghost" data-assistant-host-decline="${id}" data-assistant-focus="host-decline-${id}" type="button"${pendingAction ? ' disabled' : ''}>取消</button>
-        </div>
-      </section>`;
-    }
+    if (request.kind === 'auto' && request.tool.startsWith('suite_package_')) return '';
     if (request.tool === 'suite_activate') {
       const target = appTools?.suiteNameOf(request.suiteId) ?? request.suiteId ?? '目标套组';
       const current = appTools?.activeSuiteId();
@@ -968,15 +953,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         if (!approval || approval.id !== approvalId) return;
         void action(async (id) => { await client!.resolveApproval(id, taskId, approvalId, allow); }, '授权未能处理，任务仍在等待，请重试。');
       });
-    });
-    root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-pick-file]').forEach((button) => {
-      listen(button, 'click', () => { void handleHostAction(button.dataset.assistantHostPickFile!, (request) => appTools!.selectWithPicker(request, 'file')); });
-    });
-    root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-pick-directory]').forEach((button) => {
-      listen(button, 'click', () => { void handleHostAction(button.dataset.assistantHostPickDirectory!, (request) => appTools!.selectWithPicker(request, 'directory')); });
-    });
-    root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-deliver]').forEach((button) => {
-      listen(button, 'click', () => { void handleHostAction(button.dataset.assistantHostDeliver!, (request) => appTools!.deliverRequestedPath(request)); });
     });
     root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-confirm]').forEach((button) => {
       listen(button, 'click', () => {

@@ -5,6 +5,7 @@ const AI_STORE_PERMISSIONS = [
 	"store:allow-load",
 	"store:allow-reload",
 	"store:allow-get",
+	"store:allow-entries",
 	"store:allow-set",
 	"store:allow-save",
 ];

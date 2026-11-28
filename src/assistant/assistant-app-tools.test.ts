@@ -150,6 +150,61 @@ describe('assistant app tool executor', () => {
 		memoryDriver.__index = null;
 	});
 
+	it.each([
+		{ name: 'known package path', payloadPath: 'projects/pet/exports/new.zpet', sourceKind: undefined, picked: undefined, deliveredKind: 'zpet' },
+		{ name: 'file picker', payloadPath: undefined, sourceKind: undefined, picked: '/Downloads/new.zip', deliveredKind: 'zip' },
+		{ name: 'directory picker', payloadPath: undefined, sourceKind: 'directory' as const, picked: '/Downloads/new-pet', deliveredKind: 'directory' },
+	])('delivers a $name once without installing', async ({ payloadPath, sourceKind, picked, deliveredKind }) => {
+		const submit = vi.fn();
+		const { client, executor, resolved } = createHarness({ installService: { submit } as never });
+		const receipt = { requestId: 'delivery-1', sourceKind: deliveredKind, payloadBytes: 123, payloadSha256: 'a'.repeat(64) };
+		client.deliverInboxPayload.mockResolvedValue(receipt);
+		openDialogMock.mockResolvedValue(picked);
+		const request = hostRequest({ tool: 'suite_package_select', requestId: undefined, payloadPath, sourceKind });
+		executor.observe(request);
+		executor.observe(request);
+		await waitUntil(() => resolved.length > 0);
+		if (payloadPath) {
+			expect(openDialogMock).not.toHaveBeenCalled();
+		} else {
+			expect(openDialogMock).toHaveBeenCalledTimes(1);
+			expect(openDialogMock).toHaveBeenCalledWith(sourceKind === 'directory'
+				? { multiple: false, directory: true }
+				: { multiple: false, filters: [{ name: 'z-pet package', extensions: ['zpet', 'zip'] }] });
+		}
+		expect(client.deliverInboxPayload).toHaveBeenCalledTimes(1);
+		expect(client.deliverInboxPayload).toHaveBeenCalledWith('pet-1', payloadPath ?? picked);
+		expect(resolved).toEqual([{ requestId: request.id, result: { ok: true, code: 'ok', ...receipt } }]);
+		expect(submit).not.toHaveBeenCalled();
+	});
+
+	it('resolves a cancelled picker once without delivering or reopening it', async () => {
+		const { client, executor, resolved } = createHarness();
+		openDialogMock.mockResolvedValue(null);
+		const request = hostRequest({ tool: 'suite_package_select', requestId: undefined });
+		executor.observe(request);
+		await waitUntil(() => resolved.length > 0);
+		executor.observe(request);
+		expect(openDialogMock).toHaveBeenCalledTimes(1);
+		expect(client.deliverInboxPayload).not.toHaveBeenCalled();
+		expect(resolved).toEqual([{ requestId: request.id, result: { ok: false, code: 'user-declined' } }]);
+	});
+
+	it('installs a known package path directly and records the staged inbox result', async () => {
+		const submit = vi.fn(async () => ({ status: 'committed', job: { operationId: 'op-staged' }, suiteId: 'new', suiteName: 'New pet', assetCount: 1 }));
+		const { client, executor, receipts, resolved, setActiveSuiteId } = createHarness({ installService: { submit } as never });
+		client.deliverInboxPayload.mockResolvedValue({ requestId: 'req-staged', operationId: 'op-staged', payload: 'payload.zpet', payloadSha256: 'a'.repeat(64) });
+		const request = hostRequest({ tool: 'suite_package_install', requestId: undefined, payloadPath: 'projects/pet/exports/new.zpet' });
+		executor.observe(request);
+		await waitUntil(() => resolved.length > 0);
+		expect(openDialogMock).not.toHaveBeenCalled();
+		expect(client.deliverInboxPayload).toHaveBeenCalledWith('pet-1', request.payloadPath);
+		expect(submit).toHaveBeenCalledWith({ path: '/workspace/inbox/req-staged/payload.zpet' }, { origin: 'assistant', operationId: 'op-staged', waitMs: 15_000 });
+		expect(resolved[0].result).toMatchObject({ requestId: 'req-staged', status: 'committed', suiteId: 'new' });
+		expect(receipts[0]).toMatchObject({ requestId: 'req-staged', status: 'installed' });
+		expect(setActiveSuiteId).not.toHaveBeenCalled();
+	});
+
 	it('inspects a delivered archive and returns a low-sensitive summary', async () => {
 		const bundle = createBundle();
 		bundle.manifest.metadata.author = '';

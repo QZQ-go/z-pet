@@ -207,7 +207,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		};
 	}
 
-	/** Auto tools: connection list, package inspect and install preview. */
+	/** Runs the native host requests classified as automatic. */
 	async function runAuto(request: AssistantHostRequest): Promise<void> {
 		if (handled.has(request.id) || !running.has(request.id)) return;
 		try {
@@ -226,6 +226,10 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 						reason: null,
 					})),
 				});
+				return;
+			}
+			if (request.tool === 'suite_package_select') {
+				await selectPackage(request);
 				return;
 			}
 			if (request.tool === 'suite_package_inspect') {
@@ -378,6 +382,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 				// A supplied path still enters the managed inbox first; that is
 				// the delivery step, not an install confirmation.
 				const delivery = await client.deliverInboxPayload(suiteId, requestedPath);
+				request = { ...request, requestId: delivery.requestId };
 				operationId = delivery.operationId;
 				expectedPackageSha256 = delivery.payloadSha256;
 				path = `${workspace}/inbox/${delivery.requestId}/${delivery.payload}`;
@@ -485,10 +490,27 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		});
 	}
 
-	async function deliver(path: string, request: AssistantHostRequest): Promise<void> {		const suiteId = options.getSuiteId();
+	async function selectPackage(request: AssistantHostRequest): Promise<void> {
+		const suiteId = options.getSuiteId();
 		if (!suiteId) {
 			await failTool(request, 'host-unavailable');
 			return;
+		}
+		let path = request.payloadPath;
+		if (!path) {
+			try {
+				const picked = request.sourceKind === 'directory'
+					? await openFileDialog({ multiple: false, directory: true })
+					: await openFileDialog({ multiple: false, filters: [{ name: 'z-pet package', extensions: ['zpet', 'zip'] }] });
+				if (typeof picked !== 'string' || !picked.trim()) {
+					await failTool(request, 'user-declined');
+					return;
+				}
+				path = picked;
+			} catch {
+				await failTool(request, 'selection-failed');
+				return;
+			}
 		}
 		try {
 			const delivery = await client.deliverInboxPayload(suiteId, path);
@@ -515,35 +537,6 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		},
 		isHandled(request: AssistantHostRequest): boolean {
 			return handled.has(request.id);
-		},
-		async selectWithPicker(request: AssistantHostRequest, kind: 'file' | 'directory'): Promise<void> {
-			if (handled.has(request.id)) return;
-			running.add(request.id);
-			try {
-				const picked = kind === 'directory'
-					? await openFileDialog({ multiple: false, directory: true })
-					: await openFileDialog({
-						multiple: false,
-						filters: [{ name: 'z-pet package', extensions: ['zpet', 'zip'] }],
-					});
-				if (typeof picked !== 'string' || !picked.trim()) {
-					await resolveTool(request, { ok: false, code: 'user-declined' });
-					return;
-				}
-				await deliver(picked, request);
-			} catch {
-				await failTool(request, 'selection-failed');
-			}
-		},
-		async deliverRequestedPath(request: AssistantHostRequest): Promise<void> {
-			if (handled.has(request.id)) return;
-			running.add(request.id);
-			const path = request.payloadPath;
-			if (!path) {
-				await failTool(request, 'invalid-arguments');
-				return;
-			}
-			await deliver(path, request);
 		},
 		async decline(request: AssistantHostRequest): Promise<void> {
 			if (handled.has(request.id)) return;

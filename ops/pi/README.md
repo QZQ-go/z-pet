@@ -227,10 +227,13 @@ host-owned background jobs):
 `skills_load`, `skills_read_reference`, `skills_set_external_discovery`, `pet_hatch_start`,
 `pet_hatch_status`, `pet_hatch_cancel`, and `pet_hatch_prepare_install`.
 Read-only tools execute in the Rust host; side-effect tools route through the
-host's own job/operation records. `suite_package_install` no longer raises a
-confirmation card: it submits an app-owned install job and returns
-`committed` only after the new suite is written, otherwise `pending` with the
-`operationId` to poll or `failed` with a reason. Host results are validated
+host's own job/operation records. An explicit install request with a known package path or inbox request ID goes
+straight to the app-owned install job. Optional inspection can stage a path in
+the inbox. If the source is missing, the host opens a system file picker by
+default, or a directory picker when requested. Canceling ends selection with
+`user-declined`. Ask in ordinary chat if the requested task leaves installation
+unclear. The install job returns `committed` only after the new suite is written,
+`pending` with its operation ID while in progress, or `failed` with a reason. Host results are validated
 against a strict per-tool schema before reaching the model, so a malformed host
 reply cannot be presented as success. The worker shares the 64-call work budget; these tools
 never carry credentials, absolute private paths, or raw package bytes.

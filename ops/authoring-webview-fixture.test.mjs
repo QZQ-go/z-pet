@@ -8,16 +8,18 @@ afterEach(async () => { await fixture?.close(); fixture = undefined; });
 async function request(results, message = '', raw = false) {
   return fetch(`${fixture.origin}/v1/chat/completions`, { method: 'POST',
     headers: { Authorization: `Bearer ${PI_IMAGE_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages: [...(message ? [{ role: 'user', content: message }] : []), ...results.map((result) => ({ role: 'tool', content: raw ? result : JSON.stringify(result) }))], tools: ['authoring_attach_image', 'skill_run', 'suite_package_select', 'suite_package_status'].map((name) => ({ function: { name } })) }) });
+    body: JSON.stringify({ messages: [...(message ? [{ role: 'user', content: message }] : []), ...results.map((result) => ({ role: 'tool', content: raw ? result : JSON.stringify(result) }))], tools: ['authoring_attach_image', 'skill_run', 'suite_package_select', 'suite_package_install', 'suite_package_status'].map((name) => ({ function: { name } })) }) });
 }
 it('waits for the actual install status and rejects a failed native result', async () => {
   fixture = await startAuthoringWebviewFixture({ workspacePath: '/workspace', imagePath: fileURLToPath(new URL('../src/assets/pet-xiaoz-idle.webp', import.meta.url)) });
   const results = [
     { ok: true, phases: [] }, { ok: true, artifactPath: 'authoring/inputs/input.webp' },
     { ok: true, runDirectory: 'authoring/run', exitCode: 0 },
-    { ok: true, payloadSha256: 'a'.repeat(64), requestId: 'request' },
-    { ok: true, packageId: 'pet' }, { ok: true, operationId: 'install', status: 'pending' },
   ];
+  const directInstall = await (await request(results)).text();
+  expect(directInstall).toContain('suite_package_install');
+  expect(directInstall).toContain('authoring/run/package.zpet');
+  results.push({ ok: true, operationId: 'install', status: 'pending' });
   const pending = await request(results);
   expect(await pending.text()).toContain('suite_package_status');
   const committed = await request([...results, { ok: true, operationId: 'install', status: 'committed', errorCode: null }]);

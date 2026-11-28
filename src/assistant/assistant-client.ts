@@ -68,6 +68,7 @@ export interface AssistantHostRequest {
   requestId?: string;
   suiteId?: string;
   payloadPath?: string;
+  sourceKind?: 'file' | 'directory';
   previewFingerprint?: string;
   skillId?: string;
   enabled?: boolean;

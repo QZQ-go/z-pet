@@ -13,7 +13,7 @@ describe("isolated native E2E capability overlay", () => {
 		expect(profiles.filter((entry) => typeof entry === "string")).toHaveLength(before.length);
 		expect(profiles.find((entry) => typeof entry === "object")).toEqual({
 			identifier: "ai-store-e2e", local: true, windows: ["main"],
-			permissions: ["store:allow-load", "store:allow-reload", "store:allow-get", "store:allow-set", "store:allow-save"],
+			permissions: ["store:allow-load", "store:allow-reload", "store:allow-get", "store:allow-entries", "store:allow-set", "store:allow-save"],
 		});
 		expect(overlay.app).not.toHaveProperty("withGlobalTauri");
 		expect(readdirSync(capabilitiesDirectory).map((name) => readFileSync(join(capabilitiesDirectory, name), "utf8"))).toEqual(before);

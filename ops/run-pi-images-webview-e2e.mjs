@@ -2,7 +2,7 @@
 // Isolated macOS/Windows WebView acceptance for the production Pi image tools.
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { arch, homedir, platform, release, tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve, win32 } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
@@ -116,7 +116,7 @@ function runProcess(command, args, { env, timeoutMs }) {
   });
 }
 
-function buildEnvironment(home, fixtureOrigin, action, resultFile) {
+export function buildEnvironment(home, fixtureOrigin, action, resultFile) {
   const env = {
     ...process.env, HOME: home, ZPET_AI_BACKEND: 'pi', ZPET_PI_NODE: '', ZPET_PI_FILE_TOOLS: '1',
     ZPET_AI_PERSISTENCE_E2E: '1', ZPET_AI_PERSISTENCE_E2E_ACTION: action, ZPET_AI_E2E_FIXTURE_BASE: fixtureOrigin,
@@ -125,6 +125,8 @@ function buildEnvironment(home, fixtureOrigin, action, resultFile) {
     VITE_ZPET_NATIVE_SURFACE_SPIKE: '', VITE_ZPET_DCOMP_PERSIST: '', VITE_ZPET_DCOMP_FLIP_SMOKE: '',
     ZPET_DCOMP_SOLID_SMOKE: '', ZPET_DCOMP_FLIP_SMOKE: '', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
   };
+  delete env.ZPET_PROFILE_HOME;
+  env.ZPET_CREDENTIALS_FILE = join(home, '.zpet', 'credentials.json');
   for (const name of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy']) delete env[name];
   if (platform() === 'win32') {
     env.USERPROFILE = home; env.APPDATA = join(home, 'AppData', 'Roaming'); env.LOCALAPPDATA = join(home, 'AppData', 'Local');
@@ -133,19 +135,32 @@ function buildEnvironment(home, fixtureOrigin, action, resultFile) {
   return env;
 }
 
-function prepareWorkspace(roamingData, externalPath) {
-  const suiteHash = createHash('sha256').update('default-suite').digest('hex');
-  const workspace = join(roamingData, 'assistant', suiteHash, 'workspace');
+function prepareWorkspace(appData, externalPath) {
+  const profile = join(appData, 'profile');
+  const workspace = join(profile, 'workspace');
   const png = createAcceptancePng();
   mkdirSync(workspace, { recursive: true, mode: 0o700 });
   mkdirSync(dirname(externalPath), { recursive: true, mode: 0o700 });
-  for (const directory of [join(roamingData, 'assistant'), join(roamingData, 'assistant', suiteHash), workspace, dirname(externalPath)]) {
+  for (const directory of [profile, workspace, dirname(externalPath)]) {
     try { chmodSync(directory, 0o700); } catch {}
   }
   const workspaceImage = join(workspace, '验收 样本.png');
   writeFileSync(workspaceImage, png, { mode: 0o600 });
   writeFileSync(externalPath, png, { mode: 0o600 });
   return { workspace, workspaceImage, imageSha256: createHash('sha256').update(png).digest('hex') };
+}
+
+// The host returns a relative authoring snapshot for each successful skill run.
+// Several model requests can observe the same receipt while a package installs.
+export function findAuthoringOutput(workspace, observations, scenario) {
+  const directories = new Set(observations.filter((entry) => entry.scenario === scenario
+    && entry.ok && entry.exitCode === 0 && entry.runDirectory).map((entry) => entry.runDirectory));
+  if (directories.size !== 1) return undefined;
+  const [directory] = directories;
+  if (typeof directory !== 'string' || !/^authoring\/[A-Za-z0-9_-]+$/.test(directory)) return undefined;
+  const path = join(realpathSync(workspace), directory, 'package.zpet');
+  if (!existsSync(path) || realpathSync(path) !== path || !statSync(path).isFile()) return undefined;
+  return path;
 }
 
 export function resolveWindowsImageProfile(identifier, folders) {
@@ -231,7 +246,7 @@ export async function main({ authoring = false } = {}) {
   // can start at /var; use their canonical /private/var identity everywhere.
   // CreateProcessW limits lpCurrentDirectory to MAX_PATH even for verbatim
   // paths. Keep the isolated Windows HOME short enough for the real skill
-  // workspace nested under Known Folders + suite hash + snapshot directory.
+  // workspace nested under Known Folders, the isolated profile and snapshot directory.
   const temporaryBase = platform() === 'win32' ? homedir() : tmpdir();
   const root = realpathSync(mkdtempSync(join(temporaryBase, platform() === 'win32' ? '.zp-e2e-' : 'zpet-pi-images-webview-')));
   let runContext;
@@ -284,7 +299,7 @@ export async function main({ authoring = false } = {}) {
         assets: Object.fromEntries(Object.entries(bundle.assets).map(([id, asset]) => [id, createHash('sha256').update(asset.bytes).digest('hex')])) };
     }
     fixture = authoring
-      ? await startAuthoringWebviewFixture({ workspacePath: fixtureImage.workspace, imagePath: join(REPO_ROOT, 'src/assets/pet-xiaoz-idle.webp'), externalPath: authoringExternalPath, generatedPackage })
+      ? await startAuthoringWebviewFixture({ imagePath: join(REPO_ROOT, 'src/assets/pet-xiaoz-idle.webp'), externalPath: authoringExternalPath, generatedPackage })
       : await startPiImageWebviewFixture({ externalPath, workspacePath: fixtureImage.workspace });
     for (const action of actions) {
       if (interrupted) throw new Error('runner-interrupted');
@@ -317,34 +332,17 @@ export async function main({ authoring = false } = {}) {
       }
       if (generatedPackage) report.checks.push(check('generated:delivered-package-byte-identity', report.fixtureObservations.some((entry) => entry.scenario === 'generated' && entry.payloadSha256 === report.meta.generatedPackage.sha256)));
       const { parsePetSuitePackageArchive } = await import('./load-zpet-import-api.mjs');
-      const authoringDirectory = join(fixtureImage.workspace, 'authoring');
-      const packages = [];
-      const findPackages = (directory, depth = 0) => {
-        if (depth > 5 || !existsSync(directory)) return;
-        for (const entry of readdirSync(directory, { withFileTypes: true })) {
-          const target = join(directory, entry.name);
-          if (entry.isDirectory()) findPackages(target, depth + 1);
-          else if (entry.isFile() && entry.name === 'package.zpet') packages.push(target);
-        }
-      };
-      findPackages(authoringDirectory);
-      const newPetPackages = [];
-      const assistantRoot = join(appData, 'assistant');
-      for (const entry of readdirSync(assistantRoot, { withFileTypes: true })) {
-        if (!entry.isDirectory() || entry.name === createHash('sha256').update('default-suite').digest('hex')) continue;
-        const before = packages.length;
-        findPackages(join(assistantRoot, entry.name, 'workspace', 'authoring'));
-        newPetPackages.push(...packages.splice(before));
-      }
-      report.checks.push(check('package:one-script-output', packages.length === 1, 1, packages.length));
-      report.checks.push(check('new-pet:independent-workspace-package', newPetPackages.length === 1, 1, newPetPackages.length));
-      if (newPetPackages.length === 1) {
-        const bundle = await parsePetSuitePackageArchive(new Uint8Array(readFileSync(newPetPackages[0])));
+      const packagePath = findAuthoringOutput(fixtureImage.workspace, report.fixtureObservations, 'default-pet');
+      const newPetPackagePath = findAuthoringOutput(fixtureImage.workspace, report.fixtureObservations, 'new-pet');
+      report.checks.push(check('package:one-script-output', Boolean(packagePath)));
+      report.checks.push(check('new-pet:distinct-script-output', Boolean(newPetPackagePath && newPetPackagePath !== packagePath)));
+      if (newPetPackagePath) {
+        const bundle = await parsePetSuitePackageArchive(new Uint8Array(readFileSync(newPetPackagePath)));
         report.checks.push(check('new-pet:external-pixels-and-identity', bundle?.manifest.metadata.id === 'authoring-new-pet'
           && bundle?.assets.idle && createHash('sha256').update(bundle.assets.idle.bytes).digest('hex') === sha256(join(REPO_ROOT, 'src/assets/pet-xiaoz-idle.webp'))));
       }
-      if (packages.length === 1) {
-        const bundle = await parsePetSuitePackageArchive(new Uint8Array(readFileSync(packages[0])));
+      if (packagePath) {
+        const bundle = await parsePetSuitePackageArchive(new Uint8Array(readFileSync(packagePath)));
         const suite = bundle?.manifest.suite;
         report.checks.push(check('package:canonical-parser-accepts', Boolean(bundle)));
         report.checks.push(check('package:independent-identity-version', bundle?.manifest.metadata.id === 'authoring-acceptance' && bundle?.manifest.metadata.name === '验收小宠' && bundle?.manifest.metadata.version === '1.0.0'));
@@ -352,16 +350,16 @@ export async function main({ authoring = false } = {}) {
         report.checks.push(check('package:explicit-action-groups', suite?.actionGroups.groups.map((group) => group.id).join(',') === 'idle,greet'));
         report.checks.push(check('package:explicit-upper-click-route', suite?.actionRoutes.routes.some((route) => route.trigger.token === 'pet-click.head' && route.selection.type === 'pool' && route.selection.actionGroupIds.join(',') === 'greet') === true));
         report.checks.push(check('package:persona-and-lore', suite?.aiPersona?.identity.name === '验收小宠' && suite?.knowledgeSkill?.text === '这是一只用于验证制作闭环的小宠。'));
-        const project = join(dirname(packages[0]), 'project');
+        const project = join(dirname(packagePath), 'project');
         report.checks.push(check('project:continuable-source-tree', ['README.md', 'authoring.json', 'assets', 'picture', 'exports'].every((name) => existsSync(join(project, name)))));
         const exports = existsSync(join(project, 'exports')) ? readdirSync(join(project, 'exports')).filter((name) => name.endsWith('-v1.0.0.zpet')) : [];
-        report.checks.push(check('project:versioned-export-matches-package', exports.length === 1 && sha256(join(project, 'exports', exports[0])) === sha256(packages[0])));
-        report.meta.outputPackageSha256 = sha256(packages[0]);
+        report.checks.push(check('project:versioned-export-matches-package', exports.length === 1 && sha256(join(project, 'exports', exports[0])) === sha256(packagePath)));
+        report.meta.outputPackageSha256 = sha256(packagePath);
         report.meta.sourceImageSha256 = sha256(join(REPO_ROOT, 'src/assets/pet-xiaoz-idle.webp'));
       }
     }
     const seededRelativePath = relative(appData, fixtureImage.workspaceImage).split('\\').join('/');
-    report.checks.push(check('workspace:seeded-chinese-space-image', /^assistant\/[a-f0-9]{64}\/workspace\/验收 样本\.png$/.test(seededRelativePath), true));
+    report.checks.push(check('workspace:seeded-chinese-space-image', seededRelativePath === 'profile/workspace/验收 样本.png', true));
     const artifactPrefixes = platform() === 'win32' ? WINDOWS_PLATFORM_ARTIFACT_PREFIXES : [];
     const scans = [
       scanPiResponsesSecrets(home, join(home, '.zpet', 'credentials.json'), artifactPrefixes, [PI_IMAGE_TOKEN]),

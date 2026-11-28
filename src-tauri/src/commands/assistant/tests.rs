@@ -28,6 +28,21 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn live_package_sources_allow_the_bound_workspace_under_app_support() {
+    let fixture = Fixture::new();
+    let support = fixture.0.join("app");
+    let state = suite(&support.join("profile"), "nested-profile").unwrap();
+    let mut suite = state.lock().unwrap();
+    suite.protect_private_root(support.clone());
+    let exports = suite.workspace.join("projects/pet/exports");
+    assert!(permitted_package_source(&suite, &exports.join("pet.zpet")).is_ok());
+    assert!(permitted_package_source(&suite, &support.join("internal.zip")).is_err());
+    suite.protect_private_root(exports.join("private.zpet"));
+    assert!(permitted_package_source(&suite, &exports.join("private.zpet")).is_err());
+    assert!(permitted_package_source(&suite, &exports).is_err());
+}
+
+#[test]
 fn verified_inbox_package_path_requires_managed_payload_and_matching_hash() {
     let fixture = Fixture::new();
     let root = fixture.0.join("app");

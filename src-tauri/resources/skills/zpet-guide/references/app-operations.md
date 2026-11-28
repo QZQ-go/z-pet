@@ -8,7 +8,11 @@ Right-click the desktop pet to open its shared menu. Use the chat entry for conv
 
 ## Packages and suites
 
-Use the console's import file/directory path or the chat sequence `suite_package_select`, then `suite_package_install`; this always creates a new suite, even when its name or package ID matches an installed pet. For an explicit replacement, first use `suite_list` to select the target `suiteId`, inspect the delivered package with `suite_package_inspect`, and call `suite_package_upgrade({requestId, suiteId})` only after the user asks to replace that suite. Upgrade replaces all package-managed content, including local edits to those fields, while keeping the same suite identity and active selection; it does not replace chat history, assistant workspace, credentials or app settings. Package name, package ID and version never select the target.
+When the user asks to install a package or to create and install a pet, call `suite_package_install({path})` with the known package file or directory, or `suite_package_install({requestId})` with its inbox delivery ID. If the user only asks to create, export or inspect a package, finish that task. If their intent is unclear, ask in ordinary chat and wait for their answer.
+
+Only open the native picker when the package input is missing. Use `suite_package_select({})` for a file or `suite_package_select({sourceKind: "directory"})` for a directory. Continue with the returned `requestId`, and stop on cancellation. An install always creates a new suite, even when its name or package ID matches an installed pet.
+
+For an explicit replacement, first use `suite_list` to select the target `suiteId`, inspect the delivered package with `suite_package_inspect`, and call `suite_package_upgrade({requestId, suiteId})` only after the user asks to replace that suite. Upgrade replaces all package-managed content, including local edits to those fields, while keeping the same suite identity and active selection; it does not replace chat history, assistant workspace, credentials or app settings. Package name, package ID and version never select the target.
 
 To return to the most recently replaced package, call `suite_package_restore({suiteId})` for that same suite. Each suite has one persistent recovery slot; restore swaps the current package with that slot, so the two versions remain interchangeable without building a history list. Missing recovery data or a failed job is not a successful restore.
 

@@ -17,7 +17,7 @@ pub(crate) mod hatch_start;
 pub(crate) mod skill_run;
 
 // v11 adds an explicit resume action for already-submitted Hatch provider jobs.
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 13;
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 14;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_CAPABILITY_ENTRIES: usize = 64;
@@ -60,7 +60,7 @@ pub(crate) struct HostRequest {
     pub id: String,
     pub task_id: String,
     pub tool: String,
-    /// `auto` executes without user interaction; `confirm` renders a host card.
+    /// `auto` begins immediately; `confirm` first renders a host card.
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
@@ -68,6 +68,8 @@ pub(crate) struct HostRequest {
     pub suite_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_kind: Option<PackagePickerKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -114,6 +116,13 @@ pub(crate) struct HostRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inbox: Option<InboxFacts>,
     pub created_at: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum PackagePickerKind {
+    File,
+    Directory,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -232,6 +241,7 @@ pub(crate) struct ParsedAppTool {
     pub request_id: Option<String>,
     pub suite_id: Option<String>,
     pub payload_path: Option<String>,
+    pub source_kind: Option<PackagePickerKind>,
     pub workflow: Option<&'static str>,
     pub skill_id: Option<String>,
     pub enabled: Option<bool>,
@@ -334,7 +344,7 @@ impl ParsedAppTool {
             "suite_package_status" => &["operationId"],
             "authoring_attach_image" => &["attachmentId", "storageRef", "path", "hatchTaskId", "slotId"],
             "app_explain_workflow" => &["workflow"],
-            "suite_package_select" => &["path"],
+            "suite_package_select" => &["path", "sourceKind"],
             "suite_package_inspect" | "suite_package_preview_install" => &["requestId"],
             "suite_package_install" => &["requestId", "path"],
             "suite_package_upgrade" => &["requestId", "path", "suiteId"],
@@ -627,6 +637,18 @@ impl ParsedAppTool {
             }
             _ => return Err("invalid-arguments"),
         };
+        let source_kind = if name == "suite_package_select" {
+            match (args.get("path"), args.get("sourceKind")) {
+                (None, None) => Some(PackagePickerKind::File),
+                (None, Some(value)) => Some(
+                    serde_json::from_value(value.clone()).map_err(|_| "invalid-arguments")?,
+                ),
+                (Some(Value::String(_)), None) => None,
+                _ => return Err("invalid-arguments"),
+            }
+        } else {
+            None
+        };
         let reference_path = match args.get("referencePath") {
             None | Some(Value::Null) => None,
             Some(Value::String(value))
@@ -715,8 +737,7 @@ impl ParsedAppTool {
                 }
             }
             "suite_package_install" => {
-                // Either an already delivered inbox request or a user-approved
-                // absolute path; the host delivers paths through the inbox.
+                // A known package path uses the same inbox handoff as a staged request.
                 if request_id.is_none() && payload_path.is_none() {
                     return Err("invalid-arguments");
                 }
@@ -806,6 +827,7 @@ impl ParsedAppTool {
             request_id,
             suite_id,
             payload_path,
+            source_kind,
             workflow,
             skill_id,
             enabled,
@@ -992,10 +1014,7 @@ pub(crate) fn is_host_tool(name: &str) -> bool {
 
 pub(crate) fn host_kind(name: &str) -> &'static str {
     match name {
-        // ADR 0010: submitting an install is the request; only path delivery and
-        // unrelated side effects still show a host card.
-        "suite_package_select"
-        | "suite_activate"
+        "suite_activate"
         | "skills_set_external_discovery"
         | "pet_hatch_start"
         | "pet_hatch_retry"
@@ -1045,6 +1064,7 @@ fn host_request(
         request_id: parsed.request_id.clone(),
         suite_id: parsed.suite_id.clone(),
         payload_path: parsed.payload_path.clone(),
+        source_kind: parsed.source_kind,
         skill_id: parsed.skill_id.clone(),
         enabled: parsed.enabled,
         pet_name: parsed.pet_name.clone(),
@@ -1118,12 +1138,7 @@ pub(super) fn plan(
             expected_hash: parsed.reference_expected_hash.clone(),
         })),
         "ai_connection_list" | "suite_package_select" => {
-            if parsed.name == "suite_package_select" && parsed.payload_path.is_none() {
-                // A picker-based select still needs the confirm card (the user
-                // picks the file); path-based delivery shows the path to approve.
-            }
-            let inbox = None;
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, inbox);
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite_package_inspect" | "suite_package_preview_install" => {
@@ -1611,13 +1626,7 @@ fn capability_manifest() -> Vec<Value> {
         capability_entry("ai_connection_list", "none", "none", false, true),
         capability_entry("inbox_status", "none", "none", false, true),
         capability_entry("memory", "current-suite", "memory-read-write", false, true),
-        capability_entry(
-            "suite_package_select",
-            "approval",
-            "inbox-write",
-            true,
-            true,
-        ),
+        capability_entry("suite_package_select", "none", "inbox-write", false, true),
         capability_entry("suite_package_inspect", "none", "none", false, true),
         capability_entry("suite_package_preview_install", "none", "none", false, true),
         capability_entry(
@@ -1694,16 +1703,15 @@ fn workflow_steps(workflow: &str) -> Vec<Value> {
         ],
         "upgrade-pet-package" => vec![
             json!({"name": "target", "description": "Call suite_list, then choose an explicit suiteId. Package metadata and names never choose a target.", "userAction": null}),
-            json!({"name": "select", "description": "Call suite_package_select or provide an approved path, then inspect the package summary.", "userAction": "Choose or approve the replacement package."}),
+            json!({"name": "select", "description": "Use the known replacement package path or requestId. For inspection, stage a known path with suite_package_select. Without a source, open the system package picker.", "userAction": "Choose a replacement package only when its source is missing."}),
             json!({"name": "upgrade", "description": "Call suite_package_upgrade with the requestId and explicit suiteId. It replaces all package-managed fields and keeps the suite identity and active selection.", "userAction": null}),
             json!({"name": "status", "description": "If pending, query suite_package_status with the returned operationId. Restore the previous package with suite_package_restore if the new version is not usable.", "userAction": null}),
         ],
         _ => vec![
-            json!({"name": "select", "description": "Call suite_package_select; the user picks a .zpet/.zip file or package directory in a host dialog, or approves a supplied path.", "userAction": "Pick or approve the package file."}),
-            json!({"name": "inspect", "description": "Call suite_package_inspect with the returned requestId for a low-sensitive package summary.", "userAction": null}),
-            json!({"name": "preview", "description": "Optionally call suite_package_preview_install for the install plan and risks; it is informational and not required.", "userAction": null}),
-            json!({"name": "install", "description": "Call suite_package_install with the requestId (or an approved package path). The host validates and installs a NEW suite without a confirmation card; the result is committed or pending.", "userAction": null}),
-            json!({"name": "activate", "description": "Optionally call suite_activate separately; installing never switches the active pet by itself.", "userAction": "Confirm the switch in another chat card."}),
+            json!({"name": "intent", "description": "An explicit request to install or create and install authorizes this install. If intent is unclear, ask in ordinary chat. A request only to make, inspect or preview a package ends without installing it.", "userAction": null}),
+            json!({"name": "source", "description": "Use the known package path or requestId directly. With no source, call suite_package_select to open the system file picker, or pass sourceKind=directory for a package directory. Stop if the picker is canceled.", "userAction": "Choose a package only when its source is missing."}),
+            json!({"name": "inspect", "description": "For an optional summary or preview, stage a known path with suite_package_select if needed, then use suite_package_inspect or suite_package_preview_install with its requestId.", "userAction": null}),
+            json!({"name": "install", "description": "Call suite_package_install directly with the path or requestId. The host validates and adds a new suite. For pending results, use suite_package_status with the same operationId. Report success on committed.", "userAction": null}),
         ],
     }
 }

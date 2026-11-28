@@ -385,6 +385,31 @@ fn validates_success_and_failure_result_contracts() {
 }
 
 #[test]
+fn package_selection_pairs_known_paths_with_no_picker_and_defaults_to_files() {
+    for (args, expected_kind) in [
+        (json!({"path": "/tmp/Pet.zpet"}), None),
+        (json!({}), Some(PackagePickerKind::File)),
+        (json!({"sourceKind": "file"}), Some(PackagePickerKind::File)),
+        (json!({"sourceKind": "directory"}), Some(PackagePickerKind::Directory)),
+    ] {
+        let parsed = ParsedAppTool::new("suite_package_select", &args).unwrap();
+        assert_eq!(parsed.source_kind, expected_kind);
+    }
+    for invalid in [
+        json!({"path": "/tmp/Pet.zpet", "sourceKind": "file"}),
+        json!({"sourceKind": "zip"}),
+        json!({"sourceKind": null}),
+    ] {
+        assert!(ParsedAppTool::new("suite_package_select", &invalid).is_err());
+    }
+    let select = capability_manifest().into_iter()
+        .find(|item| item["name"] == "suite_package_select").unwrap();
+    assert_eq!(select["permissions"], "none");
+    assert_eq!(select["userChoice"], false);
+    assert_eq!(select["sideEffects"], "inbox-write");
+}
+
+#[test]
 fn classifies_side_effects_and_host_execution() {
     assert!(is_semantic_side_effect("suite_package_install"));
     assert!(is_semantic_side_effect("suite_activate"));
@@ -410,7 +435,7 @@ fn classifies_side_effects_and_host_execution() {
     assert!(!is_host_tool("skills_load"));
     assert!(!is_host_tool("skills_read_reference"));
     assert!(!is_host_tool("pet_hatch_status"));
-    assert_eq!(host_kind("suite_package_select"), "confirm");
+    assert_eq!(host_kind("suite_package_select"), "auto");
     assert_eq!(host_kind("suite_package_install"), "auto");
     assert_eq!(host_kind("suite_activate"), "confirm");
     assert_eq!(host_kind("skills_set_external_discovery"), "confirm");
@@ -480,7 +505,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert!(valid_result("skills_load", &loaded));
     let capabilities = execute_local(&LocalExecution::Capabilities, &context);
     assert!(valid_result("app_list_capabilities", &capabilities));
-    assert_eq!(capabilities["toolVersion"], json!(13));
+    assert_eq!(capabilities["toolVersion"], json!(14));
     assert!(capabilities["capabilities"]
         .as_array()
         .unwrap()

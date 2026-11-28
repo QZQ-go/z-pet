@@ -2779,8 +2779,7 @@ pub(crate) async fn test_execute_pending_skill(
     execute_pending_skill(&suite(root, suite_id)?, env, suite_id, task_id, request_id).await
 }
 
-/// Copies a user-approved package file or directory into the pet inbox and
-/// writes the ready request marker. Called by the chat window's select card.
+/// Deliver a package chosen in the native picker or supplied by its known path.
 #[tauri::command]
 pub(crate) fn assistant_deliver_inbox_payload(
     app: tauri::AppHandle,
@@ -2792,9 +2791,27 @@ pub(crate) fn assistant_deliver_inbox_payload(
     let path = super::suite_package::normalize_package_path_separators(path);
     let state = app_suite(&app, &suite_id)?;
     let locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
-    locked.validate_workspace().map_err(str::to_owned)?;
     let source = files::absolute(&path, &locked.workspace).map_err(str::to_owned)?;
-    inbox::deliver(&locked.workspace, &source)
+    permitted_package_source(&locked, &source).map_err(str::to_owned)?;
+    inbox::deliver_external(&locked.workspace, &source, &locked.directory)
+}
+
+fn permitted_package_source(suite: &Suite, source: &Path) -> Result<(), &'static str> {
+    if suite.private_roots.iter().any(|root| root.path.starts_with(source)) || suite.home.starts_with(source) {
+        return Err("private-app-data");
+    }
+    if !within(source, &suite.workspace, &suite.workspace_identity) {
+        return suite.permitted_path(source);
+    }
+    suite.validate_workspace()?;
+    // An isolated profile may live *under* application support. Its bound workspace
+    // is still a valid package source, apart from explicitly protected files in it.
+    if suite.private_roots.iter().any(|root| {
+        !suite.workspace.starts_with(&root.path) && root.contains(source)
+    }) {
+        return Err("private-app-data");
+    }
+    Ok(())
 }
 
 /// Persists a low-sensitive inbox receipt after a host-executed install,
