@@ -45,11 +45,11 @@ inspector 内部顺序固定为身份（标题与触发 chips）→ 异常修复
 
 ## 画布与固定工具层
 
-正式控制台的窗口 chrome 行只服务系统层：蓝图不再渲染任何窗口控件行内容，macOS 顶部系统行只保留红绿灯与侧栏开关。命令菜单沉入画布视口：齿轮触发器固定在画布右上角浮动（白底、细边框、投影，层级高于按需 inspector），承接新增动作、重置画布与收起 / 展开实时预览；inspector 顶部下移为齿轮让位，二者不重叠。状态组选择器以小圆角矩形固定在齿轮左侧，两个控件同高、间距 8px，组成右上角浮动工具组；状态组弹层右缘对齐选择器。正式蓝图仅在“自由活动”状态组显示自由活动频率滑块，放在状态组选择器左侧的同一工具栏中；滑块保存当前套组的静息等待间隔并显示对应秒数，其他状态组隐藏该控件，standalone 只读预览不显示。窄画布显示该滑块时，折叠预览下移至工具栏下方以避免遮挡。当前状态组的未绑定触发与动作警告聚合为右下角带数量的警告按钮，点击后向上展开非模态详情面板；工具组与警告层不随画布平移缩放，容器空白处保持画布平移可用。当前形态与位置见 [0023](./decisions/0023-state-group-picker-canvas-toolbar.md) 与 [0024](./decisions/0024-canvas-pending-notices.md)。画布底部的添加动作组入口定位在工作区内部，不新增菜单栏行，也不恢复旧的顶部实心新增按钮。菜单支持方向键、Home / End、Escape 和 Tab；Escape 先关闭菜单并恢复焦点，不清除所选节点。外部点击或焦点离开关闭菜单；待处理面板支持外点关闭，Escape 返回警告按钮。完整边界见 [0011](./decisions/0011-blueprint-title-menu.md)、[0017](./decisions/0017-floating-create-action-affordance.md)、[0020](./decisions/0020-explicit-state-group-picker.md)、[0021](./decisions/0021-state-group-picker-canvas-context-bar.md) 与 [0022](./decisions/0022-canvas-floating-gear-menu.md)。
+正式控制台的窗口 chrome 行只服务系统层：蓝图不再渲染任何窗口控件行内容，macOS 顶部系统行只保留红绿灯与侧栏开关。画布顶部展示横向状态组标签栏，标签显示组名与该组线路数，当前项有明确选中态；标签超出可用宽度时在标签栏内横向滚动。齿轮命令入口固定在工具栏右端，承接新增动作、重置画布与收起 / 展开实时预览；inspector 顶部下移为工具栏让位，二者不重叠。正式蓝图仅在“自由活动”状态组显示自由活动频率滑块，放在标签栏与齿轮之间；滑块保存当前套组的静息等待间隔并显示对应秒数，其他状态组隐藏该控件，standalone 只读预览不显示。实时预览固定在画布左上角但位于工具栏下方，避免与标签或频率控件遮挡。当前状态组的未绑定触发与动作警告聚合为右下角带数量的警告按钮，点击后向上展开非模态详情面板；工具组与警告层不随画布平移缩放，容器空白处保持画布平移可用。当前形态与位置见 [0024](./decisions/0024-canvas-pending-notices.md) 与 [0031](./decisions/0031-state-group-tabs-and-default.md)。画布底部的添加动作组入口定位在工作区内部，不新增菜单栏行，也不恢复旧的顶部实心新增按钮。标签栏支持左右方向键、Home / End 选择状态组，鼠标点击与 Enter / Space 激活当前标签；命令菜单仍支持 Escape 与 Tab，Escape 先关闭菜单并恢复焦点，不清除所选节点。待处理面板支持外点关闭，Escape 返回警告按钮。完整边界见 [0011](./decisions/0011-blueprint-title-menu.md)、[0017](./decisions/0017-floating-create-action-affordance.md)、[0020](./decisions/0020-explicit-state-group-picker.md)、[0021](./decisions/0021-state-group-picker-canvas-context-bar.md)、[0022](./decisions/0022-canvas-floating-gear-menu.md) 与 [0031](./decisions/0031-state-group-tabs-and-default.md)。
 
 画布角落继续提供缩放与重置；滚动和缩放采用统一输入规则，不再选择设备模式。standalone 复用同职责的紧凑工具区。
 
-命令菜单使用 menu / menuitem，状态组使用 listbox / option 并标记当前项，两者共用同样的菜单表面；状态组打开时聚焦当前选项，选中后更新画布与新增动作上下文。两者互斥展开，重复选择当前状态组不重置工作区。
+命令菜单使用 menu / menuitem，状态组导航使用 tablist / tab 与 roving tabindex。切换标签后更新画布、新增动作上下文与当前状态标记；重复选择当前状态组不重置工作区。
 
 标题栏以下由画布铺满，不为预览或属性预留整列。预览卡固定在视口左上角，inspector 卡固定在视口右上角；同一时间只出现一张 inspector 卡，位置稳定、内容随选择更新。两者不属于画布节点坐标，不随画布缩放和平移，也不参与节点布局。预览保持卡片 chrome（细边框、圆角、标题栏与投影），实心白底改为 45% 半透 surface 加背景磨砂，画布内容以模糊色块透过卡片（见 [0026](./decisions/0026-frosted-preview-card.md)）；去卡片化的透明悬浮方案已实现并否决，不再作为候选基线（见 [0025](./decisions/0025-transparent-floating-preview.md)）。
 
@@ -71,7 +71,7 @@ inspector 内部顺序固定为身份（标题与触发 chips）→ 异常修复
 
 ## 默认状态
 
-工作区进入、切换状态组或一次试演回落完成后，默认处于静止状态：
+首次进入且没有可恢复的状态组时，默认选择动作节点数最多的组；并列时沿用既有状态组顺序，静息组与其他组并列时优先非静息组。有效的已保存状态组继续恢复。工作区进入、切换状态组或一次试演回落完成后，默认处于静止状态：
 
 - 没有线路自动激活；
 - 没有执行指针按定时器轮换动作；

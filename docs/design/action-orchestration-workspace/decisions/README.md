@@ -28,7 +28,7 @@
 | [0020](./0020-explicit-state-group-picker.md) | 移除页面标题，状态组选择器显性 pill 化 | accepted / partial superseded by 0021、0023 | 2026-10-20 |
 | [0021](./0021-state-group-picker-canvas-context-bar.md) | 状态组 pill 移入画布上下文条，窗口控件行只留命令入口 | accepted / partial superseded by 0022、0023 | 2026-10-20 |
 | [0022](./0022-canvas-floating-gear-menu.md) | 命令入口齿轮化并沉入画布，移除蓝图窗口控件行 | accepted / partial superseded by 0023 | 2026-10-20 |
-| [0023](./0023-state-group-picker-canvas-toolbar.md) | 状态组选择器与齿轮并排，采用小圆角下拉框 | accepted / partial superseded by 0024 | 2026-10-20 |
+| [0023](./0023-state-group-picker-canvas-toolbar.md) | 状态组选择器与齿轮并排，采用小圆角下拉框 | accepted / partial superseded by 0024、0031 | 2026-10-20 |
 | [0024](./0024-canvas-pending-notices.md) | 画布待处理事项收进右下角警告弹层 | accepted | 2026-10-21 |
 | [0025](./0025-transparent-floating-preview.md) | 预览去卡片化，桌宠透明悬浮于画布 | rejected（实现后判定丢失边界感，已撤回） | 2026-10-22 |
 | [0026](./0026-frosted-preview-card.md) | 预览卡实心白底改半透磨砂，容器身份保留 | accepted | 2026-10-22 |
@@ -36,6 +36,7 @@
 | [0028](./0028-inspector-action-first-hierarchy.md) | inspector 以动作内容优先，派生摘要折叠为二级信息 | accepted | 2026-10-25 |
 | [0029](./0029-inspector-material-thumbnail-grid.md) | inspector 动作素材使用三列图像网格 | accepted | 2026-10-25 |
 | [0030](./0030-material-pool-suite-style-grid.md) | 素材管理页使用套组式大图卡片 | accepted | 2026-10-25 |
+| [0031](./0031-state-group-tabs-and-default.md) | 初次进入默认展示动作最多的状态组，并以横向标签导航 | accepted | 2026-11-28 |
 
 ## 状态
 
