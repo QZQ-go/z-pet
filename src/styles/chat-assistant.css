@@ -196,6 +196,28 @@ summary.pet-chat-assistant__execution-summary:hover {
   background: var(--pet-ui-surface);
 }
 
+/* ZP-2026-0183：composer 附近的统一宿主授权入口；空态不占位。高卡片在
+   composer 内部滚动，保证窄窗口下输入框始终可用。 */
+.pet-chat-assistant__authorization:empty {
+  display: none;
+}
+
+.pet-chat-assistant__authorization {
+  min-width: 0;
+  padding-bottom: 8px;
+}
+
+.pet-chat-assistant__authorization .pet-chat-assistant__approval {
+  max-height: min(40vh, 320px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
+}
+
+.pet-chat-assistant__authorization .pet-chat-assistant__actions {
+  padding-top: 2px;
+}
+
 .pet-chat-assistant__scope,
 .pet-chat-assistant__notice,
 .pet-chat-assistant__path {

@@ -24,7 +24,8 @@ function setup(tasks: AssistantTask[]) {
   function render(messages: PetChatMessage[], conversationId = 'chat-a') {
     controller.rememberDisclosures();
     controller.setConversation(conversationId, messages);
-    root.innerHTML = `<section data-chat-messages>${messages.map(m => `<article data-chat-message-id="${m.id}">${m.text}</article>${m.role === 'user' ? controller.activityHtml(m.id) : ''}`).join('')}${controller.activityHtml()}</section><textarea></textarea>`;
+    // ZP-2026-0183：统一授权入口与生产 composer 同位，独立于消息时间线。
+    root.innerHTML = `<section data-chat-messages>${messages.map(m => `<article data-chat-message-id="${m.id}">${m.text}</article>${m.role === 'user' ? controller.activityHtml(m.id) : ''}`).join('')}${controller.activityHtml()}</section>${controller.authorizationHtml()}<textarea></textarea>`;
     controller.bind(root);
   }
   return { root, controller, state, render, client };

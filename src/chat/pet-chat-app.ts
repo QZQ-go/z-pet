@@ -2095,6 +2095,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         assistantCapabilityHtml: assistant.capabilityHtml(),
 				assistantActivityHtml: assistant.activityHtml(),
 				assistantPermissionHtml: assistant.permissionHtml(),
+				assistantAuthorizationHtml: assistant.authorizationHtml(),
 				shouldShowIntro,
 				messagesHtml: renderHistoryNotice(activeSession) + activeMessages.map((message) => {
 					const rendered = renderMessage(message, companionIdentity, { editing: messageEditing, canRetry: Boolean(getChatRecoveryTarget(activeSession, message.id)), busy: Boolean(thinkingSessionId || messageEditing || isCheckingSubmission || historyMutation || pendingConnectionIntent) });

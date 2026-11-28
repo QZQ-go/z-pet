@@ -437,16 +437,56 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       ? `<details class="pet-ui-disclosure pet-chat-assistant__execution" ${disclosureAttributes(id, isAssistantTaskActive(task) || task.status === 'failed')}><summary class="pet-ui-disclosure__summary pet-chat-assistant__execution-summary" data-assistant-focus="${escapeHtml(id)}">${heading}</summary><div class="pet-chat-assistant__execution-body">${body}</div></details>`
       : `<div class="pet-chat-assistant__execution pet-chat-assistant__execution-summary pet-chat-assistant__execution-summary--static" data-assistant-focus="${escapeHtml(id)}" tabindex="-1">${heading}</div>`;
     // 停止统一由 composer 的停止按钮负责（取消回复并停止任务），工作过程不单独放停止。
+    // ZP-2026-0183：授权交互统一在 composer 附近的授权入口呈现，时间线只保留工作状态与结果。
     return `<section class="pet-chat-assistant__task" data-assistant-task="${escapeHtml(task.id)}" data-assistant-task-status="${task.status}" aria-label="工作过程">${readOnly ? '<p class="pet-chat-assistant__notice">来源对话的工作记录</p>' : ''}
       ${execution}
-      ${!readOnly && task.approval && task.status === 'waiting-approval' ? approvalHtml(task, task.approval) : ''}
-      ${!readOnly && task.hostRequest && task.status === 'waiting-host' && appTools ? hostRequestHtml(task.hostRequest) : ''}
     </section>`;
   }
 
   function formatDuration(ms: number): string {
     const seconds = Math.max(1, Math.round(ms / 1000));
     return seconds < 60 ? `${seconds} 秒` : `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
+  }
+
+  /** ZP-2026-0183：当前待授权对象；文件、命令、搜索与仍需授权的生成计划、脚本
+   *  统一渲染在 composer 附近的授权入口，时间线不再出现专属卡。 */
+  function pendingAuthorization(): { task: AssistantTask; approval?: AssistantApproval; hostRequest?: AssistantHostRequest } | undefined {
+    const task = snapshot?.tasks.find((candidate) => isAssistantTaskActive(candidate) && observedWorkTaskIds.has(candidate.id));
+    if (!task) return undefined;
+    // 授权属于发起工作的对话：其他对话（含分支溯源视图）不提供控制入口。
+    if (task.conversationId && conversationId !== undefined && task.conversationId !== conversationId) return undefined;
+    if (task.status === 'waiting-approval' && task.approval) return { task, approval: task.approval };
+    if (task.status === 'waiting-host' && task.hostRequest?.kind === 'confirm' && appTools) return { task, hostRequest: task.hostRequest };
+    return undefined;
+  }
+
+  function authorizationHtml(): string {
+    const pending = pendingAuthorization();
+    const body = pending?.approval
+      ? approvalHtml(pending.task, pending.approval)
+      : pending?.hostRequest
+        ? hostRequestHtml(pending.hostRequest)
+        : '';
+    return `<div class="pet-chat-assistant__authorization" data-chat-assistant-authorization role="group" aria-label="宿主授权">${body}</div>`;
+  }
+
+  /** 就地同步授权入口：授权对象变化或被撤销时替换卡片，焦点回落到该任务的工作行。 */
+  function syncAuthorizationSlot(): void {
+    const slot = root?.querySelector<HTMLElement>('[data-chat-assistant-authorization]');
+    if (!slot) return;
+    const pending = pendingAuthorization();
+    const next = fragment(authorizationHtml()).firstElementChild;
+    if (!next || !pending) {
+      if (slot.childNodes.length) {
+        rememberDisclosures();
+        slot.replaceChildren();
+      }
+      return;
+    }
+    if (slot.firstElementChild?.outerHTML !== next.outerHTML) {
+      rememberDisclosures();
+      replaceSlotElement(slot, next, pending.task.id);
+    }
   }
 
   function activityHtml(messageId?: string): string {
@@ -486,6 +526,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       }
       lastActivityKey = nextActivityKey;
     }
+    syncAuthorizationSlot();
     const permission = root.querySelector<HTMLButtonElement>('[data-assistant-permission]');
     if (permission) {
       const value = currentPermission();
@@ -513,10 +554,10 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     });
   }
 
-  function replaceSlotElement(previous: Element, next: Node): void {
+  function replaceSlotElement(previous: Element, next: Node, fallbackTaskId?: string): void {
     const focused = root!.ownerDocument.activeElement as HTMLElement | null;
     const focusKey = focused && previous.contains(focused) ? focused.dataset.assistantFocus : undefined;
-    const taskId = previous.querySelector<HTMLElement>('[data-assistant-task]')?.dataset.assistantTask;
+    const taskId = previous.querySelector<HTMLElement>('[data-assistant-task]')?.dataset.assistantTask ?? fallbackTaskId;
     previous.replaceWith(next);
     if (focusKey) {
       const controls = [...root!.querySelectorAll<HTMLElement>('[data-assistant-focus]')];
@@ -980,6 +1021,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     capabilityHtml,
     activityHtml,
     permissionHtml,
+    authorizationHtml,
     canChooseResource: () => Boolean(client && suiteId && !disposed && !pendingAction),
     chooseResource(kind: 'file' | 'directory') {
       const epoch = generation;

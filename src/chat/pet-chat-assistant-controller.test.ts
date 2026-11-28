@@ -40,7 +40,8 @@ function mount(client?: AssistantClient, options: { isMenuOpen?: boolean } = {})
   const openSpace = vi.fn(async () => {});
   const controller = createPetChatAssistantController({ client, suiteId: 'pet-a', companionName: '小 Z', onOpenSpace: openSpace, onResourceSelected: selected });
   // `+` 菜单壳与生产 layout 同构：能力原因和重检项落在"添加图片"与"选择文本文件"之间。
-  root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}${controller.permissionHtml()}
+  // ZP-2026-0183：统一授权入口与生产 composer 同位，渲染在活动槽之后。
+  root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}${controller.authorizationHtml()}${controller.permissionHtml()}
     <button data-chat-attach type="button"></button>
     <div id="pet-chat-attachment-menu" class="pet-ui-menu" data-chat-attachment-menu role="menu"${options.isMenuOpen ? '' : ' hidden'}>
       <button class="pet-ui-menu__item" data-chat-add-image role="menuitem" type="button">添加图片</button>
@@ -117,6 +118,51 @@ describe('assistant chat state and authorization', () => {
     await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
     expect(root.querySelector('[data-assistant-task-status="running"]')).not.toBeNull();
     expect(document.activeElement).toBe(root.querySelector('[data-assistant-focus="task-task-pet-a"]'));
+  });
+
+  it('presents the pending approval in the unified composer entry instead of the timeline', async () => {
+    const { client } = createClient();
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    // 时间线只承载工作状态与结果，授权卡片统一出现在输入框附近的入口里。
+    expect(root.querySelector('[data-chat-assistant-activity] [data-assistant-approval]')).toBeNull();
+    const entry = root.querySelector('[data-chat-assistant-authorization]')!;
+    expect(entry.querySelector('[data-assistant-approval]')).not.toBeNull();
+    expect(entry.textContent).toContain('允许');
+    const allow = entry.querySelector<HTMLButtonElement>('[data-assistant-approve]')!;
+    const deny = entry.querySelector<HTMLButtonElement>('[data-assistant-deny]')!;
+    expect(allow.tagName).toBe('BUTTON');
+    expect(deny.dataset.assistantFocus).toContain('deny-');
+    click(root, '[data-assistant-approve]');
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
+    expect(root.querySelector('[data-chat-assistant-authorization]')!.textContent!.trim()).toBe('');
+  });
+
+  it('clears the unified entry when the authorization request is cancelled or replaced', async () => {
+    const { client, set } = createClient();
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    expect(root.querySelector('[data-chat-assistant-authorization] [data-assistant-approval]')).not.toBeNull();
+    // 授权对象被原生撤下（任务继续运行但不再等待授权）后，入口不残留旧卡。
+    set(fixture('pet-a', [{ ...waitingTask(), status: 'running', approval: null }]));
+    await controller.refresh();
+    expect(root.querySelector('[data-chat-assistant-authorization]')!.textContent!.trim()).toBe('');
+    // 新的授权请求渲染为新对象，旧授权节点不能命中。
+    set(fixture('pet-a', [{ ...waitingTask(), approval: { ...waitingTask().approval!, id: 'approval-next' } }]));
+    await controller.refresh();
+    const entry = root.querySelector('[data-chat-assistant-authorization]')!;
+    expect(entry.querySelector('[data-assistant-approval]')!.getAttribute('data-assistant-approval')).toBe('approval-next');
+    // 授权属于发起工作的对话：切到其他会话不提供控制入口，回到原会话恢复。
+    // 无对话锚点的旧任务保持随处可见。
+    set(fixture('pet-a', [{ ...waitingTask(), id: 'task-anchored', conversationId: 'conversation-a', approval: { ...waitingTask().approval!, id: 'approval-anchored', taskId: 'task-anchored' } }]));
+    await controller.refresh();
+    expect(root.querySelector('[data-chat-assistant-authorization] [data-assistant-approval]')!.getAttribute('data-assistant-approval')).toBe('approval-anchored');
+    controller.setConversation('conversation-b');
+    await controller.refresh();
+    expect(root.querySelector('[data-chat-assistant-authorization]')!.textContent!.trim()).toBe('');
+    controller.setConversation('conversation-a');
+    await controller.refresh();
+    expect(root.querySelector('[data-chat-assistant-authorization] [data-assistant-approval]')!.getAttribute('data-assistant-approval')).toBe('approval-anchored');
   });
 
   it('denies once and does not re-approve an old detached approval node', async () => {
@@ -885,7 +931,7 @@ describe('assistant application tool host requests', () => {
       onOpenSpace: vi.fn(async () => {}), onResourceSelected: vi.fn(),
       appTools: appTools as never,
     });
-    root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}${controller.permissionHtml()}`;
+    root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}${controller.authorizationHtml()}${controller.permissionHtml()}`;
     controller.bind(root);
     cleanups.push(() => controller.dispose());
     return { root, controller, client: f.client, set: f.set };
