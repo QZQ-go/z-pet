@@ -3,18 +3,6 @@
   .pet-console-suite-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .pet-ai-config-card {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .pet-ai-config-card__model {
-    grid-column: 1 / -1;
-  }
-
-  .pet-ai-config-card__actions {
-    justify-content: flex-start;
-  }
 }
 
 @media (max-width: 760px) {

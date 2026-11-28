@@ -7,7 +7,6 @@ import {
 	groupAiConfigurations,
 	renderAiConfigurationCard,
 	renderAiConfigurationDeleteDialog,
-	renderAiConfigurationOverviewDialog,
 } from "./ai-settings-configuration-card";
 
 function configuration(id: string, overrides: Partial<AiSettingsConfiguration> = {}): AiSettingsConfiguration {
@@ -26,86 +25,124 @@ function configuration(id: string, overrides: Partial<AiSettingsConfiguration> =
 	};
 }
 
-function renderCard(saved: AiSettingsConfiguration, configurations = [saved]): HTMLElement {
+/** ZP-2026-0182：每个服务商配置渲染为独立一行，凭据存在性决定是否出现缺 Key 提示。 */
+function renderRows(configurations: AiSettingsConfiguration[], credentials: Record<string, string> = {}): HTMLElement {
 	const root = document.createElement("div");
-	root.innerHTML = renderAiConfigurationCard({
-		group: groupAiConfigurations(configurations).find((group) => group.key === saved.id)!,
-		isTestingAiConnection: false,
-		aiCredentialStore: createMemoryAiCredentialStore(),
-		openMenuId: saved.id,
-	});
+	const aiCredentialStore = createMemoryAiCredentialStore(credentials);
+	root.innerHTML = groupAiConfigurations(configurations)
+		.map((group) => renderAiConfigurationCard({ group, aiCredentialStore }))
+		.join("");
 	return root;
 }
 
-describe("AI service configuration cards", () => {
-	it("renders auth status line and manual check action", () => {
-		const root = renderCard(configuration("auth"));
-		expect(root.querySelector("[data-ai-auth-status]")?.textContent).toContain("未检查认证");
-		expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-auth-status]"))?.toBeTruthy();
+/** 认证策略为必填（预设默认），未保存任何 Key。 */
+function keyRequired(id: string, overrides: Partial<AiSettingsConfiguration> = {}): AiSettingsConfiguration {
+	return configuration(id, { authPolicy: undefined, ...overrides });
+}
+
+describe("AI service configuration rows", () => {
+	it("renders one compact row per configuration with only edit and delete actions", () => {
+		const root = renderRows([configuration("personal"), configuration("work")]);
+		const rows = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"));
+		expect(rows.map((row) => row.dataset.aiConfigurationCard)).toEqual(["personal", "work"]);
+		expect(rows.map((row) => row.querySelector("h3")?.textContent)).toEqual(["personal", "work"]);
+
+		const [personal] = rows;
+		const actions = Array.from(personal!.querySelectorAll<HTMLButtonElement>("button"));
+		expect(actions.map((button) => button.textContent)).toEqual(["编辑", "删除服务商"]);
+		expect(actions[0]!.dataset.aiConfigurationEdit).toBe("personal");
+		expect(actions[0]!.getAttribute("aria-label")).toBe("编辑服务商 personal");
+		expect(actions[1]!.dataset.aiConfigurationDelete).toBe("personal");
+		expect(actions[1]!.dataset.destructive).toBe("true");
+
+		// 服务商级聊天、测试、认证检查、概览菜单、管理模型链接与更多菜单均已下线。
+		for (const selector of [
+			"[data-ai-configuration-chat]",
+			"[data-ai-configuration-repair]",
+			"[data-ai-configuration-test]",
+			"[data-ai-configuration-auth-status]",
+			"[data-ai-auth-status]",
+			"[data-ai-configuration-overview]",
+			"[data-ai-configuration-menu-trigger]",
+			"[data-ai-configuration-menu]",
+			"[data-ai-configuration-add-model]",
+			"[data-ai-connection-test-status]",
+			"[data-ai-connection-repair-hint]",
+			'[role="menu"]',
+		]) {
+			expect(root.querySelector(selector), selector).toBeNull();
+		}
 	});
 
-	it("exposes independent edit and delete actions outside the service menu", () => {
-		const saved = configuration("personal");
-		const root = renderCard(saved);
-		const edit = root.querySelector<HTMLButtonElement>("[data-ai-configuration-edit]")!;
-		const remove = root.querySelector<HTMLButtonElement>("[data-ai-configuration-delete]")!;
-		expect(edit.textContent).toBe("编辑服务商");
-		expect(remove.textContent).toBe("删除服务商");
-		expect(edit.dataset.aiConfigurationEdit).toBe(saved.id);
-		expect(remove.dataset.aiConfigurationDelete).toBe(saved.id);
-		expect(edit.closest('[role="menu"]')).toBeNull();
-		expect(remove.closest('[role="menu"]')).toBeNull();
-		expect(remove.dataset.destructive).toBe("true");
-		expect(root.querySelector('[role="menu"] [data-ai-configuration-overview]')).not.toBeNull();
-	});
-
-	it("distinguishes same-named accounts in cards and delete confirmation", () => {
+	it("distinguishes same-named accounts in rows and delete confirmation", () => {
 		const saved = [configuration("personal", { serviceName: "共享名称" }), configuration("work", { serviceName: "共享名称" })];
 		expect(groupAiConfigurations(saved).map((group) => [group.key, group.serviceName])).toEqual([
 			["personal", "共享名称 · 账号 1"], ["work", "共享名称 · 账号 2"],
 		]);
-		expect(renderCard(saved[1], saved).querySelector("h3")?.textContent).toBe("共享名称 · 账号 2");
-		const dialog = renderAiConfigurationDeleteDialog({ configurationId: saved[1].id, aiConfigurations: saved, aiCredentialStore: createMemoryAiCredentialStore() });
+		expect(renderRows(saved).querySelectorAll("h3")[1]?.textContent).toBe("共享名称 · 账号 2");
+		const dialog = renderAiConfigurationDeleteDialog({ configurationId: saved[1]!.id, aiConfigurations: saved, aiCredentialStore: createMemoryAiCredentialStore() });
 		expect(dialog).toContain("删除「共享名称 · 账号 2」");
 	});
 
-	it("counts disabled members but excludes discovery candidates", () => {
+	it("counts disabled members but excludes discovery candidates and does not list models", () => {
 		const saved = configuration("mixed", { models: [
 			{ id: "saved", displayName: "已启用", enabled: true, source: "manual" },
 			{ id: "paused", displayName: "已停用", added: true, enabled: false, source: "manual" },
 			{ id: "candidate", displayName: "候选", added: false, enabled: false, source: "remote" },
 		] });
-		const root = renderCard(saved);
-		expect(root.querySelector(".pet-ai-config-card__model-heading span")?.textContent).toBe("2 个模型");
-		expect(root.querySelector(".pet-ai-config-card__model-summary")?.textContent).toBe("已启用、已停用");
-		expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-chat]")?.disabled).toBe(false);
-		expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")?.disabled).toBe(false);
+		const row = renderRows([saved]).querySelector<HTMLElement>("[data-ai-configuration-card]")!;
+		expect(row.querySelector("[data-ai-configuration-model-count]")?.textContent).toBe("2 个模型");
+		// 模型池仍是逐模型查看的唯一设置表面，服务商行不展开模型。
+		expect(row.textContent).not.toContain("已启用");
+		expect(row.textContent).not.toContain("已停用");
+		expect(row.textContent).not.toContain("候选");
 	});
 
-	it.each([false, true])("keeps empty services editable and disables direct or menu chat when a Key is required: %s", (requiresKey) => {
-		const saved = configuration("empty", { modelId: "deleted-model", modelIds: [], models: [], authPolicy: requiresKey ? undefined : "none" });
-		const root = renderCard(saved);
-		expect(root.querySelector(".pet-ai-config-card__model-heading span")?.textContent).toBe("0 个模型");
-		expect(root.querySelector(".pet-ai-config-card__model-summary")?.textContent).toBe("暂无模型");
-		expect(root.textContent).not.toContain("deleted-model");
-		expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-chat]")?.disabled).toBe(true);
-		expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")?.disabled).toBe(true);
-		expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-edit]")?.disabled).toBe(false);
-		expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-delete]")?.disabled).toBe(false);
-		const overview = renderAiConfigurationOverviewDialog({ configurationId: saved.id, aiConfigurations: [saved], aiCredentialStore: createMemoryAiCredentialStore() });
-		expect(overview).toContain("0 个模型");
-		expect(overview).toContain("暂无模型");
-		expect(overview).not.toContain("deleted-model");
+	it("keeps empty services editable and deletable", () => {
+		const saved = configuration("empty", { modelId: "deleted-model", modelIds: [], models: [] });
+		const row = renderRows([saved]).querySelector<HTMLElement>("[data-ai-configuration-card]")!;
+		expect(row.querySelector("[data-ai-configuration-model-count]")?.textContent).toBe("0 个模型");
+		expect(row.textContent).not.toContain("deleted-model");
+		expect(row.querySelector<HTMLButtonElement>("[data-ai-configuration-edit]")?.disabled).toBe(false);
+		expect(row.querySelector<HTMLButtonElement>("[data-ai-configuration-delete]")?.disabled).toBe(false);
 	});
 
-	it("disables chat and test when every added model is disabled", () => {
-		const saved = configuration("paused", { modelIds: [], models: [{ id: "saved", displayName: "停用模型", added: true, enabled: false, source: "manual" }] });
-		const root = renderCard(saved);
-		expect(root.querySelector(".pet-ai-config-card__model-heading span")?.textContent).toBe("1 个模型");
-		expect(root.querySelector(".pet-ai-config-card__model-summary")?.textContent).toBe("停用模型");
-		expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-chat]")?.disabled).toBe(true);
-		expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")?.disabled).toBe(true);
-		expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")?.title).toBe("先启用模型后测试");
+	it("flags a missing required API Key and stays silent once it is saved", () => {
+		const saved = keyRequired("required");
+		const missing = renderRows([saved]).querySelector<HTMLElement>("[data-ai-configuration-card]")!;
+		expect(missing.querySelector("[data-ai-configuration-key-hint]")?.textContent).toBe("待填写 API Key");
+		expect(missing.querySelector("[data-ai-configuration-key-hint]")?.hasAttribute("data-ai-credential-missing")).toBe(true);
+
+		const configured = renderRows([saved], { [saved.credentialRef]: "private-secret" });
+		expect(configured.querySelector("[data-ai-configuration-key-hint]")).toBeNull();
+		// 已保存的 Key 不进入行内文案或属性。
+		expect(configured.textContent).not.toContain("private-secret");
+		expect(configured.innerHTML).not.toContain("private-secret");
+	});
+
+	it.each([
+		["无需 Key 的自定义服务", configuration("no-auth", { authPolicy: "none" })],
+		["Key 可选的自定义服务", configuration("optional", { authPolicy: "optional" })],
+		["沿用服务商旧版共享 Key 的账号", keyRequired("legacy")],
+	])("shows no missing Key hint for %s", (_label, saved) => {
+		// 旧版共享 Key 存在 provider 级引用上，账号本身没有独立 Key。
+		const credentials = saved.id === "legacy" ? { [saved.providerId]: "legacy-shared-key" } : {};
+		const row = renderRows([saved], credentials).querySelector<HTMLElement>("[data-ai-configuration-card]")!;
+		expect(row.querySelector("[data-ai-configuration-key-hint]")).toBeNull();
+		expect(row.textContent).not.toContain("待填写");
+		expect(row.textContent).not.toContain("密钥");
+	});
+
+	it("keeps model test results off the service row", () => {
+		const saved = keyRequired("tested", {
+			modelTests: [{ modelId: "saved", testedAt: "2026-09-27T08:00:00.000Z", ok: false, errorKind: "invalid-credential" }],
+		});
+		const row = renderRows([saved], { [saved.credentialRef]: "stored-key" }).querySelector<HTMLElement>("[data-ai-configuration-card]")!;
+		// 测试状态只在模型池的对应模型行呈现。
+		for (const label of ["最近测试失败", "已验证", "未验证", "已保存", "密钥已保存"]) {
+			expect(row.textContent, label).not.toContain(label);
+		}
+		expect(row.querySelector("[role='status']")).toBeNull();
 	});
 
 	it("describes deleted model members and scopes Key cleanup without exposing secrets", async () => {

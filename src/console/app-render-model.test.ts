@@ -65,7 +65,6 @@ describe("console app render model", () => {
 		aiSettingsState.setAiSettingsFormMode("create");
 		aiSettingsState.setIsTestingAiConnection(true);
 		aiSettingsState.setIsDiscoveringAiModels(true);
-		aiSettingsState.setAiAuthStatus(activeConfiguration.id, "configured");
 		aiSettingsState.setAiModelDiscoveryResult({
 			ok: true,
 			providerId: "openai-compatible",
@@ -155,6 +154,5 @@ describe("console app render model", () => {
 		expect(model.aiModelDiscoveryResult?.models[0]?.id).toBe("remote-model");
 		expect(model.isDiscoveringAiModels).toBe(true);
 		expect(model.isTestingAiConnection).toBe(true);
-		expect(model.aiAuthStatuses).toEqual({ [activeConfiguration.id]: "configured" });
 	});
 });

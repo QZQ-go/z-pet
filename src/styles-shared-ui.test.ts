@@ -961,11 +961,11 @@ describe('shared UI styles contract', () => {
 		expect(consoleAiSettingsStyles).not.toMatch(/rgba\(31,\s*169,\s*154/);
 		// 首启复用模型添加流程，不保留已退役的独立落地页样式。
 		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-first-run');
-		// 连接卡行内操作密度改用 pet-ui-button--compact，页面只保留换行行为。
-		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-config-card__actions > .pet-console-button', [
+		// 服务商行内操作密度改用 pet-ui-button--compact，页面只保留换行行为。
+		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-service-row__actions > .pet-console-button', [
 			/white-space:\s*nowrap;/,
 		]);
-		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-config-card__actions > .pet-console-button', [
+		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-service-row__actions > .pet-console-button', [
 			/--pet-ui-button-min-height:/,
 			/--pet-ui-button-padding:/,
 			/--pet-ui-button-font-size:/,
@@ -1326,7 +1326,7 @@ describe('shared UI styles contract', () => {
 		expectNoRuleIn(chatStyles, '.pet-chat-dialog__copy p:not(.pet-chat-dialog__eyebrow)');
 		expectNoRuleIn(chatStyles, '.pet-chat-code-block__copy,\n.pet-chat-message__action');
 		expectNoRuleIn(chatStyles, '.pet-chat-message__branch');
-		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-config-card', [
+		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-service-row', [
 			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/border-radius:\s*18px;/,
 			/box-shadow:\s*0\s+1px\s+2px\s+rgba\(0,\s*0,\s*0,\s*0\.04\);/,
@@ -1336,16 +1336,6 @@ describe('shared UI styles contract', () => {
 			/border-radius:\s*12px;/,
 			/background:\s*var\(--pet-console-surface\);/,
 		]);
-		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-config-card .pet-ai-config-model-select-menu', [
-			/width:\s*100%;/,
-		]);
-		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-config-card .pet-ai-config-model-select-menu', [
-			/--pet-ui-select-menu-trigger-height:/,
-			/--pet-ui-select-menu-trigger-radius:/,
-			/--pet-ui-select-menu-list-radius:/,
-		]);
-		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-config-card .pet-ui-select-menu__trigger');
-		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-config-card .pet-ui-select-menu__trigger:hover,\n.pet-ai-config-card .pet-ui-select-menu__trigger:focus-visible,\n.pet-ai-config-card .pet-ui-select-menu__trigger[aria-expanded="true"]');
 	});
 
 	it('keeps the lab shell tokens as the last legacy page aliases', () => {

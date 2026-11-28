@@ -65,7 +65,6 @@ import {
 	resolveConsoleAiSettingsWiring,
 	type PetConsoleAiConnectionTester,
 	type PetConsoleAiModelDiscoverer,
-	type PetConsoleAiAuthStatusRunner,
 } from "./ai-settings-wiring";
 import {
 	PET_CONSOLE_NAVIGATE_EVENT,
@@ -128,7 +127,6 @@ interface MountPetConsoleAppOptions {
 	aiPersistenceBootstrap?: AiPersistenceBootstrapHandle;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
-	aiAuthStatusRunner?: PetConsoleAiAuthStatusRunner;
 	aiFailureDiagnosticsProvider?: () => Promise<readonly AiFailureDiagnosticSummary[]>;
 	diagnosticReportSaver?: (reportJson: string) => Promise<SaveDiagnosticReportResult>;
 	bundledGalleryItems?: readonly BundledSystemGalleryItem[];
@@ -183,7 +181,6 @@ export async function mountPetConsoleApp(
 		aiPersistenceBootstrap,
 		aiConnectionTester: aiConnectionTesterOption,
 		aiModelDiscoverer: aiModelDiscovererOption,
-		aiAuthStatusRunner: aiAuthStatusRunnerOption,
 		aiFailureDiagnosticsProvider,
 		diagnosticReportSaver = (json) => saveDiagnosticReportFile(json),
 		bundledGalleryItems = [],
@@ -328,8 +325,7 @@ export async function mountPetConsoleApp(
 			aiCredentialStore: ready.aiCredentialStore,
 			aiConnectionTester: aiConnectionTesterOption,
 			aiModelDiscoverer: aiModelDiscovererOption,
-			aiAuthStatusRunner: aiAuthStatusRunnerOption,
-		});
+			});
 	}
 
 	if (aiSettingsStoreOption && aiCredentialStoreOption) {
@@ -561,7 +557,6 @@ export async function mountPetConsoleApp(
 				aiCredentialStore,
 				aiConnectionTester: aiWiring?.aiConnectionTester,
 				aiModelDiscoverer: aiWiring?.aiModelDiscoverer,
-				aiAuthStatusRunner: aiWiring?.aiAuthStatusRunner,
 				aiPersistenceFailure:
 					aiPersistenceBootstrap && aiPersistenceFailureReason
 						? {

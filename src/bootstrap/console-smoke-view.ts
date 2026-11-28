@@ -32,14 +32,15 @@ export async function mountConsoleSmokeView(root: HTMLElement): Promise<() => vo
   const cleanup = await mountPetConsoleApp(root, { ...fixtures, memoryClient });
 	// Enter through production controls so initial focus and close behavior match.
 	if (url.searchParams.get("section") === "ai") {
+		// 「AI 模型管理」经管理窗口标题栏的「添加模型」进入连续添加流程，再复用已保存服务。
 		if (scenario?.id === "ai-models") {
 			root.querySelector<HTMLButtonElement>('[data-ai-settings-page-open="connections"]')?.click();
+			root.querySelector<HTMLButtonElement>("[data-ai-services-add-model]")?.click();
 		}
 		const selectedId = fixtures.aiSettingsStore.getLastUsedModel()?.configurationId;
-		const action = scenario?.id === "ai-models" ? "data-ai-configuration-add-model" : null;
-		if (action && selectedId) {
-			Array.from(root.querySelectorAll<HTMLButtonElement>(`[${action}]`))
-				.find((button) => button.getAttribute(action) === selectedId)?.click();
+		if (scenario?.id === "ai-models" && selectedId) {
+			Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-saved-service-choose]"))
+				.find((button) => button.dataset.aiSavedServiceChoose === selectedId)?.click();
 		}
 		if (scenario?.id === "ai-edit") Array.from(root.querySelectorAll<HTMLButtonElement>('[data-ai-model-action="edit"]')).find((button) => button.dataset.configurationId === selectedId)?.click();
 	}
