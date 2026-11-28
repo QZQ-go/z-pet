@@ -292,9 +292,11 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
 
   /** ZP-2026-0183：时间线只承载对话、工作状态与真实结果。切换与 Skill 源设置
    *  按明确聊天指令直接执行，未知或不支持的宿主工具即时失败，因此不再渲染
-   *  切换卡、Skill 源卡或“等待应用操作”占位卡。 */
+   *  切换卡、Skill 源卡或“等待应用操作”占位卡；auto 请求由执行器直接运行，
+   *  只有仍需授权的付费生成与脚本保留确认卡。 */
   function hostRequestHtml(request: AssistantHostRequest): string {
     const id = escapeHtml(request.id);
+    if (request.kind !== 'confirm') return '';
     if (request.tool === 'pet_hatch_start') {
       const profile = request.interactionProfile;
       const plan = request.generationPlan;

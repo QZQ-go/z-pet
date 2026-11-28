@@ -476,6 +476,28 @@ describe('assistant app tool executor', () => {
 		expect(harness.resolved[0].result).toEqual({ ok: false, code: 'unsupported-tool' });
 	});
 
+	it('runs a plan-covered hatch retry automatically without a card', async () => {
+		invokeMock.mockImplementation(async (command: string) => {
+			if (command === 'hatch_task_retry') {
+				return { taskId: 'hatch-abc123', status: 'queued', phase: 'package', petName: '角色' };
+			}
+			if (command === 'hatch_task_start_pipeline') {
+				return { taskId: 'hatch-abc123', status: 'running', phase: 'package', petName: '角色' };
+			}
+			return undefined;
+		});
+		const harness = createHarness();
+		harness.executor.observe(hostRequest({
+			tool: 'pet_hatch_retry',
+			kind: 'auto',
+			requestId: undefined,
+			hatchTaskId: 'hatch-abc123',
+			hatchRetryKind: 'repackage',
+		}));
+		await waitUntil(() => harness.resolved.length > 0);
+		expect(harness.resolved[0].result).toMatchObject({ ok: true, code: 'ok', taskId: 'hatch-abc123' });
+	});
+
 	it('lists AI connections without exposing credential material', async () => {
 		const harness = createHarness({
 			aiSettingsStore: {

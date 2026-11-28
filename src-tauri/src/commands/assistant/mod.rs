@@ -302,6 +302,8 @@ struct Suite {
     workspace_identity: Identity,
     permission: String,
     tasks: Vec<Task>,
+    /// 已同意生成计划的花费范围（ZP-2026-0183）；仅存内存，重启后保守失效。
+    approved_generation_plans: Vec<app_tools::ApprovedGenerationPlan>,
     active: HashMap<String, Active>,
 }
 impl Suite {
@@ -530,6 +532,7 @@ fn suite(profile_home: &Path, id: &str) -> Result<Shared, String> {
             .identity(),
         permission: stored.permission,
         tasks: stored.tasks,
+        approved_generation_plans: Vec::new(),
         active: HashMap::new(),
     };
     state.persist()?;
@@ -1421,6 +1424,7 @@ impl TaskGuard {
                 attempt,
                 &parsed,
                 self.preferences_root.as_deref(),
+                self.skills_env.as_ref(),
             )?;
             if let AppToolPlan::Host { request, .. } = &plan {
                 if request.tool == "pet_hatch_start" && request.generation_plan.is_some() {
@@ -2522,6 +2526,70 @@ pub(crate) fn assistant_resolve_app_tool(
     )
 }
 
+/// 把一次成功的宿主请求结果登记为已同意的生成计划范围（ZP-2026-0183）。
+/// 只存内存身份字段：重启后回到首次确认，不会让旧授权命中新会话。
+fn record_generation_approval(state: &mut Suite, task_id: &str, tool: &str, result: &Value) {
+    if result["ok"].as_bool() != Some(true) {
+        return;
+    }
+    let conversation_id = state
+        .tasks
+        .iter()
+        .find(|task| task.id == task_id)
+        .and_then(|task| task.conversation_id.clone());
+    if tool == "pet_hatch_start" {
+        let identity = state
+            .tasks
+            .iter()
+            .find(|task| task.id == task_id)
+            .and_then(|task| task.host_request.as_ref())
+            .filter(|request| request.tool == "pet_hatch_start")
+            .and_then(|request| request.generation_plan.as_ref())
+            .and_then(app_tools::generation_plan_identity);
+        let Some(identity) = identity else {
+            return;
+        };
+        let hatch_task_id = result["taskId"].as_str().map(str::to_owned);
+        let existing = state.approved_generation_plans.iter_mut().find(|record| {
+            record.identity.as_deref() == Some(identity.as_str())
+                && record.conversation_id == conversation_id
+        });
+        match existing {
+            Some(record) => {
+                if let Some(hatch_task_id) = hatch_task_id {
+                    if !record.task_ids.contains(&hatch_task_id) {
+                        record.task_ids.push(hatch_task_id);
+                    }
+                }
+            }
+            None => state.approved_generation_plans.push(app_tools::ApprovedGenerationPlan {
+                identity: Some(identity),
+                conversation_id,
+                task_ids: hatch_task_id.into_iter().collect(),
+            }),
+        }
+        return;
+    }
+    if tool == "pet_hatch_retry" {
+        let Some(hatch_task_id) = result["taskId"].as_str().map(str::to_owned) else {
+            return;
+        };
+        if state
+            .approved_generation_plans
+            .iter()
+            .any(|record| record.task_ids.iter().any(|task| task == &hatch_task_id))
+        {
+            return;
+        }
+        // 从续作学到的记录没有计划内容：只覆盖这一任务自身的续作。
+        state.approved_generation_plans.push(app_tools::ApprovedGenerationPlan {
+            identity: None,
+            conversation_id,
+            task_ids: vec![hatch_task_id],
+        });
+    }
+}
+
 fn resolve_app_tool(
     state: &Shared,
     task_id: &str,
@@ -2537,26 +2605,33 @@ fn resolve_app_tool(
         .and_then(|task| task.host_request.as_ref())
         .map(|request| request.tool.clone())
         .ok_or("host-request-not-pending".to_owned())?;
-    let active = state
-        .active
-        .get_mut(task_id)
-        .filter(|a| !a.cancelled && a.owner == owner)
-        .ok_or("task-not-active".to_owned())?;
-    if active
-        .pending_host
-        .as_ref()
-        .map(|pending| pending.0.as_str())
-        != Some(request_id)
-    {
-        return Err("host-request-not-pending".to_owned());
-    }
-    if !app_tools::valid_result(&tool, &result) {
-        return Err("invalid-result".to_owned());
-    }
-    let (_, sender) = active
-        .pending_host
-        .take()
-        .ok_or("host-request-not-pending".to_owned())?;
+    let sender = {
+        let active = state
+            .active
+            .get_mut(task_id)
+            .filter(|a| !a.cancelled && a.owner == owner)
+            .ok_or("task-not-active".to_owned())?;
+        if active
+            .pending_host
+            .as_ref()
+            .map(|pending| pending.0.as_str())
+            != Some(request_id)
+        {
+            return Err("host-request-not-pending".to_owned());
+        }
+        if !app_tools::valid_result(&tool, &result) {
+            return Err("invalid-result".to_owned());
+        }
+        let (_, sender) = active
+            .pending_host
+            .take()
+            .ok_or("host-request-not-pending".to_owned())?;
+        sender
+    };
+    // ZP-2026-0183：成功的生成计划 start 登记花费范围（同一对话内相同计划的
+    // start 与该任务的续作不再重复询问）；成功的续作把目标任务登记进已同意
+    // 范围，额度仍由任务自身的预算强制。
+    record_generation_approval(&mut state, task_id, &tool, &result);
     sender
         .send(result)
         .map_err(|_| "host-request-expired".to_owned())

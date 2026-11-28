@@ -1000,6 +1000,16 @@ describe('assistant application tool host requests', () => {
   });
 
   it('keeps a targeted retry behind confirmation and rejects a stale card after cancellation', async () => {
+    // ZP-2026-0183：计划覆盖的续作是 auto，时间线不渲染确认卡。
+    const covered = hostWaitingTask('pet_hatch_retry', { kind: 'auto', hatchTaskId: 'hatch-abc123', hatchRetryKind: 'repackage' });
+    const coveredTools = { observe: vi.fn(), isHandled: vi.fn(() => false), decline: vi.fn(), runHatchRetry: vi.fn() };
+    const coveredMount = mountWithTools(coveredTools, covered);
+    await coveredMount.controller.refresh();
+    expect(coveredMount.root.querySelector('[data-assistant-host]')).toBeNull();
+    coveredMount.controller.dispose();
+  });
+
+  it('keeps a targeted retry behind confirmation and rejects a stale card after cancellation', async () => {
     const task = hostWaitingTask('pet_hatch_retry', { hatchTaskId: 'hatch-abc123', hatchSlotId: 'greet-main', hatchRetryKind: 'retry-slot' });
     const runHatchRetry = vi.fn(async (_request: unknown) => {});
     const decline = vi.fn(async () => {});

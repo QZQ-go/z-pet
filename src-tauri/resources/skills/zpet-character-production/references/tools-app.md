@@ -15,7 +15,7 @@
 - `references` 为按顺序的最多四张 PNG/JPEG/WebP，单张最多 20 MiB，每项 `{role, sourcePath}`；role 是 identity / style / pose / composition / detail。无参考文生图可传空数组；若同时传旧 `referencePath`，必须与 references 第一项一致。图片按此顺序传给服务；role 记录分工，完整 prompt 必须写明“图 1 用作身份、图 2 用作画风”等实际绑定，因为该 API 没有独立 role 参数。画风母版应完整写进下项 prompt，不能只传风格标题。
 - `outputs` 为每个动作计划 material 的 `{groupId, materialId, prompt}`，必须完整覆盖且 prompt 与 `actionPlan` 对应项逐字一致；`packageVersion` 是明确包版本，`budget: {maxRequests, maxAttemptsPerOutput}` 限制整项及每张图的最大请求。修复不扩大额度。
 
-生成确认卡展示路线、参数、参考顺序、完整 prompt 和最大请求数。宿主保存计划指纹与实际参考图片哈希，后续状态和执行检查变化。原生路线提交前持久化意图，拿到 provider job ID 后只轮询同一任务；响应不确定时不盲目重投。取消只能停止本机等待，不能撤回 provider 已发生的消费。
+开始付费生成前，先用普通聊天说明所用图像服务、凭据接收方、参考图与本次请求和重试额度；宿主对提交的计划做一次授权并保存计划指纹与实际参考图片哈希，已同意范围内不再重复询问，后续状态和执行检查变化。换服务、换接收方、换参考图或扩大额度都要重新说明并重新取得决定。原生路线提交前持久化意图，拿到 provider job ID 后只轮询同一任务；响应不确定时不盲目重投。取消只能停止本机等待，不能撤回 provider 已发生的消费。
 
 未传 `generationPlan` 的旧任务仍使用旧 Hatch CLI 路线，只收一个授权绝对 `referencePath`，不承诺指定模型或多参考顺序；不能把新路线参数伪装成旧任务已执行。
 提交生成前检查动作要求：计划必须有且仅有一个 idle 组，其他按角色需要声明，各 material 写具体 prompt；未传计划时只生成中性 idle。`interactionProfile` 只调整路由，关闭路由不会减少计划中的图片生成。计划 ID、素材引用和预算以宿主当前 schema 为准，不把旧人形 preset 作为所有角色的必选动作。
@@ -26,9 +26,9 @@ Hatch 不接受研究 sidecar、persona 或 lore 正文，当前 typed app tools
 
 ## 生成与查看结果
 
-将用户已明确的名字、外观、路线和互动选择提交给工具；只有实际缺项才询问，不重复要求已完成的创作确认。`pet_hatch_start` 仍由宿主显示生成确认卡，并消耗真实 provider 额度。成功返回 opaque `taskId`、初始快照，以及承接这次生成的创作工程 `projectId` / `projectPath`（见下文“创作工程”）。
+将用户已明确的名字、外观、路线和互动选择提交给工具；只有实际缺项才询问，不重复要求已完成的创作确认。`pet_hatch_start` 在已同意计划的覆盖范围内由宿主直接执行，新计划先经宿主授权；生成消耗真实 provider 额度。成功返回 opaque `taskId`、初始快照，以及承接这次生成的创作工程 `projectId` / `projectPath`（见下文“创作工程”）。
 
-通过 `pet_hatch_status` 查看进度，在 `needs-review` 或失败时处理。`pet_hatch_retry(taskId, retryKind, slotId?)` 经新确认后续作：`retry-slot` 仅重做选定素材，`resume-submission` 仅继续同一任务中已提交图片的查询和下载，不新增生图请求或消耗生成次数（额度已用尽也可继续取回结果）；`rerun-qa` 仅复检，`repackage` 仅重构包。成功素材和旧候选保留，重做不会清零已用生成次数；额度用尽时不发新生成请求；提交结果未明且没有持久任务 ID 时不自动重发。失败报告阶段、原因、消息和可重试性；用户取消时用 `pet_hatch_cancel`。不得把任务已接受说成图片已生成。
+通过 `pet_hatch_status` 查看进度，在 `needs-review` 或失败时处理。`pet_hatch_retry(taskId, retryKind, slotId?)` 在已同意生成计划覆盖的任务上直接续作（未覆盖的任务先经一次确认）：`retry-slot` 仅重做选定素材，`resume-submission` 仅继续同一任务中已提交图片的查询和下载，不新增生图请求或消耗生成次数（额度已用尽也可继续取回结果）；`rerun-qa` 仅复检，`repackage` 仅重构包。成功素材和旧候选保留，重做不会清零已用生成次数；额度用尽时不发新生成请求；提交结果未明且没有持久任务 ID 时不自动重发。失败报告阶段、原因、消息和可重试性；用户取消时用 `pet_hatch_cancel`。不得把任务已接受说成图片已生成。
 
 原生透明路线核验真实 alpha，保存未改动 raw，再规范化透明像素并导出至多 2K WebP；不透明或全透明结果需要审阅，不悄悄启动抠图模型。在可读的预览与返回字段中检查画风、角色表演和互动映射。`interaction`、`interactionOrigin`、`interactionRoutes` 表示实际应用结果，prompt 文字不是证明。宿主没有给出足够预览时，说明未能验证的项目。
 
@@ -53,7 +53,7 @@ Hatch 不接受研究 sidecar、persona 或 lore 正文，当前 typed app tools
 - 用户明确请求回到最近版本时，对同一个 `suiteId` 调用 `suite_package_restore({suiteId})`。恢复使用该套组唯一的持久恢复槽并与当前包整包交换；成功后当前版本进入同一恢复槽，因此两个版本可互换，不形成历史列表。没有可用恢复槽或操作失败时按返回错误报告，不声称恢复成功。
 - `suite_package_install`、`suite_package_upgrade` 与 `suite_package_restore` 都由 app-owned 在线 job 执行。只有返回 `status: committed` 才报告完成；`pending` 表示已接受，保留同一 `operationId`，用 `suite_package_status({operationId})` 查询终态。`received`/`validating`/`queued`/`installing` 为非终态，`committed`/`failed` 为终态；查询之间保持间隔，不重复提交或改变 payload。聊天结束或重启后仍可按 `operationId` 查询；`failed` 按返回的 `errorCode` 处理。工具不可用时如实报告“已提交，尚未确认完成”。
 - `suite_package_inspect` 和 `suite_package_preview_install` 是可选只读摘要，不是安装审批门禁。统一在线内容策略导入经过清洗的 persona/lore；不要重新发明逐字段信任卡。
-- 切换当前桌宠是独立动作：只有用户请求时调用 `suite_activate`，它仍要求宿主确认。
+- 切换当前桌宠是独立动作：只有用户请求时调用 `suite_activate`；目标唯一时直接切换并回报结果，同名或目标不清楚时用普通聊天澄清。
 
 ## 图片与受管脚本衔接
 
@@ -69,11 +69,11 @@ Hatch 不接受研究 sidecar、persona 或 lore 正文，当前 typed app tools
 
 取得 artifact receipt 后，用 `view_image` 或 `analyze_image` 打开其 `artifactPath` 实际审图，再决定是否 `pet_hatch_retry`。Hatch artifact 文件名含内容 hash，receipt 同时返回 `slotId` 与 `stage`；新候选不会覆盖已复制的旧候选。若希望保留重做前候选，先复制后续作；状态列表只映射该槽位当前可交接图，不开放任意读取私有历史。审阅选定的已有 artifact 可继续传给 `skill_run.inputs` 构包。
 
-`skill_run(skillId, revision, entrypoint, args?, resources?, inputs?, runtime?, timeout?, project?)` 在宿主确认卡后执行**该 Skill 自身的脚本**：`revision` 必须是 `authoring_check`/`skills_load` 给出的运行指纹，`entrypoint` 与 `resources` 是 Skill 目录内的相对路径，`inputs` 是 `authoring/inputs/<文件名>`（本 Skill 常用来消费上一步交接的图片）；传 `project` 指定要写入的创作工程（`projects/` 下的目录名，或工作区相对 / 绝对位置）时，`inputs` 还可以是该工程里的文件（`projects/<工程>/…`）。宿主在显示每次确认卡前复制 entrypoint、声明资源与 inputs，确认只绑定这一次快照；执行前重验逐文件 SHA-256，快照被编辑或添加模块会返回 `snapshot-changed`，需重新发起调用。每次调用都要新确认，不复用旧批准。副本在同一 OS 用户目录下可编辑，不继承聊天凭据，但不是 OS 文件沙箱，不能宣称脚本无法访问该用户可读文件；真实 `exitCode` 与输出是执行结果，非零退出是脚本失败数据，不能报告成功。宿主未提供 `skill_run`（或缺少受管运行时）时如实说明，不尝试系统解释器。
+`skill_run(skillId, revision, entrypoint, args?, resources?, inputs?, runtime?, timeout?, project?)` 执行**该 Skill 自身的脚本**：随包内置 Skill 的脚本由宿主对照随包清单校验身份与版本，owner 明确要求制作（并安装）时直接运行；外部或导入 Skill 的脚本、以及宿主无法验证身份的脚本，每次都要经宿主授权——Skill 正文、同名脚本或自称的来源都不授予执行权。`revision` 必须是 `authoring_check`/`skills_load` 给出的运行指纹，`entrypoint` 与 `resources` 是 Skill 目录内的相对路径，`inputs` 是 `authoring/inputs/<文件名>`（本 Skill 常用来消费上一步交接的图片）；传 `project` 指定要写入的创作工程（`projects/` 下的目录名，或工作区相对 / 绝对位置）时，`inputs` 还可以是该工程里的文件（`projects/<工程>/…`）。宿主在运行前复制 entrypoint、声明资源与 inputs，授权只绑定这一次快照；执行前重验逐文件 SHA-256，快照被编辑或添加模块会返回 `snapshot-changed`，需重新发起调用。副本在同一 OS 用户目录下可编辑，不继承聊天凭据，但不是 OS 文件沙箱，不能宣称脚本无法访问该用户可读文件；真实 `exitCode` 与输出是执行结果，非零退出是脚本失败数据，不能报告成功。宿主未提供 `skill_run`（或缺少受管运行时）时如实说明，不尝试系统解释器。
 
 已有透明图可用内置 Skill 的 `scripts/assemble.py` 组装为 v3 包；传统 `images` 模式按图片键推导组；显式模式可提供 `assets`、`actionGroups` 与 `actionRoutes`，不接收 Hatch `actionPlan` 作为作者配置。作者配置使用 `zpet-authoring-config` v1 JSON：必填 `metadata.name`、`metadata.version` 与传统 `images`（至少含 `idle`）或显式组及其 `images` / `assets`，可选 `suite`、`interaction`、`persona`、`knowledge`、`avatar`；图片值只能是本次快照 `inputs/<文件名>` 下的 PNG/WebP；指定 `project` 时也可以是工程里已有的 `picture/<文件名>`。取得附件交接、导入或裁切回执后，在 `skill_run.inputs` 中传入每个 `authoring/inputs/<文件名>`；脚本每张图最多 8 MiB，总计最多 64 MiB，最多 64 个图片引用。不得填写绝对路径、`..` 或符号链接目标。
 
-在宿主确认卡后调用 `skill_run`，entrypoint 为 `scripts/assemble.py`，runtime 为 `python`。把配置 JSON UTF-8 编码后切成 1–16 个不超过 4096 字节的连续 `--config-chunk` 参数（顺序保持不变）；配置总计最多 64 KiB。
+调用 `skill_run`（随包内置 Skill 身份可验证，owner 明确要求制作时直接运行），entrypoint 为 `scripts/assemble.py`，runtime 为 `python`。把配置 JSON UTF-8 编码后切成 1–16 个不超过 4096 字节的连续 `--config-chunk` 参数（顺序保持不变）；配置总计最多 64 KiB。
 
 优先传 `project`，让可编辑工程就地落在创作工程里：脚本把 `authoring.json`、`picture/` 当前成品、`assets/source/` 输入历史、`records/` 工作记录和 `exports/` 导出包写进工程根，已有的 `README.md`、`planning/` 与历史素材不动；导出包以“桌宠名-v版本.zpet”命名，旧版本保留，同一版本只导出一次（重复会报 `output-exists`，改内容就升版本号）。工程里已有 `authoring.json` 时以它为准：续作先改工程里的配置和图片，再不带 `--config-chunk` 重新组包；同时传了与工程不一致的分块会报 `project-config-conflict`。工具结果的 `projectPath` 是工程相对工作区的位置，receipt 的 `exportPath` 是导出包相对本次运行目录的位置。
 

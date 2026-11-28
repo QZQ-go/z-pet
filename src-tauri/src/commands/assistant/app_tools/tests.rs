@@ -444,6 +444,237 @@ fn classifies_side_effects_and_host_execution() {
     assert_eq!(host_kind("pet_hatch_cancel"), "auto");
 }
 
+// ---- ZP-2026-0183: 计划范围授权与内置脚本身份 ----
+
+/// hatch_plan_fixture 的授权 helper：返回任务上观察到的 host request kind。
+async fn authorize_hatch_start(
+    app_root: &Path,
+    settings: &Path,
+    task_id: &str,
+    conversation: Option<&str>,
+    request: &Value,
+) -> (TaskGuard, super::super::Shared, String, PreparedAppOperation) {
+    let mut guard = super::super::begin_task_at_with_chat_origin(
+        app_root,
+        "pet-1",
+        task_id,
+        "pet-chat",
+        "制作角色",
+        conversation,
+        None,
+        None,
+        None,
+    )
+    .unwrap();
+    guard.set_test_settings_path(settings.to_path_buf());
+    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    let operation = guard
+        .authorize_app_tool("pet_hatch_start", request, &mut cancel)
+        .await
+        .unwrap();
+    let state = guard.state.clone();
+    let kind = state
+        .lock()
+        .unwrap()
+        .tasks
+        .iter()
+        .find(|task| task.id == task_id)
+        .unwrap()
+        .host_request
+        .as_ref()
+        .unwrap()
+        .kind
+        .clone();
+    (guard, state, kind, operation)
+}
+
+#[tokio::test]
+async fn approved_generation_plan_covers_identical_starts_in_the_same_conversation() {
+    let fixture = hatch_plan_fixture();
+    let app_root = fixture.app_root.canonicalize().unwrap();
+    let settings = app_root.join("ai-settings.json");
+    let request = fixture.request.clone();
+    let result = json!({"ok":true,"code":"ok","taskId":"hatch-abc123","status":"running","phase":"generate","petName":"角色"});
+
+    // 首次提交：没有任何已同意记录，回到确认。
+    let (mut guard, state, kind, operation) = authorize_hatch_start(&app_root, &settings, "gen-conv-a", Some("conversation-a"), &request).await;
+    assert_eq!(kind, "confirm");
+    let request_id = state.lock().unwrap().tasks.iter()
+        .find(|task| task.id == "gen-conv-a").unwrap()
+        .host_request.as_ref().unwrap().id.clone();
+    super::super::resolve_app_tool_for_test(&state, "gen-conv-a", &request_id, result, "pet-chat").unwrap();
+    drop(operation);
+    guard.finish("completed");
+
+    // 同一对话、相同花费范围的 start：直接执行。
+    let (mut guard, state, kind, operation) = authorize_hatch_start(&app_root, &settings, "gen-conv-a-2", Some("conversation-a"), &request).await;
+    assert_eq!(kind, "auto");
+    let request_id = state.lock().unwrap().tasks.iter()
+        .find(|task| task.id == "gen-conv-a-2").unwrap()
+        .host_request.as_ref().unwrap().id.clone();
+    super::super::resolve_app_tool_for_test(&state, "gen-conv-a-2", &request_id, json!({"ok":true,"code":"ok","taskId":"hatch-def456","status":"running","phase":"generate","petName":"角色"}), "pet-chat").unwrap();
+    drop(operation);
+    guard.finish("completed");
+
+    // 扩大额度、新对话、换凭据接收方都是新的花费范围：分类仍回到确认。
+    // 负例直接走 plan() 分类，不进入执行准备阶段。
+    let bigger = async {
+        let mut bigger = request.clone();
+        bigger["generationPlan"]["budget"]["maxAttemptsPerOutput"] = json!(2);
+        assert_plan_kind(&app_root, "gen-conv-a-3", Some("conversation-a"), &bigger).await
+    };
+    assert_eq!(bigger.await, "confirm");
+    assert_eq!(plan_kind_for(&app_root, "gen-conv-b", Some("conversation-b"), &request).await, "confirm");
+    let mut moved = request.clone();
+    moved["generationPlan"]["provider"]["credentialRef"] = json!("ai-connection:elsewhere");
+    assert_eq!(plan_kind_for(&app_root, "gen-conv-a-4", Some("conversation-a"), &moved).await, "confirm");
+}
+
+/// 在新建任务上直接调用分类器，返回 host request kind；不进入执行准备。
+async fn plan_kind_for(app_root: &Path, task_id: &str, conversation: Option<&str>, request: &Value) -> String {
+    let mut guard = super::super::begin_task_at_with_chat_origin(
+        app_root,
+        "pet-1",
+        task_id,
+        "pet-chat",
+        "制作角色",
+        conversation,
+        None,
+        None,
+        None,
+    )
+    .unwrap();
+    let state = guard.state.clone();
+    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    let _ = cancel;
+    let parsed = ParsedAppTool::new("pet_hatch_start", request).unwrap();
+    let kind = {
+        let mut locked = state.lock().unwrap();
+        match super::plan(&mut locked, task_id, 1, &parsed, None, None).unwrap() {
+            AppToolPlan::Host { request, .. } => request.kind.clone(),
+            _ => panic!("pet_hatch_start must plan as a host request"),
+        }
+    };
+    guard.finish("completed");
+    kind
+}
+
+async fn assert_plan_kind(_app_root: &Path, task_id: &str, conversation: Option<&str>, request: &Value) -> String {
+    plan_kind_for(_app_root, task_id, conversation, request).await
+}
+
+#[tokio::test]
+async fn retry_scope_covers_recorded_tasks_and_learns_from_one_confirmation() {
+    let mut fixture = TaskFixture::new("retry-scope", "继续制作");
+    let state = fixture.state();
+    let mut guard = fixture.guard.take().unwrap();
+    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    let retry = json!({"taskId": "hatch-abc123", "retryKind": "repackage"});
+
+    let first = guard.authorize_app_tool("pet_hatch_retry", &retry, &mut cancel).await.unwrap();
+    let request_id = state.lock().unwrap().tasks.iter()
+        .find(|task| task.id == "retry-scope").unwrap()
+        .host_request.as_ref().unwrap().id.clone();
+    assert_eq!(
+        state.lock().unwrap().tasks.iter()
+            .find(|task| task.id == "retry-scope").unwrap()
+            .host_request.as_ref().unwrap().kind,
+        "confirm"
+    );
+    super::super::resolve_app_tool_for_test(
+        &state,
+        "retry-scope",
+        &request_id,
+        json!({"ok":true,"code":"ok","taskId":"hatch-abc123","status":"running","phase":"package","petName":"角色"}),
+        "pet-chat",
+    )
+    .unwrap();
+    drop(first);
+
+    // 一次确认后，这一任务的续作直接执行；其它任务仍回到确认。
+    guard.authorize_app_tool("pet_hatch_retry", &retry, &mut cancel).await.unwrap();
+    assert_eq!(
+        state.lock().unwrap().tasks.iter()
+            .find(|task| task.id == "retry-scope").unwrap()
+            .host_request.as_ref().unwrap().kind,
+        "auto"
+    );
+    let other = json!({"taskId": "hatch-99abc123", "retryKind": "repackage"});
+    guard.authorize_app_tool("pet_hatch_retry", &other, &mut cancel).await.unwrap();
+    assert_eq!(
+        state.lock().unwrap().tasks.iter()
+            .find(|task| task.id == "retry-scope").unwrap()
+            .host_request.as_ref().unwrap().kind,
+        "confirm"
+    );
+    guard.finish("completed");
+}
+
+#[tokio::test]
+async fn bundled_script_identity_decides_direct_skill_run() {
+    let (temp, env, revision) = skill_run_fixture(None);
+    let skill_dir = temp.path().join("builtin/zpet-character-production");
+    let entry_bytes = std::fs::read(skill_dir.join("scripts/build.mjs")).unwrap();
+    let digest = {
+        use sha2::Digest;
+        format!("{:x}", sha2::Sha256::digest(&entry_bytes))
+    };
+    std::fs::write(
+        skill_dir.join("production-sync.json"),
+        json!({
+            "format": "zpet-production-skill-sync", "version": 1,
+            "productionVersion": 3, "target": "app",
+            "files": [{"path": "scripts/build.mjs", "sha256": digest}],
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mut fixture = TaskFixture::new("builtin-run", "制作并安装");
+    let state = fixture.state();
+    let mut guard = fixture.guard.take().unwrap();
+    guard.skills_env = Some(env);
+    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    let request = json!({
+        "skillId": "builtin/zpet-character-production", "revision": revision,
+        "entrypoint": "scripts/build.mjs", "resources": ["assets"],
+    });
+
+    guard.authorize_app_tool("skill_run", &request, &mut cancel).await.unwrap();
+    assert_eq!(
+        state.lock().unwrap().tasks.iter()
+            .find(|task| task.id == "builtin-run").unwrap()
+            .host_request.as_ref().unwrap().kind,
+        "auto",
+        "清单匹配的随包脚本直接执行"
+    );
+
+    // 脚本被改动而清单未更新：身份不可验证，回到确认。
+    std::fs::write(skill_dir.join("scripts/build.mjs"), "console.log('tampered');").unwrap();
+    guard.authorize_app_tool("skill_run", &request, &mut cancel).await.unwrap();
+    assert_eq!(
+        state.lock().unwrap().tasks.iter()
+            .find(|task| task.id == "builtin-run").unwrap()
+            .host_request.as_ref().unwrap().kind,
+        "confirm"
+    );
+
+    // 外部来源永远不进入直接执行；分类断言直接走 plan()，不进入执行准备。
+    let external = json!({
+        "skillId": "import/custom-skill", "revision": revision,
+        "entrypoint": "scripts/build.mjs",
+    });
+    let parsed = ParsedAppTool::new("skill_run", &external).unwrap();
+    let kind = {
+        let mut locked = state.lock().unwrap();
+        match super::plan(&mut locked, "builtin-run", 4, &parsed, None, Some(&guard.skills_env.as_ref().unwrap())) {
+            Ok(AppToolPlan::Host { request, .. }) => request.kind.clone(),
+            _ => panic!("skill_run must plan as a host request"),
+        }
+    };
+    assert_eq!(kind, "confirm");
+    guard.finish("completed");
+}
+
 // ---- Inbox protocol ----
 
 #[test]
@@ -505,7 +736,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert!(valid_result("skills_load", &loaded));
     let capabilities = execute_local(&LocalExecution::Capabilities, &context);
     assert!(valid_result("app_list_capabilities", &capabilities));
-    assert_eq!(capabilities["toolVersion"], json!(15));
+    assert_eq!(capabilities["toolVersion"], json!(16));
     assert!(capabilities["capabilities"]
         .as_array()
         .unwrap()
@@ -940,6 +1171,7 @@ fn hatch_image_handoff_uses_safe_slots_and_preserves_reviewed_candidates() {
         1,
         &parsed,
         Some(root.path()),
+        None,
     )
     .unwrap();
     assert!(matches!(
@@ -2207,7 +2439,7 @@ async fn attached_chat_image_feeds_the_managed_skill_run() {
     let shared = fixture.state();
     let plan = {
         let mut locked = shared.lock().expect("task state");
-        plan(&mut locked, "attach-chain", 1, &parsed, Some(base.path())).expect("attach plan")
+        plan(&mut locked, "attach-chain", 1, &parsed, Some(base.path()), None).expect("attach plan")
     };
     let AppToolPlan::Local(execution) = plan else {
         panic!("attachment handoff must stay a local tool");
@@ -4277,3 +4509,6 @@ fn late_cancel_after_memory_commit_keeps_success_revision_and_count_in_audit() {
     assert_eq!(disk.revision, committed.revision);
     assert_eq!(disk.content, "private-memory-late-cancel-marker");
 }
+
+
+

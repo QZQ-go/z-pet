@@ -19,7 +19,10 @@ pub(crate) mod skill_run;
 // v15 removes the host confirmation card for suite_activate and
 // skills_set_external_discovery (ZP-2026-0183): explicit chat intent executes
 // directly, and unknown host tools fail immediately instead of waiting.
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 15;
+// v16 scopes generation plan authorizations (ZP-2026-0183): an approved plan
+// covers retries of its tasks and identical starts in the same conversation,
+// and bundled skill scripts with a verifiable identity run without a card.
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 16;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_CAPABILITY_ENTRIES: usize = 64;
@@ -136,6 +139,116 @@ pub(crate) struct InboxFacts {
     pub operation_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preferences_revision: Option<u64>,
+}
+
+/// 已同意生成计划的花费范围记录（ZP-2026-0183）。只保存身份字段与承接任务；
+/// 凭据只留标识，界面与记录都不出现凭据内容。记录仅存于内存：重启或移除
+/// suite 后回到首次确认，属于保守失效，不会让旧授权命中新会话。
+#[derive(Clone, Debug)]
+pub(crate) struct ApprovedGenerationPlan {
+    /// 花费范围身份哈希；从旧任务续作学到的记录没有计划内容，只有任务身份。
+    pub identity: Option<String>,
+    pub conversation_id: Option<String>,
+    pub task_ids: Vec<String>,
+}
+
+/// 生成计划中与费用相关的身份字段：服务、凭据接收方、参考图与额度上限。
+/// 换服务、换接收方、换参考图或扩大额度都会得到不同身份，需要重新取得决定。
+pub(crate) fn generation_plan_identity(plan: &Value) -> Option<String> {
+    let provider = &plan["provider"];
+    let references = plan["references"].as_array()?;
+    let payload = json!({
+        "provider": {
+            "id": provider["id"],
+            "model": provider["model"],
+            "endpoint": provider["endpoint"],
+            "credentialRef": provider["credentialRef"],
+        },
+        "references": references
+            .iter()
+            .map(|reference| {
+                json!({"role": reference["role"], "sourcePath": reference["sourcePath"]})
+            })
+            .collect::<Vec<_>>(),
+        "budget": {
+            "maxRequests": plan["budget"]["maxRequests"],
+            "maxAttemptsPerOutput": plan["budget"]["maxAttemptsPerOutput"],
+        },
+    });
+    let bytes = serde_json::to_vec(&payload).ok()?;
+    Some(super::files::hash(&bytes))
+}
+
+/// 同一对话内与已同意计划花费范围完全一致的 start 直接执行；其余回到确认。
+fn generation_plan_covered(state: &Suite, task_id: &str, identity: &str) -> bool {
+    let Some(conversation_id) = state
+        .tasks
+        .iter()
+        .find(|task| task.id == task_id)
+        .and_then(|task| task.conversation_id.clone())
+    else {
+        return false;
+    };
+    state.approved_generation_plans.iter().any(|record| {
+        record.identity.as_deref() == Some(identity)
+            && record.conversation_id.as_deref() == Some(conversation_id.as_str())
+    })
+}
+
+/// 续作覆盖判定：目标任务由已同意的生成计划创建（或确认过一次续作），
+/// 同额度内的重试、补图、复检与重构包直接执行；额度由任务自身预算强制。
+fn hatch_retry_covered(state: &Suite, hatch_task_id: Option<&String>) -> bool {
+    let Some(hatch_task_id) = hatch_task_id else {
+        return false;
+    };
+    state
+        .approved_generation_plans
+        .iter()
+        .any(|record| record.task_ids.iter().any(|task| task == hatch_task_id))
+}
+
+/// 内置组包脚本身份校验（ZP-2026-0183）：随包 Skill 自带 production-sync.json
+/// 逐文件 sha256。入口脚本与清单一致时，脚本身份与版本可验证，可免确认执行；
+/// 清单缺失、不匹配或目录被改动时保持确认，外部与导入 Skill 一律走确认。
+fn builtin_entrypoint_verified(
+    env: &crate::commands::skills::SkillsEnv,
+    skill_id: &str,
+    entrypoint: &str,
+) -> bool {
+    let Some(builtin_root) = env.builtin_root.as_deref() else {
+        return false;
+    };
+    let Some(name) = skill_id.strip_prefix("builtin/") else {
+        return false;
+    };
+    if name.is_empty()
+        || name.starts_with('.')
+        || name.contains('/')
+        || name.contains('\\')
+    {
+        return false;
+    }
+    let skill_root = builtin_root.join(name);
+    let manifest_bytes = match std::fs::read(skill_root.join("production-sync.json")) {
+        Ok(bytes) if bytes.len() <= 256 * 1024 => bytes,
+        _ => return false,
+    };
+    let Ok(manifest) = serde_json::from_slice::<Value>(&manifest_bytes) else {
+        return false;
+    };
+    if manifest["format"].as_str() != Some("zpet-production-skill-sync") {
+        return false;
+    }
+    let Some(files) = manifest["files"].as_array() else {
+        return false;
+    };
+    let Ok(entry_bytes) = std::fs::read(skill_root.join(entrypoint)) else {
+        return false;
+    };
+    let digest = super::files::hash(&entry_bytes);
+    files
+        .iter()
+        .any(|file| file["path"].as_str() == Some(entrypoint) && file["sha256"].as_str() == Some(digest.as_str()))
 }
 
 pub(crate) enum AppToolPlan {
@@ -974,7 +1087,7 @@ fn valid_reference_path(path: &str) -> bool {
         )
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -1014,9 +1127,9 @@ pub(crate) fn is_host_tool(name: &str) -> bool {
     )
 }
 
-/// ZP-2026-0183: only paid generation and skill scripts still wait for a
-/// host authorization; explicit switch and skill-source instructions run
-/// directly, and anything unknown fails closed.
+/// 静态默认 kind（ZP-2026-0183）：切换与 Skill 源按明确指令直接执行，未知
+/// 工具即时失败；三个花费工具的安全默认是确认，`plan` 在已同意计划覆盖或
+/// 内置脚本身份可验证时才降级为 auto。
 pub(crate) fn host_kind(name: &str) -> &'static str {
     match name {
         "pet_hatch_start" | "pet_hatch_retry" | "skill_run" => "confirm",
@@ -1054,6 +1167,7 @@ fn host_request(
     attempt: usize,
     parsed: &ParsedAppTool,
     inbox: Option<InboxFacts>,
+    kind: &str,
 ) -> (HostRequest, oneshot::Receiver<Value>) {
     let id = format!("host-{}-{}", task_id, attempt);
     let (sender, receiver) = oneshot::channel();
@@ -1061,7 +1175,7 @@ fn host_request(
         id: id.clone(),
         task_id: task_id.to_owned(),
         tool: parsed.name.clone(),
-        kind: host_kind(&parsed.name).to_owned(),
+        kind: kind.to_owned(),
         request_id: parsed.request_id.clone(),
         suite_id: parsed.suite_id.clone(),
         payload_path: parsed.payload_path.clone(),
@@ -1097,13 +1211,18 @@ fn host_request(
 }
 
 /// Builds the execution plan after argument validation. Host tools leave the
-/// task in `waiting-host` until the chat window resolves the request.
+/// task in `waiting-host` until the chat window resolves the request. The
+/// three spend-bearing tools decide their kind dynamically (ZP-2026-0183):
+/// an approved generation plan covers identical starts in the same
+/// conversation and retries of its tasks; a bundled script with a verifiable
+/// identity runs directly.
 pub(super) fn plan(
     state: &mut Suite,
     task_id: &str,
     attempt: usize,
     parsed: &ParsedAppTool,
     preferences_root: Option<&std::path::Path>,
+    skills_env: Option<&crate::commands::skills::SkillsEnv>,
 ) -> Result<AppToolPlan, Value> {
     match parsed.name.as_str() {
         "memory" => Ok(AppToolPlan::Local(LocalExecution::Memory(
@@ -1139,7 +1258,7 @@ pub(super) fn plan(
             expected_hash: parsed.reference_expected_hash.clone(),
         })),
         "ai_connection_list" | "suite_package_select" => {
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None, host_kind(&parsed.name));
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite_package_inspect" | "suite_package_preview_install" => {
@@ -1155,7 +1274,7 @@ pub(super) fn plan(
                 None
             };
             let facts = inbox_facts(state, &request_id, false, revision_root)?;
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, Some(facts));
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, Some(facts), host_kind(&parsed.name));
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite_package_install" | "suite_package_upgrade" => {
@@ -1178,7 +1297,7 @@ pub(super) fn plan(
                     }
                 }
             }
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, facts);
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, facts, host_kind(&parsed.name));
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite_package_restore" => {
@@ -1188,7 +1307,7 @@ pub(super) fn plan(
                     return Err(fail("suite-not-found"));
                 }
             }
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None, host_kind(&parsed.name));
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite_activate" => {
@@ -1201,25 +1320,40 @@ pub(super) fn plan(
                     return Err(fail("suite-not-found"));
                 }
             }
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None, host_kind(&parsed.name));
             Ok(AppToolPlan::Host { request, receiver })
         }
         "skills_set_external_discovery" => {
             if parsed.enabled.is_none() {
                 return Err(fail("invalid-arguments"));
             }
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None, host_kind(&parsed.name));
             Ok(AppToolPlan::Host { request, receiver })
         }
         "pet_hatch_start" => {
             if parsed.pet_name.is_none() || (parsed.reference_path.is_none() && parsed.generation_plan.is_none()) {
                 return Err(fail("invalid-arguments"));
             }
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            // 已同意计划覆盖范围内的 start 直接执行；新计划、换了花费范围或
+            // 没有对话锚点的请求回到确认。
+            let kind = match parsed
+                .generation_plan
+                .as_ref()
+                .and_then(generation_plan_identity)
+            {
+                Some(identity) if generation_plan_covered(state, task_id, &identity) => "auto",
+                _ => "confirm",
+            };
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None, kind);
             Ok(AppToolPlan::Host { request, receiver })
         }
         "pet_hatch_retry" => {
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            let kind = if hatch_retry_covered(state, parsed.hatch_task_id.as_ref()) {
+                "auto"
+            } else {
+                "confirm"
+            };
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None, kind);
             Ok(AppToolPlan::Host { request, receiver })
         }
         "skill_run" => {
@@ -1229,7 +1363,15 @@ pub(super) fn plan(
             {
                 return Err(fail("invalid-arguments"));
             }
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            let kind = match (skills_env, parsed.skill_id.as_deref(), parsed.entrypoint.as_deref()) {
+                (Some(env), Some(skill_id), Some(entrypoint))
+                    if builtin_entrypoint_verified(env, skill_id, entrypoint) =>
+                {
+                    "auto"
+                }
+                _ => "confirm",
+            };
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None, kind);
             Ok(AppToolPlan::Host { request, receiver })
         }
         "pet_hatch_status" => Ok(AppToolPlan::Local(LocalExecution::HatchStatus(
