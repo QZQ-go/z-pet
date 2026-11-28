@@ -4,9 +4,10 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { isAbsolute, resolve } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { applicationSupportDataDir } from "./profile-paths.mjs";
 import net from "node:net";
 
 const DEFAULT_DEV_SERVER_PORT = 1420;
@@ -105,6 +106,31 @@ export function createIsolatedTauriConfig(port, { profile, cwd = process.cwd() }
   };
 }
 
+const isEnabled = (value) => value === "1" || value === "true";
+
+// ZP-2026-0181：--isolated 同时隔离用户 profile 根（共享工作区与 canonical user data），
+// 默认落在该隔离 identifier 自己的 application support 目录下，与 identifier 同生命周期；
+// 显式 ZPET_PROFILE_HOME 优先。凭据按 ZP-2026-0181 的验收条默认完全隔离：隔离入口使用
+// 隔离 profile 自己的 credentials.json，与日常 profile、安装版互不相通，隔离实例里改 AI
+// 设置也不会写回日常凭据。需要沿用日常凭据做人工联调时显式设
+// ZPET_DEV_SHARED_CREDENTIALS=1；显式 ZPET_CREDENTIALS_FILE 始终优先。
+export function isolatedProfileEnv({ identifier = isolatedIdentifier(), env = process.env, platform = process.platform, home = homedir() } = {}) {
+  // 与壳层的 identifier 隔离规则同一位置（`src-tauri/src/profile.rs`）；这里显式导出，
+  // 让 dry-run 展示的路径就是实例实际使用的路径。
+  const support = applicationSupportDataDir(identifier, { ...env, HOME: home, USERPROFILE: home }, platform);
+  const profileHome = env.ZPET_PROFILE_HOME?.trim()
+    ? env.ZPET_PROFILE_HOME
+    : join(support, "profile");
+  // 隔离已是默认；ZPET_DEV_ISOLATED_CREDENTIALS 只是再次声明，并且压过共享开关。
+  const shared = isEnabled(env.ZPET_DEV_SHARED_CREDENTIALS) && !isEnabled(env.ZPET_DEV_ISOLATED_CREDENTIALS);
+  const credentialsFile = env.ZPET_CREDENTIALS_FILE?.trim()
+    ? env.ZPET_CREDENTIALS_FILE
+    : shared
+      ? join(home, ".zpet", "credentials.json")
+      : join(profileHome, "credentials.json");
+  return { ZPET_PROFILE_HOME: profileHome, ZPET_CREDENTIALS_FILE: credentialsFile };
+}
+
 export function createTauriDevInvocation(configPath) {
   const args = [resolve("node_modules/@tauri-apps/cli/tauri.js"), "dev"];
   if (configPath) args.push("--config", configPath);
@@ -145,6 +171,7 @@ async function main() {
     ZPET_PI_PET_FEEDBACK: piPetFeedback ? "1" : "",
     ZPET_DEV_OPEN_CHAT: openChat ? "1" : "",
   };
+  if (isolated) Object.assign(resolvedEnv, isolatedProfileEnv());
   // ZP-2026-0129 default switch: Pi is the default and only AI executor, so
   // the --ai-backend flag is gone. A custom node override still gets checked.
   {

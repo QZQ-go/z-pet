@@ -136,10 +136,24 @@ export interface PetManagementSuiteSummary {
 }
 
 /** 删除前空间探测结果；`unknown` 不得伪装成 `absent`。 */
-export type PetManagementSpaceProbe =
-  | { status: 'exists' }
-  | { status: 'absent' }
-  | { status: 'unknown' };
+export type PetManagementWorkspaceBinding = 'shared' | 'dedicated';
+
+/**
+ * 工作区探测：`status` 是目录事实；`binding` 是该 suite 当前绑定的工作区类型
+ * （ZP-2026-0181，共享工作区里的文件不属于任何一只桌宠，删除桌宠不产生保留项）。
+ */
+export type PetManagementSpaceProbe = {
+  status: 'exists' | 'absent' | 'unknown';
+  binding?: PetManagementWorkspaceBinding;
+};
+
+/** 只接受合同内的绑定值；其余（缺失、拼错、未知版本的新值）一律视为未提供。 */
+export function petManagementWorkspaceBinding(
+  probe: PetManagementSpaceProbe | null | undefined,
+): PetManagementWorkspaceBinding | undefined {
+  const binding = probe?.binding;
+  return binding === 'shared' || binding === 'dedicated' ? binding : undefined;
+}
 
 /** 查询响应 envelope（responses/<requestId>.json 与 CLI stdout 共用形状）。 */
 export interface PetManagementQueryResponse<Result = unknown> {
@@ -186,6 +200,8 @@ export interface PetManagementWriteReceipt {
       assets: 'preserved';
       chats: 'preserved';
       assistantSpace: 'preserved' | 'absent' | 'unknown';
+      /** 被删除 suite 当时绑定的工作区类型（ZP-2026-0181）；共享工作区的文件不属于任何一只桌宠。 */
+      assistantWorkspace?: 'shared' | 'dedicated';
     };
     /** 由提交证据恢复的回执缺少历史字段时的证据来源标注。 */
     evidence?: 'canonical-receipt';

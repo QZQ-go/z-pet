@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 function clientFixture() {
-  const snapshot: AssistantSnapshot = { suiteId: 'pet-a', permission: 'approval', workspacePath: '/local/pet-a', tasks: [], files: [] };
+  const snapshot: AssistantSnapshot = { suiteId: 'pet-a', workspaceBinding: 'shared', permission: 'approval', workspacePath: '/local/pet-a', tasks: [], files: [] };
   const client: AssistantClient = {
     snapshot: vi.fn(async () => structuredClone(snapshot)),
     setPermission: vi.fn(async (_suite, permission) => { snapshot.permission = permission; return structuredClone(snapshot); }),

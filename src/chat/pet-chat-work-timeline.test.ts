@@ -14,7 +14,7 @@ function work(id: string, messageId: string, startedAt: number, status: Assistan
     operations: [{ id: `${id}-command`, tool: 'bash', path: '/work', command: 'ls -lh notes.md', code: status === 'running' ? 'started' : 'ok', ok: status !== 'running', at: startedAt, bytes: null, backupPath: null }] };
 }
 function setup(tasks: AssistantTask[]) {
-  const state: AssistantSnapshot = { suiteId: 'pet', workspacePath: '/work', permission: 'approval', files: [], tasks };
+  const state: AssistantSnapshot = { suiteId: 'pet', workspaceBinding: 'shared', workspacePath: '/work', permission: 'approval', files: [], tasks };
   const client: AssistantClient = { snapshot: async () => structuredClone(state), setPermission: async () => state,
     resolveApproval: vi.fn(async () => {}), stopTask: vi.fn(async () => {}), openWorkspace: vi.fn(async () => {}),
     openResult: vi.fn(async () => {}), revealResult: vi.fn(async () => {}), chooseResource: async () => null };

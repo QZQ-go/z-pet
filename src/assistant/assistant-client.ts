@@ -75,6 +75,9 @@ export interface AssistantHostRequest {
   description?: string;
   style?: string;
   referencePath?: string;
+  /** 续做的创作工程目录名（工作区 projects/ 下），或用户指定的工程位置（ZP-2026-0181）。 */
+  projectId?: string;
+  projectPath?: string;
   interactionProfile?: AssistantHatchInteractionProfile;
   actionPlan?: HatchActionPlan;
   generationPlan?: import('../hatch/hatch-generation-task').HatchGenerationPlan;
@@ -236,6 +239,7 @@ const OPERATION_FAILURE_MESSAGES: Record<string, string> = {
   'reference-invalid-content': '参考资料内容格式无效。',
   'suite-not-found': '未找到该桌宠套组。',
   'preferences-unavailable': '应用设置暂时不可用。',
+  'chat-unavailable': '聊天记录暂时不可用。',
   'host-unavailable': '应用操作暂时不可用。',
   'state-unavailable': '操作记录暂时不可用。',
   'result-too-large': '操作结果超过记录大小限制。',
@@ -283,8 +287,15 @@ export interface AssistantFile {
   modifiedAt: number;
 }
 
+/**
+ * 工作区绑定（ZP-2026-0181）：`shared` 是所有桌宠共用的共享工作区，`dedicated` 是
+ * 这只桌宠自己的专属工作区。绑定是按本机 suite ID 保存的设置，不进入桌宠包。
+ */
+export type AssistantWorkspaceBinding = 'shared' | 'dedicated';
+
 export interface AssistantSnapshot {
   suiteId: string;
+  workspaceBinding: AssistantWorkspaceBinding;
   workspacePath: string;
   permission: AssistantPermission;
   tasks: AssistantTask[];
@@ -320,6 +331,8 @@ export interface AssistantClient {
   capability?(route: AssistantRoute): Promise<AssistantCapability>;
   snapshot(suiteId: string): Promise<AssistantSnapshot>;
   setPermission(suiteId: string, permission: AssistantPermission): Promise<AssistantSnapshot>;
+  /** 把这只桌宠切换到共享或专属工作区；只影响后续新任务，活动任务进行中时原生拒绝（`task-active`）。 */
+  setWorkspaceBinding?(suiteId: string, binding: AssistantWorkspaceBinding): Promise<AssistantSnapshot>;
   resolveApproval(suiteId: string, taskId: string, approvalId: string, allow: boolean): Promise<void>;
   stopTask(suiteId: string, taskId: string): Promise<void>;
   openWorkspace(suiteId: string): Promise<void>;
@@ -338,6 +351,7 @@ export function createTauriAssistantClient(
     }) as Promise<AssistantCapability>,
     snapshot: (suiteId) => call('assistant_snapshot', { suiteId }) as Promise<AssistantSnapshot>,
     setPermission: (suiteId, permission) => call('assistant_set_permission', { suiteId, permission }) as Promise<AssistantSnapshot>,
+    setWorkspaceBinding: (suiteId, binding) => call('assistant_set_workspace_binding', { suiteId, binding }) as Promise<AssistantSnapshot>,
     resolveApproval: async (suiteId, taskId, approvalId, allow) => { await call('assistant_resolve_approval', { suiteId, taskId, approvalId, allow }); },
     stopTask: async (suiteId, taskId) => { await call('assistant_stop_task', { suiteId, taskId }); },
     openWorkspace: async (suiteId) => { await call('assistant_open_workspace', { suiteId }); },

@@ -159,7 +159,7 @@ pub(crate) fn normalize_package_path_separators(path: String) -> String {
 fn authorize_package_read_path(window: &WebviewWindow, path: &str) -> Result<(), String> {
     let candidate = Path::new(path);
     if window.label() == "pet-chat"
-        && super::assistant::verify_inbox_package_path(window.app_handle(), candidate).is_ok()
+        && super::assistant::verify_inbox_package_path(candidate).is_ok()
     {
         return Ok(());
     }

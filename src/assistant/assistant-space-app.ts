@@ -4,15 +4,18 @@ import {
   type AssistantOperation,
   type AssistantSnapshot,
   type AssistantTask,
+  type AssistantWorkspaceBinding,
   assistantOperationResultPath,
 } from './assistant-client';
-import type {
-  AssistantSpaceOwnership,
-  AssistantSpaceViewerClient,
+import {
+  type AssistantSpaceOwnership,
+  type AssistantSpaceSuite,
+  type AssistantSpaceViewerClient,
+  sharedSpacePetsLabel,
 } from './assistant-space-client';
 import { presentAssistantOperation } from './assistant-operation-presentation';
 import { escapeHtml } from '../chat/chat-html';
-import type { PetAssistantSpaceIdentity } from '../shell/pet-assistant-space-window';
+import { assistantSpaceWindowTitle, type PetAssistantSpaceIdentity } from '../shell/pet-assistant-space-window';
 
 const FILE_ICON = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M5 2.5h6l4 4v11H5Zm6 0v4h4M7.5 10h5m-5 3h5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 const TASK_LABELS: Record<AssistantTask['status'], string> = { running: '正在处理', 'waiting-approval': '等待授权', 'waiting-host': '等待应用操作', completed: '已完成', failed: '未完成', cancelled: '已停止', interrupted: '已中断' };
@@ -34,6 +37,9 @@ const SPACE_REASON_LABELS: Record<string, string> = {
 
 interface AssistantSpaceView {
   workspacePath: string;
+  binding?: AssistantWorkspaceBinding;
+  /** 共享工作区当前绑定的桌宠；专属工作区为空。 */
+  suites?: AssistantSpaceSuite[];
   files: AssistantFile[];
   filesTruncated: boolean;
   tasks: AssistantTask[];
@@ -44,7 +50,7 @@ interface AssistantSpaceView {
 
 export interface AssistantSpaceAppOptions {
   identity: PetAssistantSpaceIdentity;
-  client?: Pick<AssistantClient, 'snapshot' | 'openWorkspace' | 'openResult' | 'revealResult'>;
+  client?: Pick<AssistantClient, 'snapshot' | 'openWorkspace' | 'openResult' | 'revealResult' | 'setWorkspaceBinding'>;
   /** 空间标识入口的只读查询；与 chat 的 suite 快照互不替代。 */
   spaceClient?: AssistantSpaceViewerClient;
   onClose: () => Promise<void> | void;
@@ -72,9 +78,20 @@ export function assistantSpaceOwnershipLabel(
   return '';
 }
 
+/** 共享工作区的说明：它是所有未绑定专属工作区的桌宠共用的一处位置。 */
+export function sharedSpaceOwnershipLabel(
+  pets: readonly AssistantSpaceSuite[] | undefined,
+  reason?: string | null,
+): string {
+  if (reason) return `所有桌宠共用 · ${SPACE_REASON_LABELS[reason] ?? '暂时无法确认归属'}`;
+  return sharedSpacePetsLabel(pets ?? []);
+}
+
 function viewFromSnapshot(snapshot: AssistantSnapshot): AssistantSpaceView {
   return {
     workspacePath: snapshot.workspacePath,
+    binding: snapshot.workspaceBinding,
+    suites: [],
     files: snapshot.files,
     filesTruncated: false,
     tasks: snapshot.tasks,
@@ -109,6 +126,7 @@ export function mountAssistantSpaceApp(root: HTMLElement, options: AssistantSpac
         <button class="pet-ui-icon-button" data-space-menu-toggle type="button" aria-label="空间选项" aria-haspopup="menu" aria-expanded="false" aria-controls="space-options"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><g fill="currentColor"><circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/></g></svg></button>
         <div class="pet-ui-menu pet-assistant-space__menu" id="space-options" data-space-menu role="menu" aria-label="空间选项" hidden>
           <button class="pet-ui-menu__item" role="menuitem" data-space-refresh type="button">刷新文件</button>
+          <button class="pet-ui-menu__item" role="menuitem" data-space-binding-toggle type="button" hidden></button>
           <button class="pet-ui-menu__item" role="menuitem" data-space-location-toggle type="button">空间位置</button>
         </div>
       </div>
@@ -130,9 +148,16 @@ export function mountAssistantSpaceApp(root: HTMLElement, options: AssistantSpac
   const location = root.querySelector<HTMLElement>('[data-space-location]')!;
 
   function title(): string {
-    return identity.ownership && identity.ownership !== 'attached'
-      ? identity.companionName
-      : `${identity.companionName}的空间`;
+    return assistantSpaceWindowTitle({
+      ...identity,
+      binding: view?.binding ?? identity.binding,
+      ownership: view?.ownership ?? identity.ownership,
+    });
+  }
+
+  /** 只有从聊天打开（带 suite 身份）且宿主支持切换时才提供；切换只影响后续新任务。 */
+  function canSwitchBinding(): boolean {
+    return Boolean(identity.suiteId && client?.setWorkspaceBinding && view?.binding);
   }
 
   function resultButtons(path: string): string {
@@ -167,19 +192,23 @@ export function mountAssistantSpaceApp(root: HTMLElement, options: AssistantSpac
       const relative = file.path.replace(/\\/g, '/').slice(view!.workspacePath.replace(/\\/g, '/').replace(/\/$/, '').length + 1);
       const folder = relative.includes('/') ? relative.slice(0, relative.lastIndexOf('/')) : '';
       return `<li>${FILE_ICON}<div class="pet-assistant-space__file-description"><span class="pet-assistant-space__filename">${escapeHtml(file.name)}</span><span class="pet-assistant-space__file-meta">${escapeHtml([formatTime(file.modifiedAt), formatBytes(file.bytes), folder].filter(Boolean).join(' · '))}</span></div>${resultButtons(file.path)}</li>`;
-    }).join('')}</ul>` : '<div class="pet-assistant-space__empty"><p>这里还没有文件</p><span>交给桌宠的资料和完成的成果，会收在这里。</span></div>';
+    }).join('')}</ul>` : `<div class="pet-assistant-space__empty"><p>这里还没有文件</p><span>${view!.binding === 'shared' ? '交给桌宠的资料和完成的成果，会收在这个所有桌宠共用的位置。' : '交给这只桌宠的资料和完成的成果，会收在它的专属工作区。'}</span></div>`;
     return `${taskWarning}${fileList}${work}`;
   }
 
   function render(): void {
     if (disposed) return;
     name.textContent = title();
-    const ownershipLabel = assistantSpaceOwnershipLabel(
-      view?.ownership ?? identity.ownership,
-      view?.reason ?? null,
-    );
+    const shownOwnership = view?.ownership ?? identity.ownership;
+    const ownershipLabel = view?.binding === 'shared' && shownOwnership !== 'unconfirmed'
+      ? sharedSpaceOwnershipLabel(view.suites, view.reason ?? null)
+      : assistantSpaceOwnershipLabel(shownOwnership, view?.reason ?? null);
     ownership.textContent = ownershipLabel;
     ownership.hidden = !ownershipLabel;
+    const bindingToggle = menu.querySelector<HTMLButtonElement>('[data-space-binding-toggle]')!;
+    bindingToggle.hidden = !canSwitchBinding();
+    bindingToggle.disabled = pending;
+    bindingToggle.textContent = view?.binding === 'dedicated' ? '改用共享工作区' : '改用专属工作区';
     const message = actionError || readError;
     error.hidden = !message || desktopOnly;
     error.querySelector('span')!.textContent = message;
@@ -215,6 +244,8 @@ export function mountAssistantSpaceApp(root: HTMLElement, options: AssistantSpac
       if (next.spaceId !== identity.spaceId) throw new Error('space-changed');
       return {
         workspacePath: next.workspacePath,
+        binding: next.binding,
+        suites: next.suites,
         files: next.files,
         filesTruncated: next.filesTruncated,
         tasks: next.tasks,
@@ -238,6 +269,8 @@ export function mountAssistantSpaceApp(root: HTMLElement, options: AssistantSpac
       const next = await readSnapshot();
       if (disposed || epoch !== generation || request !== revision) return;
       view = next;
+      // 打开窗口时未必知道绑定：以读到的快照为准同步窗口标题。
+      syncBindingIdentity(next.binding);
       for (const id of observedWork) if (!next.tasks.some(task => task.id === id)) observedWork.delete(id);
       next.tasks.filter(task => task.operations.length > 0 || task.approval || task.hostRequest).forEach(task => observedWork.add(task.id));
       readError = '';
@@ -267,6 +300,36 @@ export function mountAssistantSpaceApp(root: HTMLElement, options: AssistantSpac
     return client!.revealResult(identity.suiteId!, path);
   }
 
+  /** 切换共享 / 专属工作区。不搬运文件；活动任务进行中时原生拒绝，提示稍后再试。 */
+  async function switchBinding(): Promise<void> {
+    if (disposed || pending || !identity.suiteId || !canSwitchBinding()) return;
+    const next: AssistantWorkspaceBinding = view!.binding === 'shared' ? 'dedicated' : 'shared';
+    const epoch = generation;
+    pending = true; actionError = ''; render();
+    try {
+      const snapshot = await client!.setWorkspaceBinding!(identity.suiteId, next);
+      if (disposed || epoch !== generation) return;
+      view = viewFromSnapshot(snapshot);
+      syncBindingIdentity(snapshot.workspaceBinding);
+      readError = '';
+    } catch (error) {
+      if (!disposed && epoch === generation) {
+        const code = typeof error === 'string' ? error : (error as { code?: string } | null)?.code;
+        actionError = code === 'task-active'
+          ? '桌宠正在处理任务，完成后再切换工作区。'
+          : '工作区未能切换，请重试。';
+      }
+    } finally {
+      if (!disposed && epoch === generation) { pending = false; render(); }
+    }
+  }
+
+  function syncBindingIdentity(binding: AssistantWorkspaceBinding | undefined): void {
+    if (!binding || binding === identity.binding) return;
+    identity = { ...identity, binding };
+    options.onIdentityChange?.(identity);
+  }
+
   async function fileAction(run: () => Promise<void>, message: string): Promise<void> {
     if (disposed || pending || !view) return;
     const epoch = generation;
@@ -292,6 +355,8 @@ export function mountAssistantSpaceApp(root: HTMLElement, options: AssistantSpac
       void Promise.resolve().then(options.onClose).catch(() => { actionError = '窗口未能关闭，请重试。'; render(); });
     } else if (button.matches('[data-space-refresh], [data-space-retry]')) {
       closeMenu(); actionError = ''; readError = ''; void refresh();
+    } else if (button.matches('[data-space-binding-toggle]')) {
+      closeMenu(true); void switchBinding();
     } else if (button.matches('[data-space-location-toggle]')) {
       closeMenu(); location.hidden = !location.hidden;
       if (!location.hidden) location.querySelector<HTMLButtonElement>('button')!.focus();

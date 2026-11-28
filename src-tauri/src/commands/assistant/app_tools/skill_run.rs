@@ -34,6 +34,8 @@ pub(crate) struct SkillRunRequest {
     pub inputs: Vec<String>,
     pub runtime: Option<String>,
     pub timeout_secs: u64,
+    /// 创作工程（ZP-2026-0181）：`projects/` 下的目录名，或工作区相对 / 绝对位置。
+    pub project: Option<String>,
 }
 
 /// Workspace handoff inputs come only from the pet's own attachment directory
@@ -47,6 +49,19 @@ pub(crate) fn valid_input_path(path: &str) -> bool {
         && path
             .strip_prefix(INPUT_PREFIX)
             .is_some_and(|rest| !rest.is_empty() && !rest.contains('/'))
+}
+
+/// 工程模式下 inputs 还可以是 `projects/<工程>/…` 里的文件；真实路径与归属在准备
+/// 快照时核对。
+pub(crate) fn valid_project_input_path(path: &str) -> bool {
+    valid_relative_path(path)
+        && path.len() <= 512
+        && path
+            .strip_prefix("projects/")
+            .and_then(|rest| rest.split_once('/'))
+            .is_some_and(|(project, file)| {
+                super::super::projects::is_safe_component(project) && !file.is_empty()
+            })
 }
 
 pub(crate) fn valid_relative_path(path: &str) -> bool {
@@ -110,8 +125,11 @@ struct SnapshotFile {
 #[derive(Debug)]
 pub(crate) struct PreparedSnapshot {
     source_directory: PathBuf,
+    workspace: PathBuf,
     run_relative: String,
     run_directory: PathBuf,
+    /// 工程模式下经授权的工程根（真实路径）；脚本由环境变量得到它。
+    project: Option<PathBuf>,
     entrypoint_relative: String,
     files: Vec<SnapshotFile>,
     manifest_sha256: String,
@@ -137,6 +155,7 @@ impl SkillRunRequest {
             inputs: request.skill_inputs.clone().unwrap_or_default(),
             runtime: request.skill_runtime.clone(),
             timeout_secs: request.timeout_secs.unwrap_or(DEFAULT_TIMEOUT_SECS),
+            project: request.project_path.clone(),
         })
     }
 }
@@ -357,6 +376,130 @@ fn copy_handoff_input(
     })
 }
 
+/// 一个已经按授权解析好的输入：`source` 是真实路径，`name` 是快照 `inputs/` 里的文件名。
+struct ResolvedInput {
+    source: PathBuf,
+    name: String,
+}
+
+/// 旧路线的输入：只能是本宠 `authoring/inputs/` 下的交接文件（ZP-2026-0158 D），
+/// 任意工作区文件不进入脚本运行。
+fn handoff_inputs(workspace: &Path, inputs: &[String]) -> Result<Vec<ResolvedInput>, &'static str> {
+    let workspace = std::fs::canonicalize(workspace).map_err(|_| "workspace-unavailable")?;
+    inputs.iter().map(|input| handoff_input(&workspace, input)).collect()
+}
+
+fn handoff_input(workspace: &Path, input: &str) -> Result<ResolvedInput, &'static str> {
+    {
+        {
+            let name = input
+                .strip_prefix(INPUT_PREFIX)
+                .ok_or("invalid-arguments")?;
+            if name.is_empty() || name.contains('/') {
+                return Err("invalid-arguments");
+            }
+            let source = workspace.join(input);
+            let metadata = std::fs::symlink_metadata(&source).map_err(|_| "input-not-found")?;
+            if metadata.file_type().is_symlink() || !metadata.is_file() {
+                return Err("input-out-of-scope");
+            }
+            // The artifact must resolve inside this pet's workspace; a link
+            // swapped in after the attach handoff must not escape it.
+            let resolved = std::fs::canonicalize(&source).map_err(|_| "input-not-found")?;
+            if !resolved.starts_with(workspace) {
+                return Err("input-out-of-scope");
+            }
+            Ok(ResolvedInput {
+                source: resolved,
+                name: name.to_owned(),
+            })
+        }
+    }
+}
+
+/// 工程引用的写法：`projects/` 下的目录名，或工作区相对 / 绝对位置。
+pub(crate) fn valid_project_reference(value: &str) -> bool {
+    let bounded = !value.is_empty()
+        && value.len() <= 4096
+        && !value.contains('\\')
+        && !value.contains('\0')
+        && !value.chars().any(char::is_control);
+    bounded
+        && if Path::new(value).is_absolute() {
+            !value.split('/').skip(1).any(|part| part.is_empty() || part == "..")
+        } else {
+            // 单独的目录名按工程 ID 处理；带分隔符的相对位置不能从隐藏目录开始。
+            if value.contains('/') {
+                valid_relative_path(value) && !value.starts_with('.')
+            } else {
+                super::super::projects::is_safe_component(value)
+            }
+        }
+}
+
+/// 工程模式：`project` 必须是已存在的工程（或用户指定位置），输入还可以引用工程
+/// 内的普通文件。工作区之外的工程沿用外部读写授权。
+fn project_inputs(
+    state: &super::super::Suite,
+    task_id: &str,
+    inputs: &[String],
+    project: Option<&Path>,
+) -> Result<Vec<ResolvedInput>, &'static str> {
+    let mut seen = std::collections::HashSet::new();
+    inputs
+        .iter()
+        .map(|input| {
+            let resolved = match handoff_input(&state.workspace, input) {
+                Ok(handoff) => handoff,
+                Err(_) => {
+                    let project = project.ok_or("invalid-arguments")?;
+                    let reference = input.strip_prefix("projects/").ok_or("invalid-arguments")?;
+                    if reference.is_empty() || reference.contains('\\') || reference.contains(':') {
+                        return Err("invalid-arguments");
+                    }
+                    let source = state.workspace.join("projects").join(reference);
+                    let metadata =
+                        std::fs::symlink_metadata(&source).map_err(|_| "input-not-found")?;
+                    if metadata.file_type().is_symlink() || !metadata.is_file() {
+                        return Err("input-out-of-scope");
+                    }
+                    let resolved =
+                        std::fs::canonicalize(&source).map_err(|_| "input-not-found")?;
+                    if !resolved.starts_with(project) {
+                        return Err("input-out-of-scope");
+                    }
+                    ResolvedInput {
+                        source: resolved,
+                        name: std::path::Path::new(input)
+                            .file_name()
+                            .and_then(|value| value.to_str())
+                            .ok_or("invalid-arguments")?
+                            .to_owned(),
+                    }
+                }
+            };
+            // 快照里的 inputs/ 是平铺目录：同名输入会互相覆盖。
+            if !seen.insert(resolved.name.clone()) {
+                return Err("invalid-arguments");
+            }
+            state.permitted_path(&resolved.source)?;
+            if !resolved.source.starts_with(&state.workspace) {
+                let active = state.active.get(task_id).ok_or("task-not-active")?;
+                let granted = state.permission == "full"
+                    || active.grants.iter().any(|scope| {
+                        scope.operation == "read"
+                            && (super::super::within(&resolved.source, &scope.path, &scope.identity)
+                                || resolved.source.starts_with(&scope.path))
+                    });
+                if !granted {
+                    return Err("permission-denied");
+                }
+            }
+            Ok(resolved)
+        })
+        .collect()
+}
+
 /// Prepares the revision-pinned snapshot inside the pet's authoring
 /// workspace. The registry source is never written to; the SKILL.md revision
 /// is verified before and after the copy so a changed source cannot mix
@@ -366,6 +509,61 @@ pub(crate) fn prepare_snapshot(
     suite_id: Option<&str>,
     workspace: &Path,
     request: &SkillRunRequest,
+) -> Result<PreparedSnapshot, &'static str> {
+    if request.project.is_some() {
+        return Err("invalid-arguments");
+    }
+    let inputs = handoff_inputs(workspace, &request.inputs)?;
+    prepare_snapshot_with_inputs(env, suite_id, workspace, request, inputs, None)
+}
+
+/// 工程路线（ZP-2026-0181）：按当前任务的授权解析工程，输入可以引用工程内的文件。
+pub(in crate::commands::assistant) fn prepare_project_snapshot(
+    env: &crate::commands::skills::SkillsEnv,
+    suite_id: Option<&str>,
+    state: &super::super::Suite,
+    task_id: &str,
+    request: &SkillRunRequest,
+) -> Result<PreparedSnapshot, &'static str> {
+    let project = match request.project.as_deref() {
+        Some(reference) => Some(super::super::projects::resolve_target(state, task_id, reference).map_err(super::super::projects::code)?),
+        None => None,
+    };
+    let inputs = project_inputs(state, task_id, &request.inputs, project.as_deref())?;
+    prepare_snapshot_with_inputs(
+        env,
+        suite_id,
+        &state.workspace,
+        request,
+        inputs,
+        project,
+    )
+}
+
+/// 工程模式下脚本运行成功后，把导出登记进工程记录与索引；尽力而为。
+pub(crate) fn record_project_export(snapshot: &PreparedSnapshot) {
+    let Some(project) = snapshot.project.as_deref() else {
+        return;
+    };
+    let Ok(report) = std::fs::read(snapshot.run_directory.join("package.report.json")) else {
+        return;
+    };
+    let Ok(report) = serde_json::from_slice::<Value>(&report) else {
+        return;
+    };
+    if report["ok"] != true || !report["metadata"]["version"].is_string() {
+        return;
+    }
+    super::super::projects::record_export(&snapshot.workspace, project, &report);
+}
+
+fn prepare_snapshot_with_inputs(
+    env: &crate::commands::skills::SkillsEnv,
+    suite_id: Option<&str>,
+    workspace: &Path,
+    request: &SkillRunRequest,
+    inputs: Vec<ResolvedInput>,
+    project: Option<PathBuf>,
 ) -> Result<PreparedSnapshot, &'static str> {
     let (root, registry_fingerprint) =
         crate::commands::skills::authoring_skill_directory(env, suite_id, &request.skill_id)?;
@@ -447,33 +645,14 @@ pub(crate) fn prepare_snapshot(
                 &mut budget_bytes,
             )?;
         }
-        for input in &request.inputs {
-            let name = input
-                .strip_prefix(INPUT_PREFIX)
-                .ok_or("invalid-arguments")?;
-            if name.is_empty() || name.contains('/') {
-                return Err("invalid-arguments");
-            }
-            let source = workspace.join(input);
-            let metadata = std::fs::symlink_metadata(&source).map_err(|_| "input-not-found")?;
-            if metadata.file_type().is_symlink() || !metadata.is_file() {
-                return Err("input-out-of-scope");
-            }
-            // The artifact must resolve inside this pet's workspace; a link
-            // swapped in after the attach handoff must not escape it.
-            let resolved = std::fs::canonicalize(&source).map_err(|_| "input-not-found")?;
-            let workspace_root =
-                std::fs::canonicalize(workspace).map_err(|_| "workspace-unavailable")?;
-            if !resolved.starts_with(&workspace_root) {
-                return Err("input-out-of-scope");
-            }
+        for input in &inputs {
             if budget_files == 0 {
                 return Err("snapshot-too-large");
             }
             budget_files -= 1;
             files.push(copy_handoff_input(
-                &source,
-                name,
+                &input.source,
+                &input.name,
                 &run_directory,
                 &mut budget_bytes,
             )?);
@@ -516,10 +695,12 @@ pub(crate) fn prepare_snapshot(
         .replace('\\', "/");
     Ok(PreparedSnapshot {
         source_directory: root,
+        workspace: workspace_root,
         run_relative,
+        run_directory: std::fs::canonicalize(run_directory).map_err(|_| "snapshot-unavailable")?,
+        project,
         entrypoint_relative: request.entrypoint.clone(),
         files,
-        run_directory: std::fs::canonicalize(run_directory).map_err(|_| "snapshot-unavailable")?,
         manifest_sha256,
     })
 }
@@ -629,6 +810,10 @@ pub(super) fn spawn_runtime(
     use tokio::process::Command;
     let mut command = Command::new(executable);
     command.env_clear();
+    // 工程模式：宿主只交出已经按授权解析过的工程根，脚本把成品写进工程。
+    if let Some(project) = &snapshot.project {
+        command.env("ZPET_AUTHORING_PROJECT_ROOT", project);
+    }
     if runtime == "python" {
         // Isolated, deterministic interpreter: ignore PYTHON* variables, skip
         // the user site, never write bytecode into the pinned snapshot, and
@@ -850,7 +1035,7 @@ pub(super) async fn run_prepared_with_executable(
     if outcome.timed_out {
         return failure("command-timeout");
     }
-    json!({
+    let mut result = json!({
         "ok": true,
         "code": "ok",
         "skillId": request.skill_id,
@@ -863,5 +1048,12 @@ pub(super) async fn run_prepared_with_executable(
         "content": outcome.content,
         "truncated": outcome.truncated,
         "resourceCount": snapshot.files.len(),
-    })
+    });
+    if let Some(project) = snapshot.project.as_deref() {
+        result["projectPath"] = json!(super::super::projects::display_path(&snapshot.workspace, project));
+        if outcome.exit_code == Some(0) {
+            record_project_export(&snapshot);
+        }
+    }
+    result
 }

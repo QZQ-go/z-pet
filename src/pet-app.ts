@@ -16,6 +16,7 @@ import { startMainInstallExecutor } from "./pet-app/install-executor";
 import { startDefaultPetManagementExecutor } from "./pet-app/management-executor";
 import { createPetSuiteManagementFacade } from "./state/pet-suite-management";
 import { createTauriPetManagementClient } from "./suite/pet-management-client";
+import { petManagementWorkspaceBinding } from "./suite/pet-management-contract";
 import { renderInitialPetAppStage } from "./pet-app/initial-rendering";
 import { collectMountedPetAppElements } from "./pet-app/mounted-elements";
 import { createPetAppPreferencesSnapshotController } from "./pet-app/preferences-snapshot";
@@ -935,7 +936,8 @@ export async function mountPetApp(
 				try {
 					const probe = await managementClient.spaceProbe(suiteId);
 					if (probe.status === 'exists' || probe.status === 'absent') {
-						return { status: probe.status };
+						const binding = petManagementWorkspaceBinding(probe);
+						return { status: probe.status, ...(binding ? { binding } : {}) };
 					}
 				} catch {
 					// 探测失败按 unknown 报告，不猜测。

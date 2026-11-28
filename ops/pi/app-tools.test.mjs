@@ -107,6 +107,51 @@ describe("app tool arguments", () => {
     expect(() => validateAppToolResult("authoring_attach_image", { ...artifact, stage: undefined })).toThrow("invalid-tool-result");
   });
 
+  it("places generation in a creative project", () => {
+    const base = { petName: "鲸鱼娘", referencePath: "/tmp/ref.png" };
+    expect(validateAppToolArguments("pet_hatch_start", { ...base, projectId: "鲸鱼娘-3f9a2c" })).toMatchObject({ projectId: "鲸鱼娘-3f9a2c" });
+    expect(validateAppToolArguments("pet_hatch_start", { ...base, projectPath: "work/试验" })).toMatchObject({ projectPath: "work/试验" });
+    expect(validateAppToolArguments("pet_hatch_start", { ...base, projectPath: "/tmp/Documents/鲸鱼娘" })).toMatchObject({ projectPath: "/tmp/Documents/鲸鱼娘" });
+    for (const invalid of [
+      { projectId: "../escape" }, { projectId: ".hidden" }, { projectId: "a/b" }, { projectId: "x", projectPath: "y" },
+      { projectPath: "../outside" }, { projectPath: "/tmp/../x" }, { projectPath: "" }, { projectPath: "a\\b" }, { projectPath: "/tmp/x/" },
+    ]) expect(() => validateAppToolArguments("pet_hatch_start", { ...base, ...invalid })).toThrow("invalid-arguments");
+
+    const started = { ok: true, code: "ok", taskId: "hatch-abc123", status: "queued", phase: "prepare", petName: "鲸鱼娘", projectId: "鲸鱼娘-3f9a2c", projectPath: "projects/鲸鱼娘-3f9a2c" };
+    expect(validateAppToolResult("pet_hatch_start", started)).toEqual(started);
+    const external = { ...started, projectId: "鲸鱼娘", projectPath: "/tmp/Documents/鲸鱼娘" };
+    expect(validateAppToolResult("pet_hatch_start", external)).toEqual(external);
+    // 经由旧版宿主路线启动的生成任务没有工程字段。
+    const legacy = (({ projectId: id, projectPath: location, ...rest }) => { void id; void location; return rest; })(started);
+    expect(validateAppToolResult("pet_hatch_start", legacy)).toEqual(legacy);
+    for (const invalid of [
+      { ...legacy, projectId: started.projectId }, { ...legacy, projectPath: started.projectPath },
+      { ...started, projectPath: "projects/别的工程" },
+      { ...started, projectId: "../escape" },
+    ]) expect(() => validateAppToolResult("pet_hatch_start", invalid)).toThrow("invalid-tool-result");
+  });
+
+  it("targets a creative project from skill_run", () => {
+    const base = { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/assemble.py" };
+    expect(validateAppToolArguments("skill_run", { ...base, project: "鲸鱼娘-3f9a2c", inputs: ["projects/鲸鱼娘-3f9a2c/picture/参考.png", "authoring/inputs/候选.png"] }))
+      .toMatchObject({ project: "鲸鱼娘-3f9a2c" });
+    expect(validateAppToolArguments("skill_run", { ...base, project: "work/试验" })).toMatchObject({ project: "work/试验" });
+    for (const invalid of [
+      { project: "../escape" }, { project: "" }, { project: ".hidden" }, { inputs: ["笔记.md"] },
+      { project: "鲸鱼娘-3f9a2c", inputs: ["projects/鲸鱼娘-3f9a2c/../x.png"] },
+      { project: "鲸鱼娘-3f9a2c", inputs: ["/tmp/Documents/鲸鱼娘/a.png"] },
+    ]) expect(() => validateAppToolArguments("skill_run", { ...base, ...invalid })).toThrow("invalid-arguments");
+    expect(validateAppToolArguments("skill_run", { ...base, project: "/tmp/Documents/鲸鱼娘", inputs: ["/tmp/Documents/鲸鱼娘/picture/a.png"] }))
+      .toMatchObject({ project: "/tmp/Documents/鲸鱼娘" });
+
+    const run = { ok: true, code: "ok", skillId: base.skillId, revision: HEX64, runtime: "python", entrypoint: base.entrypoint,
+      runDirectory: "authoring/builtin-zpet-character-production-abcdef12", exitCode: 0, durationMs: 5, content: "{}", truncated: false, resourceCount: 2 };
+    expect(validateAppToolResult("skill_run", run)).toEqual(run);
+    const inProject = { ...run, projectPath: "projects/鲸鱼娘-3f9a2c" };
+    expect(validateAppToolResult("skill_run", inProject)).toEqual(inProject);
+    expect(() => validateAppToolResult("skill_run", { ...run, projectPath: "../escape" })).toThrow("invalid-tool-result");
+  });
+
   it("accepts the documented shapes for every tool", () => {
     expect(validateAppToolArguments("app_list_capabilities", {})).toEqual({});
     expect(validateAppToolArguments("app_explain_workflow", { workflow: "import-pet-package" })).toEqual({ workflow: "import-pet-package" });
@@ -458,7 +503,7 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(12);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(13);
     expect(tools.find((tool) => tool.name === "pet_hatch_retry").parameters.properties.retryKind.enum)
       .toContain("resume-submission");
     expect(APP_CAPABILITY).toContain("proactively call skills_list and skills_load");

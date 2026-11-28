@@ -173,7 +173,7 @@ fn allowed(path: &Path, context: &ExecutionContext) -> bool {
     if context.private_roots.iter().any(|root| root.contains(path)) {
         return false;
     }
-    (!within(path, &context.app_root, &context.app_root_identity)
+    (!within(path, &context.home, &context.home_identity)
         || within(path, &context.workspace, &context.workspace_identity))
         && !context
             .denials

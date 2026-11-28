@@ -23,7 +23,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0181](./ready/ZP-2026-0181-assistant-shared-workspace.md) | 桌宠助理共享工作区与用户数据分离 | 2026-11-27 |
 | [ZP-2026-0182](./ready/ZP-2026-0182-ai-settings-provider-management-simplification.md) | AI 设置服务商管理界面精简 | 2026-11-27 |
 | [ZP-2026-0166](./ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) | GitHub 发行镜像与双源更新接入 | 2026-11-03 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |

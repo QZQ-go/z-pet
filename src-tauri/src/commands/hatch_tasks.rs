@@ -105,11 +105,10 @@ pub(crate) fn hatch_task_execute(
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, &task_id)?;
-        let ai_settings_path = app_handle
-            .path()
-            .app_data_dir()
+        // 用户 AI 设置属于 profile 的 canonical data（ZP-2026-0181）。
+        let ai_settings_path = crate::profile::Profile::detect()
             .map_err(|_| "AI provider settings could not be resolved".to_owned())?
-            .join("ai-settings.json");
+            .settings_store_file();
         let executor = CommandHatchTaskExecutor::from_environment(Some(ai_settings_path))?;
         execute_hatch_task_from_resolved_task_dir(&task_dir, &stage, &executor)
     })();
@@ -131,11 +130,10 @@ pub(crate) fn hatch_task_start_pipeline(
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, &task_id)?;
-        let ai_settings_path = app_handle
-            .path()
-            .app_data_dir()
+        // 用户 AI 设置属于 profile 的 canonical data（ZP-2026-0181）。
+        let ai_settings_path = crate::profile::Profile::detect()
             .map_err(|_| "AI provider settings could not be resolved".to_owned())?
-            .join("ai-settings.json");
+            .settings_store_file();
         start_hatch_task_pipeline_from_resolved_task_dir(
             &task_dir,
             &task_id,
@@ -482,17 +480,23 @@ pub(crate) fn app_tool_hatch_status(task_root: &Path, task_id: &str) -> Result<V
     Ok(snapshot)
 }
 
+/// `settings_path` 是用户 AI 设置文件；缺失时生成路线按 provider 设置不可用处理。
 pub(crate) fn app_tool_hatch_start_pipeline(
     task_root: &Path,
-    app_data_root: &Path,
+    settings_path: Option<&Path>,
     task_id: &str,
 ) -> Result<Value, String> {
     let task_dir = resolve_hatch_task_dir_in_root(task_root, task_id)?;
     start_hatch_task_pipeline_from_resolved_task_dir(
         &task_dir,
         task_id,
-        Some(app_data_root.join("ai-settings.json")),
+        settings_path.map(Path::to_path_buf),
     )
+}
+
+/// 任务根下是否已有这个任务目录（不是符号链接、没有越出任务根）。
+pub(crate) fn hatch_task_exists(task_root: &Path, task_id: &str) -> bool {
+    task_root::resolve_hatch_task_dir_in_root(task_root, task_id).is_ok()
 }
 
 pub(crate) fn app_tool_hatch_cancel(task_root: &Path, task_id: &str) -> Result<Value, String> {

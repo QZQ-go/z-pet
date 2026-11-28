@@ -66,7 +66,7 @@ export async function createPetAppInitialMountState({
 }: CreatePetAppInitialMountStateOptions): Promise<PetAppInitialMountState> {
 	const preferencesStorage = resolvePetAppPreferencesStorage(storage);
 
-	// Tauri 桌面使用 AppLocalData canonical；测试注入 storage 或纯浏览器开发
+	// Tauri 桌面使用用户 profile 的 canonical 数据；测试注入 storage 或纯浏览器开发
 	// 使用显式 browser-sandbox（不是桌面数据事实源）。
 	const bootstrap = await bootstrapPetPreferences({
 		installedAssetRegistry,

@@ -28,12 +28,11 @@ use messages::*;
 use schema::*;
 use sessions::*;
 
-const CHAT_DATABASE_DIRECTORY: &str = "chat";
 const CHAT_DATABASE_FILE: &str = "chat.sqlite";
 const AI_FAILURE_REPORT_SUMMARY_LIMIT: i64 = 10;
 
-pub(crate) fn history_database_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
-    connection::chat_database_path(app)
+pub(crate) fn history_database_path() -> Result<std::path::PathBuf, String> {
+    connection::chat_database_path()
 }
 
 /// ZP-2026-0159 D：assistant broker 的受控附件引用解析入口。详见
@@ -411,17 +410,15 @@ pub(crate) struct ChatAttachmentFileWriteResult {
 
 #[tauri::command]
 pub(crate) fn initialize_chat_database(
-    app_handle: tauri::AppHandle,
 ) -> Result<ChatDatabaseStatus, String> {
     run_chat_database_command("initialize_chat_database", None, || {
-        let database_path = chat_database_path(&app_handle)?;
+        let database_path = chat_database_path()?;
         initialize_chat_database_at_path(&database_path)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_list_sessions(
-    app_handle: tauri::AppHandle,
     input: ChatListSessionsInput,
 ) -> Result<Vec<ChatSessionSummary>, String> {
     let payload = serde_json::json!({
@@ -431,25 +428,23 @@ pub(crate) fn chat_list_sessions(
         "hasSuiteFilter": input.suite_id.is_some()
     });
     run_chat_database_command("chat_list_sessions", Some(payload), || {
-        let connection = open_chat_database_connection(&app_handle)?;
+        let connection = open_chat_database_connection()?;
         list_chat_sessions(&connection, &input)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_get_session(
-    app_handle: tauri::AppHandle,
     input: ChatGetSessionInput,
 ) -> Result<Option<ChatSession>, String> {
     run_chat_database_command("chat_get_session", None, || {
-        let connection = open_chat_database_connection(&app_handle)?;
+        let connection = open_chat_database_connection()?;
         get_chat_session(&connection, &input.session_id)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_create_session(
-    app_handle: tauri::AppHandle,
     input: ChatCreateSessionInput,
 ) -> Result<ChatSession, String> {
     let payload = serde_json::json!({
@@ -458,37 +453,34 @@ pub(crate) fn chat_create_session(
         "hasTitle": input.title.as_deref().is_some_and(|title| !title.trim().is_empty())
     });
     run_chat_database_command("chat_create_session", Some(payload), || {
-        let mut connection = open_chat_database_connection(&app_handle)?;
+        let mut connection = open_chat_database_connection()?;
         create_chat_session(&mut connection, &input)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_set_session_model(
-    app_handle: tauri::AppHandle,
     input: ChatSetSessionModelInput,
 ) -> Result<(), String> {
     run_chat_database_command("chat_set_session_model", None, || {
-        let connection = open_chat_database_connection(&app_handle)?;
+        let connection = open_chat_database_connection()?;
         set_chat_session_model(&connection, &input)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_rename_session(
-    app_handle: tauri::AppHandle,
     input: ChatRenameSessionInput,
 ) -> Result<(), String> {
     let payload = serde_json::json!({ "titleLength": input.title.len() });
     run_chat_database_command("chat_rename_session", Some(payload), || {
-        let connection = open_chat_database_connection(&app_handle)?;
+        let connection = open_chat_database_connection()?;
         rename_chat_session(&connection, &input)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_update_session_title(
-    app_handle: tauri::AppHandle,
     input: ChatUpdateSessionTitleInput,
 ) -> Result<ChatUpdateSessionTitleResult, String> {
     let payload = serde_json::json!({
@@ -497,48 +489,44 @@ pub(crate) fn chat_update_session_title(
         "hasExpectedUpdatedAt": input.expected_updated_at.is_some()
     });
     run_chat_database_command("chat_update_session_title", Some(payload), || {
-        let connection = open_chat_database_connection(&app_handle)?;
+        let connection = open_chat_database_connection()?;
         update_chat_session_title(&connection, &input)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_delete_session(
-    app_handle: tauri::AppHandle,
     input: ChatDeleteSessionInput,
 ) -> Result<(), String> {
     run_chat_database_command("chat_delete_session", None, || {
-        let mut connection = open_chat_database_connection(&app_handle)?;
+        let mut connection = open_chat_database_connection()?;
         delete_chat_session(&mut connection, &input.session_id)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_replace_tail(
-    app_handle: tauri::AppHandle,
     input: ChatReplaceTailInput,
 ) -> Result<ChatSession, String> {
     run_chat_database_command("chat_replace_tail", None, || {
-        let mut connection = open_chat_database_connection(&app_handle)?;
+        let mut connection = open_chat_database_connection()?;
         replace_chat_tail(&mut connection, &input)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_fork_session(
-    app_handle: tauri::AppHandle,
     input: ChatForkSessionInput,
 ) -> Result<ChatSession, String> {
     run_chat_database_command("chat_fork_session", None, || {
-        let root = chat_data_root(&app_handle)?;
-        let mut connection = open_chat_database_connection(&app_handle)?;
+        let root = chat_data_root()?;
+        let mut connection = open_chat_database_connection()?;
         fork_chat_session(&mut connection, &root, &input)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_append_message(
-    app_handle: tauri::AppHandle,
     input: ChatAppendMessageInput,
 ) -> Result<ChatMessage, String> {
     let payload = serde_json::json!({
@@ -548,14 +536,13 @@ pub(crate) fn chat_append_message(
         "hasMetadata": input.metadata.is_some()
     });
     run_chat_database_command("chat_append_message", Some(payload), || {
-        let mut connection = open_chat_database_connection(&app_handle)?;
+        let mut connection = open_chat_database_connection()?;
         append_chat_message(&mut connection, &input)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_update_message_content(
-    app_handle: tauri::AppHandle,
     input: ChatUpdateMessageContentInput,
 ) -> Result<Option<ChatMessage>, String> {
     let payload = serde_json::json!({
@@ -563,48 +550,44 @@ pub(crate) fn chat_update_message_content(
         "hasMetadata": input.metadata.is_some()
     });
     run_chat_database_command("chat_update_message_content", Some(payload), || {
-        let mut connection = open_chat_database_connection(&app_handle)?;
+        let mut connection = open_chat_database_connection()?;
         update_chat_message_content(&mut connection, &input)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_set_current_message(
-    app_handle: tauri::AppHandle,
     input: ChatSetCurrentMessageInput,
 ) -> Result<(), String> {
     let payload = serde_json::json!({ "hasMessageId": input.message_id.is_some() });
     run_chat_database_command("chat_set_current_message", Some(payload), || {
-        let mut connection = open_chat_database_connection(&app_handle)?;
+        let mut connection = open_chat_database_connection()?;
         set_chat_current_message(&mut connection, &input)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_get_active_session_id(
-    app_handle: tauri::AppHandle,
 ) -> Result<Option<String>, String> {
     run_chat_database_command("chat_get_active_session_id", None, || {
-        let connection = open_chat_database_connection(&app_handle)?;
+        let connection = open_chat_database_connection()?;
         get_chat_meta(&connection, "active_session_id")
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_set_active_session(
-    app_handle: tauri::AppHandle,
     input: ChatSetActiveSessionInput,
 ) -> Result<(), String> {
     let payload = serde_json::json!({ "hasSessionId": input.session_id.is_some() });
     run_chat_database_command("chat_set_active_session", Some(payload), || {
-        let mut connection = open_chat_database_connection(&app_handle)?;
+        let mut connection = open_chat_database_connection()?;
         set_chat_active_session(&mut connection, input.session_id.as_deref())
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_search_messages(
-    app_handle: tauri::AppHandle,
     input: ChatSearchMessagesInput,
 ) -> Result<Vec<ChatMessageSearchResult>, String> {
     let payload = serde_json::json!({
@@ -615,14 +598,13 @@ pub(crate) fn chat_search_messages(
         "hasSuiteFilter": input.suite_id.is_some()
     });
     run_chat_database_command("chat_search_messages", Some(payload), || {
-        let connection = open_chat_database_connection(&app_handle)?;
+        let connection = open_chat_database_connection()?;
         search_chat_messages(&connection, &input)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_get_ai_failure_diagnostics(
-    app_handle: tauri::AppHandle,
     input: ChatGetAiFailureDiagnosticsInput,
 ) -> Result<Vec<ChatAiFailureDiagnosticSummary>, String> {
     let payload = serde_json::json!({
@@ -631,16 +613,15 @@ pub(crate) fn chat_get_ai_failure_diagnostics(
         "includeArchived": input.include_archived
     });
     run_chat_database_command("chat_get_ai_failure_diagnostics", Some(payload), || {
-        let connection = open_chat_database_connection(&app_handle)?;
+        let connection = open_chat_database_connection()?;
         get_chat_ai_failure_diagnostics(&connection, &input)
     })
 }
 
 #[tauri::command]
 pub(crate) fn diagnostics_get_ai_failure_summaries(
-    app_handle: tauri::AppHandle,
 ) -> Result<Vec<ChatAiFailureDiagnosticSummary>, String> {
-    let database_path = chat_database_path(&app_handle)
+    let database_path = chat_database_path()
         .map_err(|_| "AI failure summary source is unavailable".to_string())?;
     run_chat_database_command("diagnostics_get_ai_failure_summaries", None, || {
         get_ai_failure_report_summaries_at_path(&database_path)
@@ -664,7 +645,6 @@ fn get_ai_failure_report_summaries_at_path(
 
 #[tauri::command]
 pub(crate) fn chat_append_action_event(
-    app_handle: tauri::AppHandle,
     input: ChatAppendActionEventInput,
 ) -> Result<ChatActionEvent, String> {
     let payload = serde_json::json!({
@@ -673,14 +653,13 @@ pub(crate) fn chat_append_action_event(
         "hasErrorCode": input.error_code.is_some()
     });
     run_chat_database_command("chat_append_action_event", Some(payload), || {
-        let mut connection = open_chat_database_connection(&app_handle)?;
+        let mut connection = open_chat_database_connection()?;
         append_chat_action_event(&mut connection, &input)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_list_action_events(
-    app_handle: tauri::AppHandle,
     input: ChatListActionEventsInput,
 ) -> Result<Vec<ChatActionEvent>, String> {
     let payload = serde_json::json!({
@@ -691,7 +670,7 @@ pub(crate) fn chat_list_action_events(
         "offset": input.offset
     });
     run_chat_database_command("chat_list_action_events", Some(payload), || {
-        let connection = open_chat_database_connection(&app_handle)?;
+        let connection = open_chat_database_connection()?;
         list_chat_action_events(&connection, &input)
     })
 }
@@ -699,20 +678,18 @@ pub(crate) fn chat_list_action_events(
 #[tauri::command]
 pub(crate) fn chat_write_image_attachment_file(
     window: WebviewWindow,
-    app_handle: tauri::AppHandle,
     input: ChatWriteImageAttachmentFileInput,
 ) -> Result<ChatAttachmentFileWriteResult, String> {
     policy::require_window_label(&window, &["pet-chat"], "chat_write_image_attachment_file")?;
     let payload = serde_json::json!({ "dataUrlLength": input.data_url.len() });
     run_chat_database_command("chat_write_image_attachment_file", Some(payload), || {
-        write_chat_image_attachment_file(&app_handle, &input)
+        write_chat_image_attachment_file(&input)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_resolve_attachment_file_path(
     window: WebviewWindow,
-    app_handle: tauri::AppHandle,
     storage_ref: String,
 ) -> Result<String, String> {
     policy::require_window_label(
@@ -721,14 +698,13 @@ pub(crate) fn chat_resolve_attachment_file_path(
         "chat_resolve_attachment_file_path",
     )?;
     run_chat_database_command("chat_resolve_attachment_file_path", None, || {
-        resolve_chat_attachment_file_path(&app_handle, &storage_ref)
+        resolve_chat_attachment_file_path(&storage_ref)
     })
 }
 
 #[tauri::command]
 pub(crate) fn chat_delete_session_attachment_files(
     window: WebviewWindow,
-    app_handle: tauri::AppHandle,
     session_id: String,
 ) -> Result<(), String> {
     policy::require_window_label(
@@ -737,19 +713,20 @@ pub(crate) fn chat_delete_session_attachment_files(
         "chat_delete_session_attachment_files",
     )?;
     run_chat_database_command("chat_delete_session_attachment_files", None, || {
-        delete_session_attachment_files(&app_handle, &session_id)
+        delete_session_attachment_files(&session_id)
     })
 }
 
 /// Read-only attachment path resolution for the assistant authoring handoff
-/// (ZP-2026-0158 D). `root` is the chat data root under AppLocalData; the
-/// strict storageRef rules stay in the chat database module.
+/// (ZP-2026-0158 D). `conversations_root` is the profile's conversations root
+/// (`<profile>/data/conversations`, ZP-2026-0181); the stored `chat/…` storageRef
+/// prefix is a logical key and keeps its shape. The strict storageRef rules stay
+/// in the chat database module.
 pub(crate) fn authoring_attachment_read_path(
-    app_local_data_root: &std::path::Path,
+    conversations_root: &std::path::Path,
     storage_ref: &str,
 ) -> Result<std::path::PathBuf, String> {
-    let root = app_local_data_root.join(CHAT_DATABASE_DIRECTORY);
-    sanitize::resolve_chat_attachment_read_path(&root, storage_ref)
+    sanitize::resolve_chat_attachment_read_path(conversations_root, storage_ref)
 }
 
 fn run_chat_database_command<T>(

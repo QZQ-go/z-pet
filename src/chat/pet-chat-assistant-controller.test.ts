@@ -12,7 +12,7 @@ function waitingTask(suiteId = 'pet-a'): AssistantTask {
 }
 
 function fixture(suiteId = 'pet-a', tasks = [waitingTask(suiteId)]): AssistantSnapshot {
-  return { suiteId, workspacePath: `/local/assistant/${suiteId}`, permission: 'approval', tasks, files: [] };
+  return { suiteId, workspaceBinding: 'shared', workspacePath: `/local/assistant/${suiteId}`, permission: 'approval', tasks, files: [] };
 }
 
 function createClient(initial = fixture()) {
@@ -641,7 +641,8 @@ describe('assistant chat state and authorization', () => {
     const activity = root.querySelector('[data-chat-assistant-activity]');
     root.scrollTop = 80;
     click(root, '[data-assistant-space]');
-    await vi.waitFor(() => expect(openSpace).toHaveBeenCalledWith({ suiteId: 'pet-a', companionName: '小 Z' }));
+    // 空间窗拿到当前绑定（ZP-2026-0181），据此决定标题；它不改变桌宠身份。
+    await vi.waitFor(() => expect(openSpace).toHaveBeenCalledWith({ suiteId: 'pet-a', companionName: '小 Z', binding: 'shared' }));
     expect(root.querySelector('[data-user-draft]')).toBe(draft);
     expect(draft.value).toBe('继续整理');
     expect(root.querySelector('[data-chat-assistant-activity]')).toBe(activity);
@@ -915,6 +916,7 @@ describe('assistant application tool host requests', () => {
       skillArgs: ['--config', 'config.json'],
       resources: ['references/guide.md'],
       skillInputs: ['authoring/inputs/授权透明图.png'],
+      projectPath: 'projects/鲸鱼娘-3f9a2c',
       skillRuntime: 'managed-python 3.12.16',
       timeoutSecs: 120,
     });
@@ -931,6 +933,7 @@ describe('assistant application tool host requests', () => {
     expect(root.textContent).toContain('参数：--config config.json');
     expect(root.textContent).toContain('随行资源：references/guide.md');
     expect(root.textContent).toContain('输入文件：authoring/inputs/授权透明图.png');
+    expect(root.textContent).toContain('写入工程：projects/鲸鱼娘-3f9a2c');
     expect(root.textContent).toContain('快照不提供文件系统沙箱');
     expect(root.textContent).toContain('managed-python 3.12.16');
     expect(root.querySelector('[data-assistant-host-confirm-skill-run]')?.textContent).toContain('确认执行');
@@ -981,11 +984,25 @@ describe('assistant application tool host requests', () => {
     expect(root.textContent).toContain('本计划最多提交 2 次，每张最多 2 次');
     expect(root.textContent).toContain('参考图 1（identity）：/授权/角色.png');
     expect(root.textContent).toContain('参考图 2（style）：/授权/风格.png');
+    expect(root.textContent).toContain('工程位置：当前工作区的 projects/ 下新建');
     expect(root.querySelector('details')?.textContent).toContain(task.hostRequest!.generationPlan!.outputs[0].prompt);
     expect(root.querySelector('script')).toBeNull();
     expect(runHatchStart).not.toHaveBeenCalled();
     click(root, '[data-assistant-host-confirm-hatch-start]');
     await vi.waitFor(() => expect(runHatchStart).toHaveBeenCalledWith(task.hostRequest));
+  });
+
+  it('names the creative project location on the generation card', async () => {
+    const cases: [Record<string, string>, string][] = [
+      [{ projectId: '星灯-3f9a2c' }, '工程位置：projects/星灯-3f9a2c（续做已有工程）'],
+      [{ projectPath: '/示例/文档/星灯' }, '工程位置：/示例/文档/星灯'],
+    ];
+    for (const [fields, expected] of cases) {
+      const task = hostWaitingTask('pet_hatch_start', { petName: '星灯', referencePath: '/授权/角色.png', ...fields });
+      const { root, controller } = mountWithTools({ observe: vi.fn(), isHandled: vi.fn(() => false), decline: vi.fn(), runHatchStart: vi.fn() }, task);
+      await controller.refresh();
+      expect(root.textContent).toContain(expected);
+    }
   });
 
   it('keeps a targeted retry behind confirmation and rejects a stale card after cancellation', async () => {

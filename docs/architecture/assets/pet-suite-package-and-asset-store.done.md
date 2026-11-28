@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-21（ZP-2026-0173：显式整包替换、恢复槽与资产引用保护）
+> 最后更新：2026-11-28（ZP-2026-0181：用户素材迁入 profile 的 `data/assets/`，asset scope 改为按 profile 运行时登记；此前为 ZP-2026-0173 显式整包替换、恢复槽与资产引用保护）
 > Verified: 2026-11-21
 > Code-Anchor: src/state/pet-preferences-service-operations.ts#createPetPreferencesOperations
 > Code-Anchor: src/suite/pet-suite-package-install-service.ts#createPackageInstallService
@@ -66,7 +66,7 @@ Built-in asset 的稳定事实不应是构建后的 URL，而应是系统素材 
 
 `User Asset` 表示由用户上传、从本机图库导入或从别人分享的套组包安装到本机的数据文件。
 
-它不属于应用 bundle，也不应写入 `src/assets`。它应存放在应用私有数据目录，例如 Tauri 的 `BaseDirectory.AppData` 或 `BaseDirectory.AppLocalData` 所对应的位置。
+它不属于应用 bundle，也不应写入 `src/assets`。它存放在用户 profile 的素材分区 `<profile>/data/assets`（ZP-2026-0181），由 `src-tauri/src/profile.rs` 解析，不属于 Tauri 的 application support；安装、更新或卸载应用不会改写它。
 
 User asset 的稳定事实应是本机 asset store 中的逻辑 ID，而不是作者机器上的绝对路径。
 
@@ -349,30 +349,26 @@ Manifest 中禁止出现：
 
 ### 安装位置
 
-导入套组包时，资源应安装到应用私有数据目录，而不是项目源码目录。
+导入套组包时，资源安装到用户 profile 的素材分区，而不是项目源码目录，也不进入应用的 application support。
 
-在 Tauri v2 中，长期可选落点是：
+落点由 profile resolver（`src-tauri/src/profile.rs`）决定，各平台一致：
 
-- `BaseDirectory.AppData`
-- `BaseDirectory.AppLocalData`
+- 日常 profile：`~/.zpet/data/assets`
+- 隔离 profile（非默认 identifier 或显式 `ZPET_PROFILE_HOME`）：`<profile home>/data/assets`
 
-文件系统权限应限制在 `$APPDATA` 或等价应用目录范围内。前端需要展示本机文件时，应由 resolver 将安装后的路径转换为 webview 可加载 URL，例如通过 Tauri asset protocol / `convertFileSrc()` 这类机制，而不是把绝对路径写进 suite。
+原生文件命令只在这一个托管根目录内读写，并拒绝路径逃逸与 symlink。前端需要展示本机文件时，由 resolver 把安装后的路径转换为 webview 可加载 URL（Tauri asset protocol / `convertFileSrc()`），而不是把绝对路径写进 suite；asset protocol 只放行这一棵子树和聊天附件目录。
 
-推荐目录形态：
+目录形态（`installed-assets.json` 是带 revision CAS 的索引，`.staging/` 是暂存区）：
 
 ```text
-AppLocalData/
-  pet-assets/
-    imported/
-      <asset-pack-id>/
-        manifest.json
-        assets/
-          idle.webp
-          rest-phone.webp
-    uploads/
-      <asset-id>.webp
-  pet-suites/
-    suites.json
+<profile home>/data/assets/
+  installed-assets.json
+  imported/
+    <source>/<content-id>.webp
+  uploads/
+    <asset-id>.webp
+  .staging/
+    <staging-id>/
 ```
 
 ### 在线安装边界
@@ -621,7 +617,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - `src/suite/pet-suite-package-import.ts`：portable `.zpet` import staging 的最小编排边界，负责解析 archive bundle，为本次导入生成新的 package instance id，把 manifest 中的 `package` asset refs 安装为 `user:imported/<package-instance-id>/<asset-id>`，把 appearance refs、动作组 refs、动作组素材池与 gallery items 重写成本机 user refs，再追加为新的本地 suite。只有显式 `replaceSuiteId` 才替换指定本机 suite；普通导入仍追加新副本。导入后的 suite 会生成 `actionGroupsV2`，但公开 v1 manifest 仍保持兼容字段。当前已保证无效 archive 或安装异常会返回 `null`，不会改变 active suite；若导入过程中后续 asset 安装失败，会清理本次已经写入的 imported asset。
 - `src/suite/pet-suite-package-export.ts`：portable `.zpet` export 的最小服务边界，负责从 active suite 的 appearance refs、动作组 refs 与 suite gallery space 收集 user/imported asset refs，通过注入的 export driver 读取 installed asset bytes，整理 size / mime，生成 manifest assets 与 package asset payload，并复用 archive writer 输出 `.zpet` bytes。
 - `src/asset-store/pet-app-data-asset-store.ts`：app data asset store 的文件层编排边界，负责通过注入的 app data driver 读取 / 清洗 installed asset index。每次安装使用独立 UUID 文件名，把相对路径保存在 version-1 index 的可选 `installedPath`；旧条目继续由 asset id / mime 推导原路径，无需迁移目录。安装前校验 PNG / WebP 文件头与图片尺寸，并写入 `imageSize`；支持 staging 的 driver 先写 staging 再 commit，随后用已读 `revision` CAS 更新 index。CAS 失败时按文件路径复查最新 index，只清理本次未被提交的文件；成功替换后尽力清理旧版本。删除先 CAS 移除条目，再删除捕获的文件版本，失败恢复保留最新同身份条目，避免覆盖另一窗口重装结果。Tauri index 写回使用 8 MiB 上限、单调 `revision` CAS、同目录临时文件同步后原子替换；symlink、坏 JSON 和未知 schema 拒绝写回。该模块同时提供按 `PetSuiteLibrary` 统计 user asset 引用、按 asset id 删除文件与 index 记录、以及清理未被 suite appearance / gallery membership / 旧 src 字段引用的孤儿 asset 的 GC 入口。`refreshInstalledAssetRegistry()` 把磁盘 index 中窗口内存 registry 快照缺失的资产就地合并进运行时 registry；preferences 读取路径在每次 load / revision reload 时同样执行，覆盖其他窗口。
-- `src/asset-store/pet-tauri-app-data-asset-store.ts` 与 `src-tauri/src/commands/app_data_assets.rs`：当前 Tauri app data driver 与 Rust command 边界，负责把 asset store 相对路径写入 `AppLocalData/pet-images/`，返回绝对文件路径，并通过 Tauri v2 `assetProtocol` / `convertFileSrc()` 生成 webview 可加载 URL；Tauri 文件层支持 `pet-images/.staging/<staging-id>/...` 临时写入、同根 `rename` commit、staging 清理，并继续拒绝路径逃逸与 symlink。index、image 与 staging 的访问统一检查整个托管根目录，根目录本身为 symlink 时拒绝读 / 写 / 删除；Unix 首次 image 安装或 staging 创建即以 0700 创建根目录，临时原子写入的 image / index 文件为 0600。`src-tauri/tauri.conf.json` 的 asset protocol scope 允许 `$APPLOCALDATA/pet-images/**` 和独立的 `$APPLOCALDATA/chat/attachments/**`，不允许聊天数据库或整个应用数据目录。
+- `src/asset-store/pet-tauri-app-data-asset-store.ts` 与 `src-tauri/src/commands/app_data_assets.rs`：当前 Tauri app data driver 与 Rust command 边界，负责把 asset store 相对路径写入 `<profile>/data/assets/`，返回绝对文件路径，并通过 Tauri v2 `assetProtocol` / `convertFileSrc()` 生成 webview 可加载 URL；Tauri 文件层支持 `pet-images/.staging/<staging-id>/...` 临时写入、同根 `rename` commit、staging 清理，并继续拒绝路径逃逸与 symlink。index、image 与 staging 的访问统一检查整个托管根目录，根目录本身为 symlink 时拒绝读 / 写 / 删除；Unix 首次 image 安装或 staging 创建即以 0700 创建根目录，临时原子写入的 image / index 文件为 0600。asset protocol 的静态 scope 为空：壳层启动时只按当前 profile 的解析结果登记 `data/assets/` 与 `data/conversations/attachments/` 两棵子树（`register_user_data_asset_scope`），不允许聊天数据库、设置、凭据或整个数据目录，隔离 profile 也无法经 `asset://` 触达日常 profile。
 - `src/state/pet-preferences-service.ts`：当前 suite CRUD、active suite 切换与局部更新入口。
 - `src/asset-store/pet-bundled-assets.ts`：系统内置素材来源，当前通过 Vite 静态 import 管理。
 - `src/asset-store/pet-appearance.ts`：`PetAssetEntry`、slot binding 与 resolved asset 基础类型；`src/pet-appearance.ts` 仅保留旧路径兼容 re-export。

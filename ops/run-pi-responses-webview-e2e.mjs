@@ -349,7 +349,8 @@ export async function main() {
       scanPiResponsesSecrets(appData, undefined, platformArtifactPrefixes),
     ]);
     report.checks.push(check("secret:isolated-data-fully-scanned", report.secretScan.complete, true), check("secret:absent-outside-credential-store", report.secretScan.leakedPaths.length === 0, 0, report.secretScan.leakedPaths.length));
-    report.checks.push(check("storage:isolated-settings-persisted", existsSync(join(roamingData, "ai-settings.json")), true), check("storage:isolated-credentials-persisted", existsSync(join(home, ".zpet", "credentials.json")), true));
+    report.checks.push(// 非默认 identifier 的实例由壳层隔离到 application support 下的 profile（ZP-2026-0181）。
+    check("storage:isolated-settings-persisted", existsSync(join(roamingData, "profile", "data", "settings", "ai-settings.json")), true), check("storage:isolated-credentials-persisted", existsSync(join(home, ".zpet", "credentials.json")), true));
   } catch (error) {
     report.error = redact(error instanceof Error ? error.message : "runner-failed").slice(0, 1000);
     report.checks.push(check("runner:no-exception", false));

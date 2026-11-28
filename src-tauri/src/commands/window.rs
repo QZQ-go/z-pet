@@ -230,9 +230,7 @@ pub(crate) struct PetWindowSize {
 }
 
 fn pet_window_state_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(app_handle
-        .path()
-        .app_local_data_dir()
+    Ok(crate::profile::app_support::local_data_dir(app_handle)
         .map_err(|error| error.to_string())?
         .join(PET_WINDOW_STATE_FILE))
 }

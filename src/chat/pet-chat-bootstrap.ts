@@ -199,7 +199,7 @@ async function resolveDefaultAiPersistence(options: MountDefaultPetChatAppOption
 /**
  * 解析聊天窗口的 preferences 读取上下文：
  * - 测试注入 storage → browser sandbox repository；
- * - 生产 → bootstrapPetPreferences（Tauri=AppLocalData canonical，浏览器=sandbox）。
+ * - 生产 → bootstrapPetPreferences（Tauri=用户 profile 的 canonical 数据，浏览器=sandbox）。
  * 初始化失败返回 undefined：聊天按无 companion 身份继续（只影响名字/头像展示）。
  */
 async function resolveDefaultPreferencesContext(

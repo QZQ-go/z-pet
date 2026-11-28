@@ -9,7 +9,7 @@
 - 安装依赖：`npm install`
 - 仅在浏览器中启动前端开发：`npm run dev`
 - 启动完整桌面应用开发环境：`npm run tauri dev`（普通手工开发；Agent 与日常版并行时使用下面的隔离入口）
-- 按桌宠渲染模式启动开发实例：`npm run dev:pet`（WebView 默认）、`npm run dev:pet:dcomp`（DComp 渲染，宿主窗口保留承载菜单与运行时）；另有 `dev:pet:dcomp:solid` / `dev:pet:dcomp:flip` 两个 DComp 子模式。需要与用户日常安装版并行时，Agent 使用对应的 `dev:pet:agent*` 隔离入口（包括 `agent`、`agent:pi`、`agent:dcomp`、`agent:dcomp:solid`、`agent:dcomp:flip`）；它使用独立 identifier / AppLocalData 和 `1421+` 空闲端口。同一工作区需要多个隔离 profile 时可设置 `ZPET_DEV_PROFILE=agent-2`；AI 凭据仍默认读取当前用户的 `~/.zpet/credentials.json`，需要完全隔离凭据时再额外提供隔离 `HOME`。
+- 按桌宠渲染模式启动开发实例：`npm run dev:pet`（WebView 默认）、`npm run dev:pet:dcomp`（DComp 渲染，宿主窗口保留承载菜单与运行时）；另有 `dev:pet:dcomp:solid` / `dev:pet:dcomp:flip` 两个 DComp 子模式。需要与用户日常安装版并行时，Agent 使用对应的 `dev:pet:agent*` 隔离入口（包括 `agent`、`agent:pi`、`agent:dcomp`、`agent:dcomp:solid`、`agent:dcomp:flip`）；它使用独立 identifier / AppLocalData 和 `1421+` 空闲端口，并把用户 profile 根（`ZPET_PROFILE_HOME`，承载共享工作区与 `~/.zpet/data` 下的 canonical user data，按 ZP-2026-0181 分批迁入）默认放在该 identifier 自己的 application support 下的 `profile/`。同一工作区需要多个隔离 profile 时可设置 `ZPET_DEV_PROFILE=agent-2`；凭据默认也隔离：隔离入口使用隔离 profile 自己的 `credentials.json`，与日常 profile、安装版互不相通，所以隔离实例里没有可用的 AI 连接，除非把凭据文件放进隔离 profile；需要沿用日常凭据做人工联调时设 `ZPET_DEV_SHARED_CREDENTIALS=1`，也可以直接提供隔离 `HOME` 或 `ZPET_CREDENTIALS_FILE`。非隔离的 `npm run dev:pet` / `npm run tauri dev` 与安装版共用日常 profile `~/.zpet`，Agent 验证本仓库改动时同样使用隔离入口，避免写入日常 profile。隔离入口的 WebView 数据也按 identifier 分库（macOS 14+；未打包的可执行文件否则会共用 `~/Library/WebKit/z-pet`），桌宠主窗口因此标为 `create: false`、由壳层在 setup 里按配置建立，新增配置窗口时要保持这一约定。
 - 运行完整测试：`npm test`
 - 运行单个测试文件：`npx vitest run src/tauri-config.test.ts`
 - 测试并发：`vitest.config.ts` 将本地 `npm test` 的 worker 上限设为 10（低核宿主随可用并行能力收敛，CI 保持 runner 感知默认），`npm test -- --maxWorkers=N` 可临时覆盖。多个 Agent 同机工作时协调串行跑全量门禁，避免互相争用 CPU 使测量与超时失真。
@@ -18,6 +18,7 @@
 - 桌宠包运维：把开放 `.zpet` / `.zip` 转成可检查目录 `npm run ops:zpet-to-directory -- /path/Pet.zpet --output /path/Pet`；把旧 `format: "z-pet-suite"` / `version: 1` 包转成当前 v1 载体 `npm run ops:convert-legacy-zpet -- /path/Old.zpet [--output-format zpet|zip|directory]`（默认 `zpet`）。
 - 清理开发期旧聊天（仅 schema 8 之前的历史）：`npm run ops:prune-old-chat-sessions`，加 `-- --apply` 才会执行；执行前退出桌面应用，工具不备份，也不改桌宠素材、AI 设置、凭据或工作空间产物。日志只读；`--db` 指定的数据库必须位于 `chat/chat.sqlite`，需要 `sqlite3` 在 PATH 中。背景见 [开发期历史重置记录](docs/tasks/done/ZP-2026-0055-chat-development-history-reset.md)。
 - 安装包自检 Pi 运行时（不访问模型或凭据）：`/Applications/z-pet.app/Contents/MacOS/z-pet --check-pi-runtime`。
+- 停机导出 / 恢复用户 profile（先退出桌面应用）：`z-pet --export-profile [--with-credentials] [--to <父目录>]` 与 `z-pet --restore-profile <导出目录> [--with-credentials] [--parts settings,suite-library,conversations,assets,skills,assistant-private,workspace,data-other,credentials]`。导出落在 `~/.zpet/data/backups/`（版本化清单 + 回执，聊天库取 SQLite 一致快照），恢复前整份校验、被替换的原件保留在 `pre-restore-*`；凭据默认不导出，导出与恢复都要显式 `--with-credentials`。回执以 JSON 打印到标准输出，`ZPET_PROFILE_HOME` 可指向别的 profile。
 
 ## 仓库结构
 - 这是一个单包仓库，根目录只有一个 `package.json`，没有 workspace 或 monorepo 配置。
@@ -64,6 +65,7 @@
 ## 生成与输出目录
 - `dist/` 是前端构建产物目录。
 - `src-tauri/target` 和 `src-tauri/gen/schemas` 是 Rust/Tauri 生成的产物，不应手动修改。
+- 用户数据在用户 profile `~/.zpet`：`data/` 下按 settings / suite-library / conversations / assets / skills 分区，凭据是同级的 `credentials.json`；安装、更新与卸载应用不删除也不覆盖。Tauri 的 AppData / AppLocalData 只承载可重建的 application support。路径只经 `src-tauri/src/profile.rs` 解析（`npm run ops:profile-paths` 打印当前环境的解析结果），`ZPET_PROFILE_HOME` / `ZPET_CREDENTIALS_FILE` 可分别覆盖；非默认 identifier 的实例自动使用各自 application support 下的隔离 profile，不写日常 profile。合同见 [用户 profile 存储](docs/architecture/state/user-profile-storage.done.md)。`workspace/` 在首次解析助理时建立，自带 `AGENTS.md`、`PROJECTS.md`、宿主维护的 `ENVIRONMENT.md`（命令环境）与 `projects/`、`work/`、`deliverables/`、`.tmp/` 入口（模板在 `src-tauri/resources/workspace/`，随二进制编译，不覆盖已有文件）。
 
 ## 工作流规范
 - 在写代码前都需要阅读 docs/README.md 文件，然后根据指示或者需要先阅读需要的材料再进行实际代码工作

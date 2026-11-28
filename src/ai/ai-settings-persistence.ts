@@ -6,7 +6,15 @@ import {
 	createMemoryAiSettingsStore,
 } from "./ai-settings-store";
 import { withAiSettingsFileLock } from "./ai-settings-file-lock";
+import { isTauriRuntime } from "../pet-app/runtime-environment";
+import { loadUserProfilePaths } from "./user-profile-paths";
+import { withAtomicSettingsWrite } from "./ai-settings-store-loader";
 
+/**
+ * 设置文件名。桌面运行时的实际位置由原生按用户 profile 解析
+ * （`<profile>/data/settings/ai-settings.json`，ZP-2026-0181）；只有非桌面运行时
+ * （纯浏览器预览、单元测试的 fake store）沿用这个相对名。
+ */
 export const AI_SETTINGS_APP_STORE_PATH = "ai-settings.json";
 const AI_SETTINGS_APP_STORE_STATE_KEY = "state";
 
@@ -30,7 +38,18 @@ export type AiSettingsAppStoreLoader = (
 export type CreateTauriAppScopedAiSettingsStoreOptions = {
 	legacyStorage?: Pick<AiSettingsStorage, "getItem" | "setItem">;
 	loadStore?: AiSettingsAppStoreLoader;
+	/** ZP-2026-0181：设置文件路径由原生按用户 profile 解析；测试可注入。 */
+	resolveStorePath?: () => Promise<string>;
 };
+
+/**
+ * 解析设置文件的绝对路径。原生解析失败时向上抛出，让 AI 持久化进入显式
+ * degraded 状态；不回退到旧的 AppData 位置，避免两处设置各写一份。
+ */
+export async function resolveAiSettingsStorePath(): Promise<string> {
+	if (!isTauriRuntime()) return AI_SETTINGS_APP_STORE_PATH;
+	return (await loadUserProfilePaths()).settingsStorePath;
+}
 
 export function createStoredAiSettingsState(store: AiSettingsStore) {
 	return {
@@ -148,7 +167,9 @@ async function loadDefaultTauriStore(
 ): Promise<AiSettingsAppStoreLike> {
 	const { load } = await import("@tauri-apps/plugin-store");
 
-	return load(path, options);
+	// plugin-store 的 save() 整文件覆盖且不原子；读取、缓存与跨窗口通知照旧，
+	// 落盘交给宿主原子提交（ZP-2026-0181）。
+	return withAtomicSettingsWrite(await load(path, options));
 }
 
 /** plugin-store 2.4 serializes native IO errors as strings, not error objects. */
@@ -163,8 +184,9 @@ function isMissingNativeStoreFile(error: unknown): boolean {
 export async function createTauriAppScopedAiSettingsStore({
 	legacyStorage,
 	loadStore = loadDefaultTauriStore,
+	resolveStorePath = resolveAiSettingsStorePath,
 }: CreateTauriAppScopedAiSettingsStoreOptions = {}): Promise<AiSettingsStore> {
-	const appStore = await loadStore(AI_SETTINGS_APP_STORE_PATH, {
+	const appStore = await loadStore(await resolveStorePath(), {
 		defaults: {},
 		autoSave: false,
 	});

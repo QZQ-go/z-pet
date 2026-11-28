@@ -899,9 +899,7 @@ pub(crate) fn list(root: &Path) -> Vec<InstallJobSummary> {
 /// Read authorization for the immutable payload snapshot owned by one job.
 /// Only the job store root qualifies; nothing else on disk is widened.
 pub(crate) fn verify_job_payload_path(app: &AppHandle, path: &Path) -> Result<(), String> {
-    let local_data = app
-        .path()
-        .app_local_data_dir()
+    let local_data = crate::profile::app_support::local_data_dir(app)
         .map_err(|_| "install-root-unavailable".to_owned())?;
     let root = payloads_directory(&job_root(&local_data));
     verify_path_within_root(&root, path)
@@ -938,8 +936,7 @@ fn emit_changed(app: &AppHandle, job: &InstallJob) {
 }
 
 fn install_root(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_local_data_dir()
+    crate::profile::app_support::local_data_dir(app)
         .map(|path| job_root(&path))
         .map_err(|_| "install-root-unavailable".to_owned())
 }
@@ -969,12 +966,12 @@ fn authorize_install_source(window: &WebviewWindow, source: &Path) -> Result<(),
         return Ok(());
     }
     if window.label() == "pet-chat"
-        && super::assistant::verify_inbox_package_path(window.app_handle(), source).is_ok()
+        && super::assistant::verify_inbox_package_path(source).is_ok()
     {
         return Ok(());
     }
     let app = window.app_handle();
-    if let Ok(local_data) = app.path().app_local_data_dir() {
+    if let Ok(local_data) = crate::profile::app_support::local_data_dir(app) {
         let job_payloads = payloads_directory(&job_root(&local_data));
         if source.starts_with(&job_payloads) {
             return Ok(());
@@ -1013,9 +1010,7 @@ pub(crate) fn install_job_submit(
             path
         }
         (None, Some(task_id)) => {
-            let local_data = app
-                .path()
-                .app_local_data_dir()
+            let local_data = crate::profile::app_support::local_data_dir(&app)
                 .map_err(|_| "install-root-unavailable".to_owned())?;
             let root = super::hatch_tasks::hatch_task_root_for_app_data(&local_data);
             super::hatch_tasks::app_tool_hatch_package_path(&root, task_id).map_err(|error| {

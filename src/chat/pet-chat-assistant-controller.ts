@@ -1,4 +1,4 @@
-import { type AssistantApproval, type AssistantCapability, type AssistantClient, type AssistantHostRequest, type AssistantOperation, type AssistantRoute, type AssistantSnapshot, type AssistantTask, type AssistantTaskStatus, ASSISTANT_TOOL_LABELS, isAssistantOperationFailure, isAssistantTaskActive } from '../assistant/assistant-client';
+import { type AssistantApproval, type AssistantCapability, type AssistantClient, type AssistantHostRequest, type AssistantOperation, type AssistantRoute, type AssistantSnapshot, type AssistantTask, type AssistantTaskStatus, type AssistantWorkspaceBinding, ASSISTANT_TOOL_LABELS, isAssistantOperationFailure, isAssistantTaskActive } from '../assistant/assistant-client';
 import { presentAssistantOperation } from '../assistant/assistant-operation-presentation';
 import type { AssistantAppToolExecutor } from '../assistant/assistant-app-tools';
 import { escapeHtml } from './chat-html';
@@ -31,7 +31,7 @@ export interface PetChatAssistantControllerOptions {
   client?: AssistantClient;
   suiteId?: string;
   companionName: string;
-  onOpenSpace: (identity: { suiteId: string; companionName: string }) => Promise<void>;
+  onOpenSpace: (identity: { suiteId: string; companionName: string; binding?: AssistantWorkspaceBinding }) => Promise<void>;
   onResourceSelected: (path: string) => void;
   onStatusChange?: (status: AssistantTaskStatus | undefined) => void;
   pollMs?: number;
@@ -386,6 +386,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         ${request.description ? `<p class="pet-chat-assistant__path">描述：${escapeHtml(request.description)}</p>` : ''}
         ${request.style ? `<p class="pet-chat-assistant__path">风格：${escapeHtml(request.style)}</p>` : ''}
         ${request.referencePath ? `<p class="pet-chat-assistant__path">参考图：${escapeHtml(request.referencePath)}</p>` : ''}
+        <p class="pet-chat-assistant__path">工程位置：${escapeHtml(request.projectId ? `projects/${request.projectId}（续做已有工程）` : request.projectPath ?? '当前工作区的 projects/ 下新建')}</p>
         ${generationDetails}
         ${profileLines.length ? `<p class="pet-chat-assistant__path">互动设定（将写入生成包的动作路由）：</p>${profileLines.map((line) => `<p class="pet-chat-assistant__path">· ${escapeHtml(line)}</p>`).join('')}` : '<p class="pet-chat-assistant__notice">动作与点击路由按本次角色动作计划构包，可在安装前检查实际配置。</p>'}
         <p class="pet-chat-assistant__notice">生成会调用已配置的图像服务并消耗额度。完成后可预览并安装为新套组；安装不切换当前桌宠，切换需另行确认。</p>
@@ -416,6 +417,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         ${request.skillArgs?.length ? `<p class="pet-chat-assistant__path">参数：${escapeHtml(request.skillArgs.join(' '))}</p>` : ''}
         ${resources ? `<p class="pet-chat-assistant__path">随行资源：${escapeHtml(resources)}</p>` : ''}
         ${request.skillInputs?.length ? `<p class="pet-chat-assistant__path">输入文件：${escapeHtml(request.skillInputs.join('、'))}</p>` : ''}
+        ${request.projectPath ? `<p class="pet-chat-assistant__path">写入工程：${escapeHtml(request.projectPath)}</p>` : ''}
         <p class="pet-chat-assistant__notice">脚本使用本次确认的资源快照，在当前桌宠的制作工作区运行（运行时：${escapeHtml(request.skillRuntime ?? '按入口自动选择')}，最长 ${request.timeoutSecs ?? 120} 秒），输出保留在工作区。</p>
         <p class="pet-chat-assistant__notice">脚本以当前系统用户身份运行，可访问工作区之外的文件与网络；快照不提供文件系统沙箱。</p>
         <div class="pet-chat-assistant__actions">
@@ -714,7 +716,11 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     const button = root?.querySelector('[data-assistant-space]');
     button?.setAttribute('aria-busy', 'true');
     try {
-      await options.onOpenSpace({ suiteId, companionName });
+      await options.onOpenSpace({
+        suiteId,
+        companionName,
+        ...(snapshot?.workspaceBinding ? { binding: snapshot.workspaceBinding } : {}),
+      });
       if (!disposed && epoch === generation && spaceOpenFailed) {
         error = ''; actionError = false; spaceOpenFailed = false; renderSlots();
       }

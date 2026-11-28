@@ -1709,7 +1709,7 @@ async function runConnectionEntryAction(
 // ---------------------------------------------------------------------------
 // ZP-2026-0084 / ZP-2026-0093：隔离 profile 故障注入
 //
-// 读 / 写权限失败由编排脚本在隔离 AppLocalData 上真实注入（POSIX chmod /
+// 读 / 写权限失败由编排脚本在隔离 profile 的设置文件上真实注入（POSIX chmod /
 // Windows icacls、attrib），前端只做断言；"加载超时"没有对应的文件系统手段，
 // 由 `e2e-ai-persistence-fault.ts` 在生产 canonical store seam 上延迟 / 挂起。
 // 两条路径都走生产 bootstrap 状态机与真实控制台表面。
@@ -1953,7 +1953,7 @@ async function runFaultLoadTimeoutAction(root: HTMLElement): Promise<void> {
 }
 
 /**
- * 读权限失败（真实 EACCES）：隔离 AppLocalData 的 `ai-settings.json` 被编排脚本
+ * 读权限失败（真实 EACCES）：隔离 profile 的 `data/settings/ai-settings.json` 被编排脚本
  * 改成不可读。断言 degraded(load-failed) 而非 timeout、控制台只读失败表面、
  * 重试在故障未恢复时保持降级、二级窗口同样降级（不出现双状态）。
  */
@@ -2019,7 +2019,7 @@ async function runFaultReadDeniedAction(root: HTMLElement): Promise<void> {
 }
 
 /**
- * 磁盘写入失败（真实 EACCES）：隔离 AppLocalData 的 `ai-settings.json` 被编排
+ * 磁盘写入失败（真实 EACCES）：隔离 profile 的 `data/settings/ai-settings.json` 被编排
  * 脚本改成只读。读取仍然 ready，但保存必须显式失败、草稿保留、磁盘记录不变，
  * 重读后失败的那条连接不得"看起来已保存"。
  */

@@ -183,7 +183,7 @@ fn write_artifact(
 /// Idempotent for identical content; a different file under the same name is
 /// reported as `artifact-conflict` instead of being overwritten.
 pub(super) fn attach(
-    preferences_root: Option<&Path>,
+    chat_root: Option<&Path>,
     workspace: &Path,
     request: &AttachRequest,
 ) -> Value {
@@ -191,8 +191,8 @@ pub(super) fn attach(
         Ok(parsed) => parsed,
         Err(code) => return fail(code),
     };
-    let Some(root) = preferences_root else {
-        return fail("preferences-unavailable");
+    let Some(root) = chat_root else {
+        return fail("chat-unavailable");
     };
     let source = match crate::commands::chat_database::authoring_attachment_read_path(
         root,
@@ -264,14 +264,15 @@ mod tests {
     #[test]
     fn attach_is_bounded_idempotent_and_conflict_safe() {
         let temp = tempfile::tempdir().expect("tempdir");
-        let root = temp.path().join("local");
-        let source_dir = root.join("chat/attachments/s1");
+        // `chat_root` 是 profile 的 conversations 根；`chat/` 只是存储引用的逻辑前缀。
+        let conversations_root = temp.path().join("conversations");
+        let source_dir = conversations_root.join("attachments/s1");
         std::fs::create_dir_all(&source_dir).expect("source dir");
         std::fs::write(source_dir.join("attachment-1.png"), b"png-bytes").expect("source");
         let workspace = temp.path().join("workspace");
         let request = request("chat/attachments/s1/attachment-1.png");
 
-        let first = attach(Some(&root), &workspace, &request);
+        let first = attach(Some(&conversations_root), &workspace, &request);
         assert_eq!(first["ok"], json!(true), "{first}");
         assert_eq!(
             first["artifactPath"],
@@ -282,23 +283,23 @@ mod tests {
         let digest = first["sha256"].as_str().expect("sha256").to_owned();
         assert_eq!(digest.len(), 64);
 
-        let again = attach(Some(&root), &workspace, &request);
+        let again = attach(Some(&conversations_root), &workspace, &request);
         assert_eq!(again["sha256"], json!(digest));
         assert!(workspace
             .join("authoring/inputs/attachment-1.png")
             .is_file());
 
         std::fs::write(source_dir.join("attachment-1.png"), b"other-bytes").expect("replace");
-        let conflict = attach(Some(&root), &workspace, &request);
+        let conflict = attach(Some(&conversations_root), &workspace, &request);
         assert_eq!(conflict["ok"], json!(false));
         assert_eq!(conflict["code"], json!("artifact-conflict"));
 
         std::fs::remove_file(source_dir.join("attachment-1.png")).expect("remove");
-        let missing = attach(Some(&root), &workspace, &request);
+        let missing = attach(Some(&conversations_root), &workspace, &request);
         assert_eq!(missing["code"], json!("attachment-not-found"));
         assert_eq!(
             attach(None, &workspace, &request)["code"],
-            json!("preferences-unavailable")
+            json!("chat-unavailable")
         );
     }
 }

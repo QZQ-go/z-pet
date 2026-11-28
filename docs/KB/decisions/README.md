@@ -20,6 +20,7 @@
 - [0010 — 桌宠包在线安装：MVP 自动入库，不增加最终确认](./0010-live-zpet-install-without-confirmation.md)（accepted，2026-10-27）
 - [0011 — 受管 Python：首版随应用分发，保持组件化](./0011-managed-python-distribution.md)（accepted，2026-11-01）
 - [0012 — 桌宠套组包显式升级与单槽恢复](./0012-suite-package-upgrade-recovery.md)（accepted，2026-11-21）
+- [0013 — 共享工作区、单宠专属绑定与用户 profile 分区](./0013-shared-workspace-and-profile-partitions.md)（accepted，2026-11-28）
 
 ```text
 NNNN-slug.md

@@ -24,7 +24,8 @@
         "resizable": true,
         "visible": false,
         "shadow": false,
-        "skipTaskbar": true
+        "skipTaskbar": true,
+        "create": false
       }
     ],
     "security": {
@@ -34,7 +35,7 @@
       "assetProtocol": {
         "enable": true,
         "scope": {
-          "allow": ["$APPLOCALDATA/pet-images/**", "$APPLOCALDATA/chat/attachments/**"]
+          "allow": []
         }
       }
     }

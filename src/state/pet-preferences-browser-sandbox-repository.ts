@@ -9,7 +9,7 @@ import type { PetPreferencesRepository } from './pet-preferences-repository';
 /**
  * 纯浏览器开发页面的显式 sandbox repository（`npm run dev` 直开 Vite 页面）。
  *
- * - 它不是桌面数据事实源，也不宣称连接 AppLocalData canonical；
+ * - 它不是桌面数据事实源，也不宣称连接用户 profile 的 canonical 数据；
  * - envelope 存放在专用 localStorage key，与 legacy `z-pet:preferences` 隔离
  *   （legacy key 不再被自动采集，ZP-2026-0070）；
  * - 跨标签同步通过隔离的 storage event adapter：监听 sandbox key 的 storage 事件，

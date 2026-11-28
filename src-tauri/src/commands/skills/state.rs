@@ -4,7 +4,7 @@
 //! `<app-local-data>/skills/registry.json`.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
@@ -233,6 +233,3 @@ pub(crate) fn registry_lock() -> &'static Mutex<()> {
     LOCK.get_or_init(|| Mutex::new(()))
 }
 
-pub(crate) fn registry_root(app_data_root: &Path) -> PathBuf {
-    app_data_root.join(super::constants::SKILLS_DIRECTORY)
-}

@@ -16,7 +16,9 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 
 // v9 adds optional model context and output limits to the worker request.
-pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 9;
+// v10 adds the optional per-model reasoning intensity. Native, worker and
+// runtime manifest must move together (`ops/pi/protocol-versions.mjs`).
+pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 10;
 const MAX_REQUEST_BYTES: usize = 512 * 1024;
 const MAX_FRAME_BYTES: u64 = 64 * 1024;
 // Tool arguments can contain 256 KiB of text; JSON escaping expands it up to sixfold.
