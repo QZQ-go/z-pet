@@ -37,6 +37,7 @@ function mountDemo(): { root: HTMLElement; cleanup: () => void } {
 	const root = document.createElement('div');
 	root.innerHTML = demo?.render() ?? '';
 	const cleanup = demo?.setup(root) ?? (() => {});
+	root.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="user-feedback"]')?.click();
 	cleanups.push(cleanup);
 
 	return { root, cleanup };
@@ -45,15 +46,16 @@ function mountDemo(): { root: HTMLElement; cleanup: () => void } {
 function mountEditableDemo(suite?: PetSuite): { root: HTMLElement; cleanup: () => void } {
 	const data = createActionWorkflowPreviewData(suite);
 	const root = document.createElement('div');
+	const workspaceState = { ...createDefaultActionWorkflowWorkspaceState(), stateGroupId: 'user-feedback' as const };
 	root.innerHTML = renderActionWorkflowWorkspace(
 		data,
-		createDefaultActionWorkflowWorkspaceState(),
+		workspaceState,
 		{ behaviorEditable: true },
 	);
 	const cleanup = mountActionWorkflowWorkspace(
 		root,
 		data,
-		createDefaultActionWorkflowWorkspaceState(),
+		workspaceState,
 		{ behaviorEditable: true },
 	);
 	cleanups.push(cleanup);
@@ -596,7 +598,25 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(graph.style.transform).toBe(transform);
 	});
 
-	it('defaults to the user feedback group projected from the real model', () => {
+	it('defaults to the state group with the most action nodes', () => {
+		const demo = getPetPlaygroundDemoById('action-orchestration-workflow');
+		const root = document.createElement('div');
+		root.innerHTML = demo?.render() ?? '';
+		const cleanup = demo?.setup(root) ?? (() => {});
+		cleanups.push(cleanup);
+		const data = createActionWorkflowPreviewData();
+		const expected = data.viewModel.stateGroups.reduce((best, group) =>
+			group.actions.length > best.actions.length
+				|| (group.actions.length === best.actions.length && best.id === 'idle' && group.id !== 'idle')
+				? group
+				: best,
+		data.viewModel.stateGroups[0]!);
+
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-state]')?.dataset.actionWorkflowState).toBe(expected.id);
+		expect(root.querySelector<HTMLButtonElement>(`[data-action-workflow-state-option="${expected.id}"]`)?.getAttribute('aria-selected')).toBe('true');
+	});
+
+	it('renders and edits the user feedback group when its tab is selected', () => {
 		const { root, cleanup } = mountDemo();
 
 		expect(root.querySelector('[data-action-workflow-state="user-feedback"]')).not.toBeNull();
@@ -820,7 +840,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it.each([null, 'missing-action'])('restores %s as no selection instead of inspecting the first action', (selectedActionGroupId) => {
 		const data = createActionWorkflowPreviewData();
-		const state = { ...createDefaultActionWorkflowWorkspaceState(), selectedActionGroupId };
+		const state = { ...createDefaultActionWorkflowWorkspaceState(), stateGroupId: 'user-feedback' as const, selectedActionGroupId };
 		const root = document.createElement('div');
 		root.innerHTML = renderActionWorkflowWorkspace(data, state);
 		cleanups.push(mountActionWorkflowWorkspace(root, data, state));
@@ -961,7 +981,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 			{ ...third, name: '缺图素材', enabled: false, isCover: false, src: null },
 			{ ...second, name: '第四张素材', enabled: true, isCover: false },
 		];
-		const state = { ...createDefaultActionWorkflowWorkspaceState(), selectedActionGroupId: action.id };
+		const state = { ...createDefaultActionWorkflowWorkspaceState(), stateGroupId: 'user-feedback' as const, selectedActionGroupId: action.id };
 		const root = document.createElement('div');
 		root.innerHTML = renderActionWorkflowWorkspace(data, state, { behaviorEditable: true });
 
@@ -1043,7 +1063,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		action.enabledCount = 0;
 		action.materials = [];
 		const root = document.createElement('div');
-		const state = createDefaultActionWorkflowWorkspaceState();
+		const state = { ...createDefaultActionWorkflowWorkspaceState(), stateGroupId: 'user-feedback' as const };
 		root.innerHTML = renderActionWorkflowWorkspace(data, state, { behaviorEditable: false });
 		const cleanup = mountActionWorkflowWorkspace(root, data, state, { behaviorEditable: false });
 		cleanups.push(cleanup);
@@ -1166,7 +1186,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 			expect(menu.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.hidden).toBe(true);
 			expect(menu.querySelector<HTMLElement>('[role="separator"]')!.hidden).toBe(true);
 			expect(document.activeElement).toBe(menu.querySelector('[data-action-workflow-zoom-reset]'));
-			root.querySelector<HTMLButtonElement>('[data-action-workflow-state-menu-trigger]')!.focus();
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-state-option][aria-selected="true"]')!.focus();
 			expect(menu.hidden).toBe(true);
 			expect(root.querySelector<HTMLElement>('[data-action-workflow-create-action-anchor]')?.hidden).toBe(true);
 		} finally {
@@ -1198,33 +1218,39 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector<HTMLElement>('[data-action-workflow-menu]')!.hidden).toBe(true);
 	});
 
-	it('selects state groups from the matching dropdown and keeps both menus in sync', () => {
+	it('switches state groups from tabs and keeps creation context in sync', () => {
+		const { root } = mountEditableDemo();
+		selectAction(root);
+		const expressionTab = root.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="expression"]')!;
+		expect(expressionTab.getAttribute('role')).toBe('tab');
+		expect(expressionTab.getAttribute('aria-selected')).toBe('false');
+		expressionTab.click();
+		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')).toBeNull();
+		expect(expressionTab.getAttribute('aria-selected')).toBe('true');
+		expect(expressionTab.tabIndex).toBe(0);
+		expect(root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!.value).toBe('expression');
+		expect(root.querySelector('[data-action-workflow-create-context]')!.textContent).toBe('表情');
+		expect(root.querySelector('[data-action-workflow-state="expression"]')).not.toBeNull();
+	});
+
+	it('supports roving arrow, Home, and End keys across state tabs', () => {
 		const { root } = mountEditableDemo();
 		document.body.append(root);
 		try {
-			selectAction(root);
-			const trigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-state-menu-trigger]')!;
-			const stateMenu = root.querySelector<HTMLElement>('[data-action-workflow-state-menu]')!;
-			const commandMenu = root.querySelector<HTMLElement>('[data-action-workflow-menu]')!;
-			root.querySelector<HTMLButtonElement>('[data-action-workflow-menu-trigger]')!.click();
-			trigger.click();
-			expect(commandMenu.hidden).toBe(true);
-			expect(document.activeElement).toBe(stateMenu.querySelector('[aria-selected="true"]'));
-			stateMenu.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="user-feedback"]')!.click();
-			expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute('aria-pressed')).toBe('true');
-			trigger.click();
-			stateMenu.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="expression"]')!.click();
-			expect(stateMenu.hidden).toBe(true);
-			expect(document.activeElement).toBe(trigger);
-			expect(trigger.textContent).toContain('表情');
-			expect(stateMenu.querySelector('[aria-selected="true"]')?.getAttribute('data-action-workflow-state-option')).toBe('expression');
-			expect(root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!.value).toBe('expression');
-			expect(root.querySelector('[data-action-workflow-create-context]')!.textContent).toBe('表情');
-			expect(root.querySelector('[data-action-workflow-state="expression"]')).not.toBeNull();
-			trigger.click();
-			stateMenu.querySelector('[aria-selected="true"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
-			expect(stateMenu.hidden).toBe(true);
-			expect(document.activeElement).toBe(trigger);
+		const feedbackTab = root.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="user-feedback"]')!;
+		feedbackTab.focus();
+		feedbackTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+		const expressionTab = root.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="expression"]')!;
+		expect(document.activeElement).toBe(expressionTab);
+		expect(expressionTab.getAttribute('aria-selected')).toBe('true');
+		expect(root.querySelector('[data-action-workflow-state="expression"]')).not.toBeNull();
+
+		expressionTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+		expect(root.querySelector('[data-action-workflow-state="idle"]')).not.toBeNull();
+		const idleTab = root.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="idle"]')!;
+		idleTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+		expect(document.activeElement).toBe(root.querySelector('[data-action-workflow-state-option="working"]'));
+		expect(root.querySelector('[data-action-workflow-state="working"]')).not.toBeNull();
 		} finally {
 			root.remove();
 		}
@@ -1637,13 +1663,13 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		const root = document.createElement('div');
 		root.innerHTML = renderActionWorkflowWorkspace(
 			data,
-			createDefaultActionWorkflowWorkspaceState(),
+			{ ...createDefaultActionWorkflowWorkspaceState(), stateGroupId: 'user-feedback' },
 			{ behaviorEditable: true },
 		);
 		const cleanup = mountActionWorkflowWorkspace(
 			root,
 			data,
-			createDefaultActionWorkflowWorkspaceState(),
+			{ ...createDefaultActionWorkflowWorkspaceState(), stateGroupId: 'user-feedback' },
 			{ behaviorEditable: true },
 		);
 		cleanups.push(cleanup);
@@ -1776,10 +1802,11 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		const root = document.createElement('div');
 		root.innerHTML = renderActionWorkflowWorkspace(
 			data,
-			createDefaultActionWorkflowWorkspaceState(),
+			{ ...createDefaultActionWorkflowWorkspaceState(), stateGroupId: 'user-feedback' },
 			{ behaviorEditable: true },
 		);
-		const cleanup = mountActionWorkflowWorkspace(root, data, createDefaultActionWorkflowWorkspaceState(), { behaviorEditable: true });
+		const workspaceState = { ...createDefaultActionWorkflowWorkspaceState(), stateGroupId: 'user-feedback' as const };
+		const cleanup = mountActionWorkflowWorkspace(root, data, workspaceState, { behaviorEditable: true });
 		cleanups.push(cleanup);
 		const label = root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-context-chain="chain-ai.expression.shy-feedback-shy"]')!;
 		expect(label.getAttribute('data-action-workflow-edge-unavailable')).toBe('chain-ai.expression.shy-feedback-shy');
@@ -1891,8 +1918,9 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		const expectedCount = group.chains.filter((chain) => !chain.trigger.bound).length
 			+ group.actions.filter((action) => action.tone === 'warning' || action.tone === 'danger').length;
 		const root = document.createElement('div');
-		root.innerHTML = renderActionWorkflowWorkspace(data, createDefaultActionWorkflowWorkspaceState(), { behaviorEditable: true });
-		const cleanup = mountActionWorkflowWorkspace(root, data, createDefaultActionWorkflowWorkspaceState(), { behaviorEditable: true });
+		const workspaceState = { ...createDefaultActionWorkflowWorkspaceState(), stateGroupId: 'user-feedback' as const };
+		root.innerHTML = renderActionWorkflowWorkspace(data, workspaceState, { behaviorEditable: true });
+		const cleanup = mountActionWorkflowWorkspace(root, data, workspaceState, { behaviorEditable: true });
 		cleanups.push(cleanup);
 		document.body.append(root);
 		try {

@@ -1,5 +1,5 @@
-/** Shared keyboard and dismissal behavior for blueprint commands and state selection. */
-export function mountActionWorkflowDropdown(container: HTMLElement, onOpen: () => void): { close: () => void; destroy: () => void } {
+/** Shared keyboard and dismissal behavior for the blueprint command menu. */
+export function mountActionWorkflowDropdown(container: HTMLElement): { close: () => void; destroy: () => void } {
 	const trigger = container.querySelector<HTMLButtonElement>('[aria-haspopup]')!;
 	const menu = container.querySelector<HTMLElement>('[role="menu"], [role="listbox"]')!;
 	const document = container.ownerDocument;
@@ -11,7 +11,6 @@ export function mountActionWorkflowDropdown(container: HTMLElement, onOpen: () =
 		if (restoreFocus) trigger.focus({ preventScroll: true });
 	};
 	const open = (last = false): void => {
-		onOpen();
 		menu.hidden = false;
 		trigger.setAttribute('aria-expanded', 'true');
 		const options = items();

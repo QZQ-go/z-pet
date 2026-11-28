@@ -143,9 +143,17 @@ export function createDefaultActionWorkflowWorkspaceState(): ActionWorkflowWorks
 }
 
 function resolveDefaultStateGroupId(viewModel: ActionWorkflowWorkspaceData['viewModel']): PetActionEditorStateGroupId {
-	return viewModel.stateGroups.some((group) => group.id === 'user-feedback')
-		? 'user-feedback'
-		: (viewModel.stateGroups[0]?.id ?? 'idle');
+	// Show the group with the most action nodes first. Stable ordering breaks ties,
+	// with a non-idle group preferred over idle when their action counts are equal.
+	let best: PetActionWorkflowStateGroup | undefined;
+	for (const group of viewModel.stateGroups) {
+		if (!best
+			|| group.actions.length > best.actions.length
+			|| (group.actions.length === best.actions.length && best.id === 'idle' && group.id !== 'idle')) {
+			best = group;
+		}
+	}
+	return best?.id ?? 'idle';
 }
 
 function resolveWorkspaceSelection(
@@ -432,23 +440,24 @@ function renderCreateActionAffordance(group: WorkflowStateGroup): string {
 }
 
 /**
- * 画布右上角工具组：状态组选择器与命令菜单并排，不随画布平移缩放。
+ * 画布顶部工具组：状态组标签栏横贯顶部，齿轮菜单靠右。
+ * 标签栏让用户第一眼看到所有状态组及其链路数，不再依赖下拉框。
  */
 function renderCanvasToolbar(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, editable: boolean): string {
+	const tabs = data.viewModel.stateGroups.map((state) => {
+		const active = state.id === group.id;
+		const meta = `${state.chains.length} 条`;
+		return `<button type="button" class="pet-action-workflow__state-tab${active ? ' is-active' : ''}" role="tab" aria-selected="${active}" data-action-workflow-state-option="${state.id}" tabindex="${active ? '0' : '-1'}"><span class="pet-action-workflow__state-tab-label">${escapeHtml(state.navLabel)}</span><span class="pet-action-workflow__state-tab-meta">${meta}</span></button>`;
+	}).join('');
 	return `<div class="pet-action-workflow__canvas-toolbar" data-action-workflow-canvas-toolbar>
-		${renderFreeActivityFrequencyControl(data, group, editable)}
-		<nav class="pet-action-workflow__state-nav" data-action-workflow-state-navigation aria-label="蓝图状态组">
-			<div class="pet-action-workflow__workspace-menu pet-action-workflow__workspace-menu--end" data-action-workflow-state-menu-container>
-				<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-menu-trigger pet-action-workflow__state-menu-trigger" aria-label="状态组：${escapeHtml(group.navLabel)}" aria-haspopup="listbox" aria-expanded="false" aria-controls="action-workflow-state-menu" data-action-workflow-state-menu-trigger><span class="pet-action-workflow__state-picker-value" data-action-workflow-state-label>${escapeHtml(group.navLabel)}</span><svg class="pet-action-workflow__menu-caret" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
-				<div class="pet-ui-menu pet-action-workflow__menu pet-action-workflow__state-menu" id="action-workflow-state-menu" role="listbox" aria-label="状态组" data-action-workflow-state-menu hidden>
-					${data.viewModel.stateGroups.map((state) => `<button type="button" class="pet-ui-button pet-ui-button--ghost" role="option" tabindex="-1" aria-selected="${state.id === group.id}" data-action-workflow-state-option="${state.id}">${escapeHtml(state.navLabel)}</button>`).join('')}
-				</div>
-			</div>
-			<select data-action-workflow-state-select aria-label="状态组" hidden>
-				${data.viewModel.stateGroups.map((state) => `<option value="${state.id}"${state.id === group.id ? ' selected' : ''}>${escapeHtml(state.navLabel)}</option>`).join('')}
-			</select>
+		<nav class="pet-action-workflow__state-tabs" role="tablist" aria-label="蓝图状态组" data-action-workflow-state-navigation>
+			${tabs}
 		</nav>
+		${renderFreeActivityFrequencyControl(data, group, editable)}
 		${renderWorkspaceToolbar(group)}
+		<select data-action-workflow-state-select aria-label="状态组" hidden>
+			${data.viewModel.stateGroups.map((state) => `<option value="${state.id}"${state.id === group.id ? ' selected' : ''}>${escapeHtml(state.navLabel)}</option>`).join('')}
+		</select>
 	</div>`;
 }
 
@@ -1029,8 +1038,7 @@ function setupActionWorkflowInteraction(
 		}));
 	};
 	const menuContainer = host.querySelector<HTMLElement>('[data-action-workflow-menu-container]')!;
-	const workspaceMenu = mountActionWorkflowDropdown(menuContainer, () => stateMenu.close());
-	const stateMenu = mountActionWorkflowDropdown(canvasToolbar.querySelector<HTMLElement>('[data-action-workflow-state-menu-container]')!, () => workspaceMenu.close());
+	const workspaceMenu = mountActionWorkflowDropdown(menuContainer);
 	const canvasHost = host.querySelector<HTMLElement>('[data-action-workflow-canvas-host]')!;
 	const inspectorHost = host.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!;
 	const workspace = host.querySelector<HTMLElement>('[data-action-workflow-workspace]')!;
@@ -1054,7 +1062,7 @@ function setupActionWorkflowInteraction(
 		event?.preventDefault();
 		event?.stopPropagation();
 		workspaceMenu.close();
-		stateMenu.close();
+
 		edgeContextChainId = chain.id;
 		if (edgeContextMenuLabel) edgeContextMenuLabel.textContent = `${chain.trigger.name} · ${chain.action.name}`;
 		edgeContextMenu.hidden = false;
@@ -1354,7 +1362,7 @@ function setupActionWorkflowInteraction(
 		if (restoreFocus) {
 			const previous = Array.from(canvasHost.querySelectorAll<HTMLButtonElement>('[data-action-workflow-node]'))
 				.find((node) => node.dataset.actionWorkflowNode === previousId);
-			(previous ?? canvasToolbar.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]'))?.focus({ preventScroll: true });
+			(previous ?? canvasToolbar.querySelector<HTMLButtonElement>('[data-action-workflow-state-option][aria-selected="true"]'))?.focus({ preventScroll: true });
 		}
 	};
 	syncFloatingPanels();
@@ -1383,7 +1391,7 @@ function setupActionWorkflowInteraction(
 		if (frequencyControl) frequencyControl.hidden = !editable || stateGroupId !== 'free-activity';
 		workspace.dataset.actionWorkflowFrequencyActive = String(editable && stateGroupId === 'free-activity');
 		workspaceMenu.close();
-		stateMenu.close();
+
 		menuContainer.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.hidden = stateGroupId === 'idle';
 		menuContainer.querySelector<HTMLElement>('[data-action-workflow-create-context]')!.textContent = currentGroup().navLabel;
 		menuContainer.querySelector<HTMLElement>('[role="separator"]')!.hidden = stateGroupId === 'idle';
@@ -1404,10 +1412,11 @@ function setupActionWorkflowInteraction(
 		host.querySelector<HTMLElement>('[data-action-workflow-state]')!.dataset.actionWorkflowState = stateGroupId;
 		const currentStateSelect = canvasToolbar.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
 		if (currentStateSelect) currentStateSelect.value = stateGroupId;
-		canvasToolbar.querySelector<HTMLElement>('[data-action-workflow-state-label]')!.textContent = currentGroup().navLabel;
-		canvasToolbar.querySelector<HTMLElement>('[data-action-workflow-state-menu-trigger]')!.ariaLabel = `状态组：${currentGroup().navLabel}`;
-		for (const option of canvasToolbar.querySelectorAll<HTMLElement>('[data-action-workflow-state-option]')) {
-			option.setAttribute('aria-selected', String(option.dataset.actionWorkflowStateOption === stateGroupId));
+		for (const tab of canvasToolbar.querySelectorAll<HTMLElement>('[data-action-workflow-state-option]')) {
+			const active = tab.dataset.actionWorkflowStateOption === stateGroupId;
+			tab.setAttribute('aria-selected', String(active));
+			tab.classList.toggle('is-active', active);
+			tab.tabIndex = active ? 0 : -1;
 		}
 		host.querySelector<HTMLElement>('[data-action-workflow-notices]')!.outerHTML = renderCanvasNotices(currentGroup());
 		for (const route of host.querySelectorAll<HTMLElement>('[data-action-workflow-route-state]')) {
@@ -1602,7 +1611,6 @@ function setupActionWorkflowInteraction(
 				return;
 			}
 			workspaceMenu.close();
-			stateMenu.close();
 			closeEdgeContextMenu();
 			panel.hidden = false;
 			button.setAttribute('aria-expanded', 'true');
@@ -1961,6 +1969,24 @@ function setupActionWorkflowInteraction(
 			closeEdgeContextMenu(true);
 			return;
 		}
+		// Tablist arrow-key roving: ArrowLeft/Right move between state-group tabs.
+		if (event.target instanceof Element && event.target.closest('[data-action-workflow-state-navigation]')) {
+			const tabs = Array.from(canvasToolbar.querySelectorAll<HTMLButtonElement>('[data-action-workflow-state-option]'));
+			const idx = tabs.findIndex((t) => t === document.activeElement);
+			if (idx !== -1) {
+				let next = -1;
+				if (event.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+				else if (event.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+				else if (event.key === 'Home') next = 0;
+				else if (event.key === 'End') next = tabs.length - 1;
+				if (next !== -1) {
+					event.preventDefault();
+					tabs[next].focus();
+					tabs[next].click();
+					return;
+				}
+			}
+		}
 		if (event.key !== 'Escape' || event.defaultPrevented) return;
 		if (edgeContextMenu && !edgeContextMenu.hidden) {
 			closeEdgeContextMenu(true);
@@ -2038,7 +2064,6 @@ function setupActionWorkflowInteraction(
 
 	return () => {
 		workspaceMenu.destroy();
-		stateMenu.destroy();
 		disposeInspectorSelectMenus();
 		frequencySlider?.removeEventListener('input', handleFrequencyInput);
 		frequencySlider?.removeEventListener('change', handleFrequencyChange);
