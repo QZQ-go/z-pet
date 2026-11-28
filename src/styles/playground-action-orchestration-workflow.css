@@ -1167,7 +1167,7 @@ button.pet-action-workflow__node:focus-visible {
 
 .pet-action-workflow__inspector-header {
 	display: flex;
-	align-items: flex-start;
+	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
 }
@@ -1210,8 +1210,8 @@ button.pet-action-workflow__node:focus-visible {
 	color: var(--pet-ui-text-muted);
 }
 
-/* Inspector 层级（ZP-2026-0XXX）：标题下 chips 只承担触发识别，动作信息整体
-   沉到底部 disclosure；模板与停留时长已由可编辑的行为参数承接，不在这里重复。 */
+/* Inspector 层级：动作信息整体沉到底部 disclosure；触发入口、模板与停留时长
+   由行为参数承接，标题区只保留未连接动作的「未连接」标记。 */
 .pet-action-workflow__inspector-triggers {
 	display: flex;
 	flex-wrap: wrap;
@@ -2254,12 +2254,6 @@ button.pet-action-workflow__node:focus-visible {
 
 .pet-action-workflow__inspector-header h3 {
 	overflow-wrap: anywhere;
-}
-
-.pet-action-workflow__inspector-header .pet-action-workflow__kicker {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
 .pet-action-workflow__inspector-chips {

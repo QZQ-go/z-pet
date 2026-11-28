@@ -884,14 +884,14 @@ function renderInspectorTriggerBinding(
 	`;
 }
 
-/** 选中节点后的识别信息：这个动作由哪些入口触发。回落目标属于状态组常量，留在折叠区。 */
-function renderInspectorTriggerChips(chains: WorkflowChain[], isUnboundAction: boolean): string {
-	const chips = isUnboundAction
-		? chains.slice(0, 1).map((chain) => `<li>${renderWorkflowChip(escapeHtml(chain.trigger.source))}</li>`)
-		: chains.length > 0
-			? chains.map((chain) => `<li>${renderWorkflowChip(escapeHtml(chain.trigger.name))}</li>`)
-			: [`<li>${renderWorkflowChip('未连接')}</li>`];
-	return `<ul class="pet-action-workflow__inspector-triggers" aria-label="触发入口" data-action-workflow-inspector-triggers>${chips.join('')}</ul>`;
+/**
+ * 未连接动作的头部异常标记。已绑定动作的触发入口由行为参数的触发方式选择器
+ * 承接，未绑定触发由绑定区自身说明，头部不再逐入口重复；「未连接」在画布节点上
+ * 不显示状态 chip（仅 warning / danger 显示），是唯一仍提供增量信息的标记。
+ */
+function renderInspectorDisconnectedChip(chains: WorkflowChain[], isUnboundAction: boolean): string {
+	if (isUnboundAction || chains.length > 0) return '';
+	return `<ul class="pet-action-workflow__inspector-triggers" aria-label="动作状态" data-action-workflow-inspector-triggers><li>${renderWorkflowChip('未连接')}</li></ul>`;
 }
 
 function renderInspector(
@@ -908,9 +908,8 @@ function renderInspector(
 		<aside class="pet-action-workflow__inspector" aria-label="所选对象属性" data-action-workflow-inspector data-action-workflow-selected="${selectedNode}">
 			<header class="pet-action-workflow__inspector-header">
 				<div>
-					<p class="pet-action-workflow__kicker">${isUnboundAction ? '触发属性' : '动作属性'} · ${group.navLabel}</p>
 					<h3>${escapeHtml(isUnboundAction ? chains[0]?.trigger.name ?? action.name : action.name)}</h3>
-					${renderInspectorTriggerChips(chains, isUnboundAction)}
+					${renderInspectorDisconnectedChip(chains, isUnboundAction)}
 				</div>
 				<div class="pet-action-workflow__inspector-chips">
 					${isUnboundAction ? '' : renderBlueprintActionTemplateBadge(action)}

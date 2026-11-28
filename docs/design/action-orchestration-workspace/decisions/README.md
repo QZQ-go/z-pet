@@ -33,9 +33,10 @@
 | [0025](./0025-transparent-floating-preview.md) | 预览去卡片化，桌宠透明悬浮于画布 | rejected（实现后判定丢失边界感，已撤回） | 2026-10-22 |
 | [0026](./0026-frosted-preview-card.md) | 预览卡实心白底改半透磨砂，容器身份保留 | accepted | 2026-10-22 |
 | [0027](./0027-initial-view-centers-content.md) | 初始视图把画布内容居中，预览避让降为兜底 | accepted | 2026-10-22 |
-| [0028](./0028-inspector-action-first-hierarchy.md) | inspector 以动作内容优先，派生摘要折叠为二级信息 | accepted | 2026-10-25 |
+| [0028](./0028-inspector-action-first-hierarchy.md) | inspector 以动作内容优先，派生摘要折叠为二级信息 | accepted / partial superseded by 0031 | 2026-10-25 |
 | [0029](./0029-inspector-material-thumbnail-grid.md) | inspector 动作素材使用三列图像网格 | accepted | 2026-10-25 |
 | [0030](./0030-material-pool-suite-style-grid.md) | 素材管理页使用套组式大图卡片 | accepted | 2026-10-25 |
+| [0031](./0031-inspector-header-title-only.md) | inspector 头部收敛为对象标题，触发入口不再以 kicker / chips 重复 | accepted | 2026-11-28 |
 
 ## 状态
 

@@ -10,6 +10,8 @@
 
 2026-11-27，维护者裁决 AI 设置「管理服务商」窗口收敛为服务商配置维护（[ZP-2026-0182](../tasks/done/ZP-2026-0182-ai-settings-provider-management-simplification.md)）：服务商卡改为逐配置紧凑行，只保留名称、模型数、仅缺必填 API Key 时的「待填写 API Key」，以及编辑 / 删除两个动作；服务商级「开始聊天」、状态驱动修复主动作、卡片测试、「检查认证」与认证状态、「查看概览」、更多菜单与「管理模型」链接下线，标题栏加入「添加模型」。AI 设置用户可见术语统一为「服务商」与「API Key」。上文 11-21 条提到的服务商卡片测试按钮 tooltip 随之不再存在，测试风险披露由连接表单页脚与模型行触发时的 toast 承担。方向裁决不替代实机验收，实现后的三档观察记录在任务正文。
 
+2026-11-28，维护者指出蓝图 inspector 头部的「动作属性 · 状态组」kicker 与标题下逐入口触发 chips 信息量少且占位（与画布状态组选择器、行为参数的触发方式选择器重复），确认移除；未连接动作保留单个「未连接」chip 作为头部唯一常态例外标记。见 [0031](./action-orchestration-workspace/decisions/0031-inspector-header-title-only.md)。
+
 2026-11-26，维护者选择参考 OpenBitFun 的模型池行内下拉，将模型思考开关与强度合并为「思考强度」，选项为自动、关闭、轻、高、最大；当前落地于 DeepSeek Chat Completions 模型行。
 
 同日，维护者确认蓝图改造方向：顶部领域工具融入窗口控件行，画布铺满，预览卡固定于视口，属性卡仅按选择出现。设计契约见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)，实施和实际验收状态见 [ZP-2026-0037](../tasks/done/ZP-2026-0037-blueprint-canvas-workspace.md)；方向认可不替代真实页面验收。
