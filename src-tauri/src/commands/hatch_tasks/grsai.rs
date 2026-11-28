@@ -169,6 +169,7 @@ pub(super) fn generate(
     settings_path: Option<&Path>,
 ) -> Result<(), String> {
     let request = read_required_run_json(run_dir, "zpet_request.json")?;
+    super::reference::validate_persisted_idle_motion_style(&request)?;
     let credential = request["generationPlan"]["provider"]["credentialRef"]
         .as_str()
         .ok_or_else(|| error("invalid-plan"))?;
@@ -1206,6 +1207,7 @@ pub(super) fn qa(run_dir: &Path) -> Result<(), String> {
 pub(super) fn package(run_dir: &Path, output: &Path) -> Result<(), String> {
     qa(run_dir)?;
     let request = read_required_run_json(run_dir, "zpet_request.json")?;
+    super::reference::validate_persisted_idle_motion_style(&request)?;
     generation_plan::validate_run(run_dir, &request)?;
     let jobs = read_required_run_json(run_dir, "jobs.json")?;
     let mut assets = serde_json::Map::new();
@@ -1230,6 +1232,9 @@ pub(super) fn package(run_dir: &Path, output: &Path) -> Result<(), String> {
     let mut config = json!({"format":"zpet-authoring-config","version":1,"metadata":{"name":request["pet"]["name"],"version":request["generationPlan"]["packageVersion"],"description":request["pet"]["description"]},"assets":assets,"actionGroups":groups,"actionRoutes":request["actionPlan"]["routes"]});
     if let Some(interaction) = request["pet"].get("interaction") {
         config["interaction"] = interaction.clone();
+    }
+    if let Some(idle_motion_style) = request["pet"].get("idleMotionStyle") {
+        config["idleMotionStyle"] = idle_motion_style.clone();
     }
     write_hatch_run_json(&run_dir.join("authoring.json"), &config)?;
     let python = crate::commands::python_runtime::executable().map_err(str::to_owned)?;

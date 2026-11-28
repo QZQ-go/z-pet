@@ -396,6 +396,49 @@ mod reference_staging {
     }
 
     #[test]
+    fn hatch_task_create_persists_idle_motion_style_for_package_assembly() {
+        let root = create_test_root();
+        let snapshot = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "petName": "砂金",
+                "idleMotionStyle": "vertical",
+            }),
+        )
+        .expect("task with a vertical idle style should be created");
+        let task_id = snapshot["taskId"].as_str().unwrap();
+        let run_dir = root.join(task_id).join("run").canonicalize().unwrap();
+        let request = read_required_run_json(&run_dir, "zpet_request.json").unwrap();
+        assert_eq!(request["pet"]["idleMotionStyle"], "vertical");
+        assert!(super::reference::validate_persisted_idle_motion_style(&request).is_ok());
+
+        let default_snapshot = create_hatch_task_in_root(&root, &json!({"petName": "缺省"})).unwrap();
+        let default_run_dir = root
+            .join(default_snapshot["taskId"].as_str().unwrap())
+            .join("run")
+            .canonicalize()
+            .unwrap();
+        let default_request = read_required_run_json(&default_run_dir, "zpet_request.json").unwrap();
+        assert!(default_request["pet"].get("idleMotionStyle").is_none());
+
+        let invalid = read_hatch_create_request(&json!({
+            "petName": "错拼",
+            "idleMotionStyle": "vertical-breathing",
+        }));
+        assert!(invalid.is_err());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn persisted_idle_motion_style_rejects_unknown_values() {
+        for value in [json!(null), json!("vertical-breathing"), json!(1)] {
+            let request = json!({"pet": {"idleMotionStyle": value}});
+            assert!(super::reference::validate_persisted_idle_motion_style(&request).is_err());
+        }
+        assert!(super::reference::validate_persisted_idle_motion_style(&json!({"pet": {}})).is_ok());
+    }
+
+    #[test]
     fn hatch_task_create_rejects_invalid_interaction_profiles() {
         let root = create_test_root();
         let invalid_profiles = [

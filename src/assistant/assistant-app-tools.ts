@@ -681,6 +681,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 				petName,
 				...(request.description ? { description: request.description } : {}),
 				...(request.style ? { style: request.style } : {}),
+				...(request.idleMotionStyle ? { idleMotionStyle: request.idleMotionStyle } : {}),
 				...(request.interactionProfile ? { interactionProfile: request.interactionProfile } : {}),
 				...(request.actionPlan ? { actionPlan: request.actionPlan } : {}),
 				...(request.generationPlan ? { generationPlan: request.generationPlan } : {}),

@@ -75,6 +75,7 @@ export interface AssistantHostRequest {
   petName?: string;
   description?: string;
   style?: string;
+  idleMotionStyle?: 'sway' | 'vertical';
   referencePath?: string;
   /** 续做的创作工程目录名（工作区 projects/ 下），或用户指定的工程位置（ZP-2026-0181）。 */
   projectId?: string;

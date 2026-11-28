@@ -90,6 +90,10 @@ impl PreparedHatchStart {
                 host.hatch_description.as_ref().map(|v| json!(v)),
             ),
             ("style", host.style.as_ref().map(|v| json!(v))),
+            (
+                "idleMotionStyle",
+                host.idle_motion_style.as_ref().map(|value| json!(value)),
+            ),
             ("interactionProfile", host.interaction_profile.clone()),
             ("actionPlan", host.action_plan.clone()),
         ] {

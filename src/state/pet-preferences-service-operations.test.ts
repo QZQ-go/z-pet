@@ -782,6 +782,7 @@ describe('createPetPreferencesOperations', () => {
     const upgraded: PetSuite = {
       ...target,
       name: 'Upgraded Pet',
+      idleMotionStyle: 'vertical',
       packageMetadata: { id: 'new-package', name: 'Upgraded Pet', author: 'Author', version: '2.0', description: '' },
       galleryItems: [],
     };
@@ -796,6 +797,7 @@ describe('createPetPreferencesOperations', () => {
     expect(first.snapshot.suiteLibrary.activeSuiteId).toBe(initial.suiteLibrary.activeSuiteId);
     expect(first.snapshot.localAppState).toEqual(initial.localAppState);
     expect(first.snapshot.suiteLibrary.suites[0]).toMatchObject({ id: target.id, name: 'Upgraded Pet' });
+    expect(first.snapshot.suiteLibrary.suites[0].idleMotionStyle).toBe('vertical');
     expect(first.snapshot.suiteRecoverySlots[target.id]?.suite).toMatchObject({ id: target.id, name: target.name });
 
     const secondReplacement: PetSuite = {
@@ -821,6 +823,7 @@ describe('createPetPreferencesOperations', () => {
     expect(restored.status).toBe('committed');
     if (restored.status !== 'committed') return;
     expect(restored.snapshot.suiteLibrary.suites[0]).toMatchObject({ id: target.id, name: 'Upgraded Pet' });
+    expect(restored.snapshot.suiteLibrary.suites[0].idleMotionStyle).toBe('vertical');
     expect(restored.snapshot.suiteRecoverySlots[target.id]?.suite).toMatchObject({ id: target.id, name: 'Upgraded Pet 3' });
     expect(repository.readDecodedEnvelope()?.preferences.suiteRecoverySlots[target.id]?.suite.name).toBe('Upgraded Pet 3');
   });

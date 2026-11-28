@@ -1006,6 +1006,7 @@ describe('assistant application tool host requests', () => {
   it('exposes the exact image plan and quota before allowing a generation request', async () => {
     const task = hostWaitingTask('pet_hatch_start', {
       petName: '星灯',
+      idleMotionStyle: 'vertical',
       generationPlan: {
         format: 'z-pet-generation-plan', version: 1, packageVersion: '1.0.0',
         provider: { id: 'grsai', model: 'gpt-image-2.5-sunburst', endpoint: 'https://grsai.dakka.com.cn', credentialRef: 'ai-connection:private-reference' },
@@ -1019,6 +1020,7 @@ describe('assistant application tool host requests', () => {
     const { root, controller } = mountWithTools({ observe: vi.fn(), isHandled: vi.fn(() => false), decline: vi.fn(), runHatchStart }, task);
     await controller.refresh();
     expect(root.textContent).toContain('gpt-image-2.5-sunburst');
+    expect(root.textContent).toContain('静息动效：上下呼吸');
     expect(root.textContent).toContain('本机凭据引用：ai-connection:private-reference');
     expect(root.textContent).toContain('会把这条本机凭据用于向上方 Grsai 地址发送生图请求');
     expect(root.textContent).toContain('本计划最多提交 2 次，每张最多 2 次');

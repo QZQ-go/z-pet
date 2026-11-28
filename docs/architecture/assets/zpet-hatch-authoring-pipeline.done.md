@@ -38,7 +38,7 @@ prepare run
 
 ## 当前代码位置
 
-创作工具链的维护源位于独立仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`；2026-10 起移出主仓库，不再以子模块挂载）。主应用发行包仅内置标准库 v2 构包核心的四个白名单文件（组件版本 `0.3.1`，固定 commit `77b44f872c17986dc0de6984c73196256474c230`，输出 manifest v3 并含 interaction profile 合同 v2）；显式组装支持 `feedback-thinking` 作为 `user-feedback` 组的专用视觉槽。文件字节数和 SHA-256 由 `ops/authoring/zpet-tool-v2.lock.json` 锁定，上游 repo 保持独立维护。
+创作工具链的维护源位于独立仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`；2026-10 起移出主仓库，不再以子模块挂载）。主应用发行包内置标准库 v2 构包核心的白名单文件（组件版本 `0.3.2`，固定 commit `3504e2c093eb8d7bd9380a4bcc105cf8686ff711`，输出 manifest v3 并含 interaction profile 合同 v2）；authoring config 可选根字段 `idleMotionStyle` 在 Hatch 与通用组包中共用写入逻辑。显式组装支持 `feedback-thinking` 作为 `user-feedback` 组的专用视觉槽。文件字节数和 SHA-256 由 `ops/authoring/zpet-tool-v2.lock.json` 锁定，上游 repo 保持独立维护。
 
 - `bgremove/zpet_v2.py`：v2 构包共享核心——有界 interaction profile、trigger 绑定 / 路由推导、portable action group、确定性 archive writer（hatch 与通用装配器共用同一实现），以及 `zpet assemble` 的 authoring-config 装配器（ZP-2026-0152）。
 - `bgremove/hatch.py`：`zpet-hatch` run folder、QA、package builder、task snapshot 的核心数据和文件编排；v2 构建块从 `zpet_v2.py` 导入，并支持 `prepare --package-version` 写入包内 `metadata.version`。
@@ -219,11 +219,11 @@ thumbnails/preview.webp
 
 历史 v1 包中的 `triggerBindings` 字典与悬空的 `ai.presence.thinking -> feedback-thinking`（无对应生成槽）不再写入；旧 v1 包仍走 `ops/convert-legacy-zpet.mjs` 转换路径。包内 asset path 必须是 `assets/...png` 或 `assets/...webp` 相对路径。`thumbnails/preview.webp` 是由 QA contact sheet 派生的可选审阅缩略图，不进入 manifest `assets`，也不会作为 runtime 素材安装。package builder 不写作者本机绝对路径、`imageSrc`、gallery `src`、suite id、本机 asset store id、`file://`、blob URL、Vite hash URL 或凭据。
 
-## 通用构包（zpet assemble，锁定组件 0.3.0；ZP-2026-0152）
+## 通用构包（zpet assemble，锁定组件 0.3.2；ZP-2026-0152、ZP-2026-0184）
 
 `zpet assemble` 支持“已有透明图 → 可安装 v3 包”，不依赖本地生成服务，也不需要手写 manifest：
 
-- 输入是 `zpet-authoring-config` v1 JSON：必填 `metadata.name/version`；传统 `images` 模式按图片键推导组并要求 `idle`；显式模式使用 `assets`（asset ID → PNG/WebP 路径）、`actionGroups`（稳定组 ID、display、behavior、visual.materials）和可选 `actionRoutes`，以支持显式组身份、多素材池与行为配置。显式组必须恰有一个 idle，所有 assets 必须被素材池引用；`interaction.freeActivity` 按稳定组 ID 选择 scheduler pool，空数组表示空池。可选有界 interaction profile、persona / lore（`knowledgeSkill`）/ avatar 透传字段。
+- 输入是 `zpet-authoring-config` v1 JSON：必填 `metadata.name/version`；传统 `images` 模式按图片键推导组并要求 `idle`；显式模式使用 `assets`（asset ID → PNG/WebP 路径）、`actionGroups`（稳定组 ID、display、behavior、visual.materials）和可选 `actionRoutes`，以支持显式组身份、多素材池与行为配置。显式组必须恰有一个 idle，所有 assets 必须被素材池引用；`interaction.freeActivity` 按稳定组 ID 选择 scheduler pool，空数组表示空池。根字段 `idleMotionStyle` 省略或设为 `sway` 时使用呼吸轻摆，设为 `vertical` 时写入包内 `suite.idleMotionStyle`；未知值产生字段级配置错误。该逻辑由显式组与传统图片组共用的 v2 suite builder 处理。可选有界 interaction profile、persona / lore（`knowledgeSkill`）/ avatar 透传字段。
 - v2 suite / 路由 / 组由 `zpet_v2.build_v2_suite` 构造——与 hatch package builder 同一实现，不允许出现第二种 v2 方言。带显式 profile 的包沿用 hatch 来源词表写 `interactionProfile.origin: "hatch-profile"`；无 profile 的作者包不写该摘要块（词表属于 hatch 合同，路由本体以 `actionRoutes` 为准）。
 - Python 只做作者输入检查（槽位、文件头、config 结构、版本一致性）；包合法性不在 Python 复制。写包（原子：临时文件 + rename，默认拒绝覆盖）后把产物交给 canonical 校验适配，适配判定不通过即删除产物并保留 `zpet-assemble-report` v1 报告（ok、sha256、槽位映射、组/路由计数、canonical 结果）。适配缺失时明确报 `canonical-validator-missing`，`--no-canonical-validation` 才显式产出标记为 `skipped` 的候选包。
 - `zpet validate` 对 v2 包走同一适配；`zpet package` 遇到 v2 作者目录同样写包后经 canonical 判定。`zpet doctor` 报告 Python / Pillow / node / canonical 适配 / rembg（可选 extra，assemble 不需要模型栈）的就绪状态。

@@ -6,7 +6,7 @@
 
 ## 当前 Hatch 的输入边界
 
-`pet_hatch_start` 接受 `petName`（最多 80 字符）、可选 description（最多 500）、style（最多 240）、有界 `actionPlan` 和 `interactionProfile`。动作计划见 [action plan v1](action-plan.md)，互动词表见 [互动设计](interaction-design.md)。
+`pet_hatch_start` 接受 `petName`（最多 80 字符）、可选 description（最多 500）、style（最多 240）、`idleMotionStyle`（`sway` 或 `vertical`）、有界 `actionPlan` 和 `interactionProfile`。缺省和 `sway` 使用呼吸轻摆，`vertical` 使用上下呼吸，选择会随 Hatch 任务进入最终 `.zpet`。动作计划见 [action plan v1](action-plan.md)，互动词表见 [互动设计](interaction-design.md)。
 
 新原生生图路线必须传 `generationPlan`（`format: "z-pet-generation-plan"`、`version: 1`）：
 

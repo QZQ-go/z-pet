@@ -71,6 +71,7 @@ describe('pet-suite-package-export', () => {
 			id: 'author-suite', name: 'Author Suite', author: 'Author', version: '3.2.1', description: 'Shared character lore',
 		});
 		manifest.suite.interactionProfile = { origin: 'hatch-profile', relationship: 'Trusted colleague', upperBodyClick: 'observe', freeActivity: ['free-activity'], forbiddenStates: ['shy'] };
+		manifest.suite.idleMotionStyle = 'vertical';
 		const rest = manifest.suite.actionGroups.groups.find((group) => group.id === 'rest-phone')!;
 		rest.display = { name: 'Rest', description: 'Custom description' };
 		rest.visual.materialPool.materials[0] = {
@@ -88,6 +89,7 @@ describe('pet-suite-package-export', () => {
 		const roundtrip = await parsePetSuitePackageArchive(archive!);
 		expect(roundtrip?.manifest.metadata).toEqual(manifest.metadata);
 		expect(roundtrip?.manifest.suite.interactionProfile).toEqual(manifest.suite.interactionProfile);
+		expect(roundtrip?.manifest.suite.idleMotionStyle).toBe('vertical');
 		expect(roundtrip?.manifest.suite.actionGroups).toEqual(manifest.suite.actionGroups);
 		expect(roundtrip?.manifest.suite.actionRoutes).toEqual(manifest.suite.actionRoutes);
 	});

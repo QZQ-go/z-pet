@@ -609,7 +609,7 @@ describe('assistant app tool executor', () => {
 		expect(harness.resolved[0].result).toEqual({ ok: false, code: 'resource-changed' });
 	});
 
-	it('forwards the confirmed interaction profile into the hatch create request', async () => {
+	it('forwards idle motion and interaction choices into the hatch create request', async () => {
 		invokeMock.mockImplementation(async (command: string) => {
 			if (command === 'hatch_task_create') {
 				return { taskId: 'hatch-def456', status: 'queued', phase: 'prepare', petName: '守夜人' };
@@ -625,6 +625,7 @@ describe('assistant app tool executor', () => {
 			kind: 'confirm',
 			petName: '守夜人',
 			referencePath: '/tmp/refs/guard.png',
+			idleMotionStyle: 'vertical',
 			interactionProfile: {
 				relationship: '高冷的男性守夜人，公事公办',
 				upperBodyClick: 'observe',
@@ -646,6 +647,7 @@ describe('assistant app tool executor', () => {
 			request: {
 				profileId: 'neutral-minimal',
 				petName: '守夜人',
+				idleMotionStyle: 'vertical',
 				actionPlan: expect.objectContaining({ format: 'z-pet-action-plan', version: 1, groups: expect.arrayContaining([expect.objectContaining({ id: 'grooming' })]) }),
 				interactionProfile: {
 					relationship: '高冷的男性守夜人，公事公办',

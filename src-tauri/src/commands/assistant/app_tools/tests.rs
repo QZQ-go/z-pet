@@ -127,6 +127,16 @@ fn parses_every_application_tool_strictly() {
     .is_ok());
     assert!(ParsedAppTool::new(
         "pet_hatch_start",
+        &json!({"petName": "x", "referencePath": "relative.png", "idleMotionStyle": "vertical"})
+    )
+    .is_ok());
+    assert!(ParsedAppTool::new(
+        "pet_hatch_start",
+        &json!({"petName": "x", "referencePath": "relative.png", "idleMotionStyle": "upright"})
+    )
+    .is_err());
+    assert!(ParsedAppTool::new(
+        "pet_hatch_start",
         &json!({"petName": " ".repeat(81).trim_start(), "referencePath": "/tmp/a.png"})
     )
     .is_err());
@@ -736,7 +746,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert!(valid_result("skills_load", &loaded));
     let capabilities = execute_local(&LocalExecution::Capabilities, &context);
     assert!(valid_result("app_list_capabilities", &capabilities));
-    assert_eq!(capabilities["toolVersion"], json!(16));
+    assert_eq!(capabilities["toolVersion"], json!(17));
     assert!(capabilities["capabilities"]
         .as_array()
         .unwrap()

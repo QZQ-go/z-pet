@@ -131,6 +131,19 @@ describe("app tool arguments", () => {
     ]) expect(() => validateAppToolResult("pet_hatch_start", invalid)).toThrow("invalid-tool-result");
   });
 
+  it("accepts the optional Hatch idle motion style", () => {
+    const base = { petName: "砂金", referencePath: "/tmp/ref.png" };
+    expect(validateAppToolArguments("pet_hatch_start", { ...base, idleMotionStyle: "vertical" }))
+      .toMatchObject({ idleMotionStyle: "vertical" });
+    expect(validateAppToolArguments("pet_hatch_start", { ...base, idleMotionStyle: "sway" }))
+      .toMatchObject({ idleMotionStyle: "sway" });
+    expect(() => validateAppToolArguments("pet_hatch_start", { ...base, idleMotionStyle: "upright" }))
+      .toThrow("invalid-arguments");
+    expect(appTools(() => ({ ok: true, code: "ok" }))
+      .find((tool) => tool.name === "pet_hatch_start")
+      .parameters.properties.idleMotionStyle.enum).toEqual(["sway", "vertical"]);
+  });
+
   it("targets a creative project from skill_run", () => {
     const base = { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/assemble.py" };
     expect(validateAppToolArguments("skill_run", { ...base, project: "鲸鱼娘-3f9a2c", inputs: ["projects/鲸鱼娘-3f9a2c/picture/参考.png", "authoring/inputs/候选.png"] }))
@@ -509,7 +522,7 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(16);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(17);
     expect(tools.find((tool) => tool.name === "suite_package_select").parameters.properties.sourceKind.enum)
       .toEqual(["file", "directory"]);
     expect(tools.find((tool) => tool.name === "pet_hatch_retry").parameters.properties.retryKind.enum)

@@ -368,6 +368,7 @@ fn load_task_snapshot_from_run(
     let package_available = package_output.is_some();
     let package_id = package_output.and_then(package_artifact_id);
     let request = read_required_run_json(&run_dir, "zpet_request.json")?;
+    reference::validate_persisted_idle_motion_style(&request)?;
     generation_plan::validate_run(&run_dir, &request)?;
     action_plan::validate_run_action_plan(&request)
         .map_err(|_| "Hatch task action plan is invalid".to_string())?;

@@ -20,6 +20,7 @@ pub(super) struct HatchCreateRequest {
     pub(super) pet_name: String,
     pub(super) description: String,
     pub(super) style: String,
+    pub(super) idle_motion_style: Option<String>,
     pub(super) interaction: Option<Value>,
     pub(super) action_plan: Value,
     pub(super) profile_id: String,
@@ -52,6 +53,12 @@ pub(super) fn read_hatch_create_request(value: &Value) -> Result<HatchCreateRequ
 
     let description = optional_hatch_create_text(value.get("description"), 500)?;
     let style = optional_hatch_create_text(value.get("style"), 240)?;
+    let idle_motion_style = match value.get("idleMotionStyle") {
+        None => None,
+        Some(Value::String(value)) if value == "sway" => None,
+        Some(Value::String(value)) if value == "vertical" => Some(value.clone()),
+        _ => return Err("Invalid hatch task idle motion style".to_string()),
+    };
     let interaction = match value.get("interactionProfile") {
         None | Some(Value::Null) => None,
         Some(profile) => Some(
@@ -87,12 +94,26 @@ pub(super) fn read_hatch_create_request(value: &Value) -> Result<HatchCreateRequ
         pet_name,
         description,
         style,
+        idle_motion_style,
         interaction,
         action_plan,
         profile_id: run_profile_id,
         generation_plan,
         reference,
     })
+}
+
+pub(super) fn validate_persisted_idle_motion_style(request: &Value) -> Result<(), String> {
+    let Some(value) = request
+        .get("pet")
+        .and_then(|pet| pet.get("idleMotionStyle"))
+    else {
+        return Ok(());
+    };
+    match value.as_str() {
+        Some("sway" | "vertical") => Ok(()),
+        _ => Err("Hatch task idle motion style is invalid".to_string()),
+    }
 }
 
 fn read_hatch_create_reference(
@@ -161,6 +182,9 @@ pub(super) fn write_prepared_hatch_run(
         pet.insert("name".to_string(), json!(request.pet_name));
         pet.insert("description".to_string(), json!(request.description));
         pet.insert("style".to_string(), json!(request.style));
+        if let Some(idle_motion_style) = request.idle_motion_style.as_ref() {
+            pet.insert("idleMotionStyle".to_string(), json!(idle_motion_style));
+        }
         if let Some(interaction) = request.interaction.as_ref() {
             pet.insert("interaction".to_string(), interaction.clone());
         }

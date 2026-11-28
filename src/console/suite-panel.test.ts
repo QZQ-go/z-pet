@@ -136,6 +136,30 @@ describe("suite-panel", () => {
 		expect(document.activeElement).toBe(trigger);
 	});
 
+	it("changes and remembers idle motion on a non-active suite card", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage);
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openSuitePanel(root);
+
+		const otherCard = root.querySelector<HTMLElement>('[data-suite-card="suite-bunny"]')!;
+		otherCard.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')!.click();
+		otherCard.querySelector<HTMLButtonElement>('[data-suite-action="idle-motion-style"][data-suite-idle-motion-style="vertical"]')!.click();
+		await vi.waitFor(() => {
+			expect(root.querySelector('[data-suite-card="suite-bunny"] [data-suite-idle-motion-style="vertical"]')?.getAttribute("aria-checked")).toBe("true");
+		});
+
+		expect(root.querySelector('[data-suite-card="default-suite"] [data-suite-idle-motion-style="sway"]')?.getAttribute("aria-checked")).toBe("true");
+		expect(root.querySelector('[data-suite-card="suite-bunny"] [data-suite-idle-motion-style="vertical"]')?.getAttribute("aria-checked")).toBe("true");
+		expect(root.querySelector('[data-suite-card="suite-bunny"] [data-suite-idle-motion-style="sway"]')?.getAttribute("aria-checked")).toBe("false");
+
+		root.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')!.click();
+		expect(root.querySelector('[data-suite-card="suite-bunny"] [data-suite-idle-motion-style="vertical"]')?.getAttribute("aria-checked")).toBe("true");
+	});
+
 	it("shows suite management actions from suite policy", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

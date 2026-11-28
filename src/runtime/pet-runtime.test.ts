@@ -749,6 +749,12 @@ describe("pet-runtime", () => {
     await runtime.dispatch({ type: "commit-snapshot", snapshot: { ...snapshot, generation: 2 } });
     await vi.advanceTimersByTimeAsync(128);
     expect(transform()).toMatch(/^translateY\(-[\d.]+px\) rotate\(0deg\) scale\(1\.\d+\)$/);
+
+    await runtime.dispatch({ type: "toggle-working" });
+    expect(harness.stage.classList.contains("pet--working")).toBe(true);
+    await runtime.dispatch({ type: "toggle-working" });
+    await vi.advanceTimersByTimeAsync(128);
+    expect(transform()).toMatch(/^translateY\(-[\d.]+px\) rotate\(0deg\) scale\(1\.\d+\)$/);
     runtime.detach();
   });
 

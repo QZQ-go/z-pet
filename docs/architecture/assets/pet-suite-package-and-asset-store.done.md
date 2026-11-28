@@ -192,6 +192,8 @@ my-pet/
 
 `suite.idleMotionStyle` 是 v3 的可选展示字段。值 `vertical` 表示「上下呼吸」，字段缺失时使用「呼吸轻摆」。导入会将未知值按缺失处理。
 
+作者工具的 `zpet-authoring-config` v1 在根级接受可选 `idleMotionStyle`。缺省或 `sway` 使用默认表现并在成品省略字段，`vertical` 写入 `suite.idleMotionStyle`；其他值作为作者输入错误处理。
+
 `manifest.json` 应保存 portable suite 的可恢复事实，例如：
 
 ```json

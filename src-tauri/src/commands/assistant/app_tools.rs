@@ -22,7 +22,8 @@ pub(crate) mod skill_run;
 // v16 scopes generation plan authorizations (ZP-2026-0183): an approved plan
 // covers retries of its tasks and identical starts in the same conversation,
 // and bundled skill scripts with a verifiable identity run without a card.
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 16;
+// v17 carries the optional Hatch idle motion style into the persisted task.
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 17;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
 const MAX_CAPABILITY_ENTRIES: usize = 64;
@@ -85,6 +86,8 @@ pub(crate) struct HostRequest {
     pub hatch_description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_motion_style: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -363,6 +366,7 @@ pub(crate) struct ParsedAppTool {
     pub pet_name: Option<String>,
     pub hatch_description: Option<String>,
     pub style: Option<String>,
+    pub idle_motion_style: Option<String>,
     pub reference_path: Option<String>,
     pub reference_offset: Option<usize>,
     pub reference_limit: Option<usize>,
@@ -472,6 +476,7 @@ impl ParsedAppTool {
                 "petName",
                 "description",
                 "style",
+                "idleMotionStyle",
                 "referencePath",
                 "interactionProfile",
                 "actionPlan",
@@ -624,6 +629,13 @@ impl ParsedAppTool {
         };
         let hatch_description = bounded_hatch_text(args.get("description"), 500)?;
         let style = bounded_hatch_text(args.get("style"), 240)?;
+        let idle_motion_style = match args.get("idleMotionStyle") {
+            None => None,
+            Some(Value::String(value)) if matches!(value.as_str(), "sway" | "vertical") => {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
         let hatch_task_id = valid_hatch_task_id_arg(args.get(if name == "authoring_attach_image" { "hatchTaskId" } else { "taskId" }))?;
         let hatch_slot_id = match args.get("slotId") {
             None => None,
@@ -949,6 +961,7 @@ impl ParsedAppTool {
             pet_name,
             hatch_description,
             style,
+            idle_motion_style,
             reference_path,
             reference_offset,
             reference_limit,
@@ -1185,6 +1198,7 @@ fn host_request(
         pet_name: parsed.pet_name.clone(),
         hatch_description: parsed.hatch_description.clone(),
         style: parsed.style.clone(),
+        idle_motion_style: parsed.idle_motion_style.clone(),
         reference_path: parsed.reference_path.clone(),
         interaction_profile: parsed.interaction_profile.clone(),
         action_plan: parsed.action_plan.clone(),

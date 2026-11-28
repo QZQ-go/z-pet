@@ -300,6 +300,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     if (request.tool === 'pet_hatch_start') {
       const profile = request.interactionProfile;
       const plan = request.generationPlan;
+      const idleMotionLabel = request.idleMotionStyle === 'vertical' ? '上下呼吸' : '呼吸轻摆';
       const credentialRef = plan?.provider.credentialRef ?? '';
       const configuredCredentialLabel = credentialRef ? options.credentialLabelForRef?.(credentialRef) : undefined;
       const credentialLabel = configuredCredentialLabel && configuredCredentialLabel !== credentialRef
@@ -348,6 +349,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         <p class="pet-chat-assistant__target">开始生成新桌宠「${escapeHtml(request.petName ?? '')}」</p>
         ${request.description ? `<p class="pet-chat-assistant__path">描述：${escapeHtml(request.description)}</p>` : ''}
         ${request.style ? `<p class="pet-chat-assistant__path">风格：${escapeHtml(request.style)}</p>` : ''}
+        <p class="pet-chat-assistant__path">静息动效：${idleMotionLabel}</p>
         ${request.referencePath ? `<p class="pet-chat-assistant__path">参考图：${escapeHtml(request.referencePath)}</p>` : ''}
         <p class="pet-chat-assistant__path">工程位置：${escapeHtml(request.projectId ? `projects/${request.projectId}（续做已有工程）` : request.projectPath ?? '当前工作区的 projects/ 下新建')}</p>
         ${generationDetails}
