@@ -149,7 +149,7 @@ window-chrome.css
 - `pet-ui-disclosure`：高级参数、诊断详情、低频说明和兼容设置。
 - `pet-ui-status-strip`：连接、任务、streaming、error、route 能力等低噪音状态行。
 - `pet-ui-list-row`：provider、model、slot coverage、attachment mini-row 等可扫读行密度。
-- `pet-ui-description-list`：概览 / 详情弹窗的键值行（`dl > div > dt + dd`），标签列 + 值列 + 行间 hairline，窄窗口折成单列堆叠；套组详情是当前消费者，新只读信息弹窗直接复用，不再自造双列统计网格；原 AI 连接概览弹窗已随 [ZP-2026-0182](../tasks/verifying/ZP-2026-0182-ai-settings-provider-management-simplification.md) 下线。
+- `pet-ui-description-list`：概览 / 详情弹窗的键值行（`dl > div > dt + dd`），标签列 + 值列 + 行间 hairline，窄窗口折成单列堆叠；套组详情是当前消费者，新只读信息弹窗直接复用，不再自造双列统计网格；原 AI 连接概览弹窗已随 [ZP-2026-0182](../tasks/done/ZP-2026-0182-ai-settings-provider-management-simplification.md) 下线。
 - `pet-ui-segmented-control`：少量互斥模式或视图切换，不承接复杂业务导航；已选项也应保留独立可见的键盘焦点。
 - `pet-ui-search-field`：搜索框图标槽外壳——`.pet-ui-search-field` 容器 + `.pet-ui-search-field__icon` 放大镜 + 内部 `.pet-ui-search-input`，控制台与工具弹窗搜索框的统一形态（ZP-2026-0133）。
 - `pet-ui-select-menu--compact`：控制台、图库、动作编辑和模型选择等工具栏 / 行内选择器使用的紧凑下拉框基线，默认保持 30px 高、7px 圆角、轻边界和低噪音 focus ring。trigger 静态底色与 field token 一致（light 白）；hover / active / focus / 展开态只加深边界（`--pet-ui-border-strong`）并保留 `--pet-ui-focus-ring`，不铺底色，与同族 text input / search input 的 hover 行为一致（2026-10-21 维护者修订 ZP-2026-0133 的中性底配方，理由见下条）。`--quiet` 变体静态无底无框，仍保留 hover / 展开态的 `--pet-ui-surface-soft` 弱包裹；该变体面向行内状态 chip（聊天 composer 工作权限），闭合态不渲染 select caret，可展开性只由 `aria-haspopup` / `aria-expanded` 与交互态包裹表达（2026-10-22 维护者要求去掉权限 chip 上的下拉箭头）。
