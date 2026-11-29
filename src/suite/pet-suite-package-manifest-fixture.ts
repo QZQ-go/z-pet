@@ -8,8 +8,8 @@ import {
 	createPetActionRouteId,
 	sanitizePetActionRoutesV1,
 } from './pet-action-routes';
-import type { PetTriggerBindings, PetTriggerToken } from '../state/pet-trigger-bindings';
-import { PET_TRIGGER_TOKENS, DEFAULT_PET_TRIGGER_BINDINGS } from '../state/pet-trigger-bindings';
+import type { PetTriggerBindings, PetTriggerToken } from './pet-trigger-bindings';
+import { PET_TRIGGER_TOKENS, DEFAULT_PET_TRIGGER_BINDINGS } from './pet-trigger-bindings';
 import type {
 	PetSuitePackageActionGroup,
 	PetSuitePackageActionGroupMaterial,

@@ -38,6 +38,7 @@ export const chatAssistantStyles = readFileSync(new URL('./styles/chat-assistant
 export const chatStoryStyles = readFileSync(new URL('./styles/chat-story.css', import.meta.url), 'utf8');
 export const windowChromeStyles = readFileSync(new URL('./styles/window-chrome.css', import.meta.url), 'utf8');
 export const petReplyBubbleStyles = readFileSync(new URL('./styles/pet-reply-bubble.css', import.meta.url), 'utf8');
+export const speechBubbleStyles = readFileSync(new URL('./styles/pet-speech-bubble.css', import.meta.url), 'utf8');
 export const responsiveStyles = readFileSync(new URL('./styles/responsive.css', import.meta.url), 'utf8');
 
 export const runtimeOnceActionPresets = Array.from(new Set(

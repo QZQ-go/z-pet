@@ -9,8 +9,8 @@ import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import {
   collectGalleryAssetUsage,
   resolveGalleryItemUsage,
-} from '../gallery/pet-gallery-usage';
-import { planPetGalleryBatchDeletion, pruneBatchDeletedGalleryLegacyItems } from '../gallery/pet-gallery-batch-deletion';
+} from './pet-gallery-usage';
+import { planPetGalleryBatchDeletion, pruneBatchDeletedGalleryLegacyItems } from './pet-gallery-batch-deletion';
 import {
   loadPetPreferences,
   PREFERENCES_KEY,

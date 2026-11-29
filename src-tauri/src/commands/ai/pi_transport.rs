@@ -2,7 +2,8 @@ use super::chat_diagnostics;
 use super::messages::{ai_chat_message_parts, ai_chat_message_text_content};
 use super::routing::normalize_openai_compatible_base_url;
 use super::types::{
-    AiChatMessagePart, AiNativeChatError, AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
+    AiChatMessagePart, AiModelRequestOptions, AiNativeChatError, AiTextOnlyChatMessage,
+    OpenAiCompatibleChatResult,
 };
 use crate::commands::assistant::ImagePayload;
 use base64::Engine;
@@ -14,9 +15,10 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 
-// Worker protocol v7 (ZP-2026-0159 A): optional imageTools request flag and
-// the tool-result frame's dedicated bounded image channel.
-pub(super) const WORKER_PROTOCOL_VERSION: u8 = 7;
+// v9 adds optional model context and output limits to the worker request.
+// v10 adds the optional per-model reasoning intensity. Native, worker and
+// runtime manifest must move together (`ops/pi/protocol-versions.mjs`).
+pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 10;
 const MAX_REQUEST_BYTES: usize = 512 * 1024;
 const MAX_FRAME_BYTES: u64 = 64 * 1024;
 // Tool arguments can contain 256 KiB of text; JSON escaping expands it up to sixfold.
@@ -27,7 +29,8 @@ const MAX_TOOL_IMAGE_FRAME_BYTES: usize = 8 * 1024 * 1024 + 4096;
 const MAX_IMAGE_RESULT_NUMBER: u64 = 512 * 1024 * 1024;
 const MAX_WORK_CALLS: usize = 64;
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
-const MAX_FRAMES: usize = 32768;
+// Also bound the number of small frames in slow streams and tool-heavy turns.
+const MAX_FRAMES: usize = 65536;
 const CATALOG_PROTOCOL_VERSION: u8 = 7;
 const MAX_CATALOG_RESPONSE_BYTES: usize = 1024 * 1024;
 const OPERATION_PROTOCOL_VERSION: u8 = super::pi_runtime::OPERATION_PROTOCOL_VERSION;
@@ -748,6 +751,9 @@ pub(super) const FILE_TOOL_NAMES: &[&str] = &[
 ];
 
 pub(super) const APP_TOOL_NAMES: &[&str] = crate::commands::assistant::app_tools::APP_TOOL_NAMES;
+const PROCESS_TOOL_NAMES: &[&str] = &["exec_start", "write_stdin"];
+const IMAGE_MATERIAL_TOOL_NAMES: &[&str] = &["image_import", "image_crop"];
+const WEB_FETCH_TOOL_NAME: &str = "web_fetch";
 const MAX_APP_CALLS: usize = 16;
 
 fn unavailable() -> AiNativeChatError {
@@ -812,6 +818,7 @@ fn request_with_policy(
         credential_policy,
         "openai-compatible",
         "openai-chat-completions",
+        AiModelRequestOptions::default(),
     )
 }
 
@@ -832,6 +839,7 @@ fn request_with_route(
     credential_policy: Option<&str>,
     provider_id: &str,
     api_format: &str,
+    model_request_options: AiModelRequestOptions,
 ) -> Result<Vec<u8>, AiNativeChatError> {
     if !supports_route(provider_id, model, api_format, base) {
         return Err(AiNativeChatError::with_stage(
@@ -935,10 +943,25 @@ fn request_with_route(
         return Err(unavailable());
     };
     let mut payload = json!({
-        "version": WORKER_PROTOCOL_VERSION, "providerId": provider_id, "apiFormat": api_format, "model": model, "baseUrl": base_url, "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "webSearch": file_tools, "petFeedback": pet_feedback, "appTools": app_tools, "imageTools": image_tools, "imageAnalysis": image_analysis,
+        "version": WORKER_PROTOCOL_VERSION, "providerId": provider_id, "apiFormat": api_format, "model": model, "baseUrl": base_url, "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "webSearch": file_tools, "petFeedback": pet_feedback, "appTools": app_tools, "imageTools": image_tools, "imageAnalysis": image_analysis, "dailyTools": file_tools && app_tools,
     });
     if let Some(service_preset_id) = service_preset_id.filter(|value| !value.trim().is_empty()) {
         payload["servicePresetId"] = json!(service_preset_id);
+    }
+    if let Some(context_window) = model_request_options.context_window.filter(|value| *value > 0) {
+        payload["modelContextWindow"] = json!(context_window);
+    }
+    if let Some(max_output_tokens) = model_request_options.max_output_tokens.filter(|value| *value > 0) {
+        payload["modelMaxOutputTokens"] = json!(max_output_tokens);
+    }
+    if let Some(reasoning) = model_request_options.reasoning.as_deref() {
+        if !["off", "low", "high", "max"].contains(&reasoning) {
+            return Err(AiNativeChatError::with_stage(
+                "unsupported-capability",
+                "request-build",
+            ));
+        }
+        payload["reasoning"] = json!(reasoning);
     }
     if let Some(credential_policy) = credential_policy.filter(|value| !value.trim().is_empty()) {
         if !["required", "optional", "none"].contains(&credential_policy) {
@@ -998,6 +1021,11 @@ pub(super) enum StreamItem {
     },
     SearchToolCall {
         id: String,
+        arguments: Value,
+    },
+    DailyToolCall {
+        id: String,
+        name: String,
         arguments: Value,
     },
     PetActionToolCall {
@@ -1259,6 +1287,15 @@ fn valid_tool_result(kind: &PendingToolKind, name: &str, value: &Value) -> bool 
             // The image frame is validated alongside this result in reply_tool.
             valid_image_tool_result(name, value)
         }
+        PendingToolKind::Work if name == WEB_FETCH_TOOL_NAME => {
+            crate::commands::assistant::web_fetch::valid_result(value)
+        }
+        PendingToolKind::Work if IMAGE_MATERIAL_TOOL_NAMES.contains(&name) => {
+            crate::commands::assistant::image_material::valid_result(name, value)
+        }
+        PendingToolKind::Work if PROCESS_TOOL_NAMES.contains(&name) => {
+            crate::commands::assistant::shell::valid_process_result(value)
+        }
         PendingToolKind::Work => {
             value["ok"].is_boolean()
                 && value["code"]
@@ -1321,6 +1358,7 @@ pub(super) struct TextStream {
     file_tool_count: usize,
     pet_action_tool_count: usize,
     search_tool_count: usize,
+    web_fetch_count: usize,
     app_tool_count: usize,
     pending_tool: Option<PendingTool>,
     has_text: bool,
@@ -1395,6 +1433,7 @@ impl TextStream {
             file_tool_count: 0,
             pet_action_tool_count: 0,
             search_tool_count: 0,
+            web_fetch_count: 0,
             app_tool_count: 0,
             pending_tool: None,
             has_text: false,
@@ -1491,7 +1530,8 @@ impl TextStream {
                 name,
                 arguments,
             } if id == format!("tool-{}", self.tool_count + 1)
-                && FILE_TOOL_NAMES.contains(&name.as_str())
+                && (FILE_TOOL_NAMES.contains(&name.as_str())
+                    || (self.app_tools && PROCESS_TOOL_NAMES.contains(&name.as_str())))
                 && self.file_tools
                 && self.file_tool_count + self.search_tool_count < MAX_WORK_CALLS =>
             {
@@ -1503,6 +1543,33 @@ impl TextStream {
                     kind: PendingToolKind::Work,
                 });
                 Ok(Some(StreamItem::WorkToolCall {
+                    id,
+                    name,
+                    arguments,
+                }))
+            }
+            Event::ToolCall {
+                id,
+                name,
+                arguments,
+            } if id == format!("tool-{}", self.tool_count + 1)
+                && self.file_tools
+                && self.app_tools
+                && self.file_tool_count + self.search_tool_count < MAX_WORK_CALLS
+                && (IMAGE_MATERIAL_TOOL_NAMES.contains(&name.as_str())
+                    || (name == WEB_FETCH_TOOL_NAME
+                        && self.web_fetch_count
+                            < crate::commands::assistant::web_fetch::MAX_WEB_FETCH_CALLS)) =>
+            {
+                self.tool_count += 1;
+                self.file_tool_count += 1;
+                self.web_fetch_count += usize::from(name == WEB_FETCH_TOOL_NAME);
+                self.pending_tool = Some(PendingTool {
+                    id: id.clone(),
+                    name: name.clone(),
+                    kind: PendingToolKind::Work,
+                });
+                Ok(Some(StreamItem::DailyToolCall {
                     id,
                     name,
                     arguments,
@@ -1789,6 +1856,7 @@ pub(super) async fn analyze_image_with_route(
             route.credential_policy.as_deref(),
             &route.provider_id,
             &route.api_format,
+            AiModelRequestOptions::default(),
         )
         .await?;
         let mut text = String::new();
@@ -1842,6 +1910,7 @@ pub(super) async fn start_stream_with_route(
     credential_policy: Option<&str>,
     provider_id: &str,
     api_format: &str,
+    model_request_options: AiModelRequestOptions,
 ) -> Result<TextStream, AiNativeChatError> {
     let bytes = request_with_route(
         model,
@@ -1859,6 +1928,7 @@ pub(super) async fn start_stream_with_route(
         credential_policy,
         provider_id,
         api_format,
+        model_request_options,
     )?;
     let (node, script) = super::pi_runtime::resolve().await?;
     TextStream::spawn(&node, &script, &bytes, file_tools, pet_feedback, app_tools).await
@@ -1896,6 +1966,7 @@ pub(super) async fn complete_text_chat_with_route(
             credential_policy,
             provider_id,
             api_format,
+            AiModelRequestOptions::default(),
         )
         .await?;
         let mut text = String::new();

@@ -8,6 +8,8 @@ mod loopback_tests;
 mod messages;
 mod pi_runtime;
 mod pi_transport;
+#[cfg(test)]
+pub(super) use pi_transport::WORKER_PROTOCOL_VERSION;
 mod response_budget;
 mod routing;
 mod streaming;
@@ -16,7 +18,10 @@ mod types;
 pub(crate) use pi_runtime::check_installed_runtime as check_pi_runtime;
 pub(crate) use pi_runtime::initialize as initialize_pi_runtime;
 pub(crate) use pi_transport::ImageAnalysisRoute;
-pub(crate) use streaming::{cancel_all_streams, cancel_streams_for_window, has_active_streams};
+pub(crate) use streaming::{
+    cancel_streams_for_window, has_active_streams, is_shutting_down, shutdown_streams,
+    wait_for_stream_shutdown,
+};
 
 /// ZP-2026-0159 C：assistant broker 内的委托分析子请求入口。父任务的取消
 /// 信号贯穿子 worker；凭据只在原生边界解析，不进入 worker 或工具结果。
@@ -147,6 +152,9 @@ pub(crate) async fn ai_stream_text_chat(
     service_preset_id: Option<String>,
     model_supports_images: Option<bool>,
     image_analysis: Option<streaming::ImageAnalysisRouteArgs>,
+    model_context_window: Option<u32>,
+    model_max_output_tokens: Option<u32>,
+    reasoning: Option<String>,
 ) -> Result<(), AiChatCommandError> {
     let diagnostic_context = diagnostic_context.unwrap_or_default();
     let conversation_id = diagnostic_context.conversation_id.clone();
@@ -179,6 +187,11 @@ pub(crate) async fn ai_stream_text_chat(
             service_preset_id,
             model_supports_images,
             image_analysis,
+            types::AiModelRequestOptions {
+                context_window: model_context_window,
+                max_output_tokens: model_max_output_tokens,
+                reasoning,
+            },
         ))
         .await;
     if let Err(error) = &mut result {

@@ -54,6 +54,17 @@ describe('pet hit-test geometry', () => {
     expect(mapViewportPointToImagePixel(center.point, center.cardRect, { width: 100, height: 100 })).toEqual({ x: 50, y: 50 });
   });
 
+	 it('maps pointer coordinates through the calibrated image scale and translation', () => {
+		const h = createHarness();
+		h.image.style.transform = 'matrix(2, 0, 0, 2, -10, -20)';
+		h.setBounds(20, 30, 200, 400);
+
+		const geometry = h.resolve(120, 230)!;
+		expect(geometry.point).toEqual({ x: 50, y: 100 });
+		expect(mapViewportPointToImagePixel(geometry.point, geometry.cardRect, { width: 100, height: 200 }))
+			.toEqual({ x: 50, y: 100 });
+	});
+
   it('uses observed bounds for translation and non-central transform origins', () => {
     const h = createHarness();
     h.motion.style.transform = 'matrix(1, 0, 0, 1, 30, -10)';

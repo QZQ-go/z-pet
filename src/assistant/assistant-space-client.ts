@@ -1,16 +1,31 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { AssistantFile, AssistantTask } from './assistant-client';
+import type { AssistantFile, AssistantTask, AssistantWorkspaceBinding } from './assistant-client';
 
-/** 空间归属由原生按完整 canonical 集合与目录事实派生。 */
-export type AssistantSpaceOwnership = 'attached' | 'preserved' | 'unconfirmed';
+/** 共享工作区的空间标识；专属工作区使用目录名里的 12 位短 ID。 */
+export const SHARED_SPACE_ID = 'shared';
+
+/**
+ * 空间归属由原生按完整 canonical 集合、绑定文件与目录事实派生。
+ * ZP-2026-0181 起一个空间就是一个工作区：`shared` 是所有桌宠共用的共享工作区，在列表里只出现一次。
+ */
+export type AssistantSpaceOwnership = 'shared' | 'attached' | 'preserved' | 'unconfirmed';
+
+export interface AssistantSpaceSuite {
+  suiteId: string;
+  name: string;
+}
 
 export interface AssistantSpaceSummary {
-  /** 64 位十六进制目录键；前端只当作不透明空间标识。 */
+  /** 不透明空间标识：共享工作区为 `shared`，专属工作区为 12 位十六进制短 ID。 */
   spaceId: string;
+  binding: AssistantWorkspaceBinding;
   shortId: string;
+  /** 专属工作区的归属 suite；共享工作区为 null，其桌宠列在 `suites`。 */
   suiteId: string | null;
-  /** canonical 名称优先；保留项为最后已知名称；无法确认时为空。 */
+  /** 专属工作区：canonical 名称优先，保留项为最后已知名称；共享工作区为 null。 */
   name: string | null;
+  /** 共享工作区当前绑定的桌宠；专属工作区为空。 */
+  suites: AssistantSpaceSuite[];
   ownership: AssistantSpaceOwnership;
   reason: string | null;
   workspacePath: string | null;
@@ -30,8 +45,11 @@ export interface AssistantSpaceList {
 
 export interface AssistantSpaceSnapshot {
   spaceId: string;
+  binding: AssistantWorkspaceBinding;
   suiteId: string | null;
   name: string | null;
+  /** 共享工作区当前绑定的桌宠；专属工作区为空。 */
+  suites: AssistantSpaceSuite[];
   ownership: AssistantSpaceOwnership;
   reason: string | null;
   workspacePath: string;
@@ -43,6 +61,8 @@ export interface AssistantSpaceSnapshot {
 
 export interface SuiteSpaceProbe {
   status: 'exists' | 'absent' | 'unknown';
+  /** 这只 suite 当前绑定的工作区类型；共享工作区的文件不属于任何一只桌宠。 */
+  binding: AssistantWorkspaceBinding;
   spaceId: string;
   location: string | null;
 }
@@ -51,6 +71,7 @@ export interface SuiteSpaceProbe {
 export interface SuiteSpaceProbeState {
   suiteId: string;
   status: 'loading' | 'exists' | 'absent' | 'unknown';
+  binding: AssistantWorkspaceBinding | null;
   spaceId: string | null;
   location: string | null;
   /** 就地恢复动作的失败说明；探测失败使用 status = unknown。 */
@@ -94,6 +115,18 @@ export function createTauriSpaceAdminClient(
   };
 }
 
+/** 空间标识只接受共享标识或宿主生成的 12 位专属短 ID；两者都不含路径分隔符。 */
 export function isAssistantSpaceId(value: string | null | undefined): value is string {
-  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+  return value === SHARED_SPACE_ID || (typeof value === 'string' && /^[0-9a-f]{12}$/.test(value));
+}
+
+/** 共享工作区的桌宠说明：所有未绑定专属工作区的桌宠共用同一处位置。 */
+export function sharedSpacePetsLabel(pets: readonly AssistantSpaceSuite[]): string {
+  const names = pets.map((pet) => pet.name).filter(Boolean);
+  if (names.length === 0) return '所有桌宠共用';
+  return `所有桌宠共用 · ${names.length} 只桌宠：${names.join('、')}`;
+}
+
+export function isAssistantSpaceOwnership(value: unknown): value is AssistantSpaceOwnership {
+  return value === 'shared' || value === 'attached' || value === 'preserved' || value === 'unconfirmed';
 }

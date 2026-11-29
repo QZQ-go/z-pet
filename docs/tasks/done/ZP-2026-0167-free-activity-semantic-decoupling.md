@@ -51,7 +51,7 @@ Related: docs/draft/free-activity-role-semantics-audit.md, docs/KB/decisions/000
 | 命名投影 | 内置 ID 忽略作者 name；自定义组继承旧 description | `src/suite/pet-action-editor-model.ts` 的 `createBuiltInSuiteActionEditorActionGroup`、`createCreatedActionGroupDefinition`；`pet-action-group-v2.ts` |
 | 创建和蓝图 | 候选来自默认手机/踮脚/冰棍，默认名称为副本；已有组缺正式改名入口 | `src/console/action-editor-custom-group-form.ts`、`action-editor-create-group-panel.ts`；`src/playground/pet-action-orchestration-workflow-view-model.ts` 和 workflow demo |
 | 执行和预览 | 固定 rest mode 过滤；无 group ID 时取首个同 slot 组 | `src/runtime/pet-state.ts`、`pet-runtime-contract.ts`、`pet-runtime.ts`、`pet-scheduler.ts`、`pet-orchestrator.ts`、`action-preview-session.ts`；`src/pet-app/runtime-projection.ts` |
-| AI | 全局词表宣称具体表演；sleepy fallback 指向 rest-phone；TS/Rust/worker 各有枚举 | `src/state/pet-action-capability-registry.ts`、`src/chat/pet-chat-action-runtime-adapter.ts`、`src-tauri/src/commands/ai/types.rs`、`ops/pi/agent.mjs` |
+| AI | 全局词表宣称具体表演；sleepy fallback 指向 rest-phone；TS/Rust/worker 各有枚举 | 动作能力词表（现位于 `src/suite/pet-action-capability-registry.ts`）、`src/chat/pet-chat-action-runtime-adapter.ts`、`src-tauri/src/commands/ai/types.rs`、`ops/pi/agent.mjs` |
 | 数据和构包 | group/display 已开放，slotRef 受限；默认模板和转换器回填旧名称 | `src/suite/pet-suite-package-manifest.ts`、`pet-action-group-v2.ts`；`src/state/pet-system-suite-template.ts`；`ops/convert-legacy-zpet.mjs` |
 | 制作 | Hatch 固定 17 required active + 1 optional gallery；profile 只改 routes；assemble 按 slot 生成组且 display 为空 | 主仓 `src-tauri/src/commands/hatch_tasks/`、`contracts/hatch-interaction-profile.v1.json`；工具仓 `bgremove/hatch.py`、`bgremove/zpet_v2.py`、`prompts/z-pet-default/` |
 

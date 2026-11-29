@@ -3,7 +3,6 @@ import {
   getPetActionCapabilityLabel,
   isPetActionCapabilityToken,
   PET_ACTION_CAPABILITY_TOKENS,
-  PET_ACTION_FALLBACK_TOKENS_BY_EMOTION,
   resolvePetActionCapabilityTriggerToken,
 } from "./pet-action-capability-registry";
 import { describe, expect, it } from "vitest";
@@ -34,10 +33,5 @@ describe("pet action capability registry", () => {
         { token: "unknown", status: "available" } as never,
       ]).size,
     ).toBe(2);
-  });
-
-  it("keeps fallback order in the same registry", () => {
-    expect(PET_ACTION_FALLBACK_TOKENS_BY_EMOTION.happy[0]).toBe("expression-happy");
-    expect(PET_ACTION_FALLBACK_TOKENS_BY_EMOTION.sleepy).toEqual(["expression-sleepy"]);
   });
 });

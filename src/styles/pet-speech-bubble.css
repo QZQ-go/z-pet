@@ -1,0 +1,36 @@
+/* 共享说话气泡外壳：圆角主体 + 弧形尾巴。描边不用 border（伪元素尾巴包不进
+   border），改用 drop-shadow 让轮廓包裹主体与尾巴的合并剪影；尾巴右边缘压进
+   主体 1px 消除抗锯齿接缝。消费者通过 --pet-speech-bubble-* 提供填充、描边、
+   圆角与尾巴纵向位置；data-pet-speech-bubble-side="right" 把尾巴镜像到右边缘
+   （默认左边缘）。当前消费者：聊天消息气泡、桌面回复气泡。 */
+.pet-speech-bubble {
+  --pet-speech-bubble-fill: var(--pet-ui-surface);
+  --pet-speech-bubble-outline: var(--pet-ui-border-strong);
+  --pet-speech-bubble-radius: 12px;
+  --pet-speech-bubble-tail-top: 50%;
+  --pet-speech-bubble-tail-shift: translateY(-50%);
+  position: relative;
+  border: 0;
+  border-radius: var(--pet-speech-bubble-radius);
+  background: var(--pet-speech-bubble-fill);
+  filter: drop-shadow(0 0 1px var(--pet-speech-bubble-outline));
+}
+
+.pet-speech-bubble::after {
+  content: "";
+  position: absolute;
+  right: calc(100% - 1px);
+  top: var(--pet-speech-bubble-tail-top);
+  width: 15px;
+  height: 18px;
+  background: var(--pet-speech-bubble-fill);
+  clip-path: path("M15 0 C14 6 9 10 1 13 Q-1 14 2 15 C7 16 12 15 15 14 Z");
+  transform: var(--pet-speech-bubble-tail-shift);
+  pointer-events: none;
+}
+
+.pet-speech-bubble[data-pet-speech-bubble-side="right"]::after {
+  left: calc(100% - 1px);
+  right: auto;
+  scale: -1 1;
+}

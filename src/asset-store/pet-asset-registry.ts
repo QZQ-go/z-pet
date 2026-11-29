@@ -5,7 +5,7 @@ import {
   DEFAULT_BUNDLED_PET_ASSET_SOURCES,
   resolveBundledSystemGalleryItemAssetId,
 } from './pet-bundled-assets';
-import type { SuiteAppearanceRefs } from '../state/pet-preferences';
+import type { SuiteAppearanceRefs } from '../suite/pet-suite-model';
 import petXiaozAvatarUrl from '../assets/pet-xiaoz-avatar.webp';
 
 export interface AssetRegistryEntry {

@@ -10,21 +10,15 @@ import {
 } from '../asset-store/pet-app-data-asset-store';
 import { buildInstalledUserAssetRegistry } from '../asset-store/pet-installed-asset-store';
 import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
-import type { PetPreferences } from '../state/pet-preferences';
-import type { PetPreferencesOperations } from '../state/pet-preferences-service-operations';
-import { createNextImportedSuiteId } from '../state/pet-preferences-suite-library';
-import {
-	beginImportTransaction,
-	finishImportTransaction,
-	markImportAssetsInstalled,
-	markImportPreferencesCommitted,
-} from '../state/pet-preferences-imports-journal';
+import { createPetSuiteLocalId } from './pet-suite-local-id';
+import type { PetSuite } from './pet-suite-model';
 import { parsePetSuitePackageArchive, readPetSuitePackageArchiveManifestJson } from './pet-suite-package-archive';
 import type { PetSuitePackageBundle } from './pet-suite-package-bundle';
 import {
 	diagnosePetSuitePackageBundleEntriesFailureReason,
-	importPetSuitePackageBundleWithResult,
 	mapManifestIssueToFailureReason,
+	type ImportedPetSuitePackageSummary,
+	type StagePetSuitePackageOptions,
 } from './pet-suite-package-import';
 import { diagnosePetSuitePackageManifest } from './pet-suite-package-manifest';
 import {
@@ -111,27 +105,77 @@ export interface PackageInstallSubmitOptions {
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
 }
 
-export interface PackageInstallPreferencesPort {
-	getSnapshot(): PetPreferences | null;
+interface PackageInstallSnapshot {
+	suiteLibrary: { suites: PetSuite[] };
+	suiteRecoverySlots: Record<string, { suite: PetSuite }>;
+	suiteRecoveryCorruptSuiteIds: readonly string[];
+}
+
+export interface PackageInstallPreferencesPort<Snapshot extends PackageInstallSnapshot = PackageInstallSnapshot> {
+	getSnapshot(): Snapshot | null;
 	getRevision(): number | null;
 	reload(): Promise<void>;
 }
 
-export interface PackageInstallExecutorIdentity {
-	id: string;
+type PackageInstallCommitResult = {
+	status: 'committed' | 'unchanged' | 'conflict' | 'commit-outcome-unknown' | 'storage-failure' | 'not-ready';
+};
+
+type PackageReplacementKind = 'suite-package-upgrade' | 'suite-package-restore';
+
+interface PackageInstallJournal {
+	begin(input: {
+		transactionId: string;
+		operationId: string;
+		kind: 'suite-import' | PackageReplacementKind;
+		packageIds?: string[];
+	}): Promise<void>;
+	markAssetsInstalled(transactionId: string, assetIds: string[]): Promise<void>;
+	markPreferencesCommitted(transactionId: string): Promise<void>;
+	finish(transactionId: string): Promise<void>;
 }
 
-export interface PackageInstallServiceOptions {
+interface PackageInstallExecutor<Snapshot extends PackageInstallSnapshot> {
+	id: string;
+	driver: AppDataAssetStoreDriver;
+	operations: {
+		appendImportedSuite(
+			suite: PetSuite,
+			options: { operationId: string; suiteId: string },
+		): Promise<PackageInstallCommitResult>;
+		replaceSuitePackage?(
+			suiteId: string,
+			suite: PetSuite,
+			options: { operationId: string; expectedRevision: number; kind: PackageReplacementKind },
+		): Promise<PackageInstallCommitResult>;
+	};
+	journal: PackageInstallJournal;
+	stageImport(
+		snapshot: Snapshot,
+		bundle: PetSuitePackageBundle,
+		driver: AppDataAssetStoreDriver,
+		options: StagePetSuitePackageOptions & {
+			suiteId: string;
+			replaceSuiteId?: string;
+			trustImportedPersona: boolean;
+			trustImportedKnowledgeSkill: boolean;
+		},
+	): Promise<
+		| { status: 'imported'; suite: PetSuite; summary: ImportedPetSuitePackageSummary }
+		| { status: 'failed'; reason: string }
+	>;
+	/** Conservative asset-reference scan of the full current persisted snapshot. */
+	readAssetReferenceSnapshot(): string;
+}
+
+export interface PackageInstallServiceOptions<Snapshot extends PackageInstallSnapshot = PackageInstallSnapshot> {
 	client: InstallJobClient;
-	preferences: PackageInstallPreferencesPort;
-	/** Required only by the `main` executor; submit-only callers omit them. */
-	operations?: Pick<PetPreferencesOperations, 'appendImportedSuite'> & Partial<Pick<PetPreferencesOperations, 'replaceSuitePackage'>>;
-	driver?: AppDataAssetStoreDriver;
+	preferences: PackageInstallPreferencesPort<Snapshot>;
 	installedAssetRegistry?: InstalledAssetRegistry;
 	/** Present only in the `main` webview: the single writer allowed to execute. */
-	executor?: PackageInstallExecutorIdentity;
+	executor?: PackageInstallExecutor<Snapshot>;
 	createOperationId?: () => string;
-	createSuiteId?: (preferences: PetPreferences) => string;
+	createSuiteId?: (snapshot: Snapshot) => string;
 	waitPollMs?: number;
 	fallbackScanMs?: number;
 }
@@ -280,22 +324,21 @@ function errorCodeOf(error: unknown): string | undefined {
 	return undefined;
 }
 
-export function createPackageInstallService(
-	options: PackageInstallServiceOptions,
+export function createPackageInstallService<Snapshot extends PackageInstallSnapshot>(
+	options: PackageInstallServiceOptions<Snapshot>,
 ): PackageInstallService {
 	const {
 		client,
 		preferences,
-		operations,
-		driver,
 		installedAssetRegistry,
 		executor,
 		createOperationId = defaultOperationId,
-		createSuiteId = (snapshot: PetPreferences) =>
-			createNextImportedSuiteId(snapshot.suiteLibrary.suites),
+		createSuiteId = (snapshot: Snapshot) =>
+			createPetSuiteLocalId(snapshot.suiteLibrary.suites.map((suite) => suite.id)),
 		waitPollMs = DEFAULT_POLL_MS,
 		fallbackScanMs = DEFAULT_FALLBACK_SCAN_MS,
 	} = options;
+	const driver = executor?.driver;
 
 	const listeners = new Set<(event: PackageInstallServiceEvent) => void>();
 	/**
@@ -542,14 +585,15 @@ export function createPackageInstallService(
 			emit({ operationId: job.operationId, status: 'failed' });
 		};
 
-		if (!executor || !operations || !driver) {
+		if (!executor) {
 			return;
 		}
+		const { driver: assetDriver, journal, operations, stageImport } = executor;
+		const finishJournal = () => journal.finish(transactionId).catch(() => undefined);
 		if ((job.operationKind ?? 'install') === 'upgrade' && !operations.replaceSuitePackage) {
 			await fail('install-failed');
 			return;
 		}
-		const assetDriver = driver;
 		try {
 			await client.markInstalling(job.operationId, executor.id);
 		} catch (error) {
@@ -599,7 +643,7 @@ export function createPackageInstallService(
 				return;
 			}
 			try {
-				await beginImportTransaction({ transactionId, operationId: job.operationId, kind: 'suite-package-restore' });
+				await journal.begin({ transactionId, operationId: job.operationId, kind: 'suite-package-restore' });
 			} catch {
 				await fail('storage-failure');
 				return;
@@ -611,12 +655,12 @@ export function createPackageInstallService(
 			});
 			if (!outcome || (outcome.status !== 'committed' && outcome.status !== 'unchanged')) {
 				if (outcome?.status === 'commit-outcome-unknown') return;
-				await finishJournal(transactionId);
+				await finishJournal();
 				await fail(outcome?.status === 'conflict' ? 'revision-conflict' : 'storage-failure');
 				return;
 			}
-			await markImportPreferencesCommitted(transactionId).catch(() => undefined);
-			await finishJournal(transactionId);
+			await journal.markPreferencesCommitted(transactionId).catch(() => undefined);
+			await finishJournal();
 			await preferences.reload().catch(() => undefined);
 			const committed = preferences.getSnapshot();
 			if (committed) {
@@ -636,7 +680,7 @@ export function createPackageInstallService(
 		try {
 			// Journal is required before the first side effect: a lost intent
 			// record would leave unrecoverable assets after a crash.
-			await beginImportTransaction({
+			await journal.begin({
 				transactionId,
 				operationId: job.operationId,
 				kind: operationKind === 'upgrade' ? 'suite-package-upgrade' : 'suite-import',
@@ -647,7 +691,7 @@ export function createPackageInstallService(
 			return;
 		}
 
-		const importResult = await importPetSuitePackageBundleWithResult(snapshot, bundle, assetDriver, {
+		const importResult = await stageImport(snapshot, bundle, assetDriver, {
 			sourceKind: job.sourceKind === 'recovery' ? undefined : job.sourceKind,
 			generateMissingAvatar: generateSuiteAvatarImage,
 			suiteId: job.plannedSuiteId,
@@ -659,26 +703,18 @@ export function createPackageInstallService(
 		});
 		if (importResult.status !== 'imported') {
 			await cleanupOwnedAssets(job.packageInstanceId);
-			await finishJournal(transactionId);
+			await finishJournal();
 			await fail(failureReasonFromCode(importResult.reason));
 			return;
 		}
-		const importedSuite = importResult.preferences.suiteLibrary.suites.find(
-			(suite) => suite.id === job.plannedSuiteId,
-		);
-		if (!importedSuite) {
-			await cleanupOwnedAssets(job.packageInstanceId);
-			await finishJournal(transactionId);
-			await fail('install-failed');
-			return;
-		}
+		const { suite: importedSuite } = importResult;
 
 		const assetIds = await installedAssetIdsForPackage(job.packageInstanceId);
 		try {
-			await markImportAssetsInstalled(transactionId, assetIds);
+			await journal.markAssetsInstalled(transactionId, assetIds);
 		} catch {
 			await cleanupOwnedAssets(job.packageInstanceId);
-			await finishJournal(transactionId);
+			await finishJournal();
 			await fail('storage-failure');
 			return;
 		}
@@ -700,14 +736,14 @@ export function createPackageInstallService(
 				return;
 			}
 			await cleanupOwnedAssets(job.packageInstanceId);
-			await finishJournal(transactionId);
+			await finishJournal();
 			await fail(outcome.status === 'conflict' ? 'revision-conflict' : 'storage-failure');
 			return;
 		}
 
 		// Commit landed: everything below is repair-only and must not fail it.
-		await markImportPreferencesCommitted(transactionId).catch(() => undefined);
-		await finishJournal(transactionId);
+		await journal.markPreferencesCommitted(transactionId).catch(() => undefined);
+		await finishJournal();
 		await refreshInstalledAssets();
 		if (operationKind === 'upgrade') {
 			const committed = preferences.getSnapshot();
@@ -777,10 +813,6 @@ export function createPackageInstallService(
 		}).catch(() => undefined);
 	}
 
-	async function finishJournal(transactionId: string): Promise<void> {
-		await finishImportTransaction(transactionId).catch(() => undefined);
-	}
-
 	async function installedAssetIdsForPackage(packageInstanceId: string): Promise<string[]> {
 		if (!driver) {
 			return [];
@@ -800,9 +832,10 @@ export function createPackageInstallService(
 	 * not reference. A suite that already committed keeps every asset it uses.
 	 */
 	async function cleanupOwnedAssets(packageInstanceId: string): Promise<void> {
-		if (!driver) {
+		if (!executor) {
 			return;
 		}
+		const { driver } = executor;
 		let index;
 		try {
 			index = await loadAppDataAssetStoreIndex(driver);
@@ -810,8 +843,7 @@ export function createPackageInstallService(
 			return;
 		}
 		await preferences.reload().catch(() => undefined);
-		const current = preferences.getSnapshot();
-		const referenced = current ? JSON.stringify(current) : '';
+		const referenced = executor.readAssetReferenceSnapshot();
 		for (const asset of index.assets) {
 			if (asset.packageId !== packageInstanceId) {
 				continue;

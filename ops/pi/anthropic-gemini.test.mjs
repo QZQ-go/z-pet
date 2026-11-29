@@ -109,26 +109,29 @@ describe("Pi Anthropic / Gemini text slice", () => {
   });
 
   it.each([
-    ["claude-sonnet-4-6", "anthropic", "disabled"],
-    ["claude-haiku-4-5", "anthropic", "disabled"],
-    ["gemini-3.5-flash-lite", "gemini", "MINIMAL"],
-    ["gemini-3.8-flash", "gemini", "LOW"],
-  ])("sends the recommended %s on its provider route for verification and chat", async (model, provider, thinking) => {
+    ["claude-sonnet-4-6", "anthropic", { type: "disabled" }, { type: "adaptive", display: "summarized" }, 128000],
+    ["claude-haiku-4-5", "anthropic", { type: "disabled" }, { type: "enabled", budget_tokens: 1024, display: "summarized" }, 64000],
+    ["claude-fable-5", "anthropic", undefined, { type: "adaptive", display: "summarized" }, 128000],
+    ["gemini-3.5-flash-lite", "gemini", { thinkingLevel: "MINIMAL" }, { includeThoughts: true }, 65536],
+    ["gemini-3.8-flash", "gemini", { thinkingLevel: "LOW" }, { includeThoughts: true }, 65536],
+  ])("uses the fixed probe profile and Auto chat default for %s", async (model, provider, probeThinking, chatThinking, chatBudget) => {
     const isGemini = provider === "gemini";
     const input = isGemini ? geminiInput({ model }) : anthropicInput({ model });
     const catalogData = getBuiltinCatalogData([isGemini ? "google" : "anthropic"]);
     const budgets = [];
     const fetchImpl = vi.fn(async (url, init) => {
       const body = JSON.parse(init.body);
+      const expectedThinking = budgets.length === 0 ? probeThinking : chatThinking;
       if (isGemini) {
         expect(String(url)).toBe(`${GEMINI_BASE}/models/${model}:streamGenerateContent?alt=sse`);
-        expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: thinking });
+        expect(body.generationConfig.thinkingConfig).toEqual(expectedThinking);
         budgets.push(body.generationConfig.maxOutputTokens);
         return response(geminiTextStream("ok"));
       }
       expect(String(url)).toBe("https://api.anthropic.com/v1/messages?beta=true");
       expect(body.model).toBe(model);
-      expect(body.thinking).toEqual({ type: thinking });
+      expect(body.thinking).toEqual(expectedThinking);
+      expect(body.output_config).toBeUndefined();
       budgets.push(body.max_tokens);
       return response(anthropicTextStream("ok"));
     });
@@ -136,7 +139,7 @@ describe("Pi Anthropic / Gemini text slice", () => {
       apiFormat: input.apiFormat, apiKey: input.apiKey, baseURL: input.baseUrl });
     await expect(runProbe(request, { fetchImpl, catalogData })).resolves.toMatchObject({ hasAssistantText: true });
     await expect(runTurn(input, () => {}, { fetchImpl, catalogData })).resolves.toEqual({ type: "completed" });
-    expect(budgets).toEqual([16, 8192]);
+    expect(budgets).toEqual([16, chatBudget]);
   });
 
   it.each([

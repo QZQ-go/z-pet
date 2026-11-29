@@ -4,11 +4,11 @@ Priority: P1
 Title: 桌宠交互蓝图工作区开发路线
 Owner: qzq
 Created: 2026-09-04
-Updated: 2026-10-25
+Updated: 2026-11-29
 Scope: action-orchestration
 Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
 Parent: -
-Children: ZP-2026-0100, ZP-2026-0101, ZP-2026-0102, ZP-2026-0103, ZP-2026-0106
+Children: ZP-2026-0100, ZP-2026-0101, ZP-2026-0102, ZP-2026-0103, ZP-2026-0106, ZP-2026-0187
 External-Issue: -
 Severity: -
 Depends-On: -
@@ -16,12 +16,15 @@ Related: docs/design/action-orchestration-workspace/README.md, docs/material/rep
 
 # 桌宠交互蓝图工作区开发路线
 
-## 当前交接摘要（2026-10-25）
+## 当前交接摘要（2026-11-29）
 
+- 2026-11-29 完成状态组导航观感返工：标签栏改为画布顶部居中悬浮的分段按钮组，质感与缩放工具、齿轮等画布浮动控件统一；按钮只保留组名单行（删除逐组线路数），容器高度与其他画布控件对齐；实时预览上移与工具组同排，工具栏左占位器为预览保留安全区，任何画布宽度都不遮挡。频率控件与齿轮组成右端簇并保持内容最小宽度，极窄时按钮组内部横向滚动；默认状态组、tablist / roving tabindex 不变。决策见 [0033](../../design/action-orchestration-workspace/decisions/0033-state-group-segmented-buttons.md)，验证记录：控制台蓝图 1280×720 / 1100×760 / 820×620 / 560×420（DPR 2）检查通过，含自由活动频率控件窄画布无遮挡、切换与 hover 状态确认。
+- 2026-11-28 完成交互蓝图状态组导航切片：默认进入动作节点最多的组，顶部标签显示组名与线路数；已更新 [0032](../../design/action-orchestration-workspace/decisions/0032-state-group-tabs-and-default.md) 和交互模型。当前实现与验收入口见下方代码落点和本轮验证记录。
+- 独立验收任务 [ZP-2026-0187](../done/ZP-2026-0187-blueprint-state-group-tabs.md) 已完成。1100×760、820×620、560×420 浏览器检查、全量测试、构建与文档门禁通过。
 - 阶段状态：本任务最初的 demo 验证范围已于 2026-09-07 完成（Wave 0–4 与 Go + Iterate 结论），此后只作为交互蓝图工作区的**父级路线任务**存在。工作区已作为正式控制台一级入口交付，不再有 standalone demo 阶段的未完成项。
 - 当前没有已立项的剩余切片。新需求按可独立验收的切片建子任务（`Parent: ZP-2026-0010`），交付后在下方「里程碑」登记一行，不在本页追加验收流水。
 - 当前事实入口：[动作编辑产品说明](../../product/动作编辑产品说明.md)、[工作区交互模型](../../design/action-orchestration-workspace/interaction-model.md)、[决策日志](../../design/action-orchestration-workspace/decisions/README.md)。
-- 长期规则已由 `docs/design/action-orchestration-workspace/decisions/` 的 30 条决策承接；本页只维护路线、血缘与里程碑，不重复记录规则。
+- 长期规则已由 `docs/design/action-orchestration-workspace/decisions/` 的 32 条决策承接；本页只维护路线、血缘与里程碑，不重复记录规则。
 - 2026-09-04 至 2026-10-25 的 36 次逐项验收（含入口 URL、视口尺寸、DPR、度量与结论）已归档到 [交互蓝图工作区验收历史](../../material/reports/blueprint-workspace-acceptance-history-2026-09-to-2026-10.md)。需要追溯“某次改动当时怎么验的”查该报告，不要从本页翻旧记录。
 - 本页不再保留历史验收框：被 [0009](../../design/action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)（画布为主）、[0012](../../design/action-orchestration-workspace/decisions/0012-node-card-visual-first.md)（节点卡只留封面 / 名字 / 素材计数）、[0028](../../design/action-orchestration-workspace/decisions/0028-inspector-action-first-hierarchy.md)（取消 inspector 触发摘要）取代的旧标准已删除，避免被读成“工作区验收未完成”。
 
@@ -80,6 +83,8 @@ Related: docs/design/action-orchestration-workspace/README.md, docs/material/rep
 | 2026-10-20 | 命令入口齿轮化并沉入画布，移除蓝图窗口控件行 | [0022](../../design/action-orchestration-workspace/decisions/0022-canvas-floating-gear-menu.md) |
 | 2026-10-21 | 未绑定触发与动作提醒收进画布右下角待处理事项弹层 | [0024](../../design/action-orchestration-workspace/decisions/0024-canvas-pending-notices.md) |
 | 2026-10-25 | inspector 改为动作内容优先；素材改三列图卡；素材管理页改套组式大图卡片 | [0028](../../design/action-orchestration-workspace/decisions/0028-inspector-action-first-hierarchy.md)、[0029](../../design/action-orchestration-workspace/decisions/0029-inspector-material-thumbnail-grid.md)、[0030](../../design/action-orchestration-workspace/decisions/0030-material-pool-suite-style-grid.md) |
+| 2026-11-28 | 默认进入动作最多的状态组，导航改为展示各组线路数的横向标签栏 | [0032](../../design/action-orchestration-workspace/decisions/0032-state-group-tabs-and-default.md) |
+| 2026-11-29 | 状态组导航改为画布顶部居中悬浮分段按钮组（单行组名、与画布浮动控件同高），实时预览上移与工具组同排 | [0033](../../design/action-orchestration-workspace/decisions/0033-state-group-segmented-buttons.md) |
 
 ## 子任务与相关切片
 
@@ -102,6 +107,7 @@ Related: docs/design/action-orchestration-workspace/README.md, docs/material/rep
 | [ZP-2026-0037](../done/ZP-2026-0037-blueprint-canvas-workspace.md) | done | 全幅画布布局与三档验收 |
 | [ZP-2026-0120](../done/ZP-2026-0120-blueprint-edge-unbind-menu.md) | done | 线路解绑菜单 |
 | [ZP-2026-0121](../deferred/ZP-2026-0121-blueprint-controlled-trigger-port-binding.md) | deferred | 受控端口连线，重启条件见 [0019](../../design/action-orchestration-workspace/decisions/0019-defer-port-binding-before-mvp.md) |
+| [ZP-2026-0187](../done/ZP-2026-0187-blueprint-state-group-tabs.md) | done | 默认状态组与横向状态组标签 |
 
 ## 剩余范围与开放问题
 
@@ -118,11 +124,13 @@ Related: docs/design/action-orchestration-workspace/README.md, docs/material/rep
 
 ## 代码落点
 
-- `src/playground/pet-playground-action-orchestration-workflow-demo.ts`：demo markup、交互装配与 standalone 入口。
-- `src/playground/pet-action-orchestration-workflow-view-model.ts`：领域事实到节点 / 边的投影，含单元测试。
-- `src/playground/blueprint-action-inspector.ts`：属性卡渲染与折叠层级。
-- `src/playground/pet-action-workflow-dropdown.ts`：标题菜单与状态组下拉的焦点、键盘与互斥行为。
-- `src/styles/playground-action-orchestration-workflow.css`：画布、节点、inspector 与 standalone 响应式布局。
+- `src/action-authoring/action-workflow-workspace.ts`：正式 authoring renderer、交互装配与 workspace state。
+- `src/action-authoring/pet-action-orchestration-workflow-view-model.ts`：领域事实到节点 / 边的投影，含单元测试。
+- `src/action-authoring/pet-action-workflow-preview.ts`：suite projection 和隔离 runtime preview adapter。
+- `src/action-authoring/blueprint-action-inspector.ts`：属性卡渲染与折叠层级。
+- `src/action-authoring/pet-action-workflow-dropdown.ts`：蓝图命令菜单的焦点、键盘与关闭行为。
+- `src/styles/action-authoring-workflow.css`：正式 console 和 standalone 共享的画布样式。
+- `src/playground/pet-playground-action-orchestration-workflow-demo.ts`：仅保留历史导入路径兼容；standalone demo 由 `pet-playground-registry.ts` 适配。
 - `src/console/action-editor-material-pool.ts`、`src/styles/action-editor-material-pool.css`：素材管理页的套组式卡片与预览层。
 - `src/playground/pet-playground-registry.ts`、`src/styles.css`：demo 注册与样式导入顺序。
 

@@ -1,10 +1,10 @@
 import { BUILT_IN_ASSET_REGISTRY, type InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
+import { DEFAULT_PET_SUITE_ID, type PetGalleryItem, type PetSuite } from '../suite/pet-suite-model';
 import {
   collectGalleryAssetUsage,
   resolveGalleryItemUsage,
 } from './pet-gallery-usage';
-import type { PetGalleryItem, PetPreferences, PetSuite } from '../state/pet-preferences-types';
-import { DEFAULT_PET_SUITE_ID } from '../state/pet-preferences-types';
+import type { PetPreferences } from './pet-preferences-types';
 
 export interface PetGalleryBatchDeleteSummary {
   /** Number of distinct item IDs in the frozen request. */

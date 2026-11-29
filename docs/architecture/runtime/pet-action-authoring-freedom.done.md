@@ -364,11 +364,11 @@ Control Surface / AI / Scheduler
 
 当前方案已落地。已完成 suite-scoped trigger bindings、runtime trigger target projection、action authoring policy、非静息 runtime template catalog / adapter、更多行为家族创建入口、点击 / 右键 / scheduler / AI trigger 映射编辑 UI，以及结构化模板适配成功 / 失败结果。
 
-- `src/state/pet-system-suite-template.ts`：System Suite Template Registry 与默认模板 seed/reset 来源；
-- `src/state/pet-suite-policy.ts`：suite provenance、template-seeded 判断与 suite policy projection；
-- `src/state/pet-trigger-bindings.ts`：suite-scoped trigger token、默认绑定、clone 与 sanitize；
+- `src/suite/pet-system-suite-template.ts`：System Suite Template Registry 与默认模板 seed/reset 来源；
+- `src/suite/pet-suite-policy.ts`：suite provenance、template-seeded 判断与 suite policy projection；
+- `src/suite/pet-trigger-bindings.ts`：suite-scoped trigger token、默认绑定、clone 与 sanitize；
 - `src/state/pet-preferences-types.ts`：`PetPreferences` / `PetSuite` / `PetPortableSuite` 的 `triggerBindings` 字段；
-- `src/state/pet-preferences-suite-library.ts`：默认 working suite seed、旧 `default-suite` provenance migration、suite library sanitize、portable suite sanitize 与 trigger binding 悬空引用整理；
+- `src/suite/pet-suite-normalization.ts`：默认 working suite seed、旧 `default-suite` 规范化与 trigger binding 悬空引用整理；
 - `src/state/pet-preferences-service-state.ts`：删除动作组时同步把指向该动作组的 trigger binding 整理为无响应；
 - `src/suite/pet-action-editor-model.ts`：动作组定义、可删除保护、创建动作组、模板摘要投影、全非静息 runtime template catalog 消费与 `ActionGroupAuthoringPolicy`；
 - `src/console/action-editor.ts`：动作编辑卡片、全模板选择、动作组列表、非静息创建入口与卡片内点击 / 右键 / scheduler / AI 触发方式编辑 UI；删除 / 模板控件已消费 authoring policy；

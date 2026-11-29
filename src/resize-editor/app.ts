@@ -4,6 +4,7 @@ import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-produc
 import { resolvePetLayoutContract } from "../pet-app/layout";
 import { isTauriRuntime } from "../pet-app/runtime-environment";
 import { renderPetSubjectStage } from "../runtime/pet-stage";
+import { applyPetVisualTransform } from "../asset-store/pet-visual-scaling";
 import { clampPetScale } from "../state/pet-preferences";
 import {
   emitPetResizeEditorEvent as emit,
@@ -150,7 +151,7 @@ export async function mountPetResizeEditorApp(
       (payload.mainWindow.outerPositionPhysicalPx.y -
         payload.overlay.originPhysicalPx.y) /
       payload.overlay.scaleFactor;
-    const initialLayout = resolvePetLayoutContract(payload.petScale, false);
+    const initialLayout = resolvePetLayoutContract(payload.petScale, false, undefined, payload.visualCalibration);
     const initialAnchor = {
       x:
         initialMainLeft +
@@ -431,10 +432,12 @@ export async function mountPetResizeEditorApp(
       requestedMaxScale: payload.maxPetScale,
       controlsSafeAreaLogicalPx,
     });
-    const effectiveMaxLayout = resolvePetLayoutContract(effectiveMaxScale, false);
+    const effectiveMaxLayout = resolvePetLayoutContract(effectiveMaxScale, false, undefined, payload.visualCalibration);
     const maxLayout = resolvePetLayoutContract(
       resolveResizeEditableMaxScale(payload.maxPetScale),
       false,
+      undefined,
+      payload.visualCalibration,
     );
     const layoutAnchor = resolveBottomCenterSliderLayoutAnchor({
       payload,
@@ -508,14 +511,15 @@ export async function mountPetResizeEditorApp(
     anchor: LogicalPoint | null = null,
   ): void {
     const initialAnchor = anchor ?? resolveInitialBottomCenterAnchor(payload);
-    const draftLayout = resolvePetLayoutContract(draftScale, false);
-    const draftEditingLayout = resolvePetLayoutContract(draftScale, true);
+    const draftLayout = resolvePetLayoutContract(draftScale, false, undefined, payload.visualCalibration);
+    const draftEditingLayout = resolvePetLayoutContract(draftScale, true, undefined, payload.visualCalibration);
     const nextPosition =
       activeResizeSession && anchor
         ? resolveSubjectPositionFromAnchor({
             anchor: initialAnchor,
             corner: activeResizeSession.corner,
             scale: draftScale,
+            visualCalibration: payload.visualCalibration,
           })
         : {
             x: initialAnchor.x - draftLayout.subjectFrameSize.width / 2,
@@ -633,7 +637,7 @@ export async function mountPetResizeEditorApp(
     }
 
     const position = readSubjectPosition(subject);
-    const layout = resolvePetLayoutContract(draftScale, false);
+    const layout = resolvePetLayoutContract(draftScale, false, undefined, activePayload.visualCalibration);
     const overlayOriginPhysicalPx =
       await resolveCurrentOverlayOriginPhysicalPx();
 
@@ -678,7 +682,7 @@ export async function mountPetResizeEditorApp(
     draftScale = clampPetScale(draftScale, {
       max: resolveEffectiveScaleMax(activePayload),
     });
-    const layout = resolvePetLayoutContract(draftScale, false);
+    const layout = resolvePetLayoutContract(draftScale, false, undefined, activePayload.visualCalibration);
     stage.style.setProperty("--pet-scale", String(draftScale));
     stage.style.setProperty(
       "--pet-subject-frame-width",
@@ -700,7 +704,20 @@ export async function mountPetResizeEditorApp(
     const visualRectInSubject = resolvePreviewVisualRect(
       activePayload.visualGeometry,
       layout.subjectFrameSize,
+      activePayload.visualScale ?? 1,
     );
+    const visibleImage = subject.querySelector<HTMLImageElement>(".pet-image");
+    if (visibleImage && activePayload.visualGeometry.status === "ready") {
+      applyPetVisualTransform(
+        visibleImage,
+        activePayload.visualGeometry.geometry,
+        layout.subjectFrameSize,
+        activePayload.visualScale ?? 1,
+      );
+    } else if (visibleImage) {
+      visibleImage.style.removeProperty("transform");
+      visibleImage.style.removeProperty("transform-origin");
+    }
     subject.style.setProperty("--pet-visual-left-px", `${visualRectInSubject.left}px`);
     subject.style.setProperty("--pet-visual-top-px", `${visualRectInSubject.top}px`);
     subject.style.setProperty("--pet-visual-right-px", `${visualRectInSubject.right}px`);
@@ -885,12 +902,13 @@ export async function mountPetResizeEditorApp(
       startScreenX: event.screenX,
       startScreenY: event.screenY,
       startScale: draftScale,
-      startSubjectFrameSize: resolvePetLayoutContract(draftScale, false)
+      startSubjectFrameSize: resolvePetLayoutContract(draftScale, false, undefined, activePayload.visualCalibration)
         .subjectFrameSize,
       anchor: resolveSubjectAnchorPoint(
         readSubjectPosition(subject),
         draftScale,
         corner,
+        activePayload.visualCalibration,
       ),
     };
     window.addEventListener("mousemove", handleWindowMouseMove);

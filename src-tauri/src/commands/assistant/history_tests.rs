@@ -85,10 +85,24 @@ async fn history_namespace_never_falls_through_to_disk_or_writes() {
             "{result}"
         );
     }
-    assert!(fs::read_dir(task.workspace_path())
+    // 被拒绝的调用没有落到磁盘：工作区里只剩宿主初始化的标准入口。
+    let mut written: Vec<String> = fs::read_dir(task.workspace_path())
         .unwrap()
-        .next()
-        .is_none());
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    written.sort();
+    assert_eq!(
+        written,
+        [
+            ".tmp",
+            "AGENTS.md",
+            "ENVIRONMENT.md",
+            "PROJECTS.md",
+            "deliverables",
+            "projects",
+            "work"
+        ]
+    );
     assert!(task.state.lock().unwrap().tasks[0].approval.is_none());
 }
 
@@ -146,7 +160,7 @@ async fn separate_app_local_data_root_stays_private_to_real_file_tools() {
     task.state
         .lock()
         .unwrap()
-        .protect_app_local_data(fixture.root.path().join("local-data"));
+        .protect_private_root(fixture.root.path().join("local-data"));
     assert_eq!(
         query(&mut task, "read", json!({"path":fixture.database})).await["code"],
         "private-app-data"
@@ -169,12 +183,12 @@ async fn same_app_local_data_root_preserves_workspace_and_protects_raw_history()
     {
         let mut state = task.state.lock().unwrap();
         let private_count = state.private_roots.len();
-        state.protect_app_local_data(app_root.clone());
+        state.protect_private_root(app_root.clone());
         #[cfg(unix)]
         {
             let alias = root.path().join("local-data-alias");
             std::os::unix::fs::symlink(&app_root, &alias).unwrap();
-            state.protect_app_local_data(alias);
+            state.protect_private_root(alias);
         }
         assert_eq!(state.private_roots.len(), private_count);
         state.permission = "full".into();

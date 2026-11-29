@@ -62,7 +62,7 @@ uv run zpet-hatch status --run-dir "/path/to/run" --package-output "/path/to/run
 
 ## 当前 v3 构包与校验
 
-“已有透明图 → 可安装 v3 包”的受支持入口是 `zpet assemble`：作者提供 `zpet-authoring-config` v1 JSON，必填 `metadata.name/version`；可用 `images` 模式按图片键推导组，也可用 `assets` + 显式 `actionGroups` / `actionRoutes` 指定稳定组 ID、组显示字段、行为、素材池和路由。显式组恰有一个 idle，组素材引用必须覆盖全部声明 assets；`interaction.freeActivity` 以组 ID 选择调度池，空数组关闭调度池。可选 persona / lore / avatar；不需要手写 manifest，也不依赖本地生成服务。Hatch 的 `actionPlan` 只负责生成阶段，不能直接作为 authoring-config。输出文件名带 `-v<版本>` 时必须与包内版本一致；默认拒绝覆盖，写包原子，旁边产出 `zpet-assemble-report` v1（sha256、素材映射、组/路由计数、canonical 判定）。
+“已有透明图 → 可安装 v3 包”的受支持入口是 `zpet assemble`：作者提供 `zpet-authoring-config` v1 JSON，必填 `metadata.name/version`；可用 `images` 模式按图片键推导组，也可用 `assets` + 显式 `actionGroups` / `actionRoutes` 指定稳定组 ID、组显示字段、行为、素材池和路由。显式组恰有一个 idle，组素材引用必须覆盖全部声明 assets；`interaction.freeActivity` 以组 ID 选择调度池，空数组关闭调度池。`idleMotionStyle` 可设为 `vertical` 以使用上下呼吸，缺省或 `sway` 使用呼吸轻摆。可选 persona / lore / avatar；不需要手写 manifest，也不依赖本地生成服务。Hatch 的 `actionPlan` 只负责生成阶段，不能直接作为 authoring-config。输出文件名带 `-v<版本>` 时必须与包内版本一致；默认拒绝覆盖，写包原子，旁边产出 `zpet-assemble-report` v1（sha256、素材映射、组/路由计数、canonical 判定）。
 
 ```bash
 uv run zpet assemble --config "/path/to/工程/pet.json" --output "/path/to/工程/exports/角色名-v0.1.0.zpet" --canonical-validator "/path/to/z-pet/dist-authoring/zpet-canonical-validate.mjs"

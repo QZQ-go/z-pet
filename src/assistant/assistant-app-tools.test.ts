@@ -150,6 +150,61 @@ describe('assistant app tool executor', () => {
 		memoryDriver.__index = null;
 	});
 
+	it.each([
+		{ name: 'known package path', payloadPath: 'projects/pet/exports/new.zpet', sourceKind: undefined, picked: undefined, deliveredKind: 'zpet' },
+		{ name: 'file picker', payloadPath: undefined, sourceKind: undefined, picked: '/Downloads/new.zip', deliveredKind: 'zip' },
+		{ name: 'directory picker', payloadPath: undefined, sourceKind: 'directory' as const, picked: '/Downloads/new-pet', deliveredKind: 'directory' },
+	])('delivers a $name once without installing', async ({ payloadPath, sourceKind, picked, deliveredKind }) => {
+		const submit = vi.fn();
+		const { client, executor, resolved } = createHarness({ installService: { submit } as never });
+		const receipt = { requestId: 'delivery-1', sourceKind: deliveredKind, payloadBytes: 123, payloadSha256: 'a'.repeat(64) };
+		client.deliverInboxPayload.mockResolvedValue(receipt);
+		openDialogMock.mockResolvedValue(picked);
+		const request = hostRequest({ tool: 'suite_package_select', requestId: undefined, payloadPath, sourceKind });
+		executor.observe(request);
+		executor.observe(request);
+		await waitUntil(() => resolved.length > 0);
+		if (payloadPath) {
+			expect(openDialogMock).not.toHaveBeenCalled();
+		} else {
+			expect(openDialogMock).toHaveBeenCalledTimes(1);
+			expect(openDialogMock).toHaveBeenCalledWith(sourceKind === 'directory'
+				? { multiple: false, directory: true }
+				: { multiple: false, filters: [{ name: 'z-pet package', extensions: ['zpet', 'zip'] }] });
+		}
+		expect(client.deliverInboxPayload).toHaveBeenCalledTimes(1);
+		expect(client.deliverInboxPayload).toHaveBeenCalledWith('pet-1', payloadPath ?? picked);
+		expect(resolved).toEqual([{ requestId: request.id, result: { ok: true, code: 'ok', ...receipt } }]);
+		expect(submit).not.toHaveBeenCalled();
+	});
+
+	it('resolves a cancelled picker once without delivering or reopening it', async () => {
+		const { client, executor, resolved } = createHarness();
+		openDialogMock.mockResolvedValue(null);
+		const request = hostRequest({ tool: 'suite_package_select', requestId: undefined });
+		executor.observe(request);
+		await waitUntil(() => resolved.length > 0);
+		executor.observe(request);
+		expect(openDialogMock).toHaveBeenCalledTimes(1);
+		expect(client.deliverInboxPayload).not.toHaveBeenCalled();
+		expect(resolved).toEqual([{ requestId: request.id, result: { ok: false, code: 'user-declined' } }]);
+	});
+
+	it('installs a known package path directly and records the staged inbox result', async () => {
+		const submit = vi.fn(async () => ({ status: 'committed', job: { operationId: 'op-staged' }, suiteId: 'new', suiteName: 'New pet', assetCount: 1 }));
+		const { client, executor, receipts, resolved, setActiveSuiteId } = createHarness({ installService: { submit } as never });
+		client.deliverInboxPayload.mockResolvedValue({ requestId: 'req-staged', operationId: 'op-staged', payload: 'payload.zpet', payloadSha256: 'a'.repeat(64) });
+		const request = hostRequest({ tool: 'suite_package_install', requestId: undefined, payloadPath: 'projects/pet/exports/new.zpet' });
+		executor.observe(request);
+		await waitUntil(() => resolved.length > 0);
+		expect(openDialogMock).not.toHaveBeenCalled();
+		expect(client.deliverInboxPayload).toHaveBeenCalledWith('pet-1', request.payloadPath);
+		expect(submit).toHaveBeenCalledWith({ path: '/workspace/inbox/req-staged/payload.zpet' }, { origin: 'assistant', operationId: 'op-staged', waitMs: 15_000 });
+		expect(resolved[0].result).toMatchObject({ requestId: 'req-staged', status: 'committed', suiteId: 'new' });
+		expect(receipts[0]).toMatchObject({ requestId: 'req-staged', status: 'installed' });
+		expect(setActiveSuiteId).not.toHaveBeenCalled();
+	});
+
 	it('inspects a delivered archive and returns a low-sensitive summary', async () => {
 		const bundle = createBundle();
 		bundle.manifest.metadata.author = '';
@@ -400,16 +455,47 @@ describe('assistant app tool executor', () => {
 		expect(harness.receipts[0]).toMatchObject({ status: 'rejected' });
 	});
 
-	it('activates a suite after confirmation and reports the previous suite', async () => {
+	it('activates a suite directly on an explicit instruction and reports the previous suite', async () => {
 		const harness = createHarness();
-		await harness.executor.runActivate(hostRequest({
+		harness.executor.observe(hostRequest({
 			tool: 'suite_activate',
-			kind: 'confirm',
+			kind: 'auto',
+			requestId: undefined,
 			suiteId: harness.snapshot.suiteLibrary.activeSuiteId,
 		}));
+		await waitUntil(() => harness.resolved.length > 0);
 		expect(harness.setActiveSuiteId).toHaveBeenCalledTimes(1);
 		expect(harness.resolved[harness.resolved.length - 1].result).toMatchObject({ ok: true, code: 'ok' });
 		expect(harness.resolved[harness.resolved.length - 1].result.previousSuiteId).toBe(harness.snapshot.suiteLibrary.activeSuiteId);
+	});
+
+	it('fails an unknown confirm host request immediately instead of waiting', async () => {
+		const harness = createHarness();
+		harness.executor.observe(hostRequest({ kind: 'confirm', tool: 'suite_activate_v2', requestId: undefined }));
+		await waitUntil(() => harness.resolved.length > 0);
+		expect(harness.resolved[0].result).toEqual({ ok: false, code: 'unsupported-tool' });
+	});
+
+	it('runs a plan-covered hatch retry automatically without a card', async () => {
+		invokeMock.mockImplementation(async (command: string) => {
+			if (command === 'hatch_task_retry') {
+				return { taskId: 'hatch-abc123', status: 'queued', phase: 'package', petName: '角色' };
+			}
+			if (command === 'hatch_task_start_pipeline') {
+				return { taskId: 'hatch-abc123', status: 'running', phase: 'package', petName: '角色' };
+			}
+			return undefined;
+		});
+		const harness = createHarness();
+		harness.executor.observe(hostRequest({
+			tool: 'pet_hatch_retry',
+			kind: 'auto',
+			requestId: undefined,
+			hatchTaskId: 'hatch-abc123',
+			hatchRetryKind: 'repackage',
+		}));
+		await waitUntil(() => harness.resolved.length > 0);
+		expect(harness.resolved[0].result).toMatchObject({ ok: true, code: 'ok', taskId: 'hatch-abc123' });
 	});
 
 	it('lists AI connections without exposing credential material', async () => {
@@ -433,7 +519,7 @@ describe('assistant app tool executor', () => {
 		expect(JSON.stringify(result)).not.toContain('ai-connection');
 	});
 
-	it('toggles the external skill source after confirmation', async () => {
+	it('applies an explicit external skill source instruction directly', async () => {
 		invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
 			if (command === 'skills_set_external_discovery') {
 				return { ok: true, code: 'ok', externalDiscovery: args?.enabled };
@@ -441,11 +527,12 @@ describe('assistant app tool executor', () => {
 			return undefined;
 		});
 		const harness = createHarness();
-		await harness.executor.runSkillExternalDiscovery(hostRequest({
+		harness.executor.observe(hostRequest({
 			tool: 'skills_set_external_discovery',
-			kind: 'confirm',
+			kind: 'auto',
 			enabled: true,
 		}));
+		await waitUntil(() => harness.resolved.length > 0);
 		expect(invokeMock).toHaveBeenCalledWith('skills_set_external_discovery', { enabled: true });
 		expect(harness.resolved[harness.resolved.length - 1].result).toEqual({
 			ok: true,
@@ -522,7 +609,7 @@ describe('assistant app tool executor', () => {
 		expect(harness.resolved[0].result).toEqual({ ok: false, code: 'resource-changed' });
 	});
 
-	it('forwards the confirmed interaction profile into the hatch create request', async () => {
+	it('forwards idle motion and interaction choices into the hatch create request', async () => {
 		invokeMock.mockImplementation(async (command: string) => {
 			if (command === 'hatch_task_create') {
 				return { taskId: 'hatch-def456', status: 'queued', phase: 'prepare', petName: '守夜人' };
@@ -538,6 +625,7 @@ describe('assistant app tool executor', () => {
 			kind: 'confirm',
 			petName: '守夜人',
 			referencePath: '/tmp/refs/guard.png',
+			idleMotionStyle: 'vertical',
 			interactionProfile: {
 				relationship: '高冷的男性守夜人，公事公办',
 				upperBodyClick: 'observe',
@@ -559,6 +647,7 @@ describe('assistant app tool executor', () => {
 			request: {
 				profileId: 'neutral-minimal',
 				petName: '守夜人',
+				idleMotionStyle: 'vertical',
 				actionPlan: expect.objectContaining({ format: 'z-pet-action-plan', version: 1, groups: expect.arrayContaining([expect.objectContaining({ id: 'grooming' })]) }),
 				interactionProfile: {
 					relationship: '高冷的男性守夜人，公事公办',

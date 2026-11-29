@@ -246,6 +246,9 @@ describe("AI model routing", () => {
           apiFormat: "anthropic-messages" as const,
           upstreamModelId: "provider/minimax-m2.7",
           supportsVision: false,
+          contextWindowTokens: 204_800,
+          maxOutputTokens: 32_000,
+          thinkingIntensity: "high" as const,
         },
       ],
     }
@@ -267,6 +270,9 @@ describe("AI model routing", () => {
         apiFormat: "anthropic-messages",
         upstreamModelId: "provider/minimax-m2.7",
         supportsVision: false,
+        contextWindowTokens: 204_800,
+        maxOutputTokens: 32_000,
+        thinkingIntensity: "high",
       },
       route: {
         providerId: "openai-compatible",

@@ -281,7 +281,7 @@ function getAiConnectionFormFeedback(
 		return { summary: "服务商正在限流，请稍后重试。" };
 	}
 
-	return { summary: "连接测试失败，请检查 Key、模型和 API 地址。" };
+	return { summary: "连接测试失败，请检查 API Key、模型和 API 地址。" };
 }
 
 function getAiConnectionTestSaveBlocker({
@@ -341,28 +341,28 @@ function getAiConnectionTestSaveBlocker({
 
 function formatAiCredentialPolicyLabel(policy: AiCredentialPolicy): string {
 	if (policy === "none") {
-		return "无需 API 密钥";
+		return "无需 API Key";
 	}
 
 	if (policy === "optional") {
-		return "API 密钥可选";
+		return "API Key 可选";
 	}
 
-	return "API 密钥 *";
+	return "API Key *";
 }
 
 function formatAiCredentialPolicyHelp(
 	policy: AiCredentialPolicy,
 ): string {
 	if (policy === "none") {
-		return "无需 API Key。";
+		return "该服务未启用鉴权，不需要填写。";
 	}
 
 	if (policy === "optional") {
 		return "未开启服务鉴权时可留空。";
 	}
 
-	return "密钥仅保存在本机。";
+	return "API Key 仅保存在本机。";
 }
 
 function formatAiAuthPolicyOptionLabel(policy: AiCredentialPolicy): string {
@@ -415,7 +415,7 @@ function renderAiSettingsModelEditor({
 			const formatSelectId = `console-ai-model-api-format-${modelId}`;
 			const modelLabel = model?.displayName ?? modelId;
 			const modelApiFormatSelectOptions: SelectMenuOption[] = [
-				{ value: "", label: "跟随连接" },
+				{ value: "", label: "跟随服务商" },
 				...modelApiFormatOptions.map((format) => ({ value: format, label: formatAiApiFormatLabel(format) })),
 				...(aiSettings.providerId === "openai-compatible"
 					? (["anthropic-messages", "gemini-generate-content"] as const).map((format) => ({ value: format, label: formatAiApiFormatLabel(format) }))
@@ -486,7 +486,7 @@ function renderAiSettingsModelEditor({
 				</details><details class="pet-ai-config-manual-models" data-ai-manual-models open>
 					<summary>手动添加模型 ID</summary>
 					<div class="pet-ai-config-manual-models__body">
-						<small class="pet-ai-config-model-catalog-note">手动模型保存后为“未验证”状态，可用连接测试确认真实可用性。</small>
+						<small class="pet-ai-config-model-catalog-note">手动模型保存后为“未测试”状态，可在模型池测试确认真实可用性。</small>
 						<div class="pet-ai-config-model-entry">
 							<textarea id="console-ai-model-entry" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ai-config-model-entry__input" data-ai-model-list-input rows="2" placeholder="输入模型 ID，回车添加；也可粘贴多行"></textarea>
 							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-add>添加</button>
@@ -954,14 +954,14 @@ export function renderAiSettingsFormDialog({
 											<span class="pet-ai-config-form-row__label">${escapeHtml(formatAiCredentialPolicyLabel(credentialPolicy))}</span>
 											<span class="pet-ai-config-form-row__control">
 												<span class="pet-ai-config-credential-fields">
-													<input id="console-ai-api-key" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-credential-input type="password" autocomplete="off" placeholder="${aiSettings.clearStoredCredential ? "保存后清除原密钥；也可填写新 Key" : aiCredentialStore.getCredentialStatus(aiSettings.credentialRef ?? aiSettings.providerId, aiSettings.providerId).status === "configured" ? "已保存，留空保留原密钥" : "输入 API Key"}" />
+													<input id="console-ai-api-key" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-credential-input type="password" autocomplete="off" placeholder="${aiSettings.clearStoredCredential ? "保存后清除原 API Key；也可填写新 API Key" : aiCredentialStore.getCredentialStatus(aiSettings.credentialRef ?? aiSettings.providerId, aiSettings.providerId).status === "configured" ? "已保存，留空保留原 API Key" : "输入 API Key"}" />
 													${
 														aiCredentialStore.getCredentialStatus(aiSettings.credentialRef ?? aiSettings.providerId, aiSettings.providerId).status === "configured"
 															? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-ai-config-credential-clear" type="button" data-ai-credential-clear>${aiSettings.clearStoredCredential ? "撤销清除 Key" : "保存时清除 Key"}</button>`
 															: ""
 													}
 												</span>
-												${aiSettings.clearStoredCredential ? '<small role="status">原密钥将在保存时清除，放弃修改会保留原密钥。</small>' : ""}
+												${aiSettings.clearStoredCredential ? '<small role="status">原 API Key 将在保存时清除，放弃修改会保留原 API Key。</small>' : ""}
 												<small>${escapeHtml(credentialPolicyHelp)}</small>
 												${renderAiFieldFeedback("credential", fieldFeedback.credential)}
 											</span>

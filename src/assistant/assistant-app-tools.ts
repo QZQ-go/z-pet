@@ -82,6 +82,9 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 	const bundles = new Map<string, PetSuitePackageBundle>();
 	const handled = new Set<string>();
 	const running = new Set<string>();
+	// Confirm requests this host build can still operate (ZP-2026-0183);
+	// anything else fails immediately so the waiting turn can finish.
+	const CONFIRM_TOOLS = new Set(['pet_hatch_start', 'pet_hatch_retry', 'skill_run']);
 
 	function preferences(): PetPreferences | null {
 		return options.preferencesService?.getSnapshot() ?? null;
@@ -207,7 +210,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		};
 	}
 
-	/** Auto tools: connection list, package inspect and install preview. */
+	/** Runs the native host requests classified as automatic. */
 	async function runAuto(request: AssistantHostRequest): Promise<void> {
 		if (handled.has(request.id) || !running.has(request.id)) return;
 		try {
@@ -226,6 +229,32 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 						reason: null,
 					})),
 				});
+				return;
+			}
+			if (request.tool === 'suite_activate') {
+				await activateSuite(request);
+				return;
+			}
+			if (request.tool === 'skills_set_external_discovery') {
+				await setExternalDiscovery(request);
+				return;
+			}
+			// ZP-2026-0183: native classifies these as auto when an approved
+			// generation plan covers them or the bundled script identity checks out.
+			if (request.tool === 'pet_hatch_start') {
+				await executeHatchStart(request);
+				return;
+			}
+			if (request.tool === 'pet_hatch_retry') {
+				await executeHatchRetry(request);
+				return;
+			}
+			if (request.tool === 'skill_run') {
+				await executeSkillRun(request);
+				return;
+			}
+			if (request.tool === 'suite_package_select') {
+				await selectPackage(request);
 				return;
 			}
 			if (request.tool === 'suite_package_inspect') {
@@ -378,6 +407,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 				// A supplied path still enters the managed inbox first; that is
 				// the delivery step, not an install confirmation.
 				const delivery = await client.deliverInboxPayload(suiteId, requestedPath);
+				request = { ...request, requestId: delivery.requestId };
 				operationId = delivery.operationId;
 				expectedPackageSha256 = delivery.payloadSha256;
 				path = `${workspace}/inbox/${delivery.requestId}/${delivery.payload}`;
@@ -485,10 +515,27 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		});
 	}
 
-	async function deliver(path: string, request: AssistantHostRequest): Promise<void> {		const suiteId = options.getSuiteId();
+	async function selectPackage(request: AssistantHostRequest): Promise<void> {
+		const suiteId = options.getSuiteId();
 		if (!suiteId) {
 			await failTool(request, 'host-unavailable');
 			return;
+		}
+		let path = request.payloadPath;
+		if (!path) {
+			try {
+				const picked = request.sourceKind === 'directory'
+					? await openFileDialog({ multiple: false, directory: true })
+					: await openFileDialog({ multiple: false, filters: [{ name: 'z-pet package', extensions: ['zpet', 'zip'] }] });
+				if (typeof picked !== 'string' || !picked.trim()) {
+					await failTool(request, 'user-declined');
+					return;
+				}
+				path = picked;
+			} catch {
+				await failTool(request, 'selection-failed');
+				return;
+			}
 		}
 		try {
 			const delivery = await client.deliverInboxPayload(suiteId, path);
@@ -506,44 +553,176 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		}
 	}
 
+	/**
+	 * Switches the active suite on an explicit chat instruction (ZP-2026-0183).
+	 * The model activates only a uniquely named suite; the card is gone, so the
+	 * host executes directly and reports the real outcome.
+	 */
+	async function activateSuite(request: AssistantHostRequest): Promise<void> {
+		if (handled.has(request.id)) return;
+		running.add(request.id);
+		const target = request.suiteId;
+		if (!target || !options.preferencesOperations) {
+			await failTool(request, 'host-unavailable');
+			return;
+		}
+		const snapshot = preferences();
+		if (!snapshot?.suiteLibrary.suites.some((suite) => suite.id === target)) {
+			await failTool(request, 'suite-not-found');
+			return;
+		}
+		const previousSuiteId = snapshot.suiteLibrary.activeSuiteId;
+		const outcome = await options.preferencesOperations.setActiveSuiteId(target);
+		if (outcome.status === 'committed' || outcome.status === 'unchanged') {
+			await resolveTool(request, {
+				ok: true,
+				code: 'ok',
+				suiteId: target,
+				previousSuiteId,
+			});
+			return;
+		}
+		await failTool(request, outcome.status === 'conflict' ? 'revision-conflict' : 'activate-failed');
+	}
+
+	/** Applies an explicit external-skill-source instruction directly (ZP-2026-0183). */
+	async function setExternalDiscovery(request: AssistantHostRequest): Promise<void> {
+		if (handled.has(request.id)) return;
+		running.add(request.id);
+		const enabled = request.enabled;
+		if (typeof enabled !== 'boolean') {
+			await failTool(request, 'invalid-arguments');
+			return;
+		}
+		try {
+			const ack = await skillsClient.setExternalDiscovery(enabled);
+			if (!ack) {
+				await failTool(request, 'skill-set-failed');
+				return;
+			}
+			await resolveTool(request, { ok: true, code: 'ok', externalDiscovery: ack.externalDiscovery });
+		} catch (error) {
+			const code = typeof error === 'string' ? error : 'skill-set-failed';
+			await failTool(request, code);
+		}
+	}
+
+	/**
+	 * Executes a confirmed or auto-qualified skill_run request (ZP-2026-0158 B).
+	 * Native owns the snapshot, runtime supervision and the pending-host
+	 * resolution; this call only triggers execution and returns the receipt.
+	 */
+	async function executeSkillRun(request: AssistantHostRequest): Promise<void> {
+		if (handled.has(request.id)) return;
+		running.add(request.id);
+		const suiteId = options.getSuiteId();
+		if (!suiteId) {
+			await failTool(request, 'host-unavailable');
+			return;
+		}
+		try {
+			await invoke('assistant_skill_run_execute', {
+				suiteId,
+				taskId: request.taskId,
+				requestId: request.id,
+			});
+			handled.add(request.id);
+		} catch (error) {
+			const code = typeof error === 'string' ? error : 'skill-run-failed';
+			await failTool(request, code);
+		}
+	}
+
+	async function executeHatchRetry(request: AssistantHostRequest): Promise<void> {
+		// `observe` already marks every request running; only a resolved
+		// request may not run again.
+		if (handled.has(request.id)) return;
+		running.add(request.id);
+		const taskId = request.hatchTaskId;
+		const retryKind = request.hatchRetryKind;
+		if (!taskId || !retryKind || (retryKind === 'retry-slot' || retryKind === 'resume-submission') !== Boolean(request.hatchSlotId)) {
+			await failTool(request, 'invalid-arguments'); return;
+		}
+		try {
+			await invoke('hatch_task_retry', { taskId, retryKind, ...(request.hatchSlotId ? { slotId: request.hatchSlotId } : {}) });
+			const started = await invoke<Record<string, unknown>>('hatch_task_start_pipeline', { taskId });
+			await resolveTool(request, { ok: true, code: 'ok', taskId,
+				status: typeof started.status === 'string' ? started.status : 'unknown',
+				phase: typeof started.phase === 'string' ? started.phase : 'unknown',
+				petName: typeof started.petName === 'string' ? started.petName : '桌宠',
+			});
+		} catch (error) { await failTool(request, typeof error === 'string' ? error : 'hatch-command-failed'); }
+	}
+
+	async function executeHatchStart(request: AssistantHostRequest): Promise<void> {
+		if (handled.has(request.id)) return;
+		running.add(request.id);
+		if (request.generationPlan) {
+			const suiteId = options.getSuiteId();
+			if (!suiteId) { await failTool(request, 'host-unavailable'); return; }
+			try {
+				await invoke('assistant_hatch_start_execute', { suiteId, taskId: request.taskId, requestId: request.id });
+				handled.add(request.id);
+			} catch (error) {
+				await failTool(request, typeof error === 'string' ? error : 'hatch-command-failed');
+			}
+			return;
+		}
+		const petName = request.petName;
+		const referencePath = request.referencePath;
+		if (!petName || (!referencePath && !request.generationPlan)) {
+			await failTool(request, 'invalid-arguments');
+			return;
+		}
+		const displayName = referencePath?.split(/[\\/]/).pop() ?? 'reference';
+		try {
+			const createRequest = {
+				profileId: 'neutral-minimal',
+				petName,
+				...(request.description ? { description: request.description } : {}),
+				...(request.style ? { style: request.style } : {}),
+				...(request.idleMotionStyle ? { idleMotionStyle: request.idleMotionStyle } : {}),
+				...(request.interactionProfile ? { interactionProfile: request.interactionProfile } : {}),
+				...(request.actionPlan ? { actionPlan: request.actionPlan } : {}),
+				...(request.generationPlan ? { generationPlan: request.generationPlan } : {}),
+				...(referencePath ? { reference: { kind: 'image' as const, sourcePath: referencePath, displayName } } : {}),
+			};
+			const created = await invoke<Record<string, unknown>>('hatch_task_create', { request: createRequest });
+			const taskId = typeof created.taskId === 'string' ? created.taskId : undefined;
+			if (!taskId) {
+				await failTool(request, 'hatch-command-failed');
+				return;
+			}
+			const started = await invoke<Record<string, unknown>>('hatch_task_start_pipeline', { taskId });
+			await resolveTool(request, {
+				ok: true,
+				code: 'ok',
+				taskId,
+				status: typeof started.status === 'string' ? started.status : 'unknown',
+				phase: typeof started.phase === 'string' ? started.phase : 'unknown',
+				petName: typeof started.petName === 'string' ? started.petName : petName,
+			});
+		} catch (error) {
+			const code = typeof error === 'string' ? error : 'hatch-command-failed';
+			await failTool(request, code);
+		}
+	}
+
 	return {
 		/** Marks a host request as observed; auto requests execute immediately. */
 		observe(request: AssistantHostRequest): void {
 			if (handled.has(request.id) || running.has(request.id)) return;
 			running.add(request.id);
-			if (request.kind === 'auto') void runAuto(request);
+			if (request.kind === 'auto') {
+				void runAuto(request);
+				return;
+			}
+			// A confirm request this build cannot operate fails immediately, so
+			// the turn ends with a readable reason instead of a dead placeholder.
+			if (!CONFIRM_TOOLS.has(request.tool)) void failTool(request, 'unsupported-tool');
 		},
 		isHandled(request: AssistantHostRequest): boolean {
 			return handled.has(request.id);
-		},
-		async selectWithPicker(request: AssistantHostRequest, kind: 'file' | 'directory'): Promise<void> {
-			if (handled.has(request.id)) return;
-			running.add(request.id);
-			try {
-				const picked = kind === 'directory'
-					? await openFileDialog({ multiple: false, directory: true })
-					: await openFileDialog({
-						multiple: false,
-						filters: [{ name: 'z-pet package', extensions: ['zpet', 'zip'] }],
-					});
-				if (typeof picked !== 'string' || !picked.trim()) {
-					await resolveTool(request, { ok: false, code: 'user-declined' });
-					return;
-				}
-				await deliver(picked, request);
-			} catch {
-				await failTool(request, 'selection-failed');
-			}
-		},
-		async deliverRequestedPath(request: AssistantHostRequest): Promise<void> {
-			if (handled.has(request.id)) return;
-			running.add(request.id);
-			const path = request.payloadPath;
-			if (!path) {
-				await failTool(request, 'invalid-arguments');
-				return;
-			}
-			await deliver(path, request);
 		},
 		async decline(request: AssistantHostRequest): Promise<void> {
 			if (handled.has(request.id)) return;
@@ -560,31 +739,6 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 			}
 			await resolveTool(request, { ok: false, code: 'user-declined' });
 		},
-		/**
-		 * Executes a confirmed skill_run request (ZP-2026-0158 B). Native owns the
-		 * snapshot, runtime supervision and the pending-host resolution; this call
-		 * only triggers execution and returns the bounded card receipt.
-		 */
-		async runSkillRun(request: AssistantHostRequest): Promise<void> {
-			if (handled.has(request.id)) return;
-			running.add(request.id);
-			const suiteId = options.getSuiteId();
-			if (!suiteId) {
-				await failTool(request, 'host-unavailable');
-				return;
-			}
-			try {
-				await invoke('assistant_skill_run_execute', {
-					suiteId,
-					taskId: request.taskId,
-					requestId: request.id,
-				});
-				handled.add(request.id);
-			} catch (error) {
-				const code = typeof error === 'string' ? error : 'skill-run-failed';
-				await failTool(request, code);
-			}
-		},
 		suiteNameOf(suiteId: string | undefined): string | undefined {
 			if (!suiteId) return undefined;
 			return preferences()?.suiteLibrary.suites.find((suite) => suite.id === suiteId)?.name;
@@ -594,128 +748,19 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		},
 		/** Unified online install; see runInstall above. */
 		runInstall,
-		/** Switches the active suite after the user confirmed the host card. */
-		async runActivate(request: AssistantHostRequest): Promise<void> {
-			if (handled.has(request.id)) return;
-			running.add(request.id);
-			const target = request.suiteId;
-			if (!target || !options.preferencesOperations) {
-				await failTool(request, 'host-unavailable');
-				return;
-			}
-			const snapshot = preferences();
-			if (!snapshot?.suiteLibrary.suites.some((suite) => suite.id === target)) {
-				await failTool(request, 'suite-not-found');
-				return;
-			}
-			const previousSuiteId = snapshot.suiteLibrary.activeSuiteId;
-			const outcome = await options.preferencesOperations.setActiveSuiteId(target);
-			if (outcome.status === 'committed' || outcome.status === 'unchanged') {
-				await resolveTool(request, {
-					ok: true,
-					code: 'ok',
-					suiteId: target,
-					previousSuiteId,
-				});
-				return;
-			}
-			await failTool(request, outcome.status === 'conflict' ? 'revision-conflict' : 'activate-failed');
-		},
-		/** Toggles the external skill source policy after the user confirmed the card. */
-		async runSkillExternalDiscovery(request: AssistantHostRequest): Promise<void> {
-			if (handled.has(request.id)) return;
-			running.add(request.id);
-			const enabled = request.enabled;
-			if (typeof enabled !== 'boolean') {
-				await failTool(request, 'invalid-arguments');
-				return;
-			}
-			try {
-				const ack = await skillsClient.setExternalDiscovery(enabled);
-				if (!ack) {
-					await failTool(request, 'skill-set-failed');
-					return;
-				}
-				await resolveTool(request, { ok: true, code: 'ok', externalDiscovery: ack.externalDiscovery });
-			} catch (error) {
-				const code = typeof error === 'string' ? error : 'skill-set-failed';
-				await failTool(request, code);
-			}
-		},
 		/**
 		 * Starts a hatch generation task after the user confirmed the card.
 		 * Reuses the existing hatch task facade commands; the model only ever
 		 * sees the opaque taskId and the low-sensitive snapshot projection.
 		 */
 		async runHatchRetry(request: AssistantHostRequest): Promise<void> {
-			if (handled.has(request.id) || running.has(request.id)) return;
-			running.add(request.id);
-			const taskId = request.hatchTaskId;
-			const retryKind = request.hatchRetryKind;
-			if (!taskId || !retryKind || (retryKind === 'retry-slot' || retryKind === 'resume-submission') !== Boolean(request.hatchSlotId)) {
-				await failTool(request, 'invalid-arguments'); return;
-			}
-			try {
-				await invoke('hatch_task_retry', { taskId, retryKind, ...(request.hatchSlotId ? { slotId: request.hatchSlotId } : {}) });
-				const started = await invoke<Record<string, unknown>>('hatch_task_start_pipeline', { taskId });
-				await resolveTool(request, { ok: true, code: 'ok', taskId,
-					status: typeof started.status === 'string' ? started.status : 'unknown',
-					phase: typeof started.phase === 'string' ? started.phase : 'unknown',
-					petName: typeof started.petName === 'string' ? started.petName : '桌宠',
-				});
-			} catch (error) { await failTool(request, typeof error === 'string' ? error : 'hatch-command-failed'); }
+			await executeHatchRetry(request);
 		},
 		async runHatchStart(request: AssistantHostRequest): Promise<void> {
-			if (handled.has(request.id)) return;
-			running.add(request.id);
-			if (request.generationPlan) {
-				const suiteId = options.getSuiteId();
-				if (!suiteId) { await failTool(request, 'host-unavailable'); return; }
-				try {
-					await invoke('assistant_hatch_start_execute', { suiteId, taskId: request.taskId, requestId: request.id });
-					handled.add(request.id);
-				} catch (error) {
-					await failTool(request, typeof error === 'string' ? error : 'hatch-command-failed');
-				}
-				return;
-			}
-			const petName = request.petName;
-			const referencePath = request.referencePath;
-			if (!petName || (!referencePath && !request.generationPlan)) {
-				await failTool(request, 'invalid-arguments');
-				return;
-			}
-			const displayName = referencePath?.split(/[\\/]/).pop() ?? 'reference';
-			try {
-				const createRequest = {
-					profileId: 'neutral-minimal',
-					petName,
-					...(request.description ? { description: request.description } : {}),
-					...(request.style ? { style: request.style } : {}),
-					...(request.interactionProfile ? { interactionProfile: request.interactionProfile } : {}),
-					...(request.actionPlan ? { actionPlan: request.actionPlan } : {}),
-					...(request.generationPlan ? { generationPlan: request.generationPlan } : {}),
-					...(referencePath ? { reference: { kind: 'image' as const, sourcePath: referencePath, displayName } } : {}),
-				};
-				const created = await invoke<Record<string, unknown>>('hatch_task_create', { request: createRequest });
-				const taskId = typeof created.taskId === 'string' ? created.taskId : undefined;
-				if (!taskId) {
-					await failTool(request, 'hatch-command-failed');
-					return;
-				}
-				const started = await invoke<Record<string, unknown>>('hatch_task_start_pipeline', { taskId });
-				await resolveTool(request, {
-					ok: true,
-					code: 'ok',
-					taskId,
-					status: typeof started.status === 'string' ? started.status : 'unknown',
-					phase: typeof started.phase === 'string' ? started.phase : 'unknown',
-					petName: typeof started.petName === 'string' ? started.petName : petName,
-				});
-			} catch (error) {
-				const code = typeof error === 'string' ? error : 'hatch-command-failed';
-				await failTool(request, code);
-			}
+			await executeHatchStart(request);
+		},
+		async runSkillRun(request: AssistantHostRequest): Promise<void> {
+			await executeSkillRun(request);
 		},
 	};
 }

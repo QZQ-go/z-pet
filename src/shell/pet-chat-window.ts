@@ -12,6 +12,11 @@ import {
 } from "./pet-chat-handoff";
 import { resolveNativeToolWindowChrome } from "./window-chrome-policy";
 import { createWindowHandoffId } from "./window-handoff-id";
+export {
+	PET_CHAT_WINDOW_HIDDEN_EVENT,
+	PET_CHAT_WINDOW_SHOWN_EVENT,
+	isPetChatWindowVisibilityPayload,
+} from './pet-chat-window-visibility';
 import {
 	PET_CHAT_CONNECTION_INTENT_EVENT,
 	PET_CHAT_CONNECTION_READY_EVENT,
@@ -274,10 +279,12 @@ async function beginCompanionStageHandoff(
 	chatWindow: PetChatHandoffChatWindow | null,
 	handoffId: string,
 	options: Required<Pick<OpenPetChatWindowOptions, 'handoffController' | 'createHandoffId'>>,
+	revealRetainedWindow?: () => Promise<void>,
 ): Promise<void> {
 	await options.handoffController.beginHandoff({
 		handoffId,
 		chatWindow,
+		...(revealRetainedWindow && { revealRetainedWindow }),
 	});
 }
 
@@ -324,8 +331,13 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
 			: inspectedWindow;
 
     if (existingWindow) {
-      await existingWindow.show();
-      await existingWindow.setFocus();
+			const showAndFocus = async () => {
+				await existingWindow.show();
+				await existingWindow.setFocus();
+			};
+			const isRetainedWindow = !inFlightCreation && typeof existingWindow.isVisible === 'function'
+				&& !await existingWindow.isVisible();
+			if (!isRetainedWindow) await showAndFocus();
 			// Deliver before stage handoff work: the chat domain must pause an old
 			// composer as soon as the explicit connection entry is received.
 			const connectionDelivery = deliverConnectionIntent(existingWindow as ConnectionIntentWindow, connectionIntent);
@@ -336,7 +348,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
           messageId: options.focusTarget.messageId,
         });
       }
-      await beginCompanionStageHandoff(existingWindow, handoffId, handoffOptions);
+			await beginCompanionStageHandoff(existingWindow, handoffId, handoffOptions, isRetainedWindow ? showAndFocus : undefined);
       await refreshSystemPresenceMenu();
 			try {
 				await connectionDelivery;
@@ -364,6 +376,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
       ...resolveNativeToolWindowChrome(),
       transparent: false,
       focus: true,
+      backgroundThrottling: 'disabled' as import('@tauri-apps/api/window').BackgroundThrottlingPolicy,
     });
 
 		let resolveCreated!: (createdWindow: WebviewWindow) => void;
@@ -427,12 +440,11 @@ export async function closePetChatWindow(): Promise<void> {
 	try {
 		const existingWindow = await WebviewWindow.getByLabel(PET_CHAT_WINDOW_LABEL);
 		if (!existingWindow) {
-			await refreshSystemPresenceMenu();
 			return;
 		}
 
+		// The host handles CloseRequested for both the in-app menu and the titlebar.
 		await existingWindow.close();
-		await refreshSystemPresenceMenu();
 	} catch (error) {
 		recordRendererDiagnostic({
 			surface: "chat",

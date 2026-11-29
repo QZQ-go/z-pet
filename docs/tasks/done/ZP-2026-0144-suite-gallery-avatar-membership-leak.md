@@ -168,7 +168,7 @@ Related: ZP-2026-0119, ZP-2026-0126, ZP-2026-0071, ZP-2026-0079
 | 条目清洗 | 原样保留无标签成员；系统模板成员因无 `system:` 前缀且 `src` 为空被丢弃 | `src/state/pet-preferences-sanitizers.ts`、`src/state/pet-system-suite-template.ts` |
 | 启动读取 | `withInstalledAssetRefResolution()` 先 sanitize 内存投影，不改 envelope；后续 convergence 不能据此证明磁盘已修复 | `src/state/pet-preferences-bootstrap.ts` |
 | 归一化诊断 | migration 当前只取 `galleryItems`，忽略 diagnostics；bootstrap 另一次 normalize 才转发诊断 | `src/state/pet-preferences-migration.ts`、`src/state/pet-suite-asset-catalog.ts`、`src/state/pet-preferences-bootstrap.ts` |
-| 引用统计与锁定 | 全库范围统计，外来引用会把本套组条目锁成「使用中」 | `src/gallery/pet-gallery-usage.ts`、`src/console/panels.ts` |
+| 引用统计与锁定 | 全库范围统计，外来引用会把本套组条目锁成「使用中」 | `src/state/pet-gallery-usage.ts`、`src/console/panels.ts` |
 | 导出 | 打包当前套组图库空间的全部非系统素材 | `src/suite/pet-suite-package-export.ts` |
 | 展示过滤 | 头像成品 / 裁切源只在归属套组隐藏 | `src/console/panels.ts`（`createSuiteScopedGalleryItems`） |
 

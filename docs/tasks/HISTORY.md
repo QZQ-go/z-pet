@@ -8,6 +8,18 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0185](./done/ZP-2026-0185-module-boundaries-and-architecture-governance.md) | 模块边界与架构治理路线 | 2026-11-29 |
+| [ZP-2026-0185.1](./done/ZP-2026-0185.1-formal-action-authoring-owner-boundary.md) | 正式动作 authoring owner 与 playground 边界 | 2026-11-29 |
+| [ZP-2026-0185.2](./done/ZP-2026-0185.2-suite-state-owner-contract-convergence.md) | 收敛 suite 与 preferences state 的 owner contract | 2026-11-29 |
+| [ZP-2026-0185.3](./done/ZP-2026-0185.3-console-section-contract-separation.md) | 分离 Console section 与 navigation contract | 2026-11-29 |
+| [ZP-2026-0185.4](./done/ZP-2026-0185.4-cross-domain-edge-policy-closure.md) | 补齐跨域依赖边与 AST 门禁 | 2026-11-29 |
+| [ZP-2026-0186](./done/ZP-2026-0186-chat-window-background-task-continuation.md) | 收起聊天窗口后继续执行桌宠任务 | 2026-11-29 |
+| [ZP-2026-0181](./done/ZP-2026-0181-assistant-shared-workspace.md) | 桌宠助理共享工作区与用户数据分离 | 2026-11-28 |
+| [ZP-2026-0182](./done/ZP-2026-0182-ai-settings-provider-management-simplification.md) | AI 设置服务商管理界面精简 | 2026-11-28 |
+| [ZP-2026-0187](./done/ZP-2026-0187-blueprint-state-group-tabs.md) | 交互蓝图默认组与状态组标签导航 | 2026-11-28 |
+| [ZP-2026-0180](./done/ZP-2026-0180-model-thinking-intensity.md) | 按模型调整思考强度 | 2026-11-26 |
+| [ZP-2026-0178](./done/ZP-2026-0178-agent-execution-prompt-and-evaluation.md) | 桌宠人格与 Agent 执行提示分层及评测 | 2026-11-25 |
+| [ZP-2026-0179](./done/ZP-2026-0179-single-agent-daily-tools-baseline.md) | 桌宠独立处理日常事务的 Agent 工具基线 | 2026-11-25 |
 | [ZP-2026-0161](./done/ZP-2026-0161-gitea-first-release-distribution.md) | Gitea 首发与后续 GitHub 发行源接入 | 2026-11-23 |
 | [ZP-2026-0169](./done/ZP-2026-0169-promo-relaunch.md) | Z-Pet 长篇宣传片重新立项与证据调查 | 2026-11-22 |
 | [ZP-2026-0173](./done/ZP-2026-0173-suite-package-upgrade-and-recovery.md) | 桌宠包整包升级与单版本恢复 | 2026-11-21 |

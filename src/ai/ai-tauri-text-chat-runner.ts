@@ -43,6 +43,7 @@ type TauriTextChatCommandArgs = {
   providerId: AiTextStreamRequest["providerId"]
   servicePresetId?: AiTextStreamRequest["servicePresetId"]
   modelId: string
+  reasoning?: "off" | "low" | "high" | "max"
   apiFormat?: AiTextStreamRequest["apiFormat"]
   credentialRef?: AiTextStreamRequest["credentialRef"]
   credentialPolicy?: AiTextStreamRequest["credentialPolicy"]
@@ -240,6 +241,9 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     providerId: request.providerId,
     ...(request.servicePresetId ? { servicePresetId: request.servicePresetId } : {}),
     modelId: route.modelId,
+    ...(request.model?.thinkingIntensity && request.model.thinkingIntensity !== "auto"
+      ? { reasoning: request.model.thinkingIntensity === "light" ? "low" : request.model.thinkingIntensity }
+      : {}),
     ...(request.suiteId ? { suiteId: request.suiteId } : {}),
     apiFormat: request.apiFormat || request.model?.apiFormat ? route.apiFormat : undefined,
     ...(request.credentialRef ? { credentialRef: request.credentialRef } : {}),
@@ -404,6 +408,12 @@ function readExecutionId(value: unknown): string | undefined {
   return executionId.length > 0 && executionId.length <= 128 ? executionId : undefined
 }
 
+function readModelTokenLimit(value: number | undefined): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 0xffff_ffff
+    ? value
+    : undefined
+}
+
 async function* streamNativeChatChannel(
   invoke: AiTauriTextChatInvoker,
   request: AiTextStreamRequest,
@@ -454,8 +464,12 @@ async function* streamNativeChatChannel(
   }
   request.signal?.addEventListener("abort", cancel, { once: true })
   const command = createTauriTextChatCommandArgs(request)
+  const modelContextWindow = readModelTokenLimit(request.model?.contextWindowTokens)
+  const modelMaxOutputTokens = readModelTokenLimit(request.model?.maxOutputTokens)
   const pending = invoke(AI_TAURI_STREAM_TEXT_CHAT_COMMAND, {
     ...command,
+    ...(modelContextWindow === undefined ? {} : { modelContextWindow }),
+    ...(modelMaxOutputTokens === undefined ? {} : { modelMaxOutputTokens }),
     requestId,
     ...(request.trace ? { diagnosticContext: {
       traceId: request.trace.traceId,

@@ -6,8 +6,8 @@ import { collectAppDataAssetReferenceCounts, deleteAppDataAsset, loadAppDataAsse
 import { buildInstalledUserAssetRegistry } from "../asset-store/pet-installed-asset-store";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
-import { exportActivePetSuitePackageArchive, type PetSuitePackageExportDriver } from "../suite/pet-suite-package-export";
-import { importPetSuitePackageBundleWithResult } from "../suite/pet-suite-package-import";
+import type { PetSuitePackageExportDriver } from "../suite/pet-suite-package-export";
+import { exportActivePetSuitePackageArchive, importPetSuitePackageBundleWithResult } from "../state/pet-preferences-package-io";
 import {
   beginImportTransaction,
   finishImportTransaction,

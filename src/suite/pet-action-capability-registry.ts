@@ -1,36 +1,4 @@
-import type { AiPetEmotion } from "../ai/ai-chat-events";
-import {
-  PET_TRIGGER_TOKENS,
-  type PetTriggerToken,
-} from "./pet-trigger-semantics";
-
-/** Canonical trigger input shared by route projection and runtime adapters. */
-export const PET_ACTION_TRIGGER_TOKENS = PET_TRIGGER_TOKENS;
-
-/**
- * Default route targets live beside the capability vocabulary so runtime
- * fallback resolution does not grow a second hand-written trigger table.
- */
-export const PET_ACTION_DEFAULT_TRIGGER_BINDINGS: Readonly<
-  Record<PetTriggerToken, string | null>
-> = {
-  "pet-click.head": "feedback-head-pat",
-  "pet-click.body": "feedback-shy",
-  "context-menu.feedback": "feedback-phone-call",
-  "scheduler.free-activity": "scheduler.free-activity.pool",
-  "ai.action.expression": "expression",
-  "ai.action.expression-singing": "expression-singing",
-  "ai.action.expression-crying": "expression-crying",
-  "ai.action.expression-angry": "expression-angry",
-  "ai.action.expression-happy": "expression-happy",
-  "ai.action.expression-sleepy": "expression-sleepy",
-  "ai.action.expression-smug": "expression-smug",
-  "ai.action.expression-confused": "expression-confused",
-  "ai.expression.happy": "expression-happy",
-  "ai.expression.shy": "feedback-shy",
-  "ai.presence.thinking": "feedback-thinking",
-  "ai.presence.working": "working",
-};
+import type { PetTriggerToken } from "./pet-trigger-semantics";
 
 /**
  * The application side vocabulary for actions that an AI suggestion may ask
@@ -91,18 +59,6 @@ export function resolvePetActionCapabilityTriggerToken(
 > | null {
   return getPetActionCapability(token)?.triggerToken ?? null;
 }
-
-/** Stable fallback order used by both structured action dispatch and emoji feedback. */
-export const PET_ACTION_FALLBACK_TOKENS_BY_EMOTION: Readonly<
-  Record<AiPetEmotion, readonly PetActionCapabilityToken[]>
-> = {
-  happy: ["expression-happy", "expression", "expression-singing"],
-  sad: ["expression-crying", "expression"],
-  shy: ["feedback-shy", "expression"],
-  confused: ["expression-confused", "expression", "expression-angry"],
-  sleepy: ["expression-sleepy"],
-  neutral: ["expression"],
-};
 
 export type PetActionCapabilityDiagnosticCode =
   | "malformed-route"

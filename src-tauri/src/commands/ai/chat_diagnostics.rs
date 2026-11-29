@@ -9,7 +9,6 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
-use tauri::Manager;
 
 const MAX_ENTRY_BYTES: usize = 768 * 1024;
 const MAX_REQUEST_BYTES: u64 = 4 * 1024 * 1024;
@@ -97,9 +96,7 @@ impl ChatTrace {
         provider: &str,
         model: &str,
     ) -> Self {
-        let root = app
-            .path()
-            .app_local_data_dir()
+        let root = crate::profile::app_support::local_data_dir(app)
             .ok()
             .map(|p| p.join("diagnostics/chat"));
         let enabled = capture_enabled(

@@ -55,14 +55,21 @@ pub(crate) fn serve_requests(
     count: usize,
     handler: impl Fn(usize, &mut TcpStream) + Send + 'static,
 ) -> Server {
+    serve_requests_with_body(count, move |index, _, socket| handler(index, socket))
+}
+
+pub(crate) fn serve_requests_with_body(
+    count: usize,
+    handler: impl Fn(usize, &Value, &mut TcpStream) + Send + 'static,
+) -> Server {
     let (listener, sender, request) = bind_test_server();
     let url = test_server_url(&listener);
     let worker = thread::spawn(move || {
         for index in 0..count {
             let mut socket = accept_request(&listener);
             let (headers, body) = read_json_request(&mut socket);
-            sender.send((headers, body)).unwrap();
-            handler(index, &mut socket);
+            sender.send((headers, body.clone())).unwrap();
+            handler(index, &body, &mut socket);
         }
     });
     Server {

@@ -146,6 +146,40 @@ describe("pet-chat-companion-stage-lifecycle", () => {
 		expect(root.querySelector("[data-chat-companion-stage]")).toBe(host);
 	});
 
+	it("applies the active suite’s idle motion and updates it in place", async () => {
+		vi.useFakeTimers();
+		const root = createRoot();
+		const controller = createPetChatCompanionStageLifecycleController({
+			root, traceStore: createAiChatTraceStore(), emit: vi.fn(async () => undefined),
+			getIsPresenceFolded: () => false, onPresenceFoldedChange: vi.fn(),
+		});
+
+		try {
+			const snapshot = createSnapshot();
+			const suite = snapshot.preferences.suiteLibrary.suites[0];
+			suite.idleMotionStyle = "vertical";
+			const mountKey = controller.getMountKey(snapshot);
+			await controller.sync(snapshot, mountKey);
+			const stage = root.querySelector<HTMLElement>(".pet-stage")!;
+			await vi.advanceTimersByTimeAsync(400);
+			const verticalTransform = stage.style.getPropertyValue("--pet-idle-transform");
+			expect(verticalTransform).toContain("translateY(-");
+			expect(verticalTransform).toContain("rotate(0deg)");
+
+			delete suite.idleMotionStyle;
+			expect(controller.getMountKey(snapshot)).toBe(mountKey);
+			await controller.sync(snapshot, mountKey);
+			await vi.advanceTimersByTimeAsync(400);
+			expect(root.querySelector(".pet-stage")).toBe(stage);
+			const swayTransform = stage.style.getPropertyValue("--pet-idle-transform");
+			expect(swayTransform).toContain("rotate(");
+			expect(swayTransform).not.toContain("rotate(0deg)");
+		} finally {
+			controller.dispose();
+			vi.useRealTimers();
+		}
+	});
+
 	it("emits ready for later handoff requests after the stage has mounted", async () => {
 		const root = createRoot();
 		const emit = vi.fn(async () => undefined);

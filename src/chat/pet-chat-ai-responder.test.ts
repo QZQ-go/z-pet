@@ -10,6 +10,7 @@ import { getAiMessageSize, MAX_AI_CONTEXT_CHARS, MAX_AI_CONTEXT_MESSAGES } from 
 import { createCompanionMemoryPrompt } from '../assistant/companion-memory';
 import { PET_SKILL_LIMITS } from '../skills/pet-skill-contract';
 import { createPetAiPersonaSystemPrompt } from '../ai/pet-ai-persona';
+import { createAgentExecutionPrompt } from '../ai/agent-execution-prompt';
 import { loadPetPreferences, savePetPreferences } from '../state/pet-preferences';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 
@@ -76,6 +77,7 @@ describe('pet chat AI responder', () => {
     expect(systemPromptText(requests[1].messages)).toContain('改为咖啡');
     expect(systemPromptText(requests[1].messages)).not.toContain('偏好茶');
     expect(systemPromptText(requests[1].messages)).toContain('Without a memory write tool, explain that you cannot save lasting changes on this route.');
+    expect(requests[1].messages[0]?.content).toBe(createAgentExecutionPrompt());
     expect(memoryClient.write).not.toHaveBeenCalled();
     expect(memoryClient.undo).not.toHaveBeenCalled();
     await createDefaultPetChatAiResponder({ ...options, suppressPersona: true });
@@ -93,7 +95,7 @@ describe('pet chat AI responder', () => {
     const content = '🍵'.repeat(4000);
     const responder = createPetChatAiResponder({ service, providerId: 'openai', modelId: 'test', suiteId: 'a', aiPersona: { schemaVersion: 1, identity: { name: '测试' }, soul: { personality: '' }, speechStyle: { tone: '' }, memorySummary: '旧摘要不注入' }, memorySnapshot: { suiteId: 'a', content, revision: 1, lastChangeId: 'c1', used: 4000, limit: 4000, canUndo: false, initialized: true } });
     await collectEvents(responder({ messages: [{ role: 'user', content: '你好' }] }));
-    expect(requests[0].messages[1].content).toContain(content);
+    expect(requests[0].messages.find((message) => message.content?.includes('BEGIN PRIVATE MEMORY'))?.content).toContain(content);
     expect(systemPromptText(requests[0].messages)).not.toContain('旧摘要不注入');
     const events = await collectEvents(responder({ messages: [{ role: 'user', content: '长'.repeat(20000) }] }));
     expect(events[0]).toMatchObject({ type: 'chat-failed', error: 'context-over-limit' });
@@ -185,8 +187,8 @@ describe('pet chat AI responder', () => {
 
     expect(events.map((event) => event.type)).toEqual(['chat-started', 'chat-text-delta', 'chat-completed']);
     expect(runnerRequests).toHaveLength(1);
-    expect(runnerRequests[0].messages[0].content).toContain('Name: 小火花');
-    expect(runnerRequests[0].messages.slice(1)).toEqual(history);
+    expect(systemPromptText(runnerRequests[0].messages)).toContain('Name: 小火花');
+    expect(runnerRequests[0].messages.slice(2)).toEqual(history);
     expect(runnerRequests[0].trace).toMatchObject({ traceId: 'trace-1', conversationId: 'session-1', messageId: 'user-3', appendTrace });
     expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({ step: 'runner-dispatch', result: 'ok' }));
   });
@@ -298,10 +300,10 @@ describe('pet chat AI responder', () => {
       modelId: 'gpt-4o-mini',
     });
     expect(requests[0]?.messages[0]).toMatchObject({ role: 'system' });
-    expect(requests[0]?.messages[0]?.content).toContain('You are the current desktop pet in z-pet');
-    expect(requests[0]?.messages[0]?.content).toContain('When the user asks you to play or show a pet action');
-    expect(requests[0]?.messages[0]?.content).toContain('Do not say you cannot control the desktop pet');
-    expect(requests[0]?.messages[1]).toEqual({ role: 'user', content: '早上好' });
+    expect(systemPromptText(requests[0].messages)).toContain('You are the current desktop pet in z-pet');
+    expect(systemPromptText(requests[0].messages)).toContain('When the user asks you to play or show a pet action');
+    expect(systemPromptText(requests[0].messages)).toContain('Do not say you cannot control the desktop pet');
+    expect(requests[0]?.messages[2]).toEqual({ role: 'user', content: '早上好' });
   });
 
   it('reuses local chat lifecycle ids when the mounted chat app provides them', async () => {
@@ -401,16 +403,18 @@ describe('pet chat AI responder', () => {
 
     await collectEvents(responder({ messages: [{ role: 'user', content: '早上好' }] }));
 
-    expect(requests[0]?.messages).toHaveLength(2);
-    const personaPrompt = requests[0]?.messages[0]?.content ?? '';
+    expect(requests[0]?.messages).toHaveLength(3);
+    const personaPrompt = requests[0]?.messages[1]?.content ?? '';
+    expect(requests[0]?.messages[0]?.content).toBe(createAgentExecutionPrompt());
     expect(requests[0]?.messages[0]).toMatchObject({ role: 'system' });
+    expect(requests[0]?.messages[1]).toMatchObject({ role: 'system' });
     expect(personaPrompt).toContain('Name: 小火花');
     expect(personaPrompt).toContain('Personality:\n温柔\n黏人');
     expect(personaPrompt).not.toContain('Core traits:');
     expect(personaPrompt).toContain("respond to the user's current intent and emotional tone first");
     expect(personaPrompt.indexOf("respond to the user's current intent and emotional tone first"))
       .toBeLessThan(personaPrompt.indexOf('--- BEGIN DESCRIPTIVE PET PERSONA DATA ---'));
-    expect(requests[0]?.messages[1]).toEqual({ role: 'user', content: '早上好' });
+    expect(requests[0]?.messages[2]).toEqual({ role: 'user', content: '早上好' });
   });
 
   it('appends matched lore excerpts to the system prompt and traces knowledge recall', async () => {
@@ -578,10 +582,10 @@ describe('pet chat AI responder', () => {
     await collectEvents(responder({ messages: [{ role: 'user', content: '早上好' }] }));
 
     expect(requests[0]?.messages[0]).toMatchObject({ role: 'system' });
-    expect(requests[0]?.messages[0]?.content).toContain('When the user asks you to play or show a pet action');
-    expect(requests[0]?.messages[0]?.content).toContain("respond to the user's current intent and emotional tone first");
-    expect(requests[0]?.messages[0]?.content).not.toContain('--- BEGIN DESCRIPTIVE PET PERSONA DATA ---');
-    expect(requests[0]?.messages[1]).toEqual({ role: 'user', content: '早上好' });
+    expect(systemPromptText(requests[0].messages)).toContain('When the user asks you to play or show a pet action');
+    expect(systemPromptText(requests[0].messages)).toContain("respond to the user's current intent and emotional tone first");
+    expect(systemPromptText(requests[0].messages)).not.toContain('--- BEGIN DESCRIPTIVE PET PERSONA DATA ---');
+    expect(requests[0]?.messages[2]).toEqual({ role: 'user', content: '早上好' });
   });
 
   it('does not inject pet conversation rules into suppressPersona requests', async () => {
@@ -647,6 +651,7 @@ describe('pet chat AI responder', () => {
         modelId: 'local-model',
         baseURL: 'http://localhost:11434/v1',
         messages: [
+          expect.objectContaining({ role: 'system' }),
           expect.objectContaining({ role: 'system' }),
           { role: 'user', content: 'hello' },
         ],
@@ -724,8 +729,8 @@ describe('pet chat AI responder', () => {
     await collectEvents(responder({ messages: [{ role: 'user', content: 'hello' }] }));
 
     expect(runnerRequests[0]?.messages[0]).toMatchObject({ role: 'system' });
-    expect(runnerRequests[0]?.messages[0]?.content).toContain('Name: 小火花');
-    expect(runnerRequests[0]?.messages[1]).toEqual({ role: 'user', content: 'hello' });
+    expect(systemPromptText(runnerRequests[0].messages)).toContain('Name: 小火花');
+    expect(runnerRequests[0]?.messages[2]).toEqual({ role: 'user', content: 'hello' });
   });
 
   it('does not synthesize a responder persona when the active user suite has no explicit persona', async () => {
@@ -786,9 +791,9 @@ describe('pet chat AI responder', () => {
 
     await collectEvents(responder({ messages: [{ role: 'user', content: 'hello' }] }));
 
-    expect(runnerRequests[0]?.messages[0]?.content).toContain('You are the current desktop pet');
-    expect(runnerRequests[0]?.messages[0]?.content).not.toContain('Name: Q版流萤');
-    expect(runnerRequests[0]?.messages[0]?.content).not.toContain('猫娘小Z');
+    expect(systemPromptText(runnerRequests[0].messages)).toContain('You are the current desktop pet');
+    expect(systemPromptText(runnerRequests[0].messages)).not.toContain('Name: Q版流萤');
+    expect(systemPromptText(runnerRequests[0].messages)).not.toContain('猫娘小Z');
   });
 
   it('loads the active suite knowledge skill for the default responder from preference storage', async () => {
@@ -1026,8 +1031,8 @@ describe('pet chat AI responder', () => {
     expect(messages.reduce((sum, message) => sum + getAiMessageSize(message), 0)).toBeLessThanOrEqual(MAX_AI_CONTEXT_CHARS);
     expect(messages.length).toBeLessThanOrEqual(MAX_AI_CONTEXT_MESSAGES);
     const prompt = systemPromptText(messages);
-    expect(messages[1].role).toBe('system');
-    expect(messages[1].content).toContain(`--- BEGIN PRIVATE MEMORY (revision ${memorySnapshot.revision}) ---\n${memorySnapshot.content}\n--- END PRIVATE MEMORY ---`);
+    expect(messages.find((message) => message.content?.includes('BEGIN PRIVATE MEMORY'))?.content)
+      .toContain(`--- BEGIN PRIVATE MEMORY (revision ${memorySnapshot.revision}) ---\n${memorySnapshot.content}\n--- END PRIVATE MEMORY ---`);
     expect(prompt).not.toContain('退休旧摘要不应进入任何块');
     expect(prompt).toContain('--- BEGIN DESCRIPTIVE PET PERSONA DATA ---');
     expect(prompt).toContain('--- END DESCRIPTIVE PET PERSONA DATA ---');
@@ -1125,8 +1130,8 @@ describe('pet chat AI responder', () => {
     const messages = requests[0].messages;
     expect(messages.reduce((sum, message) => sum + getAiMessageSize(message), 0)).toBeLessThanOrEqual(MAX_AI_CONTEXT_CHARS);
     const prompt = systemPromptText(messages);
-    expect(messages[1].role).toBe('system');
-    expect(messages[1].content).toContain(`--- BEGIN PRIVATE MEMORY (revision ${memorySnapshot.revision}) ---\n${memorySnapshot.content}\n--- END PRIVATE MEMORY ---`);
+    expect(messages.find((message) => message.content?.includes('BEGIN PRIVATE MEMORY'))?.content)
+      .toContain(`--- BEGIN PRIVATE MEMORY (revision ${memorySnapshot.revision}) ---\n${memorySnapshot.content}\n--- END PRIVATE MEMORY ---`);
     // The explicit guide is present, closed and visibly shortened for the request.
     expect(prompt).toContain('END Z-PET SKILL GUIDE');
     expect(prompt).toContain('continue with skills_load or skills_read_reference');

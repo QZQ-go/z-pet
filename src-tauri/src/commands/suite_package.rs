@@ -1,8 +1,7 @@
 #[cfg(unix)]
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::{
-    fs::{self, File},
-    io::Read,
+    fs,
     path::{Component, Path, PathBuf},
     time::Instant,
 };
@@ -19,8 +18,8 @@ const IGNORED_DIRECTORY_METADATA_FILES: [&str; 2] = [".DS_Store", ".localized"];
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SuitePackageDirectoryEntry {
-    path: String,
-    bytes: Vec<u8>,
+    pub(super) path: String,
+    pub(super) bytes: Vec<u8>,
 }
 
 #[tauri::command]
@@ -159,7 +158,7 @@ pub(crate) fn normalize_package_path_separators(path: String) -> String {
 fn authorize_package_read_path(window: &WebviewWindow, path: &str) -> Result<(), String> {
     let candidate = Path::new(path);
     if window.label() == "pet-chat"
-        && super::assistant::verify_inbox_package_path(window.app_handle(), candidate).is_ok()
+        && super::assistant::verify_inbox_package_path(candidate).is_ok()
     {
         return Ok(());
     }
@@ -313,7 +312,7 @@ fn is_supported_suite_package_import_extension(path: &Path) -> bool {
     )
 }
 
-fn read_suite_package_directory_entries(
+pub(super) fn read_suite_package_directory_entries(
     package_path: &Path,
 ) -> Result<Vec<SuitePackageDirectoryEntry>, String> {
     validate_package_directory_root_entries(package_path)?;
@@ -432,23 +431,14 @@ fn read_allowed_package_file(
 ) -> Result<(), String> {
     validate_package_directory_child(package_path, relative_path)?;
     let normalized_path = normalize_package_directory_entry_path(relative_path)?;
-    let full_path = package_path.join(&normalized_path);
-    let mut file = open_package_directory_file_without_following_symlinks(&full_path)?;
-    let metadata = file.metadata().map_err(|error| error.to_string())?;
-    if !metadata.is_file() || metadata.len() == 0 {
-        return Err("Invalid suite package directory file".to_string());
-    }
-    if is_hardlink(&metadata) {
-        return Err("Suite package directory entries must not be hardlinks".to_string());
-    }
-
-    let byte_len = usize::try_from(metadata.len())
+    let used: usize = entries.iter().map(|entry| entry.bytes.len()).sum();
+    let budget = MAX_SUITE_PACKAGE_FILE_BYTES.saturating_sub(used) as u64;
+    let bytes = super::assistant::PinnedTextResource::prepare(package_path, &normalized_path)
+        .and_then(|resource| resource.read(budget))
         .map_err(|_| "Invalid suite package directory file".to_string())?;
-    if byte_len > MAX_SUITE_PACKAGE_FILE_BYTES {
+    if bytes.is_empty() {
         return Err("Invalid suite package directory file".to_string());
     }
-
-    let bytes = read_bounded_package_directory_file(&mut file, byte_len)?;
     entries.push(SuitePackageDirectoryEntry {
         path: normalized_path
             .to_str()
@@ -457,49 +447,7 @@ fn read_allowed_package_file(
         bytes,
     });
 
-    let total_bytes = entries
-        .iter()
-        .try_fold(0usize, |total, entry| total.checked_add(entry.bytes.len()))
-        .ok_or_else(|| "Invalid suite package directory".to_string())?;
-    if total_bytes > MAX_SUITE_PACKAGE_FILE_BYTES {
-        return Err("Invalid suite package directory".to_string());
-    }
-
     Ok(())
-}
-
-fn read_bounded_package_directory_file(
-    file: &mut File,
-    expected_len: usize,
-) -> Result<Vec<u8>, String> {
-    let mut bytes = Vec::with_capacity(expected_len);
-    let byte_limit = u64::try_from(expected_len)
-        .map_err(|_| "Invalid suite package directory file".to_string())?
-        .saturating_add(1);
-    let read_len = file
-        .take(byte_limit)
-        .read_to_end(&mut bytes)
-        .map_err(|error| error.to_string())?;
-
-    if read_len != expected_len || bytes.len() != expected_len {
-        return Err("Invalid suite package directory file".to_string());
-    }
-
-    Ok(bytes)
-}
-
-#[cfg(unix)]
-fn open_package_directory_file_without_following_symlinks(path: &Path) -> Result<File, String> {
-    fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(path)
-        .map_err(|error| error.to_string())
-}
-
-#[cfg(not(unix))]
-fn open_package_directory_file_without_following_symlinks(path: &Path) -> Result<File, String> {
-    File::open(path).map_err(|error| error.to_string())
 }
 
 fn normalize_package_directory_entry_path(relative_path: &Path) -> Result<PathBuf, String> {
@@ -888,7 +836,9 @@ mod tests {
         std::os::unix::fs::symlink(&outside_file, &symlink_path)
             .expect("symlink should be created");
 
-        assert!(open_package_directory_file_without_following_symlinks(&symlink_path).is_err());
+        assert!(super::super::assistant::PinnedTextResource::prepare(
+            &root.canonicalize().unwrap(), Path::new("linked.webp")
+        ).is_err());
 
         let _ = fs::remove_file(outside_file);
         let _ = fs::remove_dir_all(root);

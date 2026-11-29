@@ -129,6 +129,10 @@ describe('independent assistant space window', () => {
     });
     expect(JSON.parse(localStorage.getItem(launcher.PET_ASSISTANT_SPACE_IDENTITY_STORAGE_KEY)!)).toEqual(spaceIdentity);
     expect(launcher.assistantSpaceWindowTitle({ suiteId: 'cat-z', companionName: '猫娘小Z' })).toBe('猫娘小Z的空间');
+    // ZP-2026-0181：共享工作区不带桌宠名，专属工作区标明归属；保留 / 待确认仍用中性名称。
+    expect(launcher.assistantSpaceWindowTitle({ suiteId: 'cat-z', companionName: '猫娘小Z', binding: 'shared' })).toBe('共享工作区');
+    expect(launcher.assistantSpaceWindowTitle({ suiteId: 'cat-z', companionName: '猫娘小Z', binding: 'dedicated' })).toBe('猫娘小Z的专属工作区');
+    expect(launcher.assistantSpaceWindowTitle({ spaceId: 'shared', companionName: '共享工作区', ownership: 'shared', binding: 'shared' })).toBe('共享工作区');
     expect(launcher.assistantSpaceWindowTitle({ spaceId: 'a'.repeat(64), companionName: '未确认归属的空间', ownership: 'unconfirmed' })).toBe('未确认归属的空间');
   });
 

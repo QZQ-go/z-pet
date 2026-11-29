@@ -4,6 +4,8 @@
 //! second application state. Requests become ready only after `request.json`
 //! exists; receipts are low-sensitive delivery/install outcomes owned by the app.
 use super::files;
+mod package_input;
+pub(super) use package_input::deliver_external;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Read;
@@ -210,16 +212,28 @@ pub(crate) fn deliver(workspace: &Path, source: &Path) -> Result<InboxRequest, S
     }
     let meta = fs::metadata(source).map_err(|_| "not-found".to_owned())?;
     let root = inbox_root(workspace);
-    fs::create_dir_all(&root).map_err(|_| "io-error".to_owned())?;
-    let existing = fs::read_dir(&root)
-        .map_err(|_| "io-error".to_owned())?
-        .count();
-    if existing >= MAX_INBOX_REQUESTS {
+    files::private_directory(&root).map_err(str::to_owned)?;
+    let inbox = files::Directory::open(&root).map_err(str::to_owned)?;
+    if inbox.entries().map_err(str::to_owned)?.len() >= MAX_INBOX_REQUESTS {
         return Err("inbox-full".to_owned());
     }
     let request_id = random_id("req-");
+    inbox.create_directory(&request_id).map_err(str::to_owned)?;
     let directory = request_directory(workspace, &request_id);
-    fs::create_dir_all(&directory).map_err(|_| "io-error".to_owned())?;
+    let result = deliver_to_request(workspace, source, &meta, &directory, &request_id);
+    if result.is_err() && inbox.validate().is_ok() {
+        let _ = fs::remove_dir_all(&directory);
+    }
+    result
+}
+
+fn deliver_to_request(
+    workspace: &Path,
+    source: &Path,
+    meta: &fs::Metadata,
+    directory: &Path,
+    request_id: &str,
+) -> Result<InboxRequest, String> {
     let (payload_name, source_kind, payload_sha256, payload_bytes) = if meta.is_dir() {
         let payload = directory.join("package");
         copy_directory(source, &payload)?;
@@ -227,7 +241,6 @@ pub(crate) fn deliver(workspace: &Path, source: &Path) -> Result<InboxRequest, S
         ("package".to_owned(), "directory".to_owned(), hash, bytes)
     } else if meta.is_file() {
         if meta.len() > MAX_PAYLOAD_BYTES {
-            let _ = fs::remove_dir_all(&directory);
             return Err("payload-too-large".to_owned());
         }
         let extension = source
@@ -236,7 +249,6 @@ pub(crate) fn deliver(workspace: &Path, source: &Path) -> Result<InboxRequest, S
             .map(str::to_ascii_lowercase)
             .unwrap_or_default();
         if !matches!(extension.as_str(), "zpet" | "zip") {
-            let _ = fs::remove_dir_all(&directory);
             return Err("invalid-extension".to_owned());
         }
         let payload = directory.join(format!("payload.{extension}"));
@@ -247,12 +259,11 @@ pub(crate) fn deliver(workspace: &Path, source: &Path) -> Result<InboxRequest, S
         let hash = hash_file(&payload)?;
         (format!("payload.{extension}"), extension, hash, bytes)
     } else {
-        let _ = fs::remove_dir_all(&directory);
         return Err("unsupported-file-type".to_owned());
     };
     let request = InboxRequest {
         schema_version: REQUEST_SCHEMA_VERSION,
-        request_id: request_id.clone(),
+        request_id: request_id.to_owned(),
         operation_id: random_id("op-"),
         payload: payload_name,
         source_kind,
@@ -263,7 +274,7 @@ pub(crate) fn deliver(workspace: &Path, source: &Path) -> Result<InboxRequest, S
     write_json_atomic(&directory.join("request.json"), &request)?;
     write_receipt(
         workspace,
-        &request_id,
+        request_id,
         "delivered",
         "Package delivered to inbox",
         None,

@@ -4,7 +4,7 @@ import {
 	PET_TRIGGER_SEMANTICS,
 	PET_TRIGGER_TOKENS,
 } from './pet-trigger-semantics';
-import { PET_ACTION_WORKFLOW_TRIGGER_OPTIONS } from '../playground/pet-action-orchestration-workflow-view-model';
+import { PET_ACTION_WORKFLOW_TRIGGER_OPTIONS } from '../action-authoring/pet-action-orchestration-workflow-view-model';
 
 describe('pet trigger semantics', () => {
 	it('keeps the shared trigger token order stable', () => {

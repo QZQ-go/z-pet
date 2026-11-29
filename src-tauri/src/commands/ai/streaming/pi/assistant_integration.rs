@@ -17,6 +17,11 @@ use std::{
 };
 use tauri::ipc::InvokeResponseBody;
 
+#[cfg(any(target_os = "macos", windows))]
+mod daily_tools;
+#[cfg(any(target_os = "macos", windows))]
+mod process_sessions;
+
 #[tokio::test]
 async fn natural_language_project_question_lists_then_loads_bundled_guide() {
     let root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
@@ -385,6 +390,7 @@ async fn bundled_worker_seven_tools_rename_and_command_failure() {
             None,
             "openai-compatible",
             "openai-chat-completions",
+            Default::default(),
         )
         .await;
         done.store(true, Ordering::SeqCst);
@@ -522,6 +528,7 @@ async fn scenario(root: &Path, outcome: &str) {
             None,
             "openai-compatible",
             "openai-chat-completions",
+            Default::default(),
         )
         .await;
         done.store(true, Ordering::SeqCst);
@@ -703,6 +710,7 @@ async fn bundled_worker_search_approval_sources_and_work_lifecycle() {
             None,
             "openai-compatible",
             "openai-chat-completions",
+            Default::default(),
         )
         .await;
         done.store(true, Ordering::SeqCst);
@@ -931,6 +939,7 @@ async fn view_image_transcode_reaches_the_model_with_source_metadata_preserved()
             Some("required"),
             "openai-compatible",
             "openai-chat-completions",
+            Default::default(),
         ),
     )
     .await
@@ -1063,6 +1072,7 @@ async fn view_image_missing_file_returns_a_business_result_and_the_model_continu
             Some("required"),
             "openai-compatible",
             "openai-chat-completions",
+            Default::default(),
         ),
     )
     .await
@@ -1188,6 +1198,7 @@ async fn view_image_recoverable_failures_continue_through_the_model_loop() {
                 Some("required"),
                 "openai-compatible",
                 "openai-chat-completions",
+                Default::default(),
             )
             .await;
             done.store(true, Ordering::SeqCst);
@@ -1856,6 +1867,7 @@ async fn view_image_against_a_real_vision_provider() {
                 None,
                 Some(true),
                 false,
+                Default::default(),
             ),
         ))
         .await;
@@ -2003,6 +2015,7 @@ async fn authoring_check_and_image_share_a_real_provider_task() {
                 None,
                 Some(true),
                 false,
+                Default::default(),
             ),
         ))
         .await
@@ -2173,6 +2186,7 @@ async fn text_main_model_delegates_to_a_real_vision_provider() {
                 None,
                 Some(false),
                 true,
+                Default::default(),
             ),
         ))
         .await

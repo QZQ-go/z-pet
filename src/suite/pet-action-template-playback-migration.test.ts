@@ -4,13 +4,12 @@ import type { PetActionTemplateDefinitionV1 } from '../runtime/pet-action-templa
 import { resolveAppliedActionLivePlaybackMode } from '../runtime/pet-motion-lifecycle';
 import { sanitizePetPreferences } from '../state/pet-preferences-migration';
 import { createBlankSuite, cloneSuite } from '../state/pet-preferences-service-state';
-import { createPortableSuite } from '../state/pet-preferences-suite-library';
+import { createPortableSuite } from './pet-suite-portable';
 import { parseStoredPetPreferencesCandidate, createStoredPetPreferencesValue } from '../state/pet-preferences-storage';
 import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../state/pet-system-suite-template';
 import type { PetSuite } from '../state/pet-preferences-types';
-import { exportActivePetSuitePackageArchive } from './pet-suite-package-export';
 import { parsePetSuitePackageArchive } from './pet-suite-package-archive';
-import { importPetSuitePackageBundleWithResult } from './pet-suite-package-import';
+import { exportActivePetSuitePackageArchive, importPetSuitePackageBundleWithResult } from '../state/pet-preferences-package-io';
 import { sanitizePetSuitePackageManifest } from './pet-suite-package-manifest';
 import { migratePetSuiteActionTemplatePlayback } from './pet-action-template-playback-migration';
 

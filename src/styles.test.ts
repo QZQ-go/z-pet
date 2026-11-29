@@ -606,6 +606,7 @@ const EXPECTED_STYLE_IMPORTS = [
 	'./styles/app-shell.css',
 	'./styles/ui-primitives.css',
 	'./styles/ui-primitive-adapters.css',
+	'./styles/pet-speech-bubble.css',
 	'./styles/pet-stage.css',
 	'./styles/console.css',
 	'./styles/console-ai-settings.css',
@@ -626,7 +627,7 @@ const EXPECTED_STYLE_IMPORTS = [
 	'./styles/console-action-templates.css',
 	'./styles/playground.css',
 	'./styles/playground-ui-governance.css',
-	'./styles/playground-action-orchestration-workflow.css',
+	'./styles/action-authoring-workflow.css',
 	'./styles/playground-motion-reel.css',
 	'./styles/gallery-preview.css',
 	'./styles/console-controls.css',
@@ -883,7 +884,7 @@ const RAW_COLOR_SHEET_NAMES = [
 	'console-action-templates',
 	// ZP-2026-0097 review convergence: production chat extensions, Lab, reply bubble,
 	// and the shared custom titlebar now consume canonical theme values as well.
-	'chat-assistant', 'chat-story', 'lab', 'pet-reply-bubble', 'window-chrome',
+	'chat-assistant', 'chat-story', 'lab', 'pet-reply-bubble', 'pet-speech-bubble', 'window-chrome',
 	...CLEAN_PAGE_SHEET_NAMES,
 	...MIGRATED_PLAYGROUND_SHEET_NAMES,
 ] as const;
@@ -923,6 +924,7 @@ const ALIAS_SCOPES: readonly (readonly [string, readonly string[]])[] = [
 	['chat-story', []],
 	['lab', ['lab']],
 	['pet-reply-bubble', []],
+	['pet-speech-bubble', []],
 	// 批次 G2：traits 继续消费 stage / row 几何 console token，own 保留 console；
 	// 视觉 alias 已清零，由 console-family canonical gate 单独守护。
 	['console-traits', ['console']],
@@ -1007,6 +1009,7 @@ const STYLE_SHEET_CLASSIFICATIONS = {
 		'src/styles/chat-story.css',
 		'src/styles/lab.css',
 		'src/styles/pet-reply-bubble.css',
+		'src/styles/pet-speech-bubble.css',
 	]),
 	domain: new Set([
 		'src/styles/base.css',
@@ -1017,6 +1020,8 @@ const STYLE_SHEET_CLASSIFICATIONS = {
 		'src/styles/motion-keyframes.css',
 	]),
 	acknowledgedDebt: new Set([
+		'src/styles/action-authoring-workflow.css',
+		// Legacy file link retained for historical blueprint records.
 		'src/styles/playground-action-orchestration-workflow.css',
 	]),
 } as const;

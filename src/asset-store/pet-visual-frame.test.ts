@@ -70,9 +70,9 @@ describe('pet-visual-frame', () => {
 		controller.applyVisualGeometry(geometry);
 
 		expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
-		expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('124.000000px');
+		expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('248.000000px');
 		expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('288.000000px');
-		expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('316.000000px');
+		expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('440.000000px');
 	});
 
 	it('keeps pixel vars stable when the visible image rect is transformed by animation', () => {
@@ -121,9 +121,9 @@ describe('pet-visual-frame', () => {
 		controller.applyVisualGeometry(geometry);
 
 		expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
-		expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('124.000000px');
+		expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('248.000000px');
 		expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('288.000000px');
-		expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('316.000000px');
+		expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('440.000000px');
 	});
 
 	it('clears pixel vars while the next geometry is pending', () => {

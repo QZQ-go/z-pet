@@ -5,7 +5,7 @@ import {
 } from '../asset-store/pet-app-data-asset-store';
 import { readPetImageDataUrl } from '../asset-store/pet-image-data-url';
 import { createTauriAppDataAssetStoreDriver } from '../asset-store/pet-tauri-app-data-asset-store';
-import type { PetGalleryItem } from '../state/pet-preferences';
+import type { PetGalleryItem } from '../suite/pet-suite-model';
 
 let pendingUploads: Promise<void> = Promise.resolve();
 

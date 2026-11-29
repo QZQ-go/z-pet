@@ -9,8 +9,11 @@ import { importPetSuitePackage, exportActivePetSuitePackage } from '../state/pet
 import { setActiveSuiteInPreferences, updateActiveSuite } from '../state/pet-preferences-service-state';
 import { parsePetSuitePackageArchive, serializePetSuitePackageArchive } from './pet-suite-package-archive';
 import type { PetSuitePackageBundle } from './pet-suite-package-bundle';
-import { exportActivePetSuitePackageArchive } from './pet-suite-package-export';
-import { importPetSuitePackageArchiveWithResult, importPetSuitePackageBundleWithResult } from './pet-suite-package-import';
+import {
+	exportActivePetSuitePackageArchive,
+	importPetSuitePackageArchiveWithResult,
+	importPetSuitePackageBundleWithResult,
+} from '../state/pet-preferences-package-io';
 import { diagnosePetSuitePackageManifest, sanitizePetSuitePackageManifest } from './pet-suite-package-manifest';
 import { createPetSuitePackageManifestFixture } from './pet-suite-package-manifest-fixture';
 

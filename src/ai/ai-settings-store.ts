@@ -61,6 +61,7 @@ export type AiConnectionDiscoveryRecord = {
 }
 
 export type AiConnectionModelSource = "recommended" | "remote" | "manual" | "legacy"
+export type AiModelThinkingIntensity = "auto" | "off" | "light" | "high" | "max"
 
 export type AiConnectionModel = {
   id: string
@@ -72,6 +73,8 @@ export type AiConnectionModel = {
   apiFormat?: AiApiFormat
   contextWindowTokens?: number
   maxOutputTokens?: number
+  /** Explicit per-model reasoning policy. Omitted legacy values resolve to Auto. */
+  thinkingIntensity?: AiModelThinkingIntensity
   supportsToolCalls?: boolean
   supportsVision?: boolean
   lastSeenAt?: string
@@ -350,6 +353,10 @@ function isAiConnectionModelSource(value: unknown): value is AiConnectionModelSo
   return value === "recommended" || value === "remote" || value === "manual" || value === "legacy"
 }
 
+function isAiModelThinkingIntensity(value: unknown): value is AiModelThinkingIntensity {
+  return value === "auto" || value === "off" || value === "light" || value === "high" || value === "max"
+}
+
 function readOptionalTrimmedString(value: unknown): string | undefined {
   if (typeof value !== "string") {
     return undefined
@@ -454,6 +461,7 @@ function sanitizeAiConnectionModel(
   const maxOutputTokens = readOptionalPositiveNumber(candidate.maxOutputTokens)
   const supportsToolCalls = readOptionalBoolean(candidate.supportsToolCalls)
   const supportsVision = readOptionalBoolean(candidate.supportsVision)
+  const thinkingIntensity = isAiModelThinkingIntensity(candidate.thinkingIntensity) ? candidate.thinkingIntensity : undefined
 
   if (displayName) {
     model.displayName = displayName
@@ -466,6 +474,9 @@ function sanitizeAiConnectionModel(
   }
   if (maxOutputTokens) {
     model.maxOutputTokens = maxOutputTokens
+  }
+  if (thinkingIntensity) {
+    model.thinkingIntensity = thinkingIntensity
   }
   if (typeof supportsToolCalls === "boolean") {
     model.supportsToolCalls = supportsToolCalls
@@ -793,7 +804,7 @@ function getAiSharedRequestConfiguration(configuration: AiSettingsConfiguration)
 }
 
 function getAiModelRequestConfiguration(model: AiConnectionModel): string {
-  return JSON.stringify([model.apiFormat, model.upstreamModelId, model.modelAlias])
+  return JSON.stringify([model.apiFormat, model.upstreamModelId, model.modelAlias, model.thinkingIntensity ?? "auto"])
 }
 
 function preserveAiModelTests(

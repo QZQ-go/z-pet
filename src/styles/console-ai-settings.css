@@ -1,4 +1,3 @@
-.pet-ai-config-card h3,
 .pet-ai-config-dialog h3,
 .pet-ai-config-form-section h4 {
   margin: 0;
@@ -158,7 +157,7 @@
   overflow: visible;
 }
 
-/* 模型池卡同理（2026-10-24）：工具条里的「供应商」筛选菜单在短窗口下会按共享拟合向上展开，
+/* 模型池卡同理（2026-10-24）：工具条里的「服务商」筛选菜单在短窗口下会按共享拟合向上展开，
    若沿用 .pet-ai-group__card 的 overflow: hidden，弹层上半截会被卡顶裁掉（实测 560×420 首项不可达）。
    卡内是透明底工具条 / 模型行 / 说明文字，只有 hairline 分隔线，放行溢出不改变静态外观。 */
 .pet-ai-model-card {
@@ -309,21 +308,16 @@
   flex: 1 1 auto;
 }
 
+/* 管理服务商二级窗口（ZP-2026-0182）：标题栏右侧集中「添加模型」与「关闭」。 */
 .pet-ai-services-panel {
   --pet-ui-secondary-window-width: min(800px, 100%);
 }
 
-@media (max-width: 640px) {
-  .pet-ai-services-panel .pet-ai-config-card {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .pet-ai-services-panel .pet-ai-config-card__actions {
-    grid-column: 1;
-    grid-row: 3;
-    justify-content: flex-start;
-    max-width: none;
-  }
+.pet-ai-services-panel__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
 }
 
 .pet-ai-model-toggle {
@@ -359,19 +353,6 @@
 .pet-ai-model-toggle:focus-visible {
   outline: 2px solid var(--pet-ui-accent);
   outline-offset: 3px;
-}
-
-.pet-ai-model-more {
-  position: relative;
-  flex: 0 0 30px;
-}
-
-.pet-ai-model-more__menu {
-  position: absolute;
-  z-index: 20;
-  top: 100%;
-  right: 0;
-  min-width: 120px;
 }
 
 .pet-ai-model-toolbar {
@@ -488,14 +469,14 @@
   gap: 5px;
 }
 
+/* 单行模型行：左起名称 · 来源 · 状态，右侧操作组，空隙留在信息与操作之间。 */
 .pet-ai-model-row {
   box-sizing: border-box;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 100px auto;
+  display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 76px;
-  padding: 12px 14px;
+  min-height: 56px;
+  padding: 10px 14px;
 }
 
 .pet-ai-model-row + .pet-ai-model-row {
@@ -506,17 +487,26 @@
   opacity: 0.56;
 }
 
-.pet-ai-model-row__identity,
-.pet-ai-model-row__status {
-  display: grid;
-  gap: 4px;
+.pet-ai-model-row__identity {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   min-width: 0;
+  flex: 0 1 auto;
+}
+
+.pet-ai-model-row__sep {
+  flex: none;
+  color: var(--pet-ui-text-subtle);
 }
 
 .pet-ai-model-row__identity strong {
+  min-width: 0;
+  overflow: hidden;
   font-size: 14px;
   font-weight: 600;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pet-ai-model-row__source,
@@ -525,17 +515,31 @@
   color: var(--pet-ui-content-secondary);
   font-size: 12px;
   line-height: 1.5;
-  overflow-wrap: anywhere;
 }
 
+.pet-ai-model-row__id,
 .pet-ai-model-row__source {
-  display: block;
-  max-width: 100%;
-  width: fit-content;
-  text-align: left;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pet-ai-model-row__status {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.pet-ai-model-row__status > * + *::before {
+  content: "·";
+  margin-right: 8px;
+  color: var(--pet-ui-text-subtle);
 }
 
 .pet-ai-model-row__status [data-ai-model-status] {
@@ -578,7 +582,8 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  min-width: 0;
+  margin-left: auto;
+  flex: 0 0 auto;
 }
 
 .pet-ai-model-tool {
@@ -587,31 +592,49 @@
   flex: 0 0 30px;
 }
 
-@media (max-width: 940px) {
-  .pet-ai-model-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 8px 14px;
-  }
-  .pet-ai-model-row__status {
-    grid-column: 1;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-  }
-  .pet-ai-model-row__actions {
-    grid-column: 2;
-    grid-row: 1 / 3;
-  }
+.pet-ai-model-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.pet-ai-model-thinking__label {
+  color: var(--pet-ui-content-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pet-ai-model-thinking-menu .pet-ui-select-menu__trigger {
+  width: 68px;
+  min-height: 30px;
+  padding-inline: 9px 7px;
+}
+
+.pet-ai-model-thinking-menu .pet-ui-select-menu__trigger span {
+  font-size: 12px;
+}
+
+/* 触发器固定 68px，选项列表不能再跟着它收窄：给勾选列让位后两字标签会被裁成省略。 */
+.pet-ai-model-thinking-menu .pet-ui-select-menu__list {
+  width: max-content;
+  min-width: 100%;
+  max-width: min(300px, calc(100vw - 60px));
+}
+
+.pet-ai-model-thinking-menu.is-opening-up .pet-ui-select-menu__list {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 
 @media (max-width: 620px) {
   .pet-ai-model-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+    gap: 10px;
   }
-  .pet-ai-model-row__actions {
-    grid-column: 1;
-    grid-row: auto;
+  .pet-ai-model-row__id,
+  .pet-ai-model-row__source,
+  .pet-ai-model-row__sep {
+    display: none;
   }
   .pet-ai-model-search {
     flex-basis: 100%;
@@ -638,173 +661,84 @@
   min-width: 0;
 }
 
-.pet-ai-config-card-set + .pet-ai-config-card-set {
+/* 服务商行（ZP-2026-0182）：管理窗口按配置逐行显示，只留摘要与编辑 / 删除两个动作。 */
+.pet-ai-service-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+  padding: 12px 16px;
+}
+
+.pet-ai-service-row + .pet-ai-service-row {
   border-top: 1px solid var(--pet-ui-border);
 }
 
-.pet-ai-config-card-set,
-.pet-ai-config-card__main,
-.pet-ai-config-card__model,
-.pet-ai-config-card__title {
-  min-width: 0;
-}
-
-.pet-ai-config-card {
-  display: grid;
-  grid-template-columns: minmax(160px, 1fr) minmax(180px, 0.9fr) auto;
-  gap: 16px;
-  align-items: center;
-  min-width: 0;
-  padding: 16px;
-  border-radius: 7px;
-}
-
-.pet-ai-config-card__title-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.pet-ai-provider-mark {
-  flex: 0 0 auto;
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
-  background: var(--pet-ui-surface-soft);
-  color: var(--pet-ui-text-muted);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.pet-ai-config-card h3 {
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  line-height: 1.4;
-}
-
-.pet-ai-config-card__summary {
-  margin: 4px 0 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--pet-ui-text-muted);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.pet-ai-config-card__summary[data-ai-credential-missing="true"] {
-  color: var(--pet-ui-danger);
-}
-
-.pet-ai-config-card__model {
-  display: grid;
-  gap: 5px;
-}
-
-.pet-ai-config-card__model-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  color: var(--pet-ui-text-muted);
-  font-size: 12px;
-}
-
-.pet-ai-config-card .pet-ai-config-model-select-menu {
-  width: 100%;
-}
-
-.pet-ai-config-card .pet-ui-select-menu__list {
-  z-index: 24;
-  min-width: 100%;
-  width: 100%;
-}
-
-.pet-ai-config-card__actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  max-width: 348px;
-  min-width: 0;
-}
-
-/* ZP-2026-0091：地址错配 / 最近失败的就地修复提示；缺 Key 状态由摘要行表达。 */
-.pet-ai-config-card__issue {
-  margin: 0;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  color: var(--pet-ui-danger);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.pet-ai-config-card__model-summary,
-.pet-ai-config-card__test {
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.pet-ai-config-card__test {
+.pet-ai-service-row__summary {
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  color: var(--pet-ui-text-muted);
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
 }
 
-.pet-ai-config-card__test-label,
-.pet-ai-config-card__test time {
-  flex: 0 0 auto;
-}
-
-.pet-ai-config-card__test-model {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.pet-ai-config-card__test[data-ai-connection-test-status="success"] .pet-ai-config-card__test-label {
-  color: var(--pet-ui-accent-hover);
-}
-
-.pet-ai-config-card__test[data-ai-connection-test-status="failure"] .pet-ai-config-card__test-label {
-  color: var(--pet-ui-danger);
-}
-
-/* ZP-2026-0129：连接卡上的三态认证状态行，与测试状态行共用排版与截断。 */
-.pet-ai-config-card__auth-status {
+.pet-ai-service-row__name {
   margin: 0;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--pet-ui-content-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.pet-ai-service-row__count {
+  flex: none;
   color: var(--pet-ui-text-muted);
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
 }
 
-.pet-ai-config-card__auth-status[data-ai-auth-status="configured"] {
-  color: var(--pet-ui-accent-hover);
-}
-
-.pet-ai-config-card__auth-status[data-ai-auth-status="missing"],
-.pet-ai-config-card__auth-status[data-ai-auth-status="unavailable"] {
+/* 行上唯一的状态提示：仅认证策略要求 API Key 且本机缺少时出现。 */
+.pet-ai-service-row__key-hint {
+  flex: none;
   color: var(--pet-ui-danger);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
-.pet-ai-config-card__actions > .pet-console-button {
+.pet-ai-service-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pet-ai-service-row__actions > .pet-console-button {
   white-space: nowrap;
+}
+
+/* 小窗口：行内操作换到摘要下方，长服务商名称最多折成两行、状态提示保持可读，主要操作仍可见。 */
+@media (max-width: 640px) {
+  .pet-ai-service-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pet-ai-service-row__name {
+    display: -webkit-box;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .pet-ai-service-row__actions {
+    justify-content: flex-start;
+  }
 }
 
 .pet-ai-advanced-section {
@@ -839,44 +773,22 @@
   text-overflow: ellipsis;
 }
 
-.pet-ai-config-menu-wrap {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 auto;
-}
-
-.pet-ai-config-menu-trigger {
-  position: relative;
-  --pet-ui-menu-trigger-size: 32px;
-  --pet-ui-button-radius: 8px;
-  font-size: 18px;
-  line-height: 1;
-}
-
-.pet-ai-config-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 22;
-  min-width: 148px;
-}
-
-.pet-ai-overview-dialog {
+.pet-ai-service-delete-dialog {
   width: min(420px, calc(100vw - 40px));
   max-height: min(560px, calc(100vh - 48px));
   overflow: hidden;
 }
 
-.pet-ai-overview-dialog > .pet-ui-dialog__body {
+.pet-ai-service-delete-dialog > .pet-ui-dialog__body {
   min-height: 0;
   overflow-y: auto;
 }
 
-.pet-ai-overview-dialog .pet-ui-dialog__copy {
+.pet-ai-service-delete-dialog .pet-ui-dialog__copy {
   min-width: 0;
 }
 
-.pet-ai-overview-dialog > .pet-ui-dialog__header > button {
+.pet-ai-service-delete-dialog > .pet-ui-dialog__header > button {
   flex-shrink: 0;
 }
 
@@ -1562,16 +1474,6 @@ details.pet-ai-config-form-section > summary::-webkit-details-marker {
 }
 
 @media (max-width: 1000px) {
-  .pet-ai-config-card {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 12px;
-  }
-
-  .pet-ai-config-card__model {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
   .pet-ai-advanced-setting-row {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
@@ -1586,10 +1488,6 @@ details.pet-ai-config-form-section > summary::-webkit-details-marker {
 
 .pet-ai-config-model-item + .pet-ai-config-model-item {
   border-top: 1px solid var(--pet-ui-border);
-}
-
-.pet-ai-config-card__actions > [data-ai-configuration-activate] {
-  min-width: 54px;
 }
 
 .pet-console-workspace[data-console-workspace="ai"] .pet-console-workspace__header {

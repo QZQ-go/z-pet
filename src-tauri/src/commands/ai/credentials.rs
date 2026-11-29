@@ -8,10 +8,7 @@ use std::{
 };
 
 use super::routing::validate_ai_provider_id;
-use super::types::{
-    AI_LOCAL_CREDENTIALS_DIRECTORY, AI_LOCAL_CREDENTIALS_FILE, AI_LOCAL_CREDENTIALS_TEMP_FILE,
-    MAX_AI_LOCAL_CREDENTIALS_FILE_BYTES,
-};
+use super::types::{AI_LOCAL_CREDENTIALS_TEMP_SUFFIX, MAX_AI_LOCAL_CREDENTIALS_FILE_BYTES};
 
 pub(crate) const HATCH_PROVIDER_EMAIL_CREDENTIAL_REF: &str = "hatch-provider:email";
 pub(crate) const HATCH_PROVIDER_PASSWORD_CREDENTIAL_REF: &str = "hatch-provider:password";
@@ -130,16 +127,23 @@ pub(crate) fn ai_credential_ref_present_from_file(
         .unwrap_or(false))
 }
 
-pub(crate) fn local_credentials_root_path() -> Result<PathBuf, String> {
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .ok_or_else(|| "User home directory was not found".to_string())?;
-
-    Ok(PathBuf::from(home).join(AI_LOCAL_CREDENTIALS_DIRECTORY))
+/// 本机凭据文件：默认 `<profile>/credentials.json`，可经 `ZPET_CREDENTIALS_FILE`
+/// 单独覆盖（ZP-2026-0181）。文件本身及其临时文件对文件工具私有，但不再把整个
+/// profile 根当作凭据根——profile 内还承载工作区与 canonical user data。
+pub(crate) fn local_credentials_file_path() -> Result<PathBuf, String> {
+    Ok(crate::profile::Profile::detect()?
+        .credentials_file()
+        .to_path_buf())
 }
 
-pub(crate) fn local_credentials_file_path() -> Result<PathBuf, String> {
-    Ok(local_credentials_root_path()?.join(AI_LOCAL_CREDENTIALS_FILE))
+/// 与凭据文件同目录的原子写入临时文件；助理的私有根登记同样使用这一精确路径。
+pub(in crate::commands) fn local_credentials_temp_path(file: &Path) -> PathBuf {
+    let mut name = file
+        .file_name()
+        .map(|name| name.to_os_string())
+        .unwrap_or_default();
+    name.push(AI_LOCAL_CREDENTIALS_TEMP_SUFFIX);
+    file.parent().unwrap_or(Path::new("")).join(name)
 }
 
 /// ZP-2026-0085：凭据存储策略（按平台编译期固定）。
@@ -195,20 +199,20 @@ pub(crate) struct AiCredentialStorageHealth {
 
 /// 只读健康检查：不返回任何 secret，不修改权限（收紧发生在正常读写路径）。
 pub(crate) fn credential_storage_health() -> Result<AiCredentialStorageHealth, String> {
-    credential_storage_health_at(&local_credentials_root_path()?)
+    credential_storage_health_at(&local_credentials_file_path()?)
 }
 
 pub(crate) fn credential_storage_health_at(
-    root: &Path,
+    file: &Path,
 ) -> Result<AiCredentialStorageHealth, String> {
-    let file = root.join(AI_LOCAL_CREDENTIALS_FILE);
+    let root = file.parent().unwrap_or(Path::new(""));
 
     Ok(AiCredentialStorageHealth {
         platform: std::env::consts::OS.to_string(),
         policy: credential_storage_policy().to_string(),
         risk_notice: credential_storage_risk_notice().to_string(),
         directory_private: credential_path_is_private(root, 0o700),
-        file_private: credential_path_is_private(&file, 0o600),
+        file_private: credential_path_is_private(file, 0o600),
     })
 }
 
@@ -352,7 +356,7 @@ fn write_local_credentials_file_unlocked(
     credentials: HashMap<String, String>,
 ) -> Result<(), String> {
     let root = prepare_local_credentials_parent(path)?;
-    let temp_path = root.join(AI_LOCAL_CREDENTIALS_TEMP_FILE);
+    let temp_path = local_credentials_temp_path(path);
     reject_symlink_path(path, "Local credentials file must not be a symlink")?;
     reject_symlink_path(
         &temp_path,

@@ -4,6 +4,9 @@ import { createDiagnosticWriter } from "./diagnostics.mjs";
 import { MAX_TOOL_CALL_FRAME_BYTES } from "./file-tools.mjs";
 import { PI_SDK_VERSION } from "./sdk-version.mjs";
 
+const MAX_TEXT_BATCH_CHARS = 4096;
+const TEXT_BATCH_DELAY_MS = 16;
+
 export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs = 1000 } = {}) {
   const controller = new AbortController();
   const diagnostic = createDiagnosticWriter();
@@ -16,8 +19,13 @@ export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs
     console[method] = (...values) => diagnostic(`worker.console.${method}`, { values });
   }
   let shutdown;
+  let bufferedText = "";
+  let textTimer;
+  let textWrite;
   const abort = () => controller.abort();
   const onAbort = () => {
+    clearTimeout(textTimer);
+    bufferedText = "";
     process.exitCode = 1;
     // A provider or pipe that ignores cancellation must not outlive the request owner.
     shutdown ??= setTimeout(() => process.exit(1), shutdownMs);
@@ -27,7 +35,7 @@ export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs
   process.once("SIGINT", abort);
   process.stdout.on("error", abort);
 
-  function emit(event) {
+  function writeFrame(event) {
     return new Promise((resolve, reject) => {
       if (controller.signal.aborted) { reject(new Error("worker-closed")); return; }
       const line = `${JSON.stringify({ version: PROTOCOL_VERSION, event })}\n`;
@@ -35,6 +43,31 @@ export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs
       if (Buffer.byteLength(line) > limit) { reject(new Error("frame-budget")); return; }
       process.stdout.write(line, (error) => error ? reject(error) : resolve());
     });
+  }
+
+  function flushText() {
+    clearTimeout(textTimer);
+    textTimer = undefined;
+    if (!bufferedText) return textWrite;
+    const delta = bufferedText;
+    bufferedText = "";
+    textWrite = writeFrame({ type: "text-delta", delta }).finally(() => { textWrite = undefined; });
+    return textWrite;
+  }
+
+  async function emit(event) {
+    if (event.type !== "text-delta") {
+      await flushText();
+      return writeFrame(event);
+    }
+    // Once a timer starts a write, wait for the pipe before buffering more text.
+    if (textWrite) await textWrite;
+    if (bufferedText.length + event.delta.length > MAX_TEXT_BATCH_CHARS) await flushText();
+    if (controller.signal.aborted) throw new Error("worker-closed");
+    if (event.delta.length >= MAX_TEXT_BATCH_CHARS) return writeFrame(event);
+    bufferedText += event.delta;
+    if (bufferedText.length === MAX_TEXT_BATCH_CHARS) return flushText();
+    textTimer ??= setTimeout(() => flushText()?.catch(abort), TEXT_BATCH_DELAY_MS);
   }
 
   // Native authorization can remain pending indefinitely; only active model/worker time consumes this budget.
@@ -46,13 +79,19 @@ export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs
     diagnostic.registerSecret(request.apiKey);
     const imagePartCount = request.messages.reduce((count, message) =>
       count + (Array.isArray(message.parts) ? message.parts.filter((part) => part?.type === "image").length : 0), 0);
-    diagnostic("worker.request", { model: request.model, servicePresetId: request.servicePresetId, messageCount: request.messages.length, imagePartCount, fileTools: request.fileTools, webSearch: false, petFeedback: request.petFeedback, appTools: request.appTools });
-    await emit(await run(request, emit, { signal: controller.signal, executeTool: input.executeTool, diagnostic }));
+    diagnostic("worker.request", { model: request.model, servicePresetId: request.servicePresetId, messageCount: request.messages.length, imagePartCount, fileTools: request.fileTools, webSearch: request.webSearch, petFeedback: request.petFeedback, appTools: request.appTools, dailyTools: request.dailyTools === true });
+    await emit(await run(request, emit, {
+      signal: controller.signal,
+      executeTool: input.executeTool,
+      diagnostic,
+      ...(request.reasoning === undefined ? {} : { reasoning: request.reasoning }),
+    }));
   } catch (error) {
     diagnostic("worker.exception", { error });
     await emit({ type: "error", kind: "provider-unavailable" }).catch(() => {});
     process.exitCode = 1;
   } finally {
+    clearTimeout(textTimer);
     input.dispose();
     deadline.dispose();
     process.removeListener("SIGTERM", abort);

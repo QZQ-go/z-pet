@@ -10,7 +10,7 @@ import {
   isPetActionCapabilityToken,
   PET_ACTION_CAPABILITY_TOKENS,
   type PetActionCapabilityToken,
-} from '../state/pet-action-capability-registry';
+} from '../suite/pet-action-capability-registry';
 
 export const PET_ACTION_DISPATCHER_ACTION_TOKENS = PET_ACTION_CAPABILITY_TOKENS;
 

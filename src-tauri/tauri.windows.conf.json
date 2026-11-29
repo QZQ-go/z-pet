@@ -1,5 +1,13 @@
 {
   "bundle": {
-    "externalBin": ["binaries/zpet-node"]
+    "externalBin": ["binaries/zpet-node"],
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "windows/installer/header.bmp",
+        "sidebarImage": "windows/installer/sidebar.bmp",
+        "languages": ["English", "SimpChinese"]
+      }
+    }
   }
 }

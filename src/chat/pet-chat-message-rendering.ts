@@ -63,7 +63,25 @@ function renderCodeBlock(code: string): string {
   return `<div class="pet-chat-code-block"><div class="pet-chat-code-block__copy">${renderMessageAction('复制代码', 'copy', `data-chat-copy-code data-chat-copy-text="${escapeHtml(normalizedCode)}"`)}</div><pre><code>${escapeHtml(normalizedCode)}</code></pre></div>`;
 }
 
+export function resolvePetChatLocalFileLink(url: string): string | undefined {
+  if (!/^file:\/\//i.test(url)) return undefined;
+
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'file:' || (parsed.hostname && parsed.hostname !== 'localhost') || parsed.search || parsed.hash) {
+      return undefined;
+    }
+
+    let path = decodeURIComponent(parsed.pathname);
+    if (/^\/[a-zA-Z]:\//.test(path)) path = path.slice(1);
+    return path.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(path) ? path : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function isSafeChatLink(url: string): boolean {
+  if (resolvePetChatLocalFileLink(url)) return true;
   if (url.startsWith('#') || url.startsWith('/')) {
     return true;
   }
@@ -95,8 +113,24 @@ const defaultLinkOpenRenderer = chatMarkdown.renderer.rules.link_open;
 chatMarkdown.renderer.rules.link_open = (tokens, idx, options, env, self) => {
   const token = tokens[idx];
   if (token) {
-    token.attrSet('target', '_blank');
-    token.attrSet('rel', 'noreferrer');
+    const href = token.attrGet('href') ?? '';
+    const localFilePath = resolvePetChatLocalFileLink(href);
+    const renderLocalFileLinks = Boolean((env as { renderLocalFileLinks?: boolean } | undefined)?.renderLocalFileLinks);
+    if (localFilePath) {
+      token.attrSet('href', '#');
+      token.attrSet('title', localFilePath);
+      if (renderLocalFileLinks) {
+        token.attrSet('class', 'pet-chat-message__file-link');
+        token.attrSet('data-chat-file-link', localFilePath);
+      } else {
+        token.attrSet('aria-disabled', 'true');
+        token.attrSet('tabindex', '-1');
+        token.attrSet('data-chat-disabled-file-link', '');
+      }
+    } else {
+      token.attrSet('target', '_blank');
+      token.attrSet('rel', 'noreferrer');
+    }
   }
 
   return defaultLinkOpenRenderer
@@ -104,8 +138,8 @@ chatMarkdown.renderer.rules.link_open = (tokens, idx, options, env, self) => {
     : self.renderToken(tokens, idx, options);
 };
 
-export function renderPetChatMessageContent(text: string): string {
-  return chatMarkdown.render(text);
+export function renderPetChatMessageContent(text: string, options: { renderLocalFileLinks?: boolean } = {}): string {
+  return chatMarkdown.render(text, options);
 }
 
 export interface PetChatMessageEditingState {
@@ -142,7 +176,7 @@ function renderMessageEditor(editing: PetChatMessageEditingState): string {
 export function renderMessage(
   message: PetChatRenderableMessage,
   companionIdentity: ResolvedPetChatCompanionIdentity,
-  options: { editing?: PetChatMessageEditingState; busy?: boolean; readOnly?: boolean; canRetry?: boolean } = {},
+  options: { editing?: PetChatMessageEditingState; busy?: boolean; readOnly?: boolean; canRetry?: boolean; afterBubbleHtml?: string } = {},
 ): string {
   if (message.metadata?.status === 'streaming' && !message.text.trim()) return '';
   const escapedMessageId = escapeHtml(message.id);
@@ -161,10 +195,11 @@ export function renderMessage(
   return `
     <article class="pet-chat-message pet-chat-message--${message.role}${message.errorKind ? ' pet-chat-message--error' : ''}${editing ? ' pet-chat-message--editing' : ''}" data-chat-message="${message.role}" data-chat-message-id="${escapedMessageId}" aria-label="${message.role === 'user' ? '你的消息' : `${escapeHtml(companionIdentity.name)}的消息`}"${message.errorKind ? ` data-chat-message-error="${escapeHtml(message.errorKind)}"` : ''}>
       <div class="pet-chat-message__stack">
-        <div class="pet-chat-message__bubble">
+        <div class="pet-chat-message__bubble pet-speech-bubble" data-pet-speech-bubble-side="${message.role === 'user' ? 'right' : 'left'}">
           ${renderMessageAttachments(message.attachments)}
-          ${editing ? renderMessageEditor(editing) : `<div class="pet-chat-message__content">${renderPetChatMessageContent(message.text || (message.errorKind ? getPetChatErrorMessage(message.errorKind) : ''))}</div>${renderMessageTerminalStatus(message.metadata)}`}
+        ${editing ? renderMessageEditor(editing) : `<div class="pet-chat-message__content">${renderPetChatMessageContent(message.text || (message.errorKind ? getPetChatErrorMessage(message.errorKind) : ''), { renderLocalFileLinks: message.role === 'pet' && message.metadata?.status !== 'streaming' })}</div>${renderMessageTerminalStatus(message.metadata)}`}
         </div>
+        ${editing ? '' : options.afterBubbleHtml ?? ''}
         ${editing ? '' : `<div class="pet-chat-message__actions" role="group" aria-label="消息操作">
           ${renderMessageAction('复制消息', 'copy', `data-chat-copy-message ${attributes}`)}
           ${actionButton}

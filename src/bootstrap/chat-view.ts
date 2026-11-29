@@ -7,6 +7,12 @@ import {
 	PET_CHAT_LOCATE_MESSAGE_EVENT,
 } from "../shell/pet-chat-window";
 import {
+	isPetChatWindowVisibilityPayload,
+	PET_CHAT_WINDOW_HIDDEN_EVENT,
+	PET_CHAT_WINDOW_SHOWN_EVENT,
+} from "../shell/pet-chat-window-visibility";
+import { listenAuthenticatedChatEvent } from "../shell/pet-chat-event-relay";
+import {
 	PET_CHAT_CONNECTION_INTENT_EVENT,
 	PET_CHAT_CONNECTION_READY_EVENT,
 	PET_CHAT_CONNECTION_RECEIVED_EVENT,
@@ -53,9 +59,34 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 	let pendingConnectionIntent: PetChatConnectionIntent | undefined;
 	let mountedChatController: {
 		applyConnectionIntent?: (intent: PetChatConnectionIntent) => Promise<unknown>;
+		setWindowHidden(hidden: boolean): void;
 	} | undefined;
 	let unlistenConnectionIntent: (() => void) | undefined;
+	const unlistenVisibility: Array<() => void> = [];
+	let visibilityRevision = 0;
+	let windowHidden = false;
 	if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+		const handleVisibility = (hidden: boolean) => ({ payload }: { payload: unknown }) => {
+			if (!isPetChatWindowVisibilityPayload(payload) || payload.revision <= visibilityRevision) return;
+			visibilityRevision = payload.revision;
+			windowHidden = hidden;
+			mountedChatController?.setWindowHidden(hidden);
+		};
+		await Promise.all(([
+			[PET_CHAT_WINDOW_HIDDEN_EVENT, true],
+			[PET_CHAT_WINDOW_SHOWN_EVENT, false],
+		] as const).map(async ([eventName, hidden]) => {
+			try {
+				unlistenVisibility.push(await listenAuthenticatedChatEvent(eventName, handleVisibility(hidden)));
+			} catch (error) {
+				defaultAiChatTraceStore.append({
+					traceId: "chat-window-visibility",
+					step: "event-listen",
+					result: "failed",
+					reason: error instanceof Error ? error.message : "chat-window-visibility-listen-failed",
+				});
+			}
+		}));
 		const { listen, emit } = await import("@tauri-apps/api/event");
 		unlistenConnectionIntent = await listen<unknown>(PET_CHAT_CONNECTION_INTENT_EVENT, (event) => {
 			const intent = parsePetChatConnectionIntent(event.payload);
@@ -214,6 +245,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 		requestDemoMode,
 	});
 	mountedChatController = mounted.controller;
+	mountedChatController?.setWindowHidden(windowHidden);
 	const bufferedConnectionIntent = pendingConnectionIntent;
 	pendingConnectionIntent = undefined;
 	if (bufferedConnectionIntent && bufferedConnectionIntent.intentId !== usedInitialConnectionIntent?.intentId) {
@@ -224,6 +256,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 		"beforeunload",
 		() => {
 			unlistenConnectionIntent?.();
+			unlistenVisibility.forEach((unlisten) => unlisten());
 			mounted.controller?.dispose();
 			preferencesRepositoryService?.unmount();
 		},

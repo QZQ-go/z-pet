@@ -6,6 +6,8 @@ import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-produc
 
 const EDGE = 18;
 const TAIL_GAP = 18;
+/** Hover action row (gap + button height) hanging below the bubble. */
+const ACTION_ROW_RESERVE_PX = 30;
 
 type Anchor = NonNullable<ReturnType<typeof readPetSpeechAnchor>>;
 
@@ -25,15 +27,41 @@ export function resolveBubbleSide(anchor: Anchor, work: ContextMenuWorkArea, pre
 
 export function resolveBubblePosition(
 	anchor: Anchor, work: ContextMenuWorkArea, side: "left" | "right",
-	width: number, height: number,
+	width: number, height: number, bottomReserve = 0,
 ) {
 	const x = side === "right" ? anchor.right + TAIL_GAP : anchor.left - TAIL_GAP - width;
-	const y = clamp(anchor.y - height * 0.65, work.y + EDGE, work.y + work.height - EDGE - height);
+	const y = clamp(anchor.y - height * 0.65, work.y + EDGE, work.y + work.height - EDGE - height - bottomReserve);
 	return {
 		x: clamp(x, work.x + EDGE, work.x + work.width - EDGE - width),
 		y,
 		tailY: clamp(anchor.y - y, 16, height - 16),
 	};
+}
+
+/**
+ * text-wrap: balance equalizes wrapped lines inside the width cap, which leaves
+ * dead space at the trailing edge of every line. Measure the real longest line
+ * so the bubble can shrink from the cap to the balanced content.
+ */
+function measureSnugBubbleWidth(bubble: HTMLElement): number | undefined {
+	const open = bubble.querySelector<HTMLElement>(".pet-reply-bubble__open");
+	const text = bubble.querySelector<HTMLElement>(".pet-reply-bubble__text");
+	if (!open || !text) return undefined;
+	const range = bubble.ownerDocument.createRange();
+	range.selectNodeContents(text);
+	const rects = range.getClientRects();
+	let maxLine = 0;
+	for (let index = 0; index < rects.length; index += 1) {
+		maxLine = Math.max(maxLine, rects[index].width);
+	}
+	range.detach();
+	if (!(maxLine > 0)) return undefined;
+	const styles = bubble.ownerDocument.defaultView?.getComputedStyle(open);
+	const paddingLeft = styles ? Number.parseFloat(styles.paddingLeft) : 0;
+	const paddingRight = styles ? Number.parseFloat(styles.paddingRight) : 0;
+	const padding = (Number.isFinite(paddingLeft) ? paddingLeft : 0)
+		+ (Number.isFinite(paddingRight) ? paddingRight : 0);
+	return Math.ceil(maxLine + padding) + 1;
 }
 
 export interface ReplyBubbleLayoutHost {
@@ -113,18 +141,23 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		if (version !== revision || host.blocked()) return;
 		// Measure unconstrained content before choosing a side (a short reply can fit on either).
 		if (constrainedWidth !== undefined) bubble.style.removeProperty("--pet-reply-max-width");
+		bubble.style.removeProperty("width");
 		const naturalWidth = bubble.getBoundingClientRect().width;
 		const { side, maxWidth } = resolveBubbleSide(anchor, work, naturalWidth);
 		constrainedWidth = naturalWidth > maxWidth ? Math.floor(maxWidth) : undefined;
 		if (constrainedWidth !== undefined) bubble.style.setProperty("--pet-reply-max-width", constrainedWidth + "px");
+		const snugWidth = measureSnugBubbleWidth(bubble);
+		if (snugWidth !== undefined && snugWidth < bubble.getBoundingClientRect().width - 1) {
+			bubble.style.width = snugWidth + "px";
+		}
 		const { width, height } = bubble.getBoundingClientRect();
-		const position = resolveBubblePosition(anchor, work, side, width, height);
+		const position = resolveBubblePosition(anchor, work, side, width, height, ACTION_ROW_RESERVE_PX);
 		let point: { x: number; y: number } = position;
 		if (expand) {
 			const currentLayout = frame?.width
-				? { subjectFrameOffset: { x: frame.left, y: frame.top } }
+				? { ...host.currentLayout(), subjectFrameOffset: { x: frame.left, y: frame.top } }
 				: host.currentLayout();
-			const plan = fitPetOverlayInWindow(position, { width, height }, currentLayout, petScale);
+			const plan = fitPetOverlayInWindow(position, { width, height: height + ACTION_ROW_RESERVE_PX }, currentLayout, petScale);
 			point = plan.position;
 			await host.applyLayout(plan.layout);
 		} else if (scaleChangePending) {
@@ -134,6 +167,8 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		if (version !== revision || host.blocked()) return;
 		scaleChangePending = false;
 		bubble.dataset.petReplyBubbleSide = side;
+		// 共享气泡外壳以尾巴所在边缘描述方向：气泡在桌宠右侧时尾巴朝左。
+		bubble.dataset.petSpeechBubbleSide = side === "right" ? "left" : "right";
 		bubble.style.left = point.x + "px";
 		bubble.style.top = point.y + "px";
 		bubble.style.setProperty("--pet-reply-tail-y", position.tailY + "px");
@@ -184,7 +219,10 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		root.removeEventListener("load", schedule, true);
 		mutations.disconnect();
 		sizes.disconnect();
-		if (element) element.style.removeProperty("--pet-reply-max-width");
+		if (element) {
+			element.style.removeProperty("--pet-reply-max-width");
+			element.style.removeProperty("width");
+		}
 		element = next;
 		scaleChangePending = false;
 		constrainedWidth = undefined;

@@ -50,6 +50,20 @@ describe("Pi Responses text slice", () => {
     expect(await runTurn(input({ apiFormat: "openai-chat-completions" }), () => {}, { fetchImpl })).toEqual({ type: "completed" });
   });
 
+  it("leaves reasoning selection on the OpenAI model default in Auto", async () => {
+    const catalogData = getBuiltinCatalogData(["openai"]);
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.reasoning).toBeUndefined();
+      expect(body.max_output_tokens).toBe(128000);
+      return response(responsesTextStream("Auto response."));
+    });
+
+    expect(await runTurn(input({ model: "gpt-5.2" }), () => {}, { fetchImpl, catalogData }))
+      .toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["none", "optional"])("keeps custom %s Responses keyless despite ambient credentials", async (credentialPolicy) => {
     const previous = process.env.OPENAI_API_KEY;
     process.env.OPENAI_API_KEY = "ambient-must-not-send";

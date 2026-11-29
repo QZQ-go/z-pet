@@ -1,6 +1,7 @@
 import type { PetAppearanceConfig } from "./asset-store/pet-appearance";
 import { invoke } from "@tauri-apps/api/core";
 import type { PetAssetGeometryResolver } from "./asset-store/pet-asset-geometry";
+import type { PetVisualCalibration } from "./asset-store/pet-visual-scaling";
 import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
 import { garbageCollectAppDataAssetStore, refreshInstalledAssetRegistry, resolveInstalledAssetRegistryRefreshDriver } from "./asset-store/pet-app-data-asset-store";
 import { createTauriAppDataAssetStoreDriver } from "./asset-store/pet-tauri-app-data-asset-store";
@@ -15,6 +16,7 @@ import { startMainInstallExecutor } from "./pet-app/install-executor";
 import { startDefaultPetManagementExecutor } from "./pet-app/management-executor";
 import { createPetSuiteManagementFacade } from "./state/pet-suite-management";
 import { createTauriPetManagementClient } from "./suite/pet-management-client";
+import { petManagementWorkspaceBinding } from "./suite/pet-management-contract";
 import { renderInitialPetAppStage } from "./pet-app/initial-rendering";
 import { collectMountedPetAppElements } from "./pet-app/mounted-elements";
 import { createPetAppPreferencesSnapshotController } from "./pet-app/preferences-snapshot";
@@ -24,7 +26,7 @@ import { attachPetWindowListeners } from "./pet-app/window-listeners";
 import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-sync";
 import { getActiveSuite } from "./state/pet-preferences-service-state";
 import { setPetSpeechAvatarSource } from "./pet-app/pet-speech-anchor";
-import { createPetAppVisualGeometryController } from "./pet-app/visual-geometry";
+import { createPetAppVisualGeometryController, resolveInstalledAssetGeometryMetadata } from "./pet-app/visual-geometry";
 import { applyPetScaleStyle } from "./pet-app/scale-style";
 import { resolvePlatformOs } from "./pet-app/runtime-environment";
 import {
@@ -210,10 +212,12 @@ export async function mountPetApp(
 		performanceProfile.powerMode;
 	mountedElements.stage.dataset.petVisualEffects =
 		performanceProfile.visualEffects.mode;
+	const visualCalibrationState: { value?: PetVisualCalibration } = {};
 	const windowLayoutSync = createPetWindowLayoutSyncController({
 		windowController,
 		initialWindowPosition: savedWindowPosition,
 		suppressInitialWindowReveal: false,
+		getVisualCalibration: () => visualCalibrationState.value,
 	});
 	const visualGeometryController = createPetAppVisualGeometryController({
 		root,
@@ -222,6 +226,116 @@ export async function mountPetApp(
 		installedAssetRegistry,
 		assetGeometryResolver,
 	});
+	visualGeometryController.setVisualCalibrationPending(true);
+	let petVisualScale = 1;
+	let calibratedIdleAssetSrc: string | undefined;
+	let calibratedIdleMetadataKey: string | undefined;
+	let petResizeEditorVisualGeometry: PetResizeEditorVisualGeometryPayload = { status: "pending" };
+	let hasAttachedRuntime = false;
+	let visualCalibrationRequest = 0;
+	const idleAssetForVisualScale = activeImageManager.resolveSnapshot("idle");
+	const idleVisualScalePromise = visualGeometryController
+		.resolvePreviewScale(idleAssetForVisualScale.src)
+		.catch(() => ({ scale: 1, calibration: undefined, snapshot: undefined }))
+		.then((result) => {
+			if (visualCalibrationRequest === 0 && activeImageManager.resolveSnapshot("idle").src === idleAssetForVisualScale.src) {
+				petVisualScale = result.scale;
+				visualCalibrationState.value = result.calibration;
+				calibratedIdleAssetSrc = idleAssetForVisualScale.src;
+				calibratedIdleMetadataKey = resolveIdleGeometryMetadataKey(idleAssetForVisualScale.src);
+				petResizeEditorVisualGeometry = toResizeEditorVisualGeometry(result.snapshot);
+			}
+			return result;
+		});
+
+	function toResizeEditorVisualGeometry(
+		snapshot: Awaited<ReturnType<typeof visualGeometryController.resolvePreviewGeometry>> | undefined,
+	): PetResizeEditorVisualGeometryPayload {
+		if (!snapshot) return { status: "failed" };
+		if (snapshot.status === "ready" || snapshot.status === "fallback") {
+			return { status: snapshot.status, geometry: snapshot.geometry };
+		}
+		return { status: snapshot.status };
+	}
+
+	function resolveIdleGeometryMetadataKey(imageUrl: string): string {
+		return JSON.stringify(resolveInstalledAssetGeometryMetadata(imageUrl, installedAssetRegistry) ?? null);
+	}
+
+	async function syncCalibratedWindowLayout(
+		previousCalibration: PetVisualCalibration | undefined,
+		nextCalibration: PetVisualCalibration | undefined,
+	): Promise<void> {
+		if (!hasAttachedRuntime) return;
+		const previousLayout = resolvePetLayoutContract(currentEffectivePetScale, false, undefined, previousCalibration);
+		const nextLayout = resolvePetLayoutContract(currentEffectivePetScale, false, undefined, nextCalibration);
+		if (previousLayout.windowSize.width === nextLayout.windowSize.width && previousLayout.windowSize.height === nextLayout.windowSize.height) return;
+		windowController.setWindowPlacementLayout?.(nextLayout);
+		if (windowController.syncWindowSizeKeepingPoint) {
+			await windowController.syncWindowSizeKeepingPoint(nextLayout.windowSize, {
+				current: previousLayout.subjectFrameOffset,
+				next: nextLayout.subjectFrameOffset,
+			});
+		} else {
+			await windowController.syncWindowSizeKeepingBottomCenter(nextLayout.windowSize);
+		}
+		windowLayoutSync.setLastAppliedWindowLayout(nextLayout.windowSize);
+	}
+
+	function useUncalibratedVisualScale(): void {
+		visualCalibrationState.value = undefined;
+		petVisualScale = 1;
+		visualGeometryController.setVisualScale(1);
+		visualGeometryController.setVisualCalibrationPending(false);
+		visualGeometryController.applyMeasuredVisualFrame();
+	}
+
+	function recordVisualCalibrationLayoutFailure(error: unknown): void {
+		recordRendererDiagnostic({
+			surface: "main",
+			category: "pet-visual-calibration-layout-sync-failed",
+			severity: "warn",
+			message: "pet visual calibration kept at the legacy scale after window resize failed",
+			error,
+		});
+	}
+
+	async function refreshVisualCalibration(): Promise<void> {
+		const request = ++visualCalibrationRequest;
+		const previousCalibration = visualCalibrationState.value;
+		visualGeometryController.setVisualCalibrationPending(true);
+		const idleAsset = activeImageManager.resolveSnapshot("idle");
+		calibratedIdleAssetSrc = undefined;
+		calibratedIdleMetadataKey = undefined;
+		visualCalibrationState.value = undefined;
+		petResizeEditorVisualGeometry = { status: "pending" };
+		let result: Awaited<ReturnType<typeof visualGeometryController.resolvePreviewScale>>;
+		try {
+			result = await visualGeometryController.resolvePreviewScale(idleAsset.src);
+		} catch {
+			if (request === visualCalibrationRequest) {
+				visualGeometryController.setVisualCalibrationPending(false);
+			}
+			return;
+		}
+		if (request !== visualCalibrationRequest) return;
+		petVisualScale = result.scale;
+		visualCalibrationState.value = result.calibration;
+		calibratedIdleAssetSrc = idleAsset.src;
+		calibratedIdleMetadataKey = resolveIdleGeometryMetadataKey(idleAsset.src);
+		petResizeEditorVisualGeometry = toResizeEditorVisualGeometry(result.snapshot);
+		if (!hasAttachedRuntime) return;
+		try {
+			await syncCalibratedWindowLayout(previousCalibration, result.calibration);
+		} catch (error) {
+			useUncalibratedVisualScale();
+			recordVisualCalibrationLayoutFailure(error);
+			return;
+		}
+		visualGeometryController.setVisualScale(result.scale);
+		visualGeometryController.setVisualCalibrationPending(false);
+		visualGeometryController.applyMeasuredVisualFrame();
+	}
 
 	function applyPetScale(
 		scale: number,
@@ -325,8 +439,8 @@ export async function mountPetApp(
 		previousScale: number,
 		nextBottomCenterPhysicalPx?: { x: number; y: number },
 	): Promise<void> {
-		windowController.setWindowPlacementLayout?.(resolvePetLayoutContract(nextScale, false));
-		const nextLayout = resolvePetWindowLayout(nextScale, false);
+		windowController.setWindowPlacementLayout?.(resolvePetLayoutContract(nextScale, false, undefined, visualCalibrationState.value));
+		const nextLayout = resolvePetWindowLayout(nextScale, false, undefined, visualCalibrationState.value);
 
 		if (
 			nextBottomCenterPhysicalPx &&
@@ -337,6 +451,8 @@ export async function mountPetApp(
 				nextScale,
 				false,
 				"bottom-center",
+				undefined,
+				visualCalibrationState.value,
 			);
 			const nextPosition = {
 				x: Math.round(
@@ -359,8 +475,10 @@ export async function mountPetApp(
 					previousScale,
 					false,
 					"bottom-center",
+					undefined,
+				visualCalibrationState.value,
 				),
-				next: resolveSubjectFrameAnchorPoint(nextScale, false, "bottom-center"),
+				next: resolveSubjectFrameAnchorPoint(nextScale, false, "bottom-center", undefined, visualCalibrationState.value),
 			});
 			windowLayoutSync.setLastAppliedWindowLayout(nextLayout);
 			return;
@@ -420,25 +538,38 @@ export async function mountPetApp(
 		};
 		const handoffId = createResizeEditorHandoffId();
 		const idleAsset = activeImageManager.resolveSnapshot("idle");
-		let idleGeometry: PetResizeEditorVisualGeometryPayload = { status: "pending" };
-		void visualGeometryController.resolvePreviewGeometry(idleAsset.src).then(
-			({ status, geometry }) => {
-				idleGeometry = status === "ready" ? { status, geometry } : { status };
-			},
-			() => { idleGeometry = { status: "failed" }; },
-		);
+		const idleMetadataKey = resolveIdleGeometryMetadataKey(idleAsset.src);
+		if (calibratedIdleAssetSrc !== idleAsset.src || calibratedIdleMetadataKey !== idleMetadataKey) {
+			const refresh = refreshVisualCalibration();
+			await Promise.race([
+				refresh,
+				new Promise<void>((resolve) => window.setTimeout(resolve, 80)),
+			]);
+		}
+		const hasResolvedIdleGeometry = calibratedIdleAssetSrc === idleAsset.src
+			&& calibratedIdleMetadataKey === idleMetadataKey;
+		const editorVisualScale = hasResolvedIdleGeometry ? petVisualScale : 1;
+		const editorCalibration = hasResolvedIdleGeometry ? visualCalibrationState.value : undefined;
+		const idleGeometry = hasResolvedIdleGeometry
+			? petResizeEditorVisualGeometry
+			: { status: "pending" as const };
 		const editorSizeLogicalPx = resolvePetResizeEditorSliderWindowLayout(
 			Math.max(currentEffectivePetScale, maxPetScale),
+			editorCalibration,
 		);
 		const resizeEditorMaxScale = Math.max(currentEffectivePetScale, maxPetScale);
 		const resizeEditorMaxLayout = resolvePetLayoutContract(
 			resizeEditorMaxScale,
 			false,
+			undefined,
+			editorCalibration,
 		);
 		const subjectBottomCenterAnchor = resolveSubjectFrameAnchorPoint(
 			currentEffectivePetScale,
 			false,
 			"bottom-center",
+			undefined,
+			editorCalibration,
 		);
 		let overlay = null as Awaited<ReturnType<typeof resolveResizeEditorOverlayMetrics>>;
 		let visibleOuterPositionPhysicalPx = outerPositionPhysicalPx;
@@ -529,6 +660,8 @@ export async function mountPetApp(
 		const initPayload: PetResizeEditorInitPayload = {
 			handoffId,
 			petScale: currentEffectivePetScale,
+			visualScale: editorVisualScale,
+			visualCalibration: editorCalibration,
 			maxPetScale,
 			visualSnapshot: {
 				mode: "idle",
@@ -763,6 +896,7 @@ export async function mountPetApp(
 				});
 			},
 			refreshVisualBounds,
+			refreshVisualCalibration: () => { void refreshVisualCalibration(); },
 		});
 
 	preferencesService.subscribe((nextPreferences) => {
@@ -802,7 +936,8 @@ export async function mountPetApp(
 				try {
 					const probe = await managementClient.spaceProbe(suiteId);
 					if (probe.status === 'exists' || probe.status === 'absent') {
-						return { status: probe.status };
+						const binding = petManagementWorkspaceBinding(probe);
+						return { status: probe.status, ...(binding ? { binding } : {}) };
 					}
 				} catch {
 					// 探测失败按 unknown 报告，不猜测。
@@ -843,6 +978,7 @@ export async function mountPetApp(
 		elements: mountedElements,
 		configuredPetScale,
 		maxPetScale,
+		getVisualCalibration: () => visualCalibrationState.value,
 		preferencesService,
 		preferencesOperations,
 		windowController,
@@ -855,6 +991,23 @@ export async function mountPetApp(
 	});
 
 	runtime.attach();
+	hasAttachedRuntime = true;
+	void idleVisualScalePromise.then(async (result) => {
+		if (visualCalibrationRequest !== 0 || activeImageManager.resolveSnapshot("idle").src !== idleAssetForVisualScale.src) {
+			void refreshVisualCalibration();
+			return;
+		}
+		try {
+			await syncCalibratedWindowLayout(undefined, result.calibration);
+		} catch (error) {
+			useUncalibratedVisualScale();
+			recordVisualCalibrationLayoutFailure(error);
+			return;
+		}
+		visualGeometryController.setVisualScale(result.scale);
+		visualGeometryController.setVisualCalibrationPending(false);
+		visualGeometryController.applyMeasuredVisualFrame();
+	});
 	controlSurface.attach();
 	visualGeometryController.applyDefaultVisualGeometry();
 	refreshVisualBounds(currentMode);
@@ -866,6 +1019,7 @@ export async function mountPetApp(
 		runtime,
 		controlSurface,
 		maxPetScale,
+		getVisualCalibration: () => visualCalibrationState.value,
 		shouldDeferNativeResizeCorrection,
 		getCurrentEffectivePetScale: () => currentEffectivePetScale,
 		getCurrentMode: () => currentMode,

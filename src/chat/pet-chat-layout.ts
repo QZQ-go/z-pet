@@ -23,6 +23,8 @@ export interface PetChatLayoutModel {
   assistantCapabilityHtml?: string;
   assistantActivityHtml?: string;
   assistantPermissionHtml?: string;
+  /** ZP-2026-0183：composer 附近的统一宿主授权入口（文件/命令/搜索与生成计划、脚本）。 */
+  assistantAuthorizationHtml?: string;
   shouldShowIntro: boolean;
   messagesHtml: string;
   typingMessageHtml: string;
@@ -182,6 +184,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
             <span>${escapeHtml(model.readinessMessage)}</span>
             ${model.isConversationPersistenceUnavailable ? '' : '<button class="pet-ui-button" data-chat-configure-ai type="button">配置 AI</button>'}${model.isReadinessRetryable ? '<button class="pet-ui-button pet-ui-button--ghost" data-chat-recheck-ai type="button">重试</button>' : ''}
           </div>` : ''}
+          ${model.assistantAuthorizationHtml ?? ''}
           <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
           ${model.attachmentDraftsHtml}
           ${model.attachmentNotice && !model.isReadinessBlocked ? `<p class="pet-chat-composer__notice" data-chat-attachment-notice>${escapeHtml(model.attachmentNotice)}</p>` : ""}

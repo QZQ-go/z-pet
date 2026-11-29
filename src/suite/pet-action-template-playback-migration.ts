@@ -4,7 +4,7 @@ import {
   resolvePetActionTemplateIdConflict,
   type PetActionTemplateDefinitionV1,
 } from '../runtime/pet-action-template-registry';
-import type { PetSuite } from '../state/pet-preferences-types';
+import type { PetSuite } from './pet-suite-model';
 import { projectPetActionGroupState } from './pet-action-group-updates';
 
 export const PET_ACTION_TEMPLATE_PLAYBACK_VERSION = 2;

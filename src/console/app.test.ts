@@ -61,6 +61,12 @@ vi.mock("../diagnostics/local-diagnostics-report", () => ({
 	createConsoleDiagnosticReport: createConsoleDiagnosticReportMock,
 }));
 
+function selectBlueprintStateGroup(root: HTMLElement, stateGroupId = "user-feedback"): void {
+	const tab = root.querySelector<HTMLButtonElement>(`[data-action-workflow-state-option="${stateGroupId}"]`);
+	expect(tab).not.toBeNull();
+	tab!.click();
+}
+
 describe("console app", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
@@ -589,6 +595,7 @@ describe("console app", () => {
 		});
 
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		selectBlueprintStateGroup(root);
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-head-pat"]')!.click();
 		root.querySelector<HTMLButtonElement>(
 			'[data-action-workflow-edit-assets="feedback-head-pat"]',
@@ -626,6 +633,7 @@ describe("console app", () => {
 		vi.stubGlobal("localStorage", storage);
 		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		selectBlueprintStateGroup(root);
 		const before = resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
 		root.querySelector('path[data-action-workflow-edge-context-chain="chain-ai.expression.shy-feedback-shy"]')!.dispatchEvent(
 			new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
@@ -643,6 +651,7 @@ describe("console app", () => {
 		const remountedRoot = document.createElement('div');
 		const cleanupRemount = await mountPetConsoleApp(remountedRoot, { appearance: createTestAppearance(), storage });
 		remountedRoot.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		selectBlueprintStateGroup(remountedRoot);
 		expect(remountedRoot.querySelector('[data-action-workflow-edge="chain-ai.expression.shy-feedback-shy"]')).toBeNull();
 		expect(remountedRoot.querySelector('[data-action-workflow-node="feedback-shy"]')).not.toBeNull();
 		cleanupRemount();
@@ -654,6 +663,7 @@ describe("console app", () => {
 	  vi.stubGlobal("localStorage", storage);
 		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		selectBlueprintStateGroup(root);
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')!.click();
 		const bodyBinding = root.querySelector<HTMLSelectElement>('[data-action-workflow-trigger-current="pet-click.body"]')!;
 		bodyBinding.value = '';
@@ -811,6 +821,7 @@ describe("console app", () => {
 
 		expect(root.querySelector('[data-console-workspace="traits"]')).not.toBeNull();
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		selectBlueprintStateGroup(root);
 
 		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-node-kind="action"] .pet-action-workflow__node-title')?.textContent).toContain("摸头反馈组");
@@ -828,6 +839,7 @@ describe("console app", () => {
 		});
 
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		selectBlueprintStateGroup(root);
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-head-pat"]')!.click();
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-edit-assets="feedback-head-pat"]')?.click();
 
@@ -861,6 +873,7 @@ describe("console app", () => {
 		});
 
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		selectBlueprintStateGroup(root);
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-head-pat"]')!.click();
 		root.querySelector<HTMLButtonElement>("[data-action-workflow-zoom-in]")?.click();
 		const viewport = root.querySelector<HTMLElement>("[data-action-workflow-graph-viewport]");
@@ -911,6 +924,7 @@ describe("console app", () => {
 		});
 
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		selectBlueprintStateGroup(root);
 		const unavailableLine = root.querySelector<HTMLButtonElement>(
 			'[data-action-workflow-edge-unavailable][aria-label*="摸头"]',
 		);
@@ -958,6 +972,7 @@ describe("console app", () => {
 		});
 
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		selectBlueprintStateGroup(root);
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-head-pat"]')!.click();
 		const durationInput = root.querySelector<HTMLInputElement>(
 			'[data-action-workflow-duration="feedback-head-pat"]',
@@ -1536,6 +1551,53 @@ describe("console app", () => {
 			}),
 		);
 		expect(toastControllerShowMock).not.toHaveBeenCalled();
+	});
+
+	it("surfaces a previous abnormal run as a single inline reminder in the diagnostic report row", async () => {
+		const mountWithNotice = async (classification: string) => {
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			tauriInvokeMock.mockImplementation(async (command: string) => {
+				if (command === "diagnostics_get_runtime_summary") {
+					return {
+						previousRun: {
+							classification,
+							runId: `run-${classification}`,
+							panicDigest: null,
+						},
+					};
+				}
+				return undefined;
+			});
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+			await vi.waitFor(() => {
+				expect(
+					root.querySelector<HTMLElement>("[data-previous-run-notice]")?.hidden,
+				).toBe(false);
+			});
+			return root;
+		};
+
+		const uncleanRoot = await mountWithNotice("unclean");
+		const uncleanNotice = uncleanRoot.querySelector<HTMLElement>(
+			"[data-previous-run-notice]",
+		)!;
+		expect(uncleanNotice.textContent).toBe(
+			"上次未正常关闭，原因未确定；详情见导出的诊断报告。",
+		);
+		const copy = uncleanNotice.closest(".pet-ui-settings-row__copy");
+		expect(copy?.querySelector("strong")?.textContent).toBe("诊断报告");
+
+		const panicRoot = await mountWithNotice("panic-evidence");
+		expect(
+			panicRoot.querySelector<HTMLElement>("[data-previous-run-notice]")
+				?.textContent,
+		).toBe("上次运行记录到 panic 并未正常退出；详情见导出的诊断报告。");
 	});
 
 	it("keeps export retryable after cancellation and save failure", async () => {

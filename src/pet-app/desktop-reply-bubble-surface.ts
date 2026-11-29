@@ -31,7 +31,7 @@ export interface AttachDesktopReplyBubbleSurfaceOptions {
 	ownerDocument?: Document;
 }
 
-const BUBBLE_HOST_CLASS = "pet-reply-bubble-host";
+const BUBBLE_HOST_CLASS = "pet-reply-bubble-host pet-speech-bubble";
 
 export function attachDesktopReplyBubbleSurface({
 	preferencesService,
@@ -143,6 +143,26 @@ export function attachDesktopReplyBubbleSurface({
 	};
 }
 
+const CLOSE_ICON_PATH = "M5.5 5.5 L18.5 18.5 M18.5 5.5 L5.5 18.5";
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+
+/* 贴纸式 ×：同一 path 画两遍，深色粗描边垫底、白色字形压上，锐利边缘在
+   任意桌面背景上都干净（文字 glyph + 模糊光晕在白底会糊成灰渍）。 */
+function createCloseIcon(ownerDocument: Document): SVGSVGElement {
+	const icon = ownerDocument.createElementNS(SVG_NAMESPACE, "svg");
+	icon.setAttribute("viewBox", "0 0 24 24");
+	icon.setAttribute("width", "18");
+	icon.setAttribute("height", "18");
+	icon.setAttribute("aria-hidden", "true");
+	for (const className of ["pet-reply-bubble__close-outline", "pet-reply-bubble__close-glyph"]) {
+		const path = ownerDocument.createElementNS(SVG_NAMESPACE, "path");
+		path.setAttribute("class", className);
+		path.setAttribute("d", CLOSE_ICON_PATH);
+		icon.append(path);
+	}
+	return icon;
+}
+
 function renderBubble(host: HTMLElement, bubble: PetDesktopReplyBubble | undefined): void {
 	if (!bubble) {
 		host.hidden = true;
@@ -173,6 +193,10 @@ function renderBubble(host: HTMLElement, bubble: PetDesktopReplyBubble | undefin
 	close.className = "pet-reply-bubble__close";
 	close.setAttribute("aria-label", "关闭气泡");
 	close.dataset.petReplyBubbleClose = "true";
-	close.textContent = "×";
-	host.replaceChildren(open, close);
+	close.append(createCloseIcon(host.ownerDocument));
+	const actions = host.ownerDocument.createElement("div");
+	actions.className = "pet-reply-bubble__actions";
+	actions.dataset.petOverlayHitExtend = "true";
+	actions.append(close);
+	host.replaceChildren(open, actions);
 }

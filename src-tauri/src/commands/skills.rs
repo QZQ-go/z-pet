@@ -20,7 +20,7 @@ use tauri::{Manager, WebviewWindow};
 use super::policy;
 use constants::*;
 use discovery::{ScannedSkill, SourceScanState, KIND_BUILTIN, KIND_GLOBAL, KIND_IMPORT};
-use state::{registry_lock, registry_root, SkillsState};
+use state::{registry_lock, SkillsState};
 
 const MAX_ARRAY_ITEMS: usize = 128;
 
@@ -33,10 +33,12 @@ pub(crate) struct SkillsEnv {
 
 impl SkillsEnv {
     pub(crate) fn from_app(app_handle: &tauri::AppHandle) -> Result<Self, String> {
-        let app_data_root = app_handle
-            .path()
-            .app_local_data_dir()
-            .map_err(|_| "skills-data-dir-unavailable".to_string())?;
+        // 用户导入的 Skill 与注册表是用户拥有的 canonical data
+        // （`<profile>/data/skills`，ZP-2026-0181）；内置与全局来源仍分别来自
+        // 随包资源和用户目录。
+        let root = crate::profile::Profile::detect()
+            .map_err(|_| "skills-data-dir-unavailable".to_string())?
+            .skills_root();
         // Tauri's debug resource mirror is incremental: removing a bundled
         // skill from `resources/skills` does not remove its old copy under
         // `target/debug/skills`. Read the checkout directly in debug builds
@@ -70,7 +72,7 @@ impl SkillsEnv {
             .map(|eco| (eco.to_string(), home.join(format!(".{}/skills", eco))))
             .collect();
         Ok(Self {
-            root: registry_root(&app_data_root),
+            root,
             builtin_root,
             global_roots,
         })

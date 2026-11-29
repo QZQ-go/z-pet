@@ -27,9 +27,8 @@ function stream(content, tool) {
   return `data: ${JSON.stringify({ choices: [{ delta, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: tool ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`;
 }
 
-export async function startAuthoringWebviewFixture({ workspacePath, imagePath, externalPath, generatedPackage, onActivated }) {
+export async function startAuthoringWebviewFixture({ imagePath, externalPath, generatedPackage, onActivated }) {
   const observations = [];
-  let newPetWorkspacePath;
   const server = createServer(async (request, response) => {
     response.setHeader('access-control-allow-origin', '*');
     if (request.method === 'POST' && request.url.startsWith('/e2e-control/activated')) {
@@ -47,12 +46,6 @@ export async function startAuthoringWebviewFixture({ workspacePath, imagePath, e
     }
     if (request.method === 'GET' && request.url === '/e2e-control/generated-summary') {
       response.setHeader('content-type', 'application/json'); response.end(JSON.stringify(generatedPackage?.metadata ?? null)); return;
-    }
-    if (request.method === 'POST' && request.url === '/e2e-control/new-pet-workspace') {
-      let body = ''; for await (const chunk of request) { body += chunk; if (body.length > 8192) { response.writeHead(413); response.end(); return; } }
-      try { const path = JSON.parse(body).workspacePath; if (typeof path !== 'string' || path.length > 4096 || !/[\\/]workspace$/.test(path) || path.includes('\0')) throw new Error('invalid-workspace'); newPetWorkspacePath = path; response.writeHead(200); response.end('registered'); }
-      catch { response.writeHead(400); response.end('invalid-workspace'); }
-      return;
     }
     let bytes = 0; const chunks = [];
     for await (const chunk of request) {
@@ -116,12 +109,7 @@ export async function startAuthoringWebviewFixture({ workspacePath, imagePath, e
         return call('skill_run', { skillId: skill.skillId, revision: skill.fingerprint, entrypoint: 'scripts/assemble.py', runtime: 'python', inputs: [attachment.artifactPath], args: ['--config-chunk', JSON.stringify(config)] });
       }
       if (run.exitCode !== 0) throw new Error('assembly-failed');
-      if (!selection) {
-        if (newPet && !newPetWorkspacePath) throw new Error('new-pet-workspace-missing');
-        return call('suite_package_select', { path: `${newPet ? newPetWorkspacePath : workspacePath}/${run.runDirectory}/package.zpet` });
-      }
-      if (!results.some((result) => result.packageId)) return call('suite_package_inspect', { requestId: selection.requestId });
-      if (!installed) return call('suite_package_install', { requestId: selection.requestId });
+      if (!installed) return call('suite_package_install', { path: `${run.runDirectory}/package.zpet` });
       if (!results.some((result) => result.errorCode === null && result.status === 'committed')) return call('suite_package_status', { operationId: installed.operationId });
       response.writeHead(200, { 'content-type': 'text/event-stream' }); response.end(stream(newPet ? AUTHORING_NEW_PET_REPLY : AUTHORING_REPLY));
     } catch (error) {

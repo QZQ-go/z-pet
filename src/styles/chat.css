@@ -431,6 +431,12 @@
   outline: none;
 }
 
+.pet-chat-file-link-menu {
+  position: fixed;
+  z-index: 48;
+  min-width: 224px;
+}
+
 /* Always-visible entry to the shared chat-docked pet menu. The classic layout
    shares its top-right corner with the window presence toolbar, so it starts
    below the titlebar safe area; the rail layout owns that corner itself.
@@ -742,7 +748,8 @@
   flex-direction: column;
   gap: 9px;
   overflow: auto;
-  padding: 2px 10px 8px;
+  /* 两侧预留气泡弧形尾巴与描边的溢出空间（尾巴尖端探出气泡约 15px）。 */
+  padding: 2px 16px 8px;
   scroll-behavior: smooth;
   scrollbar-width: none;
   user-select: text;
@@ -787,39 +794,19 @@
 }
 
 .pet-chat-message__bubble {
-  position: relative;
   display: grid;
   gap: 6px;
   padding: 8px 11px;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  background: var(--pet-ui-surface);
   color: var(--pet-ui-text);
   font-size: 14px;
   line-height: 1.46;
-  box-shadow: none;
+  /* 气泡铬（圆角 / 填充 / 描边 / 弧形尾巴）由共享 pet-speech-bubble 承担；
+     尾巴挂在直边下段、尖端落在底角附近，避开底角圆角弧线。 */
+  --pet-speech-bubble-tail-top: calc(100% - var(--pet-speech-bubble-radius) - 16px);
+  --pet-speech-bubble-tail-shift: none;
 }
 
-/* 气泡尾巴指向发送方，颜色跟随气泡底色，编辑态（表单）不出尾。 */
-.pet-chat-message__bubble::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  width: 8px;
-  height: 12px;
-  background: inherit;
-}
-
-.pet-chat-message--pet .pet-chat-message__bubble::after {
-  left: -6px;
-  clip-path: polygon(100% 0, 100% 100%, 0 100%);
-}
-
-.pet-chat-message--user .pet-chat-message__bubble::after {
-  right: -6px;
-  clip-path: polygon(0 0, 0 100%, 100% 100%);
-}
-
+/* 编辑态（表单）不出尾。 */
 .pet-chat-message--editing .pet-chat-message__bubble::after {
   content: none;
 }
@@ -827,12 +814,6 @@
 /* 气泡贴合内容宽度，不被下方消息操作行撑宽；编辑态是表单，保持撑满。 */
 .pet-chat-message--pet .pet-chat-message__bubble {
   justify-self: start;
-}
-
-.pet-chat-message--pet:not(.pet-chat-message--error) .pet-chat-message__bubble {
-  border-color: var(--pet-ui-border);
-  background: var(--pet-ui-surface);
-  border-bottom-left-radius: 4px;
 }
 
 .pet-chat-message__attachments {
@@ -870,16 +851,15 @@
 
 .pet-chat-message--user .pet-chat-message__bubble {
   justify-self: end;
-  border-color: transparent;
-  background: color-mix(in srgb, var(--pet-ui-accent) 14%, var(--pet-ui-surface));
-  color: var(--pet-ui-text);
-  border-bottom-right-radius: 4px;
+  --pet-speech-bubble-fill: color-mix(in srgb, var(--pet-ui-accent) 14%, var(--pet-ui-surface));
+  --pet-speech-bubble-outline: transparent;
 }
 
 .pet-chat-message--error .pet-chat-message__bubble {
-  border-color: color-mix(in srgb, var(--pet-ui-danger) 18%, transparent);
-  background: color-mix(in srgb, var(--pet-ui-danger) 8%, transparent);
-  color: var(--pet-ui-text);
+  /* 填充必须不透明：半透明填充会让描边 drop-shadow 按 alpha 衰减，
+     并在与尾巴的重叠区双重混合出接缝。 */
+  --pet-speech-bubble-fill: color-mix(in srgb, var(--pet-ui-danger) 8%, var(--pet-ui-surface));
+  --pet-speech-bubble-outline: var(--pet-ui-danger-border-strong);
 }
 
 .pet-chat-message__content {
@@ -933,6 +913,15 @@
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.pet-chat-message__content a[data-chat-file-link] {
+  cursor: pointer;
+}
+
+.pet-chat-message__content a[aria-disabled="true"] {
+  cursor: default;
+  text-decoration-style: dotted;
 }
 
 .pet-chat-message__content table {
@@ -1120,8 +1109,8 @@
 
 .pet-chat-message--editing .pet-chat-message__bubble {
   justify-self: stretch;
-  border-color: color-mix(in srgb, var(--pet-ui-accent) 45%, var(--pet-ui-border));
-  background: var(--pet-ui-surface);
+  --pet-speech-bubble-fill: var(--pet-ui-surface);
+  --pet-speech-bubble-outline: color-mix(in srgb, var(--pet-ui-accent) 45%, var(--pet-ui-border));
 }
 
 .pet-chat-message-editor {

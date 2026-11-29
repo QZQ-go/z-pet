@@ -9,7 +9,7 @@ import {
   type AssetRegistryEntry,
   type InstalledAssetRegistry,
 } from '../asset-store/pet-asset-registry';
-import type { SuiteAppearanceRefs, SuiteAssetRef } from '../state/pet-preferences';
+import type { SuiteAppearanceRefs, SuiteAssetRef } from './pet-suite-model';
 import { resolveIdentitySource, resolveIdentitySources } from './pet-asset-identity';
 
 export function resolveSuiteAssetRef(

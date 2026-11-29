@@ -15,6 +15,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createE2eCapabilityOverlay } from "./e2e-capability-overlay.mjs";
+import { resolveInstanceProfileHome } from "./profile-paths.mjs";
 
 // cargo 不在默认 PATH 时（常见安装位置）补上，避免 tauri CLI 找不到工具链。
 const cargoBin = join(homedir(), ".cargo", "bin");
@@ -205,11 +206,15 @@ async function main() {
 		assert(read.configurationId === save.configurationId, "same configuration id after restart");
 		assert(read.credentialStatus === "configured", `frontend credential status configured (got ${read.credentialStatus})`);
 		assert(read.nativeCredentialPresent === true, "native credential lookup present after restart");
-		// macOS 的 app data dir 跟随进程 $HOME（dirs crate），因此 store 文件
-		// 也落在隔离 HOME 下；真实用户目录不受影响。
+		// 用户数据位于 profile 的 settings 分区；非默认 identifier 的实例由壳层
+		// 隔离到自己 application support 下的 profile（ZP-2026-0181），该目录跟随
+		// 隔离 HOME，真实用户目录不受影响。
 		assert(
-			existsSync(join(e2eHome, "Library", "Application Support", E2E_IDENTIFIER, "ai-settings.json")),
-			"ai-settings.json exists in isolated app data dir",
+			existsSync(join(
+				resolveInstanceProfileHome({ identifier: E2E_IDENTIFIER, env: { HOME: e2eHome } }),
+				"data", "settings", "ai-settings.json",
+			)),
+			"ai-settings.json exists in the isolated profile settings directory",
 		);
 
 		log("ALL CHECKS PASSED");

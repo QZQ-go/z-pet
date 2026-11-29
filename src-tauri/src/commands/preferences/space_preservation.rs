@@ -1,10 +1,12 @@
 //! 套组移除时的助理空间身份保全（ZP-2026-0155 交付的 0154-A 切片）。
 //!
 //! 在 `PreferencesStore::commit()` 的同一串行写锁内、canonical 替换之前调用：
-//! 对比旧 / 新套组集合，为「被移除且磁盘上已有助理空间」的套组在空间目录内
-//! 写入版本化 `space.json`（原 suiteId、最后已知名称、登记时间）。同名 sidecar
-//! 幂等跳过，名称变化时刷新名称并保留登记时间；保全失败返回 Err，提交按可重试
-//! 存储失败中止。
+//! 对比旧 / 新套组集合，为「被移除、绑定专属工作区且该目录已存在」的套组，在其
+//! 私有目录内写入版本化 `space.json`（原 suiteId、最后已知名称、登记时间）。
+//! ZP-2026-0181 起工作区默认共享：共享工作区不属于任何一只桌宠，删除桌宠不影响它，
+//! 也不产生保留项；只有专属工作区在桌宠移除后成为需要保留并仍可打开的成果。
+//! 同名 sidecar 幂等跳过，名称变化时刷新名称并保留登记时间；保全失败返回 Err，
+//! 提交按可重试存储失败中止。
 //!
 //! 边界（完整设计归 ZP-2026-0154）：
 //! - 只覆盖「提交时可读到旧集合」的删除路径（UI 删除、管理 CLI 删除、整库
@@ -14,18 +16,18 @@
 //!   backups；旧版本忽略该 sidecar，功能回滚不丢用户文件。
 
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use super::store::SuiteRemovalPreserver;
+use crate::commands::assistant::layout::{self, WorkspaceBinding};
 
 const SPACE_METADATA_SCHEMA_VERSION: u8 = 1;
 const SPACE_METADATA_FILE: &str = "space.json";
 
 fn suite_hash(suite_id: &str) -> String {
-    format!("{:x}", Sha256::digest(suite_id.as_bytes()))
+    crate::profile::suite_directory_id(suite_id)
 }
 
 fn suite_entries(preferences: &Value) -> Vec<(String, String)> {
@@ -62,25 +64,26 @@ fn is_link_or_reparse(metadata: &fs::Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
 
-/// Resolve the trusted app-data root, then reject links/reparse points below it.
-/// A missing assistant/hash directory means this suite never created a space.
+/// 解析 profile 根下该 suite 的私有目录，逐级拒绝链接 / reparse point。
+/// 私有目录不存在说明该 suite 从未初始化助理状态；绑定共享或专属目录尚不存在时
+/// 同样没有需要保全的空间。
 fn resolve_space_directory(
-    app_data_root: &Path,
+    profile_home: &Path,
     suite_id: &str,
 ) -> Result<Option<PathBuf>, String> {
-    let root = match fs::canonicalize(app_data_root) {
+    let root = match fs::canonicalize(profile_home) {
         Ok(root) => root,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("app-data-root-unavailable:{error}")),
+        Err(error) => return Err(format!("profile-home-unavailable:{error}")),
     };
     let root_metadata = fs::metadata(&root).map_err(|error| format!("probe-failed:{error}"))?;
     if !root_metadata.is_dir() {
-        return Err("app-data-root-not-a-directory".to_owned());
+        return Err("profile-home-not-a-directory".to_owned());
     }
 
-    let mut directory = root;
+    let mut directory = root.clone();
     let suite_key = suite_hash(suite_id);
-    for component in ["assistant", suite_key.as_str()] {
+    for component in ["data", "assistant-private", suite_key.as_str()] {
         directory.push(component);
         let metadata = match fs::symlink_metadata(&directory) {
             Ok(metadata) => metadata,
@@ -93,6 +96,22 @@ fn resolve_space_directory(
         if !metadata.is_dir() {
             return Err("space-directory-not-a-directory".to_owned());
         }
+    }
+    // 只有专属工作区是需要保留的成果；绑定文件损坏时明确失败，不猜测。
+    if layout::read_binding(&root, suite_id).map_err(|code| format!("binding-unavailable:{code}"))?
+        != WorkspaceBinding::Dedicated
+    {
+        return Ok(None);
+    }
+    let workspace = layout::dedicated_workspace(&root, suite_id)
+        .map_err(|code| format!("binding-unavailable:{code}"))?;
+    let metadata = match fs::symlink_metadata(&workspace) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("probe-failed:{error}")),
+    };
+    if is_link_or_reparse(&metadata) || !metadata.is_dir() {
+        return Err("space-directory-link".to_owned());
     }
     Ok(Some(directory))
 }
@@ -162,12 +181,12 @@ fn write_archive(path: &Path, directory: &Path, value: &Value) -> Result<(), Str
 }
 
 fn preserve_removed_suite(
-    app_data_root: &Path,
+    profile_home: &Path,
     suite_id: &str,
     last_known_name: &str,
 ) -> Result<(), String> {
-    let Some(directory) = resolve_space_directory(app_data_root, suite_id)? else {
-        // 空间目录不存在：该套组从未初始化助理空间，无需保全。
+    let Some(directory) = resolve_space_directory(profile_home, suite_id)? else {
+        // 没有专属工作区（从未初始化，或使用共享工作区）：无需保全。
         return Ok(());
     };
 
@@ -198,7 +217,8 @@ fn preserve_removed_suite(
 }
 
 /// 构造提交边界使用的保全协调器。无套组移除时立即返回，不做任何 I/O。
-pub(crate) fn create_suite_removal_preserver(app_data_root: PathBuf) -> SuiteRemovalPreserver {
+/// `profile_home` 是用户 profile 根：suite 私有目录与专属工作区都从这里派生。
+pub(crate) fn create_suite_removal_preserver(profile_home: PathBuf) -> SuiteRemovalPreserver {
     std::sync::Arc::new(move |old_preferences: &Value, new_preferences: &Value| {
         let old_suites = suite_entries(old_preferences);
         let new_ids: Vec<String> = suite_entries(new_preferences)
@@ -209,7 +229,7 @@ pub(crate) fn create_suite_removal_preserver(app_data_root: PathBuf) -> SuiteRem
         let removed = old_suites.iter().filter(|(id, _)| !new_ids.contains(id));
 
         for (suite_id, last_known_name) in removed {
-            preserve_removed_suite(&app_data_root, suite_id, last_known_name)?;
+            preserve_removed_suite(&profile_home, suite_id, last_known_name)?;
         }
 
         Ok(())
@@ -221,8 +241,9 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn space_directory(app_data_root: &Path, suite_id: &str) -> PathBuf {
-        app_data_root.join("assistant").join(suite_hash(suite_id))
+    fn space_directory(profile_home: &Path, suite_id: &str) -> PathBuf {
+        crate::profile::assistant_private_directory(&crate::profile::data_directory(profile_home))
+            .join(suite_hash(suite_id))
     }
 
     fn base_preferences(ids: &[(&str, &str)]) -> Value {
@@ -244,7 +265,10 @@ mod tests {
 
     impl TempRoot {
         fn new(tag: &str) -> Self {
+            // macOS 的 temp_dir 位于 /var：绑定文件的固定描述符读写要求真实路径。
             let directory = std::env::temp_dir()
+                .canonicalize()
+                .unwrap()
                 .join(format!("zpet-space-preserve-{tag}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&directory);
             std::fs::create_dir_all(&directory).unwrap();
@@ -270,10 +294,18 @@ mod tests {
         })
     }
 
-    fn create_space(root: &TempRoot, suite_id: &str) -> PathBuf {
-        let directory = space_directory(&root.0, suite_id);
-        std::fs::create_dir_all(directory.join("workspace")).unwrap();
+    /// 建立一只 suite 的私有目录，绑定专属并创建它的专属工作区。
+    fn create_space_at(profile_home: &Path, suite_id: &str) -> PathBuf {
+        let directory = space_directory(profile_home, suite_id);
+        std::fs::create_dir_all(&directory).unwrap();
+        layout::write_binding(profile_home, suite_id, WorkspaceBinding::Dedicated).unwrap();
+        std::fs::create_dir_all(layout::dedicated_workspace(profile_home, suite_id).unwrap())
+            .unwrap();
         directory
+    }
+
+    fn create_space(root: &TempRoot, suite_id: &str) -> PathBuf {
+        create_space_at(&root.0, suite_id)
     }
 
     #[test]
@@ -316,6 +348,25 @@ mod tests {
         assert!(!space_directory(&root.0, "suite-b")
             .join("space.json")
             .is_file());
+
+        // 使用共享工作区的 suite（即使已有私有目录和共享目录）不是保留项：
+        // 删除桌宠不影响共享工作区，也不写 sidecar。
+        let shared_dir = space_directory(&root.0, "suite-shared");
+        std::fs::create_dir_all(&shared_dir).unwrap();
+        std::fs::create_dir_all(layout::shared_workspace(&root.0)).unwrap();
+        let old = preferences_with_suites(&[("suite-a", "A"), ("suite-shared", "S")]);
+        let new = preferences_with_suites(&[("suite-a", "A")]);
+        preserver(&old, &new).unwrap();
+        assert!(!shared_dir.join("space.json").is_file());
+        assert!(layout::shared_workspace(&root.0).is_dir());
+
+        // 绑定专属但目录尚不存在：同样没有需要保全的成果。
+        let pending = space_directory(&root.0, "suite-pending");
+        std::fs::create_dir_all(&pending).unwrap();
+        layout::write_binding(&root.0, "suite-pending", WorkspaceBinding::Dedicated).unwrap();
+        let old = preferences_with_suites(&[("suite-a", "A"), ("suite-pending", "P")]);
+        preserver(&old, &new).unwrap();
+        assert!(!pending.join("space.json").exists());
 
         // 无差异：不触发任何探测。
         let same = preferences_with_suites(&[("suite-a", "A")]);
@@ -399,9 +450,13 @@ mod tests {
         let root = TempRoot::new("ancestor-symlink");
         let app_data = root.0.join("app-data");
         let outside = root.0.join("outside");
-        std::fs::create_dir_all(&app_data).unwrap();
+        std::fs::create_dir_all(app_data.join("data")).unwrap();
         std::fs::create_dir_all(&outside).unwrap();
-        symlink(&outside, app_data.join("assistant")).unwrap();
+        symlink(
+            &outside,
+            crate::profile::assistant_private_directory(&app_data.join("data")),
+        )
+        .unwrap();
 
         let preserver = create_suite_removal_preserver(app_data.clone());
         let old = preferences_with_suites(&[("suite-link", "Linked")]);
@@ -474,9 +529,9 @@ mod tests {
         let root = TempRoot::new("assistant-junction");
         let app_data = root.0.join("app-data");
         let outside = root.0.join("outside");
-        std::fs::create_dir_all(&app_data).unwrap();
+        std::fs::create_dir_all(app_data.join("data")).unwrap();
         std::fs::create_dir_all(&outside).unwrap();
-        let junction = app_data.join("assistant");
+        let junction = crate::profile::assistant_private_directory(&app_data.join("data"));
         let output = Command::new("cmd")
             .args(["/C", "mklink", "/J"])
             .arg(&junction)
@@ -624,7 +679,7 @@ mod tests {
 
         // 移除占位后重试同一删除：提交成功且 sidecar 已写。
         std::fs::remove_file(&blocked).unwrap();
-        std::fs::create_dir_all(blocked.join("workspace")).unwrap();
+        create_space_at(&app_data_root, "suite-b");
         let retry = failing_store.commit(&CommitRequest {
             expected_revision: 0,
             operation_id: "mgmt-delete-retry",

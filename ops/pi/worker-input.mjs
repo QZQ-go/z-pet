@@ -1,8 +1,8 @@
-import { WEB_SEARCH_TOOL_NAME, MAX_SEARCH_CALLS, validateSearchArguments, validateSearchResult } from "./web-tools.mjs";
-import { FILE_TOOL_NAMES, IMAGE_TOOL_NAMES, MAX_IMAGE_TOOL_CALLS, MAX_TOOL_RESULT_FRAME_BYTES, validateFileArguments, validateImageResult } from "./file-tools.mjs";
+import { WEB_SEARCH_TOOL_NAME, MAX_SEARCH_CALLS, validateSearchArguments, validateSearchResult, WEB_FETCH_TOOL_NAME, MAX_WEB_FETCH_CALLS, validateWebFetchArguments, validateWebFetchResult } from "./web-tools.mjs";
+import { FILE_TOOL_NAMES, PROCESS_TOOL_NAMES, IMAGE_TOOL_NAMES, MAX_IMAGE_TOOL_CALLS, MAX_TOOL_RESULT_FRAME_BYTES, validateFileArguments, validateImageResult } from "./file-tools.mjs";
+import { IMAGE_MATERIAL_TOOL_NAMES, validateImageMaterialArguments, validateImageMaterialResult } from "./image-material-tools.mjs";
 import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
 import {
-  FILE_TOOL_NAME,
   MAX_IMAGE_DATA_CHARS,
   MAX_REQUEST_LINE_BYTES,
   MAX_TOOL_CALLS,
@@ -47,6 +47,7 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
   let sequence = 0;
   let workSequence = 0;
   let searchSequence = 0;
+  let webFetchSequence = 0;
   let actionSequence = 0;
   let appSequence = 0;
   let imageSequence = 0;
@@ -80,17 +81,25 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
     const image = value.image === undefined ? undefined
       : IMAGE_TOOL_NAMES.includes(pending.name) ? validateToolImage(value.image, value.result) : undefined;
     if (value.image !== undefined && image === undefined) throw new Error("worker-input");
-    const result = FILE_TOOL_NAMES.includes(pending.name) && !IMAGE_TOOL_NAMES.includes(pending.name)
-      ? validateToolResult(value.result)
-      : IMAGE_TOOL_NAMES.includes(pending.name)
-        ? validateImageResult(value.result, {
-          toolName: pending.name,
-          hasImage: image !== undefined,
-          imageMimeType: image?.mimeType,
-        })
-        : pending.name === WEB_SEARCH_TOOL_NAME ? validateSearchResult(value.result)
-      : APP_TOOL_NAMES.includes(pending.name) ? validateAppToolResult(pending.name, value.result)
-      : validatePetActionResult(value.result);
+    const name = pending.name;
+    let result;
+    if (IMAGE_TOOL_NAMES.includes(name)) {
+      result = validateImageResult(value.result, {
+        toolName: name, hasImage: image !== undefined, imageMimeType: image?.mimeType,
+      });
+    } else if (FILE_TOOL_NAMES.includes(name) || PROCESS_TOOL_NAMES.includes(name)) {
+      result = validateToolResult(value.result, name);
+    } else if (name === WEB_SEARCH_TOOL_NAME) {
+      result = validateSearchResult(value.result);
+    } else if (name === WEB_FETCH_TOOL_NAME) {
+      result = validateWebFetchResult(value.result);
+    } else if (IMAGE_MATERIAL_TOOL_NAMES.includes(name)) {
+      result = validateImageMaterialResult(name, value.result);
+    } else if (APP_TOOL_NAMES.includes(name)) {
+      result = validateAppToolResult(name, value.result);
+    } else {
+      result = validatePetActionResult(value.result);
+    }
     const completion = pending;
     pending = undefined;
     pendingChanged(false);
@@ -135,25 +144,36 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
   return {
     readRequest: () => firstRequest,
     executeTool: async (name, args, signal) => {
-      const isWork = FILE_TOOL_NAMES.includes(name) || name === WEB_SEARCH_TOOL_NAME;
+      const isFile = FILE_TOOL_NAMES.includes(name) || PROCESS_TOOL_NAMES.includes(name);
+      const isMaterial = IMAGE_MATERIAL_TOOL_NAMES.includes(name);
+      const isFetch = name === WEB_FETCH_TOOL_NAME;
+      const isDaily = PROCESS_TOOL_NAMES.includes(name) || isMaterial || isFetch;
+      const isWork = isFile || isDaily || name === WEB_SEARCH_TOOL_NAME;
       const isImage = IMAGE_TOOL_NAMES.includes(name);
       // view_image needs a vision-capable chat route; analyze_image only needs
       // the host's frozen analysis route (ZP-2026-0159 C).
       const enabled = name === "view_image" ? request?.fileTools && request?.imageTools
         : name === "analyze_image" ? request?.fileTools && request?.imageAnalysis
-        : FILE_TOOL_NAMES.includes(name) ? request?.fileTools : name === WEB_SEARCH_TOOL_NAME ? request?.webSearch : name === PET_ACTION_TOOL_NAME ? request?.petFeedback : APP_TOOL_NAMES.includes(name) ? request?.appTools : false;
+        : isDaily ? request?.dailyTools
+        : isFile ? request?.fileTools
+        : name === WEB_SEARCH_TOOL_NAME ? request?.webSearch
+        : name === PET_ACTION_TOOL_NAME ? request?.petFeedback
+        : APP_TOOL_NAMES.includes(name) && request?.appTools;
       if (!enabled || failure || ended || pending || signal?.aborted
         || (isWork && workSequence >= MAX_TOOL_CALLS)
         || (isImage && imageSequence >= MAX_IMAGE_TOOL_CALLS)
         || (name === WEB_SEARCH_TOOL_NAME && searchSequence >= MAX_SEARCH_CALLS)
+        || (isFetch && webFetchSequence >= MAX_WEB_FETCH_CALLS)
         || (name === PET_ACTION_TOOL_NAME && actionSequence >= 1)
         || (APP_TOOL_NAMES.includes(name) && appSequence >= MAX_APP_TOOL_CALLS)) throw new Error("tool-unavailable");
-      if (FILE_TOOL_NAMES.includes(name)) validateFileArguments(name, args);
+      if (isFile) validateFileArguments(name, args);
+      if (isFetch) { validateWebFetchArguments(args); webFetchSequence++; }
+      if (isMaterial) validateImageMaterialArguments(name, args);
       if (name === WEB_SEARCH_TOOL_NAME) { validateSearchArguments(args); searchSequence++; }
       if (APP_TOOL_NAMES.includes(name)) { validateAppToolArguments(name, args); appSequence++; }
       if (isImage) imageSequence++;
       if (isWork) workSequence++;
-      else actionSequence++;
+      if (name === PET_ACTION_TOOL_NAME) actionSequence++;
       const id = `tool-${++sequence}`;
       const result = new Promise((resolve, reject) => { pending = { id, name, resolve, reject }; });
       // Attach the rejection handler before writing, because the parent may close stdin immediately.

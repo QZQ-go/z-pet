@@ -55,6 +55,65 @@ afterEach(async () => {
 });
 
 describe("Pi worker process lifecycle", () => {
+  it("passes the validated reasoning choice from the worker request into runTurn options", async () => {
+    const source = `import { runWorker } from ${JSON.stringify(new URL("./worker-runtime.mjs", import.meta.url).href)};
+      await runWorker({ run: async (_request, emit, { reasoning }) => {
+        await emit({ type: "text-delta", delta: reasoning });
+        return { type: "completed" };
+      } });`;
+    const child = spawn(process.execPath, ["--input-type=module", "--eval", source], { stdio: ["pipe", "pipe", "pipe"] });
+    children.add(child);
+    const exited = once(child, "close");
+    child.once("close", () => children.delete(child));
+    child.stderr.resume();
+    const lines = createInterface({ input: child.stdout });
+    const events = [];
+    lines.on("line", (line) => events.push(JSON.parse(line).event));
+    child.stdin.write(`${JSON.stringify({ ...request(), reasoning: "low" })}\n`);
+    expect(await exited).toEqual([0, null]);
+    expect(events.map((event) => event.type)).toEqual(["ready", "text-delta", "completed"]);
+    expect(events[1].delta).toBe("low");
+    lines.close();
+  });
+
+  it("batches token-sized deltas and flushes text before tools and completion", async () => {
+    const fragment = "你🙂\u0001";
+    const count = 64_000;
+    const source = `import { runWorker } from ${JSON.stringify(new URL("./worker-runtime.mjs", import.meta.url).href)};
+      await runWorker({ run: async (_request, emit, { executeTool, signal }) => {
+        for (const delta of ["开始", "🙂"]) await emit({ type: "text-delta", delta });
+        await executeTool("create_text_file", { path: "batch.txt", content: "fixture" }, signal);
+        for (let index = 0; index < ${count}; index++) {
+          await emit({ type: "text-delta", delta: ${JSON.stringify(fragment)} });
+        }
+        return { type: "completed" };
+      } });`;
+    const child = spawn(process.execPath, ["--input-type=module", "--eval", source], {
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    children.add(child);
+    const exited = once(child, "close");
+    child.once("close", () => children.delete(child));
+    child.stderr.resume();
+    const lines = createInterface({ input: child.stdout });
+    const frames = [];
+    lines.on("line", (line) => frames.push({ event: JSON.parse(line).event, bytes: Buffer.byteLength(line) + 1 }));
+    try {
+      child.stdin.write(`${JSON.stringify(request(true))}\n`);
+      await vi.waitFor(() => expect(frames.at(-1)?.event.type).toBe("tool-call"), { timeout: 10_000 });
+      expect(frames.slice(1, -1).map(({ event }) => event.delta).join("")).toBe("开始🙂");
+      const id = frames.at(-1).event.id;
+      const toolIndex = frames.length - 1;
+      child.stdin.write(`${JSON.stringify({ version: PROTOCOL_VERSION, type: "tool-result", id, result: { ok: true, code: "created", bytes: 7 } })}\n`);
+      expect(await exited).toEqual([0, null]);
+      expect(frames.at(-1)?.event.type).toBe("completed");
+      const reply = frames.slice(toolIndex + 1, -1);
+      expect(reply.length).toBeLessThan(count / 10);
+      expect(reply.every(({ event, bytes }) => event.type === "text-delta" && bytes <= 65536)).toBe(true);
+      expect(reply.map(({ event }) => event.delta).join("")).toBe(fragment.repeat(count));
+    } finally { lines.close(); }
+  });
+
   it("transmits the maximum write payload even when JSON expands each byte sixfold", async () => {
     const source = `import { runWorker } from ${JSON.stringify(new URL("./worker-runtime.mjs", import.meta.url).href)};
       await runWorker({ run: async (_request, _emit, { executeTool, signal }) => {

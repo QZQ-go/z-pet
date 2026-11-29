@@ -27,7 +27,7 @@ pub(super) fn validate(name: &str, args: &Value) -> files::Result<()> {
         "ls" | "grep" | "find" => {
             integer(args, "limit", 200, 1000)?;
         }
-        "bash" => {
+        "bash" | "exec_start" => {
             let command = args["command"].as_str().ok_or("invalid-arguments")?;
             if command.is_empty() || command.len() > 32 * 1024 || command.contains('\0') {
                 return Err("invalid-arguments");
@@ -173,7 +173,7 @@ fn allowed(path: &Path, context: &ExecutionContext) -> bool {
     if context.private_roots.iter().any(|root| root.contains(path)) {
         return false;
     }
-    (!within(path, &context.app_root, &context.app_root_identity)
+    (!within(path, &context.home, &context.home_identity)
         || within(path, &context.workspace, &context.workspace_identity))
         && !context
             .denials

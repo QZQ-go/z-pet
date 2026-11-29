@@ -40,6 +40,8 @@ _INTERACTION_CONTRACT = json.loads(_INTERACTION_CONTRACT_PATH.read_text(encoding
 
 PACKAGE_FORMAT = "zpet"
 PACKAGE_VERSION = 3
+IDLE_MOTION_STYLES = {"sway", "vertical"}
+_MISSING = object()
 PACKAGE_SUPPORTED_ACTION_GROUP_SLOTS = {
     "idle": "idle",
     "working": "working",
@@ -393,6 +395,7 @@ def build_v2_suite(
     interaction_profile: dict[str, Any] | None,
     planned_groups: list[dict[str, Any]] | None = None,
     planned_routes: list[dict[str, Any]] | None = None,
+    idle_motion_style: str | None = None,
     package_version: int = PACKAGE_VERSION,
 ) -> dict[str, Any]:
     """Build the portable v2 suite block shared by hatch and the assembler.
@@ -402,6 +405,8 @@ def build_v2_suite(
     origin vocabulary ("hatch-profile" / "hatch-default") belongs to the hatch
     pipeline contract.
     """
+    if idle_motion_style is not None:
+        idle_motion_style = validate_idle_motion_style(idle_motion_style)
     appearance_refs: dict[str, Any] = {}
     groups: list[dict[str, Any]] = []
 
@@ -472,7 +477,19 @@ def build_v2_suite(
         "actionRoutes": {"version": 1, "routes": routes},
         "galleryItems": gallery_items,
     }
+    if idle_motion_style == "vertical":
+        suite["idleMotionStyle"] = idle_motion_style
     return suite
+
+
+def validate_idle_motion_style(value: Any = _MISSING, *, field: str = "idleMotionStyle") -> str | None:
+    """Validate the optional suite idle-motion choice from authoring input."""
+    if value is _MISSING:
+        return None
+    if not isinstance(value, str) or value not in IDLE_MOTION_STYLES:
+        allowed = ", ".join(sorted(IDLE_MOTION_STYLES))
+        raise ValueError(f"{field} must be one of: {allowed}")
+    return value
 
 
 def interaction_profile_summary(profile: dict[str, Any] | None, *, origin: str) -> dict[str, Any]:
@@ -1080,6 +1097,11 @@ def assemble_run(options: AssembleOptions) -> AssembleResult:
     if output.suffix.lower() != ".zpet":
         raise fail("invalid-output", "assemble output must use the .zpet extension")
 
+    try:
+        idle_motion_style = validate_idle_motion_style(config.get("idleMotionStyle", _MISSING))
+    except ValueError as exc:
+        raise fail("invalid-config", str(exc)) from exc
+
     config_dir = config_path.parent
     metadata = config.get("metadata")
     if not isinstance(metadata, dict):
@@ -1236,6 +1258,7 @@ def assemble_run(options: AssembleOptions) -> AssembleResult:
         interaction_profile=interaction_profile,
         planned_groups=planned_groups,
         planned_routes=planned_routes,
+        idle_motion_style=idle_motion_style,
     )
     suite["schedulerConfig"] = scheduler_config
     if interaction_profile is not None:

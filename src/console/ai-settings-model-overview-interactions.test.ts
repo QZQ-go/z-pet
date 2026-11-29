@@ -5,18 +5,11 @@ import { createConsoleSmokeFixtures } from "../bootstrap/console-smoke-fixtures"
 import { flushMicrotasks } from "../pet-app/test-helpers";
 import { mountPetConsoleApp } from "./app";
 
-const { openPetChatWindowMock } = vi.hoisted(() => ({
-	openPetChatWindowMock: vi.fn(async () => undefined),
-}));
-vi.mock("../shell/pet-chat-window", () => ({ openPetChatWindow: openPetChatWindowMock }));
-
 const cleanups: Array<() => void> = [];
 afterEach(() => {
 	cleanups.splice(0).forEach((cleanup) => cleanup());
 	document.body.replaceChildren();
 	window.history.replaceState({}, "", "/");
-	openPetChatWindowMock.mockReset();
-	openPetChatWindowMock.mockResolvedValue(undefined);
 	vi.restoreAllMocks();
 });
 
@@ -197,13 +190,18 @@ describe("AI model overview console interactions", () => {
 		expect(menu.style.getPropertyValue("--pet-ui-select-menu-list-max-height")).toBe("220px");
 	});
 
-	it("opens a saved service directly in the same add-model flow", async () => {
+	it("reopens a saved service in the add-model flow from the services window header", async () => {
 		const { root, configured } = await mountOverview();
 		chooseFilter(root, "service", "ollama");
 		typeSearch(root, "local");
 		page(root, "connections").click();
-		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-add-model]"))
-			.find((button) => button.dataset.aiConfigurationAddModel === configured.id)!.click();
+		// ZP-2026-0182：服务商行不再有「管理模型」链接，追加模型走标题栏「添加模型」。
+		expect(root.querySelector("[data-ai-configuration-add-model]")).toBeNull();
+		root.querySelector<HTMLButtonElement>("[data-ai-services-add-model]")!.click();
+		// 打开表单前管理窗口已退出，不叠放二级窗口。
+		expect(root.querySelector("[data-ai-services-dialog]")).toBeNull();
+		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-saved-service-choose]"))
+			.find((button) => button.dataset.aiSavedServiceChoose === configured.id)!.click();
 		expect(root.querySelector("[data-ai-services-dialog]")).toBeNull();
 		expect(root.querySelector<HTMLElement>("[data-ai-settings-dialog]")?.dataset.aiEditingConfiguration).toBe(configured.id);
 		expect(root.querySelector<HTMLElement>("[data-ai-settings-dialog]")?.dataset.aiSettingsFormMode).toBe("add-model");
@@ -214,11 +212,9 @@ describe("AI model overview console interactions", () => {
 		chooseFilter(root, "service", "openai");
 		typeSearch(root, "companion");
 		page(root, "connections").click();
-		const card = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"))
+		const row = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"))
 			.find((candidate) => candidate.dataset.aiConfigurationCard === configured.id)!;
-		card.querySelector<HTMLButtonElement>("[data-ai-configuration-menu]")!.click();
-		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-delete]"))
-			.find((button) => button.dataset.aiConfigurationDelete === configured.id)!.click();
+		row.querySelector<HTMLButtonElement>("[data-ai-configuration-delete]")!.click();
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-delete-confirm]")!.click();
 		await flushMicrotasks(12);
 		expect(fixture.aiSettingsStore.getConfigurations()).toHaveLength(1);
@@ -303,23 +299,7 @@ describe("AI model overview console interactions", () => {
 		expect(fixture.aiCredentialStore.getCredential(target.credentialRef)).toBe(savedKey);
 	});
 
-	it("reports delivery failure and ignores late failure after unmount", async () => {
-		const { root } = await mountOverview();
-		openPetChatWindowMock.mockRejectedValueOnce(new Error("delivery failed"));
-		root.querySelector<HTMLButtonElement>('[data-ai-model-action="chat"]')!.click();
-		await flushMicrotasks();
-		expect(root.textContent).toContain("聊天入口未能送达");
-		let rejectDelivery!: (error: Error) => void;
-		openPetChatWindowMock.mockImplementationOnce(() => new Promise<undefined>((_, reject) => { rejectDelivery = reject; }));
-		root.querySelector<HTMLButtonElement>('[data-ai-model-action="chat"]')!.click();
-		cleanups.splice(0).forEach((cleanup) => cleanup());
-		const markup = root.innerHTML;
-		rejectDelivery(new Error("late delivery failed"));
-		await flushMicrotasks();
-		expect(root.innerHTML).toBe(markup);
-	});
-
-	it("retains a disabled last member and deletes it from its menu while keeping the saved service and key", async () => {
+	it("retains a disabled last member and deletes it while keeping the saved service and key", async () => {
 		const { root, fixture, local, configured } = await mountOverview();
 		fixture.aiSettingsStore.deleteConfiguration(local.id);
 		const model = configured.models.find((candidate) => candidate.enabled)!;
@@ -336,7 +316,6 @@ describe("AI model overview console interactions", () => {
 		expect(rows(root)).toHaveLength(1);
 		expect(rows(root)[0].dataset.enabled).toBe("false");
 		expect(rows(root)[0].textContent).toContain("已停用");
-		expect(rows(root)[0].querySelector<HTMLButtonElement>('[data-ai-model-action="chat"]')?.disabled).toBe(true);
 		expect(rows(root)[0].querySelector<HTMLButtonElement>('[data-ai-model-action="test"]')?.disabled).toBe(true);
 		expect(fixture.aiSettingsStore.getDefaultChatModel()).toBeNull();
 		expect(fixture.aiSettingsStore.getLastUsedModel()).toBeNull();
@@ -344,13 +323,6 @@ describe("AI model overview console interactions", () => {
 		rows(root)[0].querySelector<HTMLButtonElement>('[data-ai-model-action="toggle"]')!.click();
 		await flushMicrotasks(12);
 		expect(rows(root)[0].dataset.enabled).toBe("true");
-		const more = rows(root)[0].querySelector<HTMLButtonElement>("[data-ai-model-more]")!;
-		more.click();
-		expect(more.getAttribute("aria-expanded")).toBe("true");
-		press(document.activeElement!, "Escape");
-		expect(document.activeElement).toBe(more);
-		expect(more.getAttribute("aria-expanded")).toBe("false");
-		more.click();
 		rows(root)[0].querySelector<HTMLButtonElement>('[data-ai-model-action="delete"]')!.click();
 		await vi.waitFor(() => expect(root.querySelector('[data-ai-settings-choice="delete"]')).not.toBeNull());
 		expect(root.querySelector("[data-ai-settings-choice-dialog]")?.textContent).toContain("本机 Key");
@@ -362,24 +334,4 @@ describe("AI model overview console interactions", () => {
 		expect(root.querySelector('[data-ai-settings-form-open="create"]')).not.toBeNull();
 	});
 
-	it("sends exact model options once after repeated navigation and retires detached row listeners", async () => {
-		const { root, configured } = await mountOverview();
-		const findTarget = () => rows(root).find((row) => row.dataset.configurationId === configured.id && row.dataset.modelId === "companion-model-2")!
-			.querySelector<HTMLButtonElement>('[data-ai-model-action="chat"]')!;
-		const retiredAction = findTarget();
-		const retiredServicesAction = page(root, "connections");
-		page(root, "connections").click();
-		retiredServicesAction.click();
-		expect(root.querySelector("[data-ai-services-dialog]")).not.toBeNull();
-		for (let index = 0; index < 3; index += 1) {
-			page(root, "models").click();
-			page(root, "connections").click();
-		}
-		page(root, "models").click();
-		findTarget().click();
-		expect(openPetChatWindowMock).toHaveBeenCalledOnce();
-		expect(openPetChatWindowMock).toHaveBeenCalledWith({ configurationId: configured.id, modelId: "companion-model-2" });
-		retiredAction.click();
-		expect(openPetChatWindowMock).toHaveBeenCalledOnce();
-	});
 });

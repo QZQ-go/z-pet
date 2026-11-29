@@ -8,6 +8,16 @@
 
 2026-11-21，维护者确认 AI 设置两条常驻提示的收纳：「凭据存储说明」从模型服务卡底 disclosure 改为组头 ⓘ 信息弹层；模型池底部的连接测试风险常驻脚注移除，披露继续由连接表单页脚、服务商卡片测试按钮 tooltip 与触发时 toast 承担。
 
+2026-11-27，维护者裁决 AI 设置「管理服务商」窗口收敛为服务商配置维护（[ZP-2026-0182](../tasks/done/ZP-2026-0182-ai-settings-provider-management-simplification.md)）：服务商卡改为逐配置紧凑行，只保留名称、模型数、仅缺必填 API Key 时的「待填写 API Key」，以及编辑 / 删除两个动作；服务商级「开始聊天」、状态驱动修复主动作、卡片测试、「检查认证」与认证状态、「查看概览」、更多菜单与「管理模型」链接下线，标题栏加入「添加模型」。AI 设置用户可见术语统一为「服务商」与「API Key」。上文 11-21 条提到的服务商卡片测试按钮 tooltip 随之不再存在，测试风险披露由连接表单页脚与模型行触发时的 toast 承担。方向裁决不替代实机验收，实现后的三档观察记录在任务正文。
+
+2026-11-28，维护者指出蓝图 inspector 头部的「动作属性 · 状态组」kicker 与标题下逐入口触发 chips 信息量少且占位（与画布状态组选择器、行为参数的触发方式选择器重复），确认移除；未连接动作保留单个「未连接」chip 作为头部唯一常态例外标记。见 [0031](./action-orchestration-workspace/decisions/0031-inspector-header-title-only.md)。
+
+2026-11-26，维护者选择参考 OpenBitFun 的模型池行内下拉，将模型思考开关与强度合并为「思考强度」，选项为自动、关闭、轻、高、最大；当前落地于 DeepSeek Chat Completions 模型行。
+
+2026-11-28，维护者确认蓝图首次进入默认展示动作节点最多的状态组，并把画布状态组下拉改为横向标签栏；标签显示组名与线路数，窄窗口时在标签栏内横向滚动。此改动保留单组画布与原线路渲染。见 [0032](./action-orchestration-workspace/decisions/0032-state-group-tabs-and-default.md)。
+
+2026-11-29，维护者指出 0032 的标签栏在全是按钮控件的画布页面上是唯一 tab 形态、且挤在实时预览上方，确认改为画布顶部居中悬浮的分段按钮组：白底细边框浮动投影沿用画布浮动控件质感；随后进一步确认按钮只保留组名单行、删除逐组线路数计数，高度与其他画布控件对齐（容器 30px）；实时预览上移与工具组同排，工具栏左占位器为预览保留安全区，任何画布宽度都不遮挡。tablist / roving tabindex 与默认状态组不变。见 [0033](./action-orchestration-workspace/decisions/0033-state-group-segmented-buttons.md)。
+
 同日，维护者确认蓝图改造方向：顶部领域工具融入窗口控件行，画布铺满，预览卡固定于视口，属性卡仅按选择出现。设计契约见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)，实施和实际验收状态见 [ZP-2026-0037](../tasks/done/ZP-2026-0037-blueprint-canvas-workspace.md)；方向认可不替代真实页面验收。
 
 随后确认将右上角新增动作收进“交互蓝图 ▾”标题菜单，顶部继续只有一行，状态组选择器保持直接可见；菜单不恢复已移除的鼠标 / 触控板选择。见 [0011](./action-orchestration-workspace/decisions/0011-blueprint-title-menu.md)。
@@ -38,8 +48,8 @@
 
 | 任务类型 | 真实入口（`npm run dev` 后） | 重点观察 | 代码起点 |
 | --- | --- | --- | --- |
-| 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 分组卡片结构：模型服务 chip、模型池、默认模型；凭据存储说明收进模型服务组头的 ⓘ 信息弹层；常驻添加；停用成员与候选区分；逐模型操作；服务商独立编辑 / 删除；模型来源快捷编辑；认证、地址、选模连续表单 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
-| 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布；自由活动状态组专属频率滑块、右上角状态组下拉框与齿轮命令菜单、角落画布工具；右下角待处理警告弹层；固定预览与按需属性；选择、试演与编辑分工；属性局部滚动 | [pet-playground-action-orchestration-workflow-demo.ts](../../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[playground-action-orchestration-workflow.css](../../src/styles/playground-action-orchestration-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
+| 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 分组卡片结构：模型服务 chip、模型池、默认模型；凭据存储说明收进模型服务组头的 ⓘ 信息弹层；常驻添加；停用成员与候选区分；逐模型操作；「管理服务商」窗口的逐配置紧凑行（名称 · 模型数 · 缺 Key 提示，编辑 / 删除）与标题栏「添加模型」；模型服务 chip 与模型来源快捷编辑；认证、地址、选模连续表单 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
+| 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布；默认进入动作最多的状态组；画布顶部居中悬浮分段按钮组单行显示组名，窄窗口内水平滚动；自由活动组专属频率滑块与右端齿轮命令菜单；右下角待处理警告弹层；固定预览与按需属性；选择、试演与编辑分工；属性局部滚动 | [action-workflow-workspace.ts](../../src/action-authoring/action-workflow-workspace.ts)、[action-authoring-workflow.css](../../src/styles/action-authoring-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
 | 简单设置分组、快捷键、低频操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短中文分组标题；右侧轻边界设置行；当前系统键帽；单一诊断文件导出操作；内容结束后允许留白 | [app-rendering.ts](../../src/console/app-rendering.ts) 中 `renderAdvancedWorkspace`、[console.css](../../src/styles/console.css) 中 `.pet-console-advanced-*`、[console-responsive.css](../../src/styles/console-responsive.css) |
 
 AI 设置至少看空池、停用成员、同名模型多账号、搜索与来源筛选、逐模型操作、管理服务商和完整添加 / 编辑窗口；验证仅保存、保存并验证、草稿保留及删空后重建。2026-10-18 的 ZP-2026-0127 采用 OpenBitFun v1.0.6 的流程，替代旧三页导航；2026-10-19 的 ZP-2026-0131 在保留该流程与 DOM 契约的前提下把主页重构为「模型服务 / 模型池 / 默认模型」分组卡片结构（维护者要求参考 OpenBitFun 设置页的组织方式）。本机凭据存储策略和风险说明收进「模型服务」组头的 ⓘ 信息弹层，不再独立占用设置分组或卡片内容区。蓝图至少看未选择、选择 / 关闭属性、预览折叠、试演与窄窗口；快捷键看紧凑窗口排布。视觉数据使用本机隔离 fixture，不提交凭据或个人配置。
@@ -76,16 +86,16 @@ UI 参考页的「真实页面场景」可直接打开隔离数据的控制台�
 | `blueprint-notices` | 蓝图包含未绑定触发与动作警告，检查右下角数量入口、详情弹层和 Inspector 跳转 |
 | `assistant-skills` | 39 个 Skill（内置 2、导入 1 含诊断失败、全局 36）：标题右侧计数、来源开关实时收敛计数、长列表与长名称截断 |
 | `ai-empty` | 无服务，从空池进入添加模型 |
-| `ai-list` | 3 个服务的模型池：无需密钥、已保存示例密钥、缺少密钥；含长名称和长模型名 |
+| `ai-list` | 3 个服务的模型池：无需 API Key、已保存示例 API Key、缺少 API Key；含长名称和长模型名；可打开「管理服务商」检查三种凭据状态下的服务商行 |
 | `ai-overview` | 默认模型总览，包含跨连接模型、服务商筛选、搜索和逐模型操作 |
 | `ai-edit` | 从模型行直接打开完整编辑窗口 |
-| `ai-models` | 从已有服务打开追加模型窗口，检查候选、手动添加与刷新模型 |
+| `ai-models` | 经管理窗口标题栏「添加模型」复用已有服务，打开追加模型窗口，检查候选、手动添加与刷新模型 |
 | `ai-single` | 单个 DeepSeek 模型，验证停用与最后一项删除 |
 | `ai-accounts` | 同名服务的独立账号与同名模型，检查身份和操作目标 |
 | `ai-disabled` | 已添加停用成员、失败记录与未添加候选 |
 | `ai-zero-service` | 池已删空、服务和 Key 保留，检查重新添加 |
 
-页面内正常操作，刷新恢复初始数据。套组、AI 设置、凭据与导航偏好使用每次挂载新建的内存存储；AI 连接测试和模型获取注入固定本地结果，不访问真实 provider。示例已配置连接测试成功，缺少密钥时失败；刷新模型返回两个示例模型。这些结果只供 UI 检查，不证明真实服务或原生文件导入导出可用。
+页面内正常操作，刷新恢复初始数据。套组、AI 设置、凭据与导航偏好使用每次挂载新建的内存存储；AI 连接测试和模型获取注入固定本地结果，不访问真实 provider。示例已配置连接测试成功，缺少 API Key 时失败；刷新模型返回两个示例模型。这些结果只供 UI 检查，不证明真实服务或原生文件导入导出可用。
 
 列表场景可追加 `&sidebar=expanded` 或 `&sidebar=collapsed`；窄窗口会使用真实覆盖导航。连接编辑 / 模型添加窗口优先获得焦点，忽略 sidebar 参数。`&section=gallery` 等参数可覆盖初始页面并保留同一组内存数据；未知场景回落到原有单连接 smoke 数据。三档尺寸继续用浏览器 viewport 设置，不增加产品内测试工具栏。
 
@@ -97,7 +107,7 @@ UI 参考页的「真实页面场景」可直接打开隔离数据的控制台�
 
 `?view=playground&demo=ui-governance&frame=standalone` 是 **UI 参考入口与组件状态检查台**。它链接真实页面，色块与显示值读取当前 CSS token，仅保留小型共享控件示例。它不维护 AI 设置、聊天或控制台的第二份静态页面，也不决定产品布局。
 
-交互蓝图的独立入口仍保留。虽然代码位于 `src/playground/`，真实控制台也复用其 renderer，不能按目录名清理。Lab Blueprint、旧页面比较样板与 Wave 展示资料已退役，历史从 Git 和已完成任务查找；`?view=lab` 的冻结开发 fallback 不因此重新产品化。
+交互蓝图的独立入口仍保留。正式 feature 位于 `src/action-authoring/`，控制台直接消费它，playground registry 提供独立审阅 adapter。Lab Blueprint、旧页面比较样板与 Wave 展示资料已退役，历史从 Git 和已完成任务查找；`?view=lab` 的冻结开发 fallback 不因此重新产品化。
 
 维护成本按变化分配：
 

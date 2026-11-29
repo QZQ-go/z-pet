@@ -98,6 +98,29 @@ describe("Tauri AI text chat runner", () => {
     expect(JSON.stringify(calls)).not.toContain("secret-wecode-key")
   })
 
+  test.each([
+    ["off", "off"],
+    ["light", "low"],
+    ["high", "high"],
+    ["max", "max"],
+  ] as const)("passes the %s per-model reasoning choice through the native boundary", async (thinkingIntensity, reasoning) => {
+    const invoke = vi.fn().mockResolvedValue("你好")
+    const runner = createTauriAiTextStreamRunner({ invoke })
+    await expect(collectText(runner({
+      ...baseRequest,
+      servicePresetId: "deepseek",
+      model: { thinkingIntensity },
+    }))).resolves.toEqual(["你好"])
+    expect(invoke).toHaveBeenCalledWith(AI_TAURI_TEXT_CHAT_COMMAND, expect.objectContaining({ reasoning }))
+  })
+
+  test("leaves the native reasoning field unset for Auto", async () => {
+    const invoke = vi.fn().mockResolvedValue("你好")
+    const runner = createTauriAiTextStreamRunner({ invoke })
+    await collectText(runner({ ...baseRequest, model: { thinkingIntensity: "auto" } }))
+    expect(invoke.mock.calls[0][1]).not.toHaveProperty("reasoning")
+  })
+
   test("forwards the frozen image-understanding route snapshot to native chat args", async () => {
     const calls: unknown[] = []
     const runner = createTauriAiTextStreamRunner({
@@ -301,6 +324,30 @@ describe("Tauri AI text chat runner", () => {
     const runner = createTauriAiTextStreamRunner({ streamInvoke: dispatch })
     await collectText(runner({ ...baseRequest, suiteId: "pet-local-42" }))
     expect(dispatch).toHaveBeenCalledOnce()
+  })
+
+  test("passes valid model token limits and omits out-of-range settings on native streams", async () => {
+    const channel = installNativeChannelHarness()
+    const dispatch = vi.fn(async (_command: string, _args?: Record<string, unknown>) => {
+      channel.emit(0, { type: "completed" })
+    })
+    const runner = createTauriAiTextStreamRunner({ streamInvoke: dispatch })
+
+    await collectText(runner({
+      ...baseRequest,
+      model: { contextWindowTokens: 1_000_000, maxOutputTokens: 384_000 },
+    }))
+    expect(dispatch).toHaveBeenLastCalledWith(AI_TAURI_STREAM_TEXT_CHAT_COMMAND, expect.objectContaining({
+      modelContextWindow: 1_000_000,
+      modelMaxOutputTokens: 384_000,
+    }))
+
+    await collectText(runner({
+      ...baseRequest,
+      model: { contextWindowTokens: 0x1_0000_0000, maxOutputTokens: 15.5 },
+    }))
+    expect(dispatch.mock.lastCall?.[1]).not.toHaveProperty("modelContextWindow")
+    expect(dispatch.mock.lastCall?.[1]).not.toHaveProperty("modelMaxOutputTokens")
   })
 
   test("uses assistant-safe task IDs and gives a retry a fresh task", async () => {

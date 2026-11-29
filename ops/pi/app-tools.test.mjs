@@ -107,6 +107,64 @@ describe("app tool arguments", () => {
     expect(() => validateAppToolResult("authoring_attach_image", { ...artifact, stage: undefined })).toThrow("invalid-tool-result");
   });
 
+  it("places generation in a creative project", () => {
+    const base = { petName: "鲸鱼娘", referencePath: "/tmp/ref.png" };
+    expect(validateAppToolArguments("pet_hatch_start", { ...base, projectId: "鲸鱼娘-3f9a2c" })).toMatchObject({ projectId: "鲸鱼娘-3f9a2c" });
+    expect(validateAppToolArguments("pet_hatch_start", { ...base, projectPath: "work/试验" })).toMatchObject({ projectPath: "work/试验" });
+    expect(validateAppToolArguments("pet_hatch_start", { ...base, projectPath: "/tmp/Documents/鲸鱼娘" })).toMatchObject({ projectPath: "/tmp/Documents/鲸鱼娘" });
+    for (const invalid of [
+      { projectId: "../escape" }, { projectId: ".hidden" }, { projectId: "a/b" }, { projectId: "x", projectPath: "y" },
+      { projectPath: "../outside" }, { projectPath: "/tmp/../x" }, { projectPath: "" }, { projectPath: "a\\b" }, { projectPath: "/tmp/x/" },
+    ]) expect(() => validateAppToolArguments("pet_hatch_start", { ...base, ...invalid })).toThrow("invalid-arguments");
+
+    const started = { ok: true, code: "ok", taskId: "hatch-abc123", status: "queued", phase: "prepare", petName: "鲸鱼娘", projectId: "鲸鱼娘-3f9a2c", projectPath: "projects/鲸鱼娘-3f9a2c" };
+    expect(validateAppToolResult("pet_hatch_start", started)).toEqual(started);
+    const external = { ...started, projectId: "鲸鱼娘", projectPath: "/tmp/Documents/鲸鱼娘" };
+    expect(validateAppToolResult("pet_hatch_start", external)).toEqual(external);
+    // 经由旧版宿主路线启动的生成任务没有工程字段。
+    const legacy = (({ projectId: id, projectPath: location, ...rest }) => { void id; void location; return rest; })(started);
+    expect(validateAppToolResult("pet_hatch_start", legacy)).toEqual(legacy);
+    for (const invalid of [
+      { ...legacy, projectId: started.projectId }, { ...legacy, projectPath: started.projectPath },
+      { ...started, projectPath: "projects/别的工程" },
+      { ...started, projectId: "../escape" },
+    ]) expect(() => validateAppToolResult("pet_hatch_start", invalid)).toThrow("invalid-tool-result");
+  });
+
+  it("accepts the optional Hatch idle motion style", () => {
+    const base = { petName: "砂金", referencePath: "/tmp/ref.png" };
+    expect(validateAppToolArguments("pet_hatch_start", { ...base, idleMotionStyle: "vertical" }))
+      .toMatchObject({ idleMotionStyle: "vertical" });
+    expect(validateAppToolArguments("pet_hatch_start", { ...base, idleMotionStyle: "sway" }))
+      .toMatchObject({ idleMotionStyle: "sway" });
+    expect(() => validateAppToolArguments("pet_hatch_start", { ...base, idleMotionStyle: "upright" }))
+      .toThrow("invalid-arguments");
+    expect(appTools(() => ({ ok: true, code: "ok" }))
+      .find((tool) => tool.name === "pet_hatch_start")
+      .parameters.properties.idleMotionStyle.enum).toEqual(["sway", "vertical"]);
+  });
+
+  it("targets a creative project from skill_run", () => {
+    const base = { skillId: "builtin/zpet-character-production", revision: HEX64, entrypoint: "scripts/assemble.py" };
+    expect(validateAppToolArguments("skill_run", { ...base, project: "鲸鱼娘-3f9a2c", inputs: ["projects/鲸鱼娘-3f9a2c/picture/参考.png", "authoring/inputs/候选.png"] }))
+      .toMatchObject({ project: "鲸鱼娘-3f9a2c" });
+    expect(validateAppToolArguments("skill_run", { ...base, project: "work/试验" })).toMatchObject({ project: "work/试验" });
+    for (const invalid of [
+      { project: "../escape" }, { project: "" }, { project: ".hidden" }, { inputs: ["笔记.md"] },
+      { project: "鲸鱼娘-3f9a2c", inputs: ["projects/鲸鱼娘-3f9a2c/../x.png"] },
+      { project: "鲸鱼娘-3f9a2c", inputs: ["/tmp/Documents/鲸鱼娘/a.png"] },
+    ]) expect(() => validateAppToolArguments("skill_run", { ...base, ...invalid })).toThrow("invalid-arguments");
+    expect(validateAppToolArguments("skill_run", { ...base, project: "/tmp/Documents/鲸鱼娘", inputs: ["/tmp/Documents/鲸鱼娘/picture/a.png"] }))
+      .toMatchObject({ project: "/tmp/Documents/鲸鱼娘" });
+
+    const run = { ok: true, code: "ok", skillId: base.skillId, revision: HEX64, runtime: "python", entrypoint: base.entrypoint,
+      runDirectory: "authoring/builtin-zpet-character-production-abcdef12", exitCode: 0, durationMs: 5, content: "{}", truncated: false, resourceCount: 2 };
+    expect(validateAppToolResult("skill_run", run)).toEqual(run);
+    const inProject = { ...run, projectPath: "projects/鲸鱼娘-3f9a2c" };
+    expect(validateAppToolResult("skill_run", inProject)).toEqual(inProject);
+    expect(() => validateAppToolResult("skill_run", { ...run, projectPath: "../escape" })).toThrow("invalid-tool-result");
+  });
+
   it("accepts the documented shapes for every tool", () => {
     expect(validateAppToolArguments("app_list_capabilities", {})).toEqual({});
     expect(validateAppToolArguments("app_explain_workflow", { workflow: "import-pet-package" })).toEqual({ workflow: "import-pet-package" });
@@ -114,6 +172,9 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("ai_connection_list", {})).toEqual({});
     expect(validateAppToolArguments("inbox_status", {})).toEqual({});
     expect(validateAppToolArguments("suite_package_select", {})).toEqual({});
+    for (const sourceKind of ["file", "directory"]) {
+      expect(validateAppToolArguments("suite_package_select", { sourceKind })).toEqual({ sourceKind });
+    }
     expect(validateAppToolArguments("suite_package_select", { path: "/Downloads/foo.zpet" })).toEqual({ path: "/Downloads/foo.zpet" });
     expect(validateAppToolArguments("suite_package_inspect", { requestId: "req-1" })).toEqual({ requestId: "req-1" });
     expect(validateAppToolArguments("suite_package_preview_install", { requestId: "req-1" })).toEqual({ requestId: "req-1" });
@@ -195,6 +256,9 @@ describe("app tool arguments", () => {
     ["install with neither request nor path", "suite_package_install", {}],
     ["install with empty path", "suite_package_install", { path: "  " }],
     ["empty path", "suite_package_select", { path: "  " }],
+    ["select with both path and picker type", "suite_package_select", { path: "/tmp/Pet.zpet", sourceKind: "file" }],
+    ["unknown picker type", "suite_package_select", { sourceKind: "zip" }],
+    ["null picker type", "suite_package_select", { sourceKind: null }],
     ["nul in path", "suite_package_select", { path: "/tmp/\0.zpet" }],
     ["null args", "suite_list", null],
     ["array args", "suite_list", []],
@@ -458,7 +522,9 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(12);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(17);
+    expect(tools.find((tool) => tool.name === "suite_package_select").parameters.properties.sourceKind.enum)
+      .toEqual(["file", "directory"]);
     expect(tools.find((tool) => tool.name === "pet_hatch_retry").parameters.properties.retryKind.enum)
       .toContain("resume-submission");
     expect(APP_CAPABILITY).toContain("proactively call skills_list and skills_load");
@@ -466,6 +532,11 @@ describe("app tool declarations", () => {
     expect(APP_CAPABILITY).toContain("a $name token is optional");
     expect(APP_CAPABILITY).toContain("authoring_check");
     expect(APP_CAPABILITY).toContain("pinned v2 assembler and canonical validator");
+    // v15：切换与外部 Skill 源不再有确认卡，按明确指令直接执行（ZP-2026-0183）。
+    expect(APP_CAPABILITY).toContain("suite_activate switches the active pet directly");
+    expect(APP_CAPABILITY).toContain("skills_set_external_discovery applies an explicit owner instruction");
+    expect(tools.find((tool) => tool.name === "suite_activate").description).not.toContain("confirmation");
+    expect(tools.find((tool) => tool.name === "skills_set_external_discovery").description).not.toContain("host card");
   });
 });
 

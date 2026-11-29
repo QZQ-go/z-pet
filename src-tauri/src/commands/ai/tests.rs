@@ -946,8 +946,9 @@ fn credential_storage_health_reports_platform_policy_and_unix_permissions() {
     )
     .expect("credentials fixture should be written");
 
+    let credential_file = credential_root.join(AI_LOCAL_CREDENTIALS_FILE);
     let health =
-        credential_storage_health_at(&credential_root).expect("storage health should be readable");
+        credential_storage_health_at(&credential_file).expect("storage health should be readable");
 
     assert_eq!(health.platform, std::env::consts::OS);
     assert_eq!(health.policy, credential_storage_policy());
@@ -980,7 +981,7 @@ fn credential_storage_health_reports_platform_policy_and_unix_permissions() {
             HashMap::from([("openai".to_string(), "k".to_string())]),
         )
         .expect("credentials should be written through the app path");
-        let tightened = credential_storage_health_at(&credential_root).unwrap();
+        let tightened = credential_storage_health_at(&credential_file).unwrap();
         assert_eq!(tightened.directory_private, Some(true));
         assert_eq!(tightened.file_private, Some(true));
     }

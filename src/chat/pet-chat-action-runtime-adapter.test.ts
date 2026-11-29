@@ -582,7 +582,10 @@ describe("pet chat action runtime adapter", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  it("falls back emotion-only chat action suggestions to a visible runtime action group", async () => {
+  it.each([
+    ["happy", "expression-happy"],
+    ["sleepy", "expression-sleepy"],
+  ] as const)("plays the preferred visible runtime action for an emotion-only %s suggestion", async (emotion, actionToken) => {
     const dispatch = vi.fn(
       async (_command: TestPlayActionGroupCommand): Promise<void> => {},
     );
@@ -591,8 +594,8 @@ describe("pet chat action runtime adapter", () => {
       intent: {
         ...expressionEvent.intent,
         actionToken: undefined,
-        emotion: "happy",
-        fallbackEmotion: "happy",
+        emotion,
+        fallbackEmotion: emotion,
       },
     };
 
@@ -603,12 +606,12 @@ describe("pet chat action runtime adapter", () => {
 
     expect(result).toEqual({
       status: "fallback-emotion",
-      emotion: "happy",
+      emotion,
       reason: "emotion-only-intent",
     });
     expect(dispatch).toHaveBeenCalledWith({
       type: "play-action-group",
-      actionToken: "expression-happy",
+      actionToken,
     });
   });
 

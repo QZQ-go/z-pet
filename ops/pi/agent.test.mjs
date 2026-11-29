@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { boundedResponse, MAX_MODEL_TURNS, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, PROTOCOL_VERSION, runTurn, validatePetActionArguments, validateRequest } from "./agent.mjs";
 import { createDiagnosticWriter } from "./diagnostics.mjs";
+import { getBuiltinCatalogData } from "./model-catalog-dev.mjs";
+import { responsesTextStream } from "./responses-fixture.mjs";
 
 const input = () => ({
   version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space; permission: approval", fileTools: false, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
@@ -11,6 +13,19 @@ const delta = (text) => `data: ${JSON.stringify({ choices: [{ delta: { content: 
 const done = 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
 const response = (body) => new Response(body, { headers: { "content-type": "text/event-stream" } });
 const toolInput = () => ({ ...input(), fileTools: true });
+const deepSeekCatalogData = {
+  providers: { deepseek: [{
+    id: "deepseek-flash", type: "chat", provider: "deepseek", name: "DeepSeek V4.1 Flash",
+    api: "openai-completions", baseUrl: "https://api.deepseek.com", reasoning: true,
+    compat: { thinkingFormat: "deepseek", requiresReasoningContentOnAssistantMessages: true },
+    thinkingLevelMap: { minimal: null, low: "low", medium: null, high: "high", max: "max" },
+  }] },
+};
+const deepSeekInput = (overrides = {}) => ({
+  ...input(), providerId: "openai-compatible", servicePresetId: "deepseek",
+  apiFormat: "openai-chat-completions", model: "deepseek-flash", baseUrl: "https://api.deepseek.com",
+  ...overrides,
+});
 const toolResponse = (calls = [{ name: "create_text_file", arguments: JSON.stringify({ path: "hello.txt", content: "hello" }) }], finish = "tool_calls") => {
   const tool_calls = calls.map((call, index) => ({ index, id: `provider-call-${index}`, type: "function", function: call }));
   return response(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls }, finish_reason: null }] })}\n\n`
@@ -76,6 +91,107 @@ describe("Pi executor", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves the catalog-supported DeepSeek thinking default to Auto for ordinary chat", async () => {
+    const diagnostics = [];
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.thinking).toBeUndefined();
+      expect(body.reasoning_effort).toBeUndefined();
+      return response(delta("Thinking is enabled.") + done);
+    });
+
+    expect(await runTurn(deepSeekInput(), () => {}, {
+      fetchImpl,
+      catalogData: deepSeekCatalogData,
+      diagnostic: (stage, detail) => diagnostics.push({ stage, detail }),
+    }))
+      .toEqual({ type: "completed" });
+    expect(diagnostics.find((entry) => entry.stage === "agent.message_end")?.detail.reasoningApplied).toBe("auto");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps DeepSeek Auto and replays reasoning through Agent tool rounds", async () => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.thinking).toBeUndefined();
+      expect(body.reasoning_effort).toBeUndefined();
+      if (fetchImpl.mock.calls.length === 1) {
+        const thinking = 'data: {"choices":[{"delta":{"reasoning_content":"Plan the file write."},"finish_reason":null}]}\n\n';
+        return response(thinking + await toolResponse().text());
+      }
+      expect(body.messages.at(-2)).toMatchObject({ role: "assistant", reasoning_content: "Plan the file write." });
+      expect(body.messages.at(-1).role).toBe("tool");
+      return response(delta("Finished after the tool.") + done);
+    });
+
+    expect(await runTurn(deepSeekInput({ fileTools: true }), () => {}, {
+      fetchImpl,
+      catalogData: deepSeekCatalogData,
+      executeTool: async () => ({ ok: true, code: "created", bytes: 5 }),
+    })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["low", "low"],
+    ["high", "high"],
+    ["max", "max"],
+  ])("applies the selected DeepSeek %s reasoning intensity", async (reasoning, expectedEffort) => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.thinking).toEqual({ type: "enabled" });
+      expect(body.reasoning_effort).toBe(expectedEffort);
+      return response(delta("Reasoning configured.") + done);
+    });
+
+    expect(await runTurn(deepSeekInput(), () => {}, {
+      fetchImpl,
+      catalogData: deepSeekCatalogData,
+      reasoning,
+    })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("sends DeepSeek Off as an explicit disabled thinking mode", async () => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.thinking).toEqual({ type: "disabled" });
+      expect(body.reasoning_effort).toBeUndefined();
+      return response(delta("Thinking is disabled.") + done);
+    });
+
+    expect(await runTurn(deepSeekInput(), () => {}, {
+      fetchImpl,
+      catalogData: deepSeekCatalogData,
+      reasoning: "off",
+    })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["zai", { thinking: { type: "enabled", clear_thinking: false } }],
+    ["qwen", { enable_thinking: true }],
+    ["qwen-chat-template", { chat_template_kwargs: { enable_thinking: true, preserve_thinking: true } }],
+    ["together", { reasoning: { enabled: true } }],
+  ])("uses Auto without disabling %s-format reasoning", async (thinkingFormat, expected) => {
+    const catalogData = {
+      providers: { deepseek: [{
+        ...deepSeekCatalogData.providers.deepseek[0],
+        compat: { thinkingFormat, supportsReasoningEffort: true },
+      }] },
+    };
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body).toMatchObject(expected);
+      expect(body.reasoning_effort).toBeUndefined();
+      return response(delta("Auto thinking is enabled.") + done);
+    });
+
+    expect(await runTurn(deepSeekInput(), () => {}, { fetchImpl, catalogData }))
+      .toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it("joins every frontend system block in order before the conversation history", async () => {
     const fetchImpl = vi.fn(async (_url, init) => {
       const body = JSON.parse(init.body);
@@ -84,6 +200,7 @@ describe("Pi executor", () => {
       const prompt = systemMessages[0].content;
       // ZP-2026-0149.1: each retained block keeps its own boundary and order;
       // capability text still follows the WebView's persona and Skill blocks.
+      expect(prompt.indexOf("Host execution contract block")).toBeLessThan(prompt.indexOf("Persona block"));
       expect(prompt.indexOf("Persona block")).toBeLessThan(prompt.indexOf("Skill guide block"));
       expect(prompt.indexOf("Skill guide block")).toBeLessThan(prompt.indexOf("The host provides read, write, edit"));
       expect(prompt).toContain("END Z-PET SKILL GUIDE");
@@ -94,6 +211,7 @@ describe("Pi executor", () => {
     const result = await runTurn({
       ...toolInput(),
       messages: [
+        { role: "system", content: "Host execution contract block" },
         { role: "system", content: "Persona block" },
         { role: "system", content: "BEGIN Z-PET SKILL GUIDE\nSkill guide block\nEND Z-PET SKILL GUIDE" },
         { role: "user", content: "Earlier" },
@@ -115,6 +233,138 @@ describe("Pi executor", () => {
       .toEqual({ type: "completed" });
     expect(() => validateRequest({ ...input(), maxOutputTokens: 0 })).toThrow("invalid-request");
     expect(() => validateRequest({ ...input(), maxOutputTokens: 8193 })).toThrow("invalid-request");
+    expect(() => validateRequest({ ...input(), reasoning: "auto" })).toThrow("invalid-request");
+    expect(() => validateRequest({ ...input(), reasoning: "medium" })).toThrow("invalid-request");
+  });
+
+  const deepseekRequest = {
+    providerId: "openai-compatible", servicePresetId: "deepseek", apiFormat: "openai-chat-completions",
+    model: "deepseek-flash", baseUrl: "https://api.deepseek.com",
+  };
+
+  it("raises the official DeepSeek output budget for tools and the follow-up reply", async () => {
+    const budgets = [];
+    const diagnostics = [];
+    const executeTool = vi.fn(async () => ({ ok: true, code: "created", bytes: 5 }));
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      budgets.push(body.max_tokens);
+      expect(body.thinking).toBeUndefined();
+      expect(body.reasoning_effort).toBeUndefined();
+      if (fetchImpl.mock.calls.length === 1) return toolResponse();
+      expect(body.messages.at(-1).role).toBe("tool");
+      const usage = 'data: {"choices":[],"usage":{"prompt_tokens":200,"completion_tokens":9,"total_tokens":209,"prompt_cache_hit_tokens":100,"completion_tokens_details":{"reasoning_tokens":0}}}\n\n';
+      return response(delta("Finished.") + done.replace("data: [DONE]", `${usage}data: [DONE]`));
+    });
+    expect(await runTurn({ ...toolInput(), ...deepseekRequest }, () => {}, {
+      catalogData: getBuiltinCatalogData(["deepseek"]), fetchImpl, executeTool,
+      diagnostic: (stage, detail) => diagnostics.push({ stage, detail }),
+    })).toEqual({ type: "completed" });
+    expect(budgets).toEqual([384000, 384000]);
+    expect(diagnostics).toContainEqual({
+      stage: "provider.request", detail: expect.objectContaining({
+        contextWindow: 1000000, outputBudget: 384000, wireOutputBudget: 384000, modelTurn: 2,
+      }),
+    });
+    expect(diagnostics).toContainEqual({
+      stage: "agent.message_end", detail: expect.objectContaining({ modelTurn: 2, usage: { input: 200, output: 9, total: 209, cacheRead: 100, reasoning: 0 } }),
+    });
+  });
+
+  it.each([
+    [{ fileTools: false }, 384000],
+    [{ fileTools: false, petFeedback: true }, 384000],
+    [{ baseUrl: "https://proxy.example/v1" }, 32000],
+    [{ model: "unknown-model" }, 32000],
+    [{ model: "unknown-model", modelContextWindow: 399999 }, 32000],
+    [{ model: "unknown-model", modelContextWindow: 400000 }, 64000],
+    [{ model: "unknown-model", modelContextWindow: 96000 }, 24000],
+    [{ model: "unknown-model", modelContextWindow: 64000 }, 16000],
+    [{ model: "unknown-model", modelContextWindow: 32000 }, 8000],
+    [{ modelContextWindow: 128000, modelMaxOutputTokens: 51200 }, 51200],
+    [{ modelContextWindow: 128000, modelMaxOutputTokens: 51201 }, 32000],
+    [{ modelContextWindow: 4000000, modelMaxOutputTokens: 395000 }, 384000],
+    [{ maxOutputTokens: 16 }, 16],
+  ])("resolves the output budget for %j", async (patch, budget) => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      expect(JSON.parse(init.body).max_tokens).toBe(budget);
+      return response(delta("Finished.") + done);
+    });
+    expect(await runTurn({ ...toolInput(), ...deepseekRequest, ...patch }, () => {}, {
+      catalogData: getBuiltinCatalogData(["deepseek"]), fetchImpl, executeTool: vi.fn(),
+    })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([{}, { modelMaxOutputTokens: 16000 }])("respects the model's known output ceiling for %j", async (patch) => {
+    const catalogData = { providers: { deepseek: [{
+      id: deepseekRequest.model, provider: "deepseek", api: "openai-completions", baseUrl: deepseekRequest.baseUrl,
+      contextWindow: 65536, maxTokens: 12288,
+    }] } };
+    const fetchImpl = vi.fn(async (_url, init) => {
+      expect(JSON.parse(init.body).max_tokens).toBe(12288);
+      return response(delta("Finished.") + done);
+    });
+    expect(await runTurn({ ...toolInput(), ...deepseekRequest, ...patch }, () => {}, {
+      catalogData, fetchImpl, executeTool: vi.fn(),
+    })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("reserves room for the context when accumulated tool-turn input grows", async () => {
+    const budgets = [];
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      budgets.push(body.max_tokens);
+      if (fetchImpl.mock.calls.length === 1) return toolResponse();
+      return response(delta("Finished.") + done);
+    });
+    const executeTool = vi.fn(async () => ({ ok: true, code: "read", content: "Some source text. ".repeat(2400) }));
+    const toolCall = [{ name: "read", arguments: JSON.stringify({ path: "/notes" }) }];
+    fetchImpl.mockImplementationOnce(async (_url, init) => {
+      budgets.push(JSON.parse(init.body).max_tokens);
+      return toolResponse(toolCall);
+    });
+    expect(await runTurn({
+      ...toolInput(), model: "unknown-model", modelContextWindow: 32000, modelMaxOutputTokens: 12000,
+    }, () => {}, { fetchImpl, executeTool })).toEqual({ type: "completed" });
+    expect(budgets[0]).toBe(12000);
+    expect(budgets[1]).toBeGreaterThan(1);
+    expect(budgets[1]).toBeLessThan(12000);
+  });
+
+  it("uses the same expanded ceiling for the Responses payload guard", async () => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      expect(JSON.parse(init.body).max_output_tokens).toBe(32768);
+      return response(responsesTextStream("Finished."));
+    });
+    expect(await runTurn({
+      ...toolInput(), providerId: "openai", servicePresetId: "openai", apiFormat: "openai-responses",
+      model: "gpt-4.1", baseUrl: "https://api.openai.com/v1", apiKey: "sk-test-key",
+    }, () => {}, {
+      catalogData: getBuiltinCatalogData(["openai"]), fetchImpl, executeTool: vi.fn(),
+    })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts Agent output whose SSE framing exceeds the previous raw-body limit", async () => {
+    const chunk = {
+      id: "chatcmpl-fixture",
+      object: "chat.completion.chunk",
+      created: 1795658200,
+      model: deepseekRequest.model,
+      system_fingerprint: "fixture-fingerprint",
+      choices: [{ index: 0, delta: { content: "x" }, logprobs: null, finish_reason: null }],
+    };
+    const frame = `data: ${JSON.stringify(chunk)}\n\n`;
+    const frameCount = Math.floor(MAX_RESPONSE_BYTES / Buffer.byteLength(frame)) + 1;
+    const fetchImpl = async () => response(frame.repeat(frameCount) + done);
+    let length = 0;
+    const result = await runTurn({ ...toolInput(), ...deepseekRequest }, (event) => { length += event.delta.length; }, {
+      catalogData: getBuiltinCatalogData(["deepseek"]), fetchImpl, executeTool: vi.fn(),
+    });
+    expect(result).toEqual({ type: "completed" });
+    expect(length).toBe(frameCount);
   });
 
   it("does not silently accept Chat wire from a Responses preset", async () => {
@@ -277,6 +527,7 @@ describe("Pi executor", () => {
 
   it("rejects unsupported protocols, endpoints, images, roles and request budgets", () => {
     for (const patch of [{ version: 2 }, { version: 5 }, { fileTools: undefined }, { webSearch: undefined }, { petFeedback: undefined }, { appTools: undefined }, { extra: true }, { model: "" }, { baseUrl: "file:///private" }, { apiKey: null },
+      { modelContextWindow: 0 }, { modelContextWindow: "128128" }, { modelContextWindow: undefined }, { modelMaxOutputTokens: null }, { modelMaxOutputTokens: 1.5 },
       { messages: [{ role: "tool", content: "result" }] }, { messages: [{ role: "user", content: [{ type: "image" }] }] },
       { messages: [{ role: "user", content: "x".repeat(512 * 1024) }] }]) {
       expect(() => validateRequest({ ...input(), ...patch })).toThrow("invalid-request");
@@ -644,6 +895,29 @@ it("honors a chat request auth policy override without sending a key", async () 
   }, () => {}, { fetchImpl })).type).toBe("completed");
 });
 
+
+describe("daily tools capability", () => {
+  const dailyNames = ["web_fetch", "exec_start", "write_stdin", "image_import", "image_crop"];
+
+  it.each([
+    ["full chat", { fileTools: true, webSearch: true, appTools: true, dailyTools: true }, true],
+    ["quick input", { fileTools: true, webSearch: true }, false],
+    ["title", {}, false],
+  ])("only declares the runtime capability available to %s", async (_entry, flags, enabled) => {
+    const executeTool = vi.fn();
+    const fetchImpl = async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const declared = (body.tools ?? []).map((tool) => tool.function.name);
+      const system = body.messages.filter((message) => message.role === "system").map((message) => message.content).join("\n");
+      expect(declared.filter((name) => dailyNames.includes(name)).sort()).toEqual(enabled ? [...dailyNames].sort() : []);
+      if (enabled) expect(system).toContain("absolute timeout");
+      else expect(system).not.toMatch(/web_fetch|exec_start|write_stdin|image_import|image_crop|view_image|analyze_image/);
+      return response(delta("OK") + done);
+    };
+    expect(await runTurn({ ...input(), ...flags }, () => {}, { executeTool, fetchImpl })).toEqual({ type: "completed" });
+    expect(executeTool).not.toHaveBeenCalled();
+  });
+});
 
 describe("Pi web search loop", () => {
   const searchInput = () => ({ ...input(), webSearch: true });

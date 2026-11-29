@@ -10,6 +10,7 @@ import type {
 	PetWindowResizeAnchor,
 	PhysicalPoint,
 } from "../shell/pet-window";
+import type { PetVisualCalibration } from "../asset-store/pet-visual-scaling";
 
 export function resolveResizeAnchorFromActiveCorner(
 	corner: ResizeCorner,
@@ -31,8 +32,9 @@ export function resolveSubjectFrameAnchorPoint(
 	isEditing: boolean,
 	anchor: PetWindowResizeAnchor,
 	layoutMode: PetWindowLayoutMode = resolvePetWindowLayoutMode(isEditing),
+	visualCalibration?: PetVisualCalibration,
 ): LogicalPointValue {
-	const contract = resolvePetLayoutContract(petScale, isEditing, layoutMode);
+	const contract = resolvePetLayoutContract(petScale, isEditing, layoutMode, visualCalibration);
 	const left = contract.subjectFrameOffset.x;
 	const top = contract.subjectFrameOffset.y;
 	const right = left + contract.subjectFrameSize.width;

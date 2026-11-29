@@ -18,8 +18,6 @@ import {
 } from "../ai/ai-service-preset-catalog";
 import type { AiSettingsSnapshot, AiSettingsStore } from "../ai/ai-settings-store";
 import { createTauriAiTextStreamRunner } from "../ai/ai-tauri-text-chat-runner";
-import type { AiAuthStatus, AiAuthStatusRequest } from "../ai/ai-auth-status";
-import { createTauriAiAuthStatusRunner } from "../ai/ai-tauri-auth-status-runner";
 
 export type PetConsoleAiConnectionTester = (
 	input: AiSettingsSnapshot,
@@ -29,24 +27,18 @@ export type PetConsoleAiModelDiscoverer = (
 	input: AiSettingsSnapshot,
 ) => Promise<AiModelDiscoveryResult>;
 
-export type PetConsoleAiAuthStatusRunner = (
-	input: AiAuthStatusRequest,
-) => Promise<AiAuthStatus>;
-
 export interface ResolveConsoleAiSettingsWiringOptions {
 	/** 必传：由调用方显式解析（生产走 ai-persistence-bootstrap，测试显式注入）。 */
 	aiSettingsStore: AiSettingsStore;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
-	aiAuthStatusRunner?: PetConsoleAiAuthStatusRunner;
 }
 
 export interface ConsoleAiSettingsWiring {
 	aiSettingsStore: AiSettingsStore;
 	aiConnectionTester: PetConsoleAiConnectionTester;
 	aiModelDiscoverer: PetConsoleAiModelDiscoverer;
-	aiAuthStatusRunner: PetConsoleAiAuthStatusRunner;
 }
 
 export function getConsoleAiModelOptions(
@@ -86,7 +78,6 @@ export function resolveConsoleAiSettingsWiring({
 	aiCredentialStore,
 	aiConnectionTester,
 	aiModelDiscoverer,
-	aiAuthStatusRunner,
 }: ResolveConsoleAiSettingsWiringOptions): ConsoleAiSettingsWiring {
 	const resolvedAiConnectionTester =
 		aiConnectionTester ??
@@ -101,13 +92,10 @@ export function resolveConsoleAiSettingsWiring({
 			}));
 	const resolvedAiModelDiscoverer =
 		aiModelDiscoverer ?? createTauriAiModelDiscoveryRunner();
-	const resolvedAiAuthStatusRunner =
-		aiAuthStatusRunner ?? createTauriAiAuthStatusRunner();
 
 	return {
 		aiSettingsStore,
 		aiConnectionTester: resolvedAiConnectionTester,
 		aiModelDiscoverer: resolvedAiModelDiscoverer,
-		aiAuthStatusRunner: resolvedAiAuthStatusRunner,
 	};
 }

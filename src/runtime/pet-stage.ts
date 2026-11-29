@@ -1,4 +1,5 @@
 import type { PetStageVisualSnapshot } from '../asset-store/pet-appearance';
+import { PET_STAGE_BASE_HEIGHT_PX, PET_STAGE_BASE_WIDTH_PX } from './pet-runtime-contract';
 import { getPetModeClass, type PetMode } from './pet-state';
 
 export interface PetStageContextMenuAction {
@@ -34,8 +35,6 @@ export interface RenderPetSubjectStageOptions {
 }
 
 const resizeCorners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
-const PET_STAGE_BASE_WIDTH_PX = 320;
-const PET_STAGE_BASE_HEIGHT_PX = 440;
 
 function getPetCardClass(mode: PetMode): string {
   return mode === 'working'

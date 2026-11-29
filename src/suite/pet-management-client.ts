@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import type { PetManagementCommand } from './pet-management-contract';
+import type { PetManagementCommand, PetManagementWorkspaceBinding } from './pet-management-contract';
 
 /**
  * 外部管理通道的 main 执行器 IPC 客户端（ZP-2026-0155）。
@@ -41,9 +41,11 @@ export interface PetManagementOperationEvidence {
 	committedRevision?: number;
 }
 
-/** 助理空间只读探测；不创建目录、不读 state.json 正文。 */
+/** 助理工作区只读探测；不创建目录、不读 state.json 正文。 */
 export interface PetManagementSpaceProbeResult {
 	status: 'exists' | 'absent' | 'unknown';
+	/** 该 suite 当时绑定的工作区类型（ZP-2026-0181）。 */
+	binding?: PetManagementWorkspaceBinding;
 	spaceId?: string;
 	archived?: {
 		schemaVersion?: number | null;

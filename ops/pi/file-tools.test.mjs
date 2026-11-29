@@ -1,8 +1,42 @@
 import { describe, expect, it, vi } from "vitest";
-import { validateFileArguments, validateFileResult, validateImageResult, FILE_CAPABILITY, fileTools, MAX_TOOL_WRITE_BYTES, MAX_TOOL_READ_BYTES, MAX_TOOL_CONTENT_BYTES, PI_TOOL_NAMES } from "./file-tools.mjs";
+import { validateFileArguments, validateFileResult, validateImageResult, FILE_CAPABILITY, fileTools, MAX_TOOL_WRITE_BYTES, MAX_TOOL_READ_BYTES, MAX_TOOL_CONTENT_BYTES, PI_TOOL_NAMES, PROCESS_TOOL_NAMES } from "./file-tools.mjs";
 import { createActiveDeadline } from "./worker-runtime.mjs";
 
 describe("assistant file contract", () => {
+  it("declares foreground process sessions only after host confirmation", async () => {
+    const execute = vi.fn();
+    expect(fileTools(execute).some((tool) => PROCESS_TOOL_NAMES.includes(tool.name))).toBe(false);
+    const tools = fileTools(execute, { processTools: true }).filter((tool) => PROCESS_TOOL_NAMES.includes(tool.name));
+    expect(tools.map((tool) => tool.name)).toEqual(PROCESS_TOOL_NAMES);
+    const sessionId = "a".repeat(64);
+    const args = { sessionId, input: "输入\n", closeStdin: true, waitMs: 0 };
+    const cancel = new AbortController().signal;
+    await tools[0].execute("start", { command: "cat" }, cancel);
+    expect(execute).toHaveBeenLastCalledWith("exec_start", { command: "cat" }, cancel);
+    await tools[1].execute("input", args, cancel);
+    expect(execute).toHaveBeenLastCalledWith("write_stdin", args, cancel);
+    for (const invalid of [
+      { sessionId: "/tmp/foreign" }, { sessionId, input: "字".repeat(6000) }, { sessionId, waitMs: 5001 },
+      { sessionId, terminate: true, input: "" }, { sessionId, terminate: true, closeStdin: true },
+      { sessionId, closeStdin: null }, { sessionId, scope: "/tmp" },
+    ]) expect(() => validateFileArguments("write_stdin", invalid)).toThrow("invalid-arguments");
+  });
+
+  it("distinguishes process session receipts from one-shot bash and reports real terminal states", () => {
+    const running = { ok: true, code: "process-running", status: "running", sessionId: "b".repeat(64), path: "/space", content: "ready", exitCode: null, timedOut: false, truncated: false, stdinOpen: true };
+    const exited = { ...running, ok: false, code: "command-failed", status: "exited", stdinOpen: false, exitCode: 7 };
+    const timedOut = { ...exited, code: "command-timeout", status: "timed-out", timedOut: true, exitCode: null };
+    for (const result of [running, exited, timedOut, { ok: false, code: "process-session-not-found" }]) {
+      expect(validateFileResult(result, "write_stdin")).toEqual(result);
+    }
+    expect(() => validateFileResult(running, "bash")).toThrow("invalid-tool-result");
+    for (const malformed of [
+      { ...running, exitCode: 0 }, { ...running, status: "completed" }, { ...running, sessionId: "wrong" },
+      { ...exited, stdinOpen: true }, { ...exited, exitCode: 0 }, { ...timedOut, timedOut: false },
+      { ...running, outputPath: "/private" }, { ok: true, code: "executed" },
+    ]) expect(() => validateFileResult(malformed, "write_stdin")).toThrow("invalid-tool-result");
+  });
+
   it("requires an exact prior-read hash for updates and bounds content", () => {
     const update = { path: "记录.md", content: "更新", expectedHash: "a".repeat(64) };
     expect(validateFileArguments("update_text_file", update)).toEqual(update);

@@ -127,6 +127,16 @@ fn parses_every_application_tool_strictly() {
     .is_ok());
     assert!(ParsedAppTool::new(
         "pet_hatch_start",
+        &json!({"petName": "x", "referencePath": "relative.png", "idleMotionStyle": "vertical"})
+    )
+    .is_ok());
+    assert!(ParsedAppTool::new(
+        "pet_hatch_start",
+        &json!({"petName": "x", "referencePath": "relative.png", "idleMotionStyle": "upright"})
+    )
+    .is_err());
+    assert!(ParsedAppTool::new(
+        "pet_hatch_start",
         &json!({"petName": " ".repeat(81).trim_start(), "referencePath": "/tmp/a.png"})
     )
     .is_err());
@@ -227,12 +237,20 @@ fn parses_and_validates_hatch_interaction_profiles() {
 
 #[test]
 fn validates_success_and_failure_result_contracts() {
-    let capabilities = json!({
+    let mut capabilities = json!({
         "ok": true, "code": "ok", "toolVersion": 5, "appVersion": "0.1.0", "platform": "darwin",
         "capabilities": [{"name": "suite_list", "available": true, "reason": null, "permissions": "none", "sideEffects": "none", "userChoice": false, "reversible": true}],
     });
     assert!(valid_result("app_list_capabilities", &capabilities));
     assert!(!valid_result("suite_list", &capabilities));
+    let entry = capabilities["capabilities"][0].clone();
+    capabilities["capabilities"] = json!(vec![entry.clone(); MAX_CAPABILITY_ENTRIES]);
+    assert!(valid_result("app_list_capabilities", &capabilities));
+    capabilities["capabilities"]
+        .as_array_mut()
+        .unwrap()
+        .push(entry);
+    assert!(!valid_result("app_list_capabilities", &capabilities));
     assert!(valid_result(
         "suite_list",
         &json!({"ok": false, "code": "user-read-only"})
@@ -377,6 +395,31 @@ fn validates_success_and_failure_result_contracts() {
 }
 
 #[test]
+fn package_selection_pairs_known_paths_with_no_picker_and_defaults_to_files() {
+    for (args, expected_kind) in [
+        (json!({"path": "/tmp/Pet.zpet"}), None),
+        (json!({}), Some(PackagePickerKind::File)),
+        (json!({"sourceKind": "file"}), Some(PackagePickerKind::File)),
+        (json!({"sourceKind": "directory"}), Some(PackagePickerKind::Directory)),
+    ] {
+        let parsed = ParsedAppTool::new("suite_package_select", &args).unwrap();
+        assert_eq!(parsed.source_kind, expected_kind);
+    }
+    for invalid in [
+        json!({"path": "/tmp/Pet.zpet", "sourceKind": "file"}),
+        json!({"sourceKind": "zip"}),
+        json!({"sourceKind": null}),
+    ] {
+        assert!(ParsedAppTool::new("suite_package_select", &invalid).is_err());
+    }
+    let select = capability_manifest().into_iter()
+        .find(|item| item["name"] == "suite_package_select").unwrap();
+    assert_eq!(select["permissions"], "none");
+    assert_eq!(select["userChoice"], false);
+    assert_eq!(select["sideEffects"], "inbox-write");
+}
+
+#[test]
 fn classifies_side_effects_and_host_execution() {
     assert!(is_semantic_side_effect("suite_package_install"));
     assert!(is_semantic_side_effect("suite_activate"));
@@ -402,13 +445,244 @@ fn classifies_side_effects_and_host_execution() {
     assert!(!is_host_tool("skills_load"));
     assert!(!is_host_tool("skills_read_reference"));
     assert!(!is_host_tool("pet_hatch_status"));
-    assert_eq!(host_kind("suite_package_select"), "confirm");
+    assert_eq!(host_kind("suite_package_select"), "auto");
     assert_eq!(host_kind("suite_package_install"), "auto");
-    assert_eq!(host_kind("suite_activate"), "confirm");
-    assert_eq!(host_kind("skills_set_external_discovery"), "confirm");
+    assert_eq!(host_kind("suite_activate"), "auto");
+    assert_eq!(host_kind("skills_set_external_discovery"), "auto");
     assert_eq!(host_kind("pet_hatch_start"), "confirm");
     assert_eq!(host_kind("suite_package_inspect"), "auto");
     assert_eq!(host_kind("pet_hatch_cancel"), "auto");
+}
+
+// ---- ZP-2026-0183: 计划范围授权与内置脚本身份 ----
+
+/// hatch_plan_fixture 的授权 helper：返回任务上观察到的 host request kind。
+async fn authorize_hatch_start(
+    app_root: &Path,
+    settings: &Path,
+    task_id: &str,
+    conversation: Option<&str>,
+    request: &Value,
+) -> (TaskGuard, super::super::Shared, String, PreparedAppOperation) {
+    let mut guard = super::super::begin_task_at_with_chat_origin(
+        app_root,
+        "pet-1",
+        task_id,
+        "pet-chat",
+        "制作角色",
+        conversation,
+        None,
+        None,
+        None,
+    )
+    .unwrap();
+    guard.set_test_settings_path(settings.to_path_buf());
+    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    let operation = guard
+        .authorize_app_tool("pet_hatch_start", request, &mut cancel)
+        .await
+        .unwrap();
+    let state = guard.state.clone();
+    let kind = state
+        .lock()
+        .unwrap()
+        .tasks
+        .iter()
+        .find(|task| task.id == task_id)
+        .unwrap()
+        .host_request
+        .as_ref()
+        .unwrap()
+        .kind
+        .clone();
+    (guard, state, kind, operation)
+}
+
+#[tokio::test]
+async fn approved_generation_plan_covers_identical_starts_in_the_same_conversation() {
+    let fixture = hatch_plan_fixture();
+    let app_root = fixture.app_root.canonicalize().unwrap();
+    let settings = app_root.join("ai-settings.json");
+    let request = fixture.request.clone();
+    let result = json!({"ok":true,"code":"ok","taskId":"hatch-abc123","status":"running","phase":"generate","petName":"角色"});
+
+    // 首次提交：没有任何已同意记录，回到确认。
+    let (mut guard, state, kind, operation) = authorize_hatch_start(&app_root, &settings, "gen-conv-a", Some("conversation-a"), &request).await;
+    assert_eq!(kind, "confirm");
+    let request_id = state.lock().unwrap().tasks.iter()
+        .find(|task| task.id == "gen-conv-a").unwrap()
+        .host_request.as_ref().unwrap().id.clone();
+    super::super::resolve_app_tool_for_test(&state, "gen-conv-a", &request_id, result, "pet-chat").unwrap();
+    drop(operation);
+    guard.finish("completed");
+
+    // 同一对话、相同花费范围的 start：直接执行。
+    let (mut guard, state, kind, operation) = authorize_hatch_start(&app_root, &settings, "gen-conv-a-2", Some("conversation-a"), &request).await;
+    assert_eq!(kind, "auto");
+    let request_id = state.lock().unwrap().tasks.iter()
+        .find(|task| task.id == "gen-conv-a-2").unwrap()
+        .host_request.as_ref().unwrap().id.clone();
+    super::super::resolve_app_tool_for_test(&state, "gen-conv-a-2", &request_id, json!({"ok":true,"code":"ok","taskId":"hatch-def456","status":"running","phase":"generate","petName":"角色"}), "pet-chat").unwrap();
+    drop(operation);
+    guard.finish("completed");
+
+    // 扩大额度、新对话、换凭据接收方都是新的花费范围：分类仍回到确认。
+    // 负例直接走 plan() 分类，不进入执行准备阶段。
+    let bigger = async {
+        let mut bigger = request.clone();
+        bigger["generationPlan"]["budget"]["maxAttemptsPerOutput"] = json!(2);
+        assert_plan_kind(&app_root, "gen-conv-a-3", Some("conversation-a"), &bigger).await
+    };
+    assert_eq!(bigger.await, "confirm");
+    assert_eq!(plan_kind_for(&app_root, "gen-conv-b", Some("conversation-b"), &request).await, "confirm");
+    let mut moved = request.clone();
+    moved["generationPlan"]["provider"]["credentialRef"] = json!("ai-connection:elsewhere");
+    assert_eq!(plan_kind_for(&app_root, "gen-conv-a-4", Some("conversation-a"), &moved).await, "confirm");
+}
+
+/// 在新建任务上直接调用分类器，返回 host request kind；不进入执行准备。
+async fn plan_kind_for(app_root: &Path, task_id: &str, conversation: Option<&str>, request: &Value) -> String {
+    let mut guard = super::super::begin_task_at_with_chat_origin(
+        app_root,
+        "pet-1",
+        task_id,
+        "pet-chat",
+        "制作角色",
+        conversation,
+        None,
+        None,
+        None,
+    )
+    .unwrap();
+    let state = guard.state.clone();
+    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    let _ = cancel;
+    let parsed = ParsedAppTool::new("pet_hatch_start", request).unwrap();
+    let kind = {
+        let mut locked = state.lock().unwrap();
+        match super::plan(&mut locked, task_id, 1, &parsed, None, None).unwrap() {
+            AppToolPlan::Host { request, .. } => request.kind.clone(),
+            _ => panic!("pet_hatch_start must plan as a host request"),
+        }
+    };
+    guard.finish("completed");
+    kind
+}
+
+async fn assert_plan_kind(_app_root: &Path, task_id: &str, conversation: Option<&str>, request: &Value) -> String {
+    plan_kind_for(_app_root, task_id, conversation, request).await
+}
+
+#[tokio::test]
+async fn retry_scope_covers_recorded_tasks_and_learns_from_one_confirmation() {
+    let mut fixture = TaskFixture::new("retry-scope", "继续制作");
+    let state = fixture.state();
+    let mut guard = fixture.guard.take().unwrap();
+    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    let retry = json!({"taskId": "hatch-abc123", "retryKind": "repackage"});
+
+    let first = guard.authorize_app_tool("pet_hatch_retry", &retry, &mut cancel).await.unwrap();
+    let request_id = state.lock().unwrap().tasks.iter()
+        .find(|task| task.id == "retry-scope").unwrap()
+        .host_request.as_ref().unwrap().id.clone();
+    assert_eq!(
+        state.lock().unwrap().tasks.iter()
+            .find(|task| task.id == "retry-scope").unwrap()
+            .host_request.as_ref().unwrap().kind,
+        "confirm"
+    );
+    super::super::resolve_app_tool_for_test(
+        &state,
+        "retry-scope",
+        &request_id,
+        json!({"ok":true,"code":"ok","taskId":"hatch-abc123","status":"running","phase":"package","petName":"角色"}),
+        "pet-chat",
+    )
+    .unwrap();
+    drop(first);
+
+    // 一次确认后，这一任务的续作直接执行；其它任务仍回到确认。
+    guard.authorize_app_tool("pet_hatch_retry", &retry, &mut cancel).await.unwrap();
+    assert_eq!(
+        state.lock().unwrap().tasks.iter()
+            .find(|task| task.id == "retry-scope").unwrap()
+            .host_request.as_ref().unwrap().kind,
+        "auto"
+    );
+    let other = json!({"taskId": "hatch-99abc123", "retryKind": "repackage"});
+    guard.authorize_app_tool("pet_hatch_retry", &other, &mut cancel).await.unwrap();
+    assert_eq!(
+        state.lock().unwrap().tasks.iter()
+            .find(|task| task.id == "retry-scope").unwrap()
+            .host_request.as_ref().unwrap().kind,
+        "confirm"
+    );
+    guard.finish("completed");
+}
+
+#[tokio::test]
+async fn bundled_script_identity_decides_direct_skill_run() {
+    let (temp, env, revision) = skill_run_fixture(None);
+    let skill_dir = temp.path().join("builtin/zpet-character-production");
+    let entry_bytes = std::fs::read(skill_dir.join("scripts/build.mjs")).unwrap();
+    let digest = {
+        use sha2::Digest;
+        format!("{:x}", sha2::Sha256::digest(&entry_bytes))
+    };
+    std::fs::write(
+        skill_dir.join("production-sync.json"),
+        json!({
+            "format": "zpet-production-skill-sync", "version": 1,
+            "productionVersion": 3, "target": "app",
+            "files": [{"path": "scripts/build.mjs", "sha256": digest}],
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mut fixture = TaskFixture::new("builtin-run", "制作并安装");
+    let state = fixture.state();
+    let mut guard = fixture.guard.take().unwrap();
+    guard.skills_env = Some(env);
+    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    let request = json!({
+        "skillId": "builtin/zpet-character-production", "revision": revision,
+        "entrypoint": "scripts/build.mjs", "resources": ["assets"],
+    });
+
+    guard.authorize_app_tool("skill_run", &request, &mut cancel).await.unwrap();
+    assert_eq!(
+        state.lock().unwrap().tasks.iter()
+            .find(|task| task.id == "builtin-run").unwrap()
+            .host_request.as_ref().unwrap().kind,
+        "auto",
+        "清单匹配的随包脚本直接执行"
+    );
+
+    // 脚本被改动而清单未更新：身份不可验证，回到确认。
+    std::fs::write(skill_dir.join("scripts/build.mjs"), "console.log('tampered');").unwrap();
+    guard.authorize_app_tool("skill_run", &request, &mut cancel).await.unwrap();
+    assert_eq!(
+        state.lock().unwrap().tasks.iter()
+            .find(|task| task.id == "builtin-run").unwrap()
+            .host_request.as_ref().unwrap().kind,
+        "confirm"
+    );
+
+    // 外部来源永远不进入直接执行；分类断言直接走 plan()，不进入执行准备。
+    let external = json!({
+        "skillId": "import/custom-skill", "revision": revision,
+        "entrypoint": "scripts/build.mjs",
+    });
+    let parsed = ParsedAppTool::new("skill_run", &external).unwrap();
+    let kind = {
+        let mut locked = state.lock().unwrap();
+        match super::plan(&mut locked, "builtin-run", 4, &parsed, None, Some(&guard.skills_env.as_ref().unwrap())) {
+            Ok(AppToolPlan::Host { request, .. }) => request.kind.clone(),
+            _ => panic!("skill_run must plan as a host request"),
+        }
+    };
+    assert_eq!(kind, "confirm");
+    guard.finish("completed");
 }
 
 // ---- Inbox protocol ----
@@ -432,6 +706,8 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     let context = LocalContext {
         workspace: PathBuf::new(),
         preferences_root: None,
+        chat_root: None,
+        profile_home: None,
         skills_env: Some(env),
         suite_id: Some("pet-1".to_owned()),
         hatch_root: None,
@@ -469,7 +745,8 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert!(loaded.get("directoryPath").is_none());
     assert!(valid_result("skills_load", &loaded));
     let capabilities = execute_local(&LocalExecution::Capabilities, &context);
-    assert_eq!(capabilities["toolVersion"], json!(12));
+    assert!(valid_result("app_list_capabilities", &capabilities));
+    assert_eq!(capabilities["toolVersion"], json!(17));
     assert!(capabilities["capabilities"]
         .as_array()
         .unwrap()
@@ -483,6 +760,8 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     let unavailable = LocalContext {
         workspace: PathBuf::new(),
         preferences_root: None,
+        chat_root: None,
+        profile_home: None,
         skills_env: None,
         suite_id: None,
         hatch_root: None,
@@ -514,6 +793,8 @@ fn hatch_local_tools_report_status_and_deliver_packages() {
     let context = LocalContext {
         workspace,
         preferences_root: None,
+        chat_root: None,
+        profile_home: None,
         skills_env: None,
         suite_id: Some("pet-1".to_owned()),
         hatch_root: Some(hatch_root),
@@ -563,6 +844,8 @@ fn hatch_local_tools_without_root_fail_closed() {
     let context = LocalContext {
         workspace: PathBuf::new(),
         preferences_root: None,
+        chat_root: None,
+        profile_home: None,
         skills_env: None,
         suite_id: None,
         hatch_root: None,
@@ -626,6 +909,8 @@ fn authoring_check_reports_staged_readiness() {
     let context = LocalContext {
         workspace: PathBuf::new(),
         preferences_root: None,
+        chat_root: None,
+        profile_home: None,
         skills_env: Some(authoring_skills_env(&temp, Some(READY_SKILL_BODY))),
         suite_id: Some("pet-1".to_owned()),
         hatch_root: None,
@@ -684,6 +969,8 @@ fn authoring_check_distinguishes_skill_phase_states() {
     let unknown = LocalContext {
         workspace: PathBuf::new(),
         preferences_root: None,
+        chat_root: None,
+        profile_home: None,
         skills_env: None,
         suite_id: None,
         hatch_root: None,
@@ -829,6 +1116,8 @@ fn authoring_provider_probe_reports_presence_without_values() {
     let context = LocalContext {
         workspace: PathBuf::new(),
         preferences_root: None,
+        chat_root: None,
+        profile_home: None,
         skills_env: None,
         suite_id: None,
         hatch_root: None,
@@ -892,6 +1181,7 @@ fn hatch_image_handoff_uses_safe_slots_and_preserves_reviewed_candidates() {
         1,
         &parsed,
         Some(root.path()),
+        None,
     )
     .unwrap();
     assert!(matches!(
@@ -1069,6 +1359,8 @@ fn suite_package_status_reads_the_app_owned_install_job() {
     let context = LocalContext {
         workspace: PathBuf::new(),
         preferences_root: None,
+        chat_root: None,
+        profile_home: None,
         skills_env: None,
         suite_id: Some("pet-1".to_owned()),
         hatch_root: None,
@@ -1221,6 +1513,7 @@ fn skill_run_request(
         inputs: Vec::new(),
         runtime: None,
         timeout_secs: 60,
+        project: None,
     }
 }
 
@@ -1498,6 +1791,9 @@ async fn hatch_start_pins_reference_bytes_before_card_and_cancel_drops_pending_c
             "制作角色",
         )
         .unwrap();
+        // 用户 AI 设置文件不再从 assistant 的 app data 根推导，由任务显式携带。
+        // 固定描述符读取不允许父路径含符号链接：与生产路径一样使用真实拼写。
+        guard.set_test_settings_path(app_root.canonicalize().unwrap().join("ai-settings.json"));
         let (send, mut cancel) = tokio::sync::watch::channel(false);
         let operation = guard.authorize_app_tool("pet_hatch_start", &json!({"petName":"角色", "referencePath":source, "actionPlan":action, "generationPlan":plan}), &mut cancel).await.unwrap();
         let request_id = guard
@@ -1513,8 +1809,12 @@ async fn hatch_start_pins_reference_bytes_before_card_and_cancel_drops_pending_c
             .unwrap()
             .id
             .clone();
-        let task_root = root.path().join("hatch-tasks");
-        assert!(!task_root.exists());
+        // 生成任务由当前工作区的创作工程承接（ZP-2026-0181）：确认之前不建工程，
+        // 也不再写 application support 的 hatch-tasks。
+        let workspace = guard.workspace_path().to_path_buf();
+        let projects = workspace.join("projects");
+        let no_project = || std::fs::read_dir(&projects).unwrap().count() == 0;
+        assert!(no_project());
         if scenario == "cancelled" {
             guard.finish("cancelled");
             assert!(super::super::claim_hatch_start(
@@ -1528,7 +1828,7 @@ async fn hatch_start_pins_reference_bytes_before_card_and_cancel_drops_pending_c
                 operation.execute_async(&mut cancel).await["code"],
                 "cancelled"
             );
-            assert!(!task_root.exists());
+            assert!(no_project());
             continue;
         }
         if scenario == "changed" {
@@ -1556,23 +1856,37 @@ async fn hatch_start_pins_reference_bytes_before_card_and_cancel_drops_pending_c
             );
             prepared
         };
-        let result = match prepared.create_verified(&task_root) {
-            Ok(created) => {
+        let result = match prepared.create_verified(&guard.state.lock().unwrap(), "generation-card") {
+            Ok(started) => {
                 assert_eq!(scenario, "unchanged");
+                let task_dir = started.hatch_root.join(&started.task_id);
                 let stored: Value = serde_json::from_slice(
-                    &std::fs::read(
-                        task_root
-                            .join(created["taskId"].as_str().unwrap())
-                            .join("run/zpet_request.json"),
-                    )
-                    .unwrap(),
+                    &std::fs::read(task_dir.join("run/zpet_request.json")).unwrap(),
                 )
                 .unwrap();
                 assert_eq!(
                     stored["generationPlan"]["references"][0]["sha256"],
                     super::super::files::hash(png.get_ref())
                 );
-                json!({"ok":true,"code":"ok","taskId":created["taskId"],"status":created["status"],"phase":created["phase"],"petName":created["petName"]})
+                // 工程在 projects/ 下，任务目录在工程的 hatch/ 里，记录与索引都已登记。
+                let project_root = workspace.join(&started.project_path);
+                assert!(started.project_path.starts_with("projects/"));
+                assert_eq!(project_root.file_name().unwrap().to_str().unwrap(), started.project_id);
+                assert!(started.project_id.starts_with("角色-"));
+                assert_eq!(started.hatch_root, project_root.join("hatch"));
+                assert!(project_root.join("README.md").is_file());
+                let record: Value = serde_json::from_slice(
+                    &std::fs::read(project_root.join("project.json")).unwrap(),
+                )
+                .unwrap();
+                assert_eq!(record["hatchTasks"][0]["taskId"], started.task_id);
+                assert_eq!(record["name"], "角色");
+                assert!(std::fs::read_to_string(workspace.join("PROJECTS.md"))
+                    .unwrap()
+                    .contains(&format!("projects/{}/README.md", started.project_id)));
+                assert!(!root.path().join("hatch-tasks").exists());
+                // status/phase 的权威值在管道启动后的 snapshot 里，这里只校验结果形状。
+                json!({"ok":true,"code":"ok","taskId":started.task_id,"status":"pending","phase":"pending","petName":"角色","projectId":started.project_id,"projectPath":started.project_path})
             }
             Err(code) => {
                 match scenario {
@@ -1582,7 +1896,7 @@ async fn hatch_start_pins_reference_bytes_before_card_and_cancel_drops_pending_c
                     }
                     _ => panic!("unexpected create failure for {scenario}: {code}"),
                 }
-                assert!(!task_root.exists());
+                assert!(no_project());
                 fail(&code)
             }
         };
@@ -1602,6 +1916,251 @@ async fn hatch_start_pins_reference_bytes_before_card_and_cancel_drops_pending_c
             .pending_hatch_start
             .is_none());
     }
+}
+
+/// `pet_hatch_start` 的固定夹具：动作计划、生成计划与用户 AI 设置。
+struct HatchPlanFixture {
+    root: tempfile::TempDir,
+    app_root: PathBuf,
+    request: Value,
+}
+
+fn hatch_plan_fixture() -> HatchPlanFixture {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("角色 图.png");
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgba8(2, 2)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    std::fs::write(&source, png.get_ref()).unwrap();
+    let action = json!({"format":"z-pet-action-plan","version":1,"groups":[{
+        "id":"idle","display":{"name":"静息"},"behavior":{"stateGroupId":"idle"},
+        "visual":{"slotRef":"idle","materials":[{"id":"idle-image","promptTitle":"静息","prompt":"保留参考图形象与透明背景","required":true}]}
+    }],"routes":[]});
+    let plan = json!({"format":"z-pet-generation-plan","version":1,"packageVersion":"1.0.0",
+        "provider":{"id":"grsai","model":"gpt-image-2.5-sunburst","endpoint":"https://grsai.dakka.com.cn","credentialRef":"ai-connection:fixture"},
+        "parameters":{"quality":"xhigh","dimensions":"2880x2880","background":"transparent","outputFormat":"png"},
+        "references":[{"role":"identity","sourcePath":source}],
+        "outputs":[{"groupId":"idle","materialId":"idle-image","prompt":"保留参考图形象与透明背景"}],
+        "budget":{"maxRequests":1,"maxAttemptsPerOutput":1}});
+    let app_root = root.path().join("app");
+    std::fs::create_dir_all(&app_root).unwrap();
+    std::fs::write(
+        app_root.join("ai-settings.json"),
+        br#"{"state":{"configurations":[{"id":"fixture","credentialRef":"ai-connection:fixture","providerId":"openai-compatible","servicePresetId":"custom-openai-compatible","baseURL":"https://grsai.dakka.com.cn/v1"}]}}"#,
+    )
+    .unwrap();
+    HatchPlanFixture {
+        request: json!({"petName":"角色", "referencePath":source, "actionPlan":action, "generationPlan":plan}),
+        app_root,
+        root,
+    }
+}
+
+/// 生成任务落在创作工程里（ZP-2026-0181）：默认新建，`projectId` 续做，`projectPath`
+/// 用指定位置；工作区之外需要本任务已有的写入授权，私有位置一律拒绝。
+#[tokio::test]
+async fn hatch_start_places_each_task_in_a_creative_project() {
+    use super::super::{claim_hatch_start, files, Scope, TaskGuard};
+    let f = hatch_plan_fixture();
+    let workspace = f.app_root.join("workspace");
+    let (_send, mut cancel) = tokio::sync::watch::channel(false);
+    let begin = |task: &str| -> TaskGuard {
+        let mut guard = super::super::begin_task_at(&f.app_root, "author", task, "pet-chat", "制作角色")
+            .unwrap();
+        guard.set_test_settings_path(f.app_root.canonicalize().unwrap().join("ai-settings.json"));
+        guard
+    };
+    let with = |extra: Value| -> Value {
+        let mut request = f.request.clone();
+        for (key, value) in extra.as_object().unwrap() {
+            request[key] = value.clone();
+        }
+        request
+    };
+    // 出卡、认领、确认，并像聊天窗口一样把结果交回任务。
+    async fn start(
+        f: &HatchPlanFixture,
+        guard: &mut TaskGuard,
+        cancel: &mut tokio::sync::watch::Receiver<bool>,
+        task: &'static str,
+        extra: Value,
+    ) -> Value {
+        let request = {
+            let mut request = f.request.clone();
+            for (key, value) in extra.as_object().unwrap() {
+                request[key] = value.clone();
+            }
+            request
+        };
+        let operation = guard
+            .authorize_app_tool("pet_hatch_start", &request, cancel)
+            .await
+            .unwrap();
+        let request_id = guard.state.lock().unwrap().tasks.iter()
+            .find(|entry| entry.id == task).unwrap().host_request.as_ref().unwrap().id.clone();
+        let prepared = claim_hatch_start(&mut guard.state.lock().unwrap(), task, &request_id).unwrap();
+        let started = prepared.create_verified(&guard.state.lock().unwrap(), task).unwrap();
+        // 生产路径的 status/phase 取管道启动后的 snapshot，这里只校验结果形状，用占位值。
+        let result = json!({"ok":true,"code":"ok","taskId":started.task_id,"status":"pending","phase":"pending","petName":"角色",
+            "projectId":started.project_id,"projectPath":started.project_path});
+        assert!(valid_result("pet_hatch_start", &result), "{result}");
+        super::super::resolve_app_tool_for_test(&guard.state, task, &request_id, result, "pet-chat").unwrap();
+        assert_eq!(operation.execute_async(cancel).await["ok"], true);
+        guard.finish("completed");
+        json!({"taskId": started.task_id, "projectId": started.project_id, "projectPath": started.project_path})
+    }
+
+    // 默认：在当前工作区的 projects/ 下新建，同名再启动得到另一份工程。
+    let mut first = begin("project-new");
+    let first = start(&f, &mut first, &mut cancel, "project-new", json!({})).await;
+    assert!(first["projectPath"].as_str().unwrap().starts_with("projects/角色-"), "{first}");
+    let mut again = begin("project-again");
+    let again = start(&f, &mut again, &mut cancel, "project-again", json!({})).await;
+    assert_ne!(first["projectPath"], again["projectPath"]);
+
+    // projectId：续做已有工程，新的生成任务追加进去，工程文件不变。
+    let project_root = workspace.join(first["projectPath"].as_str().unwrap());
+    std::fs::write(project_root.join("README.md"), "接手者改过的入口").unwrap();
+    let mut second = begin("project-existing");
+    let second = start(&f, &mut second, &mut cancel, "project-existing", json!({"projectId": first["projectId"]})).await;
+    assert_eq!(second["projectPath"], first["projectPath"]);
+    assert_ne!(second["taskId"], first["taskId"]);
+    let record: Value = serde_json::from_slice(&std::fs::read(project_root.join("project.json")).unwrap()).unwrap();
+    assert_eq!(record["hatchTasks"].as_array().unwrap().len(), 2);
+    assert_eq!(std::fs::read_to_string(project_root.join("README.md")).unwrap(), "接手者改过的入口");
+
+    // projectPath：用户指定工作区内的位置，目录在确认时建立。
+    let mut third = begin("project-path");
+    let third = start(&f, &mut third, &mut cancel, "project-path", json!({"projectPath": "work/试验"})).await;
+    assert_eq!(third["projectPath"], "work/试验");
+    assert!(workspace.join("work").join("试验").join("project.json").is_file());
+    let mut missing = begin("project-missing");
+    let error: Value = missing
+        .authorize_app_tool("pet_hatch_start", &with(json!({"projectId": "不存在的工程"})), &mut cancel)
+        .await.err().expect("rejected before the card");
+    assert_eq!(error["code"], "project-not-found");
+    missing.finish("completed");
+
+    // 工作区之外：没有写入授权时出卡前拒绝，不建目录；授权后落到指定位置。授权按
+    // 真实路径登记（文件工具的固定描述符不经过符号链接祖先）。
+    let external = f.root.path().canonicalize().unwrap().join("外部工程");
+    let mut denied = begin("project-external");
+    let error: Value = denied
+        .authorize_app_tool("pet_hatch_start", &with(json!({"projectPath": external})), &mut cancel)
+        .await.err().expect("rejected before the card");
+    assert_eq!(error["code"], "external-write-authorization-required");
+    assert!(!external.exists());
+    denied.finish("completed");
+    let mut allowed = begin("project-granted");
+    {
+        let mut state = allowed.state.lock().unwrap();
+        let granted_root = f.root.path().canonicalize().unwrap();
+        state.active.get_mut("project-granted").unwrap().grants.push(Scope {
+            path: granted_root.clone(),
+            identity: files::inspect(&granted_root).unwrap(),
+            operation: "create".into(),
+        });
+    }
+    let granted = start(&f, &mut allowed, &mut cancel, "project-granted", json!({"projectPath": external})).await;
+    // 位置按用户给出的写法回报，文件落在同一个真实目录。
+    assert_eq!(Path::new(granted["projectPath"].as_str().unwrap()), external);
+    assert!(external.join("hatch").join(granted["taskId"].as_str().unwrap()).join("run").is_dir());
+    assert!(std::fs::read_to_string(external.join("project.json")).is_ok());
+    // 记录与索引指向工作区外的位置。
+    let index = std::fs::read_to_string(workspace.join("PROJECTS.md")).unwrap();
+    assert!(index.contains(&format!("{}/README.md |", external.to_string_lossy())), "{index}");
+
+    // profile 里的私有数据不是工程落点。
+    let mut private = begin("project-private");
+    let error: Value = private
+        .authorize_app_tool(
+            "pet_hatch_start",
+            &with(json!({"projectPath": f.app_root.join("data").join("settings").join("工程")})),
+            &mut cancel,
+        )
+        .await.err().expect("rejected before the card");
+    assert_eq!(error["code"], "private-app-data");
+    private.finish("completed");
+}
+
+/// 工程里的生成任务由状态、候选交接与投递安装按任务 ID 找到，状态变化写回工程记录。
+#[test]
+fn project_hatch_tasks_are_found_by_status_attach_and_install() {
+    let fixture = InboxFixture::new();
+    let workspace = fixture.workspace().to_path_buf();
+    super::super::layout::prepare_workspace(&workspace, super::super::layout::WorkspaceBinding::Shared).unwrap();
+    let mut project = super::super::projects::create(&workspace, "候选").unwrap();
+    let created = crate::commands::hatch_tasks::create_hatch_task_in_root(
+        &project.hatch_root(),
+        &json!({"profileId":"neutral-minimal","petName":"候选"}),
+    )
+    .unwrap();
+    let task_id = created["taskId"].as_str().unwrap().to_owned();
+    project.record_hatch_task(&task_id, "starting", "-");
+    project.save().unwrap();
+    super::super::projects::update_index(&workspace, &project).unwrap();
+    assert_ne!(
+        std::fs::read_to_string(workspace.join("PROJECTS.md")).unwrap().find("生成任务已创建"),
+        None
+    );
+    let run = project.hatch_root().join(&task_id).join("run");
+    let mut jobs: Value = serde_json::from_slice(&std::fs::read(run.join("jobs.json")).unwrap()).unwrap();
+    let slot_id = jobs["jobs"][0]["slot_id"].as_str().unwrap().to_owned();
+
+    // application support 的任务根不知道这个任务；它由当前工作区的工程承接。
+    let context = LocalContext {
+        workspace: workspace.clone(),
+        preferences_root: None,
+        chat_root: None,
+        profile_home: None,
+        skills_env: None,
+        suite_id: Some("pet-1".to_owned()),
+        hatch_root: Some(fixture.workspace().parent().unwrap().join("hatch-tasks")),
+        install_root: None,
+        platform: "darwin",
+        app_version: "0.1.0",
+        authoring: authoring::AuthoringProbes::undetermined(),
+    };
+    let status = execute_local(&LocalExecution::HatchStatus(task_id.clone()), &context);
+    assert_eq!(status["ok"], true, "{status}");
+    assert_eq!(status["task"]["taskId"], task_id);
+    let record: Value = serde_json::from_slice(
+        &std::fs::read(project.root().join(super::super::projects::RECORD_FILE)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(record["hatchTasks"][0]["status"], status["task"]["status"]);
+    assert_eq!(
+        record["lastStage"],
+        format!("生成中（{} / {}）", status["task"]["status"].as_str().unwrap(), status["task"]["phase"].as_str().unwrap())
+    );
+    assert!(std::fs::read_to_string(workspace.join("PROJECTS.md"))
+        .unwrap()
+        .contains(&record["lastStage"].as_str().unwrap().to_owned()));
+
+    // 候选图从工程的 run 目录取回作者工作区。
+    let raw_path = run.join(jobs["jobs"][0]["raw_output_path"].as_str().unwrap());
+    jobs["jobs"][0]["status"] = json!("completed");
+    jobs["jobs"][0]["raw_exists"] = json!(true);
+    std::fs::write(run.join("jobs.json"), serde_json::to_vec(&jobs).unwrap()).unwrap();
+    image::RgbaImage::from_pixel(12, 10, image::Rgba([40, 60, 120, 255]))
+        .save(&raw_path)
+        .unwrap();
+    let attached = execute_local(
+        &LocalExecution::AuthoringHatchImage { task_id: task_id.clone(), slot_id },
+        &context,
+    );
+    assert_eq!(attached["ok"], true, "{attached}");
+    assert!(attached["artifactPath"].as_str().unwrap().starts_with("authoring/inputs/"));
+
+    // 完成后的包经收件箱投递给安装任务，路径不经过模型。
+    std::fs::write(project.hatch_root().join(&task_id).join("package.zpet"), b"finished-zpet-bytes").unwrap();
+    let prepared = execute_local(&LocalExecution::HatchPrepareInstall(task_id.clone()), &context);
+    assert_eq!(prepared["ok"], true, "{prepared}");
+    assert!(inbox::status(&workspace).iter().any(|entry| entry.ready));
+    // 没有登记过的任务仍按 application support 的任务根报告不存在。
+    let unknown = execute_local(&LocalExecution::HatchStatus("hatch-abc123".to_owned()), &context);
+    assert_eq!(unknown["code"], "hatch-task-not-found");
 }
 
 #[tokio::test]
@@ -1866,7 +2425,10 @@ async fn attached_chat_image_feeds_the_managed_skill_run() {
     std::fs::create_dir_all(&workspace).expect("workspace");
     let context = LocalContext {
         workspace: workspace.clone(),
-        preferences_root: Some(local_root),
+        preferences_root: None,
+        // 聊天附件从 profile 的 conversations 根解析；`chat/` 是存储引用的逻辑前缀。
+        chat_root: Some(local_root.join("chat")),
+        profile_home: None,
         skills_env: Some(env.clone()),
         suite_id: Some("pet-1".to_owned()),
         hatch_root: None,
@@ -1887,7 +2449,7 @@ async fn attached_chat_image_feeds_the_managed_skill_run() {
     let shared = fixture.state();
     let plan = {
         let mut locked = shared.lock().expect("task state");
-        plan(&mut locked, "attach-chain", 1, &parsed, Some(base.path())).expect("attach plan")
+        plan(&mut locked, "attach-chain", 1, &parsed, Some(base.path()), None).expect("attach plan")
     };
     let AppToolPlan::Local(execution) = plan else {
         panic!("attachment handoff must stay a local tool");
@@ -2280,6 +2842,213 @@ async fn managed_authoring_skill_snapshots_image_and_builds_canonical_v3_package
     )
     .is_ok());
     assert!(valid_result("skill_run", &result));
+}
+
+/// 工程模式（ZP-2026-0181）：组包脚本把可编辑工程就地写进创作工程，已有文件不覆盖，
+/// 同一版本只导出一次；续作直接读工程里的配置与当前图片。
+#[tokio::test]
+async fn managed_authoring_skill_builds_into_the_creative_project_in_place() {
+    use base64::Engine;
+
+    let Some(python) = checkout_python() else {
+        return;
+    };
+    let Some(node) = checkout_node() else {
+        return;
+    };
+    let components = crate::commands::authoring_component::root().expect("authoring components");
+    assert_eq!(crate::commands::authoring_component::fact().status, "ready");
+    let canonical_validator =
+        crate::commands::authoring_component::canonical_validator().expect("canonical validator");
+    let assembler = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../.agents/skills/zpet-character-production/scripts/assemble.py"
+    ));
+    let (temp, env, revision) = skill_run_fixture(Some(assembler));
+    let skill_root = temp.path().join("builtin/zpet-character-production");
+    std::fs::remove_file(skill_root.join("scripts/build.mjs")).expect("old entrypoint");
+    std::fs::write(skill_root.join("scripts/assemble.py"), assembler)
+        .expect("assembler entrypoint");
+
+    let fixture = TaskFixture::new("project-run", "组包");
+    let workspace = fixture.state().lock().unwrap().workspace.clone();
+    super::super::layout::prepare_workspace(
+        &workspace,
+        super::super::layout::WorkspaceBinding::Shared,
+    )
+    .unwrap();
+    let project_id = "集成测试宠物-ab12cd";
+    let project = workspace.join("projects").join(project_id);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("README.md"), "手写入口").unwrap();
+    let png = base64::engine::general_purpose::STANDARD
+        .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/v6cAAAAASUVORK5CYII=")
+        .expect("test PNG");
+    std::fs::create_dir_all(workspace.join("authoring/inputs")).unwrap();
+    std::fs::write(workspace.join("authoring/inputs/参考.png"), &png).unwrap();
+    let authoring = skill_run::AuthoringRuntime {
+        root: components,
+        canonical_validator,
+        node,
+    };
+
+    async fn build(
+        env: &crate::commands::skills::SkillsEnv,
+        python: &Path,
+        authoring: &skill_run::AuthoringRuntime,
+        state: &super::super::Shared,
+        request: &skill_run::SkillRunRequest,
+    ) -> Value {
+        let snapshot = skill_run::prepare_project_snapshot(
+            env,
+            None,
+            &state.lock().unwrap(),
+            "project-run",
+            request,
+        )
+        .unwrap();
+        skill_run::run_prepared_with_executable(
+            "python",
+            python,
+            snapshot,
+            request,
+            Some(authoring),
+            || true,
+        )
+        .await
+    }
+    let record = |relative: &str| -> Value {
+        serde_json::from_slice(&std::fs::read(project.join(relative)).unwrap()).unwrap()
+    };
+
+    // 首次：配置以分块给出，交接图作为输入。
+    let config = json!({
+        "format": "zpet-authoring-config",
+        "version": 1,
+        "metadata": {"name": "集成测试宠物", "version": "1.0.0"},
+        "images": {"idle": "inputs/参考.png"}
+    })
+    .to_string();
+    let mut first = skill_run_request(&revision, "scripts/assemble.py", &[]);
+    first.runtime = Some("python".to_owned());
+    first.project = Some(project_id.to_owned());
+    first.inputs = vec!["authoring/inputs/参考.png".to_owned()];
+    first.args = vec!["--config-chunk".to_owned(), config.clone()];
+    let result = build(&env, &python, &authoring, &fixture.state(), &first).await;
+    assert_eq!(result["ok"], json!(true), "{result}");
+    assert_eq!(result["exitCode"], json!(0), "{result}");
+    assert_eq!(result["projectPath"], format!("projects/{project_id}"));
+    assert!(valid_result("skill_run", &result), "{result}");
+    for path in [
+        "authoring.json",
+        "picture/参考.png",
+        "assets/source/参考.png",
+        "records/制作记录.md",
+        "planning/README.md",
+        "exports/集成测试宠物-v1.0.0.zpet",
+        "exports/集成测试宠物-v1.0.0.zpet.report.json",
+    ] {
+        assert!(project.join(path).is_file(), "{path}");
+    }
+    // 手写的入口不被覆盖；工程记录与索引登记这次导出。
+    assert_eq!(
+        std::fs::read_to_string(project.join("README.md")).unwrap(),
+        "手写入口"
+    );
+    let stored = record("authoring.json");
+    assert_eq!(stored["images"]["idle"], json!("picture/参考.png"));
+    let state = record("project.json");
+    assert_eq!(state["currentVersion"], json!("1.0.0"));
+    assert_eq!(state["status"], json!("现役"));
+    assert_eq!(state["lastStage"], json!("已导出 v1.0.0"));
+    assert_eq!(state["exports"][0]["path"], json!("exports/集成测试宠物-v1.0.0.zpet"));
+    let index = std::fs::read_to_string(workspace.join("PROJECTS.md")).unwrap();
+    assert!(
+        index.contains(&format!("| 集成测试宠物 | 现役 | v1.0.0 | 已导出 v1.0.0 | projects/{project_id}/README.md |")),
+        "{index}"
+    );
+    let receipt: Value =
+        serde_json::from_str(result["content"].as_str().unwrap().trim()).unwrap();
+    assert_eq!(
+        receipt["exportPath"],
+        json!(format!("../../projects/{project_id}/exports/集成测试宠物-v1.0.0.zpet"))
+    );
+    let exported = std::fs::read(project.join("exports/集成测试宠物-v1.0.0.zpet")).unwrap();
+
+    // 同一版本再跑：拒绝，不覆盖已有导出。
+    let again = build(&env, &python, &authoring, &fixture.state(), &first).await;
+    assert_eq!(again["exitCode"], json!(1), "{again}");
+    assert!(again["content"].as_str().unwrap().contains("output-exists"));
+    assert!(valid_result("skill_run", &again));
+    assert_eq!(
+        std::fs::read(project.join("exports/集成测试宠物-v1.0.0.zpet")).unwrap(),
+        exported
+    );
+    // 与工程配置不一致的分块：冲突，不猜测以谁为准。
+    let mut conflict = first.clone();
+    conflict.args = vec![
+        "--config-chunk".to_owned(),
+        config.replace("\"1.0.0\"", "\"2.0.0\""),
+    ];
+    let conflicted = build(&env, &python, &authoring, &fixture.state(), &conflict).await;
+    assert!(conflicted["content"].as_str().unwrap().contains("project-config-conflict"), "{conflicted}");
+
+    // 续作：改工程里的版本号，输入直接引用工程里的当前图片，不再传配置。
+    std::fs::write(
+        project.join("authoring.json"),
+        serde_json::to_vec_pretty(&json!({
+            "format": "zpet-authoring-config", "version": 1,
+            "metadata": {"name": "集成测试宠物", "version": "1.1.0"},
+            "images": {"idle": "picture/参考.png"}
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let mut next = skill_run_request(&revision, "scripts/assemble.py", &[]);
+    next.runtime = Some("python".to_owned());
+    next.project = Some(project_id.to_owned());
+    next.inputs = vec![format!("projects/{project_id}/picture/参考.png")];
+    let result = build(&env, &python, &authoring, &fixture.state(), &next).await;
+    assert_eq!(result["exitCode"], json!(0), "{result}");
+    assert!(project.join("exports/集成测试宠物-v1.1.0.zpet").is_file());
+    assert_eq!(
+        std::fs::read(project.join("exports/集成测试宠物-v1.0.0.zpet")).unwrap(),
+        exported
+    );
+    let state = record("project.json");
+    assert_eq!(state["currentVersion"], json!("1.1.0"));
+    assert_eq!(state["exports"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        std::fs::read_to_string(project.join("records/制作记录.md"))
+            .unwrap()
+            .matches("导出 集成测试宠物-v")
+            .count(),
+        2
+    );
+    // 工程之外的工作区文件仍然不能作为输入。
+    std::fs::write(workspace.join("笔记.md"), "not an input").unwrap();
+    assert!(ParsedAppTool::new(
+        "skill_run",
+        &json!({"skillId":"builtin/x","revision":"a".repeat(64),"entrypoint":"scripts/a.py","inputs":["笔记.md"],"project":project_id})
+    )
+    .is_err());
+    assert!(ParsedAppTool::new(
+        "skill_run",
+        &json!({"skillId":"builtin/x","revision":"a".repeat(64),"entrypoint":"scripts/a.py","inputs":["projects/别的工程/picture/a.png"],"project":project_id})
+    )
+    .is_ok());
+    let escaped = skill_run::prepare_project_snapshot(
+        &env,
+        None,
+        &fixture.state().lock().unwrap(),
+        "project-run",
+        &skill_run::SkillRunRequest {
+            inputs: vec!["projects/别的工程/picture/a.png".to_owned()],
+            ..next.clone()
+        },
+    )
+    .err();
+    assert_eq!(escaped.as_deref(), Some("input-not-found"));
 }
 
 #[tokio::test]
@@ -3256,7 +4025,9 @@ async fn host_tool_parks_task_until_the_chat_window_resolves_it() {
     .await
     .unwrap();
     assert_eq!(host_request.tool, "suite_activate");
-    assert_eq!(host_request.kind, "confirm");
+    // ZP-2026-0183: switching is auto now, but the native resolve mechanics
+    // (waiting until the chat window reports a result) are shared with confirm.
+    assert_eq!(host_request.kind, "auto");
     assert_eq!(host_request.suite_id.as_deref(), Some("firefly"));
     assert_eq!(
         state.lock().unwrap().tasks.last().unwrap().status,
@@ -3748,3 +4519,6 @@ fn late_cancel_after_memory_commit_keeps_success_revision_and_count_in_audit() {
     assert_eq!(disk.revision, committed.revision);
     assert_eq!(disk.content, "private-memory-late-cancel-marker");
 }
+
+
+

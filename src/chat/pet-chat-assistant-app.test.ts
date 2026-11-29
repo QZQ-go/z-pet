@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import type { AssistantClient, AssistantSnapshot } from '../assistant/assistant-client';
+import { createMemoryConversationStore } from './conversation-memory-store';
 import { mountPetChatApp, type PetChatAppController, type PetChatResponder } from './pet-chat-app';
 import type { AiChatPresenceFeedbackSignal } from './pet-chat-presence-feedback-router';
 
@@ -14,7 +15,7 @@ afterEach(() => {
 });
 
 function clientFixture() {
-  const snapshot: AssistantSnapshot = { suiteId: 'pet-a', permission: 'approval', workspacePath: '/local/pet-a', tasks: [], files: [] };
+  const snapshot: AssistantSnapshot = { suiteId: 'pet-a', workspaceBinding: 'shared', permission: 'approval', workspacePath: '/local/pet-a', tasks: [], files: [] };
   const client: AssistantClient = {
     snapshot: vi.fn(async () => structuredClone(snapshot)),
     setPermission: vi.fn(async (_suite, permission) => { snapshot.permission = permission; return structuredClone(snapshot); }),
@@ -213,19 +214,147 @@ describe('assistant integration in the chat app', () => {
       yield { type: 'chat-execution-ended', ...ids, executionId: 'files', category: 'work', outcome: 'succeeded' };
       yield { type: 'chat-completed', ...ids };
     };
-    controllers.push(mountPetChatApp(root, { assistantClient: client, respond, onPresenceFeedback, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
+    const controller = mountPetChatApp(root, { assistantClient: client, respond, onPresenceFeedback, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } });
+    controllers.push(controller);
     await vi.advanceTimersByTimeAsync(0);
     submit(root);
     await vi.advanceTimersByTimeAsync(10);
     expect(onPresenceFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'presence-started', slot: 'working' }));
+    const working = onPresenceFeedback.mock.lastCall?.[0];
+    controller.setWindowHidden(true);
+    await vi.advanceTimersByTimeAsync(0);
     snapshot.tasks = [{ id: 'work-task', suiteId: 'pet-a', title: '整理笔记', status: 'waiting-approval', startedAt: 1, finishedAt: null, operations: [], approval: { id: 'approval', taskId: 'work-task', path: '/notes', scope: '/notes', operation: 'read', directory: true, remoteContent: true } }];
     await vi.advanceTimersByTimeAsync(800);
     expect(onPresenceFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'presence-ended', slot: 'working', reason: 'superseded' }));
     expect(root.querySelector('[data-chat-typing]')?.textContent).toContain('等你授权');
+    controller.setWindowHidden(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onPresenceFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'presence-ended', slot: 'working' }));
     root.querySelector<HTMLButtonElement>('[data-assistant-approve]')!.click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(onPresenceFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'presence-started', slot: 'working' }));
+    expect(onPresenceFeedback).toHaveBeenLastCalledWith(working);
     finishWork();
     await vi.advanceTimersByTimeAsync(3000);
+  });
+
+  it('shows work during an edited resend before the reply has text and keeps it after stopping', async () => {
+    vi.useFakeTimers();
+    const { client, snapshot } = clientFixture();
+    const root = document.createElement('div');
+    document.body.append(root);
+    const date = '2026-11-26T04:00:00.000Z';
+    const conversationStore = createMemoryConversationStore({ activeSessionId: 'session', sessions: [{
+      id: 'session', suiteId: 'pet-a', title: '整理笔记', titleSource: 'user-renamed', createdAt: date, updatedAt: date,
+      currentMessageId: 'old-reply', messages: [
+        { id: 'old-question', sessionId: 'session', role: 'user', content: '帮我整理笔记', includeInAiHistory: true, createdAt: date },
+        { id: 'old-reply', sessionId: 'session', role: 'assistant', content: '旧回复', parentId: 'old-question', includeInAiHistory: true, createdAt: date },
+      ],
+    }] });
+    client.stopTask = vi.fn(async () => {
+      snapshot.tasks[0].status = 'cancelled';
+      snapshot.tasks[0].finishedAt = Date.now();
+    });
+    const respond: PetChatResponder = async function* (input) {
+      const ids = { conversationId: input.conversationId!, messageId: input.messageId! };
+      input.appendTrace?.({ ...ids, traceId: 'edited-work', step: 'runner-dispatch', result: 'ok', payloadSummary: { requestId: 'work-task' } });
+      snapshot.tasks = [{
+        id: 'work-task', suiteId: 'pet-a', ...ids, title: '整理笔记', status: 'running', startedAt: Date.now(), finishedAt: null, approval: null,
+        operations: [{
+          id: 'command', tool: 'bash', command: 'pwd', path: '/local/pet-a', code: 'started',
+          ok: false, at: Date.now(), bytes: null, backupPath: null,
+        }],
+      }];
+      yield { type: 'chat-execution-started', ...ids, executionId: 'command', category: 'work' };
+      await new Promise<void>((resolve) => input.signal?.addEventListener('abort', () => resolve(), { once: true }));
+    };
+    controllers.push(mountPetChatApp(root, { assistantClient: client, conversationStore, respond, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
+    await vi.advanceTimersByTimeAsync(0);
+    root.querySelector<HTMLButtonElement>('[data-chat-edit-message]')!.click();
+    root.querySelector<HTMLButtonElement>('[data-chat-edit-save]')!.click();
+
+    await vi.advanceTimersByTimeAsync(800);
+    const messageId = snapshot.tasks[0]?.messageId;
+    expect(messageId).toBeTruthy();
+    expect(messageId).not.toBe('old-question');
+    expect((await conversationStore.getSession({ sessionId: 'session' }))?.historyRevision).toBe(1);
+    const work = () => root.querySelector(`[data-chat-assistant-activity="${messageId}"] [data-assistant-task="work-task"]`);
+    expect(work()?.getAttribute('data-assistant-task-status')).toBe('running');
+    expect(work()?.querySelector('[data-assistant-operation="command"]')?.textContent).toContain('pwd');
+    expect(root.querySelector('[data-chat-typing]')?.textContent).toContain('正在处理你的任务');
+    // 停止入口只有 composer 一处：工作过程不自带停止按钮，由它同时取消回复并停止任务。
+    expect(root.querySelectorAll('[data-chat-stop]')).toHaveLength(1);
+    expect(work()?.querySelector('button')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-chat-stop]')!.click();
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(work()?.getAttribute('data-assistant-task-status')).toBe('cancelled');
+    expect(work()?.querySelector('[data-assistant-operation="command"]')?.textContent).toContain('pwd');
+    expect(root.querySelector('[data-chat-typing], [data-chat-stop]')).toBeNull();
+  });
+
+  it('keeps the live work process under the user message without auto-listing created files as deliverables', async () => {
+    const { client } = clientFixture();
+    const root = document.createElement('div'); document.body.append(root);
+    let finish!: () => void;
+    const finishing = new Promise<void>((resolve) => { finish = resolve; });
+    const respond: PetChatResponder = async function* (input) {
+      const ids = { conversationId: input.conversationId!, messageId: input.messageId! };
+      await finishing;
+      yield { type: 'chat-text-delta', ...ids, delta: '整理好了。' };
+      yield { type: 'chat-completed', ...ids };
+    };
+    controllers.push(mountPetChatApp(root, { assistantClient: client, respond, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
+    submit(root);
+    // 答复产生前：工作过程跟在用户消息后面（中间隔着常驻的上下文预算槽）。
+    await vi.waitFor(() => {
+      const pendingUser = [...root.querySelectorAll<HTMLElement>('article[data-chat-message="user"]')].pop()!;
+      const budgetSlot = pendingUser.nextElementSibling;
+      expect(budgetSlot?.getAttribute('data-chat-context-budget-slot')).toBe(pendingUser.dataset.chatMessageId);
+      expect(budgetSlot?.nextElementSibling?.getAttribute('data-chat-assistant-activity')).toBe(pendingUser.dataset.chatMessageId);
+      expect(root.querySelector('[data-chat-assistant-outputs]')).toBeNull();
+    });
+    finish();
+    await vi.waitFor(() => expect(root.textContent).toContain('整理好了。'));
+    const user = [...root.querySelectorAll<HTMLElement>('article[data-chat-message="user"]')].pop()!;
+    const activity = user.nextElementSibling?.nextElementSibling;
+    expect(user.nextElementSibling?.getAttribute('data-chat-context-budget-slot')).toBe(user.dataset.chatMessageId);
+    expect(activity?.getAttribute('data-chat-assistant-activity')).toBe(user.dataset.chatMessageId);
+    const reply = activity?.nextElementSibling;
+    expect(reply?.getAttribute('data-chat-message')).toBe('pet');
+    expect(reply?.textContent).toContain('整理好了。');
+    expect(reply?.querySelector('[data-chat-assistant-outputs]')).toBeNull();
+  });
+
+  it('opens assistant file links and exposes the file actions from the native context menu', async () => {
+    const { client } = clientFixture();
+    const root = document.createElement('div'); document.body.append(root);
+    const respond: PetChatResponder = async function* (input) {
+      const ids = { conversationId: input.conversationId!, messageId: input.messageId! };
+      yield { type: 'chat-text-delta', ...ids, delta: '[报告](file:///local/pet-a/report%20final.pdf)' };
+      yield { type: 'chat-completed', ...ids };
+    };
+    controllers.push(mountPetChatApp(root, { assistantClient: client, respond, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
+    submit(root);
+
+    const link = await vi.waitFor(() => {
+      const rendered = root.querySelector<HTMLAnchorElement>('a[data-chat-file-link]');
+      expect(rendered).not.toBeNull();
+      return rendered!;
+    });
+    const path = '/local/pet-a/report final.pdf';
+    link.click();
+    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledExactlyOnceWith('pet-a', path));
+    await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-assistant-permission]')?.disabled).toBe(false));
+
+    const contextMenuEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 80 });
+    link.dispatchEvent(contextMenuEvent);
+    expect(contextMenuEvent.defaultPrevented).toBe(true);
+    const menu = document.querySelector<HTMLElement>('.pet-chat-file-link-menu')!;
+    expect([...menu.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual([
+      '打开文件', '在资源管理器中打开', '复制文件路径',
+    ]);
+    menu.querySelector<HTMLButtonElement>('[role="menuitem"]:nth-child(2)')!.click();
+    await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledExactlyOnceWith('pet-a', path));
+    expect(document.querySelector('.pet-chat-file-link-menu')).toBeNull();
   });
 });

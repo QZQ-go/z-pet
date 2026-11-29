@@ -8,10 +8,10 @@ import type {
 	ImportedPetSuitePackageSummary,
 } from "../suite/pet-suite-package-import";
 import type { PetKnowledgeSkill } from "../ai/pet-knowledge-skill";
-import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
-import type {
-	ImportPetSuitePackageBundleOptions,
-} from "../suite/pet-suite-package-import";
+import {
+	exportActivePetSuitePackageArchive,
+	type ImportPetSuitePackageBundleOptions,
+} from "../state/pet-preferences-package-io";
 import { openPetSuitePackageArchiveWithResult } from "../suite/pet-suite-package-open";
 import { parsePetSuitePackageArchive } from "../suite/pet-suite-package-archive";
 import type { PetSuitePackageBundle } from "../suite/pet-suite-package-bundle";

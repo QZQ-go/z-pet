@@ -1,5 +1,4 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
-import type { AiAuthStatusValue } from "../ai/ai-auth-status";
 import { renderAiSettingsIcon } from "./ai-settings-model-overview";
 import packageMetadata from "../../package.json";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
@@ -27,7 +26,7 @@ import {
 	type PetVisualSlot,
 } from "../asset-store/pet-appearance";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
-import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
+import { collectGalleryAssetUsage } from "../state/pet-gallery-usage";
 import type {
 	PetActionGroupMaterialPool,
 	PetPreferences,
@@ -44,9 +43,9 @@ import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
 import { createPetPerformanceProfile, type PetPerformanceProfile, type PetPerformancePowerMode } from "../runtime/pet-performance-profile";
 import { resolvePlatformOs } from "../pet-app/runtime-environment";
-import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
-import { renderActionWorkflowWorkspace } from "../playground/pet-playground-action-orchestration-workflow-demo";
-import type { ActionWorkflowWorkspaceState } from "../playground/pet-playground-action-orchestration-workflow-demo";
+import { createActionWorkflowPreviewData } from "../action-authoring/pet-action-workflow-preview";
+import { renderActionWorkflowWorkspace } from "../action-authoring/action-workflow-workspace";
+import type { ActionWorkflowWorkspaceState } from "../action-authoring/action-workflow-workspace";
 import {
 	renderActionEditorActionCardList,
 	renderActionEditorAdvancedWorkspace,
@@ -78,14 +77,18 @@ import {
 	createSuiteScopedGalleryItems,
 	createSystemGalleryItems,
 	isDefaultPetSuite,
-	getPetConsoleSectionMeta,
 	renderConsoleSidebar,
 	renderGalleryPanel,
 	renderPetSuitePanel,
 	renderSuiteDeleteConfirmation,
 	resolveActivePetSuite,
-	type PetConsoleSection,
 } from "./panels";
+import { getPetConsoleSectionMeta, type PetConsoleSection } from "./section-contract";
+import type {
+	GalleryDeleteRequest,
+	PetGallerySourceFilter,
+	PetGalleryUsageFilter,
+} from "./gallery-contract";
 import {
 	renderPetTraitsPanel,
 	renderPetTraitsHeaderStatus,
@@ -125,14 +128,14 @@ export interface RenderConsoleMarkupOptions {
 	blueprintWorkspaceState: ActionWorkflowWorkspaceState;
 	actionTemplateState: ActionTemplatePanelState;
 	openGalleryMenuId: string | null;
-	gallerySourceFilter: import("./panels").PetGallerySourceFilter;
+	gallerySourceFilter: PetGallerySourceFilter;
 	gallerySearchQuery: string;
-	galleryUsageFilter: import("./panels").PetGalleryUsageFilter;
+	galleryUsageFilter: PetGalleryUsageFilter;
 	galleryPage: number;
 	gallerySelectionMode: boolean;
 	gallerySelectionSuiteId: string | null;
 	gallerySelectedItemIds: readonly string[];
-	pendingGalleryDeleteRequest: import("./surface-state").GalleryDeleteRequest | null;
+	pendingGalleryDeleteRequest: GalleryDeleteRequest | null;
 	isDeletingGalleryItems: boolean;
 	openSuiteMenuId: string | null;
 	openActionGroupMenuId: string | null;
@@ -171,8 +174,6 @@ export interface RenderConsoleMarkupOptions {
 	aiSettingsEditingModelId?: string | null;
 	pendingAiModelTest?: import("../ai/ai-settings-store").AiModelSelection | null;
 	aiFirstRunSetupView: ConsoleAiFirstRunSetupView | null;
-	openAiConfigurationMenuId: string | null;
-	aiConfigurationOverviewId: string | null;
 	pendingDeleteAiConfigurationId: string | null;
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
@@ -184,7 +185,6 @@ export interface RenderConsoleMarkupOptions {
 	/** ZP-2026-0159 C：图像理解用途选择；仅显式 supportsVision 的启用模型。 */
 	imageUnderstandingModel: AiModelSelection | null;
 	aiCredentialStore: AiCredentialStore;
-	aiAuthStatuses?: Readonly<Record<string, AiAuthStatusValue>>;
 	/** AI 持久化 degraded（ZP-2026-0084）：AI 面板替换为只读失败表面。 */
 	aiPersistenceFailureReason?: string;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
@@ -543,17 +543,12 @@ function renderAdvancedWorkspace(
 						<div class="pet-ui-settings-group__header pet-console-advanced-group__header" data-diagnostics-export>
 							<h2>诊断</h2>
 						</div>
-						<div class="pet-console-advanced-block" data-previous-run-notice hidden>
-							<p class="pet-console-advanced-row__copy pet-diagnostic-previous-run-note">
-								<span data-previous-run-notice-text></span>
-								<span class="pet-diagnostic-previous-run-hint">详情见下方诊断报告。</span>
-							</p>
-						</div>
 						<div class="pet-ui-settings-block pet-console-advanced-block">
 							<div class="pet-ui-settings-row pet-console-advanced-row">
 								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<strong>诊断报告</strong>
 									<span>导出本机诊断摘要，用于排查问题；不会自动上传。</span>
+									<span class="pet-diagnostic-previous-run-note" data-previous-run-notice role="status" hidden></span>
 								</div>
 								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
 									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-local-diagnostic-export>导出诊断报告</button>
@@ -805,8 +800,6 @@ export function renderConsoleMarkup({
 	aiModelConfigurationFilter,
 	aiSettingsEditingModelId,
 	pendingAiModelTest,
-	openAiConfigurationMenuId,
-	aiConfigurationOverviewId,
 	pendingDeleteAiConfigurationId,
 	aiSettingsEditingConfigurationId,
 	aiSettingsFormHasDraftApiKey,
@@ -817,7 +810,6 @@ export function renderConsoleMarkup({
 	titleTaskModel,
 	imageUnderstandingModel,
 	aiCredentialStore,
-	aiAuthStatuses = {},
 	aiPersistenceFailureReason,
 	aiConnectionDiagnostic,
 	aiModelDiscoveryResult,
@@ -916,8 +908,6 @@ export function renderConsoleMarkup({
 							aiSettingsEditingModelId,
 							pendingAiModelTest,
 							aiFirstRunSetupView,
-							openAiConfigurationMenuId,
-							aiConfigurationOverviewId,
 							pendingDeleteAiConfigurationId,
 							aiSettingsEditingConfigurationId,
 							aiSettingsFormHasDraftApiKey,
@@ -928,7 +918,6 @@ export function renderConsoleMarkup({
 							titleTaskModel,
 							imageUnderstandingModel,
 							aiCredentialStore,
-							aiAuthStatuses,
 							aiConnectionDiagnostic,
 							aiModelDiscoveryResult,
 							isTestingAiConnection,

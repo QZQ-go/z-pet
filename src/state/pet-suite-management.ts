@@ -1,6 +1,7 @@
-import type {
-  PetManagementSpaceProbe,
-  PetManagementSuiteSummary,
+import {
+  type PetManagementSpaceProbe,
+  type PetManagementSuiteSummary,
+  petManagementWorkspaceBinding,
 } from '../suite/pet-management-contract';
 import {
   PetPreferencesMutationConflictError,
@@ -61,6 +62,8 @@ export interface PetSuiteManagementDeletePreview {
     assets: 'preserved';
     chats: 'preserved';
     assistantSpace: 'exists' | 'absent' | 'unknown';
+    /** 被删除 suite 当前绑定的工作区类型；探测失败时省略。 */
+    assistantWorkspace?: 'shared' | 'dedicated';
   };
   /** 命中即拒绝执行（如 last-suite）。 */
   blockers: ('last-suite')[];
@@ -268,6 +271,9 @@ export function createPetSuiteManagementFacade(
           assets: 'preserved',
           chats: 'preserved',
           assistantSpace: probe?.status ?? 'unknown',
+          ...(petManagementWorkspaceBinding(probe)
+            ? { assistantWorkspace: petManagementWorkspaceBinding(probe) }
+            : {}),
         },
         blockers: projectPetSuitePolicy(suite, library).canDelete ? [] : ['last-suite'],
       };

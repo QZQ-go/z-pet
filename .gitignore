@@ -27,6 +27,7 @@ docs/development/ui-governance-screenshots/*.png
 .vscode/*
 !.vscode/extensions.json
 .idea
+.claude/
 .DS_Store
 *.suo
 *.ntvs*

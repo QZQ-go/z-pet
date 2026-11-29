@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
+import { createActionWorkflowPreviewData } from "../action-authoring/pet-action-workflow-preview";
 import {
 	PET_FLIP_TRANSITION_MS,
 	PET_PRESENCE_LEASE_TIMEOUT_MS,

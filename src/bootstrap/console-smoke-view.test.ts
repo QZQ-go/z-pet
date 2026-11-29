@@ -40,7 +40,10 @@ describe("console smoke scenarios", () => {
 		if (scenario.id === "space-management") {
 			await flushMicrotasks(6);
 			expect(root.querySelector("[data-space-management-modal]")).not.toBeNull();
-			expect(root.querySelectorAll("[data-space-management-row]")).toHaveLength(4);
+			// 共享工作区只占一条（ZP-2026-0181），其后是各桌宠的专属工作区。
+			expect(root.querySelectorAll("[data-space-management-row]")).toHaveLength(5);
+			expect(root.querySelector('[data-space-management-group="shared"] [data-space-management-row]')?.textContent).toContain("共享工作区");
+			expect(root.querySelector('[data-space-management-group="shared"]')?.textContent).toContain("所有桌宠共用 · 1 只桌宠");
 			expect(root.querySelector('[data-space-management-row][data-space-ownership="attached"]')?.textContent).toContain("猫娘小Z");
 			const menuTrigger = root.querySelector<HTMLButtonElement>("[data-space-management-menu-trigger]")!;
 			menuTrigger.click();
@@ -102,6 +105,7 @@ describe("console smoke scenarios", () => {
 			// 停用素材的「仅预览」注脚不再常驻注解区，常规态无元信息行。
 			expect(root.querySelector("[data-action-templates-detail] .console-action-templates__note-meta")).toBeNull();
 		} else if (scenario.id === "blueprint-notices") {
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="user-feedback"]')!.click();
 			root.querySelector<HTMLButtonElement>("[data-action-workflow-notices-trigger]")!.click();
 			const panel = root.querySelector<HTMLElement>("[data-action-workflow-notices-panel]")!;
 			expect(panel.hidden).toBe(false);

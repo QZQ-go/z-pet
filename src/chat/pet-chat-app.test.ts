@@ -5516,7 +5516,7 @@ describe("pet-chat-app", () => {
 						conversationId: input.conversationId ?? "missing-conversation",
 						messageId: input.messageId ?? "missing-message",
 						delta:
-							`段落里有 **重点** 和 \`inline\`。\n\n1. 第一项\n2. **第二项**\n\n- <img src=x onerror=alert(1)>\n- ![坏图](https://example.com/pet.png)\n\n[安全链接](https://example.com)\n[javascript 链接](javascript:alert(1))\n\n${repeatedMailto}\n\n\`\`\`html\n<script>alert(1)</script>\n\`\`\``,
+							`段落里有 **重点** 和 \`inline\`。\n\n1. 第一项\n2. **第二项**\n\n- <img src=x onerror=alert(1)>\n- ![坏图](https://example.com/pet.png)\n\n[安全链接](https://example.com)\n[报告](file:///local/pet-a/report%20final.pdf)\n[javascript 链接](javascript:alert(1))\n\n${repeatedMailto}\n\n\`\`\`html\n<script>alert(1)</script>\n\`\`\``,
 					},
 					{
 						type: "chat-completed",
@@ -5561,6 +5561,10 @@ describe("pet-chat-app", () => {
 		expect(safeLink?.textContent).toBe("安全链接");
 		expect(safeLink?.getAttribute("target")).toBe("_blank");
 		expect(safeLink?.getAttribute("rel")).toBe("noreferrer");
+		const fileLink = root.querySelector<HTMLAnchorElement>('.pet-chat-message--pet a[data-chat-file-link]');
+		expect(fileLink?.textContent).toBe('报告');
+		expect(fileLink?.dataset.chatFileLink).toBe('/local/pet-a/report final.pdf');
+		expect(fileLink?.getAttribute('href')).toBe('#');
 		expect(root.querySelector('.pet-chat-message__content a[href^="javascript:"]')).toBeNull();
 		expect(root.querySelector('.pet-chat-message--pet .pet-chat-message__content a[href^="mailto:"]')).toBeNull();
 		expect(root.querySelector(".pet-chat-message--pet .pet-chat-message__content")?.textContent).toContain(

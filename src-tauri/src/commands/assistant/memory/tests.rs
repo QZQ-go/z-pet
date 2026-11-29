@@ -525,7 +525,7 @@ fn migration_backup_retry_after_preferences_change_and_cleanup_failure() {
         CommitOutcome::Committed { .. }
     ));
     // Fail legacy cleanup's last-good write, after the new memory commits.
-    let last_good = f.root().join("state/preferences.last-good.json");
+    let last_good = f.root().join("suite-library/preferences.last-good.json");
     fs::remove_file(&last_good).unwrap();
     fs::create_dir(&last_good).unwrap();
     assert_eq!(
@@ -634,7 +634,12 @@ fn missing_context_below_link_is_a_read_error_not_empty_memory() {
     let f = Fixture::new(None);
     let outside = f.root().join("outside");
     fs::create_dir(&outside).unwrap();
-    std::os::unix::fs::symlink(&outside, f.root().join("assistant")).unwrap();
+    fs::create_dir_all(crate::profile::data_directory(f.root())).unwrap();
+    std::os::unix::fs::symlink(
+        &outside,
+        crate::profile::assistant_private_directory(&crate::profile::data_directory(f.root())),
+    )
+    .unwrap();
     assert!(read_for_suite(f.root(), f.root(), "suite-memory").is_err());
 }
 

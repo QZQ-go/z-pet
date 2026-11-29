@@ -1,9 +1,9 @@
 # 0023：状态组选择器与齿轮并排，采用小圆角下拉框
 
-> 状态：accepted / partial superseded by 0024
+> 状态：accepted / partial superseded by 0024、0032
 > 日期：2026-10-20
 > 影响范围：正式控制台与 standalone 蓝图的画布浮动工具
-> 关系：partial supersedes [0020](./0020-explicit-state-group-picker.md) 的 pill 形态、[0021](./0021-state-group-picker-canvas-context-bar.md) 的选择器位置与 [0022](./0022-canvas-floating-gear-menu.md) 的右上角工具避让范围；无页面标题、无领域窗口控件行和齿轮菜单行为继续有效；未绑定触发顶部入口由 [0024](./0024-canvas-pending-notices.md) 替代
+> 关系：partial supersedes [0020](./0020-explicit-state-group-picker.md) 的 pill 形态、[0021](./0021-state-group-picker-canvas-context-bar.md) 的选择器位置与 [0022](./0022-canvas-floating-gear-menu.md) 的右上角工具避让范围；无页面标题、无领域窗口控件行和齿轮菜单行为继续有效；未绑定触发顶部入口由 [0024](./0024-canvas-pending-notices.md) 替代；状态组下拉框由 [0032](./0032-state-group-tabs-and-default.md) 替代
 
 ## 背景
 

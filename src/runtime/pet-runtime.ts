@@ -9,6 +9,11 @@ import { createPetMotionLifecycle, resolveAppliedActionMotionDurationMs } from "
 import { filterPetActionEffectPresets } from "./pet-motion-contract";
 import { createPetIdleAnimationDriver } from "./pet-idle-animation-driver";
 import {
+  normalizePetIdleMotionStyle,
+  resolvePetIdleAnimationPolicy,
+  type PetIdleMotionStyle,
+} from "./pet-idle-motion-style";
+import {
   createPetOrchestrator,
   type PetTransitionPlan,
 } from "./pet-orchestrator";
@@ -115,6 +120,7 @@ export interface CreatePetRuntimeOptions {
   dividerPercent?: number;
   enableCardClickFeedback?: boolean;
   performanceProfile?: PetPerformanceProfile;
+  idleMotionStyle?: PetIdleMotionStyle;
   onModeChanged?: (mode: PetMode) => void;
   onAnimationProjectionChanged?: (projection: PetRuntimeAnimationProjection) => void;
   onVisualTransitionComplete?: () => void;
@@ -146,6 +152,7 @@ export interface PetRuntime {
   getAvailableActionCapabilities(): readonly string[];
   isActionCapabilityAvailable(capability: string): boolean;
   setPerformanceProfile(profile: PetPerformanceProfile): void;
+  setIdleMotionStyle(style: PetIdleMotionStyle | undefined): void;
   setRenderingActive(active: boolean): void;
   syncInteractivityFromCursor(): Promise<void>;
 }
@@ -176,6 +183,7 @@ export function createPetRuntime({
   dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
   enableCardClickFeedback = true,
   performanceProfile = DEFAULT_PET_PERFORMANCE_PROFILE,
+  idleMotionStyle,
   onModeChanged,
   onAnimationProjectionChanged,
   onVisualTransitionComplete,
@@ -244,10 +252,20 @@ export function createPetRuntime({
   let renderedAppliedAction = orchestrator.getCurrentAppliedAction();
   let renderer: ReturnType<typeof createPetRuntimeRenderer>;
   let activePerformanceProfile = performanceProfile;
+  let activeIdleMotionStyle = normalizePetIdleMotionStyle(idleMotionStyle);
   const idleAnimationDriver = createPetIdleAnimationDriver({
     stage,
-    policy: performanceProfile.idleAnimation,
+    policy: resolvePetIdleAnimationPolicy(performanceProfile.idleAnimation, activeIdleMotionStyle),
   });
+
+  function setIdleMotionStyle(style: PetIdleMotionStyle | undefined): void {
+    const nextStyle = normalizePetIdleMotionStyle(style);
+    if (nextStyle === activeIdleMotionStyle) return;
+    activeIdleMotionStyle = nextStyle;
+    idleAnimationDriver.setPolicy(
+      resolvePetIdleAnimationPolicy(activePerformanceProfile.idleAnimation, activeIdleMotionStyle),
+    );
+  }
 
   function resolveCurrentVisualSlot(
     mode: PetMode = state.mode,
@@ -1309,6 +1327,8 @@ export function createPetRuntime({
     applyTriggeredActionGroup(target);
     if (isClickFeedbackMode(target.actionToken)) {
       scheduleClickFeedbackReturn(target.actionToken);
+    } else if (isTemporaryMode(target.actionToken)) {
+      scheduleActionGroupReturn(activeRuntimeActionGroup?.editable.durationMs);
     }
     scheduler.refresh();
     return createAcceptedCommandResult({
@@ -1371,6 +1391,7 @@ export function createPetRuntime({
           return createIgnoredCommandResult({ reason: "stale-snapshot" });
         }
         committedSnapshotGeneration = snapshot.generation;
+        setIdleMotionStyle(snapshot.idleMotionStyle);
         if (!areSchedulerConfigsEqual(committedSchedulerConfig, snapshot.schedulerConfig)) {
           scheduler.updateSchedulerConfig(snapshot.schedulerConfig);
           committedSchedulerConfig = { ...snapshot.schedulerConfig };
@@ -1793,9 +1814,12 @@ export function createPetRuntime({
     },
     getAvailableActionCapabilities,
     isActionCapabilityAvailable,
+    setIdleMotionStyle,
     setPerformanceProfile(profile: PetPerformanceProfile): void {
       activePerformanceProfile = profile;
-      idleAnimationDriver.setPolicy(profile.idleAnimation);
+      idleAnimationDriver.setPolicy(
+        resolvePetIdleAnimationPolicy(profile.idleAnimation, activeIdleMotionStyle),
+      );
       renderer.render({
         mode: state.mode,
         visualSlot: resolveCurrentVisualSlot(),

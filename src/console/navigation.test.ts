@@ -6,7 +6,7 @@ import {
 	createDefaultActionTemplatePanelState,
 	type ActionTemplatePanelState,
 } from "./action-editor-assets-state";
-import type { PetConsoleSection } from "./panels";
+import type { PetConsoleSection } from "./section-contract";
 import { mountConsoleNavigation } from "./navigation";
 
 describe("console navigation", () => {

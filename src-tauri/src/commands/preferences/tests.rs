@@ -78,7 +78,7 @@ fn load_reports_not_initialized_without_writing_defaults() {
     let store = PreferencesStore::new(root.path());
 
     assert!(matches!(store.load(), LoadStatus::NotInitialized));
-    assert!(!root.path().join("state/preferences.json").exists());
+    assert!(!root.path().join("suite-library/preferences.json").exists());
 }
 
 #[test]
@@ -334,7 +334,7 @@ fn corrupt_canonical_reports_recovery_required_and_restore_invalidates_cas() {
     commit_ok(&store, 0, "op-1");
 
     std::fs::write(
-        root.path().join("state/preferences.json"),
+        root.path().join("suite-library/preferences.json"),
         "{\"schemaVersion\":1,",
     )
     .expect("corrupt write");
@@ -356,7 +356,7 @@ fn corrupt_canonical_reports_recovery_required_and_restore_invalidates_cas() {
     }
 
     // 损坏原文已留存。
-    let state_dir = root.path().join("state");
+    let state_dir = root.path().join("suite-library");
     let retention = std::fs::read_dir(&state_dir)
         .expect("state dir")
         .filter_map(|entry| entry.ok())
@@ -382,7 +382,7 @@ fn both_corrupt_reports_corrupt_no_recovery_without_reset() {
     let store = PreferencesStore::new(root.path());
     initialize_default(&store);
 
-    std::fs::write(root.path().join("state/preferences.json"), "not json").expect("corrupt");
+    std::fs::write(root.path().join("suite-library/preferences.json"), "not json").expect("corrupt");
 
     assert!(matches!(store.load(), LoadStatus::CorruptNoRecovery));
     assert!(matches!(
@@ -390,7 +390,7 @@ fn both_corrupt_reports_corrupt_no_recovery_without_reset() {
         LoadStatus::CorruptNoRecovery
     ));
     // 不静默重置：canonical 原文仍在。
-    assert!(root.path().join("state/preferences.json").exists());
+    assert!(root.path().join("suite-library/preferences.json").exists());
 }
 
 #[test]
@@ -409,7 +409,7 @@ fn unknown_schema_is_reported_independently_and_never_restores_backup() {
         "migration": { "version": 1, "appliedCandidates": [] }
     });
     std::fs::write(
-        root.path().join("state/preferences.json"),
+        root.path().join("suite-library/preferences.json"),
         serde_json::to_string(&future).expect("encode"),
     )
     .expect("write");
@@ -433,7 +433,7 @@ fn symlinked_canonical_is_rejected() {
     initialize_default(&store);
     commit_ok(&store, 0, "op-1");
 
-    let state_dir = root.path().join("state");
+    let state_dir = root.path().join("suite-library");
     let canonical = state_dir.join("preferences.json");
     let target = root.path().join("outside.json");
     std::fs::write(&target, "{}").expect("target");
@@ -459,7 +459,7 @@ fn commit_failure_leaves_canonical_unchanged_and_survives_temp_residue() {
     initialize_default(&store);
     commit_ok(&store, 0, "op-1");
 
-    let state_dir = root.path().join("state");
+    let state_dir = root.path().join("suite-library");
     // 制造临时文件残留：不影响后续读取。
     std::fs::write(state_dir.join(".tmp-leftover"), "garbage").expect("leftover");
 
@@ -519,7 +519,7 @@ fn canonical_files_use_owner_only_permissions() {
     initialize_default(&store);
     commit_ok(&store, 0, "op-1");
 
-    let state_dir = root.path().join("state");
+    let state_dir = root.path().join("suite-library");
     let mode = |path: &std::path::Path| {
         std::fs::metadata(path)
             .expect("metadata")
@@ -548,7 +548,7 @@ fn receipts_are_trimmed_to_retained_window() {
         revision = commit_ok(&store, revision, &format!("op-{index}"));
     }
 
-    let raw = std::fs::read_to_string(root.path().join("state/preferences.json")).expect("read");
+    let raw = std::fs::read_to_string(root.path().join("suite-library/preferences.json")).expect("read");
     let envelope: Value = serde_json::from_str(&raw).expect("parse");
     let receipts = envelope["receipts"].as_array().expect("receipts");
 
@@ -597,7 +597,7 @@ fn revision_watermark_file_tracks_committed_revision() {
     let revision = commit_ok(&store, 0, "op-1");
 
     let watermark =
-        std::fs::read_to_string(root.path().join("state/preferences.revision-watermark"))
+        std::fs::read_to_string(root.path().join("suite-library/preferences.revision-watermark"))
             .expect("watermark");
     assert_eq!(watermark.trim().parse::<u64>().expect("u64"), revision);
 }
@@ -973,7 +973,7 @@ fn reconcile_keeps_scene_when_canonical_corrupt_but_last_good_holds_the_import()
 
     // 损坏 canonical：load 报需恢复（last-good 可读）。
     std::fs::write(
-        root.path().join("state/preferences.json"),
+        root.path().join("suite-library/preferences.json"),
         "{\"schemaVersion\":1,",
     )
     .expect("corrupt canonical");
@@ -1040,7 +1040,7 @@ fn reconcile_keeps_scene_when_canonical_has_unsupported_schema() {
         "migration": { "version": 1, "appliedCandidates": [] }
     });
     std::fs::write(
-        root.path().join("state/preferences.json"),
+        root.path().join("suite-library/preferences.json"),
         serde_json::to_string(&future).expect("encode"),
     )
     .expect("write future canonical");
@@ -1084,7 +1084,7 @@ fn reconcile_keeps_scene_when_canonical_missing_but_recovery_material_remains() 
         .expect("mark committed");
 
     commit_ok(&preferences, 0, "op-1");
-    std::fs::remove_file(root.path().join("state/preferences.json")).expect("remove canonical");
+    std::fs::remove_file(root.path().join("suite-library/preferences.json")).expect("remove canonical");
 
     let results = imports.reconcile();
     assert_eq!(results.len(), 2);
@@ -1123,7 +1123,7 @@ fn reconcile_keeps_scene_when_canonical_read_fails() {
         .expect("mark assets");
 
     // canonical 读取失败（权限）：读取失败不得解释为“未提交且无引用”。
-    let canonical = root.path().join("state/preferences.json");
+    let canonical = root.path().join("suite-library/preferences.json");
     std::fs::set_permissions(&canonical, std::fs::Permissions::from_mode(0o000))
         .expect("deny read");
 
@@ -1191,7 +1191,7 @@ fn reconcile_evidence_checks_distinguish_confirmed_absent_and_unknown() {
 
     // canonical 损坏：一律 Unknown，不得当作否定。
     std::fs::write(
-        root.path().join("state/preferences.json"),
+        root.path().join("suite-library/preferences.json"),
         "{\"schemaVersion\":1,",
     )
     .expect("corrupt canonical");
@@ -1205,7 +1205,7 @@ fn reconcile_evidence_checks_distinguish_confirmed_absent_and_unknown() {
     );
 
     // canonical 缺失但 last-good 仍在：恢复材料可能取回引用与回执，仍为 Unknown。
-    std::fs::remove_file(root.path().join("state/preferences.json")).expect("remove canonical");
+    std::fs::remove_file(root.path().join("suite-library/preferences.json")).expect("remove canonical");
     assert_eq!(
         preferences.has_committed_operation("op-imports-n2"),
         CanonicalEvidence::Unknown
@@ -1216,7 +1216,7 @@ fn reconcile_evidence_checks_distinguish_confirmed_absent_and_unknown() {
     );
 
     // 连 last-good 也移除后：没有任何已提交状态存在过，恢复为确定否定。
-    std::fs::remove_file(root.path().join("state/preferences.last-good.json"))
+    std::fs::remove_file(root.path().join("suite-library/preferences.last-good.json"))
         .expect("remove last-good");
     assert_eq!(
         preferences.has_committed_operation("op-imports-n2"),

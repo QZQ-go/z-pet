@@ -23,7 +23,9 @@
         "acceptFirstMouse": true,
         "resizable": true,
         "visible": false,
-        "shadow": false
+        "shadow": false,
+        "skipTaskbar": true,
+        "create": false
       }
     ],
     "security": {
@@ -33,7 +35,7 @@
       "assetProtocol": {
         "enable": true,
         "scope": {
-          "allow": ["$APPLOCALDATA/pet-images/**", "$APPLOCALDATA/chat/attachments/**"]
+          "allow": []
         }
       }
     }
@@ -44,6 +46,11 @@
     "targets": ["app", "dmg", "nsis"],
     "macOS": {
       "signingIdentity": "-"
+    },
+    "windows": {
+      "nsis": {
+        "template": "windows/installer.nsi"
+      }
     },
     "resources": {
       "resources/pi/": "pi/",

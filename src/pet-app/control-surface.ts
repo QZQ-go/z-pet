@@ -6,6 +6,7 @@ import {
   type PetRuntimeCommand,
 } from '../runtime/pet-runtime-contract';
 import type { PetWindowController } from '../shell/pet-window';
+import type { PetVisualCalibration } from '../asset-store/pet-visual-scaling';
 import type { MountedPetAppElements } from "./mounted-elements";
 import { resolvePetResizeStrategy } from "./resize-strategy";
 import { isMacOSTauriRuntime } from "./runtime-environment";
@@ -65,6 +66,7 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   configureReplyBubbleLayout?: (host: ReplyBubbleLayoutHost) => void;
   configuredPetScale: number;
   maxPetScale?: number;
+  getVisualCalibration?: () => PetVisualCalibration | undefined;
   preferencesService: PetPreferencesRepositoryService;
   preferencesOperations: PetPreferencesOperations;
   windowController: Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'startResizing' | 'getWindowOuterSize' | 'hideWindow' | 'closeWindow'> & Partial<Pick<PetWindowController, 'getWindowOuterPosition' | 'getScaleFactor' | 'getWorkAreaAt'>>;
@@ -151,6 +153,7 @@ export function createPetControlSurface({
   configureReplyBubbleLayout,
   configuredPetScale,
   maxPetScale,
+  getVisualCalibration,
   preferencesService,
   preferencesOperations,
   windowController,
@@ -408,7 +411,7 @@ export function createPetControlSurface({
     const targetMenuLayout = contextMenuLayout ?? (isContextMenuOpen || resizeLayoutActive ? undefined : replyLayout);
     const transitionFrom = canExpandMenuWindow && (targetMenuLayout || menuWindowTransition || replyTransitioning)
       ? appliedLayout : undefined;
-    appliedLayout = targetMenuLayout ?? resolvePetLayoutContract(nextScale, resizeLayoutActive, layoutMode);
+    appliedLayout = targetMenuLayout ?? resolvePetLayoutContract(nextScale, resizeLayoutActive, layoutMode, getVisualCalibration?.());
     applyPetScale(nextScale, {
       resizeLayoutActive,
       layoutMode,
@@ -451,7 +454,7 @@ export function createPetControlSurface({
       // Preferences can change the requested scale while the native frame settles.
       const isCurrentLayout = () => syncVersion === uiSyncVersion && nextScale === getActiveScale();
       if ((transitionFrom || targetMenuLayout) && isCurrentLayout()) {
-        const target = targetMenuLayout ?? resolvePetLayoutContract(nextScale, resizeLayoutActive, layoutMode);
+        const target = targetMenuLayout ?? resolvePetLayoutContract(nextScale, resizeLayoutActive, layoutMode, getVisualCalibration?.());
         const deadline = Date.now() + 250;
         while (isCurrentLayout() &&
           (Math.abs(window.innerWidth - target.windowSize.width) > 1 ||
@@ -623,7 +626,7 @@ export function createPetControlSurface({
     // cancels the request immediately and queues restoration after that write.
     if (isContextMenuPositioning || (canExpandMenuWindow && menuWindowTransition)) return;
     const previousState = captureUiState();
-    const currentLayout = replyLayout ?? contextMenuLayout ?? resolvePetLayoutContract(getActiveScale(), false, previousState.layoutMode);
+    const currentLayout = replyLayout ?? contextMenuLayout ?? resolvePetLayoutContract(getActiveScale(), false, previousState.layoutMode, getVisualCalibration?.());
     if (replyLayout) ++replyLayoutVersion;
     replyLayout = undefined;
     const requestId = ++contextMenuRequestId;
@@ -1171,7 +1174,7 @@ export function createPetControlSurface({
   }
 
   configureReplyBubbleLayout?.({
-    currentLayout: () => appliedLayout ?? resolvePetLayoutContract(getActiveScale(), false),
+    currentLayout: () => appliedLayout ?? resolvePetLayoutContract(getActiveScale(), false, undefined, getVisualCalibration?.()),
     petScale: getActiveScale,
     blocked: () => isContextMenuOpen || Boolean(menuWindowTransition) || isResizeLayoutActive(),
     async applyLayout(next) {
@@ -1320,6 +1323,7 @@ interface CreateMountedPetControlSurfaceOptions {
 	elements: MountedPetAppElements;
 	configuredPetScale: number;
 	maxPetScale: number;
+	getVisualCalibration?: () => PetVisualCalibration | undefined;
 	preferencesService: PetPreferencesRepositoryService;
 	preferencesOperations: PetPreferencesOperations;
 	windowController: PetWindowController;
@@ -1345,6 +1349,7 @@ export function createMountedPetControlSurface({
 	elements,
 	configuredPetScale,
 	maxPetScale,
+	getVisualCalibration,
 	preferencesService,
 	preferencesOperations,
 	windowController,
@@ -1373,6 +1378,7 @@ export function createMountedPetControlSurface({
 		resizeHandles: elements.resizeHandles,
 		configuredPetScale,
 		maxPetScale,
+		getVisualCalibration,
 		preferencesService,
 		preferencesOperations,
 		windowController,

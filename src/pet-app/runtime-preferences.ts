@@ -11,7 +11,8 @@ import type {
 import type { PetMode } from "../runtime/pet-state";
 import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
 import type { PetPreferences } from "../state/pet-preferences";
-import type { PetActionCapabilityRouteDiagnostic } from "../state/pet-action-capability-registry";
+import { getActiveSuite } from "../state/pet-preferences-service-state";
+import type { PetActionCapabilityRouteDiagnostic } from "../suite/pet-action-capability-registry";
 import {
 	resolveClickFeedbackDurationOverrides,
 	resolveRestDurationOverrides,
@@ -46,6 +47,7 @@ export function syncPetRuntimePreferences({
 	const nextSchedulerConfig = nextPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG;
 	const snapshot: PetRuntimeSnapshot = {
 		generation,
+		idleMotionStyle: getActiveSuite(nextPreferences).idleMotionStyle,
 		schedulerConfig: nextSchedulerConfig,
 		restDurationOverrides: resolveRestDurationOverrides(
 			nextPreferences.actionEditorActionGroupSettings,

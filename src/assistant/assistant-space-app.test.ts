@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mountAssistantSpaceApp } from './assistant-space-app';
-import type { AssistantSnapshot, AssistantTask } from './assistant-client';
+import type { AssistantClient, AssistantSnapshot, AssistantTask } from './assistant-client';
 
 const cleanups: Array<() => void> = [];
 afterEach(() => { cleanups.splice(0).forEach(fn => fn()); vi.useRealTimers(); document.body.innerHTML = ''; });
 
 function snapshot(suiteId = 'pet-a'): AssistantSnapshot {
   return {
-    suiteId, workspacePath: `/space/${suiteId}`, permission: 'approval', tasks: [],
+    suiteId, workspaceBinding: 'dedicated', workspacePath: `/space/${suiteId}`, permission: 'approval', tasks: [],
     files: [
       { name: '较早.md', path: `/space/${suiteId}/较早.md`, bytes: 10, modifiedAt: 1 },
       { name: '较新.md', path: `/space/${suiteId}/较新.md`, bytes: 1024, modifiedAt: 2 },
@@ -193,7 +193,7 @@ describe('independent assistant space', () => {
   it('rejects late reads and action failures after switching pets, while rename keeps files', async () => {
     const f = mount(); await f.app.refresh();
     f.app.setIdentity({ suiteId: 'pet-a', companionName: '新名字' });
-    expect(f.root.textContent).toContain('新名字的空间');
+    expect(f.root.textContent).toContain('新名字的专属工作区');
     expect(f.root.textContent).toContain('较新.md');
     let resolveOld!: (value: AssistantSnapshot) => void;
     f.client.snapshot.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }));
@@ -205,7 +205,7 @@ describe('independent assistant space', () => {
     f.app.setIdentity({ suiteId: 'pet-b', companionName: '小 B' });
     await f.app.refresh();
     resolveOld(snapshot()); rejectOpen(new Error('old action')); await pending;
-    expect(f.root.textContent).toContain('小 B的空间');
+    expect(f.root.textContent).toContain('小 B的专属工作区');
     expect(f.root.textContent).not.toContain('较新.md');
     expect(f.root.querySelector<HTMLElement>('[data-space-error]')!.hidden).toBe(true);
   });
@@ -255,11 +255,13 @@ describe('independent assistant space', () => {
 });
 
 describe('assistant space by verified space id', () => {
-  const spaceId = 'a'.repeat(64);
+  const spaceId = 'a'.repeat(12);
 
   function mountSpace(overrides: Partial<import('./assistant-space-client').AssistantSpaceSnapshot> = {}) {
     let state: import('./assistant-space-client').AssistantSpaceSnapshot = {
       spaceId,
+      binding: 'dedicated',
+      suites: [],
       suiteId: 'removed-suite',
       name: '旧桌宠',
       ownership: 'preserved',
@@ -345,13 +347,88 @@ describe('assistant space by verified space id', () => {
     let resolveOld!: (value: import('./assistant-space-client').AssistantSpaceSnapshot) => void;
     f.spaceClient.spaceSnapshot.mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }));
     const pending = f.app.refresh();
-    const secondId = 'b'.repeat(64);
-    f.set({ spaceId: secondId, suiteId: null, name: null, ownership: 'unconfirmed', reason: 'owner-unverified', workspacePath: `/spaces/${secondId}/workspace`, files: [], filesTruncated: false, tasks: [], taskState: 'missing' });
+    const secondId = 'b'.repeat(12);
+    f.set({ spaceId: secondId, binding: 'dedicated', suites: [], suiteId: null, name: null, ownership: 'unconfirmed', reason: 'owner-unverified', workspacePath: `/spaces/${secondId}/workspace`, files: [], filesTruncated: false, tasks: [], taskState: 'missing' });
     f.app.setIdentity({ spaceId: secondId, companionName: '另一个空间', ownership: 'unconfirmed' });
     await f.app.refresh();
-    resolveOld({ spaceId, suiteId: null, name: null, ownership: 'unconfirmed', reason: 'owner-unverified', workspacePath: '/old', files: [{ name: '迟到.md', path: '/old/迟到.md', bytes: 1, modifiedAt: 1 }], filesTruncated: false, tasks: [], taskState: 'missing' });
+    resolveOld({ spaceId, binding: 'dedicated', suites: [], suiteId: null, name: null, ownership: 'unconfirmed', reason: 'owner-unverified', workspacePath: '/old', files: [{ name: '迟到.md', path: '/old/迟到.md', bytes: 1, modifiedAt: 1 }], filesTruncated: false, tasks: [], taskState: 'missing' });
     await pending;
     expect(f.root.textContent).not.toContain('迟到.md');
     expect(f.root.querySelector<HTMLElement>('[data-space-error]')!.hidden).toBe(true);
+  });
+});
+
+describe('workspace binding in the space window', () => {
+  function mountBinding(initial: AssistantSnapshot, setWorkspaceBinding?: AssistantClient['setWorkspaceBinding']) {
+    let state = initial;
+    const client = {
+      snapshot: vi.fn(async () => structuredClone(state)),
+      openWorkspace: vi.fn(async () => {}), openResult: vi.fn(async () => {}), revealResult: vi.fn(async () => {}),
+      stopTask: vi.fn(), setPermission: vi.fn(), resolveApproval: vi.fn(),
+      ...(setWorkspaceBinding ? { setWorkspaceBinding } : {}),
+    };
+    const root = document.createElement('div'); document.body.append(root);
+    const app = mountAssistantSpaceApp(root, {
+      identity: { suiteId: initial.suiteId, companionName: '小 Z', ...(initial.workspaceBinding ? { binding: initial.workspaceBinding } : {}) },
+      client, onClose: vi.fn(), pollMs: 60_000,
+    });
+    cleanups.push(app.dispose);
+    return { root, app, client, set(next: AssistantSnapshot) { state = next; } };
+  }
+
+  it('titles a shared workspace without a pet name and lists the pets that share it', async () => {
+    const f = mountBinding({ ...snapshot(), workspaceBinding: 'shared', workspacePath: '/profile/workspace', files: [] });
+    await f.app.refresh();
+    expect(f.root.querySelector<HTMLElement>('[data-space-name]')!.textContent).toBe('共享工作区');
+    expect(f.root.textContent).toContain('这里还没有文件');
+    expect(f.root.textContent).toContain('所有桌宠共用的位置');
+    expect(f.root.textContent).not.toContain('小 Z的');
+  });
+
+  it('switches to a dedicated workspace through the options menu and follows the returned snapshot', async () => {
+    const dedicated: AssistantSnapshot = {
+      ...snapshot(), workspaceBinding: 'dedicated', workspacePath: '/profile/workspace-0123456789ab', files: [],
+    };
+    const setWorkspaceBinding = vi.fn(async () => structuredClone(dedicated));
+    const f = mountBinding({ ...snapshot(), workspaceBinding: 'shared', workspacePath: '/profile/workspace', files: [] }, setWorkspaceBinding);
+    await f.app.refresh();
+    const toggle = f.root.querySelector<HTMLButtonElement>('[data-space-binding-toggle]')!;
+    expect(toggle.hidden).toBe(false);
+    expect(toggle.textContent).toBe('改用专属工作区');
+    toggle.click();
+    await vi.waitFor(() => expect(setWorkspaceBinding).toHaveBeenCalledWith('pet-a', 'dedicated'));
+    await vi.waitFor(() => expect(f.root.querySelector<HTMLElement>('[data-space-name]')!.textContent).toBe('小 Z的专属工作区'));
+    expect(f.root.querySelector<HTMLElement>('[data-space-path]')!.textContent).toBe('/profile/workspace-0123456789ab');
+    expect(f.root.querySelector<HTMLButtonElement>('[data-space-binding-toggle]')!.textContent).toBe('改用共享工作区');
+    expect(f.root.textContent).toContain('专属工作区');
+  });
+
+  it('explains a refused switch while a task is running and keeps the current workspace', async () => {
+    const setWorkspaceBinding = vi.fn(async () => { throw 'task-active'; });
+    const f = mountBinding({ ...snapshot(), workspaceBinding: 'shared', workspacePath: '/profile/workspace' }, setWorkspaceBinding);
+    await f.app.refresh();
+    click(f.root, '[data-space-binding-toggle]');
+    await vi.waitFor(() => expect(f.root.querySelector<HTMLElement>('[data-space-error]')!.hidden).toBe(false));
+    expect(f.root.querySelector<HTMLElement>('[data-space-error]')!.textContent).toContain('桌宠正在处理任务，完成后再切换工作区');
+    expect(f.root.querySelector<HTMLElement>('[data-space-name]')!.textContent).toBe('共享工作区');
+    expect(f.root.querySelector<HTMLElement>('[data-space-path]')!.textContent).toBe('/profile/workspace');
+  });
+
+  it('never offers the switch for console-opened spaces or when the host lacks the command', async () => {
+    const f = mountBinding(snapshot());
+    await f.app.refresh();
+    expect(f.root.querySelector<HTMLButtonElement>('[data-space-binding-toggle]')!.hidden).toBe(true);
+    const spaceId = 'c'.repeat(12);
+    const spaceClient: import('./assistant-space-client').AssistantSpaceViewerClient = {
+      spaceSnapshot: vi.fn(async () => ({ spaceId, binding: 'dedicated' as const, suites: [], suiteId: 'pet-a', name: '小 Z', ownership: 'attached' as const, reason: null, workspacePath: '/profile/workspace-c', files: [], filesTruncated: false, tasks: [], taskState: 'missing' as const })),
+      openSpaceFolder: vi.fn(async () => {}), openSpaceResult: vi.fn(async () => {}), revealSpaceResult: vi.fn(async () => {}),
+    };
+    const root = document.createElement('div'); document.body.append(root);
+    const app = mountAssistantSpaceApp(root, { identity: { spaceId, companionName: '小 Z' }, spaceClient, onClose: vi.fn(), pollMs: 60_000 });
+    cleanups.push(app.dispose);
+    await app.refresh();
+    expect(root.querySelector<HTMLButtonElement>('[data-space-binding-toggle]')!.hidden).toBe(true);
+    // 只读投影说明它是专属工作区，但不提供切换。
+    expect(root.querySelector<HTMLElement>('[data-space-name]')!.textContent).toBe('小 Z的专属工作区');
   });
 });

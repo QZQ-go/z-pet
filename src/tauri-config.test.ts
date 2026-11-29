@@ -1,6 +1,6 @@
-import { createFilter } from 'vite';
 import { describe, expect, it } from 'vitest';
 import tauriConfig from '../src-tauri/tauri.conf.json';
+import tauriWindowsConfig from '../src-tauri/tauri.windows.conf.json';
 import packageMetadata from '../package.json';
 import { resolvePetWindowLayout } from './pet-app/layout';
 import { existsSync, readFileSync } from 'node:fs';
@@ -16,6 +16,9 @@ interface TauriWindowConfig {
   resizable: boolean;
   shadow: boolean;
   visible: boolean;
+  skipTaskbar: boolean;
+  /** 由壳层在 setup 里建立：隔离实例的 WebView 数据按 identifier 分库（ZP-2026-0181）。 */
+  create: boolean;
 }
 
 interface TauriBundleConfig {
@@ -49,6 +52,8 @@ describe('tauri window config', () => {
       resizable: true,
       shadow: false,
       visible: false,
+      skipTaskbar: true,
+      create: false,
     });
 
     expect(config.bundle.active).toBe(true);
@@ -98,6 +103,54 @@ describe('tauri updater config', () => {
   });
 });
 
+describe('tauri Windows installer config', () => {
+  it('uses the maintained NSIS template for in-place manual upgrades', () => {
+    const config = tauriConfig as {
+      bundle: { windows?: { nsis?: { template?: string } } };
+    };
+    const templatePath = config.bundle.windows?.nsis?.template;
+    const templateSource = readFileSync(resolve('src-tauri', templatePath ?? ''), 'utf8');
+
+    expect(templatePath).toBe('windows/installer.nsi');
+    expect(existsSync(resolve('src-tauri', templatePath ?? ''))).toBe(true);
+    expect(templateSource).toMatch(
+      /\$\{If\} \$PassiveMode = 0\s+\$\{AndIf\} \$WixMode = 0\s+\$\{AndIf\} \$R0 >= 0\s+Abort/,
+    );
+    expect(templateSource).toContain('${ElseIf} $R0 = -1');
+    expect(templateSource).toContain('$(newerVersionInstalled)');
+  });
+
+  it('gives every installer language the 猫娘小Z voice strings the wizard pages reference', () => {
+    const languages = tauriWindowsConfig.bundle.windows.nsis.languages;
+    const templateSource = readFileSync(resolve('src-tauri/windows/installer.nsi'), 'utf8');
+
+    // 欢迎页标题是小Z口吻的入口；页面 define 只能写在 MUI_PAGE_* 宏之前才生效。
+    expect(templateSource.indexOf('!define MUI_WELCOMEPAGE_TITLE "$(zpetWelcomeTitle)"'))
+      .toBeLessThan(templateSource.indexOf('!insertmacro MUI_PAGE_WELCOME'));
+
+    const referenced = new Set(Array.from(templateSource.matchAll(/\$\((zpet\w+)\)/g), (match) => match[1]));
+    const definedLanguages = new Map<string, Set<string>>();
+    for (const match of templateSource.matchAll(/^LangString (zpet\w+) \$\{LANG_(\w+)\} "/gm)) {
+      const languageSet = definedLanguages.get(match[1]) ?? new Set<string>();
+      languageSet.add(match[2]);
+      definedLanguages.set(match[1], languageSet);
+    }
+
+    // NSIS 对某语言缺一条 LangString 只告警并渲染成空白，所以按安装语言逐条核对。
+    for (const name of referenced) {
+      for (const language of languages) {
+        expect(definedLanguages.get(name), `${name} missing for installer language ${language}`)
+          .toContain(language.toUpperCase());
+      }
+    }
+    // 没有任何页面引用的文案是死字符串。
+    expect([...definedLanguages.keys()].filter((name) => !referenced.has(name))).toEqual([]);
+    // ${LANG_*} 常量在 !insertmacro MUI_LANGUAGE 之后才存在，文案块必须排在其后。
+    expect(templateSource.search(/^LangString zpet/m))
+      .toBeGreaterThan(templateSource.indexOf('!insertmacro MUI_LANGUAGE'));
+  });
+});
+
 describe('Pi runtime resource config', () => {
   it('builds and maps the complete worker, skills and authoring directory into app resources', () => {
     expect(packageMetadata.scripts['build:pi']).toBe('node ops/pi/build-runtime.mjs');
@@ -137,43 +190,23 @@ describe('Pi runtime resource config', () => {
 });
 
 describe('tauri asset protocol config', () => {
-  const isAllowedAssetPath = createFilter(
-    tauriConfig.app.security.assetProtocol.scope.allow,
-    undefined,
-    { resolve: false },
-  );
-
-  it('exposes only app-local pet images and chat attachments through the built-in asset protocol', () => {
+  // ZP-2026-0181：用户素材与聊天附件是用户 profile 里的 canonical user data
+  // （`~/.zpet/data/assets`、`~/.zpet/data/conversations/attachments`），不再位于
+  // Tauri 的 AppLocalData。静态 scope 必须为空：原生启动时只按当前 profile 的解析
+  // 结果登记这两棵子树，隔离 profile 因此无法经 `asset://` 触达日常 profile，
+  // 会话库、其 WAL、备份、偏好、凭据与工作区也都不在放行范围内。运行时登记的
+  // 目录由 `src-tauri/src/lib.rs` 的
+  // `only_user_assets_and_chat_attachments_are_registered_for_the_asset_protocol` 固定。
+  it('ships an empty static scope so only the runtime-registered profile directories are readable', () => {
     const config = tauriConfig as {
       app: { security: TauriSecurityConfig };
     };
 
     expect(config.app.security.assetProtocol).toEqual({
       enable: true,
-      scope: {
-        allow: ['$APPLOCALDATA/pet-images/**', '$APPLOCALDATA/chat/attachments/**'],
-      },
+      scope: { allow: [] },
     });
     expect(config.app.security.csp['img-src']).toContain('asset:');
     expect(config.app.security.csp['img-src']).toContain('http://asset.localhost');
-  });
-
-  it.each([
-    '$APPLOCALDATA/pet-images/user/uploaded/image.webp',
-    '$APPLOCALDATA/chat/attachments/session-1/attachment-1.png',
-  ])('allows persisted image path %s', (path) => {
-    expect(isAllowedAssetPath(path)).toBe(true);
-  });
-
-  it.each([
-    '$APPLOCALDATA/chat/chat.sqlite',
-    '$APPLOCALDATA/chat/chat.sqlite-wal',
-    '$APPLOCALDATA/chat/chat.sqlite-shm',
-    '$APPLOCALDATA/chat/attachments-backup/private.png',
-    '$APPLOCALDATA/pet-images-backup/private.png',
-    '$APPLOCALDATA/preferences.json',
-    '$HOME/.zpet/credentials.json',
-  ])('does not expose private data path %s', (path) => {
-    expect(isAllowedAssetPath(path)).toBe(false);
   });
 });

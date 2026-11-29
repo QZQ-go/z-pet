@@ -6,7 +6,7 @@ import { platform } from "node:os";
 /**
  * ZP-2026-0084 / ZP-2026-0093：隔离 profile 上的真实文件系统故障注入。
  *
- * 注入对象是插件 store 的 canonical 文件 `<AppLocalData>/ai-settings.json`：
+ * 注入对象是插件 store 的 canonical 文件 `<profile>/data/settings/ai-settings.json`：
  * 它是 AI 配置的唯一事实源，而插件 store 的读 / 写都是**直接** fs 调用
  * （`fs::read` / `fs::write`），不会像本机凭据文件那样在读写前把权限重设成
  * 0600 / 0700，所以权限故障不会被应用自己"治好"，能真实复现。
@@ -97,11 +97,11 @@ export function verifyAiSettingsFault(file, mode, options = {}) {
 }
 
 /**
- * 在隔离 AppLocalData 根目录里定位 canonical AI 设置文件。
+ * 在给定的候选根目录里定位 canonical AI 设置文件（ZP-2026-0181 起位于
+ * `<profile>/data/settings/`，调用方传入该目录）。
  *
- * 先按 Tauri `BaseDirectory::AppData` 的两种候选（macOS Application Support /
- * Windows Roaming 与 Local）直接拼路径，再退化为有界递归查找——平台差异不应
- * 让门禁静默跳过注入。返回 `{ file }` 或 `{ error }`。
+ * 先在各候选根下直接拼文件名，再退化为有界递归查找——平台差异不应让门禁
+ * 静默跳过注入。返回 `{ file }` 或 `{ error }`。
  */
 export function findAiSettingsFile(roots) {
 	const direct = roots.map((root) => join(root, AI_SETTINGS_STORE_FILE_NAME)).filter((file) => {

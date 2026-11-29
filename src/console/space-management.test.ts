@@ -15,9 +15,9 @@ import {
 } from "./space-management";
 import type { PetConsoleToastController, PetConsoleToastOptions } from "./pet-console-toast";
 
-const SPACE_A = "a".repeat(64);
-const SPACE_B = "b".repeat(64);
-const SPACE_C = "c".repeat(64);
+const SPACE_A = "a".repeat(12);
+const SPACE_B = "b".repeat(12);
+const SPACE_C = "c".repeat(12);
 
 afterEach(() => {
 	document.body.innerHTML = "";
@@ -27,9 +27,11 @@ afterEach(() => {
 function summary(overrides: Partial<AssistantSpaceSummary>): AssistantSpaceSummary {
 	return {
 		spaceId: SPACE_A,
+		binding: "dedicated",
 		shortId: SPACE_A.slice(0, 8),
 		suiteId: "suite-a",
 		name: "阿鲸",
+		suites: [],
 		ownership: "attached",
 		reason: null,
 		workspacePath: `/spaces/${SPACE_A}/workspace`,
@@ -69,8 +71,10 @@ function toastController(): PetConsoleToastController & { shown: PetConsoleToast
 function spaceSnapshot(): AssistantSpaceSnapshot {
 	return {
 		spaceId: SPACE_A,
+		binding: "dedicated",
 		suiteId: "suite-a",
 		name: "阿鲸",
+		suites: [],
 		ownership: "attached",
 		reason: null,
 		workspacePath: `/spaces/${SPACE_A}/workspace`,
@@ -90,7 +94,7 @@ function harness({ client, initialList }: { client?: AssistantSpaceAdminClient; 
 	const copyText = vi.fn(async () => undefined);
 	const adminClient: AssistantSpaceAdminClient | undefined = client ?? {
 		listSpaces: vi.fn(async () => initialList ?? list()),
-		probeSuiteSpace: vi.fn(async () => ({ status: "exists" as const, spaceId: SPACE_A, location: "/spaces/a/workspace" })),
+		probeSuiteSpace: vi.fn(async () => ({ status: "exists" as const, binding: "dedicated" as const, spaceId: SPACE_A, location: "/spaces/a/workspace" })),
 		spaceSnapshot: vi.fn(async () => spaceSnapshot()),
 		openSpaceFolder: vi.fn(async () => undefined),
 		openSpaceResult: vi.fn(async () => undefined),
@@ -267,6 +271,7 @@ describe("space management interactions", () => {
 			spaceId: SPACE_A,
 			companionName: "阿鲸",
 			ownership: "attached",
+			binding: "dedicated",
 		}));
 		await vi.waitFor(() => expect(h.controller.getSnapshot().busySpaceId).toBeNull());
 		expect(h.root.querySelector("[data-space-management-modal]")).not.toBeNull();
@@ -342,5 +347,80 @@ describe("space management interactions", () => {
 		(client.listSpaces as ReturnType<typeof vi.fn>).mockResolvedValueOnce(list());
 		h.root.querySelector<HTMLButtonElement>("[data-space-management-retry]")!.click();
 		await vi.waitFor(() => expect(h.root.querySelectorAll("[data-space-management-row]").length).toBe(1));
+	});
+});
+
+describe("shared workspace row", () => {
+	const shared = (): AssistantSpaceSummary => ({
+		spaceId: "shared",
+		binding: "shared",
+		shortId: "shared",
+		suiteId: null,
+		name: null,
+		suites: [
+			{ suiteId: "suite-a", name: "阿鲸" },
+			{ suiteId: "suite-b", name: "B 娜" },
+		],
+		ownership: "shared",
+		reason: null,
+		workspacePath: "/users/example/.zpet/workspace",
+		lastActivityAt: Date.UTC(2026, 9, 31, 12, 30),
+		activityCoverage: "exact",
+		registeredAt: null,
+		viewable: true,
+	});
+
+	it("lists the shared workspace once, ahead of dedicated spaces, with the pets that use it", () => {
+		const container = document.createElement("div");
+		container.innerHTML = renderSpaceManagementWindow({
+			snapshot: {
+				open: true,
+				status: "ready",
+				list: list({ spaces: [summary({}), shared(), summary({ spaceId: SPACE_B, shortId: SPACE_B.slice(0, 8), name: null, ownership: "unconfirmed", reason: "owner-unverified" })] }),
+				errorCode: null,
+				busySpaceId: null,
+				openMenuSpaceId: null,
+			},
+			available: true,
+		});
+		const groups = [...container.querySelectorAll("[data-space-management-group]")].map((group) => group.getAttribute("data-space-management-group"));
+		// 没有保留项时该分组不渲染；共享工作区排在最前，其后依次是关联、保留、待确认。
+		expect(groups).toEqual(["shared", "attached", "unconfirmed"]);
+		expect(container.querySelectorAll('[data-space-management-row="shared"]')).toHaveLength(1);
+		const sharedRow = container.querySelector<HTMLElement>('[data-space-management-row="shared"]')!;
+		expect(sharedRow.textContent).toContain("共享工作区");
+		expect(sharedRow.textContent).toContain("所有桌宠共用 · 2 只桌宠：阿鲸、B 娜");
+		expect(sharedRow.textContent).toContain("最近活动");
+		expect(spaceRowName(shared())).toBe("共享工作区");
+	});
+
+	it("does not claim which pets use the shared workspace while preferences are unreadable", () => {
+		const container = document.createElement("div");
+		container.innerHTML = renderSpaceManagementWindow({
+			snapshot: {
+				open: true,
+				status: "ready",
+				list: { ...list({ spaces: [{ ...shared(), reason: "canonical-unavailable", suites: [] }] }), canonical: "unavailable", revision: null },
+				errorCode: null,
+				busySpaceId: null,
+				openMenuSpaceId: null,
+			},
+			available: true,
+		});
+		const sharedRow = container.querySelector<HTMLElement>('[data-space-management-row="shared"]')!;
+		expect(sharedRow.textContent).toContain("偏好设置暂不可用，无法确认归属");
+		expect(sharedRow.textContent).not.toContain("只桌宠");
+	});
+
+	it("opens the shared workspace with the shared identity instead of a pet's", async () => {
+		const h = harness({ initialList: list({ spaces: [shared()] }) });
+		await h.open();
+		h.root.querySelector<HTMLButtonElement>('[data-space-management-view="shared"]')!.click();
+		await vi.waitFor(() => expect(h.openSpace).toHaveBeenCalledWith({
+			spaceId: "shared",
+			companionName: "共享工作区",
+			ownership: "shared",
+			binding: "shared",
+		}));
 	});
 });

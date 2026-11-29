@@ -4,6 +4,7 @@
 - Date: 2026-09-20
 - Amended: 2026-09-29（[ZP-2026-0092](../../tasks/done/ZP-2026-0092-ai-provider-benchmark-and-documentation-baseline.md)：增补智谱 ZCode 为第四个一级对标对象，限定 Provider / 账号连接与首启配置参考；原有三个对象的范围不变，并逐项补充不可照搬边界）
 - Amended: 2026-10-18（维护者确认 AI 设置整页的 UI 与产品流程优先采用 OpenBitFun 成熟方案，控制个人开源维护投入；范围与计划见 [ZP-2026-0127](../../tasks/done/ZP-2026-0127-ai-settings-openbitfun-adoption.md)）
+- Amended: 2026-11-27（维护者裁决「管理服务商」窗口按 OpenBitFun v1.0.12「管理连接」的服务商层形态收敛：服务商配置只留编辑与删除，下线设置内聊天入口、状态驱动主动作、认证检查 UI 与概览；依据见 [AI 设置层级精简调查](../../material/reports/ai-settings-hierarchy-simplification-research-2026-11-27.md)，裁决与实施见 [ZP-2026-0182](../../tasks/done/ZP-2026-0182-ai-settings-provider-management-simplification.md)）
 - Deciders: qzq
 - Sources: 用户确认“现在对标的是 OpenBitFun / OpenClaw / OpenCode 这种偏 Agent 的开源项目”；[OpenBitFun 工作流程 UI 调研](../../material/reports/openbitfun-work-timeline-research-2026-09-19.md)、[Agent 日志自排障调查](../../material/reports/agent-log-self-diagnosis-research-2026-09-18.md)、[助理工作空间与权限产品形态调研](../../material/reports/assistant-workspace-permission-product-research-2026-09-15.md)、[AI 设置流程与界面模式调查](../../material/reports/ai-settings-ui-patterns-research-2026-09.md)；2026-09-29 增补来源：[智谱 ZCode 连接与 Provider 配置调查](../../material/reports/zcode-provider-connection-research-2026-09-28.md)。
 
@@ -32,6 +33,7 @@ z-pet 已不只是带桌宠舞台的聊天客户端。当前产品边界已经�
 - 保留当前模型身份、凭据与持久化、聊天选模和 Provider 运行时，不引入上游 React、外部 harness、凭据存储格式、未支持的订阅能力或尚未开放的模式。采用产品流程不等于复制整个系统。
 - 这项决定仅收敛 **AI 设置 UI 与配置产品流程**的选型优先级；对外部账号 / 协议事实及其他 Agent 领域的对标边界仍按上文执行。
 - 这是已接受的方向，尚不表示新页面已实现。实施状态、必要适配与验收由 ZP-2026-0127 承接，现行实现文档在落地时同步。
+- 2026-11-27 补充：维护者依据 [v1.0.12 对照调查](../../material/reports/ai-settings-hierarchy-simplification-research-2026-11-27.md) 裁决「管理服务商」窗口按 OpenBitFun「管理连接」的服务商层形态收敛——每个服务商配置只保留编辑与删除，模型测试只挂在模型池行，设置内不再有聊天启动入口；「检查认证」只从设置页移除，Pi 认证运行时链路保留，运行时退役另行决定。窗口不展开模型行，模型池仍是逐模型查看与操作的唯一设置表面；AI 设置用户可见术语统一为「服务商」与「API Key」。该裁决沿用本节“已发布版本优先、控制自研投入”的原则，明细、实施与验收由 [ZP-2026-0182](../../tasks/done/ZP-2026-0182-ai-settings-provider-management-simplification.md) 承接。
 
 ## Consequences
 

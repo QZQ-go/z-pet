@@ -2,16 +2,16 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-21
-> 更新触发：快捷输入表情建议的跨窗口传递
+> 最后更新：2026-11-28
+> 更新触发：Windows 主桌宠窗口隐藏任务栏图标
 
 ## 职责
 
-ZP-2026-0109.6 的 IPC 边界由 `contracts/tauri-command-policy.v1.json` 与 `commands/policy.rs` 共同定义。每个应用 command 有明确 domain、caller labels、读写和路径范围；dispatch 先校验 bundled origin 或精确匹配的开发 origin，再校验 command / caller，未知 command 默认拒绝。保留的 AppHandle-only 实现列入 `dispatchGuardedAppHandleCommands` 白名单并同样经过 dispatch 校验，注册表与白名单都有完整覆盖回归。
+ZP-2026-0109.6 的 IPC 边界由 `contracts/tauri-command-policy.v1.json` 与 `commands/policy.rs` 共同定义。每个应用 command 有明确 domain、caller labels、读写和路径范围；dispatch 先校验 bundled origin 或精确匹配的开发 origin，再校验 command / caller，未知 command 默认拒绝。保留的 AppHandle-only 实现列入 `dispatchGuardedAppHandleCommands` 白名单并同样经过 dispatch 校验，注册表与白名单都有完整覆盖回归；ZP-2026-0181 起聊天库与偏好命令不再需要 AppHandle，白名单只剩诊断命令。用户数据的路径只经 `src-tauri/src/profile.rs` 解析（`profile::app_support` 是唯一允许调用 Tauri data root 的位置，由静态测试守护），渲染端通过 `user_profile_paths` 取得 AI 设置文件路径。
 
 宿主写入和退出仅 main / tray；console / chat / quick-input 的 presence 恢复及 handoff 操作按真实消费者显式开放。资产、Skills、聊天附件沿用各自托管 root / staging / session 路径检查。Hatch IPC 的旧 runDir 只能指向 `<hatch-root>/<taskId>/run`，packageOutput 只能留在该任务目录；内部 authoring helper 不承担 IPC 授权。
 
-suite / backup / Skill import 接受原生 dialog 增加的 asset protocol scope。该 scope 是进程内共享的路径授权集合，不是持久化授权或按窗口独立的 grant；caller policy 与扩展名 / symlink / 大小限制仍须同时满足。chat 读取 assistant inbox 的例外只允许托管 request 的 payload，并重新核对记录的 hash / size；workspace 中其他文件不能借此读取。
+asset protocol 的静态 scope 为空，壳层启动时只登记当前 profile 的素材与聊天附件目录。suite / backup / Skill import 接受原生 dialog 增加的 asset protocol scope。该 scope 是进程内共享的路径授权集合，不是持久化授权或按窗口独立的 grant；caller policy 与扩展名 / symlink / 大小限制仍须同时满足。chat 读取 assistant inbox 的例外只允许托管 request 的 payload，并重新核对记录的 hash / size；workspace 中其他文件不能借此读取。
 
 chat action / presence / quick-turn、companion handoff 和 resize editor 经 native 定向 relay，调用窗口决定 source，目标由有限事件矩阵决定。事件由仅存于 native 的随机 key 做 HMAC 签名，签名绑定 event name、实际 receiver 和完整 payload；TS 收件端调用 native verifier，并按窗口订阅，原生 tray listener 也核验签名。这样即使 Tauri 的 `Any` listener 观察到 payload，也不能修改字段冒充另一个事件。handoff / transport ID 与 verifier 有重放检查；取消 / 销毁按 owner 清理活动 handoff。TS 按 event 合并底层订阅，一次验证后向活动 consumer 分发，避免并发 ACK listener 互相消耗验证 receipt；单个 consumer 的异常不阻断其他 consumer。授权和 relay 错误采用 `{ code, stage, retryable, message }`；TS `invokeTauriCommand` 同时接收 Rust object 和 JSON-string 形式，保留结构化字段供调用方处理。既有业务错误仍由原 domain 负责，不在本轮重写。
 
@@ -53,6 +53,7 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - `resizable: true`
 - `shadow: false`
 - `visible: false`
+- `skipTaskbar: true`（Windows / Linux 隐藏主桌宠窗口的任务栏图标；系统托盘仍提供恢复和退出入口）
 - `width: 360`
 - `height: 480`
 
@@ -71,7 +72,7 @@ macOS 中窗口坐标使用窗口当前 DPI，而各显示器范围使用各自 
 
 移动时即通过 `write_pet_window_state` 原子替换文件，不依赖退出回调。`npm run tauri dev` 重启和同一应用标识的普通启动使用同一个 app local data 文件；macOS 对应 `~/Library/Application Support/com.qzq.zpet/pet-window-state.json`。首次成功恢复旧坐标后补全 placement；回退到新环境后重新保存该环境的信息。实现与验收见 [ZP-2026-0056](../tasks/done/ZP-2026-0056-pet-window-hybrid-restore.md)。
 
-`tauri.conf.json` 中的 `360 × 480` 是隐藏启动尺寸，不是运行时主桌宠窗口尺寸事实。运行时尺寸由前端 `src/pet-app/layout.ts` 的 layout contract 决定：scale 1 idle 默认使用 `36px` 四边 safe inset，窗口为 `392 × 512`；无原生扩窗能力的右键菜单 fallback 使用 `interactive-overlay`，保留 `72px` safe inset，窗口为 `464 × 584`；主窗口 resize chrome 使用 `resize-editing`，在 `72px` safe inset 外继续预留底部 resize control allowance。Host Shell 只执行前端传入的尺寸同步、锚点保持和位置保存，不自行推导这些模式。
+`tauri.conf.json` 里的桌宠主窗口标为 `create: false`：窗口属性仍是事实来源，但由 `platform::windowing::create_deferred_windows` 在 setup 最前面按配置建立，隔离实例借此附加按 identifier 派生的 WebView 数据存储标识（ZP-2026-0181，见[用户 profile 存储](./state/user-profile-storage.done.md)）；新增配置窗口时保持这一约定。`tauri.conf.json` 中的 `360 × 480` 是隐藏启动尺寸，不是运行时主桌宠窗口尺寸事实。运行时尺寸由前端 `src/pet-app/layout.ts` 的 layout contract 决定：scale 1 idle 默认使用 `36px` 四边 safe inset，窗口为 `392 × 512`；无原生扩窗能力的右键菜单 fallback 使用 `interactive-overlay`，保留 `72px` safe inset，窗口为 `464 × 584`；主窗口 resize chrome 使用 `resize-editing`，在 `72px` safe inset 外继续预留底部 resize control allowance。Host Shell 只执行前端传入的尺寸同步、锚点保持和位置保存，不自行推导这些模式。
 
 原生主窗口右键菜单使用测量后的自定义布局合同：按触发点所在显示器 work area 放置菜单，再将 idle 画布与菜单/阴影范围合并为不对称窗口。窗口同步保持主体框的屏幕锚点；菜单显示需等待原生写入与 WebView viewport 确认。关闭时恢复普通合同，期间的临时 move 事件不保存为启动位置。菜单会话内的 frame 写入按顺序执行，防止较早的打开请求覆盖后来的关闭恢复。macOS 与 Windows WebView 已获用户验收确认；具体证据与覆盖边界见 [ZP-2026-0025](../tasks/done/ZP-2026-0025-context-menu-window-placement.md)。
 
@@ -85,7 +86,7 @@ Windows 的 `main` 与 `pet-resize-editor` 是按原生逻辑像素布局的画�
 
 应用在 `src-tauri/src/lib.rs` 把 `tauri-plugin-single-instance` 注册为第一个插件，重复启动通过既有 `ShowPet` 恢复当前 Presence：桌面态显示主窗口，聊天停靠态展开并聚焦聊天窗口，第二进程退出。插件按应用 identifier 区分实例；开发版与安装版使用相同 identifier 时也互斥。Windows 的 `platform/single_instance.rs` 额外用启动 mutex 串行化 `Builder::build()`，关闭插件 2.4.5 在 mutex 已存在、IPC 窗口尚未创建时放行第二实例的竞争窗口；持锁进程退出后允许恢复，超时或 API 失败时拒绝继续启动。Ready 前收到的激活请求先合并排队，状态初始化完成后再分派，后续请求回到主线程执行。
 
-`--check-pi-runtime` 在 `main.rs` 中先于 Tauri 启动处理，可在主应用运行时独立执行。Windows CI 用 `ops/pi/tauri.windows-ci.conf.json` 只覆盖产品名、主程序名与 identifier，继承生产资源、sidecar 和 NSIS 设置；安装检查使用独立的 `com.qzq.zpet.ci` Known Folders、注册表与进程范围，不能用 APPDATA 环境变量冒充 Windows 数据隔离。构建与验收入口见 [runner 说明](../../ops/gitea-runner/README.md)。
+`--check-pi-runtime` 在 `main.rs` 中先于 Tauri 启动处理，可在主应用运行时独立执行。`--export-profile` / `--restore-profile`（ZP-2026-0181）同样先于 Tauri 启动处理、不走单实例握手：导出可在运行时读取，恢复必须在应用退出后进行。Windows CI 用 `ops/pi/tauri.windows-ci.conf.json` 只覆盖产品名、主程序名与 identifier，继承生产资源、sidecar 和 NSIS 设置；安装检查使用独立的 `com.qzq.zpet.ci` Known Folders、注册表与进程范围，不能用 APPDATA 环境变量冒充 Windows 数据隔离。构建与验收入口见 [runner 说明](../../ops/gitea-runner/README.md)。
 
 ### 2. Capability 权限
 
@@ -146,7 +147,9 @@ WebView 主桌宠仍通过整窗 `setIgnoreCursorEvents` 切换交互性，不�
 
 `src/shell/pet-lab-window.ts` 是实验室入口的兼容 helper。当前没有用户可见入口调用它；如果历史代码仍调用该 helper，也只会打开默认控制台。历史 `section=lab` 不再是控制台有效产品 section，会回落到默认控制台 section。独立 `?view=lab` 可继续作为浏览器 / 开发 fallback 使用，但默认产品入口不应再新增或恢复独立 Lab 窗口 label，也不应重新把 Lab 接入右键菜单、聊天态菜单或控制台侧边栏。
 
-AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.ts` 持有 `main` 与 `pet-chat` 之间的可见性交接状态机。当前状态名收束为 `desktop` / `chatDocking` / `chatDocked` / `chatUndocking`。打开聊天时先创建 / 聚焦 `pet-chat` 并发出 `companion-stage-requested`，只有聊天内 companion stage 发出匹配 `companion-stage-ready` 后才隐藏主桌宠窗口；进入 `chatDocking` 前会记录主桌宠桌面态 frame snapshot，恢复桌面态时先恢复打开聊天前的位置和尺寸，再 show 主桌宠。聊天关闭、stage failed、ready timeout、窗口 destroyed / error 或 hide / restore 失败时都必须恢复或保持 `main` 可见。该 controller 只拥有窗口可见性与低敏诊断，不拥有聊天内容、桌宠动作语义或 runtime 状态。
+`src/shell/pet-chat-handoff.ts` 持有 `main` 与 `pet-chat` 的可见性交接，状态为 `desktop`、`chatDocking`、`chatDocked` 或 `chatUndocking`。首次打开后等待聊天舞台返回匹配的 `companion-stage-ready`，随后隐藏主桌宠。重开已收起的聊天时先等待舞台就绪，再隐藏主桌宠并显示聊天窗口，失败或超时仍可打开聊天。菜单栏或托盘入口由原生宿主执行同样的就绪交接。进入 `chatDocking` 前记录主桌宠桌面态 frame snapshot，回到桌面时按该快照恢复主窗的位置与尺寸。收起聊天、舞台失败、ready 超时、真实窗口销毁或交接失败都走主窗恢复规则。该 controller 管理窗口可见性与低敏诊断。[聊天轮次与表现交接](./ai/companion-chat-framework.done.md)
+
+完整聊天的关闭请求执行收起并保留 `pet-chat` WebView。宿主发送带递增版本号的认证可见性事件，聊天只采用最新状态。支持后台调度配置的 WebView 使用禁用节流设置，原生聊天活动轮次还会在支持 Web Locks 时持有锁，轮次结束即释放。页面重载、真实窗口销毁和应用退出走各自的原生请求清理。系统入口按 `pet-chat` 是否可见判断用户当前处于哪个表面。
 
 聊天内 companion stage 的 shell 职责只到 ready / failed / closing handoff、presence command 和恢复为止。它不是窗口级 recovery surface，也不拥有舞台专属动作集、控制台导航或桌宠配置入口；但作为同一只当前桌宠的 `chatDocked` Presence，它可以承接桌宠本体右键菜单、打开同一菜单的舞台常驻入口按钮和触摸反馈。主桌宠找回和全局恢复仍由系统级常驻入口、桌宠本体右键菜单与独立控制台承接。
 
@@ -176,7 +179,7 @@ Tauri 2.10.3 / Tao 0.34.8 的无装饰窗口仍走原生边缘 resize、标题�
 
 全局快捷键同属系统级 recovery surface 的轻量输入来源。当前 MVP 默认注册 `CommandOrControl+Alt+P`：macOS 上等价为 `Cmd+Option+P`，Windows / Linux 上等价为 `Ctrl+Alt+P`。快捷键只负责切换当前桌宠 Presence 的显示 / 隐藏，不打开控制台、不进入设置，也不直接调用前端 `window.hide()` / `window.show()`；它必须先读取 Rust 侧 `PetPresenceSnapshot`，再复用 Host Shell 的 `ShellPresenceAction::ShowPet` / `ShellPresenceAction::HidePet` 分派。
 
-2026-09-25 起另注册快捷输入快捷键 `CommandOrControl+Shift+Space`（ZP-2026-0076 Wave 2，`platform/shortcuts.rs` `QUICK_INPUT_SHORTCUT`；不复用 Presence 切换组合，也不占用 `Command+Space`；2026-09-26 用户已在 macOS 真实 Tauri 运行态验收，Windows 与输入法环境表现留待该平台日常使用确认）。它不修改桌宠可见性：完整聊天窗口 `pet-chat` 已打开时聚焦该窗口并发送 `z-pet://chat/focus-composer` 让 composer 接管输入焦点，避免双输入焦点；否则打开或聚焦 `pet-quick-input` 轻量输入窗口（`ToolWindowKind::QuickInput`：480×200 固定尺寸、无边框、置顶、跳过任务栏，不执行聊天 companion handoff，主桌宠保持桌面可见）。快捷输入卡片使用 Tauri `data-tauri-drag-region` 提供窗口拖动区域，关闭按钮独立响应点击；对应窗口能力授予 `core:window:allow-start-dragging`。2026-09-26 起该窗口改为透明且关闭原生阴影（`transparent: true`、`shadow: false`，`ToolWindowConfig` 新增 `shadow` 字段；原生阴影会描出整个透明矩形，圆角卡片与柔和投影改由前端 `.quick-input-surface` 承接，透明呈现已随 ZP-2026-0076 验收确认）。两个快捷键注册失败都只写低敏 native diagnostics（`system-presence-shortcut-register` / `quick-input-shortcut-register`），不阻止应用启动。
+2026-09-25 起另注册快捷输入快捷键 `CommandOrControl+Shift+Space`（ZP-2026-0076 Wave 2，`platform/shortcuts.rs` `QUICK_INPUT_SHORTCUT`；不复用 Presence 切换组合，也不占用 `Command+Space`；2026-09-26 用户已在 macOS 真实 Tauri 运行态验收，Windows 与输入法环境表现留待该平台日常使用确认）。完整聊天窗口 `pet-chat` 可见时，快捷键聚焦该窗口并发送 `z-pet://chat/focus-composer` 让 composer 接管输入焦点。完整聊天尚未创建或已收起时，打开或聚焦 `pet-quick-input` 轻量输入窗口（`ToolWindowKind::QuickInput`：480×200 固定尺寸、无边框、置顶、跳过任务栏，不执行聊天 companion handoff，主桌宠保持桌面可见）。快捷输入卡片使用 Tauri `data-tauri-drag-region` 提供窗口拖动区域，关闭按钮独立响应点击；对应窗口能力授予 `core:window:allow-start-dragging`。2026-09-26 起该窗口改为透明且关闭原生阴影（`transparent: true`、`shadow: false`，`ToolWindowConfig` 新增 `shadow` 字段；原生阴影会描出整个透明矩形，圆角卡片与柔和投影改由前端 `.quick-input-surface` 承接，透明呈现已随 ZP-2026-0076 验收确认）。两个快捷键注册失败都只写低敏 native diagnostics（`system-presence-shortcut-register` / `quick-input-shortcut-register`），不阻止应用启动。
 
 常驻入口必须能够在主窗口隐藏、被聊天 companion stage handoff 隐藏、或尚未完成首屏显示时工作。因此托盘 / 菜单栏动作优先在 Rust setup 附近注册，并走 Rust native window helper 创建或聚焦 `main`、`pet-chat` 与 `pet-console`。不要让 recovery surface 依赖一个可能正不可见、未加载或已销毁的 WebView 来转发事件。
 

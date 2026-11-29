@@ -5,6 +5,7 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { bootstrapAiPersistence } from '../ai/ai-persistence-bootstrap';
 import type { AiSettingsStore } from '../ai/ai-settings-store';
 import { normalizeAiServiceBaseURL, OPENCODE_GO_SERVICE_PRESET_BASE_URL } from '../ai/ai-service-preset-catalog';
+import { openPetChatWindow } from '../shell/pet-chat-window';
 import { parseTauriCommandError } from '../shell/tauri-command-policy';
 
 /**
@@ -230,7 +231,7 @@ export async function runPiLiveWebviewE2e(
 			});
 			void result.catch(() => {});
 			await until(() => Boolean(unlisten), Boolean, 'result listener', 10_000);
-			click(root, '[data-ai-model-action="chat"]');
+			await openPetChatWindow({ configurationId: saved.id, modelId: model });
 			chat = await until(() => WebviewWindow.getByLabel('pet-chat'), Boolean, 'native chat window') ?? undefined;
 			const chatReceipt = await result;
 			checks.push(...chatReceipt.checks);

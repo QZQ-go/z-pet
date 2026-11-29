@@ -1,6 +1,6 @@
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import { resolveSuiteAssetRef } from "./pet-suite-asset-resolver";
-import type { PetActionGroupMaterialPool } from "../state/pet-preferences-types";
+import type { PetActionGroupMaterialPool } from "./pet-suite-model";
 import {
 	adaptAppliedPetActionForMode,
 	adaptAppliedPetActionForModeResult,

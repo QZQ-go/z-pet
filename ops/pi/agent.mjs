@@ -1,11 +1,21 @@
-import { FILE_TOOL_NAMES, IMAGE_TOOL_NAMES, MAX_IMAGE_TOOL_CALLS, MAX_TOOL_CALLS, FILE_CAPABILITY, fileTools, validateFileArguments, validateFileResult, validateImageResult } from "./file-tools.mjs";
+import { FILE_TOOL_NAMES, PROCESS_TOOL_NAMES, IMAGE_TOOL_NAMES, MAX_IMAGE_TOOL_CALLS, MAX_TOOL_CALLS, FILE_CAPABILITY, PROCESS_CAPABILITY, imageCapabilities, fileTools, validateFileArguments, validateFileResult, validateImageResult } from "./file-tools.mjs";
 import { WEB_SEARCH_TOOL_NAME, MAX_SEARCH_CALLS, WEB_SEARCH_CAPABILITY, webSearchTool, validateSearchArguments, validateSearchResult } from "./web-tools.mjs";
+import {
+  WEB_FETCH_TOOL_NAME, MAX_WEB_FETCH_CALLS, WEB_FETCH_CAPABILITY,
+  webFetchTool, validateWebFetchArguments, validateWebFetchResult,
+} from "./web-tools.mjs";
+import {
+  IMAGE_MATERIAL_TOOL_NAMES, IMAGE_MATERIAL_CAPABILITY, imageMaterialTools,
+  validateImageMaterialArguments, validateImageMaterialResult,
+} from "./image-material-tools.mjs";
 import { APP_TOOL_NAMES, MAX_APP_TOOL_CALLS, APP_CAPABILITY, APP_PACKAGE_UPGRADE_CAPABILITY, appTools, validateAppToolArguments, validateAppToolResult } from "./app-tools.mjs";
 import { Agent } from "@earendil-works/pi-agent-core";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { googleGenerativeAIApi } from "@earendil-works/pi-ai/api/google-generative-ai.lazy";
+import { clampMaxTokensToContext } from "@earendil-works/pi-ai/api/simple-options";
+import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, diagnosticResponsePreview } from "./diagnostics.mjs";
 import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-catalog-runtime.mjs";
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
@@ -23,15 +33,39 @@ export const MAX_MESSAGE_PARTS = 16;
 // The host request line may carry bounded image data on top of the text frame.
 export const MAX_REQUEST_LINE_BYTES = MAX_REQUEST_BYTES + MAX_IMAGE_PARTS * (MAX_IMAGE_DATA_CHARS + 4096);
 export const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+const MAX_EXPLICIT_OUTPUT_TOKENS = 8192;
+const DEFAULT_MODEL_CONTEXT_WINDOW = 128128;
+const CONTEXT_SAFETY_RESERVE = 10000;
+const MAX_PROVIDER_RESPONSE_BYTES = 256 * 1024 * 1024;
+const PROVIDER_BYTES_PER_OUTPUT_TOKEN = 512;
 export { MAX_TOOL_CALLS } from "./file-tools.mjs";
 export const MAX_MODEL_TURNS = MAX_TOOL_CALLS + 2;
 export const FILE_TOOL_NAME = "create_text_file";
 export const PET_ACTION_TOOL_NAME = "suggest_pet_action";
 export const TOOL_NAME = FILE_TOOL_NAME;
 const REQUEST_KEYS = new Set([
-  "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools", "imageTools", "imageAnalysis",
+  "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools", "imageTools", "imageAnalysis", "dailyTools",
   "model", "apiKey", "baseUrl", "messages", "providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens",
+  "modelContextWindow", "modelMaxOutputTokens", "reasoning",
 ]);
+
+function isPositiveSafeInteger(value) {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+function automaticOutputBudget(contextWindow) {
+  const quarterContext = Math.max(1, Math.floor(contextWindow / 4));
+  const tiers = contextWindow >= 400000 ? [64000, 32000, 24000, 16000, 8000] : [32000, 24000, 16000, 8000];
+  return tiers.find((tier) => tier <= quarterContext) ?? quarterContext;
+}
+
+function resolveOutputBudget(request, contextWindow, modelOutputLimit) {
+  if (request.maxOutputTokens !== undefined) return request.maxOutputTokens;
+  const configured = request.modelMaxOutputTokens ?? modelOutputLimit;
+  const validConfiguredLimit = configured !== undefined && configured <= Math.floor(contextWindow * 0.4);
+  const budget = validConfiguredLimit ? configured : automaticOutputBudget(contextWindow);
+  return Math.min(budget, modelOutputLimit ?? budget);
+}
 
 // A cancelled turn can leave consecutive user messages in the projected
 // history. Some OpenAI-compatible gateways accept that sequence but return a
@@ -147,18 +181,23 @@ export function validateRequest(value) {
     || typeof value.fileTools !== "boolean"
     || (value.imageTools !== undefined && typeof value.imageTools !== "boolean")
     || (value.imageAnalysis !== undefined && typeof value.imageAnalysis !== "boolean")
+    || (value.dailyTools !== undefined && typeof value.dailyTools !== "boolean")
+    || (value.dailyTools === true && (!value.fileTools || !value.webSearch || !value.appTools))
     || typeof value.webSearch !== "boolean"
     || typeof value.petFeedback !== "boolean"
     || typeof value.appTools !== "boolean"
     || !value || typeof value !== "object" || Array.isArray(value)
     || Object.keys(value).some((key) => !REQUEST_KEYS.has(key))
-    || (Object.keys(value).length < 10 || Object.keys(value).length > 17)
-    || ["providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens"].some((key) => Object.hasOwn(value, key) && value[key] === undefined)
+    || (Object.keys(value).length < 10 || Object.keys(value).length > REQUEST_KEYS.size)
+    || ["providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens", "modelContextWindow", "modelMaxOutputTokens", "reasoning"].some((key) => Object.hasOwn(value, key) && value[key] === undefined)
     || (value.providerId !== undefined && !["openai", "openai-compatible", "openrouter", "anthropic", "gemini"].includes(value.providerId))
     || (value.apiFormat !== undefined && !["openai-responses", "openai-chat-completions", "anthropic-messages", "gemini-generate-content"].includes(value.apiFormat))
     || (value.servicePresetId !== undefined && (typeof value.servicePresetId !== "string" || !/^[a-z0-9-]{1,96}$/.test(value.servicePresetId)))
     || (value.credentialPolicy !== undefined && (typeof value.credentialPolicy !== "string" || !["required", "optional", "none"].includes(value.credentialPolicy)))
-    || (value.maxOutputTokens !== undefined && (!Number.isInteger(value.maxOutputTokens) || value.maxOutputTokens < 1 || value.maxOutputTokens > 8192))
+    || (value.maxOutputTokens !== undefined && (!isPositiveSafeInteger(value.maxOutputTokens) || value.maxOutputTokens > MAX_EXPLICIT_OUTPUT_TOKENS))
+    || (value.modelContextWindow !== undefined && !isPositiveSafeInteger(value.modelContextWindow))
+    || (value.modelMaxOutputTokens !== undefined && !isPositiveSafeInteger(value.modelMaxOutputTokens))
+    || (value.reasoning !== undefined && !["off", "low", "high", "max"].includes(value.reasoning))
     || typeof value.model !== "string" || !value.model.trim() || value.model.length > 256
     || typeof value.apiKey !== "string"
     || !Array.isArray(value.messages) || value.messages.length === 0 || value.messages.length > 128
@@ -247,12 +286,17 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   const request = validateRequest(input);
   let status;
   let responseFailureKind;
+  let wireOutputBudget;
   let finalText = false;
   let failed = false;
   let failureReason;
   let bytes = 0;
   let workToolCalls = 0;
   let searchToolCalls = 0;
+  let webFetchCalls = 0;
+  const isMaterialTool = (name) => IMAGE_MATERIAL_TOOL_NAMES.includes(name);
+  const isDailyTool = (name) => PROCESS_TOOL_NAMES.includes(name) || name === WEB_FETCH_TOOL_NAME || isMaterialTool(name);
+  const isWorkTool = (name) => FILE_TOOL_NAMES.includes(name) || isDailyTool(name) || name === WEB_SEARCH_TOOL_NAME;
   let petActionToolCalls = 0;
   let appToolCalls = 0;
   let imageToolCalls = 0;
@@ -260,7 +304,8 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   let emittedText = false;
   let separateText = false;
   const rawArguments = new Map();
-  const hasTools = request.fileTools || request.webSearch || request.petFeedback || request.appTools;
+  const hasWorkTools = request.fileTools || request.webSearch || request.dailyTools || request.appTools;
+  const hasTools = hasWorkTools || request.petFeedback;
   if (hasTools && typeof executeTool !== "function") {
     diagnose("agent.guard", { reason: "tool-unavailable" });
     throw new Error("tool-unavailable");
@@ -294,9 +339,19 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   }
   const connectionApiKey = route.authPolicy === "none" ? "" : request.apiKey;
   const modelBaseUrl = piBaseUrlForRoute(route) ?? request.baseUrl;
-  const catalogModel = request.servicePresetId
-    ? resolveCatalogModelMetadata({ ...request, baseUrl: modelBaseUrl, model: route.wireModelId, api: route.api }, catalogData ?? await readBundledCatalogData())
+  const catalogModel = route.servicePresetId
+    ? resolveCatalogModelMetadata({ servicePresetId: route.servicePresetId, baseUrl: modelBaseUrl, model: route.wireModelId, api: route.api }, catalogData ?? await readBundledCatalogData())
     : undefined;
+  const { contextWindow: catalogContextWindow, maxTokens: modelOutputLimit, ...catalogCompatibility } = catalogModel ?? {};
+  const contextWindow = Math.min(
+    request.modelContextWindow ?? catalogContextWindow ?? DEFAULT_MODEL_CONTEXT_WINDOW,
+    catalogContextWindow ?? Infinity,
+  );
+  const outputBudget = resolveOutputBudget(request, contextWindow, modelOutputLimit);
+  // Token-sized SSE events carry framing overhead independent of the decoded output.
+  const providerResponseLimit = Math.min(
+    MAX_PROVIDER_RESPONSE_BYTES, Math.max(MAX_RESPONSE_BYTES, outputBudget * PROVIDER_BYTES_PER_OUTPUT_TOKEN),
+  );
   // The host gates image parts on explicit vision metadata. Declaring the input
   // modality keeps Pi's downgradeUnsupportedImages from silently swapping user
   // images or tool-result images for a placeholder text block. An image-capable
@@ -308,12 +363,22 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     id: route.wireModelId, name: route.wireModelId, provider: route.upstreamProviderId, api: route.api,
     baseUrl: modelBaseUrl, reasoning: false,
     input: hasRequestImages ? ["text", "image"] : ["text"],
-    // Local request limits, not advertised model capacities or subscription prices.
-    contextWindow: 32768, maxTokens: 8192,
+    contextWindow,
+    maxTokens: outputBudget,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     ...(route.api === "openai-completions" ? { compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" } } : {}),
-    ...(catalogModel ?? {}),
+    ...catalogCompatibility,
   };
+  const useAutoReasoning = reasoning === undefined;
+  const useChatThinkingToggle = useAutoReasoning && model.reasoning && route.api === "openai-completions"
+    && ["zai", "qwen", "qwen-chat-template", "together"].includes(model.compat?.thinkingFormat);
+  // Scope the off mapping and toggle-only compatibility to Auto requests.
+  // The probe still needs the catalog's actual off support.
+  const autoModel = useAutoReasoning && model.reasoning ? {
+    ...model,
+    thinkingLevelMap: { ...(model.thinkingLevelMap ?? {}), off: null },
+    ...(useChatThinkingToggle ? { compat: { ...model.compat, supportsReasoningEffort: false } } : {}),
+  } : model;
   const { createModels, createProvider, getCurrentTools } = await import("@earendil-works/pi-ai");
   const credentials = createConnectionCredentialStore(model.provider, connectionApiKey);
   const models = createModels({
@@ -354,18 +419,39 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     };
   });
   const providerFetch = async (url, init) => {
+    let requestInit = init;
+    if (reasoning === "off" && model.compat?.thinkingFormat === "deepseek" && typeof init?.body === "string") {
+      try {
+        const body = JSON.parse(init.body);
+        if (body && typeof body === "object" && !Array.isArray(body)) {
+          body.thinking = { type: "disabled" };
+          delete body.reasoning_effort;
+          requestInit = { ...init, body: JSON.stringify(body) };
+        }
+      } catch {
+        // Preserve the SDK's request if its serialized body is not JSON.
+      }
+    }
     const headers = new Headers(init?.headers);
     // Pi requires a value internally; keyless connections still send no auth header.
     if (!connectionApiKey) headers.delete("authorization");
     const turn = modelTurns;
     const started = performance.now();
-    if (capture) diagnose("provider.request", { modelTurn: turn, endpoint: diagnosticEndpoint(url), method: init?.method ?? "POST", body: diagnosticBody(init?.body) });
+    if (capture) diagnose("provider.request", {
+      modelTurn: turn,
+      endpoint: diagnosticEndpoint(url),
+      method: init?.method ?? "POST",
+      contextWindow,
+      outputBudget,
+      ...(isPositiveSafeInteger(wireOutputBudget) ? { wireOutputBudget } : {}),
+      body: diagnosticBody(requestInit?.body),
+    });
     try {
-      const response = await fetchImpl(url, { ...init, headers, redirect: "error" });
+      const response = await fetchImpl(url, { ...requestInit, headers, redirect: "error" });
       status = response.status;
       responseFailureKind = undefined;
       diagnose("provider.response", { modelTurn: turn, status, elapsedMs: Math.round(performance.now() - started) });
-      return boundedResponse(response, MAX_RESPONSE_BYTES, !response.ok
+      return boundedResponse(response, response.ok ? providerResponseLimit : MAX_RESPONSE_BYTES, !response.ok
         ? (detail) => {
           // Reuse the 8 KiB stream tap; never clone or accumulate a second body.
           // Partial/cancelled/oversized evidence cannot refine the public kind.
@@ -390,11 +476,29 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     globalThis.fetch = providerFetch;
     restoreGlobalFetch = () => { globalThis.fetch = previousFetch; };
   }
+  const executeDaily = async (name, args, toolSignal) => {
+    const fetch = name === WEB_FETCH_TOOL_NAME;
+    if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS
+      || (fetch && webFetchCalls >= MAX_WEB_FETCH_CALLS)) throw new Error("tool-cancelled");
+    workToolCalls++;
+    if (fetch) webFetchCalls++;
+    let result;
+    try {
+      const value = await executeTool(name, args, toolSignal);
+      result = fetch ? validateWebFetchResult(value) : validateImageMaterialResult(name, value);
+    } catch (error) {
+      diagnose("tool.exception", { name, error });
+      throw new Error("tool-unavailable");
+    }
+    if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
+    return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+  };
   const agent = new Agent({
     initialState: {
       systemPrompt: [...request.messages.filter((message) => message.role === "system").map((message) => message.content),
-        ...(request.fileTools ? [FILE_CAPABILITY, request.assistantContext] : []),
+        ...(request.fileTools ? [FILE_CAPABILITY, request.assistantContext, ...imageCapabilities(request)] : []),
         ...(request.webSearch ? [WEB_SEARCH_CAPABILITY] : []),
+        ...(request.dailyTools ? [WEB_FETCH_CAPABILITY, IMAGE_MATERIAL_CAPABILITY, PROCESS_CAPABILITY] : []),
         ...(request.petFeedback ? [PET_ACTION_CAPABILITY] : []),
         ...(request.appTools ? [APP_CAPABILITY, APP_PACKAGE_UPGRADE_CAPABILITY] : [])].join("\n\n"),
       model, messages: messages.slice(0, -1), tools: [
@@ -416,14 +520,14 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
               hasImage: image !== undefined,
               imageMimeType: image?.mimeType,
             })
-            : validateToolResult(outcome);
+            : validateToolResult(outcome, name);
           if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
           // Failed shell commands still carry stderr, exit status and partial output the model needs.
           if (!result.ok && !IMAGE_TOOL_NAMES.includes(name)) throw new Error(Object.hasOwn(result, "exitCode") ? JSON.stringify(result) : result.code);
           const content = [{ type: "text", text: JSON.stringify(result) }];
           if (image) content.push({ type: "image", mimeType: image.mimeType, data: image.data });
           return { content, details: result };
-        }, { imageTools: request.imageTools === true, imageAnalysis: request.imageAnalysis === true }) : []),
+        }, { imageTools: request.imageTools === true, imageAnalysis: request.imageAnalysis === true, processTools: request.dailyTools === true }) : []),
       ...(request.webSearch ? [webSearchTool(async (name, args, toolSignal) => {
         if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS || searchToolCalls >= MAX_SEARCH_CALLS) throw new Error("tool-cancelled");
         workToolCalls++;
@@ -435,6 +539,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         if (!result.ok) throw new Error(result.code);
         return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
       })] : []),
+      ...(request.dailyTools ? [webFetchTool(executeDaily), ...imageMaterialTools(executeDaily)] : []),
       ...(request.petFeedback ? [{
         name: PET_ACTION_TOOL_NAME, label: "Suggest pet action", executionMode: "sequential", replay: "never",
         description: "Suggest one allowlisted visible pet reaction or a neutral free-activity request resolved by the active suite. This does not execute external work.",
@@ -480,9 +585,10 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       const declaredTools = getCurrentTools(context.messages);
       const availableTools = declaredTools.filter((tool) =>
         modelTurns < MAX_MODEL_TURNS
-        && !((FILE_TOOL_NAMES.includes(tool.name) || tool.name === WEB_SEARCH_TOOL_NAME) && workToolCalls >= MAX_TOOL_CALLS)
+        && !(isWorkTool(tool.name) && workToolCalls >= MAX_TOOL_CALLS)
         && !(IMAGE_TOOL_NAMES.includes(tool.name) && imageToolCalls >= MAX_IMAGE_TOOL_CALLS)
         && !(tool.name === WEB_SEARCH_TOOL_NAME && searchToolCalls >= MAX_SEARCH_CALLS)
+        && !(tool.name === WEB_FETCH_TOOL_NAME && webFetchCalls >= MAX_WEB_FETCH_CALLS)
         && !(tool.name === PET_ACTION_TOOL_NAME && petActionToolCalls >= 1)
         && !(APP_TOOL_NAMES.includes(tool.name) && appToolCalls >= MAX_APP_TOOL_CALLS));
       // Pi 1.x streams carry prompts and declarations in system messages. A
@@ -495,9 +601,20 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           toolsRemoved: declaredTools.filter((tool) => !availableNames.has(tool.name)).map((tool) => ({ name: tool.name })),
           timestamp: Date.now(),
         }] };
+      const availableOutputBudget = hasWorkTools && request.maxOutputTokens === undefined && contextWindow > CONTEXT_SAFETY_RESERVE
+        ? Math.min(outputBudget, Math.max(1, contextWindow - estimateContextTokens(availableContext).tokens - CONTEXT_SAFETY_RESERVE))
+        : outputBudget;
+      wireOutputBudget = undefined;
       let responsesTerminalSeen = false;
-      return models.streamSimple(selected, availableContext, {
-        ...options, ...(reasoning ? { reasoning: useProviderReasoningDefault ? undefined : reasoning } : {}), env: {}, maxTokens: request.maxOutputTokens ?? 8192, maxRetries: 0, timeoutMs: 120000,
+      const maxTokens = availableOutputBudget;
+      const streamOptions = {
+        ...options, env: {}, maxTokens, maxRetries: 0, timeoutMs: 120000,
+        onPayload: (payload) => {
+          wireOutputBudget = payload?.max_output_tokens ?? payload?.max_completion_tokens ?? payload?.max_tokens ?? payload?.config?.maxOutputTokens;
+          // SDK auth heuristics can omit max_output_tokens on Responses.
+          if (route.api === "openai-responses" && (!isPositiveSafeInteger(wireOutputBudget)
+            || wireOutputBudget > availableOutputBudget)) throw new Error("response-budget-contract");
+        },
         headers: { ...(model.provider === "opencode-go" || request.baseUrl?.startsWith("https://opencode.ai/")
           // The Go gateway requires a session header on every endpoint family,
           // including the native-protocol inference routes used by A/G bases.
@@ -522,24 +639,44 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
               if (!hasAssistantText) throw new Error("invalid-responses-assistant-text");
             }
           }
-        }, onPayload: (payload) => {
-          // Public SDK hook protects the request ceiling, including SDK auth
-          // heuristics that would otherwise omit max_output_tokens.
-          if (!Number.isInteger(payload.max_output_tokens) || payload.max_output_tokens < 1
-            || payload.max_output_tokens > (request.maxOutputTokens ?? 8192)) throw new Error("response-budget-contract");
         } } : {}),
         fetch: providerFetch,
-      });
+      };
+      if (!useAutoReasoning || !model.reasoning) {
+        return models.streamSimple(selected, availableContext, {
+          ...streamOptions, reasoning: useProviderReasoningDefault ? undefined : reasoning,
+        });
+      }
+      // Use the native API to preserve defaults that streamSimple treats as off.
+      streamOptions.maxTokens = clampMaxTokensToContext(autoModel, availableContext, maxTokens);
+      // Older Claude models require the SDK's default 1024-token thinking
+      // budget to fit below the request's output cap.
+      if (route.api === "anthropic-messages"
+        && (autoModel.compat?.forceAdaptiveThinking === true || streamOptions.maxTokens > 1024)) {
+        streamOptions.thinkingEnabled = true;
+      }
+      if (route.api === "google-generative-ai") {
+        streamOptions.thinking = { enabled: true };
+      }
+      if (useChatThinkingToggle) {
+        // Pi uses effort presence to activate these toggles. The Auto model
+        // view disables effort serialization, so only the toggle goes on wire.
+        streamOptions.reasoningEffort = "low";
+      }
+      return models.stream(autoModel, availableContext, streamOptions);
     },
     toolExecution: "sequential",
     beforeToolCall: ({ toolCall }) => failed || signal?.aborted
-      || (FILE_TOOL_NAMES.includes(toolCall.name) && (!request.fileTools || workToolCalls >= MAX_TOOL_CALLS))
+      || (isWorkTool(toolCall.name) && workToolCalls >= MAX_TOOL_CALLS)
+      || (FILE_TOOL_NAMES.includes(toolCall.name) && !request.fileTools)
+      || (isDailyTool(toolCall.name) && !request.dailyTools)
+      || (toolCall.name === WEB_FETCH_TOOL_NAME && webFetchCalls >= MAX_WEB_FETCH_CALLS)
       || (toolCall.name === "view_image" && (request.imageTools !== true || imageToolCalls >= MAX_IMAGE_TOOL_CALLS))
       || (toolCall.name === "analyze_image" && (request.imageAnalysis !== true || imageToolCalls >= MAX_IMAGE_TOOL_CALLS))
       || (toolCall.name === WEB_SEARCH_TOOL_NAME && (!request.webSearch || workToolCalls >= MAX_TOOL_CALLS || searchToolCalls >= MAX_SEARCH_CALLS))
       || (toolCall.name === PET_ACTION_TOOL_NAME && (!request.petFeedback || petActionToolCalls >= 1))
       || (APP_TOOL_NAMES.includes(toolCall.name) && (!request.appTools || appToolCalls >= MAX_APP_TOOL_CALLS))
-      || ![...FILE_TOOL_NAMES, WEB_SEARCH_TOOL_NAME, PET_ACTION_TOOL_NAME, ...APP_TOOL_NAMES].includes(toolCall.name)
+      || !(isWorkTool(toolCall.name) || toolCall.name === PET_ACTION_TOOL_NAME || APP_TOOL_NAMES.includes(toolCall.name))
       ? { block: true, reason: "Tool execution is unavailable.", terminate: true } : undefined,
     finishTurn: ({ message }) => {
       // Pi hard-exits errors/aborts; preserve the old normal-turn-only stop hook.
@@ -579,7 +716,23 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       }
     }
     if (event.type === "message_end" && event.message.role === "assistant") {
-      diagnose("agent.message_end", { modelTurn: modelTurns, stopReason: event.message.stopReason, rawStopReason: event.message.rawStopReason, hasAssistantText: event.message.content.some((part) => part.type === "text" && part.text.trim()), reasoningApplied: useProviderReasoningDefault ? "provider-default" : reasoning ?? "agent-default" });
+      const usage = event.message.usage;
+      const hasUsage = [usage?.input, usage?.output, usage?.cacheRead, usage?.cacheWrite, usage?.totalTokens].some(isPositiveSafeInteger);
+      diagnose("agent.message_end", {
+        modelTurn: modelTurns,
+        stopReason: event.message.stopReason,
+        rawStopReason: event.message.rawStopReason,
+        hasAssistantText: event.message.content.some((part) => part.type === "text" && part.text.trim()),
+        reasoningApplied: useProviderReasoningDefault ? "provider-default" : reasoning ?? "auto",
+        ...(hasUsage ? { usage: {
+          input: usage.input + usage.cacheRead + usage.cacheWrite,
+          output: usage.output,
+          total: usage.totalTokens,
+          ...(isPositiveSafeInteger(usage.cacheRead) ? { cacheRead: usage.cacheRead } : {}),
+          ...(isPositiveSafeInteger(usage.cacheWrite) ? { cacheWrite: usage.cacheWrite } : {}),
+          ...(Number.isSafeInteger(usage.reasoning) ? { reasoning: usage.reasoning } : {}),
+        } } : {}),
+      });
       // Pi 1.3 maps missing/queued/in_progress Responses status to stop. The
       // desktop contract accepts only a completed response or budget truncation.
       if (route.api === "openai-responses"
@@ -589,18 +742,20 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       }
       const calls = event.message.content.filter((part) => part.type === "toolCall");
       if (calls.length) {
-        const fileCalls = calls.filter((part) => FILE_TOOL_NAMES.includes(part.name)).length;
+        const workCalls = calls.filter((part) => isWorkTool(part.name)).length;
+        const fetchCalls = calls.filter((part) => part.name === WEB_FETCH_TOOL_NAME).length;
         const searchCalls = calls.filter((part) => part.name === WEB_SEARCH_TOOL_NAME).length;
         const actionCalls = calls.filter((part) => part.name === PET_ACTION_TOOL_NAME).length;
         const appCalls = calls.filter((part) => APP_TOOL_NAMES.includes(part.name)).length;
         const imageCalls = calls.filter((part) => IMAGE_TOOL_NAMES.includes(part.name)).length;
         failed ||= event.message.stopReason !== "toolUse"
-          || workToolCalls + fileCalls + searchCalls > MAX_TOOL_CALLS
+          || workToolCalls + workCalls > MAX_TOOL_CALLS
           || imageToolCalls + imageCalls > MAX_IMAGE_TOOL_CALLS
           || searchToolCalls + searchCalls > MAX_SEARCH_CALLS
+          || webFetchCalls + fetchCalls > MAX_WEB_FETCH_CALLS
           || petActionToolCalls + actionCalls > 1
           || appToolCalls + appCalls > MAX_APP_TOOL_CALLS
-          || fileCalls + searchCalls + actionCalls + appCalls !== calls.length
+          || workCalls + actionCalls + appCalls !== calls.length
           || modelTurns >= MAX_MODEL_TURNS;
         if (failed) failureReason ??= "invalid-tool-call-or-budget";
         // Pi salvages incomplete JSON while streaming. Never execute a salvaged call.
@@ -608,15 +763,20 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           if (part.type !== "toolCall") continue;
           try {
             const parsedArguments = JSON.parse(rawArguments.get(index));
-            const completeArguments = FILE_TOOL_NAMES.includes(part.name)
-              ? validateFileArguments(part.name, parsedArguments)
-              : part.name === WEB_SEARCH_TOOL_NAME
-                ? validateSearchArguments(parsedArguments)
-                : part.name === PET_ACTION_TOOL_NAME
-                  ? validatePetActionArguments(parsedArguments)
-                  : APP_TOOL_NAMES.includes(part.name)
-                    ? validateAppToolArguments(part.name, parsedArguments)
-                    : undefined;
+            let completeArguments;
+            if (FILE_TOOL_NAMES.includes(part.name) || PROCESS_TOOL_NAMES.includes(part.name)) {
+              completeArguments = validateFileArguments(part.name, parsedArguments);
+            } else if (part.name === WEB_SEARCH_TOOL_NAME) {
+              completeArguments = validateSearchArguments(parsedArguments);
+            } else if (part.name === WEB_FETCH_TOOL_NAME) {
+              completeArguments = validateWebFetchArguments(parsedArguments);
+            } else if (isMaterialTool(part.name)) {
+              completeArguments = validateImageMaterialArguments(part.name, parsedArguments);
+            } else if (part.name === PET_ACTION_TOOL_NAME) {
+              completeArguments = validatePetActionArguments(parsedArguments);
+            } else if (APP_TOOL_NAMES.includes(part.name)) {
+              completeArguments = validateAppToolArguments(part.name, parsedArguments);
+            }
             failed ||= completeArguments === undefined || JSON.stringify(completeArguments) !== JSON.stringify(part.arguments);
           } catch (error) { failed = true; failureReason = "invalid-tool-arguments"; diagnose("agent.guard", { reason: failureReason, modelTurn: modelTurns, error }); }
         }
@@ -640,7 +800,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       diagnose("agent.failed", { reason: signal?.aborted ? "cancelled" : failureReason ?? (agent.state.errorMessage ? "sdk-error" : "missing-final-text"), modelTurns, status, errorMessage: agent.state.errorMessage });
       return { type: "error", kind: responseFailureKind ?? errorKind(status), ...(status >= 400 ? { status } : {}) };
     }
-    diagnose("agent.completed", { modelTurns, workToolCalls, searchToolCalls, petActionToolCalls, appToolCalls, imageToolCalls });
+    diagnose("agent.completed", { modelTurns, workToolCalls, searchToolCalls, webFetchCalls, petActionToolCalls, appToolCalls, imageToolCalls });
     return { type: "completed" };
   } catch (error) {
     diagnose("agent.exception", { modelTurns, status, error });

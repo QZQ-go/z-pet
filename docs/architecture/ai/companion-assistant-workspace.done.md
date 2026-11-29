@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-11-03（ZP-2026-0163：图片结果形状与解码预算）
+> 最后更新：2026-11-28（ZP-2026-0181：共享工作区、单宠专属绑定与助理私有目录迁入用户 profile；此前为聊天协议版本号更正为 v10）
 
 ## 所有权与入口
 
@@ -12,21 +12,24 @@
 
 ## 本机空间与身份
 
-每只桌宠存储在 Tauri app data 下 `assistant/<SHA-256(suiteId)>/`：
+每只桌宠的私有数据存储在用户 profile 的 `data/assistant-private/<SHA-256(suiteId)>/`，工作区按绑定落在 `<profile>/workspace` 或 `<profile>/workspace-<短 ID>`（ZP-2026-0181，分区合同见[用户 profile 存储](../state/user-profile-storage.done.md)）：
 
-- `workspace/`：用户托管材料和默认新成果，自动创建、跨会话保留。
-- `backups/`：更新前原件，与操作记录关联。
+- `workspace`：默认是所有桌宠共用的共享工作区，收纳用户托管材料和默认新成果；用户可在聊天空间窗把单只桌宠切换为专属工作区 `workspace-<sha256(suiteId) 前 12 位>`。绑定保存在该 suite 私有目录的 `workspace.json`，只取决于本机 suite ID，改名不影响，切换只影响后续新任务且不搬运文件；活动任务进行中时原生拒绝切换（`task-active`）。
+- 工作区首次建立时写入标准入口（ZP-2026-0181 切片 6）：`AGENTS.md` 说明目录与约定，`PROJECTS.md` 是工程索引（每个创作工程一行：入口、状态、当前版本、最近完成的阶段），另有 `projects/`、`work/`、`deliverables/` 三个空目录；另有始终存在的两个宿主入口：命令临时目录 `.tmp/` 与宿主维护的 `ENVIRONMENT.md`（PATH、临时目录、常用工具位置）。不初始化 Git，也不建空工程。指导模板随二进制编译，已存在的条目（含符号链接）一律不覆盖，用户删掉的入口不重建。指导文件写明人格由 suite library 持有、各宠记忆 / 权限独立、工程生命周期（在制 / 现役 / 退役 / 搁置）和删除桌宠后的处理，并且自己不是权限来源：宿主不从工作区读取权限，授权始终来自当前 suite 与本轮用户要求；每轮上下文向模型点明这一点。
+- `backups/`：结构化写入与编辑前的原件，与操作记录关联，随 suite 私有数据保存而不进入共享工作区。
+- 创作工程承接生成任务（ZP-2026-0181 切片 5）：`pet_hatch_start` 把任务交给当前工作区里的工程 `projects/<名称>-<6 位随机>/`。宿主在用户确认后独占创建工程目录，写入 `project.json`（宿主维护：生命周期、最近完成阶段、继续入口、生成任务与导出）和初始 `README.md`，任务目录放在 `hatch/<taskId>/`。`projectId` 续做已有工程并把新任务追加进去；`projectPath` 使用用户指定的位置——工作区内直接可用，工作区之外（含经符号链接指到工作区外的位置）要求完全开放或本任务已取得覆盖它的写入授权，profile 内的私有位置一律拒绝。`pet_hatch_status` / `pet_hatch_cancel` / `pet_hatch_prepare_install` / `authoring_attach_image` 先在 application support 的任务根找任务，再按当前工作区 `projects/*/project.json` 的登记找到承接它的工程（只认登记过的任务，扫描规模有上限）；状态变化写回工程记录与 `PROJECTS.md`。应用工具合同 v13：`pet_hatch_start` 新增 `projectId` / `projectPath`，结果新增成对的 `projectId` / `projectPath`，经由旧版宿主路线启动的结果没有这两个字段。
+- 可编辑工程由 `skill_run` 的 `project` 承接：`project` 是 `projects/` 下已有工程的目录名，或用户指定的位置（授权规则同 `pet_hatch_start`）。构建快照仍在工作区 `authoring/` 下（`runDirectory` 合同不变），宿主只向脚本注入按授权解析的工程根 `ZPET_AUTHORING_PROJECT_ROOT`；`inputs` 此时还可以是目标工程里的普通文件（快照里仍平铺到 `inputs/<文件名>`，同名拒绝）。`assemble.py` 在工程模式下就地写入 `authoring.json`（以工程里已有的一份为准；与分块不一致报 `project-config-conflict`）、`picture/` 当前成品、`assets/source/` 输入历史、`records/`（追加）与 `exports/<桌宠名>-v版本.zpet`（同一版本只导出一次，`output-exists`）；已有 `README.md` 与 `planning/` 不动，上游组装器需要的 `picture/` 引用先暂存到运行目录。宿主在 `exitCode` 为 0 时读运行目录里的公开报告，把导出登记进 `project.json`（`currentVersion`、状态改为“现役”）与 `PROJECTS.md`；结果带 `projectPath`。不带 `project` 的旧行为不变（运行目录下的 `project/` 副本）。
 - `state.json`：版本 1，权限模式与最近 100 个任务；记录目标、工具、结果、字节数、时间及备份路径；命令另记 command / exitCode / outputPath，不存储读取正文。新增审计字段可选，旧状态仍可读。任务另保存可选 conversationId / messageId，来自请求上下文，随任务创建原子持久化，用于恢复聊天轮次归属；诊断关闭不影响这些字段。
 
-新建、默认模板副本、复制及导入分配 `suite-<UUID>`，现有本机 ID 不迁移。重命名保留 ID；删除不删除私人 assistant 目录。删除确认按原生探测结果说明文件是否保留，保留项可在控制台空间管理的“已保留”中继续查看。后续新宠不会复用旧 ID。工作空间、权限和任务均不进入 preferences suite 或 `.zpet`；结构化文件工具拒绝读取应用私有元数据、备份或其他桌宠空间。用户可通过明确的原生结果入口查看自己的备份。Windows 已授权终端具有当前用户的实际文件权限，不能用该结构化工具保护宣称任意 PowerShell 脚本也受文件隔离。
+新建、默认模板副本、复制及导入分配 `suite-<UUID>`，现有本机 ID 不迁移。重命名保留 ID；删除不删除 suite 私有目录，也不删除任何工作区。删除确认按原生探测结果区分：使用共享工作区的桌宠删除后文件继续供其他桌宠使用，绑定专属的桌宠删除后其专属目录成为保留项，可在控制台空间管理的“已保留”中继续打开。后续新宠不会复用旧 ID。工作区绑定、工作权限、任务记录和私人记忆均不进入 preferences suite 或 `.zpet`；结构化文件工具只把当前绑定的工作区当作自有空间，profile 根下其余子树（`data/`、凭据、其他桌宠的专属工作区）、application support 与凭据文件一律私有。
 
 ## 空间管理只读投影（ZP-2026-0154）
 
 控制台套组页的“空间管理”不复用聊天 owner 能力，而是通过 `src-tauri/src/commands/assistant/spaces.rs` 的独立只读投影读取空间摘要与文件视图：
 
 - `assistant_spaces_list`（仅 `pet-console`）列举摘要；`assistant_suite_space_probe` 返回 exists / absent / unknown 与可复制位置；`assistant_space_snapshot`（仅 `pet-assistant-space`）按已验证的空间标识读取文件；`assistant_space_open_folder` 供控制台 / 空间窗打开验证后的空间目录，`assistant_space_open_result` 与 `assistant_space_reveal_result` 仅由空间窗打开通过路径身份校验的目标。六个命令均在共享 IPC policy 中有对应窗口范围。
-- 归属由完整 canonical 快照、`assistant/<SHA-256(suiteId)>/` 目录键、`space.json` 与任务记录中的 suiteId 共同派生：canonical 中存在即 attached；canonical 可读且套组已移除才是 preserved；canonical 不可读、sidecar 损坏、目录身份不符或路径不安全一律 unconfirmed 并带原因，绝不把失败当作已删除。
-- sidecar 只保存曾登记名称与登记时间，不能推翻当前 canonical 名称；无 sidecar 的旧目录（包括 `restore_backup()` 直接替换 canonical 后留下的目录）显示为“未命名空间”，不补造删除时间或宠物名称。
+- 归属按工作区派生（ZP-2026-0181）：共享工作区固定为 `shared`，只占一条并列出当前绑定到它的桌宠；专属工作区以 12 位短 ID 为键，canonical 短 ID 命中即 attached；canonical 可读且该 suite 已移除，而 `space.json` 或任务记录能验证原 suite 才是 preserved；canonical 不可读、记录损坏、目录身份不符或路径不安全一律 unconfirmed 并带原因，绝不把失败当作已删除。
+- sidecar 只保存曾登记名称与登记时间，不能推翻当前 canonical 名称；无 sidecar 的专属工作区（包括 `restore_backup()` 直接替换 canonical 后留下的目录）显示为“未命名空间”，不补造删除时间或宠物名称。套组移除只为绑定专属且目录已存在的 suite 写 sidecar；使用共享工作区的 suite 删除后不产生保留项。
 - 列表默认不初始化目录、不写任务状态：`space_snapshot` 只读 workspace 与 state，坏 state 仍返回文件。扫描有 `MAX_SPACES` 预算与 `truncated` / `unreadable_count`，不追随符号链接或 Windows reparse point，不接受越界路径。
 - 删除与任务收敛共用归属事实：`begin_task_at_with_chat_origin` 在 canonical 确认套组已移除时拒绝新任务（`suite-removed`），`PreparedFileOperation` 与 `PreparedAppOperation` 在下一个工具边界复查同一条件并取消，canonical 不可读不阻断任务。浏览器预览没有原生投影，空间窗只显示“请在桌面应用中查看这个空间的文件”，不伪装文件操作可用。
 
@@ -66,7 +69,7 @@
 
 终端使用独立的本任务 `execute` 授权；即使 cwd 位于自有空间，也不能借普通文件授权自动执行。`approval` 首次显示完整命令与本任务终端范围，后续命令复用；`full` 直接执行。cwd 只是工作目录，授权可覆盖当前用户的跨目录文件与网络操作。终端拒绝或任一资源拒绝后，本任务不能再通过 bash 绕行。模型不能授予或修改权限。
 
-macOS 通过 `/usr/bin/sandbox-exec` 启动 `/bin/bash --noprofile --norc`；系统无法应用隔离时返回 `shell-sandbox-unavailable`，不降级为无隔离执行。继承环境清空后仅显式提供 PATH / HOME / USER / LANG / LC_ALL / TMPDIR，不继承 provider keys、shell 初始化钩子或 loader 注入。应用私有目录由系统文件规则禁止访问；AppleEvents 也禁用。只读任务的命令禁止写文件（`/dev/null` 除外），需要在空间创建新总结时使用结构化 write；不能借终端覆盖已有自有材料。
+macOS 通过 `/usr/bin/sandbox-exec` 启动 `/bin/bash --noprofile --norc`；系统无法应用隔离时返回 `shell-sandbox-unavailable`，不降级为无隔离执行。继承环境清空后仅显式提供 PATH / HOME / USER / LANG / LC_ALL / TMPDIR，不继承 provider keys、shell 初始化钩子或 loader 注入。命令环境（ZP-2026-0181 切片 8，`assistant/environment.rs`）：PATH 来自一份固定候选表里真实存在、不是符号链接、属于 root 或当前用户且不可被他人写入的目录（`~/.local/bin`、`~/bin`、`~/.cargo/bin`、`~/.npm-global/bin`、Homebrew 与系统目录），不读取登录 shell 的初始化结果；`TMPDIR` 指向当前工作区的 `.tmp/`，不再把临时文件混进工作区根；发现结果（PATH、临时目录、常用工具位置，只有路径）写进工作区由宿主维护的 `ENVIRONMENT.md`，内容变化时原子更新，供后续轮次与其他桌宠复用。沙箱最后一条规则只对工作区父目录放行 `file-read-metadata`，因此 `ls -la .` 这类会 stat `..` 的惯用命令可用，列出或读取父目录中的内容仍被拒绝。被信号终止的进程按 shell 惯例回报 `128 + 信号`，与未找到（127）、不可执行（126）、超时、取消、权限变化在结果里可区分。工作区之外的绝对路径在授权前先解析符号链接祖先（macOS 的 `/tmp`、`/var`），审批卡与授权按真实路径记录；工作区内的路径不变，符号链接仍被拒绝；Windows 不做别名解析，继续在规范化前拒绝 reparse point。应用私有目录由系统文件规则禁止访问；AppleEvents 也禁用。只读任务的命令禁止写文件（`/dev/null` 除外），需要在空间创建新总结时使用结构化 write；不能借终端覆盖已有自有材料。
 
 Windows 以当前用户启动系统 Windows PowerShell 5.1，使用 `-NoProfile -NonInteractive` 与隐藏窗口；`bash` 只是工具名，模型提示明确使用 PowerShell 语法。继承环境先清空，再提供必要的系统、用户及已安装程序路径，TEMP / TMP 指向当前工作空间；不继承 provider keys、代理凭据、`NODE_OPTIONS` 或 `PSModulePath`。固定引导脚本在进程加入 kill-on-close Job Object 后才通过 stdin 接收 UTF-8 编码的用户命令，输出也设为 UTF-8，避免用户脚本抢在监管绑定前启动后代。Job 创建或绑定失败返回 `shell-supervision-unavailable`，不会执行用户脚本。
 
@@ -86,11 +89,20 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 免费入口受服务商额度和网络约束；首版不静默转投其他服务。研究与实现验收见 [ZP-2026-0052](../../tasks/done/ZP-2026-0052-companion-web-search.md)。
 
+## 完整聊天的日常工具
+
+- `web_fetch` 由原生 broker 发起公开 HTTP(S) GET，支持 UTF-8 HTML、纯文本与 Markdown。DNS 查询拒绝任何非公网结果并将解析地址固定到本次连接，逐跳核对重定向，关闭系统代理和浏览器状态传递。整次请求上限 25 秒、5 次重定向、512 KiB 网页响应、24 KiB 正文、10 个候选和 64 KiB 工具结果。正文与候选均为不可信资料。回执带请求和最终 URL、HTTP 状态、媒体类型、抓取时间及截断状态。普通任务记录只保留净化的来源与结果元数据。
+- 需审批模式分别确认每个网页或图片请求。显式停止、任务结束、切宠和权限变化均经原生任务规则复核。拒绝记入本任务，阻止以终端替换，也检查重定向目标是否已被拒绝。图片导入只接受当前任务的网页候选和来源配对，或用户当前消息直接提供的图片 URL。图片字节读取上限 8 MiB，导入仅向当前宠的创作空间发布。
+- `exec_start` 复用 `bash` 的 `execute` 授权、工作目录、macOS 沙箱和 Windows Job Object。每个任务可有一个运行中的进程会话，可用 `write_stdin` 输入最多 16 KiB UTF-8、关闭 stdin、轮询或终止。单次轮询最长等待 5 秒，stdout 与 stderr 增量缓冲分别 12 KiB，丢失字节通过 `truncated` 记录。绝对时限仍默认 120 秒、最多 600 秒。读取终态前核对退出码，权限变化或任务退出回收进程，会话 ID 与 stdin 内容不写入普通任务记录。
+- `image_crop` 复用结构化文件读取授权及源文件身份，按 EXIF 方向矫正后原图像素坐标裁切，输出 PNG、JPEG 或 WebP。输出不超过 8 MiB，与下载图片一样使用内容和来源身份命名，独立写入 `authoring/inputs/`，以 `authoring/provenance/` 回执记录来源、哈希及裁切区域。只读任务拒绝新增图片文件，已留下的合法产物可按已有成果打开和定位。创作阶段见 [Hatch 作者工作流](../assets/zpet-hatch-authoring-pipeline.done.md#公开图片素材与裁切)。
+
 ## 应用工具与桌宠包导入
 
 > 2026-10-27 已实施：按 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)移除安装最终确认，安装由 app-owned job 承载并由 `main` 唯一执行（[ZP-2026-0153](../../tasks/done/ZP-2026-0153-live-zpet-install-service.md)）。本节以下文字已按实现更新；preview 指纹、信任勾选与聊天生命周期依赖不再是契约。
 
-当前协议 v7 保留独立的 `fileTools` / `webSearch` / `assistantContext` / `petFeedback` / `appTools` 能力位，并新增 `imageTools` / `imageAnalysis` 门控，仅 `pet-chat` 聊天窗口且存在活动任务时由 Rust 侧开启；quick-input 等其他窗口不注册应用工具。`ops/pi/app-tools.mjs` 拥有二十六个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`skills_load`、`skills_read_reference`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install`、`authoring_check`、`suite_package_status` 为只读或宿主内执行，`authoring_attach_image` 把授权聊天附件原子交接为作者 workspace artifact；`suite_package_install`、`suite_package_upgrade`、`suite_package_restore`、`suite_package_select`、`pet_hatch_start`、`pet_hatch_retry`、`skills_set_external_discovery`、`skill_run` 由宿主执行并产生副作用；`suite_package_inspect`、`suite_package_preview_install` 是只读摘要；`suite_activate` 仍需用户确认。`memory` 按操作分类：read 只读，add/patch/remove 由宿主直接维护当前宠的私人记忆。应用工具契约 `toolVersion` 为 v12（v12 增加显式桌宠包升级与上一版本恢复），worker 传输协议自 ZP-2026-0159 起仍为 v7。工具名只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。
+`app_list_capabilities` 返回宿主的完整能力清单，当前有 33 项。宿主和 Pi worker 都接受最多 64 项，应用工具结果仍受 64 KiB 字节上限约束。原生集成测试使用实际清单和打包 worker，确认模型收到工具结果后能继续完成回复。
+
+聊天协议 v10 独立声明 `fileTools`、`webSearch`、`assistantContext`、`petFeedback`、`appTools`、`imageTools`、`imageAnalysis` 与 `dailyTools`；仅 `pet-chat` 活动任务可开启 dailyTools，标题与 quick-input 不注册这些日常工具。`ops/pi/app-tools.mjs` 拥有二十六个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`skills_load`、`skills_read_reference`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install`、`authoring_check`、`suite_package_status` 为只读或宿主内执行，`authoring_attach_image` 把授权聊天附件原子交接为作者 workspace artifact；`suite_package_install`、`suite_package_upgrade`、`suite_package_restore`、`suite_package_select`、`pet_hatch_start`、`pet_hatch_retry`、`skills_set_external_discovery`、`skill_run` 由宿主执行并产生副作用；`suite_package_inspect`、`suite_package_preview_install` 是只读摘要；`suite_activate` 在用户请求且目标唯一时直接执行。`memory` 按操作分类：read 只读，add/patch/remove 由宿主直接维护当前宠的私人记忆。应用工具契约 `toolVersion` 为 v16（v12 增加显式桌宠包升级与上一版本恢复，v15 将切换和 Skill 源设置改为明确指令直执行，v16 增加生成计划范围授权），聊天 worker 传输协议为 v10。工具名只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。
 
 `authoring_check`（ZP-2026-0158 A/B/C/D）是只读就绪检查：六阶段（skill / runtime-managed-python / runtime-node / authoring-component / image-input / image-provider）由 `contracts/authoring-readiness.v4.json` 冻结（v1-v3 保留为历史），worker 与 Rust 结果校验、renderer 类型投影共享同一 fixture。事实只读获得——受管 Python 版本来自 `resources/authoring/python/python-runtime.json`，随包 Node 版本来自 runtime manifest，作者组件按 `authoring-components.json` 与固定四文件哈希验证；这些检查不 spawn。`authoring-component` 可报告 `ready`、`missing`、`unknown`、`invalid` 或 `version-mismatch`。生图 provider 只报配置存在性（`ai_credential_ref_present` 只读路径，不创建凭据目录，不返回明文）。v4（0158 C）增加固定来源 `zpet-v2-assembler` 组件事实；v3（0158 B）起 `runtime-managed-python` 的 `ready` 由已交付运行时与版本事实支持，系统解释器永不满足该阶段；v2（0158 D）起 `image-input` 路由感知，状态跟随 Pi transport 开关（ready/unsupported）。B/C/D 的工具与身份拼写（`skill_run`、`suite_package_status`、fingerprint/requestId/payloadSha256/operationId 交接）在任务文档“冻结交接”一节定稿。
 
@@ -98,7 +110,7 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 `revision` 仍是 `SKILL.md` 的发现指纹，脚本及输入的实际版本由本次快照清单的文件 hash 确定，不能将入口指纹当作整个目录的 hash。执行前逐文件复核大小、SHA-256、链接与新增文件，并核对审计清单自身；副本编辑、资源替换或额外可导入模块返回 `snapshot-changed`，须发起新的调用与确认卡。源目录在卡片出现后变化不会替换已经钉住的副本；后续调用会复制新内容，每次重新确认，不存在跨执行批准缓存。拒绝、取消、任务结束与重启不恢复旧批准。工作副本属于同一 OS 用户，允许作者查看和编辑，但编辑后不能继续沿用该次批准；此机制、环境清理和 chmod 都不是 OS 文件沙箱，无法约束脚本访问同用户其他可读文件。运行时兼容问题由 readiness 的组件版本/状态、稳定 broker 错误码及脚本真实退出码/有界 stderr 分别说明，审计只保存相对文件身份与低敏操作摘要。
 
-内置制作 Skill 的 `scripts/assemble.py` 使用相同 `skill_run` 快照执行机制。native 仅在 v4 readiness 的作者组件、受管 Python 和 Node 都 ready 时注入作者组件根目录、canonical validator 与 Node 的绝对路径；适配器再限制图像输入为快照 `inputs/` 中的 PNG/WebP，并固定输出 `package.zpet`。canonical validator 的 `passed` 是唯一成功门槛；随后 `suite_package_select` 将包交回已有 inbox 交接，不增加第二套安装状态。
+内置制作 Skill 的 `scripts/assemble.py` 使用相同 `skill_run` 快照执行机制。native 仅在 v4 readiness 的作者组件、受管 Python 和 Node 都 ready 时注入作者组件根目录、canonical validator 与 Node 的绝对路径；适配器再限制图像输入为快照 `inputs/` 中的 PNG/WebP，并固定输出 `package.zpet`。canonical validator 的 `passed` 表示构包成功。用户要求安装时，Agent 用成品路径调用 `suite_package_install({path})`，宿主将包交给现有 inbox 和安装 job。
 
 `suite_package_status`（ZP-2026-0158 D 首次作为第 21 个工具加入）按 `suite_package_install` / `suite_package_upgrade` / `suite_package_restore` 返回的 operationId 只读查询既有 install-jobs 事实源（与外部 CLI 同源，含 evidence 对账），只回 status / operationKind / suiteId / suiteName / assetCount / errorCode / updatedAt——committed 才携带套组事实，pending 族保持空值，failed 携带错误码；payload 路径、origin、instance 等路由证据不进入模型结果。pending 全程保留同一 operationId，轮询受共享应用工具调用预算约束；job 缺失返回 `install-job-not-found` 而不重投，重启后仍可查原任务终态。
 
@@ -106,7 +118,9 @@ ZP-2026-0173 在 v12 新增 `suite_package_upgrade` 与 `suite_package_restore`�
 
 `authoring_attach_image` 支持三种互斥输入：聊天的 `attachmentId + storageRef`、图片文件 `path`，或已有原生生成图的 `hatchTaskId + slotId`。原生槽位只映射已生成且可解码的当前 final/raw 文件，状态返回有界 `availableImages` 与截断标记；交接以内容 hash 命名并保留已复制的旧候选，不接收私有路径、不发起生成，详见 [作者产线](../assets/zpet-hatch-authoring-pipeline.done.md#native-generation-plan-zp-2026-0158)。外部文件路径复用当前任务的 native `read` 授权：原有私有根、单文件 scope、拒绝、取消与身份变化规则全部生效；不是由模型声明“已授权”便放行。执行时以 descriptor-pinned 二进制读取复核身份，最多 8 MiB，并以内容 hash 派生 `external-…` artifact ID；模型结果只含 `authoring/inputs/` 相对路径、hash、字节数与媒体类型，不含源文件绝对路径。artifact 通过同目录完整临时文件原子发布，拒绝覆盖不同内容或链接目标，后续 `skill_run.inputs` 使用相同交接合同。
 
-只读工具（含脱敏后的 `ai_connection_list`，仅连接名、协议、模型与能力状态，不含凭据；`skills_list` 的 Skill 条目只回 id、名称、描述、来源与诊断，来源摘要另含已知源路径；`pet_hatch_status` / `cancel` 回低敏任务快照投影）由 Rust `assistant/app_tools.rs` 本地执行。需要宿主确认的副作用工具生成 HostRequest 把任务置为 `waiting-host`，暂停 worker 时钟；pet-chat 前端执行器（`src/assistant/assistant-app-tools.ts`）轮询快照发现请求后渲染确认卡，用户在卡片上确认或拒绝，经 `assistant_resolve_app_tool` command 回传，Rust 按 per-tool 严格 schema 校验宿主结果后才发给模型。`full` 权限也不能绕过这些确认卡——确认只存在于前端 UI，模型无法伪造。memory 写操作直接由 Rust 执行，按操作受只读、版本、suite 和取消边界限制，不产生通用确认卡。auto 类请求（select 之后 Agent 主动触发的 inspect / preview）不需要确认卡，由执行器自动执行一次（按 request id 去重）。
+只读工具（含脱敏后的 `ai_connection_list`，仅连接名、协议、模型与能力状态，不含凭据；`skills_list` 的 Skill 条目只回 id、名称、描述、来源与诊断，来源摘要另含已知源路径；`pet_hatch_status` / `cancel` 回低敏任务快照投影）由 Rust `assistant/app_tools.rs` 本地执行。宿主介入的副作用工具生成 HostRequest 把任务置为 `waiting-host`，暂停 worker 时钟；pet-chat 前端执行器（`src/assistant/assistant-app-tools.ts`）轮询快照发现请求，auto 请求直接执行，confirm 请求由输入框附近的统一宿主授权入口呈现（ZP-2026-0183，时间线上没有专属确认卡），用户允许或拒绝后经 `assistant_resolve_app_tool` command 回传，Rust 按 per-tool 严格 schema 校验宿主结果后才发给模型。`full` 权限也不能绕过这些授权——确认只存在于前端 UI，模型无法伪造。未知或不支持的 confirm 工具在执行器 `observe` 时立即以 `unsupported-tool` 失败收尾，不留占位卡。
+
+ZP-2026-0183（契约 v16）的三态分类：`suite_activate`（目标唯一即直切、同名普通对话澄清）与 `skills_set_external_discovery`（明确指令直接应用）为 auto；`pet_hatch_start` / `pet_hatch_retry` 的 kind 由已同意生成计划动态决定——成功的计划 start 在 `resolve_app_tool` 登记花费范围身份（服务、凭据接收方、参考图与额度哈希，仅内存，重启保守失效）与对话锚点，覆盖同一对话内相同计划的 start 与已登记任务的续作（retry-slot / resume-submission / rerun-qa / repackage，额度由任务自身预算强制）；`skill_run` 在内置 Skill 的入口脚本与随包 `production-sync.json` 逐文件 sha256 一致时为 auto，外部 / 导入脚本与身份不可验证脚本保持 confirm。memory 写操作直接由 Rust 执行，按操作受只读、版本、suite 和取消边界限制。安装与包检查的 auto 请求按 request id 去重。已知路径或投递回执时直接使用安装工具。仅缺少包输入时，`suite_package_select({})` 直接打开系统文件选择器，`sourceKind: "directory"` 则打开目录选择器；取消会返回 `user-declined`。
 
 桌宠包投递有两个输入面：聊天内的 `workspace/inbox/<requestId>/payload.zpet|payload.zip|package/` 加 Agent 最后写入的 `request.json` ready marker 和应用写入的 `receipt.json` 持久回执（`assistant/inbox.rs`，上限 16 个并发 request，满则 `inbox-full`），以及外部客户端使用的持久投递区 `install-jobs/drop/<operationId>/`。两者都只是输入：`suite_package_install` 把合法 payload 交给 app-owned 安装 job（`commands/install_jobs.rs`，状态 received → validating → queued → installing → committed|failed），由 `main` 执行器唯一 claim、写入 canonical 并回写 `install-jobs/evidence/<operationId>.json` 提交证据。安装不再有 preview 指纹、`preview-expired` / `preview-mismatch` 契约或最终确认，也没有 `awaiting-approval` 分支；同 operationId 的输入必须匹配 payloadSha256、内容策略版本与计划套组身份，否则 `operation-identity-mismatch`。Inbox 与投递区都不是第二份应用状态：preferences、asset index、聊天库与凭据不经过它们，仍由各自唯一写入者拥有。
 
@@ -118,7 +132,7 @@ Skill 是描述性工作流文档，不是权限。原生 registry（`src-tauri/
 
 注册表 Skill ID 使用 `builtin/<name>`、`import/<slug>`、`global:<ecosystem>/<slug>`；外部源的冒号前缀在发现缓存、前端 IPC 校验与 Pi 应用工具参数中保持一致。来源扫描成功仍须验证该快照经过前端校验后可显示并加载，不能仅以原生发现数量作为页面验收。
 
-聊天侧在发送边界（`pet-chat-bootstrap` 每轮创建 responder 时）调用 `skills_chat_snapshot` 捕获已发现 Skill 的 bounded 正文快照；`pet-chat-ai-responder` 每轮把已发现 Skill 的短描述装配进 system prompt（预算内），Agent 再用只读 `skills_load({skillId})` 按需获取入口，随后用 `skills_read_reference({skillId,path})` 读取该入口 `references/` 下的单个有界文档，用户写 `$skill-name` 时直接指定其快照正文。`suppressPersona` 内部请求不查阅；`skill-metadata` / `skill-load` 低敏 trace 记录 id、指纹、来源、加载与截断状态，不记正文。Reference 读取沿用原生应用工具审计，记录 Skill ID、相对路径、结果、字节数及成功读取的入口指纹和资源哈希，不保存正文。设置页位于控制台「助理 Skill」，只提供外部来源总开关和刷新、导入、移除操作；桌宠经 `skills_list` / `skills_set_external_discovery` 协助查看状态与修改总开关，写入全部走确认卡。Skill 内容不能绕过现有 `approval / full` 权限、工具白名单、取消与审计；`PetKnowledgeSkill` lore 与可执行 Skill registry 保持分离。
+聊天侧在发送边界（`pet-chat-bootstrap` 每轮创建 responder 时）调用 `skills_chat_snapshot` 捕获已发现 Skill 的 bounded 正文快照；`pet-chat-ai-responder` 每轮把已发现 Skill 的短描述装配进 system prompt（预算内），Agent 再用只读 `skills_load({skillId})` 按需获取入口，随后用 `skills_read_reference({skillId,path})` 读取该入口 `references/` 下的单个有界文档，用户写 `$skill-name` 时直接指定其快照正文。`suppressPersona` 内部请求不查阅；`skill-metadata` / `skill-load` 低敏 trace 记录 id、指纹、来源、加载与截断状态，不记正文。Reference 读取沿用原生应用工具审计，记录 Skill ID、相对路径、结果、字节数及成功读取的入口指纹和资源哈希，不保存正文。设置页位于控制台「助理 Skill」，只提供外部来源总开关和刷新、导入、移除操作；桌宠经 `skills_list` / `skills_set_external_discovery` 协助查看状态与修改总开关，收到明确开启或关闭指令后直接应用并回报结果。Skill 内容不能绕过现有 `approval / full` 权限、工具白名单、取消与审计；`PetKnowledgeSkill` lore 与可执行 Skill registry 保持分离。
 
 Skill 的 `name`、`description` 仍是运行时契约；Skill 可在未知 frontmatter 中增加 `x-zpet-display-name-<locale>` 与 `x-zpet-display-description-<locale>`，仅用于控制台展示和搜索，缺失时分别回退到英文原文，绝不改变 `$name` 调用 token 或发送给模型的 canonical metadata。
 
@@ -157,15 +171,15 @@ Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-front
 
 每次原生请求生成新的 `chat-<UUID>`，重试不复用历史 task ID。任务 ID 遵守原生入口的 1–160 位 ASCII 字母、数字、`-`、`_`、`.` 白名单；带冒号的观测 trace ID 不能充当 task ID。任务状态为 running / waiting-approval / waiting-host / completed / failed / cancelled / interrupted。每只桌宠同一时间仅一个活动任务；任务结束清除临时授权。审批等待与宿主确认等待都不消耗模型的活跃超时预算。
 
-原生快照是权限、审批、目标与结果事实源。聊天标题行右侧通过“空间”入口打开 `pet-assistant-space` 单例非模态窗口；权限选择仍在 composer，审批展示真实范围与远端模型内容说明，工作过程按轮次插入用户消息与回复之间，活动步骤展开、结束收起，手动选择优先。空间文件与跨对话最近任务列表属于当前桌宠，在独立空间回看；聊天仅投影当前会话可见消息所关联的工作过程与成果。Tauri 打开成果只接受当前空间中的常规文件或该桌宠记录中的实际产物 / 备份；命令只把 outputPath 当作输出文件，cwd 不作为成果；控制台仅额外获得打开保留空间的入口。空间窗口通过专用 capability 取得自身基本窗口操作；聊天额外取得恢复最小化窗口能力。Rust `reader` 只允许空间窗读取快照和打开 / 定位验证过的结果，`owner` 继续把权限修改、审批、停止和资料选择限制在 `pet-chat`。空间窗关闭只清理自己的轮询，不取消聊天任务。窗口间仅同步显式选择的 suite ID 与名称，空间快照由新窗口直接读取原生事实源；切换 suite 丢弃旧请求结果。
+原生快照是权限、审批、目标与结果事实源。聊天标题行右侧通过“空间”入口打开 `pet-assistant-space` 单例非模态窗口；权限选择仍在 composer，审批展示真实范围与远端模型内容说明，工作过程按轮次插入用户消息与回复之间，活动步骤展开、结束收起，手动选择优先。空间文件与跨对话最近任务列表属于当前桌宠，在独立空间回看；聊天按轮次投影可见工作过程，最终交付文件由 Agent 在终态回复中通过 Markdown 文件链接选择，不将每次成功写入自动追加为成果卡。文件链接打开与定位复用 Tauri 结果命令的路径校验，右键菜单另提供复制本机路径。Tauri 打开成果只接受当前空间中的常规文件或该桌宠记录中的实际产物 / 备份；命令只把 outputPath 当作输出文件，cwd 不作为成果；控制台仅额外获得打开保留空间的入口。空间窗口通过专用 capability 取得自身基本窗口操作；聊天额外取得恢复最小化窗口能力。Rust `reader` 只允许空间窗读取快照和打开 / 定位验证过的结果，`owner` 继续把权限修改、审批、停止和资料选择限制在 `pet-chat`。空间窗关闭只清理自己的轮询，不取消聊天任务。窗口间仅同步显式选择的 suite ID 与名称，空间快照由新窗口直接读取原生事实源；切换 suite 丢弃旧请求结果。
 
 原生每轮建立内部任务用于取消和授权边界，不等于需要展示工作卡。聊天仅把存在文件操作或已观察到授权请求的任务投影到工作卡和空间最近任务；普通文本轮次只展示消息。前端在授权解决期间保留工作身份，切宠清空观察记录，轮询按最新快照裁剪；原生持久记录和取消逻辑不受此展示过滤影响。已完成的新任务可在聊天重开后按 conversationId / messageId 恢复；同一用户消息的重生成按可见回复创建时间选择对应尝试。无关联字段的旧完成任务不猜测插入历史，当前窗口还可从 runner-dispatch 的 requestId / conversationId / messageId 建立精确临时关联，兼容尚未重启的旧原生进程；不从日志存储反查，不按标题或当前会话猜测。
 
-批准之后才发送工作 started / ended 事件，拒绝不伪造 working；UI 等待审批时暂停工作表现。停止、窗口关闭、切宠与宿主退出取消后续调用并回收 worker，已发生操作仍留记录。重启把未终结任务标为 interrupted，移除旧审批，不自动恢复任务。
+原生 broker 在批准后才执行待授权操作并发出相应工作事件。收起完整聊天时，原生任务与待审批请求留在原轮次，桌宠暂停工作表现。重开后，允许或拒绝仍针对该请求。显式停止、切宠、真实窗口销毁、页面重载或宿主退出取消相应的调用并回收 worker，已发生操作保留记录。重启把未终结任务标为 `interrupted` 并清除旧审批，后续任务由用户发起。[聊天轮次与表现交接](./companion-chat-framework.done.md)
 
 ## 代码与验收
 
-操作记录的可选 `summary` 是白名单的本机审计投影，不是原始工具结果。24 个应用工具按类型保留有界对象名称或已校验标识、实际返回数量、来源、外部 Skill 源开关、截断标记、生成状态和素材/路由数量（memory 仅记录操作、revision、字符计数和结果；`authoring_check` 仅保留阶段数量，`authoring_attach_image` 保留附件标识与字节数，`skill_run` 保留 Skill 标识、资源数量、截断与退出码，`suite_package_status` 保留操作标识与安装状态）；`skills_load` 与 reference 的成功、失败、取消及授权拒绝保留已验证调用对象，读取字节数沿用顶层 `bytes`。不保存 Skill 正文、原始响应、任意嵌套对象、连接配置或生成 prompt；旧 state 缺少 summary 时直接兼容。摘要与任务一起持久化，重开不读取当前 Skill 文件来补造历史。
+操作记录的可选 `summary` 是白名单的本机审计投影，不是原始工具结果。应用工具按类型保留有界对象名称或已校验标识、实际返回数量、来源、外部 Skill 源开关、截断标记、生成状态和素材/路由数量（memory 仅记录操作、revision、字符计数和结果；`authoring_check` 仅保留阶段数量，`authoring_attach_image` 保留附件标识与字节数，`skill_run` 保留 Skill 标识、资源数量、截断与退出码，`suite_package_status` 保留操作标识与安装状态）；`skills_load` 与 reference 的成功、失败、取消及授权拒绝保留已验证调用对象，读取字节数沿用顶层 `bytes`。不保存 Skill 正文、原始响应、任意嵌套对象、连接配置或生成 prompt；旧 state 缺少 summary 时直接兼容。摘要与任务一起持久化，重开不读取当前 Skill 文件来补造历史。
 
 `src/assistant/assistant-operation-presentation.ts` 为聊天与空间提供统一的目标、状态、失败短说明和可选详情。`started` 在终态任务中显示已停止，`cancelled` 和 `user-declined` 不计为失败；生成 `needs-review` 显示待审阅。展示层按真实详情决定 disclosure，文件成果与命令输出继续沿既有验证过的打开入口。验证与用户界面契约见 [ZP-2026-0132](../../tasks/done/ZP-2026-0132-operation-record-disclosure.md) 和[聊天设计](../../design/chat-window-ui-design.md#工作过程时间线)。
 
@@ -187,4 +201,4 @@ Windows 验收见 [ZP-2026-0061](../../tasks/done/ZP-2026-0061-windows-pi-assist
 
 ## 私人 MEMORY.md（ZP-2026-0130）
 
-`assistant/<suite-hash>/context/` 是宿主管理的私人上下文，与 workspace 分开；通用文件工具权限不扩大。窄 app tool `memory`（app-tool contract v10，wire 仍 v7）按操作分类副作用，read 可用于只读任务，add/patch/remove 绑定当前任务 suite、版本与取消/切宠检查并直接由宿主执行，无通用确认卡。面板 read/write/undo 只向真实消费窗口授最小能力，undo 只供 pet-console。普通审计仅保存操作、revision、计数和结果，debug 内容诊断沿用既有门控。存储、迁移和撤销见 [persona 架构](./ai-pet-persona.done.md#私人长期记忆zp-2026-0130)。
+`<profile>/data/assistant-private/<suite-hash>/context/` 是宿主管理的私人上下文，与 workspace 分开；通用文件工具权限不扩大。窄 app tool `memory`（app-tool contract v10，wire 仍 v7）按操作分类副作用，read 可用于只读任务，add/patch/remove 绑定当前任务 suite、版本与取消/切宠检查并直接由宿主执行，无通用确认卡。面板 read/write/undo 只向真实消费窗口授最小能力，undo 只供 pet-console。普通审计仅保存操作、revision、计数和结果，debug 内容诊断沿用既有门控。存储、迁移和撤销见 [persona 架构](./ai-pet-persona.done.md#私人长期记忆zp-2026-0130)。

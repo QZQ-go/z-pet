@@ -1,6 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createTauriAssistantClient, isAssistantDesktopAvailable } from '../assistant/assistant-client';
-import { createTauriSpaceAdminClient, isAssistantSpaceId, type AssistantSpaceOwnership } from '../assistant/assistant-space-client';
+import { createTauriSpaceAdminClient, isAssistantSpaceId, isAssistantSpaceOwnership } from '../assistant/assistant-space-client';
+import type { AssistantWorkspaceBinding } from '../assistant/assistant-client';
 import { mountAssistantSpaceApp } from '../assistant/assistant-space-app';
 import { mountPetTheme } from '../pet-theme';
 import { bootstrapPetPreferences } from '../state/pet-preferences-bootstrap';
@@ -10,17 +11,16 @@ import {
   type PetAssistantSpaceIdentity,
 } from '../shell/pet-assistant-space-window';
 
-const OWNERSHIPS: readonly AssistantSpaceOwnership[] = ['attached', 'preserved', 'unconfirmed'];
-
 function parseIdentity(value: string | null): PetAssistantSpaceIdentity | undefined {
   try {
     const parsed = JSON.parse(value ?? 'null');
     const companionName = typeof parsed?.companionName === 'string' ? parsed.companionName.trim() : '';
     const suiteId = typeof parsed?.suiteId === 'string' && parsed.suiteId.trim() ? parsed.suiteId : undefined;
     const spaceId = isAssistantSpaceId(parsed?.spaceId) ? parsed.spaceId as string : undefined;
-    const ownership = OWNERSHIPS.includes(parsed?.ownership) ? parsed.ownership as AssistantSpaceOwnership : undefined;
+    const ownership = isAssistantSpaceOwnership(parsed?.ownership) ? parsed.ownership : undefined;
+    const binding = parsed?.binding === 'shared' || parsed?.binding === 'dedicated' ? parsed.binding as AssistantWorkspaceBinding : undefined;
     if (companionName && (suiteId || spaceId)) {
-      return { companionName, ...(suiteId ? { suiteId } : {}), ...(spaceId ? { spaceId } : {}), ...(ownership ? { ownership } : {}) };
+      return { companionName, ...(suiteId ? { suiteId } : {}), ...(spaceId ? { spaceId } : {}), ...(ownership ? { ownership } : {}), ...(binding ? { binding } : {}) };
     }
   } catch { /* An invalid local record cannot choose a workspace. */ }
   return undefined;
@@ -52,6 +52,7 @@ export async function mountAssistantSpaceView(root: HTMLElement): Promise<void> 
     spaceId: params.get('spaceId'),
     companionName: params.get('companionName'),
     ownership: params.get('ownership'),
+    binding: params.get('binding'),
   }));
   function storedIdentity() { try { return parseIdentity(window.localStorage.getItem(PET_ASSISTANT_SPACE_IDENTITY_STORAGE_KEY)); } catch { return undefined; } }
   const identity = storedIdentity() ?? fromQuery;

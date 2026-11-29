@@ -13,13 +13,13 @@ import {
   projectPetTriggerBindingsFromActionRoutes,
   sanitizePetActionRoutesV1,
 } from './pet-action-routes';
-import type { PetSuite } from '../state/pet-preferences-types';
+import type { PetSuite } from './pet-suite-model';
 import type { PetActionEditorResolvedActionGroupMaterialPool } from './pet-action-editor-model';
 import {
   sanitizeActionEditorActionGroupSettings,
   sanitizeActionEditorSuiteActionGroups,
-} from '../state/pet-preferences-sanitizers';
-import { createDefaultSystemSuiteActionGroupMaterialPools } from '../state/pet-system-suite-template';
+} from './pet-suite-sanitizers';
+import { createDefaultSystemSuiteActionGroupMaterialPools } from './pet-system-suite-template';
 
 type ActionGroupState = Pick<
   PetSuite,

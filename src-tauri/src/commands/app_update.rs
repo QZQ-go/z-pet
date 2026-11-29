@@ -296,8 +296,7 @@ fn state_snapshot(state: &AppUpdateManager) -> AppUpdateSnapshot {
 }
 
 fn settings_path(app: &AppHandle) -> Result<PathBuf, UpdateFailure> {
-    app.path()
-        .app_local_data_dir()
+    crate::profile::app_support::local_data_dir(app)
         .map(|directory| directory.join(SETTINGS_FILE))
         .map_err(|error| {
             UpdateFailure::new(
@@ -364,7 +363,7 @@ fn persist_auto_check(app: &AppHandle, enabled: bool) -> Result<(), UpdateFailur
 }
 
 fn install_state_directory(app: &AppHandle) -> Result<PathBuf, UpdateFailure> {
-    app.path().app_local_data_dir().map_err(|error| {
+    crate::profile::app_support::local_data_dir(app).map_err(|error| {
         UpdateFailure::new(
             "installed-state",
             "install",

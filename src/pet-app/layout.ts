@@ -1,7 +1,14 @@
 import { clampPetScale, MIN_PET_SCALE } from '../state/pet-preferences';
 import type { LogicalPointValue, LogicalSizeValue } from '../shell/pet-window';
+import type { PetVisualCalibration } from '../asset-store/pet-visual-scaling';
+import {
+	PET_STAGE_BASE_HEIGHT_PX,
+	PET_STAGE_BASE_WIDTH_PX,
+} from "../runtime/pet-runtime-contract";
+export { PET_STAGE_BASE_HEIGHT_PX, PET_STAGE_BASE_WIDTH_PX } from "../runtime/pet-runtime-contract";
 
 export interface PetLayoutContract {
+	visualCalibration?: PetVisualCalibration;
 	safeInsets: {
 		top: number;
 		right: number;
@@ -20,8 +27,6 @@ export type PetWindowLayoutMode =
 	| "interactive-overlay"
 	| "resize-editing";
 
-export const PET_STAGE_BASE_WIDTH_PX = 320;
-export const PET_STAGE_BASE_HEIGHT_PX = 440;
 export const PET_IDLE_SAFE_INSET_PX = 36;
 export const PET_INTERACTIVE_OVERLAY_SAFE_INSET_PX = 72;
 export const PET_LAYOUT_SAFE_INSET_PX = PET_INTERACTIVE_OVERLAY_SAFE_INSET_PX;
@@ -54,6 +59,7 @@ export function resolvePetLayoutContract(
 	petScale: number,
 	isEditing: boolean,
 	layoutMode: PetWindowLayoutMode = resolvePetWindowLayoutMode(isEditing),
+	visualCalibration?: PetVisualCalibration,
 ): PetLayoutContract {
 	const safeInset = resolveSafeInsetForWindowLayoutMode(layoutMode);
 	const subjectFrameSize = {
@@ -69,24 +75,23 @@ export function resolvePetLayoutContract(
 				)
 			: 0,
 	} satisfies LogicalSizeValue;
+	const visibleWidth = visualCalibration && Number.isFinite(visualCalibration.visibleWidth)
+		? visualCalibration.visibleWidth * petScale
+		: 0;
+	const visibleHeight = visualCalibration && Number.isFinite(visualCalibration.visibleHeight)
+		? visualCalibration.visibleHeight * petScale
+		: 0;
 	const windowSize = {
-		width:
-			subjectFrameSize.width +
-			safeInset * 2 +
-			controlAllowance.width,
-		height:
-			subjectFrameSize.height +
-			safeInset * 2 +
-			controlAllowance.height,
+		width: Math.ceil(Math.max(subjectFrameSize.width, visibleWidth) + safeInset * 2 + controlAllowance.width),
+		height: Math.ceil(Math.max(subjectFrameSize.height, visibleHeight) + safeInset * 2 + controlAllowance.height),
 	} satisfies LogicalSizeValue;
 	const subjectFrameOffset = {
 		x: (windowSize.width - subjectFrameSize.width) / 2,
-		y:
-			(windowSize.height - subjectFrameSize.height - controlAllowance.height) /
-			2,
+		y: windowSize.height - safeInset - controlAllowance.height - subjectFrameSize.height,
 	} satisfies LogicalPointValue;
 
 	return {
+		...(visualCalibration ? { visualCalibration } : {}),
 		safeInsets: {
 			top: safeInset,
 			right: safeInset,
@@ -108,17 +113,20 @@ export function resolvePetWindowLayout(
 	petScale: number,
 	isEditing: boolean,
 	layoutMode: PetWindowLayoutMode = resolvePetWindowLayoutMode(isEditing),
+	visualCalibration?: PetVisualCalibration,
 ): LogicalSizeValue {
-	return resolvePetLayoutContract(petScale, isEditing, layoutMode).windowSize;
+	return resolvePetLayoutContract(petScale, isEditing, layoutMode, visualCalibration).windowSize;
 }
 
 export function resolvePetResizeEditorSliderWindowLayout(
 	petScale: number,
+	visualCalibration?: PetVisualCalibration,
 ): LogicalSizeValue {
 	const baseLayout = resolvePetLayoutContract(
 		petScale,
 		false,
 		"interactive-overlay",
+		visualCalibration,
 	);
 
 	return {
@@ -130,26 +138,38 @@ export function resolvePetResizeEditorSliderWindowLayout(
 	};
 }
 
-export function resolveMaxPetScaleForScreenHeight(screenHeight: number): number {
+export function resolveMaxPetScaleForScreenHeight(
+	screenHeight: number,
+	visualCalibration?: PetVisualCalibration,
+	screenWidth?: number,
+): number {
 	if (!Number.isFinite(screenHeight) || screenHeight <= 0) {
 		return MAX_RESIZE_CONFIGURABLE_PET_SCALE;
 	}
 
 	let minimumScale = MIN_PET_SCALE;
 	let maximumScale = MAX_RESIZE_CONFIGURABLE_PET_SCALE;
+	const effectiveScreenWidth = Number.isFinite(screenWidth) && screenWidth !== undefined && screenWidth > 0
+		? screenWidth
+		: undefined;
+	const fitsScreen = (scale: number): boolean => {
+		const layout = resolvePetLayoutContract(scale, true, undefined, visualCalibration);
+		return layout.windowSize.height <= screenHeight
+			&& (effectiveScreenWidth === undefined || layout.windowSize.width <= effectiveScreenWidth);
+	};
 
-	if (resolvePetWindowLayout(minimumScale, true).height > screenHeight) {
+	if (!fitsScreen(minimumScale)) {
 		return MIN_PET_SCALE;
 	}
 
-	if (resolvePetWindowLayout(maximumScale, true).height <= screenHeight) {
+	if (fitsScreen(maximumScale)) {
 		return MAX_RESIZE_CONFIGURABLE_PET_SCALE;
 	}
 
 	for (let iteration = 0; iteration < 24; iteration += 1) {
 		const candidateScale = (minimumScale + maximumScale) / 2;
 
-		if (resolvePetWindowLayout(candidateScale, true).height <= screenHeight) {
+		if (fitsScreen(candidateScale)) {
 			minimumScale = candidateScale;
 			continue;
 		}
@@ -172,41 +192,28 @@ export function resolvePetScaleFromWindowSize(
 	maxPetScale: number,
 	isEditing: boolean,
 	layoutMode: PetWindowLayoutMode = resolvePetWindowLayoutMode(isEditing),
+	visualCalibration?: PetVisualCalibration,
 ): number {
 	if (!Number.isFinite(size.width) || size.width <= 0) {
 		return 1;
 	}
 
-	const subjectFrameWidth =
-		size.width - resolveSafeInsetForWindowLayoutMode(layoutMode) * 2;
-
-	if (subjectFrameWidth <= 0) {
+	if (size.width <= 0 || size.height <= 0) {
 		return 1;
 	}
-
-	const widthBoundScale = clampPetScale(
-		subjectFrameWidth / PET_STAGE_BASE_WIDTH_PX,
-		{
-			max: maxPetScale,
-		},
-	);
-
-	if (!isEditing || !Number.isFinite(size.height) || size.height <= 0) {
-		return widthBoundScale;
-	}
-
 	let minimumScale = MIN_PET_SCALE;
-	let maximumScale = widthBoundScale;
+	let maximumScale = maxPetScale;
 
 	for (let iteration = 0; iteration < 24; iteration += 1) {
 		const candidateScale = (minimumScale + maximumScale) / 2;
-		const candidateLayout = resolvePetWindowLayout(
+		const candidateSize = resolvePetWindowLayout(
 			candidateScale,
-			true,
+			isEditing,
 			layoutMode,
+			visualCalibration,
 		);
 
-		if (candidateLayout.height <= size.height) {
+		if (candidateSize.width <= size.width && candidateSize.height <= size.height) {
 			minimumScale = candidateScale;
 			continue;
 		}
@@ -215,6 +222,6 @@ export function resolvePetScaleFromWindowSize(
 	}
 
 	return clampPetScale(minimumScale, {
-		max: Math.min(maxPetScale, widthBoundScale),
+		max: maxPetScale,
 	});
 }

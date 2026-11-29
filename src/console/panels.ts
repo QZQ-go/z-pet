@@ -14,7 +14,7 @@ import {
 	type GalleryAssetUsageReference,
 	type GalleryAssetUsageState,
 	resolveGalleryItemUsage,
-} from "../gallery/pet-gallery-usage";
+} from "../state/pet-gallery-usage";
 import type { OpenPetGalleryPreviewWindowOptions } from "../shell/pet-gallery-preview-window";
 import type { SuiteSpaceProbeState } from "../assistant/assistant-space-client";
 import {
@@ -37,10 +37,12 @@ import { getPetActionEditorActionGroupDefinition } from "../suite/pet-action-edi
 import { collectSuiteAssetRefs } from "../state/pet-suite-asset-catalog";
 import { filterPetActionEffectPresets, PET_ACTION_EFFECT_PRESET_SEMANTICS, type PetActionEffectPreset } from "../runtime/pet-motion-contract";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
+import { normalizePetIdleMotionStyle, type PetIdleMotionStyle } from "../runtime/pet-idle-motion-style";
 import { escapeHtml } from "./rendering";
 import { renderPetUiSearchFieldIcon } from "./search-field";
 import {
 	SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE,
+	SUITE_PREVIEW_MOTION_STYLE_ATTRIBUTE,
 } from "./suite-preview-lifecycle";
 import {
 	formatSuiteSizeLabel,
@@ -53,7 +55,20 @@ import {
 } from "./pet-preview-stage";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import { renderSelectMenu } from "./select-menu";
-import type { GalleryDeleteRequest } from "./surface-state";
+import {
+	GALLERY_ITEMS_PER_PAGE,
+	PET_GALLERY_SOURCE_FILTER_OPTIONS,
+	PET_GALLERY_USAGE_FILTER_OPTIONS,
+	type GalleryDeleteRequest,
+	type PetGallerySourceFilter,
+	type PetGalleryUsageFilter,
+} from "./gallery-contract";
+import {
+	isConsoleNavigationSectionActive,
+	PET_CONSOLE_NAV_GROUPS,
+	PET_CONSOLE_NAV_SECTIONS,
+	type PetConsoleSection,
+} from "./section-contract";
 import {
 	formatPaginatedListRangeLabel,
 	getPaginatedListPageTokens,
@@ -61,31 +76,6 @@ import {
 } from "./paginated-list";
 
 type PetGalleryOrigin = "system" | "user";
-export type PetGalleryUsageFilter =
-	| "all"
-	| "action-group-used"
-	| "action-group-unused";
-export type PetGallerySourceFilter = "user" | "system" | "all";
-
-export const GALLERY_ITEMS_PER_PAGE = 24;
-
-const PET_GALLERY_USAGE_FILTER_OPTIONS: readonly {
-	value: PetGalleryUsageFilter;
-	label: string;
-}[] = [
-	{ value: "all", label: "全部引用状态" },
-	{ value: "action-group-used", label: "正在使用" },
-	{ value: "action-group-unused", label: "未被引用" },
-];
-
-export const PET_GALLERY_SOURCE_FILTER_OPTIONS: readonly {
-	value: PetGallerySourceFilter;
-	label: string;
-}[] = [
-	{ value: "user", label: "用户资产" },
-	{ value: "system", label: "系统素材" },
-	{ value: "all", label: "全部图片" },
-];
 
 export interface PetGalleryRenderableItem {
 	item: PetGalleryItem | PetSystemGalleryItem;
@@ -136,130 +126,6 @@ function formatGalleryLockedReason(
 
 	return `正在被${referenceSummary}引用，先到动作编辑解除引用后可删除`;
 }
-
-export const PET_CONSOLE_SECTIONS = [
-	{
-		id: "traits",
-		group: "regular",
-		visibleInNavigation: true,
-		title: "桌宠属性",
-		eyebrow: "Traits",
-		summary: "定义名字、性格与个人偏好。",
-	},
-	{
-		id: "suite",
-		group: "regular",
-		visibleInNavigation: true,
-		title: "桌宠套组",
-		eyebrow: "Suite",
-		summary: "查看本机套组，并切换当前正在使用的桌宠。",
-	},
-	{
-		id: "ai",
-		group: "regular",
-		visibleInNavigation: true,
-		title: "AI 设置",
-		eyebrow: "AI",
-		summary: "管理聊天使用的服务与模型。",
-	},
-	{
-		id: "assistant-skills",
-		group: "regular",
-		visibleInNavigation: true,
-		title: "助理 Skill",
-		eyebrow: "Skills",
-		summary: "管理助理可用的 Agent Skill 来源、导入与启停。",
-	},
-	{
-		id: "action-templates",
-		group: "action-editor",
-		visibleInNavigation: true,
-		title: "动作模板",
-		eyebrow: "Action Templates",
-		summary: "浏览动作模板目录，试演模板并对照当前套组的使用情况。",
-	},
-	{
-		id: "blueprint",
-		group: "action-editor",
-		visibleInNavigation: true,
-		title: "交互蓝图",
-		eyebrow: "Blueprint",
-		summary: "查看并试演当前桌宠的触发入口、动作组与回落线路。",
-	},
-	{
-		id: "assets",
-		group: "action-editor",
-		visibleInNavigation: false,
-		title: "动作素材",
-		eyebrow: "Assets",
-		summary: "给现有动作组添加和管理多张动作素材。",
-	},
-	{
-		id: "action-editor",
-		group: "action-editor",
-		visibleInNavigation: false,
-		title: "动作编辑",
-		eyebrow: "Actions",
-		summary: "调整动作组行为参数。",
-	},
-	{
-		id: "action-create",
-		group: "action-editor",
-		visibleInNavigation: false,
-		title: "新增动作",
-		eyebrow: "Actions / New",
-		summary: "为当前桌宠创建一个新的非静息动作组。",
-	},
-	{
-		id: "gallery",
-		group: "regular",
-		visibleInNavigation: true,
-		title: "图片库",
-		eyebrow: "Gallery",
-		summary: "浏览系统图片，并管理上传图库。",
-	},
-	{
-		id: "advanced",
-		group: "maintenance",
-		visibleInNavigation: true,
-		title: "高级",
-		eyebrow: "Advanced",
-		summary: "查看系统级入口和低频维护动作。",
-	},
-] as const;
-
-export type PetConsoleSection = (typeof PET_CONSOLE_SECTIONS)[number]["id"];
-type PetConsoleSectionGroup = (typeof PET_CONSOLE_SECTIONS)[number]["group"];
-export const PET_CONSOLE_NAV_SECTIONS = PET_CONSOLE_SECTIONS.filter(
-	(section) => section.visibleInNavigation,
-);
-
-const PET_CONSOLE_ACTION_AUTHORING_SECTIONS: readonly PetConsoleSection[] = [
-	"blueprint",
-	"assets",
-	"action-editor",
-	"action-create",
-];
-
-function isConsoleNavigationSectionActive(
-	activeSection: PetConsoleSection,
-	navigationSection: PetConsoleSection,
-): boolean {
-	return (
-		activeSection === navigationSection ||
-		(navigationSection === "blueprint" &&
-			PET_CONSOLE_ACTION_AUTHORING_SECTIONS.includes(activeSection))
-	);
-}
-
-const PET_CONSOLE_SECTION_GROUPS: readonly {
-	id: PetConsoleSectionGroup;
-	title: string;
-}[] = [
-	{ id: "regular", title: "常规" },
-	{ id: "action-editor", title: "动作创作" },
-	{ id: "maintenance", title: "维护" },
-];
 
 export interface PetSystemGalleryItem {
 	id: string;
@@ -356,6 +222,7 @@ export function formatSuiteCardMeta(suite: PetSuite): string {
 function renderSuitePreview(
 	summary: PetSuiteCardSummary,
 	previewControlsMarkup: string,
+	idleMotionStyle: PetIdleMotionStyle,
 ): string {
 	if (summary.primaryPreviewSrc) {
 		return `
@@ -368,6 +235,7 @@ function renderSuitePreview(
 					stageClassName: "pet-console-suite-card__preview-stage",
 					stageAttributes: {
 						"data-suite-preview-stage": summary.suiteId,
+						[SUITE_PREVIEW_MOTION_STYLE_ATTRIBUTE]: idleMotionStyle,
 						// 默认静止：只有 controller 判定可见后才启用基础静息驱动。
 						[SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE]: "paused",
 					},
@@ -385,6 +253,25 @@ function renderSuitePreview(
 		<div class="pet-console-image-preview pet-console-suite-card__preview pet-console-suite-card__preview--empty" data-suite-preview>
 			${previewControlsMarkup}
 			<span>无预览</span>
+		</div>
+	`.trim();
+}
+
+const SUITE_IDLE_MOTION_OPTIONS = [
+	{ value: "sway", label: "呼吸轻摆" },
+	{ value: "vertical", label: "上下呼吸" },
+] as const;
+
+function renderSuiteIdleMotionMenu(suiteId: string, style: PetIdleMotionStyle): string {
+	return `
+		<div class="pet-console-suite-menu__idle-motion" role="group" aria-label="静息动效">
+			<div class="pet-console-suite-menu__group-label" aria-hidden="true">静息动效</div>
+			${SUITE_IDLE_MOTION_OPTIONS.map(({ value, label }) => `
+				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitemradio" aria-checked="${style === value}" data-suite-action="idle-motion-style" data-suite-id="${suiteId}" data-suite-idle-motion-style="${value}">
+					${label}
+					${style === value ? '<span class="pet-console-suite-menu__check" aria-hidden="true">✓</span>' : ""}
+				</button>
+			`).join("")}
 		</div>
 	`.trim();
 }
@@ -460,19 +347,26 @@ export function renderSuiteDeleteConfirmation({
 	const isDeletingActiveSuite = pendingSuite.id === suiteLibrary.activeSuiteId;
 	const probe =
 		spaceProbe && spaceProbe.suiteId === pendingSuite.id ? spaceProbe : null;
+	// ZP-2026-0181：工作区默认共享。共享工作区不属于任何一只桌宠，删除桌宠不影响它；
+	// 只有专属工作区会在桌宠删除后成为保留项。
+	const usesSharedWorkspace = probe?.binding === "shared";
 	const spaceMessage =
 		probe?.status === "exists"
-			? "助理空间文件会保留在本机，可在「空间管理 → 已保留」查看。"
+			? usesSharedWorkspace
+				? "这只桌宠使用共享工作区，其中的文件会保留并继续供其他桌宠使用。"
+				: "这只桌宠的专属工作区会保留在本机，可在「空间管理 → 已保留」查看。"
 			: probe?.status === "absent"
-				? "这只桌宠还没有助理空间，不会产生保留项。"
+				? usesSharedWorkspace
+					? "还没有共享工作区，不会产生保留项。"
+					: "这只桌宠还没有专属工作区，不会产生保留项。"
 				: probe?.status === "unknown"
-					? "暂时无法确认助理空间状态；可在空间管理中查看是否仍有资料。"
+					? "暂时无法确认助理工作区状态；可在空间管理中查看是否仍有资料。"
 					: probe?.status === "loading" || !probe
-						? "正在确认助理空间状态…"
+						? "正在确认助理工作区状态…"
 						: "";
 	const secondaryActions = [
 		probe?.status === "exists"
-			? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-suite-open-workspace="${escapeHtml(pendingSuite.id)}" data-suite-space-action="view">查看空间</button>`
+			? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-suite-open-workspace="${escapeHtml(pendingSuite.id)}" data-suite-space-action="view">${usesSharedWorkspace ? "查看共享工作区" : "查看空间"}</button>`
 			: "",
 		probe?.status === "unknown"
 			? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-suite-space-action="retry">重新确认</button>`
@@ -550,6 +444,7 @@ export function renderPetSuitePanel({
 							const recoverySuite = suiteRecoverySlots[suite.id]?.suite;
 							const recoveryCorrupt = suiteRecoveryCorruptSuiteIds.includes(suite.id);
 							const isMenuOpen = openMenuId === suite.id;
+							const idleMotionStyle = normalizePetIdleMotionStyle(suite.idleMotionStyle);
 							const previewControlsMarkup = `
 								<div class="pet-console-suite-card__toolbar">
 									${isActiveSuite ? `<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-ui-tag--selected pet-console-suite-card__status">当前使用</span>` : ""}
@@ -632,6 +527,7 @@ export function renderPetSuitePanel({
 									>
 										导出套组
 									</button>
+									${renderSuiteIdleMotionMenu(suiteId, idleMotionStyle)}
 									${
 										canDeleteSuite
 											? `
@@ -653,7 +549,7 @@ export function renderPetSuitePanel({
 
 							return `
 								<article class="${PET_CONSOLE_UI_CLASSES.surfaceCard} pet-ui-surface-card--selectable pet-console-suite-card" data-suite-card="${suiteId}" data-suite-active="${isActiveSuite ? "true" : "false"}" aria-current="${isActiveSuite ? "true" : "false"}">
-									${renderSuitePreview(summary, previewControlsMarkup)}
+									${renderSuitePreview(summary, previewControlsMarkup, idleMotionStyle)}
 									<div class="pet-console-suite-card__content">
 										<h3 title="${suiteName}" ${isActiveSuite ? "data-suite-active-name" : ""}>${suiteName}</h3>
 										${renderSuiteMetadata(summary)}
@@ -1093,19 +989,6 @@ export function createSuiteScopedBundledGalleryItems(
 	return isDefaultPetSuite(activeSuite) ? bundledGalleryItems : [];
 }
 
-export function isPetConsoleSection(
-	value: string | undefined,
-): value is PetConsoleSection {
-	return PET_CONSOLE_SECTIONS.some((section) => section.id === value);
-}
-
-export function getPetConsoleSectionMeta(sectionId: PetConsoleSection): (typeof PET_CONSOLE_SECTIONS)[number] {
-	return (
-		PET_CONSOLE_SECTIONS.find((section) => section.id === sectionId) ??
-		PET_CONSOLE_SECTIONS[0]
-	);
-}
-
 function renderConsoleNavigationIcon(section: PetConsoleSection): string {
 	const icons: Partial<Record<PetConsoleSection, string>> = {
 		traits: '<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
@@ -1127,7 +1010,7 @@ export function renderConsoleNav({
 }): string {
 	return `
 		<nav class="pet-console-nav" aria-label="控制台导航">
-			${PET_CONSOLE_SECTION_GROUPS.map((group) => {
+			${PET_CONSOLE_NAV_GROUPS.map((group) => {
 				const sections = PET_CONSOLE_NAV_SECTIONS.filter(
 					(section) => section.group === group.id,
 				);

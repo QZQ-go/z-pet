@@ -87,17 +87,21 @@ export async function runPiImagesWebviewE2e(action: string, fixture: string): Pr
   let stopExecutor: (() => void) | undefined;
   let unmountPreferences: (() => void) | undefined;
   let result: Receipt = { ok: false, checks, facts };
+  let stage = 'validate-isolated-profile';
   try {
     const origin = validatePiImagesFixture(await appLocalDataDir(), fixture);
+    stage = 'open-settings';
     const persistence = await bootstrapAiPersistence().whenSettled();
     if (persistence.status !== 'ready') throw new Error('Isolated AI persistence unavailable');
     const authoring = action.startsWith('pi-responses-images-authoring-');
     const model = authoring ? TEXT_MODEL : VISION_MODEL;
     const saved = savedService(persistence.aiSettingsStore);
+    stage = 'configure-test-connection';
     const route = action.endsWith('-reopen')
       ? saved ? { id: saved.id, text: { configurationId: saved.id, modelId: TEXT_MODEL }, vision: { configurationId: saved.id, modelId: VISION_MODEL } } : undefined
       : await configure(persistence.aiSettingsStore, persistence.aiCredentialStore, origin, model);
     if (!route) throw new Error('Saved Pi Images connection missing');
+    stage = 'run-chat';
     check(checks, 'settings:loopback-chat-completions', savedService(persistence.aiSettingsStore)?.apiFormat === 'openai-chat-completions');
     check(checks, 'settings:vision-model-explicit', savedService(persistence.aiSettingsStore)?.models.find((model) => model.id === VISION_MODEL)?.supportsVision === true);
     check(checks, 'settings:text-model-explicitly-no-vision', savedService(persistence.aiSettingsStore)?.models.find((model) => model.id === TEXT_MODEL)?.supportsVision === false);
@@ -161,12 +165,18 @@ export async function runPiImagesWebviewE2e(action: string, fixture: string): Pr
           check(checks, 'activation:explicit-operation-committed', activated.status === 'committed');
           stopExecutor?.(); stopExecutor = undefined;
           const context = await createDefaultPetBootstrapContext();
+          const installedJob = committed.find((job) => job.result?.suiteId === installed.id);
+          if (!installedJob) throw new Error('installed-job-missing');
+          const installedSources = new Set(context.installedAssetStoreIndex.assets
+            .filter((asset) => asset.packageId === installedJob.packageInstanceId)
+            .map((asset) => context.installedAssetRegistry[asset.assetId]?.src)
+            .filter((src): src is string => Boolean(src)));
           const { mountPetApp } = await import('../pet-app');
           const root = document.querySelector<HTMLElement>('#app');
           if (!root) throw new Error('pet-root-missing');
           await mountPetApp(root, { appearance: context.appearance, installedAssetRegistry: context.installedAssetRegistry });
           const image = await until(() => root.querySelector<HTMLImageElement>('.pet-card__face--front .pet-image'),
-            (value) => Boolean(value?.complete && value.naturalWidth > 16 && value.getBoundingClientRect().width > 0 && (value.currentSrc.includes('pet-images') || value.src.includes('pet-images'))), 'activated-native-pet-image');
+            (value) => Boolean(value?.complete && value.naturalWidth > 16 && value.getBoundingClientRect().width > 0 && installedSources.has(value.currentSrc || value.src)), 'activated-native-pet-image');
           check(checks, 'activation:real-pet-renders-installed-image', Boolean(image));
           facts.activatedImageWidth = image?.naturalWidth ?? null;
           facts.activatedImageHeight = image?.naturalHeight ?? null;
@@ -216,8 +226,10 @@ export async function runPiImagesWebviewE2e(action: string, fixture: string): Pr
     result.ok = checks.every((entry) => entry.ok);
   } catch (error) {
     result.ok = false;
+    result.facts = { ...result.facts, failedStage: stage };
     const native = parseTauriCommandError(error);
-    result.error = native ? `native:${native.code}:${native.stage}` : error instanceof Error ? error.message.replace(/[^a-zA-Z0-9_.: -]/g, '').slice(0, 240) : 'Pi Images acceptance failed';
+    result.error = native ? `native:${native.code}:${native.stage}` : error instanceof Error ? error.message.replace(/[^a-zA-Z0-9_.: -]/g, '').slice(0, 240)
+      : typeof error === 'string' && /^[a-z][a-z0-9-]{1,79}$/.test(error) ? error : 'Pi Images acceptance failed';
   } finally {
     clearTimeout(timer);
     stopListening?.();

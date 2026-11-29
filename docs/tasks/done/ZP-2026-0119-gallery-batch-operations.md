@@ -102,7 +102,7 @@ Related: docs/architecture/state/pet-suite-gallery-space.done.md, docs/tasks/don
 - `src/console/panels.ts` 渲染图库卡片、引用锁定提示、筛选、分页和已实现的选择态（每页 24 项）；浏览工具条与选择工具条已分成独立行，选择态隐藏单卡菜单。
 - `src/console/gallery-panel.ts` 挂载单张删除、上传、筛选、分页和批量选择交互；单张 / 批量删除调用异步 preferences operations。
 - `src/console/surface-state.ts` 保存当前窗口的图库菜单、筛选、页码和选择集合；已完成的重排不改变选择集合的临时状态归属。
-- `src/gallery/pet-gallery-usage.ts` 的 `collectGalleryAssetUsage` 收集整个套组库的外观、V2 动作素材池和兼容字段引用；批量入口复用这份锁定事实。
+- `src/state/pet-gallery-usage.ts` 的 `collectGalleryAssetUsage` 收集整个套组库的外观、V2 动作素材池和兼容字段引用；批量入口复用这份锁定事实。
 - `src/state/pet-preferences-service-operations.ts` 和 `pet-preferences-service.ts` 已有单张与批量删除重检；一次提交和目标套组绑定规则已由批量入口复用。
 - `src/asset-store/pet-app-data-asset-store.ts` 已有独立的垃圾回收函数；当前图库删除未接入自动调用，本轮不改变此边界。
 
@@ -156,7 +156,7 @@ Related: docs/architecture/state/pet-suite-gallery-space.done.md, docs/tasks/don
 
 ## 实现与验证证据（2026-10-12）
 
-- 状态层新增 `src/gallery/pet-gallery-batch-deletion.ts`，同步 service 与 repository operations 均按显式 `suiteId` 一次提交；CAS 重试重新收集全库引用，并清理兼容图库投影中的已删成员，不触发物理 asset 删除或 GC。
+- 状态层新增批量删除规划（现位于 `src/state/pet-gallery-batch-deletion.ts`），同步 service 与 repository operations 均按显式 `suiteId` 一次提交；CAS 重试重新收集全库引用，并清理兼容图库投影中的已删成员，不触发物理 asset 删除或 GC。
 - 控制台新增 surface selection state、跨页全选和冻结 `{ suiteId, itemIds }` 的确认弹窗；成功、无可删除项、冲突和存储失败均反馈，失败保留当前选择。系统素材与引用素材在渲染层和操作层双重保护；“未被动作组使用”改为“未被引用”。
 - `npx tsc --noEmit`：通过。
 - `npx vite build`：通过（2585 modules transformed）。`npm run build` 在 `build:pi` 的远程依赖 fetch 阶段失败，Node 报 `self-signed certificate`；不是 TypeScript / Vite 编译错误。
@@ -170,7 +170,7 @@ Related: docs/architecture/state/pet-suite-gallery-space.done.md, docs/tasks/don
 
 ## 验收记录（2026-11-04）
 
-- 聚焦回归：`npx vitest run src/console/gallery-panel.test.ts src/console/surface-state.test.ts src/state/pet-preferences-service-operations.test.ts src/gallery/pet-gallery-usage.test.ts src/state/pet-preferences-bootstrap.test.ts`，5 个文件、103 项通过。
+- 聚焦回归：`npx vitest run src/console/gallery-panel.test.ts src/console/surface-state.test.ts src/state/pet-preferences-service-operations.test.ts src/state/pet-gallery-usage.test.ts src/state/pet-preferences-bootstrap.test.ts`，5 个文件、103 项通过。
 - 桌面 Chromium 浏览器操作使用仓库生产控制台 renderer 与隔离内存偏好仓库；入口为 `http://127.0.0.1:1420/?view=console-smoke&scenario=gallery-pages&section=gallery` 和 `http://127.0.0.1:1420/?view=console-smoke&scenario=suite-list&section=gallery`。日期 2026-11-04，DPR 1。
 - 视口 `1100x760`、`820x620`、`560x420` 均检查了选择态：`documentElement.scrollWidth` 分别等于视口宽度 1100 / 820 / 560，主滚动容器宽度与其 `scrollWidth` 相等；三档工具条、分页和资产网格未横向溢出或互相覆盖。560 档筛选与选择工具条按预期折行，关键操作仍可见。
 - 实际交互：第 1、2 页各选 1 项后返回第 1 页，计数保持 2；“全选当前结果”选中 57 项可移除用户素材，引用锁定卡仍可预览且不可选择；卡片焦点下 Enter 打开预览，关闭后 57 项选择保留。确认弹窗初始焦点在取消按钮，Tab / Shift+Tab 留在弹窗内，Escape 取消后选择保留且焦点回到移出按钮；再次确认移出 1 项后，卡片消失、选择态清理并显示“图片库已更新，1 张已移除”。

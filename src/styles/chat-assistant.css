@@ -107,8 +107,7 @@
   gap: 6px;
 }
 
-.pet-chat-assistant__execution-row,
-.pet-chat-assistant__files > li {
+.pet-chat-assistant__execution-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -116,14 +115,11 @@
   gap: 8px;
 }
 
-.pet-chat-assistant__execution-row { align-items: flex-start; }
-
 .pet-chat-assistant__execution {
   --pet-ui-disclosure-border: transparent;
   --pet-ui-disclosure-bg: transparent;
   --pet-ui-disclosure-summary-min-height: 30px;
   --pet-ui-disclosure-summary-padding: 4px 6px;
-  flex: 1;
   min-width: 0;
   border-radius: 6px;
 }
@@ -172,12 +168,6 @@ summary.pet-chat-assistant__execution-summary:hover {
   min-width: 0;
 }
 
-.pet-chat-assistant__stop {
-  min-height: 28px;
-  padding: 3px 6px;
-  font-size: 12px;
-}
-
 [data-assistant-task-status="waiting-approval"] .pet-chat-assistant__execution-label,
 [data-assistant-task-status="running"] .pet-chat-assistant__execution-icon {
   color: var(--pet-ui-accent-hover);
@@ -206,10 +196,31 @@ summary.pet-chat-assistant__execution-summary:hover {
   background: var(--pet-ui-surface);
 }
 
+/* ZP-2026-0183：composer 附近的统一宿主授权入口；空态不占位。高卡片在
+   composer 内部滚动，保证窄窗口下输入框始终可用。 */
+.pet-chat-assistant__authorization:empty {
+  display: none;
+}
+
+.pet-chat-assistant__authorization {
+  min-width: 0;
+  padding-bottom: 8px;
+}
+
+.pet-chat-assistant__authorization .pet-chat-assistant__approval {
+  max-height: min(40vh, 320px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
+}
+
+.pet-chat-assistant__authorization .pet-chat-assistant__actions {
+  padding-top: 2px;
+}
+
 .pet-chat-assistant__scope,
 .pet-chat-assistant__notice,
-.pet-chat-assistant__path,
-.pet-chat-assistant__file-size {
+.pet-chat-assistant__path {
   font-size: 12px;
   color: var(--pet-ui-text-muted);
 }
@@ -247,21 +258,64 @@ summary.pet-chat-assistant__execution-summary:hover {
   overflow-wrap: anywhere;
 }
 
-.pet-chat-assistant__actions,
-.pet-chat-assistant__file-actions {
+.pet-chat-assistant__actions {
   display: flex;
   flex: 0 0 auto;
   flex-wrap: wrap;
   gap: 4px;
 }
 
-.pet-chat-assistant__file-actions .pet-ui-button {
+/* 成果操作是分割按钮 + 绝对定位菜单的宿主。 */
+.pet-chat-assistant__file-actions {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+.pet-chat-assistant__file-split {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.pet-chat-assistant__file-split .pet-ui-button {
   min-height: 28px;
-  padding: 3px 6px;
+  padding: 3px 10px;
   font-size: 12px;
 }
 
-.pet-chat-assistant__files,
+.pet-chat-assistant__file-open {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.pet-chat-assistant__file-more {
+  margin-left: -1px;
+  padding-right: 5px;
+  padding-left: 5px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.pet-chat-assistant__file-more:hover:not(:disabled),
+.pet-chat-assistant__file-more:focus-visible,
+.pet-chat-assistant__file-more[aria-expanded="true"] {
+  z-index: 1;
+}
+
+.pet-chat-assistant__file-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 12;
+  min-width: 112px;
+}
+
+.pet-chat-assistant__file-menu--up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
 .pet-chat-assistant__records {
   display: grid;
   gap: 4px;
@@ -271,7 +325,6 @@ summary.pet-chat-assistant__execution-summary:hover {
   list-style: none;
 }
 
-.pet-chat-assistant__files > li,
 .pet-chat-assistant__records > li {
   padding: 3px 0;
 }
@@ -327,26 +380,6 @@ summary.pet-chat-assistant__record-line:hover { background: var(--pet-ui-surface
 .pet-chat-assistant__execution-summary--static { display: flex; align-items: center; min-height: 30px; padding: 4px 6px; cursor: default; }
 .pet-chat-assistant__execution-summary--static:focus-visible { outline: var(--pet-ui-focus-outline); outline-offset: 2px; }
 .pet-chat-assistant__record-notice { margin: 0 0 6px 13px; overflow-wrap: anywhere; }
-
-.pet-chat-assistant__files > li {
-  justify-content: flex-start;
-  padding: 5px 9px;
-  border: 1px solid var(--pet-ui-border);
-  border-radius: 6px;
-  background: var(--pet-ui-surface);
-}
-.pet-chat-assistant__files .pet-chat-assistant__filename { flex: 1; }
-
-.pet-chat-assistant__file-description {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.pet-chat-assistant__filename {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
 
 .pet-chat-assistant__error {
   display: flex;

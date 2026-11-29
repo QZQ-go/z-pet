@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fileURLToPath } from 'node:url';
-import { createAcceptancePng, createPiImageHashChecks, createPiImagesWebviewOverlay, resolveWindowsImageProfile } from './run-pi-images-webview-e2e.mjs';
+import { buildEnvironment, createAcceptancePng, createPiImageHashChecks, createPiImagesWebviewOverlay, findAuthoringOutput, resolveWindowsImageProfile } from './run-pi-images-webview-e2e.mjs';
 
 const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -18,6 +19,37 @@ function crc32(bytes) {
 }
 
 describe('Pi image WebView runner fixtures', () => {
+  it('keeps app data and credentials scoped to the isolated run even with shell overrides', () => {
+    const home = join(tmpdir(), 'e2e-home');
+    vi.stubEnv('ZPET_PROFILE_HOME', 'daily-profile');
+    vi.stubEnv('ZPET_CREDENTIALS_FILE', 'daily-credentials');
+    try {
+      const env = buildEnvironment(home, 'http://localhost', 'test', 'result.json');
+      expect(env.HOME).toBe(home);
+      expect(env.ZPET_PROFILE_HOME).toBeUndefined();
+      expect(env.ZPET_CREDENTIALS_FILE).toBe(join(home, '.zpet', 'credentials.json'));
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it('uses each pet’s successful native run directory in a shared workspace', () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'pi-image-runner-')));
+    try {
+      const receipt = (scenario, runDirectory) => ({ scenario, ok: true, exitCode: 0, runDirectory });
+      const first = receipt('default-pet', 'authoring/fixture-abc');
+      const second = receipt('new-pet', 'authoring/fixture-abc-1');
+      for (const { runDirectory } of [first, second]) {
+        mkdirSync(join(root, runDirectory), { recursive: true });
+        writeFileSync(join(root, runDirectory, 'package.zpet'), 'fixture');
+      }
+      const observations = [first, first, second];
+      expect(findAuthoringOutput(root, observations, 'default-pet')).toBe(join(root, first.runDirectory, 'package.zpet'));
+      expect(findAuthoringOutput(root, observations, 'new-pet')).toBe(join(root, second.runDirectory, 'package.zpet'));
+      expect(findAuthoringOutput(root, [{ ...first, exitCode: 1 }, second], 'default-pet')).toBeUndefined();
+      expect(findAuthoringOutput(root, [first, { ...second, scenario: 'default-pet' }], 'default-pet')).toBeUndefined();
+      expect(findAuthoringOutput(root, [receipt('default-pet', 'authoring/../fixture-abc')], 'default-pet')).toBeUndefined();
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
   it('restricts Windows profile roots to direct children of absolute Known Folders', () => {
     const identifier = 'com.qzq.zpet.pi-responses-images-test';
     const folders = { data: 'C:\\Users\\test\\AppData\\Roaming', localData: 'C:\\Users\\test\\AppData\\Local' };

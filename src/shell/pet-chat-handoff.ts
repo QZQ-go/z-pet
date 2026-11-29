@@ -13,6 +13,7 @@ import {
 	tauriPetVisibilityReasonController,
 	type PetVisibilityReasonController,
 } from "./pet-visibility-reason";
+import { isPetChatWindowVisibilityPayload, PET_CHAT_WINDOW_HIDDEN_EVENT } from "./pet-chat-window-visibility";
 
 export const PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT =
 	"z-pet://chat/companion-stage-requested";
@@ -86,11 +87,13 @@ export interface PetChatHandoffMainWindow {
 
 export interface PetChatHandoffChatWindow {
 	once(eventName: string, handler: (event?: unknown) => void): Promise<UnlistenFn>;
+	isVisible?(): Promise<boolean>;
 }
 
 export interface PetChatHandoffBeginOptions {
 	handoffId: string;
 	chatWindow?: PetChatHandoffChatWindow | null;
+	revealRetainedWindow?: () => Promise<void>;
 }
 
 export interface PetChatHandoffBeginResult {
@@ -213,6 +216,12 @@ export function createPetChatHandoffController(
 	let currentHandoffId: string | null = null;
 	let readyTimer: ReturnType<typeof setTimeout> | null = null;
 	let unlistenEvents: UnlistenFn[] = [];
+	let recovery: Promise<void> | undefined;
+	let activation: Promise<void> | undefined;
+	let revealRetainedWindow: (() => Promise<void>) | undefined;
+	let retainedWindowOpened: Promise<void> | undefined;
+	let completeRetainedWindowOpen: (() => void) | undefined;
+	let lastHiddenRevision = 0;
 	let mainWasVisible = true;
 	let mainFrameSnapshot: {
 		position: { x: number; y: number };
@@ -341,7 +350,23 @@ export function createPetChatHandoffController(
 		trace("chat-companion-handoff-frame-restored", "info", handoffId);
 	}
 
-	async function recover(reason = "recover"): Promise<void> {
+	function recover(reason = "recover"): Promise<void> {
+		return recovery ??= restoreDesktop(reason).finally(() => { recovery = undefined; });
+	}
+
+	async function settleRetainedWindow(reveal: boolean): Promise<void> {
+		const show = revealRetainedWindow;
+		const complete = completeRetainedWindowOpen;
+		revealRetainedWindow = undefined;
+		completeRetainedWindowOpen = undefined;
+		try {
+			if (reveal) await show?.();
+		} finally {
+			complete?.();
+		}
+	}
+
+	async function restoreDesktop(reason: string): Promise<void> {
 		if (state === "desktop" || state === "chatUndocking") {
 			return;
 		}
@@ -353,6 +378,7 @@ export function createPetChatHandoffController(
 		cleanupListeners();
 
 		try {
+			if (activation) await activation;
 			if (mainWasVisible) {
 				const reason = await visibilityReasonController.readReason().catch(() => "visible" as const);
 				if (reason !== "hidden-by-user") {
@@ -373,6 +399,14 @@ export function createPetChatHandoffController(
 			mainWasVisible = true;
 			setState("desktop");
 		}
+		if (revealRetainedWindow) {
+			try {
+				await settleRetainedWindow(!["chat-window-hidden", "chat-window-destroyed", "chat-window-error"].includes(reason));
+			} catch (error) {
+				trace("chat-companion-handoff-window-reveal-failed", "warn", handoffId, reason, error);
+			}
+		}
+		retainedWindowOpened = undefined;
 	}
 
 	async function activateChatStage(handoffId: string): Promise<void> {
@@ -387,19 +421,28 @@ export function createPetChatHandoffController(
 			if (!mainWindow) {
 				throw new Error("main-window-unavailable");
 			}
+			if (state !== "chatDocking" || currentHandoffId !== handoffId) return;
+			const visibilityReason = await visibilityReasonController.readReason().catch(() => "visible" as const);
+			if (visibilityReason === "hidden-by-user") {
+				void recover("main-hidden-by-user");
+				return;
+			}
 
 			await visibilityReasonController.markHiddenByChatHandoff().catch(() => undefined);
+			if (state !== "chatDocking" || currentHandoffId !== handoffId) return;
 			await mainWindow.hide();
+			if (state !== "chatDocking" || currentHandoffId !== handoffId) return;
 			setState("chatDocked");
+			if (revealRetainedWindow) await settleRetainedWindow(true);
 			trace("chat-companion-handoff-active", "info", handoffId);
 		} catch (error) {
 			trace("chat-companion-handoff-hide-failed", "warn", handoffId, undefined, error);
-			await recover("main-hide-failed");
+			void recover("main-hide-failed");
 		}
 	}
 
-	async function registerGlobalListeners(handoffId: string): Promise<void> {
-		const readyUnlisten = await listen(PET_CHAT_COMPANION_STAGE_READY_EVENT, (event) => {
+	async function registerGlobalListeners(handoffId: string, chatWindow: PetChatHandoffChatWindow | null | undefined): Promise<void> {
+		unlistenEvents.push(await listen(PET_CHAT_COMPANION_STAGE_READY_EVENT, (event) => {
 			if (!isCompanionStageReadyPayload(event.payload, handoffId)) {
 				return;
 			}
@@ -410,23 +453,32 @@ export function createPetChatHandoffController(
 			}
 			consumedHandoffIds.add(handoffId);
 
-			void activateChatStage(handoffId);
-		});
-		const failedUnlisten = await listen(PET_CHAT_COMPANION_STAGE_FAILED_EVENT, (event) => {
+			activation = activateChatStage(handoffId).finally(() => { activation = undefined; });
+		}));
+		unlistenEvents.push(await listen(PET_CHAT_COMPANION_STAGE_FAILED_EVENT, (event) => {
 			if (!isCompanionStagePayload(event.payload, handoffId)) {
 				return;
 			}
 
 			void recover(event.payload.reason ?? "stage-failed");
-		});
-		const closingUnlisten = await listen(PET_CHAT_COMPANION_STAGE_CLOSING_EVENT, (event) => {
+		}));
+		unlistenEvents.push(await listen(PET_CHAT_COMPANION_STAGE_CLOSING_EVENT, (event) => {
 			if (!isCompanionStagePayload(event.payload, handoffId)) {
 				return;
 			}
 
 			void recover(event.payload.reason ?? "stage-closing");
-		});
-		unlistenEvents.push(readyUnlisten, failedUnlisten, closingUnlisten);
+		}));
+		unlistenEvents.push(await listen(PET_CHAT_WINDOW_HIDDEN_EVENT, (event) => {
+			if (!isPetChatWindowVisibilityPayload(event.payload)) return;
+			if (event.payload.revision <= lastHiddenRevision) return;
+			lastHiddenRevision = event.payload.revision;
+			void (async () => {
+				const visible = await chatWindow?.isVisible?.().catch(() => false);
+				if (visible || currentHandoffId !== handoffId || retainedWindowOpened) return;
+				await recover("chat-window-hidden");
+			})();
+		}));
 	}
 
 	return {
@@ -436,8 +488,12 @@ export function createPetChatHandoffController(
 		async beginHandoff({
 			handoffId,
 			chatWindow,
+			revealRetainedWindow: reveal,
 		}: PetChatHandoffBeginOptions): Promise<PetChatHandoffBeginResult> {
+			if (recovery) await recovery;
+			if (reveal && !retainedWindowOpened && state !== "desktop") await recover("chat-window-hidden");
 			if (state === "chatDocking" || state === "chatDocked") {
+				if (retainedWindowOpened) await retainedWindowOpened;
 				return {
 					handoffId: currentHandoffId ?? handoffId,
 					state,
@@ -445,7 +501,11 @@ export function createPetChatHandoffController(
 			}
 
 			currentHandoffId = handoffId;
-			setState("chatDocking");
+			revealRetainedWindow = reveal;
+			retainedWindowOpened = reveal
+				? new Promise<void>((resolve) => { completeRetainedWindowOpen = resolve; })
+				: undefined;
+			state = "chatDocking";
 			cleanupListeners();
 			clearReadyTimer();
 
@@ -461,7 +521,7 @@ export function createPetChatHandoffController(
 			}
 
 			try {
-				await registerGlobalListeners(handoffId);
+				await registerGlobalListeners(handoffId, chatWindow);
 			} catch (error) {
 				trace("chat-companion-handoff-listen-failed", "warn", handoffId, undefined, error);
 				await recover("listen-failed");
@@ -469,6 +529,9 @@ export function createPetChatHandoffController(
 					handoffId,
 					state,
 				};
+			}
+			if (currentHandoffId !== handoffId || state !== "chatDocking") {
+				return { handoffId, state };
 			}
 
 			try {
@@ -492,6 +555,9 @@ export function createPetChatHandoffController(
 					state,
 				};
 			}
+			if (currentHandoffId !== handoffId || state !== "chatDocking") {
+				return { handoffId, state };
+			}
 
 			readyTimer = setTimer(() => {
 				void recover("stage-ready-timeout");
@@ -507,6 +573,8 @@ export function createPetChatHandoffController(
 			});
 
 			trace("chat-companion-handoff-pending", "info", handoffId);
+			if (retainedWindowOpened) await retainedWindowOpened;
+			retainedWindowOpened = undefined;
 
 			return {
 				handoffId,
@@ -522,6 +590,8 @@ export function createPetChatHandoffController(
 			state = "desktop";
 			mainWasVisible = true;
 			mainFrameSnapshot = null;
+			void settleRetainedWindow(false);
+			retainedWindowOpened = undefined;
 		},
 	};
 }

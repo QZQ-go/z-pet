@@ -6,7 +6,11 @@ import type {
 	PetGalleryBatchDeleteSubmitOutcome,
 	PetPreferencesOperations,
 } from "../state/pet-preferences-service-operations";
-import type { GalleryDeleteRequest } from "./surface-state";
+import type {
+	GalleryDeleteRequest,
+	PetGallerySourceFilter,
+	PetGalleryUsageFilter,
+} from "./gallery-contract";
 import { findActionEditorPickerItemById } from "./action-editor";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {
@@ -18,12 +22,10 @@ import {
 	isDefaultPetSuite,
 	resolveActivePetSuite,
 	resolveGalleryPanelItems,
-	type PetGallerySourceFilter,
-	type PetGalleryUsageFilter,
 	type PetSystemGalleryItem,
 } from "./panels";
 import { createSelectMenuController } from "./select-menu";
-import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
+import { collectGalleryAssetUsage } from "../state/pet-gallery-usage";
 import { bindComposingTextInput, restoreTextInputSelection } from "../text-input";
 
 type GalleryCatalogItem = PetGalleryItem | PetSystemGalleryItem;

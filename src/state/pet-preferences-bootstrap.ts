@@ -1,4 +1,4 @@
-import { isTauriRuntime } from '../pet-app/runtime-environment';
+import { isTauriRuntime } from '../shell/runtime-environment';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import {
 	deleteAppDataAsset,
@@ -55,7 +55,7 @@ import { createPreferencesMutationIdentity } from './pet-preferences-repository'
 
 /**
  * 各窗口统一的 preferences bootstrap（ZP-2026-0067 Wave 2）：
- * 1. 按运行环境选择 repository：Tauri → AppLocalData canonical；纯浏览器 → 显式
+ * 1. 按运行环境选择 repository：Tauri → 用户 profile 的 canonical 数据；纯浏览器 → 显式
  *    browser-sandbox（不是桌面事实源）；
  * 2. mount 完成 loadAndSubscribe（canonical 未建立时初始化默认值），之后才允许挂载消费者；
  * 3. ready 时返回 service + operations。

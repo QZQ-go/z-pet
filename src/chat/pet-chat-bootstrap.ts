@@ -199,7 +199,7 @@ async function resolveDefaultAiPersistence(options: MountDefaultPetChatAppOption
 /**
  * 解析聊天窗口的 preferences 读取上下文：
  * - 测试注入 storage → browser sandbox repository；
- * - 生产 → bootstrapPetPreferences（Tauri=AppLocalData canonical，浏览器=sandbox）。
+ * - 生产 → bootstrapPetPreferences（Tauri=用户 profile 的 canonical 数据，浏览器=sandbox）。
  * 初始化失败返回 undefined：聊天按无 companion 身份继续（只影响名字/头像展示）。
  */
 async function resolveDefaultPreferencesContext(
@@ -273,7 +273,7 @@ export async function mountDefaultPetChatApp(
 	root: HTMLElement,
 	options: MountDefaultPetChatAppOptions = {},
 ): Promise<MountDefaultPetChatAppResult> {
-  if (import.meta.env.DEV && typeof window !== 'undefined' && ['approval', 'command-approval', 'search-approval', 'skill-approval', 'generation-approval', 'space', 'completed', 'records', 'running', 'failed', 'workflow', 'history', 'operation-details', 'status-notices'].includes(new URL(window.location.href).searchParams.get('assistantFixture') ?? '')) {
+  if (import.meta.env.DEV && typeof window !== 'undefined' && ['approval', 'command-approval', 'search-approval', 'fetch-approval', 'image-import-approval', 'skill-approval', 'generation-approval', 'space', 'completed', 'records', 'running', 'failed', 'workflow', 'history', 'operation-details', 'status-notices'].includes(new URL(window.location.href).searchParams.get('assistantFixture') ?? '')) {
     const { mountAssistantFixture } = await import('./pet-chat-assistant-fixture');
     await mountAssistantFixture(root, options.companionStageSnapshot);
     return { mode: 'ai', demoModeActive: false };
@@ -430,6 +430,7 @@ export async function mountDefaultPetChatApp(
 		? mountDemoChatInstance()
 		: mountChatInstance();
 	let disposed = false;
+	let windowHidden = false;
 	let unsubscribeCompanionIdentity = preferencesService
 		? subscribeDefaultCompanionIdentity(preferencesService, activeController, options.installedAssetRegistry)
 		: undefined;
@@ -510,12 +511,17 @@ export async function mountDefaultPetChatApp(
 		activeController = demoModeActive
 			? mountDemoChatInstance(preservedDraft)
 			: mountChatInstance(preservedDraft);
+		activeController.setWindowHidden(windowHidden);
 		unsubscribeCompanionIdentity = preferencesService
 			? subscribeDefaultCompanionIdentity(preferencesService, activeController, options.installedAssetRegistry)
 			: undefined;
 	}
 
 	const stableController: PetChatAppController = {
+		setWindowHidden(hidden) {
+			windowHidden = hidden;
+			activeController?.setWindowHidden(hidden);
+		},
 		setCompanionStagePreferences(preferences) {
 			activeController?.setCompanionStagePreferences(preferences);
 		},

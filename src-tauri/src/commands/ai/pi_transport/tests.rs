@@ -530,6 +530,54 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
     )
     .unwrap();
     assert_eq!(policy_value["credentialPolicy"], "none");
+    let reasoning_value: Value = serde_json::from_slice(
+        &request_with_route(
+            "deepseek-flash",
+            "test-key".into(),
+            vec![message("reasoning")],
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            Some("https://api.deepseek.com"),
+            "",
+            Some("deepseek"),
+            Some("required"),
+            "openai-compatible",
+            "openai-chat-completions",
+            AiModelRequestOptions {
+                reasoning: Some("low".into()),
+                ..AiModelRequestOptions::default()
+            },
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(reasoning_value["reasoning"], "low");
+    assert!(request_with_route(
+        "deepseek-flash",
+        "test-key".into(),
+        vec![message("invalid reasoning")],
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        Some("https://api.deepseek.com"),
+        "",
+        Some("deepseek"),
+        Some("required"),
+        "openai-compatible",
+        "openai-chat-completions",
+        AiModelRequestOptions {
+            reasoning: Some("auto".into()),
+            ..AiModelRequestOptions::default()
+        },
+    )
+    .is_err());
     assert!(request_with_policy(
         "kimi-k3",
         "test-key".into(),
@@ -611,6 +659,7 @@ fn anthropic_request_with_messages(
         None,
         "anthropic",
         "anthropic-messages",
+        Default::default(),
     )
 }
 
@@ -807,6 +856,7 @@ fn request_rejects_invalid_image_shapes_before_the_worker() {
         None,
         "openai-compatible",
         "openai-chat-completions",
+        Default::default(),
     )
     .is_ok());
 }
@@ -1142,6 +1192,7 @@ fn anthropic_and_gemini_text_routes_reach_pi_with_profile_default_roots() {
             None,
             "anthropic",
             "anthropic-messages",
+            Default::default(),
         )
         .unwrap(),
     )
@@ -1168,6 +1219,7 @@ fn anthropic_and_gemini_text_routes_reach_pi_with_profile_default_roots() {
             None,
             "gemini",
             "gemini-generate-content",
+            Default::default(),
         )
         .unwrap(),
     )
@@ -1462,6 +1514,7 @@ async fn live_pi_opencode_go_chat() {
             None,
             "openai-compatible",
             "openai-chat-completions",
+            Default::default(),
         )
         .await
         .unwrap();
@@ -1804,6 +1857,7 @@ fn route_request_preserves_explicit_responses_and_no_tool_title_boundary() {
                 Some("required"),
                 provider,
                 format,
+                Default::default(),
             )
             .unwrap(),
         )
@@ -2136,6 +2190,11 @@ async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
         Some("required"),
         "openai-compatible",
         "openai-responses",
+        AiModelRequestOptions {
+            context_window: Some(400_000),
+            max_output_tokens: Some(48_000),
+            reasoning: None,
+        },
     )
     .await
     .unwrap();
@@ -2186,7 +2245,11 @@ async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
         assert_eq!(body["model"], "model/exact-id");
         assert_eq!(
             body["max_output_tokens"],
-            if index == 2 { 16 } else { 8192 }
+            match index {
+                0 => 48_000,
+                1 => 32_000,
+                _ => 16,
+            }
         );
         assert!(body["tools"].as_array().map_or(true, Vec::is_empty));
         assert!(!body.to_string().contains("suggest_pet_action"));
@@ -2261,6 +2324,7 @@ async fn bundled_single_model_ag_overrides_share_the_compatible_connection_route
         Some("required"),
         "openai-compatible",
         "anthropic-messages",
+        Default::default(),
     )
     .await
     .unwrap();
@@ -2291,7 +2355,7 @@ async fn bundled_single_model_ag_overrides_share_the_compatible_connection_route
         assert!(headers.contains("x-api-key: private-ag-key"));
         assert!(!headers.contains("authorization:"));
         assert_eq!(body["model"], "claude-fixture");
-        assert_eq!(body["max_tokens"], if index == 1 { 16 } else { 8192 });
+        assert_eq!(body["max_tokens"], if index == 1 { 16 } else { 32_000 });
         if index == 1 {
             // An explicit reasoning "off" would become a NaN thinking budget.
             assert!(body.get("thinking").is_none());
@@ -2327,6 +2391,7 @@ async fn bundled_single_model_ag_overrides_share_the_compatible_connection_route
         Some("required"),
         "openai-compatible",
         "gemini-generate-content",
+        Default::default(),
     )
     .await
     .unwrap();
@@ -2361,7 +2426,7 @@ async fn bundled_single_model_ag_overrides_share_the_compatible_connection_route
         assert!(!headers.contains("authorization:"));
         assert_eq!(
             body["generationConfig"]["maxOutputTokens"],
-            if index == 1 { 16 } else { 8192 }
+            if index == 1 { 16 } else { 32_000 }
         );
     }
     gemini.finish().await;

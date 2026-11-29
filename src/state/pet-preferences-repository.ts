@@ -8,7 +8,7 @@ import type { PetPreferences } from './pet-preferences-types';
  * 具体实现见：
  * - `pet-preferences-repository-fake.ts`（测试 fake）
  * - `pet-preferences-browser-sandbox-repository.ts`（纯浏览器 sandbox，非桌面事实源）
- * - Tauri AppLocalData repository（Rust command + 前端 adapter，Wave 1/2 交付）
+ * - Tauri 用户 profile 数据 repository（`<profile>/data`，Rust command + 前端 adapter，Wave 1/2 交付）
  *
  * 关键规则（与任务书对齐）：
  * - 首次有效提交 revision 恰好加一；`initializeDefault` 建立的 canonical 起始 revision 为 0。

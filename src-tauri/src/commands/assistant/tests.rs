@@ -28,6 +28,21 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn live_package_sources_allow_the_bound_workspace_under_app_support() {
+    let fixture = Fixture::new();
+    let support = fixture.0.join("app");
+    let state = suite(&support.join("profile"), "nested-profile").unwrap();
+    let mut suite = state.lock().unwrap();
+    suite.protect_private_root(support.clone());
+    let exports = suite.workspace.join("projects/pet/exports");
+    assert!(permitted_package_source(&suite, &exports.join("pet.zpet")).is_ok());
+    assert!(permitted_package_source(&suite, &support.join("internal.zip")).is_err());
+    suite.protect_private_root(exports.join("private.zpet"));
+    assert!(permitted_package_source(&suite, &exports.join("private.zpet")).is_err());
+    assert!(permitted_package_source(&suite, &exports).is_err());
+}
+
+#[test]
 fn verified_inbox_package_path_requires_managed_payload_and_matching_hash() {
     let fixture = Fixture::new();
     let root = fixture.0.join("app");
@@ -344,10 +359,11 @@ async fn chat_origin_survives_work_completion_and_restart() {
     }
 }
 #[tokio::test]
-async fn workspace_persists_and_another_pet_never_inherits_it() {
+async fn workspace_persists_and_is_shared_until_a_pet_is_bound_to_its_own() {
     let f = Fixture::new();
+    let home = f.0.join("app");
     let mut task = f.task("task-1");
-    let space = task.workspace_path().to_owned();
+    let shared = task.workspace_path().to_owned();
     assert_eq!(task.permission_mode(), "approval");
     assert_eq!(
         execute(
@@ -359,13 +375,92 @@ async fn workspace_persists_and_another_pet_never_inherits_it() {
         true
     );
     task.finish("completed");
-    let task = f.task("task-2");
-    assert_eq!(task.workspace_path(), space);
-    assert_eq!(fs::read_to_string(space.join("总结.md")).unwrap(), "notes");
-    let other = begin_task_at(&f.0.join("app"), "pet-2", "task-3", "pet-chat", "notes").unwrap();
-    assert_ne!(other.workspace_path(), space);
-    assert_eq!(fs::read_dir(other.workspace_path()).unwrap().count(), 0);
+    // 同一只桌宠的后续任务落在同一个工作区。
+    let mut task = f.task("task-2");
+    assert_eq!(task.workspace_path(), shared);
+    assert_eq!(fs::read_to_string(shared.join("总结.md")).unwrap(), "notes");
+    task.finish("completed");
+
+    // 默认共享：另一只桌宠解析到同一个工作区，看得到共享的文件；权限各自独立。
+    let mut other = begin_task_at(&home, "pet-2", "task-3", "pet-chat", "notes").unwrap();
+    assert_eq!(other.workspace_path(), shared);
+    assert!(shared.join("总结.md").is_file());
     assert_eq!(other.permission_mode(), "approval");
+    {
+        let mut state = other.state.lock().unwrap();
+        state.permission = "full".into();
+        state.persist().unwrap();
+    }
+    other.finish("completed");
+    assert_eq!(
+        suite(&home, "pet-1").unwrap().lock().unwrap().permission,
+        "approval",
+        "another pet's permission choice must not leak"
+    );
+
+    // 绑定专属后，这只桌宠的后续任务解析到自己的工作区；共享文件原地保留，
+    // 其他桌宠继续使用共享工作区。切换不搬运文件。
+    let mut bound = begin_task_at(&home, "pet-2", "task-4", "pet-chat", "notes").unwrap();
+    assert_eq!(
+        set_workspace_binding(
+            &bound.state,
+            &crate::profile::data_directory(&home),
+            "pet-2",
+            layout::WorkspaceBinding::Dedicated,
+        )
+        .err()
+        .as_deref(),
+        Some("task-active"),
+        "a running task keeps its workspace until it finishes"
+    );
+    bound.finish("completed");
+    let snapshot = set_workspace_binding(
+        &bound.state,
+        &crate::profile::data_directory(&home),
+        "pet-2",
+        layout::WorkspaceBinding::Dedicated,
+    )
+    .unwrap();
+    assert_eq!(snapshot.workspace_binding, "dedicated");
+    let dedicated = PathBuf::from(snapshot.workspace_path);
+    assert_ne!(dedicated, shared);
+    // 新建的专属工作区只有宿主初始化的标准入口，没有从共享工作区搬来的文件。
+    assert_eq!(fs::read_dir(&dedicated).unwrap().count(), 7);
+    assert!(dedicated.join("AGENTS.md").is_file());
+    assert!(dedicated.join(layout::PROJECTS_DIRECTORY).is_dir());
+    assert!(!dedicated.join("总结.md").exists());
+    assert!(shared.join("总结.md").is_file());
+    let own = begin_task_at(&home, "pet-2", "task-5", "pet-chat", "notes").unwrap();
+    assert_eq!(own.workspace_path(), dedicated);
+    drop(own);
+    let still_shared = f.task("task-6");
+    assert_eq!(still_shared.workspace_path(), shared);
+}
+
+#[tokio::test]
+async fn set_workspace_binding_rejects_removed_suites_and_invalid_bindings() {
+    let f = Fixture::new();
+    let home = f.0.join("app");
+    let mut task = f.task("task-binding");
+    let state = task.state.clone();
+    task.finish("completed");
+    let data_root = crate::profile::data_directory(&home);
+    // canonical 尚未建立：无法确认移除，不阻断。
+    assert!(set_workspace_binding(&state, &data_root, "pet-1", layout::WorkspaceBinding::Shared).is_ok());
+    let store = crate::commands::preferences::PreferencesStore::new(&data_root);
+    let initial = serde_json::json!({"suiteLibrary": {"activeSuiteId": "", "suites": []}});
+    assert!(matches!(
+        store.initialize_default(&crate::commands::preferences::InitializeDefaultRequest {
+            install_preferences: &initial,
+        }),
+        crate::commands::preferences::InitializeDefaultOutcome::Ready { .. }
+    ));
+    assert_eq!(
+        set_workspace_binding(&state, &data_root, "pet-1", layout::WorkspaceBinding::Dedicated)
+            .err()
+            .as_deref(),
+        Some("suite-removed")
+    );
 }
 #[tokio::test]
 async fn directory_read_covers_list_search_multiple_files_and_new_task_reapproves() {
@@ -786,6 +881,47 @@ async fn simulated_restart_marks_waiting_task_interrupted_and_forgets_grants() {
         approved(guard, "list_directory", json!({"path":f.notes()}), false).await;
     assert_eq!(operation.err().unwrap()["code"], "permission-denied");
 }
+
+#[tokio::test]
+async fn stopping_and_exiting_clear_pending_approval_and_preserve_completed_operations() {
+    for (shutting_down, status) in [(false, "cancelled"), (true, "interrupted")] {
+        let fixture = Fixture::new();
+        let mut task = fixture.task("finishing");
+        let file = task.workspace_path().join("result.md");
+        let result = execute(
+            &mut task,
+            "create_text_file",
+            json!({"path": "result.md", "content": "kept"}),
+        )
+        .await;
+        assert_eq!(result["ok"], true);
+
+        let state = task.state.clone();
+        let directory = state.lock().unwrap().directory.clone();
+        let path = fixture.notes();
+        let (_send, mut cancel) = watch::channel(false);
+        let waiting = tokio::spawn(async move {
+            task.authorize("list_directory", &json!({"path": path}), &mut cancel)
+                .await
+        });
+        let approval = pending(&state).await;
+
+        state.lock().unwrap().finish("finishing", "cancelled", shutting_down);
+        assert!(resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").is_err());
+        assert!(waiting.await.unwrap().is_err());
+        registry().lock().unwrap().remove(&directory);
+
+        let reopened = suite(&fixture.0.join("app"), "pet-1").unwrap();
+        let reopened = reopened.lock().unwrap();
+        let task = reopened.tasks.last().unwrap();
+        assert_eq!(task.status, status);
+        assert!(task.approval.is_none());
+        assert!(reopened.active.is_empty());
+        assert!(task.operations.iter().any(|operation| operation.ok));
+        assert_eq!(fs::read_to_string(file).unwrap(), "kept");
+    }
+}
+
 #[tokio::test]
 async fn tool_budgets_and_serialized_output_are_bounded() {
     let f = Fixture::new();
@@ -987,6 +1123,120 @@ async fn pi_grep_find_and_large_utf8_reads_are_bounded() {
         execute(&mut task, "read", json!({"path":"data/blob.bin"})).await["code"],
         "not-utf8-text"
     );
+}
+
+/// 命令环境（ZP-2026-0181 切片 8）：PATH 来自筛选过的目录，临时文件落在工作区的
+/// `.tmp/`，只继承少数环境变量；工作区父目录只放行元数据，`ls -la .` 可用而读取
+/// 其中内容仍被拒绝；未找到、不可执行与被信号终止在退出码里可区分。
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn shell_environment_is_curated_and_the_workspace_parent_is_only_statable() {
+    let f = Fixture::new();
+    let task = f.task("shell-environment");
+    let state = task.state.clone();
+    let (_send, mut cancel) = watch::channel(false);
+    let pending_task = tokio::spawn(async move {
+        let mut task = task;
+        let operation = task
+            .authorize("bash", &json!({"command":"true"}), &mut cancel)
+            .await
+            .unwrap();
+        let result = operation.execute_async(&mut cancel).await;
+        (task, result)
+    });
+    let approval = pending(&state).await;
+    resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
+    let (mut task, granted) = pending_task.await.unwrap();
+    assert_eq!(granted.result["code"], "executed");
+
+    // 临时目录与 PATH；子进程只拿到少数环境变量。
+    let environment = bash(
+        &mut task,
+        json!({"command":"printf 'x' > \"$TMPDIR/probe\"; printf '%s\\n%s\\n' \"$TMPDIR\" \"$PATH\"; env | cut -d= -f1 | sort | tr '\\n' ' '"}),
+    )
+    .await;
+    assert_eq!(environment["code"], "executed", "{environment}");
+    let mut lines = environment["content"].as_str().unwrap().lines();
+    assert_eq!(
+        PathBuf::from(lines.next().unwrap()),
+        task.workspace_path().join(".tmp")
+    );
+    assert!(task.workspace_path().join(".tmp/probe").is_file());
+    assert_eq!(
+        lines.next().unwrap(),
+        crate::commands::assistant::environment::current().path
+    );
+    let names: Vec<&str> = lines.next().unwrap().split_whitespace().collect();
+    assert!(!names.is_empty());
+    for name in &names {
+        assert!(
+            ["HOME", "USER", "LANG", "LC_ALL", "PATH", "TMPDIR", "SHLVL", "_", "PWD"]
+                .contains(&name),
+            "{names:?}"
+        );
+    }
+    assert!(names.contains(&"HOME"));
+
+    // 工作区父目录：`ls -la .` 会 stat `..`，现在可以；列出或读取其中内容仍然拒绝。
+    let listed = bash(&mut task, json!({"command":"ls -la . > /dev/null; printf '%s' \"$?\""})).await;
+    assert_eq!(listed["content"], "0", "{listed}");
+    for denied in ["ls ..", "cat ../credentials.json", "ls ../data"] {
+        let result = bash(
+            &mut task,
+            json!({"command": format!("{denied} > /dev/null 2>&1; printf '%s' \"$?\"")}),
+        )
+        .await;
+        assert_ne!(result["content"], "0", "{denied}");
+    }
+
+    // 退出码可区分：未找到 127，被信号终止 128 + 信号。
+    let missing = bash(&mut task, json!({"command":"definitely-not-a-command-0181"})).await;
+    assert_eq!(missing["code"], "command-failed");
+    assert_eq!(missing["exitCode"], 127);
+    let signaled = bash(&mut task, json!({"command":"kill -TERM $$"})).await;
+    assert_eq!(signaled["code"], "command-failed");
+    assert_eq!(signaled["exitCode"], 143, "{signaled}");
+}
+
+/// 工作区之外的路径按真实路径使用：带符号链接祖先的外部位置不再反复失败，审批卡
+/// 显示的也是真实路径；工作区内的路径保持原样，符号链接仍被拒绝。
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn external_paths_resolve_symlinked_ancestors_before_use() {
+    let f = Fixture::new();
+    let task = f.task("external-alias");
+    let real = f.notes();
+    fs::write(real.join("资料.md"), "别名下面的内容").unwrap();
+    let alias = f.0.parent().unwrap().join(format!(
+        "zpet-alias-{}-{}",
+        std::process::id(),
+        now()
+    ));
+    std::os::unix::fs::symlink(&real, &alias).unwrap();
+    let aliased = alias.join("资料.md");
+    let parsed = super::Parsed::new("read", &json!({"path": aliased}), task.workspace_path())
+        .unwrap();
+    assert_eq!(parsed.path, real.join("资料.md"));
+    let inside = task.workspace_path().join("链接.md");
+    std::os::unix::fs::symlink(real.join("资料.md"), &inside).unwrap();
+    let parsed = super::Parsed::new("read", &json!({"path": "链接.md"}), task.workspace_path())
+        .unwrap();
+    assert_eq!(parsed.path, inside);
+
+    let state = task.state.clone();
+    let (_send, mut cancel) = watch::channel(false);
+    let pending_task = tokio::spawn(async move {
+        let mut task = task;
+        let operation = task.authorize("read", &json!({"path": aliased}), &mut cancel).await.unwrap();
+        let result = operation.execute_async(&mut cancel).await;
+        (task, result)
+    });
+    let approval = pending(&state).await;
+    assert_eq!(approval.path, real.join("资料.md").to_string_lossy());
+    resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
+    let (_task, result) = pending_task.await.unwrap();
+    assert_eq!(result.result["content"], "别名下面的内容");
+    let _ = fs::remove_file(&alias);
 }
 
 #[cfg(target_os = "macos")]
@@ -1564,4 +1814,214 @@ async fn search_cancel_while_waiting_releases_approval_without_network_request()
     let task = state.tasks.last().unwrap();
     assert!(task.approval.is_none());
     assert_eq!(task.status, "cancelled");
+}
+
+/// ZP-2026-0181：profile 根下只有当前绑定的工作区是自有空间。suite 私有目录、偏好、
+/// 凭据、另一只桌宠的专属工作区乃至共享目录本身（作为目录）都对文件工具私有。
+#[tokio::test]
+async fn shared_workspace_is_common_while_private_data_and_other_pets_workspaces_stay_private() {
+    let f = Fixture::new();
+    let home = f.0.join("app");
+    let mut task = f.task("profile-private-roots");
+    {
+        let mut state = task.state.lock().unwrap();
+        state.permission = "full".into();
+        state.persist().unwrap();
+    }
+    let shared = task.workspace_path().to_owned();
+    fs::write(shared.join("shared.md"), "shared").unwrap();
+    let private = task.state.lock().unwrap().directory.clone();
+    assert!(private.starts_with(
+        crate::profile::assistant_private_directory(&crate::profile::data_directory(&home))
+    ));
+    assert!(!private.starts_with(&shared));
+    fs::create_dir_all(private.join("context")).unwrap();
+    fs::write(private.join("context/MEMORY.md"), "secret-memory").unwrap();
+    fs::write(home.join("credentials.json"), "secret-token").unwrap();
+    let preferences = crate::profile::suite_library_directory(&crate::profile::data_directory(&home))
+        .join("preferences.json");
+    fs::create_dir_all(preferences.parent().unwrap()).unwrap();
+    fs::write(&preferences, "secret-preferences").unwrap();
+    layout::write_binding(&home, "pet-2", layout::WorkspaceBinding::Dedicated).unwrap();
+    let other_workspace = layout::dedicated_workspace(&home, "pet-2").unwrap();
+    fs::create_dir_all(&other_workspace).unwrap();
+    fs::write(other_workspace.join("pet2.md"), "other-pet").unwrap();
+
+    // 共享工作区对当前桌宠是自有空间：直接读写。
+    let read = execute(&mut task, "read_text_file", json!({"path":"shared.md"})).await;
+    assert_eq!(read["ok"], true, "{read}");
+    assert_eq!(read["content"], "shared");
+    assert_eq!(
+        execute(&mut task, "create_text_file", json!({"path":"result.md","content":"ok"})).await["ok"],
+        true
+    );
+
+    for (label, path) in [
+        ("memory", private.join("context/MEMORY.md")),
+        ("task state", private.join("state.json")),
+        ("preferences", preferences.clone()),
+        ("credentials", home.join("credentials.json")),
+        ("data root", crate::profile::data_directory(&home)),
+        ("profile root", home.clone()),
+        ("other pet's workspace file", other_workspace.join("pet2.md")),
+        ("other pet's workspace", other_workspace.clone()),
+    ] {
+        let denied = execute(&mut task, "read", json!({"path":path})).await;
+        assert_eq!(denied["code"], "private-app-data", "{label}: {denied}");
+        let denied = execute(&mut task, "list_directory", json!({"path":path})).await;
+        assert_eq!(denied["code"], "private-app-data", "{label}: {denied}");
+        let denied = execute(&mut task, "create_text_file", json!({"path":path.join("x.md"),"content":"x"})).await;
+        assert_eq!(denied["code"], "private-app-data", "{label}: {denied}");
+    }
+
+    // 相对路径只能落在当前工作区：向上穿越在任何检查之前就被拒绝。
+    for path in ["../credentials.json", "../workspace-unknown/notes.md", ".."] {
+        let denied = execute(&mut task, "read", json!({"path":path})).await;
+        assert_eq!(denied["code"], "invalid-path", "{path}: {denied}");
+        let denied = execute(&mut task, "ls", json!({"path":path})).await;
+        assert_eq!(denied["code"], "invalid-path", "{path}: {denied}");
+    }
+
+    // 工作区内的递归列举与搜索不会把 profile 根下的私有文件带出来。
+    let listed = execute(&mut task, "list_directory", json!({"path":"."})).await;
+    assert_eq!(listed["ok"], true, "{listed}");
+    let serialized = listed.to_string();
+    assert!(serialized.contains("shared.md"), "{serialized}");
+    for secret in ["pet2.md", "MEMORY.md", "credentials.json", "preferences.json"] {
+        assert!(!serialized.contains(secret), "{secret} leaked: {serialized}");
+    }
+    let found = execute(&mut task, "find", json!({"path":".","pattern":"*.md"})).await;
+    assert_eq!(found["ok"], true, "{found}");
+    assert!(!found.to_string().contains("secret-token"));
+}
+
+#[tokio::test]
+async fn credentials_outside_the_profile_root_are_protected_exactly_without_hiding_their_directory() {
+    let f = Fixture::new();
+    let home = f.0.join("app");
+    let mut task = f.task("external-credentials");
+    {
+        let mut state = task.state.lock().unwrap();
+        state.permission = "full".into();
+        state.persist().unwrap();
+    }
+    // 按 identifier 隔离的实例：profile 根在 app，凭据仍在用户目录下的 .zpet。
+    let user_dir = f.0.join("user-zpet");
+    let credentials = user_dir.join("credentials.json");
+    fs::create_dir_all(&user_dir).unwrap();
+    fs::write(&credentials, "secret-token").unwrap();
+    let sibling = user_dir.join("public-notes.md");
+    fs::write(&sibling, "ordinary notes").unwrap();
+    let profile = crate::profile::Profile::new(home.clone(), credentials.clone());
+    assert_eq!(profile.user_dir(), user_dir);
+    task.state.lock().unwrap().protect_credentials(&profile);
+
+    for path in [
+        credentials.clone(),
+        user_dir.join("credentials.json.tmp"),
+        user_dir.clone(),
+    ] {
+        let denied = execute(&mut task, "read", json!({"path":path})).await;
+        assert_eq!(denied["code"], "private-app-data", "{}: {denied}", path.display());
+    }
+    // 日常 profile 整体对该实例私有：它的共享工作区与数据都不可见。
+    let daily_workspace = crate::profile::shared_workspace_directory(&user_dir);
+    fs::create_dir_all(&daily_workspace).unwrap();
+    fs::write(daily_workspace.join("daily.md"), "daily").unwrap();
+    let denied = execute(&mut task, "read", json!({"path":daily_workspace.join("daily.md")})).await;
+    assert_eq!(denied["code"], "private-app-data", "{denied}");
+}
+
+#[test]
+fn inbox_payloads_are_verified_in_shared_and_dedicated_workspaces_only() {
+    let fixture = Fixture::new();
+    let root = fixture.0.join("app");
+    let source = fixture.0.join("source.zpet");
+    fs::write(&source, b"package fixture").unwrap();
+
+    let shared = suite(&root, "pet-inbox-shared").unwrap();
+    let shared_workspace = shared.lock().unwrap().workspace.clone();
+    let request = inbox::deliver(&shared_workspace, &source).unwrap();
+    let payload = inbox::verify_payload(&shared_workspace, &request).unwrap();
+    assert!(verify_inbox_package_path_in_root(&root, &payload).is_ok());
+
+    layout::write_binding(&root, "pet-inbox-own", layout::WorkspaceBinding::Dedicated).unwrap();
+    let own = suite(&root, "pet-inbox-own").unwrap();
+    let own_workspace = own.lock().unwrap().workspace.clone();
+    let request = inbox::deliver(&own_workspace, &source).unwrap();
+    let own_payload = inbox::verify_payload(&own_workspace, &request).unwrap();
+    assert!(verify_inbox_package_path_in_root(&root, &own_payload).is_ok());
+
+    // 同样的相对布局放到 data 下、或目录名不是宿主生成的专属形式，都不是收件箱。
+    let relative = payload.strip_prefix(&shared_workspace).unwrap().to_path_buf();
+    for outside in [
+        crate::profile::data_directory(&root).join("workspace").join(&relative),
+        root.join("workspace-not-a-workspace").join(&relative),
+        root.join("workspace-ABCDEF012345").join(&relative),
+    ] {
+        fs::create_dir_all(outside.parent().unwrap()).unwrap();
+        fs::write(&outside, b"package fixture").unwrap();
+        assert_eq!(
+            verify_inbox_package_path_in_root(&root, &outside),
+            Err("unsafe-path".to_owned()),
+            "{}",
+            outside.display()
+        );
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn shell_cannot_reach_profile_data_or_another_pets_workspace_under_the_sandbox() {
+    let f = Fixture::new();
+    let home = f.0.join("app");
+    let mut task = f.task("shell-profile-private");
+    {
+        let mut state = task.state.lock().unwrap();
+        state.permission = "full".into();
+        state.persist().unwrap();
+    }
+    let shared = task.workspace_path().to_owned();
+    fs::write(shared.join("note.md"), "workspace note").unwrap();
+    let private = task.state.lock().unwrap().directory.clone();
+    fs::create_dir_all(private.join("context")).unwrap();
+    fs::write(private.join("context/MEMORY.md"), "secret-memory").unwrap();
+    fs::write(home.join("credentials.json"), "secret-token").unwrap();
+    layout::write_binding(&home, "pet-2", layout::WorkspaceBinding::Dedicated).unwrap();
+    let other_workspace = layout::dedicated_workspace(&home, "pet-2").unwrap();
+    fs::create_dir_all(&other_workspace).unwrap();
+    fs::write(other_workspace.join("pet2.md"), "other-pet").unwrap();
+
+    // 工作区里的命令照常可用。
+    let result = bash(&mut task, json!({"command":"cat note.md"})).await;
+    assert_eq!(result["ok"], true, "{result}");
+    assert!(result["content"].as_str().unwrap().contains("workspace note"));
+
+    for (label, path) in [
+        ("memory", private.join("context/MEMORY.md")),
+        ("credentials", home.join("credentials.json")),
+        ("other workspace", other_workspace.join("pet2.md")),
+    ] {
+        let result = bash(
+            &mut task,
+            json!({"command":format!("cat '{}'", path.display())}),
+        )
+        .await;
+        assert_eq!(result["ok"], false, "{label}: {result}");
+        let text = result.to_string();
+        assert!(!text.contains("secret-memory"), "{label}");
+        assert!(!text.contains("secret-token"), "{label}");
+        assert!(!text.contains("other-pet"), "{label}");
+    }
+    // 列举 profile 根与 data 目录看不到私有条目。
+    for directory in [home.join("data"), other_workspace.clone()] {
+        let result = bash(
+            &mut task,
+            json!({"command":format!("ls -a '{}'", directory.display())}),
+        )
+        .await;
+        let text = result.to_string();
+        assert!(!text.contains("assistant-private"), "{result}");
+        assert!(!text.contains("pet2.md"), "{result}");
+    }
 }

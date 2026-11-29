@@ -178,6 +178,7 @@ pub(super) fn execute_hatch_task_from_resolved_task_dir(
         return Err("Hatch task run directory escaped the task directory".to_string());
     }
     let request = super::read_required_run_json(&run_dir, "zpet_request.json")?;
+    super::reference::validate_persisted_idle_motion_style(&request)?;
     super::generation_plan::validate_run(&run_dir, &request)?;
     super::action_plan::validate_run_action_plan(&request)
         .map_err(|_| "Hatch task action plan is invalid".to_string())?;

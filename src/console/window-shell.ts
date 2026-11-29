@@ -1,4 +1,4 @@
-import type { PetConsoleSection } from "./panels";
+import type { PetConsoleSection } from "./section-contract";
 
 const LAYOUT_STORAGE_KEY = "z-pet:console-layout:v1";
 const OVERLAY_MAX_WIDTH = 959;

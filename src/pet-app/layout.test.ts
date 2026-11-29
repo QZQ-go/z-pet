@@ -90,4 +90,31 @@ describe('pet-layout', () => {
 			height: 692,
 		});
 	});
+
+	it("expands the window envelope for a square suite's calibrated visible width", () => {
+		const calibration = { visibleWidth: 400, visibleHeight: 400 };
+		const layout = resolvePetLayoutContract(1, false, undefined, calibration);
+
+		expect(layout.windowSize).toEqual({ width: 472, height: 512 });
+		expect(layout.subjectFrameOffset).toEqual({ x: 76, y: 36 });
+		expect(resolvePetResizeEditorSliderWindowLayout(1, calibration).width).toBe(544);
+	});
+
+	it("derives resize scale from the calibrated visual envelope", () => {
+		expect(
+			resolvePetScaleFromWindowSize(
+				{ width: 600, height: 1000 },
+				2,
+				true,
+				"resize-editing",
+				{ visibleWidth: 400, visibleHeight: 400 },
+			),
+		).toBeCloseTo(1.14, 2);
+		expect(
+			resolveMaxPetScaleForScreenHeight(1000, { visibleWidth: 400, visibleHeight: 400 }, 350),
+		).toBeCloseTo(0.515, 2);
+		expect(
+			resolveMaxPetScaleForScreenHeight(420, { visibleWidth: 400, visibleHeight: 400 }, 560),
+		).toBeCloseTo(0.527, 2);
+	});
 });

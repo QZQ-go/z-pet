@@ -1,7 +1,6 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type { AiConnectionModel, AiModelSelection, AiSettingsSnapshot } from "../ai/ai-settings-store";
-import type { AiAuthStatusValue } from "../ai/ai-auth-status";
 import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 
 export type ConsoleAiSettingsFormMode = "closed" | "create" | "edit" | "add-model" | "edit-model";
@@ -28,8 +27,6 @@ export interface ConsoleAiSettingsStateSnapshot {
 	aiSettingsEditingModelId: string | null;
 	pendingAiModelTest: AiModelSelection | null;
 	aiFirstRunSetupView: ConsoleAiFirstRunSetupView | null;
-	openAiConfigurationMenuId: string | null;
-	aiConfigurationOverviewId: string | null;
 	pendingDeleteAiConfigurationId: string | null;
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
@@ -38,7 +35,6 @@ export interface ConsoleAiSettingsStateSnapshot {
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] | null;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
-	aiAuthStatuses: Readonly<Record<string, AiAuthStatusValue>>;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
 }
@@ -59,8 +55,6 @@ export interface ConsoleAiSettingsStateController {
 	setAiSettingsEditingModelId(modelId: string | null): void;
 	setPendingAiModelTest(selection: AiModelSelection | null): void;
 	setAiFirstRunSetupView(view: ConsoleAiFirstRunSetupView | null): void;
-	setOpenAiConfigurationMenuId(openAiConfigurationMenuId: string | null): void;
-	setAiConfigurationOverviewId(aiConfigurationOverviewId: string | null): void;
 	/** ZP-2026-0085：待确认删除的连接——确认框提供“同时删除本机凭据”语义。 */
 	setPendingDeleteAiConfigurationId(pendingDeleteAiConfigurationId: string | null): void;
 	setAiSettingsFormHasDraftApiKey(aiSettingsFormHasDraftApiKey: boolean): void;
@@ -73,7 +67,6 @@ export interface ConsoleAiSettingsStateController {
 		aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] | null,
 	): void;
 	setAiModelDiscoveryResult(aiModelDiscoveryResult: AiModelDiscoveryResult | null): void;
-	setAiAuthStatus(configurationId: string, status: AiAuthStatusValue): void;
 	setIsTestingAiConnection(isTestingAiConnection: boolean): void;
 	setIsDiscoveringAiModels(isDiscoveringAiModels: boolean): void;
 }
@@ -148,8 +141,6 @@ export function createConsoleAiSettingsState(
 	let aiSettingsEditingModelId: string | null = null;
 	let pendingAiModelTest: AiModelSelection | null = null;
 	let aiFirstRunSetupView: ConsoleAiFirstRunSetupView | null = null;
-	let openAiConfigurationMenuId: string | null = null;
-	let aiConfigurationOverviewId: string | null = null;
 	let pendingDeleteAiConfigurationId: string | null = null;
 	let aiSettingsEditingConfigurationId: string | null = null;
 	let aiSettingsFormHasDraftApiKey = false;
@@ -157,7 +148,6 @@ export function createConsoleAiSettingsState(
 	let aiConnectionDiagnostic: AiConnectionDiagnostic | null = null;
 	let aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] | null = null;
 	let aiModelDiscoveryResult: AiModelDiscoveryResult | null = null;
-	let aiAuthStatuses: Record<string, AiAuthStatusValue> = {};
 	let isTestingAiConnection = false;
 	let isDiscoveringAiModels = false;
 
@@ -175,8 +165,6 @@ export function createConsoleAiSettingsState(
 				aiSettingsEditingModelId,
 				pendingAiModelTest,
 				aiFirstRunSetupView,
-				openAiConfigurationMenuId,
-				aiConfigurationOverviewId,
 				pendingDeleteAiConfigurationId,
 				aiSettingsEditingConfigurationId,
 				aiSettingsFormHasDraftApiKey,
@@ -184,7 +172,6 @@ export function createConsoleAiSettingsState(
 				aiConnectionDiagnostic,
 				aiFailureDiagnostics,
 				aiModelDiscoveryResult,
-				aiAuthStatuses,
 				isTestingAiConnection,
 				isDiscoveringAiModels,
 			};
@@ -204,15 +191,12 @@ export function createConsoleAiSettingsState(
 			if (nextAiSettingsFormMode !== "edit-model") aiSettingsEditingModelId = null;
 			aiSettingsFormHasDraftApiKey = false;
 			aiSettingsFormEditingApiAddress = false;
-			openAiConfigurationMenuId = null;
 		},
 		setAiSettingsFormStage(nextAiSettingsFormStage) {
 			aiSettingsFormStage = nextAiSettingsFormStage;
 		},
 		setAiSettingsPage(nextAiSettingsPage) {
 			aiSettingsPage = nextAiSettingsPage;
-			openAiConfigurationMenuId = null;
-			aiConfigurationOverviewId = null;
 			pendingDeleteAiConfigurationId = null;
 		},
 		setAiFirstRunSetupView(nextView) {
@@ -223,16 +207,8 @@ export function createConsoleAiSettingsState(
 		setAiModelConfigurationFilter(configurationId) { aiModelConfigurationFilter = configurationId; },
 		setAiSettingsEditingModelId(modelId) { aiSettingsEditingModelId = modelId; },
 		setPendingAiModelTest(selection) { pendingAiModelTest = selection; },
-		setOpenAiConfigurationMenuId(nextOpenAiConfigurationMenuId) {
-			openAiConfigurationMenuId = nextOpenAiConfigurationMenuId;
-		},
-		setAiConfigurationOverviewId(nextAiConfigurationOverviewId) {
-			aiConfigurationOverviewId = nextAiConfigurationOverviewId;
-			openAiConfigurationMenuId = null;
-		},
 		setPendingDeleteAiConfigurationId(nextPendingDeleteAiConfigurationId) {
 			pendingDeleteAiConfigurationId = nextPendingDeleteAiConfigurationId;
-			openAiConfigurationMenuId = null;
 		},
 		setAiSettingsFormHasDraftApiKey(nextAiSettingsFormHasDraftApiKey) {
 			aiSettingsFormHasDraftApiKey = nextAiSettingsFormHasDraftApiKey;
@@ -248,9 +224,6 @@ export function createConsoleAiSettingsState(
 		},
 		setAiModelDiscoveryResult(nextAiModelDiscoveryResult) {
 			aiModelDiscoveryResult = nextAiModelDiscoveryResult;
-		},
-		setAiAuthStatus(configurationId, status) {
-			aiAuthStatuses = { ...aiAuthStatuses, [configurationId]: status };
 		},
 		setIsTestingAiConnection(nextIsTestingAiConnection) {
 			isTestingAiConnection = nextIsTestingAiConnection;

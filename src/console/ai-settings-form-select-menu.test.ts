@@ -404,7 +404,7 @@ describe("AI per-model select menus", () => {
 		const { menu, trigger, list } = getModelMenu(root, "data-ai-model-api-format-menu", "shared");
 		expect(trigger.textContent).toContain("Anthropic Messages");
 		expect(trigger.getAttribute("aria-describedby")).toBe(`${select.id}-help`);
-		// 空值首项“跟随连接”保留，扩展兼容模式不丢。
+		// 空值首项“跟随服务商”保留，扩展兼容模式不丢。
 		expect(Array.from(menu.querySelectorAll<HTMLButtonElement>("[data-select-menu-option]"), (option) => option.dataset.selectMenuValue))
 			.toEqual(["", "openai-responses", "openai-chat-completions", "anthropic-messages", "gemini-generate-content"]);
 

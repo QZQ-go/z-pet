@@ -8,8 +8,8 @@ use super::routing::{
     resolve_native_ai_api_format, validate_ai_provider_id,
 };
 use super::types::{
-    is_ai_credential_required, AiChatCommandError, AiNativeChatError, AiTextOnlyChatMessage,
-    OpenAiPetActionSuggestion,
+    is_ai_credential_required, AiChatCommandError, AiModelRequestOptions, AiNativeChatError,
+    AiTextOnlyChatMessage, OpenAiPetActionSuggestion,
 };
 use crate::commands::assistant::{self, TaskGuard};
 use serde::Serialize;
@@ -44,8 +44,17 @@ pub(crate) struct AiStreamEvent {
 pub(crate) fn cancel_streams_for_window(window: &str) {
     registry::registry().cancel_window(window);
 }
-pub(crate) fn cancel_all_streams() {
-    registry::registry().cancel_all();
+pub(crate) fn shutdown_streams() {
+    registry::registry().shutdown();
+}
+
+pub(crate) fn wait_for_stream_shutdown() {
+    // Foreground shell children need their cancellation cleanup before the host exits.
+    let _ = registry::registry().wait_for_drain(Duration::from_secs(3));
+}
+
+pub(crate) fn is_shutting_down() -> bool {
+    registry::registry().is_shutting_down()
 }
 
 pub(crate) fn has_active_streams() -> bool {
@@ -117,6 +126,7 @@ pub(crate) async fn stream_chat(
     service_preset_id: Option<String>,
     model_supports_images: Option<bool>,
     image_analysis: Option<ImageAnalysisRouteArgs>,
+    model_request_options: AiModelRequestOptions,
 ) -> Result<(), AiChatCommandError> {
     let owner = window.label().to_string();
     // Native owns workspace, grants and execution identity. Chat origin IDs only locate the UI turn.
@@ -252,6 +262,7 @@ pub(crate) async fn stream_chat(
         service_preset_id,
         model_supports_images,
         image_analysis_ready,
+        model_request_options,
     );
     // Pi applies an active-time deadline around worker IO. Approval waits must not expire a user task.
     let result = if has_task {
@@ -365,6 +376,7 @@ async fn stream_impl(
     service_preset_id: Option<String>,
     model_supports_images: Option<bool>,
     image_analysis_ready: bool,
+    model_request_options: AiModelRequestOptions,
 ) -> Result<(), StreamError> {
     let (provider_id, fmt, base_url, legacy) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
@@ -420,6 +432,7 @@ async fn stream_impl(
             credential_policy.as_deref(),
             image_tools,
             image_analysis_ready,
+            model_request_options.clone(),
         )
         .await;
     }
@@ -449,6 +462,7 @@ async fn stream_impl(
             credential_policy.as_deref(),
             image_tools,
             image_analysis_ready,
+            model_request_options.clone(),
         )
         .await
         {
@@ -485,6 +499,7 @@ async fn stream_request_with_policy(
     credential_policy: Option<&str>,
     image_tools: bool,
     image_analysis_ready: bool,
+    model_request_options: AiModelRequestOptions,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
         return Err(StreamError::Cancelled);
@@ -525,6 +540,7 @@ async fn stream_request_with_policy(
             credential_policy,
             provider,
             format,
+            model_request_options,
         )
         .await;
     }

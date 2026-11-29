@@ -11,7 +11,7 @@ import path from "node:path";
  * current build, and one pinned to a newer value would accept a bundle the
  * client refuses to talk to.
  */
-export const BUNDLED_RUNTIME_PROTOCOL_VERSION = 7;
+export const BUNDLED_RUNTIME_PROTOCOL_VERSION = 10;
 
 const WORKERS = ["worker.mjs", "model-catalog-worker.mjs", "probe-worker.mjs", "auth-status-worker.mjs"];
 const TARGETS = {

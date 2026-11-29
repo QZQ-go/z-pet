@@ -14,17 +14,18 @@ function work(id: string, messageId: string, startedAt: number, status: Assistan
     operations: [{ id: `${id}-command`, tool: 'bash', path: '/work', command: 'ls -lh notes.md', code: status === 'running' ? 'started' : 'ok', ok: status !== 'running', at: startedAt, bytes: null, backupPath: null }] };
 }
 function setup(tasks: AssistantTask[]) {
-  const state: AssistantSnapshot = { suiteId: 'pet', workspacePath: '/work', permission: 'approval', files: [], tasks };
+  const state: AssistantSnapshot = { suiteId: 'pet', workspaceBinding: 'shared', workspacePath: '/work', permission: 'approval', files: [], tasks };
   const client: AssistantClient = { snapshot: async () => structuredClone(state), setPermission: async () => state,
     resolveApproval: vi.fn(async () => {}), stopTask: vi.fn(async () => {}), openWorkspace: vi.fn(async () => {}),
     openResult: vi.fn(async () => {}), revealResult: vi.fn(async () => {}), chooseResource: async () => null };
   const root = document.createElement('div'); document.body.append(root);
-  const controller = createPetChatAssistantController({ client, suiteId: 'pet', companionName: '小 Z', onOpenSpace: async () => {}, onStopReply: () => {}, onResourceSelected: () => {} });
+  const controller = createPetChatAssistantController({ client, suiteId: 'pet', companionName: '小 Z', onOpenSpace: async () => {}, onResourceSelected: () => {} });
   cleanup.push(() => controller.dispose());
   function render(messages: PetChatMessage[], conversationId = 'chat-a') {
     controller.rememberDisclosures();
     controller.setConversation(conversationId, messages);
-    root.innerHTML = `<section data-chat-messages>${messages.map(m => `<article data-chat-message-id="${m.id}">${m.text}</article>${m.role === 'user' ? controller.activityHtml(m.id) : ''}`).join('')}${controller.activityHtml()}</section><textarea></textarea>`;
+    // ZP-2026-0183：统一授权入口与生产 composer 同位，独立于消息时间线。
+    root.innerHTML = `<section data-chat-messages>${messages.map(m => `<article data-chat-message-id="${m.id}">${m.text}</article>${m.role === 'user' ? controller.activityHtml(m.id) : ''}`).join('')}${controller.activityHtml()}</section>${controller.authorizationHtml()}<textarea></textarea>`;
     controller.bind(root);
   }
   return { root, controller, state, render, client };
@@ -54,7 +55,7 @@ describe('work in the conversation timeline', () => {
     f.render([user, { ...message('copy-answer', 'pet', 30), metadata: { workRequestId: 'original' } }], 'branch');
     await f.controller.refresh();
     expect(f.root.textContent).toContain('来源对话的工作记录');
-    expect(f.root.querySelector('[data-assistant-stop], [data-assistant-approve]')).toBeNull();
+    expect(f.root.querySelector('[data-assistant-approve]')).toBeNull();
     f.render([user], 'branch');
     expect(f.root.querySelector('[data-assistant-task]')).toBeNull();
   });

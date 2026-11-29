@@ -16,10 +16,17 @@ pub(crate) mod authoring_attach;
 pub(crate) mod hatch_start;
 pub(crate) mod skill_run;
 
-// v11 adds an explicit resume action for already-submitted Hatch provider jobs.
-pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 12;
+// v15 removes the host confirmation card for suite_activate and
+// skills_set_external_discovery (ZP-2026-0183): explicit chat intent executes
+// directly, and unknown host tools fail immediately instead of waiting.
+// v16 scopes generation plan authorizations (ZP-2026-0183): an approved plan
+// covers retries of its tasks and identical starts in the same conversation,
+// and bundled skill scripts with a verifiable identity run without a card.
+// v17 carries the optional Hatch idle motion style into the persisted task.
+pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 17;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_SKILL_BODY_BYTES: usize = 16 * 1024;
+const MAX_CAPABILITY_ENTRIES: usize = 64;
 const MAX_ARRAY_ITEMS: usize = 128;
 const MAX_INBOX_TOOL_CALLS: usize = 16;
 
@@ -59,7 +66,7 @@ pub(crate) struct HostRequest {
     pub id: String,
     pub task_id: String,
     pub tool: String,
-    /// `auto` executes without user interaction; `confirm` renders a host card.
+    /// `auto` begins immediately; `confirm` first renders a host card.
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
@@ -67,6 +74,8 @@ pub(crate) struct HostRequest {
     pub suite_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_kind: Option<PackagePickerKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -77,6 +86,8 @@ pub(crate) struct HostRequest {
     pub hatch_description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_motion_style: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -91,6 +102,11 @@ pub(crate) struct HostRequest {
     pub hatch_slot_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hatch_retry_kind: Option<String>,
+    /// 创作工程（ZP-2026-0181）：续做的工程 ID，或用户指定的工程位置；二者只取其一。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill_revision: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -110,6 +126,13 @@ pub(crate) struct HostRequest {
     pub created_at: u64,
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum PackagePickerKind {
+    File,
+    Directory,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct InboxFacts {
@@ -119,6 +142,116 @@ pub(crate) struct InboxFacts {
     pub operation_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preferences_revision: Option<u64>,
+}
+
+/// 已同意生成计划的花费范围记录（ZP-2026-0183）。只保存身份字段与承接任务；
+/// 凭据只留标识，界面与记录都不出现凭据内容。记录仅存于内存：重启或移除
+/// suite 后回到首次确认，属于保守失效，不会让旧授权命中新会话。
+#[derive(Clone, Debug)]
+pub(crate) struct ApprovedGenerationPlan {
+    /// 花费范围身份哈希；从旧任务续作学到的记录没有计划内容，只有任务身份。
+    pub identity: Option<String>,
+    pub conversation_id: Option<String>,
+    pub task_ids: Vec<String>,
+}
+
+/// 生成计划中与费用相关的身份字段：服务、凭据接收方、参考图与额度上限。
+/// 换服务、换接收方、换参考图或扩大额度都会得到不同身份，需要重新取得决定。
+pub(crate) fn generation_plan_identity(plan: &Value) -> Option<String> {
+    let provider = &plan["provider"];
+    let references = plan["references"].as_array()?;
+    let payload = json!({
+        "provider": {
+            "id": provider["id"],
+            "model": provider["model"],
+            "endpoint": provider["endpoint"],
+            "credentialRef": provider["credentialRef"],
+        },
+        "references": references
+            .iter()
+            .map(|reference| {
+                json!({"role": reference["role"], "sourcePath": reference["sourcePath"]})
+            })
+            .collect::<Vec<_>>(),
+        "budget": {
+            "maxRequests": plan["budget"]["maxRequests"],
+            "maxAttemptsPerOutput": plan["budget"]["maxAttemptsPerOutput"],
+        },
+    });
+    let bytes = serde_json::to_vec(&payload).ok()?;
+    Some(super::files::hash(&bytes))
+}
+
+/// 同一对话内与已同意计划花费范围完全一致的 start 直接执行；其余回到确认。
+fn generation_plan_covered(state: &Suite, task_id: &str, identity: &str) -> bool {
+    let Some(conversation_id) = state
+        .tasks
+        .iter()
+        .find(|task| task.id == task_id)
+        .and_then(|task| task.conversation_id.clone())
+    else {
+        return false;
+    };
+    state.approved_generation_plans.iter().any(|record| {
+        record.identity.as_deref() == Some(identity)
+            && record.conversation_id.as_deref() == Some(conversation_id.as_str())
+    })
+}
+
+/// 续作覆盖判定：目标任务由已同意的生成计划创建（或确认过一次续作），
+/// 同额度内的重试、补图、复检与重构包直接执行；额度由任务自身预算强制。
+fn hatch_retry_covered(state: &Suite, hatch_task_id: Option<&String>) -> bool {
+    let Some(hatch_task_id) = hatch_task_id else {
+        return false;
+    };
+    state
+        .approved_generation_plans
+        .iter()
+        .any(|record| record.task_ids.iter().any(|task| task == hatch_task_id))
+}
+
+/// 内置组包脚本身份校验（ZP-2026-0183）：随包 Skill 自带 production-sync.json
+/// 逐文件 sha256。入口脚本与清单一致时，脚本身份与版本可验证，可免确认执行；
+/// 清单缺失、不匹配或目录被改动时保持确认，外部与导入 Skill 一律走确认。
+fn builtin_entrypoint_verified(
+    env: &crate::commands::skills::SkillsEnv,
+    skill_id: &str,
+    entrypoint: &str,
+) -> bool {
+    let Some(builtin_root) = env.builtin_root.as_deref() else {
+        return false;
+    };
+    let Some(name) = skill_id.strip_prefix("builtin/") else {
+        return false;
+    };
+    if name.is_empty()
+        || name.starts_with('.')
+        || name.contains('/')
+        || name.contains('\\')
+    {
+        return false;
+    }
+    let skill_root = builtin_root.join(name);
+    let manifest_bytes = match std::fs::read(skill_root.join("production-sync.json")) {
+        Ok(bytes) if bytes.len() <= 256 * 1024 => bytes,
+        _ => return false,
+    };
+    let Ok(manifest) = serde_json::from_slice::<Value>(&manifest_bytes) else {
+        return false;
+    };
+    if manifest["format"].as_str() != Some("zpet-production-skill-sync") {
+        return false;
+    }
+    let Some(files) = manifest["files"].as_array() else {
+        return false;
+    };
+    let Ok(entry_bytes) = std::fs::read(skill_root.join(entrypoint)) else {
+        return false;
+    };
+    let digest = super::files::hash(&entry_bytes);
+    files
+        .iter()
+        .any(|file| file["path"].as_str() == Some(entrypoint) && file["sha256"].as_str() == Some(digest.as_str()))
 }
 
 pub(crate) enum AppToolPlan {
@@ -226,12 +359,14 @@ pub(crate) struct ParsedAppTool {
     pub request_id: Option<String>,
     pub suite_id: Option<String>,
     pub payload_path: Option<String>,
+    pub source_kind: Option<PackagePickerKind>,
     pub workflow: Option<&'static str>,
     pub skill_id: Option<String>,
     pub enabled: Option<bool>,
     pub pet_name: Option<String>,
     pub hatch_description: Option<String>,
     pub style: Option<String>,
+    pub idle_motion_style: Option<String>,
     pub reference_path: Option<String>,
     pub reference_offset: Option<usize>,
     pub reference_limit: Option<usize>,
@@ -243,6 +378,8 @@ pub(crate) struct ParsedAppTool {
     pub hatch_task_id: Option<String>,
     pub hatch_slot_id: Option<String>,
     pub hatch_retry_kind: Option<String>,
+    pub project_id: Option<String>,
+    pub project_path: Option<String>,
     pub skill_revision: Option<String>,
     pub entrypoint: Option<String>,
     pub script_args: Vec<String>,
@@ -326,7 +463,7 @@ impl ParsedAppTool {
             "suite_package_status" => &["operationId"],
             "authoring_attach_image" => &["attachmentId", "storageRef", "path", "hatchTaskId", "slotId"],
             "app_explain_workflow" => &["workflow"],
-            "suite_package_select" => &["path"],
+            "suite_package_select" => &["path", "sourceKind"],
             "suite_package_inspect" | "suite_package_preview_install" => &["requestId"],
             "suite_package_install" => &["requestId", "path"],
             "suite_package_upgrade" => &["requestId", "path", "suiteId"],
@@ -339,10 +476,13 @@ impl ParsedAppTool {
                 "petName",
                 "description",
                 "style",
+                "idleMotionStyle",
                 "referencePath",
                 "interactionProfile",
                 "actionPlan",
                 "generationPlan",
+                "projectId",
+                "projectPath",
             ],
             "pet_hatch_status" | "pet_hatch_cancel" | "pet_hatch_prepare_install" => &["taskId"],
             "pet_hatch_retry" => &["taskId", "slotId", "retryKind"],
@@ -355,6 +495,7 @@ impl ParsedAppTool {
                 "runtime",
                 "timeout",
                 "inputs",
+                "project",
             ],
             _ => return Err("unsupported-tool"),
         };
@@ -467,8 +608,34 @@ impl ParsedAppTool {
             _ => return Err("invalid-arguments"),
         };
         let pet_name = bounded_hatch_text(args.get("petName"), 80)?;
+        let project_id = match args.get("projectId") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value)) if super::projects::is_safe_component(value) => {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
+        let project_path = match args.get("projectPath") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value))
+                if !value.is_empty()
+                    && value.len() <= 4096
+                    && !value.contains('\0')
+                    && !value.chars().any(char::is_control) =>
+            {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
         let hatch_description = bounded_hatch_text(args.get("description"), 500)?;
         let style = bounded_hatch_text(args.get("style"), 240)?;
+        let idle_motion_style = match args.get("idleMotionStyle") {
+            None => None,
+            Some(Value::String(value)) if matches!(value.as_str(), "sway" | "vertical") => {
+                Some(value.clone())
+            }
+            _ => return Err("invalid-arguments"),
+        };
         let hatch_task_id = valid_hatch_task_id_arg(args.get(if name == "authoring_attach_image" { "hatchTaskId" } else { "taskId" }))?;
         let hatch_slot_id = match args.get("slotId") {
             None => None,
@@ -531,8 +698,21 @@ impl ParsedAppTool {
             }
             _ => return Err("invalid-arguments"),
         };
-        // Workspace inputs handed to the script: only artifacts under the
-        // pet's own authoring/inputs handoff directory (ZP-2026-0158 D).
+        // 工程模式（ZP-2026-0181）：skill_run 的 `project` 指向创作工程；pet_hatch_start
+        // 用 `projectId` / `projectPath`（二者互斥）。
+        let project_path = match name {
+            "skill_run" => match args.get("project") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(value)) if skill_run::valid_project_reference(value) => {
+                    Some(value.clone())
+                }
+                _ => return Err("invalid-arguments"),
+            },
+            _ => project_path,
+        };
+        // Workspace inputs handed to the script: artifacts under the pet's own
+        // authoring/inputs handoff directory (ZP-2026-0158 D) or, in project
+        // mode, regular files inside the target project.
         let inputs = match args.get("inputs") {
             None | Some(Value::Null) => Vec::new(),
             Some(Value::Array(items)) if items.len() <= skill_run::MAX_INPUT_ARGS => {
@@ -541,7 +721,16 @@ impl ParsedAppTool {
                     let Some(value) = item.as_str() else {
                         return Err("invalid-arguments");
                     };
-                    if !skill_run::valid_input_path(value) {
+                    let inside_external_project = project_path
+                        .as_deref()
+                        .filter(|project| Path::new(project).is_absolute())
+                        .is_some_and(|project| {
+                            value.strip_prefix(project).is_some_and(|rest| rest.starts_with('/'))
+                        });
+                    if !(skill_run::valid_input_path(value)
+                        || skill_run::valid_project_input_path(value)
+                        || inside_external_project)
+                    {
                         return Err("invalid-arguments");
                     }
                     parsed.push(value.to_owned());
@@ -574,6 +763,18 @@ impl ParsedAppTool {
                 Some(value.clone())
             }
             _ => return Err("invalid-arguments"),
+        };
+        let source_kind = if name == "suite_package_select" {
+            match (args.get("path"), args.get("sourceKind")) {
+                (None, None) => Some(PackagePickerKind::File),
+                (None, Some(value)) => Some(
+                    serde_json::from_value(value.clone()).map_err(|_| "invalid-arguments")?,
+                ),
+                (Some(Value::String(_)), None) => None,
+                _ => return Err("invalid-arguments"),
+            }
+        } else {
+            None
         };
         let reference_path = match args.get("referencePath") {
             None | Some(Value::Null) => None,
@@ -663,8 +864,7 @@ impl ParsedAppTool {
                 }
             }
             "suite_package_install" => {
-                // Either an already delivered inbox request or a user-approved
-                // absolute path; the host delivers paths through the inbox.
+                // A known package path uses the same inbox handoff as a staged request.
                 if request_id.is_none() && payload_path.is_none() {
                     return Err("invalid-arguments");
                 }
@@ -700,7 +900,10 @@ impl ParsedAppTool {
                 }
             }
             "pet_hatch_start" => {
-                if pet_name.is_none() || (reference_path.is_none() && generation_plan.is_none()) {
+                if pet_name.is_none()
+                    || (reference_path.is_none() && generation_plan.is_none())
+                    || (project_id.is_some() && project_path.is_some())
+                {
                     return Err("invalid-arguments");
                 }
             }
@@ -751,12 +954,14 @@ impl ParsedAppTool {
             request_id,
             suite_id,
             payload_path,
+            source_kind,
             workflow,
             skill_id,
             enabled,
             pet_name,
             hatch_description,
             style,
+            idle_motion_style,
             reference_path,
             reference_offset,
             reference_limit,
@@ -768,6 +973,8 @@ impl ParsedAppTool {
             hatch_task_id,
             hatch_slot_id,
             hatch_retry_kind,
+            project_id,
+            project_path,
             skill_revision,
             entrypoint,
             script_args,
@@ -787,6 +994,36 @@ fn valid_hatch_task_id(task_id: &str) -> bool {
     task_id.len() > 6 && task_id.len() <= 96
         && task_id.starts_with("hatch-")
         && task_id[6..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// 工程位置：工作区相对路径（`/` 分隔，不含 `..` 或空段）或绝对路径。
+fn valid_project_path(path: &str) -> bool {
+    !path.is_empty()
+        && path.len() <= 4096
+        && !path.contains('\\')
+        && !path.chars().any(char::is_control)
+        && !path
+            .strip_prefix('/')
+            .unwrap_or(path)
+            .split('/')
+            .any(|segment| segment.is_empty() || segment == "..")
+        && (Path::new(path).is_absolute() || skill_run::valid_relative_path(path))
+}
+
+/// 工程结果字段成对出现：ID 是目录名，位置是工作区相对路径或绝对路径，并以同一个
+/// 目录名结尾。
+fn valid_project_location(id: &Value, path: &Value) -> bool {
+    let (Some(id), Some(path)) = (id.as_str(), path.as_str()) else {
+        return false;
+    };
+    super::projects::is_safe_component(id)
+        && path.len() <= 4096
+        && !path.contains('\\')
+        && !path.chars().any(char::is_control)
+        && !path.strip_prefix('/').unwrap_or(path)
+            .split('/')
+            .any(|segment| segment.is_empty() || segment == "..")
+        && path.rsplit('/').next() == Some(id)
 }
 
 fn valid_hatch_slot_id(slot_id: &str) -> bool {
@@ -863,7 +1100,7 @@ fn valid_reference_path(path: &str) -> bool {
         )
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -903,16 +1140,12 @@ pub(crate) fn is_host_tool(name: &str) -> bool {
     )
 }
 
+/// 静态默认 kind（ZP-2026-0183）：切换与 Skill 源按明确指令直接执行，未知
+/// 工具即时失败；三个花费工具的安全默认是确认，`plan` 在已同意计划覆盖或
+/// 内置脚本身份可验证时才降级为 auto。
 pub(crate) fn host_kind(name: &str) -> &'static str {
     match name {
-        // ADR 0010: submitting an install is the request; only path delivery and
-        // unrelated side effects still show a host card.
-        "suite_package_select"
-        | "suite_activate"
-        | "skills_set_external_discovery"
-        | "pet_hatch_start"
-        | "pet_hatch_retry"
-        | "skill_run" => "confirm",
+        "pet_hatch_start" | "pet_hatch_retry" | "skill_run" => "confirm",
         _ => "auto",
     }
 }
@@ -947,6 +1180,7 @@ fn host_request(
     attempt: usize,
     parsed: &ParsedAppTool,
     inbox: Option<InboxFacts>,
+    kind: &str,
 ) -> (HostRequest, oneshot::Receiver<Value>) {
     let id = format!("host-{}-{}", task_id, attempt);
     let (sender, receiver) = oneshot::channel();
@@ -954,15 +1188,17 @@ fn host_request(
         id: id.clone(),
         task_id: task_id.to_owned(),
         tool: parsed.name.clone(),
-        kind: host_kind(&parsed.name).to_owned(),
+        kind: kind.to_owned(),
         request_id: parsed.request_id.clone(),
         suite_id: parsed.suite_id.clone(),
         payload_path: parsed.payload_path.clone(),
+        source_kind: parsed.source_kind,
         skill_id: parsed.skill_id.clone(),
         enabled: parsed.enabled,
         pet_name: parsed.pet_name.clone(),
         hatch_description: parsed.hatch_description.clone(),
         style: parsed.style.clone(),
+        idle_motion_style: parsed.idle_motion_style.clone(),
         reference_path: parsed.reference_path.clone(),
         interaction_profile: parsed.interaction_profile.clone(),
         action_plan: parsed.action_plan.clone(),
@@ -970,6 +1206,8 @@ fn host_request(
         hatch_task_id: parsed.hatch_task_id.clone(),
         hatch_slot_id: parsed.hatch_slot_id.clone(),
         hatch_retry_kind: parsed.hatch_retry_kind.clone(),
+        project_id: parsed.project_id.clone(),
+        project_path: parsed.project_path.clone(),
         skill_revision: parsed.skill_revision.clone(),
         entrypoint: parsed.entrypoint.clone(),
         skill_args: (!parsed.script_args.is_empty()).then(|| parsed.script_args.clone()),
@@ -987,13 +1225,18 @@ fn host_request(
 }
 
 /// Builds the execution plan after argument validation. Host tools leave the
-/// task in `waiting-host` until the chat window resolves the request.
+/// task in `waiting-host` until the chat window resolves the request. The
+/// three spend-bearing tools decide their kind dynamically (ZP-2026-0183):
+/// an approved generation plan covers identical starts in the same
+/// conversation and retries of its tasks; a bundled script with a verifiable
+/// identity runs directly.
 pub(super) fn plan(
     state: &mut Suite,
     task_id: &str,
     attempt: usize,
     parsed: &ParsedAppTool,
     preferences_root: Option<&std::path::Path>,
+    skills_env: Option<&crate::commands::skills::SkillsEnv>,
 ) -> Result<AppToolPlan, Value> {
     match parsed.name.as_str() {
         "memory" => Ok(AppToolPlan::Local(LocalExecution::Memory(
@@ -1029,12 +1272,7 @@ pub(super) fn plan(
             expected_hash: parsed.reference_expected_hash.clone(),
         })),
         "ai_connection_list" | "suite_package_select" => {
-            if parsed.name == "suite_package_select" && parsed.payload_path.is_none() {
-                // A picker-based select still needs the confirm card (the user
-                // picks the file); path-based delivery shows the path to approve.
-            }
-            let inbox = None;
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, inbox);
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None, host_kind(&parsed.name));
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite_package_inspect" | "suite_package_preview_install" => {
@@ -1050,7 +1288,7 @@ pub(super) fn plan(
                 None
             };
             let facts = inbox_facts(state, &request_id, false, revision_root)?;
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, Some(facts));
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, Some(facts), host_kind(&parsed.name));
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite_package_install" | "suite_package_upgrade" => {
@@ -1073,7 +1311,7 @@ pub(super) fn plan(
                     }
                 }
             }
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, facts);
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, facts, host_kind(&parsed.name));
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite_package_restore" => {
@@ -1083,7 +1321,7 @@ pub(super) fn plan(
                     return Err(fail("suite-not-found"));
                 }
             }
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None, host_kind(&parsed.name));
             Ok(AppToolPlan::Host { request, receiver })
         }
         "suite_activate" => {
@@ -1096,25 +1334,40 @@ pub(super) fn plan(
                     return Err(fail("suite-not-found"));
                 }
             }
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None, host_kind(&parsed.name));
             Ok(AppToolPlan::Host { request, receiver })
         }
         "skills_set_external_discovery" => {
             if parsed.enabled.is_none() {
                 return Err(fail("invalid-arguments"));
             }
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None, host_kind(&parsed.name));
             Ok(AppToolPlan::Host { request, receiver })
         }
         "pet_hatch_start" => {
             if parsed.pet_name.is_none() || (parsed.reference_path.is_none() && parsed.generation_plan.is_none()) {
                 return Err(fail("invalid-arguments"));
             }
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            // 已同意计划覆盖范围内的 start 直接执行；新计划、换了花费范围或
+            // 没有对话锚点的请求回到确认。
+            let kind = match parsed
+                .generation_plan
+                .as_ref()
+                .and_then(generation_plan_identity)
+            {
+                Some(identity) if generation_plan_covered(state, task_id, &identity) => "auto",
+                _ => "confirm",
+            };
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None, kind);
             Ok(AppToolPlan::Host { request, receiver })
         }
         "pet_hatch_retry" => {
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            let kind = if hatch_retry_covered(state, parsed.hatch_task_id.as_ref()) {
+                "auto"
+            } else {
+                "confirm"
+            };
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None, kind);
             Ok(AppToolPlan::Host { request, receiver })
         }
         "skill_run" => {
@@ -1124,7 +1377,15 @@ pub(super) fn plan(
             {
                 return Err(fail("invalid-arguments"));
             }
-            let (request, receiver) = host_request(state, task_id, attempt, parsed, None);
+            let kind = match (skills_env, parsed.skill_id.as_deref(), parsed.entrypoint.as_deref()) {
+                (Some(env), Some(skill_id), Some(entrypoint))
+                    if builtin_entrypoint_verified(env, skill_id, entrypoint) =>
+                {
+                    "auto"
+                }
+                _ => "confirm",
+            };
+            let (request, receiver) = host_request(state, task_id, attempt, parsed, None, kind);
             Ok(AppToolPlan::Host { request, receiver })
         }
         "pet_hatch_status" => Ok(AppToolPlan::Local(LocalExecution::HatchStatus(
@@ -1186,7 +1447,12 @@ pub(super) fn plan(
 #[derive(Clone)]
 pub(crate) struct LocalContext {
     pub workspace: std::path::PathBuf,
+    /// 用户 profile 的 data 根（canonical preferences）。
     pub preferences_root: Option<PathBuf>,
+    /// 用户 profile 根：助理私有目录（含私人记忆）从这里派生，不从工作区路径反推。
+    pub profile_home: Option<PathBuf>,
+    /// 用户 profile 的 conversations 根：受控的聊天附件交接读取。
+    pub chat_root: Option<PathBuf>,
     pub skills_env: Option<crate::commands::skills::SkillsEnv>,
     pub suite_id: Option<String>,
     pub hatch_root: Option<PathBuf>,
@@ -1215,38 +1481,68 @@ fn project_hatch_snapshot(snapshot: &Value) -> Value {
     })
 }
 
+/// 生成任务所在的任务根：先看 application support 里由控制台启动的任务，再看当前
+/// 工作区里承接它的创作工程（ZP-2026-0181）。两处都没有时沿用 application support
+/// 的根，让门面报出统一的“任务不存在”。
+fn hatch_task_root(context: &LocalContext, task_id: &str) -> Result<PathBuf, &'static str> {
+    if let Some(root) = context
+        .hatch_root
+        .as_deref()
+        .filter(|root| crate::commands::hatch_tasks::hatch_task_exists(root, task_id))
+    {
+        return Ok(root.to_path_buf());
+    }
+    if !context.workspace.as_os_str().is_empty() {
+        if let Some(root) = super::projects::hatch_root_for_task(&context.workspace, task_id) {
+            return Ok(root);
+        }
+    }
+    context.hatch_root.clone().ok_or("hatch-unavailable")
+}
+
 fn execute_hatch_local(execution: &LocalExecution, context: &LocalContext) -> Value {
-    let Some(hatch_root) = context.hatch_root.as_deref() else {
-        return fail("hatch-unavailable");
-    };
     let task_id = match execution {
         LocalExecution::HatchStatus(task_id)
         | LocalExecution::HatchCancel(task_id)
         | LocalExecution::HatchPrepareInstall(task_id) => task_id,
         _ => return fail("invalid-arguments"),
     };
+    let hatch_root = match hatch_task_root(context, task_id) {
+        Ok(root) => root,
+        Err(code) => return fail(code),
+    };
+    // 状态变化写回工程记录与索引；纯尽力而为，不影响工具结果。
+    let observe = |snapshot: &Value| {
+        super::projects::observe_hatch_status(&context.workspace, task_id, snapshot);
+    };
     match execution {
         LocalExecution::HatchStatus(_) => {
-            match crate::commands::hatch_tasks::app_tool_hatch_status(hatch_root, task_id) {
-                Ok(snapshot) => json!({
-                    "ok": true, "code": "ok",
-                    "task": project_hatch_snapshot(&snapshot),
-                }),
+            match crate::commands::hatch_tasks::app_tool_hatch_status(&hatch_root, task_id) {
+                Ok(snapshot) => {
+                    observe(&snapshot);
+                    json!({
+                        "ok": true, "code": "ok",
+                        "task": project_hatch_snapshot(&snapshot),
+                    })
+                }
                 Err(error) => fail(&hatch_error_code(&error)),
             }
         }
         LocalExecution::HatchCancel(_) => {
-            match crate::commands::hatch_tasks::app_tool_hatch_cancel(hatch_root, task_id) {
-                Ok(snapshot) => json!({
-                    "ok": true, "code": "ok",
-                    "task": project_hatch_snapshot(&snapshot),
-                }),
+            match crate::commands::hatch_tasks::app_tool_hatch_cancel(&hatch_root, task_id) {
+                Ok(snapshot) => {
+                    observe(&snapshot);
+                    json!({
+                        "ok": true, "code": "ok",
+                        "task": project_hatch_snapshot(&snapshot),
+                    })
+                }
                 Err(error) => fail(&hatch_error_code(&error)),
             }
         }
         LocalExecution::HatchPrepareInstall(_) => {
             let package = match crate::commands::hatch_tasks::app_tool_hatch_package_path(
-                hatch_root, task_id,
+                &hatch_root, task_id,
             ) {
                 Ok(package) => package,
                 Err(error) => return fail(&hatch_error_code(&error)),
@@ -1291,9 +1587,9 @@ fn execute_memory(
     let Some(suite_id) = context.suite_id.as_deref() else {
         return fail("suite-not-found");
     };
-    // workspace is captured by the native suite resolver, not model input:
-    // <app-data>/assistant/<suite-hash>/workspace.
-    let Some(root) = context.workspace.ancestors().nth(3) else {
+    // profile home is captured by the native suite resolver, not model input;
+    // private memory lives under data/assistant-private/<suite-hash>/context.
+    let Some(root) = context.profile_home.as_deref() else {
         return fail("memory-unavailable");
     };
     let result = if request.operation == "read" {
@@ -1406,13 +1702,21 @@ pub(crate) fn execute_local(execution: &LocalExecution, context: &LocalContext) 
         | LocalExecution::HatchPrepareInstall(_) => execute_hatch_local(execution, context),
         LocalExecution::AuthoringCheck { image_provider } => authoring::check_with_provider(context, image_provider.as_ref()),
         LocalExecution::AuthoringAttachImage(request) => authoring_attach::attach(
-            context.preferences_root.as_deref(),
+            context.chat_root.as_deref(),
             &context.workspace,
             request,
         ),
-        LocalExecution::AuthoringHatchImage { task_id, slot_id } => authoring_attach::attach_hatch_image(
-            &context.workspace, context.hatch_root.as_deref(), task_id, slot_id,
-        ),
+        LocalExecution::AuthoringHatchImage { task_id, slot_id } => {
+            match hatch_task_root(context, task_id) {
+                Ok(root) => authoring_attach::attach_hatch_image(
+                    &context.workspace,
+                    Some(root.as_path()),
+                    task_id,
+                    slot_id,
+                ),
+                Err(code) => fail(code),
+            }
+        }
         // Only TaskGuard can attach the scoped native read authorization.
         LocalExecution::AuthoringExternalImage {
             authorization: Some(operation),
@@ -1462,19 +1766,24 @@ fn capability_manifest() -> Vec<Value> {
     vec![
         capability_entry("file-tools", "approval", "workspace-write", true, true),
         capability_entry("web_search", "approval", "none", true, true),
+        capability_entry("web_fetch", "approval", "none", true, true),
+        capability_entry("exec_start", "approval", "foreground-process", true, false),
+        capability_entry(
+            "write_stdin",
+            "task-process-session",
+            "foreground-process",
+            false,
+            false,
+        ),
+        capability_entry("image_import", "approval", "workspace-write", true, true),
+        capability_entry("image_crop", "approval", "workspace-write", true, true),
         capability_entry("app_list_capabilities", "none", "none", false, true),
         capability_entry("app_explain_workflow", "none", "none", false, true),
         capability_entry("suite_list", "none", "none", false, true),
         capability_entry("ai_connection_list", "none", "none", false, true),
         capability_entry("inbox_status", "none", "none", false, true),
         capability_entry("memory", "current-suite", "memory-read-write", false, true),
-        capability_entry(
-            "suite_package_select",
-            "approval",
-            "inbox-write",
-            true,
-            true,
-        ),
+        capability_entry("suite_package_select", "none", "inbox-write", false, true),
         capability_entry("suite_package_inspect", "none", "none", false, true),
         capability_entry("suite_package_preview_install", "none", "none", false, true),
         capability_entry(
@@ -1488,9 +1797,9 @@ fn capability_manifest() -> Vec<Value> {
         capability_entry("suite_package_restore", "none", "restore-suite-package", false, true),
         capability_entry(
             "suite_activate",
-            "approval",
+            "none",
             "switch-active-suite",
-            true,
+            false,
             true,
         ),
         capability_entry("skills_list", "none", "none", false, true),
@@ -1498,9 +1807,9 @@ fn capability_manifest() -> Vec<Value> {
         capability_entry("skills_read_reference", "none", "none", false, true),
         capability_entry(
             "skills_set_external_discovery",
-            "approval",
+            "none",
             "change-skill-setting",
-            true,
+            false,
             true,
         ),
         capability_entry(
@@ -1545,22 +1854,21 @@ fn capability_manifest() -> Vec<Value> {
 fn workflow_steps(workflow: &str) -> Vec<Value> {
     match workflow {
         "activate-suite" => vec![
-            json!({"name": "list", "description": "Call suite_list to show installed suites and identify the target suiteId.", "userAction": null}),
-            json!({"name": "confirm", "description": "Call suite_activate with that suiteId; the host shows a switch confirmation card.", "userAction": "Confirm the active pet switch in the chat card."}),
-            json!({"name": "report", "description": "Report the new active suite from the tool result; a declined confirmation is user-declined.", "userAction": null}),
+            json!({"name": "list", "description": "Call suite_list to show installed suites and identify the target suiteId. When several suites share the requested name or the target is unclear, ask in ordinary chat instead of activating.", "userAction": null}),
+            json!({"name": "activate", "description": "Call suite_activate with that suiteId when the request unambiguously names one installed suite; the host switches directly and the tool result reports the outcome.", "userAction": null}),
+            json!({"name": "report", "description": "Report the new active suite from the tool result; an activation failure carries its reason.", "userAction": null}),
         ],
         "upgrade-pet-package" => vec![
             json!({"name": "target", "description": "Call suite_list, then choose an explicit suiteId. Package metadata and names never choose a target.", "userAction": null}),
-            json!({"name": "select", "description": "Call suite_package_select or provide an approved path, then inspect the package summary.", "userAction": "Choose or approve the replacement package."}),
+            json!({"name": "select", "description": "Use the known replacement package path or requestId. For inspection, stage a known path with suite_package_select. Without a source, open the system package picker.", "userAction": "Choose a replacement package only when its source is missing."}),
             json!({"name": "upgrade", "description": "Call suite_package_upgrade with the requestId and explicit suiteId. It replaces all package-managed fields and keeps the suite identity and active selection.", "userAction": null}),
             json!({"name": "status", "description": "If pending, query suite_package_status with the returned operationId. Restore the previous package with suite_package_restore if the new version is not usable.", "userAction": null}),
         ],
         _ => vec![
-            json!({"name": "select", "description": "Call suite_package_select; the user picks a .zpet/.zip file or package directory in a host dialog, or approves a supplied path.", "userAction": "Pick or approve the package file."}),
-            json!({"name": "inspect", "description": "Call suite_package_inspect with the returned requestId for a low-sensitive package summary.", "userAction": null}),
-            json!({"name": "preview", "description": "Optionally call suite_package_preview_install for the install plan and risks; it is informational and not required.", "userAction": null}),
-            json!({"name": "install", "description": "Call suite_package_install with the requestId (or an approved package path). The host validates and installs a NEW suite without a confirmation card; the result is committed or pending.", "userAction": null}),
-            json!({"name": "activate", "description": "Optionally call suite_activate separately; installing never switches the active pet by itself.", "userAction": "Confirm the switch in another chat card."}),
+            json!({"name": "intent", "description": "An explicit request to install or create and install authorizes this install. If intent is unclear, ask in ordinary chat. A request only to make, inspect or preview a package ends without installing it.", "userAction": null}),
+            json!({"name": "source", "description": "Use the known package path or requestId directly. With no source, call suite_package_select to open the system file picker, or pass sourceKind=directory for a package directory. Stop if the picker is canceled.", "userAction": "Choose a package only when its source is missing."}),
+            json!({"name": "inspect", "description": "For an optional summary or preview, stage a known path with suite_package_select if needed, then use suite_package_inspect or suite_package_preview_install with its requestId.", "userAction": null}),
+            json!({"name": "install", "description": "Call suite_package_install directly with the path or requestId. The host validates and adds a new suite. For pending results, use suite_package_status with the same operationId. Report success on committed.", "userAction": null}),
         ],
     }
 }
@@ -1690,7 +1998,17 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "truncated",
         ],
         "skills_set_external_discovery" => &["ok", "code", "externalDiscovery"],
-        "pet_hatch_start" | "pet_hatch_retry" => &["ok", "code", "taskId", "status", "phase", "petName"],
+        "pet_hatch_start" => &[
+            "ok",
+            "code",
+            "taskId",
+            "status",
+            "phase",
+            "petName",
+            "projectId",
+            "projectPath",
+        ],
+        "pet_hatch_retry" => &["ok", "code", "taskId", "status", "phase", "petName"],
         "pet_hatch_status" | "pet_hatch_cancel" => &["ok", "code", "task"],
         "pet_hatch_prepare_install" => &[
             "ok",
@@ -1737,13 +2055,24 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
             "content",
             "truncated",
             "resourceCount",
+            "projectPath",
         ],
         _ => return false,
     };
     let optional_operation_kind = allowed.contains(&"operationKind")
         && matches!(name, "suite_package_install" | "suite_package_status")
         && value.get("operationKind").is_none();
+    // 经由旧版宿主路线启动的生成任务没有工程字段；有工程时两个字段成对出现。
+    let optional_project = name == "pet_hatch_start"
+        && value.get("projectId").is_none()
+        && value.get("projectPath").is_none();
+    // 工程模式下的 skill_run 带工程位置；旧路线没有。
+    let optional_run_project = name == "skill_run" && value.get("projectPath").is_none();
     let expected_fields = if name == "authoring_attach_image" && value.get("slotId").is_none() && value.get("stage").is_none() {
+        allowed.len() - 2
+    } else if optional_run_project {
+        allowed.len() - 1
+    } else if optional_project {
         allowed.len() - 2
     } else if optional_operation_kind {
         allowed.len() - 1
@@ -1784,7 +2113,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
         "app_list_capabilities" => {
             value["toolVersion"].as_u64().is_some_and(|v| v > 0)
                 && value["capabilities"].as_array().is_some_and(|items| {
-                    items.len() <= 32
+                    items.len() <= MAX_CAPABILITY_ENTRIES
                         && items.iter().all(|entry| {
                             entry["name"].is_string()
                                 && entry["available"].is_boolean()
@@ -1969,6 +2298,9 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                 && bounded("status", 32)
                 && bounded("phase", 64)
                 && bounded("petName", 80)
+                && (name != "pet_hatch_start"
+                    || (value["projectId"].is_null() && value["projectPath"].is_null())
+                    || valid_project_location(&value["projectId"], &value["projectPath"]))
         }
         "pet_hatch_status" | "pet_hatch_cancel" => value["task"].as_object().is_some_and(|task| {
             task.len() <= 11
@@ -2116,6 +2448,8 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
                         && !directory.contains('\\')
                         && !directory.chars().any(char::is_control)
                 })
+                && (value["projectPath"].is_null()
+                    || value["projectPath"].as_str().is_some_and(valid_project_path))
                 && (value["exitCode"].is_null()
                     || value["exitCode"]
                         .as_i64()
@@ -2360,6 +2694,8 @@ impl PreparedAppOperation {
                 let context = local.unwrap_or(LocalContext {
                     workspace: std::path::PathBuf::new(),
                     preferences_root: None,
+                    profile_home: None,
+                    chat_root: None,
                     skills_env: None,
                     suite_id: None,
                     hatch_root: None,

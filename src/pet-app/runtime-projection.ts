@@ -14,7 +14,6 @@ import {
   derivePetActionRoutesFromLegacy,
   getPetActionRouteSanitizationDiagnostics,
   resolvePetActionRoutesForRuntime,
-  type PetActionRouteDiagnostic,
   type PetActionRoutesV1,
   type ResolvedPetActionRouteTarget,
 } from "../suite/pet-action-routes";
@@ -33,14 +32,9 @@ import {
 import {
   compilePetActionCapabilityRegistry,
   PET_ACTION_CAPABILITY_DEFINITIONS,
-  PET_ACTION_TRIGGER_TOKENS,
-} from "../state/pet-action-capability-registry";
+} from "../suite/pet-action-capability-registry";
+import { PET_TRIGGER_TOKENS } from "../suite/pet-trigger-semantics";
 import type {
-  PetActionCapabilityRouteDiagnostic,
-  PetActionCapabilityToken,
-} from "../state/pet-action-capability-registry";
-import type {
-  PetRuntimeAvailableActionGroupMode,
   PetRuntimeActionGroupMode,
   PetRuntimeClickFeedbackMode,
   PetRuntimeTriggerBindingTarget,
@@ -54,9 +48,8 @@ import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-templa
 import {
   compilePetRuntimeActionGroups,
 } from "./runtime-action-adapter";
-import type {
-  PetRuntimeActionGroup,
-} from "../runtime/pet-runtime-contract";
+import type { PetRuntimeProjection } from "../runtime/pet-runtime-projection";
+export type { PetRuntimeProjection } from "../runtime/pet-runtime-projection";
 
 function isUnmodifiedDefaultSystemMaterialPool(
   pool: PetActionEditorResolvedActionGroupMaterialPool,
@@ -126,20 +119,6 @@ function mergeResolvedMaterialSources(
     ...pool,
     resolvedMaterialSources: { ...resolvedMaterialSources },
   };
-}
-
-export interface PetRuntimeProjection {
-  actionGroups: PetActionEditorActionGroup[];
-  freeActivityActionGroups: PetActionEditorActionGroup[];
-  runtimeActionGroups: PetRuntimeActionGroup[];
-  runtimeFreeActivityActionGroups: PetRuntimeActionGroup[];
-  availableActionGroupModes: PetRuntimeAvailableActionGroupMode[];
-  availableActionCapabilities: PetActionCapabilityToken[];
-  selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
-  actionTemplates: readonly PetActionTemplateDefinitionV1[];
-  triggerBindings: PetRuntimeTriggerBindings;
-  actionRouteDiagnostics: PetActionRouteDiagnostic[];
-  actionCapabilityRegistry: ReadonlyMap<PetActionCapabilityToken, PetActionCapabilityRouteDiagnostic>;
 }
 
 export function createPetRuntimeProjection({
@@ -300,7 +279,7 @@ function resolveRuntimeTriggerBindingsFromRoutes(
   const routesByToken = new Map(
     resolvedActionRoutes.map((target) => [target.token, target]),
   );
-  return PET_ACTION_TRIGGER_TOKENS.reduce<PetRuntimeTriggerBindings>(
+  return PET_TRIGGER_TOKENS.reduce<PetRuntimeTriggerBindings>(
     (bindings, token) => {
       const route = routesByToken.get(token);
 
@@ -374,7 +353,7 @@ function resolveRuntimeTriggerBindings(
 ): PetRuntimeTriggerBindings {
   const bindings = triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS;
 
-  return PET_ACTION_TRIGGER_TOKENS.reduce<PetRuntimeTriggerBindings>((nextBindings, token) => {
+  return PET_TRIGGER_TOKENS.reduce<PetRuntimeTriggerBindings>((nextBindings, token) => {
     const configuredActionGroupId = bindings[token];
     const actionGroupId = configuredActionGroupId === undefined
       ? DEFAULT_PET_TRIGGER_BINDINGS[token] ?? null

@@ -2,7 +2,7 @@ import type { AiChatEvent, AiPetActionSuggestedEvent } from "../ai/ai-chat-event
 
 export type AiChatPresenceSlot = "thinking" | "working";
 
-export type AiChatPresenceFeedbackSignal =
+export type AiChatPresenceFeedbackSignal = { suiteId?: string } & (
   | {
       type: "presence-renewed";
       slot: AiChatPresenceSlot;
@@ -31,7 +31,14 @@ export type AiChatPresenceFeedbackSignal =
         | "failed"
         | "cancelled"
         | "superseded";
-    };
+    });
+
+export function getAiChatPresenceLeaseId(signal: AiChatPresenceFeedbackSignal): string {
+  const round = signal.turnId === undefined
+    ? [signal.conversationId, signal.messageId, signal.slot]
+    : [signal.conversationId, signal.messageId, signal.turnId, signal.slot];
+  return JSON.stringify(signal.suiteId === undefined ? round : [signal.suiteId, ...round]);
+}
 
 interface AiChatPresenceRoundState {
   conversationId: string;

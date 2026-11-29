@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
-import { isWindowsTauriRuntime } from "../pet-app/runtime-environment";
+import { isWindowsTauriRuntime } from "./runtime-environment";
 import type { PetControlSurface } from "../pet-app/control-surface";
 import {
 	PET_FLIP_TRANSITION_MS,

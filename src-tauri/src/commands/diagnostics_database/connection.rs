@@ -4,7 +4,6 @@ use std::{
 };
 
 use rusqlite::Connection;
-use tauri::Manager;
 
 use super::{
     retention::prune_diagnostic_events,
@@ -17,9 +16,7 @@ pub(super) fn diagnostics_database_path(app_handle: &tauri::AppHandle) -> Result
 }
 
 pub(super) fn diagnostics_data_root(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(app_handle
-        .path()
-        .app_local_data_dir()
+    Ok(crate::profile::app_support::local_data_dir(app_handle)
         .map_err(|error| error.to_string())?
         .join(DIAGNOSTICS_DATABASE_DIRECTORY))
 }

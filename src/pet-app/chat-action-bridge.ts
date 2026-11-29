@@ -2,7 +2,7 @@ import {
 	listenToPetChatActionSuggestions,
 	listenToPetChatPresenceFeedback,
 } from "../chat/pet-chat-action-events";
-import type { PetChatTransportReceipt } from "../chat/pet-chat-action-transport";
+import { PET_CHAT_WINDOW_LABEL, type PetChatTransportReceipt } from "../chat/pet-chat-action-transport";
 import {
 	dispatchPetChatActionSuggestedToRuntime,
 	dispatchPetChatPresenceFeedbackToRuntime,
@@ -15,7 +15,7 @@ import {
 	type AiChatTraceStep,
 	type AiChatTraceStore,
 } from "../chat/pet-chat-observability";
-import type { AiChatPresenceFeedbackSignal } from "../chat/pet-chat-presence-feedback-router";
+import { getAiChatPresenceLeaseId, type AiChatPresenceFeedbackSignal } from "../chat/pet-chat-presence-feedback-router";
 import {
 	createAiChatThinkingPresenceVisibilityController,
 	PET_CHAT_THINKING_MIN_VISIBLE_MS,
@@ -67,6 +67,7 @@ export function attachPetChatActionRuntimeBridge({
 }: AttachPetChatActionRuntimeBridgeOptions): void {
 	let lastAssistantEmojiActionAtMs: number | undefined;
 	let pendingPresenceRuntimeResult: PetRuntimeCommandResult | undefined;
+	let fullChatPresenceQueue = Promise.resolve();
 	const presenceLeases = new Map<string, PetRuntimeTriggerBindingTarget>();
 	const payloadsTracedByTransportReceipt = new WeakSet<object>();
 
@@ -132,10 +133,6 @@ export function attachPetChatActionRuntimeBridge({
 				reason: getPayloadString(event, "reason") ?? null,
 			},
 		};
-	}
-
-	function getPresenceLeaseKey(event: AiChatPresenceFeedbackSignal): string {
-		return `${event.conversationId}\u0000${event.messageId}\u0000${event.turnId ?? ""}\u0000${event.slot}`;
 	}
 
 	function appendTransportReceiptTrace(
@@ -280,7 +277,11 @@ export function attachPetChatActionRuntimeBridge({
 
 	async function dispatchPresenceSignal(event: AiChatPresenceFeedbackSignal) {
 		pendingPresenceRuntimeResult = undefined;
-		const leaseKey = getPresenceLeaseKey(event);
+		const leaseKey = getAiChatPresenceLeaseId(event);
+		if (event.suiteId !== undefined && event.suiteId !== getActiveSuiteId?.()
+			&& (event.type !== "presence-ended" || !presenceLeases.has(leaseKey))) {
+			return { status: "ignored", reason: "suite-mismatch" } as const;
+		}
 		const result = await dispatchPetChatPresenceFeedbackToRuntime(event, {
 			availableActionTokens: getAvailableActionTokens(),
 			triggerBindings: getTriggerBindings(),
@@ -485,8 +486,9 @@ export function attachPetChatActionRuntimeBridge({
 				});
 			}
 		}
-		const ownsPresenceLease = presenceLeases.has(getPresenceLeaseKey(presenceEvent));
-		if (isChatStageActive() && !ownsPresenceLease) {
+		const ownsPresenceLease = presenceLeases.has(getAiChatPresenceLeaseId(presenceEvent));
+		const fullChatPresence = receipt?.sourceWindow === PET_CHAT_WINDOW_LABEL && presenceEvent.suiteId !== undefined;
+		if (isChatStageActive() && !ownsPresenceLease && !fullChatPresence) {
 			appendTrace({
 				traceId,
 				step: "adapter-dispatch",
@@ -501,7 +503,7 @@ export function attachPetChatActionRuntimeBridge({
 			});
 			return;
 		}
-		void (presenceEvent.slot === "thinking"
+		const dispatch = () => (presenceEvent.slot === "thinking"
 			? thinkingVisibilityController.handle(presenceEvent)
 			: dispatchPresenceSignal(presenceEvent).then((result) => ({
 				status: "dispatched" as const,
@@ -541,6 +543,11 @@ export function attachPetChatActionRuntimeBridge({
 					reason: error instanceof Error ? error.message : "presence-dispatch-failed",
 				});
 			});
+		if (fullChatPresence) {
+			fullChatPresenceQueue = fullChatPresenceQueue.then(dispatch);
+		} else {
+			void dispatch();
+		}
 	}, {
 		onReceipt(receipt) {
 			appendTransportReceiptTrace(receipt, summarizePresenceSignal(receipt.payload));

@@ -83,6 +83,7 @@ import {
 	PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT,
 } from "./pet-chat-handoff";
 import type { PetPresenceSnapshot } from "./pet-visibility-reason";
+import { PET_CHAT_WINDOW_HIDDEN_EVENT } from "./pet-chat-window-visibility";
 
 function createListenerHarness() {
 	const listeners = new Map<string, (event: { payload: unknown }) => void>();
@@ -164,9 +165,7 @@ function createVisibilityReasonController(initialReason: "visible" | "hidden-by-
 }
 
 async function flushPromises(): Promise<void> {
-	for (let index = 0; index < 8; index += 1) {
-		await Promise.resolve();
-	}
+	await new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
 
 describe("pet-chat-handoff", () => {
@@ -336,6 +335,53 @@ describe("pet-chat-handoff", () => {
 		expect(mainWindow.hide).toHaveBeenCalledOnce();
 		expect(mainWindow.show).toHaveBeenCalledOnce();
 		expect(controller.getState()).toBe("desktop");
+	});
+
+	it("restores main on hide and waits for the new stage before revealing retained chat", async () => {
+		const mainWindow = {
+			hide: vi.fn(async () => undefined),
+			show: vi.fn(async () => undefined),
+			isVisible: vi.fn(async () => true),
+		};
+		const harness = createListenerHarness();
+		const timers = createTimerHarness();
+		const controller = createPetChatHandoffController({
+			getMainWindow: async () => mainWindow,
+			listen: harness.listen,
+			emit: harness.emit,
+			setTimer: timers.setTimer,
+			clearTimer: timers.clearTimer,
+			visibilityReasonController: createVisibilityReasonController(),
+		});
+		const ready = (handoffId: string) => harness.dispatch(PET_CHAT_COMPANION_STAGE_READY_EVENT, {
+			handoffId,
+			stage: "companion",
+			supports: ["idle", "thinking"],
+		});
+
+		await controller.beginHandoff({ handoffId: "old" });
+		ready("old");
+		await flushPromises();
+		harness.dispatch(PET_CHAT_WINDOW_HIDDEN_EVENT, { revision: 1 });
+		await flushPromises();
+		expect(mainWindow.show).toHaveBeenCalledOnce();
+		expect(controller.getState()).toBe("desktop");
+
+		const revealRetainedWindow = vi.fn(async () => undefined);
+		const reopening = controller.beginHandoff({ handoffId: "new", revealRetainedWindow });
+		await flushPromises();
+		ready("old");
+		await flushPromises();
+		expect(revealRetainedWindow).not.toHaveBeenCalled();
+		ready("new");
+		await expect(reopening).resolves.toMatchObject({ state: "chatDocked" });
+		expect(mainWindow.hide).toHaveBeenCalledTimes(2);
+		expect(mainWindow.hide.mock.invocationCallOrder[1]).toBeLessThan(revealRetainedWindow.mock.invocationCallOrder[0]);
+
+		harness.dispatch(PET_CHAT_WINDOW_HIDDEN_EVENT, { revision: 1 });
+		await flushPromises();
+		expect(controller.getState()).toBe("chatDocked");
+		expect(mainWindow.show).toHaveBeenCalledOnce();
 	});
 
 	it("restores the main frame captured before chat docking", async () => {

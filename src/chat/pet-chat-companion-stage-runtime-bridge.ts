@@ -18,7 +18,7 @@ import {
 	type AiChatTracePayloadSummary,
 	type AiChatTraceStore,
 } from "./pet-chat-observability";
-import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
+import { getAiChatPresenceLeaseId, type AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
 import {
 	createAiChatThinkingPresenceVisibilityController,
 	PET_CHAT_THINKING_MIN_VISIBLE_MS,
@@ -118,11 +118,13 @@ export function createPetChatCompanionRuntimeBridge({
 	let lastAssistantEmojiActionAtMs: number | undefined;
 	let pendingPresenceRuntimeResult: PetRuntimeCommandResult | undefined;
 	const presenceLeases = new Map<string, PetRuntimeTriggerBindingTarget>();
-	const getPresenceLeaseKey = (event: AiChatPresenceFeedbackSignal) =>
-		`${event.conversationId}\u0000${event.messageId}\u0000${event.turnId ?? ""}\u0000${event.slot}`;
 	async function dispatchPresenceSignal(event: AiChatPresenceFeedbackSignal) {
 		pendingPresenceRuntimeResult = undefined;
-		const leaseKey = getPresenceLeaseKey(event);
+		const leaseKey = getAiChatPresenceLeaseId(event);
+		if (event.suiteId !== undefined && event.suiteId !== getActiveSuiteId?.()
+			&& (event.type !== "presence-ended" || !presenceLeases.has(leaseKey))) {
+			return { status: "ignored", reason: "suite-mismatch" } as const;
+		}
 		const result = await dispatchPetChatPresenceFeedbackToRuntime(event, {
 			availableActionTokens: getAvailableActionTokens(),
 			triggerBindings: getTriggerBindings(),

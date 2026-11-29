@@ -1,6 +1,6 @@
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import { BUILT_IN_ASSET_REGISTRY, type AssetRegistryEntry, type InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
-import type { SuiteAssetRef, SuiteAppearanceRefs } from '../state/pet-preferences';
+import type { SuiteAssetRef, SuiteAppearanceRefs } from './pet-suite-model';
 
 /**
  * Asset identity has one direction of authority:

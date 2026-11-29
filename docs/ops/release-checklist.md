@@ -1,13 +1,16 @@
 # 开源发行 Release Checklist
 
 > 维护人：qzq
-> 最后更新：2026-11-23（ZP-2026-0161 首发验收归档）
+> 最后更新：2026-11-26（新增版本、分支与 tag 约定：不设 release 分支，发布以 main 上的 vX.Y.Z tag 标记）
+> 上次更新：2026-11-23（ZP-2026-0161 首发验收归档）
 > 上次更新：2026-11-02（ZP-2026-0161：首发采用单一自有 stable endpoint 与公开 Gitea 版本资产，新增发布计划、资产 inventory 和 Gitea 发布适配）
 > 上次更新：2026-10-30（更新源改为 GitHub Release + qzq.zone 静态目录；新增受控测试通道，见 [update-test-channel.md](./update-test-channel.md)）
 > 上次更新：2026-10-26（ZP-2026-0093 已验收：Pi 随包运行时 + 16 动作完整门禁，macOS arm64 / Windows x64 双平台通过；Linux 与安装器链路为不覆盖项）
 > 适用范围：任何面向公开渠道的 z-pet 发行（tag、安装包、Release 发布）
 
 > Gitea 单源首发已通过真实发布与桌面验收。双平台正式包升级、Windows 正式包错误与重试验收、公开回读和发行回执见 [ZP-2026-0161](../tasks/done/ZP-2026-0161-gitea-first-release-distribution.md)。GitHub 镜像与双源接入由 [ZP-2026-0166](../tasks/ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 跟踪。
+
+源码首次公开及 GitHub 代码托管迁移按[源码公开与托管迁移检查表](./public-source-migration-checklist.md)依次验收。通过源码公开门禁不代表安装包双源发行或客户端更新迁移已完成。
 
 ## 桌面 updater 发行门禁（ZP-2026-0161）
 
@@ -80,6 +83,11 @@ npm run tauri -- signer sign -f <z-pet_x.y.z_x64-setup.exe>
 
 CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文件不生效，必须走上面的 base64 环境变量；签名后把 `.sig` 与 `.exe` 一起取回，并用 `plugins.updater.pubkey` 验签。Windows 构建若在本机触发 updater artifacts 而无私钥，`tauri build` 会以非零退出，但可复用的 NSIS 包已落盘；不能把这次 build 当作全流程成功。
 
+### 版本、分支与 tag 约定
+
+- 不设专门的 release 分支。`dev` 是日常开发分支，`main` 是稳定集成分支；版本 bump（`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`，含各自 lock 文件）走普通任务分支 PR 进 `main`。bump 合入 `main` 后及时把 `main` 合回 `dev`，避免两条线的版本号长期分叉（2026-11-25 曾出现 dev 停在 0.2.3 而 main 已是 0.2.4）。
+- 发布标记是在 `main` 的发布提交上打带注释的 `vX.Y.Z` tag 并推送。tag 只是标记：提交、合并和 tag 不触发正式发布，发行仍以发布计划 + `publish-release.mjs --apply` 为准；发布计划记录的源码 commit 必须与 tag 指向的 commit 一致。
+
 ### 发布前与产物
 
 - 维护者人工选择待发布的版本、commit 和 stable 渠道；提交、合并和 tag 不得自动创建正式 Release、上传正式资产或推进更新清单。
@@ -92,7 +100,7 @@ CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文
 ### 客户端和真实包验收
 
 - 在真实 macOS 包上验证首次安装允许步骤、ad-hoc 签名、应用内更新和更新后重启；发布说明记录系统安全提示，不把 updater `.sig` 当作 Developer ID、notarization 或 Gatekeeper 通过证明。
-- 在真实 Windows NSIS `.exe` 上验证首次安装、应用内更新和重启；发布说明记录未知发布者 / SmartScreen 及额外确认步骤，不声称 Authenticode 已签名。
+- 在真实 Windows NSIS `.exe` 上验证首次安装、同版本重装、原位升级、降级提示、应用内更新和重启；普通同版本重装 / 升级应直接复用现有安装目录，降级保留确认页，安装过程不得删除应用数据。发布说明记录未知发布者 / SmartScreen 及额外确认步骤，不声称 Authenticode 已签名。
 - 验证更新状态、手动检查、下载进度、下载完成后不自动退出、重试和失败恢复。验证当前版本在签名错误、清单失效、包不可达、持续低速时仍可运行。
 - 首期只有一个 endpoint：不可达时必须明确报错并可手动重试，不循环切自己、不自动退出，已安装版本保持可用。验收网络中可以完全阻断 GitHub 域名并断言首期 updater 不发任何 GitHub 请求。Linux 自行构建时更新服务应返回 `unsupported` 且不访问官方清单。
 - 旧客户端迁移边界：已经分发的旧包按其自身配置查询源。旧包主源成功返回"无更新"时不会再查镜像，因此不能声称换静态 feed 就覆盖所有旧包；核清已分发版本，必要时在主源保留过渡清单或提供人工安装入口。

@@ -6,6 +6,7 @@ import type {
 	PetIdleAnimationPolicy,
 	PetPerformancePowerMode,
 } from "../runtime/pet-performance-profile";
+import { normalizePetIdleMotionStyle, resolvePetIdleAnimationPolicy } from "../runtime/pet-idle-motion-style";
 import type { PetAssetGeometrySnapshot } from "../asset-store/pet-asset-geometry";
 import type { PetImageSize, PetVisualGeometry } from "../asset-store/pet-geometry";
 import { resolveSuitePreviewImageRect } from "./suite-preview-projection";
@@ -14,6 +15,7 @@ import { resolveSuitePreviewImageRect } from "./suite-preview-projection";
 export const SUITE_PREVIEW_STAGE_ATTRIBUTE = "data-suite-preview-stage";
 /** 舞台当前的播放判定结果：默认静止，由 controller 明确启用。 */
 export const SUITE_PREVIEW_MOTION_STATE_ATTRIBUTE = "data-suite-preview-motion";
+export const SUITE_PREVIEW_MOTION_STYLE_ATTRIBUTE = "data-suite-preview-motion-style";
 
 const PLAYING_STATE = "active";
 const PAUSED_STATE = "paused";
@@ -47,6 +49,7 @@ interface SuitePreviewStageState {
 	stage: HTMLElement;
 	image: HTMLImageElement | null;
 	driver: PetIdleAnimationDriver;
+	idlePolicy: PetIdleAnimationPolicy;
 	imageReady: boolean;
 	geometryRequested: boolean;
 	geometry: PetVisualGeometry | null;
@@ -114,9 +117,13 @@ function createStageState(
 	if (!suiteId) {
 		return null;
 	}
+	const idlePolicy = resolvePetIdleAnimationPolicy(
+		idleAnimationPolicy,
+		normalizePetIdleMotionStyle(stage.getAttribute(SUITE_PREVIEW_MOTION_STYLE_ATTRIBUTE)),
+	);
 	const driver = createPetIdleAnimationDriver({
 		stage,
-		policy: idleAnimationPolicy,
+		policy: idlePolicy,
 		phaseOffset: resolveSuitePreviewPhase(suiteId),
 	});
 	driver.sync({ mode: "idle", appliedAction: null });
@@ -125,6 +132,7 @@ function createStageState(
 		stage,
 		image: stage.querySelector("img"),
 		driver,
+		idlePolicy,
 		imageReady: false,
 		geometryRequested: false,
 		geometry: null,
@@ -179,7 +187,7 @@ export function mountSuitePreviewMotion({
 			? window.matchMedia(REDUCED_MOTION_QUERY)
 			: null;
 
-	function applyProjection({ stage, image, geometry }: SuitePreviewStageState): void {
+	function applyProjection({ stage, image, geometry, idlePolicy }: SuitePreviewStageState): void {
 		if (disposed || !stage.isConnected || !image || !geometry) {
 			return;
 		}
@@ -187,7 +195,7 @@ export function mountSuitePreviewMotion({
 			// Layout dimensions stay in logical pixels even during idle motion.
 			{ width: stage.clientWidth, height: stage.clientHeight },
 			geometry,
-			idleAnimationPolicy,
+			idlePolicy,
 		);
 		if (rect) {
 			image.style.setProperty("--pet-suite-preview-x", `${rect.left}px`);

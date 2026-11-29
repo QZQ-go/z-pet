@@ -5,6 +5,7 @@ import type {
 	SuiteSpaceProbeState,
 } from "../assistant/assistant-space-client";
 import { openPetAssistantSpaceWindow } from "../shell/pet-assistant-space-window";
+import type { PetIdleMotionStyle } from "../runtime/pet-idle-motion-style";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import {
 	type AppDataAssetStoreDriver,
@@ -29,6 +30,8 @@ import type {
 	PetSuitePackageImporter,
 } from "./suite-package-actions";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
+
+const FOCUSABLE_SUITE_MENU_ITEMS = ':is([role="menuitem"], [role="menuitemradio"]):not(:disabled)';
 
 interface SuitePackageImportCopy {
 	failedTitle: string;
@@ -348,7 +351,7 @@ export function mountSuitePanelInteractions({
 	};
 
 	const focusSuiteMenuItem = (menu: HTMLElement): void => {
-		menu.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+		menu.querySelector<HTMLElement>(FOCUSABLE_SUITE_MENU_ITEMS)?.focus();
 	};
 
 	const focusSuiteMenuTrigger = (suiteId: string | null): void => {
@@ -359,7 +362,7 @@ export function mountSuitePanelInteractions({
 
 		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-suite-menu-trigger]"))
 			.find((candidate) => candidate.dataset.suiteMenuTrigger === suiteId)
-			?.focus();
+			?.focus({ preventScroll: true });
 	};
 
 	const syncSuiteMenuState = (): void => {
@@ -445,9 +448,10 @@ export function mountSuitePanelInteractions({
 			setPendingDeleteSpaceProbe({
 				suiteId,
 				status: "unknown",
+				binding: null,
 				spaceId: null,
 				location: null,
-				error: "浏览器预览无法确认本机空间状态。",
+				error: "浏览器预览无法确认本机工作区状态。",
 			});
 			syncMarkup();
 			return;
@@ -455,6 +459,7 @@ export function mountSuitePanelInteractions({
 		setPendingDeleteSpaceProbe({
 			suiteId,
 			status: "loading",
+			binding: null,
 			spaceId: null,
 			location: null,
 			error: null,
@@ -466,6 +471,7 @@ export function mountSuitePanelInteractions({
 				setPendingDeleteSpaceProbe({
 					suiteId,
 					status: probe.status,
+					binding: probe.binding,
 					spaceId: probe.spaceId,
 					location: probe.location,
 					error: null,
@@ -477,9 +483,10 @@ export function mountSuitePanelInteractions({
 				setPendingDeleteSpaceProbe({
 					suiteId,
 					status: "unknown",
+					binding: null,
 					spaceId: null,
 					location: null,
-					error: "空间状态确认失败，可在空间管理中查看。",
+					error: "工作区状态确认失败，可在空间管理中查看。",
 				});
 				syncMarkup();
 			},
@@ -497,6 +504,7 @@ export function mountSuitePanelInteractions({
 			spaceId: probe.spaceId,
 			companionName: suite?.name ?? "桌宠",
 			ownership: "attached",
+			...(probe.binding ? { binding: probe.binding } : {}),
 		}).catch(() => {
 			setPendingDeleteSpaceProbe({
 				...probe,
@@ -677,7 +685,7 @@ export function mountSuitePanelInteractions({
 			}
 
 			const items = Array.from(
-				menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'),
+				menu.querySelectorAll<HTMLElement>(FOCUSABLE_SUITE_MENU_ITEMS),
 			);
 			if (items.length === 0) {
 				return;
@@ -1049,6 +1057,29 @@ export function mountSuitePanelInteractions({
 		}
 	};
 
+	const saveSuiteIdleMotionStyle = async (suiteId: string, style: PetIdleMotionStyle): Promise<void> => {
+		const motionOptions = suiteMenuActions.filter((action) => action.dataset.suiteAction === "idle-motion-style");
+		motionOptions.forEach((option) => { option.disabled = true; });
+		try {
+			const outcome = await applyLocalPreferenceUpdate(() => preferencesService.setSuiteIdleMotionStyle(suiteId, style));
+			if (outcome.status === "committed" || outcome.status === "unchanged") {
+				const focusedTrigger = document.activeElement instanceof HTMLElement &&
+					document.activeElement.dataset.suiteMenuTrigger === suiteId;
+				const scrollTop = root.querySelector<HTMLElement>("[data-console-main-scroll]")?.scrollTop;
+				syncMarkup();
+				const main = root.querySelector<HTMLElement>("[data-console-main-scroll]");
+				if (main && scrollTop !== undefined) main.scrollTop = scrollTop;
+				if (focusedTrigger) focusSuiteMenuTrigger(suiteId);
+				return;
+			}
+		} catch {
+			// The confirmed preference remains selected when a write fails.
+		} finally {
+			motionOptions.forEach((option) => { option.disabled = false; });
+		}
+		toastController.show({ title: "保存失败", message: "静息动效未更改，请重试。" });
+	};
+
 	switchActions.forEach((action) => {
 		action.addEventListener("click", () => {
 			const suiteId = action.dataset.suiteSwitch;
@@ -1122,6 +1153,16 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
+			if (actionType === "idle-motion-style") {
+				const style = action.dataset.suiteIdleMotionStyle;
+				if (action.disabled || (style !== "sway" && style !== "vertical")) return;
+				setOpenSuiteMenuId(null);
+				syncSuiteMenuState();
+				focusSuiteMenuTrigger(suiteId);
+				if (action.getAttribute("aria-checked") !== "true") void saveSuiteIdleMotionStyle(suiteId, style);
+				return;
+			}
+
 			if (actionType === "upgrade") {
 				setOpenSuiteMenuId(null);
 				syncSuiteMenuState();
@@ -1188,7 +1229,8 @@ export function mountSuitePanelInteractions({
 							void openPetAssistantSpaceWindow({
 								spaceId: probe.spaceId,
 								companionName: suite.name,
-								ownership: "attached",
+								ownership: probe.binding === "shared" ? "shared" : "attached",
+								...(probe.binding ? { binding: probe.binding } : {}),
 							}).catch(() => {
 								toastController.show({
 									title: "空间未打开",
@@ -1332,22 +1374,25 @@ export function mountSuitePanelInteractions({
 						?.focus();
 				}
 				if (retained.status === "exists" && retained.spaceId) {
+					// 共享工作区不属于被删除的桌宠：如实说明它不受影响，而不是报告“资料已保留”。
+					const shared = retained.binding === "shared";
 					toastController.show({
-						title: "桌宠已删除，资料已保留",
-						message: suite.name,
+						title: shared ? "桌宠已删除，共享工作区不受影响" : "桌宠已删除，资料已保留",
+						message: shared ? "其中的文件继续供其他桌宠使用。" : suite.name,
 						tone: "success",
 						durationMs: 6000,
 						action: {
-							label: "查看保留空间",
+							label: shared ? "查看共享工作区" : "查看保留空间",
 							onClick: () => {
 								void openPetAssistantSpaceWindow({
 									spaceId: retained.spaceId!,
 									companionName: suite.name,
-									ownership: "preserved",
+									ownership: shared ? "shared" : "preserved",
+									binding: shared ? "shared" : "dedicated",
 								}).catch(() => {
 									toastController.show({
 										title: "空间未打开",
-										message: "可在空间管理的已保留列表查看。",
+										message: shared ? "可在空间管理的共享工作区分组查看。" : "可在空间管理的已保留列表查看。",
 									});
 								});
 							},
@@ -1379,6 +1424,7 @@ export function mountSuitePanelInteractions({
 		const probe = getPendingDeleteSpaceProbe();
 		return {
 			status: probe?.suiteId === suiteId ? probe.status : "unknown",
+			binding: probe?.suiteId === suiteId ? probe.binding : null,
 			spaceId: probe?.suiteId === suiteId ? probe.spaceId : null,
 			location: probe?.location ?? null,
 		} as SuiteSpaceProbe;

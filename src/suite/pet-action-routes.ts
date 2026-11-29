@@ -4,7 +4,7 @@ import {
 	SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
 	type PetTriggerBindings,
 	type PetTriggerToken,
-} from "../state/pet-trigger-bindings";
+} from "./pet-trigger-bindings";
 import type {
 	PetSuiteActionGroupV2,
 	PetSuiteActionGroupsV2,

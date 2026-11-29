@@ -54,10 +54,10 @@
     },
     {
       "path": "references/project-structure.md",
-      "sha256": "9596962c16ec863dbdc6af809e7bc1ddaa10c7f1aad54d9a310801bb6c9d7191",
+      "sha256": "d9a61464da072614910e925bd2ed308228f9d19a17d8b8c1fa8d4021e4b4a58b",
       "source": {
         "path": "docs/product/桌宠创作工程规范.md",
-        "sha256": "95362aa6c184a922f556a88cdd09cb3f6560e313a9bf1cc9bcfecaeb7e1875bb"
+        "sha256": "483a2d9b0e38c512b8ab618d1c349d44e39a4a025af02f1b3b72fee7f4cebd16"
       }
     },
     {
@@ -134,18 +134,18 @@
     },
     {
       "path": "references/tools-app.md",
-      "sha256": "26d7d258182d1c7188695a6f3385d7d2368b83a6f568ebed3861f14651269c7e",
+      "sha256": "6d5a690ccbe2c97a00aab9e8aff78feeb69d4fa6e92a9b925ecdce61e1e86775",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools-app.md",
-        "sha256": "26d7d258182d1c7188695a6f3385d7d2368b83a6f568ebed3861f14651269c7e"
+        "sha256": "6d5a690ccbe2c97a00aab9e8aff78feeb69d4fa6e92a9b925ecdce61e1e86775"
       }
     },
     {
       "path": "references/tools-local.md",
-      "sha256": "4e631d86ce73ceccf18be4e9e68fef909d6c09f7eb9fbe79a325d12d1837492b",
+      "sha256": "bfc8160df6e5a8ebc464d6a5ead389c54b9206606fab9d88b5ffdff5d46d820f",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools-local.md",
-        "sha256": "4e631d86ce73ceccf18be4e9e68fef909d6c09f7eb9fbe79a325d12d1837492b"
+        "sha256": "bfc8160df6e5a8ebc464d6a5ead389c54b9206606fab9d88b5ffdff5d46d820f"
       }
     },
     {
@@ -158,10 +158,10 @@
     },
     {
       "path": "scripts/assemble.py",
-      "sha256": "488d51b3af8ed28295185cf52be36ed16f6857f2f7fdfb536d1081212814667b",
+      "sha256": "f447a14d9d88f95442e1e36f2c9044a74c42f25ffc6a817c02429596576db8ed",
       "source": {
         "path": ".agents/skills/zpet-character-production/scripts/assemble.py",
-        "sha256": "488d51b3af8ed28295185cf52be36ed16f6857f2f7fdfb536d1081212814667b"
+        "sha256": "f447a14d9d88f95442e1e36f2c9044a74c42f25ffc6a817c02429596576db8ed"
       }
     },
     {

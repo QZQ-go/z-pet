@@ -7,7 +7,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { createBackupService, type BackupServiceOptions, type BackupCredentials, type BackupMemoryStore } from "./backup-service";
 import { backupContext, hashBackupBytes, readBackupArchive } from "./backup-format";
-import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
+import { exportActivePetSuitePackageArchive } from "../state/pet-preferences-package-io";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { createStoredAiSettingsState } from "../ai/ai-settings-persistence";
 import { loadPetPreferences, PREFERENCES_KEY, savePetPreferences } from "../state/pet-preferences";
@@ -301,6 +301,26 @@ describe("application backup", () => {
     expect(loadPetPreferences(target.storage).petScale).toBe(1.5);
     expect(target.aiStore.getDefaultChatModel()).toEqual(selection);
     expect(target.files.size).toBe(0);
+  });
+
+  it("round trips a built-in suite customized only by its idle motion", async () => {
+    const source = fixture();
+    const preferences = loadPetPreferences(source.storage);
+    preferences.suiteLibrary.suites[0].idleMotionStyle = "vertical";
+    savePetPreferences(source.storage, preferences);
+    await source.service().exportBackup({ includeCredentials: false });
+
+    const backup = await readBackupArchive(source.archive);
+    expect(backup.bundles).toHaveLength(1);
+    expect(backup.bundles[0].manifest.suite.idleMotionStyle).toBe("vertical");
+
+    const destination = fixture();
+    destination.archive = source.archive;
+    const service = destination.service();
+    await service.importBackup((await service.openBackup())!);
+
+    const { suites, activeSuiteId } = loadPetPreferences(destination.storage).suiteLibrary;
+    expect(suites.find((suite) => suite.id === activeSuiteId)?.idleMotionStyle).toBe("vertical");
   });
 
   it("keeps the built-in active when it was selected alongside user suites", async () => {

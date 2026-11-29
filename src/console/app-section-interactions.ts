@@ -45,7 +45,7 @@ import {
 import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
 import { syncConsoleMainScrolled } from "./console-main-scroll";
 import { mountAiModelOverviewInteractions } from "./ai-settings-model-overview-interactions";
-import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
+import { createActionWorkflowPreviewData } from "../action-authoring/pet-action-workflow-preview";
 import {
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
 	ACTION_WORKFLOW_DELETE_EVENT,
@@ -56,7 +56,7 @@ import {
 	type ActionWorkflowBehaviorUpdateDetail,
 	type ActionWorkflowSchedulerUpdateDetail,
 	type ActionWorkflowTriggerUpdateDetail,
-} from "../playground/pet-playground-action-orchestration-workflow-demo";
+} from "../action-authoring/action-workflow-workspace";
 import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormStage,
@@ -64,12 +64,9 @@ import type {
 } from "./ai-settings-state";
 import { mountDividerPanelInteractions } from "./divider-panel";
 import { mountGalleryPanelInteractions } from "./gallery-panel";
-import {
-	resolveActivePetSuite,
-	type PetConsoleSection,
-	type PetGallerySourceFilter,
-	type PetGalleryUsageFilter,
-} from "./panels";
+import { resolveActivePetSuite } from "./panels";
+import type { PetConsoleSection } from "./section-contract";
+import type { PetGallerySourceFilter, PetGalleryUsageFilter } from "./gallery-contract";
 import { mountSuitePanelInteractions } from "./suite-panel";
 import { mountSuitePreviewMotion } from "./suite-preview-lifecycle";
 import { createAppDataAssetGeometryResolver } from "../asset-store/pet-app-data-asset-geometry";
@@ -85,8 +82,7 @@ import { mountAssistantSkillsPanelInteractions } from "./assistant-skills-panel"
 import { createTauriSkillRegistryClient, type PetSkillRegistryClient } from "../skills/pet-skill-registry-client";
 import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import { hasAddedAiChatModel } from "../ai/ai-first-run-setup";
-import type { PetConsoleAiAuthStatusRunner } from "./ai-settings-wiring";
-import type { GalleryDeleteRequest } from "./surface-state";
+import type { GalleryDeleteRequest } from "./gallery-contract";
 import type {
 	AssistantSpaceAdminClient,
 	SuiteSpaceProbeState,
@@ -194,7 +190,6 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	aiCredentialStore?: AiCredentialStore;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
-	aiAuthStatusRunner?: PetConsoleAiAuthStatusRunner;
 	/** degraded（timeout / load-failed）时提供，AI 分支挂只读失败表面与重试。 */
 	aiPersistenceFailure?: {
 		reason: string;
@@ -207,8 +202,6 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsEditingModelId?: string | null;
 	pendingAiModelTest?: import("../ai/ai-settings-store").AiModelSelection | null;
-	openAiConfigurationMenuId: string | null;
-	aiConfigurationOverviewId: string | null;
 	pendingDeleteAiConfigurationId: string | null;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
@@ -224,8 +217,6 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setAiModelConfigurationFilter: ConsoleAiSettingsStateController["setAiModelConfigurationFilter"];
 	setAiSettingsEditingModelId: ConsoleAiSettingsStateController["setAiSettingsEditingModelId"];
 	setPendingAiModelTest: ConsoleAiSettingsStateController["setPendingAiModelTest"];
-	setOpenAiConfigurationMenuId: ConsoleAiSettingsStateController["setOpenAiConfigurationMenuId"];
-	setAiConfigurationOverviewId: ConsoleAiSettingsStateController["setAiConfigurationOverviewId"];
 	setPendingDeleteAiConfigurationId: ConsoleAiSettingsStateController["setPendingDeleteAiConfigurationId"];
 	setAiSettingsFormHasDraftApiKey: ConsoleAiSettingsStateController["setAiSettingsFormHasDraftApiKey"];
 	setAiSettingsFormEditingApiAddress: ConsoleAiSettingsStateController["setAiSettingsFormEditingApiAddress"];
@@ -235,7 +226,6 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setAiModelDiscoveryResult: (
 		aiModelDiscoveryResult: AiModelDiscoveryResult | null,
 	) => void;
-	setAiAuthStatus: (configurationId: string, status: import("../ai/ai-auth-status").AiAuthStatusValue) => void;
 	setIsTestingAiConnection: (isTestingAiConnection: boolean) => void;
 	setIsDiscoveringAiModels: (isDiscoveringAiModels: boolean) => void;
 	createGalleryCatalog: (
@@ -307,7 +297,6 @@ export function mountActiveConsoleSectionInteractions({
 	aiCredentialStore,
 	aiConnectionTester,
 	aiModelDiscoverer,
-	aiAuthStatusRunner,
 	aiPersistenceFailure,
 	aiFirstRunSetupRecordStore,
 	aiFirstRunSetupView,
@@ -316,8 +305,6 @@ export function mountActiveConsoleSectionInteractions({
 	aiSettingsFormStage,
 	aiSettingsEditingModelId,
 	pendingAiModelTest,
-	openAiConfigurationMenuId,
-	aiConfigurationOverviewId,
 	pendingDeleteAiConfigurationId,
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
@@ -333,14 +320,11 @@ export function mountActiveConsoleSectionInteractions({
 	setAiModelConfigurationFilter,
 	setAiSettingsEditingModelId,
 	setPendingAiModelTest,
-	setOpenAiConfigurationMenuId,
-	setAiConfigurationOverviewId,
 	setPendingDeleteAiConfigurationId,
 	setAiSettingsFormHasDraftApiKey,
 	setAiSettingsFormEditingApiAddress,
 	setAiConnectionDiagnostic,
 	setAiModelDiscoveryResult,
-	setAiAuthStatus,
 	setIsTestingAiConnection,
 	setIsDiscoveringAiModels,
 	createGalleryCatalog,
@@ -640,13 +624,10 @@ export function mountActiveConsoleSectionInteractions({
 				aiCredentialStore,
 				aiConnectionTester: aiConnectionTester!,
 				aiModelDiscoverer: aiModelDiscoverer!,
-				aiAuthStatusRunner: aiAuthStatusRunner!,
 				initialAiSettingsFormDraft: aiSettingsFormDraft,
 				initialAiSettingsFormStage: aiSettingsFormStage,
 				initialAiSettingsEditingModelId: aiSettingsEditingModelId ?? null,
 				initialPendingAiModelTest: pendingAiModelTest ?? null,
-				initialOpenAiConfigurationMenuId: openAiConfigurationMenuId,
-				initialAiConfigurationOverviewId: aiConfigurationOverviewId,
 				initialPendingDeleteAiConfigurationId: pendingDeleteAiConfigurationId,
 				initialAiModelDiscoveryResult: aiModelDiscoveryResult,
 				initialIsTestingAiConnection: isTestingAiConnection,
@@ -665,21 +646,18 @@ export function mountActiveConsoleSectionInteractions({
 				setAiModelSearchQuery,
 				setAiSettingsEditingModelId,
 				setPendingAiModelTest,
-				setOpenAiConfigurationMenuId,
-				setAiConfigurationOverviewId,
 				setPendingDeleteAiConfigurationId,
 				setAiSettingsFormHasDraftApiKey,
 				setAiSettingsFormEditingApiAddress,
 				setAiConnectionDiagnostic,
 				setAiModelDiscoveryResult,
-				setAiAuthStatus,
 				setIsTestingAiConnection,
 				setIsDiscoveringAiModels,
 				syncMarkup,
 				toastController,
 			});
 			mountAiModelOverviewInteractions({ root, signal: mounted.aiRootEventsController.signal,
-				syncMarkup, toastController, setAiSettingsPage, setAiModelSearchQuery, setAiModelServiceFilter, setAiModelConfigurationFilter });
+				syncMarkup, toastController, aiSettingsStore, setAiSettingsPage, setAiModelSearchQuery, setAiModelServiceFilter, setAiModelConfigurationFilter });
 		}
 	}
 

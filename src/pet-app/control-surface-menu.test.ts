@@ -45,4 +45,21 @@ describe('context menu screen placement', () => {
     });
     expect(repeat).toEqual(result);
   });
+
+	it("retains the calibrated visual envelope while a menu temporarily expands the window", () => {
+		const calibrated = resolvePetLayoutContract(1, false, "idle", {
+			visibleWidth: 400,
+			visibleHeight: 400,
+		});
+		const result = resolveContextMenuWindowLayout({
+			pointer: { x: 220, y: 180 },
+			menuSize: { width: 100, height: 100 },
+			currentLayout: calibrated,
+			petScale: 1,
+			workArea: { x: 0, y: 0, width: 1000, height: 800 },
+		});
+
+		expect(result.layout.visualCalibration).toEqual(calibrated.visualCalibration);
+		expect(result.layout.windowSize.width).toBeGreaterThanOrEqual(472);
+	});
 });

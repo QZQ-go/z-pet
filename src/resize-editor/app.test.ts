@@ -593,7 +593,7 @@ describe("pet resize editor app", () => {
     }
 
     expect(controls.style.left).toBe("396px");
-    expect(controls.style.top).toBe("664px");
+		expect(controls.style.top).toBe("788px");
     expect(slider.parentElement).toBe(controls);
     expect(toolbar.parentElement).toBe(controls);
     expect(toolbar.classList.contains("pet-resize-actions")).toBe(false);

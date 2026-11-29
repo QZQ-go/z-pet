@@ -6,9 +6,8 @@ import {
 } from "../ai/pet-action-dispatcher";
 import {
   PET_ACTION_CAPABILITY_TOKENS,
-  PET_ACTION_FALLBACK_TOKENS_BY_EMOTION,
   resolvePetActionCapabilityTriggerToken,
-} from "../state/pet-action-capability-registry";
+} from "../suite/pet-action-capability-registry";
 import type {
   PetRuntimeCommand,
   PetRuntimeCommandResult,
@@ -16,9 +15,10 @@ import type {
   PetRuntimeTriggerBindings,
   PetRuntimeTriggerToken,
 } from "../runtime/pet-runtime-contract";
-import type {
-  AiChatPresenceFeedbackSignal,
-  AiChatPresenceSlot,
+import {
+  getAiChatPresenceLeaseId,
+  type AiChatPresenceFeedbackSignal,
+  type AiChatPresenceSlot,
 } from "./pet-chat-presence-feedback-router";
 
 type PlayActionGroupCommand = Extract<
@@ -117,6 +117,7 @@ function isAiChatPresenceFeedbackSignal(
   if (!isRecord(value) || (value.slot !== "thinking" && value.slot !== "working")) {
     return false;
   }
+  if (!isOptionalTurnId(value.suiteId)) return false;
 
   if (value.type === "presence-started" || value.type === "presence-renewed") {
     return (
@@ -229,6 +230,17 @@ function resolveEmotionTriggerToken(
   return null;
 }
 
+const PET_ACTION_FALLBACK_TOKENS_BY_EMOTION: Readonly<
+  Record<AiPetEmotion, readonly PetActionDispatcherActionToken[]>
+> = {
+  happy: ["expression-happy", "expression", "expression-singing"],
+  sad: ["expression-crying", "expression"],
+  shy: ["feedback-shy", "expression"],
+  confused: ["expression-confused", "expression", "expression-angry"],
+  sleepy: ["expression-sleepy"],
+  neutral: ["expression"],
+};
+
 function resolveFallbackActionToken(
   emotion: AiPetEmotion,
   availableActionTokens: readonly string[] | undefined,
@@ -319,9 +331,7 @@ export async function dispatchPetChatPresenceFeedbackToRuntime(
     }
   }
 
-  const presenceLeaseId = JSON.stringify(signal.turnId === undefined
-    ? [signal.conversationId, signal.messageId, signal.slot]
-    : [signal.conversationId, signal.messageId, signal.turnId, signal.slot]);
+  const presenceLeaseId = getAiChatPresenceLeaseId(signal);
   if (signal.type === "presence-started") {
     const result = await options.dispatchRuntimeCommand({
       type: "play-action-group",

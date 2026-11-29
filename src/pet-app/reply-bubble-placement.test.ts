@@ -36,6 +36,16 @@ describe("pet speech bubble placement", () => {
 		expect(restoredIdleOrigin).toBe(draggedExpandedOrigin - originShift);
 	});
 
+	it("reserves room below the bubble for the hover action row without moving the tail", () => {
+		const work = { x: 0, y: 0, width: 500, height: 200 };
+		const anchor = { left: 400, right: 460, y: 190 };
+		const withoutReserve = resolveBubblePosition(anchor, work, "left", 200, 80);
+		const withReserve = resolveBubblePosition(anchor, work, "left", 200, 80, 30);
+		expect(withoutReserve.y).toBe(200 - 18 - 80);
+		expect(withReserve.y).toBe(200 - 18 - 80 - 30);
+		expect(withReserve.tailY).toBe(withoutReserve.tailY);
+	});
+
 	it("limits wrapping width on small viewports and keeps the tail within the panel near the top", () => {
 		const work = { x: 0, y: 0, width: 500, height: 360 };
 		const anchor = { left: 225, right: 280, y: 3 };
@@ -74,6 +84,7 @@ describe("pet speech bubble placement", () => {
 		placement.setBubble(bubble);
 		await vi.advanceTimersByTimeAsync(32);
 		expect(bubble.dataset.petReplyBubbleSide).toBe("right");
+		expect(bubble.dataset.petSpeechBubbleSide).toBe("left");
 		const previousFrame = frameRect();
 		applyLayout.mockClear();
 		scale = 0.5;

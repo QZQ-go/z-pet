@@ -711,6 +711,53 @@ describe("pet-runtime", () => {
     expect(harness.stage.dataset.petPlaybackMode).toBe("loop");
   });
 
+  it("applies the suite idle style on snapshot changes and keeps it through power profile changes", async () => {
+    const harness = createRuntimeHarness();
+    const appearance = createTestAppearance();
+    const runtime = createPetRuntime({ ...harness, appearance, idleMotionStyle: "vertical" });
+    const transform = () => harness.stage.style.getPropertyValue("--pet-idle-transform");
+    const snapshot: PetRuntimeSnapshot = {
+      generation: 1,
+      idleMotionStyle: "vertical",
+      schedulerConfig: { freeActivityDelayMs: 20_000, freeActivityDelayJitterMs: 0 },
+      restDurationOverrides: {},
+      feedbackDurationOverrides: {},
+      selectedAppliedActionIds: {},
+      templateDefinitions: [],
+      triggerBindings: createTestTriggerBindings(),
+      capabilityDiagnostics: [],
+      actionGroups: [],
+      freeActivityActionGroups: [],
+      availableActionGroupModes: ["idle"],
+      availableActionCapabilities: [],
+      dividerPercent: 50,
+      appearance,
+    };
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(128);
+    expect(transform()).toMatch(/^translateY\(-[\d.]+px\) rotate\(0deg\) scale\(1\.\d+\)$/);
+
+    runtime.setPerformanceProfile(createPetPerformanceProfile("mac", { powerMode: "low-power" }));
+    await vi.advanceTimersByTimeAsync(128);
+    expect(transform()).toMatch(/^translateY\(-[\d.]+px\) rotate\(0deg\) scale\(1\.\d+\)$/);
+
+    await runtime.dispatch({ type: "commit-snapshot", snapshot: { ...snapshot, idleMotionStyle: undefined } });
+    await vi.advanceTimersByTimeAsync(128);
+    expect(transform()).not.toContain("rotate(0deg)");
+
+    await runtime.dispatch({ type: "commit-snapshot", snapshot: { ...snapshot, generation: 2 } });
+    await vi.advanceTimersByTimeAsync(128);
+    expect(transform()).toMatch(/^translateY\(-[\d.]+px\) rotate\(0deg\) scale\(1\.\d+\)$/);
+
+    await runtime.dispatch({ type: "toggle-working" });
+    expect(harness.stage.classList.contains("pet--working")).toBe(true);
+    await runtime.dispatch({ type: "toggle-working" });
+    await vi.advanceTimersByTimeAsync(128);
+    expect(transform()).toMatch(/^translateY\(-[\d.]+px\) rotate\(0deg\) scale\(1\.\d+\)$/);
+    runtime.detach();
+  });
+
   it("does not rerender the current stage when selected applied actions update mid-mode", async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
@@ -863,6 +910,60 @@ describe("pet-runtime", () => {
 
     await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS - 1_500);
     expect(harness.stage.className).toBe("pet-stage pet--idle");
+  });
+
+  it("returns a head-click route targeting a thinking group after its group duration", async () => {
+    const harness = createRuntimeHarness();
+    const actionGroups = createDesktopPetActionEditorModel({
+      appearanceSources: {},
+      actionGroupSettings: {},
+      createdActionGroups: [{
+        id: "feedback-acknowledgement",
+        name: "短暂停顿回应",
+        stateGroupId: "user-feedback",
+        visualSlot: "feedback-thinking",
+        imageSrc: "/thinking.webp",
+        durationMs: 2_800,
+        selectedAppliedActionId: null,
+      }],
+    }).actionGroups;
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      actionGroups,
+      triggerBindings: createTestTriggerBindings({
+        "pet-click.head": {
+          actionGroupId: "feedback-acknowledgement",
+          actionToken: "feedback-thinking",
+          completion: { type: "return", target: "previous" },
+        },
+      }),
+    });
+
+    runtime.attach();
+    harness.card.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, clientY: 40 }),
+    );
+
+    expect(harness.stage.className).toBe("pet-stage pet--feedback-thinking");
+    expect(harness.stage.dataset.petAppliedActionId).toBe("thinking-tilt");
+    expect(harness.stage.dataset.petPlaybackMode).toBe("loop");
+
+    await vi.advanceTimersByTimeAsync(2_799);
+    expect(harness.stage.className).toBe("pet-stage pet--feedback-thinking");
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe("pet-stage pet--idle");
+    runtime.detach();
   });
 
   it.each([
@@ -1344,16 +1445,17 @@ describe("pet-runtime", () => {
       throw new Error("Expected card back image to exist");
     }
 
+    const idleFireDelayMs = PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS;
+    const halfIdleDelayMs = Math.floor(idleFireDelayMs / 2);
+
     runtime.attach();
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(halfIdleDelayMs);
     await runtime.dispatch({
       type: "update-free-activity-action-groups",
       freeActivityActionGroups: createRuntimeFreeActivityGroups(),
     });
 
-    await vi.advanceTimersByTimeAsync(
-      PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS - 10_001,
-    );
+    await vi.advanceTimersByTimeAsync(idleFireDelayMs - halfIdleDelayMs - 1);
     expect(harness.stage.className).toBe("pet-stage pet--idle");
 
     await vi.advanceTimersByTimeAsync(1);
@@ -3285,8 +3387,11 @@ describe("pet-runtime", () => {
       random,
     });
 
+    const idleFireDelayMs = PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS;
+    const halfIdleDelayMs = Math.floor(idleFireDelayMs / 2);
+
     runtime.attach();
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(halfIdleDelayMs);
     await runtime.dispatch({
       type: "update-rest-duration-overrides",
       restDurationOverrides: {
@@ -3294,9 +3399,7 @@ describe("pet-runtime", () => {
       },
     });
 
-    await vi.advanceTimersByTimeAsync(
-      PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS - 10_001,
-    );
+    await vi.advanceTimersByTimeAsync(idleFireDelayMs - halfIdleDelayMs - 1);
     expect(harness.stage.className).toBe("pet-stage pet--idle");
 
     await vi.advanceTimersByTimeAsync(1);

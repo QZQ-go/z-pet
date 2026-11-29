@@ -63,7 +63,7 @@ vi.mock('../diagnostics/local-diagnostic-producer', () => ({
   recordRendererDiagnostic: recordRendererDiagnosticMock,
 }));
 
-import { openPetChatWindow, PET_CHAT_WINDOW_LABEL } from './pet-chat-window';
+import { closePetChatWindow, openPetChatWindow, PET_CHAT_WINDOW_LABEL } from './pet-chat-window';
 import {
   PET_CHAT_CONNECTION_INTENT_EVENT,
   PET_CHAT_CONNECTION_READY_EVENT,
@@ -99,6 +99,32 @@ describe('pet-chat-window', () => {
       createdHandler?.();
     });
     vi.useRealTimers();
+  });
+
+  it('routes close to the host and reuses the retained chat only after stage handoff', async () => {
+    let visible = true;
+    const existingWindow = {
+      close: vi.fn(async () => { visible = false; }),
+      isVisible: vi.fn(async () => visible),
+      show: vi.fn(async () => { visible = true; }),
+      setFocus: setFocusMock,
+    };
+    getByLabelMock.mockResolvedValue(existingWindow);
+    const beginHandoff = vi.fn(async ({ revealRetainedWindow }: { revealRetainedWindow?: () => Promise<void> }) => {
+      expect(visible).toBe(false);
+      await revealRetainedWindow?.();
+      return { handoffId: 'retained', state: 'chatDocked' as const };
+    });
+
+    await closePetChatWindow();
+    expect(existingWindow.close).toHaveBeenCalledOnce();
+    expect(visible).toBe(false);
+    await openPetChatWindow({ handoffController: { beginHandoff } });
+    expect(beginHandoff).toHaveBeenCalledOnce();
+    expect(existingWindow.show).toHaveBeenCalledOnce();
+    expect(setFocusMock).toHaveBeenCalledOnce();
+    expect(webviewWindowConstructorMock).not.toHaveBeenCalled();
+    expect(visible).toBe(true);
   });
 
   it('focuses an existing chat window when one is already open', async () => {

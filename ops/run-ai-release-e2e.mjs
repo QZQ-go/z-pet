@@ -76,7 +76,7 @@ export const AI_RELEASE_E2E_ACTIONS = [
 ];
 
 /**
- * 真实文件系统注入：动作启动前把隔离 AppLocalData 的 `ai-settings.json`
+ * 真实文件系统注入：动作启动前把隔离 profile 的 `data/settings/ai-settings.json`
  * 改成不可读 / 不可写，动作结束后恢复。需要先由 `fault-seed` 建好该文件。
  */
 export const AI_RELEASE_FAULT_FILE_INJECTIONS = {
@@ -852,9 +852,13 @@ async function main() {
 			const observations = fixture.observations();
 			// fault-seed 之后才能定位 canonical 设置文件（由该动作真实落盘）。
 			if (action === "fault-seed" && !aborted) {
-				const located = findAiSettingsFile(appDataCandidates(e2eHome));
+				// 非默认 identifier 的实例由壳层隔离到 application support 下的 profile；
+				// 设置文件在其 data/settings 分区（ZP-2026-0181）。
+				const located = findAiSettingsFile(
+					appDataCandidates(e2eHome).map((root) => join(root, "profile", "data", "settings")),
+				);
 				assertCheck(orchestratorChecks, "fault:canonical-settings-file-located", Boolean(located.file), 1,
-					located.file ? "<isolated-app-local-data>/ai-settings.json" : located.error);
+					located.file ? "<isolated-profile>/data/settings/ai-settings.json" : located.error);
 				if (located.file) faultTargetFile = located.file;
 				else aborted = true;
 			}
@@ -958,7 +962,7 @@ async function main() {
 				secretsScanned: AI_LOOPBACK_FIXTURE_SECRET_TOKENS.map((secret) => secret.id),
 				/** 故障注入手段：seam = 验收视图注入，file = 隔离 profile 真实权限注入。 */
 				faultInjection: {
-					settingsFile: "<isolated-app-local-data>/ai-settings.json",
+					settingsFile: "<isolated-profile>/data/settings/ai-settings.json",
 					seam: Object.entries(AI_RELEASE_FAULT_SEAM_ENV).map(([action, fault]) => ({ action, fault, mechanism: "canonical-store-seam" })),
 					file: faultInjections,
 				},

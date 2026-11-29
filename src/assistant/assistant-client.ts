@@ -68,13 +68,18 @@ export interface AssistantHostRequest {
   requestId?: string;
   suiteId?: string;
   payloadPath?: string;
+  sourceKind?: 'file' | 'directory';
   previewFingerprint?: string;
   skillId?: string;
   enabled?: boolean;
   petName?: string;
   description?: string;
   style?: string;
+  idleMotionStyle?: 'sway' | 'vertical';
   referencePath?: string;
+  /** 续做的创作工程目录名（工作区 projects/ 下），或用户指定的工程位置（ZP-2026-0181）。 */
+  projectId?: string;
+  projectPath?: string;
   interactionProfile?: AssistantHatchInteractionProfile;
   actionPlan?: HatchActionPlan;
   generationPlan?: import('../hatch/hatch-generation-task').HatchGenerationPlan;
@@ -97,7 +102,7 @@ export interface AssistantApproval {
   taskId: string;
   path: string;
   scope: string;
-  operation: 'read' | 'create' | 'update' | 'execute' | 'search';
+  operation: 'read' | 'create' | 'update' | 'execute' | 'search' | 'fetch' | 'import-image';
   command?: string;
   query?: string;
   directory: boolean;
@@ -144,6 +149,8 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   list_directory: '查看目录', search_text: '搜索文本', read_text_file: '读取文件',
   create_text_file: '创建文件', update_text_file: '更新文件',
   view_image: '查看图片', analyze_image: '分析图片',
+  web_fetch: '读取网页', image_import: '导入参考图片', image_crop: '裁切图片',
+  exec_start: '启动前台命令', write_stdin: '与命令交互',
   'app_list_capabilities': '查询应用能力', 'app_explain_workflow': '说明工作流',
   'suite_list': '查看套组', 'ai_connection_list': '查看 AI 连接', 'inbox_status': '查看收件箱',
   'suite_package_select': '投递桌宠包', 'suite_package_inspect': '检查桌宠包',
@@ -164,7 +171,7 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
 export function assistantOperationFailureMessage(operation: AssistantOperation): string | undefined {
   const code = operation.code.trim();
   if (!isAssistantOperationFailure(operation)) return undefined;
-  if (operation.tool === 'bash') {
+  if (isAssistantCommandOperation(operation)) {
     if (code === 'shell-unavailable') return '系统 PowerShell 不可用，请检查 Windows 组件。';
     if (code === 'shell-supervision-unavailable') return '无法监管命令进程，已停止执行。';
     if (code === 'user-read-only') return '只读任务请使用文件读取与搜索工具。';
@@ -189,7 +196,11 @@ export function assistantOperationFailureMessage(operation: AssistantOperation):
 
 /** Shared failure semantics for row presentation and aggregate failure counts. */
 export function isAssistantOperationFailure(operation: AssistantOperation): boolean {
-  return !operation.ok && !['started', 'cancelled', 'user-declined'].includes(operation.code.trim());
+  return !operation.ok && !['started', 'cancelled', 'user-declined', 'process-terminated'].includes(operation.code.trim());
+}
+
+export function isAssistantCommandOperation(operation: AssistantOperation): boolean {
+  return ['bash', 'exec_start', 'write_stdin'].includes(operation.tool);
 }
 
 const OPERATION_FAILURE_MESSAGES: Record<string, string> = {
@@ -230,6 +241,7 @@ const OPERATION_FAILURE_MESSAGES: Record<string, string> = {
   'reference-invalid-content': '参考资料内容格式无效。',
   'suite-not-found': '未找到该桌宠套组。',
   'preferences-unavailable': '应用设置暂时不可用。',
+  'chat-unavailable': '聊天记录暂时不可用。',
   'host-unavailable': '应用操作暂时不可用。',
   'state-unavailable': '操作记录暂时不可用。',
   'result-too-large': '操作结果超过记录大小限制。',
@@ -237,11 +249,20 @@ const OPERATION_FAILURE_MESSAGES: Record<string, string> = {
   'hatch-task-not-found': '未找到该生成任务。',
   'hatch-package-not-ready': '生成包尚未准备好。',
   'hatch-command-failed': '未能完成生成任务操作。',
+  'web-timeout': '网页读取超时。',
+  'web-http-error': '网站返回了错误状态。',
+  'unsupported-content-type': '网页或图片格式不受支持。',
+  'non-public-url': '目标网址不在可读取的公开网络范围内。',
+  'process-session-not-found': '当前任务中没有此命令会话。',
+  'process-session-busy': '当前任务已有前台命令在运行。',
+  'crop-out-of-bounds': '裁切范围超出了原图。',
 };
 
 /** Command working directories are not generated files; only explicit outputs are actionable. */
 export function assistantOperationResultPath(operation: AssistantOperation): string | undefined {
-  if (operation.tool === 'bash') return operation.outputPath?.trim() ? operation.outputPath : undefined;
+  if (isAssistantCommandOperation(operation) || (operation.ok && ['image_import', 'image_crop'].includes(operation.tool))) {
+    return operation.outputPath?.trim() ? operation.outputPath : undefined;
+  }
   if (operation.ok && ['write', 'edit', 'create_text_file', 'update_text_file'].includes(operation.tool)) return operation.path.trim() ? operation.path : undefined;
   return undefined;
 }
@@ -268,8 +289,15 @@ export interface AssistantFile {
   modifiedAt: number;
 }
 
+/**
+ * 工作区绑定（ZP-2026-0181）：`shared` 是所有桌宠共用的共享工作区，`dedicated` 是
+ * 这只桌宠自己的专属工作区。绑定是按本机 suite ID 保存的设置，不进入桌宠包。
+ */
+export type AssistantWorkspaceBinding = 'shared' | 'dedicated';
+
 export interface AssistantSnapshot {
   suiteId: string;
+  workspaceBinding: AssistantWorkspaceBinding;
   workspacePath: string;
   permission: AssistantPermission;
   tasks: AssistantTask[];
@@ -305,6 +333,8 @@ export interface AssistantClient {
   capability?(route: AssistantRoute): Promise<AssistantCapability>;
   snapshot(suiteId: string): Promise<AssistantSnapshot>;
   setPermission(suiteId: string, permission: AssistantPermission): Promise<AssistantSnapshot>;
+  /** 把这只桌宠切换到共享或专属工作区；只影响后续新任务，活动任务进行中时原生拒绝（`task-active`）。 */
+  setWorkspaceBinding?(suiteId: string, binding: AssistantWorkspaceBinding): Promise<AssistantSnapshot>;
   resolveApproval(suiteId: string, taskId: string, approvalId: string, allow: boolean): Promise<void>;
   stopTask(suiteId: string, taskId: string): Promise<void>;
   openWorkspace(suiteId: string): Promise<void>;
@@ -323,6 +353,7 @@ export function createTauriAssistantClient(
     }) as Promise<AssistantCapability>,
     snapshot: (suiteId) => call('assistant_snapshot', { suiteId }) as Promise<AssistantSnapshot>,
     setPermission: (suiteId, permission) => call('assistant_set_permission', { suiteId, permission }) as Promise<AssistantSnapshot>,
+    setWorkspaceBinding: (suiteId, binding) => call('assistant_set_workspace_binding', { suiteId, binding }) as Promise<AssistantSnapshot>,
     resolveApproval: async (suiteId, taskId, approvalId, allow) => { await call('assistant_resolve_approval', { suiteId, taskId, approvalId, allow }); },
     stopTask: async (suiteId, taskId) => { await call('assistant_stop_task', { suiteId, taskId }); },
     openWorkspace: async (suiteId) => { await call('assistant_open_workspace', { suiteId }); },

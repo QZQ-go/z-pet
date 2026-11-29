@@ -1,7 +1,11 @@
 import {
-	resolveContainedImageRect,
 	type PetVisualGeometry,
 } from './pet-geometry';
+import {
+	applyPetVisualTransform,
+	resolvePetLegacyVisualRect,
+	resolvePetVisualRect,
+} from './pet-visual-scaling';
 import type {
 	PetAssetGeometryMetadata,
 	PetAssetGeometrySnapshot,
@@ -15,6 +19,7 @@ interface CreatePetVisualFrameControllerOptions {
 	resizeOverlay: HTMLElement;
 	subjectFrame: HTMLElement;
 	getVisibleImage: () => HTMLImageElement | null;
+	visualScale?: number;
 }
 
 const PET_VISUAL_PIXEL_PROPERTIES = [
@@ -53,7 +58,10 @@ export function createPetVisualFrameController({
 	resizeOverlay,
 	subjectFrame,
 	getVisibleImage,
+	visualScale: initialVisualScale = 1,
 }: CreatePetVisualFrameControllerOptions) {
+	let visualScale = initialVisualScale;
+	let currentStageBaseSize = { width: 320, height: 440 };
 	let currentVisualGeometry: PetVisualGeometry = {
 		bounds: {
 			left: 0,
@@ -66,6 +74,8 @@ export function createPetVisualFrameController({
 			height: 1,
 		},
 	};
+	let currentGeometryReady = false;
+	let isVisualCalibrationPending = false;
 	let isVisualGeometryPending = false;
 	let isVisualGeometryAvailable = true;
 	let visualBoundsRequestId = 0;
@@ -111,13 +121,13 @@ export function createPetVisualFrameController({
 			return;
 		}
 
-		resizeOverlay.removeAttribute('data-visual-geometry-pending');
+		resizeOverlay.toggleAttribute('data-visual-geometry-pending', isVisualCalibrationPending);
 	}
 
 	function applyMeasuredVisualFrame(
 		geometry: PetVisualGeometry = currentVisualGeometry,
 	): void {
-		if (isVisualGeometryPending || !isVisualGeometryAvailable) {
+		if (isVisualGeometryPending || isVisualCalibrationPending || !isVisualGeometryAvailable) {
 			clearVisualPixelProperties();
 			return;
 		}
@@ -138,54 +148,36 @@ export function createPetVisualFrameController({
 			return;
 		}
 
-		const containedRect = resolveContainedImageRect(
-			{
-				width: subjectFrameRect.width,
-				height: subjectFrameRect.height,
-			},
-			geometry.imageSize,
-		);
-
-		if (containedRect.width <= 0 || containedRect.height <= 0) {
-			clearVisualPixelProperties();
-			return;
+		const subjectSize = {
+			width: subjectFrameRect.width,
+			height: subjectFrameRect.height,
+		};
+		if (!currentGeometryReady) {
+			visibleImage.style.removeProperty('transform');
+			visibleImage.style.removeProperty('transform-origin');
 		}
-
-		const clampHorizontal = (value: number): number =>
-			Math.min(subjectFrameRect.width, Math.max(0, value));
-		const clampVertical = (value: number): number =>
-			Math.min(subjectFrameRect.height, Math.max(0, value));
+		const visualRect = currentGeometryReady
+			? applyPetVisualTransform(visibleImage, geometry, subjectSize, visualScale)
+			: resolvePetLegacyVisualRect(geometry, subjectSize);
 
 		const pixelProperties: Array<
 			[(typeof PET_VISUAL_PIXEL_PROPERTIES)[number], number]
 		> = [
 			[
 				'--pet-visual-left-px',
-				clampHorizontal(
-					containedRect.left +
-						containedRect.width * geometry.bounds.left,
-				),
+				visualRect.left,
 			],
 			[
 				'--pet-visual-top-px',
-				clampVertical(
-					containedRect.top +
-						containedRect.height * geometry.bounds.top,
-				),
+				visualRect.top,
 			],
 			[
 				'--pet-visual-right-px',
-				clampHorizontal(
-					containedRect.left +
-						containedRect.width * geometry.bounds.right,
-				),
+				visualRect.right,
 			],
 			[
 				'--pet-visual-bottom-px',
-				clampVertical(
-					containedRect.top +
-						containedRect.height * geometry.bounds.bottom,
-				),
+				visualRect.bottom,
 			],
 		];
 
@@ -201,6 +193,7 @@ export function createPetVisualFrameController({
 			height: 440,
 		},
 	): void {
+		currentStageBaseSize = stageBaseSize;
 		if (snapshot.status === 'pending') {
 			currentVisualGeometry = snapshot.geometry;
 			setVisualGeometryAvailability(true);
@@ -210,40 +203,32 @@ export function createPetVisualFrameController({
 
 		const geometry = snapshot.geometry;
 		currentVisualGeometry = geometry;
+		currentGeometryReady = snapshot.status === 'ready';
 		setVisualGeometryPending(false);
 		setVisualGeometryAvailability(true);
-		const renderedImageRect = resolveContainedImageRect(
-			{
-				width: stageBaseSize.width,
-				height: stageBaseSize.height,
-			},
-			geometry.imageSize,
-		);
+		if (isVisualCalibrationPending) {
+			return;
+		}
+		const visualRect = currentGeometryReady
+			? resolvePetVisualRect(geometry, stageBaseSize, visualScale)
+			: resolvePetLegacyVisualRect(geometry, stageBaseSize);
 
 		const visualRatioProperties: Array<[string, number]> = [
 			[
 				'--pet-visual-left-ratio',
-				(renderedImageRect.left +
-					renderedImageRect.width * geometry.bounds.left) /
-					stageBaseSize.width,
+				visualRect.left / stageBaseSize.width,
 			],
 			[
 				'--pet-visual-top-ratio',
-				(renderedImageRect.top +
-					renderedImageRect.height * geometry.bounds.top) /
-					stageBaseSize.height,
+				visualRect.top / stageBaseSize.height,
 			],
 			[
 				'--pet-visual-right-ratio',
-				(renderedImageRect.left +
-					renderedImageRect.width * geometry.bounds.right) /
-					stageBaseSize.width,
+				visualRect.right / stageBaseSize.width,
 			],
 			[
 				'--pet-visual-bottom-ratio',
-				(renderedImageRect.top +
-					renderedImageRect.height * geometry.bounds.bottom) /
-					stageBaseSize.height,
+				visualRect.bottom / stageBaseSize.height,
 			],
 		];
 
@@ -255,6 +240,39 @@ export function createPetVisualFrameController({
 	}
 
 	return {
+		setVisualCalibrationPending(pending: boolean): void {
+			isVisualCalibrationPending = pending;
+			resizeOverlay.toggleAttribute('data-visual-geometry-pending', pending || isVisualGeometryPending);
+			if (pending) {
+				clearVisualPixelProperties();
+				return;
+			}
+			if (!isVisualGeometryPending) {
+				applyGeometrySnapshot({
+					status: currentGeometryReady ? 'ready' : 'fallback',
+					imageUrl: '',
+					alphaThreshold: 0,
+					geometry: currentVisualGeometry,
+					source: currentGeometryReady ? 'computed' : 'full-frame-fallback',
+				}, currentStageBaseSize);
+			}
+		},
+		setVisualScale(nextVisualScale: number): void {
+			visualScale =
+				Number.isFinite(nextVisualScale) && nextVisualScale > 0
+					? nextVisualScale
+					: 1;
+			if (isVisualGeometryPending || isVisualCalibrationPending) {
+				return;
+			}
+			applyGeometrySnapshot({
+				status: currentGeometryReady ? 'ready' : 'fallback',
+				imageUrl: '',
+				alphaThreshold: 0,
+				geometry: currentVisualGeometry,
+				source: currentGeometryReady ? 'computed' : 'full-frame-fallback',
+			}, currentStageBaseSize);
+		},
 		setVisualGeometryPending,
 		applyMeasuredVisualFrame,
 		applyVisualGeometry(

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { PROTOCOL_VERSION, runTurn } from "./pi/agent.mjs";
 import { runProbe } from "./pi/probe-worker.mjs";
-import { startPiResponsesWebviewFixture, PI_RESPONSES_FIXTURE_MODEL, PI_RESPONSES_FIXTURE_TOKEN, PI_RESPONSES_FIXTURE_MESSAGES, PI_RESPONSES_FIXTURE_REPLY, PI_RESPONSES_FIXTURE_TITLE, PI_RESPONSES_FIXTURE_PARTIAL } from "./pi-responses-webview-fixture.mjs";
+import { startPiResponsesWebviewFixture, PI_RESPONSES_FIXTURE_CHAT_OUTPUT_TOKENS, PI_RESPONSES_FIXTURE_MODEL, PI_RESPONSES_FIXTURE_TOKEN, PI_RESPONSES_FIXTURE_MESSAGES, PI_RESPONSES_FIXTURE_REPLY, PI_RESPONSES_FIXTURE_TITLE, PI_RESPONSES_FIXTURE_PARTIAL } from "./pi-responses-webview-fixture.mjs";
 import { createPiResponsesObservationChecks } from "./run-pi-responses-webview-e2e.mjs";
 
 const fixtures = [];
@@ -10,7 +10,7 @@ async function fixture() { const server = await startPiResponsesWebviewFixture()
 function input(server, text, patch = {}) {
   return { version: PROTOCOL_VERSION, providerId: "openai-compatible", servicePresetId: "custom-openai-compatible", apiFormat: "openai-responses", credentialPolicy: "required",
     model: PI_RESPONSES_FIXTURE_MODEL, apiKey: PI_RESPONSES_FIXTURE_TOKEN, baseUrl: `${server.origin}/v1`, assistantContext: "",
-    fileTools: false, webSearch: false, petFeedback: false, appTools: false, maxOutputTokens: 128, messages: [{ role: "user", content: text }], ...patch };
+    fileTools: false, webSearch: false, petFeedback: false, appTools: false, messages: [{ role: "user", content: text }], ...patch };
 }
 
 describe("Pi Responses WebView loopback fixture", () => {
@@ -53,7 +53,7 @@ describe("Pi Responses WebView loopback fixture", () => {
     const controller = new AbortController();
     const send = (text, signal) => fetch(`${server.origin}/v1/responses`, {
       method: "POST", headers: { authorization: `Bearer ${PI_RESPONSES_FIXTURE_TOKEN}` }, signal,
-      body: JSON.stringify({ model: PI_RESPONSES_FIXTURE_MODEL, input: [{ role: "user", content: text }], stream: true, store: false, max_output_tokens: 128 }),
+      body: JSON.stringify({ model: PI_RESPONSES_FIXTURE_MODEL, input: [{ role: "user", content: text }], stream: true, store: false, max_output_tokens: PI_RESPONSES_FIXTURE_CHAT_OUTPUT_TOKENS }),
     });
     const cancelled = await send(PI_RESPONSES_FIXTURE_MESSAGES.cancel, controller.signal);
     await cancelled.body.getReader().read();

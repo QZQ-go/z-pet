@@ -2,9 +2,11 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-21（ZP-2026-0173：本机单槽套组恢复快照与 CAS 交换）
+> 最后更新：2026-11-29（ZP-2026-0185.2：preferences 快照与套组领域契约）
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化
-> Verified: 2026-11-21
+> Verified: 2026-11-29
+> Code-Anchor: src/state/pet-preferences-types.ts#PetSuiteLibrary
+> Code-Anchor: src/state/pet-preferences-repository.ts#PreferencesSnapshot
 > Code-Anchor: src/state/pet-preferences-repository-service.ts#createPetPreferencesRepositoryService
 > Code-Anchor: src/state/pet-preferences-bootstrap.ts#convergeInlineImages
 > Code-Anchor: src/state/pet-preferences-service-operations.ts#createPetPreferencesOperations
@@ -24,18 +26,18 @@
 
 桌面端唯一持久化所有者是 **native preferences repository**：
 
-- canonical 文件位于 Tauri `AppLocalData/state/preferences.json`（版本化 envelope：schemaVersion、revision、revisionWatermark、receipts、migration markers）；同一应用标识的 Tauri debug 与 packaged release 读写同一文件，WebView origin 变化不再产生第二份桌面事实。
+- canonical 文件位于用户 profile 的 `~/.zpet/data/suite-library/preferences.json`（版本化 envelope：schemaVersion、revision、revisionWatermark、receipts、migration markers）；同一 profile 的 Tauri debug 与 packaged release 读写同一文件，WebView origin 变化不再产生第二份桌面事实。路径由 `src-tauri/src/profile.rs` 解析，Tauri 的 AppData / AppLocalData 只剩 application support；分区合同与隔离规则见[用户 profile 存储](./user-profile-storage.done.md)。
 - 写入走 revision / CAS + operationId 幂等回执 + 原子写 + 最近有效备份（`preferences.last-good.json`）；`preferences-revision-changed` 事件只携带新 revision，其他窗口记录最高已观察 revision，并以有界 reload 追平。reload 失败保留最后成功快照，卸载后完成的读取不再发布。
-- 套组追加（`suite-import`）在 `committed` / `already-committed` 后额外落一份安装证据 `AppLocalData/install-jobs/evidence/<operationId>.json`（operationId → 实际 suiteId + committed revision）。滚动回执只有 256 条，安装结果的持久对账以这份证据为准；写证据失败只记诊断，不否定已成立的提交。
+- 套组追加（`suite-import`）在 `committed` / `already-committed` 后额外落一份安装证据 `install-jobs/evidence/<operationId>.json`（application support，Tauri AppLocalData）（operationId → 实际 suiteId + committed revision）。滚动回执只有 256 条，安装结果的持久对账以这份证据为准；写证据失败只记诊断，不否定已成立的提交。
 - 显式整包升级与恢复使用独立 `suite-package-upgrade` / `suite-package-restore` mutation，绑定 `targetSuiteId` 和 expected revision；成功提交后同一 preferences CAS 交换 current 与唯一 `suiteRecoverySlots` 快照。损坏快照仅由 `suiteRecoveryCorruptSuiteIds` 标记，不伪装为可恢复版本；快照不导出到开放桌宠包。
-- **套组移除身份保全（ZP-2026-0155 交付的 0154-A 切片）**：native commit 在同一串行写锁内、CAS 通过后、canonical 替换之前对比旧 / 新套组集合，为被移除且已有助理空间的套组在 `AppData/assistant/<sha256(suiteId)>/space.json` 写入版本化身份 sidecar（原 suiteId、最后已知名称、登记时间、来源 `delete-preservation`）。已有同身份 sidecar 幂等跳过；符号链接、非目录、损坏或身份不符的 sidecar 拒绝覆盖；保全失败时提交按可重试 storage-failure 中止、canonical 不变。无套组移除的提交不做任何额外 I/O。`restore_backup()`（旧 canonical 已损坏、旧集合不可读）不在该切片覆盖范围，空间目录发现与归属待确认由 ZP-2026-0154 承接。实现：`src-tauri/src/commands/preferences/space_preservation.rs`。
+- **套组移除身份保全（ZP-2026-0155 交付的 0154-A 切片）**：native commit 在同一串行写锁内、CAS 通过后、canonical 替换之前对比旧 / 新套组集合，为被移除、绑定专属工作区且该目录已存在的套组，在其私有目录 `<profile>/data/assistant-private/<sha256(suiteId)>/space.json` 写入版本化身份 sidecar（原 suiteId、最后已知名称、登记时间、来源 `delete-preservation`）；使用共享工作区的套组不产生保留项（ZP-2026-0181）。已有同身份 sidecar 幂等跳过；符号链接、非目录、损坏或身份不符的 sidecar 拒绝覆盖；保全失败时提交按可重试 storage-failure 中止、canonical 不变。无套组移除的提交不做任何额外 I/O。`restore_backup()`（旧 canonical 已损坏、旧集合不可读）不在该切片覆盖范围，空间目录发现与归属待确认由 ZP-2026-0154 承接。实现：`src-tauri/src/commands/preferences/space_preservation.rs`。
 - **提交证据查询（ZP-2026-0155）**：`preferences_operation_evidence`（仅 `main` 窗口）以三态（confirmed / absent / unknown）+ 原提交 revision 回答某 operationId 是否已提交，供外部管理通道的崩溃恢复门控；unknown 不得解释为未提交。
 - TS 侧经 `PetPreferencesRepository` 边界（`load` / `initializeDefault` / `commit` / `loadAndSubscribe`）访问；`src/state/pet-preferences-tauri-repository.ts` 是 Tauri 实现，`pet-preferences-repository-engine.ts` 是纯函数语义基线（fake / browser sandbox 共用）。
 - 各窗口统一经 `bootstrapPetPreferences()`（`pet-preferences-bootstrap.ts`）完成 loadAndSubscribe（canonical 未建立时以默认值初始化，revision 0），再挂载消费者；bootstrap 失败渲染只读失败表面，不静默退回 localStorage。
 - 纯浏览器开发页面使用显式标记的 browser sandbox repository（独立 `z-pet:preferences:sandbox*` key），不宣称写入桌面事实。
 - legacy `z-pet:preferences` localStorage **不再被自动采集**（ZP-2026-0070）：canonical 未建立时直接初始化默认值，没有 needs-selection 状态机。存量 legacy 数据可通过保留的候选文件导入（`preferences_import_legacy_candidate` 登记 `state/legacy/` 留档）、当前 origin 单 key 导出 helper 与显式恢复逻辑（sanitize + CAS 整库替换）迁移；canonical 已存在时新登记候选只留档并记录 `legacy-preferences-conflict`。候选恢复代码位于 `src/console/legacy-recovery-panel.ts` + `src/state/pet-preferences-legacy-recovery.ts`，当前控制台不挂载该面板。
 - 静态边界检查（`src/state/preferences-legacy-boundary.test.ts`）保证桌面 runtime（非测试）不再 import Storage 版 `loadPetPreferences` / `savePetPreferences` / `PREFERENCES_KEY`（白名单仅 `src/state/` codec/adapter 与测试）。
-- **Node 侧离线写方（ZP-2026-0148）**：`ops/import-zpet.mjs` 对同一个 canonical 文件按同一语义做离线写入，供套组恢复与跨机搬运使用。它复用 `PreferencesRepositoryEngine`（TS 语义基线）加文件 slot，因此仍是 last-good 先写 → canonical 原子替换 → revision watermark → operationId 回执，不直接改 JSON；前提是**应用未运行**（避免与运行期 CAS 竞争后被静默覆盖），写入前必须备份 `state/` 与 `pet-images/installed-assets.json`。该写方只做套组追加（kind `suite-import`），不切 active suite、不动 AI 设置与凭据。
+- **Node 侧离线写方（ZP-2026-0148）**：`ops/import-zpet.mjs` 对同一个 canonical 文件按同一语义做离线写入，供套组恢复与跨机搬运使用。它复用 `PreferencesRepositoryEngine`（TS 语义基线）加文件 slot，因此仍是 last-good 先写 → canonical 原子替换 → revision watermark → operationId 回执，不直接改 JSON；前提是**应用未运行**（避免与运行期 CAS 竞争后被静默覆盖），写入前必须备份 `suite-library/` 与 `assets/installed-assets.json`；入口参数为 `--data-root <profile>/data`。该写方只做套组追加（kind `suite-import`），不切 active suite、不动 AI 设置与凭据。
 
 内联图片迁移：canonical / legacy 候选中的 data URL 图片在 bootstrap 后经 `pet-preferences-inline-image-migration.ts` 安装到 asset store（内容定址 `user:imported/legacy-preferences/<sha256 前 40>`，幂等），重写为稳定 user asset ref 后 CAS 提交；迁移开始时原子取得快照与 revision，提交必须显式携带该 revision，安装期间若发生并发写入则冲突，不会以旧候选覆盖新设置。不支持的格式、超限与失败保留原文并记录 violation。persona avatar 当前受 sanitize 契约约束保留 data URL 原文（模型缺口，见任务 ZP-2026-0067 记录）。
 
@@ -76,6 +78,8 @@
 
 同样，长期事实源不应再是 suite-level `restConfig`。自动自由活动触发时机归 `PetSuite.schedulerConfig`；动作停留时长归动作组 `durationMs`；`PetPreferences.restConfig` 仅作为旧控制面桥接、旧存储和旧包读取的兼容投影。
 
+静息动效选择保存在 `PetSuite.idleMotionStyle`。只有「上下呼吸」写入 `vertical`，缺失和未知值回到「呼吸轻摆」。本地复制、`.zpet` v3 导入导出和备份恢复使用这一可选字段。
+
 动作组的 suite-scoped 事实源是 `actionGroupsV2`，触发关系的事实源是同一 suite 的 `actionRoutes`。存在有效 V2 / routes 时，读取直接从它们派生动作组、用户组、移除列表、素材池和旧触发绑定兼容投影；旧字段不能覆盖 canonical 数据。当前 UI 的旧字段编辑命令统一经过 `updatePetActionGroupState` 更新 V2 + routes，再刷新消费投影；直接保存 preferences 时只把发生变化的旧字段作为兼容命令，显式 V2 / routes 更新优先。无关设置保存和新增动作不会重建已有素材身份、描述、权重、标签或 route completion。切换套组使用目标套组自身的数据作为更新基准。
 
 `createdActionGroups`、`actionEditorActionGroupSettings`、`removedActionEditorActionGroupIds`、`appearanceRefs` 和 `actionGroupMaterialPools` 仍会被读取和保存，用于旧 preferences、旧包迁移和当前消费接口。公开 `.zpet` manifest 当前使用 v2 `actionGroups` + `actionRoutes`；只有缺少 V2 的旧本机数据才从兼容字段构造动作组模型，已经存在的 V2 素材池不会被系统默认素材自动补全。仅有 URL 的旧单图仍通过 `appearanceSources` / `imageSrc` 兼容解析；运行时继续优先消费 V2 adapter 产生的统一投影。
@@ -101,17 +105,18 @@
 ## 当前代码位置
 
 - `src/state/pet-preferences.ts`：public re-export 聚合入口
-- `src/state/pet-preferences-types.ts`：`PetPreferences`、`PetSuite`、图库项、套组 package 等 schema / type 定义与共享常量
-- `src/state/pet-preferences-sanitizers.ts`：偏好设置 clamp、sanitize 与旧字段兼容 helper
+- `src/state/pet-preferences-types.ts`：`PetPreferences`、`PetSuiteLibrary`、本机偏好和恢复快照的类型定义。套组类型由 `src/suite/pet-suite-model.ts` 定义，这里保留兼容重导出。
+- `src/state/pet-preferences-sanitizers.ts`：本机偏好设置 clamp 与 sanitize。套组、调度节奏和旧动作字段使用 `src/suite/pet-suite-sanitizers.ts`。
 - `src/state/pet-preferences-defaults.ts`：默认 preferences 创建入口
 - `src/state/pet-preferences-migration.ts`：preferences sanitize / migration assembly 入口
-- `src/state/pet-preferences-suite-package.ts`：active suite package import / export façade
-- `src/state/pet-preferences-suite-library.ts`：suite library sanitize、旧图库迁移、suite clone helper 与 portable `.zpet` package codec
+- `src/state/pet-preferences-suite-package.ts`：从快照选取待导出的套组，并将导入的 portable suite 追加或显式替换到库
+- `src/state/pet-preferences-package-io.ts`：供控制台、备份和离线导入使用的 preferences 适配入口，调用 `suite/` 的文件与资产 I/O
+- `src/state/pet-preferences-suite-library.ts`：整库 sanitize、active suite 同步及旧图库成员归属迁移。单套组规范化由 `src/suite/pet-suite-normalization.ts` 持有。
 - `src/state/pet-preferences-projection.ts`：active suite 投影、local app state sanitize 与保存前 local app state 同步 helper
 - `src/state/pet-preferences-storage.ts`：legacy storage JSON 兼容解析与保存前 candidate 组装 helper（legacy adapter，桌面 runtime 不直接消费）
 - `src/state/pet-preferences-repository.ts`：repository 接口、revision / CAS / 候选 / envelope 契约类型
 - `src/state/pet-preferences-repository-engine.ts`：repository 语义纯函数基线（fake / sandbox 共用）
-- `src/state/pet-preferences-tauri-repository.ts`：Tauri AppLocalData 实现（invoke `preferences_*` 命令）
+- `src/state/pet-preferences-tauri-repository.ts`：Tauri 用户 profile 数据实现（invoke `preferences_*` 命令）
 - `src/state/pet-preferences-browser-sandbox-repository.ts`：浏览器 sandbox 实现（独立 key）
 - `src/state/pet-preferences-repository-service.ts`：异步 repository service（snapshot / revision / subscribe / submit，保存成功后才发布内存状态）
 - `src/state/pet-preferences-service-operations.ts`：结构化局部 mutation（service 之上的 operations 层，registry sanitize 与重算）
@@ -128,12 +133,11 @@
 
 ## 当前边界判断
 
-当前项目已经有一个明确的共享配置入口：`src/state/pet-preferences.ts`。它在“读取 / 保存 / public re-export”这一层是统一的，这是当前架构的优点。当前也已经形成 `src/state/pet-preferences-service.ts` 作为 in-memory service，并把 service 内部的 active suite 状态 helper 下沉到 `src/state/pet-preferences-service-state.ts`，suite library / portable package helper 下沉到 `src/state/pet-preferences-suite-library.ts`，active suite / local app state projection helper 下沉到 `src/state/pet-preferences-projection.ts`，storage candidate helper 下沉到 `src/state/pet-preferences-storage.ts`，default preferences 下沉到 `src/state/pet-preferences-defaults.ts`，sanitize / migration assembly 下沉到 `src/state/pet-preferences-migration.ts`，active suite package import / export façade 下沉到 `src/state/pet-preferences-suite-package.ts`。
+现有读取、保存与重导出入口是 `src/state/pet-preferences.ts`。新增持久化调用通过 repository service 和 operations，使用 `PreferencesSnapshot`、revision 和 CAS 提交契约。整库规范化、旧偏好迁移及跨套组投影同步调用 `suite/` 的单套组规则。在线安装的日志、回执与提交通过主窗口注入的接口接入，具体 repository 和 journal 实现由 `state/` 持有。依赖规则见[架构地图](../codebase-organization.done.md)。
 
 但当前代码仍然存在需要持续收敛的问题：
 
 - 表面层（控制台面板、主窗口、聊天、故事、Lab）会消费较宽的 preferences snapshot，多数编辑已收敛到 operations 层局部 mutation，但仍需防止新的旁路直写
-- 某些 clamp / default helper 也被领域模块直接引用，导致“偏好设置 helper”与“领域规则 helper”开始混在一起
 - 主桌宠窗口位置已经从偏好设置迁到 Host Shell app data；preferences 中的旧字段仍保留 sanitize 和 clone 支持，用于旧数据迁移与兼容读取
 - 桌宠大小已经在主窗口装配层拆成 `configuredPetScale` 与 `initialEffectivePetScale`：前者来自 `PetPreferences.petScale` 并用于 resize 初始草稿和保存入口，后者由当前屏幕能力和主窗口用户可调上限 clamp 后用于首屏渲染、窗口布局同步和运行时显示
 - legacy localStorage 自动采集已删除（ZP-2026-0070，原计划“保留一个发布周期”由维护者按项目阶段裁决提前退场）：canonical 未建立时直接初始化默认值，存量数据走控制台手动导入/恢复通道
@@ -238,7 +242,7 @@ Storage 版 `savePetPreferences()` 仅保留给 legacy adapter 与测试：成�
 更新本文档时，至少要核对以下事实是否仍然成立：
 
 - `PetPreferences` 是否仍表示长期共享配置
-- 桌面 canonical 是否仍是 `AppLocalData/state/preferences.json`（revision / CAS / receipt envelope），browser sandbox 是否仍与桌面事实隔离
+- 桌面 canonical 是否仍是用户 profile 的 `data/suite-library/preferences.json`（revision / CAS / receipt envelope），是否仍只经 `profile::Profile` 解析，browser sandbox 是否仍与桌面事实隔离
 - `src/state/preferences-legacy-boundary.test.ts` 白名单之外是否仍无 legacy storage API 消费者
 - 是否已经出现正式的 suite library；若有，本文是否已说明它与 `pet-suite-profile-boundary.done.md` 的关系
 - `galleryItems` 是否仍只是 active suite gallery projection / migration helper，而不是重新变成全局图库事实源

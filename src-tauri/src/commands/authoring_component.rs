@@ -13,13 +13,13 @@ const MANIFEST_FILE: &str = "authoring-components.json";
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
 const MAX_SOURCE_BYTES: u64 = 1024 * 1024;
 const COMPONENT_NAME: &str = "zpet-v2-assembler";
-const COMPONENT_VERSION: &str = "0.3.1";
+const COMPONENT_VERSION: &str = "0.3.2";
 const SOURCE_REPOSITORY: &str = "QZQ/z-pet-tool";
-const SOURCE_COMMIT: &str = "77b44f872c17986dc0de6984c73196256474c230";
+const SOURCE_COMMIT: &str = "3504e2c093eb8d7bd9380a4bcc105cf8686ff711";
 const EXPECTED_FILES: [(&str, &str); 4] = [
     (
         "python/bgremove/__init__.py",
-        "3dc0b9557139e0329a579eae22a7b6e2640567f96eff20fedea919b47149d637",
+        "ec227b73a115b07f1b4c10c8bcfb73b7c6b0170c52493c0c09d359df54551857",
     ),
     (
         "python/bgremove/zpet.py",
@@ -27,7 +27,7 @@ const EXPECTED_FILES: [(&str, &str); 4] = [
     ),
     (
         "python/bgremove/zpet_v2.py",
-        "17cb1c089ffda9397c97623b0bcff0d9927dfbf710de32bb41a7c865ce299f01",
+        "970634665652e3183bc08178e1d1f1da7937e4e9058ae8cfb7c51994b5545be7",
     ),
     (
         "python/bgremove/contracts/hatch-interaction-profile.v2.json",
@@ -326,6 +326,33 @@ mod tests {
             let fact = fact_at(&root);
             assert_eq!(fact.status, "ready");
             assert_eq!(fact.version.as_deref(), Some(COMPONENT_VERSION));
+        }
+    }
+
+    /// The vendored component pin must follow `ops/authoring` lock updates;
+    /// stale constants here silently report the component as invalid.
+    #[test]
+    fn pinned_constants_match_the_authoring_lock_file() {
+        let lock: Value = serde_json::from_str(include_str!(
+            "../../../ops/authoring/zpet-tool-v2.lock.json"
+        ))
+        .unwrap();
+        assert_eq!(COMPONENT_NAME, lock["name"].as_str().unwrap());
+        assert_eq!(COMPONENT_VERSION, lock["componentVersion"].as_str().unwrap());
+        assert_eq!(SOURCE_REPOSITORY, lock["sourceRepository"].as_str().unwrap());
+        assert_eq!(SOURCE_COMMIT, lock["sourceCommit"].as_str().unwrap());
+        let locked_files = lock["files"].as_array().unwrap();
+        assert_eq!(EXPECTED_FILES.len(), locked_files.len());
+        for (relative, expected_hash) in EXPECTED_FILES {
+            let entry = locked_files
+                .iter()
+                .find(|entry| entry["path"].as_str() == Some(relative))
+                .unwrap_or_else(|| panic!("{relative} is missing from the lock file"));
+            assert_eq!(
+                expected_hash,
+                entry["sha256"].as_str().unwrap(),
+                "{relative} drifted from the lock file"
+            );
         }
     }
 }

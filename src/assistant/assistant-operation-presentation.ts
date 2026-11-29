@@ -1,4 +1,4 @@
-import { ASSISTANT_TOOL_LABELS, assistantOperationFailureMessage, type AssistantOperation, type AssistantTaskStatus } from './assistant-client';
+import { ASSISTANT_TOOL_LABELS, assistantOperationFailureMessage, isAssistantCommandOperation, type AssistantOperation, type AssistantTaskStatus } from './assistant-client';
 
 export interface AssistantOperationPresentation {
   label: string;
@@ -18,7 +18,7 @@ const RESULT_STATUS_LABELS: Record<string, string> = { queued: '排队中', runn
 const COUNT_LABELS: Record<string, string> = { skills_list: '个 Skill', suite_list: '个套组', ai_connection_list: '个 AI 连接', inbox_status: '条收件记录', app_list_capabilities: '项能力', app_explain_workflow: '个步骤' };
 const MEMORY_OPERATION_LABELS: Record<string, string> = { read: '查看记忆', add: '记住内容', patch: '更正记忆', remove: '忘掉内容' };
 const READ_TOOLS = new Set(['read', 'read_text_file', 'skills_load', 'skills_read_reference']);
-const WRITE_TOOLS = new Set(['write', 'edit', 'create_text_file', 'update_text_file']);
+const WRITE_TOOLS = new Set(['write', 'edit', 'create_text_file', 'update_text_file', 'image_import', 'image_crop']);
 
 function text(value: string | null | undefined): string | undefined {
   return typeof value === 'string' ? value.trim() || undefined : undefined;
@@ -46,7 +46,7 @@ export function presentAssistantOperation(operation: AssistantOperation, taskSta
   const active = taskStatus === 'running' || taskStatus === 'waiting-approval' || taskStatus === 'waiting-host';
   const code = text(operation.code);
   const pending = code === 'started' && active;
-  const stopped = code === 'cancelled' || code === 'user-declined' || (code === 'started' && !active);
+  const stopped = code === 'cancelled' || code === 'user-declined' || code === 'process-terminated' || (code === 'started' && !active);
   const state = pending ? 'running' : stopped ? 'stopped' : operation.ok ? 'completed' : 'failed';
   const path = pathText(operation.path);
   const skillId = text(operation.skillId);
@@ -55,15 +55,18 @@ export function presentAssistantOperation(operation: AssistantOperation, taskSta
   // Preserve exact nonempty command evidence, including multiline shell syntax.
   const command = text(operation.command) ? operation.command : undefined;
   const query = text(operation.query);
-  const target = operation.tool === 'bash' ? command?.trim().split('\n')[0] ?? ''
+  const commandOperation = isAssistantCommandOperation(operation);
+  const target = commandOperation ? command?.trim().split('\n')[0] ?? ''
     : operation.tool === 'web_search' ? query ?? ''
+    : operation.tool === 'web_fetch' ? text(summary?.target) ?? path ?? ''
+    : WRITE_TOOLS.has(operation.tool) && operation.outputPath ? pathName(operation.outputPath)
     : operation.tool === 'skills_read_reference' && (referencePath || path) ? pathName(referencePath || path!)
     : text(summary?.target) ?? (path ? pathName(path) : skillId ?? '');
   const details: string[] = [];
   if (operation.tool === 'web_search') {
     // The visible target is clipped by narrow timelines; keep the full query readable.
     if (query) details.push(`查询：${query}`);
-  } else if (operation.tool === 'bash') {
+  } else if (commandOperation) {
     if (path) details.push(`工作目录：${path}`);
   } else if (path && path !== target) details.push(path);
   if (skillId && skillId !== target) details.push(`Skill：${skillId}`);
@@ -80,6 +83,7 @@ export function presentAssistantOperation(operation: AssistantOperation, taskSta
   if (count(summary?.assetCount)) details.push(`素材：${summary.assetCount} 项`);
   if (count(summary?.routeCount)) details.push(`互动路由：${summary.routeCount} 项`);
   if (operation.tool === 'memory' && count(summary?.memoryRevision)) details.push(`记忆版本：${summary.memoryRevision}`);
+  if (commandOperation && summary?.status === 'running') details.push('读取结果时，前台命令仍在运行。');
   const memoryLabel = summary?.memoryOperation && MEMORY_OPERATION_LABELS[summary.memoryOperation];
   const resultStatus = text(summary?.status);
   if (resultStatus && Object.prototype.hasOwnProperty.call(RESULT_STATUS_LABELS, resultStatus)) details.push(`${operation.tool.startsWith('pet_hatch_') ? '生成任务状态' : '结果状态'}：${RESULT_STATUS_LABELS[resultStatus]}`);
@@ -89,6 +93,6 @@ export function presentAssistantOperation(operation: AssistantOperation, taskSta
     notice: state === 'failed' ? assistantOperationFailureMessage(operation) : undefined,
     details: [...new Set(details)], command,
     exitCode: typeof operation.exitCode === 'number' && Number.isInteger(operation.exitCode) ? operation.exitCode : undefined,
-    outputPath: pathText(operation.outputPath), backupPath: pathText(operation.backupPath),
+    outputPath: commandOperation ? pathText(operation.outputPath) : undefined, backupPath: pathText(operation.backupPath),
   };
 }

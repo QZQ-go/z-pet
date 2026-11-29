@@ -122,6 +122,9 @@ describe("desktop reply bubble surface", () => {
 		receive?.(payload);
 		const host = document.querySelector<HTMLElement>("[data-pet-reply-bubble-host]")!;
 		const close = host.querySelector<HTMLButtonElement>("[data-pet-reply-bubble-close]")!;
+		const actions = host.querySelector<HTMLElement>(".pet-reply-bubble__actions")!;
+		expect(actions.dataset.petOverlayHitExtend).toBe("true");
+		expect(actions.contains(close)).toBe(true);
 		close.click();
 		expect(openChat).not.toHaveBeenCalled();
 

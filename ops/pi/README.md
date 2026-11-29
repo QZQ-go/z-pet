@@ -64,7 +64,7 @@ cannot borrow resources or sidecars from the original checkout.
 
 ## Manifest Contract
 
-`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 7`,
+`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 10`,
 `sdkVersion: "1.5.2"`, `entrypoint: "worker.mjs"`, `platform: "darwin"` or `"win32"`, and
 `node` contains the override compatibility range (`minVersion: "22.19.0"`,
 `supportedMajors: [22, 24]`) and on supported builds `bundled: true`, exact `version`, Rust
@@ -227,10 +227,13 @@ host-owned background jobs):
 `skills_load`, `skills_read_reference`, `skills_set_external_discovery`, `pet_hatch_start`,
 `pet_hatch_status`, `pet_hatch_cancel`, and `pet_hatch_prepare_install`.
 Read-only tools execute in the Rust host; side-effect tools route through the
-host's own job/operation records. `suite_package_install` no longer raises a
-confirmation card: it submits an app-owned install job and returns
-`committed` only after the new suite is written, otherwise `pending` with the
-`operationId` to poll or `failed` with a reason. Host results are validated
+host's own job/operation records. An explicit install request with a known package path or inbox request ID goes
+straight to the app-owned install job. Optional inspection can stage a path in
+the inbox. If the source is missing, the host opens a system file picker by
+default, or a directory picker when requested. Canceling ends selection with
+`user-declined`. Ask in ordinary chat if the requested task leaves installation
+unclear. The install job returns `committed` only after the new suite is written,
+`pending` with its operation ID while in progress, or `failed` with a reason. Host results are validated
 against a strict per-tool schema before reaching the model, so a malformed host
 reply cannot be presented as success. The worker shares the 64-call work budget; these tools
 never carry credentials, absolute private paths, or raw package bytes.
@@ -285,7 +288,7 @@ handshake, then returns one `operation-result` page with a revision-bound cursor
 and non-secret binding summary. The build reads Pi's full provider registry only during catalog
 generation; the packaged command consumes `model-catalog-data.json`, so the
 chat worker does not carry the `providers/all` factory bundle. It remains a
-separate narrow command while the chat worker uses protocol 7.
+separate narrow command while the chat worker uses protocol 8.
 
 `auth-status-worker.mjs` and `probe-worker.mjs` use the same single-request
 protocol 7 envelope. The host checks ready, request/operation identity, one
