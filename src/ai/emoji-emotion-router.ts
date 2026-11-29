@@ -1,5 +1,5 @@
 import type { AiPetEmotion, AiPetEmotionIntensity, PetActionIntent } from './ai-chat-events';
-import type { PetActionCapabilityToken } from '../state/pet-action-capability-registry';
+import type { PetActionCapabilityToken } from '../suite/pet-action-capability-registry';
 
 export type EmojiEmotion = Exclude<AiPetEmotion, 'neutral'> | 'angry' | 'surprised' | 'smug';
 

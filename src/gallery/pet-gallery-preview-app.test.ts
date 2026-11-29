@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import * as runtimeEnvironment from '../pet-app/runtime-environment';
+import * as runtimeEnvironment from '../shell/runtime-environment';
 import {
 	mountPetGalleryPreviewApp,
 	PET_GALLERY_PREVIEW_STORAGE_KEY,

@@ -32,8 +32,8 @@ import {
 import {
   compilePetActionCapabilityRegistry,
   PET_ACTION_CAPABILITY_DEFINITIONS,
-  PET_ACTION_TRIGGER_TOKENS,
-} from "../state/pet-action-capability-registry";
+} from "../suite/pet-action-capability-registry";
+import { PET_TRIGGER_TOKENS } from "../suite/pet-trigger-semantics";
 import type {
   PetRuntimeActionGroupMode,
   PetRuntimeClickFeedbackMode,
@@ -279,7 +279,7 @@ function resolveRuntimeTriggerBindingsFromRoutes(
   const routesByToken = new Map(
     resolvedActionRoutes.map((target) => [target.token, target]),
   );
-  return PET_ACTION_TRIGGER_TOKENS.reduce<PetRuntimeTriggerBindings>(
+  return PET_TRIGGER_TOKENS.reduce<PetRuntimeTriggerBindings>(
     (bindings, token) => {
       const route = routesByToken.get(token);
 
@@ -353,7 +353,7 @@ function resolveRuntimeTriggerBindings(
 ): PetRuntimeTriggerBindings {
   const bindings = triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS;
 
-  return PET_ACTION_TRIGGER_TOKENS.reduce<PetRuntimeTriggerBindings>((nextBindings, token) => {
+  return PET_TRIGGER_TOKENS.reduce<PetRuntimeTriggerBindings>((nextBindings, token) => {
     const configuredActionGroupId = bindings[token];
     const actionGroupId = configuredActionGroupId === undefined
       ? DEFAULT_PET_TRIGGER_BINDINGS[token] ?? null

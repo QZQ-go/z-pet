@@ -36,7 +36,7 @@
 - `src/runtime/pet-motion-contract.ts`：定义 motion preset、handoff metadata、canonical motion layer、once duration 和 runtime action validation
 - `src/runtime/pet-runtime-contract.ts`：运行时命令和默认节奏配置
 - `src/runtime/pet-runtime-projection.ts`：runtime-facing projection data shape；suite / preferences 到该 DTO 的投影过程由应用 adapter 编译
-- `src/state/pet-action-capability-registry.ts`：AI action capability、共享 trigger token / fallback 表和 canonical route diagnostics compiler
+- `src/suite/pet-action-capability-registry.ts`：动作能力 token、名称、trigger 映射及 route diagnostics lookup。情绪降级顺序由 `src/chat/pet-chat-action-runtime-adapter.ts` 持有
 - `src/runtime/pet-state.ts`：模式类型与基础状态工具
 - `src/runtime/pet-stage-viewport.ts`：嵌入式桌宠舞台的纯 viewport fit contract，输入为外部可用矩形、subject base size、visual bounds、insets、min/max scale 和 anchor，输出 scale、subject frame、offset、visual rect 与 overflow / unfit 诊断事实
 - `src/runtime/pet-stage-diagnostics.ts`：stage fit trace、layout health snapshot、最近 100 条 ring buffer 与低敏 diagnostics copy；只记录白名单 CSS 变量和结构化 rect 数值，不记录素材 URL、data URL、本机路径、聊天正文或 provider payload
@@ -65,7 +65,7 @@
 
 运行时装配层先把偏好 / suite 事实编译为 `PetRuntimeSnapshot`。snapshot 内包含 scheduler、duration overrides、canonical route 编译后的 trigger targets、action capability diagnostics、runtime action groups、free-activity pool、模板定义、appearance 和 generation；`commit-snapshot` 以 generation 拒绝过期提交，并按上一次已提交的 scheduler 配置应用 A→B→A 回滚。runtime 不读取 preferences JSON 或 editor action-group model，editor model 只在 `runtime-action-adapter` 这一条单向边界出现。
 
-`PetRuntimeProjection` 当前 contract 位于 `src/runtime/pet-runtime-projection.ts`，用于让 runtime preview / application adapter 共享 projection shape。该 DTO 仍以 type-only 引用 suite action-group 与 route contract；`src/pet-app/runtime-projection.ts` 持有 suite / preferences 到该 shape 的编译实现。这个引用不把 suite package I/O 带入 runtime。
+`PetRuntimeProjection` 位于 `src/runtime/pet-runtime-projection.ts`。runtime preview 以类型引用 suite 动作组、route diagnostics 与动作能力契约，保留试演的内存编辑覆盖。 `src/pet-app/runtime-projection.ts` 持有 suite / preferences 到该 shape 的编译实现，供桌宠、聊天舞台、控制台和动作试演复用。预览 DTO 收敛的重启条件见 [ZP-2026-0185.5](../../tasks/deferred/ZP-2026-0185.5-runtime-preview-projection-contract.md)。
 
 route projection 对单路由、多目标 pool、缺失 / inactive group、idle anchor 和 malformed route 都输出结构化 `actionRouteDiagnostics`。idle group 只能作为回退锚点，不能成为 runtime action target；sanitizer 在保留兼容 DTO 形状的同时，通过带诊断的内存边界把 malformed entry 传给 projection，capability registry 复用同一份诊断。portable package 的公开 v3 manifest（action groups v2 / routes v1）只承载合法 canonical 数据，坏输入在导入边界拒绝或进入诊断，不被 runtime 私有 fallback 掩盖。
 

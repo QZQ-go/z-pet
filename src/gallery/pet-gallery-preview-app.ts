@@ -1,12 +1,10 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import {
-	type PetGalleryItem,
-	type PetPreferences,
-} from '../state/pet-preferences';
+import type { PetGalleryItem } from '../suite/pet-suite-model';
+import type { PetPreferences } from '../state/pet-preferences-types';
 import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
 import { PET_CONSOLE_UI_CLASSES } from '../console/ui-classes';
 import { mountPetTheme } from '../pet-theme';
-import { isTauriRuntime } from '../pet-app/runtime-environment';
+import { isTauriRuntime } from '../shell/runtime-environment';
 import { bootstrapPetPreferences } from '../state/pet-preferences-bootstrap';
 import {
 	PET_GALLERY_PREVIEW_STORAGE_KEY,

@@ -1,7 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
 import { resolveDiagnosticSurfaceFromView } from '../diagnostics/local-diagnostics';
-import { isTauriRuntime } from '../pet-app/runtime-environment';
+import { isTauriRuntime } from './runtime-environment';
 import { resolveWindowChromeOs, type WindowChromeOs } from './window-chrome-policy';
 
 type Unlisten = () => void;

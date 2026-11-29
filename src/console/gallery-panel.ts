@@ -25,7 +25,7 @@ import {
 	type PetSystemGalleryItem,
 } from "./panels";
 import { createSelectMenuController } from "./select-menu";
-import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
+import { collectGalleryAssetUsage } from "../state/pet-gallery-usage";
 import { bindComposingTextInput, restoreTextInputSelection } from "../text-input";
 
 type GalleryCatalogItem = PetGalleryItem | PetSystemGalleryItem;

@@ -6,9 +6,8 @@ import {
 } from "../ai/pet-action-dispatcher";
 import {
   PET_ACTION_CAPABILITY_TOKENS,
-  PET_ACTION_FALLBACK_TOKENS_BY_EMOTION,
   resolvePetActionCapabilityTriggerToken,
-} from "../state/pet-action-capability-registry";
+} from "../suite/pet-action-capability-registry";
 import type {
   PetRuntimeCommand,
   PetRuntimeCommandResult,
@@ -228,6 +227,17 @@ function resolveEmotionTriggerToken(
 
   return null;
 }
+
+const PET_ACTION_FALLBACK_TOKENS_BY_EMOTION: Readonly<
+  Record<AiPetEmotion, readonly PetActionDispatcherActionToken[]>
+> = {
+  happy: ["expression-happy", "expression", "expression-singing"],
+  sad: ["expression-crying", "expression"],
+  shy: ["feedback-shy", "expression"],
+  confused: ["expression-confused", "expression", "expression-angry"],
+  sleepy: ["expression-sleepy"],
+  neutral: ["expression"],
+};
 
 function resolveFallbackActionToken(
   emotion: AiPetEmotion,

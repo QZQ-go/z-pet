@@ -24,7 +24,7 @@ import { AI_PET_ACTION_TOOL_CALLS_ENABLED } from "./ai-pet-action-tool-call-poli
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 import type { AiCredentialPolicy } from "./ai-service-preset-catalog"
 import { createEmojiEmotionPetActionIntent, extractEmojiEmotionSignal } from "./emoji-emotion-router"
-import { getPetActionCapabilityLabel } from "../state/pet-action-capability-registry"
+import { getPetActionCapabilityLabel } from "../suite/pet-action-capability-registry"
 import type { AppendAiChatTraceInput } from "../chat/pet-chat-observability"
 
 export type AiTextOnlyChatMessage = {

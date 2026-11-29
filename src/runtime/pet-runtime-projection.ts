@@ -2,7 +2,7 @@ import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type {
 	PetActionCapabilityRouteDiagnostic,
 	PetActionCapabilityToken,
-} from "../state/pet-action-capability-registry";
+} from "../suite/pet-action-capability-registry";
 import type {
 	PetActionEditorActionGroup,
 } from "../suite/pet-action-editor-model";

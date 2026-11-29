@@ -5,15 +5,15 @@ import { createActionPreviewSession, type ActionPreviewRequest } from '../runtim
 import { DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 import type { PetPerformanceProfile } from '../runtime/pet-performance-profile';
 import { applySavedAppearanceSources } from '../state/pet-appearance-preferences';
-import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../state/pet-system-suite-template';
-import { DEFAULT_PET_TRIGGER_BINDINGS, sanitizePetTriggerBindings } from '../state/pet-trigger-bindings';
-import type { PetSuite } from '../state/pet-preferences-types';
 import { createDesktopPetActionEditorModel } from '../suite/pet-action-editor-model';
 import {
 	resolveActionGroupAssetSources,
 	resolveActionGroupMaterialPoolSources,
 	resolveSuiteAppearanceSources,
 } from '../suite/pet-suite-asset-resolver';
+import type { PetSuite } from '../suite/pet-suite-model';
+import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../suite/pet-system-suite-template';
+import { DEFAULT_PET_TRIGGER_BINDINGS, sanitizePetTriggerBindings } from '../suite/pet-trigger-bindings';
 import { createPetActionOrchestrationWorkflowViewModel, type PetActionWorkflowActionGroup, type PetActionWorkflowChain } from './pet-action-orchestration-workflow-view-model';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 

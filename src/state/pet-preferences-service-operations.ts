@@ -4,12 +4,12 @@ import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import {
   collectGalleryAssetUsage,
   resolveGalleryItemUsage,
-} from '../gallery/pet-gallery-usage';
+} from './pet-gallery-usage';
 import {
   planPetGalleryBatchDeletion,
   pruneBatchDeletedGalleryLegacyItems,
   type PetGalleryBatchDeleteSummary,
-} from '../gallery/pet-gallery-batch-deletion';
+} from './pet-gallery-batch-deletion';
 import { type PetActionGroupSetting, createDefaultPetActionEditorSuiteActionGroups } from '../suite/pet-action-editor-model';
 import {
   DEFAULT_PET_REST_CONFIG,
@@ -143,7 +143,7 @@ export type PetGalleryBatchDeleteSubmitOutcome =
   | { status: 'unchanged'; snapshot: PetPreferences; summary: PetGalleryBatchDeleteSummary }
   | Exclude<PetPreferencesSubmitOutcome, { status: 'committed' | 'unchanged' }>;
 
-export type { PetGalleryBatchDeleteSummary } from '../gallery/pet-gallery-batch-deletion';
+export type { PetGalleryBatchDeleteSummary } from './pet-gallery-batch-deletion';
 
 export function createPetPreferencesOperations(
   service: PetPreferencesRepositoryService,

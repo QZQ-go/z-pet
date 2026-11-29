@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { currentMonitor, monitorFromPoint, getCurrentWindow, LogicalPosition, LogicalSize, PhysicalPosition } from '@tauri-apps/api/window';
-import { isMacOSTauriRuntime, isTauriRuntime } from '../pet-app/runtime-environment';
+import { isMacOSTauriRuntime, isTauriRuntime } from './runtime-environment';
 
 export interface PhysicalPoint {
   x: number;

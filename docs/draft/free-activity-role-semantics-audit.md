@@ -63,7 +63,7 @@
 
 ### 1.5 AI 仍把具体表演当全局能力
 
-[pet-action-capability-registry.ts](../../src/state/pet-action-capability-registry.ts) 明确暴露 `rest-phone=玩手机休息动作`、`rest-popsicle=吃冰棍休息动作`；sleepy 的 fallback 还包含 `rest-phone`。四个 rest token 的 `triggerToken` 均为 `null`，经 [pet-chat-action-runtime-adapter.ts](../../src/chat/pet-chat-action-runtime-adapter.ts) 直接发送 action token，最终落到按 slot 找组的路径。
+调查时的 `src/state/pet-action-capability-registry.ts`（见提交 `ff53a87f`）明确暴露 `rest-phone=玩手机休息动作`、`rest-popsicle=吃冰棍休息动作`，sleepy 的 fallback 还包含 `rest-phone`。四个 rest token 的 `triggerToken` 均为 `null`，经 [pet-chat-action-runtime-adapter.ts](../../src/chat/pet-chat-action-runtime-adapter.ts) 直接发送 action token，最终落到按 slot 找组的路径。
 
 这会造成“UI 显示理毛，AI 仍认为在请求玩手机”。需要同步梳理 TS capability、[Rust AI allowlist](../../src-tauri/src/commands/ai/types.rs)、[Pi worker allowlist](../../ops/pi/agent.mjs)、描述和 fallback，不能只给中文标题换词。
 

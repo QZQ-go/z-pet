@@ -8,7 +8,7 @@ Updated: 2026-11-29
 Scope: architecture-map, module-ownership, dependency-boundaries, governance
 Source: 2026-11-28 用户要求复核项目架构并制定长期模块治理方案
 Parent: -
-Children: ZP-2026-0185.1, ZP-2026-0185.2, ZP-2026-0185.3, ZP-2026-0185.4
+Children: ZP-2026-0185.1, ZP-2026-0185.2, ZP-2026-0185.3, ZP-2026-0185.4, ZP-2026-0185.5
 Depends-On: -
 Related: ZP-2026-0109, ZP-2026-0151, ZP-2026-0163, docs/material/reports/architecture-health-audit-2026-10-24.md, docs/material/reports/architecture-health-audit-2026-11-02.md
 
@@ -25,6 +25,8 @@ Wave 2 已完成第一条真实 seam，并记录为 child task `.1`：动作编�
 最近两轮专项审阅发生在 2026-10-24 和 2026-11-02。11-02 审阅的七项问题已由 [ZP-2026-0163](../done/ZP-2026-0163-async-state-and-image-contract-hardening.md) 修复并加入回归。该审阅没有复核 10-24 报告中的全部二十项发现，本路线不默认把历史审计当作完整销项证据。
 
 当前阶段交付：Wave 1 owner map、Wave 2 AST import policy 与第一条正式 authoring ownership slice 均已完成。证据提交为 `afb758f0`、`1b3fe517`、`c9f8a446`。
+
+[0185.4](./ZP-2026-0185.4-cross-domain-edge-policy-closure.md) 已完成跨域复核、图库与动作词表的 owner 收敛及全 `src/` AST 门禁。[0185.5](../deferred/ZP-2026-0185.5-runtime-preview-projection-contract.md) 记录试演 DTO 的独立收敛范围和重启条件。
 
 ## 目标
 
@@ -166,7 +168,7 @@ Wave 2 已完成第一条真实 seam，并记录为 child task `.1`：动作编�
 
 ## 下一步
 
-Wave 1 / 2 与实现切片 `.1`、`.2`、`.3` 已完成。chat mount、pet-app resize lifecycle、assistant task lifecycle、app updater 与 native service hubs 保留为按热点立项的候选，不以文件长度触发拆分。
+Wave 1 / 2 与实现切片 `.1` 至 `.4` 已完成。试演 DTO 由 `.5` 跟踪。chat mount、pet-app resize lifecycle、assistant task lifecycle、app updater 与 native service hubs 保留为按热点立项的候选，不以文件长度触发拆分。
 
 ## 收尾记录
 

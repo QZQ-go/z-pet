@@ -26,7 +26,7 @@ import {
 	type PetVisualSlot,
 } from "../asset-store/pet-appearance";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
-import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
+import { collectGalleryAssetUsage } from "../state/pet-gallery-usage";
 import type {
 	PetActionGroupMaterialPool,
 	PetPreferences,

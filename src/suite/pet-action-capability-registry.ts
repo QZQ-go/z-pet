@@ -1,13 +1,4 @@
-import type { AiPetEmotion } from "../ai/ai-chat-events";
-import {
-  PET_TRIGGER_TOKENS,
-  type PetTriggerToken,
-} from "./pet-trigger-semantics";
-
-/** Canonical trigger input shared by route projection and runtime adapters. */
-export const PET_ACTION_TRIGGER_TOKENS = PET_TRIGGER_TOKENS;
-
-export { PET_ACTION_DEFAULT_TRIGGER_BINDINGS } from "../suite/pet-trigger-bindings";
+import type { PetTriggerToken } from "./pet-trigger-semantics";
 
 /**
  * The application side vocabulary for actions that an AI suggestion may ask
@@ -68,18 +59,6 @@ export function resolvePetActionCapabilityTriggerToken(
 > | null {
   return getPetActionCapability(token)?.triggerToken ?? null;
 }
-
-/** Stable fallback order used by both structured action dispatch and emoji feedback. */
-export const PET_ACTION_FALLBACK_TOKENS_BY_EMOTION: Readonly<
-  Record<AiPetEmotion, readonly PetActionCapabilityToken[]>
-> = {
-  happy: ["expression-happy", "expression", "expression-singing"],
-  sad: ["expression-crying", "expression"],
-  shy: ["feedback-shy", "expression"],
-  confused: ["expression-confused", "expression", "expression-angry"],
-  sleepy: ["expression-sleepy"],
-  neutral: ["expression"],
-};
 
 export type PetActionCapabilityDiagnosticCode =
   | "malformed-route"

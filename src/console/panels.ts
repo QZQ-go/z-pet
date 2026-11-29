@@ -14,7 +14,7 @@ import {
 	type GalleryAssetUsageReference,
 	type GalleryAssetUsageState,
 	resolveGalleryItemUsage,
-} from "../gallery/pet-gallery-usage";
+} from "../state/pet-gallery-usage";
 import type { OpenPetGalleryPreviewWindowOptions } from "../shell/pet-gallery-preview-window";
 import type { SuiteSpaceProbeState } from "../assistant/assistant-space-client";
 import {

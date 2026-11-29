@@ -1,9 +1,10 @@
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
-import type { PetGalleryItem, PetSuiteLibrary } from "../state/pet-preferences";
+import type { PetGalleryItem } from "../suite/pet-suite-model";
 import {
 	getPetActionEditorActionGroupDefinition,
 	type PetActionEditorActionGroupId,
 } from "../suite/pet-action-editor-model";
+import type { PetSuiteLibrary } from "./pet-preferences-types";
 
 export interface GalleryAssetUsageState {
 	active: boolean;
