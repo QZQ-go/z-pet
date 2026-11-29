@@ -1,4 +1,4 @@
-import { isTauriRuntime } from '../pet-app/runtime-environment';
+import { isTauriRuntime } from '../shell/runtime-environment';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import {
 	deleteAppDataAsset,

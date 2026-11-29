@@ -5,6 +5,9 @@ import type { PetTriggerToken } from "../state/pet-trigger-bindings";
 import type { PetMode } from "./pet-state";
 import type { PetIdleMotionStyle } from "./pet-idle-motion-style";
 
+export const PET_STAGE_BASE_WIDTH_PX = 320;
+export const PET_STAGE_BASE_HEIGHT_PX = 440;
+
 export const PET_IDLE_REST_DELAY_MS = 20_000;
 export const PET_IDLE_REST_DELAY_JITTER_MS = 2_000;
 export const PET_REST_DURATION_MS = 5_000;

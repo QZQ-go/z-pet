@@ -14,7 +14,6 @@ import {
   derivePetActionRoutesFromLegacy,
   getPetActionRouteSanitizationDiagnostics,
   resolvePetActionRoutesForRuntime,
-  type PetActionRouteDiagnostic,
   type PetActionRoutesV1,
   type ResolvedPetActionRouteTarget,
 } from "../suite/pet-action-routes";
@@ -36,11 +35,6 @@ import {
   PET_ACTION_TRIGGER_TOKENS,
 } from "../state/pet-action-capability-registry";
 import type {
-  PetActionCapabilityRouteDiagnostic,
-  PetActionCapabilityToken,
-} from "../state/pet-action-capability-registry";
-import type {
-  PetRuntimeAvailableActionGroupMode,
   PetRuntimeActionGroupMode,
   PetRuntimeClickFeedbackMode,
   PetRuntimeTriggerBindingTarget,
@@ -54,9 +48,8 @@ import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-templa
 import {
   compilePetRuntimeActionGroups,
 } from "./runtime-action-adapter";
-import type {
-  PetRuntimeActionGroup,
-} from "../runtime/pet-runtime-contract";
+import type { PetRuntimeProjection } from "../runtime/pet-runtime-projection";
+export type { PetRuntimeProjection } from "../runtime/pet-runtime-projection";
 
 function isUnmodifiedDefaultSystemMaterialPool(
   pool: PetActionEditorResolvedActionGroupMaterialPool,
@@ -126,20 +119,6 @@ function mergeResolvedMaterialSources(
     ...pool,
     resolvedMaterialSources: { ...resolvedMaterialSources },
   };
-}
-
-export interface PetRuntimeProjection {
-  actionGroups: PetActionEditorActionGroup[];
-  freeActivityActionGroups: PetActionEditorActionGroup[];
-  runtimeActionGroups: PetRuntimeActionGroup[];
-  runtimeFreeActivityActionGroups: PetRuntimeActionGroup[];
-  availableActionGroupModes: PetRuntimeAvailableActionGroupMode[];
-  availableActionCapabilities: PetActionCapabilityToken[];
-  selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
-  actionTemplates: readonly PetActionTemplateDefinitionV1[];
-  triggerBindings: PetRuntimeTriggerBindings;
-  actionRouteDiagnostics: PetActionRouteDiagnostic[];
-  actionCapabilityRegistry: ReadonlyMap<PetActionCapabilityToken, PetActionCapabilityRouteDiagnostic>;
 }
 
 export function createPetRuntimeProjection({

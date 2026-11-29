@@ -2,10 +2,12 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-25
-> 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；卡片点击路由到任意临时动作组时按组时长回落
-> Verified: 2026-11-25
+> 最后更新：2026-11-29
+> 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
+> Verified: 2026-11-29
 > Code-Anchor: `src/runtime/pet-runtime.ts#dispatchClickAtPoint`
+> Code-Anchor: `src/runtime/pet-runtime-projection.ts#PetRuntimeProjection`
+> Code-Anchor: `src/runtime/action-preview-session.ts#createActionPreviewSession`
 
 ## 职责
 
@@ -33,6 +35,7 @@
 - `src/runtime/pet-motion-lifecycle.ts`：管理 applied action 的 live playback mode、once completion timer、stale completion token 和完成回调
 - `src/runtime/pet-motion-contract.ts`：定义 motion preset、handoff metadata、canonical motion layer、once duration 和 runtime action validation
 - `src/runtime/pet-runtime-contract.ts`：运行时命令和默认节奏配置
+- `src/runtime/pet-runtime-projection.ts`：runtime-facing projection data shape；suite / preferences 到该 DTO 的投影过程由应用 adapter 编译
 - `src/state/pet-action-capability-registry.ts`：AI action capability、共享 trigger token / fallback 表和 canonical route diagnostics compiler
 - `src/runtime/pet-state.ts`：模式类型与基础状态工具
 - `src/runtime/pet-stage-viewport.ts`：嵌入式桌宠舞台的纯 viewport fit contract，输入为外部可用矩形、subject base size、visual bounds、insets、min/max scale 和 anchor，输出 scale、subject frame、offset、visual rect 与 overflow / unfit 诊断事实
@@ -44,7 +47,7 @@
 - `src/runtime/pet-hit-test-geometry.ts`：可见图片的二维逆变换与保守几何校验
 - `src/asset-store/pet-geometry.ts`：视觉边界和缩放相关几何数据
 - `src/asset-store/pet-visual-scaling.ts`：从套组基准 idle 素材推导可见高度校准比例、可见包络与脚底锚定变换
-- `src/pet-app/runtime-projection.ts`：把 suite / preferences / canonical routes 投影成 editor 兼容视图、trigger bindings 与 selected applied actions
+- `src/pet-app/runtime-projection.ts`：把 suite / preferences / canonical routes 投影成 editor 兼容视图、trigger bindings 与 selected applied actions；返回 `src/runtime/pet-runtime-projection.ts` 拥有的 runtime-facing shape
 - `src/pet-app/runtime-action-adapter.ts`：把 editor 投影单向编译为 `PetRuntimeActionGroup` DTO；`src/pet-app/runtime-preferences.ts` 以单一带 generation 的 `PetRuntimeSnapshot` 提交运行时
 - native-renderer-frame-projection（2026-08-28 已剔除）：把 runtime projection 与 image manager snapshot 转成 Windows native renderer 可缓存的 idle / once / loop frame plan 与低敏 manifest
 - native-renderer-controller（2026-08-28 已剔除）：在 native renderer 接管 host visibility 时，把 runtime command result 转交 adapter，并暂停 / 恢复 WebView runtime rendering activity
@@ -61,6 +64,8 @@
 - 来自渲染边界的点击位置语义，例如头部反馈区或下半身反馈区
 
 运行时装配层先把偏好 / suite 事实编译为 `PetRuntimeSnapshot`。snapshot 内包含 scheduler、duration overrides、canonical route 编译后的 trigger targets、action capability diagnostics、runtime action groups、free-activity pool、模板定义、appearance 和 generation；`commit-snapshot` 以 generation 拒绝过期提交，并按上一次已提交的 scheduler 配置应用 A→B→A 回滚。runtime 不读取 preferences JSON 或 editor action-group model，editor model 只在 `runtime-action-adapter` 这一条单向边界出现。
+
+`PetRuntimeProjection` 当前 contract 位于 `src/runtime/pet-runtime-projection.ts`，用于让 runtime preview / application adapter 共享 projection shape。该 DTO 仍以 type-only 引用 suite action-group 与 route contract；`src/pet-app/runtime-projection.ts` 持有 suite / preferences 到该 shape 的编译实现。这个引用不把 suite package I/O 带入 runtime。
 
 route projection 对单路由、多目标 pool、缺失 / inactive group、idle anchor 和 malformed route 都输出结构化 `actionRouteDiagnostics`。idle group 只能作为回退锚点，不能成为 runtime action target；sanitizer 在保留兼容 DTO 形状的同时，通过带诊断的内存边界把 malformed entry 传给 projection，capability registry 复用同一份诊断。portable package 的公开 v3 manifest（action groups v2 / routes v1）只承载合法 canonical 数据，坏输入在导入边界拒绝或进入诊断，不被 runtime 私有 fallback 掩盖。
 
@@ -191,7 +196,7 @@ thinking / working presence 的命令带 `presenceLeaseId`，由聊天 adapter �
 
 ## Runtime-Aligned Preview Invariant
 
-交互蓝图通过 `src/playground/pet-action-workflow-preview.ts` 挂载一个隔离 runtime，消费同一 suite projection、素材解析与动作生命周期；控制台与 standalone 复用这条预览装配路径。预览关闭自动自由活动和卡片反馈，显式选定动作模板后执行目标组，不连接聊天 presence 或主窗口。宿主只管理当前试演、待播目标与视口；once 完成和动作组时长仍由 runtime 决定。
+正式动作 authoring feature 通过 `src/action-authoring/pet-action-workflow-preview.ts` 挂载隔离 runtime，消费同一 suite projection、素材解析与动作生命周期；正式 console 与 playground standalone adapter 共用这条预览装配路径。预览关闭自动自由活动和卡片反馈，显式选定动作模板后执行目标组，不连接聊天 presence 或主窗口。feature host 管理当前试演、待播目标与视口；once 完成和动作组时长仍由 runtime 决定。
 
 `createPetRuntime` 与 renderer 提供可选 `onVisualTransitionComplete`：双面翻牌完成并收敛 DOM 后通知；没有翻牌的静态 render 会同步通知。该通知不携带动作语义，宿主还需消费 `onAnimationProjectionChanged`，并处理构造期间的同步回调。它不是 once 动作完成信号。`runtime.detach()` 会调用 renderer 的 `dispose()` 取消翻牌定时器和过期回调，已销毁实例不再写 DOM；再次挂载 surface 应创建新 runtime。交互约束见 [单一运行时预览](../../design/action-orchestration-workspace/decisions/0002-single-runtime-preview.md)。
 

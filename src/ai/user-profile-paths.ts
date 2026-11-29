@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { isTauriRuntime } from "../pet-app/runtime-environment";
+import { isTauriRuntime } from "../shell/runtime-environment";
 
 /**
  * ZP-2026-0181：用户 profile 里 renderer 需要的非敏感位置，由原生解析。

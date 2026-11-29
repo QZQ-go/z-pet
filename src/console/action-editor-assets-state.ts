@@ -10,7 +10,7 @@ import type { PetActionEditorStateGroupId } from "../suite/pet-action-editor-mod
 import {
   createDefaultActionWorkflowWorkspaceState,
   type ActionWorkflowWorkspaceState,
-} from "../playground/pet-playground-action-orchestration-workflow-demo";
+} from "../action-authoring/action-workflow-workspace";
 
 export type PetActionEditorAssetsPage =
   | "list"

@@ -6,7 +6,7 @@ import {
 	createMemoryAiSettingsStore,
 } from "./ai-settings-store";
 import { withAiSettingsFileLock } from "./ai-settings-file-lock";
-import { isTauriRuntime } from "../pet-app/runtime-environment";
+import { isTauriRuntime } from "../shell/runtime-environment";
 import { loadUserProfilePaths } from "./user-profile-paths";
 import { withAtomicSettingsWrite } from "./ai-settings-store-loader";
 

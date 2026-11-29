@@ -4,7 +4,7 @@ import {
 	sanitizeAiFirstRunSetupRecord,
 	type AiFirstRunSetupRecord,
 } from "./ai-first-run-setup"
-import { isTauriRuntime } from "../pet-app/runtime-environment"
+import { isTauriRuntime } from "../shell/runtime-environment"
 import { withAiSettingsFileLock } from "./ai-settings-file-lock"
 import { resolveAiSettingsStorePath } from "./ai-settings-persistence"
 import { withAtomicSettingsWrite } from "./ai-settings-store-loader"

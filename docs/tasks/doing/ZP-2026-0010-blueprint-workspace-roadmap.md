@@ -124,11 +124,13 @@ Related: docs/design/action-orchestration-workspace/README.md, docs/material/rep
 
 ## 代码落点
 
-- `src/playground/pet-playground-action-orchestration-workflow-demo.ts`：demo markup、交互装配与 standalone 入口。
-- `src/playground/pet-action-orchestration-workflow-view-model.ts`：领域事实到节点 / 边的投影，含单元测试。
-- `src/playground/blueprint-action-inspector.ts`：属性卡渲染与折叠层级。
-- `src/playground/pet-action-workflow-dropdown.ts`：蓝图命令菜单的焦点、键盘与关闭行为。
-- `src/styles/playground-action-orchestration-workflow.css`：画布、节点、inspector 与 standalone 响应式布局。
+- `src/action-authoring/action-workflow-workspace.ts`：正式 authoring renderer、交互装配与 workspace state。
+- `src/action-authoring/pet-action-orchestration-workflow-view-model.ts`：领域事实到节点 / 边的投影，含单元测试。
+- `src/action-authoring/pet-action-workflow-preview.ts`：suite projection 和隔离 runtime preview adapter。
+- `src/action-authoring/blueprint-action-inspector.ts`：属性卡渲染与折叠层级。
+- `src/action-authoring/pet-action-workflow-dropdown.ts`：蓝图命令菜单的焦点、键盘与关闭行为。
+- `src/styles/action-authoring-workflow.css`：正式 console 和 standalone 共享的画布样式。
+- `src/playground/pet-playground-action-orchestration-workflow-demo.ts`：仅保留历史导入路径兼容；standalone demo 由 `pet-playground-registry.ts` 适配。
 - `src/console/action-editor-material-pool.ts`、`src/styles/action-editor-material-pool.css`：素材管理页的套组式卡片与预览层。
 - `src/playground/pet-playground-registry.ts`、`src/styles.css`：demo 注册与样式导入顺序。
 

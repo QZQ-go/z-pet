@@ -1,0 +1,2389 @@
+.pet-action-workflow {
+	--pet-action-workflow-hairline: color-mix(in srgb, var(--pet-ui-border) 74%, transparent);
+	--pet-action-workflow-rail: color-mix(in srgb, var(--pet-ui-sidebar-bg) 86%, white 14%);
+	align-self: start;
+	justify-self: center;
+	width: min(100%, 1120px);
+	gap: 0;
+	color: var(--pet-ui-text);
+	font-family: var(--pet-ui-font-system);
+}
+
+.pet-console-workspace[data-console-workspace="blueprint"] {
+	flex: 1;
+	min-height: 0;
+}
+
+.pet-console-workspace[data-console-workspace="blueprint"] .pet-console-workspace__body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.pet-console-workspace[data-console-workspace="blueprint"] .pet-action-workflow {
+	align-self: stretch;
+	width: 100%;
+}
+
+.pet-console-workspace[data-console-workspace="blueprint"] .pet-action-workflow__window {
+	min-height: min(760px, calc(100vh - 180px));
+}
+
+.pet-action-workflow__window {
+	display: grid;
+	grid-template-columns: 180px minmax(0, 1fr);
+	min-height: min(760px, calc(100vh - 80px));
+	overflow: hidden;
+	border: 1px solid var(--pet-action-workflow-hairline);
+	border-radius: 8px;
+	background: var(--pet-ui-bg);
+	box-shadow: 0 10px 32px rgba(15, 23, 42, 0.08);
+}
+
+.pet-playground-shell[data-playground-frame="standalone"] .pet-action-workflow {
+	align-self: stretch;
+	width: 100%;
+	min-height: calc(100vh - var(--pet-playground-standalone-titlebar-height, 40px));
+}
+
+.pet-playground-shell[data-playground-frame="standalone"] .pet-action-workflow__window {
+	min-height: calc(100vh - var(--pet-playground-standalone-titlebar-height, 40px));
+	border-radius: 0;
+	box-shadow: none;
+}
+
+/* 默认审阅框架里 demo 上方还有导航区（≤1120px 时折成顶部横条），视口相对高度
+   会把底部锚定的画布工具顶出首屏；蓝图工作区自己承担内部滚动，直接填满 stage。 */
+.pet-playground-stage:has(> .pet-action-workflow) {
+	grid-template-rows: minmax(0, 1fr);
+}
+
+.pet-playground-stage > .pet-action-workflow {
+	align-self: stretch;
+	min-height: 0;
+}
+
+.pet-action-workflow__sidebar,
+.pet-action-workflow__main,
+.pet-action-workflow__state-nav,
+.pet-action-workflow__workspace,
+.pet-action-workflow__canvas,
+.pet-action-workflow__inspector,
+.pet-action-workflow__node,
+.pet-action-workflow__node-copy,
+.pet-action-workflow__inspector-header,
+.pet-action-workflow__inspector-section {
+	min-width: 0;
+}
+
+.pet-action-workflow__sidebar {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr);
+	gap: 12px;
+	padding: 16px 10px;
+	border-right: 1px solid var(--pet-action-workflow-hairline);
+	background: var(--pet-action-workflow-rail);
+}
+
+.pet-action-workflow__state-nav {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.pet-action-workflow__state-rule {
+	margin: 0;
+	color: var(--pet-ui-text-muted);
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+.pet-action-workflow__main {
+	display: grid;
+	grid-template-rows: auto auto minmax(0, 1fr);
+	gap: 10px;
+	padding: 14px 16px 16px;
+}
+
+.pet-action-workflow__inspector-header h3,
+.pet-action-workflow__inspector-section h4 {
+	margin: 0;
+	color: var(--pet-ui-text);
+	font-family: var(--pet-ui-font-display);
+	letter-spacing: 0;
+}
+
+.pet-action-workflow__action-display-editor {
+	display: grid;
+	gap: 8px;
+}
+
+.pet-action-workflow__action-display-editor > summary {
+	cursor: pointer;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--pet-ui-text-muted);
+}
+
+.pet-action-workflow__display-field {
+	display: grid;
+	gap: 4px;
+	font-size: 12px;
+	color: var(--pet-ui-text-muted);
+}
+
+.pet-action-workflow__display-field input,
+.pet-action-workflow__display-field textarea {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 7px 8px;
+	border: 1px solid var(--pet-ui-border);
+	border-radius: 6px;
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text);
+	font: inherit;
+}
+
+.pet-action-workflow__display-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 6px;
+}
+
+.pet-action-workflow__inspector-actions {
+	display: flex;
+	gap: 8px;
+	margin-top: auto;
+	padding-top: 10px;
+	border-top: 1px solid var(--pet-action-workflow-hairline);
+}
+
+.pet-action-workflow__inspector-actions .pet-ui-button {
+	min-height: 30px;
+	padding: 4px 10px;
+	font-size: 12px;
+}
+
+.pet-action-workflow__kicker {
+	margin: 0 0 2px;
+	color: var(--pet-ui-text-subtle);
+	font-family: var(--pet-ui-font-display);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.pet-action-workflow__inspector-chips {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.pet-action-workflow__chip {
+	white-space: nowrap;
+}
+
+.pet-action-workflow__status {
+	align-self: start;
+}
+
+.pet-action-workflow__runtime {
+	display: grid;
+	grid-template-columns: minmax(250px, 0.82fr) minmax(0, 1.6fr);
+	gap: 12px;
+	min-width: 0;
+	padding: 12px;
+	border: 1px solid var(--pet-action-workflow-hairline);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+}
+
+.pet-action-workflow__runtime-pet {
+	display: grid;
+	grid-template-columns: 92px minmax(0, 1fr);
+	gap: 10px;
+	align-items: center;
+	min-width: 0;
+}
+
+.pet-action-workflow__runtime-stage {
+	display: grid;
+	place-items: end center;
+	height: 92px;
+	overflow: hidden;
+	border: 1px solid var(--pet-action-workflow-hairline);
+	border-radius: 8px;
+	background: var(--pet-ui-surface-media-stage);
+}
+
+.pet-action-workflow__runtime-stage img {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	object-position: center bottom;
+	animation: pet-action-workflow-breathe 2.8s ease-in-out infinite;
+}
+
+.pet-action-workflow__runtime-caption {
+	display: grid;
+	gap: 3px;
+	min-width: 0;
+}
+
+.pet-action-workflow__runtime-caption strong {
+	overflow: hidden;
+	font-size: 15px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pet-action-workflow__runtime-caption > span:last-child {
+	color: var(--pet-ui-text-muted);
+	font-size: 12px;
+}
+
+.pet-action-workflow__runtime-live {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	color: var(--pet-ui-accent-hover);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__runtime-live i {
+	display: block;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--pet-ui-accent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 15%, transparent);
+}
+
+.pet-action-workflow__runtime-route {
+	display: grid;
+	gap: 10px;
+	min-width: 0;
+}
+
+.pet-action-workflow__runtime-route-header,
+.pet-action-workflow__route-overview-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.pet-action-workflow__runtime-route-header strong,
+.pet-action-workflow__route-overview-header strong {
+	display: block;
+	font-size: 13px;
+}
+
+.pet-action-workflow__runtime-phase {
+	padding: 4px 7px;
+	border-radius: 5px;
+	background: var(--pet-ui-surface-soft);
+	color: var(--pet-ui-accent-hover);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__runtime-track {
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 8px;
+	padding-top: 2px;
+}
+
+.pet-action-workflow__runtime-track-line {
+	position: absolute;
+	top: 14px;
+	left: 10%;
+	right: 10%;
+	height: 2px;
+	background: var(--pet-ui-border);
+}
+
+.pet-action-workflow__runtime-track-line span {
+	display: block;
+	width: var(--pet-action-workflow-progress);
+	height: 100%;
+	background: var(--pet-ui-accent);
+	transition: width 260ms ease;
+}
+
+.pet-action-workflow__runtime-step {
+	position: relative;
+	display: grid;
+	justify-items: center;
+	gap: 5px;
+	min-width: 0;
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	text-align: center;
+}
+
+.pet-action-workflow__runtime-step b {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 50%;
+	background: var(--pet-ui-surface);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__runtime-step span {
+	overflow: hidden;
+	max-width: 100%;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pet-action-workflow__runtime-step.is-active,
+.pet-action-workflow__runtime-step.is-done {
+	color: var(--pet-ui-text);
+}
+
+.pet-action-workflow__runtime-step.is-active b {
+	border-color: var(--pet-ui-accent);
+	background: var(--pet-ui-accent);
+	color: white;
+	box-shadow: 0 0 0 4px color-mix(in srgb, var(--pet-ui-accent) 14%, transparent);
+}
+
+.pet-action-workflow__runtime-step.is-done b {
+	border-color: var(--pet-ui-accent);
+	color: var(--pet-ui-accent-hover);
+}
+
+.pet-action-workflow__runtime-meta {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+}
+
+.pet-action-workflow__runtime-meta span + span::before {
+	content: '·';
+	margin-right: 8px;
+	color: var(--pet-ui-border-strong);
+}
+
+.pet-action-workflow__route-overview {
+	display: grid;
+	gap: 8px;
+	padding: 10px 12px;
+	border-bottom: 1px solid var(--pet-action-workflow-hairline);
+}
+
+.pet-action-workflow__route-overview-header > span {
+	color: var(--pet-ui-text-subtle);
+	font-size: 11px;
+}
+
+.pet-action-workflow__route-map {
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(5, minmax(128px, 1fr));
+	gap: 8px;
+	min-width: 700px;
+	padding-top: 5px;
+	overflow-x: auto;
+}
+
+.pet-action-workflow__route-lane {
+	position: relative;
+	display: grid;
+	align-content: start;
+	gap: 7px;
+	min-height: 92px;
+	padding: 9px;
+	border: 1px solid transparent;
+	border-radius: 7px;
+	background: color-mix(in srgb, var(--pet-ui-surface) 76%, transparent);
+	color: var(--pet-ui-text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.pet-action-workflow__route-lane:hover,
+.pet-action-workflow__route-lane:focus-visible,
+.pet-action-workflow__route-lane.is-current {
+	border-color: var(--pet-ui-border);
+	background: var(--pet-ui-surface-soft);
+	outline: none;
+}
+
+.pet-action-workflow__route-lane:not(:last-child)::after {
+	content: '→';
+	position: absolute;
+	top: 37px;
+	right: -13px;
+	color: var(--pet-ui-border-strong);
+	font-size: 14px;
+	z-index: 2;
+}
+
+.pet-action-workflow__route-state,
+.pet-action-workflow__route-fallback {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__route-state i {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--pet-ui-border-strong);
+}
+
+.pet-action-workflow__route-lane.is-current .pet-action-workflow__route-state i {
+	background: var(--pet-ui-accent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 14%, transparent);
+}
+
+.pet-action-workflow__route-rail {
+	position: relative;
+	display: block;
+	height: 1px;
+	background: var(--pet-ui-border-strong);
+}
+
+.pet-action-workflow__route-rail::after {
+	content: '';
+	position: absolute;
+	top: -2px;
+	right: 0;
+	width: 0;
+	height: 0;
+	border-top: 3px solid transparent;
+	border-bottom: 3px solid transparent;
+	border-left: 4px solid var(--pet-ui-border-strong);
+}
+
+.pet-action-workflow__route-actions {
+	display: flex;
+	gap: 4px;
+	min-width: 0;
+	overflow: hidden;
+}
+
+.pet-action-workflow__route-actions em,
+.pet-action-workflow__route-actions small {
+	padding: 3px 6px;
+	border: 1px solid var(--pet-ui-border);
+	border-radius: 4px;
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text-muted);
+	font-size: 10px;
+	font-style: normal;
+	white-space: nowrap;
+}
+
+.pet-action-workflow__route-actions em:first-child {
+	border-color: color-mix(in srgb, var(--pet-ui-accent) 55%, var(--pet-ui-border));
+	color: var(--pet-ui-accent-hover);
+}
+
+.pet-action-workflow__route-fallback {
+	justify-content: flex-start;
+	color: var(--pet-ui-text-muted);
+	font-weight: 500;
+	text-align: right;
+}
+
+.pet-action-workflow__route-fallback b {
+	color: var(--pet-ui-accent-hover);
+	font-size: 13px;
+	font-weight: 500;
+}
+
+.pet-action-workflow__workspace {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 300px;
+	gap: 12px;
+	min-height: 0;
+}
+
+.pet-action-workflow__canvas {
+	min-height: 0;
+	padding: 0;
+	overflow: auto;
+	border: 1px solid var(--pet-action-workflow-hairline);
+	border-radius: 10px;
+	background: #f0f1ee;
+}
+
+.pet-action-workflow__canvas-tools {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.pet-action-workflow__canvas-tools button,
+.pet-action-workflow__canvas-tools span {
+	display: grid;
+	place-items: center;
+	min-width: 24px;
+	height: 24px;
+	padding: 0 5px;
+	border: 1px solid transparent;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--pet-ui-text-muted);
+	font: inherit;
+	font-size: 12px;
+}
+
+.pet-action-workflow__canvas-tools button {
+	cursor: pointer;
+}
+
+.pet-action-workflow__canvas-tools button:hover,
+.pet-action-workflow__canvas-tools button:focus-visible {
+	border-color: var(--pet-ui-border);
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text);
+	outline: none;
+}
+
+.pet-action-workflow__canvas-tools span {
+	min-width: 36px;
+	font-size: 10px;
+}
+
+.pet-action-workflow__graph-viewport {
+	position: relative;
+	min-width: 0;
+	min-height: 420px;
+	padding: 20px;
+	overflow: clip;
+	overscroll-behavior: contain;
+	touch-action: none;
+	user-select: none;
+	cursor: grab;
+	background-image: linear-gradient(rgba(36, 36, 33, 0.055) 1px, transparent 1px), linear-gradient(90deg, rgba(36, 36, 33, 0.055) 1px, transparent 1px);
+	background-size: 16px 16px;
+}
+
+.pet-action-workflow__graph {
+	position: absolute;
+	transform-origin: top left;
+}
+
+.pet-action-workflow__canvas-host.is-panning .pet-action-workflow__graph-viewport,
+.pet-action-workflow__canvas-host.is-panning .pet-action-workflow__graph-viewport * {
+	cursor: grabbing;
+}
+
+.pet-action-workflow__graph-size {
+	position: relative;
+}
+
+.pet-action-workflow__graph-edges {
+	position: absolute;
+	top: 0;
+	left: 0;
+	overflow: visible;
+}
+
+.pet-action-workflow__graph-edges marker path {
+	fill: var(--pet-ui-border-strong);
+}
+
+.pet-action-workflow__graph-edges marker .pet-action-workflow__graph-arrow-accent {
+	fill: var(--pet-ui-accent);
+}
+
+.pet-action-workflow__graph-edge {
+	fill: none;
+	stroke: var(--pet-ui-border-strong);
+	stroke-width: 1.5;
+	marker-end: url(#pet-action-workflow-arrow);
+	vector-effect: non-scaling-stroke;
+	transition: stroke 160ms ease, stroke-width 160ms ease;
+}
+
+.pet-action-workflow__graph-edge-hit {
+	fill: none;
+	stroke: transparent;
+	stroke-width: 18;
+	vector-effect: non-scaling-stroke;
+	cursor: pointer;
+	pointer-events: stroke;
+}
+
+.pet-action-workflow__edge-context-menu {
+	position: absolute;
+	min-width: 188px;
+	z-index: 12;
+}
+
+.pet-action-workflow__edge-context-menu-label {
+	max-width: 240px;
+	padding: 5px 9px 4px;
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	line-height: 1.3;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.pet-action-workflow__graph-edge:has(+ .pet-action-workflow__graph-edge-hit:hover) {
+	stroke: var(--pet-ui-accent);
+	stroke-width: 2.5;
+}
+
+.pet-action-workflow__graph-edge.is-unbound {
+	stroke-dasharray: 5 4;
+}
+
+.pet-action-workflow__graph-edge.is-active {
+	stroke: var(--pet-ui-accent);
+	stroke-width: 2.5;
+	marker-end: url(#pet-action-workflow-arrow-accent);
+}
+
+.pet-action-workflow__graph-traveler {
+	pointer-events: none;
+}
+
+.pet-action-workflow__graph-traveler-halo {
+	fill: color-mix(in srgb, var(--pet-ui-accent) 20%, transparent);
+}
+
+.pet-action-workflow__graph-traveler-core {
+	fill: var(--pet-ui-accent);
+}
+
+.pet-action-workflow__graph-node {
+	position: absolute;
+	min-width: 0;
+	transition: opacity 160ms ease;
+}
+
+.pet-action-workflow__graph-chain {
+	display: contents;
+}
+
+.pet-action-workflow__disconnected-label {
+	position: absolute;
+	font-size: 12px;
+	color: var(--pet-ui-text-muted);
+}
+
+.pet-action-workflow__graph-node.is-disconnected::before {
+	display: none;
+}
+
+.pet-action-workflow__action-menu {
+	position: relative;
+}
+
+.pet-action-workflow__action-menu summary {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	cursor: pointer;
+	list-style: none;
+}
+
+.pet-action-workflow__action-menu summary::-webkit-details-marker {
+	display: none;
+}
+
+.pet-action-workflow__action-menu .pet-ui-menu {
+	position: absolute;
+	right: 0;
+	top: 100%;
+	min-width: 130px;
+	z-index: 5;
+}
+
+.pet-action-workflow__graph-node--action:not(.is-active) {
+	opacity: 0.78;
+}
+
+.pet-action-workflow__graph-node > .pet-action-workflow__node {
+	width: 100%;
+	min-height: 114px;
+	box-sizing: border-box;
+	box-shadow: 0 2px 0 rgba(36, 36, 33, 0.04);
+}
+
+.pet-action-workflow__graph-node--hub::after,
+.pet-action-workflow__graph-node--action::before {
+	content: '';
+	position: absolute;
+	width: 8px;
+	height: 8px;
+	margin-top: -4px;
+	border: 2px solid var(--pet-ui-border-strong);
+	border-radius: 50%;
+	background: var(--pet-ui-surface);
+	z-index: 2;
+}
+
+.pet-action-workflow__graph-node--hub::after {
+	top: 50%;
+	right: -6px;
+}
+
+.pet-action-workflow__graph-node--action::before {
+	top: 56px;
+	left: -6px;
+}
+
+.pet-action-workflow__graph-node--hub.is-active::after,
+.pet-action-workflow__graph-node--action.is-active::before {
+	border-color: var(--pet-ui-accent);
+	background: var(--pet-ui-accent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 14%, transparent);
+}
+
+.pet-action-workflow__graph-node--hub.is-active > .pet-action-workflow__hub,
+.pet-action-workflow__graph-node--action.is-active > .pet-action-workflow__node {
+	border-color: var(--pet-ui-accent);
+	box-shadow: 0 0 0 1px var(--pet-ui-accent), 0 3px 0 rgba(36, 36, 33, 0.05);
+}
+
+.pet-action-workflow__hub {
+	display: grid;
+	justify-items: center;
+	align-content: start;
+	gap: 4px;
+	box-sizing: border-box;
+	width: 100%;
+	height: 100%;
+	padding: 12px;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text);
+	text-align: center;
+	box-shadow: 0 2px 0 rgba(36, 36, 33, 0.04);
+}
+
+.pet-action-workflow__hub.is-live {
+	border-color: var(--pet-ui-accent);
+	box-shadow: 0 0 0 1px var(--pet-ui-accent), 0 2px 0 rgba(36, 36, 33, 0.04);
+}
+
+.pet-action-workflow__hub-stage {
+	display: grid;
+	place-items: end center;
+	width: 108px;
+	height: 100px;
+	overflow: hidden;
+	border: 1px solid var(--pet-action-workflow-hairline);
+	border-radius: 8px;
+	background: var(--pet-ui-surface-media-stage);
+}
+
+.pet-action-workflow__hub-stage img {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	object-position: center bottom;
+	animation: pet-action-workflow-breathe 2.8s ease-in-out infinite;
+}
+
+.pet-action-workflow__hub-phase {
+	color: var(--pet-ui-text-muted);
+	font-size: 12px;
+	line-height: 1.35;
+}
+
+.pet-action-workflow__hub.is-live .pet-action-workflow__hub-phase {
+	color: var(--pet-ui-accent-hover);
+	font-weight: 600;
+}
+
+.pet-action-workflow__edge-label {
+	position: absolute;
+	z-index: 2;
+	padding: 4px 10px;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 6px;
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text);
+	font-size: 12px;
+	font-weight: 600;
+	font-family: inherit;
+	white-space: nowrap;
+	transform: translate(-50%, -50%);
+}
+
+button.pet-action-workflow__edge-label {
+	cursor: pointer;
+}
+
+button.pet-action-workflow__edge-label:hover,
+button.pet-action-workflow__edge-label:focus-visible {
+	border-color: var(--pet-ui-accent);
+	color: var(--pet-ui-accent-hover);
+	outline: none;
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 14%, transparent);
+}
+
+.pet-action-workflow__edge-label.is-unbound {
+	border-style: dashed;
+	color: var(--pet-ui-text-muted);
+	font-weight: 500;
+	cursor: pointer;
+}
+
+button.pet-action-workflow__edge-label.is-unbound:hover,
+button.pet-action-workflow__edge-label.is-unbound:focus-visible {
+	border-color: var(--pet-ui-accent);
+	color: var(--pet-ui-accent-hover);
+	background: var(--pet-ui-surface);
+	outline: none;
+}
+
+.pet-action-workflow__chain-list {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pet-action-workflow__chain {
+	display: grid;
+	grid-template-columns: minmax(120px, 150px) 24px minmax(200px, 1fr) 24px minmax(120px, 150px);
+	align-items: stretch;
+	gap: 4px;
+}
+
+.pet-action-workflow__chain:not(.pet-action-workflow__chain--active) {
+	opacity: 0.66;
+}
+
+.pet-action-workflow__chain--active {
+	position: relative;
+}
+
+.pet-action-workflow__chain--active::before {
+	content: '';
+	position: absolute;
+	top: 8px;
+	bottom: 8px;
+	left: -6px;
+	width: 2px;
+	border-radius: 2px;
+	background: var(--pet-ui-accent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 12%, transparent);
+}
+
+.pet-action-workflow__edge {
+	position: relative;
+	align-self: center;
+	height: 1px;
+	background: var(--pet-ui-border-strong);
+}
+
+.pet-action-workflow__edge--active {
+	background: var(--pet-ui-accent);
+}
+
+.pet-action-workflow__edge--active::after {
+	border-left-color: var(--pet-ui-accent);
+}
+
+.pet-action-workflow__edge::after {
+	content: "";
+	position: absolute;
+	top: -3px;
+	right: 0;
+	width: 0;
+	height: 0;
+	border-top: 3.5px solid transparent;
+	border-bottom: 3.5px solid transparent;
+	border-left: 5px solid var(--pet-ui-border-strong);
+}
+
+.pet-action-workflow__node {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+	padding: 10px;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text);
+	font: inherit;
+	text-align: left;
+}
+
+button.pet-action-workflow__node {
+	cursor: pointer;
+}
+
+button.pet-action-workflow__node:hover,
+button.pet-action-workflow__node:focus-visible {
+	border-color: var(--pet-ui-accent);
+	outline: none;
+}
+
+.pet-action-workflow__node--selected {
+	border-color: var(--pet-ui-accent);
+	box-shadow: 0 0 0 1px var(--pet-ui-accent);
+}
+
+.pet-action-workflow__node--fallback {
+	border-style: dashed;
+	background: transparent;
+}
+
+.pet-action-workflow__node-title {
+	font-size: 14px;
+	line-height: 1.3;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.pet-action-workflow__node--action {
+	flex-direction: row;
+	align-items: center;
+	gap: 10px;
+}
+
+.pet-action-workflow__node--action .pet-action-workflow__node-cover {
+	width: 96px;
+	height: 96px;
+	flex: 0 0 auto;
+	border: 1px solid var(--pet-action-workflow-hairline);
+	border-radius: 8px;
+	object-fit: contain;
+	object-position: center bottom;
+	background: var(--pet-ui-surface-media-stage);
+}
+
+.pet-action-workflow__node--action .pet-action-workflow__node-cover--empty {
+	display: block;
+	border-style: dashed;
+	background: var(--pet-ui-surface-media-stage);
+}
+
+.pet-action-workflow__preview-empty {
+	color: var(--pet-ui-text-muted);
+	font-size: 12px;
+}
+
+.pet-action-workflow__preview-stage:has(.pet-action-workflow__preview-empty) {
+	height: 72px;
+}
+
+.pet-action-workflow__node--action .pet-action-workflow__node-copy {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 6px;
+	flex: 1 1 auto;
+}
+
+.pet-action-workflow__node-note {
+	color: var(--pet-ui-text-muted);
+	font-size: 12px;
+	line-height: 1.35;
+}
+
+.pet-action-workflow__material-thumb {
+	position: relative;
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	width: 100%;
+	height: auto;
+	aspect-ratio: 1 / 1;
+	padding: 4px;
+	border: 1px solid var(--pet-ui-border);
+	border-radius: 6px;
+	background: var(--pet-ui-surface-media-stage);
+	cursor: pointer;
+	overflow: hidden;
+}
+
+.pet-action-workflow__material-thumb:disabled {
+	cursor: default;
+}
+
+.pet-action-workflow__material-thumb:hover,
+.pet-action-workflow__material-thumb:focus-visible {
+	border-color: var(--pet-ui-accent);
+	outline: none;
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-ui-accent) 16%, transparent);
+}
+
+.pet-action-workflow__material-thumb img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: 0;
+	border-radius: 4px;
+	object-fit: contain;
+	object-position: center;
+}
+
+.pet-action-workflow__material-thumb.is-disabled img {
+	opacity: .45;
+}
+
+.pet-action-workflow__material-missing {
+	color: var(--pet-ui-text-subtle);
+	font-size: 11px;
+	line-height: 1.2;
+}
+
+.pet-action-workflow__material-badge {
+	position: absolute;
+	z-index: 1;
+	padding: 2px 4px;
+	border-radius: 3px;
+	background: color-mix(in srgb, #20201d 72%, transparent);
+	color: #fff;
+	font-size: 8px;
+	line-height: 1.2;
+	pointer-events: none;
+}
+
+.pet-action-workflow__material-badge--cover {
+	right: 3px;
+	bottom: 3px;
+}
+
+.pet-action-workflow__material-badge--disabled {
+	top: 3px;
+	left: 3px;
+}
+
+.pet-action-workflow__section-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.pet-action-workflow__section-heading .pet-ui-button {
+	min-height: 26px;
+	padding: 3px 8px;
+	font-size: 11px;
+}
+
+.pet-action-workflow__material-item {
+	min-width: 0;
+}
+
+.pet-action-workflow__material-empty {
+	grid-column: 1 / -1;
+}
+
+.pet-action-workflow__material-preview[hidden] {
+	display: none;
+}
+
+.pet-action-workflow__material-preview {
+	position: fixed;
+	inset: 0;
+	z-index: 20;
+	display: grid;
+	place-items: center;
+}
+
+.pet-action-workflow__material-preview-backdrop {
+	position: absolute;
+	inset: 0;
+	background: rgba(24, 24, 21, .38);
+}
+
+.pet-action-workflow__material-preview-dialog {
+	position: relative;
+	display: grid;
+	gap: 8px;
+	max-width: min(80vw, 520px);
+	max-height: 80vh;
+	margin: 0;
+	padding: 12px;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+	box-shadow: 0 16px 40px rgba(24, 24, 21, .18);
+}
+
+.pet-action-workflow__material-preview-dialog > .pet-ui-icon-button {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	z-index: 1;
+}
+
+.pet-action-workflow__material-preview-dialog img {
+	width: min(68vw, 440px);
+	height: min(68vh, 440px);
+	object-fit: contain;
+}
+
+.pet-action-workflow__material-preview-dialog figcaption {
+	color: var(--pet-ui-text-muted);
+	font-size: 12px;
+}
+
+.pet-action-workflow__node--action .pet-action-workflow__chip {
+	align-self: flex-start;
+	margin-top: 2px;
+}
+
+.pet-action-workflow__inspector {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-height: 0;
+	padding: 12px;
+	overflow: auto;
+	border: 1px solid var(--pet-action-workflow-hairline);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+}
+
+.pet-action-workflow__inspector-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.pet-action-workflow__inspector-header h3 {
+	font-size: 16px;
+	line-height: 1.2;
+	font-weight: 600;
+}
+
+.pet-action-workflow__preview-stage {
+	display: grid;
+	place-items: center;
+	height: 140px;
+	overflow: hidden;
+	border: 1px solid var(--pet-action-workflow-hairline);
+	border-radius: 10px;
+	background: var(--pet-ui-surface-media-stage);
+}
+
+.pet-action-workflow__preview-stage img {
+	max-width: 100%;
+	max-height: 100%;
+	object-fit: contain;
+	object-position: center bottom;
+}
+
+.pet-action-workflow__inspector-section {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding-top: 10px;
+	border-top: 1px solid var(--pet-action-workflow-hairline);
+}
+
+.pet-action-workflow__inspector-section h4 {
+	font-size: 12px;
+	line-height: 1.35;
+	font-weight: 600;
+	color: var(--pet-ui-text-muted);
+}
+
+/* Inspector 层级：动作信息整体沉到底部 disclosure；触发入口、模板与停留时长
+   由行为参数承接，标题区只保留未连接动作的「未连接」标记。 */
+.pet-action-workflow__inspector-triggers {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 6px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pet-action-workflow__inspector-triggers li {
+	display: flex;
+	min-width: 0;
+}
+
+.pet-action-workflow__blueprint-action-inspector {
+	margin-top: 2px;
+	padding-top: 8px;
+	border-top: 1px solid var(--pet-action-workflow-hairline);
+	--pet-ui-disclosure-border: transparent;
+	--pet-ui-disclosure-bg: transparent;
+	--pet-ui-disclosure-summary-min-height: 30px;
+	--pet-ui-disclosure-summary-padding: 0 2px;
+	--pet-ui-disclosure-summary-font-size: 12px;
+}
+
+.pet-action-workflow__blueprint-action-inspector .pet-ui-disclosure__summary {
+	color: var(--pet-ui-text-muted);
+}
+
+.pet-action-workflow__blueprint-action-inspector .pet-action-workflow__summary-rows {
+	margin-top: 4px;
+}
+
+.pet-action-workflow__inspector-repair {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 7px 8px;
+	border: 1px solid color-mix(in srgb, var(--pet-ui-status-warning) 32%, var(--pet-action-workflow-hairline));
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--pet-ui-status-warning) 8%, transparent);
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	line-height: 1.45;
+}
+
+.pet-action-workflow__inspector-repair strong {
+	color: var(--pet-ui-text);
+	font-size: 11px;
+}
+
+.pet-action-workflow__summary-rows,
+.pet-action-workflow__material-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pet-action-workflow__summary-rows {
+	display: flex;
+	flex-direction: column;
+}
+
+.pet-action-workflow__material-list {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 8px;
+}
+
+@media (max-width: 960px) {
+	.pet-action-workflow__runtime {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.pet-action-workflow__workspace {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.pet-action-workflow__inspector {
+		max-height: 360px;
+	}
+}
+
+@media (max-width: 720px) {
+	.pet-action-workflow__route-actions em:nth-child(n + 2) {
+		display: none;
+	}
+
+	.pet-action-workflow__window {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.pet-action-workflow__sidebar {
+		border-right: 0;
+		border-bottom: 1px solid var(--pet-action-workflow-hairline);
+	}
+
+	.pet-action-workflow__state-nav {
+		flex-direction: row;
+		flex-wrap: wrap;
+	}
+
+	.pet-action-workflow__chain {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.pet-action-workflow__edge {
+		width: 1px;
+		height: 18px;
+		justify-self: center;
+	}
+
+	.pet-action-workflow__edge::after {
+		top: auto;
+		bottom: -1px;
+		right: -3px;
+		border-top: 5px solid var(--pet-ui-border-strong);
+		border-left: 3.5px solid transparent;
+		border-right: 3.5px solid transparent;
+		border-bottom: 0;
+	}
+}
+
+@keyframes pet-action-workflow-breathe {
+	0%, 100% { transform: translateY(0) scale(1); }
+	50% { transform: translateY(-3px) scale(1.015); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pet-action-workflow__runtime-stage img,
+	.pet-action-workflow__hub-stage img { animation: none; }
+}
+
+/* ComfyUI-inspired first impression: the graph is the work surface. */
+.pet-action-workflow__window {
+	display: flex;
+	flex-direction: column;
+	min-height: min(820px, calc(100vh - 28px));
+	border: 0;
+	border-radius: 0;
+	background: var(--pet-ui-bg);
+	box-shadow: none;
+}
+
+.pet-playground-shell[data-playground-frame="standalone"] .pet-action-workflow__window {
+	min-height: calc(100vh - var(--pet-playground-standalone-titlebar-height, 40px));
+}
+
+.pet-action-workflow__sidebar {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	min-height: 48px;
+	padding: 6px 18px;
+	border-right: 0;
+	border-bottom: 1px solid var(--pet-action-workflow-hairline);
+	background: var(--pet-ui-bg);
+}
+
+.pet-action-workflow__state-nav {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.pet-action-workflow__state-picker {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 8px;
+}
+
+.pet-action-workflow__state-picker-label {
+	flex: none;
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__state-rule {
+	display: none;
+}
+
+.pet-action-workflow__main {
+	display: grid;
+	grid-template-rows: auto auto minmax(0, 1fr);
+	gap: 8px;
+	min-height: 0;
+	padding: 12px 14px 14px;
+}
+
+.pet-action-workflow__status {
+	display: none;
+}
+
+.pet-action-workflow__status .pet-ui-status-strip__label {
+	color: var(--pet-ui-accent-hover);
+	font-size: 10px;
+}
+
+.pet-action-workflow__status .pet-ui-status-strip__meta {
+	font-size: 10px;
+}
+
+.pet-action-workflow__runtime,
+.pet-action-workflow__route-overview {
+	display: none;
+}
+
+.pet-action-workflow__workspace {
+	grid-template-columns: minmax(0, 1fr) 300px;
+	gap: 10px;
+	min-height: 0;
+}
+
+.pet-action-workflow__canvas {
+	border-radius: 6px;
+	background: #f2f3f0;
+}
+
+.pet-action-workflow__graph-viewport {
+	min-height: 0;
+	height: calc(100vh - 178px);
+	padding: 18px;
+}
+
+.pet-action-workflow__graph-node > .pet-action-workflow__node {
+	min-height: 114px;
+	border-radius: 6px;
+	box-shadow: 0 1px 0 rgba(36, 36, 33, 0.05);
+}
+
+.pet-action-workflow__node {
+	padding: 9px;
+	border-color: color-mix(in srgb, var(--pet-ui-border-strong) 72%, transparent);
+}
+
+.pet-action-workflow__inspector {
+	gap: 9px;
+	padding: 10px;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+.pet-action-workflow__inspector-header h3 { font-size: 14px; }
+.pet-action-workflow__preview-stage {
+	height: 108px;
+	border-radius: 6px;
+}
+
+.pet-action-workflow__inspector-section {
+	gap: 5px;
+	padding-top: 8px;
+}
+
+/* Inspector density: compact rows and parameter controls via shared tokens. */
+.pet-action-workflow__inspector {
+	--pet-ui-list-row-min-height: 30px;
+	--pet-ui-list-row-padding: 5px 8px;
+	--pet-ui-list-row-gap: 8px;
+	--pet-ui-list-row-radius: 6px;
+	--pet-ui-list-row-title-font-size: 12px;
+	--pet-ui-list-row-meta-font-size: 11px;
+	--pet-ui-list-row-value-font-size: 11px;
+	--pet-ui-control-radius: 7px;
+	--pet-ui-control-font-size: 12px;
+}
+
+.pet-action-workflow__inspector .pet-ui-field {
+	gap: 6px;
+	padding: 8px 10px;
+	border-color: var(--pet-action-workflow-hairline);
+	border-radius: 7px;
+	box-shadow: none;
+}
+
+.pet-action-workflow__inspector .pet-ui-field__title {
+	font-size: 12px;
+}
+
+.pet-action-workflow__inspector .pet-ui-text-input {
+	min-height: 30px;
+	padding: 0 10px;
+}
+
+/* Inspector 选择器（ZP-2026-0108 Wave C）：原生 select 是隐藏代理
+   （pet-ui-native-select-proxy），可视控件为共享 pet-ui-select-menu--compact。
+   沿用原 30px / 10px / 12px 几何密度，只覆盖共享变量；trigger 底色与 hover
+   由共享基线承接（ZP-2026-0133），不做任何 background 覆盖。 */
+.pet-action-workflow__inspector .pet-ui-select-menu {
+	--pet-ui-select-menu-trigger-height: 30px;
+	--pet-ui-select-menu-trigger-x-padding: 10px;
+	--pet-ui-select-menu-font-size: 12px;
+}
+
+.pet-action-workflow__select-field {
+	position: relative;
+	min-width: 0;
+}
+
+.pet-action-workflow__select-menu .pet-ui-select-menu__trigger span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* inspector 卡片 overflow:auto，下方空间不足时由 JS 切换向上展开并限高。 */
+.pet-action-workflow__select-menu.is-opening-up .pet-ui-select-menu__list {
+	top: auto;
+	bottom: calc(100% + 4px);
+}
+
+.pet-action-workflow__inspector .pet-ui-field output {
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.pet-action-workflow__inspector input[type="range"] {
+	width: 100%;
+	min-height: 30px;
+	margin: 0;
+	accent-color: var(--pet-ui-accent);
+	background: transparent;
+}
+
+.pet-action-workflow__inspector .pet-ui-field__hint {
+	font-size: 11px;
+	line-height: 1.5;
+}
+
+.pet-action-workflow__bind-hint {
+	margin: 0;
+	color: var(--pet-ui-text-muted);
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+@media (max-width: 960px) {
+	.pet-action-workflow__workspace { grid-template-columns: minmax(0, 1fr) 270px; }
+	.pet-action-workflow__graph-viewport { height: calc(100vh - 178px); }
+	.pet-action-workflow__inspector { max-height: none; }
+}
+
+.pet-action-workflow__live-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 32px;
+	padding: 0 10px;
+}
+
+.pet-action-workflow__live-header h3 {
+	margin: 0;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__live-tools {
+	display: flex;
+	gap: 4px;
+}
+
+.pet-action-workflow__live-tools .pet-ui-icon-button {
+	width: 28px;
+	height: 28px;
+}
+
+.pet-action-workflow__live-tools span {
+	font-size: 18px;
+	line-height: 1;
+}
+
+.pet-action-workflow__live-stage {
+	position: relative;
+	height: 236px;
+	overflow: hidden;
+	isolation: isolate;
+}
+
+.pet-action-workflow__live-pet {
+	position: absolute;
+	inset: 0;
+}
+
+.pet-action-workflow__live-stage .pet-stage {
+	position: absolute;
+}
+
+.pet-action-workflow__live-stage .pet-card {
+	cursor: default;
+}
+
+.pet-action-workflow__live-status {
+	position: absolute;
+	top: 8px;
+	left: 8px;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: fit-content;
+	max-width: calc(100% - 16px);
+	box-sizing: border-box;
+	padding: 4px 8px;
+	border: 1px solid color-mix(in srgb, var(--pet-ui-border) 84%, transparent);
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--pet-ui-bg) 78%, transparent);
+	backdrop-filter: blur(6px);
+	-webkit-backdrop-filter: blur(6px);
+	pointer-events: none;
+	font-size: 11px;
+	line-height: 1.3;
+	white-space: nowrap;
+}
+
+.pet-action-workflow__live-status strong {
+	min-width: 0;
+	flex: 0 1 auto;
+	font-size: 11px;
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pet-action-workflow__live-phase {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+	color: var(--pet-ui-accent-hover);
+	font-size: 11px;
+	line-height: 1.3;
+}
+
+.pet-action-workflow__live-phase::before {
+	content: '';
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+[data-action-workflow-runtime-phase="error"] .pet-action-workflow__live-phase {
+	color: var(--pet-ui-danger);
+}
+
+[data-action-workflow-runtime-phase="error"] .pet-action-workflow__live-status {
+	border-color: color-mix(in srgb, var(--pet-ui-danger) 42%, var(--pet-ui-border));
+}
+
+[data-action-workflow-live-detail] {
+	min-width: 0;
+	flex: 0 2 auto;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--pet-ui-text-muted);
+}
+
+.pet-action-workflow__hub {
+	justify-content: center;
+	gap: 6px;
+}
+
+.pet-action-workflow__kicker {
+	letter-spacing: 0;
+}
+
+.pet-action-workflow__graph-node > .pet-action-workflow__node--selected {
+	outline: 1px solid var(--pet-ui-text-muted);
+	outline-offset: 2px;
+}
+
+.pet-action-workflow__graph-node--hub.is-active > .pet-action-workflow__hub,
+.pet-action-workflow__graph-node--action.is-active > .pet-action-workflow__node {
+	background: color-mix(in srgb, var(--pet-ui-accent) 8%, var(--pet-ui-surface));
+}
+
+/* One continuous canvas, with stable controls above its coordinate space. */
+.pet-action-workflow [hidden] {
+	display: none !important;
+}
+
+.pet-action-workflow__window {
+	height: min(820px, calc(100vh - 28px));
+	min-height: 0;
+}
+
+.pet-action-workflow__main {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 0;
+	min-height: 0;
+	padding: 0;
+	overflow: hidden;
+}
+
+.pet-action-workflow__workspace {
+	position: relative;
+	display: block;
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+	container-type: size;
+}
+
+.pet-action-workflow__canvas-host,
+.pet-action-workflow__canvas,
+.pet-action-workflow__graph-viewport {
+	height: 100%;
+	min-height: 0;
+}
+
+.pet-action-workflow__canvas {
+	display: block;
+	border: 0;
+	border-radius: 0;
+	overflow: hidden;
+	background: var(--pet-ui-bg);
+}
+
+.pet-action-workflow__graph-viewport {
+	box-sizing: border-box;
+	padding: 20px 20px 60px;
+}
+
+.pet-action-workflow__workspace-menu {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex: none;
+	min-width: 0;
+	pointer-events: auto;
+}
+
+/* 状态组按钮组悬浮于画布顶部居中，频率控件与齿轮菜单固定在工具栏右端。
+   左占位器为左上角预览卡保留安全区（预览列宽 + 间距），按钮组任何
+   宽度都不压预览；占位器宽度随预览卡的 container 断点同步收窄。 */
+.pet-action-workflow__canvas-toolbar {
+	position: absolute;
+	top: 12px;
+	left: 12px;
+	right: 12px;
+	z-index: 6;
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	pointer-events: none;
+}
+
+.pet-action-workflow__canvas-toolbar::before {
+	content: '';
+	flex: 1 1 0;
+	min-width: 324px;
+}
+
+/* 末端簇保持内容最小宽度：窄画布下只挤压可内部滚动的状态组按钮组，
+   频率控件与齿轮不溢出按钮组。 */
+.pet-action-workflow__canvas-toolbar-end {
+	flex: 1 1 0;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+.pet-action-workflow__activity-frequency {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 246px;
+	height: 30px;
+	padding: 0 9px;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+	box-shadow: var(--pet-ui-shadow-floating);
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	white-space: nowrap;
+	pointer-events: auto;
+}
+
+.pet-action-workflow__activity-frequency[hidden] {
+	display: none;
+}
+
+.pet-action-workflow__activity-frequency-label {
+	flex: none;
+	color: var(--pet-ui-text);
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.pet-action-workflow__activity-frequency-label-compact {
+	display: none;
+}
+
+.pet-action-workflow__activity-frequency-endpoint {
+	flex: none;
+	font-size: 10px;
+}
+
+.pet-action-workflow__activity-frequency input[type="range"] {
+	width: 78px;
+	min-width: 54px;
+	height: 20px;
+	margin: 0;
+	accent-color: var(--pet-ui-accent);
+	cursor: pointer;
+}
+
+.pet-action-workflow__activity-frequency input[type="range"]:focus-visible {
+	outline: 2px solid var(--pet-ui-accent);
+	outline-offset: 2px;
+	border-radius: 999px;
+}
+
+.pet-action-workflow__activity-frequency-value {
+	min-width: 32px;
+	color: var(--pet-ui-text);
+	font-size: 11px;
+	text-align: right;
+}
+
+.pet-action-workflow__workspace-menu--end .pet-action-workflow__menu {
+	right: 0;
+	left: auto;
+}
+
+.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger {
+	--pet-ui-menu-trigger-size: 30px;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+	box-shadow: var(--pet-ui-shadow-floating);
+	color: var(--pet-ui-text-muted);
+}
+
+.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger:hover:not(:disabled),
+.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger:focus-visible,
+.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger[aria-expanded="true"] {
+	border-color: var(--pet-ui-accent);
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text);
+}
+
+.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger svg {
+	width: 16px;
+	height: 16px;
+}
+
+.pet-action-workflow__menu-caret {
+	flex: none;
+	width: 12px;
+	height: 12px;
+	color: var(--pet-ui-text-muted);
+}
+
+.pet-action-workflow__menu {
+	position: absolute;
+	top: calc(100% + 5px);
+	left: 0;
+	width: 224px;
+	max-width: calc(100vw - 24px);
+	background: var(--pet-ui-surface);
+	pointer-events: auto;
+}
+
+.pet-action-workflow__menu > button {
+	--pet-ui-control-min-height: 32px;
+	--pet-ui-control-font-size: 12px;
+	justify-content: flex-start;
+	gap: 20px;
+	padding: 6px 10px;
+	border: 0;
+	border-radius: 6px;
+	white-space: nowrap;
+	font-weight: 400;
+}
+
+.pet-action-workflow__menu-context {
+	margin-left: auto;
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+}
+
+.pet-action-workflow__menu-separator {
+	height: 1px;
+	margin: 4px 6px;
+	background: var(--pet-ui-border);
+}
+
+/* 状态组按钮组：悬浮于画布顶部居中的分段按钮容器，沿用画布浮动控件
+   （缩放工具、齿轮、频率滑块）的卡片质感与 30px 高度。 */
+.pet-action-workflow__state-tabs {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex: 0 1 auto;
+	min-width: 0;
+	padding: 2px;
+	border: 1px solid var(--pet-ui-border);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+	box-shadow: var(--pet-ui-shadow-floating);
+	overflow-x: auto;
+	overscroll-behavior-inline: contain;
+	scrollbar-width: none;
+	pointer-events: auto;
+}
+
+.pet-action-workflow__state-tabs::-webkit-scrollbar {
+	display: none;
+}
+
+.pet-action-workflow__state-tab {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	min-width: 0;
+	height: 24px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--pet-ui-text);
+	font: inherit;
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background-color 0.1s, color 0.1s;
+}
+
+.pet-action-workflow__state-tab:hover:not(:disabled) {
+	background: var(--pet-ui-surface-soft);
+	color: var(--pet-ui-text);
+}
+
+.pet-action-workflow__state-tab:focus-visible {
+	outline: 2px solid var(--pet-ui-accent);
+	outline-offset: 1px;
+}
+
+.pet-action-workflow__state-tab.is-active {
+	background: color-mix(in srgb, var(--pet-ui-accent) 16%, transparent);
+	color: var(--pet-ui-accent-hover);
+}
+
+.pet-action-workflow__state-tab-label {
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1;
+}
+
+.pet-action-workflow__canvas-tools {
+	position: absolute;
+	left: 20px;
+	bottom: 20px;
+	z-index: 4;
+	gap: 2px;
+	padding: 4px;
+	border: 1px solid var(--pet-ui-border);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+	box-shadow: var(--pet-ui-shadow-floating);
+}
+
+.pet-action-workflow__canvas-tools [data-action-workflow-zoom] {
+	min-width: 40px;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* The primary creation affordance floats over the canvas so it remains visible
+   without taking another toolbar row. The shared floating-action primitive
+   supplies the gallery's quiet plus treatment; this anchor owns blueprint
+   placement and keeps its hit area away from the zoom controls. */
+.pet-action-workflow__create-action-anchor {
+	position: absolute;
+	left: 50%;
+	bottom: 20px;
+	z-index: 5;
+	display: grid;
+	place-items: center;
+	transform: translateX(-50%);
+	pointer-events: none;
+}
+
+.pet-action-workflow__create-action-anchor .pet-console-floating-action {
+	pointer-events: auto;
+}
+
+.pet-action-workflow__create-action-anchor .pet-console-floating-action:focus-visible {
+	border-color: var(--pet-ui-accent);
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-accent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 18%, transparent);
+	outline: none;
+	opacity: 0.9;
+	transform: none;
+}
+
+.pet-action-workflow__notices {
+	position: absolute;
+	right: 20px;
+	bottom: 20px;
+	z-index: 7;
+	width: 320px;
+	max-width: calc(100% - 40px);
+	pointer-events: none;
+}
+
+.pet-action-workflow__notices-trigger {
+	--pet-ui-icon-button-size: 34px;
+	position: relative;
+	display: grid;
+	margin-left: auto;
+	border: 1px solid color-mix(in srgb, var(--pet-ui-status-warning) 30%, var(--pet-ui-border));
+	border-radius: 50%;
+	background: var(--pet-ui-surface);
+	box-shadow: var(--pet-ui-shadow-floating);
+	color: var(--pet-ui-status-warning);
+	pointer-events: auto;
+}
+
+.pet-action-workflow__notices-trigger:hover:not(:disabled),
+.pet-action-workflow__notices-trigger[aria-expanded="true"] {
+	border-color: var(--pet-ui-status-warning);
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-status-warning);
+}
+
+.pet-action-workflow__notices-trigger:focus-visible {
+	border-color: var(--pet-ui-accent);
+	outline: 2px solid var(--pet-ui-accent);
+	outline-offset: 2px;
+}
+
+.pet-action-workflow__notices-trigger > svg {
+	width: 17px;
+	height: 17px;
+}
+
+.pet-action-workflow__notices-count {
+	position: absolute;
+	top: -5px;
+	right: -5px;
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 4px;
+	border: 2px solid var(--pet-ui-surface);
+	border-radius: 999px;
+	background: var(--pet-ui-status-warning);
+	color: var(--pet-ui-on-action);
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+}
+
+.pet-action-workflow__notices-panel {
+	position: absolute;
+	right: 0;
+	bottom: calc(100% + 8px);
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	max-height: min(420px, calc(100vh - 120px));
+	overflow: hidden;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 10px;
+	background: var(--pet-ui-surface);
+	box-shadow: var(--pet-ui-shadow-floating);
+	color: var(--pet-ui-text);
+	pointer-events: auto;
+}
+
+.pet-action-workflow__notices-header {
+	display: flex;
+	flex: none;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 11px 12px;
+	border-bottom: 1px solid var(--pet-ui-border);
+}
+
+.pet-action-workflow__notices-header h2 {
+	margin: 0;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__notices-header > span {
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	white-space: nowrap;
+}
+
+.pet-action-workflow__notices-list {
+	min-height: 0;
+	padding: 6px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+}
+
+.pet-action-workflow__notices-group + .pet-action-workflow__notices-group {
+	margin-top: 4px;
+	padding-top: 4px;
+	border-top: 1px solid var(--pet-ui-border);
+}
+
+.pet-action-workflow__notices-group h3 {
+	margin: 0;
+	padding: 4px 8px;
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	font-weight: 500;
+}
+
+.pet-action-workflow__notices-group ul {
+	display: grid;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pet-action-workflow__notice-item {
+	--pet-ui-control-min-height: 44px;
+	width: 100%;
+	min-width: 0;
+	justify-content: flex-start;
+	gap: 8px;
+	padding: 7px 8px;
+	border-radius: 6px;
+	text-align: left;
+	white-space: normal;
+}
+
+.pet-action-workflow__notice-item-copy {
+	display: grid;
+	flex: 1;
+	gap: 2px;
+	min-width: 0;
+}
+
+.pet-action-workflow__notice-item-copy strong {
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+.pet-action-workflow__notice-item-copy > span {
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+.pet-action-workflow__notice-item[data-tone="warning"] .pet-action-workflow__notice-item-detail {
+	color: var(--pet-ui-status-warning);
+}
+
+.pet-action-workflow__notice-item[data-tone="danger"] .pet-action-workflow__notice-item-detail {
+	color: var(--pet-ui-status-danger);
+}
+
+.pet-action-workflow__notice-item-arrow {
+	flex: none;
+	color: var(--pet-ui-text-muted);
+	font-size: 18px;
+}
+
+.pet-action-workflow__canvas-toolbar .pet-action-workflow__state-nav {
+	align-items: center;
+}
+
+/* Floating cards never claim a canvas column: the live preview docks over the canvas' top-left
+   corner so the fitted graph can keep the full width, and the inspector appears on the right. */
+.pet-action-workflow__live-preview,
+.pet-action-workflow__inspector-host {
+	position: absolute;
+	z-index: 3;
+	width: 300px;
+	max-width: calc(100% - 32px);
+	min-width: 0;
+	min-height: 0;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 10px;
+	background: var(--pet-ui-surface);
+	box-shadow: 0 3px 12px color-mix(in srgb, var(--pet-ui-text) 6%, transparent);
+	pointer-events: auto;
+}
+
+/* 预览与顶部工具组同排停靠左上角；按钮组由工具栏左占位器让位，任何宽度都不遮挡。 */
+.pet-action-workflow__live-preview {
+	inset: 12px auto auto 12px;
+	overflow: hidden;
+	background: color-mix(in srgb, var(--pet-ui-surface) 45%, transparent);
+	backdrop-filter: blur(10px) saturate(1.1);
+	-webkit-backdrop-filter: blur(10px) saturate(1.1);
+}
+
+.pet-action-workflow__live-header {
+	min-height: 38px;
+	box-sizing: border-box;
+	gap: 4px;
+	padding: 4px 8px 4px 12px;
+}
+
+.pet-action-workflow__live-header h3 {
+	margin-right: auto;
+}
+
+.pet-action-workflow__live-header .pet-ui-icon-button {
+	--pet-ui-icon-button-size: 26px;
+	--pet-ui-icon-button-bg: transparent;
+	--pet-ui-icon-button-border: transparent;
+	--pet-ui-icon-button-radius: 5px;
+}
+
+.pet-action-workflow__live-stage {
+	height: 208px;
+	box-sizing: border-box;
+	border-top: 1px solid var(--pet-ui-border);
+}
+
+/* 顶部为右上角浮动齿轮菜单留出安全区：inspector 从齿轮下方开始，二者不重叠。 */
+.pet-action-workflow__inspector-host {
+	inset: 50px 12px 52px auto;
+	overflow: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+}
+
+.pet-action-workflow__inspector {
+	--pet-ui-list-row-bg: transparent;
+	--pet-ui-list-row-border: transparent;
+	--pet-ui-list-row-radius: 0px;
+	gap: 12px;
+	max-height: none;
+	padding: 12px;
+	overflow: visible;
+}
+
+.pet-action-workflow__inspector-header {
+	position: sticky;
+	top: -12px;
+	z-index: 2;
+	gap: 6px;
+	margin: -12px -12px 0;
+	padding: 12px;
+	border-bottom: 1px solid var(--pet-ui-border);
+	background: var(--pet-ui-surface);
+}
+
+.pet-action-workflow__inspector-header > div:first-child {
+	min-width: 0;
+}
+
+.pet-action-workflow__inspector-header h3 {
+	overflow-wrap: anywhere;
+}
+
+.pet-action-workflow__inspector-chips {
+	flex: none;
+	gap: 2px;
+}
+
+.pet-action-workflow__inspector-chips .pet-ui-icon-button {
+	--pet-ui-icon-button-size: 24px;
+	--pet-ui-icon-button-bg: transparent;
+	--pet-ui-icon-button-border: transparent;
+}
+
+.pet-action-workflow__inspector-section:first-of-type {
+	padding-top: 0;
+	border-top: 0;
+}
+
+@container (max-width: 899px) {
+	.pet-action-workflow__live-preview,
+	.pet-action-workflow__inspector-host { width: 270px; }
+	.pet-action-workflow__live-stage { height: 150px; }
+	.pet-action-workflow__canvas-toolbar::before { min-width: 294px; }
+}
+
+@container (max-width: 620px) {
+	.pet-action-workflow__live-preview,
+	.pet-action-workflow__inspector-host { width: 248px; }
+	.pet-action-workflow__live-preview { inset: 8px auto auto 8px; }
+	.pet-action-workflow__inspector-host { inset: 44px 8px 48px auto; }
+	.pet-action-workflow__live-header { min-height: 34px; }
+	.pet-action-workflow__live-stage { height: 120px; }
+	.pet-action-workflow__canvas-tools { left: 16px; bottom: 16px; }
+	.pet-action-workflow__create-action-anchor { bottom: 16px; }
+	.pet-action-workflow__notices { right: 16px; bottom: 16px; max-width: calc(100% - 32px); }
+	/* 窄容器里新增动作组占到距底部 60px，面板抬高 8px 让开它的顶缘。 */
+	.pet-action-workflow__notices-panel { bottom: calc(100% + 16px); }
+	.pet-action-workflow__notices-trigger { --pet-ui-icon-button-size: 32px; }
+	.pet-action-workflow__canvas-toolbar { top: 8px; left: 8px; right: 8px; }
+	.pet-action-workflow__canvas-toolbar::before { min-width: 264px; }
+	.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger { --pet-ui-menu-trigger-size: 28px; }
+	.pet-action-workflow__activity-frequency {
+		width: 164px;
+		min-width: 164px;
+		gap: 3px;
+		padding: 0 6px;
+	}
+	.pet-action-workflow__activity-frequency-label-full { display: none; }
+	.pet-action-workflow__activity-frequency-label-compact { display: inline; }
+	.pet-action-workflow__activity-frequency input[type="range"] { width: 40px; min-width: 34px; }
+	.pet-action-workflow__activity-frequency-value { min-width: 30px; font-size: 10px; }
+}
+
+/* The shell owns the only titlebar; overlays never consume a canvas column. */
+.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) {
+	grid-template-rows: var(--pet-console-titlebar-controls-height) minmax(0, 1fr);
+}
+
+.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-shell-titlebar-drag-region {
+	height: var(--pet-console-titlebar-controls-height);
+}
+
+.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-main {
+	padding: 0;
+	gap: 0;
+	overflow: hidden;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] {
+	flex: 1;
+	min-height: 0;
+	gap: 0;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-console-workspace__header {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-console-workspace__body {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow,
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__window {
+	height: 100%;
+	min-height: 0;
+}

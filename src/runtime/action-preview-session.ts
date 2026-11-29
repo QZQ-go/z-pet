@@ -1,7 +1,7 @@
 import type { PetAppearanceConfig } from '../asset-store/pet-appearance';
 import { createPetImageManager } from '../asset-store/pet-image-manager';
-import { PET_STAGE_BASE_HEIGHT_PX, PET_STAGE_BASE_WIDTH_PX } from '../pet-app/layout';
-import type { PetRuntimeProjection } from '../pet-app/runtime-projection';
+import { PET_STAGE_BASE_HEIGHT_PX, PET_STAGE_BASE_WIDTH_PX } from './pet-runtime-contract';
+import type { PetRuntimeProjection } from './pet-runtime-projection';
 import type { PetRuntimeActionGroup } from './pet-runtime-contract';
 import { createPetRuntime } from './pet-runtime';
 import type { PetPerformanceProfile } from './pet-performance-profile';

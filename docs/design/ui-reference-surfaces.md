@@ -49,7 +49,7 @@
 | 任务类型 | 真实入口（`npm run dev` 后） | 重点观察 | 代码起点 |
 | --- | --- | --- | --- |
 | 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 分组卡片结构：模型服务 chip、模型池、默认模型；凭据存储说明收进模型服务组头的 ⓘ 信息弹层；常驻添加；停用成员与候选区分；逐模型操作；「管理服务商」窗口的逐配置紧凑行（名称 · 模型数 · 缺 Key 提示，编辑 / 删除）与标题栏「添加模型」；模型服务 chip 与模型来源快捷编辑；认证、地址、选模连续表单 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
-| 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布；默认进入动作最多的状态组；画布顶部居中悬浮分段按钮组单行显示组名，窄窗口内水平滚动；自由活动组专属频率滑块与右端齿轮命令菜单；右下角待处理警告弹层；固定预览与按需属性；选择、试演与编辑分工；属性局部滚动 | [pet-playground-action-orchestration-workflow-demo.ts](../../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[playground-action-orchestration-workflow.css](../../src/styles/playground-action-orchestration-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
+| 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布；默认进入动作最多的状态组；画布顶部居中悬浮分段按钮组单行显示组名，窄窗口内水平滚动；自由活动组专属频率滑块与右端齿轮命令菜单；右下角待处理警告弹层；固定预览与按需属性；选择、试演与编辑分工；属性局部滚动 | [action-workflow-workspace.ts](../../src/action-authoring/action-workflow-workspace.ts)、[action-authoring-workflow.css](../../src/styles/action-authoring-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
 | 简单设置分组、快捷键、低频操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短中文分组标题；右侧轻边界设置行；当前系统键帽；单一诊断文件导出操作；内容结束后允许留白 | [app-rendering.ts](../../src/console/app-rendering.ts) 中 `renderAdvancedWorkspace`、[console.css](../../src/styles/console.css) 中 `.pet-console-advanced-*`、[console-responsive.css](../../src/styles/console-responsive.css) |
 
 AI 设置至少看空池、停用成员、同名模型多账号、搜索与来源筛选、逐模型操作、管理服务商和完整添加 / 编辑窗口；验证仅保存、保存并验证、草稿保留及删空后重建。2026-10-18 的 ZP-2026-0127 采用 OpenBitFun v1.0.6 的流程，替代旧三页导航；2026-10-19 的 ZP-2026-0131 在保留该流程与 DOM 契约的前提下把主页重构为「模型服务 / 模型池 / 默认模型」分组卡片结构（维护者要求参考 OpenBitFun 设置页的组织方式）。本机凭据存储策略和风险说明收进「模型服务」组头的 ⓘ 信息弹层，不再独立占用设置分组或卡片内容区。蓝图至少看未选择、选择 / 关闭属性、预览折叠、试演与窄窗口；快捷键看紧凑窗口排布。视觉数据使用本机隔离 fixture，不提交凭据或个人配置。
@@ -107,7 +107,7 @@ UI 参考页的「真实页面场景」可直接打开隔离数据的控制台�
 
 `?view=playground&demo=ui-governance&frame=standalone` 是 **UI 参考入口与组件状态检查台**。它链接真实页面，色块与显示值读取当前 CSS token，仅保留小型共享控件示例。它不维护 AI 设置、聊天或控制台的第二份静态页面，也不决定产品布局。
 
-交互蓝图的独立入口仍保留。虽然代码位于 `src/playground/`，真实控制台也复用其 renderer，不能按目录名清理。Lab Blueprint、旧页面比较样板与 Wave 展示资料已退役，历史从 Git 和已完成任务查找；`?view=lab` 的冻结开发 fallback 不因此重新产品化。
+交互蓝图的独立入口仍保留。正式 feature 位于 `src/action-authoring/`，控制台直接消费它，playground registry 提供独立审阅 adapter。Lab Blueprint、旧页面比较样板与 Wave 展示资料已退役，历史从 Git 和已完成任务查找；`?view=lab` 的冻结开发 fallback 不因此重新产品化。
 
 维护成本按变化分配：
 

@@ -45,7 +45,7 @@ import {
 import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
 import { syncConsoleMainScrolled } from "./console-main-scroll";
 import { mountAiModelOverviewInteractions } from "./ai-settings-model-overview-interactions";
-import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
+import { createActionWorkflowPreviewData } from "../action-authoring/pet-action-workflow-preview";
 import {
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
 	ACTION_WORKFLOW_DELETE_EVENT,
@@ -56,7 +56,7 @@ import {
 	type ActionWorkflowBehaviorUpdateDetail,
 	type ActionWorkflowSchedulerUpdateDetail,
 	type ActionWorkflowTriggerUpdateDetail,
-} from "../playground/pet-playground-action-orchestration-workflow-demo";
+} from "../action-authoring/action-workflow-workspace";
 import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormStage,

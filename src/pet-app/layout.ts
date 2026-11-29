@@ -1,6 +1,11 @@
 import { clampPetScale, MIN_PET_SCALE } from '../state/pet-preferences';
 import type { LogicalPointValue, LogicalSizeValue } from '../shell/pet-window';
 import type { PetVisualCalibration } from '../asset-store/pet-visual-scaling';
+import {
+	PET_STAGE_BASE_HEIGHT_PX,
+	PET_STAGE_BASE_WIDTH_PX,
+} from "../runtime/pet-runtime-contract";
+export { PET_STAGE_BASE_HEIGHT_PX, PET_STAGE_BASE_WIDTH_PX } from "../runtime/pet-runtime-contract";
 
 export interface PetLayoutContract {
 	visualCalibration?: PetVisualCalibration;
@@ -22,8 +27,6 @@ export type PetWindowLayoutMode =
 	| "interactive-overlay"
 	| "resize-editing";
 
-export const PET_STAGE_BASE_WIDTH_PX = 320;
-export const PET_STAGE_BASE_HEIGHT_PX = 440;
 export const PET_IDLE_SAFE_INSET_PX = 36;
 export const PET_INTERACTIVE_OVERLAY_SAFE_INSET_PX = 72;
 export const PET_LAYOUT_SAFE_INSET_PX = PET_INTERACTIVE_OVERLAY_SAFE_INSET_PX;

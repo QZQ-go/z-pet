@@ -3,7 +3,7 @@ import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance"
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { type PetPreferences } from "../state/pet-preferences";
 import { seedSandboxPreferences } from "../pet-app/test-helpers";
-import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../playground/pet-action-workflow-events";
+import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../action-authoring/pet-action-workflow-events";
 
 export function createStorageStub(): Storage {
 	const map = new Map<string, string>();

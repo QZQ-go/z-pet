@@ -8,7 +8,7 @@ import { createSystemGalleryItems } from "./panels";
 import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { BUNDLED_SYSTEM_GALLERY_ITEMS } from "../asset-store/pet-bundled-assets";
-import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../playground/pet-action-workflow-events";
+import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../action-authoring/pet-action-workflow-events";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import { PREFERENCES_SANDBOX_STORAGE_KEY } from "../state/pet-preferences-sandbox-keys";
 import {

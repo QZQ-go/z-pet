@@ -8,7 +8,7 @@ Updated: 2026-11-29
 Scope: architecture-map, module-ownership, dependency-boundaries, governance
 Source: 2026-11-28 用户要求复核项目架构并制定长期模块治理方案
 Parent: -
-Children: -
+Children: ZP-2026-0185.1, ZP-2026-0185.2, ZP-2026-0185.3
 Depends-On: -
 Related: ZP-2026-0109, ZP-2026-0151, ZP-2026-0163, docs/material/reports/architecture-health-audit-2026-10-24.md, docs/material/reports/architecture-health-audit-2026-11-02.md
 
@@ -16,9 +16,11 @@ Related: ZP-2026-0109, ZP-2026-0151, ZP-2026-0163, docs/material/reports/archite
 
 ## 当前交接摘要
 
-2026-11-29 Wave 1 已完成并提交：`docs/architecture/codebase-organization.done.md` 现在覆盖所有生产前端领域目录与主要 native command domain，标注 canonical owner、入口、持久化、composition root / adapter、测试及正式 / 开发 / 冻结状态。已核实并记录 `state ↔ suite`、`console → playground`、`runtime/state → pet-app`、`state ↔ gallery` 和 `suite → shell` 依赖边；已将聊天数据库事实修正为 profile `data/conversations/chat.sqlite`。本轮为架构总览增加 2026-11-29 `Verified` / `Code-Anchor`；`npm run docs:check` 与 `git diff --check` 通过。
+2026-11-29 Wave 1 已完成并提交：`docs/architecture/codebase-organization.done.md` 现在覆盖所有生产前端领域目录与主要 native command domain，标注 canonical owner、入口、持久化、composition root / adapter、测试及正式 / 开发 / 冻结状态。已核实 `state ↔ suite`、`state ↔ gallery`、`suite → shell` 等现有依赖边，修正聊天数据库为 profile `data/conversations/chat.sqlite`，并为架构总览增加实核 `Verified` / `Code-Anchor`。
 
-只读 AST survey 确认仓库当前没有通用静态 import boundary scanner；既有规则是局部字符串 / regex guard。下一步建立小范围 TS AST policy test，覆盖静态 imports / re-exports / literal dynamic import，并按实际目录边记录 type-only 与 runtime value dependency；之后收敛第一条正式 authoring / playground seam。
+Wave 2 已完成第一条真实 seam，并记录为 child task `.1`：动作编排 renderer、view model 与 preview contract 迁入 `src/action-authoring/`，console 和 playground registry 均消费该 owner；正式 `console → playground` import 已清零，历史路径保留为兼容 re-export。runtime projection shape 和舞台基准尺寸归 runtime contract，preferences / AI 宿主检测改走 `shell/runtime-environment`。`src/module-boundaries.test.ts` 使用 TypeScript AST 扫描 production imports、re-exports 和 literal dynamic imports，区分 type-only 与 value edge；自动禁止 domain core → surface / composition roots 与 console → playground，并以精确 allowlist 记录 authoring 消费的 console primitives。
+
+验证于 2026-11-29 完成：`npm test` 431 files、6148 passed、2 skipped；`npm run build` 与 `npm run docs:check` 通过。真实 console blueprint 在 1100×760、820×620、560×420（DPR 1）检查，`documentElement.scrollWidth` 分别等于 viewport width，状态组选择保持 `aria-selected` 与焦点。浏览器样张只在临时目录，不提交 Git。全量测试曾发现 AI profile paths 测试 mock 旧环境模块，现已改为 mock 新 host adapter 并复验通过。
 
 最近两轮专项审阅发生在 2026-10-24 和 2026-11-02。11-02 审阅的七项问题已由 [ZP-2026-0163](../done/ZP-2026-0163-async-state-and-image-contract-hardening.md) 修复并加入回归。该审阅没有复核 10-24 报告中的全部二十项发现，本路线不默认把历史审计当作完整销项证据。
 
@@ -154,14 +156,14 @@ Related: ZP-2026-0109, ZP-2026-0151, ZP-2026-0163, docs/material/reports/archite
 
 ## 验收标准
 
-- [ ] 当前 architecture code map 覆盖所有生产顶层目录和主要 native command domain，并为每个标出 owner、入口和当前状态。
-- [ ] suite / state、正式 authoring / playground、chat、assistant、updater 的核心对象各有唯一 owner，允许依赖与已知例外均有记录。
-- [ ] 新增的依赖方向测试以 AST 识别静态 imports / re-exports，区分 type-only 和 value dependency；每条政策至少有允许与拒绝用例。
-- [ ] 第一批实现切片分别有 child task、行为回归、构建与文档验收；没有为目录外观产生不必要的行为或 schema 变化。
-- [ ] 保留 IPC caller policy、profile path guard、Tauri 命令登记和现有 runtime / AI / persistence contract tests。
-- [ ] 更新 architecture 文档时同步索引和代码锚点，`npm run docs:index`、`npm run docs:check`、`npm test`、`npm run build` 通过；全量测试按仓库并发规则协调运行。
-- [ ] 最终回填说明完成的边界规则、仍保留的例外、未实施候选及其重启条件，并由维护者确认长期架构结论后再进入 `done/`。
+- [x] 当前 architecture code map 覆盖所有生产顶层目录和主要 native command domain，并为每个标出 owner、入口和当前状态。
+- [x] suite / state、正式 authoring / playground、chat、assistant、updater 的核心对象各有唯一 owner，允许依赖与已知例外均有记录。
+- [x] 新增的依赖方向测试以 AST 识别静态 imports / re-exports，区分 type-only 和 value dependency；每条政策至少有允许与拒绝用例。
+- [x] 第一条实现切片记录为 child task `.1`，具有行为回归、构建与文档验收；未改变用户数据 schema 或 runtime behavior。其他边界候选分别立项为 `.2` / `.3`。
+- [x] 保留 IPC caller policy、profile path guard、Tauri 命令登记和现有 runtime / AI / persistence contract tests；全量测试通过。
+- [x] architecture 更新同步任务看板和代码锚点，`npm run docs:index`、`npm run docs:check`、`npm test`、`npm run build` 通过。
+- [ ] 最终回填说明完成的边界规则、仍保留的例外、未实施候选及其重启条件；维护者核验本次长期架构结论后收尾。
 
 ## 下一步
 
-先执行 Wave 1，提交当前目录 / native command domain 的 owner map 和依赖例外清单。完成人工审阅后，再将批准的稳定规则写入 architecture 事实文档，并为 Wave 2 和 Wave 3 建立可独立验收的子任务。
+Wave 1 / 2 与首条实现切片 `.1` 已完成。剩余 `state ↔ suite` contract 与 Console section/navigation contract 分别由 `.2` / `.3` 承接，不阻塞当前规则集；chat、assistant、updater 与组合根仍按真实变更热点选择独立 seam，不因文件大小机械拆分。最终收尾记录将列出其 owner、例外与重启条件。

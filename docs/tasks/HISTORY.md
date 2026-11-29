@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0185.1](./done/ZP-2026-0185.1-formal-action-authoring-owner-boundary.md) | 正式动作 authoring owner 与 playground 边界 | 2026-11-29 |
 | [ZP-2026-0181](./done/ZP-2026-0181-assistant-shared-workspace.md) | 桌宠助理共享工作区与用户数据分离 | 2026-11-28 |
 | [ZP-2026-0182](./done/ZP-2026-0182-ai-settings-provider-management-simplification.md) | AI 设置服务商管理界面精简 | 2026-11-28 |
 | [ZP-2026-0187](./done/ZP-2026-0187-blueprint-state-group-tabs.md) | 交互蓝图默认组与状态组标签导航 | 2026-11-28 |

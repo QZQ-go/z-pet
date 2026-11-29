@@ -10,7 +10,7 @@ import {
 import { createTauriAppScopedAiSettingsStore } from "./ai-settings-persistence";
 import { listenForAiSettingsReloadRequests } from "./ai-settings-reload-signal";
 import { createTauriLocalFileAiCredentialIntentDriver } from "./ai-tauri-credential-persistence";
-import { isTauriRuntime } from "../pet-app/runtime-environment";
+import { isTauriRuntime } from "../shell/runtime-environment";
 
 /**
  * AI 配置持久化统一 bootstrap（ZP-2026-0084）。

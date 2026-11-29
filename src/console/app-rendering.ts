@@ -43,9 +43,9 @@ import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
 import { createPetPerformanceProfile, type PetPerformanceProfile, type PetPerformancePowerMode } from "../runtime/pet-performance-profile";
 import { resolvePlatformOs } from "../pet-app/runtime-environment";
-import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
-import { renderActionWorkflowWorkspace } from "../playground/pet-playground-action-orchestration-workflow-demo";
-import type { ActionWorkflowWorkspaceState } from "../playground/pet-playground-action-orchestration-workflow-demo";
+import { createActionWorkflowPreviewData } from "../action-authoring/pet-action-workflow-preview";
+import { renderActionWorkflowWorkspace } from "../action-authoring/action-workflow-workspace";
+import type { ActionWorkflowWorkspaceState } from "../action-authoring/action-workflow-workspace";
 import {
 	renderActionEditorActionCardList,
 	renderActionEditorAdvancedWorkspace,

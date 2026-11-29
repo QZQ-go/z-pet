@@ -11,8 +11,8 @@
  * 不写死任何动画时长。
  */
 import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../state/pet-system-suite-template';
-import { createActionWorkflowPreviewData, mountActionWorkflowPreview } from './pet-action-workflow-preview';
-import type { PetActionWorkflowActionGroup } from './pet-action-orchestration-workflow-view-model';
+import { createActionWorkflowPreviewData, mountActionWorkflowPreview } from '../action-authoring/pet-action-workflow-preview';
+import type { PetActionWorkflowActionGroup } from '../action-authoring/pet-action-orchestration-workflow-view-model';
 import type { PetPlaygroundDemoDefinition } from './pet-playground-registry';
 
 /** 场景节拍：等待真实播放推进，不参与动画计算。 */

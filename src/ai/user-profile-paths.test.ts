@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 const runtimeState = vi.hoisted(() => ({ tauri: false }));
 const invokeMock = vi.hoisted(() => vi.fn());
 
-vi.mock("../pet-app/runtime-environment", () => ({
+vi.mock("../shell/runtime-environment", () => ({
 	isTauriRuntime: () => runtimeState.tauri,
 }));
 vi.mock("@tauri-apps/api/core", () => ({

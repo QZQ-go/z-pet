@@ -627,7 +627,7 @@ const EXPECTED_STYLE_IMPORTS = [
 	'./styles/console-action-templates.css',
 	'./styles/playground.css',
 	'./styles/playground-ui-governance.css',
-	'./styles/playground-action-orchestration-workflow.css',
+	'./styles/action-authoring-workflow.css',
 	'./styles/playground-motion-reel.css',
 	'./styles/gallery-preview.css',
 	'./styles/console-controls.css',
@@ -1020,6 +1020,8 @@ const STYLE_SHEET_CLASSIFICATIONS = {
 		'src/styles/motion-keyframes.css',
 	]),
 	acknowledgedDebt: new Set([
+		'src/styles/action-authoring-workflow.css',
+		// Legacy file link retained for historical blueprint records.
 		'src/styles/playground-action-orchestration-workflow.css',
 	]),
 } as const;
