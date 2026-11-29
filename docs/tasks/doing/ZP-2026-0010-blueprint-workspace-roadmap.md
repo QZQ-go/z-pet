@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠交互蓝图工作区开发路线
 Owner: qzq
 Created: 2026-09-04
-Updated: 2026-11-28
+Updated: 2026-11-29
 Scope: action-orchestration
 Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
 Parent: -
@@ -16,8 +16,9 @@ Related: docs/design/action-orchestration-workspace/README.md, docs/material/rep
 
 # 桌宠交互蓝图工作区开发路线
 
-## 当前交接摘要（2026-11-28）
+## 当前交接摘要（2026-11-29）
 
+- 2026-11-29 完成状态组导航观感返工：标签栏改为画布顶部居中悬浮的分段按钮组，质感与缩放工具、齿轮等画布浮动控件统一；按钮只保留组名单行（删除逐组线路数），容器高度与其他画布控件对齐；实时预览上移与工具组同排，工具栏左占位器为预览保留安全区，任何画布宽度都不遮挡。频率控件与齿轮组成右端簇并保持内容最小宽度，极窄时按钮组内部横向滚动；默认状态组、tablist / roving tabindex 不变。决策见 [0033](../../design/action-orchestration-workspace/decisions/0033-state-group-segmented-buttons.md)，验证记录：控制台蓝图 1280×720 / 1100×760 / 820×620 / 560×420（DPR 2）检查通过，含自由活动频率控件窄画布无遮挡、切换与 hover 状态确认。
 - 2026-11-28 完成交互蓝图状态组导航切片：默认进入动作节点最多的组，顶部标签显示组名与线路数；已更新 [0032](../../design/action-orchestration-workspace/decisions/0032-state-group-tabs-and-default.md) 和交互模型。当前实现与验收入口见下方代码落点和本轮验证记录。
 - 独立验收任务 [ZP-2026-0187](../done/ZP-2026-0187-blueprint-state-group-tabs.md) 已完成。1100×760、820×620、560×420 浏览器检查、全量测试、构建与文档门禁通过。
 - 阶段状态：本任务最初的 demo 验证范围已于 2026-09-07 完成（Wave 0–4 与 Go + Iterate 结论），此后只作为交互蓝图工作区的**父级路线任务**存在。工作区已作为正式控制台一级入口交付，不再有 standalone demo 阶段的未完成项。
@@ -83,6 +84,7 @@ Related: docs/design/action-orchestration-workspace/README.md, docs/material/rep
 | 2026-10-21 | 未绑定触发与动作提醒收进画布右下角待处理事项弹层 | [0024](../../design/action-orchestration-workspace/decisions/0024-canvas-pending-notices.md) |
 | 2026-10-25 | inspector 改为动作内容优先；素材改三列图卡；素材管理页改套组式大图卡片 | [0028](../../design/action-orchestration-workspace/decisions/0028-inspector-action-first-hierarchy.md)、[0029](../../design/action-orchestration-workspace/decisions/0029-inspector-material-thumbnail-grid.md)、[0030](../../design/action-orchestration-workspace/decisions/0030-material-pool-suite-style-grid.md) |
 | 2026-11-28 | 默认进入动作最多的状态组，导航改为展示各组线路数的横向标签栏 | [0032](../../design/action-orchestration-workspace/decisions/0032-state-group-tabs-and-default.md) |
+| 2026-11-29 | 状态组导航改为画布顶部居中悬浮分段按钮组（单行组名、与画布浮动控件同高），实时预览上移与工具组同排 | [0033](../../design/action-orchestration-workspace/decisions/0033-state-group-segmented-buttons.md) |
 
 ## 子任务与相关切片
 

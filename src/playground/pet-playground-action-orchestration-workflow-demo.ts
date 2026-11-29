@@ -440,21 +440,22 @@ function renderCreateActionAffordance(group: WorkflowStateGroup): string {
 }
 
 /**
- * 画布顶部工具组：状态组标签栏横贯顶部，齿轮菜单靠右。
- * 标签栏让用户第一眼看到所有状态组及其链路数，不再依赖下拉框。
+ * 画布顶部工具组：状态组按钮组悬浮于画布顶部居中，频率控件与齿轮菜单靠右。
+ * 按钮组与其他画布浮动控件同质感、同高度，组名直接可见，不再依赖下拉框。
  */
 function renderCanvasToolbar(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, editable: boolean): string {
 	const tabs = data.viewModel.stateGroups.map((state) => {
 		const active = state.id === group.id;
-		const meta = `${state.chains.length} 条`;
-		return `<button type="button" class="pet-action-workflow__state-tab${active ? ' is-active' : ''}" role="tab" aria-selected="${active}" data-action-workflow-state-option="${state.id}" tabindex="${active ? '0' : '-1'}"><span class="pet-action-workflow__state-tab-label">${escapeHtml(state.navLabel)}</span><span class="pet-action-workflow__state-tab-meta">${meta}</span></button>`;
+		return `<button type="button" class="pet-action-workflow__state-tab${active ? ' is-active' : ''}" role="tab" aria-selected="${active}" data-action-workflow-state-option="${state.id}" tabindex="${active ? '0' : '-1'}"><span class="pet-action-workflow__state-tab-label">${escapeHtml(state.navLabel)}</span></button>`;
 	}).join('');
 	return `<div class="pet-action-workflow__canvas-toolbar" data-action-workflow-canvas-toolbar>
 		<nav class="pet-action-workflow__state-tabs" role="tablist" aria-label="蓝图状态组" data-action-workflow-state-navigation>
 			${tabs}
 		</nav>
-		${renderFreeActivityFrequencyControl(data, group, editable)}
-		${renderWorkspaceToolbar(group)}
+		<div class="pet-action-workflow__canvas-toolbar-end">
+			${renderFreeActivityFrequencyControl(data, group, editable)}
+			${renderWorkspaceToolbar(group)}
+		</div>
 		<select data-action-workflow-state-select aria-label="状态组" hidden>
 			${data.viewModel.stateGroups.map((state) => `<option value="${state.id}"${state.id === group.id ? ' selected' : ''}>${escapeHtml(state.navLabel)}</option>`).join('')}
 		</select>

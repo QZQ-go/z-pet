@@ -37,7 +37,8 @@
 | [0029](./0029-inspector-material-thumbnail-grid.md) | inspector 动作素材使用三列图像网格 | accepted | 2026-10-25 |
 | [0030](./0030-material-pool-suite-style-grid.md) | 素材管理页使用套组式大图卡片 | accepted | 2026-10-25 |
 | [0031](./0031-inspector-header-title-only.md) | inspector 头部收敛为对象标题，触发入口不再以 kicker / chips 重复 | accepted | 2026-11-28 |
-| [0032](./0032-state-group-tabs-and-default.md) | 初次进入默认展示动作最多的状态组，并以横向标签导航 | accepted | 2026-11-28 |
+| [0032](./0032-state-group-tabs-and-default.md) | 初次进入默认展示动作最多的状态组，并以横向标签导航 | accepted / partial superseded by 0033 | 2026-11-28 |
+| [0033](./0033-state-group-segmented-buttons.md) | 状态组导航改为画布顶部居中的分段按钮组 | accepted | 2026-11-29 |
 
 ## 状态
 

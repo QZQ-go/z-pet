@@ -1,9 +1,9 @@
 # 0032：默认进入动作最多的状态组，并以标签栏呈现状态导航
 
-> 状态：accepted
+> 状态：accepted / partial superseded by 0033
 > 日期：2026-11-28
 > 影响范围：正式控制台与 standalone 蓝图的画布状态组导航
-> 关系：supersedes [0023](./0023-state-group-picker-canvas-toolbar.md) 的状态组下拉框形态；画布仍只渲染单个状态组，工具栏与齿轮的固定层级继续有效
+> 关系：supersedes [0023](./0023-state-group-picker-canvas-toolbar.md) 的状态组下拉框形态；画布仍只渲染单个状态组，工具栏与齿轮的固定层级继续有效；标签栏形态与左上位置由 [0033](./0033-state-group-segmented-buttons.md) 替代为画布顶部居中的分段按钮组，默认状态组、单组切换、tablist / roving tabindex 与内部横向滚动继续有效
 
 ## 背景
 
