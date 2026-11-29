@@ -8,7 +8,7 @@ Updated: 2026-11-29
 Scope: architecture-map, module-ownership, dependency-boundaries, governance
 Source: 2026-11-28 用户要求复核项目架构并制定长期模块治理方案
 Parent: -
-Children: ZP-2026-0185.1, ZP-2026-0185.2, ZP-2026-0185.3
+Children: ZP-2026-0185.1, ZP-2026-0185.2, ZP-2026-0185.3, ZP-2026-0185.4
 Depends-On: -
 Related: ZP-2026-0109, ZP-2026-0151, ZP-2026-0163, docs/material/reports/architecture-health-audit-2026-10-24.md, docs/material/reports/architecture-health-audit-2026-11-02.md
 
