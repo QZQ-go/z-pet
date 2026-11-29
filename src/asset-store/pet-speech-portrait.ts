@@ -1,5 +1,5 @@
 import { recommendSuiteAvatarCrop } from "./suite-avatar-image";
-import type { PetSuiteAvatarCrop } from "../state/pet-preferences-types";
+import type { PetSuiteAvatarCrop } from "../suite/pet-suite-model";
 
 /** Normalized source coordinates at the sides of the face, or viewport CSS pixels after projection. */
 export interface PetSpeechAnchor {

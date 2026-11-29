@@ -4,14 +4,15 @@ import { fileURLToPath } from 'node:url';
 // Node-side entry for the headless `.zpet` importer (ZP-2026-0148).
 //
 // The import pipeline lives in the browser bundle: its module graph reaches a
-// bundled `.webp` avatar through the state barrel, so plain Node ESM cannot load
+// bundled `.webp` avatar through preferences normalization, so plain Node ESM cannot load
 // it. Bundle one module graph through esbuild (bitmap loaders mapped to empty)
 // and import the output as a data URL, so every consumer shares a single
 // instance of the src modules instead of one copy per build.
 const entrySource = `
 export { parsePetSuitePackageArchive, readPetSuitePackageArchiveManifestJson, serializePetSuitePackageArchive } from '../src/suite/pet-suite-package-archive';
 export { createPetSuitePackageBundleFromEntries } from '../src/suite/pet-suite-package-source';
-export { importPetSuitePackageBundleWithResult, mapManifestIssueToFailureReason } from '../src/suite/pet-suite-package-import';
+export { importPetSuitePackageBundleWithResult } from '../src/state/pet-preferences-package-io';
+export { mapManifestIssueToFailureReason } from '../src/suite/pet-suite-package-import';
 export { diagnosePetSuitePackageManifest } from '../src/suite/pet-suite-package-manifest';
 export { createPetSuitePackageManifestFixture, createSingleMaterial, createFixtureActionGroup, createFixtureActionRoute, createSanitizedFixtureActionRoutes } from '../src/suite/pet-suite-package-manifest-fixture';
 export { sanitizePetPreferences } from '../src/state/pet-preferences-migration';

@@ -8,6 +8,13 @@ import {
 } from "../suite/pet-suite-package-install-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
+import { importPetSuitePackageBundleWithResult } from "../state/pet-preferences-package-io";
+import {
+	beginImportTransaction,
+	finishImportTransaction,
+	markImportAssetsInstalled,
+	markImportPreferencesCommitted,
+} from "../state/pet-preferences-imports-journal";
 import { isTauriRuntime } from "./runtime-environment";
 
 /**
@@ -43,10 +50,32 @@ export function startMainInstallExecutor(
 			getRevision: () => options.preferencesService.getRevision(),
 			reload: () => options.preferencesService.reload(),
 		},
-		operations: options.preferencesOperations,
-		driver: createTauriAppDataAssetStoreDriver(),
 		installedAssetRegistry: options.installedAssetRegistry,
-		executor: { id: createMainInstallExecutorId() },
+		executor: {
+			id: createMainInstallExecutorId(),
+			driver: createTauriAppDataAssetStoreDriver(),
+			operations: options.preferencesOperations,
+			journal: {
+				begin: beginImportTransaction,
+				markAssetsInstalled: markImportAssetsInstalled,
+				markPreferencesCommitted: markImportPreferencesCommitted,
+				finish: finishImportTransaction,
+			},
+			async stageImport(snapshot, bundle, driver, importOptions) {
+				const result = await importPetSuitePackageBundleWithResult(snapshot, bundle, driver, importOptions);
+				if (result.status === "failed") {
+					return { status: "failed", reason: result.reason ?? "install-failed" };
+				}
+				const suite = result.preferences.suiteLibrary.suites.find((candidate) => candidate.id === importOptions.suiteId);
+				return suite
+					? { status: "imported", suite, summary: result.summary }
+					: { status: "failed", reason: "install-failed" };
+			},
+			readAssetReferenceSnapshot() {
+				const snapshot = options.preferencesService.getSnapshot();
+				return snapshot ? JSON.stringify(snapshot) : "";
+			},
+		},
 	});
 
 	void service.startExecutor().catch((error: unknown) => {

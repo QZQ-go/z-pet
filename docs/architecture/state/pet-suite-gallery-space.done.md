@@ -191,7 +191,7 @@ Runtime、orchestrator、scheduler、image manager 和 renderer 不理解 suite 
 - `src/state/pet-preferences.ts`：当前 `PetSuite.galleryItems`、`PetGalleryItem`、suite library 和 package import/export 的主要事实位置；`PetPortableSuite` 已包含 suite gallery membership，并由 `exportActivePetSuitePackage()` / `importPetSuitePackage()` 保留。
 - `src/state/pet-preferences-service.ts`：当前 `updateActiveSuiteGalleryItems()` 会把图库变更写回 active suite，并同步 active suite 投影。
 - `src/state/pet-preferences-service-operations.ts`：`setActiveSuiteAvatar()` 经 `updateActiveSuiteGalleryItems()` 写入头像成品 / 裁切源成员，成员在写入时打上目标 `suiteId`。
-- `src/state/pet-preferences-suite-library.ts`：`sanitizeSuite()` 用 `normalizeSuiteGalleryItems()` 按「归属即所在套组」补标；`attachLegacyGalleryItemsToSuites()` 收窄旧数据通道。
+- `src/suite/pet-suite-normalization.ts` 的 `sanitizeSuite()` 用 `normalizeSuiteGalleryItems()` 按「归属即所在套组」补标。旧偏好投影的成员迁移经 `src/state/pet-preferences-suite-library.ts#attachLegacyGalleryItemsToSuites`。
 - `src/state/pet-suite-gallery-contamination-repair.ts`：已确认证据的残留修复规划、疑似诊断与提交身份；`src/state/pet-preferences-bootstrap.ts` 在 `convergeSuiteGalleryCatalog()` 之前用 raw repository 快照规划并经 CAS 提交，提交回读确认后才发布成功诊断。
 - `src/gallery/pet-gallery-upload.ts`：桌面上传先串行安装到 app data asset store，保存 `user:upload/` 引用与本机图片 URL；非 PNG / WebP 图片先解码为 PNG。浏览器预览保留 Data URL fallback。同批失败会回滚已安装素材，重叠上传通过队列避免覆盖素材索引。
 - `src/console/gallery-panel.ts`：上传开始时固定目标 suite id，完成后通过 `prependSuiteGalleryItems()` 把新图片按本批顺序置于该套组最新图库的首位；用户期间切换套组不会把图片写入另一只桌宠。其他需要保留历史顺序的合并路径继续使用 `appendSuiteGalleryItems()`。

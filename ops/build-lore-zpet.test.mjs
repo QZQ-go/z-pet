@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildLoreZpetArchive } from './build-lore-zpet.mjs';
 import { parsePetSuitePackageArchive } from '../src/suite/pet-suite-package-archive';
-import { importPetSuitePackageBundleWithResult } from '../src/suite/pet-suite-package-import';
+import { importPetSuitePackageBundleWithResult } from '../src/state/pet-preferences-package-io';
 import { sanitizePetPreferences } from '../src/state/pet-preferences';
 import { createSystemBackedPetSuiteManifest } from '../src/suite/pet-suite-package-factory';
 import { DEFAULT_PET_TRIGGER_BINDINGS } from '../src/state/pet-trigger-bindings';

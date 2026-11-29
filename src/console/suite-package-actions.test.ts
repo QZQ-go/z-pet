@@ -129,7 +129,7 @@ function createInstallService(outcome: unknown) {
 	return { submit: vi.fn(async () => outcome) };
 }
 
-vi.mock("../suite/pet-suite-package-export", () => ({
+vi.mock("../state/pet-preferences-package-io", () => ({
 	exportActivePetSuitePackageArchive: exportActivePetSuitePackageArchiveMock,
 }));
 

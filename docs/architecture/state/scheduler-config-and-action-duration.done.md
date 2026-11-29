@@ -6,9 +6,9 @@
 > 更新触发：核对 canonical V2 动作时长、scheduler-only 配置、旧本机数据迁移与包版本边界
 > Verified: 2026-10-07
 > Code-Anchor: `src/runtime/pet-runtime-contract.ts#PetSchedulerConfig`
-> Code-Anchor: `src/state/pet-preferences-sanitizers.ts#sanitizeSchedulerConfig`
+> Code-Anchor: `src/suite/pet-suite-sanitizers.ts#sanitizeSchedulerConfig`
 > Code-Anchor: `src/state/pet-preferences-storage.ts#createStoredPetPreferencesValue`
-> Code-Anchor: `src/state/pet-preferences-suite-library.ts#createPortableSuite`
+> Code-Anchor: `src/suite/pet-suite-portable.ts#createPortableSuite`
 > Code-Anchor: `src/pet-app/runtime-projection.ts#createPetRuntimeProjectionFromPreferences`
 > Code-Anchor: `src/runtime/pet-scheduler.ts#createPetScheduler`
 
@@ -101,8 +101,8 @@ interface PetActionEditorSuiteActionGroupInput {
 - `src/runtime/pet-scheduler.ts` 的 delay / return scheduling 输入
 - `src/pet-app/runtime-projection.ts` 的 action group duration override
 - `src/state/pet-preferences-types.ts` 的 `PetSuite` 与 portable suite schema
-- `src/state/pet-preferences-sanitizers.ts` 与 migration / storage candidate
-- `src/state/pet-preferences-storage.ts` 的新保存格式与 `src/state/pet-preferences-suite-library.ts` 的 portable suite 导出
+- `src/suite/pet-suite-sanitizers.ts` 的 suite 字段校验与 preferences migration / storage candidate
+- `src/state/pet-preferences-storage.ts` 的保存格式与 `src/suite/pet-suite-portable.ts` 的 portable suite 导出
 - `src/suite/pet-suite-package-manifest.ts` 的 package 兼容
 - `docs/architecture/state/preferences-state.done.md`
 - `docs/architecture/runtime/pet-scheduler-design.done.md`

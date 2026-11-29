@@ -2,10 +2,12 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-28（ZP-2026-0181：用户素材迁入 profile 的 `data/assets/`，asset scope 改为按 profile 运行时登记；此前为 ZP-2026-0173 显式整包替换、恢复槽与资产引用保护）
+> 最后更新：2026-11-29（ZP-2026-0185.2：套组包与 preferences snapshot 的单向依赖）
 > Verified: 2026-11-21
 > Code-Anchor: src/state/pet-preferences-service-operations.ts#createPetPreferencesOperations
 > Code-Anchor: src/suite/pet-suite-package-install-service.ts#createPackageInstallService
+> Code-Anchor: src/suite/pet-suite-package-import.ts#stagePetSuitePackageBundle
+> Code-Anchor: src/state/pet-preferences-package-io.ts#importPetSuitePackageBundleWithResult
 > 更新触发：开放桌宠包格式、资产引用与回收、套组头像或外部创作工具读写边界变化；动作模板 package migration 与显式选择兼容边界变化
 
 ## 职责
@@ -435,7 +437,7 @@ PetVisualSlot
 
 导出按持久化成员关系收集素材，不做跨套组过滤：同一 `user` asset 可以同时属于多个套组（复制 / 导入后的合法候选），每个套组导出自己 gallery space 内的成员。跨套组泄漏的残留属于持久化数据问题，必须用 `src/state/pet-suite-gallery-contamination-repair.ts` 的显式证据修复，不能靠导出时按 assetId 过滤掩盖；否则真实归属套组激活时同一资产会被误删。
 
-当前 `src/suite/pet-suite-package-export.ts` 会先调用 `exportActivePetSuitePackage()` 生成 portable suite fact，再为 appearance refs、action group refs 和 suite gallery items 中的 user/imported assets 建立 package asset id，并通过同一个 user asset -> package asset map 去重。system asset ref 仍保留稳定 system asset id，不复制进 package。
+`src/state/pet-preferences-package-io.ts` 从 preferences snapshot 选择 active suite 或指定套组并取得其 portable DTO。随后 `src/suite/pet-suite-package-export.ts#exportPetSuitePackageArchive` 为 appearance refs、action group refs 和 suite gallery items 中的 user/imported assets 建立 package asset id，通过同一个映射去重。system asset ref 保留稳定 ID。
 
 `.zpet` authoring 入口 `ops/build-lore-zpet.mjs` 通过 `ops/load-suite-package-factory.mjs` 消费 `src/suite/pet-suite-package-factory.ts` 的 canonical system suite projection。它不再拥有独立的 action-group、trigger token 或 route 默认表；构建产物的 group id、route id、pool 选择和 V2 `triggerRef` 均来自同一套运行时模板事实。`src/suite/pet-asset-identity.ts` 规定素材身份优先级为 canonical `SuiteAssetRef` 解析结果、owner raw source、最后才是 resolved cache；raw source 与 cache 是运行时投影，不进入 portable manifest。
 
@@ -466,19 +468,19 @@ Hatch `interactionProfile` 是受 `contracts/hatch-interaction-profile.v2.json` 
 
 任一步失败都应回滚，不应留下半安装资源或半创建 suite。
 
-当前 `src/suite/pet-suite-package-import.ts` 会为每次导入生成新的 package instance id，把包内 package asset 安装为本机 `user:imported/<package-instance-id>/<asset-id>`，并重写 appearance refs、action group refs 与 gallery item refs。导入同一内容也会追加新的本地 suite 副本，不做内容级重复检测，不使用 `metadata.id` 作为本机 asset namespace。
+`src/suite/pet-suite-package-import.ts` 校验包，将 package asset 安装为本机 `user:imported/<package-instance-id>/<asset-id>`，并重写 appearance refs、action group refs 与 gallery item refs。state adapter 在素材重写后按当前库解析本机套组身份、同名编号与替换目标，交回套组供 staging 生成可选头像及恢复图库成员。state adapter 随后将该套组写入待提交的 preferences snapshot。导入同一内容也会追加新的本地 suite 副本，本机 asset namespace 取自 package instance id。
 
-异步安装完成后，控制台只把导入结果中的新套组提交到最新 preferences，不用安装开始时的快照覆盖整份偏好。提交时若 suite id 已被并发创建占用，会重新分配 id 并同步图库归属；期间已保存的设置、套组与当前 active suite 均保留。
+线上安装完成 staging 后，main 执行器以 job 已绑定的套组 ID 向最新 preferences 提交候选套组。普通安装按 operation ID 对账，保留期间保存的设置、套组和当前 active suite。显式替换和恢复还校验目标 revision。
 
 ### 免 UI 离线导入（ops 工具，ZP-2026-0148）
 
 `ops/import-zpet.mjs`（`npm run ops:import-zpet`）把同一套导入与提交语义搬到 Node，用于对**已停止实例**做离线安装：套组恢复、跨机搬运、给隔离 dev 实例或 E2E 准备数据。它不是产品通道；控制台只提供「导入桌宠包」，应用内助理 inbox 仍可接收 Agent / CLI 交付的包。
 
 - 行为边界：只接受停止的实例（检测到 z-pet 进程即拒绝，`--force` 才越过）；默认 dry-run，`--apply` 才写；写入前把 `state/` 与 `pet-images/installed-assets.json` 备份到 `local/backups/<日期>-<slug>/` 并写 SHA256SUMS；不切换 active suite，不碰 `ai-settings.json`、凭据与聊天数据。
-- 复用而非重写：校验与引用重写走 `src/suite/pet-suite-package-archive.ts` / `pet-suite-package-bundle.ts` / `pet-suite-package-import.ts`；套组提交走 `createPetPreferencesSaveCandidate` → `sanitizePetPreferences` → `createStoredPetPreferencesValue` → `PreferencesRepositoryEngine.commit`（kind `suite-import`），因此导入包不会绕过 package validation 直接写 suite library / preferences。
+- 离线导入复用 `src/state/pet-preferences-package-io.ts` 接入同一套 archive、bundle 校验和 asset ref 重写。套组提交依次经过 `createPetPreferencesSaveCandidate`、`sanitizePetPreferences`、`createStoredPetPreferencesValue` 和 `PreferencesRepositoryEngine.commit`（kind `suite-import`）。
 - 资产落盘走 `ops/zpet-fs-asset-store-driver.mjs`，逐条对齐 Rust 侧 `src-tauri/src/commands/app_data_assets.rs` 的边界：索引 revision CAS（写方自增）、原子写、私有目录、路径与 mime 校验、符号链接拒绝。
 - 幂等：package instance id 由包内容 sha256 派生（`zpet-<sha256 前 16>`），同包重跑复用同一批 `user:imported/<instance-id>/<asset-id>` 资产身份（替换而非追加）；`operationId` 同样由内容派生，命中回执即报 `already-imported` 并跳过写入，需要重复导入时用 `--operation-id` 显式指定。
-- 失败处理：不写 `state/imports/` journal（控制台路径本来也不写）；工具自身回滚本次新装资产与索引条目，且不会删除已被此前提交引用的资产身份，崩溃残留仅可能是孤儿文件（生产没有清理孤儿文件的 GC）。
+- 离线失败处理由工具回滚本次新装资产与索引条目，并保留此前提交已引用的资产身份。线上安装使用上述 journal 与提交回执对账。
 - 内容风险闸：默认拒绝含 `do-not-import` 的路径，避免把格式合法但内容已回退的归档包（见 ZP-2026-0138 / ZP-2026-0141）重新导入；越过得用 `--allow-archived-content`。
 - 已知差异：Node 侧透明边界预计算为 no-op（几何计算依赖 `window`/`document`），`transparentBounds` 由运行期几何提供者在需要时补齐。
 
@@ -565,7 +567,7 @@ Gallery 负责素材浏览、命名、预览和选择。它可以展示：
 
 ## 与 Preferences / App State 的边界
 
-`src/state/pet-preferences.ts` 及其同目录 helper 当前仍是持久化编解码、默认值、sanitize 和 migration 的主要边界。长期上，它可以保存 suite library 和 asset refs，但不应保存：
+`src/state/` 负责 preferences 和 suite library 的持久化编解码、迁移与版本提交，经 `pet-preferences-package-io.ts` 消费 `src/suite/` 的包服务。包服务通过注入的回调取得已解析的本地套组，线上执行器再通过注入的提交与 journal 接口落库。preferences schema 保存套组及其资源引用，并排除以下内容。
 
 - 大体积图片内容
 - 作者本机绝对路径
@@ -610,14 +612,15 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 
 当前已经存在的相关代码：
 
-- `src/state/pet-preferences.ts`：当前 `SuiteAssetRef`、`PetSuite`、`PetSuiteLibrary`、`PetGalleryItem`、`PetSuitePackage`、`PetPortableSuite`、`exportActivePetSuitePackage()`、`importPetSuitePackage()` 的事实位置。preferences / package 层已经保留 `appearanceRefs`、动作组 refs、`actionGroupsV2`、suite gallery membership 和 AI persona；runtime 仍通过解析后的运行时配置消费可加载 URL。
+- `src/suite/pet-suite-model.ts` 定义 `SuiteAssetRef`、`PetSuite` 和 `PetGalleryItem`。`src/suite/pet-suite-package-dto.ts` 定义 `PetSuitePackage` 和 `PetPortableSuite`。`src/state/pet-preferences-types.ts` 定义 `PetSuiteLibrary`，并为 suite types 提供旧入口兼容。
 - `src/asset-store/pet-asset-registry.ts`：当前最小 `AssetRegistry` / resolver 位置，负责把 `default-pet/<slot>` 这类 system asset id 解析成 bundled runtime URL；也支持通过调用方传入的 installed user asset registry 解析 `user:*` 逻辑 ID。真实 user asset registry 由 app data asset store 读取 index 后投影产生。
 - `src/asset-store/pet-installed-asset-store.ts`：installed user asset index 的最小纯数据边界，负责整理本机 user asset 条目、校验 user asset id / mime / size / image size，并投影出 resolver 可消费的 installed user asset registry；文件落盘、Tauri 文件 URL 转换和引用清理由 app data asset store 与 Tauri driver 承接。
 - `src/suite/pet-suite-package-manifest.ts`：portable suite package manifest 的最小纯数据边界，负责创建、解析、序列化和清洗 open package manifest，校验 package asset refs / assets / suite metadata / suite gallery membership，并把可分享套组包与本机 installed asset registry 的边界固定下来。
 - `src/suite/pet-suite-package-bundle.ts`：portable suite package bundle 的纯 TypeScript 校验层，负责在 zip、Tauri filesystem 或 UI 介入前，把已清洗的 manifest 与内存中的 package asset payload 对齐，校验 package refs、metadata 与 payload 一致性，并可保留可选 package preview payload，返回确定性的 bundle 结果或 `null`；它不读取文件、不计算 hash、不安装素材，也不触碰 suite library 状态。
 - `src/suite/pet-suite-package-archive.ts`：portable `.zpet` archive 的纯 TypeScript zip reader / writer，负责把 `PetSuitePackageBundle` 序列化为包含 `manifest.json`、`assets/*` 与可选 `thumbnails/preview.webp` 的 archive bytes，并从 archive bytes 读回 manifest、asset payload 与 preview payload 后复用 manifest / bundle 层校验；它不负责文件选择、Tauri 文件系统、导入 staging、hash 计算或安装到 app data asset store。
-- `src/suite/pet-suite-package-import.ts`：portable `.zpet` import staging 的最小编排边界，负责解析 archive bundle，为本次导入生成新的 package instance id，把 manifest 中的 `package` asset refs 安装为 `user:imported/<package-instance-id>/<asset-id>`，把 appearance refs、动作组 refs、动作组素材池与 gallery items 重写成本机 user refs，再追加为新的本地 suite。只有显式 `replaceSuiteId` 才替换指定本机 suite；普通导入仍追加新副本。导入后的 suite 会生成 `actionGroupsV2`，但公开 v1 manifest 仍保持兼容字段。当前已保证无效 archive 或安装异常会返回 `null`，不会改变 active suite；若导入过程中后续 asset 安装失败，会清理本次已经写入的 imported asset。
-- `src/suite/pet-suite-package-export.ts`：portable `.zpet` export 的最小服务边界，负责从 active suite 的 appearance refs、动作组 refs 与 suite gallery space 收集 user/imported asset refs，通过注入的 export driver 读取 installed asset bytes，整理 size / mime，生成 manifest assets 与 package asset payload，并复用 archive writer 输出 `.zpet` bytes。
+- `src/suite/pet-suite-package-import.ts` 提供 archive / bundle staging，校验包、安装资源、重写引用并生成可选头像。资产安装失败或调用方拒绝候选套组时，staging 回滚本次安装的资源。
+- `src/state/pet-preferences-package-io.ts` 提供基于 preferences snapshot 的导入导出入口。普通导入追加套组，传入显式 `replaceSuiteId` 时替换对应套组。待提交快照保留当前激活套组。
+- `src/suite/pet-suite-package-export.ts` 从已选择套组的 appearance refs、动作组 refs 与 suite gallery space 收集 user/imported asset refs，通过 export driver 读取 installed asset bytes，整理 size / mime，生成 manifest assets 与 package asset payload，并复用 archive writer 输出 `.zpet` bytes。
 - `src/asset-store/pet-app-data-asset-store.ts`：app data asset store 的文件层编排边界，负责通过注入的 app data driver 读取 / 清洗 installed asset index。每次安装使用独立 UUID 文件名，把相对路径保存在 version-1 index 的可选 `installedPath`；旧条目继续由 asset id / mime 推导原路径，无需迁移目录。安装前校验 PNG / WebP 文件头与图片尺寸，并写入 `imageSize`；支持 staging 的 driver 先写 staging 再 commit，随后用已读 `revision` CAS 更新 index。CAS 失败时按文件路径复查最新 index，只清理本次未被提交的文件；成功替换后尽力清理旧版本。删除先 CAS 移除条目，再删除捕获的文件版本，失败恢复保留最新同身份条目，避免覆盖另一窗口重装结果。Tauri index 写回使用 8 MiB 上限、单调 `revision` CAS、同目录临时文件同步后原子替换；symlink、坏 JSON 和未知 schema 拒绝写回。该模块同时提供按 `PetSuiteLibrary` 统计 user asset 引用、按 asset id 删除文件与 index 记录、以及清理未被 suite appearance / gallery membership / 旧 src 字段引用的孤儿 asset 的 GC 入口。`refreshInstalledAssetRegistry()` 把磁盘 index 中窗口内存 registry 快照缺失的资产就地合并进运行时 registry；preferences 读取路径在每次 load / revision reload 时同样执行，覆盖其他窗口。
 - `src/asset-store/pet-tauri-app-data-asset-store.ts` 与 `src-tauri/src/commands/app_data_assets.rs`：当前 Tauri app data driver 与 Rust command 边界，负责把 asset store 相对路径写入 `<profile>/data/assets/`，返回绝对文件路径，并通过 Tauri v2 `assetProtocol` / `convertFileSrc()` 生成 webview 可加载 URL；Tauri 文件层支持 `pet-images/.staging/<staging-id>/...` 临时写入、同根 `rename` commit、staging 清理，并继续拒绝路径逃逸与 symlink。index、image 与 staging 的访问统一检查整个托管根目录，根目录本身为 symlink 时拒绝读 / 写 / 删除；Unix 首次 image 安装或 staging 创建即以 0700 创建根目录，临时原子写入的 image / index 文件为 0600。asset protocol 的静态 scope 为空：壳层启动时只按当前 profile 的解析结果登记 `data/assets/` 与 `data/conversations/attachments/` 两棵子树（`register_user_data_asset_scope`），不允许聊天数据库、设置、凭据或整个数据目录，隔离 profile 也无法经 `asset://` 触达日常 profile。
 - `src/state/pet-preferences-service.ts`：当前 suite CRUD、active suite 切换与局部更新入口。

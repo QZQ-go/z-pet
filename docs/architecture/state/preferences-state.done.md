@@ -2,9 +2,11 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-28（ZP-2026-0181：canonical 迁入用户 profile `~/.zpet/data/suite-library/`；此前为 ZP-2026-0173 本机单槽套组恢复快照）
+> 最后更新：2026-11-29（ZP-2026-0185.2：preferences 快照与套组领域契约）
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化
-> Verified: 2026-11-21
+> Verified: 2026-11-29
+> Code-Anchor: src/state/pet-preferences-types.ts#PetSuiteLibrary
+> Code-Anchor: src/state/pet-preferences-repository.ts#PreferencesSnapshot
 > Code-Anchor: src/state/pet-preferences-repository-service.ts#createPetPreferencesRepositoryService
 > Code-Anchor: src/state/pet-preferences-bootstrap.ts#convergeInlineImages
 > Code-Anchor: src/state/pet-preferences-service-operations.ts#createPetPreferencesOperations
@@ -103,12 +105,13 @@
 ## 当前代码位置
 
 - `src/state/pet-preferences.ts`：public re-export 聚合入口
-- `src/state/pet-preferences-types.ts`：`PetPreferences`、`PetSuite`、图库项、套组 package 等 schema / type 定义与共享常量
-- `src/state/pet-preferences-sanitizers.ts`：偏好设置 clamp、sanitize 与旧字段兼容 helper
+- `src/state/pet-preferences-types.ts`：`PetPreferences`、`PetSuiteLibrary`、本机偏好和恢复快照的类型定义。套组类型由 `src/suite/pet-suite-model.ts` 定义，这里保留兼容重导出。
+- `src/state/pet-preferences-sanitizers.ts`：本机偏好设置 clamp 与 sanitize。套组、调度节奏和旧动作字段使用 `src/suite/pet-suite-sanitizers.ts`。
 - `src/state/pet-preferences-defaults.ts`：默认 preferences 创建入口
 - `src/state/pet-preferences-migration.ts`：preferences sanitize / migration assembly 入口
-- `src/state/pet-preferences-suite-package.ts`：active suite package import / export façade
-- `src/state/pet-preferences-suite-library.ts`：suite library sanitize、旧图库迁移、suite clone helper 与 portable `.zpet` package codec
+- `src/state/pet-preferences-suite-package.ts`：从快照选取待导出的套组，并将导入的 portable suite 追加或显式替换到库
+- `src/state/pet-preferences-package-io.ts`：供控制台、备份和离线导入使用的 preferences 适配入口，调用 `suite/` 的文件与资产 I/O
+- `src/state/pet-preferences-suite-library.ts`：整库 sanitize、active suite 同步及旧图库成员归属迁移。单套组规范化由 `src/suite/pet-suite-normalization.ts` 持有。
 - `src/state/pet-preferences-projection.ts`：active suite 投影、local app state sanitize 与保存前 local app state 同步 helper
 - `src/state/pet-preferences-storage.ts`：legacy storage JSON 兼容解析与保存前 candidate 组装 helper（legacy adapter，桌面 runtime 不直接消费）
 - `src/state/pet-preferences-repository.ts`：repository 接口、revision / CAS / 候选 / envelope 契约类型
@@ -130,12 +133,11 @@
 
 ## 当前边界判断
 
-当前项目已经有一个明确的共享配置入口：`src/state/pet-preferences.ts`。它在“读取 / 保存 / public re-export”这一层是统一的，这是当前架构的优点。当前也已经形成 `src/state/pet-preferences-service.ts` 作为 in-memory service，并把 service 内部的 active suite 状态 helper 下沉到 `src/state/pet-preferences-service-state.ts`，suite library / portable package helper 下沉到 `src/state/pet-preferences-suite-library.ts`，active suite / local app state projection helper 下沉到 `src/state/pet-preferences-projection.ts`，storage candidate helper 下沉到 `src/state/pet-preferences-storage.ts`，default preferences 下沉到 `src/state/pet-preferences-defaults.ts`，sanitize / migration assembly 下沉到 `src/state/pet-preferences-migration.ts`，active suite package import / export façade 下沉到 `src/state/pet-preferences-suite-package.ts`。
+现有读取、保存与重导出入口是 `src/state/pet-preferences.ts`。新增持久化调用通过 repository service 和 operations，使用 `PreferencesSnapshot`、revision 和 CAS 提交契约。整库规范化、旧偏好迁移及跨套组投影同步调用 `suite/` 的单套组规则。在线安装的日志、回执与提交通过主窗口注入的接口接入，具体 repository 和 journal 实现由 `state/` 持有。依赖规则见[架构地图](../codebase-organization.done.md)。
 
 但当前代码仍然存在需要持续收敛的问题：
 
 - 表面层（控制台面板、主窗口、聊天、故事、Lab）会消费较宽的 preferences snapshot，多数编辑已收敛到 operations 层局部 mutation，但仍需防止新的旁路直写
-- 某些 clamp / default helper 也被领域模块直接引用，导致“偏好设置 helper”与“领域规则 helper”开始混在一起
 - 主桌宠窗口位置已经从偏好设置迁到 Host Shell app data；preferences 中的旧字段仍保留 sanitize 和 clone 支持，用于旧数据迁移与兼容读取
 - 桌宠大小已经在主窗口装配层拆成 `configuredPetScale` 与 `initialEffectivePetScale`：前者来自 `PetPreferences.petScale` 并用于 resize 初始草稿和保存入口，后者由当前屏幕能力和主窗口用户可调上限 clamp 后用于首屏渲染、窗口布局同步和运行时显示
 - legacy localStorage 自动采集已删除（ZP-2026-0070，原计划“保留一个发布周期”由维护者按项目阶段裁决提前退场）：canonical 未建立时直接初始化默认值，存量数据走控制台手动导入/恢复通道

@@ -10,6 +10,8 @@
 > Code-Anchor: src/console/app.ts#mountPetConsoleApp
 > Code-Anchor: src/chat/pet-chat-app.ts#mountPetChatApp
 > Code-Anchor: src/state/pet-preferences-repository-service.ts#createPetPreferencesRepositoryService
+> Code-Anchor: src/suite/pet-suite-model.ts#PetSuite
+> Code-Anchor: src/suite/pet-suite-normalization.ts#sanitizeSuite
 > Code-Anchor: src/suite/pet-suite-package-manifest.ts#parsePetSuitePackageManifestJson
 > Code-Anchor: src/runtime/pet-runtime.ts#createPetRuntime
 > Code-Anchor: src/assistant/assistant-app-tools.ts#createAssistantAppToolExecutor
@@ -45,9 +47,9 @@
 - `lab/`：Hatch / 桌宠实验室 authoring workspace 的冻结实现，承接历史生成任务、内部人设图 / 槽位素材 / 配置页、provider 凭据和安装前审阅 UI；当前不作为产品入口挂载，独立 `?view=lab` 仅作为开发 fallback / 历史验证入口保留
 - `ai/`：AI Gateway、provider / model 连接绑定、Tauri runner、凭据边界、设置与连接诊断、聊天运行事件和 AI 动作意图 dispatcher；provider 执行由 native Pi 层与 `ops/pi/` worker 承接，前端不再保留 AI SDK 执行器
 - `runtime/`：桌宠行为运行时、调度器、编排器、motion contract / lifecycle、renderer、stage、mode state、反馈语义、hit test 和 runtime-facing projection contract
-- `state/`：preferences codec、defaults、sanitize、migration、service、service state、storage candidate、suite library / portable package helper、active suite package import / export facade、projection、appearance preferences 与 control surface settings 桥接
+- `state/`：preferences / suite library 快照与 revision、跨窗口 service、存储编解码与迁移、active suite 投影、包导入导出的快照适配及 import journal
 - `asset-store/`：appearance / slot binding 基础类型、asset registry、bundled asset catalog、installed asset store、app data asset store、Tauri app data driver、asset geometry、visual frame、image manager 和 geometry helper
-- `suite/`：`.zpet` package manifest / bundle / archive / import / export / open / save、suite asset resolver、动作编辑 canonical model 与默认套组导入适配
+- `suite/`：`PetSuite` schema、单套组规范化、默认模板、suite asset resolver、动作组 V2 与 routes，以及 `.zpet` DTO / manifest / archive / 安装流程
 - `shell/`：Tauri / browser 窗口 helper，包括主窗口、控制台窗口、聊天窗口和图库预览窗口的创建、聚焦、URL 与 fallback
 - `chat/`：聊天窗口 UI、聊天 bootstrap、history store、session state / persistence / search controller、AI responder adapter、chat action event 和 runtime adapter
 - `gallery/`：图库预览窗口 UI、图库 usage / membership 投影
@@ -77,8 +79,8 @@
 | `console/` | `console/app.ts#mountPetConsoleApp` 与 section render / interaction API | 控制台 composition root；业务数据经各领域 repository / service | 下游 state、suite、action-authoring、gallery、AI、assistant、skills、update、shell；测试共置 `console/`。正式 surface |
 | `chat/` | `pet-chat-app.ts#mountPetChatApp`；会话模型与 persistence controller | chat composition root；桌面会话由 native SQLite store 持久化，浏览器使用 sandbox / memory adapter | 下游 AI、assistant、state、shell、runtime projection；测试共置 `chat/`。正式 surface |
 | `runtime/` | `pet-runtime.ts#createPetRuntime`、runtime contract / projection type / scheduler / renderer | 不拥有用户持久化；消费由 `pet-app/runtime-projection.ts` 组装的 runtime projection | 下游 asset-store、state 与 suite contracts；不依赖 surface 或 pet-app。测试共置。正式领域 |
-| `state/` | `pet-preferences-repository-service.ts#createPetPreferencesRepositoryService`、operations / service / codec | preferences 与 suite-library snapshot / revision 由此层协调；桌面 canonical storage 由 profile/native repository 承接 | 下游 suite、runtime、asset-store、shell runtime detection 与 gallery operation；测试共置。正式用户状态领域 |
-| `suite/` | `pet-suite-package-manifest.ts#parsePetSuitePackageManifestJson`、package import / export / install 与 action model | 负责 suite package contract、action model 和变换，不是用户 profile repository | 下游 asset-store、state schemas / policy、runtime action contract 和少量 shell command adapter；测试共置。正式领域 |
+| `state/` | `pet-preferences-types.ts`、`pet-preferences-repository.ts` 和 `pet-preferences-repository-service.ts#createPetPreferencesRepositoryService` | 拥有 `PetPreferences` / `PetSuiteLibrary` 快照、active suite 投影、revision / CAS 与导入日志；桌面持久化由 profile/native repository 承接 | 下游 suite、runtime、asset-store、shell runtime detection 与 gallery operation；测试共置。正式用户状态领域 |
+| `suite/` | `pet-suite-model.ts`、`pet-suite-normalization.ts#sanitizeSuite`、`pet-action-group-v2.ts`、`pet-action-routes.ts`、`pet-suite-package-manifest.ts#parsePetSuitePackageManifestJson` | 拥有单套组模型与不变量、动作与包契约，提供包读取、校验、暂存、导出和安装流程 | 下游 asset-store、runtime action contract 和少量 shell command adapter。包相关流程由调用方提供偏好与日志接口；测试共置。正式领域 |
 | `asset-store/` | asset registry / store / geometry 与 image manager API | user assets 由 profile 的 assets 区及 native app-data adapter 持久化 | 下游由 runtime、suite、gallery、surface 消费；测试共置。正式领域 / I/O adapter |
 | `gallery/` | preview surface、usage / membership projection、upload adapter | membership canonical fact 属于 active suite preferences；图片资源属于 asset-store | 下游 state、asset-store、runtime 与 shell；测试共置。正式辅助 surface |
 | `ai/` | AI Gateway、provider / model / credential persistence 与 routing contracts | 桌面凭据与 AI settings 由 user profile persistence adapter 处理 | 下游 chat、assistant、console；provider 执行在 Pi host runtime。测试共置。正式领域 / adapter |
@@ -124,15 +126,15 @@ Tauri command facade 保留 IPC payload、command policy 和 host 调用边界�
 
 | 当前边 | 代码证据 | 解释 / 治理方向 |
 | --- | --- | --- |
-| `state ↔ suite` | state sanitizers / package helper 使用 suite action / package API；suite action updates / package code 使用 state schemas、sanitizers 与 template | 双向边横跨 suite canonical model 与 preferences repository。Wave 3 需先按 model、invariant、repository 分出单向 contract，不把现状误写为目标依赖 |
+| `state → suite` | 类型依赖包括 `PetSuite`、动作组 V2、routes 与 portable DTO。值依赖包括单套组规范化、模板、迁移、投影及包暂存 / 导出 | `src/module-boundaries.test.ts` 拒绝 suite 到 state 的类型和值导入。在线安装由 `pet-app/install-executor.ts` 注入 suite 所声明的暂存、写入与 import journal 接口 |
 | `console → action-authoring`, `playground → action-authoring` | `console/app-rendering.ts` / `app-section-interactions.ts` 使用 feature API；`playground/pet-playground-registry.ts` 注册 standalone adapter | 已完成首批 owner 收敛。feature 对少量 console markup / select primitives 有窄依赖，surface composition 与 suite / runtime model 均不转交给 console |
-| `runtime → state` | `runtime/pet-runtime.ts` 消费运行时配置与 trigger contract；`runtime/pet-runtime-projection.ts` 拥有 runtime-facing projection shape | runtime 配置由 `pet-app/runtime-projection.ts` 组装；runtime 不读取 preferences JSON 或依赖 `pet-app` composition helper |
+| `runtime → state` | `runtime/pet-runtime.ts` 消费兼容的偏好常量，`runtime/pet-runtime-projection.ts` 使用 capability 类型 | runtime 配置由 `pet-app/runtime-projection.ts` 组装；runtime-facing shape 由 `runtime/pet-runtime-projection.ts` 定义 |
 | `runtime → suite` | `runtime/pet-runtime-projection.ts` type-imports action-group and route projection types from `suite/` | 这是当前 DTO 形状复用边，不带 suite package I/O；若 runtime DTO 不再需要 editor compatibility types，再独立评估迁移，不将类型重复落入 runtime |
 | `state → shell` | `state/pet-preferences-bootstrap.ts` 使用 `shell/runtime-environment.ts` | state bootstrap 通过 host runtime detection contract 选择 repository，不依赖主窗口组合目录；旧 `pet-app/runtime-environment.ts` 留作 re-export |
 | `state ↔ gallery` | gallery projection 读取 suite-scoped preferences；state preference operations 使用 gallery usage / deletion planning | membership 的持久化 owner 是 state / suite，gallery owner 提供 usage projection。行为消费方向要收窄到窄型 contract |
 | `suite → shell` | package open / save 使用 `shell/tauri-command-policy` | 仅用于 host command I/O adapter，是受限例外；suite schema、validation 和变换不能依赖 window composition |
 
-以上 owner 表区分当前实现边与已完成方向。TS AST policy 当前禁止 `runtime`、`state`、`suite`、`ai`、`asset-store` 导入 console / playground / bootstrap / pet-app composition 目录，也禁止正式 console 导入 playground。owner map 仍记录未由此策略约束的跨域边和窄 adapter 例外。
+TS AST policy 禁止 `runtime`、`state`、`suite`、`ai`、`asset-store` 导入 console / playground / bootstrap / pet-app composition 目录，也禁止正式 console 导入 playground，以及 suite 反向导入 state。策略识别 type-only、混合导入、重导出和字面量动态导入。
 - `assets/`：Vite 静态图片资源目录，只放 WebP / SVG 等打包素材，不承接 TypeScript 领域代码
 
 Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合根，具体命令已拆入：

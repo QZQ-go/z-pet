@@ -1,7 +1,7 @@
-import { createDefaultTemplateSeededSuite } from '../state/pet-system-suite-template';
+import { createDefaultTemplateSeededSuite } from './pet-system-suite-template';
 import { clonePetSuiteActionGroupsV2 } from './pet-action-group-v2';
 import { derivePetActionRoutesFromLegacy } from './pet-action-routes';
-import { DEFAULT_PET_TRIGGER_BINDINGS } from '../state/pet-trigger-bindings';
+import { DEFAULT_PET_TRIGGER_BINDINGS } from './pet-trigger-bindings';
 import type { PetSuitePackageManifest, PetSuitePackageMetadata } from './pet-suite-package-manifest';
 
 /** Canonical built-in facts for Node authoring adapters and runtime exports. */

@@ -1,0 +1,134 @@
+import { invoke } from '@tauri-apps/api/core';
+import { expect, it, vi } from 'vitest';
+import type { AppDataAssetStoreDriver } from '../asset-store/pet-app-data-asset-store';
+import type { InstallJobClient, InstallJobSnapshot } from './pet-install-job-client';
+import { createDefaultTemplateSeededSuite } from './pet-system-suite-template';
+import { serializePetSuitePackageArchive } from './pet-suite-package-archive';
+import { createPetSuitePackageBundle } from './pet-suite-package-bundle';
+import { createSystemBackedPetSuiteManifest } from './pet-suite-package-factory';
+import { createPackageInstallService } from './pet-suite-package-install-service';
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+
+it.each(['committed', 'commit-outcome-unknown'] as const)(
+	'keeps the install journal aligned with a %s repository outcome',
+	async (commitStatus) => {
+		const suite = { ...createDefaultTemplateSeededSuite(), id: 'suite-imported' };
+		const snapshot = {
+			suiteLibrary: { suites: [createDefaultTemplateSeededSuite()] },
+			suiteRecoverySlots: {},
+			suiteRecoveryCorruptSuiteIds: [],
+		};
+		const metadata = { id: 'test-suite', name: suite.name, author: '', version: '', description: '' };
+		const bundle = createPetSuitePackageBundle(createSystemBackedPetSuiteManifest(metadata), {});
+		if (!bundle) throw new Error('Expected a valid test package');
+		vi.mocked(invoke).mockResolvedValue(Array.from(await serializePetSuitePackageArchive(bundle)));
+
+		const job: InstallJobSnapshot = {
+			operationId: 'operation-install',
+			requestId: 'request-install',
+			instanceId: 'instance-test',
+			origin: 'console',
+			sourceKind: 'zpet',
+			payloadPath: '/package.zpet',
+			payloadSha256: 'a'.repeat(64),
+			payloadBytes: 1,
+			contentPolicyVersion: 1,
+			plannedSuiteId: suite.id,
+			packageInstanceId: 'install-operation-install',
+			status: 'queued',
+			attempt: 1,
+			executionEpoch: 1,
+			createdAt: 0,
+			updatedAt: 0,
+		};
+		const events: string[] = [];
+		const complete = vi.fn(async () => {
+			events.push('job-completed');
+			return { ...job, status: 'committed' as const };
+		});
+		const client: InstallJobClient = {
+			submit: vi.fn(),
+			status: vi.fn(),
+			list: vi.fn(),
+			registerExecutor: vi.fn(),
+			claim: vi.fn().mockResolvedValueOnce(job).mockResolvedValue(null),
+			markInstalling: vi.fn().mockResolvedValue(job),
+			complete,
+			onChanged: vi.fn(),
+			onWake: vi.fn(),
+		};
+		const driver: AppDataAssetStoreDriver = {
+			readIndexJson: vi.fn().mockResolvedValue(null),
+			writeIndexJson: vi.fn(),
+			writeAssetFile: vi.fn(),
+			deleteAssetFile: vi.fn(),
+			assetPathToSrc: (path) => path,
+		};
+		const service = createPackageInstallService({
+			client,
+			preferences: {
+				getSnapshot: () => snapshot,
+				getRevision: () => 8,
+				reload: vi.fn(),
+			},
+			executor: {
+				id: 'main-test',
+				driver,
+				journal: {
+					async begin(input) {
+						expect(input).toMatchObject({
+							kind: 'suite-import',
+							operationId: job.operationId,
+							packageIds: [job.packageInstanceId],
+						});
+						events.push('journal-begun');
+					},
+					async markAssetsInstalled() { events.push('assets-recorded'); },
+					async markPreferencesCommitted() { events.push('commit-recorded'); },
+					async finish() { events.push('journal-finished'); },
+				},
+				async stageImport(capturedSnapshot, _bundle, assetDriver, options) {
+					expect(capturedSnapshot).toBe(snapshot);
+					expect(assetDriver).toBe(driver);
+					expect(options).toMatchObject({
+						suiteId: suite.id,
+						trustImportedPersona: true,
+						trustImportedKnowledgeSkill: true,
+					});
+					expect(options.createPackageInstanceId?.()).toBe(job.packageInstanceId);
+					events.push('package-staged');
+					return {
+						status: 'imported',
+						suite,
+						summary: { suiteName: suite.name, assetCount: 0, galleryItemCount: 0, hasPreview: false },
+					};
+				},
+				operations: {
+					async appendImportedSuite(imported, options) {
+						expect(imported).toBe(suite);
+						expect(options).toEqual({ operationId: job.operationId, suiteId: suite.id });
+						events.push('commit-attempted');
+						return { status: commitStatus };
+					},
+				},
+				readAssetReferenceSnapshot: () => JSON.stringify(snapshot),
+			},
+		});
+
+		await service.drainNow();
+
+		expect(events.slice(0, 4)).toEqual(['journal-begun', 'package-staged', 'assets-recorded', 'commit-attempted']);
+		expect(events.slice(4)).toEqual(commitStatus === 'committed'
+			? ['commit-recorded', 'journal-finished', 'job-completed']
+			: []);
+		if (commitStatus === 'committed') {
+			expect(complete).toHaveBeenCalledWith(expect.objectContaining({
+				operationId: job.operationId,
+				suiteId: suite.id,
+				committedRevision: 8,
+			}));
+		}
+		expect(driver.deleteAssetFile).not.toHaveBeenCalled();
+	},
+);

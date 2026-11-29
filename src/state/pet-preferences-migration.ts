@@ -1,3 +1,4 @@
+import { createFallbackSuite } from '../suite/pet-suite-normalization';
 import {
   clampDividerPercent,
   clampPetScale,
@@ -14,7 +15,6 @@ import {
 } from './pet-preferences-projection';
 import {
   attachLegacyGalleryItemsToSuites,
-  createFallbackSuite,
   sanitizeSuiteLibrary,
   type PetPreferencesCandidate,
 } from './pet-preferences-suite-library';

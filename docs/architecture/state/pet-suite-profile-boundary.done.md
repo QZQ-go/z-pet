@@ -2,8 +2,12 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-25（补齐 `chatStage` 编辑、异步持久化与切套组隔离）
+> 最后更新：2026-11-29（ZP-2026-0185.2：套组模型与偏好快照的单向依赖）
 > 更新触发：桌宠套组、套组图库空间、套组切换、套组导入导出、跨用户分享、头像展示身份、AI 配置或敏感凭据边界变化
+> Verified: 2026-11-29
+> Code-Anchor: src/suite/pet-suite-model.ts#PetSuite
+> Code-Anchor: src/suite/pet-suite-normalization.ts#sanitizeSuite
+> Code-Anchor: src/state/pet-preferences-suite-library.ts#sanitizeSuiteLibrary
 
 ## 职责
 
@@ -118,14 +122,9 @@
 
 ## 与 Preferences / App State 的边界
 
-当前 `Preferences / App State` 已经负责持久化配置、默认值、sanitize、migration 和跨窗口共享。未来引入套组后，它仍然应承接应用内配置事实，但不能继续把所有长期数据都理解成单个全局桌宠配置。
+`state/` 负责偏好快照、revision 和跨窗口共享。`PetSuiteLibrary` 保存本机套组集合和当前激活 ID，`PetPreferences` 持有该库、active suite 投影、本机偏好与恢复快照。`src/state/pet-preferences-repository-service.ts` 提供快照、订阅和提交入口。
 
-长期目标应拆成两层：
-
-1. `Suite Library`：保存本机拥有的套组集合、当前激活套组，以及套组级持久数据
-2. `Local App State`：保存窗口、布局、临时 UI 和本机使用习惯
-
-`src/state/pet-preferences.ts` 及其同目录 helper 仍应是持久化编解码、默认值、sanitize 和 migration 的主要边界；`src/state/pet-preferences-service.ts` 仍应是应用内快照、订阅和局部更新的主要边界。主窗口、控制台和图库预览只应通过这些边界消费或更新配置，不应各自拼装整份套组事实。
+`suite/` 定义单个 `PetSuite` 及其身份、素材引用、动作、默认模板和兼容规范化规则。`state/` 通过类型导入组合快照，通过值导入执行规范化和投影。包暂存、导出与安装留在 `suite/`，由调用方提供用来读写快照及导入日志的接口。生产代码的导入检查覆盖类型和值两种依赖。
 
 ## 与 Pet Runtime 的边界
 
@@ -277,17 +276,18 @@ AI 能力必须拆分为两类配置：
 
 文件与笔记助理按本机 suiteId 关联独立 app data 目录，空间、权限、任务记录和备份均不进入 `.zpet` 或 suite persona。新建、复制、默认模板副本与导入使用全新 UUID 身份；旧套组 ID 原位保留，改名不改变身份。删除后再次新建也不会复用旧 ID，从而避免重新关联保留的私人资料或完全开放模式。
 
-删除套组保留成果目录，确认界面提供“打开保留空间”；恢复与清理文件由用户显式处理。外部资源任务授权不跨任务、跨套组或导入继承。代码位于 `src/state/pet-suite-local-id.ts` 和 `src-tauri/src/commands/assistant/`，详细边界见 [助理文件工作架构](../ai/companion-assistant-workspace.done.md)。
+删除套组保留成果目录，确认界面提供“打开保留空间”；恢复与清理文件由用户显式处理。外部资源任务授权不跨任务、跨套组或导入继承。代码位于 `src/suite/pet-suite-local-id.ts` 和 `src-tauri/src/commands/assistant/`，详细边界见 [助理文件工作架构](../ai/companion-assistant-workspace.done.md)。
 
 ## 当前代码位置
 
 当前套组实现已经落地在统一 suite library 模型上。相关现有边界如下：
 
-- `src/state/pet-preferences.ts` 及其同目录 helper：`PetSuite`、`PetSuiteLibrary`、suite-scoped `galleryItems`、AI persona、`PetSuite.chatStage`（`src/state/pet-chat-stage-profile.ts` 定义 schema/sanitize/clone）、package import/export、默认值、sanitize 和兼容旧字段的主要事实位置。
-- `src/state/pet-preferences-service.ts`：应用内偏好设置快照、订阅、局部更新和回写；负责 suite CRUD、active suite 切换、图库 membership 更新、动作组编辑写回与删除护栏。
+- `src/suite/pet-suite-model.ts`、`src/suite/pet-suite-normalization.ts`：套组、素材引用、图库成员及单套组规范化。`src/suite/pet-chat-stage-profile.ts` 定义聊天舞台 profile。
+- `src/state/pet-preferences-types.ts`、`src/state/pet-preferences-repository.ts`：套组库、偏好快照、revision、CAS 和回执契约。`src/state/pet-preferences-service-operations.ts` 负责套组 CRUD、激活切换、图库成员更新与动作写回。
 - `src/pet-app.ts`：主桌宠窗口把 active suite 投影为 runtime-facing config。
 - `src/console/app.ts`：控制台套组管理、动作编辑、图库展示、AI/persona 设置与 `.zpet` 导入导出入口。
-- `src/suite/pet-action-editor-model.ts`：动作组的控制台可编辑投影。
+- `src/suite/pet-action-group-v2.ts`、`src/suite/pet-action-routes.ts`：canonical 动作组与触发线路。`src/suite/pet-action-editor-model.ts` 提供控制台编辑投影。
+- `src/suite/pet-suite-package-dto.ts`、`src/suite/pet-suite-portable.ts`：portable suite DTO 及兼容编解码。控制台和离线导入经 `src/state/pet-preferences-package-io.ts` 连接偏好快照。
 - `src/suite/pet-suite-package-manifest.ts`、`src/suite/pet-suite-package-export.ts`、`src/suite/pet-suite-package-import.ts`：portable `.zpet` manifest、导出 archive、导入 staging 与 suite gallery membership 恢复边界。
 - `src/asset-store/pet-app-data-asset-store.ts`、`src/asset-store/pet-tauri-app-data-asset-store.ts`、`src-tauri/src/commands/app_data_assets.rs`、`src-tauri/src/commands/window.rs`：app data asset store、Tauri 文件写入 / staging / asset protocol 与原生命令边界。
 - `src/gallery/pet-gallery-preview-app.ts`：图库预览与命名写回。

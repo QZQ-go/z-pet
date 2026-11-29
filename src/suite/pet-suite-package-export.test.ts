@@ -6,11 +6,11 @@ import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 import { parsePetSuitePackageArchive } from './pet-suite-package-archive';
 import { createSystemBackedPetSuiteManifest } from './pet-suite-package-factory';
 import { createPetSuitePackageBundle } from './pet-suite-package-bundle';
-import { importPetSuitePackageBundleWithResult } from './pet-suite-package-import';
 import {
   exportActivePetSuitePackageArchive,
-  type PetSuitePackageExportDriver,
-} from './pet-suite-package-export';
+  importPetSuitePackageBundleWithResult,
+} from '../state/pet-preferences-package-io';
+import type { PetSuitePackageExportDriver } from './pet-suite-package-export';
 
 function createWebpBytes(width = 1, height = 1): Uint8Array {
   return new Uint8Array([

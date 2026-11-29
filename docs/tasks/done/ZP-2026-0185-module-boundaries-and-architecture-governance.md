@@ -172,6 +172,6 @@ Wave 1 / 2 与首条实现切片 `.1` 已完成。剩余 `state ↔ suite` contr
 
 2026-11-29 完成本路线交付。Wave 1 owner map 与 code anchors、Wave 2 AST import policy 和 action authoring 首条收敛切片均已落地；稳定政策由 `src/module-boundaries.test.ts` 守护。仍保留的窄例外包括 action-authoring 消费少量 console markup / select / header-action primitives、suite package open / save 使用 shell command adapter、runtime projection type 引用 suite DTO。Tauri `lib.rs` command registration、IPC caller policy、profile guard 与既有 runtime / AI / persistence contracts 保持集中并由全量回归覆盖。
 
-后续切片已立项为 [0185.2](../ready/ZP-2026-0185.2-suite-state-owner-contract-convergence.md) 和 [0185.3](../ready/ZP-2026-0185.3-console-section-contract-separation.md)。chat mount、pet-app resize lifecycle、assistant task lifecycle、app updater 与 native service hub 仅在领域规则回流、跨域共变、缺少独立回归 seam 或 import policy 需要新例外时重启，并按单个 owner / lifecycle seam 立项。维护者于本会话明确要求完成本路线，长期事实按任务既定方向回填。
+后续切片已立项为 [0185.2](./ZP-2026-0185.2-suite-state-owner-contract-convergence.md) 和 [0185.3](../ready/ZP-2026-0185.3-console-section-contract-separation.md)。chat mount、pet-app resize lifecycle、assistant task lifecycle、app updater 与 native service hub 仅在领域规则回流、跨域共变、缺少独立回归 seam 或 import policy 需要新例外时重启，并按单个 owner / lifecycle seam 立项。维护者于本会话明确要求完成本路线，长期事实按任务既定方向回填。
 
 证据提交：`afb758f0`（进入 doing）、`1b3fe517`（Wave 1 owner map）、`c9f8a446`（Wave 2 boundaries / feature owner）。`npm test` 431 files、6148 passed、2 skipped；`npm run build`、`npm run docs:index`、`npm run docs:check`、`git diff --cached --check` 通过。浏览器尺寸验收记录见 [child task 0185.1](../done/ZP-2026-0185.1-formal-action-authoring-owner-boundary.md)。

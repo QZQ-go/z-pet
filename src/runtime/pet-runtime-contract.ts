@@ -1,7 +1,7 @@
 import type { PetActionEffectPreset } from './pet-motion-contract';
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetVisualSlot } from "../asset-store/pet-visual-slots";
-import type { PetTriggerToken } from "../state/pet-trigger-bindings";
+import type { PetTriggerToken } from "../suite/pet-trigger-bindings";
 import type { PetMode } from "./pet-state";
 import type { PetIdleMotionStyle } from "./pet-idle-motion-style";
 

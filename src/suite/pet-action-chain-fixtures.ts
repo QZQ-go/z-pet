@@ -1,9 +1,9 @@
-import type { SuiteAppearanceRefs } from "../state/pet-preferences-types";
+import type { SuiteAppearanceRefs } from "./pet-suite-model";
 import {
 	DEFAULT_PET_TRIGGER_BINDINGS,
 	SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
 	type PetTriggerBindings,
-} from "../state/pet-trigger-bindings";
+} from "./pet-trigger-bindings";
 import {
 	projectPetSuiteActionGroupsV2,
 	type PetSuiteActionGroupsV2,

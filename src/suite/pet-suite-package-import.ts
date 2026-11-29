@@ -9,17 +9,11 @@ import {
 } from "../asset-store/pet-app-data-asset-geometry";
 import { generateSuiteAvatarImage } from "../asset-store/suite-avatar-image";
 import { readPetImageDataUrl } from "../asset-store/pet-image-data-url";
-import { resolveSuiteAvatarIdleSource } from "../state/resolve-suite-avatar-src";
-import type { PetSuite, PetSuiteAvatar } from "../state/pet-preferences-types";
+import { resolveSuiteAvatarIdleSource } from "./resolve-suite-avatar-src";
+import type { PetGalleryItem, PetSuite, PetSuiteAvatar } from "./pet-suite-model";
 import { createUniquePackageAssetId, ZPET_PACKAGE_LIMITS } from "./pet-suite-package-format";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
-import {
-	importPetSuitePackage,
-	sanitizePetPreferences,
-	type PetGalleryItem,
-	type PetPreferences,
-} from "../state/pet-preferences";
 import {
 	parsePetSuitePackageArchive,
 	readPetSuitePackageArchiveManifestJson,
@@ -38,27 +32,14 @@ import {
 	type PetSuiteActionGroupsV2Portable,
 } from "./pet-suite-package-manifest";
 
-export interface ImportPetSuitePackageBundleOptions {
+export interface StagePetSuitePackageOptions {
 	createPackageInstanceId?: () => string;
 	precomputeTransparentBounds?: PrecomputeAppDataAssetTransparentBounds;
 	/** New installations opt in. Restoring a backup preserves its saved avatar state. */
 	generateMissingAvatar?: typeof generateSuiteAvatarImage;
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
 	sourceKind?: "zpet" | "zip" | "directory";
-	/**
-	 * Unified online install policy (ZP-2026-0153): every entry point imports
-	 * the validated persona/lore with the same sanitize rules. The flags stay
-	 * for the offline importer only and must not gate online installs.
-	 */
-	trustImportedPersona?: boolean;
-	trustImportedKnowledgeSkill?: boolean;
-	/** Stable suite identity planned before side effects; retries reuse it. */
-	suiteId?: string;
-	/** Explicit replacement target; ordinary imports always append a new suite. */
-	replaceSuiteId?: string;
 }
-
-export interface ImportPetSuitePackageArchiveOptions extends ImportPetSuitePackageBundleOptions {}
 
 export interface ImportedPetSuitePackageSummary {
 	suiteName: string;
@@ -77,11 +58,18 @@ export type ImportPetSuitePackageArchiveFailureReason =
 	| "invalid-action-templates"
 	| "invalid-manifest";
 
-export type ImportPetSuitePackageBundleResult =
+/** Resolve the imported suite against the caller's library before generating an avatar. */
+export type PreparePetSuitePackageImport<T> = (
+	suitePackage: unknown,
+	registry: InstalledAssetRegistry,
+) => { suite: PetSuite; context: T } | null;
+
+export type StagedPetSuitePackageImport<T> =
 	| {
 			status: "imported";
-			importedSuiteId: string;
-			preferences: PetPreferences;
+			suite: PetSuite;
+			context: T;
+			installedAssetRegistry: InstalledAssetRegistry;
 			summary: ImportedPetSuitePackageSummary;
 	  }
 	| {
@@ -89,56 +77,22 @@ export type ImportPetSuitePackageBundleResult =
 			reason?: ImportPetSuitePackageArchiveFailureReason;
 	  };
 
-export type ImportPetSuitePackageArchiveResult = ImportPetSuitePackageBundleResult;
-
-export async function importPetSuitePackageArchive(
-	preferences: PetPreferences,
+export async function stagePetSuitePackageArchive<T>(
 	archiveBytes: Uint8Array,
 	driver: AppDataAssetStoreDriver,
-	options: ImportPetSuitePackageArchiveOptions,
-): Promise<PetPreferences | null> {
-	const result = await importPetSuitePackageArchiveWithResult(
-		preferences,
-		archiveBytes,
-		driver,
-		options,
-	);
-
-	return result.status === "failed" ? null : result.preferences;
-}
-
-export async function importPetSuitePackageBundle(
-	preferences: PetPreferences,
-	bundle: PetSuitePackageBundle,
-	driver: AppDataAssetStoreDriver,
-	options: ImportPetSuitePackageBundleOptions,
-): Promise<PetPreferences | null> {
-	const result = await importPetSuitePackageBundleWithResult(
-		preferences,
-		bundle,
-		driver,
-		options,
-	);
-
-	return result.status === "failed" ? null : result.preferences;
-}
-
-export async function importPetSuitePackageArchiveWithResult(
-	preferences: PetPreferences,
-	archiveBytes: Uint8Array,
-	driver: AppDataAssetStoreDriver,
-	options: ImportPetSuitePackageArchiveOptions,
-): Promise<ImportPetSuitePackageArchiveResult> {
+	options: StagePetSuitePackageOptions,
+	prepareImport: PreparePetSuitePackageImport<T>,
+): Promise<StagedPetSuitePackageImport<T>> {
 	const bundle = await parsePetSuitePackageArchive(archiveBytes);
 	if (!bundle) {
 		return { status: "failed", reason: await diagnoseArchiveFailureReason(archiveBytes) };
 	}
 
-	return importPetSuitePackageBundleWithResult(
-		preferences,
+	return stagePetSuitePackageBundle(
 		bundle,
 		driver,
 		{ generateMissingAvatar: generateSuiteAvatarImage, ...options },
+		prepareImport,
 	);
 }
 
@@ -198,12 +152,12 @@ export function diagnosePetSuitePackageBundleEntriesFailureReason(
 	return mapManifestIssueToFailureReason(diagnosePetSuitePackageManifest(manifestJson));
 }
 
-export async function importPetSuitePackageBundleWithResult(
-	preferences: PetPreferences,
+export async function stagePetSuitePackageBundle<T>(
 	bundle: PetSuitePackageBundle,
 	driver: AppDataAssetStoreDriver,
-	options: ImportPetSuitePackageBundleOptions,
-): Promise<ImportPetSuitePackageBundleResult> {
+	options: StagePetSuitePackageOptions,
+	prepareImport: PreparePetSuitePackageImport<T>,
+): Promise<StagedPetSuitePackageImport<T>> {
 	// The archive parser already validates this boundary, but callers may pass a
 	// bundle directly. Re-run manifest and payload validation before any asset
 	// install so malformed templates or payloads cannot partially write state.
@@ -276,8 +230,7 @@ export async function importPetSuitePackageBundleWithResult(
 
 	const installedAssetIds = createInstalledAssetIdMap(installedAssets);
 	const registry = createImportedInstalledAssetRegistry(installedAssets);
-	const importedPreferences = importPetSuitePackage(
-		preferences,
+	const prepared = prepareImport(
 		{
 			format: bundle.manifest.format,
 			version: bundle.manifest.version,
@@ -326,27 +279,15 @@ export async function importPetSuitePackageBundleWithResult(
 					: {}),
 			},
 		},
-		{
-			installedAssetRegistry: registry,
-			trustImportedPersona: options.trustImportedPersona,
-			trustImportedKnowledgeSkill: options.trustImportedKnowledgeSkill,
-			...(options.suiteId ? { suiteId: options.suiteId } : {}),
-			...(options.replaceSuiteId ? { replaceSuiteId: options.replaceSuiteId } : {}),
-		},
+		registry,
 	);
 
-	if (!importedPreferences) {
+	if (!prepared) {
 		await rollbackImportedAssets(driver, installedAssets);
 		return { status: "failed" };
 	}
 
-	const importedSuite = importedPreferences.suiteLibrary.suites.find(
-		(suite) => suite.id === (options.replaceSuiteId ?? importedPreferences.suiteLibrary.suites[importedPreferences.suiteLibrary.suites.length - 1]?.id),
-	);
-	if (!importedSuite) {
-		await rollbackImportedAssets(driver, installedAssets);
-		return { status: "failed" };
-	}
+	const { suite: importedSuite, context } = prepared;
 	const importedGalleryItems = createImportedSuiteGalleryItems({
 		installedAssets,
 		manifestGalleryItems: bundle.manifest.suite.galleryItems,
@@ -369,7 +310,13 @@ export async function importPetSuitePackageBundleWithResult(
 
 	return {
 		status: "imported",
-		importedSuiteId: importedSuite.id,
+		suite: {
+			...importedSuite,
+			...(generatedAvatar ? { avatar: generatedAvatar } : {}),
+			galleryItems: importedGalleryItems,
+		},
+		context,
+		installedAssetRegistry: registry,
 		summary: createImportedPetSuitePackageSummary({
 			suiteName: importedSuite.name,
 			assetCount: Object.keys(bundle.manifest.assets).length,
@@ -377,18 +324,6 @@ export async function importPetSuitePackageBundleWithResult(
 			routeCount: bundle.manifest.suite.actionRoutes.routes.length,
 			hasPreview: Boolean(bundle.preview),
 			sourceKind: options.sourceKind,
-		}),
-		preferences: sanitizePetPreferences({
-			...importedPreferences,
-			installedAssetRegistry: registry,
-			suiteLibrary: {
-				...importedPreferences.suiteLibrary,
-				suites: importedPreferences.suiteLibrary.suites.map((suite) =>
-					suite.id === importedSuite.id
-						? { ...suite, ...(generatedAvatar ? { avatar: generatedAvatar } : {}), galleryItems: importedGalleryItems }
-						: suite,
-				),
-			},
 		}),
 	};
 }

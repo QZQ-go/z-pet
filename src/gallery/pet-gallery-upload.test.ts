@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadAppDataAssetStoreIndex, type AppDataAssetStoreDriver } from '../asset-store/pet-app-data-asset-store';
 import { resolveInstalledUserAssetPath, type InstalledUserAssetEntry } from '../asset-store/pet-installed-asset-store';
 import { sanitizePetPreferences, type PetGalleryItem } from '../state/pet-preferences';
-import { exportActivePetSuitePackageArchive } from '../suite/pet-suite-package-export';
-import { importPetSuitePackageArchive } from '../suite/pet-suite-package-import';
+import { exportActivePetSuitePackageArchive, importPetSuitePackageArchive } from '../state/pet-preferences-package-io';
 import { installPetGalleryUploads } from './pet-gallery-upload';
 
 const PNG_BYTES = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP94AAAAASUVORK5CYII='), (character) => character.charCodeAt(0));

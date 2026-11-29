@@ -7,7 +7,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { createBackupService, type BackupServiceOptions, type BackupCredentials, type BackupMemoryStore } from "./backup-service";
 import { backupContext, hashBackupBytes, readBackupArchive } from "./backup-format";
-import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
+import { exportActivePetSuitePackageArchive } from "../state/pet-preferences-package-io";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { createStoredAiSettingsState } from "../ai/ai-settings-persistence";
 import { loadPetPreferences, PREFERENCES_KEY, savePetPreferences } from "../state/pet-preferences";

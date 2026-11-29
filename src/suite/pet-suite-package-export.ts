@@ -3,14 +3,9 @@ import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import { BUILT_IN_ASSET_REGISTRY, DEFAULT_SYSTEM_ASSET_IDS } from '../asset-store/pet-asset-registry';
 import type { InstalledUserAssetEntry } from '../asset-store/pet-installed-asset-store';
 import { readPetImageDataUrl } from '../asset-store/pet-image-data-url';
-import {
-  exportActivePetSuitePackage,
-  exportPetSuitePackageById,
-  isTemplateSeededSuite,
-  type PetGalleryItem,
-  type PetPreferences,
-  type SuiteAssetRef,
-} from '../state/pet-preferences';
+import { isTemplateSeededSuite } from './pet-suite-policy';
+import type { PetGalleryItem, PetSuite, PetSuiteAvatar, SuiteAssetRef } from './pet-suite-model';
+import type { PetSuitePackage } from './pet-suite-package-dto';
 import {
   clonePetSuiteActionGroupsV2,
   materializePetSuiteActionGroupsV2,
@@ -36,34 +31,24 @@ import {
   type PetSuitePackageManifestGalleryItem,
   type PetSuiteActionGroupsV2Portable,
 } from './pet-suite-package-manifest';
-import type { PetSuiteAvatar } from '../state/pet-preferences-types';
-import { collectSuiteAssetRefs } from '../state/pet-suite-asset-catalog';
+import { collectSuiteAssetRefs } from './pet-suite-asset-catalog';
 
 export interface PetSuitePackageExportDriver {
   readIndexJson(): Promise<string | null>;
   readAssetBytes(asset: InstalledUserAssetEntry): Promise<Uint8Array | null>;
 }
 
-export async function exportActivePetSuitePackageArchive(
-  preferences: PetPreferences,
+export async function exportPetSuitePackageArchive(
+  suitePackage: PetSuitePackage,
   driver: PetSuitePackageExportDriver,
-  suiteId?: string,
+  exportSourceSuite?: PetSuite,
 ): Promise<Uint8Array | null> {
-  const suitePackage = suiteId
-    ? exportPetSuitePackageById(preferences, suiteId)
-    : exportActivePetSuitePackage(preferences);
-  if (!suitePackage) {
-    return null;
-  }
   const installedIndex = await loadAppDataAssetStoreIndex(driver);
   const installedAssetsById = new Map(installedIndex.assets.map((asset) => [asset.assetId, asset]));
   const appearanceRefs: PetSuitePackageAppearanceRefs = {};
   const manifestAssets: PetSuitePackageManifestAssets = {};
   const payloads: PetSuitePackageAssetPayloads = {};
 
-  const exportSourceSuite = preferences.suiteLibrary.suites.find(
-    (suite) => suite.id === (suiteId ?? preferences.suiteLibrary.activeSuiteId),
-  );
   if (exportSourceSuite && hasUncataloguedUserReference(exportSourceSuite)) {
     return null;
   }
@@ -203,9 +188,7 @@ export async function exportActivePetSuitePackageArchive(
   return archiveBytes.byteLength > 0 ? archiveBytes : null;
 }
 
-function hasUncataloguedUserReference(
-  suite: NonNullable<PetPreferences['suiteLibrary']['suites'][number]>,
-): boolean {
+function hasUncataloguedUserReference(suite: PetSuite): boolean {
   const catalogued = new Set(
     suite.galleryItems.flatMap((item) => item.assetRef?.type === 'user'
       ? [item.assetRef.assetId]
@@ -353,7 +336,7 @@ async function packageMaterialPoolAssetRef({
 }
 
 function resolveExportAppearanceRefs(
-  exportSourceSuite: PetPreferences['suiteLibrary']['suites'][number] | undefined,
+  exportSourceSuite: PetSuite | undefined,
   appearanceRefs: PetSuitePackageAppearanceRefs,
 ): PetSuitePackageAppearanceRefs {
   const hasRefs = Object.keys(appearanceRefs).length > 0;

@@ -151,6 +151,13 @@ function collectDependencies(sourceFile: string, text: string): ModuleDependency
 			}
 		}
 
+		if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+			const specifier = literalModuleSpecifier(node.argument.literal);
+			if (specifier) {
+				addDependency(specifier, "type", node);
+			}
+		}
+
 		ts.forEachChild(node, visit);
 	}
 
@@ -185,6 +192,10 @@ function findBoundaryViolations(dependencies: ModuleDependency[]): string[] {
 
 		if (sourceDirectory === "console" && dependency.targetDirectory === "playground") {
 			return [`${dependency.sourceFile}:${dependency.line} ${dependency.kind} → playground`];
+		}
+
+		if (sourceDirectory === "suite" && dependency.targetDirectory === "state") {
+			return [`${dependency.sourceFile}:${dependency.line} ${dependency.kind} → ${dependency.moduleSpecifier}`];
 		}
 
 		return [];
@@ -229,6 +240,7 @@ describe("module import boundaries", () => {
 			["runtime", "type"],
 			["runtime", "value"],
 			["playground", "value"],
+			["playground", "type"],
 		]);
 	});
 
@@ -248,6 +260,27 @@ describe("module import boundaries", () => {
 			"src/console/render.ts:1 type → playground",
 			"src/runtime/model.ts:1 value → console",
 		"src/state/bootstrap.ts:1 value → pet-app",
+		]);
+	});
+
+	it("lets preferences consume suite contracts and rejects suite dependencies on state", () => {
+		const allowed = collectDependencies("src/state/preferences.ts", [
+			'import type { PetSuite } from "../suite/pet-suite-model";',
+			'import { sanitizeSuite } from "../suite/pet-suite-normalization";',
+		].join("\n"));
+		const rejected = collectDependencies("src/suite/package.ts", [
+			'import type { PreferencesSnapshot } from "../state/pet-preferences-repository";',
+			'export { sanitizePetPreferences } from "../state/pet-preferences";',
+			'type Preferences = import("../state/pet-preferences").PetPreferences;',
+			'const journal = import("../state/pet-preferences-imports-journal");',
+		].join("\n"));
+
+		expect(findBoundaryViolations(allowed)).toEqual([]);
+		expect(findBoundaryViolations(rejected)).toEqual([
+			"src/suite/package.ts:1 type → ../state/pet-preferences-repository",
+			"src/suite/package.ts:2 value → ../state/pet-preferences",
+			"src/suite/package.ts:3 type → ../state/pet-preferences",
+			"src/suite/package.ts:4 value → ../state/pet-preferences-imports-journal",
 		]);
 	});
 

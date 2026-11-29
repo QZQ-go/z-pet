@@ -38,11 +38,12 @@ import {
 	createSingleMaterial,
 } from "./pet-suite-package-manifest-fixture";
 import {
+	exportActivePetSuitePackageArchive,
 	importPetSuitePackageArchive,
 	importPetSuitePackageArchiveWithResult,
 	importPetSuitePackageBundleWithResult,
-} from "./pet-suite-package-import";
-import { exportActivePetSuitePackageArchive, type PetSuitePackageExportDriver } from "./pet-suite-package-export";
+} from "../state/pet-preferences-package-io";
+import type { PetSuitePackageExportDriver } from "./pet-suite-package-export";
 
 function withPackageInstanceId(packageId: string) {
 	return { createPackageInstanceId: () => packageId };
@@ -338,6 +339,24 @@ describe("pet-suite-package-import", () => {
 			expect(driver.assetWrites).toHaveLength(1);
 		}
 		expect(generate).toHaveBeenCalledTimes(1);
+	});
+
+	it("rolls back staged assets when the preferences library rejects the replacement target", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const generate = vi.fn(async () => ({ dataUrl: examplePng, crop: exampleCrop }));
+		const result = await importPetSuitePackageBundleWithResult(preferences, createBundle(), driver, {
+			...withPackageInstanceId("rejected-replacement"),
+			replaceSuiteId: "missing-suite",
+			generateMissingAvatar: generate,
+		});
+
+		expect(result).toEqual({ status: "failed" });
+		expect(driver.assetWrites).toHaveLength(1);
+		expect(driver.assetDeletes).toEqual(driver.assetWrites.map((write) => write.path));
+		expect(JSON.parse((await driver.readIndexJson())!).assets).toEqual([]);
+		expect(generate).not.toHaveBeenCalled();
+		expect(preferences.suiteLibrary.suites).toHaveLength(1);
 	});
 
 	it("installs package assets and imports the suite without changing the active suite", async () => {

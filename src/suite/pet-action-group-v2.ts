@@ -14,14 +14,14 @@ import {
 	SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
 	type PetTriggerBindings,
 	type PetTriggerToken,
-} from "../state/pet-trigger-bindings";
+} from "./pet-trigger-bindings";
 import type {
 	PetActionGroupMaterialPool,
 	PetSuiteProvenance,
 	SuiteAppearanceRefs,
 	SuiteAssetRef,
-} from "../state/pet-preferences-types";
-import { SUPPORTED_PET_VISUAL_SLOTS } from "../state/pet-preferences-types";
+} from "./pet-suite-model";
+import { SUPPORTED_PET_VISUAL_SLOTS } from "./pet-suite-model";
 
 export interface PetSuiteActionGroupsV2 {
 	version: 2;

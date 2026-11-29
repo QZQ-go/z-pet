@@ -22,7 +22,7 @@ import {
   cloneGalleryItems,
   clonePetActionTemplates,
   cloneSuiteAssetRefs,
-} from './pet-preferences-suite-library';
+} from '../suite/pet-suite-clone';
 import {
   clonePetTriggerBindings,
   DEFAULT_PET_TRIGGER_BINDINGS,

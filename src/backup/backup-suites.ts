@@ -1,8 +1,8 @@
 import { DEFAULT_PET_SUITE_ID, sanitizePetPreferences, type PetPreferences, type PetSuite } from "../state/pet-preferences";
-import { createPortableSuite } from "../state/pet-preferences-suite-library";
+import { createPortableSuite } from "../suite/pet-suite-portable";
 import { getSystemSuiteTemplate } from "../state/pet-system-suite-template";
 import { resolveSuiteAppearanceSources } from "../suite/pet-suite-asset-resolver";
-import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
+import { exportActivePetSuitePackageArchive } from "../state/pet-preferences-package-io";
 import { parsePetSuitePackageArchive } from "../suite/pet-suite-package-archive";
 import type { PetSuitePackageBundle } from "../suite/pet-suite-package-bundle";
 

@@ -15,7 +15,7 @@ import {
 } from '../ai/pet-ai-persona';
 import { clonePetSuiteAvatar } from './pet-suite-avatar';
 import { clonePetChatStageProfile } from './pet-chat-stage-profile';
-import { clonePetActionTemplates } from './pet-preferences-suite-library';
+import { clonePetActionTemplates } from '../suite/pet-suite-clone';
 import { stripSuiteOwnedOptionalProjections } from './pet-suite-owned-projections';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';

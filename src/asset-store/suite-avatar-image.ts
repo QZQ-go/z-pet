@@ -1,4 +1,4 @@
-import type { PetSuiteAvatarCrop } from "../state/pet-preferences-types";
+import type { PetSuiteAvatarCrop } from "../suite/pet-suite-model";
 import { readPetImageDataUrl } from "./pet-image-data-url";
 
 const SCAN_SIZE = 160;

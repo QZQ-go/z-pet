@@ -289,7 +289,7 @@ describe('pet-app-data-asset-store', () => {
       assets: [{ assetId: 'user:upload/orphan', src: 'asset://local/uploads/orphan.webp', mime: 'image/webp', size: 4, source: 'upload' }],
     }));
     driver.writeIndexJson = async () => { throw new Error('revision conflict'); };
-    const result = await garbageCollectAppDataAssetStore(driver, { activeSuiteId: '', suites: [] });
+    const result = await garbageCollectAppDataAssetStore(driver, { suites: [] });
     expect(result.deletedAssets).toEqual([]);
     expect(result.failedAssets[0]?.reason).toBe('revision conflict');
     expect(driver.assetDeletes).toEqual([]);
@@ -760,7 +760,6 @@ describe('pet-app-data-asset-store', () => {
 
   it('counts asset references across suite refs, gallery membership, and legacy src fields', () => {
     const referenceCounts = collectAppDataAssetReferenceCounts({
-      activeSuiteId: 'suite-1',
       suites: [
         {
           id: 'suite-1',
@@ -880,7 +879,6 @@ describe('pet-app-data-asset-store', () => {
     }));
 
     const result = await garbageCollectAppDataAssetStore(driver, {
-      activeSuiteId: 'suite-1',
       suites: [
         {
           id: 'suite-1',
@@ -933,7 +931,6 @@ describe('pet-app-data-asset-store', () => {
     };
 
     const result = await garbageCollectAppDataAssetStore(driver, {
-      activeSuiteId: 'suite-1',
       suites: [
         {
           id: 'suite-1',

@@ -333,9 +333,9 @@ Action Editor 编辑当前 active suite。
 
 本方案已经在当前代码中落地，主要位置如下：
 
-- `src/state/pet-system-suite-template.ts`：System Suite Template Registry 与默认模板 seed/reset 来源；
-- `src/state/pet-suite-policy.ts`：suite provenance sanitize、template-seeded 判断与 suite policy projection；
-- `src/state/pet-preferences-suite-library.ts`：默认 working suite seed、旧 `default-suite` provenance migration、suite library sanitize 与 portable suite sanitize；
+- `src/suite/pet-system-suite-template.ts`：System Suite Template Registry 与默认模板 seed/reset 来源；
+- `src/suite/pet-suite-policy.ts`：suite provenance sanitize、template-seeded 判断与 suite policy projection；
+- `src/suite/pet-suite-normalization.ts` 承接默认套组 seed 与单套组兼容规范化，`src/state/pet-preferences-suite-library.ts` 将规则应用到整库；
 - `src/state/pet-preferences-service-state.ts`：suite CRUD helper、policy-driven delete guard、duplicate provenance 转换、template seed helper 与 template reset helper；
 - `src/state/pet-preferences-service.ts`：suite 创建、从默认模板添加套组、复制、删除、重命名、active suite 更新与 `resetActiveSuiteFromTemplate` 服务入口；
 - `src/state/pet-preferences-types.ts`：`PetSuiteProvenance`、`PetSuitePolicy` 与 suite/package 类型位置；

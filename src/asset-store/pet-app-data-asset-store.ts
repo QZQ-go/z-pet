@@ -18,7 +18,7 @@ import {
 } from './pet-asset-geometry';
 import type { PetVisualGeometry } from './pet-geometry';
 import { sha256Hex } from './pet-sha256';
-import type { PetSuite, PetSuiteLibrary } from '../state/pet-preferences';
+import type { PetSuite } from '../suite/pet-suite-model';
 
 export interface AppDataAssetStoreDriver {
   readIndexJson(): Promise<string | null>;
@@ -396,7 +396,7 @@ function createInstalledAssetTransparentBounds({
 }
 
 export function collectAppDataAssetReferenceCounts(
-  suiteLibrary: PetSuiteLibrary,
+  suiteLibrary: { suites: readonly PetSuite[] },
   installedIndex: InstalledAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
   recoverySuites: readonly PetSuite[] = [],
 ): AppDataAssetReferenceCounts {
@@ -483,7 +483,7 @@ export function collectAppDataAssetReferenceCounts(
 
 export async function garbageCollectAppDataAssetStore(
   driver: AppDataAssetStoreDriver,
-  suiteLibrary: PetSuiteLibrary,
+  suiteLibrary: { suites: readonly PetSuite[] },
   recoverySuites: readonly PetSuite[] = [],
 ): Promise<AppDataAssetGarbageCollectionResult> {
   const currentIndex = await loadAppDataAssetStoreIndex(driver);

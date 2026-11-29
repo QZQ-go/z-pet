@@ -25,7 +25,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0185.2](./ready/ZP-2026-0185.2-suite-state-owner-contract-convergence.md) | 收敛 suite 与 preferences state 的 owner contract | 2026-11-29 |
 | [ZP-2026-0185.3](./ready/ZP-2026-0185.3-console-section-contract-separation.md) | 分离 Console section 与 navigation contract | 2026-11-29 |
 | [ZP-2026-0186](./ready/ZP-2026-0186-chat-window-background-task-continuation.md) | 收起聊天窗口后继续执行桌宠任务 | 2026-11-28 |
 | [ZP-2026-0166](./ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) | GitHub 发行镜像与双源更新接入 | 2026-11-03 |

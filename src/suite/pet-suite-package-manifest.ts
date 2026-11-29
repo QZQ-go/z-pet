@@ -10,23 +10,19 @@ import type {
 import { sanitizePetAiPersona } from '../ai/pet-ai-persona';
 import { sanitizeOptionalPetKnowledgeSkill } from '../ai/pet-knowledge-skill';
 import { normalizePetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
-import { sanitizePetChatStageProfile } from '../state/pet-chat-stage-profile';
+import { sanitizePetChatStageProfile } from './pet-chat-stage-profile';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
-import {
-  type PetPortableSuite,
-  type PetSuiteAvatar,
-  type SuiteAssetRef,
-  sanitizeSchedulerConfig,
-  sanitizeSuiteAssetRefs,
-} from '../state/pet-preferences';
+import type { PetPortableSuite } from './pet-suite-package-dto';
+import type { PetSuiteAvatar, SuiteAssetRef } from './pet-suite-model';
+import { sanitizeSchedulerConfig, sanitizeSuiteAssetRefs } from './pet-suite-sanitizers';
 import {
 	PET_TRIGGER_TOKENS,
 	type PetTriggerToken,
-} from '../state/pet-trigger-bindings';
+} from './pet-trigger-bindings';
 import type { PetActionRoutesV1 } from './pet-action-routes';
 import { sanitizePetActionRoutesV1 } from './pet-action-routes';
 import { BUILT_IN_ASSET_REGISTRY } from '../asset-store/pet-asset-registry';
-import { sanitizePetSuiteProvenance } from '../state/pet-suite-policy';
+import { sanitizePetSuiteProvenance } from './pet-suite-policy';
 import {
   ZPET_PACKAGE_FORMAT,
   ZPET_PACKAGE_LIMITS,

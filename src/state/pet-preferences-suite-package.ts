@@ -3,13 +3,10 @@ import {
 } from './pet-preferences-migration';
 import { createPortablePetAiPersona } from '../ai/pet-ai-persona';
 import { sanitizePackageMetadata } from '../suite/pet-suite-package-metadata';
-import {
-  cloneGalleryItems,
-  createFallbackSuite,
-  createNextImportedSuiteId,
-  createPortableSuite,
-  sanitizePetSuitePackage,
-} from './pet-preferences-suite-library';
+import { createNextImportedSuiteId } from './pet-preferences-suite-library';
+import { cloneGalleryItems } from '../suite/pet-suite-clone';
+import { createFallbackSuite } from '../suite/pet-suite-normalization';
+import { createSuitePackageForExport, sanitizePetSuitePackage } from '../suite/pet-suite-portable';
 import {
   projectPetSuiteActionGroupsV2,
 } from '../suite/pet-action-group-v2';
@@ -33,23 +30,6 @@ export function exportPetSuitePackageById(
 ): PetSuitePackage | null {
   const suite = preferences.suiteLibrary.suites.find((candidate) => candidate.id === suiteId);
   return suite ? createSuitePackageForExport(suite) : null;
-}
-
-function createSuitePackageForExport(suite: PetSuite): PetSuitePackage {
-  const packageName = suite.name.trim() || 'Z-Pet Suite';
-
-  return {
-    format: 'zpet',
-    version: 3,
-    metadata: sanitizePackageMetadata(suite.packageMetadata) ?? {
-      id: createPackageMetadataId(packageName),
-      name: packageName,
-      author: '',
-      version: '',
-      description: '',
-    },
-    suite: createPortableSuite(suite),
-  };
 }
 
 export function importPetSuitePackage(
@@ -114,17 +94,6 @@ export function importPetSuitePackage(
     },
     localAppState: preferences.localAppState,
   });
-}
-
-function createPackageMetadataId(name: string): string {
-  const normalizedName = name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9._~-]+/gu, '-')
-    .replace(/^-+|-+$/gu, '')
-    .slice(0, 80);
-
-  return normalizedName || 'zpet-suite';
 }
 
 const IMPORTED_SUITE_DUPLICATE_SUFFIX_PATTERN = /^(.+)\uff08(\d+)\uff09$/u;

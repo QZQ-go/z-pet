@@ -203,7 +203,7 @@ node ops/convert-legacy-zpet.mjs <input> --output <v2-output> --report <report.j
 - 动作组：`src/suite/pet-action-group-v2.ts`
 - routes contract：`src/suite/pet-action-routes.ts`
 - manifest fixture：`src/suite/pet-suite-package-manifest-fixture.ts`
-- suite package state：`src/state/pet-preferences-suite-library.ts`、`src/state/pet-preferences-suite-package.ts`
+- portable DTO 与编解码见 `src/suite/pet-suite-package-dto.ts`、`src/suite/pet-suite-portable.ts`，preferences 接线见 `src/state/pet-preferences-package-io.ts`
 - manifest / archive：`src/suite/pet-suite-package-manifest.ts`、`src/suite/pet-suite-package-export.ts`、`src/suite/pet-suite-package-import.ts`
 - runtime projection：`src/pet-app/runtime-projection.ts`
 - timing / transition：`src/runtime/pet-scheduler.ts`、`src/runtime/pet-orchestrator.ts`
