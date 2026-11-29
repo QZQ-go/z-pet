@@ -14,12 +14,12 @@ describe('vite tauri dev server config', () => {
   });
 
   it('uses the provided host directly when it is client-connectable', () => {
-    const serverConfig = resolveTauriViteServerConfig('192.168.1.8');
+    const serverConfig = resolveTauriViteServerConfig('192.0.2.10');
 
-    expect(serverConfig.host).toBe('192.168.1.8');
+    expect(serverConfig.host).toBe('192.0.2.10');
     expect(serverConfig.hmr).toEqual({
       protocol: 'ws',
-      host: '192.168.1.8',
+      host: '192.0.2.10',
     });
   });
 

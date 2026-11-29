@@ -620,7 +620,7 @@ describe('assistant chat state and authorization', () => {
   it.each(['cancelled', 'user-declined', ' started '])('does not count a %s operation as a failure in a stopped task', async (code) => {
     const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
       { id: 'op-done', tool: 'bash', path: '/command/cwd', command: 'echo done', code: 'executed', ok: true, at: 1, bytes: 4, backupPath: null, exitCode: 0 },
-      { id: 'op-stopped', tool: 'bash', path: '/command/cwd', command: 'ping 192.168.31.66', code, ok: false, at: 2, bytes: null, backupPath: null },
+      { id: 'op-stopped', tool: 'bash', path: '/command/cwd', command: 'ping 192.0.2.10', code, ok: false, at: 2, bytes: null, backupPath: null },
     ] };
     const f = createClient(fixture('pet-a', [task]));
     const { client } = f;

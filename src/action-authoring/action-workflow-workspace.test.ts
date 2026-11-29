@@ -807,7 +807,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		stateSelect.value = 'free-activity';
 		stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
 		expect(control.hidden).toBe(false);
-		expect(value.value).toBe('20 秒');
+		expect(value.value).toBe('10 秒');
 
 		slider.value = '47';
 		slider.dispatchEvent(new Event('input', { bubbles: true }));

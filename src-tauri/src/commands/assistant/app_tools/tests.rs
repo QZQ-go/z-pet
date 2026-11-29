@@ -2256,12 +2256,12 @@ async fn skill_run_executes_global_sources_only_after_discovery_is_enabled() {
     };
     let temp = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
     let global_root = temp.path().join("agents-skills");
-    let skill_dir = global_root.join("banana-image-gen");
+    let skill_dir = global_root.join("example-image-gen");
     std::fs::create_dir_all(skill_dir.join("scripts")).expect("scripts dir");
     std::fs::create_dir_all(skill_dir.join("assets")).expect("assets dir");
     std::fs::write(
         skill_dir.join("SKILL.md"),
-        b"---\nname: banana-image-gen\ndescription: Draw pets.\n---\nGlobal steps",
+        b"---\nname: example-image-gen\ndescription: Draw pets.\n---\nGlobal steps",
     )
     .expect("skill md");
     std::fs::write(skill_dir.join("scripts/build.mjs"), SKILL_RUN_ENTRY).expect("entrypoint");
@@ -2281,7 +2281,7 @@ async fn skill_run_executes_global_sources_only_after_discovery_is_enabled() {
         crate::commands::skills::authoring_skill_directory(
             &env,
             None,
-            "global:agents/banana-image-gen"
+            "global:agents/example-image-gen"
         )
         .unwrap_err(),
         "skill-not-found"
@@ -2294,13 +2294,13 @@ async fn skill_run_executes_global_sources_only_after_discovery_is_enabled() {
     let (_, revision) = crate::commands::skills::authoring_skill_directory(
         &env,
         None,
-        "global:agents/banana-image-gen",
+        "global:agents/example-image-gen",
     )
     .expect("resolve global skill");
 
     let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
     let request = skill_run::SkillRunRequest {
-        skill_id: "global:agents/banana-image-gen".to_owned(),
+        skill_id: "global:agents/example-image-gen".to_owned(),
         revision,
         ..skill_run_request("placeholder", "scripts/build.mjs", &["assets"])
     };
@@ -2338,12 +2338,12 @@ async fn skill_run_serves_imported_copies_and_multiple_pet_suites() {
         return;
     };
     let (temp, env, _builtin_revision) = skill_run_fixture(None);
-    let origin = temp.path().join("origin/banana-image-gen");
+    let origin = temp.path().join("origin/example-image-gen");
     std::fs::create_dir_all(origin.join("scripts")).expect("origin scripts");
     std::fs::create_dir_all(origin.join("assets")).expect("origin assets");
     std::fs::write(
         origin.join("SKILL.md"),
-        b"---\nname: banana-image-gen\ndescription: Draw pets.\n---\nImported steps",
+        b"---\nname: example-image-gen\ndescription: Draw pets.\n---\nImported steps",
     )
     .expect("origin skill md");
     std::fs::write(origin.join("scripts/build.mjs"), SKILL_RUN_ENTRY).expect("origin entrypoint");

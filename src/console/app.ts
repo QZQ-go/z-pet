@@ -742,23 +742,19 @@ export async function mountPetConsoleApp(
 			});
 		}
 
-		// 上次异常运行的非阻断提示：按上次 runId 去重，不在每个窗口重复
-		// 弹出（ZP-2026-0162 §6.3）。
-		const noticeRoot = root.querySelector<HTMLElement>(
+		// 上次异常运行的非阻断提醒：诊断报告行内一行文案，按上次 runId
+		// 去重，不在每个窗口重复出现（ZP-2026-0162 §6.3）。
+		const noticeLine = root.querySelector<HTMLElement>(
 			"[data-previous-run-notice]",
 		);
-		if (noticeRoot) {
+		if (noticeLine) {
 			void readPreviousRunNotice().then((notice) => {
 				if (!notice || consoleDisposed) return;
-				const text = noticeRoot.querySelector<HTMLElement>(
-					"[data-previous-run-notice-text]",
-				);
-				if (!text) return;
-				text.textContent =
+				noticeLine.textContent =
 					notice.classification === "panic-evidence"
-						? "上次运行记录到 panic 并未正常退出。"
-						: "上次未正常关闭，原因未确定。";
-				noticeRoot.hidden = false;
+						? "上次运行记录到 panic 并未正常退出；详情见导出的诊断报告。"
+						: "上次未正常关闭，原因未确定；详情见导出的诊断报告。";
+				noticeLine.hidden = false;
 				acknowledgePreviousRunNotice(notice);
 			});
 		}

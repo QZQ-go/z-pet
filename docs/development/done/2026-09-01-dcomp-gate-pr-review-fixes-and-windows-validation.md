@@ -71,4 +71,4 @@
 ## 已知关联缺口（非本 PR 引入）
 
 - Windows 上 `cargo test` 无法编译：`src-tauri/src/commands/ai/tests.rs`、`src-tauri/src/commands/hatch_tasks/tests.rs` 使用 `std::os::unix` 专属 API 且无 `cfg` 门控，与 origin/main 完全一致。跟踪与修复方向见 `docs/tasks/done/ZP-2026-0009-windows-rust-tests-unix-only-gating.md`。
-- CI 目前只有 jdcloud 上的 Linux runner（`.gitea/workflows/ci.yml` 的 `checks` job，ubuntu-latest）；如需 Windows CI 常态化，需先为 Gitea Actions 接入一台 Windows runner，再在 ci.yml 增加 windows job。
+- CI 目前只有Linux CI 主机上的 Linux runner（`.gitea/workflows/ci.yml` 的 `checks` job，ubuntu-latest）；如需 Windows CI 常态化，需先为 Gitea Actions 接入一台 Windows runner，再在 ci.yml 增加 windows job。

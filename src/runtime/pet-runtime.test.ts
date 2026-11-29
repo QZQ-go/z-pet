@@ -1445,16 +1445,17 @@ describe("pet-runtime", () => {
       throw new Error("Expected card back image to exist");
     }
 
+    const idleFireDelayMs = PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS;
+    const halfIdleDelayMs = Math.floor(idleFireDelayMs / 2);
+
     runtime.attach();
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(halfIdleDelayMs);
     await runtime.dispatch({
       type: "update-free-activity-action-groups",
       freeActivityActionGroups: createRuntimeFreeActivityGroups(),
     });
 
-    await vi.advanceTimersByTimeAsync(
-      PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS - 10_001,
-    );
+    await vi.advanceTimersByTimeAsync(idleFireDelayMs - halfIdleDelayMs - 1);
     expect(harness.stage.className).toBe("pet-stage pet--idle");
 
     await vi.advanceTimersByTimeAsync(1);
@@ -3386,8 +3387,11 @@ describe("pet-runtime", () => {
       random,
     });
 
+    const idleFireDelayMs = PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS;
+    const halfIdleDelayMs = Math.floor(idleFireDelayMs / 2);
+
     runtime.attach();
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(halfIdleDelayMs);
     await runtime.dispatch({
       type: "update-rest-duration-overrides",
       restDurationOverrides: {
@@ -3395,9 +3399,7 @@ describe("pet-runtime", () => {
       },
     });
 
-    await vi.advanceTimersByTimeAsync(
-      PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS - 10_001,
-    );
+    await vi.advanceTimersByTimeAsync(idleFireDelayMs - halfIdleDelayMs - 1);
     expect(harness.stage.className).toBe("pet-stage pet--idle");
 
     await vi.advanceTimersByTimeAsync(1);

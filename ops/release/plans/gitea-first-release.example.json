@@ -12,17 +12,17 @@
       "provider": "gitea",
       "enabled": true,
       "gitea": {
-        "server": "https://qzq.zone/gitea",
-        "owner": "QZQ",
-        "repo": "z-pet-releases",
+        "server": "https://gitea.example.invalid/gitea",
+        "owner": "example-owner",
+        "repo": "example-releases",
         "tag": "v0.3.0",
         "targetCommitish": "release",
         "tokenEnv": "ZPET_GITEA_TOKEN"
       },
       "feed": {
-        "url": "https://qzq.zone/z-pet-updates/stable/latest.json",
-        "ssh": "jdcloud",
-        "remoteDir": "/var/www/z-pet-updates/stable"
+        "url": "https://updates.example.invalid/z-pet-updates/stable/latest.json",
+        "ssh": "release-host",
+        "remoteDir": "/srv/example-updates/stable"
       }
     }
   ]

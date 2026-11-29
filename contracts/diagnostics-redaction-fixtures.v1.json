@@ -14,22 +14,22 @@
     },
     {
       "id": "unix-home-path",
-      "text": "failed to read /home/qzq/private/credentials.json",
-      "mustNotContain": ["/home/qzq"]
+      "text": "failed to read /home/demo/private/credentials.json",
+      "mustNotContain": ["/home/demo"]
     },
     {
       "id": "mac-users-path",
-      "text": "asset stored at /Users/qzq/Library/secret.webp",
-      "mustNotContain": ["/Users/qzq"]
+      "text": "asset stored at /Users/demo/Library/secret.webp",
+      "mustNotContain": ["/Users/demo"]
     },
     {
       "id": "windows-backslash-path",
-      "text": "cannot open C:\\Users\\qzq\\AppData\\secret.txt",
+      "text": "cannot open C:\\Users\\demo\\AppData\\secret.txt",
       "mustNotContain": ["C:\\Users"]
     },
     {
       "id": "windows-forward-slash-path",
-      "text": "cannot open C:/Users/qzq/AppData/secret.txt",
+      "text": "cannot open C:/Users/demo/AppData/secret.txt",
       "mustNotContain": ["C:/Users"]
     },
     {
@@ -95,8 +95,8 @@
     },
     {
       "id": "path-value-in-payload",
-      "payload": { "path": "/home/qzq/assets/suite.webp", "count": 3 },
-      "mustNotContain": ["/home/qzq"],
+      "payload": { "path": "/home/demo/assets/suite.webp", "count": 3 },
+      "mustNotContain": ["/home/demo"],
       "mustContain": ["3"]
     },
     {

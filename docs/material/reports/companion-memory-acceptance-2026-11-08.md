@@ -50,17 +50,17 @@
 
 ## macOS Apple Silicon 与真实模型
 
-macOS 27.2（26B123）、Apple Silicon，`c70eae40` 的无 provider WebView 存储闭环 23/23 通过，过程与 Windows 相同：保存→冷进程→读回→现行/明确空备份恢复。生产 profile 未变，验收 binary SHA-256 为 `98fc4cd10abb14050a55c9d7e6d8d8e0ff0161b3265d35c838c37a300aaf902f`。脱敏报告在本机 `local/e2e/companion-memory/mac1-storage-c70.json`。
+macOS 27.2（26B123）、Apple Silicon，`c70eae40` 的无 provider WebView 存储闭环 23/23 通过，过程与 Windows 相同：保存→冷进程→读回→现行/明确空备份恢复。生产 profile 未变，验收 binary SHA-256 为 `98fc4cd10abb14050a55c9d7e6d8d8e0ff0161b3265d35c838c37a300aaf902f`。脱敏报告在本机 `local/e2e/companion-memory/`。
 
 真实模型使用既有个人 ICU 路线、`gpt-5.6-sol`、OpenAI Chat Completions、Pi backend；endpoint 与模型均为显式验收参数，不进入共享默认值。`597c7879` 的 7 轮聊天、2 次自动标题请求均有唯一 completed 终态，7 轮相关记忆断言全部通过，最终修订 5、109 code points、2 个会话。合成事实依次覆盖明确记住、自然偏好、更正、遗忘、新会话只读注入、图片轮写记忆和历史证据只读查证，遗忘事实未复活。
 
-原完整 runner 的 outcome 仍为 fail：23 项 memory/turn 断言全部通过，其完整 32 项 observer 检查中 31 项通过，唯一失败是 memory observer 额外等待自动标题 UI 状态超时。标题请求虽 completed，快速后续消息改变 historyRevision/updatedAt，既有 `pet-chat-title-task` 过期结果保护丢弃回写。此问题不属于 memory 验收，不声称标题 UI 成功。`eb07e202` 移除该无关等待，保留原失败报告，仅在同一隔离 HOME 继续 cold-reopen/quick-input/backup 尾段，不重复 7 轮真实调用。原报告在本机 `local/e2e/companion-memory/mac1-seven-chat-597.json`，binary SHA-256 为 `19bc0276e2670d02a8d2338e10bbf16356cae7174d49df4c4dd3bb119e9d3966`。
+原完整 runner 的 outcome 仍为 fail：23 项 memory/turn 断言全部通过，其完整 32 项 observer 检查中 31 项通过，唯一失败是 memory observer 额外等待自动标题 UI 状态超时。标题请求虽 completed，快速后续消息改变 historyRevision/updatedAt，既有 `pet-chat-title-task` 过期结果保护丢弃回写。此问题不属于 memory 验收，不声称标题 UI 成功。`eb07e202` 移除该无关等待，保留原失败报告，仅在同一隔离 HOME 继续 cold-reopen/quick-input/backup 尾段，不重复 7 轮真实调用。原报告在本机 `local/e2e/companion-memory/`，binary SHA-256 为 `19bc0276e2670d02a8d2338e10bbf16356cae7174d49df4c4dd3bb119e9d3966`。
 
 `eb07e202` 在同一 HOME 的尾段 27 项 observer、20 项编排检查全部通过：冷启动保留已更正/图片事实且排除已遗忘/旧事实；真实 `pet-quick-input` 能读到最新事实，明确说明不能保存新长期事实，revision 仍为 5、正文不变，原生 task 没有 memory 工具操作；随后现行与明确空状态的备份恢复均通过。最终低敏数据库恰有 **8 次 chat + 2 次 title，0 probe**，全部 Pi、每个请求唯一 completed 终态；没有自动重试或跨后端重放。生产 profile 未变，凭据扫描完整且正文/报告零命中。最终实际读盘为 109 code points，备份还原源内容后 revision 8，SHA-256 `30e2cee27bc0578ec4803cc5c947cf35bec4b1f27b57c39bbe283cea8a6db787`；更正/图片事实存在，旧值/已遗忘/快捷输入新托付均不存在。所有临时 key、隔离 profile 已删除，验收机恢复 `dev` 且工作树干净，无遗留应用或 runner。
 
-尾段报告在本机 `local/e2e/companion-memory/mac1-reopen-quick-backup-eb07.json`；binary SHA-256 为 `97f1c3dcf33d87453bc7f6d2be9b95fe9ebda3439866ed4a095369dc227c3b35`。验收结论为本任务 memory 范围通过；原整轮标题 UI 等待失败报告继续保留，不能将两段组合描述为原 runner 从头到尾全绿。可重放完整样本：准备只含本人有效 key 的 0600 文件，以隔离 CI debug 构建执行 `node ops/run-pi-live-webview-e2e.mjs --exe <isolated-debug-executable> --memory --base-url <explicit-https-base> --model <vision-and-tools-model> --key-file <0600-file>`；无工具/版本/副作用断言仍由生产服务与原生审计判定。
+尾段报告在本机 `local/e2e/companion-memory/`；binary SHA-256 为 `97f1c3dcf33d87453bc7f6d2be9b95fe9ebda3439866ed4a095369dc227c3b35`。验收结论为本任务 memory 范围通过；原整轮标题 UI 等待失败报告继续保留，不能将两段组合描述为原 runner 从头到尾全绿。可重放完整样本：准备只含本人有效 key 的 0600 文件，以隔离 CI debug 构建执行 `node ops/run-pi-live-webview-e2e.mjs --exe <isolated-debug-executable> --memory --base-url <explicit-https-base> --model <vision-and-tools-model> --key-file <0600-file>`；无工具/版本/副作用断言仍由生产服务与原生审计判定。
 
-首次运行遇到验收 main 窗口缺少现有 AI 设置加载所需的 `store:reload`，以及 macOS 临时 HOME 的 `/var`→`/private/var` 别名被严格文件 IO 拒绝；均在真实模型请求前终止（0 请求），修复仅限验收 capability overlay 与验收目录 canonicalization，未放宽生产存储保护。另一次凭据文件定位失败也未发出请求。随后旧保存凭据出现 HTTP 401：仅 1 个 chat 请求、唯一 failed 终态、无 first-output/标题；没有自动重试或跨后端重放。个人凭据库现有 Go 种子随后返回 HTTP 403，同样 1 个 chat/唯一 failed/无输出；两次合计 2 个失败 chat、0 成功、0 标题。随后明确切换到已有个人 ICU 路线的新鲜隔离采样，不自动重放失败请求，失败报告保留在本机 `local/e2e/companion-memory/mac1-attempts/`。
+首次运行遇到验收 main 窗口缺少现有 AI 设置加载所需的 `store:reload`，以及 macOS 临时 HOME 的 `/var`→`/private/var` 别名被严格文件 IO 拒绝；均在真实模型请求前终止（0 请求），修复仅限验收 capability overlay 与验收目录 canonicalization，未放宽生产存储保护。另一次凭据文件定位失败也未发出请求。随后旧保存凭据出现 HTTP 401：仅 1 个 chat 请求、唯一 failed 终态、无 first-output/标题；没有自动重试或跨后端重放。个人凭据库现有 Go 种子随后返回 HTTP 403，同样 1 个 chat/唯一 failed/无输出；两次合计 2 个失败 chat、0 成功、0 标题。随后明确切换到已有个人 ICU 路线的新鲜隔离采样，不自动重放失败请求，失败报告保留在本机 `local/e2e/companion-memory/`。
 
 ## 风险与合入边界
 

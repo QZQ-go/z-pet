@@ -80,13 +80,13 @@ Related: ZP-2026-0084, ZP-2026-0085, ZP-2026-0086
 
 ## 证据
 
-2026-10-23 本机（mbp）：
+2026-10-23 本机（本机）：
 
 - `npx vitest run src/ai/ src/console/`：88 文件 / 1072 用例全通过。新增用例覆盖：外部写入的连接在本应用保存时不被吞（事故复现）、外部新增与本地编辑同一份写回并存、外部删除被采纳、正在编辑的连接被外部删除时按内存版本写回、`refresh()` 无需重启接纳外部写入、首启记录写入保留外部 `state`、信号接线与事件名契约；`src/console/app.test.ts` 另有"进入 AI 分区触发一次重读"（53 用例全通过）。
 - `npm test`：366 文件 / 4874 通过 / 1 既有跳过；`npm run build`、`npm run docs:check` 通过。
 - `cargo test platform::single_instance`：7 passed / 0 failed（含 4 个新增旗标解析用例：精确匹配、缺省不命中、子串与近似值不命中、混合参数命中）。
 
-2026-10-24 双进程实测（本机 mbp，dev 实例 PID 60197，二进制 00:48 编译，已含本次改动）：
+2026-10-24 双进程实测（本机本机，dev 实例 PID 60197，二进制 00:48 编译，已含本次改动）：
 
 - 外部写入素材选用「智谱 GLM Coding Plan（BigModel）」（预设 `zhipu-glm-coding`），由一次性脚本在**运行中**直接改 `ai-settings.json`，写入后 2 条连接（DeepSeek 保留、selection 仍是 `deepseek-flash`）。
 - 执行 `./src-tauri/target/debug/z-pet --reload-ai-settings`：第二进程 `exit=0`、耗时 **0.032s**；期间桌宠 frontmost、窗口数（1）、PID（60197）全部不变，未唤起桌宠，无残留第二进程；`local/dev-instance.log` 与系统日志无 panic、无新错误。旗标未被识别的对照路径是走普通分支唤起桌宠，本次未发生，据此确认 `requests_ai_settings_reload` 命中并走到 `emit + return`。

@@ -197,10 +197,11 @@ async fn mixed_read_then_skill_tool_call_stays_on_the_native_protocol() {
         stream.next_item().await.unwrap(),
         Some(StreamItem::WorkToolCall { name, .. }) if name == "read"
     ));
+    let content = "Host example-host\n";
     stream
         .reply_tool(
             "tool-1",
-            json!({"ok":true,"code":"read","path":"config","content":"Host mymac\n","hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bytes":11}),
+            json!({"ok":true,"code":"read","path":"config","content":content,"hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bytes":content.len()}),
             None,
         )
         .await

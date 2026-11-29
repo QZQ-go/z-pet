@@ -28,7 +28,7 @@ BitFun 的 Agent 伙伴不是独立原生渲染器，也没有统一帧率限制
 
 ## 调查范围与版本
 
-本次先更新本机 `/Users/qzq/Project/BitFun`：
+本次先更新本机 `<BitFun checkout>`：
 
 - 更新前：`0b512339dfec3360aa17a98452f8efb28bfd2350`
 - 更新后：`9444d4b2099120646fab1db3012a0ec7172ea7cf`
@@ -195,15 +195,15 @@ BitFun 的 Agent 伙伴在默认 Petdex 路径下，确实有充分理由比 z-p
 
 BitFun：
 
-- `/Users/qzq/Project/BitFun/src/apps/desktop/src/theme.rs`
-- `/Users/qzq/Project/BitFun/src/web-ui/src/main.tsx`
-- `/Users/qzq/Project/BitFun/src/web-ui/src/app/App.tsx`
-- `/Users/qzq/Project/BitFun/src/web-ui/src/app/components/AgentCompanionDesktopPet/AgentCompanionDesktopPet.tsx`
-- `/Users/qzq/Project/BitFun/src/web-ui/src/app/components/AgentCompanionDesktopPet/AgentCompanionDesktopPet.scss`
-- `/Users/qzq/Project/BitFun/src/web-ui/src/flow_chat/components/ChatInputPixelPet.tsx`
-- `/Users/qzq/Project/BitFun/src/web-ui/src/flow_chat/components/ChatInputPixelPet.scss`
-- `/Users/qzq/Project/BitFun/src/web-ui/src/flow_chat/services/AgentCompanionActivityBridge.ts`
-- `/Users/qzq/Project/BitFun/src/web-ui/src/flow_chat/utils/agentCompanionActivity.ts`
+- `<BitFun checkout>/src/apps/desktop/src/theme.rs`
+- `<BitFun checkout>/src/web-ui/src/main.tsx`
+- `<BitFun checkout>/src/web-ui/src/app/App.tsx`
+- `<BitFun checkout>/src/web-ui/src/app/components/AgentCompanionDesktopPet/AgentCompanionDesktopPet.tsx`
+- `<BitFun checkout>/src/web-ui/src/app/components/AgentCompanionDesktopPet/AgentCompanionDesktopPet.scss`
+- `<BitFun checkout>/src/web-ui/src/flow_chat/components/ChatInputPixelPet.tsx`
+- `<BitFun checkout>/src/web-ui/src/flow_chat/components/ChatInputPixelPet.scss`
+- `<BitFun checkout>/src/web-ui/src/flow_chat/services/AgentCompanionActivityBridge.ts`
+- `<BitFun checkout>/src/web-ui/src/flow_chat/utils/agentCompanionActivity.ts`
 
 z-pet 对照：
 

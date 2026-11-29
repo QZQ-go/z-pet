@@ -14,7 +14,7 @@ OpenBitFun 最值得学习的是“语义设计变量 → 可替换主题 → �
 
 - 官方仓库：[GCWing/OpenBitFun](https://github.com/GCWing/OpenBitFun)。本次查询 main 固定到 [71bc498a29381b7ccf5a96eb8bd026fa65c38a76](https://github.com/GCWing/OpenBitFun/commit/71bc498a29381b7ccf5a96eb8bd026fa65c38a76)，提交时间为 **2026-09-29 08:18:53 UTC**。这只是本次调查时的最新基线，不代表后续 main 不再变化。
 - 通过官方 GitHub API 获取提交和完整树，从官方 codeload 获取同一 SHA 的源码。对上游的 design-system、web-ui、scripts 目录及颜色治理文档共 **4,370 个文件**核对 Git blob SHA-1，全部与官方树一致。
-- 本机 `/Users/qzq/Project/BitFun` 停留在私人分支的 `024b0838`（2026-08-17），没有用于本报告的 OpenBitFun 架构结论，也没有被更新或覆盖。固定版本参考副本位于被忽略的 `local/reference/openbitfun-71bc498a/`。
+- 本机 `<BitFun checkout>` 停留在私人分支的 `024b0838`（2026-08-17），没有用于本报告的 OpenBitFun 架构结论，也没有被更新或覆盖。固定版本参考副本位于被忽略的 `local/reference/openbitfun-71bc498a/`。
 - z-pet 的代码证据基于 `dd0715af2b04b34dbb981f620128ece422a5c8cd`，已包含 `970b76e3` 的普通 hover 中性化及此前页头按钮共享化；本文指出的是这些修复之后仍存在的边界问题。
 - OpenBitFun 结论来自实现与契约交叉阅读，未启动完整应用，也未把上游检查配置当作实际测试通过的证据。
 - z-pet 通过现有开发服务器观察高级页、AI 设置空列表及“添加连接”服务商选择窗口的 DOM 和 computed style；有效记录为 `1100×760`、DPR 2，页面 `scrollWidth=1100`。截图接口持续超时，因此这些观察只支持结构和样式解析事实，**不构成视觉观感验收**；本次没有执行三档窗口完整 QA。

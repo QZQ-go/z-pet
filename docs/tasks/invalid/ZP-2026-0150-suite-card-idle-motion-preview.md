@@ -223,7 +223,7 @@ Related: docs/design/control-console-ui-design.md, docs/architecture/runtime/pet
 - 动态期间 5 秒一次的原生探针显示首两条 CSS Animation 时间线各推进约 5,000 ms；静态与隐藏时没有 running animation。此项仅证明动画时间线持续前进 / 停止，不是屏幕 FPS 或帧时测量。`powermetrics -i 1000 -n 1 -s gpu_power` 返回 `must be invoked as the superuser`；本机仅有 Command Line Tools，`xcrun --find xctrace` 返回找不到工具，未请求提权，因此 GPU 利用率、能耗、合成帧和定量 FPS 未测。WebKit GPU 服务 CPU / MEM 仅为系统进程指标，可能包含其他 WebView 活动。
 - 动态第 2 轮 Tauri app CPU 均值 `0.95%`、峰值 `15.5%`，其他动态轮均值 `0.03–0.04%`、峰值 `0.2%`；未复现，作为孤立抖动保留，不删除异常数据。其余轮次 WebContent CPU 变化小，当前数据未显示可复现的高主线程负载。
 - `src/console/suite-preview-lifecycle.test.ts` 增加 12 与 30 套组的参数化用例：观察器分别观察全部套组节点，只向前 5 张发出可见通知；两种总数下均恰有 5 张活动、其余暂停。定向测试通过。这是 controller 活动数随可见卡片变化的测试证据，不替代原生 12 / 30 张资源页的交互测量。
-- 本次 Mac 会话没有 Windows GUI：当前 CUA 只附着 mymac，既有 Windows GUI 启动记录出现 WebView2 错误 `0x80070578`；SSH 检查不能替代交互验收。用户计划在 Windows 本机另开 Agent 会话补做烟测。
+- 本次 Mac 会话没有 Windows GUI：当前 CUA 只附着macOS 验收主机，既有 Windows GUI 启动记录出现 WebView2 错误 `0x80070578`；SSH 检查不能替代交互验收。用户计划在 Windows 本机另开 Agent 会话补做烟测。
 - Windows 会话需记录 Windows / WebView2 版本，确认三张可见卡片活动；隐藏或最小化后 `document.visibilityState` 为 `hidden` 且活动数为 0；恢复后变为 `visible`，只恢复当前可见卡片。
 
 ### 当前 driver 的 macOS 原生 WebView 复测（2026-11-01）

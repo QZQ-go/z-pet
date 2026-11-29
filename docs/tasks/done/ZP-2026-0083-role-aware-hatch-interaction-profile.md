@@ -56,7 +56,7 @@ Related: ../../architecture/assets/zpet-hatch-authoring-pipeline.done.md, ../../
 ## 非目标与边界
 
 - 本任务不恢复 App 内桌宠实验室，不新增 sidecar / MCP 服务，也不让前端直接引用 `tools/z-pet-tool`。
-- 本任务不把个人 `/Users/qzq/.agents/skills/zpet-character-production` 复制进仓库；个人 Skill 继续作为外部高级 authoring 流程，仓库内 `hatch-pet` 保持随应用发布的受限入口。
+- 本任务不把个人 `~/.agents/skills/zpet-character-production` 复制进仓库；个人 Skill 继续作为外部高级 authoring 流程，仓库内 `hatch-pet` 保持随应用发布的受限入口。
 - 在结构化 profile 契约完成前，`hatch-pet` 必须继续报告当前能力缺口，不得把描述 / 风格字段当成已持久化的 runtime binding。
 
 ## 交付顺序

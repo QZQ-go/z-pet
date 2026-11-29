@@ -16,7 +16,7 @@ Related: docs/tasks/done/ZP-2026-0138-persona-editor-field-alignment.md, docs/ta
 
 给本项目起的实例补上缺失的免 UI 导入通道：一条 `node ops/import-zpet.mjs` 命令，把 `.zpet` 套组安装进**已停止**实例的 AppLocalData（资产落盘、索引更新、套组追加与回执），让外部 Agent 或 CI 不必依赖原生文件对话框。
 
-主用途：套组恢复、跨机搬运（mymac / mbp / windows）、给隔离 dev 实例或 E2E 准备数据。副产品：只读 dry-run 预检（报套组名、资产/槽位/路由数、人格与 lore 摘要、能否导入）。
+主用途：套组恢复、跨机搬运（macOS 验收主机 / 本机 / windows）、给隔离 dev 实例或 E2E 准备数据。副产品：只读 dry-run 预检（报套组名、资产/槽位/路由数、人格与 lore 摘要、能否导入）。
 
 ## 已核实事实（2026-10-24 对草案逐条验证）
 

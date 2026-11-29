@@ -64,8 +64,8 @@ describe('createTauriSkillRegistryClient', () => {
 				version: 1,
 				skills: [
 					{
-						skillId: 'import/banana-image-gen',
-						name: 'banana-image-gen',
+						skillId: 'import/example-image-gen',
+						name: 'example-image-gen',
 						description: 'Gen.',
 						fingerprint: 'a'.repeat(64),
 						body: 'Body',
@@ -83,6 +83,6 @@ describe('createTauriSkillRegistryClient', () => {
 			},
 		});
 		const snapshot = await client.chatSnapshot('suite-1');
-		expect(snapshot?.skills.map((skill) => skill.skillId)).toEqual(['import/banana-image-gen', 'global:agents/off-skill']);
+		expect(snapshot?.skills.map((skill) => skill.skillId)).toEqual(['import/example-image-gen', 'global:agents/off-skill']);
 	});
 });

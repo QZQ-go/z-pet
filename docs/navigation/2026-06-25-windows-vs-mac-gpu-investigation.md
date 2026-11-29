@@ -57,7 +57,7 @@
 ### 数据采集过程
 
 - Windows：通过 SSH 不适用，直接在主机 PowerShell 用 `Get-Counter` 采样，5–10 次 × 1–2 秒，分别覆盖空闲态和动作态。
-- Mac：通过 `ssh mymac` 连入，Mac 工具链在 `/opt/homebrew/bin` 和 `~/.cargo/bin`（非交互 SSH 需要手动设置 PATH）。`powermetrics` 需要 sudo，由用户在 Mac 终端手动执行后回贴输出。
+- Mac：通过 `ssh <host>` 连入，Mac 工具链在 `/opt/homebrew/bin` 和 `~/.cargo/bin`（非交互 SSH 需要手动设置 PATH）。`powermetrics` 需要 sudo，由用户在 Mac 终端手动执行后回贴输出。
 
 ## 实测数据
 

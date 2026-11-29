@@ -3,7 +3,7 @@
 > 类型：development task plan
 > 创建日期：2026-05-14
 > 状态：wave 0 done; wave 1 done; wave 2 done; wave 3 done; wave 4 done; wave 5 deferred / post-MVP; productization cleanup done 2026-05-15
-> 参考项目：`/Users/qzq/Project/BitFun`
+> 参考项目：`<BitFun checkout>`
 
 ## 背景
 

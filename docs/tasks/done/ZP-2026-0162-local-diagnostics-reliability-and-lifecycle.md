@@ -13,7 +13,7 @@ Related: docs/architecture/local-diagnostics.done.md, docs/tasks/done/ZP-2026-00
 
 ## 当前交接摘要
 
-- 实施与验收全部完成，任务移入 `done/`：A / B / C 三阶段全部提交，macOS（mbp）与 Windows（magic）WebView 隔离验收均以真机完成，两平台全量测试门禁通过；[本机诊断架构](../../architecture/local-diagnostics.done.md) 已按事实回填。
+- 实施与验收全部完成，任务移入 `done/`：A / B / C 三阶段全部提交，macOS（本机）与 Windows（Windows 验收主机）WebView 隔离验收均以真机完成，两平台全量测试门禁通过；[本机诊断架构](../../architecture/local-diagnostics.done.md) 已按事实回填。
 - 保留现有低敏 SQLite、renderer recent buffer 和独立开发环境聊天 JSONL，补齐“可靠采集 → 公共关联 → 存储完整性 → 启动退出证据 → 用户取证”。不移植上游的原始日志递归 ZIP 导出。ZIP、多日志文件支持包和私人正文导出另立任务，不阻塞本任务验收。
 - 已知数据迁移、Tauri 命令权限与敏感采集边界在本文单列风险；实施 PR 说明影响并按根 `AGENTS.md` 接受维护者审阅。
 - 遗留边界：release 构建门控的实机验证未执行（构建期门控由单测覆盖）；Windows 侧验收需交互桌面会话（SSH 无桌面会话无法创建 WebView2），该操作约束已记录在案。
@@ -265,7 +265,7 @@ C 阶段验证（macOS aarch64，debug 构建）：
   - 验收中发现并修复两处接线缺陷：新增 `zpet-lifecycle-probe` bin 后 `cargo run` 缺 `default-run`；`initialize_native_diagnostics` 原先晚于 lifecycle 块，启动期 `runtime-previous-run` 事件滞留进程内 fallback 不落盘，已将诊断库初始化提前（C3 提交）。
   - C-04 隔离边界由命令契约保证：保存命令只接受 `kind: "z-pet-diagnostic-report"` 文档，不读取 / 打包私人聊天 JSONL；历史私人文件仍在磁盘不进入导出。C-05 业务回归以单测 / 集成测试与真实启动窗口就绪证据覆盖，聊天与更新路径未改动结果语义。
 - 最终全量门禁（2026-11-03）：`npm test` 394 文件 5547 通过 / 1 跳过；`cargo test --manifest-path src-tauri/Cargo.toml` 全量通过（含 5 个 runtime_lifecycle 集成场景）；`npm run build`、`npm run docs:check`、`npm run docs:index` 通过。
-- Windows WebView 隔离验收（2026-11-03，magic 主机 x86_64，`npm run dev:pet:agent` 经交互计划任务启动，隔离 identifier `com.qzq.zpet.agent.3532b1c193`，验收后已清理，不触碰日常安装版数据）：
+- Windows WebView 隔离验收（2026-11-03，Windows 验收主机 x86_64，`npm run dev:pet:agent` 经交互计划任务启动，隔离 identifier `com.qzq.zpet.agent.3532b1c193`，验收后已清理，不触碰日常安装版数据）：
   - Windows Rust 全量门禁：`cargo test` 639 通过 / 9 平台跳过（unix-only 用例），`runtime_lifecycle` 集成 5 场景全过（含 Windows 路径的 panic hook、run-state 原子替换与归档清理）。
   - 真机启动后 `run-state.json` 落盘（`platform=windows`、startupStage=`window-ready`，WebView2 窗口真实创建），`startup.jsonl` 四阶段按序推进，诊断库 schema_version=2。
   - `taskkill /F` 后重启，`runtime-previous-run` 事件携带 `classification=Unclean` / `previousRunId` / `previousStage` payload 落盘（pid 43492 → 4844 链条），run_id / schema_version 列填充正确。
@@ -329,4 +329,4 @@ C 阶段验证（macOS aarch64，debug 构建）：
 - 2026-11-02：将 2026-11-01 的源码调研提升为本开发任务，核对当前核心代码并明确三阶段范围、目标合同、验收与回滚。当前没有实现代码、运行时故障注入或跨平台验收结果。
 - 文档验证：独立只读源码复核及方案审阅完成；`npm run docs:index`、`npm run docs:check`、`git diff --check` 通过。本次仅修改文档，未运行应用测试 / 构建，未提交或推送；这些结果不代表上文实施验收通过。
 - 2026-11-02 ~ 2026-11-03：A / B / C 三阶段实施完成并分别提交（A `cc8dc8f0`→`19f53d60`、B `3ac8ba07`、C `7850f83d`→`73c6ff75`）；[本机诊断架构](../../architecture/local-diagnostics.done.md) 已按事实回填事件契约 v2、sink health、运行生命周期证据与报告 v2 / 保存导出。macOS WebView 隔离验收证据见 C 阶段验证记录。
-- 2026-11-03（追加）：Windows（magic 主机）WebView 隔离验收与 Windows 全量测试门禁完成，含 Windows 平台辅助修复（`91b79bfd` 及后续）与 assistant Windows-only 测试编译修复；两平台验收齐备，任务由 `verifying/` 移入 `done/`。
+- 2026-11-03（追加）：Windows（Windows 验收主机）WebView 隔离验收与 Windows 全量测试门禁完成，含 Windows 平台辅助修复（`91b79bfd` 及后续）与 assistant Windows-only 测试编译修复；两平台验收齐备，任务由 `verifying/` 移入 `done/`。

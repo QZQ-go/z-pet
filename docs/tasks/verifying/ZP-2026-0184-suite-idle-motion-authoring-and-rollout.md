@@ -33,7 +33,7 @@ Related: ZP-2026-0173、ZP-2026-0177
 ### 1. 做出砂金候选包（Studio，0.5–1 小时）
 
 - [x] 以 Studio 标签 `aventurine-waveflair/v0.7.4`（`07fc0e2f97cc78a2d1ff31bde68652fea79fee45`）为源，制作 v0.7.5，保持套组 ID，设 `suite.idleMotionStyle: vertical` 并更新作品说明。
-- [x] Studio 候选 `/Users/qzq/Project/z-pet-studio/exports/aventurine-waveflair-0.7.5.zpet`，SHA-256 `8b8987391db3dc42f690a3eccfea03b6b4277d1a90b3989415428f4a2cb12965`。canonical 与独立作品检查通过。相较 0.7.4，manifest 仅版本、说明、idleMotionStyle 有差异，7 个资源 SHA-256 相同；7 组、8 路由、persona/lore 与上下文回归通过。来源工作位于 Studio `codex/zp-2026-0184-aventurine` 分支，未提交。
+- [x] Studio 候选 `<Studio checkout>/exports/aventurine-waveflair-0.7.5.zpet`，SHA-256 `8b8987391db3dc42f690a3eccfea03b6b4277d1a90b3989415428f4a2cb12965`。canonical 与独立作品检查通过。相较 0.7.4，manifest 仅版本、说明、idleMotionStyle 有差异，7 个资源 SHA-256 相同；7 组、8 路由、persona/lore 与上下文回归通过。来源工作位于 Studio `codex/zp-2026-0184-aventurine` 分支，未提交。
 
 ### 2. 让真实砂金通过 WebView 验收（主应用，1–2 小时，依赖 1）
 
@@ -44,7 +44,7 @@ Related: ZP-2026-0173、ZP-2026-0177
 
 - [x] z-pet-tool 提交 `3504e2c093eb8d7bd9380a4bcc105cf8686ff711`，版本 0.3.2。传统图片组、显式动作组和 Hatch 共享 manifest 写入逻辑；缺省/`sway` 省略字段，`vertical` 写入字段，非法值报 `idleMotionStyle` 字段错误。Python 全量测试 121 passed、3 skipped。提交尚未推送，`origin/master` 仍为 0.3.1。
 - [x] 主应用锁定 0.3.2、提交 SHA 与白名单摘要，`npm run build:authoring` 通过。`pet_hatch_start.idleMotionStyle` 经 Node/Rust 校验、HostRequest、`zpet_request.json` 到原生 `authoring.json`，再由同一组件组包。缺省不写字段，非法值拒绝；作者 Skill 与架构文档已更新。[组件构建](../../../ops/build-authoring-components.mjs) · [原生构包](../../../src-tauri/src/commands/hatch_tasks/grsai.rs)
-- [x] 乌尔比安隔离副本 suite ID `pet-dfa5a111`，来源 `ulpianus/v0.1.0` commit `3361aea515195adefa6127d272f5ca849c3abeea`，候选版本 0.1.1，`vertical`。包 `/Users/qzq/Project/z-pet-studio/exports/ulpianus_0.1.1.zpet`，SHA-256 `656177c9b035bc7c925d5b17b137ec5295c50bf0d3f1afada1779eb80d7145f9`。canonical 与独立作品检查通过；7 资源、7 组、7 路由、persona/profile 与资源哈希保持一致。
+- [x] 乌尔比安隔离副本 suite ID `pet-dfa5a111`，来源 `ulpianus/v0.1.0` commit `3361aea515195adefa6127d272f5ca849c3abeea`，候选版本 0.1.1，`vertical`。包 `<Studio checkout>/exports/ulpianus_0.1.1.zpet`，SHA-256 `656177c9b035bc7c925d5b17b137ec5295c50bf0d3f1afada1779eb80d7145f9`。canonical 与独立作品检查通过；7 资源、7 组、7 路由、persona/profile 与资源哈希保持一致。
 
 ## 验收表
 

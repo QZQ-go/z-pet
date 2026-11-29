@@ -23,7 +23,7 @@
 ## 仓库结构
 - 这是一个单包仓库，根目录只有一个 `package.json`，没有 workspace 或 monorepo 配置。
 - 运行时代码分为两部分：`src/` 是基于 Vite 的原生 TypeScript 前端，`src-tauri/` 是 Rust/Tauri 壳层。
-- 桌宠素材生产工具链是独立外部仓库 z-pet-tool（Gitea `QZQ/z-pet-tool`，2026-10 起不再以子模块挂载在本仓库），承接生图、批量抠图、缩放、PNG/WebP 导出和 `.zpet` 打包等 authoring 期流程。它不是当前 Tauri 运行时依赖，`src/` 运行时代码不得直接依赖它；主应用只消费其产出的 `.zpet` 包。
+- 桌宠素材生产工具链 `z-pet-tool` 自 2026-10 起在外部仓库独立维护，承接生图、批量抠图、缩放、PNG/WebP 导出和 `.zpet` 打包等 authoring 期流程。它不是当前 Tauri 运行时依赖，`src/` 运行时代码不得直接依赖它；主应用只消费其产出的 `.zpet` 包。
 - 前端入口链路是 `index.html` -> `src/main.ts`。
 - 其他代码结构请按需查阅 docs/architecture
 

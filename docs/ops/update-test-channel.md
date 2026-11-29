@@ -1,61 +1,54 @@
-# 受控更新测试通道（qzq.zone 静态 feed）
+# 受控更新测试通道
 
 > 维护人：qzq
 > 建立：2026-10-30（ZP-2026-0112）
-> 最后更新：2026-11-23（关联 Windows 正式安装版故障验收）
+> 最后更新：2026-11-29（部署参数与公开验收说明拆分）
+> 关联验收：2026-11-23 Windows 正式安装版故障验收
 > 上次更新：2026-11-02（ZP-2026-0161：明确 Gitea 承载版本资产、静态目录承载清单；新增外部资产基址发布与 stable 严格规则）
 > 适用范围：应用内更新的真实链路验收，不含正式发布决策
 
 ## 为什么清单不走 Gitea Release
 
-Gitea 1.27.3 没有实现 GitHub 的 `releases/latest/download/<asset>` 路由，因此 z-pet 的更新清单不放在 Gitea Release。这不影响 Gitea 承载**版本资产**：公开仓的固定 tag 资产地址可匿名下载（2026-10-30 实测固定 tag 返回 200），首发就是「静态清单 + Gitea 版本资产」的组合。源码仓 `QZQ/z-pet` 仍是私有仓，不能作为资产来源；发行资产放在单独公开的发行仓，由发布计划指定。
+Gitea 1.27.3 可公开提供固定 tag 的资产，但缺少 GitHub 的 `releases/latest/download/<asset>` 路由。当前发行以静态站点提供的清单发现新版，由公开 Gitea 发行仓提供固定版本资产。
 
 | 用途 | 地址 |
 | --- | --- |
-| 正式清单（唯一 endpoint） | `https://qzq.zone/z-pet-updates/stable/latest.json`（本机 nginx 静态目录） |
-| 正式版本资产 | 公开 Gitea 发行仓的固定 tag Release 附件（URL 由 API 返回） |
-| 测试通道 | `https://qzq.zone/z-pet-updates/test/<channel-secret>/latest.json` |
+| 正式清单 | 客户端配置的 HTTPS endpoint。见 [Tauri 配置](../../src-tauri/tauri.conf.json) |
+| 正式版本资产 | 公开 Gitea 发行仓的固定 tag Release 附件，下载地址由 API 返回 |
+| 测试通道示例 | `https://updates.example.com/z-pet-updates/test/<channel-secret>/latest.json` |
 
-`stable` 与 `test` 是同一套 nginx location 下的两个子目录，只是内容不同。`<channel-secret>` 是 32 位随机十六进制串，**不写入仓库**；它记录在维护者本机的 `local/release/test-channel.config.json`（`local/` 已被 git 忽略），也可在服务器 `ls /var/www/z-pet-updates/test/` 查到。
+维护者为每个受控通道选择随机的 32 位十六进制路径段。包含实际 URL 的本机构建配置放在已被 Git 忽略的 `local/release/test-channel.config.json`。
 
 ## 服务器布局
 
-主机 `jdcloud`（`qzq.zone` → 117.72.92.98，nginx 1.18.0，Let's Encrypt 真实证书）：
-
-```
-/var/www/z-pet-updates/
-  robots.txt                      # Disallow: /z-pet-updates/
-  stable/                         # 正式清单与资产（发布时由脚本写入）
-  test/<channel-secret>/          # 受控测试清单与资产
-```
-
-nginx 片段在 `/etc/nginx/conf.d/z-pet-updates-location.inc`，由 `/etc/nginx/conf.d/qzq.zone.conf` 的 server 块 include：
+测试清单和资产由 HTTPS 静态目录提供。示例将测试路径映射到独立目录，每个通道对应一个以随机段命名的子目录。
 
 ```nginx
-location /z-pet-updates/ {
-    alias /var/www/z-pet-updates/;
+location /z-pet-updates/test/ {
+    alias /srv/zpet-test-feeds/;
     autoindex off;
     add_header Cache-Control "no-store" always;
     add_header X-Content-Type-Options "nosniff" always;
 }
 ```
 
-`no-store` 是必须的：`latest.json` 一旦被缓存，客户端会拿着旧清单去下载已经替换掉的资产。目录列表关闭，避免通道内容被枚举。
+`no-store` 避免客户端复用旧 `latest.json`。关闭目录列表，真实测试通道的访问控制按维护者的部署环境配置。
 
 ## 版本号规则
 
 测试包用**下一个补丁版本的 prerelease**：从已安装的 `0.2.1` 起测，目标包写 `0.2.2-test.1`。
 
 - 不能用 `0.2.1-test.1`：semver 里它比 `0.2.1` 低，客户端只接受严格更高的版本，更新永远不会被提供。
-- 正式 `0.2.2` 发布后，`0.2.2-test.1` 的测试包会自动看到更高的正式版本，不需要额外收尾。
+- `0.2.2` 的版本高于 `0.2.2-test.1`。测试包仍会查询构建时指定的测试通道，验收后通过安装正式包恢复正式更新源。
 
 ## 出测试包
 
-测试包与正式包的唯一差异是 `plugins.updater.endpoints`。**不要**开启 `dangerousAcceptInvalidCerts`——qzq.zone 用的是真实证书，这正是相对本地 feed 的主要收益。
+通过构建期覆盖设置测试包的 `plugins.updater.endpoints`，测试站点须使用受客户端信任的 HTTPS 证书。
 
 ```bash
+mkdir -p local/release
 cp ops/release/channels/test.example.json local/release/test-channel.config.json
-# 把 <channel-secret> 换成真实路径段后构建
+# 在本机副本中将 endpoint 替换为实际通道的 HTTPS latest.json 地址
 npm run tauri -- build --bundles app --config local/release/test-channel.config.json
 ```
 
@@ -65,26 +58,31 @@ npm run tauri -- build --bundles app --config local/release/test-channel.config.
 
 ## 发布到通道
 
+先将通道目录的 HTTPS URL 设为 `ZPET_TEST_FEED_BASE_URL`。执行上传时，还需设置 `ZPET_TEST_FEED_SSH` 为 SSH 目标，`ZPET_TEST_FEED_REMOTE_DIR` 为对应的远端绝对目录。
+
 ```bash
-# 先 dry run：规范化命名、校验签名结构、生成清单与 SHA256SUMS，不上传
+# dry run 校验产物并生成清单与 SHA256SUMS
 npm run release:publish-channel -- \
   --channel test \
   --version 0.2.2-test.1 \
   --current-version 0.2.1 \
   --artifact-dir src-tauri/target/release/bundle/macos \
-  --feed-base-url https://qzq.zone/z-pet-updates/test/<channel-secret> \
+  --allow-partial-platforms \
+  --feed-base-url "${ZPET_TEST_FEED_BASE_URL:?}" \
   --staging-dir local/release/staging/test
 
-# 确认输出后上传（SCP 到远端临时目录、校验哈希、最后原子发布清单）
+# 确认产物和目标目录后上传
 npm run release:publish-channel -- \
   --channel test \
   --version 0.2.2-test.1 \
   --current-version 0.2.1 \
   --artifact-dir src-tauri/target/release/bundle/macos \
-  --feed-base-url https://qzq.zone/z-pet-updates/test/<channel-secret> \
+  --allow-partial-platforms \
+  --feed-base-url "${ZPET_TEST_FEED_BASE_URL:?}" \
   --staging-dir local/release/staging/test \
-  --ssh jdcloud --remote-dir /var/www/z-pet-updates/test/<channel-secret> \
-  --verify-url https://qzq.zone/z-pet-updates/test/<channel-secret>/latest.json \
+  --ssh "${ZPET_TEST_FEED_SSH:?}" \
+  --remote-dir "${ZPET_TEST_FEED_REMOTE_DIR:?}" \
+  --verify-url "${ZPET_TEST_FEED_BASE_URL%/}/latest.json" \
   --apply
 ```
 
@@ -107,7 +105,7 @@ npm run release:publish-channel -- \
 ## 验收
 
 ```bash
-curl -fsS https://qzq.zone/z-pet-updates/test/<channel-secret>/latest.json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).version))'
+curl -fsS "${ZPET_TEST_FEED_BASE_URL%/}/latest.json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).version))'
 ```
 
 应用内路径：装上带测试通道 endpoints 的基线包 → 高级 → 关于 → 检查更新 → 下载 → 重启更新 → 复核版本与 app local data。
@@ -119,21 +117,11 @@ curl -fsS https://qzq.zone/z-pet-updates/test/<channel-secret>/latest.json | nod
 
 正式安装包也可通过进程级回环代理做故障演练。Windows `0.2.3` 的坏清单、下载 404 和持续低速实测见 [ZP-2026-0161 验收记录](../tasks/done/ZP-2026-0161-gitea-first-release-distribution.md#windows-正式安装版故障补验2026-11-22-至-11-23utc8)。
 
-受控测试通道也可在测试服务上限速进行演练：
-
-```bash
-# 在服务器上临时限速该 location（约 40 KiB/s，低于 128 KiB/s 阈值）
-sudo sed -i 's#alias /var/www/z-pet-updates/;#alias /var/www/z-pet-updates/; limit_rate 40k;#' /etc/nginx/conf.d/z-pet-updates-location.inc
-sudo nginx -t && systemctl reload nginx
-# 演练结束后删掉 limit_rate 并再次 reload
-```
-
-清单不可达：临时把 `latest.json` 改名即可。注意首期正式配置与测试通道都只有一条 endpoint：单源不可达时应报错并可手动重试，不应循环切自己。切源路径（最多一次、身份必须匹配）仍需用本地双 feed 或构建期双 endpoint 的验收包验证；GitHub 接入后再补双源故障注入。
+可在测试通道给资产下载临时设置低于 128 KiB/s 的服务端限速，核对持续低速提示与重试，再撤销测试配置。清单不可达可在隔离通道暂时移走 `latest.json` 复现。单源不可达应报错并允许手动重试。切源路径应在配置了两条 endpoint 的验收包中验证。
 
 ## 回滚与清理
 
-- nginx 改动前的配置备份在 `/root/deploy/backups/nginx-z-pet-feed-<timestamp>/qzq.zone.conf`。
-- 撤销整个通道：删除 include 行与 `/etc/nginx/conf.d/z-pet-updates-location.inc`，`nginx -t && systemctl reload nginx`，再删除 `/var/www/z-pet-updates/`。
+- 改动服务配置前保留备份。停用测试通道时，移除该通道的配置并验证服务重载成功，再清理其独立目录。
 - 通道里的包可以随时替换；只要 `latest.json` 的版本不降低，已安装的测试包不会因此降级（客户端只接受更高版本）。
 - 已推进的正式清单需要撤回时，在锁内核对远端版本与清单 hash 仍等于待撤回版本后恢复上一份清单；已经升级的用户不会因此降级，修复要靠更高的补丁版本。
 
