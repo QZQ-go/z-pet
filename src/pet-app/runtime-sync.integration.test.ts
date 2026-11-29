@@ -365,7 +365,10 @@ describe("pet-app runtime sync", () => {
 			throw new Error("Expected mounted pet stage to exist");
 		}
 
-		await vi.advanceTimersByTimeAsync(10_000);
+		const idleFireDelayMs = PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS;
+		const halfIdleDelayMs = Math.floor(idleFireDelayMs / 2);
+
+		await vi.advanceTimersByTimeAsync(halfIdleDelayMs);
 
 		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
 			...preferences,
@@ -378,9 +381,7 @@ describe("pet-app runtime sync", () => {
 		}));
 		await flushMicrotasks(4);
 
-		await vi.advanceTimersByTimeAsync(
-			PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS - 10_001,
-		);
+		await vi.advanceTimersByTimeAsync(idleFireDelayMs - halfIdleDelayMs - 1);
 		expect(stage.className).toBe("pet-stage pet--idle");
 
 		await vi.advanceTimersByTimeAsync(1);
