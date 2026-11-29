@@ -159,6 +159,9 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(node.dataset.actionWorkflowConnected).toBe('false');
 		expect(root.querySelector('[data-action-workflow-node^="unbound-"]')).toBeNull();
 		node.click();
+		// 未连接动作在节点上不显示状态 chip，头部保留单个「未连接」标记。
+		const disconnectedChip = root.querySelector('[data-action-workflow-inspector-triggers] .pet-ui-tag.pet-action-workflow__chip');
+		expect(disconnectedChip?.textContent).toBe('未连接');
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('idle');
 		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]')?.disabled).toBe(true);
 		expect(root.querySelector('[data-action-workflow-duration="feedback-head-pat"]')).not.toBeNull();
@@ -1000,18 +1003,15 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(items[3]?.querySelector<HTMLButtonElement>('.pet-action-workflow__material-thumb')?.title).toContain('第四张素材');
 	});
 
-	it('keeps trigger entries as header chips and derived facts in a collapsed disclosure', () => {
+	it('keeps derived facts in a collapsed disclosure without repeating trigger entries in the header', () => {
 		const { root, cleanup } = mountDemo();
 		selectAction(root);
 
 		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector]')!;
-		// 旧的只读摘要段被取消：触发入口在标题 chips，模板与停留时长由行为参数承接。
+		// 旧的只读摘要段与头部逐入口 chips 都被取消：触发入口由行为参数的触发方式选择器承接。
 		expect(inspector.querySelector('[aria-label="触发摘要"]')).toBeNull();
 		expect(inspector.querySelector('[aria-label="动作模板摘要"]')).toBeNull();
-
-		const chips = inspector.querySelector<HTMLElement>('[data-action-workflow-inspector-triggers]');
-		expect(chips?.getAttribute('aria-label')).toBe('触发入口');
-		expect(chips?.textContent).toContain('摸头');
+		expect(inspector.querySelector('[data-action-workflow-inspector-triggers]')).toBeNull();
 
 		const info = inspector.querySelector<HTMLDetailsElement>('[data-action-workflow-blueprint-action-inspector]');
 		expect(info).not.toBeNull();
@@ -1325,11 +1325,11 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('.pet-stage')).toBeNull();
 	});
 
-	it('uses shared primitives for status, rows, fields, and chips', () => {
+	it('uses shared primitives for status, rows, and fields', () => {
 		const { root, cleanup } = mountDemo();
 		selectAction(root);
 
-		expect(root.querySelector('.pet-ui-tag.pet-action-workflow__chip')).not.toBeNull();
+		// 头部逐触发 chips 已移除；chip 共享类的保留用法由未连接动作的「未连接」标记锁定。
 		expect(root.querySelectorAll('.pet-ui-list-row').length).toBeGreaterThanOrEqual(3);
 		expect(root.querySelectorAll('.pet-ui-field')).toHaveLength(2);
 
@@ -1830,8 +1830,8 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector]')!;
 		expect(inspector.getAttribute('data-action-workflow-selected')).toBe('trigger');
-		// 触发属性只保留来源 chip 与绑定控件；动作信息折叠区与修复提示属于动作对象。
-		expect(inspector.querySelector('[data-action-workflow-inspector-triggers]')?.textContent).toBe('用户互动');
+		// 触发属性只保留标题与绑定控件；来源 chip 不再重复，动作信息折叠区与修复提示属于动作对象。
+		expect(inspector.querySelector('[data-action-workflow-inspector-triggers]')).toBeNull();
 		expect(inspector.querySelector('[data-action-workflow-bind-trigger]')).not.toBeNull();
 		expect(inspector.querySelector('[data-action-workflow-blueprint-action-inspector]')).toBeNull();
 		expect(inspector.querySelector('[data-action-workflow-inspector-repair]')).toBeNull();

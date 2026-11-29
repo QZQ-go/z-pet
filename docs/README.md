@@ -35,7 +35,7 @@ Agent 在当前工作中同步代码位置、已验证行为和失效说明；�
 | [material/](./material/README.md) | 外部资料、报告与证据；稳定结论提升到长期事实层 |
 | [assets/](./assets/) | README 与文档的展示图；由已授权角色素材缩放拼接，不是运行时素材，也不放 QA 截图 |
 | [records/](./records/README.md) | 追加式事件账本；已有任务、提交或回执足够时不重复补记 |
-| [ops/](./ops/release-checklist.md) | 发行与运维检查清单；开源发行的硬门禁与报告要求 |
+| [ops/](./ops/release-checklist.md) | 发行与运维检查清单。开源发行门禁见发行清单，源码公开与 GitHub 迁移见[迁移检查表](./ops/public-source-migration-checklist.md) |
 | [draft/](./draft/README.md) | 尚未确认的协作草案；确认后注明提升去向 |
 | [development/](./development/README.md)、[issue/](./issue/README.md) | 2026-09-04 前的历史区；活跃项已迁入 tasks，新任务不在旧目录新增正文 |
 | [learning/](./learning/README.md) | 历史排障线索，使用前核对当前代码 |

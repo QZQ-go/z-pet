@@ -8,7 +8,7 @@ Updated: 2026-11-28
 Scope: action-orchestration
 Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
 Parent: -
-Children: ZP-2026-0100, ZP-2026-0101, ZP-2026-0102, ZP-2026-0103, ZP-2026-0106, ZP-2026-0185
+Children: ZP-2026-0100, ZP-2026-0101, ZP-2026-0102, ZP-2026-0103, ZP-2026-0106, ZP-2026-0187
 External-Issue: -
 Severity: -
 Depends-On: -
@@ -18,12 +18,12 @@ Related: docs/design/action-orchestration-workspace/README.md, docs/material/rep
 
 ## 当前交接摘要（2026-11-28）
 
-- 2026-11-28 完成交互蓝图状态组导航切片：默认进入动作节点最多的组，顶部标签显示组名与线路数；已更新 [0031](../../design/action-orchestration-workspace/decisions/0031-state-group-tabs-and-default.md) 和交互模型。当前实现与验收入口见下方代码落点和本轮验证记录。
-- 独立验收任务 [ZP-2026-0185](../done/ZP-2026-0185-blueprint-state-group-tabs.md) 已完成。1100×760、820×620、560×420 浏览器检查、全量测试、构建与文档门禁通过。
+- 2026-11-28 完成交互蓝图状态组导航切片：默认进入动作节点最多的组，顶部标签显示组名与线路数；已更新 [0032](../../design/action-orchestration-workspace/decisions/0032-state-group-tabs-and-default.md) 和交互模型。当前实现与验收入口见下方代码落点和本轮验证记录。
+- 独立验收任务 [ZP-2026-0187](../done/ZP-2026-0187-blueprint-state-group-tabs.md) 已完成。1100×760、820×620、560×420 浏览器检查、全量测试、构建与文档门禁通过。
 - 阶段状态：本任务最初的 demo 验证范围已于 2026-09-07 完成（Wave 0–4 与 Go + Iterate 结论），此后只作为交互蓝图工作区的**父级路线任务**存在。工作区已作为正式控制台一级入口交付，不再有 standalone demo 阶段的未完成项。
 - 当前没有已立项的剩余切片。新需求按可独立验收的切片建子任务（`Parent: ZP-2026-0010`），交付后在下方「里程碑」登记一行，不在本页追加验收流水。
 - 当前事实入口：[动作编辑产品说明](../../product/动作编辑产品说明.md)、[工作区交互模型](../../design/action-orchestration-workspace/interaction-model.md)、[决策日志](../../design/action-orchestration-workspace/decisions/README.md)。
-- 长期规则已由 `docs/design/action-orchestration-workspace/decisions/` 的 31 条决策承接；本页只维护路线、血缘与里程碑，不重复记录规则。
+- 长期规则已由 `docs/design/action-orchestration-workspace/decisions/` 的 32 条决策承接；本页只维护路线、血缘与里程碑，不重复记录规则。
 - 2026-09-04 至 2026-10-25 的 36 次逐项验收（含入口 URL、视口尺寸、DPR、度量与结论）已归档到 [交互蓝图工作区验收历史](../../material/reports/blueprint-workspace-acceptance-history-2026-09-to-2026-10.md)。需要追溯“某次改动当时怎么验的”查该报告，不要从本页翻旧记录。
 - 本页不再保留历史验收框：被 [0009](../../design/action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)（画布为主）、[0012](../../design/action-orchestration-workspace/decisions/0012-node-card-visual-first.md)（节点卡只留封面 / 名字 / 素材计数）、[0028](../../design/action-orchestration-workspace/decisions/0028-inspector-action-first-hierarchy.md)（取消 inspector 触发摘要）取代的旧标准已删除，避免被读成“工作区验收未完成”。
 
@@ -82,7 +82,7 @@ Related: docs/design/action-orchestration-workspace/README.md, docs/material/rep
 | 2026-10-20 | 命令入口齿轮化并沉入画布，移除蓝图窗口控件行 | [0022](../../design/action-orchestration-workspace/decisions/0022-canvas-floating-gear-menu.md) |
 | 2026-10-21 | 未绑定触发与动作提醒收进画布右下角待处理事项弹层 | [0024](../../design/action-orchestration-workspace/decisions/0024-canvas-pending-notices.md) |
 | 2026-10-25 | inspector 改为动作内容优先；素材改三列图卡；素材管理页改套组式大图卡片 | [0028](../../design/action-orchestration-workspace/decisions/0028-inspector-action-first-hierarchy.md)、[0029](../../design/action-orchestration-workspace/decisions/0029-inspector-material-thumbnail-grid.md)、[0030](../../design/action-orchestration-workspace/decisions/0030-material-pool-suite-style-grid.md) |
-| 2026-11-28 | 默认进入动作最多的状态组，导航改为展示各组线路数的横向标签栏 | [0031](../../design/action-orchestration-workspace/decisions/0031-state-group-tabs-and-default.md) |
+| 2026-11-28 | 默认进入动作最多的状态组，导航改为展示各组线路数的横向标签栏 | [0032](../../design/action-orchestration-workspace/decisions/0032-state-group-tabs-and-default.md) |
 
 ## 子任务与相关切片
 
@@ -105,7 +105,7 @@ Related: docs/design/action-orchestration-workspace/README.md, docs/material/rep
 | [ZP-2026-0037](../done/ZP-2026-0037-blueprint-canvas-workspace.md) | done | 全幅画布布局与三档验收 |
 | [ZP-2026-0120](../done/ZP-2026-0120-blueprint-edge-unbind-menu.md) | done | 线路解绑菜单 |
 | [ZP-2026-0121](../deferred/ZP-2026-0121-blueprint-controlled-trigger-port-binding.md) | deferred | 受控端口连线，重启条件见 [0019](../../design/action-orchestration-workspace/decisions/0019-defer-port-binding-before-mvp.md) |
-| [ZP-2026-0185](../done/ZP-2026-0185-blueprint-state-group-tabs.md) | done | 默认状态组与横向状态组标签 |
+| [ZP-2026-0187](../done/ZP-2026-0187-blueprint-state-group-tabs.md) | done | 默认状态组与横向状态组标签 |
 
 ## 剩余范围与开放问题
 

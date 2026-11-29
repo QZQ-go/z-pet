@@ -1,7 +1,7 @@
 # 动作编排工作区交互模型
 
 > 状态：active design contract
-> 最后更新：2026-10-12
+> 最后更新：2026-11-28
 
 ## Surface 定位
 
@@ -31,7 +31,7 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 | 预览卡 | 当前试演的真实桌宠、动作阶段与来源 | 按当前选中上下文播放线路或重播最近一次试演、停止、折叠 | 不承担节点选择；不控制主桌宠 |
 | inspector 卡 | 当前所选对象的素材与行为详情 | 按选择出现，检查、受控编辑与关闭 | 不常驻占位；不隐藏线路的主触发入口 |
 
-inspector 内部顺序固定为身份（标题与触发 chips）→ 异常修复提示 → 动作素材 → 行为参数 → 折叠的「动作信息」→ 试演命令。触发入口以标题下一行只读 chips 表达（未连接动作显示「未连接」），与画布边标签、行为参数的触发方式选择器同源，不再单列摘要章节；回落目标、播放类型、模板与姿态槽位、动效与绑定 token 合并进默认收起的 disclosure。模板回退、未选模板、无可用素材的修复提示紧贴标题，属于唯一抢占顶部的派生信息。完整边界见 [0028](./decisions/0028-inspector-action-first-hierarchy.md)。
+inspector 内部顺序固定为身份（标题，未连接动作附「未连接」chip）→ 异常修复提示 → 动作素材 → 行为参数 → 折叠的「动作信息」→ 试演命令。头部不渲染 kicker 或逐入口触发 chips：状态组由画布右上角选择器承担，触发入口由行为参数的触发方式选择器表达（standalone 只读帧由折叠区承接），不再单列摘要章节；回落目标、播放类型、模板与姿态槽位、动效与绑定 token 合并进默认收起的 disclosure。模板回退、未选模板、无可用素材的修复提示紧贴标题，属于唯一抢占顶部的派生信息。完整边界见 [0028](./decisions/0028-inspector-action-first-hierarchy.md) 与 [0031](./decisions/0031-inspector-header-title-only.md)。
 
 动作素材摘要采用三列等宽方形图卡，正常项不重复可见的素材名与「已启用」；封面和禁用由不同位置的角标表达，无图与零素材仍有明确占位。超过三张自然换行，不做横向滚动或数量截断。素材名继续由悬停提示、按钮无障碍名称和大图标题承接；点击图卡只预览，编辑仍进入「管理素材」（见 [0029](./decisions/0029-inspector-material-thumbnail-grid.md)）。
 
@@ -45,7 +45,7 @@ inspector 内部顺序固定为身份（标题与触发 chips）→ 异常修复
 
 ## 画布与固定工具层
 
-正式控制台的窗口 chrome 行只服务系统层：蓝图不再渲染任何窗口控件行内容，macOS 顶部系统行只保留红绿灯与侧栏开关。画布顶部展示横向状态组标签栏，标签显示组名与该组线路数，当前项有明确选中态；标签超出可用宽度时在标签栏内横向滚动。齿轮命令入口固定在工具栏右端，承接新增动作、重置画布与收起 / 展开实时预览；inspector 顶部下移为工具栏让位，二者不重叠。正式蓝图仅在“自由活动”状态组显示自由活动频率滑块，放在标签栏与齿轮之间；滑块保存当前套组的静息等待间隔并显示对应秒数，其他状态组隐藏该控件，standalone 只读预览不显示。实时预览固定在画布左上角但位于工具栏下方，避免与标签或频率控件遮挡。当前状态组的未绑定触发与动作警告聚合为右下角带数量的警告按钮，点击后向上展开非模态详情面板；工具组与警告层不随画布平移缩放，容器空白处保持画布平移可用。当前形态与位置见 [0024](./decisions/0024-canvas-pending-notices.md) 与 [0031](./decisions/0031-state-group-tabs-and-default.md)。画布底部的添加动作组入口定位在工作区内部，不新增菜单栏行，也不恢复旧的顶部实心新增按钮。标签栏支持左右方向键、Home / End 选择状态组，鼠标点击与 Enter / Space 激活当前标签；命令菜单仍支持 Escape 与 Tab，Escape 先关闭菜单并恢复焦点，不清除所选节点。待处理面板支持外点关闭，Escape 返回警告按钮。完整边界见 [0011](./decisions/0011-blueprint-title-menu.md)、[0017](./decisions/0017-floating-create-action-affordance.md)、[0020](./decisions/0020-explicit-state-group-picker.md)、[0021](./decisions/0021-state-group-picker-canvas-context-bar.md)、[0022](./decisions/0022-canvas-floating-gear-menu.md) 与 [0031](./decisions/0031-state-group-tabs-and-default.md)。
+正式控制台的窗口 chrome 行只服务系统层：蓝图不再渲染任何窗口控件行内容，macOS 顶部系统行只保留红绿灯与侧栏开关。画布顶部展示横向状态组标签栏，标签显示组名与该组线路数，当前项有明确选中态；标签超出可用宽度时在标签栏内横向滚动。齿轮命令入口固定在工具栏右端，承接新增动作、重置画布与收起 / 展开实时预览；inspector 顶部下移为工具栏让位，二者不重叠。正式蓝图仅在“自由活动”状态组显示自由活动频率滑块，放在标签栏与齿轮之间；滑块保存当前套组的静息等待间隔并显示对应秒数，其他状态组隐藏该控件，standalone 只读预览不显示。实时预览固定在画布左上角但位于工具栏下方，避免与标签或频率控件遮挡。当前状态组的未绑定触发与动作警告聚合为右下角带数量的警告按钮，点击后向上展开非模态详情面板；工具组与警告层不随画布平移缩放，容器空白处保持画布平移可用。当前形态与位置见 [0024](./decisions/0024-canvas-pending-notices.md) 与 [0032](./decisions/0032-state-group-tabs-and-default.md)。画布底部的添加动作组入口定位在工作区内部，不新增菜单栏行，也不恢复旧的顶部实心新增按钮。标签栏支持左右方向键、Home / End 选择状态组，鼠标点击与 Enter / Space 激活当前标签；命令菜单仍支持 Escape 与 Tab，Escape 先关闭菜单并恢复焦点，不清除所选节点。待处理面板支持外点关闭，Escape 返回警告按钮。完整边界见 [0011](./decisions/0011-blueprint-title-menu.md)、[0017](./decisions/0017-floating-create-action-affordance.md)、[0020](./decisions/0020-explicit-state-group-picker.md)、[0021](./decisions/0021-state-group-picker-canvas-context-bar.md)、[0022](./decisions/0022-canvas-floating-gear-menu.md) 与 [0032](./decisions/0032-state-group-tabs-and-default.md)。
 
 画布角落继续提供缩放与重置；滚动和缩放采用统一输入规则，不再选择设备模式。standalone 复用同职责的紧凑工具区。
 
@@ -106,7 +106,7 @@ inspector 内部顺序固定为身份（标题与触发 chips）→ 异常修复
 点击动作组节点只做对象选择和检查：
 
 - 更新选中节点；
-- 同步 inspector 的触发 chips、素材、时长、模板与异常状态；
+- 同步 inspector 的素材、时长、模板与异常状态；
 - 不启动 preview lifecycle；
 - 不改变真实 runtime 状态；
 - 不把连接到该节点的线路标记为已经触发。

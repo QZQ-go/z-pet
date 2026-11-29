@@ -49,7 +49,7 @@ export function renderBlueprintActionTemplateBadge(action: PetActionWorkflowActi
 /**
  * Render the secondary, read-only action metadata used by the blueprint inspector.
  *
- * 触发入口由标题下方的 chips 承担，模板与停留时长由可编辑的行为参数承担，
+ * 触发入口由行为参数的触发方式选择器承担，模板与停留时长同样由行为参数展示，
  * 所以这段只保留别处看不到的派生事实（回落目标、播放类型、模板与姿态槽位、
  * 动效与绑定 token），并整体折叠进 disclosure，避免在功能控件之前重复陈述。
  */

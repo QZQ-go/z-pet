@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | [ZP-2026-0181](./done/ZP-2026-0181-assistant-shared-workspace.md) | 桌宠助理共享工作区与用户数据分离 | 2026-11-28 |
 | [ZP-2026-0182](./done/ZP-2026-0182-ai-settings-provider-management-simplification.md) | AI 设置服务商管理界面精简 | 2026-11-28 |
-| [ZP-2026-0185](./done/ZP-2026-0185-blueprint-state-group-tabs.md) | 交互蓝图默认组与状态组标签导航 | 2026-11-28 |
+| [ZP-2026-0187](./done/ZP-2026-0187-blueprint-state-group-tabs.md) | 交互蓝图默认组与状态组标签导航 | 2026-11-28 |
 | [ZP-2026-0180](./done/ZP-2026-0180-model-thinking-intensity.md) | 按模型调整思考强度 | 2026-11-26 |
 | [ZP-2026-0178](./done/ZP-2026-0178-agent-execution-prompt-and-evaluation.md) | 桌宠人格与 Agent 执行提示分层及评测 | 2026-11-25 |
 | [ZP-2026-0179](./done/ZP-2026-0179-single-agent-daily-tools-baseline.md) | 桌宠独立处理日常事务的 Agent 工具基线 | 2026-11-25 |

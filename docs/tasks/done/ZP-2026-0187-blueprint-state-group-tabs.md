@@ -1,4 +1,4 @@
-ID: ZP-2026-0185
+ID: ZP-2026-0187
 Kind: feature
 Priority: P2
 Title: 交互蓝图默认组与状态组标签导航
@@ -12,7 +12,7 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: -
-Related: docs/design/action-orchestration-workspace/decisions/0031-state-group-tabs-and-default.md
+Related: docs/design/action-orchestration-workspace/decisions/0032-state-group-tabs-and-default.md
 
 # 交互蓝图默认组与状态组标签导航
 
@@ -32,7 +32,7 @@ Related: docs/design/action-orchestration-workspace/decisions/0031-state-group-t
 
 ## 当前事实与入口
 
-- 用户在 Claude Desktop 确认同时采用“默认进入动作最多组”和“下拉改标签栏”。决策见 [0031](../../design/action-orchestration-workspace/decisions/0031-state-group-tabs-and-default.md)。
+- 用户在 Claude Desktop 确认同时采用“默认进入动作最多组”和“下拉改标签栏”。决策见 [0032](../../design/action-orchestration-workspace/decisions/0032-state-group-tabs-and-default.md)。
 - 实现入口为 `src/playground/pet-playground-action-orchestration-workflow-demo.ts` 与 `src/styles/playground-action-orchestration-workflow.css`。
 - 生产控制台浏览器入口为 `http://localhost:1420/?view=console&section=blueprint`；standalone 参考入口见 [当前 UI 参考](../../design/ui-reference-surfaces.md)。
 

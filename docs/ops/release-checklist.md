@@ -10,6 +10,8 @@
 
 > Gitea 单源首发已通过真实发布与桌面验收。双平台正式包升级、Windows 正式包错误与重试验收、公开回读和发行回执见 [ZP-2026-0161](../tasks/done/ZP-2026-0161-gitea-first-release-distribution.md)。GitHub 镜像与双源接入由 [ZP-2026-0166](../tasks/ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 跟踪。
 
+源码首次公开及 GitHub 代码托管迁移按[源码公开与托管迁移检查表](./public-source-migration-checklist.md)依次验收。通过源码公开门禁不代表安装包双源发行或客户端更新迁移已完成。
+
 ## 桌面 updater 发行门禁（ZP-2026-0161）
 
 正式 Release 由维护者手工触发。提交、合并和 tag 不会上传正式资产或推进更新清单。发行以一个**发布计划**（`ops/release/plans/` 下的 JSON，格式见 `gitea-first-release.example.json`）为唯一输入：版本、源码 commit、应用 identifier、资产目录、当前已公告版本、启用的来源（首期只有一个 Gitea 来源）和它的静态 feed 目标都写在这一份文件里。计划中只记录凭据的环境变量名，拒绝任何内联 token / 密码字段。

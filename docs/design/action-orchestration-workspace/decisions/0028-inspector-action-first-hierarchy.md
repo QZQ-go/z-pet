@@ -1,9 +1,9 @@
 # 0028：inspector 以动作内容优先，派生摘要折叠为二级信息
 
-> 状态：accepted
+> 状态：accepted / partial superseded by [0031](./0031-inspector-header-title-only.md)
 > 日期：2026-10-25
 > 影响范围：正式控制台与 standalone 蓝图的 inspector 信息层级、章节顺序与折叠边界
-> 关系：细化 [0005](./0005-inline-behavior-and-trigger-editing.md) 的行为参数就位范围，沿用 [0012](./0012-node-card-visual-first.md)「细节从画布移进 inspector」的结论；不改变任何触发 / 试演语义
+> 关系：细化 [0005](./0005-inline-behavior-and-trigger-editing.md) 的行为参数就位范围，沿用 [0012](./0012-node-card-visual-first.md)「细节从画布移进 inspector」的结论；不改变任何触发 / 试演语义；头部 kicker 与逐入口触发 chips 由 [0031](./0031-inspector-header-title-only.md) 移除
 
 ## 背景
 
