@@ -250,9 +250,12 @@ export function normalizeSuiteGalleryCatalog(
     }
 
     const key = refKey(ref);
-    const hydratedSource = item.src.trim()
+    // Stable user refs are the source of truth for runtime URLs. The stored
+    // `src` can point at the pre-profile-migration AppData location, so prefer
+    // the current installed registry before retaining any persisted source.
+    const hydratedSource = resolveSource(ref, installedAssetRegistry)
       || sourceByRef.get(key)
-      || resolveSource(ref, installedAssetRegistry)
+      || item.src.trim()
       || '';
     if (membershipKeys.has(key)) {
       const firstIndex = galleryItems.findIndex((candidate) => {
