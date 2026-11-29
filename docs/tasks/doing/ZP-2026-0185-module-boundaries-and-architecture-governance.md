@@ -16,7 +16,9 @@ Related: ZP-2026-0109, ZP-2026-0151, ZP-2026-0163, docs/material/reports/archite
 
 ## 当前交接摘要
 
-2026-11-29 已进入执行。当前已核实代码地图的既有覆盖范围、任务验收与状态规则；并行审阅正在逐一核对前端 owner / 依赖边、native command domain 和现有 AST 边界测试。当前结论仍以代码、测试和本轮验证为准。
+2026-11-29 Wave 1 已完成并提交：`docs/architecture/codebase-organization.done.md` 现在覆盖所有生产前端领域目录与主要 native command domain，标注 canonical owner、入口、持久化、composition root / adapter、测试及正式 / 开发 / 冻结状态。已核实并记录 `state ↔ suite`、`console → playground`、`runtime/state → pet-app`、`state ↔ gallery` 和 `suite → shell` 依赖边；已将聊天数据库事实修正为 profile `data/conversations/chat.sqlite`。本轮为架构总览增加 2026-11-29 `Verified` / `Code-Anchor`；`npm run docs:check` 与 `git diff --check` 通过。
+
+只读 AST survey 确认仓库当前没有通用静态 import boundary scanner；既有规则是局部字符串 / regex guard。下一步建立小范围 TS AST policy test，覆盖静态 imports / re-exports / literal dynamic import，并按实际目录边记录 type-only 与 runtime value dependency；之后收敛第一条正式 authoring / playground seam。
 
 最近两轮专项审阅发生在 2026-10-24 和 2026-11-02。11-02 审阅的七项问题已由 [ZP-2026-0163](../done/ZP-2026-0163-async-state-and-image-contract-hardening.md) 修复并加入回归。该审阅没有复核 10-24 报告中的全部二十项发现，本路线不默认把历史审计当作完整销项证据。
 

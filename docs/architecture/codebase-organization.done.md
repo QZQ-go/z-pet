@@ -2,8 +2,22 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-25
-> 更新触发：同步 AI 唯一 Pi 执行层与前端 / native 目录职责；其余组织边界保持既有说明
+> 最后更新：2026-11-29
+> 更新触发：核实并补齐前端目录 / native command domain owner、依赖边与聊天数据库 profile 路径
+> Verified: 2026-11-29
+> Code-Anchor: src/main.ts#loadViewBootstrap
+> Code-Anchor: src/pet-app.ts#mountPetApp
+> Code-Anchor: src/console/app.ts#mountPetConsoleApp
+> Code-Anchor: src/chat/pet-chat-app.ts#mountPetChatApp
+> Code-Anchor: src/state/pet-preferences-repository-service.ts#createPetPreferencesRepositoryService
+> Code-Anchor: src/suite/pet-suite-package-manifest.ts#parsePetSuitePackageManifestJson
+> Code-Anchor: src/runtime/pet-runtime.ts#createPetRuntime
+> Code-Anchor: src/assistant/assistant-app-tools.ts#createAssistantAppToolExecutor
+> Code-Anchor: src/update/app-update-service.ts#createAppUpdateService
+> Code-Anchor: src-tauri/src/lib.rs#run
+> Code-Anchor: src-tauri/src/commands/policy.rs#authorize_command
+> Code-Anchor: src-tauri/src/profile.rs#Profile
+> Code-Anchor: src-tauri/src/commands/chat_database/connection.rs#chat_data_root
 
 ## 目标
 
@@ -38,6 +52,84 @@
 - `chat/`：聊天窗口 UI、聊天 bootstrap、history store、session state / persistence / search controller、AI responder adapter、chat action event 和 runtime adapter
 - `gallery/`：图库预览窗口 UI、图库 usage / membership 投影
 - `playground/`：浏览器 playground shell、参考入口与交互蓝图；旧 design drafts 已退役。交互蓝图 renderer 同时由真实控制台复用
+- `assistant/`：渲染端助理空间、工具 client、记忆与文件操作 adapter；native task、授权和工作区事实由 `src-tauri/src/commands/assistant/` 持有
+- `backup/`：用户 profile 备份 / 恢复编排和 browser / Tauri 适配；持久化布局与 native offline restore 由 profile architecture 和 `commands/profile_backup.rs` 定义
+- `diagnostics/`：本机诊断事件 producer、renderer context 与低敏展示；native redaction / SQLite owner 位于 `commands/diagnostics.rs` 和 `commands/diagnostics_database/`
+- `hatch/`：渲染端 authoring task contract / client；本机 task 执行由 native `commands/hatch_tasks/` 持有，制作工具链由外部 `z-pet-tool` 仓库持有
+- `resize-editor/`：主桌宠窗口的独立缩放编辑 surface；窗口生命周期由 `pet-app/` 组合根接线
+- `skills/`：渲染端 Skill contract、registry client 与导入 / 发现 adapter；canonical 本机 registry 位于 native `commands/skills.rs` 和 `commands/skills/`
+- `story/`：冻结的历史叙事产品实现，仅保留现有 feature flag / 历史验证入口；当前产品路线由 ADR 0007 冻结
+- `update/`：控制台可消费的 updater client、状态与展示模型；更新策略和安装状态机由 native `commands/app_update.rs` 持有
+- `diagnostics/`、`backup/`、`assistant/` 等领域虽会由 surface 调用，但不因此把 surface 变成对应数据或策略的 owner
+- `bootstrap/`：按 URL view 挂载 surface 的入口 adapter；`main.ts` 选择 bootstrap，不持有领域规则
+- `styles/` 与 `assets/`：Vite cascade 分片和打包静态资源，不承接领域模型或运行时 TypeScript 逻辑
+- 根目录 `pet-*.ts` 等历史入口：只在仍被调用时作为 facade / re-export；具体实现 owner 以对应领域目录为准
+
+## 当前目录 owner 地图
+
+下表以代码 / 持久化事实的 owner 为准。surface 负责页面和交互，adapter 负责连接宿主，组合根负责构造与生命周期；这些角色不自动取得被调用领域的数据 owner 身份。
+
+| 目录 / surface | canonical owner 与 public entry | 组合 / 持久化 | 上下游、测试与状态 |
+| --- | --- | --- | --- |
+| `bootstrap/`, `main.ts` | `main.ts#loadViewBootstrap` 选择 bootstrap；`bootstrap/` 提供各 view entry | 无业务持久化；surface 各自 mount | 下游是正式 surface 与开发 view；测试覆盖入口路由。正式启动 adapter |
+| `pet-app/`, `pet-app.ts` | `pet-app.ts#mountPetApp` 与 `pet-app/` 主桌宠装配 helpers | 主窗口 composition root；通过 preferences repository / runtime client 接线 | 下游 runtime、state、asset-store、shell；主桌宠回归在 `pet-app/`。正式 surface |
+| `console/` | `console/app.ts#mountPetConsoleApp` 与 section render / interaction API | 控制台 composition root；业务数据经各领域 repository / service | 下游 state、suite、gallery、AI、assistant、skills、update、shell；测试共置 `console/`。正式 surface；蓝图代码当前仍有 playground 例外 |
+| `chat/` | `pet-chat-app.ts#mountPetChatApp`；会话模型与 persistence controller | chat composition root；桌面会话由 native SQLite store 持久化，浏览器使用 sandbox / memory adapter | 下游 AI、assistant、state、shell、runtime projection；测试共置 `chat/`。正式 surface |
+| `runtime/` | `pet-runtime.ts#createPetRuntime`、runtime contract / scheduler / renderer | 不拥有用户持久化；消费 runtime projection 与 asset contract | 下游 asset-store，当前还存在指向 state / pet-app 的边界边；runtime 测试共置。正式领域 |
+| `state/` | `pet-preferences-repository-service.ts#createPetPreferencesRepositoryService`、operations / service / codec | preferences 与 suite-library snapshot / revision 由此层协调；桌面 canonical storage 由 profile/native repository 承接 | 下游 suite、runtime、asset-store、pet-app bootstrap 与 gallery operation；测试共置。正式用户状态领域 |
+| `suite/` | `pet-suite-package-manifest.ts#parsePetSuitePackageManifestJson`、package import / export / install 与 action model | 负责 suite package contract、action model 和变换，不是用户 profile repository | 下游 asset-store、state schemas / policy、runtime action contract 和少量 shell command adapter；测试共置。正式领域 |
+| `asset-store/` | asset registry / store / geometry 与 image manager API | user assets 由 profile 的 assets 区及 native app-data adapter 持久化 | 下游由 runtime、suite、gallery、surface 消费；测试共置。正式领域 / I/O adapter |
+| `gallery/` | preview surface、usage / membership projection、upload adapter | membership canonical fact 属于 active suite preferences；图片资源属于 asset-store | 下游 state、asset-store、runtime 与 shell；测试共置。正式辅助 surface |
+| `ai/` | AI Gateway、provider / model / credential persistence 与 routing contracts | 桌面凭据与 AI settings 由 user profile persistence adapter 处理 | 下游 chat、assistant、console；provider 执行在 Pi host runtime。测试共置。正式领域 / adapter |
+| `assistant/` | renderer client、app tool executor、workspace / memory adapter | task / approval / workspace authority 在 native assistant commands；profile 与 AppLocalData 分别持有用户工作区和 transient Hatch jobs | 下游 state、AI、suite、skills、shell；测试共置。正式 capability surface / adapter |
+| `skills/` | Skill contract、registry client / discovery adapter | canonical registry 位于 profile skills root，由 native `commands/skills/` 持久化 | 下游 assistant、chat、console；测试共置。正式领域 / adapter |
+| `hatch/` | 前端 Hatch task / package contract 与 client | native `commands/hatch_tasks/` 执行任务；authoring 工具链在独立 `z-pet-tool` | 下游 assistant / suite / shell；测试共置。正式 authoring integration |
+| `backup/` | renderer backup orchestration / adapters | profile export / restore 与用户数据布局以 native profile / backup service 为准 | 下游 state、AI settings、suite package 与 shell；测试共置。正式用户数据能力 |
+| `diagnostics/` | renderer event producer / presentation context | native diagnostics facade / database 负责 redaction、SQLite 和 retention | 多个业务领域可产生日志；测试共置。正式本机诊断服务 |
+| `update/` | renderer updater client、state / presentation model | native `commands/app_update.rs` 持有更新策略和安装状态机 | console 调用，host adapter 执行；测试共置。正式服务 |
+| `shell/` | Tauri / browser invoke、窗口、跨窗口 event adapters | 不拥有各业务域数据；调用 native command / window API | 由各 surface 与少量 package adapters 调用。正式 host adapter |
+| `resize-editor/` | 独立 resize editor surface | `pet-app/` 接线跨窗生命周期；draft / commit 通过 preferences owner | 下游 shell、state、asset geometry；测试共置。正式辅助 surface |
+| `playground/` | browser demo registry、reference frame、交互蓝图实现 | 独立 bootstrap；不持有 canonical 用户数据 | 测试共置；只作为 playground 正式入口和开发演示。蓝图实现被 console 复用是待收敛依赖 |
+| `lab/` | Hatch / 桌宠实验室冻结实现 | 不在当前产品入口挂载；`?view=lab` 为开发 fallback / 历史验证 | 独立测试；冻结 surface |
+| `story/` | ADR 0007 冻结的叙事实现 | 未进入当前产品路线 | 历史验证 / feature flag；冻结领域 |
+| `styles/`, `assets/` | CSS cascade fragments 与静态图片资源 | Vite 构建期聚合，无领域持久化 | 被正式和开发 surface 消费。构建资源 |
+
+Tauri command facade 保留 IPC payload、command policy 和 host 调用边界；各表中的 profile / SQLite / install state owner 决定 canonical 存储。`src-tauri/src/lib.rs` 是唯一 builder、setup 和 `generate_handler!` command registry。`commands/policy.rs` 与 `contracts/tauri-command-policy.v1.json` 拥有 origin / caller ACL，`profile.rs::Profile::detect` 拥有 canonical profile path resolution。
+
+| Native domain | owner / public entry | 数据 / 当前状态 |
+| --- | --- | --- |
+| preferences / suite library | `commands/preferences.rs`, `commands/preferences/store.rs` | profile `data/` 下 canonical preferences / suite library、revision CAS、import journal；正式 |
+| profile / user data | `profile.rs::Profile`, `commands/user_profile.rs` | profile path 与 settings / assets / skills / conversations 分区；正式 |
+| chat persistence | `commands/chat_database.rs`, `chat_database/` | profile `data/conversations/chat.sqlite`；正式 SQLite owner |
+| assistant | `commands/assistant/mod.rs`, `commands/assistant/` | task / approval lifecycle、workspace、文件与 host capabilities；profile 用户资料加 AppLocalData transient jobs；正式 |
+| skills | `commands/skills.rs`, `commands/skills/` | profile skills registry、发现、导入与 snapshot；正式 |
+| updater | `commands/app_update.rs` | 更新状态机及 AppLocalData settings / install state；正式 |
+| diagnostics | `commands/diagnostics.rs`, `diagnostics_context.rs`, `diagnostics_database/` | AppLocalData SQLite、redaction 与 retention；正式 |
+| backup | `commands/backup.rs`, `profile_backup.rs` | 在线备份与停机 profile import / export；正式 |
+| suite package / lifecycle | `commands/suite_package.rs`, `suite_lifecycle.rs` | package command facade 与生命周期协调；正式 |
+| app data assets | `commands/app_data_assets.rs` | profile assets / attachment capability adapter；正式 |
+| install / pet management | `commands/install_jobs.rs`, `pet_management.rs` | AppLocalData durable install queue / evidence 与管理收件箱；正式 |
+| Hatch tasks | `commands/hatch_tasks.rs`, `hatch_tasks/` | AppLocalData task root、executor 与 pipeline；正式 authoring integration |
+| AI / Pi | `commands/ai.rs`, `commands/ai/`, `ops/pi/` | command facade、request lifecycle、credentials / Pi transport 与 packaged worker；正式 |
+| windows / presence / events | `commands/window.rs`, `presence.rs`, `chat_event_relay.rs` | window lifecycle、presence 和 authenticated cross-window event adapters；正式 host adapters |
+| native pet surface | `commands/native_pet_surface.rs` | spike / acceptance surface，不是默认产品 renderer |
+| python / authoring component / updater quiesce | `commands/python_runtime.rs`, `authoring_component.rs`, `update_quiesce.rs` | authoring runtime / component preparation 与更新前协调；host support adapters |
+| e2e | `commands/e2e.rs` | debug / test instrumentation；开发用途 |
+
+## 已核实的跨域依赖边
+
+静态 import 方向描述代码引用，不代表每条引用都是 runtime value edge。下面列出当前实际存在且影响 owner 判断的边，依赖边界测试按 import kind 单独判断。
+
+| 当前边 | 代码证据 | 解释 / 治理方向 |
+| --- | --- | --- |
+| `state ↔ suite` | state sanitizers / package helper 使用 suite action / package API；suite action updates / package code 使用 state schemas、sanitizers 与 template | 双向边横跨 suite canonical model 与 preferences repository。Wave 3 需先按 model、invariant、repository 分出单向 contract，不把现状误写为目标依赖 |
+| `console → playground` | `console/app-rendering.ts` 导入 workflow preview / renderer；`console/action-editor-assets-state.ts` 导入 workspace state | playground 保留 demo surface，但 workflow 是正式 authoring feature。后续把功能 owner 移至稳定 feature API，console 与 playground 成为 consumer |
+| `runtime → state`, `runtime → pet-app` | `runtime/pet-runtime.ts` 使用 preferences projection input；`runtime/action-preview-session.ts` 使用 `pet-app/layout` constants 与 `PetRuntimeProjection` type | runtime 配置输入由应用 projection 生成；layout constants / projection type 回流 composition helper 是应收窄的边，允许的 seam 需由 contract owner 固定 |
+| `state → pet-app` | `state/pet-preferences-bootstrap.ts` 使用 `pet-app/runtime-environment` | bootstrap 需要 runtime detection，但 state 领域不应依赖主窗口 helper；迁至 host capability adapter 后可单向注入 |
+| `state ↔ gallery` | gallery projection 读取 suite-scoped preferences；state preference operations 使用 gallery usage / deletion planning | membership 的持久化 owner 是 state / suite，gallery owner 提供 usage projection。行为消费方向要收窄到窄型 contract |
+| `suite → shell` | package open / save 使用 `shell/tauri-command-policy` | 仅用于 host command I/O adapter，是受限例外；suite schema、validation 和变换不能依赖 window composition |
+
+以上 owner 表是当前事实与待收敛边的地图，不代表每条计划方向已由代码执行。只有对应 dependency policy 和行为回归落地后，才把治理方向升级为可执行硬约束。
 - `assets/`：Vite 静态图片资源目录，只放 WebP / SVG 等打包素材，不承接 TypeScript 领域代码
 
 Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合根，具体命令已拆入：
@@ -49,12 +141,22 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 - `src-tauri/src/commands/chat_database.rs`
 - `src-tauri/src/commands/hatch_tasks.rs`：Hatch task Tauri command facade，保留 command 参数解析、opaque taskId dispatch、低敏诊断和 snapshot / package bytes 返回边界。
 - `src-tauri/src/commands/hatch_tasks/`：Hatch task 本地职责模块，承接 executor、pipeline、snapshot、task root / path safety、reference staging、markers、package open、cleanup、diagnostics 和主题化测试。
+- `src-tauri/src/commands/preferences.rs` 与 `commands/preferences/`：profile preferences / suite-library repository、revision CAS、导入日志和空间保留 helper
+- `src-tauri/src/commands/assistant/`：task、审批与生命周期 facade；按文件 / shell / spaces / memory / inbox / image / web / app tools 拆分执行能力
+- `src-tauri/src/commands/skills.rs` 与 `commands/skills/`：用户 Skill registry、发现、导入与聊天快照
+- `src-tauri/src/commands/app_update.rs`：updater state machine、更新设置 / 安装状态及启动初始化
+- `src-tauri/src/commands/backup.rs`、`profile_backup.rs`：运行时备份命令与停机 profile 导入 / 导出 CLI
+- `src-tauri/src/commands/diagnostics.rs`、`diagnostics_context.rs`、`diagnostics_database/`：native diagnostic facade、上下文采集、脱敏存储与 retention
+- `src-tauri/src/commands/install_jobs.rs`、`pet_management.rs`、`suite_lifecycle.rs`：安装任务与证据、外部管理收件箱、套组生命周期协调
+- `src-tauri/src/commands/presence.rs`、`native_pet_surface.rs`、`chat_event_relay.rs`：宿主 presence / 原生桌面实验入口 / 跨窗口认证事件 adapter
+- `src-tauri/src/commands/python_runtime.rs`、`authoring_component.rs`、`update_quiesce.rs`：authoring runtime 准备、构建期组件 facade 与升级前静默协调
+- `src-tauri/src/profile.rs`：唯一用户 profile 路径解析；`profile::app_support` 是 Tauri AppData / AppLocalData 路径 adapter
 - `src-tauri/src/platform/macos.rs`
 
 `src-tauri/src/commands/chat_database.rs` 是聊天 SQLite 持久化的 command facade：负责保留 `#[tauri::command]` 表面、解析 command payload、打开已迁移数据库连接、调用 repository / storage helper，并在失败时写入 native command diagnostics。实际数据库实现按局部职责拆入 `src-tauri/src/commands/chat_database/`：
 
 - `schema.rs`：schema version、DDL migration registry、migration runner 和 chat meta 读写
-- `connection.rs`：app data chat root、database path、SQLite open / initialize 和唯一 id helper
+- `connection.rs`：canonical profile `data/conversations/chat.sqlite` root、database path、SQLite open / initialize 和唯一 id helper；附件以外的会话数据库不放在 AppLocalData
 - `sessions.rs`：session CRUD、active session、标题来源和 session 存在性校验
 - `messages.rs`：message append / update / compatible current pointer、message list / get、search、AI failure diagnostics 和 parent / cross-session validation
 - `linear_history.rs` 与 `linear_history/`：顺序历史约束、原子尾部替换、显式分支、附件准备恢复，以及对应测试
