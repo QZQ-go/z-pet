@@ -65,5 +65,5 @@ Related: -
 ## 收尾记录
 
 - 2026-09-20：接手未完成改动，修复冷启动竞态、提前激活和不安全的验收清理；完成本机 NSIS 安装 / 运行 / 卸载闭环，进入 verifying 等待远端 CI 回执。
-- 2026-09-22：远端回执：run 168/170/171 的 windows-compile 均 failure，失败步骤为 `npm run tauri:build -- --bundles nsis` 报 `failed to bundle project: timeout: global`；同批 checks 与 macos-compile 成功，远端 cargo check 与 6 项 single_instance 测试通过。同日维护者决策退役自托管 Windows runner（win1）：ci.yml windows job 改为仅 `workflow_dispatch` 手动触发，runner 注销、`C:\zpet-ci` 清理。Windows 侧回归防护退回 macOS 上的 `cargo check --target x86_64-pc-windows-gnu`，发布前按需手动执行 Windows job。本机安装闭环与远端编译结论已覆盖核心验收；远端 NSIS 安装验证未达成，随 runner 退役关闭，不再作为本任务遗留。
+- 2026-09-22：远端回执：run 168/170/171 的 windows-compile 均 failure，失败步骤为 `npm run tauri:build -- --bundles nsis` 报 `failed to bundle project: timeout: global`；同批 checks 与 macos-compile 成功，远端 cargo check 与 6 项 single_instance 测试通过。同日维护者决策退役自托管 Windows runner：ci.yml windows job 改为仅 `workflow_dispatch` 手动触发，runner 注销，其部署目录清理。Windows 侧回归防护退回 macOS 上的 `cargo check --target x86_64-pc-windows-gnu`，发布前按需手动执行 Windows job。本机安装闭环与远端编译结论已覆盖核心验收；远端 NSIS 安装验证未达成，随 runner 退役关闭，不再作为本任务遗留。
 - 2026-09-22（追加）：PR #22 合并后实测发现 Gitea 对无匹配 runner 的 `if=false` job 保持 queued 而非 skipped（run 173 windows-compile 永久 queued）。跟进 PR 将 windows-compile 整体拆至 `.gitea/workflows/windows-manual.yml`（仅 `workflow_dispatch` 触发），`ci.yml` 不再包含该 job，push/PR 的 run 只含 checks 与 macos-compile。

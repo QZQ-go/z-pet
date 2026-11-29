@@ -18,7 +18,7 @@ Related: docs/architecture/assets/pet-suite-package-and-asset-store.done.md
 
 ## 目标
 
-删除历史路径 `src-tauri/src/commands/gallery_import.rs` 及其前端配套——一组硬编码 `/Users/qzq/Pictures/Z-Pet图像资源/...` 单机绝对路径的临时图库 reimport 通道。正式替代通道（控制台套组面板「导入文件 / 导入目录 / 安装 Hatch 结果」，`suite_package.rs` + 原生对话框 + policy 授权链）已长期可用，本通道仅作者本机可用且契约 `paths: bundled-resource-root` 声明与实际读取目录不符。
+删除历史路径 `src-tauri/src/commands/gallery_import.rs` 及其前端配套——一组硬编码 `~/Pictures/Z-Pet图像资源/...` 单机绝对路径的临时图库 reimport 通道。正式替代通道（控制台套组面板「导入文件 / 导入目录 / 安装 Hatch 结果」，`suite_package.rs` + 原生对话框 + policy 授权链）已长期可用，本通道仅作者本机可用且契约 `paths: bundled-resource-root` 声明与实际读取目录不符。
 
 ## 当前事实与入口
 
@@ -59,7 +59,7 @@ Related: docs/architecture/assets/pet-suite-package-and-asset-store.done.md
 
 ## 收尾记录
 
-- 2026-10-08：经 PR #24 rebase 合入 `dev`（799b3a2a）；维护者确认豁免独立 PR 等待，按 dev → main 统一 PR 策略后续合并。CI 首跑因 runner（mymac）外网抖动连续三次失败于 `npm ci` 拉包（ECONNRESET / ETIMEDOUT / undici 超时），与代码无关；为 runner HOME 配置 npmmirror registry 后网络恢复窗口内重跑通过。Windows runner 侧 `windows-manual.yml` 为手动触发，未在本次范围。
+- 2026-10-08：经 PR #24 rebase 合入 `dev`（799b3a2a）；维护者确认豁免独立 PR 等待，按 dev → main 统一 PR 策略后续合并。CI 首跑因 macOS runner外网抖动连续三次失败于 `npm ci` 拉包（ECONNRESET / ETIMEDOUT / undici 超时），与代码无关；为 runner HOME 配置 npmmirror registry 后网络恢复窗口内重跑通过。Windows runner 侧 `windows-manual.yml` 为手动触发，未在本次范围。
 
 ## 交接摘要
 

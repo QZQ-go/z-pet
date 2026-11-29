@@ -179,7 +179,7 @@ UI 按 [z-pet-ui-workflow](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) �
 - 包 manifest 已升至 v3；Hatch interaction profile/parity 已升至 v2，`freeActivity` 使用声明的稳定 group ID，省略表示使用计划中的全部自由活动组，`[]` 表示显式空池。canonical validator、开放目录转换器和 legacy converter 已按 v3 对齐。
 - 已通过：`npx tsc --noEmit --pretty false`、`npm run build`、`npm run docs:check`、`git diff --check`、Rust Hatch focused tests（37 passed）、runtime focused tests（22 files / 441 tests）、Hatch TS/Node parity tests及外部工具仓 `uv run pytest -q`（88 passed, 2 skipped）。
 - 当前门禁：`npm test` 仍有 11 个文件、22 个旧语义断言待迁移；未以改生产行为的方式掩盖这些失败。`npm run build` 仍使用主仓锁定的旧 z-pet-tool commit，因外部 C 改动尚未提交，不能伪造新的组件 provenance。
-- C 下一步需要先在 `/Users/qzq/Project/z-pet-tool` 提交并推送动作计划实现，获得不可变 commit 后，主仓再按真实文件集/bytes/SHA 同步 vendor、build 脚本、Rust readiness 与资源清单。E 下一步需要核验备份并取得维护者确认后，才可执行一次性在用数据升级。
+- C 下一步需要先在 `<z-pet-tool checkout>` 提交并推送动作计划实现，获得不可变 commit 后，主仓再按真实文件集/bytes/SHA 同步 vendor、build 脚本、Rust readiness 与资源清单。E 下一步需要核验备份并取得维护者确认后，才可执行一次性在用数据升级。
 
 ## 2026-11-05 收尾回归与 UI 验收
 

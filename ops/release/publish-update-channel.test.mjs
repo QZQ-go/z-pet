@@ -85,31 +85,31 @@ describe('selectArtifacts', () => {
 
 describe('normaliseFeedBaseUrl', () => {
   it('accepts an https channel directory and strips the trailing slash', () => {
-    expect(normaliseFeedBaseUrl('https://qzq.zone/z-pet-updates/stable/')).toBe('https://qzq.zone/z-pet-updates/stable');
+    expect(normaliseFeedBaseUrl('https://updates.example.invalid/z-pet-updates/stable/')).toBe('https://updates.example.invalid/z-pet-updates/stable');
   });
 
   it('rejects plain http and query-carrying feed bases', () => {
-    expect(() => normaliseFeedBaseUrl('http://qzq.zone/z-pet-updates/stable')).toThrow(/must use https/);
-    expect(() => normaliseFeedBaseUrl('https://qzq.zone/z-pet-updates/stable?token=1')).toThrow(/query or fragment/);
+    expect(() => normaliseFeedBaseUrl('http://updates.example.invalid/z-pet-updates/stable')).toThrow(/must use https/);
+    expect(() => normaliseFeedBaseUrl('https://updates.example.invalid/z-pet-updates/stable?token=1')).toThrow(/query or fragment/);
   });
 });
 
 describe('remote publication safety', () => {
   it('validates destinations and redacts a test channel secret', () => {
-    expect(validateSshDestination('jdcloud')).toBeUndefined();
-    expect(validateSshDestination('qzq@jdcloud')).toBeUndefined();
-    expect(() => validateSshDestination('jdcloud; touch /tmp/pwned')).toThrow(/ssh destination/);
-    expect(validateRemoteDirectory('/var/www/z-pet-updates/test/abc')).toBe('/var/www/z-pet-updates/test/abc');
-    expect(() => validateRemoteDirectory('/var/www/z-pet-updates/../secrets')).toThrow(/normalized/);
+    expect(validateSshDestination('release-host')).toBeUndefined();
+    expect(validateSshDestination('publisher@release-host')).toBeUndefined();
+    expect(() => validateSshDestination('release-host; touch /tmp/pwned')).toThrow(/ssh destination/);
+    expect(validateRemoteDirectory('/srv/example-updates/test/abc')).toBe('/srv/example-updates/test/abc');
+    expect(() => validateRemoteDirectory('/srv/example-updates/../secrets')).toThrow(/normalized/);
     expect(() => validateRemoteDirectory('/var/www/feed;touch')).toThrow(/normalized/);
-    expect(redactChannelUrl('https://qzq.zone/z-pet-updates/test/0123456789abcdef/latest.json'))
-      .toBe('https://qzq.zone/z-pet-updates/test/[redacted]/latest.json');
+    expect(redactChannelUrl('https://updates.example.invalid/z-pet-updates/test/0123456789abcdef/latest.json'))
+      .toBe('https://updates.example.invalid/z-pet-updates/test/[redacted]/latest.json');
   });
 
   it('verifies assets before atomically replacing latest.json', () => {
     const script = buildRemotePublishScript({
-      remoteDir: '/var/www/z-pet-updates/test/abc',
-      remoteStage: '/var/www/z-pet-updates/test/abc/.z-pet-publish-0123456789abcdef0123456789abcdef',
+      remoteDir: '/srv/example-updates/test/abc',
+      remoteStage: '/srv/example-updates/test/abc/.z-pet-publish-0123456789abcdef0123456789abcdef',
       token: '0123456789abcdef0123456789abcdef',
       version: VERSION,
       assets: [{ name: 'z-pet_target.exe', hash: 'a'.repeat(64) }],
@@ -131,8 +131,8 @@ describe('remote publication safety', () => {
 
   it('guards the announced version inside the remote lock when a baseline is given', () => {
     const script = buildRemotePublishScript({
-      remoteDir: '/var/www/z-pet-updates/stable',
-      remoteStage: '/var/www/z-pet-updates/stable/.z-pet-publish-0123456789abcdef0123456789abcdef',
+      remoteDir: '/srv/example-updates/stable',
+      remoteStage: '/srv/example-updates/stable/.z-pet-publish-0123456789abcdef0123456789abcdef',
       token: '0123456789abcdef0123456789abcdef',
       version: '0.2.2',
       assets: [{ name: 'z-pet_0.2.2_x64-setup.exe', hash: 'a'.repeat(64) }],
@@ -171,7 +171,7 @@ describe('remote publication safety', () => {
     const result = stageChannel({
       version: VERSION,
       artifacts: selectArtifacts(source),
-      feedBaseUrl: 'https://qzq.zone/z-pet-updates/test/secret',
+      feedBaseUrl: 'https://updates.example.invalid/z-pet-updates/test/secret',
       stagingDir: stage,
       publishedAt: '2026-10-30T00:00:00.000Z',
     });
@@ -180,10 +180,10 @@ describe('remote publication safety', () => {
       calls.push({ command, args, options });
       return '';
     };
-    upload(stage, 'jdcloud', '/var/www/z-pet-updates/test/abc', result, VERSION, run);
+    upload(stage, 'release-host', '/srv/example-updates/test/abc', result, VERSION, run);
     expect(calls.map((call) => call.command)).toEqual(['ssh', 'scp', 'ssh']);
     expect(calls[0].options.input).toContain('mkdir -m 700');
-    expect(calls[1].args.at(-1)).toMatch(/jdcloud:\/var\/www\/z-pet-updates\/test\/abc\/.z-pet-publish-[a-f0-9]{32}\//);
+    expect(calls[1].args.at(-1)).toMatch(/release-host:\/srv\/example-updates\/test\/abc\/.z-pet-publish-[a-f0-9]{32}\//);
     expect(calls[2].options.input).toContain('sha256sum --check SHA256SUMS');
     expect(calls[2].options.input).toContain('mv -f -- "$manifest_temp" "$live/latest.json"');
   });
@@ -194,14 +194,14 @@ describe('remote publication safety', () => {
     const result = stageChannel({
       version: VERSION,
       artifacts: selectArtifacts(source),
-      feedBaseUrl: 'https://qzq.zone/z-pet-updates/test/secret',
+      feedBaseUrl: 'https://updates.example.invalid/z-pet-updates/test/secret',
       stagingDir: stage,
     });
     const markers = ['', `already-announced ${VERSION}\n`];
     const uploadWith = (marker) => upload(
       stage,
-      'jdcloud',
-      '/var/www/z-pet-updates/test/abc',
+      'release-host',
+      '/srv/example-updates/test/abc',
       result,
       VERSION,
       (command) => (command === 'ssh' ? marker : ''),
@@ -232,7 +232,7 @@ describe('stageChannel', () => {
     const result = stageChannel({
       version: VERSION,
       artifacts: selectArtifacts(artifactDir()),
-      feedBaseUrl: 'https://qzq.zone/z-pet-updates/test/secret',
+      feedBaseUrl: 'https://updates.example.invalid/z-pet-updates/test/secret',
       stagingDir,
       notes: 'controlled channel',
       publishedAt: '2026-10-30T00:00:00.000Z',
@@ -241,9 +241,9 @@ describe('stageChannel', () => {
     expect(result.manifest.version).toBe(VERSION);
     expect(result.manifest.pub_date).toBe('2026-10-30T00:00:00.000Z');
     expect(result.manifest.platforms['darwin-aarch64'].url)
-      .toBe(`https://qzq.zone/z-pet-updates/test/secret/z-pet_${VERSION}_aarch64.app.tar.gz`);
+      .toBe(`https://updates.example.invalid/z-pet-updates/test/secret/z-pet_${VERSION}_aarch64.app.tar.gz`);
     expect(result.manifest.platforms['windows-x86_64'].url)
-      .toBe(`https://qzq.zone/z-pet-updates/test/secret/z-pet_${VERSION}_x64-setup.exe`);
+      .toBe(`https://updates.example.invalid/z-pet-updates/test/secret/z-pet_${VERSION}_x64-setup.exe`);
     expect(readFileSync(path.join(stagingDir, `z-pet_${VERSION}_aarch64.app.tar.gz`), 'utf8')).toBe('mac artifact');
     expect(readFileSync(path.join(stagingDir, 'SHA256SUMS'), 'utf8')).toContain(`z-pet_${VERSION}_aarch64.app.tar.gz`);
     expect(readFileSync(path.join(stagingDir, 'latest.json'), 'utf8')).toContain(VERSION);
@@ -254,7 +254,7 @@ describe('stageChannel', () => {
     expect(() => stageChannel({
       version: VERSION,
       artifacts: selectArtifacts(artifactDir({ macosSignature: buildSignature('version:0.2.0') })),
-      feedBaseUrl: 'https://qzq.zone/z-pet-updates/test/secret',
+      feedBaseUrl: 'https://updates.example.invalid/z-pet-updates/test/secret',
       stagingDir,
     })).toThrow(/signature is not publishable/);
   });
@@ -264,7 +264,7 @@ describe('stageChannel', () => {
     const result = stageChannel({
       version: VERSION,
       artifacts: selectArtifacts(artifactDir()),
-      feedBaseUrl: 'https://qzq.zone/z-pet-updates/test/secret',
+      feedBaseUrl: 'https://updates.example.invalid/z-pet-updates/test/secret',
       stagingDir,
     });
     expect(Object.keys(result.manifest.platforms)).toEqual(['darwin-aarch64', 'windows-x86_64']);
@@ -275,12 +275,12 @@ describe('stageChannel', () => {
     const result = stageChannel({
       version: '0.2.2',
       artifacts: selectArtifacts(artifactDir()),
-      feedBaseUrl: 'https://qzq.zone/z-pet-updates/stable',
-      assetBaseUrl: 'https://qzq.zone/gitea/QZQ/z-pet-release-test/releases/download/v0.2.2',
+      feedBaseUrl: 'https://updates.example.invalid/z-pet-updates/stable',
+      assetBaseUrl: 'https://gitea.example.invalid/gitea/example-owner/z-pet-release-test/releases/download/v0.2.2',
       stagingDir,
     });
     expect(result.manifest.platforms['darwin-aarch64'].url)
-      .toBe(`https://qzq.zone/gitea/QZQ/z-pet-release-test/releases/download/v0.2.2/z-pet_0.2.2_aarch64.app.tar.gz`);
+      .toBe(`https://gitea.example.invalid/gitea/example-owner/z-pet-release-test/releases/download/v0.2.2/z-pet_0.2.2_aarch64.app.tar.gz`);
     expect(result.planned[0].url).toContain('/releases/download/v0.2.2/');
     expect(readFileSync(path.join(stagingDir, 'latest.json'), 'utf8')).toContain('releases/download/v0.2.2');
   });
@@ -289,8 +289,8 @@ describe('stageChannel', () => {
     expect(() => stageChannel({
       version: VERSION,
       artifacts: selectArtifacts(artifactDir()),
-      feedBaseUrl: 'https://qzq.zone/z-pet-updates/test/secret',
-      assetBaseUrl: 'http://qzq.zone/z-pet-updates/test/secret',
+      feedBaseUrl: 'https://updates.example.invalid/z-pet-updates/test/secret',
+      assetBaseUrl: 'http://updates.example.invalid/z-pet-updates/test/secret',
       stagingDir: path.join(tempDir(), 'stage'),
     })).toThrow(/must use https/);
   });

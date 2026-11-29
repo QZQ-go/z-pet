@@ -48,7 +48,7 @@ describe('release plan validation', () => {
     const plan = planFor(tempDir());
     expect(plan.enabledSources).toHaveLength(1);
     expect(plan.enabledSources[0].gitea.tokenEnv).toBe('ZPET_GITEA_TOKEN');
-    expect(plan.enabledSources[0].feed.url).toBe('https://qzq.zone/z-pet-updates/stable/latest.json');
+    expect(plan.enabledSources[0].feed.url).toBe('https://updates.example.invalid/z-pet-updates/stable/latest.json');
     expect(plan.prerelease).toBe(false);
   });
 
@@ -80,7 +80,7 @@ describe('release plan validation', () => {
       artifactDir: dir,
       sources: [{
         ...source,
-        feed: { url: 'https://qzq.zone/z-pet-updates/stable/', ssh: 'jdcloud', remoteDir: '/var/www/x' },
+        feed: { url: 'https://updates.example.invalid/z-pet-updates/stable/', ssh: 'release-host', remoteDir: '/var/www/x' },
       }],
     })).toThrow(/latest\.json/);
     expect(() => validateReleasePlan({
@@ -91,7 +91,7 @@ describe('release plan validation', () => {
       artifactDir: dir,
       sources: [{
         ...source,
-        feed: { url: 'https://qzq.zone/z-pet-updates/stable/latest.json', ssh: 'jdcloud; rm -rf /', remoteDir: '/var/www/x' },
+        feed: { url: 'https://updates.example.invalid/z-pet-updates/stable/latest.json', ssh: 'release-host; rm -rf /', remoteDir: '/var/www/x' },
       }],
     })).toThrow(/ssh destination/);
   });

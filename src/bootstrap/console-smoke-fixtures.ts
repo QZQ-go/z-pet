@@ -275,7 +275,7 @@ function createSmokeSpaceAdminClient(): AssistantSpaceAdminClient {
 	const unsafe = spaceId("d");
 	const at = Date.UTC(2026, 9, 31, 12, 30);
 	const location = (id: string): string =>
-		id === shared ? "/Users/qzq/.zpet/workspace" : `/Users/qzq/.zpet/workspace-${id}`;
+		id === shared ? "/Users/smoke/.zpet/workspace" : `/Users/smoke/.zpet/workspace-${id}`;
 	return {
 		listSpaces: async () => ({
 			canonical: "ready",
@@ -351,18 +351,18 @@ function createSmokeSkillRegistryClient(): PetSkillRegistryClient {
 	const importSkills: PetSkillRegistrySkill[] = [
 		{
 			descriptor: {
-				skillId: "import/banana-image-gen",
-				name: "banana-image-gen",
-				description: "Generate images with the banana pipeline.",
+				skillId: "import/example-image-gen",
+				name: "example-image-gen",
+				description: "Generate sample images from text prompts.",
 				sourceKind: "import",
 				sourceLabel: "import",
-				directoryPath: "/app/skills/imported/banana-image-gen",
+				directoryPath: "/app/skills/imported/example-image-gen",
 				fingerprint: "c".repeat(64),
 				entryBytes: 200,
 				updatedAt: 2,
 				hasScripts: true,
 				unknownFrontmatter: {
-					"x-zpet-display-name-zh-CN": "香蕉生图",
+					"x-zpet-display-name-zh-CN": "示例生图",
 					"x-zpet-display-description-zh-CN": "按提示词批量生成图片，输出到当前桌宠空间。描述较长时用于检查列表两行截断与省略展示效果。",
 				},
 			},
@@ -371,22 +371,22 @@ function createSmokeSkillRegistryClient(): PetSkillRegistryClient {
 	];
 
 	const GLOBAL_SKILL_NAMES: readonly { name: string; zh?: string; description: string }[] = [
-		{ name: "ego-browser", zh: "浏览器操作", description: "打开网页、填表、截图与提取页面数据。" },
-		{ name: "dreamina-ops", zh: "即梦画布", description: "操作即梦画布生成与续作图片。" },
-		{ name: "nas", zh: "家庭 NAS", description: "运维家庭 NAS 的存储、下载与分享。" },
-		{ name: "network-proxy-7890", description: "Route blocked overseas traffic through the local proxy." },
-		{ name: "personal-devices", zh: "个人设备", description: "清点个人设备资产与跨机连接方式。" },
-		{ name: "qzq-mail-api", zh: "邮件发送", description: "通过内部 API 发送与缓存文本邮件。" },
-		{ name: "server-ops", zh: "服务器运维", description: "确认服务器角色并选择部署目标。" },
-		{ name: "skill-router", zh: "技能路由", description: "按领域定位全局目录之外的专业技能。" },
-		{ name: "resource-keeper-personal-ops", zh: "资源保管", description: "检索、下载与归档网络资源。" },
-		{ name: "travel-clock-personal-ops", zh: "旅行时钟", description: "旅行时钟个人实例的部署与运维。" },
-		{ name: "aigc-platform-ops", description: "Operate the personal AIGC platform deployment." },
-		{ name: "pivhub-platform-ops", description: "Operate the personal Pivhub platform deployment." },
-		{ name: "zpet-personal-ops", zh: "zpet 个人运维", description: "个人桌宠素材库与制作环境维护。" },
-		{ name: "obsidian-sync", zh: "Obsidian 同步", description: "同步与整理 Obsidian 笔记库。" },
-		{ name: "baidu-netdisk", zh: "度盘管理", description: "百度网盘的上传、下载与目录管理。" },
-		{ name: "comic-tagging", zh: "漫画标注结算", description: "标注项目的结算文书与对账。" },
+		{ name: "web-page-capture", zh: "网页采集", description: "打开网页、截图并提取页面数据。" },
+		{ name: "illustration-board", zh: "插画画布", description: "整理草稿并按批次导出插画。" },
+		{ name: "storage-inventory", zh: "存储清点", description: "汇总目录占用与文件类型。" },
+		{ name: "http-response-check", description: "Check HTTP response times and status codes." },
+		{ name: "device-inventory", zh: "设备清单", description: "按设备类型整理资产记录。" },
+		{ name: "mail-draft", zh: "邮件草稿", description: "根据要点起草邮件并保存文本。" },
+		{ name: "service-health", zh: "服务巡检", description: "汇总服务状态和最近的异常。" },
+		{ name: "project-index", zh: "项目索引", description: "按主题维护工程文档和参考链接。" },
+		{ name: "reference-archive", zh: "资料归档", description: "检索、下载与归档公开资料。" },
+		{ name: "time-zone-planner", zh: "时区排期", description: "按参与者时区整理会议时段。" },
+		{ name: "image-batch-resize", description: "Resize a batch of images for web publishing." },
+		{ name: "deployment-notes", description: "Collect changes and verification notes for a deployment." },
+		{ name: "asset-inventory", zh: "素材清单", description: "核对素材目录与授权编号。" },
+		{ name: "note-library-sync", zh: "笔记同步", description: "同步并整理 Markdown 笔记库。" },
+		{ name: "archive-browser", zh: "归档浏览", description: "浏览归档目录并按名称查找文件。" },
+		{ name: "annotation-review", zh: "标注复核", description: "汇总标注差异与待复核条目。" },
 		{ name: "video-transcribe", description: "Transcribe long videos into timestamped notes." },
 		{ name: "wallpaper-weekly", zh: "每周壁纸", description: "按周收集与替换桌面壁纸。" },
 		{ name: "podcast-digest", description: "Digest new podcast episodes into short briefs." },
@@ -446,7 +446,7 @@ function createSmokeSkillRegistryClient(): PetSkillRegistryClient {
 			sources,
 			skills: [...builtinSkills, ...importSkills, ...(externalDiscovery ? globalSkills : [])],
 			imports: [
-				{ skillId: "import/banana-image-gen", name: "banana-image-gen", originPath: "/Users/smoke/.agents/skills/banana-image-gen", mode: "copy", importedAt: 5 },
+				{ skillId: "import/example-image-gen", name: "example-image-gen", originPath: "/Users/smoke/.agents/skills/example-image-gen", mode: "copy", importedAt: 5 },
 			],
 			scannedAt: 5,
 		};

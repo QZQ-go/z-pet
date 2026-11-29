@@ -36,7 +36,7 @@ it.each([
   ['install-failed', 'install-failed'],
   ['"install-failed"', 'install-failed'],
   [[{ type: 'text', text: 'install-failed' }], 'install-failed'],
-  ['private path C:/Users/QZQ/key.txt and token secret', 'invalid-tool-result'],
+  ['private path C:/Users/demo/key.txt and token secret', 'invalid-tool-result'],
   ['{"ok": false, "code": "private path C:/key.txt", "detail": "secret"}', 'invalid-tool-result'],
 ])('ends a failed tool turn with a low-sensitivity observation for %j', async (content, code) => {
   fixture = await startAuthoringWebviewFixture({ workspacePath: '/workspace' });

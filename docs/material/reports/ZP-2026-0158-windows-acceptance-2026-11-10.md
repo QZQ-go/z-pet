@@ -2,7 +2,7 @@
 
 ## 版本与范围
 
-主机 Magic，Windows 11 `10.0.26300` x64，WebView 渲染，Pi SDK 1.3.0、随包 Node 24.21.0、受管 CPython 3.12.16 / Pillow 13.0.0。源码基线为 `3ffe8d2655d36cf2bacea6855b4a76c890f7c3cc` 加本轮未提交修复（dirty），作者组件 0.3.0、固定来源 `a61c90105a6289315da131737739bce9c1d432e3`。本轮只覆盖 Windows 侧；macOS 的 readiness 故障注入由同期 [macOS 最终增量报告](./ZP-2026-0158-mac-final-acceptance-2026-11-10.md) 验收，任务继续位于 verifying。
+主机Windows 验收主机，Windows 11 `10.0.26300` x64，WebView 渲染，Pi SDK 1.3.0、随包 Node 24.21.0、受管 CPython 3.12.16 / Pillow 13.0.0。源码基线为 `3ffe8d2655d36cf2bacea6855b4a76c890f7c3cc` 加本轮未提交修复（dirty），作者组件 0.3.0、固定来源 `a61c90105a6289315da131737739bce9c1d432e3`。本轮只覆盖 Windows 侧；macOS 的 readiness 故障注入由同期 [macOS 最终增量报告](./ZP-2026-0158-mac-final-acceptance-2026-11-10.md) 验收，任务继续位于 verifying。
 
 正式 updater、Authenticode、macOS 公证、DComp 和交互式系统文件选择器不在本轮范围。此次不新增图片生成，复用此前获准生成的星灯 1.0.1 包。
 

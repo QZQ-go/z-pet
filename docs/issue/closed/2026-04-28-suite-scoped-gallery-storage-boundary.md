@@ -4,7 +4,7 @@
 > 日期：2026-04-28
 > 关闭日期：2026-06-14
 > 关联架构：`docs/architecture/assets/pet-suite-package-and-asset-store.done.md`、`docs/architecture/state/pet-suite-profile-boundary.done.md`、`docs/architecture/state/preferences-state.done.md`
-> 触发场景：重复导入 `/Users/qzq/Desktop/Q版甘雨.zpet` 后，图库中出现多套内容相同的甘雨素材
+> 触发场景：重复导入 `~/Desktop/Q版甘雨.zpet` 后，图库中出现多套内容相同的甘雨素材
 
 ## 2026-06-14 关闭结论
 

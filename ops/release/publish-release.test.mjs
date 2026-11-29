@@ -23,15 +23,15 @@ function tempDir() {
   return root;
 }
 
-const REPO = 'QZQ/z-pet-release-test';
-const SERVER = 'https://qzq.zone/gitea';
+const REPO = 'example-owner/z-pet-release-test';
+const SERVER = 'https://gitea.example.invalid/gitea';
 /**
  * Gitea 1.27 answers with `/attachments/<uuid>` instead of a
  * `releases/download/<tag>/<name>` directory, so the fake serves the same shape.
  */
 const uuidFor = (name) => createHash('sha256').update(name).digest('hex').slice(0, 32)
   .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
-const assetUrl = (name) => `https://qzq.zone/gitea/attachments/${uuidFor(name)}`;
+const assetUrl = (name) => `https://gitea.example.invalid/gitea/attachments/${uuidFor(name)}`;
 const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
 /**
@@ -125,7 +125,7 @@ function feedPublisherRecorder(client) {
     upload(stagingDir, ssh, remoteDir, staged, version, run, options) {
       calls.push({ ssh, remoteDir, version, previousVersion: options?.previousVersion ?? null, staged });
       if (recorder.announced) return { alreadyAnnounced: true };
-      client.feed.set('https://qzq.zone/z-pet-updates/stable/latest.json', readFileSync(path.join(stagingDir, 'latest.json')));
+      client.feed.set('https://updates.example.invalid/z-pet-updates/stable/latest.json', readFileSync(path.join(stagingDir, 'latest.json')));
       return undefined;
     },
   };
@@ -193,7 +193,7 @@ describe('release publish orchestration', () => {
     expect(Object.keys(receipt.sources[0].assetUrls)).toEqual(setup.inventory.assets.map((asset) => asset.name));
     expect(receipt.sources[0].feed.previousVersion).toBe('0.2.1');
     expect(setup.publisher.calls[0].previousVersion).toBe('0.2.1');
-    expect(setup.publisher.calls[0].remoteDir).toBe('/var/www/z-pet-updates/stable');
+    expect(setup.publisher.calls[0].remoteDir).toBe('/srv/example-updates/stable');
     expect(receipt.sources[0].anonymousFeed.packages).toHaveLength(2);
     const phases = receipt.phases.map((item) => `${item.phase}:${item.status}`);
     expect(phases).toContain('gitea-published:published');
@@ -286,10 +286,10 @@ describe('release publish orchestration', () => {
   it('records the shipped updater endpoints and key identity', async () => {
     const setup = setUp();
     writeFileSync(setup.config, JSON.stringify({
-      plugins: { updater: { pubkey: signer.pubkey, endpoints: ['https://qzq.zone/z-pet-updates/stable/latest.json'] } },
+      plugins: { updater: { pubkey: signer.pubkey, endpoints: ['https://updates.example.invalid/z-pet-updates/stable/latest.json'] } },
     }));
     const receipt = await run(setup);
-    expect(receipt.updaterKey.endpoints).toEqual(['https://qzq.zone/z-pet-updates/stable/latest.json']);
+    expect(receipt.updaterKey.endpoints).toEqual(['https://updates.example.invalid/z-pet-updates/stable/latest.json']);
     expect(receipt.updaterKey.keyId).toBe('0123456789abcdef');
     expect(receipt.local.platforms[0].identity.arch).toBe('arm64');
     expect(receipt.local.platforms[1].identity.version).toBe('0.2.2');

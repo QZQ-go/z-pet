@@ -2,7 +2,7 @@
 
 适用：[ZP-2026-0167](../tasks/done/ZP-2026-0167-free-activity-semantic-decoupling.md) 的旧自由活动槽位升级。当前公开包是 manifest v3，内部 action groups v2、routes v1 和 preferences envelope v1 的版本独立。遵守 [ADR 0009](../KB/decisions/0009-no-legacy-data-compatibility.md)，正式数据迁移在 PR 明示范围与风险，取得维护者确认后执行。
 
-本任务在 2026-11-06 由维护者明确指定“取消 PR、直接合入 dev，并修改正式数据”，已按该授权完成安装态及当前作者源升级；停机备份、离线 reference-engine 提交与独立回读见任务末尾回执。2026-11-08 已完成原生 GUI/AI 验收，维护者接受正式数据同字节副本作为最终证据，任务已归档；以下保留通用操作流程，不重复申请已获授权的迁移权限。
+历史升级已完成安装态及当前作者源转换，并通过原生 GUI 和 AI 验收。停机备份、离线提交与读回结果见任务末尾的验收记录。
 
 ## 盘点与备份
 

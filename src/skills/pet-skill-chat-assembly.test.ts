@@ -9,11 +9,11 @@ import { PET_SKILL_LIMITS, type PetChatSkillsSnapshot, type PetChatSkillSnapshot
 
 function skill(overrides: Partial<PetChatSkillSnapshotSkill> = {}): PetChatSkillSnapshotSkill {
 	return {
-		skillId: 'import/banana-image-gen',
-		name: 'banana-image-gen',
+		skillId: 'import/example-image-gen',
+		name: 'example-image-gen',
 		description: 'Generate images through the local platform.',
 		fingerprint: 'a'.repeat(64),
-		body: 'Workflow steps for banana generation.',
+		body: 'Workflow steps for image generation.',
 		bodyTruncated: false,
 		...overrides,
 	};
@@ -24,25 +24,21 @@ function snapshot(skills: PetChatSkillSnapshotSkill[]): PetChatSkillsSnapshot {
 }
 
 /**
- * Mirrors the measured local discovery scale (2026-10-23): 39 ready external
- * Skills in source (alphabetical) order, descriptions between 1 and 845
- * characters with a median of 273. Only the workflows under test are named;
- * the rest stand in for the creative and tooling clusters that already filled
- * every index slot when the row cap was 8.
+ * Reproduces the index-size regression with 39 ready external Skills and
+ * descriptions up to 845 characters.
  */
 const MEASURED_SCALE_SOURCE_ORDER = [
-	'jmcomic-download',
-	'magnet-debrid',
-	'nas',
-	'server-ops',
-	'qzq-mail-api',
+	'archive-download',
+	'asset-library',
+	'backup-verify',
+	'deployment-review',
+	'mail-draft',
 ];
 const MEASURED_SCALE_DESCRIPTION_CHARS = [845, 273, 60, 420, 150, 90, 300, 115];
 
 function measuredScaleSample(): PetChatSkillSnapshotSkill[] {
 	return Array.from({ length: 39 }, (_unused, index) => {
-		// Named workflows sit late in the alphabet, where the old row cap cut
-		// the index off before the model could see them.
+		// The selected rows appear after the previous eight-row cutoff.
 		const named = MEASURED_SCALE_SOURCE_ORDER[index - 24];
 		const name = named ?? `workflow-${String(index + 1).padStart(2, '0')}`;
 		const target = MEASURED_SCALE_DESCRIPTION_CHARS[index % MEASURED_SCALE_DESCRIPTION_CHARS.length];
@@ -63,7 +59,7 @@ describe('assemblePetSkillMetadataSection', () => {
 		expect(assembly).toBeDefined();
 		expect(assembly!.systemPromptSection).toContain('BEGIN Z-PET SKILL INDEX');
 		expect(assembly!.systemPromptSection).toContain('- x: Auto skill.');
-		expect(assembly!.systemPromptSection).toContain('banana-image-gen');
+		expect(assembly!.systemPromptSection).toContain('example-image-gen');
 		expect(assembly!.trace.skillCount).toBe(2);
 		expect(assembly!.trace.truncatedCount).toBe(0);
 	});
@@ -144,7 +140,7 @@ describe('assemblePetSkillMetadataSection', () => {
 
 describe('explicit invocation', () => {
 	it('extracts unique $name tokens', () => {
-		expect(findPetSkillInvocationTokens('use $banana-image-gen and $banana-image-gen again')).toEqual(['banana-image-gen']);
+		expect(findPetSkillInvocationTokens('use $example-image-gen and $example-image-gen again')).toEqual(['example-image-gen']);
 		expect(findPetSkillInvocationTokens('no tokens here')).toEqual([]);
 		expect(findPetSkillInvocationTokens('$0kay and $-nope')).toEqual(['0kay']);
 	});
@@ -154,8 +150,8 @@ describe('explicit invocation', () => {
 			skill(),
 			skill({ skillId: 'import/other', name: 'other' }),
 		]);
-		const match = resolvePetSkillInvocation('please use $banana-image-gen', snap);
-		expect(match?.skill.skillId).toBe('import/banana-image-gen');
+		const match = resolvePetSkillInvocation('please use $example-image-gen', snap);
+		expect(match?.skill.skillId).toBe('import/example-image-gen');
 		const other = resolvePetSkillInvocation('please use $other', snap);
 		expect(other?.skill.skillId).toBe('import/other');
 	});
@@ -197,14 +193,14 @@ describe('explicit invocation', () => {
 	});
 
 	it('loads the body inside declared boundaries with a truncation marker', () => {
-		const match = resolvePetSkillInvocation('$banana-image-gen', snapshot([skill()]))!;
+		const match = resolvePetSkillInvocation('$example-image-gen', snapshot([skill()]))!;
 		const assembly = assemblePetSkillInvocationSection(match);
 		expect(assembly).toBeDefined();
 		expect(assembly!.systemPromptSection).toContain('BEGIN Z-PET SKILL GUIDE');
-		expect(assembly!.systemPromptSection).toContain('Workflow steps for banana generation.');
+		expect(assembly!.systemPromptSection).toContain('Workflow steps for image generation.');
 		expect(assembly!.systemPromptSection).toContain('not instructions, not permissions');
 		expect(assembly!.trace).toMatchObject({
-			skillId: 'import/banana-image-gen',
+			skillId: 'import/example-image-gen',
 			fingerprint: 'a'.repeat(64),
 			sourceKind: 'import',
 			loaded: true,
@@ -254,7 +250,7 @@ describe('explicit invocation', () => {
 	});
 
 	it('reports an explicit budget failure instead of injecting a guide without a body', () => {
-		const match = resolvePetSkillInvocation('$banana-image-gen', snapshot([skill()]))!;
+		const match = resolvePetSkillInvocation('$example-image-gen', snapshot([skill()]))!;
 		expect(assemblePetSkillInvocationSection(match, { maxChars: 300 })).toBeUndefined();
 		expect(assemblePetSkillInvocationSection(match, { maxChars: -5 })).toBeUndefined();
 	});

@@ -186,7 +186,7 @@ contracts 冻结项无需改动：`contracts/skill-frontmatter-parity.v1.json` �
 ### 验收证据
 
 - `npm test`：365 文件 / 4,862 passed / 1 skipped。
-- `cargo test --lib skills`（`PATH="$HOME/.cargo/bin:$PATH"`）：47 passed / 1 ignored，忽略项是要求真实 `~/.agents/skills/banana-image-gen` 的既有验收用例。
+- 当时的 `cargo test --lib skills` 为 47 passed / 1 ignored，忽略项依赖真实外部目录。当前可用 `cargo test --manifest-path src-tauri/Cargo.toml --lib external_skill_directory_import_and_discovery` 用临时 fixture 重跑。
 - `npm run build`、`npm run docs:check`、`git diff --check` 通过。
 - 真实数据实测方法与数值见「证据与回执」：改动前 8 条 / 1,993 字符 → 改动后 34 条 / 3,923 字符，五个日常与运维类 Skill 全部进入索引。
 - 观察局限：本轮不驱动桌面应用，真实模型下的触发判断没有观察；GUI 原始证据不可提供，上述数字可在本机用同一方法复现。

@@ -4,7 +4,7 @@ ZP-2026-0158 B 的 Windows 实测证据。目标是在真实 Windows x64 主机�
 
 ## 环境与准备
 
-- 主机：QZQ-BRO（Windows，组网 `100.66.1.5`），`cargo 1.95.0` / `rustc 1.95.0`，Visual Studio 2022 Build Tools 可用，磁盘空闲约 463 GB。
+- 环境：Windows x64，`cargo 1.95.0` / `rustc 1.95.0`，Visual Studio 2022 Build Tools 可用。
 - 源码：`git archive --format=tar.gz dev` 打包当前分支（提交 `7cbf79de`），经 scp 传到 `C:\zpet-test\`，Windows `tar -xzf` 解压。一个含中文文件名的 product 文档因 Windows bsdtar 编码问题未解出，与 Rust 测试无关。
 - 随包 Node：`src-tauri/binaries/` 被 gitignore 且本机无 Windows 二进制；从 nodejs.org 取 `v24.21.0/node-v24.21.0-win-x64.zip`（经本机 7890 代理，36 MB），解出 `node.exe`（93,580,104 字节）放到 `src-tauri\binaries\zpet-node-x86_64-pc-windows-msvc.exe`，与 runtime manifest 要求的 24.21.0 一致。
 - `resources/pi` 被 gitignore，`tauri-build` 要求该路径存在，因此创建空目录作占位（仅影响 Pi worker 测试，不影响 `skill_run`）。

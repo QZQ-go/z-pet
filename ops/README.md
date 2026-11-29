@@ -101,7 +101,7 @@ The script is plain Node (no SVG renderer dependency): it parses the even-odd pa
 
 ## Gitea Platform Runners
 
-The repository-level macOS and Windows runner deployment templates live in `ops/gitea-runner/`. They provide native Tauri compile checks for pull requests without exposing signing or deployment credentials. See `ops/gitea-runner/README.md` before installing, upgrading, or troubleshooting either host.
+See [Gitea platform checks](gitea-runner/README.md) for the macOS compile and Windows installer validation entry points. Host mappings and service deployment instructions live in the operator’s private runbook.
 
 ## Dev Pet Launcher
 

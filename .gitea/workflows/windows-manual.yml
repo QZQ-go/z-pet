@@ -3,8 +3,8 @@ name: Windows Manual Validation
 # Manual-only Windows validation since the self-hosted Windows runner
 # (z-pet-windows-x64) was decommissioned on 2026-09-22. Run this from Gitea's
 # Actions UI before shipping a Windows release; it stays queued until a runner
-# with the z-pet-windows-x64 label is registered (template:
-# ops/gitea-runner/windows/).
+# with the z-pet-windows-x64 label is registered. See the maintainer's
+# private runner runbook for deployment.
 
 on:
   workflow_dispatch:

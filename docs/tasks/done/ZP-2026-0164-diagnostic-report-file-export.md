@@ -14,9 +14,9 @@ Related: ZP-2026-0162, docs/architecture/local-diagnostics.done.md, docs/design/
 
 ## 当前交接摘要
 
-2026-11-04：在当前 `mac2`（macOS 27.2 ARM64）隔离 WebView 完成系统保存对话框的保存、取消、写入失败和重试验收。保存与重试文件均读回为合法 schema v2 报告，包含摘要和 AI 失败来源缺失原因，大小分别为 4,873 / 6,805 字节；取消与只读目录失败均未写文件，失败反馈可重试且未暴露原始错误。临时报告位于 `/tmp/zp-2026-0164-acceptance/success/`。DComp 默认跳过，Windows 原生链路未覆盖。
+2026-11-04：在当前 `macOS 验收主机`（macOS 27.2 ARM64）隔离 WebView 完成系统保存对话框的保存、取消、写入失败和重试验收。保存与重试文件均读回为合法 schema v2 报告，包含摘要和 AI 失败来源缺失原因，大小分别为 4,873 / 6,805 字节；取消与只读目录失败均未写文件，失败反馈可重试且未暴露原始错误。临时报告位于 `/tmp/zp-2026-0164-acceptance/success/`。DComp 默认跳过，Windows 原生链路未覆盖。
 
-历史实施记录（2026-11-03）：高级页已收敛为唯一「导出诊断报告」按钮，点击后生成一次报告并直接调用系统保存对话框；复制入口与确认面板已删除。默认桌面查询改为 `diagnostics_get_ai_failure_summaries`，该命令仅让 `pet-console` 查询最多 10 条低敏摘要，并通过 read-only SQLite 打开，不创建或迁移聊天库；其他聊天数据库命令仍拒绝控制台。可选来源失败会在 `coverage.sources` 中带固定原因码降级，失败反馈不暴露原始错误。聚焦 TypeScript 92 项通过；全量 Vitest 402 个文件、5,646 项通过、1 项跳过；构建、文档检查、Rust 摘要 3 项 / policy 1 项与 diff 检查通过。真实高级页三档 viewport 与键盘焦点检查通过。mac1 隔离 `ops:ipc-policy-e2e` 通过（`ipc-policy-passed`、138 项检查、9 个窗口）；该套件不操作诊断保存对话框。
+历史实施记录（2026-11-03）：高级页已收敛为唯一「导出诊断报告」按钮，点击后生成一次报告并直接调用系统保存对话框；复制入口与确认面板已删除。默认桌面查询改为 `diagnostics_get_ai_failure_summaries`，该命令仅让 `pet-console` 查询最多 10 条低敏摘要，并通过 read-only SQLite 打开，不创建或迁移聊天库；其他聊天数据库命令仍拒绝控制台。可选来源失败会在 `coverage.sources` 中带固定原因码降级，失败反馈不暴露原始错误。聚焦 TypeScript 92 项通过；全量 Vitest 402 个文件、5,646 项通过、1 项跳过；构建、文档检查、Rust 摘要 3 项 / policy 1 项与 diff 检查通过。真实高级页三档 viewport 与键盘焦点检查通过。macOS 验收主机隔离 `ops:ipc-policy-e2e` 通过（`ipc-policy-passed`、138 项检查、9 个窗口）；该套件不操作诊断保存对话框。
 
 故障来自控制台在 assembler 之前初始化聊天数据库，并调用受 `chat-database` 策略保护的摘要命令。当前已替换为专用只读摘要命令，并补默认控制台调用回归及权限正反矩阵；2026-11-04 已在隔离 Tauri WebView 中实测系统保存面板 accept、cancel、原生写入失败和重试，浏览器 mock 未作为替代证据。
 
@@ -67,7 +67,7 @@ Related: ZP-2026-0162, docs/architecture/local-diagnostics.done.md, docs/design/
 - [x] 摘要查询 allow/deny 矩阵通过；`pet-console` 仍不能调用常规聊天数据库查询、搜索、写入或初始化命令。原生保存命令仅接受用户目标路径和合法诊断 JSON。
 - [x] 脱敏和预算相关回归通过：报告二次脱敏、路径 / 凭据屏蔽及 2 MiB 裁剪已有测试；不读取或打包私人 JSONL。
 - [x] 按 [UI 工作流](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) 检查真实高级页 `http://127.0.0.1:1421/?view=console&section=advanced`：`1100×760` / `820×620` / `560×420`，DPR 1；document/main 无横向溢出（scrollWidth=clientWidth），按钮标签不截断、布局不重叠，窄窗口侧栏按既有断点收起；Tab 可到达按钮且显示 focus-visible 环。截图保留在 `/tmp/zp-2026-0164-stable-*.png`，未入 Git。
-- [x] 在 `mac2`（macOS 27.2 ARM64）隔离 debug `.app` 实测上述原生链路，Bundle ID 为 `com.qzq.zpet.zp-2026-0164.53441d718b`；临时读回文件位于 `/tmp/zp-2026-0164-acceptance/success/`，截图未入 Git。DComp 默认跳过；Windows 当前没有仓库 E2E 宿主 / 套件，仍未覆盖。
+- [x] 在 `macOS 验收主机`（macOS 27.2 ARM64）隔离 debug `.app` 实测上述原生链路，Bundle ID 为 `com.qzq.zpet.zp-2026-0164.53441d718b`；临时读回文件位于 `/tmp/zp-2026-0164-acceptance/success/`，截图未入 Git。DComp 默认跳过；Windows 当前没有仓库 E2E 宿主 / 套件，仍未覆盖。
 - [x] 运行完整 `npm test`、`npm run build`、`npm run docs:check`、`git diff --check`；诊断与权限 Rust 测试及 TypeScript 聚焦测试通过。
 
 ## 边界、风险与回滚

@@ -15,12 +15,12 @@ import {
 
 function validDescriptor(overrides: Record<string, unknown> = {}) {
 	return {
-		skillId: 'import/banana-image-gen',
-		name: 'banana-image-gen',
+		skillId: 'import/example-image-gen',
+		name: 'example-image-gen',
 		description: 'Generate images through the local platform.',
 		sourceKind: 'import',
 		sourceLabel: 'import',
-		directoryPath: '/Users/qzq/.agents/skills/banana-image-gen',
+		directoryPath: '/Users/demo/.agents/skills/example-image-gen',
 		fingerprint: 'a'.repeat(64),
 		entryBytes: 1234,
 		updatedAt: 1_760_000_000_000,
@@ -43,9 +43,9 @@ function validRegistrySnapshot(overrides: Record<string, unknown> = {}) {
 		],
 		imports: [
 			{
-				skillId: 'import/banana-image-gen',
-				name: 'banana-image-gen',
-				originPath: '/Users/qzq/.agents/skills/banana-image-gen',
+				skillId: 'import/example-image-gen',
+				name: 'example-image-gen',
+				originPath: '/Users/demo/.agents/skills/example-image-gen',
 				mode: 'copy',
 				importedAt: 1_760_000_000_000,
 			},
@@ -113,7 +113,7 @@ describe('parsePetSkillFrontmatter', () => {
 
 describe('name / enum sanitizers', () => {
 	it('accepts invocable names only', () => {
-		expect(isPetSkillNameCandidate('banana-image-gen')).toBe(true);
+		expect(isPetSkillNameCandidate('example-image-gen')).toBe(true);
 		expect(isPetSkillNameCandidate('Banana_2')).toBe(true);
 		expect(isPetSkillNameCandidate('-nope')).toBe(false);
 		expect(isPetSkillNameCandidate('no.pe')).toBe(false);
@@ -170,11 +170,11 @@ describe('sanitizePetSkillRegistrySnapshot', () => {
 describe('sanitizePetChatSkillsSnapshot', () => {
 	function chatSkill(overrides: Record<string, unknown> = {}) {
 		return {
-			skillId: 'import/banana-image-gen',
-			name: 'banana-image-gen',
+			skillId: 'import/example-image-gen',
+			name: 'example-image-gen',
 			description: 'Generate images.',
 			fingerprint: 'b'.repeat(64),
-			body: '---\nname: banana-image-gen\n---\nWorkflow body',
+			body: '---\nname: example-image-gen\n---\nWorkflow body',
 			bodyTruncated: false,
 			...overrides,
 		};

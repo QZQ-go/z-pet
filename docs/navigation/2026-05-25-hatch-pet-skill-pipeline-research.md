@@ -429,10 +429,10 @@ profile: zpet-animated-suite
 
 ## 参考来源
 
-- 本地已安装 skill：`/Users/qzq/.codex/vendor_imports/skills/skills/.curated/hatch-pet/SKILL.md`
-- Hatch Pet contract：`/Users/qzq/.codex/vendor_imports/skills/skills/.curated/hatch-pet/references/codex-pet-contract.md`
-- Hatch Pet animation rows：`/Users/qzq/.codex/vendor_imports/skills/skills/.curated/hatch-pet/references/animation-rows.md`
-- Hatch Pet QA rubric：`/Users/qzq/.codex/vendor_imports/skills/skills/.curated/hatch-pet/references/qa-rubric.md`
-- Hatch Pet scripts：`/Users/qzq/.codex/vendor_imports/skills/skills/.curated/hatch-pet/scripts/`
+- 本地已安装 skill：`~/.codex/vendor_imports/skills/skills/.curated/hatch-pet/SKILL.md`
+- Hatch Pet contract：`~/.codex/vendor_imports/skills/skills/.curated/hatch-pet/references/codex-pet-contract.md`
+- Hatch Pet animation rows：`~/.codex/vendor_imports/skills/skills/.curated/hatch-pet/references/animation-rows.md`
+- Hatch Pet QA rubric：`~/.codex/vendor_imports/skills/skills/.curated/hatch-pet/references/qa-rubric.md`
+- Hatch Pet scripts：`~/.codex/vendor_imports/skills/skills/.curated/hatch-pet/scripts/`
 - 本项目工具链：`tools/z-pet-tool/README.md`
 - 本项目套组与图库边界：`docs/product/桌宠套组产品说明.md`、`docs/architecture/state/pet-suite-gallery-space.done.md`、`docs/architecture/assets/pet-suite-package-and-asset-store.done.md`

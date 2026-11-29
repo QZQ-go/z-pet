@@ -886,11 +886,11 @@ describe('pet chat AI responder', () => {
         version: 1,
         skills: [
           {
-            skillId: 'import/banana-image-gen',
-            name: 'banana-image-gen',
+            skillId: 'import/example-image-gen',
+            name: 'example-image-gen',
             description: 'Generate images locally.',
             fingerprint: 'a'.repeat(64),
-            body: 'Banana workflow body.',
+            body: 'Image generation workflow body.',
             bodyTruncated: false,
           },
           {
@@ -908,17 +908,17 @@ describe('pet chat AI responder', () => {
 
     await collectEvents(responder({
       conversationId: 'session-1', messageId: 'user-1', traceId: 'trace-1', appendTrace,
-      messages: [{ role: 'user', content: '用 $banana-image-gen 帮我出图' }],
+      messages: [{ role: 'user', content: '用 $example-image-gen 帮我出图' }],
     }));
 
     const systemPrompt = systemPromptText(runnerRequests[0].messages);
     // Metadata lists all visible skills.
     expect(systemPrompt).toContain('BEGIN Z-PET SKILL INDEX');
     expect(systemPrompt).toContain('- notes: Note helpers.');
-    expect(systemPrompt).toContain('- banana-image-gen: Generate images locally.');
+    expect(systemPrompt).toContain('- example-image-gen: Generate images locally.');
     // Explicit invocation loads the body inside declared boundaries.
     expect(systemPrompt).toContain('BEGIN Z-PET SKILL GUIDE');
-    expect(systemPrompt).toContain('Banana workflow body.');
+    expect(systemPrompt).toContain('Image generation workflow body.');
     expect(systemPrompt).not.toContain('Notes body.');
     expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
       step: 'skill-metadata',
@@ -929,7 +929,7 @@ describe('pet chat AI responder', () => {
       step: 'skill-load',
       result: 'ok',
       payloadSummary: expect.objectContaining({
-        skillId: 'import/banana-image-gen',
+        skillId: 'import/example-image-gen',
         fingerprint: 'a'.repeat(64),
         sourceKind: 'import',
         loaded: true,

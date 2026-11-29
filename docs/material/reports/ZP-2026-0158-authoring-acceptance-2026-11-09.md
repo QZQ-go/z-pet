@@ -61,9 +61,9 @@ z-pet 侧阻塞点为配置而非能力：`deepseek-flash` 的 `supportsVision` 
 
 已补 Grsai 凭据路由绑定：引用必须唯一对应本机 AI 连接，连接 ID 匹配，provider 为 OpenAI-compatible，HTTPS base URL 主机为 `grsai.dakka.com.cn` 或 `grsaiapi.com`；展示确认卡前、消费确认时、加载密钥并生成前均重验。覆盖错误 provider、endpoint、preset、id、重复引用、缺失/损坏设置，以及展示卡后连接被改成 Anthropic 的拒绝路径。该绑定证明路由配置，不证明密钥有效或服务可用。真实聊天 Provider 与工具同轮闭环仍未完成，vendor 能力核对见上节；E2E 的 loopback fixture 不算真实路线证据。
 
-Windows x64 同版本 WebView 流程仍失败：`suite_package_select` 与 `suite_package_inspect` 成功，`suite_package_install` 返回 `install-failed`，但 runner 超时于完成回复。隔离 profile 保留在 `C:\Users\QZQ\.zp-e2e-BU0XAJ`。只读检查未发现 install-jobs 记录，私有 diagnostics 仅记录通用失败；失败发生在安装 job 持久化前，底层错误尚未定位。故本任务仍处于 verifying，不把 Windows 安装验收记为通过。
+Windows x64 同版本 WebView 流程仍失败：`suite_package_select` 与 `suite_package_inspect` 成功，`suite_package_install` 返回 `install-failed`，但 runner 超时于完成回复。隔离 profile 保留在 `%USERPROFILE%\.zp-e2e-BU0XAJ`。只读检查未发现 install-jobs 记录，私有 diagnostics 仅记录通用失败；失败发生在安装 job 持久化前，底层错误尚未定位。故本任务仍处于 verifying，不把 Windows 安装验收记为通过。
 
-2026-11-10 macOS Apple Silicon（mac2）侧从当前工作树重新构建隔离 `.app`（checkout HEAD `3fe5ef31832d5fc427a104bbee454ccda1b7b91b` 加当时工作树修改；关闭 updater artifacts，身份 `com.qzq.zpet.authoring-acceptance`，ad-hoc 签名），再以 `ditto` 复制到 `local/verify/zp0158-20261110/mac-current.app`。该次工作树为 dirty。源包与副本均通过 `codesign --verify --deep --strict`；副本和源包 `CodeResources` SHA-256 一致：`f71f5114bfe2e6d22e862aa1b35a56ccf67af79ea95b2b677ebc08adf41e45a8`。未做公证、updater 包或发布。
+2026-11-10 macOS Apple Silicon 侧从当前工作树重新构建隔离 `.app`（checkout HEAD `3fe5ef31832d5fc427a104bbee454ccda1b7b91b` 加当时工作树修改；关闭 updater artifacts，身份 `com.qzq.zpet.authoring-acceptance`，ad-hoc 签名），再以 `ditto` 复制到 `local/verify/zp0158-20261110/mac-current.app`。该次工作树为 dirty。源包与副本均通过 `codesign --verify --deep --strict`；副本和源包 `CodeResources` SHA-256 一致：`f71f5114bfe2e6d22e862aa1b35a56ccf67af79ea95b2b677ebc08adf41e45a8`。未做公证、updater 包或发布。
 
 副本大小为 290,442,945 bytes；其中 authoring 资源为 106,330,460 bytes。清洁 PATH（`/usr/bin:/bin`）下直接从副本运行受管 CPython 3.12.16 / Pillow 13.0.0、随包 Node v24.21.0、0.3.0 assembler（来源 commit `a61c90105a6289315da131737739bce9c1d432e3`）和 canonical validator，生成 306,346-byte `.zpet`；receipt 与 canonical v3 parser 均为 passed，包含 1 个图片资源、2 个动作组、1 条路由、2 个 gallery 条目，Python/Pillow 许可存在。包 SHA-256 为 `c4748becfb8de6a190bf7e8222a77d999249365a0149b4edc207322807b54994`。脱敏结果见 `local/verify/zp0158-20261110/mac-offline-receipt.json`；临时 app、产物和截图均留在忽略目录。
 
@@ -78,4 +78,4 @@ Windows x64 同版本 WebView 流程仍失败：`suite_package_select` 与 `suit
 
 Windows 实机暴露并修复 MAX_PATH：普通 Python cwd 为 233 个 UTF-16 单位，复制后的图片路径为 293 个单位，`lstat` 返回 winerror 3；同一文件使用扩展绝对路径后可读。受管作者脚本现仅将宿主已授权 run root 转为扩展路径，用户输入仍必须是 `inputs/` 内的相对 PNG/WebP，保留链接拒绝和 8/64 MiB 预算。真实 Node canonical 探针可读取 280 单位的扩展路径包，版本和 hash 保持。对应回归运行真实 Python → assembler → Node validator，图片及 project 路径均超过 260 字符。
 
-最终实机与发行回执随下方验收结果记录。macOS 使用 mac1 的隔离 WebView，Windows 使用 magic 的当前登录桌面、隔离 identifier 和 NSIS 安装；清洁 PATH 组件运行不依赖 checkout 或系统 Node/Python。正式 updater、公证和 DComp 不在范围。
+最终实机与发行回执随下方验收结果记录。macOS 使用macOS 验收主机的隔离 WebView，Windows 使用Windows 验收主机的当前登录桌面、隔离 identifier 和 NSIS 安装；清洁 PATH 组件运行不依赖 checkout 或系统 Node/Python。正式 updater、公证和 DComp 不在范围。

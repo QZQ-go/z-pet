@@ -27,7 +27,7 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 2026-10-26 续：签名基线与版本号已推进。仓库从未发布过 tag / Release，GitHub 源 `QZQ/z-pet` 与 Gitea 匿名访问均无可用发行，因此轮换 keypair 不影响任何已安装用户；已重新生成带密码的 updater keypair、替换 `tauri.conf.json` 公钥，并把版本基线统一为 `0.2.0`。NAS 权限副本备份与恢复演练完成，CI secret 未配置但正式发布为手工流程、不依赖 CI。外部阻塞清零，任务转入 doing，下一步产出双平台签名包。
 
-2026-10-30 推进：0.2.1 macOS 签名包在持钥机器 mbp 上复现产出并通过验签，本机完成 0.2.0 → 0.2.1 的 DMG 安装与数据连续性核对。应用内更新仍未验收，原因是客户端 endpoint 为编译期常量且两源无清单，需先决定“endpoint 改读配置后用测试包验收”还是“真发一次 Release”。
+2026-10-30 推进：0.2.1 macOS 签名包在持钥机器本机上复现产出并通过验签，本机完成 0.2.0 → 0.2.1 的 DMG 安装与数据连续性核对。应用内更新仍未验收，原因是客户端 endpoint 为编译期常量且两源无清单，需先决定“endpoint 改读配置后用测试包验收”还是“真发一次 Release”。
 
 2026-10-30 续：维护者选择测试包路径。endpoint 已改为读 `plugins.updater.endpoints`，并用 `--config` 覆盖出 0.2.1 基线包与 0.2.2 目标包，本地 HTTPS feed 已让基线包真实读到清单。剩余只有人工点击的三步（下载 → 重启更新 → 复核），以及 Windows NSIS 与正式发布决策。
 
@@ -61,18 +61,18 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 ## 签名密钥轮换与版本基线（2026-10-26）
 
 - 轮换依据：仓库无 tag、无正式 Release；`api.github.com/repos/QZQ/z-pet` 返回 404，Gitea 匿名访问仓库与 `latest.json` 均为 404，确认不存在依赖旧公钥的已安装用户。因此重建 keypair 不构成断更，也不必保留或迁移旧私钥。
-- 新 keypair：minisign 带密码 keypair，公钥文件 SHA-256 `b46fa6ac78ef59fb4598ecc59ca61c6288fca839e139ab8dd5974cd3ff95567d`，key id 前缀 `RWTI5go6En5K2m1dSuP5uFCf`；公钥已写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`（base64 编码的 minisign 公钥文本），并由 `embedded_config_points_at_the_shipping_public_key` 断言可被 `minisign_verify` 解码。私钥与密码只保存在 qzq 受控本机目录 `~/.config/z-pet-release/updater/`（`updater.key`、`updater.key.password` 权限 0600，目录 0700），未进入仓库、提交或文档。
-- 已实测：用密码可签名、错误密码被拒绝、`minisign -V` 可验证签名；密码为 48 位随机字母数字，未出现在任何提交、日志或本任务正文。
+- 新 keypair：minisign 带密码 keypair，公钥文件 SHA-256 `b46fa6ac78ef59fb4598ecc59ca61c6288fca839e139ab8dd5974cd3ff95567d`，key id 前缀 `RWTI5go6En5K2m1dSuP5uFCf`；公钥已写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`（base64 编码的 minisign 公钥文本），并由 `embedded_config_points_at_the_shipping_public_key` 断言可被 `minisign_verify` 解码。私钥与密码只保存在 仓库外的受控签名目录，未进入仓库、提交或文档。
+- 已实测：用密码可签名、错误密码被拒绝、`minisign -V` 可验证签名。
 - 版本基线：`package.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`、`src-tauri/tauri.conf.json` 统一为 `0.2.0`。`0.1.0` 从未对外发布，bump 后避免与任何历史工件混淆；静态 fixture 与发行清单样例同样以 `0.2.0` 为公告版本。
 - macOS 签名构建（2026-10-26）：`npm run tauri:build:macos` 使用 `bundle.macOS.signingIdentity: "-"` 产出 ad-hoc 签名的 `z-pet.app`、`z-pet_0.2.0_aarch64.dmg` 与 updater 产物 `z-pet.app.tar.gz` + `.sig`。`codesign -dv` 为 `Signature=adhoc`、`Identifier=com.qzq.zpet`、`Format=app bundle with Mach-O thin (arm64)`，`codesign --verify --deep --strict` 通过；`Info.plist` 版本 `0.2.0`。`.sig` 为 base64 编码的 minisign 签名文本，用 `tauri.conf.json` 公钥 `minisign -V` 验签通过。产物 SHA-256：`z-pet.app.tar.gz` `5a503bb7d15a19894edb344b46b1450e0679eeb4177c38c6efbc0d562dd5d9fe`、DMG `6ec457bbc1bedccec71bd8c0cdc6c915dc485bbb4bcfe78f1abfcbbfa7a8a1cf`、`.sig` `c742de0d3652a6123cc1a5e6f10e2df2dba64d8791f91b779fb611882afbcf29`。签名 CLI 只接受 `TAURI_SIGNING_PRIVATE_KEY` 的 base64 内容（`TAURI_SIGNING_PRIVATE_KEY_PATH` 在 2.10.1 的 build 流程不生效）。Windows NSIS 与真实下载安装 / 应用内更新 / 重启 / 数据连续性仍未验收，且 `release:manifests` 仍会因缺 Windows 资产按设计失败。
-- NAS 备份与恢复演练（2026-10-26）：备份位于 NAS `/home/qzq/backups/z-pet-release/`，含 `updater.key`、`updater.key.password`、`updater.pub`、`MANIFEST.sha256` 与 `RESTORE.md`；目录 0700、文件 0600、已剥离扩展 ACL，`sha256sum -c` 通过。恢复演练：从 NAS 取回三份材料 → 与在役文件逐字节一致 → 恢复私钥签探针并由 `tauri.conf.json` 公钥验签通过。
-  - 路径变更（2026-11-09）：NAS 副本迁至 `/home/qzq/Work/z-pet/z-pet-release/`（按「项目存储放在 `/home/qzq/Work/<项目名>`」的约定，不再单独建 `backups/` 父目录），目录/文件权限与 ACL 不变，迁移后 `sha256sum -c MANIFEST.sha256` 与公钥比对 `src-tauri/tauri.conf.json` 均通过，`RESTORE.md` 内的取回路径已同步。现行事实见 [release-checklist.md](../../ops/release-checklist.md)。
-- 备份安全边界（2026-10-26 维护者取舍）：私钥与口令放在同一目录，因为当前没有 Mac / NAS 之外的密码托管位置；能读到该目录即可签名，信任边界收在“这两台机器”上。已知代价：家目录经 SMB `personal_folder` 以 qzq 身份可读同一路径；磁盘被物理取走且卷未加密时可读出密钥；Mac 与 NAS 同时损坏没有第三份，只能重新生成 keypair（当前无已发布版本，代价可接受；正式发版后必须补异地离线副本）。原 AES 归档需要一份无处可存的口令，已于同日替换为上述权限副本并删除。
+- 签名材料备份与恢复演练（2026-10-26）：备份校验通过。恢复出的材料与在役文件逐字节一致，探针签名可由应用内公钥验证。
+  - 备份迁移（2026-11-09）：迁移后校验和及应用内公钥比对均通过。签名门禁见 [release-checklist.md](../../ops/release-checklist.md)。
+- 备份安全边界（2026-10-26 维护者取舍）：签名材料的保管与恢复由受控运维流程负责。
 
 ## 0.2.1 macOS 签名包与安装验收（2026-10-30）
 
-- 复现构建：在持钥机器 mbp 上把仓库切到分支 `release/0.2.1`（提交 `01a95001`，仅版本基线 0.2.0 → 0.2.1，`package.json` / `Cargo.toml` / `Cargo.lock` / `tauri.conf.json` 同步），按 checklist 的本机签名构建命令重跑 `npm run tauri:build:macos`。私钥与口令全程留在 mbp，产物取回后本机只持有已签名工件；`npm test`（377 文件 / 5268 通过 / 1 跳过）、`npm run build`、`npm run docs:check` 在版本提交前通过。
-- 10-26 产物复核：仍留在 mbp 的 0.2.0 三件套 SHA-256 与任务记录逐字节一致，`.app.tar.gz` 用配置公钥 `minisign -V` 验签通过，说明既有回执未失真。
+- 复现构建：在持钥机器本机上把仓库切到分支 `release/0.2.1`（提交 `01a95001`，仅版本基线 0.2.0 → 0.2.1，`package.json` / `Cargo.toml` / `Cargo.lock` / `tauri.conf.json` 同步），按 checklist 的本机签名构建命令重跑 `npm run tauri:build:macos`。私钥与口令全程留在本机，产物取回后本机只持有已签名工件；`npm test`（377 文件 / 5268 通过 / 1 跳过）、`npm run build`、`npm run docs:check` 在版本提交前通过。
+- 10-26 产物复核：仍留在本机的 0.2.0 三件套 SHA-256 与任务记录逐字节一致，`.app.tar.gz` 用配置公钥 `minisign -V` 验签通过，说明既有回执未失真。
 - 0.2.1 产物：`z-pet.app.tar.gz` SHA-256 `c376616f866968f8331fdf05d0f15d77b9275bb2c6ff2b2bb511292b308714d8`、`.sig` `bdaa6691b2b8b5698e2af6938a13ecd7706aa7a8cd8af6e176081baa03434464`、`z-pet_0.2.1_aarch64.dmg` `6d0ea3533421e8510c21c840fa69a08b450b2e403561d072898060c7373aea81`。`codesign -dv` 为 `Signature=adhoc`、arm64、`Identifier=com.qzq.zpet`，`codesign --verify --deep --strict` 通过，`Info.plist` 版本 `0.2.1`，`.sig` 为 base64 包裹的 minisign 文本、解码后用配置公钥验签通过，trusted comment 仍只有 `timestamp:` + `file:`。
 - 安装连续性：本机先装 0.2.0（DMG + `ditto`，无 quarantine），再覆盖安装 0.2.1，两次启动都是 1 进程 / 1 窗口正常、退出干净；`~/Library/Application Support/com.qzq.zpet` 在安装与启动前后文件数（230）、`ai-settings.json` 哈希与 chat 条目不变，安装前快照留在 `local/verify/2026-10-30-macos-0.2.0/appdata-before.tgz`。未出现 `app-update-installed.json`，与“从未走过应用内安装”一致。
 - 仍缺（本轮未做，不随本轮勾选验收项）：应用内更新全链路。客户端 `GITHUB_ENDPOINT` / `GITEA_ENDPOINT` 是 [app_update.rs](../../../src-tauri/src/commands/app_update.rs) 里的编译期常量，两源 `latest.json` 仍 404，因此真实下载 / 安装 / 重启 / 切源中止只能等可达 feed；可选路径为把 endpoint 改为读 `plugins.updater.endpoints`（消除重复事实源）后用 `tauri build --config` 出测试包，或直接发一次正式 Release。该取舍需维护者决定。Windows NSIS 包与 `release:manifests` 门禁同样未动。
@@ -123,9 +123,9 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 维护者确认：把基础建设提前建起来，用自有服务器的真实 HTTPS 承载受控测试通道，替代每次验收都起本地自签 feed。
 
-- 取舍：Gitea Release 不再作为更新源。两条硬事实叠加——Gitea 1.27.3 未实现 `releases/latest/download/<asset>`（10-30 已探测），`QZQ/z-pet` 是私有仓（本轮匿名实测 `/gitea/api/v1/repos/QZQ/z-pet` → 404，匿名只能看到 `QZQ/test`）。因此 `stable` 与 `test` 都是 qzq.zone 上的静态目录，GitHub 仍走 Release。顺带核实 Gitea 容器内 `app.ini` 的 `ROOT_URL` 已是 `https://qzq.zone/gitea/`（宿主机 `/root/deploy/gitea/app.ini` 只是旧模板，不生效），无需改动。
+- 取舍：Gitea Release 不再作为更新源。两条硬事实叠加——Gitea 1.27.3 未实现 `releases/latest/download/<asset>`（10-30 已探测），`QZQ/z-pet` 是私有仓（本轮匿名实测 `/gitea/api/v1/repos/QZQ/z-pet` → 404）。因此 `stable` 与 `test` 都是 qzq.zone 上的静态目录，GitHub 仍走 Release。顺带核实 Gitea 容器内 `app.ini` 的 `ROOT_URL` 已是 `https://qzq.zone/gitea/`，无需改动。
 - 客户端：`plugins.updater.endpoints` 的 index 1 改为 `https://qzq.zone/z-pet-updates/stable/latest.json`，[app_update.rs](../../../src-tauri/src/commands/app_update.rs) 的 `DEFAULT_UPDATE_ENDPOINTS` 同步；fallback 一致性测试仍通过。
-- 服务器（jdcloud / qzq.zone，117.72.92.98，nginx 1.18.0，Let's Encrypt 真实证书）：`/var/www/z-pet-updates/{stable,test/<32位随机段>}/`，新增 `/etc/nginx/conf.d/z-pet-updates-location.inc`（`alias` + `autoindex off` + `Cache-Control: no-store` + `nosniff`）与 `/robots.txt` 排除，由 `qzq.zone.conf` include。改动前配置备份在 `/root/deploy/backups/nginx-z-pet-feed-20261030-124805/`。验证：清单 200 且 `Content-Type: application/json`，目录列表 403（不再回落到 SPA），站点首页与 Gitea API 无回归。
+- 静态 feed 部署验证：清单返回 HTTP 200 和 `Content-Type: application/json`，目录列表返回 HTTP 403。站点首页与 Gitea API 无回归。
 - 工具：[publish-update-channel.mjs](../../../ops/release/publish-update-channel.mjs) 默认 dry run，按平台选唯一产物、规范化成 `z-pet_<version>_aarch64.app.tar.gz` / `z-pet_<version>_x64-setup.exe`、拒绝 MSI 与签名版本不符、公告版本必须严格高于 `--current-version`，上传走 rsync + 远端 `sha256sum -c` + 清单版本回读，再用 HTTPS 回读一次。新增 12 项单测（`ops/release/publish-update-channel.test.mjs`）。正式通道不接受单平台，测试通道可用 `--allow-partial-platforms`。
 - 首次实跑：基线包 A = 0.2.1 + 测试通道 endpoints（`--config local/release/test-channel.config.json`，未开启 `dangerousAcceptInvalidCerts`），装到 `/Applications/z-pet.app`；目标包 B = `0.2.2-test.1`，`z-pet.app.tar.gz` SHA-256 `3ca9e760bef053e3b7f8e9371029261d4c309bc02777e984584dc49d1cd6f8d5`，`.sig` `0eb8d4e4…`，用配置公钥 `minisign -V` 验签通过，按 dry run → `--apply` 发布到测试通道。
 - 真实链路证据：A 启动 30 秒后，服务器访问日志出现 `GET /z-pet-updates/test/<段>/latest.json` → 200，agent 为 `tauri-plugin-updater/2.13.2`（12:57:31 CST）。这是已安装包在真实证书、无危险 TLS 开关条件下读取自有 feed 的直接证据；资产完整下载 72,880,519 字节且 SHA-256 与发布值一致。
@@ -150,12 +150,12 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 
 在 Windows 11 x64（本机）补齐剩余的真实应用内更新链路，与 macOS 验收同口径。
 
-- 工件链：先以 CI 身份 `z-pet-ci_0.2.1_x64-setup.exe` 做隔离冒烟，再装正式身份基线 `z-pet_0.2.1_x64-setup.exe`（13:54，本机 `npm run tauri:build:windows` + 测试通道 endpoints 配置）；目标包 `z-pet_0.2.2-test.2_x64-setup.exe` 51,858,486 字节、SHA-256 `ea73ff70055a20700c43d99da13e7a398a31c032b0bf80ae50665c83dacb792a`（14:04 构建），`.sig` 424 字节分离签名（14:08，私钥仍只在受控环境）；macOS 配套 `z-pet_0.2.2-test.2_aarch64.app.tar.gz` 72,878,013 字节、SHA-256 `90fb7fbdb5e6ddcf5436c6a6145c1233c2aabacebda89f438a2bac4f9c87647e`（mbp 产物）。Authenticode 仍为 `NotSigned`，符合既定取舍。
+- 工件链：先以 CI 身份 `z-pet-ci_0.2.1_x64-setup.exe` 做隔离冒烟，再装正式身份基线 `z-pet_0.2.1_x64-setup.exe`（13:54，本机 `npm run tauri:build:windows` + 测试通道 endpoints 配置）；目标包 `z-pet_0.2.2-test.2_x64-setup.exe` 51,858,486 字节、SHA-256 `ea73ff70055a20700c43d99da13e7a398a31c032b0bf80ae50665c83dacb792a`（14:04 构建），`.sig` 424 字节分离签名（14:08，私钥仍只在受控环境）；macOS 配套 `z-pet_0.2.2-test.2_aarch64.app.tar.gz` 72,878,013 字节、SHA-256 `90fb7fbdb5e6ddcf5436c6a6145c1233c2aabacebda89f438a2bac4f9c87647e`（本机产物）。Authenticode 仍为 `NotSigned`，符合既定取舍。
 - 发布脚本改造（真实需求：Windows 本机没有 rsync）：`publish-update-channel.mjs` 上传改为 OpenSSH `scp`——资产、签名与清单先入 feed 内 `0700` 随机临时目录，远端 `sha256sum -c` 全量校验后以同文件系统硬链接进 live 目录，`latest.json` 经临时文件 + `mv` 原子替换且始终最后发布（客户端不会看到指向未完整资产的新版本）；同名资产哈希不同拒绝发布，一致则复用；临时目录成功或失败后清理。新增单测后由测试通道实跑验证。
 - Windows 安装标记机制（真实缺陷修复）：Windows updater 的 `install()` 启动 NSIS 后在内部 `process::exit`，原「安装成功后写 `app-update-installed.json`」在 Windows 上永远不会执行。改为安装前先写 `app-update-pending.json` intent；仅目标版本自身启动时转正为 installed 回执——取消的安装器、失败的替换、无关手工安装或版本不匹配都不能确认；确认写入失败时保留 intent 供下次启动重试；同步安装失败则清除 intent 并保留旧回执；`request_restart` 收敛为 macOS-only（Windows 由 NSIS 负责重启）。`initialize` 只在 supported 平台确认 intent，debug / unsupported 实例不消费发布版的 intent。新增 6 项单测覆盖上述路径。
 - 独立验签：用 Node crypto 按 `minisign-verify` 0.2.5 的语义（BLAKE2b-512 prehash、global 签名覆盖 `signature || trusted_comment`）复验双平台 `.sig`：artifact 签名与 trusted-comment 签名全部通过，key id `c8e60a3a127e4ada` 与 `tauri.conf.json` 公钥一致，trusted comment 仍只有 `timestamp:` + `file:`（`requireSignedVersion` 保持关闭的依据不变）。
-- 服务器时间线（qzq.zone nginx `domain-migration.log`，CST）：13:49:33 CI 基线首检、13:55:17 正式基线首检命中清单（agent `tauri-plugin-updater/2.13.2`）；14:15:01 与 14:23:22 两次 `GET z-pet_0.2.2-test.2_x64-setup.exe` → 200 且 **agent 为空**（自建 reqwest 下载器，与 macOS 轮特征一致）——中间 14:21:22 再次清单检查，即「重复检查 → 已下载状态失效 → 重新下载」在真实环境发生且可恢复；14:27:57 新版启动 31 秒后首检（`CHECK_DELAY` 30 秒吻合）。
-- 安装结果（14:27:26）：`app-update-installed.json` = `{"version":"0.2.2-test.2","installedAt":1793341646}`，`z-pet` 进程（`C:\Users\QZQ\AppData\Local\z-pet\z-pet.exe`）启动时间与 `installedAt` 同秒，exe 版本 `0.2.2-test.2`；`app-update-pending.json` 已被新版启动转正清除——pending intent 机制实机工作。
+- 服务端日志时间线（CST）：13:49:33 CI 基线首检、13:55:17 正式基线首检命中清单（agent `tauri-plugin-updater/2.13.2`）；14:15:01 与 14:23:22 两次 `GET z-pet_0.2.2-test.2_x64-setup.exe` → 200 且 **agent 为空**（自建 reqwest 下载器，与 macOS 轮特征一致）——中间 14:21:22 再次清单检查，即「重复检查 → 已下载状态失效 → 重新下载」在真实环境发生且可恢复；14:27:57 新版启动 31 秒后首检（`CHECK_DELAY` 30 秒吻合）。
+- 安装结果（14:27:26）：`app-update-installed.json` = `{"version":"0.2.2-test.2","installedAt":1793341646}`，`z-pet` 进程（`%USERPROFILE%\AppData\Local\z-pet\z-pet.exe`）启动时间与 `installedAt` 同秒，exe 版本 `0.2.2-test.2`；`app-update-pending.json` 已被新版启动转正清除——pending intent 机制实机工作。
 - 数据连续性（哈希级）：更新前快照 `local/release/0112-20261030-final/baseline-after-start/`（14:15:40）。Local 1672 → 1694 文件，唯一实质新增 `app-update-installed.json`，其余增删均为 EBWebView 缓存轮换；排除缓存后共同文件 15/18 逐字节一致，3 个变化是 `diagnostics.sqlite` 与 `install-jobs/executor.json`、`instance.json`（运行时状态）。Roaming 3 文件全保留：`ai-settings.json` 仅键序重排（模型配置、默认模型逐字段一致），`assistant/*/state.json` 是 assistant 任务缓存（事实源 `chat/chat.sqlite` 逐字节一致，聊天历史无损）。
 - 线上资产核对：测试通道 `latest.json` HTTPS 回读为 0.2.2-test.2 双平台，Windows `signature` 字段与 staging 逐字节一致；完整下载线上 `x64-setup.exe` 的 SHA-256 与 staging / 发布值一致（51,858,486 字节）。
 - 门禁（本轮工作区，即验收工件源）：`cargo test --lib app_update` 28 项通过（含 6 项新增 intent 测试）；`npm test` 378 文件 / 5275 通过 / 21 跳过（在发布脚本最终修改之后重跑，早前 13:48 的日志不覆盖最终代码）；`npm run build` 随 NSIS 构建通过；`npm run docs:check`、`npm run release:verify-feed:fixture` 通过。
@@ -205,7 +205,7 @@ Related: docs/material/reports/open-source-desktop-update-strategy-2026-10.md
 ### 发行基础设施
 
 - [x] 落实 GitHub / qzq.zone 双源的 stable endpoint 和资产布局，并实现 GitHub 优先、不可达 / 持续低速转 Gitea。（2026-10-30：客户端两源 endpoints、qzq.zone stable 目录、发布脚本与单次低速切源机制全部落地；低速切源与原请求中止已 macOS 实测，测试通道同机制双平台实跑。stable 正式清单与 GitHub Release 资产随正式发版填充。）
-- [x] macOS、Windows 受控构建环境可生成目标包，手工构建 / 发布步骤可复现；不依赖 Windows CI runner 恢复。（mbp 复现 macOS 签名构建；Windows 本机复现基线 / 目标 NSIS 与 CI 身份包，发布脚本 scp 化后可直接从 Windows 发布。）
+- [x] macOS、Windows 受控构建环境可生成目标包，手工构建 / 发布步骤可复现；不依赖 Windows CI runner 恢复。（本机复现 macOS 签名构建；Windows 本机复现基线 / 目标 NSIS 与 CI 身份包，发布脚本 scp 化后可直接从 Windows 发布。）
 - [x] CI 保密配置或受控发布环境可安全取用 updater 私钥和密码，恢复责任明确；仓库不出现私钥。（私钥仅存受控目录与 NAS 权限副本，恢复演练通过；两平台分离签名与验签实测；仓库无私钥。）
 - [x] 人工发布流程产出 updater 包、`.sig` 和完整 `latest.json`；缺资产或必需签名凭据时 release gate 失败。（测试通道双平台实跑：缺平台、MSI、空签名、签名版本不符、版本不升均被脚本拒绝；清单原子最后发布。）
 - [x] Windows 发布 NSIS `.exe` 与对应 updater `.sig`，首次安装和应用内更新均使用 NSIS，发行清单不包含 MSI 渠道。（0.2.1 基线安装与 0.2.1 → 0.2.2-test.2 应用内更新全链路均为 NSIS。）

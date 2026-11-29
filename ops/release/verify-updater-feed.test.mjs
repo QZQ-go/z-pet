@@ -44,7 +44,7 @@ function platformsFor(baseUrl, version = '0.2.0') {
 }
 
 function manifest({ version = '0.2.0', baseUrl, platforms } = {}) {
-  const base = baseUrl ?? `https://github.com/QZQ/z-pet/releases/download/v${version}`;
+  const base = baseUrl ?? `https://github.com/example-owner/z-pet/releases/download/v${version}`;
   return {
     version,
     notes: 'fixture',
@@ -99,20 +99,20 @@ describe('updater feed verification', () => {
   it('blocks a platform that is not published', () => {
     const github = manifest();
     delete github.platforms['windows-x86_64'];
-    const result = verifyFeedPair({ github, gitea: manifest({ baseUrl: 'https://qzq.zone/gitea/QZQ/z-pet/releases/download/v0.2.0' }) });
+    const result = verifyFeedPair({ github, gitea: manifest({ baseUrl: 'https://gitea.example.invalid/gitea/example-owner/z-pet/releases/download/v0.2.0' }) });
     expect(result.ok).toBe(false);
     expect(blocking(result)).toContain('feed-platform-missing');
   });
 
   it('blocks platforms outside the official macOS and Windows scope', () => {
-    const platforms = platformsFor('https://github.com/QZQ/z-pet/releases/download/v0.2.0');
+    const platforms = platformsFor('https://github.com/example-owner/z-pet/releases/download/v0.2.0');
     platforms['linux-x86_64'] = { ...platforms['darwin-aarch64'] };
     const result = verifyFeedPair({ github: manifest({ platforms }), gitea: manifest() });
     expect(blocking(result)).toContain('feed-platform-unsupported');
   });
 
   it('blocks missing, malformed and version-mismatched signatures', () => {
-    const baseUrl = 'https://github.com/QZQ/z-pet/releases/download/v0.2.0';
+    const baseUrl = 'https://github.com/example-owner/z-pet/releases/download/v0.2.0';
     const missing = platformsFor(baseUrl);
     missing['windows-x86_64'].signature = '   ';
     expect(blocking(verifyFeedPair({ github: manifest({ platforms: missing }), gitea: manifest() })))
@@ -133,7 +133,7 @@ describe('updater feed verification', () => {
     const unsigned = buildSignature('timestamp:1\tfile:x');
     const github = manifest();
     github.platforms['darwin-aarch64'].signature = unsigned;
-    const gitea = manifest({ baseUrl: 'https://qzq.zone/gitea/QZQ/z-pet/releases/download/v0.2.0' });
+    const gitea = manifest({ baseUrl: 'https://gitea.example.invalid/gitea/example-owner/z-pet/releases/download/v0.2.0' });
     gitea.platforms['darwin-aarch64'].signature = unsigned;
     const result = verifyFeedPair({ github, gitea });
     expect(result.ok).toBe(true);
@@ -141,33 +141,33 @@ describe('updater feed verification', () => {
   });
 
   it('blocks insecure endpoints, MSI assets and mismatched artifact suffixes', () => {
-    const insecure = platformsFor('http://github.com/QZQ/z-pet/releases/download/v0.2.0');
+    const insecure = platformsFor('http://github.com/example-owner/z-pet/releases/download/v0.2.0');
     expect(blocking(verifyFeedPair({ github: manifest({ platforms: insecure }), gitea: manifest() })))
       .toContain('feed-url-insecure');
 
-    const msi = platformsFor('https://github.com/QZQ/z-pet/releases/download/v0.2.0');
-    msi['windows-x86_64'].url = 'https://github.com/QZQ/z-pet/releases/download/v0.2.0/z-pet_0.2.0_x64_en-US.msi';
+    const msi = platformsFor('https://github.com/example-owner/z-pet/releases/download/v0.2.0');
+    msi['windows-x86_64'].url = 'https://github.com/example-owner/z-pet/releases/download/v0.2.0/z-pet_0.2.0_x64_en-US.msi';
     expect(blocking(verifyFeedPair({ github: manifest({ platforms: msi }), gitea: manifest() })))
       .toContain('feed-artifact-unsupported');
 
-    const zip = platformsFor('https://github.com/QZQ/z-pet/releases/download/v0.2.0');
-    zip['darwin-aarch64'].url = 'https://github.com/QZQ/z-pet/releases/download/v0.2.0/z-pet_0.2.0_aarch64.zip';
+    const zip = platformsFor('https://github.com/example-owner/z-pet/releases/download/v0.2.0');
+    zip['darwin-aarch64'].url = 'https://github.com/example-owner/z-pet/releases/download/v0.2.0/z-pet_0.2.0_aarch64.zip';
     expect(blocking(verifyFeedPair({ github: manifest({ platforms: zip }), gitea: manifest() })))
       .toContain('feed-artifact-unsupported');
   });
 
   it('blocks artifacts that do not carry the announced version', () => {
-    const platforms = platformsFor('https://github.com/QZQ/z-pet/releases/download/v0.2.0');
-    platforms['windows-x86_64'].url = 'https://github.com/QZQ/z-pet/releases/download/v0.2.0/z-pet_0.1.9_x64-setup.exe';
+    const platforms = platformsFor('https://github.com/example-owner/z-pet/releases/download/v0.2.0');
+    platforms['windows-x86_64'].url = 'https://github.com/example-owner/z-pet/releases/download/v0.2.0/z-pet_0.1.9_x64-setup.exe';
     expect(blocking(verifyFeedPair({ github: manifest({ platforms }), gitea: manifest() })))
       .toContain('feed-artifact-version-mismatch');
   });
 
   it('blocks mirror drift in version, signature and artifact name', () => {
-    const giteaBase = 'https://qzq.zone/gitea/QZQ/z-pet/releases/download/v0.2.0';
+    const giteaBase = 'https://gitea.example.invalid/gitea/example-owner/z-pet/releases/download/v0.2.0';
     const versionDrift = verifyFeedPair({
       github: manifest(),
-      gitea: manifest({ version: '0.2.1', baseUrl: 'https://qzq.zone/gitea/QZQ/z-pet/releases/download/v0.2.1' }),
+      gitea: manifest({ version: '0.2.1', baseUrl: 'https://gitea.example.invalid/gitea/example-owner/z-pet/releases/download/v0.2.1' }),
     });
     expect(blocking(versionDrift)).toContain('feed-mirror-version-mismatch');
 
@@ -199,7 +199,7 @@ describe('updater feed verification', () => {
   });
 
   it('treats the version decision as informational rather than a feed defect', () => {
-    const result = verifyFeedPair({ github: manifest(), gitea: manifest({ baseUrl: 'https://qzq.zone/gitea/QZQ/z-pet/releases/download/v0.2.0' }) });
+    const result = verifyFeedPair({ github: manifest(), gitea: manifest({ baseUrl: 'https://gitea.example.invalid/gitea/example-owner/z-pet/releases/download/v0.2.0' }) });
     expect(result.ok).toBe(true);
     expect(result.decision).toBeNull();
     const invalid = verifyFeedPair({ github: manifest(), gitea: manifest(), currentVersion: 'not-a-version' });
@@ -225,7 +225,7 @@ describe('single-source first-release verification', () => {
     const result = verifySources({
       sources: [{
         id: 'gitea',
-        manifest: manifest({ baseUrl: 'https://qzq.zone/gitea/QZQ/z-pet-release-test/releases/download/v0.2.0' }),
+        manifest: manifest({ baseUrl: 'https://gitea.example.invalid/gitea/example-owner/z-pet-release-test/releases/download/v0.2.0' }),
       }],
       currentVersion: '0.1.9',
       channel: 'stable',
@@ -238,7 +238,7 @@ describe('single-source first-release verification', () => {
   it('blocks a prerelease announced on the stable channel', () => {
     const prerelease = manifest({
       version: '0.2.0-test.1',
-      baseUrl: 'https://qzq.zone/gitea/QZQ/z-pet-release-test/releases/download/v0.2.0-test.1',
+      baseUrl: 'https://gitea.example.invalid/gitea/example-owner/z-pet-release-test/releases/download/v0.2.0-test.1',
     });
     const stable = verifySources({ sources: [{ id: 'gitea', manifest: prerelease }], channel: 'stable' });
     expect(stable.ok).toBe(false);
@@ -248,8 +248,8 @@ describe('single-source first-release verification', () => {
   });
 
   it('keeps comparing mirrors once a second source is enabled', () => {
-    const gitea = manifest({ baseUrl: 'https://qzq.zone/gitea/QZQ/z-pet-release-test/releases/download/v0.2.0' });
-    const github = manifest({ version: '0.2.1', baseUrl: 'https://github.com/QZQ/z-pet/releases/download/v0.2.1' });
+    const gitea = manifest({ baseUrl: 'https://gitea.example.invalid/gitea/example-owner/z-pet-release-test/releases/download/v0.2.0' });
+    const github = manifest({ version: '0.2.1', baseUrl: 'https://github.com/example-owner/z-pet/releases/download/v0.2.1' });
     const result = verifySources({
       sources: [{ id: 'gitea', manifest: gitea }, { id: 'github', manifest: github }],
     });
@@ -268,11 +268,11 @@ describe('single-source first-release verification', () => {
         json: async () => JSON.parse(payload),
       };
     };
-    const result = await readManifestSource('https://qzq.zone/z-pet-updates/stable/latest.json', { fetchImpl });
+    const result = await readManifestSource('https://updates.example.invalid/z-pet-updates/stable/latest.json', { fetchImpl });
     expect(result.manifest.version).toBe('0.2.0');
     expect(calls[0].options.headers.Authorization).toBeUndefined();
 
-    const html = await readManifestSource('https://qzq.zone/z-pet-updates/stable/latest.json', {
+    const html = await readManifestSource('https://updates.example.invalid/z-pet-updates/stable/latest.json', {
       fetchImpl: async () => ({
         ok: true,
         status: 200,
