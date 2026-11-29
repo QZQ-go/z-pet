@@ -689,9 +689,10 @@ pub fn run() {
                 event,
                 tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
             ) {
-                ai::cancel_all_streams();
+                ai::shutdown_streams();
             }
             if matches!(event, tauri::RunEvent::Exit) {
+                ai::wait_for_stream_shutdown();
                 // ZP-2026-0162：clean 标记只写在真实终止点。ExitRequested
                 // 可以被取消，不在此处置 true；重复 Exit 幂等。
                 runtime_lifecycle::mark_exit_complete();

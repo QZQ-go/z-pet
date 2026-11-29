@@ -3,12 +3,18 @@ Kind: feature
 Priority: P1
 Title: 收起聊天窗口后继续执行桌宠任务
 Created: 2026-11-28
-Updated: 2026-11-28
+Updated: 2026-11-29
 Scope: pet-chat / assistant task lifecycle / desktop-pet presence / Tauri windows
 Source: 2026-11-28 用户确认收起聊天后任务继续，并由桌面宠物工作态呈现
 Related: ZP-2026-0030、ZP-2026-0076、ZP-2026-0118.4、docs/product/桌宠助理产品说明.md、docs/architecture/ai/companion-assistant-workspace.done.md
 
 # 收起聊天窗口后继续执行桌宠任务
+
+## 当前交接摘要
+
+- 完整聊天收起后保留 WebView 与原轮次。重开复用原会话、消息与部分回复，工作表现随窗口交给聊天舞台或桌面主宠物。
+- 审批期间暂停工作表现，允许或拒绝时使用同一审批请求。显式停止与切宠取消当轮。退出应用回收活动任务，重启后会话显示中断，助理任务保存为中断，已完成操作可追溯。
+- 已更新聊天与助理产品说明、宿主窗口架构、聊天框架、助理工作区和 Pi 执行层。
 
 ## 目标
 
@@ -27,7 +33,7 @@ Related: ZP-2026-0030、ZP-2026-0076、ZP-2026-0118.4、docs/product/桌宠助�
 
 不新增进度面板、常驻通知或第二套工作状态设置，直接复用当前宠物的工作表现能力。
 
-## 当前事实与主要入口
+## 实施前基线与主要入口
 
 - 完整聊天 `pagehide` 当前会 dispose 回复控制器与助理控制器，从而取消活动轮次和原生助理任务：[`pet-chat-app.ts`](../../../src/chat/pet-chat-app.ts)、[`pet-chat-reply-controller.ts`](../../../src/chat/pet-chat-reply-controller.ts)、[`pet-chat-assistant-controller.ts`](../../../src/chat/pet-chat-assistant-controller.ts)。
 - Tauri 窗口销毁会取消对应窗口名下的 AI 流：[`lib.rs`](../../../src-tauri/src/lib.rs)、[`streaming/registry.rs`](../../../src-tauri/src/commands/ai/streaming/registry.rs)。
@@ -58,3 +64,12 @@ Related: ZP-2026-0030、ZP-2026-0076、ZP-2026-0118.4、docs/product/桌宠助�
 - 不增加独立后台服务、任务调度、定时任务或跨应用会话的持久执行能力。
 - 不改变工作权限、工具授权、桌宠套组归属和快捷输入的工具策略。
 - 不要求增加任务进度面板或常驻通知；桌面宠物工作动作是收起期间的主要可见状态。
+
+## 验收证据
+
+- 2026-11-29 在 Apple Silicon macOS 27.2.1 的隔离 Tauri WebView 上，使用 `http://127.0.0.1:1456/?view=chat` 和回环模型，核对思考、真实写文件、工具间隙、文本增量、审批允许和拒绝、结尾和显式停止。每次重开沿用同一 WebView 和消息 ID，没有因窗口切换重复提交。工作表现在桌面与聊天之间交接，审批未决时两侧均暂停表现。单独用 macOS 原生关闭按钮收起工作中的聊天，保持收起直到模型结束，桌面从工作回到待机，重开显示最终回复。
+- 同机三档窗口实测 `1100×760`、`820×620`、`560×420`，DPR 2。三档页面宽度的 `clientWidth` 和 `scrollWidth` 分别为 1100、820、560，消息区分别为 749、493、536。素材加载后桌宠舞台适配正常。操作使用真实窗口按钮和应用原有重开入口。Windows 原生界面及菜单栏重开未附实机证据。
+- 收起期间切宠使原模型请求中止，旧回复和旧助理任务保存为取消，已成功写入的文件保留。收起期间退出中止原模型请求，冷启动显示同一会话的部分回复和「本轮中断」，助理任务保存为 `interrupted`，成功写入操作仍在记录中，模型请求未重放。聊天 SQLite 保留最后一次流式检查点，读取时按现有恢复规则把孤立的 `streaming` 回复投影为中断。
+- `npm test -- --maxWorkers=6` 通过 6,182 项，跳过 2 项。默认并发复跑时管理命令测试曾在目录创建和 `request.json` 写入之间读到 `ENOENT`，该测试单跑及六 worker 全量通过。`npm run build`、`npm run docs:check` 通过。
+- Rust 窗口、流式请求和停止／退出定向测试合计通过 30 项，跳过 14 项。全量 Rust 通过 810 项，跳过 20 项，另有 5 项在现有创作组件校验处失败。当前基线已提交的两份 Python 源文件 SHA-256 与原生固定值不一致，文件与固定值均不在本任务变更范围内。
+- 隔离配置与可重放脚本保存在本机忽略目录 `local/e2e/zp0186/`。回环入口为 `serve.mjs`，窗口与请求验证入口为 `matrix.mjs`、`hidden-terminal.mjs`、`restart.mjs`，原始记录写入同目录的 `matrix.ndjson`。

@@ -1,7 +1,8 @@
 use super::super::types::AiNativeChatError;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex, OnceLock};
+use std::time::Duration;
 use tokio::sync::watch;
 
 const MAX_ACTIVE_REQUESTS: usize = 16;
@@ -10,7 +11,11 @@ static NEXT_GENERATED_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
 type RequestKey = (String, String);
 #[derive(Default)]
-pub(super) struct Registry(Mutex<HashMap<RequestKey, watch::Sender<bool>>>);
+pub(super) struct Registry {
+    requests: Mutex<HashMap<RequestKey, watch::Sender<bool>>>,
+    shutting_down: AtomicBool,
+    drained: Condvar,
+}
 
 pub(super) fn generated_request_id(prefix: &str) -> String {
     // The process id keeps IDs distinct across app restarts while the monotonic
@@ -41,9 +46,13 @@ impl Registry {
                 "request-build",
             ));
         }
-        let mut requests = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        let mut requests = self
+            .requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         let key = (owner.to_owned(), request_id.to_owned());
-        if requests.contains_key(&key)
+        if self.is_shutting_down()
+            || requests.contains_key(&key)
             || requests.len() >= MAX_ACTIVE_REQUESTS
             || requests
                 .keys()
@@ -66,7 +75,10 @@ impl Registry {
     }
 
     pub(super) fn cancel(&self, owner: &str, request_id: &str) -> bool {
-        let requests = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        let requests = self
+            .requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         requests
             .get(&(owner.to_owned(), request_id.to_owned()))
             .is_some_and(|sender| {
@@ -80,7 +92,10 @@ impl Registry {
     }
 
     pub(super) fn cancel_window(&self, owner: &str) {
-        let requests = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        let requests = self
+            .requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         for ((window, _), sender) in requests.iter() {
             if window == owner {
                 sender.send_replace(true);
@@ -88,15 +103,35 @@ impl Registry {
         }
     }
 
-    pub(super) fn cancel_all(&self) {
-        let requests = self.0.lock().unwrap_or_else(|error| error.into_inner());
+    pub(super) fn shutdown(&self) {
+        let requests = self
+            .requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        self.shutting_down.store(true, Ordering::Release);
         for sender in requests.values() {
             sender.send_replace(true);
         }
     }
 
+    pub(super) fn is_shutting_down(&self) -> bool {
+        self.shutting_down.load(Ordering::Acquire)
+    }
+
+    pub(super) fn wait_for_drain(&self, timeout: Duration) -> bool {
+        let requests = self
+            .requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let (requests, _) = self
+            .drained
+            .wait_timeout_while(requests, timeout, |requests| !requests.is_empty())
+            .unwrap_or_else(|error| error.into_inner());
+        requests.is_empty()
+    }
+
     pub(super) fn has_active_requests(&self) -> bool {
-        self.0
+        self.requests
             .lock()
             .map(|requests| !requests.is_empty())
             .unwrap_or(true)
@@ -110,11 +145,15 @@ pub(crate) struct Registration<'a> {
 }
 impl Drop for Registration<'_> {
     fn drop(&mut self) {
-        self.registry
-            .0
+        let mut requests = self
+            .registry
+            .requests
             .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .remove(&self.key);
+            .unwrap_or_else(|error| error.into_inner());
+        requests.remove(&self.key);
+        if requests.is_empty() {
+            self.registry.drained.notify_all();
+        }
     }
 }
 
@@ -146,12 +185,40 @@ mod tests {
             *quick.receiver.borrow(),
             "destroying quick input cancels its stream"
         );
-        registry.cancel_all();
+        registry.shutdown();
         assert!(*other.receiver.borrow());
         drop(chat);
         drop(quick);
         drop(other);
-        assert!(registry.0.lock().unwrap().is_empty());
+        assert!(!registry.has_active_requests());
+    }
+
+    #[test]
+    fn shutdown_marks_exit_before_cancellation_and_rejects_new_requests() {
+        let registry = Registry::default();
+        let request = registry.register("pet-chat", "active").unwrap();
+        registry.cancel_window("pet-chat");
+        assert!(*request.receiver.borrow());
+        assert!(!registry.is_shutting_down());
+        let waiting = registry.register("pet-chat", "waiting").unwrap();
+
+        registry.shutdown();
+        assert!(registry.is_shutting_down());
+        assert!(*waiting.receiver.borrow());
+        assert!(registry.register("pet-chat", "new").is_err());
+        assert!(!Registry::default().is_shutting_down());
+    }
+
+    #[test]
+    fn shutdown_waits_for_active_request_cleanup() {
+        let registry = Registry::default();
+        std::thread::scope(|scope| {
+            let request = registry.register("pet-chat", "active").unwrap();
+            registry.shutdown();
+            assert!(!registry.wait_for_drain(Duration::ZERO));
+            scope.spawn(move || drop(request));
+            assert!(registry.wait_for_drain(Duration::from_secs(1)));
+        });
     }
 
     #[test]

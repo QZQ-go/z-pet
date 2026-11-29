@@ -430,6 +430,7 @@ export async function mountDefaultPetChatApp(
 		? mountDemoChatInstance()
 		: mountChatInstance();
 	let disposed = false;
+	let windowHidden = false;
 	let unsubscribeCompanionIdentity = preferencesService
 		? subscribeDefaultCompanionIdentity(preferencesService, activeController, options.installedAssetRegistry)
 		: undefined;
@@ -510,12 +511,17 @@ export async function mountDefaultPetChatApp(
 		activeController = demoModeActive
 			? mountDemoChatInstance(preservedDraft)
 			: mountChatInstance(preservedDraft);
+		activeController.setWindowHidden(windowHidden);
 		unsubscribeCompanionIdentity = preferencesService
 			? subscribeDefaultCompanionIdentity(preferencesService, activeController, options.installedAssetRegistry)
 			: undefined;
 	}
 
 	const stableController: PetChatAppController = {
+		setWindowHidden(hidden) {
+			windowHidden = hidden;
+			activeController?.setWindowHidden(hidden);
+		},
 		setCompanionStagePreferences(preferences) {
 			activeController?.setCompanionStagePreferences(preferences);
 		},

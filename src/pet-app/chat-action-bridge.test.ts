@@ -585,6 +585,41 @@ describe("pet chat action bridge", () => {
     expect(dispatchRuntimeCommand).not.toHaveBeenCalled();
   });
 
+  it("scopes background work starts and releases to the suite and turn that own the lease", async () => {
+    eventListeners.listenToPetChatActionSuggestions.mockResolvedValue(() => {});
+    eventListeners.listenToPetChatPresenceFeedback.mockImplementation(async (handler) => {
+      eventListeners.presenceHandler = handler;
+      return () => {};
+    });
+    let activeSuiteId = "suite-a";
+    const dispatchRuntimeCommand = vi.fn(async () => undefined);
+    attachPetChatActionRuntimeBridge({
+      getAvailableActionTokens: () => ["working"],
+      getActiveSuiteId: () => activeSuiteId,
+      getTriggerBindings: () => createTriggerBindings({
+        "ai.presence.working": { actionGroupId: "working", actionToken: "working" },
+      }),
+      dispatchRuntimeCommand,
+      isChatStageActive: () => true,
+      traceStore: createTraceStore(),
+    });
+    const first = { type: "presence-started", slot: "working", suiteId: "suite-a",
+      conversationId: "chat", messageId: "message", turnId: "turn-a" };
+    const receipt = { status: "received", sourceWindow: "pet-chat" };
+    eventListeners.presenceHandler?.(first, receipt);
+    await vi.waitFor(() => expect(dispatchRuntimeCommand).toHaveBeenCalledTimes(1));
+
+    activeSuiteId = "suite-b";
+    eventListeners.presenceHandler?.(first, receipt);
+    eventListeners.presenceHandler?.({ ...first, suiteId: "suite-b", turnId: "turn-b" }, receipt);
+    eventListeners.presenceHandler?.({ ...first, type: "presence-ended", reason: "cancelled" }, receipt);
+    await vi.waitFor(() => expect(dispatchRuntimeCommand.mock.calls).toEqual([
+      [expect.objectContaining({ type: "play-action-group", presenceLeaseId: '["suite-a","chat","message","turn-a","working"]' })],
+      [expect.objectContaining({ type: "play-action-group", presenceLeaseId: '["suite-b","chat","message","turn-b","working"]' })],
+      [expect.objectContaining({ type: "stop-action-group", presenceLeaseId: '["suite-a","chat","message","turn-a","working"]' })],
+    ]));
+  });
+
   it("traces transport receipts with ack metadata and ignores duplicate envelopes", async () => {
     eventListeners.listenToPetChatActionSuggestions.mockImplementation(async (handler: (event: unknown) => void, _options?: {
       onReceipt?: (receipt: {

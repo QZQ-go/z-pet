@@ -13,6 +13,7 @@
 | [ZP-2026-0185.2](./done/ZP-2026-0185.2-suite-state-owner-contract-convergence.md) | 收敛 suite 与 preferences state 的 owner contract | 2026-11-29 |
 | [ZP-2026-0185.3](./done/ZP-2026-0185.3-console-section-contract-separation.md) | 分离 Console section 与 navigation contract | 2026-11-29 |
 | [ZP-2026-0185.4](./done/ZP-2026-0185.4-cross-domain-edge-policy-closure.md) | 补齐跨域依赖边与 AST 门禁 | 2026-11-29 |
+| [ZP-2026-0186](./done/ZP-2026-0186-chat-window-background-task-continuation.md) | 收起聊天窗口后继续执行桌宠任务 | 2026-11-29 |
 | [ZP-2026-0181](./done/ZP-2026-0181-assistant-shared-workspace.md) | 桌宠助理共享工作区与用户数据分离 | 2026-11-28 |
 | [ZP-2026-0182](./done/ZP-2026-0182-ai-settings-provider-management-simplification.md) | AI 设置服务商管理界面精简 | 2026-11-28 |
 | [ZP-2026-0187](./done/ZP-2026-0187-blueprint-state-group-tabs.md) | 交互蓝图默认组与状态组标签导航 | 2026-11-28 |

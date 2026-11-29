@@ -16,9 +16,13 @@ const action: AiPetActionSuggestedEvent = {
 
 function setup(dispatchPresence = vi.fn(async (_signal: AiChatPresenceFeedbackSignal) => {})) {
   const dispatchAction = vi.fn(async (_event: AiPetActionSuggestedEvent) => {});
+  const dispatchDesktopPresence = vi.fn(async (_signal: AiChatPresenceFeedbackSignal) => {});
+  const dispatchDesktopAction = vi.fn(async (_event: AiPetActionSuggestedEvent) => {});
   const onPresenceError = vi.fn();
-  const controller = createPetChatFeedbackPresentation({ dispatchPresence, dispatchAction, onPresenceError, onActionError: vi.fn() });
-  return { controller, dispatchPresence, dispatchAction, onPresenceError };
+  const controller = createPetChatFeedbackPresentation({
+    dispatchPresence, dispatchAction, dispatchDesktopPresence, dispatchDesktopAction, onPresenceError, onActionError: vi.fn(),
+  });
+  return { controller, dispatchPresence, dispatchAction, dispatchDesktopPresence, dispatchDesktopAction, onPresenceError };
 }
 
 describe("chat feedback presentation", () => {
@@ -177,5 +181,55 @@ describe("chat feedback presentation", () => {
     controller.dispose();
     await vi.advanceTimersByTimeAsync(2000);
     expect(dispatchPresence.mock.calls.filter(([signal]) => signal.type === 'presence-started')).toHaveLength(1);
+  });
+
+  it.each([thinking, working])("moves the active $slot lease between chat and desktop", async (presence) => {
+    const signal = { ...presence, suiteId: "suite-a", turnId: "turn-a" };
+    const { controller, dispatchPresence, dispatchDesktopPresence } = setup();
+    controller.enqueuePresence(signal);
+    await vi.advanceTimersByTimeAsync(0);
+    controller.setOnDesktop(true);
+    await vi.advanceTimersByTimeAsync(PET_PRESENCE_HEARTBEAT_INTERVAL_MS);
+    const release = { ...signal, type: "presence-ended", reason: "superseded" };
+    expect(dispatchPresence.mock.calls.map(([event]) => event)).toEqual([signal, release]);
+    expect(dispatchDesktopPresence.mock.calls.map(([event]) => event)).toEqual([
+      signal, { ...signal, type: "presence-renewed" },
+    ]);
+    controller.setOnDesktop(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchDesktopPresence).toHaveBeenLastCalledWith(release);
+    expect(dispatchPresence).toHaveBeenLastCalledWith(signal);
+    controller.interrupt("cancelled");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchPresence).toHaveBeenLastCalledWith({ ...signal, type: "presence-ended", reason: "cancelled" });
+  });
+
+  it("reopens an approval wait without reviving work before authorization", async () => {
+    const { controller, dispatchPresence, dispatchDesktopPresence } = setup();
+    controller.enqueuePresence(working);
+    await vi.advanceTimersByTimeAsync(0);
+    controller.setOnDesktop(true);
+    await vi.advanceTimersByTimeAsync(0);
+    controller.setApprovalWaiting(true);
+    controller.setOnDesktop(false);
+    await vi.advanceTimersByTimeAsync(PET_PRESENCE_HEARTBEAT_INTERVAL_MS);
+    expect(dispatchPresence).toHaveBeenCalledTimes(2);
+    expect(dispatchDesktopPresence.mock.calls.map(([signal]) => signal.type)).toEqual(["presence-started", "presence-ended"]);
+    controller.setApprovalWaiting(false, working);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchPresence).toHaveBeenLastCalledWith(working);
+  });
+
+  it("does not transfer a completed round held for minimum visibility", async () => {
+    const { controller, dispatchPresence, dispatchDesktopPresence, dispatchDesktopAction } = setup();
+    controller.enqueuePresence(working);
+    await vi.advanceTimersByTimeAsync(0);
+    controller.enqueuePresence(workEnded);
+    controller.setOnDesktop(true);
+    controller.enqueueAction(action);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchPresence).toHaveBeenLastCalledWith(workEnded);
+    expect(dispatchDesktopPresence).not.toHaveBeenCalled();
+    expect(dispatchDesktopAction).toHaveBeenCalledExactlyOnceWith(action);
   });
 });

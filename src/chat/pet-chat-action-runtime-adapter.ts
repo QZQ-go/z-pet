@@ -15,9 +15,10 @@ import type {
   PetRuntimeTriggerBindings,
   PetRuntimeTriggerToken,
 } from "../runtime/pet-runtime-contract";
-import type {
-  AiChatPresenceFeedbackSignal,
-  AiChatPresenceSlot,
+import {
+  getAiChatPresenceLeaseId,
+  type AiChatPresenceFeedbackSignal,
+  type AiChatPresenceSlot,
 } from "./pet-chat-presence-feedback-router";
 
 type PlayActionGroupCommand = Extract<
@@ -116,6 +117,7 @@ function isAiChatPresenceFeedbackSignal(
   if (!isRecord(value) || (value.slot !== "thinking" && value.slot !== "working")) {
     return false;
   }
+  if (!isOptionalTurnId(value.suiteId)) return false;
 
   if (value.type === "presence-started" || value.type === "presence-renewed") {
     return (
@@ -329,9 +331,7 @@ export async function dispatchPetChatPresenceFeedbackToRuntime(
     }
   }
 
-  const presenceLeaseId = JSON.stringify(signal.turnId === undefined
-    ? [signal.conversationId, signal.messageId, signal.slot]
-    : [signal.conversationId, signal.messageId, signal.turnId, signal.slot]);
+  const presenceLeaseId = getAiChatPresenceLeaseId(signal);
   if (signal.type === "presence-started") {
     const result = await options.dispatchRuntimeCommand({
       type: "play-action-group",

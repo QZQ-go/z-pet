@@ -44,8 +44,17 @@ pub(crate) struct AiStreamEvent {
 pub(crate) fn cancel_streams_for_window(window: &str) {
     registry::registry().cancel_window(window);
 }
-pub(crate) fn cancel_all_streams() {
-    registry::registry().cancel_all();
+pub(crate) fn shutdown_streams() {
+    registry::registry().shutdown();
+}
+
+pub(crate) fn wait_for_stream_shutdown() {
+    // Foreground shell children need their cancellation cleanup before the host exits.
+    let _ = registry::registry().wait_for_drain(Duration::from_secs(3));
+}
+
+pub(crate) fn is_shutting_down() -> bool {
+    registry::registry().is_shutting_down()
 }
 
 pub(crate) fn has_active_streams() -> bool {

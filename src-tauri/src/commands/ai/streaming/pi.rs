@@ -645,7 +645,7 @@ mod tests {
             let close = async {
                 assert_eq!(events.recv().await.unwrap()["type"], "text-delta");
                 if host_exit {
-                    registry.cancel_all();
+                    registry.shutdown();
                 } else {
                     registry.cancel_window("pet-chat");
                 }

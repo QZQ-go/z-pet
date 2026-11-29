@@ -881,6 +881,47 @@ async fn simulated_restart_marks_waiting_task_interrupted_and_forgets_grants() {
         approved(guard, "list_directory", json!({"path":f.notes()}), false).await;
     assert_eq!(operation.err().unwrap()["code"], "permission-denied");
 }
+
+#[tokio::test]
+async fn stopping_and_exiting_clear_pending_approval_and_preserve_completed_operations() {
+    for (shutting_down, status) in [(false, "cancelled"), (true, "interrupted")] {
+        let fixture = Fixture::new();
+        let mut task = fixture.task("finishing");
+        let file = task.workspace_path().join("result.md");
+        let result = execute(
+            &mut task,
+            "create_text_file",
+            json!({"path": "result.md", "content": "kept"}),
+        )
+        .await;
+        assert_eq!(result["ok"], true);
+
+        let state = task.state.clone();
+        let directory = state.lock().unwrap().directory.clone();
+        let path = fixture.notes();
+        let (_send, mut cancel) = watch::channel(false);
+        let waiting = tokio::spawn(async move {
+            task.authorize("list_directory", &json!({"path": path}), &mut cancel)
+                .await
+        });
+        let approval = pending(&state).await;
+
+        state.lock().unwrap().finish("finishing", "cancelled", shutting_down);
+        assert!(resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").is_err());
+        assert!(waiting.await.unwrap().is_err());
+        registry().lock().unwrap().remove(&directory);
+
+        let reopened = suite(&fixture.0.join("app"), "pet-1").unwrap();
+        let reopened = reopened.lock().unwrap();
+        let task = reopened.tasks.last().unwrap();
+        assert_eq!(task.status, status);
+        assert!(task.approval.is_none());
+        assert!(reopened.active.is_empty());
+        assert!(task.operations.iter().any(|operation| operation.ok));
+        assert_eq!(fs::read_to_string(file).unwrap(), "kept");
+    }
+}
+
 #[tokio::test]
 async fn tool_budgets_and_serialized_output_are_bounded() {
     let f = Fixture::new();

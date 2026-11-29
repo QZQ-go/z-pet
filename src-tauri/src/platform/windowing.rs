@@ -15,6 +15,8 @@ const PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT: &str = "z-pet://chat/companion-s
 const PET_CHAT_COMPANION_STAGE_READY_EVENT: &str = "z-pet://chat/companion-stage-ready";
 const PET_CHAT_COMPANION_STAGE_FAILED_EVENT: &str = "z-pet://chat/companion-stage-failed";
 const PET_CHAT_COMPANION_STAGE_CLOSING_EVENT: &str = "z-pet://chat/companion-stage-closing";
+const PET_CHAT_WINDOW_HIDDEN_EVENT: &str = "z-pet://chat/window-hidden";
+const PET_CHAT_WINDOW_SHOWN_EVENT: &str = "z-pet://chat/window-shown";
 pub(crate) const PET_CHAT_FOCUS_COMPOSER_EVENT: &str = "z-pet://chat/focus-composer";
 const PET_CHAT_HANDOFF_ID_QUERY_KEY: &str = "handoffId";
 const PET_PRESENCE_COMMAND_EVENT: &str = "z-pet://presence/command";
@@ -26,6 +28,7 @@ const PET_CHAT_WINDOW_MIN_WIDTH: u32 = 760;
 const PET_CHAT_WINDOW_MIN_HEIGHT: u32 = 560;
 const PET_CHAT_WINDOW_MAX_WIDTH: u32 = 1080;
 const PET_CHAT_WINDOW_MAX_HEIGHT: u32 = 780;
+const CHAT_HANDOFF_READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
 
 const PET_CONSOLE_WINDOW_DEFAULT_WIDTH: u32 = 1180;
 const PET_CONSOLE_WINDOW_DEFAULT_HEIGHT: u32 = 720;
@@ -93,6 +96,31 @@ impl Default for PetVisibilityReason {
 #[derive(Default)]
 pub(crate) struct PetVisibilityState {
     reason: Mutex<PetVisibilityReason>,
+    chat_window: Mutex<ChatWindowVisibility>,
+    native_chat_handoff: Mutex<Option<NativeChatHandoff>>,
+}
+
+#[derive(Default)]
+struct ChatWindowVisibility {
+    hidden: bool,
+    revision: u64,
+}
+
+impl ChatWindowVisibility {
+    fn transition(&mut self, hidden: bool) -> Option<u64> {
+        if self.hidden == hidden {
+            return None;
+        }
+        self.hidden = hidden;
+        self.revision += 1;
+        Some(self.revision)
+    }
+}
+
+struct NativeChatHandoff {
+    id: String,
+    listeners: Vec<EventId>,
+    reveal_retained_window: bool,
 }
 
 impl PetVisibilityState {
@@ -279,20 +307,97 @@ pub(crate) fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: 
         set_main_pet_always_on_top(window.app_handle(), always_on_top);
     }
 
-    if matches!(
-        window.label(),
-        PET_CHAT_WINDOW_LABEL | PET_CONSOLE_WINDOW_LABEL
-    ) && matches!(event, WindowEvent::Destroyed)
+    let app = window.app_handle();
+    if window.label() == PET_CHAT_WINDOW_LABEL {
+        match event {
+            WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                match window.hide() {
+                    Ok(()) => update_chat_window_visibility(app, true),
+                    Err(error) => crate::commands::diagnostics::append_native_diagnostic_event(
+                        "chat-window-hide",
+                        "warn",
+                        &error.to_string(),
+                    ),
+                }
+            }
+            WindowEvent::Focused(true) if window.is_visible().unwrap_or(false) => {
+                update_chat_window_visibility(app, false);
+            }
+            WindowEvent::Destroyed => {
+                update_chat_window_visibility(app, true);
+            }
+            _ => {}
+        }
+    } else if window.label() == PET_CONSOLE_WINDOW_LABEL && matches!(event, WindowEvent::Destroyed)
     {
         refresh_shell_presence_menu(window.app_handle());
     }
+}
+
+fn update_chat_window_visibility<R: Runtime>(manager: &impl Manager<R>, hidden: bool) {
+    let state = manager.state::<PetVisibilityState>();
+    let revision = state
+        .chat_window
+        .lock()
+        .expect("chat visibility lock should not be poisoned")
+        .transition(hidden);
+    let Some(revision) = revision else { return };
+
+    let event = if hidden {
+        clear_native_chat_handoff(manager, None);
+        restore_desktop_from_chat(manager);
+        PET_CHAT_WINDOW_HIDDEN_EVENT
+    } else {
+        PET_CHAT_WINDOW_SHOWN_EVENT
+    };
+    for label in [
+        MAIN_WINDOW_LABEL,
+        PET_CHAT_WINDOW_LABEL,
+        PET_CONSOLE_WINDOW_LABEL,
+        PET_QUICK_INPUT_WINDOW_LABEL,
+    ] {
+        if manager.get_webview_window(label).is_some() {
+            if let Err(error) = crate::commands::chat_event_relay::emit_native_event(
+                manager,
+                label,
+                event,
+                json!({ "revision": revision }),
+            ) {
+                crate::commands::diagnostics::append_native_diagnostic_event(
+                    "chat-window-visibility-event",
+                    "warn",
+                    &error,
+                );
+            }
+        }
+    }
+    refresh_shell_presence_menu(manager);
+}
+
+fn restore_desktop_from_chat<R: Runtime>(manager: &impl Manager<R>) {
+    if get_pet_visibility_reason(manager) != PetVisibilityReason::HiddenByChatHandoff {
+        return;
+    }
+    if let Some(window) = manager.get_webview_window(MAIN_WINDOW_LABEL) {
+        if let Err(error) = window.show() {
+            crate::commands::diagnostics::append_native_diagnostic_event(
+                "system-presence-chat-handoff-restore",
+                "warn",
+                &error.to_string(),
+            );
+            return;
+        }
+        let _ = window.set_always_on_top(true);
+    }
+    sync_native_dcomp_surface_with_pet_visibility(true);
+    clear_chat_handoff_visibility_reason(manager);
 }
 
 pub(crate) fn set_pet_visibility_reason<R: Runtime>(
     manager: &impl Manager<R>,
     reason: PetVisibilityReason,
 ) {
-    if reason != PetVisibilityReason::Visible {}
     manager.state::<PetVisibilityState>().set_reason(reason);
     emit_pet_visibility_changed(manager, reason);
     refresh_shell_presence_menu(manager);
@@ -305,7 +410,9 @@ pub(crate) fn get_pet_visibility_reason<R: Runtime>(
 }
 
 pub(crate) fn is_pet_chat_window_open<R: Runtime>(manager: &impl Manager<R>) -> bool {
-    manager.get_webview_window(PET_CHAT_WINDOW_LABEL).is_some()
+    manager
+        .get_webview_window(PET_CHAT_WINDOW_LABEL)
+        .is_some_and(|window| window.is_visible().unwrap_or(false))
 }
 
 pub(crate) fn resolve_pet_presence_snapshot(
@@ -510,11 +617,13 @@ pub(crate) fn open_quick_input_surface<R: Runtime>(
     manager: &impl Manager<R>,
 ) -> Result<(), String> {
     if let Some(chat_window) = manager.get_webview_window(PET_CHAT_WINDOW_LABEL) {
-        show_and_focus_webview_window(manager, &chat_window)?;
-        chat_window
-            .emit(PET_CHAT_FOCUS_COMPOSER_EVENT, ())
-            .map_err(|error| error.to_string())?;
-        return Ok(());
+        if chat_window.is_visible().unwrap_or(false) {
+            show_and_focus_webview_window(manager, &chat_window)?;
+            chat_window
+                .emit(PET_CHAT_FOCUS_COMPOSER_EVENT, ())
+                .map_err(|error| error.to_string())?;
+            return Ok(());
+        }
     }
 
     open_or_focus_tool_window(manager, ToolWindowKind::QuickInput)
@@ -528,31 +637,26 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
 
     if let Some(window) = manager.get_webview_window(config.label) {
         if let Some(handoff_id) = config.handoff_id.as_deref() {
-            let handle = manager.app_handle().clone();
-            let listener_ids = register_native_chat_handoff(manager, handoff_id);
-            register_native_chat_window_destroyed_recovery(
-                manager,
-                handoff_id,
-                &window,
-                listener_ids.clone(),
-            );
-            if let Err(error) = crate::commands::chat_event_relay::emit_native_event(
-                manager,
-                PET_CHAT_WINDOW_LABEL,
-                PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT,
-                ChatHandoffRequestPayload::new(handoff_id),
-            ) {
-                cleanup_native_chat_handoff_listeners_from_arc(&handle, &listener_ids);
-                return Err(error.to_string());
-            }
-        }
-        if let Some(section) = config.section {
-            window
-                .emit(
-                    PET_CONSOLE_NAVIGATE_EVENT,
-                    ConsoleNavigatePayload { section },
+            let hidden = !window.is_visible().unwrap_or(false);
+            let reason = get_pet_visibility_reason(manager);
+            if reason == PetVisibilityReason::Visible
+                && register_native_chat_handoff(manager, handoff_id, hidden)
+            {
+                if crate::commands::chat_event_relay::emit_native_event(
+                    manager,
+                    PET_CHAT_WINDOW_LABEL,
+                    PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT,
+                    ChatHandoffRequestPayload::new(handoff_id),
                 )
-                .map_err(|error| error.to_string())?;
+                .is_ok()
+                    && hidden
+                {
+                    return Ok(());
+                }
+                if hidden {
+                    clear_native_chat_handoff(manager, Some(handoff_id));
+                }
+            }
         }
         let is_console = matches!(kind, ToolWindowKind::Console);
         if is_console {
@@ -564,29 +668,31 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
             }
             return Err(error);
         }
+        if let Some(section) = config.section {
+            window
+                .emit(
+                    PET_CONSOLE_NAVIGATE_EVENT,
+                    ConsoleNavigatePayload { section },
+                )
+                .map_err(|error| error.to_string())?;
+        }
         refresh_shell_presence_menu(manager);
         return Ok(());
     }
 
-    let handoff_listener_ids = config
-        .handoff_id
-        .as_deref()
-        .map(|handoff_id| register_native_chat_handoff(manager, handoff_id));
+    if let Some(handoff_id) = config.handoff_id.as_deref() {
+        register_native_chat_handoff(manager, handoff_id, false);
+    }
 
     let window = match build_tool_window(manager, &config).build() {
         Ok(window) => window,
         Err(error) => {
-            if let Some(listener_ids) = &handoff_listener_ids {
-                cleanup_native_chat_handoff_listeners_from_arc(manager.app_handle(), listener_ids);
+            if let Some(handoff_id) = config.handoff_id.as_deref() {
+                clear_native_chat_handoff(manager, Some(handoff_id));
             }
             return Err(error.to_string());
         }
     };
-    if let (Some(handoff_id), Some(listener_ids)) =
-        (config.handoff_id.as_deref(), handoff_listener_ids)
-    {
-        register_native_chat_window_destroyed_recovery(manager, handoff_id, &window, listener_ids);
-    }
     let is_console = matches!(kind, ToolWindowKind::Console);
     if is_console {
         set_main_pet_always_on_top(manager, false);
@@ -606,7 +712,13 @@ fn show_and_focus_webview_window<R: Runtime>(
     window: &tauri::WebviewWindow<R>,
 ) -> Result<(), String> {
     crate::platform::macos::activate_native_app(manager.app_handle().clone())?;
+    if window.is_minimized().unwrap_or(false) {
+        window.unminimize().map_err(|error| error.to_string())?;
+    }
     window.show().map_err(|error| error.to_string())?;
+    if window.label() == PET_CHAT_WINDOW_LABEL {
+        update_chat_window_visibility(manager, false);
+    }
     window.set_focus().map_err(|error| error.to_string())
 }
 
@@ -698,167 +810,138 @@ fn parse_chat_handoff_payload(payload: &str, expected_handoff_id: &str) -> Optio
     (payload.handoff_id == expected_handoff_id).then_some(payload.reason.unwrap_or_default())
 }
 
-fn cleanup_native_chat_handoff_listeners<R: Runtime>(
-    handle: &tauri::AppHandle<R>,
-    listener_ids: &[EventId],
-) {
-    for listener_id in listener_ids {
-        handle.unlisten(*listener_id);
-    }
-}
-
-fn cleanup_native_chat_handoff_listeners_from_arc<R: Runtime>(
-    handle: &tauri::AppHandle<R>,
-    listener_ids: &std::sync::Arc<Mutex<Vec<EventId>>>,
-) {
-    let ids = listener_ids
+fn clear_native_chat_handoff<R: Runtime>(
+    manager: &impl Manager<R>,
+    expected_id: Option<&str>,
+) -> Option<NativeChatHandoff> {
+    let state = manager.state::<PetVisibilityState>();
+    let mut current = state
+        .native_chat_handoff
         .lock()
-        .expect("native chat handoff listeners lock should not be poisoned")
-        .clone();
-    cleanup_native_chat_handoff_listeners(handle, &ids);
-}
-
-fn cleanup_native_chat_handoff_activation_listeners<R: Runtime>(
-    handle: &tauri::AppHandle<R>,
-    ready_id: EventId,
-    failed_id: EventId,
-) {
-    handle.unlisten(ready_id);
-    handle.unlisten(failed_id);
-}
-
-fn recover_native_chat_handoff<R: Runtime>(
-    handle: &tauri::AppHandle<R>,
-    listener_ids: &[EventId],
-    handoff_id: &str,
-    reason: &str,
-) {
-    crate::commands::chat_event_relay::cancel_native_handoff(handoff_id);
-    cleanup_native_chat_handoff_listeners(handle, listener_ids);
-    if get_pet_visibility_reason(handle) == PetVisibilityReason::HiddenByUser {
-        return;
+        .expect("native chat handoff lock should not be poisoned");
+    if expected_id.is_some_and(|expected| {
+        current.as_ref().map(|handoff| handoff.id.as_str()) != Some(expected)
+    }) {
+        return None;
     }
-
-    if let Err(error) = show_main_pet_window(handle) {
-        crate::commands::diagnostics::append_native_diagnostic_event(
-            "system-presence-chat-handoff-restore",
-            "warn",
-            &format!("{handoff_id}:{reason}:{error}"),
-        );
+    let mut handoff = current.take()?;
+    drop(current);
+    for listener in handoff.listeners.drain(..) {
+        manager.app_handle().unlisten(listener);
     }
+    crate::commands::chat_event_relay::cancel_native_handoff(&handoff.id);
+    Some(handoff)
 }
 
 fn register_native_chat_handoff<R: Runtime>(
     manager: &impl Manager<R>,
     handoff_id: &str,
-) -> std::sync::Arc<Mutex<Vec<EventId>>> {
+    reveal_retained_window: bool,
+) -> bool {
+    clear_native_chat_handoff(manager, None);
     if let Err(error) = crate::commands::chat_event_relay::register_native_handoff(handoff_id) {
         crate::commands::diagnostics::append_native_diagnostic_event(
             "system-presence-chat-handoff-register",
             "warn",
             &error,
         );
+        return false;
     }
-    let handle = manager.app_handle().clone();
-    let handoff_id = handoff_id.to_string();
-    let listener_ids = std::sync::Arc::new(Mutex::new(Vec::<EventId>::new()));
-    let activation_listener_ids = std::sync::Arc::new(Mutex::new(None::<(EventId, EventId)>));
-
+    let handle = manager.app_handle();
     let ready_handle = handle.clone();
-    let ready_handoff_id = handoff_id.clone();
-    let ready_activation_listener_ids = activation_listener_ids.clone();
+    let ready_handoff_id = handoff_id.to_owned();
     let ready_id = handle.listen_any(PET_CHAT_COMPANION_STAGE_READY_EVENT, move |event| {
         if !crate::commands::chat_event_relay::is_authenticated_payload(
             event.payload(),
             PET_CHAT_COMPANION_STAGE_READY_EVENT,
             MAIN_WINDOW_LABEL,
-        ) {
-            return;
-        }
-        if parse_chat_handoff_payload(event.payload(), &ready_handoff_id).is_none() {
-            return;
-        }
-
-        let activation_ids = *ready_activation_listener_ids
-            .lock()
-            .expect("native chat handoff listeners lock should not be poisoned");
-        if let Some((ready_id, failed_id)) = activation_ids {
-            cleanup_native_chat_handoff_activation_listeners(&ready_handle, ready_id, failed_id);
-        }
-
-        if get_pet_visibility_reason(&ready_handle) != PetVisibilityReason::Visible {
+        ) || parse_chat_handoff_payload(event.payload(), &ready_handoff_id).is_none()
+        {
             return;
         }
 
-        if let Some(window) = ready_handle.get_webview_window(MAIN_WINDOW_LABEL) {
-            match window.hide() {
-                Ok(()) => {
-                    mark_main_pet_hidden_by_chat_handoff(&ready_handle);
-                    sync_native_dcomp_surface_with_pet_visibility(false);
-                }
-                Err(error) => {
-                    crate::commands::diagnostics::append_native_diagnostic_event(
+        schedule_native_chat_handoff_completion(&ready_handle, ready_handoff_id.clone(), true);
+    });
+
+    let listeners = [
+        PET_CHAT_COMPANION_STAGE_FAILED_EVENT,
+        PET_CHAT_COMPANION_STAGE_CLOSING_EVENT,
+    ]
+    .into_iter()
+    .map(|event_name| {
+        let handle = handle.clone();
+        let handoff_id = handoff_id.to_owned();
+        manager.app_handle().listen_any(event_name, move |event| {
+            if crate::commands::chat_event_relay::is_authenticated_payload(
+                event.payload(),
+                event_name,
+                MAIN_WINDOW_LABEL,
+            ) && parse_chat_handoff_payload(event.payload(), &handoff_id).is_some()
+            {
+                schedule_native_chat_handoff_completion(&handle, handoff_id.clone(), false);
+            }
+        })
+    });
+
+    *manager
+        .state::<PetVisibilityState>()
+        .native_chat_handoff
+        .lock()
+        .expect("native chat handoff lock should not be poisoned") = Some(NativeChatHandoff {
+        id: handoff_id.to_owned(),
+        listeners: std::iter::once(ready_id).chain(listeners).collect(),
+        reveal_retained_window,
+    });
+    let handle = handle.clone();
+    let handoff_id = handoff_id.to_owned();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(CHAT_HANDOFF_READY_TIMEOUT).await;
+        schedule_native_chat_handoff_completion(&handle, handoff_id, false);
+    });
+    true
+}
+
+fn schedule_native_chat_handoff_completion<R: Runtime>(
+    handle: &tauri::AppHandle<R>,
+    handoff_id: String,
+    stage_ready: bool,
+) {
+    let app = handle.clone();
+    let _ = handle.run_on_main_thread(move || {
+        let Some(handoff) = clear_native_chat_handoff(&app, Some(&handoff_id)) else {
+            return;
+        };
+        if stage_ready
+            && get_pet_visibility_reason(&app) == PetVisibilityReason::Visible
+            && (handoff.reveal_retained_window || is_pet_chat_window_open(&app))
+        {
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+                match window.hide() {
+                    Ok(()) => {
+                        mark_main_pet_hidden_by_chat_handoff(&app);
+                        sync_native_dcomp_surface_with_pet_visibility(false);
+                    }
+                    Err(error) => crate::commands::diagnostics::append_native_diagnostic_event(
                         "system-presence-chat-handoff-hide",
                         "warn",
-                        &format!("{ready_handoff_id}:{}", error),
+                        &format!("{handoff_id}:{error}"),
+                    ),
+                }
+            }
+        }
+        if handoff.reveal_retained_window {
+            if let Some(window) = app.get_webview_window(PET_CHAT_WINDOW_LABEL) {
+                if let Err(error) = show_and_focus_webview_window(&app, &window) {
+                    restore_desktop_from_chat(&app);
+                    crate::commands::diagnostics::append_native_diagnostic_event(
+                        "system-presence-chat-handoff-reveal",
+                        "warn",
+                        &error,
                     );
                 }
-            };
+            }
         }
     });
-
-    let failed_handle = handle.clone();
-    let failed_handoff_id = handoff_id.clone();
-    let failed_listener_ids = listener_ids.clone();
-    let failed_id = handle.listen_any(PET_CHAT_COMPANION_STAGE_FAILED_EVENT, move |event| {
-        if !crate::commands::chat_event_relay::is_authenticated_payload(
-            event.payload(),
-            PET_CHAT_COMPANION_STAGE_FAILED_EVENT,
-            MAIN_WINDOW_LABEL,
-        ) {
-            return;
-        }
-        let Some(reason) = parse_chat_handoff_payload(event.payload(), &failed_handoff_id) else {
-            return;
-        };
-        let ids = failed_listener_ids
-            .lock()
-            .expect("native chat handoff listeners lock should not be poisoned")
-            .clone();
-        recover_native_chat_handoff(&failed_handle, &ids, &failed_handoff_id, &reason);
-    });
-
-    let closing_handle = handle.clone();
-    let closing_handoff_id = handoff_id.clone();
-    let closing_listener_ids = listener_ids.clone();
-    let closing_id = handle.listen_any(PET_CHAT_COMPANION_STAGE_CLOSING_EVENT, move |event| {
-        if !crate::commands::chat_event_relay::is_authenticated_payload(
-            event.payload(),
-            PET_CHAT_COMPANION_STAGE_CLOSING_EVENT,
-            MAIN_WINDOW_LABEL,
-        ) {
-            return;
-        }
-        let Some(reason) = parse_chat_handoff_payload(event.payload(), &closing_handoff_id) else {
-            return;
-        };
-        let ids = closing_listener_ids
-            .lock()
-            .expect("native chat handoff listeners lock should not be poisoned")
-            .clone();
-        recover_native_chat_handoff(&closing_handle, &ids, &closing_handoff_id, &reason);
-    });
-
-    *listener_ids
-        .lock()
-        .expect("native chat handoff listeners lock should not be poisoned") =
-        vec![ready_id, failed_id, closing_id];
-    *activation_listener_ids
-        .lock()
-        .expect("native chat handoff listeners lock should not be poisoned") =
-        Some((ready_id, failed_id));
-
-    listener_ids
 }
 
 fn refresh_shell_presence_menu<R: Runtime>(manager: &impl Manager<R>) {
@@ -869,41 +952,6 @@ fn refresh_shell_presence_menu<R: Runtime>(manager: &impl Manager<R>) {
             &error.to_string(),
         );
     }
-}
-
-fn register_native_chat_window_destroyed_recovery<R: Runtime>(
-    manager: &impl Manager<R>,
-    handoff_id: &str,
-    window: &tauri::WebviewWindow<R>,
-    listener_ids: std::sync::Arc<Mutex<Vec<EventId>>>,
-) {
-    let handle = manager.app_handle().clone();
-    let handoff_id = handoff_id.to_string();
-    window.on_window_event(move |event| {
-        if !matches!(event, WindowEvent::Destroyed) {
-            return;
-        }
-        refresh_shell_presence_menu(&handle);
-
-        let ids = listener_ids
-            .lock()
-            .expect("native chat handoff listeners lock should not be poisoned")
-            .clone();
-        cleanup_native_chat_handoff_listeners(&handle, &ids);
-        crate::commands::chat_event_relay::cancel_native_handoff(&handoff_id);
-
-        if get_pet_visibility_reason(&handle) != PetVisibilityReason::HiddenByChatHandoff {
-            return;
-        }
-
-        if let Err(error) = show_main_pet_window(&handle) {
-            crate::commands::diagnostics::append_native_diagnostic_event(
-                "system-presence-chat-handoff-destroyed",
-                "warn",
-                &format!("{handoff_id}:{error}"),
-            );
-        }
-    });
 }
 
 fn visibility_reason_label(reason: PetVisibilityReason) -> &'static str {
@@ -945,6 +993,12 @@ fn build_tool_window<'a, R: Runtime, M: Manager<R>>(
         .always_on_top(config.always_on_top)
         .skip_taskbar(config.skip_taskbar)
         .focused(config.focus);
+
+    let builder = if config.label == PET_CHAT_WINDOW_LABEL {
+        builder.background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
+    } else {
+        builder
+    };
 
     // Windows custom chrome keeps the native resize, maximize and Snap paths.
     // The compact launch size must not cap a maximized/snapped tool window;
@@ -1026,6 +1080,17 @@ mod tests {
     use crate::commands::diagnostics::{
         diagnostics_list_recent_buffer_events, lock_diagnostic_tests,
     };
+
+    #[test]
+    fn chat_visibility_revision_changes_only_on_hide_or_reopen() {
+        let mut visibility = ChatWindowVisibility::default();
+        assert_eq!(visibility.transition(false), None);
+        assert_eq!(visibility.transition(true), Some(1));
+        assert_eq!(visibility.transition(true), None);
+        assert_eq!(visibility.transition(false), Some(2));
+        assert_eq!(visibility.transition(false), None);
+        assert_eq!(visibility.transition(true), Some(3));
+    }
 
     #[test]
     fn chat_window_config_matches_frontend_helper_contract() {

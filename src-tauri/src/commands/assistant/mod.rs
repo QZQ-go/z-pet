@@ -391,14 +391,20 @@ impl Suite {
     fn live(&self, id: &str) -> bool {
         self.active.get(id).is_some_and(|a| !a.cancelled)
     }
-    fn finish(&mut self, id: &str, outcome: &str) {
+    fn finish(&mut self, id: &str, outcome: &str, shutting_down: bool) {
         self.active.remove(id);
         if let Ok(task) = self.task_mut(id) {
             if matches!(
                 task.status.as_str(),
                 "running" | "waiting-approval" | "waiting-host"
             ) {
-                task.status = outcome.into();
+                // Teardown may arrive through worker cancellation or the closing WebView.
+                task.status = if outcome == "cancelled" && shutting_down {
+                    "interrupted"
+                } else {
+                    outcome
+                }
+                .into();
                 task.finished_at = Some(now());
                 task.approval = None;
                 task.host_request = None;
@@ -991,7 +997,7 @@ impl TaskGuard {
             outcome = "cancelled";
         }
         if let Ok(mut state) = self.state.lock() {
-            state.finish(&self.id, outcome);
+            state.finish(&self.id, outcome, crate::commands::ai::is_shutting_down());
         }
         self.finished = true;
     }
@@ -2229,7 +2235,7 @@ fn suite_removed_after_commit(root: &Path, suite_id: &str, state: &Shared, task_
         return false;
     }
     if let Ok(mut state) = state.lock() {
-        state.finish(task_id, "cancelled");
+        state.finish(task_id, "cancelled", false);
     }
     true
 }
@@ -2399,7 +2405,7 @@ pub(crate) fn assistant_stop_task(
     {
         return Err("task-not-active".into());
     }
-    state.finish(&task_id, "cancelled");
+    state.finish(&task_id, "cancelled", crate::commands::ai::is_shutting_down());
     drop(state);
     crate::commands::ai::cancel_streams_for_window(window.label());
     Ok(())

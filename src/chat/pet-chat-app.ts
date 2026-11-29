@@ -217,6 +217,7 @@ export interface MountPetChatAppOptions {
 }
 
 export interface PetChatAppController {
+  setWindowHidden(hidden: boolean): void;
   setCompanionStagePreferences(preferences: PetPreferences): void;
   setCompanionIdentity(companionIdentity: PetChatCompanionIdentity): void;
   cancelReply(): void;
@@ -724,6 +725,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     persistence,
     getSessionById,
   };
+  let releaseBackgroundLock: (() => void) | undefined;
   const replyController = createPetChatReplyController({
     respond,
     createResponder,
@@ -744,6 +746,18 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       runtimeStatus = status;
     },
     setThinkingSessionId: (sessionId) => {
+      if (sessionId && !thinkingSessionId && isAssistantDesktopAvailable()) {
+        // Keep an active full-chat turn scheduled on WebViews that use Web Locks
+        // to determine whether a page can be suspended.
+        const locks = root.ownerDocument.defaultView?.navigator.locks;
+        if (locks) {
+          const held = new Promise<void>((resolve) => { releaseBackgroundLock = resolve; });
+          void locks.request('z-pet-full-chat-turn', { mode: 'shared' }, () => held).catch(() => {});
+        }
+      } else if (!sessionId) {
+        releaseBackgroundLock?.();
+        releaseBackgroundLock = undefined;
+      }
       thinkingSessionId = sessionId;
     },
     hasTitleGenerator: () => Boolean(titleGenerator),
@@ -834,6 +848,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       const round = presenceFeedbackState.activeRound;
       feedbackPresentation.setApprovalWaiting((status === 'waiting-approval' || status === 'waiting-host') && Boolean(round), round?.activePresence ? {
         type: 'presence-started', slot: round.activePresence, conversationId: round.conversationId, messageId: round.messageId,
+        suiteId: round.suiteId, ...(round.turnId === undefined ? {} : { turnId: round.turnId }),
       } : undefined);
     },
   });
@@ -1138,16 +1153,19 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   const feedbackPresentation = createPetChatFeedbackPresentation({
     dispatchPresence: dispatchPresenceFeedback,
     dispatchAction: dispatchPetActionSuggestion,
+    dispatchDesktopPresence: async (signal) => { await options.onPresenceFeedback?.(signal); },
+    dispatchDesktopAction: async (event) => { await options.onPetActionSuggested?.(event); },
     onPresenceError: (signal, error) => appendTrace(createPresenceFeedbackFailedTraceInput(signal, error)),
     onActionError: () => {}, // The action adapter records dispatch failures.
   });
 
   function routePresenceFeedback(event: AiChatEvent): void {
-    if (event.type === 'chat-started' || event.type === 'chat-completed' || event.type === 'chat-cancelled' || event.type === 'chat-failed') {
-      feedbackPresentation.setApprovalWaiting(false);
-    }
-    const result = routeAiChatPresenceFeedbackEvent(event, presenceFeedbackState);
-    if (result.state !== presenceFeedbackState) {
+    const previous = presenceFeedbackState;
+    const result = routeAiChatPresenceFeedbackEvent(event, previous);
+    if (result.state !== previous) {
+      if (event.type === 'chat-started' || event.type === 'chat-completed' || event.type === 'chat-cancelled' || event.type === 'chat-failed') {
+        feedbackPresentation.setApprovalWaiting(false);
+      }
       if (event.type === 'chat-started') feedbackPresentation.interrupt('superseded');
       if (event.type === 'chat-failed') feedbackPresentation.interrupt('failed');
       if (event.type === 'chat-cancelled') feedbackPresentation.interrupt('cancelled');
@@ -1161,7 +1179,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     for (const signal of result.signals) {
       appendTrace(createPresenceFeedbackSignalTraceInput(event, signal));
 
-      feedbackPresentation.enqueuePresence(signal);
+      const suiteId = signal.type === 'presence-ended' && signal.reason === 'superseded'
+        ? previous.activeRound?.suiteId
+        : (result.state.activeRound ?? previous.activeRound)?.suiteId;
+      feedbackPresentation.enqueuePresence({ ...signal, suiteId });
     }
 
     for (const actionSuggestion of result.actionSuggestions) {
@@ -2323,6 +2344,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		openCompanionMenu = undefined;
 		switch (actionId) {
 			case 'close-chat':
+				render({ preserveMessageScroll: true });
 				await closePetChatWindow();
 				return;
 			case 'open-story':
@@ -2815,6 +2837,21 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	 */
 	async function locateMessage(target: PetChatLocateTarget): Promise<void> {
 		if (readinessDisposed || !target.sessionId) return;
+		const existing = getSessionById(target.sessionId);
+		// Quick input can create a conversation or append to a cached one
+		// while the full chat is hidden.
+		if ((!existing || (existing.isHydrated && target.messageId
+			&& !existing.messages.some((message) => message.id === target.messageId)))
+			&& conversationStore && !thinkingSessionId && !historyMutation && !persistence.hasPendingWrites) {
+			const identity = captureSuiteHistoryIdentity();
+			const operation = captureChatOperationIdentity();
+			const session = await loadConversationSession(target.sessionId).catch(() => undefined);
+			if (!isCurrentSuiteHistoryIdentity(identity) || !isCurrentChatOperation(operation)
+				|| thinkingSessionId || historyMutation || persistence.hasPendingWrites || !session
+				|| (session.suiteId !== undefined && session.suiteId !== identity.suiteId)) return;
+			replaceSession(session);
+			if (target.sessionId === activeSessionId) render({ preserveMessageScroll: true });
+		}
 		if (!getSessionById(target.sessionId)) return;
 		if (target.sessionId !== activeSessionId) {
 			if (thinkingSessionId) return;
@@ -3956,6 +3993,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
   return {
+    setWindowHidden(hidden) {
+      feedbackPresentation.setOnDesktop(hidden);
+      if (!hidden && historyLoadStatus === 'ready') {
+        void mergeMissingSuiteSessionsFromStore(captureSuiteHistoryIdentity());
+      }
+    },
     setCompanionStagePreferences(preferences) {
       const snapshot = options.companionStageSnapshot;
       if (!snapshot || readinessDisposed) return;

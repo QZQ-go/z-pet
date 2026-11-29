@@ -6,16 +6,19 @@ import {
 	PET_CHAT_CONNECTION_READY_EVENT,
 	type PetChatConnectionIntent,
 } from "../chat/pet-chat-connection-intent";
+import { PET_CHAT_WINDOW_HIDDEN_EVENT, PET_CHAT_WINDOW_SHOWN_EVENT } from "../shell/pet-chat-window-visibility";
 
-const { mountChatMock, contextMock, listenMock, emitMock, applyIntentMock, disposeMock, listeners, unlistenMock } = vi.hoisted(() => ({
+const { mountChatMock, contextMock, listenMock, emitMock, applyIntentMock, disposeMock, setWindowHiddenMock, listeners, unlistenMock, unlistenVisibilityMock } = vi.hoisted(() => ({
 	mountChatMock: vi.fn(),
 	contextMock: vi.fn(),
 	listenMock: vi.fn(),
 	emitMock: vi.fn(async () => undefined),
 	applyIntentMock: vi.fn(async () => ({ intentId: "intent-b", status: "applied" })),
 	disposeMock: vi.fn(),
+	setWindowHiddenMock: vi.fn(),
 	listeners: new Map<string, (event: { payload: unknown }) => void>(),
 	unlistenMock: vi.fn(),
+	unlistenVisibilityMock: vi.fn(),
 }));
 
 vi.mock("../chat/pet-chat-bootstrap", () => ({ mountDefaultPetChatApp: mountChatMock }));
@@ -36,6 +39,12 @@ vi.mock("../shell/pet-chat-window", () => ({
 	PET_CHAT_LOCATE_MESSAGE_EVENT: "z-pet://chat/locate-message",
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: listenMock, emit: emitMock }));
+vi.mock("../shell/pet-chat-event-relay", () => ({
+	listenAuthenticatedChatEvent: async (eventName: string, handler: (event: { payload: unknown }) => void) => {
+		listeners.set(eventName, handler);
+		return unlistenVisibilityMock;
+	},
+}));
 
 import { mountChatView } from "./chat-view";
 
@@ -47,7 +56,7 @@ describe("chat view connection handoff", () => {
 		Object.defineProperty(window, "__TAURI_INTERNALS__", { configurable: true, value: {} });
 		contextMock.mockResolvedValue({ installedAssetRegistry: {}, appearance: {} });
 		mountChatMock.mockResolvedValue({
-			controller: { applyConnectionIntent: applyIntentMock, dispose: disposeMock },
+			controller: { applyConnectionIntent: applyIntentMock, dispose: disposeMock, setWindowHidden: setWindowHiddenMock },
 		});
 		listenMock.mockImplementation(async (eventName: string, handler: (event: { payload: unknown }) => void) => {
 			listeners.set(eventName, handler);
@@ -104,7 +113,7 @@ describe("chat view connection handoff", () => {
 			readPending = options.readPendingConnectionIntent;
 			await mountingDelay;
 			expect(readPending()).toEqual({ intentId: "intent-b", configurationId: "account-b", modelId: "b-2" });
-			return { controller: { applyConnectionIntent: applyIntentMock, dispose: disposeMock } };
+			return { controller: { applyConnectionIntent: applyIntentMock, dispose: disposeMock, setWindowHidden: setWindowHiddenMock } };
 		});
 		const mounting = mountChatView(document.createElement("div"));
 		await vi.waitFor(() => expect(mountChatMock).toHaveBeenCalledOnce());
@@ -136,5 +145,23 @@ describe("chat view connection handoff", () => {
 			initialConnectionIntent: undefined,
 		}));
 		expect(applyIntentMock).not.toHaveBeenCalled();
+	});
+
+	it("applies the latest native visibility event to the same controller", async () => {
+		let resolveContext!: (context: unknown) => void;
+		contextMock.mockReturnValue(new Promise((resolve) => { resolveContext = resolve; }));
+		const mounting = mountChatView(document.createElement("div"));
+		await vi.waitFor(() => expect(contextMock).toHaveBeenCalledOnce());
+		listeners.get(PET_CHAT_WINDOW_HIDDEN_EVENT)?.({ payload: { revision: 1 } });
+		resolveContext({ installedAssetRegistry: {}, appearance: {} });
+		await mounting;
+
+		listeners.get(PET_CHAT_WINDOW_SHOWN_EVENT)?.({ payload: { revision: 2 } });
+		listeners.get(PET_CHAT_WINDOW_HIDDEN_EVENT)?.({ payload: { revision: 1 } });
+		expect(setWindowHiddenMock.mock.calls).toEqual([[true], [false]]);
+		expect(mountChatMock).toHaveBeenCalledOnce();
+		expect(disposeMock).not.toHaveBeenCalled();
+		window.dispatchEvent(new Event("beforeunload"));
+		expect(unlistenVisibilityMock).toHaveBeenCalledTimes(2);
 	});
 });

@@ -1,6 +1,6 @@
 import type { AiPetActionSuggestedEvent } from "../ai/ai-chat-events";
 import { PET_FLIP_TRANSITION_MS, PET_PRESENCE_HEARTBEAT_INTERVAL_MS } from "../runtime/pet-runtime-contract";
-import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
+import { getAiChatPresenceLeaseId, type AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
 import { PET_CHAT_THINKING_MIN_VISIBLE_MS } from "./pet-chat-thinking-presence-visibility";
 
 // Leave a readable frame after the standard flip, not just time spent flipping.
@@ -12,15 +12,10 @@ type StartSignal = Extract<AiChatPresenceFeedbackSignal, { type: "presence-start
 interface Options {
   dispatchPresence(signal: AiChatPresenceFeedbackSignal): Promise<void>;
   dispatchAction(event: AiPetActionSuggestedEvent): Promise<void>;
+  dispatchDesktopPresence?(signal: AiChatPresenceFeedbackSignal): Promise<void>;
+  dispatchDesktopAction?(event: AiPetActionSuggestedEvent): Promise<void>;
   onPresenceError(signal: AiChatPresenceFeedbackSignal, error: unknown): void;
   onActionError(error: unknown): void;
-}
-
-function samePresence(left: AiChatPresenceFeedbackSignal, right: AiChatPresenceFeedbackSignal): boolean {
-  return left.conversationId === right.conversationId
-    && left.messageId === right.messageId
-    && left.turnId === right.turnId
-    && left.slot === right.slot;
 }
 
 /** Serializes visual feedback only; chat text and execution facts never wait here. */
@@ -29,9 +24,22 @@ export function createPetChatFeedbackPresentation(options: Options) {
   let generation = 0;
   let disposed = false;
   let waitingForApproval = false;
+  let onDesktop = false;
+  let requestedDesktop = false;
   let releaseWait: (() => void) | undefined;
   let active: { signal: StartSignal; startedAt: number; minVisibleMs: number } | undefined;
   let heartbeatTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function dispatchPresence(signal: AiChatPresenceFeedbackSignal): Promise<void> {
+    const dispatch = onDesktop && options.dispatchDesktopPresence
+      ? options.dispatchDesktopPresence
+      : options.dispatchPresence;
+    return dispatch(signal);
+  }
+
+  function ownsPresence(signal: AiChatPresenceFeedbackSignal): boolean {
+    return active !== undefined && getAiChatPresenceLeaseId(active.signal) === getAiChatPresenceLeaseId(signal);
+  }
 
   function clearHeartbeat(): void {
     clearTimeout(heartbeatTimer);
@@ -48,13 +56,25 @@ export function createPetChatFeedbackPresentation(options: Options) {
       if (active !== owner || generation !== ownerGeneration) return;
       const signal: AiChatPresenceFeedbackSignal = { ...owner.signal, type: "presence-renewed" };
       try {
-        await options.dispatchPresence(signal);
+        await dispatchPresence(signal);
       } catch (error) {
         options.onPresenceError(signal, error);
       } finally {
         if (active === owner && generation === ownerGeneration) scheduleHeartbeat();
       }
     }, PET_PRESENCE_HEARTBEAT_INTERVAL_MS);
+  }
+
+  async function startPresence(signal: StartSignal): Promise<void> {
+    const startedGeneration = generation;
+    clearHeartbeat();
+    await dispatchPresence(signal);
+    active = {
+      signal,
+      startedAt: Date.now(),
+      minVisibleMs: signal.slot === "working" ? PET_CHAT_WORKING_MIN_VISIBLE_MS : 0,
+    };
+    if (startedGeneration === generation) scheduleHeartbeat();
   }
 
   function enqueue(effect: () => Promise<void>, onError: (error: unknown) => void): void {
@@ -68,7 +88,7 @@ export function createPetChatFeedbackPresentation(options: Options) {
     if (!previous) return;
     const signal: AiChatPresenceFeedbackSignal = { ...previous.signal, type: "presence-ended", reason };
     try {
-      await options.dispatchPresence(signal);
+      await dispatchPresence(signal);
     } catch (error) {
       options.onPresenceError(signal, error);
     }
@@ -83,30 +103,41 @@ export function createPetChatFeedbackPresentation(options: Options) {
   }
 
   return {
+    setOnDesktop(nextOnDesktop: boolean): void {
+      if (disposed || requestedDesktop === nextOnDesktop) return;
+      requestedDesktop = nextOnDesktop;
+      const scheduledGeneration = generation;
+      releaseWait?.();
+      enqueue(async () => {
+        if (onDesktop === requestedDesktop) return;
+        const previous = active?.signal;
+        await stopActive("superseded");
+        onDesktop = requestedDesktop;
+        if (previous && generation === scheduledGeneration && !waitingForApproval && !disposed) {
+          await startPresence(previous).catch((error) => options.onPresenceError(previous, error));
+        }
+      }, options.onActionError);
+    },
+
     enqueuePresence(signal: AiChatPresenceFeedbackSignal): void {
       if (disposed || waitingForApproval) return;
       const scheduledGeneration = generation;
       enqueue(async () => {
         if (scheduledGeneration !== generation) return;
         if (signal.type === "presence-renewed") {
-          if (active && samePresence(active.signal, signal)) await options.dispatchPresence(signal);
+          if (ownsPresence(signal)) await dispatchPresence(signal);
           return;
         }
         if (signal.type === "presence-started") {
-          clearHeartbeat();
-          await options.dispatchPresence(signal);
-          active = {
-            signal,
-            startedAt: Date.now(),
-            minVisibleMs: signal.slot === "working" ? PET_CHAT_WORKING_MIN_VISIBLE_MS : 0,
-          };
-          if (scheduledGeneration === generation) scheduleHeartbeat();
+          await startPresence(signal);
           return;
         }
 
-        const previous = active && samePresence(active.signal, signal) ? active : undefined;
+        const previous = ownsPresence(signal) ? active : undefined;
         const canWait = signal.reason === "execution-ended" || signal.reason === "first-text-delta" || signal.reason === "completed";
-        const remainingMs = previous && canWait ? Math.max(0, previous.minVisibleMs - (Date.now() - previous.startedAt)) : 0;
+        const remainingMs = previous && canWait && requestedDesktop === onDesktop
+          ? Math.max(0, previous.minVisibleMs - (Date.now() - previous.startedAt))
+          : 0;
         if (remainingMs > 0) {
           await new Promise<void>((resolve) => {
             const timer = setTimeout(finish, remainingMs);
@@ -120,7 +151,7 @@ export function createPetChatFeedbackPresentation(options: Options) {
         }
         if (scheduledGeneration !== generation) return;
         if (previous) clearHeartbeat();
-        await options.dispatchPresence(signal);
+        await dispatchPresence(signal);
         if (previous) {
           active = undefined;
         }
@@ -131,7 +162,11 @@ export function createPetChatFeedbackPresentation(options: Options) {
       if (disposed || waitingForApproval) return;
       const scheduledGeneration = generation;
       enqueue(async () => {
-        if (scheduledGeneration === generation) await options.dispatchAction(event);
+        if (scheduledGeneration !== generation) return;
+        const dispatch = onDesktop && options.dispatchDesktopAction
+          ? options.dispatchDesktopAction
+          : options.dispatchAction;
+        await dispatch(event);
       }, options.onActionError);
     },
 
