@@ -20,12 +20,12 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0010](./doing/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-11-29 |
+| [ZP-2026-0185](./doing/ZP-2026-0185-module-boundaries-and-architecture-governance.md) | 模块边界与架构治理路线 | 2026-11-29 |
 
 ## ready
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0185](./ready/ZP-2026-0185-module-boundaries-and-architecture-governance.md) | 模块边界与架构治理路线 | 2026-11-28 |
 | [ZP-2026-0186](./ready/ZP-2026-0186-chat-window-background-task-continuation.md) | 收起聊天窗口后继续执行桌宠任务 | 2026-11-28 |
 | [ZP-2026-0166](./ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) | GitHub 发行镜像与双源更新接入 | 2026-11-03 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |

@@ -4,7 +4,7 @@ Priority: P2
 Title: 模块边界与架构治理路线
 Owner: qzq
 Created: 2026-11-28
-Updated: 2026-11-28
+Updated: 2026-11-29
 Scope: architecture-map, module-ownership, dependency-boundaries, governance
 Source: 2026-11-28 用户要求复核项目架构并制定长期模块治理方案
 Parent: -
@@ -16,11 +16,11 @@ Related: ZP-2026-0109, ZP-2026-0151, ZP-2026-0163, docs/material/reports/archite
 
 ## 当前交接摘要
 
-2026-11-28 完成只读架构复核和顶层治理设计。当前结论是项目已有模块化单体骨架，桌宠运行时、动作契约、AI Gateway、用户数据存储、Tauri 权限和若干 Rust 子域已有可验证边界。主要治理缺口集中在领域 owner 地图不完整、少数目录双向耦合、正式 UI 复用 playground 实现，以及部分组合根和 native 服务枢纽承载较多流程。
+2026-11-29 已进入执行。当前已核实代码地图的既有覆盖范围、任务验收与状态规则；并行审阅正在逐一核对前端 owner / 依赖边、native command domain 和现有 AST 边界测试。当前结论仍以代码、测试和本轮验证为准。
 
 最近两轮专项审阅发生在 2026-10-24 和 2026-11-02。11-02 审阅的七项问题已由 [ZP-2026-0163](../done/ZP-2026-0163-async-state-and-image-contract-hardening.md) 修复并加入回归。该审阅没有复核 10-24 报告中的全部二十项发现，本路线不默认把历史审计当作完整销项证据。
 
-下一步先交付当前目录 / native command domain 的 ownership map 和允许依赖方向，再按 map 中发现的高价值 seam 创建独立实现子任务。当前任务承接全局路线和验收，不把多个领域重构塞进同一切片。
+当前阶段交付：完成 Wave 1 owner map 与依赖例外清单，校准架构地图并加入代码锚点；随后根据可执行规则与实际调用 seam 推进可独立验收的收敛切片。
 
 ## 目标
 
