@@ -1553,6 +1553,53 @@ describe("console app", () => {
 		expect(toastControllerShowMock).not.toHaveBeenCalled();
 	});
 
+	it("surfaces a previous abnormal run as a single inline reminder in the diagnostic report row", async () => {
+		const mountWithNotice = async (classification: string) => {
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			tauriInvokeMock.mockImplementation(async (command: string) => {
+				if (command === "diagnostics_get_runtime_summary") {
+					return {
+						previousRun: {
+							classification,
+							runId: `run-${classification}`,
+							panicDigest: null,
+						},
+					};
+				}
+				return undefined;
+			});
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+			await vi.waitFor(() => {
+				expect(
+					root.querySelector<HTMLElement>("[data-previous-run-notice]")?.hidden,
+				).toBe(false);
+			});
+			return root;
+		};
+
+		const uncleanRoot = await mountWithNotice("unclean");
+		const uncleanNotice = uncleanRoot.querySelector<HTMLElement>(
+			"[data-previous-run-notice]",
+		)!;
+		expect(uncleanNotice.textContent).toBe(
+			"上次未正常关闭，原因未确定；详情见导出的诊断报告。",
+		);
+		const copy = uncleanNotice.closest(".pet-ui-settings-row__copy");
+		expect(copy?.querySelector("strong")?.textContent).toBe("诊断报告");
+
+		const panicRoot = await mountWithNotice("panic-evidence");
+		expect(
+			panicRoot.querySelector<HTMLElement>("[data-previous-run-notice]")
+				?.textContent,
+		).toBe("上次运行记录到 panic 并未正常退出；详情见导出的诊断报告。");
+	});
+
 	it("keeps export retryable after cancellation and save failure", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
