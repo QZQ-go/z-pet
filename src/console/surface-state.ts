@@ -1,9 +1,9 @@
-import {
-	type PetConsoleSection,
-	type PetGallerySourceFilter,
-	type PetGalleryUsageFilter,
-	isPetConsoleSection,
-} from "./panels";
+import { isPetConsoleSection, type PetConsoleSection } from "./section-contract";
+import type {
+	GalleryDeleteRequest,
+	PetGallerySourceFilter,
+	PetGalleryUsageFilter,
+} from "./gallery-contract";
 import type { SuiteSpaceProbeState } from "../assistant/assistant-space-client";
 
 export interface ConsoleSurfaceStateSnapshot {
@@ -24,11 +24,6 @@ export interface ConsoleSurfaceStateSnapshot {
 	recentlyImportedSuiteId: string | null;
 	isExportingSuitePackage: boolean;
 	isImportingSuitePackage: boolean;
-}
-
-export interface GalleryDeleteRequest {
-	suiteId: string;
-	itemIds: readonly string[];
 }
 
 export interface ConsoleSurfaceStateController {

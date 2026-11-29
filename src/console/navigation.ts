@@ -1,7 +1,7 @@
 import type { ActionEditorPanelState } from "./action-editor-panel";
 import { resetActionEditorPickerState } from "./action-editor-panel";
 import { resetActionTemplatePanelState } from "./action-editor-assets-state";
-import { isPetConsoleSection, type PetConsoleSection } from "./panels";
+import { isPetConsoleSection, type PetConsoleSection } from "./section-contract";
 
 export interface MountConsoleNavigationOptions {
 	root: HTMLElement;

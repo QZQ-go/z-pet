@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-11-29
-> 更新触发：核实并补齐前端目录 / native command domain owner、依赖边与聊天数据库 profile 路径
+> 更新触发：核实并补齐前端目录 / native command domain owner、Console contract owner、依赖边与聊天数据库 profile 路径
 > Verified: 2026-11-29
 > Code-Anchor: src/main.ts#loadViewBootstrap
 > Code-Anchor: src/pet-app.ts#mountPetApp
@@ -43,7 +43,7 @@
 当前 `src/` 的主要职责目录如下：
 
 - `pet-app/`：主桌宠窗口装配层 helper，包括初始状态派生、初始渲染、DOM 元素收集、preferences snapshot 应用、runtime 创建接线、runtime preference sync、scale style、layout contract、window layout sync、control surface controller 及其 menu / resize / window action helper、chat action bridge、visual geometry 和窗口事件接线
-- `console/`：独立控制台 surface，包括 markup 渲染、render model、section interaction context、导航、surface state、preferences state、AI settings state / wiring、suite / gallery / divider / action editor / persona / traits 面板交互、toast 和测试 helper
+- `console/`：独立控制台 surface。`section-contract.ts` 拥有 section metadata、导航分组与 active-section policy。`surface-state.ts` 拥有当前 section 和临时 Gallery state，`navigation.ts` 负责导航事件与切换副作用。`gallery-contract.ts` 拥有 Gallery filter 与 deletion request 类型。`app-render-model.ts` 组装 renderer view model，`app-rendering.ts` 与 `panels.ts` 拥有 markup，`app.ts` 是组合根。其他模块承接 preferences state、AI settings state / wiring、suite / gallery / divider / action editor / persona / traits 面板交互、toast 和测试 helper
 - `lab/`：Hatch / 桌宠实验室 authoring workspace 的冻结实现，承接历史生成任务、内部人设图 / 槽位素材 / 配置页、provider 凭据和安装前审阅 UI；当前不作为产品入口挂载，独立 `?view=lab` 仅作为开发 fallback / 历史验证入口保留
 - `ai/`：AI Gateway、provider / model 连接绑定、Tauri runner、凭据边界、设置与连接诊断、聊天运行事件和 AI 动作意图 dispatcher；provider 执行由 native Pi 层与 `ops/pi/` worker 承接，前端不再保留 AI SDK 执行器
 - `runtime/`：桌宠行为运行时、调度器、编排器、motion contract / lifecycle、renderer、stage、mode state、反馈语义、hit test 和 runtime-facing projection contract
@@ -76,7 +76,7 @@
 | --- | --- | --- | --- |
 | `bootstrap/`, `main.ts` | `main.ts#loadViewBootstrap` 选择 bootstrap；`bootstrap/` 提供各 view entry | 无业务持久化；surface 各自 mount | 下游是正式 surface 与开发 view；测试覆盖入口路由。正式启动 adapter |
 | `pet-app/`, `pet-app.ts` | `pet-app.ts#mountPetApp` 与 `pet-app/` 主桌宠装配 helpers | 主窗口 composition root；通过 preferences repository / runtime client 接线 | 下游 runtime、state、asset-store、shell；主桌宠回归在 `pet-app/`。正式 surface |
-| `console/` | `console/app.ts#mountPetConsoleApp` 与 section render / interaction API | 控制台 composition root；业务数据经各领域 repository / service | 下游 state、suite、action-authoring、gallery、AI、assistant、skills、update、shell；测试共置 `console/`。正式 surface |
+| `console/` | `console/app.ts#mountPetConsoleApp`。section metadata 与导航 policy 由 `section-contract.ts` 持有。Gallery filter / deletion request 类型由 `gallery-contract.ts` 持有 | `surface-state.ts` 持有当前 section 与 transient Gallery state。`app-render-model.ts` 组装 renderer view model。`app-rendering.ts` / `panels.ts` 拥有 markup。`app.ts` 是 composition root | 下游 state、suite、action-authoring、gallery、AI、assistant、skills、update、shell。state 不依赖 markup renderer，AST boundary test 区分 contract 的 type / value import。测试共置 `console/`。正式 surface |
 | `chat/` | `pet-chat-app.ts#mountPetChatApp`；会话模型与 persistence controller | chat composition root；桌面会话由 native SQLite store 持久化，浏览器使用 sandbox / memory adapter | 下游 AI、assistant、state、shell、runtime projection；测试共置 `chat/`。正式 surface |
 | `runtime/` | `pet-runtime.ts#createPetRuntime`、runtime contract / projection type / scheduler / renderer | 不拥有用户持久化；消费由 `pet-app/runtime-projection.ts` 组装的 runtime projection | 下游 asset-store、state 与 suite contracts；不依赖 surface 或 pet-app。测试共置。正式领域 |
 | `state/` | `pet-preferences-types.ts`、`pet-preferences-repository.ts` 和 `pet-preferences-repository-service.ts#createPetPreferencesRepositoryService` | 拥有 `PetPreferences` / `PetSuiteLibrary` 快照、active suite 投影、revision / CAS 与导入日志；桌面持久化由 profile/native repository 承接 | 下游 suite、runtime、asset-store、shell runtime detection 与 gallery operation；测试共置。正式用户状态领域 |
@@ -128,6 +128,7 @@ Tauri command facade 保留 IPC payload、command policy 和 host 调用边界�
 | --- | --- | --- |
 | `state → suite` | 类型依赖包括 `PetSuite`、动作组 V2、routes 与 portable DTO。值依赖包括单套组规范化、模板、迁移、投影及包暂存 / 导出 | `src/module-boundaries.test.ts` 拒绝 suite 到 state 的类型和值导入。在线安装由 `pet-app/install-executor.ts` 注入 suite 所声明的暂存、写入与 import journal 接口 |
 | `console → action-authoring`, `playground → action-authoring` | `console/app-rendering.ts` / `app-section-interactions.ts` 使用 feature API；`playground/pet-playground-registry.ts` 注册 standalone adapter | 已完成首批 owner 收敛。feature 对少量 console markup / select primitives 有窄依赖，surface composition 与 suite / runtime model 均不转交给 console |
+| `console state / navigation → section-contract`, `console Gallery state → gallery-contract` | `surface-state.ts`、`navigation.ts` 和 `panels.ts` 直接消费对应 contract。`section-contract-boundaries.test.ts` 用 TypeScript AST 检查 import 方向与 type / value kind | section metadata、导航 policy 与 Gallery filter / delete request shape 不再由 markup renderer 导出。surface state 不从 `panels.ts` 反向获取常量或类型，`panels.ts` 也不导入 surface state |
 | `runtime → state` | `runtime/pet-runtime.ts` 消费兼容的偏好常量，`runtime/pet-runtime-projection.ts` 使用 capability 类型 | runtime 配置由 `pet-app/runtime-projection.ts` 组装；runtime-facing shape 由 `runtime/pet-runtime-projection.ts` 定义 |
 | `runtime → suite` | `runtime/pet-runtime-projection.ts` type-imports action-group and route projection types from `suite/` | 这是当前 DTO 形状复用边，不带 suite package I/O；若 runtime DTO 不再需要 editor compatibility types，再独立评估迁移，不将类型重复落入 runtime |
 | `state → shell` | `state/pet-preferences-bootstrap.ts` 使用 `shell/runtime-environment.ts` | state bootstrap 通过 host runtime detection contract 选择 repository，不依赖主窗口组合目录；旧 `pet-app/runtime-environment.ts` 留作 re-export |

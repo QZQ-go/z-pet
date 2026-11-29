@@ -70,7 +70,7 @@ import {
 	PET_CONSOLE_NAVIGATE_EVENT,
 	type PetConsoleNavigateEventPayload,
 } from "../shell/pet-console-navigation";
-import { isPetConsoleSection, type PetConsoleSection } from "./panels";
+import { isPetConsoleSection, type PetConsoleSection } from "./section-contract";
 import {
 	createDefaultSuitePackageExporter,
 	createDefaultSuitePackageImporter,

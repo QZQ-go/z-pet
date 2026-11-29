@@ -77,14 +77,18 @@ import {
 	createSuiteScopedGalleryItems,
 	createSystemGalleryItems,
 	isDefaultPetSuite,
-	getPetConsoleSectionMeta,
 	renderConsoleSidebar,
 	renderGalleryPanel,
 	renderPetSuitePanel,
 	renderSuiteDeleteConfirmation,
 	resolveActivePetSuite,
-	type PetConsoleSection,
 } from "./panels";
+import { getPetConsoleSectionMeta, type PetConsoleSection } from "./section-contract";
+import type {
+	GalleryDeleteRequest,
+	PetGallerySourceFilter,
+	PetGalleryUsageFilter,
+} from "./gallery-contract";
 import {
 	renderPetTraitsPanel,
 	renderPetTraitsHeaderStatus,
@@ -124,14 +128,14 @@ export interface RenderConsoleMarkupOptions {
 	blueprintWorkspaceState: ActionWorkflowWorkspaceState;
 	actionTemplateState: ActionTemplatePanelState;
 	openGalleryMenuId: string | null;
-	gallerySourceFilter: import("./panels").PetGallerySourceFilter;
+	gallerySourceFilter: PetGallerySourceFilter;
 	gallerySearchQuery: string;
-	galleryUsageFilter: import("./panels").PetGalleryUsageFilter;
+	galleryUsageFilter: PetGalleryUsageFilter;
 	galleryPage: number;
 	gallerySelectionMode: boolean;
 	gallerySelectionSuiteId: string | null;
 	gallerySelectedItemIds: readonly string[];
-	pendingGalleryDeleteRequest: import("./surface-state").GalleryDeleteRequest | null;
+	pendingGalleryDeleteRequest: GalleryDeleteRequest | null;
 	isDeletingGalleryItems: boolean;
 	openSuiteMenuId: string | null;
 	openActionGroupMenuId: string | null;

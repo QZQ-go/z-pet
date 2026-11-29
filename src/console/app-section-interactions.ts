@@ -64,12 +64,9 @@ import type {
 } from "./ai-settings-state";
 import { mountDividerPanelInteractions } from "./divider-panel";
 import { mountGalleryPanelInteractions } from "./gallery-panel";
-import {
-	resolveActivePetSuite,
-	type PetConsoleSection,
-	type PetGallerySourceFilter,
-	type PetGalleryUsageFilter,
-} from "./panels";
+import { resolveActivePetSuite } from "./panels";
+import type { PetConsoleSection } from "./section-contract";
+import type { PetGallerySourceFilter, PetGalleryUsageFilter } from "./gallery-contract";
 import { mountSuitePanelInteractions } from "./suite-panel";
 import { mountSuitePreviewMotion } from "./suite-preview-lifecycle";
 import { createAppDataAssetGeometryResolver } from "../asset-store/pet-app-data-asset-geometry";
@@ -85,7 +82,7 @@ import { mountAssistantSkillsPanelInteractions } from "./assistant-skills-panel"
 import { createTauriSkillRegistryClient, type PetSkillRegistryClient } from "../skills/pet-skill-registry-client";
 import type { AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import { hasAddedAiChatModel } from "../ai/ai-first-run-setup";
-import type { GalleryDeleteRequest } from "./surface-state";
+import type { GalleryDeleteRequest } from "./gallery-contract";
 import type {
 	AssistantSpaceAdminClient,
 	SuiteSpaceProbeState,

@@ -71,6 +71,8 @@
 
 公共外壳首轮优化的实现与验收见 [ZP-2026-0033](../tasks/done/ZP-2026-0033-console-shell-refinement.md)；2026-09-27，维护者确认本轮页头操作区视觉作为当前控制台 UI 基调。
 
+实现 owner 与页面职责对应。`src/console/section-contract.ts` 定义 section、导航分组及内部动作创作 route 的高亮策略。`surface-state.ts` 保存当前 section 与临时 Gallery 筛选状态，`navigation.ts` 承接切换事件。`gallery-contract.ts` 定义 Gallery 筛选和批量删除请求的形状。`app-render-model.ts` 从各状态 owner 组装 view model，`app-rendering.ts` 与 `panels.ts` 生成 markup，`app.ts` 负责组合与生命周期。section state 和导航读取 contract，不依赖 markup renderer。
+
 要求：
 
 - 所有 section 使用同一套左侧导航，分组、顺序、图标与当前项保持一致；不再将蓝图或窄窗口的全局导航切成横栏。侧栏顶部保留品牌与当前套组入口。当前套组入口在悬停 / 聚焦时只做轻量点亮：淡青绿描边、几乎不可察觉的外发光和青绿 chevron，不把卡片压成灰底，也不用大范围光晕抢走画布注意力。
