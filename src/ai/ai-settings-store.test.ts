@@ -803,23 +803,49 @@ describe("AI settings store", () => {
     ])
   })
 
-  test("accepts only the supported thinking intensity settings", () => {
+  test("preserves the existing intensity settings and persists bounded reasoning profiles", () => {
     const store = createMemoryAiSettingsStore()
     const valid = store.saveConfiguration({
       providerId: "openai-compatible",
       servicePresetId: "deepseek",
       modelId: "deepseek-flash",
       apiFormat: "openai-chat-completions",
-      models: [{ id: "deepseek-flash", enabled: true, source: "recommended", thinkingIntensity: "light" }],
+      baseURL: "https://api.deepseek.com",
+      models: [{
+        id: "deepseek-flash",
+        enabled: true,
+        source: "recommended",
+        thinkingIntensity: "light",
+        reasoningProfile: {
+          source: "catalog",
+          capability: "supported",
+          control: "effort",
+          apiFormat: "openai-chat-completions",
+          servicePresetId: "deepseek",
+          endpointProfile: "deepseek-api",
+          baseURL: "https://api.deepseek.com",
+          thinkingLevelMap: { off: null, low: "low", medium: "medium", high: "high", max: "max", bogus: "unsafe" },
+        },
+      }],
     })
     expect(valid.models[0].thinkingIntensity).toBe("light")
+    expect(valid.models[0].reasoningProfile).toEqual({
+      source: "catalog",
+      capability: "supported",
+      control: "effort",
+      apiFormat: "openai-chat-completions",
+      servicePresetId: "deepseek",
+      endpointProfile: "deepseek-api",
+      baseURL: "https://api.deepseek.com",
+      thinkingLevelMap: { off: null, low: "low", medium: "medium", high: "high", max: "max" },
+    })
 
     const invalid = store.saveConfiguration({
       ...valid,
       id: "invalid-thinking-intensity",
       credentialRef: "ai-connection:invalid-thinking-intensity",
       serviceName: "Invalid thinking intensity",
-      models: [{ ...valid.models[0], thinkingIntensity: "medium" as never }],
+      models: [{ ...valid.models[0], thinkingIntensity: "turbo" as never }],
     })
     expect(invalid.models[0].thinkingIntensity).toBeUndefined()
   })

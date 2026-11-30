@@ -62,6 +62,19 @@ export type AiConnectionDiscoveryRecord = {
 
 export type AiConnectionModelSource = "recommended" | "remote" | "manual" | "legacy"
 export type AiModelThinkingIntensity = "auto" | "off" | "light" | "high" | "max"
+export type AiPiThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
+
+export type AiModelReasoningProfile = {
+  source: "catalog" | "manual"
+  capability: "unknown" | "unsupported" | "supported"
+  control: "toggle" | "effort" | "token-budget"
+  apiFormat: AiApiFormat
+  servicePresetId?: AiServicePresetId
+  endpointProfile?: string
+  baseURL?: string
+  thinkingLevelMap?: Partial<Record<AiPiThinkingLevel, string | null>>
+  tokenBudget?: { min: number; max: number; step?: number }
+}
 
 export type AiConnectionModel = {
   id: string
@@ -75,6 +88,8 @@ export type AiConnectionModel = {
   maxOutputTokens?: number
   /** Explicit per-model reasoning policy. Omitted legacy values resolve to Auto. */
   thinkingIntensity?: AiModelThinkingIntensity
+  /** Capability comes from a protocol- and endpoint-bound catalog or user declaration. */
+  reasoningProfile?: AiModelReasoningProfile
   supportsToolCalls?: boolean
   supportsVision?: boolean
   lastSeenAt?: string
@@ -357,6 +372,45 @@ function isAiModelThinkingIntensity(value: unknown): value is AiModelThinkingInt
   return value === "auto" || value === "off" || value === "light" || value === "high" || value === "max"
 }
 
+function sanitizeAiModelReasoningProfile(value: unknown, providerId: AiTextStreamProviderId): AiModelReasoningProfile | undefined {
+  const candidate = readRecord(value)
+  if ((candidate.source !== "catalog" && candidate.source !== "manual")
+    || (candidate.capability !== "unknown" && candidate.capability !== "unsupported" && candidate.capability !== "supported")
+    || (candidate.control !== "toggle" && candidate.control !== "effort" && candidate.control !== "token-budget")) return undefined
+
+  const apiFormat = sanitizeAiModelApiFormat(providerId, candidate.apiFormat)
+  if (!apiFormat) return undefined
+  const profile: AiModelReasoningProfile = {
+    source: candidate.source,
+    capability: candidate.capability,
+    control: candidate.control,
+    apiFormat,
+  }
+  if (isAiServicePresetId(candidate.servicePresetId)) profile.servicePresetId = candidate.servicePresetId
+  if (typeof candidate.endpointProfile === "string" && candidate.endpointProfile.length <= 128) {
+    profile.endpointProfile = candidate.endpointProfile
+  }
+  if (typeof candidate.baseURL === "string" && candidate.baseURL.length <= 2048) profile.baseURL = candidate.baseURL
+
+  const sourceLevels = readRecord(candidate.thinkingLevelMap)
+  const levels: AiModelReasoningProfile["thinkingLevelMap"] = {}
+  for (const level of ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const) {
+    const mapped = sourceLevels[level]
+    if (mapped === null || (typeof mapped === "string" && mapped.length <= 32)) levels[level] = mapped
+  }
+  if (Object.keys(levels).length) profile.thinkingLevelMap = levels
+
+  const budget = readRecord(candidate.tokenBudget)
+  const { min, max, step } = budget
+  if (typeof min === "number" && Number.isSafeInteger(min)
+    && typeof max === "number" && Number.isSafeInteger(max)
+    && min > 0 && max >= min && max <= 1_000_000
+    && (step === undefined || (typeof step === "number" && Number.isSafeInteger(step) && step > 0 && step <= max))) {
+    profile.tokenBudget = { min, max, ...(step === undefined ? {} : { step }) }
+  }
+  return profile
+}
+
 function readOptionalTrimmedString(value: unknown): string | undefined {
   if (typeof value !== "string") {
     return undefined
@@ -462,6 +516,7 @@ function sanitizeAiConnectionModel(
   const supportsToolCalls = readOptionalBoolean(candidate.supportsToolCalls)
   const supportsVision = readOptionalBoolean(candidate.supportsVision)
   const thinkingIntensity = isAiModelThinkingIntensity(candidate.thinkingIntensity) ? candidate.thinkingIntensity : undefined
+  const reasoningProfile = sanitizeAiModelReasoningProfile(candidate.reasoningProfile, providerId)
 
   if (displayName) {
     model.displayName = displayName
@@ -477,6 +532,9 @@ function sanitizeAiConnectionModel(
   }
   if (thinkingIntensity) {
     model.thinkingIntensity = thinkingIntensity
+  }
+  if (reasoningProfile) {
+    model.reasoningProfile = reasoningProfile
   }
   if (typeof supportsToolCalls === "boolean") {
     model.supportsToolCalls = supportsToolCalls

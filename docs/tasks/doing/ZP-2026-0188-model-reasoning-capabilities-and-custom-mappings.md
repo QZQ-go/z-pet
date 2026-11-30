@@ -11,6 +11,12 @@ Related: ZP-2026-0180, docs/architecture/ai/ai-provider-configuration.done.md, d
 
 # 全模型思考能力设置与自定义端点映射
 
+## 当前交接摘要
+
+能力目录 DTO 与模型持久化 profile 的首个切片已实现并提交前验证。Pi 目录中的 reasoning、有限 compat 和 thinkingLevelMap 已进入前端 DTO；只有 provider、API 格式、endpoint profile 和预设地址一致时才投影。设置存储支持有界、非可执行的 profile 字段，旧设置仍按自动处理，现有请求档位白名单继续生效。
+
+剩余工作包括目录能力到模型池行内菜单的接线、四协议 worker 参数映射及拒绝不支持值、自定义端点声明式能力 / body 映射、连接测试默认行为与 UI / 集成验证。当前代码入口为 `src/ai/ai-model-catalog.ts`、`src/ai/ai-settings-store.ts` 与对应测试。
+
 ## 目标
 
 让 AI 设置页面按当前模型、服务商目录、请求协议和端点显示实际可用的思考控制，并把按模型保存的选择可靠地映射到普通聊天和标题生成请求。覆盖随包 Pi 模型目录中可验证的能力，也为自定义 / 代理 / 本地端点提供用户可维护的模型级能力声明与请求参数映射。
