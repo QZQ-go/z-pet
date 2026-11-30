@@ -10,7 +10,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0183](./verifying/ZP-2026-0183-assistant-chat-tool-approvals.md) | 移除助理聊天中的工具卡片，统一宿主授权入口 | 2026-11-28 |
-| [ZP-2026-0184](./verifying/ZP-2026-0184-suite-idle-motion-authoring-and-rollout.md) | 让砂金默认使用上下呼吸，并支持作者为其他套组选择静息动效 | 2026-11-28 |
 | [ZP-2026-0176](./verifying/ZP-2026-0176-windows-nsis-in-place-install.md) | Windows NSIS 原位安装与升级体验 | 2026-11-24 |
 | [ZP-2026-0177](./verifying/ZP-2026-0177-visible-pet-scale-normalization.md) | 按可见主体统一桌宠缩放 | 2026-11-24 |
 | [ZP-2026-0174](./verifying/ZP-2026-0174-quick-reply-expression-lifetime.md) | 让桌面快捷回复的表情随气泡收起 | 2026-11-21 |
