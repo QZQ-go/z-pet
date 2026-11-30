@@ -61,7 +61,7 @@ Related: ZP-2026-0173、ZP-2026-0177
 
 砂金可试用约 **1.5–3 小时**。通用作者工具与应用内 Hatch 合计另需 **4–8 小时**。预留约 **1–2 小时** 做第二角色、全量检查与交接，按现有实现、素材可复用且无重大回归估算，全部约 **1–2 个工作日**。若上游工具需要修复，砂金仍可先通过 Studio 独立交付。
 
-实机验收已于 2026-11-30 完成，任务移入 done。正式上架或随应用发版按既有发布流程另行安排。作者工具 0.3.2 提交目前仅在本机 master，推送该提交需要维护者安排上游发布；Studio 的 0.7.5 manifest 改动同样未提交，应尽快提交推送以免再次丢失。Windows 实验性 DComp 有独立的上下位移实现，跟随 [DComp 路线](../deferred/ZP-2026-0006-dcomp-revival-roadmap.md)；本任务以 WebView 为验收范围。
+实机验收已于 2026-11-30 完成，任务移入 done。正式上架或随应用发版按既有发布流程另行安排。2026-11-30 经维护者确认完成两项上游补推：z-pet-tool 0.3.2 的原始未推送提交（`3504e2c`）在本机丢失，由主仓 vendor 副本逐字节重建为 `1f59cac1` + `524ff1a1` 并推送 `origin/master`，锁文件 `sourceCommit` 已改指重建提交（vendor 内容哈希不变）；Studio 的 0.7.5 manifest 与 README 以提交 `559257c` 发布并打附注标签 `aventurine-waveflair/v0.7.5`。Windows 实验性 DComp 有独立的上下位移实现，跟随 [DComp 路线](../deferred/ZP-2026-0006-dcomp-revival-roadmap.md)；本任务以 WebView 为验收范围。
 
 
 ## 本轮验收证据（2026-11-28）

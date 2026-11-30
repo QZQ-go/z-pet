@@ -34,8 +34,11 @@ The files listed in `ops/authoring/zpet-tool-v2.lock.json` and copied under
 `ops/authoring/vendor/zpet-tool-v2/` are maintained by qzq and licensed under
 the MIT License. The complete license is bundled as
 `licenses/zpet-tool-v2-MIT.txt`. The lock file records source commit
-`3504e2c093eb8d7bd9380a4bcc105cf8686ff711` from `QZQ/z-pet-tool` and the
-exact file hashes.
+`524ff1a1d69c5abe884e50e8ff1a72c2ec7ef145` from `QZQ/z-pet-tool` and the
+exact file hashes. The original unpushed 0.3.2 upstream commit
+(`3504e2c093eb8d7bd9380a4bcc105cf8686ff711`) was lost locally on 2026-11-30;
+upstream master was reconstructed byte-identical from these vendored copies,
+so the pinned commit changed while every vendored file hash stayed the same.
 
 ## Windows installer template
 
