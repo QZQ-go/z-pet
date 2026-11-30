@@ -32,12 +32,13 @@
 
 ## 阶段 2 扫描完整 Git 历史和所有公开对象
 
-- [x] 对将公开的全部分支、tag、其他 refs 和 Git 对象执行凭据、个人信息、内部路径、私有日志与用户数据扫描。（2026-11-29 第一轮完成，覆盖 `main` / `dev` / `zp-0181` / tag `v0.2.4`，见下方进展记录）
-- [x] 检查已删除文件仍留在 Git 历史中的内容，不能只扫描当前工作树。（gitleaks 全差异扫描 + pickaxe 复核，已删除文件中的内网 IP 已定位并记录）
-- [ ] 检查 Git LFS、子模块引用、Git notes、release/tag 说明和仓库附件等 Git 外或 refs 外的公开对象。（LFS、子模块、notes、tag 说明已核清为无敏感内容；Gitea 仓库附件不在本地 Git 内，待发行侧检查）
-- [x] 对扫描结果逐项分类，保留脱敏报告和扫描工具版本、扫描范围、基线 commit。（gitleaks 8.30.1，基线 `0bf54be6`，脱敏报告 `local/history-scan/2026-11-29/report.md`）
-- [ ] 若发现真实凭据或敏感数据，先停止迁移。撤销或轮换凭据，评估 Git 历史清理及其对 commit、tag 和既有下载链接的影响，再重新扫描。（未触发：第一轮未发现真实凭据）
-- [ ] 若为清理敏感内容而重写历史，重新生成 refs 对照表并明确旧 commit/tag 的失效关系，不把重写后的历史描述为与旧历史哈希一致。（未触发：当前无重写需求）
+- [ ] 对最终将公开的全部分支、tag、其他 refs 和 Git 对象复扫凭据、个人信息、内部路径、私有日志与用户数据。显式检查合并提交相对各父提交的差异，并覆盖首轮基线之后的增量。
+- [x] 检查已删除文件仍留在 Git 历史中的内容。首轮已用历史补丁扫描与 pickaxe 定位已删除文件中的内网地址。
+- [ ] 检查 Git LFS、子模块引用、Git notes、release/tag 说明和仓库附件等 Git 外或 refs 外的公开对象。（LFS、子模块、notes、tag 说明已核清为无敏感内容，Gitea 仓库附件待发行侧检查）
+- [x] 对首轮扫描结果逐项分类，保留脱敏报告、扫描工具版本、扫描范围和基线 commit。
+- [x] 由维护者决定是否重写历史。2026-11-29 确认保留现有 Git 历史，接受历史提交中的作者邮箱和本机路径随源码公开，按原有 commit SHA 和 tag 迁移。
+
+若后续发现真实凭据或其他须处理的敏感数据，先停止迁移。对真实凭据先撤销或轮换，再评估是否需要清理相关历史。若需重写历史，记录对 commit、tag、发行记录和既有下载链接的影响，生成新旧 refs 对照并重新扫描。
 
 **阶段通过条件**
 
@@ -45,7 +46,9 @@
 
 ### 进展记录
 
-- 2026-11-29：第一轮全历史扫描完成（gitleaks 8.30.1，基线 `0bf54be61a64e65079d75340b595b4b2e18d145b`）。2599 个非 merge 提交经 gitleaks 扫描，153 个 merge 差异及凭据类文件名、内网 IP、内部路径、用户数据文件名另行补扫；**未发现真实凭据**，8 条 gitleaks 命中均为测试假数据，无需轮换凭据，历史重写无触发条件。次级发现（待决策）：作者邮箱 `qzq-go@qq.com`（2751 个提交）、`/Users/qzq` 家目录路径、`mac2` / `Magic` 机器名、`qzq.zone` / `qzq.world` 服务器地址与 NAS 挂载路径；现存测试中的 `192.168.1.8`、`192.168.31.66` 与 docs/logs 台账中的 `100.66.x` 组网地址。阶段 2 完成前仍需：次级发现处理决策、维护者审阅后复扫、Gitea 仓库附件检查。脱敏报告：`local/history-scan/2026-11-29/report.md`（本地留存，原始 gitleaks JSON 同目录）。
+- 2026-11-29 首轮扫描使用 gitleaks 8.30.1，基线为 `0bf54be61a64e65079d75340b595b4b2e18d145b`，覆盖当时的 `main`、`dev`、`zp-0181` 和 tag `v0.2.4`。2599 个非合并提交的补丁产生 8 条命中，经核实均为测试数据。另行核对了凭据类文件名、内部地址、路径和用户数据文件名。个人和内部运维信息在此按类别记录，命中明细随本地脱敏报告保存在 `local/history-scan/2026-11-29/report.md`。
+- 2026-11-29 复核发现首轮合并提交补扫命令未输出补丁。以本地 `dev` 的 `8e4763a7` 为记录基线，用 gitleaks 8.30.1 和 `--all --merges --diff-merges=separate` 补扫本地可见 refs 的 153 个合并提交。34 条命中均与首轮已确认的测试数据一致。
+- 最终公开前，仍须对候选 refs 完成复扫和维护者审阅，并检查 Gitea 仓库附件。当前公开文件中的私人运维信息按阶段 3 审查。
 
 ## 阶段 3 审查公开文件和本机运维资料
 
@@ -108,24 +111,22 @@
 
 ## 阶段 6 迁移 CI 并验证仓库安全配置
 
-- [ ] 将 Gitea Actions workflow 改造为 GitHub Actions 工作流，明确 push、Pull Request 和手动任务的触发范围。
-- [ ] 不直接照搬 Gitea `pull_request_target` 与自托管 runner 组合。审查 fork PR 的执行权限、token 权限、secret 暴露和缓存边界。
-- [ ] 为不可信 PR 使用最小权限和隔离执行环境，不让 PR 代码访问发布凭据、签名密钥或维护者机器上的私有数据。
-- [ ] 核对 Linux 检查、macOS Apple Silicon 构建和 Windows x64 编译/测试分别由哪些 runner 承担。Windows runner 当前不可用的限制必须有明确的人工验收安排或新的受控 runner。
-- [ ] 让 GitHub CI 覆盖仓库要求的 `npm test`、`npm run build`、`npm run docs:check`，并为受支持平台安排 Rust/Tauri 验证。
-- [ ] 在 GitHub 配置 `main` 分支保护、required checks、review 要求和 tag/release 权限，验证普通贡献者不能绕过门禁。
-- [ ] 逐项核查仓库 Actions 权限、环境保护、Secrets 和 release token。CI 测试不得使用生产 updater 私钥或生产发布凭据。
+2026-11-29 维护者确认首批 CI 方案。GitHub Actions 承担日常 PR 检查。macOS Apple Silicon 和 Windows x64 的 Rust/Tauri 验证首轮由受控环境人工执行，回执归入阶段 7。正式安装包的构建、签名、上传和 Gitea stable 更新清单推进继续由维护者按[发行清单](./release-checklist.md)手工触发。
+
+- [ ] 在 GitHub 托管的 Linux runner 上为 Pull Request 和约定分支的 push 运行 `npm test`、`npm run build` 和 `npm run docs:check`。
+- [ ] fork PR 通过 `pull_request` 在 GitHub 托管 runner 隔离运行。核查最小 token 权限、缓存边界和 Actions 配置，确认 PR 作业无法访问发布凭据、签名密钥或维护者机器。
+- [ ] 在 GitHub 配置 `main` 分支保护、必需检查、Review 要求和 tag/Release 权限，验证普通贡献者无法绕过门禁。
 
 **阶段通过条件**
 
-GitHub 上的 PR/推送检查实际运行，fork PR 不会获得发布凭据或访问受信任 runner。分支保护的必需检查与实际工作流名称一致。
+GitHub 上的 PR 和推送检查均有实际运行记录，fork PR 的隔离与权限已验证，分支保护的必需检查名称与实际运行的检查一致。
 
 ## 阶段 7 从干净公开克隆验证构建与测试
 
 - [ ] 在没有维护者个人缓存、私有凭据和私有 checkout 的干净环境克隆候选 GitHub 仓。
 - [ ] 按公开文档安装锁定依赖并运行通用测试、构建和文档检查。
 - [ ] 验证仓内固定的创作组件可按锁文件校验，Pi/Node、受管 Python 和其他外部构建资源均能从公开来源按哈希准备。
-- [ ] 在可用的 macOS Apple Silicon 与 Windows x64 环境验证 Tauri/Rust 编译和随包资源构建。对无法在 CI 覆盖的环节保存可复现人工验收记录。
+- [ ] 从候选 GitHub 仓干净克隆，在受控的 macOS Apple Silicon 与 Windows x64 环境手工验证 Rust/Tauri 编译和随包资源构建，分别记录候选 commit、环境、命令与结果。
 - [ ] 确认公开构建过程不会读取 `local/` 中的文件、个人凭据、私有 profile 或维护者机器特有路径。
 - [ ] 比较候选 GitHub 仓的测试和构建结果与当前受控主线，记录尚未覆盖的平台和限制。
 
