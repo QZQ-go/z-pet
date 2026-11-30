@@ -30,10 +30,10 @@
     },
     {
       "path": "references/interaction-design.md",
-      "sha256": "8e99214e0ceb66c537eed0f14e42cc39d63cb924f9c0e01945a2d13cf9008f7c",
+      "sha256": "5927867204d5d53742e023180a1881837eae06d3e6330590bf42cbf0272857e3",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/interaction-design.md",
-        "sha256": "8e99214e0ceb66c537eed0f14e42cc39d63cb924f9c0e01945a2d13cf9008f7c"
+        "sha256": "5927867204d5d53742e023180a1881837eae06d3e6330590bf42cbf0272857e3"
       }
     },
     {

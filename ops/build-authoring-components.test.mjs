@@ -48,7 +48,7 @@ describe('authoring component distribution build', () => {
 		expect(assembler).toMatchObject({
 			version: '0.3.2',
 			sourceRepository: 'QZQ/z-pet-tool',
-      sourceCommit: '3504e2c093eb8d7bd9380a4bcc105cf8686ff711',
+      sourceCommit: '524ff1a1d69c5abe884e50e8ff1a72c2ec7ef145',
 		});
 		expect(assembler.files).toHaveLength(4);
 

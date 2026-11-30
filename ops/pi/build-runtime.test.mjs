@@ -1,7 +1,8 @@
 import { PROTOCOL_VERSION } from "./agent.mjs";
 import { createHash } from "node:crypto";
-import { spawn } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { fork, spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
@@ -28,6 +29,104 @@ globalThis.fetch = async (url, init) => {
 };
 process.on("exit", () => process.stderr.write(JSON.stringify({ maxRssKiB: process.resourceUsage().maxRSS })));
 `;
+
+// Independent Node processes use real filesystem operations, with small distinct
+// resource sets so the test can detect mixed outputs without rebuilding the SDK.
+const buildFixture = `
+  import { once } from "node:events";
+  import fs from "node:fs/promises";
+  import { syncBuiltinESMExports } from "node:module";
+  import path from "node:path";
+  import { setTimeout } from "node:timers/promises";
+  import { buildRuntime } from ${JSON.stringify(new URL("./build-runtime.mjs", import.meta.url).href)};
+
+  const [outputDirectory, mode, writer] = process.argv.slice(2);
+  const writeFile = fs.writeFile;
+  const rename = fs.rename;
+  fs.writeFile = async (filename, ...args) => {
+    if (path.basename(filename) === "runtime-manifest.json" && mode === "write-fails") {
+      throw Object.assign(new Error("injected staging write failure"), { code: "EIO" });
+    }
+    if (path.basename(filename) === "worker.mjs" && mode === "compete") {
+      const marker = outputDirectory + ".writing";
+      await writeFile(marker, writer, { flag: "wx" });
+      try {
+        await setTimeout(150);
+        return await writeFile(filename, ...args);
+      } finally {
+        await fs.rm(marker);
+      }
+    }
+    return writeFile(filename, ...args);
+  };
+  fs.rename = async (source, target) => {
+    if (mode === "publish-fails" && path.basename(source).startsWith("staging-")) {
+      throw Object.assign(new Error("injected publication failure"), { code: "EACCES" });
+    }
+    await rename(source, target);
+    if (mode === "crash" && path.basename(target) === "previous") {
+      const wait = once(process, "message");
+      process.send("old output moved");
+      await wait;
+    }
+  };
+  syncBuiltinESMExports();
+
+  const start = once(process, "message");
+  process.send("ready");
+  await start;
+  const { manifest } = await buildRuntime({ outputDirectory, bundles: {
+    content: new Map([
+      ["worker.mjs", Buffer.from("export default " + JSON.stringify(writer))],
+      ["catalog-" + writer + ".json", Buffer.from(JSON.stringify({ writer }))],
+    ]),
+    sourceHashes: {}, packages: [], vendoredComponents: [],
+  } });
+  console.log(JSON.stringify(manifest));
+  process.disconnect();
+`;
+
+function startRuntimeBuild(directory, outputDirectory, mode, writer = "replacement") {
+  const child = fork(path.join(directory, "build-fixture.mjs"), [outputDirectory, mode, writer], {
+    execArgv: [], env: { ...process.env, NODE_OPTIONS: "", NODE_PATH: "" },
+    windowsHide: true, timeout: 75_000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "pipe", "ipc"],
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (bytes) => { stdout += bytes; });
+  child.stderr.on("data", (bytes) => { stderr += bytes; });
+  const completed = once(child, "close").then(([code, signal]) => ({ code, signal, stdout, stderr }));
+  const nextMessage = () => Promise.race([
+    once(child, "message").then(([message]) => message),
+    completed.then(({ code, signal, stderr }) => {
+      throw new Error(`Pi build child exited before sending a message (${code ?? signal}): ${stderr}`);
+    }),
+  ]);
+  const ready = nextMessage();
+  return { child, ready, nextMessage, completed };
+}
+
+async function expectCompleteRuntime(directory, expectedManifest) {
+  const manifest = JSON.parse(await readFile(path.join(directory, "runtime-manifest.json"), "utf8"));
+  expect(manifest).toEqual(expectedManifest);
+  const entries = await readdir(directory, { recursive: true, withFileTypes: true });
+  const files = entries.filter((entry) => entry.isFile()).map((entry) => (
+    path.relative(directory, path.join(entry.parentPath, entry.name)).split(path.sep).join("/")
+  )).sort();
+  expect(files).toEqual([...Object.keys(manifest.files), "runtime-manifest.json"].sort());
+  for (const [filename, record] of Object.entries(manifest.files)) {
+    const bytes = await readFile(path.join(directory, filename));
+    expect(bytes.length, filename).toBe(record.bytes);
+    expect(createHash("sha256").update(bytes).digest("hex"), filename).toBe(record.sha256);
+  }
+}
+
+async function expectCleanBuild(outputDirectory) {
+  expect((await readdir(`${outputDirectory}.build`)).sort()).toEqual([".zpet-pi-runtime-build", "lock.sqlite"]);
+  const siblings = await readdir(path.dirname(outputDirectory));
+  expect(siblings.filter((name) => name.startsWith(`${path.basename(outputDirectory)}.`)))
+    .toEqual([`${path.basename(outputDirectory)}.build`]);
+}
 
 function runWorker(directory, fileTools = false, requestPatch = {}, fixtureName = "fixture.mjs") {
   return new Promise((resolve, reject) => {
@@ -103,6 +202,7 @@ describe("Pi resource distribution", () => {
     directory = await mkdtemp(path.join(tmpdir(), "z-pet standalone pi "));
     built = await buildRuntime({ outputDirectory: path.join(directory, "pi") });
     await writeFile(path.join(directory, "fixture.mjs"), fixture);
+    await writeFile(path.join(directory, "build-fixture.mjs"), buildFixture);
     await writeFile(path.join(directory, "responses-fixture.mjs"), `
       import assert from "node:assert/strict";
       globalThis.fetch = async (url, init) => {
@@ -145,11 +245,7 @@ describe("Pi resource distribution", () => {
       "retry@0.13.1", "safe-buffer@5.2.1", "standardwebhooks@1.1.1",
       "web-streams-polyfill@3.3.3", "ws@8.21.0",
     ]);
-    for (const [filename, record] of Object.entries(built.manifest.files)) {
-      const bytes = await readFile(path.join(built.directory, filename));
-      expect(bytes.length).toBe(record.bytes);
-      expect(createHash("sha256").update(bytes).digest("hex")).toBe(record.sha256);
-    }
+    await expectCompleteRuntime(built.directory, built.manifest);
     for (const pkg of built.manifest.packages) {
       expect(pkg.integrity).toMatch(/^sha512-/);
       expect(pkg.licenseFiles.length).toBeGreaterThan(0);
@@ -258,4 +354,102 @@ describe("Pi resource distribution", () => {
     await expect(buildRuntime({ outputDirectory: directory })).rejects.toThrow("without a Pi runtime manifest");
     expect(await readFile(path.join(directory, "fixture.mjs"), "utf8")).toBe(fixture);
   });
+
+  it("serializes concurrent builds in the same process", async () => {
+    const outputDirectory = path.join(directory, "same-process");
+    const results = await Promise.allSettled(Array.from({ length: 4 }, () => (
+      buildRuntime({ outputDirectory, bundles: built.bundles })
+    )));
+    for (const result of results) {
+      expect(result.status, String(result.reason)).toBe("fulfilled");
+      expect(result.value.manifest).toEqual(built.manifest);
+    }
+    await expectCompleteRuntime(outputDirectory, built.manifest);
+    await expectCleanBuild(outputDirectory);
+  }, 90_000);
+
+  it("serializes independent Node processes writing the same runtime directory", async () => {
+    const outputDirectory = path.join(directory, "independent-processes");
+    const builds = ["one", "two", "three", "four"].map((writer) => (
+      startRuntimeBuild(directory, outputDirectory, "compete", writer)
+    ));
+    try {
+      expect(await Promise.all(builds.map((build) => build.ready))).toEqual(Array(4).fill("ready"));
+      for (const { child } of builds) child.send("start");
+      const manifests = (await Promise.all(builds.map((build) => build.completed))).map((result) => {
+        expect(result.code, result.stderr).toBe(0);
+        return JSON.parse(result.stdout);
+      });
+      const finalManifest = JSON.parse(await readFile(path.join(outputDirectory, "runtime-manifest.json"), "utf8"));
+      expect(manifests).toContainEqual(finalManifest);
+      await expectCompleteRuntime(outputDirectory, finalManifest);
+      await expectCleanBuild(outputDirectory);
+    } finally {
+      for (const { child } of builds) child.kill("SIGKILL");
+      await Promise.allSettled(builds.map((build) => build.completed));
+    }
+  }, 90_000);
+
+  it.each([
+    ["write-fails", /injected staging write failure/],
+    ["publish-fails", /injected publication failure/],
+  ])("preserves the prior runtime when %s", async (mode, reason) => {
+    const outputDirectory = path.join(directory, mode);
+    await buildRuntime({ outputDirectory, bundles: built.bundles });
+    const { child, ready, completed } = startRuntimeBuild(directory, outputDirectory, mode);
+    expect(await ready).toBe("ready");
+    child.send("start");
+    const result = await completed;
+    expect(result.code, result.stderr).toBe(1);
+    expect(result.stderr).toMatch(reason);
+    await expectCompleteRuntime(outputDirectory, built.manifest);
+    await expectCleanBuild(outputDirectory);
+  }, 90_000);
+
+  it("keeps the prior runtime intact when it cannot open the output lock", async () => {
+    const outputDirectory = path.join(directory, "lock-fails");
+    await buildRuntime({ outputDirectory, bundles: built.bundles });
+    const lockPath = path.join(`${outputDirectory}.build`, "lock.sqlite");
+    await rm(lockPath);
+    await mkdir(lockPath);
+    await expect(buildRuntime({ outputDirectory, bundles: built.bundles })).rejects.toThrow(/lock/i);
+    await expectCompleteRuntime(outputDirectory, built.manifest);
+    await expectCleanBuild(outputDirectory);
+  });
+
+  it("preserves a pre-existing build workspace that belongs to another tool", async () => {
+    const outputDirectory = path.join(directory, "foreign-build");
+    const workspace = `${outputDirectory}.build`;
+    const foreignFile = path.join(workspace, "staging-foreign", "data.txt");
+    await mkdir(path.dirname(foreignFile), { recursive: true });
+    await writeFile(foreignFile, "foreign data");
+    await expect(buildRuntime({ outputDirectory, bundles: built.bundles })).rejects.toThrow(/unrecognized Pi runtime build directory/);
+    expect(await readFile(foreignFile, "utf8")).toBe("foreign data");
+    expect(await readdir(workspace)).toEqual(["staging-foreign"]);
+  });
+
+  it.each(["missing", "empty"])("recovers the prior runtime after interruption with a %s destination", async (destinationState) => {
+    const outputDirectory = path.join(directory, `crash-${destinationState}`);
+    await buildRuntime({ outputDirectory, bundles: built.bundles });
+    const interrupted = startRuntimeBuild(directory, outputDirectory, "crash");
+    try {
+      expect(await interrupted.ready).toBe("ready");
+      const moved = interrupted.nextMessage();
+      interrupted.child.send("start");
+      expect(await moved).toBe("old output moved");
+    } finally {
+      interrupted.child.kill("SIGKILL");
+      await interrupted.completed;
+    }
+    if (destinationState === "empty") await mkdir(outputDirectory);
+
+    const resumed = startRuntimeBuild(directory, outputDirectory, "write-fails");
+    expect(await resumed.ready).toBe("ready");
+    resumed.child.send("start");
+    const result = await resumed.completed;
+    expect(result.code, result.stderr).toBe(1);
+    expect(result.stderr).toMatch(/injected staging write failure/);
+    await expectCompleteRuntime(outputDirectory, built.manifest);
+    await expectCleanBuild(outputDirectory);
+  }, 90_000);
 });

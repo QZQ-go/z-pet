@@ -12,8 +12,9 @@ This directory is the app-resource root for the in-app pet authoring pipeline
   `dist-authoring/`. The canonical Node validation adapter and its component
   manifest are mirrored here together with the locked standard-library Python
   v2 assembler from `QZQ/z-pet-tool` commit
-  `3504e2c093eb8d7bd9380a4bcc105cf8686ff711` (component version 0.3.2,
-  interaction profile contract v2). The user confirmed on
+  `524ff1a1d69c5abe884e50e8ff1a72c2ec7ef145` (component version 0.3.2,
+  interaction profile contract v2; reconstructed upstream after the original
+  unpushed 0.3.2 commit was lost, see the lock file). The user confirmed on
   2026-11-04 that it is same-maintainer-owned code and on 2026-11-29 that the
   vendored files are licensed under MIT. The complete component license is
   bundled as `licenses/zpet-tool-v2-MIT.txt`. The

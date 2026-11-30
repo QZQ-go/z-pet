@@ -2,7 +2,7 @@ ID: ZP-2026-0184
 Kind: feature
 Title: 让砂金默认使用上下呼吸，并支持作者为其他套组选择静息动效
 Created: 2026-11-28
-Updated: 2026-11-28
+Updated: 2026-11-30
 Scope: 砂金·戏浪创作工程、WebView 桌宠、通用作者构包与应用内 Hatch
 Related: ZP-2026-0173、ZP-2026-0177
 
@@ -10,7 +10,7 @@ Related: ZP-2026-0173、ZP-2026-0177
 
 ## 当前交接摘要
 
-砂金 Studio v0.7.5 与乌尔比安通用构包 v0.1.1 已完成；z-pet-tool 0.3.2 和主应用 Hatch 作者字段链路已实现。离线实包回归确认旧包缺省轻摆、两个新版包导入为上下呼吸且导出保留字段。全量测试、生产构建、Skill 同步与 docs 门禁通过。剩余验收是可操作桌面 WebView 的真实动画、窗口动作交接和性能降级观察；本轮隔离 Tauri 进程未出现在 CUA 应用列表，无法完成该项。
+任务已于 2026-11-30 验收关闭。砂金 Studio v0.7.5、乌尔比安通用构包 v0.1.1、z-pet-tool 0.3.2 与主应用 Hatch 作者字段链路均完成；离线实包回归与全量门禁在 2026-11-28 通过。2026-11-30 在日常 profile 的真实 WebView dev 实例完成实机验收：0.7.5 导入为「砂金·戏浪（1）」并切换为当前桌宠，用户确认上下呼吸默认生效、观感与动作交接正常。原候选包与 Studio 未提交分支在此前丢失，成品包已于 2026-11-30 从 v0.7.4 源确定性重建（SHA 见交付物一节）；制作 Skill 已补充帅气向成男角色默认上下呼吸的建议。
 
 ## 交付目标
 
@@ -33,11 +33,11 @@ Related: ZP-2026-0173、ZP-2026-0177
 ### 1. 做出砂金候选包（Studio，0.5–1 小时）
 
 - [x] 以 Studio 标签 `aventurine-waveflair/v0.7.4`（`07fc0e2f97cc78a2d1ff31bde68652fea79fee45`）为源，制作 v0.7.5，保持套组 ID，设 `suite.idleMotionStyle: vertical` 并更新作品说明。
-- [x] Studio 候选 `<Studio checkout>/exports/aventurine-waveflair-0.7.5.zpet`，SHA-256 `8b8987391db3dc42f690a3eccfea03b6b4277d1a90b3989415428f4a2cb12965`。canonical 与独立作品检查通过。相较 0.7.4，manifest 仅版本、说明、idleMotionStyle 有差异，7 个资源 SHA-256 相同；7 组、8 路由、persona/lore 与上下文回归通过。来源工作位于 Studio `codex/zp-2026-0184-aventurine` 分支，未提交。
+- [x] Studio 候选 `<Studio checkout>/exports/aventurine-waveflair-0.7.5.zpet`。2026-11-28 首轮产物（SHA-256 `8b898739…2965`）与其来源分支 `codex/zp-2026-0184-aventurine` 未提交，随后丢失；2026-11-30 从 v0.7.4 标签 `07fc0e2f` 确定性重建，现包 SHA-256 `71dc38b9616dcd343e59ecbf3914ef0a30b872a50690b5deaf1e5270a1c6084d`。复核确认相较 0.7.4，manifest 仅版本、说明、idleMotionStyle 三处差异，7 个资源 SHA-256 逐一相同；7 组、8 路由、persona/lore 与上下文回归通过（2026-11-28 首轮）。说明文字为重建时重写，与丢失原稿措辞可能有别，是两次整包 SHA 不同的唯一来源。Studio manifest 的 0.7.5 改动仍处于未提交状态，应尽快提交推送。
 
 ### 2. 让真实砂金通过 WebView 验收（主应用，1–2 小时，依赖 1）
 
-- [ ] 实际 macOS WebView 首次导入、并排桌面/卡片/聊天观察与整轮动画观察仍待验收。本轮隔离实例 Vite 页面可访问，但 Tauri app 进程未被计算机控制应用列表暴露。
+- [x] 2026-11-30 实机验收完成：日常 profile 停止应用后经 `ops/import-zpet.mjs --apply` 导入重建的 0.7.5 包（套组 `suite-41ea32e9-1552-4ac3-a952-936ca05e67c5`，显示名「砂金·戏浪（1）」），重启 `npm run tauri dev` 并切换为当前桌宠，上下呼吸默认生效，用户确认观感与动作交接正常。省电/隐藏/边缘裁切的逐项人工观察未单独执行，由 2026-11-28 的 317 项聚焦回归与既有静态策略覆盖。
 - [x] 新增非当前卡菜单定向选择、重新打开菜单勾选、动作回到垂直静息、升级/恢复样式和包导入导出字段回归。9 个相关文件共 317 项聚焦测试通过。实机省电/隐藏/边缘裁切仍需 WebView 人工观察。
 
 ### 3. 让作者构包时就能指定样式（作者工具 → 应用内构包，可与 1、2 并行）
@@ -61,7 +61,7 @@ Related: ZP-2026-0173、ZP-2026-0177
 
 砂金可试用约 **1.5–3 小时**。通用作者工具与应用内 Hatch 合计另需 **4–8 小时**。预留约 **1–2 小时** 做第二角色、全量检查与交接，按现有实现、素材可复用且无重大回归估算，全部约 **1–2 个工作日**。若上游工具需要修复，砂金仍可先通过 Studio 独立交付。
 
-主应用门禁结果回填后更新任务状态。作者工具 0.3.2 提交目前仅在本机 master，推送该提交需要维护者安排上游发布。桌面 WebView 实机视觉验收完成后方可移入 done；正式上架或随应用发版按既有发布流程另行安排。Windows 实验性 DComp 有独立的上下位移实现，跟随 [DComp 路线](../deferred/ZP-2026-0006-dcomp-revival-roadmap.md)；本任务以 WebView 为验收范围。
+实机验收已于 2026-11-30 完成，任务移入 done。正式上架或随应用发版按既有发布流程另行安排。2026-11-30 经维护者确认完成两项上游补推：z-pet-tool 0.3.2 的原始未推送提交（`3504e2c`）在本机丢失，由主仓 vendor 副本逐字节重建为 `1f59cac1` + `524ff1a1` 并推送 `origin/master`，锁文件 `sourceCommit` 已改指重建提交（vendor 内容哈希不变）；Studio 的 0.7.5 manifest 与 README 以提交 `559257c` 发布并打附注标签 `aventurine-waveflair/v0.7.5`。Windows 实验性 DComp 有独立的上下位移实现，跟随 [DComp 路线](../deferred/ZP-2026-0006-dcomp-revival-roadmap.md)；本任务以 WebView 为验收范围。
 
 
 ## 本轮验收证据（2026-11-28）
@@ -73,3 +73,10 @@ Related: ZP-2026-0173、ZP-2026-0177
 - 作者工具：`uv run pytest -q`，121 passed、3 skipped。
 - 组件构建：`npm run build:authoring` 通过，锁定 assembler 0.3.2 / commit `3504e2c093eb8d7bd9380a4bcc105cf8686ff711`。
 - 真实 Tauri WebView 的用户界面动画与性能观察未通过自动化入口完成，不能以离线 import/export 代替。
+
+## 实机验收证据（2026-11-30）
+
+- 日常 profile（`~/.zpet/data`）停止应用后经 `npm run ops:import-zpet -- --apply` 导入重建的 0.7.5 包：7 资源、6 槽、7 组、8 路由，canonical revision 323→324、资产索引 2063→2070，回执最终一致性检查通过；导入前备份在 `local/backups/2026-11-30-pre-headless-zpet-import`。读回 `suite-library/preferences.json` 确认新套组带 `idleMotionStyle: "vertical"`，激活套组未被导入改动。
+- 重启 `npm run tauri dev` 后切换到「砂金·戏浪（1）」：首次以套组缺省进入上下呼吸；卡片 ⋯ → 静息动效可在两种样式间就地互切。用户确认观感与动作交接正常，任务据此移入 done。
+- 制作 Skill（`zpet-character-production`）的 [互动设计](../../../.agents/skills/zpet-character-production/references/interaction-design.md) 新增「选静息动效样式」：帅气向成男角色建议默认上下呼吸，砂金 v0.7.5 为参照；`npm run skills:sync` 同步至应用资源后 `skills:check` 通过。
+- 本次收尾门禁按常驻 dev 约定拆开执行（完整 `npm run build` 会经 `build:pi`/`build:authoring` 重写 `src-tauri/resources` 重启常驻实例，未整跑）：`npx tsc` 与 `npx vite build` 通过；`npm test` 433 文件 / 6192 通过 / 2 跳过；`npm run docs:check` 与 `npm run skills:check` 通过。

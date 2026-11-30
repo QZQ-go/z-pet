@@ -11,6 +11,7 @@ node_modules
 dist
 dist-ssr
 /src-tauri/resources/pi/
+/src-tauri/resources/pi.build/
 /src-tauri/resources/pi.building-*/
 /src-tauri/binaries/zpet-node-*
 /src-tauri/binaries/.node-extract-*/

@@ -61,7 +61,7 @@ if (vendorLock.format !== 'z-pet-vendored-authoring-component'
   || vendorLock.name !== 'zpet-v2-assembler'
   || vendorLock.componentVersion !== '0.3.2'
   || vendorLock.sourceRepository !== 'QZQ/z-pet-tool'
-  || vendorLock.sourceCommit !== '3504e2c093eb8d7bd9380a4bcc105cf8686ff711'
+  || vendorLock.sourceCommit !== '524ff1a1d69c5abe884e50e8ff1a72c2ec7ef145'
   || !Array.isArray(vendorLock.files)
   || vendorLock.files.length !== 4) {
 	throw new Error('Invalid pinned z-pet-tool v2 source lock');
