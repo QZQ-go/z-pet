@@ -168,23 +168,30 @@ describe('Pi runtime resource config', () => {
       'resources/authoring/': 'authoring/',
       '../NOTICE.md': 'licenses/NOTICE.txt',
       '../LICENSE': 'licenses/z-pet-MIT.txt',
-      '../src/assets/LICENSE.md': 'licenses/character-assets-CC-BY-NC-SA-4.0.txt',
+      '../src/assets/LICENSE.md': 'licenses/assets-CC-BY-NC-SA-4.0.txt',
+      '../ops/authoring/vendor/zpet-tool-v2/LICENSE': 'licenses/zpet-tool-v2-MIT.txt',
+      'resources/dependency-notices/': 'licenses/dependencies/',
+      'windows/tauri-installer-MIT.txt': 'licenses/tauri-installer-MIT.txt',
     });
     expect(existsSync(resolve('src-tauri/resources/authoring/README.md'))).toBe(true);
   });
 
-  it('ships the project and character asset license sources referenced by the bundle', () => {
+  it('ships the project and artwork license sources referenced by the bundle', () => {
     const notice = readFileSync(resolve('NOTICE.md'), 'utf8');
     const projectLicense = readFileSync(resolve('LICENSE'), 'utf8');
     const assetLicense = readFileSync(resolve('src/assets/LICENSE.md'), 'utf8');
+    const authoringLicense = readFileSync(resolve('ops/authoring/vendor/zpet-tool-v2/LICENSE'), 'utf8');
 
     expect(notice).toContain('licenses/z-pet-MIT.txt');
-    expect(notice).toContain('licenses/character-assets-CC-BY-NC-SA-4.0.txt');
+    expect(notice).toContain('licenses/assets-CC-BY-NC-SA-4.0.txt');
+    expect(notice).toContain('licenses/zpet-tool-v2-MIT.txt');
+    expect(notice).toContain('Windbell story artwork');
     expect(notice).toContain('pi/THIRD-PARTY-NOTICES.txt');
     expect(projectLicense).toContain('MIT License');
     expect(projectLicense).toContain('Copyright (c) 2026 qzq');
     expect(assetLicense).toContain('CC BY-NC-SA 4.0');
     expect(assetLicense).toContain('qzq / z-pet');
+    expect(authoringLicense).toContain('MIT License');
   });
 
 });

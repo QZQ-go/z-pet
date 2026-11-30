@@ -35,8 +35,9 @@ python-build-standalone（PBS）`20261026` 发布的 CPython `3.12.16`（落在 
 ## 许可
 
 - PBS 按 PEP 714 归档发布，CPython 本体 PSF License；PBS 自身 MIT。
-- Pillow 为 HPND/MIT-CMU 双许可（Pillow 项目仓库声明）。
+- Pillow 13.0.0 的 wheel metadata 声明 MIT-CMU；wheel 内完整 `LICENSE` 还保留其二进制依赖的各自许可文本。较早的项目概览曾使用 HPND/MIT-CMU 表述，本次按实际锁定 wheel 的元数据和文本记录。
 - 随包分发需在发行物中保留上述许可文本；本试验未修改任何许可文件。
+- 2026-11-30 的分发校核补齐了 `install_only` 归档省略的上游声明，按完整归档的组件清单采集两平台适用文本。[受管 Python 许可来源](../../../ops/authoring/python-licenses/README.md)
 
 ## 结论与限制
 

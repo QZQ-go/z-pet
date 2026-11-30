@@ -63,13 +63,31 @@
 
 ## 阶段 4 完成逐项许可证与分发通知清点
 
-- [ ] 建立文件或组件级许可清单，分别覆盖应用代码与文档、角色图片、故事图片、技术图标、字体、生成素材、外部工具、Pi/Node、受管 Python、npm/Rust 运行依赖。
-- [ ] 对每项确认版权人或来源、适用许可证、是否允许进入源码仓、是否进入安装包，以及必须随附的 attribution/notice。
-- [ ] 特别核实 `src/assets/story/` 的素材授权。现有角色素材许可不能自动证明故事素材、技术图标或其他图片也适用同一许可。
-- [ ] 核对根 `LICENSE`、`src/assets/LICENSE.md`、`NOTICE.md`、README 许可摘要与实际文件范围一致，不让根 MIT 声明覆盖例外素材。
-- [ ] 核对 Pi/Node、受管 Python 和其他随包组件的 notices 与完整许可证文本均实际进入 macOS、Windows 安装包。
-- [ ] 核对用户导入的 `.zpet` 内容按其自身元数据和许可处理，不被项目许可证重新授权。
-- [ ] 由维护者审阅存在来源不清、授权不明或许可证冲突的素材，并在公开前完成替换、补授权或排除。
+维护者已同意以 MIT 发布自有代码和文档，以 CC BY-NC-SA 4.0 授权小Z、Q小舞和 28 张风铃镇插画。本表同时记录第三方内容的来源和剩余核对项。分发声明汇总于 [NOTICE](../../NOTICE.md)。
+
+| 文件或组件 | 来源和许可 | 源码公开与随包范围 |
+| --- | --- | --- |
+| z-pet 自有代码、构建脚本和文档 | qzq，MIT。[根许可](../../LICENSE) | 源码仓保留全文，安装包路径为 `licenses/z-pet-MIT.txt`。 |
+| 小Z、Q小舞及角色衍生美术 | qzq / z-pet，CC BY-NC-SA 4.0。[素材许可](../../src/assets/LICENSE.md) | 公开项目授权的美术。安装包保留署名和许可，Windows 安装向导侧栏的小Z美术适用同一条款。 |
+| 风铃镇 28 张 WebP | qzq / z-pet 已选定 CC BY-NC-SA 4.0。制作记录列出模型、项目内参考和交付文件。[制作记录](../../src/assets/story/windbell/README.md) | 当前仓和前端构建均有 28 张图。最终公开前确认当时使用的生成服务或中转条款及参考图权利，授权正文与角色图共用。 |
+| 当前应用图标、README 宣传图、历史截图 | z-pet 自制部分及其中的第三方角色和标识按各自权利来源。[素材审计](../material/reports/source-artwork-license-audit-2026-11-30.md) | README 图与历史截图随源码。当前应用图标也进安装包。须确认含佩丽卡、鲸鱼娘等角色的宣传图及当前应用图标的具体使用范围。 |
+| Tauri、Vite、TypeScript 初始图标，字体及 Lucide 图标 | 19 个 starter 文件与上游模板逐字节一致，Tauri 标志遵守上游许可和商标指南。未发现提交字体二进制，Lucide 保留 ISC 及 Feather 的 MIT 署名。[素材审计](../material/reports/source-artwork-license-audit-2026-11-30.md) | starter 文件只在 Git 历史，按上游保留署名。须核实历史 TypeScript SVG 的版权授权。Lucide 进入前端产物，许可由前端构建收集。 |
+| z-pet-tool 创作组件 | 同一维护者，锁定的四个文件为 MIT。[来源与哈希](../../ops/authoring/zpet-tool-v2.lock.json) | 四个文件进入源码与安装包。独立创作产物也带上组件 MIT 原文。历史子模块是外部仓库的 Git 引用。 |
+| Windows 安装脚本 | 从 Tauri CLI 2.10.1 模板改编，保留上游 MIT。[模板许可](../../src-tauri/windows/tauri-installer-MIT.txt) | 源码与安装资源均保留原文。实际使用的 NSIS 组件随 Windows 成品核对。 |
+| Pi 与私有 Node | 按构建产物清点实际进入 Pi worker 的依赖。私有 Node 保留官方归档中的完整许可。[Pi/Node 清单](../../ops/pi/third-party/README.md) | 支持的安装包通过 `pi/THIRD-PARTY-NOTICES.txt` 和 `pi/licenses/` 提供原文。 |
+| 受管 Python | 固定 CPython 3.12.16、Pillow 13.0.0。wheel 声明 MIT-CMU。[Python 许可来源](../../ops/authoring/python-licenses/README.md) | 两平台资源从固定归档准备。保留 CPython、Pillow 和完整上游归档内的按平台补充文本。Windows 另核对 VC++ DLL 再分发条件。 |
+| 前端和创作验证器的 npm 依赖 | 264 个锁定包位置均声明许可。前端实际输出 12 个 npm 包及 Vite 预加载代码，独立验证器包含 fflate。[依赖审计](../material/reports/application-dependency-license-audit-2026-11-30.md) | 源码仓锁定依赖。构建按实际贡献代码生成许可文本，安装包的路径见 NOTICE。 |
+| Rust、静态链接组件与 Windows 安装器 | 563 个 Cargo 锁定包有许可声明，两平台普通解析图合计 340 个包。[依赖审计](../material/reports/application-dependency-license-audit-2026-11-30.md) | 随包提供五个 MPL 2.0 组件的对应源码、根证书 CDLA 原文和 WebView2 Loader 上游通知。继续补齐其余原生组件与 NSIS 通知。[原生依赖通知](../../src-tauri/resources/dependency-notices/NATIVE-NOTICES.txt) |
+| 用户导入的 `.zpet` | 素材提供方自己的元数据和适用条款。[项目声明](../../NOTICE.md) | 导入内容由用户提供，项目许可范围见根许可和素材许可。 |
+
+- [x] 建立组件级许可清单，并区分源码、历史对象和随包内容。
+- [x] 对齐根 `LICENSE`、素材许可、`NOTICE.md` 和 README。保留 Windows 安装模板的原版权声明。
+- [x] 按实际进入构建的 JavaScript 生成依赖通知和完整许可文本。
+- [ ] 公开前核实风铃镇生成服务条款、当前应用图标、README 图和其他历史素材。对缺少依据的文件取得授权或由维护者决定替换和历史处理方式。
+- [ ] 确认 Rust 原生链接依赖、Windows 安装器及受管运行时使用的完整通知，并逐项检查两平台最终安装包。
+- [ ] 维护者审阅最终拟公开 refs 的素材范围与授权证据。
+
+2026-11-30 核对了 28 张风铃镇源图、生产清单与 Vite 输出的 SHA-256。新构建的 macOS arm64 `.app` 已逐项核对项目和素材原文、前端及创作通知、原生部分通知、Python 的 14 份补充许可和 Pi/Node 运行时。Windows x64 已核对准备目录中的项目配置及锁定运行时资源，包括 10 份 Python 补充许可、37 项 Pi 包和私有 Node 许可。Windows NSIS 安装包仍待构建和解包验收。
 
 **阶段通过条件**
 

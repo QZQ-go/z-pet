@@ -1,4 +1,7 @@
-import { defineConfig, type ServerOptions } from "vite";
+import { defineConfig, type Plugin, type ServerOptions } from "vite";
+import { writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { buildJsNotices, JS_NOTICE_NAME } from "./ops/build-js-notices.mjs";
 
 const HMR_LOCALHOST = "127.0.0.1";
 // Node v17+ 在 Windows 上把 localhost 解析为 ::1，Vite 默认只监听 IPv6 回环；
@@ -56,6 +59,26 @@ export function resolveTauriViteServerConfig(host: string | undefined) {
 // https://vite.dev/config/
 export default defineConfig(async () => ({
 	clearScreen: false,
+	plugins: [{
+		name: "z-pet-js-license-notices",
+		apply: "build",
+		async generateBundle(_options, bundle) {
+			const renderedModules = Object.values(bundle).flatMap((entry) => entry.type === "chunk"
+				? Object.entries(entry.modules).filter(([, module]) => module.renderedLength > 0).map(([id]) => id)
+				: []);
+			const source = await buildJsNotices(fileURLToPath(new URL(".", import.meta.url)), renderedModules);
+			this.emitFile({
+				type: "asset",
+				fileName: JS_NOTICE_NAME,
+				source,
+			});
+		},
+		async writeBundle(_options, bundle) {
+			const notice = bundle[JS_NOTICE_NAME];
+			if (notice?.type !== "asset") throw new Error(`Missing generated ${JS_NOTICE_NAME}`);
+			await writeFile(new URL(`./src-tauri/resources/dependency-notices/${JS_NOTICE_NAME}`, import.meta.url), notice.source);
+		},
+	} satisfies Plugin],
 	server: resolveTauriViteServerConfig(process.env.TAURI_DEV_HOST),
 	// 单入口 app chunk 稳定在 ~565 kB（gzip ~154 kB），Vite 默认 500 kB 阈值
 	// 会让每次 `npm run build` 都输出一条大 chunk 提示。架构健康审计

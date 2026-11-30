@@ -1,0 +1,58 @@
+z-pet selected native dependency notices
+
+The following notices cover the listed Rust dependencies and the Microsoft
+WebView2 Loader. The application dependency audit tracks the remaining native
+library and installer notices.
+
+Mozilla Public License 2.0 source code availability
+
+The z-pet executable contains or may contain code from the following components
+available under the Mozilla Public License, version 2.0. You may obtain the
+corresponding unmodified Source Code Form for each component at no charge from
+the exact crates.io archive listed below. Each archive has the SHA-256 digest
+recorded in the application's Cargo.lock. The full MPL 2.0 is included in
+MPL-2.0.txt. The original license files from dtoa-short and option-ext are also
+included under their respective names.
+
+cssparser 0.37.0 (Servo rust-cssparser contributors)
+  License: MPL-2.0.txt
+  Source: https://static.crates.io/crates/cssparser/cssparser-0.37.0.crate
+  SHA-256: 8c9cdaae01d5ed7882b04d795e7f752f46ff52d2fa3b50a20d28c464510bba98
+
+cssparser-macros 0.7.1 (Servo rust-cssparser contributors)
+  License: MPL-2.0.txt
+  Source: https://static.crates.io/crates/cssparser-macros/cssparser-macros-0.7.1.crate
+  SHA-256: d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a
+
+dtoa-short 0.3.5 (Xidorn Quan and contributors)
+  License: dtoa-short-MPL-2.0.txt
+  Source: https://static.crates.io/crates/dtoa-short/dtoa-short-0.3.5.crate
+  SHA-256: cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87
+
+option-ext 0.2.0 (Simon Ochsenreither and contributors)
+  License: option-ext-MPL-2.0.txt
+  Source: https://static.crates.io/crates/option-ext/option-ext-0.2.0.crate
+  SHA-256: 04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d
+
+selectors 0.38.0 (Servo / Stylo contributors)
+  License: MPL-2.0.txt
+  Source: https://static.crates.io/crates/selectors/selectors-0.38.0.crate
+  SHA-256: 8adfa1c298912827b8a28b223b3b874357397ae706e6190acd9bf28cee99114d
+
+Root certificate data
+
+webpki-roots 1.0.7 distributes Mozilla's root certificate data for use with
+Rustls. The complete upstream Community Data License Agreement – Permissive,
+Version 2.0 is included in webpki-roots-CDLA-Permissive-2.0.txt.
+  Source: https://static.crates.io/crates/webpki-roots/webpki-roots-1.0.7.crate
+  SHA-256: 52f5ee44c96cf55f1b349600768e3ece3a8f26010c05265ab73f945bb1a2eb9d
+
+Microsoft WebView2 Loader (Windows x64)
+
+The Microsoft WebView2 Loader linked by webview2-com-sys 0.39.1 is from the
+Microsoft.Web.WebView2 SDK 1.0.3800.47. The SDK's Microsoft copyright, BSD
+3-Clause terms and upstream third-party notices are included verbatim in
+WebView2Loader-LICENSE.txt and WebView2Loader-NOTICE.txt.
+  SDK: https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.3800.47/microsoft.web.webview2.1.0.3800.47.nupkg
+  SDK member: build/native/x64/WebView2LoaderStatic.lib
+  Member SHA-256: 89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8

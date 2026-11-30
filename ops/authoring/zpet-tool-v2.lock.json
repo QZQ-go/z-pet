@@ -5,7 +5,7 @@
   "componentVersion": "0.3.2",
   "sourceRepository": "QZQ/z-pet-tool",
   "sourceCommit": "3504e2c093eb8d7bd9380a4bcc105cf8686ff711",
-  "sourceDecision": "Same-maintainer-owned code; user confirmed continued integration on 2026-11-04.",
+  "sourceDecision": "Same-maintainer-owned code; user confirmed continued integration on 2026-11-04 and MIT licensing on 2026-11-29.",
   "files": [
     {
       "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/__init__.py",

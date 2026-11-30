@@ -17,7 +17,7 @@ const macTarget = "aarch64-apple-darwin";
 const windowsTarget = "x86_64-pc-windows-msvc";
 const wheelFilename = "pillow-13.0.0-cp312-cp312-macosx_11_0_arm64.whl";
 
-async function fixture(target = macTarget, { absoluteLink = false } = {}) {
+async function fixture(target = macTarget, { absoluteLink = false, wheelLicense = "MIT-CMU" } = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), "zpet python fixture "));
   directories.push(directory);
   const windows = target === windowsTarget;
@@ -54,8 +54,8 @@ async function fixture(target = macTarget, { absoluteLink = false } = {}) {
   const wheel = zipSync({
     "PIL/__init__.py": Buffer.from("__version__ = '13.0.0'\n"),
     "PIL/_imaging.so": Buffer.from("fixture native module"),
-    "pillow-13.0.0.dist-info/METADATA": Buffer.from("Name: Pillow\nVersion: 13.0.0\n"),
-    "pillow-13.0.0.dist-info/licenses/LICENSE": Buffer.from("HPND fixture license\n"),
+    "pillow-13.0.0.dist-info/METADATA": Buffer.from(`Name: Pillow\nVersion: 13.0.0\nLicense-Expression: ${wheelLicense}\n`),
+    "pillow-13.0.0.dist-info/licenses/LICENSE": Buffer.from("MIT-CMU fixture license\n"),
   });
   const wheelPath = path.join(directory, wheelFilename);
   await writeFile(wheelPath, wheel);
@@ -72,7 +72,7 @@ async function fixture(target = macTarget, { absoluteLink = false } = {}) {
     dependencies: [{
       name: "Pillow",
       version: "13.0.0",
-      license: "HPND",
+      license: "MIT-CMU",
       wheels: { [target]: { filename: wheelFilename, sha256: wheelSha } },
     }],
     targets: {
@@ -82,6 +82,7 @@ async function fixture(target = macTarget, { absoluteLink = false } = {}) {
         executable,
         sitePackages,
         licenseFile,
+        standaloneLicenseFiles: ["LICENSE.cpython.txt", "LICENSE.tcl.txt"],
       },
     },
   }, null, 2));
@@ -189,14 +190,19 @@ describe("managed Python build preparation", () => {
     expect(await readdir(path.join(tree, "lib/python3.12"))).not.toContain("ensurepip");
     expect(await readFile(path.join(tree, "lib/python3.12/site-packages/PIL/_imaging.so"))).toEqual(Buffer.from("fixture native module"));
     expect(prepared.manifest.packages).toEqual([{
-      name: "Pillow", version: "13.0.0", license: "HPND", wheel: wheelFilename, sha256: state.wheelSha,
+      name: "Pillow", version: "13.0.0", license: "MIT-CMU", wheel: wheelFilename, sha256: state.wheelSha,
       licenseFiles: ["pillow-13.0.0.dist-info/licenses/LICENSE"],
     }]);
     expect(prepared.manifest.licenses.map((entry) => entry.component)).toEqual(["CPython 3.12.16", "Pillow 13.0.0"]);
+    expect(prepared.manifest.standaloneLicenseFiles).toEqual([
+      "licenses/python-build-standalone/LICENSE.cpython.txt",
+      "licenses/python-build-standalone/LICENSE.tcl.txt",
+    ]);
+    expect(await readFile(path.join(tree, prepared.manifest.standaloneLicenseFiles[1]), "utf8")).toContain("Sun Microsystems");
     expect((await readFile(path.join(tree, "bin/python3.12"))).toString()).toBe("fixture interpreter; not executed");
     if (process.platform !== "win32") expect((await lstat(path.join(tree, "bin/python3.12"))).mode & 0o777).toBe(0o755);
     expect(await readFile(path.join(tree, "bin/python3"))).toEqual(await readFile(path.join(tree, "bin/python3.12")));
-    expect(prepared.manifest.files).toBe(8);
+    expect(prepared.manifest.files).toBe(10);
     // A rerun replaces the tree from verified inputs without any download.
     await writeFile(path.join(tree, "lib/python3.12/site-packages/PIL/tampered.py"), "tampered");
     const cached = await preparePythonRuntime(state.options);
@@ -217,6 +223,12 @@ describe("managed Python build preparation", () => {
     expect(await readdir(prepared.directory)).not.toContain("python312.pdb");
     expect((await readdir(path.join(prepared.directory, "Lib/site-packages"))).sort()).toEqual(["PIL", "README.txt", "pillow-13.0.0.dist-info"]);
     expect(prepared.manifest.executable).toBe("python.exe");
+  });
+
+  it("rejects a wheel whose declared license diverges from the lock", async () => {
+    const state = await fixture(macTarget, { wheelLicense: "HPND" });
+    await expect(preparePythonRuntime(state.options)).rejects.toThrow("Wheel license declaration does not match the lock: Pillow");
+    expect(await readdir(state.options.outputDirectory).catch(() => [])).toEqual([]);
   });
 
   it("fails offline for a missing or corrupt cache and rejects unverified downloads atomically", async () => {

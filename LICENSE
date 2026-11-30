@@ -1,9 +1,10 @@
 z-pet License Notice
 ====================
 
-Unless otherwise noted below, the source code, build scripts and
-documentation in this repository are licensed under the MIT License,
-the full text of which is included at the bottom of this file.
+The MIT License below covers z-pet's own source code, build scripts and
+documentation. It includes the four z-pet-tool authoring files listed in
+`ops/authoring/zpet-tool-v2.lock.json`, whose source commit and file hashes
+are recorded there. Third-party work retains its upstream terms.
 
 The following are NOT covered by the root MIT license and remain under
 their own terms:
@@ -15,8 +16,22 @@ their own terms:
   (CC BY-NC-SA 4.0). See `src/assets/LICENSE.md` for the notice and the
   full license text.
 
-- Git submodules: repositories under `tools/` are independent projects
-  and follow their own licenses.
+- Windbell story artwork: the 28 WebP illustrations under
+  `src/assets/story/windbell/` are licensed under Creative Commons
+  Attribution-NonCommercial-ShareAlike 4.0 International
+  (CC BY-NC-SA 4.0). See `src/assets/LICENSE.md` for the notice and the
+  full license text.
+
+- Documentation and application graphics: images follow the terms of the
+  artwork they incorporate. See `src/assets/LICENSE.md` and `NOTICE.md`.
+
+- Third-party scaffold artwork: Tauri, Vite and TypeScript logo assets retained
+  in Git history are not covered by this MIT license. Their upstream terms and
+  attribution are recorded in `NOTICE.md`.
+
+- The Windows installer template adapted from Tauri retains its upstream
+  MIT notice in `src-tauri/windows/tauri-installer-MIT.txt`. Independent
+  repositories referenced by historical Git submodules have their own terms.
 
 - Third-party license texts: files under `ops/pi/third-party/` and any
   other vendored third-party notices belong to their respective

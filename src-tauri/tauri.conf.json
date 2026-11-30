@@ -58,7 +58,10 @@
       "resources/authoring/": "authoring/",
       "../NOTICE.md": "licenses/NOTICE.txt",
       "../LICENSE": "licenses/z-pet-MIT.txt",
-      "../src/assets/LICENSE.md": "licenses/character-assets-CC-BY-NC-SA-4.0.txt"
+      "../src/assets/LICENSE.md": "licenses/assets-CC-BY-NC-SA-4.0.txt",
+      "../ops/authoring/vendor/zpet-tool-v2/LICENSE": "licenses/zpet-tool-v2-MIT.txt",
+      "resources/dependency-notices/": "licenses/dependencies/",
+      "windows/tauri-installer-MIT.txt": "licenses/tauri-installer-MIT.txt"
     },
     "icon": [
       "icons/32x32.png",

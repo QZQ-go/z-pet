@@ -1,5 +1,7 @@
 ; Based on Tauri CLI 2.10.1 / tauri-bundler 2.8.1 NSIS template.
 ; Upstream: https://github.com/tauri-apps/tauri/blob/tauri-cli-v2.10.1/crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi
+; SPDX-License-Identifier: MIT
+; Upstream MIT text: tauri-installer-MIT.txt
 ; Local change: interactive same-version installs and upgrades use the existing in-place update path.
 ; Local change: welcome / directory / finish pages speak as 猫娘小Z through the `zpet*` LangStrings
 ; defined after the language includes; every installer language needs each of them (missing ones show empty).

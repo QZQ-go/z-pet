@@ -47,3 +47,6 @@ dist-authoring
 
 # Standalone canonical authoring adapter mirrored from dist-authoring at build time
 /src-tauri/resources/authoring/components/
+
+# Generated from the production frontend bundle
+/src-tauri/resources/dependency-notices/THIRD-PARTY-NOTICES.txt

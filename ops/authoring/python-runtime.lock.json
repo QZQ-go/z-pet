@@ -9,7 +9,7 @@
     {
       "name": "Pillow",
       "version": "13.0.0",
-      "license": "HPND",
+      "license": "MIT-CMU",
       "wheels": {
         "aarch64-apple-darwin": {
           "filename": "pillow-13.0.0-cp312-cp312-macosx_11_0_arm64.whl",
@@ -28,14 +28,42 @@
       "sha256": "353d5f1b4fd2715e7053f12f068435d5bbad16b91e057006b5d01e0925709a7e",
       "executable": "bin/python3.12",
       "sitePackages": "lib/python3.12/site-packages",
-      "licenseFile": "lib/python3.12/LICENSE.txt"
+      "licenseFile": "lib/python3.12/LICENSE.txt",
+      "standaloneLicenseFiles": [
+        "LICENSE.bzip2.txt",
+        "LICENSE.cpython.txt",
+        "LICENSE.expat.txt",
+        "LICENSE.libedit.txt",
+        "LICENSE.libffi.txt",
+        "LICENSE.liblzma.txt",
+        "LICENSE.libuuid.txt",
+        "LICENSE.mpdecimal.txt",
+        "LICENSE.ncurses.txt",
+        "LICENSE.openssl-3.txt",
+        "LICENSE.sqlite.txt",
+        "LICENSE.tcl.txt",
+        "LICENSE.zlib-ng.txt",
+        "LICENSE.zlib.txt"
+      ]
     },
     "x86_64-pc-windows-msvc": {
       "archive": "cpython-3.12.16+20261026-x86_64-pc-windows-msvc-install_only.tar.gz",
       "sha256": "590dfcbe3a34c07301e6332e13e2188b98655cd072b08afa45a7998dc4c22bc5",
       "executable": "python.exe",
       "sitePackages": "Lib/site-packages",
-      "licenseFile": "LICENSE.txt"
+      "licenseFile": "LICENSE.txt",
+      "standaloneLicenseFiles": [
+        "LICENSE.bzip2.txt",
+        "LICENSE.cpython.txt",
+        "LICENSE.libffi.txt",
+        "LICENSE.liblzma.txt",
+        "LICENSE.libuuid.txt",
+        "LICENSE.openssl-3.txt",
+        "LICENSE.sqlite.txt",
+        "LICENSE.tcl.txt",
+        "LICENSE.tix.txt",
+        "LICENSE.zlib.txt"
+      ]
     }
   }
 }
