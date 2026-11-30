@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { builtinModules } from "node:module";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build, version as esbuildVersion } from "esbuild";
 import { CATALOG_PROTOCOL_VERSION, OPERATION_PROTOCOL_VERSION, PROTOCOL_VERSION } from "./protocol-versions.mjs";
@@ -14,6 +16,9 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SOURCE = fileURLToPath(new URL("./third-party/", import.meta.url));
 export const DEFAULT_OUTPUT = path.join(ROOT, "src-tauri/resources/pi");
 const SDK_VERSION = PI_SDK_VERSION;
+const OUTPUT_LOCK_TIMEOUT_MS = 60_000;
+const SQLITE_BUSY = 5;
+const BUILD_MARKER = ".zpet-pi-runtime-build";
 const sha256 = (content) => createHash("sha256").update(content).digest("hex");
 const json = async (filename) => JSON.parse(await readFile(filename, "utf8"));
 const portable = (filename) => filename.split(path.sep).join("/");
@@ -175,20 +180,163 @@ async function buildRuntimeBundles({ lock, reviewed, inventory }) {
   return { content, sourceHashes, packages, vendoredComponents: inventory.vendoredComponents };
 }
 
-// Programmatic calls remain offline; the CLI explicitly prepares the sidecar.
-// `bundles` 允许复用 buildRuntimeBundles 的工件（例如测试在同一输入下装配多个
-// preparedNode 平台变体）；不传时执行完整的独立构建。确定性验收不得复用工件。
-export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedNode = null, bundles = null } = {}) {
-  const destination = path.resolve(outputDirectory);
-  if (destination === ROOT || destination === path.dirname(destination) || existsSync(path.join(destination, ".git"))) {
-    throw new Error("Refusing to replace a repository or filesystem root");
+async function prepareBuildDirectory(buildDirectory) {
+  await mkdir(buildDirectory, { recursive: true });
+  if (!(await lstat(buildDirectory)).isDirectory()) throw new Error(`Invalid Pi runtime build directory: ${buildDirectory}`);
+  const entries = await readdir(buildDirectory);
+  const marker = path.join(buildDirectory, BUILD_MARKER);
+  // Install the marker before opening the lock file. mkdir is atomic even if
+  // several builders find the directory empty or the first builder is killed.
+  if (!entries.length) await mkdir(marker, { recursive: true });
+  if (!(await outputEntry(marker))?.isDirectory()) {
+    throw new Error(`Refusing to use an unrecognized Pi runtime build directory: ${buildDirectory}`);
   }
-  if (existsSync(destination) && (await readdir(destination)).length) {
-    const previous = path.join(destination, "runtime-manifest.json");
-    if (!existsSync(previous) || (await json(previous)).entrypoint !== "worker.mjs") {
-      throw new Error("Refusing to replace a directory without a Pi runtime manifest");
+}
+
+async function lockOutput(buildDirectory) {
+  const lockPath = path.join(buildDirectory, "lock.sqlite");
+  let db;
+  try {
+    await prepareBuildDirectory(buildDirectory);
+    const lockEntry = await outputEntry(lockPath);
+    if (lockEntry && !lockEntry.isFile()) throw new Error(`Pi runtime lock is not a regular file: ${lockPath}`);
+    db = new DatabaseSync(lockPath, { timeout: 0 });
+    const deadline = performance.now() + OUTPUT_LOCK_TIMEOUT_MS;
+    for (;;) {
+      try {
+        // SQLite releases the OS lock when the connection or process exits.
+        // Keep the file in place so every contender locks the same file.
+        db.exec("BEGIN IMMEDIATE");
+        return db;
+      } catch (error) {
+        if ((error.errcode & 0xff) !== SQLITE_BUSY) throw error;
+        const remaining = deadline - performance.now();
+        if (remaining <= 0) throw new Error(`timed out after ${OUTPUT_LOCK_TIMEOUT_MS} ms`, { cause: error });
+        // Let another build in this process finish its asynchronous I/O.
+        await delay(Math.min(100, remaining));
+      }
+    }
+  } catch (error) {
+    db?.close();
+    throw new Error(`Cannot acquire Pi runtime build lock at ${lockPath}: ${error.message}`, { cause: error });
+  }
+}
+
+async function outputEntry(filename) {
+  try {
+    return await lstat(filename);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  }
+}
+
+async function readExistingManifest(destination, entry) {
+  if (!entry) return null;
+  if (existsSync(path.join(destination, ".git"))) throw new Error("Refusing to replace a repository or filesystem root");
+  if (!entry.isDirectory()) throw new Error(`Refusing to replace a non-directory Pi runtime output: ${destination}`);
+  if (!(await readdir(destination)).length) return null;
+  const filename = path.join(destination, "runtime-manifest.json");
+  const manifest = existsSync(filename) ? await json(filename) : null;
+  if (manifest?.entrypoint !== "worker.mjs") {
+    throw new Error("Refusing to replace a directory without a Pi runtime manifest");
+  }
+  return manifest;
+}
+
+async function renameOutput(from, to) {
+  try {
+    await rename(from, to);
+  } catch (error) {
+    throw new Error(`Cannot move Pi runtime from ${from} to ${to}: ${error.message}`, { cause: error });
+  }
+}
+
+const removeBuildDirectory = (directory) => rm(directory, { recursive: true, force: true, maxRetries: 3 });
+
+async function verifyRuntimeFiles(directory, manifest) {
+  if (!manifest.files?.[manifest.entrypoint]) throw new Error("manifest is missing its entrypoint");
+  for (const [filename, expected] of Object.entries(manifest.files)) {
+    const bytes = await readFile(path.join(directory, filename));
+    if (bytes.length !== expected.bytes || sha256(bytes) !== expected.sha256) {
+      throw new Error(`manifest mismatch for ${filename}`);
     }
   }
+}
+
+async function recoverOutput(destination, buildDirectory, previous) {
+  const entry = await outputEntry(destination);
+  const manifest = await readExistingManifest(destination, entry);
+  const backup = await outputEntry(previous);
+  if (backup && !backup.isDirectory()) throw new Error(`Invalid Pi runtime backup directory: ${previous}`);
+  if (backup && !manifest) {
+    if (entry) await rmdir(destination);
+    await renameOutput(previous, destination);
+  } else if (backup) {
+    // A destination left by a successful publication is complete. Keep the old
+    // directory if an outside writer has since left conflicting contents.
+    try {
+      await verifyRuntimeFiles(destination, manifest);
+    } catch (error) {
+      throw new Error(`Cannot verify Pi runtime at ${destination}: ${error.message}. Previous runtime retained at ${previous}`, { cause: error });
+    }
+    await removeBuildDirectory(previous);
+  }
+  // With the lock held, any remaining staging belongs to an earlier build.
+  for (const item of await readdir(buildDirectory, { withFileTypes: true })) {
+    if (item.isDirectory() && item.name.startsWith("staging-")) {
+      await removeBuildDirectory(path.join(buildDirectory, item.name));
+    }
+  }
+  return Boolean(entry || backup);
+}
+
+async function publishOutput(destination, buildDirectory, previous, hadOutput, { content, manifest }) {
+  const staging = await mkdtemp(path.join(buildDirectory, "staging-"));
+  try {
+    for (const [filename, bytes] of content) {
+      const target = path.join(staging, filename);
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, bytes);
+    }
+    const writtenManifest = await readFile(path.join(staging, "runtime-manifest.json"));
+    if (!writtenManifest.equals(content.get("runtime-manifest.json"))) {
+      throw new Error(`Staged Pi runtime manifest is inconsistent at ${staging}`);
+    }
+    await verifyRuntimeFiles(staging, manifest);
+
+    if (hadOutput) await renameOutput(destination, previous);
+    try {
+      await renameOutput(staging, destination);
+    } catch (error) {
+      if (hadOutput) {
+        try {
+          await renameOutput(previous, destination);
+        } catch (restoreError) {
+          throw new AggregateError([error, restoreError], `Pi runtime publication failed: ${error.message}. ${restoreError.message}. Previous runtime retained at ${previous}`);
+        }
+      }
+      throw error;
+    }
+  } catch (error) {
+    try {
+      await removeBuildDirectory(staging);
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], `${error.message}. Cannot remove Pi runtime staging at ${staging}: ${cleanupError.message}`);
+    }
+    throw error;
+  }
+
+  if (hadOutput) {
+    try {
+      await removeBuildDirectory(previous);
+    } catch (error) {
+      console.warn(`Pi runtime published at ${destination}; could not clean up ${previous}: ${error.message}`);
+    }
+  }
+}
+
+async function assembleRuntime(preparedNode, bundles) {
   const inputs = await validateRuntimeInputs();
   const artifact = bundles ?? await buildRuntimeBundles(inputs);
   // 每个输出目录单独装配：平台 license / notices / manifest 不回写共享工件。
@@ -229,22 +377,30 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
   };
   content.set("runtime-manifest.json", Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
 
-  // Build in a sibling directory so a failed build cannot leave partial resources.
-  const staging = `${destination}.building-${process.pid}`;
-  await mkdir(path.dirname(destination), { recursive: true });
-  await rm(staging, { recursive: true, force: true });
-  await mkdir(staging);
-  try {
-    for (const [filename, bytes] of content) {
-      await mkdir(path.dirname(path.join(staging, filename)), { recursive: true });
-      await writeFile(path.join(staging, filename), bytes);
-    }
-    await rm(destination, { recursive: true, force: true });
-    await rename(staging, destination);
-  } finally {
-    await rm(staging, { recursive: true, force: true });
+  return { content, manifest, bundles: artifact };
+}
+
+// Programmatic calls remain offline; the CLI explicitly prepares the sidecar.
+// `bundles` 允许复用 buildRuntimeBundles 的工件（例如测试在同一输入下装配多个
+// preparedNode 平台变体）；不传时执行完整的独立构建。确定性验收不得复用工件。
+export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedNode = null, bundles = null } = {}) {
+  const destination = path.resolve(outputDirectory);
+  if (destination === path.resolve(ROOT) || destination === path.dirname(destination)) {
+    throw new Error("Refusing to replace a repository or filesystem root");
   }
-  return { directory: destination, manifest, bytes: [...content.values()].reduce((total, bytes) => total + bytes.length, 0), bundles: artifact };
+
+  const buildDirectory = `${destination}.build`;
+  const previous = path.join(buildDirectory, "previous");
+  const lock = await lockOutput(buildDirectory);
+  try {
+    const hadOutput = await recoverOutput(destination, buildDirectory, previous);
+    const runtime = await assembleRuntime(preparedNode, bundles);
+    await publishOutput(destination, buildDirectory, previous, hadOutput, runtime);
+    const bytes = [...runtime.content.values()].reduce((total, file) => total + file.length, 0);
+    return { directory: destination, manifest: runtime.manifest, bytes, bundles: runtime.bundles };
+  } finally {
+    lock.close();
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

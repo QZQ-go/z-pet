@@ -56,6 +56,8 @@ macOS Apple Silicon 与 Windows x64 应用随包提供私有 **Node 24.21.0**，
 
 `ops/pi/build-runtime.mjs` 从锁文件和实际 bundle 模块图构建独立 `worker.mjs`，产物位于忽略的 `src-tauri/resources/pi/`。Tauri 安装包内落在 macOS 的 `Contents/Resources/pi/` 或 Windows 应用目录的 `pi/`，包括版本 / 哈希 manifest、第三方清单和完整许可文本。manifest 的 platform 分别为 `darwin` / `win32`，Node 目标与可执行文件名随目标平台记录。Pi 代码不进入 WebView bundle；运行时不依赖 npm、node_modules 或源码 checkout。
 
+同一资源输出目录的构建通过相邻 `<输出目录>.build/lock.sqlite` 的 SQLite 写事务串行化，最多等待 60 秒。构建先在独立 staging 目录写入并校验 manifest、文件长度与 SHA-256，再暂存旧目录并发布新目录。发布失败时恢复旧目录。进程异常退出会释放锁，下一次构建先在锁内恢复中断的替换并清理遗留 staging。两次目录改名之间，外部读者可能短暂找不到输出路径。若此时退出或回滚也失败，旧产物保留在 `.build/previous`，下次构建取得锁后可恢复。锁文件和临时目录均位于 Tauri 的 Pi 资源目录之外。
+
 `ops/pi/node-runtime.lock.json` 锁定 Node 官方 macOS arm64 tar.gz 与 Windows x64 ZIP、版本及 SHA-256。构建 CLI 调用 `prepare-node-runtime.mjs`，校验归档后仅提取可执行文件与完整 LICENSE；不安装 npm。下载发生在构建期，通过校验的忽略缓存可离线复用。`TAURI_ENV_TARGET_TRIPLE` 选择目标架构，未指定时使用当前平台；接受 `aarch64-apple-darwin` 与 `x86_64-pc-windows-msvc`，macOS Intel / universal、Windows ARM64 / x86 等未支持目标在下载前拒绝。`src-tauri/build.rs` 同时拒绝非 aarch64 的 macOS 原生构建。Linux 不供应 Node。
 
 `tauri.macos.conf.json` 与 `tauri.windows.conf.json` 通过 `externalBin` 打包目标架构的 `zpet-node` / `zpet-node.exe`，macOS 辅助程序进入 Tauri 签名流程。归档哈希在构建期验证，Node 精确版本与目标身份在启动时验证；不以官方二进制原始哈希校验签名后的 Mach-O，因为签名会改变文件字节。正式签名与公证仍属发布流程。只有 Cargo 开发输出目录内的 debug 可执行文件允许使用生成的 `src-tauri/binaries/` 回退；开发启动器不会把运行 npm 的系统 Node 自动设为覆盖。
