@@ -25,6 +25,7 @@ import {
 } from "./ai-connection-diagnostic"
 import { resolveAiModelRoute } from "./ai-model-routing"
 import { asPiThinkingLevel, getAiModelReasoningToggleOptions, getAiModelThinkingBudgetRange, isAiModelReasoningIntensitySupported, isAiThinkingBudgetInRange, resolveAiReasoningProfile } from "./ai-model-reasoning-capabilities"
+import { getAiServicePreset, normalizeAiServiceBaseURL } from "./ai-service-preset-catalog"
 import { isAiPetActionToolCallRuntimeEnabled } from "./ai-pet-action-tool-call-policy"
 import type { AiImageAnalysisRouteSnapshot } from "./ai-gateway"
 
@@ -250,7 +251,18 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     model: request.model ?? {},
   }
   const intensity = request.model?.thinkingIntensity
-  const reasoning = intensity && intensity !== "auto" && isAiModelReasoningIntensitySupported(reasoningRoute, intensity)
+  const profile = resolveAiReasoningProfile(reasoningRoute)
+  // Existing DeepSeek selections predate persisted catalog profiles. Recover the
+  // selected value on the original route and let the current worker catalog verify it.
+  const deepSeek = getAiServicePreset("deepseek")
+  const legacyDeepSeekSelection = !request.model?.reasoningProfile
+    && request.servicePresetId === deepSeek.id
+    && request.providerId === deepSeek.providerId
+    && route.apiFormat === deepSeek.defaultApiFormat
+    && deepSeek.recommendedModelIds.includes(route.modelId)
+    && normalizeAiServiceBaseURL(request.baseURL ?? deepSeek.defaultBaseURL) === deepSeek.defaultBaseURL
+  const reasoning = intensity && intensity !== "auto"
+    && (isAiModelReasoningIntensitySupported(reasoningRoute, intensity) || legacyDeepSeekSelection)
     ? asPiThinkingLevel(intensity)
     : undefined
   const budgetRange = getAiModelThinkingBudgetRange(reasoningRoute)
@@ -261,7 +273,6 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     && getAiModelReasoningToggleOptions(reasoningRoute).some((option) => option.value === toggle)
     ? toggle === "on"
     : undefined
-  const profile = resolveAiReasoningProfile(reasoningRoute)
   const hasReasoningOverride = reasoning !== undefined || reasoningBudget !== undefined || reasoningToggle !== undefined
 
   return {
@@ -270,7 +281,7 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     modelId: route.modelId,
     ...(reasoning ? { reasoning } : {}),
     ...(hasReasoningOverride && profile?.source === "manual" ? { reasoningProfile: profile } : {}),
-    ...(hasReasoningOverride && profile?.source === "catalog" ? { reasoningCatalogSelection: true } : {}),
+    ...(hasReasoningOverride && (profile?.source === "catalog" || legacyDeepSeekSelection) ? { reasoningCatalogSelection: true } : {}),
     ...(reasoningBudget ? { reasoningBudget } : {}),
     ...(reasoningToggle === undefined ? {} : { reasoningToggle }),
     ...(request.suiteId ? { suiteId: request.suiteId } : {}),

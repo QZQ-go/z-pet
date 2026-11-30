@@ -132,6 +132,32 @@ describe("Pi Anthropic / Gemini text slice", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["gemini-pro-latest", ["low", "medium", "high"]],
+    ["gemini-robotics-er-2-preview", ["minimal", "low", "medium", "high"]],
+  ])("preserves separate thinking levels for the official %s route", async (model, levels) => {
+    const catalogData = getBuiltinCatalogData(["google"]);
+    const proxyBase = "https://proxy.example/v1";
+    const fetchImpl = vi.fn(async () => response(geminiTextStream("ok")));
+    for (const reasoning of [undefined, ...levels]) {
+      const input = reasoning === undefined ? geminiInput({ model }) : geminiInput({ model, reasoning });
+      await expect(runTurn(input, () => {}, { fetchImpl, catalogData })).resolves.toEqual({ type: "completed" });
+    }
+    const requests = fetchImpl.mock.calls.map(([url, init]) => {
+      expect(String(url)).toBe(`${GEMINI_BASE}/models/${model}:streamGenerateContent?alt=sse`);
+      return JSON.parse(init.body).generationConfig.thinkingConfig;
+    });
+    expect(requests).toEqual([
+      undefined,
+      ...levels.map((level) => ({ includeThoughts: true, thinkingLevel: level.toUpperCase() })),
+    ]);
+    await expect(runTurn(geminiInput({ model, baseUrl: proxyBase, reasoning: "high", reasoningCatalogSelection: true }), () => {}, {
+      fetchImpl, catalogData,
+    })).resolves.toEqual({ type: "completed" });
+    expect(String(fetchImpl.mock.lastCall[0])).toBe(`${proxyBase}/models/${model}:streamGenerateContent?alt=sse`);
+    expect(JSON.parse(fetchImpl.mock.lastCall[1].body).generationConfig.thinkingConfig).toBeUndefined();
+  });
+
   it("rejects an unsupported Gemini effort before network access", async () => {
     const catalogData = getBuiltinCatalogData(["google"]);
     const fetchImpl = vi.fn();

@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0188](./done/ZP-2026-0188-model-reasoning-capabilities-and-custom-mappings.md) | 全模型思考能力设置与自定义端点映射 | 2026-11-30 |
 | [ZP-2026-0185](./done/ZP-2026-0185-module-boundaries-and-architecture-governance.md) | 模块边界与架构治理路线 | 2026-11-29 |
 | [ZP-2026-0185.1](./done/ZP-2026-0185.1-formal-action-authoring-owner-boundary.md) | 正式动作 authoring owner 与 playground 边界 | 2026-11-29 |
 | [ZP-2026-0185.2](./done/ZP-2026-0185.2-suite-state-owner-contract-convergence.md) | 收敛 suite 与 preferences state 的 owner contract | 2026-11-29 |

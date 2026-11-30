@@ -13,9 +13,9 @@ Related: ZP-2026-0180, docs/architecture/ai/ai-provider-configuration.done.md, d
 
 ## 当前交接摘要
 
-第一阶段已提交目录 DTO、安全投影和持久化 profile。第二阶段已完成能力接入模型池行内菜单、四协议 provider fixture、worker 档位拒绝、自定义端点能力声明与受限 JSON body intensity 映射。固定连接测试已改用 provider 默认行为。普通聊天和标题请求经同一模型 route 携带选择；profile 与服务预设、apiFormat、endpoint profile、Base URL 绑定。
+AI 模型池按服务预设、上游模型 ID、协议和实际 API 根地址显示已确认的思考选项。单模型高级设置支持自定义端点的开关、档位或预算声明，以及单个嵌套请求体字段映射。聊天和标题各自使用所选模型的已保存设置。自动、失效选择以及固定连接测试均沿用服务端默认思考行为。
 
-Token-budget 范围声明、模型池预算选择、native/worker 传递与 JSON body path 映射也已实现。剩余工作包括连接测试和旧配置 / 端点变更边缘回归、UI 三档视口 / 键盘 / 焦点验收、全量测试 / build / docs 门禁，以及最终验收回填。已验证 focused 前端 / worker fixture 与 Rust route/request contract，继续运行门禁后分阶段提交。当前入口为 `src/ai/ai-model-reasoning-capabilities.ts`、`src/console/ai-settings-panel.ts`、`src/console/ai-settings-model-overview.ts`、`ops/pi/agent.mjs` 和 `src-tauri/src/commands/ai/pi_transport.rs`。
+阶段提交为 `25a1a3c8` 和 `0988f4dc`。收尾补齐 Gemini 模型别名的档位序列化与旧 DeepSeek 配置恢复，更新产品、AI 架构和界面参考。
 
 ## 目标
 
@@ -25,11 +25,10 @@ Token-budget 范围声明、模型池预算选择、native/worker 传递与 JSON
 
 ## 当前事实与入口
 
-- AI 设置目前只为 DeepSeek 预设中的少数 Chat Completions 推荐模型显示「思考强度」；配置类型为 `auto | off | light | high | max`，请求已由 Pi worker 承接。
-- Pi 随包目录含 `reasoning`、`compat` 和 `thinkingLevelMap`，运行时目录解析会按服务商 binding、API 与目录 endpoint 约束模型元数据；前端 catalog DTO 当前没有投影思考能力。
-- 自定义 OpenAI-compatible 模型和模型级 API 格式覆盖已存在。目录匹配失败时不能按模型名或厂商名推断代理端点的能力。
-- 固定连接测试会显式请求 `off`；模型不支持关闭思考时，该探测可能制造错误失败，需要与能力目录及自定义映射统一。
-- 当前代码入口为 `src/ai/ai-model-catalog.ts`、`src/ai/ai-settings-store.ts`、`src/console/ai-settings-model-overview.ts`、`src/console/ai-settings-form-dialog.ts`、`ops/pi/model-catalog-runtime.mjs`、`ops/pi/agent.mjs` 与 `ops/pi/probe-worker.mjs`。
+- `src/ai/ai-model-catalog.ts` 和 `ops/pi/model-catalog-runtime.mjs` 负责目录匹配。控制台只刷新目录能力，保留模型成员、手动声明、默认选模和连接测试记录。
+- `src/ai/ai-model-reasoning-capabilities.ts` 解析可见选项及有效设置。`src/console/ai-settings-model-overview.ts` 和 `src/console/ai-settings-form-dialog.ts` 分别承接行内操作和能力编辑。
+- `src/ai/ai-tauri-text-chat-runner.ts`、`src-tauri/src/commands/ai/pi_transport.rs` 与 `ops/pi/agent.mjs` 承接聊天和标题的显式思考选择。手动映射进入 `ops/pi/reasoning-request.mjs` 的字段及路由校验。
+- Pi 1.5.2 当前随包目录无明确的 token 预算范围。数值预算来自自定义能力声明。旧 DeepSeek 选择由 worker 以当前目录校验，同名代理端点使用自动或其手动声明。
 
 ## 计划分步交付
 
@@ -72,6 +71,14 @@ Token-budget 范围声明、模型池预算选择、native/worker 传递与 JSON
 - 对 OpenAI Chat、OpenAI Responses、Anthropic Messages、Gemini GenerateContent 的支持路线覆盖自动、支持的 effort / toggle / budget、缺失能力、显式不支持、旧配置和 endpoint mismatch 的请求 fixture。
 - 模型连接测试不发送目录或 profile 明确禁止的关闭 / 强度参数，且测试结果区分 wire contract 与实际上游联调证据。
 - AI 设置通过窄窗口、键盘、焦点和行内操作视觉验收；全量测试、构建与文档检查通过。
+
+## 验收记录（2026-11-30）
+
+- 本地最终请求体矩阵覆盖 11 个目录绑定、302 个匹配模型和 1,214 个显式选项，全部序列化为预期值。四个协议的自动、显式选项、端点变更、失效目录与不支持值另有回归测试。GLM-5.3-Flash 在 BigModel 和 Z.ai Coding Plan 两个绑定均覆盖自动、低档、高档和最大档，拒绝关闭及中档。Gemini Pro Latest 和 Robotics ER 2 Preview 保留请求模型 ID，并按明确档位使用 Google 的 `thinkingLevel`。[Google GenerateContent 示例](https://ai.google.dev/gemini-api/docs/generate-content/robotics-spatial)
+- 自定义映射覆盖保存、重开、协议变更、同名模型隔离、预算步进、并发设置写入和受保护字段。打包 worker 的 Rust 回环分别检查目录 IPC、聊天、标题、probe 和 API 路由。
+- 本地 Vite 的 `/?view=console-smoke&scenario=ai-overview` 在 DPR 1 检查 1100×760、820×620、560×420。三组的页面与主区横向溢出均为 0px，行操作均留在行边界内。方向键选择「高」后焦点回到原控件，预算可以显示自动，560×420 的模型编辑窗口开启思考字段时横向溢出为 0px。
+- Gemini GenerateContent 实测使用现有测试凭据及一个最小文本请求。直连在 HTTP 响应前超时，经本机代理重试收到 HTTP 402，未取得模型输出。上面的请求体矩阵和回环通过模拟响应验证 API 契约。
+- 全量 JavaScript 测试 6,230 项通过、2 项跳过。Rust Pi 传输测试 43 项通过、2 项忽略。生产构建与文档检查通过。
 
 ## 范围与估时
 

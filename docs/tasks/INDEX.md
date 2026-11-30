@@ -19,7 +19,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0188](./doing/ZP-2026-0188-model-reasoning-capabilities-and-custom-mappings.md) | 全模型思考能力设置与自定义端点映射 | 2026-11-30 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-11-29 |
 
 ## ready

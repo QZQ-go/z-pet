@@ -41,6 +41,7 @@ const DEFAULT_MODEL_CONTEXT_WINDOW = 128128;
 const CONTEXT_SAFETY_RESERVE = 10000;
 const MAX_PROVIDER_RESPONSE_BYTES = 256 * 1024 * 1024;
 const PROVIDER_BYTES_PER_OUTPUT_TOKEN = 512;
+const GOOGLE_THINKING_LEVEL_COMPAT_MODELS = new Set(["gemini-pro-latest", "gemini-robotics-er-2-preview"]);
 export { MAX_TOOL_CALLS } from "./file-tools.mjs";
 export const MAX_MODEL_TURNS = MAX_TOOL_CALLS + 2;
 export const FILE_TOOL_NAME = "create_text_file";
@@ -399,6 +400,12 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   const catalogToggle = !profile && toggle !== undefined && catalogToggleFormat
     && (toggle || model.thinkingLevelMap?.off !== null) ? toggle : undefined;
   const catalogEffort = !profile && reasoning !== undefined && supportsRequestedReasoning(model, reasoning) ? reasoning : undefined;
+  // Pi 1.5.2 routes these official models through dynamic thinkingBudget.
+  // Their trusted catalog maps explicit GenerateContent thinkingLevel values.
+  const googleThinkingLevel = route.catalogProviderId === "google" && route.api === "google-generative-ai"
+    && GOOGLE_THINKING_LEVEL_COMPAT_MODELS.has(model.id) && catalogEffort !== undefined
+    ? model.thinkingLevelMap[catalogEffort].toUpperCase()
+    : undefined;
   let appliedReasoning = requestedReasoning ?? "auto";
   if (requestedReasoning !== undefined && !manualMapping && catalogEffort === undefined && catalogToggle === undefined) {
     if (!request.reasoningCatalogSelection) {
@@ -686,6 +693,13 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         } } : {}),
         fetch: providerFetch,
       };
+      if (["MINIMAL", "LOW", "MEDIUM", "HIGH"].includes(googleThinkingLevel)) {
+        return models.stream(selected, availableContext, {
+          ...streamOptions,
+          maxTokens: clampMaxTokensToContext(selected, availableContext, maxTokens),
+          thinking: { enabled: true, level: googleThinkingLevel },
+        });
+      }
       if (catalogEffort !== undefined || (!model.reasoning && !toggleModel)) {
         return models.streamSimple(selected, availableContext, {
           ...streamOptions,

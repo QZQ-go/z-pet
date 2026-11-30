@@ -129,7 +129,21 @@ describe("Tauri AI text chat runner", () => {
         },
       },
     }))).resolves.toEqual(["你好"])
-    expect(invoke).toHaveBeenCalledWith(AI_TAURI_TEXT_CHAT_COMMAND, expect.objectContaining({ reasoning }))
+    expect(invoke).toHaveBeenCalledWith(AI_TAURI_TEXT_CHAT_COMMAND, expect.objectContaining({ reasoning, reasoningCatalogSelection: true }))
+  })
+
+  test("preserves a legacy DeepSeek selection before the settings catalog is loaded", async () => {
+    const invoke = vi.fn().mockResolvedValue("你好")
+    const runner = createTauriAiTextStreamRunner({ invoke })
+    await collectText(runner({
+      ...baseRequest,
+      servicePresetId: "deepseek",
+      modelId: "deepseek-flash",
+      baseURL: "https://api.deepseek.com",
+      apiFormat: "openai-chat-completions",
+      model: { thinkingIntensity: "high" },
+    }))
+    expect(invoke.mock.calls[0][1]).toMatchObject({ reasoning: "high", reasoningCatalogSelection: true })
   })
 
   test("omits a stale model intensity after the endpoint changes", async () => {
