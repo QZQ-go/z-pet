@@ -18,6 +18,7 @@ import type {
 	PetConsoleAiConnectionTester,
 	PetConsoleAiModelDiscoverer,
 } from "./ai-settings-wiring";
+import type { AiModelCatalogRunner } from "../ai/ai-tauri-model-catalog-runner";
 import type { MountActiveConsoleSectionInteractionsOptions } from "./app-section-interactions";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import type { AssistantSpaceAdminClient } from "../assistant/assistant-space-client";
@@ -47,6 +48,7 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 	aiCredentialStore?: AiCredentialStore;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
+	aiModelCatalogLoader?: AiModelCatalogRunner;
 	/** degraded（timeout / load-failed）时提供，AI 分支挂只读失败表面与重试。 */
 	aiPersistenceFailure?: {
 		reason: string;
@@ -81,6 +83,7 @@ export function createConsoleSectionInteractionMountOptions({
 	aiCredentialStore,
 	aiConnectionTester,
 	aiModelDiscoverer,
+	aiModelCatalogLoader,
 	aiPersistenceFailure,
 	aiSettingsState,
 	aiFirstRunSetupRecordStore,
@@ -124,6 +127,7 @@ export function createConsoleSectionInteractionMountOptions({
 		aiCredentialStore,
 		aiConnectionTester,
 		aiModelDiscoverer,
+		aiModelCatalogLoader,
 		aiPersistenceFailure,
 		aiSettingsFormDraft: aiState.aiSettingsFormDraft,
 		aiFirstRunSetupView: aiState.aiFirstRunSetupView,

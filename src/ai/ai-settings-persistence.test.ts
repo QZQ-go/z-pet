@@ -724,6 +724,49 @@ describe("AI settings external write acceptance (ZP-2026-0139)", () => {
 			.toBe("edited-model");
 	});
 
+	test.each(["rename", "manual profile", "delete", "unrelated connection"] as const)(
+		"merges a catalog reasoning refresh with an external %s",
+		async (externalChange) => {
+			const existing = connectionSeed("existing", { servicePresetId: "openai" });
+			const harness = createPluginStoreStub({ state: createConnectionState([existing]) });
+			const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+			const catalogProfile = {
+				source: "catalog", capability: "supported", control: "effort", modelId: "original-model",
+				servicePresetId: "openai", endpointProfile: "openai-api", apiFormat: "openai-responses",
+				baseURL: "https://api.openai.com/v1", thinkingLevelMap: { high: "high" },
+			} as const;
+			const manualProfile = {
+				...catalogProfile, source: "manual",
+				requestMapping: { intensity: { path: "reasoning.effort", values: { high: "advanced" } } },
+			};
+			const diskConnections = {
+				rename: [{ ...existing, serviceName: "External service name" }],
+				"manual profile": [{ ...existing, models: [
+					{ id: "original-model", enabled: true, source: "manual", reasoningProfile: manualProfile },
+				] }],
+				delete: [],
+				"unrelated connection": [existing, connectionSeed("external")],
+			}[externalChange];
+			harness.writeExternally({ state: createConnectionState(diskConnections) });
+
+			const local = store.getConfigurations()[0];
+			expect(store.refreshCatalogReasoningProfiles!(local, new Map([["original-model", catalogProfile]]))).toBe(true);
+			expect(store.getConfigurations()[0].testRevision).toBe(local.testRevision);
+			await store.flush!();
+
+			const persisted = readStoredState(harness.file.state);
+			if (externalChange === "unrelated connection") {
+				expect(persisted.configurations.map((configuration) => configuration.id)).toEqual(["existing", "external"]);
+				expect(persisted.configurations[0].models[0].reasoningProfile).toEqual(catalogProfile);
+				expect(persisted.lastUsedModel).toBeNull();
+				expect(persisted.modelSelectionInitialized).toBe(false);
+			} else {
+				expect(persisted).toEqual(createConnectionState(diskConnections));
+			}
+			expect(createStoredAiSettingsState(store)).toEqual(persisted);
+		},
+	);
+
 	test("adopts an external deletion of a connection the app did not touch", async () => {
 		const initial = createConnectionState([
 			connectionSeed("kept"),

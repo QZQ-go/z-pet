@@ -500,4 +500,96 @@ describe("AI per-model select menus", () => {
 		requireElement<HTMLButtonElement>(rebuilt.menu, '[data-select-menu-option][data-select-menu-value="openai-chat-completions"]').click();
 		expect(observedChanges).toEqual(["shared=openai-chat-completions"]);
 	});
+
+	it("saves and restores a manually declared reasoning profile for the current endpoint", async () => {
+		const aiSettingsStore = seedTwoModelAccount();
+		const { root } = await mountConsole({ aiSettingsStore });
+		openModelEditor(root, "A1");
+
+		const capability = getModelMenu(root, "data-ai-model-reasoning-menu", "capability");
+		expect(capability.trigger.textContent).toContain("未知");
+		capability.trigger.click();
+		requireElement<HTMLButtonElement>(capability.menu, '[data-select-menu-option][data-select-menu-value="supported"]').click();
+		const levels = requireElement<HTMLInputElement>(root, '[data-ai-model-reasoning="levels"]');
+		levels.value = "low, medium, high";
+		levels.dispatchEvent(new Event("change", { bubbles: true }));
+		const mapping = requireElement<HTMLTextAreaElement>(root, '[data-ai-model-reasoning="request-mapping"]');
+		mapping.value = JSON.stringify({ path: "reasoning.custom_effort", values: { light: "balanced", high: "deep" } });
+		mapping.dispatchEvent(new Event("change", { bubbles: true }));
+
+		requireElement<HTMLButtonElement>(root, "[data-ai-configuration-save]").click();
+		await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
+		expect(aiSettingsStore.getConfigurations()[0].models.find((model) => model.id === "A1")?.reasoningProfile).toEqual({
+			source: "manual",
+			modelId: "A1",
+			capability: "supported",
+			control: "effort",
+			apiFormat: "openai-chat-completions",
+			servicePresetId: "custom-openai-compatible",
+			endpointProfile: "custom-compatible",
+			baseURL: "https://account-a.example/v1",
+			thinkingLevelMap: { low: "low", medium: "medium", high: "high" },
+			requestMapping: { intensity: { path: "reasoning.custom_effort", values: { light: "balanced", high: "deep" } } },
+		});
+
+		openModelEditor(root, "A1");
+		expect(requireElement<HTMLInputElement>(root, '[data-ai-model-reasoning="levels"]').value).toBe("low, medium, high");
+		expect(getModelMenu(root, "data-ai-model-reasoning-menu", "capability").trigger.textContent).toContain("支持");
+	});
+
+	it("requires a new reasoning declaration after the model protocol changes", async () => {
+		const aiSettingsStore = seedTwoModelAccount();
+		const [configuration] = aiSettingsStore.getConfigurations();
+		aiSettingsStore.saveConfiguration({
+			...configuration,
+			models: configuration.models.map((model) => model.id === "shared" ? {
+				...model, thinkingIntensity: "high",
+				reasoningProfile: {
+					source: "manual", modelId: "shared", capability: "supported", control: "effort",
+					apiFormat: "anthropic-messages", servicePresetId: "custom-openai-compatible",
+					endpointProfile: "custom-compatible", baseURL: configuration.baseURL,
+					thinkingLevelMap: { high: "high" },
+					requestMapping: { intensity: { path: "output_config.effort", values: { high: "high" } } },
+				},
+			} : model),
+		});
+		const { root } = await mountConsole({ aiSettingsStore });
+		openModelEditor(root, "shared");
+		const format = requireElement<HTMLSelectElement>(root, '[data-ai-model-list-api-format="shared"]');
+		format.value = "openai-chat-completions";
+		format.dispatchEvent(new Event("change", { bubbles: true }));
+		const capability = requireElement<HTMLSelectElement>(root, '[data-ai-model-reasoning="capability"]');
+		expect(capability.value).toBe("unknown");
+		expect(root.textContent).toContain("请为当前路线重新填写能力和映射");
+		requireElement<HTMLButtonElement>(root, "[data-ai-configuration-save]").click();
+		await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
+		expect(root.querySelector('[data-ai-model-row][data-model-id="shared"]')?.textContent).toContain("思考 · 自动");
+	});
+
+	it("saves a token budget range and request body path for one model", async () => {
+		const aiSettingsStore = seedTwoModelAccount();
+		const { root } = await mountConsole({ aiSettingsStore });
+		openModelEditor(root, "A1");
+		const min = requireElement<HTMLInputElement>(root, '[data-ai-model-reasoning="budget-min"]');
+		const max = requireElement<HTMLInputElement>(root, '[data-ai-model-reasoning="budget-max"]');
+		const path = requireElement<HTMLInputElement>(root, '[data-ai-model-reasoning="budget-path"]');
+		min.value = "1024";
+		max.value = "8192";
+		path.value = "reasoning.budget_tokens";
+		for (const input of [min, max, path]) input.dispatchEvent(new Event("change", { bubbles: true }));
+
+		const control = getModelMenu(root, "data-ai-model-reasoning-menu", "control");
+		control.trigger.click();
+		requireElement<HTMLButtonElement>(control.menu, '[data-select-menu-option][data-select-menu-value="token-budget"]').click();
+		const capability = getModelMenu(root, "data-ai-model-reasoning-menu", "capability");
+		capability.trigger.click();
+		requireElement<HTMLButtonElement>(capability.menu, '[data-select-menu-option][data-select-menu-value="supported"]').click();
+		requireElement<HTMLButtonElement>(root, "[data-ai-configuration-save]").click();
+		await vi.waitFor(() => expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull());
+		expect(aiSettingsStore.getConfigurations()[0].models.find((model) => model.id === "A1")?.reasoningProfile).toMatchObject({
+			control: "token-budget",
+			tokenBudget: { min: 1024, max: 8192 },
+			requestMapping: { budget: { path: "reasoning.budget_tokens" } },
+		});
+	});
 });

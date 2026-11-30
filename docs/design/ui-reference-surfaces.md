@@ -12,7 +12,7 @@
 
 2026-11-28，维护者指出蓝图 inspector 头部的「动作属性 · 状态组」kicker 与标题下逐入口触发 chips 信息量少且占位（与画布状态组选择器、行为参数的触发方式选择器重复），确认移除；未连接动作保留单个「未连接」chip 作为头部唯一常态例外标记。见 [0031](./action-orchestration-workspace/decisions/0031-inspector-header-title-only.md)。
 
-2026-11-26，维护者选择参考 OpenBitFun 的模型池行内下拉，将模型思考开关与强度合并为「思考强度」，选项为自动、关闭、轻、高、最大；当前落地于 DeepSeek Chat Completions 模型行。
+2026-11-26，维护者选择参考 OpenBitFun 的模型池行内下拉，将模型思考开关与强度合并为「思考强度」，档位由模型与 endpoint 明确能力决定，中文映射为自动、关闭、轻、中、高、极高、最大。ZP-2026-0188 扩展至随包目录，开关和预算使用独立控制。浏览器 smoke 的 `ai-overview` 场景可检查档位、预算与单模型编辑。
 
 2026-11-28，维护者确认蓝图首次进入默认展示动作节点最多的状态组，并把画布状态组下拉改为横向标签栏；标签显示组名与线路数，窄窗口时在标签栏内横向滚动。此改动保留单组画布与原线路渲染。见 [0032](./action-orchestration-workspace/decisions/0032-state-group-tabs-and-default.md)。
 

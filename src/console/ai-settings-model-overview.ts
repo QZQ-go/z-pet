@@ -2,6 +2,7 @@ import { Pencil, FlaskConical, Info, Plus, Sparkles, Trash2 } from "lucide";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { getAiCredentialPolicyForSettings, getAiServicePreset } from "../ai/ai-service-preset-catalog";
 import type { AiConnectionModel, AiModelSelection, AiModelThinkingIntensity, AiSettingsConfiguration } from "../ai/ai-settings-store";
+import { getAiModelReasoningOptions, getAiModelThinkingBudgetRange, getAiModelReasoningToggleOptions, isAiThinkingBudgetInRange } from "../ai/ai-model-reasoning-capabilities";
 import { getAiProviderDisplayName } from "./ai-settings-render-utils";
 import { getAiConnectionApiFormat } from "../ai/ai-connection-diagnostic";
 import { escapeHtml } from "./rendering";
@@ -28,24 +29,13 @@ export interface AiModelOverviewRow extends AiModelSelection {
 	canRemove: boolean;
 	enabled: boolean;
 	thinkingIntensity?: AiModelThinkingIntensity;
+	thinkingOptions: readonly { value: AiModelThinkingIntensity; label: string }[];
+	thinkingBudgetRange?: { min: number; max: number; step?: number };
+	thinkingBudgetTokens?: number;
+	thinkingToggle?: string;
+	thinkingToggleOptions: readonly { value: string; label: string }[];
 	canAdjustThinkingIntensity: boolean;
-}
-
-const AI_MODEL_THINKING_INTENSITY_OPTIONS: readonly { value: AiModelThinkingIntensity; label: string }[] = [
-	{ value: "auto", label: "自动" },
-	{ value: "off", label: "关闭" },
-	{ value: "light", label: "轻" },
-	{ value: "high", label: "高" },
-	{ value: "max", label: "最大" },
-];
-
-export function supportsAiModelThinkingIntensity(
-	configuration: AiSettingsConfiguration,
-	model: AiConnectionModel,
-): boolean {
-	return configuration.servicePresetId === "deepseek"
-		&& getAiServicePreset("deepseek").recommendedModelIds.includes(model.id)
-		&& getAiConnectionApiFormat(configuration.providerId, model.id, model.apiFormat ?? configuration.apiFormat, model) === "openai-chat-completions";
+	showAutomaticReasoning: boolean;
 }
 
 export function getEnabledAiConfigurationModels(configuration: AiSettingsConfiguration): AiConnectionModel[] {
@@ -113,6 +103,23 @@ export function createAiModelOverviewRows(
 		const required = getAiCredentialPolicyForSettings(configuration) === "required";
 		const missing = required && credentialStore.getCredentialStatus(configuration.credentialRef, configuration.providerId).status === "missing";
 		return models.map((model) => {
+			const reasoningRoute = {
+				providerId: configuration.providerId,
+				servicePresetId: configuration.servicePresetId,
+				modelId: model.id,
+				apiFormat: getAiConnectionApiFormat(configuration.providerId, model.id, configuration.apiFormat, model),
+				baseURL: configuration.baseURL,
+				model,
+			};
+			const thinkingOptions = getAiModelReasoningOptions(reasoningRoute);
+			const thinkingToggleOptions = getAiModelReasoningToggleOptions(reasoningRoute);
+			const thinkingBudgetRange = getAiModelThinkingBudgetRange(reasoningRoute);
+			const thinkingIntensity = thinkingOptions.some((option) => option.value === model.thinkingIntensity)
+				? model.thinkingIntensity : "auto";
+			const thinkingToggle = thinkingToggleOptions.some((option) => option.value === model.thinkingToggle)
+				? model.thinkingToggle : undefined;
+			const thinkingBudgetTokens = thinkingBudgetRange && isAiThinkingBudgetInRange(model.thinkingBudgetTokens, thinkingBudgetRange)
+				? model.thinkingBudgetTokens : undefined;
 			const testing = pending?.configurationId === configuration.id && pending.modelId === model.id;
 			const result = configuration.modelTests?.find((record) => record.modelId === model.id)
 				?? (configuration.connectionTest?.modelId === model.id ? configuration.connectionTest : undefined);
@@ -129,9 +136,15 @@ export function createAiModelOverviewRows(
 				statusLabel: !model.enabled ? "已停用" : testing ? "测试中" : result ? result.ok ? "已验证" : "测试失败" : "未测试",
 				canRemove: true,
 				enabled: model.enabled,
-				...(supportsAiModelThinkingIntensity(configuration, model)
-					? { canAdjustThinkingIntensity: true, thinkingIntensity: model.thinkingIntensity ?? "auto" }
-					: { canAdjustThinkingIntensity: false }),
+				thinkingOptions,
+				thinkingIntensity,
+				thinkingToggleOptions,
+				thinkingToggle,
+				thinkingBudgetRange,
+				thinkingBudgetTokens,
+				canAdjustThinkingIntensity: thinkingOptions.length > 1,
+				showAutomaticReasoning: configuration.providerId === "openai-compatible"
+					&& !thinkingBudgetRange && thinkingOptions.length === 1 && thinkingToggleOptions.length <= 1,
 			};
 		});
 	});
@@ -188,13 +201,11 @@ export function renderAiModelOverview({ configurations, credentialStore, filters
 		const identity = `data-configuration-id="${escapeHtml(row.configurationId)}" data-model-id="${escapeHtml(row.modelId)}"`;
 		const separator = '<span class="pet-ai-model-row__sep" aria-hidden="true">·</span>';
 		const tool = (action: string, label: string, icon: "Pencil" | "FlaskConical" | "Trash2", disabled = false, danger = false) => `<button class="pet-ui-icon-button pet-ai-model-tool${danger ? " pet-ui-icon-button--danger" : ""}" type="button" data-ai-model-action="${action}" ${identity} aria-label="${escapeHtml(`${label} ${row.label}`)}" title="${escapeHtml(label)}" ${disabled ? "disabled" : ""}>${renderAiSettingsIcon(icon)}</button>`;
-		const thinkingIntensity = row.canAdjustThinkingIntensity ? `<div class="pet-ai-model-thinking" data-ai-model-thinking ${identity}><span class="pet-ai-model-thinking__label">思考强度</span>
-			<select hidden data-ai-model-thinking-select aria-label="${escapeHtml(`${row.label} 思考强度`)}">${AI_MODEL_THINKING_INTENSITY_OPTIONS.map((option) => `<option value="${option.value}" ${option.value === row.thinkingIntensity ? "selected" : ""}>${option.label}</option>`).join("")}</select>
-			${renderSelectMenu({ options: AI_MODEL_THINKING_INTENSITY_OPTIONS, currentValue: row.thinkingIntensity ?? "auto", ariaLabel: `${row.label} 思考强度`, menuAttribute: "data-ai-model-thinking-menu", className: "pet-ai-model-thinking-menu" })}</div>` : "";
+		const reasoningControl = renderReasoningControl(row, identity);
 		return `<div class="pet-ai-model-row" data-ai-model-row data-enabled="${row.enabled}" ${identity}>
 			<div class="pet-ai-model-row__identity"><strong title="${escapeHtml(row.modelId)}">${escapeHtml(row.label)}</strong>${row.label !== row.modelId ? `${separator}<span class="pet-ai-model-row__id">${escapeHtml(row.modelId)}</span>` : ""}${separator}<button class="pet-ui-link-action pet-ai-model-row__source" type="button" data-ai-configuration-edit="${escapeHtml(row.configurationId)}" data-ai-model-source="${escapeHtml(row.modelId)}" aria-label="${escapeHtml(`编辑服务商 ${row.connectionName}（${row.label}）`)}" title="编辑服务商的名称、API Key 和地址">${escapeHtml(row.connectionName)}${row.connectionName !== row.serviceName ? ` · ${escapeHtml(row.serviceName)}` : ""}</button></div>
 			<div class="pet-ai-model-row__status"><span data-ai-model-status="${row.status}" role="status">${escapeHtml(row.statusLabel)}</span>${row.credentialLabel ? `<span${row.missingCredential ? ' class="pet-ai-model-row__missing-key"' : ""}>${escapeHtml(row.credentialLabel)}</span>` : ""}</div>
-			<div class="pet-ai-model-row__actions">${thinkingIntensity}${tool("edit", "编辑", "Pencil")}${tool("test", row.enabled ? "测试" : "先启用模型后测试", "FlaskConical", testing || !row.enabled)}${tool("delete", "删除模型", "Trash2", false, true)}
+			<div class="pet-ai-model-row__actions">${reasoningControl}${tool("edit", "编辑", "Pencil")}${tool("test", row.enabled ? "测试" : "先启用模型后测试", "FlaskConical", testing || !row.enabled)}${tool("delete", "删除模型", "Trash2", false, true)}
 				<button class="pet-ai-model-toggle" type="button" role="switch" aria-checked="${row.enabled}" aria-label="${escapeHtml(`${row.enabled ? "停用" : "启用"} ${row.label}`)}" title="${row.enabled ? "停用模型" : "启用模型"}" data-ai-model-action="toggle" ${identity}><span></span></button>
 			</div>
 		</div>`;
@@ -207,4 +218,31 @@ export function renderAiModelOverview({ configurations, credentialStore, filters
 			</div><div class="pet-ai-model-list" data-ai-model-list aria-label="已添加模型">${list}</div>
 		</div>
 	</section>`;
+}
+
+function renderReasoningControl(row: AiModelOverviewRow, identity: string): string {
+	if (row.thinkingBudgetRange) {
+		const { min, max, step = 1 } = row.thinkingBudgetRange;
+		return `<label class="pet-ai-model-thinking pet-ai-model-thinking__budget" data-ai-model-thinking ${identity}>
+			<span class="pet-ai-model-thinking__label">思考预算</span>
+			<input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="number" data-ai-model-budget min="${min}" max="${max}" step="${step}" value="${row.thinkingBudgetTokens ?? ""}" placeholder="自动" aria-label="${escapeHtml(`${row.label} 思考预算`)}" />
+		</label>`;
+	}
+	const toggle = row.thinkingToggleOptions.length > 1;
+	const options = toggle ? row.thinkingToggleOptions : row.thinkingOptions;
+	const currentValue = (toggle ? row.thinkingToggle : row.thinkingIntensity) ?? "auto";
+	const label = toggle ? "思考开关" : "思考强度";
+	if (options.length <= 1) {
+		return row.showAutomaticReasoning
+			? '<span class="pet-ai-model-thinking__label">思考 · 自动</span>'
+			: "";
+	}
+	const ariaLabel = `${row.label} ${label}`;
+	return `<div class="pet-ai-model-thinking" data-ai-model-thinking ${identity}>
+		<span class="pet-ai-model-thinking__label">${label}</span>
+		<select hidden data-ai-model-thinking-select="${toggle ? "toggle" : "effort"}" aria-label="${escapeHtml(ariaLabel)}">
+			${options.map(({ value, label }) => `<option value="${value}"${value === currentValue ? " selected" : ""}>${label}</option>`).join("")}
+		</select>
+		${renderSelectMenu({ options, currentValue, ariaLabel, menuAttribute: "data-ai-model-thinking-menu", className: "pet-ai-model-thinking-menu" })}
+	</div>`;
 }

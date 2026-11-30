@@ -24,6 +24,7 @@ import {
   redactAiConnectionBaseURL,
 } from "./ai-connection-diagnostic"
 import { resolveAiModelRoute } from "./ai-model-routing"
+import { asPiThinkingLevel, getAiModelReasoningToggleOptions, getAiModelThinkingBudgetRange, isAiModelReasoningIntensitySupported, isAiThinkingBudgetInRange, resolveAiReasoningProfile } from "./ai-model-reasoning-capabilities"
 import { isAiPetActionToolCallRuntimeEnabled } from "./ai-pet-action-tool-call-policy"
 import type { AiImageAnalysisRouteSnapshot } from "./ai-gateway"
 
@@ -43,7 +44,11 @@ type TauriTextChatCommandArgs = {
   providerId: AiTextStreamRequest["providerId"]
   servicePresetId?: AiTextStreamRequest["servicePresetId"]
   modelId: string
-  reasoning?: "off" | "low" | "high" | "max"
+  reasoning?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
+  reasoningBudget?: number
+  reasoningToggle?: boolean
+  reasoningCatalogSelection?: boolean
+  reasoningProfile?: NonNullable<AiTextStreamRequest["model"]>["reasoningProfile"]
   apiFormat?: AiTextStreamRequest["apiFormat"]
   credentialRef?: AiTextStreamRequest["credentialRef"]
   credentialPolicy?: AiTextStreamRequest["credentialPolicy"]
@@ -236,16 +241,40 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     apiFormat: request.apiFormat,
     model: request.model,
   })
+  const reasoningRoute = {
+    providerId: request.providerId,
+    servicePresetId: request.servicePresetId,
+    modelId: request.modelId,
+    apiFormat: route.apiFormat,
+    baseURL: request.baseURL,
+    model: request.model ?? {},
+  }
+  const intensity = request.model?.thinkingIntensity
+  const reasoning = intensity && intensity !== "auto" && isAiModelReasoningIntensitySupported(reasoningRoute, intensity)
+    ? asPiThinkingLevel(intensity)
+    : undefined
+  const budgetRange = getAiModelThinkingBudgetRange(reasoningRoute)
+  const budget = request.model?.thinkingBudgetTokens
+  const reasoningBudget = budgetRange && isAiThinkingBudgetInRange(budget, budgetRange) ? budget : undefined
+  const toggle = request.model?.thinkingToggle
+  const reasoningToggle = toggle && toggle !== "auto"
+    && getAiModelReasoningToggleOptions(reasoningRoute).some((option) => option.value === toggle)
+    ? toggle === "on"
+    : undefined
+  const profile = resolveAiReasoningProfile(reasoningRoute)
+  const hasReasoningOverride = reasoning !== undefined || reasoningBudget !== undefined || reasoningToggle !== undefined
 
   return {
     providerId: request.providerId,
     ...(request.servicePresetId ? { servicePresetId: request.servicePresetId } : {}),
     modelId: route.modelId,
-    ...(request.model?.thinkingIntensity && request.model.thinkingIntensity !== "auto"
-      ? { reasoning: request.model.thinkingIntensity === "light" ? "low" : request.model.thinkingIntensity }
-      : {}),
+    ...(reasoning ? { reasoning } : {}),
+    ...(hasReasoningOverride && profile?.source === "manual" ? { reasoningProfile: profile } : {}),
+    ...(hasReasoningOverride && profile?.source === "catalog" ? { reasoningCatalogSelection: true } : {}),
+    ...(reasoningBudget ? { reasoningBudget } : {}),
+    ...(reasoningToggle === undefined ? {} : { reasoningToggle }),
     ...(request.suiteId ? { suiteId: request.suiteId } : {}),
-    apiFormat: request.apiFormat || request.model?.apiFormat ? route.apiFormat : undefined,
+    apiFormat: request.apiFormat || request.model?.apiFormat || hasReasoningOverride ? route.apiFormat : undefined,
     ...(request.credentialRef ? { credentialRef: request.credentialRef } : {}),
     credentialPolicy: request.credentialPolicy,
     baseUrl: request.baseURL,

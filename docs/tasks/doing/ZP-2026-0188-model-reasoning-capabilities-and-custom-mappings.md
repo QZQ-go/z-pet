@@ -13,9 +13,9 @@ Related: ZP-2026-0180, docs/architecture/ai/ai-provider-configuration.done.md, d
 
 ## 当前交接摘要
 
-能力目录 DTO 与模型持久化 profile 的首个切片已实现并提交前验证。Pi 目录中的 reasoning、有限 compat 和 thinkingLevelMap 已进入前端 DTO；只有 provider、API 格式、endpoint profile 和预设地址一致时才投影。设置存储支持有界、非可执行的 profile 字段，旧设置仍按自动处理，现有请求档位白名单继续生效。
+第一阶段已提交目录 DTO、安全投影和持久化 profile。第二阶段已完成能力接入模型池行内菜单、四协议 provider fixture、worker 档位拒绝、自定义端点能力声明与受限 JSON body intensity 映射。固定连接测试已改用 provider 默认行为。普通聊天和标题请求经同一模型 route 携带选择；profile 与服务预设、apiFormat、endpoint profile、Base URL 绑定。
 
-剩余工作包括目录能力到模型池行内菜单的接线、四协议 worker 参数映射及拒绝不支持值、自定义端点声明式能力 / body 映射、连接测试默认行为与 UI / 集成验证。当前代码入口为 `src/ai/ai-model-catalog.ts`、`src/ai/ai-settings-store.ts` 与对应测试。
+Token-budget 范围声明、模型池预算选择、native/worker 传递与 JSON body path 映射也已实现。剩余工作包括连接测试和旧配置 / 端点变更边缘回归、UI 三档视口 / 键盘 / 焦点验收、全量测试 / build / docs 门禁，以及最终验收回填。已验证 focused 前端 / worker fixture 与 Rust route/request contract，继续运行门禁后分阶段提交。当前入口为 `src/ai/ai-model-reasoning-capabilities.ts`、`src/console/ai-settings-panel.ts`、`src/console/ai-settings-model-overview.ts`、`ops/pi/agent.mjs` 和 `src-tauri/src/commands/ai/pi_transport.rs`。
 
 ## 目标
 

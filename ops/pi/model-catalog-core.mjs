@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { resolveModelRoute } from "./model-resolver.mjs";
+import { piBaseUrlForRoute, resolveModelRoute } from "./model-resolver.mjs";
 import { PI_SDK_VERSION } from "./sdk-version.mjs";
 
 export const CATALOG_SCHEMA_VERSION = 1;
@@ -18,9 +18,18 @@ export function createPiModelCatalog(input = {}, options = {}) {
   const getModels = typeof options.getModels === "function" ? options.getModels : () => [];
   const catalogUsable = !["unknown-preset", "provider-mismatch", "unsupported-api"].includes(route.reason);
   const sourceModels = catalogUsable && route.catalogProviderId ? getModels(route.catalogProviderId) : [];
+  const sdkBaseUrl = piBaseUrlForRoute(route);
   const models = (Array.isArray(sourceModels) ? sourceModels : [])
     .filter((model) => model?.type === "chat")
-    .map(toCatalogModel)
+    .map((model) => {
+      const projected = toCatalogModel(model);
+      if (!projected) return undefined;
+      if (catalogModelMatchesRoute(model, route.catalogProviderId, route.api, sdkBaseUrl)) {
+        return { ...projected, reasoningBaseUrl: sdkBaseUrl };
+      }
+      const { reasoning, thinkingLevelMap, ...entry } = projected;
+      return entry;
+    })
     .filter(Boolean)
     .filter((model) => !modelFilter || model.id === modelFilter)
     .sort((a, b) => a.id.localeCompare(b.id));
@@ -78,7 +87,7 @@ export function catalogBindingSummary(route) {
 export function toCatalogModel(model) {
   if (!model || typeof model.id !== "string" || !model.id.trim() || typeof model.provider !== "string" || !model.provider.trim()) return undefined;
   const compat = boundedCompat(model.compat);
-  const thinkingLevelMap = boundedThinkingLevelMap(model.thinkingLevelMap);
+  const thinkingLevelMap = catalogThinkingLevelMap(model);
   return {
     id: model.id.trim(),
     providerId: model.provider.trim(),
@@ -94,12 +103,17 @@ export function toCatalogModel(model) {
   };
 }
 
+export function catalogModelMatchesRoute(model, catalogProviderId, api, sdkBaseUrl) {
+  return Boolean(sdkBaseUrl && model?.provider === catalogProviderId
+    && model.api === api && model.baseUrl === sdkBaseUrl);
+}
+
 const COMPAT_BOOLEAN_KEYS = [
   "supportsStore", "supportsDeveloperRole", "supportsReasoningEffort",
   "supportsStrictMode", "supportsMidConvoSystemMessages",
   "requiresReasoningContentOnAssistantMessages", "requiresToolsWithToolHistory",
+  "forceAdaptiveThinking",
 ];
-const COMPAT_STRING_KEYS = ["maxTokensField", "thinkingFormat"];
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 function boundedCompat(value) {
@@ -118,6 +132,18 @@ function boundedThinkingLevelMap(value) {
     if (value[level] === null || (typeof value[level] === "string" && value[level].length <= 32)) result[level] = value[level];
   }
   return Object.keys(result).length ? result : undefined;
+}
+
+export function catalogThinkingLevelMap(model) {
+  const map = boundedThinkingLevelMap(model.thinkingLevelMap);
+  // Preserve the confirmed DeepSeek Off setting from ZP-2026-0180. A catalog
+  // entry with an explicit null still declares Off unsupported.
+  if (model.provider === "deepseek" && model.baseUrl === "https://api.deepseek.com"
+    && model.api === "openai-completions" && model.reasoning && model.compat?.thinkingFormat === "deepseek"
+    && map?.off === undefined) {
+    return { off: "disabled", ...map };
+  }
+  return map;
 }
 
 function toolCapability(model) {

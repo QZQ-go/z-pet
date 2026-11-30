@@ -1,3 +1,4 @@
+import protectedReasoningPaths from "./ai-reasoning-protected-paths.json"
 import {
   AI_TEXT_STREAM_PROVIDER_IDS,
   type AiTextStreamProviderId,
@@ -61,7 +62,9 @@ export type AiConnectionDiscoveryRecord = {
 }
 
 export type AiConnectionModelSource = "recommended" | "remote" | "manual" | "legacy"
-export type AiModelThinkingIntensity = "auto" | "off" | "light" | "high" | "max"
+export type AiModelThinkingIntensity = "auto" | "off" | "light" | "minimal" | "medium" | "high" | "xhigh" | "max"
+export type AiModelThinkingBudget = number
+export type AiModelThinkingToggle = "auto" | "off" | "on"
 export type AiPiThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
 
 export type AiModelReasoningProfile = {
@@ -69,11 +72,25 @@ export type AiModelReasoningProfile = {
   capability: "unknown" | "unsupported" | "supported"
   control: "toggle" | "effort" | "token-budget"
   apiFormat: AiApiFormat
+  /** Exact Pi wire model ID this catalog or manual capability was confirmed for. */
+  modelId?: string
   servicePresetId?: AiServicePresetId
   endpointProfile?: string
   baseURL?: string
   thinkingLevelMap?: Partial<Record<AiPiThinkingLevel, string | null>>
+  thinkingFormat?: string
   tokenBudget?: { min: number; max: number; step?: number }
+  requestMapping?: {
+    intensity?: {
+      path: string
+      values: Partial<Record<AiModelThinkingIntensity, string | number | boolean | null>>
+    }
+    budget?: { path: string }
+    toggle?: {
+      path: string
+      values: Partial<Record<"off" | "on", string | number | boolean | null>>
+    }
+  }
 }
 
 export type AiConnectionModel = {
@@ -88,6 +105,8 @@ export type AiConnectionModel = {
   maxOutputTokens?: number
   /** Explicit per-model reasoning policy. Omitted legacy values resolve to Auto. */
   thinkingIntensity?: AiModelThinkingIntensity
+  thinkingBudgetTokens?: AiModelThinkingBudget
+  thinkingToggle?: AiModelThinkingToggle
   /** Capability comes from a protocol- and endpoint-bound catalog or user declaration. */
   reasoningProfile?: AiModelReasoningProfile
   supportsToolCalls?: boolean
@@ -134,6 +153,11 @@ export type AiSettingsStore = {
   replaceState?: (state: unknown, expectedState?: unknown) => Promise<void>
   setSnapshot: (snapshot: unknown) => void
   getConfigurations: () => AiSettingsConfiguration[]
+  /** Applies catalog metadata only to a connection snapshot that is still current. */
+  refreshCatalogReasoningProfiles?: (
+    expected: AiSettingsConfiguration,
+    updates: ReadonlyMap<string, AiModelReasoningProfile | undefined>,
+  ) => boolean
   getLastUsedModel: () => AiModelSelection | null
   setLastUsedModel: (selection: AiModelSelection | null) => void
   getDefaultChatModel: () => AiModelSelection | null
@@ -369,7 +393,8 @@ function isAiConnectionModelSource(value: unknown): value is AiConnectionModelSo
 }
 
 function isAiModelThinkingIntensity(value: unknown): value is AiModelThinkingIntensity {
-  return value === "auto" || value === "off" || value === "light" || value === "high" || value === "max"
+  return value === "auto" || value === "off" || value === "light" || value === "minimal"
+    || value === "medium" || value === "high" || value === "xhigh" || value === "max"
 }
 
 function sanitizeAiModelReasoningProfile(value: unknown, providerId: AiTextStreamProviderId): AiModelReasoningProfile | undefined {
@@ -386,11 +411,16 @@ function sanitizeAiModelReasoningProfile(value: unknown, providerId: AiTextStrea
     control: candidate.control,
     apiFormat,
   }
+  const modelId = readOptionalTrimmedString(candidate.modelId)
+  if (modelId && modelId.length <= 256) profile.modelId = modelId
   if (isAiServicePresetId(candidate.servicePresetId)) profile.servicePresetId = candidate.servicePresetId
   if (typeof candidate.endpointProfile === "string" && candidate.endpointProfile.length <= 128) {
     profile.endpointProfile = candidate.endpointProfile
   }
   if (typeof candidate.baseURL === "string" && candidate.baseURL.length <= 2048) profile.baseURL = candidate.baseURL
+  if (typeof candidate.thinkingFormat === "string" && /^[a-z-]{1,32}$/.test(candidate.thinkingFormat)) {
+    profile.thinkingFormat = candidate.thinkingFormat
+  }
 
   const sourceLevels = readRecord(candidate.thinkingLevelMap)
   const levels: AiModelReasoningProfile["thinkingLevelMap"] = {}
@@ -408,7 +438,47 @@ function sanitizeAiModelReasoningProfile(value: unknown, providerId: AiTextStrea
     && (step === undefined || (typeof step === "number" && Number.isSafeInteger(step) && step > 0 && step <= max))) {
     profile.tokenBudget = { min, max, ...(step === undefined ? {} : { step }) }
   }
+
+  const mapping = readRecord(candidate.requestMapping)
+  const intensityMapping = readRecord(mapping.intensity)
+  const path = sanitizeReasoningMappingPath(intensityMapping.path)
+  if (path) {
+    const values: NonNullable<NonNullable<AiModelReasoningProfile["requestMapping"]>["intensity"]>["values"] = {}
+    for (const intensity of ["off", "light", "minimal", "medium", "high", "xhigh", "max"] as const) {
+      const mapped = intensityMapping.values && readRecord(intensityMapping.values)[intensity]
+      if (mapped === null || typeof mapped === "string" || typeof mapped === "boolean"
+        || (typeof mapped === "number" && Number.isFinite(mapped))) {
+        if (typeof mapped === "string" && mapped.length > 128) continue
+        values[intensity] = mapped
+      }
+    }
+    if (Object.keys(values).length) profile.requestMapping = { intensity: { path, values } }
+  }
+  const budgetPath = sanitizeReasoningMappingPath(readRecord(mapping.budget).path)
+  if (budgetPath) profile.requestMapping = { ...profile.requestMapping, budget: { path: budgetPath } }
+  const toggleMapping = readRecord(mapping.toggle)
+  const togglePath = sanitizeReasoningMappingPath(toggleMapping.path)
+  const toggleValuesSource = readRecord(toggleMapping.values)
+  if (togglePath) {
+    const values: NonNullable<NonNullable<AiModelReasoningProfile["requestMapping"]>["toggle"]>["values"] = {}
+    for (const value of ["off", "on"] as const) {
+      const mapped = toggleValuesSource[value]
+      if (mapped === null || (typeof mapped === "string" && mapped.length <= 128) || typeof mapped === "boolean"
+        || (typeof mapped === "number" && Number.isFinite(mapped))) values[value] = mapped
+    }
+    if (Object.keys(values).length) profile.requestMapping = { ...profile.requestMapping, toggle: { path: togglePath, values } }
+  }
   return profile
+}
+
+const protectedReasoningSegments = new Set(protectedReasoningPaths)
+
+export function sanitizeReasoningMappingPath(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 256) return undefined
+  return value.split(".").every((segment) => /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(segment)
+    && !protectedReasoningSegments.has(segment.toLowerCase().replace(/[-_]/g, "")))
+    ? value
+    : undefined
 }
 
 function readOptionalTrimmedString(value: unknown): string | undefined {
@@ -516,6 +586,8 @@ function sanitizeAiConnectionModel(
   const supportsToolCalls = readOptionalBoolean(candidate.supportsToolCalls)
   const supportsVision = readOptionalBoolean(candidate.supportsVision)
   const thinkingIntensity = isAiModelThinkingIntensity(candidate.thinkingIntensity) ? candidate.thinkingIntensity : undefined
+  const thinkingBudgetTokens = readOptionalPositiveNumber(candidate.thinkingBudgetTokens)
+  const thinkingToggle = candidate.thinkingToggle === "off" || candidate.thinkingToggle === "on" ? candidate.thinkingToggle : undefined
   const reasoningProfile = sanitizeAiModelReasoningProfile(candidate.reasoningProfile, providerId)
 
   if (displayName) {
@@ -533,6 +605,8 @@ function sanitizeAiConnectionModel(
   if (thinkingIntensity) {
     model.thinkingIntensity = thinkingIntensity
   }
+  if (thinkingBudgetTokens && thinkingBudgetTokens <= 1_000_000) model.thinkingBudgetTokens = thinkingBudgetTokens
+  if (thinkingToggle) model.thinkingToggle = thinkingToggle
   if (reasoningProfile) {
     model.reasoningProfile = reasoningProfile
   }
@@ -1070,7 +1144,10 @@ function cloneConfiguration(configuration: AiSettingsConfiguration): AiSettingsC
   return {
     ...configuration,
     modelIds: [...configuration.modelIds],
-    models: configuration.models.map((model) => ({ ...model })),
+    models: configuration.models.map((model) => ({
+      ...model,
+      ...(model.reasoningProfile ? { reasoningProfile: structuredClone(model.reasoningProfile) } : {}),
+    })),
     ...(configuration.connectionTest ? { connectionTest: { ...configuration.connectionTest } } : {}),
     ...(configuration.modelTests ? { modelTests: configuration.modelTests.map((record) => ({ ...record })) } : {}),
   }
@@ -1165,6 +1242,31 @@ function createAiSettingsStoreApi(
     },
     getConfigurations() {
       return readState().configurations.map(cloneConfiguration)
+    },
+    refreshCatalogReasoningProfiles(expected, updates) {
+      const state = readState()
+      const current = state.configurations.find((configuration) => configuration.id === expected.id)
+      if (!current || JSON.stringify(current) !== JSON.stringify(expected)) return false
+
+      let changed = false
+      const models = current.models.map((model) => {
+        if (!updates.has(model.id) || !(model.added ?? model.enabled) || model.reasoningProfile?.source === "manual") return model
+        const candidate = updates.get(model.id)
+        const profile = sanitizeAiModelReasoningProfile(candidate, current.providerId)
+        if (candidate && (profile?.source !== "catalog" || profile.modelId !== (model.upstreamModelId ?? model.id))) return model
+        if (JSON.stringify(model.reasoningProfile) === JSON.stringify(profile)) return model
+        changed = true
+        if (profile) return { ...model, reasoningProfile: profile }
+        const withoutProfile = { ...model }
+        delete withoutProfile.reasoningProfile
+        return withoutProfile
+      })
+      if (!changed) return false
+      commitState({
+        ...state,
+        configurations: state.configurations.map((configuration) => configuration === current ? { ...current, models } : configuration),
+      })
+      return true
     },
     getLastUsedModel() {
       return cloneTitleTaskModelConfig(readState().lastUsedModel)

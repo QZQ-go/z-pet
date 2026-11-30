@@ -87,6 +87,98 @@ describe("Pi Anthropic / Gemini text slice", () => {
     expect(globalThis.fetch).toBe(globalFetch);
   });
 
+  it("maps an explicitly supported Anthropic adaptive effort into the final Messages body", async () => {
+    const catalogData = getBuiltinCatalogData(["anthropic"]);
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.thinking).toMatchObject({ type: "adaptive", display: "summarized" });
+      expect(body.output_config).toEqual({ effort: "xhigh" });
+      return response(anthropicTextStream("Adaptive response."));
+    });
+
+    await expect(runTurn(anthropicInput({ model: "claude-fable-5" }), () => {}, {
+      fetchImpl,
+      catalogData,
+      reasoning: "xhigh",
+    })).resolves.toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an unsupported Anthropic effort before network access", async () => {
+    const catalogData = getBuiltinCatalogData(["anthropic"]);
+    const fetchImpl = vi.fn();
+
+    await expect(runTurn(anthropicInput({ model: "claude-fable-5" }), () => {}, {
+      fetchImpl,
+      catalogData,
+      reasoning: "low",
+    })).resolves.toEqual({ type: "error", kind: "unsupported-capability" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("maps an explicitly supported Gemini effort to the GenerateContent request body", async () => {
+    const catalogData = getBuiltinCatalogData(["google"]);
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.generationConfig.thinkingConfig).toEqual({ includeThoughts: true, thinkingLevel: "MEDIUM" });
+      return response(geminiTextStream("Reasoned response."));
+    });
+
+    await expect(runTurn(geminiInput({ model: "gemini-3.1-flash-lite" }), () => {}, {
+      fetchImpl,
+      catalogData,
+      reasoning: "medium",
+    })).resolves.toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an unsupported Gemini effort before network access", async () => {
+    const catalogData = getBuiltinCatalogData(["google"]);
+    const fetchImpl = vi.fn();
+
+    await expect(runTurn(geminiInput({ model: "gemini-3.1-flash-lite" }), () => {}, {
+      fetchImpl,
+      catalogData,
+      reasoning: "xhigh",
+    })).resolves.toEqual({ type: "error", kind: "unsupported-capability" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Anthropic Messages", anthropicInput(), "thinking.budget_tokens", anthropicTextStream("ok")],
+    ["Gemini GenerateContent", geminiInput(), "generationConfig.thinkingConfig.thinkingBudget", geminiTextStream("ok")],
+  ])("merges the explicit custom budget into the final %s body", async (_name, fixture, path, stream) => {
+    const baseUrl = "https://custom.example/v1";
+    const input = {
+      ...fixture,
+      baseUrl,
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      reasoningProfile: {
+        source: "manual",
+        capability: "supported",
+        control: "token-budget",
+        modelId: fixture.model,
+        apiFormat: fixture.apiFormat,
+        servicePresetId: "custom-openai-compatible",
+        endpointProfile: "custom-compatible",
+        baseURL: baseUrl,
+        tokenBudget: { min: 1024, max: 4096 },
+        requestMapping: { budget: { path } },
+      },
+    };
+    const fetchImpl = vi.fn(async () => response(stream));
+    for (const reasoningBudget of [undefined, 2048]) {
+      const request = reasoningBudget === undefined ? input : { ...input, reasoningBudget };
+      await expect(runTurn(request, () => {}, { fetchImpl })).resolves.toEqual({ type: "completed" });
+    }
+    const bodies = fetchImpl.mock.calls.map(([, init]) => JSON.parse(init.body));
+    expect(bodies.map((body) => path.split(".").reduce((part, key) => part?.[key], body))).toEqual([undefined, 2048]);
+    expect(bodies[0].messages ?? bodies[0].contents).toEqual(bodies[1].messages ?? bodies[1].contents);
+    expect(bodies[0].max_tokens ?? bodies[0].generationConfig?.maxOutputTokens)
+      .toEqual(bodies[1].max_tokens ?? bodies[1].generationConfig?.maxOutputTokens);
+  });
+
   it.each([
     ["anthropic", anthropicInput(), "sk-ant-fixture-key", anthropicTextStream("ok")],
     ["gemini", geminiInput(), "goog-fixture-key", geminiTextStream("ok")],
@@ -109,28 +201,27 @@ describe("Pi Anthropic / Gemini text slice", () => {
   });
 
   it.each([
-    ["claude-sonnet-4-6", "anthropic", { type: "disabled" }, { type: "adaptive", display: "summarized" }, 128000],
-    ["claude-haiku-4-5", "anthropic", { type: "disabled" }, { type: "enabled", budget_tokens: 1024, display: "summarized" }, 64000],
-    ["claude-fable-5", "anthropic", undefined, { type: "adaptive", display: "summarized" }, 128000],
-    ["gemini-3.5-flash-lite", "gemini", { thinkingLevel: "MINIMAL" }, { includeThoughts: true }, 65536],
-    ["gemini-3.8-flash", "gemini", { thinkingLevel: "LOW" }, { includeThoughts: true }, 65536],
-  ])("uses the fixed probe profile and Auto chat default for %s", async (model, provider, probeThinking, chatThinking, chatBudget) => {
+    ["claude-sonnet-4-6", "anthropic", 128000],
+    ["claude-haiku-4-5", "anthropic", 64000],
+    ["claude-fable-5", "anthropic", 128000],
+    ["gemini-3.5-flash-lite", "gemini", 65536],
+    ["gemini-3.8-flash", "gemini", 65536],
+  ])("uses provider Auto behavior for the %s probe and chat request", async (model, provider, chatBudget) => {
     const isGemini = provider === "gemini";
     const input = isGemini ? geminiInput({ model }) : anthropicInput({ model });
     const catalogData = getBuiltinCatalogData([isGemini ? "google" : "anthropic"]);
     const budgets = [];
     const fetchImpl = vi.fn(async (url, init) => {
       const body = JSON.parse(init.body);
-      const expectedThinking = budgets.length === 0 ? probeThinking : chatThinking;
       if (isGemini) {
         expect(String(url)).toBe(`${GEMINI_BASE}/models/${model}:streamGenerateContent?alt=sse`);
-        expect(body.generationConfig.thinkingConfig).toEqual(expectedThinking);
+        expect(body.generationConfig.thinkingConfig).toBeUndefined();
         budgets.push(body.generationConfig.maxOutputTokens);
         return response(geminiTextStream("ok"));
       }
       expect(String(url)).toBe("https://api.anthropic.com/v1/messages?beta=true");
       expect(body.model).toBe(model);
-      expect(body.thinking).toEqual(expectedThinking);
+      expect(body.thinking).toBeUndefined();
       expect(body.output_config).toBeUndefined();
       budgets.push(body.max_tokens);
       return response(anthropicTextStream("ok"));

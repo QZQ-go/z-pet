@@ -64,7 +64,7 @@ cannot borrow resources or sidecars from the original checkout.
 
 ## Manifest Contract
 
-`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 10`,
+`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 11`,
 `sdkVersion: "1.5.2"`, `entrypoint: "worker.mjs"`, `platform: "darwin"` or `"win32"`, and
 `node` contains the override compatibility range (`minVersion: "22.19.0"`,
 `supportedMajors: [22, 24]`) and on supported builds `bundled: true`, exact `version`, Rust

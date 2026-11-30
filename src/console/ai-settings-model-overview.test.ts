@@ -88,12 +88,18 @@ describe("AI model overview rows", () => {
 		expect(filterAiModelOverviewRows(rows, { query: "", service: "deepseek", configurationId: null }).map((row) => row.configurationId)).toEqual(["deepseek-personal", "deepseek-work"]);
 	});
 
-	it("shows a per-model thinking intensity selector only on DeepSeek chat-completions models", () => {
+	it("shows explicit catalog levels on the matching DeepSeek route", () => {
 		const deepseek = configuration("deepseek", {
 			servicePresetId: "deepseek",
 			apiFormat: "openai-chat-completions",
 			modelId: "deepseek-flash",
-			models: [{ id: "deepseek-flash", enabled: true, source: "recommended", thinkingIntensity: "high" }],
+			models: [{ id: "deepseek-flash", enabled: true, source: "recommended", thinkingIntensity: "high",
+				reasoningProfile: {
+					source: "catalog", modelId: "deepseek-flash", capability: "supported", control: "effort",
+					apiFormat: "openai-chat-completions", servicePresetId: "deepseek", endpointProfile: "deepseek-api",
+					baseURL: "https://api.deepseek.com", thinkingLevelMap: { off: "disabled", low: "low", high: "high", max: "max" },
+				},
+			}],
 		});
 		const responseOverride = configuration("deepseek-responses", {
 			servicePresetId: "deepseek",
@@ -118,6 +124,37 @@ describe("AI model overview rows", () => {
 		expect(markup).toContain('option value="off"');
 		expect(markup).toContain('option value="light"');
 		expect(markup).toContain('option value="max"');
+	});
+
+	it("shows a numeric budget control only for a route-bound token budget profile", () => {
+		const budget = configuration("budget", {
+			apiFormat: "openai-chat-completions",
+			baseURL: "http://localhost:11434/v1",
+			models: [{
+				id: "shared",
+				enabled: true,
+				source: "manual",
+				thinkingBudgetTokens: 4096,
+				reasoningProfile: {
+					source: "manual",
+					modelId: "shared",
+					capability: "supported",
+					control: "token-budget",
+					apiFormat: "openai-chat-completions",
+					servicePresetId: "custom-openai-compatible",
+					endpointProfile: "custom-compatible",
+					baseURL: "http://localhost:11434/v1",
+					tokenBudget: { min: 1024, max: 8192, step: 1024 },
+					requestMapping: { budget: { path: "reasoning.budget_tokens" } },
+				},
+			}],
+		});
+		const markup = renderAiModelOverview({
+			configurations: [budget], credentialStore: createMemoryAiCredentialStore(),
+			filters: { query: "", service: null, configurationId: null }, pending: null, testing: false,
+		});
+		expect(markup).toContain('data-ai-model-budget');
+		expect(markup).toContain('min="1024" max="8192" step="1024" value="4096"');
 	});
 
 	it("keeps custom sources distinct and does not infer branding from endpoint or name", () => {

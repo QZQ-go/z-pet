@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::time::Duration;
 
 /// 凭据目录与文件名的事实源是 `profile`；这里只为 fixture 测试保留旧别名。
@@ -49,6 +50,10 @@ pub(super) struct AiModelRequestOptions {
     pub(super) context_window: Option<u32>,
     pub(super) max_output_tokens: Option<u32>,
     pub(super) reasoning: Option<String>,
+    pub(super) reasoning_budget: Option<u32>,
+    pub(super) reasoning_toggle: Option<bool>,
+    pub(super) reasoning_catalog_selection: bool,
+    pub(super) reasoning_profile: Option<Value>,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]

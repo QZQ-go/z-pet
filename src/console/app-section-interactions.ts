@@ -2,6 +2,7 @@ import type { CompanionMemoryClient } from "../assistant/companion-memory";
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
+import type { AiModelCatalogRunner } from "../ai/ai-tauri-model-catalog-runner";
 import type { AiSettingsSnapshot, AiSettingsStore } from "../ai/ai-settings-store";
 import { resolveAssetForSlot, type PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
@@ -190,6 +191,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	aiCredentialStore?: AiCredentialStore;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
+	aiModelCatalogLoader?: AiModelCatalogRunner;
 	/** degraded（timeout / load-failed）时提供，AI 分支挂只读失败表面与重试。 */
 	aiPersistenceFailure?: {
 		reason: string;
@@ -297,6 +299,7 @@ export function mountActiveConsoleSectionInteractions({
 	aiCredentialStore,
 	aiConnectionTester,
 	aiModelDiscoverer,
+	aiModelCatalogLoader,
 	aiPersistenceFailure,
 	aiFirstRunSetupRecordStore,
 	aiFirstRunSetupView,
@@ -624,6 +627,7 @@ export function mountActiveConsoleSectionInteractions({
 				aiCredentialStore,
 				aiConnectionTester: aiConnectionTester!,
 				aiModelDiscoverer: aiModelDiscoverer!,
+				aiModelCatalogLoader,
 				initialAiSettingsFormDraft: aiSettingsFormDraft,
 				initialAiSettingsFormStage: aiSettingsFormStage,
 				initialAiSettingsEditingModelId: aiSettingsEditingModelId ?? null,

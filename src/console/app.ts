@@ -127,6 +127,7 @@ interface MountPetConsoleAppOptions {
 	aiPersistenceBootstrap?: AiPersistenceBootstrapHandle;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
+	aiModelCatalogLoader?: import("../ai/ai-tauri-model-catalog-runner").AiModelCatalogRunner;
 	aiFailureDiagnosticsProvider?: () => Promise<readonly AiFailureDiagnosticSummary[]>;
 	diagnosticReportSaver?: (reportJson: string) => Promise<SaveDiagnosticReportResult>;
 	bundledGalleryItems?: readonly BundledSystemGalleryItem[];
@@ -181,6 +182,7 @@ export async function mountPetConsoleApp(
 		aiPersistenceBootstrap,
 		aiConnectionTester: aiConnectionTesterOption,
 		aiModelDiscoverer: aiModelDiscovererOption,
+		aiModelCatalogLoader: aiModelCatalogLoaderOption,
 		aiFailureDiagnosticsProvider,
 		diagnosticReportSaver = (json) => saveDiagnosticReportFile(json),
 		bundledGalleryItems = [],
@@ -325,6 +327,7 @@ export async function mountPetConsoleApp(
 			aiCredentialStore: ready.aiCredentialStore,
 			aiConnectionTester: aiConnectionTesterOption,
 			aiModelDiscoverer: aiModelDiscovererOption,
+			aiModelCatalogLoader: aiModelCatalogLoaderOption,
 			});
 	}
 
@@ -557,6 +560,7 @@ export async function mountPetConsoleApp(
 				aiCredentialStore,
 				aiConnectionTester: aiWiring?.aiConnectionTester,
 				aiModelDiscoverer: aiWiring?.aiModelDiscoverer,
+				aiModelCatalogLoader: aiWiring?.aiModelCatalogLoader,
 				aiPersistenceFailure:
 					aiPersistenceBootstrap && aiPersistenceFailureReason
 						? {

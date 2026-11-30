@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest"
-import { projectAiModelCatalog, toAiCatalogModel, type AiModelCatalogDto } from "./ai-model-catalog"
+import { getAiReasoningRouteBaseURL, projectAiModelCatalog, toAiCatalogModel, type AiModelCatalogDto } from "./ai-model-catalog"
+import { resolveAiProviderBinding } from "./ai-provider-bindings"
+import type { AiModelReasoningProfile } from "./ai-settings-store"
 
 const catalog: AiModelCatalogDto = {
   schemaVersion: 1,
@@ -131,6 +133,7 @@ describe("Pi model catalog projection (ZP-2026-0129 P1)", () => {
         providerId: "openai",
         api: "openai-responses",
         reasoning: true,
+        reasoningBaseUrl: "https://api.openai.com/v1",
         compat: { supportsReasoningEffort: true },
         thinkingLevelMap: { off: null, low: "low", medium: "medium", high: "high", max: "max" },
       }],
@@ -138,6 +141,7 @@ describe("Pi model catalog projection (ZP-2026-0129 P1)", () => {
     const binding = {
       api: "openai-responses" as const,
       apiFormat: "openai-responses" as const,
+      providerId: "openai" as const,
       wireModelId: "gpt-reasoning",
       endpointProfile: "openai-api",
       upstreamProviderId: "openai",
@@ -153,11 +157,15 @@ describe("Pi model catalog projection (ZP-2026-0129 P1)", () => {
       servicePresetId: "openai",
       endpointProfile: "openai-api",
       thinkingLevelMap: { off: null, low: "low", medium: "medium", high: "high", max: "max" },
+      modelId: "gpt-reasoning",
+      baseURL: "https://api.openai.com/v1",
     })
     expect(projectAiModelCatalog({
       ...reasoningCatalog,
       models: [{ ...reasoningCatalog.models[0], api: "openai-completions" }],
     }, binding)[0].model.reasoningProfile).toBeUndefined()
+    expect(projectAiModelCatalog(reasoningCatalog, { ...binding, baseURL: "https://proxy.example/v1" })[0].model.reasoningProfile)
+      .toBeUndefined()
     expect(projectAiModelCatalog({
       ...reasoningCatalog,
       models: [{ ...reasoningCatalog.models[0], providerId: "anthropic" }],
@@ -170,13 +178,45 @@ describe("Pi model catalog projection (ZP-2026-0129 P1)", () => {
     ])
   })
 
+  test("attaches a valid reasoning profile to an existing model without changing its other settings", () => {
+    const reasoningCatalog: AiModelCatalogDto = {
+      ...catalog,
+      models: [{
+        id: "gpt-reasoning",
+        providerId: "openai",
+        api: "openai-responses",
+        reasoning: true,
+        reasoningBaseUrl: "https://api.openai.com/v1",
+        compat: { supportsReasoningEffort: true },
+        thinkingLevelMap: { low: "low", high: "high" },
+      }],
+    }
+    const existing = [{ id: "gpt-reasoning", enabled: true, added: true, source: "manual" as const, displayName: "Work GPT" }]
+    const projected = projectAiModelCatalog(reasoningCatalog, {
+      api: "openai-responses",
+      apiFormat: "openai-responses",
+      providerId: "openai",
+      wireModelId: "gpt-reasoning",
+      endpointProfile: "openai-api",
+      upstreamProviderId: "openai",
+      catalogProviderId: "openai",
+      servicePresetId: "openai",
+    }, existing)
+
+    expect(projected[0].model).toMatchObject({ ...existing[0], reasoningProfile: { capability: "supported" } })
+  })
+
   test("does not infer selectable effort levels from reasoning support alone", () => {
     const projected = projectAiModelCatalog({
       ...catalog,
-      models: [{ id: "gpt-reasoning", providerId: "openai", api: "openai-responses", reasoning: true }],
+      models: [{
+        id: "gpt-reasoning", providerId: "openai", api: "openai-responses", reasoning: true,
+        reasoningBaseUrl: "https://api.openai.com/v1", compat: { supportsReasoningEffort: true },
+      }],
     }, {
       api: "openai-responses",
       apiFormat: "openai-responses",
+      providerId: "openai",
       wireModelId: "gpt-reasoning",
       endpointProfile: "openai-api",
       upstreamProviderId: "openai",
@@ -186,5 +226,51 @@ describe("Pi model catalog projection (ZP-2026-0129 P1)", () => {
 
     expect(projected[0].model.reasoningProfile).toMatchObject({ capability: "unknown", control: "toggle" })
     expect(projected[0].model.reasoningProfile?.thinkingLevelMap).toBeUndefined()
+  })
+
+  test("hydrates two local aliases for one wire model and preserves manual reasoning profiles", () => {
+    const binding = resolveAiProviderBinding({ providerId: "openai", servicePresetId: "openai", modelId: "alias-a" })
+    const reasoningCatalog = {
+      ...catalog,
+      models: [{ ...catalog.models[0], reasoning: true, thinkingLevelMap: { high: "high" }, reasoningBaseUrl: "https://api.openai.com/v1" }],
+    }
+    const model = { id: "alias-a", enabled: true, added: true, source: "manual" as const, upstreamModelId: "gpt-test" }
+    const manual: AiModelReasoningProfile = {
+      source: "manual", capability: "unsupported", control: "effort", apiFormat: "openai-responses",
+    }
+    const projected = projectAiModelCatalog(reasoningCatalog, binding, [
+      model, { ...model, id: "alias-b" }, { ...model, id: "custom", reasoningProfile: manual },
+    ])
+
+    expect(projected.map(({ model: candidate }) => candidate.id)).toEqual(["alias-a", "alias-b", "custom"])
+    expect(projected[0].model.reasoningProfile).toMatchObject({ source: "catalog", modelId: "gpt-test" })
+    expect(projected[1].model.reasoningProfile).toEqual(projected[0].model.reasoningProfile)
+    expect(projected[2].model.reasoningProfile).toEqual(manual)
+
+    const stale = { ...projected[0].model, upstreamModelId: "changed-model" }
+    expect(projectAiModelCatalog(reasoningCatalog, binding, [stale])[0].model).not.toHaveProperty("reasoningProfile")
+    expect(projectAiModelCatalog({ ...reasoningCatalog, models: [] }, binding, [projected[0].model])[0].model)
+      .not.toHaveProperty("reasoningProfile")
+  })
+
+  test("matches Anthropic compatibility at its SDK root and persists the host URL", () => {
+    const binding = resolveAiProviderBinding({ providerId: "anthropic", servicePresetId: "anthropic", modelId: "claude-test" })
+    const projected = projectAiModelCatalog({
+      ...catalog,
+      profileId: binding.endpointProfile,
+      upstreamProviderId: "anthropic",
+      models: [{
+        id: "claude-test", providerId: "anthropic", api: "anthropic-messages", reasoning: true,
+        reasoningBaseUrl: "https://api.anthropic.com", thinkingLevelMap: { high: "high" },
+      }],
+    }, binding)
+
+    expect(projected[0].model.reasoningProfile).toMatchObject({
+      modelId: "claude-test", baseURL: "https://api.anthropic.com/v1", capability: "supported",
+    })
+    expect(getAiReasoningRouteBaseURL("gemini")).toBe("https://generativelanguage.googleapis.com/v1beta")
+    expect(getAiReasoningRouteBaseURL("openrouter")).toBe("https://openrouter.ai/api/v1")
+    expect(getAiReasoningRouteBaseURL("openai-compatible", "https://proxy.example/v1/chat/completions"))
+      .toBe("https://proxy.example/v1")
   })
 })

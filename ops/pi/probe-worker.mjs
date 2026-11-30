@@ -80,7 +80,6 @@ export async function runProbe(request, { run = runTurn, fetchImpl, signal, cata
     fetchImpl,
     catalogData,
     diagnostic,
-    reasoning: "off",
     requireAssistantOutputText: true,
     // Keep the operation's resolved route and credential policy intact when
     // it enters the shared turn executor. Without this, a keyless custom

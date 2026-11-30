@@ -64,6 +64,35 @@ describe("Pi Responses text slice", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it("maps an explicitly supported Responses effort to the final request body", async () => {
+    const catalogData = getBuiltinCatalogData(["openai"]);
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.reasoning).toEqual({ effort: "medium", summary: "auto" });
+      expect(body.include).toContain("reasoning.encrypted_content");
+      return response(responsesTextStream("Reasoned response."));
+    });
+
+    await expect(runTurn(input({ model: "gpt-5-mini" }), () => {}, {
+      fetchImpl,
+      catalogData,
+      reasoning: "medium",
+    })).resolves.toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an unsupported Responses effort before network access", async () => {
+    const catalogData = getBuiltinCatalogData(["openai"]);
+    const fetchImpl = vi.fn();
+
+    await expect(runTurn(input({ model: "gpt-5-mini" }), () => {}, {
+      fetchImpl,
+      catalogData,
+      reasoning: "xhigh",
+    })).resolves.toEqual({ type: "error", kind: "unsupported-capability" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it.each(["none", "optional"])("keeps custom %s Responses keyless despite ambient credentials", async (credentialPolicy) => {
     const previous = process.env.OPENAI_API_KEY;
     process.env.OPENAI_API_KEY = "ambient-must-not-send";
@@ -182,7 +211,7 @@ describe("Pi Responses text slice", () => {
     expect(resolveCatalogModelMetadata(input({ model: "gpt-5-mini", api: "openai-completions" }), catalogData)).toBeUndefined();
   });
 
-  it("does not escalate unsupported reasoning-off for a 16-token Go probe", async () => {
+  it("keeps a 16-token Go probe on the provider automatic reasoning behavior", async () => {
     const lines = [];
     const diagnostic = createDiagnosticWriter({ mode: "detailed", write: (line) => lines.push(JSON.parse(line)) });
     const catalogData = getBuiltinCatalogData(["opencode-go"]);
@@ -194,6 +223,7 @@ describe("Pi Responses text slice", () => {
       return response('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
     });
     await expect(runProbe(probe({ providerId: "openai-compatible", servicePresetId: "opencode-go", apiFormat: "openai-chat-completions", model: "kimi-k3", baseURL: "https://opencode.ai/inference/go/openai/v1" }), { fetchImpl, catalogData, diagnostic })).resolves.toMatchObject({ status: "completed" });
-    expect(lines).toContainEqual({ stage: "agent.reasoning", detail: { requested: "off", applied: "provider-default", reason: "unsupported-off" } });
+    expect(lines.find((line) => line.stage === "agent.message_end").detail.reasoningApplied).toBe("auto");
+    expect(lines.some((line) => line.stage === "agent.reasoning")).toBe(false);
   });
 });

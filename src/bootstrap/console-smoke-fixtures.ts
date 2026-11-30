@@ -1,6 +1,6 @@
 import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
 import { getAiConnectionApiFormat, getAiConnectionEndpointKind } from "../ai/ai-connection-diagnostic";
-import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
+import { createMemoryAiSettingsStore, type AiConnectionModel } from "../ai/ai-settings-store";
 import { getAiCredentialPolicyForSettings } from "../ai/ai-service-preset-catalog";
 import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 import { BUNDLED_SYSTEM_GALLERY_ITEMS, DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
@@ -508,10 +508,26 @@ export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenario
 			enabled: index < (scenario === "ai-overview" ? 3 : 10),
 			source: "manual",
 		}));
+		// The isolated browser fixture exercises the same controls as desktop settings.
+		const reasoningProfiles: Record<number, AiConnectionModel["reasoningProfile"]> = {};
+		if (scenario === "ai-overview") {
+			const route = {
+				source: "manual", capability: "supported", apiFormat: "openai-responses",
+				servicePresetId: "openai", endpointProfile: "openai-api", baseURL: "https://api.openai.com/v1",
+			} as const;
+			reasoningProfiles[1] = { ...route, modelId: models[1].id, control: "effort",
+				thinkingLevelMap: { low: "low", medium: "medium", high: "high" },
+				requestMapping: { intensity: { path: "reasoning.effort", values: { light: "low", medium: "medium", high: "high" } } },
+			};
+			reasoningProfiles[2] = { ...route, modelId: models[2].id, control: "token-budget",
+				tokenBudget: { min: 1024, max: 8192, step: 1024 },
+				requestMapping: { budget: { path: "reasoning.budget_tokens" } },
+			};
+		}
 		const configured = aiSettingsStore.saveConfiguration({
-			providerId: "openai", serviceName: longName,
+			providerId: "openai", ...(scenario === "ai-overview" ? { servicePresetId: "openai" } : {}), serviceName: longName,
 			baseURL: "https://configured.example.invalid/v1",
-			modelId: models[0].id, models,
+			modelId: models[0].id, models: models.map((model, index) => ({ ...model, reasoningProfile: reasoningProfiles[index] })),
 		});
 		aiCredentialStore.setCredential(configured.credentialRef, "ui-fixture-placeholder");
 		if (scenario !== "ai-overview") aiSettingsStore.saveConfiguration({

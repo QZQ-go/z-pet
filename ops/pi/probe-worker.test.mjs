@@ -59,10 +59,10 @@ describe("Pi probe operation", () => {
       appTools: false,
       messages: [{ role: "user", content: PROBE_PROMPT }],
     });
-    expect(runOptions).toMatchObject({ reasoning: "off" });
+    expect(runOptions).not.toHaveProperty("reasoning");
   });
 
-  it("applies exact catalog metadata to a DeepSeek probe", async () => {
+  it("does not force reasoning off during a DeepSeek probe", async () => {
     const seenBodies = [];
     await expect(runProbe(request({
       servicePresetId: "deepseek",
@@ -85,7 +85,9 @@ describe("Pi probe operation", () => {
       },
     })).resolves.toEqual({ status: "completed", hasAssistantText: true });
     expect(seenBodies).toHaveLength(1);
-    expect(seenBodies[0]).toMatchObject({ max_tokens: PROBE_MAX_OUTPUT_TOKENS, thinking: { type: "disabled" } });
+    expect(seenBodies[0]).toMatchObject({ max_tokens: PROBE_MAX_OUTPUT_TOKENS });
+    expect(seenBodies[0]).not.toHaveProperty("thinking");
+    expect(seenBodies[0]).not.toHaveProperty("reasoning_effort");
   });
 
   it("does not guess thinking fields for a catalog API mismatch", async () => {
@@ -234,7 +236,7 @@ describe("Pi probe operation", () => {
     input.end(`${JSON.stringify(request())}\n`);
     await running;
     expect(lines.find((line) => line.stage === "provider.request").detail.body).toMatchObject({ max_tokens: 16 });
-    expect(lines.find((line) => line.stage === "agent.message_end").detail).toMatchObject({ rawStopReason: "stop", hasAssistantText: true, reasoningApplied: "off" });
+    expect(lines.find((line) => line.stage === "agent.message_end").detail).toMatchObject({ rawStopReason: "stop", hasAssistantText: true, reasoningApplied: "auto" });
     expect(lines.at(-1).stage).toBe("operation.completed");
     expect(JSON.stringify(lines)).not.toContain("fixture-secret");
     expect(Buffer.concat(chunks).toString()).not.toContain("provider.request");

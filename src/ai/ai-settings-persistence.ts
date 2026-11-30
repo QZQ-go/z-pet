@@ -74,11 +74,29 @@ function normalizeStoredState(value: unknown): StoredAiSettingsState {
 	return createStoredState(createMemoryAiSettingsStore(value));
 }
 
+function isCatalogReasoningRefresh(
+	previous: AiSettingsConfiguration,
+	pending: AiSettingsConfiguration,
+): boolean {
+	const catalogProfiles = ({ models }: AiSettingsConfiguration) => models.map((model) =>
+		model.reasoningProfile?.source === "catalog" ? model.reasoningProfile : undefined);
+	if (statesEqual(catalogProfiles(previous), catalogProfiles(pending))) return false;
+
+	const withoutCatalogProfiles = (configuration: AiSettingsConfiguration) => ({
+		...configuration,
+		models: configuration.models.map((model) => model.reasoningProfile?.source === "catalog"
+			? { ...model, reasoningProfile: undefined }
+			: model),
+	});
+	return statesEqual(withoutCatalogProfiles(previous), withoutCatalogProfiles(pending));
+}
+
 /**
  * ZP-2026-0139：写入前的三方合并。`baseline` 是上次从磁盘读到或写回磁盘的版本，
  * `pending` 是本次内存版本，`disk` 是刚重读到的磁盘版本。规则：
  * - 本次改动过的连接（新增 / 编辑 / 删除）以内存为准，外部改动不会静默回退它；
  * - 本次没碰过的连接以磁盘为准，于是外部新增被保留、外部删除被采纳；
+ * - 只刷新目录思考能力的连接在磁盘仍等于基线时写回，发生并发修改时采用磁盘版本。
  * - 磁盘上已消失、但本次正在编辑的连接会按内存版本写回（保住用户正在做的事）。
  *
  * 这不是"覆盖"：外部对其它连接与选择类字段的改动在同一份写回里同时保留。
@@ -104,8 +122,9 @@ export function mergeAiSettingsStates(
 	for (const configuration of pendingState.configurations) {
 		handledIds.add(configuration.id);
 		const previous = baselineById.get(configuration.id);
-		if (previous && statesEqual(previous, configuration)) {
-			const onDisk = diskById.get(configuration.id);
+		const onDisk = diskById.get(configuration.id);
+		if (previous && (statesEqual(previous, configuration)
+			|| (!statesEqual(previous, onDisk) && isCatalogReasoningRefresh(previous, configuration)))) {
 			if (onDisk) merged.push(onDisk);
 			continue;
 		}
@@ -342,6 +361,11 @@ export async function createTauriAppScopedAiSettingsStore({
 			persistBestEffort();
 		},
 		getConfigurations: () => memoryStore.getConfigurations(),
+		refreshCatalogReasoningProfiles(expected, updates) {
+			const refreshed = memoryStore.refreshCatalogReasoningProfiles?.(expected, updates) ?? false;
+			if (refreshed) persistBestEffort();
+			return refreshed;
+		},
 		getLastUsedModel: () => memoryStore.getLastUsedModel(),
 		setLastUsedModel(selection) {
 			memoryStore.setLastUsedModel(selection);

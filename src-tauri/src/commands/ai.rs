@@ -155,6 +155,10 @@ pub(crate) async fn ai_stream_text_chat(
     model_context_window: Option<u32>,
     model_max_output_tokens: Option<u32>,
     reasoning: Option<String>,
+    reasoning_budget: Option<u32>,
+    reasoning_toggle: Option<bool>,
+    reasoning_catalog_selection: Option<bool>,
+    reasoning_profile: Option<serde_json::Value>,
 ) -> Result<(), AiChatCommandError> {
     let diagnostic_context = diagnostic_context.unwrap_or_default();
     let conversation_id = diagnostic_context.conversation_id.clone();
@@ -191,6 +195,10 @@ pub(crate) async fn ai_stream_text_chat(
                 context_window: model_context_window,
                 max_output_tokens: model_max_output_tokens,
                 reasoning,
+                reasoning_budget,
+                reasoning_toggle,
+                reasoning_catalog_selection: reasoning_catalog_selection.unwrap_or_default(),
+                reasoning_profile,
             },
         ))
         .await;
@@ -226,6 +234,13 @@ pub(crate) async fn ai_complete_text_chat(
     enable_pet_action_tools: Option<bool>,
     messages: Vec<AiTextOnlyChatMessage>,
     service_preset_id: Option<String>,
+    model_context_window: Option<u32>,
+    model_max_output_tokens: Option<u32>,
+    reasoning: Option<String>,
+    reasoning_budget: Option<u32>,
+    reasoning_toggle: Option<bool>,
+    reasoning_catalog_selection: Option<bool>,
+    reasoning_profile: Option<serde_json::Value>,
 ) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
     let started_at = Instant::now();
     let payload = serde_json::json!({
@@ -249,6 +264,15 @@ pub(crate) async fn ai_complete_text_chat(
         enable_pet_action_tools,
         messages,
         service_preset_id,
+        types::AiModelRequestOptions {
+            context_window: model_context_window,
+            max_output_tokens: model_max_output_tokens,
+            reasoning,
+            reasoning_budget,
+            reasoning_toggle,
+            reasoning_catalog_selection: reasoning_catalog_selection.unwrap_or_default(),
+            reasoning_profile,
+        },
     )
     .await;
 

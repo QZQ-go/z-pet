@@ -1,7 +1,7 @@
 import type { AiApiFormat } from "./ai-model-routing"
-import { getAiProvider } from "./ai-provider-catalog"
+import type { AiTextStreamProviderId } from "./ai-provider-catalog"
 import type { AiConnectionModel, AiModelReasoningProfile, AiPiThinkingLevel } from "./ai-settings-store"
-import { getAiServicePreset, normalizeAiServiceBaseURL, type AiServicePresetId } from "./ai-service-preset-catalog"
+import { normalizeAiServiceBaseURL } from "./ai-service-preset-catalog"
 import type { AiPiApi, AiProviderBindingResolution } from "./ai-provider-bindings"
 
 export type AiCatalogCapability = boolean | "unknown"
@@ -16,6 +16,7 @@ export type AiModelCatalogModel = {
   supportsVision?: AiCatalogCapability
   supportsToolCalls?: AiCatalogCapability
   reasoning?: boolean
+  reasoningBaseUrl?: string
   compat?: {
     supportsReasoningEffort?: boolean
     thinkingFormat?: string
@@ -50,42 +51,64 @@ export type AiModelCatalogCandidate = {
   catalogRevision?: string
 }
 
+const OFFICIAL_REASONING_BASE_URLS: Partial<Record<AiTextStreamProviderId, string>> = {
+  openai: "https://api.openai.com/v1",
+  anthropic: "https://api.anthropic.com/v1",
+  gemini: "https://generativelanguage.googleapis.com/v1beta",
+  openrouter: "https://openrouter.ai/api/v1",
+}
+const CHAT_TOGGLE_FORMATS = new Set(["zai", "qwen", "qwen-chat-template", "together"])
+
+export function getAiReasoningRouteBaseURL(providerId: AiTextStreamProviderId, baseURL?: string): string | undefined {
+  return normalizeAiServiceBaseURL(baseURL) ?? OFFICIAL_REASONING_BASE_URLS[providerId]
+}
+
+type CatalogProjectionBinding = Pick<AiProviderBindingResolution, "apiFormat" | "wireModelId" | "endpointProfile">
+  & Partial<Pick<AiProviderBindingResolution, "api" | "providerId" | "upstreamProviderId" | "catalogProviderId" | "servicePresetId" | "baseURL" | "reason">>
+
 /**
  * Project-level projection of the Pi catalog. It intentionally returns a
  * separate candidate instead of spreading upstream metadata into settings.
  */
 export function projectAiModelCatalog(
   catalog: AiModelCatalogDto,
-  binding: Pick<AiProviderBindingResolution, "apiFormat" | "wireModelId" | "endpointProfile">
-    & Partial<Pick<AiProviderBindingResolution, "api" | "upstreamProviderId" | "catalogProviderId" | "servicePresetId" | "baseURL">>,
+  binding: CatalogProjectionBinding,
   existing: readonly AiConnectionModel[] = [],
 ): AiModelCatalogCandidate[] {
-  const byId = new Map(existing.map((model) => [model.id, model]))
-  const candidates: AiModelCatalogCandidate[] = []
   const expectedCatalogProviderId = binding.catalogProviderId ?? binding.upstreamProviderId
-  const preset = binding.servicePresetId ? getAiServicePreset(binding.servicePresetId) : undefined
-  const expectedBaseURL = preset?.defaultBaseURL ?? (preset ? getAiProvider(preset.providerId).defaultBaseURL : undefined)
-  const endpointMatchesPreset = !binding.servicePresetId
-    || (expectedBaseURL
-      ? binding.baseURL !== undefined && normalizeAiServiceBaseURL(binding.baseURL) === normalizeAiServiceBaseURL(expectedBaseURL)
-      : binding.baseURL === undefined)
   const catalogMatchesBinding = catalog.profileId === binding.endpointProfile
-    && endpointMatchesPreset
-    && (!expectedCatalogProviderId || catalog.upstreamProviderId === expectedCatalogProviderId)
+    && !binding.reason
+    && (!binding.upstreamProviderId || catalog.upstreamProviderId === binding.upstreamProviderId)
+    && (!catalog.binding || (
+      !catalog.binding.reason
+      && catalog.binding.apiFormat === binding.apiFormat
+      && catalog.binding.endpointProfile === binding.endpointProfile
+      && (!binding.providerId || catalog.binding.providerId === binding.providerId)
+      && (!binding.catalogProviderId || catalog.binding.catalogProviderId === binding.catalogProviderId)
+      && (!binding.servicePresetId || catalog.binding.servicePresetId === binding.servicePresetId)
+      && (!binding.api || catalog.binding.api === binding.api)
+    ))
   if (!catalogMatchesBinding) {
-    return existing.map((model) => ({ model: { ...model }, source: "user" as const }))
+    return existing.map((model) => ({ model: withoutCatalogReasoning(model), source: "user" }))
   }
-  for (const entry of catalog.models) {
-    if (expectedCatalogProviderId && entry.providerId !== expectedCatalogProviderId) continue
-    const existingModel = byId.get(entry.id)
-    if (existingModel) {
-      candidates.push({ model: { ...existingModel }, source: "user", catalogRevision: catalog.catalogRevision })
-      continue
+  const entries = catalog.models.filter((model) => !expectedCatalogProviderId || model.providerId === expectedCatalogProviderId)
+  const existingIds = new Set(existing.flatMap((model) => [model.id, model.upstreamModelId?.trim() || model.id]))
+  const candidates: AiModelCatalogCandidate[] = existing.map((model) => {
+    const wireModelId = model.upstreamModelId?.trim() || model.id
+    const reasoningProfile = model.reasoningProfile?.source === "manual"
+      ? model.reasoningProfile
+      : entries.filter((entry) => entry.id === wireModelId)
+        .map((entry) => projectReasoningProfile(entry, binding)).find(Boolean)
+    return {
+      model: reasoningProfile ? { ...model, reasoningProfile } : withoutCatalogReasoning(model),
+      source: "user",
+      ...(entries.some((entry) => entry.id === wireModelId) ? { catalogRevision: catalog.catalogRevision } : {}),
     }
+  })
+  for (const entry of entries) {
+    if (existingIds.has(entry.id)) continue
     const modelApiMatchesBinding = compatibleApi(entry.api, binding.apiFormat, binding.api)
-    const reasoningProfile = modelApiMatchesBinding && entry.api
-      ? projectReasoningProfile(entry, binding)
-      : undefined
+    const reasoningProfile = projectReasoningProfile(entry, binding)
     candidates.push({
       model: {
         id: entry.id,
@@ -104,12 +127,13 @@ export function projectAiModelCatalog(
       catalogRevision: catalog.catalogRevision,
     })
   }
-  for (const model of existing) {
-    if (!candidates.some((candidate) => candidate.source === "user" && candidate.model.id === model.id)) {
-      candidates.push({ model: { ...model }, source: "user" })
-    }
-  }
   return candidates
+}
+
+function withoutCatalogReasoning(model: AiConnectionModel): AiConnectionModel {
+  const projected = { ...model }
+  if (projected.reasoningProfile?.source === "catalog") delete projected.reasoningProfile
+  return projected
 }
 
 export function toAiCatalogModel(value: unknown): AiModelCatalogModel | undefined {
@@ -123,6 +147,7 @@ export function toAiCatalogModel(value: unknown): AiModelCatalogModel | undefine
   if (typeof value.displayName === "string" && value.displayName.trim()) model.displayName = value.displayName.trim()
   if (isPiApi(value.api)) model.api = value.api
   if (typeof value.reasoning === "boolean") model.reasoning = value.reasoning
+  if (typeof value.reasoningBaseUrl === "string" && value.reasoningBaseUrl.length <= 2048) model.reasoningBaseUrl = value.reasoningBaseUrl
   const compat = projectCompat(value.compat)
   if (compat) model.compat = compat
   const thinkingLevelMap = projectThinkingLevelMap(value.thinkingLevelMap)
@@ -142,24 +167,30 @@ export function toAiCatalogModel(value: unknown): AiModelCatalogModel | undefine
 
 function projectReasoningProfile(
   model: AiModelCatalogModel,
-  binding: { apiFormat: AiApiFormat; endpointProfile: string; servicePresetId?: AiServicePresetId; baseURL?: string },
+  binding: CatalogProjectionBinding,
 ): AiModelReasoningProfile | undefined {
-  if (typeof model.reasoning !== "boolean" || !binding.servicePresetId) return undefined
-  const hasMappedLevels = Object.values(model.thinkingLevelMap ?? {}).some((value) => typeof value === "string")
-  const hasThinkingFormat = typeof model.compat?.thinkingFormat === "string"
+  if (typeof model.reasoning !== "boolean" || !binding.servicePresetId || !binding.catalogProviderId
+    || !model.api || !compatibleApi(model.api, binding.apiFormat, binding.api)) return undefined
+  const baseURL = binding.providerId ? getAiReasoningRouteBaseURL(binding.providerId, binding.baseURL) : binding.baseURL
+  const sdkBaseUrl = model.api === "anthropic-messages" ? baseURL?.replace(/\/v1$/, "") : baseURL
+  if (!sdkBaseUrl || model.reasoningBaseUrl !== sdkBaseUrl) return undefined
+  const hasMappedLevels = Object.values(model.thinkingLevelMap ?? {}).some((value) => typeof value === "string" && value.length > 0)
+  const hasToggle = model.api === "openai-completions" && CHAT_TOGGLE_FORMATS.has(model.compat?.thinkingFormat ?? "")
   const capability = model.reasoning === false
     ? "unsupported"
-    : model.compat?.supportsReasoningEffort === true || hasMappedLevels || hasThinkingFormat
+    : hasMappedLevels || hasToggle
       ? "supported"
       : "unknown"
   return {
     source: "catalog",
     capability,
-    control: model.compat?.supportsReasoningEffort === true || hasMappedLevels ? "effort" : "toggle",
+    control: hasMappedLevels ? "effort" : "toggle",
     apiFormat: binding.apiFormat,
-    ...(binding.servicePresetId ? { servicePresetId: binding.servicePresetId } : {}),
+    modelId: model.id,
+    servicePresetId: binding.servicePresetId,
     endpointProfile: binding.endpointProfile,
-    ...(binding.baseURL ? { baseURL: binding.baseURL } : {}),
+    baseURL,
+    ...(model.compat?.thinkingFormat ? { thinkingFormat: model.compat.thinkingFormat } : {}),
     ...(model.thinkingLevelMap ? { thinkingLevelMap: model.thinkingLevelMap } : {}),
   }
 }

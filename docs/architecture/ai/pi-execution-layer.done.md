@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；全部受支持 AI 路线的唯一默认执行层）
 > 维护人：qzq
-> 最后更新：2026-11-27（Rust 侧 worker 协议常量同步到 v10）
+> 最后更新：2026-11-30（ZP-2026-0188 模型思考控制协议 v11）
 
 ## 所有权与支持范围
 
@@ -62,7 +62,7 @@ macOS Apple Silicon 与 Windows x64 应用随包提供私有 **Node 24.21.0**，
 
 Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetch 的 HTTP 解析器依赖 WebAssembly）。`src-tauri/Entitlements.plist` 为 hardened runtime 声明 `com.apple.security.cs.allow-jit`。当前 Tauri 会将同一 entitlement 同时应用于宿主和辅助程序，正式发布前需维护者审核该安全变更。安装包验收会对临时副本的 Node 重新做 ad-hoc hardened 签名（使用该配置），验证真实 worker 握手与本地 HTTP fetch；这不等同 Developer ID 签名或公证完成。
 
-`pi_runtime.rs` 使用 Tauri resource directory；release、macOS debug `.app` 和移出 Cargo 开发输出目录的 Windows debug 应用均不允许源码回退。只有未打包的 debug checkout 可以读取构建生成的 resources 目录。执行前验证 manifest schema、worker protocol v10、SDK 版本、entrypoint、文件长度和 SHA-256；公共目录另外要求 `catalogProtocolVersion: 7` 与 `model-catalog-worker.mjs`，auth-status / probe operation worker 还要求 `operationProtocolVersion: 7` 和白名单文件名，JSONL ready 再确认对应协议与 SDK 版本。Windows 的 Node 探测与 worker 使用隐藏子进程，不弹出终端窗口。哈希用于检测错配和损坏，不能替代安装包签名或 OS 沙箱。
+`pi_runtime.rs` 使用 Tauri resource directory；release、macOS debug `.app` 和移出 Cargo 开发输出目录的 Windows debug 应用均不允许源码回退。只有未打包的 debug checkout 可以读取构建生成的 resources 目录。执行前验证 manifest schema、worker protocol v11、SDK 版本、entrypoint、文件长度和 SHA-256；公共目录另外要求 `catalogProtocolVersion: 7` 与 `model-catalog-worker.mjs`，auth-status / probe operation worker 还要求 `operationProtocolVersion: 7` 和白名单文件名，JSONL ready 再确认对应协议与 SDK 版本。Windows 的 Node 探测与 worker 使用隐藏子进程，不弹出终端窗口。哈希用于检测错配和损坏，不能替代安装包签名或 OS 沙箱。
 
 第三方清单声明 Pi 执行资源与随包 Node，包含 Node 官方完整 LICENSE 中的依赖声明；其他既有前端 / Rust 依赖与角色素材不因此获得许可确认。公开发行前的维护者审阅已于 2026-09-26 通过，见 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)。
 
@@ -90,9 +90,9 @@ Responses 由 Pi 公开 `openAIResponsesApi` 执行；公开 SDK hook 校验最�
 
 Anthropic / Gemini 文本由 Pi 公开 `anthropicMessagesApi` / `googleGenerativeAIApi` 执行（2026-10-21）。两处锁定版本 SDK 边界有防御：anthropic 适配器把显式 `reasoning: "off"` 算成 NaN thinking 预算，probe 对 anthropic-messages 一律省略显式 reasoning，由适配器按模型是否支持关闭来决定请求形态；google 适配器拒绝 per-call fetch，单请求 worker 在 turn 期间以同一引用替换模块级 `globalThis.fetch` 并在 agent idle 后恢复。端点 profile：z-pet 保存的 anthropic 官方 `/v1` 形态被精确剥去 `/v1` 交给 SDK 根（最终 `.../v1/messages`，SDK 附加 `?beta=true` 属同端点），其余代理形态原样转发不猜测；Gemini base 携带版本路径原样使用。A/G 目录元数据合并同样要求转换后 base 与目录根精确相等。认证分别走 `x-api-key` 与 `x-goog-api-key`，均不发送 `Authorization`；opencode.ai 域全部端点族附加必需的 `x-opencode-session`。openai-compatible 单模型 A/G 覆盖自 2026-10-22 起同样经 Pi 执行（仍要求显式根地址），不再保留 native 路线。
 
-普通聊天和 Agent 的思考档位默认 Auto。对目录已声明支持推理的模型，`runTurn` 使用 Pi 原生 `stream`，保留上下文输出预算裁剪。Auto 请求临时使用 `thinkingLevelMap.off: null`，让 DeepSeek、OpenRouter 和 Responses 等适配器省略自动生成的关闭参数。DeepSeek Chat Completions 省略 `thinking` 后沿用官方默认开启。对需要启用开关的兼容协议，Auto 只发送开关，档位交给服务端。Gemini 请求返回思考内容并沿用 API 默认强度。Claude 按目录的 `forceAdaptiveThinking` 启用自适应思考，旧版模式在输出预算允许时使用 Pi 默认的 1024-token 思考预算。
+普通聊天和标题默认使用服务端思考设置。Auto 省略档位、开关和预算覆盖，并抑制 Pi 适配器会自动生成的关闭参数。显式选择经原生传输进入 protocol 11，worker 对照当前目录验证档位与开关。持久化目录选择失效时回退到 Auto，手动映射则要求当前模型、服务预设、兼容模式和根地址全匹配。
 
-固定 probe 使用 `streamSimple` 并请求 `off`。若精确模型目录声明 `thinkingLevelMap.off: null`，或协议是 Anthropic Messages，则省略显式 `reasoning` 并记录 `provider-default`，避免自动升档或无效的思考预算。探测仍要求在 16-token 预算内返回可见文本，推理模型仍可能耗尽该预算。详细诊断通过 operation stderr 采集。
+`reasoning-request.mjs` 在发送前验证手动映射并写入最终 JSON body 的单个标量字段。字段保护清单由前端和 worker 共用。固定 probe 复用 Auto 请求逻辑，并要求在 16-token 输出预算内取得可见文本。详细诊断通过 operation stderr 采集。
 
 2026-10-21 在已安装 Windows x64 验收包内实测：OpenCode Go 路线的 16-token probe 对推理型模型（含该预设默认 `kimi-k3`）必然失败——网关 HTTP 200，但整个预算消耗在 `reasoning_tokens`、没有助手文本，probe 以 `missing-final-text` 归一为 `provider-unavailable`。处置候选与官方 Gemini 3.x probe 限制一致：放宽该类模型的 probe 预算，或等上游适配器修复；下一次 Pi SDK 升级 PR 复核。该事实不改变 probe 的 16-token / 非空文本语义，也不把 reasoning-only 响应当作成功，证据见 [Windows x64 live 验收报告](../../material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md)。
 

@@ -21,6 +21,9 @@ import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-cat
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
 import { piBaseUrlForRoute, providerIdForPreset, resolveModelRoute } from "./model-resolver.mjs";
 import { PROTOCOL_VERSION } from "./protocol-versions.mjs";
+import {
+  applyManualReasoningMapping, CATALOG_CHAT_TOGGLE_FORMATS, isValidReasoningProfile, resolveManualReasoningMapping,
+} from "./reasoning-request.mjs";
 
 export { PROTOCOL_VERSION };
 export const MAX_REQUEST_BYTES = 512 * 1024;
@@ -47,6 +50,7 @@ const REQUEST_KEYS = new Set([
   "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools", "imageTools", "imageAnalysis", "dailyTools",
   "model", "apiKey", "baseUrl", "messages", "providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens",
   "modelContextWindow", "modelMaxOutputTokens", "reasoning",
+  "reasoningProfile", "reasoningBudget", "reasoningToggle", "reasoningCatalogSelection",
 ]);
 
 function isPositiveSafeInteger(value) {
@@ -197,7 +201,16 @@ export function validateRequest(value) {
     || (value.maxOutputTokens !== undefined && (!isPositiveSafeInteger(value.maxOutputTokens) || value.maxOutputTokens > MAX_EXPLICIT_OUTPUT_TOKENS))
     || (value.modelContextWindow !== undefined && !isPositiveSafeInteger(value.modelContextWindow))
     || (value.modelMaxOutputTokens !== undefined && !isPositiveSafeInteger(value.modelMaxOutputTokens))
-    || (value.reasoning !== undefined && !["off", "low", "high", "max"].includes(value.reasoning))
+    || (value.reasoning !== undefined && !["off", "minimal", "low", "medium", "high", "xhigh", "max"].includes(value.reasoning))
+    || (value.reasoningProfile !== undefined && !isValidReasoningProfile(value.reasoningProfile))
+    || (value.reasoningBudget !== undefined && (!isPositiveSafeInteger(value.reasoningBudget) || value.reasoningBudget > 1_000_000))
+    || (value.reasoningToggle !== undefined && typeof value.reasoningToggle !== "boolean")
+    || (value.reasoningCatalogSelection !== undefined && typeof value.reasoningCatalogSelection !== "boolean")
+    || (value.reasoningCatalogSelection === true && (
+      value.reasoningProfile !== undefined || value.reasoningBudget !== undefined
+      || (value.reasoning === undefined && value.reasoningToggle === undefined)
+    ))
+    || [value.reasoning, value.reasoningBudget, value.reasoningToggle].filter((selection) => selection !== undefined).length > 1
     || typeof value.model !== "string" || !value.model.trim() || value.model.length > 256
     || typeof value.apiKey !== "string"
     || !Array.isArray(value.messages) || value.messages.length === 0 || value.messages.length > 128
@@ -208,6 +221,11 @@ export function validateRequest(value) {
     throw new Error("invalid-request");
   }
   return value;
+}
+
+function supportsRequestedReasoning(model, requested) {
+  return model.reasoning && typeof model.thinkingLevelMap?.[requested] === "string"
+    && model.thinkingLevelMap[requested].length > 0;
 }
 
 const ZHIPU_ERROR_PRESETS = new Set(["zhipu-glm", "zhipu-glm-coding", "zai-glm", "zai-glm-coding"]);
@@ -284,6 +302,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   };
   const capture = typeof diagnostic === "function" && diagnostic.enabled !== false;
   const request = validateRequest(input);
+  reasoning ??= request.reasoning;
   let status;
   let responseFailureKind;
   let wireOutputBudget;
@@ -343,6 +362,10 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     ? resolveCatalogModelMetadata({ servicePresetId: route.servicePresetId, baseUrl: modelBaseUrl, model: route.wireModelId, api: route.api }, catalogData ?? await readBundledCatalogData())
     : undefined;
   const { contextWindow: catalogContextWindow, maxTokens: modelOutputLimit, ...catalogCompatibility } = catalogModel ?? {};
+  const profile = request.reasoningProfile;
+  const toggle = request.reasoningToggle;
+  const budget = request.reasoningBudget;
+  const manualMapping = resolveManualReasoningMapping(profile, route, { effort: reasoning, toggle, budget });
   const contextWindow = Math.min(
     request.modelContextWindow ?? catalogContextWindow ?? DEFAULT_MODEL_CONTEXT_WINDOW,
     catalogContextWindow ?? Infinity,
@@ -369,16 +392,31 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     ...(route.api === "openai-completions" ? { compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" } } : {}),
     ...catalogCompatibility,
   };
-  const useAutoReasoning = reasoning === undefined;
-  const useChatThinkingToggle = useAutoReasoning && model.reasoning && route.api === "openai-completions"
-    && ["zai", "qwen", "qwen-chat-template", "together"].includes(model.compat?.thinkingFormat);
-  // Scope the off mapping and toggle-only compatibility to Auto requests.
-  // The probe still needs the catalog's actual off support.
-  const autoModel = useAutoReasoning && model.reasoning ? {
+  const requestedReasoning = reasoning ?? (toggle === undefined ? undefined : toggle ? "on" : "off")
+    ?? (budget === undefined ? undefined : "token-budget");
+  const catalogToggleFormat = model.reasoning && route.api === "openai-completions"
+    && CATALOG_CHAT_TOGGLE_FORMATS.has(model.compat?.thinkingFormat) ? model.compat.thinkingFormat : undefined;
+  const catalogToggle = !profile && toggle !== undefined && catalogToggleFormat
+    && (toggle || model.thinkingLevelMap?.off !== null) ? toggle : undefined;
+  const catalogEffort = !profile && reasoning !== undefined && supportsRequestedReasoning(model, reasoning) ? reasoning : undefined;
+  let appliedReasoning = requestedReasoning ?? "auto";
+  if (requestedReasoning !== undefined && !manualMapping && catalogEffort === undefined && catalogToggle === undefined) {
+    if (!request.reasoningCatalogSelection) {
+      diagnose("agent.reasoning_rejected", { requested: requestedReasoning, reason: "unsupported-selection", api: route.api });
+      return { type: "error", kind: "unsupported-capability" };
+    }
+    appliedReasoning = "auto";
+    diagnose("agent.reasoning_fallback", { requested: requestedReasoning, reason: "stale-catalog-selection", api: route.api });
+  }
+  const useProviderDefault = catalogEffort === undefined && catalogToggle === undefined;
+  const autoModel = useProviderDefault && model.reasoning ? {
     ...model,
     thinkingLevelMap: { ...(model.thinkingLevelMap ?? {}), off: null },
-    ...(useChatThinkingToggle ? { compat: { ...model.compat, supportsReasoningEffort: false } } : {}),
   } : model;
+  const toggleModel = catalogToggle === undefined ? undefined : {
+    ...model,
+    compat: { ...model.compat, supportsReasoningEffort: false },
+  };
   const { createModels, createProvider, getCurrentTools } = await import("@earendil-works/pi-ai");
   const credentials = createConnectionCredentialStore(model.provider, connectionApiKey);
   const models = createModels({
@@ -393,14 +431,6 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       : route.api === "anthropic-messages" ? anthropicMessagesApi()
         : route.api === "google-generative-ai" ? googleGenerativeAIApi()
           : openAICompletionsApi() }));
-  // Pi clamps an unsupported "off" to a supported reasoning level (even max).
-  // A fixed-budget probe must not opt into stronger reasoning accidentally.
-  // Keep the catalog's unsupported-off truth and use the provider default.
-  // The Anthropic adapter additionally turns any explicit "off" into a NaN
-  // thinking budget; omitting it disables thinking deterministically.
-  const useProviderReasoningDefault = reasoning === "off"
-    && (route.api === "anthropic-messages" || model.thinkingLevelMap?.off === null);
-  if (useProviderReasoningDefault) diagnose("agent.reasoning", { requested: "off", applied: "provider-default", reason: "unsupported-off" });
   const messages = mergeConsecutiveUserMessages(request.messages.filter((message) => message.role !== "system")).map((message) => {
     if (message.role === "user") {
       return {
@@ -420,7 +450,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   });
   const providerFetch = async (url, init) => {
     let requestInit = init;
-    if (reasoning === "off" && model.compat?.thinkingFormat === "deepseek" && typeof init?.body === "string") {
+    if (catalogEffort === "off" && model.compat?.thinkingFormat === "deepseek" && typeof init?.body === "string") {
       try {
         const body = JSON.parse(init.body);
         if (body && typeof body === "object" && !Array.isArray(body)) {
@@ -430,6 +460,14 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         }
       } catch {
         // Preserve the SDK's request if its serialized body is not JSON.
+      }
+    }
+    if (manualMapping) {
+      try {
+        requestInit = { ...requestInit, body: applyManualReasoningMapping(requestInit?.body, manualMapping) };
+      } catch {
+        responseFailureKind = "unsupported-capability";
+        throw new Error("invalid-reasoning-mapping");
       }
     }
     const headers = new Headers(init?.headers);
@@ -610,6 +648,12 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       const streamOptions = {
         ...options, env: {}, maxTokens, maxRetries: 0, timeoutMs: 120000,
         onPayload: (payload) => {
+          if (useProviderDefault && catalogToggleFormat) {
+            if (catalogToggleFormat === "zai") delete payload.thinking;
+            else if (catalogToggleFormat === "qwen") delete payload.enable_thinking;
+            else if (catalogToggleFormat === "qwen-chat-template") delete payload.chat_template_kwargs;
+            else if (catalogToggleFormat === "together") delete payload.reasoning;
+          }
           wireOutputBudget = payload?.max_output_tokens ?? payload?.max_completion_tokens ?? payload?.max_tokens ?? payload?.config?.maxOutputTokens;
           // SDK auth heuristics can omit max_output_tokens on Responses.
           if (route.api === "openai-responses" && (!isPositiveSafeInteger(wireOutputBudget)
@@ -642,28 +686,18 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         } } : {}),
         fetch: providerFetch,
       };
-      if (!useAutoReasoning || !model.reasoning) {
+      if (catalogEffort !== undefined || (!model.reasoning && !toggleModel)) {
         return models.streamSimple(selected, availableContext, {
-          ...streamOptions, reasoning: useProviderReasoningDefault ? undefined : reasoning,
+          ...streamOptions,
+          // Pi's Anthropic streamSimple off-selection builds an invalid budget.
+          reasoning: route.api === "anthropic-messages" && catalogEffort === "off" ? undefined : catalogEffort,
         });
       }
-      // Use the native API to preserve defaults that streamSimple treats as off.
-      streamOptions.maxTokens = clampMaxTokensToContext(autoModel, availableContext, maxTokens);
-      // Older Claude models require the SDK's default 1024-token thinking
-      // budget to fit below the request's output cap.
-      if (route.api === "anthropic-messages"
-        && (autoModel.compat?.forceAdaptiveThinking === true || streamOptions.maxTokens > 1024)) {
-        streamOptions.thinkingEnabled = true;
-      }
-      if (route.api === "google-generative-ai") {
-        streamOptions.thinking = { enabled: true };
-      }
-      if (useChatThinkingToggle) {
-        // Pi uses effort presence to activate these toggles. The Auto model
-        // view disables effort serialization, so only the toggle goes on wire.
-        streamOptions.reasoningEffort = "low";
-      }
-      return models.stream(autoModel, availableContext, streamOptions);
+      // Use the native adapter to avoid streamSimple translating an absent choice to Off.
+      const requestModel = toggleModel ?? autoModel;
+      streamOptions.maxTokens = clampMaxTokensToContext(requestModel, availableContext, maxTokens);
+      if (catalogToggle === true) streamOptions.reasoningEffort = "low";
+      return models.stream(requestModel, availableContext, streamOptions);
     },
     toolExecution: "sequential",
     beforeToolCall: ({ toolCall }) => failed || signal?.aborted
@@ -723,7 +757,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         stopReason: event.message.stopReason,
         rawStopReason: event.message.rawStopReason,
         hasAssistantText: event.message.content.some((part) => part.type === "text" && part.text.trim()),
-        reasoningApplied: useProviderReasoningDefault ? "provider-default" : reasoning ?? "auto",
+        reasoningApplied: appliedReasoning,
         ...(hasUsage ? { usage: {
           input: usage.input + usage.cacheRead + usage.cacheWrite,
           output: usage.output,

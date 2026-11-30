@@ -1,4 +1,5 @@
-import { type AiConnectionDiagnostic, formatAiConnectionEndpointPath, redactAiConnectionBaseURL } from "../ai/ai-connection-diagnostic";
+import { resolveAiReasoningProfile } from "../ai/ai-model-reasoning-capabilities";
+import { type AiConnectionDiagnostic, getAiConnectionApiFormat, formatAiConnectionEndpointPath, redactAiConnectionBaseURL } from "../ai/ai-connection-diagnostic";
 import { describeAiConnectionTestRisk } from "../ai/ai-connection-test-semantics";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { type AiModelDiscoveryResult } from "../ai/ai-model-discovery";
@@ -113,13 +114,63 @@ function renderAiModelCapabilitySelects({
 	model,
 	modelId,
 	escapedModelId,
+	settings,
 }: {
 	model: AiConnectionModel | null;
 	modelId: string;
 	escapedModelId: string;
+	settings: ConsoleAiSettingsFormDraft;
 }): string {
 	const modelLabel = model?.displayName ?? modelId;
-	return (["supportsVision", "supportsToolCalls"] as const)
+	const confirmed = model && resolveAiReasoningProfile({
+		providerId: settings.providerId,
+		servicePresetId: settings.servicePresetId,
+		modelId,
+		apiFormat: getAiConnectionApiFormat(settings.providerId, modelId, settings.apiFormat, model),
+		baseURL: settings.baseURL,
+		model,
+	});
+	const manual = confirmed?.source === "manual" ? confirmed : undefined;
+	const stale = model?.reasoningProfile?.source === "manual" && !manual;
+	const capabilitySelect = renderAiModelScopedSelect({
+		id: `console-ai-model-reasoning-capability-${modelId}`,
+		selectAttributes: `data-ai-model-reasoning="capability" data-model-id="${escapedModelId}"`,
+		options: [
+			{ value: "unknown", label: "未知" },
+			{ value: "unsupported", label: "不支持" },
+			{ value: "supported", label: "支持" },
+		],
+		currentValue: manual?.capability ?? "unknown",
+		ariaLabel: `思考能力（${modelLabel}）`,
+		menuAttribute: `data-ai-model-reasoning-menu="capability" data-model-id="${escapedModelId}"`,
+	})
+	const controlSelect = renderAiModelScopedSelect({
+		id: `console-ai-model-reasoning-control-${modelId}`,
+		selectAttributes: `data-ai-model-reasoning="control" data-model-id="${escapedModelId}"`,
+		options: [
+			{ value: "effort", label: "强度档位" },
+			{ value: "toggle", label: "思考开关" },
+			{ value: "token-budget", label: "Token 预算" },
+		],
+		currentValue: manual?.control ?? "effort",
+		ariaLabel: `思考控制类型（${modelLabel}）`,
+		menuAttribute: `data-ai-model-reasoning-menu="control" data-model-id="${escapedModelId}"`,
+	})
+	const mappedLevels = Object.entries(manual?.thinkingLevelMap ?? {})
+		.filter(([, value]) => typeof value === "string")
+		.map(([level]) => level)
+		.join(", ")
+	const requestMapping = manual?.requestMapping?.intensity ?? manual?.requestMapping?.toggle;
+	const budgetRange = manual?.tokenBudget;
+	const budgetPath = manual?.requestMapping?.budget?.path;
+	const profileFields = `<label class="pet-ai-config-mini-field"><span>思考能力</span>${capabilitySelect}</label>
+		<label class="pet-ai-config-mini-field"><span>控制类型</span>${controlSelect}</label>
+		<label class="pet-ai-config-mini-field"><span>可用档位（逗号分隔）</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-reasoning="levels" data-model-id="${escapedModelId}" value="${escapeHtml(mappedLevels)}" placeholder="low, medium, high" /></label>
+		<label class="pet-ai-config-mini-field"><span>预算范围（最小 / 最大）</span><span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="number" min="1" max="1000000" aria-label="最小思考预算" data-ai-model-reasoning="budget-min" data-model-id="${escapedModelId}" value="${budgetRange?.min ?? ""}" placeholder="1024" /><input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="number" min="1" max="1000000" aria-label="最大思考预算" data-ai-model-reasoning="budget-max" data-model-id="${escapedModelId}" value="${budgetRange?.max ?? ""}" placeholder="16384" /></span></label>
+		<label class="pet-ai-config-mini-field"><span>预算步进（可选）</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="number" min="1" max="1000000" data-ai-model-reasoning="budget-step" data-model-id="${escapedModelId}" value="${budgetRange?.step ?? ""}" placeholder="1" /></label>
+		<label class="pet-ai-config-mini-field"><span>预算请求体字段路径</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-reasoning="budget-path" data-model-id="${escapedModelId}" value="${escapeHtml(budgetPath ?? "")}" placeholder="reasoning.budget_tokens" /></label>
+		<label class="pet-ai-config-mini-field"><span>档位或开关映射（JSON）</span><textarea class="${PET_CONSOLE_UI_CLASSES.textarea}" data-ai-model-reasoning="request-mapping" data-model-id="${escapedModelId}" rows="3" placeholder='{"path":"reasoning.effort","values":{"light":"low","high":"high"}}'>${requestMapping ? escapeHtml(JSON.stringify(requestMapping)) : ""}</textarea></label>`
+	return `${(["supportsVision", "supportsToolCalls"] as const)
 		.map((field) => {
 			const fieldLabel = field === "supportsVision" ? "视觉能力" : "工具调用";
 			const selectId = `console-ai-model-metadata-${field}`;
@@ -142,7 +193,12 @@ function renderAiModelCapabilitySelects({
 				</label>
 			`;
 		})
-		.join("");
+		.join("")}
+		<details class="pet-ai-config-model-item__reasoning">
+			<summary>思考能力与端点参数</summary>
+			<p>${stale ? "模型、兼容模式或 API 地址已变更。请为当前路线重新填写能力和映射。" : "自动使用端点默认值。请按接口要求填写字段路径与值，强度的轻档用 light，开关用 on 和 off。"}</p>
+			${profileFields}
+		</details>`;
 }
 
 function formatAiConnectionModelSource(source: AiConnectionModelSource): string {
@@ -431,7 +487,7 @@ function renderAiSettingsModelEditor({
 							<summary>高级模型设置</summary>
 							${renderAiConnectionModelBadges(model)}
 							${mode !== "edit" ? `<label class="pet-ai-config-mini-field"><span>模型名称（可选）</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-display-name="${escapedModelId}" value="${escapeHtml(model?.displayName ?? "")}" placeholder="${escapedModelId}" /></label>` : ""}
-							${mode === "edit" ? `<label class="pet-ai-config-mini-field"><span>上游模型 ID</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-metadata="upstreamModelId" data-model-id="${escapedModelId}" value="${escapeHtml(model?.upstreamModelId ?? "")}" placeholder="${escapedModelId}" /></label><label class="pet-ai-config-mini-field"><span>模型别名</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-metadata="modelAlias" data-model-id="${escapedModelId}" value="${escapeHtml(model?.modelAlias ?? "")}" /></label>${(["contextWindowTokens", "maxOutputTokens"] as const).map((field) => `<label class="pet-ai-config-mini-field"><span>${field === "contextWindowTokens" ? "上下文长度" : "最大输出长度"}</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="number" min="1" step="1" data-ai-model-metadata="${field}" data-model-id="${escapedModelId}" value="${model?.[field] ?? ""}" /></label>`).join("")}${renderAiModelCapabilitySelects({ model, modelId, escapedModelId })}` : ""}
+							${mode === "edit" ? `<label class="pet-ai-config-mini-field"><span>上游模型 ID</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-metadata="upstreamModelId" data-model-id="${escapedModelId}" value="${escapeHtml(model?.upstreamModelId ?? "")}" placeholder="${escapedModelId}" /></label><label class="pet-ai-config-mini-field"><span>模型别名</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-model-metadata="modelAlias" data-model-id="${escapedModelId}" value="${escapeHtml(model?.modelAlias ?? "")}" /></label>${(["contextWindowTokens", "maxOutputTokens"] as const).map((field) => `<label class="pet-ai-config-mini-field"><span>${field === "contextWindowTokens" ? "上下文长度" : "最大输出长度"}</span><input class="${PET_CONSOLE_UI_CLASSES.textInput}" type="number" min="1" step="1" data-ai-model-metadata="${field}" data-model-id="${escapedModelId}" value="${model?.[field] ?? ""}" /></label>`).join("")}${renderAiModelCapabilitySelects({ model, modelId, escapedModelId, settings: aiSettings })}` : ""}
 							<label class="pet-ai-config-mini-field" for="${escapeHtml(formatSelectId)}-trigger">
 								<span>兼容模式</span>
 								${renderAiModelScopedSelect({
