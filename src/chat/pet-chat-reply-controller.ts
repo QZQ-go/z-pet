@@ -12,6 +12,7 @@ import type { AiChatStreamMessage } from '../ai/ai-gateway';
 import type { AiSettingsSnapshot } from '../ai/ai-settings-store';
 import {
 	assembleAiContextFromSession,
+	resolvePetChatContextChars,
 	summarizeAiRequestAssembly,
 } from './pet-chat-ai-message-projection';
 import { createAiChatRoundTraceId, type AppendAiChatTraceInput } from './pet-chat-observability';
@@ -62,7 +63,11 @@ export interface PetChatResponderTurnContext {
 	readonly suiteId?: string;
 }
 
-export type PetChatResponderFactory = (aiSettings: AiSettingsSnapshot, turnContext?: PetChatResponderTurnContext) => Promise<PetChatResponder>;
+export type PetChatResponderFactory = (
+	aiSettings: AiSettingsSnapshot,
+	turnContext?: PetChatResponderTurnContext,
+	query?: string,
+) => Promise<PetChatResponder>;
 
 export type PetChatReplyControllerEffect =
 	| {
@@ -520,6 +525,7 @@ export function createPetChatReplyController({
 		const { controller: runController, messageId } = run;
 		const traceId = createAiChatRoundTraceId(session.id, messageId);
 		const userIndex = session.messages.findIndex((message) => message.id === messageId);
+		const query = session.messages[userIndex]?.text;
 		const aiSettings = getAiSettings();
 		// ZP-2026-0159 D: the send-boundary snapshot decides how attachments
 		// reach a text-only chat model before the responder is created.
@@ -528,7 +534,10 @@ export function createPetChatReplyController({
 			: ('pixels' as const);
 		const projection = assembleAiContextFromSession(
 			{ ...session, messages: session.messages.slice(0, userIndex + 1), currentMessageId: messageId },
-			{ attachmentProjection },
+			{
+				attachmentProjection,
+				maxChars: resolvePetChatContextChars(aiSettings?.models?.find((model) => model.id === aiSettings.modelId)),
+			},
 		);
 		const aiMessages = projection.messages;
 		let started = false;
@@ -539,7 +548,7 @@ export function createPetChatReplyController({
 			// The responder is built from the context bound to this submission;
 			// anything awaited above cannot rebind the turn to another identity.
 			const activeRespond = createResponder && aiSettings
-				? await createResponder(aiSettings, run.turnContext)
+				? await createResponder(aiSettings, run.turnContext, query)
 				: respond;
 			if (!isCurrentRun(run) || runController.signal.aborted) {
 				return;

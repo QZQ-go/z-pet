@@ -6,7 +6,7 @@ import { AiTextStreamError, type AiChatStreamMessage, type AiTextStreamRunner } 
 import type { AiGatewayService, AiGatewayServiceTextChatInput } from '../ai/ai-gateway-service';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetChatAiResponder, createPetChatAiResponder } from './pet-chat-ai-responder';
-import { getAiMessageSize, MAX_AI_CONTEXT_CHARS, MAX_AI_CONTEXT_MESSAGES } from './pet-chat-ai-message-projection';
+import { getAiMessageSize, MAX_AI_CONTEXT_CHARS, MAX_AI_CONTEXT_MESSAGES, resolvePetChatContextChars } from './pet-chat-ai-message-projection';
 import { createCompanionMemoryPrompt } from '../assistant/companion-memory';
 import { PET_SKILL_LIMITS } from '../skills/pet-skill-contract';
 import { createPetAiPersonaSystemPrompt } from '../ai/pet-ai-persona';
@@ -914,8 +914,8 @@ describe('pet chat AI responder', () => {
     const systemPrompt = systemPromptText(runnerRequests[0].messages);
     // Metadata lists all visible skills.
     expect(systemPrompt).toContain('BEGIN Z-PET SKILL INDEX');
-    expect(systemPrompt).toContain('- notes: Note helpers.');
-    expect(systemPrompt).toContain('- example-image-gen: Generate images locally.');
+    expect(systemPrompt).toContain('- global:agents/notes: Note helpers.');
+    expect(systemPrompt).toContain('- import/example-image-gen: Generate images locally.');
     // Explicit invocation loads the body inside declared boundaries.
     expect(systemPrompt).toContain('BEGIN Z-PET SKILL GUIDE');
     expect(systemPrompt).toContain('Image generation workflow body.');
@@ -935,6 +935,65 @@ describe('pet chat AI responder', () => {
         loaded: true,
         truncated: false,
       }),
+    }));
+  });
+
+  it.each([
+    { modelWindow: 128_000, maxOutput: 8_000 },
+    { modelWindow: 12_000, maxOutput: 2_000 },
+    { modelWindow: 9_000, maxOutput: 2_000 },
+  ])('budgets the index and complete question with long history on a $modelWindow token route', async ({
+    modelWindow, maxOutput,
+  }) => {
+    const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
+    const appendTrace = vi.fn();
+    const model = {
+      id: 'local-model', enabled: true, source: 'manual' as const,
+      contextWindowTokens: modelWindow, maxOutputTokens: maxOutput,
+    };
+    const skills = Array.from({ length: 64 }, (_unused, index) => {
+      const name = `workflow-${index.toString().padStart(2, '0')}-${'x'.repeat(48)}`;
+      return {
+        skillId: `global:agents/${name}`, name, fingerprint: 'a'.repeat(64),
+        description: index === 0 ? `${'guide '.repeat(28)}TAIL_RECOGNITION` : 'Ordinary synthetic workflow.',
+      };
+    });
+    const responder = await createDefaultPetChatAiResponder({
+      aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai-compatible', modelId: model.id }),
+      credentialStore: createMemoryAiCredentialStore({ 'openai-compatible': 'key' }),
+      model,
+      skillsSnapshot: { format: 'z-pet-skills-chat-snapshot', version: 1, snapshotId: 'snapshot-13', skills },
+      runTextStream(request) { runnerRequests.push(request); return textDeltas('ok'); },
+    });
+    const history: AiChatStreamMessage[] = Array.from({ length: 36 }, (_unused, index) => ({
+      role: index % 2 ? 'assistant' : 'user',
+      content: `History ${index} ${'history'.repeat(150)}`,
+    }));
+    const question = { role: 'user' as const, content: '请完整保留这条问题。' };
+    await collectEvents(responder({ messages: [...history, question], appendTrace }));
+
+    const [{ messages, skillsSnapshotId }] = runnerRequests;
+    expect(skillsSnapshotId).toBe('snapshot-13');
+    expect(messages[messages.length - 1]).toEqual(question);
+    expect(messages.length).toBeLessThanOrEqual(MAX_AI_CONTEXT_MESSAGES);
+    const chars = messages.reduce((sum, message) => sum + getAiMessageSize(message), 0);
+    expect(chars).toBeLessThanOrEqual(resolvePetChatContextChars(model));
+    expect(chars + maxOutput).toBeLessThan(modelWindow);
+    const prompt = systemPromptText(messages);
+    expect(prompt).toContain('END Z-PET SKILL INDEX');
+    const injectedCount = (prompt.match(/^- global:agents\/workflow-/gmu) ?? []).length;
+    expect(injectedCount).toBeGreaterThan(0);
+    if (modelWindow >= 128_000) {
+      expect(injectedCount).toBe(64);
+      expect(chars).toBeGreaterThan(MAX_AI_CONTEXT_CHARS);
+      expect(prompt).toContain('TAIL_RECOGNITION');
+    } else {
+      expect(injectedCount).toBeLessThan(64);
+      expect(prompt).toContain(`[${64 - injectedCount} entries omitted from this index]`);
+    }
+    expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
+      step: 'skill-metadata',
+      payloadSummary: expect.objectContaining({ injectedCount, truncatedCount: 64 - injectedCount }),
     }));
   });
 
@@ -1046,7 +1105,7 @@ describe('pet chat AI responder', () => {
     expect(prompt).toContain('短说明');
     expect(prompt).toContain('流萤在星穹列车上担任见习队员。');
     expect(prompt).toContain('B'.repeat(1_200));
-    expect(prompt).not.toContain('continue with skills_load or skills_read_reference');
+    expect(prompt).not.toContain('continue with skills_load(');
     for (const skill of skills) expect(prompt).toContain(skill.name);
     // The current request survives byte-for-byte.
     expect(messages[messages.length - 1]).toEqual(history[history.length - 1]);
@@ -1134,7 +1193,7 @@ describe('pet chat AI responder', () => {
       .toContain(`--- BEGIN PRIVATE MEMORY (revision ${memorySnapshot.revision}) ---\n${memorySnapshot.content}\n--- END PRIVATE MEMORY ---`);
     // The explicit guide is present, closed and visibly shortened for the request.
     expect(prompt).toContain('END Z-PET SKILL GUIDE');
-    expect(prompt).toContain('continue with skills_load or skills_read_reference');
+    expect(prompt).toContain('continue with skills_load(');
     expect(prompt).not.toContain('END Z-PET SKILL INDEX');
     expect(prompt).not.toContain('SUITE CHARACTER KNOWLEDGE');
     expect(messages[messages.length - 1]).toEqual(history[history.length - 1]);

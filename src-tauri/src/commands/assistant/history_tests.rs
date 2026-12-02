@@ -55,7 +55,7 @@ async fn history_reads_need_no_file_approval_but_require_chat_owner() {
         "history-route-unavailable"
     );
     assert!(!quick
-        .capability_context()
+        .capability_context(false)
         .contains("load zpet-guide and its chat-history reference"));
 }
 

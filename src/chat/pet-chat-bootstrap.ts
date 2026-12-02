@@ -2,6 +2,7 @@ import { readAiCredentialStatus, type AiCredentialStatusReader } from '../ai/ai-
 import { hasEnabledAiChatModel } from '../ai/ai-first-run-setup';
 import type { AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from "../ai/ai-chat-events";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
+import { resolveAiModelRoute } from "../ai/ai-model-routing";
 import {
 	getDefaultAiPersistenceBootstrap,
 	type AiPersistenceBootstrapHandle,
@@ -34,6 +35,7 @@ import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferen
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { PetPreferences } from "../state/pet-preferences";
+import { DEFAULT_PET_SUITE_ID } from "../state/pet-preferences-types";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
 import type { PetChatSkillsSnapshot } from "../skills/pet-skill-contract";
@@ -94,12 +96,18 @@ export interface MountDefaultPetChatAppResult {
 		preferencesService?: PetPreferencesRepositoryService,
 		installedAssetRegistry?: InstalledAssetRegistry,
 		credentialStore?: AiCredentialStore,
+		turnSuiteId?: string,
+		query?: string,
 	): Promise<PetChatResponder> {
 		const { createDefaultPetChatAiResponder } = await import(
 			"./pet-chat-ai-responder"
 		);
 		const petPreferencesSnapshot = preferencesService?.getSnapshot() ?? undefined;
-		const suiteId = petPreferencesSnapshot?.suiteLibrary.activeSuiteId;
+		const suiteId = turnSuiteId ?? petPreferencesSnapshot?.suiteLibrary.activeSuiteId ?? DEFAULT_PET_SUITE_ID;
+		const skillsSnapshot = await resolveDefaultSkillsSnapshot(suiteId, query);
+		const supportsSkillReadTools = skillsSnapshot?.selectedSkillId
+			? await resolveSkillReadTools(aiSettings)
+			: undefined;
 
 		return createDefaultPetChatAiResponder({
 			aiSettings,
@@ -107,26 +115,43 @@ export interface MountDefaultPetChatAppResult {
 			credentialStore,
 			petPreferencesSnapshot,
 			installedAssetRegistry,
-			// Send boundary: capture the enabled-skill snapshot once per turn.
-			// Failures never block the chat — the turn simply runs without
-			// skills, mirroring the knowledge-skill degradation path.
-			skillsSnapshot: await resolveDefaultSkillsSnapshot(suiteId),
+			suiteId,
+			skillsSnapshot,
+			supportsSkillReadTools,
 		});
 	}
 
 	async function resolveDefaultSkillsSnapshot(
-		suiteId: string | undefined,
+		suiteId: string,
+		query?: string,
 	): Promise<PetChatSkillsSnapshot | undefined> {
 		if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window || "__TAURI__" in window)) {
 			return undefined;
 		}
 		try {
 			const { createTauriSkillRegistryClient } = await import("../skills/pet-skill-registry-client");
-			return await createTauriSkillRegistryClient().chatSnapshot(suiteId);
+			return await createTauriSkillRegistryClient().chatSnapshot(suiteId, query);
 		} catch {
 			return undefined;
 		}
 	}
+
+async function resolveSkillReadTools(settings: AiSettingsSnapshot): Promise<boolean | undefined> {
+	try {
+		const { createTauriAssistantClient } = await import('../assistant/assistant-client');
+		const model = settings.models?.find((candidate) => candidate.id === settings.modelId);
+		const route = resolveAiModelRoute({ ...settings, model });
+		const capability = await createTauriAssistantClient().capability?.({
+			providerId: route.providerId,
+			modelId: route.modelId,
+			apiFormat: route.apiFormat,
+			baseURL: settings.baseURL,
+		});
+		return capability?.available;
+	} catch {
+		return undefined;
+	}
+}
 
 async function createLazyDefaultConversationTitleGenerator(
 	aiSettingsStore: AiSettingsStore | undefined,
@@ -304,7 +329,7 @@ export async function mountDefaultPetChatApp(
 		? undefined
 		: options.titleGenerator
 			?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore, aiCredentialStore);
-	const dynamicCreateResponder: PetChatResponderFactory = async (settings) => {
+	const dynamicCreateResponder: PetChatResponderFactory = async (settings, turnContext, query) => {
 		// Creation is lazy: an unconfigured chat window must not initialize an AI request.
 		return options.createResponder
 			? options.createResponder(settings)
@@ -314,6 +339,8 @@ export async function mountDefaultPetChatApp(
 					preferencesService,
 					options.installedAssetRegistry,
 					aiCredentialStore,
+					turnContext?.suiteId,
+					query,
 				);
 	};
 

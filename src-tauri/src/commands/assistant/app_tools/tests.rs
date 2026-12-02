@@ -319,7 +319,7 @@ fn validates_success_and_failure_result_contracts() {
         "ok": true, "code": "ok", "skillId": "builtin/zpet-guide", "name": "zpet-guide",
         "description": "Explain z-pet.", "sourceKind": "builtin", "diagnostic": "ready",
         "fingerprint": "a".repeat(64), "body": "Guide text.\n",
-        "bodyTruncated": false,
+        "bodyTruncated": false, "nextOffset": null,
     });
     assert!(valid_result("skills_load", &loaded_skill));
     let reference = json!({
@@ -709,6 +709,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
         chat_root: None,
         profile_home: None,
         skills_env: Some(env),
+        skills_snapshot: None,
         suite_id: Some("pet-1".to_owned()),
         hatch_root: None,
         install_root: None,
@@ -738,7 +739,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
         Some("builtin/zpet-character-production")
     );
     let loaded = execute_local(
-        &LocalExecution::SkillLoad("builtin/zpet-character-production".to_owned()),
+        &LocalExecution::SkillLoad { skill_id: "builtin/zpet-character-production".to_owned(), offset: None, expected_fingerprint: None },
         &context,
     );
     assert_eq!(loaded["body"], json!("Steps"));
@@ -746,7 +747,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert!(valid_result("skills_load", &loaded));
     let capabilities = execute_local(&LocalExecution::Capabilities, &context);
     assert!(valid_result("app_list_capabilities", &capabilities));
-    assert_eq!(capabilities["toolVersion"], json!(17));
+    assert_eq!(capabilities["toolVersion"], json!(18));
     assert!(capabilities["capabilities"]
         .as_array()
         .unwrap()
@@ -763,6 +764,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
         chat_root: None,
         profile_home: None,
         skills_env: None,
+        skills_snapshot: None,
         suite_id: None,
         hatch_root: None,
         install_root: None,
@@ -774,7 +776,7 @@ fn skill_list_executes_locally_from_the_registry_environment() {
     assert_eq!(failed["ok"], json!(false));
     assert_eq!(failed["code"], json!("skills-unavailable"));
     let failed = execute_local(
-        &LocalExecution::SkillLoad("builtin/zpet-character-production".to_owned()),
+        &LocalExecution::SkillLoad { skill_id: "builtin/zpet-character-production".to_owned(), offset: None, expected_fingerprint: None },
         &unavailable,
     );
     assert_eq!(failed, json!({"ok": false, "code": "skills-unavailable"}));
@@ -796,6 +798,7 @@ fn hatch_local_tools_report_status_and_deliver_packages() {
         chat_root: None,
         profile_home: None,
         skills_env: None,
+        skills_snapshot: None,
         suite_id: Some("pet-1".to_owned()),
         hatch_root: Some(hatch_root),
         install_root: None,
@@ -847,6 +850,7 @@ fn hatch_local_tools_without_root_fail_closed() {
         chat_root: None,
         profile_home: None,
         skills_env: None,
+        skills_snapshot: None,
         suite_id: None,
         hatch_root: None,
         install_root: None,
@@ -912,6 +916,7 @@ fn authoring_check_reports_staged_readiness() {
         chat_root: None,
         profile_home: None,
         skills_env: Some(authoring_skills_env(&temp, Some(READY_SKILL_BODY))),
+        skills_snapshot: None,
         suite_id: Some("pet-1".to_owned()),
         hatch_root: None,
         install_root: None,
@@ -972,6 +977,7 @@ fn authoring_check_distinguishes_skill_phase_states() {
         chat_root: None,
         profile_home: None,
         skills_env: None,
+        skills_snapshot: None,
         suite_id: None,
         hatch_root: None,
         install_root: None,
@@ -993,6 +999,7 @@ fn authoring_check_distinguishes_skill_phase_states() {
     let temp = tempfile::tempdir_in(std::env::temp_dir()).expect("tempdir");
     let missing = LocalContext {
         skills_env: Some(authoring_skills_env(&temp, None)),
+        skills_snapshot: None,
         ..unknown.clone()
     };
     let result = execute_local(
@@ -1119,6 +1126,7 @@ fn authoring_provider_probe_reports_presence_without_values() {
         chat_root: None,
         profile_home: None,
         skills_env: None,
+        skills_snapshot: None,
         suite_id: None,
         hatch_root: None,
         install_root: None,
@@ -1362,6 +1370,7 @@ fn suite_package_status_reads_the_app_owned_install_job() {
         chat_root: None,
         profile_home: None,
         skills_env: None,
+        skills_snapshot: None,
         suite_id: Some("pet-1".to_owned()),
         hatch_root: None,
         install_root: Some(temp.path().join("install-jobs")),
@@ -1728,7 +1737,7 @@ fn skill_run_rejects_edited_working_copies_and_added_imports_before_spawn() {
     for mutation in ["script", "resource", "added-module", "manifest"] {
         let workspace = tempfile::tempdir().unwrap();
         let request = skill_run_request(&revision, "scripts/build.mjs", &["assets"]);
-        let snapshot = skill_run::prepare_snapshot(&env, None, workspace.path(), &request).unwrap();
+        let snapshot = skill_run::prepare_snapshot(&env, None, None, workspace.path(), &request).unwrap();
         assert!(skill_run::verify_snapshot(&snapshot).is_ok());
         let run = std::fs::read_dir(workspace.path().join("authoring"))
             .unwrap()
@@ -2115,6 +2124,7 @@ fn project_hatch_tasks_are_found_by_status_attach_and_install() {
         chat_root: None,
         profile_home: None,
         skills_env: None,
+        skills_snapshot: None,
         suite_id: Some("pet-1".to_owned()),
         hatch_root: Some(fixture.workspace().parent().unwrap().join("hatch-tasks")),
         install_root: None,
@@ -2171,20 +2181,20 @@ async fn skill_run_rejects_stale_revisions_and_missing_resources() {
         revision: "b".repeat(64),
         ..skill_run_request(&revision, "scripts/build.mjs", &[])
     };
-    let result = skill_run::prepare_snapshot(&env, None, workspace.path(), &stale).unwrap_err();
+    let result = skill_run::prepare_snapshot(&env, None, None, workspace.path(), &stale).unwrap_err();
     assert_eq!(result, "skill-revision-mismatch");
 
     let request = skill_run_request(&revision, "scripts/absent.mjs", &[]);
     assert_eq!(
-        skill_run::prepare_snapshot(&env, None, workspace.path(), &request).unwrap_err(),
+        skill_run::prepare_snapshot(&env, None, None, workspace.path(), &request).unwrap_err(),
         "resource-not-found"
     );
 
     let request = skill_run_request(&revision, "scripts/build.mjs", &["../SKILL.md"]);
-    assert!(skill_run::prepare_snapshot(&env, None, workspace.path(), &request).is_err());
+    assert!(skill_run::prepare_snapshot(&env, None, None, workspace.path(), &request).is_err());
 
     let request = skill_run_request(&revision, "scripts/build.mjs", &[]);
-    let snapshot = skill_run::prepare_snapshot(&env, None, workspace.path(), &request).unwrap();
+    let snapshot = skill_run::prepare_snapshot(&env, None, None, workspace.path(), &request).unwrap();
     std::fs::write(
         temp.path()
             .join("builtin/zpet-character-production/SKILL.md"),
@@ -2211,7 +2221,7 @@ async fn skill_run_rejects_symlinked_resources() {
     let workspace = tempfile::tempdir_in(std::env::temp_dir()).expect("workspace");
     let request = skill_run_request(&revision, "scripts/build.mjs", &["assets"]);
     assert_eq!(
-        skill_run::prepare_snapshot(&env, None, workspace.path(), &request).unwrap_err(),
+        skill_run::prepare_snapshot(&env, None, None, workspace.path(), &request).unwrap_err(),
         "resource-out-of-scope"
     );
     // A regular leaf under a symlinked ancestor must not bypass the check.
@@ -2231,7 +2241,7 @@ async fn skill_run_rejects_symlinked_resources() {
     .unwrap();
     let request = skill_run_request(&revision, "scripts/build.mjs", &[]);
     assert_eq!(
-        skill_run::prepare_snapshot(&env, None, workspace.path(), &request).unwrap_err(),
+        skill_run::prepare_snapshot(&env, None, None, workspace.path(), &request).unwrap_err(),
         "resource-out-of-scope"
     );
     std::fs::remove_dir_all(workspace.path().join("authoring")).unwrap();
@@ -2241,7 +2251,7 @@ async fn skill_run_rejects_symlinked_resources() {
     )
     .unwrap();
     assert_eq!(
-        skill_run::prepare_snapshot(&env, None, workspace.path(), &request).unwrap_err(),
+        skill_run::prepare_snapshot(&env, None, None, workspace.path(), &request).unwrap_err(),
         "workspace-unavailable"
     );
 }
@@ -2320,7 +2330,7 @@ async fn skill_run_executes_global_sources_only_after_discovery_is_enabled() {
         .as_str()
         .is_some_and(|content| content.contains("生成完成：小 宠")));
 
-    let snapshot = skill_run::prepare_snapshot(&env, None, workspace.path(), &request).unwrap();
+    let snapshot = skill_run::prepare_snapshot(&env, None, None, workspace.path(), &request).unwrap();
     state.policy.external_discovery = false;
     state.save(&env.root).unwrap();
     assert_eq!(
@@ -2430,6 +2440,7 @@ async fn attached_chat_image_feeds_the_managed_skill_run() {
         chat_root: Some(local_root.join("chat")),
         profile_home: None,
         skills_env: Some(env.clone()),
+        skills_snapshot: None,
         suite_id: Some("pet-1".to_owned()),
         hatch_root: None,
         install_root: None,
@@ -2537,7 +2548,7 @@ async fn skill_run_consumes_workspace_handoff_inputs() {
         ..skill_run_request(&revision, "scripts/build.mjs", &[])
     };
     assert_eq!(
-        skill_run::prepare_snapshot(&env, None, workspace.path(), &missing).unwrap_err(),
+        skill_run::prepare_snapshot(&env, None, None, workspace.path(), &missing).unwrap_err(),
         "input-not-found"
     );
     // Only the attachment handoff directory may feed a run; other workspace
@@ -2902,6 +2913,7 @@ async fn managed_authoring_skill_builds_into_the_creative_project_in_place() {
         let snapshot = skill_run::prepare_project_snapshot(
             env,
             None,
+            None,
             &state.lock().unwrap(),
             "project-run",
             request,
@@ -3039,6 +3051,7 @@ async fn managed_authoring_skill_builds_into_the_creative_project_in_place() {
     .is_ok());
     let escaped = skill_run::prepare_project_snapshot(
         &env,
+        None,
         None,
         &fixture.state().lock().unwrap(),
         "project-run",
@@ -3562,7 +3575,7 @@ fn successful_audit_result(tool: &str) -> Value {
             json!({"externalDiscovery": false, "skills": [{"skillId": "builtin/guide", "name": "guide", "description": "private-description-marker", "sourceKind": "builtin", "diagnostic": "ready", "hasScripts": false}], "sources": [{"path": "/private/source-marker"}]})
         }
         "skills_load" => {
-            json!({"skillId": "builtin/zpet-guide", "name": "zpet-guide", "description": "private-description-marker", "sourceKind": "builtin", "diagnostic": "ready", "fingerprint": "a".repeat(64), "body": "private-body-marker-界", "bodyTruncated": true})
+            json!({"skillId": "builtin/zpet-guide", "name": "zpet-guide", "description": "private-description-marker", "sourceKind": "builtin", "diagnostic": "ready", "fingerprint": "a".repeat(64), "body": "private-body-marker-界", "bodyTruncated": true, "nextOffset": 23})
         }
         "skills_read_reference" => {
             json!({"skillId": "builtin/zpet-guide", "path": "references/app-operations.md", "fingerprint": "a".repeat(64), "hash": "b".repeat(64), "content": "private-content-marker-界", "totalLines": 8, "nextOffset": 2, "truncated": true})

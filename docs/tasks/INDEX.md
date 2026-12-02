@@ -24,7 +24,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0192](./ready/ZP-2026-0192-global-skill-refresh-and-context.md) | 全局 Skill 在下一条消息生效，扩大索引并支持长正文续读 | 2026-12-02 |
 | [ZP-2026-0193](./ready/ZP-2026-0193-conversation-execution-lifecycle.md) | 会话执行生命周期独立化 | 2026-12-02 |
 | [ZP-2026-0166](./ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) | GitHub 发行镜像与双源更新接入 | 2026-12-01 |
 | [ZP-2026-0190](./ready/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md) | 发行资产迁到京东云 OSS 并下线 Gitea Release | 2026-12-01 |

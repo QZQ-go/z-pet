@@ -118,6 +118,7 @@ pub(crate) async fn stream_chat(
     base_url: Option<String>,
     enable_pet_action_tools: Option<bool>,
     suite_id: Option<String>,
+    skills_snapshot_id: Option<String>,
     conversation_id: Option<String>,
     message_id: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
@@ -217,6 +218,7 @@ pub(crate) async fn stream_chat(
                 &user_request,
                 conversation_id.as_deref(),
                 message_id.as_deref(),
+                skills_snapshot_id.as_deref(),
             )
             .map_err(|code| {
                 command_error(

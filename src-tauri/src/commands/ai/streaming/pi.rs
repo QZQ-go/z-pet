@@ -59,7 +59,11 @@ pub(super) async fn stream_request_with_preset(
     }
     let context = task
         .as_ref()
-        .map(|task| task.capability_context())
+        .map(|task| {
+            let compact = app_tools
+                && model_request_options.context_window.is_some_and(|window| window <= 32_768);
+            task.capability_context(compact)
+        })
         .unwrap_or_default();
     let stream = tokio::select! {
         biased;

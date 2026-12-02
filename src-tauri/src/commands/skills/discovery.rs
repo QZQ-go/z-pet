@@ -62,13 +62,26 @@ pub(crate) struct SourceScan {
 /// whether the read was truncated.
 pub(crate) fn read_entry_capped(path: &Path, cap: u64) -> std::io::Result<(Vec<u8>, u64, bool)> {
     use std::io::Read;
-    let file = std::fs::File::open(path)?;
-    let total = file.metadata()?.len();
-    let mut reader = std::io::BufReader::new(file.take(cap));
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let mut file = options.open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "skill-entry-not-file",
+        ));
+    }
     let mut bytes = Vec::new();
-    reader.read_to_end(&mut bytes)?;
-    let read_len = bytes.len() as u64;
-    Ok((bytes, total, total > read_len))
+    (&mut file).take(cap + 1).read_to_end(&mut bytes)?;
+    let total = file.metadata()?.len().max(bytes.len() as u64);
+    bytes.truncate(cap as usize);
+    Ok((bytes, total, total > cap))
 }
 
 /// Top-level (plus one nested level for common `scripts/` layouts) script

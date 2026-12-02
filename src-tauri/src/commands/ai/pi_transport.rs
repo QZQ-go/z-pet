@@ -1371,6 +1371,9 @@ fn valid_tool_result(kind: &PendingToolKind, name: &str, value: &Value) -> bool 
         PendingToolKind::App => {
             // Per-tool payload schemas are enforced at the host resolve boundary; the
             // transport only proves the shared envelope before the frame reaches the worker.
+            if name == "skills_load" && value["code"] == "skill-too-large" {
+                return crate::commands::assistant::app_tools::valid_result(name, value);
+            }
             value["ok"].is_boolean()
                 && value["code"]
                     .as_str()

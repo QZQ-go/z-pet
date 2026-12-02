@@ -438,6 +438,32 @@ describe("Pi executor", () => {
     });
   });
 
+  it("keeps the configured reply room with assistant tools in a 16K context", async () => {
+    const question = "核对连接指南末段，保留此标记 SMALL-CONTEXT-END。";
+    const bodies = [];
+    const fetchImpl = vi.fn(async (_url, init) => {
+      bodies.push(JSON.parse(init.body));
+      return response(delta("Finished.") + done);
+    });
+    expect(await runTurn({
+      ...toolInput(),
+      appTools: true,
+      dailyTools: true,
+      webSearch: true,
+      model: "small-context-fixture",
+      modelContextWindow: 16_384,
+      modelMaxOutputTokens: 2048,
+      messages: [
+        { role: "system", content: "合成目录挂载指南 ".repeat(900) },
+        { role: "user", content: question },
+      ],
+    }, () => {}, { fetchImpl, executeTool: vi.fn() })).toEqual({ type: "completed" });
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0].max_tokens).toBe(2048);
+    expect(bodies[0].messages.at(-1).content).toBe(question);
+    expect(bodies[0].tools.some((tool) => tool.function.name === "skills_load")).toBe(true);
+  });
+
   it.each([
     [{ fileTools: false }, 384000],
     [{ fileTools: false, petFeedback: true }, 384000],

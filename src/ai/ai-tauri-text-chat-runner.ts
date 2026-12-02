@@ -42,6 +42,7 @@ export type CreateTauriAiTextStreamRunnerInput = {
 
 type TauriTextChatCommandArgs = {
   suiteId?: string
+  skillsSnapshotId?: string
   providerId: AiTextStreamRequest["providerId"]
   servicePresetId?: AiTextStreamRequest["servicePresetId"]
   modelId: string
@@ -291,6 +292,7 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     baseUrl: request.baseURL,
     enablePetActionTools: !request.disablePetActionTools && isAiPetActionToolCallRuntimeEnabled(route),
     modelSupportsImages: route.vision,
+    ...(request.skillsSnapshotId ? { skillsSnapshotId: request.skillsSnapshotId } : {}),
     ...(request.imageAnalysisRoute ? {
       imageAnalysis: {
         providerId: request.imageAnalysisRoute.providerId,

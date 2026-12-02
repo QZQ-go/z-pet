@@ -570,7 +570,7 @@ describe('pet-chat-reply-controller', () => {
 			modelId: 'gpt-5.5',
 			apiFormat: 'openai-chat-completions',
 			baseURL: 'https://api.example.test/v1',
-		}, undefined);
+		}, undefined, session.messages[0].text);
 		expect(responder).toHaveBeenCalledTimes(1);
 	});
 

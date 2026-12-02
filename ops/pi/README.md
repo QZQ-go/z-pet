@@ -238,15 +238,25 @@ against a strict per-tool schema before reaching the model, so a malformed host
 reply cannot be presented as success. The worker shares the 64-call work budget; these tools
 never carry credentials, absolute private paths, or raw package bytes.
 
-`skills_read_reference({skillId, path, offset?, limit?, expectedHash?})` is a
+`skills_load({skillId})` reads the entry for a known ID from the current
+chat's Skill directory. Call `skills_list` when the directory omits an ID
+or when investigating a source. The entry page is at most 48 KiB of
+UTF-8 text and the serialized result is at most 64 KiB. Continue with
+`offset: nextOffset` and `expectedFingerprint: fingerprint`. The cursor is
+the byte position in the entry body after removing frontmatter. If a
+continuation returns `skill-changed`, discard the old pages and retry page
+one once. End the read for this turn if the retry fails or the entry changes
+again. An entry over 256 KiB returns `skill-too-large` with both sizes.
+
+`skills_read_reference({skillId, path, offset?, limit?, expectedHash?, expectedFingerprint?})` is a
 read-only host operation for one Markdown/text file under the selected visible,
 ready Skill's `references/` directory. The path is not a generic file path and
-cannot escape that directory. Reads are bounded by line count and content size;
-an offset continuation or chapter jump must include the prior page's `hash` as
-`expectedHash`, and a changed resource fails closed. The result returns the
+stays within that directory. Reads are bounded by line count and 16 KiB per page.
+Pass the guide fingerprint as `expectedFingerprint` to pin its version. An
+offset continuation or chapter jump requires the prior page's `hash` as
+`expectedHash`. A changed resource fails closed. The result carries the
 canonical Skill ID, relative reference path, resource hash, bounded content and
-`nextOffset`/`truncated` metadata. It grants no filesystem permission and does
-not recursively load other references.
+`nextOffset`/`truncated` metadata.
 
 ## Public Web Search
 

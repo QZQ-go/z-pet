@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 use sha2::Digest;
 
+use super::chat::{capture_chat_snapshot, ChatSkillSnapshot};
 use super::constants::*;
 use super::discovery::{
     self, apply_name_conflicts, scan_skill_directory, scan_source_root, ScannedSkill,
@@ -13,9 +14,40 @@ use super::discovery::{
 use super::frontmatter::{parse_skill_frontmatter, strip_frontmatter_body, valid_skill_name};
 use super::state::{ImportRecord, SkillsState};
 use super::{
-    assemble_snapshot, build_chat_snapshot, project_skill_load, project_skill_read_reference,
-    refresh_locked, SkillsEnv,
+    assemble_snapshot, create_chat_skill_snapshot, project_turn_skill_list,
+    project_turn_skill_load, project_turn_skill_read_reference, refresh_locked, SkillsEnv,
+    GLOBAL_SCAN_COUNT,
 };
+
+fn build_chat_snapshot(env: &SkillsEnv, state: &SkillsState, query: Option<&str>) -> Value {
+    ChatSkillSnapshot::discover(env, state).explicit_snapshot(env, state, query)
+}
+
+fn project_skill_load(env: &SkillsEnv, suite_id: Option<&str>, skill_id: &str) -> Value {
+    project_turn_skill_load(env, suite_id, None, skill_id, None, None)
+}
+
+fn project_skill_read_reference(
+    env: &SkillsEnv,
+    suite_id: Option<&str>,
+    skill_id: &str,
+    path: &str,
+    offset: usize,
+    limit: usize,
+    expected_hash: Option<&str>,
+) -> Value {
+    project_turn_skill_read_reference(
+        env,
+        suite_id,
+        None,
+        skill_id,
+        path,
+        offset,
+        limit,
+        expected_hash,
+        None,
+    )
+}
 
 thread_local! {
     // Hold the TempDir handles so they are removed when the test thread exits.
@@ -141,7 +173,7 @@ fn cr_only_skill_body_stays_stripped_in_assistant_load_and_chat_snapshot() {
         &loaded
     ));
 
-    let chat = build_chat_snapshot(&env, &state, Some("suite-1"));
+    let chat = build_chat_snapshot(&env, &state, Some("$cr-guide"));
     assert_eq!(chat["skills"][0]["body"], body);
     assert_eq!(chat["skills"][0]["bodyTruncated"], false);
 }
@@ -299,7 +331,7 @@ fn production_skill_prefers_builtin_over_same_named_personal_skill() {
     );
     assert_eq!(skills[1]["diagnostic"], "name-conflict");
 
-    let chat = build_chat_snapshot(&env, &state, Some("suite-1"));
+    let chat = build_chat_snapshot(&env, &state, Some("$zpet-character-production"));
     let available = chat["skills"].as_array().expect("chat skills");
     assert_eq!(available.len(), 1);
     assert_eq!(available[0]["skillId"], "builtin/zpet-character-production");
@@ -651,7 +683,7 @@ fn builtin_skills_scan_live_and_are_visible() {
 fn assistant_skill_load_is_bounded_and_rejects_disabled_unready_or_hidden_skills() {
     let base = temp_dir("assistant-skill-load");
     let builtin_root = base.join("builtin");
-    let large_body = "界".repeat(APP_TOOL_BODY_MAX_BYTES);
+    let large_body = "界".repeat(ENTRY_PAGE_MAX_BYTES);
     let guide_markdown = format!(
         "---\nname: guide\ndescription: Guide.\nunknown: preserved privately\n---\n{large_body}"
     );
@@ -675,7 +707,7 @@ fn assistant_skill_load_is_bounded_and_rejects_disabled_unready_or_hidden_skills
     assert_eq!(loaded["ok"], true);
     assert_eq!(loaded["bodyTruncated"], true);
     let body = loaded["body"].as_str().unwrap();
-    assert!(body.len() <= APP_TOOL_BODY_MAX_BYTES);
+    assert!(body.len() <= ENTRY_PAGE_MAX_BYTES);
     assert!(body.chars().all(|c| c == '界'));
     assert_eq!(
         loaded["fingerprint"],
@@ -704,24 +736,33 @@ fn assistant_skill_load_is_bounded_and_rejects_disabled_unready_or_hidden_skills
     state.policy.external_discovery = true;
     refresh_locked(&env, &mut state);
     state.save(&root).unwrap();
-    let external = project_skill_load(&env, Some("suite-1"), "global:agents/external");
+    let turn = create_chat_skill_snapshot(&env, Some("suite-1")).expect("turn");
+    let load = || {
+        project_turn_skill_load(
+            &env,
+            Some("suite-1"),
+            Some(&turn),
+            "global:agents/external",
+            None,
+            None,
+        )
+    };
+    let external = load();
     assert_eq!(external["body"], "External body");
     write_skill(
         &global_root.join("external"),
         "---\nname: external\ndescription: External.\n---\nChanged body",
     );
-    assert_eq!(
-        project_skill_load(&env, Some("suite-1"), "global:agents/external"),
-        json!({"ok": false, "code": "skill-changed"})
-    );
+    assert_eq!(load()["code"], "skill-changed");
     #[cfg(unix)]
     {
         let entry = global_root.join("external").join(SKILL_ENTRY_FILE);
         std::fs::remove_file(&entry).unwrap();
         std::os::unix::fs::symlink("/dev/null", &entry).unwrap();
+        assert_eq!(load()["code"], "skill-changed");
         assert_eq!(
-            project_skill_load(&env, Some("suite-1"), "global:agents/external"),
-            json!({"ok": false, "code": "skill-unavailable"})
+            project_skill_load(&env, None, "global:agents/external")["code"],
+            "skill-not-found"
         );
     }
 }
@@ -860,7 +901,7 @@ fn assistant_reference_reader_rejects_large_lines_and_non_utf8() {
     std::fs::create_dir_all(skill_dir.join("references")).expect("references");
     std::fs::write(
         skill_dir.join("references/long.md"),
-        format!("{}\n", "界".repeat(APP_TOOL_BODY_MAX_BYTES)),
+        format!("{}\n", "界".repeat(REFERENCE_PAGE_MAX_BYTES)),
     )
     .expect("long");
     let (_root, env) = env_with(Some(builtin_root.clone()), vec![]);
@@ -1052,7 +1093,7 @@ fn assistant_reference_reader_multibyte_pages_make_progress_and_reassemble() {
         ));
         let content = page["content"].as_str().expect("page content");
         assert!(!content.is_empty());
-        assert!(content.len() <= APP_TOOL_BODY_MAX_BYTES);
+        assert!(content.len() <= REFERENCE_PAGE_MAX_BYTES);
         assert!(content.ends_with('\n'));
         combined.push_str(content);
         pages += 1;
@@ -1088,7 +1129,7 @@ fn bundled_project_guide_is_visible_without_external_discovery() {
         bundled_ids,
         vec!["builtin/zpet-character-production", "builtin/zpet-guide"]
     );
-    let chat = build_chat_snapshot(&env, &state, Some("suite-1"));
+    let chat = build_chat_snapshot(&env, &state, Some("$character-context"));
     let production = chat["skills"]
         .as_array()
         .unwrap()
@@ -1100,6 +1141,7 @@ fn bundled_project_guide_is_visible_without_external_discovery() {
         .as_str()
         .unwrap()
         .contains("references/tools-app.md"));
+    let chat = build_chat_snapshot(&env, &state, Some("$chat-history"));
     let guide = chat["skills"]
         .as_array()
         .unwrap()
@@ -1141,7 +1183,7 @@ fn bundled_guide_is_discoverable_and_loads_the_send_boundary_body() {
     assert_eq!(entry["descriptor"]["sourceKind"], "builtin");
     assert_eq!(entry["descriptor"]["hasScripts"], false);
 
-    let chat = build_chat_snapshot(&env, &state, Some("suite-1"));
+    let chat = build_chat_snapshot(&env, &state, Some("$chat-history"));
     let guide = chat["skills"]
         .as_array()
         .unwrap()
@@ -1155,7 +1197,7 @@ fn bundled_guide_is_discoverable_and_loads_the_send_boundary_body() {
     assert_eq!(loaded["fingerprint"], guide["fingerprint"]);
     assert_eq!(loaded["body"], guide["body"]);
     assert!(!loaded["body"].as_str().unwrap().is_empty());
-    assert!(loaded["body"].as_str().unwrap().len() <= APP_TOOL_BODY_MAX_BYTES);
+    assert!(loaded["body"].as_str().unwrap().len() <= REFERENCE_PAGE_MAX_BYTES);
     assert!(crate::commands::assistant::app_tools::valid_result(
         "skills_load",
         &loaded
@@ -1163,98 +1205,62 @@ fn bundled_guide_is_discoverable_and_loads_the_send_boundary_body() {
 }
 
 #[test]
-fn chat_snapshot_loads_ready_bodies() {
-    let base = temp_dir("chat");
-    let builtin_root = base.join("builtin-skills");
-    write_skill(
-        &builtin_root.join("zpet-character-production"),
-        "---\nname: zpet-character-production\ndescription: Hatch.\n---\n## Workflow steps",
-    );
-    let global_root = base.join("home/.agents/skills");
-    write_skill(
-        &global_root.join("example-image-gen"),
-        "---\nname: example-image-gen\ndescription: Gen.\n---\nImage workflow",
-    );
-    let (_root, env) = env_with(Some(builtin_root), vec![("agents".to_owned(), global_root)]);
-
-    let mut state = SkillsState::default();
-    state.policy.external_discovery = true;
-    refresh_locked(&env, &mut state);
-
-    let snapshot = build_chat_snapshot(&env, &state, Some("suite-1"));
-    assert_eq!(snapshot["format"], json!("z-pet-skills-chat-snapshot"));
-    let skills = snapshot["skills"].as_array().expect("skills");
-    // Ready builtin and global skills both load bounded bodies.
-    assert_eq!(skills.len(), 2);
-    let image_skill = skills
-        .iter()
-        .find(|skill| skill["skillId"] == json!("global:agents/example-image-gen"))
-        .expect("image skill");
-    assert_eq!(image_skill["body"], json!("Image workflow"));
-    assert_eq!(image_skill["bodyTruncated"], json!(false));
-    let hatch = skills
-        .iter()
-        .find(|skill| skill["skillId"] == json!("builtin/zpet-character-production"))
-        .expect("hatch");
-    assert_eq!(hatch["body"], json!("## Workflow steps"));
-}
-
-#[test]
-fn chat_snapshot_enforces_total_body_budget() {
-    let base = temp_dir("chat-budget");
-    let builtin_root = base.join("builtin-skills");
-    // Bodies below the per-skill cap so only the total budget can overflow.
-    let big = "x".repeat(CHAT_BODY_MAX_BYTES - 6_000);
-    for index in 0..5 {
+fn chat_snapshot_keeps_all_ready_rows_and_only_reads_explicit_selection() {
+    let global = temp_dir("chat-catalog");
+    for index in 0..101 {
         write_skill(
-            &builtin_root.join(format!("skill-{index}")),
-            &format!("---\nname: skill-{index}\ndescription: S{index}.\n---\n{big}"),
-        );
-    }
-    let (_root, env) = env_with(Some(builtin_root), vec![]);
-
-    let state = SkillsState::default();
-    let snapshot = build_chat_snapshot(&env, &state, Some("suite-1"));
-    let skills = snapshot["skills"].as_array().expect("skills");
-    assert_eq!(skills.len(), 5);
-    let total: usize = skills
-        .iter()
-        .map(|skill| skill["body"].as_str().map(str::len).unwrap_or(0))
-        .sum();
-    assert!(total <= CHAT_TOTAL_BODY_BYTES);
-    // The first four bodies load whole; the fifth only gets the remainder.
-    assert_eq!(skills[0]["bodyTruncated"], json!(false));
-    let last = skills.last().expect("last");
-    assert!(last["body"].as_str().expect("body").len() < big.len());
-    assert_eq!(last["bodyTruncated"], json!(true));
-}
-
-#[test]
-fn chat_snapshot_skips_non_ready_rows_and_stays_within_the_row_cap() {
-    let base = temp_dir("chat-rows");
-    let builtin_root = base.join("builtin-skills");
-    // Every ready skill is paired with an unparsable one: only ready rows may
-    // reach the sending boundary, and the row cap must stay above what the
-    // WebView index can hold so upstream truncation never decides visibility.
-    for index in 0..CHAT_SNAPSHOT_MAX_SKILLS + 2 {
-        write_skill(
-            &builtin_root.join(format!("ready-{index:02}")),
-            &format!("---\nname: ready-{index:02}\ndescription: R{index}.\n---\nBody {index}"),
+            &global.join(format!("ready-{index:03}")),
+            &format!("---\nname: ready-{index:03}\ndescription: R{index}.\n---\nBody {index}"),
         );
         write_skill(
-            &builtin_root.join(format!("broken-{index:02}")),
+            &global.join(format!("broken-{index:03}")),
             "# no frontmatter\n",
         );
     }
-    let (_root, env) = env_with(Some(builtin_root), vec![]);
+    let (root, env) = env_with(None, vec![("agents".into(), global.clone())]);
+    let mut state = SkillsState::default();
+    state.policy.external_discovery = true;
+    state.save(&root).unwrap();
+    let no_token = build_chat_snapshot(&env, &state, None);
+    let rows = no_token["skills"].as_array().unwrap();
+    assert_eq!(rows.len(), 101);
+    assert!(rows.iter().all(|row| row.get("body").is_none()));
 
-    let state = SkillsState::default();
-    let snapshot = build_chat_snapshot(&env, &state, Some("suite-1"));
-    let skills = snapshot["skills"].as_array().expect("skills");
-    assert_eq!(skills.len(), CHAT_SNAPSHOT_MAX_SKILLS);
-    assert!(skills.iter().all(|skill| skill["name"]
-        .as_str()
-        .is_some_and(|name| name.starts_with("ready-"))));
+    let explicit = build_chat_snapshot(
+        &env,
+        &state,
+        Some("Use $missing then $ready-096 or $ready-000."),
+    );
+    assert_eq!(explicit["selectedToken"], "ready-096");
+    assert_eq!(explicit["selectedSkillId"], "global:agents/ready-096");
+    let bodies: Vec<_> = explicit["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|skill| skill.get("body").and_then(Value::as_str))
+        .collect();
+    assert_eq!(bodies, ["Body 96"]);
+}
+
+#[test]
+fn explicit_body_has_bounded_utf16_prefix_with_unmodified_whitespace() {
+    let global = temp_dir("chat-explicit-large");
+    let body = format!("  {}末段", "🔧".repeat(CHAT_BODY_MAX_CHARS / 2));
+    write_skill(
+        &global.join("long"),
+        &format!("---\r\nname: long\r\ndescription: Guide.\r\n---\r\n{body}"),
+    );
+    let (root, env) = env_with(None, vec![("agents".into(), global)]);
+    let mut state = SkillsState::default();
+    state.policy.external_discovery = true;
+    state.save(&root).unwrap();
+    let snapshot = build_chat_snapshot(&env, &state, Some("$long"));
+    let row = &snapshot["skills"][0];
+    let prefix = row["body"].as_str().unwrap();
+    assert_eq!(prefix.encode_utf16().count(), CHAT_BODY_MAX_CHARS);
+    assert!(prefix.starts_with("  "));
+    assert!(body.starts_with(prefix));
+    assert_eq!(row["bodyTruncated"], true);
 }
 
 #[test]
@@ -1405,7 +1411,7 @@ fn external_skill_directory_import_and_discovery() {
         .any(|skill| skill["descriptor"]["skillId"] == json!("global:agents/example-image-gen")));
 
     // The chat snapshot loads the body through the global auto default.
-    let chat = build_chat_snapshot(&env2, &state2, Some("suite-1"));
+    let chat = build_chat_snapshot(&env2, &state2, Some("$example-image-gen"));
     let row = chat["skills"]
         .as_array()
         .expect("chat skills")
@@ -1555,4 +1561,413 @@ fn import_copy_enforces_size_bounds() {
     let error = super::import::import_skill_directory(&mut state, &root, &origin, "copy")
         .expect_err("too large");
     assert_eq!(error, "import-too-large");
+}
+
+fn global_test_profile(global: &std::path::Path) -> (PathBuf, SkillsEnv, SkillsState) {
+    let (root, env) = env_with(None, vec![("agents".into(), global.to_owned())]);
+    let mut state = SkillsState::default();
+    state.policy.external_discovery = true;
+    state.save(&root).unwrap();
+    (root, env, state)
+}
+
+fn global_markdown(name: &str, description: &str, body: &str) -> String {
+    format!("---\nname: {name}\ndescription: {description}\n---\n{body}")
+}
+
+fn global_scan_calls() -> usize {
+    GLOBAL_SCAN_COUNT.with(std::cell::Cell::get)
+}
+
+#[test]
+fn send_boundary_refreshes_old_profiles_and_isolates_concurrent_turns() {
+    let global = temp_dir("live-globals");
+    let guide = global.join("guide");
+    let (root, env, mut state) = global_test_profile(&global);
+    write_skill(&guide, &global_markdown("guide", "Old guide.", "Old body"));
+    refresh_locked(&env, &mut state);
+    state.save(&root).unwrap();
+    let before = std::fs::read(root.join(STATE_FILE)).unwrap();
+    let start_scans = global_scan_calls();
+    let captured = |query| {
+        let result =
+            capture_chat_snapshot(&env, "pet-chat".into(), Some("suite-1".into()), query).unwrap();
+        let id = result["snapshotId"].as_str().unwrap();
+        assert!(super::take_chat_skill_snapshot(id, "pet-quick-input", Some("suite-1")).is_none());
+        assert!(super::take_chat_skill_snapshot(id, "pet-chat", Some("suite-2")).is_none());
+        let turn = super::take_chat_skill_snapshot(id, "pet-chat", Some("suite-1")).unwrap();
+        assert!(super::take_chat_skill_snapshot(id, "pet-chat", Some("suite-1")).is_none());
+        (result, turn)
+    };
+    let (first, turn_one) = captured(Some("$guide"));
+    assert_eq!(first["skills"][0]["body"], "Old body");
+
+    write_skill(&guide, &global_markdown("guide", "New guide.", "New body"));
+    write_skill(
+        &global.join("extra"),
+        &global_markdown("extra", "Extra guide.", "Extra body"),
+    );
+    let (second, turn_two) = captured(Some("Use $missing and then $guide"));
+    assert_eq!(second["skills"].as_array().unwrap().len(), 2);
+    assert_eq!(second["skills"][1]["description"], "New guide.");
+    assert_eq!(second["skills"][1]["body"], "New body");
+    let list =
+        |turn: &ChatSkillSnapshot| project_turn_skill_list(&env, Some("suite-1"), Some(turn));
+    let load = |turn: &ChatSkillSnapshot| {
+        project_turn_skill_load(
+            &env,
+            Some("suite-1"),
+            Some(turn),
+            "global:agents/guide",
+            None,
+            None,
+        )
+    };
+    assert_eq!(list(&turn_one)["skills"][0]["description"], "Old guide.");
+    assert_eq!(list(&turn_two)["skills"][1]["description"], "New guide.");
+    assert_eq!(load(&turn_one)["code"], "skill-changed");
+    let second_load = load(&turn_two);
+    assert_eq!(
+        second_load["fingerprint"],
+        second["skills"][1]["fingerprint"]
+    );
+    assert_eq!(second_load["body"], second["skills"][1]["body"]);
+    assert_eq!(global_scan_calls() - start_scans, 2);
+
+    write_skill(
+        &guide,
+        &global_markdown("renamed", "Renamed guide.", "Renamed body"),
+    );
+    let (renamed, _) = captured(Some("$guide or $renamed"));
+    assert_eq!(renamed["selectedToken"], "renamed");
+    assert_eq!(renamed["skills"][1]["body"], "Renamed body");
+    std::fs::rename(&guide, global.join("renamed")).unwrap();
+    let (directory_renamed, _) = captured(Some("$renamed"));
+    assert_eq!(
+        directory_renamed["selectedSkillId"],
+        "global:agents/renamed"
+    );
+    std::fs::remove_dir_all(global.join("renamed")).unwrap();
+    let (removed, _) = captured(Some("$renamed"));
+    assert!(removed.get("selectedSkillId").is_none());
+    assert_eq!(removed["skills"].as_array().unwrap().len(), 1);
+    assert_eq!(global_scan_calls() - start_scans, 5);
+    assert_eq!(std::fs::read(root.join(STATE_FILE)).unwrap(), before);
+}
+
+#[test]
+fn first_read_rechecks_ready_version_once_and_honors_disabling() {
+    let global = temp_dir("live-recovery");
+    let guide = global.join("guide");
+    let missing = global.join("missing");
+    let (root, env, mut state) = global_test_profile(&global);
+    for (path, name) in [(&guide, "guide"), (&missing, "missing")] {
+        write_skill(path, &global_markdown(name, "Old description.", "Old body"));
+    }
+    let start_scans = global_scan_calls();
+    let turn = create_chat_skill_snapshot(&env, None).unwrap();
+    let load = |name| project_turn_skill_load(&env, None, Some(&turn), name, None, None);
+
+    let fresh = global_markdown("guide", "New description.", "New body");
+    let stage = guide.join("new.md");
+    std::fs::write(&stage, &fresh).unwrap();
+    std::fs::rename(stage, guide.join(SKILL_ENTRY_FILE)).unwrap();
+    std::fs::remove_file(missing.join(SKILL_ENTRY_FILE)).unwrap();
+    let recovered = load("global:agents/guide");
+    assert_eq!(recovered["description"], "New description.");
+    assert_eq!(recovered["body"], "New body");
+    assert_eq!(
+        recovered["fingerprint"],
+        format!("{:x}", sha2::Sha256::digest(fresh.as_bytes()))
+    );
+    assert_eq!(load("global:agents/missing")["code"], "skill-not-found");
+    write_skill(
+        &missing,
+        &global_markdown("missing", "Restored.", "Restored body"),
+    );
+    assert_eq!(load("global:agents/missing")["code"], "skill-not-found");
+    assert_eq!(global_scan_calls() - start_scans, 2);
+
+    state.policy.external_discovery = false;
+    state.save(&root).unwrap();
+    assert_eq!(
+        load("global:agents/guide")["code"],
+        "external-discovery-disabled"
+    );
+    let disabled_list = project_turn_skill_list(&env, None, Some(&turn));
+    assert_eq!(disabled_list["externalDiscovery"], false);
+    assert!(disabled_list["skills"].as_array().unwrap().is_empty());
+    assert_eq!(disabled_list["sources"][1]["state"], "disabled");
+    refresh_locked(&env, &mut state);
+    let disabled_turn = create_chat_skill_snapshot(&env, None).unwrap();
+    assert_eq!(
+        project_turn_skill_load(
+            &env,
+            None,
+            Some(&disabled_turn),
+            "global:agents/guide",
+            None,
+            None
+        )["code"],
+        "skill-not-found"
+    );
+    assert_eq!(global_scan_calls() - start_scans, 2);
+}
+
+#[test]
+fn recovery_rechecks_name_precedence_and_preserves_other_sources() {
+    let global = temp_dir("recovery-precedence-global");
+    let builtin = temp_dir("recovery-precedence-builtin");
+    let unavailable = temp_dir("recovery-unavailable");
+    let guide = global.join("guide");
+    write_skill(
+        &guide,
+        &global_markdown("guide", "Old description.", "Old body"),
+    );
+    let (root, env) = env_with(
+        Some(builtin.clone()),
+        vec![
+            ("unavailable".into(), unavailable),
+            ("agents".into(), global),
+        ],
+    );
+    let mut state = SkillsState::default();
+    state.policy.external_discovery = true;
+    state.save(&root).unwrap();
+    let turn = create_chat_skill_snapshot(&env, None).unwrap();
+    assert_eq!(
+        project_turn_skill_list(&env, None, Some(&turn))["sources"][1]["state"],
+        "unreadable"
+    );
+    write_skill(
+        &guide,
+        &global_markdown("guide", "New description.", "New body"),
+    );
+    write_skill(
+        &builtin.join("guide"),
+        &global_markdown("guide", "Builtin description.", "Builtin body"),
+    );
+    assert_eq!(
+        project_turn_skill_load(&env, None, Some(&turn), "global:agents/guide", None, None)["code"],
+        "skill-not-ready"
+    );
+    let next_turn = create_chat_skill_snapshot(&env, None).unwrap();
+    assert_eq!(
+        project_turn_skill_load(&env, None, Some(&next_turn), "builtin/guide", None, None)["body"],
+        "Builtin body"
+    );
+}
+
+#[test]
+fn entry_body_pages_fit_json_budget_and_bind_the_revision() {
+    let global = temp_dir("entry-pages");
+    let ordinary = format!("{}\n唯一连接步骤 LAST-GUIDE", "界文abc".repeat(5_200));
+    let high_escape = format!("  {}  ", r#"\"界"#.repeat(38_000));
+    write_skill(
+        &global.join("ordinary"),
+        &global_markdown("ordinary", "Practice guide.", &ordinary),
+    );
+    let large = global.join("large");
+    write_skill(
+        &large,
+        &global_markdown("large", &r#"\""#.repeat(350), &high_escape),
+    );
+    let over_cap = "字".repeat(ENTRY_READ_CAP_BYTES as usize / 3 + 100);
+    write_skill(
+        &global.join("over-cap"),
+        &global_markdown("over-cap", "Oversize.", &over_cap),
+    );
+    let (_root, env, state) = global_test_profile(&global);
+    let turn = create_chat_skill_snapshot(&env, None).unwrap();
+    let load = |skill_id, offset, fingerprint| {
+        project_turn_skill_load(&env, None, Some(&turn), skill_id, offset, fingerprint)
+    };
+    let ordinary_page = load("global:agents/ordinary", None, None);
+    assert_eq!(ordinary_page["body"], ordinary);
+    assert_eq!(ordinary_page["bodyTruncated"], false);
+    assert!(ordinary_page["nextOffset"].is_null());
+
+    let first = load("global:agents/large", None, None);
+    let fingerprint = first["fingerprint"].as_str().unwrap();
+    let mut offset = None;
+    let mut reconstructed = String::new();
+    let mut pages = 0;
+    loop {
+        let page = if offset.is_none() {
+            first.clone()
+        } else {
+            load("global:agents/large", offset, Some(fingerprint))
+        };
+        assert_eq!(page["ok"], true);
+        assert_eq!(page["fingerprint"], fingerprint);
+        let body = page["body"].as_str().unwrap();
+        assert!(body.len() <= ENTRY_PAGE_MAX_BYTES);
+        assert!(serde_json::to_vec(&page).unwrap().len() <= APP_TOOL_RESULT_MAX_BYTES);
+        assert!(crate::commands::assistant::app_tools::valid_result(
+            "skills_load",
+            &page
+        ));
+        reconstructed.push_str(body);
+        pages += 1;
+        match page["nextOffset"].as_u64() {
+            Some(next_offset) => {
+                assert_eq!(next_offset as usize, reconstructed.len());
+                offset = Some(next_offset as usize);
+            }
+            None => break,
+        }
+    }
+    assert!(pages > 1);
+    assert_eq!(reconstructed, high_escape);
+    assert_eq!(
+        load("global:agents/large", Some(5), Some(fingerprint))["code"],
+        "offset-out-of-range"
+    );
+    write_skill(&large, &global_markdown("large", "Fixed.", &high_escape));
+    assert_eq!(
+        load(
+            "global:agents/large",
+            first["nextOffset"].as_u64().map(|offset| offset as usize),
+            Some(fingerprint)
+        )["code"],
+        "skill-changed"
+    );
+
+    let restarted = load("global:agents/large", None, None);
+    assert_eq!(restarted["description"], "Fixed.");
+    assert_ne!(restarted["fingerprint"], fingerprint);
+    assert_eq!(
+        load("global:agents/large", Some(0), Some(fingerprint))["code"],
+        "skill-changed"
+    );
+    let fresh_fingerprint = restarted["fingerprint"].as_str().unwrap();
+    let fresh_offset = restarted["nextOffset"]
+        .as_u64()
+        .map(|offset| offset as usize);
+    write_skill(
+        &large,
+        &global_markdown("large", "Changed again.", &high_escape),
+    );
+    assert_eq!(
+        load("global:agents/large", fresh_offset, Some(fresh_fingerprint))["code"],
+        "skill-changed"
+    );
+    assert_eq!(
+        load("global:agents/large", None, None)["code"],
+        "skill-changed"
+    );
+
+    let exceeded = load("global:agents/over-cap", None, None);
+    assert_eq!(exceeded["code"], "skill-too-large");
+    assert_eq!(exceeded["maxEntryBytes"], ENTRY_READ_CAP_BYTES);
+    assert!(exceeded["entryBytes"].as_u64().unwrap() > ENTRY_READ_CAP_BYTES);
+    assert!(crate::commands::assistant::app_tools::valid_result(
+        "skills_load",
+        &exceeded
+    ));
+    let explicit = build_chat_snapshot(&env, &state, Some("$over-cap"));
+    let over = explicit["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["name"] == "over-cap")
+        .unwrap();
+    assert_eq!(over["bodyError"], "skill-too-large");
+    assert!(over.get("body").is_none());
+}
+
+#[test]
+fn list_budget_retains_two_hundred_callable_ids() {
+    let global = temp_dir("full-model-list");
+    let description = format!("{} search phrase", "x".repeat(900));
+    for index in 0..200 {
+        let name = format!("guide-{index:03}");
+        write_skill(
+            &global.join(&name),
+            &global_markdown(&name, &description, "Guide."),
+        );
+    }
+    let (_root, env, _) = global_test_profile(&global);
+    let turn = create_chat_skill_snapshot(&env, None).unwrap();
+    let result = project_turn_skill_list(&env, None, Some(&turn));
+    assert!(serde_json::to_vec(&result).unwrap().len() <= APP_TOOL_RESULT_MAX_BYTES);
+    assert!(crate::commands::assistant::app_tools::valid_result(
+        "skills_list",
+        &result
+    ));
+    assert_eq!(result["skills"].as_array().unwrap().len(), 200);
+    assert_eq!(result["skills"][199]["skillId"], "global:agents/guide-199");
+}
+
+#[test]
+#[ignore = "manual same-host send-boundary comparison"]
+fn benchmark_skill_send_snapshot_50_and_200() {
+    use std::time::Instant;
+
+    fn legacy_send_boundary(env: &SkillsEnv) -> Value {
+        let state = SkillsState::load(&env.root);
+        let registry = assemble_snapshot(env, &state, None);
+        let mut total = 256 * 1024usize;
+        let mut rows = Vec::new();
+        for skill in registry["skills"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|skill| skill["diagnostic"] == "ready")
+            .take(48)
+        {
+            let descriptor = &skill["descriptor"];
+            let entry = std::path::Path::new(descriptor["directoryPath"].as_str().unwrap())
+                .join(SKILL_ENTRY_FILE);
+            let (raw, _, capped) = discovery::read_entry_capped(&entry, 64 * 1024).unwrap();
+            let markdown = String::from_utf8_lossy(&raw);
+            let body = strip_frontmatter_body(&markdown).trim_start();
+            let kept = super::truncate_utf8(body, total);
+            total -= kept.len();
+            rows.push(json!({
+                "skillId": descriptor["skillId"], "name": descriptor["name"],
+                "description": descriptor["description"], "sourceKind": descriptor["sourceKind"],
+                "fingerprint": descriptor["fingerprint"], "body": kept,
+                "bodyTruncated": capped || kept.len() < body.len(),
+            }));
+        }
+        json!({"format": "z-pet-skills-chat-snapshot", "version": 1, "skills": rows})
+    }
+
+    fn timed(call: impl FnOnce() -> Value) -> f64 {
+        let started = Instant::now();
+        let result = call();
+        std::hint::black_box(serde_json::to_vec(&result).unwrap());
+        started.elapsed().as_secs_f64() * 1000.0
+    }
+
+    fn median(mut run: impl FnMut() -> f64) -> f64 {
+        let mut samples: Vec<_> = (0..9).map(|_| run()).collect();
+        samples.sort_by(f64::total_cmp);
+        samples[samples.len() / 2]
+    }
+
+    for count in [50, 200] {
+        let global = temp_dir("skill-performance");
+        let markdown_body = "Guide body with Chinese 示例 and JSON boundary.\n".repeat(80);
+        for index in 0..count {
+            let name = format!("guide-{index:03}");
+            write_skill(
+                &global.join(&name),
+                &global_markdown(&name, "A representative Skill.", &markdown_body),
+            );
+        }
+        let (root, env, mut state) = global_test_profile(&global);
+        refresh_locked(&env, &mut state);
+        state.save(&root).unwrap();
+        let query = format!("$guide-{:03}", count - 1);
+        let previous = || legacy_send_boundary(&env);
+        let current =
+            || capture_chat_snapshot(&env, "pet-chat".into(), None, Some(&query)).unwrap();
+        let previous_first = timed(previous);
+        let current_first = timed(current);
+        let previous_warm = median(|| timed(previous));
+        let current_warm = median(|| timed(current));
+        eprintln!("skills={count}, first-send ms old={previous_first:.2} current={current_first:.2}, warm median ms old={previous_warm:.2} current={current_warm:.2}");
+    }
 }

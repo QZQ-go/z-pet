@@ -99,6 +99,14 @@ impl SkillsState {
     }
 
     pub(crate) fn load(root: &Path) -> Self {
+        Self::load_impl(root, true)
+    }
+
+    pub(crate) fn load_read_only(root: &Path) -> Self {
+        Self::load_impl(root, false)
+    }
+
+    fn load_impl(root: &Path, quarantine: bool) -> Self {
         match root.symlink_metadata() {
             Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
                 return Self::unavailable("skills-state-unsafe-root");
@@ -141,8 +149,12 @@ impl SkillsState {
             Ok(state) if state.format == STATE_FORMAT && state.version == STATE_VERSION => {
                 Self::sanitize(state)
             }
-            Ok(_) => Self::blocked(root, "skills-state-unsupported-schema", raw.as_bytes()),
-            Err(_) => Self::blocked(root, "skills-state-corrupt", raw.as_bytes()),
+            Ok(_) if quarantine => {
+                Self::blocked(root, "skills-state-unsupported-schema", raw.as_bytes())
+            }
+            Err(_) if quarantine => Self::blocked(root, "skills-state-corrupt", raw.as_bytes()),
+            Ok(_) => Self::unavailable("skills-state-unsupported-schema"),
+            Err(_) => Self::unavailable("skills-state-corrupt"),
         }
     }
 
@@ -232,4 +244,3 @@ pub(crate) fn registry_lock() -> &'static Mutex<()> {
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
     LOCK.get_or_init(|| Mutex::new(()))
 }
-

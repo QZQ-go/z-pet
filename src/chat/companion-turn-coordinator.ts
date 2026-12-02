@@ -358,7 +358,7 @@ export function createCompanionTurnCoordinator({
 	}
 
 	const wrappedCreateResponder: PetChatResponderFactory | undefined = createResponder
-		? async (aiSettings, turnContext) => wrapResponderForTurnTracking(await createResponder(aiSettings, turnContext))
+		? async (aiSettings, turnContext, query) => wrapResponderForTurnTracking(await createResponder(aiSettings, turnContext, query))
 		: undefined;
 	const wrappedRespond: PetChatResponder | undefined = respond
 		? wrapResponderForTurnTracking(respond)

@@ -32,7 +32,7 @@ function skillResults() {
     skills_list: validateAppToolResult("skills_list", { ok: true, code: "ok", externalDiscovery: false, skills: [skill], sources: [] }),
     skills_load: validateAppToolResult("skills_load", {
       ok: true, code: "ok", skillId: skill.skillId, name: skill.name, description: skill.description,
-      sourceKind: "builtin", diagnostic: "ready", fingerprint: createHash("sha256").update(raw).digest("hex"), body, bodyTruncated: false,
+      sourceKind: "builtin", diagnostic: "ready", fingerprint: createHash("sha256").update(raw).digest("hex"), body, bodyTruncated: false, nextOffset: null,
     }),
     skills_read_reference: validateAppToolResult("skills_read_reference", {
       ok: true, code: "ok", skillId: skill.skillId, path: "references/chat-history.md",

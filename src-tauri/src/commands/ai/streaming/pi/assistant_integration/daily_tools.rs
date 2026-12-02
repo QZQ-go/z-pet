@@ -114,6 +114,112 @@ async fn bundled_worker_app_capabilities_round_trip() {
     provider.finish().await;
 }
 
+#[tokio::test]
+async fn bundled_worker_receives_complete_skill_and_escaped_continuations() {
+    pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"));
+    let root = tempfile::tempdir().unwrap();
+    let app = root.path().canonicalize().unwrap();
+    let builtin = app.join("builtin");
+    let question = "请读取合成连接手册并核对末尾步骤。";
+    let tail = "连接步骤：在测试面板确认绿灯，再输入 ZP0192-CONNECT。";
+    let ordinary = format!("{}\n{tail}", "连接abc ".repeat(4_700));
+    let escaped = format!("{}{tail}", "\\\"界".repeat(9_500));
+    assert!((45 * 1024..48 * 1024).contains(&ordinary.len()));
+    let oversized = "界".repeat(90_000);
+    for (name, body) in [("ordinary", &ordinary), ("escaped", &escaped), ("oversized", &oversized)] {
+        let directory = builtin.join(name);
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(
+            directory.join("SKILL.md"),
+            format!("---\nname: {name}\ndescription: Synthetic connection guide.\n---\n{body}"),
+        )
+        .unwrap();
+    }
+    let mut guard = assistant::begin_task_at(&app, "test-pet", "long-skill", "pet-chat", question)
+        .unwrap();
+    guard.set_test_skills_env(SkillsEnv {
+        root: app.join("skills"),
+        builtin_root: Some(builtin),
+        global_roots: Vec::new(),
+    });
+    guard.capture_test_skills_snapshot();
+    let provider = serve_requests_with_body(5, move |turn, request, socket| {
+        let results = tool_results(request);
+        let call = match turn {
+            0 => Some(("skills_load", json!({"skillId":"builtin/ordinary"}))),
+            1 => {
+                assert_eq!(results[0]["body"], ordinary);
+                assert!(results[0]["body"].as_str().unwrap().ends_with(tail));
+                assert!(results[0]["nextOffset"].is_null());
+                Some(("skills_load", json!({"skillId":"builtin/escaped"})))
+            }
+            2 => {
+                let first = &results[1];
+                assert!(serde_json::to_vec(first).unwrap().len() <= 64 * 1024);
+                assert_eq!(
+                    first["nextOffset"].as_u64().unwrap() as usize,
+                    first["body"].as_str().unwrap().len()
+                );
+                Some(("skills_load", json!({
+                    "skillId":"builtin/escaped",
+                    "offset":first["nextOffset"],
+                    "expectedFingerprint":first["fingerprint"],
+                })))
+            }
+            3 => {
+                let second = &results[2];
+                assert!(second["nextOffset"].is_null());
+                assert_eq!(results[1]["fingerprint"], second["fingerprint"]);
+                assert_eq!(
+                    format!("{}{}", results[1]["body"].as_str().unwrap(),
+                        second["body"].as_str().unwrap()),
+                    escaped
+                );
+                Some(("skills_load", json!({"skillId":"builtin/oversized"})))
+            }
+            _ => {
+                let failure = &results[3];
+                assert_eq!(failure["ok"], false);
+                assert_eq!(failure["code"], "skill-too-large");
+                assert!(failure["entryBytes"].as_u64().unwrap() >= oversized.len() as u64);
+                assert_eq!(failure["maxEntryBytes"], 256 * 1024);
+                None
+            }
+        };
+        send_model_response(socket, turn, call);
+    });
+    let (_sender, mut cancel) = watch::channel(false);
+    let channel = Channel::new(|_| Ok(()));
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        stream_request_with_preset(
+            &mut cancel,
+            &channel,
+            "long-skill",
+            "fixture-model",
+            "fixture-key".into(),
+            vec![message(question)],
+            false,
+            Some(&mut guard),
+            false,
+            true,
+            false,
+            false,
+            Some(&provider.url),
+            None,
+            Some("required"),
+            "openai-compatible",
+            "openai-chat-completions",
+            Default::default(),
+        ),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    guard.finish("completed");
+    provider.finish().await;
+}
+
 async fn drive(
     app: &Path,
     fixture: &Server,

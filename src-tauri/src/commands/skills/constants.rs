@@ -20,20 +20,12 @@ pub(crate) const DETAIL_MAX_CHARS: usize = 200;
 pub(crate) const MAX_SKILLS_PER_SOURCE: usize = 256;
 
 pub(crate) const ENTRY_READ_CAP_BYTES: u64 = 256 * 1024;
-/// Send-boundary row cap. Keep it above the WebView index capacity
-/// (`metadataMaxSkills` in `pet-skill-contract.ts`), otherwise the routing
-/// index is truncated before assembly (ZP-2026-0137).
-pub(crate) const CHAT_SNAPSHOT_MAX_SKILLS: usize = 48;
-pub(crate) const CHAT_BODY_MAX_BYTES: usize = 64 * 1024;
-pub(crate) const CHAT_TOTAL_BODY_BYTES: usize = 256 * 1024;
-/// Maximum SKILL.md body returned by the read-only assistant `skills_load`
-/// app tool. Keep this below the shared app-tool result budget so metadata
-/// remains inside the strict result contract.
-pub(crate) const APP_TOOL_BODY_MAX_BYTES: usize = 16 * 1024;
+pub(crate) const CHAT_BODY_MAX_CHARS: usize = 32_768;
+pub(crate) const ENTRY_PAGE_MAX_BYTES: usize = 48 * 1024;
+pub(crate) const APP_TOOL_RESULT_MAX_BYTES: usize = 64 * 1024;
 
-/// Maximum bytes retained while reading one reference file. Reference
-/// responses are paged to `APP_TOOL_BODY_MAX_BYTES`, but the full bounded
-/// source is hashed so continuation reads cannot mix revisions.
+/// Reference pages retain a separate budget and line-based cursor.
+pub(crate) const REFERENCE_PAGE_MAX_BYTES: usize = 16 * 1024;
 pub(crate) const REFERENCE_READ_CAP_BYTES: u64 = ENTRY_READ_CAP_BYTES;
 
 /// Known external global ecosystems. Discovery only touches these roots when

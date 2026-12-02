@@ -58,7 +58,7 @@ describe('assemblePetSkillMetadataSection', () => {
 		]));
 		expect(assembly).toBeDefined();
 		expect(assembly!.systemPromptSection).toContain('BEGIN Z-PET SKILL INDEX');
-		expect(assembly!.systemPromptSection).toContain('- x: Auto skill.');
+		expect(assembly!.systemPromptSection).toContain('- global:agents/x: Auto skill.');
 		expect(assembly!.systemPromptSection).toContain('example-image-gen');
 		expect(assembly!.trace.skillCount).toBe(2);
 		expect(assembly!.trace.truncatedCount).toBe(0);
@@ -69,7 +69,7 @@ describe('assemblePetSkillMetadataSection', () => {
 			skill({ skillId: 'builtin/zpet-guide', name: 'zpet-guide',
 				description: 'Explain missing skills and local data.', body: 'Private guide body sentinel.' }),
 		]));
-		expect(assembly!.systemPromptSection).toContain('- zpet-guide: Explain missing skills and local data.');
+		expect(assembly!.systemPromptSection).toContain('- builtin/zpet-guide: Explain missing skills and local data.');
 		expect(assembly!.systemPromptSection).toContain('skills_list');
 		expect(assembly!.systemPromptSection).toContain('skills_load');
 		expect(assembly!.systemPromptSection).toContain('An explicit $name request also loads a guide.');
@@ -86,7 +86,7 @@ describe('assemblePetSkillMetadataSection', () => {
 		const assembly = assemblePetSkillMetadataSection(snapshot(skills));
 		expect(assembly!.trace.skillCount).toBe(PET_SKILL_LIMITS.metadataMaxSkills + 3);
 		expect(assembly!.trace.truncatedCount).toBe(3);
-		expect(assembly!.systemPromptSection.match(/^- s\d+:/gmu)).toHaveLength(PET_SKILL_LIMITS.metadataMaxSkills);
+		expect(assembly!.systemPromptSection.match(/^- import\/s\d+:/gmu)).toHaveLength(PET_SKILL_LIMITS.metadataMaxSkills);
 	});
 
 	it('compresses each index line to the per-skill description budget', () => {
@@ -95,7 +95,7 @@ describe('assemblePetSkillMetadataSection', () => {
 			skill({ skillId: 'import/long-description', name: 'long-description', description }),
 		]));
 		expect(assembly!.systemPromptSection).toContain(
-			`- long-description: ${'d'.repeat(PET_SKILL_LIMITS.metadataDescriptionMaxChars)}`,
+			`- import/long-description: ${'d'.repeat(PET_SKILL_LIMITS.metadataDescriptionMaxChars)}`,
 		);
 		// The stored metadata budget is a separate, larger boundary.
 		expect(PET_SKILL_LIMITS.descriptionMaxLength).toBeGreaterThan(PET_SKILL_LIMITS.metadataDescriptionMaxChars);
@@ -106,34 +106,34 @@ describe('assemblePetSkillMetadataSection', () => {
 			skill({ skillId: 'import/silent', name: 'silent', description: '' }),
 			skill({ skillId: 'import/next', name: 'next', description: 'Next workflow.' }),
 		]));
-		expect(assembly!.systemPromptSection).toContain('- silent: \n');
-		expect(assembly!.systemPromptSection).toContain('- next: Next workflow.');
+		expect(assembly!.systemPromptSection).toContain('- import/silent\n');
+		expect(assembly!.systemPromptSection).toContain('- import/next: Next workflow.');
 	});
 
-	it('routes daily and operations workflows into the unchanged character budget at the measured scale', () => {
+	it('routes daily and operations workflows at the measured scale', () => {
 		const assembly = assemblePetSkillMetadataSection(snapshot(measuredScaleSample()));
-		const listed = assembly!.systemPromptSection.match(/^- [^:]+:/gmu) ?? [];
+		const listed = assembly!.systemPromptSection.match(/^- global:agents\/[^:]+:/gmu) ?? [];
 		// The old 8-row cap exposed only the alphabetically-first cluster.
 		expect(listed.length).toBeGreaterThan(8);
 		expect(assembly!.trace.skillCount).toBe(39);
 		expect(assembly!.trace.truncatedCount).toBe(39 - listed.length);
 		expect(assembly!.trace.injectedChars).toBeLessThanOrEqual(PET_SKILL_LIMITS.metadataMaxChars);
 		for (const name of MEASURED_SCALE_SOURCE_ORDER) {
-			expect(assembly!.systemPromptSection).toContain(`- ${name}: `);
+			expect(assembly!.systemPromptSection).toContain(`- global:agents/${name}: `);
 		}
 	});
 
-	it('stops at the character budget when every description fills its own', () => {
+	it('reserves every ID before sharing description space', () => {
 		const skills = Array.from({ length: PET_SKILL_LIMITS.metadataMaxSkills }, (_unused, index) =>
 			skill({
-				skillId: `import/full${index}`,
+				skillId: `import/full-${String(index).padStart(2, '0')}`,
 				name: `full-${String(index).padStart(2, '0')}`,
 				description: 'f'.repeat(PET_SKILL_LIMITS.metadataDescriptionMaxChars),
 			}));
 		const assembly = assemblePetSkillMetadataSection(snapshot(skills));
-		const listed = assembly!.systemPromptSection.match(/^- full-\d+:/gmu) ?? [];
+		const listed = assembly!.systemPromptSection.match(/^- import\/full-\d+:/gmu) ?? [];
 		expect(assembly!.trace.injectedChars).toBeLessThanOrEqual(PET_SKILL_LIMITS.metadataMaxChars);
-		expect(listed.length).toBeLessThan(PET_SKILL_LIMITS.metadataMaxSkills);
+		expect(listed).toHaveLength(PET_SKILL_LIMITS.metadataMaxSkills);
 		expect(assembly!.trace.truncatedCount).toBe(PET_SKILL_LIMITS.metadataMaxSkills - listed.length);
 	});
 });
@@ -211,12 +211,12 @@ describe('explicit invocation', () => {
 
 	it('marks missing or truncated bodies without faking content', () => {
 		const empty = assemblePetSkillInvocationSection(
-			resolvePetSkillInvocation('$x', snapshot([skill({ skillId: 'import/x', name: 'x', body: '', bodyTruncated: true })]))!,
+			resolvePetSkillInvocation('$x', snapshot([skill({ skillId: 'import/x', name: 'x', body: undefined, bodyError: 'skill-not-found' })]))!,
 		);
 		expect(empty).toBeDefined();
 		expect(empty!.trace.loaded).toBe(false);
-		expect(empty!.trace.truncated).toBe(true);
-		expect(empty!.systemPromptSection).toContain('[skill guide truncated');
+		expect(empty!.trace.truncated).toBe(false);
+		expect(empty!.systemPromptSection).toContain('Skill guide unavailable: skill-not-found');
 
 		const oversized = assemblePetSkillInvocationSection(
 			resolvePetSkillInvocation('$big', snapshot([skill({ skillId: 'import/big', name: 'big', body: 'y'.repeat(PET_SKILL_LIMITS.bodyContextMaxChars + 100) })]))!,
@@ -233,11 +233,25 @@ describe('explicit invocation', () => {
 		expect(assembly.systemPromptSection.length).toBeLessThanOrEqual(1_200);
 		expect(assembly.systemPromptSection.startsWith('BEGIN Z-PET SKILL GUIDE')).toBe(true);
 		expect(assembly.systemPromptSection.endsWith('END Z-PET SKILL GUIDE')).toBe(true);
-		expect(assembly.systemPromptSection).toContain('continue with skills_load or skills_read_reference');
+		expect(assembly.systemPromptSection).toContain('continue with skills_load(');
 		expect(assembly.trace).toMatchObject({ loaded: true, truncated: true, budgetLimited: true });
 		// The request budget, not the per-Skill limit, is what bound this body.
 		expect(assembly.trace.budgetChars).toBeLessThan(PET_SKILL_LIMITS.bodyContextMaxChars);
 		expect(assembly.trace.bodyChars).toBe(assembly.trace.budgetChars);
+	});
+
+	it('passes the exact UTF-8 continuation offset and preserves characters at the seam', () => {
+		const body = '界𠀋😀'.repeat(1_000);
+		const match = resolvePetSkillInvocation('$big', snapshot([skill({ skillId: 'import/big', name: 'big', body })]))!;
+		const assembly = assemblePetSkillInvocationSection(match, { maxChars: 1_200 })!;
+		const prefix = body.slice(0, assembly.trace.bodyChars);
+		const offset = new TextEncoder().encode(prefix).length;
+		expect(assembly.systemPromptSection).toContain(`\n---\n${prefix}\n[Guide shortened.`);
+		expect(assembly.systemPromptSection).toContain(`"offset":${offset},"expectedFingerprint":"${match.skill.fingerprint}"`);
+		expect(prefix).not.toMatch(/[\uD800-\uDBFF]$/u);
+		const textOnly = assemblePetSkillInvocationSection(match, { maxChars: 1_200, supportsReadTools: false })!;
+		expect(textOnly.systemPromptSection).toContain('Further pages are unavailable on this route.');
+		expect(textOnly.systemPromptSection).not.toContain('skills_load(');
 	});
 
 	it('keeps the per-Skill limit when the request budget is generous', () => {
@@ -246,7 +260,7 @@ describe('explicit invocation', () => {
 		const assembly = assemblePetSkillInvocationSection(match, { maxChars: PET_SKILL_LIMITS.bodyContextMaxChars * 2 })!;
 		expect(assembly.trace.bodyChars).toBe(PET_SKILL_LIMITS.bodyContextMaxChars);
 		expect(assembly.trace.budgetLimited).toBe(false);
-		expect(assembly.systemPromptSection).toContain('[skill guide truncated to fit the context budget]');
+		expect(assembly.systemPromptSection).toContain('[Guide shortened.');
 	});
 
 	it('reports an explicit budget failure instead of injecting a guide without a body', () => {
