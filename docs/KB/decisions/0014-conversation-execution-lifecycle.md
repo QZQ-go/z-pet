@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-02
 - Deciders: qzq
-- Sources: 用户在 Codex 对话中确认的会话与桌宠切换规则、[ZP-2026-0193](../../tasks/ready/ZP-2026-0193-conversation-execution-lifecycle.md)、[会话生命周期设计草案](../../draft/conversation-execution-lifecycle-proposal.md)
+- Sources: 用户在 Codex 对话中确认的会话与桌宠切换规则、[ZP-2026-0193](../../tasks/doing/ZP-2026-0193-conversation-execution-lifecycle.md)、[会话生命周期设计草案](../../draft/conversation-execution-lifecycle-proposal.md)
 
 ## Context
 

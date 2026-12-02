@@ -7,7 +7,7 @@
 
 ## 目标与依据
 
-本文定义会话执行生命周期的目标所有权与边界。当前实现尚未达到本文描述的会话级独立执行，现状与迁移路线见 [ZP-2026-0193](../../tasks/ready/ZP-2026-0193-conversation-execution-lifecycle.md)。跨模块产品决策见 [ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md)，当前聊天与助理架构基线分别见 [聊天框架](./companion-chat-framework.done.md) 和 [助理工作区](./companion-assistant-workspace.done.md)。
+本文定义会话执行生命周期的目标所有权与边界。当前实现尚未达到本文描述的会话级独立执行，现状与迁移路线见 [ZP-2026-0193](../../tasks/doing/ZP-2026-0193-conversation-execution-lifecycle.md)。跨模块产品决策见 [ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md)，当前聊天与助理架构基线分别见 [聊天框架](./companion-chat-framework.done.md) 和 [助理工作区](./companion-assistant-workspace.done.md)。
 
 ## 身份与所有权
 
@@ -53,5 +53,5 @@
 
 ## 验证范围
 
-实施任务 [ZP-2026-0193](../../tasks/ready/ZP-2026-0193-conversation-execution-lifecycle.md) 覆盖会话并行发送与各自回复、精确停止、多个授权、活动会话删除、切换桌宠交接失败与重试、Presence 聚合、窗口收起 / 重开以及进程退出恢复。当前 `.done.md` 文件继续作为本轮实施前的当前事实，具体代码位置在每个实现阶段完成时回填。
+实施任务 [ZP-2026-0193](../../tasks/doing/ZP-2026-0193-conversation-execution-lifecycle.md) 覆盖会话并行发送与各自回复、精确停止、多个授权、活动会话删除、切换桌宠交接失败与重试、Presence 聚合、窗口收起 / 重开以及进程退出恢复。当前 `.done.md` 文件继续作为本轮实施前的当前事实，具体代码位置在每个实现阶段完成时回填。
 

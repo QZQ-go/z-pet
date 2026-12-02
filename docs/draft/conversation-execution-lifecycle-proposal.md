@@ -3,7 +3,7 @@
 > 状态：产品决议已确认；竞品源码证据与设计推导随实施任务保留
 > 更新：2026-12-02
 > 决策：[ADR 0014](../KB/decisions/0014-conversation-execution-lifecycle.md)
-> 实施路线：[ZP-2026-0193](../tasks/ready/ZP-2026-0193-conversation-execution-lifecycle.md)
+> 实施路线：[ZP-2026-0193](../tasks/doing/ZP-2026-0193-conversation-execution-lifecycle.md)
 
 ## 目标
 
@@ -98,5 +98,5 @@
 - 运行时自身容量限制按目标会话明确失败，不形成应用级排队，不通过取消其他任务获取容量。
 - 现有 `.done.md` 架构文档继续描述当前实现事实。实现阶段另按代码变化更新状态与代码落点，方案目标不冒充已上线行为。
 
-本方案的正式产品决议见 [ADR 0014](../KB/decisions/0014-conversation-execution-lifecycle.md)，产品与聊天窗口规范已同步。实现路线图由 [ZP-2026-0193](../tasks/ready/ZP-2026-0193-conversation-execution-lifecycle.md) 承接。
+本方案的正式产品决议见 [ADR 0014](../KB/decisions/0014-conversation-execution-lifecycle.md)，产品与聊天窗口规范已同步。实现路线图由 [ZP-2026-0193](../tasks/doing/ZP-2026-0193-conversation-execution-lifecycle.md) 承接。
 
