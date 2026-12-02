@@ -77,7 +77,7 @@ export function createAcceptancePng() {
 }
 
 export function createPiImagesWebviewOverlay(capabilitiesDirectory, identifier) {
-  const overlay = createE2eCapabilityOverlay({ capabilitiesDirectory, identifier, aiStoreMain: true });
+  const overlay = createE2eCapabilityOverlay({ capabilitiesDirectory, identifier });
   overlay.app.security.capabilities.push({
     identifier: 'pi-images-webview-e2e', local: true, windows: ['main', 'pet-chat'],
     permissions: ['core:path:allow-resolve-directory', 'core:window:allow-set-min-size', 'core:window:allow-set-max-size'],

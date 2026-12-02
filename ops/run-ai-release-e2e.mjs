@@ -12,7 +12,7 @@
 //                 原生 Responses 生成终态 / 输出预算 / 验证状态、
 //                 凭据轮换、旧测试结果失效、流式首块后失败→修复、IPC 边界探针。
 //   3. restart    冷启动读回连接 / 验证状态 / 凭据，并用同一连接发首条消息。
-//   4. cross-window 主窗口改设置后 pet-chat 标签第二窗口 refresh 读到新状态。
+//   4. cross-window 主窗口保存设置后，pet-chat 订阅收到最新选模。
 //   5. backup     pet-console 标签第二窗口执行凭据密封 / 恢复（脱敏摘要）。
 //   6. connection-entry 真实模型池进入聊天，指定非默认模型和双账号发送与重开。
 //   7. fault-*     隔离 profile 故障注入（ZP-2026-0084）：加载超时 / 读权限失败 /
@@ -699,7 +699,7 @@ async function main() {
 		throw new Error(`unexpected production identifier snapshot: ${conf.identifier}`);
 	}
 	const overlay = createE2eCapabilityOverlay({
-		capabilitiesDirectory: join(REPO_ROOT, "src-tauri", "capabilities"), identifier: E2E_IDENTIFIER, aiStoreMain: true,
+		capabilitiesDirectory: join(REPO_ROOT, "src-tauri", "capabilities"), identifier: E2E_IDENTIFIER,
 	});
 	overlay.bundle = { createUpdaterArtifacts: false };
 	if (platform() === "darwin") {
@@ -780,7 +780,7 @@ async function main() {
 				activePreviousMode = applied.previousMode;
 				if (!applied.effective) {
 					// 注入无效（例如以 root 运行）时不能把"没注入"当成通过。
-					clearAiSettingsFault(faultTargetFile, { previousMode: applied.previousMode });
+					clearAiSettingsFault(faultTargetFile, injectionMode, { previousMode: applied.previousMode });
 					actionReports.push({ action, status: "skipped", checks: [], failedChecks: [{ id: action + ":fault-ineffective", ok: false }] });
 					aborted = true;
 					continue;
@@ -793,7 +793,7 @@ async function main() {
 					seamFault ? { env: { ZPET_AI_PERSISTENCE_E2E_FAULT: seamFault } } : {});
 			} finally {
 				if (injectionMode && faultTargetFile) {
-					clearAiSettingsFault(faultTargetFile, { previousMode: activePreviousMode });
+					clearAiSettingsFault(faultTargetFile, injectionMode, { previousMode: activePreviousMode });
 					// 恢复本身也要验证：一次没恢复干净的注入会污染后续动作。
 					const restored = verifyAiSettingsFault(faultTargetFile, injectionMode);
 					assertCheck(orchestratorChecks, "fault:" + action + ":fs-injection-cleared", restored.effective === false,

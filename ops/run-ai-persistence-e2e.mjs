@@ -172,7 +172,6 @@ async function main() {
 	writeFileSync(configOverlay, JSON.stringify(createE2eCapabilityOverlay({
 		capabilitiesDirectory: join(REPO_ROOT, "src-tauri", "capabilities"),
 		identifier: E2E_IDENTIFIER,
-		aiStoreMain: true,
 	}), null, 2));
 	log(`identifier switched to ${E2E_IDENTIFIER}`);
 

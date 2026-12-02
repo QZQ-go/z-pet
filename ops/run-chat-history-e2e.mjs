@@ -40,7 +40,7 @@ const appData = join(homedir(), "Library/Application Support", identifier);
 const reportDir = join(root, "local/e2e/chat-history", runId);
 mkdirSync(reportDir, { recursive: true });
 const config = createE2eCapabilityOverlay({
-  capabilitiesDirectory: join(root, "src-tauri/capabilities"), identifier, aiStoreMain: true,
+  capabilitiesDirectory: join(root, "src-tauri/capabilities"), identifier,
   reportingWindows: ["pet-chat"],
 });
 config.app.security.capabilities.push({

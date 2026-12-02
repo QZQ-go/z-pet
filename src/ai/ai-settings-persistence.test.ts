@@ -1,11 +1,11 @@
 import { describe, expect, test, it, vi } from "vitest";
 
 import {
-	AI_SETTINGS_APP_STORE_PATH,
 	type AiSettingsAppStoreLike,
 	createTauriAppScopedAiSettingsStore,
 	createStoredAiSettingsState,
 } from "./ai-settings-persistence";
+import { AI_SETTINGS_FILE_MISSING, createNativeAiSettingsStore } from "./ai-settings-store-loader";
 import { AI_SETTINGS_KEY, createMemoryAiSettingsStore } from "./ai-settings-store";
 import { createIntentAiCredentialStore, createMemoryAiCredentialStore, type AiCredentialIntentDriver } from "./ai-credential-store";
 import { bootstrapAiPersistence } from "./ai-persistence-bootstrap";
@@ -41,7 +41,7 @@ function createAppStoreStub(seed: Record<string, unknown> = {}): AiSettingsAppSt
 }
 
 describe("strict canonical settings reads", () => {
-	const missingFile = "No such file or directory (os error 2)";
+	const missingFile = AI_SETTINGS_FILE_MISSING;
 
 	test.each([
 		"Permission denied (os error 13)",
@@ -53,13 +53,15 @@ describe("strict canonical settings reads", () => {
 		"file not found",
 		"No such file or directory (os error 2) trailing text",
 		"The system cannot find the path specified. (os error 3)",
-		{ code: "ENOENT", message: missingFile },
+		{ code: "ENOENT", message: "No such file or directory (os error 2)" },
 	])("rejects an unreadable canonical instead of accepting plugin-load's empty cache: %j", async (failure) => {
 		const appStore = createAppStoreStub();
 		appStore.reload = vi.fn().mockRejectedValue(failure);
 		const legacyStorage = { getItem: vi.fn(() => JSON.stringify({ providerId: "openai", modelId: "legacy" })), setItem: vi.fn() };
-		await expect(createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore, legacyStorage }))
+		const onLoadStage = vi.fn();
+		await expect(createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore, legacyStorage, onLoadStage }))
 			.rejects.toBe(failure);
+		expect(onLoadStage).toHaveBeenLastCalledWith("settings-file-reload");
 		expect(legacyStorage.getItem).not.toHaveBeenCalled();
 		expect(appStore.save).not.toHaveBeenCalled();
 	});
@@ -204,7 +206,7 @@ describe("AI settings app-scoped persistence", () => {
 		expect(appStore.state.state).toEqual(previous);
 		expect(persisted).toEqual(previous);
 		expect(listener).not.toHaveBeenCalled();
-		expect(appStore.save).toHaveBeenCalledTimes(2);
+		expect(appStore.save).toHaveBeenCalledTimes(1);
 		await store.replaceState!(replacement, previous);
 		expect(createStoredAiSettingsState(store)).toEqual(replacement);
 		expect(persisted).toEqual(replacement);
@@ -262,10 +264,7 @@ describe("AI settings app-scoped persistence", () => {
 			loadStore,
 		});
 
-		expect(loadStore).toHaveBeenCalledWith(AI_SETTINGS_APP_STORE_PATH, {
-			defaults: {},
-			autoSave: false,
-		});
+		expect(loadStore).toHaveBeenCalledOnce();
 		expect(store.getSnapshot()).toMatchObject({
 			providerId: "openai-compatible",
 			modelId: "gpt-5.5",
@@ -360,6 +359,22 @@ describe("AI settings app-scoped persistence", () => {
 		expect(appStore.save).toHaveBeenCalledTimes(2);
 	});
 
+	test("a successful refresh adopts canonical state and clears the previous save error", async () => {
+		const harness = createPluginStoreStub({ state: createConnectionState([connectionSeed("existing")]) });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => harness.store });
+		const save = harness.store.save.bind(harness.store);
+		harness.store.save = vi.fn().mockRejectedValueOnce("settings-write-commit-permission-denied").mockImplementation(save);
+
+		store.saveConfiguration({ ...store.getConfigurations()[0], modelId: "unsaved-model" });
+		await expect(store.flush!()).rejects.toBe("settings-write-commit-permission-denied");
+		expect(store.getConfigurations()[0].modelId).toBe("unsaved-model");
+
+		await store.refresh!();
+		expect(store.getConfigurations()[0].modelId).toBe("original-model");
+		await expect(store.flush!()).resolves.toBeUndefined();
+		expect(harness.saveCount).toBe(0);
+	});
+
 	test("persists title task model references without provider raw payload or credentials", async () => {
 		const appStore = createAppStoreStub();
 		const store = await createTauriAppScopedAiSettingsStore({
@@ -422,15 +437,16 @@ describe('chat configuration lifecycle persistence', () => {
   });
 
   it('refreshes another window’s settings and releases its subscription', async () => {
-    let changed: ((value: unknown) => void) | undefined;
+    let changed: (() => void) | undefined;
     const stop = vi.fn();
     const appStore = createAppStoreStub();
-    appStore.onKeyChange = async <T>(_key: string, listener: (value: T | undefined) => void) => { changed = (value) => listener(value as T); return stop; };
+    appStore.onFileChange = async (listener) => { changed = listener; return stop; };
     const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
     const listener = vi.fn();
     const unsubscribe = store.subscribe!(listener);
-    changed?.({ providerId: 'openai', modelId: 'new-model' });
-    expect(store.getSnapshot().modelId).toBe('new-model');
+    appStore.state.state = { providerId: 'openai', modelId: 'new-model' };
+    changed?.();
+    await vi.waitFor(() => expect(store.getSnapshot().modelId).toBe('new-model'));
     appStore.state.state = { activeConfigurationId: null, configurations: [] };
     await store.refresh!();
     expect(store.getActiveConfigurationId()).toBeNull();
@@ -958,5 +974,55 @@ describe("AI settings save queue rebasing (ZP-2026-0151 A1)", () => {
 			.toEqual(["existing", "external", "local"]);
 		expect(written.titleTaskModel).toEqual({ configurationId: local.id, modelId: "local-model" });
 		expect(createStoredAiSettingsState(store)).toEqual(written);
+	});
+
+	test("retries a cross-window write conflict while preserving both model reasoning edits", async () => {
+		const initial = createConnectionState([
+			connectionSeed("deepseek", {
+				providerId: "openai-compatible", servicePresetId: "deepseek", serviceName: "DeepSeek",
+				baseURL: "https://api.deepseek.com", apiFormat: "openai-chat-completions",
+				models: [{ id: "deepseek-flash", enabled: true, source: "recommended", thinkingIntensity: "off" }],
+			}),
+			connectionSeed("glm", {
+				providerId: "openai-compatible", servicePresetId: "zhipu-glm-coding", serviceName: "GLM",
+				baseURL: "https://open.bigmodel.cn/api/coding/paas/v4", apiFormat: "openai-chat-completions",
+				models: [{ id: "glm-5.3-flash", enabled: true, source: "recommended", thinkingIntensity: "auto" }],
+			}),
+		]);
+		let file: Record<string, unknown> = { state: structuredClone(initial) };
+		let interleaveNextWrite: (() => void) | undefined;
+
+		const writeFile = vi.fn(async (content: Record<string, unknown>, expectedContent: Record<string, unknown> | null) => {
+			interleaveNextWrite?.();
+			interleaveNextWrite = undefined;
+			if (JSON.stringify(file) !== JSON.stringify(expectedContent)) throw "settings-write-conflict";
+			file = structuredClone(content);
+		});
+		const createStore = async () => createTauriAppScopedAiSettingsStore({
+			loadStore: async () => createNativeAiSettingsStore(async () => structuredClone(file), writeFile),
+		});
+		const glmWindow = await createStore();
+		const glmConfiguration = glmWindow.getConfigurations().find((item) => item.id === "glm")!;
+
+		interleaveNextWrite = () => {
+			const current = createMemoryAiSettingsStore(file.state);
+			current.saveConfiguration({
+				...current.getConfigurations().find((item) => item.id === "deepseek")!,
+				models: current.getConfigurations().find((item) => item.id === "deepseek")!.models
+					.map((model) => ({ ...model, thinkingIntensity: "max" })),
+			});
+			file = { ...file, state: createStoredAiSettingsState(current) };
+		};
+		glmWindow.saveConfiguration({
+			...glmConfiguration,
+			models: glmConfiguration.models.map((model) => ({ ...model, thinkingIntensity: "high" })),
+		});
+		await glmWindow.flush!();
+
+		const persisted = createMemoryAiSettingsStore(file.state).getConfigurations();
+		expect(persisted.find((item) => item.id === "deepseek")?.models[0].thinkingIntensity).toBe("max");
+		expect(persisted.find((item) => item.id === "glm")?.models[0].thinkingIntensity).toBe("high");
+		expect(writeFile).toHaveBeenCalledTimes(2);
+		expect(JSON.stringify(writeFile.mock.calls[1][1])).toContain('"thinkingIntensity":"max"');
 	});
 });

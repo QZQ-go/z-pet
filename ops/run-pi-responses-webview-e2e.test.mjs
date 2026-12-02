@@ -75,7 +75,7 @@ describe("Pi Responses WebView runner gates", () => {
   it("adds narrow test-only permissions using the existing capability overlay", () => {
     const overlay = createPiResponsesWebviewOverlay(join(import.meta.dirname, "..", "src-tauri", "capabilities"), "com.qzq.zpet.pi-responses-123");
     expect(overlay.identifier).toBe("com.qzq.zpet.pi-responses-123");
-    expect(overlay.app.security.capabilities).toContainEqual(expect.objectContaining({ identifier: "ai-store-e2e", windows: ["main"] }));
+    expect(overlay.app.security.capabilities).not.toContainEqual(expect.objectContaining({ identifier: "ai-store-e2e" }));
     expect(overlay.app.security.capabilities).toContainEqual(expect.objectContaining({ identifier: "pi-responses-webview-e2e", windows: ["main", "pet-chat"], permissions: ["core:path:allow-resolve-directory", "core:window:allow-set-min-size", "core:window:allow-set-max-size"] }));
   });
 

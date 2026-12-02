@@ -21,9 +21,7 @@ pub fn profile_backup_cli(args: &[String]) -> i32 {
     commands::profile_backup::run_cli(args)
 }
 
-/// ZP-2026-0181：启动时只准备 canonical user data 的设置目录。plugin-store 在首次
-/// 保存前不会自建父目录；缺失 / 无效的设置仍交给 renderer 的严格 bootstrap 处理，
-/// 启动失败保持可恢复。
+/// ZP-2026-0181：启动时准备 canonical user data 的设置目录并记录权限或路径异常。
 fn prepare_user_data_directory(path: &std::path::Path) -> Result<(), &'static str> {
     std::fs::create_dir_all(path).map_err(|error| match error.kind() {
         std::io::ErrorKind::PermissionDenied => "user-data-directory-permission-denied",
@@ -656,7 +654,7 @@ pub fn run() {
                 chat_database::chat_write_image_attachment_file,
                 chat_database::chat_resolve_attachment_file_path,
                 chat_database::chat_delete_session_attachment_files,
-                user_profile::user_profile_paths,
+                user_profile::user_profile_read_settings,
                 user_profile::user_profile_write_settings,
                 ai::ai_assistant_capability,
                 ai::ai_save_local_credential,

@@ -142,10 +142,17 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 			...configuration,
 			models: configuration.models.map((candidate) => candidate.id === model.id ? { ...candidate, ...choice } : candidate),
 		});
-		void Promise.resolve(aiSettingsStore?.flush?.()).catch(() => toastController.show({
-			title: "思考设置未能保存",
-			message: "本机设置写入失败，请检查存储后重试。",
-		}));
+		void Promise.resolve(aiSettingsStore?.flush?.()).catch(async (error) => {
+			let refreshed = false;
+			try {
+				await aiSettingsStore?.refresh?.();
+				refreshed = true;
+			} catch {
+				// Keep the in-memory value visible when the canonical store is also unreadable.
+			}
+			if (refreshed) syncMarkup();
+			toastController.show({ title: "思考设置未能保存", message: reasoningSaveFailureMessage(error) });
+		});
 	}
 
 	for (const menu of thinkingMenus) {
@@ -189,6 +196,41 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 function isAiModelThinkingIntensity(value: string): value is AiModelThinkingIntensity {
 	return value === "auto" || value === "off" || value === "light" || value === "minimal"
 		|| value === "medium" || value === "high" || value === "xhigh" || value === "max";
+}
+
+function reasoningSaveFailureMessage(error: unknown): string {
+	const code = typeof error === "string" ? error : error instanceof Error ? error.message : "";
+	if (code === "settings-too-large") {
+		return "本机 AI 设置文件超过支持大小限制，原有设置已保留。";
+	}
+	if (code === "settings-write-conflict") {
+		return "另一窗口刚保存了新设置，已重新载入；请再试一次。";
+	}
+	if (code.startsWith("settings-read-") || code === "settings-file-missing") {
+		return "本机设置文件无法安全读取，未覆盖原文件。请检查文件后重试。";
+	}
+	const failure = code.match(/^settings-write-(directory|read|temporary-create|temporary-write|file-sync|commit)-(permission-denied|storage-full|read-only|not-found|already-exists|io-error)$/);
+	if (!failure) return "本机设置未能写入，原有设置已保留。请检查存储后重试。";
+
+	const stages: Record<string, string> = {
+		directory: "准备设置目录",
+		read: "检查当前设置",
+		"temporary-create": "创建临时文件",
+		"temporary-write": "写入临时文件",
+		"file-sync": "同步临时文件",
+		commit: "提交设置文件",
+	};
+	const reasons: Record<string, string> = {
+		"permission-denied": "权限不足",
+		"storage-full": "磁盘空间不足",
+		"read-only": "文件系统只读",
+		"not-found": "目标目录不存在",
+		"already-exists": "临时文件冲突",
+		"io-error": "系统 I/O 错误",
+	};
+	const stage = stages[failure[1]];
+	const reason = reasons[failure[2]];
+	return `${stage}失败（${reason}），原有设置已保留。`;
 }
 
 interface AiOverviewUiPosition {

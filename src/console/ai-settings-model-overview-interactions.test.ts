@@ -5,6 +5,7 @@ import { createConsoleSmokeFixtures } from "../bootstrap/console-smoke-fixtures"
 import { flushMicrotasks } from "../pet-app/test-helpers";
 import { mountPetConsoleApp } from "./app";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
+import type { AiSettingsStore } from "../ai/ai-settings-store";
 import type { AiModelCatalogDto } from "../ai/ai-model-catalog";
 import { mountAiModelOverviewInteractions } from "./ai-settings-model-overview-interactions";
 
@@ -165,6 +166,64 @@ describe("AI model overview console interactions", () => {
 		budget.dispatchEvent(new Event("change", { bubbles: true }));
 		expect(budget.validationMessage).toContain("模型支持范围");
 		expect(store.getConfigurations()[0].models[0].thinkingBudgetTokens).toBe(4096);
+		controller.abort();
+	});
+
+	it("explains a safe native write failure when a reasoning choice cannot be saved", async () => {
+		const baseStore = createMemoryAiSettingsStore();
+		const configuration = baseStore.saveConfiguration({
+			providerId: "openai-compatible",
+			servicePresetId: "deepseek",
+			baseURL: "https://api.deepseek.com",
+			apiFormat: "openai-chat-completions",
+			modelId: "deepseek-v4-pro",
+			models: [{
+				id: "deepseek-v4-pro", enabled: true, source: "recommended",
+				reasoningProfile: {
+					source: "catalog", modelId: "deepseek-v4-pro", capability: "supported", control: "effort",
+					apiFormat: "openai-chat-completions", servicePresetId: "deepseek", endpointProfile: "deepseek-api",
+					baseURL: "https://api.deepseek.com", thinkingLevelMap: { high: "high" },
+				},
+			}],
+		});
+		const flush = vi.fn().mockRejectedValue("settings-write-commit-permission-denied");
+		const refresh = vi.fn(async () => {
+			baseStore.saveConfiguration(configuration);
+		});
+		const store = { ...baseStore, flush, refresh } as AiSettingsStore;
+		const toastController = { show: vi.fn() };
+		const syncMarkup = vi.fn();
+		const root = document.createElement("div");
+		root.innerHTML = `<section data-console-workspace="ai">
+			<div data-ai-model-thinking data-configuration-id="${configuration.id}" data-model-id="deepseek-v4-pro">
+				<div><div data-ai-model-thinking-menu>
+					<button data-select-menu-trigger></button>
+					<div class="pet-ui-select-menu__list" hidden>
+						<button data-select-menu-option data-select-menu-value="high"></button>
+					</div>
+				</div>
+				<select data-ai-model-thinking-select><option value="auto">auto</option><option value="high">high</option></select></div>
+			</div>
+		</section>`;
+		document.body.append(root);
+		const controller = new AbortController();
+		mountAiModelOverviewInteractions({
+			root, signal: controller.signal, aiSettingsStore: store,
+			syncMarkup, toastController: toastController as never,
+			setAiSettingsPage: vi.fn(), setAiModelSearchQuery: vi.fn(), setAiModelServiceFilter: vi.fn(), setAiModelConfigurationFilter: vi.fn(),
+		});
+
+		const select = root.querySelector<HTMLSelectElement>("[data-ai-model-thinking-select]")!;
+		select.value = "high";
+		select.dispatchEvent(new Event("change", { bubbles: true }));
+		await vi.waitFor(() => expect(toastController.show).toHaveBeenCalledWith(expect.objectContaining({
+			title: "思考设置未能保存",
+			message: "提交设置文件失败（权限不足），原有设置已保留。",
+		})));
+		expect(flush).toHaveBeenCalledOnce();
+		expect(refresh).toHaveBeenCalledOnce();
+		expect(syncMarkup).toHaveBeenCalledOnce();
+		expect(baseStore.getConfigurations()[0].models[0]).not.toHaveProperty("thinkingIntensity");
 		controller.abort();
 	});
 

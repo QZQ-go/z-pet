@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-	AI_FIRST_RUN_SETUP_APP_STORE_PATH,
 	AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY,
 	AI_FIRST_RUN_SETUP_BROWSER_STORAGE_KEY,
 	createBrowserLocalAiFirstRunSetupRecordStore,
@@ -9,6 +8,7 @@ import {
 	createTauriAppScopedAiFirstRunSetupRecordStore,
 	type AiFirstRunSetupAppStoreLike,
 } from "./ai-first-run-setup-persistence";
+import { AI_SETTINGS_FILE_MISSING } from "./ai-settings-store-loader";
 import { withAiSettingsFileLock } from "./ai-settings-file-lock";
 
 function createStorageStub(): Storage {
@@ -42,8 +42,7 @@ function createAppStoreHarness(seed?: unknown) {
 	if (seed !== undefined) {
 		state.set(AI_FIRST_RUN_SETUP_APP_STORE_STATE_KEY, seed);
 	}
-	const loadStore = vi.fn(async (path: string) => {
-		expect(path).toBe(AI_FIRST_RUN_SETUP_APP_STORE_PATH);
+	const loadStore = vi.fn(async () => {
 		return {
 			get: async <T>(key: string): Promise<T | undefined> => state.get(key) as T | undefined,
 			set: async (key: string, value: unknown) => {
@@ -82,7 +81,7 @@ describe("createTauriAppScopedAiFirstRunSetupRecordStore", () => {
 });
 
 describe("first-run canonical file lifecycle", () => {
-	const missingFile = "No such file or directory (os error 2)";
+	const missingFile = AI_SETTINGS_FILE_MISSING;
 	function missingFileHarness() {
 		let file: Record<string, unknown> | undefined;
 		let cache: Record<string, unknown> = {};
@@ -243,8 +242,7 @@ describe("createDefaultAiFirstRunSetupRecordStore", () => {
 function createPluginStoreHarness(seed: Record<string, unknown> = {}) {
 	let file: Record<string, unknown> = structuredClone(seed);
 	let cache: Record<string, unknown> = structuredClone(seed);
-	const loadStore = vi.fn(async (path: string) => {
-		expect(path).toBe(AI_FIRST_RUN_SETUP_APP_STORE_PATH);
+	const loadStore = vi.fn(async () => {
 		return {
 			async get<T>(key: string): Promise<T | undefined> {
 				return structuredClone(cache[key]) as T | undefined;

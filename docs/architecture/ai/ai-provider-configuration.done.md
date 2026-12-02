@@ -109,13 +109,13 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 ### 设置文件的写入与外部接纳（ZP-2026-0139）
 
-`ai-settings.json` 是桌面 AI 设置的事实源文件：`state` 承载连接与模型选择，`firstRunSetup` 承载首启向导记录。底层 `@tauri-apps/plugin-store` 是整文件内存缓存语义——`save()` 用整个缓存覆盖写文件、文件只在创建 store 时读一次、`store://change` 只在进程内写入时发出，因此"以内存为准整块写回"会吞掉外部（Agent 脚本、运维、其它进程）写入的连接。当前实现按三条规则收口：
+`ai-settings.json` 保存桌面 AI 设置。`state` 承载连接与模型选择，`firstRunSetup` 承载首启向导记录。宿主按用户 profile 定位文件，由 `user_profile_read_settings` 读取快照，`user_profile_write_settings` 核对整份基线后原子提交。各窗口暂存自己的改动，文件只有这条应用内写入路径。
 
-1. **写入前重读**：每次落盘前 `reload({ ignoreDefaults: true })` 再决定写什么。磁盘版本等于上次基线时直接写内存版本；被外部改过时做三方合并（以连接 `id` 为键）：本次改动过的连接以内存为准，没碰过的以磁盘为准（外部新增保留、外部删除采纳）；本次正在编辑、而磁盘上已被外部删除的连接按内存版本写回，不静默丢用户操作。合并结果再过一遍 sanitize，失效的选择引用按既有规则清理。
-2. **同窗口串行**：`state` 与 `firstRunSetup` 是两个 store 实例、同一个文件，"reload → set → save" 经 `src/ai/ai-settings-file-lock.ts` 排队，避免交错时把对方尚未落盘的改动丢掉。队列在真正执行时采样当前内存；保存完成后将 IO 期间后续本地增改删重新合并到落盘结果，旧写入不覆盖新修改，也不把刚接纳的外部新增当作删除。跨窗口仍是非原子的读改写，属已知残余风险。
-3. **显式重载**：进入 AI 设置页时重读；运行中的实例可通过 `z-pet --reload-ai-settings` 收到 `ai-settings-reload-requested` 事件并重读（复用单实例插件的 argv 转发，见 `src-tauri/src/platform/single_instance.rs`），外部写入无需重启即可生效。带该旗标的第二实例只广播事件，不唤起桌宠；启动阶段窗口尚未创建时事件可能丢失，此时启动本身就刚从磁盘读过设置。
+1. **写入前重读**。磁盘状态若已变动，按上次基线、本次改动和最新磁盘状态做三方合并。以连接 ID 为键，本次更新的连接采用本次改动，其他连接采用磁盘版本。结果经现有规则校验并清理失效的选择引用。
+2. **窗口串行与原生 CAS**。连接设置和首启记录的读改写在同一窗口内串行。宿主在写锁内比对基线，发现冲突时拒绝提交。前端重读并有限重试，首启记录仍为 best-effort。
+3. **提交后刷新**。原子写入成功后，宿主发送无数据的 `ai-settings-file-changed` 事件，监听窗口重新读盘。进入 AI 设置也会重读，运行中可用 `z-pet --reload-ai-settings` 接纳停机工具以外的外部编辑。
 
-原生启动先创建本应用的 AppData 根目录，不预写设置文件；Windows 的 Roaming 与诊断使用的 Local 根独立，创建失败只记录固定低敏码并保留降级恢复路径。初次打开也执行严格 `reload → get`：plugin-store 2.4.2 的 load 会忽略初次文件读取错误，不能单凭返回空缓存断言磁盘为空。仅首次从未观察到磁盘数据且收到精确文件不存在错误时按新安装处理，允许首次保存；权限、坏 JSON、目录类型错误或已存在文件随后消失均保留失败，不以缓存覆盖。首启记录保持原有 best-effort / fail-open 行为，但首次 defer / reset 也能创建文件并在重启后读回。
+读盘只在文件缺失时返回空快照。权限错误、坏 JSON 或非普通文件导致加载失败，已观察到的文件随后消失时停止保存。控制台保持 AI 设置只读，手动重试有进行中状态和失败结果。首启记录首次 defer / reset 可以建立设置文件并在重启后读回。
 
 凭据不在接纳范围内：`~/.zpet/credentials.json` 本来就按请求现读磁盘（见 [ai-credential-boundary.done.md](./ai-credential-boundary.done.md)）。
 
@@ -305,7 +305,8 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src/ai/ai-first-run-setup-persistence.ts`：向导推迟记录的持久化（`ai-settings.json` 独立 key、显式 browser-local、内存实现与 fail-open 解析）
 - `src/chat/pet-chat-demo-responder.ts`：无配置用户的离线演示 responder（确定性回复 + local-rule 动作建议 + 演示披露）
 - `src/chat/pet-chat-bootstrap.ts`：演示模式挂载与配置完成自动恢复（草稿保留）；`src/bootstrap/quick-input-view.ts`：首启决策驱动的向导 / 演示入口
-- `src/ai/ai-persistence-bootstrap.ts`：AI 配置持久化统一 bootstrap（ZP-2026-0084）——settings 与 credential store 的 `ready` / `degraded`（`timeout` / `load-failed`）状态机、晚到结果恢复、`retry()`、窗口级共享实例 `getDefaultAiPersistenceBootstrap()` 和显式 browser-local 通道；控制台 / 聊天 / 快速输入 / 故事 / 默认 responder 兜底都从这里解析，生产路径不回退 WebView localStorage 或内存实现
+- `src/ai/ai-persistence-bootstrap.ts`：AI 配置持久化统一 bootstrap（ZP-2026-0084）——settings 与 credential store 的 `ready` / `degraded`（`timeout` / `load-failed`）状态机、晚到结果恢复、`retry()`、窗口级共享实例 `getDefaultAiPersistenceBootstrap()` 和显式 browser-local 通道；读取失败仅在脱敏诊断中标记先失败的存储来源及固定阶段，不保留底层异常。控制台 / 聊天 / 快速输入 / 故事 / 默认 responder 兜底都从这里解析，生产路径不回退 WebView localStorage 或内存实现
+- `src/ai/ai-settings-store-loader.ts`：通过固定路径的宿主命令读盘和提交设置快照，并监听原生提交后的刷新事件
 - `src/console/ai-settings-configuration-save-flow.ts`：独立账号保存、凭据失败回滚、flush 与草稿恢复、保存后有界顺序验证和取消后续请求
 - `src/console/ai-settings-render-utils.ts`：连接表单的地址可见性、生效地址解析、保存/测试前 URL 校验与预设辅助（ZP-2026-0087）
 - `src/ai/ai-connection-diagnostic.ts`：连接测试的统一脱敏诊断契约

@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0191](./done/ZP-2026-0191-ai-settings-native-persistence.md) | 修复桌面 AI 设置加载与跨窗口写入 | 2026-12-01 |
 | [ZP-2026-0184](./done/ZP-2026-0184-suite-idle-motion-authoring-and-rollout.md) | 让砂金默认使用上下呼吸，并支持作者为其他套组选择静息动效 | 2026-11-30 |
 | [ZP-2026-0188](./done/ZP-2026-0188-model-reasoning-capabilities-and-custom-mappings.md) | 全模型思考能力设置与自定义端点映射 | 2026-11-30 |
 | [ZP-2026-0189](./done/ZP-2026-0189-pi-runtime-build-concurrency.md) | Pi 运行时资源构建的并发安全 | 2026-11-30 |

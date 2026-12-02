@@ -7,7 +7,7 @@
 
 ## 职责
 
-ZP-2026-0109.6 的 IPC 边界由 `contracts/tauri-command-policy.v1.json` 与 `commands/policy.rs` 共同定义。每个应用 command 有明确 domain、caller labels、读写和路径范围；dispatch 先校验 bundled origin 或精确匹配的开发 origin，再校验 command / caller，未知 command 默认拒绝。保留的 AppHandle-only 实现列入 `dispatchGuardedAppHandleCommands` 白名单并同样经过 dispatch 校验，注册表与白名单都有完整覆盖回归；ZP-2026-0181 起聊天库与偏好命令不再需要 AppHandle，白名单只剩诊断命令。用户数据的路径只经 `src-tauri/src/profile.rs` 解析（`profile::app_support` 是唯一允许调用 Tauri data root 的位置，由静态测试守护），渲染端通过 `user_profile_paths` 取得 AI 设置文件路径。
+ZP-2026-0109.6 的 IPC 边界由 `contracts/tauri-command-policy.v1.json` 与 `commands/policy.rs` 共同定义。每个应用 command 有明确 domain、caller labels、读写和路径范围；dispatch 先校验 bundled origin 或精确匹配的开发 origin，再校验 command / caller，未知 command 默认拒绝。保留的 AppHandle-only 实现列入 `dispatchGuardedAppHandleCommands` 白名单并同样经过 dispatch 校验，注册表与白名单都有完整覆盖回归；ZP-2026-0181 起聊天库与偏好命令不再需要 AppHandle，白名单只剩诊断命令。用户数据的路径只经 `src-tauri/src/profile.rs` 解析（`profile::app_support` 是唯一允许调用 Tauri data root 的位置，由静态测试守护），渲染端通过 `user_profile_read_settings` 和 `user_profile_write_settings` 访问固定路径的 AI 设置文件。
 
 宿主写入和退出仅 main / tray；console / chat / quick-input 的 presence 恢复及 handoff 操作按真实消费者显式开放。资产、Skills、聊天附件沿用各自托管 root / staging / session 路径检查。Hatch IPC 的旧 runDir 只能指向 `<hatch-root>/<taskId>/run`，packageOutput 只能留在该任务目录；内部 authoring helper 不承担 IPC 授权。
 
@@ -95,18 +95,18 @@ Windows 的 `main` 与 `pet-resize-editor` 是按原生逻辑像素布局的画�
 | 窗口 | Capability | 当前权限消费者 |
 | --- | --- | --- |
 | `main` | `default.json` | 桌宠 click-through、置顶、移动 / 尺寸、拖拽 / resize、窗口查询与工具窗口创建；不授予 store、dialog 或 opener |
-| `pet-console` | `pet-console.json` | AI settings / 首启记录的 store load/reload/get/set/save；suite / backup open/save dialogs；许可证文件 reveal、AI 服务文档的 https open-url（scope 限 `https://*`）与资源路径解析；聊天 / 图库窗口创建及既有窗口 title/min-size 调整 |
-| `pet-chat` | `pet-chat.json` | AI settings store、附件 / app-tool open dialog、聊天 handoff、空间 / 控制台 launcher 与空间 unminimize；不授予 save dialog 或 opener |
-| `pet-quick-input` | `pet-quick-input.json` | AI settings / 首启记录 store、快速输入 show/hide/focus、聊天 / 控制台 launcher 与 handoff；不授予 dialog/opener |
+| `pet-console` | `pet-console.json` | suite / backup open/save dialogs；许可证文件 reveal、AI 服务文档的 https open-url（scope 限 `https://*`）与资源路径解析；聊天 / 图库窗口创建及既有窗口 title/min-size 调整 |
+| `pet-chat` | `pet-chat.json` | 附件 / app-tool open dialog、聊天 handoff、空间 / 控制台 launcher 与空间 unminimize；不授予 save dialog 或 opener |
+| `pet-quick-input` | `pet-quick-input.json` | 快速输入 show/hide/focus、聊天 / 控制台 launcher 与 handoff；不授予 dialog/opener |
 | `pet-resize-editor` | `pet-resize-editor.json` | resize handoff 的 event 生命周期、overlay outer-position / click-through / drag / close；不授予创建窗口、store、dialog/opener |
 | `pet-gallery-preview` | `pet-gallery-preview.json` | preferences 订阅与窗口 chrome；不授予创建窗口、store、dialog/opener |
-| `pet-story` | `pet-story.json` | AI settings store、故事窗口 show/focus 与控制台 launcher；产品入口仍受 Story feature policy 控制 |
+| `pet-story` | `pet-story.json` | 故事窗口 show/focus 与控制台 launcher；产品入口仍受 Story feature policy 控制 |
 | `pet-lab` | `pet-lab.json` | standalone lab 参考素材 open dialog 与窗口 chrome；日常 Lab launcher 仍复用 `pet-console` |
 | `pet-assistant-space` | `assistant-space.json` | preferences 订阅、空间窗口 title / drag / close；不授予创建窗口、store、dialog/opener |
 
-AI store 消费窗口（pet-console / pet-chat / pet-quick-input / pet-story）显式授予 `store:allow-reload`，供初始严格读取、写入前重读和跨窗口刷新使用。权限仍限对应 local-only 窗口；main 只在隔离 E2E overlay 中获得这组 store 权限。该补充属于权限变更，合入前按 AGENTS.md 由维护者在 PR 中人工确认。
+AI 设置的固定路径读写命令由应用 IPC 策略授权，使用方为 `main`、`pet-console`、`pet-chat`、`pet-quick-input` 和 `pet-story`。现有 store 插件权限保留供窗口权限探针验证。
 
-事件订阅同时保留 `core:event:allow-listen` 和 `allow-unlisten`；跨窗口 `.emit()` 使用 `allow-emit-to`。`WebviewWindow.getByLabel()` 经 `window|get_all_windows`，因此 launcher 保留 `allow-get-all-windows`。旧 `pet-assets` event-only capability 已合并到各自 profile；空间 launcher 的 unminimize 已归并到 chat profile。AI store 仍有真实消费者，只有图库 / Lab 的死权限移除；stock store 插件没有 path scope schema，本轮按调用窗口收窄而未迁移 AI settings repository。
+事件订阅同时保留 `core:event:allow-listen` 和 `allow-unlisten`。跨窗口 `.emit()` 使用 `allow-emit-to`。`WebviewWindow.getByLabel()` 经 `window|get_all_windows`，因此 launcher 保留 `allow-get-all-windows`。旧 `pet-assets` event-only capability 已合并到各自 profile，空间 launcher 的 unminimize 已归并到 chat profile。
 
 `opener:allow-open-url` 与 `reveal-item-in-dir` 的授权方式不同：插件对 `open_url` 命令校验 URL scope，只声明命令而不给匹配 scope 会在运行期返回 `ForbiddenUrl`。控制台因此用 `{ "identifier": "opener:allow-open-url", "allow": [{ "url": "https://*" }] }` 限定，只允许 https 文档链接经系统浏览器打开，不放开 `http:`、`mailto:` 或 `tel:`。
 
