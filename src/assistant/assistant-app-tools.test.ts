@@ -83,6 +83,7 @@ const sha256Hex = async (bytes: Uint8Array): Promise<string> => {
 function createHarness(overrides: Partial<AssistantAppToolExecutorOptions> = {}) {
 	const resolved: Array<{ requestId: string; result: Record<string, unknown> }> = [];
 	const receipts: Array<Record<string, unknown>> = [];
+	let currentSuiteId = 'pet-1';
 	const client = {
 		resolveAppTool: vi.fn(async (_suite: string, _task: string, requestId: string, result: Record<string, unknown>) => {
 			resolved.push({ requestId, result });
@@ -113,7 +114,7 @@ function createHarness(overrides: Partial<AssistantAppToolExecutorOptions> = {})
 		client: client as unknown as AssistantAppToolClient,
 		preferencesService: preferencesService as never,
 		preferencesOperations: { appendImportedSuite, setActiveSuiteId } as never,
-		getSuiteId: () => 'pet-1',
+		getSuiteId: () => currentSuiteId,
 		getWorkspacePath: () => '/workspace',
 		...overrides,
 	});
@@ -121,6 +122,7 @@ function createHarness(overrides: Partial<AssistantAppToolExecutorOptions> = {})
 		executor, client, resolved, receipts, snapshot,
 		setRevision: (next: number) => { revision = next; },
 		appendImportedSuite, setActiveSuiteId,
+		setCurrentSuiteId(next: string) { currentSuiteId = next; },
 	};
 }
 
@@ -465,8 +467,57 @@ describe('assistant app tool executor', () => {
 		}));
 		await waitUntil(() => harness.resolved.length > 0);
 		expect(harness.setActiveSuiteId).toHaveBeenCalledTimes(1);
+		expect(harness.setActiveSuiteId).toHaveBeenCalledWith(harness.snapshot.suiteLibrary.activeSuiteId, {
+			initiatingTaskId: 'task-1',
+		});
 		expect(harness.resolved[harness.resolved.length - 1].result).toMatchObject({ ok: true, code: 'ok' });
 		expect(harness.resolved[harness.resolved.length - 1].result.previousSuiteId).toBe(harness.snapshot.suiteLibrary.activeSuiteId);
+	});
+
+	it('resolves suite activation back to the originating suite after preferences publish the target', async () => {
+		const harness = createHarness();
+		const originSuiteId = harness.snapshot.suiteLibrary.activeSuiteId;
+		harness.setActiveSuiteId.mockImplementation(async () => {
+			harness.setCurrentSuiteId('suite-target');
+			return { status: 'committed' as const, snapshot: harness.snapshot };
+		});
+		harness.executor.observe(hostRequest({
+			tool: 'suite_activate',
+			kind: 'auto',
+			requestId: undefined,
+			suiteId: originSuiteId,
+		}));
+		await waitUntil(() => harness.resolved.length > 0);
+
+		expect(harness.client.resolveAppTool).toHaveBeenCalledWith(
+			originSuiteId,
+			'task-1',
+			'host-1',
+			expect.objectContaining({ ok: true, suiteId: originSuiteId, previousSuiteId: originSuiteId }),
+		);
+	});
+
+	it('routes a suite activation conflict back to the originating suite', async () => {
+		const harness = createHarness();
+		const originSuiteId = harness.snapshot.suiteLibrary.activeSuiteId;
+		harness.setActiveSuiteId.mockImplementation(async () => {
+			harness.setCurrentSuiteId('suite-target');
+			return { status: 'conflict' as const, reason: 'revision-conflict' } as never;
+		});
+		harness.executor.observe(hostRequest({
+			tool: 'suite_activate',
+			kind: 'auto',
+			requestId: undefined,
+			suiteId: originSuiteId,
+		}));
+		await waitUntil(() => harness.resolved.length > 0);
+
+		expect(harness.client.resolveAppTool).toHaveBeenCalledWith(
+			originSuiteId,
+			'task-1',
+			'host-1',
+			expect.objectContaining({ ok: false, code: 'revision-conflict' }),
+		);
 	});
 
 	it('fails an unknown confirm host request immediately instead of waiting', async () => {

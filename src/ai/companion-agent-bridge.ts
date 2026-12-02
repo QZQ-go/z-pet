@@ -1,4 +1,4 @@
-import { isAiChatAbortError, withAiChatCancellation } from './ai-chat-cancellation';
+import { getAiChatAbortReason, isAiChatAbortError, withAiChatCancellation } from './ai-chat-cancellation';
 import type { AiChatEvent, PetActionIntent } from './ai-chat-events';
 import { createChatCancelledEvent, createChatFailedEvent } from './ai-chat-events';
 import type { AiChatStreamMessage, AiChatTraceAppender } from './ai-gateway';
@@ -61,7 +61,8 @@ export function createCompanionAgentBridge(adapter: CompanionAgentAdapter): Comp
         // A completed turn stays terminal even if adapter iterator cleanup throws.
         if (terminated) return;
         if (request.signal?.aborted || isAiChatAbortError(error)) {
-          yield createChatCancelledEvent(turn);
+          const reason = getAiChatAbortReason(error);
+          yield createChatCancelledEvent({ ...turn, ...(reason ? { reason } : {}) });
           return;
         }
       }
@@ -109,6 +110,7 @@ function normalizeTurnEvent(event: AiChatEvent, turn: CompanionAgentTurn): AiCha
           }
         : undefined;
     case 'chat-cancelled':
+      return { type: event.type, conversationId, messageId, ...(event.reason ? { reason: event.reason } : {}) };
     case 'chat-completed':
       return { type: event.type, conversationId, messageId };
     case 'chat-failed': {

@@ -1130,8 +1130,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       if (disposed) return;
       companionName = next.name;
       if (next.suiteId !== suiteId) {
-        const previousSuite = suiteId;
-        const previousSnapshot = snapshot;
         generation += 1;
         readRevision += 1;
         clearTimeout(pollTimer);
@@ -1151,7 +1149,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         actionError = false;
         loading = Boolean(client && suiteId);
         disclosures.clear();
-        if (previousSuite) void stopSuite(previousSuite, previousSnapshot).catch(() => { /* Native window/turn cancellation also owns the stop boundary. */ });
         renderSlots();
         void refresh();
       } else renderSlots();

@@ -2,7 +2,7 @@
 
 > 状态：done（自有轮次、上下文与表现边界已落地；受支持桌面路线统一由 Pi 执行）
 > 维护人：qzq
-> 最后更新：2026-12-02（ZP-2026-0193 阶段一：会话级运行状态与反馈）
+> 最后更新：2026-12-03（ZP-2026-0193 阶段二：套组切换交接事务）
 
 ## 方向与事实源
 
@@ -12,7 +12,7 @@ Agent 产品与架构的一级开源对标为 OpenBitFun、OpenClaw、OpenCode�
 
 2026-09-15 已确认 [桌宠助理产品方向](../../product/桌宠助理产品说明.md) 与 [ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md)：自动自有空间、按任务访问外部资源、需审批 / 完全开放两档，工作与陪伴共用聊天入口。v1 已接入正式自有空间、任务内授权与工作记录；2026-09-18 扩展 read/write/edit/bash/grep/find/ls 和独立终端授权，具体边界见 [助理文件工作架构](./companion-assistant-workspace.done.md)。
 
-本文件描述已落地的聊天框架边界。当前调用链通过 Tauri Channel 返回增量事件，native registry 拥有请求取消与资源清理；macOS Apple Silicon / Windows x64 全部受支持 AI 路线由随包 Pi worker 执行。Agent 能力复用 Pi AI / Agent Core，z-pet 拥有会话、人格、上下文、权限、取消和 Pet Runtime 表现。聊天 worker protocol v9 将受控工具事实转换为 provider-neutral execution lifecycle；debug-only 动作建议只提供受控输入，presence、动作裁决和 Runtime 表现仍由 z-pet 拥有。ZP-2026-0193 阶段一已使完整聊天按会话保留活动回复、运行状态与反馈队列，切换查看会话不取消原轮次，显式停止定位当前会话；会话级原生任务与精确流取消见[助理工作空间架构](./companion-assistant-workspace.done.md)。窗口 owner 销毁、桌宠切换事务及完整恢复体验仍在 ZP-2026-0193 后续阶段实施。Pi 资源、Node 与能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，早期取消与表现验收见 [0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md) / [0024](../../tasks/done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md)，唯一执行层及跨平台补验见 [0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md)。
+本文件描述已落地的聊天框架边界。当前调用链通过 Tauri Channel 返回增量事件，native registry 拥有请求取消与资源清理；macOS Apple Silicon / Windows x64 全部受支持 AI 路线由随包 Pi worker 执行。Agent 能力复用 Pi AI / Agent Core，z-pet 拥有会话、人格、上下文、权限、取消和 Pet Runtime 表现。聊天 worker protocol v9 将受控工具事实转换为 provider-neutral execution lifecycle；debug-only 动作建议只提供受控输入，presence、动作裁决和 Runtime 表现仍由 z-pet 拥有。ZP-2026-0193 阶段一已使完整聊天按会话保留活动回复、运行状态与反馈队列，切换查看会话不取消原轮次，显式停止定位当前会话；阶段二由 preferences operation 与 native gate 协作完成 suite handoff，详见[助理工作空间架构](./companion-assistant-workspace.done.md)。执行 owner 仍绑定 view/controller 生命周期，窗口销毁后的持续执行、活动会话删除和完整侧栏恢复体验仍待 ZP-2026-0193 后续阶段实施。Pi 资源、Node 与能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，早期取消与表现验收见 [0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md) / [0024](../../tasks/done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md)，唯一执行层及跨平台补验见 [0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md)。
 
 2026-09-19 加入独立 `web_search`，默认 Exa 匿名 MCP，复用 native 授权、取消与工作事件；不扩大 Pi 路由矩阵。事实与限制见 [助理公共网页搜索](./companion-assistant-workspace.done.md#公共网页搜索)。
 
@@ -50,7 +50,7 @@ flowchart TD
 | `src-tauri/src/commands/ai/pi_transport.rs`、`pi_runtime.rs`、`streaming/pi.rs`、`ops/pi/` | macOS / Windows 全部受支持 AI 路线的 Pi 执行层（rust-genai transport 与 streaming 适配已随 ZP-2026-0129 退役删除）；protocol v7 严格校验共享文件 / 终端 / 搜索预算与独立动作预算，把工作工具事实归一化为 execution lifecycle；动作建议只在 debug、Pi、`pet-chat` / `pet-quick-input` owner 与显式参数同时满足时开放 |
 | `src-tauri/src/commands/ai/chat_diagnostics.rs`、`ops/read-chat-diagnostics.mjs` | 每次原生流式请求的关联摘要、debug 默认详细日志与只读查询；正文独立于低敏 SQLite 和普通诊断导出 |
 | `src-tauri/src/commands/assistant/` | 自有空间、任务记录、审批、权限和文本工具，独立于 provider 凭据与 Pet Runtime；`history` 在真实路径解析前分流 `zpet-history:/`，为 `pet-chat` 的受支持 Pi 助理任务（包括图片附件与看图工具轮次）提供当前 suite 的有界只读视图，查询由 `chat_database/history_view` 拥有 |
-| `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts` | 当前 suite 快照、按 conversationId 投影活动任务与授权、目标会话精确停止、权限与成果入口；套组切换交接仍由后续阶段补全 |
+| `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts` | 当前 suite 快照、按 conversationId 投影活动任务与授权、目标会话精确停止、权限与成果入口；suite handoff 由 preferences operation 与 native gate 协作 |
 | `src/chat/pet-chat-presence-feedback-router.ts`、`pet-chat-action-runtime-adapter.ts` | 按 round identity 和 active execution ID 归约 `working > thinking > expression > idle`；完整聊天为每会话维护 router 与 presentation；通过 trigger binding 明确 play / stop，不使用 toggle |
 | `src/chat/pet-chat-feedback-presentation.ts` | 每会话串行安排 working 与工具后 thinking 的翻面和 700 ms 稳定画面预算，再派发表情。取消、失败、换轮、切宠和页面卸载清理呈现与等待，文本和工具可独立推进 |
 | `src/chat/pet-chat-reply-controller.ts` | 按 session ID 保有活动回复，把事件转为对应会话的 UI、持久化、presence 和标题任务效果；AbortController 守住精确取消与迟到事件 |

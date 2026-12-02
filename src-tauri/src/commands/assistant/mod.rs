@@ -305,6 +305,10 @@ struct Suite {
     /// 已同意生成计划的花费范围（ZP-2026-0183）；仅存内存，重启后保守失效。
     approved_generation_plans: Vec<app_tools::ApprovedGenerationPlan>,
     active: HashMap<String, Active>,
+    /// 桌宠切换期间阻止旧 suite 接收新任务；由 suite 状态锁与任务创建串行化。
+    suite_handoff_token: Option<String>,
+    /// 交接目标绑定到当前 gate，允许新 WebView 对同一目标恢复 canonical token。
+    suite_handoff_target_id: Option<String>,
 }
 impl Suite {
     /// 登记一个对文件工具整体私有的根（含其规范化别名）。
@@ -540,6 +544,8 @@ fn suite(profile_home: &Path, id: &str) -> Result<Shared, String> {
         tasks: stored.tasks,
         approved_generation_plans: Vec::new(),
         active: HashMap::new(),
+        suite_handoff_token: None,
+        suite_handoff_target_id: None,
     };
     state.persist()?;
     let state = Arc::new(Mutex::new(state));
@@ -589,6 +595,268 @@ fn app_suite(app: &tauri::AppHandle, suite_id: &str) -> Result<Shared, String> {
         locked.protect_credentials(&profile);
     }
     Ok(state)
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SuiteHandoffState {
+    pub token: String,
+    pub request_ids: Vec<String>,
+}
+
+/// 在同一 suite mutex 下为桌宠切换建立任务准入屏障。
+/// 同一目标可从新 WebView 恢复原 token；不同目标不能取代当前 handoff。
+pub(crate) fn begin_suite_handoff(
+    profile_home: &Path,
+    suite_id: &str,
+    target_suite_id: &str,
+    token: &str,
+) -> Result<SuiteHandoffState, String> {
+    if !valid_id(token) || !valid_id(target_suite_id) {
+        return Err("invalid-handoff-identity".into());
+    }
+    let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+    let state = suite(profile_home, suite_id)?;
+    acquire_suite_handoff(&state, target_suite_id, token)
+}
+
+fn acquire_suite_handoff(
+    state: &Shared,
+    target_suite_id: &str,
+    requested_token: &str,
+) -> Result<SuiteHandoffState, String> {
+    let mut locked = state.lock().map_err(|_| "state-unavailable")?;
+    match locked.suite_handoff_token.as_deref() {
+        Some(current) if locked.suite_handoff_target_id.as_deref() == Some(target_suite_id) => {
+            Ok(SuiteHandoffState {
+                token: current.to_owned(),
+                request_ids: active_handoff_request_ids(&locked),
+            })
+        }
+        Some(_) => Err("suite-handoff-active".into()),
+        None => {
+            locked.suite_handoff_token = Some(requested_token.to_owned());
+            locked.suite_handoff_target_id = Some(target_suite_id.to_owned());
+            Ok(SuiteHandoffState {
+                token: requested_token.to_owned(),
+                request_ids: active_handoff_request_ids(&locked),
+            })
+        }
+    }
+}
+
+fn active_handoff_request_ids(suite: &Suite) -> Vec<String> {
+    let suite_key = suite.directory.to_string_lossy();
+    let mut ids = crate::commands::ai::active_stream_requests_for_suite(&suite_key);
+    // Keep tasks started by native tests or an older in-process route visible too.
+    let mut known: HashSet<String> = ids.iter().cloned().collect();
+    for id in suite.active.keys() {
+        if known.insert(id.clone()) {
+            ids.push(id.clone());
+        }
+    }
+    ids.sort();
+    ids
+}
+
+/// 仅 handoff owner 可解除准入屏障。
+pub(crate) fn end_suite_handoff(
+    profile_home: &Path,
+    suite_id: &str,
+    token: &str,
+) -> Result<(), String> {
+    let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+    let state = suite(profile_home, suite_id)?;
+    release_suite_handoff(&state, token)
+}
+
+fn release_suite_handoff(state: &Shared, token: &str) -> Result<(), String> {
+    let mut locked = state.lock().map_err(|_| "state-unavailable")?;
+    match locked.suite_handoff_token.as_deref() {
+        Some(current) if current == token => {
+            locked.suite_handoff_token = None;
+            locked.suite_handoff_target_id = None;
+            Ok(())
+        }
+        Some(_) => Err("handoff-token-mismatch".into()),
+        None => Err("suite-handoff-not-active".into()),
+    }
+}
+
+fn release_committed_handoff_for_target(state: &Shared, active_suite_id: &str) -> bool {
+    let Ok(mut locked) = state.lock() else {
+        return false;
+    };
+    if locked.suite_handoff_target_id.as_deref() != Some(active_suite_id)
+        || locked.suite_handoff_token.is_none()
+    {
+        return false;
+    }
+    locked.suite_handoff_token = None;
+    locked.suite_handoff_target_id = None;
+    true
+}
+
+fn release_committed_suite_handoffs(active_suite_id: &str) -> Result<usize, String> {
+    let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+    let profile = crate::profile::Profile::detect()?;
+    release_committed_suite_handoffs_at(profile.home(), &profile.data_root(), active_suite_id)
+}
+
+fn release_committed_suite_handoffs_at(
+    profile_home: &Path,
+    preferences_root: &Path,
+    active_suite_id: &str,
+) -> Result<usize, String> {
+    let profile_home = profile_home.canonicalize().map_err(|_| "workspace-unavailable")?;
+    let preferences = match crate::commands::preferences::PreferencesStore::new(preferences_root).load() {
+        crate::commands::preferences::LoadStatus::Ready { preferences, .. } => preferences,
+        _ => return Err("preferences-unavailable".into()),
+    };
+    if preferences["suiteLibrary"]["activeSuiteId"].as_str() != Some(active_suite_id) {
+        return Err("active-suite-mismatch".into());
+    }
+    let states: Vec<_> = registry()
+        .lock()
+        .map_err(|_| "state-unavailable")?
+        .values()
+        .cloned()
+        .collect();
+    Ok(states
+        .iter()
+        .filter(|state| {
+            let belongs_to_profile = state
+                .lock()
+                .is_ok_and(|suite| suite.home == profile_home);
+            belongs_to_profile && release_committed_handoff_for_target(state, active_suite_id)
+        })
+        .count())
+}
+
+fn stop_request_for_suite_handoff(
+    state: &Shared,
+    request_id: &str,
+    token: &str,
+) -> Result<String, String> {
+    let mut locked = state.lock().map_err(|_| "state-unavailable")?;
+    if locked.suite_handoff_token.as_deref() != Some(token) {
+        return Err("handoff-token-mismatch".into());
+    }
+    let suite_key = locked.directory.to_string_lossy().into_owned();
+    let owner = match crate::commands::ai::cancel_stream_for_suite_request(&suite_key, request_id) {
+        Ok(owner) => owner,
+        Err(_) => {
+            let Some(active) = locked.active.get(request_id) else {
+                return Err("request-not-active".into());
+            };
+            let owner = active.owner.clone();
+            if !matches!(owner.as_str(), "pet-chat" | "pet-quick-input") {
+                return Err("request-owner-not-allowed".into());
+            }
+            crate::commands::ai::cancel_stream_for_request(&owner, request_id);
+            owner
+        }
+    };
+    if locked.active.contains_key(request_id) {
+        locked.finish(
+            request_id,
+            "interrupted",
+            crate::commands::ai::is_shutting_down(),
+        );
+    }
+    Ok(owner)
+}
+
+/// Hold Suite before Registry for the same order used by handoff enumeration and cancellation.
+pub(crate) fn with_suite_stream_admission<T, E>(
+    suite_id: &str,
+    register: impl FnOnce(&str) -> Result<T, E>,
+) -> Result<Result<T, E>, String> {
+    let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+    let profile = crate::profile::Profile::detect()?;
+    with_suite_stream_admission_at(profile.home(), suite_id, register)
+}
+
+pub(crate) fn with_suite_stream_admission_at<T, E>(
+    profile_home: &Path,
+    suite_id: &str,
+    register: impl FnOnce(&str) -> Result<T, E>,
+) -> Result<Result<T, E>, String> {
+    let state = suite(profile_home, suite_id)?;
+    let locked = state.lock().map_err(|_| "state-unavailable")?;
+    if locked.suite_handoff_token.is_some() {
+        return Err("suite-handoff-in-progress".into());
+    }
+    let suite_key = locked.directory.to_string_lossy().into_owned();
+    Ok(register(&suite_key))
+}
+
+fn check_suite_handoff_window(label: &str) -> Result<(), String> {
+    if matches!(label, "main" | "pet-chat" | "pet-console") {
+        Ok(())
+    } else {
+        Err("assistant-window-not-allowed".into())
+    }
+}
+
+#[tauri::command]
+pub(crate) fn assistant_begin_suite_handoff(
+    window: WebviewWindow,
+    suite_id: String,
+    target_suite_id: String,
+    token: String,
+) -> Result<SuiteHandoffState, String> {
+    check_suite_handoff_window(window.label())?;
+    begin_suite_handoff(&profile_home()?, &suite_id, &target_suite_id, &token)
+}
+
+#[tauri::command]
+pub(crate) async fn assistant_stop_suite_handoff_request(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    suite_id: String,
+    request_id: String,
+    token: String,
+) -> Result<(), String> {
+    check_suite_handoff_window(window.label())?;
+    let state = app_suite(&app, &suite_id)?;
+    let suite_key = state
+        .lock()
+        .map_err(|_| "state-unavailable")?
+        .directory
+        .to_string_lossy()
+        .into_owned();
+    stop_request_for_suite_handoff(&state, &request_id, &token)?;
+    if crate::commands::ai::wait_for_suite_stream_request_drain(
+        &suite_key,
+        &request_id,
+        std::time::Duration::from_secs(5),
+    )
+    .await
+    {
+        Ok(())
+    } else {
+        Err("request-stop-timeout".into())
+    }
+}
+
+#[tauri::command]
+pub(crate) fn assistant_end_suite_handoff(
+    window: WebviewWindow,
+    suite_id: String,
+    token: String,
+) -> Result<(), String> {
+    check_suite_handoff_window(window.label())?;
+    end_suite_handoff(&profile_home()?, &suite_id, &token)
+}
+
+#[tauri::command]
+pub(crate) fn assistant_release_committed_suite_handoffs(
+    window: WebviewWindow,
+    active_suite_id: String,
+) -> Result<usize, String> {
+    check_suite_handoff_window(window.label())?;
+    release_committed_suite_handoffs(&active_suite_id)
 }
 
 pub(crate) fn verify_inbox_package_path(path: &Path) -> Result<(), String> {
@@ -827,9 +1095,15 @@ fn begin_task_at_with_chat_origin(
         if spaces::suite_removed(local_root, suite_id) {
             return Err("suite-removed".into());
         }
+        if preferences_active_suite_id(local_root).is_some_and(|active_id| active_id != suite_id) {
+            return Err("suite-inactive".into());
+        }
     }
     let state = suite(root, suite_id)?;
     let mut locked = state.lock().map_err(|_| "state-unavailable")?;
+    if locked.suite_handoff_token.is_some() {
+        return Err("suite-handoff-in-progress".into());
+    }
     let active_task_conflicts = locked.active.keys().any(|active_id| {
         let active_conversation_id = locked
             .tasks
@@ -1065,6 +1339,9 @@ impl TaskGuard {
     ) -> Result<PreparedOperation, Value> {
         let result = self.authorize_inner(name, args, cancel).await;
         if let Err(error) = &result {
+            if error["code"] == "suite-inactive" {
+                return result;
+            }
             if let Ok(mut state) = self.state.lock() {
                 let attempt = state.active.get(&self.id).map_or(0, |a| a.attempts);
                 let path = if history::is_target(args) {
@@ -1122,10 +1399,10 @@ impl TaskGuard {
         }
         let parsed = {
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-            if self.preferences_root.as_deref().is_some_and(|root| {
-                suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+            if let Some(error) = self.preferences_root.as_deref().and_then(|root| {
+                suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.id)
             }) {
-                return Err(fail("suite-removed"));
+                return Err(fail(error));
             }
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             let active = state
@@ -1198,10 +1475,10 @@ impl TaskGuard {
         };
         let (scope, identity, target_identity, wait) = {
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-            if self.preferences_root.as_deref().is_some_and(|root| {
-                suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+            if let Some(error) = self.preferences_root.as_deref().and_then(|root| {
+                suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.id)
             }) {
-                return Err(fail("suite-removed"));
+                return Err(fail(error));
             }
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             state.permitted_path(&parsed.path).map_err(fail)?;
@@ -1283,10 +1560,10 @@ impl TaskGuard {
         if let Some(receiver) = wait {
             let allowed = tokio::select! {biased;_ = cancel.changed()=>{self.finish("cancelled");return Err(fail("cancelled"));},answer=receiver=>answer.unwrap_or(false)};
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-            if self.preferences_root.as_deref().is_some_and(|root| {
-                suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+            if let Some(error) = self.preferences_root.as_deref().and_then(|root| {
+                suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.id)
             }) {
-                return Err(fail("suite-removed"));
+                return Err(fail(error));
             }
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             let active = state
@@ -1324,10 +1601,10 @@ impl TaskGuard {
             return Err(fail("cancelled"));
         }
         let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-        if self.preferences_root.as_deref().is_some_and(|root| {
-            suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+        if let Some(error) = self.preferences_root.as_deref().and_then(|root| {
+            suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.id)
         }) {
-            return Err(fail("suite-removed"));
+            return Err(fail(error));
         }
         Ok(PreparedOperation::File(PreparedFileOperation {
             process_sessions: self.process_sessions.clone(),
@@ -1405,6 +1682,9 @@ impl TaskGuard {
     ) -> Result<PreparedAppOperation, Value> {
         let result = self.authorize_app_tool_inner(name, args, cancel).await;
         if let Err(error) = &result {
+            if error["code"] == "suite-inactive" {
+                return result;
+            }
             let audit_context = ParsedAppTool::new(name, args)
                 .ok()
                 .map(|parsed| parsed.audit_context())
@@ -1452,10 +1732,10 @@ impl TaskGuard {
         }
         let (mut plan, attempt, audit_context) = {
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-            if self.preferences_root.as_deref().is_some_and(|root| {
-                suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+            if let Some(error) = self.preferences_root.as_deref().and_then(|root| {
+                suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.id)
             }) {
-                return Err(fail("suite-removed"));
+                return Err(fail(error));
             }
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             let active = state
@@ -1904,10 +2184,9 @@ impl PreparedFileOperation {
         let Some(root) = self.preferences_root.as_deref() else {
             return Ok(());
         };
-        if suite_removed_after_commit(root, &self.suite_id, &self.state, &self.task_id) {
-            Err("suite-removed")
-        } else {
-            Ok(())
+        match suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.task_id) {
+            Some(error) => Err(error),
+            None => Ok(()),
         }
     }
     fn prepare(&self, cancelled: &impl Fn() -> bool) -> Result<ExecutionContext, &'static str> {
@@ -2075,8 +2354,8 @@ impl PreparedFileOperation {
             result = fail("result-too-large");
         }
         let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-        let removed = self.preferences_root.as_deref().is_some_and(|root| {
-            suite_removed_after_commit(root, &self.suite_id, &self.state, &self.task_id)
+        let suite_error = self.preferences_root.as_deref().and_then(|root| {
+            suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.task_id)
         });
         let Ok(mut state) = self.state.lock() else {
             return fail("state-unavailable");
@@ -2130,11 +2409,7 @@ impl PreparedFileOperation {
         if state.persist().is_err() {
             result["recordWarning"] = json!("state-write-failed");
         }
-        if removed {
-            fail("suite-removed")
-        } else {
-            result
-        }
+        suite_error.map_or(result, fail)
     }
     /// Controlled attachment reads report the logical reference, never the
     /// AppLocalData file path. Plain file reads keep their real path.
@@ -2297,6 +2572,45 @@ fn suite_removed_after_commit(root: &Path, suite_id: &str, state: &Shared, task_
         state.finish(task_id, "cancelled", false);
     }
     true
+}
+
+fn preferences_active_suite_id(root: &Path) -> Option<String> {
+    match crate::commands::preferences::PreferencesStore::new(root).load() {
+        crate::commands::preferences::LoadStatus::Ready { preferences, .. } => preferences
+            ["suiteLibrary"]["activeSuiteId"]
+            .as_str()
+            .map(str::to_owned),
+        _ => None,
+    }
+}
+
+fn suite_inactive_after_commit(root: &Path, suite_id: &str, state: &Shared, task_id: &str) -> bool {
+    // A temporarily unreadable preferences store cannot safely infer an active suite.
+    let Some(active_suite_id) = preferences_active_suite_id(root) else {
+        return false;
+    };
+    if active_suite_id == suite_id {
+        return false;
+    }
+    if let Ok(mut state) = state.lock() {
+        state.finish(task_id, "cancelled", false);
+    }
+    true
+}
+
+fn suite_execution_error_after_commit(
+    root: &Path,
+    suite_id: &str,
+    state: &Shared,
+    task_id: &str,
+) -> Option<&'static str> {
+    if suite_removed_after_commit(root, suite_id, state, task_id) {
+        Some("suite-removed")
+    } else if suite_inactive_after_commit(root, suite_id, state, task_id) {
+        Some("suite-inactive")
+    } else {
+        None
+    }
 }
 
 fn snapshot_of(state: &Suite) -> Snapshot {
@@ -2765,8 +3079,8 @@ pub(crate) async fn assistant_hatch_start_execute(
     let data_root = profile.data_root();
     let result = {
         let _lifecycle = crate::commands::suite_lifecycle::read_guard();
-        if suite_removed_after_commit(&data_root, &suite_id, &state, &task_id) {
-            return Err("suite-removed".to_owned());
+        if let Some(error) = suite_execution_error_after_commit(&data_root, &suite_id, &state, &task_id) {
+            return Err(error.to_owned());
         }
         let mut locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
         let prepared = claim_hatch_start(&mut locked, &task_id, &request_id)?;

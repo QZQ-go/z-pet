@@ -622,6 +622,22 @@ describe("Tauri AI text chat runner", () => {
     expect(caught).toMatchObject({ name: "AbortError" })
   })
 
+  test("preserves suite-switch cancellation reason from the native stream", async () => {
+    const channel = installNativeChannelHarness()
+    const runner = createTauriAiTextStreamRunner({
+      async streamInvoke() {
+        channel.emit(0, { type: "cancelled", cancellationReason: "suite-switch" })
+      },
+    })
+    let caught: unknown
+    try {
+      await collectText(runner(baseRequest))
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toMatchObject({ name: "AbortError", chatCancellationReason: "suite-switch" })
+  })
+
   test("maps native error categories to AiTextStreamError", async () => {
     const traceEvents: unknown[] = []
     const runner = createTauriAiTextStreamRunner({

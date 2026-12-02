@@ -1,10 +1,22 @@
+import type { AiChatCancellationReason } from './ai-chat-events'
+
+type AiChatAbortError = DOMException & { chatCancellationReason?: AiChatCancellationReason }
+
 // Keep cancellation separate from provider errors; never expose an arbitrary signal.reason.
-export function createAiChatAbortError(): DOMException {
-  return new DOMException('Chat request cancelled', 'AbortError')
+export function createAiChatAbortError(reason?: AiChatCancellationReason): DOMException {
+  const error = new DOMException('Chat request cancelled', 'AbortError') as AiChatAbortError
+  if (reason) error.chatCancellationReason = reason
+  return error
 }
 
 export function isAiChatAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError'
+}
+
+export function getAiChatAbortReason(error: unknown): AiChatCancellationReason | undefined {
+  return isAiChatAbortError(error)
+    ? (error as AiChatAbortError).chatCancellationReason
+    : undefined
 }
 
 export function throwIfAiChatAborted(signal?: AbortSignal): void {

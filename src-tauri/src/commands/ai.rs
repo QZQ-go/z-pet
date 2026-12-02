@@ -19,9 +19,12 @@ pub(crate) use pi_runtime::check_installed_runtime as check_pi_runtime;
 pub(crate) use pi_runtime::initialize as initialize_pi_runtime;
 pub(crate) use pi_transport::ImageAnalysisRoute;
 pub(crate) use streaming::{
-    cancel_stream_for_request, cancel_streams_for_window, has_active_streams, is_shutting_down,
-    shutdown_streams, wait_for_stream_shutdown,
+    active_stream_requests_for_suite, cancel_stream_for_request, cancel_stream_for_suite_request,
+    cancel_streams_for_window, has_active_streams, is_shutting_down,
+    wait_for_suite_stream_request_drain, shutdown_streams, wait_for_stream_shutdown,
 };
+#[cfg(test)]
+pub(crate) use streaming::{cancellation_reason, register_test_stream_for_suite};
 
 /// ZP-2026-0159 C：assistant broker 内的委托分析子请求入口。父任务的取消
 /// 信号贯穿子 worker；凭据只在原生边界解析，不进入 worker 或工具结果。

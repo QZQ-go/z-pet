@@ -332,6 +332,278 @@ fn tasks_without_conversation_identity_remain_suite_exclusive() {
     assert!(matches!(legacy, Err(error) if error == "task-already-active"));
 }
 
+#[test]
+fn suite_handoff_blocks_new_tasks_until_the_owner_releases_its_token() {
+    let f = Fixture::new();
+    let root = f.0.join("app");
+    let first = begin_task_at_with_chat_origin(
+        &root,
+        "pet-1",
+        "active-before-handoff",
+        "pet-chat",
+        "existing work",
+        Some("conversation-a"),
+        Some("message-a"),
+        None,
+        None,
+    )
+    .unwrap();
+    let handoff = begin_suite_handoff(&root, "pet-1", "pet-2", "handoff-1").unwrap();
+    assert_eq!(handoff.request_ids.len(), 1);
+    assert_eq!(handoff.token, "handoff-1");
+    let resumed = begin_suite_handoff(&root, "pet-1", "pet-2", "new-webview-token").unwrap();
+    assert_eq!(resumed.token, "handoff-1");
+    assert_eq!(resumed.request_ids, handoff.request_ids);
+
+    let blocked = begin_task_at_with_chat_origin(
+        &root,
+        "pet-1",
+        "blocked-task",
+        "pet-chat",
+        "work",
+        Some("conversation-a"),
+        Some("message-a"),
+        None,
+        None,
+    );
+    assert!(matches!(blocked, Err(error) if error == "suite-handoff-in-progress"));
+
+    assert!(matches!(
+        end_suite_handoff(&root, "pet-1", "wrong-token"),
+        Err(error) if error == "handoff-token-mismatch"
+    ));
+    assert!(matches!(
+        stop_request_for_suite_handoff(&first.state, "active-before-handoff", "wrong-token"),
+        Err(error) if error == "handoff-token-mismatch"
+    ));
+    assert!(matches!(
+        begin_suite_handoff(&root, "pet-1", "pet-3", "handoff-2"),
+        Err(error) if error == "suite-handoff-active"
+    ));
+
+    assert_eq!(
+        stop_request_for_suite_handoff(&first.state, "active-before-handoff", "handoff-1").unwrap(),
+        "pet-chat"
+    );
+    assert!(!first.state.lock().unwrap().active.contains_key("active-before-handoff"));
+    drop(first);
+    assert!(begin_suite_handoff(&root, "pet-1", "pet-2", "new-webview-token")
+        .unwrap()
+        .request_ids
+        .is_empty());
+    end_suite_handoff(&root, "pet-1", "handoff-1").unwrap();
+    let allowed = begin_task_at_with_chat_origin(
+        &root,
+        "pet-1",
+        "allowed-task",
+        "pet-chat",
+        "work",
+        Some("conversation-a"),
+        Some("message-a"),
+        None,
+        None,
+    );
+    assert!(allowed.is_ok());
+}
+
+#[test]
+fn suite_handoff_recovery_adopts_canonical_token_and_releases_only_committed_target() {
+    let f = Fixture::new();
+    let root = f.0.join("app");
+    let initial = begin_suite_handoff(&root, "pet-old", "pet-new", "webview-token").unwrap();
+    assert_eq!(initial.token, "webview-token");
+
+    let resumed = begin_suite_handoff(&root, "pet-old", "pet-new", "replacement-webview-token")
+        .unwrap();
+    assert_eq!(resumed.token, "webview-token");
+    assert!(matches!(
+        begin_suite_handoff(&root, "pet-old", "pet-other", "other-token"),
+        Err(error) if error == "suite-handoff-active"
+    ));
+
+    let state = suite(&root, "pet-old").unwrap();
+    assert!(!release_committed_handoff_for_target(&state, "pet-other"));
+    assert!(state.lock().unwrap().suite_handoff_token.is_some());
+    assert!(release_committed_handoff_for_target(&state, "pet-new"));
+    assert!(state.lock().unwrap().suite_handoff_token.is_none());
+}
+
+#[test]
+fn committed_handoff_recovery_requires_matching_canonical_active_suite() {
+    let f = Fixture::new();
+    let profile_home = f.0.join("app");
+    let preferences_root = crate::profile::data_directory(&profile_home);
+    let store = crate::commands::preferences::PreferencesStore::new(&preferences_root);
+    let preferences = serde_json::json!({
+        "suiteLibrary": { "activeSuiteId": "pet-new", "suites": [] }
+    });
+    assert!(matches!(
+        store.initialize_default(&crate::commands::preferences::InitializeDefaultRequest {
+            install_preferences: &preferences,
+        }),
+        crate::commands::preferences::InitializeDefaultOutcome::Ready { .. }
+    ));
+
+    begin_suite_handoff(&profile_home, "pet-old", "pet-new", "handoff-token").unwrap();
+    assert!(matches!(
+        release_committed_suite_handoffs_at(&profile_home, &preferences_root, "pet-other"),
+        Err(error) if error == "active-suite-mismatch"
+    ));
+    let state = suite(&profile_home, "pet-old").unwrap();
+    assert!(state.lock().unwrap().suite_handoff_token.is_some());
+    assert_eq!(
+        release_committed_suite_handoffs_at(&profile_home, &preferences_root, "pet-new").unwrap(),
+        1
+    );
+    assert!(state.lock().unwrap().suite_handoff_token.is_none());
+}
+
+#[tokio::test]
+async fn task_cannot_use_old_suite_tools_after_canonical_suite_activation() {
+    let f = Fixture::new();
+    let profile_home = f.0.join("app");
+    let preferences_root = crate::profile::data_directory(&profile_home);
+    let store = crate::commands::preferences::PreferencesStore::new(&preferences_root);
+    let initial = serde_json::json!({
+        "suiteLibrary": {
+            "activeSuiteId": "pet-old",
+            "suites": [{"id":"pet-old"}, {"id":"pet-new"}]
+        }
+    });
+    assert!(matches!(
+        store.initialize_default(&crate::commands::preferences::InitializeDefaultRequest {
+            install_preferences: &initial,
+        }),
+        crate::commands::preferences::InitializeDefaultOutcome::Ready { .. }
+    ));
+    let mut task = begin_task_at_with_chat_origin(
+        &profile_home,
+        "pet-old",
+        "suite-activation-turn",
+        "pet-chat",
+        "switch suites",
+        Some("conversation-old"),
+        Some("message-old"),
+        Some(preferences_root.clone()),
+        None,
+    )
+    .unwrap();
+
+    let mut next = initial;
+    next["suiteLibrary"]["activeSuiteId"] = serde_json::json!("pet-new");
+    let outcome = store.commit(&crate::commands::preferences::CommitRequest {
+        expected_revision: 0,
+        operation_id: "activate-pet-new",
+        mutation: crate::commands::preferences::PreferencesMutationIdentity {
+            kind: "app-field".into(),
+            fingerprint: "activation-fingerprint".into(),
+            target_suite_id: None,
+        },
+        next_preferences: &next,
+    });
+    assert!(matches!(outcome, crate::commands::preferences::CommitOutcome::Committed { .. }));
+
+    let (_sender, mut cancel) = watch::channel(false);
+    let error = match task
+        .authorize("read", &json!({"path":"notes.md"}), &mut cancel)
+        .await
+    {
+        Err(error) => error,
+        Ok(_) => panic!("old suite must reject further tools after activation"),
+    };
+    assert_eq!(error["code"], "suite-inactive");
+    assert!(!task.state.lock().unwrap().active.contains_key("suite-activation-turn"));
+}
+
+#[test]
+fn suite_handoff_ipc_is_limited_to_chat_and_console_windows() {
+    assert!(check_suite_handoff_window("main").is_ok());
+    assert!(check_suite_handoff_window("pet-chat").is_ok());
+    assert!(check_suite_handoff_window("pet-console").is_ok());
+    assert!(check_suite_handoff_window("pet-quick-input").is_err());
+}
+
+#[test]
+fn suite_handoff_stop_uses_the_active_tasks_window_owner() {
+    let f = Fixture::new();
+    let root = f.0.join("app");
+    let quick_input_task = begin_task_at_with_chat_origin(
+        &root,
+        "pet-1",
+        "quick-input-task",
+        "pet-quick-input",
+        "quick work",
+        Some("conversation-quick"),
+        Some("message-quick"),
+        None,
+        None,
+    )
+    .unwrap();
+    begin_suite_handoff(&root, "pet-1", "pet-2", "handoff-quick").unwrap();
+
+    let owner = stop_request_for_suite_handoff(&quick_input_task.state, "quick-input-task", "handoff-quick").unwrap();
+    assert_eq!(owner, "pet-quick-input");
+    assert!(!quick_input_task.state.lock().unwrap().active.contains_key("quick-input-task"));
+    assert_eq!(quick_input_task.state.lock().unwrap().tasks.last().unwrap().status, "interrupted");
+}
+
+#[test]
+fn suite_handoff_admits_and_cancels_plain_chat_streams() {
+    let f = Fixture::new();
+    let root = f.0.join("app");
+    let mut suite_key = String::new();
+    let stream = crate::commands::assistant::with_suite_stream_admission_at(
+        &root,
+        "pet-1",
+        |key| {
+            suite_key = key.to_owned();
+            crate::commands::ai::register_test_stream_for_suite(
+                "pet-chat",
+                "plain-chat-request",
+                key,
+            )
+        },
+    )
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(
+        begin_suite_handoff(&root, "pet-1", "pet-2", "plain-handoff")
+            .unwrap()
+            .request_ids,
+        vec!["plain-chat-request"]
+    );
+    let rejected = crate::commands::assistant::with_suite_stream_admission_at(
+        &root,
+        "pet-1",
+        |key| {
+            crate::commands::ai::register_test_stream_for_suite(
+                "pet-chat",
+                "late-plain-request",
+                key,
+            )
+        },
+    );
+    assert!(matches!(rejected, Err(error) if error == "suite-handoff-in-progress"));
+
+    let state = suite(&root, "pet-1").unwrap();
+    assert_eq!(
+        stop_request_for_suite_handoff(&state, "plain-chat-request", "plain-handoff").unwrap(),
+        "pet-chat"
+    );
+    assert!(*stream.receiver.borrow());
+    assert_eq!(
+        crate::commands::ai::cancellation_reason("pet-chat", "plain-chat-request"),
+        Some("suite-switch")
+    );
+    drop(stream);
+    assert!(begin_suite_handoff(&root, "pet-1", "pet-2", "plain-handoff")
+        .unwrap()
+        .request_ids
+        .is_empty());
+    end_suite_handoff(&root, "pet-1", "plain-handoff").unwrap();
+}
+
 #[tokio::test]
 async fn quick_input_can_start_a_full_task_without_changing_suite_permission() {
     let f = Fixture::new();

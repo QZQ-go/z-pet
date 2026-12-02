@@ -4,7 +4,7 @@ Priority: P1
 Title: 会话执行生命周期独立化
 Owner: qzq
 Created: 2026-12-02
-Updated: 2026-12-02
+Updated: 2026-12-03
 Scope: chat-session / assistant-task-lifecycle / pet-switch / multi-session-execution
 Source: 2026-12-02 用户确认会话拥有独立生命态、切换桌宠批量中断及并发由用户管理
 Parent: -
@@ -18,8 +18,9 @@ Related: docs/KB/decisions/0014-conversation-execution-lifecycle.md、docs/draft
 
 ## 当前交接摘要
 
-- 阶段一已于 2026-12-02 完成并提交。完整聊天切换查看会话不取消回复，按会话投影忙碌与 Presence，授权和停止定位当前会话；原生不同会话任务可并行，精确停止不影响其他会话。阶段提交：`cb77a4ed`（任务进入 doing）。
-- 剩余实施包括桌宠切换的阻止新任务、全量取消、确认与失败重试事务，窗口 owner 隐藏/重开生命周期，活动会话删除，跨会话完成/中断状态投影与综合验收。当前窗口 owner 销毁仍会中断活动回复，因此整体目标尚未完成。
+- 阶段一已于 2026-12-02 完成并提交，代码提交为 `a0c9f8ca`；`cb77a4ed` 记录任务进入 doing。完整聊天切换查看会话不取消回复，按会话投影忙碌与 Presence，授权和停止定位当前会话；原生不同会话任务可并行，精确停止不影响其他会话。
+- 阶段二在当前工作树完成实现并通过阶段验证，待阶段性提交。套组身份切换、创建、复制及删除活动套组后的回落共用原生准入屏障；屏障枚举套组内流请求，逐个精确取消并等待注册表排空，全部确认后才提交新身份。停止或提交失败保留旧身份与可重入 token；WebView 重建可恢复同一目标的 handoff，成功提交后按当前 profile 的 canonical activeSuite 恢复释放遗留屏障。发起切换的助理任务保留操作回执，其旧 suite 后续工具动作被拒绝。
+- 剩余实施包括稳定的跨 view/controller 执行 owner、活动会话删除事务、跨会话完成/中断侧栏状态投影与综合验收。当前 view dispose / pagehide 仍会中断活动回复，因此整体目标尚未完成。
 - 已确认：隐藏桌宠、关闭或收起聊天、切换或新建会话均不影响已启动轮次；停止只针对当前会话；切换桌宠中断旧桌宠名下全部未结束轮次并撤销待处理授权。
 - 应用进程退出继续遵循 ZP-2026-0186，终止活动任务，重启后标记中断且不自动恢复。
 - 方案设计于 2026-12-02 完成，任务随后由 ready 转入 doing。产品裁决见 [ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md)，完整边界与竞品证据见 [会话执行生命周期方案](../../draft/conversation-execution-lifecycle-proposal.md)。
@@ -34,6 +35,14 @@ Related: docs/KB/decisions/0014-conversation-execution-lifecycle.md、docs/draft
 - 助理：任务状态、授权投影与停止均按 conversationId 过滤。旧任务缺少会话身份时只在未选择会话的兼容上下文展示，不向已选中的其他会话猜测归属。
 - 原生：同一 suite 不同 conversationId 可并行活动，同一会话仍保持单活动任务；缺少会话身份的调用保留 suite-wide 独占；停止只取消匹配 task/request 的 stream。
 - 验收：`npm test` 通过（6254 passed，2 skipped）；`npm run build` 通过；前端定向测试 234/234 通过；Rust 四项新增定向测试通过；`npm run docs:check` 在路径同步后通过。本阶段之外仍需完成窗口 owner 与桌宠交接生命周期后，才能验收整体目标。
+
+### 阶段二：套组切换交接事务（实现完成，待阶段提交，2026-12-03）
+
+- 前端交接统一包住直接切换、创建、复制、活动套组删除后的回落，以及助理 `suite_activate`。发起切换的任务 ID 从待停止集合排除，工具结果按发起时的旧 suite 返回；失败显示可重试状态。
+- 原生 suite gate 与请求注册共用稳定锁顺序，覆盖普通聊天流和助理任务。停止按 requestId 定位，等待流从注册表退出；超时不释放 gate。token 绑定目标 suite，允许同目标在 WebView 重建后恢复，拒绝不同目标接管。
+- 偏好提交结果不确定或停止失败时保留旧 suite 与 gate。偏好已提交但释放回执失败时，重建后仅在同 profile、canonical activeSuite 匹配目标时清理遗留 gate。旧 suite 的后续工具调用在工具执行入口被拒绝。
+- 阶段验证：前端定向验证 9 文件 253/253 通过；`npm test` 通过（6267 passed，2 skipped）；`npx tsc --noEmit`、`npm run build`、`npm run docs:check` 通过；Rust suite handoff 5 项与请求排空超时/确认测试通过。
+- 阶段二提交后继续稳定执行 owner。当前 `pet-chat` view 的 `dispose()` 仍取消所有会话回复，bootstrap 因 AI persistence 状态变化也会 dispose 并 remount；活动删除与侧栏终态投影仍未实现。
 
 ## 实施前代码基线（2026-12-02）
 

@@ -665,7 +665,7 @@ describe('assistant chat state and authorization', () => {
     expect(root.querySelector('[data-assistant-operation="op-stopped"]')?.textContent).toContain('已停止');
   });
 
-  it('keeps a renamed pet space and rejects late snapshots from a previous pet', async () => {
+  it('keeps a renamed pet space and rejects late snapshots without owning suite handoff cancellation', async () => {
     const f = createClient();
     const { root, controller } = mount(f.client);
     await controller.refresh();
@@ -678,11 +678,12 @@ describe('assistant chat state and authorization', () => {
     f.client.snapshot.mockImplementation(async (id?: string) => fixture(id ?? 'pet-b', id === 'pet-a' ? [waitingTask()] : []));
     controller.setIdentity({ suiteId: 'pet-b', name: '小 B' });
     expect(root.querySelector('[data-assistant-approval]')).toBeNull();
-    await vi.waitFor(() => expect(f.client.stopTask).toHaveBeenCalledWith('pet-a', 'task-pet-a'));
+    expect(f.client.stopTask).not.toHaveBeenCalled();
     resolveOld(fixture());
     await oldRefresh;
     expect(root.querySelector('[data-assistant-space]')?.getAttribute('aria-label')).toBe('打开小 B的空间');
     expect(root.querySelector('[data-assistant-approval]')).toBeNull();
+    expect(f.client.stopTask).not.toHaveBeenCalled();
   });
 
   it('stops pending native work and removes polling on dispose', async () => {

@@ -4061,8 +4061,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				pendingConnectionIntent = undefined;
 				connectionIntentFailure = undefined;
 				connectionIntentNotice = undefined;
-        replyController.cancelReply();
-        void assistant.stopActive();
+		if (!isAssistantDesktopAvailable()) {
+			replyController.cancelReply();
+			void assistant.stopActive();
+		}
 		for (const presentation of feedbackPresentations.values()) presentation.interrupt('superseded');
         suiteHistoryGeneration += 1;
         invalidateChatOperationIdentity();

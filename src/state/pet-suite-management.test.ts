@@ -214,7 +214,7 @@ describe('createPetSuiteManagementFacade activateSuite', () => {
     expect(harness.service.getSnapshot()?.suiteLibrary.activeSuiteId).toBe(harness.suiteIds[2]);
   });
 
-  it('captures previousSuiteId from the final CAS attempt, not a stale snapshot', async () => {
+	it('refuses to continue a handoff when another writer changes the active suite', async () => {
     const repository = createFakePreferencesRepository();
     const injected = { done: false };
     let serviceRef: PetPreferencesRepositoryService | null = null;
@@ -261,16 +261,14 @@ describe('createPetSuiteManagementFacade activateSuite', () => {
       operationId: 'mgmt-activate-cas',
     });
 
-    // 首次尝试基于 rev3（active=s0），注入的切换提交 rev4（active=s1）；
-    // 冲突重算后的成功尝试必须报告外部切换后的前值 s1，并绑定最终 revision 5。
-    expect(outcome).toEqual({
-      status: 'committed',
-      command: 'suite-activate',
-      committedRevision: 5,
-      activeSuiteId: suiteIdsRef[2],
-      previousSuiteId: suiteIdsRef[1],
-    });
-    expect(service.getSnapshot()?.suiteLibrary.activeSuiteId).toBe(suiteIdsRef[2]);
+		// 活动身份在 handoff 预检后变化时不再跨身份重新提交。
+		expect(outcome).toEqual({
+			status: 'failed',
+			command: 'suite-activate',
+			code: 'revision-conflict',
+			retryable: false,
+		});
+		expect(service.getSnapshot()?.suiteLibrary.activeSuiteId).toBe(suiteIdsRef[1]);
   });
 
   it('returns unchanged already-active with the observed revision and does not commit', async () => {

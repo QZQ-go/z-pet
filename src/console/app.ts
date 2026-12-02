@@ -39,6 +39,7 @@ import { openPetAssistantSpaceWindow } from "../shell/pet-assistant-space-window
 import { createPetConsoleToastController } from "./pet-console-toast";
 import { mountPetTheme } from "../pet-theme";
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
+import type { PetSuiteHandoffHooks } from "../state/pet-preferences-service-operations";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 import { renderConsoleMarkup } from "./app-rendering";
 import { createConsoleRenderModel } from "./app-render-model";
@@ -142,6 +143,8 @@ interface MountPetConsoleAppOptions {
 	appUpdateService?: AppUpdateService;
 	/** 空间管理客户端；桌面默认走原生，smoke / 测试可注入隔离实现。 */
 	spaceAdminClient?: AssistantSpaceAdminClient;
+	/** 原生套组切换交接边界；可注入确定性 hook 验证确认与重试流程。 */
+	suiteHandoff?: PetSuiteHandoffHooks;
 	/** Skill 注册表客户端；桌面默认走原生，smoke / 测试可注入隔离实现。 */
 	skillRegistryClient?: PetSkillRegistryClient | null;
 }
@@ -191,6 +194,7 @@ export async function mountPetConsoleApp(
 		suitePackageImporter = createDefaultSuitePackageImporter(),
 		installedAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 		installedAssetRegistry,
+		suiteHandoff,
 		appDataAssetStoreDriver,
 		memoryClient,
 		licenseNoticesRevealer = revealBundledLicenseNotices,
@@ -218,6 +222,7 @@ export async function mountPetConsoleApp(
 	const bootstrap = await bootstrapPetPreferences({
 		...(injectedRepository ? { repository: injectedRepository } : {}),
 		installedAssetRegistry,
+		suiteHandoff,
 		onDiagnostic: (event) => {
 			recordRendererDiagnostic({
 				surface: "console",

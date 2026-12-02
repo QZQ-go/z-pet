@@ -33,8 +33,10 @@ import {
 } from './pet-preferences-repository-service';
 import {
   createPetPreferencesOperations,
+	type PetSuiteHandoffHooks,
   type PetPreferencesOperations,
 } from './pet-preferences-service-operations';
+import { createTauriPetSuiteHandoffHooks } from './tauri-pet-suite-handoff';
 import type {
   PetPreferencesRepository,
   PreferencesSnapshot,
@@ -142,6 +144,7 @@ export async function bootstrapPetPreferences(options: {
   repository?: PetPreferencesRepository;
   installedAssetRegistry?: InstalledAssetRegistry;
   assetStoreDriver?: AppDataAssetStoreDriver | null;
+  suiteHandoff?: PetSuiteHandoffHooks;
   onDiagnostic?: Parameters<typeof createPetPreferencesRepositoryService>[0]['onDiagnostic'];
   /**
    * 已确认的套组图库污染修复计划（逐条证据，缺省为空）。只有显式提供时才删除
@@ -192,6 +195,7 @@ export async function bootstrapPetPreferences(options: {
 
   const operations = createPetPreferencesOperations(service, {
     installedAssetRegistry: options.installedAssetRegistry,
+		suiteHandoff: options.suiteHandoff ?? (isTauriRuntime() ? createTauriPetSuiteHandoffHooks() : undefined),
   });
 
   // 残留修复必须基于未经 withInstalledAssetRefResolution 清洗的持久化快照规划，

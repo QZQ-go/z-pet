@@ -9,6 +9,7 @@ import type {
   AiPetEmotion,
   AiPetEmotionIntensity,
   PetActionInterruptPolicy,
+  AiChatCancellationReason,
 } from "./ai-chat-events"
 import { AiTextStreamError } from "./ai-gateway"
 import type {
@@ -442,6 +443,7 @@ type NativeStreamEvent = {
   category?: unknown
   outcome?: unknown
   source?: unknown
+  cancellationReason?: unknown
 }
 
 function readExecutionId(value: unknown): string | undefined {
@@ -462,6 +464,7 @@ async function* streamNativeChatChannel(
   requestId: string,
 ): AsyncGenerator<AiTextStreamChunk> {
   let terminal: "completed" | "cancelled" | undefined
+  let cancellationReason: AiChatCancellationReason | undefined
   let commandSettled = false
   let commandError: unknown
   const queue: AiTextStreamChunk[] = []
@@ -496,7 +499,10 @@ async function* streamNativeChatChannel(
           outcome: event.outcome,
         })
       }
-    } else if (event.type === "cancelled") terminal ??= "cancelled"
+    } else if (event.type === "cancelled") {
+      terminal ??= "cancelled"
+      if (event.cancellationReason === "suite-switch") cancellationReason = "suite-switch"
+    }
     else if (event.type === "completed") terminal ??= "completed"
     wake?.(); wake = undefined
   })
@@ -530,7 +536,7 @@ async function* streamNativeChatChannel(
   try {
     while (true) {
       while (queue.length) yield queue.shift()!
-      if (terminal === "cancelled") throw createAiChatAbortError()
+      if (terminal === "cancelled") throw createAiChatAbortError(cancellationReason)
       if (terminal === "completed") break
       throwIfAiChatAborted(request.signal)
       if (commandError !== undefined) throw commandError

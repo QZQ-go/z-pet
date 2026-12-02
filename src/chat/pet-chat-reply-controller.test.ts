@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createAiChatAbortError } from '../ai/ai-chat-cancellation';
 import type { AiChatEvent } from '../ai/ai-chat-events';
 import {
 	SIMULATED_REPLY,
@@ -829,6 +830,32 @@ describe('pet-chat-reply-controller', () => {
 		expect(effects.some((effect) => effect.type === 'start-title-task')).toBe(false);
 		expect(budgetReports).toHaveBeenCalledTimes(1);
 		expect(budgetReports).toHaveBeenCalledWith(session, 'message-1', 'full');
+	});
+
+	it('records native suite-switch cancellation reason on the originating message', async () => {
+		const session = createSession();
+		const lifecycleEvents: AiChatEvent[] = [];
+		const controller = createPetChatReplyController({
+			respond: () => (async function* () { throw createAiChatAbortError('suite-switch'); })(),
+			getAiSettings: () => undefined,
+			getSessionById: () => session,
+			createMessageId: createMessageIdFactory(),
+			getRuntimeStatus: () => createState().runtimeStatus,
+			setRuntimeStatus: vi.fn(),
+			setSessionThinking: vi.fn(),
+			hasTitleGenerator: () => false,
+			resetRuntimeStatus: () => getIdleRuntimeStatus({ hasResponder: true, routeCapability: 'pet-actions' }),
+			traceChatLifecycleEvent: (event) => lifecycleEvents.push(event),
+			routePresenceFeedback: vi.fn(),
+			appendTrace: vi.fn(),
+			applyEffects: vi.fn(),
+			render: vi.fn(),
+		});
+
+		await controller.queueAiReply(session.id, 'turn-suite-switch');
+
+		expect(lifecycleEvents[lifecycleEvents.length - 1]).toMatchObject({ type: 'chat-cancelled', reason: 'suite-switch' });
+		expect(session.messages[session.messages.length - 1]?.metadata).toMatchObject({ status: 'interrupted', interruptionReason: 'suite-switch' });
 	});
 
 	it('cancels a switched-away session and rejects its late delta', async () => {

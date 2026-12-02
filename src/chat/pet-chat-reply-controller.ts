@@ -7,7 +7,7 @@ import type {
 	AiChatTurnPhase,
 } from '../ai/ai-chat-events';
 import { isAiChatTerminalEvent, isAiChatTerminalPhase, transitionAiChatTurnPhase } from '../ai/ai-chat-events';
-import { isAiChatAbortError, withAiChatCancellation } from '../ai/ai-chat-cancellation';
+import { getAiChatAbortReason, isAiChatAbortError, withAiChatCancellation } from '../ai/ai-chat-cancellation';
 import type { AiChatStreamMessage } from '../ai/ai-gateway';
 import type { AiSettingsSnapshot } from '../ai/ai-settings-store';
 import {
@@ -630,7 +630,7 @@ export function createPetChatReplyController({
 			if (!isCurrentRun(run) || runController.signal.aborted) {
 				return;
 			}
-			if (isAiChatAbortError(error)) cancelRun(run, 'superseded');
+			if (isAiChatAbortError(error)) cancelRun(run, getAiChatAbortReason(error) ?? 'superseded');
 			else settle(run, { ...createProviderUnavailableFailedEvent(session, messageId), turnId: run.turnId });
 			return;
 		}

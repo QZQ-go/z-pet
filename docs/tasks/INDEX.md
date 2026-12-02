@@ -18,7 +18,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0193](./doing/ZP-2026-0193-conversation-execution-lifecycle.md) | 会话执行生命周期独立化 | 2026-12-02 |
+| [ZP-2026-0193](./doing/ZP-2026-0193-conversation-execution-lifecycle.md) | 会话执行生命周期独立化 | 2026-12-03 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-11-29 |
 
 ## ready
