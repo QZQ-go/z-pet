@@ -1,0 +1,106 @@
+ID: ZP-2026-0193
+Kind: feature
+Priority: P1
+Title: 会话执行生命周期独立化
+Owner: qzq
+Created: 2026-12-02
+Updated: 2026-12-02
+Scope: chat-session / assistant-task-lifecycle / pet-switch / multi-session-execution
+Source: 2026-12-02 用户确认会话拥有独立生命态、切换桌宠批量中断及并发由用户管理
+Parent: -
+Children: -
+External-Issue: -
+Severity: -
+Depends-On: -
+Related: docs/KB/decisions/0014-conversation-execution-lifecycle.md、docs/draft/conversation-execution-lifecycle-proposal.md、ZP-2026-0186、docs/product/AI桌宠聊天产品说明.md、docs/product/桌宠助理产品说明.md、docs/design/chat-window-ui-design.md、docs/architecture/ai/companion-chat-framework.done.md、docs/architecture/ai/companion-assistant-workspace.done.md
+
+# 会话执行生命周期独立化
+
+## 当前交接摘要
+
+- 已确认：隐藏桌宠、关闭或收起聊天、切换或新建会话均不影响已启动轮次；停止只针对当前会话；切换桌宠中断旧桌宠名下全部未结束轮次并撤销待处理授权。
+- 应用进程退出继续遵循 ZP-2026-0186，终止活动任务，重启后标记中断且不自动恢复。
+- 本任务已完成方案设计并进入 ready，现行实现仍不满足多数目标行为。产品裁决见 [ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md)，完整边界与竞品证据见 [会话执行生命周期方案](../../draft/conversation-execution-lifecycle-proposal.md)。
+- 已确认用户自行管理不同会话的并发；基础 Agent 不增加共享工作区冲突保护、自动隔离或应用级队列。已回填聊天、助理与聊天 UI 产品规范。
+- 实施按会话级流与任务、精确停止和授权、桌宠切换交接、跨会话状态与 Presence、退出恢复及综合验收分阶段推进。当前架构文档的单活动任务和窗口级取消说明是实现基线，实施各阶段时同步更新。
+
+## 当前代码基线
+
+- 完整聊天切换已有会话会取消原会话回复并停止助理工作：`src/chat/pet-chat-app.ts#activateSession`。
+- 完整聊天发送门控和 Composer busy 状态使用窗口级 `thinkingSessionId`：`src/chat/pet-chat-app.ts#prepareChatSubmission`。
+- 回复 controller 已通过 `activeRuns` 按会话保存流，但 UI 与销毁逻辑尚未实现跨视图独立生命周期：`src/chat/pet-chat-reply-controller.ts#createPetChatReplyController`。
+- 原生助理限制每只桌宠同时一个活动任务；停止原生任务仍按窗口取消 streams：`src-tauri/src/commands/assistant/mod.rs#assistant_stop_task`、`src-tauri/src/commands/ai/streaming/registry.rs#cancel_streams_for_window`。
+- 审批 UI 目前从观察到的活动任务中选取入口；无法稳定并列呈现多个会话的审批：`src/chat/pet-chat-assistant-controller.ts#pendingAuthorization`。
+- 桌宠表现、窗口交接与应用退出的已实施边界以 [ZP-2026-0186](../done/ZP-2026-0186-chat-window-background-task-continuation.md) 和当前 `.done.md` 架构正文为准。
+
+## 目标
+
+实现每段会话独立的执行生命态。切换查看目标不会取消工作，停止、审批、消息与表现只作用于目标会话；切换桌宠时旧套组全部活动轮次被中断。产品与目标架构见 [ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md) 和 architecture index 中的生命周期架构条目。
+
+目标体验是用户可以在多个会话之间切换或并行工作，并始终能对正确会话查看进度、授权、停止、重试和取得结果。桌宠切换构成旧桌宠名下活动会话的统一中断边界。
+
+## 已确认行为
+
+- 隐藏桌宠、收起或关闭聊天窗口、切换或新建会话不会停止任何已有活动轮次。
+- 每个会话的停止入口只停止该会话当前轮次及其任务，不影响其他会话。
+- 桌宠切换先阻止旧套组启动新轮次，再中断旧桌宠名下所有未终结轮次，包括等待授权的轮次，撤销旧授权并释放对应 Presence。只有全部停止得到确认后才激活新桌宠；失败时保留旧桌宠为当前身份并展示重试。已经发生的文件操作保留。
+- 用户自行控制跨会话并发。基础 Agent 不负责防止共享工作区里的并行文件冲突，也不增加自动工作区隔离或应用级并发调度；现有权限和审批仍然生效。
+- 删除活动会话需确认停止该会话并删除；只有目标会话的轮次与授权受影响，未确认停止时保留会话。已发生的外部操作不回滚。
+- 真正退出应用仍中止活动执行。应用重启不自动续跑，按照既有恢复契约显示中断状态。
+
+## 已完成的方案设计
+
+- 对照 OpenCode、OpenBitFun 与智谱 ZCode 的开源实现，固定版本、源码链接和当前可采纳机制见草案。
+- 用户批准的产品规则、竞品证据和目标所有权模型已记录于 ADR、产品与设计文档、计划架构和方案草案。
+- 当前 `.done.md` 继续描述实施前事实；此任务实施阶段逐步更新相应架构代码落点。
+
+## 计划分步交付
+
+### 架构与回归边界
+
+保留现有存储合同、任务权限、窗口收起与进程退出规则。同步包含完整聊天、快捷输入、Pi worker、Tauri 流和多窗口存储消费方回归；共享工作区并发由用户控制，不新建锁、自动隔离或应用级调度能力。
+
+### 会话级生命周期与路由
+
+将运行记录与界面实例解耦，为每个轮次保存 `suiteId / conversationId / turnId` 及相关任务身份。切换会话只改变投影；不同会话可以各有一个活动轮次；新事件落回发起会话。页面销毁不再等同聊天关闭，宿主退出仍执行明确中断。
+
+### 精确停止与授权隔离
+
+停止和审批以会话轮次及原生 task / approval 身份定位，拒绝迟到回执和跨会话状态污染。待授权请求在会话切换后仍可被定位和处理；新会话的 composer 不显示其他会话的授权动作。
+
+### 原生会话任务与资源边界
+
+按决议为 Pi / 原生助理建立按会话归属的活动任务注册与精确取消能力。用户控制各会话的任务范围和并行数量。基础 Agent 不加入共享工作区冲突保护、自动隔离或并发调度；运行时达到自身容量限制时，向目标会话明确报告，不停止不相关会话。
+
+### 桌宠切换与 Presence 聚合
+
+桌宠切换采用单一交接流程，阻止旧身份新任务、取消所有旧桌宠轮次、撤销审批、持久化终态、释放每轮 Presence，再激活新身份。多个轮次共享单只桌宠的舞台状态应可聚合，单轮终态不能清理其他活动轮次的状态。
+
+### 可观察状态与综合验收
+
+侧栏区分运行、待授权、失败、完成未读和中断；后台完成不夺焦点。建立跨会话验收矩阵，覆盖同时运行、互相停止、多个授权、切桌宠时取消、窗口隐藏和退出恢复。
+
+## 方案验收
+
+- 产品规则完整区分切换查看目标、停止单轮、切换桌宠和退出应用。
+- 事件、任务、审批、结果和 Presence 都有可验证的会话归属，不依赖当前选中会话猜测身份。
+- 同一会话的轮次顺序确定，不同会话可以独立活动；达到运行时资源限制时不终止无关工作。
+- 不同会话的轮次、审批、状态、结果与停止均能独立定位；共享工作区并发由用户控制，现有权限和审批仍有效。
+- 桌宠切换仅在旧套组所有未终结轮次与审批确认中止后完成；失败保留旧套组身份，可重试，不影响已完成外部副作用记录。
+- 删除活动会话前明确确认仅停止并删除目标会话；取消操作或停止失败时保留会话。
+- 界面可查看后台会话状态、回到待授权会话并精确停止目标会话。
+- 应用退出和重启沿用 ZP-2026-0186 的中断及恢复边界。
+- 会话执行 owner 的窗口隐藏、重开与控制器重建不改变活动轮次；只有用户停止、切换桌宠或应用退出会终止活动执行。
+- 产品、ADR、交互设计、目标架构和代码状态一致；实现后同步更新架构索引与状态。
+
+## 范围与边界
+
+- 不构建脱离主应用进程的 daemon，不承诺系统退出或重启后任务继续运行。
+- 不将旧桌宠的授权、会话、工具权限或 Presence 转移给新桌宠。
+- 不回滚中断前已经完成的文件、命令或其他外部副作用。
+- 不增加共享工作区冲突锁、版本检测、自动 worktree 或应用级跨会话任务队列；并发选择归用户管理。
+
+## 长期结论回填
+
+产品定义、聊天交互、跨域决策和目标架构已回填至 [AI 桌宠聊天产品说明](../../product/AI桌宠聊天产品说明.md)、[桌宠助理产品说明](../../product/桌宠助理产品说明.md)、[聊天窗口设计](../../design/chat-window-ui-design.md)、[ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md) 和 architecture index 中的会话执行生命周期架构条目。实现阶段依次更新 [聊天框架架构](../../architecture/ai/companion-chat-framework.done.md)、[助理工作区架构](../../architecture/ai/companion-assistant-workspace.done.md) 与 Tauri 宿主窗口架构，并按独立验收需要拆分子任务。
+
