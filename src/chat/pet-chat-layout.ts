@@ -66,7 +66,7 @@ export function renderPetChatLayout(model: PetChatLayoutModel): string {
 function renderHistoryControls(model: PetChatLayoutModel): string {
   return `
     <div class="pet-chat-sidebar__actions" data-chat-sidebar-actions aria-label="对话功能">
-      <button class="pet-ui-sidebar-action pet-chat-sidebar__action pet-chat-sidebar__action--primary" data-chat-new-session type="button"${model.isThinking ? " disabled" : ""} aria-label="新建对话">
+      <button class="pet-ui-sidebar-action pet-chat-sidebar__action pet-chat-sidebar__action--primary" data-chat-new-session type="button" aria-label="新建对话">
         <span class="pet-chat-sidebar__action-icon" aria-hidden="true">+</span>
         <span class="pet-chat-sidebar__action-label">新建对话</span>
       </button>
@@ -151,7 +151,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
             </svg>
             <span class="pet-chat-window-controls__label" aria-hidden="true">侧栏</span>
           </button>
-          <button class="pet-ui-icon-button pet-ui-icon-button--quiet pet-chat-titlebar-toolbar__button" data-chat-titlebar-new-session data-tauri-drag-region="false" type="button"${model.isThinking ? " disabled" : ""} aria-label="新建对话">
+          <button class="pet-ui-icon-button pet-ui-icon-button--quiet pet-chat-titlebar-toolbar__button" data-chat-titlebar-new-session data-tauri-drag-region="false" type="button" aria-label="新建对话">
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
               <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
             </svg>

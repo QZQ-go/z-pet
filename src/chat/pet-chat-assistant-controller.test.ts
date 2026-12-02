@@ -23,7 +23,9 @@ function createClient(initial = fixture()) {
     resolveApproval: vi.fn(async (_suite: string, _task: string, _approval: string, allow: boolean) => {
       state.tasks[0] = { ...state.tasks[0], status: allow ? 'running' : 'failed', approval: null };
     }),
-    stopTask: vi.fn(async () => { state.tasks = state.tasks.map((task) => ({ ...task, status: 'cancelled', approval: null })); }),
+    stopTask: vi.fn(async (_suite: string, taskId: string) => {
+      state.tasks = state.tasks.map((task) => task.id === taskId ? { ...task, status: 'cancelled', approval: null } : task);
+    }),
     openWorkspace: vi.fn(async () => {}), openResult: vi.fn(async () => {}), revealResult: vi.fn(async () => {}),
     chooseResource: vi.fn(async () => '/notes/selected.md'),
   } satisfies AssistantClient;
@@ -138,6 +140,34 @@ describe('assistant chat state and authorization', () => {
     expect(root.querySelector('[data-chat-assistant-authorization]')!.textContent!.trim()).toBe('');
   });
 
+  it('routes parallel task approvals and stop to the selected conversation', async () => {
+    const firstTask = {
+      ...waitingTask(),
+      id: 'task-conversation-a',
+      conversationId: 'conversation-a',
+      approval: { ...waitingTask().approval!, id: 'approval-conversation-a', taskId: 'task-conversation-a' },
+    };
+    const secondTask = {
+      ...waitingTask(),
+      id: 'task-conversation-b',
+      conversationId: 'conversation-b',
+      approval: { ...waitingTask().approval!, id: 'approval-conversation-b', taskId: 'task-conversation-b' },
+    };
+    const f = createClient(fixture('pet-a', [firstTask, secondTask]));
+    const { root, controller } = mount(f.client);
+    controller.setConversation('conversation-b');
+    await controller.refresh();
+
+    expect(root.querySelector('[data-assistant-approval]')?.getAttribute('data-assistant-approval')).toBe('approval-conversation-b');
+    await controller.stopActiveForConversation('conversation-b');
+
+    expect(f.client.stopTask).toHaveBeenCalledTimes(1);
+    expect(f.client.stopTask).toHaveBeenCalledWith('pet-a', 'task-conversation-b');
+		const snapshot = await f.client.snapshot();
+    expect(snapshot.tasks.find((task) => task.id === 'task-conversation-a')?.status).toBe('waiting-approval');
+    expect(snapshot.tasks.find((task) => task.id === 'task-conversation-b')?.status).toBe('cancelled');
+  });
+
   it('clears the unified entry when the authorization request is cancelled or replaced', async () => {
     const { client, set } = createClient();
     const { root, controller } = mount(client);
@@ -154,6 +184,7 @@ describe('assistant chat state and authorization', () => {
     expect(entry.querySelector('[data-assistant-approval]')!.getAttribute('data-assistant-approval')).toBe('approval-next');
     // 授权属于发起工作的对话：切到其他会话不提供控制入口，回到原会话恢复。
     // 无对话锚点的旧任务保持随处可见。
+		controller.setConversation('conversation-a');
     set(fixture('pet-a', [{ ...waitingTask(), id: 'task-anchored', conversationId: 'conversation-a', approval: { ...waitingTask().approval!, id: 'approval-anchored', taskId: 'task-anchored' } }]));
     await controller.refresh();
     expect(root.querySelector('[data-chat-assistant-authorization] [data-assistant-approval]')!.getAttribute('data-assistant-approval')).toBe('approval-anchored');
@@ -893,11 +924,11 @@ describe('assistant chat state and authorization', () => {
   });
 
   it('keeps a finished task out of a new conversation while the independent space stays available', async () => {
-    const f = createClient();
+    const f = createClient(fixture('pet-a', [{ ...waitingTask(), conversationId: 'conversation-a' }]));
     const { root, controller } = mount(f.client);
     controller.setConversation('conversation-a');
     await controller.refresh();
-    f.set(fixture('pet-a', [{ ...waitingTask(), status: 'completed', approval: null }]));
+		f.set(fixture('pet-a', [{ ...waitingTask(), conversationId: 'conversation-a', status: 'completed', approval: null }]));
     await controller.refresh();
     expect(root.querySelector('[data-assistant-task-status="completed"]')).not.toBeNull();
     controller.setConversation('conversation-b');

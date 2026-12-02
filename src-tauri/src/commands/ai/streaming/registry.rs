@@ -194,6 +194,17 @@ mod tests {
     }
 
     #[test]
+    fn cancelling_one_request_does_not_cancel_other_requests_for_the_same_window() {
+        let registry = Registry::default();
+        let first = registry.register("pet-chat", "task-first").unwrap();
+        let second = registry.register("pet-chat", "task-second").unwrap();
+
+        assert!(registry.cancel("pet-chat", "task-second"));
+        assert!(!*first.receiver.borrow());
+        assert!(*second.receiver.borrow());
+    }
+
+    #[test]
     fn shutdown_marks_exit_before_cancellation_and_rejects_new_requests() {
         let registry = Registry::default();
         let request = registry.register("pet-chat", "active").unwrap();

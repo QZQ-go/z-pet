@@ -18,23 +18,24 @@ Related: docs/KB/decisions/0014-conversation-execution-lifecycle.md、docs/draft
 
 ## 当前交接摘要
 
-- 2026-12-02 开始实施。首个阶段性交付收敛为聊天按会话运行与停止、原生任务同套组跨会话并行及精确取消；要求两个会话能分别运行，停止其中一个不影响另一个。阶段验收后提交，再推进桌宠交接、跨会话状态投影和退出恢复综合验收。
+- 阶段一已于 2026-12-02 完成并提交。完整聊天切换查看会话不取消回复，按会话投影忙碌与 Presence，授权和停止定位当前会话；原生不同会话任务可并行，精确停止不影响其他会话。阶段提交：`cb77a4ed`（任务进入 doing）。
+- 剩余实施包括桌宠切换的阻止新任务、全量取消、确认与失败重试事务，窗口 owner 隐藏/重开生命周期，活动会话删除，跨会话完成/中断状态投影与综合验收。当前窗口 owner 销毁仍会中断活动回复，因此整体目标尚未完成。
 - 已确认：隐藏桌宠、关闭或收起聊天、切换或新建会话均不影响已启动轮次；停止只针对当前会话；切换桌宠中断旧桌宠名下全部未结束轮次并撤销待处理授权。
 - 应用进程退出继续遵循 ZP-2026-0186，终止活动任务，重启后标记中断且不自动恢复。
-- 本任务已完成方案设计并进入 ready，现行实现仍不满足多数目标行为。产品裁决见 [ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md)，完整边界与竞品证据见 [会话执行生命周期方案](../../draft/conversation-execution-lifecycle-proposal.md)。
+- 方案设计于 2026-12-02 完成，任务随后由 ready 转入 doing。产品裁决见 [ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md)，完整边界与竞品证据见 [会话执行生命周期方案](../../draft/conversation-execution-lifecycle-proposal.md)。
 - 已确认用户自行管理不同会话的并发；基础 Agent 不增加共享工作区冲突保护、自动隔离或应用级队列。已回填聊天、助理与聊天 UI 产品规范。
-- 实施按会话级流与任务、精确停止和授权、桌宠切换交接、跨会话状态与 Presence、退出恢复及综合验收分阶段推进。当前架构文档的单活动任务和窗口级取消说明是实现基线，实施各阶段时同步更新。
+- 实施按会话级流与任务、精确停止和授权、桌宠切换交接、跨会话状态与 Presence、退出恢复及综合验收分阶段推进。架构文档随阶段回填当前代码事实与剩余目标。
 
 ## 实施记录
 
-### 阶段一：跨会话运行与精确停止（进行中，2026-12-02）
+### 阶段一：跨会话运行与精确停止（已完成，2026-12-02）
 
-- 前端：解除会话查看切换与轮次取消的绑定；按当前会话判断忙碌和停止，后台事件仍落回发起会话。
-- 原生：同一套组允许不同会话各有活动任务，同一会话仍保持单活动任务；停止仅取消目标 task 对应的流。
-- 验收：前端和 Rust 测试覆盖会话 A、B 可独立活动且精确停止；随后运行仓库规定的 `npm test`、`npm run build`、`npm run docs:check`。
-- 后续未完成范围仍按上文阶段推进，不因本阶段提交而视为任务完成。
+- 前端：`src/chat/pet-chat-app.ts` 按会话维护 busy、runtime status、Presence router 和 presentation；切换查看目标只替换视图；Composer Stop 只停止当前会话回复与原生任务；后台回复仍写回发起会话。会话列表行可在后台执行期间继续打开菜单。
+- 助理：任务状态、授权投影与停止均按 conversationId 过滤。旧任务缺少会话身份时只在未选择会话的兼容上下文展示，不向已选中的其他会话猜测归属。
+- 原生：同一 suite 不同 conversationId 可并行活动，同一会话仍保持单活动任务；缺少会话身份的调用保留 suite-wide 独占；停止只取消匹配 task/request 的 stream。
+- 验收：`npm test` 通过（6254 passed，2 skipped）；`npm run build` 通过；前端定向测试 234/234 通过；Rust 四项新增定向测试通过；`npm run docs:check` 在路径同步后通过。本阶段之外仍需完成窗口 owner 与桌宠交接生命周期后，才能验收整体目标。
 
-## 当前代码基线
+## 实施前代码基线（2026-12-02）
 
 - 完整聊天切换已有会话会取消原会话回复并停止助理工作：`src/chat/pet-chat-app.ts#activateSession`。
 - 完整聊天发送门控和 Composer busy 状态使用窗口级 `thinkingSessionId`：`src/chat/pet-chat-app.ts#prepareChatSubmission`。

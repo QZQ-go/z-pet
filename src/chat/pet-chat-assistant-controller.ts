@@ -84,8 +84,13 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   const disclosures = new Map<string, boolean>();
   const appTools = options.appTools;
 
+  function taskBelongsToConversation(task: AssistantTask, targetConversationId = conversationId): boolean {
+    const turn = task.conversationId ? task : requestTurns.get(task.id);
+    return turn ? turn.conversationId === targetConversationId : targetConversationId === undefined;
+  }
+
   function activeTask(): AssistantTask | undefined {
-    return snapshot?.tasks.find(isAssistantTaskActive);
+	    return snapshot?.tasks.find((task) => isAssistantTaskActive(task) && taskBelongsToConversation(task));
   }
 
   function visibleStatus(): AssistantTaskStatus | undefined {
@@ -453,7 +458,8 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   /** ZP-2026-0183：当前待授权对象；文件、命令、搜索与仍需授权的生成计划、脚本
    *  统一渲染在 composer 附近的授权入口，时间线不再出现专属卡。 */
   function pendingAuthorization(): { task: AssistantTask; approval?: AssistantApproval; hostRequest?: AssistantHostRequest } | undefined {
-    const task = snapshot?.tasks.find((candidate) => isAssistantTaskActive(candidate) && observedWorkTaskIds.has(candidate.id));
+	    const task = snapshot?.tasks.find((candidate) => isAssistantTaskActive(candidate)
+	      && observedWorkTaskIds.has(candidate.id) && taskBelongsToConversation(candidate));
     if (!task) return undefined;
     // 授权属于发起工作的对话：其他对话（含分支溯源视图）不提供控制入口。
     if (task.conversationId && conversationId !== undefined && task.conversationId !== conversationId) return undefined;
@@ -603,7 +609,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       observedWorkTaskIds = new Set(next.tasks
         .filter((task) => task.approval || task.hostRequest || task.operations.length > 0 || observedWorkTaskIds.has(task.id))
         .map((task) => task.id));
-      const running = next.tasks.find(isAssistantTaskActive);
+	      const running = next.tasks.find((task) => isAssistantTaskActive(task) && taskBelongsToConversation(task));
       if (running) visibleTaskId = observedWorkTaskIds.has(running.id) ? running.id : undefined;
       // Snapshots are newest first; a quick ordinary reply may finish between polls.
       else if (next.tasks[0] && !observedWorkTaskIds.has(next.tasks[0].id)) visibleTaskId = undefined;
@@ -1015,7 +1021,42 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   }
 
   async function stopActive(): Promise<void> {
-    await action((id) => stopSuite(id, snapshot), '停止请求未能送达，请重试。');
+	    const targetConversationId = conversationId;
+	    await action(async (id) => {
+	      if (!client || !targetConversationId) return;
+	      const latest = await client.snapshot(id).catch(() => snapshot);
+	      const tasks = latest?.tasks.filter((task) => {
+	        if (!isAssistantTaskActive(task)) return false;
+	        const turn = task.conversationId ? task : requestTurns.get(task.id);
+	        return turn?.conversationId === targetConversationId;
+	      }) ?? [];
+	      const results = await Promise.allSettled(tasks.map((task) => client.stopTask(id, task.id)));
+	      if (results.some((result) => result.status === 'rejected')) {
+	        const afterStop = await client.snapshot(id);
+	        if (afterStop.tasks.some((task) => isAssistantTaskActive(task) && tasks.some((stopped) => stopped.id === task.id))) {
+	          throw new Error('Task is still active');
+	        }
+	      }
+	    }, '停止请求未能送达，请重试。');
+  }
+
+  async function stopActiveForConversation(targetConversationId: string): Promise<void> {
+    await action(async (id) => {
+      if (!client) return;
+      const latest = await client.snapshot(id).catch(() => snapshot);
+      const tasks = latest?.tasks.filter((task) => {
+        if (!isAssistantTaskActive(task)) return false;
+        const turn = task.conversationId ? task : requestTurns.get(task.id);
+        return turn?.conversationId === targetConversationId;
+      }) ?? [];
+      const results = await Promise.allSettled(tasks.map((task) => client.stopTask(id, task.id)));
+      if (results.some((result) => result.status === 'rejected')) {
+        const afterStop = await client.snapshot(id);
+        if (afterStop.tasks.some((task) => isAssistantTaskActive(task) && tasks.some((stopped) => stopped.id === task.id))) {
+          throw new Error('Task is still active');
+        }
+      }
+    }, '停止请求未能送达，请重试。');
   }
 
   return {
@@ -1084,6 +1125,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       void checkCapability();
     },
     stopActive,
+    stopActiveForConversation,
     setIdentity(next: { suiteId?: string; name: string }) {
       if (disposed) return;
       companionName = next.name;

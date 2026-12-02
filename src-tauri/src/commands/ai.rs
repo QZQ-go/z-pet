@@ -19,8 +19,8 @@ pub(crate) use pi_runtime::check_installed_runtime as check_pi_runtime;
 pub(crate) use pi_runtime::initialize as initialize_pi_runtime;
 pub(crate) use pi_transport::ImageAnalysisRoute;
 pub(crate) use streaming::{
-    cancel_streams_for_window, has_active_streams, is_shutting_down, shutdown_streams,
-    wait_for_stream_shutdown,
+    cancel_stream_for_request, cancel_streams_for_window, has_active_streams, is_shutting_down,
+    shutdown_streams, wait_for_stream_shutdown,
 };
 
 /// ZP-2026-0159 C：assistant broker 内的委托分析子请求入口。父任务的取消

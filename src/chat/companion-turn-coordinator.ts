@@ -383,7 +383,7 @@ export function createCompanionTurnCoordinator({
 		createMessageId,
 		getRuntimeStatus: () => idleRuntimeStatus,
 		setRuntimeStatus: () => {},
-		setThinkingSessionId: () => {},
+		setSessionThinking: () => {},
 		hasTitleGenerator: () => Boolean(titleGenerator),
 		resetRuntimeStatus: () => idleRuntimeStatus,
 		traceChatLifecycleEvent,

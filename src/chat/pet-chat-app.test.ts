@@ -3789,6 +3789,84 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-runtime-status]")).toBeNull();
 	});
 
+	it("keeps replies independent when switching sessions and stops only the selected session", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore({
+			activeSessionId: "session-a",
+			sessions: ["session-a", "session-b"].map((id, index) => ({
+				id,
+				suiteId: "suite",
+				title: id.toUpperCase(),
+				titleSource: "user-renamed" as const,
+				createdAt: new Date(1_700_000_000_000 + index).toISOString(),
+				updatedAt: new Date(1_700_000_000_000 + index).toISOString(),
+				currentMessageId: `${id}-seed`,
+				messages: [{
+					id: `${id}-seed`,
+					sessionId: id,
+					role: "user" as const,
+					content: `prior ${id}`,
+					createdAt: new Date(1_700_000_000_000 + index).toISOString(),
+					includeInAiHistory: true,
+				}],
+			})),
+		});
+		const releases = new Map<string, () => void>();
+		const signals = new Map<string, AbortSignal>();
+		const submittedConversationIds: string[] = [];
+		const controller = mountChatApp(root, {
+			conversationStore,
+			companionIdentity: { name: "Test pet", suiteId: "suite" },
+			respond: (input) => (async function* () {
+				const conversationId = input.conversationId!;
+				submittedConversationIds.push(conversationId);
+				signals.set(conversationId, input.signal!);
+				yield { type: "chat-started" as const, conversationId, messageId: input.messageId!, suiteId: "suite", providerId: "mock", modelId: "mock" };
+				yield { type: "chat-text-delta" as const, conversationId, messageId: input.messageId!, delta: `${conversationId}-partial` };
+				await new Promise<void>((resolve) => releases.set(conversationId, resolve));
+				yield { type: "chat-text-delta" as const, conversationId, messageId: input.messageId!, delta: `${conversationId}-final` };
+				yield { type: "chat-completed" as const, conversationId, messageId: input.messageId! };
+			})(),
+		});
+
+		await vi.waitFor(() => expect(root.querySelectorAll("[data-chat-session-row]").length).toBeGreaterThanOrEqual(2));
+		const firstInput = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		firstInput.value = "first work";
+		firstInput.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-chat-send]")!.click();
+		const firstSessionId = currentSessionId(root);
+		await vi.waitFor(() => expect(releases.has(firstSessionId)).toBe(true));
+		expect(signals.get(firstSessionId)?.aborted).toBe(false);
+
+		const secondSessionId = "session-b";
+		findSessionRowByDataset(root, secondSessionId).click();
+		expect(currentSessionId(root)).toBe(secondSessionId);
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("prior session-b"));
+		expect(root.querySelector("[data-chat-stop]")).toBeNull();
+		const secondInput = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		secondInput.value = "second work";
+		secondInput.dispatchEvent(new Event("input", { bubbles: true }));
+		await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>("[data-chat-send]")?.disabled).toBe(false));
+		root.querySelector<HTMLButtonElement>("[data-chat-send]")!.click();
+		await vi.waitFor(() => expect(submittedConversationIds).toContain(secondSessionId));
+		await vi.waitFor(() => expect(releases.has(secondSessionId)).toBe(true));
+		expect(signals.get(firstSessionId)?.aborted).toBe(false);
+		expect(root.querySelector("[data-chat-stop]")).not.toBeNull();
+
+		root.querySelector<HTMLButtonElement>("[data-chat-stop]")!.click();
+		await vi.waitFor(() => expect(signals.get(secondSessionId)?.aborted).toBe(true));
+		expect(signals.get(firstSessionId)?.aborted).toBe(false);
+
+		findSessionRowByDataset(root, firstSessionId).click();
+		expect(root.querySelector("[data-chat-typing]")).not.toBeNull();
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-stop]")).not.toBeNull());
+		expect(root.textContent).toContain(`${firstSessionId}-partial`);
+		expect(root.textContent).not.toContain(`${secondSessionId}-partial`);
+		releases.get(firstSessionId)?.();
+		await vi.waitFor(() => expect(root.textContent).toContain(`${firstSessionId}-final`));
+		controller.dispose();
+	});
+
 	it("serializes working presence cleanup before the round's final expression", async () => {
 		vi.useFakeTimers();
 		const root = document.createElement("div");

@@ -7,7 +7,7 @@
 
 ## 目标与依据
 
-本文定义会话执行生命周期的目标所有权与边界。当前实现尚未达到本文描述的会话级独立执行，现状与迁移路线见 [ZP-2026-0193](../../tasks/doing/ZP-2026-0193-conversation-execution-lifecycle.md)。跨模块产品决策见 [ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md)，当前聊天与助理架构基线分别见 [聊天框架](./companion-chat-framework.done.md) 和 [助理工作区](./companion-assistant-workspace.done.md)。
+本文定义会话执行生命周期的目标所有权与边界。实施任务 [ZP-2026-0193](../../tasks/doing/ZP-2026-0193-conversation-execution-lifecycle.md) 已完成第一阶段的按会话回复运行、状态投影、授权选择和原生精确停止；桌宠切换屏障、宿主窗口生命周期与完整恢复仍待实施。跨模块产品决策见 [ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md)，当前阶段事实分别见[聊天框架](./companion-chat-framework.done.md)和[助理工作区](./companion-assistant-workspace.done.md)。
 
 ## 身份与所有权
 

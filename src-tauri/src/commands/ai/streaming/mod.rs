@@ -44,6 +44,9 @@ pub(crate) struct AiStreamEvent {
 pub(crate) fn cancel_streams_for_window(window: &str) {
     registry::registry().cancel_window(window);
 }
+pub(crate) fn cancel_stream_for_request(owner: &str, request_id: &str) -> bool {
+    registry::registry().cancel(owner, request_id)
+}
 pub(crate) fn shutdown_streams() {
     registry::registry().shutdown();
 }
@@ -72,7 +75,7 @@ pub(crate) fn register_generated_request(
 
 #[tauri::command]
 pub(crate) fn cancel_chat(window: Window, request_id: String) -> bool {
-    registry::registry().cancel(window.label(), &request_id)
+    cancel_stream_for_request(window.label(), &request_id)
 }
 
 /// ZP-2026-0159 C: frontend-supplied snapshot of the configured

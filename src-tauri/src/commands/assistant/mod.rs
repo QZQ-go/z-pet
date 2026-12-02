@@ -830,7 +830,22 @@ fn begin_task_at_with_chat_origin(
     }
     let state = suite(root, suite_id)?;
     let mut locked = state.lock().map_err(|_| "state-unavailable")?;
-    if locked.tasks.iter().any(|t| t.id == id) || !locked.active.is_empty() {
+    let active_task_conflicts = locked.active.keys().any(|active_id| {
+        let active_conversation_id = locked
+            .tasks
+            .iter()
+            .find(|task| task.id == *active_id)
+            .and_then(|task| task.conversation_id.as_deref());
+        match (conversation_id, active_conversation_id) {
+            (Some(new_conversation_id), Some(active_conversation_id)) => {
+                new_conversation_id == active_conversation_id
+            }
+            // Tasks without conversation identity keep the historical suite-wide
+            // exclusivity rule, including when an active record is unavailable.
+            _ => true,
+        }
+    });
+    if locked.tasks.iter().any(|t| t.id == id) || active_task_conflicts {
         return Err("task-already-active".into());
     }
     if locked.tasks.len() >= 100 {
@@ -2451,7 +2466,7 @@ pub(crate) fn assistant_stop_task(
     }
     state.finish(&task_id, "cancelled", crate::commands::ai::is_shutting_down());
     drop(state);
-    crate::commands::ai::cancel_streams_for_window(window.label());
+    crate::commands::ai::cancel_stream_for_request(window.label(), &task_id);
     Ok(())
 }
 #[tauri::command]

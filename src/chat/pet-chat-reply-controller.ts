@@ -364,11 +364,11 @@ export interface CreatePetChatReplyControllerOptions {
 	resolveAttachmentProjection?: (aiSettings: AiSettingsSnapshot) => 'pixels' | 'reference';
 	getSessionById: (sessionId: string | undefined) => PetChatSession | undefined;
 	createMessageId: () => string;
-	getRuntimeStatus: () => PetChatRuntimeStatus;
-	setRuntimeStatus: (status: PetChatRuntimeStatus) => void;
-	setThinkingSessionId: (sessionId: string | undefined) => void;
+	getRuntimeStatus: (sessionId?: string) => PetChatRuntimeStatus;
+	setRuntimeStatus: (status: PetChatRuntimeStatus, sessionId?: string) => void;
+	setSessionThinking: (sessionId: string, isThinking: boolean) => void;
 	hasTitleGenerator: () => boolean;
-	resetRuntimeStatus: () => PetChatRuntimeStatus;
+	resetRuntimeStatus: (sessionId?: string) => PetChatRuntimeStatus;
 	traceChatLifecycleEvent: (event: AiChatEvent) => void;
 	routePresenceFeedback: (event: AiChatEvent) => void;
 	appendTrace: (input: AppendAiChatTraceInput) => void;
@@ -399,7 +399,7 @@ export function createPetChatReplyController({
 	createMessageId,
 	getRuntimeStatus,
 	setRuntimeStatus,
-	setThinkingSessionId,
+	setSessionThinking,
 	hasTitleGenerator,
 	resetRuntimeStatus,
 	traceChatLifecycleEvent,
@@ -442,8 +442,8 @@ export function createPetChatReplyController({
 		session: PetChatSession,
 		result: PetChatReplyControllerEventResult,
 	): PetChatReplyControllerState {
-		setRuntimeStatus(result.state.runtimeStatus);
-		setThinkingSessionId(result.state.isThinking ? session.id : undefined);
+		setRuntimeStatus(result.state.runtimeStatus, session.id);
+		setSessionThinking(session.id, result.state.isThinking);
 		applyEffects(session, result.effects);
 		if (result.shouldRender) {
 			render();
@@ -463,7 +463,7 @@ export function createPetChatReplyController({
 			event,
 			createMessageId,
 			canGenerateTitle: hasTitleGenerator(),
-			resetRuntimeStatus,
+			resetRuntimeStatus: () => resetRuntimeStatus(session.id),
 		});
 	}
 
@@ -503,7 +503,7 @@ export function createPetChatReplyController({
 		const run: ActiveRun = {
 			controller: new AbortController(), turnId, session,
 			messageId,
-			state: { phase: 'starting', isThinking: true, runtimeStatus: getRuntimeStatus(), assistantMessage: message },
+			state: { phase: 'starting', isThinking: true, runtimeStatus: getRuntimeStatus(session.id), assistantMessage: message },
 			turnContext,
 		};
 		activeRuns.set(session.id, run);

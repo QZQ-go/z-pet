@@ -215,6 +215,123 @@ fn chat_request_ids_can_start_assistant_tasks() {
     .is_err());
 }
 
+#[test]
+fn separate_conversations_can_run_assistant_tasks_concurrently() {
+    let f = Fixture::new();
+    let root = f.0.join("app");
+    let first = begin_task_at_with_chat_origin(
+        &root,
+        "pet-1",
+        "task-conversation-a",
+        "pet-chat",
+        "A request",
+        Some("conversation-a"),
+        Some("message-a"),
+        None,
+        None,
+    )
+    .unwrap();
+    let second = begin_task_at_with_chat_origin(
+        &root,
+        "pet-1",
+        "task-conversation-b",
+        "pet-chat",
+        "B request",
+        Some("conversation-b"),
+        Some("message-b"),
+        None,
+        None,
+    )
+    .unwrap();
+
+    let state = first.state.lock().unwrap();
+    assert!(state.active.contains_key("task-conversation-a"));
+    assert!(state.active.contains_key("task-conversation-b"));
+    assert_eq!(
+        state
+            .tasks
+            .iter()
+            .filter(|task| {
+                matches!(
+                    task.status.as_str(),
+                    "running" | "waiting-approval" | "waiting-host"
+                )
+            })
+            .count(),
+        2
+    );
+    drop(state);
+    drop(first);
+    drop(second);
+}
+
+#[test]
+fn one_conversation_cannot_start_a_second_assistant_task() {
+    let f = Fixture::new();
+    let root = f.0.join("app");
+    let _first = begin_task_at_with_chat_origin(
+        &root,
+        "pet-1",
+        "task-conversation-a-1",
+        "pet-chat",
+        "A first request",
+        Some("conversation-a"),
+        Some("message-a-1"),
+        None,
+        None,
+    )
+    .unwrap();
+
+    let second = begin_task_at_with_chat_origin(
+        &root,
+        "pet-1",
+        "task-conversation-a-2",
+        "pet-chat",
+        "A second request",
+        Some("conversation-a"),
+        Some("message-a-2"),
+        None,
+        None,
+    );
+
+    assert!(matches!(second, Err(error) if error == "task-already-active"));
+}
+
+#[test]
+fn tasks_without_conversation_identity_remain_suite_exclusive() {
+    let f = Fixture::new();
+    let root = f.0.join("app");
+    let _legacy = begin_task_at(&root, "pet-1", "legacy-task", "pet-chat", "legacy").unwrap();
+    let chat_task = begin_task_at_with_chat_origin(
+        &root,
+        "pet-1",
+        "chat-task",
+        "pet-chat",
+        "chat",
+        Some("conversation-a"),
+        Some("message-a"),
+        None,
+        None,
+    );
+    assert!(matches!(chat_task, Err(error) if error == "task-already-active"));
+
+    drop(_legacy);
+    let _chat = begin_task_at_with_chat_origin(
+        &root,
+        "pet-1",
+        "chat-task-2",
+        "pet-chat",
+        "chat",
+        Some("conversation-b"),
+        Some("message-b"),
+        None,
+        None,
+    )
+    .unwrap();
+    let legacy = begin_task_at(&root, "pet-1", "legacy-task-2", "pet-chat", "legacy");
+    assert!(matches!(legacy, Err(error) if error == "task-already-active"));
+}
+
 #[tokio::test]
 async fn quick_input_can_start_a_full_task_without_changing_suite_permission() {
     let f = Fixture::new();
