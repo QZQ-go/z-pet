@@ -1,4 +1,6 @@
+import probeBudget from "../../src/ai/ai-connection-probe-budget.json" with { type: "json" };
 import { PROTOCOL_VERSION, runTurn } from "./agent.mjs";
+import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-catalog-runtime.mjs";
 import { resolveModelRoute } from "./model-resolver.mjs";
 import {
   OPERATION_PROTOCOL_VERSION,
@@ -9,7 +11,7 @@ import { PI_SDK_VERSION } from "./sdk-version.mjs";
 
 export const PROBE_OPERATION = "probe";
 export const PROBE_PROTOCOL_VERSION = OPERATION_PROTOCOL_VERSION;
-export const PROBE_MAX_OUTPUT_TOKENS = 16;
+export const PROBE_MAX_OUTPUT_TOKENS = probeBudget.defaultMaxOutputTokens;
 export const PROBE_PROMPT = "Reply with a short confirmation.";
 export const PROBE_READY_FRAME = {
   version: PROBE_PROTOCOL_VERSION,
@@ -57,6 +59,16 @@ export async function runProbe(request, { run = runTurn, fetchImpl, signal, cata
   if (route.reason) throw new Error(route.reason);
   if (!["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"].includes(route.api)) throw new Error("unsupported-capability");
   if (route.authPolicy === "required" && !request.apiKey.trim()) throw new Error("missing-credential");
+  const catalog = catalogData ?? await readBundledCatalogData();
+  const reasoningChat = route.api === "openai-completions" && resolveCatalogModelMetadata({
+    servicePresetId: route.servicePresetId,
+    baseUrl: route.baseURL,
+    model: route.wireModelId,
+    api: route.api,
+  }, catalog)?.reasoning === true;
+  const maxOutputTokens = reasoningChat
+    ? probeBudget.reasoningChatMaxOutputTokens
+    : PROBE_MAX_OUTPUT_TOKENS;
   const apiKey = route.authPolicy === "none" ? "" : request.apiKey;
   const activeSignal = signal ?? new AbortController().signal;
   const events = [];
@@ -66,7 +78,7 @@ export async function runProbe(request, { run = runTurn, fetchImpl, signal, cata
     baseUrl: request.baseURL,
     apiKey,
     ...(request.servicePresetId ? { servicePresetId: request.servicePresetId } : {}),
-    maxOutputTokens: PROBE_MAX_OUTPUT_TOKENS,
+    maxOutputTokens,
     assistantContext: "",
     fileTools: false,
     webSearch: false,
@@ -78,7 +90,7 @@ export async function runProbe(request, { run = runTurn, fetchImpl, signal, cata
   }, {
     signal: activeSignal,
     fetchImpl,
-    catalogData,
+    catalogData: catalog,
     diagnostic,
     requireAssistantOutputText: true,
     // Keep the operation's resolved route and credential policy intact when

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import probeBudget from "../../src/ai/ai-connection-probe-budget.json" with { type: "json" };
 import { runTurn, validateRequest } from "./agent.mjs";
 import { PROTOCOL_VERSION } from "./agent.mjs";
 import { runProbe } from "./probe-worker.mjs";
@@ -211,13 +212,13 @@ describe("Pi Responses text slice", () => {
     expect(resolveCatalogModelMetadata(input({ model: "gpt-5-mini", api: "openai-completions" }), catalogData)).toBeUndefined();
   });
 
-  it("keeps a 16-token Go probe on the provider automatic reasoning behavior", async () => {
+  it("keeps the matched Go reasoning probe on the provider automatic reasoning behavior", async () => {
     const lines = [];
     const diagnostic = createDiagnosticWriter({ mode: "detailed", write: (line) => lines.push(JSON.parse(line)) });
     const catalogData = getBuiltinCatalogData(["opencode-go"]);
     const fetchImpl = vi.fn(async (_url, init) => {
       const body = JSON.parse(init.body);
-      expect(body.max_tokens).toBe(16);
+      expect(body.max_tokens).toBe(probeBudget.reasoningChatMaxOutputTokens);
       expect(body.reasoning_effort).toBeUndefined();
       expect(body.thinking).toBeUndefined();
       return response('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');

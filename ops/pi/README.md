@@ -296,16 +296,14 @@ terminal frame, EOF and exit code, and bounds startup, execution and stderr
 draining. Auth-status calls Pi `checkAuth()` with a temporary connection-scoped
 store only for the selected Pi route; its public result is `configured`,
 `missing` or `unavailable`, never a network-availability claim. Probe sends one
-fixed prompt with exactly 16 output tokens and no tools. Responses requires
-nonempty assistant output text and `completed`, or the existing permitted
-`incomplete` caused by `max_output_tokens`; refusal-only, reasoning-only,
-queued, unknown/missing status and malformed/truncated streams fail.
-
-A probe requests reasoning off only when exact model metadata permits it. If
-the catalog marks off unsupported, the worker leaves reasoning at the provider
-default and records that choice instead of allowing Pi to clamp off upward to
-low/max. This does not guarantee visible text within 16 tokens, enlarge the
-budget, or turn a reasoning-only result into success.
+fixed prompt with no tools. The default output budget is 16 tokens. Pi uses
+a 256-token budget for Chat Completions when the built-in catalog exactly
+matches the service preset, provider, model and API root and marks the model
+as reasoning-capable. The worker and UI disclosure share
+`src/ai/ai-connection-probe-budget.json`. Every probe uses provider-default
+reasoning and requires visible assistant text. Responses checks the terminal
+`completed` status or `incomplete` with `max_output_tokens`. Its status and text
+requirements also apply to reasoning-capable models.
 
 In a Rust debug build with detailed logging enabled, operation workers receive
 `ZPET_CHAT_DIAGNOSTICS=detailed` from the host and write bounded, redacted stderr
@@ -388,7 +386,7 @@ and assert that the production identity was not written.
 # Installer, bundled runtime, worker handshake and single-instance checks.
 node ops/pi/check-installed-runtime-windows.mjs --bundle-dir src-tauri/target/release/bundle/nsis
 
-# Live provider acceptance inside the installed bundle: one real 16-token probe,
+# Live provider acceptance inside the installed bundle: one real connection probe,
 # one real chat turn and one automatic title through the production settings panel
 # and the production chat window.
 node ops/run-pi-live-webview-e2e.mjs --emit-config local/e2e/pi-live-webview/tauri.live.conf.json
@@ -405,9 +403,9 @@ release builds unless `ZPET_PI_LIVE_ACCEPTANCE=1` and the CI acceptance identity
 are both present, and the production identity always refuses. A release bundle
 cannot expose wire-level detail (content capture is disabled by design), so the
 runner verifies the low-sensitivity native request lifecycle and the
-connection-probe summary instead. The 16-token probe also requires a model that
-emits text within that budget: reasoning models, including the OpenCode Go default
-`kimi-k3`, fail it by design. See the [Windows x64 live acceptance report](../../docs/material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md).
+connection-probe summary instead. The October 21 test of the OpenCode Go default
+`kimi-k3` used the earlier 16-token budget and exhausted it on reasoning.
+[Windows x64 live acceptance report](../../docs/material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md).
 
 ### macOS built-bundle acceptance
 

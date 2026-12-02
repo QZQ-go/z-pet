@@ -70,7 +70,7 @@ export type AiTextStreamRequest = {
   imageAnalysisRoute?: AiImageAnalysisRouteSnapshot
   /**
    * ZP-2026-0089：SDK fallback 路线的请求级输出上限（AI SDK `maxOutputTokens`）。
-   * 连接测试用它兑现"输出上限 16 token"的费用披露；普通聊天不设置，
+   * SDK fallback 的连接测试用它限制默认 16 token 预算。普通聊天不设置，
    * 输出长度仍由 provider / 模型默认值决定。
    */
   maxOutputTokens?: number

@@ -1926,6 +1926,12 @@ pub(super) async fn analyze_image_with_route(
 pub(super) async fn verify_runtime() -> Result<(), AiNativeChatError> {
     tokio::time::timeout(Duration::from_secs(5), async {
         let (node, script) = super::pi_runtime::resolve().await?;
+        let operation_directory = script
+            .parent()
+            .ok_or_else(|| AiNativeChatError::with_stage("pi-runtime-invalid", "request-build"))?;
+        for worker_name in ["probe-worker.mjs", "auth-status-worker.mjs"] {
+            super::pi_runtime::operation_worker_at(operation_directory, worker_name)?;
+        }
         let mut stream = TextStream::launch(&node, &script, false, false, false).await?;
         stream.cancel().await;
         Ok(())

@@ -171,14 +171,14 @@ App-scoped store 支持订阅跨 WebView 的 state 变化与显式 refresh；聊
 
 ZP-2026-0089 起连接测试语义由 `src/ai/ai-connection-test-semantics.ts` 的三组契约统一表达，设置表面不得各自拼装：
 
-- **probe 风险披露**（`describeAiConnectionTestRisk`）：当前所有路线的连接测试都是最小生成 probe（固定一句话 prompt）；披露契约与 `AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS` 要求请求级 16 token 预算。SDK fallback 使用 `maxOutputTokens`；native Responses 使用 `max_output_tokens: 16`（[ZP-2026-0113](../../tasks/done/ZP-2026-0113-native-responses-connection-probe-contract.md)），chat-completions / Messages / GenerateContent 使用各协议预算。Responses 预算包含可见输出与 reasoning，不保证 16 个可见 token，也不是服务商实际账单的绝对上限；模型候选重试每次都保留预算，不因服务不支持预算而移除它。`/models` 只用于模型发现，不能证明所选模型可生成，因此不作为连接测试终态证据；未来免生成 probe 以 `AiConnectionTestProbeKind` 扩展。设置表面必须在触发前展示披露文案：连接表单页脚常驻披露行（`data-ai-connection-test-risk`）；模型池行触发测试时以 toast 重复披露“真实请求 / 可能消耗额度 / 计入限流”。服务商卡的测试按钮已随 [ZP-2026-0182](../../tasks/done/ZP-2026-0182-ai-settings-provider-management-simplification.md) 下线，测试只挂在模型行。
+- **probe 风险披露**（`describeAiConnectionTestRisk`）。每次生成测试发送一句固定提示，可能消耗额度和计入限流。默认请求预算为 16 token。Pi 的 Chat Completions 路线在服务预设、provider、模型和根地址精确匹配内置目录且模型标记支持推理时，请求预算为 256 token。披露文案与 worker 共享 `src/ai/ai-connection-probe-budget.json`。Responses 的 `max_output_tokens` 包含可见输出和推理。SDK fallback 使用 `maxOutputTokens`，候选兼容重试各自保留预算。`/models` 用于模型发现，生成验证由 probe 提供。连接表单页脚（`data-ai-connection-test-risk`）及模型行触发时的 toast 承载披露。模型行测试入口从 [ZP-2026-0182](../../tasks/done/ZP-2026-0182-ai-settings-provider-management-simplification.md) 起承接原服务商卡片的测试动作。
 - **连接验证状态**（`resolveAiConnectionVerification`）：五态互斥契约——`saved`（必填 Key 未保存且无测试记录）/ `unverified` / `verified` / `recent-failure` / `credential-unreadable`，优先级为凭据不可读 > 最近测试失败 > 已验证 > 缺 Key 已保存 > 未验证。测试是历史事实，凭据缺失不掩盖它（可用性由凭据行与 readiness 表达）；同步凭据检查只有 configured/missing，异步读取失败（凭据不可读）由聊天 readiness 的 blocked+可重试表达。设置页自 ZP-2026-0182 起不再在服务商行展示验证状态：模型池行按逐模型测试记录显示未测试 / 测试中 / 已验证 / 测试失败，五态契约继续由诊断导出与 E2E 场景消费。
 - **失败修复方向**（`resolveAiConnectionFailureRecovery`）：每条失败诊断映射到一个主要修复方向（`api-key` / `base-url` / `model` / `permission` / `api-format` / `network`）与次要方向、脱敏指引文案；403 的 `invalid-credential` 归账号权限，401 归 Key 本身，限流归账号额度侧。连接测试 toast 建议、诊断详情与复制摘要都从该契约取文案与“修复方向”行，控制台不得再各自维护一套错误文案。
 
 测试请求要求：
 
 - 通过 AI Gateway 或 Tauri native command 发起，不能从 UI 直接拼 provider 请求。
-- 显式选中 Pi 的 Chat / Responses 路线通过独立 protocol 7 probe worker，复用聊天与标题的连接 resolver、模型 ID、协议、endpoint 和临时凭据 store；其余保留现有路线。Responses 此时仍需显式 Pi，不改变默认后端。Pi probe 只发一次固定 prompt，请求预算严格为 16，关闭全部工具，不自动改模型、重试 endpoint 或跨后端重放。
+- Pi 通过独立 protocol 7 probe worker 复用聊天与标题的连接 resolver、模型 ID、协议、endpoint 和临时凭据 store。probe 关闭全部工具，对所选模型和端点发出一次有界生成请求。
 - 使用当前 provider settings、当前连接 credential ref 和 credential store。
 - 使用当前 service preset 推导出的 credential policy 判断是否必须提供 API Key；无需 API Key 的本地兼容服务可以跳过 credential lookup 并继续执行 native 诊断。
 - 请求 payload 尽量小，避免消耗大量 token。
@@ -186,7 +186,7 @@ ZP-2026-0089 起连接测试语义由 `src/ai/ai-connection-test-semantics.ts` �
 - SDK 排空由 `AI_CONNECTION_TEST_SDK_PROBE_TIMEOUT_MS`（30s）兜底；native 每个候选 HTTP 请求（含 Responses body 读取）由 Rust `AI_CONNECTION_TEST_TIMEOUT`（10s）约束，候选重试没有共享的 10s 总时限。Responses headers 后挂起归 `request-timeout`，成功正文超限 / 无有效生成证据归已有 `provider-unavailable`；保留 HTTP status 与非 2xx 既有分类，不返回 provider 原始正文或凭据。
 - 返回统一 `AiConnectionDiagnostic`，而不是 provider 原始响应。
 - Pi Responses 以流式 SDK 的完整终态为证据，沿用原生 Responses 的成功语义：事件与 status 一致，且有非空 assistant `output_text` 的 `completed`，或 `max_output_tokens` 导致的 `incomplete`。重复 / 终态后事件、缺失 status、queued / in_progress、refusal-only、reasoning-only 和 user echo 均不能验证成功。公开 SDK hook 要求最终 payload 仍有合法的 16-token 预算；上游认证推断若移除预算，失败关闭，不以无上限请求代替。
-- Pi ready 上限 5 秒，probe 执行上限 30 秒；取消和超时回收 worker，并有界排空私有诊断 stderr。probe 省略显式思考覆盖并使用服务端默认行为；不保证 16 token 内一定出现可见文本。实现与 fixture 不替代各服务商的真实 probe 验收。
+- Pi ready 上限 5 秒，probe 执行上限 30 秒；取消和超时回收 worker，并有界排空私有诊断 stderr。probe 使用服务端默认思考行为和前述输出预算，测试通过仍要求在预算内获得可见文本。
 - 控制台第一层只展示普通摘要和下一步建议，例如“连接正常”“缺少 API Key”“API Key 无效”“模型不可用”“服务暂不可用”“请求超时”；provider、model、兼容模式、endpoint、credential source 和 HTTP status 放入折叠诊断详情。
 - 诊断详情可展示由应用生成的脱敏结构化摘要，字段只能来自下列允许清单和桌宠能力摘要，不能展示 provider 原始响应或任何 secret；复制 / 导出动作统一由控制台诊断页的 `导出诊断` 承接，普通 AI 设置页不保留局部复制按钮。
 

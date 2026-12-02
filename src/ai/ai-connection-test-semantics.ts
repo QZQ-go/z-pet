@@ -1,4 +1,5 @@
 import type { AiChatErrorKind } from "./ai-chat-events"
+import probeBudget from "./ai-connection-probe-budget.json"
 import type { AiSettingsConfiguration } from "./ai-settings-store"
 import { getAiCredentialPolicyForSettings } from "./ai-service-preset-catalog"
 
@@ -15,11 +16,10 @@ import { getAiCredentialPolicyForSettings } from "./ai-service-preset-catalog"
 
 /**
  * 当前所有连接测试路线（native Responses / chat-completions / Messages /
- * GenerateContent 与 SDK fallback）都通过一次最小生成请求探测：固定一句话
- * prompt，native 路线使用各协议的请求级 16 token 预算，SDK fallback
- * 路线以 `maxOutputTokens` 封顶，并有独立的流式排空超时。Responses 的
- * `max_output_tokens` 包含可见输出与 reasoning，不保证 16 个可见 token，
- * 也不是服务商实际账单的绝对上限。原生 Responses probe（ZP-2026-0113）
+ * GenerateContent 与 SDK fallback）都使用一句固定提示进行生成探测。
+ * 请求级默认预算为 16 token。Pi 的 Chat Completions 路线在内置目录精确
+ * 匹配且确认模型支持推理时使用 256 token。Responses 的
+ * `max_output_tokens` 包含可见输出与 reasoning。原生 Responses probe（ZP-2026-0113）
  * 有界读取正文，仅接受 completed 或 max_output_tokens 导致的 incomplete，
  * 且必须有非空 assistant 文本；仅 HTTP 2xx 不足以证明生成成功。
  * 便宜的 capability / models probe（GET /models）只被模型发现使用——它证明
@@ -28,8 +28,8 @@ import { getAiCredentialPolicyForSettings } from "./ai-service-preset-catalog"
  */
 export type AiConnectionTestProbeKind = "minimal-generation"
 
-/** 输出上限是契约的一部分：披露文案与 runner 实现必须保持一致。 */
-export const AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS = 16
+/** 单次测试请求可能使用的最大输出预算。 */
+export const AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS = probeBudget.reasoningChatMaxOutputTokens
 
 /**
  * SDK fallback 路线消费 probe 流到终态的时间上限。native 最小请求由 Rust 侧
@@ -54,9 +54,7 @@ export type AiConnectionTestRiskDisclosure = {
 
 /**
  * 费用 / 限流 / 真实请求风险披露（ZP-2026-0089）。
- * summary 在连接表单页脚常驻展示，并作为服务商卡片测试按钮 tooltip 与
- * 触发时 toast 文案重复出现；模型池底部曾有的常驻脚注已于 2026-11-21
- * 由维护者决定移除，测试语义不再占用页面。
+ * 连接表单页脚的提示和模型池触发测试时的 toast 共用这段文案。
  */
 export function describeAiConnectionTestRisk(): AiConnectionTestRiskDisclosure {
   return {
@@ -66,8 +64,9 @@ export function describeAiConnectionTestRisk(): AiConnectionTestRiskDisclosure {
     mayTriggerRateLimit: true,
     maxProbeOutputTokens: AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS,
     summary:
-      `测试会向所选服务发送一次最小真实请求（固定一句话，输出上限 ${AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS} token），`
-      + "可能消耗少量额度并计入限流统计；不会发送聊天内容。",
+      `测试会向所选服务发送一次真实请求，内容是一句固定提示。通常最多输出 ${probeBudget.defaultMaxOutputTokens} token，`
+      + `部分 Chat Completions 推理模型最多 ${AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS} token。`
+      + "请求可能消耗额度并计入限流统计。",
   }
 }
 

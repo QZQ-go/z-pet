@@ -37,6 +37,9 @@ describe("connection test risk disclosure (ZP-2026-0089)", () => {
     expect(disclosure.maxProbeOutputTokens).toBe(AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS)
     // 文案必须同时点到真实请求与额度 / 限流风险。
     expect(disclosure.summary).toContain("真实请求")
+    expect(disclosure.summary).toContain("一句固定提示")
+    expect(disclosure.summary).toContain("通常最多输出 16 token")
+    expect(disclosure.summary).toContain("部分 Chat Completions 推理模型最多 256 token")
     expect(disclosure.summary).toContain("额度")
     expect(disclosure.summary).toContain("限流")
   })

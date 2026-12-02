@@ -1,0 +1,4 @@
+{
+  "defaultMaxOutputTokens": 16,
+  "reasoningChatMaxOutputTokens": 256
+}
