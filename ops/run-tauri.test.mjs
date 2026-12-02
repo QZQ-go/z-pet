@@ -7,11 +7,42 @@ import {
   DEFAULT_DEV_SERVER_PORT,
   shouldPreflightDevServer,
 } from "./run-tauri.mjs";
+import { prepareDevResources } from "./prepare-dev-resources.mjs";
 
 // 与 launch-dev-pet 相同：断言使用平台原生分隔符拼接的 CLI 入口路径。
 const tauriCliPath = path.join("node_modules", "@tauri-apps", "cli", "tauri.js");
 
 describe("tauri development launcher", () => {
+  it("builds Pi and authoring resources sequentially before the Tauri process can start", () => {
+    const calls = [];
+    prepareDevResources({
+      cwd: "/workspace/z-pet",
+      executable: "/runtime/node",
+      run: (command, args, options) => {
+        calls.push({ command, args, options });
+        return { status: 0, error: undefined };
+      },
+    });
+
+    expect(calls.map(({ args }) => path.basename(args[0]))).toEqual([
+      "build-runtime.mjs",
+      "build-authoring-components.mjs",
+    ]);
+    expect(calls.every(({ command, options }) => command === "/runtime/node" && options.shell === false)).toBe(true);
+  });
+
+  it("stops before later resource builds and Tauri startup when a build fails", () => {
+    const calls = [];
+    expect(() => prepareDevResources({
+      cwd: "/workspace/z-pet",
+      run: (command, args) => {
+        calls.push({ command, args });
+        return { status: 1 };
+      },
+    })).toThrow("ops/pi/build-runtime.mjs: exit code 1");
+    expect(calls).toHaveLength(1);
+  });
+
   it("invokes the local CLI directly", () => {
     const invocation = createTauriInvocation(["dev", "--release"]);
     expect(invocation.command).toBe(process.execPath);

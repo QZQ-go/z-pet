@@ -116,7 +116,7 @@ npm run dev:pet:dcomp:flip   # dcomp 3d flip smoke
 
 Use `node ops/launch-dev-pet.mjs <mode> --dry-run` to print the resolved env without launching. Current mode semantics and host visibility boundaries are documented in `docs/architecture/host-shell-windowing.done.md`; the deferred DComp roadmap preserves historical experiments.
 
-The documented `npm run tauri dev` entry also performs a 1420 preflight before invoking the Tauri CLI. This matters because Tauri starts `beforeDevCommand` and Cargo concurrently; a Vite port error by itself can otherwise still leave `target/debug/z-pet` running.
+The documented `npm run tauri dev` entry performs a 1420 preflight, then builds Pi and authoring resources before invoking the Tauri CLI. This keeps Cargo from starting a debug app against stale worker manifests because Tauri starts `beforeDevCommand` and Cargo concurrently. The hook now only starts Vite. `npm run dev:pet*` follows the same resource-build order before launching Tauri.
 
 ## Visible Pet Performance Measurement
 

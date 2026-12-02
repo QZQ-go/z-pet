@@ -8,6 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applicationSupportDataDir } from "./profile-paths.mjs";
+import { prepareDevResources } from "./prepare-dev-resources.mjs";
 import net from "node:net";
 
 const DEFAULT_DEV_SERVER_PORT = 1420;
@@ -100,7 +101,7 @@ export function createIsolatedTauriConfig(port, { profile, cwd = process.cwd() }
     identifier: isolatedIdentifier(profile, cwd),
     productName: "z-pet Dev",
     build: {
-      beforeDevCommand: `npm run build:pi && npm run dev -- --port ${port}`,
+      beforeDevCommand: `npm run dev -- --port ${port}`,
       devUrl: `http://127.0.0.1:${port}`,
     },
   };
@@ -214,6 +215,14 @@ async function main() {
       `[dev:pet] 端口 ${DEFAULT_DEV_SERVER_PORT} 已被占用：已有 dev 实例在运行（另一分支或残留进程）。` +
         " 先停止或清理该实例（taskkill z-pet.exe / 清理监听 1420 的进程）再启动；需要与日常版并行请使用 npm run dev:pet:agent。",
     );
+    process.exitCode = 1;
+    return;
+  }
+
+  try {
+    prepareDevResources();
+  } catch (error) {
+    console.error(`[dev:pet] 开发资源准备失败: ${error instanceof Error ? error.message : "unknown error"}`);
     process.exitCode = 1;
     return;
   }

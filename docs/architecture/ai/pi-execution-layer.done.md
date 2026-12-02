@@ -52,6 +52,8 @@ macOS Apple Silicon 与 Windows x64 应用随包提供私有 **Node 24.21.0**，
 
 安装后的可执行文件提供 `--check-pi-runtime`：用同一 Node 探测、主 worker 与连接测试 probe worker 资源校验，以及真实主 worker ready 握手做自检，然后回收 worker，输出固定 JSON 摘要并以退出码 0 / 1 表达结果。不打开桌宠窗口、不读取凭据、不发网络请求、不授予工具权限；整个自检至多 5 秒。环境变量和本机配置同正常应用一致。
 
+开发入口 `npm run tauri dev` 与 `npm run dev:pet*` 在启动 Tauri / Cargo 前串行构建 Pi 和 authoring 资源；Tauri `beforeDevCommand` 只负责启动 Vite。Tauri 会并发启动 `beforeDevCommand` 与 Cargo，若把资源构建留在 hook 中，Rust debug 进程可能在生成清单更新前解析旧 worker 协议并拒绝连接测试。
+
 ## 资源与许可
 
 `ops/pi/build-runtime.mjs` 从锁文件和实际 bundle 模块图构建独立 `worker.mjs`，产物位于忽略的 `src-tauri/resources/pi/`。Tauri 安装包内落在 macOS 的 `Contents/Resources/pi/` 或 Windows 应用目录的 `pi/`，包括版本 / 哈希 manifest、第三方清单和完整许可文本。manifest 的 platform 分别为 `darwin` / `win32`，Node 目标与可执行文件名随目标平台记录。Pi 代码不进入 WebView bundle；运行时不依赖 npm、node_modules 或源码 checkout。
