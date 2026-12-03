@@ -1015,5 +1015,83 @@ describe('pet chat bootstrap', () => {
       expect(root.querySelector('[data-chat-preview-mode]')).toBeNull();
       expect(root.querySelector('[data-chat-readiness]')).toBeNull();
     });
+
+    it('preserves an active turn across bootstrap controller remounts (ZP-2026-0193)', async () => {
+      const root = document.createElement('div');
+      document.body.append(root);
+      const settingsStore = createMemoryAiSettingsStore({
+        providerId: 'openai',
+        modelId: 'gpt-4o-mini',
+        models: [{ id: 'gpt-4o-mini', enabled: true, source: 'recommended' }],
+      });
+      const credentialStore = createMemoryAiCredentialStore({ openai: 'sk-test-1234' });
+
+      let attempt = 0;
+      const createCanonicalStores = vi.fn(() => {
+        attempt += 1;
+        if (attempt === 2) {
+          return {
+            settings: Promise.reject(new Error('transient degraded')),
+            credentials: Promise.reject(new Error('transient degraded')),
+          };
+        }
+        return {
+          settings: Promise.resolve(settingsStore),
+          credentials: Promise.resolve(credentialStore),
+        };
+      });
+      const handle = bootstrapAiPersistence({ isTauri: () => true, createCanonicalStores, timeoutMs: 60_000 });
+      await handle.whenSettled();
+
+      let releaseReply!: () => void;
+      const aborted = vi.fn();
+      const conversationStore = createMemoryConversationStore();
+      const responder: PetChatResponder = (input) => ({
+        async *[Symbol.asyncIterator]() {
+          const conversationId = input.conversationId ?? 'missing';
+          const messageId = input.messageId ?? 'missing';
+          input.signal?.addEventListener('abort', aborted, { once: true });
+          yield { type: 'chat-started', conversationId, messageId, suiteId: 'default-pet', providerId: 'openai', modelId: 'gpt-4o-mini' };
+          yield { type: 'chat-text-delta', conversationId, messageId, delta: '重建前内容' };
+          await new Promise<void>((resolve) => {
+            releaseReply = resolve;
+          });
+          if (input.signal?.aborted) return;
+          yield { type: 'chat-text-delta', conversationId, messageId, delta: '+重建后继续完成' };
+          yield { type: 'chat-completed', conversationId, messageId };
+        },
+      });
+      const result = await mountDefaultPetChatApp(root, {
+        aiPersistenceBootstrap: handle,
+        conversationStore,
+        readCredentialStatus: vi.fn(async () => 'available' as const),
+        createResponder: vi.fn(async () => responder),
+      });
+
+      await vi.waitFor(() => expect(root.textContent).not.toContain('正在加载历史…'));
+      const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+      input.value = '重建时不要中断';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(false));
+      root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
+      await vi.waitFor(() => expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('重建前内容'));
+
+      // Trigger a bootstrap remount (ready -> degraded -> ready) while the turn is running.
+      handle.retry();
+      await handle.whenSettled();
+      expect(aborted).not.toHaveBeenCalled();
+
+      handle.retry();
+      await handle.whenSettled();
+      expect(aborted).not.toHaveBeenCalled();
+      expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('重建前内容');
+      expect(root.querySelector('[data-chat-stop]')).not.toBeNull();
+
+      releaseReply();
+      await vi.waitFor(() => {
+        expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('重建前内容+重建后继续完成');
+      });
+      result.controller?.dispose();
+    });
   });
 });

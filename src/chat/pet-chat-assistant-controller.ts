@@ -534,47 +534,49 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   }
 
   function renderSlots(): void {
-    if (!root || disposed) return;
-    const toolbar = toolbarHtml();
-    if (toolbar !== lastToolbarHtml) {
-      root.querySelector('[data-chat-assistant-toolbar]')?.replaceWith(fragment(toolbar));
-      lastToolbarHtml = toolbar;
-    }
-    syncCapabilitySlot();
-    // Disclosure state lives in the existing DOM. Unchanged native work must not
-    // replace a focused summary just because it was opened or space files changed.
-    const nextActivityKey = activityKey();
-    if (nextActivityKey !== lastActivityKey) {
-      rememberDisclosures();
-      const scroller = root.querySelector<HTMLElement>('[data-chat-messages]');
-      const follow = scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
-      root.querySelectorAll<HTMLElement>('[data-chat-assistant-activity]').forEach((slot) => {
-        const html = activityHtml(slot.dataset.chatAssistantActivity || undefined);
-        const next = fragment(html).firstElementChild!;
-        if (slot.outerHTML !== next.outerHTML) replaceSlotElement(slot, next);
-      });
-      if (follow && scroller) {
-        scroller.style.scrollBehavior = 'auto';
-        scroller.scrollTop = scroller.scrollHeight;
-        scroller.style.removeProperty('scroll-behavior');
+    if (disposed) return;
+    if (root) {
+      const toolbar = toolbarHtml();
+      if (toolbar !== lastToolbarHtml) {
+        root.querySelector('[data-chat-assistant-toolbar]')?.replaceWith(fragment(toolbar));
+        lastToolbarHtml = toolbar;
       }
-      lastActivityKey = nextActivityKey;
+      syncCapabilitySlot();
+      // Disclosure state lives in the existing DOM. Unchanged native work must not
+      // replace a focused summary just because it was opened or space files changed.
+      const nextActivityKey = activityKey();
+      if (nextActivityKey !== lastActivityKey) {
+        rememberDisclosures();
+        const scroller = root.querySelector<HTMLElement>('[data-chat-messages]');
+        const follow = scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
+        root.querySelectorAll<HTMLElement>('[data-chat-assistant-activity]').forEach((slot) => {
+          const html = activityHtml(slot.dataset.chatAssistantActivity || undefined);
+          const next = fragment(html).firstElementChild!;
+          if (slot.outerHTML !== next.outerHTML) replaceSlotElement(slot, next);
+        });
+        if (follow && scroller) {
+          scroller.style.scrollBehavior = 'auto';
+          scroller.scrollTop = scroller.scrollHeight;
+          scroller.style.removeProperty('scroll-behavior');
+        }
+        lastActivityKey = nextActivityKey;
+      }
+      syncAuthorizationSlot();
+      const permission = root.querySelector<HTMLButtonElement>('[data-assistant-permission]');
+      if (permission) {
+        const value = currentPermission();
+        permission.title = permissionTitle();
+        permission.disabled = !client || !suiteId || !snapshot || loading || pendingAction;
+        const label = permission.querySelector('span');
+        if (label) label.textContent = permissionLabel(value);
+        const host = permission.closest<HTMLElement>('[data-chat-assistant-permission]')!;
+        host.dataset.permission = value;
+        host.querySelectorAll<HTMLButtonElement>('[data-assistant-permission-option]').forEach((option) => {
+          option.setAttribute('aria-selected', option.dataset.assistantPermissionOption === value ? 'true' : 'false');
+        });
+      }
+      bindSlots();
     }
-    syncAuthorizationSlot();
-    const permission = root.querySelector<HTMLButtonElement>('[data-assistant-permission]');
-    if (permission) {
-      const value = currentPermission();
-      permission.title = permissionTitle();
-      permission.disabled = !client || !suiteId || !snapshot || loading || pendingAction;
-      const label = permission.querySelector('span');
-      if (label) label.textContent = permissionLabel(value);
-      const host = permission.closest<HTMLElement>('[data-chat-assistant-permission]')!;
-      host.dataset.permission = value;
-      host.querySelectorAll<HTMLButtonElement>('[data-assistant-permission-option]').forEach((option) => {
-        option.setAttribute('aria-selected', option.dataset.assistantPermissionOption === value ? 'true' : 'false');
-      });
-    }
-    bindSlots();
     options.onStatusChange?.(visibleStatus());
     if (options.onConversationStatusesChange) {
       const conversationStatuses = collectConversationStatuses();
@@ -1227,6 +1229,19 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         renderSlots();
         void refresh();
       } else renderSlots();
+    },
+    detach() {
+      focusWindow?.removeEventListener('focus', restoreSpaceFocus);
+      focusWindow = undefined;
+      permissionDismiss?.abort();
+      permissionDismiss = undefined;
+      permissionDismissDocument = undefined;
+      fileMenuDismiss?.abort();
+      fileMenuDismiss = undefined;
+      fileMenuDismissDocument = undefined;
+      openFileMenuKey = undefined;
+      openFileMenuUp = false;
+      root = undefined;
     },
     dispose() {
       if (disposed) return;

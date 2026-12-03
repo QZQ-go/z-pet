@@ -355,6 +355,8 @@ export function createProviderUnavailableFailedEvent(
 export interface CreatePetChatReplyControllerOptions {
 	respond?: PetChatResponder;
 	createResponder?: PetChatResponderFactory;
+	getRespond?: () => PetChatResponder | undefined;
+	getCreateResponder?: () => PetChatResponderFactory | undefined;
 	getAiSettings: () => AiSettingsSnapshot | undefined;
 	/**
 	 * ZP-2026-0159 D: how this turn's image attachments project into the
@@ -393,6 +395,8 @@ export interface PetChatReplyController {
 export function createPetChatReplyController({
 	respond,
 	createResponder,
+	getRespond,
+	getCreateResponder,
 	getAiSettings,
 	resolveAttachmentProjection,
 	getSessionById,
@@ -512,7 +516,9 @@ export function createPetChatReplyController({
 	}
 
 	async function queueAiReply(sessionId: string, turnId?: string, userMessageId?: string, turnContext?: PetChatResponderTurnContext): Promise<void> {
-		if (disposed || (!respond && !createResponder)) {
+		const activeRespondFn = getRespond?.() ?? respond;
+		const activeCreateResponderFn = getCreateResponder?.() ?? createResponder;
+		if (disposed || (!activeRespondFn && !activeCreateResponderFn)) {
 			return;
 		}
 
@@ -547,9 +553,9 @@ export function createPetChatReplyController({
 			if (!isCurrentRun(run) || runController.signal.aborted) return;
 			// The responder is built from the context bound to this submission;
 			// anything awaited above cannot rebind the turn to another identity.
-			const activeRespond = createResponder && aiSettings
-				? await createResponder(aiSettings, run.turnContext, query)
-				: respond;
+			const activeRespond = activeCreateResponderFn && aiSettings
+				? await activeCreateResponderFn(aiSettings, run.turnContext, query)
+				: activeRespondFn;
 			if (!isCurrentRun(run) || runController.signal.aborted) {
 				return;
 			}

@@ -13,8 +13,10 @@ import type {
 	AiSettingsStore,
 } from "../ai/ai-settings-store";
 import {
+	createPetChatExecutionOwner,
 	mountPetChatApp,
 	type PetChatAppController,
+	type PetChatExecutionOwner,
 	type PetChatLocateTarget,
 	type PetChatResponder,
 	type PetChatResponderFactory,
@@ -344,10 +346,42 @@ export async function mountDefaultPetChatApp(
 				);
 	};
 
+	let realExecutionOwner: PetChatExecutionOwner | undefined;
+	function ensureRealExecutionOwner(): PetChatExecutionOwner {
+		if (!realExecutionOwner || realExecutionOwner.isDisposed()) {
+			realExecutionOwner = createPetChatExecutionOwner({
+				aiSettingsStore,
+				companionIdentity: resolveCompanionIdentityFromSnapshot(
+					preferencesService?.getSnapshot() ?? null,
+					options.installedAssetRegistry,
+				),
+				onPetEmotionSuggested: options.onPetEmotionSuggested,
+				onPetActionSuggested: options.onPetActionSuggested,
+				onPresenceFeedback: options.onPresenceFeedback,
+				conversationStore: conversationPersistence?.store,
+				titleGenerator,
+				attachmentStorage,
+				petPreferencesOperations: options.petPreferencesOperations ?? preferencesContext?.operations,
+				petPreferencesRepositoryService: preferencesService ?? undefined,
+				installedAssetRegistry: options.installedAssetRegistry,
+			});
+		} else {
+			realExecutionOwner.updateDependencies({
+				conversationStore: conversationPersistence?.store,
+				attachmentStorage,
+				titleGenerator,
+				aiSettingsStore,
+			});
+		}
+		return realExecutionOwner;
+	}
+
 	function mountChatInstance(initialDraftState?: ReturnType<PetChatAppController['getDraftState']>): PetChatAppController {
 		latestConnectionIntent = options.readPendingConnectionIntent?.() ?? latestConnectionIntent;
 		const generation = ++instanceGeneration;
+		const executionOwner = ensureRealExecutionOwner();
 		return mountPetChatApp(root, {
+			executionOwner,
 			createResponder: dynamicCreateResponder,
 			aiSettingsStore,
 			requireAiConfiguration: true,
@@ -453,6 +487,7 @@ export async function mountDefaultPetChatApp(
 		titleGenerator = options.titleGenerator
 			?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore, aiCredentialStore);
 	}
+	let activeControllerIsDemo = demoModeActive;
 	let activeController: PetChatAppController | undefined = demoModeActive
 		? mountDemoChatInstance()
 		: mountChatInstance();
@@ -531,10 +566,12 @@ export async function mountDefaultPetChatApp(
 	function remountActiveController(): void {
 		if (disposed) return;
 		const previous = activeController;
+		const preserveExecution = !activeControllerIsDemo && !demoModeActive;
 		const preservedDraft = previous?.getDraftState();
 		unsubscribeCompanionIdentity?.();
 		instanceGeneration += 1;
-		previous?.dispose();
+		previous?.dispose({ preserveExecution });
+		activeControllerIsDemo = demoModeActive;
 		activeController = demoModeActive
 			? mountDemoChatInstance(preservedDraft)
 			: mountChatInstance(preservedDraft);
@@ -596,6 +633,8 @@ export async function mountDefaultPetChatApp(
 			unmountPetTheme?.();
 			activeController?.dispose();
 			activeController = undefined;
+			realExecutionOwner?.dispose();
+			realExecutionOwner = undefined;
 		},
 	};
 	// 演示模式退出（配置完成自动恢复真实聊天）后保持结果可观察。
