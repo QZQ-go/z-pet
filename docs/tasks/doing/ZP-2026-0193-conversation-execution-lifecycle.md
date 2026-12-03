@@ -20,8 +20,9 @@ Related: docs/KB/decisions/0014-conversation-execution-lifecycle.md、docs/draft
 
 - 阶段一已于 2026-12-02 完成并提交，代码提交为 `a0c9f8ca`；`cb77a4ed` 记录任务进入 doing。完整聊天切换查看会话不取消回复，按会话投影忙碌与 Presence，授权和停止定位当前会话；原生不同会话任务可并行，精确停止不影响其他会话。
 - 阶段二已于 2026-12-03 完成并提交（`0cf6b070`）。套组身份切换、创建、复制及删除活动套组后的回落共用原生准入屏障；屏障枚举套组内流请求，逐个精确取消并等待注册表排空，全部确认后才提交新身份。停止或提交失败保留旧身份与可重入 token；WebView 重建可恢复同一目标的 handoff，成功提交后按当前 profile 的 canonical activeSuite 恢复释放遗留屏障。发起切换的助理任务保留操作回执，其旧 suite 后续工具动作被拒绝。
-- 阶段三（活动会话删除事务与运行中重命名）已完成实现：删除活动/待授权会话时弹窗明确提示先停止该会话工作并撤销待处理授权再删除记录；先确认原生任务停止并等待流排空，失败保留会话与活动工作并支持重试，不影响其他并发会话；重命名不再阻塞于执行中状态；删除会话前丢弃该会话未落盘的防抖内容更新；非桌面切宠回退路径同步使用 `suite-switch` 中断原因。
-- 剩余实施包括跨会话侧栏状态投影与桌面 Presence 聚合、稳定的跨 view/controller 执行 owner，以及综合验收。当前 view dispose / pagehide 仍会中断活动回复，因此整体目标尚未完成。
+- 阶段三（活动会话删除事务与运行中重命名）已于 2026-12-03 完成并提交（`46693e0f`）。
+- 阶段四（跨会话侧栏状态投影与桌面 Presence 聚合）已完成实现：侧栏与 `rail-stage` 聊天记录 Tab 投影运行中、待授权、失败、完成未读与已中断状态，后台完成不抢焦点；非当前会话待授权状态通过全会话助理回调同步到侧栏与对应 Presence；桌面 `chat-action-bridge` 按优先级聚合多会话 lease（`working > thinking`），单轮结束自动晋升其余活动 lease，全部结束后才回静息；聊天舞台在窗口打开时仅投影当前会话。
+- 剩余实施包括稳定的跨 view/controller 执行 owner（解除 bootstrap remount 对活动轮次的中断）与综合验收。当前 view dispose / pagehide 仍会中断活动回复，因此整体目标尚未完成。
 - 已确认：隐藏桌宠、关闭或收起聊天、切换或新建会话均不影响已启动轮次；停止只针对当前会话；切换桌宠中断旧桌宠名下全部未结束轮次并撤销待处理授权。
 - 应用进程退出继续遵循 ZP-2026-0186，终止活动任务，重启后标记中断且不自动恢复。
 - 方案设计于 2026-12-02 完成，任务随后由 ready 转入 doing。产品裁决见 [ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md)，完整边界与竞品证据见 [会话执行生命周期方案](../../draft/conversation-execution-lifecycle-proposal.md)。
@@ -44,11 +45,18 @@ Related: docs/KB/decisions/0014-conversation-execution-lifecycle.md、docs/draft
 - 偏好提交结果不确定或停止失败时保留旧 suite 与 gate。偏好已提交但释放回执失败时，重建后仅在同 profile、canonical activeSuite 匹配目标时清理遗留 gate。旧 suite 的后续工具调用在工具执行入口被拒绝。
 - 阶段验证：前端定向验证 9 文件 253/253 通过；`npm test` 通过（6267 passed，2 skipped）；`npx tsc --noEmit`、`npm run build`、`npm run docs:check` 通过；Rust suite handoff 5 项与请求排空超时/确认测试通过。
 
-### 阶段三：活动会话删除事务与运行中重命名（已完成，2026-12-03）
+### 阶段三：活动会话删除事务与运行中重命名（已完成，2026-12-03，`46693e0f`）
 
 - 删除存在活动轮次或待授权任务的会话时，确认弹窗明确说明会先停止该会话轮次并撤销待处理授权、再删除本地聊天记录，不影响其他会话且不回滚已完成外部副作用。
 - `pet-chat-assistant-controller` 新增按会话查询活动状态与严格抛错的停止确认入口 `confirmStopForConversation`，原生 `assistant_stop_task` 同步等待流从注册表排空并在超时后允许重试。停止确认失败时保留会话与活动工作并在弹窗内提示重试。
 - 删除会话前在 `pet-chat-persistence-controller` 中清理该会话尚未落盘的防抖内容更新与历史写入失败记录，避免触发伪写入失败。重命名不再受执行中状态阻塞；非桌面套组切换回退路径同步使用 `suite-switch` 中断原因。
+
+### 阶段四：跨会话侧栏状态投影与桌面 Presence 聚合（已完成，2026-12-03）
+
+- 侧栏会话行按优先级投影 `waiting-approval`（待授权）、`running`（进行中）、`failed`（失败）、`interrupted`（已中断）与 `unread`（后台完成未读）；`rail-stage` 处于桌宠舞台视图时在「聊天记录」Tab 显示低噪音状态指示点。后台完成、失败或中断不切换当前选中会话、不抢焦点；切回会话即清除未读标记。切宠中断消息区分展示 `本轮中断（切换桌宠）`。
+- `pet-chat-assistant-controller` 扩展全会话状态回调 `onConversationStatusesChange`，后台会话进入 `waiting-approval / waiting-host` 时同步更新侧栏标记并暂停对应会话的工作 Presence。
+- `pet-chat-feedback-presentation` 支持 `stage / desktop / none` 三态投影：窗口打开时仅当前查看会话驱动聊天内舞台，切换会话平滑切换舞台投影；窗口收起后全部活动会话交接至桌面。
+- 桌面 `chat-action-bridge` 维护活动 lease 集合并按 `working > thinking` 优先级聚合：低优先级或不展示 lease 结束不干扰当前表现，展示中 lease 结束自动晋升其余活动 lease，仅在全部活动 lease 释放后回归静息。
 
 ## 实施前代码基线（2026-12-02）
 

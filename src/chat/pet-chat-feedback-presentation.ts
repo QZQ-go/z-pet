@@ -8,6 +8,7 @@ export const PET_CHAT_WORKING_MIN_VISIBLE_MS = PET_FLIP_TRANSITION_MS + PET_CHAT
 
 type EndReason = Extract<AiChatPresenceFeedbackSignal, { type: "presence-ended" }>["reason"];
 type StartSignal = Extract<AiChatPresenceFeedbackSignal, { type: "presence-started" }>;
+export type PetChatFeedbackSurface = "stage" | "desktop" | "none";
 
 interface Options {
   dispatchPresence(signal: AiChatPresenceFeedbackSignal): Promise<void>;
@@ -24,14 +25,15 @@ export function createPetChatFeedbackPresentation(options: Options) {
   let generation = 0;
   let disposed = false;
   let waitingForApproval = false;
-  let onDesktop = false;
-  let requestedDesktop = false;
+  let surface: PetChatFeedbackSurface = "stage";
+  let requestedSurface: PetChatFeedbackSurface = "stage";
   let releaseWait: (() => void) | undefined;
-  let active: { signal: StartSignal; startedAt: number; minVisibleMs: number } | undefined;
+  let active: { signal: StartSignal; startedAt: number; minVisibleMs: number; dispatched: boolean } | undefined;
   let heartbeatTimer: ReturnType<typeof setTimeout> | undefined;
 
   function dispatchPresence(signal: AiChatPresenceFeedbackSignal): Promise<void> {
-    const dispatch = onDesktop && options.dispatchDesktopPresence
+    if (surface === "none") return Promise.resolve();
+    const dispatch = surface === "desktop" && options.dispatchDesktopPresence
       ? options.dispatchDesktopPresence
       : options.dispatchPresence;
     return dispatch(signal);
@@ -50,10 +52,10 @@ export function createPetChatFeedbackPresentation(options: Options) {
     clearHeartbeat();
     const owner = active;
     const ownerGeneration = generation;
-    if (!owner || disposed || waitingForApproval) return;
+    if (!owner || !owner.dispatched || surface === "none" || disposed || waitingForApproval) return;
     heartbeatTimer = setTimeout(async () => {
       heartbeatTimer = undefined;
-      if (active !== owner || generation !== ownerGeneration) return;
+      if (active !== owner || generation !== ownerGeneration || surface === "none") return;
       const signal: AiChatPresenceFeedbackSignal = { ...owner.signal, type: "presence-renewed" };
       try {
         await dispatchPresence(signal);
@@ -68,11 +70,22 @@ export function createPetChatFeedbackPresentation(options: Options) {
   async function startPresence(signal: StartSignal): Promise<void> {
     const startedGeneration = generation;
     clearHeartbeat();
+    const minVisibleMs = signal.slot === "working" ? PET_CHAT_WORKING_MIN_VISIBLE_MS : 0;
+    if (surface === "none") {
+      active = {
+        signal,
+        startedAt: Date.now(),
+        minVisibleMs,
+        dispatched: false,
+      };
+      return;
+    }
     await dispatchPresence(signal);
     active = {
       signal,
       startedAt: Date.now(),
-      minVisibleMs: signal.slot === "working" ? PET_CHAT_WORKING_MIN_VISIBLE_MS : 0,
+      minVisibleMs,
+      dispatched: true,
     };
     if (startedGeneration === generation) scheduleHeartbeat();
   }
@@ -85,7 +98,7 @@ export function createPetChatFeedbackPresentation(options: Options) {
     clearHeartbeat();
     const previous = active;
     active = undefined;
-    if (!previous) return;
+    if (!previous || !previous.dispatched) return;
     const signal: AiChatPresenceFeedbackSignal = { ...previous.signal, type: "presence-ended", reason };
     try {
       await dispatchPresence(signal);
@@ -102,21 +115,27 @@ export function createPetChatFeedbackPresentation(options: Options) {
     enqueue(() => stopActive(reason), options.onActionError);
   }
 
+  function setSurface(nextSurface: PetChatFeedbackSurface): void {
+    if (disposed || requestedSurface === nextSurface) return;
+    requestedSurface = nextSurface;
+    const scheduledGeneration = generation;
+    releaseWait?.();
+    enqueue(async () => {
+      if (surface === requestedSurface) return;
+      const previous = active?.signal;
+      await stopActive("superseded");
+      surface = requestedSurface;
+      if (previous && generation === scheduledGeneration && !waitingForApproval && !disposed) {
+        await startPresence(previous).catch((error) => options.onPresenceError(previous, error));
+      }
+    }, options.onActionError);
+  }
+
   return {
+    setSurface,
+
     setOnDesktop(nextOnDesktop: boolean): void {
-      if (disposed || requestedDesktop === nextOnDesktop) return;
-      requestedDesktop = nextOnDesktop;
-      const scheduledGeneration = generation;
-      releaseWait?.();
-      enqueue(async () => {
-        if (onDesktop === requestedDesktop) return;
-        const previous = active?.signal;
-        await stopActive("superseded");
-        onDesktop = requestedDesktop;
-        if (previous && generation === scheduledGeneration && !waitingForApproval && !disposed) {
-          await startPresence(previous).catch((error) => options.onPresenceError(previous, error));
-        }
-      }, options.onActionError);
+      setSurface(nextOnDesktop ? "desktop" : "stage");
     },
 
     enqueuePresence(signal: AiChatPresenceFeedbackSignal): void {
@@ -125,7 +144,7 @@ export function createPetChatFeedbackPresentation(options: Options) {
       enqueue(async () => {
         if (scheduledGeneration !== generation) return;
         if (signal.type === "presence-renewed") {
-          if (ownsPresence(signal)) await dispatchPresence(signal);
+          if (ownsPresence(signal) && active?.dispatched && surface !== "none") await dispatchPresence(signal);
           return;
         }
         if (signal.type === "presence-started") {
@@ -134,8 +153,12 @@ export function createPetChatFeedbackPresentation(options: Options) {
         }
 
         const previous = ownsPresence(signal) ? active : undefined;
+        if (previous && !previous.dispatched) {
+          active = undefined;
+          return;
+        }
         const canWait = signal.reason === "execution-ended" || signal.reason === "first-text-delta" || signal.reason === "completed";
-        const remainingMs = previous && canWait && requestedDesktop === onDesktop
+        const remainingMs = previous && canWait && requestedSurface === surface
           ? Math.max(0, previous.minVisibleMs - (Date.now() - previous.startedAt))
           : 0;
         if (remainingMs > 0) {
@@ -151,7 +174,9 @@ export function createPetChatFeedbackPresentation(options: Options) {
         }
         if (scheduledGeneration !== generation) return;
         if (previous) clearHeartbeat();
-        await dispatchPresence(signal);
+        if (surface !== "none") {
+          await dispatchPresence(signal);
+        }
         if (previous) {
           active = undefined;
         }
@@ -162,8 +187,8 @@ export function createPetChatFeedbackPresentation(options: Options) {
       if (disposed || waitingForApproval) return;
       const scheduledGeneration = generation;
       enqueue(async () => {
-        if (scheduledGeneration !== generation) return;
-        const dispatch = onDesktop && options.dispatchDesktopAction
+        if (scheduledGeneration !== generation || surface === "none") return;
+        const dispatch = surface === "desktop" && options.dispatchDesktopAction
           ? options.dispatchDesktopAction
           : options.dispatchAction;
         await dispatch(event);

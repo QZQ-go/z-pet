@@ -6741,4 +6741,166 @@ describe("pet-chat-app", () => {
 			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(`来自 ${s2.id} 的回复`);
 		});
 	});
+
+	it("projects cross-session running, waiting-approval, unread completion, failure, and suite-switch interruption in sidebar without stealing focus", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const store = createMemoryConversationStore();
+		const sA = await store.createSession({ id: "session-status-a", suiteId: "pet-1", title: "会话 A", titleSource: "user-renamed", createdAt: "2026-12-03T01:00:00.000Z" });
+		const sB = await store.createSession({ id: "session-status-b", suiteId: "pet-1", title: "会话 B", titleSource: "user-renamed", createdAt: "2026-12-03T02:00:00.000Z" });
+		const sC = await store.createSession({ id: "session-status-c", suiteId: "pet-1", title: "会话 C", titleSource: "user-renamed", createdAt: "2026-12-03T03:00:00.000Z" });
+		await store.setActiveSession({ sessionId: sA.id });
+
+		const resolvers = new Map<string, (mode: "complete" | "fail") => void>();
+		const respond: PetChatResponder = (input) => ({
+			async *[Symbol.asyncIterator]() {
+				const conversationId = input.conversationId ?? "missing";
+				const messageId = input.messageId ?? "missing";
+				yield { type: "chat-started", conversationId, messageId, suiteId: "pet-1", providerId: "openai", modelId: "gpt-4o" };
+				const outcome = await new Promise<"complete" | "fail">((resolve) => {
+					resolvers.set(conversationId, resolve);
+					input.signal?.addEventListener("abort", () => resolve("fail"), { once: true });
+				});
+				if (input.signal?.aborted) return;
+				if (outcome === "fail") {
+					yield { type: "chat-failed", conversationId, messageId, error: "provider-unavailable", recoverable: true };
+					return;
+				}
+				yield { type: "chat-text-delta", conversationId, messageId, delta: `完成：${conversationId}` };
+				yield { type: "chat-completed", conversationId, messageId };
+			},
+		});
+
+		const assistantClient: AssistantClient = {
+			snapshot: vi.fn(async () => ({
+				suiteId: "pet-1",
+				workspacePath: "/tmp/ws",
+				workspaceBinding: "shared" as const,
+				permission: "approval" as const,
+				files: [],
+				tasks: [
+					{
+						id: "task-approval-b",
+						suiteId: "pet-1",
+						conversationId: sB.id,
+						messageId: "msg-b",
+						title: "等待 B 授权",
+						status: "waiting-approval" as const,
+						startedAt: 2,
+						finishedAt: null,
+						operations: [],
+						approval: {
+							id: "approval-b",
+							taskId: "task-approval-b",
+							operation: "read" as const,
+							path: "/tmp/secret.md",
+							scope: "/tmp/secret.md",
+							directory: false,
+							remoteContent: false,
+						},
+					},
+				],
+			})),
+			setPermission: vi.fn(async () => ({ suiteId: "pet-1", workspacePath: "/tmp/ws", workspaceBinding: "shared" as const, permission: "approval" as const, files: [], tasks: [] })),
+			resolveApproval: vi.fn(async () => {}),
+			stopTask: vi.fn(async () => {}),
+			openWorkspace: vi.fn(async () => {}),
+			openResult: vi.fn(async () => {}),
+			revealResult: vi.fn(async () => {}),
+			chooseResource: vi.fn(async () => null),
+		};
+
+		const presenceSignals: Array<{ type: string; conversationId: string; slot: string }> = [];
+		const controller = mountChatApp(root, {
+			conversationStore: store,
+			companionIdentity: { suiteId: "pet-1", name: "小Z" },
+			layoutVariant: "rail-stage",
+			respond,
+			assistantClient,
+			onPresenceFeedback: (signal) => {
+				presenceSignals.push({ type: signal.type, conversationId: signal.conversationId, slot: signal.slot });
+			},
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="waiting-approval"] [data-chat-session-id="${sB.id}"]`)).not.toBeNull();
+		});
+		// While on rail-stage 'stage' tab, the history tab surfaces the background waiting-approval dot.
+		expect(root.querySelector('[data-chat-history-tab-status="waiting-approval"]')).not.toBeNull();
+
+		// Switch to history tab to verify sidebar badges directly.
+		root.querySelector<HTMLButtonElement>("#pet-chat-rail-tab-history")!.click();
+
+		// Start a turn in A, then switch to C and start a turn in C.
+		const inputA = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		inputA.value = "A 正在运行";
+		inputA.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-chat-send]")!.click();
+		await vi.waitFor(() => expect(resolvers.has(sA.id)).toBe(true));
+		expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="running"] [data-chat-session-id="${sA.id}"]`)).not.toBeNull();
+
+		// Switch to B: B shows its own approval entry in composer; A remains running in sidebar.
+		findSessionRowByDataset(root, sB.id).click();
+		await vi.waitFor(() => {
+			expect(currentSessionId(root)).toBe(sB.id);
+			expect(root.querySelector('[data-assistant-approval="approval-b"]')).not.toBeNull();
+		});
+		expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="running"] [data-chat-session-id="${sA.id}"]`)).not.toBeNull();
+
+		// Complete A in the background: must NOT steal active session B, and marks A as unread completed.
+		resolvers.get(sA.id)?.("complete");
+		await vi.waitFor(() => {
+			expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="unread"] [data-chat-session-id="${sA.id}"]`)).not.toBeNull();
+		});
+		expect(currentSessionId(root)).toBe(sB.id);
+
+		// Start C, switch back to A (clearing A's unread badge), then fail C in the background.
+		findSessionRowByDataset(root, sC.id).click();
+		await vi.waitFor(() => expect(currentSessionId(root)).toBe(sC.id));
+		const inputC = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		inputC.value = "C 会失败";
+		inputC.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-chat-send]")!.click();
+		await vi.waitFor(() => expect(resolvers.has(sC.id)).toBe(true));
+
+		findSessionRowByDataset(root, sA.id).click();
+		await vi.waitFor(() => expect(currentSessionId(root)).toBe(sA.id));
+		expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="unread"] [data-chat-session-id="${sA.id}"]`)).toBeNull();
+
+		// Hiding chat transfers active background session C onto desktop presence.
+		controller.setWindowHidden(true);
+		await vi.waitFor(() => {
+			expect(presenceSignals.some((signal) => signal.type === "presence-started" && signal.conversationId === sC.id)).toBe(true);
+		});
+		controller.setWindowHidden(false);
+
+		resolvers.get(sC.id)?.("fail");
+		await vi.waitFor(() => {
+			expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="failed"] [data-chat-session-id="${sC.id}"]`)).not.toBeNull();
+		});
+		expect(currentSessionId(root)).toBe(sA.id);
+
+		// Start another turn in A and switch pet suite: fallback marks suite-switch interruption.
+		const inputA2 = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		inputA2.value = "切宠会被中断";
+		inputA2.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-chat-send]")!.click();
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-stop]")).not.toBeNull());
+
+		controller.setCompanionIdentity({ suiteId: "pet-2", name: "小Q" });
+		await vi.waitFor(async () => {
+			const savedA = await store.getSession({ sessionId: sA.id });
+			const lastMsgA = savedA?.messages[savedA.messages.length - 1];
+			expect(lastMsgA?.metadata).toMatchObject({ status: "interrupted", interruptionReason: "suite-switch" });
+		});
+		controller.setCompanionIdentity({ suiteId: "pet-1", name: "小Z" });
+		await vi.waitFor(() => {
+			expect(root.querySelector(`[data-chat-session-row][data-chat-session-id="${sA.id}"]`)).not.toBeNull();
+		});
+		findSessionRowByDataset(root, sA.id).click();
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("本轮中断（切换桌宠）");
+		});
+		controller.dispose();
+	});
 });

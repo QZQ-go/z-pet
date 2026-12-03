@@ -232,4 +232,33 @@ describe("chat feedback presentation", () => {
     expect(dispatchDesktopPresence).not.toHaveBeenCalled();
     expect(dispatchDesktopAction).toHaveBeenCalledExactlyOnceWith(action);
   });
+
+  it("suspends stage dispatch while parked on none and resumes when returning to stage or moving to desktop", async () => {
+    const { controller, dispatchPresence, dispatchDesktopPresence, dispatchAction } = setup();
+    controller.enqueuePresence(working);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchPresence).toHaveBeenCalledExactlyOnceWith(working);
+
+    // Park session into background ('none'): stops stage pose without cancelling the live signal.
+    controller.setSurface("none");
+    await vi.advanceTimersByTimeAsync(PET_PRESENCE_HEARTBEAT_INTERVAL_MS * 2);
+    expect(dispatchPresence.mock.calls.map(([s]) => s.type)).toEqual(["presence-started", "presence-ended"]);
+    expect(dispatchDesktopPresence).not.toHaveBeenCalled();
+
+    // Background action suggestions while parked do not hijack the visible stage.
+    controller.enqueueAction(action);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchAction).not.toHaveBeenCalled();
+
+    // Hiding chat window promotes parked active round straight onto desktop.
+    controller.setSurface("desktop");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchDesktopPresence).toHaveBeenCalledExactlyOnceWith(working);
+
+    // Returning to active stage moves it back from desktop to stage.
+    controller.setSurface("stage");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchDesktopPresence.mock.calls.map(([s]) => s.type)).toEqual(["presence-started", "presence-ended"]);
+    expect(dispatchPresence).toHaveBeenLastCalledWith(working);
+  });
 });

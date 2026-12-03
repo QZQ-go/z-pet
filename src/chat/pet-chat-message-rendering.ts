@@ -23,7 +23,10 @@ export interface PetChatRenderableMessage {
 function renderMessageTerminalStatus(metadata: ConversationMessageMetadata | undefined): string {
   if (metadata?.status === 'cancelled') return '<p class="pet-chat-message__status" role="status">已停止</p>';
   if (metadata?.status === 'failed') return '<p class="pet-chat-message__status" role="status">本轮失败</p>';
-  if (metadata?.status === 'interrupted') return '<p class="pet-chat-message__status" role="status">本轮中断</p>';
+  if (metadata?.status === 'interrupted') {
+    const label = metadata.interruptionReason === 'suite-switch' ? '本轮中断（切换桌宠）' : '本轮中断';
+    return `<p class="pet-chat-message__status" role="status">${label}</p>`;
+  }
   return '';
 }
 

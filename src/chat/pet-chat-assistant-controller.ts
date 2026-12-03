@@ -34,6 +34,7 @@ export interface PetChatAssistantControllerOptions {
   onOpenSpace: (identity: { suiteId: string; companionName: string; binding?: AssistantWorkspaceBinding }) => Promise<void>;
   onResourceSelected: (path: string) => void;
   onStatusChange?: (status: AssistantTaskStatus | undefined) => void;
+  onConversationStatusesChange?: (statuses: ReadonlyMap<string, AssistantTaskStatus>) => void;
   pollMs?: number;
   appTools?: AssistantAppToolExecutor;
   onWorkspacePath?: (path: string) => void;
@@ -74,6 +75,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   let observedWorkTaskIds = new Set<string>();
   let lastToolbarHtml = '';
   let lastActivityKey = '';
+  let lastConversationStatusesKey = '[]';
   const boundControls = new WeakMap<Element, Set<string>>();
   let permissionDismiss: AbortController | undefined;
   let permissionDismissDocument: Document | undefined;
@@ -507,6 +509,30 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     return JSON.stringify([snapshot?.tasks, capability?.shellIsolation, [...requestTurns], conversationId, messages?.map(({ id, createdAt, metadata, origin }) => [id, createdAt, metadata?.workRequestId, origin]), [...pendingAttempts], pendingAction, error]);
   }
 
+  function collectConversationStatuses(): Map<string, AssistantTaskStatus> {
+    const statuses = new Map<string, AssistantTaskStatus>();
+    for (const task of snapshot?.tasks ?? []) {
+      if (!isAssistantTaskActive(task) || !observedWorkTaskIds.has(task.id)) continue;
+      const turn = task.conversationId ? task : requestTurns.get(task.id);
+      const targetConversationId = turn?.conversationId;
+      if (!targetConversationId) continue;
+      const nextStatus: AssistantTaskStatus = task.status === 'waiting-approval'
+        ? 'waiting-approval'
+        : task.status === 'waiting-host' && task.hostRequest?.kind === 'confirm'
+          ? 'waiting-host'
+          : 'running';
+      const existing = statuses.get(targetConversationId);
+      if (
+        !existing
+        || (nextStatus === 'waiting-approval')
+        || (nextStatus === 'waiting-host' && existing === 'running')
+      ) {
+        statuses.set(targetConversationId, nextStatus);
+      }
+    }
+    return statuses;
+  }
+
   function renderSlots(): void {
     if (!root || disposed) return;
     const toolbar = toolbarHtml();
@@ -550,6 +576,14 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     }
     bindSlots();
     options.onStatusChange?.(visibleStatus());
+    if (options.onConversationStatusesChange) {
+      const conversationStatuses = collectConversationStatuses();
+      const nextKey = JSON.stringify([...conversationStatuses.entries()].sort(([a], [b]) => a.localeCompare(b)));
+      if (nextKey !== lastConversationStatusesKey) {
+        lastConversationStatusesKey = nextKey;
+        options.onConversationStatusesChange(conversationStatuses);
+      }
+    }
   }
 
   function rememberDisclosures(): void {

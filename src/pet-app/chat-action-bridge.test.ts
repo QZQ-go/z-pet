@@ -814,4 +814,101 @@ describe("pet chat action bridge", () => {
     });
     expect(JSON.stringify(traceStore.listRecent())).not.toContain("/idle.png");
   });
+
+  it("aggregates concurrent full-chat presence leases, prioritizes working over thinking, and only returns to idle when the last lease ends", async () => {
+    eventListeners.listenToPetChatActionSuggestions.mockImplementation(async () => () => {});
+    eventListeners.listenToPetChatPresenceFeedback.mockImplementation(async (handler: (event: unknown, receipt?: { status: string; sourceWindow?: string }) => void) => {
+      eventListeners.presenceHandler = handler;
+      return () => {};
+    });
+    const dispatchRuntimeCommand = vi.fn(async () => undefined);
+    attachPetChatActionRuntimeBridge({
+      getAvailableActionTokens: () => ["feedback-thinking", "working"],
+      getActiveSuiteId: () => "suite-1",
+      getTriggerBindings: () => createTriggerBindings({
+        "ai.presence.working": { actionGroupId: "working", actionToken: "working" },
+      }),
+      dispatchRuntimeCommand,
+      isChatStageActive: () => false,
+      traceStore: createTraceStore(),
+    });
+    await vi.waitFor(() => expect(eventListeners.presenceHandler).toBeTypeOf("function"));
+
+    const receipt = { status: "received", sourceWindow: "pet-chat" };
+    const sessionAWorking: AiChatPresenceFeedbackSignal = {
+      type: "presence-started", slot: "working", suiteId: "suite-1",
+      conversationId: "session-a", messageId: "m-a", turnId: "turn-a",
+    };
+    const sessionBThinking: AiChatPresenceFeedbackSignal = {
+      type: "presence-started", slot: "thinking", suiteId: "suite-1",
+      conversationId: "session-b", messageId: "m-b", turnId: "turn-b",
+    };
+    const sessionCWorking: AiChatPresenceFeedbackSignal = {
+      type: "presence-started", slot: "working", suiteId: "suite-1",
+      conversationId: "session-c", messageId: "m-c", turnId: "turn-c",
+    };
+
+    // A starts working -> plays working.
+    eventListeners.presenceHandler?.(sessionAWorking, receipt);
+    // B starts thinking -> lower priority than working; does NOT overwrite working.
+    eventListeners.presenceHandler?.(sessionBThinking, receipt);
+    // B ends -> does NOT stop A's working.
+    eventListeners.presenceHandler?.({ ...sessionBThinking, type: "presence-ended", reason: "completed" }, receipt);
+    // C starts working -> same priority as A; stays on A without flicker.
+    eventListeners.presenceHandler?.(sessionCWorking, receipt);
+    // A ends -> promotes C's working instead of stopping to idle.
+    eventListeners.presenceHandler?.({ ...sessionAWorking, type: "presence-ended", reason: "completed" }, receipt);
+    // C ends -> last active lease ends; stops to idle.
+    eventListeners.presenceHandler?.({ ...sessionCWorking, type: "presence-ended", reason: "completed" }, receipt);
+
+    await vi.waitFor(() => expect(dispatchRuntimeCommand).toHaveBeenCalledTimes(3));
+    expect(dispatchRuntimeCommand.mock.calls).toEqual([
+      [expect.objectContaining({ type: "play-action-group", actionToken: "working", presenceLeaseId: '["suite-1","session-a","m-a","turn-a","working"]' })],
+      [expect.objectContaining({ type: "play-action-group", actionToken: "working", presenceLeaseId: '["suite-1","session-c","m-c","turn-c","working"]' })],
+      [expect.objectContaining({ type: "stop-action-group", actionToken: "working", presenceLeaseId: '["suite-1","session-c","m-c","turn-c","working"]' })],
+    ]);
+  });
+
+  it("upgrades thinking to working and restores thinking when working ends while another session is still thinking", async () => {
+    eventListeners.listenToPetChatActionSuggestions.mockImplementation(async () => () => {});
+    eventListeners.listenToPetChatPresenceFeedback.mockImplementation(async (handler: (event: unknown, receipt?: { status: string; sourceWindow?: string }) => void) => {
+      eventListeners.presenceHandler = handler;
+      return () => {};
+    });
+    const dispatchRuntimeCommand = vi.fn(async () => undefined);
+    attachPetChatActionRuntimeBridge({
+      getAvailableActionTokens: () => ["feedback-thinking", "working"],
+      getActiveSuiteId: () => "suite-1",
+      getTriggerBindings: () => createTriggerBindings({
+        "ai.presence.working": { actionGroupId: "working", actionToken: "working" },
+      }),
+      dispatchRuntimeCommand,
+      isChatStageActive: () => false,
+      traceStore: createTraceStore(),
+    });
+    await vi.waitFor(() => expect(eventListeners.presenceHandler).toBeTypeOf("function"));
+
+    const receipt = { status: "received", sourceWindow: "pet-chat" };
+    const sessionAThinking: AiChatPresenceFeedbackSignal = {
+      type: "presence-started", slot: "thinking", suiteId: "suite-1",
+      conversationId: "session-a", messageId: "m-a", turnId: "turn-a",
+    };
+    const sessionBWorking: AiChatPresenceFeedbackSignal = {
+      type: "presence-started", slot: "working", suiteId: "suite-1",
+      conversationId: "session-b", messageId: "m-b", turnId: "turn-b",
+    };
+
+    eventListeners.presenceHandler?.(sessionAThinking, receipt);
+    eventListeners.presenceHandler?.(sessionBWorking, receipt);
+    eventListeners.presenceHandler?.({ ...sessionBWorking, type: "presence-ended", reason: "execution-ended" }, receipt);
+    eventListeners.presenceHandler?.({ ...sessionAThinking, type: "presence-ended", reason: "completed" }, receipt);
+
+    await vi.waitFor(() => expect(dispatchRuntimeCommand).toHaveBeenCalledTimes(4));
+    expect(dispatchRuntimeCommand.mock.calls).toEqual([
+      [expect.objectContaining({ type: "play-action-group", actionToken: "feedback-thinking", presenceLeaseId: '["suite-1","session-a","m-a","turn-a","thinking"]' })],
+      [expect.objectContaining({ type: "play-action-group", actionToken: "working", presenceLeaseId: '["suite-1","session-b","m-b","turn-b","working"]' })],
+      [expect.objectContaining({ type: "play-action-group", actionToken: "feedback-thinking", presenceLeaseId: '["suite-1","session-a","m-a","turn-a","thinking"]' })],
+      [expect.objectContaining({ type: "stop-action-group", actionToken: "feedback-thinking", presenceLeaseId: '["suite-1","session-a","m-a","turn-a","thinking"]' })],
+    ]);
+  });
 });
