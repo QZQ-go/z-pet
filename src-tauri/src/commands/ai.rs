@@ -21,7 +21,8 @@ pub(crate) use pi_transport::ImageAnalysisRoute;
 pub(crate) use streaming::{
     active_stream_requests_for_suite, cancel_stream_for_request, cancel_stream_for_suite_request,
     cancel_streams_for_window, has_active_streams, is_shutting_down,
-    wait_for_suite_stream_request_drain, shutdown_streams, wait_for_stream_shutdown,
+    is_suite_stream_request_active, shutdown_streams, wait_for_stream_shutdown,
+    wait_for_suite_stream_request_drain,
 };
 #[cfg(test)]
 pub(crate) use streaming::{cancellation_reason, register_test_stream_for_suite};

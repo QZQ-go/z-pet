@@ -2761,8 +2761,32 @@ pub(crate) fn assistant_resolve_approval(
         window.label(),
     )
 }
+fn cancel_task_for_owner(
+    state: &Shared,
+    task_id: &str,
+    owner_label: &str,
+) -> Result<String, String> {
+    let mut locked = state.lock().map_err(|_| "state-unavailable")?;
+    let suite_key = locked.directory.to_string_lossy().into_owned();
+    let has_owned_task = locked
+        .active
+        .get(task_id)
+        .is_some_and(|active| active.owner == owner_label);
+    let has_active_stream =
+        crate::commands::ai::is_suite_stream_request_active(&suite_key, task_id);
+    if !has_owned_task && !has_active_stream {
+        return Err("task-not-active".into());
+    }
+    if has_owned_task {
+        locked.finish(task_id, "cancelled", crate::commands::ai::is_shutting_down());
+    }
+    drop(locked);
+    crate::commands::ai::cancel_stream_for_request(owner_label, task_id);
+    Ok(suite_key)
+}
+
 #[tauri::command]
-pub(crate) fn assistant_stop_task(
+pub(crate) async fn assistant_stop_task(
     app: tauri::AppHandle,
     window: WebviewWindow,
     suite_id: String,
@@ -2770,18 +2794,18 @@ pub(crate) fn assistant_stop_task(
 ) -> Result<(), String> {
     owner(&window)?;
     let state = app_suite(&app, &suite_id)?;
-    let mut state = state.lock().map_err(|_| "state-unavailable")?;
-    if !state
-        .active
-        .get(&task_id)
-        .is_some_and(|a| a.owner == window.label())
+    let suite_key = cancel_task_for_owner(&state, &task_id, window.label())?;
+    if crate::commands::ai::wait_for_suite_stream_request_drain(
+        &suite_key,
+        &task_id,
+        std::time::Duration::from_secs(5),
+    )
+    .await
     {
-        return Err("task-not-active".into());
+        Ok(())
+    } else {
+        Err("request-stop-timeout".into())
     }
-    state.finish(&task_id, "cancelled", crate::commands::ai::is_shutting_down());
-    drop(state);
-    crate::commands::ai::cancel_stream_for_request(window.label(), &task_id);
-    Ok(())
 }
 #[tauri::command]
 pub(crate) fn assistant_open_workspace(

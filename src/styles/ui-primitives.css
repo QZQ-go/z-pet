@@ -1203,6 +1203,12 @@
   font-size: var(--pet-ui-dialog-body-font-size, 14px);
   line-height: 1.55;
 }
+.pet-ui-dialog__error {
+  margin: 0;
+  color: var(--pet-ui-danger);
+  font-size: 13px;
+  line-height: 1.5;
+}
 .pet-ui-dialog__actions {
   display: flex;
   justify-content: flex-end;

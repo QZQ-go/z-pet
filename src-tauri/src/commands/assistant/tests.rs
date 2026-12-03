@@ -2414,3 +2414,54 @@ async fn shell_cannot_reach_profile_data_or_another_pets_workspace_under_the_san
         assert!(!text.contains("pet2.md"), "{result}");
     }
 }
+
+#[test]
+fn cancel_task_for_owner_cancels_owned_task_and_allows_retry_while_stream_is_active() {
+    let f = Fixture::new();
+    let root = f.0.join("app");
+    let task = begin_task_at_with_chat_origin(
+        &root,
+        "pet-stop-retry",
+        "stop-retry-req",
+        "pet-chat",
+        "work",
+        Some("conv-stop-retry"),
+        Some("msg-stop-retry"),
+        None,
+        None,
+    )
+    .unwrap();
+    let suite_key = task
+        .state
+        .lock()
+        .unwrap()
+        .directory
+        .to_string_lossy()
+        .into_owned();
+    let _stream = crate::commands::ai::register_test_stream_for_suite(
+        "pet-chat",
+        "stop-retry-req",
+        &suite_key,
+    )
+    .unwrap();
+
+    // Unrelated window cannot cancel another window's task when no stream belongs to it.
+    assert!(cancel_task_for_owner(&task.state, "missing-req", "pet-chat").is_err());
+
+    // First cancel marks the task cancelled and signals stream cancellation.
+    assert_eq!(
+        cancel_task_for_owner(&task.state, "stop-retry-req", "pet-chat").unwrap(),
+        suite_key
+    );
+    assert!(!task.state.lock().unwrap().active.contains_key("stop-retry-req"));
+
+    // While the stream registration is still draining, retrying stop succeeds so
+    // callers can re-await drain confirmation after a timeout.
+    assert_eq!(
+        cancel_task_for_owner(&task.state, "stop-retry-req", "pet-chat").unwrap(),
+        suite_key
+    );
+
+    drop(_stream);
+    assert!(cancel_task_for_owner(&task.state, "stop-retry-req", "pet-chat").is_err());
+}

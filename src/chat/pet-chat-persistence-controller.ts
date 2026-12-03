@@ -362,20 +362,31 @@ export function createPetChatPersistenceController({
 			}), session.id);
 		},
 
-		persistSessionDeleted(deletedSessionId, nextActiveSessionId) {
-			const store = conversationStore;
-			if (!store) {
-				return;
-			}
+			persistSessionDeleted(deletedSessionId, nextActiveSessionId) {
+				const store = conversationStore;
+				if (!store) {
+					return;
+				}
 
-			markLocalConversationChanged();
-			queue(async () => {
-				await store.deleteSession({ sessionId: deletedSessionId });
-				await attachmentStorage?.deleteSessionAttachments(deletedSessionId).catch(() => undefined);
-				persistedSessionIds.delete(deletedSessionId);
-				await store.setActiveSession({ sessionId: nextActiveSessionId });
-			}, deletedSessionId);
-		},
+				for (const [key, update] of pendingMessageContentUpdates.entries()) {
+					if (update.sessionId === deletedSessionId) {
+						pendingMessageContentUpdates.delete(key);
+					}
+				}
+				writeFailures.delete(deletedSessionId);
+				for (let index = failedWrites.length - 1; index >= 0; index -= 1) {
+					if (failedWrites[index]?.sessionId === deletedSessionId) {
+						failedWrites.splice(index, 1);
+					}
+				}
+				markLocalConversationChanged();
+				queue(async () => {
+					await store.deleteSession({ sessionId: deletedSessionId });
+					await attachmentStorage?.deleteSessionAttachments(deletedSessionId).catch(() => undefined);
+					persistedSessionIds.delete(deletedSessionId);
+					await store.setActiveSession({ sessionId: nextActiveSessionId });
+				}, deletedSessionId);
+			},
 
 		persistMessageAppended(session, message) {
 			const store = conversationStore;

@@ -432,23 +432,41 @@ function renderRenameDialog(session: PetChatSession | undefined, activeSessionId
 	`.trim();
 }
 
-function renderDeleteDialog(session: PetChatSession | undefined, activeSessionId: string): string {
+function renderDeleteDialog(
+	session: PetChatSession | undefined,
+	activeSessionId: string,
+	options: { isBusy: boolean; isStopping: boolean; error?: string } = { isBusy: false, isStopping: false },
+): string {
 	if (!session) {
 		return '';
 	}
 
+	const showActiveWarning = options.isBusy || options.isStopping || Boolean(options.error);
+	const bodyText = showActiveWarning
+		? '该对话仍有正在进行或等待授权的工作。确认后将先停止该对话的当前轮次并撤销其待处理授权，再永久删除本地聊天记录；其他对话不受影响，已经完成的文件或命令操作不会撤销。'
+		: '这会永久删除该对话的本地聊天记录。删除后会自动切换到最近一段对话；如果没有剩余对话，会创建一段新的空白对话。';
+	const confirmLabel = options.isStopping
+		? '正在停止并删除…'
+		: options.error
+			? '重试停止并删除'
+			: showActiveWarning
+				? '停止并删除对话'
+				: '删除对话';
+	const disabledAttr = options.isStopping ? ' disabled' : '';
+
 	return `
-		<div class="pet-ui-modal" data-chat-delete-dialog>
+		<div class="pet-ui-modal" data-chat-delete-dialog${options.isStopping ? ' data-chat-delete-busy="true"' : ''}>
 			<div class="pet-ui-modal__scrim" data-chat-delete-cancel></div>
 			<section class="pet-ui-dialog" role="dialog" aria-modal="true" aria-labelledby="pet-chat-delete-title" tabindex="-1">
 				<div class="pet-ui-dialog__copy">
 					<p class="pet-ui-dialog__eyebrow">DELETE</p>
 					<h3 id="pet-chat-delete-title" class="pet-ui-dialog__title">删除“${escapeHtml(getSessionTitle(session, activeSessionId))}”？</h3>
-					<p class="pet-ui-dialog__body">这会永久删除该对话的本地聊天记录。删除后会自动切换到最近一段对话；如果没有剩余对话，会创建一段新的空白对话。</p>
+					<p class="pet-ui-dialog__body">${bodyText}</p>
+					${options.error ? `<p class="pet-ui-dialog__error" data-chat-delete-error role="alert">${escapeHtml(options.error)}</p>` : ''}
 				</div>
 				<div class="pet-ui-dialog__actions pet-ui-dialog__actions--comfortable">
-					<button class="pet-ui-button pet-ui-button--ghost" data-chat-delete-cancel type="button">取消</button>
-					<button class="pet-ui-button pet-ui-button--danger" data-chat-delete-confirm type="button">删除对话</button>
+					<button class="pet-ui-button pet-ui-button--ghost" data-chat-delete-cancel type="button"${disabledAttr}>取消</button>
+					<button class="pet-ui-button pet-ui-button--danger" data-chat-delete-confirm type="button"${disabledAttr}>${confirmLabel}</button>
 				</div>
 			</section>
 		</div>
@@ -1054,24 +1072,39 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		},
 		closeTransientMenus,
 	});
-	const sessionManagement = createPetChatSessionManagementController({
-		root,
-		sessionDialogState,
-		sessions,
-		getActiveSessionId: () => activeSessionId,
-		setActiveSessionId: (sessionId) => {
-			switchActiveSession(sessionId);
-		},
-		getIsThinking: () => isSessionThinking() || historyMutation,
-		getSessionById,
-		createSession,
-		closeConversationManagement,
-		render,
-		clearSessionDraft: (sessionId) => {
-			deleteSessionDraft(sessionId);
-		},
-		resetRuntimeStatus,
-		onDeletedActiveSessionResolved: (nextActiveSessionId) => {
+		const sessionManagement = createPetChatSessionManagementController({
+			root,
+			sessionDialogState,
+			sessions,
+			getActiveSessionId: () => activeSessionId,
+			setActiveSessionId: (sessionId) => {
+				switchActiveSession(sessionId);
+			},
+			isSessionBusy: (sessionId) => isSessionThinking(sessionId) || assistant.hasActiveTaskForConversation(sessionId),
+			canManageSessions: () => !historyMutation,
+			stopSession: async (sessionId) => {
+				await assistant.confirmStopForConversation(sessionId);
+				replyController.cancelReply(sessionId, 'user-stop');
+				feedbackPresentations.get(sessionId)?.interrupt('cancelled');
+			},
+			getSessionById,
+			createSession,
+			closeConversationManagement,
+			render,
+			clearSessionDraft: (sessionId) => {
+				deleteSessionDraft(sessionId);
+			},
+			resetRuntimeStatus,
+			onSessionDeleted: (sessionId) => {
+				cancelScheduledStreamingRender(sessionId);
+				feedbackPresentations.get(sessionId)?.dispose();
+				feedbackPresentations.delete(sessionId);
+				presenceFeedbackStates.delete(sessionId);
+				sessionRuntimeStatuses.delete(sessionId);
+				submittedDrafts.delete(sessionId);
+				failedPersistenceSessions.delete(sessionId);
+			},
+			onDeletedActiveSessionResolved: (nextActiveSessionId) => {
 			const activeSession = getSessionById(nextActiveSessionId);
 			if (conversationStore && activeSession && !activeSession.isHydrated) {
 				historyLoadStatus = 'loading';
@@ -2155,9 +2188,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				}),
 				sessionContextMenuHtml: renderSessionContextMenu(openMenuSession, sessionDialogSnapshot.openMenuPosition),
 				companionContextMenuHtml: renderCompanionContextMenu(openCompanionMenu, isCompanionPresenceFolded),
-				renameDialogHtml: renderRenameDialog(renameSession, activeSessionId, sessionDialogSnapshot.renameDraft),
-				deleteDialogHtml: renderDeleteDialog(deleteSession, activeSessionId),
-			});
+					renameDialogHtml: renderRenameDialog(renameSession, activeSessionId, sessionDialogSnapshot.renameDraft),
+					deleteDialogHtml: renderDeleteDialog(deleteSession, activeSessionId, (() => {
+						const deleteState = sessionManagement.getDeleteState();
+						return {
+							isBusy: Boolean(deleteSession && (isSessionThinking(deleteSession.id) || assistant.hasActiveTaskForConversation(deleteSession.id))),
+							isStopping: deleteState.busy,
+							error: deleteState.error,
+						};
+					})()),
+				});
 
 		renderPetChatLayoutInto(root, layoutHtml, preservedCompanionStageHost);
 		if (preservedCompanionStageHost && root.contains(preservedCompanionStageHost)) {
@@ -4061,10 +4101,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				pendingConnectionIntent = undefined;
 				connectionIntentFailure = undefined;
 				connectionIntentNotice = undefined;
-		if (!isAssistantDesktopAvailable()) {
-			replyController.cancelReply();
-			void assistant.stopActive();
-		}
+			if (!isAssistantDesktopAvailable()) {
+				replyController.cancelReply(undefined, 'suite-switch');
+				void assistant.stopActive();
+			}
 		for (const presentation of feedbackPresentations.values()) presentation.interrupt('superseded');
         suiteHistoryGeneration += 1;
         invalidateChatOperationIdentity();

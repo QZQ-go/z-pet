@@ -1059,6 +1059,44 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     }, '停止请求未能送达，请重试。');
   }
 
+  function hasActiveTaskForConversation(targetConversationId: string): boolean {
+    return Boolean(snapshot?.tasks.some((task) => isAssistantTaskActive(task) && taskBelongsToConversation(task, targetConversationId)));
+  }
+
+  function getConversationStatus(targetConversationId: string): AssistantTaskStatus | undefined {
+    const tasks = snapshot?.tasks.filter((task) => isAssistantTaskActive(task) && taskBelongsToConversation(task, targetConversationId)) ?? [];
+    if (tasks.some((task) => task.status === 'waiting-approval')) return 'waiting-approval';
+    if (tasks.some((task) => task.status === 'waiting-host' && task.hostRequest?.kind === 'confirm')) return 'waiting-host';
+    if (tasks.some((task) => task.status === 'running' || task.status === 'waiting-host')) return 'running';
+    return undefined;
+  }
+
+  async function confirmStopForConversation(targetConversationId: string): Promise<void> {
+    if (!client || !suiteId || disposed) return;
+    const targetSuiteId = suiteId;
+    const latest = await client.snapshot(targetSuiteId);
+    const tasks = latest.tasks.filter((task) => {
+      if (!isAssistantTaskActive(task)) return false;
+      const turn = task.conversationId ? task : requestTurns.get(task.id);
+      return turn?.conversationId === targetConversationId;
+    });
+    if (tasks.length === 0) return;
+    const results = await Promise.allSettled(tasks.map((task) => client.stopTask(targetSuiteId, task.id)));
+    const rejected = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
+    if (rejected.length > 0) {
+      if (rejected.some((result) => String(result.reason).includes('request-stop-timeout'))) {
+        throw new Error('request-stop-timeout');
+      }
+      const afterStop = await client.snapshot(targetSuiteId);
+      if (afterStop.tasks.some((task) => isAssistantTaskActive(task) && tasks.some((stopped) => stopped.id === task.id))) {
+        throw new Error('Task is still active');
+      }
+    }
+    if (!disposed && suiteId === targetSuiteId) {
+      void refresh();
+    }
+  }
+
   return {
     toolbarHtml,
     capabilityHtml,
@@ -1074,6 +1112,9 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       }, '暂时无法选择资料，请重试。');
     },
     getStatus: visibleStatus,
+    hasActiveTaskForConversation,
+    getConversationStatus,
+    confirmStopForConversation,
     bind(nextRoot: HTMLElement) {
       root = nextRoot;
       if (focusWindow !== root.ownerDocument.defaultView) {
