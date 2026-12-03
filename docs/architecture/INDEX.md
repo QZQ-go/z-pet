@@ -122,7 +122,7 @@
 | AI 接入层与其他领域的总边界是什么？ | [ai-gateway.done.md](./ai/ai-gateway.done.md) |
 | 自有聊天框架如何组织轮次与执行组件？ | [companion-chat-framework.done.md](./ai/companion-chat-framework.done.md) |
 | 唯一 Pi 执行层的分发、能力与进程生命周期如何管理？ | [pi-execution-layer.done.md](./ai/pi-execution-layer.done.md) |
-| 会话、轮次、原生任务、授权、窗口与桌宠之间的目标生命周期如何划分？ | [conversation-execution-lifecycle.planned.md](./ai/conversation-execution-lifecycle.planned.md) |
+| 会话、轮次、原生任务、授权、窗口与桌宠之间的生命周期如何划分？ | [conversation-execution-lifecycle.done.md](./ai/conversation-execution-lifecycle.done.md) |
 | Provider 绑定、resolver 与 SDK 如何分工？ | [ai-provider-integration.done.md](./ai/ai-provider-integration.done.md) |
 | 连接、模型、地址与诊断如何配置？ | [ai-provider-configuration.done.md](./ai/ai-provider-configuration.done.md) |
 | 人格如何保存并进入聊天上下文？ | [ai-pet-persona.done.md](./ai/ai-pet-persona.done.md) |

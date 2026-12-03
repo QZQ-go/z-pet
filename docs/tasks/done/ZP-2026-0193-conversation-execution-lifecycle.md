@@ -22,9 +22,9 @@ Related: docs/KB/decisions/0014-conversation-execution-lifecycle.md、docs/draft
 - 阶段二已于 2026-12-03 完成并提交（`0cf6b070`）。套组身份切换、创建、复制及删除活动套组后的回落共用原生准入屏障；屏障枚举套组内流请求，逐个精确取消并等待注册表排空，全部确认后才提交新身份。停止或提交失败保留旧身份与可重入 token；WebView 重建可恢复同一目标的 handoff，成功提交后按当前 profile 的 canonical activeSuite 恢复释放遗留屏障。发起切换的助理任务保留操作回执，其旧 suite 后续工具动作被拒绝。
 - 阶段三（活动会话删除事务与运行中重命名）已于 2026-12-03 完成并提交（`46693e0f`）。
 - 阶段四（跨会话侧栏状态投影与桌面 Presence 聚合）已于 2026-12-03 完成并提交（`92b9fdd7`）。
-- 阶段五（稳定的跨 view/controller 执行 owner）已完成实现：新增 `src/chat/pet-chat-execution-owner.ts` 承接会话列表、活动回复、流式持久化、未读/终态标记、Presence 与助理轮询；`pet-chat-app` 支持 `dispose({ preserveExecution: true })` 仅卸载视图不中断执行；`pet-chat-bootstrap` 重建控制器时复用同一 `executionOwner`，仅在真实 `pagehide` / 窗口卸载 / 宿主退出时终止活动执行并保留 ZP-2026-0186 中断恢复契约。
-- 剩余阶段六：综合验收矩阵核查、全量前后端门禁验证，以及长期架构文档状态与任务收尾回填。
-- 已确认：隐藏桌宠、关闭或收起聊天、切换或新建会话均不影响已启动轮次；停止只针对当前会话；切换桌宠中断旧桌宠名下全部未结束轮次并撤销待处理授权。
+- 阶段五（稳定的跨 view/controller 执行 owner）已于 2026-12-03 完成并提交（`79bf9a82`）。新增 `src/chat/pet-chat-execution-owner.ts` 承接会话列表、活动回复、流式持久化、未读/终态标记、Presence 与助理轮询；`pet-chat-app` 支持 `dispose({ preserveExecution: true })` 仅卸载视图不中断执行；`pet-chat-bootstrap` 重建控制器时复用同一 `executionOwner`，仅在真实 `pagehide` / 窗口卸载 / 宿主退出时终止活动执行并保留 ZP-2026-0186 中断恢复契约。
+- 阶段六（综合验收与文档收尾）已于 2026-12-03 完成：补充原生流注册表容量上限不取消无关请求的 Rust 单元测试，完成全部前后端门禁验证，架构文档 `conversation-execution-lifecycle.done.md` 与 `companion-chat-framework.done.md` / `companion-assistant-workspace.done.md` 及索引同步更新，任务归档至 `done/`。
+- 已确认：隐藏桌宠、关闭或收起聊天、切换或新建会话均不影响已启动轮次；停止只针对当前会话；切换桌宠中断旧桌宠名下全部未结束轮次并撤销未决授权。
 - 应用进程退出继续遵循 ZP-2026-0186，终止活动任务，重启后标记中断且不自动恢复。
 - 方案设计于 2026-12-02 完成，任务随后由 ready 转入 doing。产品裁决见 [ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md)，完整边界与竞品证据见 [会话执行生命周期方案](../../draft/conversation-execution-lifecycle-proposal.md)。
 - 已确认用户自行管理不同会话的并发；基础 Agent 不增加共享工作区冲突保护、自动隔离或应用级队列。已回填聊天、助理与聊天 UI 产品规范。
@@ -59,12 +59,18 @@ Related: docs/KB/decisions/0014-conversation-execution-lifecycle.md、docs/draft
 - `pet-chat-feedback-presentation` 支持 `stage / desktop / none` 三态投影：窗口打开时仅当前查看会话驱动聊天内舞台，切换会话平滑切换舞台投影；窗口收起后全部活动会话交接至桌面。
 - 桌面 `chat-action-bridge` 维护活动 lease 集合并按 `working > thinking` 优先级聚合：低优先级或不展示 lease 结束不干扰当前表现，展示中 lease 结束自动晋升其余活动 lease，仅在全部活动 lease 释放后回归静息。
 
-### 阶段五：稳定的跨 view/controller 执行 owner（已完成，2026-12-03）
+### 阶段五：稳定的跨 view/controller 执行 owner（已完成，2026-12-03，`79bf9a82`）
 
 - 新增 `src/chat/pet-chat-execution-owner.ts` 持有会话列表、活动轮次、流式持久化、未读与终态状态、Presence router/presentation 和助理控制器，并与单次 `mountPetChatApp` 视图实例解耦。
 - `pet-chat-assistant-controller` 增加 `detach()` 仅解除 DOM 监听而不停止轮询或活动任务；`pet-chat-reply-controller` 支持动态读取最新 responder/factory。
 - `pet-chat-app` 支持 `dispose({ preserveExecution: true })` 仅分离视图而不取消活动轮次；视图卸载期间后台轮次继续流式写入、持久化并更新未读/终态，新视图挂载后直接恢复最新状态且不重发请求。
 - `pet-chat-bootstrap` 的 `remountActiveController()` 在非演示聊天重建时复用同一 `executionOwner`；真实 `pagehide` 与 `stableController.dispose()` 仍终止活动执行并落盘 `interrupted / disposed`，保持 ZP-2026-0186 退出恢复契约。
+
+### 阶段六：综合验收与文档收尾（已完成，2026-12-03）
+
+- 补充 Rust `commands::ai::streaming::registry` 容量上限不取消现有无关请求的单元测试（`capacity_limit_rejects_excess_request_without_cancelling_existing_requests`）。
+- 将架构文档晋升为 `docs/architecture/ai/conversation-execution-lifecycle.done.md` 并更新全部 Code-Anchor、`docs/architecture/INDEX.md`、`companion-chat-framework.done.md`、`companion-assistant-workspace.done.md` 及 ADR / 产品 / 草案引用。
+- 综合验收门禁：Rust `commands::ai::streaming::registry` 8/8 通过、`commands::assistant::tests` 60/60 通过；前端全量 `npm test` 通过（437 files，6282 passed，2 skipped）、`npm run build`（含 `tsc` 与 `vite build`）通过、`npm run docs:check` 零告警通过。
 
 ## 实施前代码基线（2026-12-02）
 

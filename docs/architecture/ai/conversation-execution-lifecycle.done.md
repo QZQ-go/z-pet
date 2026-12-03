@@ -1,13 +1,17 @@
 # 会话执行生命周期架构
 
-> Verified: 2026-12-02
+> 状态：done
+> Verified: 2026-12-03
+> Code-Anchor: src/chat/pet-chat-execution-owner.ts#createPetChatExecutionOwner
 > Code-Anchor: src/chat/pet-chat-app.ts#switchActiveSession
 > Code-Anchor: src/chat/pet-chat-reply-controller.ts#createPetChatReplyController
+> Code-Anchor: src/chat/pet-chat-session-management-controller.ts#createPetChatSessionManagementController
+> Code-Anchor: src/pet-app/chat-action-bridge.ts#attachPetChatActionRuntimeBridge
 > Code-Anchor: src-tauri/src/commands/assistant/mod.rs#assistant_stop_task
 
 ## 目标与依据
 
-本文定义会话执行生命周期的目标所有权与边界。实施任务 [ZP-2026-0193](../../tasks/doing/ZP-2026-0193-conversation-execution-lifecycle.md) 已完成第一阶段的按会话回复运行、状态投影、授权选择和原生精确停止；桌宠切换屏障、宿主窗口生命周期与完整恢复仍待实施。跨模块产品决策见 [ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md)，当前阶段事实分别见[聊天框架](./companion-chat-framework.done.md)和[助理工作区](./companion-assistant-workspace.done.md)。
+本文定义会话执行生命周期的已落地所有权与边界。实施任务 [ZP-2026-0193](../../tasks/done/ZP-2026-0193-conversation-execution-lifecycle.md) 已完成全部实施阶段：按会话独立的执行与精确停止、原生套组切换准入屏障与排空交接、活动会话删除停止确认事务、跨会话侧栏状态投影与桌面 Presence 多 lease 优先级聚合，以及独立于单次视图/控制器生命周期的 `PetChatExecutionOwner`。跨模块产品决策见 [ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md)，配套架构事实分别见[聊天框架](./companion-chat-framework.done.md)和[助理工作区](./companion-assistant-workspace.done.md)。
 
 ## 身份与所有权
 
@@ -53,5 +57,5 @@
 
 ## 验证范围
 
-实施任务 [ZP-2026-0193](../../tasks/doing/ZP-2026-0193-conversation-execution-lifecycle.md) 覆盖会话并行发送与各自回复、精确停止、多个授权、活动会话删除、切换桌宠交接失败与重试、Presence 聚合、窗口收起 / 重开以及进程退出恢复。当前 `.done.md` 文件继续作为本轮实施前的当前事实，具体代码位置在每个实现阶段完成时回填。
+实施任务 [ZP-2026-0193](../../tasks/done/ZP-2026-0193-conversation-execution-lifecycle.md) 已覆盖会话并行发送与各自回复、精确停止、多个授权、活动会话删除与失败重试、运行中重命名、切换桌宠交接失败与重试、桌面 Presence 聚合、视图卸载 / bootstrap 重建持续执行、窗口收起 / 重开以及进程退出恢复；配套代码落点已同步回填至 [聊天框架](./companion-chat-framework.done.md) 与 [助理工作区](./companion-assistant-workspace.done.md)。
 

@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0193](./done/ZP-2026-0193-conversation-execution-lifecycle.md) | 会话执行生命周期独立化 | 2026-12-03 |
 | [ZP-2026-0192](./done/ZP-2026-0192-global-skill-refresh-and-context.md) | 全局 Skill 在下一条消息生效，扩大索引并支持长正文续读 | 2026-12-02 |
 | [ZP-2026-0191](./done/ZP-2026-0191-ai-settings-native-persistence.md) | 修复桌面 AI 设置加载与跨窗口写入 | 2026-12-01 |
 | [ZP-2026-0184](./done/ZP-2026-0184-suite-idle-motion-authoring-and-rollout.md) | 让砂金默认使用上下呼吸，并支持作者为其他套组选择静息动效 | 2026-11-30 |

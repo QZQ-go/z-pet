@@ -2,7 +2,7 @@
 
 > 状态：done（自有轮次、上下文与表现边界已落地；受支持桌面路线统一由 Pi 执行）
 > 维护人：qzq
-> 最后更新：2026-12-03（ZP-2026-0193 阶段二：套组切换交接事务）
+> 最后更新：2026-12-03（ZP-2026-0193 完成：独立会话执行 owner、活动会话删除、侧栏状态投影与桌面 Presence 聚合）
 
 ## 方向与事实源
 
@@ -12,7 +12,7 @@ Agent 产品与架构的一级开源对标为 OpenBitFun、OpenClaw、OpenCode�
 
 2026-09-15 已确认 [桌宠助理产品方向](../../product/桌宠助理产品说明.md) 与 [ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md)：自动自有空间、按任务访问外部资源、需审批 / 完全开放两档，工作与陪伴共用聊天入口。v1 已接入正式自有空间、任务内授权与工作记录；2026-09-18 扩展 read/write/edit/bash/grep/find/ls 和独立终端授权，具体边界见 [助理文件工作架构](./companion-assistant-workspace.done.md)。
 
-本文件描述已落地的聊天框架边界。当前调用链通过 Tauri Channel 返回增量事件，native registry 拥有请求取消与资源清理；macOS Apple Silicon / Windows x64 全部受支持 AI 路线由随包 Pi worker 执行。Agent 能力复用 Pi AI / Agent Core，z-pet 拥有会话、人格、上下文、权限、取消和 Pet Runtime 表现。聊天 worker protocol v9 将受控工具事实转换为 provider-neutral execution lifecycle；debug-only 动作建议只提供受控输入，presence、动作裁决和 Runtime 表现仍由 z-pet 拥有。ZP-2026-0193 阶段一已使完整聊天按会话保留活动回复、运行状态与反馈队列，切换查看会话不取消原轮次，显式停止定位当前会话；阶段二由 preferences operation 与 native gate 协作完成 suite handoff，详见[助理工作空间架构](./companion-assistant-workspace.done.md)。执行 owner 仍绑定 view/controller 生命周期，窗口销毁后的持续执行、活动会话删除和完整侧栏恢复体验仍待 ZP-2026-0193 后续阶段实施。Pi 资源、Node 与能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，早期取消与表现验收见 [0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md) / [0024](../../tasks/done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md)，唯一执行层及跨平台补验见 [0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md)。
+本文件描述已落地的聊天框架边界。当前调用链通过 Tauri Channel 返回增量事件，native registry 拥有请求取消与资源清理；macOS Apple Silicon / Windows x64 全部受支持 AI 路线由随包 Pi worker 执行。Agent 能力复用 Pi AI / Agent Core，z-pet 拥有会话、人格、上下文、权限、取消和 Pet Runtime 表现。聊天 worker protocol v9 将受控工具事实转换为 provider-neutral execution lifecycle；debug-only 动作建议只提供受控输入，presence、动作裁决和 Runtime 表现仍由 z-pet 拥有。[ZP-2026-0193](../../tasks/done/ZP-2026-0193-conversation-execution-lifecycle.md) 已落地独立会话执行生命周期：`src/chat/pet-chat-execution-owner.ts` 持有会话列表、活动轮次、流式持久化、未读/终态标记、Presence router/presentation 与助理轮询，视图卸载或 bootstrap 重建通过 `dispose({ preserveExecution: true })` 仅分离视图而不取消活动轮次；活动会话删除先确认原生任务与流停止并支持失败重试；侧栏与 `rail-stage` 聊天记录 Tab 投影运行中、待授权、失败、完成未读与已中断状态且后台完成不抢焦点；桌面 `chat-action-bridge` 按 `working > thinking` 优先级聚合多会话 Presence lease；套组切换由 preferences operation 与 native gate 协作完成，详见[会话执行生命周期架构](./conversation-execution-lifecycle.done.md)与[助理工作空间架构](./companion-assistant-workspace.done.md)。Pi 资源、Node 与能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，早期取消与表现验收见 [0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md) / [0024](../../tasks/done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md)，唯一执行层及跨平台补验见 [0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md)。
 
 2026-09-19 加入独立 `web_search`，默认 Exa 匿名 MCP，复用 native 授权、取消与工作事件；不扩大 Pi 路由矩阵。事实与限制见 [助理公共网页搜索](./companion-assistant-workspace.done.md#公共网页搜索)。
 
@@ -53,7 +53,7 @@ flowchart TD
 | `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts` | 当前 suite 快照、按 conversationId 投影活动任务与授权、目标会话精确停止、权限与成果入口；suite handoff 由 preferences operation 与 native gate 协作 |
 | `src/chat/pet-chat-presence-feedback-router.ts`、`pet-chat-action-runtime-adapter.ts` | 按 round identity 和 active execution ID 归约 `working > thinking > expression > idle`；完整聊天为每会话维护 router 与 presentation；通过 trigger binding 明确 play / stop，不使用 toggle |
 | `src/chat/pet-chat-feedback-presentation.ts` | 每会话串行安排 working 与工具后 thinking 的翻面和 700 ms 稳定画面预算，再派发表情。取消、失败、换轮、切宠和页面卸载清理呈现与等待，文本和工具可独立推进 |
-| `src/chat/pet-chat-reply-controller.ts` | 按 session ID 保有活动回复，把事件转为对应会话的 UI、持久化、presence 和标题任务效果；AbortController 守住精确取消与迟到事件 |
+| `src/chat/pet-chat-execution-owner.ts`、`src/chat/pet-chat-reply-controller.ts` | 跨 view/controller 生命周期的会话执行 owner 与按 session ID 索引的活动回复控制器；视图卸载/重建时保持流式写入、持久化、未读/终态标记、Presence 与助理轮询，仅在显式停止、套组切换或真实窗口卸载/进程退出时终止执行 |
 | `src/chat/companion-turn-coordinator.ts` | headless 轮次协调器（ZP-2026-0076）：套组感知活动会话解析、用户消息写入、回复启动、workRequestId 关联、标题任务与终态事件，复用 reply controller / persistence / presence router / observability 模块；普通聊天保留 UI 专属装配，快捷入口使用 headless coordinator；单活动任务冲突（本地轮、提交在途、原生工作任务探测）不排队不合并；无终态流防御性兜底 settle；`entryPoint: quick-input` 只进 `turn-submitted` 低敏 trace，不进消息 schema |
 | `src/chat/pet-quick-turn-events.ts`、`src/chat/pet-desktop-reply-bubble.ts` | 快捷轮终态低敏投影（120 字摘要上限）经既有 transport 发主窗口；桌面气泡控制器按 `sessionId+messageId` 去重、Markdown 摘要清洗，并按应用偏好 3–15 秒（默认 5 秒）过期。时长从高级设置写入并由主窗口偏好快照读取；气泡仅为内存态，不跨重启，只消费已落盘终态，不建第二份消息记录 |
 | `src/bootstrap/quick-input-view.ts`、`src/pet-app/desktop-reply-bubble-surface.ts` | 快捷输入浮层在发送边界刷新 suite/persona/knowledge 快照，使用 Enter/Esc/按钮交互；主窗口气泡宿主接线到透明层命中测试，点击经 `openPetChatWindow({ focusTarget })` 定位到会话与消息；聊天窗口支持 `focusSessionId`/`focusMessageId` 与 `locate-message` 事件 |

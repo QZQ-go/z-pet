@@ -30,7 +30,7 @@
 
 ## 已提升的方案
 
-- [会话执行生命周期方案](./conversation-execution-lifecycle-proposal.md)：产品决议已记录于 [ADR 0014](../KB/decisions/0014-conversation-execution-lifecycle.md)，产品和聊天窗口规则已回填；实施路线由 [ZP-2026-0193](../tasks/doing/ZP-2026-0193-conversation-execution-lifecycle.md) 承接。
+- [会话执行生命周期方案](./conversation-execution-lifecycle-proposal.md)：产品决议已记录于 [ADR 0014](../KB/decisions/0014-conversation-execution-lifecycle.md)，产品和聊天窗口规则已回填；实施由 [ZP-2026-0193](../tasks/done/ZP-2026-0193-conversation-execution-lifecycle.md) 完成。
 - [山团团引出的桌宠几何与舞台构图调查](./pet-shape-geometry-and-stage-composition-audit.md) 保留素材测量与复现记录。缩放框、资产缓存、套组预览及聊天舞台推荐位置由 [ZP-2026-0170](../tasks/done/ZP-2026-0170-pet-geometry-and-stage-composition.md) 承接。
 - [自由活动动作组的语义固化调查与改造建议](./free-activity-role-semantics-audit.md)：2026-11-03 调查完成，实施由 [ZP-2026-0167](../tasks/done/ZP-2026-0167-free-activity-semantic-decoupling.md) 承接并已验收完成；覆盖编辑器、runtime、AI、跨仓制作与在用数据一次性升级，调查正文保留实施前快照。
 - [桌宠创作工程与演进溯源草案](./pet-authoring-project-provenance.md)：2026-10-31 工程约定提升为[桌宠创作工程规范](../product/桌宠创作工程规范.md)，制作 skill 同源治理由 ZP-2026-0156 承接；旧素材迁移和试点仍按需执行。

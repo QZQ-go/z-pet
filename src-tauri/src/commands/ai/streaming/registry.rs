@@ -349,6 +349,22 @@ mod tests {
     }
 
     #[test]
+    fn capacity_limit_rejects_excess_request_without_cancelling_existing_requests() {
+        let registry = Registry::default();
+        let active: Vec<_> = (0..MAX_REQUESTS_PER_WINDOW)
+            .map(|index| {
+                registry
+                    .register_for_suite("pet-chat", &format!("req-{index}"), Some("suite-cap"))
+                    .unwrap()
+            })
+            .collect();
+
+        let overflow = registry.register_for_suite("pet-chat", "req-overflow", Some("suite-cap"));
+        assert!(overflow.is_err());
+        assert!(active.iter().all(|registration| !*registration.receiver.borrow()));
+    }
+
+    #[test]
     fn generated_request_ids_are_bounded_and_unique() {
         let first = generated_request_id("catalog");
         let second = generated_request_id("catalog");
