@@ -43,6 +43,7 @@ import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-
 import type { PetChatSkillsSnapshot } from "../skills/pet-skill-contract";
 import { createPetChatDemoResponder } from "./pet-chat-demo-responder";
 import type { PetChatConnectionIntent, PetChatConnectionIntentResult } from "./pet-chat-connection-intent";
+import type { PetChatTurnSettledPayload } from "./pet-quick-turn-events";
 
 export type PetChatBootstrapMode = "ai";
 
@@ -58,6 +59,8 @@ export interface MountDefaultPetChatAppOptions {
 	onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
 	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void | Promise<void>;
 	onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void | Promise<void>;
+	/** ZP-2026-0194: 提交给宿主转发到桌面的已完成轮次（仅窗口收起且正文已落盘时触发）。 */
+	onTurnSettled?: (payload: PetChatTurnSettledPayload) => void | Promise<void>;
 	conversationStore?: ConversationStore;
 	titleGenerator?: ConversationTitleGenerator;
 	attachmentStorage?: ChatAttachmentStorageDriver;
@@ -358,6 +361,7 @@ export async function mountDefaultPetChatApp(
 				onPetEmotionSuggested: options.onPetEmotionSuggested,
 				onPetActionSuggested: options.onPetActionSuggested,
 				onPresenceFeedback: options.onPresenceFeedback,
+				onTurnSettled: options.onTurnSettled,
 				conversationStore: conversationPersistence?.store,
 				titleGenerator,
 				attachmentStorage,

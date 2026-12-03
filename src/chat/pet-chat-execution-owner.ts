@@ -47,6 +47,7 @@ import {
 	routeAiChatPresenceFeedbackEvent,
 	type AiChatPresenceFeedbackSignal,
 } from './pet-chat-presence-feedback-router';
+import type { PetChatTurnSettledPayload } from './pet-quick-turn-events';
 import {
 	createPetChatReplyController,
 	type PetChatReplyController,
@@ -96,6 +97,12 @@ export interface CreatePetChatExecutionOwnerOptions {
 	petPreferencesOperations?: PetPreferencesOperations;
 	petPreferencesRepositoryService?: PetPreferencesRepositoryService;
 	installedAssetRegistry?: InstalledAssetRegistry;
+	/**
+	 * ZP-2026-0194: a completed turn whose final reply is persisted while the
+	 * full chat window is collapsed. Delivered once that session's write queue
+	 * drained successfully; the receiver decides whether a desktop can show it.
+	 */
+	onTurnSettled?: (payload: PetChatTurnSettledPayload) => Promise<unknown> | void;
 }
 
 export interface PetChatExecutionOwner {
@@ -531,6 +538,44 @@ export function createPetChatExecutionOwner(
 		void persistence.flush().catch(() => undefined);
 	}
 
+	/** A reply counts as read only while the visible window is showing its session. */
+	function isSessionBeingViewed(sessionId: string): boolean {
+		return !isWindowHidden && viewHooks !== undefined && sessionId === activeSessionId;
+	}
+
+	/** Entering the visible session reads it, including a reopen that restores the same selection. */
+	function markActiveSessionRead(): void {
+		if (unreadCompletedSessions.delete(activeSessionId)) {
+			viewHooks?.syncSessionRowStatusesInDom();
+		}
+	}
+
+	function notifyCollapsedTurn(session: PetChatSession, userMessageId: string, assistantMessage: PetChatMessage): void {
+		const notify = options.onTurnSettled;
+		// The desktop bubble is a projection of chat history, so only a persisted turn notifies.
+		if (!notify || !conversationStore) return;
+		const settled: Omit<PetChatTurnSettledPayload, 'suiteId' | 'settledAt'> = {
+			sessionId: session.id,
+			userMessageId,
+			assistantMessageId: assistantMessage.id,
+			outcome: 'completed',
+			summaryText: assistantMessage.text,
+		};
+		// The terminal effect only queued the final write. Wait until this
+		// session's queue drained, then re-check the window and the suite that
+		// may have changed while the write was in flight.
+		void persistence.flush(session.id)
+			.then(() => {
+				if (disposed || !isWindowHidden || getSessionById(session.id) !== session) return;
+				const suiteId = viewHooks?.getCompanionSuiteId() ?? lastSuiteId;
+				if (session.suiteId !== undefined && session.suiteId !== suiteId) return;
+				return notify({ ...settled, suiteId: session.suiteId ?? suiteId, settledAt: Date.now() });
+			})
+			.catch(() => {
+				// A failed write keeps the existing save-error handling and never becomes a success bubble.
+			});
+	}
+
 	const replyController = createPetChatReplyController({
 		getRespond: () => viewHooks?.getRespond?.(),
 		getCreateResponder: () => viewHooks?.getCreateResponder?.(),
@@ -567,11 +612,16 @@ export function createPetChatExecutionOwner(
 			persistence.persistMessageContent(session, message, { immediate: true });
 			if (activeSessionId === session.id) viewHooks?.syncContextBudgetFeedback(session.id);
 		},
-		onReplyTerminal: (session, outcome, reason) => {
+		onReplyTerminal: (session, outcome, reason, assistantMessage, userMessageId) => {
 			if (outcome === 'completed') {
 				sessionTerminalStatuses.delete(session.id);
-				if (session.id !== activeSessionId) {
+				// A collapsed window leaves its session unread, including the one selected before closing.
+				if (!isSessionBeingViewed(session.id)) {
 					unreadCompletedSessions.add(session.id);
+				}
+				// The collapsed window offers the reply on the desktop instead.
+				if (isWindowHidden && userMessageId && assistantMessage?.text.trim()) {
+					notifyCollapsedTurn(session, userMessageId, assistantMessage);
 				}
 			} else if (outcome === 'failed') {
 				unreadCompletedSessions.delete(session.id);
@@ -642,6 +692,7 @@ export function createPetChatExecutionOwner(
 		getIsWindowHidden: () => isWindowHidden,
 		setWindowHidden: (hidden) => {
 			isWindowHidden = hidden;
+			if (!hidden) markActiveSessionRead();
 			syncFeedbackPresentationSurfaces();
 		},
 		isSessionThinking,
@@ -675,6 +726,7 @@ export function createPetChatExecutionOwner(
 			viewHooks = hooks;
 			const suiteId = hooks.getCompanionSuiteId();
 			if (suiteId !== undefined) lastSuiteId = suiteId;
+			if (!isWindowHidden) markActiveSessionRead();
 			syncFeedbackPresentationSurfaces();
 			return token;
 		},

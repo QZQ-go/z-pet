@@ -8,6 +8,9 @@
 > Code-Anchor: src/chat/pet-chat-session-management-controller.ts#createPetChatSessionManagementController
 > Code-Anchor: src/pet-app/chat-action-bridge.ts#attachPetChatActionRuntimeBridge
 > Code-Anchor: src-tauri/src/commands/assistant/mod.rs#assistant_stop_task
+> Code-Anchor: src/chat/pet-quick-turn-events.ts#emitPetChatTurnSettled
+> Code-Anchor: src/pet-app/desktop-reply-bubble-surface.ts#attachDesktopReplyBubbleSurface
+> Code-Anchor: src-tauri/src/commands/chat_event_relay.rs#expected_direction
 
 ## 目标与依据
 
@@ -51,11 +54,15 @@
 
 回复、失败、停止和中断写回发起轮次，不改变当前查看目标。后台完成不抢焦点；会话列表状态由对应会话事实派生。删除和重试都只作用于目标会话，重试创建新轮次并保留其历史终态。
 
+完成轮次是否未读由保存时的窗口可见性决定：只有可见窗口正在展示发起会话才算已读；窗口收起（含收起前选中的会话）或正在查看其他会话时标记完成未读，窗口重新可见并进入该会话时清除。窗口收起时，执行 owner 在该会话终态效果的写入队列成功排空后，以 `z-pet://chat/turn-settled` 向主窗口发出一次低敏投影（会话、用户消息与助手消息身份、套组和有界摘要）。该事件的原生转发方向固定为 `pet-chat → main`，与快捷输入的 `quick-turn-settled` 互不开放；写入失败、窗口在写入期间重新可见或套组已切换时不再发出。主窗口气泡宿主在展示前读取原生 presence 快照，仅在桌宠主窗可见且聊天窗未打开时展示，并按会话与助手消息身份去重，因此重投也只显示一次；桌宠主窗隐藏时收起该气泡，避免之后显示时补弹。完整聊天的气泡不进入快捷输入的回复表情配对（ZP-2026-0194）。
+
 ## 桌宠表现
 
 每个执行中的轮次拥有独立的 Presence lease，释放使用相同 `suiteId + conversationId + turnId` 身份。聊天打开时，当前选中会话由聊天舞台表现；其他会话的状态显示在会话栏。聊天收起后，桌面桌宠对同一套组内所有执行中轮次聚合显示工作状态。待授权由会话状态提供关注入口。完成、失败或取消只释放目标 lease，只有没有活动执行 lease 时桌面工作表现才回到日常状态。
 
+聊天收起后成功答完的轮次另以一次性回复气泡预告最终答复；它只是聊天记录的临时投影，不持有 Presence lease，桌宠从思考或工作回到日常的时机不影响它。
+
 ## 验证范围
 
-实施任务 [ZP-2026-0193](../../tasks/done/ZP-2026-0193-conversation-execution-lifecycle.md) 已覆盖会话并行发送与各自回复、精确停止、多个授权、活动会话删除与失败重试、运行中重命名、切换桌宠交接失败与重试、桌面 Presence 聚合、视图卸载 / bootstrap 重建持续执行、窗口收起 / 重开以及进程退出恢复；配套代码落点已同步回填至 [聊天框架](./companion-chat-framework.done.md) 与 [助理工作区](./companion-assistant-workspace.done.md)。
+实施任务 [ZP-2026-0193](../../tasks/done/ZP-2026-0193-conversation-execution-lifecycle.md) 已覆盖会话并行发送与各自回复、精确停止、多个授权、活动会话删除与失败重试、运行中重命名、切换桌宠交接失败与重试、桌面 Presence 聚合、视图卸载 / bootstrap 重建持续执行、窗口收起 / 重开以及进程退出恢复；收起窗口后的回复气泡、按窗口可见性维护的完成未读及其原生事件方向见 [ZP-2026-0194](../../tasks/verifying/ZP-2026-0194-background-chat-reply-bubble.md)。配套代码落点已同步回填至 [聊天框架](./companion-chat-framework.done.md) 与 [助理工作区](./companion-assistant-workspace.done.md)。
 

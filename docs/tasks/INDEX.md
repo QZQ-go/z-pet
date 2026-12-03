@@ -9,6 +9,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0194](./verifying/ZP-2026-0194-background-chat-reply-bubble.md) | 聊天收起后，桌宠用气泡告知本轮结果 | 2026-12-03 |
 | [ZP-2026-0183](./verifying/ZP-2026-0183-assistant-chat-tool-approvals.md) | 移除助理聊天中的工具卡片，统一宿主授权入口 | 2026-11-28 |
 | [ZP-2026-0176](./verifying/ZP-2026-0176-windows-nsis-in-place-install.md) | Windows NSIS 原位安装与升级体验 | 2026-11-24 |
 | [ZP-2026-0177](./verifying/ZP-2026-0177-visible-pet-scale-normalization.md) | 按可见主体统一桌宠缩放 | 2026-11-24 |
@@ -24,7 +25,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0194](./ready/ZP-2026-0194-background-chat-reply-bubble.md) | 聊天收起后，桌宠用气泡告知本轮结果 | 2026-12-03 |
 | [ZP-2026-0166](./ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) | GitHub 发行镜像与双源更新接入 | 2026-12-01 |
 | [ZP-2026-0190](./ready/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md) | 发行资产迁到京东云 OSS 并下线 Gitea Release | 2026-12-01 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |

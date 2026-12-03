@@ -2,10 +2,11 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { attachDesktopReplyBubbleSurface } from "./desktop-reply-bubble-surface";
-import type { PetQuickTurnSettledPayload } from "../chat/pet-quick-turn-events";
+import type { PetChatTurnSettledPayload, PetQuickTurnSettledPayload } from "../chat/pet-quick-turn-events";
+import type { PetPresenceSnapshot } from "../shell/pet-visibility-reason";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import type { PetPreferences } from "../state/pet-preferences";
-import { createPetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
+import { createPetQuickReplyExpressionLifecycle, type PetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
 
 const payload: PetQuickTurnSettledPayload = {
 	sessionId: "session-1",
@@ -166,5 +167,261 @@ describe("desktop reply bubble surface", () => {
 		document.querySelector<HTMLButtonElement>("[data-pet-reply-bubble-close]")?.click();
 		await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce());
 		detach();
+	});
+});
+
+
+describe("desktop reply bubble surface: full chat turns (ZP-2026-0194)", () => {
+	function desktopSnapshot(overrides: Partial<PetPresenceSnapshot> = {}): PetPresenceSnapshot {
+		return {
+			activePresence: "desktop",
+			visibilityReason: "visible",
+			mainWindowVisible: true,
+			chatWindowOpen: false,
+			chatPresenceFolded: false,
+			...overrides,
+		};
+	}
+
+	const host = () => document.querySelector<HTMLElement>("[data-pet-reply-bubble-host]")!;
+	const bubbleText = () => host().querySelector(".pet-reply-bubble__text")?.textContent ?? null;
+	const settle = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+	/** A settled full chat reply; `settledAt` is refreshed like the sender does. */
+	const reply = (overrides: Partial<PetChatTurnSettledPayload> = {}): PetChatTurnSettledPayload => {
+		return { ...payload, outcome: "completed", settledAt: Date.now(), ...overrides };
+	};
+
+	function harness(options: {
+		readPresenceSnapshot?: () => Promise<PetPresenceSnapshot | null>;
+		quickReplyExpressionLifecycle?: PetQuickReplyExpressionLifecycle;
+		preferencesService?: ReturnType<typeof createPreferencesFixture>;
+	} = {}) {
+		const receivers: { quick?: (value: unknown) => void; chatTurn?: (value: unknown) => void } = {};
+		let petVisibility: ((visible: boolean) => void) | undefined;
+		const unsubscribePetVisibility = vi.fn();
+		const openChat = vi.fn();
+		const onBubbleVisibilityChange = vi.fn();
+		const readPresenceSnapshot = vi.fn(options.readPresenceSnapshot ?? (async () => desktopSnapshot()));
+		const detach = attachDesktopReplyBubbleSurface({
+			preferencesService: options.preferencesService ?? createPreferencesFixture(),
+			quickReplyExpressionLifecycle: options.quickReplyExpressionLifecycle,
+			listen: async (handler) => { receivers.quick = handler; return () => {}; },
+			listenChatTurn: async (handler) => { receivers.chatTurn = handler; return () => {}; },
+			readPresenceSnapshot,
+			onPetVisibilityChanged(listener) { petVisibility = listener; return unsubscribePetVisibility; },
+			openChat,
+			onBubbleVisibilityChange,
+		});
+		return {
+			detach,
+			readPresenceSnapshot,
+			unsubscribePetVisibility,
+			openChat,
+			onBubbleVisibilityChange,
+			receiveQuick: (value: unknown) => receivers.quick?.(value),
+			receiveChatTurn: (value: unknown) => receivers.chatTurn?.(value),
+			setPetVisible: (visible: boolean) => petVisibility?.(visible),
+		};
+	}
+
+	it("shows the reply beside the visible pet, opens the chat at the message and stays out of the quick reply expression pairing", async () => {
+		const lifecycle = createPetQuickReplyExpressionLifecycle();
+		const canOfferBubble = vi.spyOn(lifecycle, "canOfferBubble");
+		const onBubbleShown = vi.spyOn(lifecycle, "onBubbleShown");
+		const onBubbleDismissed = vi.spyOn(lifecycle, "onBubbleDismissed");
+		const h = harness({ quickReplyExpressionLifecycle: lifecycle });
+
+		h.receiveChatTurn(reply({ summaryText: "两个文件内容相同，只有文件名不同。" }));
+		await vi.waitFor(() => expect(host().hidden).toBe(false));
+		expect(bubbleText()).toBe("两个文件内容相同，只有文件名不同。");
+		expect(host().querySelector(".pet-reply-bubble__status")).toBeNull();
+		expect(canOfferBubble).not.toHaveBeenCalled();
+		expect(onBubbleShown).not.toHaveBeenCalled();
+
+		host().querySelector<HTMLButtonElement>("[data-pet-reply-bubble-open]")!.click();
+		expect(h.openChat).toHaveBeenCalledWith({ sessionId: "session-1", messageId: "message-assistant" });
+		expect(host().hidden).toBe(true);
+		expect(onBubbleDismissed).not.toHaveBeenCalled();
+		h.detach();
+	});
+
+	it("collapses on close and on Escape without opening the chat", async () => {
+		const h = harness();
+		h.receiveChatTurn(reply());
+		await vi.waitFor(() => expect(host().hidden).toBe(false));
+		host().querySelector<HTMLButtonElement>("[data-pet-reply-bubble-close]")!.click();
+		expect(host().hidden).toBe(true);
+
+		h.receiveChatTurn(reply({ assistantMessageId: "message-assistant-2" }));
+		await vi.waitFor(() => expect(host().hidden).toBe(false));
+		host().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(host().hidden).toBe(true);
+		expect(h.openChat).not.toHaveBeenCalled();
+		h.detach();
+	});
+
+	it("shows nothing before the desktop presence is confirmed", async () => {
+		const pending: Array<(value: PetPresenceSnapshot | null) => void> = [];
+		const h = harness({ readPresenceSnapshot: () => new Promise((resolve) => { pending.push(resolve); }) });
+
+		h.receiveChatTurn(reply());
+		await vi.waitFor(() => expect(pending).toHaveLength(1));
+		expect(host().hidden).toBe(true);
+
+		pending[0]!(desktopSnapshot());
+		await vi.waitFor(() => expect(host().hidden).toBe(false));
+		h.detach();
+	});
+
+	it("drops replies while the pet is hidden or the chat window is open, and never replays them", async () => {
+		let snapshot: PetPresenceSnapshot | null = desktopSnapshot();
+		const h = harness({ readPresenceSnapshot: async () => snapshot });
+
+		// The user hid the pet before the reply arrived.
+		snapshot = desktopSnapshot({ visibilityReason: "hidden-by-user", mainWindowVisible: false });
+		h.receiveChatTurn(reply());
+		await vi.waitFor(() => expect(h.readPresenceSnapshot).toHaveBeenCalledOnce());
+		await settle();
+		expect(host().hidden).toBe(true);
+		// Showing the pet later does not replay the old bubble.
+		snapshot = desktopSnapshot();
+		await settle();
+		expect(host().hidden).toBe(true);
+
+		// The chat window is visible, so the answer is read in its timeline instead.
+		snapshot = desktopSnapshot({
+			activePresence: "chatDocked",
+			visibilityReason: "hidden-by-chat-handoff",
+			mainWindowVisible: false,
+			chatWindowOpen: true,
+		});
+		h.receiveChatTurn(reply({ assistantMessageId: "message-assistant-2" }));
+		await vi.waitFor(() => expect(h.readPresenceSnapshot).toHaveBeenCalledTimes(2));
+		await settle();
+		expect(host().hidden).toBe(true);
+
+		for (const unreadable of [async () => null, async () => { throw new Error("presence-unavailable"); }]) {
+			const unknown = harness({ readPresenceSnapshot: unreadable as () => Promise<PetPresenceSnapshot | null> });
+			unknown.receiveChatTurn(reply());
+			await vi.waitFor(() => expect(unknown.readPresenceSnapshot).toHaveBeenCalledOnce());
+			await settle();
+			expect(host().hidden).toBe(true);
+			unknown.detach();
+		}
+		h.detach();
+	});
+
+	it("ignores replies from another suite, non-final outcomes and duplicate deliveries", async () => {
+		const h = harness();
+		h.receiveChatTurn(reply({ suiteId: "suite-b" }));
+		h.receiveChatTurn({ ...reply(), outcome: "failed" });
+		h.receiveChatTurn(null);
+		await settle();
+		expect(h.readPresenceSnapshot).not.toHaveBeenCalled();
+		expect(host().hidden).toBe(true);
+
+		h.receiveChatTurn(reply());
+		await vi.waitFor(() => expect(host().hidden).toBe(false));
+		// A retried delivery carries the same session and assistant message identity.
+		h.receiveChatTurn(reply({ settledAt: Date.now() + 1 }));
+		await settle();
+		expect(host().hidden).toBe(false);
+		expect(h.onBubbleVisibilityChange.mock.calls.filter(([element]) => element)).toHaveLength(1);
+		h.detach();
+	});
+
+	it("lets full chat and quick replies replace each other while only quick replies join the expression lifecycle", async () => {
+		const lifecycle = createPetQuickReplyExpressionLifecycle();
+		const onBubbleShown = vi.spyOn(lifecycle, "onBubbleShown");
+		const onBubbleDismissed = vi.spyOn(lifecycle, "onBubbleDismissed");
+		const h = harness({ quickReplyExpressionLifecycle: lifecycle });
+
+		h.receiveQuick({ ...payload, settledAt: Date.now() });
+		expect(bubbleText()).toBe("已经整理好了。");
+
+		h.receiveChatTurn(reply({
+			sessionId: "session-2",
+			userMessageId: "message-user-2",
+			assistantMessageId: "message-assistant-2",
+			summaryText: "完整聊天的答复。",
+		}));
+		await vi.waitFor(() => expect(bubbleText()).toBe("完整聊天的答复。"));
+		// Only the superseded quick bubble reaches the lifecycle, to release its expression.
+		expect(onBubbleShown).toHaveBeenCalledTimes(1);
+		expect(onBubbleDismissed).toHaveBeenCalledTimes(1);
+		expect(onBubbleDismissed.mock.calls[0]![0]).toMatchObject({ sessionId: "session-1", origin: "quick-input" });
+
+		h.receiveQuick({
+			...payload,
+			sessionId: "session-3",
+			userMessageId: "message-user-3",
+			assistantMessageId: "message-assistant-3",
+			settledAt: Date.now(),
+			summaryText: "又一条快捷回复。",
+		});
+		expect(bubbleText()).toBe("又一条快捷回复。");
+		expect(onBubbleShown).toHaveBeenCalledTimes(2);
+		expect(onBubbleDismissed).toHaveBeenCalledTimes(1);
+		h.detach();
+	});
+
+	it("drops the full chat bubble when the pet is hidden but leaves a quick reply bubble alone", async () => {
+		const h = harness();
+		h.receiveChatTurn(reply());
+		await vi.waitFor(() => expect(host().hidden).toBe(false));
+
+		h.setPetVisible(false);
+		expect(host().hidden).toBe(true);
+		h.setPetVisible(true);
+		expect(host().hidden).toBe(true);
+
+		h.receiveQuick({ ...payload, settledAt: Date.now(), assistantMessageId: "message-assistant-2" });
+		expect(host().hidden).toBe(false);
+		h.setPetVisible(false);
+		expect(host().hidden).toBe(false);
+		h.detach();
+	});
+
+	it("keeps the newest reply when presence reads resolve out of order", async () => {
+		const pending: Array<(value: PetPresenceSnapshot | null) => void> = [];
+		const h = harness({ readPresenceSnapshot: () => new Promise((resolve) => { pending.push(resolve); }) });
+
+		h.receiveChatTurn(reply({ assistantMessageId: "message-assistant-1", summaryText: "先到的旧答复。" }));
+		h.receiveChatTurn(reply({ assistantMessageId: "message-assistant-2", summaryText: "后到的新答复。" }));
+		await vi.waitFor(() => expect(pending).toHaveLength(2));
+
+		pending[1]!(desktopSnapshot());
+		await vi.waitFor(() => expect(bubbleText()).toBe("后到的新答复。"));
+		pending[0]!(desktopSnapshot());
+		await settle();
+		expect(bubbleText()).toBe("后到的新答复。");
+		h.detach();
+	});
+
+	it("re-checks the active suite after the presence read", async () => {
+		const preferencesService = createPreferencesFixture();
+		let confirmPresence!: (value: PetPresenceSnapshot | null) => void;
+		const h = harness({
+			preferencesService,
+			readPresenceSnapshot: () => new Promise((resolve) => { confirmPresence = resolve; }),
+		});
+
+		h.receiveChatTurn(reply());
+		await vi.waitFor(() => expect(h.readPresenceSnapshot).toHaveBeenCalledOnce());
+		// The user switches pet while the desktop presence is being read.
+		preferencesService.publish("suite-b");
+		confirmPresence(desktopSnapshot());
+		await settle();
+		expect(host().hidden).toBe(true);
+		h.detach();
+	});
+
+	it("stops listening and unsubscribes from pet visibility on detach", async () => {
+		const h = harness();
+		h.receiveChatTurn(reply());
+		await vi.waitFor(() => expect(host().hidden).toBe(false));
+		h.detach();
+		expect(h.unsubscribePetVisibility).toHaveBeenCalledOnce();
+		expect(host()).toBeNull();
 	});
 });

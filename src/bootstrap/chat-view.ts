@@ -2,6 +2,7 @@ import {
 	emitPetChatActionSuggested,
 	emitPetChatPresenceFeedback,
 } from "../chat/pet-chat-action-events";
+import { emitPetChatTurnSettled, PET_CHAT_TURN_SETTLED_EVENT } from "../chat/pet-quick-turn-events";
 import {
 	PET_CHAT_FOCUS_COMPOSER_EVENT,
 	PET_CHAT_LOCATE_MESSAGE_EVENT,
@@ -236,6 +237,39 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 						},
 						result: "failed",
 						reason: error instanceof Error ? error.message : "presence-feedback-emit-failed",
+					});
+				});
+		},
+		// ZP-2026-0194: a reply persisted while this window is collapsed is
+		// offered on the desktop. Delivery is best effort; the chat record and
+		// the session's unread state remain the durable feedback.
+		onTurnSettled(payload) {
+			const traceId = createAiChatRoundTraceId(payload.sessionId, payload.assistantMessageId);
+			return emitPetChatTurnSettled(payload)
+				.then((result) => {
+					defaultAiChatTraceStore.append({
+						traceId,
+						step: "event-emit",
+						conversationId: payload.sessionId,
+						messageId: payload.assistantMessageId,
+						payloadSummary: {
+							eventType: PET_CHAT_TURN_SETTLED_EVENT,
+							transportId: result.transportId,
+							targetWindow: result.targetWindow,
+							ackStatus: result.ack?.status ?? null,
+						},
+						result: "ok",
+					});
+				})
+				.catch((error) => {
+					defaultAiChatTraceStore.append({
+						traceId,
+						step: "event-emit",
+						conversationId: payload.sessionId,
+						messageId: payload.assistantMessageId,
+						payloadSummary: { eventType: PET_CHAT_TURN_SETTLED_EVENT },
+						result: "failed",
+						reason: error instanceof Error ? error.message : "chat-turn-settled-emit-failed",
 					});
 				});
 		},

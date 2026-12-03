@@ -18,6 +18,7 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 
 	let setReplyBubble: ((bubble: HTMLElement | null) => void) | undefined;
 	let preferencesService: PetPreferencesRepositoryService | undefined;
+	const petVisibilityListeners = new Set<(visible: boolean) => void>();
 	const quickReplyExpressionLifecycle = createPetQuickReplyExpressionLifecycle();
 	await mountPetApp(root, {
 		onReplyBubblePlacementReady(set) { setReplyBubble = set; },
@@ -27,15 +28,23 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 		performancePowerModeOverride,
 		interactiveOverlays,
 		quickReplyExpressionLifecycle,
+		onPetVisibilityChanged(visible) {
+			for (const listener of petVisibilityListeners) listener(visible);
+		},
 		assetGeometryResolver: createAppDataAssetGeometryResolver(context.appDataAssetStoreDriver),
 	});
 	if (!preferencesService) return;
 
 	// ZP-2026-0076 Wave 3: desktop reply bubble consumes settled quick turns
-	// and opens the full chat window at the persisted message.
+	// and opens the full chat window at the persisted message. ZP-2026-0194:
+	// settled full chat turns share it while the chat window stays collapsed.
 	const detachReplyBubble = attachDesktopReplyBubbleSurface({
 		preferencesService,
 		quickReplyExpressionLifecycle,
+		onPetVisibilityChanged(listener) {
+			petVisibilityListeners.add(listener);
+			return () => { petVisibilityListeners.delete(listener); };
+		},
 		onBubbleVisibilityChange: setReplyBubble,
 		onInteractiveOverlayChange(element) {
 			if (element) interactiveOverlays.add(element);

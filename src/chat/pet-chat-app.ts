@@ -16,6 +16,7 @@ import {
 	createPetChatExecutionOwner,
 	type PetChatExecutionOwner,
 } from './pet-chat-execution-owner';
+import type { PetChatTurnSettledPayload } from './pet-quick-turn-events';
 import type { PetChatCompanionStageSnapshot } from './pet-chat-companion-stage';
 import {
 	createPetChatCompanionStageLifecycleController,
@@ -192,6 +193,8 @@ export interface MountPetChatAppOptions {
 	visibilityReasonController?: PetVisibilityReasonController;
 	/** Optional view-independent execution owner preserved across controller remounts (ZP-2026-0193). */
 	executionOwner?: PetChatExecutionOwner;
+	/** ZP-2026-0194: forwards a completed turn persisted while the window is collapsed to the desktop. */
+	onTurnSettled?: (payload: PetChatTurnSettledPayload) => void | Promise<void>;
 }
 
 export interface PetChatAppController {
@@ -487,6 +490,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		onPetEmotionSuggested: options.onPetEmotionSuggested,
 		onPetActionSuggested: options.onPetActionSuggested,
 		onPresenceFeedback: options.onPresenceFeedback,
+		onTurnSettled: options.onTurnSettled,
 		conversationStore: options.conversationStore,
 		titleGenerator: options.titleGenerator,
 		attachmentStorage: options.attachmentStorage,
