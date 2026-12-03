@@ -504,7 +504,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let activeSessionId = executionOwner.getActiveSessionId();
 	const sessions = executionOwner.sessions;
 	const draftState = executionOwner.draftState;
-	const submittedDrafts = executionOwner.submittedDrafts;
 	const workRequests = executionOwner.workRequests;
 	const failedPersistenceSessions = executionOwner.failedPersistenceSessions;
 	const traceStore = executionOwner.traceStore;
@@ -3616,15 +3615,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		&& currentSessionDraft.attachments.length === sessionAttachments.length
 		&& currentSessionDraft.attachments.every((attachment, index) => attachment === sessionAttachments[index])) {
 		clearSessionDraft(session.id);
+		if (isCurrentChatOperation(operationIdentity)) {
+			const activeComposer = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+			if (activeComposer) activeComposer.value = '';
+		}
 	}
 	if (!isCurrentChatOperation(operationIdentity)) return;
-	submittedDrafts.set(session.id, {
-		text: submittedDraft,
-		attachments: [...sessionAttachments],
-		notice: submittedNotice,
-	});
-	const activeComposer = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-	if (activeComposer) activeComposer.value = '';
 	root.querySelector<HTMLButtonElement>('[data-chat-send]')?.setAttribute('disabled', '');
 	startReplyForSession(session);
   }
@@ -3892,12 +3888,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     },
     syncSessionRowStatusesInDom: () => {
       if (!isRendering && !readinessDisposed) syncSessionRowStatusesInDom();
-    },
-    syncActiveInputDraft: (sessionId, text) => {
-      if (!readinessDisposed && activeSessionId === sessionId) {
-        const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-        if (input) input.value = text;
-      }
     },
     onRuntimeStatusUpdated: (sessionId, status) => {
       if (sessionId === activeSessionId) runtimeStatus = status;

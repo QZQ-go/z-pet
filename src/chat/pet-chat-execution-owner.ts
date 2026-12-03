@@ -21,7 +21,7 @@ import {
 	persistPetActionSuggestionActionEvent,
 } from './pet-chat-action-event-persistence';
 import { createPetChatAssistantController } from './pet-chat-assistant-controller';
-import { createPetChatDraftStateStore, type PetChatDraftState } from './pet-chat-draft-state';
+import { createPetChatDraftStateStore } from './pet-chat-draft-state';
 import {
 	createPetChatFeedbackPresentation,
 	type PetChatFeedbackSurface,
@@ -71,7 +71,6 @@ export interface PetChatExecutionOwnerViewHooks {
 	cancelScheduledStreamingRender: (sessionId?: string) => void;
 	syncContextBudgetFeedback: (sessionId: string) => void;
 	syncSessionRowStatusesInDom: () => void;
-	syncActiveInputDraft: (sessionId: string, text: string) => void;
 	onRuntimeStatusUpdated: (sessionId: string, status: PetChatRuntimeStatus) => void;
 	onWriteFailure: (sessionId: string | undefined) => void;
 	dispatchStagePresence: (signal: AiChatPresenceFeedbackSignal) => Promise<void>;
@@ -109,7 +108,6 @@ export interface PetChatExecutionOwner {
 	readonly sessionTerminalStatuses: Map<string, 'failed' | 'interrupted'>;
 	readonly assistantConversationStatuses: Map<string, AssistantTaskStatus>;
 	readonly workRequests: Map<string, string>;
-	readonly submittedDrafts: Map<string, PetChatDraftState>;
 	readonly failedPersistenceSessions: Set<string | undefined>;
 	readonly draftState: ReturnType<typeof createPetChatDraftStateStore>;
 	readonly traceStore: AiChatTraceStore;
@@ -171,7 +169,6 @@ export function createPetChatExecutionOwner(
 	const sessionTerminalStatuses = new Map<string, 'failed' | 'interrupted'>();
 	const assistantConversationStatuses = new Map<string, AssistantTaskStatus>();
 	const workRequests = new Map<string, string>();
-	const submittedDrafts = new Map<string, PetChatDraftState>();
 	const failedPersistenceSessions = new Set<string | undefined>();
 	const draftState = createPetChatDraftStateStore();
 	const tracedTextDeltaRounds = new Set<string>();
@@ -587,18 +584,6 @@ export function createPetChatExecutionOwner(
 					sessionTerminalStatuses.delete(session.id);
 				}
 			}
-			const submitted = submittedDrafts.get(session.id);
-			if (submitted) {
-				submittedDrafts.delete(session.id);
-				if (outcome === 'failed' || outcome === 'cancelled') {
-					draftState.setText(session.id, submitted.text);
-					draftState.setAttachments(session.id, submitted.attachments);
-					draftState.setNotice(session.id, submitted.notice);
-					if (activeSessionId === session.id) {
-						viewHooks?.syncActiveInputDraft(session.id, submitted.text);
-					}
-				}
-			}
 			if (!disposed) {
 				viewHooks?.render({ preserveMessageScroll: true });
 			}
@@ -614,7 +599,6 @@ export function createPetChatExecutionOwner(
 		feedbackPresentations.delete(sessionId);
 		presenceFeedbackStates.delete(sessionId);
 		sessionRuntimeStatuses.delete(sessionId);
-		submittedDrafts.delete(sessionId);
 		failedPersistenceSessions.delete(sessionId);
 		unreadCompletedSessions.delete(sessionId);
 		sessionTerminalStatuses.delete(sessionId);
@@ -640,7 +624,6 @@ export function createPetChatExecutionOwner(
 		sessionTerminalStatuses,
 		assistantConversationStatuses,
 		workRequests,
-		submittedDrafts,
 		failedPersistenceSessions,
 		draftState,
 		traceStore,

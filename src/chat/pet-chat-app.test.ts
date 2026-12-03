@@ -808,13 +808,12 @@ describe("pet-chat-app", () => {
 		}
 		if (observed?.conversationId) {
 			const interruptedSessionId = observed.conversationId;
-			// The interrupted session belongs to suite A; its row only returns
-			// when the companion switches back, and the draft must survive both
-			// suite transitions.
+			// The interrupted session belongs to suite A and returns with its history.
 			controller.setCompanionIdentity({ name: "A", suiteId: "suite-a" });
 			await vi.waitFor(() => findSessionRowByDataset(root, interruptedSessionId));
 			findSessionRowByDataset(root, interruptedSessionId).click();
-			expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("before suite switch");
+			await vi.waitFor(() => expect(root.querySelector('[data-chat-message="user"]')?.textContent).toContain("before suite switch"));
+			expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("");
 		}
 		controller.dispose();
 	});
@@ -3854,9 +3853,13 @@ describe("pet-chat-app", () => {
 		expect(signals.get(firstSessionId)?.aborted).toBe(false);
 		expect(root.querySelector("[data-chat-stop]")).not.toBeNull();
 
+		const nextDraft = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		nextDraft.value = "work to send later";
+		nextDraft.dispatchEvent(new Event("input", { bubbles: true }));
 		root.querySelector<HTMLButtonElement>("[data-chat-stop]")!.click();
 		await vi.waitFor(() => expect(signals.get(secondSessionId)?.aborted).toBe(true));
 		expect(signals.get(firstSessionId)?.aborted).toBe(false);
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("work to send later");
 
 		findSessionRowByDataset(root, firstSessionId).click();
 		expect(root.querySelector("[data-chat-typing]")).not.toBeNull();
@@ -5384,7 +5387,8 @@ describe("pet-chat-app", () => {
 		expect(root.textContent).not.toContain("api-key");
 		expect(root.textContent).not.toContain("Authorization");
 		expect(root.querySelector("[data-chat-status]")).toBeNull();
-		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("在吗？");
+		expect(root.querySelector('[data-chat-message="user"]')?.textContent).toContain("在吗？");
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("");
 	});
 
 	it("persists AI chat failure diagnostics as low-sensitivity metadata", async () => {
