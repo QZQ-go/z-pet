@@ -3429,6 +3429,21 @@ impl TaskFixture {
             .as_array_mut()
             .unwrap()
             .retain(|suite| suite["id"].as_str() != Some(suite_id));
+        if preferences["suiteLibrary"]["activeSuiteId"].as_str() == Some(suite_id) {
+            if let Some(fallback_id) = preferences["suiteLibrary"]["suites"]
+                .as_array()
+                .and_then(|suites| {
+                    suites
+                        .iter()
+                        .find(|suite| suite["id"].as_str() == Some("pet-other"))
+                        .or_else(|| suites.first())
+                })
+                .and_then(|suite| suite["id"].as_str())
+                .map(str::to_owned)
+            {
+                preferences["suiteLibrary"]["activeSuiteId"] = Value::String(fallback_id);
+            }
+        }
         let operation_id = format!("remove-{suite_id}");
         let outcome = store.commit(&CommitRequest {
             expected_revision: revision,

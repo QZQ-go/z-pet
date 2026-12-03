@@ -401,6 +401,10 @@
 }
 
 .pet-chat-history__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   --pet-ui-sidebar-row-min-height: 38px;
   --pet-ui-sidebar-row-padding: 0 12px;
   --pet-ui-sidebar-row-radius: 8px;
@@ -571,7 +575,6 @@
 
 .pet-chat-history__status {
   flex: 0 0 auto;
-  margin-left: 8px;
   padding: 1px 6px;
   border-radius: var(--pet-ui-radius-pill);
   background: var(--pet-ui-surface-soft);

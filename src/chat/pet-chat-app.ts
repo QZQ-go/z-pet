@@ -2258,10 +2258,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			menuButton?.setAttribute('aria-expanded', 'false');
 			menuButton?.removeAttribute('aria-controls');
 		}
-		if (!isCompanionPresenceFolded && isRailStageLayout) {
-			companionStageLifecycle.refreshLayout();
+			if (!isCompanionPresenceFolded && isRailStageLayout) {
+				companionStageLifecycle.refreshLayout();
+			}
+			syncSessionRowStatusesInDom();
 		}
-	}
 
 	function closeConversationManagement(): void {
 		sessionDialogState.closeAll();

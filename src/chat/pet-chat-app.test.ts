@@ -6903,4 +6903,162 @@ describe("pet-chat-app", () => {
 		});
 		controller.dispose();
 	});
+
+	it("isolates concurrent pending approvals across multiple sessions and resolves each independently", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const store = createMemoryConversationStore();
+		const sA = await store.createSession({ id: "session-multi-a", suiteId: "pet-1", title: "待授权 A", titleSource: "user-renamed", createdAt: "2026-12-03T01:00:00.000Z" });
+		const sB = await store.createSession({ id: "session-multi-b", suiteId: "pet-1", title: "待授权 B", titleSource: "user-renamed", createdAt: "2026-12-03T02:00:00.000Z" });
+		const sC = await store.createSession({ id: "session-multi-c", suiteId: "pet-1", title: "空闲 C", titleSource: "user-renamed", createdAt: "2026-12-03T03:00:00.000Z" });
+		await store.setActiveSession({ sessionId: sA.id });
+
+		type MockTask = {
+			id: string;
+			suiteId: string;
+			conversationId: string;
+			messageId: string;
+			title: string;
+			status: "waiting-approval" | "running" | "completed";
+			startedAt: number;
+			finishedAt: number | null;
+			operations: never[];
+			approval: {
+				id: string;
+				taskId: string;
+				operation: "read";
+				path: string;
+				scope: string;
+				directory: boolean;
+				remoteContent: boolean;
+			} | null;
+		};
+		const tasks: MockTask[] = [
+			{
+				id: "task-multi-a",
+				suiteId: "pet-1",
+				conversationId: sA.id,
+				messageId: "msg-multi-a",
+				title: "读取 A 文件",
+				status: "waiting-approval",
+				startedAt: 1,
+				finishedAt: null,
+				operations: [],
+				approval: {
+					id: "approval-a",
+					taskId: "task-multi-a",
+					operation: "read",
+					path: "/tmp/alpha.md",
+					scope: "/tmp/alpha.md",
+					directory: false,
+					remoteContent: false,
+				},
+			},
+			{
+				id: "task-multi-b",
+				suiteId: "pet-1",
+				conversationId: sB.id,
+				messageId: "msg-multi-b",
+				title: "读取 B 文件",
+				status: "waiting-approval",
+				startedAt: 2,
+				finishedAt: null,
+				operations: [],
+				approval: {
+					id: "approval-b",
+					taskId: "task-multi-b",
+					operation: "read",
+					path: "/tmp/beta.md",
+					scope: "/tmp/beta.md",
+					directory: false,
+					remoteContent: false,
+				},
+			},
+		];
+
+		const resolveApproval = vi.fn(async (_suiteId: string, taskId: string, _approvalId: string, allow: boolean) => {
+			const target = tasks.find((task) => task.id === taskId);
+			if (target) {
+				target.status = allow ? "running" : "completed";
+				target.approval = null;
+				target.finishedAt = allow ? null : 10;
+			}
+		});
+		const assistantClient: AssistantClient = {
+			snapshot: vi.fn(async () => ({
+				suiteId: "pet-1",
+				workspacePath: "/tmp/ws",
+				workspaceBinding: "shared" as const,
+				permission: "approval" as const,
+				files: [],
+				tasks: tasks.map((task) => ({ ...task, approval: task.approval ? { ...task.approval } : null })),
+			})),
+			setPermission: vi.fn(async () => ({
+				suiteId: "pet-1",
+				workspacePath: "/tmp/ws",
+				workspaceBinding: "shared" as const,
+				permission: "approval" as const,
+				files: [],
+				tasks: [],
+			})),
+			resolveApproval,
+			stopTask: vi.fn(async () => {}),
+			openWorkspace: vi.fn(async () => {}),
+			openResult: vi.fn(async () => {}),
+			revealResult: vi.fn(async () => {}),
+			chooseResource: vi.fn(async () => null),
+		};
+
+		const controller = mountChatApp(root, {
+			conversationStore: store,
+			companionIdentity: { suiteId: "pet-1", name: "小Z" },
+			layoutVariant: "classic",
+			assistantClient,
+		});
+
+		// Both A and B show waiting-approval in the sidebar simultaneously; A's composer shows only approval-a.
+		await vi.waitFor(() => {
+			expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="waiting-approval"] [data-chat-session-id="${sA.id}"]`)).not.toBeNull();
+			expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="waiting-approval"] [data-chat-session-id="${sB.id}"]`)).not.toBeNull();
+			expect(root.querySelector('[data-assistant-approval="approval-a"]')).not.toBeNull();
+		});
+		expect(root.querySelector('[data-assistant-approval="approval-b"]')).toBeNull();
+		expect(root.querySelector(`[data-chat-session-item][data-chat-session-status] [data-chat-session-id="${sC.id}"]`)).toBeNull();
+
+		// Switching to idle session C hides all approval cards in composer while keeping both sidebar badges.
+		findSessionRowByDataset(root, sC.id).click();
+		await vi.waitFor(() => expect(currentSessionId(root)).toBe(sC.id));
+		expect(root.querySelector("[data-assistant-approval]")).toBeNull();
+		expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="waiting-approval"] [data-chat-session-id="${sA.id}"]`)).not.toBeNull();
+		expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="waiting-approval"] [data-chat-session-id="${sB.id}"]`)).not.toBeNull();
+
+		// Switching to B shows only approval-b.
+		findSessionRowByDataset(root, sB.id).click();
+		await vi.waitFor(() => {
+			expect(currentSessionId(root)).toBe(sB.id);
+			expect(root.querySelector('[data-assistant-approval="approval-b"]')).not.toBeNull();
+		});
+		expect(root.querySelector('[data-assistant-approval="approval-a"]')).toBeNull();
+
+		// Return to A and approve ONLY A: A moves to running while B remains waiting-approval.
+		findSessionRowByDataset(root, sA.id).click();
+		await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval="approval-a"]')).not.toBeNull());
+		root.querySelector<HTMLButtonElement>('[data-assistant-approve="task-multi-a"]')!.click();
+		await vi.waitFor(() => {
+			expect(resolveApproval).toHaveBeenCalledWith("pet-1", "task-multi-a", "approval-a", true);
+			expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="running"] [data-chat-session-id="${sA.id}"]`)).not.toBeNull();
+			expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="waiting-approval"] [data-chat-session-id="${sB.id}"]`)).not.toBeNull();
+		});
+
+		// Switch back to B and independently deny B.
+		findSessionRowByDataset(root, sB.id).click();
+		await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval="approval-b"]')).not.toBeNull());
+		root.querySelector<HTMLButtonElement>('[data-assistant-deny="task-multi-b"]')!.click();
+		await vi.waitFor(() => {
+			expect(resolveApproval).toHaveBeenCalledWith("pet-1", "task-multi-b", "approval-b", false);
+			expect(root.querySelector('[data-assistant-approval="approval-b"]')).toBeNull();
+		});
+
+		controller.dispose();
+	});
 });

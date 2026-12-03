@@ -68,9 +68,15 @@ Related: docs/KB/decisions/0014-conversation-execution-lifecycle.md、docs/draft
 
 ### 阶段六：综合验收与文档收尾（已完成，2026-12-03）
 
-- 补充 Rust `commands::ai::streaming::registry` 容量上限不取消现有无关请求的单元测试（`capacity_limit_rejects_excess_request_without_cancelling_existing_requests`）。
-- 将架构文档晋升为 `docs/architecture/ai/conversation-execution-lifecycle.done.md` 并更新全部 Code-Anchor、`docs/architecture/INDEX.md`、`companion-chat-framework.done.md`、`companion-assistant-workspace.done.md` 及 ADR / 产品 / 草案引用。
-- 综合验收门禁：Rust `commands::ai::streaming::registry` 8/8 通过、`commands::assistant::tests` 60/60 通过；前端全量 `npm test` 通过（437 files，6282 passed，2 skipped）、`npm run build`（含 `tsc` 与 `vite build`）通过、`npm run docs:check` 零告警通过。
+- 补充 Rust `commands::ai::streaming::registry` 容量上限不取消现有无关请求的单元测试（`capacity_limit_rejects_excess_request_without_cancelling_existing_requests`），并修复 `commands::assistant::app_tools::tests::TaskFixture::remove_suite` 在删除活动套组后回落 `activeSuiteId` 以匹配阶段二套组守卫。
+- 补充前端并发多授权隔离回归测试（`src/chat/pet-chat-app.test.ts`：`isolates concurrent pending approvals across multiple sessions and resolves each independently`），覆盖两个待授权会话 + 一个空闲会话并发场景下的徽标投影、composer 授权卡隔离与各自独立批准/拒绝。
+- 浏览器真实视觉验收（2026-12-03，DEV 预览入口 `http://127.0.0.1:1420/?view=chat&assistantFixture=multi-session`，DPR 1）：
+  - `1100×760`（默认桌面尺寸）：「桌宠舞台」视图下「聊天记录」Tab 右上角显示 6px 琥珀色状态点（`data-chat-tab-status="waiting-approval"`，`aria-label="聊天记录（有待授权对话）"`，`docOverflowX: 0`）；切到「聊天记录」视图后 Tab 指示点立即隐藏，全部 4 类状态徽标（待授权 / 进行中 / 失败 / 已中断）均与会话标题保持单行 38px 紧凑对齐、长标题省略截断、`本轮中断（切换桌宠）` 正文清晰、`listOverflowX: 0`；右键删除运行中会话弹出 `420×274` 确认框，首次停止失败内联展示 `.pet-ui-dialog__error` 并将焦点落至「重试停止并删除」，Escape 关闭弹窗并恢复焦点至原会话行。
+  - `820×620`（接近最小尺寸）：`docOverflowX: 0`、`listOverflowX: 0`，切入待授权会话后 composer 授权卡完整落于视口内且输入框可达。
+  - `560×420`（桌面窄窗口回退）：`docOverflowX: 0`，展开上方抽屉后横向 66px 会话卡片内状态徽标均保持单行居中对齐。
+  - 视觉验收中发现并当场修复两处真实缺陷：① `.pet-chat-history__row` 原继承单列 grid 导致状态徽标折行至第二行，改为 flex 水平对齐并消除多余外边距；② `syncCompanionPresenceFoldedState()` 切到「聊天记录」Tab 未同步刷新 Tab 指示点，补充 `syncSessionRowStatusesInDom()` 后即时隐藏。
+- 文档同步与归档：架构文档晋升为 `docs/architecture/ai/conversation-execution-lifecycle.done.md`，同步回填 `docs/architecture/INDEX.md`、`companion-chat-framework.done.md`、`companion-assistant-workspace.done.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/design/chat-window-ui-design.md` 及 ADR / 产品 / 草案引用。
+- 综合验收门禁：Rust 全量 `cargo test` 通过（`z_pet_lib` 841 passed / 0 failed / 20 ignored；`runtime_lifecycle` 5 passed / 0 failed）；前端全量 `npm test` 通过、`npm run build`（含 `tsc` 与 `vite build`）通过、`npm run docs:check` 零告警通过。
 
 ## 实施前代码基线（2026-12-02）
 
@@ -150,5 +156,5 @@ Related: docs/KB/decisions/0014-conversation-execution-lifecycle.md、docs/draft
 
 ## 长期结论回填
 
-产品定义、聊天交互、跨域决策和目标架构已回填至 [AI 桌宠聊天产品说明](../../product/AI桌宠聊天产品说明.md)、[桌宠助理产品说明](../../product/桌宠助理产品说明.md)、[聊天窗口设计](../../design/chat-window-ui-design.md)、[ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md) 和 architecture index 中的会话执行生命周期架构条目。实现阶段依次更新 [聊天框架架构](../../architecture/ai/companion-chat-framework.done.md)、[助理工作区架构](../../architecture/ai/companion-assistant-workspace.done.md) 与 Tauri 宿主窗口架构，并按独立验收需要拆分子任务。
+产品定义、聊天交互、跨域决策和目标架构已回填至 [AI 桌宠聊天产品说明](../../product/AI桌宠聊天产品说明.md)、[桌宠助理产品说明](../../product/桌宠助理产品说明.md)、[聊天窗口设计](../../design/chat-window-ui-design.md)、[ADR 0014](../../KB/decisions/0014-conversation-execution-lifecycle.md)、[会话执行生命周期架构](../../architecture/ai/conversation-execution-lifecycle.done.md)、[聊天框架架构](../../architecture/ai/companion-chat-framework.done.md)、[助理工作区架构](../../architecture/ai/companion-assistant-workspace.done.md) 与 [Tauri 宿主窗口架构](../../architecture/host-shell-windowing.done.md)。
 

@@ -21,6 +21,8 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
   const hostScenario = skillScenario || generationScenario;
   // ZP-2026-0134：只检查状态提示落点——固定不可用能力、有效 route、带 contextBudget 的最近用户轮次。
   const statusNoticeScenario = scenario === 'status-notices';
+  // ZP-2026-0193：多会话生命周期状态投影、Tab 指示点与活动会话删除确认视觉验收。
+  const multiSessionScenario = scenario === 'multi-session';
   const previewQuery = 'Tauri 2 桌面应用 Web Search 开源实现：免 API Key、结果来源与权限审批';
   const previewCommand = `mv -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/未命名 "配置".md' '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'\nls -l -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'`;
   const executionScenario = ['completed', 'records', 'running', 'failed', 'workflow', 'history', 'operation-details'].includes(scenario ?? '');
@@ -91,6 +93,21 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
         { id: 'write', tool: 'create_text_file', path: '/开发预览/小 Z 的空间/本周清单.md', ok: true, code: 'ok', at: turnTime + 4000, bytes: 1024, backupPath: null },
       ],
     }];
+  } else if (multiSessionScenario) {
+    state.tasks = [
+      {
+        id: 'preview-task-approval', suiteId, conversationId: 'preview-approval-session', messageId: 'approval-req',
+        title: '开发预览 · 读取外部文档', status: 'waiting-approval', startedAt: turnTime + 1000, finishedAt: null,
+        operations: [],
+        approval: { id: 'preview-multi-approval', taskId: 'preview-task-approval', path: '/开发预览/Obsidian/设计评审记录.md', scope: '/开发预览/Obsidian', operation: 'read', directory: true, remoteContent: true },
+      },
+      {
+        id: 'preview-task-running', suiteId, conversationId: 'preview-running-session', messageId: 'running-req',
+        title: '开发预览 · 整理发布清单', status: 'running', startedAt: turnTime + 2000, finishedAt: null,
+        operations: [{ id: 'run-ls', tool: 'ls', path: '/开发预览/小 Z 的空间', ok: true, code: 'ok', at: turnTime + 2500, bytes: null, backupPath: null }],
+        approval: null,
+      },
+    ];
   } else if (scenario !== 'approval') state.tasks = [];
   if (scenario === 'workflow' || scenario === 'history' || scenario === 'running') {
     state.tasks[0].operations = [
@@ -115,6 +132,7 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
     ];
   }
   let reads = 0;
+  let stopFailedOnce = false;
   const unavailable = async () => { throw new Error('Development UI preview does not open files.'); };
   const statusHistory = Array.from({ length: 5 }, (_, index) => [
     { id: `status-history-${index}-q`, sessionId: 'preview-conversation', parentId: index ? `status-history-${index - 1}-a` : undefined, role: 'user' as const, content: `早期问题 ${index + 1}：这段历史用于检查阅读位置。`, includeInAiHistory: true, createdAt: new Date(turnTime - (6 - index) * 60000).toISOString() },
@@ -161,7 +179,17 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
         }];
       }
     },
-    stopTask: async () => { state.tasks[0].approval = null; state.tasks[0].status = 'cancelled'; },
+    stopTask: async (_suiteId, taskId) => {
+      if (multiSessionScenario && taskId === 'preview-task-running' && !stopFailedOnce) {
+        stopFailedOnce = true;
+        throw new Error('request-stop-timeout');
+      }
+      const target = state.tasks.find((task) => task.id === taskId) ?? state.tasks[0];
+      if (target) {
+        target.approval = null;
+        target.status = 'cancelled';
+      }
+    },
     openWorkspace: unavailable, openResult: unavailable, revealResult: unavailable,
     chooseResource: async () => '/开发预览/待整理记录.md',
   };
@@ -181,7 +209,49 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
     companionIdentity: { suiteId, name: '猫娘小 Z', avatarSrc: petAvatar },
     // 状态提示场景需要一条真实 route 才能走到能力检查；仍使用内存配置，不读本机设置。
     ...(statusNoticeScenario ? { aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'chat-model' }) } : {}),
-    conversationStore: createMemoryConversationStore({
+    conversationStore: createMemoryConversationStore(multiSessionScenario ? {
+      activeSessionId: 'preview-conversation',
+      sessions: [
+        {
+          id: 'preview-conversation', suiteId, title: '日常聊天与当前窗口', titleSource: 'user-renamed',
+          createdAt: '2026-12-03T07:30:00Z', updatedAt: '2026-12-03T07:35:00Z', currentMessageId: 'multi-reply',
+          messages: [
+            { id: 'multi-req', sessionId: 'preview-conversation', role: 'user', content: '我们先聊这个，其他几个任务在后台跑着就行。', includeInAiHistory: true, createdAt: '2026-12-03T07:30:00Z' },
+            { id: 'multi-reply', sessionId: 'preview-conversation', parentId: 'multi-req', role: 'assistant', content: '好的，后台任务不会被打断，有需要你授权的对话会在侧栏标出来。', includeInAiHistory: true, createdAt: '2026-12-03T07:30:10Z', metadata: { status: 'completed' } },
+          ],
+        },
+        {
+          id: 'preview-approval-session', suiteId, title: '整理 2026 年度硬件与运维备忘录的长标题对话', titleSource: 'user-renamed',
+          createdAt: '2026-12-03T07:25:00Z', updatedAt: '2026-12-03T07:34:00Z', currentMessageId: 'approval-req',
+          messages: [
+            { id: 'approval-req', sessionId: 'preview-approval-session', role: 'user', content: '帮我读一下 Obsidian 里的设计评审记录。', includeInAiHistory: true, createdAt: '2026-12-03T07:25:00Z' },
+          ],
+        },
+        {
+          id: 'preview-running-session', suiteId, title: '后台执行中的发布清单整理', titleSource: 'user-renamed',
+          createdAt: '2026-12-03T07:20:00Z', updatedAt: '2026-12-03T07:33:00Z', currentMessageId: 'running-req',
+          messages: [
+            { id: 'running-req', sessionId: 'preview-running-session', role: 'user', content: '把本周发布检查清单按模块归类。', includeInAiHistory: true, createdAt: '2026-12-03T07:20:00Z' },
+          ],
+        },
+        {
+          id: 'preview-failed-session', suiteId, title: '模型超时失败的会话', titleSource: 'user-renamed',
+          createdAt: '2026-12-03T07:15:00Z', updatedAt: '2026-12-03T07:32:00Z', currentMessageId: 'failed-reply',
+          messages: [
+            { id: 'failed-req', sessionId: 'preview-failed-session', role: 'user', content: '总结一下上次的会议纪要。', includeInAiHistory: true, createdAt: '2026-12-03T07:15:00Z' },
+            { id: 'failed-reply', sessionId: 'preview-failed-session', parentId: 'failed-req', role: 'assistant', content: '', includeInAiHistory: false, createdAt: '2026-12-03T07:15:30Z', metadata: { status: 'failed', errorCode: 'request-timeout' } },
+          ],
+        },
+        {
+          id: 'preview-interrupted-session', suiteId, title: '切换桌宠中断的会话', titleSource: 'user-renamed',
+          createdAt: '2026-12-03T07:10:00Z', updatedAt: '2026-12-03T07:31:00Z', currentMessageId: 'interrupted-reply',
+          messages: [
+            { id: 'interrupted-req', sessionId: 'preview-interrupted-session', role: 'user', content: '帮我草拟一段角色介绍。', includeInAiHistory: true, createdAt: '2026-12-03T07:10:00Z' },
+            { id: 'interrupted-reply', sessionId: 'preview-interrupted-session', parentId: 'interrupted-req', role: 'assistant', content: '小 Z 是守在风铃镇灯塔旁边的陪伴桌宠…', includeInAiHistory: false, createdAt: '2026-12-03T07:10:20Z', metadata: { status: 'interrupted', interruptionReason: 'suite-switch' } },
+          ],
+        },
+      ],
+    } : {
       activeSessionId: 'preview-conversation',
       sessions: [{
         id: 'preview-conversation', suiteId, title: '看看我的笔记库', titleSource: 'user-renamed', createdAt: '2026-09-18T07:30:00Z', updatedAt: '2026-09-18T07:30:00Z', currentMessageId: statusNoticeScenario ? 'status-reply' : scenario === 'history' ? 'history-reply' : executionScenario && scenario !== 'running' ? 'preview-reply' : 'preview-request',
