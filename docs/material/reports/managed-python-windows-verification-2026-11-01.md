@@ -4,9 +4,9 @@ ZP-2026-0158 B 的 Windows 侧补测证据，也是 E 发行验收中"Windows �
 
 ## 环境与准备
 
-- 主机：`magic`（HONOR DRB-P，Windows 11 10.0.26300，Core Ultra 5 225H / 32GB），Node 24.19.0、npm 11.17.0、cargo 1.98.1、WebView2 156.0.4314.58。按主机映射，Windows 构建与发行验收由该机承接。
-- 源码：把本机 `dev` 打成 git bundle 传到 magic 后 `git fetch` + `merge --ff-only`，工作树停在提交 `0ef2aeef`（与提交方同一 commit，工作树干净）；`src-tauri/binaries/` 的 Windows 官方 Node 24.21.0 与 `resources/pi` 沿用既有未跟踪内容。
-- 受管 Python：`npm run build:python` 在 magic 上首次真实执行，产物 `src-tauri/resources/authoring/python/` 为 **2577 文件 / 65,576,588 字节**，`python-runtime.json` 的 `target` 为 `x86_64-pc-windows-msvc`、`version` 为 `3.12.16`，`Lib/site-packages` 含 `PIL` 与 `pillow-13.0.0.dist-info`。
+- 环境：Windows 11 10.0.26300 x64，Node 24.19.0、npm 11.17.0、cargo 1.98.1、WebView2 156.0.4314.58。
+- 源码：把本机 `dev` 打成 git bundle 传到Windows 验收主机后 `git fetch` + `merge --ff-only`，工作树停在提交 `0ef2aeef`（与提交方同一 commit，工作树干净）；`src-tauri/binaries/` 的 Windows 官方 Node 24.21.0 与 `resources/pi` 沿用既有未跟踪内容。
+- 受管 Python：`npm run build:python` 在Windows 验收主机上首次真实执行，产物 `src-tauri/resources/authoring/python/` 为 **2577 文件 / 65,576,588 字节**，`python-runtime.json` 的 `target` 为 `x86_64-pc-windows-msvc`、`version` 为 `3.12.16`，`Lib/site-packages` 含 `PIL` 与 `pillow-13.0.0.dist-info`。
 
 ## 结果
 
@@ -22,7 +22,7 @@ npm run docs:check             通过
 
 `skill_run_executes_a_synthetic_skill_with_the_managed_python` 在 Windows 上真实执行：读取中文名 JSON、导入邻接 `helper.py`、经随包 Pillow 生成并回读 PNG、写出中文 JSON 产物，`ok` / `exitCode 0` / 资源计数与产物内容全部由断言核对。中文与空格路径、global/import 多套组、附件 `inputs` 交接、超时与取消用例同批通过。
 
-`cargo test --lib` 全量：0154 的契约条目提交前为 588 passed / 1 failed / 7 ignored，失败项 `every_registered_application_command_has_one_policy` 的差集正是那批未提交条目，把该文件临时放上 magic 后同一用例当场通过。该提交并入、工作树停到 `f4ec802c` 后复跑为 **594 passed / 0 failed / 7 ignored**。
+`cargo test --lib` 全量：0154 的契约条目提交前为 588 passed / 1 failed / 7 ignored，失败项 `every_registered_application_command_has_one_policy` 的差集正是那批未提交条目，把该文件临时放上Windows 验收主机后同一用例当场通过。该提交并入、工作树停到 `f4ec802c` 后复跑为 **594 passed / 0 failed / 7 ignored**。
 
 `npm test`（388 文件）在该机上受并行负载影响出现 5 秒级超时偶发，详见下节；本次涉及的文件单独复跑全部通过。
 
@@ -35,7 +35,7 @@ npm run docs:check             通过
 
 ## 边界与未覆盖
 
-- magic 到 GitHub 的出网当前不稳定（一次传输超时、一次连接超时、一次 `ECONNRESET`），因此 Windows 侧最终用与本机相同、逐字节哈希校验过的缓存归档完成构建；**干净缓存下载**只在 macOS 上端到端验证通过（1305 文件 / 69,719,398 字节），Windows 的干净下载未取得通过证据。发行构建若在该网络下重跑，需要可用的出网或预置缓存。
+- Windows 验收主机到 GitHub 的出网当前不稳定（一次传输超时、一次连接超时、一次 `ECONNRESET`），因此 Windows 侧最终用与本机相同、逐字节哈希校验过的缓存归档完成构建；**干净缓存下载**只在 macOS 上端到端验证通过（1305 文件 / 69,719,398 字节），Windows 的干净下载未取得通过证据。发行构建若在该网络下重跑，需要可用的出网或预置缓存。
 - `npm test` 在该机默认并行度下有 6 文件 / 12 用例失败，`--maxWorkers=2` 下收敛到 1 文件 / 2 用例；失败全部是 5 秒超时型（`ops/pet-control.test.mjs`、`ops/sync-pet-production-skill.test.mjs`、`check-character-context-boundary`、`e2e-ai-model-pool-view`、`pet-suite-package-archive` 的 `spawnSync ETIMEDOUT`）。逐文件单独复跑均通过（pet-control 15/15 两次、四文件批跑 51/51）。该机 Defender 实时防护开启且只排除了 `C:\Program Files\HONOR`，判定为主机负载导致的既有超时敏感用例，不是 0158 引入的回归；未改这些用例的超时值。
 - 未覆盖：NSIS 安装包形态、安装后资源布局、包体增量与离线重跑、升级/回滚一致性（属 E，且 C 的作者组件与官方脚本尚未交付）；桌面 GUI 与真实 provider 的 M2 路径同样未覆盖。
 - 签名边界不变：Windows 侧不持有 updater 私钥，签名仍在 Mac 分离完成。

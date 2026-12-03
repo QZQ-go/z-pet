@@ -17,7 +17,7 @@
 - 模型发现、推荐模型、手动模型和默认模型之间的关系还不够自然。
 - 测试失败后，用户需要知道应该回到 API Key、API 地址还是模型字段。
 
-本轮只补少量头部产品与本地开源项目的表单流调研：Cherry Studio、Chatbox、Open WebUI，以及本地 `/Users/qzq/Project/BitFun`。目标是得到可执行的 UI 改造方向，不重新讨论 AI Gateway 架构。
+本轮只补少量头部产品与本地开源项目的表单流调研：Cherry Studio、Chatbox、Open WebUI，以及本地 `<BitFun checkout>`。目标是得到可执行的 UI 改造方向，不重新讨论 AI Gateway 架构。
 
 ## 资料来源
 
@@ -26,10 +26,10 @@
 - Open WebUI 官方文档：<https://raw.githubusercontent.com/open-webui/docs/main/docs/getting-started/quick-start/connect-a-provider/index.md>
 - Open WebUI Add Connection 源码：<https://raw.githubusercontent.com/open-webui/open-webui/main/src/lib/components/AddConnectionModal.svelte>
 - BitFun 本地项目：
-  - `/Users/qzq/Project/BitFun/BitFun-Installer/src/pages/ModelSetup.tsx`
-  - `/Users/qzq/Project/BitFun/BitFun-Installer/src/data/modelProviders.ts`
-  - `/Users/qzq/Project/BitFun/src/web-ui/src/infrastructure/config/components/AIModelConfig.tsx`
-  - `/Users/qzq/Project/BitFun/src/web-ui/src/infrastructure/api/service-api/AIApi.ts`
+  - `<BitFun checkout>/BitFun-Installer/src/pages/ModelSetup.tsx`
+  - `<BitFun checkout>/BitFun-Installer/src/data/modelProviders.ts`
+  - `<BitFun checkout>/src/web-ui/src/infrastructure/config/components/AIModelConfig.tsx`
+  - `<BitFun checkout>/src/web-ui/src/infrastructure/api/service-api/AIApi.ts`
 
 ## 核心结论
 

@@ -99,6 +99,33 @@ describe("bootstrapAiPersistence", () => {
 			status: "degraded",
 			origin: "app-local-data",
 			reason: "load-failed",
+			failureSource: "settings",
+			failureStage: "unknown",
+		});
+	});
+
+	it("discards raw read errors while identifying the failed settings stage", async () => {
+		const { handle, stores } = bootstrapTauri();
+		stores.rejectSettings({ failureStage: "settings-file-reload", path: "/private/profile/ai-settings.json" });
+		stores.rejectCredentials(new Error("credential contents must not be exposed"));
+		await expect(handle.whenSettled()).resolves.toEqual({
+			status: "degraded",
+			origin: "app-local-data",
+			reason: "load-failed",
+			failureSource: "settings",
+			failureStage: "settings-file-reload",
+		});
+	});
+
+	it("identifies a credential index read failure", async () => {
+		const { handle, stores } = bootstrapTauri();
+		stores.rejectCredentials(new Error("credential contents must not be exposed"));
+		await expect(handle.whenSettled()).resolves.toEqual({
+			status: "degraded",
+			origin: "app-local-data",
+			reason: "load-failed",
+			failureSource: "credentials",
+			failureStage: "credential-ref-list",
 		});
 	});
 

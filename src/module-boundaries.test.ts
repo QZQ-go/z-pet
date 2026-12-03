@@ -82,6 +82,7 @@ const allowedEdges = new Set([
 	"src/state/pet-preferences-tauri-repository.ts|@tauri-apps/api/core|value",
 	"src/state/pet-preferences-tauri-repository.ts|@tauri-apps/api/event|type",
 	"src/state/pet-preferences-tauri-repository.ts|@tauri-apps/api/event|value",
+	"src/state/tauri-pet-suite-handoff.ts|@tauri-apps/api/core|value",
 	"src/suite/pet-install-job-client.ts|@tauri-apps/api/core|value",
 	"src/suite/pet-install-job-client.ts|@tauri-apps/api/event|type",
 	"src/suite/pet-install-job-client.ts|@tauri-apps/api/event|value",

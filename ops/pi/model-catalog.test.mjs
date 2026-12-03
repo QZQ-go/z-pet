@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG_PAGE_SIZE, createPiModelCatalog, listPiModelCatalogPage, toCatalogModel } from "./model-catalog.mjs";
 import { getBuiltinCatalogData } from "./model-catalog-dev.mjs";
+import { resolveCatalogModelMetadata } from "./model-catalog-runtime.mjs";
 import {
   CATALOG_READY_FRAME,
   CATALOG_PROTOCOL_VERSION,
@@ -119,6 +120,49 @@ describe("Pi model catalog", () => {
     }, catalogData);
     expect(page.binding).toMatchObject({ status: "supported" });
     expect(page.models).toEqual([]);
+  });
+
+  it("does not apply official Chat Completions reasoning metadata to a proxy endpoint", () => {
+    const deepseekCatalogData = getBuiltinCatalogData(["deepseek"]);
+    const model = deepseekCatalogData.providers.deepseek.find((candidate) =>
+      candidate.api === "openai-completions" && candidate.reasoning === true && candidate.baseUrl);
+    expect(model).toBeDefined();
+    expect(resolveCatalogModelMetadata({
+      servicePresetId: "deepseek",
+      model: model.id,
+      api: model.api,
+      baseUrl: "https://proxy.example/v1",
+    }, deepseekCatalogData)).toBeUndefined();
+    expect(resolveCatalogModelMetadata({
+      servicePresetId: "deepseek",
+      model: model.id,
+      api: model.api,
+      baseUrl: model.baseUrl,
+    }, deepseekCatalogData)).toMatchObject({ reasoning: true, thinkingLevelMap: { off: "disabled" } });
+
+    expect(toCatalogModel({ ...model, thinkingLevelMap: { ...model.thinkingLevelMap, off: null } }))
+      .toMatchObject({ thinkingLevelMap: { off: null } });
+  });
+
+  it.each([
+    ["zai-glm-coding", "zai", "https://api.z.ai/api/coding/paas/v4", "https://api.z.ai/api/paas/v4"],
+    ["zhipu-glm-coding", "zai-coding-cn", "https://open.bigmodel.cn/api/coding/paas/v4", "https://open.bigmodel.cn/api/paas/v4"],
+  ])("resolves GLM-5.3-Flash capability only for the exact %s route", (servicePresetId, catalogProviderId, baseURL, paygURL) => {
+    const modelId = "glm-5.3-flash";
+    const sdkCatalog = getBuiltinCatalogData([catalogProviderId]);
+    const request = { providerId: "openai-compatible", servicePresetId, apiFormat: "openai-chat-completions", modelId, baseURL };
+    const model = listPiModelCatalogPage(request, sdkCatalog).models[0];
+    const runtimeModel = resolveCatalogModelMetadata({ servicePresetId, model: modelId, api: "openai-completions", baseUrl: baseURL }, sdkCatalog);
+
+    expect(model).toMatchObject({ providerId: catalogProviderId, reasoning: true, reasoningBaseUrl: baseURL });
+    expect(model.thinkingLevelMap).toEqual({ off: null, minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: "max" });
+    expect(runtimeModel.thinkingLevelMap).toEqual(model.thinkingLevelMap);
+    for (const changed of [{ baseURL: paygURL }, { apiFormat: "openai-responses" }]) {
+      const mismatched = listPiModelCatalogPage({ ...request, ...changed }, sdkCatalog).models[0];
+      expect(mismatched?.thinkingLevelMap).toBeUndefined();
+      expect(mismatched?.reasoningBaseUrl).toBeUndefined();
+    }
+    expect(resolveCatalogModelMetadata({ servicePresetId, model: modelId, api: "openai-completions", baseUrl: paygURL }, sdkCatalog)).toBeUndefined();
   });
 });
 

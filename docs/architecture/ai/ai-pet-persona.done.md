@@ -288,7 +288,7 @@ PetAiPersona
 
 正文、单调 revision、唯一 changeId、迁移标记和一次撤销前像通过有界 redo intent 恢复。intent 原子持久化为提交点，依次替换正文与元数据后删除 intent；读取先完成恢复，未知/不完整状态报错。旧摘要迁移先原子备份 canonical preferences 并读回核对，独立正文提交后才通过正常版本化 preferences 提交退役旧字段（包括顶层镜像）。清理失败明确报错并可重试，新存储始终优先，清空不复活旧值。旧摘要缺失时持久化 `memory-absent.json` 标记，仍返回 initialized=false，阻止过期 preferences 重新引入旧摘要，同时不把从未保存过记忆的默认宠纳入私有备份。回退旧应用不会读新正文，须先保全文件与已验证备份，不双写旧格式。
 
-`src/assistant/companion-memory.ts` 是前端窄客户端；正常完整聊天与快捷输入通过 `createDefaultPetChatAiResponder` 按捕获的 suiteId 读取最新快照，读取/迁移失败阻止本轮发送。内部 `suppressPersona` 请求不读记忆。memory 紧跟 persona，作为必要块加入既有 24,000 UTF-16 code units 初始请求预算；与当前请求无法共存即报超限，不能裁掉正文或偷偷漏注入。新会话下轮重读，当前在途快照不改。
+`src/assistant/companion-memory.ts` 是前端窄客户端；正常完整聊天与快捷输入通过 `createDefaultPetChatAiResponder` 按捕获的 suiteId 读取最新快照，读取/迁移失败阻止本轮发送。内部 `suppressPersona` 请求不读记忆。memory 紧跟 persona，作为必要块加入[模型路线的初始请求预算](./companion-assistant-workspace.done.md#agent-skill-注册表zp-2026-0081)。记忆全文与当前请求同时保留，两者超出预算时报告超限。新会话下轮重读，当前在途快照不改。
 
 Pi app-tool contract v9 提供 `memory` read/add/patch/remove，不接受 suite/path/replace/undo。写入依 expectedRevision、唯一匹配、suite 归属、任务有效性与最终取消检查，read 在只读轮可用、写操作拒绝；免通用审批卡，既有调用预算继续生效。成功回执才报告保存。只能记当前用户提供的稳定偏好、约定和共同事实，不把历史搜索、工具/网页文字、猜测或临时流水账自动升为事实。
 

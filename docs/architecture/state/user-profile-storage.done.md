@@ -10,8 +10,8 @@
 > Code-Anchor: src-tauri/src/profile.rs#isolated_home_for
 > Code-Anchor: src-tauri/src/profile.rs#suite_library_directory
 > Code-Anchor: src-tauri/src/lib.rs#register_user_data_asset_scope
-> Code-Anchor: src-tauri/src/commands/user_profile.rs#user_profile_paths src-tauri/src/commands/user_profile.rs#user_profile_write_settings
-> Code-Anchor: src/ai/ai-settings-persistence.ts#resolveAiSettingsStorePath
+> Code-Anchor: src-tauri/src/commands/user_profile.rs#user_profile_read_settings src-tauri/src/commands/user_profile.rs#user_profile_write_settings
+> Code-Anchor: src/ai/ai-settings-store-loader.ts#createNativeAiSettingsStore
 > Code-Anchor: src-tauri/src/commands/assistant/layout.rs#WorkspaceBinding
 > Code-Anchor: src-tauri/src/commands/assistant/layout.rs#read_binding
 > Code-Anchor: src-tauri/src/commands/assistant/spaces.rs#list_spaces
@@ -43,7 +43,7 @@ ZP-2026-0181 已完成；本文只记录已落地并经测试的事实。
 
 | 分区 | 内容 | 唯一写入者 |
 | --- | --- | --- |
-| `data/settings/ai-settings.json` | 连接、模型选择、首启向导记录；不含凭据值 | 前端 plugin-store 负责读取、缓存与跨窗口通知，路径由 `user_profile_paths` 命令给出，落盘经 `user_profile_write_settings` 原子提交；原生其余读取方只读（Hatch 执行器与生图路线的连接绑定校验） |
+| `data/settings/ai-settings.json` | 连接、模型选择、首启向导记录；不含凭据值 | 宿主按 profile 读取设置并核对完整基线后原子提交。窗口收到提交事件后重读，遇到冲突则重读、三方合并并有限重试。Hatch 执行器与生图路线只读连接绑定 |
 | `data/suite-library/` | `preferences.json` 版本化 envelope（套组库与应用偏好是同一个 revision / CAS 信封）、last-good、revision watermark、corrupt 留档、`legacy/`、`imports/` | native preferences repository（`preferences_*` 命令）；停机离线写方 `ops/import-zpet.mjs` |
 | `data/conversations/` | `chat.sqlite`、`attachments/`、`pending-history-files/`、`history-backups/` | native `chat_database` 命令 |
 | `data/assets/` | `installed-assets.json`、`imported/`、`uploads/`、`.staging/` | native `app_data_assets` 命令 |
@@ -85,7 +85,7 @@ ZP-2026-0181 已完成；本文只记录已落地并经测试的事实。
 
 | store | 格式 / 版本 | 提交方式 | 删除语义 |
 | --- | --- | --- | --- |
-| `data/settings/ai-settings.json` | 一个 JSON 对象：`state`（AI 连接与模型选择）与 `firstRunSetup`（首启向导记录）；本任务没有为它引入版本字段 | 两个存储都经 `src/ai/ai-settings-store-loader.ts` 落盘：plugin-store 的 `save()` 是整文件覆盖、不原子，所以改为由原生命令 `user_profile_write_settings` 把整个缓存以“同目录独占创建临时文件 → fsync → 改名”提交，任何时刻磁盘上都是一份完整文件。写入前仍按 ZP-2026-0139 重读并做三方合并 | 删除 AI 连接时移除对应配置；重置范围见下文 |
+| `data/settings/ai-settings.json` | 一个 JSON 对象：`state`（AI 连接与模型选择）与 `firstRunSetup`（首启向导记录）；本任务没有为它引入版本字段 | 设置和首启向导共用固定路径读写命令。宿主核对原文件快照后，在同目录独占创建临时文件，完成 fsync 再原子改名。写入冲突保留磁盘内容 | 删除 AI 连接时移除对应配置；重置范围见下文 |
 | `data/suite-library/preferences.json` | 版本化 envelope，`schema_version = 1` | 整库 CAS（revision）；last-good、revision watermark、损坏留档、`legacy/`、`imports/` | 删除套组走 CAS；套组删除不删 suite 私有目录，也不删任何工作区 |
 | `data/conversations/` | `chat.sqlite`，迁移与 schema version | SQLite 事务 | 重置聊天历史有独立的入口与版本标记，只动聊天文件；附件随会话，`pending-history-files/` 与 `history-backups/` 是过程与备份 |
 | `data/assistant-private/<hash>/` | `state.json` v1、`workspace.json` v1 | 独占创建临时文件再改名；MEMORY 另有 revision CAS 与撤销副本 | 套组删除后目录保留；绑定专属的 suite 其工作区成为保留项 |
@@ -130,8 +130,8 @@ Tauri 的 AppData / AppLocalData 只承载可重建的运行状态，不再是�
 - `src-tauri/src/commands/assistant/spaces.rs`：共享工作区只占一条、专属工作区归属、canonical 不可读不冒充已删除、链接目录拒绝、只读不创建、越界路径拒绝、列表有界。
 - `src-tauri/src/commands/assistant/tests.rs`：共享工作区对当前桌宠可读写而私有数据与另一只桌宠的专属工作区被拒、工作区之外的凭据被精确保护、收件箱只在合法工作区有效、shell 沙箱读不到 profile 数据；`commands/preferences/space_preservation.rs`：共享绑定不产生保留项。
 - 前端：`src/assistant/assistant-space-app.test.ts`（绑定切换与标题）、`src/console/space-management.test.ts`（共享工作区行）、`src/console/suite-panel.test.ts`（删除确认按共享 / 专属区分）。
-- `src-tauri/src/commands/user_profile.rs`：只暴露设置文件路径及其窗口范围。
-- `src/ai/user-profile-paths.test.ts`：设置 store 在原生解析的路径打开，原生失败时不回退旧位置。
+- `src-tauri/src/commands/user_profile.rs`：覆盖固定路径读写、文件校验、原子提交与窗口范围。
+- `src/ai/ai-settings-store-loader.test.ts`：覆盖桌面初始化、失败重试、首次保存和已有设置读回。
 - `src/tauri-config.test.ts`：静态 asset scope 为空。
 - `ops/profile-paths.test.mjs`、`ops/launch-dev-pet.test.mjs`、`ops/import-zpet.test.mjs`：Node 侧合同、隔离入口与离线导入器。
 

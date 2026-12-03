@@ -718,6 +718,35 @@ describe("suite-panel", () => {
 		});
 	});
 
+	it("keeps an active suite delete open and offers a retry when handoff stop is not confirmed", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage, "suite-bunny");
+		const suiteHandoff = {
+			begin: vi.fn(async (_oldSuiteId: string, _targetSuiteId: string, token: string) => ({ token, requestIds: ["request-old"] })),
+			listActiveRequestIds: vi.fn(async () => ["request-old"]),
+			stopRequest: vi.fn(async () => { throw new Error("request-stop-timeout"); }),
+			end: vi.fn(async () => {}),
+		};
+
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage, suiteHandoff });
+		openSuitePanel(root);
+		openSuiteDeleteDialog(root);
+		await flushMicrotasks(6);
+		root.querySelector<HTMLButtonElement>("[data-suite-delete-confirm]")?.click();
+		await flushMicrotasks(12);
+
+		expect(readSandboxPreferences(storage).suiteLibrary.activeSuiteId).toBe("suite-bunny");
+		expect(root.querySelector("[data-suite-delete-dialog]")?.textContent).toContain("交接停止未确认");
+		const failure = toastCalls().find((toast) => toast.title === "桌宠未删除");
+		expect(failure).toMatchObject({ message: "旧任务停止未获确认，当前桌宠身份已保留。" });
+		expect(failure?.action?.label).toBe("重试");
+		failure?.action?.onClick();
+		await flushMicrotasks(12);
+		expect(suiteHandoff.stopRequest).toHaveBeenCalledTimes(2);
+	});
+
 	it("cancels suite deletion without changing preferences", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

@@ -1,14 +1,20 @@
+import { sanitizeReasoningMappingPath } from "../ai/ai-settings-store";
 import type {
 	AiModelSelection,
+	AiModelReasoningProfile,
 	AiSettingsSnapshot,
 	AiSettingsStore,
 } from "../ai/ai-settings-store";
 import {
 	type AiConnectionDiagnostic,
+	getAiConnectionApiFormat,
 	redactAiConnectionBaseURL,
 } from "../ai/ai-connection-diagnostic";
 import { describeAiConnectionTestRisk } from "../ai/ai-connection-test-semantics";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
+import type { AiModelCatalogRunner } from "../ai/ai-tauri-model-catalog-runner";
+import { getAiReasoningRouteBaseURL, projectAiModelCatalog } from "../ai/ai-model-catalog";
+import { resolveAiProviderBinding } from "../ai/ai-provider-bindings";
 import {
 	type AiModelDiscoveryResult,
 } from "../ai/ai-model-discovery";
@@ -69,6 +75,7 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	aiModelDiscoverer: (
 		input: AiSettingsSnapshot,
 	) => Promise<AiModelDiscoveryResult>;
+	aiModelCatalogLoader?: AiModelCatalogRunner;
 	initialAiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	initialAiSettingsFormStage: ConsoleAiSettingsFormStage;
 	initialAiSettingsEditingModelId: string | null;
@@ -196,6 +203,7 @@ export function mountAiSettingsPanelInteractions({
 	aiCredentialStore,
 	aiConnectionTester,
 	aiModelDiscoverer,
+	aiModelCatalogLoader,
 	initialAiSettingsFormDraft,
 	initialAiSettingsFormStage,
 	initialPendingAiModelTest,
@@ -224,6 +232,10 @@ export function mountAiSettingsPanelInteractions({
 	syncMarkup,
 	toastController,
 }: MountAiSettingsPanelInteractionsOptions): void {
+	if (aiModelCatalogLoader && aiSettingsStore && !root.querySelector("[data-ai-settings-dialog]")) {
+		void hydrateCatalogReasoningProfiles(aiSettingsStore, aiModelCatalogLoader, syncMarkup, () =>
+			!signal?.aborted && !root.querySelector("[data-ai-settings-dialog]"));
+	}
 	let aiSettingsFormDraft = initialAiSettingsFormDraft;
 	let aiSettingsFormStage = initialAiSettingsFormStage;
 	let pendingAiModelTest = initialPendingAiModelTest;
@@ -686,7 +698,7 @@ export function mountAiSettingsPanelInteractions({
 	);
 	const formSelectMenus = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-form-select-menu]"));
 	const defaultsSelectMenus = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-defaults-select-menu]"));
-	const modelScopedSelectMenus = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-api-format-menu], [data-ai-model-metadata-menu]"));
+	const modelScopedSelectMenus = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-api-format-menu], [data-ai-model-metadata-menu], [data-ai-model-reasoning-menu]"));
 	const selectMenus = [...(defaultModelMenu ? [defaultModelMenu] : []), ...defaultsSelectMenus, ...formSelectMenus, ...modelScopedSelectMenus];
 	const recommendedModelActions = Array.from(
 		root.querySelectorAll<HTMLInputElement>("[data-ai-recommended-model]"),
@@ -1483,6 +1495,130 @@ export function mountAiSettingsPanelInteractions({
 	});
 
 	if (providerSelect && modelInput && (saveConfigurationAction || testSaveConfigurationAction)) {
+		root.querySelectorAll<HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement>("[data-ai-model-reasoning]").forEach((input) => {
+			input.addEventListener("change", () => {
+				const modelId = input.dataset.modelId
+				const field = input.dataset.aiModelReasoning
+				if (!modelId || !field) return
+				const current = modelMetadata.find((model) => model.id === modelId)
+				if (!current) return
+				const profileValues = new Map<string, string>()
+				const reasoningInputs = Array.from(root.querySelectorAll<HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement>("[data-ai-model-reasoning]"))
+				const findReasoningInput = (name: string) => reasoningInputs.find((candidate) =>
+					candidate.dataset.modelId === modelId && candidate.dataset.aiModelReasoning === name)
+				const capabilitySelect = findReasoningInput("capability")
+				const controlSelect = findReasoningInput("control")
+				const levelsInput = findReasoningInput("levels")
+				const requestMappingInput = findReasoningInput("request-mapping")
+				const budgetMinInput = findReasoningInput("budget-min")
+				const budgetMaxInput = findReasoningInput("budget-max")
+				const budgetPathInput = findReasoningInput("budget-path")
+				const budgetStepInput = findReasoningInput("budget-step")
+				const capability = capabilitySelect?.value === "supported" || capabilitySelect?.value === "unsupported"
+					? capabilitySelect.value : "unknown"
+				const control = controlSelect?.value === "toggle" || controlSelect?.value === "token-budget"
+					? controlSelect.value : "effort"
+				for (const entry of levelsInput?.value.split(",") ?? []) {
+					const rawLevel = entry.trim()
+					if (["off", "minimal", "low", "medium", "high", "xhigh", "max"].includes(rawLevel)) profileValues.set(rawLevel, rawLevel)
+				}
+				let requestMapping: AiModelReasoningProfile["requestMapping"]
+				const budgetMin = Number(budgetMinInput?.value)
+				const budgetMax = Number(budgetMaxInput?.value)
+				const budgetStep = budgetStepInput?.value ? Number(budgetStepInput.value) : undefined
+				const hasBudgetRange = Boolean(budgetMinInput?.value || budgetMaxInput?.value)
+				if (control === "token-budget" && hasBudgetRange && (!Number.isSafeInteger(budgetMin) || !Number.isSafeInteger(budgetMax)
+					|| budgetMin < 1 || budgetMax < budgetMin || budgetMax > 1_000_000
+					|| (budgetStep !== undefined && (!Number.isSafeInteger(budgetStep) || budgetStep < 1 || budgetStep > budgetMax)))) {
+					budgetMinInput?.setCustomValidity("请输入有效的最小值和最大值。")
+					return
+				}
+				budgetMinInput?.setCustomValidity("")
+				const budgetPath = budgetPathInput?.value.trim()
+				if (control === "token-budget" && capability === "supported" && (!hasBudgetRange || !sanitizeReasoningMappingPath(budgetPath))) {
+					budgetPathInput?.setCustomValidity("Token 预算需要有效范围和安全的请求体字段路径。")
+					return
+				}
+				budgetPathInput?.setCustomValidity("")
+				if (control !== "token-budget" && requestMappingInput?.value.trim()) {
+					try {
+						const parsed = JSON.parse(requestMappingInput.value) as { path?: unknown; values?: unknown }
+						const path = typeof parsed.path === "string" ? parsed.path : ""
+						if (!sanitizeReasoningMappingPath(path)) {
+							requestMappingInput.setCustomValidity("请填写安全的 JSON 字段路径。")
+							return
+						}
+						if (!parsed.values || typeof parsed.values !== "object" || Array.isArray(parsed.values)) {
+							requestMappingInput.setCustomValidity("映射值必须是档位到字符串、数字、布尔值或 null 的对象。")
+							return
+						}
+						const allowedValues = control === "toggle" ? ["off", "on"] : ["off", "light", "minimal", "medium", "high", "xhigh", "max"]
+						const entries = Object.entries(parsed.values as Record<string, unknown>)
+						const values = Object.fromEntries(entries.filter(([key, value]) =>
+							allowedValues.includes(key)
+							&& (value === null || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))
+								|| (typeof value === "string" && value.length <= 128))))
+						if (Object.keys(values).length !== entries.length || !entries.length) {
+							requestMappingInput.setCustomValidity("请检查控制项名称与映射值。")
+							return
+						}
+						requestMappingInput.setCustomValidity("")
+						requestMapping = control === "toggle"
+							? { toggle: { path, values } }
+							: { intensity: { path, values } }
+					} catch {
+						requestMappingInput.setCustomValidity("映射必须是有效 JSON。")
+						return
+					}
+				} else if (requestMappingInput) requestMappingInput.setCustomValidity("")
+				const safeBudgetPath = sanitizeReasoningMappingPath(budgetPath)
+				if (control === "token-budget" && safeBudgetPath) {
+					requestMapping = { budget: { path: safeBudgetPath } }
+				}
+				const presetId = aiSettingsFormDraft.servicePresetId
+				if (!presetId || !isAiServicePresetId(presetId)) return
+				const preset = getAiServicePreset(presetId)
+				const provider = listAiProviders().find((candidate) => candidate.id === aiSettingsFormDraft.providerId)
+				const baseURL = getAiReasoningRouteBaseURL(aiSettingsFormDraft.providerId,
+					getEffectiveAiApiBaseURL(aiSettingsFormDraft.baseURL, getDefaultApiBaseURLForSettings(provider, preset)))
+				const apiFormat = getAiConnectionApiFormat(aiSettingsFormDraft.providerId, modelId, aiSettingsFormDraft.apiFormat, current)
+				const binding = resolveAiProviderBinding({
+					providerId: aiSettingsFormDraft.providerId,
+					servicePresetId: presetId,
+					modelId,
+					apiFormat,
+					baseURL,
+				})
+				if (binding.reason || !baseURL) {
+					input.setCustomValidity("请先填写有效的 API 地址和兼容模式。")
+					return
+				}
+				input.setCustomValidity("")
+				const reasoningProfile: AiModelReasoningProfile = {
+					source: "manual",
+					modelId: current.upstreamModelId?.trim() || modelId,
+					capability,
+					control,
+					apiFormat,
+					servicePresetId: presetId,
+					endpointProfile: binding.endpointProfile,
+					...(baseURL ? { baseURL } : {}),
+					...(profileValues.size ? { thinkingLevelMap: Object.fromEntries(profileValues) } : {}),
+					...(control === "token-budget" && hasBudgetRange ? { tokenBudget: { min: budgetMin, max: budgetMax, ...(budgetStep === undefined ? {} : { step: budgetStep }) } } : {}),
+					...(requestMapping ? { requestMapping } : {}),
+				}
+				modelMetadata = modelMetadata.map((model) => model.id === modelId
+					? {
+						...model,
+						reasoningProfile,
+						...(JSON.stringify(model.reasoningProfile) === JSON.stringify(reasoningProfile) ? {} : {
+							thinkingIntensity: undefined, thinkingBudgetTokens: undefined, thinkingToggle: undefined,
+						}),
+					}
+					: model)
+				updateFormDraft()
+			})
+		})
 		root.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-ai-model-metadata]").forEach((input) => {
 			input.addEventListener("change", () => {
 				const field = input.dataset.aiModelMetadata;
@@ -1891,7 +2027,7 @@ export function mountAiSettingsPanelInteractions({
 					apiKeyInput.value = "";
 				}
 			},
-			readSaveValidationError: () => getBaseURLSaveError() ?? (!editingConfigurationId && modelItems.length === 0 ? "至少选择一个要添加的模型。" : null),
+			readSaveValidationError: () => root.querySelector<HTMLInputElement | HTMLTextAreaElement>("[data-ai-model-reasoning]:invalid")?.validationMessage || getBaseURLSaveError() || (!editingConfigurationId && modelItems.length === 0 ? "至少选择一个要添加的模型。" : null),
 			onSaveValidationError: (message) => {
 				updateTestSaveControls();
 				updateFieldFeedback("baseURL", message);
@@ -2038,4 +2174,87 @@ export function mountAiSettingsPanelInteractions({
 	});
 
 	fillCredentialStorageNotice();
+}
+
+async function hydrateCatalogReasoningProfiles(
+	store: AiSettingsStore,
+	loadCatalog: AiModelCatalogRunner,
+	syncMarkup: () => void,
+	canApplyCatalog: () => boolean,
+): Promise<void> {
+	for (const initial of store.getConfigurations()) {
+		if (!initial.servicePresetId) continue
+		const preset = getAiServicePreset(initial.servicePresetId)
+		const apiFormats = new Set(initial.models
+			.filter((model) => model.added ?? model.enabled)
+			.map((model) => getAiConnectionApiFormat(initial.providerId, model.id, initial.apiFormat ?? preset.defaultApiFormat, model)))
+
+		for (const apiFormat of apiFormats) {
+			if (!canApplyCatalog()) return
+			const current = store.getConfigurations().find((configuration) => configuration.id === initial.id)
+			if (!current || current.providerId !== initial.providerId
+				|| current.servicePresetId !== initial.servicePresetId || current.baseURL !== initial.baseURL) continue
+			const currentBaseURL = getAiReasoningRouteBaseURL(current.providerId, current.baseURL ?? preset.defaultBaseURL)
+			const modelId = current.models.find((model) => (model.added ?? model.enabled)
+				&& getAiConnectionApiFormat(current.providerId, model.id, current.apiFormat ?? preset.defaultApiFormat, model) === apiFormat)?.id
+			if (!modelId) continue
+			const binding = resolveAiProviderBinding({
+				providerId: current.providerId,
+				servicePresetId: current.servicePresetId,
+				modelId,
+				apiFormat,
+				baseURL: currentBaseURL,
+			})
+			if (!binding.catalogProviderId || binding.reason) continue
+
+			try {
+				const query = {
+					providerId: current.providerId,
+					servicePresetId: current.servicePresetId,
+					apiFormat,
+					...(currentBaseURL ? { baseURL: currentBaseURL } : {}),
+				}
+				const catalog = await loadCompleteCatalog(loadCatalog, query, canApplyCatalog)
+				if (!canApplyCatalog()) return
+				const latest = store.getConfigurations().find((configuration) => configuration.id === current.id)
+				if (!latest || latest.providerId !== current.providerId
+					|| latest.servicePresetId !== current.servicePresetId || latest.baseURL !== current.baseURL) continue
+				const sameRouteModels = latest.models.filter((model) => (model.added ?? model.enabled)
+					&& getAiConnectionApiFormat(latest.providerId, model.id, latest.apiFormat ?? preset.defaultApiFormat, model) === apiFormat)
+				const projected = projectAiModelCatalog(catalog, binding, sameRouteModels)
+				const profiles = new Map(projected
+					.filter((candidate) => candidate.source === "user")
+					.map(({ model }) => [model.id, model.reasoningProfile]))
+				if (!store.refreshCatalogReasoningProfiles?.(latest, profiles)) continue
+				await store.flush?.()
+				if (canApplyCatalog()) syncMarkup()
+			} catch {
+				// Catalog availability is advisory. Keep saved model settings usable.
+			}
+		}
+	}
+}
+
+async function loadCompleteCatalog(
+	loadCatalog: AiModelCatalogRunner,
+	query: Parameters<AiModelCatalogRunner>[0],
+	canApplyCatalog: () => boolean,
+): ReturnType<AiModelCatalogRunner> {
+	const firstPage = await loadCatalog(query)
+	const models = [...firstPage.models]
+	let page = firstPage
+	let pages = 1
+	while (page.nextCursor) {
+		if (!canApplyCatalog()) throw new Error("model-catalog-refresh-cancelled")
+		if (pages >= 20) throw new Error("model-catalog-page-limit")
+		page = await loadCatalog({ ...query, cursor: page.nextCursor })
+		if (page.catalogRevision !== firstPage.catalogRevision
+			|| page.profileId !== firstPage.profileId
+			|| page.upstreamProviderId !== firstPage.upstreamProviderId) {
+			throw new Error("model-catalog-changed-during-pagination")
+		}
+		models.push(...page.models)
+		pages += 1
+	}
+	return { ...firstPage, models, nextCursor: undefined }
 }

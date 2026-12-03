@@ -30,6 +30,7 @@ function bubble(userMessageId: string, overrides: Partial<PetDesktopReplyBubble>
 		suiteId: "suite-a",
 		settledAt: 1,
 		expiresAt: 5_001,
+		origin: "quick-input",
 		...overrides,
 	};
 }

@@ -7,11 +7,12 @@ import type {
 	AiChatTurnPhase,
 } from '../ai/ai-chat-events';
 import { isAiChatTerminalEvent, isAiChatTerminalPhase, transitionAiChatTurnPhase } from '../ai/ai-chat-events';
-import { isAiChatAbortError, withAiChatCancellation } from '../ai/ai-chat-cancellation';
+import { getAiChatAbortReason, isAiChatAbortError, withAiChatCancellation } from '../ai/ai-chat-cancellation';
 import type { AiChatStreamMessage } from '../ai/ai-gateway';
 import type { AiSettingsSnapshot } from '../ai/ai-settings-store';
 import {
 	assembleAiContextFromSession,
+	resolvePetChatContextChars,
 	summarizeAiRequestAssembly,
 } from './pet-chat-ai-message-projection';
 import { createAiChatRoundTraceId, type AppendAiChatTraceInput } from './pet-chat-observability';
@@ -62,7 +63,11 @@ export interface PetChatResponderTurnContext {
 	readonly suiteId?: string;
 }
 
-export type PetChatResponderFactory = (aiSettings: AiSettingsSnapshot, turnContext?: PetChatResponderTurnContext) => Promise<PetChatResponder>;
+export type PetChatResponderFactory = (
+	aiSettings: AiSettingsSnapshot,
+	turnContext?: PetChatResponderTurnContext,
+	query?: string,
+) => Promise<PetChatResponder>;
 
 export type PetChatReplyControllerEffect =
 	| {
@@ -350,6 +355,8 @@ export function createProviderUnavailableFailedEvent(
 export interface CreatePetChatReplyControllerOptions {
 	respond?: PetChatResponder;
 	createResponder?: PetChatResponderFactory;
+	getRespond?: () => PetChatResponder | undefined;
+	getCreateResponder?: () => PetChatResponderFactory | undefined;
 	getAiSettings: () => AiSettingsSnapshot | undefined;
 	/**
 	 * ZP-2026-0159 D: how this turn's image attachments project into the
@@ -359,11 +366,11 @@ export interface CreatePetChatReplyControllerOptions {
 	resolveAttachmentProjection?: (aiSettings: AiSettingsSnapshot) => 'pixels' | 'reference';
 	getSessionById: (sessionId: string | undefined) => PetChatSession | undefined;
 	createMessageId: () => string;
-	getRuntimeStatus: () => PetChatRuntimeStatus;
-	setRuntimeStatus: (status: PetChatRuntimeStatus) => void;
-	setThinkingSessionId: (sessionId: string | undefined) => void;
+	getRuntimeStatus: (sessionId?: string) => PetChatRuntimeStatus;
+	setRuntimeStatus: (status: PetChatRuntimeStatus, sessionId?: string) => void;
+	setSessionThinking: (sessionId: string, isThinking: boolean) => void;
 	hasTitleGenerator: () => boolean;
-	resetRuntimeStatus: () => PetChatRuntimeStatus;
+	resetRuntimeStatus: (sessionId?: string) => PetChatRuntimeStatus;
 	traceChatLifecycleEvent: (event: AiChatEvent) => void;
 	routePresenceFeedback: (event: AiChatEvent) => void;
 	appendTrace: (input: AppendAiChatTraceInput) => void;
@@ -372,7 +379,12 @@ export interface CreatePetChatReplyControllerOptions {
 	renderStreamingMessage?: (session: PetChatSession, message: PetChatMessage) => void;
 	finishStreamingMessage?: (session: PetChatSession, messageId: string) => void;
 	onContextBudget?: (session: PetChatSession, messageId: string, budget: ConversationContextBudget) => void;
-	onReplyTerminal?: (session: PetChatSession, outcome: 'completed' | 'failed' | 'cancelled', reason?: AiChatCancellationReason, assistantMessage?: PetChatMessage) => void;
+	/**
+	 * Fires after the terminal effect queued its persistence. `assistantMessage`
+	 * is this turn's reply and `userMessageId` the submit boundary it answers;
+	 * both are turn-bound identities, never re-derived from ambient state.
+	 */
+	onReplyTerminal?: (session: PetChatSession, outcome: 'completed' | 'failed' | 'cancelled', reason?: AiChatCancellationReason, assistantMessage?: PetChatMessage, userMessageId?: string) => void;
 	render: () => void;
 	setTimeout?: (handler: () => void, timeout: number) => unknown;
 }
@@ -388,13 +400,15 @@ export interface PetChatReplyController {
 export function createPetChatReplyController({
 	respond,
 	createResponder,
+	getRespond,
+	getCreateResponder,
 	getAiSettings,
 	resolveAttachmentProjection,
 	getSessionById,
 	createMessageId,
 	getRuntimeStatus,
 	setRuntimeStatus,
-	setThinkingSessionId,
+	setSessionThinking,
 	hasTitleGenerator,
 	resetRuntimeStatus,
 	traceChatLifecycleEvent,
@@ -437,8 +451,8 @@ export function createPetChatReplyController({
 		session: PetChatSession,
 		result: PetChatReplyControllerEventResult,
 	): PetChatReplyControllerState {
-		setRuntimeStatus(result.state.runtimeStatus);
-		setThinkingSessionId(result.state.isThinking ? session.id : undefined);
+		setRuntimeStatus(result.state.runtimeStatus, session.id);
+		setSessionThinking(session.id, result.state.isThinking);
 		applyEffects(session, result.effects);
 		if (result.shouldRender) {
 			render();
@@ -458,7 +472,7 @@ export function createPetChatReplyController({
 			event,
 			createMessageId,
 			canGenerateTitle: hasTitleGenerator(),
-			resetRuntimeStatus,
+			resetRuntimeStatus: () => resetRuntimeStatus(session.id),
 		});
 	}
 
@@ -477,7 +491,7 @@ export function createPetChatReplyController({
 		applyEventResult(run.session, result);
 		finishStreamingMessage?.(run.session, run.messageId);
 		if (event.type === 'chat-completed' || event.type === 'chat-failed' || event.type === 'chat-cancelled') {
-			onReplyTerminal?.(run.session, event.type === 'chat-completed' ? 'completed' : event.type === 'chat-failed' ? 'failed' : 'cancelled', event.type === 'chat-cancelled' ? event.reason : undefined, run.state.assistantMessage);
+			onReplyTerminal?.(run.session, event.type === 'chat-completed' ? 'completed' : event.type === 'chat-failed' ? 'failed' : 'cancelled', event.type === 'chat-cancelled' ? event.reason : undefined, run.state.assistantMessage, run.messageId);
 		}
 	}
 
@@ -498,7 +512,7 @@ export function createPetChatReplyController({
 		const run: ActiveRun = {
 			controller: new AbortController(), turnId, session,
 			messageId,
-			state: { phase: 'starting', isThinking: true, runtimeStatus: getRuntimeStatus(), assistantMessage: message },
+			state: { phase: 'starting', isThinking: true, runtimeStatus: getRuntimeStatus(session.id), assistantMessage: message },
 			turnContext,
 		};
 		activeRuns.set(session.id, run);
@@ -507,7 +521,9 @@ export function createPetChatReplyController({
 	}
 
 	async function queueAiReply(sessionId: string, turnId?: string, userMessageId?: string, turnContext?: PetChatResponderTurnContext): Promise<void> {
-		if (disposed || (!respond && !createResponder)) {
+		const activeRespondFn = getRespond?.() ?? respond;
+		const activeCreateResponderFn = getCreateResponder?.() ?? createResponder;
+		if (disposed || (!activeRespondFn && !activeCreateResponderFn)) {
 			return;
 		}
 
@@ -520,6 +536,7 @@ export function createPetChatReplyController({
 		const { controller: runController, messageId } = run;
 		const traceId = createAiChatRoundTraceId(session.id, messageId);
 		const userIndex = session.messages.findIndex((message) => message.id === messageId);
+		const query = session.messages[userIndex]?.text;
 		const aiSettings = getAiSettings();
 		// ZP-2026-0159 D: the send-boundary snapshot decides how attachments
 		// reach a text-only chat model before the responder is created.
@@ -528,7 +545,10 @@ export function createPetChatReplyController({
 			: ('pixels' as const);
 		const projection = assembleAiContextFromSession(
 			{ ...session, messages: session.messages.slice(0, userIndex + 1), currentMessageId: messageId },
-			{ attachmentProjection },
+			{
+				attachmentProjection,
+				maxChars: resolvePetChatContextChars(aiSettings?.models?.find((model) => model.id === aiSettings.modelId)),
+			},
 		);
 		const aiMessages = projection.messages;
 		let started = false;
@@ -538,9 +558,9 @@ export function createPetChatReplyController({
 			if (!isCurrentRun(run) || runController.signal.aborted) return;
 			// The responder is built from the context bound to this submission;
 			// anything awaited above cannot rebind the turn to another identity.
-			const activeRespond = createResponder && aiSettings
-				? await createResponder(aiSettings, run.turnContext)
-				: respond;
+			const activeRespond = activeCreateResponderFn && aiSettings
+				? await activeCreateResponderFn(aiSettings, run.turnContext, query)
+				: activeRespondFn;
 			if (!isCurrentRun(run) || runController.signal.aborted) {
 				return;
 			}
@@ -621,7 +641,7 @@ export function createPetChatReplyController({
 			if (!isCurrentRun(run) || runController.signal.aborted) {
 				return;
 			}
-			if (isAiChatAbortError(error)) cancelRun(run, 'superseded');
+			if (isAiChatAbortError(error)) cancelRun(run, getAiChatAbortReason(error) ?? 'superseded');
 			else settle(run, { ...createProviderUnavailableFailedEvent(session, messageId), turnId: run.turnId });
 			return;
 		}

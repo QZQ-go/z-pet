@@ -15,6 +15,7 @@ import {
 import type { PetPreferences, PetSuite } from "../state/pet-preferences";
 import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
+import { PetSuiteHandoffError } from "../state/pet-preferences-service-operations";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
@@ -1088,32 +1089,49 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			void applyLocalPreferenceUpdate(() =>
-				preferencesService.setActiveSuiteId(suiteId),
-			).then((outcome) => {
-				if (outcome.status !== "committed" && outcome.status !== "unchanged") {
-					toastController.show({ title: "切换失败", message: "套组未切换，请重试。" });
-					return;
-				}
-				const nextSuite = resolveActivePetSuite(outcome.snapshot.suiteLibrary);
-
-				resetActionEditorPickerState();
-				clearGalleryMenu();
-				setOpenSuiteMenuId(null);
-				setPendingDeleteSuiteId(null);
-				syncMarkup();
-				if (suiteId === getRecentlyImportedSuiteId()) {
-					setRecentlyImportedSuiteId(null);
-					focusActionEditorNavigation(root);
-				}
-				toastController.show({
-					title: "桌宠套组已切换",
-					message: nextSuite.name,
-					tone: "success",
-				});
-			});
+			void switchSuite(suiteId);
 		});
 	});
+
+	async function switchSuite(suiteId: string): Promise<void> {
+		const outcome = await applyLocalPreferenceUpdate(() => preferencesService.setActiveSuiteId(suiteId)).catch((error) => {
+			const handoff = error instanceof PetSuiteHandoffError;
+			const committed = handoff && error.phase === 'release';
+			toastController.show({
+				title: committed ? "桌宠已切换" : handoff ? "桌宠交接未完成" : "切换失败",
+				message: committed ? "旧桌宠交接尚未完成，请重试清理。" : "当前桌宠身份保留，请重试切换。",
+				durationMs: 10_000,
+				action: { label: "重试", onClick: () => { void switchSuite(suiteId); } },
+			});
+			return undefined;
+		});
+		if (!outcome) return;
+		if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+			toastController.show({
+				title: "切换失败",
+				message: "当前桌宠身份保留，请重试切换。",
+				durationMs: 10_000,
+				action: { label: "重试", onClick: () => { void switchSuite(suiteId); } },
+			});
+			return;
+		}
+		const nextSuite = resolveActivePetSuite(outcome.snapshot.suiteLibrary);
+
+		resetActionEditorPickerState();
+		clearGalleryMenu();
+		setOpenSuiteMenuId(null);
+		setPendingDeleteSuiteId(null);
+		syncMarkup();
+		if (suiteId === getRecentlyImportedSuiteId()) {
+			setRecentlyImportedSuiteId(null);
+			focusActionEditorNavigation(root);
+		}
+		toastController.show({
+			title: "桌宠套组已切换",
+			message: nextSuite.name,
+			tone: "success",
+		});
+	}
 
 	suiteMenuTriggers.forEach((trigger) => {
 		trigger.addEventListener("click", () => {
@@ -1409,7 +1427,64 @@ export function mountSuitePanelInteractions({
 					tone: "success",
 				});
 			},
-		);
+		).catch(async (error: unknown) => {
+			if (!(error instanceof PetSuiteHandoffError)) {
+				const probe = getPendingDeleteSpaceProbe();
+				if (probe?.suiteId === suiteId) {
+					setPendingDeleteSpaceProbe({ ...probe, error: "删除交接未完成，当前桌宠与空间均保留，请重试。" });
+					syncMarkup();
+				}
+				toastController.show({ title: "删除未完成", message: "当前桌宠与空间均保留，请重试。" });
+				return;
+			}
+
+			if (error.phase === "release") {
+				setPendingDeleteSuiteId(null);
+				setPendingDeleteSpaceProbe(null);
+				syncMarkup();
+				toastController.show({
+					title: "桌宠已删除",
+					message: "新桌宠已启用，旧任务清理尚未完成。",
+					durationMs: 10_000,
+					action: {
+						label: "重试清理",
+						onClick: () => {
+							void refreshPreferences().then((latest) =>
+								applyLocalPreferenceUpdate(() => preferencesService.setActiveSuiteId(latest.suiteLibrary.activeSuiteId)),
+							).then((outcome) => {
+								if (outcome.status === "committed" || outcome.status === "unchanged") {
+									toastController.show({ title: "旧任务清理已完成", message: "当前桌宠身份保持不变。", tone: "success" });
+								} else {
+									toastController.show({ title: "清理仍未完成", message: "当前桌宠身份保持不变，请稍后重试。" });
+								}
+							}).catch(() => {
+								toastController.show({ title: "清理仍未完成", message: "当前桌宠身份保持不变，请稍后重试。" });
+							});
+						},
+					},
+				});
+				return;
+			}
+
+			const probe = getPendingDeleteSpaceProbe();
+			if (probe?.suiteId === suiteId) {
+				setPendingDeleteSpaceProbe({
+					...probe,
+					error: error.phase === "stop" || error.phase === "verify"
+						? "交接停止未确认，当前桌宠与空间均保留。请重试删除。"
+						: "套组删除未提交，当前桌宠与空间均保留。请重试删除。",
+				});
+				syncMarkup();
+			}
+			toastController.show({
+				title: "桌宠未删除",
+				message: error.phase === "stop" || error.phase === "verify"
+					? "旧任务停止未获确认，当前桌宠身份已保留。"
+					: "套组删除未提交，当前桌宠身份已保留。",
+				durationMs: 10_000,
+					action: { label: "重试", onClick: () => root.querySelector<HTMLButtonElement>("[data-suite-delete-confirm]")?.click() },
+			});
+		});
 	});
 
 	/** 删除已提交后重新探测：只按目录事实报告保留结果，不套用删除前的结论。 */

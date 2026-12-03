@@ -46,7 +46,7 @@ export function ephemeralSigner() {
 export function writeUpdaterConfig(file, pubkey) {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify({
-    plugins: { updater: { pubkey, endpoints: ['https://qzq.zone/z-pet-updates/stable/latest.json'] } },
+    plugins: { updater: { pubkey, endpoints: ['https://updates.example.invalid/z-pet-updates/stable/latest.json'] } },
   }, null, 2)}\n`);
   return file;
 }
@@ -172,15 +172,15 @@ export function planFor(artifactDir, overrides = {}) {
       id: 'gitea',
       provider: 'gitea',
       gitea: {
-        server: 'https://qzq.zone/gitea',
-        owner: 'QZQ',
+        server: 'https://gitea.example.invalid/gitea',
+        owner: 'example-owner',
         repo: 'z-pet-release-test',
         tag: `v${overrides.version ?? '0.2.2'}`,
       },
       feed: {
-        url: 'https://qzq.zone/z-pet-updates/stable/latest.json',
-        ssh: 'jdcloud',
-        remoteDir: '/var/www/z-pet-updates/stable',
+        url: 'https://updates.example.invalid/z-pet-updates/stable/latest.json',
+        ssh: 'release-host',
+        remoteDir: '/srv/example-updates/stable',
       },
     }],
     ...Object.fromEntries(Object.entries(overrides).filter(([key]) => !['version', 'channel', 'currentVersion', 'sources'].includes(key))),

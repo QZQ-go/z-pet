@@ -1,4 +1,5 @@
 import { PROTOCOL_VERSION } from "./agent.mjs";
+import probeBudget from "../../src/ai/ai-connection-probe-budget.json" with { type: "json" };
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { createDiagnosticWriter } from "./diagnostics.mjs";
@@ -24,6 +25,9 @@ const request = (overrides = {}) => ({
   apiKey: "fixture-secret",
   ...overrides,
 });
+
+const chatChunk = (delta, finishReason = null) =>
+  `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finishReason }] })}\n\n`;
 
 describe("Pi probe operation", () => {
   it("defines a versioned ready handshake", () => {
@@ -59,10 +63,10 @@ describe("Pi probe operation", () => {
       appTools: false,
       messages: [{ role: "user", content: PROBE_PROMPT }],
     });
-    expect(runOptions).toMatchObject({ reasoning: "off" });
+    expect(runOptions).not.toHaveProperty("reasoning");
   });
 
-  it("applies exact catalog metadata to a DeepSeek probe", async () => {
+  it("does not force reasoning off during a DeepSeek probe", async () => {
     const seenBodies = [];
     await expect(runProbe(request({
       servicePresetId: "deepseek",
@@ -85,7 +89,9 @@ describe("Pi probe operation", () => {
       },
     })).resolves.toEqual({ status: "completed", hasAssistantText: true });
     expect(seenBodies).toHaveLength(1);
-    expect(seenBodies[0]).toMatchObject({ max_tokens: PROBE_MAX_OUTPUT_TOKENS, thinking: { type: "disabled" } });
+    expect(seenBodies[0]).toMatchObject({ max_tokens: PROBE_MAX_OUTPUT_TOKENS });
+    expect(seenBodies[0]).not.toHaveProperty("thinking");
+    expect(seenBodies[0]).not.toHaveProperty("reasoning_effort");
   });
 
   it("does not guess thinking fields for a catalog API mismatch", async () => {
@@ -112,6 +118,40 @@ describe("Pi probe operation", () => {
     expect(seenBodies).toHaveLength(1);
     expect(seenBodies[0]).toMatchObject({ max_tokens: PROBE_MAX_OUTPUT_TOKENS });
     expect(seenBodies[0].thinking).toBeUndefined();
+  });
+
+  it.each([
+    ["deepseek", "deepseek", "deepseek-flash", "https://api.deepseek.com"],
+    ["zhipu-glm-coding", "zai-coding-cn", "glm-5.3-flash", "https://open.bigmodel.cn/api/coding/paas/v4"],
+  ])("gets a visible reply from the matched %s thinking route in one bounded request", async (preset, provider, model, baseURL) => {
+    const catalogData = { providers: { [provider]: [{
+      id: model, provider, api: "openai-completions", baseUrl: baseURL, reasoning: true,
+      compat: { maxTokensField: "max_tokens", thinkingFormat: preset === "deepseek" ? "deepseek" : "zai" },
+    }] } };
+    const inputs = [];
+    const fetchImpl = async (_url, init) => {
+      const body = JSON.parse(init.body);
+      inputs.push(body);
+      // The old limit produced a length terminal with only a reasoning delta.
+      const terminal = body.max_tokens > 16
+        ? chatChunk({ content: "OK" }) + chatChunk({}, "stop")
+        : chatChunk({}, "length");
+      return new Response(chatChunk({ reasoning_content: "fixture reasoning" }) + terminal + "data: [DONE]\n\n",
+        { headers: { "content-type": "text/event-stream" } });
+    };
+    const input = request({ servicePresetId: preset, model, baseURL });
+
+    await expect(runProbe(input, { catalogData, fetchImpl }))
+      .resolves.toEqual({ status: "completed", hasAssistantText: true });
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0].max_tokens).toBe(probeBudget.reasoningChatMaxOutputTokens);
+    expect(inputs[0]).not.toHaveProperty("thinking");
+    expect(inputs[0]).not.toHaveProperty("reasoning_effort");
+
+    await expect(runProbe({ ...input, baseURL: "https://provider.example/v1" }, { catalogData, fetchImpl }))
+      .rejects.toThrow("provider-unavailable");
+    expect(inputs).toHaveLength(2);
+    expect(inputs[1].max_tokens).toBe(PROBE_MAX_OUTPUT_TOKENS);
   });
 
   it("rejects an empty assistant result", async () => {
@@ -234,7 +274,7 @@ describe("Pi probe operation", () => {
     input.end(`${JSON.stringify(request())}\n`);
     await running;
     expect(lines.find((line) => line.stage === "provider.request").detail.body).toMatchObject({ max_tokens: 16 });
-    expect(lines.find((line) => line.stage === "agent.message_end").detail).toMatchObject({ rawStopReason: "stop", hasAssistantText: true, reasoningApplied: "off" });
+    expect(lines.find((line) => line.stage === "agent.message_end").detail).toMatchObject({ rawStopReason: "stop", hasAssistantText: true, reasoningApplied: "auto" });
     expect(lines.at(-1).stage).toBe("operation.completed");
     expect(JSON.stringify(lines)).not.toContain("fixture-secret");
     expect(Buffer.concat(chunks).toString()).not.toContain("provider.request");

@@ -17,7 +17,7 @@ export interface PetSkillRegistryClient {
 	registrySnapshot(suiteId?: string): Promise<PetSkillRegistrySnapshot | undefined>;
 	refresh(): Promise<PetSkillRegistrySnapshot | undefined>;
 	setExternalDiscovery(enabled: boolean): Promise<{ externalDiscovery: boolean } | undefined>;
-	chatSnapshot(suiteId?: string): Promise<PetChatSkillsSnapshot | undefined>;
+	chatSnapshot(suiteId?: string, query?: string): Promise<PetChatSkillsSnapshot | undefined>;
 }
 
 export function createTauriSkillRegistryClient(call: SkillRegistryCall = TauriInvoke): PetSkillRegistryClient {
@@ -37,8 +37,8 @@ export function createTauriSkillRegistryClient(call: SkillRegistryCall = TauriIn
 			}
 			return { externalDiscovery: raw.externalDiscovery };
 		},
-		async chatSnapshot(suiteId) {
-			const raw = await call<unknown>('skills_chat_snapshot', suiteId ? { suiteId } : undefined);
+		async chatSnapshot(suiteId, query) {
+			const raw = await call<unknown>('skills_chat_snapshot', suiteId || query ? { suiteId, query } : undefined);
 			return sanitizePetChatSkillsSnapshot(raw);
 		},
 	};

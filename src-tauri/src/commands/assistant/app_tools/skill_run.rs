@@ -8,6 +8,8 @@
 //! same-user working copies, not an OS filesystem sandbox.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use crate::commands::skills::ChatSkillSnapshot;
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -125,6 +127,7 @@ struct SnapshotFile {
 #[derive(Debug)]
 pub(crate) struct PreparedSnapshot {
     source_directory: PathBuf,
+    skills_snapshot: Option<Arc<ChatSkillSnapshot>>,
     workspace: PathBuf,
     run_relative: String,
     run_directory: PathBuf,
@@ -507,6 +510,7 @@ fn project_inputs(
 pub(crate) fn prepare_snapshot(
     env: &crate::commands::skills::SkillsEnv,
     suite_id: Option<&str>,
+    skills_snapshot: Option<Arc<ChatSkillSnapshot>>,
     workspace: &Path,
     request: &SkillRunRequest,
 ) -> Result<PreparedSnapshot, &'static str> {
@@ -514,13 +518,14 @@ pub(crate) fn prepare_snapshot(
         return Err("invalid-arguments");
     }
     let inputs = handoff_inputs(workspace, &request.inputs)?;
-    prepare_snapshot_with_inputs(env, suite_id, workspace, request, inputs, None)
+    prepare_snapshot_with_inputs(env, suite_id, skills_snapshot, workspace, request, inputs, None)
 }
 
 /// 工程路线（ZP-2026-0181）：按当前任务的授权解析工程，输入可以引用工程内的文件。
 pub(in crate::commands::assistant) fn prepare_project_snapshot(
     env: &crate::commands::skills::SkillsEnv,
     suite_id: Option<&str>,
+    skills_snapshot: Option<Arc<ChatSkillSnapshot>>,
     state: &super::super::Suite,
     task_id: &str,
     request: &SkillRunRequest,
@@ -533,6 +538,7 @@ pub(in crate::commands::assistant) fn prepare_project_snapshot(
     prepare_snapshot_with_inputs(
         env,
         suite_id,
+        skills_snapshot,
         &state.workspace,
         request,
         inputs,
@@ -560,13 +566,16 @@ pub(crate) fn record_project_export(snapshot: &PreparedSnapshot) {
 fn prepare_snapshot_with_inputs(
     env: &crate::commands::skills::SkillsEnv,
     suite_id: Option<&str>,
+    skills_snapshot: Option<Arc<ChatSkillSnapshot>>,
     workspace: &Path,
     request: &SkillRunRequest,
     inputs: Vec<ResolvedInput>,
     project: Option<PathBuf>,
 ) -> Result<PreparedSnapshot, &'static str> {
     let (root, registry_fingerprint) =
-        crate::commands::skills::authoring_skill_directory(env, suite_id, &request.skill_id)?;
+        crate::commands::skills::turn_skill_directory(
+            env, suite_id, skills_snapshot.as_deref(), &request.skill_id,
+        )?;
     if registry_fingerprint != request.revision {
         return Err("skill-revision-mismatch");
     }
@@ -666,7 +675,9 @@ fn prepare_snapshot_with_inputs(
     // Re-verify the source revision after copying: a replaced or removed
     // source invalidates the whole snapshot.
     if entry_revision(&root)? != request.revision
-        || crate::commands::skills::authoring_skill_directory(env, suite_id, &request.skill_id)
+        || crate::commands::skills::turn_skill_directory(
+            env, suite_id, skills_snapshot.as_deref(), &request.skill_id,
+        )
             .map(|(resolved, _)| resolved != root)
             .unwrap_or(true)
     {
@@ -695,6 +706,7 @@ fn prepare_snapshot_with_inputs(
         .replace('\\', "/");
     Ok(PreparedSnapshot {
         source_directory: root,
+        skills_snapshot,
         workspace: workspace_root,
         run_relative,
         run_directory: std::fs::canonicalize(run_directory).map_err(|_| "snapshot-unavailable")?,
@@ -959,7 +971,7 @@ pub(super) async fn run_with_executable_and_authoring(
     authoring: Option<&AuthoringRuntime>,
     live: impl Fn() -> bool,
 ) -> Value {
-    let snapshot = match prepare_snapshot(env, suite_id, workspace, request) {
+    let snapshot = match prepare_snapshot(env, suite_id, None, workspace, request) {
         Ok(snapshot) => snapshot,
         Err(code) => return failure(code),
     };
@@ -977,7 +989,9 @@ pub(crate) async fn run_prepared(
     // Visibility and the entry revision remain live policy. The copied bytes
     // stay pinned, but disabling a global source or changing SKILL.md cannot
     // spend an earlier card's approval on a newly discovered revision.
-    match crate::commands::skills::authoring_skill_directory(env, suite_id, &request.skill_id) {
+    match crate::commands::skills::turn_skill_directory(
+        env, suite_id, snapshot.skills_snapshot.as_deref(), &request.skill_id,
+    ) {
         Ok((root, revision))
             if root == snapshot.source_directory
                 && revision == request.revision

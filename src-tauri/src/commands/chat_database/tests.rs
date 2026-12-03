@@ -1406,11 +1406,11 @@ mod attachments {
                     id: Some("attachment-1".to_string()),
                     kind: "image".to_string(),
                     media_type: "image/png".to_string(),
-                    display_name: " /Users/qzq/Desktop/sketch.png ".to_string(),
+                    display_name: " /Users/demo/Desktop/sketch.png ".to_string(),
                     size_bytes: 2048,
                     width: Some(640),
                     height: Some(480),
-                    storage_ref: Some("/Users/qzq/Desktop/sketch.png".to_string()),
+                    storage_ref: Some("/Users/demo/Desktop/sketch.png".to_string()),
                     data_url: Some("data:image/png;base64,PREVIEW".to_string()),
                     created_at: Some("2026-05-25T01:01:00.000Z".to_string()),
                 }]),
@@ -1435,7 +1435,7 @@ mod attachments {
             "chat/attachments/session-1/attachment-1.png"
         );
         assert_eq!(session.messages[0].attachments[0].width, Some(640));
-        assert!(!stored_attachment_payload.contains("/Users/qzq/Desktop"));
+        assert!(!stored_attachment_payload.contains("/Users/demo/Desktop"));
         assert!(!stored_attachment_payload.contains("data:image"));
 
         let _ = fs::remove_dir_all(root);

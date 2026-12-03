@@ -11,8 +11,8 @@ import {
 } from './gitea-release.mjs';
 
 const TOKEN = 'a'.repeat(40);
-const SERVER = 'https://qzq.zone/gitea';
-const ASSET_URL = `${SERVER}/QZQ/z-pet-release-test/releases/download/v0.2.2/z-pet_0.2.2_aarch64.app.tar.gz`;
+const SERVER = 'https://gitea.example.invalid/gitea';
+const ASSET_URL = `${SERVER}/example-owner/z-pet-release-test/releases/download/v0.2.2/z-pet_0.2.2_aarch64.app.tar.gz`;
 
 function headers(map = {}) {
   const lower = new Map(Object.entries(map).map(([key, value]) => [key.toLowerCase(), value]));
@@ -60,7 +60,7 @@ function fakeGitea({ release = null, stored = new Map(), failNext = null, assetB
       return jsonResponse(failure.status, { message: failure.message });
     }
     if (parsed.pathname === '/gitea/api/v1/version') return jsonResponse(200, { version: '1.27.3' });
-    if (parsed.pathname === '/gitea/api/v1/repos/QZQ/z-pet-release-test') {
+    if (parsed.pathname === '/gitea/api/v1/repos/example-owner/z-pet-release-test') {
       return jsonResponse(200, { name: 'z-pet-release-test', private: false });
     }
     const tagMatch = /\/releases\/tags\/(.+)$/.exec(parsed.pathname);
@@ -96,12 +96,12 @@ function fakeGitea({ release = null, stored = new Map(), failNext = null, assetB
         id: state.assetId++,
         name,
         size: file.size,
-        browser_download_url: `${SERVER}/QZQ/z-pet-release-test/releases/download/v0.2.2/${name}`,
+        browser_download_url: `${SERVER}/example-owner/z-pet-release-test/releases/download/v0.2.2/${name}`,
       };
       state.stored.set(name, entry);
       return jsonResponse(201, entry);
     }
-    if (parsed.pathname.startsWith('/gitea/QZQ/z-pet-release-test/releases/download/')) {
+    if (parsed.pathname.startsWith('/gitea/example-owner/z-pet-release-test/releases/download/')) {
       const name = decodeURIComponent(parsed.pathname.split('/').at(-1));
       const bytes = assetBytes.get(name);
       if (!bytes) return jsonResponse(404, { message: 'not found' }, { 'content-type': 'text/html' });
@@ -115,7 +115,7 @@ function fakeGitea({ release = null, stored = new Map(), failNext = null, assetB
 function client(fake, { token = TOKEN } = {}) {
   return new GiteaReleaseSource({
     server: SERVER,
-    owner: 'QZQ',
+    owner: 'example-owner',
     repo: 'z-pet-release-test',
     token,
     fetchImpl: fake.fetchImpl,
@@ -135,7 +135,7 @@ describe('gitea release adapter', () => {
     const fake = fakeGitea();
     const anonymous = new GiteaReleaseSource({
       server: SERVER,
-      owner: 'QZQ',
+      owner: 'example-owner',
       repo: 'z-pet-release-test',
       fetchImpl: fake.fetchImpl,
     });
@@ -187,11 +187,11 @@ describe('gitea release adapter', () => {
   it('downloads anonymously and rejects an HTML login page served with 200', async () => {
     const fake = fakeGitea({ assetBytes: new Map([['asset.bin', Buffer.from('payload')]]) });
     const source = client(fake, { token: null });
-    const downloaded = await source.anonymousDownload(`${SERVER}/QZQ/z-pet-release-test/releases/download/v0.2.2/asset.bin`);
+    const downloaded = await source.anonymousDownload(`${SERVER}/example-owner/z-pet-release-test/releases/download/v0.2.2/asset.bin`);
     expect(downloaded.bytes.toString('utf8')).toBe('payload');
     expect(downloaded.contentType).toBe('application/octet-stream');
 
-    await expect(source.anonymousDownload(`${SERVER}/QZQ/z-pet-release-test/releases/download/v0.2.2/missing.bin`))
+    await expect(source.anonymousDownload(`${SERVER}/example-owner/z-pet-release-test/releases/download/v0.2.2/missing.bin`))
       .rejects.toMatchObject({ code: 'gitea-asset-missing' });
     expect(fake.calls.every((call) => !call.headers.Authorization)).toBe(true);
   });
@@ -204,7 +204,7 @@ describe('gitea release adapter', () => {
       ]),
     });
     const source = client(fake, { token: null });
-    const base = `${SERVER}/QZQ/z-pet-release-test/releases/download/v0.2.2`;
+    const base = `${SERVER}/example-owner/z-pet-release-test/releases/download/v0.2.2`;
     await expect(source.anonymousJson(`${base}/latest.json`)).resolves.toEqual({ version: '0.2.2' });
     await expect(source.anonymousJson(`${base}/page.html`)).rejects.toMatchObject({ code: 'gitea-asset-html' });
     await expect(source.anonymousJson(`${base}/absent.json`)).rejects.toMatchObject({ code: 'gitea-asset-missing' });
@@ -224,13 +224,13 @@ describe('gitea asset identity helpers', () => {
       { id: 1 },
       [
         { name: 'z-pet_0.2.2_aarch64.app.tar.gz', browser_download_url: ASSET_URL },
-        { name: 'z-pet_0.2.2_x64-setup.exe', browser_download_url: 'https://qzq.zone/gitea/attachments/2f6f0f4a' },
+        { name: 'z-pet_0.2.2_x64-setup.exe', browser_download_url: 'https://gitea.example.invalid/gitea/attachments/2f6f0f4a' },
       ],
       SERVER,
       ['z-pet_0.2.2_aarch64.app.tar.gz', 'z-pet_0.2.2_x64-setup.exe'],
     );
     expect(urls.get('z-pet_0.2.2_aarch64.app.tar.gz')).toBe(ASSET_URL);
-    expect(urls.get('z-pet_0.2.2_x64-setup.exe')).toBe('https://qzq.zone/gitea/attachments/2f6f0f4a');
+    expect(urls.get('z-pet_0.2.2_x64-setup.exe')).toBe('https://gitea.example.invalid/gitea/attachments/2f6f0f4a');
   });
 
   it('refuses a missing URL, another host or a non-HTTPS asset URL', () => {
@@ -239,7 +239,7 @@ describe('gitea asset identity helpers', () => {
     ], SERVER, ['a.exe', 'b.exe'])).toThrow(/no download URL for b\.exe/);
     expect(() => assetUrlsFrom({}, [
       { name: 'a.exe', browser_download_url: 'https://cdn.example.invalid/v0.2.2/x.exe' },
-    ], SERVER)).toThrow(/expected qzq\.zone/);
+    ], SERVER)).toThrow(/expected gitea\.example\.invalid/);
     expect(() => assetUrlsFrom({}, [{ name: 'a.exe', browser_download_url: 'http://qzq.zone/x/y' }], SERVER))
       .toThrow(/no HTTPS download URL/);
   });

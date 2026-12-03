@@ -10,9 +10,14 @@ const MAX_REQUESTS_PER_WINDOW: usize = 4;
 static NEXT_GENERATED_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
 type RequestKey = (String, String);
+struct RegisteredRequest {
+    sender: watch::Sender<bool>,
+    suite_key: Option<String>,
+    cancellation_reason: Option<&'static str>,
+}
 #[derive(Default)]
 pub(super) struct Registry {
-    requests: Mutex<HashMap<RequestKey, watch::Sender<bool>>>,
+    requests: Mutex<HashMap<RequestKey, RegisteredRequest>>,
     shutting_down: AtomicBool,
     drained: Condvar,
 }
@@ -34,6 +39,15 @@ impl Registry {
         owner: &str,
         request_id: &str,
     ) -> Result<Registration<'_>, AiNativeChatError> {
+        self.register_for_suite(owner, request_id, None)
+    }
+
+    pub(super) fn register_for_suite(
+        &self,
+        owner: &str,
+        request_id: &str,
+        suite_key: Option<&str>,
+    ) -> Result<Registration<'_>, AiNativeChatError> {
         if crate::commands::update_quiesce::is_install_active() {
             return Err(AiNativeChatError::with_stage(
                 "provider-unavailable",
@@ -53,6 +67,11 @@ impl Registry {
         let key = (owner.to_owned(), request_id.to_owned());
         if self.is_shutting_down()
             || requests.contains_key(&key)
+            || suite_key.is_some_and(|suite_key| {
+                requests.iter().any(|((_, existing_id), request)| {
+                    existing_id == request_id && request.suite_key.as_deref() == Some(suite_key)
+                })
+            })
             || requests.len() >= MAX_ACTIVE_REQUESTS
             || requests
                 .keys()
@@ -66,7 +85,14 @@ impl Registry {
             ));
         }
         let (sender, receiver) = watch::channel(false);
-        requests.insert(key.clone(), sender);
+        requests.insert(
+            key.clone(),
+            RegisteredRequest {
+                sender,
+                suite_key: suite_key.map(str::to_owned),
+                cancellation_reason: None,
+            },
+        );
         Ok(Registration {
             registry: self,
             key,
@@ -81,14 +107,65 @@ impl Registry {
             .unwrap_or_else(|error| error.into_inner());
         requests
             .get(&(owner.to_owned(), request_id.to_owned()))
-            .is_some_and(|sender| {
-                if *sender.borrow() {
+            .is_some_and(|request| {
+                if *request.sender.borrow() {
                     false
                 } else {
-                    sender.send_replace(true);
+                    request.sender.send_replace(true);
                     true
                 }
             })
+    }
+
+    pub(super) fn request_ids_for_suite(&self, suite_key: &str) -> Vec<String> {
+        let requests = self
+            .requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let mut ids: Vec<_> = requests
+            .iter()
+            .filter(|(_, request)| request.suite_key.as_deref() == Some(suite_key))
+            .map(|((_, request_id), _)| request_id.clone())
+            .collect();
+        ids.sort();
+        ids
+    }
+
+    pub(super) fn is_active_for_suite(&self, suite_key: &str, request_id: &str) -> bool {
+        self.requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .iter()
+            .any(|((_, id), request)| {
+                id == request_id && request.suite_key.as_deref() == Some(suite_key)
+            })
+    }
+
+    pub(super) fn cancel_for_suite(
+        &self,
+        suite_key: &str,
+        request_id: &str,
+    ) -> Result<String, &'static str> {
+        let mut requests = self
+            .requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let Some(((owner, _), request)) = requests.iter_mut().find(|((_, id), request)| {
+            id == request_id && request.suite_key.as_deref() == Some(suite_key)
+        }) else {
+            return Err("request-not-active");
+        };
+        request.cancellation_reason = Some("suite-switch");
+        request.sender.send_replace(true);
+        Ok(owner.clone())
+    }
+
+    pub(super) fn cancellation_reason(&self, owner: &str, request_id: &str) -> Option<&'static str> {
+        self.requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(&(owner.to_owned(), request_id.to_owned()))
+            .and_then(|request| request.cancellation_reason)
     }
 
     pub(super) fn cancel_window(&self, owner: &str) {
@@ -96,9 +173,9 @@ impl Registry {
             .requests
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        for ((window, _), sender) in requests.iter() {
+        for ((window, _), request) in requests.iter() {
             if window == owner {
-                sender.send_replace(true);
+                request.sender.send_replace(true);
             }
         }
     }
@@ -109,8 +186,8 @@ impl Registry {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         self.shutting_down.store(true, Ordering::Release);
-        for sender in requests.values() {
-            sender.send_replace(true);
+        for request in requests.values() {
+            request.sender.send_replace(true);
         }
     }
 
@@ -194,6 +271,56 @@ mod tests {
     }
 
     #[test]
+    fn cancelling_one_request_does_not_cancel_other_requests_for_the_same_window() {
+        let registry = Registry::default();
+        let first = registry.register("pet-chat", "task-first").unwrap();
+        let second = registry.register("pet-chat", "task-second").unwrap();
+
+        assert!(registry.cancel("pet-chat", "task-second"));
+        assert!(!*first.receiver.borrow());
+        assert!(*second.receiver.borrow());
+    }
+
+    #[test]
+    fn suite_registration_tracks_requests_and_keeps_ids_unique_across_owners() {
+        let registry = Registry::default();
+        let first = registry
+            .register_for_suite("pet-chat", "suite-request", Some("suite-a"))
+            .unwrap();
+        assert_eq!(registry.request_ids_for_suite("suite-a"), vec!["suite-request"]);
+        assert!(registry
+            .register_for_suite("pet-quick-input", "suite-request", Some("suite-a"))
+            .is_err());
+        assert!(registry
+            .register_for_suite("pet-quick-input", "suite-request", Some("suite-b"))
+            .is_ok());
+        assert!(registry.cancel_for_suite("suite-a", "suite-request").is_ok());
+        assert!(*first.receiver.borrow());
+    }
+
+    #[tokio::test]
+    async fn suite_request_drain_waits_until_registration_drops_and_times_out_if_active() {
+        let request_id = generated_request_id("suite-drain-test");
+        let request = registry()
+            .register_for_suite("pet-chat", &request_id, Some("suite-drain-test"))
+            .unwrap();
+        assert!(!super::super::wait_for_suite_stream_request_drain(
+            "suite-drain-test",
+            &request_id,
+            Duration::from_millis(10)
+        )
+        .await);
+        registry().cancel_for_suite("suite-drain-test", &request_id).unwrap();
+        drop(request);
+        assert!(super::super::wait_for_suite_stream_request_drain(
+            "suite-drain-test",
+            &request_id,
+            Duration::from_secs(1)
+        )
+        .await);
+    }
+
+    #[test]
     fn shutdown_marks_exit_before_cancellation_and_rejects_new_requests() {
         let registry = Registry::default();
         let request = registry.register("pet-chat", "active").unwrap();
@@ -219,6 +346,22 @@ mod tests {
             scope.spawn(move || drop(request));
             assert!(registry.wait_for_drain(Duration::from_secs(1)));
         });
+    }
+
+    #[test]
+    fn capacity_limit_rejects_excess_request_without_cancelling_existing_requests() {
+        let registry = Registry::default();
+        let active: Vec<_> = (0..MAX_REQUESTS_PER_WINDOW)
+            .map(|index| {
+                registry
+                    .register_for_suite("pet-chat", &format!("req-{index}"), Some("suite-cap"))
+                    .unwrap()
+            })
+            .collect();
+
+        let overflow = registry.register_for_suite("pet-chat", "req-overflow", Some("suite-cap"));
+        assert!(overflow.is_err());
+        assert!(active.iter().all(|registration| !*registration.receiver.borrow()));
     }
 
     #[test]

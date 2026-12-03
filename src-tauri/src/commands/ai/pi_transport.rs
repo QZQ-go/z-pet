@@ -16,9 +16,10 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 
 // v9 adds optional model context and output limits to the worker request.
-// v10 adds the optional per-model reasoning intensity. Native, worker and
-// runtime manifest must move together (`ops/pi/protocol-versions.mjs`).
-pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 10;
+// v10 adds reasoning intensity. v11 expands the bounded reasoning levels and
+// adds manual mappings, toggle and budget. Native, worker and runtime manifest
+// must move together (`ops/pi/protocol-versions.mjs`).
+pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 11;
 const MAX_REQUEST_BYTES: usize = 512 * 1024;
 const MAX_FRAME_BYTES: u64 = 64 * 1024;
 // Tool arguments can contain 256 KiB of text; JSON escaping expands it up to sixfold.
@@ -954,14 +955,53 @@ fn request_with_route(
     if let Some(max_output_tokens) = model_request_options.max_output_tokens.filter(|value| *value > 0) {
         payload["modelMaxOutputTokens"] = json!(max_output_tokens);
     }
+    let reasoning_selections = usize::from(model_request_options.reasoning.is_some())
+        + usize::from(model_request_options.reasoning_budget.is_some())
+        + usize::from(model_request_options.reasoning_toggle.is_some());
+    let catalog_selection = model_request_options.reasoning_catalog_selection;
+    if reasoning_selections > 1
+        || (catalog_selection && (reasoning_selections != 1
+            || model_request_options.reasoning_budget.is_some()
+            || model_request_options.reasoning_profile.is_some()))
+    {
+        return Err(AiNativeChatError::with_stage(
+            "unsupported-capability",
+            "request-build",
+        ));
+    }
     if let Some(reasoning) = model_request_options.reasoning.as_deref() {
-        if !["off", "low", "high", "max"].contains(&reasoning) {
+        if !["off", "minimal", "low", "medium", "high", "xhigh", "max"].contains(&reasoning) {
             return Err(AiNativeChatError::with_stage(
                 "unsupported-capability",
                 "request-build",
             ));
         }
         payload["reasoning"] = json!(reasoning);
+    }
+    if let Some(reasoning_budget) = model_request_options.reasoning_budget {
+        if reasoning_budget == 0 || reasoning_budget > 1_000_000 {
+            return Err(AiNativeChatError::with_stage(
+                "unsupported-capability",
+                "request-build",
+            ));
+        }
+        payload["reasoningBudget"] = json!(reasoning_budget);
+    }
+    if let Some(reasoning_toggle) = model_request_options.reasoning_toggle {
+        payload["reasoningToggle"] = json!(reasoning_toggle);
+    }
+    if catalog_selection {
+        payload["reasoningCatalogSelection"] = json!(true);
+    }
+    if let Some(reasoning_profile) = model_request_options.reasoning_profile.as_ref() {
+        let encoded = serde_json::to_vec(reasoning_profile).map_err(|_| unavailable())?;
+        if encoded.len() > 8192 || !reasoning_profile.is_object() {
+            return Err(AiNativeChatError::with_stage(
+                "unsupported-capability",
+                "request-build",
+            ));
+        }
+        payload["reasoningProfile"] = reasoning_profile.clone();
     }
     if let Some(credential_policy) = credential_policy.filter(|value| !value.trim().is_empty()) {
         if !["required", "optional", "none"].contains(&credential_policy) {
@@ -1331,6 +1371,9 @@ fn valid_tool_result(kind: &PendingToolKind, name: &str, value: &Value) -> bool 
         PendingToolKind::App => {
             // Per-tool payload schemas are enforced at the host resolve boundary; the
             // transport only proves the shared envelope before the frame reaches the worker.
+            if name == "skills_load" && value["code"] == "skill-too-large" {
+                return crate::commands::assistant::app_tools::valid_result(name, value);
+            }
             value["ok"].is_boolean()
                 && value["code"]
                     .as_str()
@@ -1886,6 +1929,12 @@ pub(super) async fn analyze_image_with_route(
 pub(super) async fn verify_runtime() -> Result<(), AiNativeChatError> {
     tokio::time::timeout(Duration::from_secs(5), async {
         let (node, script) = super::pi_runtime::resolve().await?;
+        let operation_directory = script
+            .parent()
+            .ok_or_else(|| AiNativeChatError::with_stage("pi-runtime-invalid", "request-build"))?;
+        for worker_name in ["probe-worker.mjs", "auth-status-worker.mjs"] {
+            super::pi_runtime::operation_worker_at(operation_directory, worker_name)?;
+        }
         let mut stream = TextStream::launch(&node, &script, false, false, false).await?;
         stream.cancel().await;
         Ok(())
@@ -1944,6 +1993,7 @@ pub(super) async fn complete_text_chat_with_route(
     credential_policy: Option<&str>,
     provider_id: &str,
     api_format: &str,
+    model_request_options: AiModelRequestOptions,
 ) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
     let key = credentials
         .into_iter()
@@ -1966,7 +2016,7 @@ pub(super) async fn complete_text_chat_with_route(
             credential_policy,
             provider_id,
             api_format,
-            AiModelRequestOptions::default(),
+            model_request_options,
         )
         .await?;
         let mut text = String::new();

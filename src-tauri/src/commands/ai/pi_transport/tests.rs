@@ -197,10 +197,11 @@ async fn mixed_read_then_skill_tool_call_stays_on_the_native_protocol() {
         stream.next_item().await.unwrap(),
         Some(StreamItem::WorkToolCall { name, .. }) if name == "read"
     ));
+    let content = "Host example-host\n";
     stream
         .reply_tool(
             "tool-1",
-            json!({"ok":true,"code":"read","path":"config","content":"Host mymac\n","hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bytes":11}),
+            json!({"ok":true,"code":"read","path":"config","content":content,"hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bytes":content.len()}),
             None,
         )
         .await
@@ -549,6 +550,18 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
             "openai-chat-completions",
             AiModelRequestOptions {
                 reasoning: Some("low".into()),
+                reasoning_profile: Some(json!({
+                    "source": "manual",
+                    "capability": "supported",
+                    "control": "effort",
+                    "modelId": "deepseek-flash",
+                    "apiFormat": "openai-chat-completions",
+                    "servicePresetId": "deepseek",
+                    "endpointProfile": "deepseek-api",
+                    "baseURL": "https://api.deepseek.com",
+                    "thinkingLevelMap": { "low": "low" },
+                    "requestMapping": { "intensity": { "path": "reasoning.custom", "values": { "light": "balanced" } } }
+                })),
                 ..AiModelRequestOptions::default()
             },
         )
@@ -556,6 +569,7 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
     )
     .unwrap();
     assert_eq!(reasoning_value["reasoning"], "low");
+    assert_eq!(reasoning_value["reasoningProfile"]["requestMapping"]["intensity"]["path"], "reasoning.custom");
     assert!(request_with_route(
         "deepseek-flash",
         "test-key".into(),
@@ -1558,6 +1572,7 @@ async fn live_pi_opencode_go_chat() {
         Some(false),
         vec![message("Reply with exactly OK.")],
         None,
+        AiModelRequestOptions::default(),
     )
     .await
     .unwrap();
@@ -2193,7 +2208,7 @@ async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
         AiModelRequestOptions {
             context_window: Some(400_000),
             max_output_tokens: Some(48_000),
-            reasoning: None,
+            ..AiModelRequestOptions::default()
         },
     )
     .await
@@ -2213,6 +2228,21 @@ async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
         Some("required"),
         "openai-compatible",
         "openai-responses",
+        AiModelRequestOptions {
+            reasoning_toggle: Some(false),
+            reasoning_profile: Some(json!({
+                "source": "manual",
+                "capability": "supported",
+                "control": "toggle",
+                "modelId": "model/exact-id",
+                "apiFormat": "openai-responses",
+                "servicePresetId": "custom-openai-compatible",
+                "endpointProfile": "custom-compatible",
+                "baseURL": server.url,
+                "requestMapping": { "toggle": { "path": "reasoning.enabled", "values": { "off": false } } }
+            })),
+            ..AiModelRequestOptions::default()
+        },
     )
     .await
     .unwrap();
@@ -2253,6 +2283,11 @@ async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
         );
         assert!(body["tools"].as_array().map_or(true, Vec::is_empty));
         assert!(!body.to_string().contains("suggest_pet_action"));
+        if index == 1 {
+            assert_eq!(body["reasoning"], json!({"enabled": false}));
+        } else {
+            assert!(body.get("reasoning").is_none());
+        }
         if index == 2 {
             assert!(body
                 .to_string()

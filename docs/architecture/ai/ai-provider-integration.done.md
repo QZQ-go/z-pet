@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-19（ZP-2026-0171：Pi 1.5.2 的工具参数与 Chat Completions 请求事实）
+> 最后更新：2026-11-30（ZP-2026-0188 模型思考能力与端点映射）
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议、emoji 情绪路由或工具调用能力变化
 
 ## 职责
@@ -68,13 +68,15 @@ OpenAI-compatible、Anthropic Messages 与 Gemini GenerateContent 等 native 聊
 
 macOS Apple Silicon / Windows x64 的全部受支持聊天、标题、图片、连接 probe 与 auth-status 请求统一路由到 Pi 私有 Node worker 执行；自有 native wire adapter、rust-genai 适配层与 WebView AI SDK fallback 已随 ZP-2026-0129 删除，不再保留 `ZPET_AI_BACKEND` / `backend` 回滚开关，某路线出问题时通过回退整个已验收应用版本处理。安装包包含独立执行资源与固定版本私有 Node 24；用户无需准备运行时。文件助理在完整聊天窗口的受支持 Pi 路线自动启用，图片 parts 与受控工具可在同轮共存，完整配置、能力矩阵、打包与生命周期见 [Pi 执行层](./pi-execution-layer.done.md)。
 
-OpenAI 官方默认 Responses、OpenRouter 默认 Chat、显式模型级 Chat 覆盖与 openai-compatible 单模型 A/G 协议覆盖均按各自 `apiFormat` 进入同一 Pi transport。聊天、标题、auth-status 与固定 16-token probe 共用连接 resolver 与临时凭据 store。模型 ID、协议和规整后的显式 endpoint 保真；Responses 执行元数据另要求精确 catalog endpoint 匹配，不能让同名代理模型继承官方 compat / reasoning 策略。`required` / `optional` / `none` 沿用连接策略，无密钥请求不发送 Authorization，也不读取环境凭据。
+OpenAI 官方默认 Responses、OpenRouter 默认 Chat、显式模型级 Chat 覆盖与 openai-compatible 单模型 A/G 协议覆盖均按各自 `apiFormat` 进入同一 Pi transport。聊天、标题、auth-status 与连接 probe 共用连接 resolver 与临时凭据 store。模型 ID、协议和规整后的显式 endpoint 保真；四种协议的可执行目录元数据均要求服务预设、目录 provider、上游模型 ID、协议和实际根地址精确匹配。`required` / `optional` / `none` 沿用连接策略，无密钥请求不发送 Authorization，也不读取环境凭据。
 
 Pi 使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 1.5.2，Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置、不保存额外会话。图片经 v7 worker 契约以 user 消息 `parts` 携带（全部受支持格式），由 Pi 适配器转为各家图片 payload。assistant emoji 仍进入 Gateway 的受控表情反馈；结构化 `suggest_pet_action` 保留 debug、当前桌宠窗口与 `ZPET_PI_PET_FEEDBACK=1` 门控、参数校验与一次调用预算。Pi 工具参数 schema 使用 JSON Schema 与 pi-schema coercion；z-pet 在 Pi 解析后继续逐项比较原始 JSON 并运行 host 白名单校验。Pi 1.5.1 在含工具调用历史的无工具轮次省略 Chat Completions 空 `tools` 字段；可受理旧网关要求空列表的模型级兼容元数据。请求失败不会自动重放到其他后端。标题等非流式请求收集同一 Pi 流，标题与 probe 均关闭文件、搜索、应用和桌宠动作工具。
 
 当前正式文件 / 终端工具由 native assistant broker 负责作用域、审批、取消与记录，协议 v7 同时承载搜索、应用工具、图片工具及独立桌宠建议预算；旧 `--pi-file-tools` 和固定测试目录实验已经被替代。现行权限与工具契约见 [助理工作空间架构](./companion-assistant-workspace.done.md) 与 [Pi 执行层](./pi-execution-layer.done.md)；[ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md) 仅保存早期实验历史。
 
 Pi npm 包是构建输入，打包后的 JavaScript 与完整第三方许可作为 Tauri 资源交付，不进入 WebView bundle。当前支持 macOS Apple Silicon 与 Windows x64，Linux 尚不选择 Pi。许可边界、安装包与验收记录见 [ZP-2026-0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md)，早期真实聊天证据见 [ZP-2026-0020](../../tasks/done/ZP-2026-0020-pi-chat-experiment.md)。
+
+聊天与标题共用 protocol 11 的思考选择。Pi SDK 序列化匹配目录的 effort 和开关，worker 在请求发出前按当前随包清单复核。目录中的旧选择失效时，该次请求使用自动。自定义思考映射经 `reasoning-request.mjs` 校验绑定与字段路径后，在最终 JSON 请求体中写入声明的一个标量字段。模型配置和编辑规则见 [AI Provider Configuration](./ai-provider-configuration.done.md)。
 
 ### rust-genai Native Transport（已退役）
 
@@ -86,7 +88,7 @@ native transport 曾于 2026-09-13 起迁移到稳定版 `genai = 0.6.5`（第�
 
 Pi 路线记录凭据解析后的 `request-assembled` 和归一化回复；`worker-diagnostic` 包含 `provider.request` 实际 SDK 请求以及 HTTP 错误预览。原始 SSE 不逐 token 保存，回复先合并再脱敏。诊断文件的限额不替代上游 SDK 网络读取预算。
 
-连接测试与 auth-status 现有独立 requestId 和请求终态；operation worker 的实际 SDK 请求、HTTP 错误、reasoning 选择、终态与可见文本是否存在进入相同私有 stderr 通道。stdout 仍只有业务协议，取消与错误路径回收 worker 并有界排空 stderr。固定 16-token probe 不因推理预算耗尽而增加上限或把空文本视为成功；目录声明 reasoning off 不受支持时使用 provider default，并记录这一事实，不冒充已关闭推理。
+连接测试与 auth-status 现有独立 requestId 和请求终态；operation worker 的实际 SDK 请求、HTTP 错误、reasoning 选择、终态与可见文本是否存在进入相同私有 stderr 通道。stdout 仍只有业务协议，取消与错误路径回收 worker 并有界排空 stderr。probe 在请求前按 [Pi 输出预算规则](./pi-execution-layer.done.md) 选定上限，使用服务端默认思考行为，并以非空助手文本作为生成验证证据。
 
 正文与工具上下文属于私人开发证据，凭据脱敏、图片省略，普通低敏 SQLite 和剪贴板导出不读取它们；非流式 `ai_complete_text_chat` 不在详细日志范围内。文件位置、7 天 / 200 请求 / 64 MiB / 单请求 4 MiB 预算、截断解释与 `npm run ops:chat-diagnostics -- --latest` 用法统一见 [本机诊断架构](../local-diagnostics.done.md)。
 

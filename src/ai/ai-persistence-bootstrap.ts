@@ -7,7 +7,7 @@ import {
 	type AiSettingsStore,
 	createStorageAiSettingsStore,
 } from "./ai-settings-store";
-import { createTauriAppScopedAiSettingsStore } from "./ai-settings-persistence";
+import { createTauriAppScopedAiSettingsStore, type AiSettingsLoadStage } from "./ai-settings-persistence";
 import { listenForAiSettingsReloadRequests } from "./ai-settings-reload-signal";
 import { createTauriLocalFileAiCredentialIntentDriver } from "./ai-tauri-credential-persistence";
 import { isTauriRuntime } from "../shell/runtime-environment";
@@ -46,7 +46,15 @@ export interface AiPersistenceDegraded {
 	status: "degraded";
 	origin: "app-local-data";
 	reason: AiPersistenceFailureReason;
+	/** First failed canonical read boundary. Raw errors are intentionally discarded. */
+	failureSource?: AiPersistenceFailureSource;
+	failureStage?: AiPersistenceFailureStage;
 }
+
+export type AiPersistenceFailureSource = "settings" | "credentials";
+export type AiPersistenceFailureStage = AiSettingsLoadStage
+	| "credential-ref-list"
+	| "unknown";
 
 export type AiPersistenceOutcome = AiPersistenceReady | AiPersistenceDegraded;
 
@@ -58,7 +66,7 @@ export interface AiPersistenceBootstrapHandle {
 	whenReady(): Promise<AiPersistenceReady>;
 	subscribe(listener: (outcome: AiPersistenceOutcome) => void): () => void;
 	/** degraded 时重新加载 canonical；ready 状态下是 no-op。 */
-	retry(): void;
+	retry(): Promise<AiPersistenceOutcome>;
 }
 
 export interface BootstrapAiPersistenceOptions {
@@ -113,7 +121,22 @@ function sameOutcome(
 	}
 	return previous.status === "degraded" && next.status === "degraded"
 		? previous.reason === next.reason
+			&& previous.failureSource === next.failureSource
+			&& previous.failureStage === next.failureStage
 		: true;
+}
+
+function failureStageFor(
+	error: unknown,
+	failureSource: AiPersistenceFailureSource,
+): AiPersistenceFailureStage {
+	if (failureSource === "credentials") return "credential-ref-list";
+	if (typeof error !== "object" || error === null) return "unknown";
+	const stage = (error as { failureStage?: unknown }).failureStage;
+	return stage === "settings-file-reload"
+		|| stage === "settings-initial-migration"
+		? stage
+		: "unknown";
 }
 
 function resolveBrowserSettingsStorage(
@@ -155,10 +178,15 @@ export function createDefaultAiPersistenceStores(): {
 	settings: Promise<AiSettingsStore>;
 	credentials: Promise<AiCredentialStore>;
 } {
+	let settingsLoadStage: AiSettingsLoadStage = "settings-file-reload";
+	const settings = createTauriAppScopedAiSettingsStore({
+		legacyStorage: resolveLegacyStorage(),
+		onLoadStage: (stage) => { settingsLoadStage = stage; },
+	}).catch(() => {
+		throw { failureStage: settingsLoadStage };
+	});
 	return {
-		settings: createTauriAppScopedAiSettingsStore({
-			legacyStorage: resolveLegacyStorage(),
-		}).then((store) => {
+		settings: settings.then((store) => {
 			// ZP-2026-0139：`--reload-ai-settings` 信号到达时重读设置文件；
 			// best-effort，监听失败不影响窗口的其它 AI 能力。
 			void listenForAiSettingsReloadRequests(store).catch(() => undefined);
@@ -205,7 +233,7 @@ export function bootstrapAiPersistence(
 			whenSettled: () => Promise.resolve(ready),
 			whenReady: () => Promise.resolve(ready),
 			subscribe: () => () => undefined,
-			retry: () => undefined,
+			retry: () => Promise.resolve(ready),
 		};
 	}
 
@@ -216,6 +244,7 @@ export function bootstrapAiPersistence(
 	const timeoutMs = options.timeoutMs ?? AI_PERSISTENCE_BOOTSTRAP_TIMEOUT_MS;
 	let outcome: AiPersistenceOutcome | undefined;
 	let attempt = 0;
+	let manualAttempt: Promise<AiPersistenceOutcome> | undefined;
 
 	function publish(next: AiPersistenceOutcome): void {
 		if (sameOutcome(outcome, next)) {
@@ -231,46 +260,65 @@ export function bootstrapAiPersistence(
 		}
 	}
 
-	function loadCanonical(): void {
+	function loadCanonical(): Promise<AiPersistenceOutcome> {
 		const currentAttempt = ++attempt;
 		const isStale = (): boolean => currentAttempt !== attempt;
-
+		const result = createDeferred<AiPersistenceOutcome>();
 		let timedOut = false;
-		const timer: ReturnType<typeof setTimeout> = setTimeout(() => {
-			if (isStale()) {
-				return;
-			}
+		let rejected = false;
+
+		function finish(next: AiPersistenceOutcome): void {
+			result.resolve(next);
+			if (!isStale()) publish(next);
+		}
+
+		const timer = setTimeout(() => {
 			timedOut = true;
-			publish({ status: "degraded", origin: "app-local-data", reason: "timeout" });
+			finish({ status: "degraded", origin: "app-local-data", reason: "timeout" });
 		}, timeoutMs);
 
-		const stores = createCanonicalStores();
-		Promise.all([stores.settings, stores.credentials])
-			.then(([aiSettingsStore, aiCredentialStore]) => {
-				clearTimeout(timer);
-				if (isStale()) {
-					return;
-				}
-				publish({
-					status: "ready",
-					origin: "app-local-data",
-					aiSettingsStore,
-					aiCredentialStore,
-					volatileCredentials: false,
-				});
-			})
-			.catch(() => {
-				clearTimeout(timer);
-				if (isStale() || timedOut) {
-					// 超时已经发布了 degraded；晚到的失败不再覆盖当前状态，
-					// 但也绝不把晚到的失败当作成功。
-					return;
-				}
-				publish({ status: "degraded", origin: "app-local-data", reason: "load-failed" });
+		const rejectLoad = (failureSource?: AiPersistenceFailureSource, error?: unknown): void => {
+			clearTimeout(timer);
+			if (timedOut || rejected) return;
+			rejected = true;
+			finish({
+				status: "degraded",
+				origin: "app-local-data",
+				reason: "load-failed",
+				...(failureSource ? { failureSource, failureStage: failureStageFor(error, failureSource) } : {}),
 			});
+		};
+
+		try {
+			const stores = createCanonicalStores();
+			const settings = stores.settings.catch((error) => {
+				rejectLoad("settings", error);
+				throw error;
+			});
+			const credentials = stores.credentials.catch((error) => {
+				rejectLoad("credentials", error);
+				throw error;
+			});
+			void Promise.all([settings, credentials]).then(
+				([aiSettingsStore, aiCredentialStore]) => {
+					clearTimeout(timer);
+					finish({
+						status: "ready",
+						origin: "app-local-data",
+						aiSettingsStore,
+						aiCredentialStore,
+						volatileCredentials: false,
+					});
+				},
+				() => undefined,
+			);
+		} catch {
+			rejectLoad();
+		}
+		return result.promise;
 	}
 
-	loadCanonical();
+	void loadCanonical();
 
 	return {
 		getOutcome: () => outcome,
@@ -286,10 +334,9 @@ export function bootstrapAiPersistence(
 			};
 		},
 		retry() {
-			if (outcome?.status === "ready") {
-				return;
-			}
-			loadCanonical();
+			if (outcome?.status === "ready") return Promise.resolve(outcome);
+			manualAttempt ??= loadCanonical().finally(() => { manualAttempt = undefined; });
+			return manualAttempt;
 		},
 	};
 }

@@ -6,11 +6,11 @@ use super::routing::{
     resolve_native_ai_api_format, validate_ai_provider_id,
 };
 use super::types::{
-    is_ai_credential_required, AiChatCommandError, AiNativeChatError, AiTextOnlyChatMessage,
-    OpenAiCompatibleChatResult,
+    is_ai_credential_required, AiChatCommandError, AiModelRequestOptions, AiNativeChatError,
+    AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
 };
 
-pub(crate) async fn ai_complete_text_chat_with_preset(
+pub(super) async fn ai_complete_text_chat_with_preset(
     provider_id: String,
     model_id: String,
     api_format: Option<String>,
@@ -20,6 +20,7 @@ pub(crate) async fn ai_complete_text_chat_with_preset(
     enable_pet_action_tools: Option<bool>,
     messages: Vec<AiTextOnlyChatMessage>,
     service_preset_id: Option<String>,
+    model_request_options: AiModelRequestOptions,
 ) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
     complete_text_chat_with_credential_lookup_and_preset(
         provider_id,
@@ -31,6 +32,7 @@ pub(crate) async fn ai_complete_text_chat_with_preset(
         enable_pet_action_tools,
         messages,
         service_preset_id,
+        model_request_options,
         ai_get_local_credential_for_ref,
     )
     .await
@@ -46,6 +48,7 @@ pub(super) async fn complete_text_chat_with_credential_lookup_and_preset(
     enable_pet_action_tools: Option<bool>,
     messages: Vec<AiTextOnlyChatMessage>,
     service_preset_id: Option<String>,
+    model_request_options: AiModelRequestOptions,
     credential_lookup: impl FnOnce(
         Option<String>,
         String,
@@ -168,6 +171,7 @@ pub(super) async fn complete_text_chat_with_credential_lookup_and_preset(
             credential_policy.as_deref(),
             &provider_id,
             &resolved_api_format,
+            model_request_options,
         )
         .await
         .map_err(|error| {

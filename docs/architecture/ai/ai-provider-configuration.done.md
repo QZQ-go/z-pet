@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-26（模型级思考强度配置与 DeepSeek 请求传递）
+> 最后更新：2026-11-30（ZP-2026-0188 模型思考能力与端点映射）
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、图像理解、诊断字段或配置归属变化
 
 ## 职责
@@ -48,7 +48,7 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 
 - 每条 AI 连接的用户自定义显示名，用来让用户区分“这条连接叫什么”，而不是把 provider preset 当成名字
 - 每条 AI 连接 / 共享服务账号下的模型集合；UI 新建账号生成独立 id 与 `credentialRef`，只有用户显式选择已保存服务时才合并模型，不按品牌、名称、地址或模型 ID 猜测账号身份
-- 每条连接的测试模型 `modelId`；它用于连接表单和测试，不决定当前聊天模型。`modelIds` 保留兼容投影，`models: AiConnectionModel[]` 保存来源、`added` 成员资格、启用状态、展示名、远端发现能力、最近发现时间和可选模型级 `apiFormat`。DeepSeek 预设目录中的 Chat Completions 推荐模型（当前为 `deepseek-flash` 与 `deepseek-v4-pro`）另可保存 `thinkingIntensity`，选项为 `auto | off | light | high | max`，旧配置缺少该字段时按 `auto` 处理。已添加停用项为 `added: true, enabled: false`；未添加候选为 `added: false`。无标记旧配置只以原启用状态恢复成员，显式空模型数组是权威，不再从 legacy ID 补回。零模型服务和凭据可保留；备份读取遵守同一规则（ZP-2026-0127）。
+- 每条连接的测试模型 `modelId`；它用于连接表单和测试，不决定当前聊天模型。`modelIds` 保留兼容投影，`models: AiConnectionModel[]` 保存来源、`added` 成员资格、启用状态、展示名、远端发现能力、最近发现时间和可选模型级 `apiFormat`。思考设置单独记录模型的档位、开关或 token 预算。缺少选择的旧配置使用自动。已添加停用项为 `added: true, enabled: false`；未添加候选为 `added: false`。无标记旧配置只以原启用状态恢复成员，显式空模型数组是权威，不再从 legacy ID 补回。零模型服务和凭据可保留；备份读取遵守同一规则（ZP-2026-0127）。
 - 新会话默认模型 `defaultChatModel` 与最近使用模型 `lastUsedModel`，均使用 `{ configurationId, modelId }` 引用，不能只按 provider 或模型字符串识别；具体会话的 `modelSelection` 由聊天历史域持久化
 - 可选图像理解用途 `imageUnderstandingModel`，使用 `{ configurationId, modelId }` 引用，默认未配置；只接受已启用且模型 metadata 显式标记 `supportsVision === true` 的成员，不按名称猜测，也不修改当前聊天模型选择
 - OpenAI-compatible 自定义 API 根路径
@@ -67,7 +67,11 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 
 设置候选还可来自 Pi 随包公共目录。构建期把已注册 provider factory 的 chat model 投影为 `model-catalog-data.json`，生产 worker 通过 protocol 7 `catalog-list` 返回无凭据、稳定排序和 cursor 分页的 `AiModelCatalogDto`。`projectAiModelCatalog` 将其转换为 `source: "catalog"`、`added: false`、`enabled: false` 的候选；已保存模型继续以 `source: "user"` 保留，即使它不再出现在当前快照中。公共目录只提供版本化推荐事实，不证明当前连接的 `/models` 权限或生成能力；连接级 discovery、probe 和 credential policy 仍按连接事实执行。
 
-聊天 worker protocol 10 接收可选 reasoning effort。模型行的「思考强度」仅对 DeepSeek 预设目录中的 Chat Completions 推荐模型开放；「自动」省略 reasoning 覆盖，「轻」映射为 provider 的 `low`。用户显式选择「关闭」时，DeepSeek 请求将 `thinking.type` 设为 `disabled` 并移除 `reasoning_effort`，避免通用 SDK 的显式 effort 序列化再次开启 thinking。
+聊天 worker protocol 11 接收受限的 reasoning effort 与模型级声明式请求 profile。Pi 公共目录中的 `reasoning`、`compat` 和 `thinkingLevelMap` 只有在 provider、服务预设、API 格式及官方 endpoint profile 一致时才投影到已添加模型；未知能力不会推导强度档位。模型设置按配置与模型 ID 保存选择，行内「思考强度」选项取当前 profile 明确声明的档位。旧 DeepSeek 选择继续兼容，其他旧配置缺少选择时按自动处理。
+
+自定义 profile 可声明未知 / 不支持 / 支持、toggle / effort / token-budget 控制类型、可选档位、预算范围和请求体字段映射。映射只允许安全点路径和 JSON primitive，不可修改 model、messages、tools、stream、认证或 URL 字段；profile 与实际模型 ID、服务预设、兼容模式、endpoint profile 和 Base URL 精确绑定。输入 profile 与实际 route 不匹配时不会进入请求，worker 在应用层和 native 边界再次校验。思考开关、强度与 token 预算各自使用独立控件和请求值。填写预算映射时，留空表示自动。目录刷新只更新已有模型的目录能力，保留手动声明、测试记录与选择，磁盘上的并发编辑优先。
+
+「自动」省略 reasoning 覆盖。固定连接测试同样使用 provider 默认行为，不固定请求 `off`，以免不支持关闭的模型被探测参数影响。DeepSeek Chat 的显式「关闭」仍将 `thinking.type` 设为 `disabled` 并移除 `reasoning_effort`。
 
 波次 3 后，`apiFormat` 属于 app-scoped provider settings / route diagnostic 的非敏感配置事实，不属于 credential，也不能随 `.zpet` 套组导出。连接级 `apiFormat` 是默认路线，模型级 `AiConnectionModel.apiFormat` 是可选覆盖；最终请求格式按“模型级覆盖优先，连接级默认其次，provider catalog 默认兜底”解析。OpenAI-compatible 配置默认推导为 `openai-responses`，也可以显式保存 `openai-chat-completions`；OpenCode Go 当前订阅模型固定使用 `openai-chat-completions`；其他 OpenAI-compatible 服务的单个模型仍可手动覆盖为 `anthropic-messages` 以走 `/messages`。Anthropic 配置默认推导为 `anthropic-messages`，也可以显式保存 `anthropic-messages` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线；Gemini 配置默认推导为 `gemini-generate-content`，也可以显式保存 `gemini-generate-content` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线。
 
@@ -90,7 +94,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 1. 连接名称：用户可自定义每条连接的显示名，用于配置列表、总览和当前连接摘要。
 2. 服务选择：「添加模型」先选择 service preset 或显式复用已保存服务，再在同一连续编辑窗口填写认证、地址与模型。底层 provider、默认 endpoint 和请求格式由预设填充；短列表、搜索、「更多服务」、自定义兼容服务和本地服务能力继续保留。复用已有服务保留稳定 id、地址、认证策略与 `credentialRef`，无需重填已保存 Key；新建账号独立保存，允许同名模型跨账号并存。
 3. Model 选择与管理：模型池只汇总 `added` 成员，包含已停用项，每行身份为 `{ configurationId, modelId }`；未添加候选不进入池。搜索覆盖模型名称、Model ID、服务名称和服务商，仅在有多个实际来源时显示服务商筛选。服务商优先使用显式 `servicePresetId`；自定义兼容服务独立归属，不根据 endpoint 猜测品牌。
-   模型行提供思考强度、编辑、测试、删除与启用 / 停用开关，不再有聊天入口与更多菜单；聊天由桌宠 / 托盘 / 控制台入口打开，具体模型在聊天窗口 composer 的模型菜单切换。DeepSeek 预设目录中的 Chat Completions 推荐模型另有统一命名为「思考强度」的行内下拉，提供「自动、关闭、轻、高、最大」并按模型保存。停用项保留配置并可恢复，测试先要求启用；删除允许移除最后一个模型，清理失效的默认 / 最近使用 / 标题模型引用，已有会话保留原引用与历史并提示重选。最后模型删除后保留零模型服务和 Key，便于重新添加；服务级删除在「管理服务商」另行确认凭据去留。
+   模型行提供思考强度、编辑、测试、删除与启用 / 停用开关，不再有聊天入口与更多菜单；聊天由桌宠 / 托盘 / 控制台入口打开，具体模型在聊天窗口 composer 的模型菜单切换。行内控件按已确认的能力显示思考开关、强度或预算。停用项保留配置并可恢复，测试先要求启用；删除允许移除最后一个模型，清理失效的默认 / 最近使用 / 标题模型引用，已有会话保留原引用与历史并提示重选。最后模型删除后保留零模型服务和 Key，便于重新添加；服务级删除在「管理服务商」另行确认凭据去留。
    添加窗口只处理本次选择的新模型，同服务已有模型不重复添加；快速添加支持搜索、刷新和多选，手动 Model ID 输入与之并列。编辑直接进入所点模型的显示名、模型级兼容覆盖与已有 metadata，服务参数可展开维护，并显示共享修改影响的模型。未保存草稿可「保留并关闭 / 放弃修改 / 继续编辑」，保留只限当前窗口内存；Key 不写普通设置。外部修改、删除或切换对象须处理冲突，旧异步结果不能覆盖新编辑目标。
    远端发现只更新草稿中的候选与目录信息，不提前写正式配置，不改变已添加 / 停用成员。候选为 `source: "remote", added: false, enabled: false`；用户选择并提交后才加入池。已有未添加候选 metadata 仍可恢复，远端列表消失也不删除已有模型。发现为空、不支持或失败时保留推荐与手动入口，并给出脱敏的可恢复原因。
    连接级 `discovery` 记录（`AiConnectionDiscoveryRecord`）保存最近一次刷新事实：`lastSeenAt` / `lastRefreshAt`、失败 `errorKind` 与 `statusCode`、`modelCount` 和按排序去重模型 ID 计算的 `catalogVersion`（FNV-1a 摘要，仅用于对比目录是否变化）；成功刷新更新全部字段并清除失败原因，失败只追加原因与时间不清成功事实，端点 / 凭据 / 协议变化时草稿记录整体清除。该记录是“上次刷新发生了什么”，不代表服务端当前目录；最近刷新、目录版本与上次失败原因在表单的模型目录摘要中查看；原服务商「查看概览」对话框已由 [ZP-2026-0182](../../tasks/done/ZP-2026-0182-ai-settings-provider-management-simplification.md) 下线，技术信息进入诊断导出。内置推荐目录携带发布版本 `AI_RECOMMENDED_MODEL_CATALOG_REVISION` 并在推荐区声明“未逐一验证，以服务端实际可用为准”。
@@ -105,13 +109,13 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 ### 设置文件的写入与外部接纳（ZP-2026-0139）
 
-`ai-settings.json` 是桌面 AI 设置的事实源文件：`state` 承载连接与模型选择，`firstRunSetup` 承载首启向导记录。底层 `@tauri-apps/plugin-store` 是整文件内存缓存语义——`save()` 用整个缓存覆盖写文件、文件只在创建 store 时读一次、`store://change` 只在进程内写入时发出，因此"以内存为准整块写回"会吞掉外部（Agent 脚本、运维、其它进程）写入的连接。当前实现按三条规则收口：
+`ai-settings.json` 保存桌面 AI 设置。`state` 承载连接与模型选择，`firstRunSetup` 承载首启向导记录。宿主按用户 profile 定位文件，由 `user_profile_read_settings` 读取快照，`user_profile_write_settings` 核对整份基线后原子提交。各窗口暂存自己的改动，文件只有这条应用内写入路径。
 
-1. **写入前重读**：每次落盘前 `reload({ ignoreDefaults: true })` 再决定写什么。磁盘版本等于上次基线时直接写内存版本；被外部改过时做三方合并（以连接 `id` 为键）：本次改动过的连接以内存为准，没碰过的以磁盘为准（外部新增保留、外部删除采纳）；本次正在编辑、而磁盘上已被外部删除的连接按内存版本写回，不静默丢用户操作。合并结果再过一遍 sanitize，失效的选择引用按既有规则清理。
-2. **同窗口串行**：`state` 与 `firstRunSetup` 是两个 store 实例、同一个文件，"reload → set → save" 经 `src/ai/ai-settings-file-lock.ts` 排队，避免交错时把对方尚未落盘的改动丢掉。队列在真正执行时采样当前内存；保存完成后将 IO 期间后续本地增改删重新合并到落盘结果，旧写入不覆盖新修改，也不把刚接纳的外部新增当作删除。跨窗口仍是非原子的读改写，属已知残余风险。
-3. **显式重载**：进入 AI 设置页时重读；运行中的实例可通过 `z-pet --reload-ai-settings` 收到 `ai-settings-reload-requested` 事件并重读（复用单实例插件的 argv 转发，见 `src-tauri/src/platform/single_instance.rs`），外部写入无需重启即可生效。带该旗标的第二实例只广播事件，不唤起桌宠；启动阶段窗口尚未创建时事件可能丢失，此时启动本身就刚从磁盘读过设置。
+1. **写入前重读**。磁盘状态若已变动，按上次基线、本次改动和最新磁盘状态做三方合并。以连接 ID 为键，本次更新的连接采用本次改动，其他连接采用磁盘版本。结果经现有规则校验并清理失效的选择引用。
+2. **窗口串行与原生 CAS**。连接设置和首启记录的读改写在同一窗口内串行。宿主在写锁内比对基线，发现冲突时拒绝提交。前端重读并有限重试，首启记录仍为 best-effort。
+3. **提交后刷新**。原子写入成功后，宿主发送无数据的 `ai-settings-file-changed` 事件，监听窗口重新读盘。进入 AI 设置也会重读，运行中可用 `z-pet --reload-ai-settings` 接纳停机工具以外的外部编辑。
 
-原生启动先创建本应用的 AppData 根目录，不预写设置文件；Windows 的 Roaming 与诊断使用的 Local 根独立，创建失败只记录固定低敏码并保留降级恢复路径。初次打开也执行严格 `reload → get`：plugin-store 2.4.2 的 load 会忽略初次文件读取错误，不能单凭返回空缓存断言磁盘为空。仅首次从未观察到磁盘数据且收到精确文件不存在错误时按新安装处理，允许首次保存；权限、坏 JSON、目录类型错误或已存在文件随后消失均保留失败，不以缓存覆盖。首启记录保持原有 best-effort / fail-open 行为，但首次 defer / reset 也能创建文件并在重启后读回。
+读盘只在文件缺失时返回空快照。权限错误、坏 JSON 或非普通文件导致加载失败，已观察到的文件随后消失时停止保存。控制台保持 AI 设置只读，手动重试有进行中状态和失败结果。首启记录首次 defer / reset 可以建立设置文件并在重启后读回。
 
 凭据不在接纳范围内：`~/.zpet/credentials.json` 本来就按请求现读磁盘（见 [ai-credential-boundary.done.md](./ai-credential-boundary.done.md)）。
 
@@ -167,14 +171,14 @@ App-scoped store 支持订阅跨 WebView 的 state 变化与显式 refresh；聊
 
 ZP-2026-0089 起连接测试语义由 `src/ai/ai-connection-test-semantics.ts` 的三组契约统一表达，设置表面不得各自拼装：
 
-- **probe 风险披露**（`describeAiConnectionTestRisk`）：当前所有路线的连接测试都是最小生成 probe（固定一句话 prompt）；披露契约与 `AI_CONNECTION_TEST_MAX_PROBE_OUTPUT_TOKENS` 要求请求级 16 token 预算。SDK fallback 使用 `maxOutputTokens`；native Responses 使用 `max_output_tokens: 16`（[ZP-2026-0113](../../tasks/done/ZP-2026-0113-native-responses-connection-probe-contract.md)），chat-completions / Messages / GenerateContent 使用各协议预算。Responses 预算包含可见输出与 reasoning，不保证 16 个可见 token，也不是服务商实际账单的绝对上限；模型候选重试每次都保留预算，不因服务不支持预算而移除它。`/models` 只用于模型发现，不能证明所选模型可生成，因此不作为连接测试终态证据；未来免生成 probe 以 `AiConnectionTestProbeKind` 扩展。设置表面必须在触发前展示披露文案：连接表单页脚常驻披露行（`data-ai-connection-test-risk`）；模型池行触发测试时以 toast 重复披露“真实请求 / 可能消耗额度 / 计入限流”。服务商卡的测试按钮已随 [ZP-2026-0182](../../tasks/done/ZP-2026-0182-ai-settings-provider-management-simplification.md) 下线，测试只挂在模型行。
+- **probe 风险披露**（`describeAiConnectionTestRisk`）。每次生成测试发送一句固定提示，可能消耗额度和计入限流。默认请求预算为 16 token。Pi 的 Chat Completions 路线在服务预设、provider、模型和根地址精确匹配内置目录且模型标记支持推理时，请求预算为 256 token。披露文案与 worker 共享 `src/ai/ai-connection-probe-budget.json`。Responses 的 `max_output_tokens` 包含可见输出和推理。SDK fallback 使用 `maxOutputTokens`，候选兼容重试各自保留预算。`/models` 用于模型发现，生成验证由 probe 提供。连接表单页脚（`data-ai-connection-test-risk`）及模型行触发时的 toast 承载披露。模型行测试入口从 [ZP-2026-0182](../../tasks/done/ZP-2026-0182-ai-settings-provider-management-simplification.md) 起承接原服务商卡片的测试动作。
 - **连接验证状态**（`resolveAiConnectionVerification`）：五态互斥契约——`saved`（必填 Key 未保存且无测试记录）/ `unverified` / `verified` / `recent-failure` / `credential-unreadable`，优先级为凭据不可读 > 最近测试失败 > 已验证 > 缺 Key 已保存 > 未验证。测试是历史事实，凭据缺失不掩盖它（可用性由凭据行与 readiness 表达）；同步凭据检查只有 configured/missing，异步读取失败（凭据不可读）由聊天 readiness 的 blocked+可重试表达。设置页自 ZP-2026-0182 起不再在服务商行展示验证状态：模型池行按逐模型测试记录显示未测试 / 测试中 / 已验证 / 测试失败，五态契约继续由诊断导出与 E2E 场景消费。
 - **失败修复方向**（`resolveAiConnectionFailureRecovery`）：每条失败诊断映射到一个主要修复方向（`api-key` / `base-url` / `model` / `permission` / `api-format` / `network`）与次要方向、脱敏指引文案；403 的 `invalid-credential` 归账号权限，401 归 Key 本身，限流归账号额度侧。连接测试 toast 建议、诊断详情与复制摘要都从该契约取文案与“修复方向”行，控制台不得再各自维护一套错误文案。
 
 测试请求要求：
 
 - 通过 AI Gateway 或 Tauri native command 发起，不能从 UI 直接拼 provider 请求。
-- 显式选中 Pi 的 Chat / Responses 路线通过独立 protocol 7 probe worker，复用聊天与标题的连接 resolver、模型 ID、协议、endpoint 和临时凭据 store；其余保留现有路线。Responses 此时仍需显式 Pi，不改变默认后端。Pi probe 只发一次固定 prompt，请求预算严格为 16，关闭全部工具，不自动改模型、重试 endpoint 或跨后端重放。
+- Pi 通过独立 protocol 7 probe worker 复用聊天与标题的连接 resolver、模型 ID、协议、endpoint 和临时凭据 store。probe 关闭全部工具，对所选模型和端点发出一次有界生成请求。
 - 使用当前 provider settings、当前连接 credential ref 和 credential store。
 - 使用当前 service preset 推导出的 credential policy 判断是否必须提供 API Key；无需 API Key 的本地兼容服务可以跳过 credential lookup 并继续执行 native 诊断。
 - 请求 payload 尽量小，避免消耗大量 token。
@@ -182,7 +186,7 @@ ZP-2026-0089 起连接测试语义由 `src/ai/ai-connection-test-semantics.ts` �
 - SDK 排空由 `AI_CONNECTION_TEST_SDK_PROBE_TIMEOUT_MS`（30s）兜底；native 每个候选 HTTP 请求（含 Responses body 读取）由 Rust `AI_CONNECTION_TEST_TIMEOUT`（10s）约束，候选重试没有共享的 10s 总时限。Responses headers 后挂起归 `request-timeout`，成功正文超限 / 无有效生成证据归已有 `provider-unavailable`；保留 HTTP status 与非 2xx 既有分类，不返回 provider 原始正文或凭据。
 - 返回统一 `AiConnectionDiagnostic`，而不是 provider 原始响应。
 - Pi Responses 以流式 SDK 的完整终态为证据，沿用原生 Responses 的成功语义：事件与 status 一致，且有非空 assistant `output_text` 的 `completed`，或 `max_output_tokens` 导致的 `incomplete`。重复 / 终态后事件、缺失 status、queued / in_progress、refusal-only、reasoning-only 和 user echo 均不能验证成功。公开 SDK hook 要求最终 payload 仍有合法的 16-token 预算；上游认证推断若移除预算，失败关闭，不以无上限请求代替。
-- Pi ready 上限 5 秒，probe 执行上限 30 秒；取消和超时回收 worker，并有界排空私有诊断 stderr。若目录明确声明 reasoning off 不受支持，probe 省略显式 reasoning 并记录 provider default，避免 SDK 自动升级 off；不保证 16 token 内一定出现可见文本。实现与 fixture 不替代各服务商的真实 probe 验收。
+- Pi ready 上限 5 秒，probe 执行上限 30 秒；取消和超时回收 worker，并有界排空私有诊断 stderr。probe 使用服务端默认思考行为和前述输出预算，测试通过仍要求在预算内获得可见文本。
 - 控制台第一层只展示普通摘要和下一步建议，例如“连接正常”“缺少 API Key”“API Key 无效”“模型不可用”“服务暂不可用”“请求超时”；provider、model、兼容模式、endpoint、credential source 和 HTTP status 放入折叠诊断详情。
 - 诊断详情可展示由应用生成的脱敏结构化摘要，字段只能来自下列允许清单和桌宠能力摘要，不能展示 provider 原始响应或任何 secret；复制 / 导出动作统一由控制台诊断页的 `导出诊断` 承接，普通 AI 设置页不保留局部复制按钮。
 
@@ -301,7 +305,8 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src/ai/ai-first-run-setup-persistence.ts`：向导推迟记录的持久化（`ai-settings.json` 独立 key、显式 browser-local、内存实现与 fail-open 解析）
 - `src/chat/pet-chat-demo-responder.ts`：无配置用户的离线演示 responder（确定性回复 + local-rule 动作建议 + 演示披露）
 - `src/chat/pet-chat-bootstrap.ts`：演示模式挂载与配置完成自动恢复（草稿保留）；`src/bootstrap/quick-input-view.ts`：首启决策驱动的向导 / 演示入口
-- `src/ai/ai-persistence-bootstrap.ts`：AI 配置持久化统一 bootstrap（ZP-2026-0084）——settings 与 credential store 的 `ready` / `degraded`（`timeout` / `load-failed`）状态机、晚到结果恢复、`retry()`、窗口级共享实例 `getDefaultAiPersistenceBootstrap()` 和显式 browser-local 通道；控制台 / 聊天 / 快速输入 / 故事 / 默认 responder 兜底都从这里解析，生产路径不回退 WebView localStorage 或内存实现
+- `src/ai/ai-persistence-bootstrap.ts`：AI 配置持久化统一 bootstrap（ZP-2026-0084）——settings 与 credential store 的 `ready` / `degraded`（`timeout` / `load-failed`）状态机、晚到结果恢复、`retry()`、窗口级共享实例 `getDefaultAiPersistenceBootstrap()` 和显式 browser-local 通道；读取失败仅在脱敏诊断中标记先失败的存储来源及固定阶段，不保留底层异常。控制台 / 聊天 / 快速输入 / 故事 / 默认 responder 兜底都从这里解析，生产路径不回退 WebView localStorage 或内存实现
+- `src/ai/ai-settings-store-loader.ts`：通过固定路径的宿主命令读盘和提交设置快照，并监听原生提交后的刷新事件
 - `src/console/ai-settings-configuration-save-flow.ts`：独立账号保存、凭据失败回滚、flush 与草稿恢复、保存后有界顺序验证和取消后续请求
 - `src/console/ai-settings-render-utils.ts`：连接表单的地址可见性、生效地址解析、保存/测试前 URL 校验与预设辅助（ZP-2026-0087）
 - `src/ai/ai-connection-diagnostic.ts`：连接测试的统一脱敏诊断契约

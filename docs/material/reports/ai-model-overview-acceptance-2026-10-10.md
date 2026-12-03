@@ -22,7 +22,7 @@
 ## 原生 WebView 基线与方法
 
 - 最终原生复验时间：2026-10-10 **21:17:43.314**（Asia/Shanghai）；机器报告时间为 `2026-10-10T13:17:43.314Z`。
-- 工作树：`/Users/qzq/Project/z-pet/.worktrees/zp-2026-0116`；分支 `codex/zp-2026-0116-ai-model-overview`。
+- 工作树：`.worktrees/zp-2026-0116`；分支 `codex/zp-2026-0116-ai-model-overview`。
 - 版本：HEAD `135ec4b19889cc4cce119d327f1073fed05a01fd` 加构建时本任务未提交工作区修改。原生报告中的 commit 只表示基线，实际构建包含工作区实现。
 - 环境：macOS **27.0.1**、arm64、Darwin kernel release **27.0.0**、Node **v25.9.0**；本次本机依赖为 `@tauri-apps/api 2.12.2`、`@tauri-apps/cli 2.10.1`。
 - 命令：`npm run ops:ai-release-e2e -- --action connection-entry`。编排先执行 Tauri debug 构建，复用现有 `connection-entry` harness，使用 WebView 与 `ZPET_AI_BACKEND=native`。
@@ -57,8 +57,8 @@
 本轮最终原始报告完整路径如下。它们位于 Git 忽略的本机 QA 目录，可随工作树或本机 QA 清理移除，不保证永久可用；本持久报告保留方法、结果、哈希与覆盖边界。
 
 ```text
-/Users/qzq/Project/z-pet/local/e2e/ai-release-e2e/2026-10-10T13-17-43-314Z/report.json
-/Users/qzq/Project/z-pet/local/e2e/ai-release-e2e/2026-10-10T13-17-43-314Z/report.md
+local/e2e/ai-release-e2e/2026-10-10T13-17-43-314Z/report.json
+local/e2e/ai-release-e2e/2026-10-10T13-17-43-314Z/report.md
 ```
 
 - JSON SHA-256：`db1ae74569490a8e4e78231df212e6ae02cf29fae409e044c1dc50da2ccefd94`。

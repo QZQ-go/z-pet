@@ -14,18 +14,18 @@
 
 ## 桌面 updater 发行门禁（ZP-2026-0161）
 
-正式 Release 由维护者手工触发。提交、合并和 tag 不会上传正式资产或推进更新清单。发行以一个**发布计划**（`ops/release/plans/` 下的 JSON，格式见 `gitea-first-release.example.json`）为唯一输入：版本、源码 commit、应用 identifier、资产目录、当前已公告版本、启用的来源（首期只有一个 Gitea 来源）和它的静态 feed 目标都写在这一份文件里。计划中只记录凭据的环境变量名，拒绝任何内联 token / 密码字段。
+正式 Release 由维护者手工触发。提交、合并和 tag 不会上传正式资产或推进更新清单。发布计划记录版本、源码 commit、应用 identifier、资产目录、当前已公告版本、启用的来源与静态 feed 目标。按[发布计划样板](../../ops/release/plans/gitea-first-release.example.json)创建 `local/release/plans/` 下的 JSON。计划中的凭据字段填写环境变量名，发布进程从环境读取对应的值。
 
 ```bash
 # 1) dry run：校验资产、生成清单，不上传、不改公告
-node ops/release/publish-release.mjs --plan <release-plan.json>
+node ops/release/publish-release.mjs --plan local/release/plans/release.json
 
 # 2) 只读匿名预检：Gitea 版本、仓是否匿名可读、tag 现状、已公开资产能否匿名下载
-node ops/release/publish-release.mjs --plan <release-plan.json> --check-anonymous
+node ops/release/publish-release.mjs --plan local/release/plans/release.json --check-anonymous
 
 # 3) 执行发布（需要 token；stable 需要计划里的 currentVersion）
-export ZPET_GITEA_TOKEN="$(...)"   # 只进受控发布进程环境，不写文件、不写日志
-node ops/release/publish-release.mjs --plan <release-plan.json> --apply
+# 先在受控发布环境设置并导出计划指定的 token 变量
+node ops/release/publish-release.mjs --plan local/release/plans/release.json --apply
 ```
 
 发布顺序固定，脚本逐步推进并在每步留回执：本地资产 → Gitea draft 与附件 → draft 完整性 → 公开 Release → 匿名下载每个资产 → 原子替换静态 `latest.json` → 公网回读清单并按其中的两个平台 URL 重新下载校验。任一步失败都不会把公告指向尚未就绪的资产。
@@ -62,23 +62,23 @@ npm run release:verify-feed -- --feed gitea=https://qzq.zone/z-pet-updates/stabl
 
 发行构建前必须先准备受管 Python 资源（ZP-2026-0158 B）：`npm run build:python` 会按 `ops/authoring/python-runtime.lock.json` 校验并安装到 `src-tauri/resources/authoring/python/`，再由 `bundle.resources` 映射为 `authoring/`。`beforeBuildCommand` 只跑 `npm run build`，不会自动准备或校验该目录：缺失时构建仍成功，但应用内 `authoring_check` 会如实报 `runtime-managed-python: missing`，不计为完整发行。发行前确认 `python-runtime.json` 的版本与目标平台匹配，并按 [ADR 0011](../KB/decisions/0011-managed-python-distribution.md) 在真实安装包上复验组件版本、许可证收集与包体增量（归 ZP-2026-0158 E）。
 
-macOS 使用 `bundle.macOS.signingIdentity: "-"`（ad-hoc）。`@tauri-apps/cli` 2.10.1 的 build 流程只认 `TAURI_SIGNING_PRIVATE_KEY` 的 base64 内容，不读 `TAURI_SIGNING_PRIVATE_KEY_PATH`：
+macOS 使用 `bundle.macOS.signingIdentity: "-"`（ad-hoc）。`@tauri-apps/cli` 2.10.1 通过 `TAURI_SIGNING_PRIVATE_KEY` 读取 base64 编码的私钥。先在受控环境将 `ZPET_UPDATER_KEY_FILE` 和 `ZPET_UPDATER_PASSWORD_FILE` 分别设为密钥文件和口令文件的路径。
 
 ```bash
-export TAURI_SIGNING_PRIVATE_KEY="$(base64 -i "$HOME/.config/z-pet-release/updater/updater.key" | tr -d '\n')"
-export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "$HOME/.config/z-pet-release/updater/updater.key.password")"
+export TAURI_SIGNING_PRIVATE_KEY="$(base64 -i "${ZPET_UPDATER_KEY_FILE:?}" | tr -d '\n')"
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "${ZPET_UPDATER_PASSWORD_FILE:?}")"
 npm run tauri:build:macos
 ```
 
 产物在 `src-tauri/target/release/bundle/`：`macos/z-pet.app`、`macos/z-pet.app.tar.gz` 与 `.sig`、`dmg/z-pet_<version>_aarch64.dmg`。发行构建不得使用 `--no-sign`；构建后必须确认 `.sig` 非空、`codesign -dv` 为 `Signature=adhoc`，并用 `plugins.updater.pubkey` 对 `.app.tar.gz` 验签。CLI 2.10.1 的 `.sig` trusted comment 不含 `version:`，因此 `requireSignedVersion` 目前不能开启。
 
-Windows 发布机不持有私钥，签名在 Mac 上分离完成，不要把私钥复制到 Windows：
+Windows 构建完成后，将 NSIS 安装包交给受控 macOS 签名环境。在该环境中使用同一组路径变量。
 
 ```bash
-# 在持钥机器上，对从 Windows 取回的 .exe 签名（先用 SHA-256 核对同一个文件）
-export TAURI_SIGNING_PRIVATE_KEY="$(base64 -i "$HOME/.config/z-pet-release/updater/updater.key" | tr -d '\n')"
-export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "$HOME/.config/z-pet-release/updater/updater.key.password")"
-npm run tauri -- signer sign -f <z-pet_x.y.z_x64-setup.exe>
+# 核对取回的 NSIS 安装包的 SHA-256，再将其路径设为 ZPET_WINDOWS_INSTALLER
+export TAURI_SIGNING_PRIVATE_KEY="$(base64 -i "${ZPET_UPDATER_KEY_FILE:?}" | tr -d '\n')"
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "${ZPET_UPDATER_PASSWORD_FILE:?}")"
+npm run tauri -- signer sign -f "${ZPET_WINDOWS_INSTALLER:?}"
 ```
 
 CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文件不生效，必须走上面的 base64 环境变量；签名后把 `.sig` 与 `.exe` 一起取回，并用 `plugins.updater.pubkey` 验签。Windows 构建若在本机触发 updater artifacts 而无私钥，`tauri build` 会以非零退出，但可复用的 NSIS 包已落盘；不能把这次 build 当作全流程成功。
@@ -93,7 +93,7 @@ CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文
 - 维护者人工选择待发布的版本、commit 和 stable 渠道；提交、合并和 tag 不得自动创建正式 Release、上传正式资产或推进更新清单。
 - 在受控环境按固定 commit 完成 macOS Apple Silicon 与 Windows x64 构建，并保留构建日志、版本、架构和产物文件名。Windows 构建不依赖已下线的 CI runner。
 - 首版官方渠道为 macOS `.app` / `.dmg` 与 Windows NSIS `.exe`；不上传 MSI，不承诺 Linux 官方更新。macOS 使用 ad-hoc 签名，Windows 不做 Authenticode 签名；这些平台签名边界不能替代 updater `.sig` 硬门禁。
-- 每个平台都必须有安装包、updater artifact 与非空 `.sig`。确认 updater 公钥与当前应用配置一致；私钥、密码和上传凭据只能从 qzq 控制的 CI secret 或受控发布环境取用，工作区、构建产物和发布说明不得出现私钥或密码。当前受控环境为 qzq 本机 `~/.config/z-pet-release/updater/`（仓库外，目录 0700、密钥与密码 0600）；NAS 权限副本位于 `/home/qzq/Work/z-pet/z-pet-release/`（目录 0700、文件 0600，`MANIFEST.sha256` 校验，2026-10-26 完成恢复演练；2026-11-09 从 `/home/qzq/backups/z-pet-release/` 迁移到项目目录并重新校验通过）。该副本与私钥同目录保存口令，信任边界即 Mac 与 NAS 两台机器；不要把该目录纳入云同步或对外分享。CI secret 未配置，手工发布流程不依赖 CI 签名。
+- 每个平台都必须有安装包、updater artifact 与非空 `.sig`。确认 updater 公钥与当前应用配置一致。私钥、口令和上传凭据由维护者在受控发布环境提供。发行验签记录包括校验结果、公开的 key id 与脱敏验收证据。
 - 资产目录必须能被发布计划直接消费：`z-pet_<version>_aarch64.app.tar.gz` 与 `.sig`、`z-pet_<version>_aarch64.dmg`、`z-pet_<version>_x64-setup.exe` 与 `.sig`。缺一个平台、缺签名、混入其它版本文件名或 MSI 时 `publish-release.mjs` 在联网前就失败。
 - 需要单独生成清单（例如只做本地核对或预演）时用：`npm run release:manifests -- --version <version> --artifact-dir <dir> --channel stable --source gitea:gitea:<asset-base-url> --output-dir <manifest-dir>`。冻结的首发只启用一个来源；未启用的来源不需要仓库、URL、凭据或网络。
 

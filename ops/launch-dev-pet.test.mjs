@@ -108,7 +108,7 @@ describe("development AI backend selection", () => {
     expect(identifier).toMatch(/^com\.qzq\.zpet\.agent-2\.[a-f0-9]{10}$/);
     expect(config.identifier).toBe(identifier);
     expect(config.build.devUrl).toBe("http://127.0.0.1:1451");
-    expect(config.build.beforeDevCommand).toContain("--port 1451");
+    expect(config.build.beforeDevCommand).toBe("npm run dev -- --port 1451");
     expect(config.identifier).not.toBe("com.qzq.zpet");
   });
   it("invokes the local Tauri CLI directly without a shell wrapper", () => {

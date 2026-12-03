@@ -99,7 +99,13 @@ export interface PetPreferencesOperations {
       recoverySuiteId?: string;
     },
   ): Promise<PetPreferencesSubmitOutcome>;
-  setActiveSuiteId(suiteId: string): Promise<PetPreferencesSubmitOutcome>;
+  setActiveSuiteId(suiteId: string, options?: { initiatingTaskId?: string; handoffToken?: string; operationId?: string }): Promise<PetPreferencesSubmitOutcome>;
+  runSuiteHandoff(
+		oldSuiteId: string,
+		targetSuiteId: string,
+		options: { initiatingTaskId?: string; handoffToken?: string; operationId?: string } | undefined,
+		commit: () => Promise<PetPreferencesSubmitOutcome>,
+	): Promise<PetPreferencesSubmitOutcome>;
   createSuite(name: string): Promise<PetPreferencesSubmitOutcome>;
   addDefaultSuiteFromTemplate(): Promise<PetPreferencesSubmitOutcome>;
   duplicateActiveSuite(name: string): Promise<PetPreferencesSubmitOutcome>;
@@ -138,6 +144,40 @@ export interface PetPreferencesOperations {
   resetSurfaceEditablePreferences(): Promise<PetPreferencesSubmitOutcome>;
 }
 
+export interface PetSuiteHandoffHooks {
+	createToken?: () => string;
+	/** Atomically blocks new work and resumes an existing handoff to the same target. */
+	begin(oldSuiteId: string, targetSuiteId: string, token: string): Promise<{ token: string; requestIds: readonly string[] }>;
+	/** Returns the old suite's currently active task IDs while the gate is held. */
+	listActiveRequestIds(oldSuiteId: string, targetSuiteId: string, token: string): Promise<readonly string[]>;
+	stopRequest(oldSuiteId: string, requestId: string, token: string): Promise<void>;
+	/** Releases the gate after a confirmed switch or an explicit abandon. */
+	end(oldSuiteId: string, token: string, activeSuiteId?: string): Promise<void>;
+	/** Reconciles gates left by a WebView reload after the canonical preferences commit. */
+	releaseCommitted?(activeSuiteId: string): Promise<void>;
+}
+
+export class PetSuiteHandoffError extends Error {
+	readonly cause?: unknown;
+
+	constructor(
+		readonly oldSuiteId: string,
+		readonly targetSuiteId: string,
+		readonly token: string,
+		readonly phase: 'stop' | 'verify' | 'commit' | 'release',
+		cause?: unknown,
+	) {
+		super(`suite handoff ${phase} failed`);
+		this.name = 'PetSuiteHandoffError';
+		this.cause = cause;
+	}
+}
+
+function createDefaultSuiteHandoffToken(): string {
+	const random = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+	return `suite-handoff-${random}`;
+}
+
 export type PetGalleryBatchDeleteSubmitOutcome =
   | { status: 'committed'; snapshot: PetPreferences; committedRevision: number; summary: PetGalleryBatchDeleteSummary }
   | { status: 'unchanged'; snapshot: PetPreferences; summary: PetGalleryBatchDeleteSummary }
@@ -147,9 +187,108 @@ export type { PetGalleryBatchDeleteSummary } from './pet-gallery-batch-deletion'
 
 export function createPetPreferencesOperations(
   service: PetPreferencesRepositoryService,
-  options: { installedAssetRegistry?: InstalledAssetRegistry } = {},
+	options: { installedAssetRegistry?: InstalledAssetRegistry; suiteHandoff?: PetSuiteHandoffHooks } = {},
 ): PetPreferencesOperations {
   const installedAssetRegistry = options.installedAssetRegistry;
+	const suiteHandoff = options.suiteHandoff;
+	const pendingHandoffs = new Map<string, { token: string; targetSuiteId: string }>();
+
+	async function runSuiteHandoffInternal(
+		oldSuiteId: string,
+		targetSuiteId: string,
+		handoffOptions: { initiatingTaskId?: string; handoffToken?: string; operationId?: string } | undefined,
+		commit: () => Promise<PetPreferencesSubmitOutcome>,
+	): Promise<PetPreferencesSubmitOutcome> {
+		if (!suiteHandoff) return commit();
+		const pending = pendingHandoffs.get(oldSuiteId);
+		if (pending && pending.targetSuiteId !== targetSuiteId) {
+			throw new PetSuiteHandoffError(oldSuiteId, targetSuiteId, pending.token, 'verify',
+				new Error('another suite handoff is awaiting retry'));
+		}
+		if (pending && handoffOptions?.handoffToken && pending.token !== handoffOptions.handoffToken) {
+			throw new PetSuiteHandoffError(oldSuiteId, targetSuiteId, pending.token, 'verify',
+				new Error('handoff token does not match the pending retry'));
+		}
+		let token = pending?.token ?? handoffOptions?.handoffToken ?? handoffOptions?.operationId ?? suiteHandoff.createToken?.() ?? createDefaultSuiteHandoffToken();
+		pendingHandoffs.set(oldSuiteId, { token, targetSuiteId });
+
+		let taskIds: readonly string[];
+		const initiatingTaskId = handoffOptions?.initiatingTaskId;
+		try {
+			const gate = await suiteHandoff.begin(oldSuiteId, targetSuiteId, token);
+			token = gate.token;
+			pendingHandoffs.set(oldSuiteId, { token, targetSuiteId });
+			const canonicalToken = gate.token;
+			const currentlyActive = await suiteHandoff.listActiveRequestIds(oldSuiteId, targetSuiteId, canonicalToken);
+			taskIds = [...new Set([...gate.requestIds, ...currentlyActive])]
+				.filter((taskId) => taskId !== initiatingTaskId);
+		} catch (cause) {
+			throw new PetSuiteHandoffError(oldSuiteId, targetSuiteId, token, 'verify', cause);
+		}
+
+		for (const taskId of taskIds) {
+			try {
+				const activeNow = await suiteHandoff.listActiveRequestIds(oldSuiteId, targetSuiteId, pendingHandoffs.get(oldSuiteId)?.token ?? token);
+				if (!activeNow.includes(taskId)) continue;
+				await suiteHandoff.stopRequest(oldSuiteId, taskId, pendingHandoffs.get(oldSuiteId)?.token ?? token);
+			} catch (cause) {
+				throw new PetSuiteHandoffError(oldSuiteId, targetSuiteId, token, 'stop', cause);
+			}
+		}
+
+		let stillActive: readonly string[];
+		try {
+			stillActive = (await suiteHandoff.listActiveRequestIds(oldSuiteId, targetSuiteId, pendingHandoffs.get(oldSuiteId)?.token ?? token))
+				.filter((taskId) => taskId !== initiatingTaskId);
+		} catch (cause) {
+			throw new PetSuiteHandoffError(oldSuiteId, targetSuiteId, token, 'verify', cause);
+		}
+		if (stillActive.length > 0) {
+			throw new PetSuiteHandoffError(oldSuiteId, targetSuiteId, token, 'verify',
+				new Error(`active tasks remain: ${stillActive.join(', ')}`));
+		}
+
+		let outcome: PetPreferencesSubmitOutcome;
+		try {
+			outcome = await commit();
+		} catch (cause) {
+			throw new PetSuiteHandoffError(oldSuiteId, targetSuiteId, token, 'commit', cause);
+		}
+		if (outcome.status !== 'committed' && outcome.status !== 'unchanged') {
+			// A conflict or unknown commit result keeps the native gate and token so a
+			// caller can safely re-enter the same handoff and reconcile the outcome.
+			return outcome;
+		}
+
+		await releaseCommittedHandoffs(targetSuiteId);
+		return outcome;
+	}
+
+	async function releaseCommittedHandoffs(activeSuiteId: string): Promise<void> {
+		if (!suiteHandoff) return;
+		if (suiteHandoff.releaseCommitted) {
+			try {
+				await suiteHandoff.releaseCommitted(activeSuiteId);
+				for (const [oldSuiteId, pending] of pendingHandoffs) {
+					if (pending.targetSuiteId === activeSuiteId) pendingHandoffs.delete(oldSuiteId);
+				}
+				return;
+			} catch (cause) {
+				const pending = [...pendingHandoffs.entries()].find(([, value]) => value.targetSuiteId === activeSuiteId);
+				if (pending) throw new PetSuiteHandoffError(pending[0], activeSuiteId, pending[1].token, 'release', cause);
+				throw cause;
+			}
+		}
+		for (const [oldSuiteId, pending] of pendingHandoffs) {
+			if (pending.targetSuiteId !== activeSuiteId) continue;
+			try {
+				await suiteHandoff.end(oldSuiteId, pending.token, activeSuiteId);
+				pendingHandoffs.delete(oldSuiteId);
+			} catch (cause) {
+				throw new PetSuiteHandoffError(oldSuiteId, activeSuiteId, pending.token, 'release', cause);
+			}
+		}
+	}
 
   function requireSnapshot(): PetPreferences {
     const snapshot = service.getSnapshot();
@@ -379,20 +518,42 @@ export function createPetPreferencesOperations(
       });
     },
 
-    setActiveSuiteId(suiteId) {
-      return submit({
+			setActiveSuiteId(suiteId, handoffOptions) {
+				const oldSuiteId = requireActiveSuiteId();
+				const commit = () => submit({
         kind: 'app-field',
+        ...(handoffOptions?.operationId ? { operationId: handoffOptions.operationId } : {}),
         fingerprintSource: { operation: 'set-active-suite', suiteId },
-        recompute: (current) => setActiveSuiteInPreferences(current, suiteId),
+        recompute: (current) => {
+					if (current.suiteLibrary.activeSuiteId !== oldSuiteId) {
+						throw new PetPreferencesMutationConflictError('revision-conflict');
+					}
+					return setActiveSuiteInPreferences(current, suiteId);
+				},
       });
+			if (oldSuiteId === suiteId) {
+				return releaseCommittedHandoffs(suiteId).then(commit);
+			}
+			return releaseCommittedHandoffs(oldSuiteId)
+				.then(() => runSuiteHandoffInternal(oldSuiteId, suiteId, handoffOptions, commit));
     },
+			runSuiteHandoff(oldSuiteId, targetSuiteId, handoffOptions, commit) {
+				return releaseCommittedHandoffs(oldSuiteId)
+					.then(() => runSuiteHandoffInternal(oldSuiteId, targetSuiteId, handoffOptions, commit));
+			},
 
     createSuite(name) {
-      return submit({
+      const source = requireSnapshot();
+      const oldSuiteId = source.suiteLibrary.activeSuiteId;
+      const createdSuite = createBlankSuite(source, name);
+      const commit = () => submit({
         kind: 'suite-create',
         fingerprintSource: { operation: 'create-suite', name },
         recompute: (current) => {
-          const suite = createBlankSuite(current, name);
+          if (current.suiteLibrary.activeSuiteId !== oldSuiteId
+					|| current.suiteLibrary.suites.some((suite) => suite.id === createdSuite.id)) {
+					throw new PetPreferencesMutationConflictError('revision-conflict');
+				}
           // 先构造“未切换”的中间态再显式切换，让顶层投影（scheduler、
           // appearance、动作组与四个可选套组投影）完全按新空白套组重派生；
           // 否则旧 active 的顶层值会在保存时经 synchronize 写进新套组。
@@ -401,13 +562,15 @@ export function createPetPreferencesOperations(
               ...current,
               suiteLibrary: {
                 ...current.suiteLibrary,
-                suites: [...current.suiteLibrary.suites, suite],
+                suites: [...current.suiteLibrary.suites, createdSuite],
               },
             },
-            suite.id,
+            createdSuite.id,
           );
         },
       });
+      return releaseCommittedHandoffs(oldSuiteId)
+			.then(() => runSuiteHandoffInternal(oldSuiteId, createdSuite.id, undefined, commit));
     },
 
     addDefaultSuiteFromTemplate() {
@@ -420,33 +583,32 @@ export function createPetPreferencesOperations(
 
     duplicateActiveSuite(name) {
       const sourceSuiteId = requireActiveSuiteId();
-
-      return submit({
+      const source = requireSnapshot();
+      const sourceSuite = requireSuiteById(source, sourceSuiteId);
+      const duplicatedSuite = cloneSuite(sourceSuite, {
+			id: createNextSuiteId(source),
+			name: normalizeSuiteName(name),
+		});
+      const commit = () => submit({
         kind: 'suite-create',
         fingerprintSource: { operation: 'duplicate-suite', sourceSuiteId, name },
         recompute: (current) => {
-          const sourceSuite = current.suiteLibrary.suites.find(
-            (suite) => suite.id === sourceSuiteId,
-          );
-
-          if (!sourceSuite) {
-            throw new PetPreferencesMutationConflictError('target-suite-missing');
+			if (current.suiteLibrary.activeSuiteId !== sourceSuiteId
+				|| current.suiteLibrary.suites.some((suite) => suite.id === duplicatedSuite.id)) {
+				throw new PetPreferencesMutationConflictError('revision-conflict');
           }
-
-          const suite = cloneSuite(sourceSuite, {
-            id: createNextSuiteId(current),
-            name: normalizeSuiteName(name),
-          });
 
           return {
             ...current,
             suiteLibrary: {
-              activeSuiteId: suite.id,
-              suites: [...current.suiteLibrary.suites, suite],
+              activeSuiteId: duplicatedSuite.id,
+              suites: [...current.suiteLibrary.suites, duplicatedSuite],
             },
           };
         },
       });
+      return releaseCommittedHandoffs(sourceSuiteId)
+			.then(() => runSuiteHandoffInternal(sourceSuiteId, duplicatedSuite.id, undefined, commit));
     },
 
     renameActiveSuite(name) {
@@ -464,11 +626,19 @@ export function createPetPreferencesOperations(
     },
 
     deleteSuite(suiteId) {
-      return submit({
+      const source = requireSnapshot();
+      const wasActive = source.suiteLibrary.activeSuiteId === suiteId;
+      const fallbackSuiteId = wasActive
+			? source.suiteLibrary.suites.find((suite) => suite.id !== suiteId)?.id
+			: undefined;
+      const commit = () => submit({
         kind: 'suite-field',
         targetSuiteId: suiteId,
         fingerprintSource: { operation: 'delete-suite', suiteId },
         recompute: (current) => {
+          if (wasActive && current.suiteLibrary.activeSuiteId !== suiteId) {
+				throw new PetPreferencesMutationConflictError('revision-conflict');
+			}
           if (!canDeleteSuite(current, suiteId)) {
             return current;
           }
@@ -496,6 +666,9 @@ export function createPetPreferencesOperations(
           );
         },
       });
+      return wasActive && fallbackSuiteId
+			? releaseCommittedHandoffs(suiteId).then(() => runSuiteHandoffInternal(suiteId, fallbackSuiteId, undefined, commit))
+			: commit();
     },
 
     setConfiguredPetScale(petScale) {

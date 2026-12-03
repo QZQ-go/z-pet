@@ -824,10 +824,10 @@ describe('zpet-fs-asset-store-driver parity', () => {
   });
 
   it('formats asset sources the way convertFileSrc does', () => {
-    expect(appDataAssetPathToSrc('/Users/qzq/a b.png', 'darwin'))
-      .toBe('asset://localhost/%2FUsers%2Fqzq%2Fa%20b.png');
-    expect(appDataAssetPathToSrc('C:\\Users\\qzq\\a.png', 'win32'))
-      .toBe(`http://asset.localhost/${encodeURIComponent('C:/Users/qzq/a.png')}`);
+    expect(appDataAssetPathToSrc('/Users/demo/a b.png', 'darwin'))
+      .toBe('asset://localhost/%2FUsers%2Fdemo%2Fa%20b.png');
+    expect(appDataAssetPathToSrc('C:\\Users\\demo\\a.png', 'win32'))
+      .toBe(`http://asset.localhost/${encodeURIComponent('C:/Users/demo/a.png')}`);
   });
 
   it('removes empty asset directories when an asset is deleted', async () => {

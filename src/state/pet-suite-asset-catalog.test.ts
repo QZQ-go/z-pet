@@ -132,14 +132,14 @@ describe('suite gallery asset catalog', () => {
         [assetId]: {
           type: 'user',
           assetId,
-          src: 'asset://localhost/%2FUsers%2Fqzq%2F.zpet%2Fdata%2Fassets%2Fuploads%2Fimage.webp',
-          hitTestSrc: 'asset://localhost/%2FUsers%2Fqzq%2F.zpet%2Fdata%2Fassets%2Fuploads%2Fimage.webp',
+          src: 'asset://localhost/%2FUsers%2Fdemo%2F.zpet%2Fdata%2Fassets%2Fuploads%2Fimage.webp',
+          hitTestSrc: 'asset://localhost/%2FUsers%2Fdemo%2F.zpet%2Fdata%2Fassets%2Fuploads%2Fimage.webp',
         },
       },
     });
 
     expect(result.galleryItems[0].src).toBe(
-      'asset://localhost/%2FUsers%2Fqzq%2F.zpet%2Fdata%2Fassets%2Fuploads%2Fimage.webp',
+      'asset://localhost/%2FUsers%2Fdemo%2F.zpet%2Fdata%2Fassets%2Fuploads%2Fimage.webp',
     );
     expect(result.changed).toBe(true);
   });

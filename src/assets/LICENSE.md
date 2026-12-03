@@ -1,8 +1,8 @@
-# z-pet 角色素材授权（Character Art Assets License）
+# z-pet 美术素材授权（Artwork Assets License）
 
-本目录（含子目录）中的 z-pet 桌宠角色美术素材——包括小Z（XiaoZ）
-等角色的形象设计、表情与动作帧（如 `pet-xiaoz-*.webp`、
-`pet-feedback-greeting.webp` 等 `pet-*.webp` 文件）——由维护者 qzq 以
+本目录中的 z-pet 桌宠角色美术素材——包括小Z（XiaoZ）等角色的形象设计、
+表情与动作帧（如 `pet-xiaoz-*.webp`、`pet-feedback-greeting.webp` 等
+`pet-*.webp` 文件）——由维护者 qzq 以
 
 **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
 （CC BY-NC-SA 4.0）**
@@ -20,11 +20,18 @@
 
 ## 范围说明
 
-- 本文件只覆盖上述角色美术素材。z-pet 的源代码与文档按仓库根目录的
-  `LICENSE`（MIT）授权，两者互不覆盖。
-- `tauri.svg`、`typescript.svg`、`vite.svg` 等第三方技术图标不是角色
-  素材，保留其各自上游项目的授权条款。
-- 随 z-pet 应用安装包分发的角色素材，对最终用户同样按本许可授权。
+- 本文件覆盖上述角色美术素材，以及 `story/windbell/` 下随仓库分发的
+  28 张风铃镇故事插画。两类素材均按本文件的 CC BY-NC-SA 4.0 条款授权。
+- 风铃镇插画经 AI 生成、人工检查、参考图编辑、裁切和 WebP 导出。其
+  `production.json` 记录生成批次、参考文件和交付哈希。故事插画的许可不
+  会扩大用户导入 `.zpet` 内容的许可范围。
+- z-pet 的源代码、构建脚本和文档按仓库根目录的 `LICENSE`（MIT）授权，
+  与本文件覆盖的美术素材互不覆盖。
+- 第三方 Tauri、Vite、TypeScript 技术图标不在本文件授权范围内。未使用的
+  starter 图标已从当前源码树移除；仍可从 Git 历史取回的旧版本继续适用
+  上游条款，见根目录 `NOTICE.md`。
+- 随 z-pet 应用安装包分发的上述美术素材同样按本许可授权。
+- 文档图片中引用的上述美术素材部分沿用本许可，图中的第三方角色与标识适用其各自条款。
 - Windows 安装向导侧栏图 `src-tauri/windows/installer/sidebar.bmp` 同样按本许可授权：它由小Z素材 `pet-xiaoz-idle.webp` 缩放并与背景合成，合成设计源为 `src-tauri/windows/installer/artwork.html`，可用 `npm run ops:build-installer-artwork` 重出。页眉图 `header.bmp` 只含应用图标与文字，不属于本许可覆盖的角色素材。
 
 ---

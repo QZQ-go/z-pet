@@ -8,7 +8,7 @@ import {
 	validatePiLiveProfile,
 } from './e2e-pi-live-view';
 
-const windowsCiProfile = 'C:\\Users\\QZQ\\AppData\\Roaming\\com.qzq.zpet.ci';
+const windowsCiProfile = 'C:\\Users\\demo\\AppData\\Roaming\\com.qzq.zpet.ci';
 
 describe('Pi live provider acceptance isolation', () => {
 	it('accepts the CI acceptance identity and the dedicated live identity only', () => {
@@ -18,9 +18,9 @@ describe('Pi live provider acceptance isolation', () => {
 	});
 
 	it.each([
-		'C:\\Users\\QZQ\\AppData\\Roaming\\com.qzq.zpet',
-		'C:\\Users\\QZQ\\AppData\\Roaming\\com.qzq.zpet.dev',
-		'C:\\Users\\QZQ\\AppData\\Roaming\\com.qzq.zpet.ci.other',
+		'C:\\Users\\demo\\AppData\\Roaming\\com.qzq.zpet',
+		'C:\\Users\\demo\\AppData\\Roaming\\com.qzq.zpet.dev',
+		'C:\\Users\\demo\\AppData\\Roaming\\com.qzq.zpet.ci.other',
 		'/tmp/comXqzqXzpetXci',
 		'/tmp/com.qzq.zpet.ci/child',
 	])('rejects a non-acceptance profile %s', (value) => {

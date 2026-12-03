@@ -90,11 +90,11 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		return options.preferencesService?.getSnapshot() ?? null;
 	}
 
-	async function resolveTool(request: AssistantHostRequest, result: AppToolResult): Promise<void> {
+	async function resolveTool(request: AssistantHostRequest, result: AppToolResult, targetSuiteId?: string): Promise<void> {
 		if (handled.has(request.id)) return;
 		handled.add(request.id);
 		bundles.delete(request.id);
-		const suiteId = options.getSuiteId();
+		const suiteId = targetSuiteId ?? options.getSuiteId();
 		if (!suiteId) return;
 		try {
 			await client.resolveAppTool(suiteId, request.taskId, request.id, result);
@@ -103,9 +103,9 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		}
 	}
 
-	async function failTool(request: AssistantHostRequest, code: string, receipt?: boolean): Promise<void> {
+	async function failTool(request: AssistantHostRequest, code: string, receipt?: boolean, targetSuiteId?: string): Promise<void> {
 		if (receipt && request.requestId) {
-			const suiteId = options.getSuiteId();
+			const suiteId = targetSuiteId ?? options.getSuiteId();
 			if (suiteId) {
 				try {
 					await client.writeInboxStatus(suiteId, {
@@ -117,7 +117,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 				} catch { /* Receipts are best-effort evidence. */ }
 			}
 		}
-		await resolveTool(request, { ok: false, code });
+		await resolveTool(request, { ok: false, code }, targetSuiteId);
 	}
 
 	function payloadPath(request: AssistantHostRequest): string | null {
@@ -571,18 +571,28 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 			await failTool(request, 'suite-not-found');
 			return;
 		}
+		const originSuiteId = snapshot.suiteLibrary.activeSuiteId;
 		const previousSuiteId = snapshot.suiteLibrary.activeSuiteId;
-		const outcome = await options.preferencesOperations.setActiveSuiteId(target);
+		let outcome;
+		try {
+			outcome = await options.preferencesOperations.setActiveSuiteId(target, { initiatingTaskId: request.taskId });
+		} catch (error) {
+			const code = typeof error === 'object' && error !== null && 'phase' in error
+				? `suite-handoff-${String((error as { phase: unknown }).phase)}-failed`
+				: 'activate-failed';
+			await failTool(request, code, false, originSuiteId);
+			return;
+		}
 		if (outcome.status === 'committed' || outcome.status === 'unchanged') {
 			await resolveTool(request, {
 				ok: true,
 				code: 'ok',
 				suiteId: target,
 				previousSuiteId,
-			});
+			}, originSuiteId);
 			return;
 		}
-		await failTool(request, outcome.status === 'conflict' ? 'revision-conflict' : 'activate-failed');
+		await failTool(request, outcome.status === 'conflict' ? 'revision-conflict' : 'activate-failed', false, originSuiteId);
 	}
 
 	/** Applies an explicit external-skill-source instruction directly (ZP-2026-0183). */

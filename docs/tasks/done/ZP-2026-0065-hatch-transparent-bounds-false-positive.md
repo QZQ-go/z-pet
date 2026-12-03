@@ -24,7 +24,7 @@ Related: docs/tasks/deferred/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md, d
 
 ## 复现
 
-2026-09-21 真实 authoring run（`/Users/qzq/Desktop/z-pet-乌尔比安/hatch-run`，18 个 slot，raw 由 ICU 生图产出，非本缺陷变量）：
+2026-09-21 真实 authoring run（`<authoring run>`，18 个 slot，raw 由 ICU 生图产出，非本缺陷变量）：
 
 ```bash
 cd tools/z-pet-tool
@@ -89,7 +89,7 @@ uv run zpet-hatch qa --run-dir <run>
 
 ## 证据位置
 
-- run 目录：`/Users/qzq/Desktop/z-pet-乌尔比安/hatch-run`（含 `qa/asset-review.json`、`qa/run-summary.json`、`qa/contact-sheet.png`）。属本机临时证据，不入 Git；上表中的数值与复现命令足以在任意 run 上重放。
+- run 目录：`<authoring run>`（含 `qa/asset-review.json`、`qa/run-summary.json`、`qa/contact-sheet.png`）。属本机临时证据，不入 Git；上表中的数值与复现命令足以在任意 run 上重放。
 - 取证使用的未归一化 rembg 输出与合成图位于 `/tmp/zpet-repro`，为临时文件。
 
 ## 收尾记录（2026-09-26）

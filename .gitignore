@@ -11,6 +11,7 @@ node_modules
 dist
 dist-ssr
 /src-tauri/resources/pi/
+/src-tauri/resources/pi.build/
 /src-tauri/resources/pi.building-*/
 /src-tauri/binaries/zpet-node-*
 /src-tauri/binaries/.node-extract-*/
@@ -47,3 +48,6 @@ dist-authoring
 
 # Standalone canonical authoring adapter mirrored from dist-authoring at build time
 /src-tauri/resources/authoring/components/
+
+# Generated from the production frontend bundle
+/src-tauri/resources/dependency-notices/THIRD-PARTY-NOTICES.txt

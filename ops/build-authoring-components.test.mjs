@@ -26,6 +26,13 @@ describe('authoring component distribution build', () => {
 		const manifest = JSON.parse(distManifestBytes.toString('utf8'));
 
 		expect(resourceManifestBytes).toEqual(distManifestBytes);
+		const notices = readFileSync(path.join(distRoot, 'THIRD-PARTY-NOTICES.txt'), 'utf8');
+		expect(notices).toContain('fflate@');
+		expect(notices).toContain(readFileSync(path.join(repoRoot, 'node_modules/fflate/LICENSE'), 'utf8').trimEnd());
+		expect(readFileSync(path.join(resourceRoot, 'THIRD-PARTY-NOTICES.txt'), 'utf8')).toBe(notices);
+		expect(readFileSync(path.join(distRoot, 'zpet-tool-v2-MIT.txt'))).toEqual(
+			readFileSync(path.join(repoRoot, 'ops/authoring/vendor/zpet-tool-v2/LICENSE')),
+		);
 		expect(manifest).toMatchObject({
 			format: 'z-pet-authoring-components',
 			version: 1,
@@ -41,7 +48,7 @@ describe('authoring component distribution build', () => {
 		expect(assembler).toMatchObject({
 			version: '0.3.2',
 			sourceRepository: 'QZQ/z-pet-tool',
-      sourceCommit: '3504e2c093eb8d7bd9380a4bcc105cf8686ff711',
+      sourceCommit: '524ff1a1d69c5abe884e50e8ff1a72c2ec7ef145',
 		});
 		expect(assembler.files).toHaveLength(4);
 

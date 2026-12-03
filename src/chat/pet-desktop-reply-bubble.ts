@@ -5,13 +5,16 @@ import { truncateQuickTurnSummary, type PetQuickTurnSettledPayload } from './pet
  * ZP-2026-0076 Wave 3: desktop reply bubble controller.
  *
  * Pure state machine for the transient desktop reply bubble. It consumes
- * already-settled quick turns (never live streams), dedups by stable message
+ * already-settled turns (never live streams), dedups by stable message
  * identity, keeps a bounded readable summary, expires automatically and
  * remembers nothing across restarts — the chat history stays the only
  * durable record. The main window owns visual placement and hit testing.
  */
 export const PET_REPLY_BUBBLE_TTL_MS = 5_000;
 export const PET_REPLY_BUBBLE_SHOWN_HISTORY_LIMIT = 32;
+
+/** Which window settled the turn; the host keeps quick reply expression pairing to quick turns only (ZP-2026-0194). */
+export type PetDesktopReplyBubbleOrigin = 'quick-input' | 'full-chat';
 
 const OUTCOME_STATUS_LABELS: Record<CompanionTurnOutcome, string> = {
 	completed: '回复',
@@ -29,6 +32,7 @@ export interface PetDesktopReplyBubble {
 	suiteId: string | undefined;
 	settledAt: number;
 	expiresAt: number;
+	origin: PetDesktopReplyBubbleOrigin;
 }
 
 export interface CreatePetDesktopReplyBubbleControllerOptions {
@@ -46,7 +50,7 @@ export interface CreatePetDesktopReplyBubbleControllerOptions {
 
 export interface PetDesktopReplyBubbleController {
 	/** Returns the bubble when the settled event produced a new one, otherwise undefined (duplicate). */
-	offer(payload: PetQuickTurnSettledPayload): PetDesktopReplyBubble | undefined;
+	offer(payload: PetQuickTurnSettledPayload, origin?: PetDesktopReplyBubbleOrigin): PetDesktopReplyBubble | undefined;
 	dismiss(): void;
 	openActive(): void;
 	getActive(): PetDesktopReplyBubble | undefined;
@@ -111,7 +115,7 @@ export function createPetDesktopReplyBubbleController({
 		onBubbleDismissed?.(bubble, reason);
 	}
 
-	function offer(payload: PetQuickTurnSettledPayload): PetDesktopReplyBubble | undefined {
+	function offer(payload: PetQuickTurnSettledPayload, origin: PetDesktopReplyBubbleOrigin = 'quick-input'): PetDesktopReplyBubble | undefined {
 		if (disposed || !isFinite(payload.settledAt)) {
 			return undefined;
 		}
@@ -142,6 +146,7 @@ export function createPetDesktopReplyBubbleController({
 			suiteId: payload.suiteId,
 			settledAt: payload.settledAt,
 			expiresAt: payload.settledAt + resolveTtlMs(),
+			origin,
 		};
 		active = bubble;
 

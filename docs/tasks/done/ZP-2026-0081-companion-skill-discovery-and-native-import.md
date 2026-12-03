@@ -105,7 +105,7 @@ Phase 0–5 已交付：Skill contract / registry / 原生导入 / 聊天装配 
 
 ### Phase 5 — 兼容性与文档收尾
 
-1. 用 `/Users/qzq/.agents/skills/banana-image-gen` 这类真实目录做 copy、symlink、显式调用、依赖缺失和关闭外部源的验收。
+1. 用独立外部 Skill 测试目录验收 copy、symlink、显式调用、依赖缺失与关闭外部源。
 2. 验证大量全局 Skill 在默认设置下不被读取、不进上下文；开启后只有 enabled/auto Skill 进入自动路由。
 3. 验证导入含脚本和绝对路径的 Skill 能保留并显示诊断，现有 assistant 权限仍是唯一执行边界。
 4. 更新 AI 架构、桌宠助理产品说明和相关导航；将已验证的实现事实回填长期文档。
@@ -121,7 +121,7 @@ Phase 0–5 已交付：Skill contract / registry / 原生导入 / 聊天装配 
 - [x] 用户可以让桌宠列出和协助修改 Skill 设置；未经宿主确认不会发生状态写入。
   证据：`skills.list` 本地只读投影 + `skills.set_invocation` / `skills.set_external_discovery` 均为 confirm HostRequest（`host_kind`、plan 与执行器测试）；确认卡只存在于前端 UI。
 - [x] 原生导入保留文件、脚本、绝对路径、未知字段和 copy/symlink 语义，不因这些内容拒绝导入。
-  证据：`import_copy_creates_bounded_snapshot_and_scans`、`import_symlink_follows_origin_and_removal_never_touches_origin`、`unknown_frontmatter_is_preserved_verbatim`、`scan_skill_directory_flags_missing_declared_path_dependencies`（依赖缺失仅诊断）；真实 banana-image-gen 目录复验。
+  证据：`import_copy_creates_bounded_snapshot_and_scans`、`import_symlink_follows_origin_and_removal_never_touches_origin`、`unknown_frontmatter_is_preserved_verbatim`、`scan_skill_directory_flags_missing_declared_path_dependencies`（依赖缺失仅诊断）。原验收使用真实目录，当前可用 `cargo test --manifest-path src-tauri/Cargo.toml --lib external_skill_directory_import_and_discovery` 用临时 fixture 重跑。
 - [x] Skill metadata 与正文按需加载；Skill 数量增加不会导致所有正文每轮注入。
   证据：auto 索引预算（8 个/4000 字符）与 `$name` 才加载正文的装配测试；`chat_snapshot_enforces_total_body_budget` 覆盖总量预算。
 - [x] Skill 内容不能绕过现有 `approval / full` 权限、工具白名单、任务取消和审计记录。
@@ -145,7 +145,7 @@ Phase 0–5 已交付：Skill contract / registry / 原生导入 / 聊天装配 
 
 - 外部格式参考：[ZCode Skill 文档](https://zcode.z.ai/en/docs/skill)。
 - 外部发现/导入参考：[OpenBitFun external AI work sources](https://github.com/GCWing/OpenBitFun/blob/main/docs/architecture/extensions/external-ai-work-sources-design.md)。
-- 本机参考目录：`/Users/qzq/.agents/`，仅作为 Skill 形态和依赖边界的参考，不作为 z-pet 的运行时事实源。
+- 本机参考目录：`~/.agents/`，仅作为 Skill 形态和依赖边界的参考，不作为 z-pet 的运行时事实源。
 - 当前代码入口：[pet-chat-ai-responder](../../../src/chat/pet-chat-ai-responder.ts)、[Pi agent](../../../ops/pi/agent.mjs)、[Pi transport](../../../src-tauri/src/commands/ai/pi_transport.rs)、[assistant app tools](../../../src-tauri/src/commands/assistant/app_tools.rs)、[Hatch tasks](../../../src-tauri/src/commands/hatch_tasks/)。
 
 ## 长期结论回填

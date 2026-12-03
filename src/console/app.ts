@@ -4,6 +4,7 @@ import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import {
 	createBrowserLocalAiPersistenceOutcome,
 	type AiPersistenceBootstrapHandle,
+	type AiPersistenceDegraded,
 	type AiPersistenceReady,
 } from "../ai/ai-persistence-bootstrap";
 import {
@@ -38,6 +39,7 @@ import { openPetAssistantSpaceWindow } from "../shell/pet-assistant-space-window
 import { createPetConsoleToastController } from "./pet-console-toast";
 import { mountPetTheme } from "../pet-theme";
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
+import type { PetSuiteHandoffHooks } from "../state/pet-preferences-service-operations";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 import { renderConsoleMarkup } from "./app-rendering";
 import { createConsoleRenderModel } from "./app-render-model";
@@ -127,6 +129,7 @@ interface MountPetConsoleAppOptions {
 	aiPersistenceBootstrap?: AiPersistenceBootstrapHandle;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
+	aiModelCatalogLoader?: import("../ai/ai-tauri-model-catalog-runner").AiModelCatalogRunner;
 	aiFailureDiagnosticsProvider?: () => Promise<readonly AiFailureDiagnosticSummary[]>;
 	diagnosticReportSaver?: (reportJson: string) => Promise<SaveDiagnosticReportResult>;
 	bundledGalleryItems?: readonly BundledSystemGalleryItem[];
@@ -140,6 +143,8 @@ interface MountPetConsoleAppOptions {
 	appUpdateService?: AppUpdateService;
 	/** 空间管理客户端；桌面默认走原生，smoke / 测试可注入隔离实现。 */
 	spaceAdminClient?: AssistantSpaceAdminClient;
+	/** 原生套组切换交接边界；可注入确定性 hook 验证确认与重试流程。 */
+	suiteHandoff?: PetSuiteHandoffHooks;
 	/** Skill 注册表客户端；桌面默认走原生，smoke / 测试可注入隔离实现。 */
 	skillRegistryClient?: PetSkillRegistryClient | null;
 }
@@ -181,6 +186,7 @@ export async function mountPetConsoleApp(
 		aiPersistenceBootstrap,
 		aiConnectionTester: aiConnectionTesterOption,
 		aiModelDiscoverer: aiModelDiscovererOption,
+		aiModelCatalogLoader: aiModelCatalogLoaderOption,
 		aiFailureDiagnosticsProvider,
 		diagnosticReportSaver = (json) => saveDiagnosticReportFile(json),
 		bundledGalleryItems = [],
@@ -188,6 +194,7 @@ export async function mountPetConsoleApp(
 		suitePackageImporter = createDefaultSuitePackageImporter(),
 		installedAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 		installedAssetRegistry,
+		suiteHandoff,
 		appDataAssetStoreDriver,
 		memoryClient,
 		licenseNoticesRevealer = revealBundledLicenseNotices,
@@ -215,6 +222,7 @@ export async function mountPetConsoleApp(
 	const bootstrap = await bootstrapPetPreferences({
 		...(injectedRepository ? { repository: injectedRepository } : {}),
 		installedAssetRegistry,
+		suiteHandoff,
 		onDiagnostic: (event) => {
 			recordRendererDiagnostic({
 				surface: "console",
@@ -256,11 +264,29 @@ export async function mountPetConsoleApp(
 	let aiSettingsStore: AiSettingsStore | undefined;
 	let aiCredentialStore: AiCredentialStore | undefined;
 	let aiPersistenceFailureReason: string | undefined;
+	let aiPersistenceRetryState: "pending" | "failed" | "timeout" | undefined;
+	let lastAiPersistenceFailureSignature: string | undefined;
 	let aiWiring: ReturnType<typeof resolveConsoleAiSettingsWiring> | undefined;
 	let consoleDisposed = false;
 	let aiSettingsMounted = false;
 	let aiSettingsRenderQueued = false;
 	let unsubscribeAiSettings: (() => void) | undefined;
+	function recordAiPersistenceDegraded(outcome: AiPersistenceDegraded): void {
+		const signature = `${outcome.reason}:${outcome.failureSource ?? ""}:${outcome.failureStage ?? ""}`;
+		if (signature === lastAiPersistenceFailureSignature) return;
+		lastAiPersistenceFailureSignature = signature;
+		recordRendererDiagnostic({
+			surface: "console",
+			category: "ai-persistence-bootstrap-degraded",
+			severity: "warn",
+			message: "console AI persistence bootstrap degraded; AI settings stay read-only",
+			payload: {
+				reason: outcome.reason,
+				failureSource: outcome.failureSource ?? "unknown",
+				failureStage: outcome.failureStage ?? "unknown",
+			},
+		});
+	}
 	function subscribeAiSettings(store: AiSettingsStore): void {
 		unsubscribeAiSettings?.();
 		unsubscribeAiSettings = store.subscribe?.(() => {
@@ -325,6 +351,7 @@ export async function mountPetConsoleApp(
 			aiCredentialStore: ready.aiCredentialStore,
 			aiConnectionTester: aiConnectionTesterOption,
 			aiModelDiscoverer: aiModelDiscovererOption,
+			aiModelCatalogLoader: aiModelCatalogLoaderOption,
 			});
 	}
 
@@ -348,13 +375,7 @@ export async function mountPetConsoleApp(
 		} else {
 			aiPersistenceFailureReason =
 				outcome?.status === "degraded" ? outcome.reason : "load-failed";
-			recordRendererDiagnostic({
-				surface: "console",
-				category: "ai-persistence-bootstrap-degraded",
-				severity: "warn",
-				message: "console AI persistence bootstrap degraded; AI settings stay read-only",
-				payload: { reason: aiPersistenceFailureReason },
-			});
+			if (outcome?.status === "degraded") recordAiPersistenceDegraded(outcome);
 		}
 	}
 
@@ -405,6 +426,8 @@ export async function mountPetConsoleApp(
 			return;
 		}
 		applyReadyAiPersistence(ready);
+		aiPersistenceRetryState = undefined;
+		lastAiPersistenceFailureSignature = undefined;
 		aiSettingsState = createConsoleAiSettingsState(ready.aiSettingsStore.getSnapshot());
 		if (pendingAiFirstRunSetup) {
 			openAiFirstRunModelSetup();
@@ -423,14 +446,18 @@ export async function mountPetConsoleApp(
 	const unsubscribeAiPersistence = aiPersistenceBootstrap?.subscribe((outcome) => {
 		if (outcome.status === "ready") {
 			restoreAiPersistence(outcome);
-		} else if (aiSettingsStore) {
-			// 重试后仍失败：回到只读失败表面。
-			unsubscribeAiSettings?.();
-			aiSettingsStore = undefined;
-			aiCredentialStore = undefined;
-			aiWiring = undefined;
+		} else {
+			recordAiPersistenceDegraded(outcome);
+			const reasonChanged = aiPersistenceFailureReason !== outcome.reason;
 			aiPersistenceFailureReason = outcome.reason;
-			syncMarkup();
+			if (aiSettingsStore) {
+				// 重试后仍失败：回到只读失败表面。
+				unsubscribeAiSettings?.();
+				aiSettingsStore = undefined;
+				aiCredentialStore = undefined;
+				aiWiring = undefined;
+			}
+			if (reasonChanged && aiSettingsMounted && surfaceState.getSnapshot().activeSection === "ai") syncMarkup();
 		}
 	});
 	const surfaceState = createConsoleSurfaceState({ initialSection });
@@ -514,12 +541,14 @@ export async function mountPetConsoleApp(
 		refreshSpaceManagement = undefined;
 		const aiOverviewPosition = captureAiOverviewUiPosition(root);
 		const navigationHadFocus = root.contains(document.activeElement) && document.activeElement?.closest("[data-console-nav], [data-console-current-suite]");
+		const retryHadFocus = root.contains(document.activeElement) && document.activeElement?.hasAttribute("data-ai-persistence-retry");
 		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
 		actionEditorOncePreviewLifecycle.clear();
 		spaceManagementBinding?.abort();
 
 		consoleMarkupHost.innerHTML = renderCurrentConsoleMarkup();
 		windowShell.syncAfterRender();
+		syncAiPersistenceRetryFeedback();
 		if (navigationHadFocus) {
 			const heading = root.querySelector<HTMLElement>("[data-console-workspace-header] h1");
 			heading?.setAttribute("tabindex", "-1");
@@ -557,13 +586,12 @@ export async function mountPetConsoleApp(
 				aiCredentialStore,
 				aiConnectionTester: aiWiring?.aiConnectionTester,
 				aiModelDiscoverer: aiWiring?.aiModelDiscoverer,
+				aiModelCatalogLoader: aiWiring?.aiModelCatalogLoader,
 				aiPersistenceFailure:
 					aiPersistenceBootstrap && aiPersistenceFailureReason
 						? {
 							reason: aiPersistenceFailureReason,
-							retry: () => {
-								aiPersistenceBootstrap.retry();
-							},
+							retry: () => { void retryAiPersistence(); },
 						}
 						: undefined,
 				aiFirstRunSetupRecordStore,
@@ -598,8 +626,58 @@ export async function mountPetConsoleApp(
 
 		mountLocalDiagnosticExportAction();
 		restoreAiOverviewUiPosition(root, aiOverviewPosition);
+		if (retryHadFocus && !root.querySelector('[role="dialog"]')) {
+			root.querySelector<HTMLElement>("[data-ai-persistence-retry], [data-ai-add-model]")?.focus({ preventScroll: true });
+		}
 		mountLicenseNoticesAction();
 		mountAppUpdateActions();
+	}
+
+	function syncAiPersistenceRetryFeedback(): void {
+		const retry = root.querySelector<HTMLButtonElement>("[data-ai-persistence-retry]");
+		const detail = root.querySelector<HTMLElement>("[data-ai-persistence-default-detail]");
+		const status = root.querySelector<HTMLElement>("[data-ai-persistence-retry-status]");
+		if (!retry || !detail || !status) return;
+		const pending = aiPersistenceRetryState === "pending";
+		retry.setAttribute("aria-disabled", String(pending));
+		retry.setAttribute("aria-busy", String(pending));
+		detail.hidden = aiPersistenceRetryState !== undefined;
+		switch (aiPersistenceRetryState) {
+			case "pending":
+				status.textContent = "正在重新加载本机 AI 配置…";
+				break;
+			case "failed":
+				status.textContent = "重试后仍无法读取本机 AI 配置。可在「高级」中导出诊断报告。";
+				break;
+			case "timeout":
+				status.textContent = "重试超时。读取成功后会自动恢复。";
+				break;
+			default:
+				status.textContent = "";
+		}
+	}
+
+	async function retryAiPersistence(): Promise<void> {
+		if (!aiPersistenceBootstrap || aiPersistenceRetryState === "pending") return;
+		aiPersistenceRetryState = "pending";
+		syncAiPersistenceRetryFeedback();
+		const outcome = await aiPersistenceBootstrap.retry();
+		if (consoleDisposed) return;
+		if (outcome.status === "degraded") {
+			aiPersistenceRetryState = outcome.reason === "timeout" ? "timeout" : "failed";
+			recordRendererDiagnostic({
+				surface: "console",
+				category: "ai-persistence-bootstrap-retry",
+				severity: "warn",
+				message: "console AI persistence retry did not become ready",
+				payload: {
+					reason: outcome.reason,
+					failureSource: outcome.failureSource ?? "unknown",
+					failureStage: outcome.failureStage ?? "unknown",
+				},
+			});
+		}
+		syncAiPersistenceRetryFeedback();
 	}
 
 	let appUpdateActionsBinding: AbortController | undefined;

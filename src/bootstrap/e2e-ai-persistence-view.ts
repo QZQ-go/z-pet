@@ -114,7 +114,6 @@ const E2E_FIXTURE_TOKEN = ['zpet', 'e2e', 'loopback', 'token'].join('-');
 const E2E_FIXTURE_STALE_TOKEN = ['zpet', 'e2e', 'loopback', 'stale', 'token'].join('-');
 
 const OBSERVE_READY_EVENT = 'z-pet://e2e/ai-observe-ready';
-const OBSERVE_REFRESH_EVENT = 'z-pet://e2e/ai-observe-refresh';
 const OBSERVE_DONE_EVENT = 'z-pet://e2e/ai-observe-done';
 const SECONDARY_WINDOW_TIMEOUT_MS = 60_000;
 const CONNECTION_ENTRY_READY_EVENT = 'z-pet://e2e/connection-entry-ready';
@@ -1227,20 +1226,24 @@ async function runCrossWindowAction(
 		await credentialStore.setCredential(saved.credentialRef, E2E_FIXTURE_TOKEN);
 		await flush?.();
 
-		secondary = await openSecondaryE2EWindow('pet-chat', {
-			action: 'observe',
-			'target-service': E2E_RELEASE_CROSS_WINDOW_SERVICE,
-		});
-		const ready = await waitForEvent<{ modelId?: string; credentialStatus?: string }>(OBSERVE_READY_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
+		const [ready] = await Promise.all([
+			waitForEvent<{ modelId?: string; credentialStatus?: string }>(OBSERVE_READY_EVENT, SECONDARY_WINDOW_TIMEOUT_MS),
+			openSecondaryE2EWindow('pet-chat', {
+				action: 'observe',
+				'target-service': E2E_RELEASE_CROSS_WINDOW_SERVICE,
+			}).then((createdWindow) => { secondary = createdWindow; }),
+		]);
 		recorder.equal('cross-window:initial-model', 'loopback-primary', ready.modelId ?? 'none');
 		recorder.equal('cross-window:initial-credential', 'configured', ready.credentialStatus ?? 'none');
 
-		// 主窗口改写选模（canonical 变更）并定向要求第二窗口刷新读取。
-		store.setLastUsedModel({ configurationId: saved.id, modelId: 'loopback-secondary' });
-		await flush?.();
-		await secondary.emit(OBSERVE_REFRESH_EVENT, { targetService: E2E_RELEASE_CROSS_WINDOW_SERVICE });
-		const done = await waitForEvent<{ modelId?: string; credentialStatus?: string; connectionTestOk?: boolean; nativeCredentialPresent?: boolean }>(OBSERVE_DONE_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
-		recorder.equal('cross-window:refreshed-model', 'loopback-secondary', done.modelId ?? 'none');
+		const [done] = await Promise.all([
+			waitForEvent<{ modelId?: string; credentialStatus?: string; connectionTestOk?: boolean; nativeCredentialPresent?: boolean }>(OBSERVE_DONE_EVENT, SECONDARY_WINDOW_TIMEOUT_MS),
+			(async () => {
+				store.setLastUsedModel({ configurationId: saved.id, modelId: 'loopback-secondary' });
+				await flush?.();
+			})(),
+		]);
+		recorder.equal('cross-window:model-updated-by-file-notification', 'loopback-secondary', done.modelId ?? 'none');
 		recorder.equal('cross-window:refreshed-credential', 'configured', done.credentialStatus ?? 'none');
 		recorder.equal('cross-window:refreshed-native-credential', true, done.nativeCredentialPresent ?? null);
 		recorder.equal('cross-window:connection-test-from-chat-window', true, done.connectionTestOk ?? null);
@@ -1709,9 +1712,8 @@ async function runConnectionEntryAction(
 // ---------------------------------------------------------------------------
 // ZP-2026-0084 / ZP-2026-0093：隔离 profile 故障注入
 //
-// 读 / 写权限失败由编排脚本在隔离 profile 的设置文件上真实注入（POSIX chmod /
-// Windows icacls、attrib），前端只做断言；"加载超时"没有对应的文件系统手段，
-// 由 `e2e-ai-persistence-fault.ts` 在生产 canonical store seam 上延迟 / 挂起。
+// 编排脚本在隔离 profile 的设置文件或目录上模拟读写权限拒绝（POSIX chmod /
+// Windows icacls、attrib）。加载超时由 `e2e-ai-persistence-fault.ts` 延迟或挂起读取。
 // 两条路径都走生产 bootstrap 状态机与真实控制台表面。
 // ---------------------------------------------------------------------------
 
@@ -1977,8 +1979,15 @@ async function runFaultReadDeniedAction(root: HTMLElement): Promise<void> {
 		recorder.equal('read-denied:console-canonical-hidden', 0, degradedPanel.serviceChips.length);
 
 		// 故障仍在：重试必须继续降级，不能把"又失败一次"渲染成可用。
-		root.querySelector<HTMLButtonElement>('[data-ai-persistence-retry]')?.click();
-		await sleep(600);
+		const retryButton = root.querySelector<HTMLButtonElement>('[data-ai-persistence-retry]');
+		retryButton?.click();
+		recorder.equal('read-denied:console-retry-busy', 'true', retryButton?.getAttribute('aria-busy') ?? 'missing');
+		const retryStatus = await waitForCondition(
+			() => root.querySelector<HTMLElement>('[data-ai-persistence-retry-status]')?.textContent ?? '',
+			(value) => value.includes('重试后仍无法读取'),
+			'console retry result',
+		);
+		recorder.equal('read-denied:console-retry-result-visible', true, retryStatus.length > 0);
 		const retriedOutcome = faulted.handle.getOutcome();
 		recorder.equal('read-denied:retry-still-degraded', 'degraded', retriedOutcome?.status ?? 'none');
 		recorder.equal('read-denied:retry-keeps-reason', 'load-failed',
@@ -2019,8 +2028,8 @@ async function runFaultReadDeniedAction(root: HTMLElement): Promise<void> {
 }
 
 /**
- * 磁盘写入失败（真实 EACCES）：隔离 profile 的 `data/settings/ai-settings.json` 被编排
- * 脚本改成只读。读取仍然 ready，但保存必须显式失败、草稿保留、磁盘记录不变，
+ * 磁盘写入失败（真实 EACCES）：编排脚本禁止隔离 profile 的设置提交。
+ * 读取仍然 ready，但保存必须显式失败、草稿保留、磁盘记录不变，
  * 重读后失败的那条连接不得"看起来已保存"。
  */
 async function runFaultWriteDeniedAction(root: HTMLElement): Promise<void> {
@@ -2105,7 +2114,7 @@ async function runFaultWriteDeniedAction(root: HTMLElement): Promise<void> {
  */
 async function runFaultRestartConsistentAction(root: HTMLElement): Promise<void> {
 	const recorder = new E2eRecorder();
-	let unmountConsole: (() => void) | undefined;
+	let secondary: WebviewWindow | undefined;
 	try {
 		const faulted = createFaultedAiPersistenceBootstrap(readAiPersistenceFaultParam());
 		const outcome = await faulted.handle.whenSettled();
@@ -2126,16 +2135,23 @@ async function runFaultRestartConsistentAction(root: HTMLElement): Promise<void>
 		const refs = await listCredentialRefs();
 		recorder.equal('restart-consistent:credential-ref-listed', true, refs.includes(String(facts.credentialRef)));
 
-		unmountConsole = await mountFaultConsole(root, faulted.handle);
-		const panel = await waitForCondition(() => readConsoleAiPanel(root), (state) => state.addModel, 'ready console surface');
-		recorder.equal('restart-consistent:console-ready-surface', false, panel.failure);
+		const consoleDone = waitForEvent<{
+			role: string;
+			panel?: ConsoleAiPanelState;
+			error?: string;
+		}>(OBSERVE_DONE_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
+		secondary = await openSecondaryE2EWindow('pet-console', { action: 'observe', role: 'settings' });
+		const observed = await consoleDone;
+		recorder.equal('restart-consistent:console-observed', 'settings', observed.role);
+		recorder.equal('restart-consistent:console-bootstrap-error', 'none', observed.error ?? 'none');
+		recorder.equal('restart-consistent:console-ready-surface', true, observed.panel?.addModel === true && !observed.panel.failure);
 		recorder.equal('restart-consistent:console-shows-baseline', true,
-			panel.serviceChips.some((chip) => chip.includes(E2E_FAULT_BASELINE_SERVICE)));
+			observed.panel?.serviceChips.some((chip) => chip.includes(E2E_FAULT_BASELINE_SERVICE)) ?? false);
 		recorder.equal('restart-consistent:console-hides-denied-write', false,
-			panel.serviceChips.some((chip) => chip.includes(E2E_FAULT_WRITE_DENIED_SERVICE)));
+			observed.panel?.serviceChips.some((chip) => chip.includes(E2E_FAULT_WRITE_DENIED_SERVICE)) ?? false);
 
-		unmountConsole();
-		unmountConsole = undefined;
+		await closeSecondaryWindow(secondary);
+		secondary = undefined;
 		await report(root, {
 			status: recorder.allOk() ? 'fault-restart-consistent-ok' : 'fault-restart-consistent-failed',
 			operation: 'fault-restart-consistent',
@@ -2143,7 +2159,7 @@ async function runFaultRestartConsistentAction(root: HTMLElement): Promise<void>
 			facts,
 		});
 	} catch (error) {
-		unmountConsole?.();
+		await closeSecondaryWindow(secondary);
 		await report(root, {
 			status: 'fault-restart-consistent-error',
 			operation: 'fault-restart-consistent',
@@ -2241,45 +2257,52 @@ async function runObserveRole(root: HTMLElement, fixtureBase: string | null): Pr
 		await trace('bootstrap-ready');
 		const { aiSettingsStore } = outcome;
 
+		if (role === 'settings') {
+			const unmount = await mountFaultConsole(root, bootstrap);
+			try {
+				const panel = await waitForCondition(() => readConsoleAiPanel(root), (state) => state.addModel, 'ready pet-console AI settings');
+				await reportToMainWindow(OBSERVE_DONE_EVENT, { role, panel });
+			} finally {
+				unmount();
+			}
+			return;
+		}
+
 		if (role === 'chat') {
-			// 先注册刷新监听再宣告 ready，避免主窗口的刷新事件早于监听注册。
-			const refreshPromise = waitForEvent<unknown>(OBSERVE_REFRESH_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
 			root.dataset.e2eAiPersistenceStatus = 'observe-loaded';
-			const configuration = await findTargetConfiguration(aiSettingsStore, targetService);
+			const configuration = targetService ? findConfigurationByServiceName(aiSettingsStore, targetService) : undefined;
+			if (!configuration || !aiSettingsStore.subscribe) throw new Error('target settings subscription unavailable');
 			const selection = resolveAiModelSelection(aiSettingsStore, undefined);
-			const modelId = selection && selection.id === configuration?.id ? selection.modelId : configuration?.modelId;
+			const modelId = selection?.id === configuration.id ? selection.modelId : configuration.modelId;
+			// The production subscription rereads the file after the native commit event.
+			let connectionChanged!: (modelId: string) => void;
+			const changedModel = new Promise<string>((resolveChange) => { connectionChanged = resolveChange; });
+			const unsubscribe = aiSettingsStore.subscribe(() => {
+				const model = aiSettingsStore.getLastUsedModel();
+				if (model?.configurationId === configuration.id && model.modelId !== modelId) {
+					connectionChanged(model.modelId);
+				}
+			});
+			window.addEventListener('beforeunload', unsubscribe, { once: true });
+
 			// pet-chat 窗口按边界拿不到 refs 枚举；凭据存在性走原生 boolean 预检。
-			const nativePresent = configuration
-				? await nativeCredentialPresent(configuration.providerId, configuration.credentialRef)
-				: null;
+			const nativePresent = await nativeCredentialPresent(configuration.providerId, configuration.credentialRef);
 			const credentialStatus = nativePresent === true ? 'configured' : nativePresent === false ? 'missing' : 'unavailable';
 			await reportToMainWindow(OBSERVE_READY_EVENT, { role, modelId, credentialStatus });
-			await trace('ready-emitted', modelId ?? 'none');
+			await trace('ready-emitted', modelId);
 
-			await refreshPromise;
-			await aiSettingsStore.refresh?.();
-			await aiSettingsStore.flush?.().catch(() => undefined);
-			const refreshedConfiguration = await findTargetConfiguration(aiSettingsStore, targetService);
-			const refreshedSelection = resolveAiModelSelection(aiSettingsStore, undefined);
-			const refreshedModelId = refreshedSelection && refreshedSelection.id === refreshedConfiguration?.id
-				? refreshedSelection.modelId
-				: refreshedConfiguration?.modelId;
-			const refreshedCredentialStatus = refreshedConfiguration
-				? (await nativeCredentialPresent(refreshedConfiguration.providerId, refreshedConfiguration.credentialRef)) === true
-					? 'configured'
-					: 'missing'
-				: 'missing';
-			const refreshedNativePresent = refreshedConfiguration
-				? await nativeCredentialPresent(refreshedConfiguration.providerId, refreshedConfiguration.credentialRef)
-				: null;
+			const refreshedModelId = await changedModel;
+			unsubscribe();
+			window.removeEventListener('beforeunload', unsubscribe);
+			const refreshedNativePresent = await nativeCredentialPresent(configuration.providerId, configuration.credentialRef);
 			// 从 pet-chat 窗口发起一次真实连接测试（该 label 允许凭据解析）。
 			let connectionTestOk = false;
-			if (refreshedConfiguration && fixtureBase) {
+			if (fixtureBase) {
 				const diagnostic = await runConnectionTest({
 					providerId: 'openai-compatible',
-					modelId: refreshedModelId ?? refreshedConfiguration.modelId,
+					modelId: refreshedModelId,
 					apiFormat: 'openai-chat-completions',
-					credentialRef: refreshedConfiguration.credentialRef,
+					credentialRef: configuration.credentialRef,
 					credentialPolicy: 'required',
 					baseURL: fixtureScenarioUrl(fixtureBase, 'guarded', '/v1'),
 				});
@@ -2288,7 +2311,7 @@ async function runObserveRole(root: HTMLElement, fixtureBase: string | null): Pr
 			await reportToMainWindow(OBSERVE_DONE_EVENT, {
 				role,
 				modelId: refreshedModelId,
-				credentialStatus: refreshedCredentialStatus,
+				credentialStatus: refreshedNativePresent ? 'configured' : 'missing',
 				nativeCredentialPresent: refreshedNativePresent,
 				connectionTestOk,
 			});

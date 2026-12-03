@@ -168,7 +168,7 @@ async function main() {
     const fixtureBase = `http://${fixtureAddress.host}:${fixtureAddress.port}`;
     const configPath = join(tempRoot, "tauri.desktop-input.json");
     writeFileSync(configPath, JSON.stringify(createE2eCapabilityOverlay({
-      capabilitiesDirectory: join(ROOT, "src-tauri", "capabilities"), identifier, aiStoreMain: true,
+      capabilitiesDirectory: join(ROOT, "src-tauri", "capabilities"), identifier,
     }), null, 2));
     if (options.dryRun) {
       console.log(JSON.stringify({ runId, identifier, cases: CASES.map(([id]) => id), fixture: "loopback", helper: "macos-native-input-helper.swift" }, null, 2));

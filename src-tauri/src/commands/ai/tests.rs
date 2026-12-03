@@ -202,6 +202,13 @@ fn native_chat_without_openai_base_url_fails_with_missing_base_url() {
                 ..Default::default()
             }],
             None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
         ));
 
         let error = result.expect_err("missing root should fail before any request");
@@ -1096,6 +1103,13 @@ fn native_chat_rejects_too_many_image_parts_before_provider_request() {
         Some("https://api.example.com/v1".to_string()),
         Some(false),
         vec![message],
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
         None,
     ));
 

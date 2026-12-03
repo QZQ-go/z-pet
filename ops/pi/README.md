@@ -64,7 +64,7 @@ cannot borrow resources or sidecars from the original checkout.
 
 ## Manifest Contract
 
-`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 10`,
+`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 11`,
 `sdkVersion: "1.5.2"`, `entrypoint: "worker.mjs"`, `platform: "darwin"` or `"win32"`, and
 `node` contains the override compatibility range (`minVersion: "22.19.0"`,
 `supportedMajors: [22, 24]`) and on supported builds `bundled: true`, exact `version`, Rust
@@ -238,15 +238,25 @@ against a strict per-tool schema before reaching the model, so a malformed host
 reply cannot be presented as success. The worker shares the 64-call work budget; these tools
 never carry credentials, absolute private paths, or raw package bytes.
 
-`skills_read_reference({skillId, path, offset?, limit?, expectedHash?})` is a
+`skills_load({skillId})` reads the entry for a known ID from the current
+chat's Skill directory. Call `skills_list` when the directory omits an ID
+or when investigating a source. The entry page is at most 48 KiB of
+UTF-8 text and the serialized result is at most 64 KiB. Continue with
+`offset: nextOffset` and `expectedFingerprint: fingerprint`. The cursor is
+the byte position in the entry body after removing frontmatter. If a
+continuation returns `skill-changed`, discard the old pages and retry page
+one once. End the read for this turn if the retry fails or the entry changes
+again. An entry over 256 KiB returns `skill-too-large` with both sizes.
+
+`skills_read_reference({skillId, path, offset?, limit?, expectedHash?, expectedFingerprint?})` is a
 read-only host operation for one Markdown/text file under the selected visible,
 ready Skill's `references/` directory. The path is not a generic file path and
-cannot escape that directory. Reads are bounded by line count and content size;
-an offset continuation or chapter jump must include the prior page's `hash` as
-`expectedHash`, and a changed resource fails closed. The result returns the
+stays within that directory. Reads are bounded by line count and 16 KiB per page.
+Pass the guide fingerprint as `expectedFingerprint` to pin its version. An
+offset continuation or chapter jump requires the prior page's `hash` as
+`expectedHash`. A changed resource fails closed. The result carries the
 canonical Skill ID, relative reference path, resource hash, bounded content and
-`nextOffset`/`truncated` metadata. It grants no filesystem permission and does
-not recursively load other references.
+`nextOffset`/`truncated` metadata.
 
 ## Public Web Search
 
@@ -296,16 +306,14 @@ terminal frame, EOF and exit code, and bounds startup, execution and stderr
 draining. Auth-status calls Pi `checkAuth()` with a temporary connection-scoped
 store only for the selected Pi route; its public result is `configured`,
 `missing` or `unavailable`, never a network-availability claim. Probe sends one
-fixed prompt with exactly 16 output tokens and no tools. Responses requires
-nonempty assistant output text and `completed`, or the existing permitted
-`incomplete` caused by `max_output_tokens`; refusal-only, reasoning-only,
-queued, unknown/missing status and malformed/truncated streams fail.
-
-A probe requests reasoning off only when exact model metadata permits it. If
-the catalog marks off unsupported, the worker leaves reasoning at the provider
-default and records that choice instead of allowing Pi to clamp off upward to
-low/max. This does not guarantee visible text within 16 tokens, enlarge the
-budget, or turn a reasoning-only result into success.
+fixed prompt with no tools. The default output budget is 16 tokens. Pi uses
+a 256-token budget for Chat Completions when the built-in catalog exactly
+matches the service preset, provider, model and API root and marks the model
+as reasoning-capable. The worker and UI disclosure share
+`src/ai/ai-connection-probe-budget.json`. Every probe uses provider-default
+reasoning and requires visible assistant text. Responses checks the terminal
+`completed` status or `incomplete` with `max_output_tokens`. Its status and text
+requirements also apply to reasoning-capable models.
 
 In a Rust debug build with detailed logging enabled, operation workers receive
 `ZPET_CHAT_DIAGNOSTICS=detailed` from the host and write bounded, redacted stderr
@@ -388,7 +396,7 @@ and assert that the production identity was not written.
 # Installer, bundled runtime, worker handshake and single-instance checks.
 node ops/pi/check-installed-runtime-windows.mjs --bundle-dir src-tauri/target/release/bundle/nsis
 
-# Live provider acceptance inside the installed bundle: one real 16-token probe,
+# Live provider acceptance inside the installed bundle: one real connection probe,
 # one real chat turn and one automatic title through the production settings panel
 # and the production chat window.
 node ops/run-pi-live-webview-e2e.mjs --emit-config local/e2e/pi-live-webview/tauri.live.conf.json
@@ -405,9 +413,9 @@ release builds unless `ZPET_PI_LIVE_ACCEPTANCE=1` and the CI acceptance identity
 are both present, and the production identity always refuses. A release bundle
 cannot expose wire-level detail (content capture is disabled by design), so the
 runner verifies the low-sensitivity native request lifecycle and the
-connection-probe summary instead. The 16-token probe also requires a model that
-emits text within that budget: reasoning models, including the OpenCode Go default
-`kimi-k3`, fail it by design. See the [Windows x64 live acceptance report](../../docs/material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md).
+connection-probe summary instead. The October 21 test of the OpenCode Go default
+`kimi-k3` used the earlier 16-token budget and exhausted it on reasoning.
+[Windows x64 live acceptance report](../../docs/material/reports/pi-windows-x64-live-chat-acceptance-2026-10-21.md).
 
 ### macOS built-bundle acceptance
 

@@ -135,6 +135,18 @@ describe("createPetDesktopReplyBubbleController", () => {
 		expect(harness.opened).toEqual([{ sessionId: "session-1", messageId: "message-user" }]);
 	});
 
+	it("records which window settled the turn and dedups a replayed reply across origins (ZP-2026-0194)", () => {
+		const harness = createHarness();
+		expect(harness.controller.offer(settledPayload())?.origin).toBe("quick-input");
+
+		const fullChat = settledPayload({ sessionId: "session-2", assistantMessageId: "message-assistant-2" });
+		expect(harness.controller.offer(fullChat, "full-chat")?.origin).toBe("full-chat");
+		// A retried delivery of the same reply never replays its bubble, whichever window it claims.
+		expect(harness.controller.offer({ ...fullChat, summaryText: "重投的答复。" }, "full-chat")).toBeUndefined();
+		expect(harness.controller.offer(fullChat)).toBeUndefined();
+		expect(harness.controller.getActive()?.sessionId).toBe("session-2");
+	});
+
 	it("dismiss clears the active bubble", () => {
 		const harness = createHarness();
 		harness.controller.offer(settledPayload());

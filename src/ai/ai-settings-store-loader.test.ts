@@ -1,137 +1,116 @@
-import { describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { bootstrapAiPersistence } from "./ai-persistence-bootstrap";
 import { createTauriAppScopedAiSettingsStore } from "./ai-settings-persistence";
 import { createTauriAppScopedAiFirstRunSetupRecordStore } from "./ai-first-run-setup-persistence";
-import { withAtomicSettingsWrite, writeAiSettingsFile, type AtomicSettingsStore } from "./ai-settings-store-loader";
+import { createNativeAiSettingsStore } from "./ai-settings-store-loader";
+import { withAiSettingsFileLock } from "./ai-settings-file-lock";
 
-// ZP-2026-0181：AI 设置文件由宿主原子提交，plugin-store 只负责读取、缓存与跨窗口通知。
-const invokeMock = vi.hoisted(() => vi.fn<(command: string, args?: unknown) => Promise<unknown>>());
-const pluginLoad = vi.hoisted(() => vi.fn());
-
+const invokeMock = vi.hoisted(() => vi.fn());
+const listenMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
-vi.mock("@tauri-apps/plugin-store", () => ({ load: pluginLoad }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: listenMock }));
 
-/**
- * 与 plugin-store 的 Store 同形：get / set / entries / reload / onKeyChange，外加一个不该被
- * 用到的 save。断言用 spies 里的 mock；store 上的成员按接口类型标注（vi.fn 的类型会丢掉
- * get 的泛型）。
- */
-function pluginStore(seed: Record<string, unknown>) {
-	const state: Record<string, unknown> = { ...seed };
-	const set = vi.fn(async (key: string, value: unknown): Promise<void> => {
-		state[key] = value;
-	});
-	const save = vi.fn(async (): Promise<void> => {
-		throw new Error("plugin-store save() must not be used for the settings file");
-	});
-	const entries = vi.fn(async (): Promise<Array<[key: string, value: unknown]>> => Object.entries(state));
-	const reload = vi.fn(async (): Promise<void> => undefined);
-	const onKeyChange = vi.fn(async (): Promise<() => void> => () => undefined);
-	const store: AtomicSettingsStore = {
-		get: (async (key: string) => state[key]) as unknown as AtomicSettingsStore["get"],
-		set: set as unknown as AtomicSettingsStore["set"],
-		save,
-		entries: entries as unknown as NonNullable<AtomicSettingsStore["entries"]>,
-		reload: reload as unknown as NonNullable<AtomicSettingsStore["reload"]>,
-		onKeyChange: onKeyChange as unknown as NonNullable<AtomicSettingsStore["onKeyChange"]>,
-	};
-	return { store, state, spies: { set, save, entries, reload, onKeyChange } };
-}
+let file: Record<string, unknown> | null;
+let writeError: string | undefined;
 
-function writtenContent(): Record<string, unknown> {
-	expect(invokeMock).toHaveBeenCalledTimes(1);
-	const [command, args] = invokeMock.mock.calls[0] as [string, { content: Record<string, unknown> }];
-	expect(command).toBe("user_profile_write_settings");
-	return args.content;
-}
-
-describe("atomic settings store adapter", () => {
-	test("commits the whole cache through the host writer instead of plugin-store's overwrite", async () => {
-		const { store, spies } = pluginStore({ state: { configurations: [] }, firstRunSetup: { deferred: true } });
-		const writeFile = vi.fn(async () => undefined);
-		await withAtomicSettingsWrite(store, writeFile).save();
-		expect(writeFile).toHaveBeenCalledTimes(1);
-		expect(writeFile).toHaveBeenCalledWith({
-			state: { configurations: [] },
-			firstRunSetup: { deferred: true },
-		});
-		expect(spies.save).not.toHaveBeenCalled();
-	});
-
-	test("keeps reads, writes, reload and cross-window notifications on the plugin store", async () => {
-		const { store, state, spies } = pluginStore({ state: { configurations: [] } });
-		const wrapped = withAtomicSettingsWrite(store);
-		await wrapped.set("firstRunSetup", { deferred: true });
-		expect(await wrapped.get<unknown>("firstRunSetup")).toEqual({ deferred: true });
-		expect(state.firstRunSetup).toEqual({ deferred: true });
-		expect(spies.set).toHaveBeenCalledWith("firstRunSetup", { deferred: true });
-		await wrapped.reload?.({ ignoreDefaults: true });
-		expect(spies.reload).toHaveBeenCalledWith({ ignoreDefaults: true });
-		const listener = vi.fn();
-		const unlisten = await wrapped.onKeyChange?.("state", listener);
-		expect(spies.onKeyChange).toHaveBeenCalledWith("state", listener);
-		expect(typeof unlisten).toBe("function");
-	});
-
-	test("refuses to save a cache it cannot serialize", async () => {
-		const { store } = pluginStore({});
-		const { entries: _entries, ...withoutEntries } = store;
-		const writeFile = vi.fn(async () => undefined);
-		await expect(withAtomicSettingsWrite(withoutEntries, writeFile).save()).rejects.toThrow("cannot be serialized");
-		expect(writeFile).not.toHaveBeenCalled();
-	});
-
-	test("does not advertise reload or onKeyChange that the underlying store lacks", () => {
-		const { store } = pluginStore({});
-		const { reload: _reload, onKeyChange: _onKeyChange, ...bare } = store;
-		const wrapped = withAtomicSettingsWrite(bare);
-		expect(wrapped.reload).toBeUndefined();
-		expect(wrapped.onKeyChange).toBeUndefined();
-	});
-
-	test("the default writer only hands the content to the host command", async () => {
-		invokeMock.mockClear();
-		await writeAiSettingsFile({ state: { configurations: [] } });
-		expect(writtenContent()).toEqual({ state: { configurations: [] } });
+beforeEach(() => {
+	file = null;
+	writeError = undefined;
+	listenMock.mockReset().mockResolvedValue(() => undefined);
+	invokeMock.mockReset().mockImplementation(async (command, args) => {
+		switch (command) {
+			case "user_profile_read_settings":
+				return structuredClone(file);
+			case "user_profile_write_settings":
+				if (writeError) throw writeError;
+				expect(args.expectedContent).toEqual(file);
+				file = structuredClone(args.content);
+				break;
+			case "ai_list_local_credential_refs":
+				return [];
+			default:
+				throw new Error(`Unexpected IPC command: ${command}`);
+		}
 	});
 });
 
-describe("desktop settings stores save through the atomic writer", () => {
-	test("AI connections are persisted together with the first-run record in one atomic write", async () => {
-		invokeMock.mockClear();
-		const { store, spies } = pluginStore({ firstRunSetup: { deferred: true } });
-		pluginLoad.mockResolvedValue(store);
+describe("desktop AI settings file", () => {
+	test("loads existing settings through the production bootstrap and reports the read stage on failure", async () => {
+		const invoke = invokeMock.getMockImplementation();
+		invokeMock.mockImplementation((command, args) => {
+			if (command === "user_profile_read_settings") {
+				return Promise.reject("settings-read-permission-denied");
+			}
+			return invoke?.(command, args);
+		});
+		const handle = bootstrapAiPersistence({ isTauri: () => true });
+		await expect(handle.whenSettled()).resolves.toMatchObject({
+			status: "degraded",
+			reason: "load-failed",
+			failureSource: "settings",
+			failureStage: "settings-file-reload",
+		});
+		invokeMock.mockImplementation(invoke!);
+		file = { state: { providerId: "openai", modelId: "existing-model" } };
+		const result = await handle.retry();
+		expect(result.status).toBe("ready");
+		if (result.status !== "ready") throw new Error("Retry did not recover");
+		expect(result.aiSettingsStore.getSnapshot().modelId).toBe("existing-model");
+		expect(invokeMock.mock.calls.map(([command]) => command)).not.toContain("user_profile_write_settings");
+	});
+
+	test("uses null as the baseline on first save and reads the saved model back", async () => {
 		const settings = await createTauriAppScopedAiSettingsStore();
 		const saved = settings.saveConfiguration({ providerId: "openai", modelId: "first-model" });
-		await expect(settings.flush!()).resolves.toBeUndefined();
-		expect(pluginLoad).toHaveBeenCalledWith("ai-settings.json", { defaults: {}, autoSave: false });
-		expect(spies.save).not.toHaveBeenCalled();
-		const content = writtenContent();
-		expect(content.firstRunSetup).toEqual({ deferred: true });
-		expect(content.state).toMatchObject({ configurations: [{ id: saved.id, modelId: "first-model" }] });
+		await settings.flush!();
+		expect(invokeMock).toHaveBeenCalledWith("user_profile_write_settings", {
+			content: expect.objectContaining({ state: expect.objectContaining({
+				configurations: [expect.objectContaining({ id: saved.id })],
+			}) }),
+			expectedContent: null,
+		});
+		const reopened = await createTauriAppScopedAiSettingsStore();
+		expect(reopened.getConfigurations().map(({ id }) => id)).toEqual([saved.id]);
 	});
 
-	test("a failed atomic write surfaces through flush and is retried by the next change", async () => {
-		invokeMock.mockClear();
-		pluginLoad.mockResolvedValue(pluginStore({}).store);
+	test("preserves both file sections and additional fields when saving", async () => {
+		const firstRunSetup = { status: "deferred", deferredAt: "2026-09-27T08:00:00.000Z" };
+		file = { firstRunSetup, futureField: { kept: true } };
 		const settings = await createTauriAppScopedAiSettingsStore();
-		invokeMock.mockRejectedValueOnce("settings-write-failed");
-		settings.saveConfiguration({ providerId: "openai", modelId: "first-attempt" });
-		await expect(settings.flush!()).rejects.toBe("settings-write-failed");
-		settings.saveConfiguration({ providerId: "openai", modelId: "retry-model" });
-		await expect(settings.flush!()).resolves.toBeUndefined();
-		expect(invokeMock).toHaveBeenCalledTimes(2);
+		settings.saveConfiguration({ providerId: "openai", modelId: "first-model" });
+		await settings.flush!();
+		expect(file).toMatchObject({ firstRunSetup, futureField: { kept: true } });
+
+		const originalState = file?.state;
+		const records = await createTauriAppScopedAiFirstRunSetupRecordStore();
+		expect(records.getRecord()).toEqual(firstRunSetup);
+		records.reset();
+		await withAiSettingsFileLock(async () => undefined);
+		expect(file).toMatchObject({
+			state: originalState,
+			firstRunSetup: { status: "pending" },
+			futureField: { kept: true },
+		});
 	});
 
-	test("the first-run record takes the same atomic path and keeps the AI connections", async () => {
-		invokeMock.mockClear();
-		const { store, spies } = pluginStore({ state: { configurations: [{ id: "kept" }] } });
-		pluginLoad.mockResolvedValue(store);
-		const records = await createTauriAppScopedAiFirstRunSetupRecordStore();
-		records.defer();
-		await vi.waitFor(() => expect(invokeMock).toHaveBeenCalledTimes(1));
-		expect(spies.save).not.toHaveBeenCalled();
-		const content = writtenContent();
-		expect(content.state).toEqual({ configurations: [{ id: "kept" }] });
-		expect(content.firstRunSetup).toBeDefined();
+	test("a failed commit leaves the file unchanged and the next save can retry", async () => {
+		file = {};
+		const settings = await createTauriAppScopedAiSettingsStore();
+		writeError = "settings-write-temporary-create-permission-denied";
+		const saved = settings.saveConfiguration({ providerId: "openai", modelId: "first-attempt" });
+		await expect(settings.flush!()).rejects.toBe(writeError);
+		expect(file).toEqual({});
+		writeError = undefined;
+		settings.saveConfiguration({ ...saved, modelId: "retry-model" });
+		await settings.flush!();
+		const reopened = await createTauriAppScopedAiSettingsStore();
+		expect(reopened.getConfigurations()[0]?.modelId).toBe("retry-model");
+	});
+
+	test("listens for the host's file-change notification", async () => {
+		const store = createNativeAiSettingsStore();
+		const renew = vi.fn();
+		await store.onFileChange?.(renew);
+		expect(listenMock).toHaveBeenCalledWith("ai-settings-file-changed", renew);
 	});
 });

@@ -95,6 +95,8 @@ interface MountPetAppOptions {
 	performancePowerModeOverride?: PetPerformancePowerMode;
 	interactiveOverlays?: Set<HTMLElement>;
 	quickReplyExpressionLifecycle?: PetQuickReplyExpressionLifecycle;
+	/** Reports main window visibility to surfaces mounted outside the pet app. */
+	onPetVisibilityChanged?: (visible: boolean) => void;
 }
 
 export { resolvePetLayoutContract } from "./pet-app/layout";
@@ -130,6 +132,7 @@ export async function mountPetApp(
 		quickReplyExpressionLifecycle,
 		onReplyBubblePlacementReady,
 		onPreferencesReady,
+		onPetVisibilityChanged,
 		windowController = createPetWindowController(),
 		storage,
 	}: MountPetAppOptions,
@@ -1027,6 +1030,7 @@ export async function mountPetApp(
 		shouldPersistWindowPosition: windowLayoutSync.isWindowPositionReady,
 		applyPetScale,
 		refreshVisualBounds,
+		onVisibilityChanged: onPetVisibilityChanged,
 	});
 
 	if (isDcompNativePetSurfaceSpikeMode()) {

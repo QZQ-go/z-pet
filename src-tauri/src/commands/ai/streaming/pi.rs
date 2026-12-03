@@ -59,7 +59,11 @@ pub(super) async fn stream_request_with_preset(
     }
     let context = task
         .as_ref()
-        .map(|task| task.capability_context())
+        .map(|task| {
+            let compact = app_tools
+                && model_request_options.context_window.is_some_and(|window| window <= 32_768);
+            task.capability_context(compact)
+        })
         .unwrap_or_default();
     let stream = tokio::select! {
         biased;
@@ -152,6 +156,7 @@ async fn forward_items(
                         category: Some("work".into()),
                         outcome: None,
                         source: None,
+                        cancellation_reason: None,
                     },
                 )
                 .map_err(|_| StreamError::Channel)?;
@@ -176,6 +181,7 @@ async fn forward_items(
                         category: Some("work".into()),
                         outcome: Some(outcome_label.into()),
                         source: None,
+                        cancellation_reason: None,
                     },
                 )
                 .map_err(|_| StreamError::Channel)?;
@@ -267,6 +273,7 @@ async fn forward_items(
                         category: Some("work".into()),
                         outcome: None,
                         source: None,
+                        cancellation_reason: None,
                     },
                 )
                 .map_err(|_| StreamError::Channel)?;
@@ -290,6 +297,7 @@ async fn forward_items(
                         category: Some("work".into()),
                         outcome: Some(outcome_label.into()),
                         source: None,
+                        cancellation_reason: None,
                     },
                 )
                 .map_err(|_| StreamError::Channel)?;
@@ -314,6 +322,7 @@ async fn forward_items(
                             category: None,
                             outcome: None,
                             source: Some("pi-pet-feedback".into()),
+                            cancellation_reason: None,
                         },
                     )
                     .map_err(|_| StreamError::Channel)?;
@@ -366,6 +375,7 @@ async fn forward_items(
                         category: Some("work".into()),
                         outcome: None,
                         source: None,
+                        cancellation_reason: None,
                     },
                 )
                 .map_err(|_| StreamError::Channel)?;
@@ -389,6 +399,7 @@ async fn forward_items(
                         category: Some("work".into()),
                         outcome: Some(outcome_label.into()),
                         source: None,
+                        cancellation_reason: None,
                     },
                 )
                 .map_err(|_| StreamError::Channel)?;
@@ -419,6 +430,7 @@ async fn forward_items(
                 category: None,
                 outcome: None,
                 source: None,
+                cancellation_reason: None,
             },
         )
         .map_err(|_| StreamError::Channel)?;
@@ -464,6 +476,7 @@ fn daily_execution(
             category: Some("work".into()),
             outcome: outcome.map(str::to_owned),
             source: None,
+            cancellation_reason: None,
         },
     )
     .map_err(|_| StreamError::Channel)?;

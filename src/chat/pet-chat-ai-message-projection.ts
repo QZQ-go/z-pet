@@ -4,12 +4,37 @@ import {
 	type AiChatMessagePart,
 	type AiChatStreamMessage,
 } from '../ai/ai-gateway';
+import type { AiModelRouteModelMetadata } from '../ai/ai-model-routing';
 import type { AiChatTracePayloadSummary } from './pet-chat-observability';
 import { getCurrentMessageId, getVisibleMessages, type PetChatMessage, type PetChatSession } from './pet-chat-session-state';
 import type { ConversationContextBudget, ConversationMessageAttachment } from './conversation-store';
 
 export const MAX_AI_CONTEXT_MESSAGES = 40;
 export const MAX_AI_CONTEXT_CHARS = 24_000;
+export const MAX_KNOWN_AI_CONTEXT_CHARS = 48_000;
+
+export function resolvePetChatContextChars(model?: AiModelRouteModelMetadata | null): number {
+	const windowTokens = model?.contextWindowTokens;
+	if (!windowTokens || !Number.isSafeInteger(windowTokens) || windowTokens < 1 || windowTokens > 0xffffffff) {
+		return MAX_AI_CONTEXT_CHARS;
+	}
+	// Mirror Pi's automatic reply budget tiers when a route declares its window.
+	const quarter = Math.max(1, Math.floor(windowTokens / 4));
+	const tiers = windowTokens >= 400_000 ? [64_000, 32_000, 24_000, 16_000, 8_000] : [32_000, 24_000, 16_000, 8_000];
+	const automaticReplyTokens = tiers.find((tier) => tier <= quarter) ?? quarter;
+	const configured = model?.maxOutputTokens;
+	const replyTokens = configured && Number.isSafeInteger(configured) && configured > 0 && configured <= Math.floor(windowTokens * 0.4)
+		? configured
+		: automaticReplyTokens;
+	// Charge text at one token per UTF-16 code unit for mixed-language chat,
+	// with headroom for message framing, tokenization variance and host context.
+	const inputTokens = windowTokens - replyTokens;
+	// Leave additional room for the native assistant's instructions and tool
+	// definitions once there is enough input space for the fixed chat prompt.
+	const hostContextReserve = Math.min(4_700, Math.floor(Math.max(0, inputTokens - 7_000) * 0.7));
+	const overheadTokens = Math.min(10_000, Math.ceil(windowTokens / 8) + hostContextReserve);
+	return Math.max(0, Math.min(MAX_KNOWN_AI_CONTEXT_CHARS, inputTokens - overheadTokens));
+}
 export const MAX_AI_CONTEXT_SUMMARY_CHARS = 1_200;
 
 export interface AiContextBudgetOptions {
@@ -100,9 +125,9 @@ export function assembleAiContextMessages(
 	const maxChars = normalizeBudget(options.maxChars, MAX_AI_CONTEXT_CHARS);
 	const maxMessages = normalizeBudget(options.maxMessages, MAX_AI_CONTEXT_MESSAGES);
 	const summaryMaxChars = normalizeBudget(options.summaryMaxChars, MAX_AI_CONTEXT_SUMMARY_CHARS);
-	if (messages.length === 0 || maxMessages === 0 || maxChars === 0) {
+	if (messages.length === 0) {
 		return {
-			contextBudget: messages.length > 0 ? 'trimmed' : 'full',
+			contextBudget: 'full',
 			messages: [],
 			totalCharCount: 0,
 			maxChars,

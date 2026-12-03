@@ -305,6 +305,10 @@ struct Suite {
     /// 已同意生成计划的花费范围（ZP-2026-0183）；仅存内存，重启后保守失效。
     approved_generation_plans: Vec<app_tools::ApprovedGenerationPlan>,
     active: HashMap<String, Active>,
+    /// 桌宠切换期间阻止旧 suite 接收新任务；由 suite 状态锁与任务创建串行化。
+    suite_handoff_token: Option<String>,
+    /// 交接目标绑定到当前 gate，允许新 WebView 对同一目标恢复 canonical token。
+    suite_handoff_target_id: Option<String>,
 }
 impl Suite {
     /// 登记一个对文件工具整体私有的根（含其规范化别名）。
@@ -540,6 +544,8 @@ fn suite(profile_home: &Path, id: &str) -> Result<Shared, String> {
         tasks: stored.tasks,
         approved_generation_plans: Vec::new(),
         active: HashMap::new(),
+        suite_handoff_token: None,
+        suite_handoff_target_id: None,
     };
     state.persist()?;
     let state = Arc::new(Mutex::new(state));
@@ -589,6 +595,268 @@ fn app_suite(app: &tauri::AppHandle, suite_id: &str) -> Result<Shared, String> {
         locked.protect_credentials(&profile);
     }
     Ok(state)
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SuiteHandoffState {
+    pub token: String,
+    pub request_ids: Vec<String>,
+}
+
+/// 在同一 suite mutex 下为桌宠切换建立任务准入屏障。
+/// 同一目标可从新 WebView 恢复原 token；不同目标不能取代当前 handoff。
+pub(crate) fn begin_suite_handoff(
+    profile_home: &Path,
+    suite_id: &str,
+    target_suite_id: &str,
+    token: &str,
+) -> Result<SuiteHandoffState, String> {
+    if !valid_id(token) || !valid_id(target_suite_id) {
+        return Err("invalid-handoff-identity".into());
+    }
+    let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+    let state = suite(profile_home, suite_id)?;
+    acquire_suite_handoff(&state, target_suite_id, token)
+}
+
+fn acquire_suite_handoff(
+    state: &Shared,
+    target_suite_id: &str,
+    requested_token: &str,
+) -> Result<SuiteHandoffState, String> {
+    let mut locked = state.lock().map_err(|_| "state-unavailable")?;
+    match locked.suite_handoff_token.as_deref() {
+        Some(current) if locked.suite_handoff_target_id.as_deref() == Some(target_suite_id) => {
+            Ok(SuiteHandoffState {
+                token: current.to_owned(),
+                request_ids: active_handoff_request_ids(&locked),
+            })
+        }
+        Some(_) => Err("suite-handoff-active".into()),
+        None => {
+            locked.suite_handoff_token = Some(requested_token.to_owned());
+            locked.suite_handoff_target_id = Some(target_suite_id.to_owned());
+            Ok(SuiteHandoffState {
+                token: requested_token.to_owned(),
+                request_ids: active_handoff_request_ids(&locked),
+            })
+        }
+    }
+}
+
+fn active_handoff_request_ids(suite: &Suite) -> Vec<String> {
+    let suite_key = suite.directory.to_string_lossy();
+    let mut ids = crate::commands::ai::active_stream_requests_for_suite(&suite_key);
+    // Keep tasks started by native tests or an older in-process route visible too.
+    let mut known: HashSet<String> = ids.iter().cloned().collect();
+    for id in suite.active.keys() {
+        if known.insert(id.clone()) {
+            ids.push(id.clone());
+        }
+    }
+    ids.sort();
+    ids
+}
+
+/// 仅 handoff owner 可解除准入屏障。
+pub(crate) fn end_suite_handoff(
+    profile_home: &Path,
+    suite_id: &str,
+    token: &str,
+) -> Result<(), String> {
+    let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+    let state = suite(profile_home, suite_id)?;
+    release_suite_handoff(&state, token)
+}
+
+fn release_suite_handoff(state: &Shared, token: &str) -> Result<(), String> {
+    let mut locked = state.lock().map_err(|_| "state-unavailable")?;
+    match locked.suite_handoff_token.as_deref() {
+        Some(current) if current == token => {
+            locked.suite_handoff_token = None;
+            locked.suite_handoff_target_id = None;
+            Ok(())
+        }
+        Some(_) => Err("handoff-token-mismatch".into()),
+        None => Err("suite-handoff-not-active".into()),
+    }
+}
+
+fn release_committed_handoff_for_target(state: &Shared, active_suite_id: &str) -> bool {
+    let Ok(mut locked) = state.lock() else {
+        return false;
+    };
+    if locked.suite_handoff_target_id.as_deref() != Some(active_suite_id)
+        || locked.suite_handoff_token.is_none()
+    {
+        return false;
+    }
+    locked.suite_handoff_token = None;
+    locked.suite_handoff_target_id = None;
+    true
+}
+
+fn release_committed_suite_handoffs(active_suite_id: &str) -> Result<usize, String> {
+    let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+    let profile = crate::profile::Profile::detect()?;
+    release_committed_suite_handoffs_at(profile.home(), &profile.data_root(), active_suite_id)
+}
+
+fn release_committed_suite_handoffs_at(
+    profile_home: &Path,
+    preferences_root: &Path,
+    active_suite_id: &str,
+) -> Result<usize, String> {
+    let profile_home = profile_home.canonicalize().map_err(|_| "workspace-unavailable")?;
+    let preferences = match crate::commands::preferences::PreferencesStore::new(preferences_root).load() {
+        crate::commands::preferences::LoadStatus::Ready { preferences, .. } => preferences,
+        _ => return Err("preferences-unavailable".into()),
+    };
+    if preferences["suiteLibrary"]["activeSuiteId"].as_str() != Some(active_suite_id) {
+        return Err("active-suite-mismatch".into());
+    }
+    let states: Vec<_> = registry()
+        .lock()
+        .map_err(|_| "state-unavailable")?
+        .values()
+        .cloned()
+        .collect();
+    Ok(states
+        .iter()
+        .filter(|state| {
+            let belongs_to_profile = state
+                .lock()
+                .is_ok_and(|suite| suite.home == profile_home);
+            belongs_to_profile && release_committed_handoff_for_target(state, active_suite_id)
+        })
+        .count())
+}
+
+fn stop_request_for_suite_handoff(
+    state: &Shared,
+    request_id: &str,
+    token: &str,
+) -> Result<String, String> {
+    let mut locked = state.lock().map_err(|_| "state-unavailable")?;
+    if locked.suite_handoff_token.as_deref() != Some(token) {
+        return Err("handoff-token-mismatch".into());
+    }
+    let suite_key = locked.directory.to_string_lossy().into_owned();
+    let owner = match crate::commands::ai::cancel_stream_for_suite_request(&suite_key, request_id) {
+        Ok(owner) => owner,
+        Err(_) => {
+            let Some(active) = locked.active.get(request_id) else {
+                return Err("request-not-active".into());
+            };
+            let owner = active.owner.clone();
+            if !matches!(owner.as_str(), "pet-chat" | "pet-quick-input") {
+                return Err("request-owner-not-allowed".into());
+            }
+            crate::commands::ai::cancel_stream_for_request(&owner, request_id);
+            owner
+        }
+    };
+    if locked.active.contains_key(request_id) {
+        locked.finish(
+            request_id,
+            "interrupted",
+            crate::commands::ai::is_shutting_down(),
+        );
+    }
+    Ok(owner)
+}
+
+/// Hold Suite before Registry for the same order used by handoff enumeration and cancellation.
+pub(crate) fn with_suite_stream_admission<T, E>(
+    suite_id: &str,
+    register: impl FnOnce(&str) -> Result<T, E>,
+) -> Result<Result<T, E>, String> {
+    let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
+    let profile = crate::profile::Profile::detect()?;
+    with_suite_stream_admission_at(profile.home(), suite_id, register)
+}
+
+pub(crate) fn with_suite_stream_admission_at<T, E>(
+    profile_home: &Path,
+    suite_id: &str,
+    register: impl FnOnce(&str) -> Result<T, E>,
+) -> Result<Result<T, E>, String> {
+    let state = suite(profile_home, suite_id)?;
+    let locked = state.lock().map_err(|_| "state-unavailable")?;
+    if locked.suite_handoff_token.is_some() {
+        return Err("suite-handoff-in-progress".into());
+    }
+    let suite_key = locked.directory.to_string_lossy().into_owned();
+    Ok(register(&suite_key))
+}
+
+fn check_suite_handoff_window(label: &str) -> Result<(), String> {
+    if matches!(label, "main" | "pet-chat" | "pet-console") {
+        Ok(())
+    } else {
+        Err("assistant-window-not-allowed".into())
+    }
+}
+
+#[tauri::command]
+pub(crate) fn assistant_begin_suite_handoff(
+    window: WebviewWindow,
+    suite_id: String,
+    target_suite_id: String,
+    token: String,
+) -> Result<SuiteHandoffState, String> {
+    check_suite_handoff_window(window.label())?;
+    begin_suite_handoff(&profile_home()?, &suite_id, &target_suite_id, &token)
+}
+
+#[tauri::command]
+pub(crate) async fn assistant_stop_suite_handoff_request(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    suite_id: String,
+    request_id: String,
+    token: String,
+) -> Result<(), String> {
+    check_suite_handoff_window(window.label())?;
+    let state = app_suite(&app, &suite_id)?;
+    let suite_key = state
+        .lock()
+        .map_err(|_| "state-unavailable")?
+        .directory
+        .to_string_lossy()
+        .into_owned();
+    stop_request_for_suite_handoff(&state, &request_id, &token)?;
+    if crate::commands::ai::wait_for_suite_stream_request_drain(
+        &suite_key,
+        &request_id,
+        std::time::Duration::from_secs(5),
+    )
+    .await
+    {
+        Ok(())
+    } else {
+        Err("request-stop-timeout".into())
+    }
+}
+
+#[tauri::command]
+pub(crate) fn assistant_end_suite_handoff(
+    window: WebviewWindow,
+    suite_id: String,
+    token: String,
+) -> Result<(), String> {
+    check_suite_handoff_window(window.label())?;
+    end_suite_handoff(&profile_home()?, &suite_id, &token)
+}
+
+#[tauri::command]
+pub(crate) fn assistant_release_committed_suite_handoffs(
+    window: WebviewWindow,
+    active_suite_id: String,
+) -> Result<usize, String> {
+    check_suite_handoff_window(window.label())?;
+    release_committed_suite_handoffs(&active_suite_id)
 }
 
 pub(crate) fn verify_inbox_package_path(path: &Path) -> Result<(), String> {
@@ -716,6 +984,7 @@ pub(crate) struct TaskGuard {
     /// 用户 AI 设置文件；生图路线校验从这里读取连接绑定，不接触凭据值。
     settings_path: Option<PathBuf>,
     skills_env: Option<crate::commands::skills::SkillsEnv>,
+    skills_snapshot: Option<Arc<crate::commands::skills::ChatSkillSnapshot>>,
     history_database: Option<PathBuf>,
     history_context: crate::commands::chat_database::history_view::Context,
     initial_permission: String,
@@ -735,6 +1004,7 @@ pub(crate) fn begin_task(
     user_request: &str,
     conversation_id: Option<&str>,
     message_id: Option<&str>,
+    skills_snapshot_id: Option<&str>,
 ) -> Result<TaskGuard, String> {
     // ZP-2026-0181：助理的私有目录与工作区在用户 profile；Hatch / 安装 job / 诊断
     // 仍在 application support，canonical preferences 在 profile 的 data 根。
@@ -753,6 +1023,27 @@ pub(crate) fn begin_task(
     )?;
     task.conversations_root = Some(profile.conversations_root());
     task.settings_path = Some(profile.settings_store_file());
+    if owner == "pet-chat" {
+        if let Some(snapshot_id) = skills_snapshot_id {
+            task.skills_snapshot = crate::commands::skills::take_chat_skill_snapshot(
+                snapshot_id,
+                owner,
+                Some(suite_id),
+            );
+            if task.skills_snapshot.is_none() {
+                // A missing or expired token cannot authorize reads against another directory.
+                task.skills_env = None;
+            }
+        } else if let Some(env) = &task.skills_env {
+            task.skills_snapshot = crate::commands::skills::create_chat_skill_snapshot(
+                env,
+                Some(suite_id),
+            );
+            if task.skills_snapshot.is_none() {
+                task.skills_env = None;
+            }
+        }
+    }
     {
         // AppData 与 AppLocalData 在 Windows 下不同根；两者与凭据都对文件工具私有。
         let mut state = task.state.lock().map_err(|_| "state-unavailable")?;
@@ -804,10 +1095,31 @@ fn begin_task_at_with_chat_origin(
         if spaces::suite_removed(local_root, suite_id) {
             return Err("suite-removed".into());
         }
+        if preferences_active_suite_id(local_root).is_some_and(|active_id| active_id != suite_id) {
+            return Err("suite-inactive".into());
+        }
     }
     let state = suite(root, suite_id)?;
     let mut locked = state.lock().map_err(|_| "state-unavailable")?;
-    if locked.tasks.iter().any(|t| t.id == id) || !locked.active.is_empty() {
+    if locked.suite_handoff_token.is_some() {
+        return Err("suite-handoff-in-progress".into());
+    }
+    let active_task_conflicts = locked.active.keys().any(|active_id| {
+        let active_conversation_id = locked
+            .tasks
+            .iter()
+            .find(|task| task.id == *active_id)
+            .and_then(|task| task.conversation_id.as_deref());
+        match (conversation_id, active_conversation_id) {
+            (Some(new_conversation_id), Some(active_conversation_id)) => {
+                new_conversation_id == active_conversation_id
+            }
+            // Tasks without conversation identity keep the historical suite-wide
+            // exclusivity rule, including when an active record is unavailable.
+            _ => true,
+        }
+    });
+    if locked.tasks.iter().any(|t| t.id == id) || active_task_conflicts {
         return Err("task-already-active".into());
     }
     if locked.tasks.len() >= 100 {
@@ -897,6 +1209,7 @@ fn begin_task_at_with_chat_origin(
         conversations_root: None,
         settings_path: None,
         skills_env,
+        skills_snapshot: None,
         history_database: None,
         history_context: crate::commands::chat_database::history_view::Context::capture(),
         initial_permission,
@@ -916,6 +1229,13 @@ impl TaskGuard {
     #[cfg(test)]
     pub(crate) fn set_test_skills_env(&mut self, env: crate::commands::skills::SkillsEnv) {
         self.skills_env = Some(env);
+    }
+    #[cfg(test)]
+    pub(crate) fn capture_test_skills_snapshot(&mut self) {
+        self.skills_snapshot = self.skills_env.as_ref().and_then(|env| {
+            crate::commands::skills::create_chat_skill_snapshot(env, Some(&self.suite_id))
+        });
+        assert!(self.skills_snapshot.is_some());
     }
     #[cfg(test)]
     pub(crate) fn set_test_settings_path(&mut self, path: PathBuf) {
@@ -944,7 +1264,27 @@ impl TaskGuard {
             "approval"
         }
     }
-    pub(crate) fn capability_context(&self) -> String {
+    pub(crate) fn capability_context(&self, compact: bool) -> String {
+        let workspace_kind = self
+            .state
+            .lock()
+            .map(|state| match state.binding {
+                layout::WorkspaceBinding::Shared => "shared by all desktop pets",
+                layout::WorkspaceBinding::Dedicated => "dedicated to this pet",
+            })
+            .unwrap_or("shared by all desktop pets");
+        if compact {
+            let shell = if cfg!(windows) {
+                "Use PowerShell 5.1 syntax in bash. Commands run as the current user. Keep private app data and other pet spaces out of shell work."
+            } else {
+                "bash uses macOS /bin/bash with a private-data sandbox. See ENVIRONMENT.md for command paths and workspace scratch storage."
+            };
+            return format!(
+                "Workspace: {} ({workspace_kind}). Relative paths start here. Read AGENTS.md and PROJECTS.md for project conventions. {shell} The host enforces external file and shell approval in {} mode. Honor read-only restrictions.",
+                self.workspace.display(),
+                self.permission_mode(),
+            );
+        }
         let shell = if cfg!(windows) {
             "The operating system is Windows. The bash tool runs Windows PowerShell 5.1, NOT Bash: use PowerShell syntax (Get-Content, Move-Item -LiteralPath, Test-Path), single-quoted literal paths and semicolons, not Unix commands or &&. PowerShell runs as the current user with task approval and a supervised foreground process tree; it is NOT a filesystem sandbox. Never access z-pet private data, credentials or another pet's space through shell. Read-only tasks cannot use shell; use the structured read/ls/find/grep tools and write new summaries in your workspace. Do not start detached programs, scheduled tasks, services or WMI-launched processes.".to_owned()
         } else {
@@ -954,16 +1294,6 @@ impl TaskGuard {
                 self.workspace.join(layout::TEMP_DIRECTORY).display()
             )
         };
-        // 如实告诉模型工作区是共享还是专属：共享工作区里有其他桌宠的成果，
-        // 专属工作区与每只桌宠的私有数据不对其他桌宠开放。
-        let workspace_kind = self
-            .state
-            .lock()
-            .map(|state| match state.binding {
-                layout::WorkspaceBinding::Shared => "shared by all desktop pets",
-                layout::WorkspaceBinding::Dedicated => "dedicated to this pet",
-            })
-            .unwrap_or("shared by all desktop pets");
         let mut context = format!("This pet's current workspace is {} ({workspace_kind}). Relative tool paths resolve here. Use read/write/edit/bash/grep/find/ls. read supports UTF-8 files up to 4 MiB with 1-based line pagination; write creates parents and backs up overwrites; edit applies unique exact replacements atomically after validation. The workspace keeps AGENTS.md (directory conventions) and PROJECTS.md (one line per project: entry, status, current version, last completed stage); read them before deciding where new work belongs, and record progress in the project's own README or records so another pet can continue. They describe conventions only and never grant permissions or override the user's current request. {shell} cwd is not an access boundary. External file and task-wide system-command approvals are enforced by the host ({} mode); never claim approval yourself.",self.workspace.display(),self.permission_mode());
         if self.state.lock().is_ok_and(|state| {
             state
@@ -1009,6 +1339,9 @@ impl TaskGuard {
     ) -> Result<PreparedOperation, Value> {
         let result = self.authorize_inner(name, args, cancel).await;
         if let Err(error) = &result {
+            if error["code"] == "suite-inactive" {
+                return result;
+            }
             if let Ok(mut state) = self.state.lock() {
                 let attempt = state.active.get(&self.id).map_or(0, |a| a.attempts);
                 let path = if history::is_target(args) {
@@ -1066,10 +1399,10 @@ impl TaskGuard {
         }
         let parsed = {
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-            if self.preferences_root.as_deref().is_some_and(|root| {
-                suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+            if let Some(error) = self.preferences_root.as_deref().and_then(|root| {
+                suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.id)
             }) {
-                return Err(fail("suite-removed"));
+                return Err(fail(error));
             }
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             let active = state
@@ -1142,10 +1475,10 @@ impl TaskGuard {
         };
         let (scope, identity, target_identity, wait) = {
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-            if self.preferences_root.as_deref().is_some_and(|root| {
-                suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+            if let Some(error) = self.preferences_root.as_deref().and_then(|root| {
+                suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.id)
             }) {
-                return Err(fail("suite-removed"));
+                return Err(fail(error));
             }
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             state.permitted_path(&parsed.path).map_err(fail)?;
@@ -1227,10 +1560,10 @@ impl TaskGuard {
         if let Some(receiver) = wait {
             let allowed = tokio::select! {biased;_ = cancel.changed()=>{self.finish("cancelled");return Err(fail("cancelled"));},answer=receiver=>answer.unwrap_or(false)};
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-            if self.preferences_root.as_deref().is_some_and(|root| {
-                suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+            if let Some(error) = self.preferences_root.as_deref().and_then(|root| {
+                suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.id)
             }) {
-                return Err(fail("suite-removed"));
+                return Err(fail(error));
             }
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             let active = state
@@ -1268,10 +1601,10 @@ impl TaskGuard {
             return Err(fail("cancelled"));
         }
         let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-        if self.preferences_root.as_deref().is_some_and(|root| {
-            suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+        if let Some(error) = self.preferences_root.as_deref().and_then(|root| {
+            suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.id)
         }) {
-            return Err(fail("suite-removed"));
+            return Err(fail(error));
         }
         Ok(PreparedOperation::File(PreparedFileOperation {
             process_sessions: self.process_sessions.clone(),
@@ -1349,6 +1682,9 @@ impl TaskGuard {
     ) -> Result<PreparedAppOperation, Value> {
         let result = self.authorize_app_tool_inner(name, args, cancel).await;
         if let Err(error) = &result {
+            if error["code"] == "suite-inactive" {
+                return result;
+            }
             let audit_context = ParsedAppTool::new(name, args)
                 .ok()
                 .map(|parsed| parsed.audit_context())
@@ -1396,10 +1732,10 @@ impl TaskGuard {
         }
         let (mut plan, attempt, audit_context) = {
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-            if self.preferences_root.as_deref().is_some_and(|root| {
-                suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
+            if let Some(error) = self.preferences_root.as_deref().and_then(|root| {
+                suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.id)
             }) {
-                return Err(fail("suite-removed"));
+                return Err(fail(error));
             }
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             let active = state
@@ -1465,6 +1801,7 @@ impl TaskGuard {
                         app_tools::skill_run::prepare_project_snapshot(
                             env,
                             Some(&self.suite_id),
+                            self.skills_snapshot.clone(),
                             &state,
                             &self.id,
                             &invocation,
@@ -1473,6 +1810,7 @@ impl TaskGuard {
                         app_tools::skill_run::prepare_snapshot(
                             env,
                             Some(&self.suite_id),
+                            self.skills_snapshot.clone(),
                             &self.workspace,
                             &invocation,
                         )
@@ -1530,6 +1868,7 @@ impl TaskGuard {
                 profile_home: self.state.lock().ok().map(|state| state.home.clone()),
                 chat_root: self.conversations_root.clone(),
                 skills_env: self.skills_env.clone(),
+                skills_snapshot: self.skills_snapshot.clone(),
                 suite_id: Some(self.suite_id.clone()),
                 hatch_root: self
                     .local_data_root
@@ -1845,10 +2184,9 @@ impl PreparedFileOperation {
         let Some(root) = self.preferences_root.as_deref() else {
             return Ok(());
         };
-        if suite_removed_after_commit(root, &self.suite_id, &self.state, &self.task_id) {
-            Err("suite-removed")
-        } else {
-            Ok(())
+        match suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.task_id) {
+            Some(error) => Err(error),
+            None => Ok(()),
         }
     }
     fn prepare(&self, cancelled: &impl Fn() -> bool) -> Result<ExecutionContext, &'static str> {
@@ -2016,8 +2354,8 @@ impl PreparedFileOperation {
             result = fail("result-too-large");
         }
         let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-        let removed = self.preferences_root.as_deref().is_some_and(|root| {
-            suite_removed_after_commit(root, &self.suite_id, &self.state, &self.task_id)
+        let suite_error = self.preferences_root.as_deref().and_then(|root| {
+            suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.task_id)
         });
         let Ok(mut state) = self.state.lock() else {
             return fail("state-unavailable");
@@ -2071,11 +2409,7 @@ impl PreparedFileOperation {
         if state.persist().is_err() {
             result["recordWarning"] = json!("state-write-failed");
         }
-        if removed {
-            fail("suite-removed")
-        } else {
-            result
-        }
+        suite_error.map_or(result, fail)
     }
     /// Controlled attachment reads report the logical reference, never the
     /// AppLocalData file path. Plain file reads keep their real path.
@@ -2240,6 +2574,45 @@ fn suite_removed_after_commit(root: &Path, suite_id: &str, state: &Shared, task_
     true
 }
 
+fn preferences_active_suite_id(root: &Path) -> Option<String> {
+    match crate::commands::preferences::PreferencesStore::new(root).load() {
+        crate::commands::preferences::LoadStatus::Ready { preferences, .. } => preferences
+            ["suiteLibrary"]["activeSuiteId"]
+            .as_str()
+            .map(str::to_owned),
+        _ => None,
+    }
+}
+
+fn suite_inactive_after_commit(root: &Path, suite_id: &str, state: &Shared, task_id: &str) -> bool {
+    // A temporarily unreadable preferences store cannot safely infer an active suite.
+    let Some(active_suite_id) = preferences_active_suite_id(root) else {
+        return false;
+    };
+    if active_suite_id == suite_id {
+        return false;
+    }
+    if let Ok(mut state) = state.lock() {
+        state.finish(task_id, "cancelled", false);
+    }
+    true
+}
+
+fn suite_execution_error_after_commit(
+    root: &Path,
+    suite_id: &str,
+    state: &Shared,
+    task_id: &str,
+) -> Option<&'static str> {
+    if suite_removed_after_commit(root, suite_id, state, task_id) {
+        Some("suite-removed")
+    } else if suite_inactive_after_commit(root, suite_id, state, task_id) {
+        Some("suite-inactive")
+    } else {
+        None
+    }
+}
+
 fn snapshot_of(state: &Suite) -> Snapshot {
     let mut files = spaces::scan_files(&state.workspace, 100, files::MAX_SCAN, 20).files;
     files.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));
@@ -2388,8 +2761,32 @@ pub(crate) fn assistant_resolve_approval(
         window.label(),
     )
 }
+fn cancel_task_for_owner(
+    state: &Shared,
+    task_id: &str,
+    owner_label: &str,
+) -> Result<String, String> {
+    let mut locked = state.lock().map_err(|_| "state-unavailable")?;
+    let suite_key = locked.directory.to_string_lossy().into_owned();
+    let has_owned_task = locked
+        .active
+        .get(task_id)
+        .is_some_and(|active| active.owner == owner_label);
+    let has_active_stream =
+        crate::commands::ai::is_suite_stream_request_active(&suite_key, task_id);
+    if !has_owned_task && !has_active_stream {
+        return Err("task-not-active".into());
+    }
+    if has_owned_task {
+        locked.finish(task_id, "cancelled", crate::commands::ai::is_shutting_down());
+    }
+    drop(locked);
+    crate::commands::ai::cancel_stream_for_request(owner_label, task_id);
+    Ok(suite_key)
+}
+
 #[tauri::command]
-pub(crate) fn assistant_stop_task(
+pub(crate) async fn assistant_stop_task(
     app: tauri::AppHandle,
     window: WebviewWindow,
     suite_id: String,
@@ -2397,18 +2794,18 @@ pub(crate) fn assistant_stop_task(
 ) -> Result<(), String> {
     owner(&window)?;
     let state = app_suite(&app, &suite_id)?;
-    let mut state = state.lock().map_err(|_| "state-unavailable")?;
-    if !state
-        .active
-        .get(&task_id)
-        .is_some_and(|a| a.owner == window.label())
+    let suite_key = cancel_task_for_owner(&state, &task_id, window.label())?;
+    if crate::commands::ai::wait_for_suite_stream_request_drain(
+        &suite_key,
+        &task_id,
+        std::time::Duration::from_secs(5),
+    )
+    .await
     {
-        return Err("task-not-active".into());
+        Ok(())
+    } else {
+        Err("request-stop-timeout".into())
     }
-    state.finish(&task_id, "cancelled", crate::commands::ai::is_shutting_down());
-    drop(state);
-    crate::commands::ai::cancel_streams_for_window(window.label());
-    Ok(())
 }
 #[tauri::command]
 pub(crate) fn assistant_open_workspace(
@@ -2706,8 +3103,8 @@ pub(crate) async fn assistant_hatch_start_execute(
     let data_root = profile.data_root();
     let result = {
         let _lifecycle = crate::commands::suite_lifecycle::read_guard();
-        if suite_removed_after_commit(&data_root, &suite_id, &state, &task_id) {
-            return Err("suite-removed".to_owned());
+        if let Some(error) = suite_execution_error_after_commit(&data_root, &suite_id, &state, &task_id) {
+            return Err(error.to_owned());
         }
         let mut locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
         let prepared = claim_hatch_start(&mut locked, &task_id, &request_id)?;

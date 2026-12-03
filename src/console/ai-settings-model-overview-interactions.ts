@@ -1,6 +1,8 @@
 import type { ConsoleAiSettingsStateController, ConsoleAiSettingsPage } from "./ai-settings-state";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import type { AiModelThinkingIntensity, AiSettingsStore } from "../ai/ai-settings-store";
+import { getAiModelReasoningToggleOptions, getAiModelThinkingBudgetRange, isAiModelReasoningIntensitySupported, isAiThinkingBudgetInRange } from "../ai/ai-model-reasoning-capabilities";
+import { getAiConnectionApiFormat } from "../ai/ai-connection-diagnostic";
 import { createSelectMenuController } from "./select-menu";
 import { fitSelectMenuWithinContainer } from "./select-menu-fit";
 import { bindComposingTextInput, restoreTextInputSelection } from "../text-input";
@@ -116,37 +118,119 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 			syncMarkup();
 		}, { signal });
 	}
+	function reasoningTarget(element: HTMLElement) {
+		const row = element.closest<HTMLElement>("[data-ai-model-thinking]");
+		const configuration = aiSettingsStore?.getConfigurations().find((candidate) => candidate.id === row?.dataset.configurationId);
+		const model = configuration?.models.find((candidate) => candidate.id === row?.dataset.modelId && (candidate.added ?? candidate.enabled));
+		if (!configuration || !model) return undefined;
+		return {
+			configuration, model,
+			route: {
+				providerId: configuration.providerId,
+				servicePresetId: configuration.servicePresetId,
+				modelId: model.id,
+				apiFormat: getAiConnectionApiFormat(configuration.providerId, model.id, configuration.apiFormat, model),
+				baseURL: configuration.baseURL,
+				model,
+			},
+		};
+	}
+
+	function saveReasoning(target: NonNullable<ReturnType<typeof reasoningTarget>>, choice: Partial<typeof target.model>) {
+		const { configuration, model } = target;
+		aiSettingsStore?.saveConfiguration({
+			...configuration,
+			models: configuration.models.map((candidate) => candidate.id === model.id ? { ...candidate, ...choice } : candidate),
+		});
+		void Promise.resolve(aiSettingsStore?.flush?.()).catch(async (error) => {
+			let refreshed = false;
+			try {
+				await aiSettingsStore?.refresh?.();
+				refreshed = true;
+			} catch {
+				// Keep the in-memory value visible when the canonical store is also unreadable.
+			}
+			if (refreshed) syncMarkup();
+			toastController.show({ title: "思考设置未能保存", message: reasoningSaveFailureMessage(error) });
+		});
+	}
+
 	for (const menu of thinkingMenus) {
 		const select = menu.parentElement?.querySelector<HTMLSelectElement>("[data-ai-model-thinking-select]") ?? null;
 		controller.mountSelectMenu({
-			menu,
-			select,
+			menu, select,
 			onBeforeOpen: () => fitSelectMenuWithinContainer(menu, menu.closest<HTMLElement>("[data-console-main-scroll]")),
 		});
 		select?.addEventListener("change", () => {
-			const selected = select.value;
-			if (!isAiModelThinkingIntensity(selected) || !aiSettingsStore) return;
-			const row = menu.closest<HTMLElement>("[data-ai-model-thinking]");
-			const configurationId = row?.dataset.configurationId;
-			const modelId = row?.dataset.modelId;
-			const configuration = configurationId
-				? aiSettingsStore.getConfigurations().find((candidate) => candidate.id === configurationId)
-				: undefined;
-			if (!configuration || !modelId || !configuration.models.some((model) => model.id === modelId && (model.added ?? model.enabled))) return;
-			aiSettingsStore.saveConfiguration({
-				...configuration,
-				models: configuration.models.map((model) => model.id === modelId ? { ...model, thinkingIntensity: selected } : model),
-			});
-			void Promise.resolve(aiSettingsStore.flush?.()).catch(() => toastController.show({
-				title: "思考强度未能保存",
-				message: "本机设置写入失败，请检查存储后重试。",
-			}));
+			const target = reasoningTarget(menu);
+			if (!target) return;
+			const value = select.value;
+			if (select.dataset.aiModelThinkingSelect === "toggle") {
+				if ((value === "auto" || value === "on" || value === "off")
+					&& getAiModelReasoningToggleOptions(target.route).some((option) => option.value === value)) {
+					saveReasoning(target, { thinkingToggle: value === "auto" ? undefined : value });
+				}
+			} else if (isAiModelThinkingIntensity(value) && isAiModelReasoningIntensitySupported(target.route, value)) {
+				saveReasoning(target, { thinkingIntensity: value });
+			}
 		}, { signal });
 	}
+
+	root.querySelectorAll<HTMLInputElement>("[data-ai-model-budget]").forEach((input) => {
+		input.addEventListener("change", () => {
+			const target = reasoningTarget(input);
+			if (!target) return;
+			const range = getAiModelThinkingBudgetRange(target.route);
+			const value = input.value === "" ? undefined : Number(input.value);
+			if (!range || input.validity.badInput || (value !== undefined && !isAiThinkingBudgetInRange(value, range))) {
+				input.setCustomValidity("请输入当前模型支持范围内的整数预算。");
+				input.reportValidity();
+				return;
+			}
+			input.setCustomValidity("");
+			saveReasoning(target, { thinkingBudgetTokens: value });
+		}, { signal });
+	});
 }
 
 function isAiModelThinkingIntensity(value: string): value is AiModelThinkingIntensity {
-	return value === "auto" || value === "off" || value === "light" || value === "high" || value === "max";
+	return value === "auto" || value === "off" || value === "light" || value === "minimal"
+		|| value === "medium" || value === "high" || value === "xhigh" || value === "max";
+}
+
+function reasoningSaveFailureMessage(error: unknown): string {
+	const code = typeof error === "string" ? error : error instanceof Error ? error.message : "";
+	if (code === "settings-too-large") {
+		return "本机 AI 设置文件超过支持大小限制，原有设置已保留。";
+	}
+	if (code === "settings-write-conflict") {
+		return "另一窗口刚保存了新设置，已重新载入；请再试一次。";
+	}
+	if (code.startsWith("settings-read-") || code === "settings-file-missing") {
+		return "本机设置文件无法安全读取，未覆盖原文件。请检查文件后重试。";
+	}
+	const failure = code.match(/^settings-write-(directory|read|temporary-create|temporary-write|file-sync|commit)-(permission-denied|storage-full|read-only|not-found|already-exists|io-error)$/);
+	if (!failure) return "本机设置未能写入，原有设置已保留。请检查存储后重试。";
+
+	const stages: Record<string, string> = {
+		directory: "准备设置目录",
+		read: "检查当前设置",
+		"temporary-create": "创建临时文件",
+		"temporary-write": "写入临时文件",
+		"file-sync": "同步临时文件",
+		commit: "提交设置文件",
+	};
+	const reasons: Record<string, string> = {
+		"permission-denied": "权限不足",
+		"storage-full": "磁盘空间不足",
+		"read-only": "文件系统只读",
+		"not-found": "目标目录不存在",
+		"already-exists": "临时文件冲突",
+		"io-error": "系统 I/O 错误",
+	};
+	const stage = stages[failure[1]];
+	const reason = reasons[failure[2]];
+	return `${stage}失败（${reason}），原有设置已保留。`;
 }
 
 interface AiOverviewUiPosition {
@@ -164,7 +248,7 @@ export function captureAiOverviewUiPosition(root: HTMLElement): AiOverviewUiPosi
 		const filter = active.closest<HTMLElement>("[data-ai-model-filter-menu]");
 		if (filter) focus = { kind: "filter", value: filter.dataset.aiModelFilterMenu };
 		else {
-			const thinkingMenu = active.closest<HTMLElement>("[data-ai-model-thinking-menu]");
+			const thinkingMenu = active.closest<HTMLElement>("[data-ai-model-thinking-menu], [data-ai-model-budget]");
 			const thinkingRow = thinkingMenu?.closest<HTMLElement>("[data-ai-model-thinking]");
 			if (thinkingRow?.dataset.configurationId && thinkingRow.dataset.modelId) {
 				focus = { kind: "thinking", configurationId: thinkingRow.dataset.configurationId, modelId: thinkingRow.dataset.modelId };
@@ -183,7 +267,7 @@ export function restoreAiOverviewUiPosition(root: HTMLElement, position: AiOverv
 	if (main) main.scrollTop = position.scrollTop;
 	if (!position.focus || root.querySelector('[role="dialog"]')) return;
 	const focus = position.focus;
-	const candidates = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-search], [data-select-menu-trigger], [data-ai-add-model], [data-ai-model-add], [data-ai-model-action], [data-ai-settings-page-open]"));
+	const candidates = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-search], [data-select-menu-trigger], [data-ai-model-budget], [data-ai-add-model], [data-ai-model-add], [data-ai-model-action], [data-ai-settings-page-open]"));
 	let target = candidates.find((candidate) => {
 		if (focus.kind === "search") return candidate.hasAttribute("data-ai-model-search");
 		if (focus.kind === "filter") return candidate.closest<HTMLElement>("[data-ai-model-filter-menu]")?.dataset.aiModelFilterMenu === focus.value;

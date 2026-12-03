@@ -65,7 +65,7 @@ function sha256(file) { return createHash("sha256").update(readFileSync(file)).d
 
 /** 验收身份 + 生产设置面板 / 生产聊天窗口所需的额外授权；只在验收包构建期使用。 */
 export function createPiLiveAcceptanceOverlay(capabilitiesDirectory, identifier) {
-	const overlay = createE2eCapabilityOverlay({ capabilitiesDirectory, identifier, aiStoreMain: true });
+	const overlay = createE2eCapabilityOverlay({ capabilitiesDirectory, identifier });
 	overlay.app.security.capabilities.push({
 		identifier: "pi-live-acceptance",
 		local: true,

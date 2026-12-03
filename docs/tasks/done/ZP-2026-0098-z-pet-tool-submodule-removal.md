@@ -22,7 +22,7 @@ Related: docs/tasks/deferred/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md
 
 ## 目标
 
-把 `tools/z-pet-tool` 从 z-pet 主仓库的 Git 子模块挂载中移除，工具链保持为独立仓库（Gitea `QZQ/z-pet-tool`）单独维护。这是"拆分成两个仓库"路线的第一步（方案 A）；后续如需保住开放创作链路，可另行评估把 `zpet` 创作者 CLI 拆为公开仓库（方案 C，未启动）。
+把 `tools/z-pet-tool` 从 z-pet 主仓库的 Git 子模块挂载中移除，工具链保持为独立仓库单独维护。这是"拆分成两个仓库"路线的第一步（方案 A）；后续如需保住开放创作链路，可另行评估把 `zpet` 创作者 CLI 拆为公开仓库（方案 C，未启动）。
 
 ### 决策依据
 
@@ -38,24 +38,24 @@ Related: docs/tasks/deferred/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md
 
 ## 执行记录（2026-10-02）
 
-- 工具链迁移：`rsync` 工作区（含未跟踪 `.venv`）到 `/Users/qzq/Project/z-pet-tool`，`mv .git/modules/tools/z-pet-tool` 为其 `.git`，删除 `core.worktree` 配置。迁移后 HEAD `4f1938b`（= 迁移前子模块指针，已包含于 `origin/master`），工作区干净，remote 保持 `ssh://git@qzq.zone:2222/QZQ/z-pet-tool.git`。
+- 工具链迁移：`rsync` 工作区（含未跟踪 `.venv`）到 `<z-pet-tool checkout>`，`mv .git/modules/tools/z-pet-tool` 为其 `.git`，删除 `core.worktree` 配置。迁移后 HEAD `4f1938b`（= 迁移前子模块指针，已包含于 `origin/master`），工作区干净，remote 保持 `<tool-repository-url>`。
 - 主仓库摘除：`git submodule deinit -f tools/z-pet-tool` + `git rm -f tools/z-pet-tool` + 删除 `.gitmodules`；`.git/config` 无 submodule 残留。
 - 门禁清理：删除 `ops/check-submodules.mjs`、`package.json` 的 `check:submodules` 脚本、`.agents/skills/z-pet-submodule-delivery/` skill、PR 模板与 release checklist 中的对应条目。
 - 文档更新：`AGENTS.md`、`README.md`、`CONTRIBUTING.md`、`docs/README.md`、`docs/AGENT_NAV.md`、`docs/architecture/INDEX.md`、`docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md`、`docs/architecture/runtime/pet-action-chain-development.done.md`、`docs/ops/release-checklist.md`、`ops/gitea-runner/README.md`、`src-tauri/src/commands/hatch_tasks/interaction.rs`、`src/assistant/assistant-app-tools.test.ts`、`ops/pi/app-tools.mjs` 注释；doing 任务 ZP-2026-0001 / ZP-2026-0008 加迁出注记（历史正文不重写）。
-- 个人 skill：`zpet-personal-ops` 的 `SKILL.md`、`references/asset-production.md` 与 `scripts/generate_xiaoz_assets.py` 的 `ZPET_TOOL_DIR` 默认值改指 `/Users/qzq/Project/z-pet-tool`（agents-skills 仓库内变更，独立提交）。
+- 私有运维入口改用独立的 z-pet-tool checkout。
 
 ## 非目标、风险与回滚
 
 - 不改工具链代码本身；不处理方案 C（`zpet` 创作者 CLI 公开化拆分）。
 - 风险：主应用与独立仓库的词表 / snapshot / 包格式同步不再有子模块指针锚点，靠本任务"保留的耦合契约"一节与个人 skill 提醒。
-- 回滚条件：若后续需要恢复同仓联动，可重新 `git submodule add ssh://git@qzq.zone:2222/QZQ/z-pet-tool.git tools/z-pet-tool` 并恢复门禁脚本（git 历史中可找回）。
+- 回滚条件：若后续需要恢复同仓联动，可重新 `git submodule add <tool-repository-url> tools/z-pet-tool` 并恢复门禁脚本（git 历史中可找回）。
 
 ## 验收标准
 
 - [x] 主仓库 `npm test`（294 文件 / 3492 通过 + 1 跳过）、`npm run build`、`npm run docs:check` 通过（2026-10-02）。
 - [x] 新位置 `uv run pytest`（61 项）通过；`git status` 干净；HEAD `4f1938b` 与迁移前一致；`zpet` / `bgremove` CLI 入口可用。迁移后曾发现 rsync 带来的 `.venv` 脚本 shebang 指向旧路径，已通过重建 `.venv`（`uv sync --group dev`）修复。
 - [x] 主仓库 `git status` 中无 submodule 相关残留；`tools/` 仅剩 `z-pet-perf-monitor`；`.git/config` 无 submodule 条目。
-- [x] 个人 skill 引用路径全部指向 `/Users/qzq/Project/z-pet-tool`（`SKILL.md`、`references/asset-production.md`、`scripts/generate_xiaoz_assets.py`）。
+- [x] 私有运维入口已切换到独立工具仓。
 
 ## 证据
 

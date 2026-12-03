@@ -9,6 +9,7 @@ import type {
   AiPetEmotion,
   AiPetEmotionIntensity,
   PetActionInterruptPolicy,
+  AiChatCancellationReason,
 } from "./ai-chat-events"
 import { AiTextStreamError } from "./ai-gateway"
 import type {
@@ -24,6 +25,8 @@ import {
   redactAiConnectionBaseURL,
 } from "./ai-connection-diagnostic"
 import { resolveAiModelRoute } from "./ai-model-routing"
+import { asPiThinkingLevel, getAiModelReasoningToggleOptions, getAiModelThinkingBudgetRange, isAiModelReasoningIntensitySupported, isAiThinkingBudgetInRange, resolveAiReasoningProfile } from "./ai-model-reasoning-capabilities"
+import { getAiServicePreset, normalizeAiServiceBaseURL } from "./ai-service-preset-catalog"
 import { isAiPetActionToolCallRuntimeEnabled } from "./ai-pet-action-tool-call-policy"
 import type { AiImageAnalysisRouteSnapshot } from "./ai-gateway"
 
@@ -40,10 +43,15 @@ export type CreateTauriAiTextStreamRunnerInput = {
 
 type TauriTextChatCommandArgs = {
   suiteId?: string
+  skillsSnapshotId?: string
   providerId: AiTextStreamRequest["providerId"]
   servicePresetId?: AiTextStreamRequest["servicePresetId"]
   modelId: string
-  reasoning?: "off" | "low" | "high" | "max"
+  reasoning?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
+  reasoningBudget?: number
+  reasoningToggle?: boolean
+  reasoningCatalogSelection?: boolean
+  reasoningProfile?: NonNullable<AiTextStreamRequest["model"]>["reasoningProfile"]
   apiFormat?: AiTextStreamRequest["apiFormat"]
   credentialRef?: AiTextStreamRequest["credentialRef"]
   credentialPolicy?: AiTextStreamRequest["credentialPolicy"]
@@ -236,21 +244,56 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     apiFormat: request.apiFormat,
     model: request.model,
   })
+  const reasoningRoute = {
+    providerId: request.providerId,
+    servicePresetId: request.servicePresetId,
+    modelId: request.modelId,
+    apiFormat: route.apiFormat,
+    baseURL: request.baseURL,
+    model: request.model ?? {},
+  }
+  const intensity = request.model?.thinkingIntensity
+  const profile = resolveAiReasoningProfile(reasoningRoute)
+  // Existing DeepSeek selections predate persisted catalog profiles. Recover the
+  // selected value on the original route and let the current worker catalog verify it.
+  const deepSeek = getAiServicePreset("deepseek")
+  const legacyDeepSeekSelection = !request.model?.reasoningProfile
+    && request.servicePresetId === deepSeek.id
+    && request.providerId === deepSeek.providerId
+    && route.apiFormat === deepSeek.defaultApiFormat
+    && deepSeek.recommendedModelIds.includes(route.modelId)
+    && normalizeAiServiceBaseURL(request.baseURL ?? deepSeek.defaultBaseURL) === deepSeek.defaultBaseURL
+  const reasoning = intensity && intensity !== "auto"
+    && (isAiModelReasoningIntensitySupported(reasoningRoute, intensity) || legacyDeepSeekSelection)
+    ? asPiThinkingLevel(intensity)
+    : undefined
+  const budgetRange = getAiModelThinkingBudgetRange(reasoningRoute)
+  const budget = request.model?.thinkingBudgetTokens
+  const reasoningBudget = budgetRange && isAiThinkingBudgetInRange(budget, budgetRange) ? budget : undefined
+  const toggle = request.model?.thinkingToggle
+  const reasoningToggle = toggle && toggle !== "auto"
+    && getAiModelReasoningToggleOptions(reasoningRoute).some((option) => option.value === toggle)
+    ? toggle === "on"
+    : undefined
+  const hasReasoningOverride = reasoning !== undefined || reasoningBudget !== undefined || reasoningToggle !== undefined
 
   return {
     providerId: request.providerId,
     ...(request.servicePresetId ? { servicePresetId: request.servicePresetId } : {}),
     modelId: route.modelId,
-    ...(request.model?.thinkingIntensity && request.model.thinkingIntensity !== "auto"
-      ? { reasoning: request.model.thinkingIntensity === "light" ? "low" : request.model.thinkingIntensity }
-      : {}),
+    ...(reasoning ? { reasoning } : {}),
+    ...(hasReasoningOverride && profile?.source === "manual" ? { reasoningProfile: profile } : {}),
+    ...(hasReasoningOverride && (profile?.source === "catalog" || legacyDeepSeekSelection) ? { reasoningCatalogSelection: true } : {}),
+    ...(reasoningBudget ? { reasoningBudget } : {}),
+    ...(reasoningToggle === undefined ? {} : { reasoningToggle }),
     ...(request.suiteId ? { suiteId: request.suiteId } : {}),
-    apiFormat: request.apiFormat || request.model?.apiFormat ? route.apiFormat : undefined,
+    apiFormat: request.apiFormat || request.model?.apiFormat || hasReasoningOverride ? route.apiFormat : undefined,
     ...(request.credentialRef ? { credentialRef: request.credentialRef } : {}),
     credentialPolicy: request.credentialPolicy,
     baseUrl: request.baseURL,
     enablePetActionTools: !request.disablePetActionTools && isAiPetActionToolCallRuntimeEnabled(route),
     modelSupportsImages: route.vision,
+    ...(request.skillsSnapshotId ? { skillsSnapshotId: request.skillsSnapshotId } : {}),
     ...(request.imageAnalysisRoute ? {
       imageAnalysis: {
         providerId: request.imageAnalysisRoute.providerId,
@@ -400,6 +443,7 @@ type NativeStreamEvent = {
   category?: unknown
   outcome?: unknown
   source?: unknown
+  cancellationReason?: unknown
 }
 
 function readExecutionId(value: unknown): string | undefined {
@@ -420,6 +464,7 @@ async function* streamNativeChatChannel(
   requestId: string,
 ): AsyncGenerator<AiTextStreamChunk> {
   let terminal: "completed" | "cancelled" | undefined
+  let cancellationReason: AiChatCancellationReason | undefined
   let commandSettled = false
   let commandError: unknown
   const queue: AiTextStreamChunk[] = []
@@ -454,7 +499,10 @@ async function* streamNativeChatChannel(
           outcome: event.outcome,
         })
       }
-    } else if (event.type === "cancelled") terminal ??= "cancelled"
+    } else if (event.type === "cancelled") {
+      terminal ??= "cancelled"
+      if (event.cancellationReason === "suite-switch") cancellationReason = "suite-switch"
+    }
     else if (event.type === "completed") terminal ??= "completed"
     wake?.(); wake = undefined
   })
@@ -488,7 +536,7 @@ async function* streamNativeChatChannel(
   try {
     while (true) {
       while (queue.length) yield queue.shift()!
-      if (terminal === "cancelled") throw createAiChatAbortError()
+      if (terminal === "cancelled") throw createAiChatAbortError(cancellationReason)
       if (terminal === "completed") break
       throwIfAiChatAborted(request.signal)
       if (commandError !== undefined) throw commandError

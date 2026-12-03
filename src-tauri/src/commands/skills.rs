@@ -5,7 +5,12 @@
 //! imported skills keep their native directories (copy or symlink) and the
 //! builtin bundled skills stay available regardless of the external policy.
 
+mod chat;
 mod constants;
+pub(crate) use chat::{
+    create_chat_skill_snapshot, project_turn_skill_list, project_turn_skill_load,
+    take_chat_skill_snapshot, turn_skill_directory, ChatSkillSnapshot,
+};
 mod discovery;
 mod frontmatter;
 pub(crate) mod import;
@@ -21,8 +26,6 @@ use super::policy;
 use constants::*;
 use discovery::{ScannedSkill, SourceScanState, KIND_BUILTIN, KIND_GLOBAL, KIND_IMPORT};
 use state::{registry_lock, SkillsState};
-
-const MAX_ARRAY_ITEMS: usize = 128;
 
 #[derive(Clone)]
 pub(crate) struct SkillsEnv {
@@ -139,25 +142,32 @@ fn import_dir_name(record: &state::ImportRecord) -> String {
         .to_owned()
 }
 
-/// Snapshot never rescans external global roots. It reads the persisted
-/// discovery cache for them; builtin and import sources are bounded live
-/// reads so symlinked imports keep following their origin.
-fn assemble_snapshot(env: &SkillsEnv, state: &SkillsState, suite_id: Option<&str>) -> Value {
+fn assemble_snapshot(env: &SkillsEnv, state: &SkillsState, _suite_id: Option<&str>) -> Value {
+    assemble_sources(env, state, None)
+}
+
+fn assemble_sources(env: &SkillsEnv, state: &SkillsState, live_globals: Option<bool>) -> Value {
     let (builtin_status, mut skills) = builtin_scan(env);
     let (import_status_rows, import_skills) = import_scans(state, env);
     skills.extend(import_skills);
 
     let mut sources = vec![builtin_status];
     sources.extend(import_status_rows);
-    if state.policy.external_discovery {
-        sources.extend(state.discovery.global_sources.iter().cloned());
-        skills.extend(
-            state
-                .discovery
-                .global_rows
-                .iter()
-                .filter_map(cached_global_skill),
-        );
+    if state.policy.external_discovery && live_globals != Some(false) {
+        if live_globals == Some(true) {
+            let (global_sources, global_skills) = global_scans(env);
+            sources.extend(global_sources);
+            skills.extend(global_skills);
+        } else {
+            sources.extend(state.discovery.global_sources.iter().cloned());
+            skills.extend(
+                state
+                    .discovery
+                    .global_rows
+                    .iter()
+                    .filter_map(cached_global_skill),
+            );
+        }
     } else {
         for (eco, root) in &env.global_roots {
             sources.push(discovery::source_status(
@@ -173,16 +183,13 @@ fn assemble_snapshot(env: &SkillsEnv, state: &SkillsState, suite_id: Option<&str
         }
     }
 
-    // Precedence for name conflicts: builtin first, imports next, cached
-    // global rows last.
+    // Name precedence is builtin, then imports, then global.
     skills.sort_by_key(|skill| match skill.row["sourceKind"].as_str() {
         Some(KIND_BUILTIN) => 0,
         Some(KIND_IMPORT) => 1,
         _ => 2,
     });
     discovery::apply_name_conflicts(&mut skills);
-
-    let _ = suite_id;
 
     let skill_rows: Vec<Value> = skills
         .iter()
@@ -226,38 +233,51 @@ fn cached_global_skill(row: &Value) -> Option<ScannedSkill> {
     })
 }
 
-/// Rescans builtin, imports and — when the policy is on — every known
-/// external global root, then persists the cache. Rescanning never touches
-/// global roots while the policy is off.
+#[cfg(test)]
+thread_local! {
+    static GLOBAL_SCAN_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn global_scans(env: &SkillsEnv) -> (Vec<Value>, Vec<ScannedSkill>) {
+    #[cfg(test)]
+    GLOBAL_SCAN_COUNT.with(|count| count.set(count.get() + 1));
+    let mut sources = Vec::new();
+    let mut skills = Vec::new();
+    for (eco, root) in &env.global_roots {
+        let id = format!("global:{eco}");
+        let scan = discovery::scan_source_root(root, &id, KIND_GLOBAL, eco);
+        sources.push(discovery::source_status(
+            &id,
+            eco,
+            KIND_GLOBAL,
+            &root.to_string_lossy(),
+            true,
+            scan.state.as_str(),
+        ));
+        skills.extend(scan.skills);
+    }
+    (sources, skills)
+}
+
+/// Updates the cache used by the console's manual discovery controls.
 pub(crate) fn refresh_locked(env: &SkillsEnv, state: &mut SkillsState) {
     state.discovery.scanned_at = discovery::scan_timestamp();
     if state.policy.external_discovery {
-        let mut rows = Vec::new();
-        let mut sources = Vec::new();
-        for (eco, root) in &env.global_roots {
-            let scan =
-                discovery::scan_source_root(root, &format!("global:{}", eco), KIND_GLOBAL, eco);
-            sources.push(discovery::source_status(
-                &format!("global:{}", eco),
-                eco,
-                KIND_GLOBAL,
-                &root.to_string_lossy(),
-                true,
-                scan.state.as_str(),
-            ));
-            rows.extend(scan.skills.into_iter().map(|skill| {
+        let (sources, skills) = global_scans(env);
+        state.discovery.global_sources = sources;
+        state.discovery.global_rows = skills
+            .into_iter()
+            .map(|skill| {
                 json!({
                     "descriptor": skill.row,
                     "diagnostic": skill.diagnostic,
                     "detail": skill.detail,
                 })
-            }));
-        }
-        state.discovery.global_rows = rows;
-        state.discovery.global_sources = sources;
+            })
+            .collect();
     } else {
-        state.discovery.global_rows = Vec::new();
-        state.discovery.global_sources = Vec::new();
+        state.discovery.global_rows.clear();
+        state.discovery.global_sources.clear();
     }
 }
 
@@ -346,81 +366,31 @@ pub(crate) fn skills_set_external_discovery(
     state.policy.external_discovery = enabled;
     refresh_locked(&env, &mut state);
     save_state(&state, &env.root)?;
+    if !enabled {
+        chat::revoke_external_snapshots();
+    }
     Ok(json!({ "ok": true, "code": "ok", "externalDiscovery": enabled }))
 }
 
-/// Send-boundary snapshot for the chat responder: ready skill metadata plus a
-/// bounded body capture for one-turn `$name` requests. The prompt receives
-/// short metadata; the bounded body remains available for explicit selection
-/// without granting any permissions.
-fn build_chat_snapshot(env: &SkillsEnv, state: &SkillsState, suite_id: Option<&str>) -> Value {
-    let snapshot = assemble_snapshot(env, state, suite_id);
-
-    let mut rows = Vec::new();
-    let mut total_body = 0usize;
-    for skill in snapshot["skills"].as_array().cloned().unwrap_or_default() {
-        if rows.len() >= CHAT_SNAPSHOT_MAX_SKILLS {
-            break;
-        }
-        let descriptor = &skill["descriptor"];
-        let skill_id = descriptor["skillId"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned();
-        if skill["diagnostic"].as_str() != Some("ready") {
-            continue;
-        }
-        let directory = descriptor["directoryPath"].as_str().unwrap_or_default();
-        let entry_path = std::path::Path::new(directory).join(SKILL_ENTRY_FILE);
-        let (body, truncated) =
-            match discovery::read_entry_capped(&entry_path, CHAT_BODY_MAX_BYTES as u64) {
-                Ok((bytes, _total, read_truncated)) => {
-                    let markdown = String::from_utf8_lossy(&bytes).into_owned();
-                    let stripped = frontmatter::strip_frontmatter_body(&markdown);
-                    let budget = CHAT_TOTAL_BODY_BYTES.saturating_sub(total_body);
-                    let body = truncate_utf8(stripped, budget);
-                    let truncated = read_truncated || body.len() < stripped.len();
-                    total_body += body.len();
-                    (body, truncated)
-                }
-                Err(_) => (String::new(), true),
-            };
-        rows.push(json!({
-            "skillId": skill_id,
-            "name": descriptor["name"],
-            "description": descriptor["description"],
-            "sourceKind": descriptor["sourceKind"],
-            "fingerprint": descriptor["fingerprint"],
-            "body": body,
-            "bodyTruncated": truncated,
-        }));
-    }
-
-    json!({
-        "format": "z-pet-skills-chat-snapshot",
-        "version": 1,
-        "skills": rows,
-    })
-}
-
 #[tauri::command]
-pub(crate) fn skills_chat_snapshot(
+pub(crate) async fn skills_chat_snapshot(
     window: WebviewWindow,
     suite_id: Option<String>,
+    query: Option<String>,
 ) -> Result<Value, String> {
     policy::require_window_label(
         &window,
         &["pet-chat", "pet-quick-input"],
         "skills_chat_snapshot",
     )?;
-    let app_handle = window.app_handle().clone();
-    let env = SkillsEnv::from_app(&app_handle)?;
+    let env = SkillsEnv::from_app(window.app_handle())?;
     let suite_id = suite_id.filter(|id| valid_suite_id(id));
-    let _guard = registry_lock()
-        .lock()
-        .map_err(|_| "skills-locked".to_string())?;
-    let state = load_state(&env);
-    Ok(build_chat_snapshot(&env, &state, suite_id.as_deref()))
+    let label = window.label().to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        chat::capture_chat_snapshot(&env, label, suite_id, query.as_deref())
+    })
+    .await
+    .map_err(|_| "skills-unavailable".to_string())?
 }
 
 #[tauri::command]
@@ -538,14 +508,16 @@ fn reference_error(code: &'static str) -> &'static str {
 /// Read one registered Skill reference without exposing a general filesystem
 /// path. The source entry fingerprint is checked on every call; the resource
 /// hash is checked by continuation calls to prevent mixed revisions.
-pub(crate) fn project_skill_read_reference(
+pub(crate) fn project_turn_skill_read_reference(
     env: &SkillsEnv,
-    suite_id: Option<&str>,
+    _suite_id: Option<&str>,
+    snapshot: Option<&ChatSkillSnapshot>,
     skill_id: &str,
     path: &str,
     offset: usize,
     limit: usize,
     expected_hash: Option<&str>,
+    expected_fingerprint: Option<&str>,
 ) -> Value {
     let fail = |code: &str| json!({ "ok": false, "code": code });
     if offset == 0 || limit == 0 {
@@ -567,19 +539,19 @@ pub(crate) fn project_skill_read_reference(
         Ok(relative) => relative,
         Err(code) => return fail(code),
     };
-    let state = load_state(env);
-    let snapshot = assemble_snapshot(env, &state, suite_id);
-    let Some(skill) = snapshot["skills"].as_array().and_then(|skills| {
-        skills
-            .iter()
-            .find(|skill| skill["descriptor"]["skillId"].as_str() == Some(skill_id))
-    }) else {
-        return fail("skill-not-found");
+    let Ok(_guard) = registry_lock().lock() else {
+        return fail("skills-locked");
     };
-    if skill["diagnostic"] != "ready" {
-        return fail("skill-not-ready");
+    let state = SkillsState::load_read_only(&env.root);
+    let descriptor = match chat::pinned_descriptor(env, &state, snapshot, skill_id) {
+        Ok(descriptor) => descriptor,
+        Err(code) => return fail(code),
+    };
+    if expected_fingerprint
+        .is_some_and(|expected| descriptor["fingerprint"].as_str() != Some(expected))
+    {
+        return fail("skill-changed");
     }
-    let descriptor = &skill["descriptor"];
     let directory = descriptor["directoryPath"].as_str().unwrap_or_default();
     let skill_root = match std::fs::canonicalize(directory) {
         Ok(root) if root.is_dir() => root,
@@ -638,14 +610,14 @@ pub(crate) fn project_skill_read_reference(
         .iter()
         .skip(offset - 1)
         .take(limit)
-        .any(|line| line.len() > APP_TOOL_BODY_MAX_BYTES)
+        .any(|line| line.len() > REFERENCE_PAGE_MAX_BYTES)
     {
         return fail("line-too-large");
     }
     let mut content = String::new();
     let mut count = 0usize;
     for line in lines.iter().skip(offset - 1).take(limit) {
-        if content.len() + line.len() > APP_TOOL_BODY_MAX_BYTES {
+        if content.len() + line.len() > REFERENCE_PAGE_MAX_BYTES {
             if count == 0 {
                 return fail("line-too-large");
             }
@@ -669,38 +641,14 @@ pub(crate) fn project_skill_read_reference(
     })
 }
 
-/// Native-only lookup for the managed skill execution tool (ZP-2026-0158 B):
-/// resolves a visible, ready skill to its canonical directory and registry
-/// fingerprint. The directory stays inside native execution; it never enters
-/// a model-facing result.
+/// Native lookup for test fixtures outside a captured chat request.
+#[cfg(test)]
 pub(crate) fn authoring_skill_directory(
     env: &SkillsEnv,
     suite_id: Option<&str>,
     skill_id: &str,
 ) -> Result<(PathBuf, String), &'static str> {
-    let state = load_state(env);
-    let snapshot = assemble_snapshot(env, &state, suite_id);
-    let row = snapshot["skills"].as_array().and_then(|skills| {
-        skills
-            .iter()
-            .find(|skill| skill["descriptor"]["skillId"].as_str() == Some(skill_id))
-    });
-    let Some(row) = row else {
-        return Err("skill-not-found");
-    };
-    if row["diagnostic"].as_str() != Some("ready") {
-        return Err("skill-not-ready");
-    }
-    let descriptor = &row["descriptor"];
-    let Some(fingerprint) = descriptor["fingerprint"].as_str() else {
-        return Err("skill-not-ready");
-    };
-    let directory = descriptor["directoryPath"].as_str().unwrap_or_default();
-    let root = std::fs::canonicalize(directory).map_err(|_| "skill-unavailable")?;
-    if !root.is_dir() {
-        return Err("skill-unavailable");
-    }
-    Ok((root, fingerprint.to_owned()))
+    turn_skill_directory(env, suite_id, None, skill_id)
 }
 
 /// Read-only readiness row for the assistant `authoring_check` app tool
@@ -709,136 +657,29 @@ pub(crate) fn authoring_skill_directory(
 /// No directory path or body text enters the result.
 pub(crate) fn project_authoring_skill_readiness(
     env: &SkillsEnv,
-    suite_id: Option<&str>,
+    _suite_id: Option<&str>,
+    snapshot: Option<&ChatSkillSnapshot>,
     skill_id: &str,
 ) -> Value {
-    let state = load_state(env);
-    let snapshot = assemble_snapshot(env, &state, suite_id);
-    let skill = snapshot["skills"].as_array().and_then(|skills| {
-        skills
-            .iter()
-            .find(|skill| skill["descriptor"]["skillId"].as_str() == Some(skill_id))
-    });
-    let fingerprint = skill
-        .map(|skill| skill["descriptor"]["fingerprint"].clone())
-        .filter(|fingerprint| fingerprint.is_string())
-        .unwrap_or(Value::Null);
-    let status = match skill {
-        None => "missing",
-        Some(skill) if skill["diagnostic"] == "ready" && !fingerprint.is_null() => "ready",
-        Some(_) => "not-ready",
-    };
-    // The revision is only pinned for a ready skill; other states never
-    // advertise a fingerprint.
-    let fingerprint = if status == "ready" {
-        fingerprint
-    } else {
-        Value::Null
+    let descriptor = registry_lock()
+        .lock()
+        .map_err(|_| "skills-locked")
+        .and_then(|_guard| {
+            let state = SkillsState::load_read_only(&env.root);
+            chat::pinned_descriptor(env, &state, snapshot, skill_id)
+        });
+    let (status, fingerprint) = match descriptor {
+        Ok(descriptor) if descriptor["fingerprint"].is_string() => {
+            ("ready", descriptor["fingerprint"].clone())
+        }
+        Err("skill-not-found") => ("missing", Value::Null),
+        _ => ("not-ready", Value::Null),
     };
     json!({
         "phase": "skill",
         "status": status,
         "skillId": skill_id,
         "fingerprint": fingerprint,
-    })
-}
-
-/// Read-only projection for the assistant `skills_list` app tool: the
-/// registry snapshot minus bulky fields (paths stay out of model results;
-/// the console UI remains the place that shows them).
-pub(crate) fn project_skill_list(env: &SkillsEnv, suite_id: Option<&str>) -> Value {
-    let state = load_state(env);
-    let snapshot = assemble_snapshot(env, &state, suite_id);
-    let skills: Vec<Value> = snapshot["skills"]
-        .as_array()
-        .map(|skills| {
-            skills
-                .iter()
-                .take(MAX_ARRAY_ITEMS)
-                .map(|skill| {
-                    let descriptor = &skill["descriptor"];
-                    let skill_id = descriptor["skillId"].as_str().unwrap_or_default();
-                    json!({
-                        "skillId": skill_id,
-                        "name": descriptor["name"],
-                        "description": descriptor["description"],
-                        "sourceKind": descriptor["sourceKind"],
-                        "diagnostic": skill["diagnostic"],
-                        "hasScripts": descriptor["hasScripts"],
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    json!({
-        "ok": true,
-        "code": "ok",
-        "externalDiscovery": state.policy.external_discovery,
-        "skills": skills,
-        "sources": snapshot["sources"],
-    })
-}
-
-/// Read-only projection for the assistant `skills_load` app tool. The tool
-/// resolves only skills present in the current visible snapshot, then checks
-/// registry readiness before reading the bounded, frontmatter-stripped
-/// SKILL.md body. Directory-path fields, extra files and unknown frontmatter
-/// stay out of this result.
-pub(crate) fn project_skill_load(env: &SkillsEnv, suite_id: Option<&str>, skill_id: &str) -> Value {
-    let fail = |code: &str| json!({ "ok": false, "code": code });
-    let state = load_state(env);
-    let snapshot = assemble_snapshot(env, &state, suite_id);
-    let Some(skill) = snapshot["skills"].as_array().and_then(|skills| {
-        skills
-            .iter()
-            .find(|skill| skill["descriptor"]["skillId"].as_str() == Some(skill_id))
-    }) else {
-        return fail("skill-not-found");
-    };
-
-    let diagnostic = skill["diagnostic"].as_str().unwrap_or_default();
-    if diagnostic != "ready" {
-        return fail("skill-not-ready");
-    }
-    let descriptor = &skill["descriptor"];
-    let directory = descriptor["directoryPath"].as_str().unwrap_or_default();
-    let entry_path = std::path::Path::new(directory).join(SKILL_ENTRY_FILE);
-    if !std::fs::metadata(&entry_path).is_ok_and(|metadata| metadata.is_file()) {
-        return fail("skill-unavailable");
-    }
-    let (body, body_truncated) =
-        match discovery::read_entry_capped(&entry_path, ENTRY_READ_CAP_BYTES) {
-            Ok((bytes, _total, read_truncated)) => {
-                let fingerprint = format!("{:x}", Sha256::digest(&bytes));
-                if descriptor["fingerprint"].as_str() != Some(fingerprint.as_str()) {
-                    return fail("skill-changed");
-                }
-                let markdown = String::from_utf8_lossy(&bytes).into_owned();
-                let stripped = frontmatter::strip_frontmatter_body(&markdown);
-                let body = truncate_utf8(stripped, APP_TOOL_BODY_MAX_BYTES);
-                let truncated = read_truncated || body.len() < stripped.len();
-                (body, truncated)
-            }
-            Err(_) => return fail("skill-unavailable"),
-        };
-    if body
-        .chars()
-        .any(|c| c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\r'))
-    {
-        return fail("skill-invalid-content");
-    }
-
-    json!({
-        "ok": true,
-        "code": "ok",
-        "skillId": skill_id,
-        "name": descriptor["name"],
-        "description": truncate_utf8(descriptor["description"].as_str().unwrap_or_default(), 1024),
-        "sourceKind": descriptor["sourceKind"],
-        "diagnostic": diagnostic,
-        "fingerprint": descriptor["fingerprint"],
-        "body": body,
-        "bodyTruncated": body_truncated,
     })
 }
 

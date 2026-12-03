@@ -50,6 +50,8 @@ interface AttachPetWindowListenersOptions {
 	) => void;
 	refreshVisualBounds: (mode?: PetMode) => void;
 	shouldPersistWindowPosition?: () => boolean;
+	/** Main window visibility changed (desktop pet shown or hidden), after the runtime follows it. */
+	onVisibilityChanged?: (visible: boolean) => void;
 }
 
 export function attachPetWindowListeners({
@@ -66,11 +68,13 @@ export function attachPetWindowListeners({
 	refreshVisualBounds,
 	shouldPersistWindowPosition = () => true,
 	onWindowGeometryChange,
+	onVisibilityChanged,
 }: AttachPetWindowListenersOptions): void {
 	void windowController.onFocusChanged(() => {});
 	void windowController.onVisibilityChanged?.((visible) => {
 		if (!visible) controlSurface.closeContextMenu?.();
 		runtime.setRenderingActive(visible);
+		onVisibilityChanged?.(visible);
 	});
 	let moveSequence = 0;
 	void windowController.onMoved?.(async (position) => {

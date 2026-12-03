@@ -14,7 +14,7 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 
 ## 当前交接摘要
 
-2026-11-01（实现、双平台产品验收及全量门禁均已完成）：修复了重复删除时 sidecar 名称不刷新、`assistant` 祖先目录 symlink / junction 越界、固定临时文件名被链接抢占，以及 Windows 扩展路径前缀导致中文文件无法打开 / 定位的问题；补上空间管理六个 IPC 命令的 central policy 登记。新增名称更新、祖先 symlink、sidecar symlink / junction、临时 symlink / hard link、调用窗口范围、`restore_backup()` 对账和活动任务删除竞态回归。Magic 启用开发者模式后，普通 Node 进程创建 symlink 成功；全量 `npm test`、`cargo test --lib`、构建和文档检查均通过。Mac 与 Windows 隔离产品验收也已完成。
+2026-11-01（实现、双平台产品验收及全量门禁均已完成）：修复了重复删除时 sidecar 名称不刷新、`assistant` 祖先目录 symlink / junction 越界、固定临时文件名被链接抢占，以及 Windows 扩展路径前缀导致中文文件无法打开 / 定位的问题；补上空间管理六个 IPC 命令的 central policy 登记。新增名称更新、祖先 symlink、sidecar symlink / junction、临时 symlink / hard link、调用窗口范围、`restore_backup()` 对账和活动任务删除竞态回归。Windows 验收主机启用开发者模式后，普通 Node 进程创建 symlink 成功；全量 `npm test`、`cargo test --lib`、构建和文档检查均通过。Mac 与 Windows 隔离产品验收也已完成。
 
 收尾结果：文档索引与健康检查通过。Windows QA profile 中的 marker 与 junction sentinel 仍留在隔离 identifier 下，日常 profile 未触碰；该本地验收数据不影响产品验收结论。
 
@@ -154,7 +154,7 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 
 ### D. 跨平台验收与文档收尾
 
-- [x] 跑定向 TS / Rust 测试和故障矩阵；`npm run build`、`npm run docs:check`、`git diff --check` 通过。assistant 原生模块 115 项通过、1 项 live 测试忽略；2026-11-01 在 Magic 启用开发者模式后，全量门禁复跑通过，详见下方“Windows symlink 权限恢复与全量门禁”。
+- [x] 跑定向 TS / Rust 测试和故障矩阵；`npm run build`、`npm run docs:check`、`git diff --check` 通过。assistant 原生模块 115 项通过、1 项 live 测试忽略；2026-11-01 在Windows 验收主机启用开发者模式后，全量门禁复跑通过，详见下方“Windows symlink 权限恢复与全量门禁”。
 - [x] 真实页面在 `1100×760`、`820×620`、`560×420` 验证浅 / 深色、长名称、未知行、空态、失败、菜单和键盘焦点；记录 URL、DPR、溢出数据及观察。
 - [x] 隔离 macOS WebView 验证 Finder 打开、复制位置、删除重启找回和任务竞态；Windows WebView 验证双根目录、资源管理器、中文路径及 reparse point 防护。Windows QA profile 中“打开”由 Notepad 显示 marker 内容，“定位”在资源管理器选中该中文文件；junction 被列为不安全待确认项且查看 / 菜单操作禁用。隔离应用重启后原关联空间仍可见。
 - [x] 回填产品、控制台设计、空间架构及必要的 preferences 架构事实；任务证据齐备后才移动 `done/`。
@@ -198,7 +198,7 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 - `cargo test --lib`：589 项通过、7 项忽略。首次与 `npm run build` 并行时 Pi 资源完整性测试读写竞争且 policy inventory 失败；待构建结束后顺序重跑通过。当前构建和这次 suite 均通过。
 - `npm test`：388 个测试文件通过，5463 项通过、1 项跳过；`npm run build` 通过，保留现有 chunk 体积提示。
 - `git diff --check` 与目标 Rust 文件 `rustfmt --check` 通过。首次 `npm run docs:check` 通过；末次复跑被 `docs/` 下 6 个本地 `.DS_Store` 文件挡住，未删除这些本地文件。
-- `magic` Windows 临时 harness 编译并运行生产 `space_preservation.rs`：名称旧值→新值替换通过；`mklink /J` 创建的 `assistant` junction 返回拒绝，根外没有 sidecar。harness 运行于 `C:\Users\QZQ\AppData\Local\Temp\zpet-0154-win-check`，不在工作区；没有修改 magic 仓库。
+- `Windows 验收主机` Windows 临时 harness 编译并运行生产 `space_preservation.rs`：名称旧值→新值替换通过；`mklink /J` 创建的 `assistant` junction 返回拒绝，根外没有 sidecar。harness 运行于 `%USERPROFILE%\AppData\Local\Temp\zpet-0154-win-check`，不在工作区；没有修改Windows 验收主机仓库。
 - Windows-only `refuses_sidecar_junction_without_touching_target` 已加入源码；本轮 Windows `cargo test --lib` 已执行并通过该用例及祖先 junction 防护用例。
 - 上述门禁验证当前代码，不代替 0154 的完整生命周期及 macOS / Windows 产品 WebView、系统文件管理器验收。
 
@@ -208,7 +208,7 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 - 删除前无空间分支显示“不会产生保留项”；有空间分支显示资料保留说明、次级“查看空间 / 复制位置”，删除成功 toast 显示“资料已保留”。关闭并重新启动隔离应用后，管理面仍显示“关联 1 / 已保留 1”；点击已保留行打开 `ownership=preserved` 空间窗，`delete-after-restart.txt` 可见，重启找回通过。
 - 首轮续验发现 P1 缺陷：删除成功后若空间管理窗口已打开，窗口内容仍短暂显示删除前的两行，只有手动点击“刷新”才更新。随后将空间列表刷新闭包接入删除成功回调，并补充 attached → preserved 回归测试；修复后的真实 macOS bundle 已复验为删除提交后自动更新管理行，无需手动刷新。
 - 修复后 `npx vitest run src/console/suite-panel.test.ts src/console/space-management.test.ts` 为 45 项通过，扩大到 `app.test.ts`、`app-section-interactions.test.ts` 共 102 项通过；`npm run build` 和单独 `npx vitest run ops/pet-control.test.mjs` 通过。一次全量 `npm test` 并行运行中 `ops/pet-control.test.mjs` 两个 query 用例超时，单独重跑 15 项全部通过，疑似测试临时目录并行抖动。
-- 此前 `magic` 远程验收仅完成隔离实例编译与进程确认；SSH 直接启动遇到 WebView2 `0x80070578`，当时不能形成 Windows 产品验收证据。以下本机 CUA 验收已补齐该缺口。
+- 此前 `Windows 验收主机` 远程验收仅完成隔离实例编译与进程确认；SSH 直接启动遇到 WebView2 `0x80070578`，当时不能形成 Windows 产品验收证据。以下本机 CUA 验收已补齐该缺口。
 - 截至此前续验时，Windows GUI 与 Finder / 资源管理器、重启找回的产品级证据仍未完成，因此任务当时继续保持 `doing/`；当前状态以本节后续新增证据与上方勾选为准。
 
 ### 剩余验收续验（2026-11-01）
@@ -227,12 +227,12 @@ Related: docs/draft/assistant-space-lifecycle-management.md, docs/product/桌宠
 
 ### Windows symlink 权限恢复与全量门禁（2026-11-01）
 
-- 用户在 Magic 启用 Windows 开发者模式。当前机器注册表值 `AllowDevelopmentWithoutDevLicense=1`；新启动的普通 Node 进程在系统临时目录创建目录 symlink 成功。
+- 用户在Windows 验收主机启用 Windows 开发者模式。当前机器注册表值 `AllowDevelopmentWithoutDevLicense=1`；新启动的普通 Node 进程在系统临时目录创建目录 symlink 成功。
 - `npm test`：388 个测试文件通过、1 个跳过；5462 项通过、18 项跳过。
 - `cargo test --lib --manifest-path src-tauri/Cargo.toml`：600 项通过、0 失败、7 项忽略。此前因 `ERROR_PRIVILEGE_NOT_HELD` / `EPERM` 失败的 symlink fixtures 均可运行。
 - `npm run build`：Pi runtime、TypeScript 与 Vite 生产构建通过；保留既有大 chunk 提示及 Rust 非阻断 warning。
 - `npm run docs:check`、`git diff --check`：通过。
-- 全量测试证明当前 Magic Windows 会话的 symlink 创建阻塞已解除。此前空间管理 Windows WebView、资源管理器、隔离重启找回与 junction 防护验收证据见上文；日常 identifier 与 AppLocalData 未触碰。
+- 全量测试证明当前Windows 验收主机 Windows 会话的 symlink 创建阻塞已解除。此前空间管理 Windows WebView、资源管理器、隔离重启找回与 junction 防护验收证据见上文；日常 identifier 与 AppLocalData 未触碰。
 
 ### 基线与方法
 

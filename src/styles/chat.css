@@ -96,6 +96,27 @@
   position: relative;
   display: flex;
   align-items: center;
+  gap: 5px;
+}
+
+.pet-chat-rail-tab__dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--pet-ui-radius-pill);
+  background: var(--pet-ui-accent);
+}
+
+.pet-chat-rail-tab__dot[data-chat-history-tab-status="waiting-approval"] {
+  background: var(--pet-ui-status-warning);
+}
+
+.pet-chat-rail-tab__dot[data-chat-history-tab-status="failed"] {
+  background: var(--pet-ui-status-danger);
+}
+
+.pet-chat-rail-tab__dot[data-chat-history-tab-status="interrupted"] {
+  background: var(--pet-ui-text-muted);
 }
 
 .pet-chat-rail-tab__label::after {
@@ -380,6 +401,10 @@
 }
 
 .pet-chat-history__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   --pet-ui-sidebar-row-min-height: 38px;
   --pet-ui-sidebar-row-padding: 0 12px;
   --pet-ui-sidebar-row-radius: 8px;
@@ -533,6 +558,7 @@
 .pet-chat-history__row-copy {
   display: flex;
   align-items: center;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -545,6 +571,34 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pet-chat-history__status {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: var(--pet-ui-radius-pill);
+  background: var(--pet-ui-surface-soft);
+  color: var(--pet-ui-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.pet-chat-history__status[data-chat-session-status-badge="running"],
+.pet-chat-history__status[data-chat-session-status-badge="unread"] {
+  color: var(--pet-ui-accent);
+  background: var(--pet-ui-action-selected-bg);
+}
+
+.pet-chat-history__status[data-chat-session-status-badge="waiting-approval"] {
+  color: var(--pet-ui-status-warning);
+  background: color-mix(in srgb, var(--pet-ui-status-warning) 14%, transparent);
+}
+
+.pet-chat-history__status[data-chat-session-status-badge="failed"] {
+  color: var(--pet-ui-status-danger);
+  background: var(--pet-ui-status-danger-soft);
 }
 
 .pet-chat-history-notice {

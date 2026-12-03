@@ -12,7 +12,7 @@ afterEach(() => {
 
 describe('pet chat file link menu', () => {
   it('opens, reveals, and copies the decoded local path', async () => {
-    const path = '/Users/qzq/Project/pet/report final.pdf';
+    const path = '/Users/demo/Project/pet/report final.pdf';
     const onOpen = vi.fn();
     const onReveal = vi.fn();
     const copyText = vi.fn(async () => undefined);

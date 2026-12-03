@@ -273,7 +273,7 @@ UI：src/chat/pet-chat-assistant-controller.ts#L453、826、886-899；客户端 
 
 ## z-pet native / ops 架构健康审查
 
-审查日期：2026-10-24；工作区 `/Users/qzq/Project/z-pet`，分支 dev，审查时 HEAD `22d7959542db72c341ff4b991cec6cc3f475980a`。基线：2026-10-07 的 ZP-2026-0109 架构治理（91c4283c）。只读审查，未改产品代码/提交/发布；复现全部位于 `/tmp` 与独立临时 AppLocalData。工作区已有修改未触碰。
+审查日期：2026-10-24；工作区 `z-pet checkout`，分支 dev，审查时 HEAD `22d7959542db72c341ff4b991cec6cc3f475980a`。基线：2026-10-07 的 ZP-2026-0109 架构治理（91c4283c）。只读审查，未改产品代码/提交/发布；复现全部位于 `/tmp` 与独立临时 AppLocalData。工作区已有修改未触碰。
 
 ## 确定的 actionable findings
 

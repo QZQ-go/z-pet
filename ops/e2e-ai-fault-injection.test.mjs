@@ -25,16 +25,18 @@ const posixOnly = process.platform === "win32" ? test.skip : test;
 function supportsPosixPermissionDenial(mode) {
 	const { root, file } = settingsFile();
 	try {
-		chmodSync(file, mode === "read-denied" ? 0o000 : 0o400);
+		if (mode === "read-denied") chmodSync(file, 0o000);
+		else chmodSync(root, 0o500);
 		try {
 			if (mode === "read-denied") readFileSync(file);
-			else closeSync(openSync(file, "r+"));
+			else closeSync(openSync(join(root, "probe.tmp"), "wx"));
 			return false;
 		} catch (error) {
 			if (error?.code === "EACCES") return true;
 			throw error;
 		}
 	} finally {
+		chmodSync(root, 0o700);
 		chmodSync(file, 0o600);
 		rmSync(root, { recursive: true, force: true });
 	}
@@ -74,22 +76,28 @@ describe("隔离 profile 故障注入（真实文件权限）", () => {
 		expect(statSync(file).mode & 0o777).toBe(0o000);
 		expect(verifyAiSettingsFault(file, "read-denied", { targetPlatform: "linux" }).effective).toBe(true);
 
-		clearAiSettingsFault(file, { targetPlatform: "linux", previousMode: applied.previousMode });
+		clearAiSettingsFault(file, "read-denied", { targetPlatform: "linux", previousMode: applied.previousMode });
 		expect(statSync(file).mode & 0o777).toBe(0o644);
 		expect(readFileSync(file, "utf8")).toContain("configurations");
 	});
 
-	posixOnly("写权限注入让写打开失败，但读取仍然成功（模拟磁盘只读）", ({ skip }) => {
+	posixOnly("写权限注入阻止同目录创建临时文件，仍允许读取设置", ({ skip }) => {
 		if (!supportsPosixPermissionDenial("write-denied")) skip("当前用户或文件系统绕过 chmod 写权限，无法验证真实拒绝。");
-		const { file } = settingsFile();
+		const { file, root } = settingsFile();
 		chmodSync(file, 0o600);
+		chmodSync(root, 0o750);
 		const applied = applyAiSettingsFault(file, "write-denied", { targetPlatform: "linux" });
-		expect(applied).toMatchObject({ applied: true, effective: true });
-		expect(statSync(file).mode & 0o777).toBe(0o400);
-		// 读取（bootstrap ready）必须仍然可用。
-		expect(readFileSync(file, "utf8")).toContain("configurations");
-		clearAiSettingsFault(file, { targetPlatform: "linux", previousMode: applied.previousMode });
-		expect(statSync(file).mode & 0o777).toBe(0o600);
+		try {
+			expect(applied).toMatchObject({ applied: true, effective: true });
+			expect(statSync(root).mode & 0o777).toBe(0o550);
+			expect(statSync(file).mode & 0o777).toBe(0o600);
+			expect(readFileSync(file, "utf8")).toContain("configurations");
+			expect(() => openSync(join(root, "probe.tmp"), "wx")).toThrow(/EACCES/);
+		} finally {
+			clearAiSettingsFault(file, "write-denied", { targetPlatform: "linux", previousMode: applied.previousMode });
+		}
+		expect(statSync(root).mode & 0o777).toBe(0o750);
+		rmSync(root, { recursive: true, force: true });
 	});
 
 	test("注入无效时自检必须报 effective=false（例如权限未生效）", () => {
@@ -111,7 +119,7 @@ describe("隔离 profile 故障注入（真实文件权限）", () => {
 		// verify 会在 Windows 分支上用真实读取自检；这里只关心命令形态，
 		// 因此用会抛错的读实现绕过实际权限（文件本身可读）。
 		expect(() => applyAiSettingsFault(file, "read-denied", { targetPlatform: "win32", execFile })).not.toThrow();
-		clearAiSettingsFault(file, { targetPlatform: "win32", execFile });
+		clearAiSettingsFault(file, "read-denied", { targetPlatform: "win32", execFile });
 		expect(calls).toEqual([
 			`icacls ${file} /deny *S-1-1-0:(R)`,
 			`icacls ${file} /remove:d *S-1-1-0`,

@@ -6,7 +6,7 @@
 
 ## 真实 DeepSeek 图片与工具闭环
 
-mac1、macOS 27.2 arm64、WebView、Pi，独立工作区验收；原主 checkout 的无关未跟踪文件保持原样。首次请求源码 `9b440386cbf90c557e375d03a1ed3fd23d2d2f87`，显示断言修正及只读重开源码 `a300dc12`，均先推送再由目标机取得。验收身份 `com.qzq.zpet.pi-live-zp0158` 与临时 HOME 隔离，正式身份数据目录前后快照相同。
+macOS 验收主机、macOS 27.2 arm64、WebView、Pi，独立工作区验收；原主 checkout 的无关未跟踪文件保持原样。首次请求源码 `9b440386cbf90c557e375d03a1ed3fd23d2d2f87`，显示断言修正及只读重开源码 `a300dc12`，均先推送再由目标机取得。验收身份 `com.qzq.zpet.pi-live-zp0158` 与临时 HOME 隔离，正式身份数据目录前后快照相同。
 
 通过 `ops/run-pi-live-webview-e2e.mjs --authoring` 保存本机凭据引用及显式 `supportsVision: true`，连接为 `https://api.deepseek.com` / `deepseek-flash` / OpenAI-compatible Chat Completions。凭据由用户指定的私有文档取得，仅放入权限受限的本机文件，经 native 按引用解析；没有进入 renderer、进程环境、仓库或回执。隔离设置不改变日常应用的模型能力配置。
 
@@ -22,7 +22,7 @@ mac1、macOS 27.2 arm64、WebView、Pi，独立工作区验收；原主 checkout
 
 使用临时 `com.qzq.zpet.ci` release `.app`，ad-hoc 深度签名通过。仅替换验收前端：同源 pet-chat 调生产 `ai_stream_text_chat`，loopback 只发出 `authoring_check` 工具请求并捕获 native 返回的实际 phases；再从 `assistant_snapshot` 核对持久化成功操作。fixture 不生成 readiness 结果。该探针验证原生 broker 和包内资源，不代表生产聊天 UI 的视觉验收；真实聊天 UI 由上一节独立覆盖。
 
-构建时基线为 `c52399ad` 加当时工作树中的验收入口变更（随后提交为 `9b440386`）；作者组件与 Python readiness 实现没有修改。包内主二进制 SHA-256 为 `b474fcc71b76399c77897cd47e41470e041404af2cb4461aa3aa5600d4d21796`。在 mac1 上执行，工作目录与 HOME 均隔离，PATH 仅 `/usr/bin:/bin`；release 不使用 debug 的 checkout 资源回退。每例用原始签名包重新复制，故障修改后保留原 CodeResources，不重新签名。资源封印失效是注入的预期后果；Mach-O 可直接执行，故障后的原生 readiness 按下表判定。
+构建时基线为 `c52399ad` 加当时工作树中的验收入口变更（随后提交为 `9b440386`）；作者组件与 Python readiness 实现没有修改。包内主二进制 SHA-256 为 `b474fcc71b76399c77897cd47e41470e041404af2cb4461aa3aa5600d4d21796`。在macOS 验收主机上执行，工作目录与 HOME 均隔离，PATH 仅 `/usr/bin:/bin`；release 不使用 debug 的 checkout 资源回退。每例用原始签名包重新复制，故障修改后保留原 CodeResources，不重新签名。资源封印失效是注入的预期后果；Mach-O 可直接执行，故障后的原生 readiness 按下表判定。
 
 | 用例 | 实际 phase 状态 / 版本 | 结果 |
 | --- | --- | --- |

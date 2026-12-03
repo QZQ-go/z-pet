@@ -6,15 +6,12 @@ import { createE2eCapabilityOverlay } from "./e2e-capability-overlay.mjs";
 const capabilitiesDirectory = join(import.meta.dirname, "../src-tauri/capabilities");
 
 describe("isolated native E2E capability overlay", () => {
-	test("preserves every production profile and grants main only the AI harness store operations", () => {
+	test("uses only production capabilities for isolated AI runs", () => {
 		const before = readdirSync(capabilitiesDirectory).map((name) => readFileSync(join(capabilitiesDirectory, name), "utf8"));
-		const overlay = createE2eCapabilityOverlay({ capabilitiesDirectory, identifier: "com.qzq.zpet.e2e", aiStoreMain: true });
+		const overlay = createE2eCapabilityOverlay({ capabilitiesDirectory, identifier: "com.qzq.zpet.e2e" });
 		const profiles = overlay.app.security.capabilities;
 		expect(profiles.filter((entry) => typeof entry === "string")).toHaveLength(before.length);
-		expect(profiles.find((entry) => typeof entry === "object")).toEqual({
-			identifier: "ai-store-e2e", local: true, windows: ["main"],
-			permissions: ["store:allow-load", "store:allow-reload", "store:allow-get", "store:allow-entries", "store:allow-set", "store:allow-save"],
-		});
+		expect(profiles.every((entry) => typeof entry === "string")).toBe(true);
 		expect(overlay.app).not.toHaveProperty("withGlobalTauri");
 		expect(readdirSync(capabilitiesDirectory).map((name) => readFileSync(join(capabilitiesDirectory, name), "utf8"))).toEqual(before);
 	});
@@ -32,7 +29,7 @@ describe("isolated native E2E capability overlay", () => {
 		for (const runner of ["run-ai-persistence-e2e.mjs", "run-ai-release-e2e.mjs"]) {
 			const source = readFileSync(join(import.meta.dirname, runner), "utf8");
 			expect(source).toContain("createE2eCapabilityOverlay({");
-			expect(source).toContain("aiStoreMain: true");
+			expect(source).not.toContain("store:allow-entries");
 			expect(source).toContain('"--config", configOverlay');
 			expect(source).not.toContain("writeFileSync(TAURI_CONF");
 		}

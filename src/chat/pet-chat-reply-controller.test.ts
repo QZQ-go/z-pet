@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createAiChatAbortError } from '../ai/ai-chat-cancellation';
 import type { AiChatEvent } from '../ai/ai-chat-events';
 import {
 	SIMULATED_REPLY,
@@ -340,7 +341,7 @@ describe('pet-chat-reply-controller', () => {
 			createMessageId: createMessageIdFactory(),
 			getRuntimeStatus: () => createState().runtimeStatus,
 			setRuntimeStatus: vi.fn(),
-			setThinkingSessionId: vi.fn(),
+			setSessionThinking: vi.fn(),
 			hasTitleGenerator: () => false,
 			resetRuntimeStatus: () => createState().runtimeStatus,
 			traceChatLifecycleEvent: vi.fn(),
@@ -435,7 +436,7 @@ describe('pet-chat-reply-controller', () => {
 		const appliedEffects: PetChatReplyControllerEffect[] = [];
 		const render = vi.fn();
 		const setRuntimeStatus = vi.fn();
-		const setThinkingSessionId = vi.fn();
+		const setSessionThinking = vi.fn();
 		let nextMessageId = 1;
 		const respond = vi.fn(() => streamEvents([
 			{
@@ -463,7 +464,7 @@ describe('pet-chat-reply-controller', () => {
 			createMessageId: () => `message-${++nextMessageId}`,
 			getRuntimeStatus: () => createState().runtimeStatus,
 			setRuntimeStatus,
-			setThinkingSessionId,
+			setSessionThinking,
 			hasTitleGenerator: () => false,
 			resetRuntimeStatus: () => getIdleRuntimeStatus({
 				hasResponder: true,
@@ -522,7 +523,7 @@ describe('pet-chat-reply-controller', () => {
 			},
 		]));
 		expect(appliedEffects).toHaveLength(3);
-		expect(setThinkingSessionId).toHaveBeenLastCalledWith(undefined);
+		expect(setSessionThinking).toHaveBeenLastCalledWith('session-1', false);
 		expect(render).toHaveBeenCalledTimes(1);
 		controller.cancelReply('session-1');
 		expect(lifecycleEvents.map((event) => event.type)).toEqual([
@@ -553,7 +554,7 @@ describe('pet-chat-reply-controller', () => {
 			createMessageId: createMessageIdFactory(),
 			getRuntimeStatus: () => createState().runtimeStatus,
 			setRuntimeStatus: vi.fn(),
-			setThinkingSessionId: vi.fn(),
+			setSessionThinking: vi.fn(),
 			hasTitleGenerator: () => false,
 			resetRuntimeStatus: () => createState().runtimeStatus,
 			traceChatLifecycleEvent: vi.fn(),
@@ -570,7 +571,7 @@ describe('pet-chat-reply-controller', () => {
 			modelId: 'gpt-5.5',
 			apiFormat: 'openai-chat-completions',
 			baseURL: 'https://api.example.test/v1',
-		}, undefined);
+		}, undefined, session.messages[0].text);
 		expect(responder).toHaveBeenCalledTimes(1);
 	});
 
@@ -593,7 +594,7 @@ describe('pet-chat-reply-controller', () => {
 			createMessageId: createMessageIdFactory(),
 			getRuntimeStatus: () => createState().runtimeStatus,
 			setRuntimeStatus: vi.fn(),
-			setThinkingSessionId: vi.fn(),
+			setSessionThinking: vi.fn(),
 			hasTitleGenerator: () => false,
 			resetRuntimeStatus: () => createState().runtimeStatus,
 			traceChatLifecycleEvent: (event) => lifecycleEvents.push(event),
@@ -651,7 +652,7 @@ describe('pet-chat-reply-controller', () => {
 			createMessageId: createMessageIdFactory(),
 			getRuntimeStatus: () => createState().runtimeStatus,
 			setRuntimeStatus: vi.fn(),
-			setThinkingSessionId: vi.fn(),
+			setSessionThinking: vi.fn(),
 			hasTitleGenerator: () => false,
 			resetRuntimeStatus: () => createState().runtimeStatus,
 			traceChatLifecycleEvent: (event) => lifecycleEvents.push(event),
@@ -695,14 +696,14 @@ describe('pet-chat-reply-controller', () => {
 		const scheduled: Array<{ handler: () => void; timeout: number }> = [];
 		const render = vi.fn();
 		const setRuntimeStatus = vi.fn();
-		const setThinkingSessionId = vi.fn();
+		const setSessionThinking = vi.fn();
 		const controller = createPetChatReplyController({
 			getAiSettings: () => undefined,
 			getSessionById: () => session,
 			createMessageId: createMessageIdFactory(),
 			getRuntimeStatus: () => createState().runtimeStatus,
 			setRuntimeStatus,
-			setThinkingSessionId,
+			setSessionThinking,
 			hasTitleGenerator: () => false,
 			resetRuntimeStatus: () => getIdleRuntimeStatus({
 				hasResponder: false,
@@ -738,10 +739,10 @@ describe('pet-chat-reply-controller', () => {
 			}),
 		]);
 		expect(presenceEvents).toEqual(lifecycleEvents);
-		expect(setThinkingSessionId).toHaveBeenCalledWith(undefined);
+		expect(setSessionThinking).toHaveBeenCalledWith('session-1', false);
 		expect(setRuntimeStatus).toHaveBeenCalledWith(expect.objectContaining({
 			kind: 'connected',
-		}));
+		}), 'session-1');
 		expect(appliedEffects).toEqual(expect.arrayContaining([
 			{
 				type: 'append-message',
@@ -769,7 +770,7 @@ describe('pet-chat-reply-controller', () => {
 			getSessionById: () => session,
 			createMessageId: createMessageIdFactory(),
 			getRuntimeStatus: () => createState().runtimeStatus,
-			setRuntimeStatus: vi.fn(), setThinkingSessionId: vi.fn(), hasTitleGenerator: () => false,
+			setRuntimeStatus: vi.fn(), setSessionThinking: vi.fn(), hasTitleGenerator: () => false,
 			resetRuntimeStatus: () => createState().runtimeStatus,
 			traceChatLifecycleEvent: (event) => lifecycleEvents.push(event), routePresenceFeedback: event => presenceEvents.push(event), appendTrace: vi.fn(),
 			applyEffects: (_session, nextEffects) => effects.push(...nextEffects), render: vi.fn(),
@@ -805,7 +806,7 @@ describe('pet-chat-reply-controller', () => {
 			createMessageId: createMessageIdFactory(),
 			getRuntimeStatus: () => createState().runtimeStatus,
 			setRuntimeStatus: vi.fn(),
-			setThinkingSessionId: vi.fn(),
+			setSessionThinking: vi.fn(),
 			hasTitleGenerator: () => true,
 			resetRuntimeStatus: () => getIdleRuntimeStatus({ hasResponder: true, routeCapability: 'pet-actions' }),
 			traceChatLifecycleEvent: (event) => lifecycleEvents.push(event),
@@ -831,6 +832,32 @@ describe('pet-chat-reply-controller', () => {
 		expect(budgetReports).toHaveBeenCalledWith(session, 'message-1', 'full');
 	});
 
+	it('records native suite-switch cancellation reason on the originating message', async () => {
+		const session = createSession();
+		const lifecycleEvents: AiChatEvent[] = [];
+		const controller = createPetChatReplyController({
+			respond: () => (async function* () { throw createAiChatAbortError('suite-switch'); })(),
+			getAiSettings: () => undefined,
+			getSessionById: () => session,
+			createMessageId: createMessageIdFactory(),
+			getRuntimeStatus: () => createState().runtimeStatus,
+			setRuntimeStatus: vi.fn(),
+			setSessionThinking: vi.fn(),
+			hasTitleGenerator: () => false,
+			resetRuntimeStatus: () => getIdleRuntimeStatus({ hasResponder: true, routeCapability: 'pet-actions' }),
+			traceChatLifecycleEvent: (event) => lifecycleEvents.push(event),
+			routePresenceFeedback: vi.fn(),
+			appendTrace: vi.fn(),
+			applyEffects: vi.fn(),
+			render: vi.fn(),
+		});
+
+		await controller.queueAiReply(session.id, 'turn-suite-switch');
+
+		expect(lifecycleEvents[lifecycleEvents.length - 1]).toMatchObject({ type: 'chat-cancelled', reason: 'suite-switch' });
+		expect(session.messages[session.messages.length - 1]?.metadata).toMatchObject({ status: 'interrupted', interruptionReason: 'suite-switch' });
+	});
+
 	it('cancels a switched-away session and rejects its late delta', async () => {
 		const session = createSession();
 		const effects: PetChatReplyControllerEffect[] = [];
@@ -850,7 +877,7 @@ describe('pet-chat-reply-controller', () => {
 			createMessageId: createMessageIdFactory(),
 			getRuntimeStatus: () => createState().runtimeStatus,
 			setRuntimeStatus: vi.fn(),
-			setThinkingSessionId: vi.fn(),
+			setSessionThinking: vi.fn(),
 			hasTitleGenerator: () => true,
 			resetRuntimeStatus: () => getIdleRuntimeStatus({ hasResponder: true, routeCapability: 'pet-actions' }),
 			traceChatLifecycleEvent: (event) => lifecycleEvents.push(event),
@@ -882,7 +909,7 @@ describe('pet-chat-reply-controller', () => {
 			createMessageId: createMessageIdFactory(),
 			getRuntimeStatus: () => createState().runtimeStatus,
 			setRuntimeStatus: vi.fn(),
-			setThinkingSessionId: vi.fn(),
+			setSessionThinking: vi.fn(),
 			hasTitleGenerator: () => false,
 			resetRuntimeStatus: () => createState().runtimeStatus,
 			traceChatLifecycleEvent: vi.fn(), routePresenceFeedback: vi.fn(), appendTrace: vi.fn(),
@@ -916,7 +943,7 @@ describe('pet-chat-reply-controller', () => {
 				createMessageId: createMessageIdFactory(),
 				getRuntimeStatus: () => createState().runtimeStatus,
 				setRuntimeStatus: vi.fn(),
-				setThinkingSessionId: vi.fn(),
+				setSessionThinking: vi.fn(),
 				hasTitleGenerator: () => false,
 				resetRuntimeStatus: () => createState().runtimeStatus,
 				traceChatLifecycleEvent: vi.fn(),

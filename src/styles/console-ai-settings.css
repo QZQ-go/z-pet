@@ -599,6 +599,24 @@
   flex: 0 0 auto;
 }
 
+.pet-ai-model-thinking__budget input {
+  width: 72px;
+  min-width: 0;
+  height: 30px;
+  padding-inline: 6px;
+  font-size: 12px;
+}
+
+.pet-ai-config-model-item__reasoning .pet-ai-config-mini-field {
+  margin-block: 8px;
+}
+
+.pet-ai-config-model-item__reasoning p {
+  color: var(--pet-ui-content-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .pet-ai-model-thinking__label {
   color: var(--pet-ui-content-secondary);
   font-size: 12px;
@@ -630,6 +648,20 @@
 @media (max-width: 620px) {
   .pet-ai-model-row {
     gap: 10px;
+    row-gap: 6px;
+    flex-wrap: wrap;
+  }
+  .pet-ai-model-row__identity {
+    flex: 1 1 120px;
+  }
+  .pet-ai-model-row__status {
+    flex: 0 1 auto;
+  }
+  .pet-ai-model-row__actions {
+    flex: 0 0 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    margin-left: 0;
   }
   .pet-ai-model-row__id,
   .pet-ai-model-row__source,

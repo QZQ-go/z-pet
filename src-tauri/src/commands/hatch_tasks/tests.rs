@@ -676,7 +676,7 @@ mod reference_staging {
             &json!({
                 "profileId": "neutral-minimal",
                 "petName": "Hatch 小Z",
-                "description": "source file:///Users/qzq/private/ref.png",
+                "description": "source file:///Users/demo/private/ref.png",
             }),
         );
 

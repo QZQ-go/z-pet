@@ -284,12 +284,33 @@ export function createPetSuiteManagementFacade(
       // 捕获值，最终留下的就是赢得提交那次的前值；no-op 尝试显式清空。
       let previousSuiteId: string | null = null;
       let observedNoOp = false;
+		const before = readSnapshot();
+		if (!before) return { status: 'failed', command: 'suite-activate', code: 'preferences-unavailable', retryable: true };
+		const previousActiveSuiteId = before.preferences.suiteLibrary.activeSuiteId;
+		if (previousActiveSuiteId === suiteId) {
+			const outcome = await operations.setActiveSuiteId(suiteId, { operationId, handoffToken: operationId });
+			if (outcome.status === 'unchanged') {
+				return {
+					status: 'unchanged',
+					command: 'suite-activate',
+					reason: 'already-active',
+					observedRevision: service.getRevision() ?? 0,
+					activeSuiteId: suiteId,
+				};
+			}
+			return outcome.status === 'committed'
+				? { status: 'committed', command: 'suite-activate', committedRevision: outcome.committedRevision, activeSuiteId: suiteId, previousSuiteId: null }
+				: mapSubmitFailure('suite-activate', outcome as Exclude<typeof outcome, { status: 'committed' | 'unchanged' }>);
+		}
 
-      const outcome = await operations.submitPlan({
+		const commit = () => operations.submitPlan({
         kind: 'app-field',
         operationId,
         fingerprintSource: { operation: 'mgmt-suite-activate', suiteId },
         recompute: (current) => {
+          if (current.suiteLibrary.activeSuiteId !== previousActiveSuiteId) {
+            throw new PetPreferencesMutationConflictError('revision-conflict');
+          }
           if (!current.suiteLibrary.suites.some((candidate) => candidate.id === suiteId)) {
             throw new PetPreferencesMutationConflictError('suite-not-found');
           }
@@ -307,6 +328,9 @@ export function createPetSuiteManagementFacade(
           return next;
         },
       });
+		const outcome = previousActiveSuiteId === suiteId
+			? await commit()
+			: await operations.runSuiteHandoff(previousActiveSuiteId, suiteId, { handoffToken: operationId, operationId }, commit);
 
       if (outcome.status === 'committed') {
         return {
@@ -338,9 +362,15 @@ export function createPetSuiteManagementFacade(
     },
 
     async deleteSuite({ suiteId, operationId, expectedRevision }) {
-      let fallbackSuiteId: string | null = null;
-
-      const outcome = await operations.submitPlan({
+		const before = readSnapshot();
+		if (!before) return { status: 'failed', command: 'suite-delete', code: 'preferences-unavailable', retryable: true };
+		const oldActiveSuiteId = before.preferences.suiteLibrary.activeSuiteId;
+		const isActiveSuite = oldActiveSuiteId === suiteId;
+		let fallbackSuiteId: string | null = isActiveSuite
+			? before.preferences.suiteLibrary.suites.find((suite) => suite.id !== suiteId)?.id
+			?? null
+			: null;
+		const commit = () => operations.submitPlan({
         kind: 'suite-field',
         targetSuiteId: suiteId,
         operationId,
@@ -348,6 +378,9 @@ export function createPetSuiteManagementFacade(
         expectedRevision,
         fingerprintSource: { operation: 'mgmt-suite-delete', suiteId },
         recompute: (current) => {
+          if (isActiveSuite && current.suiteLibrary.activeSuiteId !== oldActiveSuiteId) {
+            throw new PetPreferencesMutationConflictError('revision-conflict');
+          }
           const suite = current.suiteLibrary.suites.find((candidate) => candidate.id === suiteId);
 
           if (!suite) {
@@ -377,6 +410,9 @@ export function createPetSuiteManagementFacade(
           );
         },
       });
+		const outcome = isActiveSuite && fallbackSuiteId
+			? await operations.runSuiteHandoff(oldActiveSuiteId, fallbackSuiteId, { handoffToken: operationId, operationId }, commit)
+			: await commit();
 
       if (outcome.status === 'committed') {
         return {

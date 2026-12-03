@@ -168,6 +168,7 @@ pub(super) fn check(context: &LocalContext) -> Value {
         Some(env) => crate::commands::skills::project_authoring_skill_readiness(
             env,
             context.suite_id.as_deref(),
+            context.skills_snapshot.as_deref(),
             AUTHORING_SKILL_ID,
         ),
         None => json!({

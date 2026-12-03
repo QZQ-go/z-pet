@@ -1,0 +1,7 @@
+[
+  "model", "messages", "input", "contents", "system", "systeminstruction", "instructions",
+  "tools", "toolchoice", "toolconfig", "paralleltoolcalls", "functions", "functioncall",
+  "stream", "streamoptions", "maxoutputtokens", "maxcompletiontokens", "maxtokens",
+  "authorization", "authentication", "apikey", "headers", "baseurl", "url", "endpoint",
+  "proto", "prototype", "constructor"
+]

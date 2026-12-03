@@ -68,8 +68,48 @@ export function attachPetChatActionRuntimeBridge({
 	let lastAssistantEmojiActionAtMs: number | undefined;
 	let pendingPresenceRuntimeResult: PetRuntimeCommandResult | undefined;
 	let fullChatPresenceQueue = Promise.resolve();
-	const presenceLeases = new Map<string, PetRuntimeTriggerBindingTarget>();
+	type ActivePresenceLeaseEntry = {
+		leaseKey: string;
+		event: Extract<AiChatPresenceFeedbackSignal, { type: "presence-started" }>;
+		target: PetRuntimeTriggerBindingTarget;
+		order: number;
+	};
+	const presenceLeases = new Map<string, ActivePresenceLeaseEntry>();
+	let displayedPresenceLeaseKey: string | undefined;
+	let presenceLeaseOrder = 0;
 	const payloadsTracedByTransportReceipt = new WeakSet<object>();
+
+	function presenceSlotPriority(slot: AiChatPresenceFeedbackSignal["slot"]): number {
+		return slot === "working" ? 2 : 1;
+	}
+
+	function isLeaseForActiveSuite(entry: ActivePresenceLeaseEntry): boolean {
+		const activeSuiteId = getActiveSuiteId?.();
+		return entry.event.suiteId === undefined || activeSuiteId === undefined || entry.event.suiteId === activeSuiteId;
+	}
+
+	function selectWinningPresenceLease(): ActivePresenceLeaseEntry | undefined {
+		let winner: ActivePresenceLeaseEntry | undefined;
+		for (const entry of presenceLeases.values()) {
+			if (!isLeaseForActiveSuite(entry)) continue;
+			if (!winner) {
+				winner = entry;
+				continue;
+			}
+			const entryPriority = presenceSlotPriority(entry.event.slot);
+			const winnerPriority = presenceSlotPriority(winner.event.slot);
+			if (entryPriority > winnerPriority) {
+				winner = entry;
+			} else if (entryPriority === winnerPriority) {
+				if (entry.leaseKey === displayedPresenceLeaseKey) {
+					winner = entry;
+				} else if (winner.leaseKey !== displayedPresenceLeaseKey && entry.order > winner.order) {
+					winner = entry;
+				}
+			}
+		}
+		return winner;
+	}
 
 	function appendTrace(input: {
 		traceId: string;
@@ -278,19 +318,20 @@ export function attachPetChatActionRuntimeBridge({
 	async function dispatchPresenceSignal(event: AiChatPresenceFeedbackSignal) {
 		pendingPresenceRuntimeResult = undefined;
 		const leaseKey = getAiChatPresenceLeaseId(event);
-		if (event.suiteId !== undefined && event.suiteId !== getActiveSuiteId?.()
+		const activeSuiteId = getActiveSuiteId?.();
+		if (event.suiteId !== undefined && event.suiteId !== activeSuiteId
 			&& (event.type !== "presence-ended" || !presenceLeases.has(leaseKey))) {
 			return { status: "ignored", reason: "suite-mismatch" } as const;
 		}
-		const result = await dispatchPetChatPresenceFeedbackToRuntime(event, {
+		const dispatchToRuntime = (
+			signal: AiChatPresenceFeedbackSignal,
+			presenceEndTarget?: PetRuntimeTriggerBindingTarget,
+			onStarted?: (target: PetRuntimeTriggerBindingTarget) => void,
+		) => dispatchPetChatPresenceFeedbackToRuntime(signal, {
 			availableActionTokens: getAvailableActionTokens(),
 			triggerBindings: getTriggerBindings(),
-			...(event.type !== "presence-started" && presenceLeases.has(leaseKey)
-				? { presenceEndTarget: presenceLeases.get(leaseKey)! }
-				: {}),
-			onPresenceStarted(target) {
-				presenceLeases.set(leaseKey, target);
-			},
+			...(presenceEndTarget ? { presenceEndTarget } : {}),
+			...(onStarted ? { onPresenceStarted: onStarted } : {}),
 			async dispatchRuntimeCommand(command) {
 				const dispatchResult = await dispatchRuntimeCommand(command);
 				if (isRuntimeCommandResult(dispatchResult)) {
@@ -299,10 +340,79 @@ export function attachPetChatActionRuntimeBridge({
 				return dispatchResult;
 			},
 		});
-		if (event.type === "presence-ended" && result.status === "accepted") {
-			presenceLeases.delete(leaseKey);
+
+		if (event.type === "presence-started") {
+			const triggerToken = event.slot === "thinking" ? "ai.presence.thinking" : "ai.presence.working";
+			const target = getTriggerBindings()?.[triggerToken];
+			const displayed = displayedPresenceLeaseKey ? presenceLeases.get(displayedPresenceLeaseKey) : undefined;
+			if (
+				target
+				&& getAvailableActionTokens().includes(target.actionToken)
+				&& displayed
+				&& displayed.leaseKey !== leaseKey
+				&& isLeaseForActiveSuite(displayed)
+				&& presenceSlotPriority(displayed.event.slot) >= presenceSlotPriority(event.slot)
+			) {
+				presenceLeases.set(leaseKey, { leaseKey, event, target, order: ++presenceLeaseOrder });
+				return { status: "accepted", slot: event.slot, reason: "trigger-bound" } as const;
+			}
+			let startedTarget: PetRuntimeTriggerBindingTarget | undefined;
+			const result = await dispatchToRuntime(event, undefined, (resolved) => {
+				startedTarget = resolved;
+			});
+			if (result.status === "accepted" && startedTarget) {
+				presenceLeases.set(leaseKey, { leaseKey, event, target: startedTarget, order: ++presenceLeaseOrder });
+				displayedPresenceLeaseKey = leaseKey;
+			}
+			return result;
 		}
-		return result;
+
+		if (event.type === "presence-renewed") {
+			const owned = presenceLeases.get(leaseKey);
+			if (owned && displayedPresenceLeaseKey && displayedPresenceLeaseKey !== leaseKey) {
+				const displayed = presenceLeases.get(displayedPresenceLeaseKey);
+				if (displayed && isLeaseForActiveSuite(displayed)) {
+					return dispatchToRuntime(
+						{ ...displayed.event, type: "presence-renewed" },
+						displayed.target,
+					);
+				}
+			}
+			return dispatchToRuntime(event, owned?.target);
+		}
+
+		// presence-ended
+		const removed = presenceLeases.get(leaseKey);
+		presenceLeases.delete(leaseKey);
+		const removedFromOtherSuite = Boolean(
+			removed?.event.suiteId !== undefined
+			&& activeSuiteId !== undefined
+			&& removed.event.suiteId !== activeSuiteId,
+		);
+		if (displayedPresenceLeaseKey !== leaseKey) {
+			if (removed && !removedFromOtherSuite) {
+				return { status: "accepted", slot: event.slot, reason: "presence-ended" } as const;
+			}
+			return dispatchToRuntime(event, removed?.target);
+		}
+
+		const nextWinner = selectWinningPresenceLease();
+		if (nextWinner) {
+			let promotedTarget: PetRuntimeTriggerBindingTarget | undefined;
+			const promoted = await dispatchToRuntime(nextWinner.event, undefined, (resolved) => {
+				promotedTarget = resolved;
+			});
+			if (promoted.status === "accepted") {
+				if (promotedTarget) {
+					nextWinner.target = promotedTarget;
+				}
+				displayedPresenceLeaseKey = nextWinner.leaseKey;
+				return { status: "accepted", slot: event.slot, reason: "presence-ended" } as const;
+			}
+		}
+
+		displayedPresenceLeaseKey = undefined;
+		return dispatchToRuntime(event, removed?.target);
 	}
 
 	const thinkingVisibilityController = createAiChatThinkingPresenceVisibilityController({

@@ -2,7 +2,7 @@
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://qzq.zone/z-pet-updates/test/<channel-secret>/latest.json"
+        "https://updates.example.invalid/z-pet-updates/test/<channel-secret>/latest.json"
       ]
     }
   }

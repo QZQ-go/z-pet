@@ -143,6 +143,8 @@ describe('interrupted chat recovery', () => {
     send(f.root);
     await vi.waitFor(() => expect(f.root.textContent).toContain('本轮失败'));
     expect(f.root.querySelector('[data-chat-retry-message]')).not.toBeNull();
+    expect(f.root.querySelector('[data-chat-message="user"]')?.textContent).toContain('原问题');
+    expect(f.app.getDraftText()).toBe('');
     f.app.dispose();
     const stopped = await setup(createMemoryConversationStore(), async function* (input) {
       await new Promise<void>(resolve => input.signal!.addEventListener('abort', () => resolve(), { once: true }));
@@ -153,5 +155,27 @@ describe('interrupted chat recovery', () => {
     expect(stopped.root.textContent).toContain('已停止');
     expect(stopped.root.textContent).not.toContain('本轮失败');
     expect(stopped.root.querySelector('[data-chat-retry-message]')).not.toBeNull();
+    expect(stopped.root.querySelector('[data-chat-message="user"]')?.textContent).toContain('原问题');
+    expect(stopped.app.getDraftText()).toBe('');
+  });
+
+  it('preserves new input typed while the previous message is being saved', async () => {
+    const store = createMemoryConversationStore();
+    let finishSaving!: () => void;
+    const saving = new Promise<void>(resolve => { finishSaving = resolve; });
+    const appendMessage = vi.fn(async (input: Parameters<ConversationStore['appendMessage']>[0]) => {
+      await saving;
+      return store.appendMessage(input);
+    });
+    const f = await setup({ ...store, appendMessage }, async function* () {});
+    send(f.root);
+    await vi.waitFor(() => expect(appendMessage).toHaveBeenCalledOnce());
+    const input = f.root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+    input.value = '下一条草稿';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    finishSaving();
+    await vi.waitFor(() => expect(f.root.textContent).toContain('本轮失败'));
+    expect(f.root.querySelector('[data-chat-message="user"]')?.textContent).toContain('原问题');
+    expect(f.app.getDraftText()).toBe('下一条草稿');
   });
 });

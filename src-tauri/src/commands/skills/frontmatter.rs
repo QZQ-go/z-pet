@@ -187,7 +187,12 @@ pub(crate) fn strip_frontmatter_body(markdown: &str) -> &str {
     for line in lines {
         consumed += line.len();
         if trim_scalar(line) == "---" {
-            return markdown[consumed..].trim_start();
+            let body = &markdown[consumed..];
+            return if line.ends_with('\r') {
+                body.strip_prefix('\n').unwrap_or(body)
+            } else {
+                body
+            };
         }
     }
     markdown

@@ -39,10 +39,52 @@ pub(crate) struct AiStreamEvent {
     pub outcome: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cancellation_reason: Option<String>,
 }
 
 pub(crate) fn cancel_streams_for_window(window: &str) {
     registry::registry().cancel_window(window);
+}
+pub(crate) fn cancel_stream_for_request(owner: &str, request_id: &str) -> bool {
+    registry::registry().cancel(owner, request_id)
+}
+pub(crate) fn active_stream_requests_for_suite(suite_key: &str) -> Vec<String> {
+    registry::registry().request_ids_for_suite(suite_key)
+}
+pub(crate) fn is_suite_stream_request_active(suite_key: &str, request_id: &str) -> bool {
+    registry::registry().is_active_for_suite(suite_key, request_id)
+}
+pub(crate) async fn wait_for_suite_stream_request_drain(
+    suite_key: &str,
+    request_id: &str,
+    timeout: Duration,
+) -> bool {
+    tokio::time::timeout(timeout, async {
+        while is_suite_stream_request_active(suite_key, request_id) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .is_ok()
+}
+pub(crate) fn cancel_stream_for_suite_request(
+    suite_key: &str,
+    request_id: &str,
+) -> Result<String, &'static str> {
+    registry::registry().cancel_for_suite(suite_key, request_id)
+}
+#[cfg(test)]
+pub(crate) fn cancellation_reason(owner: &str, request_id: &str) -> Option<&'static str> {
+    registry::registry().cancellation_reason(owner, request_id)
+}
+#[cfg(test)]
+pub(crate) fn register_test_stream_for_suite(
+    owner: &str,
+    request_id: &str,
+    suite_key: &str,
+) -> Result<registry::Registration<'static>, super::types::AiNativeChatError> {
+    registry::registry().register_for_suite(owner, request_id, Some(suite_key))
 }
 pub(crate) fn shutdown_streams() {
     registry::registry().shutdown();
@@ -70,9 +112,20 @@ pub(crate) fn register_generated_request(
     Ok((request_id, registration))
 }
 
+fn register_suite_request(
+    owner: &str,
+    request_id: &str,
+    suite_id: &str,
+) -> Result<registry::Registration<'static>, super::types::AiNativeChatError> {
+    assistant::with_suite_stream_admission(suite_id, |suite_key| {
+        registry::registry().register_for_suite(owner, request_id, Some(suite_key))
+    })
+    .map_err(|_| super::types::AiNativeChatError::with_stage("provider-unavailable", "request-build"))?
+}
+
 #[tauri::command]
 pub(crate) fn cancel_chat(window: Window, request_id: String) -> bool {
-    registry::registry().cancel(window.label(), &request_id)
+    cancel_stream_for_request(window.label(), &request_id)
 }
 
 /// ZP-2026-0159 C: frontend-supplied snapshot of the configured
@@ -118,6 +171,7 @@ pub(crate) async fn stream_chat(
     base_url: Option<String>,
     enable_pet_action_tools: Option<bool>,
     suite_id: Option<String>,
+    skills_snapshot_id: Option<String>,
     conversation_id: Option<String>,
     message_id: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
@@ -160,9 +214,15 @@ pub(crate) async fn stream_chat(
     // Application tools need the full chat window's host UI (pickers, confirm
     // cards, preferences service); quick input keeps the plain work tools only.
     let app_tools = owner == "pet-chat";
-    let registration = registry::registry()
-        .register(&owner, &request_id)
-        .map_err(|e| {
+    let registration = (if matches!(owner.as_str(), "pet-chat" | "pet-quick-input") {
+        match suite_id.as_deref() {
+            Some(suite_id) => register_suite_request(&owner, &request_id, suite_id),
+            None => registry::registry().register(&owner, &request_id),
+        }
+    } else {
+        registry::registry().register(&owner, &request_id)
+    })
+    .map_err(|e| {
             command_error(
                 &provider_id,
                 &model_id,
@@ -189,6 +249,7 @@ pub(crate) async fn stream_chat(
             category: None,
             outcome: None,
             source: None,
+            cancellation_reason: None,
         },
     )
     .map_err(|_| {
@@ -217,6 +278,7 @@ pub(crate) async fn stream_chat(
                 &user_request,
                 conversation_id.as_deref(),
                 message_id.as_deref(),
+                skills_snapshot_id.as_deref(),
             )
             .map_err(|code| {
                 command_error(
@@ -270,9 +332,13 @@ pub(crate) async fn stream_chat(
     } else {
         timeout(STREAM_TIMEOUT, future).await
     };
+    let cancellation_reason = registry::registry().cancellation_reason(&owner, &request_id);
     if let Some(task) = task.as_mut() {
         task.finish(match &result {
             Ok(Ok(())) => "completed",
+            Ok(Err(StreamError::Cancelled)) if cancellation_reason == Some("suite-switch") => {
+                "interrupted"
+            }
             Ok(Err(StreamError::Cancelled)) => "cancelled",
             _ => "failed",
         });
@@ -293,6 +359,7 @@ pub(crate) async fn stream_chat(
                     category: None,
                     outcome: None,
                     source: None,
+                    cancellation_reason: cancellation_reason.map(str::to_owned),
                 },
             );
             Ok(())

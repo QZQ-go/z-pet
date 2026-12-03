@@ -19,9 +19,13 @@ pub(crate) use pi_runtime::check_installed_runtime as check_pi_runtime;
 pub(crate) use pi_runtime::initialize as initialize_pi_runtime;
 pub(crate) use pi_transport::ImageAnalysisRoute;
 pub(crate) use streaming::{
-    cancel_streams_for_window, has_active_streams, is_shutting_down, shutdown_streams,
-    wait_for_stream_shutdown,
+    active_stream_requests_for_suite, cancel_stream_for_request, cancel_stream_for_suite_request,
+    cancel_streams_for_window, has_active_streams, is_shutting_down,
+    is_suite_stream_request_active, shutdown_streams, wait_for_stream_shutdown,
+    wait_for_suite_stream_request_drain,
 };
+#[cfg(test)]
+pub(crate) use streaming::{cancellation_reason, register_test_stream_for_suite};
 
 /// ZP-2026-0159 C：assistant broker 内的委托分析子请求入口。父任务的取消
 /// 信号贯穿子 worker；凭据只在原生边界解析，不进入 worker 或工具结果。
@@ -145,6 +149,7 @@ pub(crate) async fn ai_stream_text_chat(
     base_url: Option<String>,
     enable_pet_action_tools: Option<bool>,
     suite_id: Option<String>,
+    skills_snapshot_id: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
     request_id: String,
     diagnostic_context: Option<chat_diagnostics::DiagnosticContext>,
@@ -155,6 +160,10 @@ pub(crate) async fn ai_stream_text_chat(
     model_context_window: Option<u32>,
     model_max_output_tokens: Option<u32>,
     reasoning: Option<String>,
+    reasoning_budget: Option<u32>,
+    reasoning_toggle: Option<bool>,
+    reasoning_catalog_selection: Option<bool>,
+    reasoning_profile: Option<serde_json::Value>,
 ) -> Result<(), AiChatCommandError> {
     let diagnostic_context = diagnostic_context.unwrap_or_default();
     let conversation_id = diagnostic_context.conversation_id.clone();
@@ -179,6 +188,7 @@ pub(crate) async fn ai_stream_text_chat(
             base_url,
             enable_pet_action_tools,
             suite_id,
+            skills_snapshot_id,
             conversation_id,
             message_id,
             messages,
@@ -191,6 +201,10 @@ pub(crate) async fn ai_stream_text_chat(
                 context_window: model_context_window,
                 max_output_tokens: model_max_output_tokens,
                 reasoning,
+                reasoning_budget,
+                reasoning_toggle,
+                reasoning_catalog_selection: reasoning_catalog_selection.unwrap_or_default(),
+                reasoning_profile,
             },
         ))
         .await;
@@ -226,6 +240,13 @@ pub(crate) async fn ai_complete_text_chat(
     enable_pet_action_tools: Option<bool>,
     messages: Vec<AiTextOnlyChatMessage>,
     service_preset_id: Option<String>,
+    model_context_window: Option<u32>,
+    model_max_output_tokens: Option<u32>,
+    reasoning: Option<String>,
+    reasoning_budget: Option<u32>,
+    reasoning_toggle: Option<bool>,
+    reasoning_catalog_selection: Option<bool>,
+    reasoning_profile: Option<serde_json::Value>,
 ) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
     let started_at = Instant::now();
     let payload = serde_json::json!({
@@ -249,6 +270,15 @@ pub(crate) async fn ai_complete_text_chat(
         enable_pet_action_tools,
         messages,
         service_preset_id,
+        types::AiModelRequestOptions {
+            context_window: model_context_window,
+            max_output_tokens: model_max_output_tokens,
+            reasoning,
+            reasoning_budget,
+            reasoning_toggle,
+            reasoning_catalog_selection: reasoning_catalog_selection.unwrap_or_default(),
+            reasoning_profile,
+        },
     )
     .await;
 

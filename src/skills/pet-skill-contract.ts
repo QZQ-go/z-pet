@@ -84,14 +84,20 @@ export interface PetChatSkillSnapshotSkill {
 	name: string;
 	description: string;
 	fingerprint: string;
-	/** SKILL.md body captured at the send boundary; bounded per skill. */
-	body: string;
-	bodyTruncated: boolean;
+	/** Only the explicitly selected guide has a body at the send boundary. */
+	body?: string;
+	bodyTruncated?: boolean;
+	bodyError?: string;
+	entryBytes?: number;
+	maxEntryBytes?: number;
 }
 
 export interface PetChatSkillsSnapshot {
 	format: 'z-pet-skills-chat-snapshot';
 	version: 1;
+	snapshotId?: string;
+	selectedSkillId?: string;
+	selectedToken?: string;
 	skills: PetChatSkillSnapshotSkill[];
 }
 
@@ -106,21 +112,12 @@ export const PET_SKILL_LIMITS = {
 	unknownFieldMaxCount: 32,
 	/** Discovery caps per source directory. */
 	registryMaxSkillsPerSource: 256,
-	/** Chat snapshot caps (send boundary). Must stay above what the index can
-	 * hold, otherwise the routing index is cut off upstream (ZP-2026-0137). */
-	chatSnapshotMaxSkills: 48,
-	chatSnapshotBodyMaxBytes: 65_536,
-	chatSnapshotTotalBodyBytes: 262_144,
-	/** Context assembly caps. The character budget, not the row cap, is meant
-	 * to bind: per-skill descriptions are compressed to
-	 * `metadataDescriptionMaxChars` so more workflows reach the model inside
-	 * the same budget. Measured at the 2026-10-23 local scale (41 rows:
-	 * 2 builtin + 39 ready global), these values list 34 rows / 3923 chars and
-	 * keep the daily and operations workflows visible (ZP-2026-0137). */
-	bodyContextMaxChars: 16_384,
-	metadataMaxSkills: 40,
-	metadataDescriptionMaxChars: 100,
-	metadataMaxChars: 4000,
+	/** Bounds the selected UTF-8 prefix received from native IPC. */
+	chatSnapshotBodyMaxBytes: 131_072,
+	bodyContextMaxChars: 32_768,
+	metadataMaxSkills: 96,
+	metadataDescriptionMaxChars: 240,
+	metadataMaxChars: 12_000,
 } as const;
 
 const PET_SKILL_SOURCE_KINDS = ['builtin', 'import', 'global'] as const;
@@ -395,21 +392,16 @@ export function sanitizePetSkillRegistrySnapshot(value: unknown): PetSkillRegist
 
 const petSkillTextEncoder = new TextEncoder();
 
-function truncateUtf8(value: string, maxBytes: number): { text: string; truncated: boolean; bytes: number } {
-	let bytes = 0;
-	let end = 0;
-	for (const character of value) {
-		const characterBytes = petSkillTextEncoder.encode(character).length;
-		if (bytes + characterBytes > maxBytes) {
-			return { text: value.slice(0, end), truncated: true, bytes };
-		}
-		bytes += characterBytes;
-		end += character.length;
-	}
-	return { text: value, truncated: false, bytes };
+function truncateUtf8(value: string, maxBytes: number): { text: string; truncated: boolean } {
+	const bytes = petSkillTextEncoder.encode(value);
+	if (bytes.length <= maxBytes) return { text: value, truncated: false };
+	return {
+		text: new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes.subarray(0, maxBytes), { stream: true }),
+		truncated: true,
+	};
 }
 
-function sanitizeChatSnapshotSkill(value: unknown, bodyMaxBytes: number): PetChatSkillSnapshotSkill | undefined {
+function sanitizeChatSnapshotSkill(value: unknown, selectedSkillId?: string): PetChatSkillSnapshotSkill | undefined {
 	if (typeof value !== 'object' || value === null) {
 		return undefined;
 	}
@@ -420,19 +412,23 @@ function sanitizeChatSnapshotSkill(value: unknown, bodyMaxBytes: number): PetCha
 	const fingerprint = typeof candidate.fingerprint === 'string' && HEX64_PATTERN.test(candidate.fingerprint)
 		? candidate.fingerprint
 		: undefined;
-	const body = typeof candidate.body === 'string' ? candidate.body : undefined;
-	const bodyTruncated = typeof candidate.bodyTruncated === 'boolean' ? candidate.bodyTruncated : undefined;
-	if (!skillId || !name || !description || !fingerprint || body === undefined || bodyTruncated === undefined) {
+	const selected = skillId === selectedSkillId;
+	const body = selected && typeof candidate.body === 'string' ? candidate.body : undefined;
+	const bodyError = selected ? sanitizeBoundedString(candidate.bodyError, 200) : undefined;
+	const { entryBytes, maxEntryBytes } = candidate;
+	if (!skillId || !SKILL_ID_PATTERN.test(skillId) || !name || !SKILL_NAME_PATTERN.test(name) || !description || !fingerprint) {
 		return undefined;
 	}
-	const boundedBody = truncateUtf8(body, bodyMaxBytes);
+	const boundedBody = body === undefined ? undefined : truncateUtf8(body, PET_SKILL_LIMITS.chatSnapshotBodyMaxBytes);
 	return {
 		skillId,
 		name,
 		description,
 		fingerprint,
-		body: boundedBody.text,
-		bodyTruncated: bodyTruncated || boundedBody.truncated,
+		...(boundedBody ? { body: boundedBody.text, bodyTruncated: candidate.bodyTruncated === true || boundedBody.truncated } : {}),
+		...(bodyError ? { bodyError } : {}),
+		...(bodyError && typeof entryBytes === 'number' && Number.isSafeInteger(entryBytes) && entryBytes > 0 ? { entryBytes } : {}),
+		...(bodyError && typeof maxEntryBytes === 'number' && Number.isSafeInteger(maxEntryBytes) && maxEntryBytes > 0 ? { maxEntryBytes } : {}),
 	};
 }
 
@@ -450,23 +446,18 @@ export function sanitizePetChatSkillsSnapshot(value: unknown): PetChatSkillsSnap
 	if (candidate.format !== 'z-pet-skills-chat-snapshot' || candidate.version !== 1) {
 		return undefined;
 	}
-	const skills: PetChatSkillSnapshotSkill[] = [];
-	let totalBodyBytes = 0;
-	if (Array.isArray(candidate.skills)) {
-		for (const value of candidate.skills) {
-			if (skills.length >= PET_SKILL_LIMITS.chatSnapshotMaxSkills) {
-				break;
-			}
-			const remainingBytes = Math.max(0, PET_SKILL_LIMITS.chatSnapshotTotalBodyBytes - totalBodyBytes);
-			const entry = sanitizeChatSnapshotSkill(value, Math.min(PET_SKILL_LIMITS.chatSnapshotBodyMaxBytes, remainingBytes));
-			if (!entry) {
-				continue;
-			}
-			totalBodyBytes += petSkillTextEncoder.encode(entry.body).length;
-			skills.push(entry);
-		}
-	}
-	return { format: 'z-pet-skills-chat-snapshot', version: 1, skills };
+	const snapshotId = sanitizeBoundedString(candidate.snapshotId, 96);
+	const selectedToken = isPetSkillNameCandidate(candidate.selectedToken) ? candidate.selectedToken : undefined;
+	const candidateSkillId = sanitizeBoundedString(candidate.selectedSkillId, 192);
+	const selectedSkillId = candidateSkillId && selectedToken && SKILL_ID_PATTERN.test(candidateSkillId) ? candidateSkillId : undefined;
+	const skills = Array.isArray(candidate.skills)
+		? candidate.skills.map((entry) => sanitizeChatSnapshotSkill(entry, selectedSkillId)).filter((entry): entry is PetChatSkillSnapshotSkill => entry !== undefined)
+		: [];
+	return {
+		format: 'z-pet-skills-chat-snapshot', version: 1, skills,
+		...(snapshotId ? { snapshotId } : {}),
+		...(selectedSkillId ? { selectedSkillId, selectedToken } : {}),
+	};
 }
 
 /** Flat record of primitives; shallow copies are full clones. */

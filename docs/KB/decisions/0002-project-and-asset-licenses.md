@@ -14,8 +14,11 @@ ZP-2026-0022 将 Pi 执行层推进为可分发组件时已清点第三方依赖
 ## Decision
 
 - 代码与文档：MIT。落地为根 `LICENSE`，`package.json` 的 `license` 字段为 `MIT`。
-- 角色素材：`src/assets/` 下角色美术素材（`pet-*.webp`）采用 CC BY-NC-SA 4.0，落地为 `src/assets/LICENSE.md`（附完整法律文本）；第三方技术图标（`tauri.svg` 等）、`tools/` 子模块与第三方许可文本不受根 MIT 覆盖，保留各自条款。
+- `src/assets/` 中的角色美术素材（`pet-*.webp`）采用 CC BY-NC-SA 4.0，完整条款见 `src/assets/LICENSE.md`。第三方技术图标、外部子模块与第三方许可文本按各自上游条款处理。
 - 随应用分发的角色素材对最终用户同样按 CC BY-NC-SA 4.0 授权。
+- 2026-11-29 补充：`src/assets/story/windbell/` 下 28 张风铃镇插画由 qzq / z-pet 按 CC BY-NC-SA 4.0 授权，范围与角色素材分别说明，完整文本仍由 `src/assets/LICENSE.md` 提供。
+- 2026-11-29 补充：`ops/authoring/zpet-tool-v2.lock.json` 列明的四个 `QZQ/z-pet-tool` 文件确认属于同一维护者，并按 MIT 纳入本仓库；来源 commit 和文件哈希保留在锁文件。
+- 2026-11-30 核对并移除未使用的 Tauri、Vite 与 TypeScript starter 图标。保留的 Git 历史仍含这些上游图标，具体来源与许可例外记于 `NOTICE.md`。首次源码公开时按[源码迁移检查表](../../ops/public-source-migration-checklist.md#阶段-4-完成逐项许可证与分发通知清点)核对第三方素材和分发通知。
 
 ## Consequences
 

@@ -101,6 +101,7 @@ describe("Tauri AI text chat runner", () => {
   test.each([
     ["off", "off"],
     ["light", "low"],
+    ["medium", "medium"],
     ["high", "high"],
     ["max", "max"],
   ] as const)("passes the %s per-model reasoning choice through the native boundary", async (thinkingIntensity, reasoning) => {
@@ -109,9 +110,106 @@ describe("Tauri AI text chat runner", () => {
     await expect(collectText(runner({
       ...baseRequest,
       servicePresetId: "deepseek",
-      model: { thinkingIntensity },
+      modelId: "deepseek-v4-pro",
+      baseURL: "https://api.deepseek.com",
+      apiFormat: "openai-chat-completions",
+      model: {
+        thinkingIntensity,
+        reasoningProfile: {
+          source: "catalog",
+          modelId: "deepseek-v4-pro",
+          capability: "supported",
+          control: "effort",
+          apiFormat: "openai-chat-completions",
+          servicePresetId: "deepseek",
+          endpointProfile: "deepseek-api",
+          baseURL: "https://api.deepseek.com",
+          thinkingFormat: "deepseek",
+          thinkingLevelMap: { off: "disabled", low: "low", medium: "medium", high: "high", max: "max" },
+        },
+      },
     }))).resolves.toEqual(["你好"])
-    expect(invoke).toHaveBeenCalledWith(AI_TAURI_TEXT_CHAT_COMMAND, expect.objectContaining({ reasoning }))
+    expect(invoke).toHaveBeenCalledWith(AI_TAURI_TEXT_CHAT_COMMAND, expect.objectContaining({ reasoning, reasoningCatalogSelection: true }))
+  })
+
+  test("preserves a legacy DeepSeek selection before the settings catalog is loaded", async () => {
+    const invoke = vi.fn().mockResolvedValue("你好")
+    const runner = createTauriAiTextStreamRunner({ invoke })
+    await collectText(runner({
+      ...baseRequest,
+      servicePresetId: "deepseek",
+      modelId: "deepseek-flash",
+      baseURL: "https://api.deepseek.com",
+      apiFormat: "openai-chat-completions",
+      model: { thinkingIntensity: "high" },
+    }))
+    expect(invoke.mock.calls[0][1]).toMatchObject({ reasoning: "high", reasoningCatalogSelection: true })
+  })
+
+  test("omits a stale model intensity after the endpoint changes", async () => {
+    const invoke = vi.fn().mockResolvedValue("你好")
+    const runner = createTauriAiTextStreamRunner({ invoke })
+    await collectText(runner({
+      ...baseRequest,
+      servicePresetId: "deepseek",
+      modelId: "deepseek-v4-pro",
+      apiFormat: "openai-chat-completions",
+      model: { thinkingIntensity: "high" },
+    }))
+    expect(invoke.mock.calls[0][1]).not.toHaveProperty("reasoning")
+  })
+
+  test("passes only a route-bound token budget into the native request", async () => {
+    const invoke = vi.fn().mockResolvedValue("你好")
+    const runner = createTauriAiTextStreamRunner({ invoke })
+    await collectText(runner({
+      ...baseRequest,
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      apiFormat: "openai-chat-completions",
+      modelId: "local-reasoning",
+      baseURL: "https://custom.example/v1",
+      model: {
+        thinkingBudgetTokens: 4096,
+        reasoningProfile: {
+          source: "manual",
+          modelId: "local-reasoning",
+          capability: "supported",
+          control: "token-budget",
+          apiFormat: "openai-chat-completions",
+          servicePresetId: "custom-openai-compatible",
+          endpointProfile: "custom-compatible",
+          baseURL: "https://custom.example/v1",
+          tokenBudget: { min: 1024, max: 8192, step: 1024 },
+          requestMapping: { budget: { path: "reasoning.budget_tokens" } },
+        },
+      },
+    }))
+    expect(invoke.mock.calls[0][1]).toMatchObject({ reasoningBudget: 4096 })
+    await collectText(runner({
+      ...baseRequest,
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      apiFormat: "openai-chat-completions",
+      modelId: "local-reasoning",
+      baseURL: "https://proxy.example/v1",
+      model: {
+        thinkingBudgetTokens: 4096,
+        reasoningProfile: {
+          source: "manual",
+          modelId: "local-reasoning",
+          capability: "supported",
+          control: "token-budget",
+          apiFormat: "openai-chat-completions",
+          servicePresetId: "custom-openai-compatible",
+          endpointProfile: "custom-compatible",
+          baseURL: "https://custom.example/v1",
+          tokenBudget: { min: 1024, max: 8192, step: 1024 },
+          requestMapping: { budget: { path: "reasoning.budget_tokens" } },
+        },
+      },
+    }))
+    expect(invoke.mock.calls[1][1]).not.toHaveProperty("reasoningBudget")
   })
 
   test("leaves the native reasoning field unset for Auto", async () => {
@@ -522,6 +620,22 @@ describe("Tauri AI text chat runner", () => {
       { type: "chat-execution-ended", executionId: "work-1", category: "work", outcome: "cancelled" },
     ])
     expect(caught).toMatchObject({ name: "AbortError" })
+  })
+
+  test("preserves suite-switch cancellation reason from the native stream", async () => {
+    const channel = installNativeChannelHarness()
+    const runner = createTauriAiTextStreamRunner({
+      async streamInvoke() {
+        channel.emit(0, { type: "cancelled", cancellationReason: "suite-switch" })
+      },
+    })
+    let caught: unknown
+    try {
+      await collectText(runner(baseRequest))
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toMatchObject({ name: "AbortError", chatCancellationReason: "suite-switch" })
   })
 
   test("maps native error categories to AiTextStreamError", async () => {

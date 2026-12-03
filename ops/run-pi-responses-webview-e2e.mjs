@@ -35,7 +35,7 @@ function sha256(file) { return createHash("sha256").update(readFileSync(file)).d
 function log(message) { console.log(`[pi-responses-webview-e2e] ${message}`); }
 
 export function createPiResponsesWebviewOverlay(capabilitiesDirectory, identifier) {
-  const overlay = createE2eCapabilityOverlay({ capabilitiesDirectory, identifier, aiStoreMain: true });
+  const overlay = createE2eCapabilityOverlay({ capabilitiesDirectory, identifier });
   overlay.app.security.capabilities.push({
     identifier: "pi-responses-webview-e2e", local: true, windows: ["main", "pet-chat"],
     permissions: ["core:path:allow-resolve-directory", "core:window:allow-set-min-size", "core:window:allow-set-max-size"],

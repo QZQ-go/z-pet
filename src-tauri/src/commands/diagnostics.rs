@@ -1178,7 +1178,7 @@ mod tests {
 
         push_fallback_test_event(sanitize_event(LocalDiagnosticEvent {
             reason: Some("Bearer token".to_string()),
-            stack: Some("/Users/qzq/Project/z-pet/src-tauri/src/lib.rs".to_string()),
+            stack: Some("/Users/demo/Project/z-pet/src-tauri/src/lib.rs".to_string()),
             ..LocalDiagnosticEvent::base(
                 "secret-event".to_string(),
                 "2026-06-02T00:00:00Z".to_string(),
@@ -1186,7 +1186,7 @@ mod tests {
                 "unknown",
                 "test",
                 "error",
-                "failed at /Users/qzq/private",
+                "failed at /Users/demo/private",
             )
         }));
 
@@ -1203,13 +1203,13 @@ mod tests {
 
         push_fallback_test_event(sanitize_event(LocalDiagnosticEvent {
             reason: Some("sk-testsecret123456".to_string()),
-            stack: Some("at read_file C:\\Users\\qzq\\secret.txt\nat next frame".to_string()),
+            stack: Some("at read_file C:\\Users\\demo\\secret.txt\nat next frame".to_string()),
             payload: Some(serde_json::json!({
                 "apiKey": "plain-value",
                 "authorization": "Bearer native-secret",
                 "modelId": "gpt-5.5",
-                "path": "/home/qzq/private/file.webp",
-                "windowsPath": "C:\\Users\\qzq\\secret.txt",
+                "path": "/home/demo/private/file.webp",
+                "windowsPath": "C:\\Users\\demo\\secret.txt",
                 "nested": {
                     "token": "nested-secret",
                     "reason": "contains sk-secretvalue123"
@@ -1241,7 +1241,7 @@ mod tests {
         assert!(serialized.contains("\"count\":2"));
         assert!(!serialized.contains("plain-value"));
         assert!(!serialized.contains("Bearer native-secret"));
-        assert!(!serialized.contains("/home/qzq"));
+        assert!(!serialized.contains("/home/demo"));
         assert!(!serialized.contains("C:\\\\Users"));
         assert!(!serialized.contains("sk-secretvalue"));
         assert!(!serialized.contains("nested-secret"));
@@ -1660,7 +1660,7 @@ mod tests {
             "kind": "z-pet-diagnostic-report",
             "schemaVersion": 2,
             "app": { "runId": "run-1-2" },
-            "notes": ["note with /Users/qzq/secret path"]
+            "notes": ["note with /Users/demo/secret path"]
         });
 
         let path = temporary.join("report.json");
@@ -1674,7 +1674,7 @@ mod tests {
         assert!(saved.contains("z-pet-diagnostic-report"));
         // Second-pass projection redacts leaked paths even if the caller's
         // snapshot was stale.
-        assert!(!saved.contains("/Users/qzq"), "path leaked: {saved}");
+        assert!(!saved.contains("/Users/demo"), "path leaked: {saved}");
         let _ = std::fs::remove_dir_all(temporary);
     }
 

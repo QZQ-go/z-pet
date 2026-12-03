@@ -4,11 +4,14 @@ export type PetChatLayoutVariant = "classic" | "rail-stage";
 
 export type PetChatLayoutHistoryLoadStatus = "idle" | "loading" | "ready" | "failed";
 
+export type PetChatSessionRowStatus = "waiting-approval" | "running" | "failed" | "interrupted" | "unread";
+
 export interface PetChatLayoutModel {
   variant?: PetChatLayoutVariant;
   isSidebarCollapsed: boolean;
   isCompanionPresenceFolded: boolean;
   historyLoadStatus: PetChatLayoutHistoryLoadStatus;
+  historyTabStatus?: PetChatSessionRowStatus;
   isThinking: boolean;
   shouldShowSessionSearch: boolean;
   sessionSearchQuery: string;
@@ -66,7 +69,7 @@ export function renderPetChatLayout(model: PetChatLayoutModel): string {
 function renderHistoryControls(model: PetChatLayoutModel): string {
   return `
     <div class="pet-chat-sidebar__actions" data-chat-sidebar-actions aria-label="对话功能">
-      <button class="pet-ui-sidebar-action pet-chat-sidebar__action pet-chat-sidebar__action--primary" data-chat-new-session type="button"${model.isThinking ? " disabled" : ""} aria-label="新建对话">
+      <button class="pet-ui-sidebar-action pet-chat-sidebar__action pet-chat-sidebar__action--primary" data-chat-new-session type="button" aria-label="新建对话">
         <span class="pet-chat-sidebar__action-icon" aria-hidden="true">+</span>
         <span class="pet-chat-sidebar__action-label">新建对话</span>
       </button>
@@ -83,11 +86,24 @@ function renderHistoryControls(model: PetChatLayoutModel): string {
   `.trim();
 }
 
-function renderRailTabs(isHistoryVisible: boolean): string {
+const HISTORY_TAB_STATUS_ARIA: Record<PetChatSessionRowStatus, string> = {
+  "waiting-approval": "聊天记录（有待授权对话）",
+  running: "聊天记录（有进行中对话）",
+  failed: "聊天记录（有失败对话）",
+  interrupted: "聊天记录（有已中断对话）",
+  unread: "聊天记录（有未读回复）",
+};
+
+function renderRailTabs(isHistoryVisible: boolean, historyTabStatus?: PetChatSessionRowStatus): string {
+  const showDot = !isHistoryVisible && Boolean(historyTabStatus);
+  const historyAriaLabel = showDot && historyTabStatus ? ` aria-label="${HISTORY_TAB_STATUS_ARIA[historyTabStatus]}"` : "";
+  const dotHtml = showDot && historyTabStatus
+    ? `<span class="pet-chat-rail-tab__dot" data-chat-history-tab-status="${historyTabStatus}" aria-hidden="true"></span>`
+    : "";
   return `
     <div class="pet-chat-rail-tabs" data-chat-rail-tabs role="tablist" aria-label="侧栏内容">
       <button class="pet-chat-rail-tab" id="pet-chat-rail-tab-stage" data-chat-rail-tab data-chat-companion-presence-toggle data-chat-companion-presence-target="stage" type="button" role="tab" aria-selected="${!isHistoryVisible}" aria-controls="pet-chat-rail-stage-panel" tabindex="${isHistoryVisible ? -1 : 0}"><span class="pet-chat-rail-tab__label">桌宠舞台</span></button>
-      <button class="pet-chat-rail-tab" id="pet-chat-rail-tab-history" data-chat-rail-tab data-chat-companion-presence-toggle data-chat-companion-presence-target="history" type="button" role="tab" aria-selected="${isHistoryVisible}" aria-controls="pet-chat-history-section" tabindex="${isHistoryVisible ? 0 : -1}"><span class="pet-chat-rail-tab__label">聊天记录</span></button>
+      <button class="pet-chat-rail-tab" id="pet-chat-rail-tab-history" data-chat-rail-tab data-chat-companion-presence-toggle data-chat-companion-presence-target="history" type="button" role="tab" aria-selected="${isHistoryVisible}" aria-controls="pet-chat-history-section" tabindex="${isHistoryVisible ? 0 : -1}"${historyAriaLabel}><span class="pet-chat-rail-tab__label">聊天记录${dotHtml}</span></button>
     </div>
   `.trim();
 }
@@ -151,7 +167,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
             </svg>
             <span class="pet-chat-window-controls__label" aria-hidden="true">侧栏</span>
           </button>
-          <button class="pet-ui-icon-button pet-ui-icon-button--quiet pet-chat-titlebar-toolbar__button" data-chat-titlebar-new-session data-tauri-drag-region="false" type="button"${model.isThinking ? " disabled" : ""} aria-label="新建对话">
+          <button class="pet-ui-icon-button pet-ui-icon-button--quiet pet-chat-titlebar-toolbar__button" data-chat-titlebar-new-session data-tauri-drag-region="false" type="button" aria-label="新建对话">
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
               <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
             </svg>
@@ -271,7 +287,7 @@ function renderRailStagePetChatLayout(model: PetChatLayoutModel): string {
       <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
       <aside class="pet-chat-history" data-chat-history-panel data-chat-sidebar aria-label="聊天记录与桌宠舞台" aria-hidden="${model.isSidebarCollapsed ? "true" : "false"}"${model.isSidebarCollapsed ? " inert" : ""}>
         ${renderHistoryControls(model)}
-        ${renderRailTabs(isHistoryVisible)}
+        ${renderRailTabs(isHistoryVisible, model.historyTabStatus)}
         <div class="pet-chat-history__stage-panel" id="pet-chat-rail-stage-panel" data-chat-rail-stage-panel role="tabpanel" aria-labelledby="pet-chat-rail-tab-stage" aria-hidden="${isHistoryVisible ? "true" : "false"}"${isHistoryVisible ? " inert" : ""}>
           ${model.companionStageShellHtml}
         </div>

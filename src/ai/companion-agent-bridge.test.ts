@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
+import { createAiChatAbortError } from './ai-chat-cancellation';
 import type { AiChatEvent, AiPetActionSuggestedEvent } from './ai-chat-events';
 import {
   createCompanionAgentBridge,
@@ -92,6 +93,18 @@ describe('companion turn boundary', () => {
       completed,
     ]);
     expect(JSON.stringify(events)).not.toContain('discard');
+  });
+
+  test('preserves suite-switch cancellation reason across the turn boundary', async () => {
+    const adapter: CompanionAgentAdapter = {
+      backendId: 'test',
+      async *streamTurn() {
+        throw createAiChatAbortError('suite-switch');
+      },
+    };
+    expect(await collect(createCompanionAgentBridge(adapter).streamTurn(request))).toEqual([
+      { type: 'chat-cancelled', ...ids, suiteId: 'suite-1', turnId: 'turn-1', reason: 'suite-switch' },
+    ]);
   });
 
   test.each(['chat-completed', 'chat-failed'] as const)('stops at %s and closes the iterator', async (type) => {

@@ -12,12 +12,21 @@ This directory is the app-resource root for the in-app pet authoring pipeline
   `dist-authoring/`. The canonical Node validation adapter and its component
   manifest are mirrored here together with the locked standard-library Python
   v2 assembler from `QZQ/z-pet-tool` commit
-  `b760bb2add0c21971a8fd783e67ae4ff414a4443` (component version 0.2.0,
-  interaction profile contract v2). The user confirmed on
-  2026-11-04 to continue integrating it as same-maintainer-owned code. The
+  `524ff1a1d69c5abe884e50e8ff1a72c2ec7ef145` (component version 0.3.2,
+  interaction profile contract v2; reconstructed upstream after the original
+  unpushed 0.3.2 commit was lost, see the lock file). The user confirmed on
+  2026-11-04 that it is same-maintainer-owned code and on 2026-11-29 that the
+  vendored files are licensed under MIT. The complete component license is
+  bundled as `licenses/zpet-tool-v2-MIT.txt`. The
   manifest and native resolver verify its exact source commit, version, file
   list, byte counts, and SHA-256 hashes. Readiness also verifies the canonical
   validator file before reporting the authoring component ready.
+
+The `python/` runtime manifest identifies bundled CPython 3.12.16 and Pillow
+13.0.0. It lists the license files retained from the installer archive and
+wheel, plus the Python Build Standalone notices copied from the corresponding
+full archive to `python/licenses/python-build-standalone/`. Pillow 13.0.0
+declares MIT-CMU in its wheel metadata.
 
 The bundled Skill's `scripts/assemble.py` is the only app entrypoint to this
 assembler. It limits config size and image paths, requires the app-managed

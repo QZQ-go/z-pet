@@ -4,10 +4,10 @@ Priority: P2
 Title: GitHub 发行镜像与双源更新接入
 Owner: qzq
 Created: 2026-11-03
-Updated: 2026-11-03
+Updated: 2026-12-01
 Scope: release-distribution, updater, release-tooling
 Source: 用户确认将 GitHub 第二发行渠道的咨询结论整理为工作计划并提交
-Depends-On: ZP-2026-0161（正式启用前完成自有源基线验收；本地开发与隔离验证可并行）
+Depends-On: ZP-2026-0161（正式启用前完成自有源基线验收；本地开发与隔离验证可并行）, ZP-2026-0190（自有源改为 OSS 资产；阶段 B 的 GitHub 适配与阶段 C 的双源验收在其之后）
 Related: ZP-2026-0112, docs/ops/release-checklist.md, docs/ops/update-test-channel.md
 
 # GitHub 发行镜像与双源更新接入
@@ -15,6 +15,8 @@ Related: ZP-2026-0112, docs/ops/release-checklist.md, docs/ops/update-test-chann
 ## 当前交接摘要（2026-11-03）
 
 本任务承接 [ZP-2026-0161](../done/ZP-2026-0161-gitea-first-release-distribution.md) 的后续 GitHub 接入范围。用户希望保留 Gitea 发行渠道，同时利用 GitHub Releases 分发安装包；本轮只建立并提交计划，不实施发布适配、创建外部仓库、配置凭据或执行正式发布。目标与验收已明确，进入 `ready/`，尚无上线日期；实际开工时移动原文件到 `doing/`。
+
+2026-12-01 更新：维护者决定下线 Gitea 发行仓，发行资产改由京东云 OSS 承载，见 [ZP-2026-0190](./ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)。自该决定起，本任务中的“自有源”指 OSS 资产加 `qzq.zone` 静态清单，不再指 Gitea Release；下文沿用 2026-11-03 的 Gitea 表述，由 0190 的 D 段回填。阶段 B 的 provider 范围与阶段 C 的双源验收在 0190 完成后执行。
 
 交付分三段：先提供 GitHub 人工下载入口，再补统一发布自动化，最后接入应用内双源更新与旧客户端过渡。源码同步与 GitHub Actions 构建不作为前置条件；现有受控环境构建、签名一次，两站分发同一批产物。
 

@@ -303,7 +303,10 @@ fn catalog_worker_at(directory: &Path) -> Result<PathBuf, AiNativeChatError> {
     Ok(worker)
 }
 
-fn operation_worker_at(directory: &Path, filename: &str) -> Result<PathBuf, AiNativeChatError> {
+pub(super) fn operation_worker_at(
+    directory: &Path,
+    filename: &str,
+) -> Result<PathBuf, AiNativeChatError> {
     let invalid = || error("pi-runtime-invalid");
     // Keep the operation surface explicit. This function receives a resource
     // name, so arbitrary path components must never become a file lookup.
@@ -595,6 +598,7 @@ mod tests {
     fn verifies_packaged_worker_and_rejects_corruption() {
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/pi");
         assert!(worker_at(&source).is_ok(), "run npm run build:pi first");
+        assert!(operation_worker_at(&source, "probe-worker.mjs").is_ok());
         let directory =
             std::env::temp_dir().join(format!("zpet-pi-resource-{}", std::process::id()));
         std::fs::create_dir_all(&directory).unwrap();

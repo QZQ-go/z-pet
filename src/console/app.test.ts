@@ -2555,6 +2555,25 @@ describe("console app", () => {
 			const { root, cleanup } = await mountDegradedConsole(createCanonicalStores);
 			expect(root.querySelector("[data-ai-persistence-failure]")).not.toBeNull();
 
+			const retry = root.querySelector<HTMLButtonElement>("[data-ai-persistence-retry]")!;
+			const retrying = createDeferredCanonicalStores();
+			createCanonicalStores.mockReturnValue(retrying.promise);
+			document.body.append(root);
+			retry.focus();
+			retry.click();
+			expect(retry.getAttribute("aria-busy")).toBe("true");
+			expect(retry.getAttribute("aria-disabled")).toBe("true");
+			expect(document.activeElement).toBe(retry);
+			expect(root.querySelector('[data-ai-persistence-retry-status][role="status"]')?.textContent).toContain("正在重新加载");
+			retry.click();
+			expect(createCanonicalStores).toHaveBeenCalledTimes(2);
+
+			retrying.rejectSettings(new Error("canonical read still failed"));
+			await flushMicrotasks(10);
+			expect(retry.getAttribute("aria-busy")).toBe("false");
+			expect(retry.getAttribute("aria-disabled")).toBe("false");
+			expect(root.querySelector("[data-ai-persistence-retry-status]")?.textContent).toContain("重试后仍无法读取");
+
 			const settingsStore = createMemoryAiSettingsStore({
 				providerId: "openai-compatible",
 				serviceName: "Recovered endpoint",
@@ -2572,7 +2591,7 @@ describe("console app", () => {
 				credentials: Promise.resolve(createMemoryAiCredentialStore()),
 			});
 
-			root.querySelector<HTMLButtonElement>("[data-ai-persistence-retry]")?.click();
+			retry.click();
 			await flushMicrotasks(10);
 
 			expect(root.querySelector("[data-ai-persistence-failure]")).toBeNull();
@@ -2580,8 +2599,10 @@ describe("console app", () => {
 			expect(root.querySelector("[data-ai-model-list]")?.textContent).toContain(
 				"Recovered endpoint",
 			);
+			expect(document.activeElement).toBe(root.querySelector("[data-ai-add-model]"));
 
 			cleanup();
+			root.remove();
 		});
 
 		it("waits for persistence recovery before opening the requested model setup", async () => {

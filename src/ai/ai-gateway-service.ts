@@ -47,6 +47,7 @@ export type AiGatewayServiceTextChatInput = {
   baseURL?: string
   /** ZP-2026-0159 C：请求开始时解析的图像理解路线快照；未配置时省略。 */
   imageAnalysisRoute?: AiImageAnalysisRouteSnapshot
+  skillsSnapshotId?: string
   signal?: AbortSignal
   messages: readonly AiChatStreamMessage[]
   traceId?: string

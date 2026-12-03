@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import net from "node:net";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { prepareDevResources } from "./prepare-dev-resources.mjs";
 
 export const DEFAULT_DEV_SERVER_PORT = 1420;
 
@@ -43,6 +44,16 @@ async function main() {
     );
     process.exitCode = 1;
     return;
+  }
+
+  if (args[0] === "dev") {
+    try {
+      prepareDevResources();
+    } catch (error) {
+      console.error(`[tauri] 开发资源准备失败: ${error instanceof Error ? error.message : "unknown error"}`);
+      process.exitCode = 1;
+      return;
+    }
   }
 
   const invocation = createTauriInvocation(args);

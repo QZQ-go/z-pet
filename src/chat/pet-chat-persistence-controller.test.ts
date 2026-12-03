@@ -192,4 +192,33 @@ describe('session model persistence', () => {
 		const reopened = await store.getSession({ sessionId: session.id });
 		expect(reopened?.messages[1].metadata).toMatchObject({ status: 'cancelled', interruptionReason: 'session-switch' });
 	});
+
+	it('drops pending debounced content writes when deleting a streaming session', async () => {
+		const store = createMemoryConversationStore();
+		const onWriteFailure = vi.fn();
+		const session: PetChatSession = {
+			id: 'session-streaming-delete', title: '删除流式会话', titleSource: 'default', messages: [], createdAt: 1, updatedAt: 1,
+		};
+		const user = { id: 'user-del', role: 'user' as const, text: 'hi', includeInAiHistory: true, createdAt: 2 };
+		const assistant = {
+			id: 'assistant-del', parentId: user.id, role: 'pet' as const, text: '流式', includeInAiHistory: false, createdAt: 3,
+			metadata: { status: 'streaming' as const },
+		};
+		const controller = createPetChatPersistenceController({
+			conversationStore: store,
+			getSessionById: (id) => (id === session.id ? session : undefined),
+			onWriteFailure,
+			messageContentWriteDelayMs: 500,
+		});
+		await controller.appendUserMessage(session, user);
+		session.messages.push(user, assistant);
+		controller.persistMessageAppended(session, assistant);
+		assistant.text = '流式内容更新';
+		controller.persistMessageContent(session, assistant);
+		controller.persistSessionDeleted(session.id, undefined);
+		await controller.flush();
+
+		expect(onWriteFailure).not.toHaveBeenCalled();
+		expect(await store.getSession({ sessionId: session.id })).toBeUndefined();
+	});
 });

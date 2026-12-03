@@ -1,15 +1,14 @@
-import { closeSync, chmodSync, lstatSync, openSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { closeSync, chmodSync, lstatSync, openSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { dirname, join } from "node:path";
 import { platform } from "node:os";
 
 /**
  * ZP-2026-0084 / ZP-2026-0093：隔离 profile 上的真实文件系统故障注入。
  *
- * 注入对象是插件 store 的 canonical 文件 `<profile>/data/settings/ai-settings.json`：
- * 它是 AI 配置的唯一事实源，而插件 store 的读 / 写都是**直接** fs 调用
- * （`fs::read` / `fs::write`），不会像本机凭据文件那样在读写前把权限重设成
- * 0600 / 0700，所以权限故障不会被应用自己"治好"，能真实复现。
+ * 读故障针对 `<profile>/data/settings/ai-settings.json`。POSIX 写故障禁止在
+ * 设置目录建立临时文件，和原子提交的写入路径一致。
  *
  * 每个注入在生效后都会**自检**（用同一用户的读写尝试必须被拒绝）。自检失败
  * 说明该平台/用户下注入无效（例如以 root 运行），此时门禁必须失败而不是把
@@ -21,8 +20,6 @@ export const AI_SETTINGS_STORE_FILE_NAME = "ai-settings.json";
 /** 支持的注入类型：读权限失败 / 写（磁盘）失败。 */
 export const AI_RELEASE_FAULT_MODES = ["read-denied", "write-denied"];
 
-const POSIX_MODES = { "read-denied": 0o000, "write-denied": 0o400 };
-const POSIX_CLEARED_MODE = 0o600;
 /** Everyone 的著名 SID；deny ACE 对文件所有者同样生效。 */
 const WINDOWS_EVERYONE_SID = "*S-1-1-0";
 
@@ -38,8 +35,8 @@ export function applyAiSettingsFault(file, mode, options = {}) {
 	if (!AI_RELEASE_FAULT_MODES.includes(mode)) throw new Error(`unknown AI settings fault mode: ${mode}`);
 	const targetPlatform = options.targetPlatform ?? platform();
 	const execFile = options.execFile ?? execFileSync;
-	// 记录原始权限，恢复时按原值还原，而不是把测试文件的模式留在 0600。
-	const previousMode = targetPlatform === "win32" ? undefined : statSync(file).mode & 0o7777;
+	const faultPath = targetPlatform !== "win32" && mode === "write-denied" ? dirname(file) : file;
+	const previousMode = targetPlatform === "win32" ? undefined : statSync(faultPath).mode & 0o7777;
 	if (targetPlatform === "win32") {
 		if (mode === "read-denied") {
 			runIcacls([file, "/deny", `${WINDOWS_EVERYONE_SID}:(R)`], execFile);
@@ -48,13 +45,13 @@ export function applyAiSettingsFault(file, mode, options = {}) {
 			execFile("attrib", ["+R", file], { stdio: "ignore", windowsHide: true });
 		}
 	} else {
-		chmodSync(file, POSIX_MODES[mode]);
+		chmodSync(faultPath, mode === "read-denied" ? 0o000 : previousMode & ~0o222);
 	}
 	return { applied: true, previousMode, ...verifyAiSettingsFault(file, mode, { targetPlatform }) };
 }
 
 /** 恢复原始权限（编排脚本在动作结束后总要调用，避免后续动作被上一次注入影响）。 */
-export function clearAiSettingsFault(file, options = {}) {
+export function clearAiSettingsFault(file, mode, options = {}) {
 	const targetPlatform = options.targetPlatform ?? platform();
 	const execFile = options.execFile ?? execFileSync;
 	if (targetPlatform === "win32") {
@@ -65,7 +62,8 @@ export function clearAiSettingsFault(file, options = {}) {
 		}
 		execFile("attrib", ["-R", file], { stdio: "ignore", windowsHide: true });
 	} else {
-		chmodSync(file, options.previousMode ?? POSIX_CLEARED_MODE);
+		const faultPath = mode === "write-denied" ? dirname(file) : file;
+		chmodSync(faultPath, options.previousMode);
 	}
 }
 
@@ -90,10 +88,17 @@ export function verifyAiSettingsFault(file, mode, options = {}) {
 		}
 	};
 	if (mode === "read-denied") return expectDenied(() => readFileSync(file));
-	return expectDenied(() => {
-		const descriptor = openSync(file, "r+");
-		closeSync(descriptor);
-	});
+	if (targetPlatform === "win32") return expectDenied(() => closeSync(openSync(file, "r+")));
+	const temporaryPath = join(dirname(file), `.write-check-${randomUUID()}`);
+	let descriptor;
+	try {
+		return expectDenied(() => { descriptor = openSync(temporaryPath, "wx"); });
+	} finally {
+		if (descriptor !== undefined) {
+			closeSync(descriptor);
+			unlinkSync(temporaryPath);
+		}
+	}
 }
 
 /**

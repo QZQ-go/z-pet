@@ -803,25 +803,115 @@ describe("AI settings store", () => {
     ])
   })
 
-  test("accepts only the supported thinking intensity settings", () => {
+  test("preserves the existing intensity settings and persists bounded reasoning profiles", () => {
     const store = createMemoryAiSettingsStore()
     const valid = store.saveConfiguration({
       providerId: "openai-compatible",
       servicePresetId: "deepseek",
       modelId: "deepseek-flash",
       apiFormat: "openai-chat-completions",
-      models: [{ id: "deepseek-flash", enabled: true, source: "recommended", thinkingIntensity: "light" }],
+      baseURL: "https://api.deepseek.com",
+      models: [{
+        id: "deepseek-flash",
+        enabled: true,
+        source: "recommended",
+        thinkingIntensity: "light",
+        reasoningProfile: {
+          source: "catalog",
+          capability: "supported",
+          control: "effort",
+          apiFormat: "openai-chat-completions",
+          servicePresetId: "deepseek",
+          endpointProfile: "deepseek-api",
+          baseURL: "https://api.deepseek.com",
+          thinkingLevelMap: { off: null, low: "low", medium: "medium", high: "high", max: "max", bogus: "unsafe" },
+          requestMapping: {
+            intensity: {
+              path: "reasoning.custom_effort",
+              values: { light: "balanced", high: "deep", invalid: "drop" },
+            },
+          },
+        },
+      }],
     })
     expect(valid.models[0].thinkingIntensity).toBe("light")
+    expect(valid.models[0].reasoningProfile).toEqual({
+      source: "catalog",
+      capability: "supported",
+      control: "effort",
+      apiFormat: "openai-chat-completions",
+      servicePresetId: "deepseek",
+      endpointProfile: "deepseek-api",
+      baseURL: "https://api.deepseek.com",
+      thinkingLevelMap: { off: null, low: "low", medium: "medium", high: "high", max: "max" },
+      requestMapping: { intensity: { path: "reasoning.custom_effort", values: { light: "balanced", high: "deep" } } },
+    })
 
     const invalid = store.saveConfiguration({
       ...valid,
       id: "invalid-thinking-intensity",
       credentialRef: "ai-connection:invalid-thinking-intensity",
       serviceName: "Invalid thinking intensity",
-      models: [{ ...valid.models[0], thinkingIntensity: "medium" as never }],
+      models: [{ ...valid.models[0], thinkingIntensity: "turbo" as never }],
     })
     expect(invalid.models[0].thinkingIntensity).toBeUndefined()
+  })
+
+  test("keeps nested reasoning profiles isolated from returned configuration objects", () => {
+    const store = createMemoryAiSettingsStore()
+    const saved = store.saveConfiguration({
+      providerId: "openai-compatible",
+      servicePresetId: "custom-openai-compatible",
+      apiFormat: "openai-chat-completions",
+      baseURL: "https://proxy.example/v1",
+      modelId: "model-a",
+      models: [{
+        id: "model-a", enabled: true,
+        reasoningProfile: {
+          source: "manual", capability: "supported", control: "effort", modelId: "model-a",
+          apiFormat: "openai-chat-completions", servicePresetId: "custom-openai-compatible",
+          endpointProfile: "custom-compatible", baseURL: "https://proxy.example/v1",
+          thinkingLevelMap: { high: "high" },
+          requestMapping: { intensity: { path: "reasoning.effort", values: { high: "advanced" } } },
+        },
+      }],
+    })
+
+    saved.models[0].reasoningProfile!.thinkingLevelMap!.high = null
+    const [read] = store.getConfigurations()
+    read.models[0].reasoningProfile!.requestMapping!.intensity!.values.high = "modified"
+    expect(store.getConfigurations()[0].models[0].reasoningProfile).toMatchObject({
+      thinkingLevelMap: { high: "high" },
+      requestMapping: { intensity: { values: { high: "advanced" } } },
+    })
+  })
+
+  test("refreshes catalog profiles without invalidating pending tests or touching manual profiles", () => {
+    const store = createMemoryAiSettingsStore()
+    const catalogProfile = {
+      source: "catalog", capability: "supported", control: "effort", modelId: "model-a",
+      apiFormat: "openai-responses", servicePresetId: "openai", endpointProfile: "openai-api",
+      baseURL: "https://api.openai.com/v1", thinkingLevelMap: { high: "high" },
+    } as const
+    const manualProfile = {
+      ...catalogProfile, source: "manual", modelId: "model-b",
+      requestMapping: { intensity: { path: "reasoning.effort", values: { high: "advanced" } } },
+    }
+    const saved = store.saveConfiguration({
+      providerId: "openai", servicePresetId: "openai", modelId: "alias-a",
+      models: [{ id: "alias-a", upstreamModelId: "model-a", enabled: true, thinkingIntensity: "high" },
+        { id: "model-b", enabled: true, reasoningProfile: manualProfile }],
+    })
+    const updates = new Map([["alias-a", catalogProfile], ["model-b", undefined]])
+    expect(store.refreshCatalogReasoningProfiles!(saved, updates)).toBe(true)
+    expect(store.refreshCatalogReasoningProfiles!(saved, new Map([["alias-a", undefined]]))).toBe(false)
+    expect(store.recordConnectionTest(saved.id, {
+      modelId: "alias-a", ok: true, testedAt: "2026-11-30T00:00:00Z",
+    }, saved.testRevision)).toBe(true)
+    expect(store.getConfigurations()[0].models).toMatchObject([
+      { id: "alias-a", reasoningProfile: catalogProfile, thinkingIntensity: "high" },
+      { id: "model-b", reasoningProfile: manualProfile },
+    ])
   })
 
   test("preserves model-level API format overrides in active snapshots", () => {

@@ -34,6 +34,7 @@ export interface PetChatAssistantControllerOptions {
   onOpenSpace: (identity: { suiteId: string; companionName: string; binding?: AssistantWorkspaceBinding }) => Promise<void>;
   onResourceSelected: (path: string) => void;
   onStatusChange?: (status: AssistantTaskStatus | undefined) => void;
+  onConversationStatusesChange?: (statuses: ReadonlyMap<string, AssistantTaskStatus>) => void;
   pollMs?: number;
   appTools?: AssistantAppToolExecutor;
   onWorkspacePath?: (path: string) => void;
@@ -74,6 +75,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   let observedWorkTaskIds = new Set<string>();
   let lastToolbarHtml = '';
   let lastActivityKey = '';
+  let lastConversationStatusesKey = '[]';
   const boundControls = new WeakMap<Element, Set<string>>();
   let permissionDismiss: AbortController | undefined;
   let permissionDismissDocument: Document | undefined;
@@ -84,8 +86,13 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   const disclosures = new Map<string, boolean>();
   const appTools = options.appTools;
 
+  function taskBelongsToConversation(task: AssistantTask, targetConversationId = conversationId): boolean {
+    const turn = task.conversationId ? task : requestTurns.get(task.id);
+    return turn ? turn.conversationId === targetConversationId : targetConversationId === undefined;
+  }
+
   function activeTask(): AssistantTask | undefined {
-    return snapshot?.tasks.find(isAssistantTaskActive);
+	    return snapshot?.tasks.find((task) => isAssistantTaskActive(task) && taskBelongsToConversation(task));
   }
 
   function visibleStatus(): AssistantTaskStatus | undefined {
@@ -453,7 +460,8 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   /** ZP-2026-0183：当前待授权对象；文件、命令、搜索与仍需授权的生成计划、脚本
    *  统一渲染在 composer 附近的授权入口，时间线不再出现专属卡。 */
   function pendingAuthorization(): { task: AssistantTask; approval?: AssistantApproval; hostRequest?: AssistantHostRequest } | undefined {
-    const task = snapshot?.tasks.find((candidate) => isAssistantTaskActive(candidate) && observedWorkTaskIds.has(candidate.id));
+	    const task = snapshot?.tasks.find((candidate) => isAssistantTaskActive(candidate)
+	      && observedWorkTaskIds.has(candidate.id) && taskBelongsToConversation(candidate));
     if (!task) return undefined;
     // 授权属于发起工作的对话：其他对话（含分支溯源视图）不提供控制入口。
     if (task.conversationId && conversationId !== undefined && task.conversationId !== conversationId) return undefined;
@@ -501,49 +509,83 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     return JSON.stringify([snapshot?.tasks, capability?.shellIsolation, [...requestTurns], conversationId, messages?.map(({ id, createdAt, metadata, origin }) => [id, createdAt, metadata?.workRequestId, origin]), [...pendingAttempts], pendingAction, error]);
   }
 
-  function renderSlots(): void {
-    if (!root || disposed) return;
-    const toolbar = toolbarHtml();
-    if (toolbar !== lastToolbarHtml) {
-      root.querySelector('[data-chat-assistant-toolbar]')?.replaceWith(fragment(toolbar));
-      lastToolbarHtml = toolbar;
-    }
-    syncCapabilitySlot();
-    // Disclosure state lives in the existing DOM. Unchanged native work must not
-    // replace a focused summary just because it was opened or space files changed.
-    const nextActivityKey = activityKey();
-    if (nextActivityKey !== lastActivityKey) {
-      rememberDisclosures();
-      const scroller = root.querySelector<HTMLElement>('[data-chat-messages]');
-      const follow = scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
-      root.querySelectorAll<HTMLElement>('[data-chat-assistant-activity]').forEach((slot) => {
-        const html = activityHtml(slot.dataset.chatAssistantActivity || undefined);
-        const next = fragment(html).firstElementChild!;
-        if (slot.outerHTML !== next.outerHTML) replaceSlotElement(slot, next);
-      });
-      if (follow && scroller) {
-        scroller.style.scrollBehavior = 'auto';
-        scroller.scrollTop = scroller.scrollHeight;
-        scroller.style.removeProperty('scroll-behavior');
+  function collectConversationStatuses(): Map<string, AssistantTaskStatus> {
+    const statuses = new Map<string, AssistantTaskStatus>();
+    for (const task of snapshot?.tasks ?? []) {
+      if (!isAssistantTaskActive(task) || !observedWorkTaskIds.has(task.id)) continue;
+      const turn = task.conversationId ? task : requestTurns.get(task.id);
+      const targetConversationId = turn?.conversationId;
+      if (!targetConversationId) continue;
+      const nextStatus: AssistantTaskStatus = task.status === 'waiting-approval'
+        ? 'waiting-approval'
+        : task.status === 'waiting-host' && task.hostRequest?.kind === 'confirm'
+          ? 'waiting-host'
+          : 'running';
+      const existing = statuses.get(targetConversationId);
+      if (
+        !existing
+        || (nextStatus === 'waiting-approval')
+        || (nextStatus === 'waiting-host' && existing === 'running')
+      ) {
+        statuses.set(targetConversationId, nextStatus);
       }
-      lastActivityKey = nextActivityKey;
     }
-    syncAuthorizationSlot();
-    const permission = root.querySelector<HTMLButtonElement>('[data-assistant-permission]');
-    if (permission) {
-      const value = currentPermission();
-      permission.title = permissionTitle();
-      permission.disabled = !client || !suiteId || !snapshot || loading || pendingAction;
-      const label = permission.querySelector('span');
-      if (label) label.textContent = permissionLabel(value);
-      const host = permission.closest<HTMLElement>('[data-chat-assistant-permission]')!;
-      host.dataset.permission = value;
-      host.querySelectorAll<HTMLButtonElement>('[data-assistant-permission-option]').forEach((option) => {
-        option.setAttribute('aria-selected', option.dataset.assistantPermissionOption === value ? 'true' : 'false');
-      });
+    return statuses;
+  }
+
+  function renderSlots(): void {
+    if (disposed) return;
+    if (root) {
+      const toolbar = toolbarHtml();
+      if (toolbar !== lastToolbarHtml) {
+        root.querySelector('[data-chat-assistant-toolbar]')?.replaceWith(fragment(toolbar));
+        lastToolbarHtml = toolbar;
+      }
+      syncCapabilitySlot();
+      // Disclosure state lives in the existing DOM. Unchanged native work must not
+      // replace a focused summary just because it was opened or space files changed.
+      const nextActivityKey = activityKey();
+      if (nextActivityKey !== lastActivityKey) {
+        rememberDisclosures();
+        const scroller = root.querySelector<HTMLElement>('[data-chat-messages]');
+        const follow = scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
+        root.querySelectorAll<HTMLElement>('[data-chat-assistant-activity]').forEach((slot) => {
+          const html = activityHtml(slot.dataset.chatAssistantActivity || undefined);
+          const next = fragment(html).firstElementChild!;
+          if (slot.outerHTML !== next.outerHTML) replaceSlotElement(slot, next);
+        });
+        if (follow && scroller) {
+          scroller.style.scrollBehavior = 'auto';
+          scroller.scrollTop = scroller.scrollHeight;
+          scroller.style.removeProperty('scroll-behavior');
+        }
+        lastActivityKey = nextActivityKey;
+      }
+      syncAuthorizationSlot();
+      const permission = root.querySelector<HTMLButtonElement>('[data-assistant-permission]');
+      if (permission) {
+        const value = currentPermission();
+        permission.title = permissionTitle();
+        permission.disabled = !client || !suiteId || !snapshot || loading || pendingAction;
+        const label = permission.querySelector('span');
+        if (label) label.textContent = permissionLabel(value);
+        const host = permission.closest<HTMLElement>('[data-chat-assistant-permission]')!;
+        host.dataset.permission = value;
+        host.querySelectorAll<HTMLButtonElement>('[data-assistant-permission-option]').forEach((option) => {
+          option.setAttribute('aria-selected', option.dataset.assistantPermissionOption === value ? 'true' : 'false');
+        });
+      }
+      bindSlots();
     }
-    bindSlots();
     options.onStatusChange?.(visibleStatus());
+    if (options.onConversationStatusesChange) {
+      const conversationStatuses = collectConversationStatuses();
+      const nextKey = JSON.stringify([...conversationStatuses.entries()].sort(([a], [b]) => a.localeCompare(b)));
+      if (nextKey !== lastConversationStatusesKey) {
+        lastConversationStatusesKey = nextKey;
+        options.onConversationStatusesChange(conversationStatuses);
+      }
+    }
   }
 
   function rememberDisclosures(): void {
@@ -603,7 +645,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       observedWorkTaskIds = new Set(next.tasks
         .filter((task) => task.approval || task.hostRequest || task.operations.length > 0 || observedWorkTaskIds.has(task.id))
         .map((task) => task.id));
-      const running = next.tasks.find(isAssistantTaskActive);
+	      const running = next.tasks.find((task) => isAssistantTaskActive(task) && taskBelongsToConversation(task));
       if (running) visibleTaskId = observedWorkTaskIds.has(running.id) ? running.id : undefined;
       // Snapshots are newest first; a quick ordinary reply may finish between polls.
       else if (next.tasks[0] && !observedWorkTaskIds.has(next.tasks[0].id)) visibleTaskId = undefined;
@@ -1015,7 +1057,80 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   }
 
   async function stopActive(): Promise<void> {
-    await action((id) => stopSuite(id, snapshot), '停止请求未能送达，请重试。');
+	    const targetConversationId = conversationId;
+	    await action(async (id) => {
+	      if (!client || !targetConversationId) return;
+	      const latest = await client.snapshot(id).catch(() => snapshot);
+	      const tasks = latest?.tasks.filter((task) => {
+	        if (!isAssistantTaskActive(task)) return false;
+	        const turn = task.conversationId ? task : requestTurns.get(task.id);
+	        return turn?.conversationId === targetConversationId;
+	      }) ?? [];
+	      const results = await Promise.allSettled(tasks.map((task) => client.stopTask(id, task.id)));
+	      if (results.some((result) => result.status === 'rejected')) {
+	        const afterStop = await client.snapshot(id);
+	        if (afterStop.tasks.some((task) => isAssistantTaskActive(task) && tasks.some((stopped) => stopped.id === task.id))) {
+	          throw new Error('Task is still active');
+	        }
+	      }
+	    }, '停止请求未能送达，请重试。');
+  }
+
+  async function stopActiveForConversation(targetConversationId: string): Promise<void> {
+    await action(async (id) => {
+      if (!client) return;
+      const latest = await client.snapshot(id).catch(() => snapshot);
+      const tasks = latest?.tasks.filter((task) => {
+        if (!isAssistantTaskActive(task)) return false;
+        const turn = task.conversationId ? task : requestTurns.get(task.id);
+        return turn?.conversationId === targetConversationId;
+      }) ?? [];
+      const results = await Promise.allSettled(tasks.map((task) => client.stopTask(id, task.id)));
+      if (results.some((result) => result.status === 'rejected')) {
+        const afterStop = await client.snapshot(id);
+        if (afterStop.tasks.some((task) => isAssistantTaskActive(task) && tasks.some((stopped) => stopped.id === task.id))) {
+          throw new Error('Task is still active');
+        }
+      }
+    }, '停止请求未能送达，请重试。');
+  }
+
+  function hasActiveTaskForConversation(targetConversationId: string): boolean {
+    return Boolean(snapshot?.tasks.some((task) => isAssistantTaskActive(task) && taskBelongsToConversation(task, targetConversationId)));
+  }
+
+  function getConversationStatus(targetConversationId: string): AssistantTaskStatus | undefined {
+    const tasks = snapshot?.tasks.filter((task) => isAssistantTaskActive(task) && taskBelongsToConversation(task, targetConversationId)) ?? [];
+    if (tasks.some((task) => task.status === 'waiting-approval')) return 'waiting-approval';
+    if (tasks.some((task) => task.status === 'waiting-host' && task.hostRequest?.kind === 'confirm')) return 'waiting-host';
+    if (tasks.some((task) => task.status === 'running' || task.status === 'waiting-host')) return 'running';
+    return undefined;
+  }
+
+  async function confirmStopForConversation(targetConversationId: string): Promise<void> {
+    if (!client || !suiteId || disposed) return;
+    const targetSuiteId = suiteId;
+    const latest = await client.snapshot(targetSuiteId);
+    const tasks = latest.tasks.filter((task) => {
+      if (!isAssistantTaskActive(task)) return false;
+      const turn = task.conversationId ? task : requestTurns.get(task.id);
+      return turn?.conversationId === targetConversationId;
+    });
+    if (tasks.length === 0) return;
+    const results = await Promise.allSettled(tasks.map((task) => client.stopTask(targetSuiteId, task.id)));
+    const rejected = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
+    if (rejected.length > 0) {
+      if (rejected.some((result) => String(result.reason).includes('request-stop-timeout'))) {
+        throw new Error('request-stop-timeout');
+      }
+      const afterStop = await client.snapshot(targetSuiteId);
+      if (afterStop.tasks.some((task) => isAssistantTaskActive(task) && tasks.some((stopped) => stopped.id === task.id))) {
+        throw new Error('Task is still active');
+      }
+    }
+    if (!disposed && suiteId === targetSuiteId) {
+      void refresh();
+    }
   }
 
   return {
@@ -1033,6 +1148,9 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       }, '暂时无法选择资料，请重试。');
     },
     getStatus: visibleStatus,
+    hasActiveTaskForConversation,
+    getConversationStatus,
+    confirmStopForConversation,
     bind(nextRoot: HTMLElement) {
       root = nextRoot;
       if (focusWindow !== root.ownerDocument.defaultView) {
@@ -1084,12 +1202,11 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       void checkCapability();
     },
     stopActive,
+    stopActiveForConversation,
     setIdentity(next: { suiteId?: string; name: string }) {
       if (disposed) return;
       companionName = next.name;
       if (next.suiteId !== suiteId) {
-        const previousSuite = suiteId;
-        const previousSnapshot = snapshot;
         generation += 1;
         readRevision += 1;
         clearTimeout(pollTimer);
@@ -1109,10 +1226,22 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         actionError = false;
         loading = Boolean(client && suiteId);
         disclosures.clear();
-        if (previousSuite) void stopSuite(previousSuite, previousSnapshot).catch(() => { /* Native window/turn cancellation also owns the stop boundary. */ });
         renderSlots();
         void refresh();
       } else renderSlots();
+    },
+    detach() {
+      focusWindow?.removeEventListener('focus', restoreSpaceFocus);
+      focusWindow = undefined;
+      permissionDismiss?.abort();
+      permissionDismiss = undefined;
+      permissionDismissDocument = undefined;
+      fileMenuDismiss?.abort();
+      fileMenuDismiss = undefined;
+      fileMenuDismissDocument = undefined;
+      openFileMenuKey = undefined;
+      openFileMenuUp = false;
+      root = undefined;
     },
     dispose() {
       if (disposed) return;

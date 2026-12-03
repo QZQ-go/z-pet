@@ -9,7 +9,7 @@ const HEX64 = "a".repeat(64);
 const skillLoadResult = (overrides = {}) => ({
   ok: true, code: "ok", skillId: "builtin/zpet-guide", name: "zpet-guide", description: "Explain z-pet.",
   sourceKind: "builtin", diagnostic: "ready", fingerprint: HEX64,
-  body: "Guide text.\nThis grants no permissions.", bodyTruncated: false, ...overrides,
+  body: "Guide text.\nThis grants no permissions.", bodyTruncated: false, nextOffset: null, ...overrides,
 });
 
 describe("native hatch retry result contract", () => {
@@ -187,6 +187,8 @@ describe("app tool arguments", () => {
     expect(validateAppToolArguments("skills_list", {})).toEqual({});
     expect(validateAppToolArguments("skills_load", { skillId: "builtin/zpet-guide" })).toEqual({ skillId: "builtin/zpet-guide" });
     expect(validateAppToolArguments("skills_load", { skillId: "global:agents/banana-image-gen" })).toEqual({ skillId: "global:agents/banana-image-gen" });
+    const continuation = { skillId: "builtin/zpet-guide", offset: 48_000, expectedFingerprint: HEX64 };
+    expect(validateAppToolArguments("skills_load", continuation)).toEqual(continuation);
     expect(validateAppToolArguments("skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/app-operations.md" })).toEqual({ skillId: "builtin/zpet-guide", path: "references/app-operations.md" });
     expect(validateAppToolArguments("skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/app-operations.md", offset: 4, limit: 2, expectedHash: HEX64 })).toEqual({ skillId: "builtin/zpet-guide", path: "references/app-operations.md", offset: 4, limit: 2, expectedHash: HEX64 });
     expect(validateAppToolArguments("skills_set_external_discovery", { enabled: true })).toEqual({ enabled: true });
@@ -267,6 +269,11 @@ describe("app tool arguments", () => {
     ["load by path", "skills_load", { path: "/tmp/SKILL.md" }],
     ["load malformed skill id", "skills_load", { skillId: "global:agents/x?bad" }],
     ["load oversized skill id", "skills_load", { skillId: "x".repeat(193) }],
+    ["load offset without fingerprint", "skills_load", { skillId: "builtin/zpet-guide", offset: 3 }],
+    ["load fingerprint without offset", "skills_load", { skillId: "builtin/zpet-guide", expectedFingerprint: HEX64 }],
+    ["load oversized offset", "skills_load", { skillId: "builtin/zpet-guide", offset: 256 * 1024 + 1, expectedFingerprint: HEX64 }],
+    ["load null offset", "skills_load", { skillId: "builtin/zpet-guide", offset: null, expectedFingerprint: HEX64 }],
+    ["load uppercase fingerprint", "skills_load", { skillId: "builtin/zpet-guide", offset: 3, expectedFingerprint: HEX64.toUpperCase() }],
     ["reference outside root", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "../SKILL.md" }],
     ["reference absolute path", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "/tmp/reference.md" }],
     ["reference non-text file", "skills_read_reference", { skillId: "builtin/zpet-guide", path: "references/image.png" }],
@@ -360,7 +367,11 @@ describe("app tool results", () => {
       sources: [{ sourceId: "builtin", label: "builtin", kind: "builtin", path: "", enabled: true, state: "ready" }],
     })).toMatchObject({ externalDiscovery: false });
     expect(validateAppToolResult("skills_load", skillLoadResult())).toMatchObject({ skillId: "builtin/zpet-guide", bodyTruncated: false });
-    expect(validateAppToolResult("skills_load", skillLoadResult({ body: "", bodyTruncated: true }))).toMatchObject({ body: "" });
+    expect(validateAppToolResult("skills_load", skillLoadResult({ body: "界", bodyTruncated: true, nextOffset: 3 }))).toMatchObject({ body: "界", nextOffset: 3 });
+    const largeBody = "界".repeat(16_000);
+    expect(validateAppToolResult("skills_load", skillLoadResult({ body: largeBody })).body).toBe(largeBody);
+    const oversized = { ok: false, code: "skill-too-large", entryBytes: 270_000, maxEntryBytes: 256 * 1024 };
+    expect(validateAppToolResult("skills_load", oversized)).toEqual(oversized);
     expect(validateAppToolResult("skills_load", { ok: false, code: "skill-not-ready" })).toEqual({ ok: false, code: "skill-not-ready" });
     expect(validateAppToolResult("skills_read_reference", {
       ok: true, code: "ok", skillId: "builtin/zpet-guide", path: "references/app-operations.md", fingerprint: HEX64,
@@ -489,6 +500,10 @@ describe("app tool results", () => {
     ["load without fingerprint", "skills_load", skillLoadResult({ fingerprint: null })],
     ["load without name", "skills_load", skillLoadResult({ name: null })],
     ["load oversized body", "skills_load", skillLoadResult({ body: "界".repeat(MAX_SKILL_BODY_BYTES) })],
+    ["load decodable body exceeding the serialized limit", "skills_load", skillLoadResult({ body: "\\".repeat(40_000) })],
+    ["load cursor before the first page ends", "skills_load", skillLoadResult({ body: "界", bodyTruncated: true, nextOffset: 2 })],
+    ["load missing cursor", "skills_load", skillLoadResult({ bodyTruncated: true })],
+    ["load entry limit without actual size", "skills_load", { ok: false, code: "skill-too-large", maxEntryBytes: 256 * 1024 }],
     ["load invalid body controls", "skills_load", skillLoadResult({ body: "guide\u0000text" })],
     ["load private path field", "skills_load", skillLoadResult({ directoryPath: "/private/skills/guide" })],
     ["reference result without continuation offset", "skills_read_reference", { ok: true, code: "ok", skillId: "builtin/zpet-guide", path: "references/app-operations.md", fingerprint: HEX64, hash: HEX64, content: "x", totalLines: 1, nextOffset: "2", truncated: true }],
@@ -522,12 +537,12 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(17);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(18);
     expect(tools.find((tool) => tool.name === "suite_package_select").parameters.properties.sourceKind.enum)
       .toEqual(["file", "directory"]);
     expect(tools.find((tool) => tool.name === "pet_hatch_retry").parameters.properties.retryKind.enum)
       .toContain("resume-submission");
-    expect(APP_CAPABILITY).toContain("proactively call skills_list and skills_load");
+    expect(APP_CAPABILITY).toContain("call skills_load directly with the skillId");
     expect(APP_CAPABILITY).toContain("skills_read_reference");
     expect(APP_CAPABILITY).toContain("a $name token is optional");
     expect(APP_CAPABILITY).toContain("authoring_check");

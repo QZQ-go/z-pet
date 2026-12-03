@@ -77,7 +77,15 @@ describe("AI model overview actions", () => {
 			modelId: "deepseek-flash",
 			apiFormat: "openai-chat-completions",
 			baseURL: "https://api.deepseek.com",
-			models: [{ id: "deepseek-flash", enabled: true, source: "recommended" }],
+			models: [{
+				id: "deepseek-flash", enabled: true, source: "recommended",
+				reasoningProfile: {
+					source: "catalog", modelId: "deepseek-flash", capability: "supported", control: "effort",
+					apiFormat: "openai-chat-completions", servicePresetId: "deepseek",
+					endpointProfile: "deepseek-api", baseURL: "https://api.deepseek.com",
+					thinkingLevelMap: { off: "disabled", low: "low", high: "high", max: "max" },
+				},
+			}],
 		});
 		await flushMicrotasks(12);
 		const thinkingControl = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-thinking]"))

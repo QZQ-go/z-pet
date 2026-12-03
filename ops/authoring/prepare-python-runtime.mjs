@@ -21,6 +21,7 @@ export const PYTHON_LOCK_FILE = fileURLToPath(new URL("./python-runtime.lock.jso
 export const DEFAULT_PYTHON_CACHE = path.join(ROOT, "local/cache/python-runtime");
 export const DEFAULT_PYTHON_OUTPUT = path.join(ROOT, "src-tauri/resources/authoring/python");
 const MANIFEST_FILE = "python-runtime.json";
+const STANDALONE_NOTICE_DIRECTORY = "licenses/python-build-standalone";
 const MAX_ARCHIVE_BYTES = 120 * 1024 * 1024;
 const MAX_ENTRIES = 20_000;
 const MAX_PYPI_METADATA_BYTES = 8 * 1024 * 1024;
@@ -121,6 +122,11 @@ function validateLock(lock, target) {
   }
   for (const key of ["executable", "sitePackages", "licenseFile"]) {
     if (!safeRelative(entry[key])) throw new Error(`Invalid pinned managed Python ${key} for ${target}`);
+  }
+  if (!Array.isArray(entry.standaloneLicenseFiles) || !entry.standaloneLicenseFiles.length
+    || new Set(entry.standaloneLicenseFiles).size !== entry.standaloneLicenseFiles.length
+    || entry.standaloneLicenseFiles.some((filename) => typeof filename !== "string" || !/^LICENSE\.[a-z0-9-]+\.txt$/.test(filename))) {
+    throw new Error(`Invalid pinned standalone Python license files for ${target}`);
   }
   for (const dependency of lock.dependencies ?? []) {
     const wheel = dependency.wheels?.[target];
@@ -244,6 +250,12 @@ async function installWheel({ wheelPath, sitePackagesRoot, dependency, target })
   for (const name of names) {
     if (!safeRelative(name.replace(/\/$/, ""))) throw new Error(`Wheel contains an unsafe member: ${name || "<empty>"}`);
   }
+  const metadataPath = names.find((name) => /^[^/]+\.dist-info\/METADATA$/.test(name));
+  const metadata = metadataPath ? Buffer.from(files[metadataPath]).toString("utf8").split(/\r?\n\r?\n/, 1)[0] : "";
+  const declaredLicense = metadata.match(/^License-Expression:[ \t]*([^\r\n]+)$/im)?.[1].trim();
+  if (declaredLicense !== dependency.license) {
+    throw new Error(`Wheel license declaration does not match the lock: ${dependency.name}`);
+  }
   const licenses = [];
   for (const [name, content] of Object.entries(files)) {
     if (name.endsWith("/")) continue;
@@ -255,6 +267,20 @@ async function installWheel({ wheelPath, sitePackagesRoot, dependency, target })
   if (!licenses.length) throw new Error(`Wheel ships no license text: ${dependency.name}`);
   const wheel = dependency.wheels[target];
   return { wheel: wheel.filename, sha256: wheel.sha256, licenseFiles: licenses.sort() };
+}
+
+async function installStandaloneNotices({ staging, lock, entry }) {
+  const sourceDirectory = path.resolve(path.dirname(PYTHON_LOCK_FILE), "python-licenses", lock.release);
+  await mkdir(path.join(staging, STANDALONE_NOTICE_DIRECTORY), { recursive: true });
+  const files = [];
+  for (const filename of entry.standaloneLicenseFiles) {
+    const content = await readFile(path.join(sourceDirectory, filename));
+    if (!content.length) throw new Error(`Standalone Python license is empty: ${filename}`);
+    const relative = `${STANDALONE_NOTICE_DIRECTORY}/${filename}`;
+    await writeFile(path.join(staging, relative), content, { flag: "wx" });
+    files.push(relative);
+  }
+  return files;
 }
 
 // Windows interpreters report CRLF; a stray \r would otherwise turn a healthy
@@ -347,6 +373,7 @@ export async function preparePythonRuntime({
       throw new Error(`Managed Python archive lacks the pinned CPython license: ${entry.licenseFile}`);
     }
     const pruned = await pruneTree(staging, entry);
+    const standaloneLicenseFiles = await installStandaloneNotices({ staging, lock, entry });
 
     const packages = [];
     for (const dependency of lock.dependencies ?? []) {
@@ -386,6 +413,7 @@ export async function preparePythonRuntime({
         { component: `CPython ${lock.pythonVersion}`, path: entry.licenseFile },
         ...packages.map((item) => ({ component: `${item.name} ${item.version}`, path: `${entry.sitePackages}/${item.licenseFiles[0]}`, files: item.licenseFiles.length })),
       ],
+      standaloneLicenseFiles,
       files: files.length,
       bytes,
       pruned,

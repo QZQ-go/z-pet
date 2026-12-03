@@ -6,50 +6,22 @@ import {
 	createMemoryAiSettingsStore,
 } from "./ai-settings-store";
 import { withAiSettingsFileLock } from "./ai-settings-file-lock";
-import { isTauriRuntime } from "../shell/runtime-environment";
-import { loadUserProfilePaths } from "./user-profile-paths";
-import { withAtomicSettingsWrite } from "./ai-settings-store-loader";
+import {
+	AI_SETTINGS_FILE_MISSING,
+	createNativeAiSettingsStore,
+	type AiSettingsAppStoreLike,
+} from "./ai-settings-store-loader";
 
-/**
- * 设置文件名。桌面运行时的实际位置由原生按用户 profile 解析
- * （`<profile>/data/settings/ai-settings.json`，ZP-2026-0181）；只有非桌面运行时
- * （纯浏览器预览、单元测试的 fake store）沿用这个相对名。
- */
-export const AI_SETTINGS_APP_STORE_PATH = "ai-settings.json";
-const AI_SETTINGS_APP_STORE_STATE_KEY = "state";
-
-export type AiSettingsAppStoreLike = {
-	get<T>(key: string): Promise<T | undefined>;
-	set(key: string, value: unknown): Promise<void>;
-	save(): Promise<void>;
-	/**
-	 * ZP-2026-0139：plugin-store 2.4 的磁盘重读。缺失时按"无外部写入接纳能力"
-	 * 处理（行为与改动前一致：内存为准），不允许调用方假装重读过。
-	 */
-	reload?(options?: { ignoreDefaults?: boolean }): Promise<void>;
-	onKeyChange?<T>(key: string, cb: (value: T | undefined) => void): Promise<() => void>;
-};
-
-export type AiSettingsAppStoreLoader = (
-	path: string,
-	options?: { defaults: Record<string, unknown>; autoSave?: boolean | number },
-) => Promise<AiSettingsAppStoreLike>;
+export type { AiSettingsAppStoreLike } from "./ai-settings-store-loader";
 
 export type CreateTauriAppScopedAiSettingsStoreOptions = {
 	legacyStorage?: Pick<AiSettingsStorage, "getItem" | "setItem">;
-	loadStore?: AiSettingsAppStoreLoader;
-	/** ZP-2026-0181：设置文件路径由原生按用户 profile 解析；测试可注入。 */
-	resolveStorePath?: () => Promise<string>;
+	loadStore?: () => Promise<AiSettingsAppStoreLike>;
+	onLoadStage?: (stage: AiSettingsLoadStage) => void;
 };
 
-/**
- * 解析设置文件的绝对路径。原生解析失败时向上抛出，让 AI 持久化进入显式
- * degraded 状态；不回退到旧的 AppData 位置，避免两处设置各写一份。
- */
-export async function resolveAiSettingsStorePath(): Promise<string> {
-	if (!isTauriRuntime()) return AI_SETTINGS_APP_STORE_PATH;
-	return (await loadUserProfilePaths()).settingsStorePath;
-}
+export type AiSettingsLoadStage = "settings-file-reload" | "settings-initial-migration";
+const AI_SETTINGS_APP_STORE_STATE_KEY = "state";
 
 export function createStoredAiSettingsState(store: AiSettingsStore) {
 	return {
@@ -63,6 +35,7 @@ export function createStoredAiSettingsState(store: AiSettingsStore) {
 }
 
 const createStoredState = createStoredAiSettingsState;
+const MAX_SETTINGS_CONFLICT_RETRIES = 3;
 
 type StoredAiSettingsState = ReturnType<typeof createStoredState>;
 
@@ -74,11 +47,29 @@ function normalizeStoredState(value: unknown): StoredAiSettingsState {
 	return createStoredState(createMemoryAiSettingsStore(value));
 }
 
+function isCatalogReasoningRefresh(
+	previous: AiSettingsConfiguration,
+	pending: AiSettingsConfiguration,
+): boolean {
+	const catalogProfiles = ({ models }: AiSettingsConfiguration) => models.map((model) =>
+		model.reasoningProfile?.source === "catalog" ? model.reasoningProfile : undefined);
+	if (statesEqual(catalogProfiles(previous), catalogProfiles(pending))) return false;
+
+	const withoutCatalogProfiles = (configuration: AiSettingsConfiguration) => ({
+		...configuration,
+		models: configuration.models.map((model) => model.reasoningProfile?.source === "catalog"
+			? { ...model, reasoningProfile: undefined }
+			: model),
+	});
+	return statesEqual(withoutCatalogProfiles(previous), withoutCatalogProfiles(pending));
+}
+
 /**
  * ZP-2026-0139：写入前的三方合并。`baseline` 是上次从磁盘读到或写回磁盘的版本，
  * `pending` 是本次内存版本，`disk` 是刚重读到的磁盘版本。规则：
  * - 本次改动过的连接（新增 / 编辑 / 删除）以内存为准，外部改动不会静默回退它；
  * - 本次没碰过的连接以磁盘为准，于是外部新增被保留、外部删除被采纳；
+ * - 只刷新目录思考能力的连接在磁盘仍等于基线时写回，发生并发修改时采用磁盘版本。
  * - 磁盘上已消失、但本次正在编辑的连接会按内存版本写回（保住用户正在做的事）。
  *
  * 这不是"覆盖"：外部对其它连接与选择类字段的改动在同一份写回里同时保留。
@@ -104,8 +95,9 @@ export function mergeAiSettingsStates(
 	for (const configuration of pendingState.configurations) {
 		handledIds.add(configuration.id);
 		const previous = baselineById.get(configuration.id);
-		if (previous && statesEqual(previous, configuration)) {
-			const onDisk = diskById.get(configuration.id);
+		const onDisk = diskById.get(configuration.id);
+		if (previous && (statesEqual(previous, configuration)
+			|| (!statesEqual(previous, onDisk) && isCatalogReasoningRefresh(previous, configuration)))) {
 			if (onDisk) merged.push(onDisk);
 			continue;
 		}
@@ -161,45 +153,23 @@ function loadLegacyAiSettings(legacyStorage: Pick<AiSettingsStorage, "getItem"> 
 	}
 }
 
-async function loadDefaultTauriStore(
-	path: string,
-	options?: { defaults: Record<string, unknown>; autoSave?: boolean | number },
-): Promise<AiSettingsAppStoreLike> {
-	const { load } = await import("@tauri-apps/plugin-store");
-
-	// plugin-store 的 save() 整文件覆盖且不原子；读取、缓存与跨窗口通知照旧，
-	// 落盘交给宿主原子提交（ZP-2026-0181）。
-	return withAtomicSettingsWrite(await load(path, options));
-}
-
-/** plugin-store 2.4 serializes native IO errors as strings, not error objects. */
-function isMissingNativeStoreFile(error: unknown): boolean {
-	// Accept only the complete Rust ENOENT / ERROR_FILE_NOT_FOUND shape. In
-	// particular, JSON parse errors and ACL denials must never become fresh data.
-	return typeof error === "string"
-		&& !/^Failed to (?:deserialize|serialize) store\./.test(error)
-		&& /^[^\r\n]+ \(os error 2\)$/.test(error);
-}
-
 export async function createTauriAppScopedAiSettingsStore({
 	legacyStorage,
-	loadStore = loadDefaultTauriStore,
-	resolveStorePath = resolveAiSettingsStorePath,
+	loadStore,
+	onLoadStage,
 }: CreateTauriAppScopedAiSettingsStoreOptions = {}): Promise<AiSettingsStore> {
-	const appStore = await loadStore(await resolveStorePath(), {
-		defaults: {},
-		autoSave: false,
-	});
+	onLoadStage?.("settings-file-reload");
+	const appStore = loadStore ? await loadStore() : createNativeAiSettingsStore();
 	let canonicalFileObserved = false;
 	let initiallyAbsent = false;
 	async function reloadCanonical(allowInitialMissing = false): Promise<boolean> {
 		if (!appStore.reload) return true; // Explicit legacy/test adapters lack disk reload.
 		try {
-			await appStore.reload({ ignoreDefaults: true });
+			await appStore.reload();
 			canonicalFileObserved = true;
 			return true;
 		} catch (error) {
-			if (!canonicalFileObserved && isMissingNativeStoreFile(error)
+			if (!canonicalFileObserved && error === AI_SETTINGS_FILE_MISSING
 				&& (initiallyAbsent || (allowInitialMissing
 					&& await appStore.get<unknown>(AI_SETTINGS_APP_STORE_STATE_KEY) === undefined))) {
 				initiallyAbsent = true;
@@ -208,25 +178,29 @@ export async function createTauriAppScopedAiSettingsStore({
 			throw error;
 		}
 	}
-	// StoreBuilder::load ignores its first IO/JSON error. A successful load/get
-	// alone therefore cannot prove that the canonical file was readable.
 	const storedState = await withAiSettingsFileLock(async () => {
-		const present = await reloadCanonical(true);
-		return present ? appStore.get<unknown>(AI_SETTINGS_APP_STORE_STATE_KEY) : undefined;
+		for (let attempt = 0; ; attempt += 1) {
+			onLoadStage?.("settings-file-reload");
+			const present = await reloadCanonical(true);
+			const state = present ? await appStore.get<unknown>(AI_SETTINGS_APP_STORE_STATE_KEY) : undefined;
+			if (state !== undefined) return state;
+
+			const legacyStore = createMemoryAiSettingsStore(loadLegacyAiSettings(legacyStorage));
+			if (!hasConfigurations(legacyStore)) return undefined;
+
+			onLoadStage?.("settings-initial-migration");
+			const migrated = createStoredState(legacyStore);
+			await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, migrated);
+			try {
+				await appStore.save();
+				canonicalFileObserved = true;
+				return migrated;
+			} catch (error) {
+				if (error !== "settings-write-conflict" || attempt >= MAX_SETTINGS_CONFLICT_RETRIES) throw error;
+			}
+		}
 	});
 	let memoryStore = createMemoryAiSettingsStore(storedState);
-
-	if (storedState === undefined) {
-		const legacySettings = loadLegacyAiSettings(legacyStorage);
-		const legacyStore = createMemoryAiSettingsStore(legacySettings);
-
-		if (hasConfigurations(legacyStore)) {
-			memoryStore = legacyStore;
-			await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, createStoredState(memoryStore));
-			await appStore.save();
-			canonicalFileObserved = true;
-		}
-	}
 
 	const listeners = new Set<() => void>();
 	let pendingPersist = Promise.resolve();
@@ -261,9 +235,19 @@ export async function createTauriAppScopedAiSettingsStore({
 			// Earlier writes may have accepted external changes while this task was
 			// queued. Capture the current state only once this write can execute.
 			const state = createStoredState(memoryStore);
-			const merged = await reconcileBeforeWrite(state);
-			await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, merged);
-			await appStore.save();
+			const baseline = diskBaseline;
+			let merged = await reconcileBeforeWrite(state);
+			for (let attempt = 0; ; attempt += 1) {
+				try {
+					await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, merged);
+					await appStore.save();
+					break;
+				} catch (error) {
+					if (error !== "settings-write-conflict" || attempt >= MAX_SETTINGS_CONFLICT_RETRIES) throw error;
+					const disk = await readDiskState();
+					merged = mergeAiSettingsStates(baseline, state, disk);
+				}
+			}
 			canonicalFileObserved = true;
 			diskBaseline = merged;
 			// Native IO yields to later local edits. Rebase those changes onto the
@@ -293,13 +277,7 @@ export async function createTauriAppScopedAiSettingsStore({
 						await appStore.save();
 						canonicalFileObserved = true;
 					} catch {
-						try {
-							await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, current);
-							await appStore.save();
-							canonicalFileObserved = true;
-						} catch {
-							throw new Error("AI settings rollback failed");
-						}
+						await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, current);
 						throw new Error("AI settings could not be saved");
 					}
 				});
@@ -314,11 +292,15 @@ export async function createTauriAppScopedAiSettingsStore({
 			listeners.add(listener);
 			let disposed = false;
 			let unlisten: (() => void) | undefined;
-			void appStore.onKeyChange?.(AI_SETTINGS_APP_STORE_STATE_KEY, (value) => {
-				if (pendingWrites) return;
-				// 同进程内其它窗口的写入（store://change）也是新的磁盘基线。
-				diskBaseline = normalizeStoredState(value);
-				acceptState(value);
+			void appStore.onFileChange?.(() => {
+				if (pendingWrites || disposed) return;
+				void withAiSettingsFileLock(async () => {
+					if (pendingWrites || disposed) return;
+					const state = await readDiskState();
+					if (pendingWrites || disposed) return;
+					diskBaseline = state;
+					acceptState(state);
+				}).catch(() => undefined);
 			}).then((stop) => {
 				if (disposed) stop();
 				else unlisten = stop;
@@ -327,9 +309,14 @@ export async function createTauriAppScopedAiSettingsStore({
 		},
 		async refresh() {
 			await pendingPersist;
-			const diskState = await readDiskState();
-			diskBaseline = diskState;
-			acceptState(diskState);
+			await withAiSettingsFileLock(async () => {
+				if (pendingWrites) return;
+				const diskState = await readDiskState();
+				if (pendingWrites) return;
+				diskBaseline = diskState;
+				acceptState(diskState);
+				lastPersistError = undefined;
+			});
 		},
 		async flush() {
 			await pendingPersist;
@@ -342,6 +329,11 @@ export async function createTauriAppScopedAiSettingsStore({
 			persistBestEffort();
 		},
 		getConfigurations: () => memoryStore.getConfigurations(),
+		refreshCatalogReasoningProfiles(expected, updates) {
+			const refreshed = memoryStore.refreshCatalogReasoningProfiles?.(expected, updates) ?? false;
+			if (refreshed) persistBestEffort();
+			return refreshed;
+		},
 		getLastUsedModel: () => memoryStore.getLastUsedModel(),
 		setLastUsedModel(selection) {
 			memoryStore.setLastUsedModel(selection);

@@ -15,7 +15,7 @@ const MAX_SOURCE_BYTES: u64 = 1024 * 1024;
 const COMPONENT_NAME: &str = "zpet-v2-assembler";
 const COMPONENT_VERSION: &str = "0.3.2";
 const SOURCE_REPOSITORY: &str = "QZQ/z-pet-tool";
-const SOURCE_COMMIT: &str = "3504e2c093eb8d7bd9380a4bcc105cf8686ff711";
+const SOURCE_COMMIT: &str = "524ff1a1d69c5abe884e50e8ff1a72c2ec7ef145";
 const EXPECTED_FILES: [(&str, &str); 4] = [
     (
         "python/bgremove/__init__.py",

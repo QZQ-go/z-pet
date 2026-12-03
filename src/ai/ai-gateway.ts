@@ -67,10 +67,11 @@ export type AiTextStreamRequest = {
   baseURL?: string
   disablePetActionTools?: boolean
   /** ZP-2026-0159 C：委托分析路线快照；见 StreamAiTextChatInput。 */
+  skillsSnapshotId?: string
   imageAnalysisRoute?: AiImageAnalysisRouteSnapshot
   /**
    * ZP-2026-0089：SDK fallback 路线的请求级输出上限（AI SDK `maxOutputTokens`）。
-   * 连接测试用它兑现"输出上限 16 token"的费用披露；普通聊天不设置，
+   * SDK fallback 的连接测试用它限制默认 16 token 预算。普通聊天不设置，
    * 输出长度仍由 provider / 模型默认值决定。
    */
   maxOutputTokens?: number
@@ -302,6 +303,7 @@ export type StreamAiTextChatInput = {
    * 冻结到 assistant 任务上，供 analyze_image 的无工具子请求使用；
    * 未配置时省略，模型不会看到该工具。
    */
+  skillsSnapshotId?: string
   imageAnalysisRoute?: AiImageAnalysisRouteSnapshot
 }
 
@@ -536,6 +538,7 @@ export async function* streamAiTextChat(
       credentialPolicy: input.credentialPolicy,
       baseURL: input.baseURL,
       messages: input.messages,
+      ...(input.skillsSnapshotId ? { skillsSnapshotId: input.skillsSnapshotId } : {}),
       ...(input.imageAnalysisRoute ? { imageAnalysisRoute: input.imageAnalysisRoute } : {}),
       ...(input.signal ? { signal: input.signal } : {}),
       trace: {

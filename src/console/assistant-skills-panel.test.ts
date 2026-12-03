@@ -59,12 +59,12 @@ function snapshot(overrides: Partial<PetSkillRegistrySnapshot> = {}): PetSkillRe
 			},
 			{
 				descriptor: {
-					skillId: 'import/banana-image-gen',
-					name: 'banana-image-gen',
+					skillId: 'import/example-image-gen',
+					name: 'example-image-gen',
 					description: 'Generate images.',
 					sourceKind: 'import',
 					sourceLabel: 'import',
-					directoryPath: '/app/skills/imported/banana-image-gen',
+					directoryPath: '/app/skills/imported/example-image-gen',
 					fingerprint: 'b'.repeat(64),
 					entryBytes: 200,
 					updatedAt: 2,
@@ -76,9 +76,9 @@ function snapshot(overrides: Partial<PetSkillRegistrySnapshot> = {}): PetSkillRe
 		],
 		imports: [
 			{
-				skillId: 'import/banana-image-gen',
-				name: 'banana-image-gen',
-				originPath: '/Users/x/.agents/skills/banana-image-gen',
+				skillId: 'import/example-image-gen',
+				name: 'example-image-gen',
+				originPath: '/Users/x/.agents/skills/example-image-gen',
 				mode: 'copy',
 				importedAt: 5,
 			},
@@ -147,11 +147,11 @@ describe('assistant skills console panel', () => {
 		expect(root.textContent).toContain('z-pet 使用指南');
 		expect(root.textContent).toContain('$zpet-character-production');
 		expect(root.textContent).not.toContain('Design, make and maintain a desktop pet.');
-		expect(root.textContent).toContain('banana-image-gen');
+		expect(root.textContent).toContain('example-image-gen');
 		expect(root.textContent).toContain('复制快照');
 		expect(root.textContent).toContain('全局目录当前关闭');
 		expect(root.querySelector('.pet-assistant-skills__skill-list')).not.toBeNull();
-		expect(root.textContent).not.toContain('/Users/x/.agents/skills/banana-image-gen');
+		expect(root.textContent).not.toContain('/Users/x/.agents/skills/example-image-gen');
 		cleanup();
 	});
 
@@ -183,9 +183,9 @@ describe('assistant skills console panel', () => {
 	});
 
 	it('shows discovered globals as available skills without per-item invocation controls', async () => {
-		const skillId = 'global:agents/banana-image-gen';
+		const skillId = 'global:agents/example-image-gen';
 		const snap = snapshot({ policy: { externalDiscovery: true }, imports: [] });
-		const imported = snap.skills.find((skill) => skill.descriptor.name === 'banana-image-gen')!;
+		const imported = snap.skills.find((skill) => skill.descriptor.name === 'example-image-gen')!;
 		imported.descriptor = {
 			...imported.descriptor,
 			skillId,
@@ -200,9 +200,9 @@ describe('assistant skills console panel', () => {
 		const { root, cleanup } = await mountPanel(client);
 		try {
 			expect(root.textContent).toContain('已开启');
-			expect(root.textContent).toContain('$banana-image-gen');
+			expect(root.textContent).toContain('$example-image-gen');
 			expect(root.querySelector(`[data-skill-id="${skillId}"]`)).toBeNull();
-		expect(Array.from(root.querySelectorAll('.pet-assistant-skills__skill-row')).find((row) => row.textContent?.includes('$banana-image-gen'))?.textContent).toContain('全局');
+		expect(Array.from(root.querySelectorAll('.pet-assistant-skills__skill-row')).find((row) => row.textContent?.includes('$example-image-gen'))?.textContent).toContain('全局');
 		} finally {
 			cleanup();
 		}
@@ -223,15 +223,15 @@ describe('assistant skills console panel', () => {
 		const { root, cleanup } = await mountPanel(createMockClient(snapshot()));
 		const search = root.querySelector<HTMLInputElement>('[data-skills-search]');
 		expect(search).not.toBeNull();
-		search!.value = 'banana';
+		search!.value = 'example-image';
 		search!.dispatchEvent(new Event('input'));
 		const list = root.querySelector('[data-skills-list]');
-		expect(list?.textContent).toContain('banana-image-gen');
+		expect(list?.textContent).toContain('example-image-gen');
 		expect(list?.textContent).not.toContain('zpet-character-production');
 		search!.value = '制作桌宠';
 		search!.dispatchEvent(new Event('input'));
 		expect(list?.textContent).toContain('制作桌宠');
-		expect(list?.textContent).not.toContain('banana-image-gen');
+		expect(list?.textContent).not.toContain('example-image-gen');
 		cleanup();
 	});
 
@@ -258,7 +258,7 @@ describe('assistant skills console panel', () => {
 		expect(select?.value).toBe('builtin');
 		expect(list?.textContent).toContain('制作桌宠');
 		expect(list?.textContent).toContain('z-pet 使用指南');
-		expect(list?.textContent).not.toContain('banana-image-gen');
+		expect(list?.textContent).not.toContain('example-image-gen');
 
 		root.querySelector<HTMLButtonElement>('[data-skills-source-filter-menu] [data-select-menu-value="global"]')?.click();
 		list = root.querySelector('[data-skills-list]');
@@ -304,7 +304,7 @@ describe('assistant skills console panel', () => {
 		invokeMock.mockClear();
 		root.querySelector<HTMLButtonElement>('[data-skill-remove]')?.click();
 		await vi.waitFor(() => {
-			expect(invokeMock).toHaveBeenCalledWith('skills_remove_import', { skillId: 'import/banana-image-gen' });
+			expect(invokeMock).toHaveBeenCalledWith('skills_remove_import', { skillId: 'import/example-image-gen' });
 		});
 		await vi.waitFor(() => {
 			expect(toast.show).toHaveBeenCalledWith(expect.objectContaining({ title: '已移除导入的 Skill' }));

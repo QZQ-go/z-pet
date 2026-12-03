@@ -188,6 +188,10 @@ fn expected_direction(event: &str) -> Option<(&'static [&'static str], &'static 
         }
         "z-pet://chat/quick-turn-settled" => Some((&["pet-quick-input"], &["main"])),
         "z-pet://chat/quick-turn-settled-ack" => Some((&["main"], &["pet-quick-input"])),
+        // Full chat turns keep their own direction (ZP-2026-0194); the quick
+        // input window never gains access to it and vice versa.
+        "z-pet://chat/turn-settled" => Some((&["pet-chat"], &["main"])),
+        "z-pet://chat/turn-settled-ack" => Some((&["main"], &["pet-chat"])),
         "pet-resize-editor:init" => Some((&["main"], &["pet-resize-editor"])),
         "pet-resize-editor:ready"
         | "pet-resize-editor:apply"
@@ -576,6 +580,43 @@ mod tests {
                 assert!(verify_event_once(ack, sender, &receipt, &mut relay));
             }
         }
+    }
+
+    #[test]
+    fn full_chat_turn_settled_is_bound_to_the_chat_window_and_main_target() {
+        let mut relay = RelayState::default();
+        let settled = "z-pet://chat/turn-settled";
+        let quick = "z-pet://chat/quick-turn-settled";
+        let request = json!({"transportId":"turn-1", "targetWindow":"main", "payload":{"sessionId":"s"}});
+        // Neither sender may borrow the other direction, and main never emits it.
+        assert!(prepare_event("pet-quick-input", settled, request.clone(), &mut relay).is_err());
+        assert!(prepare_event("main", settled, request.clone(), &mut relay).is_err());
+        assert!(prepare_event("pet-chat", quick, request.clone(), &mut relay).is_err());
+        assert!(prepare_event(
+            "pet-chat",
+            settled,
+            json!({"transportId":"turn-1", "targetWindow":"pet-chat"}),
+            &mut relay
+        )
+        .is_err());
+
+        let (target, event) = prepare_event("pet-chat", settled, request, &mut relay).unwrap();
+        assert_eq!(target, "main");
+        assert_eq!(event["sourceWindow"], "pet-chat");
+        assert!(verify_event_once(settled, "main", &event, &mut relay));
+
+        let ack = "z-pet://chat/turn-settled-ack";
+        let reply = json!({"transportId":"turn-1", "sourceWindow":"main", "targetWindow":"pet-chat"});
+        let (target, receipt) = prepare_event("main", ack, reply, &mut relay).unwrap();
+        assert_eq!(target, "pet-chat");
+        assert!(verify_event_once(ack, "pet-chat", &receipt, &mut relay));
+        assert!(prepare_event(
+            "main",
+            ack,
+            json!({"transportId":"turn-2", "sourceWindow":"main", "targetWindow":"pet-quick-input"}),
+            &mut relay
+        )
+        .is_err());
     }
 
     #[test]

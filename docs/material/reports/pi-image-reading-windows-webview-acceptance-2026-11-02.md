@@ -62,7 +62,7 @@ workspace 样本为中文及空格路径 `验收 样本.png`，合成 PNG 尺寸
 
 此前失败运行的旧临时数据清理曾被自动审批策略拒绝，返回原因为策略阻止，追加递归删除动作未执行；只读复核确认 3 个旧临时根仍留在本机。这些历史遗留不属于上述成功运行的清理结果，公共报告不记录私有完整路径。
 
-收尾门禁也在 Magic 完成：`npm test` 为 400 文件通过、1 文件跳过，5609 项通过、18 项跳过；`cargo test --lib` 为 639 通过、11 ignored；隔离构建钩子执行的 `npm run build`（包含类型检查）成功；`npm run docs:check` 和 `git diff --check` 通过。首次全量前端门禁发现发行计划测试错误使用 URL `.pathname`，产生 `C:\C:\...` 路径，已用 `fileURLToPath` 修复并完整复跑。日志留在本机 `local/e2e/0159-windows-gates/`；验收应用进程均已退出。
+收尾门禁也在Windows 验收主机完成：`npm test` 为 400 文件通过、1 文件跳过，5609 项通过、18 项跳过；`cargo test --lib` 为 639 通过、11 ignored；隔离构建钩子执行的 `npm run build`（包含类型检查）成功；`npm run docs:check` 和 `git diff --check` 通过。首次全量前端门禁发现发行计划测试错误使用 URL `.pathname`，产生 `C:\C:\...` 路径，已用 `fileURLToPath` 修复并完整复跑。日志留在本机 `local/e2e/0159-windows-gates/`；验收应用进程均已退出。
 
 ## 工件身份与证据保留
 

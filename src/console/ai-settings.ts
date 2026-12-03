@@ -44,7 +44,7 @@ const AI_PERSISTENCE_FAILURE_COPY: Record<
 	},
 	"load-failed": {
 		title: "AI 配置存储读取失败",
-		detail: "无法读取本机 AI 设置与凭据。请检查本机存储权限后重试；在此期间不会写入任何配置。",
+		detail: "本机 AI 配置暂时无法读取。你可以重试加载，或在「高级」中导出诊断报告。",
 	},
 };
 
@@ -57,7 +57,7 @@ export function renderAiPersistenceFailureSurface(reason: string): string {
 	return `
 		<div class="pet-ui-empty pet-ai-config-empty" data-ai-persistence-failure data-ai-persistence-failure-reason="${escapeHtml(reason)}">
 			<p><strong>${escapeHtml(copy.title)}</strong></p>
-			<p>${escapeHtml(copy.detail)}</p>
+			<p><span data-ai-persistence-default-detail>${escapeHtml(copy.detail)}</span><span role="status" data-ai-persistence-retry-status></span></p>
 			<p><button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-persistence-retry>重试加载</button></p>
 		</div>
 	`.trim();

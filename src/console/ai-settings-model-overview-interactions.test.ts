@@ -4,6 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createConsoleSmokeFixtures } from "../bootstrap/console-smoke-fixtures";
 import { flushMicrotasks } from "../pet-app/test-helpers";
 import { mountPetConsoleApp } from "./app";
+import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
+import type { AiSettingsStore } from "../ai/ai-settings-store";
+import type { AiModelCatalogDto } from "../ai/ai-model-catalog";
+import { mountAiModelOverviewInteractions } from "./ai-settings-model-overview-interactions";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -63,6 +67,166 @@ function press(element: Element, key: string): void {
 }
 
 describe("AI model overview console interactions", () => {
+	it("hydrates GLM reasoning for model aliases and keeps manual settings through catalog refresh", async () => {
+		window.history.replaceState({}, "", "/?view=console&section=ai");
+		const fixture = await createConsoleSmokeFixtures("ai-overview");
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const reasoningBinding = {
+			modelId: "glm-5.3-flash",
+			servicePresetId: "zhipu-glm-coding",
+			apiFormat: "openai-chat-completions",
+			endpointProfile: "bigmodel-cn-coding",
+			baseURL: "https://open.bigmodel.cn/api/coding/paas/v4",
+		} as const;
+		const manualProfile = { ...reasoningBinding, source: "manual", capability: "unsupported", control: "effort" } as const;
+		const staleProfile = { ...reasoningBinding, modelId: "discontinued", source: "catalog", capability: "supported", control: "effort", thinkingLevelMap: { max: "max" } } as const;
+		const model = { enabled: true, source: "manual", upstreamModelId: "glm-5.3-flash" };
+		const saved = aiSettingsStore.saveConfiguration({
+			...reasoningBinding,
+			providerId: "openai-compatible",
+			modelId: "work-alias",
+			models: [
+				{ ...model, id: "work-alias", thinkingIntensity: "high" },
+				{ ...model, id: "personal-alias" },
+				{ ...model, id: "manual-alias", reasoningProfile: manualProfile },
+				{ ...model, id: "discontinued", upstreamModelId: undefined, reasoningProfile: staleProfile },
+			],
+		});
+		const catalog: AiModelCatalogDto = {
+			schemaVersion: 1,
+			sdkVersion: "1.5.2",
+			catalogRevision: "pi:revision",
+			profileId: "bigmodel-cn-coding",
+			upstreamProviderId: "zai-coding-cn",
+			models: [{
+				id: "glm-5.3-flash", providerId: "zai-coding-cn", api: "openai-completions", reasoning: true,
+				reasoningBaseUrl: reasoningBinding.baseURL, compat: { thinkingFormat: "zai" },
+				thinkingLevelMap: { off: null, minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: "max" },
+			}],
+		};
+		const aiModelCatalogLoader = vi.fn(async () => catalog);
+		const root = document.createElement("div");
+		document.body.append(root);
+		cleanups.push(await mountPetConsoleApp(root, { ...fixture, aiSettingsStore, aiModelCatalogLoader }));
+		await vi.waitFor(() => expect(rows(root).filter((row) => row.querySelector("[data-ai-model-thinking-menu]")).map((row) => row.dataset.modelId))
+			.toEqual(["work-alias", "personal-alias"]));
+		expect(aiModelCatalogLoader).toHaveBeenCalledWith({
+			providerId: "openai-compatible",
+			servicePresetId: reasoningBinding.servicePresetId,
+			apiFormat: reasoningBinding.apiFormat,
+			baseURL: reasoningBinding.baseURL,
+		});
+		const settings = aiSettingsStore.getConfigurations().find((item) => item.id === saved.id)!;
+		expect(settings.models[0]).toMatchObject({ thinkingIntensity: "high", reasoningProfile: { ...reasoningBinding, source: "catalog" } });
+		expect(settings.models[1].reasoningProfile).toEqual(settings.models[0].reasoningProfile);
+		expect(settings.models[2].reasoningProfile).toEqual(manualProfile);
+		expect(settings.models[3]).not.toHaveProperty("reasoningProfile");
+		const aliases = rows(root).filter((row) => row.querySelector("[data-ai-model-thinking-menu]"));
+		for (const row of aliases) {
+			expect(Array.from(row.querySelectorAll<HTMLOptionElement>("[data-ai-model-thinking-select] option"), (option) => option.value))
+				.toEqual(["auto", "light", "high", "max"]);
+		}
+	});
+
+	it("persists only a budget inside the declared range and step", async () => {
+		const store = createMemoryAiSettingsStore();
+		const configuration = store.saveConfiguration({
+			providerId: "openai-compatible",
+			servicePresetId: "custom-openai-compatible",
+			baseURL: "https://custom.example/v1",
+			apiFormat: "openai-chat-completions",
+			modelId: "budget-model",
+			models: [{
+				id: "budget-model", enabled: true, source: "manual",
+				reasoningProfile: {
+					source: "manual", modelId: "budget-model", capability: "supported", control: "token-budget",
+					apiFormat: "openai-chat-completions", servicePresetId: "custom-openai-compatible",
+					endpointProfile: "custom-compatible", baseURL: "https://custom.example/v1",
+					tokenBudget: { min: 1024, max: 8192, step: 1024 },
+					requestMapping: { budget: { path: "reasoning.budget_tokens" } },
+				},
+			}],
+		});
+		const root = document.createElement("div");
+		root.innerHTML = `<section data-console-workspace="ai"><div data-console-main-scroll><div data-ai-model-thinking data-configuration-id="${configuration.id}" data-model-id="budget-model"><input data-ai-model-budget min="1024" max="8192" step="1024" value="1024" /></div></div></section>`;
+		document.body.append(root);
+		const controller = new AbortController();
+		mountAiModelOverviewInteractions({
+			root, signal: controller.signal, aiSettingsStore: store,
+			syncMarkup: vi.fn(),
+			toastController: { show: vi.fn() } as never,
+			setAiSettingsPage: vi.fn(), setAiModelSearchQuery: vi.fn(), setAiModelServiceFilter: vi.fn(), setAiModelConfigurationFilter: vi.fn(),
+		});
+		const budget = root.querySelector<HTMLInputElement>("[data-ai-model-budget]")!;
+		budget.value = "4096";
+		budget.dispatchEvent(new Event("change", { bubbles: true }));
+		await store.flush?.();
+		expect(store.getConfigurations()[0].models[0].thinkingBudgetTokens).toBe(4096);
+		budget.value = "5000";
+		budget.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(budget.validationMessage).toContain("模型支持范围");
+		expect(store.getConfigurations()[0].models[0].thinkingBudgetTokens).toBe(4096);
+		controller.abort();
+	});
+
+	it("explains a safe native write failure when a reasoning choice cannot be saved", async () => {
+		const baseStore = createMemoryAiSettingsStore();
+		const configuration = baseStore.saveConfiguration({
+			providerId: "openai-compatible",
+			servicePresetId: "deepseek",
+			baseURL: "https://api.deepseek.com",
+			apiFormat: "openai-chat-completions",
+			modelId: "deepseek-v4-pro",
+			models: [{
+				id: "deepseek-v4-pro", enabled: true, source: "recommended",
+				reasoningProfile: {
+					source: "catalog", modelId: "deepseek-v4-pro", capability: "supported", control: "effort",
+					apiFormat: "openai-chat-completions", servicePresetId: "deepseek", endpointProfile: "deepseek-api",
+					baseURL: "https://api.deepseek.com", thinkingLevelMap: { high: "high" },
+				},
+			}],
+		});
+		const flush = vi.fn().mockRejectedValue("settings-write-commit-permission-denied");
+		const refresh = vi.fn(async () => {
+			baseStore.saveConfiguration(configuration);
+		});
+		const store = { ...baseStore, flush, refresh } as AiSettingsStore;
+		const toastController = { show: vi.fn() };
+		const syncMarkup = vi.fn();
+		const root = document.createElement("div");
+		root.innerHTML = `<section data-console-workspace="ai">
+			<div data-ai-model-thinking data-configuration-id="${configuration.id}" data-model-id="deepseek-v4-pro">
+				<div><div data-ai-model-thinking-menu>
+					<button data-select-menu-trigger></button>
+					<div class="pet-ui-select-menu__list" hidden>
+						<button data-select-menu-option data-select-menu-value="high"></button>
+					</div>
+				</div>
+				<select data-ai-model-thinking-select><option value="auto">auto</option><option value="high">high</option></select></div>
+			</div>
+		</section>`;
+		document.body.append(root);
+		const controller = new AbortController();
+		mountAiModelOverviewInteractions({
+			root, signal: controller.signal, aiSettingsStore: store,
+			syncMarkup, toastController: toastController as never,
+			setAiSettingsPage: vi.fn(), setAiModelSearchQuery: vi.fn(), setAiModelServiceFilter: vi.fn(), setAiModelConfigurationFilter: vi.fn(),
+		});
+
+		const select = root.querySelector<HTMLSelectElement>("[data-ai-model-thinking-select]")!;
+		select.value = "high";
+		select.dispatchEvent(new Event("change", { bubbles: true }));
+		await vi.waitFor(() => expect(toastController.show).toHaveBeenCalledWith(expect.objectContaining({
+			title: "思考设置未能保存",
+			message: "提交设置文件失败（权限不足），原有设置已保留。",
+		})));
+		expect(flush).toHaveBeenCalledOnce();
+		expect(refresh).toHaveBeenCalledOnce();
+		expect(syncMarkup).toHaveBeenCalledOnce();
+		expect(baseStore.getConfigurations()[0].models[0]).not.toHaveProperty("thinkingIntensity");
+		controller.abort();
+	});
+
 	it("edits a service from its model source without changing model membership or another account", async () => {
 		const { root, fixture, local, configured } = await mountOverview();
 		const before = fixture.aiSettingsStore.getConfigurations().find((item) => item.id === local.id)!;

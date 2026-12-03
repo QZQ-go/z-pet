@@ -72,7 +72,7 @@ Related: docs/product/桌宠助理产品说明.md, docs/architecture/ai/companio
 - 新增 [ADR 0013](../../KB/decisions/0013-shared-workspace-and-profile-partitions.md) 记录共享工作区、专属绑定与 profile 分区的取舍。
 - 关闭时按验收条把 `dev:pet:agent*` 的凭据默认值翻转为完全隔离（`ops/launch-dev-pet.mjs` 的 `isolatedProfileEnv`）：默认使用隔离 profile 自己的 `credentials.json`，`ZPET_DEV_SHARED_CREDENTIALS=1` 才沿用日常凭据，显式 `ZPET_CREDENTIALS_FILE` 始终优先。
 - 关闭后补上 `ai-settings.json` 的原子提交：新增原生命令 `user_profile_write_settings` 与 `src/ai/ai-settings-store-loader.ts`，两个设置存储的默认加载器都经它落盘。测试：`commands::user_profile::tests::settings_are_committed_as_one_complete_file_without_leaving_a_temporary`、`content_that_is_not_one_json_object_is_refused_before_touching_the_file`、`user_profile_write_settings_shares_the_settings_consumers_of_the_path_command`，以及 `src/ai/ai-settings-store-loader.test.ts`（适配器与两个存储的默认加载路径）。
-- Windows 实机验证在关闭时仍做不了：仓库的 Windows CI runner 已于 2026-09-22 退役（`windows-manual.yml` 只能手动触发，且要求代码先在远端）；文档指定的 Windows 构建与验收主机 `magic` 在 2026-11-28 核对时不在线（组网地址全丢包）。分支已推到远端（PR #39），`magic` 上线后在它上面跑 `cargo test --lib` 与 `npm test`。
+- 2026-11-28 收尾时 Windows 实机验收待补。仓库的 Windows CI runner 已于 2026-09-22 退役，`windows-manual.yml` 需手动触发。分支已推到远端（PR #39），Windows 侧需补跑 `cargo test --lib` 和 `npm test`。
 - 补写了各 store 的格式 / 版本、提交方式与删除语义，以及三种清理操作的范围。核对时发现 `ai-settings.json` 由前端 plugin-store 整文件覆盖写入（`fs::write`），不是原子提交也没有 last-good：这是既有行为，不是本任务引入，但与“canonical store 各自有原子提交”的目标不符，关闭后已按第 6 项补上原子提交。
 - Windows 分支做过静态核对：`tests_windows_files.rs` 不依赖工作区条目数或 `TEMP`，别名解析在 Windows 上不启用。交叉 `cargo check` 在本机走不通（`ring` 的构建脚本需要 Windows 的 C 工具链），仍需 CI 或 Windows 实机。
 
@@ -278,7 +278,7 @@ AppData / AppLocalData 自定义路径覆盖会改变所有使用 Tauri 路径 A
 | 项目索引可让任意桌宠找到活跃工程、最近阶段、当前版本包与入口 | `projects::tests::a_new_project_gets_a_record_a_readme_and_an_index_row`、`the_index_row_is_replaced_in_place_or_appended_to_the_table`；导出后索引更新（工程模式测试） | 通过 |
 | `aiPersona` 仍在套组；私人记忆按 suite ID 在私有子树且仅经 `memory` 接口；权限、审计、备份、记忆每宠独立 | 相关存储未改动；`memory::tests::*`、`tests::shared_workspace_is_common_while_private_data_…` | 通过 |
 | 普通路径、相对路径、符号链接 / junction、hard link 与 Bash 访问凭据或其他私有子树仍被拒绝；凭据与临时文件精确保护，允许 workspace 位于同一 `~/.zpet` 树内 | `tests::credential_roots_are_private…`、`credentials_outside_the_profile_root…`、`shell_protects_fake_credentials_through_direct_case_and_symlink_paths`、`case_aliases_cannot_bypass_denial_or_private_app_data`、`rejects_traversal_links_and_replaced_workspace`、`memory::tests::symlink_and_hardlink_private_state_are_refused`、`external_paths_resolve_symlinked_ancestors_before_use` | macOS 通过 |
-| macOS 与 Windows 的路径身份、链接检查、权限与终端边界均有共享根 / 专属根的原生测试 | macOS 见上；`tests_windows_files.rs` 需在 Windows 上运行。Windows CI runner 已退役、手动工作流要求代码先到远端，`magic` 在 2026-11-28 核对时不在线 | Windows 待验证（代码到远端后在 `magic` 或手动工作流上补跑） |
+| macOS 与 Windows 的路径身份、链接检查、权限与终端边界均有共享根 / 专属根的原生测试 | macOS 见上，`tests_windows_files.rs` 需在 Windows 上运行 | Windows 待验证 |
 | 每轮上下文有真实工作区路径与操作约定；指导文件不是权限来源 | `capability_context`（切片 6、8）；`layout::tests::the_guide_states_the_boundaries_the_host_relies_on` | 通过 |
 | macOS 提供筛选过的常见 CLI 路径（含 `~/.local/bin`），不传凭据、启动钩子与无关变量 | `tests::shell_environment_is_curated_and_the_workspace_parent_is_only_statable`、`environment::tests::*` | 通过 |
 | 临时目录可写且与工作区约定一致；路径工具不因常见临时目录软链接反复失败 | 同上（`TMPDIR` = 工作区 `.tmp/`）；`external_paths_resolve_symlinked_ancestors_before_use` | 通过 |

@@ -30,7 +30,7 @@ function fixture({ version = '0.2.0', macSignature = buildSignature() } = {}) {
   return { root, artifacts, version };
 }
 
-const GITEA = 'https://qzq.zone/gitea/QZQ/z-pet-release-test/releases/download/v0.2.0';
+const GITEA = 'https://gitea.example.invalid/gitea/example-owner/z-pet-release-test/releases/download/v0.2.0';
 
 describe('updater manifest release gate', () => {
   it('builds a single Gitea source without requiring GitHub', () => {
@@ -55,7 +55,7 @@ describe('updater manifest release gate', () => {
       artifactDir: artifacts,
       sources: [
         { id: 'gitea', provider: 'gitea', assetBaseUrl: GITEA },
-        { id: 'github', provider: 'github', assetBaseUrl: 'https://github.com/QZQ/z-pet/releases/download/v0.2.0' },
+        { id: 'github', provider: 'github', assetBaseUrl: 'https://github.com/example-owner/z-pet/releases/download/v0.2.0' },
       ],
     });
     expect(result.manifests.gitea.version).toBe(result.manifests.github.version);
@@ -63,7 +63,7 @@ describe('updater manifest release gate', () => {
     expect(result.manifests.gitea.platforms['windows-x86_64'].signature)
       .toBe(result.manifests.github.platforms['windows-x86_64'].signature);
     expect(result.manifests.github.platforms['windows-x86_64'].url)
-      .toContain('github.com/QZQ/z-pet/releases/download/v0.2.0/z-pet_0.2.0_x64-setup.exe');
+      .toContain('github.com/example-owner/z-pet/releases/download/v0.2.0/z-pet_0.2.0_x64-setup.exe');
   });
 
   it('rejects an empty or duplicated source set and unnamed providers', () => {
