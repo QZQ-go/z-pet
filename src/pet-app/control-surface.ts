@@ -506,7 +506,12 @@ export function createPetControlSurface({
     const closing = syncUi(previousState);
     menuWindowTransition = closing;
     void closing.finally(() => {
-      if (menuWindowTransition === closing) menuWindowTransition = null;
+      if (menuWindowTransition !== closing) return;
+      menuWindowTransition = null;
+      // The native frame restoration blocks the idle scheduler until it settles.
+      if (canExpandMenuWindow && options.refreshRestCycle && !isContextMenuOpen && !isResizeChromeVisible()) {
+        void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
+      }
     }).catch(reportContextMenuFailure);
     if (wasContextMenuOpen) {
       notifyContextMenuVisibility(false);
@@ -514,7 +519,7 @@ export function createPetControlSurface({
     void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
     void dispatchRuntimeCommand({ type: 'close-context-menu-pose', delayMs: PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS });
 
-    if (options.refreshRestCycle && !isResizeEditing) {
+    if (!canExpandMenuWindow && options.refreshRestCycle && !isResizeEditing) {
       void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
     }
   }

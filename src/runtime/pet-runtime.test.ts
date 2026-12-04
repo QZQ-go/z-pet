@@ -3067,7 +3067,7 @@ describe("pet-runtime", () => {
     expect(random).toHaveBeenCalledTimes(4);
   });
 
-  it("does not enter rest if a pointer gesture starts after scheduling but before the idle timer fires", async () => {
+  it("resumes free activity after a pointer gesture blocks the idle deadline", async () => {
     const harness = createRuntimeHarness();
     const random = vi.fn(() => 0);
     const runtime = createPetRuntime({
@@ -3090,13 +3090,17 @@ describe("pet-runtime", () => {
     runtime.attach();
     harness.controlSurface.hasActivePointerGesture.mockReturnValue(true);
 
-    await vi.advanceTimersByTimeAsync(
-      PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS,
-    );
+    const idleDelayMs = PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS;
+    await vi.advanceTimersByTimeAsync(idleDelayMs);
 
     expect(harness.stage.className).toBe("pet-stage pet--idle");
     expect(harness.image.getAttribute("src")).toBe("/idle.png");
-    expect(random).toHaveBeenCalledTimes(1);
+
+    harness.controlSurface.hasActivePointerGesture.mockReturnValue(false);
+    await vi.advanceTimersByTimeAsync(idleDelayMs - 1);
+    expect(harness.stage.className).toBe("pet-stage pet--idle");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
   });
 
   it("does not schedule idle rest while working", async () => {
