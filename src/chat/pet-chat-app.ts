@@ -1953,6 +1953,29 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
 	}
 
+	/** 授权卡按具体请求标识身份；卡内命令文本框的滚动位置随卡片一起跨重绘保留。 */
+	function authorizationCardKey(card: HTMLElement | null | undefined): string | undefined {
+		return card?.dataset.assistantApproval
+			? `approval:${card.dataset.assistantApproval}`
+			: card?.dataset.assistantHost
+				? `host:${card.dataset.assistantHost}`
+				: undefined;
+	}
+
+	function authorizationCardScroll(card: HTMLElement): number[] {
+		const command = card.querySelector<HTMLElement>('.pet-chat-assistant__command');
+		return [card.scrollTop, card.scrollLeft, command?.scrollTop ?? 0, command?.scrollLeft ?? 0];
+	}
+
+	function restoreAuthorizationCardScroll(card: HTMLElement, scroll: readonly number[]): void {
+		card.scrollTop = scroll[0];
+		card.scrollLeft = scroll[1];
+		const command = card.querySelector<HTMLElement>('.pet-chat-assistant__command');
+		if (!command) return;
+		command.scrollTop = scroll[2];
+		command.scrollLeft = scroll[3];
+	}
+
 	function render(renderOptions: { preserveMessageScroll?: boolean } = {}): void {
     if (readinessDisposed) return;
     isRendering = true;
@@ -1962,6 +1985,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const previousMessages = root.querySelector<HTMLElement>('[data-chat-messages]');
     if (previousMessages?.dataset.conversationId === activeSessionId) captureCurrentDraftText();
     const previousMessageScroll = previousMessages?.scrollTop ?? 0;
+    const previousAuthCard = root.querySelector<HTMLElement>('[data-chat-assistant-authorization] .pet-chat-assistant__approval');
+    const previousAuthKey = authorizationCardKey(previousAuthCard);
+    const previousAuthScroll = previousAuthCard ? authorizationCardScroll(previousAuthCard) : undefined;
     const assistantFocus = (root.ownerDocument.activeElement as HTMLElement | null)?.dataset.assistantFocus;
     let preserveMessageScroll = renderOptions.preserveMessageScroll || Boolean(messageEditing || assistantFocus);
     const previousEditor = root.querySelector<HTMLTextAreaElement>('[data-chat-edit-input]');
@@ -2147,6 +2173,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       queueMicrotask(() => { if (!readinessDisposed && settingsKey() !== credentialSettingsKey) void refreshReadiness(); });
     }
     assistant.bind(root);
+    const nextAuthCard = root.querySelector<HTMLElement>('[data-chat-assistant-authorization] .pet-chat-assistant__approval');
+    // 同一授权请求跨整页重绘保留卡内滚动位置；换了授权对象则从顶部开始。
+    if (nextAuthCard && previousAuthScroll && authorizationCardKey(nextAuthCard) === previousAuthKey) {
+      restoreAuthorizationCardScroll(nextAuthCard, previousAuthScroll);
+    }
     const nextMessages = root.querySelector<HTMLElement>('[data-chat-messages]');
     if (nextMessages) nextMessages.dataset.conversationId = activeSession.id;
     if (assistantFocus) [...root.querySelectorAll<HTMLElement>('[data-assistant-focus]')]

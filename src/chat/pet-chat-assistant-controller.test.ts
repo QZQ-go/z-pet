@@ -196,6 +196,49 @@ describe('assistant chat state and authorization', () => {
     expect(root.querySelector('[data-chat-assistant-authorization] [data-assistant-approval]')!.getAttribute('data-assistant-approval')).toBe('approval-anchored');
   });
 
+  it('preserves the approval card DOM node, scroll position and expanded disclosure across unchanged polls', async () => {
+    const command = Array.from({ length: 16 }, (_, index) => `echo "line ${index + 1}"`).join('\n');
+    const task = waitingTask();
+    task.approval = { ...task.approval!, operation: 'execute', path: '/local/assistant/pet-a', scope: 'current-task-shell', command, directory: false };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+
+    const card = root.querySelector<HTMLElement>('[data-chat-assistant-authorization] .pet-chat-assistant__approval')!;
+    const code = card.querySelector<HTMLElement>('.pet-chat-assistant__command')!;
+    card.scrollTop = 128;
+    code.scrollTop = 44;
+
+    await controller.refresh();
+    await controller.refresh();
+
+    expect(root.querySelector('[data-chat-assistant-authorization] .pet-chat-assistant__approval')).toBe(card);
+    expect(card.scrollTop).toBe(128);
+    expect(code.scrollTop).toBe(44);
+  });
+
+  it('preserves file-approval disclosure state and restores focus to the task row when revoked externally', async () => {
+    const { client, set } = createClient();
+    const { root, controller } = mount(client);
+    await controller.refresh();
+
+    const card = root.querySelector<HTMLElement>('[data-chat-assistant-authorization] .pet-chat-assistant__approval')!;
+    const details = card.querySelector<HTMLDetailsElement>('[data-assistant-disclosure]')!;
+    details.open = true;
+    card.scrollTop = 72;
+
+    await controller.refresh();
+    expect(root.querySelector('[data-chat-assistant-authorization] .pet-chat-assistant__approval')).toBe(card);
+    expect(details.open).toBe(true);
+    expect(card.scrollTop).toBe(72);
+
+    root.querySelector<HTMLButtonElement>('[data-assistant-approve]')!.focus();
+    set(fixture('pet-a', [{ ...waitingTask(), status: 'running', approval: null }]));
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-approval]')).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-focus="task-task-pet-a"]'));
+  });
+
   it('denies once and does not re-approve an old detached approval node', async () => {
     const { client } = createClient();
     const { root, controller } = mount(client);
@@ -1061,6 +1104,14 @@ describe('assistant application tool host requests', () => {
     expect(root.textContent).toContain('工程位置：当前工作区的 projects/ 下新建');
     expect(root.querySelector('details')?.textContent).toContain(task.hostRequest!.generationPlan!.outputs[0].prompt);
     expect(root.querySelector('script')).toBeNull();
+    const card = root.querySelector<HTMLElement>('[data-chat-assistant-authorization] .pet-chat-assistant__approval')!;
+    const details = card.querySelector<HTMLDetailsElement>('details')!;
+    details.open = true;
+    card.scrollTop = 96;
+    await controller.refresh();
+    expect(root.querySelector('[data-chat-assistant-authorization] .pet-chat-assistant__approval')).toBe(card);
+    expect(details.open).toBe(true);
+    expect(card.scrollTop).toBe(96);
     expect(runHatchStart).not.toHaveBeenCalled();
     click(root, '[data-assistant-host-confirm-hatch-start]');
     await vi.waitFor(() => expect(runHatchStart).toHaveBeenCalledWith(task.hostRequest));

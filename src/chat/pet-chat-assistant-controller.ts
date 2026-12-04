@@ -69,6 +69,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   let conversationId: string | undefined;
   let visibleTaskId: string | undefined;
   let observedHostRequestId: string | undefined;
+  let lastAuthorizationTaskId: string | undefined;
   let messages: readonly PetChatMessage[] | undefined;
   const requestTurns = new Map<string, { conversationId: string; messageId: string }>();
   const pendingAttempts = new Map<string, string | null>();
@@ -320,7 +321,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         <p class="pet-chat-assistant__path">${escapeHtml(plan.parameters.quality)} · ${escapeHtml(plan.parameters.dimensions)} · 透明 PNG；包版本 ${escapeHtml(plan.packageVersion)}</p>
         <p class="pet-chat-assistant__notice">本计划最多提交 ${plan.budget.maxRequests} 次，每张最多 ${plan.budget.maxAttemptsPerOutput} 次；取消不能撤回服务已产生的消费。</p>
         ${plan.references.map((reference, index) => `<p class="pet-chat-assistant__path">参考图 ${index + 1}（${escapeHtml(reference.role)}）：${escapeHtml(reference.sourcePath)}</p>`).join('')}
-        <details class="pet-ui-disclosure"><summary>查看 ${plan.outputs.length} 张图片的完整生成描述</summary>${plan.outputs.map((output) => `<p class="pet-chat-assistant__path">${escapeHtml(output.groupId)} / ${escapeHtml(output.materialId)}：${escapeHtml(output.prompt)}</p>`).join('')}</details>` : '';
+        ${disclosure(`host-plan-${request.id}`, `查看 ${plan.outputs.length} 张图片的完整生成描述`, plan.outputs.map((output) => `<p class="pet-chat-assistant__path">${escapeHtml(output.groupId)} / ${escapeHtml(output.materialId)}：${escapeHtml(output.prompt)}</p>`).join(''))}` : '';
       const routeLabels: Record<string, string> = {
         greet: '打招呼',
         observe: '观察回应',
@@ -484,19 +485,15 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   function syncAuthorizationSlot(): void {
     const slot = root?.querySelector<HTMLElement>('[data-chat-assistant-authorization]');
     if (!slot) return;
+    rememberDisclosures();
     const pending = pendingAuthorization();
     const next = fragment(authorizationHtml()).firstElementChild;
-    if (!next || !pending) {
-      if (slot.childNodes.length) {
-        rememberDisclosures();
-        slot.replaceChildren();
-      }
-      return;
+    if (!next) return;
+    const nextTaskId = next.firstElementChild ? pending?.task.id : undefined;
+    if (slot.outerHTML !== next.outerHTML) {
+      replaceSlotElement(slot, next, nextTaskId ?? lastAuthorizationTaskId);
     }
-    if (slot.firstElementChild?.outerHTML !== next.outerHTML) {
-      rememberDisclosures();
-      replaceSlotElement(slot, next, pending.task.id);
-    }
+    lastAuthorizationTaskId = nextTaskId;
   }
 
   function activityHtml(messageId?: string): string {
@@ -1160,6 +1157,9 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       }
       lastToolbarHtml = toolbarHtml();
       lastActivityKey = activityKey();
+      lastAuthorizationTaskId = root.querySelector('[data-chat-assistant-authorization]')?.firstElementChild
+        ? pendingAuthorization()?.task.id
+        : undefined;
       bindSlots();
       bindPermissionMenu();
     },
@@ -1221,6 +1221,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         observedWorkTaskIds.clear();
         requestTurns.clear();
         observedHostRequestId = undefined;
+        lastAuthorizationTaskId = undefined;
         pendingAction = false;
         error = '';
         actionError = false;
@@ -1256,6 +1257,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       generation += 1;
       clearTimeout(pollTimer);
       if (suiteId) void stopSuite(suiteId, snapshot).catch(() => { /* Native window close interrupts any remaining owner tasks. */ });
+      lastAuthorizationTaskId = undefined;
       root = undefined;
     },
   };
