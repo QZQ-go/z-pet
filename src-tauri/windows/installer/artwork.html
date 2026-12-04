@@ -6,10 +6,15 @@
   手工预览时直接用浏览器打开本文件并追加 `?part=sidebar` 或 `?part=header`。
 
   设计约束（与 docs/design/ui-north-star.md 颜色卡一致）：
-  - 底盘 #fcfdfd → #edf3f1 的冷调浅灰渐变，底部 3px 品牌基线 #177d73；
-  - 品牌块 = 猫娘小电视线稿（#292a32）+「z-pet」字标，连字符用主强调色 #177d73；
-  - 小Z 立绘（../../src/assets/pet-xiaoz-idle.webp，CC BY-NC-SA 4.0）完整入画，
-    脚下用柔和椭圆阴影接地，不裁切脚部。
+  - 底盘 #fcfdfd → #edf3f1 的冷调浅灰渐变；
+  - 侧栏只放小Z 立绘（../../src/assets/pet-xiaoz-idle.webp，CC BY-NC-SA 4.0）：
+    完整入画、竖向居中略低，脚下用柔和椭圆阴影接地，不裁切脚部；
+  - 侧栏底部不画基线等装饰：向导里它紧贴窗口左下角，右侧又是系统的分隔线，
+    独立色条会看成一条错位的横线；
+  - 品牌块 = 猫娘小电视线稿（#292a32）+「z-pet」字标，连字符用主强调色 #177d73，
+    只出现在页眉（内页右上角）。
+
+  向导按控件高度把 sidebar.bmp 等比缩放（installer.nsi 的 AspectFitHeight），画板保持 164 x 314 即可。
 -->
 <html lang="zh-CN">
 <head>
@@ -26,38 +31,26 @@
   body[data-part="sidebar"] .art--sidebar { display: block; }
   body[data-part="header"] .art--header { display: flex; }
 
-  /* ---------- 侧栏 sidebar.bmp：164 x 314，欢迎 / 完成页左栏 ---------- */
+  /* ---------- 侧栏 sidebar.bmp：164 x 314，欢迎 / 完成页左栏，只有小Z ---------- */
   .art--sidebar {
     width: 164px; height: 314px;
     background: linear-gradient(180deg, #fcfdfd 0%, #edf3f1 100%);
   }
+  /* 立绘盒 240px 高；扣掉素材自带透明留白后可见身高约 225px，
+     顶部留白约 50px、脚底距底边约 38px、两侧各约 14px。 */
   .art--sidebar .spotlight {
-    position: absolute; left: 50%; top: 128px; z-index: 0;
-    width: 190px; height: 190px; transform: translateX(-50%);
+    position: absolute; left: 50%; top: 59px; z-index: 0;
+    width: 209px; height: 209px; transform: translateX(-50%);
     background: radial-gradient(closest-side, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0));
   }
-  .art--sidebar .brand {
-    position: absolute; top: 23px; left: 0; right: 0; z-index: 2;
-    display: flex; flex-direction: column; align-items: center; gap: 7px;
-  }
-  .art--sidebar .brand .mark { width: 30px; height: 30px; }
-  .art--sidebar .word {
-    font-size: 20px; font-weight: 600; color: #24262a; letter-spacing: .01em;
-    line-height: 1;
-  }
-  .art--sidebar .hy { color: #177d73; }
   .art--sidebar .char {
-    position: absolute; left: 50%; bottom: 8px; z-index: 1;
-    height: 218px; transform: translateX(-50%);
+    position: absolute; left: 50%; bottom: 30px; z-index: 1;
+    height: 240px; transform: translateX(-50%);
   }
   .art--sidebar .shadow {
-    position: absolute; left: 50%; bottom: 6px; z-index: 0;
-    width: 100px; height: 13px; transform: translateX(-50%);
+    position: absolute; left: 50%; bottom: 28px; z-index: 0;
+    width: 110px; height: 14px; transform: translateX(-50%);
     background: radial-gradient(closest-side, rgba(36, 38, 42, .18), rgba(36, 38, 42, 0));
-  }
-  .art--sidebar .baseline {
-    position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
-    height: 3px; background: #177d73;
   }
 
   /* ---------- 页眉 header.bmp：150 x 57，内页右上角 ---------- */
@@ -77,13 +70,8 @@
 <body>
   <div class="art art--sidebar">
     <div class="spotlight"></div>
-    <div class="brand">
-      <img class="mark" src="../../icons/app-icon-source.svg" alt="">
-      <div class="word">z<span class="hy">-</span>pet</div>
-    </div>
     <div class="shadow"></div>
     <img class="char" src="../../../src/assets/pet-xiaoz-idle.webp" alt="">
-    <div class="baseline"></div>
   </div>
 
   <div class="art art--header">
