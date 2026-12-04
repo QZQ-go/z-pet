@@ -100,11 +100,8 @@ pub(crate) async fn run_hosted_pi(
             parts: Vec::new(),
         }],
         task,
-        false,
-        false,
+        pi_transport::TurnToolCapabilities::default(),
         route.service_preset_id.clone(),
-        None,
-        false,
         types::AiModelRequestOptions {
             pi_session_id: Some(turn.pi_session_id.clone()),
             ..Default::default()

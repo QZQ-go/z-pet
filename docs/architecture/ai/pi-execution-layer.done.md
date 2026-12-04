@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；全部受支持 AI 路线的唯一默认执行层）
 > 维护人：qzq
-> 最后更新：2026-12-04（ZP-2026-0195.2 宿主轮次与 Pi 会话身份）
+> 最后更新：2026-12-04（ZP-2026-0195.2 宿主轮次与 Pi 会话身份；ZP-2026-0195.3 逐轮上下文与工具能力）
 
 ## 所有权与支持范围
 
@@ -10,7 +10,9 @@ Pi AI / Agent Core 1.5.2 承担一次请求内的模型 HTTP / SSE 调用和 Age
 
 ADR 0015 的会话内核另有隔离探针。Pi SDK 1.5.2 的 `SessionManager` 按文件路径重开有效历史，`AgentSession` 可以用显式模型、资源和工具配置运行。宿主可观察 assistant `message_end` 划分模型步骤，用收敛后的 `prompt()` 和 `isIdle` 确认运行，再核对最终 Pi 条目与宿主轮次记录可读。流片段、工具授权和中断恢复须由宿主记录承接。打包和并发实测的范围及后续切片入口见 [可行性回执](../../material/reports/pi-session-spike-2026-12-04.md)。
 
-Pi 1.5.2 的 stream function 接收 `TranscriptContext`：system prompt 与工具声明位于 `messages` 内。WebView 先以独立、必保留块发送宿主 Agent 执行契约与桌宠陪伴 / persona 上下文，再按预算加入 memory、lore 和 Skill 内容；Pi 随后按能力开关拼接 `FILE_CAPABILITY`、文件路线下的 `assistantContext`、`WEB_SEARCH_CAPABILITY`、其他启用工具说明、`PET_ACTION_CAPABILITY` 与 `APP_CAPABILITY`。工具说明定义具体清单、参数、授权与运行环境，执行契约负责当前目标、结果驱动续步、验证与真实状态。入口工具集合仍由宿主开关决定，提示块不授予能力或权限（ZP-2026-0178、ZP-2026-0149.1）。预算过滤使用 Pi 的 `getCurrentTools` 解析当前声明，再添加仅本次请求可见的 system `toolsRemoved` delta；不会丢失人格、历史或其他未耗尽工具，也不向持久历史累积预算提示。Pi 的 `@earendil-works/pi-schema` 校验器支持工具参数 coercion；适配器比较原始流式 JSON 与 Pi 解析参数，各工具再经严格 `prepareArguments` 与 host 校验后才执行。Pi 1.5.1 对带工具历史且本轮无可用工具的 Chat Completions 请求省略空 `tools` 字段。旧版兼容网关若拒绝此请求形状，可通过模型级 `requiresToolsWithToolHistory` 兼容元数据启用旧格式。`finishTurn` 继续负责完成后的停止决策，错误和取消继续硬退出。generic Chat Completions 不默认发送 `function.strict`。
+Pi 1.5.2 的 stream function 接收 `TranscriptContext`：system prompt 与工具声明位于 `messages` 内。WebView 先以独立、必保留块发送宿主 Agent 执行契约与桌宠陪伴 / persona 上下文，再按预算加入 memory、lore 和 Skill 内容；Pi 随后按能力开关拼接 `FILE_CAPABILITY`、文件路线下的 `assistantContext`、`WEB_SEARCH_CAPABILITY`、其他启用工具说明、`PET_ACTION_CAPABILITY` 与 `APP_CAPABILITY`。工具说明定义具体清单、参数、授权与运行环境，执行契约负责当前目标、结果驱动续步、验证与真实状态。入口工具集合仍由宿主开关决定，提示块不授予能力或权限（ZP-2026-0178、ZP-2026-0149.1）。预算过滤使用 Pi 的 `getCurrentTools` 解析当前声明，每次模型调用重新生成含本轮提示和剩余工具声明的 system 消息。预算提示只在模型调用中出现。Pi 的 `@earendil-works/pi-schema` 校验器支持工具参数 coercion；适配器比较原始流式 JSON 与 Pi 解析参数，各工具再经严格 `prepareArguments` 与 host 校验后才执行。Pi 1.5.1 对带工具历史且本轮无可用工具的 Chat Completions 请求省略空 `tools` 字段。旧版兼容网关若拒绝此请求形状，可通过模型级 `requiresToolsWithToolHistory` 兼容元数据启用旧格式。`finishTurn` 继续负责完成后的停止决策，错误和取消继续硬退出。generic Chat Completions 不默认发送 `function.strict`。
+
+完整聊天和快捷输入在发送边界捕获套组、模型、凭据引用、图像理解路线及各自可见的上下文。Pi 每次调用模型时重新投影本轮的 system 文本和仍有额度的工具。宿主会话接入可使用 `createPetChatAiTurnAssembler` 的 Pi 历史模式，提供系统上下文和当前用户消息，再由 `runTurn` 接受 Pi 的有效历史、消息写入回调及 SDK 的历史转换函数。历史中的旧 system 块和工具声明在运行时过滤，已提交的对话、工具结果与压缩摘要仍由 Pi 历史投影。工具权限来自原生任务及真实入口。模型凭据仍在原生边界读取。 [工具权限](./companion-assistant-workspace.done.md#权限与文件边界) · [合成验收](../../material/reports/pi-turn-context-acceptance-2026-12-04.md)
 
 当前支持 macOS 13.5 及以上的 Apple Silicon 与 Windows x64。[ADR 0005](../../KB/decisions/0005-macos-apple-silicon-only.md) 约束 macOS 的芯片范围，不排除 Windows；Linux 与 Windows ARM64 尚不选择 Pi。SDK 内包含其他供应商不代表 z-pet 已经支持或验证它们。自 ZP-2026-0129（2026-10-22）起，Pi 是全部受支持 AI 路线的唯一默认执行层：普通聊天、标题、图片、连接测试 / probe 与 auth-status 在 Node 与资源自检通过后统一进入 Pi worker，`ZPET_AI_BACKEND` 环境变量与 pi-runtime.json 的 `backend` 回滚开关已删除（旧配置中的 backend 字段被忽略）。某路线出现问题时通过回退整个已验收应用 / worker 版本处理，不再支持按请求切回旧执行器；已开始执行后的失败不会重放到其他执行器。
 

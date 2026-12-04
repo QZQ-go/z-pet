@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-12-03（ZP-2026-0193 完成：独立会话执行 owner、活动会话删除停止确认与跨会话状态投影）
+> 最后更新：2026-12-04（ZP-2026-0195.3 逐轮工具能力与发起入口）
 
 ## 所有权与入口
 
@@ -38,6 +38,16 @@
 前端投影位于 `src/assistant/assistant-space-client.ts`、`src/console/space-management.ts` 与 `src/console/suite-panel.ts`；共享二级窗口、行菜单定位和焦点恢复约定见[控制台设计](../../design/control-console-ui-design.md#suite-library-surface)。首版实现与平台验收记录见 [ZP-2026-0154](../../tasks/done/ZP-2026-0154-assistant-space-management-v1.md)。
 
 ## 权限与文件边界
+
+宿主根据实际发起窗口、由该轮持有的助理任务及模型路线冻结 Pi 工具清单。worker 声明和原生 tool-call 运输层使用同一份能力配置，后者在进入 broker 前拒绝该轮未授予的工具。文件身份、现行权限、取消、只读约束和动作确认继续由 broker 在操作时校验。
+
+| 发起入口 | 可声明的工具 | 操作授权 |
+| --- | --- | --- |
+| 完整聊天 | 通用文件工具与 `bash`、`web_search`、日常工具和下文的应用工具。视觉主路线和有效的委托图像路线分别开启 `view_image` 和 `analyze_image`。 | 按该套组的工作权限、操作类型和宿主确认执行。对工作权限的降级仍可中止在途操作。 |
+| 快捷输入 | 通用文件工具与 `bash`、`web_search`，图片工具按各自路线开启。 | 复用快捷输入现有的单任务 `full` 模式，仍执行只读约束和私有目录保护。应用工具、日常工具及 `zpet-history:/` 查询仅由完整聊天授予。 |
+| 标题、连接检查与内部无 persona 请求 | 使用各自的模型上下文和无工具路线。 | 无助理任务。 |
+
+窗口接入与工具授权使用不同身份。打开完整聊天窗口本身不会改变已受理快捷轮次的清单。调试用 `suggest_pet_action` 仍由完整聊天的显式调试开关控制，并要求套组身份。 [逐轮上下文与工具验收](../../tasks/done/ZP-2026-0195.3-session-context-and-tools.md)
 
 `approval` 是默认模式，`full` 免应用的外部日常审批。模式只由聊天窗口的用户操作修改并持久化，模型工具没有修改权限的能力。自有空间直接读写；外部资源按本任务、规范化范围、文件系统对象身份和 read / create / update 操作授权。一次目录 read 覆盖列目录、搜索和连续读取；update 必须另有授权。拒绝记在本任务中，子路径、祖先范围或方法替换不能绕行。
 
@@ -79,7 +89,7 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 ## 公共网页搜索
 
-`web_search({query,numResults?})` 是独立于文件/终端的原生能力，由 `commands/assistant/web_search.rs` 执行，`ops/pi/web-tools.mjs` 提供模型契约。默认使用 Exa 托管 MCP 匿名入口，无需搜索 Key、登录或安装服务。仅在完整聊天窗口的受支持 Pi 助理路由启用；标题请求不注册搜索。模型不能指定 endpoint，HTTP 固定 HTTPS 地址、禁用重定向；无任意 URL 抓取或登录浏览器能力。
+`web_search({query,numResults?})` 是独立于文件/终端的原生能力，由 `commands/assistant/web_search.rs` 执行，`ops/pi/web-tools.mjs` 提供模型契约。默认使用 Exa 托管 MCP 匿名入口，无需搜索 Key、登录或安装服务。完整聊天和快捷输入的受支持 Pi 助理路由可声明该工具，标题请求使用无工具路线。原生请求使用固定 HTTPS 地址并禁用重定向。
 
 需审批模式首次展示查询、接收方 Exa 和本任务后续搜索范围；完全开放直接执行。搜索有独立 grant/denial，不借用文件路径身份、目录授权或终端授权。拒绝搜索后本任务不能经 bash 绕行；切换权限清除 grant，取消/降权会中止在途请求。HTTP 不持有任务状态锁等待。
 

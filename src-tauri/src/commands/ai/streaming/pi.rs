@@ -1,5 +1,5 @@
 use super::super::{
-    pi_transport,
+    pi_transport::{self, TurnToolCapabilities},
     types::{AiModelRequestOptions, AiTextOnlyChatMessage},
 };
 use super::{send, AiStreamEvent, StreamError, StreamEventSink};
@@ -44,10 +44,7 @@ pub(super) async fn stream_request_with_preset(
     messages: Vec<AiTextOnlyChatMessage>,
     tools: bool,
     task: Option<&mut TaskGuard>,
-    pet_feedback: bool,
-    app_tools: bool,
-    image_tools: bool,
-    image_analysis_ready: bool,
+    capabilities: TurnToolCapabilities,
     base: Option<&str>,
     service_preset_id: Option<&str>,
     credential_policy: Option<&str>,
@@ -61,10 +58,8 @@ pub(super) async fn stream_request_with_preset(
     let context = task
         .as_ref()
         .map(|task| {
-            let compact = app_tools
-                && model_request_options
-                    .context_window
-                    .is_some_and(|window| window <= 32_768);
+            let compact = capabilities.has_app_tools()
+                && model_request_options.context_window.is_some_and(|window| window <= 32_768);
             task.capability_context(compact)
         })
         .unwrap_or_default();
@@ -73,11 +68,7 @@ pub(super) async fn stream_request_with_preset(
         key,
         messages,
         tools,
-        task.is_some(),
-        pet_feedback,
-        app_tools,
-        image_tools,
-        image_analysis_ready,
+        capabilities,
         base,
         &context,
         service_preset_id,

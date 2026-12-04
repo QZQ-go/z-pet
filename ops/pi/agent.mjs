@@ -313,12 +313,20 @@ export async function boundedResponse(response, limit = MAX_RESPONSE_BYTES, obse
   return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
-export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetch, executeTool, diagnostic, catalogData, reasoning, routeInput, requireAssistantOutputText = false } = {}) {
+// A session caller supplies the effective Pi history and receives new messages.
+// The request then contains only the transient context and current user message.
+export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetch, executeTool, diagnostic, catalogData, reasoning, routeInput, requireAssistantOutputText = false, session } = {}) {
   const diagnose = (stage, detail) => {
     try { diagnostic?.(stage, detail)?.catch?.(() => {}); } catch { /* Optional sink. */ }
   };
   const capture = typeof diagnostic === "function" && diagnostic.enabled !== false;
-  const request = validateRequest(input);
+  const request = structuredClone(validateRequest(input));
+  const requestMessages = request.messages.filter((message) => message.role !== "system");
+  if (session && (!Array.isArray(session.messages) || typeof session.appendMessage !== "function"
+    || typeof session.convertToLlm !== "function"
+    || requestMessages.length !== 1)) throw new Error("invalid-session-turn");
+  const sessionHistory = session?.messages.filter((message) => message.role !== "system");
+  const appendSessionMessage = session?.appendMessage;
   reasoning ??= request.reasoning;
   let status;
   let responseFailureKind;
@@ -441,7 +449,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     ...model,
     compat: { ...model.compat, supportsReasoningEffort: false },
   };
-  const { createModels, createProvider, getCurrentTools } = await import("@earendil-works/pi-ai");
+  const { createInitialSystemMessage, createModels, createProvider, getCurrentTools } = await import("@earendil-works/pi-ai");
   const credentials = createConnectionCredentialStore(model.provider, connectionApiKey);
   const models = createModels({
     credentials,
@@ -455,7 +463,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       : route.api === "anthropic-messages" ? anthropicMessagesApi()
         : route.api === "google-generative-ai" ? googleGenerativeAIApi()
           : openAICompletionsApi() }));
-  const messages = mergeConsecutiveUserMessages(request.messages.filter((message) => message.role !== "system")).map((message) => {
+  const messages = mergeConsecutiveUserMessages(requestMessages).map((message) => {
     if (message.role === "user") {
       return {
         role: "user", timestamp: Date.now(),
@@ -555,16 +563,17 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
     return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
   };
+  const systemPrompt = [...request.messages.filter((message) => message.role === "system").map((message) => message.content),
+    ...(request.fileTools ? [compactTools ? COMPACT_FILE_CAPABILITY : FILE_CAPABILITY, request.assistantContext, ...imageCapabilities(request)] : []),
+    ...(request.webSearch && !compactTools ? [WEB_SEARCH_CAPABILITY] : []),
+    ...(request.dailyTools && !compactTools ? [WEB_FETCH_CAPABILITY, IMAGE_MATERIAL_CAPABILITY, PROCESS_CAPABILITY] : []),
+    ...(request.petFeedback ? [PET_ACTION_CAPABILITY] : []),
+    ...(request.appTools ? (compactTools ? [COMPACT_APP_CAPABILITY] : [APP_CAPABILITY, APP_PACKAGE_UPGRADE_CAPABILITY]) : [])].join("\n\n");
   const agent = new Agent({
     sessionId: request.piSessionId,
+    convertToLlm: session?.convertToLlm,
     initialState: {
-      systemPrompt: [...request.messages.filter((message) => message.role === "system").map((message) => message.content),
-        ...(request.fileTools ? [compactTools ? COMPACT_FILE_CAPABILITY : FILE_CAPABILITY, request.assistantContext, ...imageCapabilities(request)] : []),
-        ...(request.webSearch && !compactTools ? [WEB_SEARCH_CAPABILITY] : []),
-        ...(request.dailyTools && !compactTools ? [WEB_FETCH_CAPABILITY, IMAGE_MATERIAL_CAPABILITY, PROCESS_CAPABILITY] : []),
-        ...(request.petFeedback ? [PET_ACTION_CAPABILITY] : []),
-        ...(request.appTools ? (compactTools ? [COMPACT_APP_CAPABILITY] : [APP_CAPABILITY, APP_PACKAGE_UPGRADE_CAPABILITY]) : [])].join("\n\n"),
-      model, messages: messages.slice(0, -1), tools: [
+      model, messages: sessionHistory ?? messages.slice(0, -1), tools: [
         ...(request.fileTools ? fileTools(async (name, args, toolSignal) => {
           if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS
             || (name === "view_image" && (imageToolCalls >= MAX_IMAGE_TOOL_CALLS || request.imageTools !== true))
@@ -654,21 +663,25 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         && !(tool.name === WEB_FETCH_TOOL_NAME && webFetchCalls >= MAX_WEB_FETCH_CALLS)
         && !(tool.name === PET_ACTION_TOOL_NAME && petActionToolCalls >= 1)
         && !(APP_TOOL_NAMES.includes(tool.name) && appToolCalls >= MAX_APP_TOOL_CALLS));
-      // Pi 1.x streams carry prompts and declarations in system messages. A
-      // transcript delta removes spent tools without replacing persona/history.
-      const availableNames = new Set(availableTools.map((tool) => tool.name));
-      const availableContext = availableTools.length === declaredTools.length
-        ? context
-        : { messages: [...context.messages, {
-          role: "system", content: "Available tool budget is exhausted. Give your final response without another unavailable tool call.",
-          toolsRemoved: declaredTools.filter((tool) => !availableNames.has(tool.name)).map((tool) => ({ name: tool.name })),
-          timestamp: Date.now(),
-        }] };
+      // Only the accepted turn supplies system instructions. Pi history keeps
+      // the original user, assistant, and tool-result messages and order.
+      const currentPrompt = availableTools.length === declaredTools.length ? systemPrompt
+        : [systemPrompt, "Available tool budget is exhausted. Give your final response without another unavailable tool call."]
+          .filter(Boolean).join("\n\n");
+      const system = createInitialSystemMessage(currentPrompt, availableTools);
+      const availableContext = { messages: context.messages.filter((message) => message.role !== "system") };
+      if (system) availableContext.messages.unshift(system);
       // Scale the assistant's headroom with the window. The SDK applies its
       // own tokenizer safety margin as a separate cap on the same output.
       const assistantReserve = compactTools ? Math.floor(contextWindow / 8) : MAX_ASSISTANT_CONTEXT_RESERVE;
-      const availableOutputBudget = hasWorkTools && request.maxOutputTokens === undefined && contextWindow > assistantReserve
-        ? Math.min(outputBudget, Math.max(1, contextWindow - estimateContextTokens(availableContext).tokens - assistantReserve))
+      const needsAssistantReserve = hasWorkTools && request.maxOutputTokens === undefined && contextWindow > assistantReserve;
+      const inputTokens = session || needsAssistantReserve ? estimateContextTokens(availableContext).tokens : 0;
+      if (session && inputTokens >= contextWindow) {
+        responseFailureKind = "context-over-limit";
+        throw new Error(responseFailureKind);
+      }
+      const availableOutputBudget = needsAssistantReserve
+        ? Math.min(outputBudget, Math.max(1, contextWindow - inputTokens - assistantReserve))
         : outputBudget;
       wireOutputBudget = undefined;
       let responsesTerminalSeen = false;
@@ -754,6 +767,9 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     },
   });
   agent.subscribe(async (event) => {
+    if (appendSessionMessage && event.type === "message_end" && event.message.role !== "system") {
+      await appendSessionMessage(event.message);
+    }
     if (event.type === "message_start" && event.message.role === "assistant") {
       rawArguments.clear();
       finalText = false;

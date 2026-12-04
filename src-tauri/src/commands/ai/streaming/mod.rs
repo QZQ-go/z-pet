@@ -4,6 +4,7 @@ mod registry;
 pub(crate) use hosted::{run_hosted_pi, HostedPiRoute};
 use super::chat_diagnostics;
 use super::credentials::ai_get_local_credential_for_ref;
+use super::pi_transport::TurnToolCapabilities;
 use super::routing::{
     create_ai_chat_command_error, missing_openai_base_url_error,
     normalize_legacy_ai_provider_input, openai_compatible_route_missing_base_url,
@@ -212,10 +213,6 @@ pub(crate) async fn stream_chat(
             enable_pet_action_tools.unwrap_or(false),
             &messages,
         );
-    let pet_feedback = pi::pet_feedback_enabled(&owner);
-    // Application tools need the full chat window's host UI (pickers, confirm
-    // cards, preferences service); quick input keeps the plain work tools only.
-    let app_tools = owner == "pet-chat";
     let registration = (if matches!(owner.as_str(), "pet-chat" | "pet-quick-input") {
         match suite_id.as_deref() {
             Some(suite_id) => register_suite_request(&owner, &request_id, suite_id),
@@ -303,11 +300,17 @@ pub(crate) async fn stream_chat(
     } else {
         None
     };
-    if let (Some(task), Some(route)) = (task.as_mut(), image_analysis_route.clone()) {
+    let has_task = task.is_some();
+    let capabilities = TurnToolCapabilities::for_chat_turn(
+        &owner,
+        has_task,
+        suite_id.is_some() && pi::pet_feedback_enabled(&owner),
+        model_supports_images == Some(true),
+        image_analysis_route.is_some(),
+    );
+    if let (Some(task), Some(route)) = (task.as_mut(), image_analysis_route) {
         task.set_image_analysis(Some(route));
     }
-    let has_task = task.is_some();
-    let image_analysis_ready = image_analysis_route.is_some();
     let future = stream_impl(
         &mut cancel,
         &on_event,
@@ -321,11 +324,8 @@ pub(crate) async fn stream_chat(
         enable_pet_action_tools.unwrap_or(false),
         messages,
         task.as_mut(),
-        pet_feedback,
-        app_tools && has_task,
+        capabilities,
         service_preset_id,
-        model_supports_images,
-        image_analysis_ready,
         model_request_options,
     );
     // Pi applies an active-time deadline around worker IO. Approval waits must not expire a user task.
@@ -450,11 +450,8 @@ async fn stream_impl(
     tools: bool,
     messages: Vec<AiTextOnlyChatMessage>,
     mut task: Option<&mut TaskGuard>,
-    pet_feedback: bool,
-    app_tools: bool,
+    capabilities: TurnToolCapabilities,
     service_preset_id: Option<String>,
-    model_supports_images: Option<bool>,
-    image_analysis_ready: bool,
     model_request_options: AiModelRequestOptions,
 ) -> Result<(), StreamError> {
     let (provider_id, fmt, base_url, legacy) =
@@ -471,10 +468,6 @@ async fn stream_impl(
         return Err(StreamError::Native(missing_openai_base_url_error()));
     }
     let required = is_ai_credential_required(credential_policy.as_deref());
-    // ZP-2026-0159 B: image tools exist only for owned assistant tasks whose
-    // route carries explicit vision metadata; the frontend resolves that
-    // capability from model settings, never from the model name.
-    let image_tools = task.is_some() && model_supports_images == Some(true);
     let creds = if credential_policy.as_deref() == Some("none") {
         vec![String::new()]
     } else {
@@ -505,12 +498,9 @@ async fn stream_impl(
             tools,
             messages,
             task.as_deref_mut(),
-            pet_feedback,
-            app_tools,
+            capabilities,
             service_preset_id.as_deref(),
             credential_policy.as_deref(),
-            image_tools,
-            image_analysis_ready,
             model_request_options.clone(),
         )
         .await;
@@ -535,12 +525,9 @@ async fn stream_impl(
             tools,
             messages.clone(),
             task.as_deref_mut(),
-            pet_feedback,
-            app_tools,
+            capabilities,
             service_preset_id.as_deref(),
             credential_policy.as_deref(),
-            image_tools,
-            image_analysis_ready,
             model_request_options.clone(),
         )
         .await
@@ -572,12 +559,9 @@ async fn stream_request_with_policy(
     tools: bool,
     messages: Vec<AiTextOnlyChatMessage>,
     mut task: Option<&mut TaskGuard>,
-    pet_feedback: bool,
-    app_tools: bool,
+    capabilities: TurnToolCapabilities,
     service_preset_id: Option<&str>,
     credential_policy: Option<&str>,
-    image_tools: bool,
-    image_analysis_ready: bool,
     model_request_options: AiModelRequestOptions,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
@@ -610,10 +594,7 @@ async fn stream_request_with_policy(
             messages,
             tools,
             task.as_deref_mut(),
-            pet_feedback,
-            app_tools,
-            image_tools,
-            image_analysis_ready,
+            capabilities,
             base,
             service_preset_id,
             credential_policy,

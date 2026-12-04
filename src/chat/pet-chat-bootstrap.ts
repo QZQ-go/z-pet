@@ -2,6 +2,8 @@ import { readAiCredentialStatus, type AiCredentialStatusReader } from '../ai/ai-
 import { hasEnabledAiChatModel } from '../ai/ai-first-run-setup';
 import type { AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from "../ai/ai-chat-events";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
+import { readCompanionMemoryForTurn } from '../assistant/companion-memory';
+import { resolveImageUnderstandingRoute } from './pet-chat-ai-routing-state';
 import { resolveAiModelRoute } from "../ai/ai-model-routing";
 import {
 	getDefaultAiPersistenceBootstrap,
@@ -22,6 +24,7 @@ import {
 	type PetChatResponderFactory,
 	type PetChatRouteCapability,
 } from "./pet-chat-app";
+import type { PetChatResponderTurnContext } from './pet-chat-reply-controller';
 import type { PetChatCompanionStageSnapshot } from "./pet-chat-companion-stage";
 import { resolveConversationPersistence, type ConversationPersistenceResolution, type ConversationPersistenceState } from './conversation-persistence-bootstrap';
 import type { ConversationStore } from "./conversation-store";
@@ -95,51 +98,67 @@ export interface MountDefaultPetChatAppResult {
 	conversationPersistence?: ConversationPersistenceState;
 }
 
-	async function createLazyDefaultPetChatAiResponder(
-		aiSettings: AiSettingsSnapshot,
-		aiSettingsStore: AiSettingsStore | undefined,
-		preferencesService?: PetPreferencesRepositoryService,
-		installedAssetRegistry?: InstalledAssetRegistry,
-		credentialStore?: AiCredentialStore,
-		turnSuiteId?: string,
-		query?: string,
-	): Promise<PetChatResponder> {
-		const { createDefaultPetChatAiResponder } = await import(
-			"./pet-chat-ai-responder"
-		);
-		const petPreferencesSnapshot = preferencesService?.getSnapshot() ?? undefined;
-		const suiteId = turnSuiteId ?? petPreferencesSnapshot?.suiteLibrary.activeSuiteId ?? DEFAULT_PET_SUITE_ID;
-		const skillsSnapshot = await resolveDefaultSkillsSnapshot(suiteId, query);
-		const supportsSkillReadTools = skillsSnapshot?.selectedSkillId
-			? await resolveSkillReadTools(aiSettings)
-			: undefined;
-
+function captureDefaultResponderContext(
+	aiSettings: AiSettingsSnapshot,
+	aiSettingsStore: AiSettingsStore | undefined,
+	preferences: PetPreferences | null | undefined,
+	installedAssetRegistry: InstalledAssetRegistry | undefined,
+	credentialStore: AiCredentialStore | undefined,
+	turnSuiteId: string | undefined,
+	query: string,
+): PetChatResponderTurnContext {
+	const suiteId = turnSuiteId ?? preferences?.suiteLibrary.activeSuiteId ?? DEFAULT_PET_SUITE_ID;
+	const settings = structuredClone(aiSettings);
+	const identity = preferences?.suiteLibrary.activeSuiteId === suiteId
+		? resolveActiveSuiteCompanionIdentity(preferences, installedAssetRegistry)
+		: undefined;
+	const imageAnalysisRoute = resolveImageUnderstandingRoute(aiSettingsStore);
+	const model = settings.models?.find((candidate) => candidate.id === settings.modelId);
+	const responder = (async () => {
+		if (preferences && !identity) throw new Error('桌宠已切换，请重新发送。');
+		const [{ createDefaultPetChatAiResponder }, memorySnapshot, skillsSnapshot] = await Promise.all([
+			import('./pet-chat-ai-responder'),
+			readCompanionMemoryForTurn(suiteId),
+			resolveDefaultSkillsSnapshot(suiteId, query),
+		]);
 		return createDefaultPetChatAiResponder({
-			aiSettings,
+			aiSettings: settings,
 			aiSettingsStore,
 			credentialStore,
-			petPreferencesSnapshot,
-			installedAssetRegistry,
 			suiteId,
+			aiPersona: identity?.aiPersona,
+			knowledgeSkill: identity?.knowledgeSkill,
+			memorySnapshot,
+			memoryClient: null,
+			imageAnalysisRoute: imageAnalysisRoute ?? null,
 			skillsSnapshot,
-			supportsSkillReadTools,
+			supportsSkillReadTools: skillsSnapshot?.selectedSkillId ? await resolveSkillReadTools(settings) : undefined,
 		});
-	}
+	})();
+	// Persistence can reject the submission before the reply controller awaits this capture.
+	void responder.catch(() => {});
+	return {
+		suiteId,
+		aiSettings: settings,
+		attachmentProjection: !model?.supportsVision && imageAnalysisRoute ? 'reference' : 'pixels',
+		responder,
+	};
+}
 
-	async function resolveDefaultSkillsSnapshot(
-		suiteId: string,
-		query?: string,
-	): Promise<PetChatSkillsSnapshot | undefined> {
-		if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window || "__TAURI__" in window)) {
-			return undefined;
-		}
-		try {
-			const { createTauriSkillRegistryClient } = await import("../skills/pet-skill-registry-client");
-			return await createTauriSkillRegistryClient().chatSnapshot(suiteId, query);
-		} catch {
-			return undefined;
-		}
+async function resolveDefaultSkillsSnapshot(
+	suiteId: string,
+	query: string,
+): Promise<PetChatSkillsSnapshot | undefined> {
+	if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window || '__TAURI__' in window)) {
+		return undefined;
 	}
+	try {
+		const { createTauriSkillRegistryClient } = await import('../skills/pet-skill-registry-client');
+		return await createTauriSkillRegistryClient().chatSnapshot(suiteId, query);
+	} catch {
+		return undefined;
+	}
+}
 
 async function resolveSkillReadTools(settings: AiSettingsSnapshot): Promise<boolean | undefined> {
 	try {
@@ -334,19 +353,10 @@ export async function mountDefaultPetChatApp(
 		? undefined
 		: options.titleGenerator
 			?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore, aiCredentialStore);
-	const dynamicCreateResponder: PetChatResponderFactory = async (settings, turnContext, query) => {
-		// Creation is lazy: an unconfigured chat window must not initialize an AI request.
-		return options.createResponder
-			? options.createResponder(settings)
-			: createLazyDefaultPetChatAiResponder(
-					settings,
-					aiSettingsStore,
-					preferencesService,
-					options.installedAssetRegistry,
-					aiCredentialStore,
-					turnContext?.suiteId,
-					query,
-				);
+	const dynamicCreateResponder: PetChatResponderFactory = async (settings, turnContext) => {
+		if (options.createResponder) return options.createResponder(settings);
+		if (!turnContext?.responder) throw new Error('Chat turn context is missing');
+		return turnContext.responder;
 	};
 
 	let realExecutionOwner: PetChatExecutionOwner | undefined;
@@ -387,6 +397,9 @@ export async function mountDefaultPetChatApp(
 		return mountPetChatApp(root, {
 			executionOwner,
 			createResponder: dynamicCreateResponder,
+			captureResponderContext: options.createResponder ? undefined : (suiteId, settings, query) =>
+				captureDefaultResponderContext(settings, aiSettingsStore, preferencesService?.getSnapshot(),
+					options.installedAssetRegistry, aiCredentialStore, suiteId, query),
 			aiSettingsStore,
 			requireAiConfiguration: true,
 			...(initialDraftState ? { initialDraftState } : {}),

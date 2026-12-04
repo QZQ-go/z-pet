@@ -757,6 +757,71 @@ const IMAGE_MATERIAL_TOOL_NAMES: &[&str] = &["image_import", "image_crop"];
 const WEB_FETCH_TOOL_NAME: &str = "web_fetch";
 const MAX_APP_CALLS: usize = 16;
 
+/// Tool families admitted for one native request. The worker receives the same
+/// capabilities that its replies are checked against.
+#[derive(Clone, Copy, Default)]
+pub(super) struct TurnToolCapabilities {
+    file_tools: bool,
+    pet_feedback: bool,
+    app_tools: bool,
+    image_tools: bool,
+    image_analysis: bool,
+}
+
+impl TurnToolCapabilities {
+    pub(super) fn for_chat_turn(
+        owner: &str,
+        has_task: bool,
+        pet_feedback: bool,
+        supports_vision: bool,
+        has_analysis_route: bool,
+    ) -> Self {
+        let companion = matches!(owner, "pet-chat" | "pet-quick-input");
+        let file_tools = companion && has_task;
+        Self {
+            file_tools,
+            pet_feedback: companion && pet_feedback,
+            app_tools: has_task && owner == "pet-chat",
+            image_tools: file_tools && supports_vision,
+            image_analysis: file_tools && has_analysis_route,
+        }
+    }
+
+    pub(super) fn has_app_tools(self) -> bool {
+        self.app_tools
+    }
+
+    fn allows_daily_tools(self) -> bool {
+        self.file_tools && self.app_tools
+    }
+
+    fn allows_tool(self, name: &str) -> bool {
+        match name {
+            "suggest_pet_action" => self.pet_feedback,
+            "web_search" => self.file_tools,
+            "view_image" => self.image_tools,
+            "analyze_image" => self.image_analysis,
+            _ if PROCESS_TOOL_NAMES.contains(&name)
+                || IMAGE_MATERIAL_TOOL_NAMES.contains(&name)
+                || name == WEB_FETCH_TOOL_NAME => self.allows_daily_tools(),
+            _ if FILE_TOOL_NAMES.contains(&name) => self.file_tools,
+            _ => self.app_tools && APP_TOOL_NAMES.contains(&name),
+        }
+    }
+
+    fn names(self) -> Vec<&'static str> {
+        FILE_TOOL_NAMES
+            .iter()
+            .chain(PROCESS_TOOL_NAMES)
+            .chain(IMAGE_MATERIAL_TOOL_NAMES)
+            .chain(&[WEB_FETCH_TOOL_NAME, "web_search", "suggest_pet_action"])
+            .chain(APP_TOOL_NAMES)
+            .copied()
+            .filter(|name| self.allows_tool(name))
+            .collect()
+    }
+}
+
 fn unavailable() -> AiNativeChatError {
     AiNativeChatError::with_stage("provider-unavailable", "chat-request")
 }
@@ -808,11 +873,12 @@ fn request_with_policy(
         key,
         messages,
         tools,
-        file_tools,
-        pet_feedback,
-        app_tools,
-        false,
-        false,
+        TurnToolCapabilities {
+            file_tools,
+            pet_feedback,
+            app_tools,
+            ..Default::default()
+        },
         base,
         assistant_context,
         service_preset_id,
@@ -829,11 +895,7 @@ fn request_with_route(
     key: String,
     messages: Vec<AiTextOnlyChatMessage>,
     tools: bool,
-    file_tools: bool,
-    pet_feedback: bool,
-    app_tools: bool,
-    image_tools: bool,
-    image_analysis: bool,
+    capabilities: TurnToolCapabilities,
     base: Option<&str>,
     assistant_context: &str,
     service_preset_id: Option<&str>,
@@ -944,7 +1006,21 @@ fn request_with_route(
         return Err(unavailable());
     };
     let mut payload = json!({
-        "version": WORKER_PROTOCOL_VERSION, "providerId": provider_id, "apiFormat": api_format, "model": model, "baseUrl": base_url, "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "webSearch": file_tools, "petFeedback": pet_feedback, "appTools": app_tools, "imageTools": image_tools, "imageAnalysis": image_analysis, "dailyTools": file_tools && app_tools,
+        "version": WORKER_PROTOCOL_VERSION,
+        "providerId": provider_id,
+        "apiFormat": api_format,
+        "model": model,
+        "baseUrl": base_url,
+        "assistantContext": assistant_context,
+        "apiKey": key,
+        "messages": messages,
+        "fileTools": capabilities.file_tools,
+        "webSearch": capabilities.file_tools,
+        "petFeedback": capabilities.pet_feedback,
+        "appTools": capabilities.app_tools,
+        "imageTools": capabilities.image_tools,
+        "imageAnalysis": capabilities.image_analysis,
+        "dailyTools": capabilities.allows_daily_tools(),
     });
     if let Some(service_preset_id) = service_preset_id.filter(|value| !value.trim().is_empty()) {
         payload["servicePresetId"] = json!(service_preset_id);
@@ -1402,9 +1478,7 @@ pub(super) struct TextStream {
     child: Child,
     stdout: BufReader<ChildStdout>,
     stdin: Option<ChildStdin>,
-    file_tools: bool,
-    pet_feedback: bool,
-    app_tools: bool,
+    capabilities: TurnToolCapabilities,
     tool_count: usize,
     file_tool_count: usize,
     pet_action_tool_count: usize,
@@ -1423,11 +1497,9 @@ impl TextStream {
         node: &Path,
         script: &Path,
         request: &[u8],
-        file_tools: bool,
-        pet_feedback: bool,
-        app_tools: bool,
+        capabilities: TurnToolCapabilities,
     ) -> Result<Self, AiNativeChatError> {
-        let mut stream = Self::launch(node, script, file_tools, pet_feedback, app_tools).await?;
+        let mut stream = Self::launch(node, script, capabilities).await?;
         stream.write_request(request).await?;
         Ok(stream)
     }
@@ -1442,11 +1514,9 @@ impl TextStream {
     async fn launch(
         node: &Path,
         script: &Path,
-        file_tools: bool,
-        pet_feedback: bool,
-        app_tools: bool,
+        capabilities: TurnToolCapabilities,
     ) -> Result<Self, AiNativeChatError> {
-        let mut stream = Self::spawn_child(node, script, file_tools, pet_feedback, app_tools)?;
+        let mut stream = Self::spawn_child(node, script, capabilities)?;
         stream.await_ready().await?;
         Ok(stream)
     }
@@ -1454,9 +1524,7 @@ impl TextStream {
     fn spawn_child(
         node: &Path,
         script: &Path,
-        file_tools: bool,
-        pet_feedback: bool,
-        app_tools: bool,
+        capabilities: TurnToolCapabilities,
     ) -> Result<Self, AiNativeChatError> {
         let mut command = super::pi_runtime::clean_command(node);
         command
@@ -1493,9 +1561,7 @@ impl TextStream {
             child,
             stdout: BufReader::new(stdout),
             stdin: Some(stdin),
-            file_tools,
-            pet_feedback,
-            app_tools,
+            capabilities,
             tool_count: 0,
             file_tool_count: 0,
             pet_action_tool_count: 0,
@@ -1595,14 +1661,16 @@ impl TextStream {
                 self.has_text |= !delta.trim().is_empty();
                 Ok(Some(StreamItem::Text(delta)))
             }
+            Event::ToolCall { name, .. } if !self.capabilities.allows_tool(&name) => {
+                Err(AiNativeChatError::with_stage("unsupported-capability", "worker-protocol"))
+            }
             Event::ToolCall {
                 id,
                 name,
                 arguments,
             } if id == format!("tool-{}", self.tool_count + 1)
                 && (FILE_TOOL_NAMES.contains(&name.as_str())
-                    || (self.app_tools && PROCESS_TOOL_NAMES.contains(&name.as_str())))
-                && self.file_tools
+                    || PROCESS_TOOL_NAMES.contains(&name.as_str()))
                 && self.file_tool_count + self.search_tool_count < MAX_WORK_CALLS =>
             {
                 self.tool_count += 1;
@@ -1623,8 +1691,6 @@ impl TextStream {
                 name,
                 arguments,
             } if id == format!("tool-{}", self.tool_count + 1)
-                && self.file_tools
-                && self.app_tools
                 && self.file_tool_count + self.search_tool_count < MAX_WORK_CALLS
                 && (IMAGE_MATERIAL_TOOL_NAMES.contains(&name.as_str())
                     || (name == WEB_FETCH_TOOL_NAME
@@ -1651,7 +1717,6 @@ impl TextStream {
                 arguments,
             } if id == format!("tool-{}", self.tool_count + 1)
                 && name == "web_search"
-                && self.file_tools
                 && self.file_tool_count + self.search_tool_count < MAX_WORK_CALLS
                 && self.search_tool_count
                     < crate::commands::assistant::web_search::MAX_SEARCH_CALLS =>
@@ -1673,7 +1738,6 @@ impl TextStream {
                 arguments,
             } if id == format!("tool-{}", self.tool_count + 1)
                 && name == "suggest_pet_action"
-                && self.pet_feedback
                 && self.pet_action_tool_count < 1 =>
             {
                 self.tool_count += 1;
@@ -1694,7 +1758,6 @@ impl TextStream {
                 arguments,
             } if id == format!("tool-{}", self.tool_count + 1)
                 && APP_TOOL_NAMES.contains(&name.as_str())
-                && self.app_tools
                 && self.app_tool_count < MAX_APP_CALLS =>
             {
                 self.tool_count += 1;
@@ -1859,11 +1922,40 @@ pub(crate) struct ImageAnalysisRoute {
     pub credential_ref: Option<String>,
 }
 
+/// Delegated analysis snapshots the credential with its route at task intake.
+#[derive(Clone)]
+pub(crate) struct FrozenImageAnalysisRoute {
+    pub(super) route: ImageAnalysisRoute,
+    key: Result<String, AiNativeChatError>,
+}
+
+impl ImageAnalysisRoute {
+    pub(crate) fn freeze(self) -> FrozenImageAnalysisRoute {
+        let missing = || AiNativeChatError::with_stage("missing-credential", "credential");
+        let key = match self.credential_policy.as_deref() {
+            Some("none") => Ok(String::new()),
+            _ => super::credentials::ai_get_local_credential_for_ref(
+                self.credential_ref.clone(),
+                self.provider_id.clone(),
+                None,
+            )
+            .map_err(|_| missing())
+            .and_then(|value| {
+                value
+                    .map(|value| value.trim().to_string())
+                    .filter(|value| !value.is_empty())
+                    .ok_or_else(missing)
+            }),
+        };
+        FrozenImageAnalysisRoute { route: self, key }
+    }
+}
+
 /// One bounded, tool-free analysis sub-request on the configured vision
 /// model. Parent cancellation kills the child worker instead of leaking a
 /// late success; the wait budget stays inside the parent task deadline.
 pub(super) async fn analyze_image_with_route(
-    route: &ImageAnalysisRoute,
+    snapshot: &FrozenImageAnalysisRoute,
     request_id: &str,
     prompt: &str,
     image: &crate::commands::assistant::ImagePayload,
@@ -1871,24 +1963,15 @@ pub(super) async fn analyze_image_with_route(
     cancel: &mut tokio::sync::watch::Receiver<bool>,
 ) -> Result<String, AiNativeChatError> {
     const ANALYSIS_DEADLINE: Duration = Duration::from_secs(60);
+    let route = &snapshot.route;
     if route.model_id.trim().is_empty() {
         return Err(AiNativeChatError::with_stage(
             "image-analysis-unconfigured",
             "analysis-request",
         ));
     }
-    let key = match route.credential_policy.as_deref() {
-        Some("none") => String::new(),
-        _ => super::credentials::ai_get_local_credential_for_ref(
-            route.credential_ref.clone(),
-            route.provider_id.clone(),
-            None,
-        )
-        .map_err(|_| AiNativeChatError::with_stage("missing-credential", "credential"))?
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| AiNativeChatError::with_stage("missing-credential", "credential"))?,
-    };
+    let key = snapshot.key.clone()?;
+    chat_diagnostics::register_secret(&key);
     let message = AiTextOnlyChatMessage {
         role: "user".into(),
         content: prompt.to_string(),
@@ -1924,11 +2007,7 @@ pub(super) async fn analyze_image_with_route(
             key,
             vec![message],
             false,
-            false,
-            false,
-            false,
-            false,
-            false,
+            TurnToolCapabilities::default(),
             route.base_url.as_deref(),
             "",
             route.service_preset_id.as_deref(),
@@ -1972,7 +2051,7 @@ pub(super) async fn verify_runtime() -> Result<(), AiNativeChatError> {
         for worker_name in ["probe-worker.mjs", "auth-status-worker.mjs"] {
             super::pi_runtime::operation_worker_at(operation_directory, worker_name)?;
         }
-        let mut stream = TextStream::launch(&node, &script, false, false, false).await?;
+        let mut stream = TextStream::launch(&node, &script, TurnToolCapabilities::default()).await?;
         stream.cancel().await;
         Ok(())
     })
@@ -1985,11 +2064,7 @@ pub(super) async fn start_stream_with_route(
     key: String,
     messages: Vec<AiTextOnlyChatMessage>,
     tools: bool,
-    file_tools: bool,
-    pet_feedback: bool,
-    app_tools: bool,
-    image_tools: bool,
-    image_analysis: bool,
+    capabilities: TurnToolCapabilities,
     base: Option<&str>,
     assistant_context: &str,
     service_preset_id: Option<&str>,
@@ -2004,11 +2079,7 @@ pub(super) async fn start_stream_with_route(
         key,
         messages,
         tools,
-        file_tools,
-        pet_feedback,
-        app_tools,
-        image_tools,
-        image_analysis,
+        capabilities,
         base,
         assistant_context,
         service_preset_id,
@@ -2018,26 +2089,25 @@ pub(super) async fn start_stream_with_route(
         model_request_options,
     )?;
     let (node, script) = super::pi_runtime::resolve().await?;
+    chat_diagnostics::record("turn-tool-capabilities", json!({ "tools": capabilities.names() }));
     let Some(cancel) = cancel else {
-        return TextStream::spawn(&node, &script, &bytes, file_tools, pet_feedback, app_tools).await;
+        return TextStream::spawn(&node, &script, &bytes, capabilities).await;
     };
-    start_observed_stream(&node, &script, &bytes, file_tools, pet_feedback, app_tools, cancel).await
+    start_observed_stream(&node, &script, &bytes, capabilities, cancel).await
 }
 
 async fn start_observed_stream(
     node: &Path,
     script: &Path,
     bytes: &[u8],
-    file_tools: bool,
-    pet_feedback: bool,
-    app_tools: bool,
+    capabilities: TurnToolCapabilities,
     cancel: &mut tokio::sync::watch::Receiver<bool>,
 ) -> Result<TextStream, AiNativeChatError> {
     let cancelled = || AiNativeChatError::with_stage("cancelled", "worker-start");
     if *cancel.borrow() {
         return Err(cancelled());
     }
-    let mut stream = TextStream::spawn_child(node, script, file_tools, pet_feedback, app_tools)?;
+    let mut stream = TextStream::spawn_child(node, script, capabilities)?;
     // Keep ownership outside the timed/cancellable future so startup failure
     // and stop both wait for a worker that was already spawned.
     let ready = tokio::select! {
@@ -2077,11 +2147,7 @@ pub(super) async fn complete_text_chat_with_route(
             key,
             messages,
             tools,
-            false,
-            false,
-            false,
-            false,
-            false,
+            TurnToolCapabilities::default(),
             base,
             "",
             service_preset_id,
