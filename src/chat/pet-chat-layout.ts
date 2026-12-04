@@ -13,6 +13,7 @@ export interface PetChatLayoutModel {
   historyLoadStatus: PetChatLayoutHistoryLoadStatus;
   historyTabStatus?: PetChatSessionRowStatus;
   isThinking: boolean;
+  canStopCurrentReply?: boolean;
   shouldShowSessionSearch: boolean;
   sessionSearchQuery: string;
   searchSummary: string | undefined;
@@ -229,7 +230,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
                 <button class="pet-ui-route-chip pet-ui-route-chip--quiet pet-chat-composer__route-chip" data-chat-model-switch data-chat-model-label type="button" aria-label="切换 AI 模型" title="${escapeHtml(model.modelLabel)}" aria-haspopup="dialog" aria-expanded="${model.isModelMenuOpen ? "true" : "false"}" aria-controls="${escapeHtml(model.modelMenuId)}"${model.isModelSwitchDisabled ? " disabled" : ""}>${escapeHtml(model.modelLabel)}</button>
                 ${model.routingMenuHtml}
               </div>
-              ${model.isThinking
+              ${model.isThinking && model.canStopCurrentReply !== false
                 ? `<button class="pet-ui-icon-button pet-ui-icon-button--solid pet-chat-send pet-chat-stop" data-chat-stop type="button" aria-label="停止回复" title="停止回复">
                 <span class="pet-chat-stop__icon" aria-hidden="true"></span>
                 <span class="pet-chat-send__label">停止</span>

@@ -17,6 +17,7 @@ import {
 	type PetChatExecutionOwner,
 } from './pet-chat-execution-owner';
 import type { PetChatTurnSettledPayload } from './pet-quick-turn-events';
+import type { PetQuickHistoryChanged } from './pet-quick-history-events';
 import type { PetChatCompanionStageSnapshot } from './pet-chat-companion-stage';
 import {
 	createPetChatCompanionStageLifecycleController,
@@ -199,6 +200,7 @@ export interface MountPetChatAppOptions {
 
 export interface PetChatAppController {
   setWindowHidden(hidden: boolean): void;
+  refreshQuickInputHistory(change: PetQuickHistoryChanged): void;
   setCompanionStagePreferences(preferences: PetPreferences): void;
   setCompanionIdentity(companionIdentity: PetChatCompanionIdentity): void;
   cancelReply(): void;
@@ -756,6 +758,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   let historyLoadStatus: PetChatHistoryLoadStatus = conversationStore
     ? (executionOwner.getHasHydratedHistory() || executionOwner.hasActiveExecutions() ? 'ready' : 'loading')
     : 'idle';
+  const dirtyQuickHistory = new Set<string>();
+  const quickHistorySequences = new Map<string, number>();
+  const quickStreamingMessageIds = new Map<string, string>();
+  let quickHistoryRefreshScheduled = false;
+  let quickHistoryRefreshInFlight = false;
 	let isSessionSearchComposing = false;
 	let pendingSessionSearchRender = false;
 	const requestSessionSearchRender = (): void => {
@@ -1248,7 +1255,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     const session = await store.getSession({ sessionId });
 
-    return session ? await resolveSessionAttachmentSources(hydrateConversationSession(session)) : undefined;
+    if (!session) return undefined;
+    const tail = session.messages[session.messages.length - 1];
+    const liveReplyId = tail
+      && (quickStreamingMessageIds.get(sessionId) === tail.id || assistant.hasActiveTaskForConversation(sessionId))
+      ? tail.id
+      : undefined;
+    return resolveSessionAttachmentSources(hydrateConversationSession(session, liveReplyId));
   }
 
   function replaceSession(session: PetChatSession): void {
@@ -1321,6 +1334,77 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     } catch {
       // Reading history is recoverable; the filtered sidebar stays until reload.
     }
+  }
+
+  function canRefreshQuickHistory(sessionId: string): boolean {
+    return Boolean(conversationStore) && !readinessDisposed && !executionOwner.getIsWindowHidden()
+      && historyLoadStatus === 'ready' && !historyMutation && !isCheckingSubmission && !isSavingAttachments
+      && !executionOwner.isSessionThinking(sessionId)
+      && !failedPersistenceSessions.has(sessionId) && !failedPersistenceSessions.has(undefined);
+  }
+
+  function scheduleQuickHistoryRefresh(): void {
+    if (!dirtyQuickHistory.size || quickHistoryRefreshScheduled || quickHistoryRefreshInFlight) return;
+    quickHistoryRefreshScheduled = true;
+    queueMicrotask(() => {
+      quickHistoryRefreshScheduled = false;
+      const sessionId = [...dirtyQuickHistory].find((id) => canRefreshQuickHistory(id)
+        && (id === activeSessionId || !getSessionById(id)));
+      if (!sessionId) return;
+      quickHistoryRefreshInFlight = true;
+      dirtyQuickHistory.delete(sessionId);
+      void reloadQuickHistorySession(sessionId).finally(() => {
+        quickHistoryRefreshInFlight = false;
+        scheduleQuickHistoryRefresh();
+      });
+    });
+  }
+
+  async function reloadQuickHistorySession(sessionId: string): Promise<void> {
+    const identity = captureSuiteHistoryIdentity();
+    try {
+      await persistence.flush(sessionId);
+      if (!isCurrentSuiteHistoryIdentity(identity)) return;
+      if (!canRefreshQuickHistory(sessionId)) {
+        dirtyQuickHistory.add(sessionId);
+        return;
+      }
+      const currentSession = getSessionById(sessionId);
+      const currentUpdatedAt = currentSession?.updatedAt;
+      const currentModelSelection = currentSession?.modelSelection;
+      const operation = captureChatOperationIdentity();
+      const session = await loadConversationSession(sessionId);
+      if (!isCurrentSuiteHistoryIdentity(identity) || !session
+        || (identity.suiteId && session.suiteId && session.suiteId !== identity.suiteId)) return;
+      if (!canRefreshQuickHistory(sessionId) || !isCurrentChatOperation(operation)
+        || getSessionById(sessionId) !== currentSession || currentSession?.updatedAt !== currentUpdatedAt
+        || currentSession?.modelSelection !== currentModelSelection) {
+        dirtyQuickHistory.add(sessionId);
+        return;
+      }
+      if (currentSession?.isHydrated && currentSession.updatedAt === session.updatedAt
+        && currentSession.currentMessageId === session.currentMessageId
+        && currentSession.messages.length === session.messages.length
+        && JSON.stringify(currentSession.messages) === JSON.stringify(session.messages)) return;
+      replaceSession(session);
+      render({ preserveMessageScroll: Boolean(currentSession && session.messages.length === currentSession.messages.length) });
+    } catch {
+      // A missed refresh can be retried on the next change or window reveal.
+    }
+  }
+
+  function refreshQuickInputHistory(change: PetQuickHistoryChanged): void {
+    if (isDemoMode || readinessDisposed
+      || change.sequence <= (quickHistorySequences.get(change.sessionId) ?? 0)) return;
+    quickHistorySequences.set(change.sessionId, change.sequence);
+    if (change.assistantMessageId) {
+      if (change.streaming) quickStreamingMessageIds.set(change.sessionId, change.assistantMessageId);
+      else if (quickStreamingMessageIds.get(change.sessionId) === change.assistantMessageId) {
+        quickStreamingMessageIds.delete(change.sessionId);
+      }
+    }
+    dirtyQuickHistory.add(change.sessionId);
+    scheduleQuickHistoryRefresh();
   }
 
   async function hydrateFromConversationStore(): Promise<void> {
@@ -1978,6 +2062,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	function render(renderOptions: { preserveMessageScroll?: boolean } = {}): void {
     if (readinessDisposed) return;
+    scheduleQuickHistoryRefresh();
     isRendering = true;
     try {
     openTextMenu?.close();
@@ -2074,6 +2159,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 					historyLoadStatus,
 					historyTabStatus: resolveHistoryTabStatus(visibleSessions),
 					isThinking,
+					canStopCurrentReply: executionOwner.isSessionThinking(activeSession.id),
 					shouldShowSessionSearch,
 					sessionSearchQuery: sessionSearch.query,
 					searchSummary,
@@ -3204,7 +3290,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function isSessionThinking(sessionId = activeSessionId): boolean {
-		return executionOwner.isSessionThinking(sessionId);
+		const messages = getSessionById(sessionId)?.messages;
+		return executionOwner.isSessionThinking(sessionId)
+			|| Boolean(messages?.[messages.length - 1]?.metadata?.status === 'streaming');
 	}
 
 	function setSessionThinking(sessionId: string, isThinking: boolean): void {
@@ -3997,11 +4085,17 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   return {
     setWindowHidden(hidden) {
+      const wasHidden = executionOwner.getIsWindowHidden();
       executionOwner.setWindowHidden(hidden);
       if (!hidden && historyLoadStatus === 'ready') {
+        if (wasHidden && !isDemoMode) {
+          dirtyQuickHistory.add(activeSessionId);
+          scheduleQuickHistoryRefresh();
+        }
         void mergeMissingSuiteSessionsFromStore(captureSuiteHistoryIdentity());
       }
     },
+    refreshQuickInputHistory,
     setCompanionStagePreferences(preferences) {
       const snapshot = options.companionStageSnapshot;
       if (!snapshot || readinessDisposed) return;
@@ -4040,6 +4134,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				void assistant.stopActive();
 			}
 			executionOwner.resetForSuiteSwitch();
+        dirtyQuickHistory.clear();
+        quickStreamingMessageIds.clear();
         suiteHistoryGeneration += 1;
         invalidateChatOperationIdentity();
         companionIdentity = nextIdentity;

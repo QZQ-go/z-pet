@@ -67,7 +67,7 @@ export function attachPetChatActionRuntimeBridge({
 }: AttachPetChatActionRuntimeBridgeOptions): void {
 	let lastAssistantEmojiActionAtMs: number | undefined;
 	let pendingPresenceRuntimeResult: PetRuntimeCommandResult | undefined;
-	let fullChatPresenceQueue = Promise.resolve();
+	let scopedPresenceQueue = Promise.resolve();
 	type ActivePresenceLeaseEntry = {
 		leaseKey: string;
 		event: Extract<AiChatPresenceFeedbackSignal, { type: "presence-started" }>;
@@ -580,15 +580,15 @@ export function attachPetChatActionRuntimeBridge({
 		let runtimeResult: PetRuntimeCommandResult | undefined;
 		appendLegacyListenTraceIfNeeded(event, summary);
 		const presenceEvent = event as AiChatPresenceFeedbackSignal;
+		const quickInputPresence = receipt?.status === "received" && receipt.sourceWindow === PET_QUICK_INPUT_WINDOW_LABEL;
 		if (
 			quickReplyExpressionLifecycle
-			&& receipt?.status === "received"
-			&& receipt.sourceWindow === PET_QUICK_INPUT_WINDOW_LABEL
+			&& quickInputPresence
 			&& presenceEvent.type === "presence-started"
 			&& presenceEvent.slot === "thinking"
 		) {
 			const suiteId = getActiveSuiteId?.();
-			if (suiteId) {
+			if (suiteId && (presenceEvent.suiteId === undefined || presenceEvent.suiteId === suiteId)) {
 				quickReplyExpressionLifecycle.onQuickTurnStarted({
 					suiteId,
 					sessionId: presenceEvent.conversationId,
@@ -597,8 +597,11 @@ export function attachPetChatActionRuntimeBridge({
 			}
 		}
 		const ownsPresenceLease = presenceLeases.has(getAiChatPresenceLeaseId(presenceEvent));
-		const fullChatPresence = receipt?.sourceWindow === PET_CHAT_WINDOW_LABEL && presenceEvent.suiteId !== undefined;
-		if (isChatStageActive() && !ownsPresenceLease && !fullChatPresence) {
+		// The quick-input window still owns its turn while full chat is visible.
+		// Keep its desktop lease current so closing chat reveals the current phase.
+		const scopedPresence = presenceEvent.suiteId !== undefined
+			&& (quickInputPresence || receipt?.sourceWindow === PET_CHAT_WINDOW_LABEL);
+		if (isChatStageActive() && !ownsPresenceLease && !scopedPresence) {
 			appendTrace({
 				traceId,
 				step: "adapter-dispatch",
@@ -653,8 +656,8 @@ export function attachPetChatActionRuntimeBridge({
 					reason: error instanceof Error ? error.message : "presence-dispatch-failed",
 				});
 			});
-		if (fullChatPresence) {
-			fullChatPresenceQueue = fullChatPresenceQueue.then(dispatch);
+		if (scopedPresence) {
+			scopedPresenceQueue = scopedPresenceQueue.then(dispatch);
 		} else {
 			void dispatch();
 		}

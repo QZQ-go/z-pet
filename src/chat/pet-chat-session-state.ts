@@ -119,7 +119,7 @@ export function fromPersistedDate(value: string): number {
 	return Number.isFinite(timestamp) ? timestamp : Date.now();
 }
 
-export function hydrateConversationSession(session: ConversationSession): PetChatSession {
+export function hydrateConversationSession(session: ConversationSession, liveReplyId?: string): PetChatSession {
 	return {
 		id: session.id,
 		suiteId: session.suiteId,
@@ -147,7 +147,7 @@ export function hydrateConversationSession(session: ConversationSession): PetCha
 			sequence: message.sequence,
 			origin: message.origin,
 			errorKind: isAiChatErrorKind(message.metadata?.errorCode) ? message.metadata.errorCode : undefined,
-			metadata: message.metadata?.status === 'streaming'
+			metadata: message.metadata?.status === 'streaming' && message.id !== liveReplyId
 				? { ...message.metadata, status: 'interrupted', interruptionReason: 'unknown' }
 				: message.metadata,
 			attachments: message.attachments?.map((attachment) => ({ ...attachment })),

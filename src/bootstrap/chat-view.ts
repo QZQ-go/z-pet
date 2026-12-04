@@ -4,6 +4,11 @@ import {
 } from "../chat/pet-chat-action-events";
 import { emitPetChatTurnSettled, PET_CHAT_TURN_SETTLED_EVENT } from "../chat/pet-quick-turn-events";
 import {
+	parsePetQuickHistoryChanged,
+	PET_QUICK_HISTORY_CHANGED_EVENT,
+	type PetQuickHistoryChanged,
+} from "../chat/pet-quick-history-events";
+import {
 	PET_CHAT_FOCUS_COMPOSER_EVENT,
 	PET_CHAT_LOCATE_MESSAGE_EVENT,
 } from "../shell/pet-chat-window";
@@ -61,8 +66,11 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 	let mountedChatController: {
 		applyConnectionIntent?: (intent: PetChatConnectionIntent) => Promise<unknown>;
 		setWindowHidden(hidden: boolean): void;
+		refreshQuickInputHistory(change: PetQuickHistoryChanged): void;
 	} | undefined;
 	let unlistenConnectionIntent: (() => void) | undefined;
+	let unlistenQuickHistory: (() => void) | undefined;
+	const pendingQuickHistory = new Map<string, PetQuickHistoryChanged>();
 	const unlistenVisibility: Array<() => void> = [];
 	let visibilityRevision = 0;
 	let windowHidden = false;
@@ -88,6 +96,18 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 				});
 			}
 		}));
+		try {
+			unlistenQuickHistory = await listenAuthenticatedChatEvent(PET_QUICK_HISTORY_CHANGED_EVENT, ({ payload }) => {
+				const change = parsePetQuickHistoryChanged(payload);
+				if (!change) return;
+				if (mountedChatController) mountedChatController.refreshQuickInputHistory(change);
+				else if (change.sequence > (pendingQuickHistory.get(change.sessionId)?.sequence ?? 0)) {
+					pendingQuickHistory.set(change.sessionId, change);
+				}
+			});
+		} catch {
+			// Window reveal can still recover the persisted transcript.
+		}
 		const { listen, emit } = await import("@tauri-apps/api/event");
 		unlistenConnectionIntent = await listen<unknown>(PET_CHAT_CONNECTION_INTENT_EVENT, (event) => {
 			const intent = parsePetChatConnectionIntent(event.payload);
@@ -280,6 +300,8 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 	});
 	mountedChatController = mounted.controller;
 	mountedChatController?.setWindowHidden(windowHidden);
+	for (const change of pendingQuickHistory.values()) mountedChatController?.refreshQuickInputHistory(change);
+	pendingQuickHistory.clear();
 	const bufferedConnectionIntent = pendingConnectionIntent;
 	pendingConnectionIntent = undefined;
 	if (bufferedConnectionIntent && bufferedConnectionIntent.intentId !== usedInitialConnectionIntent?.intentId) {
@@ -290,6 +312,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 		"beforeunload",
 		() => {
 			unlistenConnectionIntent?.();
+			unlistenQuickHistory?.();
 			unlistenVisibility.forEach((unlisten) => unlisten());
 			mounted.controller?.dispose();
 			preferencesRepositoryService?.unmount();

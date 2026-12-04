@@ -364,7 +364,8 @@ describe("createCompanionTurnCoordinator", () => {
 	it("records entry point metadata in the low-sensitivity trace and keeps presence signals flowing", async () => {
 		const harness = createCoordinatorHarness();
 
-		await harness.coordinator.submit({ text: "记录入口", entryPoint: "quick-input" });
+		const submission = await harness.coordinator.submit({ text: "记录入口", entryPoint: "quick-input" });
+		if (submission.status !== "submitted") throw new Error("Expected a submitted quick turn");
 		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
 
 		const entries = harness.traceStore.listRecent(50);
@@ -372,12 +373,11 @@ describe("createCompanionTurnCoordinator", () => {
 		expect(submitted).toHaveLength(1);
 		expect(submitted[0]!.payloadSummary).toMatchObject({ entryPoint: "quick-input" });
 
-		const slots = harness.presenceSignals
-			.filter((signal): signal is Extract<AiChatPresenceFeedbackSignal, { type: "presence-started" }> => signal.type === "presence-started")
-			.map((signal) => signal.slot);
-		expect(slots).toContain("thinking");
-		const ended = harness.presenceSignals.find((signal) => signal.type === "presence-ended");
-		expect(ended).toBeDefined();
+		const identity = { suiteId: "suite-a", turnId: submission.turn.turnId };
+		expect(harness.presenceSignals).toEqual(expect.arrayContaining([
+			expect.objectContaining({ ...identity, type: "presence-started", slot: "thinking" }),
+			expect.objectContaining({ ...identity, type: "presence-ended", slot: "thinking" }),
+		]));
 	});
 
 	it("keeps the assistant reply searchable through the same conversation store contract as the chat window", async () => {

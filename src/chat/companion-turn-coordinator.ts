@@ -263,8 +263,9 @@ export function createCompanionTurnCoordinator({
 	});
 
 	function routePresenceFeedback(event: AiChatEvent): void {
-		const result = routeAiChatPresenceFeedbackEvent(event, presenceFeedbackState);
-		const interruption = result.state === presenceFeedbackState
+		const previous = presenceFeedbackState;
+		const result = routeAiChatPresenceFeedbackEvent(event, previous);
+		const interruption = result.state === previous
 			? undefined
 			: event.type === 'chat-started'
 				? 'superseded'
@@ -283,7 +284,8 @@ export function createCompanionTurnCoordinator({
 		for (const signal of result.signals) {
 			appendTrace(createPresenceFeedbackSignalTraceInput(event, signal));
 			if (interruption && signal.type === 'presence-ended') continue;
-			feedbackPresentation.enqueuePresence(signal);
+			const suiteId = result.state.activeRound?.suiteId ?? previous.activeRound?.suiteId;
+			feedbackPresentation.enqueuePresence({ ...signal, suiteId });
 		}
 		for (const action of result.actionSuggestions) {
 			feedbackPresentation.enqueueAction(action);

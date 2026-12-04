@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
-use std::time::Instant;
-use tauri::WebviewWindow;
+use std::{
+    sync::atomic::{AtomicU64, Ordering},
+    time::Instant,
+};
+use tauri::{Manager, WebviewWindow};
 
 use super::diagnostics;
 use super::policy;
@@ -527,6 +530,7 @@ pub(crate) fn chat_fork_session(
 
 #[tauri::command]
 pub(crate) fn chat_append_message(
+    window: WebviewWindow,
     input: ChatAppendMessageInput,
 ) -> Result<ChatMessage, String> {
     let payload = serde_json::json!({
@@ -535,24 +539,54 @@ pub(crate) fn chat_append_message(
         "includeInAiHistory": input.include_in_ai_history,
         "hasMetadata": input.metadata.is_some()
     });
-    run_chat_database_command("chat_append_message", Some(payload), || {
+    let message = run_chat_database_command("chat_append_message", Some(payload), || {
         let mut connection = open_chat_database_connection()?;
         append_chat_message(&mut connection, &input)
-    })
+    })?;
+    notify_quick_input_history_changed(&window, &message);
+    Ok(message)
 }
 
 #[tauri::command]
 pub(crate) fn chat_update_message_content(
+    window: WebviewWindow,
     input: ChatUpdateMessageContentInput,
 ) -> Result<Option<ChatMessage>, String> {
     let payload = serde_json::json!({
         "contentLength": input.content.len(),
         "hasMetadata": input.metadata.is_some()
     });
-    run_chat_database_command("chat_update_message_content", Some(payload), || {
+    let message = run_chat_database_command("chat_update_message_content", Some(payload), || {
         let mut connection = open_chat_database_connection()?;
         update_chat_message_content(&mut connection, &input)
-    })
+    })?;
+    if let Some(message) = &message {
+        notify_quick_input_history_changed(&window, message);
+    }
+    Ok(message)
+}
+
+fn notify_quick_input_history_changed(window: &WebviewWindow, message: &ChatMessage) {
+    const CHAT_WINDOW: &str = "pet-chat";
+    static NEXT_SEQUENCE: AtomicU64 = AtomicU64::new(1);
+    if window.label() != "pet-quick-input" || window.get_webview_window(CHAT_WINDOW).is_none() {
+        return;
+    }
+    let streaming = message
+        .metadata
+        .as_ref()
+        .is_some_and(|metadata| metadata.status.as_deref() == Some("streaming"));
+    let _ = super::chat_event_relay::emit_native_event(
+        window,
+        CHAT_WINDOW,
+        "z-pet://chat/quick-history-changed",
+        serde_json::json!({
+            "sessionId": message.session_id,
+            "assistantMessageId": (message.role == "assistant").then_some(&message.id),
+            "streaming": streaming,
+            "sequence": NEXT_SEQUENCE.fetch_add(1, Ordering::Relaxed),
+        }),
+    );
 }
 
 #[tauri::command]
