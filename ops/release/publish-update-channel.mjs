@@ -336,7 +336,8 @@ if [ -L "$live" ] || [ -d "$live/latest.json" ]; then
 fi
 exec 9>"$live/.publish.lock"
 flock -x 9
-if [ -f "$live/latest.json" ]; then${versionGuard}
+if [ -f "$live/latest.json" ]; then
+${versionGuard || ':'}
 fi
 
 ${preflight}
