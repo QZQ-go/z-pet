@@ -20,7 +20,8 @@ use tokio::process::{Child, ChildStdin, ChildStdout};
 // adds manual mappings, toggle and budget. Native, worker and runtime manifest
 // must move together (`ops/pi/protocol-versions.mjs`).
 pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 12;
-const MAX_REQUEST_BYTES: usize = 512 * 1024;
+pub(super) const MAX_REQUEST_BYTES: usize = 512 * 1024;
+pub(super) const MAX_REQUEST_MESSAGES: usize = 128;
 const MAX_FRAME_BYTES: u64 = 64 * 1024;
 // Tool arguments can contain 256 KiB of text; JSON escaping expands it up to sixfold.
 const MAX_TOOL_FRAME_BYTES: u64 = 2 * 1024 * 1024;
@@ -769,6 +770,20 @@ pub(super) struct TurnToolCapabilities {
 }
 
 impl TurnToolCapabilities {
+    pub(super) fn for_hosted_turn(
+        owner: &str,
+        has_task: bool,
+        supports_vision: bool,
+        has_analysis_route: bool,
+    ) -> Self {
+        // Hosted events expose text and native approvals. Window-backed app
+        // tools and Pet intents need the .5 event projection and resolver.
+        Self {
+            app_tools: false,
+            ..Self::for_chat_turn(owner, has_task, false, supports_vision, has_analysis_route)
+        }
+    }
+
     pub(super) fn for_chat_turn(
         owner: &str,
         has_task: bool,
@@ -917,7 +932,7 @@ fn request_with_route(
             .any(|part| matches!(part, AiChatMessagePart::Image { .. }))
     });
     if tools
-        || messages.len() > 128
+        || messages.len() > MAX_REQUEST_MESSAGES
         || (has_images && !supports_image_route(provider_id, api_format))
     {
         return Err(AiNativeChatError::with_stage(

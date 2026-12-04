@@ -28,6 +28,8 @@ pub(crate) struct TurnSubmission {
     submission_id: String,
     message: Option<String>,
     retry_attempt_id: Option<String>,
+    #[serde(skip)]
+    has_attachments: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]

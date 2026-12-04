@@ -1,7 +1,7 @@
 mod hosted;
 mod pi;
 mod registry;
-pub(crate) use hosted::{run_hosted_pi, HostedPiRoute};
+pub(crate) use hosted::{run_hosted_pi, HostedPiRoute, HostedPiTurnContext};
 use super::chat_diagnostics;
 use super::credentials::ai_get_local_credential_for_ref;
 use super::pi_transport::TurnToolCapabilities;

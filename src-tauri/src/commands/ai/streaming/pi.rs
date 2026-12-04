@@ -60,7 +60,7 @@ pub(super) async fn stream_request_with_preset(
         .map(|task| {
             let compact = capabilities.has_app_tools()
                 && model_request_options.context_window.is_some_and(|window| window <= 32_768);
-            task.capability_context(compact)
+            task.capability_context(compact, capabilities.has_app_tools())
         })
         .unwrap_or_default();
     let stream = pi_transport::start_stream_with_route(

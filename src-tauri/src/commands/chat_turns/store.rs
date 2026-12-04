@@ -119,6 +119,9 @@ impl TurnStore {
         if let Some(snapshot) = replay_submission(&transaction, input)? {
             return Ok(TurnAdmission::Replay(snapshot));
         }
+        if !input.has_attachments && message.is_some_and(|body| body.trim().is_empty()) {
+            return Err("Supply a user message or an attachment".into());
+        }
 
         if let Some(snapshot) = transaction
             .query_row(
@@ -147,6 +150,9 @@ impl TurnStore {
                 TurnState::Failed | TurnState::Cancelled | TurnState::Interrupted
             ) {
                 return Err("This chat attempt cannot be retried".into());
+            }
+            if !input.has_attachments && original.message.trim().is_empty() {
+                return Err("Supply a user message or an attachment".into());
             }
             original.message_id
         } else {
@@ -294,7 +300,7 @@ fn validate_payload(input: &TurnSubmission) -> Result<(), String> {
         (Some(body), None) if body.len() > MAX_USER_MESSAGE_BYTES => {
             Err("Chat user message exceeds 64 KiB".into())
         }
-        (Some(body), None) if !body.trim().is_empty() => Ok(()),
+        (Some(_), None) => Ok(()),
         (None, Some(attempt)) if !attempt.trim().is_empty() => Ok(()),
         _ => Err("Supply a user message or an attempt to retry".into()),
     }
@@ -394,6 +400,7 @@ mod tests {
             submission_id: id.into(),
             message: Some(body.into()),
             retry_attempt_id: None,
+            has_attachments: false,
         }
     }
 
@@ -423,17 +430,12 @@ mod tests {
         let path = directory.path().join("turns.sqlite");
         let mut store = TurnStore::open(&path).unwrap();
         let input = submission("suite", "A", "send", "A's saved body");
-        for invalid in [
-            " \n\t".to_owned(),
-            "界".repeat(MAX_USER_MESSAGE_BYTES / 3 + 1),
-        ] {
-            let bad_input = TurnSubmission {
-                message: Some(invalid),
-                ..input.clone()
-            };
-            assert!(store.admit(&bad_input).is_err());
-            assert!(store.replay(&bad_input).is_err());
-        }
+        let oversized = TurnSubmission {
+            message: Some("界".repeat(MAX_USER_MESSAGE_BYTES / 3 + 1)),
+            ..input.clone()
+        };
+        assert!(store.admit(&oversized).is_err());
+        assert!(store.replay(&oversized).is_err());
         assert_eq!(counts(&store), (0, 0, 0));
         store
             .connection
@@ -480,6 +482,45 @@ mod tests {
         assert_eq!(replay.state, TurnState::Interrupted);
         assert_eq!(counts(&reopened), (1, 1, 1));
         assert!(reopened.active(None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn attachment_only_submission_requires_attachments_for_new_attempts() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut store = TurnStore::open(&directory.path().join("turns.sqlite")).unwrap();
+        let mut input = submission("suite", "A", "send", " \n\t");
+        assert!(store.replay(&input).unwrap().is_none());
+        assert!(store.admit(&input).is_err());
+        assert_eq!(counts(&store), (0, 0, 0));
+
+        input.has_attachments = true;
+        let first = accepted(store.admit(&input).unwrap());
+        assert_eq!(first.message, " \n\t");
+        input.has_attachments = false;
+        assert_eq!(store.replay(&input).unwrap().unwrap().target, first.target);
+        assert!(matches!(
+            store.admit(&input).unwrap(),
+            TurnAdmission::Replay(_)
+        ));
+        store
+            .set_state(&first.target, TurnState::Accepted, TurnState::Failed, None)
+            .unwrap();
+
+        let mut retry = TurnSubmission {
+            submission_id: "retry".into(),
+            message: None,
+            retry_attempt_id: Some(first.target.attempt_id.clone()),
+            ..input
+        };
+        assert!(store.admit(&retry).is_err());
+        assert_eq!(counts(&store), (1, 1, 1));
+        retry.has_attachments = true;
+        let next = accepted(store.admit(&retry).unwrap());
+        assert_eq!(next.message_id, first.message_id);
+        assert_eq!(next.message, first.message);
+        assert_eq!(counts(&store), (1, 1, 2));
+        retry.has_attachments = false;
+        assert_eq!(store.replay(&retry).unwrap().unwrap().target, next.target);
     }
 
     #[test]

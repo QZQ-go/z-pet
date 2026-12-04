@@ -45,7 +45,9 @@ ZP-2026-0195.2 在应用进程内增加宿主轮次服务。调试构建使用�
 
 `conversations/hosted-turns.sqlite` 在一次事务中确定套组与产品会话对应的 Pi ID、写入用户消息和提交 ID，并占用会话的唯一活动槽。重复提交返回原尝试当前状态，收到忙碌回执的入口可以保留草稿。显式重试使用新提交 ID 指定旧尝试，复用用户消息并分配新的尝试和原生任务。宿主确认写入后才派发 Pi。原生任务绑定在派发前落盘，审批等待由 broker 当前快照投影。进程重启将残留活动记录标为中断，读取记录不会重新派发。
 
-停止以尝试为单位，等 Pi 进程和原生任务完成清理后才释放活动槽。清理超时后轮次显示可重试的 `stop-failed`。套组交接沿用原生准入屏障，旧套组排空前 preferences 提交拒绝激活新套组。删除活动会话需携带确认时的尝试 ID，宿主确认清理后才删除。轮次服务、空闲查询和停止的入口见 [chat_turns](../../../src-tauri/src/commands/chat_turns.rs)。Pi 有效历史与正文恢复由 [.4](../../tasks/deferred/ZP-2026-0195.4-session-persistence-and-recovery.md) 承接，聊天窗、快捷输入及桌宠状态投影由 [.5](../../tasks/deferred/ZP-2026-0195.5-chat-and-pet-projections.md) 接入。
+`chat_turn_submit` 的可选 `context` 按尝试传递已装配的系统消息 `systemBlocks`、图像部分 `attachments`、附件引用文字 `attachmentText`、技能快照 `skillsSnapshotId`、主路线视觉能力 `modelSupportsImages`、委托图像路线 `imageAnalysis` 及 `modelRequestOptions`。模型选项沿用普通聊天的 `modelContextWindow`、`modelMaxOutputTokens` 及推理配置。图像部分要求主路线有视觉能力，附件引用文字要求委托图像路线。宿主使用已受理用户原文和已绑定 Pi ID 构造请求，并将附件引用文字附在模型侧用户消息末尾。纯附件首发使用空字符串作为用户原文。显式重试复用原消息，调用方按新尝试提供当轮快照。同一提交 ID 的回执重取继续使用已受理轮次。[宿主 Pi 适配器](../../../src-tauri/src/commands/ai/streaming/hosted.rs)
+
+停止以尝试为单位，等 Pi 进程和原生任务完成清理后才释放活动槽。清理超时后轮次显示可重试的 `stop-failed`。套组交接沿用原生准入屏障，旧套组排空前 preferences 提交拒绝激活新套组。删除活动会话需携带确认时的尝试 ID，宿主确认清理后才删除。Pi 有效历史与正文恢复由 .4 承接，聊天窗和快捷输入的实际发送、应用工具交互及桌宠状态投影由 .5 接入。[轮次服务](../../../src-tauri/src/commands/chat_turns.rs) · [.4 持久化](../../tasks/deferred/ZP-2026-0195.4-session-persistence-and-recovery.md) · [.5 窗口接入](../../tasks/deferred/ZP-2026-0195.5-chat-and-pet-projections.md)
 
 ## 生命周期转换
 

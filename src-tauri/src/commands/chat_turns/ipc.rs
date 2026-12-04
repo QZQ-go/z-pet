@@ -48,14 +48,18 @@ fn require_active_suite(profile: &Profile, suite_id: &str) -> Result<(), String>
 #[tauri::command]
 pub(crate) fn chat_turn_submit(
     window: WebviewWindow,
-    input: TurnSubmission,
+    mut input: TurnSubmission,
     route: ai::HostedPiRoute,
+    context: Option<ai::HostedPiTurnContext>,
 ) -> Result<TurnAdmission, String> {
     let host = open_host(&window, CHAT_WINDOWS, "chat_turn_submit")?;
     if let Some(replay) = host.lock()?.store.replay(&input)? {
         return Ok(TurnAdmission::Replay(replay));
     }
     route.validate()?;
+    let context = context.unwrap_or_default();
+    context.validate()?;
+    input.has_attachments = context.has_attachments();
     let profile = Profile::detect()?;
     let _lifecycle = suite_lifecycle::read_guard();
     let (admission, receiver) =
@@ -75,6 +79,7 @@ pub(crate) fn chat_turn_submit(
             window.label().to_owned(),
             turn.clone(),
             route,
+            context,
             cancel,
         ));
     }
@@ -87,12 +92,13 @@ async fn run_turn(
     owner: String,
     turn: TurnSnapshot,
     route: ai::HostedPiRoute,
+    context: ai::HostedPiTurnContext,
     mut cancel: watch::Receiver<bool>,
 ) {
     let target = &turn.target;
     let outcome = match host.start(target) {
         Ok(true) if !*cancel.borrow() => {
-            execute(&host, &app, &owner, &turn, &route, &mut cancel).await
+            execute(&host, &app, &owner, &turn, &route, context, &mut cancel).await
         }
         Ok(_) => Err("turn-cancelled-before-dispatch".into()),
         Err(error) => Err(error),
@@ -110,6 +116,7 @@ async fn execute(
     owner: &str,
     turn: &TurnSnapshot,
     route: &ai::HostedPiRoute,
+    context: ai::HostedPiTurnContext,
     cancel: &mut watch::Receiver<bool>,
 ) -> Result<(), String> {
     let target = &turn.target;
@@ -121,6 +128,7 @@ async fn execute(
         &target.attempt_id,
         owner,
         &turn.message,
+        context.skills_snapshot_id.as_deref(),
         cancel.clone(),
     )?;
     let binding = host.lock()?.store.set_task(target, task.hosted_id());
@@ -134,7 +142,18 @@ async fn execute(
         }
     };
     let result = match binding {
-        Ok(()) => ai::run_hosted_pi(route, turn, cancel, Some(&mut task), &observe).await,
+        Ok(()) => {
+            ai::run_hosted_pi(
+                route,
+                turn,
+                context,
+                owner,
+                cancel,
+                Some(&mut task),
+                &observe,
+            )
+            .await
+        }
         Err(error) => Err(error),
     };
     let outcome = match host.begin_finishing(target)? {

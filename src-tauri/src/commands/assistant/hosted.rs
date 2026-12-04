@@ -19,6 +19,7 @@ pub(crate) fn begin_task(
     attempt_id: &str,
     owner_label: &str,
     user_request: &str,
+    skills_snapshot_id: Option<&str>,
     cancel: watch::Receiver<bool>,
 ) -> Result<TaskGuard, String> {
     if !valid_id(conversation_id) || !valid_id(message_id) || !valid_id(attempt_id) {
@@ -38,8 +39,57 @@ pub(crate) fn begin_task(
         user_request,
         Some(conversation_id),
         Some(message_id),
+        skills_snapshot_id,
+        Some(Origin { attempt_id, cancel }),
+    )
+}
+
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn begin_task_for_test(
+    root: &std::path::Path,
+    suite_id: &str,
+    conversation_id: &str,
+    message_id: &str,
+    attempt_id: &str,
+    owner_label: &str,
+    user_request: &str,
+    cancel: watch::Receiver<bool>,
+) -> Result<TaskGuard, String> {
+    super::begin_task_at_with_scope(
+        root,
+        suite_id,
+        attempt_id,
+        owner_label,
+        user_request,
+        Some(conversation_id),
+        Some(message_id),
+        None,
         None,
         Some(Origin { attempt_id, cancel }),
+    )
+}
+
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn resolve_approval_for_test(
+    root: &std::path::Path,
+    window_label: &str,
+    suite_id: &str,
+    conversation_id: &str,
+    attempt_id: &str,
+    task_id: &str,
+    approval_id: &str,
+    allow: bool,
+) -> Result<(), String> {
+    resolve_approval_for_window(
+        &super::suite(root, suite_id)?,
+        window_label,
+        conversation_id,
+        attempt_id,
+        task_id,
+        approval_id,
+        allow,
     )
 }
 

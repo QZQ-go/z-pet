@@ -14,6 +14,7 @@ fn submission(suite: &str, conversation: &str, id: &str) -> TurnSubmission {
         submission_id: id.into(),
         message: Some(format!("Message {id}")),
         retry_attempt_id: None,
+        has_attachments: false,
     }
 }
 
@@ -226,7 +227,7 @@ fn invalid_admission_and_start_failure_do_not_hold_the_session() {
 async fn hosted_pi_keeps_its_session_binding_across_window_cleanup_and_turns() {
     use crate::commands::ai::{
         loopback_tests::{serve_requests, sse_headers},
-        responses_stream, run_hosted_pi, HostedPiRoute,
+        responses_stream, run_hosted_pi, HostedPiRoute, HostedPiTurnContext,
     };
     use std::io::Write;
 
@@ -259,7 +260,15 @@ async fn hosted_pi_keeps_its_session_binding_across_window_cleanup_and_turns() {
     let observe = |delta| send_delta.send(delta).unwrap();
     let (result, ()) = tokio::time::timeout(Duration::from_secs(30), async {
         tokio::join!(
-            run_hosted_pi(&route, &turn, &mut cancel, None, &observe),
+            run_hosted_pi(
+                &route,
+                &turn,
+                HostedPiTurnContext::default(),
+                "pet-quick-input",
+                &mut cancel,
+                None,
+                &observe,
+            ),
             async {
                 assert_eq!(deltas.recv().await.as_deref(), Some("from bundled Pi"));
                 // Exercise the same registry cleanup that WindowEvent::Destroyed uses.
@@ -278,7 +287,16 @@ async fn hosted_pi_keeps_its_session_binding_across_window_cleanup_and_turns() {
     let (second, mut cancel) = accept(&host, &submission("pet", "a", "second"));
     let second_turn = host.lock().unwrap().store.get(&second).unwrap().unwrap();
     assert!(host.start(&second).unwrap());
-    let result = run_hosted_pi(&route, &second_turn, &mut cancel, None, &observe).await;
+    let result = run_hosted_pi(
+        &route,
+        &second_turn,
+        HostedPiTurnContext::default(),
+        "pet-chat",
+        &mut cancel,
+        None,
+        &observe,
+    )
+    .await;
     result.as_ref().unwrap();
     host.complete(&second, result).unwrap();
     assert_eq!(state(&host, &second), TurnState::Succeeded);
@@ -292,6 +310,265 @@ async fn hosted_pi_keeps_its_session_binding_across_window_cleanup_and_turns() {
         assert_eq!(body["prompt_cache_key"], turn.pi_session_id);
         assert_eq!(body["input"][0]["content"][0]["text"], input);
     }
+    assert!(server.request.try_recv().is_err());
+    server.finish().await;
+}
+
+#[cfg(any(
+    all(target_os = "macos", target_arch = "aarch64"),
+    all(target_os = "windows", target_arch = "x86_64"),
+))]
+#[tokio::test]
+async fn hosted_pi_projects_each_turn_and_routes_file_approval_through_the_host() {
+    use crate::commands::{
+        ai::{
+            loopback_tests::{serve_requests, sse_headers},
+            responses_stream, run_hosted_pi, HostedPiRoute, HostedPiTurnContext,
+        },
+        assistant,
+    };
+    use serde_json::json;
+    use std::{fs, io::Write};
+
+    const PNG_DATA_URL: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+yNH8AAAAASUVORK5CYII=";
+    let (directory, host) = host();
+    let profile = directory.path().join("profile");
+    let note = directory.path().join("note.txt");
+    fs::write(&note, "approved read content").unwrap();
+    let server = serve_requests(3, move |index, socket| {
+        sse_headers(socket);
+        if index != 0 {
+            socket
+                .write_all(responses_stream("from bundled Pi", true).as_bytes())
+                .unwrap();
+            return;
+        }
+        let arguments = json!({"path": note}).to_string();
+        let item = json!({
+            "type": "function_call", "id": "fc_read", "call_id": "call_read", "name": "read",
+            "arguments": arguments, "status": "completed",
+        });
+        let mut started_item = item.clone();
+        started_item["arguments"] = json!("");
+        for event in [
+            json!({"type": "response.created", "response": {"id": "resp_tool", "status": "in_progress"}}),
+            json!({"type": "response.output_item.added", "output_index": 0, "item": started_item}),
+            json!({"type": "response.function_call_arguments.delta", "output_index": 0, "delta": arguments}),
+            json!({"type": "response.output_item.done", "output_index": 0, "item": item}),
+            json!({"type": "response.completed", "response": {"id": "resp_tool", "status": "completed", "output": [item]}}),
+        ] {
+            write!(socket, "data: {event}\n\n").unwrap();
+        }
+    });
+    let route: HostedPiRoute = serde_json::from_value(json!({
+        "providerId": "openai-compatible",
+        "modelId": "fixture-model",
+        "apiFormat": "openai-responses",
+        "credentialPolicy": "none",
+        "baseUrl": server.url,
+    }))
+    .unwrap();
+    route.validate().unwrap();
+
+    let mut full_submission = submission("pet", "a", "full");
+    full_submission.has_attachments = true;
+    let (full, mut cancel) = accept(&host, &full_submission);
+    let turn = host.lock().unwrap().store.get(&full).unwrap().unwrap();
+    assert!(host.start(&full).unwrap());
+    let mut task = assistant::hosted::begin_task_for_test(
+        &profile,
+        "pet",
+        "a",
+        &turn.message_id,
+        &full.attempt_id,
+        "pet-chat",
+        &turn.message,
+        cancel.clone(),
+    )
+    .unwrap();
+    let task_id = task.hosted_id().to_owned();
+    host.lock()
+        .unwrap()
+        .store
+        .set_task(&full, &task_id)
+        .unwrap();
+    let full_context: HostedPiTurnContext = serde_json::from_value(json!({
+        "systemBlocks": ["FULL_PERSONA_CANARY", "FULL_MEMORY_CANARY", "FULL_SKILL_CANARY"],
+        "attachmentText": "FULL_ATTACHMENT_CANARY: zpet-attachment:a/fixture-text-ref",
+        "modelRequestOptions": {"modelContextWindow": 65536, "modelMaxOutputTokens": 384},
+        "imageAnalysis": {
+            "providerId": "openai-compatible",
+            "modelId": "fixture-analysis-model",
+            "apiFormat": "openai-responses",
+            "credentialPolicy": "none",
+            "baseUrl": server.url,
+        },
+    }))
+    .unwrap();
+    full_context.validate().unwrap();
+    let resolve = async {
+        let approval_id = loop {
+            let snapshot = serde_json::to_value(assistant::test_snapshot(&profile, "pet")).unwrap();
+            if let Some(approval_id) = snapshot["tasks"][0]["approval"]["id"].as_str() {
+                assert_eq!(snapshot["tasks"][0]["status"], "waiting-approval");
+                break approval_id.to_owned();
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        };
+        let (_, request) = server
+            .request
+            .try_recv()
+            .expect("the worker has called the model");
+        assert!(
+            server.request.try_recv().is_err(),
+            "the model waits for the native approval"
+        );
+        assert!(assistant::hosted::resolve_approval_for_test(
+            &profile,
+            "pet-quick-input",
+            "pet",
+            "a",
+            &full.attempt_id,
+            &task_id,
+            &approval_id,
+            true,
+        )
+        .is_err());
+        assistant::hosted::resolve_approval_for_test(
+            &profile,
+            "pet-chat",
+            "pet",
+            "a",
+            &full.attempt_id,
+            &task_id,
+            &approval_id,
+            true,
+        )
+        .unwrap();
+        request
+    };
+    let (result, full_request) = tokio::time::timeout(Duration::from_secs(30), async {
+        let stream = run_hosted_pi(
+            &route,
+            &turn,
+            full_context,
+            "pet-chat",
+            &mut cancel,
+            Some(&mut task),
+            &|_| {},
+        );
+        tokio::pin!(stream);
+        let request = tokio::select! {
+            request = resolve => request,
+            result = &mut stream => panic!("Pi finished before requesting approval: {result:?}"),
+        };
+        (stream.await, request)
+    })
+    .await
+    .expect("hosted file approval should finish");
+    result.as_ref().unwrap();
+    task.finish_hosted("completed").await.unwrap();
+    host.complete(&full, result).unwrap();
+    let (_, full_followup) = server.request.try_recv().unwrap();
+    let full_wire = full_request.to_string();
+    assert!(full_wire.contains("FULL_PERSONA_CANARY") && full_wire.contains("FULL_MEMORY_CANARY"));
+    assert!(full_wire.contains("FULL_SKILL_CANARY"));
+    assert!(full_wire.contains("FULL_ATTACHMENT_CANARY"));
+    assert!(full_followup.to_string().contains("approved read content"));
+    assert_eq!(full_request["max_output_tokens"], 384);
+
+    let mut quick_submission = submission("pet", "a", "quick");
+    quick_submission.message = Some(String::new());
+    quick_submission.has_attachments = true;
+    let (quick, mut cancel) = accept(&host, &quick_submission);
+    let quick_turn = host.lock().unwrap().store.get(&quick).unwrap().unwrap();
+    assert!(host.start(&quick).unwrap());
+    let mut task = assistant::hosted::begin_task_for_test(
+        &profile,
+        "pet",
+        "a",
+        &quick_turn.message_id,
+        &quick.attempt_id,
+        "pet-quick-input",
+        &quick_turn.message,
+        cancel.clone(),
+    )
+    .unwrap();
+    host.lock()
+        .unwrap()
+        .store
+        .set_task(&quick, task.hosted_id())
+        .unwrap();
+    let quick_context: HostedPiTurnContext = serde_json::from_value(json!({
+        "systemBlocks": ["QUICK_PERSONA_CANARY", "QUICK_LORE_CANARY"],
+        "modelRequestOptions": {"modelContextWindow": 65536, "modelMaxOutputTokens": 768},
+        "modelSupportsImages": true,
+        "attachments": [{
+            "type": "image", "attachmentId": "fixture-image", "mediaType": "image/png",
+            "name": "fixture.png", "sizeBytes": 68, "width": 1, "height": 1, "dataUrl": PNG_DATA_URL,
+        }],
+    }))
+    .unwrap();
+    quick_context.validate().unwrap();
+    let result = run_hosted_pi(
+        &route,
+        &quick_turn,
+        quick_context,
+        "pet-quick-input",
+        &mut cancel,
+        Some(&mut task),
+        &|_| {},
+    )
+    .await;
+    result.as_ref().unwrap();
+    task.finish_hosted("completed").await.unwrap();
+    host.complete(&quick, result).unwrap();
+    assert_eq!(state(&host, &full), TurnState::Succeeded);
+    assert_eq!(state(&host, &quick), TurnState::Succeeded);
+    let (_, quick_request) = server.request.try_recv().unwrap();
+    let quick_wire = quick_request.to_string();
+    assert!(
+        quick_wire.contains("QUICK_PERSONA_CANARY") && quick_wire.contains("QUICK_LORE_CANARY")
+    );
+    assert!(!quick_wire.contains("FULL_PERSONA_CANARY"));
+    assert!(!quick_wire.contains("FULL_MEMORY_CANARY"));
+    assert!(!quick_wire.contains("FULL_SKILL_CANARY"));
+    let user_input = quick_request["input"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["role"] == "user")
+        .unwrap();
+    let parts = user_input["content"].as_array().unwrap();
+    assert_eq!(parts.len(), 1);
+    assert_eq!(parts[0]["type"], "input_image");
+    assert_eq!(parts[0]["image_url"], PNG_DATA_URL);
+    assert_eq!(quick_request["max_output_tokens"], 768);
+    for request in [&full_request, &quick_request] {
+        assert_eq!(request["prompt_cache_key"], turn.pi_session_id);
+        let tools = request["tools"].as_array().unwrap();
+        assert!(tools.iter().any(|tool| tool["name"] == "read"));
+        assert!(tools.iter().any(|tool| tool["name"] == "web_search"));
+        for unavailable in [
+            "skills_load",
+            "exec_start",
+            "web_fetch",
+            "suggest_pet_action",
+        ] {
+            assert!(!tools.iter().any(|tool| tool["name"] == unavailable));
+        }
+    }
+    let image_tool = |request: &serde_json::Value, name: &str| {
+        request["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["name"] == name)
+    };
+    assert!(image_tool(&full_request, "analyze_image"));
+    assert!(!image_tool(&full_request, "view_image"));
+    assert!(image_tool(&quick_request, "view_image"));
+    assert!(!image_tool(&quick_request, "analyze_image"));
     assert!(server.request.try_recv().is_err());
     server.finish().await;
 }

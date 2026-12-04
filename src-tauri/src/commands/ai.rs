@@ -26,7 +26,7 @@ pub(crate) use streaming::{
     is_suite_stream_request_active, shutdown_streams, wait_for_stream_shutdown,
     wait_for_suite_stream_request_drain,
 };
-pub(crate) use streaming::{run_hosted_pi, HostedPiRoute};
+pub(crate) use streaming::{run_hosted_pi, HostedPiRoute, HostedPiTurnContext};
 #[cfg(test)]
 pub(crate) use streaming::{cancellation_reason, register_test_stream_for_suite};
 

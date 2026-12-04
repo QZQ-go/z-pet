@@ -10,7 +10,7 @@ Related: ZP-2026-0193, ZP-2026-0194, ZP-2026-0118.4, ZP-2026-0181
 
 ## 当前交接摘要
 
-2026-12-04 完成 .1、.2 和 .3。Pi SDK 1.5.2 探针验证了历史重开和跨窗停止。当前隔离开发实例可由宿主事务受理轮次，按尝试停止 Pi 和原生任务，并在排空后提交套组切换；上下文与工具已按发起入口逐轮冻结装配。.4 可在宿主轮次服务上接入 Pi 有效历史与正文恢复。 [架构决策 0015](../../KB/decisions/0015-pi-session-kernel-and-host-control.md) · [.1 实测回执](../../material/reports/pi-session-spike-2026-12-04.md) · [.2 验收回执](../done/ZP-2026-0195.2-host-turn-control.md#验收回执) · [.3 验收回执](../done/ZP-2026-0195.3-session-context-and-tools.md)
+2026-12-04 完成 .1、.2 和 .3。Pi SDK 1.5.2 探针验证了历史重开和跨窗停止。隔离开发实例的宿主轮次服务可事务受理、按尝试停止并排空旧套组。受理入口接收逐轮上下文与附件，按实际发起窗口及原生任务声明可用的基础工具。.4 接入 Pi 有效历史与正文恢复，.5 接入两个窗口的发送、应用工具交互及桌宠投影。[架构决策 0015](../../KB/decisions/0015-pi-session-kernel-and-host-control.md) · [.1 实测回执](../../material/reports/pi-session-spike-2026-12-04.md) · [.2 验收回执](../done/ZP-2026-0195.2-host-turn-control.md#验收回执) · [.3 验收回执](../done/ZP-2026-0195.3-session-context-and-tools.md)
 
 ## 用户验收主线
 
