@@ -1,7 +1,7 @@
 # 会话执行生命周期架构
 
 > 状态：done
-> Verified: 2026-12-03
+> Verified: 2026-12-04
 > Code-Anchor: src/chat/pet-chat-execution-owner.ts#createPetChatExecutionOwner
 > Code-Anchor: src/chat/pet-chat-app.ts#switchActiveSession
 > Code-Anchor: src/chat/pet-chat-reply-controller.ts#createPetChatReplyController
@@ -30,6 +30,8 @@
 ## 运行控制
 
 回复 controller、桌面流注册表与原生助理 broker 协作实现活动轮次。运行记录按套组和会话索引，取消操作必须指定目标轮次和其原生任务；停止 B 不取消 A 的回复、工具调用、授权或 Presence。
+
+快捷输入提交前会在其 WebView 请求独立的 shared Web Lock，并等锁回调获准后再隐藏窗口。锁按 `turnId` 持有，直到终态消息持久化 flush 与 settled 回调完成；窗口 dispose 会释放所有锁。Web Locks 不可用或请求失败时继续提交，保持 browser-only 与 API 降级兼容。
 
 会话视图可随时卸载并重建。存储和运行时 owner 继续处理后台事件，持久化每轮部分回复、工作记录和终态。重新打开窗口时加载所选会话的最新状态，不重发请求。
 

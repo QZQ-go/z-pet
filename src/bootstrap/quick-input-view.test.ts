@@ -70,6 +70,23 @@ interface ViewHarness {
 	openChat: ReturnType<typeof vi.fn>;
 }
 
+function createWebLockHarness(): { locks: LockManager; isHeld: () => boolean } {
+	let held = false;
+	const request = vi.fn(async (
+		_name: string,
+		_options: LockOptions,
+		callback: (lock: Lock | null) => Promise<void>,
+	) => {
+		held = true;
+		try {
+			await callback({ name: "z-pet-quick-input-turn", mode: "shared" } as Lock);
+		} finally {
+			held = false;
+		}
+	});
+	return { locks: { request } as unknown as LockManager, isHeld: () => held };
+}
+
 function createPreferencesServiceHarness(initial = createDefaultPetPreferences()): {
 	service: PetPreferencesRepositoryService;
 	publish: (next: ReturnType<typeof createDefaultPetPreferences>) => void;
@@ -353,6 +370,78 @@ describe("mountQuickInputView", () => {
 		const second = await mountView();
 		second.root.querySelector<HTMLButtonElement>("[data-quick-input-close]")?.click();
 		expect(second.hidden).toHaveLength(1);
+	});
+
+	it("acquires a Web Lock before hiding and holds it through terminal persistence", async () => {
+		const webLock = createWebLockHarness();
+		const baseStore = createMemoryConversationStore();
+		let notifyTerminalWrite!: () => void;
+		let releaseTerminalWrite!: () => void;
+		const terminalWritePending = new Promise<void>((resolve) => { notifyTerminalWrite = resolve; });
+		const terminalWriteGate = new Promise<void>((resolve) => { releaseTerminalWrite = resolve; });
+		let shouldGateTerminalWrite = true;
+		const store: ConversationStore = {
+			...baseStore,
+			async updateMessageContent(update) {
+				if (shouldGateTerminalWrite && update.metadata?.status === "completed") {
+					shouldGateTerminalWrite = false;
+					notifyTerminalWrite();
+					await terminalWriteGate;
+				}
+				return baseStore.updateMessageContent(update);
+			},
+		};
+		const hiddenWhileLocked: boolean[] = [];
+		const harness = await mountView({
+			conversationStore: store,
+			getNavigatorLocks: () => webLock.locks,
+			hideWindow: () => { hiddenWhileLocked.push(webLock.isHeld()); },
+		});
+		harness.controller.getInput()!.value = "在后台安全完成";
+		await harness.controller.submitCurrentDraft();
+		await terminalWritePending;
+
+		expect(hiddenWhileLocked).toEqual([true]);
+		expect(webLock.isHeld()).toBe(true);
+		expect(harness.settled).toHaveLength(0);
+
+		releaseTerminalWrite();
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+		expect(webLock.isHeld()).toBe(false);
+		harness.controller.dispose();
+	});
+
+	it("releases a pending Web Lock request when the quick-input view is disposed", async () => {
+		const request = vi.fn((
+			_name: string,
+			options: LockOptions,
+		) => new Promise<void>((_resolve, reject) => {
+			options.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+		}));
+		const locks = { request } as unknown as LockManager;
+		const harness = await mountView({ getNavigatorLocks: () => locks });
+		harness.controller.getInput()!.value = "卸载期间等待锁";
+		const submission = harness.controller.submitCurrentDraft();
+		await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+
+		harness.controller.dispose();
+		await submission;
+		expect(harness.hidden).toHaveLength(0);
+		expect(harness.submitted).toHaveLength(0);
+	});
+
+	it("continues a quick turn if the Web Lock API rejects the request", async () => {
+		const locks = {
+			request: vi.fn(() => Promise.reject(new Error("Web Locks unavailable"))),
+		} as unknown as LockManager;
+		const harness = await mountView({ getNavigatorLocks: () => locks });
+		harness.controller.getInput()!.value = "锁不可用时仍可发送";
+		await harness.controller.submitCurrentDraft();
+
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+		expect(harness.submitted).toHaveLength(1);
+		expect(harness.hidden).toHaveLength(1);
+		harness.controller.dispose();
 	});
 
 	it("sends the draft to a new chat once and continues there on Enter", async () => {
