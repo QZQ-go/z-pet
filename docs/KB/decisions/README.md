@@ -22,6 +22,7 @@
 - [0012 — 桌宠套组包显式升级与单槽恢复](./0012-suite-package-upgrade-recovery.md)（accepted，2026-11-21）
 - [0013 — 共享工作区、单宠专属绑定与用户 profile 分区](./0013-shared-workspace-and-profile-partitions.md)（accepted，2026-11-28）
 - [0014 — 会话执行生命周期独立化](./0014-conversation-execution-lifecycle.md)（accepted，2026-12-02）
+- [0015 — Pi 托管独立版聊天会话，Tauri 管理宿主生命周期](./0015-pi-session-kernel-and-host-control.md)（accepted，2026-12-04）
 
 ```text
 NNNN-slug.md

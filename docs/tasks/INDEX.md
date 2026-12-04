@@ -24,6 +24,8 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0195](./ready/ZP-2026-0195-pi-session-kernel-roadmap.md) | Pi 托管桌宠聊天会话的实施路线 | 2026-12-04 |
+| [ZP-2026-0195.1](./ready/ZP-2026-0195.1-pi-session-spike.md) | 验证 Pi 托管新会话的可行性 | 2026-12-04 |
 | [ZP-2026-0166](./ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) | GitHub 发行镜像与双源更新接入 | 2026-12-01 |
 | [ZP-2026-0190](./ready/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md) | 发行资产迁到京东云 OSS 并下线 Gitea Release | 2026-12-01 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
@@ -38,6 +40,12 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0195.2](./deferred/ZP-2026-0195.2-host-turn-control.md) | 让宿主按会话受理和控制轮次 | 2026-12-04 |
+| [ZP-2026-0195.3](./deferred/ZP-2026-0195.3-session-context-and-tools.md) | 逐轮装配桌宠上下文与工具权限 | 2026-12-04 |
+| [ZP-2026-0195.4](./deferred/ZP-2026-0195.4-session-persistence-and-recovery.md) | 接通 Pi 历史、展示记录与中断恢复 | 2026-12-04 |
+| [ZP-2026-0195.5](./deferred/ZP-2026-0195.5-chat-and-pet-projections.md) | 让聊天窗与桌宠接入同一轮 | 2026-12-04 |
+| [ZP-2026-0195.6](./deferred/ZP-2026-0195.6-conversation-migration.md) | 演练在用历史的一次性升级与恢复 | 2026-12-04 |
+| [ZP-2026-0195.7](./deferred/ZP-2026-0195.7-session-rollout.md) | 双平台验收并切换默认聊天路径 | 2026-12-04 |
 | [ZP-2026-0185.5](./deferred/ZP-2026-0185.5-runtime-preview-projection-contract.md) | 收敛动作试演的 runtime projection 契约 | 2026-11-29 |
 | [ZP-2026-0175](./deferred/ZP-2026-0175-online-pet-updates.md) | 从官方桌宠仓库检查并在线升级已安装桌宠 | 2026-11-22 |
 | [ZP-2026-0001](./deferred/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline Roadmap | 2026-10-25 |
