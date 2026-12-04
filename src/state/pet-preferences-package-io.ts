@@ -12,7 +12,7 @@ import {
 	type StagedPetSuitePackageImport,
 	type StagePetSuitePackageOptions,
 } from "../suite/pet-suite-package-import";
-import { sanitizePetPreferences } from "./pet-preferences-migration";
+import { sanitizePetPreferences, sanitizeSuitePackageReplacementPreferences } from "./pet-preferences-migration";
 import {
 	exportActivePetSuitePackage,
 	exportPetSuitePackageById,
@@ -67,7 +67,7 @@ export async function importPetSuitePackageArchiveWithResult(
 	const result = await stagePetSuitePackageArchive(
 		archiveBytes, driver, options, prepareImport(preferences, options),
 	);
-	return applyStagedImport(result);
+	return applyStagedImport(result, Boolean(options.replaceSuiteId));
 }
 
 export async function importPetSuitePackageBundleWithResult(
@@ -79,7 +79,7 @@ export async function importPetSuitePackageBundleWithResult(
 	const result = await stagePetSuitePackageBundle(
 		bundle, driver, options, prepareImport(preferences, options),
 	);
-	return applyStagedImport(result);
+	return applyStagedImport(result, Boolean(options.replaceSuiteId));
 }
 
 function prepareImport(
@@ -105,23 +105,26 @@ function prepareImport(
 
 function applyStagedImport(
 	result: StagedPetSuitePackageImport<PetPreferences>,
+	isReplacement: boolean,
 ): ImportPetSuitePackageBundleResult {
 	if (result.status === "failed") return result;
 
 	const { suite, context, installedAssetRegistry, summary } = result;
+	const preferences = {
+		...context,
+		suiteLibrary: {
+			...context.suiteLibrary,
+			suites: context.suiteLibrary.suites.map((candidate) =>
+				candidate.id === suite.id ? suite : candidate,
+			),
+		},
+	};
 	return {
 		status: "imported",
 		importedSuiteId: suite.id,
 		summary,
-		preferences: sanitizePetPreferences({
-			...context,
-			installedAssetRegistry,
-			suiteLibrary: {
-				...context.suiteLibrary,
-				suites: context.suiteLibrary.suites.map((candidate) =>
-					candidate.id === suite.id ? suite : candidate,
-				),
-			},
-		}),
+		preferences: isReplacement
+			? sanitizeSuitePackageReplacementPreferences(preferences, installedAssetRegistry)
+			: sanitizePetPreferences({ ...preferences, installedAssetRegistry }),
 	};
 }

@@ -501,7 +501,7 @@ describe('createPetSuiteManagementFacade restoreSuite', () => {
 });
 
 describe('projectPetManagementSuiteSummary', () => {
-  it('mirrors the native suite_entry projection semantics', () => {
+  it('reports the current and recovery versions and labels the legacy slot count', () => {
     const suite = {
       id: 'suite-x',
       name: 'X',
@@ -512,15 +512,29 @@ describe('projectPetManagementSuiteSummary', () => {
       actionEditorActionGroupSettings: {},
     } as unknown as Parameters<typeof projectPetManagementSuiteSummary>[0];
 
-    expect(projectPetManagementSuiteSummary({ ...suite, importedAt: '2026-01-01' }, 'other')).toEqual({
+    const metadata = { id: 'package-x', name: 'X', author: '', version: '0.2.0', description: '' };
+    const imported = { ...suite, importedAt: '2026-01-01', packageMetadata: metadata };
+    const recovery = { ...suite, packageMetadata: { ...metadata, version: '0.1.0' } };
+
+    expect(projectPetManagementSuiteSummary(imported, 'other', recovery)).toEqual({
       suiteId: 'suite-x',
       name: 'X',
       active: false,
       source: 'imported',
+      currentVersion: '0.2.0',
+      appearanceSlotCount: 2,
+      assetCount: 2,
+      recoveryState: 'available',
+      recoveryVersion: { name: 'X', version: '0.1.0' },
+    });
+    expect(projectPetManagementSuiteSummary(suite, 'suite-x')).toEqual({
+      suiteId: 'suite-x',
+      name: 'X',
+      active: true,
+      source: 'builtin',
+      appearanceSlotCount: 2,
       assetCount: 2,
       recoveryState: 'none',
     });
-    expect(projectPetManagementSuiteSummary(suite, 'suite-x').source).toBe('builtin');
-    expect(projectPetManagementSuiteSummary(suite, 'suite-x').active).toBe(true);
   });
 });

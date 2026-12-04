@@ -130,6 +130,10 @@ export interface PetManagementSuiteSummary {
   name: string;
   active: boolean;
   source: 'imported' | 'builtin';
+  currentVersion?: string;
+  /** Number of appearance slots with a non-empty source URL. */
+  appearanceSlotCount: number;
+  /** @deprecated Compatibility alias for appearanceSlotCount. */
   assetCount: number;
   recoveryVersion?: { name: string; version?: string };
   recoveryState: 'available' | 'corrupt' | 'none';
