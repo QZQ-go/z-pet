@@ -6,6 +6,8 @@ import {
 	type AiPersistenceBootstrapHandle,
 	type AiPersistenceOutcome,
 } from "../ai/ai-persistence-bootstrap";
+import type { AiImageAnalysisRouteSnapshot } from "../ai/ai-gateway";
+import { readCompanionMemoryForTurn, type CompanionMemorySnapshot } from "../assistant/companion-memory";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
 import { createTauriAssistantClient, isAssistantDesktopAvailable, isAssistantTaskActive, type AssistantClient } from "../assistant/assistant-client";
 import { emitPetChatActionSuggested, emitPetChatPresenceFeedback } from "../chat/pet-chat-action-events";
@@ -19,7 +21,7 @@ import {
 import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from "../chat/conversation-tauri-sqlite-store";
 import type { ConversationStore } from "../chat/conversation-store";
 import type { PetChatResponderFactory, PetChatResponderTurnContext } from "../chat/pet-chat-reply-controller";
-import { getInitialChatModelSelection, resolveCurrentAiSettings } from "../chat/pet-chat-ai-routing-state";
+import { getInitialChatModelSelection, resolveCurrentAiSettings, resolveImageUnderstandingRoute } from "../chat/pet-chat-ai-routing-state";
 import type { AiChatPresenceFeedbackSignal } from "../chat/pet-chat-presence-feedback-router";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { openPetConsoleWindow } from "../shell/pet-console-window";
@@ -30,7 +32,7 @@ import { mountPetTheme } from "../pet-theme";
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import { resolveActiveSuiteCompanionIdentity } from "../state/pet-suite-companion-identity";
-import type { PetPreferences } from "../state/pet-preferences-types";
+import { DEFAULT_PET_SUITE_ID, type PetPreferences } from "../state/pet-preferences-types";
 
 const EMPTY_PLACEHOLDER = "聊点什么，或是交给我一件小事…";
 const BUSY_MESSAGE = "当前正在处理上一件事";
@@ -203,6 +205,8 @@ interface QuickInputResponderTurnContext extends PetChatResponderTurnContext {
 	/** Submit-time identity snapshot (suite / persona / knowledge / preferences); never ambient state. */
 	identity: QuickInputSuiteIdentity;
 	installedAssetRegistry: InstalledAssetRegistry;
+	imageAnalysisRoute: AiImageAnalysisRouteSnapshot | null;
+	memory: Promise<CompanionMemorySnapshot | undefined>;
 }
 
 /**
@@ -266,7 +270,10 @@ export async function mountQuickInputView(
 				aiPersona: identity.aiPersona,
 				knowledgeSkill: identity.knowledgeSkill,
 				petPreferencesSnapshot: identity.petPreferencesSnapshot,
-				installedAssetRegistry: cloneInstalledAssetRegistry(context.installedAssetRegistry),
+				installedAssetRegistry: context.installedAssetRegistry,
+				imageAnalysisRoute: context.imageAnalysisRoute,
+				memorySnapshot: await context.memory,
+				memoryClient: null,
 			});
 		};
 	}
@@ -574,10 +581,15 @@ export async function mountQuickInputView(
 
 		// ZP-2026-0151 A2：提交边界绑定不可变回合上下文，随 turn 显式传递到
 		// responder 工厂；持久化 / 动态 import 等待期间的套组切换不会改写它。
+		const memory = options.createResponder ? Promise.resolve(undefined)
+			: readCompanionMemoryForTurn(currentIdentity.suiteId ?? DEFAULT_PET_SUITE_ID);
+		void memory.catch(() => {});
 		const responderTurnContext: QuickInputResponderTurnContext = {
 			suiteId: currentIdentity.suiteId,
 			identity: currentIdentity,
 			installedAssetRegistry: cloneInstalledAssetRegistry(installedAssetRegistry),
+			imageAnalysisRoute: resolveImageUnderstandingRoute(aiSettingsStore) ?? null,
+			memory,
 		};
 
 		submitting = true;

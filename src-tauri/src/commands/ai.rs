@@ -17,7 +17,7 @@ mod types;
 
 pub(crate) use pi_runtime::check_installed_runtime as check_pi_runtime;
 pub(crate) use pi_runtime::initialize as initialize_pi_runtime;
-pub(crate) use pi_transport::ImageAnalysisRoute;
+pub(crate) use pi_transport::{FrozenImageAnalysisRoute, ImageAnalysisRoute};
 pub(crate) use streaming::{
     active_stream_requests_for_suite, cancel_stream_for_request, cancel_stream_for_suite_request,
     cancel_streams_for_window, has_active_streams, is_shutting_down,
@@ -28,11 +28,11 @@ pub(crate) use streaming::{
 pub(crate) use streaming::{cancellation_reason, register_test_stream_for_suite};
 
 /// ZP-2026-0159 C：assistant broker 内的委托分析子请求入口。父任务的取消
-/// 信号贯穿子 worker；凭据只在原生边界解析，不进入 worker 或工具结果。
+/// 信号贯穿子 worker。模型配置与凭据由原生受理时固定，工具结果仅返回分析与图像元数据。
 /// 返回分析文本，或一个可修复的单次终态错误码（映射在本模块内完成）。
 /// 子请求计入聊天诊断的低敏摘要；图片字节永不入账。
 pub(crate) async fn run_image_analysis(
-    route: &ImageAnalysisRoute,
+    snapshot: &FrozenImageAnalysisRoute,
     request_id: &str,
     prompt: &str,
     image: &crate::commands::assistant::ImagePayload,
@@ -40,6 +40,7 @@ pub(crate) async fn run_image_analysis(
     cancel: &mut tokio::sync::watch::Receiver<bool>,
 ) -> Result<String, &'static str> {
     let started = std::time::Instant::now();
+    let route = &snapshot.route;
     chat_diagnostics::record(
         "image-analysis-start",
         serde_json::json!({
@@ -52,7 +53,7 @@ pub(crate) async fn run_image_analysis(
         }),
     );
     let outcome = pi_transport::analyze_image_with_route(
-        route,
+        snapshot,
         request_id,
         prompt,
         image,

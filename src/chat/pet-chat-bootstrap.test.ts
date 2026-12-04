@@ -538,6 +538,53 @@ describe('pet chat bootstrap', () => {
     }
   });
 
+  it('dispatches the captured full-chat route after the settings change during persistence', async () => {
+    const responderModule = await import('./pet-chat-ai-responder');
+    const respond = vi.fn<PetChatResponder>(() => streamEvents([]));
+    const createDefaultResponder = vi.spyOn(responderModule, 'createDefaultPetChatAiResponder')
+      .mockResolvedValue(respond);
+    const aiSettingsStore = createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'gpt-4o-mini' });
+    const chat = aiSettingsStore.getConfigurations()[0];
+    const vision = aiSettingsStore.saveConfiguration({
+      providerId: 'openai', serviceName: 'Vision', modelId: 'vision',
+      models: [{ id: 'vision', enabled: true, source: 'manual', supportsVision: true }],
+    });
+    aiSettingsStore.setImageUnderstandingModel({ configurationId: vision.id, modelId: 'vision' });
+    const inner = createMemoryConversationStore();
+    const root = document.createElement('div');
+    let controller: { dispose: () => void } | undefined;
+    try {
+      const mounted = await mountDefaultPetChatApp(root, {
+        aiSettingsStore,
+        conversationStore: {
+          ...inner,
+          appendMessage(input) {
+            if (input.role === 'user') {
+              aiSettingsStore.deleteConfiguration(chat.id);
+              aiSettingsStore.setImageUnderstandingModel(null);
+            }
+            return inner.appendMessage(input);
+          },
+        },
+      });
+      controller = mounted.controller;
+      await vi.waitFor(() => expect(root.textContent).not.toContain('正在加载历史…'));
+      const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+      input.value = '保留本次配置';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
+
+      await vi.waitFor(() => expect(respond).toHaveBeenCalledOnce());
+      expect(createDefaultResponder).toHaveBeenCalledWith(expect.objectContaining({
+        aiSettings: expect.objectContaining({ modelId: 'gpt-4o-mini', credentialRef: chat.credentialRef }),
+        imageAnalysisRoute: expect.objectContaining({ modelId: 'vision', credentialRef: vision.credentialRef }),
+      }));
+    } finally {
+      controller?.dispose();
+      createDefaultResponder.mockRestore();
+    }
+  });
+
   it('keeps responder initialization failures in real chat without simulated replies', async () => {
     const root = document.createElement('div');
     const createResponder = vi.fn(async () => { throw new Error('Unavailable'); });

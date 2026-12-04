@@ -578,6 +578,32 @@ describe("turn identity context (ZP-2026-0151 A2)", () => {
 		expect(session?.suiteId).toBe("suite-a");
 	});
 
+	it("uses the model captured before the accepted message is persisted", async () => {
+		const inner = createMemoryConversationStore();
+		let selectedModel = "before-write";
+		const createResponder = vi.fn(async () => completingResponder("快捷回复"));
+		const coordinator = createCompanionTurnCoordinator({
+			getSuiteId: () => "suite-a",
+			getAiSettings: () => ({ providerId: "openai-compatible", modelId: selectedModel }),
+			createResponder,
+			conversationStore: {
+				...inner,
+				appendMessage(input) {
+					if (input.role === "user") selectedModel = "after-write";
+					return inner.appendMessage(input);
+				},
+			},
+		});
+		try {
+			expect((await coordinator.submit({ text: "选择模型" })).status).toBe("submitted");
+			await vi.waitFor(() => expect(createResponder).toHaveBeenCalledWith(
+				expect.objectContaining({ modelId: "before-write" }), undefined, "选择模型",
+			));
+		} finally {
+			coordinator.dispose();
+		}
+	});
+
 	it("blocks a submission whose responder context belongs to another suite", async () => {
 		const conversationStore = createMemoryConversationStore();
 		const factoryContexts: Array<PetChatResponderTurnContext | undefined> = [];

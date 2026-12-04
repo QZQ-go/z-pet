@@ -989,7 +989,7 @@ pub(crate) struct TaskGuard {
     history_context: crate::commands::chat_database::history_view::Context,
     initial_permission: String,
     /// ZP-2026-0159 C：委托分析的模型路线快照；由聊天入口在任务开始时固定。
-    image_analysis: Option<crate::commands::ai::ImageAnalysisRoute>,
+    image_analysis: Option<crate::commands::ai::FrozenImageAnalysisRoute>,
     #[cfg(test)]
     search_endpoint: Option<String>,
     #[cfg(test)]
@@ -1255,7 +1255,7 @@ impl TaskGuard {
         &mut self,
         route: Option<crate::commands::ai::ImageAnalysisRoute>,
     ) {
-        self.image_analysis = route;
+        self.image_analysis = route.map(crate::commands::ai::ImageAnalysisRoute::freeze);
     }
     pub(crate) fn permission_mode(&self) -> &'static str {
         if self.initial_permission == "full" {
@@ -2134,7 +2134,7 @@ pub(crate) struct PreparedFileOperation {
     target_identity: Option<Identity>,
     suite_id: String,
     preferences_root: Option<PathBuf>,
-    image_analysis: Option<crate::commands::ai::ImageAnalysisRoute>,
+    image_analysis: Option<crate::commands::ai::FrozenImageAnalysisRoute>,
     /// ZP-2026-0159 D: a suite-owned chat attachment resolved by the host.
     /// Authorization already happened at reference resolution; prepare only
     /// re-verifies liveness and the pinned file identity.

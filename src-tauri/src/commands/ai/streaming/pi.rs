@@ -1,5 +1,5 @@
 use super::super::{
-    pi_transport,
+    pi_transport::{self, TurnToolCapabilities},
     types::{AiModelRequestOptions, AiTextOnlyChatMessage},
 };
 use super::{send, AiStreamEvent, StreamError};
@@ -43,10 +43,7 @@ pub(super) async fn stream_request_with_preset(
     messages: Vec<AiTextOnlyChatMessage>,
     tools: bool,
     task: Option<&mut TaskGuard>,
-    pet_feedback: bool,
-    app_tools: bool,
-    image_tools: bool,
-    image_analysis_ready: bool,
+    capabilities: TurnToolCapabilities,
     base: Option<&str>,
     service_preset_id: Option<&str>,
     credential_policy: Option<&str>,
@@ -60,7 +57,7 @@ pub(super) async fn stream_request_with_preset(
     let context = task
         .as_ref()
         .map(|task| {
-            let compact = app_tools
+            let compact = capabilities.has_app_tools()
                 && model_request_options.context_window.is_some_and(|window| window <= 32_768);
             task.capability_context(compact)
         })
@@ -70,7 +67,7 @@ pub(super) async fn stream_request_with_preset(
         _ = cancel.changed() => return Err(StreamError::Cancelled),
         // ZP-2026-0159 B: the host gates image tools on explicit route vision
         // metadata before the worker ever declares them to the model.
-        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream_with_route(model, key, messages, tools, task.is_some(), pet_feedback, app_tools, image_tools, image_analysis_ready, base, &context, service_preset_id, credential_policy, provider_id, api_format, model_request_options)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
+        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream_with_route(model, key, messages, tools, capabilities, base, &context, service_preset_id, credential_policy, provider_id, api_format, model_request_options)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
     };
     forward_stream(cancel, channel, request_id, stream, task).await
 }

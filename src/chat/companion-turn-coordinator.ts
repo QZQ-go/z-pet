@@ -183,7 +183,6 @@ export function createCompanionTurnCoordinator({
 	let presenceFeedbackState = createAiChatPresenceFeedbackRouterState();
 	let disposed = false;
 	let submitInFlight = false;
-	let settingsSessionId: string | undefined;
 
 	const persistence = createPetChatPersistenceController({
 		conversationStore,
@@ -380,7 +379,7 @@ export function createCompanionTurnCoordinator({
 		},
 		respond: wrappedRespond,
 		createResponder: wrappedCreateResponder,
-		getAiSettings: () => getAiSettings(getSessionById(settingsSessionId)),
+		getAiSettings: () => undefined,
 		getSessionById,
 		createMessageId,
 		getRuntimeStatus: () => idleRuntimeStatus,
@@ -497,6 +496,8 @@ export function createCompanionTurnCoordinator({
 				return { status: 'blocked', reason: 'store-unavailable' };
 			}
 			const session = resolved.session;
+			const settings = getAiSettings(session);
+			const selectedSettings = settings ? structuredClone(settings) : undefined;
 
 			const message: PetChatMessage = {
 				id: createMessageId(),
@@ -534,7 +535,6 @@ export function createCompanionTurnCoordinator({
 				startedAt: now(),
 			};
 			activeTurns.set(suiteKey(suiteId), { turn, terminal: undefined });
-			settingsSessionId = session.id;
 
 			appendTrace({
 				traceId: createAiChatRoundTraceId(session.id, message.id),
@@ -550,7 +550,7 @@ export function createCompanionTurnCoordinator({
 			traceChatLifecycleEvent(localThinkingEvent);
 			routePresenceFeedback(localThinkingEvent);
 			onTurnStarted?.(turn);
-			void replyController.queueAiReply(session.id, turn.turnId, undefined, responderContext);
+			void replyController.queueAiReply(session.id, turn.turnId, message.id, responderContext, selectedSettings);
 
 			return { status: 'submitted', turn };
 		} finally {

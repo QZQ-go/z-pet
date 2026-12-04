@@ -26,7 +26,6 @@
 | --- | --- | --- |
 | [ZP-2026-0195](./ready/ZP-2026-0195-pi-session-kernel-roadmap.md) | Pi 托管桌宠聊天会话的实施路线 | 2026-12-04 |
 | [ZP-2026-0195.2](./ready/ZP-2026-0195.2-host-turn-control.md) | 让宿主按会话受理和控制轮次 | 2026-12-04 |
-| [ZP-2026-0195.3](./ready/ZP-2026-0195.3-session-context-and-tools.md) | 逐轮装配桌宠上下文与工具权限 | 2026-12-04 |
 | [ZP-2026-0166](./ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) | GitHub 发行镜像与双源更新接入 | 2026-12-01 |
 | [ZP-2026-0190](./ready/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md) | 发行资产迁到京东云 OSS 并下线 Gitea Release | 2026-12-01 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |

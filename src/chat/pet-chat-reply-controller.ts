@@ -61,6 +61,9 @@ export type PetChatResponder = (input: PetChatResponderInput) => AsyncIterable<A
  */
 export interface PetChatResponderTurnContext {
 	readonly suiteId?: string;
+	readonly aiSettings?: AiSettingsSnapshot;
+	readonly attachmentProjection?: 'pixels' | 'reference';
+	readonly responder?: Promise<PetChatResponder>;
 }
 
 export type PetChatResponderFactory = (
@@ -391,7 +394,13 @@ export interface CreatePetChatReplyControllerOptions {
 
 export interface PetChatReplyController {
 	hasActiveReply(sessionId: string, turnId: string): boolean;
-	queueAiReply(sessionId: string, turnId?: string, userMessageId?: string, turnContext?: PetChatResponderTurnContext): Promise<void>;
+	queueAiReply(
+		sessionId: string,
+		turnId?: string,
+		userMessageId?: string,
+		turnContext?: PetChatResponderTurnContext,
+		selectedSettings?: AiSettingsSnapshot,
+	): Promise<void>;
 	queueSimulatedReply(sessionId: string, turnId?: string, userMessageId?: string): void;
 	cancelReply(sessionId?: string, reason?: AiChatCancellationReason): void;
 	dispose(): void;
@@ -520,7 +529,13 @@ export function createPetChatReplyController({
 		return run;
 	}
 
-	async function queueAiReply(sessionId: string, turnId?: string, userMessageId?: string, turnContext?: PetChatResponderTurnContext): Promise<void> {
+	async function queueAiReply(
+		sessionId: string,
+		turnId?: string,
+		userMessageId?: string,
+		turnContext?: PetChatResponderTurnContext,
+		selectedSettings?: AiSettingsSnapshot,
+	): Promise<void> {
 		const activeRespondFn = getRespond?.() ?? respond;
 		const activeCreateResponderFn = getCreateResponder?.() ?? createResponder;
 		if (disposed || (!activeRespondFn && !activeCreateResponderFn)) {
@@ -537,12 +552,12 @@ export function createPetChatReplyController({
 		const traceId = createAiChatRoundTraceId(session.id, messageId);
 		const userIndex = session.messages.findIndex((message) => message.id === messageId);
 		const query = session.messages[userIndex]?.text;
-		const aiSettings = getAiSettings();
+		const aiSettings = selectedSettings ?? turnContext?.aiSettings ?? getAiSettings();
 		// ZP-2026-0159 D: the send-boundary snapshot decides how attachments
 		// reach a text-only chat model before the responder is created.
-		const attachmentProjection = aiSettings && resolveAttachmentProjection?.(aiSettings) === 'reference'
-			? ('reference' as const)
-			: ('pixels' as const);
+		const attachmentProjection = turnContext?.attachmentProjection
+			?? (aiSettings ? resolveAttachmentProjection?.(aiSettings) : undefined)
+			?? 'pixels';
 		const projection = assembleAiContextFromSession(
 			{ ...session, messages: session.messages.slice(0, userIndex + 1), currentMessageId: messageId },
 			{

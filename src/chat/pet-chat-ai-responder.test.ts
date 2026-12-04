@@ -5,7 +5,7 @@ import { createMemoryAiCredentialStore } from '../ai/ai-credential-store';
 import { AiTextStreamError, type AiChatStreamMessage, type AiTextStreamRunner } from '../ai/ai-gateway';
 import type { AiGatewayService, AiGatewayServiceTextChatInput } from '../ai/ai-gateway-service';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
-import { createDefaultPetChatAiResponder, createPetChatAiResponder } from './pet-chat-ai-responder';
+import { createDefaultPetChatAiResponder, createPetChatAiResponder, createPetChatAiTurnAssembler } from './pet-chat-ai-responder';
 import { getAiMessageSize, MAX_AI_CONTEXT_CHARS, MAX_AI_CONTEXT_MESSAGES, resolvePetChatContextChars } from './pet-chat-ai-message-projection';
 import { createCompanionMemoryPrompt } from '../assistant/companion-memory';
 import { PET_SKILL_LIMITS } from '../skills/pet-skill-contract';
@@ -87,6 +87,51 @@ describe('pet chat AI responder', () => {
     expect(requests).toHaveLength(2);
     memoryClient.read.mockResolvedValue({ ...makeMemory('其他宠'), suiteId: 'pet-b' });
     await expect(createDefaultPetChatAiResponder(options)).rejects.toThrow('归属不匹配');
+  });
+
+  it('projects one user message with attachments for Pi and excludes the old summary', () => {
+    const persona = { schemaVersion: 1 as const, identity: { name: '晨星' }, soul: { personality: '' }, speechStyle: { tone: '' } };
+    const assemble = createPetChatAiTurnAssembler({ suiteId: 'pet-a', aiPersona: persona });
+    persona.identity.name = '晚星';
+    const currentMessage: AiChatStreamMessage = {
+      role: 'user', content: '请看看附件', parts: [
+        { type: 'text', text: '请看看附件' },
+        { type: 'image', attachmentId: 'image-1', mediaType: 'image/png', name: 'pet.png', sizeBytes: 4, dataUrl: 'data:image/png;base64,dGVzdA==' },
+      ],
+    };
+    const messages: AiChatStreamMessage[] = [
+      { role: 'system', content: '历史摘要哨兵' },
+      { role: 'user', content: '旧问题' },
+      { role: 'assistant', content: '旧回复' },
+      currentMessage,
+    ];
+    const context = assemble({ conversationId: 'session-1', messageId: 'user-2', messages }, 'pi');
+    expect(context.status).toBe('ready');
+    if (context.status !== 'ready') throw new Error('Expected a ready turn');
+    expect(context.currentMessage).toEqual(currentMessage);
+    expect(context.messages).toEqual([...context.systemBlocks, currentMessage]);
+    expect(systemPromptText(context.systemBlocks)).toContain('Name: 晨星');
+    expect(systemPromptText(context.systemBlocks)).not.toContain('历史摘要哨兵');
+    expect(systemPromptText(context.systemBlocks)).not.toContain('晚星');
+    expect(assemble({ conversationId: 'session-1', messageId: 'user-2',
+      messages: [{ role: 'user', content: '长'.repeat(24000) }],
+    }, 'pi')).toEqual({ status: 'over-limit' });
+  });
+
+  it('removes tool and suite dispatch from non-persona requests', async () => {
+    const runTextStream = vi.fn<AiTextStreamRunner>(() => textDeltas('ok'));
+    const respond = await createDefaultPetChatAiResponder({
+      aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai-compatible', modelId: 'local-model' }),
+      credentialStore: createMemoryAiCredentialStore({ 'openai-compatible': 'key' }),
+      suiteId: 'pet-a', suppressPersona: true, runTextStream,
+      imageAnalysisRoute: { providerId: 'openai', modelId: 'vision' },
+    });
+    await collectEvents(respond({ messages: [{ role: 'user', content: 'internal' }] }));
+    expect(runTextStream).toHaveBeenCalledTimes(1);
+    const request = runTextStream.mock.calls[0][0];
+    expect(request).toMatchObject({ disablePetActionTools: true, messages: [{ role: 'user', content: 'internal' }] });
+    expect(request).not.toHaveProperty('suiteId');
+    expect(request).not.toHaveProperty('imageAnalysisRoute');
   });
 
   it('retains maximum memory as a separate required block and refuses an oversized current request', async () => {

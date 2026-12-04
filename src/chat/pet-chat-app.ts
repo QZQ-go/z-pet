@@ -1,7 +1,7 @@
 import { resolveAiChatReadiness, type AiCredentialStatus, type AiCredentialStatusReader, type AiChatReadiness } from '../ai/ai-chat-readiness';
 import { AI_SETTINGS_KEY } from '../ai/ai-settings-store';
 import type { AiChatEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
-import type { AiSettingsStore } from '../ai/ai-settings-store';
+import type { AiSettingsSnapshot, AiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
 import {
   appendChatImageAttachmentDrafts,
@@ -103,6 +103,7 @@ import {
 import type {
 	PetChatResponder,
 	PetChatResponderFactory,
+	PetChatResponderTurnContext,
 } from './pet-chat-reply-controller';
 import { PET_CHAT_DEMO_MODE_LABEL } from './pet-chat-demo-responder';
 import { applyFirstUserMessageFallbackTitle } from './pet-chat-title-task';
@@ -149,6 +150,7 @@ export interface MountPetChatAppOptions {
   onOpenAssistantSpace?: (identity: PetAssistantSpaceIdentity) => Promise<void>;
   respond?: PetChatResponder;
   createResponder?: PetChatResponderFactory;
+  captureResponderContext?: (suiteId: string | undefined, settings: AiSettingsSnapshot, query: string) => PetChatResponderTurnContext;
   aiSettingsStore?: AiSettingsStore;
   requireAiConfiguration?: boolean;
   /** ZP-2026-0086：离线演示模式——本地确定性回复，明确标记非真实 AI；不进入真实会话存储。 */
@@ -3299,9 +3301,18 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		executionOwner.setSessionThinking(sessionId, isThinking);
 	}
 
-  function startReplyForSession(session: PetChatSession, userMessageId = getCurrentMessageId(session)): void {
+  function captureResponderContext(session: PetChatSession, query: string): PetChatResponderTurnContext | undefined {
+    const settings = getCurrentAiSettings();
+    return settings ? options.captureResponderContext?.(session.suiteId ?? companionIdentity.suiteId, settings, query) : undefined;
+  }
+
+  function startReplyForSession(
+    session: PetChatSession,
+    userMessageId = getCurrentMessageId(session),
+    turnContext?: PetChatResponderTurnContext,
+  ): void {
     if (readinessDisposed || !getSessionById(session.id) || activeSessionId !== session.id
-      || getReadiness().status !== 'ready') { render(); return; }
+      || (!turnContext && getReadiness().status !== 'ready')) { render(); return; }
     historyNotice = undefined;
     pendingRegeneration = undefined;
     unreadCompletedSessions.delete(session.id);
@@ -3321,7 +3332,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     routePresenceFeedback(localThinkingEvent);
 
     if (respond || createResponder) {
-      void replyController.queueAiReply(session.id, turnId, userId);
+      void replyController.queueAiReply(session.id, turnId, userId, turnContext);
     } else {
       replyController.queueSimulatedReply(session.id, turnId, userId);
     }
@@ -3356,6 +3367,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       render({ preserveMessageScroll: true });
       return;
     }
+    const turnContext = captureResponderContext(session, (recovery?.userMessage ?? session.messages[index - 1])?.text ?? '');
     const operationOwner = {};
     historyMutationOwner = operationOwner;
     historyMutation = true;
@@ -3374,7 +3386,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         if (!isCurrentChatOperation(operationIdentity) || historyMutationOwner !== operationOwner) return;
       }
       pendingRegeneration = undefined;
-      if (isCurrentChatOperation(operationIdentity) && activeSessionId === session.id) startReplyForSession(next, recovery?.userMessage.id);
+      if (isCurrentChatOperation(operationIdentity) && activeSessionId === session.id) startReplyForSession(next, recovery?.userMessage.id, turnContext);
     } catch {
       if (isCurrentChatOperation(operationIdentity) && historyMutationOwner === operationOwner) {
         historyNotice = '暂时无法更新这段对话，原记录已保留。请重试；若其他窗口修改了对话，请重新加载。';
@@ -3493,6 +3505,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       ...attachment, id: createAttachmentId(), messageId: editedMessage.id,
       createdAt: new Date(editedMessage.createdAt).toISOString(),
     }));
+    const turnContext = captureResponderContext(session, editedMessage.text);
     const operationOwner = {};
     historyMutationOwner = operationOwner;
     historyMutation = true;
@@ -3504,7 +3517,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       replaceSession(next);
       messageEditing = undefined;
       maybeApplyFirstUserMessageFallbackTitle(next, next.messages[next.messages.length - 1]!);
-      if (isCurrentChatOperation(operationIdentity) && activeSessionId === session.id) startReplyForSession(next);
+      if (isCurrentChatOperation(operationIdentity) && activeSessionId === session.id) startReplyForSession(next, undefined, turnContext);
     } catch {
       if (isCurrentChatOperation(operationIdentity) && historyMutationOwner === operationOwner) {
         editing.submitting = false;
@@ -3713,6 +3726,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	      finishSubmissionOperation(operationOwner);
 	      return;
     }
+    const turnContext = captureResponderContext(session, message.text);
     if (conversationStore) {
       historyMutation = true;
       historyMutationOwner = operationOwner;
@@ -3745,7 +3759,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 	if (!isCurrentChatOperation(operationIdentity)) return;
 	root.querySelector<HTMLButtonElement>('[data-chat-send]')?.setAttribute('disabled', '');
-	startReplyForSession(session);
+	startReplyForSession(session, message.id, turnContext);
   }
 
   function closeAttachmentMenu(restoreFocus = false): boolean {
