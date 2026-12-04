@@ -34,7 +34,7 @@ Pi 1.5.2 的 stream function 接收 `TranscriptContext`：system prompt 与工�
 
 ## 安装与本机配置
 
-macOS Apple Silicon 与 Windows x64 应用随包提供私有 **Node 24.21.0**，普通用户无需安装 Node、npm、Homebrew 或创建运行时配置。macOS 最低系统为 **13.5**，与官方 Node 二进制的 `LC_BUILD_VERSION` 要求一致，并在 Tauri macOS 配置中声明。运行时随应用升级，不修改系统环境。应用默认不探测系统 Node，也不运行 shell 初始化文件。
+macOS Apple Silicon 与 Windows x64 应用随包提供私有 **Node 24.22.3**，普通用户无需安装 Node、npm、Homebrew 或创建运行时配置。macOS 最低系统为 **13.5**，与官方 Node 二进制的 `LC_BUILD_VERSION` 要求一致，并在 Tauri macOS 配置中声明。运行时随应用升级，不修改系统环境。应用默认不探测系统 Node，也不运行 shell 初始化文件。
 
 仅开发、排障或本机 Node 覆盖时，可在 macOS 的 `~/.zpet/pi-runtime.json` 或 Windows 的 `%USERPROFILE%\.zpet\pi-runtime.json` 配置；以下为 macOS 路径示例，Windows 覆盖需使用 JSON 转义后的绝对路径：
 

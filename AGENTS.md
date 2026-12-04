@@ -53,7 +53,7 @@
 
 ## 文件助理与 Pi（macOS）
 - 普通 `npm run dev:pet` 会在受支持的聊天路线自动启用文件助理；`npm run dev:pet:pi -- --open-chat` 可显式选择 Pi。两者默认使用构建钩子准备的私有 Node，`ZPET_PI_NODE` 只用于高级运行时覆盖。
-- 安装包包含 Pi 执行资源与固定版本 Node 24.21.0；配置模型后，兼容 Chat Completions 的纯文本桌宠对话自动获得文件工具，外部文件按现有工作权限授权。Windows / Linux 暂不启用 Pi。高级覆盖与显式 native 回滚见 [Pi 配置说明](docs/architecture/ai/pi-execution-layer.done.md)。
+- 安装包包含 Pi 执行资源与固定版本 Node 24.22.3；配置模型后，兼容 Chat Completions 的纯文本桌宠对话自动获得文件工具，外部文件按现有工作权限授权。Windows / Linux 暂不启用 Pi。高级覆盖与显式 native 回滚见 [Pi 配置说明](docs/architecture/ai/pi-execution-layer.done.md)。
 - Pi 第三方完整许可随包放在 `Contents/Resources/pi/licenses/`，清单见 [许可范围](ops/pi/third-party/README.md)；该清单不替代项目自身与素材的许可决定，也不代表已经批准公开发行。
 
 ## 聊天故障排查
