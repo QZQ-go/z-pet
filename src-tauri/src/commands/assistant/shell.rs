@@ -215,7 +215,7 @@ fn spawn_mac(
 }
 fn permitted(state: &Suite, task_id: &str) -> bool {
     state.active.get(task_id).is_some_and(|active| {
-        !active.cancelled
+        active.live()
             && !active.shell_denied
             && !active.search_denied
             && active.public_request_denials.is_empty()

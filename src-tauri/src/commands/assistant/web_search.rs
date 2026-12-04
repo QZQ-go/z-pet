@@ -309,7 +309,7 @@ fn check_permission(state: &Suite, id: &str) -> Result<(), &'static str> {
     let active = state
         .active
         .get(id)
-        .filter(|active| !active.cancelled)
+        .filter(|active| active.live())
         .ok_or("cancelled")?;
     if active.search_denied {
         return Err("permission-denied");
@@ -404,7 +404,7 @@ impl TaskGuard {
             let active = state
                 .active
                 .get_mut(&self.id)
-                .filter(|active| !active.cancelled)
+                .filter(|active| active.live())
                 .ok_or_else(|| fail("cancelled"))?;
             let full = configured_full || super::is_quick_input_owner(&active.owner);
             active.attempts += 1;
@@ -446,7 +446,7 @@ impl TaskGuard {
             (args, operation_id, revision, waiting)
         };
         if let Some(receiver) = waiting {
-            let allowed = tokio::select! { biased; _ = cancel.changed() => { self.finish("cancelled"); return Err(fail("cancelled")); }, answer = receiver => answer.unwrap_or(false) };
+            let allowed = tokio::select! { biased; _ = cancel.changed() => { self.observed_cancellation(); return Err(fail("cancelled")); }, answer = receiver => answer.unwrap_or(false) };
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
             if self.preferences_root.as_deref().is_some_and(|root| {
                 super::suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
@@ -458,7 +458,7 @@ impl TaskGuard {
             let active = state
                 .active
                 .get_mut(&self.id)
-                .filter(|active| !active.cancelled)
+                .filter(|active| active.live())
                 .ok_or_else(|| fail("cancelled"))?;
             let full = configured_full || super::is_quick_input_owner(&active.owner);
             active.pending = None;

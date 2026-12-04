@@ -361,7 +361,15 @@ fn hash_file(path: &Path) -> Result<(u64, String), String> {
 
 /// 用 `VACUUM INTO` 取 SQLite 一致快照：结果包含已提交的 WAL 内容，本身是干净的单文件库。
 fn sqlite_snapshot(source: &Path, destination: &Path) -> Result<(), String> {
-    let connection = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)
+    let flags = if source.file_name().and_then(|name| name.to_str())
+        == Some(super::chat_turns::DATABASE_FILE)
+    {
+        // A stopped experimental host can leave a hot rollback journal.
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+    } else {
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+    };
+    let connection = Connection::open_with_flags(source, flags)
         .map_err(|_| "sqlite-snapshot-failed".to_owned())?;
     connection
         .busy_timeout(std::time::Duration::from_secs(5))
@@ -568,7 +576,11 @@ fn export_into(
             } else {
                 return Err("export-invalid-path".to_owned());
             }
-            let database = profile.conversations_root().join(CHAT_DATABASE_FILE);
+            let conversations = profile.conversations_root();
+            let databases = [
+                conversations.join(CHAT_DATABASE_FILE),
+                conversations.join(super::chat_turns::DATABASE_FILE),
+            ];
             for found_path in found {
                 let credentials = *part == Part::Credentials;
                 // 凭据文件可能被 ZPET_CREDENTIALS_FILE 放在 profile 之外，按解析结果读取。
@@ -588,7 +600,7 @@ fn export_into(
                         false,
                     )
                 } else {
-                    (found_path.clone(), data.join(&found_path), source == database)
+                    (found_path.clone(), data.join(&found_path), databases.contains(&source))
                 };
                 let (bytes, sha256) = if sqlite {
                     if let Some(parent) = destination.parent() {

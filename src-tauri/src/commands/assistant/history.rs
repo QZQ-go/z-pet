@@ -38,7 +38,7 @@ pub(super) fn authorize(
     let active = state
         .active
         .get_mut(&task.id)
-        .filter(|active| !active.cancelled)
+        .filter(|active| active.live())
         .ok_or_else(|| fail("cancelled"))?;
     if active.owner != "pet-chat" {
         return Err(fail("history-route-unavailable"));

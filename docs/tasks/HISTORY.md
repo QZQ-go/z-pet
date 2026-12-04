@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | [ZP-2026-0183](./done/ZP-2026-0183-assistant-chat-tool-approvals.md) | 移除助理聊天中的工具卡片，统一宿主授权入口 | 2026-12-04 |
 | [ZP-2026-0195.1](./done/ZP-2026-0195.1-pi-session-spike.md) | 验证 Pi 托管新会话的可行性 | 2026-12-04 |
+| [ZP-2026-0195.2](./done/ZP-2026-0195.2-host-turn-control.md) | 让宿主按会话受理和控制轮次 | 2026-12-04 |
 | [ZP-2026-0193](./done/ZP-2026-0193-conversation-execution-lifecycle.md) | 会话执行生命周期独立化 | 2026-12-03 |
 | [ZP-2026-0192](./done/ZP-2026-0192-global-skill-refresh-and-context.md) | 全局 Skill 在下一条消息生效，扩大索引并支持长正文续读 | 2026-12-02 |
 | [ZP-2026-0191](./done/ZP-2026-0191-ai-settings-native-persistence.md) | 修复桌面 AI 设置加载与跨窗口写入 | 2026-12-01 |

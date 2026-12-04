@@ -734,10 +734,7 @@ fn read_tasks(space_directory: &Path) -> (Vec<super::Task>, &'static str) {
     // 但不改写磁盘上的原始记录。
     let mut tasks = stored.tasks;
     for task in &mut tasks {
-        if matches!(
-            task.status.as_str(),
-            "running" | "waiting-approval" | "waiting-host"
-        ) {
+        if task.is_pending() {
             task.status = "interrupted".to_owned();
             task.approval = None;
             task.host_request = None;

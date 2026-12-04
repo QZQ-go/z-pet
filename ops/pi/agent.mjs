@@ -54,7 +54,7 @@ const REQUEST_KEYS = new Set([
   "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools", "imageTools", "imageAnalysis", "dailyTools",
   "model", "apiKey", "baseUrl", "messages", "providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens",
   "modelContextWindow", "modelMaxOutputTokens", "reasoning",
-  "reasoningProfile", "reasoningBudget", "reasoningToggle", "reasoningCatalogSelection",
+  "reasoningProfile", "reasoningBudget", "reasoningToggle", "reasoningCatalogSelection", "piSessionId",
 ]);
 
 function isPositiveSafeInteger(value) {
@@ -214,6 +214,7 @@ export function validateRequest(value) {
     || (value.apiFormat !== undefined && !["openai-responses", "openai-chat-completions", "anthropic-messages", "gemini-generate-content"].includes(value.apiFormat))
     || (value.servicePresetId !== undefined && (typeof value.servicePresetId !== "string" || !/^[a-z0-9-]{1,96}$/.test(value.servicePresetId)))
     || (value.credentialPolicy !== undefined && (typeof value.credentialPolicy !== "string" || !["required", "optional", "none"].includes(value.credentialPolicy)))
+    || (Object.hasOwn(value, "piSessionId") && (typeof value.piSessionId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(value.piSessionId)))
     || (value.maxOutputTokens !== undefined && (!isPositiveSafeInteger(value.maxOutputTokens) || value.maxOutputTokens > MAX_EXPLICIT_OUTPUT_TOKENS))
     || (value.modelContextWindow !== undefined && !isPositiveSafeInteger(value.modelContextWindow))
     || (value.modelMaxOutputTokens !== undefined && !isPositiveSafeInteger(value.modelMaxOutputTokens))
@@ -555,6 +556,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
   };
   const agent = new Agent({
+    sessionId: request.piSessionId,
     initialState: {
       systemPrompt: [...request.messages.filter((message) => message.role === "system").map((message) => message.content),
         ...(request.fileTools ? [compactTools ? COMPACT_FILE_CAPABILITY : FILE_CAPABILITY, request.assistantContext, ...imageCapabilities(request)] : []),

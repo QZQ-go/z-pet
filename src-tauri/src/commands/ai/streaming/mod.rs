@@ -1,5 +1,7 @@
+mod hosted;
 mod pi;
 mod registry;
+pub(crate) use hosted::{run_hosted_pi, HostedPiRoute};
 use super::chat_diagnostics;
 use super::credentials::ai_get_local_credential_for_ref;
 use super::routing::{
@@ -409,7 +411,17 @@ fn command_error(
         e,
     )
 }
-fn send(channel: &Channel<AiStreamEvent>, event: AiStreamEvent) -> Result<(), ()> {
+trait StreamEventSink: Sync {
+    fn send_event(&self, event: AiStreamEvent) -> Result<(), ()>;
+}
+
+impl StreamEventSink for Channel<AiStreamEvent> {
+    fn send_event(&self, event: AiStreamEvent) -> Result<(), ()> {
+        self.send(event).map_err(|_| ())
+    }
+}
+
+fn send(sink: &dyn StreamEventSink, event: AiStreamEvent) -> Result<(), ()> {
     if let Some(delta) = &event.delta {
         chat_diagnostics::reply_delta(delta);
     }
@@ -422,12 +434,12 @@ fn send(channel: &Channel<AiStreamEvent>, event: AiStreamEvent) -> Result<(), ()
             serde_json::json!({"executionId":event.execution_id,"outcome":event.outcome}),
         );
     }
-    channel.send(event).map_err(|_| ())
+    sink.send_event(event)
 }
 
 async fn stream_impl(
     cancel: &mut tokio::sync::watch::Receiver<bool>,
-    channel: &Channel<AiStreamEvent>,
+    sink: &dyn StreamEventSink,
     request_id: &str,
     provider_id: String,
     model_id: String,
@@ -483,7 +495,7 @@ async fn stream_impl(
     {
         return stream_request_with_policy(
             cancel,
-            channel,
+            sink,
             request_id,
             &provider_id,
             &model_id,
@@ -513,7 +525,7 @@ async fn stream_impl(
     for cred in creds {
         match stream_request_with_policy(
             cancel,
-            channel,
+            sink,
             request_id,
             &provider_id,
             &model_id,
@@ -550,7 +562,7 @@ fn validate_native(id: &str) -> Result<String, AiNativeChatError> {
 
 async fn stream_request_with_policy(
     cancel: &mut tokio::sync::watch::Receiver<bool>,
-    channel: &Channel<AiStreamEvent>,
+    sink: &dyn StreamEventSink,
     request_id: &str,
     provider: &str,
     model: &str,
@@ -591,7 +603,7 @@ async fn stream_request_with_policy(
         chat_diagnostics::record("backend-selected", serde_json::json!({"backend":"pi"}));
         return pi::stream_request_with_preset(
             cancel,
-            channel,
+            sink,
             request_id,
             model,
             key,

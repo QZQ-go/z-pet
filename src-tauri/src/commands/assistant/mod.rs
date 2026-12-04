@@ -7,6 +7,7 @@ pub(crate) use files::PinnedTextResource;
 #[cfg(test)]
 mod attachment_tests;
 mod history;
+pub(crate) mod hosted;
 #[cfg(test)]
 mod history_integration_tests;
 #[cfg(test)]
@@ -156,6 +157,8 @@ pub(crate) struct Task {
     conversation_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     message_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    attempt_id: Option<String>,
     title: String,
     status: String,
     started_at: u64,
@@ -260,6 +263,7 @@ impl PrivateRoot {
 }
 struct Active {
     owner: String,
+    turn_cancel: Option<watch::Receiver<bool>>,
     grants: Vec<Scope>,
     denials: Vec<Scope>,
     pending: Option<(String, oneshot::Sender<bool>)>,
@@ -284,6 +288,15 @@ struct Active {
     app_tool_calls: usize,
     history_queries: usize,
     history_chars: usize,
+}
+impl Active {
+    fn live(&self) -> bool {
+        !self.cancelled
+            && !self
+                .turn_cancel
+                .as_ref()
+                .is_some_and(|cancel| *cancel.borrow())
+    }
 }
 /// 一只 suite 的助理状态。
 ///
@@ -358,6 +371,10 @@ impl Suite {
         }
     }
     fn persist(&self) -> Result<(), String> {
+        self.persist_retaining(None)
+    }
+
+    fn persist_retaining(&self, retained_task: Option<&str>) -> Result<(), String> {
         let mut stored = Stored {
             version: 1,
             permission: self.permission.clone(),
@@ -368,10 +385,13 @@ impl Suite {
             if bytes.len() <= 3 * 1024 * 1024 {
                 break bytes;
             }
-            if stored.tasks.len() <= 1 {
+            let oldest_finished = stored.tasks.iter().position(|task| {
+                !task.is_pending() && retained_task != Some(task.id.as_str())
+            });
+            let Some(oldest_finished) = oldest_finished.filter(|_| stored.tasks.len() > 1) else {
                 return Err("state-too-large".into());
-            }
-            stored.tasks.remove(0);
+            };
+            stored.tasks.remove(oldest_finished);
         };
         let name = format!("state-{}-{}.tmp", std::process::id(), now());
         Directory::open(&self.directory)
@@ -393,16 +413,12 @@ impl Suite {
             .ok_or("task-not-found")
     }
     fn live(&self, id: &str) -> bool {
-        self.active.get(id).is_some_and(|a| !a.cancelled)
+        self.active.get(id).is_some_and(Active::live)
     }
     fn finish(&mut self, id: &str, outcome: &str, shutting_down: bool) {
         self.active.remove(id);
         if let Ok(task) = self.task_mut(id) {
-            if matches!(
-                task.status.as_str(),
-                "running" | "waiting-approval" | "waiting-host"
-            ) {
-                // Teardown may arrive through worker cancellation or the closing WebView.
+            if task.is_pending() {
                 task.status = if outcome == "cancelled" && shutting_down {
                     "interrupted"
                 } else {
@@ -440,6 +456,14 @@ impl Suite {
             return Err("private-app-data");
         }
         Ok(())
+    }
+}
+impl Task {
+    fn is_pending(&self) -> bool {
+        matches!(
+            self.status.as_str(),
+            "running" | "waiting-approval" | "waiting-host" | "stopping"
+        )
     }
 }
 fn within(path: &Path, root: &Path, identity: &Identity) -> bool {
@@ -518,10 +542,7 @@ fn suite(profile_home: &Path, id: &str) -> Result<Shared, String> {
         return Err("state-invalid".into());
     }
     for task in &mut stored.tasks {
-        if matches!(
-            task.status.as_str(),
-            "running" | "waiting-approval" | "waiting-host"
-        ) {
+        if task.is_pending() {
             task.status = "interrupted".into();
             task.finished_at = Some(now());
             task.approval = None;
@@ -648,11 +669,15 @@ fn acquire_suite_handoff(
 fn active_handoff_request_ids(suite: &Suite) -> Vec<String> {
     let suite_key = suite.directory.to_string_lossy();
     let mut ids = crate::commands::ai::active_stream_requests_for_suite(&suite_key);
-    // Keep tasks started by native tests or an older in-process route visible too.
+    // The application turn controller owns hosted task drain.
+    // Keep legacy tasks started without a stream registry entry visible here.
     let mut known: HashSet<String> = ids.iter().cloned().collect();
-    for id in suite.active.keys() {
-        if known.insert(id.clone()) {
-            ids.push(id.clone());
+    for task in &suite.tasks {
+        if task.attempt_id.is_none()
+            && suite.active.contains_key(&task.id)
+            && known.insert(task.id.clone())
+        {
+            ids.push(task.id.clone());
         }
     }
     ids.sort();
@@ -742,6 +767,9 @@ fn stop_request_for_suite_handoff(
     if locked.suite_handoff_token.as_deref() != Some(token) {
         return Err("handoff-token-mismatch".into());
     }
+    if hosted::is_hosted_task(&locked, request_id) {
+        return Err("hosted-task-requires-turn-control".into());
+    }
     let suite_key = locked.directory.to_string_lossy().into_owned();
     let owner = match crate::commands::ai::cancel_stream_for_suite_request(&suite_key, request_id) {
         Ok(owner) => owner,
@@ -800,14 +828,16 @@ fn check_suite_handoff_window(label: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub(crate) fn assistant_begin_suite_handoff(
+pub(crate) async fn assistant_begin_suite_handoff(
     window: WebviewWindow,
     suite_id: String,
     target_suite_id: String,
     token: String,
 ) -> Result<SuiteHandoffState, String> {
     check_suite_handoff_window(window.label())?;
-    begin_suite_handoff(&profile_home()?, &suite_id, &target_suite_id, &token)
+    let handoff = begin_suite_handoff(&profile_home()?, &suite_id, &target_suite_id, &token)?;
+    crate::commands::chat_turns::drain_suite(&suite_id).await?;
+    Ok(handoff)
 }
 
 #[tauri::command]
@@ -972,6 +1002,7 @@ pub(crate) struct TaskGuard {
     process_sessions: shell::ProcessSessions,
     state: Shared,
     id: String,
+    hosted: bool,
     suite_id: String,
     workspace: PathBuf,
     image_import_user_urls: Vec<reqwest::Url>,
@@ -1006,11 +1037,35 @@ pub(crate) fn begin_task(
     message_id: Option<&str>,
     skills_snapshot_id: Option<&str>,
 ) -> Result<TaskGuard, String> {
+    begin_task_with_scope(
+        app,
+        suite_id,
+        request_id,
+        owner,
+        user_request,
+        conversation_id,
+        message_id,
+        skills_snapshot_id,
+        None,
+    )
+}
+
+fn begin_task_with_scope(
+    app: &tauri::AppHandle,
+    suite_id: &str,
+    request_id: &str,
+    owner: &str,
+    user_request: &str,
+    conversation_id: Option<&str>,
+    message_id: Option<&str>,
+    skills_snapshot_id: Option<&str>,
+    hosted: Option<hosted::Origin<'_>>,
+) -> Result<TaskGuard, String> {
     // ZP-2026-0181：助理的私有目录与工作区在用户 profile；Hatch / 安装 job / 诊断
     // 仍在 application support，canonical preferences 在 profile 的 data 根。
     let profile = crate::profile::Profile::detect()?;
     let local_root = crate::profile::app_support::local_data_dir(app).ok();
-    let mut task = begin_task_at_with_chat_origin(
+    let mut task = begin_task_at_with_scope(
         profile.home(),
         suite_id,
         request_id,
@@ -1020,6 +1075,7 @@ pub(crate) fn begin_task(
         message_id,
         Some(profile.data_root()),
         crate::commands::skills::SkillsEnv::from_app(app).ok(),
+        hosted,
     )?;
     task.conversations_root = Some(profile.conversations_root());
     task.settings_path = Some(profile.settings_store_file());
@@ -1074,6 +1130,7 @@ pub(crate) fn begin_task_at(
 ) -> Result<TaskGuard, String> {
     begin_task_at_with_chat_origin(root, suite_id, id, owner, request, None, None, None, None)
 }
+#[cfg(test)]
 fn begin_task_at_with_chat_origin(
     root: &Path,
     suite_id: &str,
@@ -1084,6 +1141,32 @@ fn begin_task_at_with_chat_origin(
     message_id: Option<&str>,
     preferences_root: Option<PathBuf>,
     skills_env: Option<crate::commands::skills::SkillsEnv>,
+) -> Result<TaskGuard, String> {
+    begin_task_at_with_scope(
+        root,
+        suite_id,
+        id,
+        owner,
+        request,
+        conversation_id,
+        message_id,
+        preferences_root,
+        skills_env,
+        None,
+    )
+}
+
+fn begin_task_at_with_scope(
+    root: &Path,
+    suite_id: &str,
+    id: &str,
+    owner: &str,
+    request: &str,
+    conversation_id: Option<&str>,
+    message_id: Option<&str>,
+    preferences_root: Option<PathBuf>,
+    skills_env: Option<crate::commands::skills::SkillsEnv>,
+    hosted: Option<hosted::Origin<'_>>,
 ) -> Result<TaskGuard, String> {
     if !matches!(owner, "pet-chat" | "pet-quick-input") || !valid_id(id) {
         return Err("invalid-task-owner".into());
@@ -1101,8 +1184,13 @@ fn begin_task_at_with_chat_origin(
     }
     let state = suite(root, suite_id)?;
     let mut locked = state.lock().map_err(|_| "state-unavailable")?;
-    if locked.suite_handoff_token.is_some() {
+    // Hosted work has already passed the suite admission gate with a durable
+    // turn slot. The controller will include it in any concurrent drain.
+    if hosted.is_none() && locked.suite_handoff_token.is_some() {
         return Err("suite-handoff-in-progress".into());
+    }
+    if hosted.as_ref().is_some_and(|origin| *origin.cancel.borrow()) {
+        return Err("cancelled".into());
     }
     let active_task_conflicts = locked.active.keys().any(|active_id| {
         let active_conversation_id = locked
@@ -1122,9 +1210,16 @@ fn begin_task_at_with_chat_origin(
     if locked.tasks.iter().any(|t| t.id == id) || active_task_conflicts {
         return Err("task-already-active".into());
     }
-    if locked.tasks.len() >= 100 {
-        locked.tasks.remove(0);
-    }
+    let pruned_task = if locked.tasks.len() >= 100 {
+        let oldest_finished = locked
+            .tasks
+            .iter()
+            .position(|task| !task.is_pending())
+            .ok_or("task-capacity-exceeded")?;
+        Some((oldest_finished, locked.tasks.remove(oldest_finished)))
+    } else {
+        None
+    };
     let lower = request.to_lowercase();
     let read_only = [
         "只读",
@@ -1139,10 +1234,13 @@ fn begin_task_at_with_chat_origin(
     ]
     .iter()
     .any(|v| lower.contains(v));
+    let attempt_id = hosted.as_ref().map(|origin| origin.attempt_id.to_owned());
+    let is_hosted = attempt_id.is_some();
     locked.active.insert(
         id.into(),
         Active {
             owner: owner.into(),
+            turn_cancel: hosted.map(|origin| origin.cancel),
             grants: Vec::new(),
             denials: Vec::new(),
             pending: None,
@@ -1173,6 +1271,7 @@ fn begin_task_at_with_chat_origin(
         suite_id: suite_id.into(),
         conversation_id: conversation_id.map(str::to_owned),
         message_id: message_id.map(str::to_owned),
+        attempt_id,
         title: request.chars().take(100).collect(),
         status: "running".into(),
         started_at: now(),
@@ -1184,6 +1283,9 @@ fn begin_task_at_with_chat_origin(
     if let Err(error) = locked.persist() {
         locked.active.remove(id);
         locked.tasks.retain(|task| task.id != id);
+        if let Some((index, task)) = pruned_task {
+            locked.tasks.insert(index, task);
+        }
         return Err(error);
     }
     let workspace = locked.workspace.clone();
@@ -1197,6 +1299,7 @@ fn begin_task_at_with_chat_origin(
         process_sessions: shell::ProcessSessions::default(),
         state,
         id: id.into(),
+        hosted: is_hosted,
         suite_id: suite_id.into(),
         workspace,
         image_import_user_urls: if owner == "pet-chat" {
@@ -1310,6 +1413,11 @@ impl TaskGuard {
     }
 
     pub(crate) fn finish(&mut self, outcome: &str) {
+        if self.hosted {
+            self.process_sessions.close();
+            let _ = self.persist_hosted_result(outcome);
+            return;
+        }
         if self.finished {
             return;
         }
@@ -1331,6 +1439,17 @@ impl TaskGuard {
         }
         self.finished = true;
     }
+
+    fn observed_cancellation(&mut self) {
+        if self.hosted {
+            if let Ok(mut state) = self.state.lock() {
+                hosted::mark_stopping(&mut state, &self.id);
+            }
+        } else {
+            self.finish("cancelled");
+        }
+    }
+
     pub(crate) async fn authorize(
         &mut self,
         name: &str,
@@ -1390,7 +1509,7 @@ impl TaskGuard {
         cancel: &mut watch::Receiver<bool>,
     ) -> Result<PreparedOperation, Value> {
         if *cancel.borrow() {
-            self.finish("cancelled");
+            self.observed_cancellation();
             return Err(fail("cancelled"));
         }
         enum ParsedOrAttachment {
@@ -1408,7 +1527,7 @@ impl TaskGuard {
             let active = state
                 .active
                 .get_mut(&self.id)
-                .filter(|a| !a.cancelled)
+                .filter(|a| a.live())
                 .ok_or_else(|| fail("cancelled"))?;
             let history_target = history::is_target(args);
             if name == "image_crop" {
@@ -1502,7 +1621,7 @@ impl TaskGuard {
             let active = state
                 .active
                 .get_mut(&self.id)
-                .filter(|a| !a.cancelled)
+                .filter(|a| a.live())
                 .ok_or_else(|| fail("cancelled"))?;
             let full = configured_full || is_quick_input_owner(&active.owner);
             if active.read_only
@@ -1558,7 +1677,7 @@ impl TaskGuard {
             (parsed.scope.clone(), identity, target_identity, wait)
         };
         if let Some(receiver) = wait {
-            let allowed = tokio::select! {biased;_ = cancel.changed()=>{self.finish("cancelled");return Err(fail("cancelled"));},answer=receiver=>answer.unwrap_or(false)};
+            let allowed = tokio::select! {biased;_ = cancel.changed()=>{self.observed_cancellation();return Err(fail("cancelled"));},answer=receiver=>answer.unwrap_or(false)};
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
             if let Some(error) = self.preferences_root.as_deref().and_then(|root| {
                 suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.id)
@@ -1569,7 +1688,7 @@ impl TaskGuard {
             let active = state
                 .active
                 .get_mut(&self.id)
-                .filter(|a| !a.cancelled)
+                .filter(|a| a.live())
                 .ok_or_else(|| fail("cancelled"))?;
             active.pending = None;
             if parsed.operation == "execute" {
@@ -1597,7 +1716,7 @@ impl TaskGuard {
             }
         }
         if *cancel.borrow() {
-            self.finish("cancelled");
+            self.observed_cancellation();
             return Err(fail("cancelled"));
         }
         let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
@@ -1634,7 +1753,7 @@ impl TaskGuard {
         reference: &str,
     ) -> Result<PreparedOperation, Value> {
         if *cancel.borrow() {
-            self.finish("cancelled");
+            self.observed_cancellation();
             return Err(fail("cancelled"));
         }
         let database = self
@@ -1654,7 +1773,7 @@ impl TaskGuard {
         }
         let parsed = Parsed::attachment(name, args, reference, resolved).map_err(fail)?;
         if *cancel.borrow() {
-            self.finish("cancelled");
+            self.observed_cancellation();
             return Err(fail("cancelled"));
         }
         Ok(PreparedOperation::File(PreparedFileOperation {
@@ -1727,7 +1846,7 @@ impl TaskGuard {
         cancel: &mut watch::Receiver<bool>,
     ) -> Result<PreparedAppOperation, Value> {
         if *cancel.borrow() {
-            self.finish("cancelled");
+            self.observed_cancellation();
             return Err(fail("cancelled"));
         }
         let (mut plan, attempt, audit_context) = {
@@ -1741,7 +1860,7 @@ impl TaskGuard {
             let active = state
                 .active
                 .get_mut(&self.id)
-                .filter(|a| !a.cancelled)
+                .filter(|a| a.live())
                 .ok_or_else(|| fail("cancelled"))?;
             if !matches!(active.owner.as_str(), "pet-chat") {
                 return Err(fail("unsupported-capability"));
@@ -1835,7 +1954,7 @@ impl TaskGuard {
             (plan, attempt, audit_context)
         };
         if *cancel.borrow() {
-            self.finish("cancelled");
+            self.observed_cancellation();
             return Err(fail("cancelled"));
         }
         if let AppToolPlan::Local(app_tools::LocalExecution::AuthoringExternalImage {
@@ -2569,7 +2688,7 @@ fn suite_removed_after_commit(root: &Path, suite_id: &str, state: &Shared, task_
         return false;
     }
     if let Ok(mut state) = state.lock() {
-        state.finish(task_id, "cancelled", false);
+        cancel_obsolete_task(&mut state, task_id);
     }
     true
 }
@@ -2593,9 +2712,17 @@ fn suite_inactive_after_commit(root: &Path, suite_id: &str, state: &Shared, task
         return false;
     }
     if let Ok(mut state) = state.lock() {
-        state.finish(task_id, "cancelled", false);
+        cancel_obsolete_task(&mut state, task_id);
     }
     true
+}
+
+fn cancel_obsolete_task(state: &mut Suite, task_id: &str) {
+    if hosted::is_hosted_task(state, task_id) {
+        hosted::mark_stopping(state, task_id);
+    } else {
+        state.finish(task_id, "cancelled", false);
+    }
 }
 
 fn suite_execution_error_after_commit(
@@ -2715,7 +2842,7 @@ fn set_permission(state: &mut Suite, permission: &str) -> Result<(), String> {
         active.shell_granted = false;
         active.search_granted = false;
         active.search_permission_revision += 1;
-        if permission == "full" {
+        if permission == "full" && active.live() {
             if let Some((_, sender)) = active.pending.take() {
                 let _ = sender.send(true);
             }
@@ -2732,10 +2859,23 @@ fn resolve(
     owner: &str,
 ) -> Result<(), String> {
     let mut state = state.lock().map_err(|_| "state-unavailable")?;
+    if hosted::is_hosted_task(&state, task_id) {
+        return Err("hosted-task-requires-turn-control".into());
+    }
+    resolve_pending_approval(&mut state, task_id, approval_id, allow, owner)
+}
+
+fn resolve_pending_approval(
+    state: &mut Suite,
+    task_id: &str,
+    approval_id: &str,
+    allow: bool,
+    owner: &str,
+) -> Result<(), String> {
     let active = state
         .active
         .get_mut(task_id)
-        .filter(|a| !a.cancelled && a.owner == owner)
+        .filter(|a| a.live() && a.owner == owner)
         .ok_or("task-not-active")?;
     if active.pending.as_ref().map(|p| p.0.as_str()) != Some(approval_id) {
         return Err("approval-not-pending".into());
@@ -2767,6 +2907,9 @@ fn cancel_task_for_owner(
     owner_label: &str,
 ) -> Result<String, String> {
     let mut locked = state.lock().map_err(|_| "state-unavailable")?;
+    if hosted::is_hosted_task(&locked, task_id) {
+        return Err("hosted-task-requires-turn-control".into());
+    }
     let suite_key = locked.directory.to_string_lossy().into_owned();
     let has_owned_task = locked
         .active
@@ -3001,6 +3144,9 @@ fn resolve_app_tool(
     owner: &str,
 ) -> Result<(), String> {
     let mut state = state.lock().map_err(|_| "state-unavailable".to_owned())?;
+    if hosted::is_hosted_task(&state, task_id) {
+        return Err("hosted-task-requires-turn-control".into());
+    }
     let tool = state
         .tasks
         .iter()
@@ -3012,7 +3158,7 @@ fn resolve_app_tool(
         let active = state
             .active
             .get_mut(task_id)
-            .filter(|a| !a.cancelled && a.owner == owner)
+            .filter(|a| a.live() && a.owner == owner)
             .ok_or("task-not-active".to_owned())?;
         if active
             .pending_host
@@ -3056,10 +3202,13 @@ fn claim_hatch_start(
     task_id: &str,
     request_id: &str,
 ) -> Result<app_tools::hatch_start::PreparedHatchStart, String> {
+    if hosted::is_hosted_task(state, task_id) {
+        return Err("hosted-task-requires-turn-control".into());
+    }
     let active = state
         .active
         .get(task_id)
-        .filter(|active| !active.cancelled && active.owner == "pet-chat")
+        .filter(|active| active.live() && active.owner == "pet-chat")
         .ok_or("task-not-active".to_owned())?;
     if active.pending_host.as_ref().map(|(id, _)| id.as_str()) != Some(request_id)
         || !state.tasks.iter().any(|task| {
@@ -3146,10 +3295,13 @@ fn claim_skill_run(
     ),
     String,
 > {
+    if hosted::is_hosted_task(state, task_id) {
+        return Err("hosted-task-requires-turn-control".into());
+    }
     let active = state
         .active
         .get(task_id)
-        .filter(|active| !active.cancelled && active.owner == "pet-chat")
+        .filter(|active| active.live() && active.owner == "pet-chat")
         .ok_or("task-not-active".to_owned())?;
     if active.pending_host.as_ref().map(|(id, _)| id.as_str()) != Some(request_id) {
         return Err("host-request-not-pending".to_owned());

@@ -39,6 +39,14 @@
 
 执行引擎可因其自身限制拒绝同时启动的请求。拒绝或容量错误写回对应会话。基础 Agent 不设置应用级跨会话调度队列，用户自行控制同时进行的工作及其范围；不提供共享工作区锁、文件 revision 冲突保护、自动 worktree 或其他并发文件保护。逐任务工具权限和审批照常执行。
 
+## 隔离开发实例的宿主轮次
+
+ZP-2026-0195.2 在应用进程内增加宿主轮次服务。调试构建使用非日常 identifier 并设置 `ZPET_HOSTED_CHAT=1` 时开放。两个聊天窗口可以调用 `chat_turn_submit`、`chat_turn_list` 和 `chat_turn_stop`。完整聊天窗另可调用 `chat_turn_resolve_approval` 和 `chat_turn_delete`。命令按实际 WebView 身份执行，套组、产品会话、尝试、原生任务与审批 ID 分别验证。窗口通过查询重新读取轮次，应用在窗口销毁后继续执行。
+
+`conversations/hosted-turns.sqlite` 在一次事务中确定套组与产品会话对应的 Pi ID、写入用户消息和提交 ID，并占用会话的唯一活动槽。重复提交返回原尝试当前状态，收到忙碌回执的入口可以保留草稿。显式重试使用新提交 ID 指定旧尝试，复用用户消息并分配新的尝试和原生任务。宿主确认写入后才派发 Pi。原生任务绑定在派发前落盘，审批等待由 broker 当前快照投影。进程重启将残留活动记录标为中断，读取记录不会重新派发。
+
+停止以尝试为单位，等 Pi 进程和原生任务完成清理后才释放活动槽。清理超时后轮次显示可重试的 `stop-failed`。套组交接沿用原生准入屏障，旧套组排空前 preferences 提交拒绝激活新套组。删除活动会话需携带确认时的尝试 ID，宿主确认清理后才删除。轮次服务、空闲查询和停止的入口见 [chat_turns](../../../src-tauri/src/commands/chat_turns.rs)。Pi 有效历史与正文恢复由 [.4](../../tasks/deferred/ZP-2026-0195.4-session-persistence-and-recovery.md) 承接，聊天窗、快捷输入及桌宠状态投影由 [.5](../../tasks/deferred/ZP-2026-0195.5-chat-and-pet-projections.md) 接入。
+
 ## 生命周期转换
 
 | 事件 | 目标转换 |

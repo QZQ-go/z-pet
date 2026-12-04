@@ -33,6 +33,20 @@ const toolResponse = (calls = [{ name: "create_text_file", arguments: JSON.strin
 };
 
 describe("Pi executor", () => {
+  it("passes the host session identity through the Pi Agent", async () => {
+    const request = {
+      ...input(), model: "gpt-4o", baseUrl: "https://api.openai.com/v1", apiKey: "sk-fixture-key",
+      providerId: "openai", apiFormat: "openai-responses", piSessionId: "pi-session-123",
+    };
+    const fetchImpl = vi.fn(async (_url, init) => {
+      expect(JSON.parse(init.body).prompt_cache_key).toBe(request.piSessionId);
+      return response(responsesTextStream("Finished."));
+    });
+    expect(await runTurn(request, () => {}, { fetchImpl })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(() => validateRequest({ ...request, piSessionId: "../../invalid" })).toThrow("invalid-request");
+  });
+
   it("captures the provider-facing body, tools and error evidence through a safe diagnostic sink", async () => {
     const lines = [];
     const diagnostic = createDiagnosticWriter({ mode: "detailed", write: (line) => lines.push(line) });

@@ -4,7 +4,7 @@ pub(crate) mod profile;
 pub mod runtime_lifecycle;
 
 use commands::{
-    ai, app_data_assets, app_update, assistant, backup, chat_database, diagnostics,
+    ai, app_data_assets, app_update, assistant, backup, chat_database, chat_turns, diagnostics,
     diagnostics_database, e2e, hatch_tasks, install_jobs, native_pet_surface, pet_management,
     preferences, presence, skills, suite_package, user_profile, window,
 };
@@ -538,6 +538,11 @@ pub fn run() {
                 assistant::assistant_deliver_inbox_payload,
                 assistant::assistant_write_inbox_status,
                 window::greet,
+                chat_turns::chat_turn_submit,
+                chat_turns::chat_turn_list,
+                chat_turns::chat_turn_stop,
+                chat_turns::chat_turn_resolve_approval,
+                chat_turns::chat_turn_delete,
                 commands::chat_event_relay::read_chat_event_relay_token,
                 commands::chat_event_relay::relay_chat_runtime_event,
                 commands::chat_event_relay::cancel_chat_runtime_handoff,
@@ -692,9 +697,11 @@ pub fn run() {
                 tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
             ) {
                 ai::shutdown_streams();
+                chat_turns::shutdown();
             }
             if matches!(event, tauri::RunEvent::Exit) {
                 ai::wait_for_stream_shutdown();
+                chat_turns::wait_for_shutdown();
                 // ZP-2026-0162：clean 标记只写在真实终止点。ExitRequested
                 // 可以被取消，不在此处置 true；重复 Exit 幂等。
                 runtime_lifecycle::mark_exit_complete();

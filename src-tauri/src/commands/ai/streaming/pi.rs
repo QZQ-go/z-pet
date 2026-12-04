@@ -2,11 +2,12 @@ use super::super::{
     pi_transport,
     types::{AiModelRequestOptions, AiTextOnlyChatMessage},
 };
-use super::{send, AiStreamEvent, StreamError};
+use super::{send, AiStreamEvent, StreamError, StreamEventSink};
 use crate::commands::assistant::TaskGuard;
 use crate::commands::diagnostics::append_native_diagnostic_event_with_payload;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
+#[cfg(test)]
 use tauri::ipc::Channel;
 use tokio::sync::watch;
 
@@ -36,7 +37,7 @@ fn trace_execution(execution_id: &str, state: &str, outcome: Option<&str>) {
 
 pub(super) async fn stream_request_with_preset(
     cancel: &mut watch::Receiver<bool>,
-    channel: &Channel<AiStreamEvent>,
+    channel: &dyn StreamEventSink,
     request_id: &str,
     model: &str,
     key: String,
@@ -61,23 +62,45 @@ pub(super) async fn stream_request_with_preset(
         .as_ref()
         .map(|task| {
             let compact = app_tools
-                && model_request_options.context_window.is_some_and(|window| window <= 32_768);
+                && model_request_options
+                    .context_window
+                    .is_some_and(|window| window <= 32_768);
             task.capability_context(compact)
         })
         .unwrap_or_default();
-    let stream = tokio::select! {
-        biased;
-        _ = cancel.changed() => return Err(StreamError::Cancelled),
-        // ZP-2026-0159 B: the host gates image tools on explicit route vision
-        // metadata before the worker ever declares them to the model.
-        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream_with_route(model, key, messages, tools, task.is_some(), pet_feedback, app_tools, image_tools, image_analysis_ready, base, &context, service_preset_id, credential_policy, provider_id, api_format, model_request_options)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
-    };
+    let stream = pi_transport::start_stream_with_route(
+        model,
+        key,
+        messages,
+        tools,
+        task.is_some(),
+        pet_feedback,
+        app_tools,
+        image_tools,
+        image_analysis_ready,
+        base,
+        &context,
+        service_preset_id,
+        credential_policy,
+        provider_id,
+        api_format,
+        model_request_options,
+        Some(cancel),
+    )
+    .await
+    .map_err(|error| {
+        if error.kind == "cancelled" {
+            StreamError::Cancelled
+        } else {
+            StreamError::Native(error)
+        }
+    })?;
     forward_stream(cancel, channel, request_id, stream, task).await
 }
 
 async fn forward_stream(
     cancel: &mut watch::Receiver<bool>,
-    channel: &Channel<AiStreamEvent>,
+    channel: &dyn StreamEventSink,
     request_id: &str,
     mut stream: pi_transport::TextStream,
     mut task: Option<&mut TaskGuard>,
@@ -92,16 +115,17 @@ async fn forward_stream(
     .await;
     if result.is_err() {
         if let Some(task) = task {
-            task.close_process_sessions().await;
+            tokio::join!(task.close_process_sessions(), stream.cancel());
+        } else {
+            stream.cancel().await;
         }
-        stream.cancel().await;
     }
     result
 }
 
 async fn forward_items(
     cancel: &mut watch::Receiver<bool>,
-    channel: &Channel<AiStreamEvent>,
+    channel: &dyn StreamEventSink,
     request_id: &str,
     stream: &mut pi_transport::TextStream,
     task: Option<&mut TaskGuard>,
@@ -455,7 +479,7 @@ impl DailyOperation {
 }
 
 fn daily_execution(
-    channel: &Channel<AiStreamEvent>,
+    channel: &dyn StreamEventSink,
     request_id: &str,
     id: &str,
     outcome: Option<&str>,
@@ -591,15 +615,14 @@ mod tests {
     async fn forwards_existing_channel_events_and_one_completion() {
         let (_sender, mut cancel) = watch::channel(false);
         let (channel, mut events) = channel();
-        forward_stream(
-            &mut cancel,
-            &channel,
-            "pi-request",
-            pi_transport::tests::fixture("ok").await,
-            None,
-        )
-        .await
-        .unwrap();
+        let stream = pi_transport::tests::fixture("ok").await;
+        #[cfg(unix)]
+        let pid = pi_transport::tests::child_pid(&stream);
+        forward_stream(&mut cancel, &channel, "pi-request", stream, None)
+            .await
+            .unwrap();
+        #[cfg(unix)]
+        pi_transport::tests::assert_process_reaped(pid).await;
         let delta = events.try_recv().unwrap();
         assert_eq!(delta["requestId"], "pi-request");
         assert_eq!(delta["type"], "text-delta");

@@ -19,7 +19,7 @@ use tokio::process::{Child, ChildStdin, ChildStdout};
 // v10 adds reasoning intensity. v11 expands the bounded reasoning levels and
 // adds manual mappings, toggle and budget. Native, worker and runtime manifest
 // must move together (`ops/pi/protocol-versions.mjs`).
-pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 11;
+pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 12;
 const MAX_REQUEST_BYTES: usize = 512 * 1024;
 const MAX_FRAME_BYTES: u64 = 64 * 1024;
 // Tool arguments can contain 256 KiB of text; JSON escaping expands it up to sixfold.
@@ -949,6 +949,14 @@ fn request_with_route(
     if let Some(service_preset_id) = service_preset_id.filter(|value| !value.trim().is_empty()) {
         payload["servicePresetId"] = json!(service_preset_id);
     }
+    if let Some(pi_session_id) = &model_request_options.pi_session_id {
+        if pi_session_id.is_empty() || pi_session_id.len() > 128
+            || !pi_session_id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        {
+            return Err(AiNativeChatError::with_stage("invalid-pi-session-id", "request-build"));
+        }
+        payload["piSessionId"] = json!(pi_session_id);
+    }
     if let Some(context_window) = model_request_options.context_window.filter(|value| *value > 0) {
         payload["modelContextWindow"] = json!(context_window);
     }
@@ -1420,14 +1428,30 @@ impl TextStream {
         app_tools: bool,
     ) -> Result<Self, AiNativeChatError> {
         let mut stream = Self::launch(node, script, file_tools, pet_feedback, app_tools).await?;
-        let stdin = stream.stdin.as_mut().ok_or_else(unavailable)?;
-        stdin.write_all(request).await.map_err(|_| unavailable())?;
-        stdin.write_all(b"\n").await.map_err(|_| unavailable())?;
-        stdin.flush().await.map_err(|_| unavailable())?;
+        stream.write_request(request).await?;
         Ok(stream)
     }
 
+    async fn write_request(&mut self, request: &[u8]) -> Result<(), AiNativeChatError> {
+        let stdin = self.stdin.as_mut().ok_or_else(unavailable)?;
+        stdin.write_all(request).await.map_err(|_| unavailable())?;
+        stdin.write_all(b"\n").await.map_err(|_| unavailable())?;
+        stdin.flush().await.map_err(|_| unavailable())
+    }
+
     async fn launch(
+        node: &Path,
+        script: &Path,
+        file_tools: bool,
+        pet_feedback: bool,
+        app_tools: bool,
+    ) -> Result<Self, AiNativeChatError> {
+        let mut stream = Self::spawn_child(node, script, file_tools, pet_feedback, app_tools)?;
+        stream.await_ready().await?;
+        Ok(stream)
+    }
+
+    fn spawn_child(
         node: &Path,
         script: &Path,
         file_tools: bool,
@@ -1464,7 +1488,7 @@ impl TextStream {
         });
         let stdout = child.stdout.take().ok_or_else(unavailable)?;
         let stdin = child.stdin.take().ok_or_else(unavailable)?;
-        let mut stream = Self {
+        Ok(Self {
             stderr_task,
             child,
             stdout: BufReader::new(stdout),
@@ -1483,13 +1507,16 @@ impl TextStream {
             bytes: 0,
             frames: 0,
             finished: false,
-        };
-        let ready = stream.frame().await.map_err(|mut e| {
+        })
+    }
+
+    async fn await_ready(&mut self) -> Result<(), AiNativeChatError> {
+        let ready = self.frame().await.map_err(|mut e| {
             e.failure_stage = "worker-start".into();
             e
         });
         if ready.is_err() {
-            stream.drain_stderr().await;
+            self.drain_stderr().await;
         }
         match ready?.event {
             Event::Ready { sdk, node }
@@ -1502,7 +1529,7 @@ impl TextStream {
                 ))
             }
         }
-        Ok(stream)
+        Ok(())
     }
 
     async fn frame(&mut self) -> Result<Frame, AiNativeChatError> {
@@ -1781,10 +1808,19 @@ impl TextStream {
     }
 
     pub(super) async fn cancel(&mut self) {
-        self.finished = true;
         self.pending_tool = None;
         self.stdin.take();
-        let _ = self.child.kill().await;
+        while !self.finished {
+            if self.child.try_wait().is_ok_and(|status| status.is_some())
+                || self.child.kill().await.is_ok()
+            {
+                self.finished = true;
+                break;
+            }
+            // An unconfirmed exit must keep ownership of the child. The host can
+            // time out waiting without releasing the turn's active slot.
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
         self.drain_stderr().await;
     }
 
@@ -1900,6 +1936,7 @@ pub(super) async fn analyze_image_with_route(
             &route.provider_id,
             &route.api_format,
             AiModelRequestOptions::default(),
+            None,
         )
         .await?;
         let mut text = String::new();
@@ -1960,6 +1997,7 @@ pub(super) async fn start_stream_with_route(
     provider_id: &str,
     api_format: &str,
     model_request_options: AiModelRequestOptions,
+    cancel: Option<&mut tokio::sync::watch::Receiver<bool>>,
 ) -> Result<TextStream, AiNativeChatError> {
     let bytes = request_with_route(
         model,
@@ -1980,7 +2018,41 @@ pub(super) async fn start_stream_with_route(
         model_request_options,
     )?;
     let (node, script) = super::pi_runtime::resolve().await?;
-    TextStream::spawn(&node, &script, &bytes, file_tools, pet_feedback, app_tools).await
+    let Some(cancel) = cancel else {
+        return TextStream::spawn(&node, &script, &bytes, file_tools, pet_feedback, app_tools).await;
+    };
+    start_observed_stream(&node, &script, &bytes, file_tools, pet_feedback, app_tools, cancel).await
+}
+
+async fn start_observed_stream(
+    node: &Path,
+    script: &Path,
+    bytes: &[u8],
+    file_tools: bool,
+    pet_feedback: bool,
+    app_tools: bool,
+    cancel: &mut tokio::sync::watch::Receiver<bool>,
+) -> Result<TextStream, AiNativeChatError> {
+    let cancelled = || AiNativeChatError::with_stage("cancelled", "worker-start");
+    if *cancel.borrow() {
+        return Err(cancelled());
+    }
+    let mut stream = TextStream::spawn_child(node, script, file_tools, pet_feedback, app_tools)?;
+    // Keep ownership outside the timed/cancellable future so startup failure
+    // and stop both wait for a worker that was already spawned.
+    let ready = tokio::select! {
+        biased;
+        _ = cancel.changed() => Err(cancelled()),
+        result = tokio::time::timeout(Duration::from_secs(120), async {
+            stream.await_ready().await?;
+            stream.write_request(bytes).await
+        }) => result.unwrap_or_else(|_| Err(AiNativeChatError::with_stage("request-timeout", "worker-start"))),
+    };
+    if let Err(error) = ready {
+        stream.cancel().await;
+        return Err(error);
+    }
+    Ok(stream)
 }
 
 pub(super) async fn complete_text_chat_with_route(
@@ -2017,6 +2089,7 @@ pub(super) async fn complete_text_chat_with_route(
             provider_id,
             api_format,
             model_request_options,
+            None,
         )
         .await?;
         let mut text = String::new();

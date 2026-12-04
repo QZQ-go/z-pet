@@ -282,7 +282,7 @@ impl ProcessSessions {
         let active = locked
             .active
             .get(task_id)
-            .filter(|active| !active.cancelled)
+            .filter(|active| active.live())
             .ok_or("cancelled")?;
         let operation_id = format!("operation-{task_id}-{}", active.attempts);
         locked.task_mut(task_id)?.operations.push(Operation {

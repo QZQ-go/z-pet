@@ -497,13 +497,44 @@ pub(crate) fn chat_update_session_title(
     })
 }
 
+pub(crate) fn validate_hosted_conversation(conversation_id: &str, suite_id: &str) -> Result<(), String> {
+    let connection = open_chat_database_connection()?;
+    match hosted_conversation_suite(&connection, conversation_id)? {
+        Some(Some(owner)) if owner == suite_id => Ok(()),
+        _ => Err("hosted-conversation-not-found".into()),
+    }
+}
+
+fn hosted_conversation_suite(connection: &rusqlite::Connection, conversation_id: &str) -> Result<Option<Option<String>>, String> {
+    use rusqlite::OptionalExtension;
+    connection.query_row(
+        "SELECT suite_id FROM chat_sessions WHERE id = ?1",
+        [conversation_id],
+        |row| row.get(0),
+    ).optional().map_err(|error| error.to_string())
+}
+
+pub(crate) fn delete_hosted_conversation(conversation_id: &str, suite_id: &str) -> Result<(), String> {
+    let mut connection = open_chat_database_connection()?;
+    match hosted_conversation_suite(&connection, conversation_id)? {
+        Some(Some(owner)) if owner == suite_id => delete_chat_session(&mut connection, conversation_id),
+        Some(_) => Err("hosted-conversation-not-found".into()),
+        None => Ok(()),
+    }
+}
+
 #[tauri::command]
 pub(crate) fn chat_delete_session(
     input: ChatDeleteSessionInput,
 ) -> Result<(), String> {
     run_chat_database_command("chat_delete_session", None, || {
+        let _lifecycle = crate::commands::suite_lifecycle::write_guard();
         let mut connection = open_chat_database_connection()?;
-        delete_chat_session(&mut connection, &input.session_id)
+        let session_id = sanitize::sanitize_required_string(&input.session_id, "Invalid chat session id")?;
+        if let Some(Some(suite_id)) = hosted_conversation_suite(&connection, &session_id)? {
+            crate::commands::chat_turns::guard_legacy_delete(&suite_id, &session_id)?;
+        }
+        delete_chat_session(&mut connection, &session_id)
     })
 }
 

@@ -4,12 +4,14 @@ mod connection_tests;
 pub(crate) mod credentials;
 mod discovery;
 #[cfg(test)]
-mod loopback_tests;
+pub(crate) mod loopback_tests;
 mod messages;
 mod pi_runtime;
 mod pi_transport;
 #[cfg(test)]
 pub(super) use pi_transport::WORKER_PROTOCOL_VERSION;
+#[cfg(test)]
+pub(crate) use pi_transport::tests::responses_stream;
 mod response_budget;
 mod routing;
 mod streaming;
@@ -24,6 +26,7 @@ pub(crate) use streaming::{
     is_suite_stream_request_active, shutdown_streams, wait_for_stream_shutdown,
     wait_for_suite_stream_request_drain,
 };
+pub(crate) use streaming::{run_hosted_pi, HostedPiRoute};
 #[cfg(test)]
 pub(crate) use streaming::{cancellation_reason, register_test_stream_for_suite};
 
@@ -199,6 +202,7 @@ pub(crate) async fn ai_stream_text_chat(
         model_supports_images,
         image_analysis,
         types::AiModelRequestOptions {
+            pi_session_id: None,
             context_window: model_context_window,
             max_output_tokens: model_max_output_tokens,
             reasoning,
@@ -272,6 +276,7 @@ pub(crate) async fn ai_complete_text_chat(
         messages,
         service_preset_id,
         types::AiModelRequestOptions {
+            pi_session_id: None,
             context_window: model_context_window,
             max_output_tokens: model_max_output_tokens,
             reasoning,

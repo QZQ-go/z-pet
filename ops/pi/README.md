@@ -64,7 +64,7 @@ cannot borrow resources or sidecars from the original checkout.
 
 ## Manifest Contract
 
-`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 11`,
+`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 12`,
 `sdkVersion: "1.5.2"`, `entrypoint: "worker.mjs"`, `platform: "darwin"` or `"win32"`, and
 `node` contains the override compatibility range (`minVersion: "22.19.0"`,
 `supportedMajors: [22, 24]`) and on supported builds `bundled: true`, exact `version`, Rust
@@ -86,7 +86,8 @@ runtime lookup paths. There are no build timestamps or machine paths, so the
 same target, lockfile and input bytes produce identical output.
 
 `worker.mjs` communicates with its host using bounded JSONL over stdin/stdout.
-Protocol v6 declares `fileTools`, `webSearch`, `assistantContext`, `petFeedback`, and `appTools` independently.
+The protocol declares `fileTools`, `webSearch`, `assistantContext`, `petFeedback`, and `appTools` independently.
+For host-owned turns, v12 carries an optional `piSessionId` assigned by the host and passed to the Pi Agent.
 The host supplies the current suite workspace and permission context; this never
 comes from imported persona or file contents. The primary operations match Pi's
 `read`, `write`, `edit`, `bash`, `grep`, `find`, and `ls` surface. Native owns

@@ -1529,6 +1529,7 @@ async fn live_pi_opencode_go_chat() {
             "openai-compatible",
             "openai-chat-completions",
             Default::default(),
+            None,
         )
         .await
         .unwrap();
@@ -1700,6 +1701,40 @@ async fn worker_spawn_error_has_native_cause_and_stage() {
     .unwrap();
     assert_eq!(error.kind, "pi-spawn-failed");
     assert_eq!(error.failure_stage, "worker-start");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn hosted_stop_during_handshake_confirms_worker_exit() {
+    let directory = tempfile::tempdir().unwrap();
+    let script = directory.path().join("stall-ready.mjs");
+    let pid_path = directory.path().join("worker.pid");
+    std::fs::write(&script, r#"
+import {writeFileSync} from 'node:fs';
+writeFileSync('worker.pid', String(process.pid));
+setInterval(() => {}, 1000);
+"#).unwrap();
+    let (sender, mut cancel) = tokio::sync::watch::channel(false);
+    let (result, pid) = tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(
+            start_observed_stream(Path::new("node"), &script, b"{}", false, false, false, &mut cancel),
+            async {
+                let pid = loop {
+                    if let Ok(contents) = std::fs::read_to_string(&pid_path) {
+                        if let Ok(pid) = contents.parse::<i32>() {
+                            break pid;
+                        }
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                };
+                sender.send(true).unwrap();
+                pid
+            },
+        )
+    }).await.expect("stop should settle a stalled handshake");
+    assert_eq!(result.err().unwrap().kind, "cancelled");
+    assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+    assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
 }
 
 async fn search_fixture(arguments: Value, enabled: bool) -> (TextStream, std::path::PathBuf) {
@@ -2087,7 +2122,7 @@ async fn dropped_operation_kills_and_reaps_worker_before_and_after_ready() {
     }
 }
 
-fn responses_stream(text: &str, terminal: bool) -> String {
+pub(crate) fn responses_stream(text: &str, terminal: bool) -> String {
     let item = json!({"type":"message","id":"msg_host","role":"assistant","status":"completed",
         "content":[{"type":"output_text","text":text,"annotations":[]}]});
     let mut events = vec![
@@ -2210,6 +2245,7 @@ async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
             max_output_tokens: Some(48_000),
             ..AiModelRequestOptions::default()
         },
+        None,
     )
     .await
     .unwrap();
@@ -2360,6 +2396,7 @@ async fn bundled_single_model_ag_overrides_share_the_compatible_connection_route
         "openai-compatible",
         "anthropic-messages",
         Default::default(),
+        None,
     )
     .await
     .unwrap();
@@ -2427,6 +2464,7 @@ async fn bundled_single_model_ag_overrides_share_the_compatible_connection_route
         "openai-compatible",
         "gemini-generate-content",
         Default::default(),
+        None,
     )
     .await
     .unwrap();

@@ -313,7 +313,7 @@ impl TaskGuard {
     pub(crate) fn public_image_candidate(&self, source_url: &Url, url: &Url) -> bool {
         self.state.lock().is_ok_and(|state| {
             state.active.get(&self.id).is_some_and(|active| {
-                !active.cancelled
+                active.live()
                     && active
                         .public_image_candidates
                         .contains(&(source_url.to_string(), url.to_string()))
@@ -379,7 +379,7 @@ impl TaskGuard {
                 biased;
                 _ = cancel.changed() => {
                     request.record_failure("cancelled");
-                    self.finish("cancelled");
+                    self.observed_cancellation();
                     return Err(fail("cancelled"));
                 }
                 answer = receiver => answer.unwrap_or(false),
@@ -418,7 +418,7 @@ impl TaskGuard {
         let active = state
             .active
             .get_mut(&self.id)
-            .filter(|active| !active.cancelled)
+            .filter(|active| active.live())
             .ok_or("cancelled")?;
         if active.owner != "pet-chat" {
             return Err("public-web-unavailable");
@@ -512,7 +512,7 @@ impl PreparedPublicRequest {
         let active = state
             .active
             .get(&self.task_id)
-            .filter(|active| !active.cancelled)
+            .filter(|active| active.live())
             .ok_or("cancelled")?;
         if self.tool == PublicTool::Import && active.read_only {
             return Err("user-read-only");
