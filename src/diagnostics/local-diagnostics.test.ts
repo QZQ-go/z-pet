@@ -257,6 +257,66 @@ describe("local diagnostics", () => {
 		});
 	});
 
+	it("classifies Window errors correctly and bounds repeated renderer writes", () => {
+		const listeners = new Map<string, EventListener>();
+		const storage = new MemoryStorage();
+		const persistEvent = vi.spyOn(storage, "setItem");
+		const store = createLocalDiagnosticStore({
+			createId: (() => { let id = 0; return () => `event-window-${++id}`; })(),
+		now: () => new Date("2026-06-02T00:00:00.000Z"),
+			storage,
+	});
+		const appendNative = vi.fn<() => Promise<void>>(() => Promise.resolve());
+		installRendererDiagnostics({
+			surface: "chat",
+			store,
+			appendNative,
+			windowObject: {
+				addEventListener(type: string, listener: EventListener) {
+					listeners.set(type, listener);
+				},
+				removeEventListener(type: string) {
+					listeners.delete(type);
+				},
+			},
+		});
+
+		let currentTime = 1_000;
+		vi.spyOn(Date, "now").mockImplementation(() => currentTime);
+		const reportWindowError = () => listeners.get("error")?.({
+			message: "ResizeObserver loop completed with undelivered notifications",
+			error: new Error("ResizeObserver loop completed with undelivered notifications"),
+			filename: "C:\\Users\\example\\app.js",
+			lineno: 42,
+			colno: 7,
+			target: { nodeName: "Window" },
+		} as unknown as ErrorEvent);
+
+		reportWindowError();
+		for (let index = 0; index < 120; index += 1) reportWindowError();
+
+		expect(store.listRecent()).toHaveLength(1);
+		expect(store.listRecent()[0]).toMatchObject({
+			category: "renderer-error",
+			severity: "error",
+			message: "ResizeObserver loop completed with undelivered notifications",
+			payload: { filename: "[redacted]", lineno: 42, colno: 7 },
+		});
+		expect(store.listRecent()[0]?.stack).toContain("Error: ResizeObserver loop completed");
+		expect(JSON.stringify(store.listRecent())).not.toContain("example");
+		expect(appendNative).toHaveBeenCalledTimes(1);
+		expect(persistEvent).toHaveBeenCalledTimes(1);
+
+		currentTime += 5_000;
+		reportWindowError();
+		expect(store.listRecent()).toHaveLength(2);
+		expect(store.listRecent()[1]?.payload?.suppressedCount).toBe(120);
+		expect(appendNative).toHaveBeenCalledTimes(2);
+		expect(persistEvent).toHaveBeenCalledTimes(2);
+
+		vi.restoreAllMocks();
+	});
+
 	it("records resource load failures without the full URL", () => {
 		const listeners = new Map<string, EventListener>();
 		const store = createLocalDiagnosticStore({
@@ -277,7 +337,7 @@ describe("local diagnostics", () => {
 			},
 		});
 
-		const image = { localName: "img", nodeName: "IMG" };
+		const image = { nodeType: 1, localName: "img", nodeName: "IMG" };
 		listeners.get("error")?.({
 			message: "",
 			error: null,

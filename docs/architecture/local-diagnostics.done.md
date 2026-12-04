@@ -182,6 +182,8 @@ node ops/read-chat-diagnostics.mjs --request chat-<UUID> --details --json
 
 renderer 全局异常由 `src/main.ts` 安装 `installRendererDiagnostics()` 捕获 `window.error` 与 `unhandledrejection`，并按 `view` query 标记 surface。
 
+`window.error` 监听在 capture 阶段注册，只把具有 DOM `nodeType === 1` 的目标记为资源加载失败；Window 等其他目标保留窗口异常的 message、stack 与位置摘要。相同脱敏签名的 renderer error 在 5 秒内只保留首次事件，每 5 秒最多追加一条带 `suppressedCount` 的汇总事件；本地 buffer 与 native SQLite 写入共用这一限频边界，签名数量有界。
+
 renderer 非全局 producer 通过 `src/diagnostics/local-diagnostic-producer.ts` 写入。当前已接入：
 
 - `src/shell/pet-chat-window.ts`、`src/shell/pet-console-window.ts`：辅助窗口创建失败与 browser fallback

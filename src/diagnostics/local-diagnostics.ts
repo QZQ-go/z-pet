@@ -138,6 +138,8 @@ export interface CreateLocalDiagnosticCopyOptions {
 
 const DEFAULT_DIAGNOSTIC_CAPACITY = 200;
 const DEFAULT_DIAGNOSTIC_STORAGE_KEY = "z-pet:local-diagnostic-events";
+const REPEATED_RENDERER_ERROR_INTERVAL_MS = 5_000;
+const MAX_TRACKED_RENDERER_ERROR_SIGNATURES = 100;
 const SECRET_KEY_PATTERN =
 	/(api[-_ ]?key|authorization|token|secret|credential|password)/i;
 const SENSITIVE_VALUE_PATTERN =
@@ -709,6 +711,9 @@ function resourceErrorTargetType(event: ErrorEvent): string | null {
 	}
 
 	const element = target as Element;
+	if (element.nodeType !== 1) {
+		return null;
+	}
 	const name =
 		typeof element.localName === "string" && element.localName
 			? element.localName
@@ -716,7 +721,28 @@ function resourceErrorTargetType(event: ErrorEvent): string | null {
 				? element.nodeName
 				: "";
 
-	return name ? name.toLowerCase() : "element";
+	return name ? name.toLowerCase() : null;
+}
+
+interface RepeatedRendererErrorState {
+	lastRecordedAt: number;
+	suppressedCount: number;
+}
+
+function rendererErrorSignature(input: AppendLocalDiagnosticEventInput): string {
+	const payload = input.payload
+		? Object.fromEntries(Object.entries(input.payload)
+			.sort(([left], [right]) => left.localeCompare(right))
+			.map(([key, value]) => [key, sanitizePayloadValue(key, value)]))
+		: undefined;
+	return JSON.stringify([
+		input.surface,
+		input.category,
+		sanitizeText(input.message),
+		sanitizeText(input.reason ?? ""),
+		sanitizeStack(input.stack),
+		payload,
+	]);
 }
 
 export function installRendererDiagnostics({
@@ -741,12 +767,44 @@ export function installRendererDiagnostics({
 		}
 	}
 
+	const repeatedRendererErrors = new Map<string, RepeatedRendererErrorState>();
+	function appendRepeatedRendererError(input: AppendLocalDiagnosticEventInput): void {
+		const signature = rendererErrorSignature(input);
+		const recordedAt = Date.now();
+		const previous = repeatedRendererErrors.get(signature);
+		if (previous && recordedAt - previous.lastRecordedAt < REPEATED_RENDERER_ERROR_INTERVAL_MS) {
+			previous.suppressedCount += 1;
+			repeatedRendererErrors.delete(signature);
+			repeatedRendererErrors.set(signature, previous);
+			return;
+		}
+
+		repeatedRendererErrors.delete(signature);
+		repeatedRendererErrors.set(signature, {
+			lastRecordedAt: recordedAt,
+			suppressedCount: 0,
+		});
+		while (repeatedRendererErrors.size > MAX_TRACKED_RENDERER_ERROR_SIGNATURES) {
+			const oldestSignature = repeatedRendererErrors.keys().next().value;
+			if (oldestSignature === undefined) break;
+			repeatedRendererErrors.delete(oldestSignature);
+		}
+
+		const suppressedCount = previous?.suppressedCount ?? 0;
+		append(suppressedCount > 0
+			? {
+				...input,
+				payload: { ...input.payload, suppressedCount },
+			}
+			: input);
+	}
+
 	function handleWindowError(event: ErrorEvent): void {
 		const resourceType = resourceErrorTargetType(event);
 		if (resourceType) {
 			// Resource load failures: keep only the element kind and phase;
 			// the full resource URL must not enter the low-sensitivity event.
-			append({
+			appendRepeatedRendererError({
 				source: "renderer",
 				surface,
 				category: "renderer-resource-error",
@@ -761,7 +819,7 @@ export function installRendererDiagnostics({
 		}
 
 		const errorSummary = stringifyUnknownError(event.error);
-		append({
+		appendRepeatedRendererError({
 			source: "renderer",
 			surface,
 			category: "renderer-error",
@@ -780,7 +838,7 @@ export function installRendererDiagnostics({
 
 	function handleUnhandledRejection(event: PromiseRejectionEvent): void {
 		const errorSummary = stringifyUnknownError(event.reason);
-		append({
+		appendRepeatedRendererError({
 			source: "renderer",
 			surface,
 			category: "renderer-unhandled-rejection",
@@ -794,7 +852,7 @@ export function installRendererDiagnostics({
 		});
 	}
 
-	windowObject.addEventListener("error", handleWindowError as EventListener);
+	windowObject.addEventListener("error", handleWindowError as EventListener, true);
 	windowObject.addEventListener(
 		"unhandledrejection",
 		handleUnhandledRejection as EventListener,
@@ -804,6 +862,7 @@ export function installRendererDiagnostics({
 		windowObject.removeEventListener(
 			"error",
 			handleWindowError as EventListener,
+			true,
 		);
 		windowObject.removeEventListener(
 			"unhandledrejection",
