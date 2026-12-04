@@ -8,7 +8,6 @@ import { escapeHtml } from "./rendering";
 import { renderPetUiSearchFieldIcon } from "./search-field";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import type { AiSettingsConfiguration } from "../ai/ai-settings-store";
-import { redactAiConnectionBaseURL } from "../ai/ai-connection-diagnostic";
 
 const RECOMMENDED_PRESET_IDS: readonly AiServicePresetId[] = [
 	"deepseek",
@@ -105,8 +104,10 @@ export function renderAiServicePresetChooser(configurations: readonly AiSettings
 				const baseName = configuration.serviceName || configuration.providerId;
 				const duplicateServices = configurations.filter((candidate) => (candidate.serviceName || candidate.providerId) === baseName);
 				const name = duplicateServices.length > 1 ? `${baseName} · 账号 ${duplicateServices.findIndex((candidate) => candidate.id === configuration.id) + 1}` : baseName;
-				const address = redactAiConnectionBaseURL(configuration.baseURL) ?? "默认地址";
-				return `<button class="pet-ai-service-preset-card" type="button" data-ai-saved-service-choose="${escapeHtml(configuration.id)}" data-ai-service-preset-search-text="${escapeHtml(`${name} ${configuration.modelIds.join(" ")} ${address}`.toLowerCase())}"><span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(name.slice(0, 1))}</span><span>${escapeHtml(name)}<small>${escapeHtml(address)} · ${configuration.models.filter((model) => model.added ?? model.enabled).length} 个模型</small></span><span class="pet-ai-service-preset-card__arrow" aria-hidden="true">›</span></button>`;
+				const modelCount = configuration.models.filter((model) => model.added ?? model.enabled).length;
+				// 已保存服务只靠名称与模型数辨认，不展示 API 地址：地址属于选定服务后的表单，
+				// 摆在这里只会把卡片挤成多行；搜索索引同样只覆盖名称与模型 ID。
+				return `<button class="pet-ai-service-preset-card" type="button" data-ai-saved-service-choose="${escapeHtml(configuration.id)}" data-ai-service-preset-search-text="${escapeHtml(`${name} ${configuration.modelIds.join(" ")}`.toLowerCase())}"><span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(name.slice(0, 1))}</span><span>${escapeHtml(name)}<small class="pet-ai-service-preset-card__count"> · ${modelCount} 个模型</small></span><span class="pet-ai-service-preset-card__arrow" aria-hidden="true">›</span></button>`;
 			}).join("")}</div></section>` : ""}
 			<section class="pet-ai-provider-picker__group pet-ai-provider-picker__group--recommended" data-ai-service-preset-group data-ai-service-preset-recommended-group aria-label="推荐服务">
 				<h4>推荐服务</h4>

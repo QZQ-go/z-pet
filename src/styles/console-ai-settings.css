@@ -985,6 +985,14 @@ details.pet-ai-config-form-section > summary::-webkit-details-marker {
   background: var(--pet-ui-surface-strong);
 }
 
+/* 已保存服务行的模型数：与「管理服务商」行的计数同样降权，窄卡片时整体换行不拆开。 */
+.pet-ai-service-preset-card__count {
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .pet-ai-service-preset-card__recommendation {
   --pet-ui-tag-bg: var(--pet-ui-action-selected-bg);
   --pet-ui-tag-color: var(--pet-ui-action-selected-text);
