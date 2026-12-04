@@ -1093,9 +1093,9 @@ export function mountAiSettingsPanelInteractions({
 			setIsDiscoveringAiModels(discovering);
 			const refresh = root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]");
 			if (refresh) {
-				const unsupported = (aiSettingsFormDraft.modelDiscovery ?? getServicePresetForSettings(aiSettingsFormDraft).modelDiscovery)?.type === "none";
-				refresh.disabled = discovering || unsupported;
-				refresh.textContent = discovering ? "刷新中…" : unsupported ? "手动管理" : "刷新模型";
+				// 不支持远端发现的服务不渲染刷新入口；按钮存在即表示当前路线支持。
+				refresh.disabled = discovering;
+				refresh.textContent = discovering ? "刷新中…" : "刷新模型";
 			}
 		},
 		syncMarkupPreservingDialogScroll,

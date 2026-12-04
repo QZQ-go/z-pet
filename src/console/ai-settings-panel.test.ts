@@ -2259,14 +2259,13 @@ describe("ai-settings-panel", () => {
 
 		openAiPanel(root);
 		openAiSettingsFormForPreset(root, "anthropic");
-		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
 
 		expect(calls).toEqual([]);
 		expect(getAiModelOptionValues(root)).toEqual([
 			"claude-sonnet-4-6",
 			"claude-haiku-4-5",
 		]);
-		expect(root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.disabled).toBe(true);
+		expect(root.querySelector("[data-ai-model-discovery-refresh]")).toBeNull();
 		const manualInput = root.querySelector<HTMLTextAreaElement>("[data-ai-model-list-input]");
 		const useModelAction = root.querySelector<HTMLButtonElement>("[data-ai-model-list-add]");
 		if (!manualInput || !useModelAction) throw new Error("Expected manual model controls to mount");
@@ -4766,7 +4765,7 @@ describe("ai-settings-panel", () => {
 		]);
 	});
 
-	it("shows manual model management for services without model discovery", async () => {
+	it("hides the refresh action for services without model discovery", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
@@ -4797,16 +4796,10 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openSavedModelAdder(root);
 
-		const refreshAction = root.querySelector<HTMLButtonElement>(
-			"[data-ai-model-discovery-refresh]",
-		);
-		expect(refreshAction?.disabled).toBe(true);
-		expect(refreshAction?.textContent).toContain("手动管理");
+		expect(root.querySelector("[data-ai-model-discovery-refresh]")).toBeNull();
 		expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
 			"可选择推荐模型或手动添加。",
 		);
-
-		refreshAction?.click();
 		expect(calls).toEqual([]);
 	});
 
