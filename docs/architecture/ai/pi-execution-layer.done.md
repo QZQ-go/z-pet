@@ -74,6 +74,8 @@ Pi 1.5.2 运行时 manifest 精确记录构建时实际参与 bundle 的 37 个 
 
 ## 请求与进程生命周期
 
+`ai_stream_text_chat` 在诊断 scope 外用 `Box::pin` 将流式聊天 future 放到堆上，使 Tauri 在 Windows UI 线程提交异步任务时只传递轻量的命令状态。完整聊天和快捷输入共用该入口。排查请求尚未发出就发生的 Windows 栈溢出时，应使用 release 构建复测。
+
 每次请求启动一个可信 Node 子进程；cwd 为执行资源目录。通过 stdin 传入一次请求和工具结果，stdout 仅为严格 JSONL。debug 原生流式请求或 Pi operation 开启独立详细日志时，宿主显式设置 worker 的 `ZPET_CHAT_DIAGNOSTICS=detailed` 并接收受限 stderr；其他情况下 stderr 丢弃。清空继承环境，只保留必要 OS 路径和临时目录变量，不继承 `NODE_OPTIONS`、其他 provider 凭据或代理配置。
 
 模型活跃等待预算 120 秒，native 审批与工具 RPC 等待不消耗这项预算。Node 版本探测另有限时 3 秒且包含在请求时限内。请求上限为 512 KiB / 128 消息，普通帧上限为 64 KiB，工具调用帧上限为 2 MiB，以容纳写入参数的 JSON 转义。worker 到宿主的累计输出上限为 4 MiB / 65536 帧。聊天协议 v11 可接收模型配置的上下文窗口、最大输出与可选的思考强度、开关或预算（ZP-2026-0188），并显式声明 webSearch、appTools、imageTools、imageAnalysis 与 dailyTools。短文本增量按 4096 个 UTF-16 码元或 16 毫秒合并发送，工具调用和终态之前会先发送已缓冲文本。文件、终端、搜索和应用工具 RPC 共享工作预算，搜索另限 8 次。桌宠动作 RPC 独立计数，`suggest_pet_action` 最多一次。完成必须有可见文本、唯一完成事件、无额外协议输出和干净进程退出。

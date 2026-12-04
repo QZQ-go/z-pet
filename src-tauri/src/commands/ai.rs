@@ -177,37 +177,38 @@ pub(crate) async fn ai_stream_text_chat(
         &model_id,
     );
     let diagnostic_request_id = request_id.clone();
-    let mut result = trace
-        .scope(streaming::stream_chat(
-            window,
-            provider_id,
-            model_id,
-            api_format,
-            credential_ref,
-            credential_policy,
-            base_url,
-            enable_pet_action_tools,
-            suite_id,
-            skills_snapshot_id,
-            conversation_id,
-            message_id,
-            messages,
-            request_id,
-            on_event,
-            service_preset_id,
-            model_supports_images,
-            image_analysis,
-            types::AiModelRequestOptions {
-                context_window: model_context_window,
-                max_output_tokens: model_max_output_tokens,
-                reasoning,
-                reasoning_budget,
-                reasoning_toggle,
-                reasoning_catalog_selection: reasoning_catalog_selection.unwrap_or_default(),
-                reasoning_profile,
-            },
-        ))
-        .await;
+    // Keep the IPC command future small so Tauri can move it through its spawn
+    // wrappers on the Windows UI thread's limited stack.
+    let stream = Box::pin(streaming::stream_chat(
+        window,
+        provider_id,
+        model_id,
+        api_format,
+        credential_ref,
+        credential_policy,
+        base_url,
+        enable_pet_action_tools,
+        suite_id,
+        skills_snapshot_id,
+        conversation_id,
+        message_id,
+        messages,
+        request_id,
+        on_event,
+        service_preset_id,
+        model_supports_images,
+        image_analysis,
+        types::AiModelRequestOptions {
+            context_window: model_context_window,
+            max_output_tokens: model_max_output_tokens,
+            reasoning,
+            reasoning_budget,
+            reasoning_toggle,
+            reasoning_catalog_selection: reasoning_catalog_selection.unwrap_or_default(),
+            reasoning_profile,
+        },
+    ));
+    let mut result = trace.scope(stream).await;
     if let Err(error) = &mut result {
         error.diagnostic_summary.request_id = Some(diagnostic_request_id);
     }
