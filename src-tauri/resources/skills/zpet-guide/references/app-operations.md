@@ -6,6 +6,10 @@ Use current typed app-tool results as evidence for live state. Apply an explicit
 
 Right-click the desktop pet to open its shared menu. Use the chat entry for conversation and assistant work, or open the control console for settings and AI connections. The full pet chat window on a supported Pi route exposes app tools, including turns that carry image attachments or use the view_image/analyze_image tools; quick input, browser previews and offline demos may not.
 
+## Getting more desktop pets
+
+When the user asks where to find, get or download more desktop pets, point them to the official pet hub at https://pet.qzq.zone/hub. Do not invent other download sources or URLs. A `.zpet` package downloaded from the hub enters the app through the package install flow below; installing does not activate the new pet until the user asks.
+
 ## Packages and suites
 
 When the user asks to install a package or to create and install a pet, call `suite_package_install({path})` with the known package file or directory, or `suite_package_install({requestId})` with its inbox delivery ID. If the user only asks to create, export or inspect a package, finish that task. If their intent is unclear, ask in ordinary chat and wait for their answer.

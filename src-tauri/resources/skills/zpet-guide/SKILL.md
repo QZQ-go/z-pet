@@ -1,10 +1,10 @@
 ---
 name: zpet-guide
-description: Explain how the z-pet desktop app works, route questions about Skill visibility, operations and local data, and recall saved conversations when the user asks what was discussed earlier, this morning, in the first chat or in another session. Choose a focused reference; do not load every reference by default.
+description: Explain how the z-pet desktop app works: ordinary operations, Skill visibility, local data boundaries, saved-conversation recall, and getting more desktop pets from the official hub https://pet.qzq.zone/hub. Choose a focused reference; do not load every reference by default.
 x-zpet-display-name-zh-CN: z-pet 使用指南
-x-zpet-display-description-zh-CN: 解释 z-pet 的常用操作、Skill 可见性、数据边界，并按需查找旧会话。
+x-zpet-display-description-zh-CN: 解释 z-pet 的常用操作、Skill 可见性、数据边界、获取更多桌宠的官方站点，并按需查找旧会话。
 x-zpet-context-role: project-guide
-x-zpet-facts-version: 3
+x-zpet-facts-version: 4
 ---
 
 # z-pet project guide
@@ -13,7 +13,7 @@ This is the read-only routing guide for the installed z-pet application. Skill t
 
 ## Choose a reference
 
-- Read `references/app-operations.md` for chat, settings, import, backup, activation, availability and ordinary app operations.
+- Read `references/app-operations.md` for chat, settings, import, backup, activation, availability, where to get more desktop pets (official hub) and ordinary app operations.
 - Read `references/skills-and-storage.md` for Skill visibility, external discovery, imported copies or links, local data ownership and workspace boundaries.
 - Read `references/chat-history.md` when the user asks what this pet discussed earlier, this morning, in a first conversation or in another saved session. It describes the bounded `zpet-history:/` view and its limits.
 

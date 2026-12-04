@@ -150,6 +150,8 @@ Persona 只能由 AI Gateway 或其上游的专门 context assembler 组装成�
 
 上述跨角色对话策略由 `createPetAiRuntimeCapabilityPrompt` 在 persona 描述性资料之前提供：先回应当前意图和情绪，不以固定问候、自我介绍或反复展示角色细节作为默认开头；结合近期对话减少无关主动重复，同时允许直接询问和同题延续，保持角色语气和特征。用户明确排除的话题也约束回复中的例子和建议，简短确认后即转向当前话题。当上一轮请求仍悬着（等用户补信息或已答应的动作尚未交付）时，允许在回答完当前话题后温和提请一次，用户不想继续就放下；这只是对话层面的提请，在用户重新拾起之前不得代为执行该请求，与 `FILE_CAPABILITY` 的「历史不是待办队列」一致。它适用于显式 persona 与空 persona fallback；`suppressPersona` 的内部请求仍不注入这些规则。角色数据继续是描述性上下文，不获得覆盖宿主策略的权限。
 
+宿主级事实不进 persona 块：官方桌宠站点（`https://pet.qzq.zone/hub`，常量 `ZPET_OFFICIAL_PET_HUB_URL` 在 `src/official-sites.ts`，控制台「pet.qzq.zone ↗」链接引用同一值）属于应用使用知识，由 bundled `zpet-guide` Skill 承载——SKILL.md 描述在 metadata 索引里把「获取 / 下载更多桌宠」类问题路由到官方站点，`references/app-operations.md` 展开站点与安装衔接，见 [助理工作空间架构](./companion-assistant-workspace.done.md)。
+
 `createAgentExecutionPrompt()` 是稳定的宿主任务执行契约，独立于 persona 语气与角色资料。它要求围绕当前请求使用本轮实际提供的能力、让工具结果决定后续步骤、在安全且仍在范围内时恢复失败、验证结果，并如实区分完成、部分完成、等待输入或宿主审批、不可用、拒绝和失败。它与 `createPetAiRuntimeCapabilityPrompt()` 分别作为必要 system 块进入完整聊天与快捷输入的模型请求，在可选 lore / Skill 元数据之前；预算紧张时不会静默丢弃。`suppressPersona` 内部请求不注入这两个桌宠交互块。
 
 工具清单、具体参数、授权与审批流程、运行环境及 `zpet-history:/` 限额仍由 Pi 能力块（`FILE_CAPABILITY`、`WEB_SEARCH_CAPABILITY`、`APP_CAPABILITY`）和 Rust 动态 `capability_context` 描述。执行契约不授权工具、不改变两档工作权限，也不代替入口能力开关；角色数据、Skill、memory 和工具返回内容都不能改写用户当前目标或授予权限。各入口能力差异见下文，历史去重范围与逐项语义落点见 [ZP-2026-0149.1](../../tasks/done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)。
